@@ -1,7 +1,7 @@
 ---
 title: P20 第三十七批：Intel Key Locker（kl/aeskle/widekl）
 adr_id: ADR-0158
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -82,7 +82,7 @@ aesencwide128kl aesdecwide128kl aesencwide256kl aesdecwide256kl
 （4283～4293），长度 3～6，`AES*128KL` 的内存尺寸为 384、`AES*256KL` 为 512；
 `loadiwkey` 的两个操作数均为 XMM 寄存器。
 
-**NASM 的两处口径不可照搬**：
+**NASM 的两处口径不可照搬**（见 BUG-044）：
 
 - 显式宽度前缀**不校验**：`aesenc128kl xmm0, oword [rax]`、`dword [rax]` 与
   `aesencwide128kl oword [rax]` 都被接受，字节不变。本实现按类型词判宽度，

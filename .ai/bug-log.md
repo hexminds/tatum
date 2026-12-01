@@ -1561,3 +1561,42 @@
   3. 补新编码种类（如 XOP）时，应同时问一句「它继承的共用路径缺哪些
      模式判定」，否则新形式会复制旧缺口。
 
+## BUG-044 NASM 3.02 的 Key Locker 门控与操作数宽度校验有误
+
+- **日期**：2026-12-01T00:00:00+08:00
+- **类别**：环境 / 外部工具（S-02 NASM 3.02，`nasm -v` 报
+  `NASM version 3.02 compiled on Jun 28 2026`）——**不是本仓代码缺陷**。
+  登记理由同 BUG-015：对拍基线自身不可靠，会让后续判定站错边。
+- **现象**（均为 `bits 64`，`-f bin` 实测）：
+  1. **不校验显式宽度前缀**。`aesenc128kl xmm0, oword [rax]`、
+     `aesenc128kl xmm0, dword [rax]` 与不写宽度前缀的 `[rax]` 编出同一串
+     `F3 0F 38 DC 00`；`aesencwide128kl oword [rax]` 与
+     `aesencwide128kl qword [rax]` 同样都编成 `F3 0F 38 D8 00`。
+     该操作数是 384 位的 Key Locker 句柄（SDM 记作 `m384`），
+     `dword`/`qword`/`oword` 都不是合法宽度，NASM 只是静默忽略。
+  2. **CPU 层级错误**。`cpu nehalem` 下 `encodekey128 eax, ebx` 报
+     `no instruction for this cpu level`，但 `cpu ivybridge` 下同样源码被接受、
+     编出 `F3 0F 38 FA C3`。Key Locker 是 Tiger Lake 才引入的扩展
+     （`CPUID.07H:ECX[23]`），Ivy Bridge 不可能支持。
+- **判责依据**：SDM Vol.2A 的 `AESENC128KL`/`AESENCWIDE128KL` 条目把操作数
+  明确写成 `m384`，CPUID 列是 `AESKLE`（`CPUID.19H:EBX[0]`）、
+  `WIDE_KL`（`CPUID.19H:EBX[2]`），且 `ENCODEKEY*` 的 `#UD` 条件包含
+  `KL` 位。宽度与能力两处都与 NASM 的行为不符，不是本仓实现有问题。
+- **本仓口径**（ADR-0158）：
+  1. 类型词 `m384` 的 `mem_w=48`，显式宽度不等于 48 报 `AS235`
+     （`aesenc128kl xmm0, qword [rax]` → `48-byte memory operand`）。
+  2. 能力按 SDM 分级：`loadiwkey` 用 `kl`，`encodekey*`/`aes*kl` 用
+     `kl+aeskle`，四个 `wide` 形式再加 `widekl`；型号只挂
+     `tigerlake`/`alderlake`/`raptorlake`。**不跟随 NASM 的 cpu 层级。**
+- **验证**：NASM 3.02 逐条实测（上列字节与报错原文）；`test_lang_asm`
+  12350 条、矩阵 1166 条（1142 条逐字节相同、不符 0）均通过。
+- **教训**：
+  1. 「NASM 接受了」不等于「写法合法」：新族的显式宽度与 CPU 层级都要
+     单独对照 SDM，不能把 NASM 的宽容当标准。
+  2. 同一次取证里对 NASM 的质疑必须逐条复核。AMX 批次初稿曾把
+     `tileloadd tmm0, [rsp+rbx]` 的 `C4 E2 7B 4B 04 1C` 误判为「缺 disp32」，
+     复核 SIB 表 2-2 与 iced-x86（同一串解为 `tileloadd tmm0,[rsp+rbx]`、
+     长度 6）后确认 **NASM 正确**：带 SIB 时 base=100 就是 RSP，无基址的
+     特例是 base=101。该误判已在 ADR-0159 §2 与 §4 撤回，未作为缺陷登记。
+  3. 判责顺序固定为「SDM 原文 → 第二种解码器 → 实测字节」，三者不一致时
+     先怀疑自己的读法。

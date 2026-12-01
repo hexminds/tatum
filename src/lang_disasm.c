@@ -98,7 +98,8 @@ static const char *const SEG_PREFIX_NAME[6] = {"es", "cs", "ss", "ds", "fs", "gs
 typedef struct {
     int  code;   /* 0..15 */
     int  width;  /* 字节数；0 表示不是通用寄存器 */
-    int  cls;    /* 0=gpr、1=sreg、2=cr、3=dr、4=tr、5=mm、6=xmm、7=ymm、8=st、9=k */
+    int  cls;    /* 0=gpr、1=sreg、2=cr、3=dr、4=tr、5=mm、6=xmm、7=ymm、8=st、9=k、
+                  * 10=zmm、11=tmm */
     bool rex;    /* 本指令带 REX 前缀（影响 ah..bh 与 spl..dil 的取舍） */
 } RegRef;
 
@@ -158,6 +159,12 @@ static bool render_reg(Out *o, const RegRef *r, int bits) {
     case 8: out_fmt(o, "st%d", r->code); return true;
     case 9: out_fmt(o, "k%d", r->code); return true;
     case 10: out_fmt(o, "zmm%d", r->code); return true;
+    case 11:
+        if (r->code >= 8) {
+            return false; /* tmm0–tmm7：只到 7 */
+        }
+        out_fmt(o, "tmm%d", r->code);
+        return true;
     default: return false;
     }
 }
@@ -961,6 +968,10 @@ static bool render_reg_or_mem(Ctx *c, Out *o, const InsnForm *f, int idx,
         r.cls = 5;
         r.width = 0;
         break;
+    case 15: /* tile 寄存器（AMX，ADR-0159） */
+        r.cls = 11;
+        r.width = 0;
+        break;
     case 6: /* 掩码寄存器 */
         r.cls = 9;
         r.width = 0;
@@ -1337,7 +1348,7 @@ static bool parse_vex(Ctx *c, int lead) {
         x = (b2 & 0x40) ? 0 : 1;
         b = (b2 & 0x20) ? 0 : 1;
         map = b2 & 0x1F;
-        if (map < 1 || map > 3) {
+        if (!((map >= 1 && map <= 3) || map == 5 || map == 6)) {
             c->i = start;
             return false;
         }
@@ -1553,6 +1564,33 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
      * 位对不上就不是这条形式——`C4` 的 W 位不能当 WIG 忽略。 */
     if (f->w != (rex_w(c) ? 1 : 0)) {
         return false;
+    }
+    /* B64：仅长模式可编码（AMX 全部形式，ADR-0159）。 */
+    if (f->b64 && c->bits != 64) {
+        return false;
+    }
+    if (f->r0) {
+        /* R0（ADR-0159 D4）：ModRM 固定 mod=11、rm=0；reg=op0 的编码
+         * （无操作数时为 0，即 tilerelease 的 C0）。 */
+        if (!decode_modrm(c)) {
+            return false;
+        }
+        if (c->mem || c->rm != 0 || c->reg > 7) {
+            return false;
+        }
+        if (f->nops == 0) {
+            if (c->reg != 0) {
+                return false;
+            }
+            out_str(o, d->mn);
+            return true;
+        }
+        if (f->nops != 1) {
+            return false;
+        }
+        out_str(o, d->mn);
+        out_str(o, " ");
+        return render_reg_or_mem(c, o, f, 0, c->reg, 0, false);
     }
     if (f->nops == 0) {
         out_str(o, d->mn);

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.300
+version: 0.301
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5352,3 +5352,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 新增类型词 `m384`（48 字节，`F_MEM_ONLY|F_NOSHARE`，`E_MEM/E_VEC_ANY/H_DWQ`）；能力键 `kl`（`CPUID.07H:ECX[23]`）、`aeskle`（`CPUID.19H:EBX[0]`，父 `kl`）、`widekl`（`CPUID.19H:EBX[2]`，父 `aeskle`），`[isa]` 84→**87**；数据行按 SDM 分级 `kl`、`kl+aeskle`、`kl+aeskle+widekl`。型号只挂 `tigerlake`/`alderlake`/`raptorlake`，`sapphirerapids` 待证据（ADR-0158 §6）。`xref_access.dat` 追加 8 条（四个 `aes*kl` 记 `- r`，四个 wide 记 `r`）。
 - 验证：红阶段 `test_lang_asm` 25 条 FAIL、`test_lang_disasm` 17/7149 失败；绿阶段 **12350** / **7149**、矩阵 1150→**1166**（1142 `same`、不符 0）；Debug/Release 各 **284/284**；审计两侧成功 1218→**1229**、候选 60→**49**、未定 599，`--check` 一致；17 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致。形式 3448→**3459**、助记符 1647→**1658**、`insns.dat` 4179→**4196** 行、类型词 88→**89**、键 84→**87**。
 - 版本：`development-status.md` 2.117→2.118（含「关键数字」表刷新：4196/3459/1658/89/87、12350、7149、225 份文档与 158 ADR）、`development-log.md` 0.299→0.300、`plan/roadmap.md` 0.145→0.146、`design-insn-tables.md` 0.89→0.90、ADR 索引 1.83→1.84、ADR-0158 0.1→0.2（Accepted）、审计报告重新生成。
+
+## 2026-12-01 Intel AMX（TC-217 / ADR-0159）
+
+- 用户先批准「按方案全做」，本轮继续执行。L2，ADR-0159。补 25 个助记符 / 25 个形式，覆盖 AMX-TILE、AMX-INT8、AMX-BF16、AMX-FP16、AMX-FP8、AMX-TRANSPOSE、AMX-MOVRS；全部走既有 VEX 路径，3 操作数用既有 `NDS3`（`reg`=op0、`rm`=op1、`vvvv`=op2），`tilestored` 用既有 `/s`。
+- 取证（NASM 3.02 `-f bin` + SDM Vol.2A + iced-x86 1.22 已知子集）：30 条代表形式字节见 ADR-0159 §2；`C4 E2` 的 map=2（0F38），FP8 四条用 `C4 E5`（MAP5）；`tileloadd` 的 SIB index 是步长寄存器，`[rax]` 也带 SIB（index=4）。`[rsp+rbx]`=`04 1C`（base=100 即 RSP）经 iced 复核**不是** NASM 缺陷；相关上游问题见 BUG-044。
+- 基础设施：新增寄存器类 `tmm0`–`tmm7`（`regs.dat` 旗标 `T`、`RegDef.tmm`、`K_TMM=15`）；类型词 `tmm` 与 `m512sib`（`OPF_SIB`，`mem_analyze` 后补 `has_sib`，无变址写 index=4）；VEX 规格接受 `B64` 与 `M5`/`M6`；新增形式旗标 `R0`（`ModRM` 固定 `mod=11`、`rm=0`，`reg`=op0）。**实施修正**：`tilerelease` 的实测字节含固定 ModRM `C0`，纯 `/n` 只发 4 字节，故写作 `/n.R0`，`R0` 语义扩展到无操作数形式；ADR-0159 D3/D4 已同步订正。
+- 能力键 7 个：`amx-tile`（根）、`amx-int8`/`amx-bf16`/`amx-fp16`/`amx-fp8`/`amx-transpose`/`amx-movrs`（父级 `amx-tile`）；`sapphirerapids` 只挂前三者。`xref_access.dat` 追加 24 条（`tilerelease` 无操作数不登记）；`k` 的匹配排除 `tmm`。
+- 验证：红阶段 `test_lang_asm` 36 项失败、`test_lang_disasm` 30 条 DecCase 全失败；绿阶段 **12438** / **7397**、矩阵 1166→**1197**（1173 条逐字节相同、EXPECT 不符 0）；Debug/Release 各 **284/284**；审计两侧成功 1229→**1231**、候选 49→**47**、未定 599，`--check` 一致；30 条 DecCase 与 NASM 3.02 逐字节一致。形式 3459→**3484**、助记符 1658→**1683**、`insns.dat` 4196→**4237** 行、类型词 89→**91**、键 87→**94**、寄存器 204→**212**。
+- 版本：`development-status.md` 2.118→2.119（含「关键数字」表刷新：4226/3484/1683/91/94、12438、7397、226 份文档与 159 ADR、诊断 860/860）、`development-log.md` 0.300→0.301、`plan/roadmap.md` 0.146→0.147、`design-insn-tables.md` 0.90→0.91、`syntax-v0.1.md` 1.45→1.46、ADR-0159 0.2→0.3、审计报告重新生成、`diagnostics.md` 重新生成（覆盖 860/860）。

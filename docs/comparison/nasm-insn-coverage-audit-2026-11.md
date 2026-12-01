@@ -1,10 +1,10 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1229 |
-| 候选缺口 | 49 |
+| 两侧都成功（非缺口） | 1231 |
+| 候选缺口 | 47 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -48,7 +48,6 @@ source_of_truth: false
 | `fiadd [eax]` | 2:7: error[AS119]: operand size required for 'fiadd' (add word) |
 | `ficom [eax]` | 2:7: error[AS119]: operand size required for 'ficom' (add word) |
 | `jmpe ax` | 2:1: error[AS121]: unsupported instruction 'jmpe' |
-| `ldtilecfg [eax]` | 2:1: error[AS121]: unsupported instruction 'ldtilecfg' |
 | `lea eax, 1` | 2:10: error[AS103]: operand 2 of 'lea' must be a memory operand |
 | `movabs eax, 1` | 2:8: error[AS105]: operand 1 of 'movabs' must be a 64-bit general register |
 | `movsx ax, bx` | 2:11: error[AS105]: operand 2 of 'movsx' must be a 8-bit general register |
@@ -68,7 +67,6 @@ source_of_truth: false
 | `push2p rax, rbx` | 2:1: error[AS121]: unsupported instruction 'push2p' |
 | `pushp rax` | 2:1: error[AS121]: unsupported instruction 'pushp' |
 | `salx eax, ebx` | 2:1: error[AS121]: unsupported instruction 'salx' |
-| `sttilecfg [eax]` | 2:1: error[AS121]: unsupported instruction 'sttilecfg' |
 | `urdmsr rax, rbx` | 2:1: error[AS121]: unsupported instruction 'urdmsr' |
 | `uwrmsr rax, rbx` | 2:1: error[AS121]: unsupported instruction 'uwrmsr' |
 | `vbcstnebf16ps xmm0, [eax]` | 2:1: error[AS121]: unsupported instruction 'vbcstnebf16ps' |
@@ -684,7 +682,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1229 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1231 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

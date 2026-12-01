@@ -20020,6 +20020,106 @@ static void run_tests(void) {
     asm_fail("aesenc128kl xmm16, [rax]\n");
     asm_fail_msg("aesenc128kl xmm0, qword [rax]\n", "48-byte");
     asm_fail_msg("aesencwide256kl qword [rax]\n", "64-byte");
+
+    /* ---------------- TC-217 / ADR-0159：Intel AMX ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[7];
+            int           n;
+        } cases[] = {
+            {"ldtilecfg [rax]\n",
+             {0xC4, 0xE2, 0x78, 0x49, 0x00}, 5},
+            {"sttilecfg [rax]\n",
+             {0xC4, 0xE2, 0x79, 0x49, 0x00}, 5},
+            {"tilerelease\n",
+             {0xC4, 0xE2, 0x78, 0x49, 0xC0}, 5},
+            {"tilezero tmm0\n",
+             {0xC4, 0xE2, 0x7B, 0x49, 0xC0}, 5},
+            {"tilezero tmm7\n",
+             {0xC4, 0xE2, 0x7B, 0x49, 0xF8}, 5},
+            {"tileloadd tmm0, [rax+rbx]\n",
+             {0xC4, 0xE2, 0x7B, 0x4B, 0x04, 0x18}, 6},
+            {"tileloadd tmm0, [rax]\n",
+             {0xC4, 0xE2, 0x7B, 0x4B, 0x04, 0x20}, 6},
+            {"tileloadd tmm0, [rax+rbx*2]\n",
+             {0xC4, 0xE2, 0x7B, 0x4B, 0x04, 0x58}, 6},
+            {"tileloadd tmm0, [rax+16]\n",
+             {0xC4, 0xE2, 0x7B, 0x4B, 0x44, 0x20, 0x10}, 7},
+            {"tileloadd tmm7, [r8+r9]\n",
+             {0xC4, 0x82, 0x7B, 0x4B, 0x3C, 0x08}, 6},
+            {"tileloaddt1 tmm1, [rcx+rdx]\n",
+             {0xC4, 0xE2, 0x79, 0x4B, 0x0C, 0x11}, 6},
+            {"tilestored [rsi+rdi], tmm2\n",
+             {0xC4, 0xE2, 0x7A, 0x4B, 0x14, 0x3E}, 6},
+            {"tdpbssd tmm0, tmm1, tmm2\n",
+             {0xC4, 0xE2, 0x6B, 0x5E, 0xC1}, 5},
+            {"tdpbsud tmm3, tmm4, tmm5\n",
+             {0xC4, 0xE2, 0x52, 0x5E, 0xDC}, 5},
+            {"tdpbusd tmm6, tmm7, tmm0\n",
+             {0xC4, 0xE2, 0x79, 0x5E, 0xF7}, 5},
+            {"tdpbuud tmm1, tmm2, tmm3\n",
+             {0xC4, 0xE2, 0x60, 0x5E, 0xCA}, 5},
+            {"tdpbf16ps tmm0, tmm1, tmm2\n",
+             {0xC4, 0xE2, 0x6A, 0x5C, 0xC1}, 5},
+            {"tdpfp16ps tmm3, tmm4, tmm5\n",
+             {0xC4, 0xE2, 0x53, 0x5C, 0xDC}, 5},
+            {"tdpbf8ps tmm0, tmm1, tmm2\n",
+             {0xC4, 0xE5, 0x68, 0xFD, 0xC1}, 5},
+            {"tdphf8ps tmm0, tmm1, tmm2\n",
+             {0xC4, 0xE5, 0x69, 0xFD, 0xC1}, 5},
+            {"tdpbhf8ps tmm0, tmm1, tmm2\n",
+             {0xC4, 0xE5, 0x6B, 0xFD, 0xC1}, 5},
+            {"tdphbf8ps tmm0, tmm1, tmm2\n",
+             {0xC4, 0xE5, 0x6A, 0xFD, 0xC1}, 5},
+            {"ttransposed tmm0, tmm1\n",
+             {0xC4, 0xE2, 0x7A, 0x5F, 0xC1}, 5},
+            {"ttdpbf16ps tmm0, tmm1, tmm2\n",
+             {0xC4, 0xE2, 0x6A, 0x6C, 0xC1}, 5},
+            {"t2rpntlvwz0 tmm0, [rax+rbx]\n",
+             {0xC4, 0xE2, 0x78, 0x6E, 0x04, 0x18}, 6},
+            {"t2rpntlvwz0t1 tmm0, [rax+rbx]\n",
+             {0xC4, 0xE2, 0x78, 0x6F, 0x04, 0x18}, 6},
+            {"t2rpntlvwz1 tmm0, [rax+rbx]\n",
+             {0xC4, 0xE2, 0x79, 0x6E, 0x04, 0x18}, 6},
+            {"t2rpntlvwz1t1 tmm0, [rax+rbx]\n",
+             {0xC4, 0xE2, 0x79, 0x6F, 0x04, 0x18}, 6},
+            {"tileloaddrs tmm0, [rax+rbx]\n",
+             {0xC4, 0xE2, 0x7B, 0x4A, 0x04, 0x18}, 6},
+            {"tileloaddrst1 tmm0, [rax+rbx]\n",
+             {0xC4, 0xE2, 0x79, 0x4A, 0x04, 0x18}, 6},
+        };
+        size_t i;
+        for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, cases[i].n);
+        }
+    }
+    {
+        const unsigned char wtile[] = {0xC4, 0xE2, 0x6B, 0x5E, 0xC1};
+        const unsigned char wload[] = {0xC4, 0xE2, 0x7B, 0x4B, 0x04, 0x18};
+        const unsigned char wbf16[] = {0xC4, 0xE2, 0x6A, 0x5C, 0xC1};
+        asm_ok("cpu sapphirerapids\ntdpbssd tmm0, tmm1, tmm2\n",
+               wtile, sizeof wtile);
+        asm_ok("cpu sapphirerapids\ntileloadd tmm0, [rax+rbx]\n",
+               wload, sizeof wload);
+        /* SPR 公开特性只含 amx-tile/amx-int8/amx-bf16；transpose 等不挂型号。 */
+        asm_ok("cpu sapphirerapids\ntdpbf16ps tmm0, tmm1, tmm2\n",
+               wbf16, sizeof wbf16);
+    }
+    asm_fail("tileloadd tmm8, [rax+rbx]\n");
+    asm_fail("tileloadd xmm0, [rax+rbx]\n");
+    asm_fail("tilezero [rax]\n");
+    asm_fail("tileloadd tmm0, tmm1\n");
+    asm_fail("tdpbssd tmm0, tmm1\n");
+    asm_fail("ldtilecfg xmm0\n");
+    asm_fail("bits 32\ntileloadd tmm0, [eax+ebx]\n");
+    asm_fail("bits 16\ntilerelease\n");
+    asm_fail_msg("cpu nehalem\ntdpbssd tmm0, tmm1, tmm2\n",
+                 "requires AMX-INT8");
+    asm_fail_msg("cpu sapphirerapids\ntdpfp16ps tmm0, tmm1, tmm2\n",
+                 "requires AMX-FP16");
+    asm_fail_msg("cpu sapphirerapids\ntdpbf8ps tmm0, tmm1, tmm2\n",
+                 "requires AMX-FP8");
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

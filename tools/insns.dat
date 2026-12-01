@@ -69,6 +69,11 @@
 #             vvvv 源；不可作地址寄存器）。
 #     mm      MMX 寄存器 mm0..mm7（宽度 0 的特殊寄存器，与 k 同域、
 #             靠 RegDef.mmx 区分）；mm/m64 为 mm 或 64 位内存。
+#     tmm     tile 寄存器 tmm0..tmm7（宽度 0 的特殊寄存器，与 k/mm 同域、
+#             靠 RegDef.tmm 区分）；可作 ModRM.reg、ModRM.rm 与 vvvv 源。
+#     m512    512 位内存块（ldtilecfg/sttilecfg）。
+#     m512sib 512 位内存块且**强制 SIB**（AMX 的步长寻址，ADR-0159）：
+#             无变址时也写 SIB，index=4 表示步长 0；比例与位移照常。
 #     m32bcst/m64bcst  32/64 位内存，必须带 {1toN} 广播装饰符
 #             （编码 EVEX.b）。
 #     m16bcst  16 位内存广播（AVX10 FP16，ADR-0133），必须带
@@ -76,7 +81,7 @@
 # - 编码规格分十二类：VEX / XOP / EVEX / SSE / FIXED / X87 / GPR / BR / FAR /
 #   MOFFS / ENTER / 3DNOW——见下：
 #   VEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s|/n)[+ib]
-#     flag    NDS | NDD | NDS3 | W | L0 | L1，可组合、顺序无关：
+#     flag    NDS | NDD | NDS3 | W | L0 | L1 | B64，可组合、顺序无关：
 #             NDS 第二操作数写入 VEX.vvvv；NDD 第一操作数写入
 #             VEX.vvvv；NDS3 第三操作数写入 VEX.vvvv，同时把
 #             ModRM.rm 从「最后一个操作数」前移到第二操作数（仅限
@@ -84,14 +89,20 @@
 #             SHLX/SHRX 形状）；三者都缺省时 vvvv 为保留值。
 #             W 置 VEX.W=1（缺省为 0）。
 #             L0/L1 强制 VEX.L（缺省由形式的向量宽度决定）。
+#             B64 该形式只在长模式可编码（AMX 全部形式，ADR-0159）；
+#             XOP/EVEX 不接受此旗标。
 #     pp      NP | 66 | F3 | F2。
-#     map     0F | 0F38 | 0F3A。
+#     map     0F | 0F38 | 0F3A | M5 | M6。M5/M6 是 SDM 的 MAP5/MAP6
+#             （P0 低五位 5/6，AMX-FP8 首次使用），与 pp 正交。
 #     操作码  冒号后的两位十六进制。
 #     /r      ModRM.reg = 第一操作数；/N（N 为 0..7）ModRM.reg = N。
+#             可加后缀 .R0：ModRM 固定 mod=11、rm=0，reg 仍取第一操作数
+#             （无操作数时 reg=0），用于 tilezero/tilerelease（ADR-0159）。
 #     /s      存储形式：ModRM.reg = 最后一个非 imm8 操作数，
 #             ModRM.rm = 第一操作数（其余形式 rm = 最后一个非
 #             imm8 操作数）。
 #     /n      无 ModRM、无操作数（如 vzeroupper/vzeroall），须显式给出 L0 或 L1。
+#             加 .R0（如 tilerelease 的 /n.R0）时仍补发固定 ModRM 0xC0。
 #     +ib     末尾追加一个 imm8 操作数的字节；+ib2 追加两个（按
 #             操作数书写顺序，SSE4a 的 EXTRQ/INSERTQ 使用）。
 #   XOP.[flag.]*<pp>.(M8|M9|M10):<操作码>(/r|/N)[+ib|+ib2|+id]
@@ -4194,3 +4205,33 @@ vpmacsdd    xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:9E/r      xop
 vpmacsdqh   xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:9F/r      xop
 vpmadcsswd  xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:A6/r      xop
 vpmadcswd   xmm,xmm,xmm/m128,xmm     XOP.NDS.IS4.NP.M8:B6/r      xop
+
+# Intel AMX（ADR-0159）：全部 64 位独占（B64）。3 操作数形式用既有 NDS3
+# （ModRM.reg=目的、ModRM.rm=第二源、VEX.vvvv=第三源）；tileloadd 一类访存
+# 形式用 m512sib（强制 SIB，SIB.index 是步长寄存器）；tilezero/tilerelease
+# 用 R0（ModRM 固定 mod=11、rm=0，reg=op0；无操作数时 reg=0）。
+ldtilecfg        m512              VEX.B64.L0.NP.0F38:49/0     amx-tile
+sttilecfg        m512              VEX.B64.L0.66.0F38:49/0     amx-tile
+tilerelease      void              VEX.B64.L0.NP.0F38:49/n.R0  amx-tile
+tilezero         tmm               VEX.B64.L0.F2.0F38:49/r.R0  amx-tile
+tileloadd        tmm,m512sib       VEX.B64.L0.F2.0F38:4B/r     amx-tile
+tileloaddt1      tmm,m512sib       VEX.B64.L0.66.0F38:4B/r     amx-tile
+tilestored       m512sib,tmm       VEX.B64.L0.F3.0F38:4B/s     amx-tile
+tdpbssd          tmm,tmm,tmm       VEX.B64.NDS3.L0.F2.0F38:5E/r amx-int8
+tdpbsud          tmm,tmm,tmm       VEX.B64.NDS3.L0.F3.0F38:5E/r amx-int8
+tdpbusd          tmm,tmm,tmm       VEX.B64.NDS3.L0.66.0F38:5E/r amx-int8
+tdpbuud          tmm,tmm,tmm       VEX.B64.NDS3.L0.NP.0F38:5E/r amx-int8
+tdpbf16ps        tmm,tmm,tmm       VEX.B64.NDS3.L0.F3.0F38:5C/r amx-bf16
+tdpfp16ps        tmm,tmm,tmm       VEX.B64.NDS3.L0.F2.0F38:5C/r amx-fp16
+tdpbf8ps         tmm,tmm,tmm       VEX.B64.NDS3.L0.NP.M5:FD/r  amx-fp8
+tdphf8ps         tmm,tmm,tmm       VEX.B64.NDS3.L0.66.M5:FD/r  amx-fp8
+tdpbhf8ps        tmm,tmm,tmm       VEX.B64.NDS3.L0.F2.M5:FD/r  amx-fp8
+tdphbf8ps        tmm,tmm,tmm       VEX.B64.NDS3.L0.F3.M5:FD/r  amx-fp8
+ttransposed      tmm,tmm           VEX.B64.L0.F3.0F38:5F/r     amx-transpose
+ttdpbf16ps       tmm,tmm,tmm       VEX.B64.NDS3.L0.F3.0F38:6C/r amx-transpose
+t2rpntlvwz0      tmm,m512sib       VEX.B64.L0.NP.0F38:6E/r     amx-transpose
+t2rpntlvwz0t1    tmm,m512sib       VEX.B64.L0.NP.0F38:6F/r     amx-transpose
+t2rpntlvwz1      tmm,m512sib       VEX.B64.L0.66.0F38:6E/r     amx-transpose
+t2rpntlvwz1t1    tmm,m512sib       VEX.B64.L0.66.0F38:6F/r     amx-transpose
+tileloaddrs      tmm,m512sib       VEX.B64.L0.F2.0F38:4A/r     amx-movrs
+tileloaddrst1    tmm,m512sib       VEX.B64.L0.66.0F38:4A/r     amx-movrs

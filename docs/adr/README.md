@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.84
+version: 1.85
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -206,6 +206,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0155](0155-xop-vpcom.md) | P20 第三十四批：XOP 比较族（TC-213，**2026-12-01 用户确认「按方案开工」**）：补 8 助记符 / 8 形式——`vpcomb`/`vpcomw`/`vpcomd`/`vpcomq`（map 8 `CC`–`CF`）与 `vpcomub`/`vpcomuw`/`vpcomud`/`vpcomuq`（`EC`–`EF`），统一 `xmm,xmm,xmm/m128,imm8`、`XOP.NDS.NP.M8:<opc>/r+ib`，挂既有 `xop` 键；省略第二源由 ADR-0074 D3 自动生效；反汇编复用 ADR-0153 的 kind=11 设施，预期零代码改动；不新增能力键/类型词/诊断码；`/is4` 族另批 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/design-insn-tables.md` / `docs/plan/roadmap.md` |
 | [ADR-0156](0156-xop-is4.md) | P20 第三十五批：XOP `/is4` 四操作数族（TC-214，**2026-12-01 用户确认「按方案开工」**）：补 14 助记符 / 16 形式——`vpcmov`（`A2`，`vx` 共享 128/256、W0/W1 两行）、`vpperm`（`A3`，128 位、W1 规范形先于 W0）、12 条 `vpmac*`（`85/86/87/8E/8F/95/96/97/9E/9F/A6/B6`，仅 W0）；新增生成器 `IS4` 旗标与 `Form.is4`，编码器把第四寄存器写进 `imm8[7:4]`、`rm` 按 W 定位，反汇编按同口径把 `imm8[7:4]` 还原为寄存器；挂既有 `xop` 键；不新增能力键/类型词/诊断码；审计计数不变 | Accepted | `tools/gen_insn_tables.py` / `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `src/lang_asm.c` / `src/lang_disasm.c` / `tests/` / `docs/design-insn-tables.md` |
 | [ADR-0157](0157-tbm-bextr.md) | P20 第三十六批：TBM `bextr` 立即数形式（TC-215，**2026-12-01 用户确认「按方案开工」**）：补 2 形式 `r32,r32/m32,imm32` / `r64,r64/m64,imm32`（`XOP.L0[.W].NP.M10:10/r+id`）；生成器新增 `+id` 后缀、类型词 `imm32` 与 `Form/InsnForm.ibw`，编码器按 `ibw` 发射并做 32 位值域检查（对象格式符号立即数报 `AS199`），反汇编按 `ibw` 读回；挂既有 `tbm` 键，不动 `xref_access.dat`；不新增能力键/诊断码；审计计数不变 | Accepted | `tools/gen_insn_tables.py` / `tools/insns.dat` / `src/lang_insn_tables.h` / `src/lang_asm.c` / `src/lang_disasm.c` / `tests/` / `docs/design-insn-tables.md` |
+| [ADR-0159](0159-amx.md) | P20 第三十八批：Intel AMX（TC-217，**2026-12-01 用户确认「按方案全做」**）：新增 `tmm0`–`tmm7` 寄存器类与类型词 `tmm`/`m512sib`（强制 SIB），补 25 助记符 / 25 形式——AMX-TILE 7、AMX-INT8 4、AMX-BF16 1、AMX-FP16 1、AMX-FP8 4（VEX MAP5）、AMX-TRANSPOSE 6、AMX-MOVRS 2；生成器让 VEX 接受 `B64`/`M5`/`M6` 并新增 `R0`（rm 固定 0），编码器新增 `OPF_SIB` 强制 SIB；新增 7 个能力键，`sapphirerapids` 挂 tile/int8/bf16 |
 | [ADR-0158](0158-keylocker.md) | P20 第三十七批：Intel Key Locker（TC-216，**2026-12-01 用户确认「按方案开工」**）：补 11 助记符 / 11 形式——`encodekey128/256`（`r32,r32`）、`loadiwkey`（`xmm,xmm`）、`aesenc/dec128kl`（`xmm,m384`）、`aesenc/dec256kl`（`xmm,m512`）、`aesenc/decwide128kl` 与 `aesenc/decwide256kl`（单内存 `m384/m512`，扩展号 `/0`～`/3`）；新增类型词 `m384` 与能力键 `kl`/`aeskle`/`widekl`，挂 `tigerlake`/`alderlake`/`raptorlake`；全部复用 `SSE` 传统编码，不改 C 代码 |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 

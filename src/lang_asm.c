@@ -5349,13 +5349,15 @@ static void emit_xop_prefix(SBuf *b, int map, int pp, bool w, int l,
  * l：0=128 位、1=256 位；vvvv：第二源寄存器（无第二源时传 0xF）。
  * reg_field：ModRM.reg；rm：ModRM.rm 操作数。
  * vec_rm：rm 必须是向量寄存器；kreg_rm：rm 必须是掩码寄存器；
- * 两者都为 false 时 rm 必须是通用寄存器。rm_vec_w：向量 rm 的期望
- * 宽度（0 表示随 l）；mem_w：内存期望宽度（0 表示随向量宽度，
- * -1 表示不检查）。xop 为真时发射 XOP 前缀（map 8/9/10）。 */
+ * tmm_rm：rm 必须是 tile 寄存器；force_sib：内存操作数强制带 SIB
+ * （m512sib，AMX）。三者都为 false 时 rm 必须是通用寄存器。
+ * rm_vec_w：向量 rm 的期望宽度（0 表示随 l）；mem_w：内存期望宽度
+ * （0 表示随向量宽度，-1 表示不检查）。xop 为真时发射 XOP 前缀（map 8/9/10）。 */
 static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
                            int vvvv, int reg_field, const unsigned char *opc,
                            int nopc, const Operand *rm, bool vec_rm,
-                           bool kreg_rm, int rm_vec_w, int mem_w, bool xop,
+                           bool kreg_rm, bool tmm_rm, int rm_vec_w, int mem_w,
+                           bool xop, bool force_sib,
                            const char *mn, int line, int col) {
     if (reg_field < 0 || reg_field > 15 || vvvv < 0 || vvvv > 15) {
         diag_error_c_at("AS187", a->file, line, col,
@@ -5368,6 +5370,11 @@ static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
                 rm->reg->code > 7) {
                 diag_error_c_at("AS188", a->file, rm->line, rm->col,
                                 "'%s' requires a mask register", mn);
+                return false;
+            }
+        } else if (tmm_rm) {
+            /* 类型匹配已保证是 tile 寄存器；这里只防内部错配。 */
+            if (!rm->reg || !rm->reg->tmm) {
                 return false;
             }
         } else if (vec_rm) {
@@ -5428,6 +5435,16 @@ static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
             return false;
         }
         use_me = true;
+    }
+    /* AMX 的 m512sib（ADR-0159 D2）：即使没有变址也必须保留 SIB，
+     * index=4 表示「步长 0」。mem_analyze 只在有变址或基址为 rsp
+     * 时才置 has_sib；带基址的其余情况在这里补齐。 */
+    if (force_sib && use_me && !me.has_sib && rm->base) {
+        me.has_sib = true;
+        me.rm = 4;
+        me.sib_base = rm->base->code & 7;
+        me.sib_index = rm->index ? (rm->index->code & 7) : 4;
+        me.sib_scale = rm->scale ? rm->scale : 1;
     }
 
     bool ext_r = reg_field >= 8;
@@ -5692,7 +5709,8 @@ enum {
     OPK_MOFFS = 11,  /* 绝对地址内存（A0–A3：常量 16 位偏移、无 ModRM） */
     OPK_CREG = 12,   /* 控制寄存器 cr0/cr2-cr4/cr8：宽度 0、编码在 ModRM.reg */
     OPK_DREG = 13,   /* 调试寄存器 dr0-dr7：同上 */
-    OPK_TREG = 14    /* 测试寄存器 tr3-tr7：同上（长模式没有这一族） */
+    OPK_TREG = 14,   /* 测试寄存器 tr3-tr7：同上（长模式没有这一族） */
+    OPK_TMM = 15     /* tile 寄存器 tmm0..tmm7（宽度 0、tmm 标志为真，AMX） */
 };
 
 /* InsnOpDesc.flags 位（与生成器 TYPE_WORDS 的 F_* 一致）。 */
@@ -5709,8 +5727,10 @@ enum {
     OPF_FAR = 512,     /* 必须写 far 操作数修饰符（远间接 m16:N） */
     OPF_NOSHARE = 1024, /* mem_w 只做宽度校验，不参与共享操作数宽度 */
     OPF_FAR_OK = 2048, /* far 可写可不写（mfarld：les/lds/lfs 的内存操作数） */
-    OPF_MEM_MODE = 4096 /* 远内存宽度随模式（m16:16 / m16:32 / m16:64）：
-                         * 显式宽度优先、缺省取模式默认（ADR-0024 §8.3） */
+    OPF_MEM_MODE = 4096, /* 远内存宽度随模式（m16:16 / m16:32 / m16:64）：
+                          * 显式宽度优先、缺省取模式默认（ADR-0024 §8.3） */
+    OPF_SIB = 8192       /* 强制 SIB：无变址也保留 SIB（index=4，
+                          * AMX 的 m512sib，ADR-0159 D2） */
 };
 
 /* 诊断类别（与生成器 TYPE_WORDS 的 E_* 一致）。 */
@@ -5968,11 +5988,17 @@ static int match_insn_op(const Operand *op, int type, int *vw, int *gw) {
                    : MATCH_KIND;
     case OPK_KREG:
         /* 掩码寄存器：宽度 0 的特殊寄存器（k0..k7），可作 ModRM.reg、
-         * ModRM.rm 与 VEX.vvvv 源（掩码指令为 VEX 编码）。 */
+         * ModRM.rm 与 VEX.vvvv 源（掩码指令为 VEX 编码）。
+         * 必须排除 tmm：tile 寄存器同为宽度 0，但属于另一个编码域。 */
         return op->kind == OP_REG && op->reg && op->reg->width == 0 &&
-                       !op->reg->mmx && op->reg->code <= 7
+                       !op->reg->mmx && !op->reg->tmm && op->reg->code <= 7
                    ? MATCH_OK
                    : MATCH_KIND;
+    case OPK_TMM:
+        /* tile 寄存器 tmm0..tmm7（AMX，ADR-0159）：宽度 0 且带 tmm 标志，
+         * 与 k/mm 同域，只能靠标志区分。 */
+        return (op->kind == OP_REG && op->reg && op->reg->tmm) ? MATCH_OK
+                                                               : MATCH_KIND;
     case OPK_MMX:
         /* MMX 寄存器 mm0..mm7：宽度 0 但带 mmx 标志（与 k 同域，必须靠
          * 标志区分）。mm/m64 允许 64 位内存，其余形式只收寄存器。 */
@@ -7030,7 +7056,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     if (f->kind == 5) {
         return emit_branch_form(a, b, f, d, ol, line, col);
     }
-    if (f->nops == 0) {
+    if (f->nops == 0 && !f->r0) {
         /* /n：无 ModRM，直接发射前缀与操作码。 */
         if (f->kind == 11) {
             emit_xop_prefix(b, f->map, f->pp, f->w != 0, f->l, 0, false,
@@ -7040,6 +7066,28 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                             false, false);
         }
         put8(b, f->opc);
+        return true;
+    }
+    if (f->r0) {
+        /* R0（ADR-0159 D4）：ModRM 固定 mod=11、rm=0。tilezero 的
+         * reg=op0；tilerelease 没有操作数，reg=0（ModRM=C0）。 */
+        int l = form_ll(f, ol, vw);
+        int reg_field = 0;
+        if (f->nops > 0) {
+            if (ol->ops[0].kind != OP_REG || !ol->ops[0].reg) {
+                return false;
+            }
+            reg_field = ol->ops[0].reg->code;
+            if (reg_field < 0 || reg_field > 7) {
+                diag_error_c_at("AS187", a->file, line, col,
+                                "invalid VEX register encoding");
+                return false;
+            }
+        }
+        emit_vex_prefix(b, f->map, f->pp, f->w != 0, l, 0, false, false,
+                        false);
+        put8(b, f->opc);
+        put8(b, (unsigned)(0xC0 | (reg_field << 3)));
         return true;
     }
 
@@ -7309,8 +7357,10 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     if (!emit_vex_modrm(a, b, f->map, f->pp, f->w != 0, l, vvvv, reg_field,
                         opc, 1, rm,
                         (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0,
-                        f->ops[rm_idx] == INSN_OP_K, rm_vec_w,
-                        rm_mem_w < 0 ? 0 : rm_mem_w, f->kind == 11, d->mn,
+                        f->ops[rm_idx] == INSN_OP_K,
+                        f->ops[rm_idx] == INSN_OP_TMM, rm_vec_w,
+                        rm_mem_w < 0 ? 0 : rm_mem_w, f->kind == 11,
+                        (rmd->flags & OPF_SIB) != 0, d->mn,
                         line, col)) {
         return false;
     }

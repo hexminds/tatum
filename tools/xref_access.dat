@@ -1424,3 +1424,30 @@ vpmacsdd     - - r -
 vpmacsdqh    - - r -
 vpmadcsswd   - - r -
 vpmadcswd    - - r -
+
+# TC-217 / ADR-0159：Intel AMX 的访问分类（字母按操作数逐位给；
+# tilerelease 无操作数，不登记）。
+ldtilecfg            r
+sttilecfg            w
+tilezero             w
+tileloadd            w r
+tileloaddt1          w r
+tilestored           w r
+tdpbssd              w r r
+tdpbsud              w r r
+tdpbusd              w r r
+tdpbuud              w r r
+tdpbf16ps            w r r
+tdpfp16ps            w r r
+tdpbf8ps             w r r
+tdphf8ps             w r r
+tdpbhf8ps            w r r
+tdphbf8ps            w r r
+ttransposed          w r
+ttdpbf16ps           w r r
+t2rpntlvwz0          w r
+t2rpntlvwz0t1        w r
+t2rpntlvwz1          w r
+t2rpntlvwz1t1        w r
+tileloaddrs          w r
+tileloaddrst1        w r

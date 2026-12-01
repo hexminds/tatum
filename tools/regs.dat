@@ -247,3 +247,11 @@ tr4 0 4 t i386
 tr5 0 5 t i386
 tr6 0 6 t i386
 tr7 0 7 t i386
+tmm0 0 0 T
+tmm1 0 1 T
+tmm2 0 2 T
+tmm3 0 3 T
+tmm4 0 4 T
+tmm5 0 5 T
+tmm6 0 6 T
+tmm7 0 7 T

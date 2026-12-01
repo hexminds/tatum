@@ -172,7 +172,7 @@ def load_regs() -> list[dict]:
         if w not in (0, 1, 2, 4, 8, 16, 32, 64):
             fail("register width of '%s' must be 0/1/2/4/8/16/32/64" % name,
                  lineno, REGS_PATH)
-        if flags not in ("", "h", "r", "m", "s", "c", "d", "t"):
+        if flags not in ("", "h", "r", "m", "s", "c", "d", "t", "T"):
             fail("unknown register flag '%s' for '%s'" % (flags, name),
                  lineno, REGS_PATH)
         if cpu and cpu not in ISA:
@@ -193,6 +193,7 @@ def load_regs() -> list[dict]:
             "creg": flags == "c",
             "dreg": flags == "d",
             "treg": flags == "t",
+            "tmm": flags == "T",
             "cpu": cpu,
             "line": lineno,
         })
@@ -439,6 +440,8 @@ def generate() -> str:
                  "寄存器，编码在 ModRM.reg */\n"
                  "    bool        dreg;      /* dr0-dr7：宽度 0 的调试寄存器 */\n"
                  "    bool        treg;      /* tr3-tr7：宽度 0 的测试寄存器 */\n"
+                 "    bool        tmm;       /* tmm0-tmm7：宽度 0 的 tile 寄存器"
+                 "（AMX），与 k/mm 区分 */\n"
                  "    CpuFeat     cpu;       /* 最低可用的能力位（fs/gs = "
                  "CPU_FEAT_I386）；0 = 无要求 */\n"
                  "} RegDef;\n\n")
@@ -448,7 +451,7 @@ def generate() -> str:
                  "不扫描本表。 */\n")
     lines.append("static const RegDef REGS[] = {\n")
     for r in REGS:
-        lines.append('    {"%s", %d, %d, %s, %s, %s, %s, %s, %s, %s, %s},\n'
+        lines.append('    {"%s", %d, %d, %s, %s, %s, %s, %s, %s, %s, %s, %s},\n'
                      % (r["name"], r["code"], r["width"],
                         "true" if r["high8"] else "false",
                         "true" if r["force_rex"] else "false",
@@ -457,6 +460,7 @@ def generate() -> str:
                         "true" if r["creg"] else "false",
                         "true" if r["dreg"] else "false",
                         "true" if r["treg"] else "false",
+                        "true" if r["tmm"] else "false",
                         # 寄存器门控只取该键自身的一位，不展开父级闭包
                         # （与 regs.dat 的历史语义一致：fs/gs 只要求 i386 位）。
                         feat_init(1 << BIT[r["cpu"]]) if r["cpu"]

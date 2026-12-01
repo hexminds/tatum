@@ -1214,6 +1214,42 @@ static const DecCase DEC_CASES[] = {
         {64, "F3 0F 38 D8 18", "aesdecwide256kl [rax]", false},
         {32, "F3 0F 38 D8 00", "aesencwide128kl [eax]", false},
         {16, "F3 0F 38 FA C3", "encodekey128 eax, ebx", false},
+    /* TC-217 / ADR-0159：Intel AMX（tmm 寄存器、强制 SIB、VEX MAP5） */
+        /* 49 一个 opcode 的四种身份（pp + /n + R0 组合） */
+        {64, "C4 E2 78 49 00", "ldtilecfg [rax]", false},
+        {64, "C4 E2 79 49 00", "sttilecfg [rax]", false},
+        {64, "C4 E2 78 49 C0", "tilerelease", false},
+        {64, "C4 E2 7B 49 C0", "tilezero tmm0", false},
+        {64, "C4 E2 7B 49 F8", "tilezero tmm7", false},
+        /* 4B 一码三义：F2=tileloadd、66=tileloaddt1、F3=tilestored（/s） */
+        {64, "C4 E2 7B 4B 04 18", "tileloadd tmm0, [rax+rbx]", false},
+        {64, "C4 E2 7B 4B 04 20", "tileloadd tmm0, [rax]", false},
+        {64, "C4 E2 7B 4B 04 58", "tileloadd tmm0, [rax+rbx*2]", false},
+        {64, "C4 E2 7B 4B 44 20 10", "tileloadd tmm0, [rax+0x10]", false},
+        {64, "C4 82 7B 4B 3C 08", "tileloadd tmm7, [r8+r9]", false},
+        {64, "C4 E2 79 4B 0C 11", "tileloaddt1 tmm1, [rcx+rdx]", false},
+        {64, "C4 E2 7A 4B 14 3E", "tilestored [rsi+rdi], tmm2", false},
+        /* AMX-INT8 / BF16 / FP16：3 操作数 NDS3（reg=op0、rm=op1、vvvv=op2） */
+        {64, "C4 E2 6B 5E C1", "tdpbssd tmm0, tmm1, tmm2", false},
+        {64, "C4 E2 52 5E DC", "tdpbsud tmm3, tmm4, tmm5", false},
+        {64, "C4 E2 79 5E F7", "tdpbusd tmm6, tmm7, tmm0", false},
+        {64, "C4 E2 60 5E CA", "tdpbuud tmm1, tmm2, tmm3", false},
+        {64, "C4 E2 6A 5C C1", "tdpbf16ps tmm0, tmm1, tmm2", false},
+        {64, "C4 E2 53 5C DC", "tdpfp16ps tmm3, tmm4, tmm5", false},
+        /* AMX-FP8：VEX MAP5（第二字节 E5） */
+        {64, "C4 E5 68 FD C1", "tdpbf8ps tmm0, tmm1, tmm2", false},
+        {64, "C4 E5 69 FD C1", "tdphf8ps tmm0, tmm1, tmm2", false},
+        {64, "C4 E5 6B FD C1", "tdpbhf8ps tmm0, tmm1, tmm2", false},
+        {64, "C4 E5 6A FD C1", "tdphbf8ps tmm0, tmm1, tmm2", false},
+        /* AMX-TRANSPOSE / AMX-MOVRS */
+        {64, "C4 E2 7A 5F C1", "ttransposed tmm0, tmm1", false},
+        {64, "C4 E2 6A 6C C1", "ttdpbf16ps tmm0, tmm1, tmm2", false},
+        {64, "C4 E2 78 6E 04 18", "t2rpntlvwz0 tmm0, [rax+rbx]", false},
+        {64, "C4 E2 78 6F 04 18", "t2rpntlvwz0t1 tmm0, [rax+rbx]", false},
+        {64, "C4 E2 79 6E 04 18", "t2rpntlvwz1 tmm0, [rax+rbx]", false},
+        {64, "C4 E2 79 6F 04 18", "t2rpntlvwz1t1 tmm0, [rax+rbx]", false},
+        {64, "C4 E2 7B 4A 04 18", "tileloaddrs tmm0, [rax+rbx]", false},
+        {64, "C4 E2 79 4A 04 18", "tileloaddrst1 tmm0, [rax+rbx]", false},
     /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
         {64, "66 0F 1A E8", "hint_nop21 ax", false},
         {64, "0F 1A E8", "hint_nop21 eax", false},

@@ -65,9 +65,13 @@ K_MOFFS = 11
 # 控制/调试/测试寄存器（ADR-0022）：宽度 0 的特殊寄存器，编码在
 # ModRM.reg，只做匹配（编码号由 RegDef.code 提供）；不参与共享宽度。
 K_CREG, K_DREG, K_TREG = 12, 13, 14
+# K_TMM：tile 寄存器 tmm0–tmm7（ADR-0159）。与 k/mm 同域（宽度 0、code 0..7），
+# 靠 RegDef.tmm 区分。
+K_TMM = 15
 F_VEC, F_REG_ONLY, F_MEM_ONLY, F_FIXED_SRC, F_NO_BYTE, F_MEM_REQ, \
-    F_VEC_ANY, F_BCST, F_VSIB, F_FAR, F_NOSHARE, F_FAR_OK, F_MEM_MODE = \
-    1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096
+    F_VEC_ANY, F_BCST, F_VSIB, F_FAR, F_NOSHARE, F_FAR_OK, F_MEM_MODE, \
+    F_SIB = \
+    1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192
 E_IMM8, E_ST, E_ST0, E_AX, E_MEM, E_GPR, E_GPR_RANGE, E_GPR_REGMEM, \
     E_GPR_REGMEM_RANGE, E_GPR_REGMEM_EXPL, E_VEC, E_VEC_ANY, E_VEC_MEM, \
     E_CL, E_IMM, E_VEC_REGMEM, E_VEC3, E_KREG, E_VSIB = range(19)
@@ -361,6 +365,17 @@ TYPE_WORDS = {
     "m384":    ("INSN_OP_M384", "384 位内存块（宽度前缀可省略）",
                 K_VPATH, F_MEM_ONLY | F_NOSHARE, -1, 0, 48,
                 E_MEM, E_VEC_ANY, H_DWQ),
+    # tile 寄存器（AMX，ADR-0159）：宽度 0 的特殊寄存器，与 k/mm 同域，
+    # 靠 RegDef.tmm 区分。可作 ModRM.reg、ModRM.rm 与 VEX.vvvv。
+    "tmm":     ("INSN_OP_TMM", "AMX tile 寄存器 tmm0..tmm7（reg/rm/vvvv 均可）",
+                K_TMM, F_REG_ONLY, 0, 0, 0, E_KREG, E_KREG, H_DWQ),
+    # 512 位内存且**强制 SIB**（AMX 的 tileloadd/tilestored/t2rpntlvwz*，
+    # ADR-0159 D2）：SIB 的 index 是「步长寄存器」，省略即步长 0，所以
+    # 无变址时也必须保留 SIB（index=4）。变址是通用寄存器，故不能复用
+    # VSIB 族（那里的变址是向量寄存器，宽度与 EVEX V' 规则都不适用）。
+    "m512sib": ("INSN_OP_M512SIB", "512 位内存块，强制 SIB（步长寄存器）",
+                K_VPATH, F_MEM_ONLY | F_NOSHARE | F_SIB, -1, 0, 64,
+                E_MEM, E_VEC_ANY, H_DWQ),
 }
 
 # VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。
@@ -371,7 +386,7 @@ OPERAND_TYPES = {w: t[0] for w, t in TYPE_WORDS.items()}
 
 # 可作为 ModRM.reg / VEX.vvvv 角色的纯寄存器类型词。编码器在这些位置
 # 直接解引用寄存器（不检查内存），因此内存兼容类型词一律不允许。
-REG_TYPES = {"vx", "xmm", "ymm", "vzx", "zmm", "k", "mm", "r8", "r16",
+REG_TYPES = {"vx", "xmm", "ymm", "vzx", "zmm", "k", "mm", "tmm", "r8", "r16",
              "r32", "r64", "gpr8", "gpr16", "gpr32", "gpr64", "gprW",
              "sreg", "al", "cr", "dr", "tr"}
 
@@ -406,7 +421,10 @@ MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
              # 纯寄存器（CR/DR/TR 的 GPR 侧就是 `mov eax, cr0`），
              # 校验要表达的是「能当 rm」，不是「一定是内存」。
              "gpr32", "gpr64",
-             "vsibx", "vsiby", "vsibz", "mm/m64"}
+             "vsibx", "vsiby", "vsibz", "mm/m64",
+             # AMX（ADR-0159）：ldtilecfg/sttilecfg 的 m512 与
+             # tileloadd/tilestored/t2rpntlvwz* 的 m512sib（存储形式首操作数）。
+             "m512", "m512sib"}
 
 # x87 内存形式允许的操作数类型词。数值形式（fld/fst/fadd…）必须显式写出
 # 宽度前缀，否则 `fld [eax]` 无法知道是 m32 还是 m64；环境块与状态块
@@ -426,8 +444,8 @@ ROLE = {None: 0, "NDS": 1, "NDD": 2, "NDS3": 3}
 L_AUTO = 0xFF
 
 ENC_RE = re.compile(
-    r"^VEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F):"
-    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s|/n)(\+ib2?)?$"
+    r"^VEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F|M5|M6):"
+    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s|/n)(\+ib2?)?(?:\.(R0))?$"
 )
 
 # XOP 前缀形式（AMD TBM/LWP 与 XOP 向量族）：XOP.[flag.]*<pp>.<映射>:<操作码>
@@ -598,7 +616,7 @@ ENC_ENTER_RE = re.compile(r"^ENTER\.([0-9A-Fa-f]{2})$")
 # NM（EVEX 专用）：该形式不接受掩码与广播（VPMOVM2*/VPMOV*2M/VCOMIS*
 # 的 EVEX.aaa 等字段必须为保留值）。舍入/SAE 不归 NM 管，仍由 ER/SAE
 # 单独声明——VCOMISS 是「无掩码但可 {sae}」的组合。
-FLAGS = {"NDS", "NDD", "NDS3", "W", "L0", "L1", "L2", "LIG", "NM"}
+FLAGS = {"NDS", "NDD", "NDS3", "W", "L0", "L1", "L2", "LIG", "NM", "B64"}
 # 广播数量标记 BC<N>：把 {1toN} 的 N 作为匹配条件（见 EVEX 分支）。
 BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16, "BC32": 32}
 
@@ -763,7 +781,7 @@ class Form:
                  only64: int = 0, b16: int = 0, b64: int = 0,
                  b32: int = 0, d16: int = 0, n64: int = 0,
                  ia: int = 0, suffix: int = 0, is4: int = 0,
-                 ibw: int = 1) -> None:
+                 ibw: int = 1, r0: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -806,6 +824,7 @@ class Form:
         self.suffix = suffix
         self.is4 = is4
         self.ibw = ibw
+        self.r0 = r0
 
 
 # ---------------------------------------------------------------------------
@@ -1024,6 +1043,10 @@ def parse() -> list[Form]:
         op32 = 0
         only64 = 0
         n64 = 0
+        b16 = 0
+        b32 = 0
+        b64 = 0
+        r0 = 0
         tuple_n = 0
         nomask = 0
         lig = 0
@@ -1052,6 +1075,8 @@ def parse() -> list[Form]:
                     fail(lineno, "unknown encoding flag '%s'" % flag)
             if len(flags) != len(set(flags)):
                 fail(lineno, "duplicate encoding flag in '%s'" % enc)
+            if is_xop and "B64" in flags:
+                fail(lineno, "B64 is only valid for VEX forms")
             if "NDS" in flags and "NDD" in flags:
                 fail(lineno, "NDS and NDD are mutually exclusive")
             is4 = 1 if (is_xop and "IS4" in flags) else 0
@@ -1083,6 +1108,11 @@ def parse() -> list[Form]:
             ibw = 4 if m.group(6) == "+id" else 1
             w = 1 if "W" in flags else 0
             l = 1 if "L1" in flags else (0 if "L0" in flags else L_AUTO)
+            # B64：仅长模式可编码（AMX 全部形式，ADR-0159）。
+            b64 = 1 if "B64" in flags else 0
+            # R0：ModRM 固定 mod=11、rm=0；reg 取 op0（无操作数时为 0）。
+            # 只有 VEX 正则带该后缀组，XOP 恒为 0。
+            r0 = 1 if (not is_xop and m.group(7) == "R0") else 0
         else:
             m = ENC_EVEX_RE.match(enc)
             if m:
@@ -1095,6 +1125,8 @@ def parse() -> list[Form]:
                         fail(lineno, "unknown encoding flag '%s'" % flag)
                 if len(flags) != len(set(flags)):
                     fail(lineno, "duplicate encoding flag in '%s'" % enc)
+                if "B64" in flags:
+                    fail(lineno, "B64 is only valid for VEX forms")
                 if "NDS" in flags and "NDD" in flags:
                     fail(lineno, "NDS and NDD are mutually exclusive")
                 if sum(1 for f in ("L0", "L1", "L2", "LIG") if f in flags) > 1:
@@ -1338,7 +1370,7 @@ def parse() -> list[Form]:
         # GPR 从 .N64/.B16/.B32/.B64/.D16/.D64 旗标取，MOFFS 从 n64 取。
         # ia（指令级地址尺寸）只属于 BR 与传统 SSE（操作数即地址），
         # 别的 kind 一律清零。
-        if kind not in (4, 8):
+        if kind not in (0, 4, 8):
             d16 = b16 = b32 = b64 = 0
         if kind not in (1, 5):
             ia = 0
@@ -1563,7 +1595,8 @@ def parse() -> list[Form]:
                           wait, d64, no66, imm, modrm, br, opc2, 0,
                           tuple_n, nomask, lig, bcst, er, sae, op16,
                           op32, only64, b16, b64, d16=d16, n64=n64,
-                          b32=b32, ia=ia, suffix=suffix, is4=is4, ibw=ibw))
+                          b32=b32, ia=ia, suffix=suffix, is4=is4, ibw=ibw,
+                          r0=r0))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1710,6 +1743,9 @@ typedef struct {
                            * 高 4 位是第四个寄存器号（低 4 位恒 0），
                            * 且 rm/imm4 的位置由 w 决定（W0：rm=op2、
                            * imm4=op3；W1：rm=op3、imm4=op2） */
+    unsigned char r0;     /* 非 0：ModRM 固定 mod=11、rm=0；reg=op0 的编码
+                           * （无操作数时为 0）。tilezero 与 tilerelease
+                           * 使用（ADR-0159 D4） */
     unsigned char imm_short; /* kind=4：同助记符下存在能接住 int8 值的 `ibs`
                               * 形式（操作数也兼容）。反汇编对这类长立即数
                               * 必须输出 `strict <w>`，否则重编会择优变短
@@ -1801,6 +1837,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                      ".tuple = %d, .nomask = %d, .lig = %d, .bcst = %d, "
                      ".er = %d, .sae = %d, .suffix = 0x%02X, "
                      ".is4 = %d, "
+                     ".r0 = %d, "
                      ".imm_short = %d, "
                      ".acc = 0x%03X, "
                      ".feat = %s },"
@@ -1817,6 +1854,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                         f.bcst,
                         f.er, f.sae, f.suffix,
                         f.is4,
+                        f.r0,
                         imm_short_flag(f, forms, mn_groups[f.mn]),
                         accs[fidx], feat_expr(f.feat), f.mn))
     lines.append("};\n\n")

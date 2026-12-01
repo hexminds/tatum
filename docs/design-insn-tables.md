@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.90
+version: 0.91
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1670,3 +1670,13 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - `xref_access.dat` 追加 8 条：四个 `aes*kl` 是 `- r`，四个 wide 是 `r`；`encodekey*` 与 `loadiwkey` 无可访存操作数，不登记。
 - NASM 3.02 对这批行的显式宽度前缀完全不校验（`oword`/`dword` 都接受），且 `cpu ivybridge` 也接受、`tigerlake` 等型号名不认识；能力与宽度口径均按 SDM 自定，不跟随 NASM。
 - 验证：红阶段 `test_lang_asm` 25 条 FAIL、`test_lang_disasm` 17/7149 失败；绿阶段 **12350** / **7149** 全绿，矩阵 1150→**1166** 条（1142 条 `same`、不符 0）；助记符 1647→**1658**、形式 3448→**3459**、`insns.dat` 4179→**4196** 行、类型词 88→**89**、键 84→**87**；审计两侧成功 1218→**1229**、候选 60→**49**、未定 599，`--check` 逐字节一致；Debug/Release 各 **284/284**。17 条代表形式与 NASM 3.02、iced-x86 1.22 三方一致（`Code` 4283～4293）。
+
+## 2026-12-01：Intel AMX（TC-217 / ADR-0159）
+
+- 追加 25 行 / 25 个助记符，覆盖 AMX-TILE、AMX-INT8、AMX-BF16、AMX-FP16、AMX-FP8、AMX-TRANSPOSE、AMX-MOVRS。全部走既有 VEX 路径：3 操作数形式用既有 `NDS3`（`ModRM.reg`=目的、`ModRM.rm`=第二源、`VEX.vvvv`=第三源），`tilestored` 用既有 `/s`；新增的只有寄存器类、类型词与两处形式旗标。
+- 新寄存器类 `tmm0`–`tmm7`（宽度 0、code 0..7、新 `regs.dat` 旗标 `T`），`RegDef` 增加 `tmm` 位；类型词 `tmm`（`K_TMM=15`、`F_REG_ONLY`）。`k` 的匹配同时排除 `tmm`，避免 `kand tmm0` 被接受。
+- 新类型词 `m512sib`（`K_VPATH`、`F_MEM_ONLY | F_NOSHARE | F_SIB`、`mem_w=64`）与 C 侧操作数标志 `OPF_SIB`：地址编码在 `mem_analyze` 后补 `has_sib=true`（无变址写 index=4，即步长 0），比例/位移/REX 位仍走既有逻辑。
+- 生成器与形式表：VEX 规格接受 `B64` 旗标（仅长模式）与 `M5`/`M6` 映射（FP8 四条用 `C4 E5`）；新增 `R0` 形式旗标（`ModRM` 固定 `mod=11`、`rm=0`，`reg`=op0，无操作数时为 0）。`tilerelease` 实测 `C4 E2 78 49 C0` 含固定 ModRM `C0`，故写作 `/n.R0`；`tilezero` 写作 `/r.R0`（`tilezero tmm7` = `F8`）。生成头 `InsnForm` 增加 `r0` 字段，VEX `b64` 复用既有 `b64` 字段。
+- 反汇编：`parse_vex` 放行 map 5/6；`tmm` 渲染为 `tmm%d`（cls=11，code>7 拒绝）；`render_kind0` 增加 `b64` 模式校验与 `R0` 分支（读并校验 `mod=11`、`rm=0`，无操作数时要求 `reg=0`）。
+- 能力键新增 7 个：`amx-tile`（根）、`amx-int8`/`amx-bf16`/`amx-fp16`/`amx-fp8`/`amx-transpose`/`amx-movrs`（父级 `amx-tile`）；型号只把前三者挂到 `sapphirerapids`。`xref_access.dat` 追加 24 条（`tilerelease` 无操作数不登记）。
+- 验证：红阶段 `test_lang_asm` 36 项失败、`test_lang_disasm` 30 条 DecCase 全失败；绿阶段 **12438** / **7397** 全绿，矩阵 1166→**1197** 条（1173 条逐字节相同、与 EXPECT 不符 0）；助记符 1658→**1683**、形式 3459→**3484**、`insns.dat` 4196→**4237** 行、类型词 89→**91**、键 87→**94**、寄存器 204→**212**；审计两侧成功 1229→**1231**、候选 49→**47**、未定 599，`--check` 逐字节一致；Debug/Release 各 **284/284**。30 条 DecCase 与 NASM 3.02 逐字节一致。
