@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.309
+version: 0.310
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5435,3 +5435,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 判读：`bswap ax` 被 NASM 编成 `86 C4`（`xchg al, ah`）、`jmpe ax` 编成 `66 0F 00 F0`（`0F 00 /6` 未分配，iced 解 `(bad)`），记入 `.ai/nasm-bugs.md` BUG-048，本仓维持拒绝；`movsx ax, bx`/`movzx ax, bx` 的 `66 0F BF/B7` 虽被 NASM 与 iced 接受，但 SDM 没有 `MOVSX/MOVZX r16, r/m16` 形式，故 `movsxw ax, *`/`movzxw ax, *` 报 `AS105`，审计里这两条 16 位目标留作候选。
 - 验证：红阶段 6 个别名 `AS121`、`movsxd eax` `AS105`；绿阶段 `test_lang_asm` 12710→**12771**、`test_lang_disasm` 7751→**7763**，矩阵新增 `tc227-*` 15 条全 `same`；审计候选 39→**34**、两侧成功 1239→**1244**、未定 599，`--check` 一致；助记符 1704 不变、形式 3519→**3520**、`insns.dat` 4284→**4287** 行，类型词 91、能力键 101 不变；Debug/Release 各 **284/284**。
 - 版本：`development-status.md` 2.126→2.127、`development-log.md` 0.308→0.309、`plan/roadmap.md` 0.152→0.153、`design-insn-tables.md` 0.95→0.96、`syntax-v0.1.md` 1.50→1.51、ADR 索引 1.92→1.93、ADR-0167 0.1（Accepted）、审计报告 0.5→0.6。
+
+## 2026-12-01 P20 第四十五批：空数据声明、空 org 与独立 o16/o32 前缀（TC-228 / ADR-0168）
+
+- 用户经选项卡片选定「伪指令/前缀批」并确认方案。消化审计剩余 34 条候选中的 11 条前端写法：8 条空 `d*` 声明（`db`/`dw`/`dd`/`dq`/`dt`/`do`/`dy`/`dz`）、1 条空 `org`、2 条独立 `o16`/`o32` 前缀行。`src/lang_asm.c` 三处改动，指令编码表、能力键、诊断码与生成物零改动。
+- 判据：NASM 3.02 `-f bin` 实测（temp/probe-pseudo）。空声明产 0 字节、只发 `db-empty` warning；空 `org` 是「多行宏没取 0 参数」的 warning，等价空语句，不设 origin、不受首条语句与格式约束；独立前缀**不持久**——`o16\nmov eax,1` 的 `66` 只属前缀行，按 `want_size_prefix(a,2/4)` 的「请求宽度 != 模式默认宽度」逐行判定。本仓不引入 NASM 的 warning，只对齐字节与退出码。
+- 范围：`dt`/`do`/`dy`/`dz` 只放行空写法；80/128/256/512 位初值需新能力，带操作数仍报 `AS121`；`o16 o32` 同行冲突、`o16 nop` 前缀修饰指令、`o64`/`a16`/`a32` 均不在本批。
+- 验证：红阶段 18/12797 失败、矩阵 18 条不符；绿阶段 `test_lang_asm` 12771→**12815**，矩阵新增 `tc228-*` 18 条全 `same`、全量 1278→**1296**（1272 条 `same`、不符 0）；审计两侧成功 1244→**1255**、候选 34→**23**、未定 599，`--check` 一致；调用点 883→**881**（码仍 504、覆盖 100%）；Debug/Release 各 **284/284**、0 warning。
+- 偏离：增量编译暴露既有两处 C4057 警告（TC-225/226 的字符串字面量传给 `const unsigned char *`），本批用显式强转消除；Debug 构建出现一次 `LNK1235` 环境瞬态，串行重建恢复。
+- 版本：`development-status.md` 2.127→2.128、`development-log.md` 0.309→0.310、`plan/roadmap.md` 0.153→0.154、`syntax-v0.1.md` 1.51→1.52、ADR 索引 1.93→1.94、ADR-0168 0.1→0.2（Accepted）、审计报告 0.6→0.7。

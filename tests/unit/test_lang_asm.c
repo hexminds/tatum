@@ -491,7 +491,8 @@ static void run_tests(void) {
         asm_fail_msg_opt("section .data\ns: db 1\na: db trunc(s)\n", &aopt,
                          "requires a numeric operand");
     }
-    asm_fail("db\n");
+    /* TC-228 / ADR-0168：空 db 由 AS127 改为接受、产 0 字节。 */
+    asm_ok("db\n", NULL, 0);
     asm_fail("db 1, , 2\n");
 
     /* ---------------- 引号与转义语义（ADR-0069） ---------------- */
@@ -668,7 +669,8 @@ static void run_tests(void) {
     asm_fail("x:\norg 5\n");             /* 标签之后也不允许 */
     asm_fail("org 1\norg 2\n");          /* 重复 org */
     asm_fail("org x\nx: db 1\n");        /* org 表达式只含常量 */
-    asm_fail("org\n");
+    /* TC-228 / ADR-0168：空 org 是空宏调用，接受且 0 字节。 */
+    asm_ok("org\n", NULL, 0);
 
     /* ---------------- section ---------------- */
 
@@ -20408,7 +20410,7 @@ static void run_tests(void) {
         }
     }
     asm_ok("cpu sha512\nvsha512msg2 ymm0, ymm1\n",
-           "\xC4\xE2\x7F\xCD\xC1", 5);
+           (const unsigned char *)"\xC4\xE2\x7F\xCD\xC1", 5);
     asm_fail("vsha512msg1 ymm0, [rax]\n");
     asm_fail("vsha512msg2 ymm0, [rax]\n");
     asm_fail("vsha512rnds2 ymm0, ymm1, [rax]\n");
@@ -20462,7 +20464,7 @@ static void run_tests(void) {
         }
     }
     asm_ok("cpu rao-int\naadd [rax], rax\n",
-           "\x48\x0F\x38\xFC\x00", 5);
+           (const unsigned char *)"\x48\x0F\x38\xFC\x00", 5);
     asm_fail("aadd eax, ebx\n");
     asm_fail("aand eax, ebx\n");
     asm_fail("aadd [rax], ax\n");
@@ -20792,6 +20794,48 @@ static void run_tests(void) {
         /* SEGMENT 缺少 AT 报 AS261。 */
         asm_fail_msg_opt("C1 SEGMENT\nC1 ENDS\n", &ao,
                          "SEGMENT requires 'AT");
+    }
+
+    /* TC-228 / ADR-0168：空数据声明、空 org 与独立 o16/o32 前缀。
+     * 期望字节全部取自 NASM 3.02 -f bin 实测（temp/probe-pseudo.txt）。 */
+    {
+        static const unsigned char one[] = {0x01};
+        static const unsigned char p66[] = {0x66};
+        static const unsigned char p6666[] = {0x66, 0x66};
+        static const unsigned char mov_eax_1[] = {
+            0x66, 0xB8, 0x01, 0x00, 0x00, 0x00};
+
+        /* 8 条空 Dx 声明：成功、0 字节。 */
+        asm_ok("db\n", NULL, 0);
+        asm_ok("dw\n", NULL, 0);
+        asm_ok("dd\n", NULL, 0);
+        asm_ok("dq\n", NULL, 0);
+        asm_ok("dt\n", NULL, 0);
+        asm_ok("do\n", NULL, 0);
+        asm_ok("dy\n", NULL, 0);
+        asm_ok("dz\n", NULL, 0);
+
+        /* 空 org：不改变 origin、不受首条语句约束。 */
+        asm_ok("org\n", NULL, 0);
+        asm_ok("db 1\norg\n", one, sizeof one);
+
+        /* 独立前缀：按「请求宽度 != 模式默认」发 66。 */
+        asm_ok("o16\n", p66, sizeof p66);
+        asm_ok("o32\n", NULL, 0);
+        asm_ok("bits 32\no16\n", p66, sizeof p66);
+        asm_ok("bits 32\no32\n", NULL, 0);
+        asm_ok("bits 16\no16\n", NULL, 0);
+        asm_ok("bits 16\no32\n", p66, sizeof p66);
+        asm_ok("o16\no16\n", p6666, sizeof p6666);
+        /* 不持久：66 只属前缀行，下一行按原宽度编。 */
+        asm_ok("o16\nmov eax, 1\n", mov_eax_1, sizeof mov_eax_1);
+
+        /* 负例：宽数据只收空写法；同行多前缀仍拒。 */
+        asm_fail("dt 1\n");
+        asm_fail("do 1\n");
+        asm_fail("o16 o32\n");
+        /* 既有字节守卫。 */
+        asm_ok("db 1\n", one, sizeof one);
     }
 
     lang_pool_free(g_pool);

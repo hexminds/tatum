@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -22,8 +22,8 @@ source_of_truth: false
 
 | 分类 | 条数 |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1244 |
-| 候选缺口 | 34 |
+| 两侧都成功（非缺口） | 1255 |
+| 候选缺口 | 23 |
 | 未定（模板未覆盖） | 599 |
 
 ## 候选缺口（NASM 接受、tatum 拒绝）
@@ -33,14 +33,6 @@ source_of_truth: false
 | `bswap ax` | 2:7: error[AS105]: operand 1 of 'bswap' must be a 32-bit general register |
 | `cvtsi2sd xmm0, [eax]` | 2:16: error[AS119]: operand size required for 'cvtsi2sd' (add dword or qword) |
 | `cvtsi2ss xmm0, [eax]` | 2:16: error[AS119]: operand size required for 'cvtsi2ss' (add dword or qword) |
-| `db` | 2:1: error[AS127]: db requires at least one operand |
-| `dd` | 2:1: error[AS127]: dd requires at least one operand |
-| `do` | 2:1: error[AS121]: unsupported instruction 'do' |
-| `dq` | 2:1: error[AS127]: dq requires at least one operand |
-| `dt` | 2:1: error[AS121]: unsupported instruction 'dt' |
-| `dw` | 2:1: error[AS127]: dw requires at least one operand |
-| `dy` | 2:1: error[AS121]: unsupported instruction 'dy' |
-| `dz` | 2:1: error[AS121]: unsupported instruction 'dz' |
 | `fiadd [eax]` | 2:7: error[AS119]: operand size required for 'fiadd' (add word) |
 | `ficom [eax]` | 2:7: error[AS119]: operand size required for 'ficom' (add word) |
 | `jmpe ax` | 2:1: error[AS121]: unsupported instruction 'jmpe' |
@@ -50,9 +42,6 @@ source_of_truth: false
 | `movsxw ax, bx` | 2:8: error[AS105]: operand 1 of 'movsxw' must be a 32-bit or 64-bit general register |
 | `movzx ax, bx` | 2:11: error[AS105]: operand 2 of 'movzx' must be a 8-bit general register |
 | `movzxw ax, bx` | 2:8: error[AS105]: operand 1 of 'movzxw' must be a 32-bit or 64-bit general register |
-| `o16` | 2:1: error[AS121]: unsupported instruction 'o16' |
-| `o32` | 2:1: error[AS121]: unsupported instruction 'o32' |
-| `org` | 2:1: error[AS143]: org requires an expression |
 | `pop2 rax, rbx` | 2:1: error[AS121]: unsupported instruction 'pop2' |
 | `pop2p rax, rbx` | 2:1: error[AS121]: unsupported instruction 'pop2p' |
 | `popp rax` | 2:1: error[AS121]: unsupported instruction 'popp' |
@@ -669,7 +658,7 @@ source_of_truth: false
 
 ## 已支持（仅计数，不逐条列）
 
-共 1244 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+共 1255 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
 
 ## 口径边界
 

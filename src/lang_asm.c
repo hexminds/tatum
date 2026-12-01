@@ -9397,6 +9397,13 @@ static bool is_data_directive(const char *head) {
            strcasecmp(head, "dd") == 0 || strcasecmp(head, "dq") == 0;
 }
 
+/* 宽数据伪指令（ADR-0168 D1）：本仓只接受空写法（0 字节）；带操作数需要
+ * 80/128/256/512 位初值格式，超出本批范围，继续按既有路径报 AS121。 */
+static bool is_wide_data_directive(const char *head) {
+    return strcasecmp(head, "dt") == 0 || strcasecmp(head, "do") == 0 ||
+           strcasecmp(head, "dy") == 0 || strcasecmp(head, "dz") == 0;
+}
+
 /* 值域检查并小端写出 width 字节（仅第二趟调用）。
  *
  * `wrap` 为真时**跳过值域检查**，只写低 width 字节——那是 `trunc(...)`
@@ -9569,10 +9576,10 @@ static bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
     Slice *slices = NULL;
     size_t count = 0;
 
+    /* 空 Dx 声明（ADR-0168 D1）：NASM 3.02 接受、产 0 字节、只发 db-empty
+     * warning。等价空语句——不写字节、不抬 max_align、不动 seen_stmt。 */
     if (body >= s->n) {
-        diag_error_c_at("AS127", a->file, s->line, s->col,
-                        "%s requires at least one operand", dir);
-        return false;
+        return true;
     }
     if (!split_operands(a, s->v, s->n, body, s->line, s->col, &slices,
                         &count)) {
@@ -10334,6 +10341,11 @@ static bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width,
  * ================================================================ */
 
 static bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
+    /* 空 org（ADR-0168 D2）：NASM 3.02 把它当「多行宏没取 0 参数」的
+     * warning，等价空语句——不设 origin、不置 seen_org、不检查首条语句。 */
+    if (body >= s->n) {
+        return true;
+    }
     if (lang_fmt_is_obj(a->format)) {
         diag_error_c_at("AS140", a->file, s->line, s->col,
                         "org requires flat binary output");
@@ -10350,11 +10362,6 @@ static bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
     if (a->seen_stmt) {
         diag_error_c_at("AS142", a->file, s->line, s->col,
                         "org must be the first assembly statement");
-        return false;
-    }
-    if (body >= s->n) {
-        diag_error_c_at("AS143", a->file, s->line, s->col,
-                        "org requires an expression");
         return false;
     }
     LangExpr *expr = NULL;
@@ -12057,6 +12064,28 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     if (strcasecmp(head->text, "times") == 0) {
         return asm_times(a, s, body);
     }
+    /* 独立 o16/o32 前缀行（ADR-0168 D3）：NASM 允许前缀单独成句，只发
+     * 前缀字节。判据与指令体的 want_size_prefix 同源——请求宽度不等于模式
+     * 默认宽度才发 0x66；这是逐行行为，不把宽度状态带到下一句。 */
+    if (body + 1 >= s->n &&
+        (strcasecmp(head->text, "o16") == 0 ||
+         strcasecmp(head->text, "o32") == 0)) {
+        int want = (strcasecmp(head->text, "o16") == 0) ? 2 : 4;
+        int sec = sec_current(a);
+        if (!check_nobits_write(a, s->line, s->col)) {
+            return false;
+        }
+        if (want_size_prefix(a, want)) {
+            if (a->pass == 1) {
+                a->secs[sec].size += 1;
+            } else {
+                sbuf_putc(&a->secs[sec].bytes, 0x66);
+            }
+        }
+        a->cur_kind = LST_KIND_INSN;
+        a->seen_stmt = true;
+        return true;
+    }
     /* NASM 方言的 `name equ expr`（无冒号，ADR-0074 D3）。 */
     if (a->nasm && body + 1 < s->n &&
         s->v[body + 1].kind == LANG_TOK_IDENT &&
@@ -12090,6 +12119,11 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         bool ok2 = asm_symbol_type(a, s, body + 1);
         a->seen_stmt = true;
         return ok2;
+    }
+    /* 宽数据伪指令的空写法（ADR-0168 D1）：只接受无操作数，产 0 字节；
+     * 带操作数需要 80/128/256/512 位初值格式，落回既有 AS121 拒绝路径。 */
+    if (is_wide_data_directive(head->text) && body + 1 >= s->n) {
+        return true;
     }
     if (is_data_directive(head->text)) {
         /* 错误信息使用小写规范名 */

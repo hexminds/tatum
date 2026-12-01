@@ -1522,6 +1522,26 @@ CASES = [
     ('tc227-salx-64', 'bits 64\nsalx rax, rbx, rcx\n'),
     ('tc227-vbcstnebf16ps-xmm', 'bits 64\nvbcstnebf16ps xmm0, [eax]\n'),
     ('tc227-vbcstnebf16ps-ymm', 'bits 64\nvbcstnebf16ps ymm0, [eax]\n'),
+
+    # TC-228 / ADR-0168：空数据声明、空 org 与独立 o16/o32 前缀。
+    ('tc228-db-empty', 'bits 64\ndb\n'),
+    ('tc228-dw-empty', 'bits 64\ndw\n'),
+    ('tc228-dd-empty', 'bits 64\ndd\n'),
+    ('tc228-dq-empty', 'bits 64\ndq\n'),
+    ('tc228-dt-empty', 'bits 64\ndt\n'),
+    ('tc228-do-empty', 'bits 64\ndo\n'),
+    ('tc228-dy-empty', 'bits 64\ndy\n'),
+    ('tc228-dz-empty', 'bits 64\ndz\n'),
+    ('tc228-org-empty', 'bits 64\norg\n'),
+    ('tc228-org-after-data', 'bits 64\ndb 1\norg\n'),
+    ('tc228-o16-64', 'bits 64\no16\n'),
+    ('tc228-o32-64', 'bits 64\no32\n'),
+    ('tc228-o16-32', 'bits 32\no16\n'),
+    ('tc228-o32-32', 'bits 32\no32\n'),
+    ('tc228-o16-16', 'bits 16\no16\n'),
+    ('tc228-o32-16', 'bits 16\no32\n'),
+    ('tc228-o16-twice', 'bits 64\no16\no16\n'),
+    ('tc228-o16-not-persistent', 'bits 64\no16\nmov eax, 1\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
