@@ -1099,6 +1099,24 @@ static const DecCase DEC_CASES[] = {
         {64, "48 0F 1A C0", "hint_nop16 rax", false},
         {64, "66 0F 1A E0", "hint_nop20 ax", false},
         {64, "0F 1A E0", "hint_nop20 eax", false},
+    /* TC-209 / ADR-0152：HINT_NOP 收尾的宽度、opcode 组与 prefetch/nop 裁决 */
+        {64, "66 0F 18 C0", "hint_nop0 ax", false},
+        {64, "0F 18 C0", "hint_nop0 eax", false},
+        {64, "48 0F 18 C0", "hint_nop0 rax", false},
+        {64, "66 0F 18 00", "hint_nop0 word [rax]", false},
+        {64, "0F 18 00", "prefetchnta [rax]", false},
+        {64, "66 0F 1D E0", "hint_nop44 ax", false},
+        {64, "48 0F 1D E0", "hint_nop44 rax", false},
+        {64, "66 0F 1D 20", "hint_nop44 word [rax]", false},
+        {64, "66 0F 1E C0", "hint_nop48 ax", false},
+        {64, "0F 1E C0", "hint_nop48 eax", false},
+        {64, "66 0F 1E F8", "hint_nop55 ax", false},
+        {64, "66 0F 1F C0", "hint_nop56 ax", false},
+        {64, "0F 1F C0", "hint_nop56 eax", false},
+        {64, "0F 1F 00", "hint_nop56 dword [rax]", false},
+        {64, "66 0F 1F F8", "hint_nop63 ax", false},
+        {64, "48 0F 1F F8", "hint_nop63 rax", false},
+        {64, "66 0F 1F 38", "hint_nop63 word [rax]", false},
     /* TC-198 / ADR-0141：HINT_NOP 族的宽度与 opcode 组边界 */
         {64, "66 0F 1A E8", "hint_nop21 ax", false},
         {64, "0F 1A E8", "hint_nop21 eax", false},
@@ -1683,6 +1701,24 @@ static const RtCase RT_CASES[] = {
      "hint_nop15 eax\n"
      "hint_nop16 rax\n"
      "hint_nop20 ax\n"},
+    /* TC-209 / ADR-0152：HINT_NOP 收尾整段往返，跨 0F18/0F1D/0F1E/0F1F 四组。 */
+    {64,
+     "hint_nop0 ax\n"
+     "hint_nop0 eax\n"
+     "hint_nop0 rax\n"
+     "hint_nop0 word [rax]\n"
+     "hint_nop0 dword [rax]\n"
+     "hint_nop44 ax\n"
+     "hint_nop44 rax\n"
+     "hint_nop44 dword [rax]\n"
+     "hint_nop48 ax\n"
+     "hint_nop48 eax\n"
+     "hint_nop55 ax\n"
+     "hint_nop56 ax\n"
+     "hint_nop56 eax\n"
+     "hint_nop56 dword [rax]\n"
+     "hint_nop63 rax\n"
+     "hint_nop63 word [rax]\n"},
     /* TC-208 / ADR-0151：x87 零操作数隐式形式整段往返；反汇编文本改用
      * 零操作数写法，重编字节必须与 NASM 3.02 相同。 */
     {64,

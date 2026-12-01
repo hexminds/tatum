@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.292
+version: 0.293
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5279,3 +5279,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 反汇编：新增 `FIXED` 行以 rank 0 且行序靠前胜出，22 个字节模式改渲染零操作数文本；新增 22 条 DecCase 与整段往返，重编字节不变。
 - 验证：红阶段 `test_lang_asm` 22/11862、`test_lang_disasm` 17/6260 失败、矩阵 22 条不符；绿阶段 **11884** / **6329**、矩阵 1038 条（1014 `same`、不符 0）；Debug/Release 各 284/284；审计两侧成功 1156→**1176**、候选 122→**102**、未定 599，`--check` 逐字节一致；`check_insn_tables.py` 与文档门禁全绿。
 - 版本：`development-status.md` 2.109→2.110、`development-log.md` 0.291→0.292、`plan/roadmap.md` 0.137→0.138、`syntax-v0.1.md` 1.40→1.41、`design-insn-tables.md` 0.81→0.82、ADR 索引 1.76→1.77、ADR-0151 0.1→0.2（Accepted）、审计报告 1.3→1.4。
+
+## 2026-12-01 P20 第三十一批：HINT_NOP 收尾（TC-209 / ADR-0152）
+
+用户确认「按方案开工」。
+
+- `tools/insns.dat` 追加 63 行 / 21 个助记符：`hint_nop0`=`0F18 /0`、`hint_nop44`～`47`=`0F1D /4`～`/7`、`hint_nop48`～`55`=`0F1E /0`～`/7`、`hint_nop56`～`63`=`0F1F /0`～`/7`；每个三行 `r16/m16`（`SSE.66.0F`）、`r32/m32`（`SSE.NP.0F`）、`r64/m64`（`SSE.W.NP.0F`），空能力键 `-`；`tools/xref_access.dat` 追加 21 条 `a`。重生成 `src/lang_insn_tables.h`（1583 助记符 / 3353 形式）。
+- 判据：NASM 3.02 全族实测（ADR-0152 §2 表），`hint_nop0 r8w`=`66 41 0F 18 C0`、`hint_nop63 [rax]`=`66 0F 1F 38`；`hint_nop64` 被 NASM 拒绝，作为上界证据。接受范围判据由「手册 1～43 清单」升格为「实际接受集 0～63」。
+- 行序：`hint_nop0` 的无 66 内存形继续命中更早的 `prefetchnta`，带 66 内存形与寄存器形命中本族；`0F1E` 与 `F3 0F 1E` 的 `rdssp` 前缀不同；`0F1F` 新增解码路径，`nop` 仍只认 `90`。
+- 测试：`test_lang_asm` 新增 39 条正例、6 条 `hint_nop0` 负例，TC-198 块的原 `hint_nop44` 负例改为 `hint_nop64`；`test_lang_disasm` 新增 17 条 DecCase 与整段往返；矩阵新增 32 条 `tc209-*`。
+- 验证：红阶段 `test_lang_asm` 42/11934、`test_lang_disasm` 17/6368 失败、矩阵 32 条不符；绿阶段 **11974** / **6483**、矩阵 1070 条（1046 `same`、不符 0）；Debug/Release 各 284/284；审计 102 / 599 不变，`--check` 一致；`check_insn_tables.py` 与文档门禁全绿。
+- 版本：`development-status.md` 2.110→2.111、`development-log.md` 0.292→0.293、`plan/roadmap.md` 0.138→0.139、`syntax-v0.1.md` 1.41→1.42、`design-insn-tables.md` 0.82→0.83、ADR 索引 1.77→1.78、ADR-0152 0.1→0.2（Accepted）。
