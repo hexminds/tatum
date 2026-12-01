@@ -20310,6 +20310,74 @@ static void run_tests(void) {
             co.compat_asm86 = 1;
             asm_ok_opt(src, &co, want_compat, sizeof want_compat);
         }
+        /* TC-222 / ADR-0162 D3：ASM86 相位布局（仅 --compat asm86）。
+         * 同 PROC 段内的前向普通 `JMP` 占 3 字节，第二趟缩成
+         * `EB rel8 90`；显式 `SHORT` 仍是 2 字节，不补 `nop`。 */
+        {
+            LangAsmOptions co = ao;
+            co.compat_asm86 = 1;
+            /* 同 PROC：EB 02（目标偏移 4 = 跳转起点 + 2 + 2）+ 90。 */
+            {
+                const unsigned char want[] = {0xEB, 0x02, 0x90, 0x00, 0xC3};
+                asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                           "ORG 0E000H\n"
+                           "START PROC NEAR\n"
+                           "JMP L1\n"
+                           "DB 0\n"
+                           "L1:\n"
+                           "RET\n"
+                           "START ENDP\n"
+                           "CODE ENDS\n"
+                           "END\n",
+                           &co, want, sizeof want);
+            }
+            /* 跨 PROC/ENDP：保持 3 字节近分支 E9 rel16。 */
+            {
+                const unsigned char want[] = {0xE9, 0x01, 0x00, 0x00, 0xC3};
+                asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                           "ORG 0E000H\n"
+                           "START PROC NEAR\n"
+                           "JMP L1\n"
+                           "START ENDP\n"
+                           "P2 PROC NEAR\n"
+                           "DB 0\n"
+                           "L1:\n"
+                           "RET\n"
+                           "P2 ENDP\n"
+                           "CODE ENDS\n"
+                           "END\n",
+                           &co, want, sizeof want);
+            }
+            /* 后向普通 `JMP` 直接用短形式，只有 2 字节。 */
+            {
+                const unsigned char want[] = {0xC3, 0xEB, 0xFD};
+                asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                           "ORG 0E000H\n"
+                           "START PROC NEAR\n"
+                           "L1:\n"
+                           "RET\n"
+                           "JMP L1\n"
+                           "START ENDP\n"
+                           "CODE ENDS\n"
+                           "END\n",
+                           &co, want, sizeof want);
+            }
+            /* 显式 `JMP SHORT` 前向：2 字节，不补相位 `nop`。 */
+            {
+                const unsigned char want[] = {0xEB, 0x01, 0x00, 0xC3};
+                asm_ok_opt("CODE SEGMENT AT 0F000H\n"
+                           "ORG 0E000H\n"
+                           "START PROC NEAR\n"
+                           "JMP SHORT L1\n"
+                           "DB 0\n"
+                           "L1:\n"
+                           "RET\n"
+                           "START ENDP\n"
+                           "CODE ENDS\n"
+                           "END\n",
+                           &co, want, sizeof want);
+            }
+        }
         /* SEGMENT 缺少 AT 报 AS261。 */
         asm_fail_msg_opt("C1 SEGMENT\nC1 ENDS\n", &ao,
                          "SEGMENT requires 'AT");

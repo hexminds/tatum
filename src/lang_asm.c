@@ -225,6 +225,22 @@ typedef struct {
         int         far;
     } proc[32];
     int         proc_depth;
+    /* ASM86 相位布局（ADR-0162 D3，仅 --compat asm86）：标签定义时的
+     * PROC/ENDP 序号；前向 `JMP` 只有在不跨 PROC/ENDP 时才用
+     * `EB rel8 + NOP` 填充到近分支长度。名字借用驻留池。 */
+    int         proc_epoch;
+    struct {
+        const char *name;
+        int         epoch;
+    } *lbl_epoch;
+    size_t      n_lbl_epoch, cap_lbl_epoch;
+    /* 前向 `JMP` 的相位候选：语句下标、目标标签、语句处的 PROC 序号。 */
+    struct {
+        size_t      stmt;
+        const char *name;
+        int         epoch;
+    } *phase;
+    size_t      n_phase, cap_phase;
     int         default_mode; /* NASM `default rel|abs`：-1 未声明、
                                * 0 abs、1 rel（ADR-0083 D2） */
     /* `incbin` 的文件搜索目录（ADR-0085 D4），借用调用方数组。 */
@@ -800,7 +816,43 @@ static void asm_equ_set(Asm *a, const char *name, int64_t value) {
     a->n_equs++;
 }
 
-/* ASM86 符号宽度表（ADR-0162 D2）：`DB/DW/DD` 标签与 `LABEL BYTE/WORD/
+/* 记录标签定义时的 PROC/ENDP 序号（仅 ASM86 相位布局用）。 */
+static void asm86_epoch_set(Asm *a, const char *name, int epoch) {
+    for (size_t i = 0; i < a->n_lbl_epoch; i++) {
+        if (strcmp(a->lbl_epoch[i].name, name) == 0) {
+            a->lbl_epoch[i].epoch = epoch;
+            return;
+        }
+    }
+    if (a->n_lbl_epoch == a->cap_lbl_epoch) {
+        size_t ncap = a->cap_lbl_epoch ? a->cap_lbl_epoch * 2 : 8;
+        a->lbl_epoch = xrealloc(a->lbl_epoch, ncap * sizeof *a->lbl_epoch);
+        a->cap_lbl_epoch = ncap;
+    }
+    a->lbl_epoch[a->n_lbl_epoch].name =
+        lang_pool_intern(a->pool, name, strlen(name));
+    a->lbl_epoch[a->n_lbl_epoch].epoch = epoch;
+    a->n_lbl_epoch++;
+}
+
+/* -1 = 尚未定义（前向引用）。 */
+static int asm86_epoch_find(const Asm *a, const char *name) {
+    for (size_t i = 0; i < a->n_lbl_epoch; i++) {
+        if (strcmp(a->lbl_epoch[i].name, name) == 0) {
+            return a->lbl_epoch[i].epoch;
+        }
+    }
+    return -1;
+}
+
+/* 记录标签定义时的 epoch（define_label 内调用）。 */
+static void asm86_note_label(Asm *a, const char *name) {
+    if (a->asm86) {
+        asm86_epoch_set(a, name, a->proc_epoch);
+    }
+}
+
+/* `DB/DW/DD` 标签与 `LABEL BYTE/WORD/
  * DWORD` 记录宽度，裸符号作内存操作数时用它选择 8/16 位形式。名字借用
  * 驻留池。 */
 static void asm86_width_set(Asm *a, const char *name, int width) {
@@ -903,6 +955,8 @@ static bool define_label(Asm *a, const char *name, int line, int col) {
     rec->offset = a->secs[sec].size;
     rec->global = false;
     rec->section_sym = false;
+    /* ASM86 相位布局：记住标签定义时的 PROC/ENDP 序号（ADR-0162 D3）。 */
+    asm86_note_label(a, name);
     return true;
 }
 
@@ -6797,10 +6851,34 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
         }
         put8(b, 0x67);
     }
+    /* ASM86 相位布局（ADR-0162 D3，仅 --compat asm86）：前向普通 `JMP`
+     * 在第一趟固定占 3 字节；第二趟同 PROC 段内可缩成 `EB rel8 90`，跨
+     * PROC 则用 `E9 rel16`。`branch_near` 的 3 专门表示这个相位槽（0/1/2
+     * 仍是默认松弛的长度）。显式 `SHORT`/`NEAR` 不参与。 */
+    const char *phase_name = NULL;
+    bool        phase_force = false;
+    /* 只对**普通**前向 `JMP` 做相位补长：显式 `SHORT`/`NEAR` 是源程序的
+     * 明确要求，原 ROM 里 `JMP SHORT` 始终 2 字节、不补 `nop`。目标已经
+     * 以标签或 EQU 的形式定义过时，第一趟就已知距离，不进入相位表。 */
+    if (a->compat_asm86 && f->br == 1 && ol->ops[0].br_dist == 0 &&
+        ol->ops[0].imm && ol->ops[0].imm->kind == LANG_EXPR_IDENT) {
+        const char *nm = ol->ops[0].imm->u.text;
+        int64_t     cv;
+        if (asm86_epoch_find(a, nm) < 0 && !asm_equ_find(a, nm, &cv)) {
+            phase_name = nm;
+            phase_force = (a->pass == 1);
+        }
+    }
+    int  bmode = (!is_call && a->branch_near) ? a->branch_near[a->cur_index] : 0;
+    bool phase_slot = phase_force || bmode == 3;
+
     /* 布局模式：0 = rel8，1 = 近分支（rel16/rel32），2 = 展开
-     * （`7x 03 E9 <rel16>`，仅 16 位模式且目标 cpu 无 386）。 */
+     * （`7x 03 E9 <rel16>`，仅 16 位模式且目标 cpu 无 386），
+     * 3 = ASM86 相位槽（3 字节，第二趟再定形）。 */
     int mode = 1;
-    if (short_only) {
+    if (phase_slot) {
+        mode = 3;
+    } else if (short_only) {
         mode = 0; /* 不参与松弛，布局恒为 2 字节 */
     } else if (near_only) {
         mode = 1; /* `near` 强制近分支，跳过松弛表 */
@@ -6821,8 +6899,9 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
                         a->cpu_name);
         return false;
     }
-    /* 近分支/调用的位移宽度随模式：16 位模式为 rel16，其余为 rel32。 */
-    int rel = (mode == 0) ? 1 : (a->bits == 16 ? 2 : 4);
+    /* 近分支/调用的位移宽度随模式：16 位模式为 rel16，其余为 rel32；
+     * 相位槽固定是 rel16 宽度（3 字节）。 */
+    int rel = (mode == 0) ? 1 : (mode == 3 ? 2 : (a->bits == 16 ? 2 : 4));
 
     if (is_call) {
         put8(b, f->opc);
@@ -6840,6 +6919,49 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
         put8(b, (unsigned)(f->opc2 ^ 0x01));
         put8(b, 0x03);
         put8(b, 0xE9);
+    } else if (mode == 3) {
+        /* ASM86 相位槽：第一趟只占 3 字节（E9 + 2），第二趟定形。 */
+        if (a->pass == 1) {
+            put8(b, 0xE9);
+            put_le(b, 0, 2);
+            if (phase_force) {
+                if (a->n_phase == a->cap_phase) {
+                    size_t ncap = a->cap_phase ? a->cap_phase * 2 : 8;
+                    a->phase = (void *)xrealloc(
+                        a->phase, ncap * sizeof *a->phase);
+                    a->cap_phase = ncap;
+                }
+                a->phase[a->n_phase].stmt = a->cur_index;
+                a->phase[a->n_phase].name =
+                    lang_pool_intern(a->pool, phase_name, strlen(phase_name));
+                a->phase[a->n_phase].epoch = a->proc_epoch;
+                a->n_phase++;
+            }
+            return true;
+        }
+        /* 第二趟：目标是已定义的本地标签，先算短跳位移再定形。 */
+        int64_t target;
+        if (!asm_eval(a, ol->ops[0].imm, &target, REF_ACC_ADDR)) {
+            return false;
+        }
+        uint64_t insn_addr = a->org_base + a->secs[a->cur].file_off +
+                             a->secs[a->cur].bytes.len;
+        int64_t  short_disp = target - (int64_t)(insn_addr + 2);
+        if (value_fits(short_disp, 8, true)) {
+            put8(b, f->opc2);
+            put_le(b, (uint64_t)short_disp, 1);
+            put8(b, 0x90); /* 补足近分支长度，保持第一趟的地址 */
+            return true;
+        }
+        int64_t near_disp = target - (int64_t)(insn_addr + 3);
+        if (!value_fits(near_disp, 16, true)) {
+            diag_error_c_at("AS205", a->file, line, col,
+                            "branch target out of range");
+            return false;
+        }
+        put8(b, f->opc);
+        put_le(b, (uint64_t)near_disp, 2);
+        return true;
     } else {
         if (f->map == 1) {
             put8(b, 0x0F);
@@ -10268,6 +10390,13 @@ static void asm_init(Asm *a, const char *file, LangPool *pool,
     a->n_sym_w = 0;
     a->cap_sym_w = 0;
     a->proc_depth = 0;
+    a->proc_epoch = 0;
+    a->lbl_epoch = NULL;
+    a->n_lbl_epoch = 0;
+    a->cap_lbl_epoch = 0;
+    a->phase = NULL;
+    a->n_phase = 0;
+    a->cap_phase = 0;
     a->default_mode = -1;
     a->include_dirs = include_dirs;
     a->n_include_dirs = n_include_dirs;
@@ -10338,6 +10467,12 @@ static void asm_dispose(Asm *a) {
     free(a->sym_w); /* ASM86 宽度表：名字借用驻留池（ADR-0162） */
     a->sym_w = NULL;
     a->n_sym_w = a->cap_sym_w = 0;
+    free(a->lbl_epoch); /* ASM86 相位：名字借用驻留池 */
+    a->lbl_epoch = NULL;
+    a->n_lbl_epoch = a->cap_lbl_epoch = 0;
+    free(a->phase);
+    a->phase = NULL;
+    a->n_phase = a->cap_phase = 0;
     lang_symtab_free(&a->syms); /* last_label 借用池，不释放 */
     for (size_t k = 0; k < a->n_sym_order; k++) {
         free(a->sym_order[k].name);
@@ -11442,6 +11577,9 @@ static bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
                     return false;
                 }
             }
+            /* ASM86 相位布局：PROC 打开新序号，过程入口标签与过程体内
+             * 的标签同属一段（ADR-0162 D3）。 */
+            a->proc_epoch++;
             if (!asm86_def_label(a, h->text, h->line, h->col, 0)) {
                 return false;
             }
@@ -11458,6 +11596,7 @@ static bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             if (a->proc_depth > 0) {
                 a->proc_depth--;
             }
+            a->proc_epoch++;
             a->seen_stmt = true;
             return true;
         }
@@ -12722,6 +12861,26 @@ static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
     return ok;
 }
 
+/* ASM86 相位决策（ADR-0162 D3）：第一趟把所有前向 `JMP` 记成 3 字节相位槽，
+ * 这里按「目标标签与分支语句是否同一 PROC/ENDP 段」决定第二趟的定形：
+ * 同段用 `EB rel8 90`（branch_near = 3），跨段用 `E9 rel16`（= 1）。目标在
+ * 整趟结束时仍不是已定义标签（例如 EQU 常量）时同样按近分支，与第一趟的
+ * 3 字节占位保持一致。显式 `SHORT`/`NEAR` 不进入相位表。 */
+static void asm86_phase_check(Asm *a, int *branch_near, bool *changed) {
+    if (!a->compat_asm86 || !branch_near) {
+        return;
+    }
+    for (size_t k = 0; k < a->n_phase; k++) {
+        size_t stmt = a->phase[k].stmt;
+        int    want =
+            (asm86_epoch_find(a, a->phase[k].name) == a->phase[k].epoch) ? 3 : 1;
+        if (branch_near[stmt] != want) {
+            branch_near[stmt] = want;
+            *changed = true;
+        }
+    }
+}
+
 /* 分配并初始化清单记录表。`sec` 一律置 -1（尚未进入任何段）而不是 memset
  * 的 0：0 是个合法段号，而第一趟失败的语句（ADR-0039 D5 继续收错之后可能
  * 出现）记录就停在初值上——渲染时拿 `a->secs[0]` 取段名，若连第一段都还没
@@ -12762,7 +12921,15 @@ static bool relax_step(const char *file, LangPool *pool, const LangIr *ir,
         return false;
     }
     assign_file_off(out);
-    return relax_check_branches(out, branch_near, changed);
+    /* ASM86 相位槽先定形（前向 JMP 恒为 3 字节），再让默认松弛处理其余
+     * 分支；两者都写 branch_near，相位槽用 3 与默认的 0/1/2 区分。 */
+    asm86_phase_check(out, branch_near, changed);
+    bool rel_changed = false;
+    if (!relax_check_branches(out, branch_near, &rel_changed)) {
+        return false;
+    }
+    *changed = *changed || rel_changed;
+    return true;
 }
 
 void lang_asm_spans_free(LangAsmSpans *spans) {
@@ -12912,15 +13079,20 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
 
     /* 没有可用布局（关掉松弛，或松弛没跑起来）：单独跑一次第一趟。 */
     if (ok && !have_layout) {
-        asm_init(&a, file, pool, relax ? branch_near : NULL, failed_stmt,
-                 format, overflow, max_rep_opt, nasm_opt, asm86_opt,
-                 compat_opt, incdirs, n_incdirs);
+        asm_init(&a, file, pool, (relax || compat_opt) ? branch_near : NULL,
+                 failed_stmt, format, overflow, max_rep_opt, nasm_opt,
+                 asm86_opt, compat_opt, incdirs, n_incdirs);
         if (want_list) {
             a.want_list = true;
             a.list = list_new(nstmt);
         }
         a.pass = 1;
         ok = asm_pass(&a, ir);
+        /* 关掉松驰时仍要让 ASM86 相位槽定形（结构判定，不需要迭代）。 */
+        if (ok && compat_opt) {
+            bool dummy = false;
+            asm86_phase_check(&a, branch_near, &dummy);
+        }
     }
 
     /* 第一趟之后是否已有错：有错就跳过校验与 global 应用（它们会依据不可靠
