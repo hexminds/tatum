@@ -2,7 +2,7 @@
 card_id: TC-233
 title: P20 第四十八批：movsx / movzx 的 r16 目的形式
 level: L2
-status: Confirmed
+status: Completed
 owner: funnyddq
 created: 2026-12-02
 related_adr: [ADR-0173, ADR-0115, ADR-0054, ADR-0122, ADR-0167]
@@ -16,7 +16,9 @@ related_inv: [INV-01, INV-02, INV-03, INV-04]
 
 Draft（2026-12-02T07:19:04+08:00 起草）
 Confirmed（2026-12-02T07:24:50+08:00 用户确认「按方案开工」，ADR-0173 已置
-Accepted，可以写实现代码）
+Accepted）
+Completed（2026-12-02T07:32:00+08:00 红→绿与全量验证完成，文档已收口；
+2026-12-02T07:38:58+08:00 经用户授权提交 `e077f80` 并推送 origin/master）
 
 ## 目标
 
