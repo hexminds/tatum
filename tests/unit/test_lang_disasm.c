@@ -1381,6 +1381,12 @@ static const DecCase DEC_CASES[] = {
         {64, "F3 0F 38 F8 C3", "uwrmsr rax, rbx", false},
         {64, "62 F6 7C 08 81 C1", "vbitrev xmm0, xmm1", false},
         {64, "62 F6 7C 48 81 C1", "vbitrev zmm0, zmm1", false},
+    /* TC-230 / ADR-0170：APX EVEX map4 四条，NDD + 固定组。 */
+        {64, "62 F4 7C 18 FF F3", "push2 rax, rbx", false},
+        {64, "62 F4 64 18 FF F0", "push2 rbx, rax", false},
+        {64, "62 F4 FC 18 FF F3", "push2p rax, rbx", false},
+        {64, "62 F4 7C 18 8F C3", "pop2 rax, rbx", false},
+        {64, "62 F4 FC 18 8F C3", "pop2p rax, rbx", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2039,6 +2045,15 @@ static const RtCase RT_CASES[] = {
      "vbitrev ymm0, ymm1\n"
      "vbitrev zmm0, zmm1\n",
      "cpu avx512bmm\n"},
+    /* TC-230 / ADR-0170：四条 map4 指令整段往返，显式开 apx 门控。 */
+    {64,
+     "cpu apx\n"
+     "push2 rax, rbx\n"
+     "push2 rbx, rax\n"
+     "push2p rax, rbx\n"
+     "pop2 rax, rbx\n"
+     "pop2p rax, rbx\n",
+     "cpu apx\n"},
 };
 
 /* 单条：解码文本 + 往返。 */

@@ -1553,6 +1553,12 @@ CASES = [
     ('tc229-vbitrev-disp8-xmm', 'bits 64\nvbitrev xmm0, [rax+128]\n'),
     ('tc229-vbitrev-disp8-ymm', 'bits 64\nvbitrev ymm0, [rax+128]\n'),
     ('tc229-vbitrev-disp8-zmm', 'bits 64\nvbitrev zmm0, [rax+128]\n'),
+    ('tc230-push2-rax-rbx', 'bits 64\npush2 rax, rbx\n'),
+    ('tc230-push2-rbx-rax', 'bits 64\npush2 rbx, rax\n'),
+    ('tc230-push2-r8-r9', 'bits 64\npush2 r8, r9\n'),
+    ('tc230-push2p-rax-rbx', 'bits 64\npush2p rax, rbx\n'),
+    ('tc230-pop2-rax-rbx', 'bits 64\npop2 rax, rbx\n'),
+    ('tc230-pop2p-rax-rbx', 'bits 64\npop2p rax, rbx\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

@@ -4290,3 +4290,11 @@ aor              m32,r32           SSE.F2.0F38:FC/s        rao-int
 aor              m64,r64           SSE.W.F2.0F38:FC/s      rao-int
 axor             m32,r32           SSE.F3.0F38:FC/s        rao-int
 axor             m64,r64           SSE.W.F3.0F38:FC/s      rao-int
+# TC-230 / ADR-0170：APX EVEX map4 双寄存器栈操作。NDD：vvvv=首操作数、
+# ModRM.rm=次操作数；FF /6 与 8F /0 是固定组；W 位区分 p 后缀；
+# B1：P2.b 恒为 1（不是广播/舍入，NASM 实测 P2=18）；LIG：GPR 操作数不
+# 推导向量宽度，避免 EVEX LL<2 误触发 AVX512VL 门控。
+push2            r64,r64           EVEX.LIG.NDD.B1.NP.M4:FF/6    apx
+push2p           r64,r64           EVEX.LIG.NDD.B1.W.NP.M4:FF/6  apx
+pop2             r64,r64           EVEX.LIG.NDD.B1.NP.M4:8F/0    apx
+pop2p            r64,r64           EVEX.LIG.NDD.B1.W.NP.M4:8F/0  apx

@@ -15,8 +15,8 @@ typedef struct {
     unsigned char nops;
     unsigned char ops[4]; /* INSN_OP_* */
     unsigned char pp;     /* 0=NP、1=66、2=F3、3=F2 */
-    unsigned char map;    /* 1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6、
-                           * 8/9/10=XOP 映射 */
+    unsigned char map;    /* 1=0F、2=0F38、3=0F3A、4=MAP4(APX)、
+                           * 5=MAP5、6=MAP6、8/9/10=XOP 映射 */
     unsigned char opc;    /* map 后的操作码字节 */
     unsigned char role;   /* 0=vvvv 保留、1=NDS（vvvv=op1）、2=NDD（vvvv=op0）、
                            * 3=NDS3（vvvv=op2，rm=op1） */
@@ -68,6 +68,8 @@ typedef struct {
     unsigned char bcst;   /* kind=6：匹配时所要求的 {1toN} 数量（0=不限） */
     unsigned char er;     /* kind=6：接受 {rn,rd,ru,rz}-sae 嵌入式舍入 */
     unsigned char sae;    /* kind=6：接受裸 {sae} */
+    unsigned char evexb;  /* kind=6：EVEX.b 固定为 1（APX PUSH2/POP2，
+                           * 非广播非舍入，ADR-0170） */
     unsigned char suffix; /* kind=10：3DNow! 的指令后缀字节（`0F 0F /r`
                            * 之后的 imm8，决定是 pfadd 还是 pfmul） */
     unsigned char is4;    /* kind=11：XOP /is4 形式。非 0 时尾随 imm8 的
@@ -3824,6 +3826,10 @@ static const InsnForm INSN_FORMS[] = {
     { .nops = 2, .ops = {INSN_OP_M64, INSN_OP_R64, 0, 0}, .pp = 3, .map = 2, .opc = 0xFC, .role = 0, .ext = 0x00, .ib = 0, .ibw = 1, .w = 1, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .is4 = 0, .r0 = 0, .imm_short = 0, .acc = 0x00B, .feat = {{0x0000000000000000ull, 0x0000001000000000ull}} }, /* aor */
     { .nops = 2, .ops = {INSN_OP_M32, INSN_OP_R32, 0, 0}, .pp = 2, .map = 2, .opc = 0xFC, .role = 0, .ext = 0x00, .ib = 0, .ibw = 1, .w = 0, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .is4 = 0, .r0 = 0, .imm_short = 0, .acc = 0x00B, .feat = {{0x0000000000000000ull, 0x0000001000000000ull}} }, /* axor */
     { .nops = 2, .ops = {INSN_OP_M64, INSN_OP_R64, 0, 0}, .pp = 2, .map = 2, .opc = 0xFC, .role = 0, .ext = 0x00, .ib = 0, .ibw = 1, .w = 1, .l = 0xFF, .store = 1, .kind = 1, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 0, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .is4 = 0, .r0 = 0, .imm_short = 0, .acc = 0x00B, .feat = {{0x0000000000000000ull, 0x0000001000000000ull}} }, /* axor */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_R64, 0, 0}, .pp = 0, .map = 4, .opc = 0xFF, .role = 2, .ext = 0x06, .ib = 0, .ibw = 1, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 1, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .is4 = 0, .r0 = 0, .imm_short = 0, .acc = 0x000, .evexb = 1, .feat = {{0x0000000000000000ull, 0x0000004000000000ull}} }, /* push2 */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_R64, 0, 0}, .pp = 0, .map = 4, .opc = 0xFF, .role = 2, .ext = 0x06, .ib = 0, .ibw = 1, .w = 1, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 1, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .is4 = 0, .r0 = 0, .imm_short = 0, .acc = 0x000, .evexb = 1, .feat = {{0x0000000000000000ull, 0x0000004000000000ull}} }, /* push2p */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_R64, 0, 0}, .pp = 0, .map = 4, .opc = 0x8F, .role = 2, .ext = 0x00, .ib = 0, .ibw = 1, .w = 0, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 1, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .is4 = 0, .r0 = 0, .imm_short = 0, .acc = 0x000, .evexb = 1, .feat = {{0x0000000000000000ull, 0x0000004000000000ull}} }, /* pop2 */
+    { .nops = 2, .ops = {INSN_OP_R64, INSN_OP_R64, 0, 0}, .pp = 0, .map = 4, .opc = 0x8F, .role = 2, .ext = 0x00, .ib = 0, .ibw = 1, .w = 1, .l = 0x00, .store = 0, .kind = 6, .nfix = 0, .fix = {0, 0, 0, 0}, .esc = 0x00, .x87mode = 0, .wait = 0, .d64 = 0, .no66 = 0, .op16 = 0, .op32 = 0, .only64 = 0, .n64 = 0, .b16 = 0, .b64 = 0, .b32 = 0, .d16 = 0, .imm = 0, .modrm = 1, .br = 0, .ia = 0, .opc2 = 0x00, .tuple = 0, .nomask = 0, .lig = 1, .bcst = 0, .er = 0, .sae = 0, .suffix = 0x00, .is4 = 0, .r0 = 0, .imm_short = 0, .acc = 0x000, .evexb = 1, .feat = {{0x0000000000000000ull, 0x0000004000000000ull}} }, /* pop2p */
 };
 
 static const InsnDef INSN_DEFS[] = {
@@ -4462,6 +4468,8 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "pmullw", .feat = {{0x0000000000001000ull, 0x0000000000000000ull}}, .first_form = 992, .n_forms = 2 },
     { .mn = "pmuludq", .feat = {{0x0000000000001000ull, 0x0000000000000000ull}}, .first_form = 998, .n_forms = 2 },
     { .mn = "pop", .feat = {{0, 0}}, .first_form = 1745, .n_forms = 11 },
+    { .mn = "pop2", .feat = {{0x0000000000000000ull, 0x0000004000000000ull}}, .first_form = 3525, .n_forms = 1 },
+    { .mn = "pop2p", .feat = {{0x0000000000000000ull, 0x0000004000000000ull}}, .first_form = 3526, .n_forms = 1 },
     { .mn = "popa", .feat = {{0x0000040000000000ull, 0x0000000000000000ull}}, .first_form = 1902, .n_forms = 1 },
     { .mn = "popad", .feat = {{0x0000000000000004ull, 0x0000000000000000ull}}, .first_form = 1904, .n_forms = 1 },
     { .mn = "popcnt", .feat = {{0x0000000000040000ull, 0x0000000000000000ull}}, .first_form = 1252, .n_forms = 3 },
@@ -4519,6 +4527,8 @@ static const InsnDef INSN_DEFS[] = {
     { .mn = "punpcklqdq", .feat = {{0x0000000000001000ull, 0x0000000000000000ull}}, .first_form = 1030, .n_forms = 1 },
     { .mn = "punpcklwd", .feat = {{0x0000000000001000ull, 0x0000000000000000ull}}, .first_form = 1026, .n_forms = 2 },
     { .mn = "push", .feat = {{0, 0}}, .first_form = 1731, .n_forms = 14 },
+    { .mn = "push2", .feat = {{0x0000000000000000ull, 0x0000004000000000ull}}, .first_form = 3523, .n_forms = 1 },
+    { .mn = "push2p", .feat = {{0x0000000000000000ull, 0x0000004000000000ull}}, .first_form = 3524, .n_forms = 1 },
     { .mn = "pusha", .feat = {{0x0000040000000000ull, 0x0000000000000000ull}}, .first_form = 1901, .n_forms = 1 },
     { .mn = "pushad", .feat = {{0x0000000000000004ull, 0x0000000000000000ull}}, .first_form = 1903, .n_forms = 1 },
     { .mn = "pushf", .feat = {{0, 0}}, .first_form = 1893, .n_forms = 1 },

@@ -5925,8 +5925,9 @@ static bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
 }
 
 /* EVEX 前缀（4 字节：62 P0 P1 P2）。
- * map：1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6（与 InsnForm.map 一致，
- * ADR-0133）；ll：0=128、1=256、2=512；vvvv：NDS/NDD 源（无第二源传 0xF）。
+ * map：1=0F、2=0F38、3=0F3A、4=MAP4（APX，ADR-0170）、5=MAP5、6=MAP6
+ * （与 InsnForm.map 一致，ADR-0133）；ll：0=128、1=256、2=512；
+ * vvvv：NDS/NDD 源（无第二源传 0xF）。
  * p0_ext：P0 高四位（R3/X3/B3/R4 补码位，由调用方按操作数计算）；
  * v4：P2 bit3（V4）。常规形式是 vvvv 的 bit4 补码；VSIB 形式
  * （gather/scatter，vvvv 恒为保留值）改由索引寄存器的 bit4 占用；
@@ -7886,7 +7887,8 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
              * b=1，LL=00。 */
             int  rc = rcv;
             int  ll = rc ? (rc >= 5 ? 0 : rc - 1) : l;
-            bool br = rm->bcst != 0 || rc != 0;
+            /* B1（APX）：EVEX.b 固定为 1，但不是广播/舍入。 */
+            bool br = rm->bcst != 0 || rc != 0 || f->evexb != 0;
             if (!emit_evex_modrm(a, b, f->map, f->pp, f->w != 0, ll, vvvv,
                                  reg_field, opc, 1, rm,
                                  (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0,

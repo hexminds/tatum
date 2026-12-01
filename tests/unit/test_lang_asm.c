@@ -20877,6 +20877,38 @@ static void run_tests(void) {
         asm_fail("uwrmsr 1, rax\n");
     }
 
+    /* ---------------- TC-230 / ADR-0170：APX EVEX map4 四条 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（temp/probe_apx_push.py）。 */
+        const unsigned char push2_ab[] = {0x62, 0xF4, 0x7C, 0x18, 0xFF, 0xF3};
+        const unsigned char push2_ba[] = {0x62, 0xF4, 0x64, 0x18, 0xFF, 0xF0};
+        const unsigned char push2_89[] = {0x62, 0xD4, 0x3C, 0x18, 0xFF, 0xF1};
+        const unsigned char push2p_ab[] = {0x62, 0xF4, 0xFC, 0x18, 0xFF, 0xF3};
+        const unsigned char pop2_ab[] = {0x62, 0xF4, 0x7C, 0x18, 0x8F, 0xC3};
+        const unsigned char pop2_ba[] = {0x62, 0xF4, 0x64, 0x18, 0x8F, 0xC0};
+        const unsigned char pop2p_ab[] = {0x62, 0xF4, 0xFC, 0x18, 0x8F, 0xC3};
+
+        /* NDD：vvvv 取首操作数，ModRM.rm 取次操作数；W 位区分 p 后缀。 */
+        asm_ok("push2 rax, rbx\n", push2_ab, sizeof push2_ab);
+        asm_ok("push2 rbx, rax\n", push2_ba, sizeof push2_ba);
+        asm_ok("push2 r8, r9\n", push2_89, sizeof push2_89);
+        asm_ok("push2p rax, rbx\n", push2p_ab, sizeof push2p_ab);
+        asm_ok("pop2 rax, rbx\n", pop2_ab, sizeof pop2_ab);
+        asm_ok("pop2 rbx, rax\n", pop2_ba, sizeof pop2_ba);
+        asm_ok("pop2p rax, rbx\n", pop2p_ab, sizeof pop2p_ab);
+        asm_ok("cpu apx\npush2 rax, rbx\n", push2_ab, sizeof push2_ab);
+
+        /* 负例：内存/立即数/单操作数/错误宽度/非 64 位模式；REX2 两条留白。 */
+        asm_fail("push2 rax, [rbx]\n");
+        asm_fail("push2 rax, 1\n");
+        asm_fail("push2 rax\n");
+        asm_fail("push2 eax, ebx\n");
+        asm_fail("push2 ax, bx\n");
+        asm_fail("bits 32\npush2 rax, rbx\n");
+        asm_fail("pushp rax\n");
+        asm_fail("popp rax\n");
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.311
+version: 0.312
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -5469,3 +5469,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `plan/roadmap.md` 0.154→0.155、`design-insn-tables.md` 0.96→0.97、
   `syntax-v0.1.md` 1.52→1.53、ADR 索引 1.94→1.95、ADR-0169 0.1→0.3（Accepted）、
   审计报告 0.7→0.8。
+
+## 2026-12-02 P20 第四十七批首批：APX EVEX map4 四条（TC-230 / ADR-0170）
+
+- 用户经选项卡片先选「APX push2 前置方案」，再确认「按方案开工」。更正此前口径：六条 APX 栈操作只需 EVEX map4 + REX2，不需 map12；首批只做 `push2`/`push2p`/`pop2`/`pop2p` 的 R0–R15 形式。
+- 按 NASM 3.02 实测补四行 `EVEX.LIG.NDD.B1.[W.]NP.M4:FF/6`/`8F/0`，新增 `apx` 键（`x86-64` 父级、不挂型号、追加 `[isa]` 末尾）。生成器 `MAP`/`ENC_EVEX_RE` 放行 `M4`，`parse_evex()` 放行 `mm==4`；实现期补 `B1`（EVEX.b 恒 1，P2=18，非广播/舍入）与 `LIG`（GPR 不推导向量宽度，避免误报需 AVX-512VL），并在 `InsnForm` 增加 `evexb` 字段（仅 B1 行输出，生成表 diff 很小）。
+- 验证：红阶段 8 项汇编失败、6 项反汇编失败、矩阵 6 条不符；绿阶段 `test_lang_asm` 12848→**12881**、`test_lang_disasm` 7816→**7865**，矩阵 1307→**1313**（1289 `same`、不符 0）；审计 1258/20/599→**1262/16/599**，`--check` 一致；助记符 1707→**1711**、形式 3523→**3527**、键 102→**103**、`insns.dat` 4292→**4300** 行；Debug/Release 各 **284/284**、0 warning。
+- 留白：`pushp`/`popp` 的 REX2 路径、EGPR R16–R31、冒号别名与显式 `{evex}`/`{rex2}` 前缀另批；ADR-0170 草案未预见的 `B1`/`LIG` 已回写 ADR、任务卡、语法与设计文档。
+- 版本：`development-status.md` 2.129→2.130、`development-log.md` 0.311→0.312、`plan/roadmap.md` 0.155→0.156、`design-insn-tables.md` 0.97→0.98、`syntax-v0.1.md` 1.53→1.54、ADR 索引 1.95→1.97、ADR-0170 0.1→0.3（Accepted）、审计报告 0.8→0.9。

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.97
+version: 0.98
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1728,3 +1728,10 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - `vbitrev` 的 disp8 实测按 TFV 缩放（xmm/ymm/zmm 的 `[rax+128]` 分别是 disp8 `08`/`04`/`02`），`{k}{z}` 由 EVEX.aaa/z 承载，不加 `NM`；`xref_access.dat` 记 `w r`。
 - `URDMSR reg64,imm32` 与 `UWRMSR imm32,reg64` 是 VEX 编码且立即数在前的方向，本仓形式模型不能表达，审计模板也未覆盖，留白不补。
 - 验证：红阶段 12 项汇编失败、矩阵 `tc229-*` 11 条不符；绿阶段 `test_lang_asm` 12815→**12848**、`test_lang_disasm` 7763→**7816**，矩阵 1296→**1307**（1283 `same`、不符 0）；助记符 1704→**1707**、形式 3520→**3523**、键 101→**102**；审计候选 23→20、两侧成功 1255→1258，未定 599，`--check` 一致。
+
+## 2026-12-02：APX EVEX map4 四条（TC-230 / ADR-0170）
+
+- 首批只做 `push2`/`push2p`/`pop2`/`pop2p` 的 R0–R15 形式：`EVEX.LIG.NDD.B1.[W.]NP.M4:FF/6`（push）与 `8F/0`（pop），W 位区分 p 后缀，新增 `apx` 键（`x86-64` 父级，不挂型号）追加 `[isa]` 末尾。生成器 `MAP`/`ENC_EVEX_RE` 放行 `M4`；`parse_evex()` 不再拒绝 `mm==4`，`BUCKET_MAPS=11` 已覆盖 map4，无需扩容。
+- `NDD`（role=2）对应实测字段归属：vvvv=首操作数，ModRM.rm=次操作数；固定 `/6`/`/0` 不能写 `/r`。**两个实现期新增标志**：`B1` 使 EVEX.b 恒为 1（NASM 实测 P2=`18`，非广播/舍入），在 `InsnForm` 增加 `evexb` 字段并让反汇编不渲染 `{sae}`；`LIG` 避免 GPR 操作数被推导成 LL=0 而误报需 AVX-512VL。仅 B1 行输出新字段，生成表 diff 保持很小。
+- `pushp`/`popp` 的 REX2 `D5 <payload> <opc>` 路径与 EGPR R16–R31 另批；冒号别名（`pop2 rax:rbx` 与逗号字节不同）与显式 `{evex}`/`{rex2}` 留白。
+- 验证：红阶段 8 项汇编失败、6 项反汇编失败、矩阵 `tc230-*` 6 条不符；绿阶段 `test_lang_asm` 12848→**12881**、`test_lang_disasm` 7816→**7865**，矩阵 1307→**1313**（1289 `same`、不符 0）；助记符 1707→**1711**、形式 3523→**3527**、键 102→**103**、`insns.dat` 4292→**4300** 行；审计 1258/20/599→**1262/16/599**，`--check` 一致。

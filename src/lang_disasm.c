@@ -1438,9 +1438,9 @@ static bool parse_evex(Ctx *c) {
     }
     int mm = p0 & 7;
     int ll = (p2 >> 5) & 3;
-    if (mm == 0 || mm == 4 || mm == 7 || (p0 & 0x08) != 0 ||
-        (p1 & 0x04) == 0) {
-        /* 不是合法 EVEX（mm=0 / P0 保留位 / P1 固定位）。游标留在
+    if (mm == 0 || mm == 7 || (p0 & 0x08) != 0 || (p1 & 0x04) == 0) {
+        /* 不是合法 EVEX（mm=0/7 / P0 保留位 / P1 固定位）。mm=4 是 APX
+         * EVEX map4（PUSH2/POP2，ADR-0170），不是保留值。游标留在
          * 前缀+操作码之后，让上层把「62 + 前缀 + 操作码」整体按 db 输出。 */
         return false;
     }
@@ -1699,6 +1699,9 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (f->w != (rex_w(c) ? 1 : 0)) {
         return false;
     }
+    if (f->evexb && !c->evex_b) {
+        return false; /* APX B1 形式的 EVEX.b 必须为 1（ADR-0170） */
+    }
     /* `LL = 11` 只在 `b = 1` 时合法（被借去当舍入码 11 = rz）。 */
     if (c->vl == 3 && !c->evex_b) {
         return false;
@@ -1767,13 +1770,13 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     }
     bool rm_mem = c->mem;
     bool bcst = c->evex_b && rm_mem;
-    bool rnd = c->evex_b && !rm_mem;
+    bool rnd = c->evex_b && !rm_mem && !f->evexb;
 
     if (!form_rm_ok(f, rm_idx, rm_mem)) {
         return false; /* 寄存器形式 / 内存形式同编码，按字节裁决 */
     }
-    if (rnd && !(f->er || f->sae)) {
-        return false; /* b 位在寄存器形式上只能是舍入/SAE，形式没权限 */
+    if (rnd && !(f->er || f->sae || f->evexb)) {
+        return false; /* b 位在寄存器形式上只能是舍入/SAE 或 APX B1 */
     }
     if (bcst && c->vl == 3) {
         return false; /* LL = 11 不是向量长度（只在舍入时有意义） */

@@ -437,7 +437,7 @@ X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!", "m80", "m", "m16"}
 
 PP = {"NP": 0, "66": 1, "F3": 2, "F2": 3}
 MAP = {"NONE": 0, "0F": 1, "0F38": 2, "0F3A": 3,
-       "M5": 5, "M6": 6, "M8": 8, "M9": 9, "M10": 10}
+       "M4": 4, "M5": 5, "M6": 6, "M8": 8, "M9": 9, "M10": 10}
 # 0=vvvv 保留、1=NDS(op1)、2=NDD(op0)、3=NDS3(op2，且 rm=op1)
 ROLE = {None: 0, "NDS": 1, "NDD": 2, "NDS3": 3}
 
@@ -463,8 +463,8 @@ ENC_XOP_RE = re.compile(
 #                    (/r|/N|/s)[+ib|+ib2][.TN]。
 #   flag  NDS/NDD/W/L0/L1 与 VEX 相同，另加 L2（强制 512 位，LL=10）
 #         与 NM（该形式不接受任何装饰符，EVEX.aaa 等字段须为保留值）；
-#   映射  0F/0F38/0F3A 之外还有 M5/M6（SDM 的 MAP5/MAP6，AVX10 FP16 等；
-#         P0 低三位取值 5/6，见 ADR-0133）；
+#   映射  0F/0F38/0F3A 之外还有 M4（APX PUSH2/POP2，ADR-0170）与
+#         M5/M6（SDM 的 MAP5/MAP6，AVX10 FP16 等；P0 低三位见 ADR-0133）；
 #   TN    内存操作数的 disp8 压缩元组：实际位移 = disp8 × N
 #         （T1/T2/T4/T8/T16/T32/T64，缺省表示不压缩，恒用 disp32）。
 #   TFV   全向量元组：N 随形式的向量宽度（128/256/512 -> 16/32/64），
@@ -472,7 +472,7 @@ ENC_XOP_RE = re.compile(
 #   宽度固定的窄化/压缩形式（QV/HV/OV/T1S）按行使用字面 TN 精确
 #   表达，无需引入随 L 变化的元组词。
 ENC_EVEX_RE = re.compile(
-    r"^EVEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F|M5|M6):"
+    r"^EVEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F|M4|M5|M6):"
     r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?)?(?:\.(T1|T2|T4|T8|T16|T32|T64|TFV))?$"
 )
 
@@ -616,7 +616,10 @@ ENC_ENTER_RE = re.compile(r"^ENTER\.([0-9A-Fa-f]{2})$")
 # NM（EVEX 专用）：该形式不接受掩码与广播（VPMOVM2*/VPMOV*2M/VCOMIS*
 # 的 EVEX.aaa 等字段必须为保留值）。舍入/SAE 不归 NM 管，仍由 ER/SAE
 # 单独声明——VCOMISS 是「无掩码但可 {sae}」的组合。
-FLAGS = {"NDS", "NDD", "NDS3", "W", "L0", "L1", "L2", "LIG", "NM", "B64"}
+# B1（EVEX）：EVEX.b 固定为 1 但不表示广播/舍入（APX PUSH2/POP2 的
+# P2=0x18，ADR-0170）；与 ER/SAE 的「由装饰符置 b」不是一回事。
+FLAGS = {"NDS", "NDD", "NDS3", "W", "L0", "L1", "L2", "LIG", "NM", "B64",
+         "B1"}
 # 广播数量标记 BC<N>：把 {1toN} 的 N 作为匹配条件（见 EVEX 分支）。
 BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16, "BC32": 32}
 
@@ -781,7 +784,7 @@ class Form:
                  only64: int = 0, b16: int = 0, b64: int = 0,
                  b32: int = 0, d16: int = 0, n64: int = 0,
                  ia: int = 0, suffix: int = 0, is4: int = 0,
-                 ibw: int = 1, r0: int = 0) -> None:
+                 ibw: int = 1, r0: int = 0, evexb: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -813,6 +816,7 @@ class Form:
         self.bcst = bcst
         self.er = er
         self.sae = sae
+        self.evexb = evexb
         self.op16 = op16
         self.op32 = op32
         self.only64 = only64
@@ -1053,6 +1057,7 @@ def parse() -> list[Form]:
         bcst = 0
         er = 0
         sae = 0
+        evexb = 0
         imm = 0
         suffix = 0
         is4 = 0
@@ -1154,6 +1159,7 @@ def parse() -> list[Form]:
                 nomask = 1 if "NM" in flags else 0
                 er = 1 if "ER" in flags else 0
                 sae = 1 if "SAE" in flags else 0
+                evexb = 1 if "B1" in flags else 0
             else:
                 m = ENC_LEGACY_RE.match(enc)
                 if m:
@@ -1594,7 +1600,7 @@ def parse() -> list[Form]:
                           tuple_n, nomask, lig, bcst, er, sae, op16,
                           op32, only64, b16, b64, d16=d16, n64=n64,
                           b32=b32, ia=ia, suffix=suffix, is4=is4, ibw=ibw,
-                          r0=r0))
+                          r0=r0, evexb=evexb))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1682,8 +1688,8 @@ typedef struct {
     unsigned char nops;
     unsigned char ops[4]; /* INSN_OP_* */
     unsigned char pp;     /* 0=NP、1=66、2=F3、3=F2 */
-    unsigned char map;    /* 1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6、
-                           * 8/9/10=XOP 映射 */
+    unsigned char map;    /* 1=0F、2=0F38、3=0F3A、4=MAP4(APX)、
+                           * 5=MAP5、6=MAP6、8/9/10=XOP 映射 */
     unsigned char opc;    /* map 后的操作码字节 */
     unsigned char role;   /* 0=vvvv 保留、1=NDS（vvvv=op1）、2=NDD（vvvv=op0）、
                            * 3=NDS3（vvvv=op2，rm=op1） */
@@ -1735,6 +1741,8 @@ typedef struct {
     unsigned char bcst;   /* kind=6：匹配时所要求的 {1toN} 数量（0=不限） */
     unsigned char er;     /* kind=6：接受 {rn,rd,ru,rz}-sae 嵌入式舍入 */
     unsigned char sae;    /* kind=6：接受裸 {sae} */
+    unsigned char evexb;  /* kind=6：EVEX.b 固定为 1（APX PUSH2/POP2，
+                           * 非广播非舍入，ADR-0170） */
     unsigned char suffix; /* kind=10：3DNow! 的指令后缀字节（`0F 0F /r`
                            * 之后的 imm8，决定是 pfadd 还是 pfmul） */
     unsigned char is4;    /* kind=11：XOP /is4 形式。非 0 时尾随 imm8 的
@@ -1819,6 +1827,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
     for fidx, f in enumerate(forms):
         ops = [OPERAND_TYPES[o] for o in f.ops] + ["0"] * (4 - len(f.ops))
         fix = ["0x%02X" % b for b in f.fix] + ["0"] * (4 - len(f.fix))
+        evexb_init = ".evexb = 1, " if f.evexb else ""
         # C99 designated initializers：字段按名字绑定，新增/删除字段不会
         # 造成静默错位（2026-11-10 的 Form 构造错位事故即由位置绑定引起）。
         lines.append("    { .nops = %d, .ops = {%s}, .pp = %d, .map = %d, "
@@ -1837,7 +1846,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                      ".is4 = %d, "
                      ".r0 = %d, "
                      ".imm_short = %d, "
-                     ".acc = 0x%03X, "
+                     ".acc = 0x%03X, %s"
                      ".feat = %s },"
                      " /* %s */\n"
                      % (len(f.ops), ", ".join(ops), f.pp, f.map, f.opc,
@@ -1854,7 +1863,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                         f.is4,
                         f.r0,
                         imm_short_flag(f, forms, mn_groups[f.mn]),
-                        accs[fidx], feat_expr(f.feat), f.mn))
+                        accs[fidx], evexb_init, feat_expr(f.feat), f.mn))
     lines.append("};\n\n")
 
     # INSN_DEFS 按助记符（忽略大小写）排序，供二分查找；first_form 仍
