@@ -164,6 +164,9 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 #define CPU_FEAT_AMXCOMPLEX cpu_feat_bit(94)
 #define CPU_FEAT_AMXTF32 cpu_feat_bit(95)
 #define CPU_FEAT_AMXAVX512 cpu_feat_bit(96)
+#define CPU_FEAT_SHA512 cpu_feat_bit(97)
+#define CPU_FEAT_SM3 cpu_feat_bit(98)
+#define CPU_FEAT_SM4 cpu_feat_bit(99)
 
 typedef struct {
     const char *name;
@@ -363,6 +366,9 @@ static const CpuDef ISA_DEFS[] = {
     {"amx-complex", {{0x0000000000000000ull, 0x0000000040800000ull}}, 64},
     {"amx-tf32", {{0x0000000000000000ull, 0x0000000080800000ull}}, 64},
     {"amx-avx512", {{0x0000040007FFFE3Full, 0x0000000100800000ull}}, 64},
+    {"sha512", {{0x00000400003FFE3Full, 0x0000000200000000ull}}, 64},
+    {"sm3", {{0x00000400003FFE3Full, 0x0000000400000000ull}}, 64},
+    {"sm4", {{0x00000400003FFE3Full, 0x0000000800000000ull}}, 64},
 };
 
 typedef struct {
@@ -771,6 +777,9 @@ static const char *const CPU_FEAT_NAMES[] = {
     "AMX-COMPLEX",
     "AMX-TF32",
     "AMX-AVX512",
+    "SHA512",
+    "SM3",
+    "SM4",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

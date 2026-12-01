@@ -4258,3 +4258,15 @@ tcvtrowps2phl    zmm,tmm,r32      EVEX.B64.NDS3.NM.66.0F38:6D/r  amx-avx512
 tcvtrowps2phl    zmm,tmm,imm8     EVEX.B64.NM.F2.0F3A:77/r+ib     amx-avx512
 tilemovrow       zmm,tmm,r32      EVEX.B64.NDS3.NM.66.0F38:4A/r  amx-avx512
 tilemovrow       zmm,tmm,imm8     EVEX.B64.NM.66.0F3A:07/r+ib     amx-avx512
+# SHA512 / SM3 / SM4（ADR-0165）
+# SHA512 目的恒为 ymm（256 位状态），源宽度混合，故用固定宽度类型词；
+# VEX.L 由第一操作数推出。SM3 只有 128 位，写固定 xmm 避免误收 ymm。
+# SM4 宽度随操作数，第三操作数可为同宽内存。
+vsha512msg1      ymm,xmm           VEX.F2.0F38:CC/r        sha512
+vsha512msg2      ymm,ymm           VEX.F2.0F38:CD/r        sha512
+vsha512rnds2     ymm,ymm,xmm       VEX.NDS.F2.0F38:CB/r    sha512
+vsm3msg1         xmm,xmm,xmm       VEX.NDS.NP.0F38:DA/r    sm3
+vsm3msg2         xmm,xmm,xmm       VEX.NDS.66.0F38:DA/r    sm3
+vsm3rnds2        xmm,xmm,xmm,imm8  VEX.NDS.66.0F3A:DE/r+ib sm3
+vsm4key4         vx,vx,vx/mvx      VEX.NDS.F3.0F38:DA/r    sm4
+vsm4rnds4        vx,vx,vx/mvx      VEX.NDS.F2.0F38:DA/r    sm4

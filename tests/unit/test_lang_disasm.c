@@ -461,6 +461,23 @@ static const DecCase DEC_CASES[] = {
     {64, "62 F1 FD 08 E2 C1", "vpsraq xmm0, xmm0, xmm1", false},
     {64, "62 F1 F5 48 F3 40 01", "vpsllq zmm0, zmm1, [rax+0x10]", false},
     {64, "62 F1 F5 89 E2 C2", "vpsraq xmm0{k1}{z}, xmm1, xmm2", false},
+    /* --- TC-225：SHA512 / SM3 / SM4（ADR-0165） --- */
+    {64, "C4 E2 7F CC C1", "vsha512msg1 ymm0, xmm1", false},
+    {64, "C4 E2 7F CD C1", "vsha512msg2 ymm0, ymm1", false},
+    {64, "C4 E2 77 CB C2", "vsha512rnds2 ymm0, ymm1, xmm2", false},
+    {64, "C4 E2 70 DA C2", "vsm3msg1 xmm0, xmm1, xmm2", false},
+    {64, "C4 E2 71 DA C2", "vsm3msg2 xmm0, xmm1, xmm2", false},
+    {64, "C4 E3 71 DE C2 01", "vsm3rnds2 xmm0, xmm1, xmm2, 0x1", false},
+    {64, "C4 E2 72 DA C2", "vsm4key4 xmm0, xmm1, xmm2", false},
+    {64, "C4 E2 76 DA C2", "vsm4key4 ymm0, ymm1, ymm2", false},
+    {64, "C4 E2 73 DA C2", "vsm4rnds4 xmm0, xmm1, xmm2", false},
+    {64, "C4 E2 77 DA C2", "vsm4rnds4 ymm0, ymm1, ymm2", false},
+    {64, "C4 E2 76 DA 00", "vsm4key4 ymm0, ymm1, [rax]", false},
+    {64, "C4 E2 72 DA 40 10", "vsm4key4 xmm0, xmm1, [rax+0x10]", false},
+    {64, "C4 E2 77 DA 40 20", "vsm4rnds4 ymm0, ymm1, [rax+0x20]", false},
+    {64, "C4 42 7F CC C1", "vsha512msg1 ymm8, xmm9", false},
+    {64, "C4 C2 38 DA C7", "vsm3msg1 xmm0, xmm8, xmm15", false},
+    {64, "C4 E3 71 DE C2 FF", "vsm3rnds2 xmm0, xmm1, xmm2, -0x1", false},
 
     /* --- disp8 × N 元组：TFV(64) / T64 / T4 --- */
     {64, "62 F1 6C 48 58 48 01", "vaddps zmm1, zmm2, [rax+0x40]", false},

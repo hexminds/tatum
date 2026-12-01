@@ -1475,6 +1475,23 @@ CASES = [
     ('tc224-vpsraq-short', 'bits 64\nvpsraq xmm0, xmm1\n'),
     ('tc224-vpsllq-mem16', 'bits 64\nvpsllq zmm0, zmm1, [rax+16]\n'),
     ('tc224-vpsraq-mask', 'bits 64\nvpsraq xmm0{k1}{z}, xmm1, xmm2\n'),
+    # TC-225 / ADR-0165：SHA512 / SM3 / SM4。
+    ('tc225-sha512msg1', 'bits 64\nvsha512msg1 ymm0, xmm1\n'),
+    ('tc225-sha512msg2', 'bits 64\nvsha512msg2 ymm0, ymm1\n'),
+    ('tc225-sha512rnds2', 'bits 64\nvsha512rnds2 ymm0, ymm1, xmm2\n'),
+    ('tc225-sm3msg1', 'bits 64\nvsm3msg1 xmm0, xmm1, xmm2\n'),
+    ('tc225-sm3msg2', 'bits 64\nvsm3msg2 xmm0, xmm1, xmm2\n'),
+    ('tc225-sm3rnds2', 'bits 64\nvsm3rnds2 xmm0, xmm1, xmm2, 1\n'),
+    ('tc225-sm4key4-xmm', 'bits 64\nvsm4key4 xmm0, xmm1, xmm2\n'),
+    ('tc225-sm4key4-ymm', 'bits 64\nvsm4key4 ymm0, ymm1, ymm2\n'),
+    ('tc225-sm4rnds4-xmm', 'bits 64\nvsm4rnds4 xmm0, xmm1, xmm2\n'),
+    ('tc225-sm4rnds4-ymm', 'bits 64\nvsm4rnds4 ymm0, ymm1, ymm2\n'),
+    ('tc225-sm4key4-mem', 'bits 64\nvsm4key4 ymm0, ymm1, [rax]\n'),
+    ('tc225-sm4key4-mem16', 'bits 64\nvsm4key4 xmm0, xmm1, [rax+16]\n'),
+    ('tc225-sm4rnds4-mem32', 'bits 64\nvsm4rnds4 ymm0, ymm1, [rax+32]\n'),
+    ('tc225-sha512msg1-hi', 'bits 64\nvsha512msg1 ymm8, xmm9\n'),
+    ('tc225-sm3msg1-hi', 'bits 64\nvsm3msg1 xmm0, xmm8, xmm15\n'),
+    ('tc225-sm3rnds2-ff', 'bits 64\nvsm3rnds2 xmm0, xmm1, xmm2, 0xFF\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。

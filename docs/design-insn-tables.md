@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.93
+version: 0.94
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -1696,3 +1696,12 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 能力键 `amx-avx512`（父级 `amx-tile,avx512f`，键 96→**97**），不挂型号；`sapphirerapids` 仍拒绝。
 - 无内存操作数，不新增 xref 条目。NASM 对 `AMXAVX512` 缺 `LONG` 元数据，`bits 16/32` 误接受，本仓按 SDM 用 `B64` 拒绝，记 BUG-046。
 - 验证：红阶段 `test_lang_asm` 19 项失败（17 条正例 + 2 条能力负例）、`test_lang_disasm` 12 条 DecCase 失败；绿阶段 **12520** / **7487** 全绿，矩阵 1203→**1219** 条（1195 条逐字节相同、与 EXPECT 不符 0）；助记符 1686→**1692**、形式 3487→**3499**、`insns.dat` 4241→**4256** 行、类型词 91 不变、键 96→**97**、寄存器 212 不变；审计候选 47、两侧成功 1231、未定 599 不变（试探模板不含 `zmm`+`tmm`），`--check` 逐字节一致。
+
+## 2026-12-01：SHA512 / SM3 / SM4（TC-225 / ADR-0165）
+
+- 追加 8 行 / 8 个助记符，全部走既有 VEX 路径，编码器、反汇编与生成器零改动：`vsha512msg1`（`ymm,xmm`，`VEX.F2.0F38:CC`）、`vsha512msg2`（`ymm,ymm`，`CD`）、`vsha512rnds2`（`ymm,ymm,xmm`，`VEX.NDS.F2.0F38:CB`）、`vsm3msg1`/`vsm3msg2`（`xmm,xmm,xmm`，`NP`/`66`，`DA`）、`vsm3rnds2`（加 imm8，`VEX.NDS.66.0F3A:DE`）、`vsm4key4`（`vx,vx,vx/mvx`，`F3`）、`vsm4rnds4`（同形，`F2`）。
+- 宽度取向：SHA512 目的恒为 ymm 且源宽度混合，`vx` 的等宽约束无法表达，改用固定宽度类型词 `ymm`/`xmm`，VEX.L 由第一操作数推出；SM3 只有 128 位，同样写固定 `xmm` 以免误收 ymm；SM4 用 `vx` 共享宽度，一行覆盖 xmm/ymm 与同宽内存。
+- pp 实测为 SHA512=`F2`、SM3 msg1=`NP` / msg2 与 rnds2=`66`、SM4 key4=`F3` / rnds4=`F2`；初稿曾把 SHA512 写成 `66`，红阶段字节比对与 iced-x86 解码均报 `(bad)`，已订正。
+- 能力键新增 `sha512`/`sm3`/`sm4`（父级 `avx`，`[isa]` 97→**100**），不挂任何型号；`xref_access.dat` 只追加 SM4 两条（`- r r`），SHA512/SM3 无内存源。
+- NASM 3.02 的两处宽松行为不跟随：`vsm4key4 zmm` 被它编成 EVEX（SDM 无此形态），`vsm3rnds2 ..., 0x100` 被截成 `00`；本仓分别报宽度与值域错误。
+- 验证：红阶段 8 个助记符全部 `AS121`；绿阶段 `test_lang_asm` 12610→**12674**、`test_lang_disasm` 7583→**7679**，矩阵新增 `tc225-*` 16 条全 `same`；助记符 1692→**1700**、形式 3503→**3511**、`insns.dat` 4260→**4272** 行、类型词 91 不变、键 97→**100**；审计候选 44→**43**、两侧成功 1234→**1235**、未定 599，`--check` 一致。

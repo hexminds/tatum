@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.306
+version: 0.307
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -5410,3 +5410,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 数据：6 个 EVEX move 载入行放开寄存器源（`mvzx`→`vzx/mvzx`）、`vpalignr` 补 EVEX 行（`.TFV`）、`vpsllq`/`vpsrlq`/`vpsraq` 补 `xmm/m128` 可变计数 EVEX 行（`.T16`）；`vpsraq` 访存分类改为 `- r r`。C 代码零改动，两操作数简写由既有 NASM 方言「省略中位」规则自动覆盖。
 - 验证：`test_lang_asm` 12566→**12610**、`test_lang_disasm` 7397→**7583**；16 个新形态与 NASM 3.02 逐字节一致；矩阵新增 `tc224-*` 16 条全 `same`；审计候选 47→**44**、两侧成功 1231→**1234**；Debug/Release 各 **284/284**。形式 3499→**3503**、`insns.dat` 4256→**4260** 行，助记符 1692、能力键 97、类型词 91 不变。
 - 版本：`development-status.md` 2.123→2.124、`development-log.md` 0.305→0.306、ADR 索引 1.89→1.90、ADR-0164 0.1（Accepted）、审计报告 0.2→0.3。
+
+## 2026-12-01 P20 第四十二批：SHA512 / SM3 / SM4 指令族（TC-225 / ADR-0165）
+
+- 用户经选项卡片选定「SHA512/SM3/SM4 指令族」。补 8 个助记符 / 8 个形式，全部复用既有 VEX 路径，编码器、反汇编与生成器零改动：`vsha512msg1`（`ymm,xmm`，`VEX.F2.0F38:CC`）、`vsha512msg2`（`ymm,ymm`，`CD`）、`vsha512rnds2`（`ymm,ymm,xmm`，`VEX.NDS.F2.0F38:CB`）、`vsm3msg1`/`vsm3msg2`（`xmm,xmm,xmm`，`NP`/`66`，`DA`）、`vsm3rnds2`（加 imm8，`VEX.NDS.66.0F3A:DE`）、`vsm4key4`（`vx,vx,vx/mvx`，`F3`）、`vsm4rnds4`（同形，`F2`）。
+- 宽度取向：SHA512 目的恒为 ymm、源宽度混合，`vx` 的等宽约束无法表达，改用固定宽度类型词 `ymm`/`xmm`；SM3 只有 128 位，同样写固定 `xmm` 以免误收 ymm；SM4 用 `vx` 共享宽度覆盖 xmm/ymm 与同宽内存。pp 初稿把 SHA512 写成 `66`，红阶段字节比对与 iced-x86 解码均报 `(bad)`，改为 `F2` 后与 NASM 逐字节一致。
+- 能力键新增 `sha512`/`sm3`/`sm4`（父级 `avx`，`[isa]` 97→**100**），不挂任何型号；`xref_access.dat` 只追加 SM4 两条（`- r r`），SHA512/SM3 无内存源。NASM 对 `vsm4key4 zmm` 编出 EVEX、对 `vsm3rnds2 ..., 0x100` 截断立即数，两处均不跟随。
+- 验证：红阶段 8 个助记符全部 `AS121`；绿阶段 `test_lang_asm` 12610→**12674**、`test_lang_disasm` 7583→**7679**，矩阵新增 `tc225-*` 16 条全 `same`；审计候选 44→**43**、两侧成功 1234→**1235**、未定 599，`--check` 一致；形式 3503→**3511**、助记符 1692→**1700**、`insns.dat` 4260→**4272** 行，类型词 91 不变。
+- 版本：`development-status.md` 2.124→2.125、`development-log.md` 0.306→0.307、`plan/roadmap.md` 0.150→0.151、`design-insn-tables.md` 0.93→0.94、`syntax-v0.1.md` 1.48→1.49、ADR 索引 1.90→1.91、ADR-0165 0.1（Accepted）、审计报告 0.3→0.4。

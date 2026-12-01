@@ -1454,3 +1454,6 @@ tileloaddrst1        w r
 tcmmimfp16ps         w r r
 tcmmrlfp16ps         w r r
 tmmultf32ps          w r r
+# TC-225 / ADR-0165：SM4 的第三操作数可为内存（SHA512/SM3 无内存源）。
+vsm4key4             - r r
+vsm4rnds4            - r r

@@ -20277,6 +20277,68 @@ static void run_tests(void) {
                  "requires AMX-AVX512");
     asm_fail_msg("cpu nehalem\ntilemovrow zmm0, tmm1, 3\n",
                  "requires AMX-AVX512");
+    /* ---------------- TC-225 / ADR-0165：SHA512 / SM3 / SM4 ---------------- */
+    {
+        static const struct {
+            const char   *src;
+            unsigned char want[7];
+            int           n;
+        } cases[] = {
+            {"vsha512msg1 ymm0, xmm1\n",
+             {0xC4, 0xE2, 0x7F, 0xCC, 0xC1}, 5},
+            {"vsha512msg2 ymm0, ymm1\n",
+             {0xC4, 0xE2, 0x7F, 0xCD, 0xC1}, 5},
+            {"vsha512rnds2 ymm0, ymm1, xmm2\n",
+             {0xC4, 0xE2, 0x77, 0xCB, 0xC2}, 5},
+            {"vsm3msg1 xmm0, xmm1, xmm2\n",
+             {0xC4, 0xE2, 0x70, 0xDA, 0xC2}, 5},
+            {"vsm3msg2 xmm0, xmm1, xmm2\n",
+             {0xC4, 0xE2, 0x71, 0xDA, 0xC2}, 5},
+            {"vsm3rnds2 xmm0, xmm1, xmm2, 1\n",
+             {0xC4, 0xE3, 0x71, 0xDE, 0xC2, 0x01}, 6},
+            {"vsm4key4 xmm0, xmm1, xmm2\n",
+             {0xC4, 0xE2, 0x72, 0xDA, 0xC2}, 5},
+            {"vsm4key4 ymm0, ymm1, ymm2\n",
+             {0xC4, 0xE2, 0x76, 0xDA, 0xC2}, 5},
+            {"vsm4rnds4 xmm0, xmm1, xmm2\n",
+             {0xC4, 0xE2, 0x73, 0xDA, 0xC2}, 5},
+            {"vsm4rnds4 ymm0, ymm1, ymm2\n",
+             {0xC4, 0xE2, 0x77, 0xDA, 0xC2}, 5},
+            {"vsm4key4 ymm0, ymm1, [rax]\n",
+             {0xC4, 0xE2, 0x76, 0xDA, 0x00}, 5},
+            {"vsm4key4 xmm0, xmm1, [rax+16]\n",
+             {0xC4, 0xE2, 0x72, 0xDA, 0x40, 0x10}, 6},
+            {"vsm4rnds4 ymm0, ymm1, [rax+32]\n",
+             {0xC4, 0xE2, 0x77, 0xDA, 0x40, 0x20}, 6},
+            {"vsha512msg1 ymm8, xmm9\n",
+             {0xC4, 0x42, 0x7F, 0xCC, 0xC1}, 5},
+            {"vsm3msg1 xmm0, xmm8, xmm15\n",
+             {0xC4, 0xC2, 0x38, 0xDA, 0xC7}, 5},
+            {"vsm3rnds2 xmm0, xmm1, xmm2, 0xFF\n",
+             {0xC4, 0xE3, 0x71, 0xDE, 0xC2, 0xFF}, 6},
+        };
+        size_t i;
+        for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            asm_ok(cases[i].src, cases[i].want, cases[i].n);
+        }
+    }
+    asm_ok("cpu sha512\nvsha512msg2 ymm0, ymm1\n",
+           "\xC4\xE2\x7F\xCD\xC1", 5);
+    asm_fail("vsha512msg1 ymm0, [rax]\n");
+    asm_fail("vsha512msg2 ymm0, [rax]\n");
+    asm_fail("vsha512rnds2 ymm0, ymm1, [rax]\n");
+    asm_fail("vsm3msg1 xmm0, xmm1, [rax]\n");
+    asm_fail("vsm3msg2 xmm0, xmm1, [rax]\n");
+    asm_fail("vsm3rnds2 xmm0, xmm1, xmm2, [rax]\n");
+    asm_fail("vsha512msg1 zmm0, zmm1\n");
+    asm_fail("vsha512msg2 xmm0, xmm1\n");
+    asm_fail("vsha512rnds2 ymm0, ymm1, ymm2\n");
+    asm_fail("vsm3msg1 ymm0, ymm1, ymm2\n");
+    asm_fail("vsm4key4 zmm0, zmm1, zmm2\n");
+    asm_fail("vsm3rnds2 xmm0, xmm1, xmm2, 0x100\n");
+    asm_fail_msg("cpu avx2\nvsha512msg1 ymm0, xmm1\n", "requires SHA512");
+    asm_fail_msg("cpu avx2\nvsm3msg1 xmm0, xmm1, xmm2\n", "requires SM3");
+    asm_fail_msg("cpu avx2\nvsm4key4 xmm0, xmm1, xmm2\n", "requires SM4");
     /* ---------------- TC-221 / ADR-0162：ASM86 子集与 ROM 映像 -------- */
     {
         LangAsmOptions ao;
