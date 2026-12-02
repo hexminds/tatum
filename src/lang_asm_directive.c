@@ -1,0 +1,889 @@
+#include "lang_asm_internal.h"
+
+/* lang_asm_directive.c: bits/default/cpu、org/section 与 ASM86 语句子集。 */
+
+
+/* ================================================================
+ * cpu 能力设置
+ * ================================================================ */
+
+/* 把该语句剩余记号拼接并转小写；点为语句位置后的全部记号，允许
+ * sse4.1、skylake-avx512 这类带标点的写法。 */
+static bool cpu_name_from_stmt(const LangIrStmt *s, size_t body, char *buf,
+                               size_t cap) {
+    size_t k = 0;
+
+    for (size_t i = body; i < s->n; i++) {
+        const char *t = s->v[i].text;
+        for (size_t j = 0; t[j]; j++) {
+            if (k + 1 >= cap) {
+                return false;
+            }
+            buf[k++] = cpu_fold(t[j]);
+        }
+    }
+    buf[k] = '\0';
+    return k > 0;
+}
+
+
+/* 检查指令所需扩展是否被当前 cpu 允许；未限制时一律通过。 */
+/* 能力是否满足；不产生诊断。供形式匹配试错用（见 enc_insn_db）。 */
+bool cpu_has(const Asm *a, CpuFeat feat) {
+    return cpu_feat_is_zero(feat) || !a->cpu_restricted ||
+           cpu_feat_contains(a->cpu_feat, feat);
+}
+
+
+/* 该宽度的操作数是否需要 80386（ADR-0020 D2）。`0x66` 在 8086/286 上
+ * 根本不是前缀，静默发出去就是错码，所以「宽度 4 + 16 位模式」必须
+ * 单独门控。判据挂宽度而不是挂数据行：gprW 一行覆盖 16/32/64 三种宽度，
+ * 逐行标 feature 表达不出来（与 ADR-0017 的寄存器级门控同一思路）。
+ * 数据表路径（emit_gpr_form）与两条手写路径（in/out、描述符类）共用。 */
+bool width_needs_i386(const Asm *a, int width) {
+    return a->bits == 16 && width == 4 && !cpu_has(a, CPU_FEAT_I386);
+}
+
+bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
+                       int col) {
+    char feat_name[192];
+
+    if (cpu_has(a, feat)) {
+        return true;
+    }
+    /* 0F 双字节操作码空间自 80286 引入。8086/80186 上不是「缺某个扩展」，
+     * 而是整个操作码空间都不存在（SDM Vol.2 的 one-byte/two-byte 分界），
+     * 所以用专门文案说清原因，而不是报一个用户没听过的扩展名。 */
+    if (cpu_feat_eq(feat, CPU_FEAT_I286)) {
+        diag_error_c_at("AS082", a->file, line, col,
+                        "instruction '%s' requires 80286 or later "
+                        "(0F-prefixed opcodes do not exist on the 8086)",
+                        mn);
+        return false;
+    }
+    diag_error_c_at("AS083", a->file, line, col,
+                    "instruction '%s' requires %s, which is not enabled by cpu "
+                    "'%s'",
+                    mn, cpu_feat_name(feat, feat_name, sizeof feat_name),
+                    a->cpu_name);
+    return false;
+}
+
+
+/* 寄存器的最低 CPU 层级（regs.dat 第 5 列，目前只有 fs/gs = i386）。
+ * 与 cpu_allows 分开：这条不是「指令要什么扩展」，而是「寄存器本身
+ * 这一代 CPU 上不存在」，所以文案说的是寄存器名而不是助记符。 */
+bool reg_cpu_allows(const Asm *a, const RegDef *r, int line, int col) {
+    if (!r || cpu_feat_is_zero(r->cpu) || cpu_has(a, r->cpu)) {
+        return true;
+    }
+    /* i386 沿用 TC-017 冻结的文案（fs/gs 的断言依赖它）；其余层级
+     * （如 cr8 的 x86-64）按能力显示名报，不能都说成 80386。 */
+    if (cpu_feat_eq(r->cpu, CPU_FEAT_I386)) {
+        diag_error_c_at("AS084", a->file, line, col,
+                        "register '%s' requires 80386 or later", r->name);
+    } else {
+        char feat_name[192];
+        diag_error_c_at("AS085", a->file, line, col,
+                        "register '%s' requires %s, which is not enabled by "
+                        "cpu '%s'",
+                        r->name,
+                        cpu_feat_name(r->cpu, feat_name, sizeof feat_name),
+                        a->cpu_name);
+    }
+    return false;
+}
+
+
+/* bits 16|64：设置代码位宽，不产生字节。默认 64。
+ * 16 位模式把默认操作数大小改为 16、内存操作数按 16 位组合寄存器编码、
+ * 近分支使用 rel16；32 位输出尚未实现，报错而不是静默按 64 位处理。 */
+bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
+    if (body == s->n) {
+        diag_error_c_at("AS086", a->file, s->line, s->col,
+                        "bits requires a value (16 or 64)");
+        return false;
+    }
+    const LangTok *t = &s->v[body];
+    int64_t        v = 0;
+
+    if (body + 1 != s->n) {
+        diag_error_c_at("AS087", a->file, s->v[body + 1].line, s->v[body + 1].col,
+                        "bits takes exactly one value");
+        return false;
+    }
+    if (t->kind != LANG_TOK_NUMBER || !lang_parse_int(t->text, &v)) {
+        diag_error_c_at("AS088", a->file, t->line, t->col,
+                        "bits requires a numeric value (16, 32 or 64)");
+        return false;
+    }
+    if (v != 16 && v != 32 && v != 64) {
+        diag_error_c_at("AS089", a->file, t->line, t->col,
+                        "unsupported bit width %" PRId64 " (use 16, 32 or 64)",
+                        v);
+        return false;
+    }
+    /* 32 位与 16 位一样只有 flat binary：没有 ELF32 输出格式
+     * （ADR-0024 D1，ELF32 是独立的输出格式工作）。win64 是 COFF AMD64，
+     * 只有一种位宽（ADR-0045 D2）。 */
+    if (v != 64 && a->format == LANG_FMT_ELF64) {
+        diag_error_c_at("AS090", a->file, t->line, t->col,
+                        "bits %" PRId64 " requires flat binary output", v);
+        return false;
+    }
+    if (v != 64 && (a->format == LANG_FMT_WIN64 ||
+                    a->format == LANG_FMT_MACHO64)) {
+        diag_error_c_at("AS091", a->file, t->line, t->col,
+                        "format '%s' requires bits 64", lang_fmt_name(a->format));
+        return false;
+    }
+    if (v != 32 && lang_fmt_is_obj32(a->format)) {
+        diag_error_c_at("AS092", a->file, t->line, t->col,
+                        "format '%s' requires bits 32", lang_fmt_name(a->format));
+        return false;
+    }
+    a->bits = (int)v;
+    return true;
+}
+
+
+/* NASM `default rel|abs`（ADR-0083）：只改裸 `[符号_expr]` 的默认寻址，
+ * 不产生字节。多个参数按 NASM 的记号流口径依次应用，最后一个生效；
+ * 逗号只是分隔符。fs/gs/bnd/nobnd 等本卡不支持，明确报错。 */
+bool asm_default(Asm *a, const LangIrStmt *s, size_t body) {
+    int  mode = a->default_mode;
+    bool seen = false;
+    for (size_t i = body; i < s->n; i++) {
+        const LangTok *t = &s->v[i];
+        if (is_punct(t, ",")) {
+            continue;
+        }
+        if (t->kind == LANG_TOK_IDENT && strcasecmp(t->text, "rel") == 0) {
+            mode = 1;
+            seen = true;
+            continue;
+        }
+        if (t->kind == LANG_TOK_IDENT && strcasecmp(t->text, "abs") == 0) {
+            mode = 0;
+            seen = true;
+            continue;
+        }
+        diag_error_c_at("AS249", a->file, t->line, t->col,
+                        "invalid parameter to 'default' directive "
+                        "(expected rel or abs)");
+        return false;
+    }
+    if (!seen) {
+        diag_error_c_at("AS249", a->file, s->line, s->col,
+                        "invalid parameter to 'default' directive "
+                        "(expected rel or abs)");
+        return false;
+    }
+    a->default_mode = mode;
+    return true;
+}
+
+bool asm_cpu(Asm *a, const LangIrStmt *s, size_t body) {
+    char name[64];
+
+    if (!cpu_name_from_stmt(s, body, name, sizeof name)) {
+        diag_error_c_at("AS093", a->file, s->line, s->col, "cpu requires a name");
+        return false;
+    }
+    if (cpu_name_eq(name, "all")) {
+        a->cpu_restricted = false;
+        a->cpu_feat = cpu_feat_zero();
+        a->cpu_name = "all";
+        return true;
+    }
+    const CpuDef *d = cpu_lookup(name);
+    if (!d) {
+        d = cpu_isa_lookup(name);
+    }
+    if (!d) {
+        diag_error_c_at("AS094", a->file, s->line, s->col,
+                        "unknown cpu name '%s'",
+                        name);
+        return false;
+    }
+    if (d->max_bits < (unsigned)a->bits) {
+        diag_error_c_at("AS095", a->file, s->line, s->col,
+                        "cpu '%s' cannot execute %d-bit code", d->name, a->bits);
+        return false;
+    }
+    a->cpu_restricted = true;
+    a->cpu_feat = d->feat;
+    a->cpu_name = d->name;
+    return true;
+}
+
+
+/* ASM86：裸标识符作直接分支目标（而不是内存操作数）的助记符。 */
+bool asm86_branch_mnemonic(const char *mn) {
+    static const char *const BR[] = {
+        "jmp",  "call", "jz",   "jnz",  "je",   "jne",  "jc",   "jnc",
+        "ja",   "jae",  "jb",   "jbe",  "jg",   "jge",  "jl",   "jle",
+        "jo",   "jno",  "js",   "jns",  "jp",   "jnp",  "jpe",  "jpo",
+        "loop", "loope", "loopz", "loopne", "loopnz", "jcxz", "jecxz",
+        "jrcxz", NULL
+    };
+    for (size_t i = 0; BR[i]; i++) {
+        if (strcasecmp(mn, BR[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+/* ================================================================
+ * org 与 section
+ * ================================================================ */
+
+bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
+    /* 空 org（ADR-0168 D2）：NASM 3.02 把它当「多行宏没取 0 参数」的
+     * warning，等价空语句——不设 origin、不置 seen_org、不检查首条语句。 */
+    if (body >= s->n) {
+        return true;
+    }
+    if (lang_fmt_is_obj(a->format)) {
+        diag_error_c_at("AS140", a->file, s->line, s->col,
+                        "org requires flat binary output");
+        return false;
+    }
+    if (a->pass == 2) {
+        return true; /* org 已在第一趟处理 */
+    }
+    if (a->seen_org) {
+        diag_error_c_at("AS141", a->file, s->line, s->col,
+                        "duplicate org directive");
+        return false;
+    }
+    if (a->seen_stmt) {
+        diag_error_c_at("AS142", a->file, s->line, s->col,
+                        "org must be the first assembly statement");
+        return false;
+    }
+    LangExpr *expr = NULL;
+    if (!asm_parse_expr(a, s->v + body, s->n - body, &expr)) {
+        return false;
+    }
+    if (expr_has_symbol(a, expr)) {
+        diag_error_c_at("AS144", a->file, s->line, s->col,
+                        "org requires a constant expression");
+        lang_expr_free(expr);
+        return false;
+    }
+    int64_t val;
+    bool    ok = asm_eval(a, expr, &val, REF_ACC_ADDR);
+    lang_expr_free(expr);
+    if (!ok) {
+        return false;
+    }
+    a->org_base = (uint64_t)val;
+    a->seen_org = true;
+    return true;
+}
+
+
+/* 解析单个属性切片：exec/write/alloc/progbits/nobits 或 align=N。 */
+static bool parse_sec_attr(Asm *a, const LangTok *v, size_t n,
+                           LangSecType *type, uint32_t *flags, uint64_t *align,
+                           bool *seen_type, bool *seen_align, bool *seen_exec,
+                           bool *seen_write, bool *seen_alloc, int line,
+                           int col) {
+    if (n == 1 && v[0].kind == LANG_TOK_IDENT) {
+        const char *t = v[0].text;
+        if (strcasecmp(t, "exec") == 0) {
+            if (*seen_exec) {
+                goto dup;
+            }
+            *seen_exec = true;
+            *flags |= ELF64_SHF_EXECINSTR;
+            return true;
+        }
+        if (strcasecmp(t, "write") == 0) {
+            if (*seen_write) {
+                goto dup;
+            }
+            *seen_write = true;
+            *flags |= ELF64_SHF_WRITE;
+            return true;
+        }
+        if (strcasecmp(t, "alloc") == 0) {
+            if (*seen_alloc) {
+                goto dup;
+            }
+            *seen_alloc = true;
+            *flags |= ELF64_SHF_ALLOC;
+            return true;
+        }
+        if (strcasecmp(t, "progbits") == 0 || strcasecmp(t, "nobits") == 0) {
+            if (*seen_type) {
+                diag_error_c_at("AS145", a->file, line, col,
+                                "section type attributes 'progbits' and "
+                                "'nobits' are mutually exclusive");
+                return false;
+            }
+            *seen_type = true;
+            *type = strcasecmp(t, "progbits") == 0 ? LANG_SEC_PROGBITS
+                                                   : LANG_SEC_NOBITS;
+            return true;
+        }
+        diag_error_c_at("AS146", a->file, line, col,
+                        "unknown section attribute '%s'",
+                        v[0].text);
+        return false;
+    }
+    if (n == 3 && v[0].kind == LANG_TOK_IDENT &&
+        strcasecmp(v[0].text, "align") == 0 && is_punct(&v[1], "=") &&
+        v[2].kind == LANG_TOK_NUMBER) {
+        if (*seen_align) {
+            goto dup;
+        }
+        int64_t av;
+        if (!lang_parse_int(v[2].text, &av) || av <= 0 || (av & (av - 1)) != 0) {
+            diag_error_c_at("AS147", a->file, line, col,
+                            "section align must be a positive power of two");
+            return false;
+        }
+        *seen_align = true;
+        *align = (uint64_t)av;
+        return true;
+    }
+    diag_error_c_at("AS146", a->file, line, col, "unknown section attribute");
+    return false;
+dup:
+    diag_error_c_at("AS148", a->file, line, col, "duplicate section attribute '%s'",
+                    v[0].text);
+    return false;
+}
+
+bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
+    const LangTok *v = s->v;
+    size_t         n = s->n;
+    char           namebuf[256];
+    const char    *name = NULL;
+
+    if (body < n && v[body].kind == LANG_TOK_IDENT) {
+        name = v[body].text;
+        body++;
+    } else if (body + 1 < n && is_punct(&v[body], ".") &&
+               v[body + 1].kind == LANG_TOK_IDENT) {
+        snprintf(namebuf, sizeof namebuf, ".%s", v[body + 1].text);
+        name = namebuf;
+        body += 2;
+    } else {
+        diag_error_c_at("AS149", a->file, s->line, s->col,
+                        "section requires a name");
+        return false;
+    }
+
+    LangSecType atype;
+    uint32_t    aflags;
+    uint64_t    aalign;
+    sec_default_attrs(name, &atype, &aflags, &aalign);
+    if (a->nasm && a->format == LANG_FMT_BIN) {
+        /* ADR-0082 D3：NASM bin 的节默认对齐恒为 4，不再用对象格式的
+         * `.text`=16 / `.data`=8；`.bss` 仍为 nobits。 */
+        atype = strcmp(name, ".bss") == 0 ? LANG_SEC_NOBITS
+                                          : LANG_SEC_PROGBITS;
+        aflags = ELF64_SHF_ALLOC;
+        if (strcmp(name, ".data") == 0 || strcmp(name, ".bss") == 0) {
+            aflags |= ELF64_SHF_WRITE;
+        } else if (strcmp(name, ".text") == 0) {
+            aflags |= ELF64_SHF_EXECINSTR;
+        }
+        aalign = 4;
+    }
+    bool has_attrs = body < n && is_punct(&v[body], "(");
+    bool attrs_nasm = false;
+    bool align_declared = false;
+    /* NASM 的属性写法是空格分隔、无括号：`section .text align=16 progbits`
+     * （ADR-0074 D3）。bin 格式下 `align=` 按 ADR-0082 D3 生效。 */
+    if (a->nasm && !has_attrs && body < n) {
+        bool seen_type = false, seen_align = false;
+        bool seen_exec = false, seen_write = false, seen_alloc = false;
+        bool ook = true;
+        while (ook && body < n) {
+            if (v[body].kind == LANG_TOK_IDENT &&
+                strcasecmp(v[body].text, "align") == 0 && body + 1 < n &&
+                is_punct(&v[body + 1], "=")) {
+                LangExpr *e = NULL;
+                size_t    used = 0;
+                if (!lang_parse_expr_prefix(a->file, v + body + 2,
+                                            n - body - 2, &e, &used)) {
+                    return false;
+                }
+                int64_t av = 0;
+                ook = asm_eval(a, e, &av, REF_ACC_ADDR);
+                lang_expr_free(e);
+                if (ook && (av <= 0 || (av & (av - 1)) != 0)) {
+                    diag_error_c_at("AS147", a->file, v[body].line,
+                                    v[body].col,
+                                    "section align must be a positive power "
+                                    "of two");
+                    ook = false;
+                }
+                if (ook) {
+                    if (seen_align) {
+                        diag_error_c_at("AS148", a->file, v[body].line,
+                                        v[body].col,
+                                        "duplicate section attribute 'align'");
+                        ook = false;
+                    } else {
+                        seen_align = true;
+                        aalign = (uint64_t)av;
+                    }
+                }
+                body += 2 + used;
+                continue;
+            }
+            if (v[body].kind == LANG_TOK_IDENT) {
+                ook = parse_sec_attr(a, &v[body], 1, &atype, &aflags, &aalign,
+                                     &seen_type, &seen_align, &seen_exec,
+                                     &seen_write, &seen_alloc, v[body].line,
+                                     v[body].col);
+                body++;
+                continue;
+            }
+            diag_error_c_at("AS153", a->file, v[body].line, v[body].col,
+                            "unexpected token after section name");
+            ook = false;
+        }
+        if (!ook) {
+            return false;
+        }
+        attrs_nasm = true;
+        align_declared = seen_align;
+    }
+    if (has_attrs) {
+        if (!lang_fmt_is_obj(a->format)) {
+            diag_error_c_at("AS150", a->file, s->line, s->col,
+                            "section attributes require an object format "
+                            "(elf64, win64, macho64, elf32, win32 or macho32)");
+            return false;
+        }
+        size_t close = body + 1;
+        int    depth = 1;
+        for (; close < n; close++) {
+            if (is_punct(&v[close], "(")) {
+                depth++;
+            } else if (is_punct(&v[close], ")")) {
+                if (--depth == 0) {
+                    break;
+                }
+            }
+        }
+        if (close == n) {
+            diag_error_c_at("AS151", a->file, s->line, s->col,
+                            "unterminated section attribute list");
+            return false;
+        }
+        Slice *slices = NULL;
+        size_t count = 0;
+        if (!split_operands(a, v, close, body + 1, s->line, s->col, &slices,
+                            &count)) {
+            return false;
+        }
+        bool seen_type = false, seen_align = false;
+        bool seen_exec = false, seen_write = false, seen_alloc = false;
+        bool ok = true;
+        for (size_t k = 0; ok && k < count; k++) {
+            ok = parse_sec_attr(a, v + slices[k].start, slices[k].len, &atype,
+                                &aflags, &aalign, &seen_type, &seen_align,
+                                &seen_exec, &seen_write, &seen_alloc, s->line,
+                                s->col);
+        }
+        free(slices);
+        if (!ok) {
+            return false;
+        }
+        align_declared = seen_align;
+        if (close + 1 != n) {
+            diag_error_c_at("AS152", a->file, v[close + 1].line, v[close + 1].col,
+                            "unexpected token after section attributes");
+            return false;
+        }
+    } else if (!attrs_nasm && body != n) {
+        diag_error_c_at("AS153", a->file, v[body].line, v[body].col,
+                        "unexpected token after section name");
+        return false;
+    }
+
+    bool nasm_bin = a->nasm && a->format == LANG_FMT_BIN;
+    int idx = sec_find(a, name);
+    if (idx < 0) {
+        idx = sec_ensure(a, name);
+        /* 对象格式走 D5 默认；NASM bin 也有自己的默认与显式 align=
+         * （ADR-0082）。tatum 方言 bin 仍是纯切换。 */
+        if (lang_fmt_is_obj(a->format) || nasm_bin) {
+            a->secs[idx].type = atype;
+            a->secs[idx].flags = aflags;
+            a->secs[idx].attr_align = aalign;
+            a->secs[idx].attrs_declared = has_attrs || attrs_nasm;
+            a->secs[idx].align_declared = align_declared;
+        }
+    } else if (has_attrs || attrs_nasm) {
+        /* nasm bin 的 .text 在 asm_init 里预建，第一次写 section .text
+         * align=... 是声明属性而不是重复声明；真正的重复仍报 AS154。 */
+        if (a->pass == 1 && (!nasm_bin || a->secs[idx].attrs_declared)) {
+            diag_error_c_at("AS154", a->file, s->line, s->col,
+                            "section '%s' attributes already declared", name);
+            return false;
+        }
+        if (nasm_bin) {
+            a->secs[idx].type = atype;
+            a->secs[idx].flags = aflags;
+            a->secs[idx].attr_align = aalign;
+            a->secs[idx].attrs_declared = true;
+            a->secs[idx].align_declared = align_declared;
+        }
+    }
+    a->cur = idx;
+    return true;
+}
+
+
+/* ================================================================
+ * ASM86/MASM 子集（ADR-0162）
+ *
+ * PCBIOS.ASM 的构造只有：`name SEGMENT AT n` / `ENDS`、`PROC/ENDP`、
+ * `LABEL type`、`EQU`、`ORG`、`ASSUME`、`DB/DW/DD`（含 `?` 与
+ * `n DUP(?)`）、冒号标签与普通指令。这里只实现这些，其余语句落回
+ * 既有指令路径；白名单外的构造在 `asm86_stmt` 里显式报 AS260，不做
+ * 静默兼容。
+ * ================================================================ */
+
+/* 定义 ASM86 标签并记录宽度（只在第一趟写符号表）。 */
+static bool asm86_def_label(Asm *a, const char *name, int line, int col,
+                            int width) {
+    if (a->pass != 1) {
+        return true;
+    }
+    if (!define_label(a, name, line, col)) {
+        return false;
+    }
+    if (width > 0) {
+        asm86_width_set(a, name, width);
+    }
+    return true;
+}
+
+
+/* 一段 ASM86 数据：`?`、`n DUP(?)`、字符串与整数表达式。
+ * `?` 只占长度、不写真实字节，也不算初始化（ROM 映像不复制它）。 */
+static bool asm86_data(Asm *a, const LangIrStmt *s, size_t body, int width,
+                       const char *dir) {
+    if (body >= s->n) {
+        diag_error_c_at("AS127", a->file, s->line, s->col,
+                        "%s requires at least one operand", dir);
+        return false;
+    }
+    Slice *slices = NULL;
+    size_t count = 0;
+    if (!split_operands(a, s->v, s->n, body, s->line, s->col, &slices,
+                        &count)) {
+        return false;
+    }
+    int      sec = sec_current(a);
+    Section *sc = &a->secs[sec];
+    bool     ok = true;
+
+    for (size_t k = 0; ok && k < count; k++) {
+        size_t         start = slices[k].start;
+        size_t         len = slices[k].len;
+        const LangTok *first = &s->v[start];
+
+        /* `?`：保留 width 字节，不初始化。 */
+        if (len == 1 && is_punct(first, "?")) {
+            if (a->pass == 1) {
+                sc->size += (uint64_t)width;
+            } else {
+                sbuf_fill(&sc->bytes, 0x00, (uint64_t)width);
+            }
+            continue;
+        }
+        /* `n DUP(?)`：计数是布局期常量。 */
+        if (len == 5 && s->v[start + 1].kind == LANG_TOK_IDENT &&
+            strcasecmp(s->v[start + 1].text, "dup") == 0 &&
+            is_punct(&s->v[start + 2], "(") &&
+            is_punct(&s->v[start + 3], "?") &&
+            is_punct(&s->v[start + 4], ")")) {
+            LangExpr *ce = NULL;
+            if (!asm_parse_expr(a, s->v + start, 1, &ce)) {
+                ok = false;
+                break;
+            }
+            int64_t n = 0;
+            bool    eok = asm_eval(a, ce, &n, REF_ACC_ADDR);
+            lang_expr_free(ce);
+            if (!eok) {
+                ok = false;
+                break;
+            }
+            if (n < 0) {
+                diag_error_c_at("AS263", a->file, first->line, first->col,
+                                "DUP count cannot be negative");
+                ok = false;
+                break;
+            }
+            uint64_t total = (uint64_t)n * (uint64_t)width;
+            if (a->pass == 1) {
+                sc->size += total;
+            } else {
+                sbuf_fill(&sc->bytes, 0x00, total);
+            }
+            continue;
+        }
+        /* 字符串：按原字节写出（宽度 > 1 时整元素补零，与 db/dw 一致）。 */
+        if (len == 1 && first->kind == LANG_TOK_STRING) {
+            unsigned char *str = NULL;
+            size_t         nb = 0;
+            char           quote = 0;
+            if (!decode_quoted(a, first, &str, &nb, &quote)) {
+                ok = false;
+                break;
+            }
+            size_t pad = 0;
+            if (nb > 0 && width > 1) {
+                pad = ((nb + (size_t)width - 1) / (size_t)width) *
+                          (size_t)width -
+                      nb;
+            }
+            if (a->pass == 1) {
+                sc->size += (uint64_t)(nb + pad);
+            } else if (nb > 0) {
+                asm86_mark_init(sc, sc->bytes.len);
+                sbuf_putn(&sc->bytes, (const char *)str, nb);
+                if (pad) {
+                    sbuf_fill(&sc->bytes, 0, (uint64_t)pad);
+                }
+            }
+            free(str);
+            continue;
+        }
+        if (a->pass == 1) {
+            sc->size += (uint64_t)width;
+            continue;
+        }
+        LangExpr *e = NULL;
+        if (!asm_parse_expr(a, s->v + start, len, &e)) {
+            ok = false;
+            break;
+        }
+        int64_t v = 0;
+        bool    eok = asm_eval(a, e, &v, REF_ACC_ADDR);
+        lang_expr_free(e);
+        if (!eok) {
+            ok = false;
+            break;
+        }
+        asm86_mark_init(sc, sc->bytes.len);
+        ok = emit_value(a, v, width, dir, first->line, first->col, false);
+    }
+    free(slices);
+    return ok;
+}
+
+bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
+    bool   ok = true;
+    size_t body;
+
+    *handled = true;
+    body = asm_labels(a, s, &ok);
+    if (!ok) {
+        return false;
+    }
+    if (body == s->n) {
+        a->seen_stmt = true;
+        return true;
+    }
+    const LangTok *h = &s->v[body];
+
+    if (h->kind != LANG_TOK_IDENT) {
+        *handled = true;
+        return asm_body(a, s, body);
+    }
+
+    /* `name <伪指令>`：EQU/LABEL/PROC/ENDP/SEGMENT/ENDS/DB/DW/DD。 */
+    if (body + 1 < s->n && s->v[body + 1].kind == LANG_TOK_IDENT) {
+        const char *dir = s->v[body + 1].text;
+
+        if (strcasecmp(dir, "equ") == 0) {
+            a->seen_stmt = true;
+            return asm_equ(a, s, body);
+        }
+        if (strcasecmp(dir, "label") == 0) {
+            int width = 0;
+            int far = -1; /* -1 未声明、0 NEAR、1 FAR */
+            if (body + 2 < s->n && s->v[body + 2].kind == LANG_TOK_IDENT) {
+                const char *ty = s->v[body + 2].text;
+                if (strcasecmp(ty, "byte") == 0) {
+                    width = 1;
+                } else if (strcasecmp(ty, "word") == 0) {
+                    width = 2;
+                } else if (strcasecmp(ty, "dword") == 0) {
+                    width = 4;
+                } else if (strcasecmp(ty, "far") == 0) {
+                    far = 1;
+                } else if (strcasecmp(ty, "near") == 0) {
+                    far = 0;
+                } else {
+                    diag_error_c_at("AS260", a->file, s->v[body + 2].line,
+                                    s->v[body + 2].col,
+                                    "unsupported LABEL type '%s'", ty);
+                    return false;
+                }
+            }
+            a->seen_stmt = true;
+            if (a->pass == 1 && far >= 0) {
+                asm86_far_set(a, h->text, far);
+            }
+            return asm86_def_label(a, h->text, h->line, h->col, width);
+        }
+        if (strcasecmp(dir, "proc") == 0) {
+            int far = 0;
+            if (body + 2 < s->n && s->v[body + 2].kind == LANG_TOK_IDENT) {
+                const char *ty = s->v[body + 2].text;
+                if (strcasecmp(ty, "far") == 0) {
+                    far = 1;
+                } else if (strcasecmp(ty, "near") != 0) {
+                    diag_error_c_at("AS260", a->file, s->v[body + 2].line,
+                                    s->v[body + 2].col,
+                                    "unsupported PROC distance '%s'", ty);
+                    return false;
+                }
+            }
+            /* ASM86 相位布局：PROC 打开新序号，过程入口标签与过程体内
+             * 的标签同属一段（ADR-0162 D3）。 */
+            a->proc_epoch++;
+            if (!asm86_def_label(a, h->text, h->line, h->col, 0)) {
+                return false;
+            }
+            if (a->proc_depth < (int)(sizeof a->proc / sizeof a->proc[0])) {
+                a->proc[a->proc_depth].name =
+                    lang_pool_intern(a->pool, h->text, strlen(h->text));
+                a->proc[a->proc_depth].far = far;
+                a->proc_depth++;
+            }
+            a->seen_stmt = true;
+            return true;
+        }
+        if (strcasecmp(dir, "endp") == 0) {
+            if (a->proc_depth > 0) {
+                a->proc_depth--;
+            }
+            a->proc_epoch++;
+            a->seen_stmt = true;
+            return true;
+        }
+        if (strcasecmp(dir, "segment") == 0) {
+            if (body + 3 >= s->n ||
+                s->v[body + 2].kind != LANG_TOK_IDENT ||
+                strcasecmp(s->v[body + 2].text, "at") != 0) {
+                diag_error_c_at("AS261", a->file, s->line, s->col,
+                                "ASM86 SEGMENT requires 'AT <paragraph>'");
+                return false;
+            }
+            LangExpr *e = NULL;
+            if (!asm_parse_expr(a, s->v + body + 3, s->n - body - 3, &e)) {
+                return false;
+            }
+            if (expr_has_symbol(a, e)) {
+                diag_error_c_at("AS261", a->file, s->line, s->col,
+                                "SEGMENT AT requires a constant paragraph");
+                lang_expr_free(e);
+                return false;
+            }
+            int64_t seg = 0;
+            bool    eok = asm_eval(a, e, &seg, REF_ACC_ADDR);
+            lang_expr_free(e);
+            if (!eok) {
+                return false;
+            }
+            int idx = sec_ensure(a, h->text);
+            a->secs[idx].absolute = true;
+            a->secs[idx].abs_base = (uint64_t)seg * 16u;
+            a->cur = idx;
+            asm_equ_set(a, h->text, seg);
+            a->seen_stmt = true;
+            return true;
+        }
+        if (strcasecmp(dir, "ends") == 0) {
+            a->cur = -1;
+            a->seen_stmt = true;
+            return true;
+        }
+        if (is_data_directive(dir)) {
+            char canon[3];
+            canon[0] = 'd';
+            canon[1] = (char)(dir[1] | 0x20);
+            canon[2] = '\0';
+            int width = data_width(dir);
+            if (!asm86_def_label(a, h->text, h->line, h->col, width)) {
+                return false;
+            }
+            a->cur_kind = LST_KIND_DATA;
+            a->seen_stmt = true;
+            return asm86_data(a, s, body + 2, width, canon);
+        }
+    }
+
+    if (strcasecmp(h->text, "assume") == 0 ||
+        strcasecmp(h->text, "end") == 0) {
+        a->seen_stmt = true;
+        return true;
+    }
+    if (strcasecmp(h->text, "org") == 0) {
+        if (body + 1 >= s->n) {
+            diag_error_c_at("AS143", a->file, s->line, s->col,
+                            "org requires an expression");
+            return false;
+        }
+        LangExpr *e = NULL;
+        if (!asm_parse_expr(a, s->v + body + 1, s->n - body - 1, &e)) {
+            return false;
+        }
+        if (expr_has_symbol(a, e)) {
+            diag_error_c_at("AS144", a->file, s->line, s->col,
+                            "org requires a constant expression");
+            lang_expr_free(e);
+            return false;
+        }
+        int64_t v = 0;
+        bool    eok = asm_eval(a, e, &v, REF_ACC_ADDR);
+        lang_expr_free(e);
+        if (!eok) {
+            return false;
+        }
+        int sec = sec_current(a);
+        if (a->pass == 1) {
+            a->secs[sec].size = (uint64_t)v;
+        } else if ((uint64_t)v > a->secs[sec].bytes.len) {
+            /* 原 ASM86 用 0xFF（ROM 填充字节）补 `ORG` 前跳留下的空隙；
+             * 默认方言仍补 0x00（ADR-0162 D3，TC-222 后续）。 */
+            unsigned char pad = a->compat_asm86
+                                    ? (unsigned char)(a->bin_gap_fill & 0xFF)
+                                    : 0x00;
+            sbuf_fill(&a->secs[sec].bytes, pad,
+                      (uint64_t)v - a->secs[sec].bytes.len);
+        }
+        a->seen_stmt = true;
+        return true;
+    }
+    if (is_data_directive(h->text)) {
+        char canon[3];
+        canon[0] = 'd';
+        canon[1] = (char)(h->text[1] | 0x20);
+        canon[2] = '\0';
+        a->cur_kind = LST_KIND_DATA;
+        a->seen_stmt = true;
+        return asm86_data(a, s, body + 1, data_width(h->text), canon);
+    }
+
+    /* 不是伪指令：普通指令。asm_labels 已经在本函数开头消费过标签，
+     * 这里直接进 asm_body，避免第二次定义同名标签。 */
+    *handled = true;
+    return asm_body(a, s, body);
+}

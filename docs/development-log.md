@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.343
+version: 0.344
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6588,3 +6588,23 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `design-insn-tables.md` 0.122、`design-disassembler.md` 0.23、
   `development-status.md` 2.163、`development-log.md` 0.343、
   `comparison/intelxed-crosscheck-2026-12` 0.2。
+
+## 2026-12-02：`lang_asm.c` 按职责拆分为模块（TC-260）
+
+- 问题：`src/lang_asm.c` 约 14k 行，操作数解析、表达式求值/重定位、
+  统一模式引擎、手写编码、名字表、数据伪指令、符号与段、指令、清单与
+  对象收尾混在一个编译单元，修改一处需要通读全文件，模块边界只能靠注释。
+- 方案：按职责拆成 9 个 `.c` 加 `src/lang_asm_internal.h`：`lang_asm.c`
+  保留入口/两趟/分派/`times`/松弛/spans，另建 `lang_asm_parse.c`、
+  `lang_asm_eval.c`、`lang_asm_encode.c`、`lang_asm_encode_legacy.c`、
+  `lang_asm_names.c`、`lang_asm_data.c`、`lang_asm_symbol.c`、
+  `lang_asm_directive.c`、`lang_asm_output.c`。共享类型与跨模块原型集中在
+  内部头；函数体原样搬移，仅调整 `static` 边界。
+- 不变项：`lang_asm.h`、诊断码/文案、清单格式、生成物、字节输出均未改；
+  `tatum_core` 仅新增编译单元。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；`nasm_diff_8086`、
+  `iced_check_8086`、`unit_python`、`unit_dbg`、`test_lang_asm`、
+  `test_lang_disasm` 全绿；`check_insn_tables.py`、`gen_test_docs.py --check`、
+  `gen_diag_codes.py --check`、`check_docs.py` 通过。
+- 版本：`05-high-level-design.md` 0.17→0.18、`development-status.md`
+  2.163→2.164、`development-log.md` 0.343→0.344。
