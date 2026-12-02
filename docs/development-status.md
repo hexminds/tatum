@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.157
+version: 2.158
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -15,13 +15,14 @@ source_of_truth: true
 >
 > **会话启动阅读（P0）**：**先跑** `python tools/check_context_budget.py --boot`（估算加载 token；>20,000 时退出码 1，超限先把数字报给用户）→ 本文件全文 → `.ai/sessions/` 最新一份（先看 [`INDEX.md`](../.ai/sessions/INDEX.md)）→ 用 `context-map.md` 定位任务相关章节 → 只读 1–3 段。禁止整读 `development-log.md`、`test-cases.md`、`tools/insns.dat`、`src/lang_*tables.h` 与任何生成物；单次 `Read` 不超过 150 行。
 
-## 当前阶段：P21（APX）批次十七与 P20 候选定性已收口
+## 当前阶段：P21（APX）批次十七、P20 候选定性与 NASM `vcmpeq_oq*` 缺口已收口
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）。
+- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）。
 - **未开工**：无；`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-02 | TC-254 / ADR-0191 | `vcmpeq_oq*` 的 k 目标形式入谓词别名表：`eq_oq` 带 `CMP_TOK_KONLY`，目的必须是掩码寄存器（否则沿用 `AS121`）；VEX 形式继续拒收；编码复用基础 `vcmpps` 的 EVEX 形式，不改数据表、生成表与编码字节 |
 | 2026-12-02 | TC-253 / ADR-0190 | `{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的任意组合统一报 `AS268`（冲突前移到操作数解析后、分派前，覆盖全部指令路径），不再落 `AS259`/`AS267`；文案补 `{vex}`；不改数据表、生成表与编码字节 |
 | 2026-12-02 | TC-252 | P20 审计剩余 **10** 条候选逐条定性：全部为有意偏离（裸内存缺省宽度、16 位 `bswap` 等价替换、`lea` 立即数、`movabs` 别名）或超范围（IA64 `jmpe`）；矩阵新增 `tc252-*` 10 条 `gap:` 锁定，零编码器改动 |
 | 2026-12-02 | TC-251 / ADR-0189 | 证伪「`bt` 族 APX EVEX/NF 形状」：APX 规范 355828-007US Rev 7.0 §3.1.5 提升清单与全文检索均无 `BT`/`BTS`/`BTR`/`BTC`；本仓维持 `AS266` 拒绝与 REX2-only，零源码/数据/生成物改动 |
@@ -40,7 +41,7 @@ source_of_truth: true
 - **仍由手写编码器处理**：`in`/`out`、描述符指令（sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
 - **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.7。
 - **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。反汇编器与传统映射、VEX、EVEX 已收口，残余 12 条全是文本表达力边界（`design-disassembler.md` §8）。
-- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）与 preproc（NASM 方言）双前端；诊断 **511 个码、893/893 调用点 100% 带码**，是硬门禁。
+- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）与 preproc（NASM 方言）双前端；诊断 **511 个码、894/894 调用点 100% 带码**，是硬门禁。
 - **产物**：`tatum`（批处理）与 `tatum-dbg`（交互式前端：`A/D/O/B/W/Q/?`、`R/T/G/E/P/F/C/M/U`）。
 
 ## 下一步（建议顺序）
@@ -54,7 +55,7 @@ source_of_truth: true
 
 | 事项 | 现状 | 去向 |
 | --- | --- | --- |
-| 清单（`-l`）可选增强 | 缺完整展开链、`%rep` 迭代序号、`nobits` 的 `res*` 长度显示 | 未排期；`syntax-v0.1.md` §9.7 |
+| 清单（`-l`）可选增强 | 完整展开链、`%rep` 轮次与 `nobits` 的 `res*`/`align` 长度显示均已按 ADR-0063/0064/0106 落地 | `syntax-v0.1.md` §9.7 |
 | E2/E3 迁移（若重启） | 需放弃「诊断不变」前提并同步 6 处断言 | `design-insn-tables.md` §5 |
 | `vmovq` 的 EVEX 侧合并 GPR 与内存 | 长度无差（EVEX 前缀固定 4 字节），只差 W 位 | ADR-0042 D4 明确不做 |
 | `vgetexpss/sd` 的标量两操作数口径 | 与 SDM 三操作数不一致，已注册偏离；改旧字节属 L2 | `syntax-v0.1.md` §9.7 |
@@ -75,10 +76,10 @@ source_of_truth: true
 | 操作数类型词 / 编码规格 | 95 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
 | CTest | **284**（Debug/Release 均 284/284）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
 | 可执行产物 | 2 个：`tatum`、`tatum-dbg` |
-| 单元测试 | 21 个：`test_lang_asm` **14029**、`test_lang_disasm` **10595**、`test_lang_obj` 713、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164 等（逐项口径见 `testing.md`） |
+| 单元测试 | 21 个：`test_lang_asm` **14038**、`test_lang_disasm` **10595**、`test_lang_obj` 713、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 652 条、`tatum-dbg` 70 条 |
-| 诊断错误码 | **511** 个；覆盖率 **893/893（100%）**，硬门禁；`error` 不可抑制 |
-| 受控文档 / ID 引用 / ADR | 259 份 / 5215 处 / 190 条（另有 1 份模板） |
+| 诊断错误码 | **511** 个；覆盖率 **894/894（100%）**，硬门禁；`error` 不可抑制 |
+| 受控文档 / ID 引用 / ADR | 260 份 / 5246 处 / 191 条（另有 1 份模板） |
 | 需求 / 风险 | 103 FR + 8 NFR（全部在 `07-traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |
