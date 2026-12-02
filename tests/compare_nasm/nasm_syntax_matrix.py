@@ -1990,6 +1990,13 @@ CASES = [
     ('tc247-cpu-gap', 'bits 64\ncpu x86-64\nlea rax, [r16]\n'),
     ('tc247-lea-reg', 'bits 64\nlea rax, rbx\n'),
     ('tc247-rex2-bits32', 'bits 32\n{rex2} lea eax, ebx\n'),
+    # TC-248 / ADR-0186：段寄存器 push/pop 的 REX2（字节见 ADR-0186 §2）。
+    ('tc248-push-fs-rex2', 'bits 64\n{rex2} push fs\n'),
+    ('tc248-pop-fs-rex2', 'bits 64\n{rex2} pop fs\n'),
+    ('tc248-push-gs-rex2', 'bits 64\n{rex2} push gs\n'),
+    ('tc248-pop-gs-rex2', 'bits 64\n{rex2} pop gs\n'),
+    ('tc248-push-rex2-prefix', 'bits 64\npush {rex2} fs\n'),
+    ('tc248-push-es-rex2', 'bits 64\n{rex2} push es\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -2067,6 +2074,8 @@ EXPECT = {
         'gap:AS085（tatum 的 cpu 门控；NASM 的 cpu 指令不限制寄存器）',
     'tc247-lea-reg': 'nasm_err',
     'tc247-rex2-bits32': 'nasm_err',
+    # TC-248 / ADR-0186：es 在长模式没有 REX2 形式，NASM 与 tatum 都拒。
+    'tc248-push-es-rex2': 'nasm_err',
     # TC-236 / ADR-0175：三操作数 ND 的四个负例 NASM 也全拒（目的非寄存器、
     # 宽度混档、操作数过多），两侧都报错，登记 nasm_err 而非 gap。
     'tc236-nd-mem-dest': 'nasm_err',

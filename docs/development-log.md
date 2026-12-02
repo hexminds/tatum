@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.331
+version: 0.332
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6298,3 +6298,29 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.114、`syntax-v0.1.md` 1.68、
   `design-insn-tables.md` 0.112、`development-status.md` 2.149、
   `development-log.md` 0.331。
+
+## 2026-12-02：段寄存器 push/pop 的 REX2（TC-248 / ADR-0186）
+
+- `push fs`/`push gs`/`pop fs`/`pop gs` 四行的编码规格改为
+  `FIXED.R2OK.0FA0/0FA8/0FA1/0FA9`。`R2OK` 形式 201→**205**，形式
+  3853 / 助记符 1713 / 能力键 103 不变；es/cs/ss/ds 七行保持 `n64`，
+  长模式与 NASM 均拒绝 `{rex2}`。
+- `R2OK` 从 GPR 旗标扩展为 FIXED 前缀旗标：`ENC_FIXED_RE` 前缀组加入
+  `R2OK`，并要求固定字节以操作码开头（不能是 `0x66`/`F2`/`F3` 或 REX
+  `0x40-0x4F`）。汇编器 `kind == 2` 路径发 `D5 <payload>`：`fix[0] ==
+  0x0F` 时 payload 为 `0x80` 并跳过该字节，否则 `0x00`；`66` 仍在
+  `D5` 之前。
+- 字节：`{rex2} push fs` = `D5 80 A0`、`{rex2} pop fs` = `D5 80 A1`、
+  `{rex2} push gs` = `D5 80 A8`、`{rex2} pop gs` = `D5 80 A9`。
+- 反汇编：`render_kind2()` 允许合成 REX，按 `fixed_split()` 的 map
+  校验 payload 为 `0x80`/`0x00`，文本前补 `{rex2} `；`D5 88 A0`（W=1）
+  仍退 `db`。
+- 留白与偏离：`bt` 族 APX EVEX/NF、32 位 EGPR 地址与 `{rex2}` +
+  `{vex}`/`{evex}` 组合另批。
+- 验证：`test_lang_asm` 13851→**13871**、`test_lang_disasm` 10214→
+  **10257**；矩阵 1709→**1715**（1639 `same`、1663 条 NASM 通过、与
+  EXPECT 不符 0）；iced 276 例 0 mismatch；`check_insn_tables.py` 通过；
+  Debug/Release 各 **284/284**、0 warning。
+- 版本：`adr/README.md` 1.115、`syntax-v0.1.md` 1.69、
+  `design-insn-tables.md` 0.113、`development-status.md` 2.150、
+  `development-log.md` 0.332。

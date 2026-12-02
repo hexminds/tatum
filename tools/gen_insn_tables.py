@@ -518,10 +518,14 @@ ENC_LEGACY_RE = re.compile(
 #   o32  该形式是 32 位操作数指令：默认操作数为 16 时先发 0x66（CWDE 等）。
 #   m64  该形式只在 64 位模式下可编码（CDQE/CQO/SWAPGS 等 64 位专属）。
 #   n64  该形式只在非 64 位模式可编码（PUSHA/POPA/PUSHAD 等，ADR-0021）。
+#   R2OK 该形式支持 APX REX2 前缀替换（ADR-0186）：固定字节必须以操作码
+#        开头（不能是 0x66/F2/F3 或 REX 0x40-0x4F），汇编器据此发
+#        `D5 <payload>` 并跳过固定字节里的 0x0F（M0=1 的 0F 映射）。
 # 前缀**可组合**（`FIXED.o32.n64.60` = 32 位操作数且 64 位模式拒绝）：
-# 四个前缀彼此正交，o16/o32 管 0x66、m64/n64 管模式，判定仍在原有两处。
+# 各前缀彼此正交，o16/o32 管 0x66、m64/n64 管模式、R2OK 管 REX2 前缀替换，
+# 判定仍在原有两处（另加 R2OK 的操首字节校验）。
 ENC_FIXED_RE = re.compile(
-    r"^FIXED\.((?:(?:o16|o32|m64|n64)\.)*)((?:[0-9A-Fa-f]{2}){1,4})"
+    r"^FIXED\.((?:(?:o16|o32|m64|n64|R2OK)\.)*)((?:[0-9A-Fa-f]{2}){1,4})"
     r"(?:\.(rep|repc))?$"
 )
 
@@ -1260,6 +1264,19 @@ def parse() -> list[Form]:
                         op32 = 1 if "o32" in pfx else 0
                         only64 = 1 if "m64" in pfx else 0
                         n64 = 1 if "n64" in pfx else 0
+                        # R2OK（ADR-0186）：FIXED 形式支持 REX2 前缀替换。
+                        # 固定字节必须以操作码开头——payload 的 M0 位与
+                        # 「跳过 0x0F」都依赖 fix[0] 是操作码，前缀字节会
+                        # 让两者错位；o16/o32 的 0x66 由汇编器另行发射，
+                        # 不属于这里的错误。
+                        r2ok = 1 if "R2OK" in pfx else 0
+                        if r2ok:
+                            if not fix:
+                                fail(lineno, "FIXED.R2OK needs an opcode byte")
+                            if fix[0] in (0x66, 0xF2, 0xF3) or \
+                                    0x40 <= fix[0] <= 0x4F:
+                                fail(lineno, "FIXED.R2OK forms must start with "
+                                     "an opcode byte, not a prefix")
                         flags = []
                         pp = map_ = opc = 0
                         store = nomodrm = ib = False
@@ -1894,9 +1911,11 @@ typedef struct {
     unsigned char noopt;  /* kind=6：不参与 NASM 的可省略操作数规则——
                            * APX 三操作数形式必须标，否则 `add rax, rbx`
                            * 会被补成三操作数（ADR-0175 D5） */
-    unsigned char r2ok;   /* kind=4：支持 APX REX2 前缀替换（ADR-0177 D2）。
+    unsigned char r2ok;   /* kind=4/2：支持 APX REX2 前缀替换（ADR-0177 D2、
+                           * ADR-0186）。kind=4 为传统 GPR 形式；kind=2 为
+                           * FIXED 固定字节形式（段寄存器 push/pop）。
                            * `{rex2}` 或 EGPR 操作数只能命中该标志为 1 的
-                           * 传统 GPR 形式；其余形式收到 EGPR 报错 */
+                           * 形式；其余形式收到 EGPR 报错 */
     unsigned char suffix; /* kind=10：3DNow! 的指令后缀字节（`0F 0F /r`
                            * 之后的 imm8，决定是 pfadd 还是 pfmul） */
     unsigned char is4;    /* kind=11：XOP /is4 形式。非 0 时尾随 imm8 的

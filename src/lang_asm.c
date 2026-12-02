@@ -7799,6 +7799,18 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         if (f->op32 && a->bits == 16) {
             put8(b, 0x66);
         }
+        if (a->enc_rex2) {
+            /* ADR-0186：R2OK FIXED 的 REX2 前缀替换。payload 的 M0 位表示
+             * 0x0F 映射；固定字节里不再出现 0F。匹配过滤已保证只有 r2ok
+             * 形式能走到这里。`66`（若有）已在上面发出，仍在 D5 之前。 */
+            unsigned skip = (f->nfix > 0 && f->fix[0] == 0x0F) ? 1u : 0u;
+            put8(b, 0xD5);
+            put8(b, skip ? 0x80u : 0x00u);
+            for (unsigned i = skip; i < f->nfix; i++) {
+                put8(b, f->fix[i]);
+            }
+            return true;
+        }
         for (unsigned i = 0; i < f->nfix; i++) {
             put8(b, f->fix[i]);
         }

@@ -21866,6 +21866,35 @@ static void run_tests(void) {
                      "operand 2 of 'lea' must be a memory operand");
     }
 
+    /* ---------------- TC-248 / ADR-0186：段寄存器 push/pop 的 REX2 ----------------
+     * NASM 3.02 -f bin 实测（ADR-0186 §2）：FIXED 0F A0/A8/A1/A9 只换前缀，
+     * payload 0x80 = M0=1（0F 映射）、W=0；固定字节流里不再出现 0F。 */
+    {
+        const unsigned char e_push_fs[] = {0xD5, 0x80, 0xA0};
+        const unsigned char e_pop_fs[]  = {0xD5, 0x80, 0xA1};
+        const unsigned char e_push_gs[] = {0xD5, 0x80, 0xA8};
+        const unsigned char e_pop_gs[]  = {0xD5, 0x80, 0xA9};
+
+        asm_ok("{rex2} push fs\n", e_push_fs, sizeof e_push_fs);
+        asm_ok("{rex2} pop fs\n", e_pop_fs, sizeof e_pop_fs);
+        asm_ok("{rex2} push gs\n", e_push_gs, sizeof e_push_gs);
+        asm_ok("{rex2} pop gs\n", e_pop_gs, sizeof e_pop_gs);
+        /* 助记符后的装饰符与语句头等价（ADR-0174 实测两侧同字节）。 */
+        asm_ok("push {rex2} fs\n", e_push_fs, sizeof e_push_fs);
+
+        /* 非 REX2 字节零变化（回归）。 */
+        const unsigned char e_legacy_push[] = {0x0F, 0xA0};
+        const unsigned char e_legacy_pop[]  = {0x0F, 0xA9};
+        asm_ok("push fs\n", e_legacy_push, sizeof e_legacy_push);
+        asm_ok("pop gs\n", e_legacy_pop, sizeof e_legacy_pop);
+
+        /* 负例：模式、能力，以及 es 在长模式没有 REX2 形式。 */
+        asm_fail_msg("bits 32\n{rex2} push fs\n", "requires 64-bit mode");
+        asm_fail_msg("cpu x86-64\n{rex2} push fs\n",
+                     "requires APX, which is not enabled");
+        asm_fail("{rex2} push es\n");
+    }
+
     /* ---------------- TC-240 / ADR-0178：arith 其余成员的 APX 形式 ---------------- */
     {
         /* NASM 3.02 -f bin 实测（ADR-0178 §2）：or/and/sub/xor/adc/sbb 各 30 个

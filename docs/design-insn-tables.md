@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.112
+version: 0.113
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1944,3 +1944,24 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   9946→**10214**；矩阵 1685→**1709**（1634 `same`、1658 条 NASM 通过、
   与 EXPECT 不符 0，含既有 `gap`/`diff`）；iced 276 例 0 mismatch；
   Debug/Release 各 **284/284**、0 warning；`check_insn_tables.py` 通过。
+
+## 2026-12-02：段寄存器 push/pop 的 REX2（TC-248 / ADR-0186）
+
+- `push fs`/`push gs`/`pop fs`/`pop gs` 四行的编码规格改为
+  `FIXED.R2OK.0FA0/0FA8/0FA1/0FA9`；`R2OK` 形式数 201→**205**，
+  形式 3853 / 助记符 1713 / 能力键 103 均不变。
+- `R2OK` 从 GPR 旗标扩展为 FIXED 前缀旗标：`ENC_FIXED_RE` 前缀组加入
+  `R2OK`，并要求固定字节以操作码开头（不能是 `0x66`/`F2`/`F3` 或 REX
+  `0x40-0x4F`），否则 payload 的 M0 与「跳过 0F」会错位。
+- 汇编器 `kind == 2` 路径发 `D5 <payload>`：`fix[0] == 0x0F` 时 payload
+  为 `0x80` 并跳过该字节，否则 `0x00`；`66`（若有）仍在 `D5` 之前。
+- 反汇编 `render_kind2()` 允许合成 REX，按 `fixed_split()` 的 map 校验
+  payload 为 `0x80`/`0x00`，文本前补 `{rex2} `；`D5 88 A0`（W=1）仍退
+  `db`。
+- 留白与偏离：es/cs/ss/ds 不加 `R2OK`（长模式与 NASM 均拒绝）；`bt`
+  族 APX EVEX/NF、32 位 EGPR 地址与 `{rex2}` + `{vex}`/`{evex}` 组合
+  另批。
+- 验证：`test_lang_asm` 13851→**13871**、`test_lang_disasm`
+  10214→**10257**；矩阵 1709→**1715**（1639 `same`、1663 条 NASM 通过、
+  与 EXPECT 不符 0）；iced 276 例 0 mismatch；Debug/Release 各
+  **284/284**、0 warning；`check_insn_tables.py` 通过。

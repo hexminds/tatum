@@ -1195,6 +1195,11 @@ static bool render_kind4(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
 
 /* FIXED（kind 2）：固定字节序列，无 ModRM。 */
 static bool render_kind2(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
+    /* ADR-0186：REX2 只替换前缀，候选过滤之外的兜底——非 R2OK 的 FIXED
+     * 形式不能吃 D5 开头的字节。 */
+    if (c->rex2 && !f->r2ok) {
+        return false;
+    }
     if (f->only64 && c->bits != 64) {
         return false;
     }
@@ -1236,8 +1241,8 @@ static bool render_kind2(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (!pf2 && c->repne) {
         return false;
     }
-    if (!prex && c->rex >= 0) {
-        return false;
+    if (!prex && c->rex >= 0 && !c->rex2) {
+        return false; /* REX2 的合成 REX 由 payload 校验，不按 0x4x 前缀比 */
     }
     /* o16/o32 决定 0x66 的存在与否：编码器在模式与形式宽度不一致时才发，
      * 所以这里按「实际有没有 0x66」反查。**`REX.W` 优先于 `0x66`**，
@@ -1251,6 +1256,15 @@ static bool render_kind2(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     }
     int map = 0, opc = 0;
     int n_opc = fixed_split(f, &map, &opc);
+    /* ADR-0186：REX2 的 payload 必须正好是「M0=映射、其余位为 0」：
+     * 0F 映射为 0x80，单字节操作码为 0x00。W/R/X/B 非 0 时不是这批
+     * 段寄存器 push/pop 的形状，退 db 交给别的候选。 */
+    if (c->rex2) {
+        int want = (map == 1) ? 0x80 : 0x00;
+        if (c->rex2_payload != want) {
+            return false;
+        }
+    }
     if (n_opc == 0 || map != c->map || opc != c->opc) {
         return false;
     }
@@ -1263,6 +1277,10 @@ static bool render_kind2(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         if ((unsigned char)b != f->fix[i]) {
             return false;
         }
+    }
+    /* REX2 文本恒带 `{rex2}`，保证重编字节不变（ADR-0186）。 */
+    if (c->rex2) {
+        out_str(o, "{rex2} ");
     }
     out_str(o, d->mn);
     /* FIXED 形式的操作数编在固定字节里，文本上大多可省（`fnstsw` 与

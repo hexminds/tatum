@@ -1731,6 +1731,14 @@ static const DecCase DEC_CASES[] = {
         {64, "D5 98 AD C0", "{rex2} shrd r16, rax, cl", false},
         {64, "D5 C8 AD 00", "{rex2} shrd qword [rax], r16, cl", false},
         {64, "D5 98 AC 00 03", "{rex2} shrd qword [r16], rax, 0x3", false},
+    /* TC-248 / ADR-0186：段寄存器 push/pop 的 REX2 解码。payload 0x80 =
+     * M0=1、W=0；文本恒带 `{rex2}`，重编字节不变。 */
+        {64, "D5 80 A0", "{rex2} push fs", false},
+        {64, "D5 80 A1", "{rex2} pop fs", false},
+        {64, "D5 80 A8", "{rex2} push gs", false},
+        {64, "D5 80 A9", "{rex2} pop gs", false},
+        /* W=1（payload 0x88）不是段寄存器 push 的合法形状，整条退 db。 */
+        {64, "D5 88 A0", "db 0xD5, 0x88, 0xA0", true},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2629,6 +2637,14 @@ static const RtCase RT_CASES[] = {
      "shrd {rex2} rax, rbx, 3\n"
      "shrd qword [rax], r16, cl\n"
      "shrd r16, rax, cl\n",
+     "cpu apx\n"},
+    /* TC-248 / ADR-0186：段寄存器 push/pop 的 REX2 整段往返。 */
+    {64,
+     "cpu apx\n"
+     "push {rex2} fs\n"
+     "pop {rex2} fs\n"
+     "push {rex2} gs\n"
+     "pop {rex2} gs\n",
      "cpu apx\n"},
 };
 
