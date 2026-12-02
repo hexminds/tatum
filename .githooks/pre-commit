@@ -56,6 +56,7 @@ run_check "check_docs" tests/check_docs.py
 run_check "gen_test_docs --check" tests/gen_test_docs.py --check
 run_check "doc_version --check" tests/doc_version.py --check
 run_check "check_context_budget" tools/check_context_budget.py
+run_check "check_context_budget --boot" tools/check_context_budget.py --boot
 
 if [ "$fail" -ne 0 ]; then
     echo "" >&2

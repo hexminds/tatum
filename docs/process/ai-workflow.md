@@ -1,7 +1,7 @@
 ---
 title: AI 协作流程
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -59,9 +59,10 @@ grep -nE '^## ' docs/development-log.md | tail -10
 python tools/check_context_budget.py
 ```
 
-十步：
+十步（外加第 0 步硬门禁）：
 
-1. **读当前状态**：[`development-status.md`](../development-status.md) —— 确认阶段、最近完成、下一步建议与未完成事项。
+0. **量启动成本**：`python tools/check_context_budget.py --boot`。它按「AGENTS.md + status 全文 + 最新交接」估算 token；合计超过 20,000 时脚本退出码为 1。**超限时先把数字报告给用户，再决定是否继续**——不要默默开工，也不要自行删文档瘦身。
+1. **读当前状态**：[`development-status.md`](../development-status.md) —— 确认阶段、最近 5 条、下一步建议与未完成事项；更早的历史用 `grep` 定位 `development-log.md`，不整读。
 2. **读计划范围**：[`plan/roadmap.md`](../plan/roadmap.md) 的对应任务组 —— 确认纳入范围、依赖与验收标准；风险见 [`plan/risks.md`](../plan/risks.md)。
 3. **读技术依据（只读相关章节）**：编码/类型词/元组 → [`design-insn-tables.md`](../design-insn-tables.md)；语言行为 → [`syntax-v0.1.md`](../syntax-v0.1.md)；独立计划 → `superpowers/plans/<plan>.md`；测试策略 → [`testing.md`](../testing.md)。
 4. **检查工作区**：`git status` 应干净；有未提交改动先确认归属，不得覆盖；`git log --oneline -10` 确认上一批提交。

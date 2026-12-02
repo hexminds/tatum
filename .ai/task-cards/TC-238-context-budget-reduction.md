@@ -14,7 +14,7 @@ related_inv: [INV-01, INV-02]
 
 ## 目标
 
-新会话启动的必读上下文从约 105k tokens 降到约 15k：
+新会话启动的必读上下文从约 88k tokens 降到约 6.1k（`python tools/check_context_budget.py --boot` 估算；口径为中文 0.65 token/字、其余 3.8 字符/token）：
 
 - `docs/development-status.md` 从 230 KB / 632 行压到 ≤ 20 KB，只留阶段、现状要点、下一步、未完成（仅未收口项）、关键数字、命令与维护规则。
 - 209 条「最近完成」与散落在「现状要点」下的 21 条历史条目整体迁入 `docs/development-log.md`（append-only），status 只留最近 5 条 + 链接。

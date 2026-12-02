@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.322
+version: 0.323
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6076,3 +6076,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 定级：本卡判 L2，用户 2026-12-02 确认「按 L2 走」，不补 ADR。
 - 偏离项：status 上限由方案初稿的 12 KB 放宽到 20 KB（关键数字是运行数字的单一事实源，压到 12 KB
   只能把数字迁走）；`AGENTS.md` 未改（status 瘦身后「读全文」不再昂贵，改红线文档收益为零）。
+
+### 2026-12-02 补记：启动成本告警（TC-238 收尾）与数字勘误
+
+- 新增 `tools/check_context_budget.py --boot`：按「`AGENTS.md` + `development-status.md` 全文 + 最新交接」
+  估算 token（中文 0.65 token/字、其余 3.8 字符/token，口径固定），合计 > 20,000 时退出码 1；
+  已接入 `.githooks/pre-commit`（作为文件体积门禁之外的第二道）。
+- 启动协议落地：`process/ai-workflow.md` §2.1 增第 0 步（先量启动成本，超限先报告用户再决定是否继续）；
+  `development-status.md` 顶部「会话启动阅读」同步该命令。
+- **勘误**：上一条本批记录写的「≈105k → ≈15k」两个数口径不一致（前者按字符数直接折算，后者按经验
+  系数），作废。同口径重测：改动前 ≈ **88k** tokens（status 83.6k + AGENTS 2.9k + 交接 1.2k），
+  改动后 ≈ **6.1k** tokens（AGENTS 2,941 + status 2,270 + 交接 888），降幅 **−93%**。
+- 版本：`development-status.md` 2.141、`development-log.md` 0.323、`process/ai-workflow.md` 0.10。

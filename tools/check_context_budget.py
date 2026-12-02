@@ -125,13 +125,74 @@ def selftest() -> int:
     return 0 if not failures else 1
 
 
+def boot_files(root: Path) -> list[tuple[str, Path]]:
+    """会话启动必读集合：AGENTS.md + status + 最新一份交接（按文件名倒序）。"""
+    items: list[tuple[str, Path]] = []
+    agents = root / "AGENTS.md"
+    if agents.is_file():
+        items.append(("AGENTS.md（每次注入）", agents))
+    status = root / "docs" / "development-status.md"
+    if status.is_file():
+        items.append(("development-status.md（必读全文）", status))
+    sessions = root / ".ai" / "sessions"
+    if sessions.is_dir():
+        names = sorted((p for p in sessions.rglob("SESSION-*.md") if p.parent == sessions),
+                       key=lambda p: p.name, reverse=True)
+        if names:
+            items.append((f"{names[0].name}（最新交接）", names[0]))
+    return items
+
+
+def estimate_tokens(path: Path) -> int:
+    """粗估 token：中文按 0.65 token/字，其余按 3.8 字符/token。
+
+    这是口径固定的估算，不是分词器实测；用于「有没有失控」的判据，
+    阈值留足余量，不追求绝对值精确。
+    """
+    text = path.read_text(encoding="utf-8", errors="replace")
+    cjk = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
+    return int(cjk * 0.65 + (len(text) - cjk) / 3.8)
+
+
+def check_boot(root: Path, max_tokens: int) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    notes: list[str] = []
+    total = 0
+    for label, path in boot_files(root):
+        tokens = estimate_tokens(path)
+        total += tokens
+        notes.append(f"{label}: {path.stat().st_size / KB:.1f} KB ≈ {tokens:,} tokens")
+    notes.append(f"启动合计 ≈ {total:,} tokens / 上限 {max_tokens:,}")
+    if total > max_tokens:
+        errors.append(
+            f"启动必读合计 ≈ {total:,} tokens，超过上限 {max_tokens:,}："
+            "先把 status 的历史移入 development-log，再考虑压缩交接"
+        )
+    return errors, notes
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="检查会话启动上下文的体积上限")
     parser.add_argument("--selftest", action="store_true", help="在临时目录跑自检")
+    parser.add_argument("--boot", action="store_true", help="估算启动必读的 token 总量")
+    parser.add_argument("--max-tokens", type=int, default=20000,
+                        help="--boot 的告警阈值（默认 20000）")
     args = parser.parse_args(argv)
 
     if args.selftest:
         return selftest()
+
+    if args.boot:
+        errors, notes = check_boot(ROOT, args.max_tokens)
+        for note in notes:
+            print(f"· {note}")
+        if errors:
+            print("")
+            for err in errors:
+                print(f"✗ {err}")
+            return 1
+        print("context-boot: ok")
+        return 0
 
     errors, notes = check_root(ROOT)
     for note in notes:
