@@ -503,6 +503,8 @@ typedef struct {
     bool                 evex_b;   /* EVEX.b：广播或舍入/SAE */
     int                  ext4_r;   /* R̄' 给出的 ModRM.reg 第 5 位（0 或 16） */
     int                  ext4_x;   /* X̄ 给出的寄存器直连 rm 第 5 位（0 或 16） */
+    int                  mem_base4;/* REX2 payload.B4：内存基址第 5 位（0 或 16） */
+    int                  mem_index4;/* REX2 payload.X4：SIB 变址第 5 位（0 或 16） */
     int                  vsib_idx4;/* VSIB：V' 给出的 SIB index 第 5 位 */
     bool                 vsib;     /* SIB 的 index 是向量寄存器 */
     int                  vsib_w;   /* VSIB 变址的宽度（字节） */
@@ -634,26 +636,35 @@ static bool decode_modrm(Ctx *c) {
         int ss = (sib >> 6) & 3;
         int idx_low = (sib >> 3) & 7;
         int base_low = sib & 7;
-        if (idx_low != 4 || rex_x(c) || c->vsib) {
+        if (idx_low != 4 || rex_x(c) || c->vsib || c->mem_index4) {
             /* VSIB（gather/scatter）的索引可以是 zmm16–31，第 5 位来自
-             * EVEX.V'（与 vvvv 共用同一个位）。 */
-            c->mem_index = idx_low | rex_x(c) | c->vsib_idx4;
+             * EVEX.V'（与 vvvv 共用同一个位）。REX2 的 GPR 变址用 X4。 */
+            c->mem_index = idx_low | rex_x(c) | c->vsib_idx4 | c->mem_index4;
             c->mem_scale = 1 << ss;
             c->mem_has_index = true;
         }
         if (base_low == 5 && c->mod == 0) {
+            /* SIB base=101 + disp32 是绝对地址，基址位无处可放；带 B4
+             * 的字节重编会丢掉这一位，直接拒解（ADR-0184 D5）。 */
+            if (c->mem_base4) {
+                return false;
+            }
             have_disp = true;
         } else {
-            c->mem_base = base_low | rex_b(c);
+            c->mem_base = base_low | rex_b(c) | c->mem_base4;
             c->mem_has_base = true;
         }
     } else if (rm_low == 5 && c->mod == 0) {
+        /* mod=00 rm=101 是 RIP 相对（64 位）或绝对 disp32，B4 无位可放。 */
+        if (c->mem_base4) {
+            return false;
+        }
         if (c->bits == 64) {
             rip = true;
         }
         have_disp = true;
     } else {
-        c->mem_base = c->rm;
+        c->mem_base = c->rm | c->mem_base4;
         c->mem_has_base = true;
     }
 
@@ -694,7 +705,9 @@ static bool render_mem(Ctx *c, Out *o) {
     bool need_plus = false;
     if (c->mem_has_base) {
         RegRef r = {c->mem_base, c->adsz / 8, 0, c->rex >= 0};
-        if (!render_reg(o, &r, c->bits)) {
+        /* REX2 的 EGPR 基址（r16–r31）走 APX 渲染（ADR-0184 D5）。 */
+        if (!(c->rex2 ? render_reg_apx(o, &r, c->bits)
+                      : render_reg(o, &r, c->bits))) {
             return false;
         }
         need_plus = true;
@@ -703,14 +716,18 @@ static bool render_mem(Ctx *c, Out *o) {
         if (need_plus) {
             out_str(o, "+");
         }
-        /* VSIB（gather/scatter）的变址是向量寄存器，宽度由类型词给。 */
+        /* VSIB（gather/scatter）的变址是向量寄存器，宽度由类型词给。
+         * REX2 的 GPR 变址同样可以是 EGPR。 */
         RegRef r = {c->mem_index, c->vsib ? c->vsib_w : c->adsz / 8, 0,
                     c->rex >= 0};
         if (c->vsib) {
             r.cls = (c->vsib_w == 64) ? 10 : (c->vsib_w == 32 ? 7 : 6);
             r.width = c->vsib_w;
-        }
-        if (!render_reg(o, &r, c->bits)) {
+            if (!render_reg(o, &r, c->bits)) {
+                return false;
+            }
+        } else if (!(c->rex2 ? render_reg_apx(o, &r, c->bits)
+                             : render_reg(o, &r, c->bits))) {
             return false;
         }
         if (c->mem_scale != 1) {
@@ -1118,13 +1135,9 @@ static bool render_kind4(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
          * 交给 render_reg 处理；这里不额外校验。 */
     }
 
-    /* REX2 的 B4/X4 是 EGPR 内存基址/变址；汇编器按 ADR-0172 D7 拒绝，
-     * 解出的文本无法重编，直接让该候选失败退 db（ADR-0177 D6）。 */
-    if (c->rex2 && c->mem && (c->rex2_payload & 0x30)) {
-        return false;
-    }
     /* 通用 REX2 的文本必须能重编回同字节：即使操作数全是 r0–r15，也要
-     * 带 `{rex2}`；有 EGPR 时其实可省，但恒带更确定（ADR-0177 D6）。 */
+     * 带 `{rex2}`；有 EGPR 时其实可省，但恒带更确定（ADR-0177 D6）。
+     * B4/X4 的 EGPR 内存基址/变址已由 decode_modrm 解出，可重编。 */
     if (c->rex2) {
         out_str(o, "{rex2} ");
     }
@@ -2425,10 +2438,13 @@ static bool parse_rex2(Ctx *c) {
     c->map = (payload & 0x80) ? 1 : 0;
     c->opc = c->rex2_kind12 ? (opc & 0xF8) : opc;
     /* 合成 REX：W/R3/X3/B3 与 REX 的低 4 位一一对应；R4/B4 放进
-     * ext4_r/ext4_x，沿用既有 decode_modrm/宽度/渲染路径。 */
+     * ext4_r/ext4_x，沿用既有 decode_modrm/宽度/渲染路径。内存基址与
+     * SIB 变址的 bit4 另存，供 ADR-0184 的 EGPR 地址使用。 */
     c->rex = 0x40 | (payload & 0x0F);
     c->ext4_r = (payload & 0x40) ? 16 : 0;
     c->ext4_x = (payload & 0x10) ? 16 : 0;
+    c->mem_base4 = (payload & 0x10) ? 16 : 0;
+    c->mem_index4 = (payload & 0x20) ? 16 : 0;
     return true;
 }
 

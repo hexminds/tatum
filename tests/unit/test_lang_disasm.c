@@ -1595,10 +1595,8 @@ static const DecCase DEC_CASES[] = {
         {64, "D5 00 8F 00", "{rex2} pop qword [rax]", false},
         {64, "66 D5 00 FF 30", "{rex2} push word [rax]", false},
         {64, "66 D5 00 8F 00", "{rex2} pop word [rax]", false},
-    /* 留白：EGPR 内存基址的 REX2 形式退 db（只读到操作码为止）。
-     * M0=1（0F 映射）的 D5 字节会先被传统 `aad` 形式接走，属既有行为，
-     * 本批不改（ADR-0180 D5）。 */
-        {64, "D5 10 FF", "db 0xD5, 0x10, 0xFF", true},
+    /* TC-246 / ADR-0184：EGPR 内存基址的 REX2 形式（B4/X4 进 payload）。 */
+        {64, "D5 10 FF 30", "{rex2} push qword [r16]", false},
     /* TC-244 / ADR-0182：M0=1（0F 映射）与同族 REX2 解码。 */
         {64, "D5 08 85 D8", "{rex2} test rax, rbx", false},
         {64, "D5 48 85 C0", "{rex2} test rax, r16", false},
@@ -1670,6 +1668,34 @@ static const DecCase DEC_CASES[] = {
         {64, "D5 08 D1 50 08", "{rex2} rcl qword [rax+0x8], 1", false},
         {64, "D5 00 FE 04 24", "{rex2} inc byte [rsp]", false},
         {64, "66 D5 01 FF 0C 24", "{rex2} dec word [r12]", false},
+    /* TC-246 / ADR-0184：EGPR 内存基址/变址与 push 立即数。B4/X4 在
+     * payload，低 3 位仍在 ModRM/SIB；`[reg*2]` 的压缩结果原样解回。 */
+        {64, "D5 18 8B 00", "{rex2} mov rax, qword [r16]", false},
+        {64, "D5 18 8B 01", "{rex2} mov rax, qword [r17]", false},
+        {64, "D5 18 8B 04 24", "{rex2} mov rax, qword [r20]", false},
+        {64, "D5 18 8B 45 00", "{rex2} mov rax, qword [r21]", false},
+        {64, "D5 18 8B 40 08", "{rex2} mov rax, qword [r16+0x8]", false},
+        {64, "D5 38 8B 04 48", "{rex2} mov rax, qword [r16+r17*2]", false},
+        {64, "D5 38 8B 04 60", "{rex2} mov rax, qword [r16+r20*2]", false},
+        {64, "D5 28 8B 04 43", "{rex2} mov rax, qword [rbx+r16*2]", false},
+        {64, "D5 38 8B 84 A8 34 12 00 00",
+         "{rex2} mov rax, qword [r16+r21*4+0x1234]", false},
+        {64, "D5 18 89 00", "{rex2} mov qword [r16], rax", false},
+        {64, "D5 18 C7 00 01 00 00 00", "{rex2} mov qword [r16], 0x1", false},
+        {64, "D5 18 FF 00", "{rex2} inc qword [r16]", false},
+        {64, "D5 18 D1 20", "{rex2} shl qword [r16], 1", false},
+        {64, "D5 10 8F 00", "{rex2} pop qword [r16]", false},
+        {64, "D5 98 AF 00", "{rex2} imul rax, qword [r16]", false},
+        {64, "D5 18 85 00", "{rex2} test qword [r16], rax", false},
+        {64, "D5 38 8B 04 00", "{rex2} mov rax, qword [r16+r16]", false},
+        {64, "D5 28 8B 04 85 00 00 00 00",
+         "{rex2} mov rax, qword [r16*4]", false},
+        {64, "D5 19 8B 07", "{rex2} mov rax, qword [r31]", false},
+        {64, "D5 00 6A 01", "{rex2} push 0x1", false},
+        {64, "D5 00 6A 7F", "{rex2} push 0x7f", false},
+        {64, "D5 00 68 80 00 00 00", "{rex2} push 0x80", false},
+        {64, "D5 00 68 34 12 00 00", "{rex2} push 0x1234", false},
+        {64, "D5 00 6A FF", "{rex2} push -0x1", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2517,6 +2543,31 @@ static const RtCase RT_CASES[] = {
      "rcl {rex2} qword [rax+8], 1\n"
      "inc {rex2} byte [rsp]\n"
      "dec {rex2} word [r12]\n",
+     "cpu apx\n"},
+    /* TC-246 / ADR-0184：EGPR 内存基址/变址与 push 立即数整段往返。 */
+    {64,
+     "cpu apx\n"
+     "mov rax, [r16]\n"
+     "mov rax, [r20]\n"
+     "mov rax, [r21]\n"
+     "mov rax, [r16+r17*2]\n"
+     "mov rax, [r16+r20*2]\n"
+     "mov rax, [rbx+r16*2]\n"
+     "mov rax, [r16+r21*4+0x1234]\n"
+     "mov [r16], rax\n"
+     "mov qword [r16], 1\n"
+     "inc qword [r16]\n"
+     "shl qword [r16], 1\n"
+     "push qword [r16]\n"
+     "pop qword [r16]\n"
+     "imul rax, [r16]\n"
+     "test [r16], rax\n"
+     "mov rax, [r16*2]\n"
+     "mov rax, [r16*4]\n"
+     "mov rax, [r31]\n"
+     "push {rex2} 1\n"
+     "push {rex2} 0x80\n"
+     "push {rex2} 0xffffffff\n",
      "cpu apx\n"},
 };
 

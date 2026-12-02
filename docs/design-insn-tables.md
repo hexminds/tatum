@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.110
+version: 0.111
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1897,3 +1897,30 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   矩阵 1607→**1654**（1576 `same`、1606 条 NASM 通过、与 EXPECT 不符 0，
   含既有 `gap`/`diff`）；iced 276 例 0 mismatch；Debug/Release 各
   **284/284**、0 warning；审计 `--check` 一致。
+
+## 2026-12-02：EGPR 内存基址/变址与 push 立即数（TC-246 / ADR-0184）
+
+- `push imm` 的 `GPR.NONE:6A/n+ibs` 与 `GPR.NONE:68/n+iz` 两行加
+  `R2OK`；形式 3853 / 助记符 1713 / 能力键 103 不变，`r2ok` 置 1 的
+  形式 186→**188**。W 由既有宽度推导自然为 0（`ibs` 行宽度 0、`iz` 行
+  `imm_target_width()` 在 bits 64 得 4）。
+- 编码器删掉入口的 `AS264` 拦截，改为对内存基址/变址的 EGPR 调
+  `reg_cpu_allows()`（能力缺口复用 `AS085`）；匹配阶段新增「内存 EGPR
+  只放行 kind 4 且 `r2ok`」过滤——EVEX/VEX 的内存基址只有 3 位，不能
+  静默截断。未命中时内存 EGPR 报 `AS264`（形式无 B4/X4），寄存器 EGPR
+  仍报 `AS269`。
+- `emit_gpr_form()` 的 EGPR 检测扩到内存基址/变址；payload 按
+  `code & 8` / `code & 16` 分别发 B3/X3 与 B4/X4（不能用只表示
+  `code >= 8` 的 `me.rex_b`/`rex_x`，否则 r16–r23 会把 B3 误置 1）。
+  `[reg*s]` 地址压缩与基址低 3 位=5 的 disp8 强制原样复用。
+- 反汇编 `parse_rex2()` 把 payload bit4/bit5 记为 `mem_base4`/
+  `mem_index4`；`decode_modrm()` 在 SIB/无 SIB 基址与变址上补这两位，
+  变址低 3 位=4 时按 X4 判定为 EGPR 变址；`render_mem()` 在 REX2 上下文
+  用 `render_reg_apx()`。`mod=00 rm=101 + B4` 与 SIB base=101 + B4
+  直接拒解，避免丢掉无法重编的位。
+- 留白与偏离：`lea`、`shld`/`shrd`、`bt` 族的 EGPR 内存形式；
+  `push`/`pop` 段寄存器与 32 位 EGPR 地址（`0x67`）另批。
+- 验证：`test_lang_asm` 13723→**13785**、`test_lang_disasm`
+  9732→**9946**；矩阵 1654→**1685**（1611 `same`、1636 条 NASM 通过、
+  与 EXPECT 不符 0，含既有 `gap`/`diff`）；iced 276 例 0 mismatch；
+  Debug/Release 各 **284/284**、0 warning；审计 `--check` 一致。

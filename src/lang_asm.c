@@ -6872,6 +6872,16 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
             op->reg->code >= 16) {
             egpr = true;
         }
+        /* ADR-0184 D3：内存基址/变址里的 EGPR 同样走 REX2（B4/X4）。 */
+        if (op->kind == OP_MEM) {
+            const RegDef *cand[2] = {op->base, op->index};
+            for (int j = 0; j < 2; j++) {
+                if (cand[j] && reg_is_gpr(cand[j]) &&
+                    cand[j]->code >= 16) {
+                    egpr = true;
+                }
+            }
+        }
     }
     bool rex2 = a->enc_rex2 || egpr;
     if (rex2) {
@@ -6936,11 +6946,22 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                 payload |= 0x10; /* B4 */
             }
         } else if (use_me) {
-            if (me.rex_b) {
+            /* 低 3 位在 ModRM/SIB，bit3/bit4 分别进 B3/X3 与 B4/X4
+             * （ADR-0184 D2）。不能用 me.rex_b/rex_x：它们只表示
+             * code >= 8，对 r16–r31 会把 bit3 误置成 1。 */
+            const RegDef *mb = rmop ? rmop->base : NULL;
+            const RegDef *mx = rmop ? rmop->index : NULL;
+            if (mb && (mb->code & 8)) {
                 payload |= 0x01; /* B3 */
             }
-            if (me.rex_x) {
+            if (mx && (mx->code & 8)) {
                 payload |= 0x02; /* X3 */
+            }
+            if (mb && (mb->code & 16)) {
+                payload |= 0x10; /* B4 */
+            }
+            if (mx && (mx->code & 16)) {
+                payload |= 0x20; /* X4 */
             }
         }
         put8(b, 0xD5);
@@ -8434,6 +8455,30 @@ static const Operand *egpr_operand(const OperandList *ol) {
     return NULL;
 }
 
+/* 内存操作数里的首个 EGPR（r16–r31）基址/变址；没有则 NULL。
+ * 基址/变址的 bit4 由 REX2 payload 的 B4/X4 承载（ADR-0184 D2），
+ * 而 EVEX 的内存基址只有 3 位，不能接住这类地址。 */
+static const RegDef *mem_egpr_reg(const OperandList *ol,
+                                  const Operand **at) {
+    for (unsigned i = 0; i < (unsigned)ol->n; i++) {
+        const Operand *op = &ol->ops[i];
+        if (op->kind != OP_MEM) {
+            continue;
+        }
+        const RegDef *cand[2] = {op->base, op->index};
+        for (int j = 0; j < 2; j++) {
+            const RegDef *r = cand[j];
+            if (r && reg_is_gpr(r) && r->code >= 16) {
+                if (at) {
+                    *at = op;
+                }
+                return r;
+            }
+        }
+    }
+    return NULL;
+}
+
 static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                         int line, int col, bool force_vex,
                         int vex_line, int vex_col) {
@@ -8448,6 +8493,10 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
     /* 有形式因 EGPR（r16–r31）没有 REX2 编码位被跳过（ADR-0177 D7）。 */
     bool egpr_skip = false;
     const Operand *egpr = egpr_operand(ol);
+    /* 内存基址/变址里的 EGPR：只有 R2OK 传统 GPR 形式有 B4/X4 位
+     * （ADR-0184 D1/D3）。EVEX/VEX 形式必须跳过，不能静默截断。 */
+    const Operand *mem_egpr_at = NULL;
+    const RegDef  *mem_egpr = mem_egpr_reg(ol, &mem_egpr_at);
     /* 首个「内存显式宽度与形式声明冲突」的候选。全部落空时报这条，
      * 而不是 best_pos 那条类型消息——`mov dword [rax], es` 若按 best_pos
      * 会报「操作数 2 必须是 16/32/64 位通用寄存器」（命中的是 `mov gprW,
@@ -8652,6 +8701,12 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
         }
         if (egpr && !a->enc_evex && f->kind != 6 && f->kind != 12 &&
             !f->r2ok) {
+            egpr_skip = true;
+            continue;
+        }
+        /* 内存 EGPR 比寄存器 EGPR 更严：EVEX 的内存基址只有 3 位，
+         * kind 6/12 也接不住，只有传统 GPR 形式的 B4/X4 可用。 */
+        if (mem_egpr && !(f->kind == 4 && f->r2ok)) {
             egpr_skip = true;
             continue;
         }
@@ -8877,7 +8932,17 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                 }
             }
         }
-        if (egpr_skip && egpr) {
+        if (egpr_skip && (egpr || mem_egpr)) {
+            if (mem_egpr) {
+                /* 形式级拒收沿用 AS264：该形式没有能承载 EGPR 地址的
+                 * B4/X4 位（ADR-0184 D1）。 */
+                diag_error_c_at("AS264", a->file, mem_egpr_at->line,
+                                mem_egpr_at->col,
+                                "extended general-purpose register '%s' is not "
+                                "usable as a memory base or index",
+                                mem_egpr->name);
+                return false;
+            }
             diag_error_c_at("AS269", a->file, egpr->line, egpr->col,
                             "register '%s' is not encodable by '%s': "
                             "GPR 16-31 require an APX REX2 form",
@@ -9210,30 +9275,21 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
         }
     }
 
-    /* APX 扩展寄存器（r16–r31）目前只支持寄存器直连编码：作内存基址/
-     * 变址要用 X'/B' 位，而 `emit_modrm()` 只发 `code & 7`，放过去就会
-     * 静默编成低 3 位的错误地址（ADR-0172 §6）。宁可在入口拒绝。
-     * 只看通用寄存器（宽度 1/2/4/8）：VSIB 的向量变址本来就能到 31。 */
+    /* APX 扩展寄存器（r16–r31）作内存基址/变址的 bit4 由 REX2 payload 的
+     * B4/X4 承载（ADR-0184 D2），因此不再在入口拒绝；cpu 未启用 APX 时
+     * 按能力缺口报 AS085。形式级的放行由匹配阶段的 `r2ok` 过滤决定。 */
     for (int k = 0; k < (int)ol->n; k++) {
         const Operand *op = &ol->ops[k];
         if (op->kind != OP_MEM) {
             continue;
         }
-        const RegDef *bad = NULL;
         const RegDef *cand[2] = {op->base, op->index};
-        for (int j = 0; j < 2 && !bad; j++) {
+        for (int j = 0; j < 2; j++) {
             const RegDef *r = cand[j];
-            if (r && r->code > 15 && (r->width == 1 || r->width == 2 ||
-                                      r->width == 4 || r->width == 8)) {
-                bad = r;
+            if (r && reg_is_gpr(r) && r->code > 15 &&
+                !reg_cpu_allows(a, r, op->line, op->col)) {
+                return false;
             }
-        }
-        if (bad) {
-            diag_error_c_at("AS264", a->file, op->line, op->col,
-                            "extended general-purpose register '%s' is not "
-                            "usable as a memory base or index",
-                            bad->name);
-            return false;
         }
     }
 

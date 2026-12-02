@@ -21259,6 +21259,8 @@ static void run_tests(void) {
         const unsigned char r_disp[]    = {0xD5, 0x08, 0x03, 0x43, 0x08};
         const unsigned char r_low8[]    = {0xD5, 0x00, 0x00, 0xEC};
         const unsigned char r_legacy[]  = {0x48, 0x01, 0xD8};
+        /* TC-246 / ADR-0184：EGPR 作内存基址（B4 进 payload）。 */
+        const unsigned char r_egpr_mem[] = {0xD5, 0x18, 0x03, 0x00};
 
         /* 装饰符两种位置等价；EGPR 自动走 REX2。 */
         asm_ok("add {rex2} rax, rbx\n", r_rr, sizeof r_rr);
@@ -21305,8 +21307,7 @@ static void run_tests(void) {
                      "requires a REX2-encoded form");
         asm_fail_msg("add {rex2} rax, rbx, rcx\n",
                      "requires a REX2-encoded form");
-        asm_fail_msg("add rax, [r16]\n",
-                     "not usable as a memory base or index");
+        asm_ok("add rax, [r16]\n", r_egpr_mem, sizeof r_egpr_mem);
         asm_fail_msg("cpu x86-64\nadd {rex2} rax, rbx\n",
                      "requires APX, which is not enabled");
     }
@@ -21328,6 +21329,8 @@ static void run_tests(void) {
         const unsigned char m_disp32[]    = {0xD5, 0x08, 0x8B, 0x83, 0x00, 0x10,
                                              0x00, 0x00};
         const unsigned char m_egpr_load[] = {0xD5, 0x48, 0x8B, 0x03};
+        /* TC-246 / ADR-0184：EGPR 内存基址（B4 进 payload）。 */
+        const unsigned char m_egpr_mem[]  = {0xD5, 0x18, 0x8B, 0x00};
         const unsigned char m_ib[]        = {0xD5, 0x00, 0xB0, 0x01};
         const unsigned char m_iw[]        = {0x66, 0xD5, 0x00, 0xB8, 0x01, 0x00};
         const unsigned char m_id[]        = {0xD5, 0x00, 0xB8, 0x01, 0x00, 0x00,
@@ -21401,9 +21404,8 @@ static void run_tests(void) {
             asm_ok("call rax\n", c_legacy, sizeof c_legacy);
         }
 
-        /* 负例：EGPR 内存基址仍拒；段寄存器行未标 R2OK；模式与能力。 */
-        asm_fail_msg("mov rax, [r16]\n",
-                     "not usable as a memory base or index");
+        /* EGPR 内存基址已由 TC-246 放开；负例只剩段寄存器行、模式与能力。 */
+        asm_ok("mov rax, [r16]\n", m_egpr_mem, sizeof m_egpr_mem);
         asm_fail("mov r16, ds\n");
         asm_fail("mov ds, r16\n");
         asm_fail_msg("bits 32\n{rex2} mov eax, ebx\n", "requires 64-bit mode");
@@ -21436,6 +21438,9 @@ static void run_tests(void) {
         const unsigned char pop_m64[]  = {0xD5, 0x00, 0x8F, 0x00};
         const unsigned char push_m16[] = {0x66, 0xD5, 0x00, 0xFF, 0x30};
         const unsigned char pop_m16[]  = {0x66, 0xD5, 0x00, 0x8F, 0x00};
+        /* TC-246 / ADR-0184：EGPR 内存基址与 push 立即数（W=0）。 */
+        const unsigned char push_m64_egpr[] = {0xD5, 0x10, 0xFF, 0x30};
+        const unsigned char push_imm1[]     = {0xD5, 0x00, 0x6A, 0x01};
 
         asm_ok("{rex2} push rax\n", push_rax, sizeof push_rax);
         asm_ok("push {rex2} rax\n", push_rax, sizeof push_rax);
@@ -21470,14 +21475,12 @@ static void run_tests(void) {
             asm_ok("pushp r16\n", pushp_r16, sizeof pushp_r16);
         }
 
-        /* 负例：EGPR 内存基址、模式、能力与立即数留白。 */
-        asm_fail_msg("push qword [r16]\n",
-                     "not usable as a memory base or index");
+        /* 负例：模式与能力；EGPR 内存基址与 push imm 已由 TC-246 放开。 */
+        asm_ok("push qword [r16]\n", push_m64_egpr, sizeof push_m64_egpr);
+        asm_ok("{rex2} push 1\n", push_imm1, sizeof push_imm1);
         asm_fail_msg("bits 32\n{rex2} push eax\n", "requires 64-bit mode");
         asm_fail_msg("cpu x86-64\n{rex2} push rax\n",
                      "requires APX, which is not enabled");
-        /* 立即数形式不在本批（NASM 编 D5 00 6A 01），按形状错误拒收。 */
-        asm_fail("{rex2} push 1\n");
     }
 
     /* ---------------- TC-244 / ADR-0182：REX2 的 M0=1 0F 映射与同族扩面 ---------------- */
@@ -21495,6 +21498,9 @@ static void run_tests(void) {
                                                0x01, 0x00};
         const unsigned char test_mem_imm[]  = {0xD5, 0x08, 0xF7, 0x00, 0x01,
                                                0x00, 0x00, 0x00};
+        /* TC-246 / ADR-0184：EGPR 内存基址（map0 与 M0=1 0F 映射）。 */
+        const unsigned char test_egpr_mem[] = {0xD5, 0x18, 0x85, 0x00};
+        const unsigned char imul_egpr_mem[] = {0xD5, 0x98, 0xAF, 0x00};
         const unsigned char imul_rr[]       = {0xD5, 0x88, 0xAF, 0xC3};
         const unsigned char imul_egpr_src[] = {0xD5, 0x98, 0xAF, 0xC0};
         const unsigned char imul_egpr_dst[] = {0xD5, 0xC8, 0xAF, 0xC0};
@@ -21561,11 +21567,10 @@ static void run_tests(void) {
             asm_ok("mov cr0, rax\n", c_legacy, sizeof c_legacy);
         }
 
-        /* 负例：EGPR 内存基址、模式、能力与装饰符冲突。 */
-        asm_fail_msg("test rax, [r16]\n",
-                     "not usable as a memory base or index");
-        asm_fail_msg("imul rax, [r16]\n",
-                     "not usable as a memory base or index");
+        /* 负例：模式、能力与装饰符冲突；EGPR 内存基址由 TC-246 放开。
+         * test 的寄存器在第二位（/s 的 rm 在前），与 NASM 的字节一致。 */
+        asm_ok("test [r16], rax\n", test_egpr_mem, sizeof test_egpr_mem);
+        asm_ok("imul rax, [r16]\n", imul_egpr_mem, sizeof imul_egpr_mem);
         asm_fail_msg("bits 32\n{rex2} test eax, ebx\n",
                      "requires 64-bit mode");
         /* test 没有 EVEX 形式，`{evex}` 的形状检查先于 `{rex2}` 冲突
@@ -21619,6 +21624,9 @@ static void run_tests(void) {
         const unsigned char rcl_mem[]   = {0xD5, 0x08, 0xD1, 0x50, 0x08};
         const unsigned char inc_rsp[]   = {0xD5, 0x00, 0xFE, 0x04, 0x24};
         const unsigned char dec_r12[]   = {0x66, 0xD5, 0x01, 0xFF, 0x0C, 0x24};
+        /* TC-246 / ADR-0184：EGPR 内存基址。 */
+        const unsigned char inc_egpr_mem[] = {0xD5, 0x18, 0xFF, 0x00};
+        const unsigned char shl_egpr_mem[] = {0xD5, 0x18, 0xD1, 0x20};
 
         asm_ok("{rex2} inc rax\n", inc_rax, sizeof inc_rax);
         asm_ok("{rex2} inc ax\n", inc_ax, sizeof inc_ax);
@@ -21672,17 +21680,101 @@ static void run_tests(void) {
             asm_ok("ror al, 3\n", r_legacy, sizeof r_legacy);
         }
 
-        /* 负例：EGPR 内存基址、模式、装饰符冲突、high-byte 与能力。 */
-        asm_fail_msg("inc qword [r16]\n",
-                     "not usable as a memory base or index");
-        asm_fail_msg("shl qword [r16], 1\n",
-                     "not usable as a memory base or index");
+        /* 负例：模式、装饰符冲突、high-byte 与能力；EGPR 内存由 TC-246 放开。 */
+        asm_ok("inc qword [r16]\n", inc_egpr_mem, sizeof inc_egpr_mem);
+        asm_ok("shl qword [r16], 1\n", shl_egpr_mem, sizeof shl_egpr_mem);
         asm_fail_msg("bits 32\n{rex2} inc eax\n", "requires 64-bit mode");
         asm_fail("{rex2} {evex} shl rax, 1\n");
         asm_fail_msg("{rex2} inc ah\n",
                      "cannot be used with a REX prefix");
         asm_fail_msg("cpu x86-64\n{rex2} inc rax\n",
                      "requires APX, which is not enabled");
+    }
+
+    /* ---------------- TC-246 / ADR-0184：EGPR 内存基址/变址与 push 立即数 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（ADR-0184 §2）：B4/X4 进 payload，低 3 位
+         * 仍在 ModRM/SIB；[reg*2] 的地址压缩与基址低 3 位=5 的 disp8
+         * 强制原样复用；push imm 恒 W=0。 */
+        const unsigned char e_r16[]       = {0xD5, 0x18, 0x8B, 0x00};
+        const unsigned char e_r17[]       = {0xD5, 0x18, 0x8B, 0x01};
+        const unsigned char e_r20[]       = {0xD5, 0x18, 0x8B, 0x04, 0x24};
+        const unsigned char e_r21[]       = {0xD5, 0x18, 0x8B, 0x45, 0x00};
+        const unsigned char e_disp8[]     = {0xD5, 0x18, 0x8B, 0x40, 0x08};
+        const unsigned char e_bi[]        = {0xD5, 0x38, 0x8B, 0x04, 0x48};
+        const unsigned char e_bi20[]      = {0xD5, 0x38, 0x8B, 0x04, 0x60};
+        const unsigned char e_ix[]        = {0xD5, 0x28, 0x8B, 0x04, 0x43};
+        const unsigned char e_disp32[]    = {0xD5, 0x38, 0x8B, 0x84, 0xA8, 0x34,
+                                             0x12, 0x00, 0x00};
+        const unsigned char e_store[]     = {0xD5, 0x18, 0x89, 0x00};
+        const unsigned char e_mem_iz[]    = {0xD5, 0x18, 0xC7, 0x00, 0x01, 0x00,
+                                             0x00, 0x00};
+        const unsigned char e_inc[]       = {0xD5, 0x18, 0xFF, 0x00};
+        const unsigned char e_shl[]       = {0xD5, 0x18, 0xD1, 0x20};
+        const unsigned char e_push_m[]    = {0xD5, 0x10, 0xFF, 0x30};
+        const unsigned char e_pop_m[]     = {0xD5, 0x10, 0x8F, 0x00};
+        const unsigned char e_imul[]      = {0xD5, 0x98, 0xAF, 0x00};
+        const unsigned char e_test[]      = {0xD5, 0x18, 0x85, 0x00};
+        const unsigned char e_scale2[]    = {0xD5, 0x38, 0x8B, 0x04, 0x00};
+        const unsigned char e_scale4[]    = {0xD5, 0x28, 0x8B, 0x04, 0x85, 0x00,
+                                             0x00, 0x00, 0x00};
+        const unsigned char e_r31[]       = {0xD5, 0x19, 0x8B, 0x07};
+        const unsigned char e_push_1[]    = {0xD5, 0x00, 0x6A, 0x01};
+        const unsigned char e_push_7f[]   = {0xD5, 0x00, 0x6A, 0x7F};
+        const unsigned char e_push_80[]   = {0xD5, 0x00, 0x68, 0x80, 0x00, 0x00,
+                                             0x00};
+        const unsigned char e_push_1234[] = {0xD5, 0x00, 0x68, 0x34, 0x12, 0x00,
+                                             0x00};
+        const unsigned char e_push_ff[]   = {0xD5, 0x00, 0x6A, 0xFF};
+        const unsigned char e_legacy[]    = {0x48, 0x8B, 0x03};
+        const unsigned char e_push_leg[]  = {0x6A, 0x01};
+
+        /* 基址：B4、SIB、disp8、低 3 位=5 的强制位移。 */
+        asm_ok("mov rax, [r16]\n", e_r16, sizeof e_r16);
+        asm_ok("mov rax, [r17]\n", e_r17, sizeof e_r17);
+        asm_ok("mov rax, [r20]\n", e_r20, sizeof e_r20);
+        asm_ok("mov rax, [r21]\n", e_r21, sizeof e_r21);
+        asm_ok("mov rax, [r16+8]\n", e_disp8, sizeof e_disp8);
+        asm_ok("mov rax, [r31]\n", e_r31, sizeof e_r31);
+
+        /* 基址 + 变址：B4/X4 独立；r20 作变址（低 3 位=4）合法。 */
+        asm_ok("mov rax, [r16+r17*2]\n", e_bi, sizeof e_bi);
+        asm_ok("mov rax, [r16+r20*2]\n", e_bi20, sizeof e_bi20);
+        asm_ok("mov rax, [rbx+r16*2]\n", e_ix, sizeof e_ix);
+        asm_ok("mov rax, [r16+r21*4+0x1234]\n", e_disp32, sizeof e_disp32);
+
+        /* 无基址：既有 [reg*s] 压缩与无基址 SIB 原样复用。 */
+        asm_ok("mov rax, [r16*2]\n", e_scale2, sizeof e_scale2);
+        asm_ok("mov rax, [r16*4]\n", e_scale4, sizeof e_scale4);
+
+        /* 存储、内存立即数与其它已标 R2OK 的传统族。 */
+        asm_ok("mov [r16], rax\n", e_store, sizeof e_store);
+        asm_ok("mov qword [r16], 1\n", e_mem_iz, sizeof e_mem_iz);
+        asm_ok("inc qword [r16]\n", e_inc, sizeof e_inc);
+        asm_ok("shl qword [r16], 1\n", e_shl, sizeof e_shl);
+        asm_ok("push qword [r16]\n", e_push_m, sizeof e_push_m);
+        asm_ok("pop qword [r16]\n", e_pop_m, sizeof e_pop_m);
+        asm_ok("imul rax, [r16]\n", e_imul, sizeof e_imul);
+        asm_ok("test [r16], rax\n", e_test, sizeof e_test);
+
+        /* push 立即数：两行加 R2OK，W 恒 0。 */
+        asm_ok("{rex2} push 1\n", e_push_1, sizeof e_push_1);
+        asm_ok("push {rex2} 1\n", e_push_1, sizeof e_push_1);
+        asm_ok("{rex2} push 0x7f\n", e_push_7f, sizeof e_push_7f);
+        asm_ok("{rex2} push 0x80\n", e_push_80, sizeof e_push_80);
+        asm_ok("{rex2} push 0x1234\n", e_push_1234, sizeof e_push_1234);
+        asm_ok("{rex2} push 0xffffffff\n", e_push_ff, sizeof e_push_ff);
+
+        /* 回归：无 EGPR、无装饰符时字节不变。 */
+        asm_ok("mov rax, [rbx]\n", e_legacy, sizeof e_legacy);
+        asm_ok("push 1\n", e_push_leg, sizeof e_push_leg);
+
+        /* 负例：未标 R2OK 的 lea（沿用 AS264）、能力缺口、模式。 */
+        asm_fail_msg("lea rax, [r16]\n",
+                     "not usable as a memory base or index");
+        asm_fail_msg("cpu x86-64\nmov rax, [r16]\n",
+                     "requires APX, which is not enabled");
+        asm_fail_msg("bits 32\n{rex2} mov eax, ebx\n", "requires 64-bit mode");
     }
 
     /* ---------------- TC-240 / ADR-0178：arith 其余成员的 APX 形式 ---------------- */
@@ -21738,6 +21830,8 @@ static void run_tests(void) {
         const unsigned char or_ibs[]   = {0xD5, 0x08, 0x83, 0xC9, 0x7F};
         const unsigned char or_iz[]    = {0xD5, 0x08, 0x81, 0xC9, 0x80, 0x00,
                                           0x00, 0x00};
+        /* TC-246 / ADR-0184：EGPR 内存基址。 */
+        const unsigned char or_egpr_mem[] = {0xD5, 0x18, 0x0B, 0x00};
         const unsigned char or_16[]    = {0x66, 0xD5, 0x00, 0x09, 0xD8};
         const unsigned char or_leg[]   = {0x48, 0x09, 0xD8};
         const unsigned char cmp_leg[]  = {0x48, 0x39, 0xD8};
@@ -21803,8 +21897,8 @@ static void run_tests(void) {
         asm_fail_msg("bits 32\nor {rex2} eax, ebx\n", "requires 64-bit mode");
         asm_fail_msg("or {rex2} ah, al\n",
                      "cannot be used with a REX prefix");
-        asm_fail_msg("or rax, [r16]\n",
-                     "not usable as a memory base or index");
+        /* EGPR 内存基址由 TC-246 放开；负例只剩装饰符冲突。 */
+        asm_ok("or rax, [r16]\n", or_egpr_mem, sizeof or_egpr_mem);
     }
 
     /* ---------------- TC-241 / ADR-0179：一元与移位的 APX EVEX 形式 ---------------- */

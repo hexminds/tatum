@@ -2275,14 +2275,14 @@ push        gpr16             GPR.R2OK.NONE:50/o        -
 # 故用 N64 而不是 gprW（ADR-0020 D3）。
 push        gpr32             GPR.N64.NONE:50/o         i386
 push        gpr64             GPR.R2OK.D64.NONE:50/o    -
-push        imm               GPR.NONE:6A/n+ibs        i80186
+push        imm               GPR.R2OK.NONE:6A/n+ibs        i80186
 # 68 的立即数宽度跟着**模式默认操作数尺寸**走：bits 16 → 2 字节、
 # bits 32/64 → 4 字节符号扩展——正是 `iz` 的语义，故单行即可（ADR-0025
 # D3）。原先靠 B16/B32/B64 三行互斥表达，代价是 64 位的 `is` 拒掉
 # `push 0x80000000`；而三行合一后若用共享宽度 `gw`，`push 0xFFFF`
 # 又会被按值选宽。`6A` 在前：它的值域是「imm8 符号扩展能还原」
 # （ADR-0025 D2），`push 0xFFFF` 因此得 `6A FF` 而不是 `68 FF FF`。
-push        imm               GPR.NONE:68/n+iz         i80186
+push        imm               GPR.R2OK.NONE:68/n+iz         i80186
 # push/pop 的内存形式靠**模式门控 + 默认宽度**分工，不能拆成两行同类型词
 # （生成器把「同签名 + 同立即数码」判为歧义行，直接拒绝）。分工如下：
 #   · `m64` 带 `B64`：只在 64 位模式可选，D64 给默认 64 位宽度；

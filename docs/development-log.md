@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.329
+version: 0.330
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6242,3 +6242,32 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.112、`syntax-v0.1.md` 1.66、
   `design-insn-tables.md` 0.110、`development-status.md` 2.147、
   `development-log.md` 0.329。
+
+## 2026-12-02：EGPR 内存基址/变址与 push 立即数（TC-246 / ADR-0184）
+
+- ADR-0183 D5 留白中「EGPR 内存基址/变址」与「`push`/`pop` 立即数」：
+  `push imm` 的 `6A/n+ibs` 与 `68/n+iz` 两行加 `R2OK`，不新增形式
+  （3853 / 1713 / 103 不变）；`r2ok` 形式 186→**188**。`pop` 没有立即数
+  形式，未改；段寄存器行继续留白。
+- 编码器：删除入口的 `AS264` 拦截，改由匹配阶段的 `r2ok` 过滤兜底；
+  内存基址/变址的 EGPR 调 `reg_cpu_allows()`（能力缺口复用 `AS085`）。
+  新增「内存 EGPR 只放行 kind 4 且 `r2ok`」过滤，EVEX/VEX 不静默截断。
+- payload 按 `code & 8` / `code & 16` 发 B3/X3 与 B4/X4；`emit_gpr_form()`
+  的 EGPR 检测扩到内存基址/变址。不能用只表示 `code >= 8` 的
+  `me.rex_b`/`rex_x`，否则 r16–r23 的 B3 会被误置 1。
+- 反汇编：`parse_rex2()` 记 payload bit4/bit5，`decode_modrm()` 在
+  SIB/无 SIB 基址与变址上补位，`render_mem()` 在 REX2 下用
+  `render_reg_apx()`；`mod=00 rm=101 + B4` 与 SIB base=101 + B4 拒解。
+- 字节：`{rex2} mov rax, [r16]` = `D5 18 8B 00`、`[r20]` =
+  `D5 18 8B 04 24`、`[r16+r20*2]` = `D5 38 8B 04 60`、`push qword [r16]`
+  = `D5 10 FF 30`、`{rex2} push 1` = `D5 00 6A 01`、`{rex2} push 0x1234`
+  = `D5 00 68 34 12 00 00`。
+- 留白与偏离：`lea` 等未标 `R2OK` 的形式仍报 `AS264`（形式级）；
+  `shld`/`shrd`、`bt` 族、段寄存器 `push`/`pop` 与 32 位 EGPR 地址另批。
+- 验证：`test_lang_asm` 13723→**13785**、`test_lang_disasm` 9732→
+  **9946**；矩阵 1654→**1685**（1611 `same`、1636 条 NASM 通过、与
+  EXPECT 不符 0）；iced 276 例 0 mismatch；审计 `--check` 一致；
+  Debug/Release 各 **284/284**、0 warning。
+- 版本：`adr/README.md` 1.113、`syntax-v0.1.md` 1.67、
+  `design-insn-tables.md` 0.111、`development-status.md` 2.148、
+  `development-log.md` 0.330。

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.147
+version: 2.148
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -15,19 +15,19 @@ source_of_truth: true
 >
 > **会话启动阅读（P0）**：**先跑** `python tools/check_context_budget.py --boot`（估算加载 token；>20,000 时退出码 1，超限先把数字报给用户）→ 本文件全文 → `.ai/sessions/` 最新一份（先看 [`INDEX.md`](../.ai/sessions/INDEX.md)）→ 用 `context-map.md` 定位任务相关章节 → 只读 1–3 段。禁止整读 `development-log.md`、`test-cases.md`、`tools/insns.dat`、`src/lang_*tables.h` 与任何生成物；单次 `Read` 不超过 150 行。
 
-## 当前阶段：P21（APX）批次十已收口
+## 当前阶段：P21（APX）批次十一已收口
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前九批（TC-230…TC-237、TC-239…TC-245）。
-- **未开工**：REX2 其余留白（EGPR 内存基址/变址、`push`/`pop` 的立即数与段寄存器、`shld`/`shrd` 与 `bt` 族）与 `bt` 族的 APX 形状；均按族另开 ADR/TC。
+- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十一批（TC-230…TC-237、TC-239…TC-246）。
+- **未开工**：REX2 其余留白（`push`/`pop` 的段寄存器、`lea`/`shld`/`shrd`/`bt` 族的 EGPR 内存形式、32 位 EGPR 地址）与 `bt` 族的 APX 形状；均按族另开 ADR/TC。
 - **最近 5 条完成**（细节见 log 同名批次）：
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-02 | TC-246 / ADR-0184 | EGPR 内存基址/变址（B4/X4）与 `push imm` 两行 `R2OK`（186→188）；反汇编解 B4/X4 |
 | 2026-12-02 | TC-245 / ADR-0183 | 一元与移位 56 行 `R2OK`：`inc`/`dec`/`neg`/`not` 8 行 + 八条移位 48 行（130→186） |
 | 2026-12-02 | TC-244 / ADR-0182 | REX2 的 M0=1 0F 映射；`test`/`imul`/`mul`/`div`/`idiv` 16 行 + `mov cr/dr` 4 行 `R2OK`（110→130） |
 | 2026-12-02 | TC-243 / ADR-0181 | 传统 `push`/`pop` 8 行（gpr16/gpr64、m16/m64）的 `R2OK`；W=0 与 `pushp`/`popp` 的 W=1 分界 |
 | 2026-12-02 | TC-242 / ADR-0180 | APX `mov` 12 行 + `jmp`/`call rm64` 的 `R2OK`；elf64 movabs 的 REX2 前缀；`idz` 反汇编 |
-| 2026-12-02 | TC-241 / ADR-0179 | APX 一元与移位：`inc`/`dec`/`neg`/`not` 4 宽度、8 条移位 × 3 档计数；`not` 无 `NFOK` |
 
 ## 现状要点（计划依据）
 
@@ -40,7 +40,7 @@ source_of_truth: true
 
 ## 下一步（建议顺序）
 
-1. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、`push`/`pop`、`test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr` 与一元/移位八族的行已标 `R2OK`；EGPR 内存基址/变址、`push`/`pop` 的立即数/段寄存器、`shld`/`shrd` 等传统行仍留白（ADR-0183 D5），按族另开 ADR/TC。
+1. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、`push`/`pop`、`test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr`、一元/移位八族与 `push imm` 的行已标 `R2OK`；EGPR 内存基址/变址已放开（ADR-0184）。`push`/`pop` 的段寄存器、`lea`/`shld`/`shrd`/`bt` 族与 32 位 EGPR 地址仍留白，按族另开 ADR/TC。
 2. **`bt` 族**：`bt`/`bts`/`btr`/`btc` 的 0F 映射行与 APX 形状另开 ADR/TC。
 3. **P20 剩余候选 16 条**：见 `comparison/nasm-insn-coverage-audit-2026-11.md`（候选只表示「NASM 接受而 tatum 拒绝」，不是缺陷判定；补码须另开 ADR/TC 并定逐字节判据）。
 4. **维护性**：指令集侧无已知等长缺口；反汇编 12 条表达力边界不再作为待做项。
