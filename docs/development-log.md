@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.335
+version: 0.336
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6397,3 +6397,21 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.118、`syntax-v0.1.md` 1.72、
   `design-insn-tables.md` 0.116、`development-status.md` 2.153、
   `development-log.md` 0.335。
+
+## 2026-12-02：P20 审计剩余 10 条候选定性（TC-252）
+
+- 复核：按 ADR-0115 D3/D5 对审计报告的 10 条候选逐条实测（NASM 3.02
+  `-f bin` 与 `tatum --syntax nasm`），字节与诊断见 TC-252 的实测表。
+- 定性：**9 条有意偏离 + 1 条超范围**。裸内存缺省宽度 6 条
+  （`cvtsi2sd`/`cvtsi2ss`/`fiadd`/`ficom`/`vcvtsi2sd`/`vcvtsi2ss`，
+  NASM 缺省 dword，本仓 `AS119`）；`bswap ax` 的 NASM 输出是
+  `86 C4`（`xchg al, ah` 等价替换，SDM 的 16 位结果未定义）；
+  `lea eax, 1`（NASM 把立即数当地址表达式）；`movabs eax, 1`（NASM
+  当 `mov` 别名）；`jmpe` 是 IA64 指令，超出 x86 范围。
+- 登记：ADR-0074 §4.2 按类补 5 行；矩阵新增 `tc252-*` 10 条 `gap:`，
+  总数 1757→**1767**（NASM 通过 1703、逐字节相同 1668、不符 0）。
+- 零改动：`insns.dat`/`regs.dat`/`src/`/诊断/生成物均未动；审计快照
+  保持冻结，只改 `comparison/README.md` 的过期计数（942/336 →
+  1268/10）。
+- 版本：`adr/0074` 0.20、`comparison/README.md` 0.13、
+  `development-status.md` 2.154、`development-log.md` 0.336。

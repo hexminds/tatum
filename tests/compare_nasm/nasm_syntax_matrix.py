@@ -2046,6 +2046,18 @@ CASES = [
     ('tc251-evex-bts', 'bits 64\n{evex} bts qword [rax], 3\n'),
     ('tc251-evex-btr', 'bits 64\n{evex} btr rax, rbx\n'),
     ('tc251-evex-btc', 'bits 64\n{evex} btc rax, rbx\n'),
+    # TC-252：P20 审计剩余 10 条候选的定性（NASM 接受、tatum 拒绝）。
+    # 全部为有意偏离或超范围，不补编码；字节见任务卡的实测表。
+    ('tc252-bswap-ax', 'bits 64\nbswap ax\n'),
+    ('tc252-cvtsi2sd-mem-nosize', 'bits 64\ncvtsi2sd xmm0, [eax]\n'),
+    ('tc252-cvtsi2ss-mem-nosize', 'bits 64\ncvtsi2ss xmm0, [eax]\n'),
+    ('tc252-fiadd-mem-nosize', 'bits 64\nfiadd [eax]\n'),
+    ('tc252-ficom-mem-nosize', 'bits 64\nficom [eax]\n'),
+    ('tc252-jmpe', 'bits 64\njmpe ax\n'),
+    ('tc252-lea-imm', 'bits 64\nlea eax, 1\n'),
+    ('tc252-movabs-32', 'bits 64\nmovabs eax, 1\n'),
+    ('tc252-vcvtsi2sd-mem-nosize', 'bits 64\nvcvtsi2sd xmm0, [eax]\n'),
+    ('tc252-vcvtsi2ss-mem-nosize', 'bits 64\nvcvtsi2ss xmm0, [eax]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -2143,6 +2155,28 @@ EXPECT = {
     'tc251-evex-bts': 'nasm_err',
     'tc251-evex-btr': 'nasm_err',
     'tc251-evex-btc': 'nasm_err',
+    # TC-252：P20 审计剩余候选的定性。全部登记为 gap，将来若接受会
+    # 立刻失败并迫使同步标签（ADR-0074 §4.2 已逐条登记）。
+    'tc252-bswap-ax':
+        'gap:AS105（NASM 把 16 位 bswap 降成 xchg al,ah；SDM 的 16 位结果未定义）',
+    'tc252-cvtsi2sd-mem-nosize':
+        'gap:AS119（NASM 裸内存缺省 dword，tatum 要求显式宽度）',
+    'tc252-cvtsi2ss-mem-nosize':
+        'gap:AS119（NASM 裸内存缺省 dword，tatum 要求显式宽度）',
+    'tc252-fiadd-mem-nosize':
+        'gap:AS119（NASM 裸内存缺省 dword，tatum 要求显式宽度）',
+    'tc252-ficom-mem-nosize':
+        'gap:AS119（NASM 裸内存缺省 dword，tatum 要求显式宽度）',
+    'tc252-jmpe':
+        'gap:AS121（JMPE 是 IA64 指令，超出 x86 范围）',
+    'tc252-lea-imm':
+        'gap:AS103（NASM 把立即数当地址表达式，tatum 要求内存操作数）',
+    'tc252-movabs-32':
+        'gap:AS105（NASM 把 movabs 当 mov 别名；tatum 只收 r64,imm64）',
+    'tc252-vcvtsi2sd-mem-nosize':
+        'gap:AS119（NASM 裸内存缺省 dword，tatum 要求显式宽度）',
+    'tc252-vcvtsi2ss-mem-nosize':
+        'gap:AS119（NASM 裸内存缺省 dword，tatum 要求显式宽度）',
     # TC-236 / ADR-0175：三操作数 ND 的四个负例 NASM 也全拒（目的非寄存器、
     # 宽度混档、操作数过多），两侧都报错，登记 nasm_err 而非 gap。
     'tc236-nd-mem-dest': 'nasm_err',

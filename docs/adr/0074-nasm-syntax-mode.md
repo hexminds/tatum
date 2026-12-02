@@ -1,17 +1,17 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 source_of_truth: true
 ---
 
 # ADR-0074 引入 `--syntax=nasm`：在预处理器之上提供 NASM 兼容语法
 
 - **状态**：Accepted（funnyddq 2026-11-23T01:26+08:00 选定「逐字节相同」+「`--syntax=nasm`」+「词法 + 基础伪指令先行」。新增语言方言，按 `process/change-control.md` §5 属 L2；默认方言不变，既有用例零迁移）
-- **日期**：2026-11-23（v0.3：TC-109 收口 `struc` 一族，语料 71/71；v0.4：TC-118 由 ADR-0082 接管 `-f bin` 多节对齐；v0.5：TC-119 由 ADR-0083 接管 `default rel|abs`；v0.14：TC-128 补齐 `wrt ..gotoff/..got/..plt/..sym`，见 ADR-0092；v0.15：TC-129 补齐 ELF bind/visibility 与 Mach-O `private_extern`，见 ADR-0093）
+- **日期**：2026-11-23（v0.3：TC-109 收口 `struc` 一族，语料 71/71；v0.4：TC-118 由 ADR-0082 接管 `-f bin` 多节对齐；v0.5：TC-119 由 ADR-0083 接管 `default rel|abs`；v0.14：TC-128 补齐 `wrt ..gotoff/..got/..plt/..sym`，见 ADR-0092；v0.15：TC-129 补齐 ELF bind/visibility 与 Mach-O `private_extern`，见 ADR-0093；v0.20：TC-252 补登 P20 审计的 10 条候选，见 §4.2）
 - **影响范围**：`include/tatum/tatum.h`（`syntax` 字段）、`src/cli.c`（`--syntax`）、`src/lang_lexer.c`（NASM 词法）、`src/lang_asm.c`（`equ`、`section` 属性、裸内存默认宽度、`align` 填充、`struc` 一族、内存表达式的 NASM 口径）、`src/lang_run.c`（选项透传）、`tests/`
 - **相关**：ADR-0070/0072（前端与流水线）、ADR-0069（引号与转义）、ADR-0068（收窄点与 critical）、ADR-0073（`times`/`$$`，NASM 写法的基础）
 
@@ -133,7 +133,7 @@ Tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 
 ### 4.2 明确未做（逐条登记，不得静默缺失）
 
-以下各项在 nasm 方言下**按 NASM 语义报错**（或照编但与 NASM 有字节差，单独标出），不假装支持。状态以 2026-11-24（TC-127 收口）实测为准。
+以下各项在 nasm 方言下**按 NASM 语义报错**（或照编但与 NASM 有字节差，单独标出），不假装支持。状态以 2026-11-24（TC-127 收口）实测为准；2026-12-02 由 TC-252 补登 P20 审计的 10 条候选（末五行）。
 
 | 项 | NASM 行为 | 当前 Tatum | 后续 |
 | --- | --- | --- | --- |
@@ -153,6 +153,11 @@ Tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 已按 ADR-0091 接受 `-O<level>`：`level >= 2`（含 `-Ox`、`-O3`…`-O10`）与不带 `-O` 的产物逐字节相同（Tatum 只有一档择优 ≡ NASM `-O2`+）；`-O0`/`-O1` 报 `CL022` | TC-127 完成；`-O0`/`-O1` 拒收登记为 gap（NASM 在此档产出不同字节） |
 | `%pragma` | 预处理层伪指令；`macho` 命名空间的 `subsections_via_symbols` 会改产物 | 已按 ADR-0078 D5 接受 `ignore`/`preproc`/`limit`（其余命名空间静默）；`macho` 的 `subsections_via_symbols` 按 ADR-0094 落头 flags `0x2000` 并**关闭跳转短形择优**（所有 `jmp`/`jcc` 走近形），与 `--syntax` 正交 | TC-130 完成；`no_dead_strip`（3.02 恒报错）与空 `%pragma macho`（3.02 崩溃）登记为 gap，见 ADR-0094 D5 |
 | `vcmpeq_oq{ps,pd,ss,sd}` 的 k 目标形式 | 接受（`vcmpeq_oqps k1, xmm0, xmm1`=`62 F1 7C 08 C2 C9 00`）；其 VEX 形式（xmm/ymm 目标）自己就拒 | `AS121`：`eq_oq` 整族不入谓词别名表 | ADR-0118 D3 登记的**已知接受缺口**；其余 45 个谓词 token 的 VEX 与 k 目标两种形状均与 NASM 一致 |
+| `bswap ax` | 接受，编成 `86 C4`（`xchg al, ah` 的等价编码；SDM 的 16 位 BSWAP 结果未定义） | `AS105`（只收 `gpr32`/`gpr64`） | 有意偏离：不做 16 位等价编码择优（TC-252） |
+| `cvtsi2sd`/`cvtsi2ss`/`fiadd`/`ficom`/`vcvtsi2sd`/`vcvtsi2ss` 的裸内存 | 按操作数缺省宽度接受（`cvtsi2sd xmm0, [eax]`=`67 F2 0F 2A 00`） | `AS119`（要求显式 `dword`/`qword`/`word`） | 有意偏离：与「裸内存必须显式宽度」同口径（TC-252） |
+| `jmpe` | 接受，编成 `66 0F 00 F0`（IA64 指令） | `AS121` | 超范围：x86 目标不含 IA64（TC-252） |
+| `lea eax, 1` | 把立即数当地址表达式，编成 `8D 04 25 01 00 00 00` | `AS103`（要求内存操作数） | 有意偏离：`lea` 的源操作数按语法必须是内存（TC-252） |
+| `movabs eax, 1` | 当 `mov` 别名，编成 `B8 01 00 00 00` | `AS105`（只收 `r64,imm64`） | 有意偏离：`movabs` 只保留 Intel 的 64 位形式（TC-252） |
 
 已从本表移出（本版完成）：`struc`/`endstruc`/`istruc`/`at`/`iend`（TC-109，D8，实现口径与偏离见 §4.4）、`default rel|abs`（TC-119，ADR-0083）、`[es:di]` 括号内段超越（TC-120，ADR-0084；64 位 `es:` 等前缀的拒绝仍在上表单列）、`incbin`（TC-121，ADR-0085；支持 1–3 参数，`-M` 依赖不含被嵌文件）、`-f bin` 无类型 `global`/`extern`（TC-122，ADR-0086；带类型在声明处即报 `AS253`）、`db`/`dw` 浮点（TC-123/TC-124，ADR-0087/0088；舍入为 round-half-even，上界中点 clamp 到 maxfinite，中点值与 NASM 逐字节相同）、`wrt ..gotpc`（TC-126，ADR-0090；非 PC 相对字段与 PC 相对 `GOTPCREL` 分别落地，窄字段偏离与同族修饰仍在表内单列）、`wrt ..gotoff`/`..got`/`..plt`/`..sym`（TC-128，ADR-0092；类型/符号/加数按 NASM 实测对齐，`..plt` 统一要求 PC 相对 32 位与 extern/`global`，ELF32 的局部/常量偏移形式登记 gap）、`-O` 择优级别（TC-127，ADR-0091；≥2 接受且不改变产物，`-O0`/`-O1` 按上表单列拒收）、`%pragma` 的格式设施（TC-130，ADR-0094；macho 的 `subsections_via_symbols` 落 `MH_SUBSECTIONS_VIA_SYMBOLS` 并关闭跳转短形择优，其余命名空间维持 ADR-0078 D5 的口径）。
 
