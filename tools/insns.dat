@@ -1866,10 +1866,10 @@ mov         gpr32,dr            GPR.N66.N64.0F:21/s   -
 mov         dr,gpr32            GPR.N66.N64.0F:23/r   -
 mov         gpr32,tr            GPR.N66.N64.0F:24/s   -
 mov         tr,gpr32            GPR.N66.N64.0F:26/r   -
-mov         gpr64,cr            GPR.D64.0F:20/s       -
-mov         cr,gpr64            GPR.D64.0F:22/r       -
-mov         gpr64,dr            GPR.D64.0F:21/s       -
-mov         dr,gpr64            GPR.D64.0F:23/r       -
+mov         gpr64,cr            GPR.R2OK.D64.0F:20/s  -
+mov         cr,gpr64            GPR.R2OK.D64.0F:22/r  -
+mov         gpr64,dr            GPR.R2OK.D64.0F:21/s  -
+mov         dr,gpr64            GPR.R2OK.D64.0F:23/r  -
 
 movabs      gpr64,imm         GPR.NONE:B8/o+io         -
 
@@ -2131,10 +2131,10 @@ test        ax,imm            GPR.NONE:A9/f+iw     -
 test        eax,imm           GPR.NONE:A9/f+id         i386
 # 64 位累加器短形式（ADR-0031 D3）：位置同 eax（F7/0 之前）。
 test        rax,imm           GPR.NONE:A9/f+id         i386
-test        gprm8,gpr8        GPR.NONE:84/s            -
-test        gprmW,gprW        GPR.NONE:85/s            -
-test        gprm8,imm         GPR.NONE:F6/0+ib         -
-test        gprmW,imm         GPR.NONE:F7/0+iz         -
+test        gprm8,gpr8        GPR.R2OK.NONE:84/s       -
+test        gprmW,gprW        GPR.R2OK.NONE:85/s       -
+test        gprm8,imm         GPR.R2OK.NONE:F6/0+ib    -
+test        gprmW,imm         GPR.R2OK.NONE:F7/0+iz    -
 
 $group incdec {inc:0, dec:1}
 # 40+r / 48+r（G3）：1 字节，比 FF /N 少一个字节。排在 FF 形式之前；
@@ -2167,19 +2167,19 @@ not r32/m32! EVEX.LIG.SEL.NM.NP.M4:F7/2             apx
 not r64/m64! EVEX.LIG.SEL.NM.W.NP.M4:F7/2           apx
 
 
-imul        gprm8             GPR.NONE:F6/5            -
-imul        gprmW             GPR.NONE:F7/5            -
-imul        gprW,gprmW        GPR.0F:AF/r              i386
-imul        gprW,gprmW,imm    GPR.NONE:6B/r+ibs        i80186
-imul        gprW,gprmW,imm    GPR.NONE:69/r+iz         i80186
-imul        gprW,imm          GPR.NONE:69/r+iz         i80186
+imul        gprm8             GPR.R2OK.NONE:F6/5       -
+imul        gprmW             GPR.R2OK.NONE:F7/5       -
+imul        gprW,gprmW        GPR.R2OK.0F:AF/r         i386
+imul        gprW,gprmW,imm    GPR.R2OK.NONE:6B/r+ibs   i80186
+imul        gprW,gprmW,imm    GPR.R2OK.NONE:69/r+iz    i80186
+imul        gprW,imm          GPR.R2OK.NONE:69/r+iz    i80186
 
-mul         gprm8             GPR.NONE:F6/4            -
-mul         gprmW             GPR.NONE:F7/4            -
-div         gprm8             GPR.NONE:F6/6            -
-div         gprmW             GPR.NONE:F7/6            -
-idiv        gprm8             GPR.NONE:F6/7            -
-idiv        gprmW             GPR.NONE:F7/7            -
+mul         gprm8             GPR.R2OK.NONE:F6/4       -
+mul         gprmW             GPR.R2OK.NONE:F7/4       -
+div         gprm8             GPR.R2OK.NONE:F6/6       -
+div         gprmW             GPR.R2OK.NONE:F7/6       -
+idiv        gprm8             GPR.R2OK.NONE:F6/7       -
+idiv        gprmW             GPR.R2OK.NONE:F7/7       -
 
 $group shift4 {shl:4, shr:5, sar:7}
 # D0/D1 的隐式 1 形式三模式都可用（ADR-0025 D1：原带 B16，非 16 位

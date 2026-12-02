@@ -1599,6 +1599,35 @@ static const DecCase DEC_CASES[] = {
      * M0=1（0F 映射）的 D5 字节会先被传统 `aad` 形式接走，属既有行为，
      * 本批不改（ADR-0180 D5）。 */
         {64, "D5 10 FF", "db 0xD5, 0x10, 0xFF", true},
+    /* TC-244 / ADR-0182：M0=1（0F 映射）与同族 REX2 解码。 */
+        {64, "D5 08 85 D8", "{rex2} test rax, rbx", false},
+        {64, "D5 48 85 C0", "{rex2} test rax, r16", false},
+        {64, "D5 18 85 C0", "{rex2} test r16, rax", false},
+        {64, "D5 00 F6 C0 01", "{rex2} test al, 0x1", false},
+        {64, "D5 08 F7 C0 01 00 00 00", "{rex2} test rax, 0x1", false},
+        {64, "66 D5 00 F7 C0 01 00", "{rex2} test ax, 0x1", false},
+        {64, "D5 08 F7 00 01 00 00 00", "{rex2} test qword [rax], 0x1",
+         false},
+        {64, "D5 88 AF C3", "{rex2} imul rax, rbx", false},
+        {64, "D5 98 AF C0", "{rex2} imul rax, r16", false},
+        {64, "D5 C8 AF C0", "{rex2} imul r16, rax", false},
+        {64, "D5 D8 AF C1", "{rex2} imul r16, r17", false},
+        {64, "66 D5 80 AF C3", "{rex2} imul ax, bx", false},
+        {64, "D5 88 AF 03", "{rex2} imul rax, qword [rbx]", false},
+        {64, "D5 08 F7 E8", "{rex2} imul rax", false},
+        {64, "D5 58 69 C0 34 12 00 00",
+         "{rex2} imul r16, r16, 0x1234", false},
+        {64, "D5 08 69 C0 01 00 00 00",
+         "{rex2} imul rax, rax, strict dword 0x1", false},
+        {64, "D5 08 F7 E0", "{rex2} mul rax", false},
+        {64, "D5 18 F7 E0", "{rex2} mul r16", false},
+        {64, "D5 18 F7 F0", "{rex2} div r16", false},
+        {64, "D5 18 F7 F8", "{rex2} idiv r16", false},
+        {64, "D5 80 22 C0", "{rex2} mov cr0, rax", false},
+        {64, "D5 90 22 C0", "{rex2} mov cr0, r16", false},
+        {64, "D5 80 20 C0", "{rex2} mov rax, cr0", false},
+        {64, "D5 90 20 C0", "{rex2} mov r16, cr0", false},
+        {64, "D5 80 23 C0", "{rex2} mov dr0, rax", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2396,6 +2425,26 @@ static const RtCase RT_CASES[] = {
      "pop {rex2} ax\n"
      "pop {rex2} qword [rax]\n"
      "pop {rex2} word [rax]\n",
+     "cpu apx\n"},
+    /* TC-244 / ADR-0182：M0=1 与同族 REX2 的整段往返。 */
+    {64,
+     "cpu apx\n"
+     "test {rex2} rax, rbx\n"
+     "test rax, r16\n"
+     "test {rex2} rax, 1\n"
+     "test {rex2} qword [rax], 1\n"
+     "imul {rex2} rax, rbx\n"
+     "imul rax, r16\n"
+     "imul {rex2} rax\n"
+     "imul {rex2} r16, 0x1234\n"
+     "mul {rex2} rax\n"
+     "mul r16\n"
+     "div {rex2} r16\n"
+     "idiv {rex2} r16\n"
+     "mov {rex2} cr0, rax\n"
+     "mov cr0, r16\n"
+     "mov {rex2} rax, cr0\n"
+     "mov {rex2} dr0, rax\n",
      "cpu apx\n"},
 };
 

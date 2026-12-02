@@ -1417,12 +1417,8 @@ def parse() -> list[Form]:
                                     if map_ not in (0, 1):
                                         fail(lineno,
                                              "GPR forms only support NONE or 0F maps")
-                                    # R2OK 只允许 map0：反汇编侧尚未实现 M0=1
-                                    # 的 0F REX2（ADR-0177 D8），标了也无法往返。
-                                    if r2ok and map_ != 0:
-                                        fail(lineno,
-                                             "R2OK requires the NONE (map0) "
-                                             "encoding in '%s'" % enc)
+                                    # R2OK 允许 map0 与 0F：M0=1 的 0F REX2
+                                    # 反汇编已落地（ADR-0182 D2/D3）。
                                     opc = int(m.group(3), 16)
                                     rm_token = m.group(4)
                                     store = rm_token == "/s"

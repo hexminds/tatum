@@ -1852,6 +1852,37 @@ CASES = [
     # 负例与有意留白（gap）：EGPR 内存基址、立即数形式。
     ('tc243-egpr-mem-gap', 'bits 64\npush qword [r16]\n'),
     ('tc243-push-imm-rex2-gap', 'bits 64\n{rex2} push 1\n'),
+    # TC-244 / ADR-0182：M0=1 0F 映射与同族 REX2 扩面（字节见 TC-244 §3）。
+    ('tc244-test-rr', 'bits 64\n{rex2} test rax, rbx\n'),
+    ('tc244-test-egpr-src', 'bits 64\ntest rax, r16\n'),
+    ('tc244-test-egpr-dst', 'bits 64\ntest r16, rax\n'),
+    ('tc244-test-al-imm', 'bits 64\n{rex2} test al, 1\n'),
+    ('tc244-test-rax-imm', 'bits 64\n{rex2} test rax, 1\n'),
+    ('tc244-test-ax-imm', 'bits 64\n{rex2} test ax, 1\n'),
+    ('tc244-test-mem-imm', 'bits 64\n{rex2} test qword [rax], 1\n'),
+    ('tc244-imul-rr', 'bits 64\n{rex2} imul rax, rbx\n'),
+    ('tc244-imul-egpr-src', 'bits 64\nimul rax, r16\n'),
+    ('tc244-imul-egpr-dst', 'bits 64\nimul r16, rax\n'),
+    ('tc244-imul-egpr-both', 'bits 64\n{rex2} imul r16, r17\n'),
+    ('tc244-imul-ax-bx', 'bits 64\n{rex2} imul ax, bx\n'),
+    ('tc244-imul-mem', 'bits 64\n{rex2} imul rax, qword [rbx]\n'),
+    ('tc244-imul-one', 'bits 64\n{rex2} imul rax\n'),
+    ('tc244-imul-r16-imm', 'bits 64\n{rex2} imul r16, 0x1234\n'),
+    ('tc244-imul2-imm-diff', 'bits 64\n{rex2} imul rax, 1\n'),
+    ('tc244-mul-rax', 'bits 64\n{rex2} mul rax\n'),
+    ('tc244-mul-egpr', 'bits 64\nmul r16\n'),
+    ('tc244-div-egpr', 'bits 64\n{rex2} div r16\n'),
+    ('tc244-idiv-egpr', 'bits 64\n{rex2} idiv r16\n'),
+    ('tc244-mov-cr-store', 'bits 64\n{rex2} mov cr0, rax\n'),
+    ('tc244-mov-cr-egpr', 'bits 64\nmov cr0, r16\n'),
+    ('tc244-mov-cr-load', 'bits 64\n{rex2} mov rax, cr0\n'),
+    ('tc244-mov-cr-load-egpr', 'bits 64\n{rex2} mov r16, cr0\n'),
+    ('tc244-mov-dr', 'bits 64\n{rex2} mov dr0, rax\n'),
+    ('tc244-guard-test', 'bits 64\ntest rax, 1\n'),
+    ('tc244-guard-imul', 'bits 64\nimul rax, rbx\n'),
+    ('tc244-guard-movcr', 'bits 64\nmov cr0, rax\n'),
+    # 负例与有意留白：EGPR 内存基址仍 AS264。
+    ('tc244-egpr-mem-gap', 'bits 64\ntest rax, [r16]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -1912,6 +1943,13 @@ EXPECT = {
     'tc243-egpr-mem-gap': 'gap:AS264（ADR-0172 D7：EGPR 不能作内存基址/变址）',
     'tc243-push-imm-rex2-gap':
         'gap:AS105（ADR-0181 D6：push imm 的 REX2 留白，落既有形状诊断）',
+    # TC-244 / ADR-0182：2 操作数 imul 立即数的既有择短差异（tatum 发
+    # 69/iz、NASM 发 6B/ibs）不属于本批 REX2 扩面，登记 diff。
+    'tc244-imul2-imm-diff':
+        'diff:NASM 用 6B/ibs，tatum 既有 2 操作数 imul 用 69/iz'
+        '（ADR-0182 D7）',
+    'tc244-egpr-mem-gap':
+        'gap:AS264（ADR-0172 D7：EGPR 不能作内存基址/变址）',
     # TC-236 / ADR-0175：三操作数 ND 的四个负例 NASM 也全拒（目的非寄存器、
     # 宽度混档、操作数过多），两侧都报错，登记 nasm_err 而非 gap。
     'tc236-nd-mem-dest': 'nasm_err',

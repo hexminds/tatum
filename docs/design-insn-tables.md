@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.108
+version: 0.109
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1855,4 +1855,25 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 验证：`test_lang_asm` 13505→**13555**、`test_lang_disasm` 9090→**9214**；
   矩阵 1558→**1578**（1507 `same`、1533 条 NASM 通过、与 EXPECT 不符 0，
   含既有 `gap` 与 `diff`）；iced 276 例 0 mismatch；Debug/Release 各
+  **284/284**、0 warning；审计 `--check` 一致。
+
+## 2026-12-02：REX2 的 M0=1 0F 映射与同族扩面（TC-244 / ADR-0182）
+
+- `test`/`imul`/`mul`/`div`/`idiv` 的 16 条传统行与 `mov cr/dr` 的
+  4 条 gpr64 行加 `R2OK`；形式 3853 / 助记符 1713 / 能力键 103 不变，
+  `r2ok` 置 1 的形式 110→**130**。
+- 生成器：删除「`R2OK` 只允许 map0」的防御校验（ADR-0177 时代因反汇编
+  未实现 M0=1 而加），允许 `NONE` 与 `0F` 两种映射。
+- 编码器零改动：通用 REX2 分支按 `f->map != 0` 发 payload bit7 并跳过
+  `0x0F`，`/o`、`/N`、`/r`、`/s` 与立即数形状全部复用。
+- 反汇编 `parse_rex2()` 接受 M0=1（`c->map = 1`）；`D5 88 AF C3` →
+  `{rex2} imul rax, rbx`、`D5 80 22 C0` → `{rex2} mov cr0, rax`，
+  其余 `r2ok` 门禁与 `{rex2}` 渲染不变。
+- `test` 的 `A8`/`A9` 累加器行不标 `R2OK`：REX2 走 `F6/0`/`F7/0`，
+  与 NASM 3.02 一致；非 REX2 的 `48 A9 …` 字节不变。
+- 留白与偏离：EGPR 内存基址（`AS264`）；2 操作数 `imul` 立即数的
+  `69/iz` 与 NASM `6B/ibs` 差异登记 `diff`（既有择短，ADR-0182 D7）。
+- 验证：`test_lang_asm` 13600→**13625**、`test_lang_disasm` 9265→**9416**；
+  矩阵 1578→**1607**（1534 `same`、1562 条 NASM 通过、与 EXPECT 不符 0，
+  含既有 `gap`/`diff`）；iced 276 例 0 mismatch；Debug/Release 各
   **284/284**、0 warning；审计 `--check` 一致。

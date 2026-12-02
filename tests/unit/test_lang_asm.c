@@ -21480,6 +21480,101 @@ static void run_tests(void) {
         asm_fail("{rex2} push 1\n");
     }
 
+    /* ---------------- TC-244 / ADR-0182：REX2 的 M0=1 0F 映射与同族扩面 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（ADR-0182 §2）：test/imul/mul/div/idiv 的
+         * map0 行与 imul 0F AF、mov cr/dr 的 M0=1 行。test 的 A8/A9
+         * 累加器行刻意不标 R2OK，REX2 下走 F6/0、F7/0。 */
+        const unsigned char test_rr[]       = {0xD5, 0x08, 0x85, 0xD8};
+        const unsigned char test_egpr_src[] = {0xD5, 0x48, 0x85, 0xC0};
+        const unsigned char test_egpr_dst[] = {0xD5, 0x18, 0x85, 0xC0};
+        const unsigned char test_al_imm[]   = {0xD5, 0x00, 0xF6, 0xC0, 0x01};
+        const unsigned char test_rax_imm[]  = {0xD5, 0x08, 0xF7, 0xC0, 0x01,
+                                               0x00, 0x00, 0x00};
+        const unsigned char test_ax_imm[]   = {0x66, 0xD5, 0x00, 0xF7, 0xC0,
+                                               0x01, 0x00};
+        const unsigned char test_mem_imm[]  = {0xD5, 0x08, 0xF7, 0x00, 0x01,
+                                               0x00, 0x00, 0x00};
+        const unsigned char imul_rr[]       = {0xD5, 0x88, 0xAF, 0xC3};
+        const unsigned char imul_egpr_src[] = {0xD5, 0x98, 0xAF, 0xC0};
+        const unsigned char imul_egpr_dst[] = {0xD5, 0xC8, 0xAF, 0xC0};
+        const unsigned char imul_egpr_both[] = {0xD5, 0xD8, 0xAF, 0xC1};
+        const unsigned char imul_ax[]       = {0x66, 0xD5, 0x80, 0xAF, 0xC3};
+        const unsigned char imul_mem[]      = {0xD5, 0x88, 0xAF, 0x03};
+        const unsigned char imul_one[]      = {0xD5, 0x08, 0xF7, 0xE8};
+        const unsigned char imul_r16_imm[]  = {0xD5, 0x58, 0x69, 0xC0, 0x34,
+                                               0x12, 0x00, 0x00};
+        const unsigned char imul2_imm[]     = {0xD5, 0x08, 0x69, 0xC0, 0x01,
+                                               0x00, 0x00, 0x00};
+        const unsigned char mul_rax[]       = {0xD5, 0x08, 0xF7, 0xE0};
+        const unsigned char mul_r16[]       = {0xD5, 0x18, 0xF7, 0xE0};
+        const unsigned char div_r16[]       = {0xD5, 0x18, 0xF7, 0xF0};
+        const unsigned char idiv_r16[]      = {0xD5, 0x18, 0xF7, 0xF8};
+        const unsigned char mov_cr_rax[]    = {0xD5, 0x80, 0x22, 0xC0};
+        const unsigned char mov_cr_r16[]    = {0xD5, 0x90, 0x22, 0xC0};
+        const unsigned char mov_rax_cr[]    = {0xD5, 0x80, 0x20, 0xC0};
+        const unsigned char mov_r16_cr[]    = {0xD5, 0x90, 0x20, 0xC0};
+        const unsigned char mov_dr_rax[]    = {0xD5, 0x80, 0x23, 0xC0};
+
+        asm_ok("{rex2} test rax, rbx\n", test_rr, sizeof test_rr);
+        asm_ok("test rax, r16\n", test_egpr_src, sizeof test_egpr_src);
+        asm_ok("test r16, rax\n", test_egpr_dst, sizeof test_egpr_dst);
+        asm_ok("{rex2} test al, 1\n", test_al_imm, sizeof test_al_imm);
+        asm_ok("{rex2} test rax, 1\n", test_rax_imm, sizeof test_rax_imm);
+        asm_ok("{rex2} test ax, 1\n", test_ax_imm, sizeof test_ax_imm);
+        asm_ok("{rex2} test qword [rax], 1\n", test_mem_imm,
+               sizeof test_mem_imm);
+        asm_ok("{rex2} imul rax, rbx\n", imul_rr, sizeof imul_rr);
+        asm_ok("imul rax, r16\n", imul_egpr_src, sizeof imul_egpr_src);
+        asm_ok("imul r16, rax\n", imul_egpr_dst, sizeof imul_egpr_dst);
+        asm_ok("{rex2} imul r16, r17\n", imul_egpr_both,
+               sizeof imul_egpr_both);
+        asm_ok("{rex2} imul ax, bx\n", imul_ax, sizeof imul_ax);
+        asm_ok("{rex2} imul rax, qword [rbx]\n", imul_mem, sizeof imul_mem);
+        asm_ok("{rex2} imul rax\n", imul_one, sizeof imul_one);
+        asm_ok("{rex2} imul r16, 0x1234\n", imul_r16_imm,
+               sizeof imul_r16_imm);
+        /* 2 操作数 imul 立即数沿用既有 69/iz 择短（ADR-0182 D7 的 diff）。 */
+        asm_ok("{rex2} imul rax, 1\n", imul2_imm, sizeof imul2_imm);
+        asm_ok("{rex2} mul rax\n", mul_rax, sizeof mul_rax);
+        asm_ok("mul r16\n", mul_r16, sizeof mul_r16);
+        asm_ok("{rex2} div r16\n", div_r16, sizeof div_r16);
+        asm_ok("{rex2} idiv r16\n", idiv_r16, sizeof idiv_r16);
+        asm_ok("{rex2} mov cr0, rax\n", mov_cr_rax, sizeof mov_cr_rax);
+        asm_ok("mov cr0, r16\n", mov_cr_r16, sizeof mov_cr_r16);
+        asm_ok("{rex2} mov rax, cr0\n", mov_rax_cr, sizeof mov_rax_cr);
+        asm_ok("{rex2} mov r16, cr0\n", mov_r16_cr, sizeof mov_r16_cr);
+        asm_ok("{rex2} mov dr0, rax\n", mov_dr_rax, sizeof mov_dr_rax);
+
+        /* 回归：无装饰符、无 EGPR 时既有字节不变。 */
+        {
+            const unsigned char t_legacy[]  = {0x48, 0xA9, 0x01, 0x00, 0x00,
+                                               0x00};
+            const unsigned char ta_legacy[] = {0xA8, 0x01};
+            const unsigned char i_legacy[]  = {0x48, 0x0F, 0xAF, 0xC3};
+            const unsigned char m_legacy[]  = {0x48, 0xF7, 0xE0};
+            const unsigned char c_legacy[]  = {0x0F, 0x22, 0xC0};
+            asm_ok("test rax, 1\n", t_legacy, sizeof t_legacy);
+            asm_ok("test al, 1\n", ta_legacy, sizeof ta_legacy);
+            asm_ok("imul rax, rbx\n", i_legacy, sizeof i_legacy);
+            asm_ok("mul rax\n", m_legacy, sizeof m_legacy);
+            asm_ok("mov cr0, rax\n", c_legacy, sizeof c_legacy);
+        }
+
+        /* 负例：EGPR 内存基址、模式、能力与装饰符冲突。 */
+        asm_fail_msg("test rax, [r16]\n",
+                     "not usable as a memory base or index");
+        asm_fail_msg("imul rax, [r16]\n",
+                     "not usable as a memory base or index");
+        asm_fail_msg("bits 32\n{rex2} test eax, ebx\n",
+                     "requires 64-bit mode");
+        /* test 没有 EVEX 形式，`{evex}` 的形状检查先于 `{rex2}` 冲突
+         * 判定；两者都拒收，冲突语义另由 TC-239 的 add 用例覆盖。 */
+        asm_fail("{rex2} {evex} test rax, rbx\n");
+        asm_fail_msg("cpu x86-64\n{rex2} test rax, rbx\n",
+                     "requires APX, which is not enabled");
+    }
+
     /* ---------------- TC-240 / ADR-0178：arith 其余成员的 APX 形式 ---------------- */
     {
         /* NASM 3.02 -f bin 实测（ADR-0178 §2）：or/and/sub/xor/adc/sbb 各 30 个

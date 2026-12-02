@@ -2412,12 +2412,8 @@ static bool parse_rex2(Ctx *c) {
         c->i = save;
         return false;
     }
-    /* M0=1 表示 0F 映射。本批只实现 map0（ADR-0177 D6/D8），其余退 db，
-     * 避免把尚未取证的 0F REX2 字节误认成某条传统指令。 */
-    if (payload & 0x80) {
-        c->i = save;
-        return false;
-    }
+    /* M0=1 表示 0F 映射（ADR-0182 D3）：payload 后直接跟 0F 映射的操作码，
+     * 没有 0x0F 字节。其余 payload 位仍按通用 REX2 合成。 */
     c->rex2 = true;
     c->rex2_payload = payload;
     c->rex2_reg = (opc & 7) | ((payload & 1) << 3) | (payload & 0x10);
@@ -2426,7 +2422,7 @@ static bool parse_rex2(Ctx *c) {
     c->rex2_kind12 = (payload & 0x08) != 0 &&
                      (payload & ~(0x08 | 0x01 | 0x10)) == 0 &&
                      ((opc & 0xF8) == 0x50 || (opc & 0xF8) == 0x58);
-    c->map = 0;
+    c->map = (payload & 0x80) ? 1 : 0;
     c->opc = c->rex2_kind12 ? (opc & 0xF8) : opc;
     /* 合成 REX：W/R3/X3/B3 与 REX 的低 4 位一一对应；R4/B4 放进
      * ext4_r/ext4_x，沿用既有 decode_modrm/宽度/渲染路径。 */

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.327
+version: 0.328
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6193,3 +6193,28 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.110、`syntax-v0.1.md` 1.64、
   `design-insn-tables.md` 0.108、`development-status.md` 2.145、
   `development-log.md` 0.327。
+
+## 2026-12-02：REX2 的 M0=1 0F 映射与同族扩面（TC-244 / ADR-0182）
+
+- ADR-0180 D5 留白中「M0=1 的 0F 映射与 `test`/`imul`/`mul`/`div`/
+  `idiv`、`mov cr/dr`」：16 条 map0 行与 4 条 `mov gpr64,cr/dr` 行加
+  `R2OK`，不新增形式（3853 不变）；`r2ok` 形式 110→**130**。
+- 生成器：删除「`R2OK` 只允许 map0」的校验（ADR-0177 时代因反汇编
+  未实现 M0=1 而加），允许 `NONE` 与 `0F` 两种映射；编码器零改动，
+  通用 REX2 分支本就按 `f->map != 0` 发 payload bit7 并跳过 `0x0F`。
+- 反汇编：`parse_rex2()` 接受 M0=1，`c->map = 1`、`c->opc` 直接取
+  payload 后的操作码；`D5 88 AF C3` → `{rex2} imul rax, rbx`、
+  `D5 80 22 C0` → `{rex2} mov cr0, rax`，往返字节一致。
+- `test` 的 `A8`/`A9` 累加器行刻意不标 `R2OK`：REX2 下走 `F6/0`/
+  `F7/0`（`{rex2} test rax, 1` = `D5 08 F7 C0 …`），与 NASM 3.02
+  一致；非 REX2 的 `48 A9 …` / `A8 …` 字节不变。
+- 留白与偏离：EGPR 内存基址（`AS264`）与 `push`/`pop` 立即数/段
+  寄存器继续留白；2 操作数 `imul` 立即数沿用既有 `69/iz`（7 字节），
+  NASM 发 `6B/ibs`（4 字节），矩阵登记 `diff`（ADR-0182 D7）。
+- 验证：`test_lang_asm` 13600→**13625**、`test_lang_disasm`
+  9265→**9416**；矩阵 1578→**1607**（1534 `same`、1562 条 NASM 通过、
+  与 EXPECT 不符 0）；iced 276 例 0 mismatch；审计 `--check` 一致；
+  Debug/Release 各 **284/284**、0 warning。
+- 版本：`adr/README.md` 1.111、`syntax-v0.1.md` 1.65、
+  `design-insn-tables.md` 0.109、`development-status.md` 2.146、
+  `development-log.md` 0.328。
