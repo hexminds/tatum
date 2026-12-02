@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.334
+version: 0.335
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6377,3 +6377,23 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.117、`syntax-v0.1.md` 1.71、
   `design-insn-tables.md` 0.115、`development-status.md` 2.152、
   `development-log.md` 0.334。
+
+## 2026-12-02：`bt` 族没有 EVEX/NF 形状（TC-251 / ADR-0189）
+
+- 取证：Intel APX 规范 355828-007US Rev 7.0 §3.1.5 是完整的
+  EVEX-promoted 清单（p. 62 起）；`ICLASS` 列没有 BT/BTS/BTR/BTC，
+  全文检索这四个词与 `0F A3`/`AB`/`B3`/`BB` 均 0 命中；NASM 3.02
+  同样拒绝 `{evex} bt`。
+- 结论：`bt` 族没有 APX EVEX/NF 形状，唯一 APX 路径是 REX2
+  （ADR-0185）。不改 `insns.dat`/`regs.dat`/`src/`/生成物。
+- 拒绝面：`{evex} bt`、`bt {nf}`、`{nf} btc`、`{evex} bts …`、
+  `{evex} btr` 继续由 `AS266` 拒绝；`{rex2} bt rax, rbx` =
+  `D5 88 A3 D8` 不变。
+- 测试：`test_lang_asm` 14007→**14019**（5 条 `AS266` 负例 + 1 条
+  REX2 回归）；矩阵 1752→**1757**（`tc251-*` 5 条全部 `nasm_err`）。
+- 关闭留白：ADR-0183 D5、ADR-0185 D5、ADR-0187 D4 与 status 的
+  「未开工」项由 ADR-0189 取代；syntax §9.7 与 design-insn-tables
+  同步。
+- 版本：`adr/README.md` 1.118、`syntax-v0.1.md` 1.72、
+  `design-insn-tables.md` 0.116、`development-status.md` 2.153、
+  `development-log.md` 0.335。

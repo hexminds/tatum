@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.115
+version: 0.116
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -2004,9 +2004,24 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   `66 D5 10 50`。
 - 反汇编：`render_reg_apx()` 放行 `width == 2` / `1`（`r<code>w` /
   `r<code>b`）；这一步同时修掉「第二趟丢 `66`」的潜在往返缺陷。
-- 留白：`bt` 族 APX EVEX/NF、`{rex2}` + `{vex}`/`{evex}` 组合；
-  `xchg` 等未标 `R2OK` 的行继续拒收。
+- 留白：`{rex2}` + `{vex}`/`{evex}` 组合；`xchg` 等未标 `R2OK`
+  的行继续拒收。`bt` 族没有 EVEX/NF 形状，见 TC-251 / ADR-0189。
 - 验证：`test_lang_asm` 13923→**14007**、`test_lang_disasm`
   10348→**10595**；矩阵 1726→**1752**（1693 条 NASM 通过、1668 逐字节
   相同、与 EXPECT 不符 0）；iced 276 例 0 mismatch；Debug/Release 各
   **284/284**、0 warning；`check_insn_tables.py` 通过。
+
+### TC-251 / ADR-0189：`bt` 族没有 EVEX/NF 形状（关闭留白）
+
+- 背景：ADR-0183 D5、ADR-0185 D5、ADR-0187 D4 与 status 曾把
+  「`bt` 族的 APX EVEX/NF 形状」列为留白/未开工，但一直没有字节依据。
+- 取证：Intel APX 规范 **355828-007US Rev 7.0** §3.1.5「List of
+  EVEX-Promoted Intel APX Instructions」是完整清单；表的 `ICLASS`
+  列没有 `BT`/`BTS`/`BTR`/`BTC`，全文对这四个词与 `0F A3`/`AB`/
+  `B3`/`BB` 的检索均 0 命中。NASM 3.02 同样拒绝 `{evex} bt`。
+- 结论：`bt` 族没有 EVEX/NF 形状；APX 支持只有 REX2（ADR-0185）。
+  本仓不改源码/数据/生成物，`{evex}`/`{nf}` 继续由 `AS266` 拒绝。
+- 测试：`test_lang_asm` 新增 5 条 `AS266` 负例与 1 条 REX2 回归；
+  矩阵新增 `tc251-*` 5 条（全部 `nasm_err`）。
+- 验证：`test_lang_asm` 14007→**14019**；矩阵 1752→**1757**（两侧
+  拒绝一致）；Debug/Release 全量 CTest 与文档门禁见交接记录。

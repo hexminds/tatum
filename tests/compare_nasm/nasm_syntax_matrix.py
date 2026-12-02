@@ -2040,6 +2040,12 @@ CASES = [
     ('tc250-width-mix', 'bits 64\nmov eax, r16w\n'),
     # `xchg` 行未标 R2OK，本仓仍拒（ADR-0188 §2 的接受面说明）。
     ('tc250-xchg', 'bits 64\nxchg r16w, ax\n'),
+    # TC-251 / ADR-0189：bt 族不在 APX EVEX-promoted 清单里，两侧都拒绝。
+    ('tc251-evex-bt', 'bits 64\n{evex} bt rax, rbx\n'),
+    ('tc251-nf-bt', 'bits 64\nbt {nf} rax, rbx\n'),
+    ('tc251-evex-bts', 'bits 64\n{evex} bts qword [rax], 3\n'),
+    ('tc251-evex-btr', 'bits 64\n{evex} btr rax, rbx\n'),
+    ('tc251-evex-btc', 'bits 64\n{evex} btc rax, rbx\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -2131,6 +2137,12 @@ EXPECT = {
     'tc250-addr16': 'nasm_err',
     'tc250-width-mix': 'nasm_err',
     'tc250-xchg': 'gap:xchg-not-r2ok',
+    # TC-251 / ADR-0189：bt 族没有 EVEX/NF 形状。
+    'tc251-evex-bt': 'nasm_err',
+    'tc251-nf-bt': 'nasm_err',
+    'tc251-evex-bts': 'nasm_err',
+    'tc251-evex-btr': 'nasm_err',
+    'tc251-evex-btc': 'nasm_err',
     # TC-236 / ADR-0175：三操作数 ND 的四个负例 NASM 也全拒（目的非寄存器、
     # 宽度混档、操作数过多），两侧都报错，登记 nasm_err 而非 gap。
     'tc236-nd-mem-dest': 'nasm_err',

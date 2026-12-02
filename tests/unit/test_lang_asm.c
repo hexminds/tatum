@@ -22058,6 +22058,25 @@ static void run_tests(void) {
         asm_fail("mov ax, r16b\n");
     }
 
+    /* ---------------- TC-251 / ADR-0189：bt 族没有 EVEX/NF 形状 ----------------
+     * APX 规范 355828-007US Rev 7.0 §3.1.5 的提升清单不含 BT/BTS/BTR/BTC；
+     * {evex}/{nf} 由 AS266 拒绝，REX2 仍是唯一 APX 路径。 */
+    {
+        const unsigned char bt_rex2[] = {0xD5, 0x88, 0xA3, 0xD8};
+
+        asm_fail_msg("{evex} bt rax, rbx\n",
+                     "requires an EVEX-encoded form of 'bt'");
+        asm_fail_msg("bt {nf} rax, rbx\n",
+                     "requires an EVEX-encoded form of 'bt'");
+        asm_fail_msg("{nf} btc rax, rbx\n",
+                     "requires an EVEX-encoded form of 'btc'");
+        asm_fail_msg("{evex} bts qword [rax], 3\n",
+                     "requires an EVEX-encoded form of 'bts'");
+        asm_fail_msg("{evex} btr rax, rbx\n",
+                     "requires an EVEX-encoded form of 'btr'");
+        asm_ok("{rex2} bt rax, rbx\n", bt_rex2, sizeof bt_rex2);
+    }
+
     /* ---------------- TC-240 / ADR-0178：arith 其余成员的 APX 形式 ---------------- */
     {
         /* NASM 3.02 -f bin 实测（ADR-0178 §2）：or/and/sub/xor/adc/sbb 各 30 个
