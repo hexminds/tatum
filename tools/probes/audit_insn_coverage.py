@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -274,10 +275,19 @@ def _run_audit(args: argparse.Namespace) -> str:
     if not Path(tatum).is_file():
         raise SystemExit(f"tatum not found: {tatum}")
 
+    # 手册定位：--pdf > $NASMDOC_PDF > NASM 同目录的 nasmdoc.pdf > 当前目录。
+    # 不写死本机绝对路径；Windows 版 NASM 安装包把手册与 nasm.exe 放在一起。
+    env_pdf = os.environ.get("NASMDOC_PDF")
+    beside_nasm = Path(nasm).resolve().parent / "nasmdoc.pdf"
+    pdf = Path(args.pdf) if args.pdf else Path(
+        env_pdf or (beside_nasm if beside_nasm.is_file() else "nasmdoc.pdf"))
+    if not pdf.is_file():
+        raise SystemExit(f"manual PDF not found: {pdf}; pass --pdf or set NASMDOC_PDF")
+
     with tempfile.TemporaryDirectory(prefix="tatum-cov-") as td:
         tmp = Path(td)
         txt = tmp / "nasmdoc.txt"
-        subprocess.run([pdftotext, "-layout", str(args.pdf), str(txt)], check=True,
+        subprocess.run([pdftotext, "-layout", str(pdf), str(txt)], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         entries = extract_appendix_f(txt.read_text(encoding="utf-8", errors="replace"))
         if not entries:
@@ -299,15 +309,15 @@ def _run_audit(args: argparse.Namespace) -> str:
     for key in groups:
         groups[key].sort(key=lambda item: item[0])
     ver = subprocess.run([str(nasm), "-v"], capture_output=True, text=True).stdout.strip()
-    source = f"{Path(args.pdf).name}（{ver}）"
+    source = f"{pdf.name}（{ver}）"
     return render_report(entries, groups, source)
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--self-test", action="store_true", help="run pure-function assertions")
-    ap.add_argument("--pdf", default="C:/Users/marcv/AppData/Local/Programs/NASM/nasmdoc.pdf",
-                    help="NASM 3.02 manual PDF")
+    ap.add_argument("--pdf", help="NASM 3.02 manual PDF "
+                    "(default: $NASMDOC_PDF, else nasmdoc.pdf beside nasm)")
     ap.add_argument("--pdftotext", help="pdftotext executable (default: PATH)")
     ap.add_argument("--nasm", help="NASM 3.02 executable (default: PATH)")
     ap.add_argument("--tatum", default="build/bin/Release/tatum.exe",

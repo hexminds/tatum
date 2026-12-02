@@ -40,6 +40,7 @@ D5 公认默认赋属性，与 NASM 默认属性一致），不写注释（`//` 
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -50,9 +51,14 @@ from collections import Counter
 HERE = os.path.dirname(os.path.abspath(__file__))
 TATUM = os.environ.get("TATUM_EXE") or os.path.join(
     HERE, "..", "..", "build", "bin", "Debug", "tatum.exe")
-NASM = os.environ.get("NASM_EXE") or (
-    "C:/Users/marcv/github/netwide-assembler/nasm/build/Release/nasm.exe")
-READELF = "C:/Users/marcv/Tools/msys64/usr/bin/readelf.exe"
+# 外部工具：优先环境变量，其次 PATH，最后按家目录下的常见检出位置兜底。
+# 路径一律不写死用户名，换机器只需设 NASM_EXE / READELF。
+NASM = (os.environ.get("NASM_EXE") or shutil.which("nasm")
+        or os.path.join(os.path.expanduser("~"), "github", "netwide-assembler",
+                        "nasm", "build", "Release", "nasm.exe"))
+READELF = (os.environ.get("READELF") or shutil.which("readelf")
+           or os.path.join(os.path.expanduser("~"), "Tools", "msys64", "usr",
+                           "bin", "readelf.exe"))
 
 
 def norm(lines):

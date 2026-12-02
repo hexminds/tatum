@@ -19,7 +19,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 BOCHS_CANDIDATES = [
     r"C:\Program Files\Bochs-3.1\bochs.exe",
-    r"C:\Users\marcv\src\bochs-3.1\bochs.exe",
+    # 源码树里直接编译的 bochs 通常落在 ~/src 下；不写死用户名。
+    str(Path.home() / "src" / "bochs-3.1" / "bochs.exe"),
 ]
 
 
