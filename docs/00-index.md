@@ -1,7 +1,7 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.43
+version: 0.44
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -40,8 +40,9 @@ source_of_truth: true
 
 | 文件 | 内容 | 状态 | 单一事实源 |
 | --- | --- | --- | --- |
-| [`development-status.md`](./development-status.md) | 当前状态快照：阶段、最近完成、下一步、未完成事项、关键数字 | Accepted | **是（当前状态）** |
+| [`development-status.md`](./development-status.md) | 当前状态快照：阶段、现状要点、最近 5 条、下一步、未收口遗留、关键数字（≤ 20 KB，唯一必读全文） | Accepted | **是（当前状态）** |
 | [`development-log.md`](./development-log.md) | 完整开发编年（append-only，含每批提交、验证结果与遗留） | Accepted | **是（历史事实）** |
+| [`context-map.md`](./context-map.md) | 上下文定位图：文档章节 → 起始行 → 约体量，用于按需读取（由 `tools/gen_context_map.py` 生成） | Accepted | 否（导航） |
 | [`testing.md`](./testing.md) | 测试策略、目录组织、验证矩阵、外部核对工具与报告格式 | Accepted | **是（测试策略）** |
 | [`roles.md`](./roles.md) | 项目内部读者/贡献者角色：职责、决策权、阅读路径与角色代号 | Accepted | **是（角色与职责）** |
 | [`community.md`](./community.md) | 社区平台、讨论分类、参与规则、决策路径与官方渠道（GitHub only） | Accepted | **是（社区规则）** |
@@ -175,7 +176,7 @@ source_of_truth: true
 
 | 你是 | 按顺序读 |
 | --- | --- |
-| **AI 新会话（任何任务）** | [`AGENTS.md`](../AGENTS.md) → 本文件 → [`development-status.md`](./development-status.md) → `.ai/sessions/` 最新一份 → [`process/ai-workflow.md`](process/ai-workflow.md) §3 上下文加载矩阵 → 任务相关文档 |
+| **AI 新会话（任何任务）** | [`AGENTS.md`](../AGENTS.md) → [`development-status.md`](./development-status.md) **全文** → `.ai/sessions/INDEX.md` 与最新一份 → [`context-map.md`](./context-map.md) 定位 → 任务相关章节（[`process/ai-workflow.md`](process/ai-workflow.md) §3） |
 | 新贡献者（首次参与） | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`development-status.md`](./development-status.md) → 第一张任务卡 |
 | 新加入的开发者 | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`01-charter.md`](./01-charter.md) → [`02-glossary.md`](./02-glossary.md) → [`03-requirements.md`](./03-requirements.md) → [`05-high-level-design.md`](./05-high-level-design.md) → [`process/ai-workflow.md`](process/ai-workflow.md) |
 | 测试人员 | [`roles.md`](./roles.md) → [`testing.md`](./testing.md) → [`test-cases.md`](./test-cases.md) → [`03-requirements.md`](./03-requirements.md) → [`07-traceability.md`](./07-traceability.md) → 涉及指令时读 [`guide-add-instruction.md`](./guide-add-instruction.md) |

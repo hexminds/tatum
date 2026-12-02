@@ -1,10 +1,10 @@
 ---
 title: 会话交接协议
 doc_id: PROCESS-SESSION-HANDOFF
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 source_of_truth: true
 ---
 
@@ -121,6 +121,8 @@ status: Complete | Partial | Blocked
 
 ## 6. 保留策略
 
-- 最近 30 天全部保留。
-- 更早的：保留每个阶段（P8、P9…）的最后一份，其余可归档。
-- 含「偏离项」或「临时决定」的记录不删除，直到对应 ADR 或回滚完成。
+- **只归档，不删除**：`git rm` / 物理删除任何交接记录都属违规（`AGENTS.md` §8「删除文档」）。
+- **按月归档**：跨月后把上月记录移到 `.ai/sessions/archive/<YYYY-MM>/`。2026-11 及更早已在 `archive/2026-11/`。
+- **索引**：`.ai/sessions/INDEX.md` 是唯一检索入口（日期 / 会话 / 主体 / 位置），新记录写完后补一行。
+- **含「偏离项」或「临时决定」的记录永久保留**，归档也不改变其可被引用性（`tests/check_docs.py` 递归校验 SESSION 引用）。
+- **单份体积**：≤ 8 KB（`tools/check_context_budget.py` 门禁，2026-12-02 起生效）。超出说明该把细节写进 `development-log.md`，交接只留结论与指针。

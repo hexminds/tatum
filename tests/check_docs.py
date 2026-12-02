@@ -157,11 +157,22 @@ def check_links(path: Path, root: Path) -> tuple[int, list[str]]:
             continue
         checked += 1
         resolved = (path.parent / cleaned).resolve()
-        if not resolved.exists():
+        if not resolved.exists() and not archived_session(root, cleaned):
             errors.append(
                 f"{path.relative_to(root)}: 链接目标不存在：{target}"
             )
     return checked, errors
+
+
+def archived_session(root: Path, cleaned: str) -> bool:
+    """交接记录按月归档后，旧路径链接仍按文件名解析到 archive/（TC-238）。"""
+    name = Path(cleaned).name
+    if not name.startswith("SESSION-"):
+        return False
+    archive = root / ".ai" / "sessions" / "archive"
+    if not archive.is_dir():
+        return False
+    return any(archive.rglob(name))
 
 
 def check_adr(root: Path, docs: dict[Path, dict[str, str]]) -> tuple[int, list[str]]:
@@ -245,7 +256,8 @@ def defined_ids(root: Path) -> dict[str, set[str]]:
 
     sessions = root / ".ai" / "sessions"
     if sessions.is_dir():
-        for path in sessions.glob("SESSION-*.md"):
+        # 递归：按月归档到 archive/<YYYY-MM>/ 的交接记录仍是合法的引用目标（TC-238）。
+        for path in sessions.rglob("SESSION-*.md"):
             defined["SESSION"].add(path.stem)
 
     risks = root / "docs" / "plan" / "risks.md"
