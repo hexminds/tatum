@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.316
+version: 0.317
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -5514,3 +5514,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 脱敏：`git grep marcv` 命中已跟踪文件 30 处 / 16 个文件，按用户选定的「活文档 + 代码」范围改 12 处。脚本 3 个——`run_bochs.py` 改 `Path.home()`、`check_elf64_cross.py` 走 `NASM_EXE`/`READELF` → `which` → 家目录三级兜底、`audit_insn_coverage.py` 的 `--pdf` 改 `$NASMDOC_PDF` → NASM 同目录 → cwd 并补缺失报错；活文档 4 份——`design-insn-tables`、`design-object-files`、`development-status`、`guide-add-instruction` 统一 `~/...`，shell 例用 `$HOME`（双引号内 `~` 不展开）。规则落 `sources.md` §1 第 5 条。留 18 处在追加型台账与冻结快照不追改；`.superpowers/sdd/`、`.workbuddy/`、`build-*/` 的命中未跟踪，不入库。
 - 验证：`check_docs`（241 docs / 928 links / 4739 id refs）、`check_doc_links`、`check_doc_cpu_names`（213 names）、`doc_version --check`（6 份已升版）、`gen_test_docs --check` 全绿；三脚本 `py_compile`、`audit --self-test`、`run_bochs --help` 通过。本机 PATH 上的 NASM 同目录自带 `nasmdoc.pdf`，`--pdf` 的解析结果与改动前一致，报告 source 串不变，`--check` 对拍不受影响。纯文档与脚本，未重跑构建与 ctest。
 - 版本：`reference/sources.md` 0.10→0.12、`comparison/README.md` 0.10→0.11、`design-insn-tables.md` 0.101→0.102、`design-object-files.md` 0.17→0.18、`development-status.md` 2.133→2.134、`guide-add-instruction.md` 0.25→0.26、`development-log.md` 0.315→0.316。
+
+## 2026-12-02 修 BUG-049：APX map4 四形式补 `NM`（TC-234）
+
+- 缺陷由 Intel XED 交叉核对发现（S-09）：`push2 rax{k5}, rbx` 被接受并编出 `62 f4 7c 1d ff f3`，同字节还被反汇编回读成 `push2 rax{k5}, rbx`，而 NASM 3.02 报 `mask not permitted on this operand`；`62 f4 7c 1c ff f3`（`aaa = 4`，实为 NF=1）同样被认成 `{k4}`。
+- 根因：APX 把 EVEX 的 `aaa` 重解释成「低两位必须为 0、bit2 是 NF」，与 AVX-512 掩码同字段不同语义（XED `EVAPX()` 的 `MASK=0 / MASK=4`）。四条数据行只标了 `B1`/`LIG`、漏 `NM`，而 `nomask` 是**逐行声明**的，不从 kind 继承。
+- 修法是纯数据：`tools/insns.dat` 四行加 `NM`，生成物重跑后只有四个 `.nomask` 从 0 变 1；编码器（`AS213`）与反汇编（`aaa != 0` 即拒）的消费点早已存在，零改动。副作用是 `aaa = 4` 今后按不可解码退回 `db`——尚未建模 NF，拒绝比静默当掩码正确，将来做 NF 时须改成「低两位为 0、bit2 允许」的专门校验。
+- 同批修掉测试脚手架的漏判：`nasm_syntax_matrix.py` 的 `classify()` 在 `nasm_err` 分支只看了 NASM 的返回码，tatum 照编也判通过。现改为「nasm 拒绝且 tatum 也拒绝」，否则报 `nasm_err(tatum 照编)`。既有 20 条 `nasm_err` 用例全部仍通过（它们本来就两侧都拒）。
+- 测试：`test_lang_asm` 加五个掩码负例（`{k5}`、`{k5}{z}`、`push2p {k1}`、`pop2 {k3}`、`pop2p {k1}`）；`test_lang_disasm` 加三条 `aaa != 0` 的 `db` 退化——这里只喂到操作码五个字节，因为形式未命中时回退只吃「前缀 + 操作码」，ModRM 的长度要靠形式才定得下来；矩阵加 `tc234-push2-mask`、`tc234-push2-mask-z`、`tc234-pop2-mask` 三条并登记 `nasm_err`。
+- 验证：红阶段五个写法 tatum 全部接受（`62 f4 7c 1d`、`62 f4 7c 9d`、`62 f4 7c 1b`、`62 f4 fc 19` 两条）、NASM 全部拒绝；绿阶段全部 `AS213`，合法七条字节不变，三条非法 `aaa` 字节退回 `db`；`test_lang_asm` 12981→**12991**、`test_lang_disasm` 8090→**8099**，矩阵 1340→**1343**（1316 `same`、1320 条 NASM 通过、不符 0）；`check_insn_tables.py` 通过、审计 1268/10/599 与 `--check` 逐字节一致；形式 3531 / 助记符 1713 / 能力键 103 / 诊断码 505 / 调用点 881 均不变；Debug/Release 各 **284/284**、0 warning。
+- 版本：`development-status.md` 2.134→2.135、`development-log.md` 0.316→0.317。

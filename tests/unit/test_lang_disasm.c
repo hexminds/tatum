@@ -1387,6 +1387,12 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F4 FC 18 FF F3", "push2p rax, rbx", false},
         {64, "62 F4 7C 18 8F C3", "pop2 rax, rbx", false},
         {64, "62 F4 FC 18 8F C3", "pop2p rax, rbx", false},
+    /* TC-234 / BUG-049：APX 的 EVEX.aaa[1:0] 必须为 0（aaa[2] 是 NF，不是
+     * 掩码）。aaa != 0 的字节不再认成 push2/pop2。这里只喂到操作码——没有
+     * 形式命中时回退只吃「前缀 + 操作码」，ModRM 的长度要靠形式才定得下来。 */
+        {64, "62 F4 7C 1D FF", "db 0x62, 0xF4, 0x7C, 0x1D, 0xFF", true},
+        {64, "62 F4 7C 1C FF", "db 0x62, 0xF4, 0x7C, 0x1C, 0xFF", true},
+        {64, "62 F4 7C 1B 8F", "db 0x62, 0xF4, 0x7C, 0x1B, 0x8F", true},
     /* TC-231 / ADR-0171：REX2 两条，payload 08/09 + 50/58 基操作码。 */
         {64, "D5 08 50", "pushp rax", false},
         {64, "D5 08 53", "pushp rbx", false},

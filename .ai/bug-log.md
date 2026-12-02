@@ -1314,23 +1314,33 @@
   反汇编判定见 `src/lang_disasm.c:1812`）。四条 APX 行只标了 `B1`/`LIG`，
   漏了 `NM`。而 APX 的 `EVEX.aaa` 与 AVX-512 同字段不同语义：低两位必须为 0，
   bit2 是 NF（XED `EVAPX()` 的 `MASK=0 / MASK=4` 之外一律 error）。
-- **修复（待实施）**：四条行加 `NM`（纯数据改动，编码器与反汇编零改动）：
+- **修复（2026-12-02T08:20 已实施，TC-234）**：四条行加 `NM`（纯数据改动，
+  编码器与反汇编零改动）：
 
   ```text
   push2    r64,r64  EVEX.LIG.NDD.B1.NM.NP.M4:FF/6    apx
-  push2p   r64,r64  EVEX.LIG.NDD.B1.NM.W.NP.M4:FF/6  apx
+  push2p   r64,r64  EVEX.LIG.NDD.B1.W.NM.NP.M4:FF/6  apx
   pop2     r64,r64  EVEX.LIG.NDD.B1.NM.NP.M4:8F/0    apx
-  pop2p    r64,r64  EVEX.LIG.NDD.B1.NM.W.NP.M4:8F/0  apx
+  pop2p    r64,r64  EVEX.LIG.NDD.B1.W.NM.NP.M4:8F/0  apx
   ```
 
   副作用：`aaa=4`（NF=1）今后按不可解码退回 db。本项目尚未建模 NF，拒绝
   比静默当掩码正确；将来做 NF 时须改成「低两位为 0、bit2 允许」的专门校验。
-- **验证（待补）**：矩阵负例 `push2 rax{k5}, rbx`（NASM 侧拒绝、本项目须报
-  同等错误）；反汇编负例三条字节；`test_lang_asm`/`test_lang_disasm` 各一条；
-  生成物 `--check`、四判据与审计不退化。
+- **验证（已补）**：五个掩码写法（`{k5}`、`{k5}{z}`、`push2p {k1}`、
+  `pop2 {k3}`、`pop2p {k1}`）改前 tatum 全部接受并编出 `62 f4 7c 1d` 一类
+  字节、改后全部 `AS213`；反汇编三条 `aaa != 0` 的字节退回 `db`；
+  `test_lang_asm` 12981→**12991**、`test_lang_disasm` 8090→**8099**；
+  矩阵 1340→**1343**（新增三条 `tc234-*` 登记 `nasm_err`，不符 0）；
+  `check_insn_tables`、审计 `--check`、Debug/Release **284/284** 全绿，0 warning。
+  同批修掉 `nasm_syntax_matrix.py` 的 `classify()`：`nasm_err` 此前只判 NASM
+  一侧拒绝，tatum 照编也判通过——这正是本缺陷能长期漏检的原因之一。
 - **教训**：
   1. 「同字段不同语义」不能靠默认不校验兜底。EVEX 的 `aaa`/`b` 在 APX 下
      变成 NF/ND，AVX-512 的掩码与广播在此空间全部不成立；新增编码空间时
      要专门问一句「哪些既有装饰符在这里不成立」。
   2. 数据行的拒绝能力是**逐行声明**的（`NM`），不是按 kind 继承的。加 APX
      形式时照抄 `B1`/`LIG` 而漏 `NM`，得到的是「能编但编错语义」。
+  3. **负例用例存在 ≠ 负例有效**。`nasm_syntax_matrix.py` 的 `classify()` 在
+     `nasm_err` 分支只看了 NASM 的返回码，tatum 照编也算通过；本缺陷因此
+     连「补一条负例」都拦不住。判据必须两侧都验，测试脚手架本身也要按它
+     自述的语义审一遍。

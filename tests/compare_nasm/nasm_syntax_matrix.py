@@ -1586,11 +1586,21 @@ CASES = [
     ('tc233-movsx-r8w-r9w', 'bits 64\nmovsx r8w, r9w\n'),
     ('tc233-movsx-bits16', 'bits 16\nmovsx ax, bx\n'),
     ('tc233-movsx-bits32', 'bits 32\nmovzx ax, bx\n'),
+    # TC-234 / BUG-049：APX 的 EVEX.aaa[1:0] 必须为 0（aaa[2] 是 NF，不是
+    # 掩码），四条 map4 形式都拒掩码；NASM 报 mask not permitted on this operand。
+    ('tc234-push2-mask', 'bits 64\npush2 rax{k5}, rbx\n'),
+    ('tc234-push2-mask-z', 'bits 64\npush2 rax{k5}{z}, rbx\n'),
+    ('tc234-pop2-mask', 'bits 64\npop2 rax{k3}, rbx\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
 EXPECT = {
     'colon-equals': 'nasm_err',
+    # TC-234 / BUG-049：APX map4 的 EVEX.aaa 低两位必须为 0、bit2 是 NF 而非
+    # 掩码，NASM 与 tatum 都拒 {k}/{z}。
+    'tc234-push2-mask': 'nasm_err',
+    'tc234-push2-mask-z': 'nasm_err',
+    'tc234-pop2-mask': 'nasm_err',
     # TC-189 / ADR-0133：NASM 3.02 对 AVX512-FP16 标量与 16 位广播使用
     # 4 字节元组刻度（SDM 为 2），disp8 压缩结果不同，见 BUG-039。
     'avx10-vaddph-bcst-disp2':
@@ -1643,7 +1653,10 @@ def run(cmd, cwd):
 def classify(want, rc_n, rc_t, same):
     """实际类别（与 EXPECT 同构）。"""
     if rc_n != 0:
-        return 'nasm_err'
+        # `nasm_err` 的语义是「两侧都必须拒绝」（见模块 docstring）。只看
+        # NASM 一侧会把「NASM 拒、tatum 照编」判成通过——BUG-049 正是这样
+        # 漏掉的：缺负例，且就算补了负例也判不红。
+        return 'nasm_err' if rc_t != 0 else 'nasm_err(tatum 照编)'
     if rc_t != 0:
         return 'tatum_err'
     return 'same' if same else 'bytes_diff'

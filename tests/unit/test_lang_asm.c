@@ -20916,6 +20916,13 @@ static void run_tests(void) {
         asm_fail("push2 eax, ebx\n");
         asm_fail("push2 ax, bx\n");
         asm_fail("bits 32\npush2 rax, rbx\n");
+        /* BUG-049 / TC-234：APX 的 EVEX.aaa[1:0] 必须为 0、aaa[2] 是 NF 而
+         * 不是掩码，四个形式都不收 {k}/{z}（NASM 报 mask not permitted）。 */
+        asm_fail("push2 rax{k5}, rbx\n");
+        asm_fail("push2 rax{k5}{z}, rbx\n");
+        asm_fail("push2p rax{k1}, rbx\n");
+        asm_fail("pop2 rax{k3}, rbx\n");
+        asm_fail("pop2p rax{k1}, rbx\n");
     }
 
     /* ---------------- TC-231 / ADR-0171：APX REX2 pushp/popp 两条 ---------------- */

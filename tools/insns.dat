@@ -4299,9 +4299,11 @@ axor             m64,r64           SSE.W.F3.0F38:FC/s      rao-int
 # ModRM.rm=次操作数；FF /6 与 8F /0 是固定组；W 位区分 p 后缀；
 # B1：P2.b 恒为 1（不是广播/舍入，NASM 实测 P2=18）；LIG：GPR 操作数不
 # 推导向量宽度，避免 EVEX LL<2 误触发 AVX512VL 门控。
-push2            r64,r64           EVEX.LIG.NDD.B1.NP.M4:FF/6    apx
-push2p           r64,r64           EVEX.LIG.NDD.B1.W.NP.M4:FF/6  apx
-pop2             r64,r64           EVEX.LIG.NDD.B1.NP.M4:8F/0    apx
-pop2p            r64,r64           EVEX.LIG.NDD.B1.W.NP.M4:8F/0  apx
+# NM（TC-234 / BUG-049）：APX 的 EVEX.aaa[1:0] 必须为 0、aaa[2] 是 NF 而
+# 不是掩码，故四条都禁掩码与广播装饰符（NASM 报 mask not permitted）。
+push2            r64,r64           EVEX.LIG.NDD.B1.NM.NP.M4:FF/6    apx
+push2p           r64,r64           EVEX.LIG.NDD.B1.W.NM.NP.M4:FF/6  apx
+pop2             r64,r64           EVEX.LIG.NDD.B1.NM.NP.M4:8F/0    apx
+pop2p            r64,r64           EVEX.LIG.NDD.B1.W.NM.NP.M4:8F/0  apx
 pushp            r64               REX2.50/r                 apx
 popp             r64               REX2.58/r                 apx
