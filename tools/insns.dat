@@ -106,12 +106,15 @@
 #             加 .R0（如 tilerelease 的 /n.R0）时仍补发固定 ModRM 0xC0。
 #     +ib     末尾追加一个 imm8 操作数的字节；+ib2 追加两个（按
 #             操作数书写顺序，SSE4a 的 EXTRQ/INSERTQ 使用）。
+#     EVEX 另可写 +ibs/+iz（ADR-0176）：+ibs 写 1 字节，只在
+#     「imm8 符号扩展到操作数宽度能还原」时被选中；+iz 按操作数
+#     宽度写 2/4 字节。两者都要求 /N 且末位类型词写 imm。
 #   XOP.[flag.]*<pp>.(M8|M9|M10):<操作码>(/r|/N)[+ib|+ib2|+id]
 #     AMD XOP（0x8F 前缀，ADR-0153）：flag/pp/W/L 与 VEX 同义，map 取
 #     第二字节低 5 位的 8/9/10；本族没有 /s 与 /n，目的恒在寄存器侧。
 #     +id 末尾追加一个 32 位（4 字节）立即数，只用于 TBM bextr；对应
 #     尾随操作数的类型词写 imm32（ADR-0157）。
-#   EVEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s)[+ib|+ib2][.TN]
+#   EVEX.[flag.]*<pp>.<map>:<操作码>(/r|/N|/s)[+ib|+ib2|+ibs|+iz][.TN]
 #     AVX-512 形式（4 字节 62 前缀）。flag：NDS/NDD/W/L0/L1 与
 #     VEX 相同，另加 L2（强制 512 位，LL=10）、LIG（LL 被硬件忽略
 #     的标量形式，编码时 LL 恒为 0，且不受 AVX-512VL 门控——标量
@@ -1996,6 +1999,20 @@ add         gpr8,m8,r8         EVEX.LIG.NDM.NFOK.NOOPT.NM.NP.M4:00/r     apx
 add         gpr16,m16,r16      EVEX.LIG.NDM.NFOK.NOOPT.NM.66.M4:01/r     apx
 add         gpr32,m32,r32      EVEX.LIG.NDM.NFOK.NOOPT.NM.NP.M4:01/r     apx
 add         gpr64,m64,r64      EVEX.LIG.NDM.NFOK.NOOPT.NM.W.NP.M4:01/r   apx
+add         r8/m8!,imm8          EVEX.LIG.NFOK.SEL.NM.NP.M4:80/0+ib        apx
+add         r16/m16!,imm         EVEX.LIG.NFOK.SEL.NM.66.M4:83/0+ibs      apx
+add         r32/m32!,imm         EVEX.LIG.NFOK.SEL.NM.NP.M4:83/0+ibs      apx
+add         r64/m64!,imm         EVEX.LIG.NFOK.SEL.NM.W.NP.M4:83/0+ibs    apx
+add         r16/m16!,imm         EVEX.LIG.NFOK.SEL.NM.66.M4:81/0+iz       apx
+add         r32/m32!,imm         EVEX.LIG.NFOK.SEL.NM.NP.M4:81/0+iz       apx
+add         r64/m64!,imm         EVEX.LIG.NFOK.SEL.NM.W.NP.M4:81/0+iz     apx
+add         gpr8,r8/m8,imm8      EVEX.LIG.NDD.NFOK.NOOPT.NM.NP.M4:80/0+ib    apx
+add         gpr16,r16/m16,imm    EVEX.LIG.NDD.NFOK.NOOPT.NM.66.M4:83/0+ibs  apx
+add         gpr32,r32/m32,imm    EVEX.LIG.NDD.NFOK.NOOPT.NM.NP.M4:83/0+ibs  apx
+add         gpr64,r64/m64,imm    EVEX.LIG.NDD.NFOK.NOOPT.NM.W.NP.M4:83/0+ibs apx
+add         gpr16,r16/m16,imm    EVEX.LIG.NDD.NFOK.NOOPT.NM.66.M4:81/0+iz   apx
+add         gpr32,r32/m32,imm    EVEX.LIG.NDD.NFOK.NOOPT.NM.NP.M4:81/0+iz   apx
+add         gpr64,r64/m64,imm    EVEX.LIG.NDD.NFOK.NOOPT.NM.W.NP.M4:81/0+iz apx
 
 $group arith {or:08, adc:10, sbb:18, and:20, sub:28, xor:30, cmp:38}
 # 累加器立即数短形式（G3）：04/05+…+3C/3D 比 80/81 的 ModRM 形式少

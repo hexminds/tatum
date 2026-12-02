@@ -6282,7 +6282,7 @@ static int match_gpr_desc(const Operand *op, const InsnOpDesc *d, int *gw) {
             return MATCH_KIND;
         }
         if (op->width == 0) {
-            if (d->flags & OPF_FIXED_SRC) {
+            if ((d->flags & OPF_MEM_REQ) || (d->flags & OPF_FIXED_SRC)) {
                 return MATCH_NEED_SIZE;
             }
             /* 宽度由形式唯一确定的类型词（`r8/m8`）：把声明的宽度补进
@@ -6610,6 +6610,7 @@ static bool emit_x87_form(Asm *a, SBuf *b, const InsnForm *f,
  * ibs=符号扩展 imm8 短形式；n1=隐式 1，操作数写 1 但不发射立即数字节
  * （8086 的 D0/D1 移位，见 ADR-0010）。 */
 #define IMM_IBS 3
+#define IMM_IZ  7
 #define IMM_N1  9
 /* 零扩展的 32 位立即数（ADR-0032 D1）：4 字节、不做符号扩展、不发
  * REX.W。只有 `mov gpr64,imm` 的 `B8+r id` 用它——写 32 位目的寄存器，
@@ -7298,20 +7299,55 @@ static bool form_is_vsib(const InsnForm *f) {
 
 /* 发射形式末尾的立即数操作数：`+ib` 一个 imm8、`+ib2` 两个 imm8
  * （SSE4a 的 EXTRQ/INSERTQ 连续两个立即数）、`+id` 一个 imm32（XOP
- * 的 TBM bextr）。宽度取 f->ibw；多个立即数按操作数书写顺序发出。 */
+ * 的 TBM bextr）。宽度取 f->ibw；多个立即数按操作数书写顺序发出。
+ * kind=6 的 APX 算术立即数（ADR-0176）用 f->imm 区分语义：`ibs` 写
+ * 1 字节并要求符号扩展可还原；`iz` 按操作数宽度写 2/4 字节。 */
 static bool emit_trailing_imm(Asm *a, const InsnForm *f, OperandList *ol,
-                              SBuf *b, const char *mn, int line, int col) {
+                              int gw, SBuf *b, const char *mn, int line,
+                              int col) {
     int first = (int)f->nops - (int)f->ib;
     int w = f->ibw ? (int)f->ibw : 1;
     for (int i = 0; i < (int)f->ib; i++) {
-        int64_t imm;
-        if (w == 4) {
-            if (!xop_imm32_operand(a, &ol->ops[first + i], mn, line, col,
-                                   &imm)) {
+        int64_t         imm;
+        const Operand *op = &ol->ops[first + i];
+        if (f->imm == IMM_IBS) {
+            if (!eval_maybe_symbol(a, op->imm, &imm, REF_ACC_ADDR)) {
                 return false;
             }
-        } else if (!sse_imm8_operand(a, &ol->ops[first + i], line, col,
-                                     &imm)) {
+            if (!imm8_ext_fits(imm, imm_target_width(a, gw))) {
+                diag_error_c_at("AS023", a->file, op->line, op->col,
+                                "value %" PRId64 " out of range for %s", imm,
+                                mn);
+                return false;
+            }
+            put8(b, (unsigned)imm);
+            continue;
+        }
+        if (f->imm == IMM_IZ) {
+            int bytes = imm_target_width(a, gw) == 2 ? 2 : 4;
+            if (!eval_maybe_symbol(a, op->imm, &imm, REF_ACC_ADDR)) {
+                return false;
+            }
+            if (gw == 8 && (int64_t)(int32_t)imm != imm) {
+                diag_error_c_at("AS200", a->file, op->line, op->col,
+                                "value %" PRId64 " out of range for '%s': a "
+                                "64-bit operand takes a sign-extended 32-bit "
+                                "immediate",
+                                imm, mn);
+                return false;
+            }
+            if (!check_value(a, imm, bytes == 2 ? 16 : 32, false, op->line,
+                             op->col, mn)) {
+                return false;
+            }
+            put_le(b, (uint64_t)imm, (unsigned)bytes);
+            continue;
+        }
+        if (w == 4) {
+            if (!xop_imm32_operand(a, op, mn, line, col, &imm)) {
+                return false;
+            }
+        } else if (!sse_imm8_operand(a, op, line, col, &imm)) {
             return false;
         }
         put_le(b, (uint64_t)imm, w);
@@ -7762,7 +7798,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                                d->mn, line, col)) {
             return false;
         }
-        return emit_trailing_imm(a, f, ol, b, d->mn, line, col);
+        return emit_trailing_imm(a, f, ol, gw, b, d->mn, line, col);
     }
 
     if (f->kind == 6) {
@@ -7967,7 +8003,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                 return false;
             }
         }
-        return emit_trailing_imm(a, f, ol, b, d->mn, line, col);
+        return emit_trailing_imm(a, f, ol, gw, b, d->mn, line, col);
     }
 
     if (!emit_vex_modrm(a, b, f->map, f->pp, f->w != 0, l, vvvv, reg_field,
@@ -7993,7 +8029,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         put8(b, (unsigned)(code << 4));
         return true;
     }
-    return emit_trailing_imm(a, f, ol, b, d->mn, line, col);
+    return emit_trailing_imm(a, f, ol, gw, b, d->mn, line, col);
 }
 
 static void report_match_error(Asm *a, const InsnDef *d,
@@ -8058,9 +8094,9 @@ static bool ol_uses_high_vec(const OperandList *ol) {
 
 static int insn_imm_selectable(Asm *a, const InsnForm *f,
                                const OperandList *ol, int gw, int64_t *range_v) {
-    if (f->ib) {
-        /* +ib/+ib2（imm8）与 +id（imm32）：末尾每个立即数都要满足显式
-         * 宽度的约束；宽度由 f->ibw 给出。 */
+    if (f->ib && !f->imm) {
+        /* +ib/+ib2（SSE 的尾随 imm8）：宽度由 f->ibw 给出。APX 的
+         * +ibs/+iz（f->imm != 0）走下面的 GPR 立即数判据（ADR-0176 D3）。 */
         int w = f->ibw ? (int)f->ibw : 1;
         for (int i = (int)f->nops - f->ib; i < (int)f->nops; i++) {
             const Operand *p = &ol->ops[i];
@@ -8079,6 +8115,13 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
         return IMM_SEL_OK; /* 类型匹配已保证不会发生 */
     }
     int w = imm == 8 ? gw : imm_code_width(imm);
+    if (f->kind == 6 && imm == IMM_IZ) {
+        /* APX 的 iz 随操作数宽度（ADR-0176 D5）：16 位操作数上是 2 字节，
+         * 32/64 位上是 4 字节，所以 `strict word` 只该在 16 位档成立。
+         * GPR 的 81/iz 保持原判据（其 16 位 `strict word` 缺口不在本批
+         * 范围）。 */
+        w = gw == 2 ? 2 : 4;
+    }
     if (iop->strict) {
         return w == iop->width ? IMM_SEL_OK : IMM_SEL_BLOCKED;
     }

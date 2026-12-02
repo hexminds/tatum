@@ -1916,8 +1916,15 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         }
     }
     for (int k = 0; k < n_imm; k++) {
+        /* APX 算术立即数（ADR-0176 D5）：ibs 是 1 字节；iz 的字节数随
+         * 操作数宽度——16 位（pp=66）2 字节，32/64 位 4 字节。其余尾随
+         * 立即数（SSE/XOP）沿用 1 字节。 */
+        int iw = 1;
+        if (f->imm == 7 /* iz */) {
+            iw = (f->pp == 1) ? 2 : 4;
+        }
         out_str(o, ", ");
-        if (!render_imm(c, o, 1, f)) {
+        if (!render_imm(c, o, iw, f)) {
             return false;
         }
     }

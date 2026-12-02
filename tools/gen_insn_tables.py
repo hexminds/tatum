@@ -376,6 +376,25 @@ TYPE_WORDS = {
     "m512sib": ("INSN_OP_M512SIB", "512 位内存块，强制 SIB（步长寄存器）",
                 K_VPATH, F_MEM_ONLY | F_NOSHARE | F_SIB, -1, 0, 64,
                 E_MEM, E_VEC_ANY, H_DWQ),
+    # APX 立即数目的（ADR-0176 D4）：寄存器或内存，宽度由类型词固定；
+    # 内存侧**必须**写宽度前缀（F_MEM_REQ），否则 `add {evex} [rax], 1`
+    # 会在 8/16/32/64 四行里静默挑一行。此前 F_MEM_REQ 只在向量分支生效，
+    # GPATH 分支在本批一并补上。四个词按宽度分档，服务 map4 的 80/83/81。
+    "r8/m8!":   ("INSN_OP_R8_M8_REQ",
+                 "8 位通用寄存器或 8 位内存，内存须写宽度前缀",
+                 K_GPATH, F_MEM_REQ, 1, 0, 1, E_GPR_REGMEM, E_GPR, H_BYTE),
+    "r16/m16!": ("INSN_OP_R16_M16_REQ",
+                 "16 位通用寄存器或 16 位内存，内存须写宽度前缀",
+                 K_GPATH, F_MEM_REQ, 2, 0, 2, E_GPR_REGMEM, E_GPR_REGMEM,
+                 H_WORD),
+    "r32/m32!": ("INSN_OP_R32_M32_REQ",
+                 "32 位通用寄存器或 32 位内存，内存须写宽度前缀",
+                 K_GPATH, F_MEM_REQ, 4, 0, 4, E_GPR_REGMEM, E_GPR_REGMEM,
+                 H_DWQ),
+    "r64/m64!": ("INSN_OP_R64_M64_REQ",
+                 "64 位通用寄存器或 64 位内存，内存须写宽度前缀",
+                 K_GPATH, F_MEM_REQ, 8, 0, 8, E_GPR_REGMEM, E_GPR_REGMEM,
+                 H_DWQ),
 }
 
 # VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。
@@ -477,7 +496,8 @@ ENC_XOP_RE = re.compile(
 #   表达，无需引入随 L 变化的元组词。
 ENC_EVEX_RE = re.compile(
     r"^EVEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F|M4|M5|M6):"
-    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?)?(?:\.(T1|T2|T4|T8|T16|T32|T64|TFV))?$"
+    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?|\+ibs|\+iz)?"
+    r"(?:\.(T1|T2|T4|T8|T16|T32|T64|TFV))?$"
 )
 
 # 传统（非 VEX）前缀形式：SSE.[A16|A32|A64.][W.]<强制前缀>.<映射>:<操作码>
@@ -892,14 +912,14 @@ def _type_overlaps(short, long_):
 
 def imm_short_flag(f, forms, peers):
     """该形式的长立即数是否可能被同族的 `ibs` 形式接走。"""
-    if f.kind != 4 or f.ib or f.imm not in IMM_WIDE:
+    if f.kind not in (4, 6) or f.imm not in IMM_WIDE:
         return 0
     n = len(f.ops)
     if n < 1:
         return 0
     for j in peers:
         g = forms[j]
-        if g is f or g.kind != 4 or g.ib:
+        if g is f or g.kind != f.kind:
             continue
         if g.imm != IMM_CODES["ibs"] or len(g.ops) != n:
             continue
@@ -1172,6 +1192,13 @@ def parse() -> list[Form]:
                 ext = 0xFF if rm_token == "/r" else (
                     0 if store else int(rm_token[1:]))
                 ib = ib_count(m.group(6))
+                # APX 立即数（ADR-0176 D3）：+ibs/+iz 与 GPR 行同义，用
+                # InsnForm.imm 承载「符号扩展 imm8 / 随操作数宽度的 imm」；
+                # +ib/+ib2 保持 imm=0（SSE 的尾随 imm8 路径）。
+                imm_tok = m.group(6)
+                if imm_tok in ("+ibs", "+iz"):
+                    imm = IMM_CODES[imm_tok[1:]]
+                    ib = 1
                 w = 1 if "W" in flags else 0
                 # LIG：LL 被硬件忽略的标量形式（EVEX.vaddss 等）。编码时
                 # LL 恒为 0，且不受 AVX512VL 门控（标量形式只属 AVX512F）。
@@ -1650,6 +1677,16 @@ def parse() -> list[Form]:
                 if ops[-ib:] != ["imm32"] * ib:
                     fail(lineno, "+id requires the last operand to be "
                          "'imm32'")
+            elif ib and imm in (IMM_CODES["ibs"], IMM_CODES["iz"]):
+                # APX 立即数（ADR-0176 D3）：只服务 EVEX map4 的 /N 形式，
+                # 末位写通用 'imm'（宽度由后缀与操作数宽度决定）。
+                if kind != 6:
+                    fail(lineno, "+ibs/+iz are only valid for EVEX forms")
+                if ext == 0xFF:
+                    fail(lineno, "+ibs/+iz require a /N ModRM group")
+                if ops[-ib:] != ["imm"] * ib:
+                    fail(lineno, "+ibs/+iz require the last operand to be "
+                         "'imm'")
             elif ib and ops[-ib:] != ["imm8"] * ib:
                 fail(lineno, "+ib/+ib2 require the last %s operand(s) to be "
                      "'imm8'" % ib)
@@ -1813,7 +1850,9 @@ typedef struct {
     unsigned char d16;    /* kind=4：默认操作数宽度 16（bits 16 下不发 0x66） */
     unsigned char imm;    /* kind=4：0=无、1=ib、2=ibu、3=ibs、4=iw、5=id、
                            * 6=is、7=iz（随宽度）、8=io（操作数宽度）、
-                           * 9=n1（隐式 1，不发射立即数字节） */
+                           * 9=n1（隐式 1，不发射立即数字节）。
+                           * kind=6（APX，ADR-0176）：3=ibs、7=iz，配合
+                           * ib=1 表达 map4 的尾随算术立即数；其余情况为 0 */
     unsigned char modrm;  /* kind=4：0=/n、1=/r、2=/N、3=/s、4=/o、5=/f */
     unsigned char br;     /* kind=5：1=jmp、2=jcc、3=call、4=sjmp（只有 rel8） */
     unsigned char ia;     /* kind=1/5：指令级地址尺寸 0=随模式、16/32/64=固定。

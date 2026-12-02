@@ -1424,6 +1424,25 @@ static const DecCase DEC_CASES[] = {
          * 操作码，只差 b 位）；aaa 低两位非零仍非法（NF 只吃 bit2）。 */
         {64, "62 F4 FC 08 03 D9", "{evex} add rbx, rcx", false},
         {64, "62 F4 FC 19 03", "db 0x62, 0xF4, 0xFC, 0x19, 0x03", true},
+    /* TC-237 / ADR-0176：APX add 立即数形状。两操作数 b=0 → `{evex}`；
+     * 三操作数 b=1 → 不渲染 `{evex}`。尾随立即数按 `imm` 码取宽度：
+     * ibs 1 字节，iz 在 16 位操作数上 2 字节、32/64 位 4 字节；`81`
+     * 行里放得进 imm8 的值要带 `strict`，否则重编会择优成 `83`。 */
+        {64, "62 F4 FC 08 83 C0 01", "{evex} add rax, 0x1", false},
+        {64, "62 F4 FC 0C 83 C0 01", "{nf} add rax, 0x1", false},
+        {64, "62 F4 7C 08 80 C0 01", "{evex} add al, 0x1", false},
+        {64, "62 F4 7D 08 81 C0 FF 00", "{evex} add ax, 0xff", false},
+        {64, "62 F4 FC 08 81 C0 7F 00 00 00",
+         "{evex} add rax, strict dword 0x7f", false},
+        {64, "62 F4 FC 08 83 00 01", "{evex} add qword [rax], 0x1", false},
+        {64, "62 F4 FC 18 83 C3 01", "add rax, rbx, 0x1", false},
+        {64, "62 F4 FC 1C 81 C3 34 12 00 00", "{nf} add rax, rbx, 0x1234",
+         false},
+        {64, "62 F4 7C 18 80 C3 12", "add al, bl, 0x12", false},
+        {64, "62 F4 7D 18 81 C3 34 12", "add ax, bx, 0x1234", false},
+        {64, "62 F4 7D 18 81 C3 7F 00", "add ax, bx, strict word 0x7f",
+         false},
+        {64, "62 F4 FC 18 83 03 01", "add rax, qword [rbx], 0x1", false},
     /* TC-231 / ADR-0171：REX2 两条，payload 08/09 + 50/58 基操作码。 */
         {64, "D5 08 50", "pushp rax", false},
         {64, "D5 08 53", "pushp rbx", false},

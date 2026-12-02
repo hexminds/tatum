@@ -21008,14 +21008,125 @@ static void run_tests(void) {
             asm_ok_opt("add rax, rbx, rcx\n", &nopt, nd64, sizeof nd64);
         }
 
-        /* 负例：目的恒为寄存器；三操作数宽度必须同档；立即数形状归下一批。 */
+        /* 负例：目的恒为寄存器；三操作数宽度必须同档；立即数形状见 TC-237。 */
         asm_fail("add [rax], rbx, rcx\n");
         asm_fail("add rax, rbx, ecx\n");
         asm_fail("add rax, ebx, rcx\n");
         asm_fail("add rax, rbx, rcx, rdx\n");
-        asm_fail("add rax, rbx, 1\n");
-        asm_fail("add rax, [rbx], 1\n");
         asm_fail("bits 32\nadd eax, ebx, ecx\n");
+    }
+
+    /* ---------------- TC-237 / ADR-0176：APX add 立即数形状 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（temp/probe_apx_imm.py /
+         * temp/probe_apx_imm2.py）。两操作数：b=0（P2=0x08）、vvvv 保留、
+         * reg=/0、rm=dest；三操作数：b=1（P2=0x18）、vvvv=op0、reg=/0、
+         * rm=op1。{nf} 只改 aaa bit2。 */
+        const unsigned char e_rax_ib[]   = {0x62, 0xF4, 0xFC, 0x08, 0x83, 0xC0,
+                                            0x01};
+        const unsigned char e_rax_nf[]   = {0x62, 0xF4, 0xFC, 0x0C, 0x83, 0xC0,
+                                            0x01};
+        const unsigned char e_rax_7f[]   = {0x62, 0xF4, 0xFC, 0x08, 0x83, 0xC0,
+                                            0x7F};
+        const unsigned char e_rax_80[]   = {0x62, 0xF4, 0xFC, 0x08, 0x81, 0xC0,
+                                            0x80, 0x00, 0x00, 0x00};
+        const unsigned char e_rax_neg1[] = {0x62, 0xF4, 0xFC, 0x08, 0x83, 0xC0,
+                                            0xFF};
+        const unsigned char e_ax_ff[]    = {0x62, 0xF4, 0x7D, 0x08, 0x81, 0xC0,
+                                            0xFF, 0x00};
+        const unsigned char e_ax_iz[]    = {0x62, 0xF4, 0x7D, 0x08, 0x81, 0xC0,
+                                            0x34, 0x12};
+        const unsigned char e_al_ib[]    = {0x62, 0xF4, 0x7C, 0x08, 0x80, 0xC0,
+                                            0x01};
+        const unsigned char e_m64[]      = {0x62, 0xF4, 0xFC, 0x08, 0x83, 0x00,
+                                            0x01};
+        const unsigned char e_m16[]      = {0x62, 0xF4, 0x7D, 0x08, 0x83, 0x00,
+                                            0x01};
+        const unsigned char nd_imm64[]   = {0x62, 0xF4, 0xFC, 0x18, 0x83, 0xC3,
+                                            0x01};
+        const unsigned char nd_imm64nf[] = {0x62, 0xF4, 0xFC, 0x1C, 0x83, 0xC3,
+                                            0x01};
+        const unsigned char nd_imm32[]   = {0x62, 0xF4, 0x7C, 0x18, 0x83, 0xC3,
+                                            0x01};
+        const unsigned char nd_imm16[]   = {0x62, 0xF4, 0x7D, 0x18, 0x83, 0xC3,
+                                            0x01};
+        const unsigned char nd_imm8[]    = {0x62, 0xF4, 0x7C, 0x18, 0x80, 0xC3,
+                                            0x12};
+        const unsigned char nd_iz64[]    = {0x62, 0xF4, 0xFC, 0x18, 0x81, 0xC3,
+                                            0x78, 0x56, 0x34, 0x12};
+        const unsigned char nd_iz16[]    = {0x62, 0xF4, 0x7D, 0x18, 0x81, 0xC3,
+                                            0x34, 0x12};
+        const unsigned char nd_iz16s[]   = {0x62, 0xF4, 0x7D, 0x18, 0x81, 0xC3,
+                                            0x7F, 0x00};
+        const unsigned char nd_mem[]     = {0x62, 0xF4, 0xFC, 0x18, 0x83, 0x03,
+                                            0x01};
+        const unsigned char nd_mem16[]   = {0x62, 0xF4, 0x7D, 0x18, 0x83, 0x03,
+                                            0x01};
+        const unsigned char nd_nf_iz[]   = {0x62, 0xF4, 0xFC, 0x1C, 0x81, 0xC3,
+                                            0x34, 0x12, 0x00, 0x00};
+        const unsigned char nd_neg1[]    = {0x62, 0xF4, 0xFC, 0x18, 0x83, 0xC3,
+                                            0xFF};
+        const unsigned char add_leg[]    = {0x48, 0x83, 0xC0, 0x01};
+
+        /* 两操作数 {evex}/{nf}：SEL 让不带装饰符的传统行优先。 */
+        asm_ok("add {evex} rax, 1\n", e_rax_ib, sizeof e_rax_ib);
+        asm_ok("add {nf} rax, 1\n", e_rax_nf, sizeof e_rax_nf);
+        asm_ok("add {evex} {nf} rax, 1\n", e_rax_nf, sizeof e_rax_nf);
+        asm_ok("add {evex} rax, 0x7f\n", e_rax_7f, sizeof e_rax_7f);
+        asm_ok("add {evex} rax, 0x80\n", e_rax_80, sizeof e_rax_80);
+        asm_ok("add {evex} rax, -1\n", e_rax_neg1, sizeof e_rax_neg1);
+        asm_ok("add {evex} ax, 0xff\n", e_ax_ff, sizeof e_ax_ff);
+        asm_ok("add {evex} ax, 0x1234\n", e_ax_iz, sizeof e_ax_iz);
+        asm_ok("add {evex} al, 1\n", e_al_ib, sizeof e_al_ib);
+        asm_ok("add {evex} qword [rax], 1\n", e_m64, sizeof e_m64);
+        asm_ok("add {evex} word [rax], 1\n", e_m16, sizeof e_m16);
+        asm_ok("add {nf} rax, 0x1234\n",
+               (const unsigned char[]){0x62, 0xF4, 0xFC, 0x0C, 0x81, 0xC0,
+                                       0x34, 0x12, 0x00, 0x00}, 10);
+
+        /* 三操作数 ND 立即数：role=2 + /0，NOOPT 保护 `add rax, 1`。 */
+        asm_ok("add rax, rbx, 1\n", nd_imm64, sizeof nd_imm64);
+        asm_ok("add {evex} rax, rbx, 1\n", nd_imm64, sizeof nd_imm64);
+        asm_ok("add {nf} rax, rbx, 1\n", nd_imm64nf, sizeof nd_imm64nf);
+        asm_ok("add eax, ebx, 1\n", nd_imm32, sizeof nd_imm32);
+        asm_ok("add ax, bx, 1\n", nd_imm16, sizeof nd_imm16);
+        asm_ok("add al, bl, 0x12\n", nd_imm8, sizeof nd_imm8);
+        asm_ok("add rax, rbx, 0x12345678\n", nd_iz64, sizeof nd_iz64);
+        asm_ok("add ax, bx, 0x1234\n", nd_iz16, sizeof nd_iz16);
+        asm_ok("add ax, bx, strict word 0x7f\n", nd_iz16s, sizeof nd_iz16s);
+        asm_ok("add rax, [rbx], 1\n", nd_mem, sizeof nd_mem);
+        asm_ok("add ax, word [rbx], 1\n", nd_mem16, sizeof nd_mem16);
+        asm_ok("add {nf} rax, rbx, 0x1234\n", nd_nf_iz, sizeof nd_nf_iz);
+        asm_ok("add rax, rbx, -1\n", nd_neg1, sizeof nd_neg1);
+
+        /* 回归：传统两操作数 / 累加器编码不得被 SEL 或 NOOPT 抢走。 */
+        asm_ok("add rax, 1\n", add_leg, sizeof add_leg);
+        asm_ok("add rax, rbx\n",
+               (const unsigned char[]){0x48, 0x01, 0xD8}, 3);
+        {
+            LangAsmOptions nopt;
+            memset(&nopt, 0, sizeof nopt);
+            nopt.nasm = 1;
+            asm_ok_opt("add rax, 1\n", &nopt, add_leg, sizeof add_leg);
+            asm_ok_opt("add rax, rbx\n", &nopt,
+                       (const unsigned char[]){0x48, 0x01, 0xD8}, 3);
+            asm_ok_opt("add rax, rbx, 1\n", &nopt, nd_imm64,
+                       sizeof nd_imm64);
+            asm_ok_opt("add al, bl, 0x12\n", &nopt, nd_imm8,
+                       sizeof nd_imm8);
+        }
+
+        /* 负例：裸内存缺宽度；值域/符号扩展；64 位模式；目的恒为寄存器。 */
+        asm_fail("add {evex} [rax], 1\n");
+        asm_fail("add al, bl, 0x100\n");
+        asm_fail("add ax, bx, 0x10000\n");
+        asm_fail("add eax, ebx, 0x100000000\n");
+        asm_fail("add {evex} rax, 0xFFFFFFFF\n");
+        asm_fail("add rax, rbx, 0x123456789\n");
+        asm_fail("add [rax], rbx, 1\n");
+        asm_fail("add rax, rbx, ecx\n");
+        asm_fail("bits 32\nadd eax, ebx, 1\n");
+        asm_fail("add {evex} ax, strict dword 0x7f\n");
     }
 
     /* ---------------- TC-231 / ADR-0171：APX REX2 pushp/popp 两条 ---------------- */

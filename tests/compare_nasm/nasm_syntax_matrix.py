@@ -1626,6 +1626,32 @@ CASES = [
     ('tc236-nd-width-mix', 'bits 64\nadd rax, rbx, ecx\n'),
     ('tc236-nd-width-mix2', 'bits 64\nadd rax, ebx, rcx\n'),
     ('tc236-nd-arity', 'bits 64\nadd rax, rbx, rcx, rdx\n'),
+    # TC-237 / ADR-0176：APX add 立即数形状。ibs/iz 按值择优（0x7f → 83、
+    # 0x80 → 81、0xff 在 16 位档不看成 -1）；{nf} 与 `{evex}` 正交。
+    ('tc237-2op-evex-ib', 'bits 64\nadd {evex} rax, 1\n'),
+    ('tc237-2op-nf-ib', 'bits 64\nadd {nf} rax, 1\n'),
+    ('tc237-2op-evex-r8', 'bits 64\nadd {evex} al, 1\n'),
+    ('tc237-2op-evex-16-iz', 'bits 64\nadd {evex} ax, 0xff\n'),
+    ('tc237-2op-evex-iz', 'bits 64\nadd {evex} rax, 0x80\n'),
+    ('tc237-2op-evex-neg1', 'bits 64\nadd {evex} rax, -1\n'),
+    ('tc237-2op-evex-mem', 'bits 64\nadd {evex} qword [rax], 1\n'),
+    ('tc237-3op-ib', 'bits 64\nadd rax, rbx, 1\n'),
+    ('tc237-3op-r8', 'bits 64\nadd al, bl, 0x12\n'),
+    ('tc237-3op-16-iz', 'bits 64\nadd ax, bx, 0x1234\n'),
+    ('tc237-3op-iz', 'bits 64\nadd rax, rbx, 0x12345678\n'),
+    ('tc237-3op-mem', 'bits 64\nadd rax, [rbx], 1\n'),
+    ('tc237-3op-nf-iz', 'bits 64\nadd {nf} rax, rbx, 0x1234\n'),
+    ('tc237-2op-trad-guard', 'bits 64\nadd rax, 1\n'),
+    ('tc237-3op-two-op-guard', 'bits 64\nadd rax, rbx\n'),
+    # 负例：裸内存缺宽度 / 值域 / 符号扩展 / 目的非寄存器 / 16 位 strict dword。
+    ('tc237-2op-mem-nosize', 'bits 64\nadd {evex} [rax], 1\n'),
+    ('tc237-3op-imm8-over', 'bits 64\nadd al, bl, 0x100\n'),
+    ('tc237-3op-imm16-over', 'bits 64\nadd ax, bx, 0x10000\n'),
+    ('tc237-3op-imm32-over', 'bits 64\nadd eax, ebx, 0x100000000\n'),
+    ('tc237-2op-imm32-sx', 'bits 64\nadd {evex} rax, 0xFFFFFFFF\n'),
+    ('tc237-3op-imm64-over', 'bits 64\nadd rax, rbx, 0x123456789\n'),
+    ('tc237-3op-mem-dest', 'bits 64\nadd [rax], rbx, 1\n'),
+    ('tc237-2op-strict-dword-16', 'bits 64\nadd {evex} ax, strict dword 0x7f\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -1649,6 +1675,17 @@ EXPECT = {
     'tc236-nd-width-mix': 'nasm_err',
     'tc236-nd-width-mix2': 'nasm_err',
     'tc236-nd-arity': 'nasm_err',
+    # TC-237 / ADR-0176：六处**有意偏离**——NASM 对裸内存取 word 缺省、
+    # 对超宽/超界立即数静默截断，tatum 一律报错（AS119/AS023/AS200）。
+    'tc237-2op-mem-nosize': 'gap:AS119（有意偏离：NASM 裸内存缺省 word）',
+    'tc237-3op-imm8-over': 'gap:AS023（有意偏离：NASM 静默截断到 imm8）',
+    'tc237-3op-imm16-over': 'gap:AS023（有意偏离：NASM 静默截断到 imm16）',
+    'tc237-3op-imm32-over': 'gap:AS023（有意偏离：NASM 静默截断到 imm32）',
+    'tc237-2op-imm32-sx':
+        'gap:AS200（有意偏离：NASM 把 0xFFFFFFFF 当 -1）',
+    'tc237-3op-imm64-over': 'gap:AS200（有意偏离：NASM 截断到低 32 位）',
+    'tc237-3op-mem-dest': 'nasm_err',
+    'tc237-2op-strict-dword-16': 'nasm_err',
     # TC-189 / ADR-0133：NASM 3.02 对 AVX512-FP16 标量与 16 位广播使用
     # 4 字节元组刻度（SDM 为 2），disp8 压缩结果不同，见 BUG-039。
     'avx10-vaddph-bcst-disp2':

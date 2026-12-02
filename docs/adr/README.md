@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.105
+version: 1.106
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -223,6 +223,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0172](0172-apx-egpr.md) | P20 第四十七批批次三：APX EGPR R16–R31（TC-232，**2026-12-02 用户选定**）：`regs.dat` 只加 r16–r31 的 r64 名字并挂 `apx`；EVEX map4 的 rm bit4 落 P0 bit3、vvvv bit4 仍落 P2 bit3，REX2 payload 扩到 18/19；实现期新增 `AS264` 拦下 EGPR 作内存基址/变址，审计候选实际保持 14 | Accepted |
 | [ADR-0173](0173-movsx-movzx-r16-dest.md) | P20 第四十八批：`movsx` / `movzx` 的 r16 目的形式（TC-233，**2026-12-02 用户选定「清理其它候选」后取证分族**）：补 `gpr16,rm16` 两行（`0F BF` / `0F B7`），删掉 `lang_asm.c` 里基于错误断言「SDM 无 r16,r/m16 形式」的硬编码拒绝，顺带修掉 `66 0F BF C3` 解成 `movsx eax, bx` 的往返断裂；审计候选预期 14→10 | Accepted | `tools/regs.dat` / `src/lang_asm.c` / `src/lang_disasm.c` / 生成表 / `tests/` / `docs/` |
 | [ADR-0174](0174-apx-integer-nf-add.md) | P21 首批前置方案：APX 整数提升族与 `add` 的 EVEX 形式（TC-235，**2026-12-02 用户选定「做 APX NF 建模」→「add 全形式」**）：取证判定 NF 无法单独落地（现有 6 条 APX 行都不写标志），故以 `add` 为载体，同批撤 `B1`（`EVEX.b` 实为 ND，由 role 推导）、新增 `NFOK` 行标志与 `{evex}`/`{nf}` 装饰符、三操作数与 REX2 拆批；首批 8 行、形式 3531→**3539**；实施期把 `add` 从 `$group arith` 拆出、role=4/5 推迟到批次二（D4/D5 已修订为 0.2） | Accepted | `tools/insns.dat` / `tools/gen_insn_tables.py` / `src/lang_asm.c` / `src/lang_disasm.c` / 生成表 / `tests/` / `docs/` |
+| [ADR-0176](0176-apx-add-immediate-shapes.md) | P21 批次三：APX `add` 的立即数形状（TC-237，**2026-12-02 起草**）：两操作数 `{evex}`/`{nf}` 7 行（`80 /0+ib`、`83 /0+ibs`、`81 /0+iz`，`SEL`/`NFOK`/`NM`）与三操作数 ND 7 行（role=2 + `NOOPT`）；EVEX 尾随立即数新增 `ibs`/`iz` 语义（按值择优、按操作数宽度定长）；新增 `rN/mN!` 类型词要求内存目的显式宽度；形式 3547→**3561** | Accepted | `tools/insns.dat` / `tools/gen_insn_tables.py` / `src/lang_asm.c` / `src/lang_disasm.c` / 生成表 / `tests/` / `docs/` |
 | [ADR-0175](0175-apx-add-three-operand-nd.md) | P21 批次二：APX 三操作数 ND 形式（`add` 的 role=4/5）——三操作数按操作数个数自选 APX，`vvvv=op0`、`reg/rm` 分别给 op1/op2（NDD3）或 op1 进内存（NDM）；新行标志 `NOOPT` 收窄 ADR-0074 D3 的可省略操作数规则（否则 `add rax, rbx` 会被补成三操作数、静默发 APX 字节）；8 行、形式 3539→**3547**；实施期补 `bcst` 排除 ND、兜底条件收窄到 map4；立即数形状另批 | Accepted | `tools/insns.dat` / `tools/gen_insn_tables.py` / `src/lang_asm.c` / `src/lang_disasm.c` / 生成表 / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
