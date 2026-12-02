@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.155
+version: 2.156
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -61,7 +61,7 @@ source_of_truth: true
 | 内存安全 | ASan / UBSan / fuzz / 压力基线均已落地；缺结构化变异与覆盖率引导的进一步工作 | ADR-0055 §6；`08-security-privacy.md` §2 |
 | 文件大小 / 行长无硬上限 | 压力基线只给数字不给上限；设上限会改配置项与 CLI 契约（红区） | `08-security-privacy.md` §2.1 |
 | `tatum-dbg` 终端覆盖 | Windows Terminal 与老 conhost 主路径已回执；Linux xterm 未跑，老 conhost 第二终端同序列未回执 | `09-operations.md` §3；ADR-0108/0109 |
-| NASM 方言未支持项 | `%pragma`、`wrt` 一族、ELF bind/visibility、Mach-O `private_extern`；语料仅剩 `jchuff-sse2` 两个文件（只差 `struc`） | ADR-0074 §4.2 |
+| NASM 方言未支持项 | 均按 ADR-0074 §4.2 逐条登记：`vcmpeq_oq*` 的 k 目标形式（`AS121`）、`-O0`/`-O1`（`CL022`）、窄字段 `wrt`（`AS256`）、64 位 `[es:…]`（`AS056`）与 10 条审计候选；`%pragma`、`wrt` 一族、ELF bind/visibility、Mach-O `private_extern`、`struc` 已完成（TC-109/126/128/129/130） | ADR-0074 §4.2 |
 | 反汇编 12 条表达力边界 | 立即数择优 7、`rip-rel` 4、cpu 门控二义 1；三类刻意不认 | `design-disassembler.md` §8/§8.1 |
 | 反汇编吞吐无 NFR | 只有基线（4.7 / 3.4 MB/s），没有目标；再往上先立需求 | `design-disassembler.md` §8.3 |
 | 测试环境依赖 | 差分测试依赖 Node（缺失 SKIP 77）；`corpus` 不含 `\r`；网站演示器需人工确认 | 保留 / 人工 |
@@ -78,7 +78,7 @@ source_of_truth: true
 | 单元测试 | 21 个：`test_lang_asm` **14029**、`test_lang_disasm` **10595**、`test_lang_obj` 713、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 652 条、`tatum-dbg` 70 条 |
 | 诊断错误码 | **511** 个；覆盖率 **893/893（100%）**，硬门禁；`error` 不可抑制 |
-| 受控文档 / ID 引用 / ADR | 259 份 / 5214 处 / 190 条（另有 1 份模板） |
+| 受控文档 / ID 引用 / ADR | 259 份 / 5215 处 / 190 条（另有 1 份模板） |
 | 需求 / 风险 | 103 FR + 8 NFR（全部在 `07-traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |
