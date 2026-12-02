@@ -276,6 +276,16 @@ CASES = [
     ('tc254-eqoq-ss', 'bits 64\nvcmpeq_oqss k1, xmm0, xmm1\n'),
     ('tc254-eqoq-sd', 'bits 64\nvcmpeq_oqsd k3, xmm0, xmm1\n'),
     ('tc254-eqoq-vex-x', 'bits 64\nvcmpeq_oqps xmm0, xmm1, xmm2\n'),
+    # TC-255 / ADR-0192：`vgetexpss/sd` 按 SDM/NASM 是三操作数 NDS；
+    # 旧两操作数写法（vvvv 保留）两侧都拒绝。
+    ('tc255-vgetexpss', 'bits 64\nvgetexpss xmm0, xmm1, xmm2\n'),
+    ('tc255-vgetexpss-mem',
+     'bits 64\nvgetexpss xmm0, xmm1, dword [rax]\n'),
+    ('tc255-vgetexpsd', 'bits 64\nvgetexpsd xmm3, xmm4, xmm5\n'),
+    ('tc255-vgetexpsd-mem',
+     'bits 64\nvgetexpsd xmm3, xmm4, qword [rax]\n'),
+    ('tc255-vgetexpss-2op', 'bits 64\nvgetexpss xmm0, xmm1\n'),
+    ('tc255-vgetexpsd-2op', 'bits 64\nvgetexpsd xmm0, xmm1\n'),
     # TC-166 / ADR-0118：VEX 的省略中位写法（两操作数 + 隐式 imm8）。
     ('vcmp2-ltos-ps', 'bits 64\nvcmplt_osps xmm0, xmm1\n'),
     ('vcmp2-leos-ps', 'bits 64\nvcmple_osps xmm0, xmm1\n'),
@@ -2205,6 +2215,8 @@ EXPECT = {
     # TC-254 / ADR-0191：`eq_oq` 的 VEX 形式（xmm/ymm 目的）NASM 与 tatum
     # 都拒绝，登记 nasm_err；k 目标形式走默认 same。
     'tc254-eqoq-vex-x': 'nasm_err',
+    'tc255-vgetexpss-2op': 'nasm_err',
+    'tc255-vgetexpsd-2op': 'nasm_err',
     # TC-236 / ADR-0175：三操作数 ND 的四个负例 NASM 也全拒（目的非寄存器、
     # 宽度混档、操作数过多），两侧都报错，登记 nasm_err 而非 gap。
     'tc236-nd-mem-dest': 'nasm_err',

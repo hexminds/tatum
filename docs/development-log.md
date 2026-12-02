@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.338
+version: 0.339
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6463,3 +6463,24 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.120、`adr/0074` 0.21、`adr/0118` 0.3、
   `syntax-v0.1.md` 1.74、`design-insn-tables.md` 0.118、
   `development-status.md` 2.157、`development-log.md` 0.338。
+
+## 2026-12-02：标量 `vgetexpss`/`vgetexpsd` 改为三操作数 NDS（TC-255 / ADR-0192）
+
+- 问题：TC-048 把两条按两操作数（vvvv 保留）登记，ADR-0146 复核
+  `vgetexpsh` 时发现 SDM/NASM 都是三操作数。iced-x86 回读旧字节
+  `62 F2 7D 08 43 C1` 得到 `vgetexpss xmm0, xmm0, xmm1`：vvvv=0 是真实
+  源寄存器，旧口径只在 xmm0 恰为期望源时才对，其余情况静默算错。
+- 取证：NASM 3.02 `-f bin` 对三操作数给出 `62 F2 75 08 43 C2`、
+  `62 F2 75 08 43 00`、`62 F2 DD 08 43 DD`、`62 F2 DD 08 43 18`；
+  两操作数一律 `invalid combination of opcode and operands`。
+- 改法：两行改为 `xmm,xmm,xmm/m32|m64`，编码规格
+  `EVEX.NDS.LIG.SAE.NOOPT.66.0F38:43/r.T4` 与
+  `EVEX.NDS.LIG.W.SAE.NOOPT.66.0F38:43/r.T8`；`NOOPT` 关闭 NASM 的
+  省略中位展开；xref 两条改 `- - r`；不新增诊断码与编码种类。
+- 反汇编：随唯一源自动变三操作数；旧字节仍解码为 `xmm0` 源并往返。
+- 测试：`test_lang_asm` 14038→**14044**；`test_lang_disasm`
+  10595→**10644**；矩阵 1779→**1785**（4 条 `same`、2 条 `nasm_err`，
+  不符 0）。
+- 版本：`adr/README.md` 1.121、`adr/0192` 0.1、`syntax-v0.1.md` 1.75、
+  `design-insn-tables.md` 0.119、`development-status.md` 2.159、
+  `development-log.md` 0.339、`comparison/nasm-gap-analysis` 1.5。

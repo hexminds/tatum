@@ -663,8 +663,8 @@ vgatherqpd           - r
 vgatherqps           - r
 vgetexppd            - r
 vgetexpps            - r
-vgetexpsd            - r
-vgetexpss            - r
+vgetexpsd            - - r
+vgetexpss            - - r
 vgetmantpd           - r -
 vgetmantps           - r -
 vgf2p8affineinvqb    - - r -

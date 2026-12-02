@@ -13381,11 +13381,11 @@ static void run_tests(void) {
     asm_fail_msg("bits 32\nxsave64 [eax]\n", "not available in 32-bit mode");
     /* FCMOVcc 的第一操作数恒为 st(0)（条件码在操作码里，不是可写位置） */
     asm_fail_msg("fcmovb st1, st0\n", "st(0)");
-    /* AVX-512 补口（TC-048）：24 个助记符，字节取自 NASM 3.02 实测
-     * （`vgetexpss`/`vgetexpsd` 除外，见下面单独一条说明）。三处新结论：
-     * 广播族 xmm/ymm 必须**先走 VEX**（否则比 NASM 长 1 字节）；
-     * VPCOMPRESS 的目的在 ModRM.rm（与 VPEXPAND 相反）；
-     * 标量组里只有 vscalef 是 NDS，其余 vvvv 保留。 */
+    /* AVX-512 补口（TC-048）：24 个助记符，字节取自 NASM 3.02 实测。
+     * 三处新结论：广播族 xmm/ymm 必须**先走 VEX**（否则比 NASM 长 1
+     * 字节）；VPCOMPRESS 的目的在 ModRM.rm（与 VPEXPAND 相反）；
+     * 标量组的 vscalef 与 vgetexpss/sd 是 NDS（后者由 TC-255 修正为
+     * 三操作数），vreduce/vrndscale 仍保留 vvvv。 */
     {
         /* AVX2 的 VEX 形式优先：5 字节 vs EVEX 的 6 字节 */
         const unsigned char w[] = {0xC4, 0xE2, 0x79, 0x78, 0xC1};
@@ -13463,17 +13463,24 @@ static void run_tests(void) {
         const unsigned char w[] = {0x62, 0xF2, 0xF5, 0x08, 0x2D, 0x00};
         asm_ok("vscalefsd xmm0, xmm1, qword [rax]\n", w, sizeof w);
     }
-    /* vgetexpss/sd 按 SDM 是**两操作数**（EVEX.vvvv 保留为 1111，编码后
-     * 字段是 0x7D 这一档），NASM 3.02 只认三操作数写法并把 vvvv 编成
-     * op1（0x75），与 SDM 不符——故不与 NASM 对拍，字节由 iced 回读确认
-     * （见 comparison/nasm-gap-analysis §7）。 */
+    /* vgetexpss/sd 与 vgetexpsh 同构：SDM/NASM 都是三操作数 NDS
+     * （vvvv=op1）。TC-255 / ADR-0192 把旧的两操作数口径（vvvv 保留）
+     * 修正为三操作数，两操作数写法改为拒收；字节取自 NASM 3.02 实测。 */
     {
-        const unsigned char w[] = {0x62, 0xF2, 0x7D, 0x08, 0x43, 0xC1};
-        asm_ok("vgetexpss xmm0, xmm1\n", w, sizeof w);
+        const unsigned char w[] = {0x62, 0xF2, 0x75, 0x08, 0x43, 0xC2};
+        asm_ok("vgetexpss xmm0, xmm1, xmm2\n", w, sizeof w);
     }
     {
-        const unsigned char w[] = {0x62, 0xF2, 0xFD, 0x08, 0x43, 0x00};
-        asm_ok("vgetexpsd xmm0, qword [rax]\n", w, sizeof w);
+        const unsigned char w[] = {0x62, 0xF2, 0x75, 0x08, 0x43, 0x00};
+        asm_ok("vgetexpss xmm0, xmm1, dword [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xDD, 0x08, 0x43, 0xDD};
+        asm_ok("vgetexpsd xmm3, xmm4, xmm5\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0xDD, 0x08, 0x43, 0x18};
+        asm_ok("vgetexpsd xmm3, xmm4, qword [rax]\n", w, sizeof w);
     }
     {
         /* VREDUCE 在 0F3A 不在 0F38（有 imm8），组号 56/57 */
@@ -13508,8 +13515,9 @@ static void run_tests(void) {
                  "AVX-512IFMA");
     asm_fail_msg("cpu skylake-avx512\nvpmultishiftqb zmm0, zmm1, zmm2\n",
                  "AVX-512VBMI");
-    /* vgetexpss 按 SDM 两操作数：三操作数是 NASM 的写法，本实现不收 */
-    asm_fail_msg("vgetexpss xmm0, xmm1, xmm2\n", "expects 2 operands");
+    /* 两操作数是旧口径（vvvv 保留），SDM/NASM 都不收（ADR-0192） */
+    asm_fail_msg("vgetexpss xmm0, xmm1\n", "expects 3 operands");
+    asm_fail_msg("vgetexpsd xmm0, xmm1\n", "expects 3 operands");
 
     /* 3DNow!（TC-049 / ADR-0043）：`0F 0F /r` 之后跟一个**固定后缀字节**，
      * 它决定这条指令是 pfadd 还是 pfmul，排在 ModRM/SIB/disp **之后**。

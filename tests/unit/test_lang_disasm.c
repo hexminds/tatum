@@ -1074,6 +1074,14 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F6 75 08 43 C2", "vgetexpsh xmm0, xmm1, xmm2", false},
         {64, "62 F6 75 18 43 C2",
          "vgetexpsh xmm0{sae}, xmm1, xmm2", false},
+    /* TC-255 / ADR-0192：vgetexpss/sd 三操作数 NDS；旧两操作数字节重解。 */
+        {64, "62 F2 75 08 43 C2", "vgetexpss xmm0, xmm1, xmm2", false},
+        {64, "62 F2 75 08 43 00",
+         "vgetexpss xmm0, xmm1, dword [rax]", false},
+        {64, "62 F2 DD 08 43 DD", "vgetexpsd xmm3, xmm4, xmm5", false},
+        {64, "62 F2 DD 08 43 18",
+         "vgetexpsd xmm3, xmm4, qword [rax]", false},
+        {64, "62 F2 7D 08 43 C1", "vgetexpss xmm0, xmm0, xmm1", false},
         {64, "62 F6 75 48 2C C2", "vscalefph zmm0, zmm1, zmm2", false},
         {64, "62 F6 75 18 2C C2",
          "vscalefph zmm0{rn-sae}, zmm1, zmm2", false},
@@ -2202,6 +2210,14 @@ static const RtCase RT_CASES[] = {
      "vmovsh xmm0, word [rax]\n"
      "vmovsh word [rax], xmm0\n"
      "vmovsh word [rax]{k1}, xmm1\n"},
+    /* TC-255 / ADR-0192：vgetexpss/sd 三操作数 NDS 整段往返；末行是旧
+     * 两操作数写法的字节，按 NDS 重解为 xmm0 源后仍原样往返。 */
+    {64,
+     "vgetexpss xmm0, xmm1, xmm2\n"
+     "vgetexpss xmm0, xmm1, dword [rax]\n"
+     "vgetexpsd xmm3, xmm4, xmm5\n"
+     "vgetexpsd xmm3, xmm4, qword [rax]\n"
+     "vgetexpss xmm0, xmm0, xmm1\n"},
     /* TC-204 / ADR-0147：AVX-512 FP16 收尾补码整段往返。 */
     {64,
      "vgetmantph xmm0, xmm1, 0x0\n"

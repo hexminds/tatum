@@ -1,10 +1,10 @@
 ---
 title: Tatum vs NASM 差距分析与改进落地报告（2026-11）
 doc_id: COMPARE-NASM-GAPS
-version: 1.4
+version: 1.5
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 source_of_truth: false
 ---
 
@@ -298,7 +298,7 @@ cmake --build temp/build-rel --config Release
 | `smsw`（16 位）、描述符族的 64 位形式 | 漏 `0x66` / `REX.W` | Tatum 正确（BUG-015） |
 | `[rax*2]` | 用 base/index 技巧编成 `[rax+rax]`，更短 | 语义等价，属优化（TC-033 已跟上） |
 | `xchg eax, eax` | `87 C0` | Tatum 发 `90`（NOP），等价且更短 |
-| `vgetexpss xmm0, xmm1`（SDM 的两操作数形式） | **拒收**：只认 `vgetexpss xmm0, xmm1, xmm2`，并把 vvvv 编成 op1（`62 F2 75 …`） | **Tatum 按 SDM**：两操作数、vvvv 保留为 1111（`62 F2 7D …`）；`vgetexpsd` 同 |
+| `vgetexpss xmm0, xmm1`（旧的两操作数写法） | **拒收**（`invalid combination of opcode and operands`） | **Tatum 同样拒收**：SDM/NASM 都是三操作数 NDS，旧两操作数口径（vvvv=0）会静默算错源寄存器，已由 ADR-0192 修正；三操作数写法与 NASM 逐字节相同（`62 F2 75 08 43 C2`），`vgetexpsd` 同 |
 | `sysretq` | 不认（当孤儿标签，0 字节 + `label-orphan` 警告） | 不是判据：Tatum 的助记符名按 SDM 收窄（SYSRET 只有 `sysret`），与 NASM 认不认无关 |
 | `pmulhrw mm1, mm2`（3DNow! `0F 0F /r B7`） | **不认这个写法**（`instruction expected`）——3.x 只留 AMD 的 `pmulhrwa`，字节同为 `0F 0F CA B7` | **Tatum 登记**（`0F 0F CA B7`）：3DNow! 不在 SDM 里，权威是 AMD APM Vol 3（`pmulhrw`）；字节基线与 NASM 的 `pmulhrwa` 逐字节一致（2026-11-20 复核，见 §7.1） |
 | `cpu athlon`（NASM 的 `cpu` 指令） | 不认这个型号名（`unknown CPU type or flag`） | 与本实现无关（两边 cpu 名词表本就不同） |

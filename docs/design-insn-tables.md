@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.118
+version: 0.119
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -2066,4 +2066,24 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   目的负例与 `lang_is_mnemonic` 断言）；矩阵 1773→**1779**（新增
   `tc254-*` 6 条，k 目标 `same`、VEX 目的 `nasm_err`）。
 - 验证：完整矩阵 1779 条、与 EXPECT 不符 0；Debug/Release 全量 CTest
+  与文档门禁见交接记录。
+
+### TC-255 / ADR-0192：标量 `vgetexpss`/`vgetexpsd` 改为三操作数 NDS
+
+- 背景：TC-048 把两条按两操作数（vvvv 保留）登记；ADR-0146 复核
+  `vgetexpsh` 时发现 SDM/NASM 都是三操作数，但旧两条留作另案。本批
+  用 iced-x86 回读确认旧字节 `62 F2 7D 08 43 C1` 解成
+  `vgetexpss xmm0, xmm0, xmm1`：vvvv=0 是真实源寄存器，不是「无第三
+  操作数」，旧口径会静默算错源。
+- 数据：两行改为 `xmm,xmm,xmm/m32` 与 `xmm,xmm,xmm/m64`，编码规格
+  `EVEX.NDS.LIG.SAE.NOOPT.66.0F38:43/r.T4` 与
+  `EVEX.NDS.LIG.W.SAE.NOOPT.66.0F38:43/r.T8`；能力键、元组、SAE 不变。
+  `NOOPT` 关闭 NASM 方言的省略中位展开（NASM 对这两条拒收两操作数）。
+- xref：两条 `- r` 改 `- - r`（第 2 个操作数是 vvvv 寄存器源）。
+- 反汇编：随唯一源自动变三操作数；旧字节仍可解码并往返。
+- 测试：`test_lang_asm` 14038→**14044**（4 条三操作数正例 + 2 条两
+  操作数负例）；`test_lang_disasm` 10595→**10644**（4 条解码 + 1 条旧
+  字节渲染，另加整段往返）；矩阵 1779→**1785**，新增 `tc255-*` 6 条
+  （4 条 `same`、2 条 `nasm_err`）。
+- 验证：完整矩阵 1785 条、与 EXPECT 不符 0；Debug/Release 全量 CTest
   与文档门禁见交接记录。

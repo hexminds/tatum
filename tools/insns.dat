@@ -2671,17 +2671,15 @@ vscalefpd   vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:2C/r.T8  avx512f
 # ---------------- AVX-512 B1.8：标量算术、规约与舍入（TC-048） ----------------
 # 标量形式都是 LLIG（LL 被硬件忽略，也不受 AVX512VL 门控），元组按元素
 # 宽度取 T4/T8。**vvvv 的角色在这一组里不一样**：
-#   vscalefss/sd 是三操作数 NDS（vvvv=op1，SDM 与 NASM 都如此）；
-#   vgetexpss/sd、vreducess/sd、vrndscaless/sd 是**两操作数**形式，
-#   EVEX.vvvv 保留为 1111。
-# NASM 3.02 只认 `vgetexpss xmm0, xmm1, xmm2` 这种三操作数写法，并把
-# vvvv 编成 op1（`62 F2 75 …`），与 SDM 的保留值不符；本实现按 SDM 走
-# 两操作数（`62 F2 7D …`），故这两条**不与 NASM 对拍**（判据见
-# comparison/nasm-gap-analysis §7，行为由 iced 回读确认）。
+#   vscalefss/sd 与 vgetexpss/sd 是三操作数 NDS（vvvv=op1，SDM 与 NASM
+#   都如此；vgetexpss/sd 由 TC-255 / ADR-0192 从旧的两操作数口径修正，
+#   并标 NOOPT 关闭 NASM 的省略中位展开）；
+#   vreducess/sd、vrndscaless/sd 是**两操作数**形式，EVEX.vvvv 保留为
+#   1111。
 vscalefss   xmm,xmm,xmm/m32 EVEX.NDS.LIG.66.0F38:2D/r.T4 avx512f
 vscalefsd   xmm,xmm,xmm/m64 EVEX.NDS.LIG.W.66.0F38:2D/r.T8 avx512f
-vgetexpss   xmm,xmm/m32     EVEX.LIG.SAE.66.0F38:43/r.T4 avx512f
-vgetexpsd   xmm,xmm/m64     EVEX.LIG.W.SAE.66.0F38:43/r.T8 avx512f
+vgetexpss   xmm,xmm,xmm/m32 EVEX.NDS.LIG.SAE.NOOPT.66.0F38:43/r.T4 avx512f
+vgetexpsd   xmm,xmm,xmm/m64 EVEX.NDS.LIG.W.SAE.NOOPT.66.0F38:43/r.T8 avx512f
 vreduceps   vzx,vzx/mvzx,imm8 EVEX.66.0F3A:56/r+ib.TFV avx512dq
 vreduceps   vzx,m32bcst,imm8  EVEX.66.0F3A:56/r+ib.T4  avx512dq
 vreducepd   vzx,vzx/mvzx,imm8 EVEX.W.66.0F3A:56/r+ib.TFV avx512dq
