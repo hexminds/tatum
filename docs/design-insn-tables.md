@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.106
+version: 0.107
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1818,4 +1818,25 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   `test_lang_asm` 13307→**13423**、`test_lang_disasm` 8641→**8861**；
   矩阵 1470→**1524**（1455 `same`、1479 条 NASM 通过、与 EXPECT 不符 0，
   含 3 条 `diff` 与 4 条 `gap`）；iced 276 例 0 mismatch；
+  Debug/Release 各 **284/284**、0 warning；审计 `--check` 一致。
+
+## 2026-12-02：APX `mov`/`jmp`/`call` 的 REX2 扩面（TC-242 / ADR-0180）
+
+- `mov` 的 12 条传统 GPR 行与 `jmp rm64`/`call rm64` 加 `R2OK`；形式
+  3853 / 助记符 1713 / 能力键 103 不变，`r2ok` 置 1 的形式 88→**102**
+  （ADR-0180 原写 77→91，漏计了 `add` 的 11 行；以生成表实测为准）。
+- 编码器只在 elf64 的 `mov r64, sym` movabs 特例里新增判断：`{rex2}` 或
+  EGPR 时把 `48 B8` 换成 `D5 <08|B3|B4> B8`，8 字节字段与
+  `R_X86_64_64` 重定位不变；通用 GPR 路径零改动。
+- 反汇编补三处：`/o` 操作码寄存器的 bit4 取 payload.B4；`imm_len` 增加
+  `idz` → 4；`idz` 只在 REX2 且 W=0、无 `0x66` 时成立，立即数按无符号
+  打印（`D5 10 B8 FF FF FF FF` → `{rex2} mov r16, 0xffffffff`），保证重编
+  落回同一条 `idz` 行。非 REX2 的 `B8` 仍由 `gpr32,imm` 先命中，`REX.W B8`
+  仍走 `io`，既有字节不受影响。
+- 留白：EGPR 内存基址（`AS264`）、`mov` 的段寄存器行、`{rex2} jmp rel`
+  （`AS105`）、传统 `push`/`pop` 的 REX2；`M0=1` 的 `D5` 字节先被传统
+  `aad`（`D5 /n+ib`）接走，属既有行为。
+- 验证：`test_lang_asm` 13423→**13505**、`test_lang_disasm` 8861→**9090**、
+  `test_lang_obj` 702→**713**；矩阵 1524→**1558**（1488 `same`、1513 条
+  NASM 通过、与 EXPECT 不符 0，含 3 条 `gap`）；iced 全绿；
   Debug/Release 各 **284/284**、0 warning；审计 `--check` 一致。

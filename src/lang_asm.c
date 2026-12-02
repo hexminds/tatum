@@ -6770,7 +6770,27 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         ol->ops[imm_idx].kind == OP_IMM &&
         expr_has_symbol(a, ol->ops[imm_idx].imm)) {
         const RegDef *r = ol->ops[0].reg;
-        put8(b, (unsigned)(0x48 | ((r->code & 8) ? 1 : 0)));
+        /* ADR-0180 D2：REX2 只换前缀，B8+rd 与 8 字节字段/重定位不变。
+         * payload 的 W=1（写 64 位目的），B3/B4 取寄存器号 bit3/bit4。 */
+        if (a->enc_rex2 || r->code >= 16) {
+            if (!f->r2ok) {
+                diag_error_c_at("AS269", a->file, line, col,
+                                "register use requires an APX REX2 form of '%s'",
+                                d->mn);
+                return false;
+            }
+            unsigned payload = 0x08;
+            if (r->code & 8) {
+                payload |= 0x01;
+            }
+            if (r->code & 16) {
+                payload |= 0x10;
+            }
+            put8(b, 0xD5);
+            put8(b, payload);
+        } else {
+            put8(b, (unsigned)(0x48 | ((r->code & 8) ? 1 : 0)));
+        }
         put8(b, (unsigned)(0xB8 | (r->code & 7)));
         if (a->pass == 2) {
             int64_t     field = 0;

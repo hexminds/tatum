@@ -1679,7 +1679,6 @@ CASES = [
     ('tc239-rex2-high8', 'bits 64\nadd {rex2} ah, al\n'),
     # 有意留白（gap）：NASM 的 REX2 覆盖面更大，tatum 本批只开放 add。
     ('tc239-rex2-lea-gap', 'bits 64\n{rex2} lea rax, [rbx]\n'),
-    ('tc239-egpr-mov-gap', 'bits 64\nmov rax, r16\n'),
     ('tc239-egpr-push-gap', 'bits 64\npush r16\n'),
     ('tc239-egpr-mem-gap', 'bits 64\nadd rax, [r16]\n'),
     # TC-240 / ADR-0178：arith 其余成员——6 条 EVEX（or/and/sub/xor 带 NF，
@@ -1735,7 +1734,6 @@ CASES = [
     ('tc240-rex2-bits32', 'bits 32\nor {rex2} eax, ebx\n'),
     ('tc240-rex2-high8', 'bits 64\nor {rex2} ah, al\n'),
     ('tc240-egpr-mem-gap', 'bits 64\nor rax, [r16]\n'),
-    ('tc240-mov-gap', 'bits 64\nmov rax, r16\n'),
     # TC-241 / ADR-0179：一元与移位的 EVEX/NF；not 无 NFOK、test 无 EVEX。
     ('tc241-inc-evex', 'bits 64\ninc {evex} rax\n'),
     ('tc241-inc-8', 'bits 64\ninc {evex} al\n'),
@@ -1792,6 +1790,45 @@ CASES = [
     ('tc241-test-nf', 'bits 64\ntest {nf} rax, rbx\n'),
     ('tc241-inc-mem-nosize', 'bits 64\ninc {evex} [rax]\n'),
     ('tc241-shl-mem-nosize', 'bits 64\nshl {evex} [rax], 1\n'),
+    # TC-242 / ADR-0180：mov/jmp/call 的 REX2 扩面（字节见 TC-242 §3，
+    # NASM 3.02 -f bin 实测）。
+    ('tc242-mov-egpr-src', 'bits 64\nmov rax, r16\n'),
+    ('tc242-mov-egpr-dst', 'bits 64\nmov r16, rax\n'),
+    ('tc242-mov-rex2-rr', 'bits 64\n{rex2} mov rax, rbx\n'),
+    ('tc242-mov-rex2-prefix', 'bits 64\nmov {rex2} rax, rbx\n'),
+    ('tc242-mov-rex2-16', 'bits 64\n{rex2} mov ax, bx\n'),
+    ('tc242-mov-rex2-8', 'bits 64\n{rex2} mov al, bl\n'),
+    ('tc242-mov-rex2-r8b-r9b', 'bits 64\n{rex2} mov r8b, r9b\n'),
+    ('tc242-mov-rex2-r8w-r9w', 'bits 64\n{rex2} mov r8w, r9w\n'),
+    ('tc242-mov-rex2-load', 'bits 64\n{rex2} mov rax, [rbx]\n'),
+    ('tc242-mov-rex2-store', 'bits 64\n{rex2} mov [rbx], rax\n'),
+    ('tc242-mov-rex2-disp8', 'bits 64\n{rex2} mov rax, [rbx+8]\n'),
+    ('tc242-mov-rex2-disp32', 'bits 64\n{rex2} mov rax, [rbx+0x1000]\n'),
+    ('tc242-mov-egpr-load', 'bits 64\nmov r16, [rbx]\n'),
+    ('tc242-mov-rex2-ib', 'bits 64\n{rex2} mov al, 1\n'),
+    ('tc242-mov-rex2-iw', 'bits 64\n{rex2} mov ax, 1\n'),
+    ('tc242-mov-rex2-id', 'bits 64\n{rex2} mov eax, 1\n'),
+    ('tc242-mov-rex2-r8d', 'bits 64\n{rex2} mov r8d, 1\n'),
+    ('tc242-mov-rex2-idz', 'bits 64\n{rex2} mov rax, 1\n'),
+    ('tc242-mov-egpr-idz', 'bits 64\nmov r16, 1\n'),
+    ('tc242-mov-egpr-idz-max', 'bits 64\nmov r16, 0xffffffff\n'),
+    ('tc242-mov-rex2-iz-neg', 'bits 64\n{rex2} mov rax, -1\n'),
+    ('tc242-mov-egpr-iz-neg', 'bits 64\nmov r16, -1\n'),
+    ('tc242-mov-rex2-io', 'bits 64\n{rex2} mov rax, 0x1122334455667788\n'),
+    ('tc242-mov-egpr-io', 'bits 64\nmov r16, 0x1122334455667788\n'),
+    ('tc242-mov-rex2-mem-iz', 'bits 64\n{rex2} mov qword [rax], 1\n'),
+    ('tc242-mov-rex2-mem-ib', 'bits 64\n{rex2} mov byte [rax], 1\n'),
+    ('tc242-jmp-rex2-reg', 'bits 64\n{rex2} jmp rax\n'),
+    ('tc242-jmp-egpr', 'bits 64\njmp r16\n'),
+    ('tc242-jmp-rex2-mem', 'bits 64\n{rex2} jmp [rax]\n'),
+    ('tc242-call-rex2-reg', 'bits 64\n{rex2} call rax\n'),
+    ('tc242-call-egpr', 'bits 64\ncall r16\n'),
+    ('tc242-call-rex2-mem', 'bits 64\n{rex2} call [rax]\n'),
+    ('tc242-guard-mov', 'bits 64\nmov rax, rbx\n'),
+    # 负例与有意留白（gap）：EGPR 内存、段寄存器、{rex2} 直接分支。
+    ('tc242-egpr-mem-gap', 'bits 64\nmov rax, [r16]\n'),
+    ('tc242-sreg-egpr-gap', 'bits 64\nmov r16, ds\n'),
+    ('tc242-jmp-rel-rex2-gap', 'bits 64\n{rex2} jmp 0x10\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -1817,7 +1854,6 @@ EXPECT = {
     'tc239-rex2-bits32': 'nasm_err',
     'tc239-rex2-high8': 'nasm_err',
     'tc239-rex2-lea-gap': 'gap:AS267（本批只开放 add 的 REX2 行）',
-    'tc239-egpr-mov-gap': 'gap:AS269（mov 的 REX2 留待后续批次）',
     'tc239-egpr-push-gap': 'gap:AS269（push 的 REX2 留待后续批次）',
     'tc239-egpr-mem-gap': 'gap:AS264（ADR-0172 D7：EGPR 不能作内存基址/变址）',
     # TC-240 / ADR-0178：adc/sbb 没有 NFOK、cmp 没有 EVEX，NASM 同样拒绝；
@@ -1831,7 +1867,6 @@ EXPECT = {
     'tc240-rex2-bits32': 'nasm_err',
     'tc240-rex2-high8': 'nasm_err',
     'tc240-egpr-mem-gap': 'gap:AS264（ADR-0172 D7：EGPR 不能作内存基址/变址）',
-    'tc240-mov-gap': 'gap:AS269（mov 的 REX2 留待后续批次）',
     # TC-241 / ADR-0179：not 无 NFOK（NASM 静默忽略）；test 无 EVEX；裸内存
     # 两侧都拒；32/64 位 {nf} shift,cl 在 NASM 侧被换成 VEX shlx。
     'tc241-not-nf': 'gap:AS265（NASM 静默忽略 not 的 {nf}）',
@@ -1843,6 +1878,12 @@ EXPECT = {
     'tc241-shl-nf-cl-64': 'diff:NASM 发 VEX shlx（ADR-0179 D6）',
     'tc241-shl-cl-nf': 'diff:NASM 发 VEX shlx（ADR-0179 D6）',
     'tc241-sal-nf-cl': 'diff:NASM 发 VEX shlx（ADR-0179 D6）',
+    # TC-242 / ADR-0180：mov/jmp/call 的 REX2 与 EGPR 全部逐字节相同；
+    # EGPR 内存基址、段寄存器与 `{rex2} jmp rel` 仍有意留白，登记 gap。
+    'tc242-egpr-mem-gap': 'gap:AS264（ADR-0172 D7：EGPR 不能作内存基址/变址）',
+    'tc242-sreg-egpr-gap': 'gap:AS106（mov 的段寄存器行未标 R2OK，见 ADR-0180 D5）',
+    'tc242-jmp-rel-rex2-gap':
+        'gap:AS105（ADR-0180 D4：{rex2} jmp rel 留白，落既有形状诊断）',
     # TC-236 / ADR-0175：三操作数 ND 的四个负例 NASM 也全拒（目的非寄存器、
     # 宽度混档、操作数过多），两侧都报错，登记 nasm_err 而非 gap。
     'tc236-nd-mem-dest': 'nasm_err',

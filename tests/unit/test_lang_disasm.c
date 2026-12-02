@@ -1545,6 +1545,43 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F4 FC 08 D3 D0", "{evex} rcl rax, cl", false},
         {64, "62 F4 FC 08 D3 D8", "{evex} rcr rax, cl", false},
         {64, "62 FC FC 08 D1 E0", "{evex} shl r16, 1", false},
+    /* TC-242 / ADR-0180：mov/jmp/call 的 REX2 解码（含 idz 的 W=0 与 /o
+     * 操作码寄存器 bit4）。文本恒带 `{rex2}`，保证重编字节不变。 */
+        {64, "D5 08 89 D8", "{rex2} mov rax, rbx", false},
+        {64, "66 D5 00 89 D8", "{rex2} mov ax, bx", false},
+        {64, "D5 00 88 D8", "{rex2} mov al, bl", false},
+        {64, "D5 05 88 C8", "{rex2} mov r8b, r9b", false},
+        {64, "66 D5 05 89 C8", "{rex2} mov r8w, r9w", false},
+        {64, "D5 48 89 C0", "{rex2} mov rax, r16", false},
+        {64, "D5 18 89 C0", "{rex2} mov r16, rax", false},
+        {64, "D5 08 8B 03", "{rex2} mov rax, qword [rbx]", false},
+        {64, "D5 08 89 03", "{rex2} mov qword [rbx], rax", false},
+        {64, "D5 08 8B 43 08", "{rex2} mov rax, qword [rbx+0x8]", false},
+        {64, "D5 48 8B 03", "{rex2} mov r16, qword [rbx]", false},
+        {64, "D5 00 B0 01", "{rex2} mov al, 0x1", false},
+        {64, "66 D5 00 B8 01 00", "{rex2} mov ax, 0x1", false},
+        {64, "D5 00 B8 01 00 00 00", "{rex2} mov eax, 0x1", false},
+        {64, "D5 01 B8 01 00 00 00", "{rex2} mov r8d, 0x1", false},
+        {64, "D5 10 B8 01 00 00 00", "{rex2} mov r16, 0x1", false},
+        {64, "D5 10 B8 FF FF FF FF", "{rex2} mov r16, 0xffffffff", false},
+        {64, "D5 08 C7 C0 FF FF FF FF", "{rex2} mov rax, -0x1", false},
+        {64, "D5 18 C7 C0 FF FF FF FF", "{rex2} mov r16, -0x1", false},
+        {64, "D5 08 B8 88 77 66 55 44 33 22 11",
+         "{rex2} mov rax, 0x1122334455667788", false},
+        {64, "D5 18 B8 88 77 66 55 44 33 22 11",
+         "{rex2} mov r16, 0x1122334455667788", false},
+        {64, "D5 08 C7 00 01 00 00 00", "{rex2} mov qword [rax], 0x1", false},
+        {64, "D5 00 C6 00 01", "{rex2} mov byte [rax], 0x1", false},
+        {64, "D5 00 FF E0", "{rex2} jmp rax", false},
+        {64, "D5 10 FF E0", "{rex2} jmp r16", false},
+        {64, "D5 00 FF 20", "{rex2} jmp qword [rax]", false},
+        {64, "D5 00 FF D0", "{rex2} call rax", false},
+        {64, "D5 10 FF D0", "{rex2} call r16", false},
+        {64, "D5 00 FF 10", "{rex2} call qword [rax]", false},
+    /* 留白：EGPR 内存基址的 REX2 形式退 db（只读到操作码为止）。
+     * M0=1（0F 映射）的 D5 字节会先被传统 `aad` 形式接走，属既有行为，
+     * 本批不改（ADR-0180 D5）。 */
+        {64, "D5 10 FF", "db 0xD5, 0x10, 0xFF", true},
     /* 留白：push 的 REX2 形状本批不解，整段退 db。 */
         {64, "D5 00 50", "db 0xD5, 0x00, 0x50", true},
 };
@@ -2308,6 +2345,27 @@ static const RtCase RT_CASES[] = {
      "rcl {evex} ax, 1\n"
      "rcr {evex} rax, cl\n"
      "sal {evex} r16, 1\n",
+     "cpu apx\n"},
+    /* TC-242 / ADR-0180：mov/jmp/call 的 REX2 整段往返（含 idz 的
+     * 0xffffffff 与 movabs 形状）。 */
+    {64,
+     "cpu apx\n"
+     "mov {rex2} rax, rbx\n"
+     "mov r16, rax\n"
+     "mov rax, r16\n"
+     "mov {rex2} r8b, r9b\n"
+     "mov r16, [rbx]\n"
+     "mov {rex2} rax, [rbx+0x1000]\n"
+     "mov {rex2} al, 1\n"
+     "mov r16, 1\n"
+     "mov r16, 0xffffffff\n"
+     "mov {rex2} rax, -1\n"
+     "mov {rex2} rax, 0x1122334455667788\n"
+     "mov {rex2} qword [rax], 1\n"
+     "jmp {rex2} rax\n"
+     "jmp r16\n"
+     "call {rex2} rax\n"
+     "call r16\n",
      "cpu apx\n"},
 };
 

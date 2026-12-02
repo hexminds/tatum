@@ -833,6 +833,37 @@ static void test_mov_imm_relocs(void) {
     lang_obj_free(&obj);
 }
 
+/* TC-242 / ADR-0180 D2：elf64 的 mov r64, sym 走 REX2 时只换前缀，
+ * 8 字节字段与 `R_X86_64_64` 重定位保持不变。 */
+static void test_mov_rex2_relocs(void) {
+    LangObj obj;
+    elf64_ok("extern ext\n"
+             "section .text\n"
+             "{rex2} mov rax, ext\n"
+             "mov r16, ext\n",
+             &obj);
+    const unsigned char *b = (const unsigned char *)obj.secs[0].bytes.data;
+    /* 两条都是 D5 payload + B8 + 8 字节字段（11 字节）。 */
+    CHECK_I64(obj.secs[0].bytes.len, 22);
+    CHECK(b[0] == 0xD5 && b[1] == 0x08 && b[2] == 0xB8);
+    CHECK(b[11] == 0xD5 && b[12] == 0x18 && b[13] == 0xB8);
+    CHECK_I64(obj.secs[0].n_relocs, 2);
+    CHECK_I64(obj.secs[0].relocs[0].type, LANG_R_X86_64_64);
+    CHECK_I64(obj.secs[0].relocs[0].offset, 3);
+    CHECK_I64(obj.secs[0].relocs[1].type, LANG_R_X86_64_64);
+    CHECK_I64(obj.secs[0].relocs[1].offset, 14);
+    lang_obj_free(&obj);
+
+    /* 回归：不带 REX2 的 `mov rax, ext` 仍是 `48 B8`。 */
+    elf64_ok("extern ext\n"
+             "section .text\n"
+             "mov rax, ext\n",
+             &obj);
+    b = (const unsigned char *)obj.secs[0].bytes.data;
+    CHECK(obj.secs[0].bytes.len == 10 && b[0] == 0x48 && b[1] == 0xB8);
+    lang_obj_free(&obj);
+}
+
 static void test_branch_relocs(void) {
     /* near 本地标签同样产生 PLT32（不消解） */
     LangObj obj;
@@ -1848,6 +1879,7 @@ static void run_tests(void) {
     test_mem_errors();
     test_mem_prefix_reloc();
     test_mov_imm_relocs();
+    test_mov_rex2_relocs();
     test_branch_relocs();
     test_imm_reloc_errors();
     test_section_symbol_name_collision();

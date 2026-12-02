@@ -1803,29 +1803,29 @@ mov         moffs32,gpr32     MOFFS.n64.A3             i386
 mov         moffs8,al         MOFFS.n64.A2             -
 mov         moffs16,ax        MOFFS.n64.A3             -
 
-mov         gprm8,gpr8        GPR.NONE:88/s            -
-mov         gprmW,gprW        GPR.NONE:89/s            -
-mov         gpr8,gprm8        GPR.NONE:8A/r            -
-mov         gprW,gprmW        GPR.NONE:8B/r            -
-mov         gpr8,imm          GPR.NONE:B0/o+ib         -
-mov         gpr16,imm         GPR.NONE:B8/o+iw         -
-mov         gpr32,imm         GPR.NONE:B8/o+id         -
+mov         gprm8,gpr8        GPR.R2OK.NONE:88/s       -
+mov         gprmW,gprW        GPR.R2OK.NONE:89/s       -
+mov         gpr8,gprm8        GPR.R2OK.NONE:8A/r       -
+mov         gprW,gprmW        GPR.R2OK.NONE:8B/r       -
+mov         gpr8,imm          GPR.R2OK.NONE:B0/o+ib    -
+mov         gpr16,imm         GPR.R2OK.NONE:B8/o+iw    -
+mov         gpr32,imm         GPR.R2OK.NONE:B8/o+id    -
 # 零扩展短形式（ADR-0032 D1）：`B8+r id` 在长模式写的是 32 位目的寄存器，
 # 硬件把结果零扩展进 r64，所以 0..0xFFFF_FFFF 的常量走这条只有 5/6 字节，
 # 且值与源码相同（`mov rax, 0xFFFFFFFF` → `B8 FF FF FF FF` = 0xFFFFFFFF）。
 # 立即数码 idz 同时固定三件事：字段 4 字节、不做符号扩展、**不发 REX.W**
 # （REX.B 仍按寄存器号发，`mov r8, 1` = `41 B8 01 00 00 00`）。
 # 必须排在 C7/iz 之前：负数（`mov rax, -1`）由 idz 让位给符号扩展形式。
-mov         gpr64,imm         GPR.NONE:B8/o+idz        -
-mov         gpr64,imm         GPR.NONE:C7/0+iz         -
+mov         gpr64,imm         GPR.R2OK.NONE:B8/o+idz   -
+mov         gpr64,imm         GPR.R2OK.NONE:C7/0+iz    -
 # imm64（ADR-0031 D1）：`mov rax, 0x100000000` 这类放不进 32 位立即数的
 # 常量，以及反汇编文本/编译器产物里的同名写法。必须排在 C7/iz **之后**：
 # 同签名窄立即数在前是生成器的排序契约，能装进 32 位符号扩展的常量仍走
 # C7（7 字节），装不下的才落到这一行（10 字节）。到这一行只剩两种值：
 # 超出 0xFFFFFFFF 的正数（零扩展放不下），与超出 int32 的负数。
-mov         gpr64,imm         GPR.NONE:B8/o+io         -
-mov         gprm8,imm         GPR.NONE:C6/0+ib         -
-mov         gprmW,imm         GPR.NONE:C7/0+iz         -
+mov         gpr64,imm         GPR.R2OK.NONE:B8/o+io    -
+mov         gprm8,imm         GPR.R2OK.NONE:C6/0+ib    -
+mov         gprmW,imm         GPR.R2OK.NONE:C7/0+iz    -
 # 段寄存器传送：8C 的操作数尺寸决定写出宽度（16 位写法在 bits 64 要 66）；
 # 8E 只取低 16 位，尺寸不改变编码。N66 在两行含义相反（ADR-0018，改前必读）：
 #   8C（Sreg -> r/m）的方向是「写出」，位宽就是写宽度，是语义的一部分。
@@ -2569,7 +2569,7 @@ jmp         gpr32             GPR.N64.NONE:FF/4        i386
 # 32 位近间接内存（`jmp dword [bx]` = `66 FF 27`）：裸内存仍先落到上面的
 # m16（D16 给默认 16 位宽度），显式 dword 才走这里。
 jmp         m32               GPR.N64.NONE:FF/4        i386
-jmp         rm64              GPR.D64.NONE:FF/4        -
+jmp         rm64              GPR.R2OK.D64.NONE:FF/4   -
 call        imm               BR.call:E8               -
 call        gpr16             GPR.B16.NONE:FF/2        i8086
 call        mfar              GPR.NONE:FF/3            i8086
@@ -2577,7 +2577,7 @@ call        m16               GPR.D16.B16.NONE:FF/2    i8086
 call        ptrfar            FAR.9A                   i8086
 call        gpr32             GPR.N64.NONE:FF/2        i386
 call        m32               GPR.N64.NONE:FF/2        i386
-call        rm64              GPR.D64.NONE:FF/2        -
+call        rm64              GPR.R2OK.D64.NONE:FF/2   -
 # 远指针装载：`les`/`lds` 的源是 m16:16（16 位目的）或 m16:32（32 位目的），
 # `far` 可省略（与 NASM 一致）。
 # gprW 覆盖 16 与 32 位目的寄存器（`bits 32` 的 `les eax, [eax]` = `C4 00`、

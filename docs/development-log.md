@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.325
+version: 0.326
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6150,3 +6150,26 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.108、`syntax-v0.1.md` 1.62、
   `design-insn-tables.md` 0.106、`development-status.md` 2.143、
   `development-log.md` 0.325。
+
+## 2026-12-02：APX `mov`/`jmp`/`call` 的 REX2 扩面（TC-242 / ADR-0180）
+
+- `mov` 的 12 条传统 GPR 行与 `jmp rm64`/`call rm64` 加 `R2OK`，不新增
+  形式（3853 不变）；`r2ok` 形式 88→**102**（修正 ADR-0178/0180 里
+  「77」的口径：漏计 `add` 的 11 行）。
+- 编码器：elf64 的 `mov r64, sym` movabs 特例在 `{rex2}` 或 EGPR 时
+  换发 `D5 <08|B3|B4> B8` + 8 字节字段 + `R_X86_64_64`；通用路径不变。
+- 反汇编：`/o` 操作码 bit4 取 payload.B4；`imm_len(idz)=4`；`idz` 仅
+  REX2/W=0 成立，立即数按无符号打印，保证 `D5 10 B8 FF FF FF FF`
+  重编回同字节。非 REX2 的 `48 B8` 仍走 `io`。
+- 发现并修正：`gen_diag_codes.py` 的 docs 数字此前滞后（892→893 个
+  调用点），已按生成器重生成；`D5 88 AF C3`（M0=1）实际先按传统
+  `aad` 解码，不是 db，`syntax-v0.1.md` 的旧例子已更正。
+- 留白：EGPR 内存基址（`AS264`）、`mov` 段寄存器行、`{rex2} jmp rel`
+  （`AS105`）、传统 `push`/`pop` 的 REX2。
+- 验证：`test_lang_asm` **13505**、`test_lang_disasm` **9090**、
+  `test_lang_obj` **713**；矩阵 **1558**（1488 `same`、1513 条 NASM
+  通过、与 EXPECT 不符 0，含 3 条 `gap`）；iced 全绿；审计 `--check`
+  一致；Debug/Release 各 **284/284**、0 warning。
+- 版本：`adr/README.md` 1.109、`syntax-v0.1.md` 1.63、
+  `design-insn-tables.md` 0.107、`development-status.md` 2.144、
+  `development-log.md` 0.326。

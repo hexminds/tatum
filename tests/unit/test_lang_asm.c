@@ -21300,7 +21300,7 @@ static void run_tests(void) {
         asm_fail_msg("bits 32\nadd {rex2} eax, ebx\n", "requires 64-bit mode");
         asm_fail_msg("add {rex2} ah, al\n",
                      "cannot be used with a REX prefix");
-        asm_fail_msg("mov rax, r16\n", "require an APX REX2 form");
+        asm_fail("mov r16, ds\n");
         asm_fail_msg("push r16\n", "require an APX REX2 form");
         asm_fail_msg("{rex2} lea rax, [rbx]\n",
                      "requires a REX2-encoded form");
@@ -21310,6 +21310,111 @@ static void run_tests(void) {
                      "not usable as a memory base or index");
         asm_fail_msg("cpu x86-64\nadd {rex2} rax, rbx\n",
                      "requires APX, which is not enabled");
+    }
+
+    /* ---------------- TC-242 / ADR-0180：mov/jmp/call 的 REX2 扩面 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（TC-242 §3）：payload = 08 W | 0x40 R4 |
+         * 0x10 B4 | 0x04 R3 | 0x01 B3，66 在 D5 之前。 */
+        const unsigned char m_rr[]        = {0xD5, 0x08, 0x89, 0xD8};
+        const unsigned char m_16[]        = {0x66, 0xD5, 0x00, 0x89, 0xD8};
+        const unsigned char m_8[]         = {0xD5, 0x00, 0x88, 0xD8};
+        const unsigned char m_r8b_r9b[]   = {0xD5, 0x05, 0x88, 0xC8};
+        const unsigned char m_r8w_r9w[]   = {0x66, 0xD5, 0x05, 0x89, 0xC8};
+        const unsigned char m_egpr_src[]  = {0xD5, 0x48, 0x89, 0xC0};
+        const unsigned char m_egpr_dst[]  = {0xD5, 0x18, 0x89, 0xC0};
+        const unsigned char m_load[]      = {0xD5, 0x08, 0x8B, 0x03};
+        const unsigned char m_store[]     = {0xD5, 0x08, 0x89, 0x03};
+        const unsigned char m_disp8[]     = {0xD5, 0x08, 0x8B, 0x43, 0x08};
+        const unsigned char m_disp32[]    = {0xD5, 0x08, 0x8B, 0x83, 0x00, 0x10,
+                                             0x00, 0x00};
+        const unsigned char m_egpr_load[] = {0xD5, 0x48, 0x8B, 0x03};
+        const unsigned char m_ib[]        = {0xD5, 0x00, 0xB0, 0x01};
+        const unsigned char m_iw[]        = {0x66, 0xD5, 0x00, 0xB8, 0x01, 0x00};
+        const unsigned char m_id[]        = {0xD5, 0x00, 0xB8, 0x01, 0x00, 0x00,
+                                             0x00};
+        const unsigned char m_r8d[]       = {0xD5, 0x01, 0xB8, 0x01, 0x00, 0x00,
+                                             0x00};
+        const unsigned char m_idz[]       = {0xD5, 0x00, 0xB8, 0x01, 0x00, 0x00,
+                                             0x00};
+        const unsigned char m_egpr_idz[]  = {0xD5, 0x10, 0xB8, 0x01, 0x00, 0x00,
+                                             0x00};
+        const unsigned char m_egpr_idz_max[] = {0xD5, 0x10, 0xB8, 0xFF, 0xFF,
+                                                0xFF, 0xFF};
+        const unsigned char m_iz_neg[]    = {0xD5, 0x08, 0xC7, 0xC0, 0xFF, 0xFF,
+                                             0xFF, 0xFF};
+        const unsigned char m_egpr_iz_neg[] = {0xD5, 0x18, 0xC7, 0xC0, 0xFF, 0xFF,
+                                               0xFF, 0xFF};
+        const unsigned char m_io[]        = {0xD5, 0x08, 0xB8, 0x88, 0x77, 0x66,
+                                             0x55, 0x44, 0x33, 0x22, 0x11};
+        const unsigned char m_egpr_io[]   = {0xD5, 0x18, 0xB8, 0x88, 0x77, 0x66,
+                                             0x55, 0x44, 0x33, 0x22, 0x11};
+        const unsigned char m_mem_iz[]    = {0xD5, 0x08, 0xC7, 0x00, 0x01, 0x00,
+                                             0x00, 0x00};
+        const unsigned char m_mem_ib[]    = {0xD5, 0x00, 0xC6, 0x00, 0x01};
+        const unsigned char j_reg[]       = {0xD5, 0x00, 0xFF, 0xE0};
+        const unsigned char j_egpr[]      = {0xD5, 0x10, 0xFF, 0xE0};
+        const unsigned char j_mem[]       = {0xD5, 0x00, 0xFF, 0x20};
+        const unsigned char c_reg[]       = {0xD5, 0x00, 0xFF, 0xD0};
+        const unsigned char c_egpr[]      = {0xD5, 0x10, 0xFF, 0xD0};
+        const unsigned char c_mem[]       = {0xD5, 0x00, 0xFF, 0x10};
+
+        asm_ok("{rex2} mov rax, rbx\n", m_rr, sizeof m_rr);
+        asm_ok("mov {rex2} rax, rbx\n", m_rr, sizeof m_rr);
+        asm_ok("{rex2} mov ax, bx\n", m_16, sizeof m_16);
+        asm_ok("{rex2} mov al, bl\n", m_8, sizeof m_8);
+        asm_ok("{rex2} mov r8b, r9b\n", m_r8b_r9b, sizeof m_r8b_r9b);
+        asm_ok("{rex2} mov r8w, r9w\n", m_r8w_r9w, sizeof m_r8w_r9w);
+        asm_ok("mov rax, r16\n", m_egpr_src, sizeof m_egpr_src);
+        asm_ok("mov r16, rax\n", m_egpr_dst, sizeof m_egpr_dst);
+        asm_ok("{rex2} mov rax, [rbx]\n", m_load, sizeof m_load);
+        asm_ok("{rex2} mov [rbx], rax\n", m_store, sizeof m_store);
+        asm_ok("{rex2} mov rax, [rbx+8]\n", m_disp8, sizeof m_disp8);
+        asm_ok("{rex2} mov rax, [rbx+0x1000]\n", m_disp32, sizeof m_disp32);
+        asm_ok("mov r16, [rbx]\n", m_egpr_load, sizeof m_egpr_load);
+        asm_ok("{rex2} mov al, 1\n", m_ib, sizeof m_ib);
+        asm_ok("{rex2} mov ax, 1\n", m_iw, sizeof m_iw);
+        asm_ok("{rex2} mov eax, 1\n", m_id, sizeof m_id);
+        asm_ok("{rex2} mov r8d, 1\n", m_r8d, sizeof m_r8d);
+        asm_ok("{rex2} mov rax, 1\n", m_idz, sizeof m_idz);
+        asm_ok("mov r16, 1\n", m_egpr_idz, sizeof m_egpr_idz);
+        asm_ok("mov r16, 0xffffffff\n", m_egpr_idz_max, sizeof m_egpr_idz_max);
+        asm_ok("{rex2} mov rax, -1\n", m_iz_neg, sizeof m_iz_neg);
+        asm_ok("mov r16, -1\n", m_egpr_iz_neg, sizeof m_egpr_iz_neg);
+        asm_ok("{rex2} mov rax, 0x1122334455667788\n", m_io, sizeof m_io);
+        asm_ok("mov r16, 0x1122334455667788\n", m_egpr_io, sizeof m_egpr_io);
+        asm_ok("{rex2} mov qword [rax], 1\n", m_mem_iz, sizeof m_mem_iz);
+        asm_ok("{rex2} mov byte [rax], 1\n", m_mem_ib, sizeof m_mem_ib);
+        asm_ok("{rex2} jmp rax\n", j_reg, sizeof j_reg);
+        asm_ok("jmp r16\n", j_egpr, sizeof j_egpr);
+        asm_ok("{rex2} jmp [rax]\n", j_mem, sizeof j_mem);
+        asm_ok("{rex2} call rax\n", c_reg, sizeof c_reg);
+        asm_ok("call r16\n", c_egpr, sizeof c_egpr);
+        asm_ok("{rex2} call [rax]\n", c_mem, sizeof c_mem);
+
+        /* 回归：无装饰符、无 EGPR 时 mov/jmp/call 字节不变。 */
+        {
+            const unsigned char m_legacy[] = {0x48, 0x89, 0xD8};
+            const unsigned char j_legacy[] = {0xFF, 0xE0};
+            const unsigned char c_legacy[] = {0xFF, 0xD0};
+            asm_ok("mov rax, rbx\n", m_legacy, sizeof m_legacy);
+            asm_ok("jmp rax\n", j_legacy, sizeof j_legacy);
+            asm_ok("call rax\n", c_legacy, sizeof c_legacy);
+        }
+
+        /* 负例：EGPR 内存基址仍拒；段寄存器行未标 R2OK；模式与能力。 */
+        asm_fail_msg("mov rax, [r16]\n",
+                     "not usable as a memory base or index");
+        asm_fail("mov r16, ds\n");
+        asm_fail("mov ds, r16\n");
+        asm_fail_msg("bits 32\n{rex2} mov eax, ebx\n", "requires 64-bit mode");
+        asm_fail_msg("{rex2} mov ah, al\n",
+                     "cannot be used with a REX prefix");
+        asm_fail_msg("cpu x86-64\n{rex2} mov rax, rbx\n",
+                     "requires APX, which is not enabled");
+        /* NASM 接受 `{rex2} jmp rel`（D5 00 E9 rel32），本批未开放：
+         * 落到既有多匹配诊断而不是 AS267（ADR-0180 D4）。 */
+        asm_fail("{rex2} jmp 0x10\n");
     }
 
     /* ---------------- TC-240 / ADR-0178：arith 其余成员的 APX 形式 ---------------- */
@@ -21432,7 +21537,6 @@ static void run_tests(void) {
                      "cannot be used with a REX prefix");
         asm_fail_msg("or rax, [r16]\n",
                      "not usable as a memory base or index");
-        asm_fail_msg("mov rax, r16\n", "require an APX REX2 form");
     }
 
     /* ---------------- TC-241 / ADR-0179：一元与移位的 APX EVEX 形式 ---------------- */

@@ -825,6 +825,7 @@ static int imm_len(const Ctx *c, const InsnForm *f, int w) {
     case 6: return 4;  /* is：16 位 2 字节、32/64 位 4 字节 */
     case 7: return c->opsz == 16 ? 2 : 4; /* iz */
     case 8: return c->opsz / 8;           /* io */
+    case 10: return 4;                    /* idz（ADR-0180 D3） */
     default: return -1;
     }
 }
@@ -846,6 +847,12 @@ static bool render_imm(Ctx *c, Out *o, int n, const InsnForm *f) {
     if (!rd_le(c, n, &v)) {
         c->i = start;
         return false;
+    }
+    /* idz 是零扩展：`D5 10 B8 FF FF FF FF` 必须打印 0xffffffff 才能重编
+     * 回同一条 idz 行（打印 -0x1 会落到 C7 的符号扩展形式，字节不同）。 */
+    if (f->imm == 10) {
+        out_fmt(o, "0x%" PRIx64, (uint64_t)(uint32_t)v);
+        return true;
     }
     int64_t sv = (n == 1)   ? (int8_t)v
                  : (n == 2) ? (int16_t)v
@@ -1068,7 +1075,14 @@ static bool render_kind4(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
             }
         }
     }
-    if (!width_free && !width_ok(c, f, w)) {
+    /* idz（`B8+rd id`）只在 REX2 下可达：非 REX2 的 `B8` 由 gpr32 行接住、
+     * `REX.W B8` 是 io 的 8 字节立即数。REX2 下 W 必须为 0（目的写 64 位
+     * 寄存器名，靠硬件零扩展），且不能有 0x66（ADR-0180 D3）。 */
+    if (f->imm == 10) {
+        if (!c->rex2 || c->has66 || rex_w(c)) {
+            return false;
+        }
+    } else if (!width_free && !width_ok(c, f, w)) {
         return false;
     }
 
@@ -1082,7 +1096,9 @@ static bool render_kind4(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         if ((c->opc & ~7) != (f->opc & ~7)) {
             return false;
         }
-        opcreg = (c->opc & 7) | rex_b(c);
+        /* bit4 来自 REX2 payload.B4（EGPR 在操作码里）；REX 只有 bit3。 */
+        opcreg = (c->opc & 7) | rex_b(c) |
+                 (c->rex2 ? (c->rex2_payload & 0x10) : 0);
     }
     /* ModRM 存在时解析：/r、/N、/s 恒有；/n 只有在 rm 位置真放了一个
      * 非立即数操作数时才有（`int imm` 的 `/n` 是操作码固定、无 ModRM）。 */
