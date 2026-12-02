@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.136
+version: 2.137
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -577,7 +577,7 @@ origin/master..HEAD` 为空）。Debug 完整 ctest **240/240**，`test_lang_asm
 | `test_lang_pool` 检查项 | 2029（内容去重返回同一指针、长度口径含内嵌 NUL 与同前缀串、跨 8 KiB 块与超块长串、3000 项跨扩容后全部命中） |
 | `test_lang` 其它检查项 | `test_lang_obj` 702（含 elf32/win32/macho32 的最小产物、全链路与负例）、`test_lang_lexer` 264（含恢复后的记号数与错误条数）、`test_lang_parser` 251（含三错各报一条、好语句仍进 AST）、`test_lang_exec` 146、`test_lang_disasm` **8140**（含 5 例主题行与纯文本行一致性、操作数即地址的 `adsz` 选行与往返、AVX-512 整数补口的 `T1/T2` 位移缩放与广播渲染往返、浮点补口的通道 L1/L2 载体与标量元素压缩往返、VEX 修约与 EVEX 无符号转换的 `imm8`/`T4`/`T8` 渲染与 ER/SAE 往返、EVEX map 5/6 的 FP16/BF16 三宽度与 `m16bcst` 的 T2 位移往返、FP16 向量转换的 132 个形式与 FMA 的 48 个形式往返、FP16 标量转换的 20 个形式与 W0/W1 渲染往返、BF16 转换与 NE-CONVERT 的 8 个助记符与广播/掩码/`word` 源渲染往返、AVX10.2 浮点非转换的 42 个助记符与 `T2` 位移/`{sae}` 渲染往返、AVX10.2 整数 VNNI/媒体的 VEX/EVEX 往返、AVX-512 FP16 遗留非转换的 10 个助记符与 `T2`/`T4` 渲染往返、HINT_NOP 三宽度与固定 `/reg` 往返、NASM `{vex}` 强制 VEX 的正反例与 `AS259` 位置/无形式负例、AVX-VNNI VEX 16 助记符三组整段往返、零扩展部分向量拷贝四形态与整段往返、AVX-512 FP16 遗留非转换第二批的 11 助记符与 `T2`/NP 渲染往返、AVX-512 FP16 收尾补码的 6 条代表与整段往返、x87 零操作数隐式形式的 22 条 DecCase 与整段往返、HINT_NOP 收尾的 17 条 DecCase 与整段往返、XOP（TBM/LWP）的 23 条 DecCase 与整段往返、XOP 向量族的 18 条 DecCase、XOP 比较族的 10 条 DecCase 与整段往返、XOP `/is4` 四操作数族的 11 条 DecCase 与整段往返、TBM `bextr` 的 7 条 DecCase 与整段往返、Key Locker 的 17 条 DecCase（含 `DC /3` 的 `loadiwkey`、`D8 /0..3` 四个 wide、`bits 32/16`）与整段往返、SHA512/SM3/SM4 的 16 条 DecCase 与整段往返、RAO-INT 的 12 条 DecCase 与整段往返、`movsxd r32`（`63 C3`）与 `67 63 03` 的 DecCase 与整段往返、URDMSR/UWRMSR 与 VBITREV 的 xmm/ymm/zmm 解码及整段往返、APX PUSH2/POP2 的 map4 解码与整段往返、APX map4 的 `aaa != 0` 字节退回 `db`、APX REX2 两条的 D5 解码与整段往返、APX 整数 `add` 的 `{evex}`/`{nf}` 四宽度两方向与 `{nf}` 前缀/后缀等价、AVX-512 `{k7}` 不误判为 NF）、`test_theme` 162（主题文件接受/拒绝路径、`tab` 数值键、`hint` 角色与默认值、分类器断言、关闭路径逐字节）、`test_lineedit` 256（编辑语义、Tab 制表位、重绘协议、旧行清除、共享字节解析器的括号粘贴与 UTF-8 三档解码、粘贴切行与待提交队列、排队行行首 `n/total` 提示、队列饱和的整行丢弃与顺序不变量）、`test_console` 3（控制台代码页对齐的三条性质断言）、`test_diag` 133、`test_config` 329 |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 受控文档 | **242** 份（`check_docs.py` 实测）；**4776** 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR **174** 条（另有 1 份模板） |
+| 受控文档 | **242** 份（`check_docs.py` 实测）；**4788** 处 ID 引用（ADR / INV / BUG / SESSION / RISK / FR / NFR）纳入校验；ADR **174** 条（另有 1 份模板） |
 | 诊断错误码 | **507** 个；码表 `src/diag_codes.def` → `docs/diagnostics.md`；覆盖率 **883/883（100%）**且是硬门禁（含「裸 stderr 只允许在 `*_sink` 内」的第 7 条）；码是必需契约，`warning`/`note` 可按码抑制、`error` 不可（ADR-0056…0059）；`-W/-w` 非法规格报 `CL023`（ADR-0100） |
 | 需求编号 | 103 条 FR + 8 条 NFR（`docs/03-requirements.md`），111 条全部在 `07-traceability.md` 有行（`check_docs` 已覆盖三位数编号） |
 | 风险登记 | 9 条 RISK（`docs/plan/risks.md`），7 条活跃、2 条已缓解（RISK-04、RISK-08） |

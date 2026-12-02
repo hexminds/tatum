@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.318
+version: 0.319
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -5535,3 +5535,16 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 负例与偏离：`{nf}` 落在不写标志的形式上（`push2 {nf}`）报 `AS265`，NASM 则静默忽略——登记为有意偏离（矩阵 `gap` 标签）；`{evex}` 落在无 EVEX 形式的助记符上（`lea {evex}`）两侧都拒，但诊断码不同（tatum `AS266`、NASM `instruction not encodable with {evex} prefix`），矩阵按 `nasm_err` 登记。
 - 验证：红阶段 7 种写法全拒；绿阶段 8 条形状与 NASM 逐字节一致，`push2`/`pop2` 四条与 `add rax, rbx`（`48 01 d8`）字节不变；往返 `62 f4 fc 08 03 c3` ⇄ `{evex} add rax, rbx`、`62 f4 fc 0c 03 c3` ⇄ `{nf} add rax, rbx`。`test_lang_asm` 12991→**13026**、`test_lang_disasm` 8099→**8140**，矩阵 1343→**1355**（1324 逐字节相同、不符 0），诊断码 505→**507**（覆盖 883/883），形式 3531→**3539**、助记符 1713 / 键 103 不变，审计 1268/10/599 与 `--check` 一致；Debug/Release 各 **284/284**、0 warning。
 - 版本：`development-status.md` 2.135→2.136、`development-log.md` 0.317→0.318、`adr/README.md` 1.103→1.104。
+
+## 2026-12-02 登记 S-11：MASM `ml64`（VS 2026 自带）作第二个独立汇编器旁证
+
+- 用户指出本机装有 VS 2026，要求把 `ml64.exe` 定位为 MASM 汇编器并登记为辅助参考。探测结果：Visual Studio **Enterprise 2026**（`18.12.12412.261`），MSVC 工具链目录 `14.52.37025`，`ml64.exe` 横幅 **`14.52.37029.0`**（两处不同号，登记以横幅为准），路径 `C:/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/ml64.exe`（不在家目录、不含用户名）。同目录另有 `ml.exe`（32 位）与 `dumpbin.exe`（取字节用 `/disasm`）。
+- **原登记已过期**：`comparison/README.md` 的取证环境表写 `14.51.36260.0`，本次按实测改为 `14.52.37029.0`，并把「MASM 换大版本须重跑探针」那条触发条件标成已发生。
+- 能力探针（`temp/probe_masm.py`，每例单条语句 → `ml64 /c` → `dumpbin /disasm`，15 例）四条结论：① **已支持 APX 首批**，`push2 rax, rbx` = `62 f4 7c 18 ff f3`、`push2p` = `62 f4 fc 18 ff f3`、`pop2` = `62 f4 7c 18 8f c3`、`pushp rax` = `d5 08 50`、`popp rax` = `d5 08 58`，与 ADR-0170/0171 的字节表一致。② **三操作数的字段分配与 NASM 相反但都合法**：`add rax, rbx, rcx` NASM 为 `62 f4 fc 18 03 d9`（reg=op1、rm=op2），MASM 为 `62 f4 fc 18 01 cb`（rm=op1、reg=op2）；`add rax, rbx, 1` MASM 为 `62 f4 fc 18 83 c3 01`（vvvv=op0、rm=op1、`/0` + imm8）——这是 ADR-0174 §6 批次二与立即数形状的一手参考，但不能把任一家的分配当规范。③ **EGPR 自动选 REX2**：`add rax, r16` = `d5 18 03 c0`、`mov r16, rax` = `d5 48 8b c0`、`push2 r16, rbx` = `62 f4 7c 10 ff f3`（vvvv bit4 落 P2 bit3，与 ADR-0172 一致）——本仓当前把 `add rax, r16` 静默截断成 `r8`，候选修复的目标字节有了。④ **不支持装饰符**：`add {nf} rax, rbx` → `A2008`、`push2 rax{k5}, rbx` → `A2150`；且拒 `movsx ax, bx`/`movzx ax, ax`（`A2070`），而 SDM Vol.2B、NASM 3.02 与 `66 0F BF C3` 三方一致——**MASM 缺某形式不构成「该形式不存在」的证据**（ADR-0173 的教训在第二个实现上再验一次）。
+- 登记为 **S-11**（`docs/reference/sources.md` §2），定位与 S-09（XED）同层：结构旁证、**不进三判据**、不作字节基线（INV-01 的判据仍是 S-02 逐字节相同）、语法不接受。§1 增第 7 条「第二个独立汇编器只作结构旁证」，写清三条限制（不作基线、语法不收、缺形式不等于不存在）；§5 记版本号取横幅、无校验和、不得成为脚本或 CI 的硬依赖（用 `ML64_EXE`/`DUMPBIN_EXE` 环境变量，缺失时跳过）。
+- 版本：`sources.md` 0.12→0.13、`comparison/README.md` 0.11→0.12、`development-log.md` 0.318→0.319、
+  `development-status.md` 2.136→2.137（计数表 ID 引用 4776→4788）。
+- 验证：`check_docs` / `doc_version --check` / `check_doc_cpu_names` / `gen_test_docs --check` / `git diff --check` 全绿；纯文档改动，未重跑构建与 ctest。
+- 行序修正：来源表按编号升序排列，S-11 首次插入时误落在 S-10 之前（编辑锚点取在 S-10 行），
+  已调回 S-10 之后。**编号只表示登记先后**，不表示证据等级或分类；分类由「用于」与
+  「可信度」两列表达。新增来源一律取当前最大号 +1 并追加在表末。
