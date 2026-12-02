@@ -4984,6 +4984,9 @@ static const StrInsnDef *string_lookup(const char *mn) {
  * 复用基础指令，不在 insns.dat 增加隐含立即数规格。 */
 #define CMP_TOK_LEGACY 0x1u
 #define CMP_TOK_VEX    0x2u
+/* 只接受 k 目标（EVEX）形式：NASM 3.02 拒绝 `eq_oq` 的 VEX 形式，只接受
+ * `vcmpeq_oqps k1, xmm0, xmm1` 这类掩码目的写法（ADR-0191 D1）。 */
+#define CMP_TOK_KONLY  0x4u
 
 typedef struct {
     const char *tok;
@@ -5008,8 +5011,9 @@ static const CmpPredToken CMP_PRED_TOKENS[] = {
     {"gt", 14, CMP_TOK_VEX},
     {"nge", 9, CMP_TOK_VEX},
     {"ngt", 10, CMP_TOK_VEX},
-    /* 32 个规范名；`eq_oq` 不入表：它的 VEX 形式 NASM 3.02 本身拒绝，
-     * 而 k 目标（EVEX）别名不在 ADR-0118 的范围内。 */
+    /* 32 个规范名。`eq_oq` 的 VEX 形式 NASM 3.02 本身拒绝，只接受 k 目标
+     * （EVEX）写法，故单独标 CMP_TOK_KONLY（ADR-0191）。 */
+    {"eq_oq", 0, CMP_TOK_VEX | CMP_TOK_KONLY},
     {"lt_os", 1, CMP_TOK_VEX},
     {"le_os", 2, CMP_TOK_VEX},
     {"unord_q", 3, CMP_TOK_VEX},
@@ -5053,9 +5057,10 @@ static const char *const CMP_IMM_TEXT[32] = {
     "22", "23", "24", "25", "26", "27", "28", "29", "30", "31"};
 
 typedef struct {
-    const char *base; /* 基础助记符，如 "vcmpps" */
-    const char *imm;  /* 静态 imm8 十进制串 */
-    bool        vex;  /* VEX 族：3 操作数，也接受省略中位的 2 操作数 */
+    const char *base;   /* 基础助记符，如 "vcmpps" */
+    const char *imm;    /* 静态 imm8 十进制串 */
+    bool        vex;    /* VEX 族：3 操作数，也接受省略中位的 2 操作数 */
+    bool        k_only; /* 只接受 k 目标（EVEX）形式（ADR-0191） */
 } InsnAlias;
 
 static char ascii_lower(char c) {
@@ -5128,6 +5133,7 @@ static bool cmp_alias_parse(const char *mn, InsnAlias *out) {
             out->base = vex ? VCMP_BASE_NAMES[type_idx] : CMP_BASE_NAMES[type_idx];
             out->imm = CMP_IMM_TEXT[t->imm];
             out->vex = vex;
+            out->k_only = (t->flags & CMP_TOK_KONLY) != 0;
             return true;
         }
     }
@@ -5168,6 +5174,7 @@ static bool pclmul_alias_parse(const char *mn, InsnAlias *out) {
             out->base = t->base;
             out->imm = t->imm;
             out->vex = t->vex;
+            out->k_only = false;
             return true;
         }
     }
@@ -9351,11 +9358,25 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
     InsnAlias ca;
     if (cmp_alias_parse(mn, &ca) || pclmul_alias_parse(mn, &ca)) {
         /* VEX 族接受三操作数；省略中位（两操作数）是 NASM 方言特性，
-         * 与基础 `vcmpps` 的接受口径保持一致。 */
-        bool nops_ok = ca.vex ? (ol->n == 3 || (a->nasm && ol->n == 2))
-                              : (ol->n == 2);
+         * 与基础 `vcmpps` 的接受口径保持一致。k-only 别名（`eq_oq`）
+         * 只接受 `k, src, src` 三操作数（ADR-0191 D3）。 */
+        bool nops_ok = ca.k_only
+                           ? (ol->n == 3)
+                           : (ca.vex ? (ol->n == 3 || (a->nasm && ol->n == 2))
+                                     : (ol->n == 2));
         if (!nops_ok) {
             return expect_nops(a, mn, ol->n, ca.vex ? 3 : 2, line, col);
+        }
+        /* k-only：目的必须是掩码寄存器（判据同 OPK_KREG）。VEX 目的
+         * （xmm/ymm）NASM 拒绝，这里沿用 AS121 保持改动前行为。 */
+        if (ca.k_only) {
+            const Operand *dst = &ol->ops[0];
+            if (dst->kind != OP_REG || !dst->reg || dst->reg->width != 0 ||
+                dst->reg->mmx || dst->reg->tmm || dst->reg->code > 7) {
+                diag_error_c_at("AS121", a->file, line, col,
+                                "unsupported instruction '%s'", mn);
+                return false;
+            }
         }
         const InsnDef *base = insn_db_lookup(ca.base);
         if (!base) {

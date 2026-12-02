@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.119
+version: 1.120
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -239,6 +239,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0188](0188-apx-egpr-8bit-16bit-names.md) | P21 批次十五：8/16 位 EGPR 名字（`r16w`–`r31w`、`r16b`–`r31b`）（TC-250，**2026-12-02 起草**）：`tools/regs.dat` 增加 32 个宽度 2/1、编码 16–31、cpu `apx` 的寄存器名并重生成表（244→**276**）；汇编器零改动（`0x66` 由 `want_size_prefix()` 判据给出、8/16 位 payload W=0、`AS166` 照旧）；`render_reg_apx()` 放行 `width == 1/2` 渲染 `r<code>b`/`r<code>w`；地址寄存器仍拒 16 位 EGPR | Accepted | `tools/regs.dat` / `src/lang_cpu_tables.h` / `src/lang_disasm.c` / `tests/` / `docs/` |
 | [ADR-0189](0189-apx-bt-no-evex-nf.md) | P21 批次十六：`bt` 族没有 EVEX/NF 形状（关闭留白）（TC-251，**2026-12-02 起草**）：Intel APX 规范 355828-007US Rev 7.0 §3.1.5 的提升清单与全文检索都没有 `BT`/`BTS`/`BTR`/`BTC`，NASM 3.02 也拒绝 `{evex} bt`；本仓维持 `AS266` 拒绝与 REX2-only，不改源码与生成物 | Accepted | `docs/adr/` / `tests/` / `docs/` |
 | [ADR-0190](0190-apx-rex2-vex-conflict.md) | P21 批次十七：`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突诊断（关闭留白）（TC-253，**2026-12-02 起草**）：`encode_insn()` 在操作数解析后统一判冲突并报 `AS268`（不再落 `AS259`/`AS267`）；删除 `enc_insn_db()` 的旧分支；`AS268` 文案补 `{vex}`；不改数据表、生成表与编码字节 | Accepted | `src/lang_asm.c` / `src/diag_codes.def` / `docs/diagnostics.md` / `tests/` / `docs/` |
+| [ADR-0191](0191-vcmp-eq-oq-k-target.md) | NASM 方言：`vcmpeq_oq*` 的 k 目标形式（关闭接受缺口）（TC-254，**2026-12-02 起草**）：`eq_oq` 入谓词表并带 `CMP_TOK_KONLY`，`InsnAlias` 增加 `k_only`；分派处要求 3 个操作数且目的为掩码寄存器，否则沿用 `AS121`；VEX 形式继续拒收；编码复用基础 `vcmpps` 的 EVEX 形式，不改数据表、生成表与编码字节 | Accepted | `src/lang_asm.c` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

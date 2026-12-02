@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.156
+version: 2.157
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -61,7 +61,7 @@ source_of_truth: true
 | 内存安全 | ASan / UBSan / fuzz / 压力基线均已落地；缺结构化变异与覆盖率引导的进一步工作 | ADR-0055 §6；`08-security-privacy.md` §2 |
 | 文件大小 / 行长无硬上限 | 压力基线只给数字不给上限；设上限会改配置项与 CLI 契约（红区） | `08-security-privacy.md` §2.1 |
 | `tatum-dbg` 终端覆盖 | Windows Terminal 与老 conhost 主路径已回执；Linux xterm 未跑，老 conhost 第二终端同序列未回执 | `09-operations.md` §3；ADR-0108/0109 |
-| NASM 方言未支持项 | 均按 ADR-0074 §4.2 逐条登记：`vcmpeq_oq*` 的 k 目标形式（`AS121`）、`-O0`/`-O1`（`CL022`）、窄字段 `wrt`（`AS256`）、64 位 `[es:…]`（`AS056`）与 10 条审计候选；`%pragma`、`wrt` 一族、ELF bind/visibility、Mach-O `private_extern`、`struc` 已完成（TC-109/126/128/129/130） | ADR-0074 §4.2 |
+| NASM 方言未支持项 | 均按 ADR-0074 §4.2 逐条登记：`-O0`/`-O1`（`CL022`）、窄字段 `wrt`（`AS256`）、64 位 `[es:…]`（`AS056`）与 10 条审计候选；`%pragma`、`wrt` 一族、ELF bind/visibility、Mach-O `private_extern`、`struc`、`vcmpeq_oq*` 的 k 目标形式已完成（TC-109/126/128/129/130/254） | ADR-0074 §4.2 |
 | 反汇编 12 条表达力边界 | 立即数择优 7、`rip-rel` 4、cpu 门控二义 1；三类刻意不认 | `design-disassembler.md` §8/§8.1 |
 | 反汇编吞吐无 NFR | 只有基线（4.7 / 3.4 MB/s），没有目标；再往上先立需求 | `design-disassembler.md` §8.3 |
 | 测试环境依赖 | 差分测试依赖 Node（缺失 SKIP 77）；`corpus` 不含 `\r`；网站演示器需人工确认 | 保留 / 人工 |

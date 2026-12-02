@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.117
+version: 0.118
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -2047,4 +2047,23 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 测试：`test_lang_asm` 14019→**14029**（5 条组合负例）；矩阵
   1757→**1767**→本批 **1773**，新增 `tc253-*` 6 条全部 `nasm_err`。
 - 验证：完整矩阵 1773 条、与 EXPECT 不符 0；Debug/Release 全量 CTest
+  与文档门禁见交接记录。
+
+### TC-254 / ADR-0191：`vcmpeq_oq*` 的 k 目标形式（关闭接受缺口）
+
+- 背景：ADR-0118 D3 把 `eq_oq` 整族排除在谓词别名表外，因为它的 VEX
+  形式被 NASM 3.02 拒绝；但 NASM 接受 k 目标（EVEX）形式，形成
+  `ps`/`pd`/`ss`/`sd` 4 个名字的已知接受缺口。
+- 取证：NASM 3.02 `-f bin` 对五种 k 目标写法给出 `62 F1 7C 08 C2 C9
+  00`（ps/xmm）、`62 F1 7C 28 C2 C9 00`（ps/ymm）、`62 F1 FD 48 C2 D1
+  00`（pd/zmm）、`62 F1 7E 08 C2 C9 00`（ss）、`62 F1 FF 08 C2 D9 00`
+  （sd）；VEX 三操作数与两种错误操作数个数均被拒。
+- 结论：`eq_oq` 入谓词表并标 `CMP_TOK_KONLY`，`InsnAlias` 增加
+  `k_only`；分派处要求恰为 3 个操作数且第 1 个是掩码寄存器（判据同
+  `OPK_KREG`），否则沿用 `AS121`，VEX 形式继续拒收。编码复用基础
+  `vcmpps` 的 EVEX 形式，不改 `insns.dat`、生成表与既有字节。
+- 测试：`test_lang_asm` 14029→**14038**（5 条 k 目标正例、1 条 VEX
+  目的负例与 `lang_is_mnemonic` 断言）；矩阵 1773→**1779**（新增
+  `tc254-*` 6 条，k 目标 `same`、VEX 目的 `nasm_err`）。
+- 验证：完整矩阵 1779 条、与 EXPECT 不符 0；Debug/Release 全量 CTest
   与文档门禁见交接记录。

@@ -2543,17 +2543,39 @@ static void run_tests(void) {
         const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x08, 0xC2, 0xC9, 0x00};
         asm_ok("vcmpeqps k1, xmm0, xmm1\n", w, sizeof w);
     }
+    /* TC-254 / ADR-0191：`eq_oq` 只接受 k 目标形式，四种类型与
+     * 128/256/512 位宽度均与 NASM 逐字节相同。 */
     {
-        /* 负例：传统族没有 `_os` 后缀；`eq_oq` 整族排除（VEX 形式 NASM
-         * 也拒，k 目标形式属登记的已知缺口）。 */
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x08, 0xC2, 0xC9, 0x00};
+        asm_ok("vcmpeq_oqps k1, xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7C, 0x28, 0xC2, 0xC9, 0x00};
+        asm_ok("vcmpeq_oqps k1, ymm0, ymm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFD, 0x48, 0xC2, 0xD1, 0x00};
+        asm_ok("vcmpeq_oqpd k2, zmm0, zmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0x7E, 0x08, 0xC2, 0xC9, 0x00};
+        asm_ok("vcmpeq_oqss k1, xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF1, 0xFF, 0x08, 0xC2, 0xD9, 0x00};
+        asm_ok("vcmpeq_oqsd k3, xmm0, xmm1\n", w, sizeof w);
+    }
+    {
+        /* 负例：传统族没有 `_os` 后缀；`eq_oq` 的 VEX 形式（xmm/ymm
+         * 目的）仍拒收。 */
         asm_fail("cmpneq_osps xmm0, xmm1\n");
         asm_fail("vcmpeq_oqps xmm0, xmm1, xmm2\n");
-        asm_fail("vcmpeq_oqps k1, xmm0, xmm1\n");
         asm_fail("vcmpngeps\n");
         asm_fail("vcmpnge_uqxx xmm0, xmm1, xmm2\n");
     }
     {
         CHECK(lang_is_mnemonic("vcmpnge_uqpd"));
+        CHECK(lang_is_mnemonic("vcmpeq_oqps"));
         CHECK(lang_is_mnemonic("cmpneqsd"));
         CHECK(!lang_is_mnemonic("vcmpnge_uqxx"));
     }

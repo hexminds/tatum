@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.337
+version: 0.338
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6441,3 +6441,25 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.119、`syntax-v0.1.md` 1.73、
   `design-insn-tables.md` 0.117、`development-status.md` 2.155、
   `development-log.md` 0.337。
+
+## 2026-12-02：`vcmpeq_oq*` 的 k 目标形式（TC-254 / ADR-0191）
+
+- 问题：ADR-0118 D3 把 `eq_oq` 整族排除在谓词别名表外（其 VEX 形式被
+  NASM 拒绝），但 NASM 接受它的 k 目标（EVEX）形式，形成 4 个名字的
+  已知接受缺口；本仓此前对 k 目标写法报 `AS121`。
+- 取证：NASM 3.02 `-f bin` 接受 `ps`/`pd`/`ss`/`sd` 的 k 目标写法
+  （`62 F1 7C 08 C2 C9 00` 等），拒绝 VEX 三操作数与两种错误操作数
+  个数；改动前本仓全部 `AS121`。
+- 改法：`eq_oq` 入谓词表并标 `CMP_TOK_KONLY`，`InsnAlias` 增加
+  `k_only`；分派处要求恰为 3 个操作数且第 1 个是掩码寄存器（判据同
+  `OPK_KREG`），否则沿用 `AS121`，VEX 形式继续拒收。编码复用基础
+  `vcmpps` 的 EVEX 形式，不改 `insns.dat`、生成表与既有字节。
+- 测试：`test_lang_asm` 14029→**14038**（5 条 k 目标正例、1 条 VEX
+  目的负例与 `lang_is_mnemonic` 断言）；矩阵 1773→**1779**（新增
+  `tc254-*` 6 条，k 目标 `same`、VEX 目的 `nasm_err`；NASM 通过 1708、
+  逐字节相同 1673、不符 0）。
+- 关闭缺口：ADR-0118 D3 的 `eq_oq` 排除说明与 ADR-0074 §4.2 的对应行
+  由 ADR-0191 取代；syntax §9.7、design-insn-tables 与 status 同步。
+- 版本：`adr/README.md` 1.120、`adr/0074` 0.21、`adr/0118` 0.3、
+  `syntax-v0.1.md` 1.74、`design-insn-tables.md` 0.118、
+  `development-status.md` 2.157、`development-log.md` 0.338。
