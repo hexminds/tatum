@@ -1678,7 +1678,7 @@ CASES = [
     ('tc239-rex2-bits32', 'bits 32\nadd {rex2} eax, ebx\n'),
     ('tc239-rex2-high8', 'bits 64\nadd {rex2} ah, al\n'),
     # 有意留白（gap）：NASM 的 REX2 覆盖面更大，tatum 本批只开放 add。
-    ('tc239-rex2-lea-gap', 'bits 64\n{rex2} lea rax, [rbx]\n'),
+    ('tc239-rex2-lea', 'bits 64\n{rex2} lea rax, [rbx]\n'),
     ('tc239-egpr-push-gap', 'bits 64\npush r16\n'),
     ('tc239-egpr-mem-gap', 'bits 64\nadd rax, [r16]\n'),
     # TC-240 / ADR-0178：arith 其余成员——6 条 EVEX（or/and/sub/xor 带 NF，
@@ -1962,9 +1962,34 @@ CASES = [
     ('tc246-push-imm-1234', 'bits 64\n{rex2} push 0x1234\n'),
     ('tc246-push-imm-ff', 'bits 64\n{rex2} push 0xffffffff\n'),
     ('tc246-guard-push', 'bits 64\npush 1\n'),
-    ('tc246-lea-gap', 'bits 64\nlea rax, [r16]\n'),
+    ('tc246-lea-egpr-mem', 'bits 64\nlea rax, [r16]\n'),
     ('tc246-cpu-gap', 'bits 64\ncpu x86-64\nmov rax, [r16]\n'),
     ('tc246-rex2-bits32', 'bits 32\n{rex2} mov eax, ebx\n'),
+    # TC-247 / ADR-0185：lea 与 shld/shrd/bt 族的 REX2 扩面。
+    ('tc247-lea-rex2', 'bits 64\n{rex2} lea rax, [rbx]\n'),
+    ('tc247-lea-egpr-base', 'bits 64\nlea rax, [r16]\n'),
+    ('tc247-lea-base-index', 'bits 64\nlea rax, [r16+r17*2+8]\n'),
+    ('tc247-lea-egpr-dst', 'bits 64\nlea r16, [r31]\n'),
+    ('tc247-lea-32', 'bits 64\nlea eax, [r16]\n'),
+    ('tc247-lea-16', 'bits 64\nlea ax, [r16]\n'),
+    ('tc247-bt-src-egpr', 'bits 64\n{rex2} bt rax, r16\n'),
+    ('tc247-bt-dst-egpr', 'bits 64\nbt r16, rax\n'),
+    ('tc247-bt-mem', 'bits 64\nbt qword [r16], rax\n'),
+    ('tc247-bt-mem-imm', 'bits 64\nbt qword [r16], 3\n'),
+    ('tc247-bt-imm-egpr', 'bits 64\nbt r16, 3\n'),
+    ('tc247-bts-mem', 'bits 64\nbts qword [r16], rax\n'),
+    ('tc247-btr-src', 'bits 64\nbtr qword [rax], r16\n'),
+    ('tc247-btc', 'bits 64\nbtc qword [r16], r16\n'),
+    ('tc247-shld-cl', 'bits 64\nshld {rex2} rax, rbx, cl\n'),
+    ('tc247-shld-egpr', 'bits 64\nshld rax, r16, cl\n'),
+    ('tc247-shld-mem', 'bits 64\nshld qword [r16], rax, cl\n'),
+    ('tc247-shld-imm', 'bits 64\nshld qword [r16], rax, 3\n'),
+    ('tc247-shld-16', 'bits 64\n{rex2} shld ax, bx, 3\n'),
+    ('tc247-shrd-egpr', 'bits 64\nshrd r16, rax, cl\n'),
+    ('tc247-shrd-mem', 'bits 64\nshrd qword [rax], r16, cl\n'),
+    ('tc247-cpu-gap', 'bits 64\ncpu x86-64\nlea rax, [r16]\n'),
+    ('tc247-lea-reg', 'bits 64\nlea rax, rbx\n'),
+    ('tc247-rex2-bits32', 'bits 32\n{rex2} lea eax, ebx\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -1983,13 +2008,12 @@ EXPECT = {
     'tc235-evex-lea': 'nasm_err',
     'tc235-evex-bits32': 'nasm_err',
     # TC-239 / ADR-0177：REX2 的冲突/模式/high-byte 负例 NASM 也拒；
-    # `{rex2} lea` 仍留白（AS267）。EGPR 内存基址已由 TC-246 /
-    # ADR-0184 转正，不再登记 gap（按 same 判）。
+    # `{rex2} lea` 已由 TC-247 / ADR-0185 转正。EGPR 内存基址已由
+    # TC-246 / ADR-0184 转正，按 same 判。
     'tc239-rex2-evex': 'nasm_err',
     'tc239-rex2-nf': 'nasm_err',
     'tc239-rex2-bits32': 'nasm_err',
     'tc239-rex2-high8': 'nasm_err',
-    'tc239-rex2-lea-gap': 'gap:AS267（本批只开放 add 的 REX2 行）',
     # TC-240 / ADR-0178：adc/sbb 没有 NFOK、cmp 没有 EVEX，NASM 同样拒绝；
     # REX2 的冲突/模式/high-byte 负例两侧都拒；EGPR 内存由 TC-246 转正。
     'tc240-adc-nf': 'nasm_err',
@@ -2032,12 +2056,17 @@ EXPECT = {
     'tc245-rex2-evex': 'nasm_err',
     'tc245-rex2-bits32': 'nasm_err',
     'tc245-rex2-high8': 'nasm_err',
-    # TC-246 / ADR-0184：lea 未标 R2OK、cpu 能力门控仍是 tatum 的
-    # 有意留白；{rex2} + bits 32 两侧都拒。
-    'tc246-lea-gap': 'gap:AS264（lea 未标 R2OK，ADR-0184 D1）',
+    # TC-246 / ADR-0184：cpu 能力门控仍是 tatum 的有意留白；
+    # {rex2} + bits 32 两侧都拒。`lea rax, [r16]` 已由 TC-247 转正。
     'tc246-cpu-gap':
         'gap:AS085（tatum 的 cpu 门控；NASM 的 cpu 指令不限制寄存器）',
     'tc246-rex2-bits32': 'nasm_err',
+    # TC-247 / ADR-0185：cpu 门控是有意留白；lea 的寄存器源与
+    # {rex2} + bits 32 两侧都拒。
+    'tc247-cpu-gap':
+        'gap:AS085（tatum 的 cpu 门控；NASM 的 cpu 指令不限制寄存器）',
+    'tc247-lea-reg': 'nasm_err',
+    'tc247-rex2-bits32': 'nasm_err',
     # TC-236 / ADR-0175：三操作数 ND 的四个负例 NASM 也全拒（目的非寄存器、
     # 宽度混档、操作数过多），两侧都报错，登记 nasm_err 而非 gap。
     'tc236-nd-mem-dest': 'nasm_err',

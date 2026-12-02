@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.111
+version: 0.112
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1924,3 +1924,23 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   9732→**9946**；矩阵 1654→**1685**（1611 `same`、1636 条 NASM 通过、
   与 EXPECT 不符 0，含既有 `gap`/`diff`）；iced 276 例 0 mismatch；
   Debug/Release 各 **284/284**、0 warning；审计 `--check` 一致。
+
+## 2026-12-02：`lea` 与 `shld`/`shrd`/`bt` 族的 REX2 扩面（TC-247 / ADR-0185）
+
+- `lea gprW,memg` 一行、`bt`/`bts`/`btr`/`btc` 的 `/s` 与
+  `0F BA/4..7+ib` 共 8 行、`shld`/`shrd` 的 `/s` 与 `+ib` 共 4 行加
+  `R2OK`；`R2OK` 形式数 188→**201**，形式 3853 / 助记符 1713 /
+  能力键 103 均不变。
+- 纯数据行：四族都是 `kind == 4` 的传统 GPR 形式，编码器与反汇编零
+  改动。`/s` 的 reg/rm 两侧、`BA/4..7` 的 imm8、`shld`/`shrd` 的 `cl`
+  与 imm 都在既有发射与渲染路径里；EGPR 的 bit4 进 payload 的
+  R4/B4/X4，低 3 位仍在 ModRM/SIB。
+- 反汇编候选过滤只要求 `f->r2ok`，因此 `D5 8D`、以及 `D5 0F A3/AB/
+  B3/BB/BA/A4/A5/AC/AD` 现在解成带 `{rex2}` 的可重编文本；`lea` 的
+  `memg` 宽度共享照旧渲染成 `qword`。
+- 留白与偏离：`push`/`pop` 段寄存器、`bt` 族的 APX EVEX/NF 形状、
+  32 位 EGPR 地址（`0x67`）与 `{rex2}` + `{vex}`/`{evex}` 组合另批。
+- 验证：`test_lang_asm` 13785→**13851**、`test_lang_disasm`
+  9946→**10214**；矩阵 1685→**1709**（1634 `same`、1658 条 NASM 通过、
+  与 EXPECT 不符 0，含既有 `gap`/`diff`）；iced 276 例 0 mismatch；
+  Debug/Release 各 **284/284**、0 warning；`check_insn_tables.py` 通过。

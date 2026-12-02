@@ -21303,8 +21303,7 @@ static void run_tests(void) {
         asm_fail_msg("add {rex2} ah, al\n",
                      "cannot be used with a REX prefix");
         asm_fail("mov r16, ds\n");
-        asm_fail_msg("{rex2} lea rax, [rbx]\n",
-                     "requires a REX2-encoded form");
+        /* `{rex2} lea` 已由 TC-247 / ADR-0185 转正。 */
         asm_fail_msg("add {rex2} rax, rbx, rcx\n",
                      "requires a REX2-encoded form");
         asm_ok("add rax, [r16]\n", r_egpr_mem, sizeof r_egpr_mem);
@@ -21769,12 +21768,102 @@ static void run_tests(void) {
         asm_ok("mov rax, [rbx]\n", e_legacy, sizeof e_legacy);
         asm_ok("push 1\n", e_push_leg, sizeof e_push_leg);
 
-        /* 负例：未标 R2OK 的 lea（沿用 AS264）、能力缺口、模式。 */
-        asm_fail_msg("lea rax, [r16]\n",
-                     "not usable as a memory base or index");
+        /* 负例：能力缺口与模式；`lea rax, [r16]` 已由 TC-247 转正。 */
         asm_fail_msg("cpu x86-64\nmov rax, [r16]\n",
                      "requires APX, which is not enabled");
         asm_fail_msg("bits 32\n{rex2} mov eax, ebx\n", "requires 64-bit mode");
+    }
+
+    /* ---------------- TC-247 / ADR-0185：lea 与 shld/shrd/bt 族的 REX2 扩面 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（ADR-0185 §2）：四族都是 kind 4 的传统
+         * GPR 形式，REX2 只替换前缀；EGPR 的 bit4 进 payload 的 R/B/X，
+         * `66` 仍在 `D5` 之前。 */
+        const unsigned char e_lea_rx[]     = {0xD5, 0x08, 0x8D, 0x03};
+        const unsigned char e_lea_r16b[]   = {0xD5, 0x18, 0x8D, 0x00};
+        const unsigned char e_lea_bi[]     = {0xD5, 0x38, 0x8D, 0x44, 0x48,
+                                              0x08};
+        const unsigned char e_lea_r16[]    = {0xD5, 0x48, 0x8D, 0x00};
+        const unsigned char e_lea_r31b[]   = {0xD5, 0x59, 0x8D, 0x07};
+        const unsigned char e_lea_r16r16[] = {0xD5, 0x58, 0x8D, 0x00};
+        const unsigned char e_lea_r31[]    = {0xD5, 0x5C, 0x8D, 0x38};
+        const unsigned char e_lea_eax16[]  = {0xD5, 0x10, 0x8D, 0x00};
+        const unsigned char e_lea_ax16[]   = {0x66, 0xD5, 0x10, 0x8D, 0x00};
+
+        const unsigned char e_bt_rx[]      = {0xD5, 0x88, 0xA3, 0xD8};
+        const unsigned char e_bt_src16[]   = {0xD5, 0xC8, 0xA3, 0xC0};
+        const unsigned char e_bt_dst16[]   = {0xD5, 0x98, 0xA3, 0xC0};
+        const unsigned char e_bt_imm[]     = {0xD5, 0x98, 0xBA, 0xE0, 0x03};
+        const unsigned char e_bt_mem_imm[] = {0xD5, 0x98, 0xBA, 0x20, 0x03};
+        const unsigned char e_bt_mem_src[] = {0xD5, 0xC8, 0xA3, 0x00};
+        const unsigned char e_bt_bi[]      = {0xD5, 0xB8, 0xA3, 0x04, 0x48};
+        const unsigned char e_bts_mem[]    = {0xD5, 0x98, 0xAB, 0x00};
+        const unsigned char e_bts_ix[]     = {0xD5, 0xE8, 0xAB, 0x04, 0x43};
+        const unsigned char e_btr_mem[]    = {0xD5, 0xC8, 0xB3, 0x00};
+        const unsigned char e_btr_r16[]    = {0xD5, 0xD8, 0xB3, 0xC0};
+        const unsigned char e_btc_mem[]    = {0xD5, 0xD8, 0xBB, 0x00};
+        const unsigned char e_btc_imm[]    = {0xD5, 0x98, 0xBA, 0xF8, 0x03};
+
+        const unsigned char e_shld_rx[]    = {0xD5, 0x88, 0xA5, 0xD8};
+        const unsigned char e_shld_src[]   = {0xD5, 0xC8, 0xA5, 0xC0};
+        const unsigned char e_shld_dst[]   = {0xD5, 0x98, 0xA5, 0xC0};
+        const unsigned char e_shld_mem[]   = {0xD5, 0x98, 0xA5, 0x00};
+        const unsigned char e_shld_mem_ib[] = {0xD5, 0x98, 0xA4, 0x00, 0x03};
+        const unsigned char e_shld_ax[]    = {0x66, 0xD5, 0x80, 0xA4, 0xD8,
+                                              0x03};
+        const unsigned char e_shrd_rx[]    = {0xD5, 0x88, 0xAC, 0xD8, 0x03};
+        const unsigned char e_shrd_dst[]   = {0xD5, 0x98, 0xAD, 0xC0};
+        const unsigned char e_shrd_src[]   = {0xD5, 0xC8, 0xAD, 0x00};
+        const unsigned char e_shrd_mem_ib[] = {0xD5, 0x98, 0xAC, 0x00, 0x03};
+
+        /* lea：前缀替换、目的 R4、基址 B4、基址+变址 B4/X4、`66` 位次。 */
+        asm_ok("{rex2} lea rax, [rbx]\n", e_lea_rx, sizeof e_lea_rx);
+        asm_ok("{rex2} lea rax, [r16]\n", e_lea_r16b, sizeof e_lea_r16b);
+        asm_ok("lea rax, [r16+r17*2+8]\n", e_lea_bi, sizeof e_lea_bi);
+        asm_ok("{rex2} lea r16, [rax]\n", e_lea_r16, sizeof e_lea_r16);
+        asm_ok("lea r16, [r31]\n", e_lea_r31b, sizeof e_lea_r31b);
+        asm_ok("{rex2} lea r16, [r16]\n", e_lea_r16r16,
+               sizeof e_lea_r16r16);
+        asm_ok("lea r31, [r16]\n", e_lea_r31, sizeof e_lea_r31);
+        asm_ok("lea eax, [r16]\n", e_lea_eax16, sizeof e_lea_eax16);
+        asm_ok("lea ax, [r16]\n", e_lea_ax16, sizeof e_lea_ax16);
+
+        /* bt 族：/s 的 reg 与 rm 两侧都能是 EGPR；BA/4..7 的 imm8 形状。 */
+        asm_ok("{rex2} bt rax, rbx\n", e_bt_rx, sizeof e_bt_rx);
+        asm_ok("{rex2} bt rax, r16\n", e_bt_src16, sizeof e_bt_src16);
+        asm_ok("bt r16, rax\n", e_bt_dst16, sizeof e_bt_dst16);
+        asm_ok("bt r16, 3\n", e_bt_imm, sizeof e_bt_imm);
+        asm_ok("bt qword [r16], 3\n", e_bt_mem_imm, sizeof e_bt_mem_imm);
+        asm_ok("bt qword [rax], r16\n", e_bt_mem_src, sizeof e_bt_mem_src);
+        asm_ok("bt qword [r16+r17*2], rax\n", e_bt_bi, sizeof e_bt_bi);
+        asm_ok("bts qword [r16], rax\n", e_bts_mem, sizeof e_bts_mem);
+        asm_ok("bts qword [rbx+r16*2], r16\n", e_bts_ix, sizeof e_bts_ix);
+        asm_ok("btr qword [rax], r16\n", e_btr_mem, sizeof e_btr_mem);
+        asm_ok("btr r16, r16\n", e_btr_r16, sizeof e_btr_r16);
+        asm_ok("btc qword [r16], r16\n", e_btc_mem, sizeof e_btc_mem);
+        asm_ok("btc r16, 3\n", e_btc_imm, sizeof e_btc_imm);
+
+        /* shld/shrd：cl 与 imm8 不占 ModRM.reg；目的 rm 与源 reg 都可扩展。 */
+        asm_ok("{rex2} shld rax, rbx, cl\n", e_shld_rx, sizeof e_shld_rx);
+        asm_ok("shld rax, r16, cl\n", e_shld_src, sizeof e_shld_src);
+        asm_ok("shld r16, rax, cl\n", e_shld_dst, sizeof e_shld_dst);
+        asm_ok("shld qword [r16], rax, cl\n", e_shld_mem, sizeof e_shld_mem);
+        asm_ok("shld qword [r16], rax, 3\n", e_shld_mem_ib,
+               sizeof e_shld_mem_ib);
+        asm_ok("{rex2} shld ax, bx, 3\n", e_shld_ax, sizeof e_shld_ax);
+        asm_ok("{rex2} shrd rax, rbx, 3\n", e_shrd_rx, sizeof e_shrd_rx);
+        asm_ok("shrd r16, rax, cl\n", e_shrd_dst, sizeof e_shrd_dst);
+        asm_ok("shrd qword [rax], r16, cl\n", e_shrd_src, sizeof e_shrd_src);
+        asm_ok("shrd qword [r16], rax, 3\n", e_shrd_mem_ib,
+               sizeof e_shrd_mem_ib);
+
+        /* 负例：能力缺口、模式、操作数形状（lea 只收内存源）。 */
+        asm_fail_msg("cpu x86-64\nlea rax, [r16]\n",
+                     "requires APX, which is not enabled");
+        asm_fail_msg("bits 32\n{rex2} lea eax, ebx\n",
+                     "requires 64-bit mode");
+        asm_fail_msg("lea rax, rbx\n",
+                     "operand 2 of 'lea' must be a memory operand");
     }
 
     /* ---------------- TC-240 / ADR-0178：arith 其余成员的 APX 形式 ---------------- */

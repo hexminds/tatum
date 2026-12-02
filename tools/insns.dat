@@ -1873,7 +1873,7 @@ mov         dr,gpr64            GPR.R2OK.D64.0F:23/r  -
 
 movabs      gpr64,imm         GPR.NONE:B8/o+io         -
 
-lea         gprW,memg         GPR.NONE:8D/r            -
+lea         gprW,memg         GPR.R2OK.NONE:8D/r       -
 
 # ---------------- 80286 系统指令族：LAR / LSL / ARPL（ADR-0026） ----------------
 # 同族的另外 13 条（SLDT/STR/LLDT/LTR/VERR/VERW/SMSW/LMSW 与
@@ -2248,22 +2248,22 @@ $rot r32/m32!,imm    EVEX.LIG.NFOK.SEL.NM.NP.M4:C1/{p:X}+ibu    apx
 $rot r64/m64!,imm    EVEX.LIG.NFOK.SEL.NM.W.NP.M4:C1/{p:X}+ibu  apx
 
 
-bt          gprmW,gprW        GPR.0F:A3/s              i386
-bt          gprmW,imm         GPR.0F:BA/4+ib           i386
-bts         gprmW,gprW        GPR.0F:AB/s              i386
-bts         gprmW,imm         GPR.0F:BA/5+ib           i386
-btr         gprmW,gprW        GPR.0F:B3/s              i386
-btr         gprmW,imm         GPR.0F:BA/6+ib           i386
-btc         gprmW,gprW        GPR.0F:BB/s              i386
-btc         gprmW,imm         GPR.0F:BA/7+ib           i386
+bt          gprmW,gprW        GPR.R2OK.0F:A3/s         i386
+bt          gprmW,imm         GPR.R2OK.0F:BA/4+ib      i386
+bts         gprmW,gprW        GPR.R2OK.0F:AB/s         i386
+bts         gprmW,imm         GPR.R2OK.0F:BA/5+ib      i386
+btr         gprmW,gprW        GPR.R2OK.0F:B3/s         i386
+btr         gprmW,imm         GPR.R2OK.0F:BA/6+ib      i386
+btc         gprmW,gprW        GPR.R2OK.0F:BB/s         i386
+btc         gprmW,imm         GPR.R2OK.0F:BA/7+ib      i386
 
 # shld/shrd（386，ADR-0021）：源是中间的 GPR，末位是 cl 或 imm8。
 # cl 与立即数一样不进 ModRM（/s 的 reg 字段取最后一个非 imm/cl 操作数），
 # 这条契约在生成器里早已成立，发射端见 lang_asm.c 的 emit_gpr_form。
-shld        gprmW,gprW,cl     GPR.0F:A5/s              i386
-shld        gprmW,gprW,imm    GPR.0F:A4/s+ib           i386
-shrd        gprmW,gprW,cl     GPR.0F:AD/s              i386
-shrd        gprmW,gprW,imm    GPR.0F:AC/s+ib           i386
+shld        gprmW,gprW,cl     GPR.R2OK.0F:A5/s         i386
+shld        gprmW,gprW,imm    GPR.R2OK.0F:A4/s+ib      i386
+shrd        gprmW,gprW,cl     GPR.R2OK.0F:AD/s         i386
+shrd        gprmW,gprW,imm    GPR.R2OK.0F:AC/s+ib      i386
 
 bsf         gprW,gprmW        GPR.0F:BC/r              i386
 bsr         gprW,gprmW        GPR.0F:BD/r              i386

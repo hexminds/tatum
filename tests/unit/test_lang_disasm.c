@@ -1696,6 +1696,41 @@ static const DecCase DEC_CASES[] = {
         {64, "D5 00 68 80 00 00 00", "{rex2} push 0x80", false},
         {64, "D5 00 68 34 12 00 00", "{rex2} push 0x1234", false},
         {64, "D5 00 6A FF", "{rex2} push -0x1", false},
+    /* TC-247 / ADR-0185：lea 与 shld/shrd/bt 族的 REX2 解码。 */
+        {64, "D5 18 8D 00", "{rex2} lea rax, qword [r16]", false},
+        {64, "D5 38 8D 44 48 08",
+         "{rex2} lea rax, qword [r16+r17*2+0x8]", false},
+        {64, "D5 48 8D 00", "{rex2} lea r16, qword [rax]", false},
+        {64, "D5 59 8D 07", "{rex2} lea r16, qword [r31]", false},
+        {64, "D5 5C 8D 38", "{rex2} lea r31, qword [r16]", false},
+        {64, "D5 00 8D 03", "{rex2} lea eax, dword [rbx]", false},
+        {64, "D5 10 8D 00", "{rex2} lea eax, dword [r16]", false},
+        {64, "66 D5 10 8D 00", "{rex2} lea ax, word [r16]", false},
+        {64, "D5 88 A3 D8", "{rex2} bt rax, rbx", false},
+        {64, "D5 C8 A3 C0", "{rex2} bt rax, r16", false},
+        {64, "D5 98 A3 C0", "{rex2} bt r16, rax", false},
+        {64, "D5 98 BA E0 03", "{rex2} bt r16, 0x3", false},
+        {64, "D5 98 BA 20 03", "{rex2} bt qword [r16], 0x3", false},
+        {64, "D5 C8 A3 00", "{rex2} bt qword [rax], r16", false},
+        {64, "D5 90 A3 00", "{rex2} bt dword [r16], eax", false},
+        {64, "66 D5 90 A3 00", "{rex2} bt word [r16], ax", false},
+        {64, "D5 B8 A3 04 48", "{rex2} bt qword [r16+r17*2], rax", false},
+        {64, "D5 98 AB 00", "{rex2} bts qword [r16], rax", false},
+        {64, "D5 E8 AB 04 43", "{rex2} bts qword [rbx+r16*2], r16", false},
+        {64, "D5 C8 B3 00", "{rex2} btr qword [rax], r16", false},
+        {64, "D5 D8 B3 C0", "{rex2} btr r16, r16", false},
+        {64, "D5 D8 BB 00", "{rex2} btc qword [r16], r16", false},
+        {64, "D5 98 BA F8 03", "{rex2} btc r16, 0x3", false},
+        {64, "D5 88 A5 D8", "{rex2} shld rax, rbx, cl", false},
+        {64, "D5 C8 A5 C0", "{rex2} shld rax, r16, cl", false},
+        {64, "D5 98 A5 C0", "{rex2} shld r16, rax, cl", false},
+        {64, "D5 98 A5 00", "{rex2} shld qword [r16], rax, cl", false},
+        {64, "D5 98 A4 00 03", "{rex2} shld qword [r16], rax, 0x3", false},
+        {64, "66 D5 80 A4 D8 03", "{rex2} shld ax, bx, 0x3", false},
+        {64, "D5 88 AC D8 03", "{rex2} shrd rax, rbx, 0x3", false},
+        {64, "D5 98 AD C0", "{rex2} shrd r16, rax, cl", false},
+        {64, "D5 C8 AD 00", "{rex2} shrd qword [rax], r16, cl", false},
+        {64, "D5 98 AC 00 03", "{rex2} shrd qword [r16], rax, 0x3", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2568,6 +2603,32 @@ static const RtCase RT_CASES[] = {
      "push {rex2} 1\n"
      "push {rex2} 0x80\n"
      "push {rex2} 0xffffffff\n",
+     "cpu apx\n"},
+    /* TC-247 / ADR-0185：lea 与 shld/shrd/bt 族的 REX2 整段往返。 */
+    {64,
+     "cpu apx\n"
+     "lea {rex2} rax, [rbx]\n"
+     "lea rax, [r16]\n"
+     "lea rax, [r16+r17*2+8]\n"
+     "lea r16, [r31]\n"
+     "lea r31, [r16]\n"
+     "lea ax, [r16]\n"
+     "bt {rex2} rax, rbx\n"
+     "bt rax, r16\n"
+     "bt r16, rax\n"
+     "bt r16, 3\n"
+     "bt qword [r16], 3\n"
+     "bt qword [rax], r16\n"
+     "bts qword [rbx+r16*2], r16\n"
+     "btr r16, r16\n"
+     "btc qword [r16], r16\n"
+     "shld {rex2} rax, rbx, cl\n"
+     "shld rax, r16, cl\n"
+     "shld qword [r16], rax, 3\n"
+     "shld ax, bx, 3\n"
+     "shrd {rex2} rax, rbx, 3\n"
+     "shrd qword [rax], r16, cl\n"
+     "shrd r16, rax, cl\n",
      "cpu apx\n"},
 };
 

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.330
+version: 0.331
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6271,3 +6271,30 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.113、`syntax-v0.1.md` 1.67、
   `design-insn-tables.md` 0.111、`development-status.md` 2.148、
   `development-log.md` 0.330。
+
+## 2026-12-02：`lea` 与 `shld`/`shrd`/`bt` 族的 REX2 扩面（TC-247 / ADR-0185）
+
+- `R2OK` 扩到 13 行：`lea gprW,memg` 一行；`bt`/`bts`/`btr`/`btc` 的
+  `0F A3/AB/B3/BB` 与 `0F BA/4..7+ib` 共 8 行；`shld`/`shrd` 的
+  `0F A5/AD` 与 `0F A4/AC+ib` 共 4 行。`R2OK` 形式 188→**201**，
+  形式 3853 / 助记符 1713 / 能力键 103 不变。
+- 纯数据行：编码器与反汇编零改动。四族都是 kind 4 的传统 GPR 形式；
+  `/s` 的 reg/rm 两侧、`BA/4..7` 的 imm8、`shld`/`shrd` 的 `cl`/imm
+  都在既有 REX2 路径里；EGPR 的 bit4 进 payload 的 R4/B4/X4，`66`
+  仍在 `D5` 之前。
+- 字节：`{rex2} lea rax, [rbx]` = `D5 08 8D 03`、`lea rax, [r16]` =
+  `D5 18 8D 00`、`lea r16, [r31]` = `D5 59 8D 07`、`bt qword [r16], rax`
+  = `D5 98 A3 00`、`bt qword [r16], 3` = `D5 98 BA 20 03`、
+  `shld qword [r16], rax, cl` = `D5 98 A5 00`、`shrd r16, rax, cl` =
+  `D5 98 AD C0`。
+- 反汇编：`D5 8D` 与 `D5 0F A3/AB/B3/BB/BA/A4/A5/AC/AD` 现在按 `R2OK`
+  形式解成带 `{rex2}` 的可重编文本。
+- 留白与偏离：`push`/`pop` 段寄存器、`bt` 族的 APX EVEX/NF 形状、
+  32 位 EGPR 地址与 `{rex2}` + `{vex}`/`{evex}` 组合另批。
+- 验证：`test_lang_asm` 13785→**13851**、`test_lang_disasm` 9946→
+  **10214**；矩阵 1685→**1709**（1634 `same`、1658 条 NASM 通过、与
+  EXPECT 不符 0）；iced 276 例 0 mismatch；`check_insn_tables.py` 通过；
+  Debug/Release 各 **284/284**、0 warning。
+- 版本：`adr/README.md` 1.114、`syntax-v0.1.md` 1.68、
+  `design-insn-tables.md` 0.112、`development-status.md` 2.149、
+  `development-log.md` 0.331。
