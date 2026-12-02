@@ -1,0 +1,23 @@
+; tatum listing for <root>/cases/apx_ccmp.tasm
+; format bin
+    1  00000000                           bits 64
+    2  00000000                           cpu apx
+; section .text
+    4  00000000  62 F4 84 05 39 D8        ccmpnz { dfv = } rax, rbx
+    5  00000006  62 F4 8C 05 39 D8        ccmpnz { dfv = cf } rax, rbx
+    6  0000000C  62 F4 94 04 39 03        ccmpe { dfv = zf } [rbx], rax
+    7  00000012  62 6C 84 0F 39 F8        ccmpg { dfv = } r16, r31
+    8  00000018  62 F4 9C 0F 39 D8        ccmpg 3, rax, rbx
+    9  0000001E  62 F4 05 0F 81 3B 34 12  ccmpg { dfv = } word [rbx], 0x1234
+   10  00000026  62 F4 84 05 85 D8        ctestnz { dfv = } rax, rbx
+   11  0000002C  62 F4 84 04 F7 C0 34 12  ctestz { dfv = } rax, 0x1234
+                 00 00
+
+; symbols (0)
+
+; xref (0)
+
+; stats (1 section)
+name              size      stmts  insns   data
+.text             00000036      8      8      0
+; total           00000036     10      8      0

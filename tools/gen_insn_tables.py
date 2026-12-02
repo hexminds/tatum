@@ -395,6 +395,17 @@ TYPE_WORDS = {
                  "64 位通用寄存器或 64 位内存，内存须写宽度前缀",
                  K_GPATH, F_MEM_REQ, 8, 0, 8, E_GPR_REGMEM, E_GPR_REGMEM,
                  H_DWQ),
+    # 固定宽度的「寄存器或内存（共享宽度）」：ccmp/ctest 的 rm,reg 方向
+    # 需要寄存器也能落在 rm（NASM 对 reg,reg 选 0x38/0x84），内存则可由
+    # 另一操作数给宽度（`ccmp [rax], rbx` 不写 dword）。gprmW 是宽度自动
+    # 推导的变体，EVEX 行需要按行固定 pp/W，故另立 16/32/64 三档。
+    # 追加在词表末尾，保持既有枚举值不变（表数据依赖数值稳定）。
+    "gprm16":  ("INSN_OP_GPRM16", "16 位通用寄存器或内存（共享宽度）",
+                K_GPATH, 0, 2, 0, 0, E_GPR_REGMEM, E_GPR_REGMEM, H_WORD),
+    "gprm32":  ("INSN_OP_GPRM32", "32 位通用寄存器或内存（共享宽度）",
+                K_GPATH, 0, 4, 0, 0, E_GPR_REGMEM, E_GPR_REGMEM, H_DWQ),
+    "gprm64":  ("INSN_OP_GPRM64", "64 位通用寄存器或内存（共享宽度）",
+                K_GPATH, 0, 8, 0, 0, E_GPR_REGMEM, E_GPR_REGMEM, H_DWQ),
 }
 
 # VSIB 类型词的索引寄存器宽度（字节）；未登记的词为 0（非 VSIB）。
@@ -435,7 +446,8 @@ MEM_TYPES = {"vx/mvx", "mvx", "xmm/m16", "xmm/m32", "xmm/m64",
              "mvzx", "zmm/m512", "r16", "r32", "r64",
              "r16/m16", "r32/m8", "r32/m16", "r64/m8", "r32/m32", "r64/m64",
              "r64/m16",
-             "gprm8", "gprmW", "memg", "xmm", "ymm", "zmm",
+             "gprm8", "gprmW", "gprm16", "gprm32", "gprm64", "memg",
+             "xmm", "ymm", "zmm",
              # gpr32/gpr64 只出现在 rm 角色：`/s` 的第一操作数本来就可以是
              # 纯寄存器（CR/DR/TR 的 GPR 侧就是 `mov eax, cr0`），
              # 校验要表达的是「能当 rm」，不是「一定是内存」。
@@ -659,7 +671,7 @@ ENC_ENTER_RE = re.compile(r"^ENTER\.([0-9A-Fa-f]{2})$")
 # D3）。APX 的三操作数 ND 形式按操作数个数选中，若不排除，`add rax, rbx`
 # 会被补成 `add rax, rax, rbx` 并静默发出 APX 字节（ADR-0175 D5）。
 FLAGS = {"NDS", "NDD", "NDS3", "NDD3", "NDM", "W", "L0", "L1", "L2", "LIG",
-         "NM", "B64", "NFOK", "SEL", "NOOPT"}
+         "NM", "B64", "NFOK", "SEL", "NOOPT", "SCC"}
 # 广播数量标记 BC<N>：把 {1toN} 的 N 作为匹配条件（见 EVEX 分支）。
 BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16, "BC32": 32}
 
@@ -826,7 +838,7 @@ class Form:
                  ia: int = 0, suffix: int = 0, is4: int = 0,
                  ibw: int = 1, r0: int = 0, evexb: int = 0,
                  nfok: int = 0, sel: int = 0, noopt: int = 0,
-                 r2ok: int = 0) -> None:
+                 r2ok: int = 0, scc: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -862,6 +874,7 @@ class Form:
         self.nfok = nfok
         self.sel = sel
         self.noopt = noopt
+        self.scc = scc
         self.r2ok = r2ok
         self.op16 = op16
         self.op32 = op32
@@ -1107,6 +1120,7 @@ def parse() -> list[Form]:
         nfok = 0
         sel = 0
         noopt = 0
+        scc = 0
         r2ok = 0
         imm = 0
         suffix = 0
@@ -1223,6 +1237,21 @@ def parse() -> list[Form]:
                 nfok = 1 if "NFOK" in flags else 0
                 sel = 1 if "SEL" in flags else 0
                 noopt = 1 if "NOOPT" in flags else 0
+                scc = 1 if "SCC" in flags else 0
+                if scc:
+                    # SCC 是 APX map4 的专用 byte3 布局（ADR-0196）：
+                    # byte3 = 0b000 d ssss，与 NF/ND/aaa/V4/LL 互斥。
+                    if map_ != MAP["M4"]:
+                        fail(lineno, "SCC is only valid for APX map4 forms")
+                    if "NFOK" in flags:
+                        fail(lineno, "SCC cannot be combined with NFOK")
+                    if role_flags:
+                        fail(lineno, "SCC cannot be combined with %s"
+                             % " and ".join(role_flags))
+                    if "L1" in flags or "L2" in flags:
+                        fail(lineno, "SCC forms are L0/LIG only")
+                    if pp not in (0, 1):
+                        fail(lineno, "SCC forms allow only NP/66 prefixes")
                 er = 1 if "ER" in flags else 0
                 sae = 1 if "SAE" in flags else 0
             else:
@@ -1758,7 +1787,8 @@ def parse() -> list[Form]:
                           # NDD 组形式（vprold 一类 imm8 计数移位）b 仍为 0。
                           evexb=1 if (kind == 6 and role in ROLE_APX_ND and
                                      map_ == MAP["M4"]) else 0,
-                          nfok=nfok, sel=sel, noopt=noopt, r2ok=r2ok))
+                          nfok=nfok, sel=sel, noopt=noopt, r2ok=r2ok,
+                          scc=scc))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1911,6 +1941,9 @@ typedef struct {
     unsigned char noopt;  /* kind=6：不参与 NASM 的可省略操作数规则——
                            * APX 三操作数形式必须标，否则 `add rax, rbx`
                            * 会被补成三操作数（ADR-0175 D5） */
+    unsigned char scc;    /* kind=6：APX map4 的 SCC 布局（ADR-0196）——
+                           * P1 的 vvvv 是 DFV（直接值），P2 = 0b000 d ssss，
+                           * d=ND=0，ssss 来自助记符后缀；与 NF/ND/aaa 互斥 */
     unsigned char r2ok;   /* kind=4/2：支持 APX REX2 前缀替换（ADR-0177 D2、
                            * ADR-0186）。kind=4 为传统 GPR 形式；kind=2 为
                            * FIXED 固定字节形式（段寄存器 push/pop）。
@@ -2004,6 +2037,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
         nfok_init = ".nfok = 1, " if f.nfok else ""
         sel_init = ".sel = 1, " if f.sel else ""
         noopt_init = ".noopt = 1, " if f.noopt else ""
+        scc_init = ".scc = 1, " if f.scc else ""
         r2ok_init = ".r2ok = 1, " if f.r2ok else ""
         # C99 designated initializers：字段按名字绑定，新增/删除字段不会
         # 造成静默错位（2026-11-10 的 Form 构造错位事故即由位置绑定引起）。
@@ -2041,7 +2075,8 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                         f.r0,
                         imm_short_flag(f, forms, mn_groups[f.mn]),
                         accs[fidx], evexb_init + nfok_init + sel_init +
-                        noopt_init + r2ok_init, feat_expr(f.feat), f.mn))
+                        noopt_init + scc_init + r2ok_init, feat_expr(f.feat),
+                        f.mn))
     lines.append("};\n\n")
 
     # INSN_DEFS 按助记符（忽略大小写）排序，供二分查找；first_form 仍

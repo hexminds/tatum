@@ -1284,6 +1284,30 @@ add_test(NAME golden_lang_cli_branch_none
         -DHEX=1
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# TC-259 / ADR-0196：APX ccmp/ctest 的 map4 SCC 编码（DFV 在 P1、
+# SCC 在 byte3 低 4 位），字节与 NASM 3.02 逐字节相同。
+add_test(NAME golden_apx_ccmp
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/apx_ccmp.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/apx_ccmp.hex
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/apx_ccmp.bin
+        "-DARGS=--frontend=lang"
+        -DHEX=1
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
+# 同一用例的清单：新表面语法 `{dfv=...}` 在清单里按记号规范化渲染。
+add_test(NAME golden_apx_ccmp_listing
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/apx_ccmp.tasm
+        -DEXPECTED=${GOLDEN_DIR}/expected/apx_ccmp.lst
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/apx_ccmp_listing.bin
+        "-DARGS=--frontend=lang;-l;${CMAKE_CURRENT_BINARY_DIR}/apx_ccmp.lst"
+        -DCOMPARE=${CMAKE_CURRENT_BINARY_DIR}/apx_ccmp.lst
+        -DNORMALIZE=${GOLDEN_DIR}
+        -P ${GOLDEN_DIR}/run_case.cmake)
+
 # --emit-asm 只适用于 lang 前端
 add_test(NAME golden_lang_cli_emit_without_lang
     COMMAND ${CMAKE_COMMAND}

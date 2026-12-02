@@ -1841,6 +1841,62 @@ static const DecCase DEC_CASES[] = {
         {64, "66 D5 10 D1 E0", "{rex2} shl r16w, 1", false},
         {64, "66 D5 10 50", "{rex2} push r16w", false},
         {64, "66 D5 10 58", "{rex2} pop r16w", false},
+    /* TC-259 / ADR-0196：APX ccmp/ctest（map4 SCC）。byte3 低 4 位是 SCC，
+     * P1 的 VEXDEST3/210 是 DFV（位序 OF,SF,ZF,CF）。反解出的助记符用
+     * 规范后缀；DFV 按 cf,zf,sf,of 输出，0 写 `{dfv=}`。 */
+        {64, "62 F4 84 05 39 D8", "ccmpnz {dfv=} rax, rbx", false},
+        {64, "62 F4 8C 05 39 D8", "ccmpnz {dfv=cf} rax, rbx", false},
+        {64, "62 F4 FC 05 39 D8", "ccmpnz {dfv=cf,zf,sf,of} rax, rbx",
+         false},
+        {64, "62 F4 94 04 39 03", "ccmpz {dfv=zf} qword [rbx], rax",
+         false},
+        {64, "62 F4 04 02 38 03", "ccmpc {dfv=} byte [rbx], al", false},
+        {64, "62 6C 84 0F 39 F8", "ccmpg {dfv=} r16, r31", false},
+        {64, "62 EC 04 0F 39 C8", "ccmpg {dfv=} r16d, r17d", false},
+        {64, "62 EC 05 0F 39 C8", "ccmpg {dfv=} r16w, r17w", false},
+        {64, "62 EC 04 0F 38 C8", "ccmpg {dfv=} r16b, r17b", false},
+        {64, "62 F4 05 0F 81 3B 34 12", "ccmpg {dfv=} word [rbx], 0x1234",
+         false},
+        {64, "62 F4 04 0F 83 3B 7F", "ccmpg {dfv=} dword [rbx], 0x7f",
+         false},
+        {64, "62 F4 CC 0C 81 F8 34 12 00 00",
+         "ccmpl {dfv=cf,of} rax, 0x1234", false},
+        {64, "62 F4 84 0F 39 03", "ccmpg {dfv=} qword [rbx], rax", false},
+        {64, "62 F4 84 0F 3B 03", "ccmpg {dfv=} rax, qword [rbx]", false},
+        {64, "62 F4 04 02 3A 03", "ccmpc {dfv=} al, byte [rbx]", false},
+        /* 16 个 SCC 的规范后缀。 */
+        {64, "62 F4 84 00 39 D8", "ccmpo {dfv=} rax, rbx", false},
+        {64, "62 F4 84 01 39 D8", "ccmpno {dfv=} rax, rbx", false},
+        {64, "62 F4 84 02 39 D8", "ccmpc {dfv=} rax, rbx", false},
+        {64, "62 F4 84 03 39 D8", "ccmpnc {dfv=} rax, rbx", false},
+        {64, "62 F4 84 04 39 D8", "ccmpz {dfv=} rax, rbx", false},
+        {64, "62 F4 84 05 39 D8", "ccmpnz {dfv=} rax, rbx", false},
+        {64, "62 F4 84 06 39 D8", "ccmpna {dfv=} rax, rbx", false},
+        {64, "62 F4 84 07 39 D8", "ccmpa {dfv=} rax, rbx", false},
+        {64, "62 F4 84 08 39 D8", "ccmps {dfv=} rax, rbx", false},
+        {64, "62 F4 84 09 39 D8", "ccmpns {dfv=} rax, rbx", false},
+        {64, "62 F4 84 0A 39 D8", "ccmpt {dfv=} rax, rbx", false},
+        {64, "62 F4 84 0B 39 D8", "ccmpf {dfv=} rax, rbx", false},
+        {64, "62 F4 84 0C 39 D8", "ccmpl {dfv=} rax, rbx", false},
+        {64, "62 F4 84 0D 39 D8", "ccmpnl {dfv=} rax, rbx", false},
+        {64, "62 F4 84 0E 39 D8", "ccmpng {dfv=} rax, rbx", false},
+        {64, "62 F4 84 0F 39 D8", "ccmpg {dfv=} rax, rbx", false},
+        /* 常量 spec4 解出的 DFV 与 {dfv=...} 文本等价。 */
+        {64, "62 F4 9C 0F 39 D8", "ccmpg {dfv=cf,zf} rax, rbx", false},
+        {64, "62 F4 A4 04 39 D8", "ccmpz {dfv=sf} rax, rbx", false},
+        /* ctest：rm,reg 与两种立即数宽度。 */
+        {64, "62 F4 84 05 85 D8", "ctestnz {dfv=} rax, rbx", false},
+        {64, "62 F4 0C 05 84 03", "ctestnz {dfv=cf} byte [rbx], al",
+         false},
+        {64, "62 F4 84 0F 85 03", "ctestg {dfv=} qword [rbx], rax", false},
+        {64, "62 F4 84 0F F7 C0 7F 00 00 00",
+         "ctestg {dfv=} rax, 0x7f", false},
+        {64, "62 F4 84 04 F7 C0 34 12 00 00",
+         "ctestz {dfv=} rax, 0x1234", false},
+        {64, "62 F4 04 0C F6 03 7F", "ctestl {dfv=} byte [rbx], 0x7f",
+         false},
+        {64, "62 F4 05 0C F7 03 34 12", "ctestl {dfv=} word [rbx], 0x1234",
+         false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2798,6 +2854,28 @@ static const RtCase RT_CASES[] = {
      "push r16w\n"
      "pop r16w\n",
      "cpu apx\n"},
+    /* TC-259 / ADR-0196：APX ccmp/ctest（map4 SCC）整段往返。 */
+    {64,
+     "cpu apx\n"
+     "ccmpnz {dfv=} rax, rbx\n"
+     "ccmpnz {dfv=cf} rax, rbx\n"
+     "ccmpnz {dfv=of,sf,cf,zf} rax, rbx\n"
+     "ccmpe {dfv=zf} [rbx], rax\n"
+     "ccmpb {dfv=} byte [rbx], al\n"
+     "ccmpg {dfv=} r16, r31\n"
+     "ccmpg {dfv=} r16d, r17d\n"
+     "ccmpg {dfv=} word [rbx], 0x1234\n"
+     "ccmpg {dfv=} dword [rbx], 0x7f\n"
+     "ccmpl {dfv=of,cf} rax, 0x1234\n"
+     "ctestnz {dfv=} rax, rbx\n"
+     "ctestnz {dfv=cf} [rbx], al\n"
+     "ctestz {dfv=} rax, 0x1234\n"
+     "ctestl {dfv=} byte [rbx], 0x7f\n"
+     "ctestl {dfv=} word [rbx], 0x1234\n"
+     "ccmpt {dfv=} rax, rbx\n"
+     "ccmp 0, rax, rbx\n"
+     "ctestg {dfv=} rax, 0x12345678\n",
+     "cpu apx\n"},
 };
 
 /* 单条：解码文本 + 往返。 */
@@ -3138,10 +3216,27 @@ static void check_print_row(void) {
     }
 }
 
+/* TC-259 / ADR-0196：SCC 的已知边界。`ctest /1`（F7 /1）在 XED 里没有
+ * 定义，NASM 也默认选 /0；解码保持 db，不伪造往返。 */
+static void check_scc_boundaries(void) {
+    unsigned char body[HEX_MAX];
+    int           n = parse_hex("62 F4 84 0C F7 C8 34 12", body, sizeof body);
+    CHECK(n > 0);
+    if (n <= 0) {
+        return;
+    }
+    LangDisasmInsn ins;
+    int            len = lang_disasm_one(body, (size_t)n, 64, 0, &ins);
+    CHECK_I64(len, 5);
+    CHECK_I64(ins.known, 0);
+    CHECK_STR(ins.text, "db 0x62, 0xF4, 0x84, 0x0C, 0xF7");
+}
+
 static void run_tests(void) {
     check_rip_rel();
     check_reasons();
     check_print_row();
+    check_scc_boundaries();
     for (size_t i = 0; i < sizeof DEC_CASES / sizeof DEC_CASES[0]; i++) {
         check_one(&DEC_CASES[i]);
     }

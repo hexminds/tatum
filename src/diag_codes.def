@@ -524,6 +524,10 @@ DIAG_CODE(AS267, error, `{rex2}` 要求该助记符在同样操作数个数下�
 DIAG_CODE(AS268, error, `{rex2}` 不能与 `{vex}`、`{evex}` 或 `{nf}` 同时使用)
 DIAG_CODE(AS269, error, 扩展通用寄存器（r16–r31）要求该指令存在 APX REX2 形式)
 DIAG_CODE(AS270, error, `{rex2}` 只能在 64 位模式下使用)
+DIAG_CODE(AS271, error, `{dfv=...}` 里的标志名非法（只允许 cf/zf/sf/of）)
+DIAG_CODE(AS272, error, `{dfv=...}` 只能作为 ccmp/ctest 的第一个操作数)
+DIAG_CODE(AS273, error, ccmp/ctest 缺少默认标志值（`{dfv=...}` 或 0..15 常量）)
+DIAG_CODE(AS274, error, ccmp/ctest 的默认标志值超出 0..15)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

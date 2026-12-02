@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.342
+version: 0.343
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6557,3 +6557,34 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   Debug/Release CTest 各 **284/284**。
 - 版本：`adr/README.md` 1.124、`adr/0195` 0.1、`design-disassembler.md`
   0.22、`development-status.md` 2.162、`development-log.md` 0.342。
+
+## 2026-12-02：APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259 / ADR-0196）
+
+- 问题：APX 条件比较/测试 `ccmp<cc>`/`ctest<cc>` 未实现；crosscheck 文档
+  曾把这两个助记符记成 map7（`apx-evex-maps.txt` 的 map7 是 MSR 立即数族），
+  实现前必须先更正。
+- 取证：XED 的 `apx-f-isa.xed.txt` 与 NASM 3.02 均显示 `CCMP*`/`CTEST*`
+  是 **map4**；`ccmpnz {dfv=} rax, rbx` 为 `62 F4 84 05 39 D8`，
+  `{dfv=cf}` 只改 P1 的 bit3→`62 F4 8C 05 39 D8`；`ccmpg 3, rax, rbx`
+  与 `{dfv=cf,zf}` 同字节。条件后缀表取自 NASM `x86/insns.pl` 的 scc 表，
+  `pf` 被 NASM 错映射到 CF，本仓拒绝（`AS271`）。
+- 改法：`insns.dat` 追加 23 行基础助记符（`ccmp`/`ctest`）；
+  `gen_insn_tables.py` 增加 `SCC` 标志、`InsnForm.scc` 与三个共享宽度
+  类型词 `gprm16/32/64`；编码器把助记符后缀映射为 SCC，把
+  `{dfv=...}` 或首个 `0..15` 常量摘成语句级 `enc_dfv`，SCC 前缀在
+  `emit_evex_modrm()` 单独发射（P1 = `W|04|(dfv<<3)|pp`，P2 = SCC）；
+  `{dfv=...}` 的非法标志、错位与越界分别报 `AS271`/`AS272`/`AS273`/
+  `AS274`，SCC 形式拒绝 `{k}`/`{z}`/`{1toN}`/`{nf}`。
+- 反汇编：`parse_evex()` 记录 DFV/SCC，`render_kind6()` 为 `f->scc`
+  走独立分支，按规范后缀与 `{dfv=...}` 输出；P2 高 4 位非零或
+  `ctest /1` 保持 `db`（已知边界，XED 未定义、NASM 默认选 `/0`）。
+- 已知边界：EGPR 只支持寄存器形式；`ccmp` 的 `[r16]`/`[r31]` 等内存
+  基址/变址仍按既有 APX EVEX 限制报 `AS264`，本批不扩展。
+- 测试：`test_lang_asm` 14060→**14202**；`test_lang_disasm`
+  10771→**11073**；矩阵 1806→**1835**（29 条 `tc259-*`，1 条
+  `gap:AS271`，不符 0）；新增 Golden `golden_apx_ccmp` 与
+  `golden_apx_ccmp_listing`；Debug/Release CTest 各 **286/286**。
+- 版本：`adr/README.md` 1.125、`adr/0196` 0.1、`syntax-v0.1.md` 1.78、
+  `design-insn-tables.md` 0.122、`design-disassembler.md` 0.23、
+  `development-status.md` 2.163、`development-log.md` 0.343、
+  `comparison/intelxed-crosscheck-2026-12` 0.2。

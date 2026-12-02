@@ -518,6 +518,12 @@ typedef struct {
     int                  evex_aaa; /* EVEX.aaa：0 = 无掩码，否则 kN */
     bool                 evex_z;   /* EVEX.z：零合并 */
     bool                 evex_b;   /* EVEX.b：广播或舍入/SAE */
+    /* APX SCC（ADR-0196）：map4 的 byte3 = 0b000 d ssss。
+     * dfv 来自 P1 的 VEXDEST（直接值），scc 来自 byte3 低 4 位；
+     * scc_ok 要求 byte3 高 4 位为 0（ND=0，无 LL/NF/BCRC/aaa）。 */
+    int                  evex_dfv;
+    int                  evex_scc;
+    bool                 evex_scc_ok;
     int                  ext4_r;   /* R̄' 给出的 ModRM.reg 第 5 位（0 或 16） */
     int                  ext4_x;   /* X̄ 给出的寄存器直连 rm 第 5 位（0 或 16） */
     int                  mem_base4;/* REX2 payload.B4：内存基址第 5 位（0 或 16） */
@@ -1574,6 +1580,9 @@ static bool parse_evex(Ctx *c) {
     c->evex_aaa = p2 & 7;
     c->evex_z = (p2 & 0x80) != 0;
     c->evex_b = (p2 & 0x10) != 0;
+    c->evex_dfv = (p1 >> 3) & 0xF;
+    c->evex_scc = p2 & 0xF;
+    c->evex_scc_ok = (p2 & 0xF0) == 0;
     c->ext4_r = r5;
     c->ext4_x = x5;
     c->vsib_idx4 = 0;
@@ -1860,6 +1869,30 @@ static bool evex_vex_shadow(const InsnDef *d, const InsnForm *ef, int vl,
  *   b && rm 是寄存器    → `{rn-sae}`..`{rz-sae}`（形式标 er）或 `{sae}`
  *                         （标 sae）；位置取 ModRM.reg 优先、否则目的
  *                         （VCVTPS2PH 这类存储形式的舍入作用在 reg 侧） */
+/* APX SCC 的规范后缀（ADR-0196）：值与 NASM scc 表一致；p/np/pe/po
+ * 不在 SCC 集合里，0xA/0xB 是 t/f。反汇编选这些基础名，别名收在汇编器。 */
+static const char *const SCC_NAME[16] = {
+    "o", "no", "c", "nc", "z", "nz", "na", "a",
+    "s", "ns", "t", "f", "l", "nl", "ng", "g",
+};
+
+/* `{dfv=...}`：位序 OF,SF,ZF,CF；0 输出 `{dfv=}`。 */
+static void out_scc_dfv(Out *o, int dfv) {
+    static const char *const NAME[4] = {"cf", "zf", "sf", "of"};
+    out_str(o, "{dfv=");
+    bool first = true;
+    for (int b = 0; b < 4; b++) {
+        if (dfv & (1 << b)) {
+            if (!first) {
+                out_str(o, ",");
+            }
+            out_str(o, NAME[b]);
+            first = false;
+        }
+    }
+    out_str(o, "}");
+}
+
 static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (!c->evex) {
         return false;
@@ -1901,11 +1934,14 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (f->ops[rm_last] == INSN_OP_CL) {
         rm_last--;
     }
+    /* APX SCC（ADR-0196）：P1 的 vvvv 是 DFV，不是第二源；下面所有
+     * vvvv/aaa/LL/NF/广播规则都不适用，单独渲染。 */
+    bool is_scc = f->scc != 0;
 
     /* 保留值：不用 vvvv 的形式，SDM 要求**原始字段**全 1，取反解码后
      * 就是 0（编码器对 role 0 传 vvvv = 0，存的就是 0xF）。VSIB 的 V'
      * 被借给索引寄存器的 bit4，低位仍是这样校验。 */
-    if (f->role == 0 && (c->vvvv & 0xF) != 0) {
+    if (!is_scc && f->role == 0 && (c->vvvv & 0xF) != 0) {
         return false;
     }
     if (form_has_vsib(f)) {
@@ -1961,11 +1997,18 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     /* ND 形式（APX，f->evexb）的 b 位是「新数据目的」而不是广播：
      * `add rax, [rbx], rcx`（`62 f4 fc 18 01 0b`）的 b=1 且 rm 是内存，
      * 按广播判会要求 `m64` 带 BC 标记而整条退成 db（ADR-0175 D6）。 */
-    bool bcst = c->evex_b && rm_mem && !f->evexb;
-    bool rnd = c->evex_b && !rm_mem && !f->evexb;
+    bool bcst = !is_scc && c->evex_b && rm_mem && !f->evexb;
+    bool rnd = !is_scc && c->evex_b && !rm_mem && !f->evexb;
 
     if (!form_rm_ok(f, rm_idx, rm_mem)) {
         return false; /* 寄存器形式 / 内存形式同编码，按字节裁决 */
+    }
+    if (is_scc) {
+        /* APX SCC：byte3 高 4 位必须为 0（ND=0，无 LL/NF/BCRC/aaa）。
+         * SCC 值本身 0..15 全部合法，由字节直接决定后缀。 */
+        if (!c->evex_scc_ok) {
+            return false;
+        }
     }
     if (rnd && !(f->er || f->sae || f->evexb)) {
         return false; /* b 位在寄存器形式上只能是舍入/SAE 或 APX B1 */
@@ -1973,21 +2016,20 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (bcst && c->vl == 3) {
         return false; /* LL = 11 不是向量长度（只在舍入时有意义） */
     }
-    /* APX（map 4）把 aaa 的 bit2 借作 NF（ADR-0174）：低两位仍是掩码位。
-     * 只在 map4 上这样解释——AVX-512 的 aaa 是完整的三位 k0–k7，
-     * 把 bit2 当 NF 会让 `{k7}` 一类字节退化成 db。 */
-    bool nf = (c->evex_aaa & 4) != 0 && c->map == 4;
-    if (nf && !f->nfok) {
-        return false;
-    }
-    if (f->nomask && ((c->evex_aaa & (nf ? 3 : 7)) != 0 || bcst)) {
-        return false; /* NM 形式不收掩码与广播（舍入/SAE 另由 er/sae 授权） */
-    }
-    /* LL：舍入/SAE 把 LL 借去当舍入码、lig（标量）形式忽略它。 */
-    if (!rnd && !f->lig) {
-        int want_l = form_l_expected(f);
-        if (want_l >= 0 && want_l != c->vl) {
+    bool nf = !is_scc && (c->evex_aaa & 4) != 0 && c->map == 4;
+    if (!is_scc) {
+        if (nf && !f->nfok) {
             return false;
+        }
+        if (f->nomask && ((c->evex_aaa & (nf ? 3 : 7)) != 0 || bcst)) {
+            return false; /* NM 形式不收掩码与广播（舍入/SAE 另由 er/sae 授权） */
+        }
+        /* LL：舍入/SAE 把 LL 借去当舍入码、lig（标量）形式忽略它。 */
+        if (!rnd && !f->lig) {
+            int want_l = form_l_expected(f);
+            if (want_l >= 0 && want_l != c->vl) {
+                return false;
+            }
         }
     }
 
@@ -2030,18 +2072,28 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     bool high_reg = (reg_idx >= 0 && c->reg > 15) ||
                     (vvvv_idx >= 0 && c->vvvv > 15) ||
                     (!rm_mem && rm_idx >= 0 && c->rm > 15);
-    if (nf) {
-        out_str(o, "{nf} ");
-    } else if (c->map == 4 && !f->evexb && f->nops <= 2) {
-        out_str(o, "{evex} ");
-    } else if (!c->evex_aaa && !c->evex_z && !c->evex_b && c->vl <= 1 &&
-               c->map != 4 && !high_reg &&
-               evex_vex_shadow(d, f, c->vl, rm_idx, rm_mem)) {
-        /* EVEX 128/256 与同助记符的 VEX 行签名兼容时，不写 `{evex}` 会
-         * 被汇编器首匹配到 VEX 行，字节改变（ADR-0195 D1）。 */
-        out_str(o, "{evex} ");
+    if (is_scc) {
+        /* SCC 形式不写 `{evex}`/`{nf}`：助记符本身只可能是 EVEX，且
+         * DFV 必须显式写出才能重编。`{dfv=...}` 是第一个操作数位置，
+         * 所以跟在助记符后缀之后。 */
+        out_str(o, d->mn);
+        out_str(o, SCC_NAME[c->evex_scc & 0xF]);
+        out_str(o, " ");
+        out_scc_dfv(o, c->evex_dfv);
+    } else {
+        if (nf) {
+            out_str(o, "{nf} ");
+        } else if (c->map == 4 && !f->evexb && f->nops <= 2) {
+            out_str(o, "{evex} ");
+        } else if (!c->evex_aaa && !c->evex_z && !c->evex_b && c->vl <= 1 &&
+                   c->map != 4 && !high_reg &&
+                   evex_vex_shadow(d, f, c->vl, rm_idx, rm_mem)) {
+            /* EVEX 128/256 与同助记符的 VEX 行签名兼容时，不写 `{evex}` 会
+             * 被汇编器首匹配到 VEX 行，字节改变（ADR-0195 D1）。 */
+            out_str(o, "{evex} ");
+        }
+        out_str(o, d->mn);
     }
-    out_str(o, d->mn);
     for (int i = 0; i <= last; i++) {
         out_str(o, i == 0 ? " " : ", ");
         int code = (i == reg_idx)    ? c->reg
@@ -2051,7 +2103,8 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         if (!render_reg_or_mem(c, o, f, i, code, 0, i == rm_idx)) {
             return false;
         }
-        if (i == dest_idx && (c->evex_aaa & (nf ? 3 : 7))) {
+        if (!is_scc && i == dest_idx &&
+            (c->evex_aaa & (nf ? 3 : 7))) {
             out_fmt(o, "{k%d}", c->evex_aaa & (nf ? 3 : 7));
             if (c->evex_z) {
                 out_str(o, "{z}");

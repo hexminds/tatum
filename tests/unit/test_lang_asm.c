@@ -22409,6 +22409,174 @@ static void run_tests(void) {
         asm_fail_msg("shl al, -1\n", "shift count -1 out of range");
     }
 
+    /* ---------------- TC-259 / ADR-0196：APX ccmp/ctest（map4 SCC） ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测：P1 = W|0x04|(dfv<<3)|pp，P2 = SCC。
+         * DFV 位序 OF,SF,ZF,CF（值 = of<<3 | sf<<2 | zf<<1 | cf）。 */
+        const unsigned char nz_0[]    = {0x62, 0xF4, 0x84, 0x05, 0x39, 0xD8};
+        const unsigned char nz_cf[]   = {0x62, 0xF4, 0x8C, 0x05, 0x39, 0xD8};
+        const unsigned char nz_all[]  = {0x62, 0xF4, 0xFC, 0x05, 0x39, 0xD8};
+        const unsigned char e_zf_m[]  = {0x62, 0xF4, 0x94, 0x04, 0x39, 0x03};
+        const unsigned char b_m8[]    = {0x62, 0xF4, 0x04, 0x02, 0x38, 0x03};
+        const unsigned char g_egpr[]  = {0x62, 0x6C, 0x84, 0x0F, 0x39, 0xF8};
+        const unsigned char g_m16[]   = {0x62, 0xF4, 0x05, 0x0F, 0x81, 0x3B,
+                                         0x34, 0x12};
+        const unsigned char g_m32[]   = {0x62, 0xF4, 0x04, 0x0F, 0x83, 0x3B,
+                                         0x7F};
+        const unsigned char l_imm[]   = {0x62, 0xF4, 0xCC, 0x0C, 0x81, 0xF8,
+                                         0x34, 0x12, 0x00, 0x00};
+        const unsigned char t_nz[]    = {0x62, 0xF4, 0x84, 0x05, 0x85, 0xD8};
+        const unsigned char t_nz_m[]  = {0x62, 0xF4, 0x0C, 0x05, 0x84, 0x03};
+        const unsigned char t_z_imm[] = {0x62, 0xF4, 0x84, 0x04, 0xF7, 0xC0,
+                                         0x34, 0x12, 0x00, 0x00};
+        const unsigned char t_l_m8[]  = {0x62, 0xF4, 0x04, 0x0C, 0xF6, 0x03,
+                                         0x7F};
+        const unsigned char t_l_m16[] = {0x62, 0xF4, 0x05, 0x0C, 0xF7, 0x03,
+                                         0x34, 0x12};
+        /* 16 个 SCC 值的规范后缀（基础助记符 + 条件）。 */
+        const unsigned char scc_o[]   = {0x62, 0xF4, 0x84, 0x00, 0x39, 0xD8};
+        const unsigned char scc_no[]  = {0x62, 0xF4, 0x84, 0x01, 0x39, 0xD8};
+        const unsigned char scc_c[]   = {0x62, 0xF4, 0x84, 0x02, 0x39, 0xD8};
+        const unsigned char scc_nc[]  = {0x62, 0xF4, 0x84, 0x03, 0x39, 0xD8};
+        const unsigned char scc_z[]   = {0x62, 0xF4, 0x84, 0x04, 0x39, 0xD8};
+        const unsigned char scc_nz[]  = {0x62, 0xF4, 0x84, 0x05, 0x39, 0xD8};
+        const unsigned char scc_na[]  = {0x62, 0xF4, 0x84, 0x06, 0x39, 0xD8};
+        const unsigned char scc_a[]   = {0x62, 0xF4, 0x84, 0x07, 0x39, 0xD8};
+        const unsigned char scc_s[]   = {0x62, 0xF4, 0x84, 0x08, 0x39, 0xD8};
+        const unsigned char scc_ns[]  = {0x62, 0xF4, 0x84, 0x09, 0x39, 0xD8};
+        const unsigned char scc_t[]   = {0x62, 0xF4, 0x84, 0x0A, 0x39, 0xD8};
+        const unsigned char scc_f[]   = {0x62, 0xF4, 0x84, 0x0B, 0x39, 0xD8};
+        const unsigned char scc_l[]   = {0x62, 0xF4, 0x84, 0x0C, 0x39, 0xD8};
+        const unsigned char scc_nl[]  = {0x62, 0xF4, 0x84, 0x0D, 0x39, 0xD8};
+        const unsigned char scc_ng[]  = {0x62, 0xF4, 0x84, 0x0E, 0x39, 0xD8};
+        const unsigned char scc_g[]   = {0x62, 0xF4, 0x84, 0x0F, 0x39, 0xD8};
+        /* 常量 spec4：3、15、4（SF）、0。 */
+        const unsigned char spec3[]   = {0x62, 0xF4, 0x9C, 0x0F, 0x39, 0xD8};
+        const unsigned char spec15[]  = {0x62, 0xF4, 0xFC, 0x0F, 0x39, 0xD8};
+        const unsigned char spec4[]   = {0x62, 0xF4, 0xA4, 0x04, 0x39, 0xD8};
+        const unsigned char ts_0[]    = {0x62, 0xF4, 0x84, 0x0B, 0x85, 0xD8};
+        const unsigned char ts_2[]    = {0x62, 0xF4, 0x94, 0x02, 0x85, 0xD8};
+        /* 宽度与 EGPR / 内存方向。 */
+        const unsigned char g_16d[]   = {0x62, 0xEC, 0x04, 0x0F, 0x39, 0xC8};
+        const unsigned char g_16w[]   = {0x62, 0xEC, 0x05, 0x0F, 0x39, 0xC8};
+        const unsigned char g_16b[]   = {0x62, 0xEC, 0x04, 0x0F, 0x38, 0xC8};
+        const unsigned char g_m64[]   = {0x62, 0xF4, 0x84, 0x0F, 0x39, 0x03};
+        const unsigned char g_rm_m[]  = {0x62, 0xF4, 0x84, 0x0F, 0x3B, 0x03};
+        const unsigned char b_al_m[]  = {0x62, 0xF4, 0x04, 0x02, 0x3A, 0x03};
+        const unsigned char t_g_m[]   = {0x62, 0xF4, 0x84, 0x0F, 0x85, 0x03};
+        const unsigned char t_g_i8[]  = {0x62, 0xF4, 0x84, 0x0F, 0xF7, 0xC0,
+                                         0x7F, 0x00, 0x00, 0x00};
+        const unsigned char t_g_i32[] = {0x62, 0xF4, 0x84, 0x0F, 0xF7, 0xC0,
+                                         0x78, 0x56, 0x34, 0x12};
+
+        /* 四种操作码方向 + 立即数宽度。 */
+        asm_ok("cpu apx\nccmpnz {dfv=} rax, rbx\n", nz_0, sizeof nz_0);
+        asm_ok("cpu apx\nccmpnz {dfv=cf} rax, rbx\n", nz_cf, sizeof nz_cf);
+        asm_ok("cpu apx\nccmpnz {dfv=of,sf,cf,zf} rax, rbx\n", nz_all,
+               sizeof nz_all);
+        asm_ok("cpu apx\nccmpe {dfv=zf} [rbx], rax\n", e_zf_m,
+               sizeof e_zf_m);
+        asm_ok("cpu apx\nccmpb {dfv=} byte [rbx], al\n", b_m8, sizeof b_m8);
+        asm_ok("cpu apx\nccmpg {dfv=} r16, r31\n", g_egpr, sizeof g_egpr);
+        asm_ok("cpu apx\nccmpg {dfv=} word [rbx], 0x1234\n", g_m16,
+               sizeof g_m16);
+        asm_ok("cpu apx\nccmpg {dfv=} dword [rbx], 0x7f\n", g_m32,
+               sizeof g_m32);
+        asm_ok("cpu apx\nccmpl {dfv=of,cf} rax, 0x1234\n", l_imm,
+               sizeof l_imm);
+        asm_ok("cpu apx\nctestnz {dfv=} rax, rbx\n", t_nz, sizeof t_nz);
+        asm_ok("cpu apx\nctestnz {dfv=cf} [rbx], al\n", t_nz_m,
+               sizeof t_nz_m);
+        asm_ok("cpu apx\nctestz {dfv=} rax, 0x1234\n", t_z_imm,
+               sizeof t_z_imm);
+        asm_ok("cpu apx\nctestl {dfv=} byte [rbx], 0x7f\n", t_l_m8,
+               sizeof t_l_m8);
+        asm_ok("cpu apx\nctestl {dfv=} word [rbx], 0x1234\n", t_l_m16,
+               sizeof t_l_m16);
+
+        /* 16 个 SCC 值 + 别名 + 裸名 + t/f。 */
+        asm_ok("cpu apx\nccmpo {dfv=} rax, rbx\n", scc_o, sizeof scc_o);
+        asm_ok("cpu apx\nccmpno {dfv=} rax, rbx\n", scc_no, sizeof scc_no);
+        asm_ok("cpu apx\nccmpc {dfv=} rax, rbx\n", scc_c, sizeof scc_c);
+        asm_ok("cpu apx\nccmpb {dfv=} rax, rbx\n", scc_c, sizeof scc_c);
+        asm_ok("cpu apx\nccmpnae {dfv=} rax, rbx\n", scc_c, sizeof scc_c);
+        asm_ok("cpu apx\nccmpnc {dfv=} rax, rbx\n", scc_nc, sizeof scc_nc);
+        asm_ok("cpu apx\nccmpae {dfv=} rax, rbx\n", scc_nc, sizeof scc_nc);
+        asm_ok("cpu apx\nccmpnb {dfv=} rax, rbx\n", scc_nc, sizeof scc_nc);
+        asm_ok("cpu apx\nccmpz {dfv=} rax, rbx\n", scc_z, sizeof scc_z);
+        asm_ok("cpu apx\nccmpe {dfv=} rax, rbx\n", scc_z, sizeof scc_z);
+        asm_ok("cpu apx\nccmpnz {dfv=} rax, rbx\n", scc_nz, sizeof scc_nz);
+        asm_ok("cpu apx\nccmpne {dfv=} rax, rbx\n", scc_nz, sizeof scc_nz);
+        asm_ok("cpu apx\nccmpna {dfv=} rax, rbx\n", scc_na, sizeof scc_na);
+        asm_ok("cpu apx\nccmpbe {dfv=} rax, rbx\n", scc_na, sizeof scc_na);
+        asm_ok("cpu apx\nccmpa {dfv=} rax, rbx\n", scc_a, sizeof scc_a);
+        asm_ok("cpu apx\nccmpnbe {dfv=} rax, rbx\n", scc_a, sizeof scc_a);
+        asm_ok("cpu apx\nccmps {dfv=} rax, rbx\n", scc_s, sizeof scc_s);
+        asm_ok("cpu apx\nccmpns {dfv=} rax, rbx\n", scc_ns, sizeof scc_ns);
+        asm_ok("cpu apx\nccmpt {dfv=} rax, rbx\n", scc_t, sizeof scc_t);
+        asm_ok("cpu apx\nccmpf {dfv=} rax, rbx\n", scc_f, sizeof scc_f);
+        asm_ok("cpu apx\nccmp {dfv=} rax, rbx\n", scc_f, sizeof scc_f);
+        asm_ok("cpu apx\nccmpl {dfv=} rax, rbx\n", scc_l, sizeof scc_l);
+        asm_ok("cpu apx\nccmpnge {dfv=} rax, rbx\n", scc_l, sizeof scc_l);
+        asm_ok("cpu apx\nccmpnl {dfv=} rax, rbx\n", scc_nl, sizeof scc_nl);
+        asm_ok("cpu apx\nccmpge {dfv=} rax, rbx\n", scc_nl, sizeof scc_nl);
+        asm_ok("cpu apx\nccmpng {dfv=} rax, rbx\n", scc_ng, sizeof scc_ng);
+        asm_ok("cpu apx\nccmple {dfv=} rax, rbx\n", scc_ng, sizeof scc_ng);
+        asm_ok("cpu apx\nccmpg {dfv=} rax, rbx\n", scc_g, sizeof scc_g);
+        asm_ok("cpu apx\nccmpnle {dfv=} rax, rbx\n", scc_g, sizeof scc_g);
+
+        /* 常量 spec4 与 {dfv=...} 等价（花括号无逗号也收）。 */
+        asm_ok("cpu apx\nccmpg 3, rax, rbx\n", spec3, sizeof spec3);
+        asm_ok("cpu apx\nccmpg {dfv=cf,zf} rax, rbx\n", spec3, sizeof spec3);
+        asm_ok("cpu apx\nccmpg {dfv=cf,zf}, rax, rbx\n", spec3, sizeof spec3);
+        asm_ok("cpu apx\nccmpg 15, rax, rbx\n", spec15, sizeof spec15);
+        asm_ok("cpu apx\nccmpe 0x4, rax, rbx\n", spec4, sizeof spec4);
+        asm_ok("cpu apx\nctest 0, rax, rbx\n", ts_0, sizeof ts_0);
+        asm_ok("cpu apx\nctestb 2, rax, rbx\n", ts_2, sizeof ts_2);
+
+        /* 宽度、EGPR、内存方向与 ctest 立即数。 */
+        asm_ok("cpu apx\nccmpg {dfv=} r16d, r17d\n", g_16d, sizeof g_16d);
+        asm_ok("cpu apx\nccmpg {dfv=} r16w, r17w\n", g_16w, sizeof g_16w);
+        asm_ok("cpu apx\nccmpg {dfv=} r16b, r17b\n", g_16b, sizeof g_16b);
+        asm_ok("cpu apx\nccmpg {dfv=} qword [rbx], rax\n", g_m64,
+               sizeof g_m64);
+        asm_ok("cpu apx\nccmpg {dfv=} rax, qword [rbx]\n", g_rm_m,
+               sizeof g_rm_m);
+        asm_ok("cpu apx\nccmpb {dfv=} al, byte [rbx]\n", b_al_m,
+               sizeof b_al_m);
+        asm_ok("cpu apx\nctestg {dfv=} qword [rbx], rax\n", t_g_m,
+               sizeof t_g_m);
+        asm_ok("cpu apx\nctestg {dfv=} rax, 0x7f\n", t_g_i8, sizeof t_g_i8);
+        asm_ok("cpu apx\nctestg {dfv=} rax, 0x12345678\n", t_g_i32,
+               sizeof t_g_i32);
+
+        /* `{evex}` 可写，字节不变。 */
+        asm_ok("cpu apx\nccmpnz {dfv=} {evex} rax, rbx\n", nz_0,
+               sizeof nz_0);
+
+        /* 负例：缺 DFV、DFV 只允许 ccmp/ctest、非法标志、越界、
+         * 非首位、32 位模式、操作数个数与宽度。 */
+        asm_fail_msg("ccmpnz rax, rbx\n",
+                     "require a default flags operand");
+        asm_fail_msg("add {dfv=} rax, rbx\n",
+                     "only valid with ccmp/ctest");
+        asm_fail_msg("ccmpnz {dfv=pf} rax, rbx\n",
+                     "invalid '{dfv=...}' flag");
+        asm_fail_msg("ccmpnz 16, rax, rbx\n",
+                     "default flags value must be 0..15");
+        asm_fail_msg("ccmpnz rax, {dfv=} rbx\n",
+                     "must be the first operand");
+        asm_fail_msg("bits 32\nccmpnz {dfv=} eax, ebx\n",
+                     "not available in 32-bit mode");
+        asm_fail_msg("ccmpnz {dfv=} rax\n", "expects 2 operands, got 1");
+        asm_fail_msg("ctestnz {dfv=} rax, rbx, rcx\n",
+                     "expects 2 operands, got 3");
+        asm_fail_msg("ccmpnz {dfv=} rax, ebx\n",
+                     "must be a 64-bit general register");
+        asm_fail_msg("ccmpnz {dfv=} {nf} rax, rbx\n", "'{nf}' requires");
+        asm_fail("ccmpp {dfv=} rax, rbx\n");
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

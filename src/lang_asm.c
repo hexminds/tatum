@@ -358,6 +358,13 @@ typedef struct {
      * 换成 APX REX2（`D5 payload`）。与 `{evex}`/`{nf}` 互斥。
      * `asm_body()` 每句开头清零，避免跨语句泄漏。 */
     unsigned char enc_rex2;
+    /* APX SCC（ADR-0196）：`ccmp`/`ctest` 的条件码来自助记符后缀，
+     * DFV 来自第一个 `{dfv=...}` 或常量 spec4。三者都是语句级编码
+     * 字段，不进入操作数表；`asm_body()` 每句开头重置。 */
+    int           enc_scc;      /* 0..15；-1 表示该助记符不是 ccmp/ctest */
+    unsigned char enc_dfv;      /* 0..15，位序 OF,SF,ZF,CF */
+    unsigned char enc_dfv_set;
+    const char   *enc_mn;       /* 诊断用助记符原文（别名不退回基础名） */
 } Asm;
 
 static void *xmalloc(size_t n) {
@@ -2360,9 +2367,11 @@ static bool split_operands(Asm *a, const LangTok *v, size_t n, size_t start,
         bool at_end = j == n;
         bool split = false;
         if (!at_end) {
-            if (is_punct(&v[j], "(") || is_punct(&v[j], "[")) {
+            if (is_punct(&v[j], "(") || is_punct(&v[j], "[") ||
+                is_punct(&v[j], "{")) {
                 depth++;
-            } else if (is_punct(&v[j], ")") || is_punct(&v[j], "]")) {
+            } else if (is_punct(&v[j], ")") || is_punct(&v[j], "]") ||
+                       is_punct(&v[j], "}")) {
                 if (depth > 0) {
                     depth--;
                 }
@@ -5214,6 +5223,60 @@ static const RenameAlias *rename_alias_lookup(const char *mn) {
     return NULL;
 }
 
+/* APX SCC 条件后缀（ADR-0196）：ccmp/ctest 的助记符把条件码写在
+ * 后缀里，SCC 值按 NASM `x86/insns.pl` 的 scc 表。`p/np/pe/po` 不在
+ * SCC 集合内；t/f 分别占 0xA/0xB（与 Jcc 的 p/np 不同）。裸名等同 f。 */
+typedef struct {
+    const char *suf;
+    int         scc;
+} SccSuffix;
+
+static const SccSuffix SCC_SUFFIXES[] = {
+    {"o", 0},   {"no", 1},
+    {"b", 2},   {"c", 2},   {"nae", 2},
+    {"ae", 3},  {"nb", 3},  {"nc", 3},
+    {"e", 4},   {"z", 4},
+    {"ne", 5},  {"nz", 5},
+    {"be", 6},  {"na", 6},
+    {"a", 7},   {"nbe", 7},
+    {"s", 8},   {"ns", 9},
+    {"t", 10},  {"f", 11},
+    {"l", 12},  {"nge", 12},
+    {"ge", 13}, {"nl", 13},
+    {"le", 14}, {"ng", 14},
+    {"g", 15},  {"nle", 15},
+};
+
+/* 返回 SCC 值 0..15；不是 ccmp/ctest 或后缀非法时返回 -1。 */
+static int ccmp_alias_scc(const char *mn) {
+    if (mn == NULL) {
+        return -1;
+    }
+    size_t base;
+    if (ci_prefix(mn, "ccmp")) {
+        base = 4;
+    } else if (ci_prefix(mn, "ctest")) {
+        base = 5;
+    } else {
+        return -1;
+    }
+    const char *suf = mn + base;
+    if (*suf == '\0') {
+        return 11; /* 裸 ccmp/ctest == f */
+    }
+    for (size_t i = 0; i < sizeof SCC_SUFFIXES / sizeof SCC_SUFFIXES[0];
+         i++) {
+        if (strcasecmp(suf, SCC_SUFFIXES[i].suf) == 0) {
+            return SCC_SUFFIXES[i].scc;
+        }
+    }
+    return -1;
+}
+
+static const char *ccmp_base_mnemonic(const char *mn) {
+    return ci_prefix(mn, "ctest") ? "ctest" : "ccmp";
+}
+
 /* 只读名字判定（ADR-0103 D6）：显示层（配色分类器）复用这里的表，
  * 不再维护第二份寄存器/助记符名单。两个查找都忽略大小写，与汇编器
  * 的接受口径一致；不检查 CPU 能力，也不产生诊断。 */
@@ -5228,7 +5291,7 @@ bool lang_is_mnemonic(const char *name) {
     InsnAlias alias;
     return insn_db_lookup(name) != NULL || string_lookup(name) != NULL ||
            cmp_alias_parse(name, &alias) || pclmul_alias_parse(name, &alias) ||
-           rename_alias_lookup(name) != NULL;
+           rename_alias_lookup(name) != NULL || ccmp_alias_scc(name) >= 0;
 }
 
 static bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b,
@@ -5992,7 +6055,7 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
                             int nopc, const Operand *rm, bool vec_rm,
                             bool kreg_rm, int rm_vec_w, int mem_w, int tuple_n,
                             bool z, int aaa, bool br, const char *mn, int line,
-                            int col) {
+                            int col, int scc, int dfv) {
     if (reg_field < 0 || reg_field > 31 || vvvv < 0 || vvvv > 31) {
         diag_error_c_at("AS192", a->file, line, col,
                         "invalid EVEX register encoding");
@@ -6101,7 +6164,17 @@ static bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
     bool vsib = rm->kind == OP_MEM && rm->vsib;
     bool v4 = vsib ? !(rm->index->code & 16) : !(vvvv & 16);
 
-    emit_evex_prefix(b, map, pp, w, ll, vvvv, p0_ext, v4, br, z, aaa);
+    if (scc >= 0) {
+        /* APX SCC（ADR-0196）：P1 的 vvvv 是 DFV 直接值，P2 = 0b000 d ssss。
+         * ND 恒 0，故 byte3 高 4 位全 0；LL/NF/aaa/V4 都不参与。 */
+        put8(b, 0x62);
+        put8(b, (unsigned)((p0_ext & 0xF8) | 4));
+        put8(b, (unsigned)((w ? 0x80 : 0) | 0x04 |
+                           ((dfv & 0x0F) << 3) | (pp & 3)));
+        put8(b, (unsigned)(scc & 0x0F));
+    } else {
+        emit_evex_prefix(b, map, pp, w, ll, vvvv, p0_ext, v4, br, z, aaa);
+    }
     for (int i = 0; i < nopc; i++) {
         put8(b, opc[i]);
     }
@@ -8140,12 +8213,19 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
             int  ll = rc ? (rc >= 5 ? 0 : rc - 1) : l;
             /* B1（APX）：EVEX.b 固定为 1，但不是广播/舍入。 */
             bool br = rm->bcst != 0 || rc != 0 || f->evexb != 0;
+            /* SCC 形式的 GPR 内存宽度由 reg_w 表达（gprm* 的 mem_w=0 是
+             * "共享宽度"）；EVEX 路径的 mem_w==0 分支按向量宽度解释，
+             * 这里补成实际 GPR 宽度，避免 word/dword/qword 被误判。 */
+            int eff_mem_w = rm_mem_w;
+            if (f->scc && eff_mem_w == 0) {
+                eff_mem_w = rmd->reg_w;
+            }
             if (!emit_evex_modrm(a, b, f->map, f->pp, f->w != 0, ll, vvvv,
                                  reg_field, opc, 1, rm,
                                  (rmd->flags & (OPF_VEC | OPF_VEC_ANY)) != 0,
                                  f->ops[rm_idx] == INSN_OP_K, rm_vec_w,
-                                 rm_mem_w, f->tuple, z, mask, br, d->mn, line,
-                                 col)) {
+                                 eff_mem_w, f->tuple, z, mask, br, d->mn, line,
+                                 col, f->scc ? a->enc_scc : -1, a->enc_dfv)) {
                 return false;
             }
         }
@@ -8501,6 +8581,14 @@ static const RegDef *mem_egpr_reg(const OperandList *ol,
 static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                         int line, int col, bool force_vex,
                         int vex_line, int vex_col) {
+    /* 诊断一律用用户写的助记符原文（APX SCC 的 `ccmpnz` 不能退回
+     * `ccmp`）；只改本地副本的 mn，形式数据仍是同一份。 */
+    InsnDef d_alias;
+    if (a->enc_mn != NULL) {
+        d_alias = *d;
+        d_alias.mn = a->enc_mn;
+        d = &d_alias;
+    }
     int best_pos = -1, best_tag = MATCH_OK, best_type = 0, best_vw = 0;
     bool imm_blocked = false;
     /* 有形式形状全中、只是立即数值域放不下（ADR-0031 D2）。全部落空时
@@ -8722,6 +8810,15 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
          * kind 6/12 也接不住，只有传统 GPR 形式的 B4/X4 可用。 */
         if (mem_egpr && !(f->kind == 4 && f->r2ok)) {
             egpr_skip = true;
+            continue;
+        }
+        /* APX SCC（ADR-0196）：只有 ccmp/ctest 的助记符后缀能命中
+         * `SCC` 形式；反过来，SCC 助记符只允许命中 SCC 形式。 */
+        if (f->scc) {
+            if (a->enc_scc < 0) {
+                continue;
+            }
+        } else if (a->enc_scc >= 0) {
             continue;
         }
         if (f->nops != ol->n) {
@@ -9315,6 +9412,20 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
         return enc_string(a, ol, str, b, line, col);
     }
 
+    /* APX 条件比较/测试（ADR-0196）：`ccmp<cc>`/`ctest<cc>` 按 SCC
+     * 后缀换成基础助记符，SCC 值由语句级字段交给 EVEX 发射。 */
+    int cc_scc = ccmp_alias_scc(mn);
+    if (cc_scc >= 0) {
+        a->enc_scc = cc_scc;
+        a->enc_mn = mn;
+        const InsnDef *base = insn_db_lookup(ccmp_base_mnemonic(mn));
+        if (base) {
+            return enc_insn_db(a, base, ol, b, line, col, force_vex, vex_line,
+                               vex_col);
+        }
+        /* 不可达：insns.dat 必含基础助记符 ccmp/ctest。 */
+    }
+
     /* TC-227 / ADR-0167：NASM 别名。宽度固定别名在匹配前把源操作数的
      * 宽度补上（等价于写 byte/word），并校验寄存器源；纯改名别名直接
      * 换成基础助记符。诊断一律用别名原文。 */
@@ -9562,6 +9673,83 @@ static bool extract_tail_decorator(Asm *a, const LangTok *v, Slice *sl,
     return true;
 }
 
+/* `{dfv=...}` 的 4 个标志位（ADR-0196）：位序 OF,SF,ZF,CF。 */
+static int dfv_flag_bit(const char *name) {
+    if (strcasecmp(name, "cf") == 0) {
+        return 1;
+    }
+    if (strcasecmp(name, "zf") == 0) {
+        return 2;
+    }
+    if (strcasecmp(name, "sf") == 0) {
+        return 4;
+    }
+    if (strcasecmp(name, "of") == 0) {
+        return 8;
+    }
+    return 0;
+}
+
+/* 摘取操作数区开头的 `{dfv=...}`，把 DFV 存进 Asm。花括号可紧接
+ * 第一个操作数而不写逗号（NASM 实测允许），所以返回 start 而不是直接
+ * 改数组。非 dfv 的花括号原样交给后续操作数/装饰器解析。 */
+static bool take_dfv_prefix(Asm *a, const LangTok *v, size_t n,
+                            size_t *start) {
+    *start = 0;
+    if (n < 3 || !is_punct(&v[0], "{") || v[1].kind != LANG_TOK_IDENT ||
+        strcasecmp(v[1].text, "dfv") != 0) {
+        return true;
+    }
+    if (!is_punct(&v[2], "=")) {
+        diag_error_c_at("AS271", a->file, v[2].line, v[2].col,
+                        "expected '=' in '{dfv=...}'");
+        return false;
+    }
+    size_t j = 3;
+    unsigned bits = 0;
+    if (j < n && is_punct(&v[j], "}")) {
+        j++;
+    } else {
+        for (;;) {
+            if (j >= n || v[j].kind != LANG_TOK_IDENT) {
+                diag_error_c_at("AS271", a->file,
+                                j < n ? v[j].line : v[0].line,
+                                j < n ? v[j].col : v[0].col,
+                                "expected a condition flag in '{dfv=...}'");
+                return false;
+            }
+            int bit = dfv_flag_bit(v[j].text);
+            if (bit == 0) {
+                diag_error_c_at("AS271", a->file, v[j].line, v[j].col,
+                                "invalid '{dfv=...}' flag '%s'", v[j].text);
+                return false;
+            }
+            bits |= (unsigned)bit;
+            j++;
+            if (j < n && is_punct(&v[j], ",")) {
+                j++;
+                continue;
+            }
+            if (j < n && is_punct(&v[j], "}")) {
+                j++;
+                break;
+            }
+            diag_error_c_at("AS271", a->file,
+                            j < n ? v[j].line : v[0].line,
+                            j < n ? v[j].col : v[0].col,
+                            "expected ',' or '}' in '{dfv=...}'");
+            return false;
+        }
+    }
+    a->enc_dfv = (unsigned char)bits;
+    a->enc_dfv_set = 1;
+    if (j < n && is_punct(&v[j], ",")) {
+        j++;
+    }
+    *start = j;
+    return true;
+}
+
 static bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
                            OperandList *out) {
     out->n = 0;
@@ -9575,10 +9763,33 @@ static bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
                           &merged_owned)) {
         return false;
     }
+    size_t begin = 0;
+    bool   ok = take_dfv_prefix(a, merged, m, &begin);
     Slice *slices = NULL;
     size_t count = 0;
-    bool   ok = split_operands(a, merged, m, 0, s->line, s->col, &slices,
-                               &count);
+    if (ok) {
+        ok = split_operands(a, merged, m, begin, s->line, s->col, &slices,
+                            &count);
+    }
+    if (ok) {
+        /* `{dfv=...}` 只允许在第一个操作数位置；take_dfv_prefix 只摘
+         * 开头那个，剩下的花括号若仍是 dfv 就是放错了位置。 */
+        for (size_t k = 0; k < count; k++) {
+            size_t b = slices[k].start;
+            size_t e = b + slices[k].len;
+            if (e - b >= 3 && is_punct(&merged[b], "{") &&
+                merged[b + 1].kind == LANG_TOK_IDENT &&
+                strcasecmp(merged[b + 1].text, "dfv") == 0 &&
+                is_punct(&merged[b + 2], "=")) {
+                diag_error_c_at("AS272", a->file, merged[b].line,
+                                merged[b].col,
+                                "'{dfv=...}' must be the first operand of "
+                                "ccmp/ctest");
+                ok = false;
+                break;
+            }
+        }
+    }
     int tail_rc = 0, tail_line = s->line, tail_col = s->col;
     if (ok && count > 0) {
         ok = extract_tail_decorator(a, merged, slices, &count, &tail_rc,
@@ -9780,6 +9991,46 @@ static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b,
         diag_error_c_at("AS268", a->file, cline, ccol,
                         "'{rex2}' cannot be combined with '{vex}', '{evex}' "
                         "or '{nf}'");
+        ok = false;
+    }
+    /* APX SCC（ADR-0196）：助记符后缀给出 SCC，DFV 既可写
+     * `{dfv=...}`（parse_operands 已摘），也可写成第一个 0..15 常量。
+     * 常量在这里求值并从操作数表摘掉，使形式匹配仍按 2 个机器操作数
+     * 进行；符号表达式必须在当前 pass 可解析（等价 NASM 的 spec4）。 */
+    int scc = ok ? ccmp_alias_scc(head->text) : -1;
+    if (ok && scc >= 0) {
+        a->enc_scc = scc;
+        a->enc_mn = head->text;
+    }
+    if (ok && scc >= 0 && !a->enc_dfv_set && ol.n > 0 &&
+        ol.ops[0].kind == OP_IMM) {
+        int64_t dfv = 0;
+        if (!asm_eval(a, ol.ops[0].imm, &dfv, REF_ACC_ADDR)) {
+            ok = false;
+        } else if (dfv < 0 || dfv > 15) {
+            diag_error_c_at("AS274", a->file, ol.ops[0].line, ol.ops[0].col,
+                            "default flags value must be 0..15");
+            ok = false;
+        } else {
+            a->enc_dfv = (unsigned char)dfv;
+            a->enc_dfv_set = 1;
+            operand_free(&ol.ops[0]);
+            for (int k = 1; k < ol.n; k++) {
+                ol.ops[k - 1] = ol.ops[k];
+            }
+            ol.n--;
+            memset(&ol.ops[ol.n], 0, sizeof ol.ops[0]);
+        }
+    }
+    if (ok && a->enc_dfv_set && scc < 0) {
+        diag_error_c_at("AS272", a->file, head->line, head->col,
+                        "'{dfv=...}' is only valid with ccmp/ctest");
+        ok = false;
+    }
+    if (ok && scc >= 0 && !a->enc_dfv_set) {
+        diag_error_c_at("AS273", a->file, head->line, head->col,
+                        "ccmp/ctest require a default flags operand "
+                        "('{dfv=...}' or 0..15 constant)");
         ok = false;
     }
     /* ASM86：`TEST reg,mem` 与 `TEST mem,reg` 是同一编码，tatum 的
@@ -12526,6 +12777,10 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     a->enc_evex = 0;
     a->enc_nf = 0;
     a->enc_rex2 = 0;
+    a->enc_scc = -1;
+    a->enc_dfv = 0;
+    a->enc_dfv_set = 0;
+    a->enc_mn = NULL;
     /* `{vex}` 仍是 NASM 方言专有（ADR-0143）；`{evex}`/`{nf}` 两种方言都收
      * ——它们与 `{k}`/`{z}` 一样是 tatum 自己的装饰符语法，反汇编输出必须
      * 能被默认方言重编回去（ADR-0174 D6 的往返要求）。 */

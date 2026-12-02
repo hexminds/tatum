@@ -2247,6 +2247,32 @@ $rot r16/m16!,imm    EVEX.LIG.NFOK.SEL.NM.66.M4:C1/{p:X}+ibu    apx
 $rot r32/m32!,imm    EVEX.LIG.NFOK.SEL.NM.NP.M4:C1/{p:X}+ibu    apx
 $rot r64/m64!,imm    EVEX.LIG.NFOK.SEL.NM.W.NP.M4:C1/{p:X}+ibu  apx
 
+# APX 条件比较/测试（ccmp/ctest，ADR-0196）：map4 + SCC 布局。
+# byte3 = 0b000 d ssss（d=ND=0，ssss 来自助记符后缀）；DFV 在 P1。
+ccmp        gprm8,gpr8        EVEX.SCC.LIG.NM.NOOPT.NP.M4:38/s       apx
+ccmp        gprm16,gpr16      EVEX.SCC.LIG.NM.NOOPT.66.M4:39/s       apx
+ccmp        gprm32,gpr32      EVEX.SCC.LIG.NM.NOOPT.NP.M4:39/s       apx
+ccmp        gprm64,gpr64      EVEX.SCC.LIG.NM.NOOPT.W.NP.M4:39/s     apx
+ccmp        gpr8,gprm8        EVEX.SCC.LIG.NM.NOOPT.NP.M4:3A/r       apx
+ccmp        gpr16,gprm16      EVEX.SCC.LIG.NM.NOOPT.66.M4:3B/r       apx
+ccmp        gpr32,gprm32      EVEX.SCC.LIG.NM.NOOPT.NP.M4:3B/r       apx
+ccmp        gpr64,gprm64      EVEX.SCC.LIG.NM.NOOPT.W.NP.M4:3B/r     apx
+ccmp        r16/m16!,imm      EVEX.SCC.LIG.NM.NOOPT.66.M4:83/7+ibs    apx
+ccmp        r32/m32!,imm      EVEX.SCC.LIG.NM.NOOPT.NP.M4:83/7+ibs    apx
+ccmp        r64/m64!,imm      EVEX.SCC.LIG.NM.NOOPT.W.NP.M4:83/7+ibs  apx
+ccmp        r8/m8!,imm8       EVEX.SCC.LIG.NM.NOOPT.NP.M4:80/7+ib     apx
+ccmp        r16/m16!,imm      EVEX.SCC.LIG.NM.NOOPT.66.M4:81/7+iz     apx
+ccmp        r32/m32!,imm      EVEX.SCC.LIG.NM.NOOPT.NP.M4:81/7+iz     apx
+ccmp        r64/m64!,imm      EVEX.SCC.LIG.NM.NOOPT.W.NP.M4:81/7+iz   apx
+ctest       gprm8,gpr8        EVEX.SCC.LIG.NM.NOOPT.NP.M4:84/s       apx
+ctest       gprm16,gpr16      EVEX.SCC.LIG.NM.NOOPT.66.M4:85/s       apx
+ctest       gprm32,gpr32      EVEX.SCC.LIG.NM.NOOPT.NP.M4:85/s       apx
+ctest       gprm64,gpr64      EVEX.SCC.LIG.NM.NOOPT.W.NP.M4:85/s     apx
+ctest       r8/m8!,imm8       EVEX.SCC.LIG.NM.NOOPT.NP.M4:F6/0+ib    apx
+ctest       r16/m16!,imm      EVEX.SCC.LIG.NM.NOOPT.66.M4:F7/0+iz    apx
+ctest       r32/m32!,imm      EVEX.SCC.LIG.NM.NOOPT.NP.M4:F7/0+iz    apx
+ctest       r64/m64!,imm      EVEX.SCC.LIG.NM.NOOPT.W.NP.M4:F7/0+iz  apx
+
 
 bt          gprmW,gprW        GPR.R2OK.0F:A3/s         i386
 bt          gprmW,imm         GPR.R2OK.0F:BA/4+ib      i386

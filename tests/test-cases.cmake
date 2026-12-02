@@ -980,6 +980,22 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME golden_apx_ccmp
+    GROUP "正常用例"
+    PURPOSE "验证 APX 条件族 ccmp/ctest 的 map4 SCC 编码：DFV 写进 P1 的 VEXDEST3/210（位序 OF/SF/ZF/CF），SCC 写进 byte3 低 4 位；覆盖 rm,reg、reg,rm、rm,imm 三种方向与 8/16/32 位立即数"
+    CONDITIONS "输入 <golden>/cases/apx_ccmp.tasm（bits 64 + cpu apx，8 条 ccmp/ctest），附加参数 --frontend=lang；run_case.cmake 以 HEX=1 按小写十六进制字节比较；期望 <golden>/expected/apx_ccmp.hex（54 字节，与 NASM 3.02 逐字节一致）"
+    RESULTS "通过：字节等于期望（含 62 F4 84 05 39 D8、62 F4 94 04 39 03、62 6C 84 0F 39 F8）；失败：字节差异，多为 DFV 位序、SCC 映射、EVEX P0 扩展位或立即数宽度回归"
+)
+
+tatum_case_descr(
+    NAME golden_apx_ccmp_listing
+    GROUP "正常用例"
+    PURPOSE "验证 ccmp/ctest 的清单输出：新表面语法 dfv 装饰符按记号规范化渲染（dfv = cf），机器码字节列与源码列对齐，符号/xref 为空时仍打三节表头"
+    CONDITIONS "输入 <golden>/cases/apx_ccmp.tasm，附加参数 --frontend=lang 与 -l 指向临时清单；run_case.cmake 以 COMPARE 比较清单文本，NORMALIZE 把路径前缀归一为 <root>；期望 <golden>/expected/apx_ccmp.lst"
+    RESULTS "通过：清单逐行等于期望（8 条语句、36 字节、符号与 xref 各 0）；失败：文本差异，多为 dfv 记号渲染、地址列宽、续行缩进或统计数字回归"
+)
+
+tatum_case_descr(
     NAME golden_lang_cli_default_asm
     GROUP "正常用例"
     PURPOSE "验证 lang 前端未指定 --emit-asm 时默认输出 flat binary 并包含真实指令编码；输入覆盖循环、宏与 #local，期望输出含 mov rax, 1 等指令字节"

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.121
+version: 0.122
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -2125,4 +2125,29 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 测试：`test_lang_asm` 14052→**14060**；`test_lang_disasm`
   10711→**10726**；矩阵 1800→**1806**，新增 `tc257-*` 6 条（全 `same`）。
 - 验证：完整矩阵 1806 条、与 EXPECT 不符 0；Debug/Release 全量 CTest
+  与文档门禁见交接记录。
+
+### TC-259 / ADR-0196：APX 条件族 `ccmp`/`ctest` 的 map4 SCC
+
+- 背景：`ccmp<cc>`/`ctest<cc>` 是 APX 的条件比较/测试，编码在 EVEX
+  map4；`crosscheck` 曾误记为 map7（map7 实为 MSR 立即数族）。
+- 数据：`insns.dat` 追加 23 行基础助记符 `ccmp`/`ctest`，覆盖
+  `gprm8,gpr8`（`38/s`、`84/s`）、16/32/64 位 `39/s`、`85/s`、
+  `3A/r`、`3B/r`，以及 `83 /7+ibs`、`80 /7+ib`、`81 /7+iz`、
+  `F6 /0+ib`、`F7 /0+iz`；条件后缀不在数据行，由别名表映射为 SCC。
+- 标志与类型词：`gen_insn_tables.py` 新增 `SCC` 标志（仅 map4、
+  与 `NFOK`/role 标志/`L1`/`L2` 互斥、`pp` 仅 0/1）；`InsnForm` 增加
+  `scc` 字段；`TYPE_WORDS` 末尾追加共享宽度的 `gprm16/32/64`。
+- 编码：`{dfv=...}` 或首个 `0..15` 常量被摘为语句级 `enc_dfv`，不进入
+  操作数表；`emit_evex_modrm()` 在 SCC 形式下发
+  `P1 = W|0x04|(dfv<<3)|pp`、`P2 = scc & 0x0F`，其余 EVEX 装饰符位
+  保持为 0。非法 DFV/错位/缺失/越界分别报 `AS271`–`AS274`。
+- 已知边界：EGPR 只支持寄存器形式；`[r16]`/`[r31]` 等内存基址/变址
+  仍按既有 APX EVEX 限制报 `AS264`，本批不扩展；`ctest /1` 立即数
+  形式 XED 未定义，汇编不生成、反汇编保持 `db`。
+- 测试：`test_lang_asm` 14060→**14202**；`test_lang_disasm`
+  10771→**11073**；矩阵 1806→**1835**，新增 `tc259-*` 29 条
+  （18 条 `same`、1 条 `gap:AS271`、10 条 `nasm_err`）；
+  新增 Golden `golden_apx_ccmp` 与 `golden_apx_ccmp_listing`。
+- 验证：完整矩阵 1835 条、与 EXPECT 不符 0；Debug/Release 全量 CTest
   与文档门禁见交接记录。

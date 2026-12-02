@@ -2118,6 +2118,38 @@ CASES = [
      'bits 64\n{vex} vaddps {rex2} xmm0, xmm1, xmm2\n'),
     ('tc253-evex-rex2-add', 'bits 64\n{evex} {rex2} add rax, rbx\n'),
     ('tc253-rex2-nf-add', 'bits 64\n{rex2} {nf} add rax, rbx\n'),
+    # TC-259 / ADR-0196：APX ccmp/ctest（map4 SCC）。DFV 在 P1 的
+    # VEXDEST3/210、SCC 在 byte3 低 4 位；正例应与 NASM 逐字节相同。
+    ('tc259-ccmpnz', 'bits 64\nccmpnz {dfv=} rax, rbx\n'),
+    ('tc259-ccmpnz-dfv', 'bits 64\nccmpnz {dfv=cf} rax, rbx\n'),
+    ('tc259-ccmpnz-all', 'bits 64\nccmpnz {dfv=of,sf,cf,zf} rax, rbx\n'),
+    ('tc259-ccmpe-mem', 'bits 64\nccmpe {dfv=zf} [rbx], rax\n'),
+    ('tc259-ccmpb-m8', 'bits 64\nccmpb {dfv=} byte [rbx], al\n'),
+    ('tc259-ccmpg-egpr', 'bits 64\nccmpg {dfv=} r16, r31\n'),
+    ('tc259-ccmpg-m16-imm', 'bits 64\nccmpg {dfv=} word [rbx], 0x1234\n'),
+    ('tc259-ccmpg-m32-ibs', 'bits 64\nccmpg {dfv=} dword [rbx], 0x7f\n'),
+    ('tc259-ccmpl-imm', 'bits 64\nccmpl {dfv=of,cf} rax, 0x1234\n'),
+    ('tc259-ctestnz', 'bits 64\nctestnz {dfv=} rax, rbx\n'),
+    ('tc259-ctestnz-m8', 'bits 64\nctestnz {dfv=cf} [rbx], al\n'),
+    ('tc259-ctestz-imm', 'bits 64\nctestz {dfv=} rax, 0x1234\n'),
+    ('tc259-ctestl-m8-imm', 'bits 64\nctestl {dfv=} byte [rbx], 0x7f\n'),
+    ('tc259-ctestl-m16-imm', 'bits 64\nctestl {dfv=} word [rbx], 0x1234\n'),
+    ('tc259-spec4', 'bits 64\nccmpg 3, rax, rbx\n'),
+    ('tc259-naked', 'bits 64\nccmp {dfv=} rax, rbx\n'),
+    ('tc259-alias', 'bits 64\nccmpnae {dfv=} rax, rbx\n'),
+    ('tc259-t', 'bits 64\nctestt {dfv=} rax, rbx\n'),
+    # 负例：除 `{dfv=pf}` 外两侧都拒。
+    ('tc259-missing-dfv', 'bits 64\nccmpnz rax, rbx\n'),
+    ('tc259-pf', 'bits 64\nccmpnz {dfv=pf} rax, rbx\n'),
+    ('tc259-spec-over', 'bits 64\nccmpnz 16, rax, rbx\n'),
+    ('tc259-dfv-not-first', 'bits 64\nccmpnz rax, {dfv=} rbx\n'),
+    ('tc259-bits32', 'bits 32\nccmpnz {dfv=} eax, ebx\n'),
+    ('tc259-arity', 'bits 64\nctestnz {dfv=} rax, rbx, rcx\n'),
+    ('tc259-width-mix', 'bits 64\nccmpnz {dfv=} rax, ebx\n'),
+    ('tc259-dfv-add', 'bits 64\nadd {dfv=} rax, rbx\n'),
+    ('tc259-bad-scc', 'bits 64\nccmpp {dfv=} rax, rbx\n'),
+    ('tc259-nf', 'bits 64\nccmpnz {dfv=} {nf} rax, rbx\n'),
+    ('tc259-k', 'bits 64\nccmpnz {dfv=} {k1} rax, rbx\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -2245,6 +2277,19 @@ EXPECT = {
     'tc253-vex-vaddps-rex2': 'nasm_err',
     'tc253-evex-rex2-add': 'nasm_err',
     'tc253-rex2-nf-add': 'nasm_err',
+    # TC-259 / ADR-0196：`{dfv=pf}` 是有意偏离——NASM 把 pf 错映射到 CF，
+    # tatum 按 APX 的 4 位 DFV（OF/SF/ZF/CF）报 AS271。其余负例两侧都拒。
+    'tc259-pf': 'gap:AS271（有意偏离：NASM 把 pf 错映射到 CF）',
+    'tc259-missing-dfv': 'nasm_err',
+    'tc259-spec-over': 'nasm_err',
+    'tc259-dfv-not-first': 'nasm_err',
+    'tc259-bits32': 'nasm_err',
+    'tc259-arity': 'nasm_err',
+    'tc259-width-mix': 'nasm_err',
+    'tc259-dfv-add': 'nasm_err',
+    'tc259-bad-scc': 'nasm_err',
+    'tc259-nf': 'nasm_err',
+    'tc259-k': 'nasm_err',
     # TC-254 / ADR-0191：`eq_oq` 的 VEX 形式（xmm/ymm 目的）NASM 与 tatum
     # 都拒绝，登记 nasm_err；k 目标形式走默认 same。
     'tc254-eqoq-vex-x': 'nasm_err',

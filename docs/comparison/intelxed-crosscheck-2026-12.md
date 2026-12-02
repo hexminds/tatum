@@ -1,7 +1,7 @@
 ---
 title: Intel XED 作为交叉验证来源（2026-12）
 doc_id: COMPARE-INTELXED
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -69,8 +69,8 @@ XED 对本项目的价值集中在三处，**都不涉及抄数据或改架构**
 | 2 | `EVEX.aaa[2] -> APX.NF`；`MASK=0` 或 `MASK=4`，default error（`apx-evex-dec.txt:36-44`） | 四条 map4 行**未标 `NM`**；`nomask` 校验只在标了 NM 的形式生效（`lang_disasm.c:1812`、`lang_asm.c:7742-7744`） | **不一致，真缺陷**（见 3.2） |
 | 3 | `EVEXR4_ONE()`：非 APX 模式 R4=1 → error（`apx-evex-dec.txt:24-32`） | `parse_evex()` 对非 map4 的 `P0.bit3=1` 整条退回 db（`lang_disasm.c:1466-1471`） | 一致（本项目更严） |
 | 4 | `EVEX_REXB4_MAP_ENC()`：MAP=4 时 P0 = `B4<<3 \| 0b100`（`apx-evex-enc.txt:72-77`） | map==4 时 P0 掩码放宽到 `0xF8`，rm 的 bit4 走 `0x08`（ADR-0172 D2） | 一致 |
-| 5 | APX 用 map4 与 map7（`apx-evex-maps.txt:20-21`） | 只收 1/2/3/5/6，`mm==7` 退回 db（`lang_disasm.c:1466`） | 一致（map7 的 CCMP/CTEST 未实现，属留白） |
-| 6 | `EVAPX_SCC_DFV()`：SCC 占 `EVEX.V4 + aaa`，byte3 = `0b000 d ssss`（`apx-evex-dec.txt:67-70`、`apx-evex-enc.txt:66-69`） | 未实现 CCMP/CTEST | 留白；若实现须整条替换 byte3 解释，不能复用 ND 路径 |
+| 5 | APX 用 map4 与 map7（`apx-evex-maps.txt:20-21`）；`CCMPB`/`CTESTNZ` 的模式串是 `MAP4`（`apx-f-isa.xed.txt`） | map4 已实现；map7 仍退回 db（`lang_disasm.c`） | 一致。**更正**：CCMP/CTEST 属 **map4**，不是 map7（ADR-0196）；map7 是 MSR 立即数族的留白 |
+| 6 | `EVAPX_SCC_DFV()`：SCC 占 `EVEX.V4 + aaa`，byte3 = `0b000 d ssss`（`apx-evex-dec.txt:67-70`、`apx-evex-enc.txt:66-69`） | `InsnForm.scc` + `emit_evex_modrm()` 的 SCC 分支；反汇编 `parse_evex()` 记录 `dfv/scc`（ADR-0196） | 一致 |
 | 7 | `ND` 是逐形式位：`ADC` 的 2 操作数形式 `ND=0`、NDD 形式 `ND=1`（`apx-f-isa.xed.txt:39,103`） | `evexb` 只在 NDD 形式上标 1 | 行为一致，命名待正（见 3.3） |
 
 ### 3.2 发现 A：map4 未禁掩码装饰符（真缺陷）
