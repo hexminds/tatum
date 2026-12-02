@@ -2058,6 +2058,15 @@ CASES = [
     ('tc252-movabs-32', 'bits 64\nmovabs eax, 1\n'),
     ('tc252-vcvtsi2sd-mem-nosize', 'bits 64\nvcvtsi2sd xmm0, [eax]\n'),
     ('tc252-vcvtsi2ss-mem-nosize', 'bits 64\nvcvtsi2ss xmm0, [eax]\n'),
+    # TC-253 / ADR-0190：`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 是互斥的编码
+    # 选择装饰符；任意顺序、任意助记符（含无 VEX/REX2 形式者）两侧都拒。
+    ('tc253-rex2-vex-add', 'bits 64\n{rex2} {vex} add rax, rbx\n'),
+    ('tc253-vex-rex2-add', 'bits 64\n{vex} {rex2} add rax, rbx\n'),
+    ('tc253-rex2-vex-add-noform', 'bits 64\n{rex2} {vex} add eax, ebx\n'),
+    ('tc253-vex-vaddps-rex2',
+     'bits 64\n{vex} vaddps {rex2} xmm0, xmm1, xmm2\n'),
+    ('tc253-evex-rex2-add', 'bits 64\n{evex} {rex2} add rax, rbx\n'),
+    ('tc253-rex2-nf-add', 'bits 64\n{rex2} {nf} add rax, rbx\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -2177,6 +2186,14 @@ EXPECT = {
         'gap:AS119（NASM 裸内存缺省 dword，tatum 要求显式宽度）',
     'tc252-vcvtsi2ss-mem-nosize':
         'gap:AS119（NASM 裸内存缺省 dword，tatum 要求显式宽度）',
+    # TC-253 / ADR-0190：`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 互斥；NASM
+    # 报 `instruction has conflicting prefixes`，tatum 报 `AS268`。
+    'tc253-rex2-vex-add': 'nasm_err',
+    'tc253-vex-rex2-add': 'nasm_err',
+    'tc253-rex2-vex-add-noform': 'nasm_err',
+    'tc253-vex-vaddps-rex2': 'nasm_err',
+    'tc253-evex-rex2-add': 'nasm_err',
+    'tc253-rex2-nf-add': 'nasm_err',
     # TC-236 / ADR-0175：三操作数 ND 的四个负例 NASM 也全拒（目的非寄存器、
     # 宽度混档、操作数过多），两侧都报错，登记 nasm_err 而非 gap。
     'tc236-nd-mem-dest': 'nasm_err',

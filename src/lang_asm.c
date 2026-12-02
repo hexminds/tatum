@@ -8577,16 +8577,11 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
         }
     }
 
-    /* `{rex2}`（ADR-0177 D3）：与 `{evex}`/`{nf}` 互斥、仅 64 位模式，
-     * 并要求本助记符存在**同操作数个数**的 R2OK 传统形式。先判这四项，
-     * 避免落进 expect_nops 的静默零字节路径（BUG-021 同类）。 */
+    /* `{rex2}`（ADR-0177 D3）：仅 64 位模式，并要求本助记符存在**同
+     * 操作数个数**的 R2OK 传统形式。它与 `{vex}`/`{evex}`/`{nf}` 的冲突
+     * 已由调用方 encode_insn 统一拦下（ADR-0190 D2），这里不再重复判定。
+     * 先判这四项，避免落进 expect_nops 的静默零字节路径（BUG-021 同类）。 */
     if (a->enc_rex2) {
-        if (a->enc_evex) {
-            diag_error_c_at("AS268", a->file, line, col,
-                            "'{rex2}' cannot be combined with '{evex}' or "
-                            "'{nf}'");
-            return false;
-        }
         if (a->bits != 64) {
             diag_error_c_at("AS270", a->file, line, col,
                             "'{rex2}' requires 64-bit mode");
@@ -9750,6 +9745,22 @@ static bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b,
     OperandList ol;
     ol.n = 0;
     bool ok = parse_operands(a, s, body + 1, &ol);
+    /* `{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 三类编码选择装饰符互斥
+     * （ADR-0190 D1）。判定放在操作数解析之后：`{rex2}` 既可写在语句
+     * 头，也可紧邻助记符之后（后者由 parse_operands 的
+     * extract_tail_decorator 记录），此时两个标志才都可靠；同时它也在
+     * 数据库/手写/字符串指令全部分派之前，一处覆盖所有路径。冲突必须
+     * 先于「本助记符有没有 VEX/REX2 形式」报告，否则 `{rex2} {vex} add`
+     * 会落进 AS259、`{vex} vaddps {rex2}` 会落进 AS267。`{nf}` 已置
+     * enc_evex，故只看 enc_evex。 */
+    if (ok && a->enc_rex2 && (force_vex || a->enc_evex)) {
+        int cline = vex_line ? vex_line : head->line;
+        int ccol = vex_line ? vex_col : head->col;
+        diag_error_c_at("AS268", a->file, cline, ccol,
+                        "'{rex2}' cannot be combined with '{vex}', '{evex}' "
+                        "or '{nf}'");
+        ok = false;
+    }
     /* ASM86：`TEST reg,mem` 与 `TEST mem,reg` 是同一编码，tatum 的
      * 形式表只收后者；交换一次再匹配（ADR-0162 D2）。 */
     if (ok && a->asm86 && ol.n == 2 && strcasecmp(head->text, "test") == 0 &&

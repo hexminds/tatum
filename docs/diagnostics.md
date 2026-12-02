@@ -563,7 +563,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `AS265` | error | `{nf}` 要求该指令形式能抑制标志写入 |
 | `AS266` | error | `{evex}` 要求该助记符存在 EVEX 编码形式 |
 | `AS267` | error | `{rex2}` 要求该助记符在同样操作数个数下存在 REX2 编码形式 |
-| `AS268` | error | `{rex2}` 不能与 `{evex}` 或 `{nf}` 同时使用 |
+| `AS268` | error | `{rex2}` 不能与 `{vex}`、`{evex}` 或 `{nf}` 同时使用 |
 | `AS269` | error | 扩展通用寄存器（r16–r31）要求该指令存在 APX REX2 形式 |
 | `AS270` | error | `{rex2}` 只能在 64 位模式下使用 |
 

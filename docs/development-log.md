@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.336
+version: 0.337
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6415,3 +6415,29 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   1268/10）。
 - 版本：`adr/0074` 0.20、`comparison/README.md` 0.13、
   `development-status.md` 2.154、`development-log.md` 0.336。
+
+## 2026-12-02：`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 冲突诊断收口（TC-253 / ADR-0190）
+
+- 问题：`{rex2}` 与另外三类编码选择装饰符互斥，但旧判定在
+  `enc_insn_db()` 内部且晚于形式检查，同一类冲突按写法落到 `AS259`
+  （缺 VEX 形式）或 `AS267`（缺 REX2 形式），`AS268` 文案也只提
+  `{evex}`/`{nf}`。
+- 取证：NASM 3.02 对六种写法（两种顺序、有无对应形式、助记符前后）
+  全部报 `instruction has conflicting prefixes`；改动前本仓为
+  `AS259`×3、`AS267`×1、`AS268`×2。
+- 改法：冲突检查前移到 `encode_insn()` 的 `parse_operands()` 之后、
+  分派之前——语句头与助记符后的 `{rex2}` 此刻都已记录，且覆盖数据库/
+  手写/字符串指令全部路径；`{nf}` 隐含 `enc_evex`，只看 `enc_evex`。
+  `enc_insn_db()` 的旧 `AS268` 分支删除。
+- 文案：`AS268` 改为 `'{rex2}' cannot be combined with '{vex}',
+  '{evex}' or '{nf}'`；`src/diag_codes.def` 同步，`diagnostics.md`
+  重新生成。
+- 测试：`test_lang_asm` 14019→**14029**（5 条组合负例）；矩阵
+  1767→**1773**（`tc253-*` 6 条全部 `nasm_err`，NASM 通过 1703、
+  逐字节相同 1668、不符 0）。
+- 关闭留白：ADR-0183 D5、ADR-0185 D5、ADR-0187 D4、ADR-0188 D4 的
+  「`{rex2}` 与 `{vex}`/`{evex}` 组合」由 ADR-0190 取代；syntax §9.7、
+  design-insn-tables 与 status 同步。不改数据表、生成表与编码字节。
+- 版本：`adr/README.md` 1.119、`syntax-v0.1.md` 1.73、
+  `design-insn-tables.md` 0.117、`development-status.md` 2.155、
+  `development-log.md` 0.337。

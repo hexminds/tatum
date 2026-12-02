@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.116
+version: 0.117
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -2004,8 +2004,9 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   `66 D5 10 50`。
 - 反汇编：`render_reg_apx()` 放行 `width == 2` / `1`（`r<code>w` /
   `r<code>b`）；这一步同时修掉「第二趟丢 `66`」的潜在往返缺陷。
-- 留白：`{rex2}` + `{vex}`/`{evex}` 组合；`xchg` 等未标 `R2OK`
-  的行继续拒收。`bt` 族没有 EVEX/NF 形状，见 TC-251 / ADR-0189。
+- 留白：`{rex2}` + `{vex}`/`{evex}` 组合已由 TC-253 / ADR-0190 定为
+  冲突诊断（`AS268`）；`xchg` 等未标 `R2OK` 的行继续拒收。`bt` 族没有
+  EVEX/NF 形状，见 TC-251 / ADR-0189。
 - 验证：`test_lang_asm` 13923→**14007**、`test_lang_disasm`
   10348→**10595**；矩阵 1726→**1752**（1693 条 NASM 通过、1668 逐字节
   相同、与 EXPECT 不符 0）；iced 276 例 0 mismatch；Debug/Release 各
@@ -2025,3 +2026,25 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   矩阵新增 `tc251-*` 5 条（全部 `nasm_err`）。
 - 验证：`test_lang_asm` 14007→**14019**；矩阵 1752→**1757**（两侧
   拒绝一致）；Debug/Release 全量 CTest 与文档门禁见交接记录。
+
+### TC-253 / ADR-0190：`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 冲突诊断收口
+
+- 背景：ADR-0183 D5、ADR-0185 D5、ADR-0187 D4、ADR-0188 D4 把
+  「`{rex2}` 与 `{vex}`/`{evex}` 组合」列为留白。此前判定分散在
+  `enc_insn_db()`，同一类冲突按写法落到 `AS259`（缺 VEX 形式）或
+  `AS267`（缺 REX2 形式），`AS268` 文案也只提 `{evex}`/`{nf}`。
+- 取证：NASM 3.02 对六种写法（两种顺序、有无对应形式、助记符前后）
+  全部报 `instruction has conflicting prefixes`；改动前本仓分别为
+  `AS259`×3、`AS267`×1、`AS268`×2。
+- 结论：冲突是装饰符之间的关系，不依赖助记符有没有某种形式。判定前移
+  到 `encode_insn()` 的 `parse_operands()` 之后、分派之前——此时语句头
+  与助记符后的 `{rex2}` 都已记录，且覆盖数据库/手写/字符串指令全部
+  路径；`{nf}` 已置 `enc_evex`，只看 `enc_evex`。`enc_insn_db()` 的旧
+  `AS268` 分支删除。
+- 文案：`AS268` 改为 `'{rex2}' cannot be combined with '{vex}',
+  '{evex}' or '{nf}'`；`diag_codes.def` 描述同步，`diagnostics.md`
+  重新生成。
+- 测试：`test_lang_asm` 14019→**14029**（5 条组合负例）；矩阵
+  1757→**1767**→本批 **1773**，新增 `tc253-*` 6 条全部 `nasm_err`。
+- 验证：完整矩阵 1773 条、与 EXPECT 不符 0；Debug/Release 全量 CTest
+  与文档门禁见交接记录。

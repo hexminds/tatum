@@ -21297,9 +21297,27 @@ static void run_tests(void) {
 
         /* 负例：装饰符冲突/模式/能力、high-byte、EGPR 无 REX2 形式。 */
         asm_fail_msg("add {rex2} {evex} rax, rbx\n",
-                     "cannot be combined with '{evex}'");
+                     "cannot be combined with '{vex}', '{evex}' or '{nf}'");
         asm_fail_msg("add {rex2} {nf} rax, rbx\n",
-                     "cannot be combined with '{evex}'");
+                     "cannot be combined with '{vex}', '{evex}' or '{nf}'");
+        /* TC-253 / ADR-0190：`{rex2}` 与 `{vex}` 的任意组合都报同一个
+         * 冲突码，不再落到 AS259（缺 VEX 形式）或 AS267（缺 REX2 形式）。
+         * `{vex}` 是 NASM 方言装饰符，故用 nasm 选项。 */
+        {
+            LangAsmOptions vopt;
+            memset(&vopt, 0, sizeof vopt);
+            vopt.nasm = 1;
+            asm_fail_msg_opt("{rex2} {vex} add rax, rbx\n", &vopt,
+                             "cannot be combined with '{vex}'");
+            asm_fail_msg_opt("{vex} {rex2} add rax, rbx\n", &vopt,
+                             "cannot be combined with '{vex}'");
+            asm_fail_msg_opt("{rex2} {vex} add eax, ebx\n", &vopt,
+                             "cannot be combined with '{vex}'");
+            asm_fail_msg_opt("{vex} vaddps {rex2} xmm0, xmm1, xmm2\n", &vopt,
+                             "cannot be combined with '{vex}'");
+            asm_fail_msg_opt("{evex} {rex2} add rax, rbx\n", &vopt,
+                             "cannot be combined with '{vex}'");
+        }
         asm_fail_msg("bits 32\nadd {rex2} eax, ebx\n", "requires 64-bit mode");
         asm_fail_msg("add {rex2} ah, al\n",
                      "cannot be used with a REX prefix");
@@ -22193,7 +22211,7 @@ static void run_tests(void) {
         asm_fail_msg("cmp {nf} rax, rbx\n",
                      "requires an EVEX-encoded form");
         asm_fail_msg("or {rex2} {evex} rax, rbx\n",
-                     "cannot be combined with '{evex}'");
+                     "cannot be combined with '{vex}', '{evex}' or '{nf}'");
         asm_fail_msg("bits 32\nor {rex2} eax, ebx\n", "requires 64-bit mode");
         asm_fail_msg("or {rex2} ah, al\n",
                      "cannot be used with a REX prefix");

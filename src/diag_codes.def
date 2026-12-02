@@ -521,7 +521,7 @@ DIAG_CODE(AS264, error, APX 扩展通用寄存器不能用作内存基址或变�
 DIAG_CODE(AS265, error, `{nf}` 要求该指令形式能抑制标志写入)
 DIAG_CODE(AS266, error, `{evex}` 要求该助记符存在 EVEX 编码形式)
 DIAG_CODE(AS267, error, `{rex2}` 要求该助记符在同样操作数个数下存在 REX2 编码形式)
-DIAG_CODE(AS268, error, `{rex2}` 不能与 `{evex}` 或 `{nf}` 同时使用)
+DIAG_CODE(AS268, error, `{rex2}` 不能与 `{vex}`、`{evex}` 或 `{nf}` 同时使用)
 DIAG_CODE(AS269, error, 扩展通用寄存器（r16–r31）要求该指令存在 APX REX2 形式)
 DIAG_CODE(AS270, error, `{rex2}` 只能在 64 位模式下使用)
 
