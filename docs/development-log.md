@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.315
+version: 0.316
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -5504,3 +5504,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 裸内存仍要求显式宽度词：`movsx ax, [rbx]` 报 `AS119`，与 NASM 的 `invalid operand sizes` 同口径；不做「按目的宽度推源宽度」的推断。`AS119` 的提示仍取单一 `size_hint`（只写 `add byte`），文案改进属 L0，另案。
 - 验证：红阶段 8 项汇编失败、16 项反汇编失败（含两条往返断裂）、9 条矩阵不符；绿阶段 `test_lang_asm` 12949→**12981**、`test_lang_disasm` 8023→**8090**，矩阵 1330→**1340**（1316 `same`、1320 条 NASM 通过、不符 0）；审计 1264/14/599→**1268/10/599** 且 `--check` 一致；诊断调用点 882→**881**（删掉一处 `AS105` 调用点，覆盖率仍 100%）、码仍 505；形式 3529→**3531**、助记符 1713 / 键 103 不变、`insns.dat` 4302→**4307** 行；Debug/Release 各 **284/284**、0 warning。
 - 版本：`development-status.md` 2.132→2.133、`development-log.md` 0.314→0.315、`plan/roadmap.md` 0.158→0.159、`design-insn-tables.md` 0.100→0.101、`syntax-v0.1.md` 1.56→1.57、ADR 索引 1.102→1.103、ADR-0173 0.1→0.2（Accepted）、审计报告 1.0→1.1。
+
+## 2026-12-02 外部参考扩至 XED 与 AMD 手册；文档与脚本脱敏（无 TC）
+
+- 用户要求评估 Intel XED 的参考价值。结论是**旁证、不进三判据**：XED 是编解码库、编码选择策略自定，与「与 NASM 3.02 逐字节相同」的判据不同；只借结构与规则表述，不搬数据行（既是许可问题，也因为它的编码选择不保证同字节）。本地只读检出 `~/github/intelxed/xed`（`VERSION` = `v2026.11.29`、HEAD `65b44ab`）登记为 **S-09**，引用格式 `xed@65b44ab datafiles/<path>:<行号>`。
+- 交叉核出真缺陷 **BUG-049**：APX map4 的四条行只有 `B1`/`LIG`、漏 `NM`，`push2 rax{k5}, rbx` 被编成 `62 f4 7c 1d ff f3` 并同字节回读 `{k5}`，NASM 报 `mask not permitted on this operand`。成因是 APX 的 `aaa` 低两位必须为 0、bit2 是 NF，与 AVX-512 掩码同字段不同语义。修法为纯数据加 `NM`，**尚未实施**。另登记语义偏差：`evexb` 实为 ND（XED `EVAPX()`、`apx-fields.txt`），NDD 形式恰为 1，将来补 NDS 形式须另立标志、不能复用 `B1`。
+- 新报告 `docs/comparison/intelxed-crosscheck-2026-12.md`：APX 字段重解释核对 7 项（5 一致 / 2 有差异）、两条发现、引用格式、上游漂移后的 grep 检索式、三条红线（不搬数据、不按 ISA 分片、不引入 uISA 中间层）。
+- 用户指出参考文档只列了 Intel SDM。补登 **S-10 AMD64 APM**（Vol 1 `24592`、Vol 2 `24593`、Vol 3 `24594` Rev 3.37、Vol 4 `26568`、Vol 5 `26569`），并在 §1 增第 6 条「谁定义谁为准」：Intel 起源看 S-01，AMD 起源（3DNow!、SSE4a、XOP/TBM/LWP、`clzero`、`monitorx`/`mwaitx`、`rdpru`、`prefetchw`）看 S-10，冲突先看硬件实测、再以 NASM 字节兜底；AMD 修订滞后，AVX-512 / APX / AVX10 只认 S-01。§3 顺带补两条早已在使用、却未登记的结论（`8C`/`8E` 的 `r32/m16` 记法、3DNow! 助记符取 `pmulhrw`）。§5 记两条待办：S-10 属追溯补登（ADR-0018/0043/0054/0153/0154 早已直接引用未在 §2 登记）；ADR-0043 §D6 写「3DNow! 权威是 APM Vol 3」而指令参考实际在 Vol 5，ADR 冻结未径改。
+- 脱敏：`git grep marcv` 命中已跟踪文件 30 处 / 16 个文件，按用户选定的「活文档 + 代码」范围改 12 处。脚本 3 个——`run_bochs.py` 改 `Path.home()`、`check_elf64_cross.py` 走 `NASM_EXE`/`READELF` → `which` → 家目录三级兜底、`audit_insn_coverage.py` 的 `--pdf` 改 `$NASMDOC_PDF` → NASM 同目录 → cwd 并补缺失报错；活文档 4 份——`design-insn-tables`、`design-object-files`、`development-status`、`guide-add-instruction` 统一 `~/...`，shell 例用 `$HOME`（双引号内 `~` 不展开）。规则落 `sources.md` §1 第 5 条。留 18 处在追加型台账与冻结快照不追改；`.superpowers/sdd/`、`.workbuddy/`、`build-*/` 的命中未跟踪，不入库。
+- 验证：`check_docs`（241 docs / 928 links / 4739 id refs）、`check_doc_links`、`check_doc_cpu_names`（213 names）、`doc_version --check`（6 份已升版）、`gen_test_docs --check` 全绿；三脚本 `py_compile`、`audit --self-test`、`run_bochs --help` 通过。本机 PATH 上的 NASM 同目录自带 `nasmdoc.pdf`，`--pdf` 的解析结果与改动前一致，报告 source 串不变，`--check` 对拍不受影响。纯文档与脚本，未重跑构建与 ctest。
+- 版本：`reference/sources.md` 0.10→0.12、`comparison/README.md` 0.10→0.11、`design-insn-tables.md` 0.101→0.102、`design-object-files.md` 0.17→0.18、`development-status.md` 2.133→2.134、`guide-add-instruction.md` 0.25→0.26、`development-log.md` 0.315→0.316。
