@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.123
+version: 1.124
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -243,6 +243,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0192](0192-vgetexp-scalar-nds.md) | 标量 `vgetexpss`/`vgetexpsd` 改为 SDM 的三操作数 NDS（TC-255，**2026-12-02 起草**）：两条数据行改为 `xmm,xmm,xmm/m32` 与 `xmm,xmm,xmm/m64`，编码规格加 `EVEX.NDS...NOOPT`，旧两操作数写法改为拒收，xref 改 `- - r`；反汇编随唯一源自动跟随，旧字节仍可往返；不新增助记符/能力键/诊断码 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/` |
 | [ADR-0193](0193-scalar-reduce-rndscale-nds.md) | 标量 `vreduce*`/`vrndscale*` 改为三操作数 NDS，并收口标量 `vgetmant*`/`vgetexpsh` 的省略中位（TC-256，**2026-12-02 起草**）：六条归约/舍入行改为 `xmm,xmm,xmm/mK,imm8` 加 `NDS`（不标 `NOOPT`，保留 NASM 的「目的兼中位」简写）；`vgetmantss/sd/sh` 与 `vgetexpsh` 补 `NOOPT`；xref 六条改 `- - r -`；反汇编随唯一源跟随，旧字节按 `xmm0` 源重解 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/` |
 | [ADR-0194](0194-vpclmulqdq-evex-128-256.md) | 补齐 `vpclmulqdq` 的 EVEX 128/256 位形式（TC-257，**2026-12-02 起草**）：EVEX 行由 `zmm,zmm,zmm/m512,imm8` 改为 `vzx,vzx,vzx/mvzx,imm8`，编码规格与能力键不变；VEX 行保持在前，默认 xmm/ymm 仍发 VEX，`{evex}` 选 EVEX；128/256 的 `avx512vl` 由既有宽度检查自动追加 | Accepted | `tools/insns.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/` |
+| [ADR-0195](0195-disasm-evex-short-forced.md) | 反汇编对 EVEX 128/256 位强制形式输出 `{evex}`（TC-258，**2026-12-02 起草**）：无 `aaa/z/b`、`LL ∈ {0,1}`、无高寄存器、且同助记符存在签名兼容 VEX 形式时，文本前写 `{evex} `，使解码→重编回到相同字节；判定在 `lang_disasm.c` 内用派生数据完成，不改生成器、生成表与汇编器 | Accepted | `src/lang_disasm.c` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

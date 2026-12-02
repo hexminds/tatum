@@ -1782,6 +1782,72 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
 
 static const char *const RC_NAME[4] = {"rn", "rd", "ru", "rz"};
 
+/* ================================================================
+ * `{evex}` 前缀：EVEX 128/256 位与 VEX 同签名时的往返（ADR-0195）
+ *
+ * 数据表把 VEX 行排在 EVEX 行之前，汇编器对无装饰符的输入首匹配 VEX；
+ * 所以解码文本必须显式写 `{evex}` 才能回到 EVEX 字节。判定分两层：
+ *   - 单个操作数：VEX 描述符接不接得住 EVEX 形式在同一位置渲染出的
+ *     操作数（保守判定，宁可多写 `{evex}`）；
+ *   - 整条形式：同一助记符下是否存在一条全部位置都接得住的 kind 0 行。
+ * `InsnDef.first_form/n_forms` 已能枚举同组形式，不需要新增数据字段。
+ * ================================================================ */
+
+static bool evex_vex_op_ok(const InsnForm *vf, int i, const InsnForm *ef,
+                           bool is_mem, int vec_w) {
+    const InsnOpDesc *v = &INSN_OP_DESCS[vf->ops[i]];
+    const InsnOpDesc *e = &INSN_OP_DESCS[ef->ops[i]];
+    if (v->kind != e->kind) {
+        return false; /* k 目标 / 立即数 / 固定寄存器族不同 */
+    }
+    if (is_mem) {
+        return v->mem_w != 0; /* VEX 行必须收内存 */
+    }
+    if (v->flags & 4) {
+        return false; /* 仅内存 */
+    }
+    if (e->flags & 1) { /* 向量寄存器 */
+        int w = (e->reg_w > 0) ? e->reg_w : vec_w;
+        if (!(v->flags & 1)) {
+            return false;
+        }
+        return v->reg_w == 0 || v->reg_w == w;
+    }
+    if (e->reg_w > 0) { /* GPR 或固定寄存器 */
+        return v->reg_w == e->reg_w && v->reg_code == e->reg_code;
+    }
+    return true; /* 立即数等不带寄存器的位置 */
+}
+
+/* 同一助记符里有没有一条**排在 EVEX 行之前**的 VEX 行能接住这些操作数
+ * 文本。行序就是汇编器的首匹配次序（INV-04）：VEX 行在前时无装饰符的
+ * 文本会先命中它，必须写 `{evex}`；EVEX 行在前（如 `vpdpbssd`）时默认
+ * 已经选 EVEX，不写装饰符也能往返。 */
+static bool evex_vex_shadow(const InsnDef *d, const InsnForm *ef, int vl,
+                            int rm_idx, bool rm_mem) {
+    int vec_w = 16 << vl;
+    int ef_idx = (int)(ef - INSN_FORMS);
+    for (unsigned k = 0; k < d->n_forms; k++) {
+        int vi = (int)d->first_form + (int)k;
+        if (vi >= ef_idx) {
+            break; /* 同组形式按表序连续存放 */
+        }
+        const InsnForm *vf = &INSN_FORMS[vi];
+        if (vf->kind != 0 || vf->nops != ef->nops || vf->ib != ef->ib ||
+            vf->ibw != ef->ibw) {
+            continue;
+        }
+        bool ok = true;
+        for (int i = 0; i < (int)ef->nops && ok; i++) {
+            ok = evex_vex_op_ok(vf, i, ef, i == rm_idx && rm_mem, vec_w);
+        }
+        if (ok) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* EVEX 形式（kind 6）：role/store 定位与 VEX 相同，另加四件事——
  * 第五位寄存器、`disp8 × N`（在 decode_modrm 前设 scale）、装饰符、
  * 以及「舍入把 LL 借走」后的宽度还原。
@@ -1814,6 +1880,11 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (f->nops == 0) {
         if (c->evex_aaa || c->evex_z || c->evex_b) {
             return false;
+        }
+        /* 无操作数的 EVEX 短形式同样可能被同助记符的 VEX 行抢走。 */
+        if (c->vl <= 1 && c->map != 4 &&
+            evex_vex_shadow(d, f, c->vl, -1, false)) {
+            out_str(o, "{evex} ");
         }
         out_str(o, d->mn);
         return true;
@@ -1954,9 +2025,20 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
      * APX map4 的两操作数形式必须显式写 `{evex}`——字节与传统编码不同，
      * 不写就会重编成 `48 01 d8`。ND 形式靠操作数个数自选，不需要装饰符
      * （`push2` / `add rax, rbx, rcx`）。 */
+    /* 高寄存器的 `xmm16`–`zmm31` 只能由 EVEX 编码，默认重编已经落 EVEX，
+     * 不必再写装饰符（ADR-0195 D1 第 5 条）。 */
+    bool high_reg = (reg_idx >= 0 && c->reg > 15) ||
+                    (vvvv_idx >= 0 && c->vvvv > 15) ||
+                    (!rm_mem && rm_idx >= 0 && c->rm > 15);
     if (nf) {
         out_str(o, "{nf} ");
     } else if (c->map == 4 && !f->evexb && f->nops <= 2) {
+        out_str(o, "{evex} ");
+    } else if (!c->evex_aaa && !c->evex_z && !c->evex_b && c->vl <= 1 &&
+               c->map != 4 && !high_reg &&
+               evex_vex_shadow(d, f, c->vl, rm_idx, rm_mem)) {
+        /* EVEX 128/256 与同助记符的 VEX 行签名兼容时，不写 `{evex}` 会
+         * 被汇编器首匹配到 VEX 行，字节改变（ADR-0195 D1）。 */
         out_str(o, "{evex} ");
     }
     out_str(o, d->mn);

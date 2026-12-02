@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.341
+version: 0.342
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6534,3 +6534,26 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `design-insn-tables.md` 0.121、`design-disassembler.md` 0.21、
   `development-status.md` 2.161、`development-log.md` 0.341、
   `comparison/nasm-gap-analysis` 1.7。
+
+## 2026-12-02：反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258 / ADR-0195）
+
+- 问题：EVEX 128/256 位与 VEX 同签名的编码（`62 F1 6C 08 58 CB` 等）
+  解码文本与 VEX 一字不差，重编按表序首匹配回到 VEX，字节改变；反汇编
+  的「解码→重编相同字节」判据对这类合法编码失效（TC-257 曾登记为边界）。
+- 取证：`vaddps`/`vaddss`/`vpclmulqdq` 三组 EVEX 128 字节加 `{evex}`
+  后重编逐字节还原；`vcmpps k0, …`、`xmm16+` 与 EVEX 行在前的
+  `vpdpbssd` 默认已只能选 EVEX，不应加装饰符。
+- 改法：`render_kind6()` 在「非 APX map4、`aaa/z/b` 全 0、`LL ∈ {0,1}`、
+  无高寄存器、同助记符存在**排在本行之前**的签名兼容 VEX 行」时输出
+  `{evex} `。签名兼容按 `INSN_OP_DESCS` 保守比较（类型族、向量/GPR
+  宽度、固定寄存器码、内存许可），过度写只影响文本长度，漏写才会破坏
+  往返；判定用 `InsnDef.first_form/n_forms` 扫描完成，不改数据表、
+  生成器与生成表。
+- 反汇编边界：`design-disassembler.md` §8.1 的 cpu 门控二义（`62 F2 6D
+  08 99 CB`）随 `{evex}` 消除，残余 **4** 条全是 rip-rel；TC-257 的
+  3 条 `no_rt` 转回往返。
+- 测试：`test_lang_disasm` 10726→**10771**（新增 6 条、3 条转正）；
+  `test_lang_asm` 仍 **14060**；矩阵仍 **1806**（汇编侧未变，不符 0）；
+  Debug/Release CTest 各 **284/284**。
+- 版本：`adr/README.md` 1.124、`adr/0195` 0.1、`design-disassembler.md`
+  0.22、`development-status.md` 2.162、`development-log.md` 0.342。

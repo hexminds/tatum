@@ -1099,16 +1099,31 @@ static const DecCase DEC_CASES[] = {
          "vreducess xmm0, xmm0, xmm1, 0x3", false},
         {64, "62 F3 7D 08 0A C1 01",
          "vrndscaless xmm0, xmm0, xmm1, 0x1", false},
-    /* TC-257 / ADR-0194：VPCLMULQDQ 的 EVEX 128/256/512 位。128/256 位
-     * 的文本与 VEX 相同，重编按默认选择落回 VEX，只验解码（no_rt）。 */
+    /* TC-257 / ADR-0194：VPCLMULQDQ 的 EVEX 128/256/512 位。128/256 位在
+     * ADR-0195 起写 `{evex}`，参与往返；512 位本来只能编 EVEX。 */
         {64, "62 F3 75 08 44 C2 03",
-         "vpclmulqdq xmm0, xmm1, xmm2, 0x3", true},
+         "{evex} vpclmulqdq xmm0, xmm1, xmm2, 0x3", false},
         {64, "62 F3 75 28 44 C2 03",
-         "vpclmulqdq ymm0, ymm1, ymm2, 0x3", true},
+         "{evex} vpclmulqdq ymm0, ymm1, ymm2, 0x3", false},
         {64, "62 F3 75 08 44 00 03",
-         "vpclmulqdq xmm0, xmm1, [rax], 0x3", true},
+         "{evex} vpclmulqdq xmm0, xmm1, [rax], 0x3", false},
         {64, "62 F3 75 48 44 C2 03",
          "vpclmulqdq zmm0, zmm1, zmm2, 0x3", false},
+    /* ADR-0195：EVEX 128/256 位与「排在前面」的 VEX 行签名兼容时必须写
+     * `{evex}`，否则重编首匹配 VEX、字节改变。往返由 check_one 验证。 */
+        {64, "62 F1 6C 08 58 08",
+         "{evex} vaddps xmm1, xmm2, [rax]", false},
+        {64, "62 F1 6C 28 59 CB",
+         "{evex} vmulps ymm1, ymm2, ymm3", false},
+        {64, "62 F1 6E 08 58 CB",
+         "{evex} vaddss xmm1, xmm2, xmm3", false},
+        {64, "62 F1 7C 08 11 08",
+         "{evex} vmovups [rax], xmm1", false},
+    /* 反向：EVEX 行在前（vpdpbssd）或形状只有 EVEX 能编（k 目标）时，
+     * 默认重编已经落 EVEX，不写装饰符。 */
+        {64, "62 F2 77 08 50 C2", "vpdpbssd xmm0, xmm1, xmm2", false},
+        {64, "62 F1 74 08 C2 C2 00",
+         "vcmpps k0, xmm1, xmm2, 0x0", false},
         {64, "62 F6 75 48 2C C2", "vscalefph zmm0, zmm1, zmm2", false},
         {64, "62 F6 75 18 2C C2",
          "vscalefph zmm0{rn-sae}, zmm1, zmm2", false},
