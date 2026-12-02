@@ -21188,7 +21188,8 @@ static void run_tests(void) {
         asm_ok("cpu apx\npopp r16\n", popp_16, sizeof popp_16);
         asm_ok("cpu apx\npopp r31\n", popp_31, sizeof popp_31);
 
-        /* 负例：r16d/w/b 不被 NASM 接受；内存/双操作数/非 64 位/门控缺失。 */
+        /* 负例：栈族只收 r64 名字（r16d/w/b 虽已注册，本族没有对应形式）；
+         * 另含内存/双操作数/非 64 位/门控缺失。 */
         asm_fail("cpu apx\npush2 r16d, r17d\n");
         asm_fail("cpu apx\npush2 r16w, r17w\n");
         asm_fail("cpu apx\npushp r16b\n");
@@ -21962,6 +21963,99 @@ static void run_tests(void) {
         asm_fail_msg("cpu x86-64\nmov eax, [r16d]\n",
                      "requires APX, which is not enabled");
         asm_fail_msg("mov eax, [r16d+r16]\n", "same size");
+    }
+
+    /* ---------------- TC-250 / ADR-0188：8/16 位 EGPR 名字（r16w/r16b） ----------------
+     * NASM 3.02 -f bin 实测（ADR-0188 §2）：16 位由 66 承载（在 D5 前），
+     * 8 位无额外前缀；payload W=0，B3/B4/R3/R4 与低 3 位分工不变。 */
+    {
+        const unsigned char w_dst[]    = {0x66, 0xD5, 0x10, 0x89, 0xC0};
+        const unsigned char w_src[]    = {0x66, 0xD5, 0x40, 0x89, 0xC0};
+        const unsigned char w_2w[]     = {0x66, 0xD5, 0x50, 0x89, 0xC8};
+        const unsigned char w_imm8[]   = {0x66, 0xD5, 0x10, 0xB8, 0x01, 0x00};
+        const unsigned char w_imm16[]  = {0x66, 0xD5, 0x10, 0xB8, 0x34, 0x12};
+        const unsigned char w_r31d[]   = {0x66, 0xD5, 0x11, 0x89, 0xC7};
+        const unsigned char w_r31s[]   = {0x66, 0xD5, 0x44, 0x89, 0xF8};
+        const unsigned char b_dst[]    = {0xD5, 0x10, 0x88, 0xC0};
+        const unsigned char b_src[]    = {0xD5, 0x40, 0x88, 0xC0};
+        const unsigned char b_imm[]    = {0xD5, 0x10, 0xB0, 0x01};
+        const unsigned char b_imm_ff[] = {0xD5, 0x10, 0xB0, 0xFF};
+        const unsigned char b_r31d[]   = {0xD5, 0x11, 0x88, 0xC7};
+        const unsigned char b_r31s[]   = {0xD5, 0x44, 0x88, 0xF8};
+        const unsigned char add_w[]    = {0x66, 0xD5, 0x10, 0x01, 0xC0};
+        const unsigned char add_ws[]   = {0x66, 0xD5, 0x40, 0x01, 0xC0};
+        const unsigned char add_wimm[] = {0x66, 0xD5, 0x10, 0x81, 0xC0,
+                                          0x34, 0x12};
+        const unsigned char add_bimm[] = {0xD5, 0x10, 0x80, 0xC0, 0x01};
+        const unsigned char inc_w[]    = {0x66, 0xD5, 0x10, 0xFF, 0xC0};
+        const unsigned char inc_b[]    = {0xD5, 0x10, 0xFE, 0xC0};
+        const unsigned char store_w[]  = {0x66, 0xD5, 0x40, 0x89, 0x00};
+        const unsigned char load_w[]   = {0x66, 0xD5, 0x40, 0x8B, 0x00};
+        const unsigned char store_b[]  = {0xD5, 0x40, 0x88, 0x00};
+        const unsigned char load_b[]   = {0xD5, 0x40, 0x8A, 0x00};
+        const unsigned char addr32[]   = {0x67, 0x66, 0xD5, 0x50, 0x8B,
+                                          0x40, 0x04};
+        const unsigned char spl_dst[]  = {0xD5, 0x10, 0x88, 0xE0};
+        const unsigned char spl_src[]  = {0xD5, 0x40, 0x88, 0xC4};
+        const unsigned char lea_w[]    = {0x66, 0xD5, 0x40, 0x8D, 0x00};
+        const unsigned char bt_w[]     = {0x66, 0xD5, 0x90, 0xA3, 0xC0};
+        const unsigned char test_b[]   = {0xD5, 0x10, 0x84, 0xC0};
+        const unsigned char cmp_w[]    = {0x66, 0xD5, 0x10, 0x81, 0xF8,
+                                          0xFF, 0x7F};
+        const unsigned char shl_w[]    = {0x66, 0xD5, 0x10, 0xD1, 0xE0};
+        const unsigned char push_w[]   = {0x66, 0xD5, 0x10, 0x50};
+        const unsigned char pop_w[]    = {0x66, 0xD5, 0x10, 0x58};
+        /* 既有非 EGPR 字节零变化（回归）。 */
+        const unsigned char reg_w[]    = {0x66, 0x89, 0xD8};
+        const unsigned char push_16[]  = {0xD5, 0x10, 0x50};
+
+        asm_ok("mov r16w, ax\n", w_dst, sizeof w_dst);
+        asm_ok("mov ax, r16w\n", w_src, sizeof w_src);
+        asm_ok("mov r16w, r17w\n", w_2w, sizeof w_2w);
+        asm_ok("mov r16w, 1\n", w_imm8, sizeof w_imm8);
+        asm_ok("mov r16w, 0x1234\n", w_imm16, sizeof w_imm16);
+        asm_ok("mov r31w, ax\n", w_r31d, sizeof w_r31d);
+        asm_ok("mov ax, r31w\n", w_r31s, sizeof w_r31s);
+        asm_ok("mov r16b, al\n", b_dst, sizeof b_dst);
+        asm_ok("mov al, r16b\n", b_src, sizeof b_src);
+        asm_ok("mov r16b, 1\n", b_imm, sizeof b_imm);
+        asm_ok("mov r16b, 0xFF\n", b_imm_ff, sizeof b_imm_ff);
+        asm_ok("mov r31b, al\n", b_r31d, sizeof b_r31d);
+        asm_ok("mov al, r31b\n", b_r31s, sizeof b_r31s);
+        asm_ok("add r16w, ax\n", add_w, sizeof add_w);
+        asm_ok("add ax, r16w\n", add_ws, sizeof add_ws);
+        asm_ok("add r16w, 0x1234\n", add_wimm, sizeof add_wimm);
+        asm_ok("add r16b, 1\n", add_bimm, sizeof add_bimm);
+        asm_ok("inc r16w\n", inc_w, sizeof inc_w);
+        asm_ok("inc r16b\n", inc_b, sizeof inc_b);
+        asm_ok("mov [rax], r16w\n", store_w, sizeof store_w);
+        asm_ok("mov r16w, [rax]\n", load_w, sizeof load_w);
+        asm_ok("mov [rax], r16b\n", store_b, sizeof store_b);
+        asm_ok("mov r16b, [rax]\n", load_b, sizeof load_b);
+        asm_ok("mov r16w, [r16d+4]\n", addr32, sizeof addr32);
+        asm_ok("mov r16b, spl\n", spl_dst, sizeof spl_dst);
+        asm_ok("mov spl, r16b\n", spl_src, sizeof spl_src);
+        asm_ok("lea r16w, [rax]\n", lea_w, sizeof lea_w);
+        asm_ok("bt r16w, ax\n", bt_w, sizeof bt_w);
+        asm_ok("test r16b, al\n", test_b, sizeof test_b);
+        asm_ok("cmp r16w, 0x7FFF\n", cmp_w, sizeof cmp_w);
+        asm_ok("shl r16w, 1\n", shl_w, sizeof shl_w);
+        asm_ok("push r16w\n", push_w, sizeof push_w);
+        asm_ok("pop r16w\n", pop_w, sizeof pop_w);
+        asm_ok("mov ax, bx\n", reg_w, sizeof reg_w);
+        asm_ok("push r16\n", push_16, sizeof push_16);
+
+        /* 负例：高 8 位与 REX2 互斥；APX 只在长模式；地址不能用 8/16 位。 */
+        asm_fail_msg("mov ah, r16b\n", "high-byte register");
+        asm_fail_msg("mov r16b, ah\n", "high-byte register");
+        asm_fail_msg("bits 32\nmov r16w, ax\n",
+                     "not available in 32-bit mode");
+        asm_fail_msg("cpu x86-64\nmov r16w, ax\n",
+                     "requires APX, which is not enabled");
+        asm_fail_msg("mov [r16w], eax\n",
+                     "16-bit addressing is not available in 64-bit mode");
+        asm_fail("mov eax, r16w\n");
+        asm_fail("mov ax, r16b\n");
     }
 
     /* ---------------- TC-240 / ADR-0178：arith 其余成员的 APX 形式 ---------------- */

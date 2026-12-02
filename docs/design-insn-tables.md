@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.114
+version: 0.115
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1986,5 +1986,27 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   `{evex}` 组合。
 - 验证：`test_lang_asm` 13871→**13923**、`test_lang_disasm`
   10257→**10348**；矩阵 1715→**1726**（1672 条 NASM 通过、1648 逐字节
+  相同、与 EXPECT 不符 0）；iced 276 例 0 mismatch；Debug/Release 各
+  **284/284**、0 warning；`check_insn_tables.py` 通过。
+
+### TC-250 / ADR-0188：8/16 位 EGPR 名字（`r16w`–`r31w`、`r16b`–`r31b`）
+
+- 背景：ADR-0187 D4 把 `r16w`/`r16b` 留白；NASM 3.02 接受这两个宽度
+  名字，本仓此前把 `mov r16w, ax` 报成 `AS105`，反汇编
+  `66 D5 10 89 C0` 在第二趟丢弃 `66` 后解成 `mov r16d, eax`（往返
+  丢字节）。
+- 数据：`regs.dat` 新增 32 行（16 个宽度 2、16 个宽度 1，编码 16–31、
+  cpu `apx`），重生成 `lang_cpu_tables.h`（244→**276** 条寄存器）。
+- 汇编器零改动：16 位由 `want_size_prefix()` 发 `0x66`（在 `D5` 之前），
+  8 位无额外前缀；payload 只在 `width == 8` 置 W，二者恒 W=0；
+  `AS166`（高 8 位与 REX2 互斥）照旧。`mov r16w, ax` =
+  `66 D5 10 89 C0`、`mov r16b, al` = `D5 10 88 C0`、`push r16w` =
+  `66 D5 10 50`。
+- 反汇编：`render_reg_apx()` 放行 `width == 2` / `1`（`r<code>w` /
+  `r<code>b`）；这一步同时修掉「第二趟丢 `66`」的潜在往返缺陷。
+- 留白：`bt` 族 APX EVEX/NF、`{rex2}` + `{vex}`/`{evex}` 组合；
+  `xchg` 等未标 `R2OK` 的行继续拒收。
+- 验证：`test_lang_asm` 13923→**14007**、`test_lang_disasm`
+  10348→**10595**；矩阵 1726→**1752**（1693 条 NASM 通过、1668 逐字节
   相同、与 EXPECT 不符 0）；iced 276 例 0 mismatch；Debug/Release 各
   **284/284**、0 warning；`check_insn_tables.py` 通过。

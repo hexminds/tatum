@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.116
+version: 1.117
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -236,6 +236,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0185](0185-apx-lea-bt-shift-rex2.md) | P21 批次十二：`lea` 与 `shld`/`shrd`/`bt` 族的 REX2 扩面（TC-247，**2026-12-02 起草**）：`lea gprW,memg` 一行、`bt`/`bts`/`btr`/`btc` 的 `/s` 与 `BA/4..7+ib` 共 8 行、`shld`/`shrd` 的 `/s` 与 `+ib` 共 4 行加 `R2OK`；编码器与反汇编零改动；`r2ok` 188→**201**，形式数不变 3853 | Accepted | `tools/insns.dat` / 生成表 / `tests/` / `docs/` |
 | [ADR-0186](0186-apx-rex2-segment-push-pop.md) | P21 批次十三：`push`/`pop` 段寄存器（fs/gs）的 REX2 支持（TC-248，**2026-12-02 起草**）：`FIXED.0FA0/0FA8/0FA1/0FA9` 四行加 `R2OK`；`R2OK` 扩展为 FIXED 前缀旗标，要求固定字节以操作码开头；汇编器 FIXED 路径发 `D5 80` 并跳过 `0F`，反汇编 `render_kind2()` 按 payload 渲染 `{rex2} `；`r2ok` 201→**205**，形式数不变 3853 | Accepted | `tools/insns.dat` / `tools/gen_insn_tables.py` / `src/lang_asm.c` / `src/lang_disasm.c` / 生成表 / `tests/` / `docs/` |
 | [ADR-0187](0187-apx-egpr-32bit-address.md) | P21 批次十四：32 位 EGPR 地址（`r16d`–`r31d` 与 `0x67`）（TC-249，**2026-12-02 起草**）：`tools/regs.dat` 增加 16 个宽度 4、编码 16–31、cpu `apx` 的寄存器名并重生成表；汇编器零改动（地址尺寸由操作数宽度决定，`0x67` 在 `D5` 前）；`render_reg_apx()` 放行 `width == 4` 渲染 `r<code>d`；`r16w`/`r16b` 与 `bt` 族 EVEX/NF 继续留白 | Accepted | `tools/regs.dat` / `src/lang_cpu_tables.h` / `src/lang_disasm.c` / `tests/` / `docs/` |
+| [ADR-0188](0188-apx-egpr-8bit-16bit-names.md) | P21 批次十五：8/16 位 EGPR 名字（`r16w`–`r31w`、`r16b`–`r31b`）（TC-250，**2026-12-02 起草**）：`tools/regs.dat` 增加 32 个宽度 2/1、编码 16–31、cpu `apx` 的寄存器名并重生成表（244→**276**）；汇编器零改动（`0x66` 由 `want_size_prefix()` 判据给出、8/16 位 payload W=0、`AS166` 照旧）；`render_reg_apx()` 放行 `width == 1/2` 渲染 `r<code>b`/`r<code>w`；地址寄存器仍拒 16 位 EGPR | Accepted | `tools/regs.dat` / `src/lang_cpu_tables.h` / `src/lang_disasm.c` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

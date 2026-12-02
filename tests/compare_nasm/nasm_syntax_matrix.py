@@ -2009,6 +2009,37 @@ CASES = [
     ('tc249-rex2-32bit', 'bits 64\n{rex2} mov eax, [ebx]\n'),
     ('tc249-bits32', 'bits 32\nmov eax, [r16d]\n'),
     ('tc249-mixed-addr', 'bits 64\nmov eax, [r16d+r16]\n'),
+    # TC-250 / ADR-0188：8/16 位 EGPR 名字（r16w–r31w、r16b–r31b，字节
+    # 见 ADR-0188 §2）。16 位由 66 承载（在 D5 前），8 位无额外前缀。
+    ('tc250-mov-w-dst', 'bits 64\nmov r16w, ax\n'),
+    ('tc250-mov-w-src', 'bits 64\nmov ax, r16w\n'),
+    ('tc250-mov-w-imm', 'bits 64\nmov r16w, 0x1234\n'),
+    ('tc250-mov-b-dst', 'bits 64\nmov r16b, al\n'),
+    ('tc250-mov-b-src', 'bits 64\nmov al, r16b\n'),
+    ('tc250-mov-b-imm', 'bits 64\nmov r16b, 0xFF\n'),
+    ('tc250-mov-r31w', 'bits 64\nmov r31w, ax\n'),
+    ('tc250-mov-r31b', 'bits 64\nmov r31b, al\n'),
+    ('tc250-add-w', 'bits 64\nadd r16w, ax\n'),
+    ('tc250-add-b', 'bits 64\nadd r16b, al\n'),
+    ('tc250-inc-w', 'bits 64\ninc r16w\n'),
+    ('tc250-inc-b', 'bits 64\ninc r16b\n'),
+    ('tc250-mem-store-w', 'bits 64\nmov [rax], r16w\n'),
+    ('tc250-mem-load-b', 'bits 64\nmov r16b, [rax]\n'),
+    ('tc250-addr32', 'bits 64\nmov r16w, [r16d+4]\n'),
+    ('tc250-spl', 'bits 64\nmov r16b, spl\n'),
+    ('tc250-lea', 'bits 64\nlea r16w, [rax]\n'),
+    ('tc250-bt', 'bits 64\nbt r16w, ax\n'),
+    ('tc250-push', 'bits 64\npush r16w\n'),
+    ('tc250-pop', 'bits 64\npop r16w\n'),
+    # 负例：高 8 位与 REX2 互斥、APX 只在长模式、地址不能用 8/16 位、
+    # 数据宽度不能混档。
+    ('tc250-high8-dst', 'bits 64\nmov ah, r16b\n'),
+    ('tc250-high8-src', 'bits 64\nmov r16b, ah\n'),
+    ('tc250-bits32', 'bits 32\nmov r16w, ax\n'),
+    ('tc250-addr16', 'bits 64\nmov [r16w], eax\n'),
+    ('tc250-width-mix', 'bits 64\nmov eax, r16w\n'),
+    # `xchg` 行未标 R2OK，本仓仍拒（ADR-0188 §2 的接受面说明）。
+    ('tc250-xchg', 'bits 64\nxchg r16w, ax\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -2092,6 +2123,14 @@ EXPECT = {
     # tatum 都拒（诊断文案不同，类别一致）。
     'tc249-bits32': 'nasm_err',
     'tc249-mixed-addr': 'nasm_err',
+    # TC-250 / ADR-0188：高 8 位 + REX2、32 位模式、16 位地址、宽度混档
+    # 两侧都拒；`xchg` 未标 R2OK，NASM 通过而本仓拒收，登记为 gap。
+    'tc250-high8-dst': 'nasm_err',
+    'tc250-high8-src': 'nasm_err',
+    'tc250-bits32': 'nasm_err',
+    'tc250-addr16': 'nasm_err',
+    'tc250-width-mix': 'nasm_err',
+    'tc250-xchg': 'gap:xchg-not-r2ok',
     # TC-236 / ADR-0175：三操作数 ND 的四个负例 NASM 也全拒（目的非寄存器、
     # 宽度混档、操作数过多），两侧都报错，登记 nasm_err 而非 gap。
     'tc236-nd-mem-dest': 'nasm_err',

@@ -36,10 +36,11 @@ r12 8 12
 r13 8 13
 r14 8 14
 r15 8 15
-# APX 扩展通用寄存器（EGPR，ADR-0172 / ADR-0187）：NASM 3.02 接受
-# r16d–r31d 作通用寄存器与 32 位地址寄存器（0x67），本仓随 ADR-0187
-# 注册 32 位名字；r16w/r16b 仍留白。栈族（push2/pushp/popp）只收 r64
-# 名字，由形式匹配兜底。r16–r31 也可作内存基址/变址（ADR-0184）。
+# APX 扩展通用寄存器（EGPR，ADR-0172 / ADR-0187 / ADR-0188）：NASM 3.02
+# 接受 r16/r16d/r16w/r16b 四个宽度名字；本仓随 ADR-0187/0188 注册
+# 64/32/16/8 位名字。栈族（push2/pushp/popp）只收 r64 名字，由形式
+# 匹配兜底。地址寄存器只接受 r16–r31 与 r16d–r31d（长模式没有 16 位
+# 寻址）。r16–r31 也可作内存基址/变址（ADR-0184）。
 r16 8 16 - apx
 r17 8 17 - apx
 r18 8 18 - apx
@@ -73,6 +74,40 @@ r28d 4 28 - apx
 r29d 4 29 - apx
 r30d 4 30 - apx
 r31d 4 31 - apx
+# APX 扩展通用寄存器（16 位，ADR-0188）：0x66 由宽度判据发出，payload W=0
+r16w 2 16 - apx
+r17w 2 17 - apx
+r18w 2 18 - apx
+r19w 2 19 - apx
+r20w 2 20 - apx
+r21w 2 21 - apx
+r22w 2 22 - apx
+r23w 2 23 - apx
+r24w 2 24 - apx
+r25w 2 25 - apx
+r26w 2 26 - apx
+r27w 2 27 - apx
+r28w 2 28 - apx
+r29w 2 29 - apx
+r30w 2 30 - apx
+r31w 2 31 - apx
+# APX 扩展通用寄存器（8 位，ADR-0188）：无额外前缀，payload W=0
+r16b 1 16 - apx
+r17b 1 17 - apx
+r18b 1 18 - apx
+r19b 1 19 - apx
+r20b 1 20 - apx
+r21b 1 21 - apx
+r22b 1 22 - apx
+r23b 1 23 - apx
+r24b 1 24 - apx
+r25b 1 25 - apx
+r26b 1 26 - apx
+r27b 1 27 - apx
+r28b 1 28 - apx
+r29b 1 29 - apx
+r30b 1 30 - apx
+r31b 1 31 - apx
 # 32 位通用寄存器
 eax 4 0
 ecx 4 1

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.333
+version: 0.334
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6353,3 +6353,27 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.116、`syntax-v0.1.md` 1.70、
   `design-insn-tables.md` 0.114、`development-status.md` 2.151、
   `development-log.md` 0.333。
+
+## 2026-12-02：8/16 位 EGPR 名字（TC-250 / ADR-0188）
+
+- `tools/regs.dat` 在 `r31d` 之后注册 `r16w`–`r31w`（宽度 2）与
+  `r16b`–`r31b`（宽度 1），编码 16–31、cpu `apx`，共 32 行；寄存器
+  244→**276**。
+- 汇编器零改动：16 位由 `want_size_prefix()` 发 `0x66`（在 `D5`
+  之前），8 位无额外前缀；payload 只在 `width == 8` 置 W，二者恒 W=0；
+  高 8 位与 REX2 互斥的 `AS166` 照旧。字节：`mov r16w, ax` =
+  `66 D5 10 89 C0`、`mov r16b, al` = `D5 10 88 C0`、`push r16w` =
+  `66 D5 10 50`。
+- 反汇编：`render_reg_apx()` 放行 `width == 2` / `1`，渲染
+  `r<code>w` / `r<code>b`。改动前 `66 D5 10 89 C0` 在第二趟丢弃
+  `66` 后解成 `{rex2} mov r16d, eax`，重编会丢字节；本批一并修掉。
+- 留白与偏离：`bt` 族 APX EVEX/NF、`{rex2}` + `{vex}`/`{evex}` 组合；
+  `xchg` 等未标 `R2OK` 的行继续拒收（`AS269`），矩阵登记为
+  `gap:xchg-not-r2ok`。
+- 验证：`test_lang_asm` 13923→**14007**、`test_lang_disasm` 10348→
+  **10595**；矩阵 1726→**1752**（1693 条 NASM 通过、1668 逐字节相同、
+  与 EXPECT 不符 0）；iced 276 例 0 mismatch；`check_insn_tables.py`
+  通过；Debug/Release 各 **284/284**、0 warning。
+- 版本：`adr/README.md` 1.117、`syntax-v0.1.md` 1.71、
+  `design-insn-tables.md` 0.115、`development-status.md` 2.152、
+  `development-log.md` 0.334。

@@ -1756,6 +1756,41 @@ static const DecCase DEC_CASES[] = {
         {64, "D5 10 89 C0", "{rex2} mov r16d, eax", false},
         {64, "D5 40 89 C0", "{rex2} mov eax, r16d", false},
         {64, "67 D5 00 8B 03", "{rex2} mov eax, dword [ebx]", false},
+    /* TC-250 / ADR-0188：8/16 位 EGPR 名字（r16w–r31w、r16b–r31b）。
+     * 16 位由 66 承载（在 D5 前），8 位无额外前缀；payload W=0。 */
+        {64, "66 D5 10 89 C0", "{rex2} mov r16w, ax", false},
+        {64, "66 D5 40 89 C0", "{rex2} mov ax, r16w", false},
+        {64, "66 D5 50 89 C8", "{rex2} mov r16w, r17w", false},
+        {64, "66 D5 10 B8 01 00", "{rex2} mov r16w, 0x1", false},
+        {64, "66 D5 11 89 C7", "{rex2} mov r31w, ax", false},
+        {64, "66 D5 44 89 F8", "{rex2} mov ax, r31w", false},
+        {64, "D5 10 88 C0", "{rex2} mov r16b, al", false},
+        {64, "D5 40 88 C0", "{rex2} mov al, r16b", false},
+        {64, "D5 10 B0 01", "{rex2} mov r16b, 0x1", false},
+        {64, "D5 10 B0 FF", "{rex2} mov r16b, -0x1", false},
+        {64, "D5 11 88 C7", "{rex2} mov r31b, al", false},
+        {64, "D5 44 88 F8", "{rex2} mov al, r31b", false},
+        {64, "66 D5 10 01 C0", "{rex2} add r16w, ax", false},
+        {64, "66 D5 40 01 C0", "{rex2} add ax, r16w", false},
+        {64, "D5 10 00 C0", "{rex2} add r16b, al", false},
+        {64, "66 D5 10 FF C0", "{rex2} inc r16w", false},
+        {64, "D5 10 FE C0", "{rex2} inc r16b", false},
+        {64, "66 D5 40 89 00", "{rex2} mov word [rax], r16w", false},
+        {64, "66 D5 40 8B 00", "{rex2} mov r16w, word [rax]", false},
+        {64, "D5 40 88 00", "{rex2} mov byte [rax], r16b", false},
+        {64, "D5 40 8A 00", "{rex2} mov r16b, byte [rax]", false},
+        {64, "67 66 D5 50 8B 40 04",
+         "{rex2} mov r16w, word [r16d+0x4]", false},
+        {64, "D5 50 8A 00", "{rex2} mov r16b, byte [r16]", false},
+        {64, "D5 10 88 E0", "{rex2} mov r16b, spl", false},
+        {64, "D5 40 88 C4", "{rex2} mov spl, r16b", false},
+        {64, "66 D5 40 8D 00", "{rex2} lea r16w, word [rax]", false},
+        {64, "66 D5 90 A3 C0", "{rex2} bt r16w, ax", false},
+        {64, "D5 10 84 C0", "{rex2} test r16b, al", false},
+        {64, "66 D5 10 81 F8 FF 7F", "{rex2} cmp r16w, 0x7fff", false},
+        {64, "66 D5 10 D1 E0", "{rex2} shl r16w, 1", false},
+        {64, "66 D5 10 50", "{rex2} push r16w", false},
+        {64, "66 D5 10 58", "{rex2} pop r16w", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2673,6 +2708,27 @@ static const RtCase RT_CASES[] = {
      "mov [r16d], eax\n"
      "lea r16d, [r16d]\n"
      "mov r16d, eax\n",
+     "cpu apx\n"},
+    /* TC-250 / ADR-0188：8/16 位 EGPR 的整段往返。 */
+    {64,
+     "cpu apx\n"
+     "mov r16w, ax\n"
+     "mov ax, r16w\n"
+     "mov r16w, 1\n"
+     "mov r16b, al\n"
+     "mov al, r16b\n"
+     "mov r16b, 1\n"
+     "add r16w, ax\n"
+     "add r16b, al\n"
+     "inc r16w\n"
+     "mov [rax], r16w\n"
+     "mov r16b, [rax]\n"
+     "mov r16w, [r16d+4]\n"
+     "mov r16b, spl\n"
+     "lea r16w, [rax]\n"
+     "bt r16w, ax\n"
+     "push r16w\n"
+     "pop r16w\n",
      "cpu apx\n"},
 };
 

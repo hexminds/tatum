@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.151
+version: 2.152
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -15,13 +15,14 @@ source_of_truth: true
 >
 > **会话启动阅读（P0）**：**先跑** `python tools/check_context_budget.py --boot`（估算加载 token；>20,000 时退出码 1，超限先把数字报给用户）→ 本文件全文 → `.ai/sessions/` 最新一份（先看 [`INDEX.md`](../.ai/sessions/INDEX.md)）→ 用 `context-map.md` 定位任务相关章节 → 只读 1–3 段。禁止整读 `development-log.md`、`test-cases.md`、`tools/insns.dat`、`src/lang_*tables.h` 与任何生成物；单次 `Read` 不超过 150 行。
 
-## 当前阶段：P21（APX）批次十四已收口
+## 当前阶段：P21（APX）批次十五已收口
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十四批（TC-230…TC-237、TC-239…TC-249）。
+- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十五批（TC-230…TC-237、TC-239…TC-250）。
 - **未开工**：`bt` 族的 APX EVEX/NF 形状；按族另开 ADR/TC。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-02 | TC-250 / ADR-0188 | `regs.dat` 注册 `r16w`–`r31w` / `r16b`–`r31b`（宽度 2/1、编码 16–31、cpu `apx`），寄存器 244→**276**；汇编器零改动（`66` 由宽度判据发出、payload W=0、`AS166` 照旧）；反汇编 `render_reg_apx()` 放行 `width == 1/2` |
 | 2026-12-02 | TC-249 / ADR-0187 | `regs.dat` 注册 `r16d`–`r31d`（宽度 4、编码 16–31、cpu `apx`），寄存器 228→**244**；汇编器零改动，`0x67` 由 4 字节地址寄存器触发；反汇编 `render_reg_apx()` 放行 `width == 4` |
 | 2026-12-02 | TC-248 / ADR-0186 | `push`/`pop` 的段寄存器 fs/gs 四行 `R2OK`（`FIXED.R2OK`）；`r2ok` 201→205；汇编器/反汇编器各加一条 FIXED 分支 |
 | 2026-12-02 | TC-247 / ADR-0185 | `lea`、`bt`/`bts`/`btr`/`btc`、`shld`/`shrd` 共 13 行 `R2OK`（188→201）；编码器与反汇编零改动 |
@@ -41,7 +42,7 @@ source_of_truth: true
 
 ## 下一步（建议顺序）
 
-1. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、`push`/`pop`（含 fs/gs 段寄存器）、`test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr`、一元/移位八族、`push imm`，以及 `lea` 与 `shld`/`shrd`/`bt` 族的行已标 `R2OK`；EGPR 内存基址/变址已放开（ADR-0184、ADR-0185、ADR-0186），32 位 EGPR 地址已放开（ADR-0187）。只剩 `bt` 族的 APX EVEX/NF 形状留白，按族另开 ADR/TC。
+1. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、`push`/`pop`（含 fs/gs 段寄存器）、`test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr`、一元/移位八族、`push imm`，以及 `lea` 与 `shld`/`shrd`/`bt` 族的行已标 `R2OK`；EGPR 内存基址/变址已放开（ADR-0184、ADR-0185、ADR-0186），32 位 EGPR 地址已放开（ADR-0187），8/16 位 EGPR 名字已放开（ADR-0188）。只剩 `bt` 族的 APX EVEX/NF 形状留白，按族另开 ADR/TC。
 2. **`bt` 族的 APX EVEX/NF 形状**：现有 0F 行已支持 REX2（ADR-0185）；EVEX/NF 形状另开 ADR/TC（NASM 3.02 尚不接受 `{evex} bt`，需以 SDM 为准并定逐字节判据）。
 3. **P20 剩余候选 16 条**：见 `comparison/nasm-insn-coverage-audit-2026-11.md`（候选只表示「NASM 接受而 tatum 拒绝」，不是缺陷判定；补码须另开 ADR/TC 并定逐字节判据）。
 4. **维护性**：指令集侧无已知等长缺口；反汇编 12 条表达力边界不再作为待做项。
@@ -71,10 +72,10 @@ source_of_truth: true
 | 操作数类型词 / 编码规格 | 95 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
 | CTest | **284**（Debug/Release 均 284/284）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
 | 可执行产物 | 2 个：`tatum`、`tatum-dbg` |
-| 单元测试 | 21 个：`test_lang_asm` **13923**、`test_lang_disasm` **10348**、`test_lang_obj` 713、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164 等（逐项口径见 `testing.md`） |
+| 单元测试 | 21 个：`test_lang_asm` **14007**、`test_lang_disasm` **10595**、`test_lang_obj` 713、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 652 条、`tatum-dbg` 70 条 |
 | 诊断错误码 | **511** 个；覆盖率 **893/893（100%）**，硬门禁；`error` 不可抑制 |
-| 受控文档 / ID 引用 / ADR | 256 份 / 5096 处 / 187 条（另有 1 份模板） |
+| 受控文档 / ID 引用 / ADR | 257 份 / 5127 处 / 188 条（另有 1 份模板） |
 | 需求 / 风险 | 103 FR + 8 NFR（全部在 `07-traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |
