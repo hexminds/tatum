@@ -6,7 +6,7 @@
  *     C 单测用合成键事件驱动它，因此断言的形态与真实终端一致。
  *   - **平台层**（`le_term_init` / `le_restore` / `le_read_key`）只做两件事：
  *     把终端切成 raw 模式并读出一个键、退出时把终端还原。`windows.h` 与
- *     `termios.h` 只出现在 `lineedit.c` 的实现分支里，不进任何头文件。
+ *     `termios.h` 只出现在 `lineedit_input.c` 的实现分支里，不进任何头文件。
  *
  * 着色只调 `theme_text()`（ADR-0103），不新增选项或诊断码。唯一的角色
  * 例外是 ADR-0110 的 `hint`（粘贴排队行号，默认 `90`），只服务这一处。
@@ -169,6 +169,9 @@ typedef int (*LeByteReader)(void *ctx, unsigned char *out);
 void le_input_reset(void);
 /* 从字节流读出一个归一后的键；返回值同 `le_read_key`。 */
 int le_read_key_stream(LeKey *key, LeByteReader reader, void *ctx);
+
+/* 当前终端列数；取不到返回 0。编辑器核心重绘时用它决定换行位置。 */
+int term_cols_now(void);
 
 /* 把 stdin/stdout 切到 raw 模式并开启括号粘贴。失败返回 false，
  * 调用方应整条退回行模式。成功时会注册 `atexit` 兜底还原。 */

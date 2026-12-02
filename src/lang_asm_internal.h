@@ -813,6 +813,12 @@ bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
 bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b,
                         bool force_vex, int vex_line, int vex_col);
 
+/* ---- lang_asm_mem_encode.c ---- */
+int mode_addr_bits(const Asm *a);
+int mem_addr_bits(const Asm *a, const Operand *m);
+bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len);
+bool emit_addr_prefix(Asm *a, const OperandList *ol, SBuf *b);
+
 /* ---- lang_asm_encode_legacy.c ---- */
 bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b,
                        int line, int col);

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.171
+version: 2.172
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -17,11 +17,13 @@ source_of_truth: true
 
 ## 当前阶段：P22（可维护性）`lang_asm`/`preproc` 模块拆分已收口
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 按职责拆为 9 个编译单元加 `lang_asm_internal.h`（TC-260）；`preproc.c` 按同口径拆为 9 个编译单元加 `preproc_internal.h`（TC-261）；`lang_obj.c` 按输出格式拆为 4 个编译单元加 `lang_obj_internal.h`（TC-262）；`lang_disasm.c` 按解码/渲染拆为 3 个编译单元加 `lang_disasm_internal.h`（TC-263）；`lang_exec.c` 按值/表达式/宏/语句拆为 4 个编译单元加 `lang_exec_internal.h`（TC-264）；`cli_main` 按解析/合并/运行拆为 3 个编译单元加 `cli_internal.h`（TC-265）；`config`/`theme` 共用的扁平 JSONC 扫描原语收进 `jsonc.c/.h`（TC-266）；三份内存分配器统一到 `alloc.c/.h`（TC-267）；`quote`/`lineedit` 的 UTF-8 编码器合并为一份（TC-268）；`lang_asm_parse.c` 的内存寻址解析拆入 `lang_asm_mem.c`（TC-269）；`preproc_string.c` 的预处理器函数族拆入 `preproc_func.c`（TC-270）。
+- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 按职责拆为 9 个编译单元加 `lang_asm_internal.h`（TC-260）；`preproc.c` 按同口径拆为 9 个编译单元加 `preproc_internal.h`（TC-261）；`lang_obj.c` 按输出格式拆为 4 个编译单元加 `lang_obj_internal.h`（TC-262）；`lang_disasm.c` 按解码/渲染拆为 3 个编译单元加 `lang_disasm_internal.h`（TC-263）；`lang_exec.c` 按值/表达式/宏/语句拆为 4 个编译单元加 `lang_exec_internal.h`（TC-264）；`cli_main` 按解析/合并/运行拆为 3 个编译单元加 `cli_internal.h`（TC-265）；`config`/`theme` 共用的扁平 JSONC 扫描原语收进 `jsonc.c/.h`（TC-266）；三份内存分配器统一到 `alloc.c/.h`（TC-267）；`quote`/`lineedit` 的 UTF-8 编码器合并为一份（TC-268）；`lang_asm_parse.c` 的内存寻址解析拆入 `lang_asm_mem.c`（TC-269）；`preproc_string.c` 的预处理器函数族拆入 `preproc_func.c`（TC-270）；`lineedit.c` 的按键解析与平台层拆入 `lineedit_input.c`（TC-271）；`lang_asm_encode.c` 的内存编码与地址前缀拆入 `lang_asm_mem_encode.c`（TC-272）。
 - **未开工**：无；`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-02 | TC-272 | `lang_asm_encode.c` 的内存寻址编码与 `0x67` 地址前缀（`mode_addr_bits`～`resolve_rip_fixes`、`emit_addr_prefix`，510 行）搬进 `lang_asm_mem_encode.c`；仅 4 个函数去 `static` 并在内部头声明，编码字节、匹配顺序与诊断不变，Debug/Release 全量 CTest 全绿 |
+| 2026-12-02 | TC-271 | `lineedit.c` 的按键解析、括号粘贴与 Windows/POSIX 平台层（661 行）搬进 `lineedit_input.c`；`term_cols_now` 提升为跨文件符号供 `le_read_line` 使用，按键映射、回显字节与平台行为不变，Debug/Release 全量 CTest 全绿 |
 | 2026-12-02 | TC-270 | `preproc_string.c`（1907 行）把预处理器函数族从 `pf_take` 起整段搬进新编译单元 `preproc_func.c`（输出记号辅助、实参求值/取文本/元数校验、全部 `pf_*`、`PP_FUNCS` 表与 `ppfunc_lookup`/`ppfunc_expand`），原文件只留字符串解码/编码、字符串化与 `%defstr`/`%deftok`/`%strcat`/`%strlen`/`%substr`；诊断、`-E` 输出与展开顺序不变，Debug/Release 全量 CTest 全绿 |
 | 2026-12-02 | TC-269 | `lang_asm_parse.c` 的内存寻址解析（`slice_single_reg`～`parse_mem_flat`，1087 行）原样搬进 `lang_asm_mem.c`；只把 `parse_mem`、`apply_seg_override`（供 `parse_operand` 调用）与 `expr_has_wrt` 去 `static` 并在内部头声明，其余 helper 随段留在新文件；解析判据、诊断顺序与行/列不变，Debug/Release 全量 CTest 全绿 |
 | 2026-12-02 | TC-268 | `quote.c` 的 UTF-8 编码器去 `static` 改名 `quote_utf8_encode` 并在 `quote.h` 导出，`lineedit.c` 删除本地副本改用同一实现；码点编码字节、返回长度与显示宽度不变，Debug/Release 全量 CTest 全绿 |
@@ -34,9 +36,6 @@ source_of_truth: true
 | 2026-12-02 | TC-261 | `preproc.c`（约 9k 行）按职责拆为 9 个编译单元加 `preproc_internal.h`：展开、条件、多行宏、指令分发、字符串/预处理器函数、源读取、渲染、标准宏、依赖输出各自成文件；公共头、`-E`/清单/`-M` 输出与诊断不变，Debug/Release 全量 CTest 全绿 |
 | 2026-12-02 | TC-260 | `lang_asm.c`（约 14k 行）按职责拆为 9 个编译单元加 `lang_asm_internal.h`：解析、求值/重定位、统一编码、手写编码、名字表、数据、符号、指令、输出各自成文件；函数体原样搬移，公共头、诊断、清单与字节输出不变，Debug/Release 全量 CTest 与 NASM/iced 对拍全绿 |
 | 2026-12-02 | TC-259 / ADR-0196 | APX 条件族 `ccmp<cc>`/`ctest<cc>`：基础助记符 + 23 行 map4 数据（`38/39/3A/3B/83/80/81/84/85/F6/F7`），条件后缀在别名表映射为 SCC；DFV 用 `{dfv=...}` 或 `0..15` 常量，摘为编码字段（P1 的 VEXDEST3/210），P2 = SCC；新增类型词 `gprm16/32/64`，生成表 1715 助记符 / 3876 形式；反汇编识别 SCC 布局并输出可重编文本，`ctest /1` 保持 `db`；crosscheck 的 map7 误记更正为 map4 |
-| 2026-12-02 | TC-258 / ADR-0195 | 反汇编对 EVEX 128/256 位、无装饰符、同助记符存在**前置**签名兼容 VEX 行且无高寄存器的形式输出 `{evex}`，解码→重编回到相同字节；判定在 `lang_disasm.c` 内用 `InsnDef.first_form/n_forms` 扫描完成，不改数据表、生成表与汇编器；TC-257 的 3 条 `no_rt` 转回往返，`design-disassembler.md` §8.1 的 cpu 门控边界消除（残余 4 条全为 rip-rel） |
-| 2026-12-02 | TC-257 / ADR-0194 | `vpclmulqdq` 的 EVEX 行由 `zmm,zmm,zmm/m512,imm8` 改为 `vzx,vzx,vzx/mvzx,imm8`，补齐 EVEX 128/256 位；VEX 行保持在前，默认 xmm/ymm 仍发 VEX，`{evex}` 选 EVEX；128/256 的 `avx512vl` 由既有宽度检查自动追加；反汇编只验解码（重编按默认回 VEX，边界登记在 `design-disassembler.md` §8） |
-| 2026-12-02 | TC-256 / ADR-0193 | 标量 `vreducess/sd`、`vrndscaless/sd`、`vreducesh`/`vrndscalesh` 由三操作数（vvvv 保留）改为 SDM/NASM 的四操作数 NDS；旧的默认方言写法改为拒收，NASM 方言的「目的兼中位」简写保留并与 NASM 同字节；`vgetmantss/sd/sh` 与 `vgetexpsh` 补 `NOOPT`，关闭 NASM 拒绝的省略中位展开；xref 六条改 `- - r -`，反汇编随唯一源跟随，旧字节按 `xmm0` 源重解并可往返 |
 | 2026-12-02 | TC-255 / ADR-0192 | 标量 `vgetexpss/sd` 由两操作数（vvvv 保留）改为 SDM/NASM 的三操作数 NDS，数据行标 `NOOPT` 关闭 NASM 省略中位展开；两操作数写法改为拒收；xref 改 `- - r`；反汇编随唯一源跟随，旧字节按 `xmm0` 源重解并可往返 |
 | 2026-12-02 | TC-254 / ADR-0191 | `vcmpeq_oq*` 的 k 目标形式入谓词别名表：`eq_oq` 带 `CMP_TOK_KONLY`，目的必须是掩码寄存器（否则沿用 `AS121`）；VEX 形式继续拒收；编码复用基础 `vcmpps` 的 EVEX 形式，不改数据表、生成表与编码字节 |
 | 2026-12-02 | TC-253 / ADR-0190 | `{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的任意组合统一报 `AS268`（冲突前移到操作数解析后、分派前，覆盖全部指令路径），不再落 `AS259`/`AS267`；文案补 `{vex}`；不改数据表、生成表与编码字节 |

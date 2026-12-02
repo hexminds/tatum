@@ -5,6 +5,7 @@ add_library(tatum_core STATIC
     theme.c
     jsonc.c
     lineedit.c
+    lineedit_input.c
     console.c
     quote.c
     lexer.c
@@ -20,6 +21,7 @@ add_library(tatum_core STATIC
     lang_asm_mem.c
     lang_asm_eval.c
     lang_asm_encode.c
+    lang_asm_mem_encode.c
     lang_asm_encode_legacy.c
     lang_asm_names.c
     lang_asm_data.c

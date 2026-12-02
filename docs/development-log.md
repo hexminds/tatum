@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.351
+version: 0.352
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6786,3 +6786,28 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `tatum_core` 增 `preproc_func.c`，内部头的声明按文件重新分组。
 - 不变项：诊断、`-E` 输出、展开顺序与空白规则均未改。
 - 验证：Debug/Release 全量 CTest 各 **286/286**；五个检查脚本通过。
+
+## 2026-12-02：`lineedit.c` 拆出输入/平台层（TC-271）
+
+- 问题：`lineedit.c` 1573 行同时承载编辑器核心与输入层，平台头与
+  按键解析混在核心旁边。
+- 方案：L842–L1502（ESC 序列、括号粘贴、字节流解析、Windows/POSIX
+  raw 模式，661 行）原样搬进 `src/lineedit_input.c`；`le_read_line`
+  留在核心，`term_cols_now` 提升为跨文件符号并在 `lineedit.h` 声明。
+  搬移块只依赖 `lineedit.h` 的公开类型，不新增内部头。
+- 不变项：按键映射、ESC 表、粘贴规则、重绘字节流与平台行为均未改。
+- 验证：`test_lineedit` 与 Debug/Release 全量 CTest 各 **286/286**；
+  五个检查脚本通过。
+
+## 2026-12-02：`lang_asm_encode.c` 拆出内存编码（TC-272）
+
+- 问题：`lang_asm_encode.c` 4012 行，内存寻址编码与形式发射混在一起。
+- 方案：`mode_addr_bits`～`resolve_rip_fixes`（L9–L485）与
+  `emit_addr_prefix`（L2665–L2695）共 510 行搬进
+  `src/lang_asm_mem_encode.c`；`mode_addr_bits`、`mem_addr_bits`、
+  `resolve_rip_fixes`、`emit_addr_prefix` 去 `static` 并在
+  `lang_asm_internal.h` 声明，其余随段保持 `static`。形式发射与
+  `enc_insn_db` 核心不拆。
+- 不变项：编码字节、形式匹配顺序、诊断码/文案与行/列均未改。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；`nasm_diff_8086`、
+  `iced_check_8086` 与五个检查脚本通过。
