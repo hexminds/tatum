@@ -1046,6 +1046,7 @@ vzeroupper  void          VEX.L0.NP.0F:77/n   avx
 vzeroall    void          VEX.L1.NP.0F:77/n   avx
 vmovmskps   r32,vx        VEX.NP.0F:50/r      avx
 vmovmskpd   r32,vx        VEX.66.0F:50/r      avx
+vpmovmskb   r32,vx        VEX.66.0F:D7/r      avx
 vbroadcastss vx,xmm/m32   VEX.66.0F38:18/r    avx
 vbroadcastss vzx,xmm/m32  EVEX.66.0F38:18/r.T4     avx512f
 vbroadcastsd ymm,xmm/m64  VEX.66.0F38:19/r    avx
@@ -1076,6 +1077,37 @@ vpermilpd   vzx,m64bcst,imm8 EVEX.W.66.0F3A:05/r+ib.T8 avx512f
 vpermilpd   vx,vx,vx/mvx    VEX.NDS.66.0F38:0D/r avx
 vpermilpd   vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:0D/r.TFV avx512f
 vpermilpd   vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:0D/r.T8 avx512f
+
+# ---------------- VEX 化的旧 SSE（TC-274） ----------------
+#
+# 这些指令的 VEX 形式与 legacy SSE 同编码族但带 VEX 前缀，不能靠
+# 加前缀伪造（缺 vvvv/L 语义），必须独立成行。`vpextrw r32` 与 NASM
+# 一致走 0F C5 的寄存器形式，m16 目标才走 0F3A 15。
+
+vblendps    vx,vx,vx/mvx,imm8     VEX.NDS.66.0F3A:0C/r+ib avx
+vblendpd    vx,vx,vx/mvx,imm8     VEX.NDS.66.0F3A:0D/r+ib avx
+vdpps       xmm,xmm,xmm/m128,imm8 VEX.NDS.66.0F3A:40/r+ib avx
+vdppd       xmm,xmm,xmm/m128,imm8 VEX.NDS.66.0F3A:41/r+ib avx
+vextractps  r32,xmm,imm8          VEX.66.0F3A:17/s+ib avx
+vextractps  m32,xmm,imm8          VEX.66.0F3A:17/s+ib avx
+vinsertps   xmm,xmm,xmm/m32,imm8  VEX.NDS.66.0F3A:21/r+ib avx
+vpextrb     r32,xmm,imm8          VEX.66.0F3A:14/s+ib avx
+vpextrb     m8,xmm,imm8           VEX.66.0F3A:14/s+ib avx
+vpextrw     r32,xmm,imm8          VEX.66.0F:C5/r+ib   avx
+vpextrw     m16,xmm,imm8          VEX.66.0F3A:15/s+ib avx
+vpextrd     r32,xmm,imm8          VEX.66.0F3A:16/s+ib avx
+vpextrd     m32,xmm,imm8          VEX.66.0F3A:16/s+ib avx
+vpextrq     r64,xmm,imm8          VEX.B64.W.66.0F3A:16/s+ib avx
+vpextrq     m64,xmm,imm8          VEX.B64.W.66.0F3A:16/s+ib avx
+vpinsrb     xmm,xmm,r32,imm8      VEX.NDS.66.0F3A:20/r+ib avx
+vpinsrb     xmm,xmm,m8,imm8       VEX.NDS.66.0F3A:20/r+ib avx
+vpinsrw     xmm,xmm,r32/m16,imm8  VEX.NDS.66.0F:C4/r+ib avx
+vpinsrd     xmm,xmm,r32,imm8      VEX.NDS.66.0F3A:22/r+ib avx
+vpinsrd     xmm,xmm,m32,imm8      VEX.NDS.66.0F3A:22/r+ib avx
+vpinsrq     xmm,xmm,r64,imm8      VEX.NDS.B64.W.66.0F3A:22/r+ib avx
+vpinsrq     xmm,xmm,m64,imm8      VEX.NDS.B64.W.66.0F3A:22/r+ib avx
+vphminposuw xmm,xmm/m128          VEX.66.0F38:41/r    avx
+
 vpermd      ymm,ymm,ymm/m256 VEX.NDS.66.0F38:36/r avx2
 vpermd      ymm,ymm,ymm/m256 EVEX.NDS.66.0F38:36/r.TFV avx512f
 vpermd      zmm,zmm,zmm/m512 EVEX.NDS.66.0F38:36/r.TFV avx512f
@@ -1401,6 +1433,8 @@ movlhps          xmm,xmm                SSE.NP.0F:16/r                     sse
 lddqu            xmm,m128               SSE.F2.0F:F0/r                     sse3
 movntdqa         xmm,m128               SSE.66.0F38:2A/r                   sse41
 movntdq          m128,xmm               SSE.66.0F:E7/s                     sse2
+movntps          m128,xmm               SSE.NP.0F:2B/s                     sse
+movntpd          m128,xmm               SSE.66.0F:2B/s                     sse2
 # ---------------- SSE/SSE2 移位（寄存器计数与立即数计数） ----------------
 
 psllw  xmm,xmm/m128  SSE.66.0F:F1/r  sse2
@@ -1590,11 +1624,15 @@ fnop      void FIXED.D9D0 -
 fpatan    void FIXED.D9F3 -
 fprem     void FIXED.D9F8 -
 fprem1    void FIXED.D9F5 -
+fptan     void FIXED.D9F2 -
 frndint   void FIXED.D9FC -
 fscale    void FIXED.D9FD -
 fsin      void FIXED.D9FE -
 fsincos   void FIXED.D9FB -
 fsqrt     void FIXED.D9FA -
+ftst      void FIXED.D9E4 -
+fxam      void FIXED.D9E5 -
+fxtract   void FIXED.D9F4 -
 fyl2x     void FIXED.D9F1 -
 fyl2xp1   void FIXED.D9F9 -
 fcompp    void FIXED.DED9 -
@@ -2349,6 +2387,7 @@ retn        imm               GPR.NONE:C2/n+iw         -
 
 int         imm               GPR.NONE:CD/n+ib         -
 nop         void              FIXED.90                 -
+nop2        void              FIXED.6690               i386
 syscall     void              FIXED.0F05               x86-64
 
 # ---------------- 固定字节（通用寄存器族） ----------------
@@ -2361,6 +2400,10 @@ leave       void              FIXED.C9                 i80186
 int3        void              FIXED.CC                 -
 hlt         void              FIXED.F4                 -
 ud2         void              FIXED.0F0B               i386
+# TC-278：UD0/UD1 是独立编码（无操作数形式）。NASM 另允许带 ModRM 的
+# 寄存器/内存形式，本卡只登记普查覆盖的无操作数形式。
+ud0         void              FIXED.0FFF               i80186
+ud1         void              FIXED.0FB9               i80186
 clc         void              FIXED.F8                 -
 stc         void              FIXED.F9                 -
 cmc         void              FIXED.F5                 -

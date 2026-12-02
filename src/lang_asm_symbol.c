@@ -1,5 +1,7 @@
 #include "lang_asm_internal.h"
 
+#include "lang_asm_reserved.h"
+
 /* lang_asm_symbol.c: 段、标签、equ、声明、struc 与 ASM86 符号状态。 */
 
 
@@ -445,6 +447,28 @@ bool nasm_directive_or_prefix_word(const char *w) {
 }
 
 
+/* NASM 认识、tatum 指令表尚未实现的助记符（生成物 lang_asm_reserved.h）。
+ * 它们在 nasm 方言下仍必须是语句头：否则 `fptan` 一类无操作数指令会被
+ * asm_labels 当成无冒号标签吞掉，退出码 0 且不发射任何字节（TC-273）。 */
+static bool nasm_reserved_mnemonic(const char *w) {
+    size_t lo = 0;
+    size_t hi = LANG_ASM_RESERVED_COUNT;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        int    cmp = strcasecmp(w, lang_asm_reserved[mid]);
+        if (cmp == 0) {
+            return true;
+        }
+        if (cmp < 0) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    return false;
+}
+
+
 /* NASM 允许省略标签冒号（`名字 指令/伪指令`）。判据反着写：只有**后一个
  * 记号是已知语句头**时，前一个裸标识符才算标签——这样 `mov eax, ebx`
  * 的 `mov` 不会被误当标签。只认语句头，不去枚举「所有非语句头的名字」。 */
@@ -468,6 +492,9 @@ static bool nasm_opens_stmt(const LangTok *t) {
         if (strcasecmp(w, strs[k]) == 0) {
             return true;
         }
+    }
+    if (nasm_reserved_mnemonic(w)) {
+        return true;
     }
     return insn_db_lookup(w) != NULL;
 }

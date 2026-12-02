@@ -2009,6 +2009,14 @@ tatum_case_descr(
     RESULTS "通过：退出码 0；失败：生成结果与提交头文件不一致（数据表或生成器未同步更新）或非法行未被拒绝")
 
 tatum_case_descr(
+    NAME nasm_unimplemented_gen
+    GROUP "检查脚本"
+    PURPOSE "校验 NASM 未实现助记符保留表一致性（TC-273）：用 NASM 3.02 的 x86/insns.dat 与 tools/insns.dat 重新求差集，必须与已提交的 tools/nasm_unimplemented.dat 和 src/lang_asm_reserved.h 一致，否则说明 tatum 指令表或 NASM 源更新后未重新生成"
+    CONDITIONS "tools/gen_nasm_unimplemented.py --check，只读检查不写盘；CTest 在找到 Python 解释器时注册；NASM 源是外部文件，缺失时以 77 退出按跳过处理"
+    RESULTS "通过：退出码 0，重新计算的差集与两个生成物逐字节一致；失败：生成物缺失或与重新计算的差集不同（改了 tools/insns.dat 或 NASM 源后未运行生成器），stderr 指出哪个文件过期"
+)
+
+tatum_case_descr(
     NAME unit_python
     GROUP "检查脚本"
     PURPOSE "Python 黑盒单元测试：调用编译出的 Tatum 可执行文件，以断言式测试验证命令行行为与输出；交互运行支持彩色输出，CTest 下以 --no-color --quiet 保持日志干净"

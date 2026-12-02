@@ -13,6 +13,7 @@ CTest。它们存在的唯一理由：让 `docs/comparison/` 里的数字和判�
 | `nasm_passes/run.py` | NASM 每个源都是 5 遍（`1+2+2`），`-Ox` 遇可优化前向跳转可跑到 2004 遍；「重复展开」占全量耗时 5%–73% 取决于 pp 轻重，物化（`-E`+`-a`）只在 pp 贵时（1.8–2.5×）划算 | `docs/comparison/nasm-architecture-analysis.md` §3.1 |
 | `nasm_passes/pass_model.py` | 遍数下限是 4 遍（`-f bin` 5 遍）而不是「固定 2 趟」；`-Ox` 级联每遍只吃一级收缩（n 组 → `1+(n+1)+2`）；`%assign`/`%if` 的 `$` 与 `__?PASS?__` 证明展开结果不是源的纯函数，故不能物化复用 | 同上 §3.1.1、§3.1.2 |
 | `audit_insn_coverage.py` | NASM 3.02 手册 Appendix F 候选全集的覆盖审计；`--check` 与归档报告逐字节比对 | `docs/comparison/nasm-insn-coverage-audit-2026-11.md`、ADR-0115 |
+| `insn_census.py` | 以 NASM 3.02 `x86/insns.dat` 的助记符为全集，在 bits 16/32/64 下逐字节对拍；能发现「未知无操作数助记符被当标签、输出 0 字节」 | `docs/comparison/insn-coverage-census-2026-12.md`、TC-273…TC-279 |
 
 `hw/` 与其它脚本不同：它不是查第三方工具，而是**执行硬件**（`ml64` 发原始
 字节 + C 侧填 `0xFF` 读回）。行为事实类的问题（写几个字节、置不置高位）

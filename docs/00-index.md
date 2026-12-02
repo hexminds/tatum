@@ -1,10 +1,10 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.44
+version: 0.45
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 source_of_truth: true
 ---
 
@@ -94,7 +94,7 @@ source_of_truth: true
 | [`comparison/README.md`](./comparison/README.md) | 索引 | 对比报告归档索引：结论、落盘时点、失效条件、承接处与探针位置 | 否（索引） | — |
 | `comparison/*.md` | 报告 | 全部外部对比、差距分析、架构分析与语料验收报告；逐份标题见索引 | 否（报告） | `tools/probes/` 对应脚本 |
 | [`compatibility/x86-shift-count-one-encoding.md`](./compatibility/x86-shift-count-one-encoding.md) | 报告 | 移位/循环移位「计数为 1」的编码说明与 `D0`/`D1` 建议；落地结论见 ADR-0010、ADR-0012 | 否（报告） | — |
-| `tools/probes/` | 取证脚本 | 已发表结论背后的可重跑脚本（含 `audit_insn_coverage.py`）；不是回归门禁 | 否（取证） | [`tools/probes/README.md`](../tools/probes/README.md) |
+| `tools/probes/` | 取证脚本 | 已发表结论背后的可重跑脚本（含 `audit_insn_coverage.py`、`insn_census.py`）；不是回归门禁 | 否（取证） | [`tools/probes/README.md`](../tools/probes/README.md) |
 | `tools/e2e/` | 手动对拍 / 门禁入口 | 真实 NASM 语料端到端；`nasm_syntax_corpus.py` 由 CTest `nasm_corpus_syntax` 调用，`corpus_diff.py` 手动运行 | 否（报告支撑） | [`tools/e2e/README.md`](../tools/e2e/README.md) |
 | `tools/bios-port/` | 手动验证 | IBM 5150 BIOS 移植验证与差异归因 | 否（报告支撑） | 目录内脚本 |
 
@@ -122,6 +122,7 @@ source_of_truth: true
 | `tests/doc_version.py` | 门禁脚本 | `--check` / `--bump <文件>` | 否 | 文档版本提交锁；由 pre-commit 调用 |
 | `tests/gen_test_docs.py` | 生成器 | `--check` | 是 | 生成 [`test-cases.md`](test-cases.md)；`test_docs_sync` 校验 |
 | `tests/gen_diag_codes.py` | 生成器 | `--check` | 是 | 生成 [`diagnostics.md`](diagnostics.md)；`diag_codes_check` 校验 |
+| `tools/gen_nasm_unimplemented.py` | 生成器 | `--check` | 是 | 生成 NASM 未实现助记符保留表；`nasm_unimplemented_gen` 校验（缺 NASM 源 SKIP 77） |
 | `tests/gen_test_report.py` | 报告工具 | `cmake --build ... --target test-report` | 否 | 运行 CTest 并生成 HTML 报告 |
 | `tests/unit_tests.py`、`unit_tests_dbg.py`、`unit_tests_disasm.py` | 黑盒测试 | `ctest -R unit_python`、`unit_dbg`、`unit_disasm` | 是 | CLI、`tatum-dbg` 与反汇编出口的断言式测试 |
 | [`test-cases.md`](./test-cases.md) | 生成物 | `gen_test_docs.py --check` | 是 | 用例索引；不得手改 |
@@ -136,6 +137,9 @@ source_of_truth: true
 | `tools/gen_insn_tables.py` | 生成器 | `insns.dat` → `src/lang_insn_tables.h` | `tests/check_insn_tables.py` |
 | `tools/gen_cpu_tables.py` | 生成器 | `cpus.dat` → `src/lang_cpu_tables.h` | `tests/check_insn_tables.py` |
 | `tools/gen_lexer_dfa.py` | 生成器 | `lexer-dfa.json` → `docs/web/js/lexer-dfa.js`、`tests/lexer_diff/corpus.json`、`docs/img/lexer-dfa.svg`、[`syntax-v0.1.md`](syntax-v0.1.md) §2.5 | `tests/check_lexer_dfa.py` |
+| `tools/gen_nasm_unimplemented.py` | 生成器 | NASM `x86/insns.dat` + `insns.dat` → `tools/nasm_unimplemented.dat`、`src/lang_asm_reserved.h` | CTest `nasm_unimplemented_gen`（缺 NASM 源 SKIP 77） |
+| `tools/nasm_unimplemented.dat` | 数据源（生成物） | NASM 认识而 tatum 指令表没有的助记符，一行一个 | 由 `gen_nasm_unimplemented.py` 生成，不得手改 |
+| `src/lang_asm_reserved.h` | 生成物 | 保留表的 C 名字数组（排序、大小写不敏感二分查找） | `gen_nasm_unimplemented.py --check`；不得手改 |
 | `tools/gen_nasm_use_pkgs.py` | 生成器 | NASM `macros/*.mac` → `src/nasm_use_pkgs.h` | 重新生成后比对；暂无专用 `--check` |
 | `tools/build.sh` | 构建 | 统一构建入口 | 手动 |
 | `tools/docs/check_doc_links.py` | 文档工具 | 检查相对链接与站点链接 | 手动 |

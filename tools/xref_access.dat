@@ -1476,3 +1476,22 @@ vbitrev              w r
 # TC-259 / ADR-0196：ccmp/ctest 的两个操作数都只读。
 ccmp r r
 ctest r r
+
+# TC-274：SSE 非临时存（movntps/pd）与 VEX 化的旧 SSE。
+vblendps             - - r -
+vblendpd             - - r -
+vdpps                - - r -
+vdppd                - - r -
+vextractps           w - -
+vinsertps            - - r -
+vpextrb              w - -
+vpextrw              w - -
+vpextrd              w - -
+vpextrq              w - -
+vpinsrb              - - r -
+vpinsrw              - - r -
+vpinsrd              - - r -
+vpinsrq              - - r -
+vphminposuw          - r
+movntps              w -
+movntpd              w -

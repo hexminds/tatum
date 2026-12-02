@@ -52,6 +52,16 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/check_insn_tables.py)
 
+    # NASM 未实现助记符保留表一致性（TC-273）：重新计算 NASM 与 tatum
+    # 指令表的差集，必须与已提交的 tools/nasm_unimplemented.dat 和
+    # src/lang_asm_reserved.h 一致。NASM 源是外部文件，缺失时以 77 退出
+    # 按跳过处理；tatum 表改了而生成物没重生成时失败。
+    add_test(NAME nasm_unimplemented_gen
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_nasm_unimplemented.py
+                --check)
+    set_tests_properties(nasm_unimplemented_gen PROPERTIES SKIP_RETURN_CODE 77)
+
     # 词法 DFA 生成器一致性：tools/lexer-dfa.json 重新生成必须与
     # 已提交制品（lexer-dfa.js/corpus.json/lexer-dfa.svg/§2.5 表）一致，
     # 非法数据必须被干净拒绝。

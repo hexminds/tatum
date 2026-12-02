@@ -2444,6 +2444,141 @@ class TestNasmSyntax(TatumTestCase):
         """`insns.dat` 里 `xmmreg*` 那位可省：`vpalignr xmm0, xmm1, 4`。"""
         self.assert_hex(["bits 32", "vpalignr xmm0, xmm1, 4"], "c4e3790fc104")
 
+    # ---- TC-274：x87 固定形式、SSE 非临时存与 VEX 化的旧 SSE ----
+
+    def test_x87_fixed_no_operand_gaps(self):
+        """`fptan/ftst/fxam/fxtract` 是 D9 组的固定字节形式。"""
+        self.assert_hex(
+            ["bits 64", "fptan", "ftst", "fxam", "fxtract"],
+            "d9f2d9e4d9e5d9f4")
+
+    def test_movntps_movntpd(self):
+        """SSE 非临时存储：`movntps` = 0F 2B，`movntpd` 另加 66。"""
+        self.assert_hex(["bits 32", "movntps [eax], xmm0"], "0f2b00")
+        self.assert_hex(["bits 32", "movntpd [eax], xmm0"], "660f2b00")
+
+    def test_vex_blend_dp(self):
+        """VEX 化的 blendps/pd 与 dpps/dppd（0F3A 0C/0D/40/41）。"""
+        self.assert_hex(["bits 64", "vblendps xmm0, xmm1, xmm2, 3"],
+                        "c4e3710cc203")
+        self.assert_hex(["bits 64", "vblendps ymm0, ymm1, ymm2, 3"],
+                        "c4e3750cc203")
+        self.assert_hex(["bits 64", "vblendpd xmm0, xmm1, xmm2, 3"],
+                        "c4e3710dc203")
+        self.assert_hex(["bits 64", "vdpps xmm0, xmm1, xmm2, 3"],
+                        "c4e37140c203")
+        self.assert_hex(["bits 64", "vdppd xmm0, xmm1, xmm2, 3"],
+                        "c4e37141c203")
+
+    def test_vex_extract_insert(self):
+        """vextractps/vinsertps 与 vpextr*/vpinsr* 的寄存器与内存形式。"""
+        self.assert_hex(["bits 64", "vextractps eax, xmm0, 1"],
+                        "c4e37917c001")
+        self.assert_hex(["bits 64", "vextractps dword [rax], xmm0, 1"],
+                        "c4e379170001")
+        self.assert_hex(["bits 64", "vinsertps xmm0, xmm1, xmm2, 1"],
+                        "c4e37121c201")
+        self.assert_hex(["bits 64", "vinsertps xmm0, xmm1, dword [rax], 1"],
+                        "c4e371210001")
+        self.assert_hex(["bits 64", "vpextrb eax, xmm0, 1"],
+                        "c4e37914c001")
+        self.assert_hex(["bits 64", "vpextrb byte [rax], xmm0, 1"],
+                        "c4e379140001")
+        self.assert_hex(["bits 64", "vpextrw eax, xmm0, 1"],
+                        "c5f9c5c001")
+        self.assert_hex(["bits 64", "vpextrw word [rax], xmm0, 1"],
+                        "c4e379150001")
+        self.assert_hex(["bits 64", "vpextrd eax, xmm0, 1"],
+                        "c4e37916c001")
+        self.assert_hex(["bits 64", "vpextrq rax, xmm0, 1"],
+                        "c4e3f916c001")
+        self.assert_hex(["bits 64", "vpinsrb xmm0, xmm1, eax, 1"],
+                        "c4e37120c001")
+        self.assert_hex(["bits 64", "vpinsrw xmm0, xmm1, eax, 1"],
+                        "c5f1c4c001")
+        self.assert_hex(["bits 64", "vpinsrd xmm0, xmm1, eax, 1"],
+                        "c4e37122c001")
+        self.assert_hex(["bits 64", "vpinsrq xmm0, xmm1, rax, 1"],
+                        "c4e3f122c001")
+
+    def test_vex_pmovmskb_phminposuw(self):
+        """vpmovmskb 的 128/256 位与 vphminposuw 的 VEX 形式。"""
+        self.assert_hex(["bits 64", "vpmovmskb eax, xmm0"], "c5f9d7c0")
+        self.assert_hex(["bits 64", "vpmovmskb eax, ymm0"], "c5fdd7c0")
+        self.assert_hex(["bits 64", "vphminposuw xmm0, xmm1"],
+                        "c4e27941c1")
+
+    # ---- TC-278：FMA 置换别名与杂项别名 ----
+    #
+    # 123/312/321 是纯改名（NASM 实测：123→213、312→132、321→231），
+    # 操作数顺序不变；下面期望字节均取自 `nasm -f bin` 同源实测。
+
+    def test_fma_permutation_aliases(self):
+        """FMA 置换别名与对应基础形式逐字节相同。"""
+        self.assert_hex(["bits 64", "vfmadd312ps xmm0, xmm1, xmm2"],
+                        "c4e27198c2")
+        self.assert_hex(["bits 64", "vfmadd123ps xmm0, xmm1, xmm2"],
+                        "c4e271a8c2")
+        self.assert_hex(["bits 64", "vfmadd321ps xmm0, xmm1, xmm2"],
+                        "c4e271b8c2")
+        self.assert_hex(["bits 64", "vfmsub312pd xmm0, xmm1, xmm2"],
+                        "c4e2f19ac2")
+        self.assert_hex(["bits 64", "vfnmadd123ss xmm0, xmm1, xmm2"],
+                        "c4e271adc2")
+        self.assert_hex(["bits 64", "vfnmsub321sd xmm0, xmm1, xmm2"],
+                        "c4e2f1bfc2")
+        self.assert_hex(["bits 64", "vfmaddsub312ps xmm0, xmm1, xmm2"],
+                        "c4e27196c2")
+        self.assert_hex(["bits 64", "vfmsubadd123pd xmm0, xmm1, xmm2"],
+                        "c4e2f1a7c2")
+        self.assert_hex(["bits 64", "vfmadd123ps ymm0, ymm1, [rax]"],
+                        "c4e275a800")
+
+    def test_fma_permutation_alias_matches_base(self):
+        """同一操作数序列下，别名产物与基础助记符产物完全一致。"""
+        for alias, base in (
+            ("vfmadd312ps", "vfmadd132ps"),
+            ("vfmadd123ps", "vfmadd213ps"),
+            ("vfmadd321ps", "vfmadd231ps"),
+            ("vfmaddsub312ps", "vfmaddsub132ps"),
+            ("vfmsubadd321pd", "vfmsubadd231pd"),
+        ):
+            with self.subTest(alias=alias):
+                pa, da = self._asm(
+                    ["bits 64", "%s xmm0, xmm1, xmm2" % alias])
+                pb, db = self._asm(
+                    ["bits 64", "%s xmm0, xmm1, xmm2" % base])
+                self.assertEqual(pa.returncode, 0, pa.stderr)
+                self.assertEqual(pb.returncode, 0, pb.stderr)
+                self.assertEqual(da, db)
+
+    def test_misc_aliases_and_ud_encodings(self):
+        """brkpt/int01/int03/nop2/ud2a/ud2b 与独立编码 ud0/ud1。"""
+        self.assert_hex(["bits 64", "brkpt"], "cc")
+        self.assert_hex(["bits 64", "int01"], "f1")
+        self.assert_hex(["bits 64", "int03"], "cc")
+        self.assert_hex(["bits 64", "nop2"], "6690")
+        self.assert_hex(["bits 64", "ud0"], "0fff")
+        self.assert_hex(["bits 64", "ud1"], "0fb9")
+        self.assert_hex(["bits 64", "ud2a"], "0f0b")
+        self.assert_hex(["bits 64", "ud2b"], "0fb9")
+
+    def test_avx_legacy_name_aliases(self):
+        """vldqqu→vlddqu、vmovqqa→vmovdqa、vmovqqu→vmovdqu、
+        vmovntqq→vmovntdq（NASM 的 256 位旧名）。"""
+        self.assert_hex(["bits 64", "vldqqu ymm0, [eax]"],
+                        "67c5fff000")
+        self.assert_hex(["bits 64", "vmovqqa ymm0, ymm1"], "c5fd6fc1")
+        self.assert_hex(["bits 64", "vmovqqa [eax], ymm1"],
+                        "67c5fd7f08")
+        self.assert_hex(["bits 64", "vmovqqu ymm0, ymm1"], "c5fe6fc1")
+        self.assert_hex(["bits 64", "vmovntqq [eax], ymm0"],
+                        "67c5fde700")
+
+    def test_fma_alias_does_not_steal_label_namespace(self):
+        """`vfmadd123ps:` 仍是标签，别名只作用于语句头。"""
+        self.assert_hex(["bits 64", "vfmadd123ps:", "    nop"], "90")
+
     # ---- struc 一族（D8 / TC-109） ----
     #
     # NASM 把 struc/endstruc/istruc/at/iend 实现成 macros/standard.mac 里的
@@ -2520,6 +2655,40 @@ class TestNasmSyntax(TatumTestCase):
             self.STRUC_P + ["bits 32", "q: istruc p", "    at p.z, dd 1",
                             "iend"],
             "AS245")
+
+    # ---- 未实现助记符（TC-273） ----
+    #
+    # NASM 认识、tatum 指令表没有的无操作数助记符不能当无冒号标签吞掉
+    # （退出码 0 且 0 字节），要与带操作数的未实现指令一样报 AS121。
+
+    def test_unimplemented_nooperand_mnemonic_is_error(self):
+        """`ffreep`/`encls`/`xtest` 报 AS121，不再静默输出 0 字节。"""
+        for mnemonic in ("ffreep", "encls", "xtest"):
+            with self.subTest(mnemonic=mnemonic):
+                self.assert_fail(["bits 64", mnemonic], "AS121")
+
+    def test_unimplemented_nooperand_diagnostic_has_position(self):
+        """诊断带源位置（文件:行:列），满足 INV-06。"""
+        proc, _ = self._asm(["bits 64", "ffreep"])
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("AS121", proc.stderr)
+        self.assertIn("t.asm:2:1", proc.stderr)
+
+    def test_reserved_word_with_colon_is_label(self):
+        """`ffreep:` 仍是标签定义（带冒号不受保留表影响）。"""
+        self.assert_hex(["bits 64", "ffreep:", "db 0x90"], "90")
+
+    def test_ordinary_no_colon_label_still_ok(self):
+        """普通无冒号标签不受影响。"""
+        self.assert_hex(["bits 64", "foo", "db 0x90"], "90")
+
+    def test_unimplemented_with_operands_still_error(self):
+        """带操作数的未实现助记符仍走 AS121（回归）。"""
+        self.assert_fail(["bits 64", "xabort 1"], "AS121")
+
+    def test_unimplemented_mnemonic_rejected_in_tatum_too(self):
+        """隔离：默认方言本来就把 `ffreep` 当未知指令（AS121）。"""
+        self.assert_fail(["bits 64", "ffreep"], "AS121", self.TATUM)
 
     # ---- 开关本身 ----
 

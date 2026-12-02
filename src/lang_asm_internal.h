@@ -564,10 +564,15 @@ typedef struct {
 } PclmulAlias;
 
 
-/* TC-227 / ADR-0167：NASM 的两类源码层别名。
+/* TC-227 / ADR-0167：NASM 的源码层别名。
  *   宽度固定：movsxb/movsxw/movzxb/movzxw —— 改写为基础指令，并把**源**
  *             操作数固定为 8/16 位（内存源可省略宽度词，等价 `byte`/`word`）。
  *   纯改名：  salx→shlx、vbcstnebf16ps→vbcstnebf162ps —— 操作数与字节全同。
+ * TC-278 追加两类纯改名：
+ *   FMA 置换：vfmadd123ps→vfmadd213ps 一类（123/312/321 是 AMD 记法，
+ *             操作数顺序不重排，NASM 实测与基础名逐字节相同）。
+ *   杂项：    brkpt/int01/int03、ud2a/ud2b、vldqqu、vmovqq{a,u}、
+ *             vmovntqq（vldqqu 的基础名是 vlddqu，不是 vmovdqu）。
  * 与 cmp/pclmul 别名一样只在源码层接受，反汇编仍输出基础助记符。 */
 typedef struct {
     const char *alias;

@@ -1,7 +1,7 @@
 ---
 title: 对比与实测报告归档索引
 doc_id: COMPARE-INDEX
-version: 0.13
+version: 0.14
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -29,6 +29,7 @@ source_of_truth: false
 | [`nasm-syntax-linebreak-evidence-2026-11.md`](./nasm-syntax-linebreak-evidence-2026-11.md) | 换行处理与 NASM 兼容剩余缺口取证 | 续行分两层：预处理层认行尾 `\`、lang 词法层只认 `()`/`[]` 内换行，默认 `asm` 双路径逐字节一致；`--syntax=nasm` 的两条 gap 与有意偏离清单；手册 §3.3 括号跨行例子在默认前端报 `PA002`（未开卡） | 2026-11-29 | 手册或 lang/preproc 分层行为改动后按新 ADR / 任务卡更新；不得把本文当当前行为权威 |
 | [`instruction-coverage-probe-2026-11.md`](./instruction-coverage-probe-2026-11.md) | 16/32/64 覆盖与执行能力探针 | 现行三判据全绿（CTest 283/283、矩阵 117/186、语料 71/71、往返 1622 项）；`tatum-dbg` 加单步/寄存器撞 Non-goal + ADR-0052 D4 + P17 边界，无现成 CPU 状态可复用 | 2026-11-29 | ADR-0112 批准或判据扩充后按新卡更新；不得把本文当当前行为权威 |
 | [`nasm-insn-coverage-audit-2026-11.md`](./nasm-insn-coverage-audit-2026-11.md) | 指令覆盖审计 | 以 NASM 3.02 手册 Appendix F 为候选全集、固定模板黑盒双汇编，只给「NASM 接受而 tatum 拒绝」的候选清单与三类计数（当前快照：两侧成功 1268 / 候选 10 / 未定 599；10 条候选已由 TC-252 逐条定性为有意偏离或超范围，矩阵以 `gap:` 锁定）；字面差集含别名/手写族假阳性，不作缺口判据（ADR-0115 / TC-163） | 2026-11-30 | NASM 版本或 `TEMPLATE_VERSION` 变动后须重跑 `--check`；候选补码按新 ADR/TC 承接，不得把本文当当前行为权威 |
+| [`insn-coverage-census-2026-12.md`](./insn-coverage-census-2026-12.md) | 指令助记符普查 | 以 NASM 3.02 `insns.dat` 的 1996 个助记符为全集，bits 16/32/64 逐字节对拍：615 个 NASM 独有里 **363 个 tatum 编不出**（77 个静默输出 0 字节、286 个 `AS121`）；缺口按 AVX-512/VEX/x87/系统/厂商分类 | 2026-12-02 | NASM 版本、模板或 tatum 指令表变动后重跑 [`insn_census.py`](../../tools/probes/insn_census.py)；结论由 TC-273…TC-279 承接 |
 | [`intelxed-crosscheck-2026-12.md`](./intelxed-crosscheck-2026-12.md) | XED 交叉验证参考 | 登记 XED 本地检出（`v2026.11.29` / `65b44ab`）作为「旁证」来源：APX 字段重解释核对表 7 项，发现 map4 未禁掩码（真缺陷，`push2 {k5}` 被 NASM 拒/本项目接受）与 `evexb` 实为 ND 的命名偏差 | 2026-12-02 | XED 换大版本或本项目补 NDS/SCC/NF 形式后按检索式重核；报告结论不当时以新 ADR/TC 承接 |
 
 ## 2. 归档规则

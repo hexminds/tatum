@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.78
+version: 1.80
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 source_of_truth: true
 ---
 
@@ -785,6 +785,8 @@ NASM 方言下 `incbin "file"[, skip[, count]]` 把外部文件的字节原样�
 
 NASM 方言的 `-f bin` 下，`global` / `extern` 后接裸符号名列表（可为空）被接受且不产生字节（TC-122 / ADR-0086）；带 `:function` 一类特殊符号类型报 `AS253`。默认方言不变。
 
+NASM 能识别、tatum 指令表尚未实现的助记符不再被当成无冒号标签静默吞掉（TC-273）：`fptan`、`encls`、`xtest` 这类无操作数写法会带源位置报 `AS121`，与带操作数的未实现指令走同一路径。带冒号的定义（`fptan:`）、普通标签与 `name equ expr` 不受影响。保留表由 `tools/gen_nasm_unimplemented.py` 从 NASM `x86/insns.dat` 与 `tools/insns.dat` 求差集生成（`src/lang_asm_reserved.h` 与 `tools/nasm_unimplemented.dat`），随 NASM 源更新重新生成；缺 NASM 源时对应 CTest 跳过。
+
 NASM 方言的对象格式下，`global` / `extern` 的符号列表允许每项写成 `name:type`，逗号或空白分隔，末尾空冒号按无类型（TC-125 / ADR-0089）：
 
 - ELF32/ELF64 接受 `function` / `data` / `object` / `notype`，分别落 `STT_FUNC` / `STT_OBJECT` / `STT_NOTYPE`；`data` 与 `object` 同义。
@@ -845,6 +847,7 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
   `62 F1 7C 08 C2 C9 00`。别名只在源码层接受，反汇编仍输出基础助记符与 imm8；CPU 门控与基础指令相同（`sse`/`sse2`/`avx`）。
 - PCLMULQDQ 别名（TC-169 / ADR-0121）：`pclmul{lq,hq}{lq,hq}dq` 与加 `v` 前缀的 VEX/EVEX 版共 8 个名字，等价于 `pclmulqdq`（或 `vpclmulqdq`）加固定 imm8——名字里首段 `lq`/`hq` 选 imm8 的 bit0、次段选 bit4，即 `lqlq`=`00h`、`hqlq`=`01h`、`lqhq`=`10h`、`hqhq`=`11h`。例如 `pclmulhqhqdq xmm0, xmm1` 编 `66 0F 3A 44 C1 11`、`vpclmulhqhqdq zmm0, zmm1, zmm2` 编 `62 F3 75 48 44 C2 11`。`vpclmulqdq` 的 EVEX 形式覆盖 128/256/512 位（**TC-257 / ADR-0194**）：默认 xmm/ymm 仍走 VEX，源码写 `{evex}` 时选 EVEX（`{evex} vpclmulhqhqdq xmm0, xmm1, xmm2` 编 `62 F3 75 08 44 C2 11`）。别名不接受立即数操作数（`pclmulhqhqdq xmm0, xmm1, 0x11` 报错，与 NASM 相同），反汇编仍输出基础助记符与 imm8；门控随基础指令（`pclmul`/`avx`）。
 - 宽度固定与改名别名（TC-227 / ADR-0167）：`movsxb`/`movsxw`/`movzxb`/`movzxw` 等价于 `movsx`/`movzx` 并把**源**宽度固定为 8/16 位，内存源可省略宽度词（`movsxb eax, [ebx]` 编 `67 0F BE 03`、`movsxw eax, bx` 编 `0F BF C3`）；寄存器源必须是同宽 GPR，显式内存宽度与固定宽度冲突时拒绝。`movsx`/`movzx` 的 16 位目的形式（`66 0F BF C3` / `66 0F B7 C3`）自 ADR-0173 起支持：`movsx ax, bx`、`movsxw ax, bx` 都编成 `66 0F BF C3`，裸内存 `movsx ax, [rbx]` 仍要显式宽度词（源可为 byte 或 word）。`salx` 等价于 `shlx`（BMI2），`vbcstnebf16ps` 等价于 `vbcstnebf162ps`（`avxneconvert`），字节、门控与反汇编均与基础指令相同；反汇编仍输出基础助记符。
+- FMA 置换与杂项别名（TC-278）：`vfmadd`/`vfmsub`/`vfnmadd`/`vfnmsub`/`vfmaddsub`/`vfmsubadd` 的 AMD 记法 `123`/`312`/`321` 后缀是**纯改名**（`123`→`213`、`312`→`132`、`321`→`231`），操作数顺序不变，字节与基础名相同（如 `vfmadd312ps xmm0, xmm1, xmm2` 编 `C4 E2 71 98 C2`）；无数字形式（`vfmaddps` 等）属 AMD FMA4（四操作数、VEX map3 + `/is4`），本仓未实现。杂项纯改名：`brkpt`/`int03`→`int3`、`int01`→`int1`、`ud2a`→`ud2`、`ud2b`→`ud1`、`vldqqu`→`vlddqu`、`vmovqqa`→`vmovdqa`、`vmovqqu`→`vmovdqu`、`vmovntqq`→`vmovntdq`；`nop2`（`66 90`）与 `ud0`/`ud1`（`0F FF`/`0F B9`）是独立编码。别名只在源码层接受，反汇编仍输出基础助记符。
 - 打包整数（SSE2）：`movdqa`/`movdqu`（xmm 与 xmm/m128）、`movd`/`movq`（xmm 与 32/64 位通用寄存器或内存之间）、`paddb`/`paddw`/`paddd`/`paddq`、`psubb`/`psubw`/`psubd`/ `psubq`、`paddsb`/`paddsw`/`paddusb`/`paddusw`、`psubsb`/ `psubsw`/`psubusb`/`psubusw`、`pmullw`/`pmulhw`/`pmulhuw`/ `pmuludq`/`pmaddwd`/`psadbw`、`pand`/`pandn`/`por`/`pxor`、`pcmpeqb`/`pcmpeqw`/`pcmpeqd`、`pcmpgtb`/`pcmpgtw`/`pcmpgtd`、`punpcklbw`/`punpcklwd`/`punpckldq`/`punpcklqdq` 与 `punpckhbw`/`punpckhwd`/`punpckhdq`/`punpckhqdq`、`packsswb`/`packssdw`/`packuswb`、`pavgb`/`pavgw`、`pminsw`/ `pmaxsw`、`pminub`/`pmaxub`、`psllw`/`pslld`/`psllq`、`psrlw`/`psrld`/`psrlq`、`psraw`/`psrad`（第二操作数为 xmm/m128 或 imm8）、`pslldq`/`psrldq`（第二操作数为 imm8）、`pshufd`/`pshuflw`/`pshufhw`（第三操作数为 imm8）。
 - 打包浮点与重复传送（SSE3）：`addsubps`/`addsubpd`、`haddps`/`haddpd`、`hsubps`/`hsubpd`、`movsldup`/`movshdup`/ `movddup`、`lddqu`（仅内存源）、`fisttp`（x87 截断存储整数）、`monitor`/`mwait`。
 - 打包整数（SSSE3）：`pshufb`、`phaddw`/`phaddd`/`phaddsw`、`phsubw`/`phsubd`/`phsubsw`、`pmaddubsw`/`pmulhrsw`、`psignb`/`psignw`/`psignd`、`pabsb`/`pabsw`/`pabsd`、`palignr`（第三操作数为 imm8）。

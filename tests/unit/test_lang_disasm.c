@@ -353,7 +353,7 @@ static const DecCase DEC_CASES[] = {
     /* --- TC-066 G7/G11：FIXED 行不接受未内嵌的 REX / 0x66 --- */
     {64, "41 90", "xchg r8d, eax", false},  /* 不是 nop */
     {64, "48 90", "xchg rax, rax", false},
-    {64, "66 90", "xchg ax, ax", false},    /* 66 90 不是 nop */
+    {64, "66 90", "nop2", false},    /* TC-278：两字节 NOP（NASM 名 nop2） */
     {64, "9C", "pushf", false},
     {64, "66 9C", "pushfw", false},
 

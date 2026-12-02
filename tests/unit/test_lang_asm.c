@@ -1909,6 +1909,114 @@ static void run_tests(void) {
         CHECK(!lang_is_mnemonic("movsxx"));
     }
 
+    /* TC-278：FMA 的 123/312/321 置换名是**纯改名**（NASM 实测：
+     * 123→213、312→132、321→231），操作数顺序不变；期望字节与对应
+     * 基础形式逐字节相同。杂项别名同理，ud0/ud1/nop2 是独立编码。 */
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x71, 0x98, 0xC2};
+        asm_ok("vfmadd312ps xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x71, 0xA8, 0xC2};
+        asm_ok("vfmadd123ps xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x71, 0xB8, 0xC2};
+        asm_ok("vfmadd321ps xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0xF1, 0x9A, 0xC2};
+        asm_ok("vfmsub312pd xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x71, 0xAD, 0xC2};
+        asm_ok("vfnmadd123ss xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0xF1, 0xBF, 0xC2};
+        asm_ok("vfnmsub321sd xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x71, 0x96, 0xC2};
+        asm_ok("vfmaddsub312ps xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0xF1, 0xA7, 0xC2};
+        asm_ok("vfmsubadd123pd xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE2, 0x75, 0xA8, 0x00};
+        asm_ok("vfmadd123ps ymm0, ymm1, [rax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF2, 0x6D, 0x48, 0x98, 0xCB};
+        asm_ok("vfmadd312ps zmm1, zmm2, zmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xCC};
+        asm_ok("brkpt\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xF1};
+        asm_ok("int01\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xCC};
+        asm_ok("int03\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x90};
+        asm_ok("nop2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xFF};
+        asm_ok("ud0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xB9};
+        asm_ok("ud1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0B};
+        asm_ok("ud2a\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xB9};
+        asm_ok("ud2b\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xC5, 0xFF, 0xF0, 0x00};
+        asm_ok("vldqqu ymm0, [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xFD, 0x6F, 0xC1};
+        asm_ok("vmovqqa ymm0, ymm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xC5, 0xFD, 0x7F, 0x08};
+        asm_ok("vmovqqa [eax], ymm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xFE, 0x6F, 0xC1};
+        asm_ok("vmovqqu ymm0, ymm1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xC5, 0xFD, 0xE7, 0x00};
+        asm_ok("vmovntqq [eax], ymm0\n", w, sizeof w);
+    }
+    {
+        /* 别名不改标签命名空间：带冒号时仍是标签，本身不发射字节。 */
+        const unsigned char w[] = {0x90};
+        asm_ok("vfmadd123ps:\n    nop\n", w, sizeof w);
+    }
+    {
+        CHECK(lang_is_mnemonic("vfmadd312ps"));
+        CHECK(lang_is_mnemonic("VFMADD123PD"));
+        CHECK(lang_is_mnemonic("vldqqu"));
+        CHECK(lang_is_mnemonic("ud2b"));
+        CHECK(!lang_is_mnemonic("vfmadd999ps"));
+    }
+
     /* imul：单操作数 / 双操作数 / 三操作数（立即数固定 0x69） */
     {
         const unsigned char w[] = {0x48, 0xF7, 0xE8};
