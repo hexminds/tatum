@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.319
+version: 0.320
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -5548,3 +5548,16 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 行序修正：来源表按编号升序排列，S-11 首次插入时误落在 S-10 之前（编辑锚点取在 S-10 行），
   已调回 S-10 之后。**编号只表示登记先后**，不表示证据等级或分类；分类由「用于」与
   「可信度」两列表达。新增来源一律取当前最大号 +1 并追加在表末。
+
+## 2026-12-02 P21 批次二：APX 三操作数 ND 形式（TC-236 / ADR-0175）
+
+- 用户在「下一步」卡片里选「确认，开工」，范围 = ADR-0175 的三操作数 ND（`add` 的 role=4/5），立即数与 REX2/EGPR 仍留后续批次。
+- **取证**：NASM 3.02 `-f bin` 实测（`temp/probe_apx_nd.py`，19 例）。三操作数不需要装饰符，`EVEX.b=1` 是 ND：`add rax, rbx, rcx` = `62 f4 fc 18 03 d9`（`vvvv=op0`、`reg=op1`、`rm=op2`），`add rax, [rbx], rcx` = `62 f4 fc 18 01 0b`（`rm=op1`、`reg=op2`），8 位分别改用 `02`/`00`；`{nf}` 只改 `aaa` 的 bit2（P2 `18`→`1c`）；`add [rax], rbx, rcx` NASM 也拒（目的恒为寄存器）。S-11 MASM 14.52 的 `add rax,rbx,rcx` = `62 f4 fc 18 01 cb` 是同一形式的另一种字段分配（rm=op1、reg=op2），两家都合法，**不拿任一家当规范**。
+- **role 扩到 6 值**：`4 = NDD3`（vvvv=op0、reg=op1、rm=op2）与 `5 = NDM`（vvvv=op0、rm=op1、reg=op2）。编码器与反汇编各改一处索引推导：`rm_idx` 对 role 3/5 前移一格、`reg_idx` 对 4 取 1、对 5 取末位`、`vvvv_idx` 对 2/4/5 取 op0；`reg_field` 从 `ops[0]` 改为 `ops[reg_idx]`——这是唯一波及全部 VEX/EVEX 形式的一行改动，靠矩阵 1340 条 NASM 通过用例兜底。`EVEX.b` 的 ND 判据由 `role == NDD` 扩成 `role ∈ {NDD, NDD3, NDM}`（仍限 map4）。
+- **两处静默失效是本批的主要风险**：
+  ① `NOOPT`。ADR-0074 D3 的可省略操作数规则按「存在 `nops == n+1` 且 `role != 0` 的形式」触发，且在匹配**之前**改写操作数列表——三操作数行一落地，`add rax, rbx` 会被补成 `add rax, rax, rbx` 并发出 APX 字节，而 NASM 给 `48 01 d8`。行序不参与该规则、`SEL` 语义又不合（本批形式正是「不需要装饰符就要被选中」），只能加负向标志。生成器对「map4 + 三操作数 + `role != 0`」强制要求 `NOOPT`，漏标即报错；兜底条件一度写成「`op0` 是 GPR」，实测会误伤 BMI2（`bzhi`/`sarx`/`shlx` 合法依赖该规则），已收窄到 APX。
+  ② 反汇编的 `bcst`。`bcst = c->evex_b && rm_mem` 会把 ND 形式的内存操作数当广播，`add rax, [rbx], rcx` 因此要求 `m64` 带 BC 标记、整条退成 5 字节 `db`；判据补 `&& !f->evexb`（与 `rnd` 早已排除 `f->evexb` 同口径）。
+- **数据行 8 条**：NDD3 的 `02`/`03` 与 NDM 的 `00`/`01`，16 位 `66`、64 位 `W`，全部带 `EVEX.LIG.<role>.NFOK.NOOPT.NM`。访存分类表同时拆成 `add:2 x r` 与 `add:3 x r r`（生成器按操作数个数区分，不拆就报 `'add' has 2 operand counts`）。形式 3539→**3547**、助记符 1713 / 能力键 103 不变。
+- **验证**：红阶段四写法全报 `AS081`；绿阶段八条形状与 `{nf}` 三种组合与 NASM 逐字节相同，`add rax, rbx` 两种方言都是 `48 01 d8`（NOOPT 生效的唯一外部证据），往返三例闭合（`62 f4 fc 18 03 d9` ⇄ `add rax, rbx, rcx`、`62 f4 fc 18 01 0b` ⇄ `add rax, qword [rbx], rcx`、`62 f4 7c 1c 02 d9` ⇄ `{nf} add al, bl, cl`）。`test_lang_asm` 13026→**13071**、`test_lang_disasm` 8140→**8219**，矩阵 1355→**1370**（1335 逐字节相同、1340 条 NASM 通过、不符 0），宏矩阵 186（183 same）、语料 71/71，审计 1268/10/599 与 `--check` 逐字节一致，`gen_insn_tables.py --check` 与 `check_insn_tables.py`（18 非法 / 12 合法）通过；Debug/Release 各 **284/284**、0 warning。
+- **顺带成立**：`add rax, r16, rbx` = `62 e4 fc 18 03 c3`（EGPR 走 vvvv 的 bit4），属批次四的意外收获，本批只记探针、不加测试与 ADR 条目。
+- 版本：`adr/0175-...md` 0.1（Proposed→Accepted，D5/D6/§5/§7 按实施修订）、`adr/README.md` 1.104→1.105、`design-insn-tables.md` 0.103→0.104、`syntax-v0.1.md` 1.58→1.59、`development-status.md` 2.137→2.138、`development-log.md` 0.319→0.320。

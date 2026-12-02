@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.103
+version: 0.104
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1770,3 +1770,12 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 反汇编只在 map4 上按 `aaa` bit2 解释 NF：AVX-512 的 `aaa` 是完整三位掩码，一把抓会让 `{k7}` 的字节（`62 B2 FD 47 C7 34 38`）退化成 5 字节 `db`。`nomask` 判定与掩码渲染同步改为 `nf ? 3 : 7`。渲染规则：`nf` → `{nf} `；否则 map4 且非 `evexb` 且操作数 ≤ 2 → `{evex} `（不带就无法往返，重编会落回传统行）。
 - 新增诊断 `AS265`（`{nf}` 落在不写标志的形式上）与 `AS266`（`{evex}` 落在无 EVEX 形式的助记符上）；`{evex}`/`{nf}` 两种方言都收（反汇编输出必须能被默认方言重编），`{vex}` 仍限 NASM。装饰符支持两种位置（语句头与紧邻助记符之后），后者通过切片前移实现，不再报 `AS122`。
 - 验证：`test_lang_asm` 12991→**13026**、`test_lang_disasm` 8099→**8140**，矩阵 1343→**1355**（1324 `same`、不符 0）；形式 3531→**3539**、助记符 1713 / 键 103 不变；诊断码 505→**507**（覆盖 883/883）；审计 1268/10/599 与 `--check` 一致；Debug/Release 各 **284/284**、0 warning。
+
+## 2026-12-02：APX 三操作数 ND 与 `NOOPT`（TC-236 / ADR-0175）
+
+- role 扩到 6 个值：`4 = NDD3`（`vvvv=op0`、`reg=op1`、`rm=op2`）与 `5 = NDM`（`vvvv=op0`、`rm=op1`、`reg=op2`）。编码器与反汇编各有一份索引推导，本批统一成「按 role 取」：`rm_idx` 对 role 3/5 前移一格，`reg_idx` 对 4 取 1、对 5 取末位，`vvvv_idx` 对 2/4/5 取 `op0`。`reg_field` 随之由 `ops[0]` 改为 `ops[reg_idx]`——这是本批唯一「一行改动波及所有 VEX/EVEX 形式」的地方，回归靠矩阵的 1340 条 NASM 通过用例兜住。
+- `EVEX.b` 的 ND 判据从 `role == NDD` 扩成 `role in (NDD, NDD3, NDM)`（仍限 `map == M4`）。反汇编侧的 `bcst` 必须同步排除 ND：`add rax, [rbx], rcx`（`62 f4 fc 18 01 0b`）的 `b=1` 且 `rm` 是内存，按广播判会要求 `m64` 带 BC 标记，整条退成 5 字节 `db`。`rnd` 早已排除 `f->evexb`，`bcst` 这次补上。
+- 新行标志 `NOOPT`（负向）：APX 三操作数形式**不参与** NASM 的可省略操作数规则（ADR-0074 D3）。那条规则按「存在 `nops == n + 1` 且 `role != 0` 的形式」触发，且在匹配**之前**改写操作数列表——不加 `NOOPT`，`add rax, rbx` 会被补成 `add rax, rax, rbx`，静默发出 `62 f4 fc 18 03 c3` 而 NASM 给 `48 01 d8`。行序与 `SEL` 都救不了（前者不参与，后者语义是「只由装饰符选中」）。
+- 漏标兜底的边界：方案原写「`role != 0` + 三操作数 + `op0` 是 GPR」，实测会误伤 BMI2——`bzhi`/`sarx`/`shlx` 正是这个形状，且**合法依赖**可省略规则（`shlx rax, rbx` ≡ `shlx rax, rax, rbx`）。兜底改为「`kind == EVEX && map == M4 && role != 0 && 操作数 ≥ 3`」，只覆盖 APX。
+- `xref_access.dat` 要按操作数个数拆档：`add` 同时有 2/3 操作数形式时报 `'add' has 2 operand counts; write 'add:<n>'`，改成 `add:2  x r` 与 `add:3  x r r`。访存分类表是生成器的硬输入，加形式前先想清楚这一位。
+- 验证：形式 3539→**3547**；`test_lang_asm` 13071、`test_lang_disasm` 8219；矩阵 1370（1335 `same`、不符 0）；Debug/Release 各 284/284、0 warning；审计 1268/10/599 与 `--check` 一致。

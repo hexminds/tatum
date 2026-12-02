@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.58
+version: 1.59
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -858,7 +858,9 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
 - Intel RAO-INT（TC-226 / ADR-0166）：`aadd`/`aand`/`aor`/`axor` 以内存为读改写目的、GPR 为源，操作码 `0F 38 FC`，pp 依次为 `NP`/`66`/`F2`/`F3`，门控 `rao-int`；每个助记符有 `m32,r32` 与 `m64,r64` 两个形式（64 位行的 REX.W 显式给出），内存宽度前缀可省略、由源操作数定宽，寄存器不能作目的。
 - 未来 ISA 三条（TC-229 / ADR-0169）：`urdmsr`/`uwrmsr` 是 `0F 38 F8` 的非特权 MSR 访问，两个 r64 操作数：`urdmsr` 用 `F2` 前缀、首操作数在 ModRM.rm（`/s`），`uwrmsr` 用 `F3` 前缀、首操作数在 ModRM.reg（`/r`）；门控现有 `x86-64`。vbitrev（AVX-512BMM）是 EVEX map6 的向量按位反转，vbitrev vzx,vzx/mvzx，xmm/ymm/zmm 等宽三档，收 `{k}{z}`、内存源按 TFV 压缩 disp8，门控 `avx512bmm`（双父级 `avx512f,avx512vl`）。三条都只有寄存器-寄存器这一种源形态，NASM 手册另列的 imm/APX 变体不在本仓范围。
 - APX 双寄存器栈操作（首批，TC-230 / ADR-0170）：`push2`/`push2p`/`pop2`/`pop2p` 接受两个 r64 操作数，走 EVEX map4（NP，固定 `FF /6` 与 `8F /0`），W 位区分 p 后缀；首操作数编码在 vvvv、次操作数在 ModRM.rm，EVEX.b 固定为 1，门控 `apx`（父级 `x86-64`）。只支持 R0–R15。批次二（TC-231 / ADR-0171）补 `pushp`/`popp` 的单操作数 REX2 形式：`pushp r64` 编为 `D5 <08|reg[3]> <50|reg[2:0]>`、`popp r64` 编为 `D5 <08|reg[3]> <58|reg[2:0]>`，仅 64 位模式、同样门控 `apx`、同样只支持 R0–R15；NASM 的 `pushp rax, rbx`（编成 `push2p`）属双操作数改名，本实现拒收。批次三（TC-232 / ADR-0172）把 EGPR `r16`–`r31` 接入这两路编码：map4 的 vvvv 高位走 P2 bit3、ModRM.rm 的 bit4 走 P0 bit3（非补码），REX2 的 payload 扩到 `18/19`；这些名字只接 r64 写法、只在 `cpu apx` 下可用，且**不能作内存基址或变址**（报 `AS264`）。冒号写法与显式 `{rex2}` 前缀仍暂不收。
-- APX 整数提升首批（TC-235 / ADR-0174）：`add` 的 EVEX map4 两操作数形式共 8 行——装载 `gpr8,r8/m8` 与 `gpr16/32/64,r16/32/64/m16/32/64`（`M4:02`/`03`，`66` 与 W 区分宽度）、存储 `m8/16/32/64,gpr8/16/32/64`（`M4:00`/`01` + `/s`），门控 `apx`。**不使用** APX 三操作数的 ND 形式（`EVEX.b` 恒 0，ND 属批次二），因此这些行不带 `B1`/`EVEX.evexb`。语句级装饰符两条：`{evex}` 强制只选 EVEX 形式（无 EVEX 形式的助记符报 `AS266`），`{nf}` 强制只选带 `NFOK` 行标志的形式并把 `EVEX.aaa` bit2 置 1（不带 `NFOK` 的形式报 `AS265`），且 `{nf}` **隐含** `{evex}`。`EVEX.aaa` 的低两位在 map4 上必须为 0，`{k}`/`{k}{z}` 仍按 `NM` 报 `AS213`。反汇编侧：`aaa` bit2 且形式带 `NFOK` 时渲染 `{nf} add …`，ND=0 的两操作数 map4 形式渲染 `{evex} add …`（否则重编会落回传统行、字节改变）；`aaa` 低两位非 0 仍退回 `db`。**NF 只在 `map == 4` 上解释**——AVX-512 的 `aaa` 是完整三位掩码，按 bit2 当 NF 会让 `{k7}` 的字节解不出来。有意偏离：`push2 {nf}` NASM 静默忽略、本实现报 `AS265`。
+- APX 整数提升首批（TC-235 / ADR-0174）：`add` 的 EVEX map4 两操作数形式共 8 行——装载 `gpr8,r8/m8` 与 `gpr16/32/64,r16/32/64/m16/32/64`（`M4:02`/`03`，`66` 与 W 区分宽度）、存储 `m8/16/32/64,gpr8/16/32/64`（`M4:00`/`01` + `/s`），门控 `apx`。这 8 行的 `EVEX.b` 恒 0（不是 ND 形式）。语句级装饰符两条：`{evex}` 强制只选 EVEX 形式（无 EVEX 形式的助记符报 `AS266`），`{nf}` 强制只选带 `NFOK` 行标志的形式并把 `EVEX.aaa` bit2 置 1（不带 `NFOK` 的形式报 `AS265`），且 `{nf}` **隐含** `{evex}`。`EVEX.aaa` 的低两位在 map4 上必须为 0，`{k}`/`{k}{z}` 仍按 `NM` 报 `AS213`。反汇编侧：`aaa` bit2 且形式带 `NFOK` 时渲染 `{nf} add …`，ND=0 的两操作数 map4 形式渲染 `{evex} add …`（否则重编会落回传统行、字节改变）；`aaa` 低两位非 0 仍退回 `db`。**NF 只在 `map == 4` 上解释**——AVX-512 的 `aaa` 是完整三位掩码，按 bit2 当 NF 会让 `{k7}` 的字节解不出来。有意偏离：`push2 {nf}` NASM 静默忽略、本实现报 `AS265`。
+
+- APX 三操作数 ND（TC-236 / ADR-0175）：`add` 再增 8 行 EVEX map4 形式——`add r, r, r/m`（`M4:02`/`03`，8 位用 `02`）与 `add r, m, r`（`M4:00`/`01`，8 位用 `00`），16 位靠 `66`、64 位靠 `W` 区分。三操作数**按操作数个数自选**，不需要装饰符：`vvvv` 恒为第一操作数（ND 的「新数据目的」），`ModRM.reg`/`rm` 依次是第二/第三操作数（`add rax, [rbx], rcx` 时内存占第二操作数、`reg` 给第三）。`EVEX.b` 为 1 表示 ND，**不是广播或舍入**——反汇编遇到 ND 形式的内存操作数不会渲染 `{1toN}`。目的恒为寄存器：`add [rax], rbx, rcx` 报错（NASM 同样拒绝）。立即数形状（`add rax, rbx, 1`、`add {evex} rax, 1`）尚未支持，属下一批。带 `NOOPT` 的 APX 形式**不参与** NASM 的可省略操作数规则（`add rax, rbx` 仍编 `48 01 d8`，不会被补成三操作数）。
 - 浮点/整数传送（SSE/SSE2）：`movlps`/`movhps`/`movhlps`/`movlhps`（SSE）、`movlpd`/`movhpd`（SSE2），以及非临时存储 `movntdq`/`movnti` 与 `maskmovdqu`；`clflush`、`prefetchnta`/ `prefetcht0`/`prefetcht1`/`prefetcht2` 要求内存操作数。
 - 内存屏障与等待：`lfence`/`mfence`/`sfence`、`pause`。
 - 字符串指令（仅无操作数形式）：`movsb`/`movsw`/`movsd`/`movsq`、`stosb`/`stosw`/`stosd`/`stosq`、`lodsb`/`lodsw`/`lodsd`/`lodsq`、`cmpsb`/`cmpsw`/`cmpsd`/`cmpsq`、`scasb`/`scasw`/`scasd`/`scasq`。宽度由助记符后缀决定：`b` 无前缀，`w` 为 `66`，`d` 无前缀，`q` 为 REX.W。`movsd`/`cmpsd` 带操作数时仍按同名 SSE 指令编码。

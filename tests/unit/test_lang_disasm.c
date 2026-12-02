@@ -1406,6 +1406,24 @@ static const DecCase DEC_CASES[] = {
         /* 低两位非零仍是非法掩码（NF 只吃 bit2）；只有到操作码为止的
          * 五字节退 db，理由同 TC-234。 */
         {64, "62 F4 FC 09 03", "db 0x62, 0xF4, 0xFC, 0x09, 0x03", true},
+    /* TC-236 / ADR-0175：APX 三操作数 ND（b=1 = ND，不是广播）。位置由
+     * 操作数个数自证：`vvvv = op0`，NDD3 的 reg/rm 是 op1/op2，NDM 相反。
+     * ND 形式不渲染 `{evex}`（b 位已经写明），`{nf}` 仍按 aaa bit2 渲染。 */
+        {64, "62 F4 FC 18 03 D9", "add rax, rbx, rcx", false},
+        {64, "62 F4 FC 1C 03 D9", "{nf} add rax, rbx, rcx", false},
+        {64, "62 F4 7C 18 03 D9", "add eax, ebx, ecx", false},
+        {64, "62 F4 7D 18 03 D9", "add ax, bx, cx", false},
+        {64, "62 F4 7C 18 02 D9", "add al, bl, cl", false},
+        {64, "62 F4 7C 1C 02 D9", "{nf} add al, bl, cl", false},
+        {64, "62 F4 FC 18 03 19", "add rax, rbx, qword [rcx]", false},
+        {64, "62 F4 FC 18 03 59 08", "add rax, rbx, qword [rcx+0x8]", false},
+        {64, "62 F4 FC 18 01 0B", "add rax, qword [rbx], rcx", false},
+        {64, "62 F4 FC 1C 01 0B", "{nf} add rax, qword [rbx], rcx", false},
+        {64, "62 F4 7C 18 00 0B", "add al, byte [rbx], cl", false},
+        /* b=0 的两操作数形态不能被三操作数行抢走（`03 D9` 与三操作数同
+         * 操作码，只差 b 位）；aaa 低两位非零仍非法（NF 只吃 bit2）。 */
+        {64, "62 F4 FC 08 03 D9", "{evex} add rbx, rcx", false},
+        {64, "62 F4 FC 19 03", "db 0x62, 0xF4, 0xFC, 0x19, 0x03", true},
     /* TC-231 / ADR-0171：REX2 两条，payload 08/09 + 50/58 基操作码。 */
         {64, "D5 08 50", "pushp rax", false},
         {64, "D5 08 53", "pushp rbx", false},

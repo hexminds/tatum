@@ -7703,17 +7703,25 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         rm_idx = f->w ? last : last - 1;
         is4_idx = f->w ? last - 1 : last;
     } else {
-        rm_idx = (f->role == 3) ? last - 1 : last;
+        /* NDS3 与 NDM 都把 ModRM.rm 从「末位」前移一格：前者末位进
+         * vvvv，后者末位进 ModRM.reg（ADR-0175 D1/D2）。 */
+        rm_idx = (f->role == 3 || f->role == 5) ? last - 1 : last;
     }
-    int reg_idx = f->store ? last : 0;
+    /* NDD3（role 4）：vvvv = op0、reg = op1、rm = op2；
+     * NDM  （role 5）：vvvv = op0、rm = op1、reg = op2。 */
+    int reg_idx = f->store            ? last
+                  : f->role == 4      ? 1
+                  : f->role == 5      ? last
+                                      : 0;
 
     int l = form_ll(f, ol, vw);
     int vvvv = f->role == 1 ? ol->ops[1].reg->code
-               : f->role == 2 ? ol->ops[0].reg->code
+               : (f->role == 2 || f->role == 4 || f->role == 5)
+                   ? ol->ops[0].reg->code
                : f->role == 3 ? ol->ops[2].reg->code
                               : 0;
     int reg_field = f->store ? ol->ops[reg_idx].reg->code
-                    : f->ext == 0xFF ? ol->ops[0].reg->code
+                    : f->ext == 0xFF ? ol->ops[reg_idx].reg->code
                                      : f->ext;
 
     const Operand *rm = &ol->ops[rm_idx];
@@ -7780,7 +7788,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         }
         /* vvvv 源必须是向量寄存器。掩码指令是 VEX 编码（k 源走 VEX
          * 路径），EVEX 形式不把掩码寄存器放在 vvvv。 */
-        if (f->role == 1 || f->role == 2 || f->role == 3) {
+        if (f->role >= 1 && f->role <= 5) {
             int vsrc = f->role == 3 ? 2 : (f->role == 1 ? 1 : 0);
             if (ol->ops[vsrc].kind != OP_REG ||
                 (!is_vec_reg_any(&ol->ops[vsrc]) &&
@@ -7796,7 +7804,10 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         /* 目的操作数：/s 存储形式的目的在 ModRM.rm（第一操作数），
          * 其余形式在 ModRM.reg（第一操作数）。{k}/{z} 只允许挂在
          * 目的上。 */
-        int dest_idx = f->store ? rm_idx : reg_idx;
+        int dest_idx = f->store  ? rm_idx
+                       : (f->role == 2 || f->role == 4 || f->role == 5)
+                           ? 0
+                           : reg_idx;
         /* 掩码目的（比较/测试类）：{z} 无意义，与 NASM 一致拒绝。 */
         if (ol->ops[dest_idx].kind == OP_REG &&
             ol->ops[dest_idx].reg->width == 0 &&
@@ -8350,7 +8361,8 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
     if (a->nasm && ol->n >= 2 && ol->n < 4 && ol->ops[0].kind == OP_REG) {
         for (unsigned k = 0; k < d->n_forms; k++) {
             const InsnForm *f = &INSN_FORMS[d->first_form + k];
-            if (f->nops != ol->n + 1 || f->nops < 3 || f->role == 0) {
+            if (f->nops != ol->n + 1 || f->nops < 3 || f->role == 0 ||
+                f->noopt) {
                 continue;
             }
             for (int p = ol->n; p > 1; p--) {

@@ -438,8 +438,12 @@ X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!", "m80", "m", "m16"}
 PP = {"NP": 0, "66": 1, "F3": 2, "F2": 3}
 MAP = {"NONE": 0, "0F": 1, "0F38": 2, "0F3A": 3,
        "M4": 4, "M5": 5, "M6": 6, "M8": 8, "M9": 9, "M10": 10}
-# 0=vvvv 保留、1=NDS(op1)、2=NDD(op0)、3=NDS3(op2，且 rm=op1)
-ROLE = {None: 0, "NDS": 1, "NDD": 2, "NDS3": 3}
+# 0=vvvv 保留、1=NDS(op1)、2=NDD(op0)、3=NDS3(op2，且 rm=op1)、
+# 4=NDD3(vvvv=op0、reg=op1、rm=op2)、5=NDM(vvvv=op0、rm=op1、reg=op2)。
+# 4/5 只用于 APX（map4）的三操作数形式：两者的差别是 ModRM.reg 与
+# ModRM.rm 各自取哪个操作数（ADR-0175 D1）。
+ROLE = {None: 0, "NDS": 1, "NDD": 2, "NDS3": 3, "NDD3": 4, "NDM": 5}
+ROLE_APX_ND = (2, 4, 5)
 
 L_AUTO = 0xFF
 
@@ -625,8 +629,11 @@ ENC_ENTER_RE = re.compile(r"^ENTER\.([0-9A-Fa-f]{2})$")
 # `EVEX.aaa` 的 bit2 可以置 1；低两位仍是掩码位、必须为 0（ADR-0174）。
 # EVEX.b 不再由数据行声明——它是 APX 的 ND（New Data Destination），
 # 由 role == NDD 推导（ADR-0174 D2 更正 ADR-0170 的 B1 恒 1 口径）。
-FLAGS = {"NDS", "NDD", "NDS3", "W", "L0", "L1", "L2", "LIG", "NM", "B64",
-         "NFOK", "SEL"}
+# NOOPT（EVEX 专用）：本形式**不参与** NASM 的可省略操作数规则（ADR-0074
+# D3）。APX 的三操作数 ND 形式按操作数个数选中，若不排除，`add rax, rbx`
+# 会被补成 `add rax, rax, rbx` 并静默发出 APX 字节（ADR-0175 D5）。
+FLAGS = {"NDS", "NDD", "NDS3", "NDD3", "NDM", "W", "L0", "L1", "L2", "LIG",
+         "NM", "B64", "NFOK", "SEL", "NOOPT"}
 # 广播数量标记 BC<N>：把 {1toN} 的 N 作为匹配条件（见 EVEX 分支）。
 BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16, "BC32": 32}
 
@@ -792,7 +799,7 @@ class Form:
                  b32: int = 0, d16: int = 0, n64: int = 0,
                  ia: int = 0, suffix: int = 0, is4: int = 0,
                  ibw: int = 1, r0: int = 0, evexb: int = 0,
-                 nfok: int = 0, sel: int = 0) -> None:
+                 nfok: int = 0, sel: int = 0, noopt: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -827,6 +834,7 @@ class Form:
         self.evexb = evexb
         self.nfok = nfok
         self.sel = sel
+        self.noopt = noopt
         self.op16 = op16
         self.op32 = op32
         self.only64 = only64
@@ -1070,6 +1078,7 @@ def parse() -> list[Form]:
         evexb = 0
         nfok = 0
         sel = 0
+        noopt = 0
         imm = 0
         suffix = 0
         is4 = 0
@@ -1094,8 +1103,11 @@ def parse() -> list[Form]:
                 fail(lineno, "duplicate encoding flag in '%s'" % enc)
             if is_xop and "B64" in flags:
                 fail(lineno, "B64 is only valid for VEX forms")
-            if "NDS" in flags and "NDD" in flags:
-                fail(lineno, "NDS and NDD are mutually exclusive")
+            role_flags = [x for x in ("NDS", "NDD", "NDS3", "NDD3", "NDM")
+                          if x in flags]
+            if len(role_flags) > 1:
+                fail(lineno, "%s are mutually exclusive"
+                     % " and ".join(role_flags))
             is4 = 1 if (is_xop and "IS4" in flags) else 0
             if is4 and "NDS" not in flags:
                 fail(lineno, "IS4 requires NDS")
@@ -1142,8 +1154,11 @@ def parse() -> list[Form]:
                         fail(lineno, "unknown encoding flag '%s'" % flag)
                 if len(flags) != len(set(flags)):
                     fail(lineno, "duplicate encoding flag in '%s'" % enc)
-                if "NDS" in flags and "NDD" in flags:
-                    fail(lineno, "NDS and NDD are mutually exclusive")
+                role_flags = [x for x in ("NDS", "NDD", "NDS3", "NDD3",
+                                          "NDM") if x in flags]
+                if len(role_flags) > 1:
+                    fail(lineno, "%s are mutually exclusive"
+                         % " and ".join(role_flags))
                 if sum(1 for f in ("L0", "L1", "L2", "LIG") if f in flags) > 1:
                     fail(lineno, "L0/L1/L2/LIG are mutually exclusive")
                 if len(set(flags) & set(BCST_FLAGS)) > 1:
@@ -1171,6 +1186,7 @@ def parse() -> list[Form]:
                 nomask = 1 if "NM" in flags else 0
                 nfok = 1 if "NFOK" in flags else 0
                 sel = 1 if "SEL" in flags else 0
+                noopt = 1 if "NOOPT" in flags else 0
                 er = 1 if "ER" in flags else 0
                 sae = 1 if "SAE" in flags else 0
             else:
@@ -1405,7 +1421,9 @@ def parse() -> list[Form]:
 
         role = ROLE["NDS3"] if "NDS3" in flags else (
             ROLE["NDS"] if "NDS" in flags else (
-                ROLE["NDD"] if "NDD" in flags else 0))
+                ROLE["NDD"] if "NDD" in flags else (
+                    ROLE["NDD3"] if "NDD3" in flags else (
+                        ROLE["NDM"] if "NDM" in flags else 0))))
 
         # 角色约定：
         #   /r 时 ModRM.reg = 第一操作数；/s（存储形式）时 ModRM.reg =
@@ -1575,6 +1593,38 @@ def parse() -> list[Form]:
                 if ops[2] not in REG_TYPES:
                     fail(lineno, "NDS3 requires the third operand to be a "
                          "register type (VEX.vvvv)")
+            # NDD3 / NDM（APX 三操作数 ND，ADR-0175 D1/D7）：
+            #   NDD3：vvvv=op0、ModRM.reg=op1、ModRM.rm=op2（`add r,r,r/m`）
+            #   NDM ：vvvv=op0、ModRM.rm=op1、ModRM.reg=op2（`add r,m,r`）
+            # 两者都要求 op0 进 vvvv 是寄存器，且目的恒为 op0，因此 /s
+            # （目的在 rm）与立即数（末位不是 r/m）都不适用。
+            if role in (ROLE["NDD3"], ROLE["NDM"]):
+                if len(ops) != 3 or store or ib:
+                    fail(lineno, "NDD3/NDM require exactly three operands "
+                         "without /s or +ib")
+                if role == ROLE["NDD3"]:
+                    need_reg, need_rm = 1, 2
+                else:
+                    need_reg, need_rm = 2, 1
+                if ops[need_reg] not in REG_TYPES:
+                    fail(lineno, "ModRM.reg operand (operand %d) must be a "
+                         "register type" % (need_reg + 1))
+                if ops[need_rm] not in RM_TYPES:
+                    fail(lineno, "ModRM.rm operand (operand %d) must be "
+                         "memory- or register-capable" % (need_rm + 1))
+                if ops[0] not in REG_TYPES:
+                    fail(lineno, "the NDD3/NDM destination (VEX.vvvv) must "
+                         "be a register type")
+                if map_ != MAP["M4"]:
+                    fail(lineno, "NDD3/NDM are APX-only (map M4)")
+
+            # 可省略操作数（ADR-0074 D3）按「nops == n + 1 且 role != 0」
+            # 触发，APX 的三操作数形式一旦存在，`add rax, rbx` 就会被补成
+            # `add rax, rax, rbx` 并静默发出 APX 字节。这些行必须标 NOOPT
+            # （ADR-0175 D5）；漏标即报错，不留静默失效面。
+            if (kind == 6 and map_ == MAP["M4"] and role != 0 and
+                    len(ops) >= 3 and "NOOPT" not in flags):
+                fail(lineno, "APX three-operand forms require the NOOPT flag")
             # IS4：第四寄存器在 imm8[7:4]，rm 与 imm4 的位置由 W 决定。
             #   W=0：op2 进 ModRM.rm、op3 进 imm8[7:4]；
             #   W=1：op3 进 ModRM.rm、op2 进 imm8[7:4]。
@@ -1634,9 +1684,9 @@ def parse() -> list[Form]:
                           # ADR-0170 的「B1 恒 1」口径）。
                           # EVEX.b == 1 只是 APX（map4）的 ND；AVX-512 的
                           # NDD 组形式（vprold 一类 imm8 计数移位）b 仍为 0。
-                          evexb=1 if (kind == 6 and role == ROLE["NDD"] and
+                          evexb=1 if (kind == 6 and role in ROLE_APX_ND and
                                      map_ == MAP["M4"]) else 0,
-                          nfok=nfok, sel=sel))
+                          nfok=nfok, sel=sel, noopt=noopt))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1784,6 +1834,9 @@ typedef struct {
     unsigned char sel;    /* kind=6：只能由 `{evex}`/`{nf}` 选中——
                            * 与同名传统形式同签名时，隐式匹配必须让给
                            * 传统行（ADR-0174 D5） */
+    unsigned char noopt;  /* kind=6：不参与 NASM 的可省略操作数规则——
+                           * APX 三操作数形式必须标，否则 `add rax, rbx`
+                           * 会被补成三操作数（ADR-0175 D5） */
     unsigned char suffix; /* kind=10：3DNow! 的指令后缀字节（`0F 0F /r`
                            * 之后的 imm8，决定是 pfadd 还是 pfmul） */
     unsigned char is4;    /* kind=11：XOP /is4 形式。非 0 时尾随 imm8 的
@@ -1871,6 +1924,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
         evexb_init = ".evexb = 1, " if f.evexb else ""
         nfok_init = ".nfok = 1, " if f.nfok else ""
         sel_init = ".sel = 1, " if f.sel else ""
+        noopt_init = ".noopt = 1, " if f.noopt else ""
         # C99 designated initializers：字段按名字绑定，新增/删除字段不会
         # 造成静默错位（2026-11-10 的 Form 构造错位事故即由位置绑定引起）。
         lines.append("    { .nops = %d, .ops = {%s}, .pp = %d, .map = %d, "
@@ -1906,7 +1960,8 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                         f.is4,
                         f.r0,
                         imm_short_flag(f, forms, mn_groups[f.mn]),
-                        accs[fidx], evexb_init + nfok_init + sel_init, feat_expr(f.feat), f.mn))
+                        accs[fidx], evexb_init + nfok_init + sel_init +
+                        noopt_init, feat_expr(f.feat), f.mn))
     lines.append("};\n\n")
 
     # INSN_DEFS 按助记符（忽略大小写）排序，供二分查找；first_form 仍

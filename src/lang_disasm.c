@@ -1763,18 +1763,25 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
 
     /* 操作数位置先定下来（只看形式），因为 VSIB 与元组要在解 ModRM
      * **之前**告诉解码器。 */
+    /* 位置与编码器同表（ADR-0175 D2/D6）：
+     *   role 4（NDD3）：vvvv=op0、reg=op1、rm=op2
+     *   role 5（NDM ）：vvvv=op0、rm=op1、reg=op2
+     * NDS3 与 NDM 都把 ModRM.rm 从末位前移一格。 */
     int reg_idx = -1;
     int rm_idx;
     if (f->store) {
         reg_idx = last;
         rm_idx = 0;
     } else if (f->ext != 0xFF) {
-        rm_idx = (f->role == 3) ? last - 1 : last;
+        rm_idx = (f->role == 3 || f->role == 5) ? last - 1 : last;
     } else {
-        reg_idx = 0;
-        rm_idx = (f->role == 3) ? last - 1 : last;
+        reg_idx = (f->role == 4) ? 1 : (f->role == 5 ? last : 0);
+        rm_idx = (f->role == 3 || f->role == 5) ? last - 1 : last;
     }
-    int vvvv_idx = (f->role == 1) ? 1 : (f->role == 2 ? 0 : (f->role == 3 ? 2 : -1));
+    int vvvv_idx = (f->role == 1) ? 1
+                   : (f->role == 2 || f->role == 4 || f->role == 5) ? 0
+                   : (f->role == 3) ? 2
+                                    : -1;
     if (rm_idx < 0 || rm_idx > last || reg_idx > last) {
         return false;
     }
@@ -1797,7 +1804,10 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         return false;
     }
     bool rm_mem = c->mem;
-    bool bcst = c->evex_b && rm_mem;
+    /* ND 形式（APX，f->evexb）的 b 位是「新数据目的」而不是广播：
+     * `add rax, [rbx], rcx`（`62 f4 fc 18 01 0b`）的 b=1 且 rm 是内存，
+     * 按广播判会要求 `m64` 带 BC 标记而整条退成 db（ADR-0175 D6）。 */
+    bool bcst = c->evex_b && rm_mem && !f->evexb;
     bool rnd = c->evex_b && !rm_mem && !f->evexb;
 
     if (!form_rm_ok(f, rm_idx, rm_mem)) {
@@ -1835,7 +1845,9 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
 
     /* 目的操作数：`/s` 在 rm；否则 reg 位；NDD 在 vvvv；role 0 + 固定组号
      * （`vgatherpf0dps vsibz` 这类单操作数形式）就是 rm 自己。 */
-    int dest_idx = f->store          ? rm_idx
+    int dest_idx = f->store ? rm_idx
+                   : (f->role == 2 || f->role == 4 || f->role == 5)
+                       ? vvvv_idx
                    : (reg_idx >= 0)  ? reg_idx
                    : (vvvv_idx >= 0) ? vvvv_idx
                                      : rm_idx;

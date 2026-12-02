@@ -1988,6 +1988,14 @@ add         m8,gpr8             EVEX.LIG.NFOK.SEL.NM.NP.M4:00/s       apx
 add         m16,gpr16           EVEX.LIG.NFOK.SEL.NM.66.M4:01/s       apx
 add         m32,gpr32           EVEX.LIG.NFOK.SEL.NM.NP.M4:01/s       apx
 add         m64,gpr64           EVEX.LIG.NFOK.SEL.NM.W.NP.M4:01/s     apx
+add         gpr8,r8,r8/m8      EVEX.LIG.NDD3.NFOK.NOOPT.NM.NP.M4:02/r    apx
+add         gpr16,r16,r16/m16  EVEX.LIG.NDD3.NFOK.NOOPT.NM.66.M4:03/r    apx
+add         gpr32,r32,r32/m32  EVEX.LIG.NDD3.NFOK.NOOPT.NM.NP.M4:03/r    apx
+add         gpr64,r64,r64/m64  EVEX.LIG.NDD3.NFOK.NOOPT.NM.W.NP.M4:03/r  apx
+add         gpr8,m8,r8         EVEX.LIG.NDM.NFOK.NOOPT.NM.NP.M4:00/r     apx
+add         gpr16,m16,r16      EVEX.LIG.NDM.NFOK.NOOPT.NM.66.M4:01/r     apx
+add         gpr32,m32,r32      EVEX.LIG.NDM.NFOK.NOOPT.NM.NP.M4:01/r     apx
+add         gpr64,m64,r64      EVEX.LIG.NDM.NFOK.NOOPT.NM.W.NP.M4:01/r   apx
 
 $group arith {or:08, adc:10, sbb:18, and:20, sub:28, xor:30, cmp:38}
 # 累加器立即数短形式（G3）：04/05+…+3C/3D 比 80/81 的 ModRM 形式少

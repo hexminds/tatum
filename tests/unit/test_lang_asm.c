@@ -20958,9 +20958,64 @@ static void run_tests(void) {
         asm_fail("lea {evex} rax, rbx\n");
         asm_fail("db {evex} 1\n");
         asm_fail("add {evex} ax, ebx\n");
-        asm_fail("add {nf} rax, rbx, rcx\n");
-        asm_fail("add {evex} rax, rbx, rcx\n");
+        /* 三操作数的 `{nf}`/`{evex}` 组合自 TC-236 起成立，负例移到那里。 */
         asm_fail("bits 32\nadd {evex} eax, ebx\n");
+    }
+
+    /* ---------------- TC-236 / ADR-0175：APX 三操作数 ND ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（temp/probe_apx_nd.py）。P2 = 0x18 → ND=1、
+         * aaa = 000；`{nf}` 版 P2 = 0x1c（只多 bit2）。位置：vvvv = op0，
+         * NDD3 时 reg = op1、rm = op2；NDM 时 rm = op1、reg = op2。 */
+        const unsigned char nd64[]      = {0x62, 0xF4, 0xFC, 0x18, 0x03, 0xD9};
+        const unsigned char nd64_nf[]   = {0x62, 0xF4, 0xFC, 0x1C, 0x03, 0xD9};
+        const unsigned char nd32[]      = {0x62, 0xF4, 0x7C, 0x18, 0x03, 0xD9};
+        const unsigned char nd16[]      = {0x62, 0xF4, 0x7D, 0x18, 0x03, 0xD9};
+        const unsigned char nd8[]       = {0x62, 0xF4, 0x7C, 0x18, 0x02, 0xD9};
+        const unsigned char nd8_nf[]    = {0x62, 0xF4, 0x7C, 0x1C, 0x02, 0xD9};
+        const unsigned char nd_ld[]     = {0x62, 0xF4, 0xFC, 0x18, 0x03, 0x19};
+        const unsigned char nd_disp[]   = {0x62, 0xF4, 0xFC, 0x18, 0x03, 0x59,
+                                           0x08};
+        const unsigned char nd_mem[]    = {0x62, 0xF4, 0xFC, 0x18, 0x01, 0x0B};
+        const unsigned char nd_mem_nf[] = {0x62, 0xF4, 0xFC, 0x1C, 0x01, 0x0B};
+        const unsigned char nd_mem8[]   = {0x62, 0xF4, 0x7C, 0x18, 0x00, 0x0B};
+        const unsigned char add_leg[]   = {0x48, 0x01, 0xD8};
+
+        asm_ok("add rax, rbx, rcx\n", nd64, sizeof nd64);
+        asm_ok("add {evex} rax, rbx, rcx\n", nd64, sizeof nd64);
+        asm_ok("add {nf} rax, rbx, rcx\n", nd64_nf, sizeof nd64_nf);
+        asm_ok("add eax, ebx, ecx\n", nd32, sizeof nd32);
+        asm_ok("add ax, bx, cx\n", nd16, sizeof nd16);
+        asm_ok("add al, bl, cl\n", nd8, sizeof nd8);
+        asm_ok("add {nf} al, bl, cl\n", nd8_nf, sizeof nd8_nf);
+        asm_ok("add rax, rbx, [rcx]\n", nd_ld, sizeof nd_ld);
+        asm_ok("add rax, rbx, [rcx+8]\n", nd_disp, sizeof nd_disp);
+        asm_ok("add rax, rbx, qword [rcx+8]\n", nd_disp, sizeof nd_disp);
+        asm_ok("add rax, [rbx], rcx\n", nd_mem, sizeof nd_mem);
+        asm_ok("add rax, qword [rbx], rcx\n", nd_mem, sizeof nd_mem);
+        asm_ok("add {nf} rax, [rbx], rcx\n", nd_mem_nf, sizeof nd_mem_nf);
+        asm_ok("add al, [rbx], cl\n", nd_mem8, sizeof nd_mem8);
+
+        /* NOOPT 守卫（ADR-0175 D5）：三操作数形式存在之后，两操作数的
+         * `add rax, rbx` 仍必须走传统编码。nasm 方言尤其要守——那里的
+         * 「可省略操作数」规则会把两操作数补成三个、静默发 APX 字节。 */
+        asm_ok("add rax, rbx\n", add_leg, sizeof add_leg);
+        {
+            LangAsmOptions nopt;
+            memset(&nopt, 0, sizeof nopt);
+            nopt.nasm = 1;
+            asm_ok_opt("add rax, rbx\n", &nopt, add_leg, sizeof add_leg);
+            asm_ok_opt("add rax, rbx, rcx\n", &nopt, nd64, sizeof nd64);
+        }
+
+        /* 负例：目的恒为寄存器；三操作数宽度必须同档；立即数形状归下一批。 */
+        asm_fail("add [rax], rbx, rcx\n");
+        asm_fail("add rax, rbx, ecx\n");
+        asm_fail("add rax, ebx, rcx\n");
+        asm_fail("add rax, rbx, rcx, rdx\n");
+        asm_fail("add rax, rbx, 1\n");
+        asm_fail("add rax, [rbx], 1\n");
+        asm_fail("bits 32\nadd eax, ebx, ecx\n");
     }
 
     /* ---------------- TC-231 / ADR-0171：APX REX2 pushp/popp 两条 ---------------- */

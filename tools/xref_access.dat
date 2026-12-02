@@ -27,7 +27,8 @@
 
 adc                  x r
 adcx                 - r
-add                  x r
+add:2                x r
+add:3                x r r
 addpd                - r
 addps                - r
 addsd                - r

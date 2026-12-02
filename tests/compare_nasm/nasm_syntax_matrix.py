@@ -1608,6 +1608,24 @@ CASES = [
     ('tc235-nf-push2', 'bits 64\npush2 {nf} rax, rbx\n'),
     ('tc235-evex-lea', 'bits 64\nlea {evex} rax, rbx\n'),
     ('tc235-evex-bits32', 'bits 32\nadd {evex} eax, ebx\n'),
+    # TC-236 / ADR-0175：APX 三操作数 ND 按个数自选（vvvv=op0，reg/rm 由
+    # role 决定）；两操作数的 `add rax, rbx` 必须仍走传统行（NOOPT 守卫）。
+    ('tc236-nd-rrr-64', 'bits 64\nadd rax, rbx, rcx\n'),
+    ('tc236-nd-rrr-32', 'bits 64\nadd eax, ebx, ecx\n'),
+    ('tc236-nd-rrr-16', 'bits 64\nadd ax, bx, cx\n'),
+    ('tc236-nd-rrr-8', 'bits 64\nadd al, bl, cl\n'),
+    ('tc236-nd-load', 'bits 64\nadd rax, rbx, [rcx]\n'),
+    ('tc236-nd-load-disp', 'bits 64\nadd rax, rbx, [rcx+8]\n'),
+    ('tc236-nd-mem-op1', 'bits 64\nadd rax, [rbx], rcx\n'),
+    ('tc236-nd-mem-op1-8', 'bits 64\nadd al, [rbx], cl\n'),
+    ('tc236-nd-nf', 'bits 64\nadd {nf} rax, rbx, rcx\n'),
+    ('tc236-nd-nf-mem', 'bits 64\nadd {nf} rax, [rbx], rcx\n'),
+    ('tc236-nd-two-op-guard', 'bits 64\nadd rax, rbx\n'),
+    # 负例：目的必须是寄存器；三操作数宽度必须同档；第四个操作数不存在。
+    ('tc236-nd-mem-dest', 'bits 64\nadd [rax], rbx, rcx\n'),
+    ('tc236-nd-width-mix', 'bits 64\nadd rax, rbx, ecx\n'),
+    ('tc236-nd-width-mix2', 'bits 64\nadd rax, ebx, rcx\n'),
+    ('tc236-nd-arity', 'bits 64\nadd rax, rbx, rcx, rdx\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -1625,6 +1643,12 @@ EXPECT = {
     'tc235-nf-push2': 'gap:AS265（有意偏离：NASM 静默忽略 push2 的 {nf}）',
     'tc235-evex-lea': 'nasm_err',
     'tc235-evex-bits32': 'nasm_err',
+    # TC-236 / ADR-0175：三操作数 ND 的四个负例 NASM 也全拒（目的非寄存器、
+    # 宽度混档、操作数过多），两侧都报错，登记 nasm_err 而非 gap。
+    'tc236-nd-mem-dest': 'nasm_err',
+    'tc236-nd-width-mix': 'nasm_err',
+    'tc236-nd-width-mix2': 'nasm_err',
+    'tc236-nd-arity': 'nasm_err',
     # TC-189 / ADR-0133：NASM 3.02 对 AVX512-FP16 标量与 16 位广播使用
     # 4 字节元组刻度（SDM 为 2），disp8 压缩结果不同，见 BUG-039。
     'avx10-vaddph-bcst-disp2':
