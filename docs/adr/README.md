@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.111
+version: 1.112
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -231,6 +231,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0180](0180-apx-rex2-mov-jmp-call.md) | P21 批次七：`mov`/`jmp`/`call` 的 REX2 扩面（TC-242，**2026-12-02 起草**）：`mov` 12 条传统 GPR 行与 `jmp`/`call` 的 `rm64` 加 `R2OK`；编码器补 elf64 `mov r64, sym` 的 REX2 前缀；反汇编补 `/o` 的 payload.B4 与 `idz` 零扩展解码；形式数不变 3853 | Accepted | `tools/insns.dat` / `src/lang_asm.c` / `src/lang_disasm.c` / 生成表 / `tests/` / `docs/` |
 | [ADR-0181](0181-apx-rex2-push-pop.md) | P21 批次八：传统 `push`/`pop` 的 REX2 扩面（TC-243，**2026-12-02 起草**）：8 条传统行（gpr16/gpr64、m16/m64）加 `R2OK`；传统 W=0 与 `pushp`/`popp`（W=1）以 payload bit3 分界；预期零 C 改动；形式数不变 3853 | Accepted | `tools/insns.dat` / 生成表 / `tests/` / `docs/` |
 | [ADR-0182](0182-apx-rex2-0f-map-families.md) | P21 批次九：REX2 的 M0=1 0F 映射与同族行扩面（TC-244，**2026-12-02 起草**）：`test`/`imul`/`mul`/`div`/`idiv` 16 行与 `mov cr/dr` 的 4 条 gpr64 行加 `R2OK`；反汇编接受 M0=1；编码器零改动、生成器放开 `R2OK` 的 map0 限制；2 操作数 `imul` 择短差异登记 diff；`r2ok` 110→130，形式数不变 3853 | Accepted | `tools/insns.dat` / `tools/gen_insn_tables.py` / `src/lang_disasm.c` / 生成表 / `tests/` / `docs/` |
+| [ADR-0183](0183-apx-rex2-unary-shift.md) | P21 批次十：传统一元与移位指令的 REX2 扩面（TC-245，**2026-12-02 起草**）：`inc`/`dec`/`neg`/`not` 的 `FE`/`FF`/`F6`/`F7` 共 8 行 + `shl`/`sal`/`shr`/`sar`/`rol`/`ror`/`rcl`/`rcr` 的 `D0`–`D3`/`C0`/`C1` 共 48 行加 `R2OK`；纯数据行，编码器与反汇编零改动；`r2ok` 130→**186**，形式数不变 3853 | Accepted | `tools/insns.dat` / 生成表 / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

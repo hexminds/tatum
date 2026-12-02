@@ -2145,22 +2145,22 @@ $incdec gpr16  GPR.N64.NONE:{p*8+64}/o -
 # 32 位形式（ADR-0020）：64 位模式里 `40` 是 REX 前缀字节、不是 `inc`，
 # 故用 N64。bits 16 下 `inc eax` = `66 40`。
 $incdec gpr32  GPR.N64.NONE:{p*8+64}/o i386
-$incdec gprm8  GPR.NONE:FE/{p:X} -
-$incdec gprmW  GPR.NONE:FF/{p:X} -
+$incdec gprm8  GPR.R2OK.NONE:FE/{p:X} -
+$incdec gprmW  GPR.R2OK.NONE:FF/{p:X} -
 $incdec r8/m8!   EVEX.LIG.NFOK.SEL.NM.NP.M4:FE/{p:X}     apx
 $incdec r16/m16! EVEX.LIG.NFOK.SEL.NM.66.M4:FF/{p:X}     apx
 $incdec r32/m32! EVEX.LIG.NFOK.SEL.NM.NP.M4:FF/{p:X}     apx
 $incdec r64/m64! EVEX.LIG.NFOK.SEL.NM.W.NP.M4:FF/{p:X}   apx
 
 # neg 写标志（NFOK），not 不写标志（无 NFOK；not {nf} 报 AS265）。
-neg gprm8  GPR.NONE:F6/3 -
-neg gprmW  GPR.NONE:F7/3 -
+neg gprm8  GPR.R2OK.NONE:F6/3 -
+neg gprmW  GPR.R2OK.NONE:F7/3 -
 neg r8/m8!   EVEX.LIG.NFOK.SEL.NM.NP.M4:F6/3        apx
 neg r16/m16! EVEX.LIG.NFOK.SEL.NM.66.M4:F7/3        apx
 neg r32/m32! EVEX.LIG.NFOK.SEL.NM.NP.M4:F7/3        apx
 neg r64/m64! EVEX.LIG.NFOK.SEL.NM.W.NP.M4:F7/3      apx
-not gprm8  GPR.NONE:F6/2 -
-not gprmW  GPR.NONE:F7/2 -
+not gprm8  GPR.R2OK.NONE:F6/2 -
+not gprmW  GPR.R2OK.NONE:F7/2 -
 not r8/m8!   EVEX.LIG.SEL.NM.NP.M4:F6/2             apx
 not r16/m16! EVEX.LIG.SEL.NM.66.M4:F7/2             apx
 not r32/m32! EVEX.LIG.SEL.NM.NP.M4:F7/2             apx
@@ -2185,12 +2185,12 @@ $group shift4 {shl:4, shr:5, sar:7}
 # D0/D1 的隐式 1 形式三模式都可用（ADR-0025 D1：原带 B16，非 16 位
 # 模式被迫退回 C0/C1 的 imm8 形式，每例多 1 字节）；D1 的操作数宽度
 # 随模式，0x66 与 REX.W 由既有判据发。
-$shift4 gprm8,cl   GPR.NONE:D2/{p:X}     -
-$shift4 gprmW,cl   GPR.NONE:D3/{p:X}     -
-$shift4 gprm8,imm  GPR.NONE:D0/{p:X}+n1 -
-$shift4 gprmW,imm  GPR.NONE:D1/{p:X}+n1 -
-$shift4 gprm8,imm  GPR.NONE:C0/{p:X}+ibu i80186
-$shift4 gprmW,imm  GPR.NONE:C1/{p:X}+ibu i80186
+$shift4 gprm8,cl   GPR.R2OK.NONE:D2/{p:X}     -
+$shift4 gprmW,cl   GPR.R2OK.NONE:D3/{p:X}     -
+$shift4 gprm8,imm  GPR.R2OK.NONE:D0/{p:X}+n1 -
+$shift4 gprmW,imm  GPR.R2OK.NONE:D1/{p:X}+n1 -
+$shift4 gprm8,imm  GPR.R2OK.NONE:C0/{p:X}+ibu i80186
+$shift4 gprmW,imm  GPR.R2OK.NONE:C1/{p:X}+ibu i80186
 $shift4 r8/m8!,cl       EVEX.LIG.NFOK.SEL.NM.NP.M4:D2/{p:X}        apx
 $shift4 r16/m16!,cl     EVEX.LIG.NFOK.SEL.NM.66.M4:D3/{p:X}        apx
 $shift4 r32/m32!,cl     EVEX.LIG.NFOK.SEL.NM.NP.M4:D3/{p:X}        apx
@@ -2208,12 +2208,12 @@ $shift4 r64/m64!,imm    EVEX.LIG.NFOK.SEL.NM.W.NP.M4:C1/{p:X}+ibu  apx
 # 定义），故独立成行。行序与 shift4 模板一致：cl → 隐式 1 → imm8，
 # 且 C0/C1 行的 i80186 门控须与 shl 保持同步——只在 shl 侧加 n1 而
 # 忘掉 sal，会让两者在 cpu 8086 下行为不一致。
-sal         gprm8,cl   GPR.NONE:D2/4           -
-sal         gprmW,cl   GPR.NONE:D3/4           -
-sal         gprm8,imm  GPR.NONE:D0/4+n1        -
-sal         gprmW,imm  GPR.NONE:D1/4+n1        -
-sal         gprm8,imm  GPR.NONE:C0/4+ibu       i80186
-sal         gprmW,imm  GPR.NONE:C1/4+ibu       i80186
+sal         gprm8,cl   GPR.R2OK.NONE:D2/4           -
+sal         gprmW,cl   GPR.R2OK.NONE:D3/4           -
+sal         gprm8,imm  GPR.R2OK.NONE:D0/4+n1        -
+sal         gprmW,imm  GPR.R2OK.NONE:D1/4+n1        -
+sal         gprm8,imm  GPR.R2OK.NONE:C0/4+ibu       i80186
+sal         gprmW,imm  GPR.R2OK.NONE:C1/4+ibu       i80186
 sal r8/m8!,cl       EVEX.LIG.NFOK.SEL.NM.NP.M4:D2/4        apx
 sal r16/m16!,cl     EVEX.LIG.NFOK.SEL.NM.66.M4:D3/4        apx
 sal r32/m32!,cl     EVEX.LIG.NFOK.SEL.NM.NP.M4:D3/4        apx
@@ -2228,12 +2228,12 @@ sal r32/m32!,imm    EVEX.LIG.NFOK.SEL.NM.NP.M4:C1/4+ibu    apx
 sal r64/m64!,imm    EVEX.LIG.NFOK.SEL.NM.W.NP.M4:C1/4+ibu  apx
 
 $group rot {rol:0, ror:1, rcl:2, rcr:3}
-$rot gprm8,cl   GPR.NONE:D2/{p:X}     -
-$rot gprmW,cl   GPR.NONE:D3/{p:X}     -
-$rot gprm8,imm  GPR.NONE:D0/{p:X}+n1 -
-$rot gprmW,imm  GPR.NONE:D1/{p:X}+n1 -
-$rot gprm8,imm  GPR.NONE:C0/{p:X}+ibu i80186
-$rot gprmW,imm  GPR.NONE:C1/{p:X}+ibu i80186
+$rot gprm8,cl   GPR.R2OK.NONE:D2/{p:X}     -
+$rot gprmW,cl   GPR.R2OK.NONE:D3/{p:X}     -
+$rot gprm8,imm  GPR.R2OK.NONE:D0/{p:X}+n1 -
+$rot gprmW,imm  GPR.R2OK.NONE:D1/{p:X}+n1 -
+$rot gprm8,imm  GPR.R2OK.NONE:C0/{p:X}+ibu i80186
+$rot gprmW,imm  GPR.R2OK.NONE:C1/{p:X}+ibu i80186
 $rot r8/m8!,cl       EVEX.LIG.NFOK.SEL.NM.NP.M4:D2/{p:X}        apx
 $rot r16/m16!,cl     EVEX.LIG.NFOK.SEL.NM.66.M4:D3/{p:X}        apx
 $rot r32/m32!,cl     EVEX.LIG.NFOK.SEL.NM.NP.M4:D3/{p:X}        apx

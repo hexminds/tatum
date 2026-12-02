@@ -21575,6 +21575,116 @@ static void run_tests(void) {
                      "requires APX, which is not enabled");
     }
 
+    /* ---------------- TC-245 / ADR-0183：传统一元与移位的 REX2 扩面 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（ADR-0183 §2）：inc/dec/neg/not 与八条移位的
+         * 56 条传统行加 R2OK。W 由宽度决定，0x66 仍在 D5 之前，隐式 1 的
+         * D0/D1 择优不变。 */
+        const unsigned char inc_rax[]   = {0xD5, 0x08, 0xFF, 0xC0};
+        const unsigned char inc_ax[]    = {0x66, 0xD5, 0x00, 0xFF, 0xC0};
+        const unsigned char inc_al[]    = {0xD5, 0x00, 0xFE, 0xC0};
+        const unsigned char inc_mem[]   = {0xD5, 0x08, 0xFF, 0x00};
+        const unsigned char inc_r16[]   = {0xD5, 0x18, 0xFF, 0xC0};
+        const unsigned char dec_eax[]   = {0xD5, 0x00, 0xFF, 0xC8};
+        const unsigned char dec_al[]    = {0xD5, 0x00, 0xFE, 0xC8};
+        const unsigned char dec_r16[]   = {0xD5, 0x18, 0xFF, 0xC8};
+        const unsigned char neg_rax[]   = {0xD5, 0x08, 0xF7, 0xD8};
+        const unsigned char neg_ax[]    = {0x66, 0xD5, 0x00, 0xF7, 0xD8};
+        const unsigned char neg_al[]    = {0xD5, 0x00, 0xF6, 0xD8};
+        const unsigned char neg_r16[]   = {0xD5, 0x18, 0xF7, 0xD8};
+        const unsigned char not_rax[]   = {0xD5, 0x08, 0xF7, 0xD0};
+        const unsigned char not_ax[]    = {0x66, 0xD5, 0x00, 0xF7, 0xD0};
+        const unsigned char not_al[]    = {0xD5, 0x00, 0xF6, 0xD0};
+        const unsigned char not_r16[]   = {0xD5, 0x18, 0xF7, 0xD0};
+        const unsigned char shl_cl[]    = {0xD5, 0x08, 0xD3, 0xE0};
+        const unsigned char shl_one[]   = {0xD5, 0x08, 0xD1, 0xE0};
+        const unsigned char shl_two[]   = {0xD5, 0x08, 0xC1, 0xE0, 0x02};
+        const unsigned char shl_al1[]   = {0xD5, 0x00, 0xD0, 0xE0};
+        const unsigned char shl_mem[]   = {0xD5, 0x08, 0xC1, 0x20, 0x02};
+        const unsigned char shr_mem[]   = {0x66, 0xD5, 0x00, 0xD1, 0x28};
+        const unsigned char sar_mem[]   = {0xD5, 0x00, 0xD3, 0x38};
+        const unsigned char shl_r16_cl[] = {0xD5, 0x18, 0xD3, 0xE0};
+        const unsigned char shl_r16_one[] = {0xD5, 0x18, 0xD1, 0xE0};
+        const unsigned char shr_r16_imm[] = {0xD5, 0x18, 0xC1, 0xE8, 0x03};
+        const unsigned char sar_r16_cl[] = {0xD5, 0x18, 0xD3, 0xF8};
+        const unsigned char sal_r16_imm[] = {0xD5, 0x18, 0xC1, 0xE0, 0x02};
+        const unsigned char rol_eax[]   = {0xD5, 0x00, 0xC1, 0xC0, 0x02};
+        const unsigned char ror_al[]    = {0xD5, 0x00, 0xC0, 0xC8, 0x03};
+        const unsigned char rol_r16_one[] = {0xD5, 0x18, 0xD1, 0xC0};
+        const unsigned char ror_r16_cl[] = {0xD5, 0x18, 0xD3, 0xC8};
+        const unsigned char rcl_rax[]   = {0xD5, 0x08, 0xD1, 0xD0};
+        const unsigned char rcr_ax[]    = {0x66, 0xD5, 0x00, 0xD3, 0xD8};
+        const unsigned char rcl_r16_imm[] = {0xD5, 0x18, 0xC1, 0xD0, 0x03};
+        const unsigned char rcr_r16_cl[] = {0xD5, 0x18, 0xD3, 0xD8};
+        const unsigned char rcl_mem[]   = {0xD5, 0x08, 0xD1, 0x50, 0x08};
+        const unsigned char inc_rsp[]   = {0xD5, 0x00, 0xFE, 0x04, 0x24};
+        const unsigned char dec_r12[]   = {0x66, 0xD5, 0x01, 0xFF, 0x0C, 0x24};
+
+        asm_ok("{rex2} inc rax\n", inc_rax, sizeof inc_rax);
+        asm_ok("{rex2} inc ax\n", inc_ax, sizeof inc_ax);
+        asm_ok("{rex2} inc al\n", inc_al, sizeof inc_al);
+        asm_ok("{rex2} inc qword [rax]\n", inc_mem, sizeof inc_mem);
+        asm_ok("inc r16\n", inc_r16, sizeof inc_r16);
+        asm_ok("{rex2} dec eax\n", dec_eax, sizeof dec_eax);
+        asm_ok("{rex2} dec al\n", dec_al, sizeof dec_al);
+        asm_ok("dec r16\n", dec_r16, sizeof dec_r16);
+        asm_ok("{rex2} neg rax\n", neg_rax, sizeof neg_rax);
+        asm_ok("{rex2} neg ax\n", neg_ax, sizeof neg_ax);
+        asm_ok("{rex2} neg al\n", neg_al, sizeof neg_al);
+        asm_ok("neg r16\n", neg_r16, sizeof neg_r16);
+        asm_ok("{rex2} not rax\n", not_rax, sizeof not_rax);
+        asm_ok("{rex2} not ax\n", not_ax, sizeof not_ax);
+        asm_ok("{rex2} not al\n", not_al, sizeof not_al);
+        asm_ok("not r16\n", not_r16, sizeof not_r16);
+        asm_ok("{rex2} shl rax, cl\n", shl_cl, sizeof shl_cl);
+        asm_ok("{rex2} shl rax, 1\n", shl_one, sizeof shl_one);
+        asm_ok("{rex2} shl rax, 2\n", shl_two, sizeof shl_two);
+        asm_ok("{rex2} shl al, 1\n", shl_al1, sizeof shl_al1);
+        asm_ok("{rex2} shl qword [rax], 2\n", shl_mem, sizeof shl_mem);
+        asm_ok("{rex2} shr word [rax], 1\n", shr_mem, sizeof shr_mem);
+        asm_ok("{rex2} sar dword [rax], cl\n", sar_mem, sizeof sar_mem);
+        asm_ok("shl r16, cl\n", shl_r16_cl, sizeof shl_r16_cl);
+        asm_ok("shl r16, 1\n", shl_r16_one, sizeof shl_r16_one);
+        asm_ok("shr r16, 3\n", shr_r16_imm, sizeof shr_r16_imm);
+        asm_ok("sar r16, cl\n", sar_r16_cl, sizeof sar_r16_cl);
+        asm_ok("sal r16, 2\n", sal_r16_imm, sizeof sal_r16_imm);
+        asm_ok("{rex2} rol eax, 2\n", rol_eax, sizeof rol_eax);
+        asm_ok("{rex2} ror al, 3\n", ror_al, sizeof ror_al);
+        asm_ok("rol r16, 1\n", rol_r16_one, sizeof rol_r16_one);
+        asm_ok("ror r16, cl\n", ror_r16_cl, sizeof ror_r16_cl);
+        asm_ok("{rex2} rcl rax, 1\n", rcl_rax, sizeof rcl_rax);
+        asm_ok("{rex2} rcr ax, cl\n", rcr_ax, sizeof rcr_ax);
+        asm_ok("rcl r16, 3\n", rcl_r16_imm, sizeof rcl_r16_imm);
+        asm_ok("rcr r16, cl\n", rcr_r16_cl, sizeof rcr_r16_cl);
+        asm_ok("{rex2} rcl qword [rax+8], 1\n", rcl_mem, sizeof rcl_mem);
+        asm_ok("{rex2} inc byte [rsp]\n", inc_rsp, sizeof inc_rsp);
+        asm_ok("{rex2} dec word [r12]\n", dec_r12, sizeof dec_r12);
+
+        /* 回归：无装饰符、无 EGPR 时字节不变。 */
+        {
+            const unsigned char i_legacy[]  = {0x48, 0xFF, 0xC0};
+            const unsigned char ia_legacy[] = {0x66, 0xFF, 0xC0};
+            const unsigned char s_legacy[]  = {0x48, 0xD1, 0xE0};
+            const unsigned char r_legacy[]  = {0xC0, 0xC8, 0x03};
+            asm_ok("inc rax\n", i_legacy, sizeof i_legacy);
+            asm_ok("inc ax\n", ia_legacy, sizeof ia_legacy);
+            asm_ok("shl rax, 1\n", s_legacy, sizeof s_legacy);
+            asm_ok("ror al, 3\n", r_legacy, sizeof r_legacy);
+        }
+
+        /* 负例：EGPR 内存基址、模式、装饰符冲突、high-byte 与能力。 */
+        asm_fail_msg("inc qword [r16]\n",
+                     "not usable as a memory base or index");
+        asm_fail_msg("shl qword [r16], 1\n",
+                     "not usable as a memory base or index");
+        asm_fail_msg("bits 32\n{rex2} inc eax\n", "requires 64-bit mode");
+        asm_fail("{rex2} {evex} shl rax, 1\n");
+        asm_fail_msg("{rex2} inc ah\n",
+                     "cannot be used with a REX prefix");
+        asm_fail_msg("cpu x86-64\n{rex2} inc rax\n",
+                     "requires APX, which is not enabled");
+    }
+
     /* ---------------- TC-240 / ADR-0178：arith 其余成员的 APX 形式 ---------------- */
     {
         /* NASM 3.02 -f bin 实测（ADR-0178 §2）：or/and/sub/xor/adc/sbb 各 30 个

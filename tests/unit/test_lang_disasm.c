@@ -1628,6 +1628,48 @@ static const DecCase DEC_CASES[] = {
         {64, "D5 80 20 C0", "{rex2} mov rax, cr0", false},
         {64, "D5 90 20 C0", "{rex2} mov r16, cr0", false},
         {64, "D5 80 23 C0", "{rex2} mov dr0, rax", false},
+    /* TC-245 / ADR-0183：传统一元与移位的 REX2 解码（W 由宽度决定，
+     * 隐式 1 走 D0/D1）。文本恒带 `{rex2}`，重编字节不变。 */
+        {64, "D5 08 FF C0", "{rex2} inc rax", false},
+        {64, "66 D5 00 FF C0", "{rex2} inc ax", false},
+        {64, "D5 00 FE C0", "{rex2} inc al", false},
+        {64, "D5 08 FF 00", "{rex2} inc qword [rax]", false},
+        {64, "D5 18 FF C0", "{rex2} inc r16", false},
+        {64, "D5 00 FF C8", "{rex2} dec eax", false},
+        {64, "D5 00 FE C8", "{rex2} dec al", false},
+        {64, "D5 18 FF C8", "{rex2} dec r16", false},
+        {64, "D5 08 F7 D8", "{rex2} neg rax", false},
+        {64, "66 D5 00 F7 D8", "{rex2} neg ax", false},
+        {64, "D5 00 F6 D8", "{rex2} neg al", false},
+        {64, "D5 18 F7 D8", "{rex2} neg r16", false},
+        {64, "D5 08 F7 D0", "{rex2} not rax", false},
+        {64, "66 D5 00 F7 D0", "{rex2} not ax", false},
+        {64, "D5 00 F6 D0", "{rex2} not al", false},
+        {64, "D5 18 F7 D0", "{rex2} not r16", false},
+        {64, "D5 08 D3 E0", "{rex2} shl rax, cl", false},
+        {64, "D5 08 D1 E0", "{rex2} shl rax, 1", false},
+        {64, "D5 08 C1 E0 02", "{rex2} shl rax, 0x2", false},
+        {64, "D5 00 D0 E0", "{rex2} shl al, 1", false},
+        {64, "D5 08 C1 20 02", "{rex2} shl qword [rax], 0x2", false},
+        {64, "66 D5 00 D1 28", "{rex2} shr word [rax], 1", false},
+        {64, "D5 00 D3 38", "{rex2} sar dword [rax], cl", false},
+        {64, "D5 18 D3 E0", "{rex2} shl r16, cl", false},
+        {64, "D5 18 D1 E0", "{rex2} shl r16, 1", false},
+        {64, "D5 18 C1 E8 03", "{rex2} shr r16, 0x3", false},
+        {64, "D5 18 D3 F8", "{rex2} sar r16, cl", false},
+        /* sal 与 shl 同编码，解码按行序首匹配渲染成 shl。 */
+        {64, "D5 18 C1 E0 02", "{rex2} shl r16, 0x2", false},
+        {64, "D5 00 C1 C0 02", "{rex2} rol eax, 0x2", false},
+        {64, "D5 00 C0 C8 03", "{rex2} ror al, 0x3", false},
+        {64, "D5 18 D1 C0", "{rex2} rol r16, 1", false},
+        {64, "D5 18 D3 C8", "{rex2} ror r16, cl", false},
+        {64, "D5 08 D1 D0", "{rex2} rcl rax, 1", false},
+        {64, "66 D5 00 D3 D8", "{rex2} rcr ax, cl", false},
+        {64, "D5 18 C1 D0 03", "{rex2} rcl r16, 0x3", false},
+        {64, "D5 18 D3 D8", "{rex2} rcr r16, cl", false},
+        {64, "D5 08 D1 50 08", "{rex2} rcl qword [rax+0x8], 1", false},
+        {64, "D5 00 FE 04 24", "{rex2} inc byte [rsp]", false},
+        {64, "66 D5 01 FF 0C 24", "{rex2} dec word [r12]", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2445,6 +2487,36 @@ static const RtCase RT_CASES[] = {
      "mov cr0, r16\n"
      "mov {rex2} rax, cr0\n"
      "mov {rex2} dr0, rax\n",
+     "cpu apx\n"},
+    /* TC-245 / ADR-0183：一元与移位的 REX2 整段往返（隐式 1 与 imm8）。 */
+    {64,
+     "cpu apx\n"
+     "inc {rex2} rax\n"
+     "inc {rex2} ax\n"
+     "inc {rex2} al\n"
+     "inc r16\n"
+     "dec {rex2} eax\n"
+     "neg {rex2} rax\n"
+     "neg r16\n"
+     "not {rex2} rax\n"
+     "not r16\n"
+     "shl {rex2} rax, cl\n"
+     "shl {rex2} rax, 1\n"
+     "shl {rex2} rax, 2\n"
+     "shl r16, 1\n"
+     "shr {rex2} word [rax], 1\n"
+     "sar {rex2} dword [rax], cl\n"
+     "sal r16, 2\n"
+     "rol {rex2} eax, 2\n"
+     "ror {rex2} al, 3\n"
+     "ror r16, cl\n"
+     "rcl {rex2} rax, 1\n"
+     "rcr {rex2} ax, cl\n"
+     "rcl r16, 3\n"
+     "rcr r16, cl\n"
+     "rcl {rex2} qword [rax+8], 1\n"
+     "inc {rex2} byte [rsp]\n"
+     "dec {rex2} word [r12]\n",
      "cpu apx\n"},
 };
 

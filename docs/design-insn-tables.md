@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.109
+version: 0.110
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1875,5 +1875,25 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   `69/iz` 与 NASM `6B/ibs` 差异登记 `diff`（既有择短，ADR-0182 D7）。
 - 验证：`test_lang_asm` 13600→**13625**、`test_lang_disasm` 9265→**9416**；
   矩阵 1578→**1607**（1534 `same`、1562 条 NASM 通过、与 EXPECT 不符 0，
+  含既有 `gap`/`diff`）；iced 276 例 0 mismatch；Debug/Release 各
+  **284/284**、0 warning；审计 `--check` 一致。
+
+## 2026-12-02：传统一元与移位的 REX2 扩面（TC-245 / ADR-0183）
+
+- `inc`/`dec`/`neg`/`not` 的 8 条与 `shl`/`shr`/`sar`/`sal`/`rol`/`ror`/
+  `rcl`/`rcr` 的 48 条传统 GPR 行加 `R2OK`；形式 3853 / 助记符 1713 /
+  能力键 103 不变，`r2ok` 置 1 的形式 130→**186**。
+- 编码器零改动：这三族的操作码都在 map0、`/X` 组号 < 8，通用 REX2 分支
+  按 `width` 发 W、按寄存器号发 B3/B4，`0x66` 仍在 `D5` 之前；隐式 1 的
+  `D0`/`D1` 择优与 `ibu` 立即数路径全部复用。
+- 反汇编零改动：`parse_rex2()` 的 map0 路径直接解码，`D5 08 FF C0` →
+  `{rex2} inc rax`、`D5 18 D1 E0` → `{rex2} shl r16, 1`、`D5 08 D1 50 08`
+  → `{rex2} rcl qword [rax+0x8], 1`；`sal` 与 `shl` 同编码，按行序渲染成
+  `shl`。
+- `inc`/`dec` 的 `40+r` 短形式是 `N64`，未标；长模式 `inc ax` 走
+  `FF /0`（`66 D5 00 FF C0`）。
+- 留白与偏离：EGPR 内存基址（`AS264`）；`shld`/`shrd`、`bt` 族另批。
+- 验证：`test_lang_asm` 13625→**13723**、`test_lang_disasm` 9416→**9732**；
+  矩阵 1607→**1654**（1576 `same`、1606 条 NASM 通过、与 EXPECT 不符 0，
   含既有 `gap`/`diff`）；iced 276 例 0 mismatch；Debug/Release 各
   **284/284**、0 warning；审计 `--check` 一致。

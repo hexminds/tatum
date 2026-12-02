@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.328
+version: 0.329
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6218,3 +6218,27 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.111、`syntax-v0.1.md` 1.65、
   `design-insn-tables.md` 0.109、`development-status.md` 2.146、
   `development-log.md` 0.328。
+
+## 2026-12-02：传统一元与移位的 REX2 扩面（TC-245 / ADR-0183）
+
+- ADR-0182 D6 留白中「一元与移位传统行的 `R2OK`」：`inc`/`dec`/
+  `neg`/`not` 的 8 条与 `shl`/`shr`/`sar`/`sal`/`rol`/`ror`/`rcl`/`rcr`
+  的 48 条传统 GPR 行加 `R2OK`，不新增形式（3853 / 1713 / 103 不变）；
+  `r2ok` 形式 130→**186**。
+- 编码器零改动：操作码全在 map0、`/X` 组号 < 8，通用 REX2 分支按
+  `width` 发 W、按寄存器号发 B3/B4；`0x66` 仍在 `D5` 之前，隐式 1
+  的 `D0`/`D1` 与 `ibu` 立即数路径复用。
+- 反汇编零改动：map0 REX2 直接解码，`D5 08 FF C0` →
+  `{rex2} inc rax`、`D5 18 D1 E0` → `{rex2} shl r16, 1`、`D5 08 D1 50 08`
+  → `{rex2} rcl qword [rax+0x8], 1`；`sal` 与 `shl` 同编码，按行序
+  渲染成 `shl`。
+- `inc`/`dec` 的 `40+r` 短形式是 `N64`，未标；长模式 `inc ax` 走
+  `FF /0`（`66 D5 00 FF C0`）。
+- 留白与偏离：EGPR 内存基址（`AS264`）；`shld`/`shrd` 与 `bt` 族另批。
+- 验证：`test_lang_asm` 13625→**13723**、`test_lang_disasm` 9416→
+  **9732**；矩阵 1607→**1654**（1576 `same`、1606 条 NASM 通过、与
+  EXPECT 不符 0）；iced 276 例 0 mismatch；审计 `--check` 一致；
+  Debug/Release 各 **284/284**、0 warning。
+- 版本：`adr/README.md` 1.112、`syntax-v0.1.md` 1.66、
+  `design-insn-tables.md` 0.110、`development-status.md` 2.147、
+  `development-log.md` 0.329。
