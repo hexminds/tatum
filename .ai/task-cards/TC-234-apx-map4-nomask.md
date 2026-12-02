@@ -2,7 +2,7 @@
 card_id: TC-234
 title: BUG-049：APX map4 四形式补 NM（禁掩码与广播）
 level: L1
-status: Confirmed
+status: Completed
 owner: funnyddq
 created: 2026-12-02
 related_adr: []
@@ -17,6 +17,8 @@ related_inv: [INV-01, INV-02, INV-03]
 Confirmed（2026-12-02T08:15:00+08:00 用户经选项卡片选定「修 BUG-049」，
 选项说明为「四条 map4 行加 NM，补矩阵负例与反汇编负例，跑四判据」，
 即本卡 §设计方案 的授权依据）
+Completed（2026-12-02T08:35:00+08:00 红→绿与四判据完成，文档已收口；
+2026-12-02T08:15:21+08:00 经用户授权提交 `028c742` 并推送 origin/master）
 
 ## 目标
 
