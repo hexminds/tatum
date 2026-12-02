@@ -32,7 +32,7 @@ static int hex_val(unsigned char c) {
     return -1;
 }
 
-static size_t utf8_encode(unsigned cp, unsigned char *o) {
+size_t quote_utf8_encode(unsigned cp, unsigned char *o) {
     if (cp < 0x80) {
         o[0] = (unsigned char)cp;
         return 1;
@@ -204,7 +204,7 @@ QuoteStatus quote_decode(const char *lit, size_t len, unsigned char *out,
                 }
                 return QUOTE_ERR_BAD_UNICODE;
             }
-            tn = utf8_encode(v, tmp);
+            tn = quote_utf8_encode(v, tmp);
             break;
         }
         default:

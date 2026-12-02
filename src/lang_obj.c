@@ -1,22 +1,12 @@
 #include "lang_obj_internal.h"
 
+#include "alloc.h"
+
 /* lang_obj.c: IR 构造/释放与 flat binary 拼接。 */
 
-void *obj_xmalloc(size_t n) {
-    void *p = malloc(n ? n : 1);
-    if (!p) {
-        diag_oom();
-    }
-    return p;
-}
+void *obj_xmalloc(size_t n) { return tatum_xmalloc(n); }
 
-static void *obj_xrealloc(void *p, size_t n) {
-    void *r = realloc(p, n ? n : 1);
-    if (!r) {
-        diag_oom();
-    }
-    return r;
-}
+static void *obj_xrealloc(void *p, size_t n) { return tatum_xrealloc(p, n); }
 
 void lang_obj_init(LangObj *obj) {
     memset(obj, 0, sizeof *obj);

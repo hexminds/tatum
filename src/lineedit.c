@@ -8,6 +8,7 @@
 #include "lineedit.h"
 
 #include "compat.h"
+#include "quote.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -65,29 +66,6 @@ const char *le_history_get(const LeHistory *h, int idx) {
 /* ================================================================
  * UTF-8 与显示宽度（D3）
  * ================================================================ */
-
-static int utf8_encode(uint32_t cp, char *out) {
-    if (cp < 0x80) {
-        out[0] = (char)cp;
-        return 1;
-    }
-    if (cp < 0x800) {
-        out[0] = (char)(0xC0 | (cp >> 6));
-        out[1] = (char)(0x80 | (cp & 0x3F));
-        return 2;
-    }
-    if (cp < 0x10000) {
-        out[0] = (char)(0xE0 | (cp >> 12));
-        out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
-        out[2] = (char)(0x80 | (cp & 0x3F));
-        return 3;
-    }
-    out[0] = (char)(0xF0 | (cp >> 18));
-    out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
-    out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
-    out[3] = (char)(0x80 | (cp & 0x3F));
-    return 4;
-}
 
 /* 解码一个码点，返回下一个偏移。非法字节按 1 字节前进并给出 U+FFFD，
  * 这样 `le_apply` 的码点边界永远成立（不劈半）。 */
@@ -384,7 +362,7 @@ static void insert_cp(LeState *st, uint32_t cp) {
     if (cp < 0x20 || cp == 0x7F) {
         cp = ' ';
     }
-    int n = utf8_encode(cp, tmp);
+    int n = (int)quote_utf8_encode(cp, (unsigned char *)tmp);
     if (st->buf.len + (size_t)n > st->cap) {
         st->truncated = true;
         return;

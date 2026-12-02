@@ -1,22 +1,12 @@
 #include "lang_asm_internal.h"
 
+#include "alloc.h"
+
 /* lang_asm.c: 入口、两趟循环、语句分派、times、分支松弛与 spans 导出。 */
 
-void *xmalloc(size_t n) {
-    void *p = malloc(n ? n : 1);
-    if (!p) {
-        diag_oom();
-    }
-    return p;
-}
+void *xmalloc(size_t n) { return tatum_xmalloc(n); }
 
-void *xrealloc(void *p, size_t n) {
-    void *r = realloc(p, n ? n : 1);
-    if (!r) {
-        diag_oom();
-    }
-    return r;
-}
+void *xrealloc(void *p, size_t n) { return tatum_xrealloc(p, n); }
 
 
 /* 是否对象模式（elf64 / win64）。对象模式的共同点是：允许未定义符号，

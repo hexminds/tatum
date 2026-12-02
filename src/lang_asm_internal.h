@@ -750,6 +750,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
 
 /* ---- lang_asm_parse.c ---- */
 bool is_punct(const LangTok *t, const char *text);
+bool expr_has_wrt(const LangExpr *e);
 bool asm_parse_expr(Asm *a, const LangTok *v, size_t n, LangExpr **out);
 bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes,
                           size_t *n, char *quote);
@@ -765,6 +766,11 @@ void operand_free(Operand *op);
 int label_name_operand_word(const char *name);
 bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
                            OperandList *out);
+
+/* ---- lang_asm_mem.c ---- */
+bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op);
+bool apply_seg_override(Asm *a, Operand *op, const RegDef *sr, int line,
+                               int col);
 
 /* ---- lang_asm_eval.c ---- */
 const char *ref_access_text(RefAccess acc);

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.350
+version: 0.351
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6739,3 +6739,50 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `gen_diag_codes.py --check`（902/902）、`check_docs.py` 通过。
 - 版本：`05-high-level-design.md` 0.23→0.24、`development-status.md`
   2.169→2.170、`development-log.md` 0.349→0.350。
+
+## 2026-12-02：三份内存分配器统一（TC-267）
+
+- 问题：`lang_asm.c` 的 `xmalloc/xrealloc`、`lang_exec_value.c` 的
+  `exec_xmalloc/exec_xrealloc`、`lang_obj.c` 的
+  `obj_xmalloc/obj_xrealloc` 是同一套「失败即 `diag_oom()`」的三份实现。
+- 方案：新增 `src/alloc.c/.h` 承载 `tatum_xmalloc`/`tatum_xrealloc`；
+  三处保留原名作单行转发，调用点不动。空尺寸按 1 字节分配、失败终止
+  语义不变。
+- 不变项：公共头、诊断码/文案、CLI、生成物与 Golden 均未改。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；五个检查脚本通过。
+- 版本：`05-high-level-design.md` 0.24→0.25、`development-status.md`
+  2.170→2.171、`development-log.md` 0.350→0.351。
+
+## 2026-12-02：`quote`/`lineedit` 的 UTF-8 编码器合并（TC-268）
+
+- 问题：`quote.c` 与 `lineedit.c` 各有一份「码点 -> UTF-8」编码器。
+- 方案：`quote.c` 的实现去 `static` 改名 `quote_utf8_encode` 并在
+  `quote.h` 导出；`lineedit.c` 删除本地副本，改用共享实现并补
+  `#include "quote.h"`。代理区/超范围判断仍在调用方编码前完成。
+- 不变项：编码字节、返回长度、显示宽度与回显行为一致；公共头、
+  诊断、CLI 与 Golden 未改。
+- 验证：`test_lineedit`、`test_lang_asm` 与全量 CTest 各 **286/286**；
+  五个检查脚本通过。
+
+## 2026-12-02：`lang_asm_parse.c` 拆出内存寻址解析（TC-269）
+
+- 问题：`lang_asm_parse.c` 2310 行，其中 1087 行只服务内存操作数。
+- 方案：把 `slice_single_reg`～`parse_mem_flat` 原样搬进
+  `src/lang_asm_mem.c`；仅 `parse_mem`、`apply_seg_override`（由
+  `parse_operand` 调用）与 `expr_has_wrt` 去 `static` 并在内部头声明，
+  其余 helper 随段留在新文件。`tatum_core` 增 `lang_asm_mem.c`。
+- 不变项：解析判据、诊断触发顺序与行/列、编码字节均未改。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；`test_lang_asm`
+  （14060 检查）、`nasm_diff_8086`、`iced_check_8086` 与五个检查脚本
+  通过。
+
+## 2026-12-02：`preproc_string.c` 拆出预处理器函数族（TC-270）
+
+- 问题：`preproc_string.c` 1907 行同时承载字符串工具与 26 个 `%函数`。
+- 方案：从 `pf_take` 起整段（1400 行）搬进 `src/preproc_func.c`，含
+  输出记号辅助、实参求值/取文本/元数校验、全部 `pf_*`、`PP_FUNCS` 表
+  与 `ppfunc_lookup`/`ppfunc_expand`；原文件只留字符串解码/编码、
+  字符串化与 `%defstr`/`%deftok`/`%strcat`/`%strlen`/`%substr`。
+  `tatum_core` 增 `preproc_func.c`，内部头的声明按文件重新分组。
+- 不变项：诊断、`-E` 输出、展开顺序与空白规则均未改。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；五个检查脚本通过。

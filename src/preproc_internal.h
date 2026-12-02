@@ -333,6 +333,8 @@ void handle_deftok(PP *pp, const char *file, TokVec *tv, bool icase);
 void handle_strcat(PP *pp, const char *file, TokVec *tv);
 void handle_strlen(PP *pp, const char *file, TokVec *tv);
 void handle_substr(PP *pp, const char *file, TokVec *tv);
+
+/* ---- preproc_func.c ---- */
 void pf_fix_lead(TokVec *out, size_t from, const Tok *at);
 void pf_fix_lead_empty(TokVec *tv, size_t pos, int sp_before);
 const struct PpFuncEntry *ppfunc_lookup(const char *name);

@@ -1,4 +1,5 @@
 add_library(tatum_core STATIC
+    alloc.c
     strutil.c
     diag.c
     theme.c
@@ -16,6 +17,7 @@ add_library(tatum_core STATIC
     lang_symbol.c
     lang_asm.c
     lang_asm_parse.c
+    lang_asm_mem.c
     lang_asm_eval.c
     lang_asm_encode.c
     lang_asm_encode_legacy.c
@@ -47,6 +49,7 @@ add_library(tatum_core STATIC
     preproc_macro.c
     preproc_directive.c
     preproc_string.c
+    preproc_func.c
     preproc_source.c
     preproc_render.c
     preproc_stdmac.c

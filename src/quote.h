@@ -35,4 +35,8 @@ QuoteStatus quote_decode(const char *lit, size_t len, unsigned char *out,
 /* lit 是否以反引号开头（即是否走转义语义）。 */
 bool quote_is_backtick(const char *lit);
 
+/* 把一个**已校验**的码点编码成 UTF-8，最多写 4 字节，返回字节数。
+ * 代理区与超范围判断由调用方负责（quote_decode 在编码前已拒收）。 */
+size_t quote_utf8_encode(unsigned cp, unsigned char *out);
+
 #endif

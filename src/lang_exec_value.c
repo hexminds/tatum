@@ -1,22 +1,12 @@
 #include "lang_exec_internal.h"
 
+#include "alloc.h"
+
 /* lang_exec_value.c: 值生命周期、作用域哈希、记号缓冲与定义查找。 */
 
-void *exec_xmalloc(size_t n) {
-    void *p = malloc(n ? n : 1);
-    if (!p) {
-        diag_oom();
-    }
-    return p;
-}
+void *exec_xmalloc(size_t n) { return tatum_xmalloc(n); }
 
-void *exec_xrealloc(void *p, size_t n) {
-    void *r = realloc(p, n ? n : 1);
-    if (!r) {
-        diag_oom();
-    }
-    return r;
-}
+void *exec_xrealloc(void *p, size_t n) { return tatum_xrealloc(p, n); }
 
 
 /* ================================================================
