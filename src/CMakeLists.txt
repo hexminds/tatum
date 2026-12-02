@@ -33,6 +33,15 @@ add_library(tatum_core STATIC
     macro.c
     expr.c
     preproc.c
+    preproc_expand.c
+    preproc_cond.c
+    preproc_macro.c
+    preproc_directive.c
+    preproc_string.c
+    preproc_source.c
+    preproc_render.c
+    preproc_stdmac.c
+    preproc_dep.c
     exec.c
 )
 target_include_directories(tatum_core PUBLIC

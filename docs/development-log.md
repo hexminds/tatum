@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.344
+version: 0.345
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6608,3 +6608,27 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `gen_diag_codes.py --check`、`check_docs.py` 通过。
 - 版本：`05-high-level-design.md` 0.17→0.18、`development-status.md`
   2.163→2.164、`development-log.md` 0.343→0.344。
+
+## 2026-12-02：`preproc.c` 按职责拆分为模块（TC-261）
+
+- 问题：`src/preproc.c` 约 9k 行，宏展开、条件指令、多行宏/上下文栈、
+  指令分发、字符串与预处理器函数、源读取、渲染、标准宏、依赖输出混在
+  一个编译单元。
+- 方案：拆成 9 个 `.c` 加 `src/preproc_internal.h`：`preproc.c` 保留
+  `PP` 生命周期/公共入口/驱动/`%line`/诊断绑定，另建
+  `preproc_expand.c`、`preproc_cond.c`、`preproc_macro.c`、
+  `preproc_directive.c`、`preproc_string.c`、`preproc_source.c`、
+  `preproc_render.c`、`preproc_stdmac.c`、`preproc_dep.c`。内部帧类型与
+  跨模块原型集中到 `preproc_internal.h`，函数体原样搬移。
+- 必要适配：`USE_PKGS`、`PP_FLOATIZE_NAMES`、`PP_FLOAT_SPECIAL_NAMES`、
+  `PP_ILOG2_NAMES`、`PP_LIMITS` 被两个以上模块引用，改为外部链接并在
+  内部头 `extern`；`PP_LIMITS` 显式标为 `[3]` 以便 `sizeof` 继续成立。
+  无行为变化。
+- 不变项：`preproc.h`、诊断码/文案、`-E` 文本、清单、`-M` 依赖文件与
+  退出码均未改。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；`unit_python`、
+  `unit_dbg`、`nasm_diff_8086`、`iced_check_8086` 全绿；
+  `check_insn_tables.py`、`gen_test_docs.py --check`、
+  `gen_diag_codes.py --check`、`check_docs.py` 通过。
+- 版本：`05-high-level-design.md` 0.18→0.19、`development-status.md`
+  2.164→2.165、`development-log.md` 0.344→0.345。

@@ -1,7 +1,7 @@
 ---
 title: Tatum 架构说明
 doc_id: ARCH
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -51,13 +51,13 @@ source_of_truth: true
 - `outfile`：共享的原子输出工具（`outfile_same`、`outfile_temp_path`、`outfile_commit`、`outfile_write_text`、`outfile_write_binary`），供 `%` 预处理器与新语言前端复用；写 `<output>.tmp` 后替换目标；二进制写出在 Windows 下把标准输出切换为二进制模式。
 - `macro`：链式哈希（1024 桶，FNV-1a）存储宏定义。
 - `expr`：int64 表达式递归下降求值。
-- `preproc`：行循环、指令分发、宏展开引擎、渲染、`%include`/`%depend`。
+- `preproc`：NASM 方言预处理器入口。`preproc.c` 保留 `PP` 生命周期、公共入口、流/文件驱动、输出行与 `%line` 标记、诊断绑定；内部再按 `preproc_*` 分工：`preproc_expand.c`（实参解析与展开引擎）、`preproc_cond.c`（条件指令与条件栈）、`preproc_macro.c`（多行宏、`%rep`、上下文栈）、`preproc_directive.c`（`%include`/`%depend`/`%pragma`/`%line`/`%note`/`%use`、别名与 MASM 改写）、`preproc_string.c`（字符串指令与预处理器函数）、`preproc_source.c`（源读取）、`preproc_render.c`（记号渲染）、`preproc_stdmac.c`（标准宏与 `%use` 包）、`preproc_dep.c`（依赖收集与 `-M`）。共享内部类型与跨模块原型集中在 `src/preproc_internal.h`。
 - `opts`：独立的 GNU 风格命令行解析器。以 `OptSpec` 声明选项表，`opt_parser_init` 初始化后反复调用 `opt_next`，逐个产出 `OPT_OPTION`/`OPT_OPERAND`/`OPT_ERROR`/`OPT_END` 事件；不依赖系统 getopt，保持跨平台与零第三方依赖。
 - `config`：JSONC 配置文件解析（扁平对象，支持 `//`、块注释、尾逗号与 BOM；拒绝 `\u` 转义）。提供 `config_defaults`、`config_load_file`、`config_parse_text`、注释规则表解析（`comments` 数组与旧键 `comment`）、`comment-priority` 优先级键、`whitespace` 空白模式键、`empty-ws` 空宏空白处理键、`comment-nesting` 块注释嵌套开关、`max-depth`/`max-include`/`max-rep` 预处理器上限键（正整数），`config_comments_valid`（起始符重复、起始符与指令前缀冲突）校验，以及 `config_print`（把配置以 JSON 输出，格式可被 `config_parse_text` 重新读取），供 `cli` 与单元测试复用。
 - `dbg`：交互式汇编前端（`tatum-dbg`，ADR-0052）。命令态解析单字母命令（`A`/`D`/`O`/`B`/`W`/`Q`/`?`，`U` 只给 P12「反汇编器未实现」的提示），`A` 模式把会话当作「`bits`/`org` 前导行 + 语句文本」，每提交一行就整段重汇编并只回显新增语句的地址与字节；出错的行从会话里撤回。诊断经自定义 sink 回折成 `<dbg>:<会话语句序号>:<列>`；提示符只在 stdin/stdout 都是终端时输出。
 - `cli`/`main`：命令行前端。`cli` 只负责用 `opts` 遍历参数、做业务分发（收集 `-I`/`-D`、选择输入与输出、校验并设置 `-p` 指令前缀与 `--comment`（改写首条行注释规则）、`--comment-priority`（冲突保留性优先级）、`--whitespace`（normalize/preserve 空白模式）与 `--empty-ws`（空宏后继空白 keep/drop）与 `--comment-nesting`（块注释嵌套开关）与 `--max-depth`/`--max-include`/`--max-rep`（预处理器上限）；`--max-errors <n>`（lang 前端的错误条数上限，`0` = 不限制；无配置键，`%` 前端的逐行循环不查上限）；按命令行 > 配置文件 > 内置的优先级合并配置），不实现解析细节；`--show-config default|actual` 用 `config_print` 输出内置默认配置或合并后的实际配置并直接退出，不需要输入文件；`-h/--help` 与 `-V/--version` 一经识别即输出并结束解析，空输出文件名按用法错误处理。`--frontend preproc|lang|asm` 选择前端，**默认 `asm`**（ADR-0072）：先宏替换再汇编，一条命令出产物；不给 `-o` 时按输入名派生产物名（`.bin` / `.o` / `.obj`，落在当前目录），标准输入无法派生报 `CL021`。`-E/--preprocess` 是 `preproc` 的显式写法，也是取展开文本的唯一入口。`lang` 前端默认汇编为 flat binary，`--emit-asm` 改为输出规范化语句 IR 文本（诊断转储），只适用于会汇编的前端；`-M` 只属于预处理阶段（未点名前端时回落 `preproc`），与会汇编的前端互斥。`-l/--list <file>` 两个前端都接受，内容按实际前端分两类（汇编清单 / 预处理清单，ADR-0070），与 `--emit-asm`/ `--dump-tokens`/`-M` 互斥，且不得与 `-o` 同文件或同为标准输出（同文件判定用 `outfile_same_path`：目标尚未创建时按规范化名字比较，否则首次输出时清单会覆盖二进制）；违反这些约束按用法错误（退出码 2）拒绝。
 
-依赖方向严格单向：cli → opts、config、preproc；preproc → {lexer, macro, expr, diag, strutil, outfile, lang_run}；lang_run → {lang_lexer, lang_parser, lang_exec, lang_ir, lang_asm, lang_obj, outfile, diag}；lang_asm → {lang_ir, lang_symbol, lang_eval, lang_parser, lang_cpu_tables, lang_obj, diag, strutil}（内部再按 `lang_asm_*` 分工，依赖方向见 §1 的 `lang_asm_*` 条）；lang_exec → {lang_ast, lang_ir, lang_parser, lang_eval, lexer（记号/表达式工具）, diag, strutil}。
+依赖方向严格单向：cli → opts、config、preproc；preproc → {lexer, macro, expr, diag, strutil, outfile, lang_run}（内部再按 `preproc_*` 分工）；lang_run → {lang_lexer, lang_parser, lang_exec, lang_ir, lang_asm, lang_obj, outfile, diag}；lang_asm → {lang_ir, lang_symbol, lang_eval, lang_parser, lang_cpu_tables, lang_obj, diag, strutil}（内部再按 `lang_asm_*` 分工，依赖方向见 §1 的 `lang_asm_*` 条）；lang_exec → {lang_ast, lang_ir, lang_parser, lang_eval, lexer（记号/表达式工具）, diag, strutil}。
 
 ## 2. 记号模型（lexer）
 

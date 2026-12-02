@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.164
+version: 2.165
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -15,13 +15,14 @@ source_of_truth: true
 >
 > **会话启动阅读（P0）**：**先跑** `python tools/check_context_budget.py --boot`（估算加载 token；>20,000 时退出码 1，超限先把数字报给用户）→ 本文件全文 → `.ai/sessions/` 最新一份（先看 [`INDEX.md`](../.ai/sessions/INDEX.md)）→ 用 `context-map.md` 定位任务相关章节 → 只读 1–3 段。禁止整读 `development-log.md`、`test-cases.md`、`tools/insns.dat`、`src/lang_*tables.h` 与任何生成物；单次 `Read` 不超过 150 行。
 
-## 当前阶段：P22（可维护性）`lang_asm` 模块拆分已收口
+## 当前阶段：P22（可维护性）`lang_asm`/`preproc` 模块拆分已收口
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 按职责拆为 9 个编译单元加 `lang_asm_internal.h`（TC-260）。
+- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 按职责拆为 9 个编译单元加 `lang_asm_internal.h`（TC-260）；`preproc.c` 按同口径拆为 9 个编译单元加 `preproc_internal.h`（TC-261）。
 - **未开工**：无；`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-02 | TC-261 | `preproc.c`（约 9k 行）按职责拆为 9 个编译单元加 `preproc_internal.h`：展开、条件、多行宏、指令分发、字符串/预处理器函数、源读取、渲染、标准宏、依赖输出各自成文件；公共头、`-E`/清单/`-M` 输出与诊断不变，Debug/Release 全量 CTest 全绿 |
 | 2026-12-02 | TC-260 | `lang_asm.c`（约 14k 行）按职责拆为 9 个编译单元加 `lang_asm_internal.h`：解析、求值/重定位、统一编码、手写编码、名字表、数据、符号、指令、输出各自成文件；函数体原样搬移，公共头、诊断、清单与字节输出不变，Debug/Release 全量 CTest 与 NASM/iced 对拍全绿 |
 | 2026-12-02 | TC-259 / ADR-0196 | APX 条件族 `ccmp<cc>`/`ctest<cc>`：基础助记符 + 23 行 map4 数据（`38/39/3A/3B/83/80/81/84/85/F6/F7`），条件后缀在别名表映射为 SCC；DFV 用 `{dfv=...}` 或 `0..15` 常量，摘为编码字段（P1 的 VEXDEST3/210），P2 = SCC；新增类型词 `gprm16/32/64`，生成表 1715 助记符 / 3876 形式；反汇编识别 SCC 布局并输出可重编文本，`ctest /1` 保持 `db`；crosscheck 的 map7 误记更正为 map4 |
 | 2026-12-02 | TC-258 / ADR-0195 | 反汇编对 EVEX 128/256 位、无装饰符、同助记符存在**前置**签名兼容 VEX 行且无高寄存器的形式输出 `{evex}`，解码→重编回到相同字节；判定在 `lang_disasm.c` 内用 `InsnDef.first_form/n_forms` 扫描完成，不改数据表、生成表与汇编器；TC-257 的 3 条 `no_rt` 转回往返，`design-disassembler.md` §8.1 的 cpu 门控边界消除（残余 4 条全为 rip-rel） |
@@ -55,7 +56,7 @@ source_of_truth: true
 1. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、`push`/`pop`（含 fs/gs 段寄存器）、`test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr`、一元/移位八族、`push imm`，以及 `lea` 与 `shld`/`shrd`/`bt` 族的行已标 `R2OK`；EGPR 内存基址/变址已放开（ADR-0184、ADR-0185、ADR-0186），32 位 EGPR 地址已放开（ADR-0187），8/16 位 EGPR 名字已放开（ADR-0188），`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突已统一为 `AS268`（ADR-0190）。REX2 接受面已收口。
 2. **`bt` 族没有 EVEX/NF 形状**：APX 规范 Rev 7.0 §3.1.5 的提升清单不含该族；ADR-0189 已关闭留白，`bt` 族仅 REX2（ADR-0185）。
 3. **P20 剩余候选 10 条已定性**：TC-252 逐条判为有意偏离或超范围，登记在 ADR-0074 §4.2 并由矩阵 `tc252-*` 的 `gap:` 标签锁定；今后若要补码须另开 ADR/TC 并定逐字节判据。
-4. **维护性**：指令集侧无已知等长缺口；反汇编残余 4 条表达力边界（全为 rip-rel）不再作为待做项。`lang_asm.c` 已按职责拆分（TC-260），`preproc.c` 的同口径拆分待做（TC-261）。
+4. **维护性**：指令集侧无已知等长缺口；反汇编残余 4 条表达力边界（全为 rip-rel）不再作为待做项。`lang_asm.c` 与 `preproc.c` 已按职责拆分（TC-260/TC-261）。
 
 ## 未完成事项与遗留问题（仅未收口项）
 
