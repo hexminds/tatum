@@ -36,10 +36,10 @@ r12 8 12
 r13 8 13
 r14 8 14
 r15 8 15
-# APX 扩展通用寄存器（EGPR，ADR-0172）：只接 r64 名字，NASM 在本族
-# 拒收 r16d/r16w/r16b，加入会让其它指令误收高位 GPR。这些名字目前
-# 只能直接作寄存器操作数，不能当内存基址/变址（emit_modrm 只取
-# code&7，见 lang_asm.c 的 AS264 拦截）。
+# APX 扩展通用寄存器（EGPR，ADR-0172 / ADR-0187）：NASM 3.02 接受
+# r16d–r31d 作通用寄存器与 32 位地址寄存器（0x67），本仓随 ADR-0187
+# 注册 32 位名字；r16w/r16b 仍留白。栈族（push2/pushp/popp）只收 r64
+# 名字，由形式匹配兜底。r16–r31 也可作内存基址/变址（ADR-0184）。
 r16 8 16 - apx
 r17 8 17 - apx
 r18 8 18 - apx
@@ -56,6 +56,23 @@ r28 8 28 - apx
 r29 8 29 - apx
 r30 8 30 - apx
 r31 8 31 - apx
+# APX 扩展通用寄存器（32 位，ADR-0187）
+r16d 4 16 - apx
+r17d 4 17 - apx
+r18d 4 18 - apx
+r19d 4 19 - apx
+r20d 4 20 - apx
+r21d 4 21 - apx
+r22d 4 22 - apx
+r23d 4 23 - apx
+r24d 4 24 - apx
+r25d 4 25 - apx
+r26d 4 26 - apx
+r27d 4 27 - apx
+r28d 4 28 - apx
+r29d 4 29 - apx
+r30d 4 30 - apx
+r31d 4 31 - apx
 # 32 位通用寄存器
 eax 4 0
 ecx 4 1

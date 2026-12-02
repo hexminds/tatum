@@ -1562,8 +1562,10 @@ static const DecCase DEC_CASES[] = {
         {64, "66 D5 00 B8 01 00", "{rex2} mov ax, 0x1", false},
         {64, "D5 00 B8 01 00 00 00", "{rex2} mov eax, 0x1", false},
         {64, "D5 01 B8 01 00 00 00", "{rex2} mov r8d, 0x1", false},
-        {64, "D5 10 B8 01 00 00 00", "{rex2} mov r16, 0x1", false},
-        {64, "D5 10 B8 FF FF FF FF", "{rex2} mov r16, 0xffffffff", false},
+        /* ADR-0187 起 32 位 EGPR 有名字：`B8+rd id`（W=0）按 `gpr32`
+         * 形式先命中，文本是 `r16d`（与 `mov eax, -0x1` 同口径）。 */
+        {64, "D5 10 B8 01 00 00 00", "{rex2} mov r16d, 0x1", false},
+        {64, "D5 10 B8 FF FF FF FF", "{rex2} mov r16d, -0x1", false},
         {64, "D5 08 C7 C0 FF FF FF FF", "{rex2} mov rax, -0x1", false},
         {64, "D5 18 C7 C0 FF FF FF FF", "{rex2} mov r16, -0x1", false},
         {64, "D5 08 B8 88 77 66 55 44 33 22 11",
@@ -1739,6 +1741,21 @@ static const DecCase DEC_CASES[] = {
         {64, "D5 80 A9", "{rex2} pop gs", false},
         /* W=1（payload 0x88）不是段寄存器 push 的合法形状，整条退 db。 */
         {64, "D5 88 A0", "db 0xD5, 0x88, 0xA0", true},
+    /* TC-249 / ADR-0187：32 位 EGPR 地址（r16d–r31d）的 REX2 解码。
+     * `0x67` 由 `r16d` 名字隐含表达，B4/X4 仍在 payload。 */
+        {64, "67 D5 10 8B 00", "{rex2} mov eax, dword [r16d]", false},
+        {64, "67 D5 18 8B 00", "{rex2} mov rax, qword [r16d]", false},
+        {64, "67 D5 10 8B 04 24", "{rex2} mov eax, dword [r20d]", false},
+        {64, "67 D5 10 8B 45 00", "{rex2} mov eax, dword [r21d]", false},
+        {64, "67 D5 30 8B 04 48",
+         "{rex2} mov eax, dword [r16d+r17d*2]", false},
+        {64, "67 D5 11 8B 07", "{rex2} mov eax, dword [r31d]", false},
+        {64, "67 D5 20 8B 04 85 00 00 00 00",
+         "{rex2} mov eax, dword [r16d*4]", false},
+        {64, "67 D5 10 89 00", "{rex2} mov dword [r16d], eax", false},
+        {64, "D5 10 89 C0", "{rex2} mov r16d, eax", false},
+        {64, "D5 40 89 C0", "{rex2} mov eax, r16d", false},
+        {64, "67 D5 00 8B 03", "{rex2} mov eax, dword [ebx]", false},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2645,6 +2662,17 @@ static const RtCase RT_CASES[] = {
      "pop {rex2} fs\n"
      "push {rex2} gs\n"
      "pop {rex2} gs\n",
+     "cpu apx\n"},
+    /* TC-249 / ADR-0187：32 位 EGPR 地址的整段往返。 */
+    {64,
+     "cpu apx\n"
+     "mov eax, [r16d]\n"
+     "mov rax, [r16d+8]\n"
+     "mov eax, [r16d+r17d*2]\n"
+     "mov eax, [r16d*4]\n"
+     "mov [r16d], eax\n"
+     "lea r16d, [r16d]\n"
+     "mov r16d, eax\n",
      "cpu apx\n"},
 };
 

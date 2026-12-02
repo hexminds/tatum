@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.332
+version: 0.333
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6324,3 +6324,32 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.115、`syntax-v0.1.md` 1.69、
   `design-insn-tables.md` 0.113、`development-status.md` 2.150、
   `development-log.md` 0.332。
+
+## 2026-12-02：32 位 EGPR 地址（TC-249 / ADR-0187）
+
+- `tools/regs.dat` 在 `r16`–`r31` 之后注册 `r16d`–`r31d`（宽度 4、
+  编码 16–31、cpu `apx`），寄存器 228→**244**；旧注释「NASM 拒收
+  r16d/r16w/r16b」作废——NASM 3.02 实测接受 `r16d` 作通用寄存器与
+  32 位地址寄存器，栈族（`push2`/`pushp`/`popp`）仍只收 r64 名字。
+- 汇编器零改动：地址尺寸由基址/变址宽度决定（ADR-0023），4 字节
+  寄存器令 `0x67` 发在 `D5` 之前；`R2OK` 过滤与 payload 的 B4/X4
+  复用既有路径。字节：`mov eax, [r16d]` = `67 D5 10 8B 00`、
+  `mov eax, [r16d*4]` = `67 D5 20 8B 04 85 00000000`、
+  `mov r16d, eax` = `D5 10 89 C0`、`{rex2} mov eax, [ebx]` =
+  `67 D5 00 8B 03`。
+- 反汇编：`render_reg_apx()` 放行 `width == 4` 渲染 `r<code>d`，寄存器
+  操作数与 32 位地址共用；`mod=00 rm=101` 上的 B4 仍拒解（32 位地址里
+  没有基址承载这一位）。
+- 文本变化：`B8+rd id`（W=0）现在先命中 `gpr32` 形式，
+  `D5 10 B8 FF FF FF FF` 从 `{rex2} mov r16, 0xffffffff` 改为
+  `{rex2} mov r16d, -0x1`（与 `mov eax, -0x1` 同口径，字节往返不变）。
+- 留白与偏离：`bt` 族 APX EVEX/NF（NASM 3.02 不接受 `{evex} bt`，
+  需以 SDM 为准）、`r16w`/`r16b` 名字、`{rex2}` + `{vex}`/`{evex}`
+  组合另批。
+- 验证：`test_lang_asm` 13871→**13923**、`test_lang_disasm` 10257→
+  **10348**；矩阵 1715→**1726**（1648 `same`、1672 条 NASM 通过、与
+  EXPECT 不符 0）；iced 276 例 0 mismatch；`check_insn_tables.py` 通过；
+  Debug/Release 各 **284/284**、0 warning。
+- 版本：`adr/README.md` 1.116、`syntax-v0.1.md` 1.70、
+  `design-insn-tables.md` 0.114、`development-status.md` 2.151、
+  `development-log.md` 0.333。

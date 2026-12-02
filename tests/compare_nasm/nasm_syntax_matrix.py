@@ -1997,6 +1997,18 @@ CASES = [
     ('tc248-pop-gs-rex2', 'bits 64\n{rex2} pop gs\n'),
     ('tc248-push-rex2-prefix', 'bits 64\npush {rex2} fs\n'),
     ('tc248-push-es-rex2', 'bits 64\n{rex2} push es\n'),
+    # TC-249 / ADR-0187：32 位 EGPR 地址（r16d–r31d，字节见 ADR-0187 §2）。
+    ('tc249-mov-r16d', 'bits 64\nmov eax, [r16d]\n'),
+    ('tc249-mov-r16d-64', 'bits 64\nmov rax, [r16d]\n'),
+    ('tc249-mov-r20d', 'bits 64\nmov eax, [r20d]\n'),
+    ('tc249-mov-r21d', 'bits 64\nmov eax, [r21d]\n'),
+    ('tc249-mov-bi', 'bits 64\nmov eax, [r16d+r17d*2]\n'),
+    ('tc249-mov-nobase', 'bits 64\nmov eax, [r16d*4]\n'),
+    ('tc249-mov-reg-dst', 'bits 64\nmov r16d, eax\n'),
+    ('tc249-mov-reg-src', 'bits 64\nmov eax, r16d\n'),
+    ('tc249-rex2-32bit', 'bits 64\n{rex2} mov eax, [ebx]\n'),
+    ('tc249-bits32', 'bits 32\nmov eax, [r16d]\n'),
+    ('tc249-mixed-addr', 'bits 64\nmov eax, [r16d+r16]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -2076,6 +2088,10 @@ EXPECT = {
     'tc247-rex2-bits32': 'nasm_err',
     # TC-248 / ADR-0186：es 在长模式没有 REX2 形式，NASM 与 tatum 都拒。
     'tc248-push-es-rex2': 'nasm_err',
+    # TC-249 / ADR-0187：APX 只在长模式、地址尺寸不能混用，NASM 与
+    # tatum 都拒（诊断文案不同，类别一致）。
+    'tc249-bits32': 'nasm_err',
+    'tc249-mixed-addr': 'nasm_err',
     # TC-236 / ADR-0175：三操作数 ND 的四个负例 NASM 也全拒（目的非寄存器、
     # 宽度混档、操作数过多），两侧都报错，登记 nasm_err 而非 gap。
     'tc236-nd-mem-dest': 'nasm_err',

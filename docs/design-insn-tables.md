@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.113
+version: 0.114
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1964,4 +1964,27 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 验证：`test_lang_asm` 13851→**13871**、`test_lang_disasm`
   10214→**10257**；矩阵 1709→**1715**（1639 `same`、1663 条 NASM 通过、
   与 EXPECT 不符 0）；iced 276 例 0 mismatch；Debug/Release 各
+  **284/284**、0 warning；`check_insn_tables.py` 通过。
+
+### TC-249 / ADR-0187：32 位 EGPR 地址（`r16d`–`r31d` 与 `0x67`）
+
+- 背景：此前 `regs.dat` 只注册 `r16`–`r31`，注释称「NASM 拒收 r16d」；
+  NASM 3.02 实测接受 `r16d`–`r31d` 作通用寄存器与 32 位地址寄存器。
+- 数据：`regs.dat` 新增 16 行（宽度 4、编码 16–31、cpu `apx`），重生成
+  `lang_cpu_tables.h`（228→**244** 条寄存器）；注释口径同步改写。
+- 汇编器零改动：地址尺寸由基址/变址宽度决定（ADR-0023），4 字节寄存器
+  令 `0x67` 发在 `D5` 之前；`R2OK` 与 payload 的 B4/X4 复用既有路径。
+  `mov eax, [r16d]` = `67 D5 10 8B 00`、`mov eax, [r16d*4]` =
+  `67 D5 20 8B 04 85 00000000`、`mov r16d, eax` = `D5 10 89 C0`。
+- 反汇编：`render_reg_apx()` 放行 `width == 4`（`r<code>d`），寄存器操作数
+  与 32 位地址共用；`mod=00 rm=101` 上的 B4 仍拒解。
+- 文本变化：`B8+rd id`（W=0）现在先命中 `gpr32` 形式，
+  `D5 10 B8 FF FF FF FF` 由 `{rex2} mov r16, 0xffffffff` 改为
+  `{rex2} mov r16d, -0x1`（与 `mov eax, -0x1` 同口径，字节往返不变）；
+  ADR-0180 D3 的 idz 渲染口径由本批取代。
+- 留白：`bt` 族 APX EVEX/NF、`r16w`/`r16b` 名字、`{rex2}` + `{vex}`/
+  `{evex}` 组合。
+- 验证：`test_lang_asm` 13871→**13923**、`test_lang_disasm`
+  10257→**10348**；矩阵 1715→**1726**（1672 条 NASM 通过、1648 逐字节
+  相同、与 EXPECT 不符 0）；iced 276 例 0 mismatch；Debug/Release 各
   **284/284**、0 warning；`check_insn_tables.py` 通过。

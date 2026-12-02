@@ -21895,6 +21895,75 @@ static void run_tests(void) {
         asm_fail("{rex2} push es\n");
     }
 
+    /* ---------------- TC-249 / ADR-0187：32 位 EGPR 地址（r16d–r31d） ----------------
+     * NASM 3.02 -f bin 实测（ADR-0187 §2）：地址尺寸由基址/变址宽度给，
+     * 4 字节寄存器触发 `0x67`（在 `66`/`D5` 之前）；B4/X4 仍在 payload。 */
+    {
+        const unsigned char a_r16d[]   = {0x67, 0xD5, 0x10, 0x8B, 0x00};
+        const unsigned char a_r16d_w[] = {0x67, 0xD5, 0x18, 0x8B, 0x00};
+        const unsigned char a_r17d[]   = {0x67, 0xD5, 0x10, 0x8B, 0x01};
+        const unsigned char a_r20d[]   = {0x67, 0xD5, 0x10, 0x8B, 0x04,
+                                          0x24};
+        const unsigned char a_r21d[]   = {0x67, 0xD5, 0x10, 0x8B, 0x45,
+                                          0x00};
+        const unsigned char a_disp8[]  = {0x67, 0xD5, 0x10, 0x8B, 0x40,
+                                          0x08};
+        const unsigned char a_bi[]     = {0x67, 0xD5, 0x30, 0x8B, 0x04,
+                                          0x48};
+        const unsigned char a_bi4[]    = {0x67, 0xD5, 0x30, 0x8B, 0x04,
+                                          0x60};
+        const unsigned char a_r31d[]   = {0x67, 0xD5, 0x11, 0x8B, 0x07};
+        const unsigned char a_nobase[] = {0x67, 0xD5, 0x20, 0x8B, 0x04,
+                                          0x85, 0x00, 0x00, 0x00, 0x00};
+        const unsigned char a_store[]  = {0x67, 0xD5, 0x10, 0x89, 0x00};
+        const unsigned char a_movimm[] = {0x67, 0xD5, 0x18, 0xC7, 0x00,
+                                          0x01, 0x00, 0x00, 0x00};
+        const unsigned char a_inc[]    = {0x67, 0xD5, 0x10, 0xFF, 0x00};
+        const unsigned char a_shl[]    = {0x67, 0xD5, 0x10, 0xD1, 0x20};
+        const unsigned char a_lea[]    = {0x67, 0xD5, 0x10, 0x8D, 0x00};
+        const unsigned char a_reg_dst[] = {0xD5, 0x10, 0x89, 0xC0};
+        const unsigned char a_reg_src[] = {0xD5, 0x40, 0x89, 0xC0};
+        const unsigned char a_add[]    = {0xD5, 0x10, 0x01, 0xC0};
+        const unsigned char a_mov_imm_r[] = {0xD5, 0x10, 0xB8,
+                                             0x01, 0x00, 0x00, 0x00};
+        const unsigned char a_both[]   = {0x67, 0xD5, 0x50, 0x8B, 0x00};
+        const unsigned char a_explicit[] = {0x67, 0xD5, 0x00, 0x8B, 0x03};
+        /* 既有非 EGPR 字节零变化（回归）。 */
+        const unsigned char a_ebx[]    = {0x67, 0x8B, 0x03};
+        const unsigned char a_r16[]    = {0xD5, 0x18, 0x8B, 0x00};
+
+        asm_ok("mov eax, [r16d]\n", a_r16d, sizeof a_r16d);
+        asm_ok("mov rax, [r16d]\n", a_r16d_w, sizeof a_r16d_w);
+        asm_ok("mov eax, [r17d]\n", a_r17d, sizeof a_r17d);
+        asm_ok("mov eax, [r20d]\n", a_r20d, sizeof a_r20d);
+        asm_ok("mov eax, [r21d]\n", a_r21d, sizeof a_r21d);
+        asm_ok("mov eax, [r16d+8]\n", a_disp8, sizeof a_disp8);
+        asm_ok("mov eax, [r16d+r17d*2]\n", a_bi, sizeof a_bi);
+        asm_ok("mov eax, [r16d+r20d*2]\n", a_bi4, sizeof a_bi4);
+        asm_ok("mov eax, [r31d]\n", a_r31d, sizeof a_r31d);
+        asm_ok("mov eax, [r16d*4]\n", a_nobase, sizeof a_nobase);
+        asm_ok("mov [r16d], eax\n", a_store, sizeof a_store);
+        asm_ok("mov qword [r16d], 1\n", a_movimm, sizeof a_movimm);
+        asm_ok("inc dword [r16d]\n", a_inc, sizeof a_inc);
+        asm_ok("shl dword [r16d], 1\n", a_shl, sizeof a_shl);
+        asm_ok("lea eax, [r16d]\n", a_lea, sizeof a_lea);
+        asm_ok("mov r16d, eax\n", a_reg_dst, sizeof a_reg_dst);
+        asm_ok("mov eax, r16d\n", a_reg_src, sizeof a_reg_src);
+        asm_ok("add r16d, eax\n", a_add, sizeof a_add);
+        asm_ok("mov r16d, 1\n", a_mov_imm_r, sizeof a_mov_imm_r);
+        asm_ok("mov r16d, [r16d]\n", a_both, sizeof a_both);
+        asm_ok("{rex2} mov eax, [ebx]\n", a_explicit, sizeof a_explicit);
+        asm_ok("mov eax, [ebx]\n", a_ebx, sizeof a_ebx);
+        asm_ok("mov rax, [r16]\n", a_r16, sizeof a_r16);
+
+        /* 负例：APX 只在长模式；地址尺寸不能混用。 */
+        asm_fail_msg("bits 32\nmov eax, [r16d]\n",
+                     "requires 64-bit mode");
+        asm_fail_msg("cpu x86-64\nmov eax, [r16d]\n",
+                     "requires APX, which is not enabled");
+        asm_fail_msg("mov eax, [r16d+r16]\n", "same size");
+    }
+
     /* ---------------- TC-240 / ADR-0178：arith 其余成员的 APX 形式 ---------------- */
     {
         /* NASM 3.02 -f bin 实测（ADR-0178 §2）：or/and/sub/xor/adc/sbb 各 30 个

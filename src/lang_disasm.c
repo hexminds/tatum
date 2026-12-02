@@ -172,18 +172,26 @@ static bool render_reg(Out *o, const RegRef *r, int bits) {
     }
 }
 
-/* APX 上下文的 GPR 渲染（ADR-0172 D4）：R16–R31 是 EGPR，只在 apx
- * 相关编码里合法，其它路径仍按 render_reg() 的 0..15 口径拒绝。NASM
- * 在本族只收 r64 名字，故只放行 width == 8。 */
+/* APX 上下文的 GPR 渲染（ADR-0172 D4 / ADR-0187 D3）：R16–R31 是 EGPR，
+ * 只在 apx 相关编码里合法，其它路径仍按 render_reg() 的 0..15 口径拒绝。
+ * 64 位名字渲染 `r<code>`；32 位名字（ADR-0187）渲染 `r<code>d`，
+ * 同时承担 `0x67` 下的地址基址/变址。16/8 位名字仍留白。 */
 static bool render_reg_apx(Out *o, const RegRef *r, int bits) {
     if (r->cls != 0 || r->code <= 15) {
         return render_reg(o, r, bits);
     }
-    if (bits != 64 || r->code > 31 || r->width != 8) {
+    if (bits != 64 || r->code > 31) {
         return false;
     }
-    out_fmt(o, "r%d", r->code);
-    return true;
+    if (r->width == 8) {
+        out_fmt(o, "r%d", r->code);
+        return true;
+    }
+    if (r->width == 4) {
+        out_fmt(o, "r%dd", r->code);
+        return true;
+    }
+    return false;
 }
 
 /* ================================================================
