@@ -21435,6 +21435,136 @@ static void run_tests(void) {
         asm_fail_msg("mov rax, r16\n", "require an APX REX2 form");
     }
 
+    /* ---------------- TC-241 / ADR-0179：一元与移位的 APX EVEX 形式 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（ADR-0179 §2）：一元 4 条各 4 宽度，移位
+         * 8 条各 cl / 隐式 1 / imm8 三档；not 不写标志、无 NFOK。 */
+        const unsigned char inc_r64[]   = {0x62, 0xF4, 0xFC, 0x08, 0xFF, 0xC0};
+        const unsigned char inc_al[]    = {0x62, 0xF4, 0x7C, 0x08, 0xFE, 0xC0};
+        const unsigned char inc_ax[]    = {0x62, 0xF4, 0x7D, 0x08, 0xFF, 0xC0};
+        const unsigned char inc_eax[]   = {0x62, 0xF4, 0x7C, 0x08, 0xFF, 0xC0};
+        const unsigned char inc_m64[]   = {0x62, 0xF4, 0xFC, 0x08, 0xFF, 0x00};
+        const unsigned char inc_m8[]    = {0x62, 0xF4, 0x7C, 0x08, 0xFE, 0x00};
+        const unsigned char inc_nf[]    = {0x62, 0xF4, 0xFC, 0x0C, 0xFF, 0xC0};
+        const unsigned char inc_nf_m8[] = {0x62, 0xF4, 0x7C, 0x0C, 0xFE, 0x00};
+        const unsigned char inc_egpr[]  = {0x62, 0xFC, 0xFC, 0x08, 0xFF, 0xC0};
+        const unsigned char inc_spl[]   = {0x62, 0xF4, 0x7C, 0x08, 0xFE, 0xC4};
+        const unsigned char dec_r64[]   = {0x62, 0xF4, 0xFC, 0x08, 0xFF, 0xC8};
+        const unsigned char dec_m8[]    = {0x62, 0xF4, 0x7C, 0x08, 0xFE, 0x08};
+        const unsigned char neg_r64[]   = {0x62, 0xF4, 0xFC, 0x08, 0xF7, 0xD8};
+        const unsigned char neg_al[]    = {0x62, 0xF4, 0x7C, 0x08, 0xF6, 0xD8};
+        const unsigned char neg_m8[]    = {0x62, 0xF4, 0x7C, 0x08, 0xF6, 0x18};
+        const unsigned char neg_m64[]   = {0x62, 0xF4, 0xFC, 0x08, 0xF7, 0x18};
+        const unsigned char neg_nf[]    = {0x62, 0xF4, 0xFC, 0x0C, 0xF7, 0xD8};
+        const unsigned char neg_nf_m64[] = {0x62, 0xF4, 0xFC, 0x0C, 0xF7, 0x18};
+        const unsigned char not_r64[]   = {0x62, 0xF4, 0xFC, 0x08, 0xF7, 0xD0};
+        const unsigned char not_al[]    = {0x62, 0xF4, 0x7C, 0x08, 0xF6, 0xD0};
+        const unsigned char not_m8[]    = {0x62, 0xF4, 0x7C, 0x08, 0xF6, 0x10};
+        const unsigned char not_m64[]   = {0x62, 0xF4, 0xFC, 0x08, 0xF7, 0x10};
+
+        const unsigned char shl_1[]     = {0x62, 0xF4, 0xFC, 0x08, 0xD1, 0xE0};
+        const unsigned char shl_1_nf[]  = {0x62, 0xF4, 0xFC, 0x0C, 0xD1, 0xE0};
+        const unsigned char shl_cl[]    = {0x62, 0xF4, 0xFC, 0x08, 0xD3, 0xE0};
+        const unsigned char shl_cl_nf[] = {0x62, 0xF4, 0xFC, 0x0C, 0xD3, 0xE0};
+        const unsigned char shl_ib[]    = {0x62, 0xF4, 0xFC, 0x08, 0xC1, 0xE0,
+                                           0x7F};
+        const unsigned char shl_ib80[]  = {0x62, 0xF4, 0xFC, 0x08, 0xC1, 0xE0,
+                                           0x80};
+        const unsigned char shl_ib_nf[] = {0x62, 0xF4, 0xFC, 0x0C, 0xC1, 0xE0,
+                                           0x7F};
+        const unsigned char shl_m1[]    = {0x62, 0xF4, 0xFC, 0x08, 0xD1, 0x20};
+        const unsigned char shl_m16_1[] = {0x62, 0xF4, 0x7D, 0x08, 0xD1, 0x20};
+        const unsigned char shl_m8_1[]  = {0x62, 0xF4, 0x7C, 0x08, 0xD0, 0x20};
+        const unsigned char shl_m8_nf[] = {0x62, 0xF4, 0x7C, 0x0C, 0xD0, 0x20};
+        const unsigned char shl_al_nf[] = {0x62, 0xF4, 0x7C, 0x0C, 0xD0, 0xE0};
+        const unsigned char shl_ax_nf[] = {0x62, 0xF4, 0x7D, 0x0C, 0xD1, 0xE0};
+        const unsigned char shl_eax_nf[] = {0x62, 0xF4, 0x7C, 0x0C, 0xD1, 0xE0};
+        const unsigned char shl_alcl_nf[] = {0x62, 0xF4, 0x7C, 0x0C, 0xD2, 0xE0};
+        const unsigned char shl_axcl_nf[] = {0x62, 0xF4, 0x7D, 0x0C, 0xD3, 0xE0};
+        const unsigned char shl_eaxcl_nf[] = {0x62, 0xF4, 0x7C, 0x0C, 0xD3, 0xE0};
+        const unsigned char shr_cl[]    = {0x62, 0xF4, 0xFC, 0x08, 0xD3, 0xE8};
+        const unsigned char sar_cl[]    = {0x62, 0xF4, 0xFC, 0x08, 0xD3, 0xF8};
+        const unsigned char rol_cl[]    = {0x62, 0xF4, 0xFC, 0x08, 0xD3, 0xC0};
+        const unsigned char ror_cl[]    = {0x62, 0xF4, 0xFC, 0x08, 0xD3, 0xC8};
+        const unsigned char rcl_cl[]    = {0x62, 0xF4, 0xFC, 0x08, 0xD3, 0xD0};
+        const unsigned char rcr_cl[]    = {0x62, 0xF4, 0xFC, 0x08, 0xD3, 0xD8};
+        const unsigned char sal_1[]     = {0x62, 0xF4, 0xFC, 0x08, 0xD1, 0xE0};
+        const unsigned char shl_egpr1[] = {0x62, 0xFC, 0xFC, 0x08, 0xD1, 0xE0};
+        const unsigned char shl_egprcl[] = {0x62, 0xFC, 0xFC, 0x08, 0xD3, 0xE0};
+        const unsigned char inc_leg[]   = {0x48, 0xFF, 0xC0};
+        const unsigned char shl_leg[]   = {0x48, 0xD1, 0xE0};
+        const unsigned char sal_leg[]   = {0x48, 0xD1, 0xE0};
+        const unsigned char not_leg[]   = {0x48, 0xF7, 0xD0};
+
+        /* 一元：8/16/32/64、寄存器/内存、NF。 */
+        asm_ok("inc {evex} rax\n", inc_r64, sizeof inc_r64);
+        asm_ok("inc {evex} al\n", inc_al, sizeof inc_al);
+        asm_ok("inc {evex} ax\n", inc_ax, sizeof inc_ax);
+        asm_ok("inc {evex} eax\n", inc_eax, sizeof inc_eax);
+        asm_ok("inc {evex} qword [rax]\n", inc_m64, sizeof inc_m64);
+        asm_ok("inc {evex} byte [rax]\n", inc_m8, sizeof inc_m8);
+        asm_ok("inc {nf} rax\n", inc_nf, sizeof inc_nf);
+        asm_ok("inc {nf} byte [rax]\n", inc_nf_m8, sizeof inc_nf_m8);
+        asm_ok("inc {evex} r16\n", inc_egpr, sizeof inc_egpr);
+        asm_ok("inc {evex} spl\n", inc_spl, sizeof inc_spl);
+        asm_ok("dec {evex} rax\n", dec_r64, sizeof dec_r64);
+        asm_ok("dec {evex} byte [rax]\n", dec_m8, sizeof dec_m8);
+        asm_ok("neg {evex} rax\n", neg_r64, sizeof neg_r64);
+        asm_ok("neg {evex} al\n", neg_al, sizeof neg_al);
+        asm_ok("neg {evex} byte [rax]\n", neg_m8, sizeof neg_m8);
+        asm_ok("neg {evex} qword [rax]\n", neg_m64, sizeof neg_m64);
+        asm_ok("neg {nf} rax\n", neg_nf, sizeof neg_nf);
+        asm_ok("neg {nf} qword [rax]\n", neg_nf_m64, sizeof neg_nf_m64);
+        asm_ok("not {evex} rax\n", not_r64, sizeof not_r64);
+        asm_ok("not {evex} al\n", not_al, sizeof not_al);
+        asm_ok("not {evex} byte [rax]\n", not_m8, sizeof not_m8);
+        asm_ok("not {evex} qword [rax]\n", not_m64, sizeof not_m64);
+
+        /* 移位：三档计数 × 四宽度，七条助记符 + sal。 */
+        asm_ok("shl {evex} rax, 1\n", shl_1, sizeof shl_1);
+        asm_ok("shl {nf} rax, 1\n", shl_1_nf, sizeof shl_1_nf);
+        asm_ok("shl {evex} rax, cl\n", shl_cl, sizeof shl_cl);
+        asm_ok("shl {nf} rax, cl\n", shl_cl_nf, sizeof shl_cl_nf);
+        asm_ok("shl {evex} rax, 0x7f\n", shl_ib, sizeof shl_ib);
+        asm_ok("shl {evex} rax, 0x80\n", shl_ib80, sizeof shl_ib80);
+        asm_ok("shl {nf} rax, 0x7f\n", shl_ib_nf, sizeof shl_ib_nf);
+        asm_ok("shl {evex} qword [rax], 1\n", shl_m1, sizeof shl_m1);
+        asm_ok("shl {evex} word [rax], 1\n", shl_m16_1, sizeof shl_m16_1);
+        asm_ok("shl {evex} byte [rax], 1\n", shl_m8_1, sizeof shl_m8_1);
+        asm_ok("shl {nf} byte [rax], 1\n", shl_m8_nf, sizeof shl_m8_nf);
+        asm_ok("shl {nf} al, 1\n", shl_al_nf, sizeof shl_al_nf);
+        asm_ok("shl {nf} ax, 1\n", shl_ax_nf, sizeof shl_ax_nf);
+        asm_ok("shl {nf} eax, 1\n", shl_eax_nf, sizeof shl_eax_nf);
+        asm_ok("shl {nf} al, cl\n", shl_alcl_nf, sizeof shl_alcl_nf);
+        asm_ok("shl {nf} ax, cl\n", shl_axcl_nf, sizeof shl_axcl_nf);
+        asm_ok("shl {nf} eax, cl\n", shl_eaxcl_nf, sizeof shl_eaxcl_nf);
+        asm_ok("shr {evex} rax, cl\n", shr_cl, sizeof shr_cl);
+        asm_ok("sar {evex} rax, cl\n", sar_cl, sizeof sar_cl);
+        asm_ok("rol {evex} rax, cl\n", rol_cl, sizeof rol_cl);
+        asm_ok("ror {evex} rax, cl\n", ror_cl, sizeof ror_cl);
+        asm_ok("rcl {evex} rax, cl\n", rcl_cl, sizeof rcl_cl);
+        asm_ok("rcr {evex} rax, cl\n", rcr_cl, sizeof rcr_cl);
+        asm_ok("sal {evex} rax, 1\n", sal_1, sizeof sal_1);
+        asm_ok("shl {evex} r16, 1\n", shl_egpr1, sizeof shl_egpr1);
+        asm_ok("shl {evex} r16, cl\n", shl_egprcl, sizeof shl_egprcl);
+
+        /* 回归：无装饰符时仍走传统行。 */
+        asm_ok("inc rax\n", inc_leg, sizeof inc_leg);
+        asm_ok("shl rax, 1\n", shl_leg, sizeof shl_leg);
+        asm_ok("sal rax, 1\n", sal_leg, sizeof sal_leg);
+        asm_ok("not rax\n", not_leg, sizeof not_leg);
+
+        /* 负例：not 不写标志；test 无 EVEX；裸内存缺宽度；计数负数。 */
+        asm_fail_msg("not {nf} rax\n", "can suppress flags");
+        asm_fail_msg("test {evex} rax, rbx\n",
+                     "requires an EVEX-encoded form");
+        asm_fail_msg("test {nf} rax, rbx\n",
+                     "requires an EVEX-encoded form");
+        asm_fail_msg("inc {evex} [rax]\n", "operand size required");
+        asm_fail_msg("shl {evex} [rax], 1\n", "operand size required");
+        asm_fail_msg("shl al, -1\n", "shift count -1 out of range");
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

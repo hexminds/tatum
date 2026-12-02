@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.105
+version: 0.106
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1797,3 +1797,25 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - `xref_access.dat` 里 `or`/`and`/`sub`/`xor`/`adc`/`sbb` 同时出现 2/3 操作数形式，按 TC-236 的先例拆成 `adc:2  x r` 与 `adc:3  x r r`；`cmp` 仍只有 2 操作数。
 - `R2OK` 从 `add` 扩到七条 arith 的 11 条传统行（共 77 行），编码器与反汇编的 REX2 路径零改动，`cmp {rex2}` 因此可用。
 - 验证：形式 3561→**3741**，助记符 1713 / 能力键 103 不变；`test_lang_asm` 13211→**13307**、`test_lang_disasm` 8436→**8641**；矩阵 1419→**1470**（1410 `same`、1427 条 NASM 通过、与 EXPECT 不符 0）；iced 276 例 0 mismatch；Debug/Release 各 **284/284**、0 warning；审计 `--check` 一致。
+
+## 2026-12-02：APX 一元与移位的 EVEX 形式（TC-241 / ADR-0179）
+
+- `$incdec` 追加 4 条 EVEX 模板（`FE`/`FF` 的 `/p`，`NFOK`+`SEL`）；`$negnot`
+  拆成显式 `neg`（`NFOK`）与 `not`（无 `NFOK`）各 2 条传统 + 4 条 EVEX；
+  `$shift4` 与 `$rot` 各追加 12 条 EVEX 模板，`sal` 按同形追加 12 行。
+- 移位 12 个形状 = 三档计数 × 四宽度：`cl`（`D2`/`D3`）、隐式 1
+  （`D0`/`D1` + `n1`）、imm8（`C0`/`C1` + `ibu`）；`D0/D1` 行排在
+  `C0/C1` 前，保证 `shl {evex} rax, 1` 选更短的隐式 1。
+- **rm 在前、`cl` 在后**：既有 EVEX 路径假设「末位操作数是 rm」。本批在
+  三处补同一口径——生成器校验的 `rm_idx` 跳过末尾 `cl`；`emit_evex`
+  用 `rm_last` 定位 ModRM.rm；EVEX 解码同样用 `rm_last`，渲染仍覆盖
+  `cl`。`n1` 在编码侧不写字节，解码侧不读字节、直接输出 `1`（与
+  legacy `roles_of` 一致）。
+- EVEX 编码规格补 `+ibu`/`+n1` 后缀（此前只有 `+ibs`/`+iz`），与
+  ADR-0176 的 `+ibs`/`+iz` 同分支校验；`+n1` 的 `ib` 仍为 1（参与
+  rm 定位），字节数由 `imm == IMM_N1` 归零。
+- 验证：形式 3741→**3853**，助记符 1713 / 能力键 103 不变；
+  `test_lang_asm` 13307→**13423**、`test_lang_disasm` 8641→**8861**；
+  矩阵 1470→**1524**（1455 `same`、1479 条 NASM 通过、与 EXPECT 不符 0，
+  含 3 条 `diff` 与 4 条 `gap`）；iced 276 例 0 mismatch；
+  Debug/Release 各 **284/284**、0 warning；审计 `--check` 一致。

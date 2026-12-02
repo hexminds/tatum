@@ -1517,6 +1517,34 @@ static const DecCase DEC_CASES[] = {
         {64, "D5 08 83 C9 7F", "{rex2} or rcx, 0x7f", false},
         {64, "D5 08 81 C9 80 00 00 00", "{rex2} or rcx, 0x80", false},
         {64, "66 D5 00 09 D8", "{rex2} or ax, bx", false},
+    /* TC-241 / ADR-0179：一元与移位的 EVEX 解码（not 不带 `{nf}`）。 */
+        {64, "62 F4 FC 08 FF C0", "{evex} inc rax", false},
+        {64, "62 F4 7C 08 FE C0", "{evex} inc al", false},
+        {64, "62 F4 FC 0C FF C0", "{nf} inc rax", false},
+        {64, "62 F4 7C 0C FE C0", "{nf} inc al", false},
+        {64, "62 F4 FC 08 FF C8", "{evex} dec rax", false},
+        {64, "62 F4 FC 08 F7 D8", "{evex} neg rax", false},
+        {64, "62 F4 FC 0C F7 D8", "{nf} neg rax", false},
+        {64, "62 F4 FC 08 F7 D0", "{evex} not rax", false},
+        {64, "62 F4 7C 08 F6 D0", "{evex} not al", false},
+        {64, "62 FC FC 08 FF C0", "{evex} inc r16", false},
+        {64, "62 F4 FC 08 D1 E0", "{evex} shl rax, 1", false},
+        {64, "62 F4 FC 0C D1 E0", "{nf} shl rax, 1", false},
+        {64, "62 F4 FC 08 D3 E0", "{evex} shl rax, cl", false},
+        {64, "62 F4 FC 0C D3 E0", "{nf} shl rax, cl", false},
+        {64, "62 F4 FC 08 C1 E0 7F", "{evex} shl rax, 0x7f", false},
+        {64, "62 F4 FC 0C C1 E0 7F", "{nf} shl rax, 0x7f", false},
+        {64, "62 F4 FC 08 D1 20", "{evex} shl qword [rax], 1", false},
+        {64, "62 F4 7C 08 D0 20", "{evex} shl byte [rax], 1", false},
+        {64, "62 F4 7C 0C D2 E0", "{nf} shl al, cl", false},
+        {64, "62 F4 7D 0C D3 E0", "{nf} shl ax, cl", false},
+        {64, "62 F4 FC 08 D3 E8", "{evex} shr rax, cl", false},
+        {64, "62 F4 FC 08 D3 F8", "{evex} sar rax, cl", false},
+        {64, "62 F4 FC 08 D3 C0", "{evex} rol rax, cl", false},
+        {64, "62 F4 FC 08 D3 C8", "{evex} ror rax, cl", false},
+        {64, "62 F4 FC 08 D3 D0", "{evex} rcl rax, cl", false},
+        {64, "62 F4 FC 08 D3 D8", "{evex} rcr rax, cl", false},
+        {64, "62 FC FC 08 D1 E0", "{evex} shl r16, 1", false},
     /* 留白：push 的 REX2 形状本批不解，整段退 db。 */
         {64, "D5 00 50", "db 0xD5, 0x00, 0x50", true},
 };
@@ -2258,6 +2286,28 @@ static const RtCase RT_CASES[] = {
      "adc {rex2} ax, bx\n"
      "sbb {rex2} spl, bpl\n"
      "cmp {rex2} rax, rbx\n",
+     "cpu apx\n"},
+    /* TC-241 / ADR-0179：一元与移位的 EVEX 整段往返。 */
+    {64,
+     "cpu apx\n"
+     "inc {evex} rax\n"
+     "inc {nf} byte [rax]\n"
+     "dec {evex} al\n"
+     "neg {evex} qword [rax]\n"
+     "neg {nf} rax\n"
+     "not {evex} rax\n"
+     "shl {evex} rax, 1\n"
+     "shl {nf} rax, 1\n"
+     "shl {evex} rax, cl\n"
+     "shl {nf} eax, cl\n"
+     "shl {evex} qword [rax], 1\n"
+     "shr {evex} rax, cl\n"
+     "sar {nf} al, 1\n"
+     "rol {evex} rax, 0x7f\n"
+     "ror {evex} rax, cl\n"
+     "rcl {evex} ax, 1\n"
+     "rcr {evex} rax, cl\n"
+     "sal {evex} r16, 1\n",
      "cpu apx\n"},
 };
 

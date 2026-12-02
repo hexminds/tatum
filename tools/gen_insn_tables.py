@@ -496,7 +496,7 @@ ENC_XOP_RE = re.compile(
 #   表达，无需引入随 L 变化的元组词。
 ENC_EVEX_RE = re.compile(
     r"^EVEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F|M4|M5|M6):"
-    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?|\+ibs|\+iz)?"
+    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?|\+ibu|\+ibs|\+iz|\+n1)?"
     r"(?:\.(T1|T2|T4|T8|T16|T32|T64|TFV))?$"
 )
 
@@ -1201,7 +1201,7 @@ def parse() -> list[Form]:
                 # InsnForm.imm 承载「符号扩展 imm8 / 随操作数宽度的 imm」；
                 # +ib/+ib2 保持 imm=0（SSE 的尾随 imm8 路径）。
                 imm_tok = m.group(6)
-                if imm_tok in ("+ibs", "+iz"):
+                if imm_tok in ("+ibs", "+iz", "+ibu", "+n1"):
                     imm = IMM_CODES[imm_tok[1:]]
                     ib = 1
                 w = 1 if "W" in flags else 0
@@ -1692,9 +1692,11 @@ def parse() -> list[Form]:
                 if ops[-ib:] != ["imm32"] * ib:
                     fail(lineno, "+id requires the last operand to be "
                          "'imm32'")
-            elif ib and imm in (IMM_CODES["ibs"], IMM_CODES["iz"]):
-                # APX 立即数（ADR-0176 D3）：只服务 EVEX map4 的 /N 形式，
-                # 末位写通用 'imm'（宽度由后缀与操作数宽度决定）。
+            elif ib and imm in (IMM_CODES["ibs"], IMM_CODES["iz"],
+                                IMM_CODES["ibu"], IMM_CODES["n1"]):
+                # APX 立即数（ADR-0176 D3、ADR-0179 D5）：+ibs/+iz 与
+                # +ibu/+n1 只服务 EVEX map4 的 /N 形式，末位统一写 'imm'
+                # （宽度与值域由后缀决定：ibu 为无符号 imm8、n1 为隐式 1）。
                 if kind != 6:
                     fail(lineno, "+ibs/+iz are only valid for EVEX forms")
                 if ext == 0xFF:
@@ -1708,6 +1710,11 @@ def parse() -> list[Form]:
             if "imm32" in ops and ibw != 4:
                 fail(lineno, "'imm32' requires the '+id' immediate suffix")
             rm_idx = 0 if store else (len(ops) - 1 - ib)
+            # 末尾的 cl（移位计数）与立即数一样不进 ModRM（与 emit_gpr_form
+            # 及 disasm roles_of 同口径）；本仓的 EVEX /N 形式由此支持
+            # `shl r64, cl` 一类「rm 在前、cl 在后」的语法。
+            if not store and rm_idx >= 0 and ops[rm_idx] == "cl":
+                rm_idx -= 1
             if rm_idx < 0 or ops[rm_idx] not in RM_TYPES:
                 fail(lineno, "no operand can serve as ModRM.rm")
 

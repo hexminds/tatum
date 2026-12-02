@@ -7381,6 +7381,9 @@ static bool form_is_vsib(const InsnForm *f) {
 static bool emit_trailing_imm(Asm *a, const InsnForm *f, OperandList *ol,
                               int gw, SBuf *b, const char *mn, int line,
                               int col) {
+    if (f->imm == IMM_N1) {
+        return true; /* 隐式 1：操作数参与匹配，但没有立即数字节 */
+    }
     int first = (int)f->nops - (int)f->ib;
     int w = f->ibw ? (int)f->ibw : 1;
     for (int i = 0; i < (int)f->ib; i++) {
@@ -7805,6 +7808,13 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     }
 
     int last = f->nops - 1 - f->ib;
+    /* 末尾的 cl（移位计数）不占 ModRM：rm 向前挪一格。与
+     * emit_gpr_form 的 modrm == 2 判定和生成器的「跳过 imm/cl」同口径。 */
+    int rm_last = last;
+    if (!f->store && rm_last >= 0 &&
+        (int)f->ops[rm_last] == (int)INSN_OP_CL) {
+        rm_last--;
+    }
     /* NDS3：第三操作数进 vvvv，ModRM.rm 因此从末尾前移到第二操作数。
      * is4：W 位选操作数顺序——W0 时 rm=第三、第四进 imm8[7:4]；W1 时相反。 */
     int is4_idx = -1;
@@ -7817,7 +7827,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     } else {
         /* NDS3 与 NDM 都把 ModRM.rm 从「末位」前移一格：前者末位进
          * vvvv，后者末位进 ModRM.reg（ADR-0175 D1/D2）。 */
-        rm_idx = (f->role == 3 || f->role == 5) ? last - 1 : last;
+        rm_idx = (f->role == 3 || f->role == 5) ? last - 1 : rm_last;
     }
     /* NDD3（role 4）：vvvv = op0、reg = op1、rm = op2；
      * NDM  （role 5）：vvvv = op0、rm = op1、reg = op2。 */

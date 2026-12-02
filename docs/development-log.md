@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.324
+version: 0.325
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6127,3 +6127,26 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本同上一批未提交改动，不再二次升版：`development-status.md` 2.142、
   `development-log.md` 0.324、`syntax-v0.1.md` 1.61、`design-insn-tables.md` 0.105、
   `adr/README.md` 1.107。
+
+## 2026-12-02：APX 一元与移位的 EVEX 形式（TC-241 / ADR-0179）
+
+- `$incdec` 追加 4 条 EVEX 模板；`$negnot` 拆成显式 `neg`/`not`（`neg`
+  带 `NFOK`、`not` 不带）；`$shift4`/`$rot` 各追加 12 条 EVEX 模板，
+  `sal` 按同形追加 12 行。形式 3741→**3853**，助记符 1713 / 键 103 不变。
+- 移位三档计数：`cl`（`D2`/`D3`）、隐式 1（`D0`/`D1` + `n1`）、imm8
+  （`C0`/`C1` + `ibu`）× 8/16/32/64 位，全部带 `NFOK`。
+- 方案变更（ADR-0179 D7 改写）：既有 EVEX 路径假设「末位是 rm」，
+  「rm 在前、`cl` 在后」需补三处同口径逻辑——生成器 `rm_idx` 跳过
+  `cl` 并支持 `+ibu`/`+n1`；`emit_evex` 用 `rm_last`；
+  `emit_trailing_imm` 对 `IMM_N1` 不写字节；反汇编同样用 `rm_last`
+  并在 `n1` 时输出 `1`。
+- 刻意偏离：`not {nf}` 报 `AS265`（NASM 静默忽略）；32/64 位
+  `{nf} shift, cl` 本仓发 EVEX、NASM 发 VEX `shlx`（矩阵 `diff`）；
+  裸内存 `inc/shl {evex} [rax]` 本仓 `AS119`、NASM 默认 byte（`gap`）。
+- 验证：`test_lang_asm` **13423**、`test_lang_disasm` **8861**；矩阵
+  **1524**（1455 `same`、1479 条 NASM 通过、与 EXPECT 不符 0）；iced
+  276 例 0 mismatch；审计 `--check` 一致；Debug/Release 各 **284/284**、
+  0 warning。
+- 版本：`adr/README.md` 1.108、`syntax-v0.1.md` 1.62、
+  `design-insn-tables.md` 0.106、`development-status.md` 2.143、
+  `development-log.md` 0.325。

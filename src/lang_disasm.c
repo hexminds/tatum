@@ -1760,6 +1760,12 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (last < 0) {
         return false;
     }
+    /* 末尾的 cl（移位计数）不占 ModRM：rm 向前挪一格；渲染循环仍要
+     * 覆盖到 cl，所以 last 保持原值。 */
+    int rm_last = last;
+    if (f->ops[rm_last] == INSN_OP_CL) {
+        rm_last--;
+    }
 
     /* 保留值：不用 vvvv 的形式，SDM 要求**原始字段**全 1，取反解码后
      * 就是 0（编码器对 role 0 传 vvvv = 0，存的就是 0xF）。VSIB 的 V'
@@ -1786,10 +1792,10 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         reg_idx = last;
         rm_idx = 0;
     } else if (f->ext != 0xFF) {
-        rm_idx = (f->role == 3 || f->role == 5) ? last - 1 : last;
+        rm_idx = (f->role == 3 || f->role == 5) ? last - 1 : rm_last;
     } else {
         reg_idx = (f->role == 4) ? 1 : (f->role == 5 ? last : 0);
-        rm_idx = (f->role == 3 || f->role == 5) ? last - 1 : last;
+        rm_idx = (f->role == 3 || f->role == 5) ? last - 1 : rm_last;
     }
     int vvvv_idx = (f->role == 1) ? 1
                    : (f->role == 2 || f->role == 4 || f->role == 5) ? 0
@@ -1929,14 +1935,20 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         }
     }
     for (int k = 0; k < n_imm; k++) {
-        /* APX 算术立即数（ADR-0176 D5）：ibs 是 1 字节；iz 的字节数随
-         * 操作数宽度——16 位（pp=66）2 字节，32/64 位 4 字节。其余尾随
-         * 立即数（SSE/XOP）沿用 1 字节。 */
+        /* APX 尾随立即数：ibs 为 1 字节；iz 的字节数随形式宽度（pp=66
+         * 为 2 字节，否则 4）；n1 是编在操作码里的隐式 1，没有字节。
+         * 其余尾随立即数（SSE/XOP）沿用 1 字节。 */
         int iw = 1;
         if (f->imm == 7 /* iz */) {
             iw = (f->pp == 1) ? 2 : 4;
+        } else if (f->imm == 9 /* n1 */) {
+            iw = 0;
         }
         out_str(o, ", ");
+        if (iw == 0) {
+            out_str(o, "1"); /* 与 legacy 解码同口径 */
+            continue;
+        }
         if (!render_imm(c, o, iw, f)) {
             return false;
         }
