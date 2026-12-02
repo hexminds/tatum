@@ -286,6 +286,26 @@ CASES = [
      'bits 64\nvgetexpsd xmm3, xmm4, qword [rax]\n'),
     ('tc255-vgetexpss-2op', 'bits 64\nvgetexpss xmm0, xmm1\n'),
     ('tc255-vgetexpsd-2op', 'bits 64\nvgetexpsd xmm0, xmm1\n'),
+    # TC-256 / ADR-0193：标量 reduce/rndscale 是四操作数 NDS；NASM 的
+    # 「目的兼中位」简写两侧同字节。标量 getmant/getexpsh 的简写 NASM
+    # 拒绝（NOOPT 后 tatum 也拒绝）。
+    ('tc256-vreducess', 'bits 64\nvreducess xmm0, xmm1, xmm2, 3\n'),
+    ('tc256-vreducess-mem',
+     'bits 64\nvreducess xmm0, xmm1, dword [rax], 3\n'),
+    ('tc256-vreducesd', 'bits 64\nvreducesd xmm3, xmm4, xmm5, 2\n'),
+    ('tc256-vrndscaless', 'bits 64\nvrndscaless xmm0, xmm1, xmm2, 1\n'),
+    ('tc256-vrndscalesd', 'bits 64\nvrndscalesd xmm3, xmm4, xmm5, 4\n'),
+    ('tc256-vreducesh', 'bits 64\nvreducesh xmm0, xmm1, xmm2, 3\n'),
+    ('tc256-vrndscalesh-mem',
+     'bits 64\nvrndscalesh xmm0, xmm1, word [rax], 1\n'),
+    ('tc256-vreducess-short', 'bits 64\nvreducess xmm3, xmm4, 3\n'),
+    ('tc256-vreducesd-short', 'bits 64\nvreducesd xmm3, xmm4, 2\n'),
+    ('tc256-vreducesh-short', 'bits 64\nvreducesh xmm3, xmm4, 3\n'),
+    ('tc256-vrndscalesh-short', 'bits 64\nvrndscalesh xmm3, xmm4, 1\n'),
+    ('tc256-vgetmantss-short', 'bits 64\nvgetmantss xmm0, xmm1, 3\n'),
+    ('tc256-vgetmantsd-short', 'bits 64\nvgetmantsd xmm3, xmm4, 2\n'),
+    ('tc256-vgetmantsh-short', 'bits 64\nvgetmantsh xmm0, xmm1, 3\n'),
+    ('tc256-vgetexpsh-2op', 'bits 64\nvgetexpsh xmm0, xmm1\n'),
     # TC-166 / ADR-0118：VEX 的省略中位写法（两操作数 + 隐式 imm8）。
     ('vcmp2-ltos-ps', 'bits 64\nvcmplt_osps xmm0, xmm1\n'),
     ('vcmp2-leos-ps', 'bits 64\nvcmple_osps xmm0, xmm1\n'),
@@ -2217,6 +2237,11 @@ EXPECT = {
     'tc254-eqoq-vex-x': 'nasm_err',
     'tc255-vgetexpss-2op': 'nasm_err',
     'tc255-vgetexpsd-2op': 'nasm_err',
+    # TC-256 / ADR-0193：getmant/getexpsh 的简写 NASM 拒绝；其余默认 same。
+    'tc256-vgetmantss-short': 'nasm_err',
+    'tc256-vgetmantsd-short': 'nasm_err',
+    'tc256-vgetmantsh-short': 'nasm_err',
+    'tc256-vgetexpsh-2op': 'nasm_err',
     # TC-236 / ADR-0175：三操作数 ND 的四个负例 NASM 也全拒（目的非寄存器、
     # 宽度混档、操作数过多），两侧都报错，登记 nasm_err 而非 gap。
     'tc236-nd-mem-dest': 'nasm_err',

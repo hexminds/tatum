@@ -1053,11 +1053,12 @@ static const DecCase DEC_CASES[] = {
          "vreduceph zmm0, word [rax]{1to32}, 0x1", false},
         {64, "62 F3 7C C9 56 C1 01",
          "vreduceph zmm0{k1}{z}, zmm1, 0x1", false},
-        {64, "62 F3 7C 08 57 C1 01", "vreducesh xmm0, xmm1, 0x1", false},
+        {64, "62 F3 7C 08 57 C1 01",
+         "vreducesh xmm0, xmm0, xmm1, 0x1", false},
         {64, "62 F3 7C 48 08 C1 01",
          "vrndscaleph zmm0, zmm1, 0x1", false},
         {64, "62 F3 7C 08 0A C1 01",
-         "vrndscalesh xmm0, xmm1, 0x1", false},
+         "vrndscalesh xmm0, xmm0, xmm1, 0x1", false},
         {64, "62 F6 77 08 D7 C2", "vfcmulcsh xmm0, xmm1, xmm2", false},
         {64, "62 F6 76 08 D7 00",
          "vfmulcsh xmm0, xmm1, dword [rax]", false},
@@ -1082,6 +1083,22 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F2 DD 08 43 18",
          "vgetexpsd xmm3, xmm4, qword [rax]", false},
         {64, "62 F2 7D 08 43 C1", "vgetexpss xmm0, xmm0, xmm1", false},
+    /* TC-256 / ADR-0193：标量 reduce/rndscale 三操作数 NDS；末两条是
+     * 旧三操作数字节（vvvv=0），按 NDS 重解为 xmm0 源。 */
+        {64, "62 F3 75 08 57 C2 03",
+         "vreducess xmm0, xmm1, xmm2, 0x3", false},
+        {64, "62 F3 75 08 57 00 03",
+         "vreducess xmm0, xmm1, dword [rax], 0x3", false},
+        {64, "62 F3 DD 08 57 DD 02",
+         "vreducesd xmm3, xmm4, xmm5, 0x2", false},
+        {64, "62 F3 75 08 0A C2 01",
+         "vrndscaless xmm0, xmm1, xmm2, 0x1", false},
+        {64, "62 F3 DD 08 0B DD 04",
+         "vrndscalesd xmm3, xmm4, xmm5, 0x4", false},
+        {64, "62 F3 7D 08 57 C1 03",
+         "vreducess xmm0, xmm0, xmm1, 0x3", false},
+        {64, "62 F3 7D 08 0A C1 01",
+         "vrndscaless xmm0, xmm0, xmm1, 0x1", false},
         {64, "62 F6 75 48 2C C2", "vscalefph zmm0, zmm1, zmm2", false},
         {64, "62 F6 75 18 2C C2",
          "vscalefph zmm0{rn-sae}, zmm1, zmm2", false},
@@ -2183,9 +2200,9 @@ static const RtCase RT_CASES[] = {
      "vucomish xmm0, xmm1\n"
      "vreduceph zmm0, zmm1, 0x1\n"
      "vreduceph zmm0, word [rax]{1to32}, 0x1\n"
-     "vreducesh xmm0, xmm1, 0x1\n"
+     "vreducesh xmm0, xmm0, xmm1, 0x1\n"
      "vrndscaleph zmm0, zmm1, 0x1\n"
-     "vrndscalesh xmm0, xmm1, 0x1\n"
+     "vrndscalesh xmm0, xmm0, xmm1, 0x1\n"
      "vfcmulcsh xmm0, xmm1, xmm2\n"
      "vfcmulcph zmm0, zmm1, zmm2\n"
      "vfmulcph zmm0{k1}{z}, zmm1, zmm2\n"},
@@ -2218,6 +2235,16 @@ static const RtCase RT_CASES[] = {
      "vgetexpsd xmm3, xmm4, xmm5\n"
      "vgetexpsd xmm3, xmm4, qword [rax]\n"
      "vgetexpss xmm0, xmm0, xmm1\n"},
+    /* TC-256 / ADR-0193：标量 reduce/rndscale 三操作数 NDS 整段往返；
+     * 末两行是旧三操作数字节的再汇编形式（vvvv=0 即 xmm0 源）。 */
+    {64,
+     "vreducess xmm0, xmm1, xmm2, 3\n"
+     "vreducess xmm0, xmm1, dword [rax], 3\n"
+     "vreducesd xmm3, xmm4, xmm5, 2\n"
+     "vrndscaless xmm0, xmm1, xmm2, 1\n"
+     "vrndscalesd xmm3, xmm4, xmm5, 4\n"
+     "vreducess xmm0, xmm0, xmm1, 3\n"
+     "vrndscaless xmm0, xmm0, xmm1, 1\n"},
     /* TC-204 / ADR-0147：AVX-512 FP16 收尾补码整段往返。 */
     {64,
      "vgetmantph xmm0, xmm1, 0x0\n"

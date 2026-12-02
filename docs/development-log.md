@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.339
+version: 0.340
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6484,3 +6484,31 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.121、`adr/0192` 0.1、`syntax-v0.1.md` 1.75、
   `design-insn-tables.md` 0.119、`development-status.md` 2.159、
   `development-log.md` 0.339、`comparison/nasm-gap-analysis` 1.5。
+
+## 2026-12-02：标量 `vreduce*`/`vrndscale*` 改三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 补 `NOOPT`（TC-256 / ADR-0193）
+
+- 问题：六条标量归约/舍入（`vreducess/sd`、`vrndscaless/sd`、
+  `vreducesh`、`vrndscalesh`）沿 TC-048/TC-197 的两操作数口径登记，
+  vvvv 固定为 0；SDM/NASM 都是三操作数 NDS。NASM 的「目的兼中位」
+  简写按目的填 vvvv，旧行只有目的恰为 `xmm0` 时碰巧相同。
+- 另一方向：`vgetmantss/sd/sh` 与 `vgetexpsh` 已是三操作数 NDS，但没
+  标 `NOOPT`；NASM 方言会把 NASM 拒绝的简写静默补成目的源。
+- 取证：NASM 3.02 对四操作数给出 `62 F3 75 08 57 C2 03`、
+  `62 F3 DD 08 57 DD 02`、`62 F3 75 08 0A C2 01`、
+  `62 F3 DD 08 0B DD 04`、`62 F3 74 08 57 C2 03`、
+  `62 F3 74 08 0A 00 01`；简写 `vreducess xmm3, xmm4, 3` 为
+  `62 F3 65 08 57 DC 03`，而旧 tatum 固定 vvvv=0 发
+  `62 F3 7D 08 57 DC 03`；`vgetmantss xmm0, xmm1, 3` 与
+  `vgetexpsh xmm0, xmm1` 被 NASM 拒收。
+- 改法：六条归约/舍入改为 `xmm,xmm,xmm/m32|m64|m16,imm8` 并加 `NDS`
+  （不标 `NOOPT`，保留 NASM 合法简写）；`vgetmantss/sd/sh` 与
+  `vgetexpsh` 加 `NOOPT`；xref 六条 `- r -` 改 `- - r -`；不新增诊断码、
+  能力键、类型词或编码种类。
+- 反汇编：随唯一源自动变四操作数；旧字节（vvvv=0）重解为 `xmm0` 源
+  并可往返。
+- 测试：`test_lang_asm` 14044→**14052**；`test_lang_disasm`
+  10644→**10711**；矩阵 1785→**1800**（11 条 `same`、4 条 `nasm_err`，
+  不符 0）。
+- 版本：`adr/README.md` 1.122、`adr/0193` 0.1、`syntax-v0.1.md` 1.76、
+  `design-insn-tables.md` 0.120、`development-status.md` 2.160、
+  `development-log.md` 0.340、`comparison/nasm-gap-analysis` 1.6。

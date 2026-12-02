@@ -937,12 +937,12 @@ vrcp28sd             - - r
 vrcp28ss             - - r
 vreducepd            - r -
 vreduceps            - r -
-vreducesd            - r -
-vreducess            - r -
+vreducesd            - - r -
+vreducess            - - r -
 vrndscalepd          - r -
 vrndscaleps          - r -
-vrndscalesd          - r -
-vrndscaless          - r -
+vrndscalesd          - - r -
+vrndscaless          - - r -
 vrsqrt14pd           - r
 vrsqrt14ps           - r
 vrsqrt28pd           - r
@@ -1253,9 +1253,9 @@ vmpsadbw - - r -
 vcomish              - r
 vucomish             - r
 vreduceph            - r -
-vreducesh            - r -
+vreducesh            - - r -
 vrndscaleph          - r -
-vrndscalesh          - r -
+vrndscalesh          - - r -
 vfcmulcsh            - - r
 vfmulcsh             - - r
 vfcmulcph            - - r

@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.119
+version: 0.120
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1538,7 +1538,7 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 补 10 个助记符 / 14 行数据，全部复用 `avx512fp16`：
 
 - **比较族（2 / 2）**：`vcomish`/`vucomish` 为 `EVEX.LIG.NM.SAE.NP.M5:2F/2E/r.T2`，`xmm,xmm/m16`，元组 `T2`；`NM` 使 vvvv 保留，SDM 无写掩码，`{sae}` 是唯一的 EVEX.b 用途，因此一行覆盖两种写法。
-- **归约/缩放（4 / 6）**：`vreduceph`/`vrndscaleph` 走 `NP.0F3A:56/08`，两行分别为 `vzx,vzx/mvzx,imm8`（`TFV`）与 `vzx,m16bcst,imm8`（`T2`）；`vreducesh`/`vrndscalesh` 走 `57/0A` 的 `xmm,xmm/m16,imm8`（`T2`）。vvvv 保留（`role=0`），与既有 `vreduceps`/`vrndscaleps` 同构；收 `{k}{z}`，不收 SAE。
+- **归约/缩放（4 / 6）**：`vreduceph`/`vrndscaleph` 走 `NP.0F3A:56/08`，两行分别为 `vzx,vzx/mvzx,imm8`（`TFV`）与 `vzx,m16bcst,imm8`（`T2`）；`vreducesh`/`vrndscalesh` 走 `57/0A` 的 `xmm,xmm,xmm/m16,imm8`（三操作数 NDS，TC-256 / ADR-0193，`T2`）。标量 `vreduce*`/`vrndscale*` 的 vvvv 是真实源（不保留）；NASM 的「目的兼中位」简写由 ADR-0074 D3 的既有路径补齐，展开后 vvvv=目的。收 `{k}{z}`，不收 SAE。
 - **复数乘法（4 / 6）**：`vfcmulcsh`/`vfmulcsh` 走 `NDS.LIG.F2/F3.MAP6:D7`，`xmm,xmm,xmm/m32`（`T4`）；`vfcmulcph`/`vfmulcph` 走 `D6`，两行 `TFV` 与 `m32bcst`（`T4`）。共轭版 pp=F2、非共轭版 pp=F3；一对 FP16 占 32 位，所以广播与标量内存都用 `T4`。两操作数简写由 ADR-0074 D3 的既有路径按 `dest,dest,src` 补齐，字节一致。
 - SDM 只列 512 位的 `{sae}`/`{er}`，NASM 3.02 全部拒绝；按「可逐字节核验」口径不登记，等真实场景再开 ADR。
 
@@ -2086,4 +2086,24 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   字节渲染，另加整段往返）；矩阵 1779→**1785**，新增 `tc255-*` 6 条
   （4 条 `same`、2 条 `nasm_err`）。
 - 验证：完整矩阵 1785 条、与 EXPECT 不符 0；Debug/Release 全量 CTest
+  与文档门禁见交接记录。
+
+### TC-256 / ADR-0193：标量 `vreduce*`/`vrndscale*` 改三操作数 NDS
+
+- 背景：六条标量归约/舍入（`vreducess/sd`、`vrndscaless/sd`、
+  `vreducesh`、`vrndscalesh`）沿 TC-048/TC-197 的两操作数口径登记，
+  vvvv 固定为 0；SDM/NASM 都是三操作数 NDS。`--syntax nasm` 的
+  「目的兼中位」简写按目的填 vvvv，旧行只有目的恰为 `xmm0` 时碰巧
+  相同。另发现 `vgetmantss/sd/sh` 与 `vgetexpsh` 已正确写成 NDS，但
+  没标 `NOOPT`，会把 NASM 拒绝的简写静默补成目的源。
+- 数据：六条归约/舍入改为 `xmm,xmm,xmm/m32|m64|m16,imm8` 并加 `NDS`；
+  `vgetmantss/sd/sh` 与 `vgetexpsh` 加 `NOOPT`。能力键、元组、pp、W
+  不变。
+- xref：六条 `- r -` 改 `- - r -`（第 2 个操作数是 vvvv 寄存器源）。
+- 反汇编：随唯一源自动变四操作数；旧字节（vvvv=0）重解为 `xmm0` 源
+  并可往返。
+- 测试：`test_lang_asm` 14044→**14052**；`test_lang_disasm`
+  10644→**10711**；矩阵 1785→**1800**，新增 `tc256-*` 15 条
+  （11 条 `same`、4 条 `nasm_err`）。
+- 验证：完整矩阵 1800 条、与 EXPECT 不符 0；Debug/Release 全量 CTest
   与文档门禁见交接记录。

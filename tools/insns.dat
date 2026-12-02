@@ -2670,12 +2670,13 @@ vscalefpd   vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:2C/r.T8  avx512f
 
 # ---------------- AVX-512 B1.8：标量算术、规约与舍入（TC-048） ----------------
 # 标量形式都是 LLIG（LL 被硬件忽略，也不受 AVX512VL 门控），元组按元素
-# 宽度取 T4/T8。**vvvv 的角色在这一组里不一样**：
-#   vscalefss/sd 与 vgetexpss/sd 是三操作数 NDS（vvvv=op1，SDM 与 NASM
-#   都如此；vgetexpss/sd 由 TC-255 / ADR-0192 从旧的两操作数口径修正，
-#   并标 NOOPT 关闭 NASM 的省略中位展开）；
-#   vreducess/sd、vrndscaless/sd 是**两操作数**形式，EVEX.vvvv 保留为
-#   1111。
+# 宽度取 T4/T8。**vvvv 都是第一源（op1）**：
+#   vscalefss/sd、vgetexpss/sd、vreducess/sd 与 vrndscaless/sd 都是
+#   三操作数 NDS（vvvv=op1，SDM 与 NASM 都如此）；vgetexpss/sd 由
+#   TC-255 / ADR-0192 从旧的两操作数口径修正，vreduce/vrndscale 由
+#   TC-256 / ADR-0193 修正。getexp 标量标 NOOPT 关闭 NASM 的省略中位
+#   展开；reduce/rndscale 保留该展开（NASM 接受「目的兼中位」简写，
+#   展开后 vvvv=目的）。
 vscalefss   xmm,xmm,xmm/m32 EVEX.NDS.LIG.66.0F38:2D/r.T4 avx512f
 vscalefsd   xmm,xmm,xmm/m64 EVEX.NDS.LIG.W.66.0F38:2D/r.T8 avx512f
 vgetexpss   xmm,xmm,xmm/m32 EVEX.NDS.LIG.SAE.NOOPT.66.0F38:43/r.T4 avx512f
@@ -2684,14 +2685,14 @@ vreduceps   vzx,vzx/mvzx,imm8 EVEX.66.0F3A:56/r+ib.TFV avx512dq
 vreduceps   vzx,m32bcst,imm8  EVEX.66.0F3A:56/r+ib.T4  avx512dq
 vreducepd   vzx,vzx/mvzx,imm8 EVEX.W.66.0F3A:56/r+ib.TFV avx512dq
 vreducepd   vzx,m64bcst,imm8  EVEX.W.66.0F3A:56/r+ib.T8  avx512dq
-vreducess   xmm,xmm/m32,imm8  EVEX.LIG.66.0F3A:57/r+ib.T4 avx512dq
-vreducesd   xmm,xmm/m64,imm8  EVEX.LIG.W.66.0F3A:57/r+ib.T8 avx512dq
+vreducess   xmm,xmm,xmm/m32,imm8 EVEX.NDS.LIG.66.0F3A:57/r+ib.T4 avx512dq
+vreducesd   xmm,xmm,xmm/m64,imm8 EVEX.NDS.LIG.W.66.0F3A:57/r+ib.T8 avx512dq
 vrndscaleps vzx,vzx/mvzx,imm8 EVEX.66.0F3A:08/r+ib.TFV avx512f
 vrndscaleps vzx,m32bcst,imm8  EVEX.66.0F3A:08/r+ib.T4  avx512f
 vrndscalepd vzx,vzx/mvzx,imm8 EVEX.W.66.0F3A:09/r+ib.TFV avx512f
 vrndscalepd vzx,m64bcst,imm8  EVEX.W.66.0F3A:09/r+ib.T8  avx512f
-vrndscaless xmm,xmm/m32,imm8  EVEX.LIG.66.0F3A:0A/r+ib.T4 avx512f
-vrndscalesd xmm,xmm/m64,imm8  EVEX.LIG.W.66.0F3A:0B/r+ib.T8 avx512f
+vrndscaless xmm,xmm,xmm/m32,imm8 EVEX.NDS.LIG.66.0F3A:0A/r+ib.T4 avx512f
+vrndscalesd xmm,xmm,xmm/m64,imm8 EVEX.NDS.LIG.W.66.0F3A:0B/r+ib.T8 avx512f
 
 # ---------------- AVX-512 B1.9：IFMA / VBMI / 字节偏差和（TC-048） ----------------
 # VPMADD52* 只有 qword 元素（W1），VPMULTISHIFTQB 同理；VDBPSADBW 是
@@ -3565,8 +3566,8 @@ vfixupimmss xmm,xmm,xmm/m32,imm8 EVEX.NDS.LIG.66.0F3A:55/r+ib.T4    avx512f
 vfixupimmsd xmm,xmm,xmm/m64,imm8 EVEX.NDS.W.LIG.66.0F3A:55/r+ib.T8  avx512f
 vfpclassss  k,xmm/m32,imm8       EVEX.LIG.66.0F3A:67/r+ib.T4        avx512dq
 vfpclasssd  k,xmm/m64,imm8       EVEX.W.LIG.66.0F3A:67/r+ib.T8      avx512dq
-vgetmantss  xmm,xmm,xmm/m32,imm8 EVEX.NDS.LIG.66.0F3A:27/r+ib.T4    avx512f
-vgetmantsd  xmm,xmm,xmm/m64,imm8 EVEX.NDS.W.LIG.66.0F3A:27/r+ib.T8  avx512f
+vgetmantss  xmm,xmm,xmm/m32,imm8 EVEX.NDS.LIG.NOOPT.66.0F3A:27/r+ib.T4 avx512f
+vgetmantsd  xmm,xmm,xmm/m64,imm8 EVEX.NDS.W.LIG.NOOPT.66.0F3A:27/r+ib.T8 avx512f
 # ---------------- TC-188 / ADR-0132 VEX 修约与 EVEX 无符号转换 ----------------
 # vround* 只有 VEX 形态（AVX-512 用 vrndscale*），ss/sd 是 NDS 四操作数
 # （目的、源 1、源 2/m32|m64、imm8），ps/pd 是三操作数、vx 覆盖 128/256。
@@ -4011,10 +4012,10 @@ vcomish     xmm,xmm/m16      EVEX.LIG.NM.SAE.NP.M5:2F/r.T2       avx512fp16
 vucomish    xmm,xmm/m16      EVEX.LIG.NM.SAE.NP.M5:2E/r.T2       avx512fp16
 vreduceph   vzx,vzx/mvzx,imm8 EVEX.NP.0F3A:56/r+ib.TFV       avx512fp16
 vreduceph   vzx,m16bcst,imm8  EVEX.NP.0F3A:56/r+ib.T2        avx512fp16
-vreducesh   xmm,xmm/m16,imm8  EVEX.LIG.NP.0F3A:57/r+ib.T2    avx512fp16
+vreducesh   xmm,xmm,xmm/m16,imm8 EVEX.NDS.LIG.NP.0F3A:57/r+ib.T2 avx512fp16
 vrndscaleph vzx,vzx/mvzx,imm8 EVEX.NP.0F3A:08/r+ib.TFV       avx512fp16
 vrndscaleph vzx,m16bcst,imm8  EVEX.NP.0F3A:08/r+ib.T2        avx512fp16
-vrndscalesh xmm,xmm/m16,imm8  EVEX.LIG.NP.0F3A:0A/r+ib.T2    avx512fp16
+vrndscalesh xmm,xmm,xmm/m16,imm8 EVEX.NDS.LIG.NP.0F3A:0A/r+ib.T2 avx512fp16
 vfcmulcsh   xmm,xmm,xmm/m32  EVEX.NDS.LIG.F2.M6:D7/r.T4          avx512fp16
 vfmulcsh    xmm,xmm,xmm/m32  EVEX.NDS.LIG.F3.M6:D7/r.T4          avx512fp16
 vfcmulcph   vzx,vzx,vzx/mvzx EVEX.NDS.F2.M6:D6/r.TFV             avx512fp16
@@ -4109,7 +4110,7 @@ movrs        r64,m64          SSE.W.NP.0F38:8B/r   movrs
 # ---------------- TC-203 / ADR-0146: AVX-512 FP16 遗留非转换（第二批） ----------------
 vgetexpph   vzx,vzx/mvzx     EVEX.SAE.66.M6:42/r.TFV     avx512fp16
 vgetexpph   vzx,m16bcst      EVEX.66.M6:42/r.T2          avx512fp16
-vgetexpsh   xmm,xmm,xmm/m16  EVEX.NDS.LIG.SAE.66.M6:43/r.T2 avx512fp16
+vgetexpsh   xmm,xmm,xmm/m16  EVEX.NDS.LIG.SAE.NOOPT.66.M6:43/r.T2 avx512fp16
 vscalefph   vzx,vzx,vzx/mvzx EVEX.NDS.ER.66.M6:2C/r.TFV  avx512fp16
 vscalefph   vzx,vzx,m16bcst  EVEX.NDS.66.M6:2C/r.T2       avx512fp16
 vscalefsh   xmm,xmm,xmm/m16  EVEX.NDS.LIG.ER.66.M6:2D/r.T2 avx512fp16
@@ -4131,7 +4132,7 @@ vmovsh      m16,xmm          EVEX.LIG.F3.M5:11/s.T2      avx512fp16
 # ---------------- TC-204 / ADR-0147: AVX-512 FP16 收尾补码（getmant / compare） ----------------
 vgetmantph  vzx,vzx/mvzx,imm8 EVEX.SAE.NP.0F3A:26/r+ib.TFV  avx512fp16
 vgetmantph  vzx,m16bcst,imm8  EVEX.NP.0F3A:26/r+ib.T2       avx512fp16
-vgetmantsh  xmm,xmm,xmm/m16,imm8 EVEX.NDS.LIG.SAE.NP.0F3A:27/r+ib.T2 avx512fp16
+vgetmantsh  xmm,xmm,xmm/m16,imm8 EVEX.NDS.LIG.SAE.NOOPT.NP.0F3A:27/r+ib.T2 avx512fp16
 vcmpph      k,vzx,vzx/mvzx,imm8 EVEX.NDS.SAE.NP.0F3A:C2/r+ib.TFV avx512fp16
 vcmpph      k,vzx,m16bcst,imm8  EVEX.NDS.NP.0F3A:C2/r+ib.T2   avx512fp16
 vcmpsh      k,xmm,xmm/m16,imm8  EVEX.NDS.LIG.SAE.F3.0F3A:C2/r+ib.T2 avx512fp16

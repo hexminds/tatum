@@ -1,7 +1,7 @@
 ---
 title: Tatum vs NASM 差距分析与改进落地报告（2026-11）
 doc_id: COMPARE-NASM-GAPS
-version: 1.5
+version: 1.6
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -299,6 +299,9 @@ cmake --build temp/build-rel --config Release
 | `[rax*2]` | 用 base/index 技巧编成 `[rax+rax]`，更短 | 语义等价，属优化（TC-033 已跟上） |
 | `xchg eax, eax` | `87 C0` | Tatum 发 `90`（NOP），等价且更短 |
 | `vgetexpss xmm0, xmm1`（旧的两操作数写法） | **拒收**（`invalid combination of opcode and operands`） | **Tatum 同样拒收**：SDM/NASM 都是三操作数 NDS，旧两操作数口径（vvvv=0）会静默算错源寄存器，已由 ADR-0192 修正；三操作数写法与 NASM 逐字节相同（`62 F2 75 08 43 C2`），`vgetexpsd` 同 |
+| `vreducess xmm3, xmm4, 3`（目的兼中位的简写） | 接受，vvvv=目的（`62 F3 65 08 57 DC 03`） | **Tatum 已对齐**（ADR-0193）：旧行把 vvvv 固定为 0（`62 F3 7D …`），目的非 `xmm0` 时静默换源；现按三操作数 NDS 保留简写，展开后 vvvv=目的，字节与 NASM 相同；`vrndscaless/sd` 与 FP16 两条同 |
+| `vreducess xmm0, xmm1, 1`（旧的三操作数写法） | **拒收**（SDM/NASM 要四个操作数） | **Tatum 同样拒收**（`AS081`，expects 4 operands），已由 ADR-0193 修正 |
+| `vgetmantss xmm0, xmm1, 3`（省略中位简写） | **拒收**（`invalid combination of opcode and operands`） | **Tatum 同样拒收**（ADR-0193 给标量 `vgetmant*`/`vgetexpsh` 标 `NOOPT`）；四操作数写法与 NASM 逐字节相同 |
 | `sysretq` | 不认（当孤儿标签，0 字节 + `label-orphan` 警告） | 不是判据：Tatum 的助记符名按 SDM 收窄（SYSRET 只有 `sysret`），与 NASM 认不认无关 |
 | `pmulhrw mm1, mm2`（3DNow! `0F 0F /r B7`） | **不认这个写法**（`instruction expected`）——3.x 只留 AMD 的 `pmulhrwa`，字节同为 `0F 0F CA B7` | **Tatum 登记**（`0F 0F CA B7`）：3DNow! 不在 SDM 里，权威是 AMD APM Vol 3（`pmulhrw`）；字节基线与 NASM 的 `pmulhrwa` 逐字节一致（2026-11-20 复核，见 §7.1） |
 | `cpu athlon`（NASM 的 `cpu` 指令） | 不认这个型号名（`unknown CPU type or flag`） | 与本实现无关（两边 cpu 名词表本就不同） |
