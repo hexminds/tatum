@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.340
+version: 0.341
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6512,3 +6512,25 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.122、`adr/0193` 0.1、`syntax-v0.1.md` 1.76、
   `design-insn-tables.md` 0.120、`development-status.md` 2.160、
   `development-log.md` 0.340、`comparison/nasm-gap-analysis` 1.6。
+
+## 2026-12-02：补齐 VPCLMULQDQ 的 EVEX 128/256 位（TC-257 / ADR-0194）
+
+- 问题：`vpclmulqdq` 的 EVEX 行写死 `zmm`，只覆盖 512 位；SDM/NASM 的
+  EVEX 形式覆盖 128/256/512，128/256 需要 `AVX512VL`。同族 VAES 已用
+  一条 `vzx` EVEX 行覆盖三种宽度，建模不一致。
+- 取证：NASM 3.02 `{evex} vpclmulqdq xmm0, xmm1, xmm2, 3` 为
+  `62 F3 75 08 44 C2 03`，ymm 为 `62 F3 75 28 44 C2 03`，zmm 为
+  `62 F3 75 48 44 C2 03`；默认 xmm 仍为 VEX `C4 E3 71 44 C2 03`。
+- 改法：EVEX 行由 `zmm,zmm,zmm/m512,imm8` 改为
+  `vzx,vzx,vzx/mvzx,imm8`，编码规格与能力键不变；VEX 行保持在前，
+  默认 xmm/ymm 仍走 VEX；128/256 的 `avx512vl` 由既有 EVEX 宽度检查
+  自动追加。
+- 反汇编：128/256 位可解码，但文本与 VEX 相同、重编按默认落回 VEX，
+  属 `design-disassembler.md` §8 的文本表达力边界；用 `no_rt` 只验解码，
+  zmm 照常往返。
+- 测试：`test_lang_asm` 14052→**14060**；`test_lang_disasm`
+  10711→**10726**；矩阵 1800→**1806**（6 条 `same`，不符 0）。
+- 版本：`adr/README.md` 1.123、`adr/0194` 0.1、`syntax-v0.1.md` 1.77、
+  `design-insn-tables.md` 0.121、`design-disassembler.md` 0.21、
+  `development-status.md` 2.161、`development-log.md` 0.341、
+  `comparison/nasm-gap-analysis` 1.7。

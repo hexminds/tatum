@@ -13127,6 +13127,24 @@ static void run_tests(void) {
         const unsigned char w[] = {0xC4, 0xE3, 0x75, 0x44, 0x00, 0x01};
         asm_ok("vpclmulqdq ymm0, ymm1, [rax], 1\n", w, sizeof w);
     }
+    /* TC-257 / ADR-0194：EVEX 覆盖 128/256/512；默认 xmm/ymm 仍走 VEX，
+     * `{evex}` 选 EVEX。字节取自 NASM 3.02。 */
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x75, 0x08, 0x44, 0xC2, 0x03};
+        asm_ok("{evex} vpclmulqdq xmm0, xmm1, xmm2, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x75, 0x28, 0x44, 0xC2, 0x03};
+        asm_ok("{evex} vpclmulqdq ymm0, ymm1, ymm2, 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x75, 0x08, 0x44, 0x00, 0x03};
+        asm_ok("{evex} vpclmulqdq xmm0, xmm1, [rax], 3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0xF3, 0x75, 0x48, 0x44, 0xC2, 0x03};
+        asm_ok("vpclmulqdq zmm0, zmm1, zmm2, 3\n", w, sizeof w);
+    }
     {
         const unsigned char w[] = {0x0F, 0x38, 0xC9, 0xC1};
         asm_ok("cpu sha\nsha1msg1 xmm0, xmm1\n", w, sizeof w);

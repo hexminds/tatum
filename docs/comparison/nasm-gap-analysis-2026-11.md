@@ -1,7 +1,7 @@
 ---
 title: Tatum vs NASM 差距分析与改进落地报告（2026-11）
 doc_id: COMPARE-NASM-GAPS
-version: 1.6
+version: 1.7
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -89,13 +89,13 @@ source_of_truth: false
 | 类别 | 缺失项 | 影响 |
 | --- | --- | --- |
 | SSE2 | ~~`pmovmskb r32, xmm`~~ **已补**（TC-042，另有 `pinsrw`/`pextrw` 的 xmm 形式） | 收口 |
-| AES 邻域 | ~~`pclmulqdq` 完全没有~~ **已补**（TC-045：legacy 与 VEX 两形式；EVEX 未做） | 收口 |
+| AES 邻域 | ~~`pclmulqdq` 完全没有~~ **已补**（TC-045：legacy 与 VEX 两形式；EVEX 512 位由 TC-135 补，EVEX 128/256 由 TC-257 补齐） | 收口 |
 | SHA | ~~`sha1rnds4`/`sha256msg1`~~ **已补**（TC-045，整族七条） | 收口 |
 | CET | ~~`endbr64`/`endbr32`~~ **已补**（TC-046，含 `rdssp*`/`incssp*`/`wrss*`/`wruss*`/`saveprevssp`/`rstorssp`/`setssbsy`/`clrssbsy`） | 收口 |
 | 系统/特权 | `sysret`、`xsave` 族、VMX 全族、`rdfsbase`/`wrfsbase`、`clflushopt`/`clwb`、`prefetchw`/`prefetchwt1`、`icebp`/`int1`、`clac`/`stac` —— **已补**（TC-046）；`fxsave`/`fxrstor`/`fxsave64`/`fxrstor64`、`ldmxcsr`/`stmxcsr`、x87 环境/状态块六条、`fcmov*` 八条 —— **已补**（TC-047） | 收口 |
 | BMI1/ADX | **BMI1 几乎整族缺失**：`andn`、`bextr`、`blsi`、`blsmsk`、`blsr`（只有 `tzcnt`）；另有 `adcx`、`adox`。BMI2 反而齐全 | 优化代码 |
 | 3DNow! | ~~24 条算术 + `femms` + `prefetch`~~ **已补**（TC-049）：`0F 0F /r` + 后缀 imm8 是新编码种类 | 收口（清点归零） |
-| AVX-512 | ~~`vpbroadcastb/w`~~、~~`vpcompressd`/`vpexpandd`~~、~~`vp2intersect*`~~、~~`vpmadd52*`~~、~~`vmulti…`~~ **已补**（TC-048，24 条，含 `vreduce*`/`vrndscale*`/`vgetexp*`/`vscalef*` 的标量与打包形式）；`vpclmulqdq` 的 EVEX 形式、`vgf2p8affineqb`（GFNI）仍缺 | 收口（剩 GFNI 一族） |
+| AVX-512 | ~~`vpbroadcastb/w`~~、~~`vpcompressd`/`vpexpandd`~~、~~`vp2intersect*`~~、~~`vpmadd52*`~~、~~`vmulti…`~~ **已补**（TC-048，24 条，含 `vreduce*`/`vrndscale*`/`vgetexp*`/`vscalef*` 的标量与打包形式）；~~`vpclmulqdq` 的 EVEX 形式~~（512 位 TC-135、128/256 位 TC-257）、~~`vgf2p8affineqb`（GFNI）~~ 均已补 | 收口 |
 | gather | 只接受 2 操作数（`vgatherdps xmm, vsibx`），NASM 是 3 操作数（目的、VSIB 内存、掩码） | 现有数据行与 NASM 源不兼容，需设计判断 |
 
 已修的别名：`movsxd`、`pushfq`/`popfq`、`st0`–`st7`（原先只认 `st(N)`）。x87 名字现在由 `x87_name_index()` 统一收 `st`/`st(N)`/`st0`–`st7` 三种写法。

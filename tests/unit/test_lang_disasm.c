@@ -1099,6 +1099,16 @@ static const DecCase DEC_CASES[] = {
          "vreducess xmm0, xmm0, xmm1, 0x3", false},
         {64, "62 F3 7D 08 0A C1 01",
          "vrndscaless xmm0, xmm0, xmm1, 0x1", false},
+    /* TC-257 / ADR-0194：VPCLMULQDQ 的 EVEX 128/256/512 位。128/256 位
+     * 的文本与 VEX 相同，重编按默认选择落回 VEX，只验解码（no_rt）。 */
+        {64, "62 F3 75 08 44 C2 03",
+         "vpclmulqdq xmm0, xmm1, xmm2, 0x3", true},
+        {64, "62 F3 75 28 44 C2 03",
+         "vpclmulqdq ymm0, ymm1, ymm2, 0x3", true},
+        {64, "62 F3 75 08 44 00 03",
+         "vpclmulqdq xmm0, xmm1, [rax], 0x3", true},
+        {64, "62 F3 75 48 44 C2 03",
+         "vpclmulqdq zmm0, zmm1, zmm2, 0x3", false},
         {64, "62 F6 75 48 2C C2", "vscalefph zmm0, zmm1, zmm2", false},
         {64, "62 F6 75 18 2C C2",
          "vscalefph zmm0{rn-sae}, zmm1, zmm2", false},

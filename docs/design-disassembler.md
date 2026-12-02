@@ -1,10 +1,10 @@
 ---
 title: 反汇编器设计（P12）
 doc_id: DESIGN-DISASM
-version: 0.20
+version: 0.21
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 source_of_truth: true
 ---
 
@@ -242,6 +242,13 @@ TC-066 逐组修完后，全量往返（`test_lang_asm.c` 的 3116 条源码 = 4
 | --- | --- | --- | --- |
 | rip-rel | 4 | `48 8B 05 01 00 00 00`（`mov rax, [rel table]`）解成 `mov rax, [rip+1]` 一类，重编只能落到同一地址；`[rel]` 后面的符号信息不在字节里 | 反汇编不知道加载地址，也没有符号表；文本能表达的只有位移数值 |
 | cpu 门控 | 1 | `62 F2 6D 08 99 CB` 解成 `vfmadd132ss xmm1, xmm2, xmm3`，重编回到 VEX（`C4 E2 69 99 CB`） | 两行同文本，见上一节最后一条 |
+
+> **EVEX 128/256 的强制形式**（源码写 `{evex}`，如
+> `{evex} vpclmulqdq xmm0, xmm1, xmm2, 3`）解码出的文本与 VEX 版相同，
+> 重编按默认选择落回 VEX。这类字节不在 roundtrip 语料里（Tatum 默认
+> 不发），但属于同一文本表达力边界；TC-257 用 `no_rt` 只验解码。是否让
+> 反汇编在 128/256 位输出 `{evex}` 需单独评估（会影响所有 EVEX 短形式
+> 文本与 Golden）。
 
 > **原先记作「立即数择优 7 条」的那一格已被 TC-070 全部消掉**（ADR-0054 D8）。它实际是两类混记：**真·择优 3 条**（`add`/`push`/`imul` 的长立即数形式被择优改短，反汇编补 `strict dword` 即可还原）与**符号立即数 4 条**（`add rax, sym` 的符号名不在字节里）。后者本来被当成边界，但往返判据只看**字节**：`strict` 把宽度钉住之后，文本用数值代替符号名照样能重编回同一编码。判据是「字节数 > 1 + 值在 `int8` + 同族 `ibs` 形式的操作数兼容」，第三条由生成器算成 `InsnForm.imm_short`，运行期只判前两条。
 >

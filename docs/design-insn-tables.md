@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.120
+version: 0.121
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -2106,4 +2106,23 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   10644→**10711**；矩阵 1785→**1800**，新增 `tc256-*` 15 条
   （11 条 `same`、4 条 `nasm_err`）。
 - 验证：完整矩阵 1800 条、与 EXPECT 不符 0；Debug/Release 全量 CTest
+  与文档门禁见交接记录。
+
+### TC-257 / ADR-0194：VPCLMULQDQ 的 EVEX 128/256 位
+
+- 背景：`vpclmulqdq` 的 EVEX 行写死 `zmm`，只覆盖 512 位；SDM/NASM
+  的 EVEX 形式覆盖 128/256/512，128/256 需要 `AVX512VL`。同族 VAES
+  早已用一条 `vzx` EVEX 行覆盖三种宽度，VPCLMULQDQ 的建模与之不一致。
+- 数据：EVEX 行由 `zmm,zmm,zmm/m512,imm8` 改为
+  `vzx,vzx,vzx/mvzx,imm8`，编码规格 `EVEX.NDS.NM.66.0F3A:44/r+ib.TFV`
+  与能力键 `vpclmulqdq+avx512f` 不变。
+- 行序：VEX 行保持在前，默认 xmm/ymm 首匹配 VEX；`{evex}` 装饰符限定
+  EVEX 行。128/256 的 `avx512vl` 由 `lang_asm.c` 的 EVEX 宽度检查自动
+  追加，不写进能力键。
+- 反汇编：128/256 位可解码，但文本与 VEX 相同、重编按默认落回 VEX，
+  属 `design-disassembler.md` §8 的文本表达力边界；测试用 `no_rt`
+  只验解码，zmm 照常往返。
+- 测试：`test_lang_asm` 14052→**14060**；`test_lang_disasm`
+  10711→**10726**；矩阵 1800→**1806**，新增 `tc257-*` 6 条（全 `same`）。
+- 验证：完整矩阵 1806 条、与 EXPECT 不符 0；Debug/Release 全量 CTest
   与文档门禁见交接记录。
