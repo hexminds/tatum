@@ -1809,7 +1809,14 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (bcst && c->vl == 3) {
         return false; /* LL = 11 不是向量长度（只在舍入时有意义） */
     }
-    if (f->nomask && (c->evex_aaa != 0 || bcst)) {
+    /* APX（map 4）把 aaa 的 bit2 借作 NF（ADR-0174）：低两位仍是掩码位。
+     * 只在 map4 上这样解释——AVX-512 的 aaa 是完整的三位 k0–k7，
+     * 把 bit2 当 NF 会让 `{k7}` 一类字节退化成 db。 */
+    bool nf = (c->evex_aaa & 4) != 0 && c->map == 4;
+    if (nf && !f->nfok) {
+        return false;
+    }
+    if (f->nomask && ((c->evex_aaa & (nf ? 3 : 7)) != 0 || bcst)) {
         return false; /* NM 形式不收掩码与广播（舍入/SAE 另由 er/sae 授权） */
     }
     /* LL：舍入/SAE 把 LL 借去当舍入码、lig（标量）形式忽略它。 */
@@ -1848,6 +1855,15 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         c->vl = 2;
     }
 
+    /* 往返要求（ADR-0174 D6）：NF 形式写 `{nf}`（它隐含选 EVEX），其余
+     * APX map4 的两操作数形式必须显式写 `{evex}`——字节与传统编码不同，
+     * 不写就会重编成 `48 01 d8`。ND 形式靠操作数个数自选，不需要装饰符
+     * （`push2` / `add rax, rbx, rcx`）。 */
+    if (nf) {
+        out_str(o, "{nf} ");
+    } else if (c->map == 4 && !f->evexb && f->nops <= 2) {
+        out_str(o, "{evex} ");
+    }
     out_str(o, d->mn);
     for (int i = 0; i <= last; i++) {
         out_str(o, i == 0 ? " " : ", ");
@@ -1858,8 +1874,8 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         if (!render_reg_or_mem(c, o, f, i, code, 0, i == rm_idx)) {
             return false;
         }
-        if (i == dest_idx && c->evex_aaa) {
-            out_fmt(o, "{k%d}", c->evex_aaa);
+        if (i == dest_idx && (c->evex_aaa & (nf ? 3 : 7))) {
+            out_fmt(o, "{k%d}", c->evex_aaa & (nf ? 3 : 7));
             if (c->evex_z) {
                 out_str(o, "{z}");
             }

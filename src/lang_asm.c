@@ -347,6 +347,13 @@ typedef struct {
      * 按 `A`（取地址/取值）记，数据伪指令与分支目标都用这个默认。 */
     const OperandList *cur_ol;
     unsigned short     cur_acc;
+
+    /* 语句级编码选择装饰符（ADR-0174）：`{evex}` 只允许 EVEX 形式命中，
+     * `{nf}` 在此之上还要求形式声明 NFOK 并把 EVEX.aaa 的 bit2 置 1。
+     * `{nf}` 隐含 `{evex}`（NASM 实测字节相同），故两者可同时为真。
+     * `asm_body()` 每句开头清零，避免跨语句泄漏。 */
+    unsigned char enc_evex;
+    unsigned char enc_nf;
 } Asm;
 
 static void *xmalloc(size_t n) {
@@ -1135,12 +1142,27 @@ static bool nasm_opens_stmt(const LangTok *t) {
     return insn_db_lookup(w) != NULL;
 }
 
-/* `{vex}` 是 NASM 的语句级编码选择前缀（ADR-0143）：三个连续记号
- * `{` / `vex` / `}`，大小写不敏感。它不是操作数装饰器，故只在这里识别。 */
-static bool vex_prefix_at(const LangTok *v, size_t n, size_t i) {
-    return i + 2 < n && is_punct(&v[i], "{") &&
-           v[i + 1].kind == LANG_TOK_IDENT &&
-           strcasecmp(v[i + 1].text, "vex") == 0 && is_punct(&v[i + 2], "}");
+/* NASM 的语句级编码选择前缀：三个连续记号 `{` / 名字 / `}`，大小写不敏感。
+ * 它不是操作数装饰器，故只在这里与 `extract_tail_decorator` 的独立组里识别。
+ * 返回值是位掩码：1 = `{vex}`（ADR-0143）、2 = `{evex}`、4 = `{nf}`；
+ * 0 表示不是选择前缀（例如掩码 `{k1}`）。ADR-0174 起，`{evex}`/`{nf}`
+ * 也走这条通道——APX 整数指令的 EVEX 形式与同名传统形式同签名，
+ * 只能靠显式选择区分。 */
+static unsigned head_prefix_at(const LangTok *v, size_t n, size_t i) {
+    if (i + 2 >= n || !is_punct(&v[i], "{") ||
+        v[i + 1].kind != LANG_TOK_IDENT || !is_punct(&v[i + 2], "}")) {
+        return 0;
+    }
+    if (strcasecmp(v[i + 1].text, "vex") == 0) {
+        return 1u;
+    }
+    if (strcasecmp(v[i + 1].text, "evex") == 0) {
+        return 2u;
+    }
+    if (strcasecmp(v[i + 1].text, "nf") == 0) {
+        return 4u;
+    }
+    return 0;
 }
 
 /* 处理语句的标签前缀链，返回首个非标签记号的下标。两趟都会更新
@@ -7785,7 +7807,9 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                             "'{z}' is not valid with a mask destination");
             return false;
         }
-        int  mask = 0;
+        /* `{nf}`（ADR-0174）：APX 的 No Flags 落在 EVEX.aaa 的 bit2，
+         * 低两位仍是掩码位、必须为 0（NM 已保证操作数上不会挂掩码）。 */
+        int  mask = a->enc_nf ? 4 : 0;
         bool z = false;
         for (int i = 0; i < (int)ol->n; i++) {
             if (ol->ops[i].mask || ol->ops[i].zeroing) {
@@ -8285,6 +8309,36 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
         }
     }
 
+    /* `{evex}` / `{nf}`（ADR-0174）：先判「本助记符有没有可用形式」，让
+     * 缺形式与缺操作数两种错误分开报，不让通用匹配错误盖住真正原因
+     * （与 `{vex}` 同口径）。`{nf}` 隐含 `{evex}`，故只看 enc_evex。 */
+    if (a->enc_evex) {
+        bool has_evex = false, has_nf = false;
+        for (unsigned k = 0; k < d->n_forms; k++) {
+            const InsnForm *f0 = &INSN_FORMS[d->first_form + k];
+            if (f0->kind != 6) {
+                continue;
+            }
+            has_evex = true;
+            if (f0->nfok) {
+                has_nf = true;
+            }
+        }
+        if (!has_evex) {
+            diag_error_c_at("AS266", a->file, vex_line, vex_col,
+                            "'{evex}' requires an EVEX-encoded form of '%s'",
+                            d->mn);
+            return false;
+        }
+        if (a->enc_nf && !has_nf) {
+            diag_error_c_at("AS265", a->file, vex_line, vex_col,
+                            "'{nf}' requires a form of '%s' that can "
+                            "suppress flags",
+                            d->mn);
+            return false;
+        }
+    }
+
     /* NASM 的可省略操作数（`insns.dat` 里打成 `xmmreg*` 的那一位）：省略时
      * 取第一个操作数的值——
      *     vpor     ymm0, ymm1   ≡ vpor ymm0, ymm0, ymm1
@@ -8360,6 +8414,19 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
         /* `{vex}` 只选生成器里 `VEX.*` 对应的 kind 0；EVEX/legacy
          * 行即使操作数匹配也不能参与首匹配（ADR-0143）。 */
         if (force_vex && f->kind != 0) {
+            continue;
+        }
+        /* `{evex}`/`{nf}` 只选 EVEX 形式；`{nf}` 还要求该形式声明 NFOK。
+         * SEL 标记的形式（APX 与同名传统形式同签名）反过来只在显式选择
+         * 下可达——隐式匹配必须让给传统行，否则 `add rax, rbx` 会改用
+         * EVEX 编码、字节与 NASM 不同（ADR-0174 D5）。 */
+        if (a->enc_evex && f->kind != 6) {
+            continue;
+        }
+        if (a->enc_nf && !f->nfok) {
+            continue;
+        }
+        if (f->sel && !a->enc_evex) {
             continue;
         }
         if (f->nops != ol->n) {
@@ -9094,10 +9161,41 @@ static bool extract_tail_decorator(Asm *a, const LangTok *v, Slice *sl,
     size_t  at = count; /* == count 表示没有独立装饰符组 */
     Operand dec;
 
-    for (size_t k = 0; k < count; k++) {
+    for (size_t k = 0; k < count;) {
         size_t s = sl[k].start;
         if (!is_punct(&v[s], "{")) {
+            k++;
             continue;
+        }
+        /* 助记符之后的选择装饰符（`add {nf} rax, rbx`）：与语句头写法
+         * 等价（ADR-0174 实测两侧同字节），摘掉后接着扫。`{vex}` 不走
+         * 这里——它由 asm_body 的语句头通道处理，留在此处仍报 AS122。 */
+        if (k == 0) {
+            unsigned sel = head_prefix_at(v, s + 3, s);
+            if (sel & 4u) {
+                a->enc_nf = 1;
+                a->enc_evex = 1;
+            } else if (sel & 2u) {
+                a->enc_evex = 1;
+            } else {
+                sel = 0;
+            }
+            if (sel && sl[k].len > 3) {
+                /* 装饰符与后面的操作数同属一个切片（没有逗号分隔），
+                 * 把切片前移到装饰符之后，再从头扫一遍。 */
+                sl[k].start += 3;
+                sl[k].len -= 3;
+                continue;
+            }
+            if (sel) {
+                /* 整片就是一个装饰符：整片摘掉。 */
+                if (count > 1) {
+                    memmove(&sl[0], &sl[1], (count - 1) * sizeof *sl);
+                }
+                count--;
+                *pcount = count;
+                continue;
+            }
         }
         if (k == 0) {
             diag_error_c_at("AS122", a->file, v[s].line, v[s].col,
@@ -12082,14 +12180,40 @@ static bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
 
 static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     const LangTok *head;
-    const LangTok *vex_tok = NULL;
+    const LangTok *vex_tok = NULL;    /* 首个选择前缀记号（三类共用） */
+    const char    *sel_name = "{vex}"; /* 诊断里点名用 */
+    bool           sel_vex = false;    /* 真 = 出现过 `{vex}`（只它能置
+                                        * force_vex；`{evex}`/`{nf}` 走
+                                        * a->enc_evex，两者互斥） */
 
-    /* `{vex}` 是 NASM 方言的语句级编码选择前缀（ADR-0143）。重复写
-     * 与大小写均按 NASM 接受，故循环剥除；只记首个位置用于诊断。 */
-    if (a->nasm) {
-        while (vex_prefix_at(s->v, s->n, body)) {
+    /* 语句级编码选择前缀（ADR-0143 的 `{vex}`、ADR-0174 的 `{evex}`/`{nf}`）。
+     * 重复写与大小写均按 NASM 接受，故循环剥除；只记首个位置用于诊断。 */
+    a->enc_evex = 0;
+    a->enc_nf = 0;
+    /* `{vex}` 仍是 NASM 方言专有（ADR-0143）；`{evex}`/`{nf}` 两种方言都收
+     * ——它们与 `{k}`/`{z}` 一样是 tatum 自己的装饰符语法，反汇编输出必须
+     * 能被默认方言重编回去（ADR-0174 D6 的往返要求）。 */
+    for (;;) {
+        {
+            unsigned sel = head_prefix_at(s->v, s->n, body);
+            if (!sel || ((sel & 1u) && !a->nasm)) {
+                break;
+            }
             if (!vex_tok) {
                 vex_tok = &s->v[body];
+                sel_name = (sel & 4u) ? "{nf}"
+                           : (sel & 2u) ? "{evex}"
+                                        : "{vex}";
+            }
+            if (sel & 1u) {
+                sel_vex = true;
+            }
+            if (sel & 2u) {
+                a->enc_evex = 1;
+            }
+            if (sel & 4u) {
+                a->enc_nf = 1;
+                a->enc_evex = 1;
             }
             body += 3;
         }
@@ -12097,7 +12221,8 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     if (body >= s->n) {
         if (vex_tok) {
             diag_error_c_at("AS259", a->file, vex_tok->line, vex_tok->col,
-                            "'{vex}' must directly precede an instruction");
+                            "'%s' must directly precede an instruction",
+                            sel_name);
             return false;
         }
         return true;
@@ -12285,7 +12410,8 @@ do_insn:
     if (vex_tok) {
         if (nasm_directive_or_prefix_word(head->text)) {
             diag_error_c_at("AS259", a->file, vex_tok->line, vex_tok->col,
-                            "'{vex}' must directly precede an instruction");
+                            "'%s' must directly precede an instruction",
+                            sel_name);
             return false;
         }
     }
@@ -12303,7 +12429,7 @@ do_insn:
     SBuf tmp;
     sbuf_init(&tmp);
     a->nop_after = 0;
-    bool ok2 = encode_insn(a, s, body, &tmp, vex_tok != NULL,
+    bool ok2 = encode_insn(a, s, body, &tmp, sel_vex,
                            vex_tok ? vex_tok->line : 0,
                            vex_tok ? vex_tok->col : 0);
     if (ok2) {

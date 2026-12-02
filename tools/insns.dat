@@ -1951,7 +1951,45 @@ movzx       gpr64,rm16        GPR.0F:B7/r              i386
 
 # ---------------- 通用寄存器：算术与逻辑 ----------------
 
-$group arith {add:00, or:08, adc:10, sbb:18, and:20, sub:28, xor:30, cmp:38}
+
+# `add` 从 `$arith` 组里单独展开（ADR-0174 D5）：组宏按「成员 × 模板」
+# 交错展开，APX 的 EVEX 形式必须紧贴同助记符的传统形式，插不进组内。
+# 下面 11 行与 `$arith` 的 11 个模板逐行同构，只有 `{p}` 换成 `00`
+# （`{p+4}`→`04`、`{p+5}`→`05`、`{p//8}`→`0`）——改模板时要同步这里。
+add         al,imm              GPR.NONE:04/f+ib        -
+add         gprm8,gpr8          GPR.NONE:00/s           -
+add         gprmW,gprW          GPR.NONE:01/s           -
+add         gpr8,gprm8          GPR.NONE:02/r           -
+add         gprW,gprmW          GPR.NONE:03/r           -
+add         gprm8,imm           GPR.NONE:80/0+ib        -
+add         gprmW,imm           GPR.NONE:83/0+ibs       -
+add         ax,imm              GPR.NONE:05/f+iw        -
+add         eax,imm             GPR.NONE:05/f+id        i386
+add         rax,imm             GPR.NONE:05/f+id        i386
+add         gprmW,imm           GPR.NONE:81/0+iz        -
+
+# APX 的 `add`（ADR-0174 / TC-235）：EVEX map4 两操作数形式，这里是首批
+# 的寄存器与内存形状（立即数形状要等 EVEX 路径支持 +ibs/+iz，见 §6）。
+# 三件事与既有 EVEX 行不同：
+#   1. `NFOK` 表示本形式接受 `{nf}`（EVEX.aaa bit2 = 1）；低两位是掩码位、
+#      必须为 0，故 `NM` 同时存在——两个标志一个管「能不能置 bit2」、一个
+#      管「低两位不许非零」。
+#   2. 不写 `B1`：EVEX.b 是 APX 的 ND，由 role 推导，两操作数形式 b=0
+#      （实测 `add {evex} rax, rbx` 的 P2 = 0x08）。
+#   3. `LIG` 让 GPR 操作数不推导向量宽度，否则 LL=0 会被 AVX-512VL 门控拦下。
+# 这三行必须紧贴 `$arith` 展开块之后、`test` 之前：生成器要求同一助记符的
+# 形式相邻，而默认写法仍要命中传统行（`add rax, rbx` = `48 01 d8`），
+# 故 EVEX 行只能排在传统行之后，靠 `{evex}`/`{nf}` 过滤才被选中。
+add         gpr8,r8/m8         EVEX.LIG.NFOK.SEL.NM.NP.M4:02/r       apx
+add         gpr16,r16/m16       EVEX.LIG.NFOK.SEL.NM.66.M4:03/r       apx
+add         gpr32,r32/m32       EVEX.LIG.NFOK.SEL.NM.NP.M4:03/r       apx
+add         gpr64,r64/m64       EVEX.LIG.NFOK.SEL.NM.W.NP.M4:03/r     apx
+add         m8,gpr8             EVEX.LIG.NFOK.SEL.NM.NP.M4:00/s       apx
+add         m16,gpr16           EVEX.LIG.NFOK.SEL.NM.66.M4:01/s       apx
+add         m32,gpr32           EVEX.LIG.NFOK.SEL.NM.NP.M4:01/s       apx
+add         m64,gpr64           EVEX.LIG.NFOK.SEL.NM.W.NP.M4:01/s     apx
+
+$group arith {or:08, adc:10, sbb:18, and:20, sub:28, xor:30, cmp:38}
 # 累加器立即数短形式（G3）：04/05+…+3C/3D 比 80/81 的 ModRM 形式少
 # 一个字节。三个模式都可用（ADR-0025 D1：原带 B16，非 16 位模式被
 # 迫退回 ModRM）；`al` 固定 8 位、`ax` 的 0x66 由 want_size_prefix 发。
@@ -4301,9 +4339,9 @@ axor             m64,r64           SSE.W.F3.0F38:FC/s      rao-int
 # 推导向量宽度，避免 EVEX LL<2 误触发 AVX512VL 门控。
 # NM（TC-234 / BUG-049）：APX 的 EVEX.aaa[1:0] 必须为 0、aaa[2] 是 NF 而
 # 不是掩码，故四条都禁掩码与广播装饰符（NASM 报 mask not permitted）。
-push2            r64,r64           EVEX.LIG.NDD.B1.NM.NP.M4:FF/6    apx
-push2p           r64,r64           EVEX.LIG.NDD.B1.W.NM.NP.M4:FF/6  apx
-pop2             r64,r64           EVEX.LIG.NDD.B1.NM.NP.M4:8F/0    apx
-pop2p            r64,r64           EVEX.LIG.NDD.B1.W.NM.NP.M4:8F/0  apx
+push2            r64,r64           EVEX.LIG.NDD.NM.NP.M4:FF/6       apx
+push2p           r64,r64           EVEX.LIG.NDD.W.NM.NP.M4:FF/6     apx
+pop2             r64,r64           EVEX.LIG.NDD.NM.NP.M4:8F/0       apx
+pop2p            r64,r64           EVEX.LIG.NDD.W.NM.NP.M4:8F/0     apx
 pushp            r64               REX2.50/r                 apx
 popp             r64               REX2.58/r                 apx

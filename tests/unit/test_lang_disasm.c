@@ -1393,6 +1393,19 @@ static const DecCase DEC_CASES[] = {
         {64, "62 F4 7C 1D FF", "db 0x62, 0xF4, 0x7C, 0x1D, 0xFF", true},
         {64, "62 F4 7C 1C FF", "db 0x62, 0xF4, 0x7C, 0x1C, 0xFF", true},
         {64, "62 F4 7C 1B 8F", "db 0x62, 0xF4, 0x7C, 0x1B, 0x8F", true},
+    /* TC-235 / ADR-0174：APX 的 NF 走 EVEX.aaa 的 bit2。NF 形式渲染成
+     * `{nf}` 前缀（它隐含选 EVEX，不再重复写 `{evex}`）；ND=0 且 NF=0 的
+     * APX 两操作数形式必须写 `{evex}`，否则重编会落回传统 `48 01 d8`。 */
+        {64, "62 F4 FC 08 03 C3", "{evex} add rax, rbx", false},
+        {64, "62 F4 FC 0C 03 C3", "{nf} add rax, rbx", false},
+        {64, "62 F4 7C 08 03 C3", "{evex} add eax, ebx", false},
+        {64, "62 F4 7D 08 03 C3", "{evex} add ax, bx", false},
+        {64, "62 F4 7C 08 02 C3", "{evex} add al, bl", false},
+        {64, "62 F4 FC 08 03 03", "{evex} add rax, qword [rbx]", false},
+        {64, "62 F4 FC 08 01 03", "{evex} add qword [rbx], rax", false},
+        /* 低两位非零仍是非法掩码（NF 只吃 bit2）；只有到操作码为止的
+         * 五字节退 db，理由同 TC-234。 */
+        {64, "62 F4 FC 09 03", "db 0x62, 0xF4, 0xFC, 0x09, 0x03", true},
     /* TC-231 / ADR-0171：REX2 两条，payload 08/09 + 50/58 基操作码。 */
         {64, "D5 08 50", "pushp rax", false},
         {64, "D5 08 53", "pushp rbx", false},

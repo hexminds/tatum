@@ -621,10 +621,12 @@ ENC_ENTER_RE = re.compile(r"^ENTER\.([0-9A-Fa-f]{2})$")
 # NM（EVEX 专用）：该形式不接受掩码与广播（VPMOVM2*/VPMOV*2M/VCOMIS*
 # 的 EVEX.aaa 等字段必须为保留值）。舍入/SAE 不归 NM 管，仍由 ER/SAE
 # 单独声明——VCOMISS 是「无掩码但可 {sae}」的组合。
-# B1（EVEX）：EVEX.b 固定为 1 但不表示广播/舍入（APX PUSH2/POP2 的
-# P2=0x18，ADR-0170）；与 ER/SAE 的「由装饰符置 b」不是一回事。
+# NFOK（EVEX 专用）：该形式允许 `{nf}`（APX 的 No Flags），即
+# `EVEX.aaa` 的 bit2 可以置 1；低两位仍是掩码位、必须为 0（ADR-0174）。
+# EVEX.b 不再由数据行声明——它是 APX 的 ND（New Data Destination），
+# 由 role == NDD 推导（ADR-0174 D2 更正 ADR-0170 的 B1 恒 1 口径）。
 FLAGS = {"NDS", "NDD", "NDS3", "W", "L0", "L1", "L2", "LIG", "NM", "B64",
-         "B1"}
+         "NFOK", "SEL"}
 # 广播数量标记 BC<N>：把 {1toN} 的 N 作为匹配条件（见 EVEX 分支）。
 BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16, "BC32": 32}
 
@@ -789,7 +791,8 @@ class Form:
                  only64: int = 0, b16: int = 0, b64: int = 0,
                  b32: int = 0, d16: int = 0, n64: int = 0,
                  ia: int = 0, suffix: int = 0, is4: int = 0,
-                 ibw: int = 1, r0: int = 0, evexb: int = 0) -> None:
+                 ibw: int = 1, r0: int = 0, evexb: int = 0,
+                 nfok: int = 0, sel: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -822,6 +825,8 @@ class Form:
         self.er = er
         self.sae = sae
         self.evexb = evexb
+        self.nfok = nfok
+        self.sel = sel
         self.op16 = op16
         self.op32 = op32
         self.only64 = only64
@@ -1063,6 +1068,8 @@ def parse() -> list[Form]:
         er = 0
         sae = 0
         evexb = 0
+        nfok = 0
+        sel = 0
         imm = 0
         suffix = 0
         is4 = 0
@@ -1162,9 +1169,10 @@ def parse() -> list[Form]:
                 tuple_n = 0xFF if m.group(7) == "TFV" else (
                     int(m.group(7)[1:]) if m.group(7) else 0)
                 nomask = 1 if "NM" in flags else 0
+                nfok = 1 if "NFOK" in flags else 0
+                sel = 1 if "SEL" in flags else 0
                 er = 1 if "ER" in flags else 0
                 sae = 1 if "SAE" in flags else 0
-                evexb = 1 if "B1" in flags else 0
             else:
                 m = ENC_LEGACY_RE.match(enc)
                 if m:
@@ -1620,7 +1628,15 @@ def parse() -> list[Form]:
                           tuple_n, nomask, lig, bcst, er, sae, op16,
                           op32, only64, b16, b64, d16=d16, n64=n64,
                           b32=b32, ia=ia, suffix=suffix, is4=is4, ibw=ibw,
-                          r0=r0, evexb=evexb))
+                          r0=r0,
+                          # EVEX.b 是 APX 的 ND：只有 NDD（新数据
+                          # 目的）形式才置 1（ADR-0174 D2 更正
+                          # ADR-0170 的「B1 恒 1」口径）。
+                          # EVEX.b == 1 只是 APX（map4）的 ND；AVX-512 的
+                          # NDD 组形式（vprold 一类 imm8 计数移位）b 仍为 0。
+                          evexb=1 if (kind == 6 and role == ROLE["NDD"] and
+                                     map_ == MAP["M4"]) else 0,
+                          nfok=nfok, sel=sel))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1761,8 +1777,13 @@ typedef struct {
     unsigned char bcst;   /* kind=6：匹配时所要求的 {1toN} 数量（0=不限） */
     unsigned char er;     /* kind=6：接受 {rn,rd,ru,rz}-sae 嵌入式舍入 */
     unsigned char sae;    /* kind=6：接受裸 {sae} */
-    unsigned char evexb;  /* kind=6：EVEX.b 固定为 1（APX PUSH2/POP2，
-                           * 非广播非舍入，ADR-0170） */
+    unsigned char evexb;  /* kind=6：EVEX.b 为 1 = APX 的 ND（新数据目的），
+                           * 由 role == NDD 推导；不是广播/舍入（ADR-0174） */
+    unsigned char nfok;   /* kind=6：允许 `{nf}`（APX No Flags，EVEX.aaa
+                           * bit2）；低两位仍必须为 0（ADR-0174） */
+    unsigned char sel;    /* kind=6：只能由 `{evex}`/`{nf}` 选中——
+                           * 与同名传统形式同签名时，隐式匹配必须让给
+                           * 传统行（ADR-0174 D5） */
     unsigned char suffix; /* kind=10：3DNow! 的指令后缀字节（`0F 0F /r`
                            * 之后的 imm8，决定是 pfadd 还是 pfmul） */
     unsigned char is4;    /* kind=11：XOP /is4 形式。非 0 时尾随 imm8 的
@@ -1848,6 +1869,8 @@ def generate(forms: list[Form], accs: list[int]) -> str:
         ops = [OPERAND_TYPES[o] for o in f.ops] + ["0"] * (4 - len(f.ops))
         fix = ["0x%02X" % b for b in f.fix] + ["0"] * (4 - len(f.fix))
         evexb_init = ".evexb = 1, " if f.evexb else ""
+        nfok_init = ".nfok = 1, " if f.nfok else ""
+        sel_init = ".sel = 1, " if f.sel else ""
         # C99 designated initializers：字段按名字绑定，新增/删除字段不会
         # 造成静默错位（2026-11-10 的 Form 构造错位事故即由位置绑定引起）。
         lines.append("    { .nops = %d, .ops = {%s}, .pp = %d, .map = %d, "
@@ -1883,7 +1906,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                         f.is4,
                         f.r0,
                         imm_short_flag(f, forms, mn_groups[f.mn]),
-                        accs[fidx], evexb_init, feat_expr(f.feat), f.mn))
+                        accs[fidx], evexb_init + nfok_init + sel_init, feat_expr(f.feat), f.mn))
     lines.append("};\n\n")
 
     # INSN_DEFS 按助记符（忽略大小写）排序，供二分查找；first_form 仍

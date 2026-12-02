@@ -1591,6 +1591,23 @@ CASES = [
     ('tc234-push2-mask', 'bits 64\npush2 rax{k5}, rbx\n'),
     ('tc234-push2-mask-z', 'bits 64\npush2 rax{k5}{z}, rbx\n'),
     ('tc234-pop2-mask', 'bits 64\npop2 rax{k3}, rbx\n'),
+    # TC-235 / ADR-0174：APX 整数提升。`{evex}`/`{nf}` 是语句级选择
+    # 装饰符（前缀位与助记符后两种写法等价），`{nf}` 把 EVEX.aaa 的
+    # bit2 置 1、隐含 `{evex}`；两操作数 APX 形式默认不被隐式选中。
+    ('tc235-add-evex-r64', 'bits 64\nadd {evex} rax, rbx\n'),
+    ('tc235-add-nf-r64', 'bits 64\nadd {nf} rax, rbx\n'),
+    ('tc235-add-nf-prefix', 'bits 64\n{nf} add rax, rbx\n'),
+    ('tc235-add-evex-r32', 'bits 64\nadd {evex} eax, ebx\n'),
+    ('tc235-add-evex-r16', 'bits 64\nadd {evex} ax, bx\n'),
+    ('tc235-add-evex-r8', 'bits 64\nadd {evex} al, bl\n'),
+    ('tc235-add-evex-load', 'bits 64\nadd {evex} rax, [rbx]\n'),
+    ('tc235-add-evex-store', 'bits 64\nadd {evex} [rbx], rax\n'),
+    # 负例：`{nf}` 只能落在声明 NFOK 的形式上（读标志的 adc 与不写标志的
+    # push2 都不行），`{evex}` 只能落在有 EVEX 形式的助记符上。
+    ('tc235-nf-adc', 'bits 64\nadc {evex} {nf} rax, rbx\n'),
+    ('tc235-nf-push2', 'bits 64\npush2 {nf} rax, rbx\n'),
+    ('tc235-evex-lea', 'bits 64\nlea {evex} rax, rbx\n'),
+    ('tc235-evex-bits32', 'bits 32\nadd {evex} eax, ebx\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -1601,6 +1618,13 @@ EXPECT = {
     'tc234-push2-mask': 'nasm_err',
     'tc234-push2-mask-z': 'nasm_err',
     'tc234-pop2-mask': 'nasm_err',
+    # TC-235 / ADR-0174：`push2 {nf}` 与 NASM 有意偏离——NASM 静默忽略
+    # 这个装饰符（字节与不带 `{nf}` 相同），tatum 报 AS265，因为 push2
+    # 不写标志、`{nf}` 是无效意图。其余 TC-235 案例两侧都应通过。
+    'tc235-nf-adc': 'nasm_err',
+    'tc235-nf-push2': 'gap:AS265（有意偏离：NASM 静默忽略 push2 的 {nf}）',
+    'tc235-evex-lea': 'nasm_err',
+    'tc235-evex-bits32': 'nasm_err',
     # TC-189 / ADR-0133：NASM 3.02 对 AVX512-FP16 标量与 16 位广播使用
     # 4 字节元组刻度（SDM 为 2），disp8 压缩结果不同，见 BUG-039。
     'avx10-vaddph-bcst-disp2':

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.317
+version: 0.318
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -5524,3 +5524,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 测试：`test_lang_asm` 加五个掩码负例（`{k5}`、`{k5}{z}`、`push2p {k1}`、`pop2 {k3}`、`pop2p {k1}`）；`test_lang_disasm` 加三条 `aaa != 0` 的 `db` 退化——这里只喂到操作码五个字节，因为形式未命中时回退只吃「前缀 + 操作码」，ModRM 的长度要靠形式才定得下来；矩阵加 `tc234-push2-mask`、`tc234-push2-mask-z`、`tc234-pop2-mask` 三条并登记 `nasm_err`。
 - 验证：红阶段五个写法 tatum 全部接受（`62 f4 7c 1d`、`62 f4 7c 9d`、`62 f4 7c 1b`、`62 f4 fc 19` 两条）、NASM 全部拒绝；绿阶段全部 `AS213`，合法七条字节不变，三条非法 `aaa` 字节退回 `db`；`test_lang_asm` 12981→**12991**、`test_lang_disasm` 8090→**8099**，矩阵 1340→**1343**（1316 `same`、1320 条 NASM 通过、不符 0）；`check_insn_tables.py` 通过、审计 1268/10/599 与 `--check` 逐字节一致；形式 3531 / 助记符 1713 / 能力键 103 / 诊断码 505 / 调用点 881 均不变；Debug/Release 各 **284/284**、0 warning。
 - 版本：`development-status.md` 2.134→2.135、`development-log.md` 0.316→0.317。
+
+## 2026-12-02 P21 首批：APX `add` 的 EVEX 形式与 `{evex}`/`{nf}`（TC-235 / ADR-0174）
+
+- 用户先选「做 APX NF 建模」。取证后判定**NF 无法单独落地**：现有 6 条 APX 行（`push2`/`pop2`/`push2p`/`pop2p`/`pushp`/`popp`）都不写 EFLAGS，NF 位没有可挂载的数据行；同时 NF 与 ND 共用一段字节（`EVEX.aaa` bit2 与 `EVEX.b`），建 NF 必然要把 `B1` 的「恒 1」改成 ND 语义。两个前提一摆，用户改选「add 全形式」，范围落在一条助记符上。
+- NASM 3.02 实测（`temp/probe_apx_add.py`）：`add {evex} rax, rbx` = `62 f4 fc 08 03 c3`、`add {evex} rax, rbx, rcx` = `62 f4 fc 18 03 d9`、`add {nf} rax, rbx` = `62 f4 fc 0c 03 c3`、`add {evex} {nf} rax, rbx, rcx` = `62 f4 fc 1c 03 d9`。P2 位分解：bit4 = ND、bit2 = NF、bit1:0 必须为 0。`{nf}` 隐含 `{evex}`（`add {nf} …` 与 `add {evex} {nf} …` 同字节），前缀位 `{nf} add …` 也等价；`adc {evex} {nf}` 被 NASM 拒绝（读 CF 的指令不能抑制标志），`push2 {nf}` 被静默忽略（aaa 仍为 0）。
+- 三处机制改动：① 生成器撤 `B1`、`EVEX.b` 改由 `role == NDD 且 map4` 推导（AVX-512 的 NDD 组形式 `vprold` 一类 b 仍必须为 0，故不能只按 role 推）；新增 `NFOK`（允许 `EVEX.aaa` bit2）与 `SEL`（只能由显式装饰符选中）两个行标志与 `InsnForm` 字段。② `lang_asm.c` 把 `{vex}` 的语句头识别扩成三类（`head_prefix_at` 返回位掩码），并支持助记符之后的位置（`add {nf} rax, rbx`，切片前移而不是报 `AS122`）；`{evex}`/`{nf}` 两种方言都收（反汇编输出必须能被默认方言重编），`{vex}` 仍限 NASM；`nf` 直接落 `aaa = 4`；新增 `AS265`/`AS266`。③ `lang_disasm.c` 按 aaa bit2 渲染 `{nf}`、按 map4 + 非 ND + 两操作数渲染 `{evex}`；**NF 只在 map4 上解释**——AVX-512 的 aaa 是完整三位掩码，按 bit2 解释会让 `{k7}` 的字节退化成 `db`（首轮实测踩到，`62 B2 FD 47 C7 34 38` 变成 5 字节 data）。
+- `add` 从 `$group arith` 里拆出来：组宏按「成员 × 模板」交错展开，APX 的 EVEX 形式必须紧贴同助记符的传统形式，插不进组内。代价是 `arith` 组少一个成员、`add` 的 11 行传统形式改为显式书写（与模板逐行同构），以及生成物里 add 之后的形式下标整体后移约 2100 行 diff（语义未变，逐条可比）。
+- 数据行 8 条：装载 `gpr8,r8/m8`、`gpr16,r16/m16`、`gpr32,r32/m32`、`gpr64,r64/m64`（`02`/`03`，pp 与 W 区分宽度），存储 `m8/16/32/64,gpr8/16/32/64`（`00`/`01` + `/s`）。`r64/m64` 与 `m64` 这两种类型词既能省宽度前缀也接受显式 `qword`——先前用 `rm64` 时显式宽度报 `AS120`、用 `gprmW` 时反汇编解不出寄存器宽度，两者都试过才定下来。
+- 负例与偏离：`{nf}` 落在不写标志的形式上（`push2 {nf}`）报 `AS265`，NASM 则静默忽略——登记为有意偏离（矩阵 `gap` 标签）；`{evex}` 落在无 EVEX 形式的助记符上（`lea {evex}`）两侧都拒，但诊断码不同（tatum `AS266`、NASM `instruction not encodable with {evex} prefix`），矩阵按 `nasm_err` 登记。
+- 验证：红阶段 7 种写法全拒；绿阶段 8 条形状与 NASM 逐字节一致，`push2`/`pop2` 四条与 `add rax, rbx`（`48 01 d8`）字节不变；往返 `62 f4 fc 08 03 c3` ⇄ `{evex} add rax, rbx`、`62 f4 fc 0c 03 c3` ⇄ `{nf} add rax, rbx`。`test_lang_asm` 12991→**13026**、`test_lang_disasm` 8099→**8140**，矩阵 1343→**1355**（1324 逐字节相同、不符 0），诊断码 505→**507**（覆盖 883/883），形式 3531→**3539**、助记符 1713 / 键 103 不变，审计 1268/10/599 与 `--check` 一致；Debug/Release 各 **284/284**、0 warning。
+- 版本：`development-status.md` 2.135→2.136、`development-log.md` 0.317→0.318、`adr/README.md` 1.103→1.104。

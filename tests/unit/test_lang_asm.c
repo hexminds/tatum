@@ -20925,6 +20925,44 @@ static void run_tests(void) {
         asm_fail("pop2p rax{k1}, rbx\n");
     }
 
+    /* ---------------- TC-235 / ADR-0174：APX add 与 {evex}/{nf} ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（temp/probe_apx_add.py）。P2 的 bit4 是 ND、
+         * bit2 是 NF、bit1:0 必须为 0：`08` = ND0/NF0、`0c` = ND0/NF1。 */
+        const unsigned char add_r64[] = {0x62, 0xF4, 0xFC, 0x08, 0x03, 0xC3};
+        const unsigned char add_nf64[] = {0x62, 0xF4, 0xFC, 0x0C, 0x03, 0xC3};
+        const unsigned char add_r32[] = {0x62, 0xF4, 0x7C, 0x08, 0x03, 0xC3};
+        const unsigned char add_r16[] = {0x62, 0xF4, 0x7D, 0x08, 0x03, 0xC3};
+        const unsigned char add_r8[]  = {0x62, 0xF4, 0x7C, 0x08, 0x02, 0xC3};
+        const unsigned char add_ld[]  = {0x62, 0xF4, 0xFC, 0x08, 0x03, 0x03};
+        const unsigned char add_st[]  = {0x62, 0xF4, 0xFC, 0x08, 0x01, 0x03};
+        const unsigned char add_leg[] = {0x48, 0x01, 0xD8};
+
+        asm_ok("add {evex} rax, rbx\n", add_r64, sizeof add_r64);
+        asm_ok("add {nf} rax, rbx\n", add_nf64, sizeof add_nf64);
+        asm_ok("{nf} add rax, rbx\n", add_nf64, sizeof add_nf64);
+        asm_ok("add {evex} {nf} rax, rbx\n", add_nf64, sizeof add_nf64);
+        asm_ok("add {evex} eax, ebx\n", add_r32, sizeof add_r32);
+        asm_ok("add {evex} ax, bx\n", add_r16, sizeof add_r16);
+        asm_ok("add {evex} al, bl\n", add_r8, sizeof add_r8);
+        asm_ok("add {evex} rax, [rbx]\n", add_ld, sizeof add_ld);
+        asm_ok("add {evex} [rbx], rax\n", add_st, sizeof add_st);
+        /* 隐式匹配必须让给传统行：两条 APX 形式与 `add gprW,gprmW` 同签名，
+         * 不写装饰符时字节不能变。 */
+        asm_ok("add rax, rbx\n", add_leg, sizeof add_leg);
+
+        /* 负例：`{nf}` 只落在 NFOK 形式上；`{evex}` 只落在有 EVEX 形式的
+         * 助记符上；两操作数 APX 形式不收三操作数；32 位模式没有 APX。 */
+        asm_fail("adc {evex} {nf} rax, rbx\n");
+        asm_fail("push2 {nf} rax, rbx\n");
+        asm_fail("lea {evex} rax, rbx\n");
+        asm_fail("db {evex} 1\n");
+        asm_fail("add {evex} ax, ebx\n");
+        asm_fail("add {nf} rax, rbx, rcx\n");
+        asm_fail("add {evex} rax, rbx, rcx\n");
+        asm_fail("bits 32\nadd {evex} eax, ebx\n");
+    }
+
     /* ---------------- TC-231 / ADR-0171：APX REX2 pushp/popp 两条 ---------------- */
     {
         /* NASM 3.02 -f bin 实测（temp/probe_rex2.py）：payload = 08|reg[3]，
