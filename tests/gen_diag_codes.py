@@ -129,24 +129,50 @@ def scan_sources():
     usages, total, coded = [], 0, 0
     defn = re.compile(r"\b(?:static\s+)?void\s+(?:diag_\w+|diag_tool_error_c)\s*\(")
     wrapper_def = re.compile(
-        r"\b(?:static\s+)?(?:bool|void)\s+(\w+)\s*\(([^;{]*)\)\s*\{")
+        r"\b(?:(static)\s+)?(?:bool|void)\s+(\w+)\s*\(([^;{]*)\)\s*\{")
+    texts = []
     for path in sorted((ROOT / "src").glob("*.c")):
         raw = path.read_text(encoding="utf-8")
         # 函数定义也是 `diag_xxx(` 形态，先抹成占位，避免被当成调用点计数
-        text = defn.sub("void_def(", strip_comments(raw))
-        total += len(TOTAL_CALL.findall(text))
-        coded += len(CODED_CALL.findall(text))
+        texts.append((path, defn.sub("void_def(", strip_comments(raw))))
+
+    # 辅助出口（形参含 `const char *code`、函数体里出现 `diag_*_c`）的调用点
+    # 可能分散在多个编译单元里（模块拆分后尤为常见）。`static` 辅助出口只
+    # 在本文件可见，调用点也必然在本文件；非 `static` 的辅助出口要按**全仓**
+    # 计数，不能假设调用点与定义同文件。
+    static_defs = {}  # (path, name) -> 定义次数
+    extern_defs = {}  # name -> 定义次数
+    for path, text in texts:
         for m in wrapper_def.finditer(text):
-            name, params = m.group(1), m.group(2)
+            is_static, name, params = bool(m.group(1)), m.group(2), m.group(3)
             body = text[m.end():m.end() + 1200]
             if "const char *code" not in params.replace("  ", " "):
                 continue
             if not re.search(r"\bdiag_(?:error|warn|note)_c", body):
                 continue
-            calls = len(re.findall(r"(?<![A-Za-z0-9_])" + name + r"\s*\(",
-                                   text)) - 1  # 减掉定义本身
-            total += calls
-            coded += calls
+            if is_static:
+                key = (path, name)
+                static_defs[key] = static_defs.get(key, 0) + 1
+            else:
+                extern_defs[name] = extern_defs.get(name, 0) + 1
+
+    def count_calls(name, scope):
+        pat = r"(?<![A-Za-z0-9_])" + name + r"\s*\("
+        return sum(len(re.findall(pat, t)) for t in scope)
+
+    for (path, name), ndef in static_defs.items():
+        text = next(t for p, t in texts if p == path)
+        calls = count_calls(name, [text]) - ndef
+        total += calls
+        coded += calls
+    for name, ndef in extern_defs.items():
+        calls = count_calls(name, [t for _p, t in texts]) - ndef
+        total += calls
+        coded += calls
+
+    for path, text in texts:
+        total += len(TOTAL_CALL.findall(text))
+        coded += len(CODED_CALL.findall(text))
         for m in CALL_RE.finditer(text):
             line = text[: m.start()].count("\n") + 1
             usages.append((m.group(2), LEVEL_OF[m.group(1)], f"{path.name}:{line}"))

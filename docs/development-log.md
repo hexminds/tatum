@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.345
+version: 0.350
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6632,3 +6632,110 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `gen_diag_codes.py --check`、`check_docs.py` 通过。
 - 版本：`05-high-level-design.md` 0.18→0.19、`development-status.md`
   2.164→2.165、`development-log.md` 0.344→0.345。
+
+## 2026-12-02：`lang_obj.c` 按输出格式拆分为模块（TC-262）
+
+- 问题：`src/lang_obj.c` 1820 行，IR 构造与 flat binary、ELF64/ELF32、
+  COFF win64/win32、Mach-O 64/32 的 writer 混在一个编译单元。
+- 方案：按输出格式拆成 4 个 `.c` 加 `src/lang_obj_internal.h`：
+  `lang_obj.c` 保留 IR 构造/释放与 `lang_obj_write_bin`；
+  `lang_obj_elf.c`、`lang_obj_coff.c`、`lang_obj_macho.c` 分别承载
+  ELF、COFF、Mach-O writer。函数体原样搬移，仅跨模块共用的
+  `put_u8/u16/u32/u64`、`align_up` 去 `static` 并在内部头声明。
+- 必要适配：`lang_obj` 的分配器改名为 `obj_xmalloc`/`obj_xrealloc`，
+  避免与 `lang_asm` 已导出的同名 `xmalloc` 在 `tatum_core` 内重复定义；
+  无行为变化。
+- 不变项：`lang_obj.h`、`LangObj` 布局、诊断、“`-f bin/elf64/win64/
+  macho64/elf32/win32/macho32`” 的输出字节与退出码均未改。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；`unit_python`、
+  `unit_dbg`、`nasm_diff_8086`、`iced_check_8086` 全绿；
+  `check_insn_tables.py`、`gen_test_docs.py --check`、
+  `gen_diag_codes.py --check`、`check_docs.py` 通过。
+- 版本：`05-high-level-design.md` 0.19→0.20、`development-status.md`
+  2.165→2.166、`development-log.md` 0.345→0.346。
+
+## 2026-12-02：`lang_disasm.c` 按解码/渲染拆分为模块（TC-263）
+
+- 问题：`src/lang_disasm.c` 3216 行、67 个函数，入口、候选索引、前缀/
+  ModRM/SIB 解码、寄存器名与各 kind 渲染混在一个编译单元。
+- 方案：拆成 3 个 `.c` 加 `src/lang_disasm_internal.h`：`lang_disasm.c`
+  保留公共入口、输出缓冲与清单行；`lang_disasm_decode.c` 负责候选索引、
+  前缀/ModRM/SIB 解码与宽度/立即数长度；`lang_disasm_render.c` 负责
+  寄存器名、各 kind 渲染与 VEX/EVEX 装饰符。函数体原样搬移。
+- 必要适配：`INSN_FORMS`/`INSN_DEFS` 在生成头里是 `static`，每个编译
+  单元各有一份副本；`evex_vex_shadow()` 用 `ef - INSN_FORMS` 求形式下标，
+  只有与传入指针同属一个副本才成立。因此把 `{evex}` 判定（连同
+  `evex_vex_op_ok()`）留在 `lang_disasm.c`，由 render 侧调用。无行为变化。
+- 不变项：`lang_disasm.h`、数据表、`{evex}` 判定结果、`db 0xXX` 退化与
+  往返判据均未改。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；`test_lang_disasm`
+  （11073 检查）、`unit_python`、`unit_dbg`、`nasm_diff_8086`、
+  `iced_check_8086` 全绿；`check_insn_tables.py`、
+  `gen_test_docs.py --check`、`gen_diag_codes.py --check`、
+  `check_docs.py` 通过。
+- 版本：`05-high-level-design.md` 0.20→0.21、`development-status.md`
+  2.166→2.167、`development-log.md` 0.346→0.347。
+
+## 2026-12-02：`lang_exec.c` 按值/表达式/宏/语句拆分为模块（TC-264）
+
+- 问题：`src/lang_exec.c` 2075 行、61 个函数，入口/语句控制、值作用域、
+  表达式求值与宏展开混在一个编译单元。
+- 方案：拆成 4 个 `.c` 加 `src/lang_exec_internal.h`：`lang_exec.c`
+  保留入口与 `#local`/`#while`/`#repeat`/`#for`/源标记/清理；
+  `lang_exec_value.c`、`lang_exec_expr.c`、`lang_exec_macro.c` 分别承载
+  值/作用域、表达式与 `#expr`、宏定义与实参绑定。函数体原样搬移。
+- 必要适配：`xmalloc`/`xrealloc`/`decl_find`/`split_args` 与既有导出
+  符号冲突，分别改名 `exec_xmalloc`/`exec_xrealloc`/`exec_decl_find`/
+  `exec_split_args`；无行为变化。
+- 诊断工具修复：`tests/gen_diag_codes.py` 原来只在辅助出口定义所在文件
+  内统计其调用点。拆分把 `exec_fail` 的 33 个调用点分散到 value/expr/
+  macro 后，覆盖率被误算成 869/869。改为按符号可见性计数——`static`
+  辅助出口只数本文件，非 `static`（`exec_fail` 因拆分为跨模块而导出）
+  按全仓计数——覆盖率恢复 902/902，门禁强度不变。
+- 不变项：`lang_exec.h`、IR 文本、诊断码/位置与退出码均未改。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；`test_lang_exec`、
+  `unit_python`、`unit_dbg`、`nasm_diff_8086`、`iced_check_8086` 全绿；
+  `check_insn_tables.py`、`gen_test_docs.py --check`、
+  `gen_diag_codes.py --check`（902/902）、`check_docs.py` 通过。
+- 版本：`05-high-level-design.md` 0.21→0.22、`development-status.md`
+  2.167→2.168、`development-log.md` 0.347→0.348。
+
+## 2026-12-02：`cli_main` 按解析/合并/运行拆分（TC-265）
+
+- 问题：`src/cli.c` 1595 行，`cli_main` 单函数 1061 行、约 60 个局部
+  变量，参数解析、主题/配置合并、前端校验与运行分派交织。
+- 方案：拆成 3 个阶段编译单元加 `src/cli_internal.h`：`cli_args.c`
+  （选项表、用法、解析与首次校验）、`cli_config.c`（主题/配色、配置
+  加载与合并、`--show-config`）、`cli_run.c`（反汇编执行、前端归一化、
+  输出名派生、前端校验、`tatum_run_file/stream` 分派）；`cli.c` 只留
+  `cli_main` 编排。阶段间只经 `CliArgs` 传状态，阶段函数返回 `-1` 继续。
+- 约束：选项名、全局选项位置、stdout/stderr 分流、诊断码/文案与退出码
+  逐字节不变；`cli.h` 与 `main.c` 未改。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；CLI 黑盒
+  （`unit_python` 652 条、`unit_dbg` 70 条）与全部 golden 全绿；
+  `check_insn_tables.py`、`gen_test_docs.py --check`、
+  `gen_diag_codes.py --check`（902/902）、`check_docs.py` 通过。
+- 版本：`05-high-level-design.md` 0.22→0.23、`development-status.md`
+  2.168→2.169、`development-log.md` 0.348→0.349。
+
+## 2026-12-02：`config`/`theme` 共用扁平 JSONC 扫描器（TC-266）
+
+- 问题：`src/config.c` 的 `Cursor/skip_ws/parse_string/match_word` 与
+  `src/theme.c` 的 `TCursor/tskip/tstring` 是同一套扁平 JSONC 底层扫描
+  的两份实现。
+- 方案：新增 `src/jsonc.c/.h`，抽出语义完全一致的三项——跳过空白/行注释/
+  块注释并维护行号（块注释未闭合返回状态 + 起始行）、`true`/`false`
+  关键字边界、字母数字判据。`config.c` 的 `skip_ws` 与 `theme.c` 的
+  `tskip` 改为薄封装，错误文案与行号由各自保留。
+- 边界：字符串解析不抽——配置允许 `\"`/`\\`/`\/` 且超长截断，主题拒绝
+  一切转义且超长报错，属语义差异而非重复。
+- 构建：`jsonc.c` 进 `tatum_core`；`test_config` 直接编译 `config.c`，
+  故在其源列表补 `jsonc.c`（仅构建接线，无测试内容变化）。
+- 不变项：`config.h`、`theme.h`、配置默认值、诊断码、Golden 均未改；
+  成功/失败解析输出、行号与消息逐字节一致。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；`test_config`、
+  `test_theme`、`unit_python` 与全部 CLI golden 全绿；
+  `check_insn_tables.py`、`gen_test_docs.py --check`、
+  `gen_diag_codes.py --check`（902/902）、`check_docs.py` 通过。
+- 版本：`05-high-level-design.md` 0.23→0.24、`development-status.md`
+  2.169→2.170、`development-log.md` 0.349→0.350。

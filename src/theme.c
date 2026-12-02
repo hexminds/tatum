@@ -9,6 +9,7 @@
 #include "theme.h"
 
 #include "compat.h"
+#include "jsonc.h"    /* 扁平 JSONC 扫描原语（TC-266，与 config.c 共用） */
 #include "lang_asm.h" /* lang_is_register / lang_is_mnemonic：复用汇编器已有表 */
 
 #include <ctype.h>
@@ -166,42 +167,11 @@ static bool tfail(TCursor *c, int line, const char *fmt, ...) {
     return false;
 }
 
-/* 跳过空白与注释，维护行号。 */
+/* 跳过空白与注释，维护行号（实现见 jsonc.c，TC-266）。 */
 static bool tskip(TCursor *c) {
-    for (;;) {
-        char ch = *c->p;
-        if (ch == '\n') {
-            c->line++;
-            c->p++;
-            continue;
-        }
-        if (ch == ' ' || ch == '\t' || ch == '\r') {
-            c->p++;
-            continue;
-        }
-        if (ch == '/' && c->p[1] == '/') {
-            c->p += 2;
-            while (*c->p && *c->p != '\n') {
-                c->p++;
-            }
-            continue;
-        }
-        if (ch == '/' && c->p[1] == '*') {
-            int start = c->line;
-            c->p += 2;
-            while (*c->p && !(*c->p == '*' && c->p[1] == '/')) {
-                if (*c->p == '\n') {
-                    c->line++;
-                }
-                c->p++;
-            }
-            if (!*c->p) {
-                return tfail(c, start, "unterminated block comment");
-            }
-            c->p += 2;
-            continue;
-        }
-        break;
+    int err_line = 0;
+    if (jsonc_skip_ws(&c->p, &c->line, &err_line) != JSONC_OK) {
+        return tfail(c, err_line, "unterminated block comment");
     }
     return true;
 }

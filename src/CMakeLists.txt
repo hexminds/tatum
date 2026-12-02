@@ -2,6 +2,7 @@ add_library(tatum_core STATIC
     strutil.c
     diag.c
     theme.c
+    jsonc.c
     lineedit.c
     console.c
     quote.c
@@ -24,9 +25,17 @@ add_library(tatum_core STATIC
     lang_asm_directive.c
     lang_asm_output.c
     lang_disasm.c
+    lang_disasm_decode.c
+    lang_disasm_render.c
     lang_exec.c
+    lang_exec_value.c
+    lang_exec_expr.c
+    lang_exec_macro.c
     lang_run.c
     lang_obj.c
+    lang_obj_elf.c
+    lang_obj_coff.c
+    lang_obj_macho.c
     dwarf.c
     codeview.c
     outfile.c
@@ -57,7 +66,7 @@ if(TATUM_FUZZ STREQUAL "ON")
     return()
 endif()
 
-add_executable(tatum main.c cli.c opts.c config.c disasm_cmd.c)
+add_executable(tatum main.c cli.c cli_args.c cli_config.c cli_run.c opts.c config.c disasm_cmd.c)
 target_link_libraries(tatum PRIVATE tatum_core)
 target_compile_definitions(tatum PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
 

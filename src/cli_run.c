@@ -1,0 +1,299 @@
+#include "cli_internal.h"
+
+#include "disasm_cmd.h"
+#include "diag.h"
+#include "outfile.h"
+#include "theme.h"
+#include "tatum/tatum.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+
+/* cli_run.c：反汇编执行、前端归一化、输出名派生与运行分派（TC-265）。 */
+
+static void cli_diag_sink(void *user, int level, const char *code,
+                          const char *file, int line, int col,
+                          const char *message) {
+    CliDiagCtx *ctx = (CliDiagCtx *)user;
+    diag_render_default(stderr, ctx ? ctx->theme : NULL,
+                        ctx ? ctx->enabled : 0, level, code, file, line, col,
+                        message);
+}
+
+/* 格式名回写：诊断里复用，避免各处三目表达式漏掉新格式 */
+/* 派生产物名的后缀（ADR-0072 D2）：与 format 一一对应，未知格式回落 .bin */
+static const char *format_suffix(int format) {
+    switch (format) {
+    case TATUM_FORMAT_ELF64:
+    case TATUM_FORMAT_ELF32:
+    case TATUM_FORMAT_MACHO64:
+    case TATUM_FORMAT_MACHO32:
+        return ".o";
+    case TATUM_FORMAT_WIN64:
+    case TATUM_FORMAT_WIN32:
+        return ".obj";
+    case TATUM_FORMAT_BIN:
+    default:
+        return ".bin";
+    }
+}
+
+/* 无 -o 时按输入名派生产物名（ADR-0072 D2）：取 basename、去掉最后一个
+ * 扩展名（点在首位时保留，`.tasm` 这种纯隐藏文件名不剥），拼格式后缀，
+ * 落在当前目录。返回堆内存，调用方负责 free。 */
+static char *derive_output_name(const char *input, int format) {
+    const char *base = input;
+    for (const char *p = input; *p; p++) {
+        if (*p == '/' || *p == '\\') {
+            base = p + 1;
+        }
+    }
+    const char *dot = strrchr(base, '.');
+    size_t stem = (dot && dot != base) ? (size_t)(dot - base) : strlen(base);
+    const char *suffix = format_suffix(format);
+    char *name = malloc(stem + strlen(suffix) + 1);
+    if (!name) {
+        return NULL;
+    }
+    memcpy(name, base, stem);
+    strcpy(name + stem, suffix);
+    return name;
+}
+
+int cli_run(CliArgs *a) {
+    TatumConfig *cfg = &a->cfg;
+
+    /* --disasm 的执行点（ADR-0058 D5）：配置已经合并、校验过，抑制表
+     * 三来源齐了。它压过 --show-config actual（选项冲突已在前面挡住）。 */
+    if (a->disasm) {
+        const char *sup[TATUM_MAX_SUPPRESS];
+        for (int i = 0; i < cfg->n_suppress; i++) {
+            sup[i] = cfg->suppress[i];
+        }
+        return disasm_run_file(a->input, a->disasm_bits, a->disasm_base,
+                               stdout, sup, cfg->n_suppress,
+                               a->show_suppressed ? 1 : 0, &a->theme,
+                               a->color_out ? 1 : 0, a->color_err ? 1 : 0);
+    }
+
+    /* 前端归一化（ADR-0071 D1）：--assemble 与 --frontend=asm 是同一件事的
+     * 两种写法，同时给且取值一致时不算冲突；与另一个取值同时给则矛盾。
+     * 归一化放在所有「会不会汇编」的判定之前，后面的校验只看 frontend。 */
+    if (a->assemble) {
+        if (a->frontend_given && a->frontend != TATUM_FRONTEND_ASM) {
+            diag_tool_error_c("CL006",
+                              "--assemble and --frontend=%s are mutually exclusive",
+                              a->frontend == TATUM_FRONTEND_PREPROC ? "preproc"
+                                                                     : "lang");
+            usage(stderr);
+            return 2;
+        }
+        a->frontend = TATUM_FRONTEND_ASM;
+    }
+    /* -E 就是要「只到宏替换」（ADR-0071 D5 / ADR-0072 D1）：它自己选定
+     * preproc，与显式要求汇编的写法冲突（--assemble 或 --frontend=asm|lang）；
+     * 与默认值不冲突——默认虽是 asm，-E 是显式点名的另一个模式。 */
+    if (a->preprocess_only) {
+        if (a->assemble ||
+            (a->frontend_given && a->frontend != TATUM_FRONTEND_PREPROC)) {
+            diag_tool_error_c("CL006",
+                              "--preprocess (-E) cannot be combined with an "
+                              "assembling frontend (--assemble or "
+                              "--frontend=asm|lang)");
+            usage(stderr);
+            return 2;
+        }
+        a->frontend = TATUM_FRONTEND_PREPROC;
+    }
+    /* -M 只属于预处理阶段（ADR-0072 D4）：没显式点名前端就回落 preproc，
+     * 否则「默认汇编」会把依赖生成这条路堵死（-M 与 asm 互斥）。 */
+    if (a->dependencies && !a->frontend_given && !a->assemble) {
+        a->frontend = TATUM_FRONTEND_PREPROC;
+    }
+
+    /* 默认汇编时没给 -o 就派生产物名（ADR-0072 D2/D3）：名字只由输入名与
+     * 格式决定，落在当前目录，可写进 Makefile。三类例外不派生——只出文本
+     * （-E）、替代汇编（--emit-asm / --dump-tokens）、与前端无关
+     * （--disasm / --show-config）：它们本来就该写 stdout 或不写文件。
+     * 派生放在所有 -o/-l 冲突判定之前，下游只看见最终产物路径。 */
+    if (!a->output && !a->output_stdout && !a->disasm && !a->emit_asm &&
+        !a->dump_tokens && !a->show_config &&
+        a->frontend != TATUM_FRONTEND_PREPROC) {
+        if (!a->input || strcmp(a->input, "-") == 0) {
+            diag_tool_error_c("CL021",
+                              "cannot derive an output file name from standard "
+                              "input; use -o");
+            usage(stderr);
+            return 2;
+        }
+        a->derived_output = derive_output_name(a->input, a->format);
+        if (!a->derived_output) {
+            diag_tool_error_c("CL014",
+                              "cannot derive an output file name from '%s'",
+                              a->input);
+            return 2;
+        }
+        a->output = a->derived_output;
+    }
+
+    /* 前端选项校验：--emit-asm 只适用于会汇编的前端（lang 或 asm） */
+    if (a->frontend == TATUM_FRONTEND_PREPROC && a->emit_asm) {
+        diag_tool_error_c("CL007", "--emit-asm requires --frontend=lang or --assemble");
+        usage(stderr);
+        return 2;
+    }
+    if (a->frontend == TATUM_FRONTEND_PREPROC && a->dump_tokens) {
+        diag_tool_error_c("CL007", "--dump-tokens requires --frontend=lang or --assemble");
+        usage(stderr);
+        return 2;
+    }
+    if (a->list_file && a->emit_asm) {
+        diag_tool_error_c("CL006", "--list and --emit-asm are mutually exclusive");
+        usage(stderr);
+        return 2;
+    }
+    /* -M 的语义是「出依赖规则、丢弃预处理结果」，没有可列的语句（ADR-0070 D4） */
+    if (a->list_file && a->dependencies) {
+        diag_tool_error_c("CL006", "--list and --dependencies are mutually exclusive");
+        usage(stderr);
+        return 2;
+    }
+    if (a->list_file && a->dump_tokens) {
+        diag_tool_error_c("CL006", "--list and --dump-tokens are mutually exclusive");
+        usage(stderr);
+        return 2;
+    }
+    if (a->list_file && a->list_file[0] == '\0') {
+        diag_tool_error_c("CL008", "empty list file name");
+        usage(stderr);
+        return 2;
+    }
+    /* 清单与二进制输出不能落在同一处：先写二进制再写清单会覆盖它 */
+    if (a->list_file && strcmp(a->list_file, "-") == 0 && !a->output) {
+        diag_tool_error_c("CL010", "listing and output cannot both go to stdout");
+        usage(stderr);
+        return 2;
+    }
+    if (a->list_file && a->output &&
+        outfile_same_path(a->list_file, a->output)) {
+        diag_tool_error_c("CL010", "--list and --output must be different files");
+        usage(stderr);
+        return 2;
+    }
+    /* -g 只在会真正写对象的前端生效（ADR-0099 D1/D5、ADR-0101 D4）。
+     * 复用 CL006 而非新增诊断码：这些都是「选项组合无意义」的用法错误。
+     * bin 恒拒；六种对象格式均可（ADR-0101：ELF/Mach-O=DWARF，win=CodeView）。 */
+    if (cfg->debug_info) {
+        if (a->frontend == TATUM_FRONTEND_PREPROC || a->emit_asm ||
+            a->dump_tokens) {
+            diag_tool_error_c("CL006", "--debug-info requires an assembling frontend");
+            usage(stderr);
+            return 2;
+        }
+        if (a->format == TATUM_FORMAT_BIN) {
+            diag_tool_error_c("CL006", "--debug-info requires an object format (not bin)");
+            usage(stderr);
+            return 2;
+        }
+    }
+    if (a->format != TATUM_FORMAT_BIN &&
+        a->frontend == TATUM_FRONTEND_PREPROC) {
+        diag_tool_error_c("CL007", "--format=%s requires --frontend=lang or --assemble", tatum_format_name(a->format));
+        usage(stderr);
+        return 2;
+    }
+    /* ASM86 的绝对段与 ROM 映像只定义在 bin 输出上（ADR-0162 D4）。 */
+    if (a->syntax == TATUM_SYNTAX_ASM86 && a->format != TATUM_FORMAT_BIN) {
+        diag_tool_error_c("CL006", "--syntax=asm86 requires -f bin");
+        usage(stderr);
+        return 2;
+    }
+    if (a->compat != TATUM_COMPAT_NONE &&
+        a->syntax != TATUM_SYNTAX_ASM86) {
+        diag_tool_error_c("CL006", "--compat=%s requires --syntax=asm86",
+                          a->compat == TATUM_COMPAT_ASM86_V2 ? "asm86-v2"
+                          : a->compat == TATUM_COMPAT_ASM86 ? "asm86" : "?");
+        usage(stderr);
+        return 2;
+    }
+    if ((a->rom_size != 0 || a->rom_fill >= 0 || a->rom_checksum) &&
+        (a->syntax != TATUM_SYNTAX_ASM86 || a->format != TATUM_FORMAT_BIN)) {
+        diag_tool_error_c("CL006", "--rom-* requires --syntax=asm86 and -f bin");
+        usage(stderr);
+        return 2;
+    }
+    if (a->format != TATUM_FORMAT_BIN && a->emit_asm) {
+        diag_tool_error_c("CL006", "--format=%s and --emit-asm are mutually exclusive", tatum_format_name(a->format));
+        usage(stderr);
+        return 2;
+    }
+    if (a->frontend == TATUM_FRONTEND_LANG && a->dependencies) {
+        diag_tool_error_c("CL007", "--dependencies is not supported by the lang frontend");
+        usage(stderr);
+        return 2;
+    }
+    /* -M 丢弃预处理结果，没有东西可以交给汇编阶段（ADR-0071 D7） */
+    if (a->frontend == TATUM_FRONTEND_ASM && a->dependencies) {
+        diag_tool_error_c("CL007", "--dependencies is not supported with --assemble");
+        usage(stderr);
+        return 2;
+    }
+
+    TatumOptions opt;
+    opt.include_dirs = a->incdirs;
+    opt.n_include_dirs = a->n_incdirs;
+    opt.defines = a->defines;
+    opt.n_defines = a->n_defines;
+    opt.emit_line_markers = a->line_markers ? 1 : 0;
+    opt.emit_dependencies = a->dependencies ? 1 : 0;
+    opt.prefix = cfg->directive_prefix;
+    opt.comment = 0; /* 注释规则统一经 comments 传递 */
+    opt.comments = cfg->comments;
+    opt.n_comments = cfg->n_comments;
+    opt.comment_keep_priority = cfg->comment_keep_priority;
+    opt.whitespace_preserve = cfg->whitespace_preserve;
+    opt.empty_ws_drop = cfg->empty_ws_drop;
+    opt.comment_nesting = cfg->comment_nesting;
+    opt.max_depth = cfg->max_depth;
+    opt.max_include = cfg->max_include;
+    opt.max_rep = cfg->max_rep;
+    opt.read_buffer = cfg->read_buffer;
+    opt.debug_info = cfg->debug_info;
+    opt.max_errors = a->max_errors;
+    opt.branch_relax = cfg->branch_relax;
+    opt.number_overflow = cfg->number_overflow;
+    opt.frontend = a->frontend;
+    opt.syntax = a->syntax;
+    opt.compat = a->compat;
+    opt.rom_size = a->rom_size;
+    opt.rom_fill = a->rom_fill;
+    opt.rom_fill_set = a->rom_fill >= 0 ? 1 : 0;
+    opt.rom_checksum = a->rom_checksum;
+    opt.emit_asm = a->emit_asm ? 1 : 0;
+    opt.dump_tokens = a->dump_tokens ? 1 : 0;
+    opt.format = a->format;
+    opt.list_file = a->list_file;
+    const char *suppress_ptrs[TATUM_MAX_SUPPRESS];
+    for (int i = 0; i < cfg->n_suppress; i++) {
+        suppress_ptrs[i] = cfg->suppress[i];
+    }
+    opt.suppress = suppress_ptrs;
+    opt.n_suppress = cfg->n_suppress;
+    opt.warn_error = a->warn_cli.all > 0 ? 1 : 0;
+    const char *warn_ptrs[TATUM_MAX_SUPPRESS];
+    for (int i = 0; i < a->warn_cli.n_specs; i++) {
+        warn_ptrs[i] = a->warn_cli.specs[i];
+    }
+    opt.warn_error_specs = warn_ptrs;
+    opt.n_warn_error_specs = a->warn_cli.n_specs;
+    opt.show_suppressed = a->show_suppressed ? 1 : 0;
+    opt.diag_sink = cli_diag_sink;
+    opt.diag_user = &a->diag_ctx;
+
+    if (strcmp(a->input, "-") == 0) {
+        return tatum_run_stream(stdin, "<stdin>", a->output, &opt);
+    }
+    return tatum_run_file(a->input, a->output, &opt);
+}

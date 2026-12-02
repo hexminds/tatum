@@ -1,0 +1,259 @@
+#include "lang_exec_internal.h"
+
+/* lang_exec_expr.c: 表达式求值、特殊形式与 #expr 调用。 */
+
+static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out);
+
+bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope,
+                      int64_t *out) {
+    switch (e->kind) {
+    case LANG_EXPR_NUMBER:
+        if (!lang_parse_int(e->u.text, out)) {
+            return exec_fail(ex, e->line, e->col, "EX018",
+                             "invalid integer literal '%s'", e->u.text);
+        }
+        return true;
+
+    case LANG_EXPR_FLOAT:
+        return exec_fail(ex, e->line, e->col, "EX019",
+                         "floating-point literal is only allowed in data "
+                         "initializers");
+
+    case LANG_EXPR_STRING:
+        return exec_fail(ex, e->line, e->col, "EX020",
+                         "string literal is not a compile-time value");
+
+    case LANG_EXPR_CURRENT:
+        return exec_fail(ex, e->line, e->col, "EX021",
+                         "'$' is only available during assembly");
+
+    case LANG_EXPR_IDENT: {
+        const Binding *b = scope_lookup(scope, e->u.text);
+        if (!b) {
+            return exec_fail(ex, e->line, e->col, "EX007",
+                             "undefined identifier '%s'", e->u.text);
+        }
+        return binding_as_value(ex, b, e->line, e->col, out);
+    }
+
+    case LANG_EXPR_CALL:
+        return eval_call(ex, e, scope, out);
+
+    case LANG_EXPR_WRT:
+        return exec_fail(ex, e->line, e->col, "EX022",
+                         "'wrt' modifier is only available in the assembler");
+
+    case LANG_EXPR_UNARY: {
+        int64_t v;
+        if (!eval_expr(ex, e->u.unary.operand, scope, &v)) {
+            return false;
+        }
+        return lang_eval_unary(e->u.unary.op, v, out);
+    }
+
+    case LANG_EXPR_BINARY: {
+        const char *op = e->u.binary.op;
+        int64_t     l, r;
+
+        if (!eval_expr(ex, e->u.binary.lhs, scope, &l)) {
+            return false;
+        }
+        /* 逻辑运算短路求值 */
+        if (strcmp(op, "&&") == 0) {
+            if (l == 0) {
+                *out = 0;
+                return true;
+            }
+            if (!eval_expr(ex, e->u.binary.rhs, scope, &r)) {
+                return false;
+            }
+            *out = r != 0 ? 1 : 0;
+            return true;
+        }
+        if (strcmp(op, "||") == 0) {
+            if (l != 0) {
+                *out = 1;
+                return true;
+            }
+            if (!eval_expr(ex, e->u.binary.rhs, scope, &r)) {
+                return false;
+            }
+            *out = r != 0 ? 1 : 0;
+            return true;
+        }
+        if (!eval_expr(ex, e->u.binary.rhs, scope, &r)) {
+            return false;
+        }
+        return lang_eval_binary(ex->file, e->line, e->col, op, l, r, out);
+    }
+    }
+
+    return exec_fail(ex, e->line, e->col, "EX022", "unsupported expression");
+}
+
+
+/* ================================================================
+ * #expr 调用
+ * ================================================================ */
+
+static bool eval_special_form(Exec *ex, const LangExpr *e, Scope *scope,
+                              int64_t *out) {
+    const char *name = e->u.call.name;
+
+    if (strcmp(name, "defined") != 0 && strcmp(name, "is_macro") != 0) {
+        return false;
+    }
+    if (e->u.call.n_args != 1 ||
+        e->u.call.args[0]->kind != LANG_EXPR_IDENT) {
+        return exec_fail(ex, e->line, e->col, "EX024",
+                         "%s() expects one identifier", name);
+    }
+    const char *arg = e->u.call.args[0]->u.text;
+    if (strcmp(name, "defined") == 0) {
+        const Binding *b = scope_lookup(scope, arg);
+        *out = (b && b->val.kind == LVAL_INT) || find_expr(ex, arg) ? 1 : 0;
+    } else {
+        *out = find_macro(ex, arg) ? 1 : 0;
+    }
+    return true;
+}
+
+
+/* 把 #expr 的实参/默认值绑定到参数。默认值在调用点求值。 */
+static bool bind_expr_param(Exec *ex, Scope *frame, Scope *caller,
+                            const LangParam *p, const LangExpr *arg,
+                            int line, int col) {
+    LVal     val;
+    bool     owns_arg = false;
+
+    memset(&val, 0, sizeof val);
+    if (!arg) {
+        LangExpr *def_expr = NULL;
+        if (p->n_defaults == 0) {
+            return exec_fail(ex, line, col, "EX025",
+                             "missing argument for parameter '%s'", p->name);
+        }
+        if (!lang_parse_expr_tokens(ex->file, p->defaults, p->n_defaults,
+                                    &def_expr)) {
+            return false;
+        }
+        arg = def_expr;
+        owns_arg = true;
+    }
+
+    switch (p->cls) {
+    case LANG_PARAM_VALUE: {
+        int64_t v;
+        bool ok = eval_expr(ex, arg, caller, &v);
+        if (owns_arg) {
+            lang_expr_free((LangExpr *)arg);
+        }
+        if (!ok) {
+            return false;
+        }
+        val.kind = LVAL_INT;
+        val.i = v;
+        break;
+    }
+    case LANG_PARAM_TOKENS:
+        val.kind = LVAL_EXPR;
+        val.expr = arg;
+        val.env = caller;
+        val.expr_owned = owns_arg;
+        break;
+    case LANG_PARAM_IDENT:
+        if (arg->kind != LANG_EXPR_IDENT) {
+            if (owns_arg) {
+                lang_expr_free((LangExpr *)arg);
+            }
+            return exec_fail(ex, line, col, "EX026",
+                             "parameter '%s' expects an identifier", p->name);
+        }
+        val.kind = LVAL_NAME;
+        val.text = arg->u.text;
+        val.env = caller;
+        if (owns_arg) {
+            lang_expr_free((LangExpr *)arg);
+        }
+        break;
+    case LANG_PARAM_STMT:
+        if (owns_arg) {
+            lang_expr_free((LangExpr *)arg);
+        }
+        return exec_fail(ex, line, col, "EX027",
+                         "parameter '%s' expects a statement, which is not "
+                         "valid in an expression",
+                         p->name);
+    }
+    return define_value(ex, frame, p->name, true, val, line, col);
+}
+
+static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
+    const char     *name = e->u.call.name;
+    const LangParam *params;
+    size_t          n_params;
+    size_t          n_required = 0;
+    size_t          n_fixed;
+    bool            variadic = false;
+    const LangStmt *def;
+    size_t          n_args = e->u.call.n_args;
+
+    if (strcmp(name, "defined") == 0 || strcmp(name, "is_macro") == 0) {
+        return eval_special_form(ex, e, scope, out);
+    }
+
+    const ExprDef *d = find_expr(ex, name);
+    if (!d) {
+        return exec_fail(ex, e->line, e->col, "EX028",
+                         "undefined function '%s'", name);
+    }
+    def = d->def;
+    params = def->u.expr_def.params;
+    n_params = def->u.expr_def.n_params;
+    n_fixed = n_params;
+    for (size_t i = 0; i < n_params; i++) {
+        if (params[i].variadic) {
+            variadic = true;
+            n_fixed = i;
+        } else if (params[i].n_defaults == 0) {
+            n_required++;
+        }
+    }
+    if (variadic) {
+        if (n_args < n_required) {
+            return exec_fail(ex, e->line, e->col, "EX029",
+                             "#expr '%s' expects at least %zu argument(s), "
+                             "got %zu",
+                             name, n_required, n_args);
+        }
+    } else if (n_args < n_required || n_args > n_fixed) {
+        return exec_fail(ex, e->line, e->col, "EX029",
+                         "#expr '%s' expects %zu..%zu argument(s), got %zu",
+                         name, n_required, n_fixed, n_args);
+    }
+
+    if (!push_frame(ex, name, true, e->line, e->col)) {
+        return false;
+    }
+
+    Scope frame;
+    scope_init(&frame, &ex->global);
+    bool ok = true;
+    for (size_t i = 0; i < n_fixed && ok; i++) {
+        const LangExpr *arg = i < n_args ? e->u.call.args[i] : NULL;
+        ok = bind_expr_param(ex, &frame, scope, &params[i], arg, e->line,
+                             e->col);
+    }
+    if (ok && variadic) {
+        ok = exec_fail(ex, e->line, e->col, "EX030",
+                       "variadic parameter '%s' is not supported in #expr",
+                       params[n_fixed].name);
+    }
+
+    if (ok) {
+        ok = eval_expr(ex, def->u.expr_def.value, &frame, out);
+    }
+    scope_free(&frame);
+    pop_frame(ex);
+    return ok;
+}

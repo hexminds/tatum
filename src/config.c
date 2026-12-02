@@ -1,6 +1,7 @@
 #include "config.h"
 
 #include "diag_suppress.h" /* 抑制规格校验（ADR-0057）：与 CLI 共用同一套判据 */
+#include "jsonc.h"         /* 扁平 JSONC 扫描原语（TC-266，与 theme.c 共用） */
 
 #include <errno.h>
 #include <stdarg.h>
@@ -64,16 +65,11 @@ void config_defaults(TatumConfig *cfg) {
     cfg->number_overflow = TATUM_NUMBER_OVERFLOW_ERROR;
 }
 
-static bool is_alnum(char c) {
-    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
-           (c >= 'a' && c <= 'z');
-}
-
 bool config_comment_char_ok(char c) {
     if (c < 0x21 || c > 0x7e) {
         return false;
     }
-    if (is_alnum(c)) {
+    if (jsonc_is_alnum(c)) {
         return false;
     }
     switch (c) {
@@ -98,7 +94,7 @@ bool config_prefix_char_ok(char c) {
     if (c < 0x21 || c > 0x7e) {
         return false;
     }
-    if (is_alnum(c)) {
+    if (jsonc_is_alnum(c)) {
         return false;
     }
     switch (c) {
@@ -176,42 +172,11 @@ static bool fail(Cursor *c, int line, const char *fmt, ...) {
     return false;
 }
 
-/* 跳过空白与注释；同时维护行号 */
+/* 跳过空白与注释；同时维护行号（实现见 jsonc.c，TC-266） */
 static bool skip_ws(Cursor *c) {
-    for (;;) {
-        char ch = *c->p;
-        if (ch == '\n') {
-            c->line++;
-            c->p++;
-            continue;
-        }
-        if (ch == ' ' || ch == '\t' || ch == '\r') {
-            c->p++;
-            continue;
-        }
-        if (ch == '/' && c->p[1] == '/') {
-            c->p += 2;
-            while (*c->p && *c->p != '\n') {
-                c->p++;
-            }
-            continue;
-        }
-        if (ch == '/' && c->p[1] == '*') {
-            int start_line = c->line;
-            c->p += 2;
-            while (*c->p && !(*c->p == '*' && c->p[1] == '/')) {
-                if (*c->p == '\n') {
-                    c->line++;
-                }
-                c->p++;
-            }
-            if (!*c->p) {
-                return fail(c, start_line, "unterminated block comment");
-            }
-            c->p += 2;
-            continue;
-        }
-        break;
+    int err_line = 0;
+    if (jsonc_skip_ws(&c->p, &c->line, &err_line) != JSONC_OK) {
+        return fail(c, err_line, "unterminated block comment");
     }
     return true;
 }
@@ -267,15 +232,7 @@ static bool parse_string(Cursor *c, char *buf, size_t cap, size_t *len_out,
     return true;
 }
 
-/* 匹配关键字且其后不是标识符字符（true/false 值） */
-static bool match_word(const char *p, const char *word) {
-    size_t n = strlen(word);
-    if (strncmp(p, word, n) != 0) {
-        return false;
-    }
-    char next = p[n];
-    return !(next == '_' || is_alnum(next));
-}
+/* 匹配关键字且其后不是标识符字符（true/false 值；实现见 jsonc.c） */
 
 /* 配置中的正整数上限：至少 1，最多 1000000000（避免 int 溢出） */
 #define CONFIG_INT_MAX 1000000000
@@ -296,7 +253,7 @@ static bool parse_positive_int(Cursor *c, const char *key, int *out) {
         c->p++;
     }
     char next = *c->p;
-    if (next == '.' || next == '+' || next == '-' || is_alnum(next)) {
+    if (next == '.' || next == '+' || next == '-' || jsonc_is_alnum(next)) {
         return fail(c, value_line, "value of '%s' must be an integer", key);
     }
     if (value < 1) {
@@ -324,7 +281,7 @@ static bool parse_read_buffer(Cursor *c, int *out) {
         c->p++;
     }
     char next = *c->p;
-    if (next == '.' || next == '+' || next == '-' || is_alnum(next)) {
+    if (next == '.' || next == '+' || next == '-' || jsonc_is_alnum(next)) {
         return fail(c, value_line, "value of 'read-buffer' must be an integer");
     }
     *out = (int)value;
@@ -332,12 +289,12 @@ static bool parse_read_buffer(Cursor *c, int *out) {
 }
 
 static bool parse_bool(Cursor *c, bool *out) {
-    if (match_word(c->p, "true")) {
+    if (jsonc_match_word(c->p, "true")) {
         c->p += 4;
         *out = true;
         return true;
     }
-    if (match_word(c->p, "false")) {
+    if (jsonc_match_word(c->p, "false")) {
         c->p += 5;
         *out = false;
         return true;
