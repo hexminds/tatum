@@ -2270,11 +2270,11 @@ bsr         gprW,gprmW        GPR.0F:BD/r              i386
 
 # ---------------- 通用寄存器：栈与流程 ----------------
 
-push        gpr16             GPR.NONE:50/o            -
+push        gpr16             GPR.R2OK.NONE:50/o        -
 # r32 的 `push` 在 64 位模式**不可编码**（`50` 在那里是 `push rax`），
 # 故用 N64 而不是 gprW（ADR-0020 D3）。
 push        gpr32             GPR.N64.NONE:50/o         i386
-push        gpr64             GPR.D64.NONE:50/o         -
+push        gpr64             GPR.R2OK.D64.NONE:50/o    -
 push        imm               GPR.NONE:6A/n+ibs        i80186
 # 68 的立即数宽度跟着**模式默认操作数尺寸**走：bits 16 → 2 字节、
 # bits 32/64 → 4 字节符号扩展——正是 `iz` 的语义，故单行即可（ADR-0025
@@ -2291,8 +2291,8 @@ push        imm               GPR.NONE:68/n+iz         i80186
 #     接走，只有显式 `word` 才落到这里并发 0x66。
 # 若只加 D16 而不给 m64 加 B64，bits 16 的裸内存会先被 m64 接走，在发射
 # 阶段硬报「64 位操作数不可用」且不回退——这正是 BUG-013 的成因。
-push        m64               GPR.D64.B64.NONE:FF/6    -
-push        m16               GPR.D16.NONE:FF/6        -
+push        m64               GPR.R2OK.D64.B64.NONE:FF/6 -
+push        m16               GPR.R2OK.D16.NONE:FF/6   -
 # 32 位内存目的（`push dword [bx]` = `66 FF 37`）：64 位模式的 push
 # 恒为 64 位操作数，没有 dword 形式，故 N64（ADR-0020）。
 push        m32               GPR.N64.NONE:FF/6        i386
@@ -2303,11 +2303,11 @@ push        ds                FIXED.n64.1E             -
 push        fs                FIXED.0FA0               i386
 push        gs                FIXED.0FA8               i386
 
-pop         gpr16             GPR.NONE:58/o            -
+pop         gpr16             GPR.R2OK.NONE:58/o        -
 pop         gpr32             GPR.N64.NONE:58/o         i386
-pop         gpr64             GPR.D64.NONE:58/o         -
-pop         m64               GPR.D64.B64.NONE:8F/0    -
-pop         m16               GPR.D16.NONE:8F/0        -
+pop         gpr64             GPR.R2OK.D64.NONE:58/o    -
+pop         m64               GPR.R2OK.D64.B64.NONE:8F/0 -
+pop         m16               GPR.R2OK.D16.NONE:8F/0   -
 pop         m32               GPR.N64.NONE:8F/0        i386
 pop         es                FIXED.n64.07             -
 pop         ss                FIXED.n64.17             -

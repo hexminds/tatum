@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.326
+version: 0.327
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6173,3 +6173,23 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 版本：`adr/README.md` 1.109、`syntax-v0.1.md` 1.63、
   `design-insn-tables.md` 0.107、`development-status.md` 2.144、
   `development-log.md` 0.326。
+
+## 2026-12-02：传统 `push`/`pop` 的 REX2 扩面（TC-243 / ADR-0181）
+
+- ADR-0180 D5 留白的第 4 项：`push`/`pop` 的 gpr16/gpr64 与 m16/m64
+  8 条传统行加 `R2OK`，不新增形式（3853 不变）；`r2ok` 形式 102→**110**。
+- 纯数据行：通用 REX2 分支按 D64/D16 发 W=0（`{rex2} push rax` =
+  `D5 00 50`、`push r16` = `D5 10 50`），`/o` 与 `FF /6`、`8F /0` 复用
+  既有发射路径；反汇编走 class 0 的 `f->r2ok` 门禁，`D5 00 50` 现解成
+  `{rex2} push rax`。
+- 分界：传统 `push`/`pop` 的 REX2 恒 W=0，`pushp`/`popp` 恒 W=1
+  （`D5 08/18 50`），kind=12 的识别条件未动。
+- 留白：`push`/`pop` 立即数（`{rex2} push 1` = `D5 00 6A 01`，本仓
+  `AS105`）、段寄存器行、EGPR 内存基址（`AS264`）。
+- 验证：`test_lang_asm` **13555**、`test_lang_disasm` **9214**；矩阵
+  **1578**（1507 `same`、1533 条 NASM 通过、与 EXPECT 不符 0）；iced
+  276 例 0 mismatch；审计 `--check` 一致；Debug/Release 各 **284/284**、
+  0 warning。
+- 版本：`adr/README.md` 1.110、`syntax-v0.1.md` 1.64、
+  `design-insn-tables.md` 0.108、`development-status.md` 2.145、
+  `development-log.md` 0.327。

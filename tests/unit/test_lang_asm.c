@@ -21301,7 +21301,6 @@ static void run_tests(void) {
         asm_fail_msg("add {rex2} ah, al\n",
                      "cannot be used with a REX prefix");
         asm_fail("mov r16, ds\n");
-        asm_fail_msg("push r16\n", "require an APX REX2 form");
         asm_fail_msg("{rex2} lea rax, [rbx]\n",
                      "requires a REX2-encoded form");
         asm_fail_msg("add {rex2} rax, rbx, rcx\n",
@@ -21415,6 +21414,70 @@ static void run_tests(void) {
         /* NASM 接受 `{rex2} jmp rel`（D5 00 E9 rel32），本批未开放：
          * 落到既有多匹配诊断而不是 AS267（ADR-0180 D4）。 */
         asm_fail("{rex2} jmp 0x10\n");
+    }
+
+    /* ---------------- TC-243 / ADR-0181：传统 push/pop 的 REX2 扩面 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（TC-243 §3）：传统 push/pop 的 REX2 恒
+         * W=0（D64/D16），B3/B4 取寄存器号 bit3/bit4；与 pushp/popp 的
+         * W=1 形状（D5 08/18 …）互不重叠。 */
+        const unsigned char push_rax[] = {0xD5, 0x00, 0x50};
+        const unsigned char push_ax[]  = {0x66, 0xD5, 0x00, 0x50};
+        const unsigned char push_r8[]  = {0xD5, 0x01, 0x50};
+        const unsigned char push_r15[] = {0xD5, 0x01, 0x57};
+        const unsigned char push_r16[] = {0xD5, 0x10, 0x50};
+        const unsigned char push_r24[] = {0xD5, 0x11, 0x50};
+        const unsigned char pop_rax[]  = {0xD5, 0x00, 0x58};
+        const unsigned char pop_ax[]   = {0x66, 0xD5, 0x00, 0x58};
+        const unsigned char pop_r8[]   = {0xD5, 0x01, 0x58};
+        const unsigned char pop_r15[]  = {0xD5, 0x01, 0x5F};
+        const unsigned char pop_r16[]  = {0xD5, 0x10, 0x58};
+        const unsigned char push_m64[] = {0xD5, 0x00, 0xFF, 0x30};
+        const unsigned char pop_m64[]  = {0xD5, 0x00, 0x8F, 0x00};
+        const unsigned char push_m16[] = {0x66, 0xD5, 0x00, 0xFF, 0x30};
+        const unsigned char pop_m16[]  = {0x66, 0xD5, 0x00, 0x8F, 0x00};
+
+        asm_ok("{rex2} push rax\n", push_rax, sizeof push_rax);
+        asm_ok("push {rex2} rax\n", push_rax, sizeof push_rax);
+        asm_ok("{rex2} push ax\n", push_ax, sizeof push_ax);
+        asm_ok("{rex2} push r8\n", push_r8, sizeof push_r8);
+        asm_ok("{rex2} push r15\n", push_r15, sizeof push_r15);
+        asm_ok("push r16\n", push_r16, sizeof push_r16);
+        asm_ok("push r24\n", push_r24, sizeof push_r24);
+        asm_ok("{rex2} pop rax\n", pop_rax, sizeof pop_rax);
+        asm_ok("{rex2} pop ax\n", pop_ax, sizeof pop_ax);
+        asm_ok("{rex2} pop r8\n", pop_r8, sizeof pop_r8);
+        asm_ok("{rex2} pop r15\n", pop_r15, sizeof pop_r15);
+        asm_ok("pop r16\n", pop_r16, sizeof pop_r16);
+        asm_ok("{rex2} push qword [rax]\n", push_m64, sizeof push_m64);
+        asm_ok("{rex2} pop qword [rax]\n", pop_m64, sizeof pop_m64);
+        asm_ok("{rex2} push word [rax]\n", push_m16, sizeof push_m16);
+        asm_ok("{rex2} pop word [rax]\n", pop_m16, sizeof pop_m16);
+
+        /* 回归：无装饰符、无 EGPR 时字节不变；pushp/popp 的 W=1 形状不变。 */
+        {
+            const unsigned char p_legacy[]  = {0x50};
+            const unsigned char pa_legacy[] = {0x66, 0x50};
+            const unsigned char po_legacy[] = {0x58};
+            const unsigned char pm_legacy[] = {0xFF, 0x30};
+            const unsigned char om_legacy[] = {0x8F, 0x00};
+            const unsigned char pushp_r16[] = {0xD5, 0x18, 0x50};
+            asm_ok("push rax\n", p_legacy, sizeof p_legacy);
+            asm_ok("push ax\n", pa_legacy, sizeof pa_legacy);
+            asm_ok("pop rax\n", po_legacy, sizeof po_legacy);
+            asm_ok("push qword [rax]\n", pm_legacy, sizeof pm_legacy);
+            asm_ok("pop qword [rax]\n", om_legacy, sizeof om_legacy);
+            asm_ok("pushp r16\n", pushp_r16, sizeof pushp_r16);
+        }
+
+        /* 负例：EGPR 内存基址、模式、能力与立即数留白。 */
+        asm_fail_msg("push qword [r16]\n",
+                     "not usable as a memory base or index");
+        asm_fail_msg("bits 32\n{rex2} push eax\n", "requires 64-bit mode");
+        asm_fail_msg("cpu x86-64\n{rex2} push rax\n",
+                     "requires APX, which is not enabled");
+        /* 立即数形式不在本批（NASM 编 D5 00 6A 01），按形状错误拒收。 */
+        asm_fail("{rex2} push 1\n");
     }
 
     /* ---------------- TC-240 / ADR-0178：arith 其余成员的 APX 形式 ---------------- */

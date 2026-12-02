@@ -1578,12 +1578,27 @@ static const DecCase DEC_CASES[] = {
         {64, "D5 00 FF D0", "{rex2} call rax", false},
         {64, "D5 10 FF D0", "{rex2} call r16", false},
         {64, "D5 00 FF 10", "{rex2} call qword [rax]", false},
+    /* TC-243 / ADR-0181：传统 push/pop 的 REX2 解码。W=0 与 pushp/popp
+     * 的 W=1 形状分属不同 class；文本恒带 `{rex2}`，重编字节不变。 */
+        {64, "D5 00 50", "{rex2} push rax", false},
+        {64, "D5 00 58", "{rex2} pop rax", false},
+        {64, "D5 01 50", "{rex2} push r8", false},
+        {64, "D5 01 58", "{rex2} pop r8", false},
+        {64, "D5 01 57", "{rex2} push r15", false},
+        {64, "D5 01 5F", "{rex2} pop r15", false},
+        {64, "D5 10 50", "{rex2} push r16", false},
+        {64, "D5 10 58", "{rex2} pop r16", false},
+        {64, "D5 11 50", "{rex2} push r24", false},
+        {64, "66 D5 00 50", "{rex2} push ax", false},
+        {64, "66 D5 00 58", "{rex2} pop ax", false},
+        {64, "D5 00 FF 30", "{rex2} push qword [rax]", false},
+        {64, "D5 00 8F 00", "{rex2} pop qword [rax]", false},
+        {64, "66 D5 00 FF 30", "{rex2} push word [rax]", false},
+        {64, "66 D5 00 8F 00", "{rex2} pop word [rax]", false},
     /* 留白：EGPR 内存基址的 REX2 形式退 db（只读到操作码为止）。
      * M0=1（0F 映射）的 D5 字节会先被传统 `aad` 形式接走，属既有行为，
      * 本批不改（ADR-0180 D5）。 */
         {64, "D5 10 FF", "db 0xD5, 0x10, 0xFF", true},
-    /* 留白：push 的 REX2 形状本批不解，整段退 db。 */
-        {64, "D5 00 50", "db 0xD5, 0x00, 0x50", true},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2366,6 +2381,21 @@ static const RtCase RT_CASES[] = {
      "jmp r16\n"
      "call {rex2} rax\n"
      "call r16\n",
+     "cpu apx\n"},
+    /* TC-243 / ADR-0181：传统 push/pop 的 REX2 整段往返（含 D16 与内存）。 */
+    {64,
+     "cpu apx\n"
+     "push {rex2} rax\n"
+     "push r16\n"
+     "push {rex2} ax\n"
+     "push {rex2} r8\n"
+     "push {rex2} qword [rax]\n"
+     "push {rex2} word [rax]\n"
+     "pop {rex2} rax\n"
+     "pop r16\n"
+     "pop {rex2} ax\n"
+     "pop {rex2} qword [rax]\n"
+     "pop {rex2} word [rax]\n",
      "cpu apx\n"},
 };
 

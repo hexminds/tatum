@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.107
+version: 0.108
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1840,3 +1840,19 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   `test_lang_obj` 702→**713**；矩阵 1524→**1558**（1488 `same`、1513 条
   NASM 通过、与 EXPECT 不符 0，含 3 条 `gap`）；iced 全绿；
   Debug/Release 各 **284/284**、0 warning；审计 `--check` 一致。
+
+## 2026-12-02：传统 `push`/`pop` 的 REX2 扩面（TC-243 / ADR-0181）
+
+- `push`/`pop` 的 8 条传统行（gpr16、gpr64、m16、m64）加 `R2OK`；
+  形式 3853 / 助记符 1713 / 能力键 103 不变，`r2ok` 置 1 的形式
+  102→**110**。
+- 纯数据行：编码器与反汇编零改动。通用 REX2 分支按 D64/D16 发 W=0，
+  `/o` 的操作码低 3 位与 payload.B3/B4 已由 TC-242 就绪；反汇编仍走
+  class 0 的 `f->r2ok` 门禁。传统 `push`/`pop`（W=0）与 `pushp`/`popp`
+  （W=1，kind=12）以 payload bit3 分界。
+- 留白：`push`/`pop` 立即数（`{rex2} push 1` = `D5 00 6A 01`，本仓
+  `AS105`）、段寄存器 `FIXED` 行、EGPR 内存基址（`AS264`）。
+- 验证：`test_lang_asm` 13505→**13555**、`test_lang_disasm` 9090→**9214**；
+  矩阵 1558→**1578**（1507 `same`、1533 条 NASM 通过、与 EXPECT 不符 0，
+  含既有 `gap` 与 `diff`）；iced 276 例 0 mismatch；Debug/Release 各
+  **284/284**、0 warning；审计 `--check` 一致。
