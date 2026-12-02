@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.104
+version: 0.105
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -1779,3 +1779,21 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 漏标兜底的边界：方案原写「`role != 0` + 三操作数 + `op0` 是 GPR」，实测会误伤 BMI2——`bzhi`/`sarx`/`shlx` 正是这个形状，且**合法依赖**可省略规则（`shlx rax, rbx` ≡ `shlx rax, rax, rbx`）。兜底改为「`kind == EVEX && map == M4 && role != 0 && 操作数 ≥ 3`」，只覆盖 APX。
 - `xref_access.dat` 要按操作数个数拆档：`add` 同时有 2/3 操作数形式时报 `'add' has 2 operand counts; write 'add:<n>'`，改成 `add:2  x r` 与 `add:3  x r r`。访存分类表是生成器的硬输入，加形式前先想清楚这一位。
 - 验证：形式 3539→**3547**；`test_lang_asm` 13071、`test_lang_disasm` 8219；矩阵 1370（1335 `same`、不符 0）；Debug/Release 各 284/284、0 warning；审计 1268/10/599 与 `--check` 一致。
+
+## 2026-12-02：APX REX2 与 EGPR 自动选择（TC-239 / ADR-0177）
+
+- REX2 **不新增形式**：它是同一传统形式的 REX 前缀替换（`D5 payload`，`payload = M0 R4 X4 B4 W R3 X3 B3`），`0x66` 仍在 `D5` 之前。因此 `add` 的 8/16/32/64 位、寄存器/内存/累加器/`ibs`/`iz` 择优全部自动复用既有行序，形式数 3561、助记符 1713、能力键 103 均不变。
+- `InsnForm` 加 `r2ok` 字段，GPR 规格新增 `R2OK` 旗标；本批只给 `add` 的 11 条传统行打标。匹配阶段两条规则：`{rex2}` 只允许 `r2ok` 形式；出现 EGPR（GPR `code >= 16`）时跳过「非 EVEX、非 kind 12、非 `r2ok`」的形式。后者让 `add rax, r16` 落到 REX2（`D5 48 01 C0`），也让 `mov rax, r16` / `push r16` 从静默编成 `r8` 改为报 `AS269`。
+- 编码器在 `emit_gpr_form()` 里按 `enc_rex2 || 有 EGPR` 分支：`build_rex()` 只用于 W/high-byte 判定，实际发 `D5` + payload；high-byte 寄存器一律 `AS166`（REX2 同样夺走 ah/bh/ch/dh），REX2 只允许 64 位模式（`AS270`），显式 `{rex2}` 还要求 `cpu apx`。
+- 反汇编 `parse_rex2()` 从「固定 payload + 操作码 50–5F」扩成通用 REX2（本批只收 `M0=0`）：合成 `c->rex`（低 4 位同 REX）与 `ext4_r/ext4_x`（R4/B4），沿用既有 `decode_modrm()`/宽度/渲染路径；通用 REX2 走 class 0 传统桶，`payload` 形状属于 `pushp`/`popp` 时才走 class 4。候选只放行 `r2ok` 形式；`kind4` 的 REX2 文本恒带 `{rex2} `（即使操作数全是 r0–r15），内存操作数带 B4/X4（EGPR 基址/变址）直接退 `db`。
+- 新增诊断 `AS267`（`{rex2}` 无同操作数个数的 REX2 形式）、`AS268`（与 `{evex}`/`{nf}` 冲突）、`AS269`（EGPR 无 REX2 形式）、`AS270`（非 64 位模式）；诊断码 507→**511**，覆盖率 892/892。
+- 取证时发现 ADR-0175 §6 把 `add rax, r16` 的目标字节写成 `D5 18 03 C0`（`03/r` 读方向），而 tatum 的 `add rax, rbx` 既有首选是 `01/s`（`48 01 D8`），NASM 3.02 也编 `D5 48 01 C0`。按 ADR-0002（行序即语义）与 ADR-0054（字节以 NASM 为准），本批采用 `D5 48 01 C0`，旧 ADR 冻结不改，差异在 ADR-0177 §2 登记。
+- 验证：`test_lang_asm` 13026→**13211**、`test_lang_disasm` 8140→**8436**；矩阵 1355→**1419**（1368 `same`、1383 条 NASM 通过、不符 0）；Debug/Release 各 **284/284**、0 warning；审计 1268/10/599 与 `--check` 一致（模板不含 EGPR/REX2）。
+
+## 2026-12-02：APX arith 其余成员的 EVEX 与 REX2 扩面（TC-240 / ADR-0178）
+
+- `$group arith` 拆成 `arithnf`（`or`/`and`/`sub`/`xor`，EVEX 行带 `NFOK`）与 `arithcc`（`adc`/`sbb`，不带）两个组，各 11 条传统 + 30 条 EVEX 模板；`cmp` 的 11 条传统行显式书写、不新增 EVEX。组宏按「成员 × 模板」交错展开，所以同一助记符的形式仍连续；两组与 `cmp` 的成员不重叠，`INSN_DEFS` 的二分查找前提不变。
+- 模板里的 opcode 用 `{p}`/`{p+1}`/`{p+2}`/`{p+3}`，立即数组号必须写 `{p//8:X}`（`or`=/1、`adc`=/2、`sbb`=/3、`and`=/4、`sub`=/5、`xor`=/6、`cmp`=/7）；照搬 `add` 的 `/0` 会在生成期通过、只在逐字节对拍时暴露。
+- `xref_access.dat` 里 `or`/`and`/`sub`/`xor`/`adc`/`sbb` 同时出现 2/3 操作数形式，按 TC-236 的先例拆成 `adc:2  x r` 与 `adc:3  x r r`；`cmp` 仍只有 2 操作数。
+- `R2OK` 从 `add` 扩到七条 arith 的 11 条传统行（共 77 行），编码器与反汇编的 REX2 路径零改动，`cmp {rex2}` 因此可用。
+- 验证：形式 3561→**3741**，助记符 1713 / 能力键 103 不变；`test_lang_asm` 13211→**13307**、`test_lang_disasm` 8436→**8641**；矩阵 1419→**1470**（1410 `same`、1427 条 NASM 通过、与 EXPECT 不符 0）；iced 276 例 0 mismatch；Debug/Release 各 **284/284**、0 warning；审计 `--check` 一致。

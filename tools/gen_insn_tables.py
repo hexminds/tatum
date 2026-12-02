@@ -566,8 +566,10 @@ ENC_REX2_RE = re.compile(r"^REX2\.([0-9A-Fa-f]{2})/r$")
 # 保留给只存在于 bits 32 的形式；
 # N64 是 B64 的镜像：非 64 位模式才可编码（push/jmp 的 r32 形式，
 # 它们在 64 位模式没有对应编码，ADR-0020 D3）。
+# R2OK 表示该传统 GPR 形式支持 APX REX2 前缀替换（ADR-0177 D2）；
+# 只有标了它的行能被 `{rex2}` 或 EGPR 操作数命中。
 ENC_GPR_RE = re.compile(
-    r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B32\.|B64\.|N64\.)*)"
+    r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B32\.|B64\.|N64\.|R2OK\.)*)"
     r"(NONE|0F38|0F3A|0F):([0-9A-Fa-f]{2})"
     r"(/r|/[0-7]|/n|/o|/s|/f)(\+(ib|ibu|ibs|iw|id|idz|is|iz|io|n1))?$"
 )
@@ -819,7 +821,8 @@ class Form:
                  b32: int = 0, d16: int = 0, n64: int = 0,
                  ia: int = 0, suffix: int = 0, is4: int = 0,
                  ibw: int = 1, r0: int = 0, evexb: int = 0,
-                 nfok: int = 0, sel: int = 0, noopt: int = 0) -> None:
+                 nfok: int = 0, sel: int = 0, noopt: int = 0,
+                 r2ok: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -855,6 +858,7 @@ class Form:
         self.nfok = nfok
         self.sel = sel
         self.noopt = noopt
+        self.r2ok = r2ok
         self.op16 = op16
         self.op32 = op32
         self.only64 = only64
@@ -1099,6 +1103,7 @@ def parse() -> list[Form]:
         nfok = 0
         sel = 0
         noopt = 0
+        r2ok = 0
         imm = 0
         suffix = 0
         is4 = 0
@@ -1390,7 +1395,8 @@ def parse() -> list[Form]:
                                     gflags = [s for s in m.group(1).split(".") if s]
                                     for flag in gflags:
                                         if flag not in ("D64", "D16", "N66", "B16",
-                                                        "B32", "B64", "N64"):
+                                                        "B32", "B64", "N64",
+                                                        "R2OK"):
                                             fail(lineno,
                                                  "unknown GPR flag '%s' in '%s'"
                                                  % (flag, enc))
@@ -1404,10 +1410,19 @@ def parse() -> list[Form]:
                                     b32 = 1 if "B32" in gflags else 0
                                     b64 = 1 if "B64" in gflags else 0
                                     n64 = 1 if "N64" in gflags else 0
+                                    # R2OK（ADR-0177 D2）：该传统 GPR 形式
+                                    # 支持 APX REX2 前缀（`{rex2}`/EGPR）。
+                                    r2ok = 1 if "R2OK" in gflags else 0
                                     map_ = MAP[m.group(2)]
                                     if map_ not in (0, 1):
                                         fail(lineno,
                                              "GPR forms only support NONE or 0F maps")
+                                    # R2OK 只允许 map0：反汇编侧尚未实现 M0=1
+                                    # 的 0F REX2（ADR-0177 D8），标了也无法往返。
+                                    if r2ok and map_ != 0:
+                                        fail(lineno,
+                                             "R2OK requires the NONE (map0) "
+                                             "encoding in '%s'" % enc)
                                     opc = int(m.group(3), 16)
                                     rm_token = m.group(4)
                                     store = rm_token == "/s"
@@ -1723,7 +1738,7 @@ def parse() -> list[Form]:
                           # NDD 组形式（vprold 一类 imm8 计数移位）b 仍为 0。
                           evexb=1 if (kind == 6 and role in ROLE_APX_ND and
                                      map_ == MAP["M4"]) else 0,
-                          nfok=nfok, sel=sel, noopt=noopt))
+                          nfok=nfok, sel=sel, noopt=noopt, r2ok=r2ok))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1876,6 +1891,9 @@ typedef struct {
     unsigned char noopt;  /* kind=6：不参与 NASM 的可省略操作数规则——
                            * APX 三操作数形式必须标，否则 `add rax, rbx`
                            * 会被补成三操作数（ADR-0175 D5） */
+    unsigned char r2ok;   /* kind=4：支持 APX REX2 前缀替换（ADR-0177 D2）。
+                           * `{rex2}` 或 EGPR 操作数只能命中该标志为 1 的
+                           * 传统 GPR 形式；其余形式收到 EGPR 报错 */
     unsigned char suffix; /* kind=10：3DNow! 的指令后缀字节（`0F 0F /r`
                            * 之后的 imm8，决定是 pfadd 还是 pfmul） */
     unsigned char is4;    /* kind=11：XOP /is4 形式。非 0 时尾随 imm8 的
@@ -1964,6 +1982,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
         nfok_init = ".nfok = 1, " if f.nfok else ""
         sel_init = ".sel = 1, " if f.sel else ""
         noopt_init = ".noopt = 1, " if f.noopt else ""
+        r2ok_init = ".r2ok = 1, " if f.r2ok else ""
         # C99 designated initializers：字段按名字绑定，新增/删除字段不会
         # 造成静默错位（2026-11-10 的 Form 构造错位事故即由位置绑定引起）。
         lines.append("    { .nops = %d, .ops = {%s}, .pp = %d, .map = %d, "
@@ -2000,7 +2019,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                         f.r0,
                         imm_short_flag(f, forms, mn_groups[f.mn]),
                         accs[fidx], evexb_init + nfok_init + sel_init +
-                        noopt_init, feat_expr(f.feat), f.mn))
+                        noopt_init + r2ok_init, feat_expr(f.feat), f.mn))
     lines.append("};\n\n")
 
     # INSN_DEFS 按助记符（忽略大小写）排序，供二分查找；first_form 仍

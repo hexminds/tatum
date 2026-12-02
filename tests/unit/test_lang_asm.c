@@ -21236,6 +21236,205 @@ static void run_tests(void) {
         asm_fail("bits 32\nmovsx ax, r8w\n");
     }
 
+    /* ---------------- TC-239 / ADR-0177：{rex2} 与 EGPR 自动选择 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（temp/probe_rex2*.asm）。REX2 是同一传统
+         * 形式的前缀替换：payload = M0 R4 X4 B4 W R3 X3 B3，66 在 D5 前。 */
+        const unsigned char r_rr[]      = {0xD5, 0x08, 0x01, 0xD8};
+        const unsigned char r_egpr[]    = {0xD5, 0x48, 0x01, 0xC0};
+        const unsigned char r_egpr_dst[] = {0xD5, 0x18, 0x01, 0xC0};
+        const unsigned char r_egpr_both[] = {0xD5, 0x58, 0x01, 0xC8};
+        const unsigned char r_16[]      = {0x66, 0xD5, 0x00, 0x01, 0xD8};
+        const unsigned char r_8[]       = {0xD5, 0x00, 0x00, 0xD8};
+        const unsigned char r_32[]      = {0xD5, 0x00, 0x01, 0xD8};
+        const unsigned char r_ib[]      = {0xD5, 0x08, 0x83, 0xC0, 0x01};
+        const unsigned char r_store[]   = {0xD5, 0x08, 0x01, 0x18};
+        const unsigned char r_load[]    = {0xD5, 0x08, 0x03, 0x03};
+        const unsigned char r_mem_ib[]  = {0xD5, 0x08, 0x83, 0x00, 0x01};
+        const unsigned char r_acc[]     = {0xD5, 0x08, 0x05, 0x34, 0x12, 0x00,
+                                           0x00};
+        const unsigned char r_ibs[]     = {0xD5, 0x08, 0x83, 0xC1, 0x7F};
+        const unsigned char r_iz[]      = {0xD5, 0x08, 0x81, 0xC1, 0x80, 0x00,
+                                           0x00, 0x00};
+        const unsigned char r_disp[]    = {0xD5, 0x08, 0x03, 0x43, 0x08};
+        const unsigned char r_low8[]    = {0xD5, 0x00, 0x00, 0xEC};
+        const unsigned char r_legacy[]  = {0x48, 0x01, 0xD8};
+
+        /* 装饰符两种位置等价；EGPR 自动走 REX2。 */
+        asm_ok("add {rex2} rax, rbx\n", r_rr, sizeof r_rr);
+        asm_ok("{rex2} add rax, rbx\n", r_rr, sizeof r_rr);
+        asm_ok("add rax, r16\n", r_egpr, sizeof r_egpr);
+        asm_ok("add r16, rax\n", r_egpr_dst, sizeof r_egpr_dst);
+        asm_ok("add r16, r17\n", r_egpr_both, sizeof r_egpr_both);
+        asm_ok("add {rex2} rax, r16\n", r_egpr, sizeof r_egpr);
+
+        /* 8/16/32/64 位与累加器、内存、立即数形状全部复用传统行序。 */
+        asm_ok("add {rex2} ax, bx\n", r_16, sizeof r_16);
+        asm_ok("add {rex2} al, bl\n", r_8, sizeof r_8);
+        asm_ok("add {rex2} eax, ebx\n", r_32, sizeof r_32);
+        asm_ok("add {rex2} rax, 1\n", r_ib, sizeof r_ib);
+        asm_ok("add {rex2} qword [rax], rbx\n", r_store, sizeof r_store);
+        asm_ok("add {rex2} rax, [rbx]\n", r_load, sizeof r_load);
+        asm_ok("add {rex2} qword [rax], 1\n", r_mem_ib, sizeof r_mem_ib);
+        asm_ok("add {rex2} rax, 0x1234\n", r_acc, sizeof r_acc);
+        asm_ok("add {rex2} rcx, 0x7f\n", r_ibs, sizeof r_ibs);
+        asm_ok("add {rex2} rcx, 0x80\n", r_iz, sizeof r_iz);
+        asm_ok("add {rex2} rax, [rbx+8]\n", r_disp, sizeof r_disp);
+        asm_ok("add {rex2} spl, bpl\n", r_low8, sizeof r_low8);
+
+        /* 回归：无装饰符、无 EGPR 时字节必须与原传统路径完全一致。 */
+        asm_ok("add rax, rbx\n", r_legacy, sizeof r_legacy);
+        {
+            LangAsmOptions nopt;
+            memset(&nopt, 0, sizeof nopt);
+            nopt.nasm = 1;
+            asm_ok_opt("add {rex2} rax, rbx\n", &nopt, r_rr, sizeof r_rr);
+            asm_ok_opt("add rax, r16\n", &nopt, r_egpr, sizeof r_egpr);
+        }
+
+        /* 负例：装饰符冲突/模式/能力、high-byte、EGPR 无 REX2 形式。 */
+        asm_fail_msg("add {rex2} {evex} rax, rbx\n",
+                     "cannot be combined with '{evex}'");
+        asm_fail_msg("add {rex2} {nf} rax, rbx\n",
+                     "cannot be combined with '{evex}'");
+        asm_fail_msg("bits 32\nadd {rex2} eax, ebx\n", "requires 64-bit mode");
+        asm_fail_msg("add {rex2} ah, al\n",
+                     "cannot be used with a REX prefix");
+        asm_fail_msg("mov rax, r16\n", "require an APX REX2 form");
+        asm_fail_msg("push r16\n", "require an APX REX2 form");
+        asm_fail_msg("{rex2} lea rax, [rbx]\n",
+                     "requires a REX2-encoded form");
+        asm_fail_msg("add {rex2} rax, rbx, rcx\n",
+                     "requires a REX2-encoded form");
+        asm_fail_msg("add rax, [r16]\n",
+                     "not usable as a memory base or index");
+        asm_fail_msg("cpu x86-64\nadd {rex2} rax, rbx\n",
+                     "requires APX, which is not enabled");
+    }
+
+    /* ---------------- TC-240 / ADR-0178：arith 其余成员的 APX 形式 ---------------- */
+    {
+        /* NASM 3.02 -f bin 实测（ADR-0178 §2）：or/and/sub/xor/adc/sbb 各 30 个
+         * EVEX 形状，前四条带 NFOK；cmp 没有 EVEX，只扩 REX2。
+         * EVEX P2：08 = ND0/NF0、0c = ND0/NF1、18 = ND1/NF0。 */
+        const unsigned char or_r64[]  = {0x62, 0xF4, 0xFC, 0x08, 0x0B, 0xC3};
+        const unsigned char and_r64[] = {0x62, 0xF4, 0xFC, 0x08, 0x23, 0xC3};
+        const unsigned char sub_r64[] = {0x62, 0xF4, 0xFC, 0x08, 0x2B, 0xC3};
+        const unsigned char xor_r64[] = {0x62, 0xF4, 0xFC, 0x08, 0x33, 0xC3};
+        const unsigned char adc_r64[] = {0x62, 0xF4, 0xFC, 0x08, 0x13, 0xC3};
+        const unsigned char sbb_r64[] = {0x62, 0xF4, 0xFC, 0x08, 0x1B, 0xC3};
+
+        const unsigned char or_nd[]  = {0x62, 0xF4, 0xFC, 0x18, 0x0B, 0xD9};
+        const unsigned char and_nd[] = {0x62, 0xF4, 0xFC, 0x18, 0x23, 0xD9};
+        const unsigned char sub_nd[] = {0x62, 0xF4, 0xFC, 0x18, 0x2B, 0xD9};
+        const unsigned char xor_nd[] = {0x62, 0xF4, 0xFC, 0x18, 0x33, 0xD9};
+        const unsigned char adc_nd[] = {0x62, 0xF4, 0xFC, 0x18, 0x13, 0xD9};
+        const unsigned char sbb_nd[] = {0x62, 0xF4, 0xFC, 0x18, 0x1B, 0xD9};
+
+        const unsigned char or_imm[]  = {0x62, 0xF4, 0xFC, 0x08, 0x83, 0xC8,
+                                         0x01};
+        const unsigned char and_imm[] = {0x62, 0xF4, 0xFC, 0x08, 0x83, 0xE0,
+                                         0x01};
+        const unsigned char sub_imm[] = {0x62, 0xF4, 0xFC, 0x08, 0x83, 0xE8,
+                                         0x01};
+        const unsigned char xor_imm[] = {0x62, 0xF4, 0xFC, 0x08, 0x83, 0xF0,
+                                         0x01};
+        const unsigned char adc_imm[] = {0x62, 0xF4, 0xFC, 0x08, 0x83, 0xD0,
+                                         0x01};
+        const unsigned char sbb_imm[] = {0x62, 0xF4, 0xFC, 0x08, 0x83, 0xD8,
+                                         0x01};
+
+        const unsigned char or_nf[]     = {0x62, 0xF4, 0xFC, 0x0C, 0x0B, 0xC3};
+        const unsigned char and_nf[]    = {0x62, 0xF4, 0xFC, 0x0C, 0x23, 0xC3};
+        const unsigned char sub_nf[]    = {0x62, 0xF4, 0xFC, 0x0C, 0x2B, 0xC3};
+        const unsigned char xor_nf[]    = {0x62, 0xF4, 0xFC, 0x0C, 0x33, 0xC3};
+        const unsigned char or_imm_nf[] = {0x62, 0xF4, 0xFC, 0x0C, 0x83, 0xC8,
+                                           0x01};
+
+        const unsigned char or_rx[]    = {0xD5, 0x08, 0x09, 0xD8};
+        const unsigned char and_rx[]   = {0xD5, 0x08, 0x21, 0xD8};
+        const unsigned char sub_rx[]   = {0xD5, 0x08, 0x29, 0xD8};
+        const unsigned char xor_rx[]   = {0xD5, 0x08, 0x31, 0xD8};
+        const unsigned char adc_rx[]   = {0xD5, 0x08, 0x11, 0xD8};
+        const unsigned char sbb_rx[]   = {0xD5, 0x08, 0x19, 0xD8};
+        const unsigned char cmp_rx[]   = {0xD5, 0x08, 0x39, 0xD8};
+        const unsigned char or_egpr[]  = {0xD5, 0x48, 0x09, 0xC0};
+        const unsigned char cmp_egpr[] = {0xD5, 0x48, 0x39, 0xC0};
+        const unsigned char or_store[] = {0xD5, 0x08, 0x09, 0x18};
+        const unsigned char or_load[]  = {0xD5, 0x08, 0x0B, 0x03};
+        const unsigned char or_ibs[]   = {0xD5, 0x08, 0x83, 0xC9, 0x7F};
+        const unsigned char or_iz[]    = {0xD5, 0x08, 0x81, 0xC9, 0x80, 0x00,
+                                          0x00, 0x00};
+        const unsigned char or_16[]    = {0x66, 0xD5, 0x00, 0x09, 0xD8};
+        const unsigned char or_leg[]   = {0x48, 0x09, 0xD8};
+        const unsigned char cmp_leg[]  = {0x48, 0x39, 0xD8};
+
+        /* 六条的两操作数、三操作数 NDD3、两操作数立即数。 */
+        asm_ok("or {evex} rax, rbx\n", or_r64, sizeof or_r64);
+        asm_ok("and {evex} rax, rbx\n", and_r64, sizeof and_r64);
+        asm_ok("sub {evex} rax, rbx\n", sub_r64, sizeof sub_r64);
+        asm_ok("xor {evex} rax, rbx\n", xor_r64, sizeof xor_r64);
+        asm_ok("adc {evex} rax, rbx\n", adc_r64, sizeof adc_r64);
+        asm_ok("sbb {evex} rax, rbx\n", sbb_r64, sizeof sbb_r64);
+
+        asm_ok("or rax, rbx, rcx\n", or_nd, sizeof or_nd);
+        asm_ok("and rax, rbx, rcx\n", and_nd, sizeof and_nd);
+        asm_ok("sub rax, rbx, rcx\n", sub_nd, sizeof sub_nd);
+        asm_ok("xor rax, rbx, rcx\n", xor_nd, sizeof xor_nd);
+        asm_ok("adc rax, rbx, rcx\n", adc_nd, sizeof adc_nd);
+        asm_ok("sbb rax, rbx, rcx\n", sbb_nd, sizeof sbb_nd);
+
+        asm_ok("or {evex} rax, 1\n", or_imm, sizeof or_imm);
+        asm_ok("and {evex} rax, 1\n", and_imm, sizeof and_imm);
+        asm_ok("sub {evex} rax, 1\n", sub_imm, sizeof sub_imm);
+        asm_ok("xor {evex} rax, 1\n", xor_imm, sizeof xor_imm);
+        asm_ok("adc {evex} rax, 1\n", adc_imm, sizeof adc_imm);
+        asm_ok("sbb {evex} rax, 1\n", sbb_imm, sizeof sbb_imm);
+
+        /* `{nf}` 只落在 or/and/sub/xor（NFOK）；adc/sbb 无此能力。 */
+        asm_ok("or {nf} rax, rbx\n", or_nf, sizeof or_nf);
+        asm_ok("and {nf} rax, rbx\n", and_nf, sizeof and_nf);
+        asm_ok("sub {nf} rax, rbx\n", sub_nf, sizeof sub_nf);
+        asm_ok("xor {nf} rax, rbx\n", xor_nf, sizeof xor_nf);
+        asm_ok("or {nf} rax, 1\n", or_imm_nf, sizeof or_imm_nf);
+        asm_fail_msg("adc {nf} rax, rbx\n", "can suppress flags");
+        asm_fail_msg("sbb {nf} rax, rbx\n", "can suppress flags");
+
+        /* REX2 扩到 7 条传统行；EGPR 自动选择沿用 add 的规则。 */
+        asm_ok("or {rex2} rax, rbx\n", or_rx, sizeof or_rx);
+        asm_ok("and {rex2} rax, rbx\n", and_rx, sizeof and_rx);
+        asm_ok("sub {rex2} rax, rbx\n", sub_rx, sizeof sub_rx);
+        asm_ok("xor {rex2} rax, rbx\n", xor_rx, sizeof xor_rx);
+        asm_ok("adc {rex2} rax, rbx\n", adc_rx, sizeof adc_rx);
+        asm_ok("sbb {rex2} rax, rbx\n", sbb_rx, sizeof sbb_rx);
+        asm_ok("cmp {rex2} rax, rbx\n", cmp_rx, sizeof cmp_rx);
+        asm_ok("or rax, r16\n", or_egpr, sizeof or_egpr);
+        asm_ok("cmp rax, r16\n", cmp_egpr, sizeof cmp_egpr);
+        asm_ok("or {rex2} qword [rax], rbx\n", or_store, sizeof or_store);
+        asm_ok("or {rex2} rax, [rbx]\n", or_load, sizeof or_load);
+        asm_ok("or {rex2} rcx, 0x7f\n", or_ibs, sizeof or_ibs);
+        asm_ok("or {rex2} rcx, 0x80\n", or_iz, sizeof or_iz);
+        asm_ok("or {rex2} ax, bx\n", or_16, sizeof or_16);
+
+        /* 回归：无装饰符、无 EGPR 的既有字节不变。 */
+        asm_ok("or rax, rbx\n", or_leg, sizeof or_leg);
+        asm_ok("cmp rax, rbx\n", cmp_leg, sizeof cmp_leg);
+
+        /* 负例：cmp 无 EVEX；REX2 冲突/模式/high-byte/EGPR 内存。 */
+        asm_fail_msg("cmp {evex} rax, rbx\n",
+                     "requires an EVEX-encoded form");
+        asm_fail_msg("cmp {nf} rax, rbx\n",
+                     "requires an EVEX-encoded form");
+        asm_fail_msg("or {rex2} {evex} rax, rbx\n",
+                     "cannot be combined with '{evex}'");
+        asm_fail_msg("bits 32\nor {rex2} eax, ebx\n", "requires 64-bit mode");
+        asm_fail_msg("or {rex2} ah, al\n",
+                     "cannot be used with a REX prefix");
+        asm_fail_msg("or rax, [r16]\n",
+                     "not usable as a memory base or index");
+        asm_fail_msg("mov rax, r16\n", "require an APX REX2 form");
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

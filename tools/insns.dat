@@ -1959,17 +1959,17 @@ movzx       gpr64,rm16        GPR.0F:B7/r              i386
 # 交错展开，APX 的 EVEX 形式必须紧贴同助记符的传统形式，插不进组内。
 # 下面 11 行与 `$arith` 的 11 个模板逐行同构，只有 `{p}` 换成 `00`
 # （`{p+4}`→`04`、`{p+5}`→`05`、`{p//8}`→`0`）——改模板时要同步这里。
-add         al,imm              GPR.NONE:04/f+ib        -
-add         gprm8,gpr8          GPR.NONE:00/s           -
-add         gprmW,gprW          GPR.NONE:01/s           -
-add         gpr8,gprm8          GPR.NONE:02/r           -
-add         gprW,gprmW          GPR.NONE:03/r           -
-add         gprm8,imm           GPR.NONE:80/0+ib        -
-add         gprmW,imm           GPR.NONE:83/0+ibs       -
-add         ax,imm              GPR.NONE:05/f+iw        -
-add         eax,imm             GPR.NONE:05/f+id        i386
-add         rax,imm             GPR.NONE:05/f+id        i386
-add         gprmW,imm           GPR.NONE:81/0+iz        -
+add         al,imm              GPR.R2OK.NONE:04/f+ib        -
+add         gprm8,gpr8          GPR.R2OK.NONE:00/s           -
+add         gprmW,gprW          GPR.R2OK.NONE:01/s           -
+add         gpr8,gprm8          GPR.R2OK.NONE:02/r           -
+add         gprW,gprmW          GPR.R2OK.NONE:03/r           -
+add         gprm8,imm           GPR.R2OK.NONE:80/0+ib        -
+add         gprmW,imm           GPR.R2OK.NONE:83/0+ibs       -
+add         ax,imm              GPR.R2OK.NONE:05/f+iw        -
+add         eax,imm             GPR.R2OK.NONE:05/f+id        i386
+add         rax,imm             GPR.R2OK.NONE:05/f+id        i386
+add         gprmW,imm           GPR.R2OK.NONE:81/0+iz        -
 
 # APX 的 `add`（ADR-0174 / TC-235）：EVEX map4 两操作数形式，这里是首批
 # 的寄存器与内存形状（立即数形状要等 EVEX 路径支持 +ibs/+iz，见 §6）。
@@ -2014,31 +2014,114 @@ add         gpr16,r16/m16,imm    EVEX.LIG.NDD.NFOK.NOOPT.NM.66.M4:81/0+iz   apx
 add         gpr32,r32/m32,imm    EVEX.LIG.NDD.NFOK.NOOPT.NM.NP.M4:81/0+iz   apx
 add         gpr64,r64/m64,imm    EVEX.LIG.NDD.NFOK.NOOPT.NM.W.NP.M4:81/0+iz apx
 
-$group arith {or:08, adc:10, sbb:18, and:20, sub:28, xor:30, cmp:38}
-# 累加器立即数短形式（G3）：04/05+…+3C/3D 比 80/81 的 ModRM 形式少
-# 一个字节。三个模式都可用（ADR-0025 D1：原带 B16，非 16 位模式被
-# 迫退回 ModRM）；`al` 固定 8 位、`ax` 的 0x66 由 want_size_prefix 发。
-# al 行必须排在最前（严格更短）；ax 行排在
-# `83`（符号扩展 imm8）之后、`81` 之前——两字节立即数的 ax 形式与
-# 83 形式同长时 NASM 选 83（实测 `add ax, 0x12` = 83 C0 12），
-# 所以 05 只在立即数放不进 imm8 时才出现（`add ax, 0x1234`）。
-$arith al,imm       GPR.NONE:{p+4}/f+ib -
-$arith gprm8,gpr8   GPR.NONE:{p}/s        -
-$arith gprmW,gprW   GPR.NONE:{p+1}/s      -
-$arith gpr8,gprm8   GPR.NONE:{p+2}/r      -
-$arith gprW,gprmW   GPR.NONE:{p+3}/r      -
-$arith gprm8,imm    GPR.NONE:80/{p//8:X}+ib -
-$arith gprmW,imm    GPR.NONE:83/{p//8:X}+ibs -
-$arith ax,imm       GPR.NONE:{p+5}/f+iw -
-# 32 位累加器短形式（ADR-0020）：位置同 ax 行——83 之后、81 之前。
-# bits 16 下要 0x66（`add eax, 0x12345678` = `66 05 78 56 34 12`）。
-$arith eax,imm      GPR.NONE:{p+5}/f+id   i386
-# 64 位累加器短形式（ADR-0031 D3）：与 eax 行同位（83 之后、81 之前），
-# `add rax, 0x1234` 因此从 7 字节降到 6 字节（`48 05 id`），与 NASM 一致。
-# 操作数宽度由固定寄存器操作数（OPK_FIXREG 的 reg_w=8）提供，REX.W 由
-# emit_gpr_form 既有的宽度判定发出，不需要新编码种类。
-$arith rax,imm      GPR.NONE:{p+5}/f+id   i386
-$arith gprmW,imm    GPR.NONE:81/{p//8:X}+iz -
+# arith 族（ADR-0178）：按 NF 能力拆成两组。or/and/sub/xor 的 EVEX 形式
+# 支持 {nf}（NFOK），adc/sbb 不支持；cmp 没有 EVEX 形式，只扩 REX2。
+# 组内模板顺序：11 条传统（G3 短形式）→ 30 条 APX EVEX（镜像 add 的
+# ADR-0174/0175/0176 形状）。模板的 opcode 用 {p}…{p+5}，立即数组号用
+# {p//8:X}，不可写死 /0。传统 11 行带 R2OK（ADR-0177）：{rex2} 与 EGPR
+# 操作数可选中并替换前缀。
+# 累加器立即数短形式（G3）：04/05+… 比 80/81 的 ModRM 形式少一个字节；
+# al 固定 8 位、ax 的 0x66 由 want_size_prefix 发。al 行必须排在最前
+# （严格更短）；ax/eax/rax 行排在 83（符号扩展 imm8）之后、81 之前——
+# 与 NASM 的择优一致（add ax, 0x12 = 83 C0 12；add ax, 0x1234 才用 05）。
+$group arithnf {or:08, and:20, sub:28, xor:30}
+$arithnf al,imm       GPR.R2OK.NONE:{p+4}/f+ib -
+$arithnf gprm8,gpr8   GPR.R2OK.NONE:{p}/s        -
+$arithnf gprmW,gprW   GPR.R2OK.NONE:{p+1}/s      -
+$arithnf gpr8,gprm8   GPR.R2OK.NONE:{p+2}/r      -
+$arithnf gprW,gprmW   GPR.R2OK.NONE:{p+3}/r      -
+$arithnf gprm8,imm    GPR.R2OK.NONE:80/{p//8:X}+ib -
+$arithnf gprmW,imm    GPR.R2OK.NONE:83/{p//8:X}+ibs -
+$arithnf ax,imm       GPR.R2OK.NONE:{p+5}/f+iw -
+$arithnf eax,imm      GPR.R2OK.NONE:{p+5}/f+id   i386
+$arithnf rax,imm      GPR.R2OK.NONE:{p+5}/f+id   i386
+$arithnf gprmW,imm    GPR.R2OK.NONE:81/{p//8:X}+iz -
+$arithnf gpr8,r8/m8         EVEX.LIG.NFOK.SEL.NM.NP.M4:{p+2}/r       apx
+$arithnf gpr16,r16/m16      EVEX.LIG.NFOK.SEL.NM.66.M4:{p+3}/r       apx
+$arithnf gpr32,r32/m32      EVEX.LIG.NFOK.SEL.NM.NP.M4:{p+3}/r       apx
+$arithnf gpr64,r64/m64      EVEX.LIG.NFOK.SEL.NM.W.NP.M4:{p+3}/r     apx
+$arithnf m8,gpr8            EVEX.LIG.NFOK.SEL.NM.NP.M4:{p}/s         apx
+$arithnf m16,gpr16          EVEX.LIG.NFOK.SEL.NM.66.M4:{p+1}/s       apx
+$arithnf m32,gpr32          EVEX.LIG.NFOK.SEL.NM.NP.M4:{p+1}/s       apx
+$arithnf m64,gpr64          EVEX.LIG.NFOK.SEL.NM.W.NP.M4:{p+1}/s     apx
+$arithnf gpr8,r8,r8/m8      EVEX.LIG.NDD3.NFOK.NOOPT.NM.NP.M4:{p+2}/r    apx
+$arithnf gpr16,r16,r16/m16  EVEX.LIG.NDD3.NFOK.NOOPT.NM.66.M4:{p+3}/r    apx
+$arithnf gpr32,r32,r32/m32  EVEX.LIG.NDD3.NFOK.NOOPT.NM.NP.M4:{p+3}/r    apx
+$arithnf gpr64,r64,r64/m64  EVEX.LIG.NDD3.NFOK.NOOPT.NM.W.NP.M4:{p+3}/r  apx
+$arithnf gpr8,m8,r8         EVEX.LIG.NDM.NFOK.NOOPT.NM.NP.M4:{p}/r     apx
+$arithnf gpr16,m16,r16      EVEX.LIG.NDM.NFOK.NOOPT.NM.66.M4:{p+1}/r   apx
+$arithnf gpr32,m32,r32      EVEX.LIG.NDM.NFOK.NOOPT.NM.NP.M4:{p+1}/r   apx
+$arithnf gpr64,m64,r64      EVEX.LIG.NDM.NFOK.NOOPT.NM.W.NP.M4:{p+1}/r apx
+$arithnf r8/m8!,imm8        EVEX.LIG.NFOK.SEL.NM.NP.M4:80/{p//8:X}+ib        apx
+$arithnf r16/m16!,imm       EVEX.LIG.NFOK.SEL.NM.66.M4:83/{p//8:X}+ibs      apx
+$arithnf r32/m32!,imm       EVEX.LIG.NFOK.SEL.NM.NP.M4:83/{p//8:X}+ibs      apx
+$arithnf r64/m64!,imm       EVEX.LIG.NFOK.SEL.NM.W.NP.M4:83/{p//8:X}+ibs    apx
+$arithnf r16/m16!,imm       EVEX.LIG.NFOK.SEL.NM.66.M4:81/{p//8:X}+iz       apx
+$arithnf r32/m32!,imm       EVEX.LIG.NFOK.SEL.NM.NP.M4:81/{p//8:X}+iz       apx
+$arithnf r64/m64!,imm       EVEX.LIG.NFOK.SEL.NM.W.NP.M4:81/{p//8:X}+iz     apx
+$arithnf gpr8,r8/m8,imm8    EVEX.LIG.NDD.NFOK.NOOPT.NM.NP.M4:80/{p//8:X}+ib    apx
+$arithnf gpr16,r16/m16,imm  EVEX.LIG.NDD.NFOK.NOOPT.NM.66.M4:83/{p//8:X}+ibs  apx
+$arithnf gpr32,r32/m32,imm  EVEX.LIG.NDD.NFOK.NOOPT.NM.NP.M4:83/{p//8:X}+ibs  apx
+$arithnf gpr64,r64/m64,imm  EVEX.LIG.NDD.NFOK.NOOPT.NM.W.NP.M4:83/{p//8:X}+ibs apx
+$arithnf gpr16,r16/m16,imm  EVEX.LIG.NDD.NFOK.NOOPT.NM.66.M4:81/{p//8:X}+iz   apx
+$arithnf gpr32,r32/m32,imm  EVEX.LIG.NDD.NFOK.NOOPT.NM.NP.M4:81/{p//8:X}+iz   apx
+$arithnf gpr64,r64/m64,imm  EVEX.LIG.NDD.NFOK.NOOPT.NM.W.NP.M4:81/{p//8:X}+iz apx
+
+$group arithcc {adc:10, sbb:18}
+$arithcc al,imm       GPR.R2OK.NONE:{p+4}/f+ib -
+$arithcc gprm8,gpr8   GPR.R2OK.NONE:{p}/s        -
+$arithcc gprmW,gprW   GPR.R2OK.NONE:{p+1}/s      -
+$arithcc gpr8,gprm8   GPR.R2OK.NONE:{p+2}/r      -
+$arithcc gprW,gprmW   GPR.R2OK.NONE:{p+3}/r      -
+$arithcc gprm8,imm    GPR.R2OK.NONE:80/{p//8:X}+ib -
+$arithcc gprmW,imm    GPR.R2OK.NONE:83/{p//8:X}+ibs -
+$arithcc ax,imm       GPR.R2OK.NONE:{p+5}/f+iw -
+$arithcc eax,imm      GPR.R2OK.NONE:{p+5}/f+id   i386
+$arithcc rax,imm      GPR.R2OK.NONE:{p+5}/f+id   i386
+$arithcc gprmW,imm    GPR.R2OK.NONE:81/{p//8:X}+iz -
+$arithcc gpr8,r8/m8         EVEX.LIG.SEL.NM.NP.M4:{p+2}/r       apx
+$arithcc gpr16,r16/m16      EVEX.LIG.SEL.NM.66.M4:{p+3}/r       apx
+$arithcc gpr32,r32/m32      EVEX.LIG.SEL.NM.NP.M4:{p+3}/r       apx
+$arithcc gpr64,r64/m64      EVEX.LIG.SEL.NM.W.NP.M4:{p+3}/r     apx
+$arithcc m8,gpr8            EVEX.LIG.SEL.NM.NP.M4:{p}/s         apx
+$arithcc m16,gpr16          EVEX.LIG.SEL.NM.66.M4:{p+1}/s       apx
+$arithcc m32,gpr32          EVEX.LIG.SEL.NM.NP.M4:{p+1}/s       apx
+$arithcc m64,gpr64          EVEX.LIG.SEL.NM.W.NP.M4:{p+1}/s     apx
+$arithcc gpr8,r8,r8/m8      EVEX.LIG.NDD3.NOOPT.NM.NP.M4:{p+2}/r    apx
+$arithcc gpr16,r16,r16/m16  EVEX.LIG.NDD3.NOOPT.NM.66.M4:{p+3}/r    apx
+$arithcc gpr32,r32,r32/m32  EVEX.LIG.NDD3.NOOPT.NM.NP.M4:{p+3}/r    apx
+$arithcc gpr64,r64,r64/m64  EVEX.LIG.NDD3.NOOPT.NM.W.NP.M4:{p+3}/r  apx
+$arithcc gpr8,m8,r8         EVEX.LIG.NDM.NOOPT.NM.NP.M4:{p}/r     apx
+$arithcc gpr16,m16,r16      EVEX.LIG.NDM.NOOPT.NM.66.M4:{p+1}/r   apx
+$arithcc gpr32,m32,r32      EVEX.LIG.NDM.NOOPT.NM.NP.M4:{p+1}/r   apx
+$arithcc gpr64,m64,r64      EVEX.LIG.NDM.NOOPT.NM.W.NP.M4:{p+1}/r apx
+$arithcc r8/m8!,imm8        EVEX.LIG.SEL.NM.NP.M4:80/{p//8:X}+ib        apx
+$arithcc r16/m16!,imm       EVEX.LIG.SEL.NM.66.M4:83/{p//8:X}+ibs      apx
+$arithcc r32/m32!,imm       EVEX.LIG.SEL.NM.NP.M4:83/{p//8:X}+ibs      apx
+$arithcc r64/m64!,imm       EVEX.LIG.SEL.NM.W.NP.M4:83/{p//8:X}+ibs    apx
+$arithcc r16/m16!,imm       EVEX.LIG.SEL.NM.66.M4:81/{p//8:X}+iz       apx
+$arithcc r32/m32!,imm       EVEX.LIG.SEL.NM.NP.M4:81/{p//8:X}+iz       apx
+$arithcc r64/m64!,imm       EVEX.LIG.SEL.NM.W.NP.M4:81/{p//8:X}+iz     apx
+$arithcc gpr8,r8/m8,imm8    EVEX.LIG.NDD.NOOPT.NM.NP.M4:80/{p//8:X}+ib    apx
+$arithcc gpr16,r16/m16,imm  EVEX.LIG.NDD.NOOPT.NM.66.M4:83/{p//8:X}+ibs  apx
+$arithcc gpr32,r32/m32,imm  EVEX.LIG.NDD.NOOPT.NM.NP.M4:83/{p//8:X}+ibs  apx
+$arithcc gpr64,r64/m64,imm  EVEX.LIG.NDD.NOOPT.NM.W.NP.M4:83/{p//8:X}+ibs apx
+$arithcc gpr16,r16/m16,imm  EVEX.LIG.NDD.NOOPT.NM.66.M4:81/{p//8:X}+iz   apx
+$arithcc gpr32,r32/m32,imm  EVEX.LIG.NDD.NOOPT.NM.NP.M4:81/{p//8:X}+iz   apx
+$arithcc gpr64,r64/m64,imm  EVEX.LIG.NDD.NOOPT.NM.W.NP.M4:81/{p//8:X}+iz apx
+
+# cmp 没有 EVEX 形式（ADR-0178 D3）；只把 11 条传统行扩到 REX2。
+cmp al,imm         GPR.R2OK.NONE:3C/f+ib -
+cmp gprm8,gpr8     GPR.R2OK.NONE:38/s    -
+cmp gprmW,gprW     GPR.R2OK.NONE:39/s    -
+cmp gpr8,gprm8     GPR.R2OK.NONE:3A/r    -
+cmp gprW,gprmW     GPR.R2OK.NONE:3B/r    -
+cmp gprm8,imm      GPR.R2OK.NONE:80/7+ib -
+cmp gprmW,imm      GPR.R2OK.NONE:83/7+ibs -
+cmp ax,imm         GPR.R2OK.NONE:3D/f+iw -
+cmp eax,imm        GPR.R2OK.NONE:3D/f+id i386
+cmp rax,imm        GPR.R2OK.NONE:3D/f+id i386
+cmp gprmW,imm      GPR.R2OK.NONE:81/7+iz -
 
 
 # 累加器立即数短形式（同 $arith 的 04/05）：A8/A9 比 F6/F7 的 ModRM

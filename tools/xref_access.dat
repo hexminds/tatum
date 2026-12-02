@@ -25,7 +25,8 @@
 #     fst/fstp/fistp/fisttp 写；st(0) 的隐含读写不进表（没有名字可记）。
 #   - 立即数位置写 `-`：立即数里的符号一律记 `A`，不查表。
 
-adc                  x r
+adc:2                x r
+adc:3                x r r
 adcx                 - r
 add:2                x r
 add:3                x r r
@@ -50,7 +51,8 @@ aesencwide256kl      r
 aesenclast           - r
 aesimc               - r
 aeskeygenassist      - r -
-and                  x r
+and:2                x r
+and:3                x r r
 andn                 - - r
 andnpd               - r
 andnps               - r
@@ -271,7 +273,8 @@ mulss                - r
 mulx                 - - r
 neg                  x
 not                  x
-or                   x r
+or:2                 x r
+or:3                 x r r
 orpd                 - r
 orps                 - r
 pabsb                - r
@@ -441,7 +444,8 @@ rstorssp             x
 sal                  x -
 sar                  x -
 sarx                 - r -
-sbb                  x r
+sbb:2                x r
+sbb:3                x r r
 seta                 w
 setae                w
 setb                 w
@@ -496,7 +500,8 @@ rsqrtss              - r
 rcpps                - r
 rcpss                - r
 stmxcsr              w
-sub                  x r
+sub:2                x r
+sub:3                x r r
 subpd                - r
 subps                - r
 subsd                - r
@@ -993,7 +998,8 @@ wrussd               w -
 wrussq               w -
 xadd                 x -
 xchg                 x x
-xor                  x r
+xor:2                x r
+xor:3                x r r
 xorpd                - r
 xorps                - r
 xrstor               r

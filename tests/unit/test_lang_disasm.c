@@ -1471,6 +1471,54 @@ static const DecCase DEC_CASES[] = {
         {64, "66 0F BF 03", "movsx ax, word [rbx]", false},
         {64, "66 0F B7 03", "movzx ax, word [rbx]", false},
         {64, "66 45 0F BF C1", "movsx r8w, r9w", false},
+    /* TC-239 / ADR-0177：通用 REX2（map0）解成传统形式并带 `{rex2}`。
+     * 有 EGPR 时也恒带装饰符，保证重编字节不变。 */
+        {64, "D5 08 01 D8", "{rex2} add rax, rbx", false},
+        {64, "D5 48 01 C0", "{rex2} add rax, r16", false},
+        {64, "D5 18 01 C0", "{rex2} add r16, rax", false},
+        {64, "D5 58 01 C8", "{rex2} add r16, r17", false},
+        {64, "66 D5 00 01 D8", "{rex2} add ax, bx", false},
+        {64, "D5 00 00 D8", "{rex2} add al, bl", false},
+        {64, "D5 00 01 D8", "{rex2} add eax, ebx", false},
+        {64, "D5 08 83 C0 01", "{rex2} add rax, 0x1", false},
+        {64, "D5 08 01 18", "{rex2} add qword [rax], rbx", false},
+        {64, "D5 08 03 03", "{rex2} add rax, qword [rbx]", false},
+        {64, "D5 08 83 00 01", "{rex2} add qword [rax], 0x1", false},
+        {64, "D5 08 05 34 12 00 00", "{rex2} add rax, 0x1234", false},
+        {64, "D5 08 83 C1 7F", "{rex2} add rcx, 0x7f", false},
+        {64, "D5 08 81 C1 80 00 00 00", "{rex2} add rcx, 0x80", false},
+        {64, "D5 00 00 EC", "{rex2} add spl, bpl", false},
+    /* TC-240 / ADR-0178：arith 其余成员的 EVEX 解码（前四条带 `{nf}`）。 */
+        {64, "62 F4 FC 08 0B C3", "{evex} or rax, rbx", false},
+        {64, "62 F4 FC 08 23 C3", "{evex} and rax, rbx", false},
+        {64, "62 F4 FC 08 2B C3", "{evex} sub rax, rbx", false},
+        {64, "62 F4 FC 08 33 C3", "{evex} xor rax, rbx", false},
+        {64, "62 F4 FC 08 13 C3", "{evex} adc rax, rbx", false},
+        {64, "62 F4 FC 08 1B C3", "{evex} sbb rax, rbx", false},
+        {64, "62 F4 FC 0C 0B C3", "{nf} or rax, rbx", false},
+        {64, "62 F4 FC 0C 33 C3", "{nf} xor rax, rbx", false},
+        {64, "62 F4 FC 18 0B D9", "or rax, rbx, rcx", false},
+        {64, "62 F4 FC 18 13 D9", "adc rax, rbx, rcx", false},
+        {64, "62 F4 FC 08 83 C8 01", "{evex} or rax, 0x1", false},
+        {64, "62 F4 FC 08 83 D8 01", "{evex} sbb rax, 0x1", false},
+        {64, "62 F4 FC 0C 83 C8 01", "{nf} or rax, 0x1", false},
+    /* TC-240 / ADR-0178：7 条 arith 传统形式的 REX2 解码。 */
+        {64, "D5 08 09 D8", "{rex2} or rax, rbx", false},
+        {64, "D5 08 21 D8", "{rex2} and rax, rbx", false},
+        {64, "D5 08 29 D8", "{rex2} sub rax, rbx", false},
+        {64, "D5 08 31 D8", "{rex2} xor rax, rbx", false},
+        {64, "D5 08 11 D8", "{rex2} adc rax, rbx", false},
+        {64, "D5 08 19 D8", "{rex2} sbb rax, rbx", false},
+        {64, "D5 08 39 D8", "{rex2} cmp rax, rbx", false},
+        {64, "D5 48 09 C0", "{rex2} or rax, r16", false},
+        {64, "D5 48 39 C0", "{rex2} cmp rax, r16", false},
+        {64, "D5 08 09 18", "{rex2} or qword [rax], rbx", false},
+        {64, "D5 08 0B 03", "{rex2} or rax, qword [rbx]", false},
+        {64, "D5 08 83 C9 7F", "{rex2} or rcx, 0x7f", false},
+        {64, "D5 08 81 C9 80 00 00 00", "{rex2} or rcx, 0x80", false},
+        {64, "66 D5 00 09 D8", "{rex2} or ax, bx", false},
+    /* 留白：push 的 REX2 形状本批不解，整段退 db。 */
+        {64, "D5 00 50", "db 0xD5, 0x00, 0x50", true},
 };
 
 /* 多语句往返：整段装配 → 整段反汇编 → 再装配，比单条更能抓到前缀/宽度
@@ -2172,6 +2220,44 @@ static const RtCase RT_CASES[] = {
      "pushp r31\n"
      "popp r16\n"
      "popp r31\n",
+     "cpu apx\n"},
+    /* TC-239 / ADR-0177：REX2 通用形式整段往返。反汇编文本自带
+     * `{rex2}`，重编必须回到同一批 D5 payload。 */
+    {64,
+     "cpu apx\n"
+     "add {rex2} rax, rbx\n"
+     "add rax, r16\n"
+     "add r16, rax\n"
+     "add r16, r17\n"
+     "add {rex2} ax, bx\n"
+     "add {rex2} al, bl\n"
+     "add {rex2} eax, ebx\n"
+     "add {rex2} rax, 1\n"
+     "add {rex2} qword [rax], rbx\n"
+     "add {rex2} rax, [rbx]\n"
+     "add {rex2} qword [rax], 1\n"
+     "add {rex2} rax, 0x1234\n"
+     "add {rex2} rcx, 0x7f\n"
+     "add {rex2} rcx, 0x80\n"
+     "add {rex2} rax, [rbx+8]\n"
+     "add {rex2} spl, bpl\n",
+     "cpu apx\n"},
+    /* TC-240 / ADR-0178：arith 其余成员的 EVEX/REX2 整段往返。 */
+    {64,
+     "cpu apx\n"
+     "or {evex} rax, rbx\n"
+     "and {nf} rax, rbx\n"
+     "sub {evex} rax, 1\n"
+     "xor rax, rbx, rcx\n"
+     "adc {evex} rax, 0x1234\n"
+     "sbb {evex} qword [rax], rbx\n"
+     "or {rex2} rax, rbx\n"
+     "and {rex2} qword [rax], rbx\n"
+     "sub {rex2} rcx, 0x80\n"
+     "xor rax, r16\n"
+     "adc {rex2} ax, bx\n"
+     "sbb {rex2} spl, bpl\n"
+     "cmp {rex2} rax, rbx\n",
      "cpu apx\n"},
 };
 

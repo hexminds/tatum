@@ -495,8 +495,9 @@ typedef struct {
     int                  vl;   /* L / LL：0=128、1=256、2=512 */
     int                  vvvv; /* 第二源寄存器；-1 = 无 */
     bool                 rex2; /* APX REX2（D5）已识别（ADR-0171） */
-    int                  rex2_payload; /* REX2 payload，本批仅 0x08/0x09 */
-    int                  rex2_reg;     /* 由 payload.R 与操作码低 3 位还原 */
+    int                  rex2_payload; /* 通用 REX2 payload（ADR-0177） */
+    int                  rex2_reg;     /* 由 payload.B4/B3 与操作码低 3 位还原 */
+    bool                 rex2_kind12;  /* payload 形状属于 pushp/popp（kind 12） */
     int                  evex_aaa; /* EVEX.aaa：0 = 无掩码，否则 kN */
     bool                 evex_z;   /* EVEX.z：零合并 */
     bool                 evex_b;   /* EVEX.b：广播或舍入/SAE */
@@ -1020,9 +1021,10 @@ static bool render_reg_or_mem(Ctx *c, Out *o, const InsnForm *f, int idx,
     if (r.width == 0 && r.cls == 0) {
         return false;
     }
-    /* APX EVEX map4 的 GPR 可以是 EGPR（r16–r31，ADR-0172 D4）。 */
-    return c->map == 4 ? render_reg_apx(o, &r, c->bits)
-                       : render_reg(o, &r, c->bits);
+    /* APX EVEX map4 的 GPR 可以是 EGPR（r16–r31，ADR-0172 D4）；
+     * 通用 REX2 同样可用 bit4 扩展（ADR-0177 D6）。 */
+    return (c->map == 4 || c->rex2) ? render_reg_apx(o, &r, c->bits)
+                                    : render_reg(o, &r, c->bits);
 }
 
 /* GPR 族（kind 4）：/r、/s、/N、/n、/o、/f 六路。 */
@@ -1098,6 +1100,17 @@ static bool render_kind4(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         }
         /* /s 的 reg 字段是最后操作数，编号 ≥8 在非 64 位模式非法，
          * 交给 render_reg 处理；这里不额外校验。 */
+    }
+
+    /* REX2 的 B4/X4 是 EGPR 内存基址/变址；汇编器按 ADR-0172 D7 拒绝，
+     * 解出的文本无法重编，直接让该候选失败退 db（ADR-0177 D6）。 */
+    if (c->rex2 && c->mem && (c->rex2_payload & 0x30)) {
+        return false;
+    }
+    /* 通用 REX2 的文本必须能重编回同字节：即使操作数全是 r0–r15，也要
+     * 带 `{rex2}`；有 EGPR 时其实可省，但恒带更确定（ADR-0177 D6）。 */
+    if (c->rex2) {
+        out_str(o, "{rex2} ");
     }
 
     out_str(o, d->mn);
@@ -2371,17 +2384,27 @@ static bool parse_rex2(Ctx *c) {
         c->i = save;
         return false;
     }
-    if ((payload != 0x08 && payload != 0x09 && payload != 0x18 &&
-         payload != 0x19) ||
-        ((opc & 0xF8) != 0x50 && (opc & 0xF8) != 0x58)) {
+    /* M0=1 表示 0F 映射。本批只实现 map0（ADR-0177 D6/D8），其余退 db，
+     * 避免把尚未取证的 0F REX2 字节误认成某条传统指令。 */
+    if (payload & 0x80) {
         c->i = save;
         return false;
     }
     c->rex2 = true;
     c->rex2_payload = payload;
     c->rex2_reg = (opc & 7) | ((payload & 1) << 3) | (payload & 0x10);
+    /* kind 12（pushp/popp）形状：W=1，只有 B3/B4 可动，操作码 50–5F。
+     * 形状不符时按通用 REX2 走传统桶（ADR-0177 D6）。 */
+    c->rex2_kind12 = (payload & 0x08) != 0 &&
+                     (payload & ~(0x08 | 0x01 | 0x10)) == 0 &&
+                     ((opc & 0xF8) == 0x50 || (opc & 0xF8) == 0x58);
     c->map = 0;
-    c->opc = opc & 0xF8;
+    c->opc = c->rex2_kind12 ? (opc & 0xF8) : opc;
+    /* 合成 REX：W/R3/X3/B3 与 REX 的低 4 位一一对应；R4/B4 放进
+     * ext4_r/ext4_x，沿用既有 decode_modrm/宽度/渲染路径。 */
+    c->rex = 0x40 | (payload & 0x0F);
+    c->ext4_r = (payload & 0x40) ? 16 : 0;
+    c->ext4_x = (payload & 0x10) ? 16 : 0;
     return true;
 }
 
@@ -2479,7 +2502,7 @@ static bool store_mem_width_differs(const Ctx *c, const InsnForm *f) {
 
 /* APX REX2（kind 12）：寄存器在 payload.R + 操作码低 3 位，没有 ModRM。 */
 static bool render_kind12(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
-    if (!c->rex2 || c->bits != 64 || c->opc != f->opc) {
+    if (!c->rex2 || !c->rex2_kind12 || c->bits != 64 || c->opc != f->opc) {
         return false;
     }
     RegRef r = {c->rex2_reg, 8, 0, true};
@@ -2571,7 +2594,9 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
         /* XOP：三字节前缀 + 操作码都在 parse_xop 里吃完；失败时回退到
          * 传统映射的 `pop r/m`（parse_xop 已把游标复位）。 */
     } else if (opc == 0xD5 && parse_rex2(&c)) {
-        /* APX REX2：payload 与操作码都在 parse_rex2 里吃完（ADR-0171）。 */
+        /* APX REX2：payload 与操作码都在 parse_rex2 里吃完（ADR-0171）。
+         * payload.W 参与操作数宽度，合成 REX 后要重算一次（ADR-0177 D6）。 */
+        compute_widths(&c);
     } else if (opc == 0x0F) {
         int b2 = rd8(&c);
         if (b2 < 0) {
@@ -2594,8 +2619,9 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
     {
         size_t opc_end = c.i;
 
-        /* 字符串指令先试：它们没有数据表行，且没有操作数，代价近乎零。 */
-        if (try_string_insn(&c, out->text, sizeof out->text)) {
+        /* 字符串指令先试：它们没有数据表行，且没有操作数，代价近乎零。
+         * REX2 下它们不在 R2OK 白名单里，跳过以免解出无法重编的文本。 */
+        if (!c.rex2 && try_string_insn(&c, out->text, sizeof out->text)) {
             out->len = (int)c.i;
             out->known = 1;
             out->rip_rel = 0;
@@ -2604,14 +2630,14 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
         /* 描述符族同样没有数据表行（手写分派），必须在两趟候选之前试：
          * `0F 00` 的 32 位形式要靠 0x66 与模式判定，走两趟会被 66 当
          * SSE 强制前缀剥掉。 */
-        if (try_desc_family(&c, out->text, sizeof out->text)) {
+        if (!c.rex2 && try_desc_family(&c, out->text, sizeof out->text)) {
             out->len = (int)c.i;
             out->known = 1;
             out->rip_rel = 0;
             return out->len;
         }
         /* in/out 也是手写族（enc_in_out），同样不在数据表里。 */
-        if (try_io_insn(&c, out->text, sizeof out->text)) {
+        if (!c.rex2 && try_io_insn(&c, out->text, sizeof out->text)) {
             out->len = (int)c.i;
             out->known = 1;
             out->rip_rel = 0;
@@ -2645,9 +2671,12 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
             /* 3DNow! 的 (map=1, opc=0F) 与传统 `0F 0F` 字节重叠，靠 class
              * 分开（kind_class 已把 kind=10 归到 3）。 */
             int cls;
-            if (t.rex2) {
-                /* REX2 的 50/58 与传统 push/pop 操作码重叠，靠 class 分开。 */
+            if (t.rex2 && t.rex2_kind12) {
+                /* pushp/popp 的 50/58 与传统 push/pop 重叠，靠 class 分开。 */
                 cls = 4;
+            } else if (t.rex2) {
+                /* 通用 REX2 是传统形式的另一套前缀，走传统桶（ADR-0177 D6）。 */
+                cls = 0;
             } else if (t.evex) {
                 /* EVEX 的 map 1/2/3 与 VEX、传统映射同号但字节不同。 */
                 cls = 2;
@@ -2665,6 +2694,12 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
                 const InsnForm *f = (form >= 0) ? &INSN_FORMS[form] : NULL;
                 const InsnDef  *d = (form >= 0) ? def_of_form(form) : NULL;
                 if (!f || !d) {
+                    continue;
+                }
+                /* 通用 REX2 只允许 R2OK 传统形式参与；kind 12 走独立形状
+                 * （ADR-0177 D6）。否则 `D5 00 50`（REX2 push rax）会被
+                 * 传统 push 形式误认并渲染成无法重编的文本。 */
+                if (t.rex2 && !t.rex2_kind12 && f->kind != 12 && !f->r2ok) {
                     continue;
                 }
                 /* 等价剪枝（TC-088）：一旦已经有 rank=1 的胜者，后续 rank=1

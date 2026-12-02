@@ -354,6 +354,10 @@ typedef struct {
      * `asm_body()` 每句开头清零，避免跨语句泄漏。 */
     unsigned char enc_evex;
     unsigned char enc_nf;
+    /* `{rex2}`（ADR-0177 D3）：只允许 R2OK 传统形式命中，并把 REX 前缀
+     * 换成 APX REX2（`D5 payload`）。与 `{evex}`/`{nf}` 互斥。
+     * `asm_body()` 每句开头清零，避免跨语句泄漏。 */
+    unsigned char enc_rex2;
 } Asm;
 
 static void *xmalloc(size_t n) {
@@ -1144,10 +1148,10 @@ static bool nasm_opens_stmt(const LangTok *t) {
 
 /* NASM 的语句级编码选择前缀：三个连续记号 `{` / 名字 / `}`，大小写不敏感。
  * 它不是操作数装饰器，故只在这里与 `extract_tail_decorator` 的独立组里识别。
- * 返回值是位掩码：1 = `{vex}`（ADR-0143）、2 = `{evex}`、4 = `{nf}`；
- * 0 表示不是选择前缀（例如掩码 `{k1}`）。ADR-0174 起，`{evex}`/`{nf}`
- * 也走这条通道——APX 整数指令的 EVEX 形式与同名传统形式同签名，
- * 只能靠显式选择区分。 */
+ * 返回值是位掩码：1 = `{vex}`（ADR-0143）、2 = `{evex}`、4 = `{nf}`、
+ * 8 = `{rex2}`（ADR-0177）；0 表示不是选择前缀（例如掩码 `{k1}`）。
+ * ADR-0174 起，`{evex}`/`{nf}` 也走这条通道——APX 整数指令的 EVEX 形式
+ * 与同名传统形式同签名，只能靠显式选择区分。 */
 static unsigned head_prefix_at(const LangTok *v, size_t n, size_t i) {
     if (i + 2 >= n || !is_punct(&v[i], "{") ||
         v[i + 1].kind != LANG_TOK_IDENT || !is_punct(&v[i + 2], "}")) {
@@ -1161,6 +1165,9 @@ static unsigned head_prefix_at(const LangTok *v, size_t n, size_t i) {
     }
     if (strcasecmp(v[i + 1].text, "nf") == 0) {
         return 4u;
+    }
+    if (strcasecmp(v[i + 1].text, "rex2") == 0) {
+        return 8u;
     }
     return 0;
 }
@@ -6824,7 +6831,7 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         rmop = NULL;
     }
 
-    MemEnc me;
+    MemEnc me = {0};
     bool   use_me = false;
     if (rmop && rmop->kind == OP_MEM && !rmop->rip_rel) {
         if (!mem_analyze(a, rmop, &me, 0, op_access(a, rmop))) {
@@ -6835,6 +6842,43 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
 
     int  rex = 0;
     bool need = false;
+    /* ADR-0177 D5：`{rex2}` 或 EGPR（r16–r31）时把 REX 前缀换成 APX REX2
+     * （`D5 payload`）。匹配阶段已只放行 R2OK 形式，这里再复查一次，
+     * 保证任何未来新增路径都不会把 EGPR 静默截成 r8。 */
+    bool egpr = false;
+    for (unsigned i = 0; i < (unsigned)ol->n; i++) {
+        const Operand *op = &ol->ops[i];
+        if (op->kind == OP_REG && op->reg && reg_is_gpr(op->reg) &&
+            op->reg->code >= 16) {
+            egpr = true;
+        }
+    }
+    bool rex2 = a->enc_rex2 || egpr;
+    if (rex2) {
+        if (!f->r2ok) {
+            diag_error_c_at("AS269", a->file, line, col,
+                            "register use requires an APX REX2 form of '%s'",
+                            d->mn);
+            return false;
+        }
+        if (a->bits != 64) {
+            diag_error_c_at("AS270", a->file, line, col,
+                            "'{rex2}' requires 64-bit mode");
+            return false;
+        }
+        /* REX2 与 REX 一样会夺走 ah/ch/dh/bh；即使没有 W/R/X/B 位也必须
+         * 报错，不能发出语义已变的字节（ADR-0177 D5）。 */
+        for (unsigned i = 0; i < (unsigned)ol->n; i++) {
+            const Operand *op = &ol->ops[i];
+            if (op->kind == OP_REG && op->reg && op->reg->high8) {
+                diag_error_c_at("AS166", a->file, line, col,
+                                "high-byte register '%s' cannot be used with "
+                                "a REX prefix",
+                                op->reg->name);
+                return false;
+            }
+        }
+    }
     /* REX.W 由操作数宽度给，但 idz 例外：它写的是**32 位目的寄存器**，
      * REX.W 一旦发出语义就变成「64 位目的 + 4 字节符号扩展立即数」
      * （ADR-0032 D1）。REX.B 仍按寄存器号发，`mov r8, 1` = `41 B8 …`。 */
@@ -6845,14 +6889,46 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
     }
 
     /* 操作数尺寸前缀（ADR-0020 D1）：宽度不等于本模式默认尺寸时发
-     * 0x66。N66 是描述符类指令的「宽度 2 也不发」豁免，语义见 ADR-0018。 */
+     * 0x66。N66 是描述符类指令的「宽度 2 也不发」豁免，语义见 ADR-0018。
+     * REX2 与 REX 的先后也按 NASM：66 在 D5 之前（ADR-0177 §2）。 */
     if (!f->no66 && want_size_prefix(a, width)) {
         put8(b, 0x66);
     }
-    if (need) {
+    if (rex2) {
+        unsigned payload = 0;
+        if (width == 8 && !f->d64 && f->imm != IMM_IDZ) {
+            payload |= 0x08; /* W */
+        }
+        if (f->map != 0) {
+            payload |= 0x80; /* M0：0F 映射（本批仅 add 的 map0，防御） */
+        }
+        if ((f->modrm == 1 || f->modrm == 3) && (reg_field & 8)) {
+            payload |= 0x04; /* R3 */
+        }
+        if ((f->modrm == 1 || f->modrm == 3) && (reg_field & 16)) {
+            payload |= 0x40; /* R4 */
+        }
+        if (rmop && rmop->kind == OP_REG && rmop->reg) {
+            if (rmop->reg->code & 8) {
+                payload |= 0x01; /* B3 */
+            }
+            if (rmop->reg->code & 16) {
+                payload |= 0x10; /* B4 */
+            }
+        } else if (use_me) {
+            if (me.rex_b) {
+                payload |= 0x01; /* B3 */
+            }
+            if (me.rex_x) {
+                payload |= 0x02; /* X3 */
+            }
+        }
+        put8(b, 0xD5);
+        put8(b, payload);
+    } else if (need) {
         put8(b, (unsigned)rex);
     }
-    if (f->map == 1) {
+    if (f->map == 1 && !rex2) {
         put8(b, 0x0F);
     }
     unsigned opc = f->opc;
@@ -8314,6 +8390,20 @@ static bool form_matches_kinds_only(const OperandList *ol, const InsnForm *f) {
     return true;
 }
 
+/* 首个 EGPR（r16–r31）操作数；没有则 NULL。只有 REX2 与 EVEX 路径能
+ * 编码 bit4 扩展位（ADR-0172 / ADR-0177），传统 GPR 路径必须拒绝而不是
+ * 静默截断成 r8。 */
+static const Operand *egpr_operand(const OperandList *ol) {
+    for (unsigned i = 0; i < (unsigned)ol->n; i++) {
+        const Operand *op = &ol->ops[i];
+        if (op->kind == OP_REG && op->reg && reg_is_gpr(op->reg) &&
+            op->reg->code >= 16) {
+            return op;
+        }
+    }
+    return NULL;
+}
+
 static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                         int line, int col, bool force_vex,
                         int vex_line, int vex_col) {
@@ -8325,6 +8415,9 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
     int64_t imm_range_v = 0;
     bool high_skip = false;   /* 有形式因 16..31 号向量寄存器被跳过 */
     bool mode_skip = false;   /* 有形式因模式门控（B16/B32/B64/n64）被跳过 */
+    /* 有形式因 EGPR（r16–r31）没有 REX2 编码位被跳过（ADR-0177 D7）。 */
+    bool egpr_skip = false;
+    const Operand *egpr = egpr_operand(ol);
     /* 首个「内存显式宽度与形式声明冲突」的候选。全部落空时报这条，
      * 而不是 best_pos 那条类型消息——`mov dword [rax], es` 若按 best_pos
      * 会报「操作数 2 必须是 16/32/64 位通用寄存器」（命中的是 `mov gprW,
@@ -8389,6 +8482,43 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                             "'{nf}' requires a form of '%s' that can "
                             "suppress flags",
                             d->mn);
+            return false;
+        }
+    }
+
+    /* `{rex2}`（ADR-0177 D3）：与 `{evex}`/`{nf}` 互斥、仅 64 位模式，
+     * 并要求本助记符存在**同操作数个数**的 R2OK 传统形式。先判这四项，
+     * 避免落进 expect_nops 的静默零字节路径（BUG-021 同类）。 */
+    if (a->enc_rex2) {
+        if (a->enc_evex) {
+            diag_error_c_at("AS268", a->file, line, col,
+                            "'{rex2}' cannot be combined with '{evex}' or "
+                            "'{nf}'");
+            return false;
+        }
+        if (a->bits != 64) {
+            diag_error_c_at("AS270", a->file, line, col,
+                            "'{rex2}' requires 64-bit mode");
+            return false;
+        }
+        bool has_r2 = false;
+        for (unsigned k = 0; k < d->n_forms; k++) {
+            const InsnForm *f0 = &INSN_FORMS[d->first_form + k];
+            if (f0->r2ok && f0->nops == ol->n) {
+                has_r2 = true;
+                break;
+            }
+        }
+        if (!has_r2) {
+            diag_error_c_at("AS267", a->file, line, col,
+                            "'{rex2}' requires a REX2-encoded form of '%s' "
+                            "with %u operands",
+                            d->mn, ol->n);
+            return false;
+        }
+        /* REX2 是 APX 编码；没有 apx 能力时按既有能力诊断报告。 */
+        if (!cpu_has(a, CPU_FEAT_APX)) {
+            cpu_allows(a, CPU_FEAT_APX, d->mn, line, col);
             return false;
         }
     }
@@ -8482,6 +8612,17 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
             continue;
         }
         if (f->sel && !a->enc_evex) {
+            continue;
+        }
+        /* ADR-0177 D4：`{rex2}` 只命中 R2OK 传统形式；出现 EGPR 时，
+         * 非 EVEX 且非 R2OK 的形式没有 bit4 编码位，必须跳过（否则
+         * emit_modrm 只会发 code & 7，静默编成 r8）。 */
+        if (a->enc_rex2 && !f->r2ok) {
+            continue;
+        }
+        if (egpr && !a->enc_evex && f->kind != 6 && f->kind != 12 &&
+            !f->r2ok) {
+            egpr_skip = true;
             continue;
         }
         if (f->nops != ol->n) {
@@ -8705,6 +8846,13 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
                     return false;
                 }
             }
+        }
+        if (egpr_skip && egpr) {
+            diag_error_c_at("AS269", a->file, egpr->line, egpr->col,
+                            "register '%s' is not encodable by '%s': "
+                            "GPR 16-31 require an APX REX2 form",
+                            egpr->reg->name, d->mn);
+            return false;
         }
         if (!cpu_feat_is_zero(feat_blocked)) {
             cpu_allows(a, feat_blocked, d->mn, line, col);
@@ -9232,6 +9380,8 @@ static bool extract_tail_decorator(Asm *a, const LangTok *v, Slice *sl,
                 a->enc_evex = 1;
             } else if (sel & 2u) {
                 a->enc_evex = 1;
+            } else if (sel & 8u) {
+                a->enc_rex2 = 1;
             } else {
                 sel = 0;
             }
@@ -12245,6 +12395,7 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
      * 重复写与大小写均按 NASM 接受，故循环剥除；只记首个位置用于诊断。 */
     a->enc_evex = 0;
     a->enc_nf = 0;
+    a->enc_rex2 = 0;
     /* `{vex}` 仍是 NASM 方言专有（ADR-0143）；`{evex}`/`{nf}` 两种方言都收
      * ——它们与 `{k}`/`{z}` 一样是 tatum 自己的装饰符语法，反汇编输出必须
      * 能被默认方言重编回去（ADR-0174 D6 的往返要求）。 */
@@ -12256,7 +12407,8 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
             }
             if (!vex_tok) {
                 vex_tok = &s->v[body];
-                sel_name = (sel & 4u) ? "{nf}"
+                sel_name = (sel & 8u) ? "{rex2}"
+                           : (sel & 4u) ? "{nf}"
                            : (sel & 2u) ? "{evex}"
                                         : "{vex}";
             }
@@ -12269,6 +12421,9 @@ static bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
             if (sel & 4u) {
                 a->enc_nf = 1;
                 a->enc_evex = 1;
+            }
+            if (sel & 8u) {
+                a->enc_rex2 = 1;
             }
             body += 3;
         }

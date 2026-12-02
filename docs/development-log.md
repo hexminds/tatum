@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.323
+version: 0.324
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -6088,3 +6088,42 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   系数），作废。同口径重测：改动前 ≈ **88k** tokens（status 83.6k + AGENTS 2.9k + 交接 1.2k），
   改动后 ≈ **6.1k** tokens（AGENTS 2,941 + status 2,270 + 交接 888），降幅 **−93%**。
 - 版本：`development-status.md` 2.141、`development-log.md` 0.323、`process/ai-workflow.md` 0.10。
+
+### 2026-12-02 P21 批次四：APX `{rex2}` 与 EGPR 自动选择（TC-239 / ADR-0177）
+
+- REX2 按「前缀替换」落地，不新增数据形式：`InsnForm` 加 `r2ok`，GPR 规格新增 `R2OK` 旗标，只给
+  `add` 的 11 条传统行打标；`{rex2}` 或 EGPR（r16–r31）触发 `D5 payload`（`M0 R4 X4 B4 W R3 X3 B3`，
+  `66` 在 `D5` 前），全部传统形状（寄存器/内存/累加器/`ibs`/`iz` 择优）自动复用行序。
+- `add rax, r16` 从静默截断成 `r8` 修成 `D5 48 01 C0`；非 `add` 的 EGPR（`mov rax, r16`、`push r16`）
+  不再发 `r8` 字节，改报 `AS269`；`{rex2}` 与 `{evex}`/`{nf}` 冲突 `AS268`、非 64 位 `AS270`、
+  无 REX2 形式 `AS267`。
+- 反汇编 `parse_rex2()` 扩为通用 map0 REX2（`M0=1` 留白），合成 `rex` + `ext4_r/ext4_x`；
+  通用 REX2 走 class 0 传统桶，kind 4 文本恒带 `{rex2} `，EGPR 内存（B4/X4）与 `D5 00 50` 继续退 `db`。
+- 取证发现 ADR-0175 §6 的 `add rax, r16` 目标字节 `D5 18 03 C0` 与 tatum 的 `01/s` 首选行序及 NASM 3.02
+  实测 `D5 48 01 C0` 不一致；按 ADR-0002/ADR-0054 采用 NASM 字节，旧 ADR 冻结不改，差异登记在
+  ADR-0177 §2（未自行「顺手统一」）。
+- 验证：`test_lang_asm` **13211**、`test_lang_disasm` **8436**；矩阵 **1419**（1368 `same`、1383 条
+  NASM 通过、不符 0）；形式 3561 / 助记符 1713 / 键 103 不变；诊断码 507→**511**、覆盖率 892/892；
+  审计 1268/10/599 与 `--check` 一致；Debug/Release 各 **284/284**、0 warning。
+- 版本：`development-status.md` 2.142、`development-log.md` 0.324、`syntax-v0.1.md` 1.61、
+  `design-insn-tables.md` 0.105、`adr/README.md` 1.107。
+
+## 2026-12-02：APX `arith` 其余成员的 EVEX 与 REX2 扩面（TC-240 / ADR-0178）
+
+- `$group arith` 按 NF 能力拆成 `arithnf`（`or`/`and`/`sub`/`xor`，EVEX 带 `NFOK`）与
+  `arithcc`（`adc`/`sbb`，不带）两组，各 11 条传统 + 30 条 EVEX 模板；`cmp` 11 条传统行
+  显式书写、没有 EVEX（`cmp {evex}`/`cmp {nf}` 继续 `AS266`）。模板 opcode 用
+  `{p}`…`{p+3}`，立即数组号用 `{p//8:X}`（`or`=/1、`adc`=/2、`sbb`=/3、`and`=/4、
+  `sub`=/5、`xor`=/6、`cmp`=/7）。
+- `R2OK` 从 `add` 扩到七条 `arith` 的 11 条传统行（共 77 行）：`or {rex2} rax, rbx` =
+  `D5 08 09 D8`、`cmp {rex2} rax, rbx` = `D5 08 39 D8`、`sub rax, r16` = `D5 48 29 C0`；
+  编码器与反汇编的 REX2 路径零改动。
+- `tools/xref_access.dat` 为 `or`/`and`/`sub`/`xor`/`adc`/`sbb` 补 `:3` 档（`x r r`），
+  与 TC-236 的 `add:2`/`add:3` 同口径；`cmp` 仍只有 2 操作数。
+- 验证：形式 3561→**3741**，助记符 1713 / 键 103 不变；`test_lang_asm` **13307**、
+  `test_lang_disasm` **8641**；矩阵 **1470**（1410 `same`、1427 条 NASM 通过、与 EXPECT
+  不符 0）；iced 276 例 0 mismatch；审计 `--check` 一致；Debug/Release 各 **284/284**、
+  0 warning。
+- 版本同上一批未提交改动，不再二次升版：`development-status.md` 2.142、
+  `development-log.md` 0.324、`syntax-v0.1.md` 1.61、`design-insn-tables.md` 0.105、
+  `adr/README.md` 1.107。

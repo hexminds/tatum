@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.141
+version: 2.142
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -15,33 +15,33 @@ source_of_truth: true
 >
 > **会话启动阅读（P0）**：**先跑** `python tools/check_context_budget.py --boot`（估算加载 token；>20,000 时退出码 1，超限先把数字报给用户）→ 本文件全文 → `.ai/sessions/` 最新一份（先看 [`INDEX.md`](../.ai/sessions/INDEX.md)）→ 用 `context-map.md` 定位任务相关章节 → 只读 1–3 段。禁止整读 `development-log.md`、`test-cases.md`、`tools/insns.dat`、`src/lang_*tables.h` 与任何生成物；单次 `Read` 不超过 150 行。
 
-## 当前阶段：P21（APX）批次三已收口，批次四/五待开工
+## 当前阶段：P21（APX）批次五已收口
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前三批（TC-230…TC-237）。
-- **未开工**：P21 批次四（`{rex2}` 与 EGPR 自动选择，含 `add rax, r16` 静默截断缺陷）与批次五（`arith` 其余成员按 NF 能力分组）；两者均需先补 ADR。
+- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前五批（TC-230…TC-237、TC-239、TC-240）。
+- **未开工**：REX2 其余族（`mov`/`push`/`jmp`、M0=1 的 0F 映射、EGPR 内存基址/变址）与 `test`/`inc`/`dec`/`neg`/`not`/`shl` 等其它整数提升成员；均按族另开 ADR/TC。
 - **最近 5 条完成**（细节见 log 同名批次）：
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-02 | TC-240 / ADR-0178 | APX `arith` 其余成员：6 条 EVEX（NF 分组）、7 条 `R2OK` 扩面；`cmp` 只扩 REX2 |
+| 2026-12-02 | TC-239 / ADR-0177 | APX `{rex2}` 与 EGPR 自动选择（`add` 11 行 `R2OK`、通用 REX2 点反汇编、`AS267`–`AS270`） |
 | 2026-12-02 | TC-237 / ADR-0176 | APX `add` 的立即数形状（EVEX `+ibs`/`+iz`、14 行） |
 | 2026-12-02 | TC-236 / ADR-0175 | APX 三操作数 ND（role 4/5、`NOOPT`） |
 | 2026-12-02 | TC-235 / ADR-0174 | APX `add` 的 EVEX 形式与 `{evex}`/`{nf}` |
-| 2026-12-02 | TC-234 / BUG-049 | APX map4 四形式补 `NM` |
-| 2026-12-02 | TC-233 / ADR-0173 | `movsx`/`movzx` 的 r16 目的形式 |
 
 ## 现状要点（计划依据）
 
-- **指令数据**：`tools/insns.dat` 4369 行 / 3561 形式 / 1713 助记符；`cpus.dat` 的 `[isa]` 103 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
+- **指令数据**：`tools/insns.dat` 4455 行 / 3741 形式 / 1713 助记符；`cpus.dat` 的 `[isa]` 103 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
 - **仍由手写编码器处理**：`in`/`out`、描述符指令（sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
 - **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.7。
 - **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。反汇编器与传统映射、VEX、EVEX 已收口，残余 12 条全是文本表达力边界（`design-disassembler.md` §8）。
-- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）与 preproc（NASM 方言）双前端；诊断 **507 个码、885/885 调用点 100% 带码**，是硬门禁。
+- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）与 preproc（NASM 方言）双前端；诊断 **511 个码、892/892 调用点 100% 带码**，是硬门禁。
 - **产物**：`tatum`（批处理）与 `tatum-dbg`（交互式前端：`A/D/O/B/W/Q/?`、`R/T/G/E/P/F/C/M/U`）。
 
 ## 下一步（建议顺序）
 
-1. **P21 批次四**：`{rex2}` 与 EGPR 自动选择。已知缺陷：`add rax, r16` 当前被静默截断成 `r8`，目标字节见 ADR-0174 §6 与 S-11 MASM 旁证。
-2. **P21 批次五**：`arith` 其余成员按 NF 能力分组（`add` 已从 `$group arith` 拆出，其余成员按同一形状推进）。
+1. **REX2 扩面**：`add` 与七条 `arith` 的传统行已标 `R2OK`；`mov`/`push`/`jmp` 等族的 REX2、M0=1 的 0F 映射 REX2 与 EGPR 内存基址/变址仍留白（ADR-0177 D8），按族另开 ADR/TC。
+2. **其它整数提升成员**：`test`、`inc`/`dec`/`neg`/`not`/`shl` 等按 APX NF/NDD 形状另开 ADR/TC。
 3. **P20 剩余候选 16 条**：见 `comparison/nasm-insn-coverage-audit-2026-11.md`（候选只表示「NASM 接受而 tatum 拒绝」，不是缺陷判定；补码须另开 ADR/TC 并定逐字节判据）。
 4. **维护性**：指令集侧无已知等长缺口；反汇编 12 条表达力边界不再作为待做项。
 
@@ -66,11 +66,11 @@ source_of_truth: true
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` | 4369 行；3561 形式；1713 助记符；103 能力键 |
+| `insns.dat` | 4455 行；3741 形式；1713 助记符；103 能力键 |
 | 操作数类型词 / 编码规格 | 95 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
 | CTest | **284**（Debug/Release 均 284/284）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
 | 可执行产物 | 2 个：`tatum`、`tatum-dbg` |
-| 单元测试 | 21 个：`test_lang_asm` **13149**、`test_lang_disasm` **8291**、`test_lang_obj` 702、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164 等（逐项口径见 `testing.md`） |
+| 单元测试 | 21 个：`test_lang_asm` **13307**、`test_lang_disasm` **8641**、`test_lang_obj` 702、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 652 条、`tatum-dbg` 70 条 |
 | 诊断错误码 | **507** 个；覆盖率 **885/885（100%）**，硬门禁；`error` 不可抑制 |
 | 受控文档 / ID 引用 / ADR | 245 份 / 4801 处 / 176 条（另有 1 份模板） |
