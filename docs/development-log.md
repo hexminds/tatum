@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.361
+version: 0.363
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -6954,3 +6954,32 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   2071→2086（`tc282-*` 15 条全 `same`）、Python 445→446；普查
   `--only-missing` 473→462（383 same / 72 reject / 1 diff / 6 no_accept）；
   Release/Debug 全量 CTest 各 287/287。
+
+## 2026-12-03：TC-283 形式级缺口审计
+
+- 新增只读探针 `tools/probes/insn_form_census.py`：按 NASM `insns.dat`
+  的每个操作数签名为已支持助记符生成具体源码，bits 64/32 逐字节对拍；
+  剥离装饰符、EVEX 与含 64 位 GPR 的签名只跑 bits 64，分支与无法映射
+  的签名进未定桶。
+- 结果：4063 个签名 → 11374 个变体；same 10503 / reject 337 / diff 50 /
+  NASM 拒收 156 / 无法映射 11。候选缺口族：MMX 形式 73 行 / 19 助记符、
+  x87 显式操作数约 40 行、隐式 `xmm0` 别名 16 行、AVX2 VEX 形式
+  （`vpsllvq`/`vpsrlvq`）与 `vpmovsx*` VEX 宽度类型、少量 AVX-512 变体。
+- 判责：`crc32 rax,r/m8` 的 NASM 漏 `REX.W`（iced 复核，tatum 正确）；
+  `movd`/`movmskpd` 的 r64、32 位接受 64 位寄存器属 NASM 宽松；
+  `movsx`→`cbw`、`xchg eax,eax`→`90`、`popcnt` 前缀顺序属择优差异。
+- 文档：新增 `docs/comparison/insn-form-gap-audit-2026-12.md`（0.1）；
+  不改进产品代码、指令表、生成物与测试。
+
+## 2026-12-03：TC-284 SSSE3/SSE2 指令的 MMX 形式
+
+- 18 助记符 / 18 行：`pabsb/d/w`、`paddq`、`palignr`、`phaddd/sw/w`、
+  `phsubd/sw/w`、`pmaddubsw`、`pmulhrsw`、`pshufb`、`psignb/d/w`、
+  `psubq`。编码为 `SSE.NP.0F[38|3A]`，操作数 `mm,mm/m64`
+  （`palignr` 另加 `imm8`）。
+- 能力键按「引入该 MMX 形式的最小扩展」：`paddq`/`psubq` 挂
+  `sse2`，其余挂 `ssse3`；避免只有 MMX 的 CPU 接受 SSSE3 形式。
+- `MOVD mm,rm64` 不补：NASM `o64` 扩展，等价 `movq`（审计 §4.2）。
+- 验证：生成表 4145→4163 形式（助记符 1870 不变）；矩阵 2086→2095
+  （`tc284-*` 9 条全 `same`）、Python 446→447；形式级审计 reject
+  337→265；Release/Debug 全量 CTest 各 287/287。

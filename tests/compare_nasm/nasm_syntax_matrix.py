@@ -1636,6 +1636,16 @@ CASES = [
     ('tc282-vbmacor-ymm', 'bits 64\nvbmacor16x16x16 ymm0, ymm1, ymm2\n'),
     ('tc282-vbmacxor-zmm', 'bits 64\nvbmacxor16x16x16 zmm0, zmm1, zmm2\n'),
     ('tc282-vbmacor-mem', 'bits 64\nvbmacor16x16x16 ymm0, ymm1, [eax]\n'),
+    # TC-284：SSSE3/SSE2 指令的 MMX 形式。
+    ('tc284-pshufb', 'bits 64\npshufb mm0, mm1\n'),
+    ('tc284-pshufb-mem', 'bits 64\npshufb mm0, qword [eax]\n'),
+    ('tc284-paddq', 'bits 64\npaddq mm0, mm1\n'),
+    ('tc284-psubq', 'bits 64\npsubq mm2, mm3\n'),
+    ('tc284-palignr', 'bits 64\npalignr mm0, mm1, 4\n'),
+    ('tc284-pabsb-mem', 'bits 64\npabsb mm0, qword [rax]\n'),
+    ('tc284-pmaddubsw', 'bits 64\npmaddubsw mm0, mm1\n'),
+    ('tc284-phaddw', 'bits 64\nphaddw mm0, mm1\n'),
+    ('tc284-psignw', 'bits 64\npsignw mm0, mm1\n'),
 
     # TC-279 / ADR-0198：宽数据伪指令与保留伪指令。
     ('tc279-rest', 'bits 64\nrest 3\n'),

@@ -1,0 +1,144 @@
+---
+title: 形式级缺口审计（2026-12-03）
+doc_id: COMPARE-INSN-FORM-GAP
+version: 0.2
+status: Draft
+owner: funnyddq
+last_reviewed: 2026-12-03
+source_of_truth: false
+---
+
+# 形式级缺口审计：NASM 每个操作数签名 vs tatum
+
+> **本文件是只读取证快照，不是当前行为的权威来源。** 行为以
+> [`../syntax-v0.1.md`](../syntax-v0.1.md)、`design-*.md`、代码与
+> `tests/` 为准。本文回答的是「2026-12-03 这次形式级审计量到了什么」。
+>
+> 取证时点：2026-12-03。被测：`build/bin/Release/tatum.exe`。
+> 复现脚本：[`../../tools/probes/insn_form_census.py`](../../tools/probes/insn_form_census.py)。
+
+## 1. 结论摘要
+
+| 问题 | 结论 |
+| --- | --- |
+| 已支持助记符是否每个 NASM 形式都覆盖？ | **否**。4063 个 NASM 操作数签名生成 11374 个具体变体，逐字节相同 10503；tatum 拒收 337、字节不同 50；另有 156 个源码 NASM 自己拒收、11 个签名无法映射（未定桶）。 |
+| 缺的主要是什么？ | **MMX 形式**（19 助记符 / 73 行）、**x87 显式操作数**（`fxch`/`fcom`/`fcmov*` 等）、**隐式 `xmm0` 三操作数别名**（`blendvps/pd`、`pblendvb`、`sha256rnds2`）、**VEX/AVX2 形式缺失或宽度类型错误**（`vpsllvq`/`vpsrlvq`、`vpmovsx*` 一族）、少量 **AVX-512 变体**（变量移位、SM4、`vcmpph` 内存源）。 |
+| 哪些不是缺口？ | NASM 3.02 的宽松/扩展写法（32 位接受 64 位寄存器、`movd`/`pextr*` 的 r64 形式、`crc32 r64` 漏 `REX.W`）与编码择优差异（`movsx`→`cbw`、`xchg eax,eax`→90、`popcnt` 前缀顺序）。 |
+| 与助记符级普查的关系 | 助记符级普查按「至少一个形式相同」记 `same`；本审计证明 `same` 之下仍有形式级缺口，二者口径不同、互不覆盖。 |
+
+## 2. 判据与语料
+
+- 输入：NASM 3.02 `x86/insns.dat` 中**助记符已出现在**
+  [`../../tools/insns.dat`](../../tools/insns.dat) 的行，共 **4063 个签名**。
+- 生成：每个签名映射为具体寄存器/内存/立即数；`rm`/`xmmrm` 类同时生成
+  寄存器与内存变体，带 `*` 的可选源再生成省略变体；装饰符
+  （`|mask`/`|z`/`|b32`/`|sae`/`|er`/`|to`）剥离后生成无装饰源码。
+- 位宽：默认 `bits 64` 与 `bits 32` 各一遍；含 64 位 GPR token 或
+  **EVEX 编码**的签名只跑 `bits 64`（本仓把 EVEX 限定在长模式，
+  `bits 32` 报 `AS234`）。
+- 排除：直接分支（`jmp`/`jcc`/`call`/`loop*`）由现有对拍用例负责；
+  `meta`/伪指令不在语料。
+- 判定：NASM 与 tatum 各编一次，逐字节比较；tatum 拒收或字节不同即
+  候选缺口。字节差须再按位宽用 iced-x86 解码判责。
+
+## 3. 总账（2026-12-03）
+
+| 分类 | 数量 |
+| --- | ---: |
+| 生成的签名 | 4063 |
+| 具体变体（签名 × 变体 × 位宽） | 11374 |
+| 逐字节相同 `same` | 10503 |
+| tatum 拒收 `gap_reject` | 337 |
+| 两侧都过、字节不同 `gap_diff` | 50 |
+| 生成源码 NASM 拒收（未定） | 156 |
+| 签名无法映射（未定） | 11 |
+
+本审计的「缺口」是**候选**，不等于都要修：是否支持由任务卡 / ADR 决定。
+
+## 4. 候选缺口分类
+
+### 4.1 真实缺口（建议另开卡）
+
+| 族 | 证据 | 数量 | 说明 |
+| --- | --- | ---: | --- |
+| MMX 形式缺失 | `AS108`，源码含 `mm0/mm1` | 73 行 / 19 助记符 | `paddq`/`psubq`/`pabsb/d/w`/`pshufb`/`palignr`/`phadd*`/`phsub*`/`pmaddubsw`/`pmulhrsw`/`psign*` 只有 `xmm` 行；NASM 还有 `mmxreg,mmxrm` |
+| x87 显式操作数 | `AS081` | 约 40 行 / 16 助记符 | `fxch st0,st1`、`fcom st0,st1`、`fucom`、`fcomp`、`fcmovb`…`fcmovu`；tatum 只收无操作数形式 |
+| 隐式 `xmm0` 三操作数别名 | `AS081` | 16 行 / 4 助记符 | `blendvps/pd xmm,mem,xmm0`、`pblendvb`、`sha256rnds2`；NASM 允许把隐式 `xmm0` 显式写出 |
+| 系统指令显式操作数 | `AS081` | 6 行 | `mwait eax,ecx`、`mwaitx`、`tpause`、`umwait`；NASM 接受显式寄存器写法，tatum 只收无操作数 |
+| XOP 可选源三操作数 | `AS081` | 约 30 行 | `vfrcz*`、`vphadd*`、`vphsub*` 的 `xmmreg,xmmreg*,xmmrm` 形式，tatum 只收两操作数 |
+| AVX2 VEX 形式缺失 | `gap_diff` / `AS234` | `vpsllvq`、`vpsrlvq` 各 18 | tatum 只有 EVEX 行；NASM 的 AVX2 VEX 形式编出 `C4 E2 F9 47 …` |
+| VEX 内存宽度类型错误 | `gap_diff` / `AS235` | 8 行 | `vpmovsxbd/bq/wq`、`vpmovzxbd/bq/wq` 的 `ymm` 行把源写成 `xmm/m128`，NASM 的 VEX 形式是 `m64`，导致 tatum 落到 EVEX |
+| AVX-512 变量移位 | `AS096` | 9 行 | `vpslld/vpsllq/vpsrld/vpsrlq/vpsrad/vpsraq zmm,zmm,xmm/m128`（非立即数形式） |
+| AVX-512 SM4 zmm | `AS118` | 4 行 | `vsm4key4`/`vsm4rnds4` 的 zmm 形式 |
+| `vcmpph` 内存源 | `AS109` | 3 行 | `vcmpph k, [mem], imm`；tatum 的该行只接寄存器 |
+| `vldmxcsr`/`vstmxcsr` 显式宽度 | `AS120` | 4 行 | `vldmxcsr dword [rax]`；`m` 类型不接受显式 `dword` |
+
+### 4.2 NASM 侧问题（不修 tatum）
+
+| 现象 | 证据 | 判定 |
+| --- | --- | --- |
+| 32 位模式接受 64 位 GPR | `AS234` 35 行（`vpinsrq`、AMX `t2rpntlvwz0` 等） | NASM 宽松；tatum 的 `AS234` 正确 |
+| `movd`/`vmovmskpd`/`extractps` 的 r64 形式 | `AS105`，`MOVD`/`MOVMSKPD`/`EXTRACTPS` | NASM 的 `o64` 扩展；`movd r64` 等价 `movq` |
+| `pinsrw`/`pextrw`/`vpinsrb` 接受 8/16 位 GPR | `AS105` | NASM 未校验源寄存器宽度 |
+| `crc32 rax, r/m8` 漏 `REX.W` | `gap_diff` 4 行 | iced：NASM `F2 0F 38 F0`=`crc32 eax,bl`，tatum `F2 48 …`=`crc32 rax,bl`；tatum 正确 |
+| `pop cs` | `AS105` | NASM 接受 8086 形态；超范围 |
+| `bswap ax` | `AS105` | 已登记 ADR-0074 §4.2（有意偏离） |
+
+### 4.3 编码择优/选形差异（待判，不一定是 bug）
+
+| 现象 | 证据 | 说明 |
+| --- | --- | --- |
+| `movsx ax,al`→`66 98`、`movsx eax,ax`→`98`、`movsx rax,eax`→`48 98` | `MOVSX`/`MOVSXD` 6 行 | NASM 择优到 `cbw`/`cwde`/`cdqe`；tatum 发规范 `0F BE/BF/63`，语义相同 |
+| `xchg eax,eax`→`87 C0` vs `90` | 1 行 | tatum 选 `nop`，NASM 选 `xchg` |
+| `popcnt ax,bx`→`66 F3` vs `F3 66` | 4 行 | 强制前缀顺序不同，解码一致 |
+| AVX-VNNI/VCVTSI2S*：NASM 选 EVEX、tatum 选 VEX | 约 30 行 | 两侧编码都有效；是否统一取决于择优策略 |
+| `vcvtqq2ps xmm,[mem]` 裸内存取 LL=1 vs LL=0 | 4 行 | 裸内存宽度歧义；写显式宽度词可消除 |
+| `vpdpbusd` 等 EVEX/VEX 选形 | 数十行 | 与上一行同源 |
+
+## 5. 未定桶
+
+| 原因 | 数量 |
+| --- | ---: |
+| 签名无法映射：`reg64:reg64` 8、`reg_treg` 2、`rm_sel` 1 | 11 |
+| 生成源码 NASM 拒收（多为需要显式宽度词、特殊寄存器或标签的签名） | 156 |
+
+未定桶不计入「已覆盖」，也不计入「缺口」；后续可扩充映射再缩小。
+
+## 6. 结论去向
+
+| 结论 | 建议承接 |
+| --- | --- |
+| MMX 形式缺失（19 助记符 / 73 行） | TC-284 |
+| x87 显式操作数 + XOP 可选源三操作数 | TC-285 |
+| 隐式 `xmm0` 别名、`mwait` 一族显式操作数 | TC-285（同族清理） |
+| AVX2 VEX 形式缺失、`vpmovsx*` VEX 宽度类型 | TC-286 |
+| AVX-512 变量移位/SM4/`vcmpph` 内存源/`vldmxcsr` 显式宽度 | TC-287 |
+| NASM 侧问题与择优差异 | 不改 tatum；需要时在矩阵登记 `diff` 标签 |
+
+## 7. 复现
+
+```sh
+python tools/probes/insn_form_census.py \
+  --nasm "$LOCALAPPDATA/Programs/NASM/nasm.exe" \
+  --insns "$HOME/github/netwide-assembler/nasm/x86/insns.dat" \
+  --tatum build/bin/Release/tatum.exe --jobs 24
+```
+
+JSON 落在 `temp/probes/insn_form_census.json`。脚本不进 CTest；NASM
+版本或映射表变化后必须重跑，本文数字随脚本输出更新（报告只保留
+一次快照）。
+
+## 8. 口径边界
+
+- 每个签名只生成一套代表操作数；同一签名内的值域、广播/掩码装饰符
+  与寄存器编号未穷举。
+- `gap_diff` 只说明两侧选了不同编码，不直接说明谁错；判责须用
+  iced-x86 与 SDM。
+- 本报告不修改任何产品代码、指令表、测试或生成物。
+
+## 9. 后续复核（TC-284）
+
+TC-284 补齐 18 个助记符的 MMX 形式后重跑同一脚本：same 10503→10575，
+reject 337→265。MMX 相关的 73 行里 72 行转为 `same`；`MOVD` 的
+`rm64` 行仍拒收，属 NASM `o64` 扩展（§4.2），不计入缺口。§6 的
+MMX 承接项已完成，其余承接项不变。

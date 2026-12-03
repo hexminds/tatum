@@ -1316,6 +1316,7 @@ paddw       mm,mm/m64               SSE.NP.0F:FD/r              mmx
 paddd            xmm,xmm/m128           SSE.66.0F:FE/r                     sse2
 paddd       mm,mm/m64               SSE.NP.0F:FE/r              mmx
 paddq            xmm,xmm/m128           SSE.66.0F:D4/r                     sse2
+paddq       mm,mm/m64               SSE.NP.0F:D4/r              sse2
 psubb            xmm,xmm/m128           SSE.66.0F:F8/r                     sse2
 psubb       mm,mm/m64               SSE.NP.0F:F8/r              mmx
 psubw            xmm,xmm/m128           SSE.66.0F:F9/r                     sse2
@@ -1323,6 +1324,7 @@ psubw       mm,mm/m64               SSE.NP.0F:F9/r              mmx
 psubd            xmm,xmm/m128           SSE.66.0F:FA/r                     sse2
 psubd       mm,mm/m64               SSE.NP.0F:FA/r              mmx
 psubq            xmm,xmm/m128           SSE.66.0F:FB/r                     sse2
+psubq       mm,mm/m64               SSE.NP.0F:FB/r              sse2
 paddsb           xmm,xmm/m128           SSE.66.0F:EC/r                     sse2
 paddsb      mm,mm/m64               SSE.NP.0F:EC/r              mmx
 paddsw           xmm,xmm/m128           SSE.66.0F:ED/r                     sse2
@@ -1416,20 +1418,35 @@ movddup          xmm,xmm/m64            SSE.F2.0F:12/r                     sse3
 # ---------------- SSSE3/SSE4.1 的 66 0F 38 形式 ----------------
 
 pshufb           xmm,xmm/m128           SSE.66.0F38:00/r                   ssse3
+pshufb      mm,mm/m64               SSE.NP.0F38:00/r            ssse3
 phaddw           xmm,xmm/m128           SSE.66.0F38:01/r                   ssse3
+phaddw      mm,mm/m64               SSE.NP.0F38:01/r            ssse3
 phaddd           xmm,xmm/m128           SSE.66.0F38:02/r                   ssse3
+phaddd      mm,mm/m64               SSE.NP.0F38:02/r            ssse3
 phaddsw          xmm,xmm/m128           SSE.66.0F38:03/r                   ssse3
+phaddsw     mm,mm/m64               SSE.NP.0F38:03/r            ssse3
 pmaddubsw        xmm,xmm/m128           SSE.66.0F38:04/r                   ssse3
+pmaddubsw   mm,mm/m64               SSE.NP.0F38:04/r            ssse3
 phsubw           xmm,xmm/m128           SSE.66.0F38:05/r                   ssse3
+phsubw      mm,mm/m64               SSE.NP.0F38:05/r            ssse3
 phsubd           xmm,xmm/m128           SSE.66.0F38:06/r                   ssse3
+phsubd      mm,mm/m64               SSE.NP.0F38:06/r            ssse3
 phsubsw          xmm,xmm/m128           SSE.66.0F38:07/r                   ssse3
+phsubsw     mm,mm/m64               SSE.NP.0F38:07/r            ssse3
 psignb           xmm,xmm/m128           SSE.66.0F38:08/r                   ssse3
+psignb      mm,mm/m64               SSE.NP.0F38:08/r            ssse3
 psignw           xmm,xmm/m128           SSE.66.0F38:09/r                   ssse3
+psignw      mm,mm/m64               SSE.NP.0F38:09/r            ssse3
 psignd           xmm,xmm/m128           SSE.66.0F38:0A/r                   ssse3
+psignd      mm,mm/m64               SSE.NP.0F38:0A/r            ssse3
 pmulhrsw         xmm,xmm/m128           SSE.66.0F38:0B/r                   ssse3
+pmulhrsw    mm,mm/m64               SSE.NP.0F38:0B/r            ssse3
 pabsb            xmm,xmm/m128           SSE.66.0F38:1C/r                   ssse3
+pabsb       mm,mm/m64               SSE.NP.0F38:1C/r            ssse3
 pabsw            xmm,xmm/m128           SSE.66.0F38:1D/r                   ssse3
+pabsw       mm,mm/m64               SSE.NP.0F38:1D/r            ssse3
 pabsd            xmm,xmm/m128           SSE.66.0F38:1E/r                   ssse3
+pabsd       mm,mm/m64               SSE.NP.0F38:1E/r            ssse3
 pblendvb         xmm,xmm/m128           SSE.66.0F38:10/r                   sse41
 blendvps         xmm,xmm/m128           SSE.66.0F38:14/r                   sse41
 blendvpd         xmm,xmm/m128           SSE.66.0F38:15/r                   sse41
@@ -1494,6 +1511,7 @@ pshufhw          xmm,xmm/m128,imm8      SSE.F3.0F:70/r+ib                  sse2
 # ---------------- SSSE3/SSE4 的 66 0F 3A 形式 ----------------
 
 palignr          xmm,xmm/m128,imm8      SSE.66.0F3A:0F/r+ib                ssse3
+palignr     mm,mm/m64,imm8          SSE.NP.0F3A:0F/r+ib         ssse3
 roundps          xmm,xmm/m128,imm8      SSE.66.0F3A:08/r+ib                sse41
 roundpd          xmm,xmm/m128,imm8      SSE.66.0F3A:09/r+ib                sse41
 blendps          xmm,xmm/m128,imm8      SSE.66.0F3A:0C/r+ib                sse41

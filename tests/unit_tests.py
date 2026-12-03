@@ -2851,6 +2851,24 @@ class TestNasmSyntax(TatumTestCase):
                          "vblendvps ymm0, ymm1, ymm2, ymm3"],
                         "c4e3754ac230")
 
+    def test_tc284_mmx_forms(self):
+        """SSSE3/SSE2 指令的 MMX 形式与能力门控（TC-284）。"""
+        self.assert_hex(["bits 64", "pshufb mm0, mm1"], "0f3800c1")
+        self.assert_hex(["bits 64", "pshufb mm0, qword [rax]"], "0f380000")
+        self.assert_hex(["bits 64", "paddq mm0, mm1"], "0fd4c1")
+        self.assert_hex(["bits 64", "psubq mm2, mm3"], "0ffbd3")
+        self.assert_hex(["bits 64", "palignr mm0, mm1, 4"], "0f3a0fc104")
+        self.assert_hex(["bits 64", "pabsb mm0, qword [rax]"], "0f381c00")
+        self.assert_hex(["bits 64", "pmaddubsw mm0, mm1"], "0f3804c1")
+        self.assert_hex(["bits 64", "phaddw mm0, mm1"], "0f3801c1")
+        # MMX 形式按「引入该形式的扩展」门控，而不是只挂 mmx。
+        self.assert_fail(["bits 32", "cpu pentium4", "pshufb mm0, mm1"],
+                         "AS083")
+        self.assert_fail(["bits 32", "cpu pentium3", "paddq mm0, mm1"],
+                         "AS083")
+        self.assert_hex(["bits 32", "cpu pentium4", "paddq mm0, mm1"],
+                        "0fd4c1")
+
     # ---- struc 一族（D8 / TC-109） ----
     #
     # NASM 把 struc/endstruc/istruc/at/iend 实现成 macros/standard.mac 里的
