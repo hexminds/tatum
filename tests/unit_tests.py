@@ -2649,6 +2649,44 @@ class TestNasmSyntax(TatumTestCase):
             ["bits 64", "cpu avx512f", "v4fmaddps zmm0, zmm1, [rax]"],
             "AS083")
 
+    # ---- TC-277 / ADR-0202：系统/虚拟化支持族与非目标族 ----
+
+    def test_system_virtualization(self):
+        """支持族的 0F 01 组与 invpcid；字节取自 NASM 3.02 实测。"""
+        self.assert_hex(["bits 64", "serialize"], "0f01e8")
+        self.assert_hex(["bits 64", "invpcid rax, [rbx]"], "660f388203")
+        self.assert_hex(["bits 32", "invpcid eax, [ebx]"], "660f388203")
+        self.assert_hex(["bits 64", "wbnoinvd"], "f30f09")
+        self.assert_hex(["bits 64", "vmrun"], "0f01d8")
+        self.assert_hex(["bits 64", "vmmcall"], "0f01d9")
+        self.assert_hex(["bits 64", "vmload"], "0f01da")
+        self.assert_hex(["bits 64", "vmsave"], "0f01db")
+        self.assert_hex(["bits 64", "stgi"], "0f01dc")
+        self.assert_hex(["bits 64", "clgi"], "0f01dd")
+        self.assert_hex(["bits 64", "skinit"], "0f01de")
+        self.assert_hex(["bits 64", "invlpga"], "0f01df")
+        self.assert_hex(["bits 32", "invlpga"], "0f01df")
+        self.assert_hex(["bits 64", "vmgexit"], "f20f01c1")
+        self.assert_hex(["bits 64", "encls"], "0f01cf")
+        self.assert_hex(["bits 64", "enclu"], "0f01d7")
+        self.assert_hex(["bits 64", "enclv"], "0f01c0")
+        self.assert_hex(["bits 64", "rmpadjust"], "f30f01fe")
+        self.assert_hex(["bits 64", "pvalidate"], "f20f01ff")
+        self.assert_hex(["bits 64", "clzero"], "0f01fc")
+        self.assert_hex(["bits 64", "rdpru"], "0f01fd")
+        self.assert_hex(["bits 64", "mwaitx"], "0f01fb")
+        self.assert_hex(["bits 64", "monitorx"], "0f01fa")
+        # 门控：svm 与 vmx 是不同 CPUID 位；新键需显式启用。
+        self.assert_fail(["bits 64", "cpu vmx", "vmrun"], "AS083")
+        self.assert_fail(["bits 64", "cpu x86-64", "serialize"], "AS083")
+
+    def test_system_vendor_non_goals(self):
+        """非目标族（ADR-0202）必须继续报 AS121，不得静默吞掉。"""
+        for line in ("bndcl bnd0, [rbx]", "xbegin 1", "paddsiw mm0, mm1",
+                     "xcryptecb", "loadall", "lwpins eax, [rbx], 1",
+                     "erets", "getsec"):
+            self.assert_fail(["bits 64", line], "AS121")
+
     # ---- TC-278：FMA 置换别名与杂项别名 ----
     #
     # 123/312/321 是纯改名（NASM 实测：123→213、312→132、321→231），
@@ -2849,8 +2887,8 @@ class TestNasmSyntax(TatumTestCase):
     # （退出码 0 且 0 字节），要与带操作数的未实现指令一样报 AS121。
 
     def test_unimplemented_nooperand_mnemonic_is_error(self):
-        """`ffreep`/`encls`/`xtest` 报 AS121，不再静默输出 0 字节。"""
-        for mnemonic in ("ffreep", "encls", "xtest"):
+        """`ffreep`/`erets`/`xtest` 报 AS121，不再静默输出 0 字节。"""
+        for mnemonic in ("ffreep", "erets", "xtest"):
             with self.subTest(mnemonic=mnemonic):
                 self.assert_fail(["bits 64", mnemonic], "AS121")
 

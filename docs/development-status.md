@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.177
+version: 2.178
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -17,13 +17,14 @@ source_of_truth: true
 
 ## 当前阶段：P22（可维护性）`lang_asm`/`preproc` 模块拆分已收口
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 等模块的按职责拆分与内存原语收口（TC-260～TC-272，拆分清单见下表）、AMD FMA4 无数字名（TC-280）、宽数据伪指令与保留伪指令（TC-279）、`dt/do` 的 80/128 位浮点初值（TC-281）、AVX-512 通用族（TC-275）、FP16/AMX/`jmpabs`（TC-276）。
+- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 等模块的按职责拆分与内存原语收口（TC-260～TC-272，拆分清单见下表）、AMD FMA4 无数字名（TC-280）、宽数据伪指令与保留伪指令（TC-279）、`dt/do` 的 80/128 位浮点初值（TC-281）、AVX-512 通用族（TC-275）、FP16/AMX/`jmpabs`（TC-276）、系统/虚拟化范围决策（TC-277）。
 - **未开工**：无；`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
 | 2026-12-03 | TC-275 / ADR-0200 | AVX-512 通用族：`vpcmp*` imm8 12 行、测试/置换/混合/最值/广播等 73 行、VEX 化 SSE4.2 4 行，共 55 助记符 / 89 行；64 个 `vpcmp<谓词><类型>` 别名走表查之后的解析器；生成表 1815 助记符 / 4081 形式，矩阵 2010、Python 439，Release/Debug CTest 各 287/287 |
 | 2026-12-03 | TC-276 / ADR-0201 | FP16/4FMAPS/4VNNIW/AMX 转置与 `jmpabs`：26 行 / 23 助记符；新增 `kind=13`（`D5 00 A1 imm64`）与桶分类 5→6；`avx5124fmaps`/`avx5124vnniw` 两键（104→106）；生成表 1838/4107，矩阵 2040、Python 443，CTest 287/287 |
+| 2026-12-03 | TC-277 / ADR-0202 | 系统/虚拟化范围决策：支持 21 助记符 / 22 行（`serialize`、`invpcid`、`wbnoinvd`、AMD SVM 九条、SGX 三条、SEV 两条、`clzero/rdpru/mwaitx/monitorx`）；MPX/RTM/Cyrix/PadLock/287/LWP/Intel 新扩展定为非目标；新增 9 键（106→115）；生成表 1859/4129，矩阵 2071、Python 445，CTest 287/287 |
 | 2026-12-03 | TC-281 / ADR-0199 | `dt/do` 的 80/128 位浮点初值：新增 `src/lang_wide_float.c`（uint32 limb 任意精度、round-half-even + sticky），十进制/十六进制字面量精确转 80 位（显式整数位）与 128 位（隐式整数位）；溢出写 Inf、下溢写 0/次正规、`-0.0` 保留符号；`dy/dz` 仍报 `AS276`；诊断 517 码、908 调用点不变；矩阵新增 15 条至 1944 条、`test_lang_asm` 14395 checks、Release/Debug CTest 各 287/287 |
 | 2026-12-03 | TC-279 / ADR-0198 | 宽数据伪指令与保留伪指令：`rest/reso/resy/resz` 复用 `asm_res`，宽度 10/16/32/64；`dt/do/dy/dz` 空写法仍 0 字节，字符串按元素宽度补零，整数按 NASM 报 `AS275`；`dt/do` 的浮点缺口由 TC-281 补上，`dy/dz` 浮点报 `AS276`；`%ifdirective` 8 个名字转 1；`dt` 节对齐取 2；诊断 515→517 码、902→908 调用点；Release/Debug CTest 各 287/287 |
 | 2026-12-03 | TC-280 / ADR-0197 | AMD FMA4 无数字名：VEX `/is4` 从 XOP 放开到 VEX，允许 NDS/NDD 与三/四操作数；20 助记符 × 4 形式 = 80 行，W 只选内存位置；新增 `fma4` 能力键（仅 Bulldozer 家族）；反汇编固定四操作数；生成表 1740→1760 助记符 / 3912→3992 形式，矩阵 1910 条、Python 434 条、Release/Debug CTest 各 287/287 |
@@ -49,7 +50,7 @@ source_of_truth: true
 
 ## 现状要点（计划依据）
 
-- **指令数据**：`tools/insns.dat` 4781 行 / 4107 形式 / 1838 助记符；`cpus.dat` 的 `[isa]` 106 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
+- **指令数据**：`tools/insns.dat` 4809 行 / 4129 形式 / 1859 助记符；`cpus.dat` 的 `[isa]` 115 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
 - **仍由手写编码器处理**：`in`/`out`、描述符指令（sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
 - **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.7。
 - **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。反汇编器与传统映射、VEX、EVEX 已收口，残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
@@ -58,7 +59,8 @@ source_of_truth: true
 
 ## 下一步（建议顺序）
 
-1. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、`push`/`pop`（含 fs/gs 段寄存器）、`test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr`、一元/移位八族、`push imm`，以及 `lea` 与 `shld`/`shrd`/`bt` 族的行已标 `R2OK`；EGPR 内存基址/变址已放开（ADR-0184、ADR-0185、ADR-0186），32 位 EGPR 地址已放开（ADR-0187），8/16 位 EGPR 名字已放开（ADR-0188），`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突已统一为 `AS268`（ADR-0190）。REX2 接受面已收口。
+1. **普查 2026-12 已收口**（TC-273…TC-279、TC-281、TC-275～277）；后续按需新开卡。
+2. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、`push`/`pop`（含 fs/gs 段寄存器）、`test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr`、一元/移位八族、`push imm`，以及 `lea` 与 `shld`/`shrd`/`bt` 族的行已标 `R2OK`；EGPR 内存基址/变址已放开（ADR-0184、ADR-0185、ADR-0186），32 位 EGPR 地址已放开（ADR-0187），8/16 位 EGPR 名字已放开（ADR-0188），`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突已统一为 `AS268`（ADR-0190）。REX2 接受面已收口。
 2. **`bt` 族没有 EVEX/NF 形状**：APX 规范 Rev 7.0 §3.1.5 的提升清单不含该族；ADR-0189 已关闭留白，`bt` 族仅 REX2（ADR-0185）。
 3. **P20 剩余候选 10 条已定性**：TC-252 逐条判为有意偏离或超范围，登记在 ADR-0074 §4.2 并由矩阵 `tc252-*` 的 `gap:` 标签锁定；今后若要补码须另开 ADR/TC 并定逐字节判据。
 4. **维护性**：指令集侧无已知等长缺口；反汇编残余 4 条表达力边界（全为 rip-rel）不再作为待做项。`lang_asm.c`、`preproc.c`、`lang_obj.c`、`lang_disasm.c`、`lang_exec.c` 与 `cli.c` 已按职责拆分（TC-260～TC-265），`config`/`theme` 的重复扫描器已合并（TC-266）；分配器、UTF-8 编码器与两处大文件的本轮拆出已收口（TC-267～TC-270）。
@@ -83,7 +85,7 @@ source_of_truth: true
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` | 4781 行；4107 形式；1838 助记符；106 能力键 |
+| `insns.dat` | 4809 行；4129 形式；1859 助记符；115 能力键 |
 | 操作数类型词 / 编码规格 | 95 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
 | CTest | **286**（Debug/Release 均 286/286）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
 | 可执行产物 | 2 个：`tatum`、`tatum-dbg` |

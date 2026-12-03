@@ -6,7 +6,7 @@
 # 语句头，不再被当作无冒号标签静默吞掉（报 AS121）。
 # 已排除 NASM 的 Jcc/SETcc/SETccZU 条件占位模板（NASM 视其为普通标识符）。
 #
-# nasm_mnemonics=1993 tatum_mnemonics=1838 missing=489
+# nasm_mnemonics=1993 tatum_mnemonics=1859 missing=470
 
 bb0_reset
 bb1_reset
@@ -18,9 +18,7 @@ bndmk
 bndmov
 bndstx
 brkpt
-clgi
 clui
-clzero
 cmpeqpd
 cmpeqps
 cmpeqsd
@@ -64,9 +62,6 @@ dt
 dw
 dy
 dz
-encls
-enclu
-enclv
 equ
 erets
 eretu
@@ -82,8 +77,6 @@ incbin
 int01
 int03
 invlpg
-invlpga
-invpcid
 lmsw
 loadall
 loadall286
@@ -92,7 +85,6 @@ lwpval
 montmul
 movsxb
 movsxw
-mwaitx
 paddsiw
 paveb
 pbndkb
@@ -115,7 +107,6 @@ pmvlzb
 pmvnzb
 pmvzb
 psubsiw
-pvalidate
 rdm
 rdmsrlist
 rdshr
@@ -127,18 +118,14 @@ rest
 resw
 resy
 resz
-rmpadjust
 rsdc
 rsldt
 rsm
 rsts
 salc
-serialize
-skinit
 smint
 smintold
 smsw
-stgi
 stui
 svdc
 svldt
@@ -401,14 +388,9 @@ vfnmsub321ps
 vfnmsub321sd
 vfnmsub321ss
 vldqqu
-vmgexit
-vmload
-vmmcall
 vmovntqq
 vmovqqa
 vmovqqu
-vmrun
-vmsave
 vpblendd
 vpblendvb
 vpblendw
@@ -480,7 +462,6 @@ vpcmpnltud
 vpcmpnltuq
 vpcmpnltuw
 vpcmpnltw
-wbnoinvd
 wrmsrlist
 wrmsrns
 wrshr

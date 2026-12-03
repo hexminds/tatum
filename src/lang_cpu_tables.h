@@ -173,6 +173,15 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 #define CPU_FEAT_APX cpu_feat_bit(103)
 #define CPU_FEAT_AVX5124FMAPS cpu_feat_bit(104)
 #define CPU_FEAT_AVX5124VNNIW cpu_feat_bit(105)
+#define CPU_FEAT_INVPCID cpu_feat_bit(106)
+#define CPU_FEAT_SERIALIZE cpu_feat_bit(107)
+#define CPU_FEAT_WBNOINVD cpu_feat_bit(108)
+#define CPU_FEAT_SVM cpu_feat_bit(109)
+#define CPU_FEAT_SGX cpu_feat_bit(110)
+#define CPU_FEAT_SEV cpu_feat_bit(111)
+#define CPU_FEAT_CLZERO cpu_feat_bit(112)
+#define CPU_FEAT_MONITORX cpu_feat_bit(113)
+#define CPU_FEAT_RDPRU cpu_feat_bit(114)
 
 typedef struct {
     const char *name;
@@ -381,6 +390,15 @@ static const CpuDef ISA_DEFS[] = {
     {"apx", {{0x0000080000001E7Full, 0x0000008000000000ull}}, 64},
     {"avx5124fmaps", {{0x0000080007FFFE3Full, 0x0000010000000000ull}}, 64},
     {"avx5124vnniw", {{0x0000080007FFFE3Full, 0x0000020000000000ull}}, 64},
+    {"invpcid", {{0x0000080000001E7Full, 0x0000040000000000ull}}, 64},
+    {"serialize", {{0x0000080000001E7Full, 0x0000080000000000ull}}, 64},
+    {"wbnoinvd", {{0x0000080000001E7Full, 0x0000100000000000ull}}, 64},
+    {"svm", {{0x0000080000001E7Full, 0x0000200000000000ull}}, 64},
+    {"sgx", {{0x0000080000001E7Full, 0x0000400000000000ull}}, 64},
+    {"sev", {{0x0000080000001E7Full, 0x0000A00000000000ull}}, 64},
+    {"clzero", {{0x0000080000001E7Full, 0x0001000000000000ull}}, 64},
+    {"monitorx", {{0x0000080000001E7Full, 0x0002000000000000ull}}, 64},
+    {"rdpru", {{0x0000080000001E7Full, 0x0004000000000000ull}}, 64},
 };
 
 typedef struct {
@@ -867,6 +885,15 @@ static const char *const CPU_FEAT_NAMES[] = {
     "APX",
     "AVX5124FMAPS",
     "AVX5124VNNIW",
+    "INVPCID",
+    "SERIALIZE",
+    "WBNOINVD",
+    "SVM",
+    "SGX",
+    "SEV",
+    "CLZERO",
+    "MONITORX",
+    "RDPRU",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

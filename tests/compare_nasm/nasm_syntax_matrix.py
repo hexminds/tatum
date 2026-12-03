@@ -2367,6 +2367,40 @@ CASES = [
     ('tc276-jmpabs', 'bits 64\njmpabs 0x123456789\n'),
     ('tc276-jmpabs-small', 'bits 64\njmpabs 1\n'),
     ('tc276-jmpabs-32', 'bits 32\njmpabs 1\n'),
+    # ---- TC-277：系统/虚拟化支持族与非目标族 ----
+    ('tc277-serialize', 'bits 64\nserialize\n'),
+    ('tc277-invpcid-r64', 'bits 64\ninvpcid rax, [rbx]\n'),
+    ('tc277-invpcid-r32', 'bits 32\ninvpcid eax, [ebx]\n'),
+    ('tc277-wbnoinvd', 'bits 64\nwbnoinvd\n'),
+    ('tc277-vmrun', 'bits 64\nvmrun\n'),
+    ('tc277-vmmcall', 'bits 64\nvmmcall\n'),
+    ('tc277-vmload', 'bits 64\nvmload\n'),
+    ('tc277-vmsave', 'bits 64\nvmsave\n'),
+    ('tc277-stgi', 'bits 64\nstgi\n'),
+    ('tc277-clgi', 'bits 64\nclgi\n'),
+    ('tc277-skinit', 'bits 64\nskinit\n'),
+    ('tc277-invlpga', 'bits 64\ninvlpga\n'),
+    ('tc277-invlpga-32', 'bits 32\ninvlpga\n'),
+    ('tc277-vmgexit', 'bits 64\nvmgexit\n'),
+    ('tc277-encls', 'bits 64\nencls\n'),
+    ('tc277-enclu', 'bits 64\nenclu\n'),
+    ('tc277-enclv', 'bits 64\nenclv\n'),
+    ('tc277-rmpadjust', 'bits 64\nrmpadjust\n'),
+    ('tc277-pvalidate', 'bits 64\npvalidate\n'),
+    ('tc277-clzero', 'bits 64\nclzero\n'),
+    ('tc277-mwaitx', 'bits 64\nmwaitx\n'),
+    ('tc277-monitorx', 'bits 64\nmonitorx\n'),
+    # RDPRU：NASM 3.02 不认识，按标签静默；tatum 按 AMD APM 编 0F 01 FD。
+    ('tc277-rdpru', 'bits 64\nrdpru\n'),
+    # 非目标族代表写法：NASM 通过、tatum 必须继续拒绝。
+    ('tc277-gap-mpx', 'bits 64\nbndcl bnd0, [rbx]\n'),
+    ('tc277-gap-rtm', 'bits 64\nxbegin 1\n'),
+    ('tc277-gap-cyrix', 'bits 64\npaddsiw mm0, mm1\n'),
+    ('tc277-gap-padlock', 'bits 64\nxcryptecb\n'),
+    ('tc277-gap-loadall', 'bits 64\nloadall\n'),
+    ('tc277-gap-lwp', 'bits 64\nlwpins eax, [rbx], 1\n'),
+    ('tc277-gap-fred', 'bits 64\nerets\n'),
+    ('tc277-gap-getsec', 'bits 64\ngetsec\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -2376,6 +2410,16 @@ EXPECT = {
     'tc276-jmpabs-32': 'nasm_err',
     'tc276-vfcmaddcph-bcst-disp':
         'diff:BUG-040（NASM 3.02 的 16 位广播误用 4 字节 disp8 刻度）',
+    # TC-277 / ADR-0202：非目标族与 NASM 的工具缺口。
+    'tc277-rdpru': 'diff:NASM 3.02 不识别 RDPRU（当标签静默）',
+    'tc277-gap-mpx': 'gap:TC-277 非目标（MPX 已弃用）',
+    'tc277-gap-rtm': 'gap:TC-277 非目标（RTM/HLE）',
+    'tc277-gap-cyrix': 'gap:TC-277 非目标（Cyrix EMMI/SMM）',
+    'tc277-gap-padlock': 'gap:TC-277 非目标（VIA PadLock）',
+    'tc277-gap-loadall': 'gap:TC-277 非目标（287/LOADALL）',
+    'tc277-gap-lwp': 'gap:TC-277 非目标（AMD LWP）',
+    'tc277-gap-fred': 'gap:TC-277 非目标（Intel FRED）',
+    'tc277-gap-getsec': 'gap:TC-277 非目标（Intel TXT GETSEC）',
     'colon-equals': 'nasm_err',
     # TC-234 / BUG-049：APX map4 的 EVEX.aaa 低两位必须为 0、bit2 是 NF 而非
     # 掩码，NASM 与 tatum 都拒 {k}/{z}。

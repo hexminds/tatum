@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.124
+version: 0.125
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -2206,4 +2206,28 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   矩阵 2010→**2040**（`tc276-*` 30 条，29 条 NASM 通过、28 `same`、
   1 `diff`、1 `nasm_err`）；`unit_tests.py` 439→**443**。生成表
   1815→**1838** 助记符 / 4081→**4107** 形式；保留表 512→**489**。
+  Release/Debug 全量 CTest 各 287/287。
+
+## 2026-12-03：系统/虚拟化/厂商扩展的范围决策（TC-277 / ADR-0202）
+
+- 支持 21 个助记符 / 22 行，全部复用 `FIXED`/`SSE`：
+  Intel `serialize`、`invpcid r32/r64`、`wbnoinvd`；AMD SVM
+  `vmrun/vmmcall/vmload/vmsave/stgi/clgi/skinit/invlpga/vmgexit`；
+  SGX `encls/enclu/enclv`；SEV `rmpadjust/pvalidate`；AMD 其它
+  `clzero/rdpru/mwaitx/monitorx`。
+- `skinit` 用 `FIXED.m64`；`invlpga` 不加 `m64`（NASM 的无操作数形式
+  在 32 位也可编）。`vmgexit` 只收 `F2 0F01C1`；`F3` 变体未支持。
+- `invpcid` 两行同编码，`r64` 在前：64 位反汇编优先渲染 `rax`，
+  32 位因 `r64` 不可用回落到 `r32`。64 位下接受 `invpcid eax` 是
+  有意放宽（NASM 标 `NOLONG`）。
+- 非目标：MPX、RTM/HLE、Cyrix EMMI/SMM、VIA PadLock、287/LOADALL、
+  AMD LWP、Intel FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/
+  WRMSRNS、TXT `getsec`、SMM `rsm`、`pcommit`、Key Locker 宽形式、
+  `udb/udw`。维持 `AS121`，写入 `01-charter.md` §3。
+- 能力键新增 `invpcid`、`serialize`、`wbnoinvd`、`svm`、`sgx`、
+  `sev`（父 `svm`）、`clzero`、`monitorx`、`rdpru`，106→**115**。
+- 验证：生成表 1838→**1859** 助记符 / 4107→**4129** 形式；保留表
+  489→**470**；矩阵 2040→**2071**（`tc277-*` 31 条：22 `same`、
+  1 `diff`、8 `gap`）；Python 443→**445**；普查 `--only-missing`
+  492→**473**（383 same / 83 reject / 1 diff / 6 no_accept）。
   Release/Debug 全量 CTest 各 287/287。

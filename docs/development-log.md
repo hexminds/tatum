@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.359
+version: 0.360
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -6917,3 +6917,25 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 验证：生成表 1815→1838 助记符 / 4081→4107 形式；保留表 512→489；
   矩阵 2010→2040（`tc276-*` 30 条）、Python 439→443；普查中本卡
   23 个助记符全部 `same`；Release/Debug 全量 CTest 各 287/287。
+
+## 2026-12-03：TC-277 系统/虚拟化/厂商扩展范围决策（ADR-0202）
+
+- 支持 21 个助记符 / 22 行，全部复用 `FIXED`/`SSE`：Intel
+  `serialize`、`invpcid r32/r64`、`wbnoinvd`；AMD SVM
+  `vmrun/vmmcall/vmload/vmsave/stgi/clgi/skinit/invlpga/vmgexit`；
+  SGX `encls/enclu/enclv`；SEV `rmpadjust/pvalidate`；AMD 其它
+  `clzero/rdpru/mwaitx/monitorx`。
+- `skinit` 用 `FIXED.m64`，`invlpga` 不加 `m64`（32 位 NASM 也可编）；
+  `vmgexit` 只收 `F2 0F01C1`。`invpcid` 两行同编码、`r64` 在前，
+  64 位反汇编优先 `rax`；64 位接受 `invpcid eax` 是有意放宽。
+- 非目标族写入 `01-charter.md` §3：MPX、RTM/HLE、Cyrix EMMI/SMM、
+  VIA PadLock、287/LOADALL、AMD LWP、Intel FRED/UINTR/MSRLIST/
+  TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS、`getsec`、`rsm`、
+  `pcommit`、Key Locker 宽形式、`udb/udw`；维持 `AS121`。
+- 能力键新增 9 个：`invpcid`、`serialize`、`wbnoinvd`、`svm`、`sgx`、
+  `sev`（父 `svm`）、`clzero`、`monitorx`、`rdpru`，106→115；
+  `syntax-v0.1.md` 1.85→1.86、`01-charter.md` 0.7→0.8。
+- 验证：生成表 1838→1859 助记符 / 4107→4129 形式；保留表 489→470；
+  矩阵 2040→2071（`tc277-*` 31 条：22 `same`、1 `diff`、8 `gap`）、
+  Python 443→445；普查 `--only-missing` 492→473（383 same / 83 reject /
+  1 diff / 6 no_accept）；Release/Debug 全量 CTest 各 287/287。

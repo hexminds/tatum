@@ -1687,6 +1687,30 @@ xgetbv  void FIXED.0F01D0 xsave
 xsetbv  void FIXED.0F01D1 xsave
 rdpkru  void FIXED.0F01EE pku
 wrpkru  void FIXED.0F01EF pku
+# TC-277 / ADR-0202：Intel 系统、AMD SVM/SGX/SEV 与 AMD 其它（0F 01 组）。
+serialize   void FIXED.0F01E8                        serialize
+invpcid     r64,m128 SSE.66.0F38:82/r                invpcid
+invpcid     r32,m128 SSE.66.0F38:82/r                invpcid
+wbnoinvd    void FIXED.F30F09                        wbnoinvd
+vmrun       void FIXED.0F01D8                        svm
+vmmcall     void FIXED.0F01D9                        svm
+vmload      void FIXED.0F01DA                        svm
+vmsave      void FIXED.0F01DB                        svm
+stgi        void FIXED.0F01DC                        svm
+clgi        void FIXED.0F01DD                        svm
+skinit      void FIXED.m64.0F01DE                    svm
+invlpga     void FIXED.0F01DF                        svm
+vmgexit     void FIXED.F20F01C1                      svm
+encls       void FIXED.0F01CF                        sgx
+enclu       void FIXED.0F01D7                        sgx
+enclv       void FIXED.0F01C0                        sgx
+rmpadjust   void FIXED.F30F01FE                      sev
+pvalidate   void FIXED.F20F01FF                      sev
+clzero      void FIXED.0F01FC                        clzero
+rdpru       void FIXED.0F01FD                        rdpru
+mwaitx      void FIXED.0F01FB                        monitorx
+monitorx    void FIXED.0F01FA                        monitorx
+
 # ---------------- x87 固定形式（无操作数） ----------------
 
 f2xm1     void FIXED.D9F0 -

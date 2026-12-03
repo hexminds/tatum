@@ -165,6 +165,15 @@ apx            APX            x86-64         ortho 64
 # 现有型号无逐项实装证据，不挂型号。追加在 [isa] 末尾以免重排既有掩码。
 avx5124fmaps   AVX5124FMAPS   avx512f      ortho 64
 avx5124vnniw   AVX5124VNNIW   avx512f      ortho 64
+invpcid        INVPCID        x86-64         ortho 64
+serialize      SERIALIZE      x86-64         ortho 64
+wbnoinvd       WBNOINVD       x86-64         ortho 64
+svm            SVM            x86-64         ortho 64
+sgx            SGX            x86-64         ortho 64
+sev            SEV            svm            ortho 64
+clzero         CLZERO         x86-64         ortho 64
+monitorx       MONITORX       x86-64         ortho 64
+rdpru          RDPRU          x86-64         ortho 64
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa
 8086            -                intel    1978  16    16    20    i8086

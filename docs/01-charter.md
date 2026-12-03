@@ -1,7 +1,7 @@
 ---
 title: 项目宪章
 doc_id: CHARTER
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -39,6 +39,7 @@ source_of_truth: true
 4. **不做 JIT / 宿主原生代码生成。** 汇编器仍是离线工具；离线有限子集的解释执行由 ADR-0112 单独授权，范围见 [`design-execution-engine.md`](design-execution-engine.md)。
 5. **不做 IDE / 图形界面。** `docs/web/` 下的演示器只用于文档可视化，不是产品。
 6. **不引入第三方运行时依赖。** 见 INV-05。
+7. **不做部分历史/厂商指令族。** MPX（`bnd*`）、RTM/HLE（`xbegin` 一族）、Cyrix EMMI/SMM、VIA PadLock、287/LOADALL、AMD LWP，以及 Intel FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS、TXT `getsec`、SMM `rsm`、已移除的 `pcommit`、Key Locker 宽形式与未公开 `udb/udw` 不提供编码，汇编时按未知助记符报 `AS121`；范围与理由见 [ADR-0202](adr/0202-system-vendor-scope.md)。
 
 ## 4. 原则
 
