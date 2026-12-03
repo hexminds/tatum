@@ -1,10 +1,10 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.45
+version: 0.46
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 source_of_truth: true
 ---
 
@@ -42,6 +42,7 @@ source_of_truth: true
 | --- | --- | --- | --- |
 | [`development-status.md`](./development-status.md) | 当前状态快照：阶段、现状要点、最近 5 条、下一步、未收口遗留、关键数字（≤ 20 KB，唯一必读全文） | Accepted | **是（当前状态）** |
 | [`development-log.md`](./development-log.md) | 完整开发编年（append-only，含每批提交、验证结果与遗留） | Accepted | **是（历史事实）** |
+| [`external-tools/nasm-bugs.md`](./external-tools/nasm-bugs.md) | NASM 等外部工具缺陷台账（append-only，编号沿用 BUG-NNN；ADR-0203） | Accepted | **是（外部工具缺陷）** |
 | [`context-map.md`](./context-map.md) | 上下文定位图：文档章节 → 起始行 → 约体量，用于按需读取（由 `tools/gen_context_map.py` 生成） | Accepted | 否（导航） |
 | [`testing.md`](./testing.md) | 测试策略、目录组织、验证矩阵、外部核对工具与报告格式 | Accepted | **是（测试策略）** |
 | [`roles.md`](./roles.md) | 项目内部读者/贡献者角色：职责、决策权、阅读路径与角色代号 | Accepted | **是（角色与职责）** |
@@ -160,7 +161,6 @@ source_of_truth: true
 | `.ai/task-cards/` | 每张任务卡（实现前授权，完成后归档） | 每任务；**是（授权范围）** |
 | `.ai/sessions/` | 会话交接记录（每轮结束写入） | 每轮；**是（每轮事实）** |
 | [`.ai/bug-log.md`](../.ai/bug-log.md) | Bug 台账：现象 / 根因 / 修复 / 验证 / 教训（本仓代码） | append-only；**是（缺陷记录）** |
-| [`.ai/nasm-bugs.md`](../.ai/nasm-bugs.md) | NASM 等外部工具缺陷台账，编号沿用 BUG-NNN | append-only；**是（外部工具缺陷）** |
 | `.github/ISSUE_TEMPLATE/` | Issue Forms：Bug 与文档问题模板；`config.yml` 关闭空白 Issue 并导流 Discussions/安全渠道 | 长期；与 [`community.md`](community.md) 一致 |
 | `.githooks/pre-commit` | 提交前跑 `check_docs`、`gen_test_docs --check`、`doc_version --check` | 本地钩子；`git config core.hooksPath .githooks` 启用 |
 
@@ -172,6 +172,7 @@ source_of_truth: true
 | 决策理由 | `docs/adr/`，并更新 [`adr/README.md`](adr/README.md) |
 | 计划、流程 | `docs/plan/`、`docs/process/` |
 | 与外部实现的对比报告 | `docs/comparison/`；取证脚本放 `tools/probes/` |
+| 外部工具自身的缺陷 | `docs/external-tools/<tool>-bugs.md`（ADR-0203） |
 | 可重复的回归用例 | `tests/`，注册 CTest 并更新 `test-cases.cmake` |
 | 生成器、数据源、手动工具 | `tools/` |
 | 每轮协作事实 | `.ai/` |

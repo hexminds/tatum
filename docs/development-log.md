@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.365
+version: 0.366
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -7030,3 +7030,17 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   寄存器/隐式 `xmm0` 非目标 24、APX/AMX/VEX map7 后续卡 29。
 - 新发现 NASM 3.02 缺陷：`vmaxsh` 两操作数省略源写成 `57`
   （iced 解码 `(bad)`），记入 `.ai/nasm-bugs.md` BUG-053。
+
+## 2026-12-03：外部工具缺陷台账移入 docs/external-tools（TC-289 / ADR-0203）
+
+- 按用户选定：新建 `docs/external-tools/`，`nasm-bugs.md` 从 `.ai/`
+  迁入并加 frontmatter（`doc_id: NASM-BUGS`、`source_of_truth: true`）；
+  旧路径直接删除，不留存根。
+- 同步更新 `AGENTS.md`、`docs/00-index.md`、`docs/process/` 三份、
+  `docs/reference/sources.md`、`docs/testing.md`、
+  `docs/design-insn-tables.md`、审计报告、`.ai/bug-log.md` 与
+  `.ai/README.md`；`tests/check_docs.py` 的 `BUG-NNN` 定义源改读新路径。
+- `BUG-NNN` 编号、条目格式与 append-only 规则不变；历史记录
+  （development-log、既有 ADR、既有交接）不回写。
+- 验证：`check_docs`、`doc_version --check`、`gen_test_docs --check`、
+  `check_context_budget`、`git diff --check` 全过。

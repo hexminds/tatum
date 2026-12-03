@@ -7,7 +7,7 @@
 > `docs/development-status.md` 的「未完成事项」表，**不迁移、不改写**；
 > 本文件只记录新登记的条目。
 
-> **外部工具缺陷**：NASM 等外部工具自身的缺陷统一记录在 [`nasm-bugs.md`](nasm-bugs.md)。
+> **外部工具缺陷**：NASM 等外部工具自身的缺陷统一记录在 [`docs/external-tools/nasm-bugs.md`](../docs/external-tools/nasm-bugs.md)（ADR-0203）。
 > 2026-12-01 已把 BUG-015、033、038、040、041、042、044、045、046 整批迁出，编号保持不变；
 > 本文件自此只收本仓代码缺陷。
 
@@ -20,7 +20,7 @@
    「未定（假设…）」并持续更新。
 3. **环境类问题**（工具链、构建、宿主注入变量等非代码缺陷）同样登记，
    标 `类别: 环境`；但 **NASM 等外部工具自身的缺陷**记入
-   [`nasm-bugs.md`](nasm-bugs.md)。
+   [`docs/external-tools/nasm-bugs.md`](../docs/external-tools/nasm-bugs.md)。
 4. **与交接记录的关系**：交接的「Bug 记录」段只写 `BUG-NNN` + 一句话；
    细节在本文件，不重复。
 5. **禁止**：把缺陷记成待办然后消失；删除或改写已有条目。

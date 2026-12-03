@@ -6,7 +6,10 @@
 | --- | --- | --- |
 | `task-cards/` | 每张任务卡（开工前生成，完成后归档） | 永久保留，供审计 |
 | `sessions/` | 会话交接记录（每轮结束或上下文切换时写入） | 最近 30 天 + 每阶段最后一份 |
-| `bug-log.md` | Bug 台账（现象 / 根因 / 修复 / 验证 / 教训） | append-only，永久保留 |
+| `bug-log.md` | Bug 台账（现象 / 根因 / 修复 / 验证 / 教训），只收本仓代码缺陷 | append-only，永久保留 |
+
+外部工具（NASM 等）自身的缺陷不在本目录，见
+[`docs/external-tools/nasm-bugs.md`](../docs/external-tools/nasm-bugs.md)（ADR-0203）。
 
 ## 为什么必须入库
 

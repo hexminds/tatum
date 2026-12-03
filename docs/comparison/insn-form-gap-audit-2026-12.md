@@ -1,7 +1,7 @@
 ---
 title: 形式级缺口审计（2026-12-03）
 doc_id: COMPARE-INSN-FORM-GAP
-version: 0.4
+version: 0.5
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -181,5 +181,5 @@ TC-288 修复 XOP 长形式省略源、VEX-256/EVEX-256 的插入/提取、
 diff 20 条仍是 §4.3 的择优/NASM 缺陷：`movsx/movsxd` 的等价短
 编码、`popcnt` 前缀顺序、`xchg eax,eax`、`vcvtqq2ps/vcvtuqq2ps`
 的 LL 选形；`crc32 rax,*` 缺 REX.W 与 `vmaxsh` 两操作数省略源用
-错操作码（`57`，iced 解码为 `(bad)`）见 `.ai/nasm-bugs.md`
+错操作码（`57`，iced 解码为 `(bad)`）见 `../external-tools/nasm-bugs.md`
 BUG-015/BUG-053，本仓字节按 SDM 正确。

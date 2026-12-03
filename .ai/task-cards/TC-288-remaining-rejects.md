@@ -141,7 +141,7 @@ related_inv: INV-01, INV-03, INV-04
 - 偏离：`vphadd*/vphsub*` 的 XOP 单操作数与 `vfrcz*` 同法；
   `vpbroadcastb/w` 的 reg8/16/64 未补（NASM 宽松，ADR-0123 口径）。
 - 新发现：NASM 3.02 的 `vmaxsh` 两操作数省略源用错操作码 0x57
-  （iced 解码 `(bad)`），记入 `.ai/nasm-bugs.md` BUG-053；审计
+  （iced 解码 `(bad)`），记入 `docs/external-tools/nasm-bugs.md` BUG-053；审计
   `diff` 判责为 NASM 侧。
 - 验证：生成表 4190→4225；矩阵 2125→2143、Python 450→451；
   形式审计 same 10683→10753、reject 187→117；Release/Debug

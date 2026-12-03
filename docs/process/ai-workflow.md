@@ -1,10 +1,10 @@
 ---
 title: AI 协作流程
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 source_of_truth: true
 ---
 
@@ -121,7 +121,7 @@ grep -n 'avx512' tools/insns.dat | head            # 定位数据行
 4. [`docs/development-status.md`](../development-status.md) 的状态、下一步、未完成事项已更新。
 5. [`docs/development-log.md`](../development-log.md) 追加本批条目。
 6. 写 `.ai/sessions/` 交接记录（[`session-handoff.md`](session-handoff.md)）。
-7. 发现并修复的缺陷登记到 [`.ai/bug-log.md`](../../.ai/bug-log.md)；NASM 等外部工具自身的缺陷登记到 [`.ai/nasm-bugs.md`](../../.ai/nasm-bugs.md)。
+7. 发现并修复的缺陷登记到 [`.ai/bug-log.md`](../../.ai/bug-log.md)；NASM 等外部工具自身的缺陷登记到 [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md)。
 8. 触及风险项的，更新 [`plan/risks.md`](../plan/risks.md) 的状态（[`risks.md`](../plan/risks.md) §3）。
 
 ## 6. 反模式（发现即停）

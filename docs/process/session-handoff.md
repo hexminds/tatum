@@ -1,10 +1,10 @@
 ---
 title: 会话交接协议
 doc_id: PROCESS-SESSION-HANDOFF
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 source_of_truth: true
 ---
 
@@ -24,7 +24,7 @@ AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没
 | [`docs/development-status.md`](../development-status.md) | 现在在哪儿、下一步做什么 | 每批 | 整体重写 |
 | [`docs/development-log.md`](../development-log.md) | 整个项目怎么走到今天的 | 每批 | 追加 |
 | [`.ai/bug-log.md`](../../.ai/bug-log.md) | 缺陷的现象/根因/修复/教训（本仓代码） | 每个 Bug | 追加 |
-| [`.ai/nasm-bugs.md`](../../.ai/nasm-bugs.md) | NASM 等外部工具缺陷 | 每个外部工具 Bug | 追加 |
+| [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md) | NASM 等外部工具缺陷 | 每个外部工具 Bug | 追加 |
 
 同一事实只写一处：交接记录写「本轮」的细节，log 只引用交接记录编号，不重复叙述。
 

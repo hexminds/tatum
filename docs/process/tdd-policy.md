@@ -1,10 +1,10 @@
 ---
 title: TDD 政策
 doc_id: PROC-TDD
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-03
 source_of_truth: true
 ---
 
@@ -39,7 +39,7 @@ source_of_truth: true
 
 - `check_docs.py` 带 `--selftest`：在临时目录构造最小仓库，逐类注入错误（缺 `doc_id`、`adr_id` 与文件名不符、坏链、ADR 缺号、引用未定义 ID），确认每类都被检出。
 - 新增门禁规则时必须同时新增自检用例，否则规则等于没上线。
-- 自检失败即视为门禁失效，按缺陷登记 [`.ai/bug-log.md`](../../.ai/bug-log.md)；NASM 等外部工具自身的缺陷登记 [`.ai/nasm-bugs.md`](../../.ai/nasm-bugs.md)。
+- 自检失败即视为门禁失效，按缺陷登记 [`.ai/bug-log.md`](../../.ai/bug-log.md)；NASM 等外部工具自身的缺陷登记 [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md)。
 
 ## 5. 绿阶段与重构
 

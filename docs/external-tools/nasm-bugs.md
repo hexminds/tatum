@@ -1,3 +1,13 @@
+---
+title: NASM 外部工具缺陷台账
+doc_id: NASM-BUGS
+version: 1.0
+status: Accepted
+owner: funnyddq
+last_reviewed: 2026-12-03
+source_of_truth: true
+---
+
 # NASM 外部工具缺陷台账（NASM Bug Log）
 
 > 本文件只记录 NASM 等外部工具自身的缺陷（非本仓代码缺陷）。

@@ -248,8 +248,10 @@ def defined_ids(root: Path) -> dict[str, set[str]]:
         nums = REF_RE["INV"].findall(charter.read_text(encoding="utf-8"))
         defined["INV"] = {f"INV-{n}" for n in nums}
 
-    for bug_name in ("bug-log.md", "nasm-bugs.md"):
-        bug_file = root / ".ai" / bug_name
+    for bug_file in (
+        root / ".ai" / "bug-log.md",
+        root / "docs" / "external-tools" / "nasm-bugs.md",
+    ):
         if bug_file.is_file():
             defined["BUG"] |= set(
                 BUG_HEADING_RE.findall(bug_file.read_text(encoding="utf-8")))
