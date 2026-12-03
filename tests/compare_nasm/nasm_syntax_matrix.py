@@ -1620,6 +1620,22 @@ CASES = [
     ('tc280-fma4-scalar-mem', 'bits 64\nvfmaddsd xmm0, xmm1, qword [eax], xmm3\n'),
     ('tc280-fma4-addsub', 'bits 64\nvfmaddsubps ymm0, ymm1, ymm2, ymm3\n'),
     ('tc280-fma4-subadd', 'bits 64\nvfmsubaddpd ymm0, ymm1, ymm2, ymm3\n'),
+    # TC-282：普查残余的 VEX blend/is4、3DNow、x87 与 AVX512BMM。
+    ('tc282-vpblendd-x', 'bits 64\nvpblendd xmm0, xmm1, xmm2, 3\n'),
+    ('tc282-vpblendd-y', 'bits 64\nvpblendd ymm0, ymm1, ymm2, 3\n'),
+    ('tc282-vpblendd-mem', 'bits 64\nvpblendd xmm0, xmm1, [eax], 3\n'),
+    ('tc282-vblendvps-y', 'bits 64\nvblendvps ymm0, ymm1, ymm2, ymm3\n'),
+    ('tc282-vblendvpd-x', 'bits 64\nvblendvpd xmm0, xmm1, xmm2, xmm3\n'),
+    ('tc282-vpblendvb-y', 'bits 64\nvpblendvb ymm0, ymm1, ymm2, ymm3\n'),
+    ('tc282-vpblendw-y', 'bits 64\nvpblendw ymm0, ymm1, ymm2, 3\n'),
+    ('tc282-pfrcpv', 'bits 64\npfrcpv mm0, mm1\n'),
+    ('tc282-pfrsqrtv-mem', 'bits 64\npfrsqrtv mm0, qword [eax]\n'),
+    ('tc282-ffreep', 'bits 64\nffreep\n'),
+    ('tc282-ffreep-st1', 'bits 64\nffreep st1\n'),
+    ('tc282-salc', 'bits 32\nsalc\n'),
+    ('tc282-vbmacor-ymm', 'bits 64\nvbmacor16x16x16 ymm0, ymm1, ymm2\n'),
+    ('tc282-vbmacxor-zmm', 'bits 64\nvbmacxor16x16x16 zmm0, zmm1, zmm2\n'),
+    ('tc282-vbmacor-mem', 'bits 64\nvbmacor16x16x16 ymm0, ymm1, [eax]\n'),
 
     # TC-279 / ADR-0198：宽数据伪指令与保留伪指令。
     ('tc279-rest', 'bits 64\nrest 3\n'),

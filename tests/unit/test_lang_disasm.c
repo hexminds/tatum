@@ -555,7 +555,7 @@ static const DecCase DEC_CASES[] = {
 
     /* --- 认不出就退化成 db（不静默跳过） --- */
     {64, "0F", "db 0x0F", false},
-    {16, "D6", "db 0xD6", false},
+    {16, "D6", "salc", false},
     {64, "62", "db 0x62", false},
 
     /* --- TC-174 / ADR-0126：操作数即地址的三条指令 --- */
@@ -3023,7 +3023,7 @@ static void check_reason(const char *hex, int want_known, int want_reason) {
 }
 
 static void check_reasons(void) {
-    check_reason("D6", 0, LANG_DISASM_UNKNOWN);
+    check_reason("82", 0, LANG_DISASM_UNKNOWN);
     check_reason("B8 01 00", 0, LANG_DISASM_TRUNCATED);
     check_reason("0F", 0, LANG_DISASM_TRUNCATED);
     check_reason("66 67", 0, LANG_DISASM_PREFIX_ONLY);

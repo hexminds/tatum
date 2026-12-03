@@ -1169,6 +1169,15 @@ vpermilpd   vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:0D/r.T8 avx512f
 
 vblendps    vx,vx,vx/mvx,imm8     VEX.NDS.66.0F3A:0C/r+ib avx
 vblendpd    vx,vx,vx/mvx,imm8     VEX.NDS.66.0F3A:0D/r+ib avx
+# TC-282：VEX blend。vpblendvb/vpblendw 的 ymm 形式属 AVX2，拆行门控；
+# vpblendd 与 vblendvps/pd 的 128/256 能力相同，共用一行。
+vpblendd    vx,vx,vx/mvx,imm8     VEX.NDS.66.0F3A:02/r+ib avx2
+vblendvps   vx,vx,vx/mvx,vx       VEX.NDS.IS4.66.0F3A:4A/r avx
+vblendvpd   vx,vx,vx/mvx,vx       VEX.NDS.IS4.66.0F3A:4B/r avx
+vpblendvb   xmm,xmm,xmm/m128,xmm  VEX.NDS.IS4.66.0F3A:4C/r avx
+vpblendvb   ymm,ymm,ymm/m256,ymm  VEX.NDS.IS4.66.0F3A:4C/r avx2
+vpblendw    xmm,xmm,xmm/m128,imm8 VEX.NDS.66.0F3A:0E/r+ib avx
+vpblendw    ymm,ymm,ymm/m256,imm8 VEX.NDS.66.0F3A:0E/r+ib avx2
 vdpps       xmm,xmm,xmm/m128,imm8 VEX.NDS.66.0F3A:40/r+ib avx
 vdppd       xmm,xmm,xmm/m128,imm8 VEX.NDS.66.0F3A:41/r+ib avx
 vextractps  r32,xmm,imm8          VEX.66.0F3A:17/s+ib avx
@@ -1882,6 +1891,9 @@ fxch      void   FIXED.D9C9 -
 fxch      st     X87.D9:C8+st -
 ffree     void   FIXED.DDC1 -
 ffree     st     X87.DD:C0+st -
+# TC-282：ffreep 的裸写法在 NASM 里是 DF C1（等价 st(1)），与 ffree 同形。
+ffreep    void   FIXED.DFC1 i286
+ffreep    st     X87.DF:C0+st i286
 fnstsw    void   FIXED.DFE0 -
 fnstsw    ax     FIXED.DFE0 -
 fnstsw    m16    X87.DD:7/m -
@@ -2689,6 +2701,8 @@ aad         void              FIXED.D50A               -
 aad         imm               GPR.NONE:D5/n+ib         -
 xlat        void              FIXED.D7                 -
 xlatb       void              FIXED.D7                 -
+# TC-282：SALC 是 8086 未公开指令，NASM 标 NOLONG（64 位不可编）。
+salc        void              FIXED.n64.D6             -
 into        void              FIXED.CE                 -
 iret        void              FIXED.CF                 -
 retf        void              FIXED.CB                 -
@@ -3615,9 +3629,12 @@ pfsub       mm,mm/m64               3DNOW.9A/r                 amd3dnow
 pfsubr      mm,mm/m64               3DNOW.AA/r                 amd3dnow
 pfmul       mm,mm/m64               3DNOW.B4/r                 amd3dnow
 pfrcp       mm,mm/m64               3DNOW.96/r                 amd3dnow
+# TC-282：NASM 标 CYRIX 的精确形式；本仓无 cyrix 键，随同族挂 amd3dnow。
+pfrcpv      mm,mm/m64               3DNOW.86/r                 amd3dnow
 pfrcpit1    mm,mm/m64               3DNOW.A6/r                 amd3dnow
 pfrcpit2    mm,mm/m64               3DNOW.B6/r                 amd3dnow
 pfrsqrt     mm,mm/m64               3DNOW.97/r                 amd3dnow
+pfrsqrtv    mm,mm/m64               3DNOW.87/r                 amd3dnow
 pfrsqit1    mm,mm/m64               3DNOW.A7/r                 amd3dnow
 pfacc       mm,mm/m64               3DNOW.AE/r                 amd3dnow
 pfcmpge     mm,mm/m64               3DNOW.90/r                 amd3dnow
@@ -4107,6 +4124,12 @@ vreducebf16     vzx,vzx/mvzx,imm8          EVEX.F2.0F3A:56/r+ib.TFV             
 vreducebf16     vzx,m16bcst,imm8           EVEX.F2.0F3A:56/r+ib.T2              avx10-2
 # TC-229 / ADR-0169：AVX512BMM 的按位反转，vzx 覆盖 128/256/512 三档。
 vbitrev         vzx,vzx/mvzx               EVEX.NP.M6:81/r.TFV                  avx512bmm
+# TC-282：16x16x16 位矩阵乘累加。NASM 只有 256/512 两档，用显式
+# ymm/zmm 而不是 vzx，避免接受不存在的 128 位形式。
+vbmacor16x16x16  ymm,ymm,ymm/m256         EVEX.NDS.NP.M6:80/r.TFV              avx512bmm
+vbmacor16x16x16  zmm,zmm,zmm/m512         EVEX.NDS.NP.M6:80/r.TFV              avx512bmm
+vbmacxor16x16x16 ymm,ymm,ymm/m256         EVEX.NDS.W.NP.M6:80/r.TFV            avx512bmm
+vbmacxor16x16x16 zmm,zmm,zmm/m512         EVEX.NDS.W.NP.M6:80/r.TFV            avx512bmm
 vrndscalebf16   vzx,vzx/mvzx,imm8          EVEX.F2.0F3A:08/r+ib.TFV             avx10-2
 vrndscalebf16   vzx,m16bcst,imm8           EVEX.F2.0F3A:08/r+ib.T2              avx10-2
 # BF16 三源、k 目的与标量比较。

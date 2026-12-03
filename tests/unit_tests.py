@@ -2804,6 +2804,53 @@ class TestNasmSyntax(TatumTestCase):
         self.assert_fail(["bits 64", "cpu zen",
                           "vfmaddps xmm0, xmm1, xmm2, xmm3"], "AS083")
 
+    def test_tc282_blend_3dnow_x87_bmm(self):
+        """普查残余：VEX blend/is4、3DNow、ffreep/salc 与 AVX512BMM（TC-282）。"""
+        # VEX blend：128/256 与内存源。
+        self.assert_hex(["bits 64", "vpblendd xmm0, xmm1, xmm2, 3"],
+                        "c4e37102c203")
+        self.assert_hex(["bits 64", "vpblendd ymm0, ymm1, ymm2, 3"],
+                        "c4e37502c203")
+        self.assert_hex(["bits 64", "vpblendd xmm0, xmm1, [eax], 3"],
+                        "67c4e371020003")
+        self.assert_hex(["bits 64", "vblendvps ymm0, ymm1, ymm2, ymm3"],
+                        "c4e3754ac230")
+        self.assert_hex(["bits 64", "vblendvpd xmm0, xmm1, xmm2, xmm3"],
+                        "c4e3714bc230")
+        self.assert_hex(["bits 64", "vpblendvb ymm0, ymm1, ymm2, ymm3"],
+                        "c4e3754cc230")
+        self.assert_hex(["bits 64", "vpblendw ymm0, ymm1, ymm2, 3"],
+                        "c4e3750ec203")
+        # 3DNow：MMX 寄存器与内存源。
+        self.assert_hex(["bits 64", "pfrcpv mm0, mm1"], "0f0fc186")
+        self.assert_hex(["bits 64", "pfrsqrtv mm0, qword [eax]"],
+                        "670f0f0087")
+        # x87 ffreep：裸写法（DF C1）与显式 st。
+        self.assert_hex(["bits 64", "ffreep"], "dfc1")
+        self.assert_hex(["bits 64", "ffreep st0"], "dfc0")
+        self.assert_hex(["bits 64", "ffreep st1"], "dfc1")
+        # SALC 只在非 64 位模式。
+        self.assert_hex(["bits 32", "salc"], "d6")
+        self.assert_hex(["bits 16", "salc"], "d6")
+        # AVX512BMM：256/512、W 位与内存源。
+        self.assert_hex(["bits 64", "vbmacor16x16x16 ymm0, ymm1, ymm2"],
+                        "62f6742880c2")
+        self.assert_hex(["bits 64", "vbmacxor16x16x16 zmm0, zmm1, zmm2"],
+                        "62f6f44880c2")
+        self.assert_hex(["bits 64", "vbmacor16x16x16 ymm0, ymm1, [eax]"],
+                        "6762f674288000")
+        # 门控与 NASM 不存在的 128 位形式。
+        self.assert_fail(["bits 64", "salc"], "AS202")
+        self.assert_fail(["bits 64", "vbmacor16x16x16 xmm0, xmm1, xmm2"],
+                         "AS108")
+        self.assert_fail(["bits 64", "cpu sandybridge",
+                          "vpblendvb ymm0, ymm1, ymm2, ymm3"], "AS083")
+        self.assert_fail(["bits 64", "cpu sandybridge",
+                          "vpblendd ymm0, ymm1, ymm2, 3"], "AS083")
+        self.assert_hex(["bits 64", "cpu sandybridge",
+                         "vblendvps ymm0, ymm1, ymm2, ymm3"],
+                        "c4e3754ac230")
+
     # ---- struc 一族（D8 / TC-109） ----
     #
     # NASM 把 struc/endstruc/istruc/at/iend 实现成 macros/standard.mac 里的
@@ -2887,14 +2934,14 @@ class TestNasmSyntax(TatumTestCase):
     # （退出码 0 且 0 字节），要与带操作数的未实现指令一样报 AS121。
 
     def test_unimplemented_nooperand_mnemonic_is_error(self):
-        """`ffreep`/`erets`/`xtest` 报 AS121，不再静默输出 0 字节。"""
-        for mnemonic in ("ffreep", "erets", "xtest"):
+        """`erets`/`xtest`/`rsm` 报 AS121，不再静默输出 0 字节。"""
+        for mnemonic in ("erets", "xtest", "rsm"):
             with self.subTest(mnemonic=mnemonic):
                 self.assert_fail(["bits 64", mnemonic], "AS121")
 
     def test_unimplemented_nooperand_diagnostic_has_position(self):
         """诊断带源位置（文件:行:列），满足 INV-06。"""
-        proc, _ = self._asm(["bits 64", "ffreep"])
+        proc, _ = self._asm(["bits 64", "erets"])
         self.assertEqual(proc.returncode, 1, proc.stderr)
         self.assertIn("AS121", proc.stderr)
         self.assertIn("t.asm:2:1", proc.stderr)
@@ -2912,8 +2959,8 @@ class TestNasmSyntax(TatumTestCase):
         self.assert_fail(["bits 64", "xabort 1"], "AS121")
 
     def test_unimplemented_mnemonic_rejected_in_tatum_too(self):
-        """隔离：默认方言本来就把 `ffreep` 当未知指令（AS121）。"""
-        self.assert_fail(["bits 64", "ffreep"], "AS121", self.TATUM)
+        """隔离：默认方言本来就把 `rsm` 当未知指令（AS121）。"""
+        self.assert_fail(["bits 64", "rsm"], "AS121", self.TATUM)
 
     # ---- 开关本身 ----
 

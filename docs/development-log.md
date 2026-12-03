@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.360
+version: 0.361
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -6939,3 +6939,18 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   矩阵 2040→2071（`tc277-*` 31 条：22 `same`、1 `diff`、8 `gap`）、
   Python 443→445；普查 `--only-missing` 492→473（383 same / 83 reject /
   1 diff / 6 no_accept）；Release/Debug 全量 CTest 各 287/287。
+
+## 2026-12-03：TC-282 普查残补齐（VEX blend/3DNow/x87/AVX512BMM）
+
+- 11 助记符 / 16 行：`vpblendd`（AVX2）、`vblendvps/pd`（VEX IS4）、
+  `vpblendvb`/`vpblendw`（xmm=AVX、ymm=AVX2 拆行）、`pfrcpv`/`pfrsqrtv`
+  （3DNow 后缀 `86/87`）、`ffreep`（裸写法 `DF C1` 与 `st`）、`salc`
+  （`FIXED.n64.D6`）、`vbmacor16x16x16`/`vbmacxor16x16x16`（EVEX map6，
+  256/512，W 区分 or/xor）。
+- 零新增编码种类、类型词与能力键。VBMAC 初版漏 `NDS` 导致 vvvv 为
+  保留值（`62 F6 7C` vs NASM `62 F6 74`），补 `NDS` 后逐字节相同。
+- `xref_access.dat` 补 9 条；`nasm_unimplemented.dat` 470→459。
+- 验证：生成表 1859→1870 助记符 / 4129→4145 形式；矩阵
+  2071→2086（`tc282-*` 15 条全 `same`）、Python 445→446；普查
+  `--only-missing` 473→462（383 same / 72 reject / 1 diff / 6 no_accept）；
+  Release/Debug 全量 CTest 各 287/287。

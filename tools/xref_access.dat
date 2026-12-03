@@ -333,8 +333,10 @@ pfpnacc              - r
 pfrcp                - r
 pfrcpit1             - r
 pfrcpit2             - r
+pfrcpv               - r
 pfrsqit1             - r
 pfrsqrt              - r
+pfrsqrtv             - r
 pfsub                - r
 pfsubr               - r
 phaddd               - r
@@ -1537,6 +1539,16 @@ vpinsrq              - - r -
 vphminposuw          - r
 movntps              w -
 movntpd              w -
+
+# TC-282：VEX blend 与 AVX512BMM。blend 的内存源在第三位，末位为
+# 立即数/寄存器；BMM 的第三操作数可访存。
+vpblendd             - - r -
+vblendvps            - - r -
+vblendvpd            - - r -
+vpblendvb            - - r -
+vpblendw             - - r -
+vbmacor16x16x16      - - r
+vbmacxor16x16x16     - - r
 
 # TC-278：UD0/UD1/UD2 的 reg,rm 形式本身未定义，不存在架构访存，
 # 只把内存操作数当地址记号（a）。

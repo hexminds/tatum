@@ -3,7 +3,7 @@
  * 生成物，勿手改。生成器：tools/gen_nasm_unimplemented.py
  * 数据源：NASM 3.02 x86/insns.dat 与 tools/insns.dat。
  * 已排除 NASM 的 Jcc/SETcc/SETccZU 条件占位模板（NASM 视为普通标识符）。
- * nasm_mnemonics=1993 tatum_mnemonics=1859 missing=470。
+ * nasm_mnemonics=1993 tatum_mnemonics=1870 missing=459。
  *
  * 全小写、按 strcmp 序排列；查询用大小写不敏感的二分查找
  * （见 src/lang_asm_symbol.c 的 nasm_reserved_mnemonic()）。
@@ -73,7 +73,6 @@ static const char *const lang_asm_reserved[] = {
     "eretu",
     "fdisi",
     "feni",
-    "ffreep",
     "fndisi",
     "fneni",
     "fsetpm",
@@ -101,8 +100,6 @@ static const char *const lang_asm_reserved[] = {
     "pcommit",
     "pconfig",
     "pdistib",
-    "pfrcpv",
-    "pfrsqrtv",
     "pmachriw",
     "pmagw",
     "pmulhriw",
@@ -128,7 +125,6 @@ static const char *const lang_asm_reserved[] = {
     "rsldt",
     "rsm",
     "rsts",
-    "salc",
     "smint",
     "smintold",
     "smsw",
@@ -143,10 +139,6 @@ static const char *const lang_asm_reserved[] = {
     "udw",
     "uiret",
     "vbcstnebf16ps",
-    "vblendvpd",
-    "vblendvps",
-    "vbmacor16x16x16",
-    "vbmacxor16x16x16",
     "vcmpeq_oqpd",
     "vcmpeq_oqps",
     "vcmpeq_oqsd",
@@ -397,9 +389,6 @@ static const char *const lang_asm_reserved[] = {
     "vmovntqq",
     "vmovqqa",
     "vmovqqu",
-    "vpblendd",
-    "vpblendvb",
-    "vpblendw",
     "vpclmulhqhqdq",
     "vpclmulhqlqdq",
     "vpclmullqhqdq",
