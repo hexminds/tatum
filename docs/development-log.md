@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.371
+version: 0.372
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-04
 source_of_truth: true
 ---
 
@@ -7136,3 +7136,5 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   单独重跑 Debug/Release 各 1/1 通过。
 - 文档：status 2.189→2.190、编年 0.370→0.371；交接见
   `.ai/sessions/SESSION-20261203-21.md`。
+
+80. **2026-12-04 终端回执首批 + 吞吐台账订正（SESSION-20261204-01，纯文档）**：用户在老 conhost 实测 A1/A3。A1「`0x1234` 字号大一圈」经抓 `theme_text` 字节流确认（`mov`=`ESC[1;94m`、`ax`=`ESC[36m`、`0x1234`=`ESC[35m`，无 bold）且用户补充「裸输同样命令也变大」，判定为控制台字体问题、与 tatum 无关。A3「中文 LX004 乱码」复现确认根因是 tatum 方言 `;` 为语句分隔符（注释用 `//`），`%c` 把 UTF-8 三字节打成乱码属误用下的显示噪音，非缺陷；`le_apply` 的 Del 走 `next_cp` 按码点边界删除本身正确，但本次未测到该判据。用户随后暂停测试，剩余 A2/A4/A5/B1–B4/C1/C2 待回执。另按用户「吞吐立项」选择核证发现前提已不成立：NFR-08 由 ADR-0066 于 2026-11-22 立起、TC-098 已落地，四档 4.4/6.6/3.1/12.4 → 11.3/21.4/8.5/123.1 MB/s，且 ADR-0066 §3 否决绝对数值门槛；status 第 69 行与 `design-disassembler.md` §8.3 末尾是 TC-087 时的历史表述，已订正为「判据已立、本节为历史基线、再往上先立新需求」。文档：status 2.190→2.191、`design-disassembler` 0.23→0.24、编年 0.371→0.372。
