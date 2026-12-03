@@ -6,7 +6,7 @@
 # 语句头，不再被当作无冒号标签静默吞掉（报 AS121）。
 # 已排除 NASM 的 Jcc/SETcc/SETccZU 条件占位模板（NASM 视其为普通标识符）。
 #
-# nasm_mnemonics=1993 tatum_mnemonics=1815 missing=512
+# nasm_mnemonics=1993 tatum_mnemonics=1838 missing=489
 
 bb0_reset
 bb1_reset
@@ -84,7 +84,6 @@ int03
 invlpg
 invlpga
 invpcid
-jmpabs
 lmsw
 loadall
 loadall286
@@ -144,26 +143,12 @@ stui
 svdc
 svldt
 svts
-t2rpntlvwz0rs
-t2rpntlvwz0rst1
-t2rpntlvwz1rs
-t2rpntlvwz1rst1
-tconjtcmmimfp16ps
-tconjtfp16
 testui
-ttcmmimfp16ps
-ttcmmrlfp16ps
-ttdpfp16ps
-ttmmultf32ps
 ud2a
 ud2b
 udb
 udw
 uiret
-v4fmaddps
-v4fmaddss
-v4fnmaddps
-v4fnmaddss
 vbcstnebf16ps
 vblendvpd
 vblendvps
@@ -353,12 +338,8 @@ vcmpunordpd
 vcmpunordps
 vcmpunordsd
 vcmpunordss
-vendscaleph
-vendscalesh
 verr
 verw
-vfcmaddcph
-vfcmaddcsh
 vfmadd123pd
 vfmadd123ps
 vfmadd123sd
@@ -371,8 +352,6 @@ vfmadd321pd
 vfmadd321ps
 vfmadd321sd
 vfmadd321ss
-vfmaddcph
-vfmaddcsh
 vfmaddsub123pd
 vfmaddsub123ps
 vfmaddsub312pd
@@ -430,8 +409,6 @@ vmovqqa
 vmovqqu
 vmrun
 vmsave
-vp4dpwssd
-vp4dpwssds
 vpblendd
 vpblendvb
 vpblendw

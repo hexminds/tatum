@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.123
+version: 0.124
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -2178,3 +2178,32 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   助记符 / 3912→**3992** 形式；保留表 587→**567**。
 - 验证：20 个助记符普查 `probe_one` 在 bits 16/32/64 全部 `same`；
   Release/Debug 全量 CTest 各 287/287；文档门禁见交接记录。
+
+## 2026-12-03：APX REX2 立即数与 FP16/4FMAPS/AMX 补口（TC-276 / ADR-0201）
+
+- 新增**第十三种编码种类** `kind=13`（`REX2.<opc>+io`），对应
+  `D5 00 <opc> <imm64>`：payload 恒 0（无寄存器、W=0），后跟 8 字节
+  小端绝对地址，只存在于 64 位模式；`jmpabs` 是首条用户。生成器新增
+  `ENC_REX2_IMM_RE`，要求恰有一个 `imm` 操作数；编码器新增
+  `emit_rex2_imm_form()`；kind 13 与 kind 12 同口径只在长模式可选。
+- 反汇编 `parse_rex2()` 识别 `payload==0 && opc==0xA1` 为 kind 13，
+  `BUCKET_CLASSES` 由 5 扩到 6，kind 13 独占 class 5；
+  `render_kind13()` 读 8 字节并输出 `jmpabs 0x…`。`D5 00` 的普通 REX2
+  字节只在操作码不是 `A1` 时保持原路径。
+- 同批补 26 行 / 23 助记符：FP16 复数加法（`vfmaddcph/csh`、
+  `vfcmaddcph/csh`，map6 `56/57`）、`vendscaleph/sh`（`0F3A 08/0A`）、
+  4FMAPS（`v4fmaddps/ss`、`v4fnmaddps/ss`，`9A/AA/9B/AB`）、
+  4VNNIW（`vp4dpwssd/s`，`52/53`）、AMX 转置/复数 10 条。
+  4FMAPS/4VNNIW 内存恒 `m128`，disp8 元组 `.T16`；FP16 复数打包形式
+  带 `ER`（`!lig && l != 2` 拒绝 128/256 的舍入）；AMX 复用 `B64` 与
+  既有 map5/`NDS3` 规格。
+- 能力键新增 `avx5124fmaps`、`avx5124vnniw`（父级 `avx512f`），
+  104→**106** 键；只追加在 `[isa]` 末尾。`xref_access.dat` 补 16 条。
+- 已知偏离：NASM 3.02 对 16 位广播（`m16bcst`）误用 4 字节 disp8
+  刻度（BUG-040），本仓按 SDM 的 Tuple1 Scalar 用 N=2；矩阵以
+  `tc276-vfcmaddcph-bcst-disp` 的 `diff` 标签锁定。
+- 测试：`test_lang_asm` **14395**、`test_lang_disasm` 11109→**11115**；
+  矩阵 2010→**2040**（`tc276-*` 30 条，29 条 NASM 通过、28 `same`、
+  1 `diff`、1 `nasm_err`）；`unit_tests.py` 439→**443**。生成表
+  1815→**1838** 助记符 / 4081→**4107** 形式；保留表 512→**489**。
+  Release/Debug 全量 CTest 各 287/287。

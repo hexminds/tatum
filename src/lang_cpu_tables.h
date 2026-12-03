@@ -171,6 +171,8 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 #define CPU_FEAT_RAOINT cpu_feat_bit(101)
 #define CPU_FEAT_AVX512BMM cpu_feat_bit(102)
 #define CPU_FEAT_APX cpu_feat_bit(103)
+#define CPU_FEAT_AVX5124FMAPS cpu_feat_bit(104)
+#define CPU_FEAT_AVX5124VNNIW cpu_feat_bit(105)
 
 typedef struct {
     const char *name;
@@ -377,6 +379,8 @@ static const CpuDef ISA_DEFS[] = {
     {"rao-int", {{0x000008000000003Full, 0x0000002000000000ull}}, 64},
     {"avx512bmm", {{0x0000088007FFFE3Full, 0x0000004000000000ull}}, 64},
     {"apx", {{0x0000080000001E7Full, 0x0000008000000000ull}}, 64},
+    {"avx5124fmaps", {{0x0000080007FFFE3Full, 0x0000010000000000ull}}, 64},
+    {"avx5124vnniw", {{0x0000080007FFFE3Full, 0x0000020000000000ull}}, 64},
 };
 
 typedef struct {
@@ -861,6 +865,8 @@ static const char *const CPU_FEAT_NAMES[] = {
     "RAO-INT",
     "AVX512BMM",
     "APX",
+    "AVX5124FMAPS",
+    "AVX5124VNNIW",
 };
 
 static const char *cpu_feat_single_name(unsigned bit) {

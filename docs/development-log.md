@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.358
+version: 0.359
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -6895,3 +6895,25 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   590→512 条；矩阵 1944→2010 条（`tc275-*` 66 条全 same）、Python 439 条。
 - 验证：逐行对拍 70/70、普查待测 515 条中本卡前缀 0 条 reject/diff、
   Release/Debug 全量 CTest 各 287/287；文档门禁全过。
+
+## 2026-12-03：TC-276 FP16/4FMAPS/4VNNIW/AMX 与 APX JMPABS（ADR-0201）
+
+- 26 行 / 23 助记符：FP16 复数加法（`vfmaddcph/csh`、`vfcmaddcph/csh`，
+  map6 `56/57`）、`vendscaleph/sh`（`0F3A 08/0A`）、4FMAPS
+  （`v4fmaddps/ss`、`v4fnmaddps/ss`，`9A/AA/9B/AB`）、4VNNIW
+  （`vp4dpwssd/s`，`52/53`）、AMX 转置/复数 10 条、`jmpabs`。
+- 新增第十三种编码种类 `kind=13`（`REX2.<opc>+io`）：`D5 00 A1 imm64`，
+  payload 恒 0（无寄存器、W=0），只存在于 64 位模式；生成器加
+  `ENC_REX2_IMM_RE`，编码器加 `emit_rex2_imm_form()`。
+- 反汇编识别 `payload==0 && opc==0xA1`，`BUCKET_CLASSES` 5→6，
+  `render_kind13()` 读 8 字节输出 `jmpabs 0x…`；`test_lang_disasm`
+  11109→11115 checks。
+- 4FMAPS/4VNNIW 内存恒 `m128`、元组 `.T16`；FP16 复数打包形式带 `ER`
+  （128/256 的舍入由既有规则拒绝）；AMX 复用 `B64`/map5/`NDS3`。
+- 能力键 `avx5124fmaps`、`avx5124vnniw`（父 `avx512f`），104→106；
+  `xref_access.dat` 补 16 条；`syntax-v0.1.md` 1.84→1.85。
+- 已知偏离：NASM 3.02 的 16 位广播 disp8 刻度缺陷（BUG-040），
+  本仓按 SDM 用 N=2，矩阵以 `diff` 标签锁定。
+- 验证：生成表 1815→1838 助记符 / 4081→4107 形式；保留表 512→489；
+  矩阵 2010→2040（`tc276-*` 30 条）、Python 439→443；普查中本卡
+  23 个助记符全部 `same`；Release/Debug 全量 CTest 各 287/287。

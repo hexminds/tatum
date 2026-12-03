@@ -1687,7 +1687,6 @@ xgetbv  void FIXED.0F01D0 xsave
 xsetbv  void FIXED.0F01D1 xsave
 rdpkru  void FIXED.0F01EE pku
 wrpkru  void FIXED.0F01EF pku
-
 # ---------------- x87 固定形式（无操作数） ----------------
 
 f2xm1     void FIXED.D9F0 -
@@ -2732,6 +2731,8 @@ call        ptrfar            FAR.9A                   i8086
 call        gpr32             GPR.N64.NONE:FF/2        i386
 call        m32               GPR.N64.NONE:FF/2        i386
 call        rm64              GPR.R2OK.D64.NONE:FF/2   -
+# TC-276 / ADR-0201：APX JMPABS 的 REX2 立即数形式（kind 13）。
+jmpabs      imm               REX2.A1+io                apx
 # 远指针装载：`les`/`lds` 的源是 m16:16（16 位目的）或 m16:32（32 位目的），
 # `far` 可省略（与 NASM 一致）。
 # gprW 覆盖 16 与 32 位目的寄存器（`bits 32` 的 `les eax, [eax]` = `C4 00`、
@@ -4177,6 +4178,23 @@ vfcmulcph   vzx,vzx,vzx/mvzx EVEX.NDS.F2.M6:D6/r.TFV             avx512fp16
 vfcmulcph   vzx,vzx,m32bcst  EVEX.NDS.F2.M6:D6/r.T4              avx512fp16
 vfmulcph    vzx,vzx,vzx/mvzx EVEX.NDS.F3.M6:D6/r.TFV             avx512fp16
 vfmulcph    vzx,vzx,m32bcst  EVEX.NDS.F3.M6:D6/r.T4              avx512fp16
+# TC-276 / ADR-0201：FP16 复数加法（map6）与指数缩放（0F3A）。
+vfmaddcph    vzx,vzx,vzx/mvzx EVEX.NDS.ER.F3.M6:56/r.TFV     avx512fp16
+vfmaddcph    vzx,vzx,m32bcst  EVEX.NDS.F3.M6:56/r.T4          avx512fp16
+vfmaddcsh    xmm,xmm,xmm/m32  EVEX.NDS.LIG.ER.F3.M6:57/r.T4   avx512fp16
+vfcmaddcph   vzx,vzx,vzx/mvzx EVEX.NDS.ER.F2.M6:56/r.TFV     avx512fp16
+vfcmaddcph   vzx,vzx,m32bcst  EVEX.NDS.F2.M6:56/r.T4          avx512fp16
+vfcmaddcsh   xmm,xmm,xmm/m32  EVEX.NDS.LIG.ER.F2.M6:57/r.T4   avx512fp16
+vendscaleph  vzx,vzx/mvzx,imm8 EVEX.NP.0F3A:08/r+ib.TFV       avx512fp16
+vendscaleph  vzx,m16bcst,imm8  EVEX.NP.0F3A:08/r+ib.T2        avx512fp16
+vendscalesh  xmm,xmm,xmm/m16,imm8 EVEX.NDS.LIG.NP.0F3A:0A/r+ib.T2 avx512fp16
+# TC-276 / ADR-0201：AVX512-4FMAPS / 4VNNIW；内存恒 m128，disp8 元组 T16。
+v4fmaddps    zmm,zmm,m128 EVEX.NDS.L2.F2.0F38:9A/r.T16   avx5124fmaps
+v4fnmaddps   zmm,zmm,m128 EVEX.NDS.L2.F2.0F38:AA/r.T16   avx5124fmaps
+v4fmaddss    xmm,xmm,m128 EVEX.NDS.LIG.F2.0F38:9B/r.T16  avx5124fmaps
+v4fnmaddss   xmm,xmm,m128 EVEX.NDS.LIG.F2.0F38:AB/r.T16  avx5124fmaps
+vp4dpwssd    zmm,zmm,m128 EVEX.NDS.L2.F2.0F38:52/r.T16   avx5124vnniw
+vp4dpwssds   zmm,zmm,m128 EVEX.NDS.L2.F2.0F38:53/r.T16   avx5124vnniw
 
 # ---------------- TC-198 / ADR-0141: HINT_NOP ----------------
 hint_nop21   r16/m16          SSE.66.0F:1A/5    -
@@ -4601,12 +4619,24 @@ t2rpntlvwz0      tmm,m512sib       VEX.B64.L0.NP.0F38:6E/r     amx-transpose
 t2rpntlvwz0t1    tmm,m512sib       VEX.B64.L0.NP.0F38:6F/r     amx-transpose
 t2rpntlvwz1      tmm,m512sib       VEX.B64.L0.66.0F38:6E/r     amx-transpose
 t2rpntlvwz1t1    tmm,m512sib       VEX.B64.L0.66.0F38:6F/r     amx-transpose
+# TC-276 / ADR-0201：AMX 转置的 RS 形式（map5，强制 SIB）。
+t2rpntlvwz0rs    tmm,m512sib       VEX.B64.L0.NP.M5:F8/r       amx-transpose
+t2rpntlvwz0rst1  tmm,m512sib       VEX.B64.L0.NP.M5:F9/r       amx-transpose
+t2rpntlvwz1rs    tmm,m512sib       VEX.B64.L0.66.M5:F8/r       amx-transpose
+t2rpntlvwz1rst1  tmm,m512sib       VEX.B64.L0.66.M5:F9/r       amx-transpose
 tileloaddrs      tmm,m512sib       VEX.B64.L0.F2.0F38:4A/r     amx-movrs
 tileloaddrst1    tmm,m512sib       VEX.B64.L0.66.0F38:4A/r     amx-movrs
 # AMX-COMPLEX / AMX-TF32（ADR-0160）：3 操作数 NDS3，全部只限长模式。
 tcmmimfp16ps     tmm,tmm,tmm       VEX.B64.NDS3.L0.66.0F38:6C/r  amx-complex
 tcmmrlfp16ps     tmm,tmm,tmm       VEX.B64.NDS3.L0.NP.0F38:6C/r  amx-complex
 tmmultf32ps      tmm,tmm,tmm       VEX.B64.NDS3.L0.66.0F38:48/r  amx-tf32
+# TC-276 / ADR-0201：AMX 转置/复数的其余 6 条。
+tconjtfp16          tmm,tmm      VEX.B64.L0.66.0F38:6B/r      amx-transpose
+tconjtcmmimfp16ps   tmm,tmm,tmm  VEX.B64.NDS3.L0.NP.0F38:6B/r amx-transpose
+ttcmmimfp16ps       tmm,tmm,tmm  VEX.B64.NDS3.L0.F2.0F38:6B/r amx-transpose
+ttcmmrlfp16ps       tmm,tmm,tmm  VEX.B64.NDS3.L0.F3.0F38:6B/r amx-transpose
+ttdpfp16ps          tmm,tmm,tmm  VEX.B64.NDS3.L0.F2.0F38:6C/r amx-transpose
+ttmmultf32ps        tmm,tmm,tmm  VEX.B64.NDS3.L0.NP.0F38:48/r amx-transpose
 # AMX-AVX512（ADR-0161）：zmm 在 ModRM.reg、tmm 在 ModRM.rm；
 # reg32 形式的 GPR 在 EVEX.vvvv，imm8 形式的 vvvv 保留。
 tcvtrowd2ps      zmm,tmm,r32      EVEX.B64.NDS3.NM.F3.0F38:4A/r  amx-avx512

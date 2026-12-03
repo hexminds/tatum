@@ -161,6 +161,10 @@ avx512bmm      AVX512BMM      avx512f,avx512vl ortho 64
 # TC-230 / ADR-0170：APX 栈操作族（EVEX map4 与 REX2）统一门控；现有型号
 # 无逐项实装证据，不挂任何型号。追加在 [isa] 末尾以免重排既有掩码。
 apx            APX            x86-64         ortho 64
+# TC-276 / ADR-0201：AVX512-4FMAPS / 4VNNIW 是独立 CPUID 位，父级 avx512f；
+# 现有型号无逐项实装证据，不挂型号。追加在 [isa] 末尾以免重排既有掩码。
+avx5124fmaps   AVX5124FMAPS   avx512f      ortho 64
+avx5124vnniw   AVX5124VNNIW   avx512f      ortho 64
 [cpu]
 # name          alias            vendor   year  bits  data  addr  isa
 8086            -                intel    1978  16    16    20    i8086

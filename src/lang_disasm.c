@@ -242,7 +242,10 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
             /* 3DNow! 的 (map=1, opc=0F) 与传统 `0F 0F` 字节重叠，靠 class
              * 分开（kind_class 已把 kind=10 归到 3）。 */
             int cls;
-            if (t.rex2 && t.rex2_kind12) {
+            if (t.rex2 && t.rex2_kind13) {
+                /* jmpabs 的 D5 00 A1 与普通 REX2 同前缀，单开 class 5。 */
+                cls = 5;
+            } else if (t.rex2 && t.rex2_kind12) {
                 /* pushp/popp 的 50/58 与传统 push/pop 重叠，靠 class 分开。 */
                 cls = 4;
             } else if (t.rex2) {
@@ -270,7 +273,8 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
                 /* 通用 REX2 只允许 R2OK 传统形式参与；kind 12 走独立形状
                  * （ADR-0177 D6）。否则 `D5 00 50`（REX2 push rax）会被
                  * 传统 push 形式误认并渲染成无法重编的文本。 */
-                if (t.rex2 && !t.rex2_kind12 && f->kind != 12 && !f->r2ok) {
+                if (t.rex2 && !t.rex2_kind12 && !t.rex2_kind13 &&
+                    f->kind != 12 && f->kind != 13 && !f->r2ok) {
                     continue;
                 }
                 /* 等价剪枝（TC-088）：一旦已经有 rank=1 的胜者，后续 rank=1

@@ -2575,6 +2575,80 @@ class TestNasmSyntax(TatumTestCase):
         self.assert_hex(["bits 32", "vpcmpistrm xmm0, [eax], 2"],
                         "c4e379620002")
 
+    # ---- TC-276 / ADR-0201：FP16 复数/4FMAPS/4VNNIW/AMX 转置与 jmpabs ----
+
+    def test_fp16_complex_and_scale(self):
+        """FP16 复数加法与指数缩放；字节取自 NASM 3.02 实测。"""
+        self.assert_hex(["bits 64", "vfmaddcph xmm0, xmm1, xmm2"],
+                        "62f6760856c2")
+        self.assert_hex(["bits 64", "vfmaddcph zmm0{k1}, zmm1, zmm2"],
+                        "62f6764956c2")
+        self.assert_hex(["bits 64", "vfmaddcsh xmm0, xmm1, xmm2"],
+                        "62f6760857c2")
+        self.assert_hex(["bits 64", "vfcmaddcph xmm0, xmm1, xmm2"],
+                        "62f6770856c2")
+        self.assert_hex(["bits 64", "vfcmaddcph zmm0, zmm1, zmm2, {rn-sae}"],
+                        "62f6771856c2")
+        self.assert_hex(["bits 64", "vfcmaddcsh xmm0, xmm1, xmm2"],
+                        "62f6770857c2")
+        self.assert_hex(["bits 64", "vendscaleph xmm0, xmm1, 1"],
+                        "62f37c0808c101")
+        self.assert_hex(["bits 64", "vendscaleph zmm0{k1}, zmm1, 3"],
+                        "62f37c4908c103")
+        self.assert_hex(["bits 64", "vendscalesh xmm0, xmm1, xmm2, 1"],
+                        "62f374080ac201")
+
+    def test_4fmaps_4vnniw(self):
+        """4FMAPS/4VNNIW：内存恒 m128，disp8 元组为 T16。"""
+        self.assert_hex(["bits 64", "v4fmaddps zmm0{k1}, zmm1, [rax]"],
+                        "62f277499a00")
+        self.assert_hex(["bits 64", "v4fmaddps zmm4{k1}, zmm8, [rax+0x40]"],
+                        "62f23f499a6004")
+        self.assert_hex(["bits 64", "v4fmaddss xmm0, xmm1, [rax]"],
+                        "62f277089b00")
+        self.assert_hex(["bits 64", "v4fnmaddps zmm0{k1}, zmm1, [rax]"],
+                        "62f27749aa00")
+        self.assert_hex(["bits 64", "v4fnmaddss xmm0, xmm1, [rax]"],
+                        "62f27708ab00")
+        self.assert_hex(["bits 64", "vp4dpwssd zmm0{k1}, zmm1, [rax]"],
+                        "62f277495200")
+        self.assert_hex(["bits 64", "vp4dpwssds zmm0{k1}, zmm1, [rax]"],
+                        "62f277495300")
+
+    def test_amx_transpose_complex_rest(self):
+        """AMX 转置/复数的剩余 10 条；RS 形式强制 SIB。"""
+        self.assert_hex(["bits 64", "t2rpntlvwz0rs tmm0, [rax]"],
+                        "c4e578f80420")
+        self.assert_hex(["bits 64", "t2rpntlvwz0rst1 tmm0, [rax]"],
+                        "c4e578f90420")
+        self.assert_hex(["bits 64", "t2rpntlvwz1rs tmm0, [rax]"],
+                        "c4e579f80420")
+        self.assert_hex(["bits 64", "t2rpntlvwz1rst1 tmm0, [rax]"],
+                        "c4e579f90420")
+        self.assert_hex(["bits 64", "tconjtfp16 tmm0, tmm1"],
+                        "c4e2796bc1")
+        self.assert_hex(["bits 64", "tconjtcmmimfp16ps tmm0, tmm1, tmm2"],
+                        "c4e2686bc1")
+        self.assert_hex(["bits 64", "ttcmmimfp16ps tmm0, tmm1, tmm2"],
+                        "c4e26b6bc1")
+        self.assert_hex(["bits 64", "ttcmmrlfp16ps tmm0, tmm1, tmm2"],
+                        "c4e26a6bc1")
+        self.assert_hex(["bits 64", "ttdpfp16ps tmm0, tmm1, tmm2"],
+                        "c4e26b6cc1")
+        self.assert_hex(["bits 64", "ttmmultf32ps tmm0, tmm1, tmm2"],
+                        "c4e26848c1")
+
+    def test_jmpabs_rex2_imm(self):
+        """APX JMPABS：REX2 payload 0 + 操作码 A1 + imm64，仅长模式。"""
+        self.assert_hex(["bits 64", "jmpabs 0x123456789"],
+                        "d500a18967452301000000")
+        self.assert_hex(["bits 64", "jmpabs 1"],
+                        "d500a10100000000000000")
+        self.assert_fail(["bits 32", "jmpabs 1"], "AS234")
+        self.assert_fail(
+            ["bits 64", "cpu avx512f", "v4fmaddps zmm0, zmm1, [rax]"],
+            "AS083")
+
     # ---- TC-278：FMA 置换别名与杂项别名 ----
     #
     # 123/312/321 是纯改名（NASM 实测：123→213、312→132、321→231），

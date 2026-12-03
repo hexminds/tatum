@@ -101,6 +101,7 @@ static int kind_class(unsigned kind) {
     case 10: return 3;
     case 11: return 1;
     case 12: return 4;
+    case 13: return 5;
     default: return 0;
     }
 }
@@ -808,6 +809,9 @@ bool parse_rex2(Ctx *c) {
     c->rex2_kind12 = (payload & 0x08) != 0 &&
                      (payload & ~(0x08 | 0x01 | 0x10)) == 0 &&
                      ((opc & 0xF8) == 0x50 || (opc & 0xF8) == 0x58);
+    /* kind 13（ADR-0201）：payload 为 0（无寄存器、W=0）且操作码 A1，
+     * 后面固定跟 8 字节绝对地址。只用于 `jmpabs`。 */
+    c->rex2_kind13 = payload == 0x00 && opc == 0xA1;
     c->map = (payload & 0x80) ? 1 : 0;
     c->opc = c->rex2_kind12 ? (opc & 0xF8) : opc;
     /* 合成 REX：W/R3/X3/B3 与 REX 的低 4 位一一对应；R4/B4 放进

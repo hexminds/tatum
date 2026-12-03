@@ -561,6 +561,11 @@ ENC_3DNOW_RE = re.compile(r"^3DNOW\.([0-9A-Fa-f]{2})/r$")
 # 低 3 位在发射期填寄存器号。kind=12，不复用 FIXED（后者只能发固定字节）。
 ENC_REX2_RE = re.compile(r"^REX2\.([0-9A-Fa-f]{2})/r$")
 
+# APX REX2 立即数形式（ADR-0201）：`D5 00 <opc> <imm64>`，payload 恒 0
+# （无寄存器、W=0），只用于 `jmpabs`。kind=13，不复用 kind 12（后者必须
+# 有 r64 操作数）。
+ENC_REX2_IMM_RE = re.compile(r"^REX2\.([0-9A-Fa-f]{2})\+io$")
+
 # 通用寄存器形式：GPR.[D64.|D16.][N66.][B16.|B64.]<映射>:<操作码>
 #                    (/r|/N|/n|/o|/s|/f)[+立即数]。
 #   /r  ModRM.reg = 第一操作数，rm = 最后一个非立即数操作数；
@@ -1433,6 +1438,18 @@ def parse() -> list[Form]:
                                         w = 0
                                         l = L_AUTO
                                 if not m:
+                                    m = ENC_REX2_IMM_RE.match(enc)
+                                    if m:
+                                        kind = 13
+                                        opc = int(m.group(1), 16)
+                                        flags = []
+                                        pp = map_ = 0
+                                        store = nomodrm = ib = False
+                                        ext = 0xFF
+                                        w = 0
+                                        l = L_AUTO
+                                        imm = IMM_CODES["io"]
+                                if not m:
                                     m = ENC_GPR_RE.match(enc)
                                     if not m:
                                         fail(lineno,
@@ -1640,6 +1657,11 @@ def parse() -> list[Form]:
             # REX2：单 r64 操作数；批次二只做 R0–R15（ADR-0171 D1）。
             if len(ops) != 1 or ops[0] != "r64":
                 fail(lineno, "REX2 forms need exactly one 'r64' operand")
+        elif kind == 13:
+            # REX2 立即数：单个 imm 操作数，固定 8 字节（ADR-0201）。
+            if len(ops) != 1 or ops[0] != "imm":
+                fail(lineno, "REX2 immediate forms need exactly one 'imm' "
+                     "operand")
         elif nomodrm:
             if ops:
                 fail(lineno, "/n forms must not declare operands")

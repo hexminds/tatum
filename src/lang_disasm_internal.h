@@ -45,9 +45,10 @@ typedef struct {
 } RegRef;
 
 
-/* class 0 传统、1 VEX/XOP、2 EVEX、3 3DNow!、4 APX REX2（ADR-0171）。
- * REX2 的 50/58 与传统 push/pop 同操作码，必须单开一类，不能靠 map 区分。 */
-#define BUCKET_CLASSES 5
+/* class 0 传统、1 VEX/XOP、2 EVEX、3 3DNow!、4 APX REX2（ADR-0171）、
+ * 5 APX REX2 立即数（ADR-0201）。REX2 的 50/58 与传统 push/pop 同操作码，
+ * `D5 00 A1` 又与普通 REX2 同前缀，必须各开一类。 */
+#define BUCKET_CLASSES 6
 
 /* map 0..10：合法值是 1/2/3（0F/0F38/0F3A）、5/6（MAP5/MAP6，ADR-0133）
  * 与 8/9/10（XOP，ADR-0153），4 与 7 保留；桶按 map 直接索引，故上限取 11。 */
@@ -112,6 +113,7 @@ typedef struct {
     int                  rex2_payload; /* 通用 REX2 payload（ADR-0177） */
     int                  rex2_reg;     /* 由 payload.B4/B3 与操作码低 3 位还原 */
     bool                 rex2_kind12;  /* payload 形状属于 pushp/popp（kind 12） */
+    bool                 rex2_kind13;  /* payload=0 且操作码 A1，属于 jmpabs（kind 13） */
     int                  evex_aaa; /* EVEX.aaa：0 = 无掩码，否则 kN */
     bool                 evex_z;   /* EVEX.z：零合并 */
     bool                 evex_b;   /* EVEX.b：广播或舍入/SAE */

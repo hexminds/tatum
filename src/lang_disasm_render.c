@@ -1596,6 +1596,22 @@ static bool render_kind12(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
 }
 
 
+/* APX REX2 立即数（kind 13，ADR-0201）：`D5 00 A1 <imm64>`，无 ModRM。 */
+static bool render_kind13(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
+    if (!c->rex2 || !c->rex2_kind13 || c->bits != 64 || c->opc != f->opc) {
+        return false;
+    }
+    uint64_t v;
+    if (!rd_le(c, 8, &v)) {
+        return false;
+    }
+    out_str(o, d->mn);
+    out_str(o, " ");
+    out_fmt(o, "0x%" PRIx64, v);
+    return true;
+}
+
+
 /* 命中后的渲染分派。 */
 bool render_form(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     switch (f->kind) {
@@ -1612,6 +1628,7 @@ bool render_form(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     case 10: return render_kind10(c, f, d, o);
     case 11: return render_kind0(c, f, d, o);
     case 12: return render_kind12(c, f, d, o);
+    case 13: return render_kind13(c, f, d, o);
     default: return false;
     }
 }

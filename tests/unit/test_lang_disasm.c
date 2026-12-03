@@ -1546,6 +1546,9 @@ static const DecCase DEC_CASES[] = {
         {64, "D5 08 83 C1 7F", "{rex2} add rcx, 0x7f", false},
         {64, "D5 08 81 C1 80 00 00 00", "{rex2} add rcx, 0x80", false},
         {64, "D5 00 00 EC", "{rex2} add spl, bpl", false},
+    /* TC-276 / ADR-0201：APX JMPABS 的 REX2 立即数（payload 0 + A1 + imm64）。 */
+        {64, "D5 00 A1 89 67 45 23 01 00 00 00",
+         "jmpabs 0x123456789", false},
     /* TC-240 / ADR-0178：arith 其余成员的 EVEX 解码（前四条带 `{nf}`）。 */
         {64, "62 F4 FC 08 0B C3", "{evex} or rax, rbx", false},
         {64, "62 F4 FC 08 23 C3", "{evex} and rax, rbx", false},

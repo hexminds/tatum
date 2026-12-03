@@ -1405,6 +1405,29 @@ static bool emit_rex2_form(SBuf *b, const InsnForm *f,
     return true;
 }
 
+
+/* APX REX2 立即数（kind 13，ADR-0201）：`D5 00 <opc> <imm64>`。payload
+ * 恒 0（无寄存器、W=0），只用于 `jmpabs`；只存在于 64 位模式。 */
+static bool emit_rex2_imm_form(Asm *a, SBuf *b, const InsnForm *f,
+                               const InsnDef *d, OperandList *ol) {
+    if (a->bits != 64 || ol->n != 1 || ol->ops[0].kind != OP_IMM) {
+        return false;
+    }
+    int64_t v;
+    if (!eval_maybe_symbol(a, ol->ops[0].imm, &v, REF_ACC_ADDR)) {
+        return false;
+    }
+    if (!check_value(a, v, 64, false, ol->ops[0].line, ol->ops[0].col,
+                     d->mn)) {
+        return false;
+    }
+    put8(b, 0xD5);
+    put8(b, 0x00);
+    put8(b, (unsigned)f->opc);
+    put_le(b, (uint64_t)v, 8);
+    return true;
+}
+
 static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
                            OperandList *ol, int vw, int gw, SBuf *b, int line,
                            int col) {
@@ -1539,6 +1562,9 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     }
     if (f->kind == 12) {
         return emit_rex2_form(b, f, ol);
+    }
+    if (f->kind == 13) {
+        return emit_rex2_imm_form(a, b, f, d, ol);
     }
     if (f->kind == 2) {
         /* FIXED：忽略操作数（如 ax），按序发射固定字节。
@@ -2510,8 +2536,10 @@ static bool enc_insn_db(Asm *a, const InsnDef *d, OperandList *ol, SBuf *b,
              * 必然 #UD 的字节（TC-048 实测，连既有 AVX-512 行同病）。
              * VEX（kind 2/7）在 32 位模式合法，不受影响。 */
             (f->kind == 6 && a->bits != 64) ||
-            /* REX2（kind 12）只在长模式成立：bits 16/32 下的 D5 不是前缀。 */
-            (f->kind == 12 && a->bits != 64)) {
+            /* REX2（kind 12）只在长模式成立：bits 16/32 下的 D5 不是前缀。
+             * kind 13 是 REX2 立即数（`jmpabs`），同样只在长模式成立。 */
+            (f->kind == 12 && a->bits != 64) ||
+            (f->kind == 13 && a->bits != 64)) {
             mode_skip = true;
             continue;
         }

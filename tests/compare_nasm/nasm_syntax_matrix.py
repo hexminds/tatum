@@ -2333,10 +2333,49 @@ CASES = [
     ('tc275-vpcmpistrm', 'bits 64\nvpcmpistrm xmm1, xmm2, 1\n'),
     ('tc275-vpcmpestrm-32', 'bits 32\nvpcmpestrm xmm0, xmm1, 2\n'),
     ('tc275-vpcmpistri-32', 'bits 32\nvpcmpistri xmm0, [eax], 3\n'),
+    # ---- TC-276：FP16 复数/4FMAPS/4VNNIW/AMX 转置与 APX jmpabs ----
+    ('tc276-vfmaddcph-x', 'bits 64\nvfmaddcph xmm0, xmm1, xmm2\n'),
+    ('tc276-vfmaddcph-z-bcst', 'bits 64\nvfmaddcph zmm0{k1}, zmm1, [rax]{1to16}\n'),
+    ('tc276-vfmaddcsh', 'bits 64\nvfmaddcsh xmm0, xmm1, xmm2\n'),
+    ('tc276-vfcmaddcph-x', 'bits 64\nvfcmaddcph xmm0, xmm1, xmm2\n'),
+    ('tc276-vfcmaddcph-z-er', 'bits 64\nvfcmaddcph zmm0, zmm1, zmm2, {rn-sae}\n'),
+    ('tc276-vfcmaddcsh', 'bits 64\nvfcmaddcsh xmm0, xmm1, xmm2\n'),
+    # BUG-040：NASM 3.02 对 16 位广播误用 4 字节 disp8 刻度；tatum 按
+    # SDM 的 Tuple1 Scalar 用 N=2。零位移不受影响，非零位移登记为 diff。
+    ('tc276-vfcmaddcph-bcst-disp',
+     'bits 64\nvendscaleph xmm0, [rax+0x20]{1to8}, 1\n'),
+    ('tc276-vendscaleph-x', 'bits 64\nvendscaleph xmm0, xmm1, 1\n'),
+    ('tc276-vendscaleph-z', 'bits 64\nvendscaleph zmm0{k1}, zmm1, 3\n'),
+    ('tc276-vendscalesh', 'bits 64\nvendscalesh xmm0, xmm1, xmm2, 1\n'),
+    ('tc276-v4fmaddps', 'bits 64\nv4fmaddps zmm0{k1}, zmm1, [rax]\n'),
+    ('tc276-v4fmaddps-disp', 'bits 64\nv4fmaddps zmm4{k1}, zmm8, [rax+0x40]\n'),
+    ('tc276-v4fmaddss', 'bits 64\nv4fmaddss xmm0, xmm1, [rax]\n'),
+    ('tc276-v4fnmaddps', 'bits 64\nv4fnmaddps zmm0{k1}, zmm1, [rax]\n'),
+    ('tc276-v4fnmaddss', 'bits 64\nv4fnmaddss xmm0, xmm1, [rax]\n'),
+    ('tc276-vp4dpwssd', 'bits 64\nvp4dpwssd zmm0{k1}, zmm1, [rax]\n'),
+    ('tc276-vp4dpwssds', 'bits 64\nvp4dpwssds zmm0{k1}, zmm1, [rax]\n'),
+    ('tc276-t2rpntlvwz0rs', 'bits 64\nt2rpntlvwz0rs tmm0, [rax]\n'),
+    ('tc276-t2rpntlvwz0rst1', 'bits 64\nt2rpntlvwz0rst1 tmm0, [rax]\n'),
+    ('tc276-t2rpntlvwz1rs', 'bits 64\nt2rpntlvwz1rs tmm0, [rax]\n'),
+    ('tc276-t2rpntlvwz1rst1', 'bits 64\nt2rpntlvwz1rst1 tmm0, [rax]\n'),
+    ('tc276-tconjtfp16', 'bits 64\ntconjtfp16 tmm0, tmm1\n'),
+    ('tc276-tconjtcmmimfp16ps', 'bits 64\ntconjtcmmimfp16ps tmm0, tmm1, tmm2\n'),
+    ('tc276-ttcmmimfp16ps', 'bits 64\nttcmmimfp16ps tmm0, tmm1, tmm2\n'),
+    ('tc276-ttcmmrlfp16ps', 'bits 64\nttcmmrlfp16ps tmm0, tmm1, tmm2\n'),
+    ('tc276-ttdpfp16ps', 'bits 64\nttdpfp16ps tmm0, tmm1, tmm2\n'),
+    ('tc276-ttmmultf32ps', 'bits 64\nttmmultf32ps tmm0, tmm1, tmm2\n'),
+    ('tc276-jmpabs', 'bits 64\njmpabs 0x123456789\n'),
+    ('tc276-jmpabs-small', 'bits 64\njmpabs 1\n'),
+    ('tc276-jmpabs-32', 'bits 32\njmpabs 1\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
 EXPECT = {
+    # TC-276 / ADR-0201：`jmpabs` 只存在于 64 位；16 位广播的非零位移
+    # 是 NASM 3.02 的已知缺陷（BUG-040），tatum 按 SDM 元组编码。
+    'tc276-jmpabs-32': 'nasm_err',
+    'tc276-vfcmaddcph-bcst-disp':
+        'diff:BUG-040（NASM 3.02 的 16 位广播误用 4 字节 disp8 刻度）',
     'colon-equals': 'nasm_err',
     # TC-234 / BUG-049：APX map4 的 EVEX.aaa 低两位必须为 0、bit2 是 NF 而非
     # 掩码，NASM 与 tatum 都拒 {k}/{z}。

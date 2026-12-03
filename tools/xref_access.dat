@@ -1602,3 +1602,19 @@ vpcmpestrm           - r -
 vpcmpestri           - r -
 vpcmpistrm           - r -
 vpcmpistri           - r -
+vfmaddcph            - - r
+vfmaddcsh            - - r
+vfcmaddcph           - - r
+vfcmaddcsh           - - r
+vendscaleph          - r -
+vendscalesh          - - r -
+v4fmaddps            - - r
+v4fmaddss            - - r
+v4fnmaddps           - - r
+v4fnmaddss           - - r
+vp4dpwssd            - - r
+vp4dpwssds           - - r
+t2rpntlvwz0rs        w r
+t2rpntlvwz0rst1      w r
+t2rpntlvwz1rs        w r
+t2rpntlvwz1rst1      w r
