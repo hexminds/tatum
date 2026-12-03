@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.364
+version: 0.365
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -7008,3 +7008,25 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   增 `vcmpph:3` 并改 `vfrcz*:2`；矩阵 2095→2125（`tc28[567]-*`
   30 条全 `same`）、Python 447→450；形式级审计 same 10575→10683、
   reject 265→187、diff 50→20；Release/Debug 全量 CTest 各 287/287。
+
+## 2026-12-03：TC-288 剩余 reject 收口
+
+- XOP 长形式 `vphaddbd/bq/bw/dq/ubd/ubq/ubw/udq/uwd/uwq/wd/wq`、
+  `vphsubbw/dq/wd` 补 15 行省略源单操作数形式。
+- `vdpps ymm`、`vmovntdqa ymm/zmm`、`vinsertf32x4/i32x4 ymm`、
+  `vextractf32x4/i32x4 ymm` 补 VEX/EVEX 256 位形式。
+- 标量 `vmovss/sd/sh`：三操作数 NDS 行标 `NOOPT`，新增两操作数
+  `NDD` 寄存器行；2 操作数内存不再被省略源展开遮挡。
+- `vcmpsh` 省略源、`vrcpsh/vrsqrtsh` 三操作数、`pextrw m16` 存储
+  形式补齐。
+- SSE 形式的 `N64` 旗标（生成器 `FLAGS` + 传统前缀正则）与
+  `invept/invvpid/vmread/vmwrite` 的 32 位行；C 匹配层沿用既有
+  `f->n64`。
+- 验证：生成表 4190→4225 形式（助记符 1870 不变）；矩阵
+  2125→2143（`tc288-*` 18 条全 `same`）、Python 450→451；
+  形式审计 same 10683→10753、reject 187→117；Release/Debug
+  全量 CTest 各 287/287。
+- 剩余 117 条 reject 全部分类（审计 §11）：NASM 宽松 64、固定
+  寄存器/隐式 `xmm0` 非目标 24、APX/AMX/VEX map7 后续卡 29。
+- 新发现 NASM 3.02 缺陷：`vmaxsh` 两操作数省略源写成 `57`
+  （iced 解码 `(bad)`），记入 `.ai/nasm-bugs.md` BUG-053。

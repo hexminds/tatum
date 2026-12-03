@@ -1683,6 +1683,28 @@ CASES = [
     ('tc287-vldmxcsr-dword', 'bits 64\nvldmxcsr dword [rax]\n'),
     ('tc287-vstmxcsr-dword', 'bits 64\nvstmxcsr dword [rax]\n'),
 
+    # TC-288：审计剩余 reject 的真实缺口。
+    ('tc288-vphaddbw-opt', 'bits 64\nvphaddbw xmm0\n'),
+    ('tc288-vphsubdq-opt', 'bits 64\nvphsubdq xmm14\n'),
+    ('tc288-vdpps-y', 'bits 64\nvdpps ymm0, ymm1, ymm2, 3\n'),
+    ('tc288-vmovntdqa-y', 'bits 64\nvmovntdqa ymm0, [rax]\n'),
+    ('tc288-vmovntdqa-z', 'bits 64\nvmovntdqa zmm0, [rax]\n'),
+    ('tc288-vinsertf32x4-y',
+     'bits 64\nvinsertf32x4 ymm0, ymm1, xmm2, 3\n'),
+    ('tc288-vextracti32x4-y',
+     'bits 64\nvextracti32x4 [rax], ymm1, 3\n'),
+    ('tc288-vmovss-mem', 'bits 64\nvmovss xmm1, dword [rax]\n'),
+    ('tc288-vmovsd-mem', 'bits 64\nvmovsd xmm1, qword [rax]\n'),
+    ('tc288-vmovsh-mem', 'bits 64\nvmovsh xmm1, word [rax]\n'),
+    ('tc288-vcmpsh-opt', 'bits 64\nvcmpsh k1, [rax], 1\n'),
+    ('tc288-vrcpsh-3', 'bits 64\nvrcpsh xmm0, xmm1, xmm2\n'),
+    ('tc288-vrsqrtsh-3', 'bits 64\nvrsqrtsh xmm0, xmm1, [rax]\n'),
+    ('tc288-pextrw-m16', 'bits 64\npextrw word [rax], xmm0, 1\n'),
+    ('tc288-invept-32', 'bits 32\ninvept eax, [eax]\n'),
+    ('tc288-invvpid-32', 'bits 32\ninvvpid eax, [eax]\n'),
+    ('tc288-vmread-32', 'bits 32\nvmread dword [eax], eax\n'),
+    ('tc288-vmwrite-32', 'bits 32\nvmwrite eax, dword [eax]\n'),
+
     # TC-279 / ADR-0198：宽数据伪指令与保留伪指令。
     ('tc279-rest', 'bits 64\nrest 3\n'),
     ('tc279-reso', 'bits 64\nreso 2\n'),

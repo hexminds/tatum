@@ -1,7 +1,7 @@
 ---
 title: 形式级缺口审计（2026-12-03）
 doc_id: COMPARE-INSN-FORM-GAP
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -159,3 +159,27 @@ diff 50→20。与 §4.1 的差异说明：
   记为后续独立卡，不在本批扩面。
 - 剩余 `MWAIT`、`PBLENDVB`、`SHA256RNDS2`、`MOVD` 等 reject 与
   §4.2/§4.3 的 NASM 侧/择优差异一致，不属本批。
+
+## 11. TC-288 之后（剩余 reject 分类）
+
+TC-288 修复 XOP 长形式省略源、VEX-256/EVEX-256 的插入/提取、
+标量 `vmov*`/`vcmp*`/`vrcp*` 三操作数与 32 位系统形式后：same
+10683→10753，reject 187→117，diff 仍为 20。剩余 117 条全部归类：
+
+- **NASM 宽松别名（64 条）**：`bswap ax`、`pextrw/pinsrw` 与
+  `vpextr*/vpinsr*` 的 8/16/64 位 GPR、`movd mm,r64`、
+  `movmskps/pd`/`vpmovmskb` 的 r64、`vpbroadcastb/w` 的
+  reg8/16/64、`extractps`/`vextractps` 的 r64、`pop cs`。
+  按 ADR-0123 的口径不算本仓缺口。
+- **已定非目标（24 条）**：隐式 `xmm0` 别名（`blendvps/pd`、
+  `pblendvb`、`sha256rnds2`）与 `mwait/mwaitx/tpause/umwait`
+  显式寄存器；需要固定寄存器类型词与多操作数 FIXED 机制。
+- **后续独立卡（29 条）**：APX `push/pop reg64,reg64` 的 ND 形式、
+  `rdmsr/urdmsr/uwrmsr` 的 imm32 形式（需 VEX map7）、AMX
+  `t2rpntlvwz*`/`tt*`/`td*`/`tconj*` 的新形式。
+
+diff 20 条仍是 §4.3 的择优/NASM 缺陷：`movsx/movsxd` 的等价短
+编码、`popcnt` 前缀顺序、`xchg eax,eax`、`vcvtqq2ps/vcvtuqq2ps`
+的 LL 选形；`crc32 rax,*` 缺 REX.W 与 `vmaxsh` 两操作数省略源用
+错操作码（`57`，iced 解码为 `(bad)`）见 `.ai/nasm-bugs.md`
+BUG-015/BUG-053，本仓字节按 SDM 正确。

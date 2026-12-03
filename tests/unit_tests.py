@@ -2956,6 +2956,44 @@ class TestNasmSyntax(TatumTestCase):
         self.assert_hex(["bits 64", "vldmxcsr [rax]"], "c5f8ae10")
         self.assert_fail(["bits 64", "vldmxcsr qword [rax]"], "AS235")
 
+    def test_tc288_remaining_rejects(self):
+        """审计剩余 reject 的真实缺口（TC-288）。"""
+        self.assert_hex(["bits 64", "vphaddbw xmm0"], "8fe978c1c0")
+        self.assert_hex(["bits 64", "vphsubdq xmm14"], "8f4978e3f6")
+        self.assert_hex(["bits 64", "vdpps ymm0, ymm1, ymm2, 3"],
+                        "c4e37540c203")
+        self.assert_hex(["bits 64", "vmovntdqa ymm0, [rax]"],
+                        "c4e27d2a00")
+        self.assert_hex(["bits 64", "vmovntdqa zmm0, [rax]"],
+                        "62f27d482a00")
+        self.assert_hex(["bits 64", "vinsertf32x4 ymm0, ymm1, xmm2, 3"],
+                        "62f3752818c203")
+        self.assert_hex(["bits 64", "vextracti32x4 [rax], ymm1, 3"],
+                        "62f37d28390803")
+        self.assert_hex(["bits 64", "vmovss xmm1, dword [rax]"],
+                        "c5fa1008")
+        self.assert_hex(["bits 64", "vmovsd xmm1, qword [rax]"],
+                        "c5fb1008")
+        self.assert_hex(["bits 64", "vmovsh xmm1, word [rax]"],
+                        "62f57e081008")
+        self.assert_hex(["bits 64", "vmovss xmm1, xmm2"], "c5f210ca")
+        self.assert_hex(["bits 64", "vcmpsh k1, [rax], 1"],
+                        "62f37608c20801")
+        self.assert_hex(["bits 64", "vrcpsh xmm0, xmm1, xmm2"],
+                        "62f675084dc2")
+        self.assert_hex(["bits 64", "vrsqrtsh xmm0, xmm1, [rax]"],
+                        "62f675084f00")
+        self.assert_hex(["bits 64", "pextrw word [rax], xmm0, 1"],
+                        "660f3a150001")
+        # 32 位系统形式：N64 行只在非 64 位生效。
+        self.assert_hex(["bits 32", "invept eax, [eax]"], "660f388000")
+        self.assert_hex(["bits 32", "invvpid eax, [eax]"], "660f388100")
+        self.assert_hex(["bits 32", "vmread dword [eax], eax"], "0f7800")
+        self.assert_hex(["bits 32", "vmwrite eax, dword [eax]"], "0f7900")
+        self.assert_fail(["bits 64", "invept eax, [rax]"], "AS202")
+        self.assert_fail(["bits 64", "vmovss xmm1, qword [rax]"], "AS235")
+        self.assert_fail(["bits 64", "vphaddbw ymm0"], "AS108")
+
     # ---- struc 一族（D8 / TC-109） ----
     #
     # NASM 把 struc/endstruc/istruc/at/iend 实现成 macros/standard.mac 里的

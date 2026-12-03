@@ -6441,11 +6441,17 @@ static void run_tests(void) {
         const unsigned char w[] = {0xC5, 0xEA, 0x10, 0xCB};
         asm_ok("vmovss xmm1, xmm2, xmm3\n", w, sizeof w);
     }
-    /* vmovss/vmovsd：两操作数 load 只接受内存，三操作数 merge 只接受
-     * 寄存器；错误形式必须被拒绝而不是编出 #UD 或隐式 xmm0 merge */
-    asm_fail("vmovss xmm1, xmm2\n");
+    /* vmovss/vmovsd：两操作数寄存器与内存都可编码（TC-288：寄存器形式
+     * 走 NDD，vvvv=目的）；三操作数 merge 只接受寄存器。 */
+    {
+        const unsigned char w[] = {0xC5, 0xF2, 0x10, 0xCA};
+        asm_ok("vmovss xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC5, 0xF3, 0x10, 0xCA};
+        asm_ok("vmovsd xmm1, xmm2\n", w, sizeof w);
+    }
     asm_fail("vmovss xmm1, xmm2, [rax]\n");
-    asm_fail("vmovsd xmm1, xmm2\n");
     asm_fail("vmovsd xmm1, xmm2, [rax]\n");
     {
         const unsigned char w[] = {0xC5, 0xFB, 0x12, 0xCA};
@@ -19602,7 +19608,10 @@ static void run_tests(void) {
     asm_fail("cpu avx512fp16\nvgetexpsh xmm0, xmm1\n");
     asm_fail("cpu avx512fp16\nvfpclassph k1, word [rax], 1\n");
     asm_fail("cpu avx512fp16\nvfpclassph k1, dword [rax]{1to16}, 1\n");
-    asm_fail("cpu avx512fp16\nvmovsh xmm0, xmm1\n");
+    {
+        const unsigned char w[] = {0x62, 0xF5, 0x7E, 0x08, 0x10, 0xC1};
+        asm_ok("cpu avx512fp16\nvmovsh xmm0, xmm1\n", w, sizeof w);
+    }
     /* ---------------- TC-204 / ADR-0147：AVX-512 FP16 收尾补码（getmant / compare） ---------------- */
     {
         static const struct {

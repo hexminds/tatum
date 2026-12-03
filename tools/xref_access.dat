@@ -1342,9 +1342,11 @@ vgetexpsh    - - r
 vscalefph    - - r
 vscalefsh    - - r
 vrcpph       - r
-vrcpsh       - r
+vrcpsh:2     - r
+vrcpsh:3     - - r
 vrsqrtph     - r
-vrsqrtsh     - r
+vrsqrtsh:2   - r
+vrsqrtsh:3   - - r
 vfpclassph   - r -
 vfpclasssh   - r -
 vmovsh:2     w r
@@ -1353,7 +1355,8 @@ vgetmantph   - r -
 vgetmantsh   - - r -
 vcmpph:4     - - r -
 vcmpph:3     - r -
-vcmpsh       - - r -
+vcmpsh:4      - - r -
+vcmpsh:3      - r -
 vcvttpd2dqs   - r
 vcvttpd2qqs   - r
 vcvttpd2udqs  - r
@@ -1426,21 +1429,21 @@ vfrczps:2    - r
 vfrczpd:2    - r
 vfrczss:2    - r
 vfrczsd:2    - r
-vphaddbw     - r
-vphaddbd     - r
-vphaddbq     - r
-vphaddwd     - r
-vphaddwq     - r
-vphadddq     - r
-vphaddubw    - r
-vphaddubd    - r
-vphaddubq    - r
-vphadduwd    - r
-vphadduwq    - r
-vphaddudq    - r
-vphsubbw     - r
-vphsubwd     - r
-vphsubdq     - r
+vphaddbw:2    - r
+vphaddbd:2    - r
+vphaddbq:2    - r
+vphaddwd:2    - r
+vphaddwq:2    - r
+vphadddq:2    - r
+vphaddubw:2   - r
+vphaddubd:2   - r
+vphaddubq:2   - r
+vphadduwd:2   - r
+vphadduwq:2   - r
+vphaddudq:2   - r
+vphsubbw:2    - r
+vphsubwd:2    - r
+vphsubdq:2    - r
 vprotb       - r r
 vprotw       - r r
 vprotd       - r r
@@ -1531,6 +1534,7 @@ vextractps           w - -
 vinsertps            - - r -
 vpextrb              w - -
 vpextrw              w - -
+pextrw:3      r - -
 vpextrd              w - -
 vpextrq              w - -
 vpinsrb              - - r -

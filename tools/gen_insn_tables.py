@@ -517,7 +517,7 @@ ENC_EVEX_RE = re.compile(
 # （ADR-0126：操作数即地址的 umonitor/movdir64b/enqcmd(s)）；强制前缀可写
 # 两个（如 F3+66），按书写顺序发出。
 ENC_LEGACY_RE = re.compile(
-    r"^SSE\.((?:(?:A16|A32|A64|W)\.)*)((?:NP|66|F3|F2)(?:\+(?:66|F3|F2))?)\."
+    r"^SSE\.((?:(?:A16|A32|A64|W|N64)\.)*)((?:NP|66|F3|F2)(?:\+(?:66|F3|F2))?)\."
     r"(0F38|0F3A|0F):([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?)?$"
 )
 
@@ -676,7 +676,7 @@ ENC_ENTER_RE = re.compile(r"^ENTER\.([0-9A-Fa-f]{2})$")
 # D3）。APX 的三操作数 ND 形式按操作数个数选中，若不排除，`add rax, rbx`
 # 会被补成 `add rax, rax, rbx` 并静默发出 APX 字节（ADR-0175 D5）。
 FLAGS = {"NDS", "NDD", "NDS3", "NDD3", "NDM", "W", "L0", "L1", "L2", "LIG",
-         "NM", "B64", "NFOK", "SEL", "NOOPT", "SCC"}
+         "NM", "B64", "N64", "NFOK", "SEL", "NOOPT", "SCC"}
 # 广播数量标记 BC<N>：把 {1toN} 的 N 作为匹配条件（见 EVEX 分支）。
 BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16, "BC32": 32}
 
@@ -1187,6 +1187,11 @@ def parse() -> list[Form]:
             l = 1 if "L1" in flags else (0 if "L0" in flags else L_AUTO)
             # B64：仅长模式可编码（AMX 全部形式，ADR-0159）。
             b64 = 1 if "B64" in flags else 0
+            # N64：非 64 位模式才可选（VMREAD/INVEPT 的 r32 行）。
+            n64 = 1 if "N64" in flags else 0
+            # NOOPT：本形式不参与 NASM 的可省略操作数规则（TC-288：
+            # VMOVSS/VMOVSD 的两操作数内存形式）。原先只用于 EVEX。
+            noopt = 1 if "NOOPT" in flags else 0
             # R0：ModRM 固定 mod=11、rm=0；reg 取 op0（无操作数时为 0）。
             # 只有 VEX 正则带该后缀组，XOP 恒为 0。
             r0 = 1 if (not is_xop and m.group(7) == "R0") else 0
@@ -1274,6 +1279,8 @@ def parse() -> list[Form]:
                                      "at most one address-size qualifier "
                                      "per form")
                             ia = int(flag[1:])
+                        elif flag == "N64":
+                            n64 = 1
                         elif flag != "W":
                             fail(lineno,
                                  "unknown SSE encoding flag '%s'" % flag)
