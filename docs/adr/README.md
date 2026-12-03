@@ -1,10 +1,10 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.125
+version: 1.127
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 source_of_truth: false
 ---
 
@@ -245,6 +245,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0194](0194-vpclmulqdq-evex-128-256.md) | 补齐 `vpclmulqdq` 的 EVEX 128/256 位形式（TC-257，**2026-12-02 起草**）：EVEX 行由 `zmm,zmm,zmm/m512,imm8` 改为 `vzx,vzx,vzx/mvzx,imm8`，编码规格与能力键不变；VEX 行保持在前，默认 xmm/ymm 仍发 VEX，`{evex}` 选 EVEX；128/256 的 `avx512vl` 由既有宽度检查自动追加 | Accepted | `tools/insns.dat` / `src/lang_insn_tables.h` / `tests/` / `docs/` |
 | [ADR-0195](0195-disasm-evex-short-forced.md) | 反汇编对 EVEX 128/256 位强制形式输出 `{evex}`（TC-258，**2026-12-02 起草**）：无 `aaa/z/b`、`LL ∈ {0,1}`、无高寄存器、且同助记符存在签名兼容 VEX 形式时，文本前写 `{evex} `，使解码→重编回到相同字节；判定在 `lang_disasm.c` 内用派生数据完成，不改生成器、生成表与汇编器 | Accepted | `src/lang_disasm.c` / `tests/` / `docs/` |
 | [ADR-0196](0196-apx-ccmp-ctest-map4-scc.md) | APX 条件比较/测试 `ccmp`/`ctest`（TC-259，**2026-12-02 起草**）：XED 与 NASM 均为 map4，byte3 = `0b000 d ssss`（d=ND，ssss=SCC），DFV 在 P1 的 VEXDEST 位；用基础助记符 + 23 行数据、助记符后缀表映射 SCC，`{dfv=...}`/常量 spec4 解析为编码字段，编码器复用 EVEX map4 路径并特判 P1/P2，反汇编按 SCC 反查后缀；一并更正 crosscheck 的 map7 误记 | Accepted | `tools/` / `src/lang_asm.c` / `src/lang_disasm.c` / `tests/` / `docs/` |
+| [ADR-0197](0197-amd-fma4-is4.md) | 补齐 AMD FMA4 无数字助记符（**2026-12-03 起草**）：新增 VEX `/is4` 后缀与 80 行数据，W 选择内存在第 3/第 4 操作数；三操作数形式 `src1=dst`（NDD）；新增 `fma4` 能力键，仅 Bulldozer 家族；反汇编固定输出四操作数 | Accepted | `tools/` / `src/lang_asm.c` / `src/lang_disasm.c` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

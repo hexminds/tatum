@@ -1001,6 +1001,89 @@ $group fma231sd {vfmadd231sd:B9, vfmsub231sd:BB, vfnmadd231sd:BD, vfnmsub231sd:B
 $fma231sd xmm,xmm,xmm/m64 VEX.NDS.W.66.0F38:{p}/r      fma
 $fma231sd xmm,xmm,xmm/m64 EVEX.NDS.W.LIG.ER.66.0F38:{p}/r.T8 avx512f
 
+# ---------------- AMD FMA4（无数字名，VEX 0F3A + /is4，ADR-0197） ----------------
+#
+# 与 FMA3 不同：无数字名是 FMA4，四操作数；W 只选内存位置（W0 内存在
+# 第 3 操作数，W1 在第 4），不表示操作数宽度。三操作数写法是
+# src1=dst 的糖衣（NDD）；四操作数行在前，供反汇编使用。
+
+$group fma4addp {vfmaddps:68, vfmaddpd:69}
+$fma4addp vx,vx,vx/mvx,vx   VEX.NDS.IS4.66.0F3A:{p}/r    fma4
+$fma4addp vx,vx,vx,vx/mvx   VEX.NDS.W.IS4.66.0F3A:{p}/r  fma4
+$fma4addp vx,vx/mvx,vx      VEX.NDD.IS4.66.0F3A:{p}/r    fma4
+$fma4addp vx,vx,vx/mvx      VEX.NDD.W.IS4.66.0F3A:{p}/r  fma4
+
+$group fma4subp {vfmsubps:6C, vfmsubpd:6D}
+$fma4subp vx,vx,vx/mvx,vx   VEX.NDS.IS4.66.0F3A:{p}/r    fma4
+$fma4subp vx,vx,vx,vx/mvx   VEX.NDS.W.IS4.66.0F3A:{p}/r  fma4
+$fma4subp vx,vx/mvx,vx      VEX.NDD.IS4.66.0F3A:{p}/r    fma4
+$fma4subp vx,vx,vx/mvx      VEX.NDD.W.IS4.66.0F3A:{p}/r  fma4
+
+$group fma4nmaddp {vfnmaddps:78, vfnmaddpd:79}
+$fma4nmaddp vx,vx,vx/mvx,vx VEX.NDS.IS4.66.0F3A:{p}/r    fma4
+$fma4nmaddp vx,vx,vx,vx/mvx VEX.NDS.W.IS4.66.0F3A:{p}/r  fma4
+$fma4nmaddp vx,vx/mvx,vx    VEX.NDD.IS4.66.0F3A:{p}/r    fma4
+$fma4nmaddp vx,vx,vx/mvx    VEX.NDD.W.IS4.66.0F3A:{p}/r  fma4
+
+$group fma4nmsubp {vfnmsubps:7C, vfnmsubpd:7D}
+$fma4nmsubp vx,vx,vx/mvx,vx VEX.NDS.IS4.66.0F3A:{p}/r    fma4
+$fma4nmsubp vx,vx,vx,vx/mvx VEX.NDS.W.IS4.66.0F3A:{p}/r  fma4
+$fma4nmsubp vx,vx/mvx,vx    VEX.NDD.IS4.66.0F3A:{p}/r    fma4
+$fma4nmsubp vx,vx,vx/mvx    VEX.NDD.W.IS4.66.0F3A:{p}/r  fma4
+
+$group fma4addsubp {vfmaddsubps:5C, vfmaddsubpd:5D}
+$fma4addsubp vx,vx,vx/mvx,vx VEX.NDS.IS4.66.0F3A:{p}/r    fma4
+$fma4addsubp vx,vx,vx,vx/mvx VEX.NDS.W.IS4.66.0F3A:{p}/r  fma4
+$fma4addsubp vx,vx/mvx,vx    VEX.NDD.IS4.66.0F3A:{p}/r    fma4
+$fma4addsubp vx,vx,vx/mvx    VEX.NDD.W.IS4.66.0F3A:{p}/r  fma4
+
+$group fma4subaddp {vfmsubaddps:5E, vfmsubaddpd:5F}
+$fma4subaddp vx,vx,vx/mvx,vx VEX.NDS.IS4.66.0F3A:{p}/r    fma4
+$fma4subaddp vx,vx,vx,vx/mvx VEX.NDS.W.IS4.66.0F3A:{p}/r  fma4
+$fma4subaddp vx,vx/mvx,vx    VEX.NDD.IS4.66.0F3A:{p}/r    fma4
+$fma4subaddp vx,vx,vx/mvx    VEX.NDD.W.IS4.66.0F3A:{p}/r  fma4
+
+# 标量：xmm 固定宽度，ss 用 m32、sd 用 m64；无 256 位。
+vfmaddss xmm,xmm,xmm/m32,xmm   VEX.NDS.IS4.66.0F3A:6A/r    fma4
+vfmaddss xmm,xmm,xmm,xmm/m32   VEX.NDS.W.IS4.66.0F3A:6A/r  fma4
+vfmaddss xmm,xmm/m32,xmm       VEX.NDD.IS4.66.0F3A:6A/r    fma4
+vfmaddss xmm,xmm,xmm/m32       VEX.NDD.W.IS4.66.0F3A:6A/r  fma4
+
+vfmaddsd xmm,xmm,xmm/m64,xmm   VEX.NDS.IS4.66.0F3A:6B/r    fma4
+vfmaddsd xmm,xmm,xmm,xmm/m64   VEX.NDS.W.IS4.66.0F3A:6B/r  fma4
+vfmaddsd xmm,xmm/m64,xmm       VEX.NDD.IS4.66.0F3A:6B/r    fma4
+vfmaddsd xmm,xmm,xmm/m64       VEX.NDD.W.IS4.66.0F3A:6B/r  fma4
+
+vfmsubss xmm,xmm,xmm/m32,xmm   VEX.NDS.IS4.66.0F3A:6E/r    fma4
+vfmsubss xmm,xmm,xmm,xmm/m32   VEX.NDS.W.IS4.66.0F3A:6E/r  fma4
+vfmsubss xmm,xmm/m32,xmm       VEX.NDD.IS4.66.0F3A:6E/r    fma4
+vfmsubss xmm,xmm,xmm/m32       VEX.NDD.W.IS4.66.0F3A:6E/r  fma4
+
+vfmsubsd xmm,xmm,xmm/m64,xmm   VEX.NDS.IS4.66.0F3A:6F/r    fma4
+vfmsubsd xmm,xmm,xmm,xmm/m64   VEX.NDS.W.IS4.66.0F3A:6F/r  fma4
+vfmsubsd xmm,xmm/m64,xmm       VEX.NDD.IS4.66.0F3A:6F/r    fma4
+vfmsubsd xmm,xmm,xmm/m64       VEX.NDD.W.IS4.66.0F3A:6F/r  fma4
+
+vfnmaddss xmm,xmm,xmm/m32,xmm  VEX.NDS.IS4.66.0F3A:7A/r    fma4
+vfnmaddss xmm,xmm,xmm,xmm/m32  VEX.NDS.W.IS4.66.0F3A:7A/r  fma4
+vfnmaddss xmm,xmm/m32,xmm      VEX.NDD.IS4.66.0F3A:7A/r    fma4
+vfnmaddss xmm,xmm,xmm/m32      VEX.NDD.W.IS4.66.0F3A:7A/r  fma4
+
+vfnmaddsd xmm,xmm,xmm/m64,xmm  VEX.NDS.IS4.66.0F3A:7B/r    fma4
+vfnmaddsd xmm,xmm,xmm,xmm/m64  VEX.NDS.W.IS4.66.0F3A:7B/r  fma4
+vfnmaddsd xmm,xmm/m64,xmm      VEX.NDD.IS4.66.0F3A:7B/r    fma4
+vfnmaddsd xmm,xmm,xmm/m64      VEX.NDD.W.IS4.66.0F3A:7B/r  fma4
+
+vfnmsubss xmm,xmm,xmm/m32,xmm  VEX.NDS.IS4.66.0F3A:7E/r    fma4
+vfnmsubss xmm,xmm,xmm,xmm/m32  VEX.NDS.W.IS4.66.0F3A:7E/r  fma4
+vfnmsubss xmm,xmm/m32,xmm      VEX.NDD.IS4.66.0F3A:7E/r    fma4
+vfnmsubss xmm,xmm,xmm/m32      VEX.NDD.W.IS4.66.0F3A:7E/r  fma4
+
+vfnmsubsd xmm,xmm,xmm/m64,xmm  VEX.NDS.IS4.66.0F3A:7F/r    fma4
+vfnmsubsd xmm,xmm,xmm,xmm/m64  VEX.NDS.W.IS4.66.0F3A:7F/r  fma4
+vfnmsubsd xmm,xmm/m64,xmm      VEX.NDD.IS4.66.0F3A:7F/r    fma4
+vfnmsubsd xmm,xmm,xmm/m64      VEX.NDD.W.IS4.66.0F3A:7F/r  fma4
+
 # ---------------- AVX 浮点立即数（末操作数 imm8） ----------------
 
 vcmpps      vx,vx,vx/mvx,imm8   VEX.NDS.NP.0F:C2/r+ib avx

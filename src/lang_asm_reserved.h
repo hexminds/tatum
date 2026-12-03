@@ -3,7 +3,7 @@
  * 生成物，勿手改。生成器：tools/gen_nasm_unimplemented.py
  * 数据源：NASM 3.02 x86/insns.dat 与 tools/insns.dat。
  * 已排除 NASM 的 Jcc/SETcc/SETccZU 条件占位模板（NASM 视为普通标识符）。
- * nasm_mnemonics=1993 tatum_mnemonics=1740 missing=587。
+ * nasm_mnemonics=1993 tatum_mnemonics=1760 missing=567。
  *
  * 全小写、按 strcmp 序排列；查询用大小写不敏感的二分查找
  * （见 src/lang_asm_symbol.c 的 nasm_reserved_mnemonic()）。
@@ -396,18 +396,12 @@ static const char *const lang_asm_reserved[] = {
     "vfmadd321ss",
     "vfmaddcph",
     "vfmaddcsh",
-    "vfmaddpd",
-    "vfmaddps",
-    "vfmaddsd",
-    "vfmaddss",
     "vfmaddsub123pd",
     "vfmaddsub123ps",
     "vfmaddsub312pd",
     "vfmaddsub312ps",
     "vfmaddsub321pd",
     "vfmaddsub321ps",
-    "vfmaddsubpd",
-    "vfmaddsubps",
     "vfmsub123pd",
     "vfmsub123ps",
     "vfmsub123sd",
@@ -426,12 +420,6 @@ static const char *const lang_asm_reserved[] = {
     "vfmsubadd312ps",
     "vfmsubadd321pd",
     "vfmsubadd321ps",
-    "vfmsubaddpd",
-    "vfmsubaddps",
-    "vfmsubpd",
-    "vfmsubps",
-    "vfmsubsd",
-    "vfmsubss",
     "vfnmadd123pd",
     "vfnmadd123ps",
     "vfnmadd123sd",
@@ -444,10 +432,6 @@ static const char *const lang_asm_reserved[] = {
     "vfnmadd321ps",
     "vfnmadd321sd",
     "vfnmadd321ss",
-    "vfnmaddpd",
-    "vfnmaddps",
-    "vfnmaddsd",
-    "vfnmaddss",
     "vfnmsub123pd",
     "vfnmsub123ps",
     "vfnmsub123sd",
@@ -460,10 +444,6 @@ static const char *const lang_asm_reserved[] = {
     "vfnmsub321ps",
     "vfnmsub321sd",
     "vfnmsub321ss",
-    "vfnmsubpd",
-    "vfnmsubps",
-    "vfnmsubsd",
-    "vfnmsubss",
     "vldqqu",
     "vmgexit",
     "vmload",

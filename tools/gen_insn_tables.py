@@ -1138,9 +1138,9 @@ def parse() -> list[Form]:
             flag_text = m.group(1)
             flags = [s for s in flag_text.split(".") if s]
             for flag in flags:
-                # IS4（XOP /is4：第四寄存器在 imm8[7:4]）只属于 XOP；
-                # 放在这里特判而不是加进 FLAGS，避免 VEX/EVEX 误收。
-                if flag not in FLAGS and not (is_xop and flag == "IS4"):
+                # IS4（VEX/XOP /is4：一个寄存器在 imm8[7:4]）由本分支特判；
+                # EVEX 走下面的正则分支，不会误收。
+                if flag not in FLAGS and flag != "IS4":
                     fail(lineno, "unknown encoding flag '%s'" % flag)
             if len(flags) != len(set(flags)):
                 fail(lineno, "duplicate encoding flag in '%s'" % enc)
@@ -1151,11 +1151,11 @@ def parse() -> list[Form]:
             if len(role_flags) > 1:
                 fail(lineno, "%s are mutually exclusive"
                      % " and ".join(role_flags))
-            is4 = 1 if (is_xop and "IS4" in flags) else 0
-            if is4 and "NDS" not in flags:
-                fail(lineno, "IS4 requires NDS")
-            if is4 and "NDS3" in flags:
-                fail(lineno, "IS4 cannot be combined with NDS3")
+            is4 = 1 if "IS4" in flags else 0
+            if is4 and "NDS" not in flags and "NDD" not in flags:
+                fail(lineno, "IS4 requires NDS or NDD")
+            if is4 and any(x in flags for x in ("NDS3", "NDD3", "NDM")):
+                fail(lineno, "IS4 cannot be combined with NDS3/NDD3/NDM")
             if "L0" in flags and "L1" in flags:
                 fail(lineno, "L0 and L1 are mutually exclusive")
             if "L2" in flags:
@@ -1709,23 +1709,23 @@ def parse() -> list[Form]:
             if (kind == 6 and map_ == MAP["M4"] and role != 0 and
                     len(ops) >= 3 and "NOOPT" not in flags):
                 fail(lineno, "APX three-operand forms require the NOOPT flag")
-            # IS4：第四寄存器在 imm8[7:4]，rm 与 imm4 的位置由 W 决定。
-            #   W=0：op2 进 ModRM.rm、op3 进 imm8[7:4]；
-            #   W=1：op3 进 ModRM.rm、op2 进 imm8[7:4]。
-            # 与 NDS 一样 vvvv 取第二操作数，故 role 必须为 1（已在上方校验）。
+            # IS4：一个寄存器在 imm8[7:4]，rm 与 imm4 的位置由 W 决定。
+            #   四操作数：W0 时 op2 进 rm、op3 进 imm4；W1 时相反。
+            #   三操作数：W0 时 op1 进 rm、op2 进 imm4；W1 时相反。
+            # vvvv 取第二操作数（NDS）或第一操作数（NDD），已在上方校验。
             if is4:
-                if len(ops) != 4 or store or ib:
-                    fail(lineno, "IS4 requires exactly four operands "
+                if len(ops) not in (3, 4) or store or ib:
+                    fail(lineno, "IS4 requires three or four operands "
                          "without /s or +ib")
-                rm_i = 3 if w else 2
-                imm_i = 2 if w else 3
+                last_i = len(ops) - 1
+                rm_i = last_i if w else last_i - 1
+                imm_i = last_i - 1 if w else last_i
                 if ops[rm_i] not in RM_TYPES:
-                    fail(lineno, "IS4 requires the %s operand to be "
-                         "ModRM.rm-capable" % ("fourth" if w else "third"))
+                    fail(lineno, "IS4 requires the ModRM.rm operand to be "
+                         "memory/register-capable")
                 if ops[imm_i] not in REG_TYPES:
-                    fail(lineno, "IS4 requires the %s operand to be a "
-                         "register type (imm8[7:4])"
-                         % ("third" if w else "fourth"))
+                    fail(lineno, "IS4 requires the imm8[7:4] operand to be "
+                         "a register type")
             if ibw == 4:
                 # +id：XOP 的 32 位尾随立即数（TBM bextr）。VEX/SSE 的正则
                 # 不接受该后缀，这里再挡一次，避免以后放宽正则时静默串味。
@@ -1951,10 +1951,11 @@ typedef struct {
                            * 形式；其余形式收到 EGPR 报错 */
     unsigned char suffix; /* kind=10：3DNow! 的指令后缀字节（`0F 0F /r`
                            * 之后的 imm8，决定是 pfadd 还是 pfmul） */
-    unsigned char is4;    /* kind=11：XOP /is4 形式。非 0 时尾随 imm8 的
-                           * 高 4 位是第四个寄存器号（低 4 位恒 0），
-                           * 且 rm/imm4 的位置由 w 决定（W0：rm=op2、
-                           * imm4=op3；W1：rm=op3、imm4=op2） */
+    unsigned char is4;    /* VEX/XOP /is4 形式。非 0 时尾随 imm8 的
+                           * 高 4 位是一个寄存器号（低 4 位恒 0），
+                           * rm/imm4 位置由 w 与操作数个数决定
+                           * （四操作数 W0：rm=op2、imm4=op3；W1 反之；
+                           *   三操作数 W0：rm=op1、imm4=op2；W1 反之） */
     unsigned char r0;     /* 非 0：ModRM 固定 mod=11、rm=0；reg=op0 的编码
                            * （无操作数时为 0）。tilezero 与 tilerelease
                            * 使用（ADR-0159 D4） */

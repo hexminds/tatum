@@ -1921,8 +1921,8 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         return false;
     }
     if (f->is4) {
-        /* XOP /is4：尾随 imm8 的高 4 位是第四个寄存器号，低 4 位保留为 0。
-         * 非 EVEX 的 XOP 只有 0–15 号寄存器，第五位寄存器不能静默截断。 */
+        /* VEX/XOP /is4：尾随 imm8 的高 4 位是 is4 寄存器号，低 4 位保留为 0。
+         * 非 EVEX 的 VEX/XOP 只有 0–15 号寄存器，不能静默截断。 */
         int code = ol->ops[is4_idx].reg->code;
         if (code < 0 || code > 15) {
             diag_error_c_at("AS187", a->file, ol->ops[is4_idx].line,

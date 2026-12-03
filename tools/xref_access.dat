@@ -646,6 +646,48 @@ vfnmsub213ss         - - r
 vfnmsub231pd         - - r
 vfnmsub231ps         - - r
 vfnmsub231sd         - - r
+
+# ADR-0197 FMA4：四操作数第 3/4 位、三操作数第 2/3 位任一可为内存，均只读。
+vfmaddps:4           - - r r
+vfmaddps:3           - r r
+vfmaddpd:4           - - r r
+vfmaddpd:3           - r r
+vfmaddss:4           - - r r
+vfmaddss:3           - r r
+vfmaddsd:4           - - r r
+vfmaddsd:3           - r r
+vfmsubps:4           - - r r
+vfmsubps:3           - r r
+vfmsubpd:4           - - r r
+vfmsubpd:3           - r r
+vfmsubss:4           - - r r
+vfmsubss:3           - r r
+vfmsubsd:4           - - r r
+vfmsubsd:3           - r r
+vfnmaddps:4          - - r r
+vfnmaddps:3          - r r
+vfnmaddpd:4          - - r r
+vfnmaddpd:3          - r r
+vfnmaddss:4          - - r r
+vfnmaddss:3          - r r
+vfnmaddsd:4          - - r r
+vfnmaddsd:3          - r r
+vfnmsubps:4          - - r r
+vfnmsubps:3          - r r
+vfnmsubpd:4          - - r r
+vfnmsubpd:3          - r r
+vfnmsubss:4          - - r r
+vfnmsubss:3          - r r
+vfnmsubsd:4          - - r r
+vfnmsubsd:3          - r r
+vfmaddsubps:4        - - r r
+vfmaddsubps:3        - r r
+vfmaddsubpd:4        - - r r
+vfmaddsubpd:3        - r r
+vfmsubaddps:4        - - r r
+vfmsubaddps:3        - r r
+vfmsubaddpd:4        - - r r
+vfmsubaddpd:3        - r r
 vfnmsub231ss         - - r
 vfpclasspd           - r -
 vfpclassps           - r -

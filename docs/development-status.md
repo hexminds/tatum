@@ -1,10 +1,10 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.172
+version: 2.173
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 source_of_truth: true
 ---
 
@@ -17,11 +17,12 @@ source_of_truth: true
 
 ## 当前阶段：P22（可维护性）`lang_asm`/`preproc` 模块拆分已收口
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 按职责拆为 9 个编译单元加 `lang_asm_internal.h`（TC-260）；`preproc.c` 按同口径拆为 9 个编译单元加 `preproc_internal.h`（TC-261）；`lang_obj.c` 按输出格式拆为 4 个编译单元加 `lang_obj_internal.h`（TC-262）；`lang_disasm.c` 按解码/渲染拆为 3 个编译单元加 `lang_disasm_internal.h`（TC-263）；`lang_exec.c` 按值/表达式/宏/语句拆为 4 个编译单元加 `lang_exec_internal.h`（TC-264）；`cli_main` 按解析/合并/运行拆为 3 个编译单元加 `cli_internal.h`（TC-265）；`config`/`theme` 共用的扁平 JSONC 扫描原语收进 `jsonc.c/.h`（TC-266）；三份内存分配器统一到 `alloc.c/.h`（TC-267）；`quote`/`lineedit` 的 UTF-8 编码器合并为一份（TC-268）；`lang_asm_parse.c` 的内存寻址解析拆入 `lang_asm_mem.c`（TC-269）；`preproc_string.c` 的预处理器函数族拆入 `preproc_func.c`（TC-270）；`lineedit.c` 的按键解析与平台层拆入 `lineedit_input.c`（TC-271）；`lang_asm_encode.c` 的内存编码与地址前缀拆入 `lang_asm_mem_encode.c`（TC-272）。
+- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 按职责拆为 9 个编译单元加 `lang_asm_internal.h`（TC-260）；`preproc.c` 按同口径拆为 9 个编译单元加 `preproc_internal.h`（TC-261）；`lang_obj.c` 按输出格式拆为 4 个编译单元加 `lang_obj_internal.h`（TC-262）；`lang_disasm.c` 按解码/渲染拆为 3 个编译单元加 `lang_disasm_internal.h`（TC-263）；`lang_exec.c` 按值/表达式/宏/语句拆为 4 个编译单元加 `lang_exec_internal.h`（TC-264）；`cli_main` 按解析/合并/运行拆为 3 个编译单元加 `cli_internal.h`（TC-265）；`config`/`theme` 共用的扁平 JSONC 扫描原语收进 `jsonc.c/.h`（TC-266）；三份内存分配器统一到 `alloc.c/.h`（TC-267）；`quote`/`lineedit` 的 UTF-8 编码器合并为一份（TC-268）；`lang_asm_parse.c` 的内存寻址解析拆入 `lang_asm_mem.c`（TC-269）；`preproc_string.c` 的预处理器函数族拆入 `preproc_func.c`（TC-270）；`lineedit.c` 的按键解析与平台层拆入 `lineedit_input.c`（TC-271）；`lang_asm_encode.c` 的内存编码与地址前缀拆入 `lang_asm_mem_encode.c`（TC-272）、AMD FMA4 无数字名（TC-280）。
 - **未开工**：无；`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-03 | TC-280 / ADR-0197 | AMD FMA4 无数字名：VEX `/is4` 从 XOP 放开到 VEX，允许 NDS/NDD 与三/四操作数；20 助记符 × 4 形式 = 80 行，W 只选内存位置；新增 `fma4` 能力键（仅 Bulldozer 家族）；反汇编固定四操作数；生成表 1740→1760 助记符 / 3912→3992 形式，矩阵 1910 条、Python 434 条、Release/Debug CTest 各 287/287 |
 | 2026-12-02 | TC-272 | `lang_asm_encode.c` 的内存寻址编码与 `0x67` 地址前缀（`mode_addr_bits`～`resolve_rip_fixes`、`emit_addr_prefix`，510 行）搬进 `lang_asm_mem_encode.c`；仅 4 个函数去 `static` 并在内部头声明，编码字节、匹配顺序与诊断不变，Debug/Release 全量 CTest 全绿 |
 | 2026-12-02 | TC-271 | `lineedit.c` 的按键解析、括号粘贴与 Windows/POSIX 平台层（661 行）搬进 `lineedit_input.c`；`term_cols_now` 提升为跨文件符号供 `le_read_line` 使用，按键映射、回显字节与平台行为不变，Debug/Release 全量 CTest 全绿 |
 | 2026-12-02 | TC-270 | `preproc_string.c`（1907 行）把预处理器函数族从 `pf_take` 起整段搬进新编译单元 `preproc_func.c`（输出记号辅助、实参求值/取文本/元数校验、全部 `pf_*`、`PP_FUNCS` 表与 `ppfunc_lookup`/`ppfunc_expand`），原文件只留字符串解码/编码、字符串化与 `%defstr`/`%deftok`/`%strcat`/`%strlen`/`%substr`；诊断、`-E` 输出与展开顺序不变，Debug/Release 全量 CTest 全绿 |
@@ -46,7 +47,7 @@ source_of_truth: true
 
 ## 现状要点（计划依据）
 
-- **指令数据**：`tools/insns.dat` 4531 行 / 3876 形式 / 1715 助记符；`cpus.dat` 的 `[isa]` 103 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
+- **指令数据**：`tools/insns.dat` 4659 行 / 3992 形式 / 1760 助记符；`cpus.dat` 的 `[isa]` 104 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
 - **仍由手写编码器处理**：`in`/`out`、描述符指令（sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
 - **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.7。
 - **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。反汇编器与传统映射、VEX、EVEX 已收口，残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
@@ -80,7 +81,7 @@ source_of_truth: true
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` | 4503 行；3853 形式；1713 助记符；103 能力键 |
+| `insns.dat` | 4659 行；3992 形式；1760 助记符；104 能力键 |
 | 操作数类型词 / 编码规格 | 95 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
 | CTest | **286**（Debug/Release 均 286/286）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
 | 可执行产物 | 2 个：`tatum`、`tatum-dbg` |

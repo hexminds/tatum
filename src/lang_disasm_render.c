@@ -821,7 +821,7 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         return false;
     }
 
-    /* XOP /is4：ModRM 之后还有一个 imm8，高 4 位是第四寄存器号（低 4 位
+    /* VEX/XOP /is4：ModRM 之后还有一个 imm8，高 4 位是 is4 寄存器号（低 4 位
      * 保留为 0）。低 4 位非 0 的字节无法用 tatum 语法重编，按不解处理。 */
     int is4_val = -1;
     if (f->is4) {

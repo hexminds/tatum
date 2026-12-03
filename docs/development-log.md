@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.354
+version: 0.355
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -6833,3 +6833,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - `docs/diagnostics.md` 因新增 3 个带码调用点重新生成（902→905）。
 - 验证：TC-278 矩阵 34 条、`test_lang_asm` 14285 checks、
   `unit_tests.py` 433 条；Release/Debug 全量 ctest 各 287/287。
+
+## 2026-12-03：TC-280 AMD FMA4 无数字名（ADR-0197）
+
+- `IS4` 从仅 XOP 放开到 VEX，允许 `NDS`/`NDD` 与三/四操作数；20 个
+  FMA4 助记符 × 4 形式 = 80 行，W 只选内存位置（W0 第 3、W1 第 4）。
+- 新增 `fma4` 能力键，只加到 Bulldozer/Piledriver/Steamroller/Excavator；
+  三操作数形式 `src1=dst`，反汇编固定输出四操作数。
+- 生成表 1740→1760 助记符 / 3912→3992 形式；保留表 587→567；ISA 键
+  103→104。
+- 验证：20 条普查 bits 16/32/64 全 `same`；矩阵 1910 条、
+  `unit_tests.py` 434 条、`test_lang_asm` 14323 checks、
+  `test_lang_disasm` 11109 checks；Release/Debug 全量 CTest 各 287/287。

@@ -12923,6 +12923,71 @@ static void run_tests(void) {
     asm_fail("cpu avx512dq\nvcvtpd2qq zmm1, dword [rax]{1to16}\n");
     asm_fail("cpu avx512dq\nvpmullq zmm1, zmm2, qword [rax]\n");
 
+    /* ---------------- AMD FMA4：无数字名（ADR-0197 / TC-280） ----------------
+     * 四操作数：VEX 0F3A + /is4；W 只选内存位置（W0 第 3、W1 第 4）。
+     * 三操作数：NDD，vvvv=dst，是 src1=dst 的糖衣。全部字节来自 NASM 3.02。 */
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x71, 0x68, 0xC2, 0x30};
+        asm_ok("vfmaddps xmm0, xmm1, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x75, 0x68, 0xC2, 0x30};
+        asm_ok("vfmaddps ymm0, ymm1, ymm2, ymm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xC4, 0xE3, 0x71, 0x68, 0x00, 0x30};
+        asm_ok("bits 64\nvfmaddps xmm0, xmm1, [eax], xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xC4, 0xE3, 0xF1, 0x68, 0x00, 0x20};
+        asm_ok("bits 64\nvfmaddps xmm0, xmm1, xmm2, [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x79, 0x68, 0xC1, 0x20};
+        asm_ok("vfmaddps xmm0, xmm1, xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xC4, 0xE3, 0x79, 0x68, 0x00, 0x20};
+        asm_ok("bits 64\nvfmaddps xmm0, [eax], xmm2\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xC4, 0xE3, 0xF9, 0x68, 0x00, 0x10};
+        asm_ok("bits 64\nvfmaddps xmm0, xmm1, [eax]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x71, 0x6A, 0xC2, 0x30};
+        asm_ok("vfmaddss xmm0, xmm1, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x71, 0x6B, 0xC2, 0x30};
+        asm_ok("vfmaddsd xmm0, xmm1, xmm2, xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0xC4, 0xE3, 0x71, 0x6B, 0x00, 0x30};
+        asm_ok("bits 64\nvfmaddsd xmm0, xmm1, qword [eax], xmm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x75, 0x5C, 0xC2, 0x30};
+        asm_ok("vfmaddsubps ymm0, ymm1, ymm2, ymm3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x75, 0x5F, 0xC2, 0x30};
+        asm_ok("vfmsubaddpd ymm0, ymm1, ymm2, ymm3\n", w, sizeof w);
+    }
+    /* 门控：Bulldozer 家族可用；Intel/Zen 拒绝。 */
+    {
+        const unsigned char w[] = {0xC4, 0xE3, 0x71, 0x68, 0xC2, 0x30};
+        asm_ok("cpu bulldozer\nvfmaddps xmm0, xmm1, xmm2, xmm3\n",
+               w, sizeof w);
+    }
+    asm_fail_msg("cpu haswell\nvfmaddps xmm0, xmm1, xmm2, xmm3\n", "FMA4");
+    asm_fail_msg("cpu zen\nvfmaddps xmm0, xmm1, xmm2, xmm3\n", "FMA4");
+    /* 错误路径：最后两个操作数不能同时访存；标量不得用 256 位。 */
+    asm_fail("vfmaddps xmm0, xmm1, [eax], [ebx]\n");
+    asm_fail("vfmaddss xmm0, xmm1, ymm2, xmm3\n");
+    asm_fail("vfmaddss ymm0, ymm1, ymm2, ymm3\n");
+    asm_fail("vfmaddps xmm0, xmm1, xmm2, xmm3, xmm4\n");
+
     /* ---------------- D2 F16C：vcvtph2ps / vcvtps2ph ----------------
      * 全部期望字节来自 NASM 3.02（用例表与对拍脚本见
      * temp/gs/cmp_d2.py）。要点：源/目的宽度恒差一档；元组按窄的一侧

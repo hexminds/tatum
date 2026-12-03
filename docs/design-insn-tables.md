@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.122
+version: 0.123
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 source_of_truth: true
 ---
 
@@ -2151,3 +2151,30 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   新增 Golden `golden_apx_ccmp` 与 `golden_apx_ccmp_listing`。
 - 验证：完整矩阵 1835 条、与 EXPECT 不符 0；Debug/Release 全量 CTest
   与文档门禁见交接记录。
+
+### TC-280 / ADR-0197：AMD FMA4 无数字名（VEX `/is4` 四操作数）
+
+- 背景：`vfmaddps` 等 20 个无数字名不是 FMA3 别名，而是 AMD FMA4：
+  VEX map 0F3A、pp=66、四操作数，第 4 个寄存器在尾随 `is4` 字节
+  （`imm8[7:4]`，低 4 位为 0）。三操作数写法 `dst, src2, src3` 是
+  `src1=dst` 的糖衣（NDD，`vvvv=dst`）。
+- 生成器：`IS4` 从仅 XOP 放开到 VEX，允许与 `NDS` 或 `NDD` 组合；
+  校验 3/4 操作数、不得与 `/s`/`+ib` 同用、is4 操作数必须是
+  `vx`/`xmm`、rm 操作数必须可访存。`InsnForm.is4` 的注释改为
+  VEX/XOP 通用，并写明三/四操作数的 W0/W1 位置。
+- 数据：20 助记符 × 4 形式 = 80 行；打包族用 `$group`（6 组），
+  标量族逐条写（ss 用 `m32`、sd 用 `m64`）。四操作数行在前，作为
+  反汇编规范形式；三操作数行在后，仅汇编。
+- 门控：`cpus.dat` 的 `[isa]` 新增 `fma4`，只加到 `bulldozer`/
+  `piledriver`/`steamroller`/`excavator`；Zen 与 Intel 不加。
+  `xref_access.dat`：四操作数 `- - r r`，三操作数 `- r r`。
+- 编码/反汇编：复用既有 `is4` 逻辑；`rm_idx`/`is4_idx` 由 W 与
+  操作数个数推导（四操作数 W0：rm=op2、is4=op3；三操作数 W0：
+  rm=op1、is4=op2；W1 相反）。反汇编对三操作数源码输出四操作数
+  文本（如 `vfmaddps xmm0,xmm0,xmm1,xmm2`），字节可往返。
+- 测试：`test_lang_asm` 14285→**14323**；`test_lang_disasm`
+  11073→**11109**；矩阵 1835→**1910**（新增 `tc280-*` 11 条，
+  全 `same`）；`unit_tests.py` **434** 条。生成表 1740→**1760**
+  助记符 / 3912→**3992** 形式；保留表 587→**567**。
+- 验证：20 个助记符普查 `probe_one` 在 bits 16/32/64 全部 `same`；
+  Release/Debug 全量 CTest 各 287/287；文档门禁见交接记录。

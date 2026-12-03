@@ -2595,6 +2595,36 @@ class TestNasmSyntax(TatumTestCase):
         """`vfmadd123ps:` 仍是标签，别名只作用于语句头。"""
         self.assert_hex(["bits 64", "vfmadd123ps:", "    nop"], "90")
 
+    def test_fma4_nondigit_mnemonics(self):
+        """AMD FMA4 无数字名：四/三操作数与两种内存位置（ADR-0197）。"""
+        self.assert_hex(["bits 64", "vfmaddps xmm0, xmm1, xmm2, xmm3"],
+                        "c4e37168c230")
+        self.assert_hex(["bits 64", "vfmaddps ymm0, ymm1, ymm2, ymm3"],
+                        "c4e37568c230")
+        self.assert_hex(["bits 64", "vfmaddps xmm0, xmm1, [eax], xmm3"],
+                        "67c4e371680030")
+        self.assert_hex(["bits 64", "vfmaddps xmm0, xmm1, xmm2, [eax]"],
+                        "67c4e3f1680020")
+        self.assert_hex(["bits 64", "vfmaddps xmm0, xmm1, xmm2"],
+                        "c4e37968c120")
+        self.assert_hex(["bits 64", "vfmaddps xmm0, [eax], xmm2"],
+                        "67c4e379680020")
+        self.assert_hex(["bits 64", "vfmaddps xmm0, xmm1, [eax]"],
+                        "67c4e3f9680010")
+        self.assert_hex(["bits 64", "vfmaddss xmm0, xmm1, xmm2, xmm3"],
+                        "c4e3716ac230")
+        self.assert_hex(["bits 64", "vfmaddsd xmm0, xmm1, qword [eax], xmm3"],
+                        "67c4e3716b0030")
+        self.assert_hex(["bits 64", "vfmaddsubps ymm0, ymm1, ymm2, ymm3"],
+                        "c4e3755cc230")
+        self.assert_hex(["bits 64", "cpu bulldozer",
+                         "vfmaddps xmm0, xmm1, xmm2, xmm3"],
+                        "c4e37168c230")
+        self.assert_fail(["bits 64", "cpu haswell",
+                          "vfmaddps xmm0, xmm1, xmm2, xmm3"], "AS083")
+        self.assert_fail(["bits 64", "cpu zen",
+                          "vfmaddps xmm0, xmm1, xmm2, xmm3"], "AS083")
+
     # ---- struc 一族（D8 / TC-109） ----
     #
     # NASM 把 struc/endstruc/istruc/at/iend 实现成 macros/standard.mac 里的

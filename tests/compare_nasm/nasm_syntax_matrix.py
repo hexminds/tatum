@@ -1609,6 +1609,17 @@ CASES = [
     ('tc278-vmovqqa-xmm', 'bits 64\nvmovqqa xmm0, xmm1\n'),
     ('tc278-vmovqqu-xmm', 'bits 64\nvmovqqu xmm0, xmm1\n'),
     ('tc278-vmovntqq-xmm', 'bits 64\nvmovntqq [eax], xmm0\n'),
+    ('tc280-fma4-4op', 'bits 64\nvfmaddps xmm0, xmm1, xmm2, xmm3\n'),
+    ('tc280-fma4-4op-ymm', 'bits 64\nvfmaddps ymm0, ymm1, ymm2, ymm3\n'),
+    ('tc280-fma4-4op-mem3', 'bits 64\nvfmaddps xmm0, xmm1, [eax], xmm3\n'),
+    ('tc280-fma4-4op-mem4', 'bits 64\nvfmaddps xmm0, xmm1, xmm2, [eax]\n'),
+    ('tc280-fma4-3op', 'bits 64\nvfmaddps xmm0, xmm1, xmm2\n'),
+    ('tc280-fma4-3op-mem2', 'bits 64\nvfmaddps xmm0, [eax], xmm2\n'),
+    ('tc280-fma4-3op-mem3', 'bits 64\nvfmaddps xmm0, xmm1, [eax]\n'),
+    ('tc280-fma4-scalar', 'bits 64\nvfmaddss xmm0, xmm1, xmm2, xmm3\n'),
+    ('tc280-fma4-scalar-mem', 'bits 64\nvfmaddsd xmm0, xmm1, qword [eax], xmm3\n'),
+    ('tc280-fma4-addsub', 'bits 64\nvfmaddsubps ymm0, ymm1, ymm2, ymm3\n'),
+    ('tc280-fma4-subadd', 'bits 64\nvfmsubaddpd ymm0, ymm1, ymm2, ymm3\n'),
 
     # TC-228 / ADR-0168：空数据声明、空 org 与独立 o16/o32 前缀。
     ('tc228-db-empty', 'bits 64\ndb\n'),

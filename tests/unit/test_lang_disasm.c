@@ -268,6 +268,14 @@ static const DecCase DEC_CASES[] = {
     {64, "C5 F8 77", "vzeroupper", false},
     {64, "C5 FC 77", "vzeroall", false},          /* 只差 W 位 */
 
+    /* --- AMD FMA4：/is4 尾随字节与三操作数糖衣（ADR-0197 / TC-280） --- */
+    {64, "C4 E3 71 68 C2 30", "vfmaddps xmm0, xmm1, xmm2, xmm3", false},
+    {64, "67 C4 E3 71 68 00 30", "vfmaddps xmm0, xmm1, [eax], xmm3", false},
+    {64, "67 C4 E3 F1 68 00 20", "vfmaddps xmm0, xmm1, xmm2, [eax]", false},
+    {64, "C4 E3 79 68 C1 20", "vfmaddps xmm0, xmm0, xmm1, xmm2", false},
+    {64, "C4 E3 71 6A C2 30", "vfmaddss xmm0, xmm1, xmm2, xmm3", false},
+    {64, "C4 E3 75 5C C2 30", "vfmaddsubps ymm0, ymm1, ymm2, ymm3", false},
+
     /* --- W 位与形式不符：不许硬认（vpermq 只有 W1、vpshufb 只有 W0） --- */
     {64, "C4 E3 7D 00", "db 0xC4, 0xE3, 0x7D, 0x00", false},
     {64, "C4 E2 E9 00", "db 0xC4, 0xE2, 0xE9, 0x00", false},

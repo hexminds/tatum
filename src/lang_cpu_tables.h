@@ -97,79 +97,80 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 #define CPU_FEAT_AMD3DNOW cpu_feat_bit(27)
 #define CPU_FEAT_SSE4A cpu_feat_bit(28)
 #define CPU_FEAT_FMA cpu_feat_bit(29)
-#define CPU_FEAT_F16C cpu_feat_bit(30)
-#define CPU_FEAT_BMI2 cpu_feat_bit(31)
-#define CPU_FEAT_AES cpu_feat_bit(32)
-#define CPU_FEAT_RDSEED cpu_feat_bit(33)
-#define CPU_FEAT_PKU cpu_feat_bit(34)
-#define CPU_FEAT_AVX512CD cpu_feat_bit(35)
-#define CPU_FEAT_AVX512BW cpu_feat_bit(36)
-#define CPU_FEAT_AVX512DQ cpu_feat_bit(37)
-#define CPU_FEAT_AVX512VL cpu_feat_bit(38)
-#define CPU_FEAT_AVX512ER cpu_feat_bit(39)
-#define CPU_FEAT_AVX512PF cpu_feat_bit(40)
-#define CPU_FEAT_VAES cpu_feat_bit(41)
-#define CPU_FEAT_I80186 cpu_feat_bit(42)
-#define CPU_FEAT_PCLMUL cpu_feat_bit(43)
-#define CPU_FEAT_SHA cpu_feat_bit(44)
-#define CPU_FEAT_ADX cpu_feat_bit(45)
-#define CPU_FEAT_FSGSBASE cpu_feat_bit(46)
-#define CPU_FEAT_VMX cpu_feat_bit(47)
-#define CPU_FEAT_CET cpu_feat_bit(48)
-#define CPU_FEAT_FXSR cpu_feat_bit(49)
-#define CPU_FEAT_AVX512IFMA cpu_feat_bit(50)
-#define CPU_FEAT_AVX512VBMI cpu_feat_bit(51)
-#define CPU_FEAT_AVX512VP2INTERSECT cpu_feat_bit(52)
-#define CPU_FEAT_PREFETCHW cpu_feat_bit(53)
-#define CPU_FEAT_PREFETCHWT1 cpu_feat_bit(54)
-#define CPU_FEAT_GFNI cpu_feat_bit(55)
-#define CPU_FEAT_VPCLMULQDQ cpu_feat_bit(56)
-#define CPU_FEAT_RDPID cpu_feat_bit(57)
-#define CPU_FEAT_CLDEMOTE cpu_feat_bit(58)
-#define CPU_FEAT_MOVDIR cpu_feat_bit(59)
-#define CPU_FEAT_PTWRITE cpu_feat_bit(60)
-#define CPU_FEAT_UINTR cpu_feat_bit(61)
-#define CPU_FEAT_WAITPKG cpu_feat_bit(62)
-#define CPU_FEAT_LKGS cpu_feat_bit(63)
-#define CPU_FEAT_AVX512VBMI2 cpu_feat_bit(64)
-#define CPU_FEAT_AVX512BITALG cpu_feat_bit(65)
-#define CPU_FEAT_AVX512VPOPCNTDQ cpu_feat_bit(66)
-#define CPU_FEAT_AVX512VNNI cpu_feat_bit(67)
-#define CPU_FEAT_ENQCMD cpu_feat_bit(68)
-#define CPU_FEAT_AVX512FP16 cpu_feat_bit(69)
-#define CPU_FEAT_AVX512BF16 cpu_feat_bit(70)
-#define CPU_FEAT_AVX101 cpu_feat_bit(71)
-#define CPU_FEAT_AVX102 cpu_feat_bit(72)
-#define CPU_FEAT_AVXNECONVERT cpu_feat_bit(73)
-#define CPU_FEAT_AVX10VNNIINT8 cpu_feat_bit(74)
-#define CPU_FEAT_AVX10VNNIINT16 cpu_feat_bit(75)
-#define CPU_FEAT_PREFETCHI cpu_feat_bit(76)
-#define CPU_FEAT_MOVRS cpu_feat_bit(77)
-#define CPU_FEAT_AVXVNNI cpu_feat_bit(78)
-#define CPU_FEAT_AVXVNNIINT8 cpu_feat_bit(79)
-#define CPU_FEAT_AVXVNNIINT16 cpu_feat_bit(80)
-#define CPU_FEAT_TBM cpu_feat_bit(81)
-#define CPU_FEAT_LWP cpu_feat_bit(82)
-#define CPU_FEAT_XOP cpu_feat_bit(83)
-#define CPU_FEAT_KL cpu_feat_bit(84)
-#define CPU_FEAT_AESKLE cpu_feat_bit(85)
-#define CPU_FEAT_WIDEKL cpu_feat_bit(86)
-#define CPU_FEAT_AMXTILE cpu_feat_bit(87)
-#define CPU_FEAT_AMXINT8 cpu_feat_bit(88)
-#define CPU_FEAT_AMXBF16 cpu_feat_bit(89)
-#define CPU_FEAT_AMXFP16 cpu_feat_bit(90)
-#define CPU_FEAT_AMXFP8 cpu_feat_bit(91)
-#define CPU_FEAT_AMXTRANSPOSE cpu_feat_bit(92)
-#define CPU_FEAT_AMXMOVRS cpu_feat_bit(93)
-#define CPU_FEAT_AMXCOMPLEX cpu_feat_bit(94)
-#define CPU_FEAT_AMXTF32 cpu_feat_bit(95)
-#define CPU_FEAT_AMXAVX512 cpu_feat_bit(96)
-#define CPU_FEAT_SHA512 cpu_feat_bit(97)
-#define CPU_FEAT_SM3 cpu_feat_bit(98)
-#define CPU_FEAT_SM4 cpu_feat_bit(99)
-#define CPU_FEAT_RAOINT cpu_feat_bit(100)
-#define CPU_FEAT_AVX512BMM cpu_feat_bit(101)
-#define CPU_FEAT_APX cpu_feat_bit(102)
+#define CPU_FEAT_FMA4 cpu_feat_bit(30)
+#define CPU_FEAT_F16C cpu_feat_bit(31)
+#define CPU_FEAT_BMI2 cpu_feat_bit(32)
+#define CPU_FEAT_AES cpu_feat_bit(33)
+#define CPU_FEAT_RDSEED cpu_feat_bit(34)
+#define CPU_FEAT_PKU cpu_feat_bit(35)
+#define CPU_FEAT_AVX512CD cpu_feat_bit(36)
+#define CPU_FEAT_AVX512BW cpu_feat_bit(37)
+#define CPU_FEAT_AVX512DQ cpu_feat_bit(38)
+#define CPU_FEAT_AVX512VL cpu_feat_bit(39)
+#define CPU_FEAT_AVX512ER cpu_feat_bit(40)
+#define CPU_FEAT_AVX512PF cpu_feat_bit(41)
+#define CPU_FEAT_VAES cpu_feat_bit(42)
+#define CPU_FEAT_I80186 cpu_feat_bit(43)
+#define CPU_FEAT_PCLMUL cpu_feat_bit(44)
+#define CPU_FEAT_SHA cpu_feat_bit(45)
+#define CPU_FEAT_ADX cpu_feat_bit(46)
+#define CPU_FEAT_FSGSBASE cpu_feat_bit(47)
+#define CPU_FEAT_VMX cpu_feat_bit(48)
+#define CPU_FEAT_CET cpu_feat_bit(49)
+#define CPU_FEAT_FXSR cpu_feat_bit(50)
+#define CPU_FEAT_AVX512IFMA cpu_feat_bit(51)
+#define CPU_FEAT_AVX512VBMI cpu_feat_bit(52)
+#define CPU_FEAT_AVX512VP2INTERSECT cpu_feat_bit(53)
+#define CPU_FEAT_PREFETCHW cpu_feat_bit(54)
+#define CPU_FEAT_PREFETCHWT1 cpu_feat_bit(55)
+#define CPU_FEAT_GFNI cpu_feat_bit(56)
+#define CPU_FEAT_VPCLMULQDQ cpu_feat_bit(57)
+#define CPU_FEAT_RDPID cpu_feat_bit(58)
+#define CPU_FEAT_CLDEMOTE cpu_feat_bit(59)
+#define CPU_FEAT_MOVDIR cpu_feat_bit(60)
+#define CPU_FEAT_PTWRITE cpu_feat_bit(61)
+#define CPU_FEAT_UINTR cpu_feat_bit(62)
+#define CPU_FEAT_WAITPKG cpu_feat_bit(63)
+#define CPU_FEAT_LKGS cpu_feat_bit(64)
+#define CPU_FEAT_AVX512VBMI2 cpu_feat_bit(65)
+#define CPU_FEAT_AVX512BITALG cpu_feat_bit(66)
+#define CPU_FEAT_AVX512VPOPCNTDQ cpu_feat_bit(67)
+#define CPU_FEAT_AVX512VNNI cpu_feat_bit(68)
+#define CPU_FEAT_ENQCMD cpu_feat_bit(69)
+#define CPU_FEAT_AVX512FP16 cpu_feat_bit(70)
+#define CPU_FEAT_AVX512BF16 cpu_feat_bit(71)
+#define CPU_FEAT_AVX101 cpu_feat_bit(72)
+#define CPU_FEAT_AVX102 cpu_feat_bit(73)
+#define CPU_FEAT_AVXNECONVERT cpu_feat_bit(74)
+#define CPU_FEAT_AVX10VNNIINT8 cpu_feat_bit(75)
+#define CPU_FEAT_AVX10VNNIINT16 cpu_feat_bit(76)
+#define CPU_FEAT_PREFETCHI cpu_feat_bit(77)
+#define CPU_FEAT_MOVRS cpu_feat_bit(78)
+#define CPU_FEAT_AVXVNNI cpu_feat_bit(79)
+#define CPU_FEAT_AVXVNNIINT8 cpu_feat_bit(80)
+#define CPU_FEAT_AVXVNNIINT16 cpu_feat_bit(81)
+#define CPU_FEAT_TBM cpu_feat_bit(82)
+#define CPU_FEAT_LWP cpu_feat_bit(83)
+#define CPU_FEAT_XOP cpu_feat_bit(84)
+#define CPU_FEAT_KL cpu_feat_bit(85)
+#define CPU_FEAT_AESKLE cpu_feat_bit(86)
+#define CPU_FEAT_WIDEKL cpu_feat_bit(87)
+#define CPU_FEAT_AMXTILE cpu_feat_bit(88)
+#define CPU_FEAT_AMXINT8 cpu_feat_bit(89)
+#define CPU_FEAT_AMXBF16 cpu_feat_bit(90)
+#define CPU_FEAT_AMXFP16 cpu_feat_bit(91)
+#define CPU_FEAT_AMXFP8 cpu_feat_bit(92)
+#define CPU_FEAT_AMXTRANSPOSE cpu_feat_bit(93)
+#define CPU_FEAT_AMXMOVRS cpu_feat_bit(94)
+#define CPU_FEAT_AMXCOMPLEX cpu_feat_bit(95)
+#define CPU_FEAT_AMXTF32 cpu_feat_bit(96)
+#define CPU_FEAT_AMXAVX512 cpu_feat_bit(97)
+#define CPU_FEAT_SHA512 cpu_feat_bit(98)
+#define CPU_FEAT_SM3 cpu_feat_bit(99)
+#define CPU_FEAT_SM4 cpu_feat_bit(100)
+#define CPU_FEAT_RAOINT cpu_feat_bit(101)
+#define CPU_FEAT_AVX512BMM cpu_feat_bit(102)
+#define CPU_FEAT_APX cpu_feat_bit(103)
 
 typedef struct {
     const char *name;
@@ -181,200 +182,201 @@ typedef struct {
 static const CpuDef CPU_DEFS[] = {
     {"8086", {{0x0000000000000001ull, 0x0000000000000000ull}}, 16},
     {"8088", {{0x0000000000000001ull, 0x0000000000000000ull}}, 16},
-    {"80186", {{0x0000040000000001ull, 0x0000000000000000ull}}, 16},
-    {"i186", {{0x0000040000000001ull, 0x0000000000000000ull}}, 16},
-    {"80188", {{0x0000040000000001ull, 0x0000000000000000ull}}, 16},
-    {"i188", {{0x0000040000000001ull, 0x0000000000000000ull}}, 16},
-    {"80286", {{0x0000040000000003ull, 0x0000000000000000ull}}, 16},
-    {"286", {{0x0000040000000003ull, 0x0000000000000000ull}}, 16},
-    {"386dx", {{0x0000040000000007ull, 0x0000000000000000ull}}, 32},
-    {"80386", {{0x0000040000000007ull, 0x0000000000000000ull}}, 32},
-    {"386", {{0x0000040000000007ull, 0x0000000000000000ull}}, 32},
-    {"i386dx", {{0x0000040000000007ull, 0x0000000000000000ull}}, 32},
-    {"386sx", {{0x0000040000000007ull, 0x0000000000000000ull}}, 32},
-    {"i386sx", {{0x0000040000000007ull, 0x0000000000000000ull}}, 32},
-    {"486dx", {{0x000004000000008Full, 0x0000000000000000ull}}, 32},
-    {"80486", {{0x000004000000008Full, 0x0000000000000000ull}}, 32},
-    {"486", {{0x000004000000008Full, 0x0000000000000000ull}}, 32},
-    {"i486dx", {{0x000004000000008Full, 0x0000000000000000ull}}, 32},
-    {"486sx", {{0x000004000000000Full, 0x0000000000000000ull}}, 32},
-    {"i486sx", {{0x000004000000000Full, 0x0000000000000000ull}}, 32},
-    {"486dx2", {{0x000004000000008Full, 0x0000000000000000ull}}, 32},
-    {"i486dx2", {{0x000004000000008Full, 0x0000000000000000ull}}, 32},
-    {"486dx4", {{0x000004000000008Full, 0x0000000000000000ull}}, 32},
-    {"i486dx4", {{0x000004000000008Full, 0x0000000000000000ull}}, 32},
-    {"pentium", {{0x00000400000002BFull, 0x0000000000000000ull}}, 32},
-    {"p5", {{0x00000400000002BFull, 0x0000000000000000ull}}, 32},
-    {"pentium-pro", {{0x00000400000002BFull, 0x0000000000000000ull}}, 32},
-    {"p6", {{0x00000400000002BFull, 0x0000000000000000ull}}, 32},
-    {"pentium-mmx", {{0x00000400000003BFull, 0x0000000000000000ull}}, 32},
-    {"p5-mmx", {{0x00000400000003BFull, 0x0000000000000000ull}}, 32},
-    {"pentium2", {{0x0002040000000FBFull, 0x0000000000000000ull}}, 32},
-    {"pii", {{0x0002040000000FBFull, 0x0000000000000000ull}}, 32},
-    {"pentium3", {{0x0000040000000FBFull, 0x0000000000000000ull}}, 32},
-    {"piii", {{0x0000040000000FBFull, 0x0000000000000000ull}}, 32},
-    {"pentium4", {{0x0000040000001FBFull, 0x0000000000000000ull}}, 32},
-    {"p4", {{0x0000040000001FBFull, 0x0000000000000000ull}}, 32},
-    {"pentium-m", {{0x0000040000001FBFull, 0x0000000000000000ull}}, 32},
-    {"banias", {{0x0000040000001FBFull, 0x0000000000000000ull}}, 32},
-    {"prescott", {{0x0000040000003FFFull, 0x0000000000000000ull}}, 64},
-    {"pentium4-em64t", {{0x0000040000003FFFull, 0x0000000000000000ull}}, 64},
-    {"core", {{0x0000040000007FFFull, 0x0000000000000000ull}}, 64},
-    {"core2", {{0x0000040000007FFFull, 0x0000000000000000ull}}, 64},
-    {"penryn", {{0x000004000000FFFFull, 0x0000000000000000ull}}, 64},
-    {"nehalem", {{0x000004000007FFFFull, 0x0000000000000000ull}}, 64},
-    {"westmere", {{0x000004010007FFFFull, 0x0000000000000000ull}}, 64},
-    {"sandybridge", {{0x00000401007FFFFFull, 0x0000000000000000ull}}, 64},
-    {"ivybridge", {{0x0000040100FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"haswell", {{0x00000C01E3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"broadwell", {{0x00202C03E3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"skylake", {{0x00202C03E3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"kabylake", {{0x00200403E3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"coffeelake", {{0x00200403E3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"icelake", {{0x01BC0E7BE7FFFFFFull, 0x000000000000000Full}}, 64},
-    {"cometlake", {{0x00200403E3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"tigerlake", {{0x01BC0E7FE7FFFFFFull, 0x0000000000700000ull}}, 64},
-    {"alderlake", {{0x00A00607E3FFFFFFull, 0x0000000000704000ull}}, 64},
-    {"raptorlake", {{0x00A00607E3FFFFFFull, 0x0000000000704000ull}}, 64},
-    {"skylake-avx512", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"avx512", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"cascadelake", {{0x00202C7FE7FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"sapphirerapids", {{0x01BC0E7FE7FFFFFFull, 0x000000000380426Full}}, 64},
-    {"knl", {{0x0060058807FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"xeon-phi-x200", {{0x0060058807FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"am386", {{0x0000040000000007ull, 0x0000000000000000ull}}, 32},
-    {"am486", {{0x000004000000008Full, 0x0000000000000000ull}}, 32},
-    {"am5x86", {{0x000004000000008Full, 0x0000000000000000ull}}, 32},
-    {"k5", {{0x000004000000009Full, 0x0000000000000000ull}}, 32},
-    {"k6", {{0x000004000000019Full, 0x0000000000000000ull}}, 32},
-    {"k6-2", {{0x002004000800019Full, 0x0000000000000000ull}}, 32},
-    {"k6-3", {{0x002004000800019Full, 0x0000000000000000ull}}, 32},
-    {"athlon", {{0x0022040008000FBFull, 0x0000000000000000ull}}, 32},
-    {"k7", {{0x0022040008000FBFull, 0x0000000000000000ull}}, 32},
-    {"athlon-xp", {{0x0020040008000FBFull, 0x0000000000000000ull}}, 32},
-    {"k8", {{0x0020040008001FFFull, 0x0000000000000000ull}}, 64},
-    {"athlon64", {{0x0020040008001FFFull, 0x0000000000000000ull}}, 64},
-    {"k10", {{0x0020040018003FFFull, 0x0000000000000000ull}}, 64},
-    {"phenom", {{0x0020040018003FFFull, 0x0000000000000000ull}}, 64},
-    {"bulldozer", {{0x00200401107FFFFFull, 0x00000000000E0000ull}}, 64},
-    {"fx", {{0x00200401107FFFFFull, 0x00000000000E0000ull}}, 64},
-    {"piledriver", {{0x0020040171FFFFFFull, 0x00000000000E0000ull}}, 64},
-    {"steamroller", {{0x0020040171FFFFFFull, 0x00000000000E0000ull}}, 64},
-    {"excavator", {{0x0020040171FFFFFFull, 0x00000000000E0000ull}}, 64},
-    {"zen", {{0x00200403F3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"zen2", {{0x00200403F3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"zen3", {{0x00200603F3FFFFFFull, 0x0000000000000000ull}}, 64},
-    {"zen4", {{0x01BC3E7BF7FFFFFFull, 0x000000000000404Full}}, 64},
-    {"x64", {{0x0000040000001E7Full, 0x0000000000000000ull}}, 64},
-    {"generic64", {{0x0000040000001E7Full, 0x0000000000000000ull}}, 64},
-    {"baseline", {{0x0000040000001E7Full, 0x0000000000000000ull}}, 64},
+    {"80186", {{0x0000080000000001ull, 0x0000000000000000ull}}, 16},
+    {"i186", {{0x0000080000000001ull, 0x0000000000000000ull}}, 16},
+    {"80188", {{0x0000080000000001ull, 0x0000000000000000ull}}, 16},
+    {"i188", {{0x0000080000000001ull, 0x0000000000000000ull}}, 16},
+    {"80286", {{0x0000080000000003ull, 0x0000000000000000ull}}, 16},
+    {"286", {{0x0000080000000003ull, 0x0000000000000000ull}}, 16},
+    {"386dx", {{0x0000080000000007ull, 0x0000000000000000ull}}, 32},
+    {"80386", {{0x0000080000000007ull, 0x0000000000000000ull}}, 32},
+    {"386", {{0x0000080000000007ull, 0x0000000000000000ull}}, 32},
+    {"i386dx", {{0x0000080000000007ull, 0x0000000000000000ull}}, 32},
+    {"386sx", {{0x0000080000000007ull, 0x0000000000000000ull}}, 32},
+    {"i386sx", {{0x0000080000000007ull, 0x0000000000000000ull}}, 32},
+    {"486dx", {{0x000008000000008Full, 0x0000000000000000ull}}, 32},
+    {"80486", {{0x000008000000008Full, 0x0000000000000000ull}}, 32},
+    {"486", {{0x000008000000008Full, 0x0000000000000000ull}}, 32},
+    {"i486dx", {{0x000008000000008Full, 0x0000000000000000ull}}, 32},
+    {"486sx", {{0x000008000000000Full, 0x0000000000000000ull}}, 32},
+    {"i486sx", {{0x000008000000000Full, 0x0000000000000000ull}}, 32},
+    {"486dx2", {{0x000008000000008Full, 0x0000000000000000ull}}, 32},
+    {"i486dx2", {{0x000008000000008Full, 0x0000000000000000ull}}, 32},
+    {"486dx4", {{0x000008000000008Full, 0x0000000000000000ull}}, 32},
+    {"i486dx4", {{0x000008000000008Full, 0x0000000000000000ull}}, 32},
+    {"pentium", {{0x00000800000002BFull, 0x0000000000000000ull}}, 32},
+    {"p5", {{0x00000800000002BFull, 0x0000000000000000ull}}, 32},
+    {"pentium-pro", {{0x00000800000002BFull, 0x0000000000000000ull}}, 32},
+    {"p6", {{0x00000800000002BFull, 0x0000000000000000ull}}, 32},
+    {"pentium-mmx", {{0x00000800000003BFull, 0x0000000000000000ull}}, 32},
+    {"p5-mmx", {{0x00000800000003BFull, 0x0000000000000000ull}}, 32},
+    {"pentium2", {{0x0004080000000FBFull, 0x0000000000000000ull}}, 32},
+    {"pii", {{0x0004080000000FBFull, 0x0000000000000000ull}}, 32},
+    {"pentium3", {{0x0000080000000FBFull, 0x0000000000000000ull}}, 32},
+    {"piii", {{0x0000080000000FBFull, 0x0000000000000000ull}}, 32},
+    {"pentium4", {{0x0000080000001FBFull, 0x0000000000000000ull}}, 32},
+    {"p4", {{0x0000080000001FBFull, 0x0000000000000000ull}}, 32},
+    {"pentium-m", {{0x0000080000001FBFull, 0x0000000000000000ull}}, 32},
+    {"banias", {{0x0000080000001FBFull, 0x0000000000000000ull}}, 32},
+    {"prescott", {{0x0000080000003FFFull, 0x0000000000000000ull}}, 64},
+    {"pentium4-em64t", {{0x0000080000003FFFull, 0x0000000000000000ull}}, 64},
+    {"core", {{0x0000080000007FFFull, 0x0000000000000000ull}}, 64},
+    {"core2", {{0x0000080000007FFFull, 0x0000000000000000ull}}, 64},
+    {"penryn", {{0x000008000000FFFFull, 0x0000000000000000ull}}, 64},
+    {"nehalem", {{0x000008000007FFFFull, 0x0000000000000000ull}}, 64},
+    {"westmere", {{0x000008020007FFFFull, 0x0000000000000000ull}}, 64},
+    {"sandybridge", {{0x00000802007FFFFFull, 0x0000000000000000ull}}, 64},
+    {"ivybridge", {{0x0000080200FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"haswell", {{0x00001803A3FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"broadwell", {{0x00405807A3FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"skylake", {{0x00405807A3FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"kabylake", {{0x00400807A3FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"coffeelake", {{0x00400807A3FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"icelake", {{0x03781CF7A7FFFFFFull, 0x000000000000001Eull}}, 64},
+    {"cometlake", {{0x00400807A3FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"tigerlake", {{0x03781CFFA7FFFFFFull, 0x0000000000E00000ull}}, 64},
+    {"alderlake", {{0x01400C0FA3FFFFFFull, 0x0000000000E08000ull}}, 64},
+    {"raptorlake", {{0x01400C0FA3FFFFFFull, 0x0000000000E08000ull}}, 64},
+    {"skylake-avx512", {{0x004058FFA7FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"avx512", {{0x004058FFA7FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"cascadelake", {{0x004058FFA7FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"sapphirerapids", {{0x03781CFFA7FFFFFFull, 0x00000000070084DEull}}, 64},
+    {"knl", {{0x00C00B1007FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"xeon-phi-x200", {{0x00C00B1007FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"am386", {{0x0000080000000007ull, 0x0000000000000000ull}}, 32},
+    {"am486", {{0x000008000000008Full, 0x0000000000000000ull}}, 32},
+    {"am5x86", {{0x000008000000008Full, 0x0000000000000000ull}}, 32},
+    {"k5", {{0x000008000000009Full, 0x0000000000000000ull}}, 32},
+    {"k6", {{0x000008000000019Full, 0x0000000000000000ull}}, 32},
+    {"k6-2", {{0x004008000800019Full, 0x0000000000000000ull}}, 32},
+    {"k6-3", {{0x004008000800019Full, 0x0000000000000000ull}}, 32},
+    {"athlon", {{0x0044080008000FBFull, 0x0000000000000000ull}}, 32},
+    {"k7", {{0x0044080008000FBFull, 0x0000000000000000ull}}, 32},
+    {"athlon-xp", {{0x0040080008000FBFull, 0x0000000000000000ull}}, 32},
+    {"k8", {{0x0040080008001FFFull, 0x0000000000000000ull}}, 64},
+    {"athlon64", {{0x0040080008001FFFull, 0x0000000000000000ull}}, 64},
+    {"k10", {{0x0040080018003FFFull, 0x0000000000000000ull}}, 64},
+    {"phenom", {{0x0040080018003FFFull, 0x0000000000000000ull}}, 64},
+    {"bulldozer", {{0x00400802507FFFFFull, 0x00000000001C0000ull}}, 64},
+    {"fx", {{0x00400802507FFFFFull, 0x00000000001C0000ull}}, 64},
+    {"piledriver", {{0x00400802F1FFFFFFull, 0x00000000001C0000ull}}, 64},
+    {"steamroller", {{0x00400802F1FFFFFFull, 0x00000000001C0000ull}}, 64},
+    {"excavator", {{0x00400802F1FFFFFFull, 0x00000000001C0000ull}}, 64},
+    {"zen", {{0x00400807B3FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"zen2", {{0x00400807B3FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"zen3", {{0x00400C07B3FFFFFFull, 0x0000000000000000ull}}, 64},
+    {"zen4", {{0x03787CF7B7FFFFFFull, 0x000000000000809Eull}}, 64},
+    {"x64", {{0x0000080000001E7Full, 0x0000000000000000ull}}, 64},
+    {"generic64", {{0x0000080000001E7Full, 0x0000000000000000ull}}, 64},
+    {"baseline", {{0x0000080000001E7Full, 0x0000000000000000ull}}, 64},
 };
 
 /* 指令集级别：与处理器模式无关，max_bits 恒为 64。 */
 static const CpuDef ISA_DEFS[] = {
     {"i8086", {{0x0000000000000001ull, 0x0000000000000000ull}}, 64},
-    {"i286", {{0x0000040000000003ull, 0x0000000000000000ull}}, 64},
-    {"i386", {{0x0000040000000007ull, 0x0000000000000000ull}}, 64},
-    {"i486", {{0x000004000000000Full, 0x0000000000000000ull}}, 64},
-    {"i586", {{0x000004000000001Full, 0x0000000000000000ull}}, 64},
-    {"i686", {{0x000004000000003Full, 0x0000000000000000ull}}, 64},
-    {"x86-64", {{0x0000040000001E7Full, 0x0000000000000000ull}}, 64},
+    {"i286", {{0x0000080000000003ull, 0x0000000000000000ull}}, 64},
+    {"i386", {{0x0000080000000007ull, 0x0000000000000000ull}}, 64},
+    {"i486", {{0x000008000000000Full, 0x0000000000000000ull}}, 64},
+    {"i586", {{0x000008000000001Full, 0x0000000000000000ull}}, 64},
+    {"i686", {{0x000008000000003Full, 0x0000000000000000ull}}, 64},
+    {"x86-64", {{0x0000080000001E7Full, 0x0000000000000000ull}}, 64},
     {"x87", {{0x0000000000000080ull, 0x0000000000000000ull}}, 64},
     {"mmx", {{0x0000000000000100ull, 0x0000000000000000ull}}, 64},
-    {"cx8", {{0x000004000000023Full, 0x0000000000000000ull}}, 64},
-    {"cx16", {{0x000004000000063Full, 0x0000000000000000ull}}, 64},
-    {"sse", {{0x0000040000000E3Full, 0x0000000000000000ull}}, 64},
-    {"sse2", {{0x0000040000001E3Full, 0x0000000000000000ull}}, 64},
-    {"sse3", {{0x0000040000003E3Full, 0x0000000000000000ull}}, 64},
-    {"ssse3", {{0x0000040000007E3Full, 0x0000000000000000ull}}, 64},
-    {"sse41", {{0x000004000000FE3Full, 0x0000000000000000ull}}, 64},
-    {"sse42", {{0x000004000001FE3Full, 0x0000000000000000ull}}, 64},
-    {"rdtscp", {{0x000004000003FE3Full, 0x0000000000000000ull}}, 64},
-    {"popcnt", {{0x000004000007FE3Full, 0x0000000000000000ull}}, 64},
-    {"movbe", {{0x00000400000FFE3Full, 0x0000000000000000ull}}, 64},
-    {"abm", {{0x00000400001FFE3Full, 0x0000000000000000ull}}, 64},
-    {"avx", {{0x00000400003FFE3Full, 0x0000000000000000ull}}, 64},
-    {"xsave", {{0x00000400007FFE3Full, 0x0000000000000000ull}}, 64},
-    {"rdrand", {{0x0000040000FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"bmi1", {{0x0000040001FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"avx2", {{0x0000040003FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"avx512f", {{0x0000040007FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"cx8", {{0x000008000000023Full, 0x0000000000000000ull}}, 64},
+    {"cx16", {{0x000008000000063Full, 0x0000000000000000ull}}, 64},
+    {"sse", {{0x0000080000000E3Full, 0x0000000000000000ull}}, 64},
+    {"sse2", {{0x0000080000001E3Full, 0x0000000000000000ull}}, 64},
+    {"sse3", {{0x0000080000003E3Full, 0x0000000000000000ull}}, 64},
+    {"ssse3", {{0x0000080000007E3Full, 0x0000000000000000ull}}, 64},
+    {"sse41", {{0x000008000000FE3Full, 0x0000000000000000ull}}, 64},
+    {"sse42", {{0x000008000001FE3Full, 0x0000000000000000ull}}, 64},
+    {"rdtscp", {{0x000008000003FE3Full, 0x0000000000000000ull}}, 64},
+    {"popcnt", {{0x000008000007FE3Full, 0x0000000000000000ull}}, 64},
+    {"movbe", {{0x00000800000FFE3Full, 0x0000000000000000ull}}, 64},
+    {"abm", {{0x00000800001FFE3Full, 0x0000000000000000ull}}, 64},
+    {"avx", {{0x00000800003FFE3Full, 0x0000000000000000ull}}, 64},
+    {"xsave", {{0x00000800007FFE3Full, 0x0000000000000000ull}}, 64},
+    {"rdrand", {{0x0000080000FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"bmi1", {{0x0000080001FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"avx2", {{0x0000080003FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"avx512f", {{0x0000080007FFFE3Full, 0x0000000000000000ull}}, 64},
     {"amd3dnow", {{0x0000000008000100ull, 0x0000000000000000ull}}, 64},
-    {"sse4a", {{0x0000040010003E3Full, 0x0000000000000000ull}}, 64},
-    {"fma", {{0x00000400203FFE3Full, 0x0000000000000000ull}}, 64},
-    {"f16c", {{0x00000400403FFE3Full, 0x0000000000000000ull}}, 64},
-    {"bmi2", {{0x0000040081FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"aes", {{0x000004010001FE3Full, 0x0000000000000000ull}}, 64},
-    {"rdseed", {{0x0000040203FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"pku", {{0x0000040603FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"avx512cd", {{0x0000040807FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"avx512bw", {{0x0000041007FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"avx512dq", {{0x0000042007FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"avx512vl", {{0x0000044007FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"avx512er", {{0x0000048007FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"avx512pf", {{0x0000050007FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"vaes", {{0x00000601003FFE3Full, 0x0000000000000000ull}}, 64},
-    {"i80186", {{0x0000040000000001ull, 0x0000000000000000ull}}, 64},
-    {"pclmul", {{0x00000C010001FE3Full, 0x0000000000000000ull}}, 64},
-    {"sha", {{0x000014010001FE3Full, 0x0000000000000000ull}}, 64},
-    {"adx", {{0x0000240001FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"fsgsbase", {{0x0000440000001E7Full, 0x0000000000000000ull}}, 64},
-    {"vmx", {{0x0000840000001E7Full, 0x0000000000000000ull}}, 64},
-    {"cet", {{0x0001040000001E7Full, 0x0000000000000000ull}}, 64},
-    {"fxsr", {{0x0002040000000E3Full, 0x0000000000000000ull}}, 64},
-    {"avx512ifma", {{0x0004040007FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"avx512vbmi", {{0x0008041007FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"avx512vp2intersect", {{0x0010040007FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"prefetchw", {{0x0020000000000000ull, 0x0000000000000000ull}}, 64},
-    {"prefetchwt1", {{0x0040040007FFFE3Full, 0x0000000000000000ull}}, 64},
-    {"gfni", {{0x00800400003FFE3Full, 0x0000000000000000ull}}, 64},
-    {"vpclmulqdq", {{0x01000C01003FFE3Full, 0x0000000000000000ull}}, 64},
-    {"rdpid", {{0x0200000000000000ull, 0x0000000000000000ull}}, 64},
-    {"cldemote", {{0x0400000000000000ull, 0x0000000000000000ull}}, 64},
-    {"movdir", {{0x0800000000000000ull, 0x0000000000000000ull}}, 64},
-    {"ptwrite", {{0x1000000000000000ull, 0x0000000000000000ull}}, 64},
-    {"uintr", {{0x2000000000000000ull, 0x0000000000000000ull}}, 64},
-    {"waitpkg", {{0x4000000000000000ull, 0x0000000000000000ull}}, 64},
-    {"lkgs", {{0x8000000000000000ull, 0x0000000000000000ull}}, 64},
-    {"avx512vbmi2", {{0x0000041007FFFE3Full, 0x0000000000000001ull}}, 64},
-    {"avx512bitalg", {{0x0000041007FFFE3Full, 0x0000000000000002ull}}, 64},
-    {"avx512vpopcntdq", {{0x0000040007FFFE3Full, 0x0000000000000004ull}}, 64},
-    {"avx512vnni", {{0x0000040007FFFE3Full, 0x0000000000000008ull}}, 64},
-    {"enqcmd", {{0x0000000000000000ull, 0x0000000000000010ull}}, 64},
-    {"avx512fp16", {{0x0000041007FFFE3Full, 0x0000000000000020ull}}, 64},
-    {"avx512bf16", {{0x0000040007FFFE3Full, 0x0000000000000040ull}}, 64},
-    {"avx10-1", {{0x0000044007FFFE3Full, 0x0000000000000080ull}}, 64},
-    {"avx10-2", {{0x0000044007FFFE3Full, 0x0000000000000180ull}}, 64},
-    {"avxneconvert", {{0x00000400003FFE3Full, 0x0000000000000200ull}}, 64},
-    {"avx10vnniint8", {{0x0000044007FFFE3Full, 0x0000000000000580ull}}, 64},
-    {"avx10vnniint16", {{0x0000044007FFFE3Full, 0x0000000000000980ull}}, 64},
-    {"prefetchi", {{0x0000000000000000ull, 0x0000000000001000ull}}, 64},
-    {"movrs", {{0x0000000000000000ull, 0x0000000000002000ull}}, 64},
-    {"avxvnni", {{0x00000400003FFE3Full, 0x0000000000004000ull}}, 64},
-    {"avxvnniint8", {{0x00000400003FFE3Full, 0x0000000000008000ull}}, 64},
-    {"avxvnniint16", {{0x00000400003FFE3Full, 0x0000000000010000ull}}, 64},
-    {"tbm", {{0x0000000000000000ull, 0x0000000000020000ull}}, 64},
-    {"lwp", {{0x0000000000000000ull, 0x0000000000040000ull}}, 64},
-    {"xop", {{0x0000000000000000ull, 0x0000000000080000ull}}, 64},
-    {"kl", {{0x0000000000000000ull, 0x0000000000100000ull}}, 64},
-    {"aeskle", {{0x0000000000000000ull, 0x0000000000300000ull}}, 64},
-    {"widekl", {{0x0000000000000000ull, 0x0000000000700000ull}}, 64},
-    {"amx-tile", {{0x0000000000000000ull, 0x0000000000800000ull}}, 64},
-    {"amx-int8", {{0x0000000000000000ull, 0x0000000001800000ull}}, 64},
-    {"amx-bf16", {{0x0000000000000000ull, 0x0000000002800000ull}}, 64},
-    {"amx-fp16", {{0x0000000000000000ull, 0x0000000004800000ull}}, 64},
-    {"amx-fp8", {{0x0000000000000000ull, 0x0000000008800000ull}}, 64},
-    {"amx-transpose", {{0x0000000000000000ull, 0x0000000010800000ull}}, 64},
-    {"amx-movrs", {{0x0000000000000000ull, 0x0000000020800000ull}}, 64},
-    {"amx-complex", {{0x0000000000000000ull, 0x0000000040800000ull}}, 64},
-    {"amx-tf32", {{0x0000000000000000ull, 0x0000000080800000ull}}, 64},
-    {"amx-avx512", {{0x0000040007FFFE3Full, 0x0000000100800000ull}}, 64},
-    {"sha512", {{0x00000400003FFE3Full, 0x0000000200000000ull}}, 64},
-    {"sm3", {{0x00000400003FFE3Full, 0x0000000400000000ull}}, 64},
-    {"sm4", {{0x00000400003FFE3Full, 0x0000000800000000ull}}, 64},
-    {"rao-int", {{0x000004000000003Full, 0x0000001000000000ull}}, 64},
-    {"avx512bmm", {{0x0000044007FFFE3Full, 0x0000002000000000ull}}, 64},
-    {"apx", {{0x0000040000001E7Full, 0x0000004000000000ull}}, 64},
+    {"sse4a", {{0x0000080010003E3Full, 0x0000000000000000ull}}, 64},
+    {"fma", {{0x00000800203FFE3Full, 0x0000000000000000ull}}, 64},
+    {"fma4", {{0x00000800403FFE3Full, 0x0000000000000000ull}}, 64},
+    {"f16c", {{0x00000800803FFE3Full, 0x0000000000000000ull}}, 64},
+    {"bmi2", {{0x0000080101FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"aes", {{0x000008020001FE3Full, 0x0000000000000000ull}}, 64},
+    {"rdseed", {{0x0000080403FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"pku", {{0x0000080C03FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"avx512cd", {{0x0000081007FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"avx512bw", {{0x0000082007FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"avx512dq", {{0x0000084007FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"avx512vl", {{0x0000088007FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"avx512er", {{0x0000090007FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"avx512pf", {{0x00000A0007FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"vaes", {{0x00000C02003FFE3Full, 0x0000000000000000ull}}, 64},
+    {"i80186", {{0x0000080000000001ull, 0x0000000000000000ull}}, 64},
+    {"pclmul", {{0x000018020001FE3Full, 0x0000000000000000ull}}, 64},
+    {"sha", {{0x000028020001FE3Full, 0x0000000000000000ull}}, 64},
+    {"adx", {{0x0000480001FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"fsgsbase", {{0x0000880000001E7Full, 0x0000000000000000ull}}, 64},
+    {"vmx", {{0x0001080000001E7Full, 0x0000000000000000ull}}, 64},
+    {"cet", {{0x0002080000001E7Full, 0x0000000000000000ull}}, 64},
+    {"fxsr", {{0x0004080000000E3Full, 0x0000000000000000ull}}, 64},
+    {"avx512ifma", {{0x0008080007FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"avx512vbmi", {{0x0010082007FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"avx512vp2intersect", {{0x0020080007FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"prefetchw", {{0x0040000000000000ull, 0x0000000000000000ull}}, 64},
+    {"prefetchwt1", {{0x0080080007FFFE3Full, 0x0000000000000000ull}}, 64},
+    {"gfni", {{0x01000800003FFE3Full, 0x0000000000000000ull}}, 64},
+    {"vpclmulqdq", {{0x02001802003FFE3Full, 0x0000000000000000ull}}, 64},
+    {"rdpid", {{0x0400000000000000ull, 0x0000000000000000ull}}, 64},
+    {"cldemote", {{0x0800000000000000ull, 0x0000000000000000ull}}, 64},
+    {"movdir", {{0x1000000000000000ull, 0x0000000000000000ull}}, 64},
+    {"ptwrite", {{0x2000000000000000ull, 0x0000000000000000ull}}, 64},
+    {"uintr", {{0x4000000000000000ull, 0x0000000000000000ull}}, 64},
+    {"waitpkg", {{0x8000000000000000ull, 0x0000000000000000ull}}, 64},
+    {"lkgs", {{0x0000000000000000ull, 0x0000000000000001ull}}, 64},
+    {"avx512vbmi2", {{0x0000082007FFFE3Full, 0x0000000000000002ull}}, 64},
+    {"avx512bitalg", {{0x0000082007FFFE3Full, 0x0000000000000004ull}}, 64},
+    {"avx512vpopcntdq", {{0x0000080007FFFE3Full, 0x0000000000000008ull}}, 64},
+    {"avx512vnni", {{0x0000080007FFFE3Full, 0x0000000000000010ull}}, 64},
+    {"enqcmd", {{0x0000000000000000ull, 0x0000000000000020ull}}, 64},
+    {"avx512fp16", {{0x0000082007FFFE3Full, 0x0000000000000040ull}}, 64},
+    {"avx512bf16", {{0x0000080007FFFE3Full, 0x0000000000000080ull}}, 64},
+    {"avx10-1", {{0x0000088007FFFE3Full, 0x0000000000000100ull}}, 64},
+    {"avx10-2", {{0x0000088007FFFE3Full, 0x0000000000000300ull}}, 64},
+    {"avxneconvert", {{0x00000800003FFE3Full, 0x0000000000000400ull}}, 64},
+    {"avx10vnniint8", {{0x0000088007FFFE3Full, 0x0000000000000B00ull}}, 64},
+    {"avx10vnniint16", {{0x0000088007FFFE3Full, 0x0000000000001300ull}}, 64},
+    {"prefetchi", {{0x0000000000000000ull, 0x0000000000002000ull}}, 64},
+    {"movrs", {{0x0000000000000000ull, 0x0000000000004000ull}}, 64},
+    {"avxvnni", {{0x00000800003FFE3Full, 0x0000000000008000ull}}, 64},
+    {"avxvnniint8", {{0x00000800003FFE3Full, 0x0000000000010000ull}}, 64},
+    {"avxvnniint16", {{0x00000800003FFE3Full, 0x0000000000020000ull}}, 64},
+    {"tbm", {{0x0000000000000000ull, 0x0000000000040000ull}}, 64},
+    {"lwp", {{0x0000000000000000ull, 0x0000000000080000ull}}, 64},
+    {"xop", {{0x0000000000000000ull, 0x0000000000100000ull}}, 64},
+    {"kl", {{0x0000000000000000ull, 0x0000000000200000ull}}, 64},
+    {"aeskle", {{0x0000000000000000ull, 0x0000000000600000ull}}, 64},
+    {"widekl", {{0x0000000000000000ull, 0x0000000000E00000ull}}, 64},
+    {"amx-tile", {{0x0000000000000000ull, 0x0000000001000000ull}}, 64},
+    {"amx-int8", {{0x0000000000000000ull, 0x0000000003000000ull}}, 64},
+    {"amx-bf16", {{0x0000000000000000ull, 0x0000000005000000ull}}, 64},
+    {"amx-fp16", {{0x0000000000000000ull, 0x0000000009000000ull}}, 64},
+    {"amx-fp8", {{0x0000000000000000ull, 0x0000000011000000ull}}, 64},
+    {"amx-transpose", {{0x0000000000000000ull, 0x0000000021000000ull}}, 64},
+    {"amx-movrs", {{0x0000000000000000ull, 0x0000000041000000ull}}, 64},
+    {"amx-complex", {{0x0000000000000000ull, 0x0000000081000000ull}}, 64},
+    {"amx-tf32", {{0x0000000000000000ull, 0x0000000101000000ull}}, 64},
+    {"amx-avx512", {{0x0000080007FFFE3Full, 0x0000000201000000ull}}, 64},
+    {"sha512", {{0x00000800003FFE3Full, 0x0000000400000000ull}}, 64},
+    {"sm3", {{0x00000800003FFE3Full, 0x0000000800000000ull}}, 64},
+    {"sm4", {{0x00000800003FFE3Full, 0x0000001000000000ull}}, 64},
+    {"rao-int", {{0x000008000000003Full, 0x0000002000000000ull}}, 64},
+    {"avx512bmm", {{0x0000088007FFFE3Full, 0x0000004000000000ull}}, 64},
+    {"apx", {{0x0000080000001E7Full, 0x0000008000000000ull}}, 64},
 };
 
 typedef struct {
@@ -411,70 +413,70 @@ static const RegDef REGS[] = {
     {"r13", 13, 8, false, false, false, false, false, false, false, false, {{0, 0}}},
     {"r14", 14, 8, false, false, false, false, false, false, false, false, {{0, 0}}},
     {"r15", 15, 8, false, false, false, false, false, false, false, false, {{0, 0}}},
-    {"r16", 16, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r17", 17, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r18", 18, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r19", 19, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r20", 20, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r21", 21, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r22", 22, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r23", 23, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r24", 24, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r25", 25, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r26", 26, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r27", 27, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r28", 28, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r29", 29, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r30", 30, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r31", 31, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r16d", 16, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r17d", 17, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r18d", 18, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r19d", 19, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r20d", 20, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r21d", 21, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r22d", 22, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r23d", 23, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r24d", 24, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r25d", 25, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r26d", 26, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r27d", 27, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r28d", 28, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r29d", 29, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r30d", 30, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r31d", 31, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r16w", 16, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r17w", 17, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r18w", 18, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r19w", 19, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r20w", 20, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r21w", 21, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r22w", 22, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r23w", 23, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r24w", 24, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r25w", 25, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r26w", 26, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r27w", 27, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r28w", 28, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r29w", 29, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r30w", 30, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r31w", 31, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r16b", 16, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r17b", 17, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r18b", 18, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r19b", 19, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r20b", 20, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r21b", 21, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r22b", 22, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r23b", 23, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r24b", 24, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r25b", 25, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r26b", 26, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r27b", 27, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r28b", 28, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r29b", 29, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r30b", 30, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
-    {"r31b", 31, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000004000000000ull}}},
+    {"r16", 16, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r17", 17, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r18", 18, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r19", 19, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r20", 20, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r21", 21, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r22", 22, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r23", 23, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r24", 24, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r25", 25, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r26", 26, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r27", 27, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r28", 28, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r29", 29, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r30", 30, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r31", 31, 8, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r16d", 16, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r17d", 17, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r18d", 18, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r19d", 19, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r20d", 20, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r21d", 21, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r22d", 22, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r23d", 23, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r24d", 24, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r25d", 25, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r26d", 26, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r27d", 27, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r28d", 28, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r29d", 29, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r30d", 30, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r31d", 31, 4, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r16w", 16, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r17w", 17, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r18w", 18, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r19w", 19, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r20w", 20, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r21w", 21, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r22w", 22, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r23w", 23, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r24w", 24, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r25w", 25, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r26w", 26, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r27w", 27, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r28w", 28, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r29w", 29, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r30w", 30, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r31w", 31, 2, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r16b", 16, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r17b", 17, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r18b", 18, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r19b", 19, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r20b", 20, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r21b", 21, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r22b", 22, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r23b", 23, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r24b", 24, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r25b", 25, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r26b", 26, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r27b", 27, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r28b", 28, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r29b", 29, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r30b", 30, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
+    {"r31b", 31, 1, false, false, false, false, false, false, false, false, {{0x0000000000000000ull, 0x0000008000000000ull}}},
     {"eax", 0, 4, false, false, false, false, false, false, false, false, {{0, 0}}},
     {"ecx", 1, 4, false, false, false, false, false, false, false, false, {{0, 0}}},
     {"edx", 2, 4, false, false, false, false, false, false, false, false, {{0, 0}}},
@@ -785,6 +787,7 @@ static const char *const CPU_FEAT_NAMES[] = {
     "3DNow!",
     "SSE4a",
     "FMA",
+    "FMA4",
     "F16C",
     "BMI2",
     "AES-NI",
