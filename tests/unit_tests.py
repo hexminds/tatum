@@ -2562,6 +2562,15 @@ class TestNasmSyntax(TatumTestCase):
         self.assert_hex(["bits 64", "ud1"], "0fb9")
         self.assert_hex(["bits 64", "ud2a"], "0f0b")
         self.assert_hex(["bits 64", "ud2b"], "0fb9")
+        # NASM 的 reg,rm 形式（16/32/64 与内存）。
+        self.assert_hex(["bits 64", "ud0 eax, ebx"], "0fffc3")
+        self.assert_hex(["bits 64", "ud0 rax, rbx"], "480fffc3")
+        self.assert_hex(["bits 64", "ud0 ax, bx"], "660fffc3")
+        self.assert_hex(["bits 64", "ud0 eax, [ebx]"], "670fff03")
+        self.assert_hex(["bits 64", "ud1 eax, ebx"], "0fb9c3")
+        self.assert_hex(["bits 64", "ud2a eax, ebx"], "0f0bc3")
+        self.assert_hex(["bits 64", "ud2b eax, ebx"], "0fb9c3")
+        self.assert_hex(["bits 64", "ud2 rax, rbx"], "480f0bc3")
 
     def test_avx_legacy_name_aliases(self):
         """vldqqu→vlddqu、vmovqqa→vmovdqa、vmovqqu→vmovdqu、
@@ -2574,6 +2583,13 @@ class TestNasmSyntax(TatumTestCase):
         self.assert_hex(["bits 64", "vmovqqu ymm0, ymm1"], "c5fe6fc1")
         self.assert_hex(["bits 64", "vmovntqq [eax], ymm0"],
                         "67c5fde700")
+        # NASM 的旧名只收 256 位：128 位与显式 16 字节内存都必须拒绝。
+        self.assert_fail(["bits 64", "vldqqu xmm0, [eax]"], "AS105")
+        self.assert_fail(["bits 64", "vldqqu ymm0, dword [eax]"], "AS120")
+        self.assert_fail(["bits 64", "vmovqqa xmm0, xmm1"], "AS105")
+        self.assert_fail(["bits 64", "vmovqqa [eax], xmm1"], "AS105")
+        self.assert_fail(["bits 64", "vmovqqu xmm0, xmm1"], "AS105")
+        self.assert_fail(["bits 64", "vmovntqq [eax], xmm0"], "AS105")
 
     def test_fma_alias_does_not_steal_label_namespace(self):
         """`vfmadd123ps:` 仍是标签，别名只作用于语句头。"""

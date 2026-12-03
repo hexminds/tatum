@@ -573,11 +573,14 @@ typedef struct {
  *             操作数顺序不重排，NASM 实测与基础名逐字节相同）。
  *   杂项：    brkpt/int01/int03、ud2a/ud2b、vldqqu、vmovqq{a,u}、
  *             vmovntqq（vldqqu 的基础名是 vlddqu，不是 vmovdqu）。
+ *             VEX 旧名还要求向量操作数恰为 256 位（NASM 的旧名只收
+ *             ymm），由 RenameAlias.vec_w 在分派前校验。
  * 与 cmp/pclmul 别名一样只在源码层接受，反汇编仍输出基础助记符。 */
 typedef struct {
     const char *alias;
     const char *base;
     int         src_w; /* 0=纯改名；1/2=固定源操作数宽度（字节） */
+    int         vec_w; /* 0=不限宽度；16/32=向量操作数必须为该字节宽度 */
 } RenameAlias;
 
 

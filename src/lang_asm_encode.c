@@ -3090,6 +3090,34 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
      * 换成基础助记符。诊断一律用别名原文。 */
     const RenameAlias *ra = rename_alias_lookup(mn);
     if (ra) {
+        if (ra->vec_w != 0) {
+            bool saw_vec = false;
+            for (size_t i = 0; i < ol->n; i++) {
+                const Operand *op = &ol->ops[i];
+                if (op->kind == OP_REG && op->reg && op->reg->width >= 16) {
+                    saw_vec = true;
+                    if (op->reg->width != ra->vec_w) {
+                        diag_error_c_at(
+                            "AS105", a->file, op->line, op->col,
+                            "operand %zu of '%s' must be a %d-bit vector register",
+                            i + 1, mn, ra->vec_w * 8);
+                        return false;
+                    }
+                } else if (op->kind == OP_MEM && op->width != 0 &&
+                           op->width != ra->vec_w) {
+                    diag_error_c_at("AS120", a->file, line, col,
+                                    "operand size mismatch in '%s'", mn);
+                    return false;
+                }
+            }
+            if (!saw_vec) {
+                diag_error_c_at(
+                    "AS105", a->file, line, col,
+                    "operand 1 of '%s' must be a %d-bit vector register", mn,
+                    ra->vec_w * 8);
+                return false;
+            }
+        }
         if (ra->src_w != 0) {
             if (ol->n != 2) {
                 return expect_nops(a, mn, ol->n, 2, line, col);

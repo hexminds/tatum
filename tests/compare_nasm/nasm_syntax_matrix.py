@@ -1598,6 +1598,17 @@ CASES = [
     ('tc278-vmovqqu', 'bits 64\nvmovqqu ymm0, ymm1\n'),
     ('tc278-vmovntqq', 'bits 64\nvmovntqq [eax], ymm0\n'),
     ('tc278-label-namespace', 'bits 64\nvfmadd123ps:\n    nop\n'),
+    ('tc278-ud0-reg-rm', 'bits 64\nud0 eax, ebx\n'),
+    ('tc278-ud0-reg-rm-64', 'bits 64\nud0 rax, rbx\n'),
+    ('tc278-ud1-reg-rm', 'bits 64\nud1 eax, ebx\n'),
+    ('tc278-ud2-reg-rm', 'bits 64\nud2 eax, ebx\n'),
+    ('tc278-ud2a-reg-rm', 'bits 64\nud2a eax, ebx\n'),
+    ('tc278-ud2b-reg-rm', 'bits 64\nud2b eax, ebx\n'),
+    ('tc278-vldqqu-xmm', 'bits 64\nvldqqu xmm0, [eax]\n'),
+    ('tc278-vldqqu-dword', 'bits 64\nvldqqu ymm0, dword [eax]\n'),
+    ('tc278-vmovqqa-xmm', 'bits 64\nvmovqqa xmm0, xmm1\n'),
+    ('tc278-vmovqqu-xmm', 'bits 64\nvmovqqu xmm0, xmm1\n'),
+    ('tc278-vmovntqq-xmm', 'bits 64\nvmovntqq [eax], xmm0\n'),
 
     # TC-228 / ADR-0168：空数据声明、空 org 与独立 o16/o32 前缀。
     ('tc228-db-empty', 'bits 64\ndb\n'),
@@ -2413,6 +2424,13 @@ EXPECT = {
     'brackets-seg-not-first': 'nasm_err',
     'brackets-seg-conflict': 'nasm_err',
     'brackets-seg-outside-conflict': 'nasm_err',
+    # TC-278 补：NASM 的 VEX 旧名只收 256 位；128 位与显式 16 字节内存
+    # 两侧都必须拒绝。
+    'tc278-vldqqu-xmm': 'nasm_err',
+    'tc278-vldqqu-dword': 'nasm_err',
+    'tc278-vmovqqa-xmm': 'nasm_err',
+    'tc278-vmovqqu-xmm': 'nasm_err',
+    'tc278-vmovntqq-xmm': 'nasm_err',
 }
 
 

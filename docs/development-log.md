@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.353
+version: 0.354
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -6823,3 +6823,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   与 §4.2 后续复核；TC-278 卡加勘误。零源码/数据行/生成物改动。
 - 验证：`check_docs.py`、`doc_version.py --check`、`gen_test_docs.py --check`、
   `git diff --check` 通过。
+
+## 2026-12-03：TC-278 残留收口（VEX 旧名宽度与 UD reg,rm）
+
+- `RenameAlias` 新增 `vec_w`：`vldqqu`/`vmovqqa`/`vmovqqu`/`vmovntqq`
+  只接受 256 位；128 位寄存器报 `AS105`，显式窄内存报 `AS120`。
+- `ud0`/`ud1`/`ud2` 新增 `gprW,gprmW` 形式（16/32/64 与内存），
+  `ud2a`/`ud2b` 经别名继承；`tools/xref_access.dat` 登记 `- a`。
+- `docs/diagnostics.md` 因新增 3 个带码调用点重新生成（902→905）。
+- 验证：TC-278 矩阵 34 条、`test_lang_asm` 14285 checks、
+  `unit_tests.py` 433 条；Release/Debug 全量 ctest 各 287/287。

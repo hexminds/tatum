@@ -2004,6 +2004,47 @@ static void run_tests(void) {
         const unsigned char w[] = {0x67, 0xC5, 0xFD, 0xE7, 0x00};
         asm_ok("vmovntqq [eax], ymm0\n", w, sizeof w);
     }
+    /* TC-278 补：NASM 的 VEX 旧名只收 256 位；128 位必须拒绝。 */
+    asm_fail("vldqqu xmm0, [eax]\n");
+    asm_fail("vldqqu ymm0, dword [eax]\n");
+    asm_fail("vmovqqa xmm0, xmm1\n");
+    asm_fail("vmovqqa [eax], xmm1\n");
+    asm_fail("vmovqqu xmm0, xmm1\n");
+    asm_fail("vmovntqq [eax], xmm0\n");
+    /* TC-278 补：ud0/ud1/ud2 的 reg,rm 形式（NASM 同字节）。 */
+    {
+        const unsigned char w[] = {0x0F, 0xFF, 0xC3};
+        asm_ok("ud0 eax, ebx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0xFF, 0xC3};
+        asm_ok("ud0 rax, rbx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x0F, 0xFF, 0xC3};
+        asm_ok("ud0 ax, bx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x67, 0x0F, 0xFF, 0x03};
+        asm_ok("ud0 eax, [ebx]\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xB9, 0xC3};
+        asm_ok("ud1 eax, ebx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0x0B, 0xC3};
+        asm_ok("ud2a eax, ebx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x0F, 0xB9, 0xC3};
+        asm_ok("ud2b eax, ebx\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0x0B, 0xC3};
+        asm_ok("ud2 rax, rbx\n", w, sizeof w);
+    }
+    asm_fail("ud0 eax, ax\n");
     {
         /* 别名不改标签命名空间：带冒号时仍是标签，本身不发射字节。 */
         const unsigned char w[] = {0x90};

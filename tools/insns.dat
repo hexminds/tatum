@@ -2400,10 +2400,12 @@ leave       void              FIXED.C9                 i80186
 int3        void              FIXED.CC                 -
 hlt         void              FIXED.F4                 -
 ud2         void              FIXED.0F0B               i386
-# TC-278：UD0/UD1 是独立编码（无操作数形式）。NASM 另允许带 ModRM 的
-# 寄存器/内存形式，本卡只登记普查覆盖的无操作数形式。
+ud2         gprW,gprmW        GPR.0F:0B/r              i386
+# TC-278：UD0/UD1 是独立编码；NASM 有无操作数与 reg,rm 两种形式。
 ud0         void              FIXED.0FFF               i80186
+ud0         gprW,gprmW        GPR.0F:FF/r              i80186
 ud1         void              FIXED.0FB9               i80186
+ud1         gprW,gprmW        GPR.0F:B9/r              i80186
 clc         void              FIXED.F8                 -
 stc         void              FIXED.F9                 -
 cmc         void              FIXED.F5                 -

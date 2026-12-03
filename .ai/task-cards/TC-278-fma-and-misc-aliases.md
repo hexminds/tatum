@@ -102,14 +102,22 @@ related_inv: INV-03, INV-04
   `vmovqqa`/`vmovqqu`/`vmovntqq`）。别名表实际在本文件，不在卡里写的
   `lang_asm_internal.h`；该头文件只更新了 `RenameAlias` 的说明注释。
 - `tools/insns.dat`：新增 `ud0`（`FIXED.0FFF`）、`ud1`（`FIXED.0FB9`）
-  与 `nop2`（`FIXED.6690`），门控 `i80186`/`i386`。
+  与 `nop2`（`FIXED.6690`），门控 `i80186`/`i386`；2026-12-03 补
+  `ud0`/`ud1`/`ud2` 的 `gprW,gprmW` 形式（`GPR.0F:FF|B9|0B/r`）。
+- `src/lang_asm_internal.h` / `src/lang_asm_encode.c`：`RenameAlias` 新增
+  `vec_w`；四个 VEX 旧名在分派前校验向量操作数必须为 256 位。
+- `tools/xref_access.dat`：登记 `ud0:2`/`ud1:2`/`ud2:2` 为 `- a`
+  （未定义指令不访存，只记地址）。
 - `tests/unit/test_lang_asm.c`：新增 TC-278 块，覆盖 10 个置换/杂项
-  代表例、`ud0`/`ud1`/`nop2`、5 个 AVX 旧名与标签命名空间回归。
+  代表例、`ud0`/`ud1`/`nop2`、5 个 AVX 旧名与标签命名空间回归；
+  2026-12-03 补 6 条 ud `reg,rm` 正例与 6 条旧名 128 位负例。
 - `tests/unit/test_lang_disasm.c`：`66 90` 的期望文本由 `xchg ax, ax`
   改为 `nop2`（见偏离项 5）。
 - `tests/unit_tests.py`、`tests/compare_nasm/nasm_syntax_matrix.py`：
-  新增 TC-278 用例；矩阵 23 条全部逐字节相同。
-- `docs/syntax-v0.1.md`：新增 FMA 置换/杂项别名说明（版本 1.79→1.80）。
+  新增 TC-278 用例；矩阵 TC-278 子集 34 条全部与 EXPECT 一致。
+- `docs/syntax-v0.1.md`：新增 FMA 置换/杂项别名说明（1.79→1.80）；
+  补旧名 256 位限制与 `ud` 的 `reg,rm` 形式（1.80→1.81）。
+- `docs/diagnostics.md`：因新增 3 个带码调用点，重新生成（902→905）。
 - 未新增独立 CTest，故 `tests/test-cases.cmake` 与 `docs/test-cases.md`
   无改动。
 
@@ -131,19 +139,22 @@ related_inv: INV-03, INV-04
    规范化为 `nop2`（可重编回同字节）。已同步更新
    `test_lang_disasm.c`；未改诊断。
 6. **`ud0`/`ud1` 只登记无操作数形式**：NASM 还允许带 ModRM 的
-   `reg,rm` 形式；普查只覆盖无操作数形式，本卡不扩该形状。
+   `reg,rm` 形式；普查只覆盖无操作数形式，本卡初版不扩该形状。
+   **2026-12-03 已补**：`ud0`/`ud1`/`ud2` 新增 `gprW,gprmW` 行，
+   `ud2a`/`ud2b` 经别名继承；16/32/64 与内存形式均与 NASM 同字节。
 7. **旧名别名的宽度是宽松接受**：别名按纯改名实现，因此
    `vldqqu`/`vmovqqa`/`vmovqqu`/`vmovntqq` 也接受 128 位形式；
-   NASM 的这些旧名只接受 256 位（`vldqqu` 还只接受加载）。本卡不收紧，
-   留待后续评估是否需要按宽度约束别名。
+   NASM 的这些旧名只接受 256 位（`vldqqu` 还只接受加载）。
+   **2026-12-03 已收紧**：`RenameAlias.vec_w=32`，128 位寄存器报
+   `AS105`，显式窄内存（如 `dword [eax]`）报 `AS120`。
 
 ### 验证
 
 - 用 `tools/probes/insn_census.py` 的 `probe_one` 对 72 个助记符在
   16/32/64 位逐条实测：`same` 72/72，无 `reject`/`diff`。
-- `nasm_syntax_matrix.py --filter tc278`：23 条全部逐字节相同。
-- `test_lang_asm`：14255 checks 通过；`test_lang_disasm`：11073 checks
-  通过。
+- `nasm_syntax_matrix.py --filter tc278`：34 条全部与 EXPECT 一致。
+- `test_lang_asm`：14285 checks 通过；`test_lang_disasm`：11073 checks
+  通过；`unit_tests.py`：433 条通过。
 - Release / Debug 全量 ctest：各 **287/287** 通过。
 - `check_insn_tables.py`、`gen_nasm_unimplemented.py --check`、
   `gen_test_docs.py --check`、`check_docs.py`、`doc_version.py --check`、

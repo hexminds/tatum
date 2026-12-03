@@ -292,10 +292,10 @@ static const RenameAlias RENAME_ALIASES[] = {
     {"int03", "int3", 0},
     {"ud2a", "ud2", 0},
     {"ud2b", "ud1", 0},
-    {"vldqqu", "vlddqu", 0},
-    {"vmovqqa", "vmovdqa", 0},
-    {"vmovqqu", "vmovdqu", 0},
-    {"vmovntqq", "vmovntdq", 0},
+    {"vldqqu", "vlddqu", 0, 32},
+    {"vmovqqa", "vmovdqa", 0, 32},
+    {"vmovqqu", "vmovdqu", 0, 32},
+    {"vmovntqq", "vmovntdq", 0, 32},
 };
 
 const RenameAlias *rename_alias_lookup(const char *mn) {

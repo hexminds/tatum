@@ -1495,3 +1495,9 @@ vpinsrq              - - r -
 vphminposuw          - r
 movntps              w -
 movntpd              w -
+
+# TC-278：UD0/UD1/UD2 的 reg,rm 形式本身未定义，不存在架构访存，
+# 只把内存操作数当地址记号（a）。
+ud0:2                - a
+ud1:2                - a
+ud2:2                - a
