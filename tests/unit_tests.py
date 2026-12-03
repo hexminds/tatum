@@ -2869,6 +2869,93 @@ class TestNasmSyntax(TatumTestCase):
         self.assert_hex(["bits 32", "cpu pentium4", "paddq mm0, mm1"],
                         "0fd4c1")
 
+    def test_tc285_x87_explicit_operands(self):
+        """x87 显式 st 操作数与 XOP 省略源形式（TC-285）。"""
+        self.assert_hex(["bits 64", "fcmovb st1"], "dac1")
+        self.assert_hex(["bits 64", "fcmovbe st2"], "dad2")
+        self.assert_hex(["bits 64", "fcmove st3"], "dacb")
+        self.assert_hex(["bits 64", "fcmovne st4"], "dbcc")
+        self.assert_hex(["bits 64", "fcmovnb st5"], "dbc5")
+        self.assert_hex(["bits 64", "fcmovnbe st6"], "dbd6")
+        self.assert_hex(["bits 64", "fcmovnu st7"], "dbdf")
+        self.assert_hex(["bits 64", "fcmovu st1"], "dad9")
+        self.assert_hex(["bits 64", "fcom st0, st1"], "d8d1")
+        self.assert_hex(["bits 64", "fcomp st0, st2"], "d8da")
+        self.assert_hex(["bits 64", "fucom st0, st3"], "dde3")
+        self.assert_hex(["bits 64", "fucomp st0, st4"], "ddec")
+        self.assert_hex(["bits 64", "fxch st0, st1"], "d9c9")
+        self.assert_hex(["bits 64", "fxch st1, st0"], "d9c9")
+        self.assert_hex(["bits 64", "fxch st7, st0"], "d9cf")
+        # XOP 省略源：源与目的同号。
+        self.assert_hex(["bits 64", "vfrczps xmm0"], "8fe97880c0")
+        self.assert_hex(["bits 64", "vfrczps ymm1"], "8fe97c80c9")
+        self.assert_hex(["bits 64", "vfrczpd xmm2"], "8fe97881d2")
+        self.assert_hex(["bits 64", "vfrczpd ymm3"], "8fe97c81db")
+        self.assert_hex(["bits 64", "vfrczss xmm4"], "8fe97882e4")
+        self.assert_hex(["bits 64", "vfrczsd xmm5"], "8fe97883ed")
+        self.assert_fail(["bits 64", "fcom st1, st2"], "AS098")
+        self.assert_fail(["bits 64", "fxch st1, st2"], "AS098")
+        self.assert_fail(["bits 64", "vfrczps zmm0"], "AS118")
+
+    def test_tc286_avx2_vex_forms(self):
+        """vpsllvq/vpsrlvq 的 VEX 行与 vpmovsx*/zx* 源内存宽度（TC-286）。"""
+        self.assert_hex(["bits 64", "vpsllvq ymm0, ymm1, ymm2"],
+                        "c4e2f547c2")
+        self.assert_hex(["bits 64", "vpsrlvq ymm0, ymm1, ymm2"],
+                        "c4e2f545c2")
+        self.assert_hex(["bits 64", "vpsllvq xmm0, xmm1, xmm2"],
+                        "c4e2f147c2")
+        # 省略中位源：与 NASM 一样取目的寄存器。
+        self.assert_hex(["bits 64", "vpsllvq ymm0, [rax]"],
+                        "c4e2fd4700")
+        self.assert_hex(["bits 64", "vpmovsxbd ymm0, qword [rax]"],
+                        "c4e27d2100")
+        self.assert_hex(["bits 64", "vpmovsxbq ymm0, dword [rax]"],
+                        "c4e27d2200")
+        self.assert_hex(["bits 64", "vpmovsxwq ymm0, qword [rax]"],
+                        "c4e27d2400")
+        self.assert_hex(["bits 64", "vpmovzxbd ymm0, qword [rax]"],
+                        "c4e27d3100")
+        self.assert_hex(["bits 64", "vpmovzxbq ymm0, dword [rax]"],
+                        "c4e27d3200")
+        self.assert_hex(["bits 64", "vpmovzxwq ymm0, qword [rax]"],
+                        "c4e27d3400")
+        # zmm 仍走 EVEX。
+        self.assert_hex(["bits 64", "vpsllvq zmm0, zmm1, zmm2"],
+                        "62f2f54847c2")
+        self.assert_fail(["bits 64", "vpmovsxbq ymm0, qword [rax]"],
+                         "AS235")
+
+    def test_tc287_avx512_residual_forms(self):
+        """AVX-512 残余：变量移位、SM4 zmm、vcmpph 省略源与宽度前缀（TC-287）。"""
+        self.assert_hex(["bits 64", "vpslld zmm0, zmm1, xmm2"],
+                        "62f17548f2c2")
+        self.assert_hex(["bits 64", "vpsrld zmm0, zmm1, xmm2"],
+                        "62f17548d2c2")
+        self.assert_hex(["bits 64", "vpsrad zmm0, zmm1, xmm2"],
+                        "62f17548e2c2")
+        self.assert_hex(["bits 64", "vpslld ymm0, ymm1, xmm2"],
+                        "c5f5f2c2")
+        self.assert_hex(["bits 64", "vsm4key4 zmm0, zmm1, zmm2"],
+                        "62f27648dac2")
+        self.assert_hex(["bits 64", "vsm4rnds4 zmm0, zmm1, zmm2"],
+                        "62f27748dac2")
+        self.assert_hex(["bits 64", "vsm4key4 ymm0, ymm1, ymm2"],
+                        "c4e276dac2")
+        # NASM 的省略中位源：vvvv 取目的寄存器号（k1 → xmm1）。
+        self.assert_hex(["bits 64", "vcmpph k1, [rax], 1"],
+                        "62f37408c20801")
+        self.assert_hex(["bits 64", "vcmpph k0, xmm2, 1"],
+                        "62f37c08c2c201")
+        self.assert_hex(["bits 64", "vcmpph k3, zmm4, 1"],
+                        "62f36448c2dc01")
+        self.assert_hex(["bits 64", "vldmxcsr dword [rax]"],
+                        "c5f8ae10")
+        self.assert_hex(["bits 64", "vstmxcsr dword [rax]"],
+                        "c5f8ae18")
+        self.assert_hex(["bits 64", "vldmxcsr [rax]"], "c5f8ae10")
+        self.assert_fail(["bits 64", "vldmxcsr qword [rax]"], "AS235")
+
     # ---- struc 一族（D8 / TC-109） ----
     #
     # NASM 把 struc/endstruc/istruc/at/iend 实现成 macros/standard.mac 里的

@@ -20818,6 +20818,10 @@ static void run_tests(void) {
              {0xC4, 0xE2, 0x73, 0xDA, 0xC2}, 5},
             {"vsm4rnds4 ymm0, ymm1, ymm2\n",
              {0xC4, 0xE2, 0x77, 0xDA, 0xC2}, 5},
+            {"vsm4key4 zmm0, zmm1, zmm2\n",
+             {0x62, 0xF2, 0x76, 0x48, 0xDA, 0xC2}, 6},
+            {"vsm4rnds4 zmm0, zmm1, zmm2\n",
+             {0x62, 0xF2, 0x77, 0x48, 0xDA, 0xC2}, 6},
             {"vsm4key4 ymm0, ymm1, [rax]\n",
              {0xC4, 0xE2, 0x76, 0xDA, 0x00}, 5},
             {"vsm4key4 xmm0, xmm1, [rax+16]\n",
@@ -20848,7 +20852,6 @@ static void run_tests(void) {
     asm_fail("vsha512msg2 xmm0, xmm1\n");
     asm_fail("vsha512rnds2 ymm0, ymm1, ymm2\n");
     asm_fail("vsm3msg1 ymm0, ymm1, ymm2\n");
-    asm_fail("vsm4key4 zmm0, zmm1, zmm2\n");
     asm_fail("vsm3rnds2 xmm0, xmm1, xmm2, 0x100\n");
     asm_fail_msg("cpu avx2\nvsha512msg1 ymm0, xmm1\n", "requires SHA512");
     asm_fail_msg("cpu avx2\nvsm3msg1 xmm0, xmm1, xmm2\n", "requires SM3");

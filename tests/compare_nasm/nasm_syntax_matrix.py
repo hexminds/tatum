@@ -1647,6 +1647,42 @@ CASES = [
     ('tc284-phaddw', 'bits 64\nphaddw mm0, mm1\n'),
     ('tc284-psignw', 'bits 64\npsignw mm0, mm1\n'),
 
+    # TC-285：x87 显式 st 操作数与 XOP 省略源形式。
+    ('tc285-fcmovb-st1', 'bits 64\nfcmovb st1\n'),
+    ('tc285-fcmovnu-st7', 'bits 64\nfcmovnu st7\n'),
+    ('tc285-fcom-st0-st1', 'bits 64\nfcom st0, st1\n'),
+    ('tc285-fcomp-st0-st2', 'bits 64\nfcomp st0, st2\n'),
+    ('tc285-fucom-st0-st3', 'bits 64\nfucom st0, st3\n'),
+    ('tc285-fucomp-st0-st4', 'bits 64\nfucomp st0, st4\n'),
+    ('tc285-fxch-st0-st1', 'bits 64\nfxch st0, st1\n'),
+    ('tc285-fxch-st1-st0', 'bits 64\nfxch st1, st0\n'),
+    ('tc285-vfrczps-x', 'bits 64\nvfrczps xmm0\n'),
+    ('tc285-vfrczpd-y', 'bits 64\nvfrczpd ymm3\n'),
+    ('tc285-vfrczss', 'bits 64\nvfrczss xmm4\n'),
+    ('tc285-vfrczsd', 'bits 64\nvfrczsd xmm5\n'),
+
+    # TC-286：vpsllvq/vpsrlvq 的 VEX 行与 vpmovsx*/zx* 源内存宽度。
+    ('tc286-vpsllvq-y', 'bits 64\nvpsllvq ymm0, ymm1, ymm2\n'),
+    ('tc286-vpsrlvq-y', 'bits 64\nvpsrlvq ymm0, ymm1, ymm2\n'),
+    ('tc286-vpsllvq-opt', 'bits 64\nvpsllvq ymm0, [rax]\n'),
+    ('tc286-vpmovsxbd-mem', 'bits 64\nvpmovsxbd ymm0, qword [rax]\n'),
+    ('tc286-vpmovsxbq-mem', 'bits 64\nvpmovsxbq ymm0, dword [rax]\n'),
+    ('tc286-vpmovsxwq-mem', 'bits 64\nvpmovsxwq ymm0, qword [rax]\n'),
+    ('tc286-vpmovzxbd-mem', 'bits 64\nvpmovzxbd ymm0, qword [rax]\n'),
+    ('tc286-vpmovzxbq-mem', 'bits 64\nvpmovzxbq ymm0, dword [rax]\n'),
+    ('tc286-vpmovzxwq-mem', 'bits 64\nvpmovzxwq ymm0, qword [rax]\n'),
+
+    # TC-287：AVX-512 残余形式。
+    ('tc287-vpslld-z', 'bits 64\nvpslld zmm0, zmm1, xmm2\n'),
+    ('tc287-vpsrld-z', 'bits 64\nvpsrld zmm0, zmm1, xmm2\n'),
+    ('tc287-vpsrad-z', 'bits 64\nvpsrad zmm0, zmm1, xmm2\n'),
+    ('tc287-vsm4key4-z', 'bits 64\nvsm4key4 zmm0, zmm1, zmm2\n'),
+    ('tc287-vsm4rnds4-z', 'bits 64\nvsm4rnds4 zmm0, zmm1, zmm2\n'),
+    ('tc287-vcmpph-opt-mem', 'bits 64\nvcmpph k1, [rax], 1\n'),
+    ('tc287-vcmpph-opt-reg', 'bits 64\nvcmpph k3, zmm4, 1\n'),
+    ('tc287-vldmxcsr-dword', 'bits 64\nvldmxcsr dword [rax]\n'),
+    ('tc287-vstmxcsr-dword', 'bits 64\nvstmxcsr dword [rax]\n'),
+
     # TC-279 / ADR-0198：宽数据伪指令与保留伪指令。
     ('tc279-rest', 'bits 64\nrest 3\n'),
     ('tc279-reso', 'bits 64\nreso 2\n'),

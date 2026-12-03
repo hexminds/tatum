@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.181
+version: 2.182
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -17,11 +17,12 @@ source_of_truth: true
 
 ## 当前阶段：P22（可维护性）`lang_asm`/`preproc` 模块拆分已收口
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 等模块的按职责拆分与内存原语收口（TC-260～TC-272，拆分清单见下表）、AMD FMA4 无数字名（TC-280）、宽数据伪指令与保留伪指令（TC-279）、`dt/do` 的 80/128 位浮点初值（TC-281）、AVX-512 通用族（TC-275）、FP16/AMX/`jmpabs`（TC-276）、系统/虚拟化范围决策（TC-277）、普查残余 VEX blend/3DNow/x87/AVX512BMM（TC-282）。
+- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 等模块的按职责拆分与内存原语收口（TC-260～TC-272，拆分清单见下表）、AMD FMA4 无数字名（TC-280）、宽数据伪指令与保留伪指令（TC-279）、`dt/do` 的 80/128 位浮点初值（TC-281）、AVX-512 通用族（TC-275）、FP16/AMX/`jmpabs`（TC-276）、系统/虚拟化范围决策（TC-277）、普查残余 VEX blend/3DNow/x87/AVX512BMM（TC-282）、形式级审计与承接补齐（TC-283…TC-287）。
 - **未开工**：无；`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-03 | TC-285～TC-287 | x87 显式 `st`/`st0,st` 与 XOP 省略源 18 行（`fcmov*`、`fcom/fcomp/fucom/fucomp`、`fxch`、`vfrcz*`）；AVX2 `vpsllvq/vpsrlvq` VEX 2 行与 6 个 `vpmovsx*/zx*` 源内存宽修正；AVX-512 变量移位 3 行、SM4 zmm 2 行、`vcmpph` 省略源 2 行、`vldmxcsr/vstmxcsr` 改 `m32`；生成表 4163→4190，矩阵 2095→2125、Python 447→450，形式审计 same 10575→10683、reject 265→187；Release/Debug CTest 各 287/287 |
 | 2026-12-03 | TC-284 | SSSE3/SSE2 指令补 MMX 形式：18 助记符 / 18 行（`pabs*`、`paddq`、`palignr`、`phadd*`、`phsub*`、`pmaddubsw`、`pmulhrsw`、`pshufb`、`psign*`、`psubq`），能力按引入扩展挂 `sse2`/`ssse3`；生成表形式 4145→4163，矩阵 2086→2095、Python 446→447，Release/Debug CTest 各 287/287；形式级审计 reject 337→265 |
 | 2026-12-03 | TC-283 | 形式级缺口审计（只读）：4063 个 NASM 签名生成 11374 个变体，same 10503 / reject 337 / diff 50 / 未定 167；候选缺口按 MMX、x87、隐式 `xmm0`、VEX/AVX2、AVX-512 分类，建议 TC-284…TC-287 |
 | 2026-12-03 | TC-282 | 普查残补齐：`vpblendd`、`vblendvps/pd`、`vpblendvb`、`vpblendw`（VEX `/is4` 与立即数）、`pfrcpv`/`pfrsqrtv`、`ffreep`、`salc`、`vbmacor16x16x16`/`vbmacxor16x16x16` 共 11 助记符 / 16 行；生成表 1859→1870 助记符 / 4129→4145 形式，矩阵 2071→2086、Python 445→446，Release/Debug CTest 各 287/287 |
@@ -42,14 +43,11 @@ source_of_truth: true
 | 2026-12-02 | TC-255 / ADR-0192 | 标量 `vgetexpss/sd` 由两操作数（vvvv 保留）改为 SDM/NASM 的三操作数 NDS，数据行标 `NOOPT` 关闭 NASM 省略中位展开；两操作数写法改为拒收；xref 改 `- - r`；反汇编随唯一源跟随，旧字节按 `xmm0` 源重解并可往返 |
 | 2026-12-02 | TC-254 / ADR-0191 | `vcmpeq_oq*` 的 k 目标形式入谓词别名表：`eq_oq` 带 `CMP_TOK_KONLY`，目的必须是掩码寄存器（否则沿用 `AS121`）；VEX 形式继续拒收；编码复用基础 `vcmpps` 的 EVEX 形式，不改数据表、生成表与编码字节 |
 | 2026-12-02 | TC-253 / ADR-0190 | `{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的任意组合统一报 `AS268`（冲突前移到操作数解析后、分派前，覆盖全部指令路径），不再落 `AS259`/`AS267`；文案补 `{vex}`；不改数据表、生成表与编码字节 |
-| 2026-12-02 | TC-252 | P20 审计剩余 **10** 条候选逐条定性：全部为有意偏离（裸内存缺省宽度、16 位 `bswap` 等价替换、`lea` 立即数、`movabs` 别名）或超范围（IA64 `jmpe`）；矩阵新增 `tc252-*` 10 条 `gap:` 锁定，零编码器改动 |
-| 2026-12-02 | TC-251 / ADR-0189 | 证伪「`bt` 族 APX EVEX/NF 形状」：APX 规范 355828-007US Rev 7.0 §3.1.5 提升清单与全文检索均无 `BT`/`BTS`/`BTR`/`BTC`；本仓维持 `AS266` 拒绝与 REX2-only，零源码/数据/生成物改动 |
-| 2026-12-02 | TC-250 / ADR-0188 | `regs.dat` 注册 `r16w`–`r31w` / `r16b`–`r31b`（宽度 2/1、编码 16–31、cpu `apx`），寄存器 244→**276**；汇编器零改动（`66` 由宽度判据发出、payload W=0、`AS166` 照旧）；反汇编 `render_reg_apx()` 放行 `width == 1/2` |
 
 
 ## 现状要点（计划依据）
 
-- **指令数据**：`tools/insns.dat` 4850 行 / 4163 形式 / 1870 助记符；`cpus.dat` 的 `[isa]` 115 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
+- **指令数据**：`tools/insns.dat` 4877 行 / 4190 形式 / 1870 助记符；`cpus.dat` 的 `[isa]` 115 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
 - **仍由手写编码器处理**：`in`/`out`、描述符指令（sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
 - **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.7。
 - **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。反汇编器与传统映射、VEX、EVEX 已收口，残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
@@ -58,7 +56,7 @@ source_of_truth: true
 
 ## 下一步（建议顺序）
 
-1. **普查 2026-12 已收口**（TC-273…TC-279、TC-281、TC-275～277、TC-282），形式级审计完成（TC-283）、MMX 形式已补（TC-284）；按审计建议继续 TC-285…TC-287 处理 x87、隐式 `xmm0`、VEX/AVX2 与 AVX-512 残余形式。
+1. **普查 2026-12 已收口**（TC-273…TC-279、TC-281、TC-275～277、TC-282），形式级审计完成（TC-283）、MMX 形式与 TC-285…TC-287 的 x87/VEX/AVX-512 残余已补；隐式 `xmm0` 别名与 `mwait` 一族显式寄存器仍为非目标（需固定寄存器类型词）。
 2. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、`push`/`pop`（含 fs/gs 段寄存器）、`test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr`、一元/移位八族、`push imm`，以及 `lea` 与 `shld`/`shrd`/`bt` 族的行已标 `R2OK`；EGPR 内存基址/变址已放开（ADR-0184、ADR-0185、ADR-0186），32 位 EGPR 地址已放开（ADR-0187），8/16 位 EGPR 名字已放开（ADR-0188），`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突已统一为 `AS268`（ADR-0190）。REX2 接受面已收口。
 2. **`bt` 族没有 EVEX/NF 形状**：APX 规范 Rev 7.0 §3.1.5 的提升清单不含该族；ADR-0189 已关闭留白，`bt` 族仅 REX2（ADR-0185）。
 3. **P20 剩余候选 10 条已定性**：TC-252 逐条判为有意偏离或超范围，登记在 ADR-0074 §4.2 并由矩阵 `tc252-*` 的 `gap:` 标签锁定；今后若要补码须另开 ADR/TC 并定逐字节判据。

@@ -407,12 +407,12 @@ vpmovsxbw   xmm,xmm/m64     EVEX.L0.66.0F38:20/r.T8 avx512bw
 vpmovsxbw   ymm,xmm/m128    EVEX.L1.66.0F38:20/r.T16 avx512bw 
 vpmovsxbw   zmm,ymm/m256    EVEX.L2.66.0F38:20/r.T32 avx512bw 
 vpmovsxbd   xmm,xmm/m32   VEX.66.0F38:21/r      avx2
-vpmovsxbd   ymm,xmm/m128  VEX.66.0F38:21/r      avx2
+vpmovsxbd   ymm,xmm/m64   VEX.66.0F38:21/r      avx2
 vpmovsxbd   xmm,xmm/m32     EVEX.L0.66.0F38:21/r.T4 avx512f  
 vpmovsxbd   ymm,xmm/m64     EVEX.L1.66.0F38:21/r.T8 avx512f  
 vpmovsxbd   zmm,xmm/m128    EVEX.L2.66.0F38:21/r.T16 avx512f  
 vpmovsxbq   xmm,xmm/m16   VEX.66.0F38:22/r      avx2
-vpmovsxbq   ymm,xmm/m128  VEX.66.0F38:22/r      avx2
+vpmovsxbq   ymm,xmm/m32   VEX.66.0F38:22/r      avx2
 vpmovsxbq   xmm,xmm/m16     EVEX.L0.66.0F38:22/r.T2 avx512f  
 vpmovsxbq   ymm,xmm/m32     EVEX.L1.66.0F38:22/r.T4 avx512f  
 vpmovsxbq   zmm,xmm/m64     EVEX.L2.66.0F38:22/r.T8 avx512f  
@@ -422,7 +422,7 @@ vpmovsxwd   xmm,xmm/m64     EVEX.L0.66.0F38:23/r.T8 avx512f
 vpmovsxwd   ymm,xmm/m128    EVEX.L1.66.0F38:23/r.T16 avx512f  
 vpmovsxwd   zmm,ymm/m256    EVEX.L2.66.0F38:23/r.T32 avx512f  
 vpmovsxwq   xmm,xmm/m32   VEX.66.0F38:24/r      avx2
-vpmovsxwq   ymm,xmm/m128  VEX.66.0F38:24/r      avx2
+vpmovsxwq   ymm,xmm/m64   VEX.66.0F38:24/r      avx2
 vpmovsxwq   xmm,xmm/m32     EVEX.L0.66.0F38:24/r.T4 avx512f  
 vpmovsxwq   ymm,xmm/m64     EVEX.L1.66.0F38:24/r.T8 avx512f  
 vpmovsxwq   zmm,xmm/m128    EVEX.L2.66.0F38:24/r.T16 avx512f  
@@ -437,12 +437,12 @@ vpmovzxbw   xmm,xmm/m64     EVEX.L0.66.0F38:30/r.T8 avx512bw
 vpmovzxbw   ymm,xmm/m128    EVEX.L1.66.0F38:30/r.T16 avx512bw 
 vpmovzxbw   zmm,ymm/m256    EVEX.L2.66.0F38:30/r.T32 avx512bw 
 vpmovzxbd   xmm,xmm/m32   VEX.66.0F38:31/r      avx2
-vpmovzxbd   ymm,xmm/m128  VEX.66.0F38:31/r      avx2
+vpmovzxbd   ymm,xmm/m64   VEX.66.0F38:31/r      avx2
 vpmovzxbd   xmm,xmm/m32     EVEX.L0.66.0F38:31/r.T4 avx512f  
 vpmovzxbd   ymm,xmm/m64     EVEX.L1.66.0F38:31/r.T8 avx512f  
 vpmovzxbd   zmm,xmm/m128    EVEX.L2.66.0F38:31/r.T16 avx512f  
 vpmovzxbq   xmm,xmm/m16   VEX.66.0F38:32/r      avx2
-vpmovzxbq   ymm,xmm/m128  VEX.66.0F38:32/r      avx2
+vpmovzxbq   ymm,xmm/m32   VEX.66.0F38:32/r      avx2
 vpmovzxbq   xmm,xmm/m16     EVEX.L0.66.0F38:32/r.T2 avx512f  
 vpmovzxbq   ymm,xmm/m32     EVEX.L1.66.0F38:32/r.T4 avx512f  
 vpmovzxbq   zmm,xmm/m64     EVEX.L2.66.0F38:32/r.T8 avx512f  
@@ -452,7 +452,7 @@ vpmovzxwd   xmm,xmm/m64     EVEX.L0.66.0F38:33/r.T8 avx512f
 vpmovzxwd   ymm,xmm/m128    EVEX.L1.66.0F38:33/r.T16 avx512f  
 vpmovzxwd   zmm,ymm/m256    EVEX.L2.66.0F38:33/r.T32 avx512f  
 vpmovzxwq   xmm,xmm/m32   VEX.66.0F38:34/r      avx2
-vpmovzxwq   ymm,xmm/m128  VEX.66.0F38:34/r      avx2
+vpmovzxwq   ymm,xmm/m64   VEX.66.0F38:34/r      avx2
 vpmovzxwq   xmm,xmm/m32     EVEX.L0.66.0F38:34/r.T4 avx512f  
 vpmovzxwq   ymm,xmm/m64     EVEX.L1.66.0F38:34/r.T8 avx512f  
 vpmovzxwq   zmm,xmm/m128    EVEX.L2.66.0F38:34/r.T16 avx512f  
@@ -482,6 +482,7 @@ vpslld      vx,vx,xmm/m128  VEX.NDS.66.0F:F2/r    avx2
 vpslld      vx,vx,imm8  VEX.NDD.66.0F:72/6+ib avx2
 vpslld      vzx,vzx/mvzx,imm8 EVEX.NDD.66.0F:72/6+ib.TFV  avx512f
 vpslld      vzx,m32bcst,imm8  EVEX.NDD.66.0F:72/6+ib.T4   avx512f
+vpslld      vzx,vzx,xmm/m128  EVEX.NDS.66.0F:F2/r.T16 avx512f
 vpsllq      vx,vx,xmm/m128  VEX.NDS.66.0F:F3/r    avx2
 vpsllq      vx,vx,imm8  VEX.NDD.66.0F:73/6+ib avx2
 vpsllq      vzx,vzx/mvzx,imm8 EVEX.NDD.W.66.0F:73/6+ib.TFV avx512f
@@ -495,6 +496,7 @@ vpsrld      vx,vx,xmm/m128  VEX.NDS.66.0F:D2/r    avx2
 vpsrld      vx,vx,imm8  VEX.NDD.66.0F:72/2+ib avx2
 vpsrld      vzx,vzx/mvzx,imm8 EVEX.NDD.66.0F:72/2+ib.TFV  avx512f
 vpsrld      vzx,m32bcst,imm8  EVEX.NDD.66.0F:72/2+ib.T4   avx512f
+vpsrld      vzx,vzx,xmm/m128  EVEX.NDS.66.0F:D2/r.T16 avx512f
 vpsrlq      vx,vx,xmm/m128  VEX.NDS.66.0F:D3/r    avx2
 vpsrlq      vx,vx,imm8  VEX.NDD.66.0F:73/2+ib avx2
 vpsrlq      vzx,vzx/mvzx,imm8 EVEX.NDD.W.66.0F:73/2+ib.TFV avx512f
@@ -508,6 +510,7 @@ vpsrad      vx,vx,xmm/m128  VEX.NDS.66.0F:E2/r    avx2
 vpsrad      vx,vx,imm8  VEX.NDD.66.0F:72/4+ib avx2
 vpsrad      vzx,vzx/mvzx,imm8 EVEX.NDD.66.0F:72/4+ib.TFV avx512f
 vpsrad      vzx,m32bcst,imm8  EVEX.NDD.66.0F:72/4+ib.T4  avx512f
+vpsrad      vzx,vzx,xmm/m128  EVEX.NDS.66.0F:E2/r.T16 avx512f
 
 # ---------------- AVX-512 移位与旋转（B1.2） ----------------
 
@@ -518,11 +521,13 @@ vpsraq      vzx,vzx,xmm/m128  EVEX.NDS.W.66.0F:E2/r.T16 avx512f
 vpsllvd     vx,vx,vx/mvx   VEX.NDS.66.0F38:47/r    avx2
 vpsllvd     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:47/r.TFV avx512f
 vpsllvd     vzx,vzx,m32bcst EVEX.NDS.66.0F38:47/r.T4  avx512f
+vpsllvq     vx,vx,vx/mvx   VEX.NDS.W.66.0F38:47/r    avx2
 vpsllvq     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:47/r.TFV avx512f
 vpsllvq     vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:47/r.T8  avx512f
 vpsrlvd     vx,vx,vx/mvx   VEX.NDS.66.0F38:45/r    avx2
 vpsrlvd     vzx,vzx,vzx/mvzx EVEX.NDS.66.0F38:45/r.TFV avx512f
 vpsrlvd     vzx,vzx,m32bcst EVEX.NDS.66.0F38:45/r.T4  avx512f
+vpsrlvq     vx,vx,vx/mvx   VEX.NDS.W.66.0F38:45/r    avx2
 vpsrlvq     vzx,vzx,vzx/mvzx EVEX.NDS.W.66.0F38:45/r.TFV avx512f
 vpsrlvq     vzx,vzx,m64bcst  EVEX.NDS.W.66.0F38:45/r.T8  avx512f
 vpsravd     vx,vx,vx/mvx   VEX.NDS.66.0F38:46/r    avx2
@@ -769,8 +774,8 @@ vmovlps     xmm,xmm,m64   VEX.NDS.NP.0F:12/r      avx
 vmovlps     m64,xmm       VEX.NP.0F:13/s          avx
 vmovntdqa   xmm,m128      VEX.66.0F38:2A/r        avx
 vmaskmovdqu xmm,xmm       VEX.66.0F:F7/r          avx
-vldmxcsr    m             VEX.NP.0F:AE/2           avx
-vstmxcsr    m             VEX.NP.0F:AE/3           avx
+vldmxcsr    m32           VEX.NP.0F:AE/2           avx
+vstmxcsr    m32           VEX.NP.0F:AE/3           avx
 
 vmovntps    mvx,vx        VEX.NP.0F:2B/s      avx
 vmovntps    mvzx,vzx      EVEX.NM.NP.0F:2B/s.TFV   avx512f
@@ -1883,16 +1888,20 @@ ficomp    m32!   X87.DA:3/m -
 
 fcom      void   FIXED.D8D1 -
 fcom      st     X87.D8:D0+st -
+fcom      st0,st X87.D8:D0+st -
 fcom      m32!   X87.D8:2/m -
 fcom      m64!   X87.DC:2/m -
 fcomp     void   FIXED.D8D9 -
 fcomp     st     X87.D8:D8+st -
+fcomp     st0,st X87.D8:D8+st -
 fcomp     m32!   X87.D8:3/m -
 fcomp     m64!   X87.DC:3/m -
 fucom     void   FIXED.DDE1 -
 fucom     st     X87.DD:E0+st -
+fucom     st0,st X87.DD:E0+st -
 fucomp    void   FIXED.DDE9 -
 fucomp    st     X87.DD:E8+st -
+fucomp    st0,st X87.DD:E8+st -
 fcomi     void   FIXED.DBF1 -
 fcomi     st0,st X87.DB:F0+st -
 fcomi     st     X87.DB:F0+st -
@@ -1907,6 +1916,8 @@ fucomip   st0,st X87.DF:E8+st -
 fucomip   st     X87.DF:E8+st -
 fxch      void   FIXED.D9C9 -
 fxch      st     X87.D9:C8+st -
+fxch      st0,st X87.D9:C8+st -
+fxch      st,st0 X87.D9:C8+st -
 ffree     void   FIXED.DDC1 -
 ffree     st     X87.DD:C0+st -
 # TC-282：ffreep 的裸写法在 NASM 里是 DF C1（等价 st(1)），与 ffree 同形。
@@ -1930,20 +1941,28 @@ fldcw     m16    X87.D9:5/m -
 # 两者按条件码顺序写才读得懂。
 fcmovb    void   FIXED.DAC1 -
 fcmovb    st0,st X87.DA:C0+st -
+fcmovb    st     X87.DA:C0+st -
 fcmove    void   FIXED.DAC9 -
 fcmove    st0,st X87.DA:C8+st -
+fcmove    st     X87.DA:C8+st -
 fcmovbe   void   FIXED.DAD1 -
 fcmovbe   st0,st X87.DA:D0+st -
+fcmovbe   st     X87.DA:D0+st -
 fcmovu    void   FIXED.DAD9 -
 fcmovu    st0,st X87.DA:D8+st -
+fcmovu    st     X87.DA:D8+st -
 fcmovnb   void   FIXED.DBC1 -
 fcmovnb   st0,st X87.DB:C0+st -
+fcmovnb   st     X87.DB:C0+st -
 fcmovne   void   FIXED.DBC9 -
 fcmovne   st0,st X87.DB:C8+st -
+fcmovne   st     X87.DB:C8+st -
 fcmovnbe  void   FIXED.DBD1 -
 fcmovnbe  st0,st X87.DB:D0+st -
+fcmovnbe  st     X87.DB:D0+st -
 fcmovnu   void   FIXED.DBD9 -
 fcmovnu   st0,st X87.DB:D8+st -
+fcmovnu   st     X87.DB:D8+st -
 
 # ---------------- x87 环境与状态块 ----------------
 
@@ -4371,8 +4390,10 @@ vmovsh      m16,xmm          EVEX.LIG.F3.M5:11/s.T2      avx512fp16
 vgetmantph  vzx,vzx/mvzx,imm8 EVEX.SAE.NP.0F3A:26/r+ib.TFV  avx512fp16
 vgetmantph  vzx,m16bcst,imm8  EVEX.NP.0F3A:26/r+ib.T2       avx512fp16
 vgetmantsh  xmm,xmm,xmm/m16,imm8 EVEX.NDS.LIG.SAE.NOOPT.NP.0F3A:27/r+ib.T2 avx512fp16
-vcmpph      k,vzx,vzx/mvzx,imm8 EVEX.NDS.SAE.NP.0F3A:C2/r+ib.TFV avx512fp16
-vcmpph      k,vzx,m16bcst,imm8  EVEX.NDS.NP.0F3A:C2/r+ib.T2   avx512fp16
+vcmpph      k,vzx,vzx/mvzx,imm8 EVEX.NDS.SAE.NOOPT.NP.0F3A:C2/r+ib.TFV avx512fp16
+vcmpph      k,vzx,m16bcst,imm8  EVEX.NDS.NOOPT.NP.0F3A:C2/r+ib.T2   avx512fp16
+vcmpph      k,vzx/mvzx,imm8    EVEX.NDD.NP.0F3A:C2/r+ib.TFV avx512fp16
+vcmpph      k,m16bcst,imm8     EVEX.NDD.NP.0F3A:C2/r+ib.T2   avx512fp16
 vcmpsh      k,xmm,xmm/m16,imm8  EVEX.NDS.LIG.SAE.F3.0F3A:C2/r+ib.T2 avx512fp16
 # ---------------- TC-205 / ADR-0148 AVX10.2 饱和转换与 AVX-512F 无符号转换 ----------------
 # 收窄：pd 源全宽 → 目的半宽，显式 L0/L1/L2，元组按源元素 T16/T32/T64；
@@ -4579,9 +4600,13 @@ slwpcb      r64              XOP.W.NP.M9:12/1     lwp
 # rmv 行（NDS3，W=0）必须排在 rvm 行（NDS.W，W=1）之前，寄存器-寄存器
 # 写法才会取 W=0 并与 NASM 3.02 字节一致。vpsha/vpshl 没有立即数形式。
 vfrczps      vx,vx/mvx           XOP.NP.M9:80/r       xop
+vfrczps      vx                  XOP.NP.M9:80/r       xop
 vfrczpd      vx,vx/mvx           XOP.NP.M9:81/r       xop
+vfrczpd      vx                  XOP.NP.M9:81/r       xop
 vfrczss      xmm,xmm/m32         XOP.NP.M9:82/r       xop
+vfrczss      xmm                 XOP.NP.M9:82/r       xop
 vfrczsd      xmm,xmm/m64         XOP.NP.M9:83/r       xop
+vfrczsd      xmm                 XOP.NP.M9:83/r       xop
 vphaddbw     xmm,xmm/m128        XOP.NP.M9:C1/r       xop
 vphaddbd     xmm,xmm/m128        XOP.NP.M9:C2/r       xop
 vphaddbq     xmm,xmm/m128        XOP.NP.M9:C3/r       xop
@@ -4727,7 +4752,9 @@ vsm3msg1         xmm,xmm,xmm       VEX.NDS.NP.0F38:DA/r    sm3
 vsm3msg2         xmm,xmm,xmm       VEX.NDS.66.0F38:DA/r    sm3
 vsm3rnds2        xmm,xmm,xmm,imm8  VEX.NDS.66.0F3A:DE/r+ib sm3
 vsm4key4         vx,vx,vx/mvx      VEX.NDS.F3.0F38:DA/r    sm4
+vsm4key4         vzx,vzx,vzx/mvzx  EVEX.NDS.F3.0F38:DA/r.TFV sm4
 vsm4rnds4        vx,vx,vx/mvx      VEX.NDS.F2.0F38:DA/r    sm4
+vsm4rnds4        vzx,vzx,vzx/mvzx  EVEX.NDS.F2.0F38:DA/r.TFV sm4
 # RAO-INT（ADR-0166）
 # 目的恒为内存、源为同宽 GPR；0F 38 FC，pp 区分四种运算。64 位行的
 # REX.W 由 SSE.W 显式给出。NASM 在 bits 32/16 拒绝，但 LLVM 的 i686

@@ -1,7 +1,7 @@
 ---
 title: 形式级缺口审计（2026-12-03）
 doc_id: COMPARE-INSN-FORM-GAP
-version: 0.2
+version: 0.3
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -142,3 +142,20 @@ TC-284 补齐 18 个助记符的 MMX 形式后重跑同一脚本：same 10503→
 reject 337→265。MMX 相关的 73 行里 72 行转为 `same`；`MOVD` 的
 `rm64` 行仍拒收，属 NASM `o64` 扩展（§4.2），不计入缺口。§6 的
 MMX 承接项已完成，其余承接项不变。
+
+## 10. 后续复核（TC-285…TC-287）
+
+TC-285…TC-287 完成 x87 显式操作数、XOP 省略源、AVX2 VEX 与
+AVX-512 残余形式后重跑同一脚本：same 10575→10683，reject 265→187，
+diff 50→20。与 §4.1 的差异说明：
+
+- 「XOP 可选源三操作数」实际是 **VEX/AVX2 的省略中位源**
+  （`xmmreg*`）：tatum 的 NASM 方言中央规则已能展开
+  `vphadd*`/`vphsub*` 的两操作数写法；`vfrcz*` 的省略源是单操作数
+  形式（源与目的同号），本批以数据行补齐，字节与 NASM 相同。
+- `mwait`/`mwaitx`/`tpause`/`umwait` 的显式寄存器与隐式 `xmm0`
+  别名未做：FIXED 形式只接受 `void` 或单个固定寄存器，且固定
+  `ecx`/`edx`/`xmm0` 类型词与多操作数 FIXED 机制均不存在；
+  记为后续独立卡，不在本批扩面。
+- 剩余 `MWAIT`、`PBLENDVB`、`SHA256RNDS2`、`MOVD` 等 reject 与
+  §4.2/§4.3 的 NASM 侧/择优差异一致，不属本批。

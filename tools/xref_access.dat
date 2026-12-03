@@ -1351,7 +1351,8 @@ vmovsh:2     w r
 
 vgetmantph   - r -
 vgetmantsh   - - r -
-vcmpph       - - r -
+vcmpph:4     - - r -
+vcmpph:3     - r -
 vcmpsh       - - r -
 vcvttpd2dqs   - r
 vcvttpd2qqs   - r
@@ -1421,10 +1422,10 @@ tzmsk        - r
 # TC-212 / ADR-0154：XOP 向量族。两操作数族源在第二位；三操作数族的
 # rmv/rvm 两种形式让内存可能落在第二或第三位，故两个位置都记 `r`，
 # 非访存位置的多余字母不参与 xref。
-vfrczps      - r
-vfrczpd      - r
-vfrczss      - r
-vfrczsd      - r
+vfrczps:2    - r
+vfrczpd:2    - r
+vfrczss:2    - r
+vfrczsd:2    - r
 vphaddbw     - r
 vphaddbd     - r
 vphaddbq     - r

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.363
+version: 0.364
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -6983,3 +6983,28 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 验证：生成表 4145→4163 形式（助记符 1870 不变）；矩阵 2086→2095
   （`tc284-*` 9 条全 `same`）、Python 446→447；形式级审计 reject
   337→265；Release/Debug 全量 CTest 各 287/287。
+
+## 2026-12-03：TC-285…TC-287 形式级审计承接（x87/VEX/AVX-512）
+
+- TC-285（x87 与 XOP 省略源，18 行）：8 个 `fcmov*` 加单操作数
+  `st`；`fcom`/`fcomp`/`fucom`/`fucomp` 加 `st0,st`；`fxch` 加
+  `st0,st` 与 `st,st0`；`vfrczps/pd/ss/sd` 加单操作数形式。
+  审计的「XOP 可选源三操作数」实际是 VEX 的省略中位源，
+  `vphadd*`/`vphsub*` 已由中央规则覆盖；`vfrcz*` 的省略源是
+  源与目的同号，故补数据行。
+- TC-286（2 行 + 6 行宽度修正）：`vpsllvq`/`vpsrlvq` 在 EVEX 行前
+  加 `VEX.NDS.W.66.0F38:47/45`；`vpmovsxbd/bq/wq`、`vpmovzxbd/bq/wq`
+  的 YMM 行源内存改为 `m64`/`m32`/`m64`，与 NASM 的 VEX 形式一致。
+- TC-287（7 行 + 2 行宽度 + 1 处编码器放行）：`vpslld/vpsrld/vpsrad`
+  加 EVEX 变量移位 `xmm/m128`（`T16`）；`vsm4key4/vsm4rnds4` 加
+  zmm 的 EVEX 行；`vcmpph` 加省略中位源的 `k,rm,imm8` 行（`NDD`，
+  `vvvv` 取目的寄存器号），并在 `lang_asm_encode.c` 放行 NDD 的
+  k 目的；两个 4 操作数 `vcmpph` 行标 `NOOPT` 让省略源写法落到
+  新行；`vldmxcsr`/`vstmxcsr` 的 `m` 改 `m32`。
+- 隐式 `xmm0` 别名（`blendvps/pd`、`pblendvb`、`sha256rnds2`）与
+  `mwait` 一族显式寄存器仍为非目标：FIXED 形式只接受 `void` 或
+  单个固定寄存器，缺 `ecx`/`edx`/固定 `xmm0` 类型词。
+- 验证：生成表 4163→4190 形式（助记符 1870 不变）；`xref_access.dat`
+  增 `vcmpph:3` 并改 `vfrcz*:2`；矩阵 2095→2125（`tc28[567]-*`
+  30 条全 `same`）、Python 447→450；形式级审计 same 10575→10683、
+  reject 265→187、diff 50→20；Release/Debug 全量 CTest 各 287/287。

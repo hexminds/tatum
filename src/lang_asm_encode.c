@@ -1746,12 +1746,22 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
             }
         }
         /* vvvv 源必须是向量寄存器。掩码指令是 VEX 编码（k 源走 VEX
-         * 路径），EVEX 形式不把掩码寄存器放在 vvvv。 */
+         * 路径），EVEX 形式不把掩码寄存器放在 vvvv。
+         * 例外（TC-287）：NASM 省略中位源时把**目的寄存器号**写进
+         * vvvv；目的为 k 时该号码解释为同号向量寄存器（`vcmpph k1,
+         * [rax], 1` = `vcmpltph k1, xmm1, [rax]`）。NDD 形式的目的
+         * 就是 vvvv 来源，允许 k 目的以复现该字节。 */
         if (f->role >= 1 && f->role <= 5) {
             int vsrc = f->role == 3 ? 2 : (f->role == 1 ? 1 : 0);
+            bool kdest = f->role == 2 && ol->ops[vsrc].kind == OP_REG &&
+                         ol->ops[vsrc].reg != NULL &&
+                         ol->ops[vsrc].reg->width == 0 &&
+                         !ol->ops[vsrc].reg->mmx &&
+                         !ol->ops[vsrc].reg->tmm &&
+                         ol->ops[vsrc].reg->code <= 7;
             if (ol->ops[vsrc].kind != OP_REG ||
                 (!is_vec_reg_any(&ol->ops[vsrc]) &&
-                 !reg_is_gpr(ol->ops[vsrc].reg))) {
+                 !reg_is_gpr(ol->ops[vsrc].reg) && !kdest)) {
                 diag_error_c_at("AS214",
                                 a->file, ol->ops[vsrc].line, ol->ops[vsrc].col,
                                 "VVVV source of '%s' must be an xmm, ymm or "
