@@ -17,4 +17,3 @@
       }, { rootMargin: '-20% 0px -70% 0px', threshold: 0 });
 
       sections.forEach(s => obs.observe(s));
-    

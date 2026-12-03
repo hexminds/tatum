@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.370
+version: 0.371
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -7113,3 +7113,26 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   186 条（183 same / 静默差 0）、语料 71/71；文档门禁全过
   （278 份 / 5519 处 ID 引用 / 206 ADR），`check_context_budget
   --boot` 启动合计 7952 tokens。
+
+## 2026-12-03：文本跟踪文件末尾换行统一（文件卫生收口）
+
+- 用户从遗留债中选「修复文件卫生」。实扫 git 跟踪文件得到 15 个
+  无末尾换行的候选，比旧台账「8 个」多：期间新增的 ADR、LaTeX
+  模板、归档会话与 golden 文件未同步进旧记录。
+- 补齐 12 个当前有效文本跟踪文件：`docs/web/script.js`、
+  `docs/web/tests/expected/lang_basic.hex`、5 个 `latex-templates/`
+  文件、`tests/Logo`、`tests/golden/expected/{asm_pipeline,lang_basic}.hex`、
+  `tests/unit_tests.py`、`tools/lexer-dfa.json`。`script.js` 尾部
+  原有 4 个空格，补换行会触发 `git diff --check` 的 trailing
+  whitespace，一并剥掉。
+- 有意保留 3 个：`tests/fuzz/corpus/disasm-evex.bin` 是二进制语料，
+  末尾字节属于数据；`docs/adr/0159-amx.md` 与
+  `.ai/sessions/archive/2026-11/SESSION-20261121-02.md` 是冻结历史，
+  补换行会触发 `doc_version --check` 的无意义升版，已恢复原状。
+- 三判据复测与上轮完全一致：语法矩阵 2162（不符 0）、宏矩阵
+  186（183 same）、语料 71/71。Debug/Release 全量 CTest 均
+  286/287 通过，唯一失败 `unit_python` 在单轮累计 50 次删除后
+  被环境的 safe-delete 钩子拦截临时文件清理（日志无断言失败）；
+  单独重跑 Debug/Release 各 1/1 通过。
+- 文档：status 2.189→2.190、编年 0.370→0.371；交接见
+  `.ai/sessions/SESSION-20261203-21.md`。
