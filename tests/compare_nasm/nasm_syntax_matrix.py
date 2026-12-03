@@ -1705,6 +1705,15 @@ CASES = [
     ('tc288-vmread-32', 'bits 32\nvmread dword [eax], eax\n'),
     ('tc288-vmwrite-32', 'bits 32\nvmwrite eax, dword [eax]\n'),
 
+    # TC-290 / ADR-0204/0205：APX ND 别名与 VEX MAP7 MSR imm32。
+    ('tc290-push-nd', 'bits 64\npush rax, rbx\n'),
+    ('tc290-pushp-nd', 'bits 64\npushp rax, rbx\n'),
+    ('tc290-pop-nd', 'bits 64\npop rax, rbx\n'),
+    ('tc290-popp-nd', 'bits 64\npopp rax, rbx\n'),
+    ('tc290-rdmsr-imm32', 'bits 64\nrdmsr rax, 0x12345678\n'),
+    ('tc290-urdmsr-imm32', 'bits 64\nurdmsr rax, 0x12345678\n'),
+    ('tc290-uwrmsr-imm32', 'bits 64\nuwrmsr 0x12345678, rax\n'),
+
     # TC-279 / ADR-0198：宽数据伪指令与保留伪指令。
     ('tc279-rest', 'bits 64\nrest 3\n'),
     ('tc279-reso', 'bits 64\nreso 2\n'),

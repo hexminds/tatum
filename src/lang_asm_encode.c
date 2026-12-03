@@ -1179,7 +1179,8 @@ static bool emit_trailing_imm(Asm *a, const InsnForm *f, OperandList *ol,
     if (f->imm == IMM_N1) {
         return true; /* 隐式 1：操作数参与匹配，但没有立即数字节 */
     }
-    int first = (int)f->nops - (int)f->ib;
+    /* ILEAD（`uwrmsr imm32,r64`）：立即数在首操作数；其余形式尾随。 */
+    int first = f->imm_lead ? 0 : (int)f->nops - (int)f->ib;
     int w = f->ibw ? (int)f->ibw : 1;
     for (int i = 0; i < (int)f->ib; i++) {
         int64_t         imm;
@@ -1644,7 +1645,7 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
         return true;
     }
 
-    int last = f->nops - 1 - f->ib;
+    int last = f->imm_lead ? f->nops - 1 : f->nops - 1 - f->ib;
     /* 末尾的 cl（移位计数）不占 ModRM：rm 向前挪一格。与
      * emit_gpr_form 的 modrm == 2 判定和生成器的「跳过 imm/cl」同口径。 */
     int rm_last = last;
@@ -2043,7 +2044,8 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
         /* +ib/+ib2（SSE 的尾随 imm8）：宽度由 f->ibw 给出。APX 的
          * +ibs/+iz（f->imm != 0）走下面的 GPR 立即数判据（ADR-0176 D3）。 */
         int w = f->ibw ? (int)f->ibw : 1;
-        for (int i = (int)f->nops - f->ib; i < (int)f->nops; i++) {
+        int start = f->imm_lead ? 0 : (int)f->nops - f->ib;
+        for (int i = start; i < start + f->ib; i++) {
             const Operand *p = &ol->ops[i];
             if (p->kind == OP_IMM && p->strict && p->width != w) {
                 return IMM_SEL_BLOCKED;

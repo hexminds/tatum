@@ -191,7 +191,7 @@ TYPE_WORDS = {
     # 32 位立即数（XOP 的 +id，TBM bextr）：与 imm8 同为「只判种类」的
     # K_IMM，宽度由形式后缀决定、值域在编码阶段检查；单词独立存在是为了
     # 让 rm 角色校验与诊断指称宽度时不再借用 imm8 的语义。
-    "imm32":   ("INSN_OP_IMM32", "32 位立即数（XOP +id；值域在编码阶段检查）",
+    "imm32":   ("INSN_OP_IMM32", "32 位立即数（VEX MAP7 / XOP +id；值域在编码阶段检查）",
                 K_IMM, 0, 0, 0, 0, E_IMM, E_IMM, H_DWQ),
     "gpr8":    ("INSN_OP_GPR8", "8 位通用寄存器",
                 K_GPATH, F_REG_ONLY, 1, 0, 0, E_GPR, E_GPR, H_DWQ),
@@ -468,7 +468,8 @@ X87_MEM_TYPES = {"m16!", "m32!", "m64!", "m80!", "m80", "m", "m16"}
 
 PP = {"NP": 0, "66": 1, "F3": 2, "F2": 3}
 MAP = {"NONE": 0, "0F": 1, "0F38": 2, "0F3A": 3,
-       "M4": 4, "M5": 5, "M6": 6, "M8": 8, "M9": 9, "M10": 10}
+       "M4": 4, "M5": 5, "M6": 6, "M7": 7,
+       "M8": 8, "M9": 9, "M10": 10}
 # 0=vvvv 保留、1=NDS(op1)、2=NDD(op0)、3=NDS3(op2，且 rm=op1)、
 # 4=NDD3(vvvv=op0、reg=op1、rm=op2)、5=NDM(vvvv=op0、rm=op1、reg=op2)。
 # 4/5 只用于 APX（map4）的三操作数形式：两者的差别是 ModRM.reg 与
@@ -478,9 +479,11 @@ ROLE_APX_ND = (2, 4, 5)
 
 L_AUTO = 0xFF
 
+# VEX 前缀形式。M7（VEX MAP7）与 `+id`（32 位尾随立即数）用于 MSR
+# imm32 三条（ADR-0205）；`ILEAD` 表示立即数写在第一操作数。
 ENC_RE = re.compile(
-    r"^VEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F|M5|M6):"
-    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s|/n)(\+ib2?)?(?:\.(R0))?$"
+    r"^VEX\.((?:[A-Za-z0-9]+\.)*)(NP|66|F3|F2)\.(0F38|0F3A|0F|M5|M6|M7):"
+    r"([0-9A-Fa-f]{2})(/r|/[0-7]|/s|/n)(\+ib2?|\+id)?(?:\.(R0))?$"
 )
 
 # XOP 前缀形式（AMD TBM/LWP 与 XOP 向量族）：XOP.[flag.]*<pp>.<映射>:<操作码>
@@ -675,8 +678,13 @@ ENC_ENTER_RE = re.compile(r"^ENTER\.([0-9A-Fa-f]{2})$")
 # NOOPT（EVEX 专用）：本形式**不参与** NASM 的可省略操作数规则（ADR-0074
 # D3）。APX 的三操作数 ND 形式按操作数个数选中，若不排除，`add rax, rbx`
 # 会被补成 `add rax, rax, rbx` 并静默发出 APX 字节（ADR-0175 D5）。
+# ILEAD（VEX MAP7 +id 专用）：立即数写在第一操作数（`uwrmsr imm32,r64`），
+# 其余形式一律假定立即数尾随；生成器、编码器与反汇编按此定位（ADR-0205）。
+# ASMONLY：别名行只参与汇编匹配，不进反汇编索引；用于 APX ND 别名，
+# 使同字节仍反汇编成规范的 `push2`/`pop2`（ADR-0204）。
 FLAGS = {"NDS", "NDD", "NDS3", "NDD3", "NDM", "W", "L0", "L1", "L2", "LIG",
-         "NM", "B64", "N64", "NFOK", "SEL", "NOOPT", "SCC"}
+         "NM", "B64", "N64", "NFOK", "SEL", "NOOPT", "SCC", "ILEAD",
+         "ASMONLY"}
 # 广播数量标记 BC<N>：把 {1toN} 的 N 作为匹配条件（见 EVEX 分支）。
 BCST_FLAGS = {"BC2": 2, "BC4": 4, "BC8": 8, "BC16": 16, "BC32": 32}
 
@@ -843,7 +851,8 @@ class Form:
                  ia: int = 0, suffix: int = 0, is4: int = 0,
                  ibw: int = 1, r0: int = 0, evexb: int = 0,
                  nfok: int = 0, sel: int = 0, noopt: int = 0,
-                 r2ok: int = 0, scc: int = 0) -> None:
+                 r2ok: int = 0, scc: int = 0, imm_lead: int = 0,
+                 no_disasm: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -893,6 +902,8 @@ class Form:
         self.is4 = is4
         self.ibw = ibw
         self.r0 = r0
+        self.imm_lead = imm_lead
+        self.no_disasm = no_disasm
 
 
 # ---------------------------------------------------------------------------
@@ -1131,6 +1142,8 @@ def parse() -> list[Form]:
         suffix = 0
         is4 = 0
         ibw = 1
+        imm_lead = 0
+        no_disasm = 0
         modrm = 1
         br = 0
         opc2 = 0
@@ -1151,6 +1164,10 @@ def parse() -> list[Form]:
                 fail(lineno, "duplicate encoding flag in '%s'" % enc)
             if is_xop and "B64" in flags:
                 fail(lineno, "B64 is only valid for VEX forms")
+            if "ILEAD" in flags and (is_xop or m.group(3) != "M7" or
+                                     m.group(6) != "+id"):
+                fail(lineno, "ILEAD is only valid for VEX M7 +id forms")
+            imm_lead = 1 if "ILEAD" in flags else 0
             role_flags = [x for x in ("NDS", "NDD", "NDS3", "NDD3", "NDM")
                           if x in flags]
             if len(role_flags) > 1:
@@ -1207,6 +1224,7 @@ def parse() -> list[Form]:
                         fail(lineno, "unknown encoding flag '%s'" % flag)
                 if len(flags) != len(set(flags)):
                     fail(lineno, "duplicate encoding flag in '%s'" % enc)
+                no_disasm = 1 if "ASMONLY" in flags else 0
                 role_flags = [x for x in ("NDS", "NDD", "NDS3", "NDD3",
                                           "NDM") if x in flags]
                 if len(role_flags) > 1:
@@ -1756,11 +1774,15 @@ def parse() -> list[Form]:
                     fail(lineno, "IS4 requires the imm8[7:4] operand to be "
                          "a register type")
             if ibw == 4:
-                # +id：XOP 的 32 位尾随立即数（TBM bextr）。VEX/SSE 的正则
-                # 不接受该后缀，这里再挡一次，避免以后放宽正则时静默串味。
-                if not is_xop:
-                    fail(lineno, "+id is only valid for XOP forms")
-                if ops[-ib:] != ["imm32"] * ib:
+                # +id：32 位立即数。XOP 的 TBM bextr 尾随 imm32；VEX MAP7
+                # 的 MSR imm32 可前置（ILEAD，ADR-0205）。其余编码仍挡住。
+                if not (is_xop or (kind == 0 and map_ == MAP["M7"])):
+                    fail(lineno, "+id is only valid for XOP or VEX MAP7 forms")
+                if imm_lead:
+                    if len(ops) != 2 or ops[0] != "imm32" or \
+                            ops[1] not in RM_TYPES:
+                        fail(lineno, "ILEAD requires exactly 'imm32,r64'")
+                elif ops[-ib:] != ["imm32"] * ib:
                     fail(lineno, "+id requires the last operand to be "
                          "'imm32'")
             elif ib and imm in (IMM_CODES["ibs"], IMM_CODES["iz"],
@@ -1780,7 +1802,8 @@ def parse() -> list[Form]:
                      "'imm8'" % ib)
             if "imm32" in ops and ibw != 4:
                 fail(lineno, "'imm32' requires the '+id' immediate suffix")
-            rm_idx = 0 if store else (len(ops) - 1 - ib)
+            rm_idx = 0 if store else (len(ops) - 1 if imm_lead
+                                      else len(ops) - 1 - ib)
             # 末尾的 cl（移位计数）与立即数一样不进 ModRM（与 emit_gpr_form
             # 及 disasm roles_of 同口径）；本仓的 EVEX /N 形式由此支持
             # `shl r64, cl` 一类「rm 在前、cl 在后」的语法。
@@ -1817,7 +1840,8 @@ def parse() -> list[Form]:
                           evexb=1 if (kind == 6 and role in ROLE_APX_ND and
                                      map_ == MAP["M4"]) else 0,
                           nfok=nfok, sel=sel, noopt=noopt, r2ok=r2ok,
-                          scc=scc))
+                          scc=scc, imm_lead=imm_lead,
+                          no_disasm=no_disasm))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -1906,14 +1930,15 @@ typedef struct {
     unsigned char ops[4]; /* INSN_OP_* */
     unsigned char pp;     /* 0=NP、1=66、2=F3、3=F2 */
     unsigned char map;    /* 1=0F、2=0F38、3=0F3A、4=MAP4(APX)、
-                           * 5=MAP5、6=MAP6、8/9/10=XOP 映射 */
+                           * 5=MAP5、6=MAP6、7=MAP7(MSR imm32)、
+                           * 8/9/10=XOP 映射 */
     unsigned char opc;    /* map 后的操作码字节 */
     unsigned char role;   /* 0=vvvv 保留、1=NDS（vvvv=op1）、2=NDD（vvvv=op0）、
                            * 3=NDS3（vvvv=op2，rm=op1） */
     unsigned char ext;    /* ModRM.reg 组扩展；0xFF 表示 /r（reg=第一操作数） */
     unsigned char ib;     /* 末尾追加的立即数操作数个数（0/1/2） */
-    unsigned char ibw;    /* 尾随立即数的字节宽度：1=imm8（+ib/+ib2）、
-                           * 4=+id（XOP 的 imm32） */
+    unsigned char ibw;    /* 立即数的字节宽度：1=imm8（+ib/+ib2）、
+                           * 4=+id（VEX MAP7 / XOP 的 imm32） */
     unsigned char w;      /* VEX.W / XOP.W */
     unsigned char l;      /* 0xFF=随操作数，0/1=强制 VEX.L / XOP.L */
     unsigned char store;  /* 非 0：存储形式（reg=最后操作数，rm=第一操作数） */
@@ -1988,6 +2013,10 @@ typedef struct {
     unsigned char r0;     /* 非 0：ModRM 固定 mod=11、rm=0；reg=op0 的编码
                            * （无操作数时为 0）。tilezero 与 tilerelease
                            * 使用（ADR-0159 D4） */
+    unsigned char imm_lead; /* 非 0：立即数在首操作数（`uwrmsr imm32,r64`），
+                           * 由 ILEAD 生成；其余形式立即数尾随（ADR-0205） */
+    unsigned char no_disasm; /* 非 0：别名行只进汇编、不进反汇编索引
+                            * （APX ND 别名，ADR-0204） */
     unsigned char imm_short; /* kind=4：同助记符下存在能接住 int8 值的 `ibs`
                               * 形式（操作数也兼容）。反汇编对这类长立即数
                               * 必须输出 `strict <w>`，否则重编会择优变短
@@ -2069,6 +2098,8 @@ def generate(forms: list[Form], accs: list[int]) -> str:
         noopt_init = ".noopt = 1, " if f.noopt else ""
         scc_init = ".scc = 1, " if f.scc else ""
         r2ok_init = ".r2ok = 1, " if f.r2ok else ""
+        imm_lead_init = ".imm_lead = 1, " if f.imm_lead else ""
+        no_disasm_init = ".no_disasm = 1, " if f.no_disasm else ""
         # C99 designated initializers：字段按名字绑定，新增/删除字段不会
         # 造成静默错位（2026-11-10 的 Form 构造错位事故即由位置绑定引起）。
         lines.append("    { .nops = %d, .ops = {%s}, .pp = %d, .map = %d, "
@@ -2104,8 +2135,9 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                         f.is4,
                         f.r0,
                         imm_short_flag(f, forms, mn_groups[f.mn]),
-                        accs[fidx], evexb_init + nfok_init + sel_init +
-                        noopt_init + scc_init + r2ok_init, feat_expr(f.feat),
+                        accs[fidx], imm_lead_init + no_disasm_init +
+                        evexb_init + nfok_init + sel_init + noopt_init +
+                        scc_init + r2ok_init, feat_expr(f.feat),
                         f.mn))
     lines.append("};\n\n")
 

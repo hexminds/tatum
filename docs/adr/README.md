@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.133
+version: 1.134
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -252,6 +252,8 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0201](0201-fp16-4fmaps-amx-jmpabs.md) | FP16 复数/4FMAPS/4VNNIW/AMX 转置与 APX JMPABS（TC-276，**2026-12-03 用户选择「确认开工」**）：23 助记符 / 26 行，FP16 复数加法与 `vendscaleph/sh`、`v4fmaddps/ss`、`v4fnmaddps/ss`、`vp4dpwssd/s`、AMX 10 条、`jmpabs`；新增第十三种编码种类 `kind=13`（`REX2.A1+io` → `D5 00 A1 imm64`），反汇编桶分类 5→6；新增 `avx5124fmaps`/`avx5124vnniw` 两键；4FMAPS/4VNNIW 元组 `T16`，FP16 复数打包形式带 `ER` | Accepted | `tools/insns.dat` / `tools/cpus.dat` / `tools/xref_access.dat` / `tools/gen_insn_tables.py` / `src/lang_asm_encode.c` / `src/lang_disasm*.c` / `tests/` / `docs/` |
 | [ADR-0202](0202-system-vendor-scope.md) | 系统/虚拟化/厂商扩展的支持范围（TC-277，**2026-12-03 用户选择「按卡内建议开工」**）：支持 21 助记符 / 22 行（`serialize`、`invpcid`、`wbnoinvd`、AMD SVM 九条、SGX 三条、SEV 两条、`clzero/rdpru/mwaitx/monitorx`），全部复用 `FIXED`/`SSE` 规格；非目标 MPX、RTM/HLE、Cyrix、PadLock、287/LOADALL、AMD LWP、Intel 新系统扩展、Key Locker 宽形式与 `udb/udw`，维持 `AS121`；新增 9 个能力键（106→115） | Accepted | `tools/insns.dat` / `tools/cpus.dat` / `tools/xref_access.dat` / `tests/` / `docs/01-charter.md` §3 / `docs/syntax-v0.1.md` §9 |
 | [ADR-0203](0203-external-tool-bug-log-location.md) | 外部工具缺陷台账移入 `docs/external-tools/nasm-bugs.md`（TC-289，**2026-12-03 用户选定目录结构**）：新建 `docs/external-tools/`，NASM 台账加 frontmatter 转为受控文档，旧 `.ai/nasm-bugs.md` 直接删除并全量改引用；编号、格式与 append-only 规则不变；`check_docs` 的 `BUG-NNN` 定义源改读新路径 | Accepted | `docs/external-tools/nasm-bugs.md` / `AGENTS.md` / `docs/00-index.md` / `docs/process/` / `docs/reference/sources.md` / `docs/testing.md` / `docs/design-insn-tables.md` / `.ai/bug-log.md` / `tests/check_docs.py` |
+| [ADR-0204](0204-form-audit-remaining-scope.md) | 形式级审计剩余 reject 的口径修正（TC-290，**2026-12-03 用户选定「按 §4.2 补 7 条」**）：AMX 21 条 32 位 `AS234` 与 `pop cs` 维持 NASM 宽松/超范围，真实缺口收为 7 条；审计 §11 改为「86 宽松 + 24 非目标 + 7 后续卡」，消除与 §4.2 的内部冲突 | Accepted | `docs/comparison/insn-form-gap-audit-2026-12.md` / `docs/adr/` |
+| [ADR-0205](0205-vex-map7-msr-immediate.md) | VEX MAP7 与 MSR imm32 编码支持（TC-290，**2026-12-03 用户选定补 7 条**）：生成器与反汇编接受 VEX MAP7，`+id` 从 XOP 放开到 VEX MAP7；新增 `imm_lead` 表达 `uwrmsr imm32,r64` 的前置立即数，新增 `ASMONLY` 让 APX ND 别名不进反汇编索引；能力键不变 | Accepted | `tools/gen_insn_tables.py` / `src/lang_asm_encode.c` / `src/lang_disasm*.c` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

@@ -116,6 +116,9 @@ static void index_build(void) {
     /* 第一遍：数出边数，边表一次分配到位。 */
     int nedges = 0;
     for (int i = 0; i < n; i++) {
+        if (INSN_FORMS[i].no_disasm) {
+            continue; /* ASMONLY 别名不进反汇编索引（ADR-0204） */
+        }
         int nk = form_keys(&INSN_FORMS[i], maps, opcs);
         for (int k = 0; k < nk; k++) {
             if (maps[k] >= 0 && maps[k] < BUCKET_MAPS && opcs[k] >= 0 &&
@@ -152,6 +155,9 @@ static void index_build(void) {
     int e = 0;
     for (int i = n - 1; i >= 0; i--) {
         const InsnForm *f = &INSN_FORMS[i];
+        if (f->no_disasm) {
+            continue;
+        }
         int cls = kind_class(f->kind);
         int nk = form_keys(f, maps, opcs);
         for (int k = 0; k < nk; k++) {
@@ -557,7 +563,7 @@ bool parse_vex(Ctx *c, int lead) {
         x = (b2 & 0x40) ? 0 : 1;
         b = (b2 & 0x20) ? 0 : 1;
         map = b2 & 0x1F;
-        if (!((map >= 1 && map <= 3) || map == 5 || map == 6)) {
+        if (!((map >= 1 && map <= 3) || map == 5 || map == 6 || map == 7)) {
             c->i = start;
             return false;
         }
@@ -627,8 +633,9 @@ bool parse_xop(Ctx *c) {
 
 
 /* EVEX 前缀（4 字节：62 P0 P1 P2）。位域紧贴编码器 emit_evex_prefix()：
- *   P0 = R̄X̄B̄R̄' 0 mmm    mmm 3 位（1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6；
- *                        0/4/7 非法，bit3 仍必须为 0，ADR-0133）
+ *   P0 = R̄X̄B̄R̄' 0 mmm    mmm 3 位（1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6、
+ *                        7=MAP7（MSR imm32，ADR-0205）；0/4 非法，
+ *                        bit3 仍必须为 0，ADR-0133）
  *   P1 = W vvvv 1 pp       bit2 是 AVX-512 固定位，必须为 1
  *   P2 = z L'L b V' aaa    b 在 bit4，V' 在 bit3；b = 0 时 LL=11 非法，
  *                          b = 1 时 LL 改编码舍入方式（见 render_kind6）

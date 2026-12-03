@@ -2528,6 +2528,9 @@ push        ss                FIXED.n64.16             -
 push        ds                FIXED.n64.1E             -
 push        fs                FIXED.R2OK.0FA0          i386
 push        gs                FIXED.R2OK.0FA8          i386
+# TC-290 / ADR-0204：APX ND 别名，`push r64,r64` 与 `push2` 同编码
+# （EVEX map4、NDD、FF /6），NASM 3.02 `insns.dat:916` 的 ND 写法。
+push        r64,r64           EVEX.ASMONLY.LIG.NDD.NM.NP.M4:FF/6 apx
 
 pop         gpr16             GPR.R2OK.NONE:58/o        -
 pop         gpr32             GPR.N64.NONE:58/o         i386
@@ -2540,6 +2543,8 @@ pop         ss                FIXED.n64.17             -
 pop         ds                FIXED.n64.1F             -
 pop         fs                FIXED.R2OK.0FA1          i386
 pop         gs                FIXED.R2OK.0FA9          i386
+# TC-290 / ADR-0204：APX ND 别名，与 `pop2` 同编码（8F /0）。
+pop         r64,r64           EVEX.ASMONLY.LIG.NDD.NM.NP.M4:8F/0 apx
 
 ret         void              FIXED.C3                 -
 ret         imm               GPR.NONE:C2/n+iw         -
@@ -2585,6 +2590,8 @@ cpuid       void              FIXED.0FA2               i486
 rdtsc       void              FIXED.0F31               i586
 rdpmc       void              FIXED.0F33               i686
 rdmsr       void              FIXED.0F32               i586
+# TC-290 / ADR-0205：VEX MAP7 的 imm32 形式，NASM 标 LONG；B64 限定长模式。
+rdmsr       r64,imm32         VEX.B64.L0.F2.M7:F6/0+id  x86-64
 wrmsr       void              FIXED.0F30               i586
 sysenter    void              FIXED.0F34               i686
 sysexit     void              FIXED.0F35               i686
@@ -2731,7 +2738,11 @@ enqcmds     r32,m512          SSE.A32.F3.0F38:F8/r    enqcmd
 enqcmds     r64,m512          SSE.A64.F3.0F38:F8/r    enqcmd
 # TC-229 / ADR-0169：URDMSR 首操作数在 rm（/s），UWRMSR 首操作数在 reg（/r）。
 urdmsr      r64,r64           SSE.F2.0F38:F8/s        x86-64
+# TC-290 / ADR-0205：VEX MAP7 的 imm32 形式（立即数尾随）。
+urdmsr      r64,imm32         VEX.L0.F2.M7:F8/0+id     x86-64
 uwrmsr      r64,r64           SSE.F3.0F38:F8/r        x86-64
+# TC-290 / ADR-0205：ILEAD 只用于 `imm32,r64` 写法（NASM insns.dat:470）。
+uwrmsr      imm32,r64         VEX.ILEAD.L0.F3.M7:F8/0+id x86-64
 
 # ---------------- 8086 固定编码 ----------------
 # 无操作数的经典 8086 指令；o16 表示「本形式的操作数宽度是 16」（默认
@@ -4813,7 +4824,11 @@ push2p           r64,r64           EVEX.LIG.NDD.W.NM.NP.M4:FF/6     apx
 pop2             r64,r64           EVEX.LIG.NDD.NM.NP.M4:8F/0       apx
 pop2p            r64,r64           EVEX.LIG.NDD.W.NM.NP.M4:8F/0     apx
 pushp            r64               REX2.50/r                 apx
+# TC-290 / ADR-0204：ND 别名，`p` 后缀对应 W=1，与 push2p 同编码。
+pushp            r64,r64           EVEX.ASMONLY.LIG.NDD.W.NM.NP.M4:FF/6 apx
 popp             r64               REX2.58/r                 apx
+# TC-290 / ADR-0204：ND 别名，与 pop2p 同编码。
+popp             r64,r64           EVEX.ASMONLY.LIG.NDD.W.NM.NP.M4:8F/0 apx
 
 # TC-275 / ADR-0200：AVX-512 通用族补口。
 # 128/256 位的 avx512vl 门控由 enc_insn_db 按形式宽度自动追加；

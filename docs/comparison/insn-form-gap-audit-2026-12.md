@@ -1,7 +1,7 @@
 ---
 title: 形式级缺口审计（2026-12-03）
 doc_id: COMPARE-INSN-FORM-GAP
-version: 0.5
+version: 0.6
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -160,23 +160,34 @@ diff 50→20。与 §4.1 的差异说明：
 - 剩余 `MWAIT`、`PBLENDVB`、`SHA256RNDS2`、`MOVD` 等 reject 与
   §4.2/§4.3 的 NASM 侧/择优差异一致，不属本批。
 
-## 11. TC-288 之后（剩余 reject 分类）
+## 11. TC-288 之后（剩余 reject 分类，TC-290 修正）
 
 TC-288 修复 XOP 长形式省略源、VEX-256/EVEX-256 的插入/提取、
 标量 `vmov*`/`vcmp*`/`vrcp*` 三操作数与 32 位系统形式后：same
-10683→10753，reject 187→117，diff 仍为 20。剩余 117 条全部归类：
+10683→10753，reject 187→117，diff 仍为 20。
 
-- **NASM 宽松别名（64 条）**：`bswap ax`、`pextrw/pinsrw` 与
-  `vpextr*/vpinsr*` 的 8/16/64 位 GPR、`movd mm,r64`、
-  `movmskps/pd`/`vpmovmskb` 的 r64、`vpbroadcastb/w` 的
-  reg8/16/64、`extractps`/`vextractps` 的 r64、`pop cs`。
-  按 ADR-0123 的口径不算本仓缺口。
+TC-290 按 ADR-0204 修正本节的分类：原先写成「64 宽松 + 24 非目标
++ 29 后续卡」，但 §4.2 已判定 AMX 的 32 位 `AS234` 与 `pop cs`
+属 NASM 宽松/超范围，不能同时算进后续卡；且 `pop cs` 被写进宽松
+清单却未计入那 64 条。实测 117 条按 §4.2 口径应归为：
+
+- **NASM 宽松别名（86 条）**：原 64 条（`bswap ax`、
+  `pextrw/pinsrw` 与 `vpextr*/vpinsr*` 的 8/16/64 位 GPR、
+  `movd mm,r64`、`movmskps/pd`/`vpmovmskb` 的 r64、
+  `vpbroadcastb/w` 的 reg8/16/64、`extractps`/`vextractps` 的 r64），
+  加 AMX 21 条 32 位 `AS234`（`t2rpntlvwz*`/`tt*`/`td*`/
+  `tconj*`/`tmmultf32ps`）与 `pop cs` 1 条。按 ADR-0123 与 §4.2
+  口径不算本仓缺口。
 - **已定非目标（24 条）**：隐式 `xmm0` 别名（`blendvps/pd`、
   `pblendvb`、`sha256rnds2`）与 `mwait/mwaitx/tpause/umwait`
   显式寄存器；需要固定寄存器类型词与多操作数 FIXED 机制。
-- **后续独立卡（29 条）**：APX `push/pop reg64,reg64` 的 ND 形式、
-  `rdmsr/urdmsr/uwrmsr` 的 imm32 形式（需 VEX map7）、AMX
-  `t2rpntlvwz*`/`tt*`/`td*`/`tconj*` 的新形式。
+- **后续独立卡（7 条，已由 TC-290 补齐）**：APX `push/pushp/
+  pop/popp reg64,reg64` 的 ND 别名 4 条，`rdmsr/urdmsr/uwrmsr`
+  的 imm32 形式 3 条（VEX MAP7，ADR-0205）。
+
+TC-290 落地后复跑：same 10760、reject **110**、diff 20；
+110 = 86 宽松 + 24 非目标，无剩余真实缺口。AMX 32 位若要补码
+须先立 ADR 改判 §4.2。
 
 diff 20 条仍是 §4.3 的择优/NASM 缺陷：`movsx/movsxd` 的等价短
 编码、`popcnt` 前缀顺序、`xchg eax,eax`、`vcvtqq2ps/vcvtuqq2ps`

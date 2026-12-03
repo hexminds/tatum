@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.366
+version: 0.367
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -7044,3 +7044,19 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   （development-log、既有 ADR、既有交接）不回写。
 - 验证：`check_docs`、`doc_version --check`、`gen_test_docs --check`、
   `check_context_budget`、`git diff --check` 全过。
+
+## 2026-12-03：形式审计残留 7 条收口（TC-290 / ADR-0204/0205）
+
+- 用户选定「按 §4.2 补 7 条」：AMX 21 条 32 位 `AS234` 与 `pop cs`
+  维持 NASM 宽松/超范围；审计 §11 原「29 后续卡」修正为
+  「86 宽松 + 24 非目标 + 7 后续卡」，真实缺口只留 7 条。
+- 补 APX ND 别名 4 行（`push`/`pushp`/`pop`/`popp` 的
+  `reg64,reg64`），复用 EVEX map4 `NDD` 编码并标 `ASMONLY`，
+  反汇编仍输出 `push2` 族。
+- 补 VEX MAP7 的 MSR imm32 3 行（`rdmsr`/`urdmsr`/`uwrmsr`）；
+  生成器与反汇编接受 VEX MAP7、`+id` 从 XOP 放开到 VEX MAP7，
+  新增 `ILEAD` 表达 `uwrmsr imm32,r64` 的前置立即数。
+- 生成表 4225→4232 形式；矩阵 2143→2150、Python 451→452；
+  形式审计 same 10753→10760、reject 117→110（余下 110 = 86 宽松
+  + 24 非目标，0 其他）。Debug/Release CTest 各 287/287，编译
+  警告 0。

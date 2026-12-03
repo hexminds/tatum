@@ -813,7 +813,8 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     }
 
     int n_imm = (int)f->ib;
-    int last = (int)f->nops - 1 - n_imm;
+    int last = f->imm_lead ? (int)f->nops - 1
+                           : (int)f->nops - 1 - n_imm;
     if (last < 0) {
         return false;
     }
@@ -865,6 +866,23 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         return false; /* `vmovss m32,xmm` 与 `vmovss xmm,xmm,xmm` 同编码 */
     }
 
+    /* ILEAD（`uwrmsr imm32,r64`）：立即数写在首操作数，ModRM.rm 是第二
+     * 操作数。通用路径假定立即数尾随，这里单独渲染以免往返改字节。 */
+    if (f->imm_lead) {
+        out_str(o, d->mn);
+        out_str(o, " ");
+        for (int k = 0; k < n_imm; k++) {
+            if (k) {
+                out_str(o, ", ");
+            }
+            if (!render_imm(c, o, f->ibw ? (int)f->ibw : 1, f)) {
+                return false;
+            }
+        }
+        out_str(o, ", ");
+        return render_reg_or_mem(c, o, f, rm_idx, c->rm, 0, true);
+    }
+
     out_str(o, d->mn);
     for (int i = 0; i <= last; i++) {
         out_str(o, i == 0 ? " " : ", ");
@@ -879,7 +897,7 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     }
     for (int k = 0; k < n_imm; k++) {
         out_str(o, ", ");
-        /* +ib/+ib2 是 1 字节，+id（XOP 的 imm32）是 4 字节。 */
+        /* +ib/+ib2 是 1 字节，+id（VEX MAP7 / XOP 的 imm32）是 4 字节。 */
         if (!render_imm(c, o, f->ibw ? (int)f->ibw : 1, f)) {
             return false;
         }

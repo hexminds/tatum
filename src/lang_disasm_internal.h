@@ -50,8 +50,9 @@ typedef struct {
  * `D5 00 A1` 又与普通 REX2 同前缀，必须各开一类。 */
 #define BUCKET_CLASSES 6
 
-/* map 0..10：合法值是 1/2/3（0F/0F38/0F3A）、5/6（MAP5/MAP6，ADR-0133）
- * 与 8/9/10（XOP，ADR-0153），4 与 7 保留；桶按 map 直接索引，故上限取 11。 */
+/* map 0..10：合法值是 1/2/3（0F/0F38/0F3A）、5/6（MAP5/MAP6，ADR-0133）、
+ * 7（VEX MAP7，ADR-0205）与 8/9/10（XOP，ADR-0153）；map 4 只用于 EVEX
+ * 的 APX 前缀，不进 VEX 桶。桶按 map 直接索引，故上限取 11。 */
 #define BUCKET_MAPS 11
 
 typedef struct {

@@ -2994,6 +2994,33 @@ class TestNasmSyntax(TatumTestCase):
         self.assert_fail(["bits 64", "vmovss xmm1, qword [rax]"], "AS235")
         self.assert_fail(["bits 64", "vphaddbw ymm0"], "AS108")
 
+    def test_tc290_form_audit_seven(self):
+        """ADR-0204 的 7 条真实缺口：APX ND 别名与 VEX MAP7 MSR imm32。"""
+        # APX ND 别名：与 push2/push2p/pop2/pop2p 逐字节相同。
+        self.assert_hex(["bits 64", "push rax, rbx"], "62f47c18fff3")
+        self.assert_hex(["bits 64", "pushp rax, rbx"], "62f4fc18fff3")
+        self.assert_hex(["bits 64", "pop rax, rbx"], "62f47c188fc3")
+        self.assert_hex(["bits 64", "popp rax, rbx"], "62f4fc188fc3")
+        # VEX MAP7 的 imm32 形式（NASM 实测字节）。
+        self.assert_hex(["bits 64", "rdmsr rax, 0x12345678"],
+                        "c4e77bf6c078563412")
+        self.assert_hex(["bits 64", "urdmsr rax, 0x12345678"],
+                        "c4e77bf8c078563412")
+        self.assert_hex(["bits 64", "uwrmsr 0x12345678, rax"],
+                        "c4e77af8c078563412")
+        # rdmsr 的 imm32 形式只在长模式可编码。
+        self.assert_fail(["bits 32", "rdmsr rax, 0x12345678"], "AS234")
+        # ILEAD 反汇编必须把立即数写在前面，重编得到同一字节。
+        proc = subprocess.run(
+            [BINARY, "--no-config", "--no-theme", "--disasm",
+             "--disasm-bits", "64", "-"],
+            input=bytes.fromhex("c4e77af8c078563412"),
+            capture_output=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
+        self.assertIn("uwrmsr 0x12345678, rax",
+                      proc.stdout.decode("utf-8", "replace"))
+
     # ---- struc 一族（D8 / TC-109） ----
     #
     # NASM 把 struc/endstruc/istruc/at/iend 实现成 macros/standard.mac 里的

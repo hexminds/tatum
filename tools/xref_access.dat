@@ -386,7 +386,7 @@ pmulhw               - r
 pmulld               - r
 pmullw               - r
 pmuludq              - r
-pop                  w
+pop:1                w
 popcnt               - r
 por                  - r
 prefetch             a
@@ -431,7 +431,7 @@ punpcklbw            - r
 punpckldq            - r
 punpcklqdq           - r
 punpcklwd            - r
-push                 r
+push:1               r
 pxor                 - r
 rcl                  x -
 rcr                  x -

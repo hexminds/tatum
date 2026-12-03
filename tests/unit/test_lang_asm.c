@@ -21308,12 +21308,18 @@ static void run_tests(void) {
         /* 显式 cpu 门控（源码 cpu 伪指令）。 */
         asm_ok("cpu avx512bmm\nvbitrev xmm0, xmm1\n",
                vbitrev_x, sizeof vbitrev_x);
-        /* 负例：内存操作数 / 错误宽度 / 立即数 / imm 在前。 */
+        /* TC-290 / ADR-0205：imm 在前由 ILEAD 支持，不再是负例。 */
+        {
+            const unsigned char uwrmsr_imm1[] = {
+                0xC4, 0xE7, 0x7A, 0xF8, 0xC0, 0x01, 0x00, 0x00, 0x00
+            };
+            asm_ok("uwrmsr 1, rax\n", uwrmsr_imm1, sizeof uwrmsr_imm1);
+        }
+        /* 负例：内存操作数 / 错误宽度。 */
         asm_fail("urdmsr rax, [rbx]\n");
         asm_fail("uwrmsr [rax], rbx\n");
         asm_fail("urdmsr eax, ebx\n");
         asm_fail("vbitrev xmm0, 1\n");
-        asm_fail("uwrmsr 1, rax\n");
     }
 
     /* ---------------- TC-230 / ADR-0170：APX EVEX map4 四条 ---------------- */
@@ -21584,8 +21590,17 @@ static void run_tests(void) {
         asm_fail("pushp [rax]\n");
         asm_fail("pushp 1\n");
         asm_fail("pushp\n");
-        asm_fail("pushp rax, rbx\n");
-        asm_fail("popp rax, rbx\n");
+        /* TC-290 / ADR-0204：两操作数 ND 别名现在与 push2p/pop2p 同字节。 */
+        {
+            const unsigned char pushp_nd[] = {
+                0x62, 0xF4, 0xFC, 0x18, 0xFF, 0xF3
+            };
+            const unsigned char popp_nd[] = {
+                0x62, 0xF4, 0xFC, 0x18, 0x8F, 0xC3
+            };
+            asm_ok("pushp rax, rbx\n", pushp_nd, sizeof pushp_nd);
+            asm_ok("popp rax, rbx\n", popp_nd, sizeof popp_nd);
+        }
         asm_fail("cpu x86-64\npushp rax\n");
     }
 
@@ -21622,7 +21637,9 @@ static void run_tests(void) {
         asm_fail("cpu apx\npush2 r16w, r17w\n");
         asm_fail("cpu apx\npushp r16b\n");
         asm_fail("cpu apx\npush2 [r16]\n");
-        asm_fail("cpu apx\npushp r16, r17\n");
+        /* TC-290：ND 别名同样支持 EGPR 双操作数。 */
+        asm_ok("cpu apx\npushp r16, r17\n", push2p_16_17,
+               sizeof push2p_16_17);
         asm_fail("bits 32\npush2 r16, r17\n");
         asm_fail("cpu x86-64\npush2 r16, r17\n");
         asm_fail("cpu x86-64\npushp r31\n");
