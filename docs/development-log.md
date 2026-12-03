@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.355
+version: 0.357
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -6845,3 +6845,35 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 验证：20 条普查 bits 16/32/64 全 `same`；矩阵 1910 条、
   `unit_tests.py` 434 条、`test_lang_asm` 14323 checks、
   `test_lang_disasm` 11109 checks；Release/Debug 全量 CTest 各 287/287。
+
+## 2026-12-03：TC-279 宽数据与保留伪指令（ADR-0198）
+
+- 实测更正 TC-279 初版：NASM 3.02 的 `dt/do/dy/dz` 不接受整数；`dt`
+  只收 80 位浮点、`do` 只收 128 位浮点、`dy/dz` 没有浮点格式，只收
+  字符串。
+- `rest/reso/resy/resz` 复用 `asm_res`，元素宽度 10/16/32/64；
+  `dt/do/dy/dz` 的字符串复用 `asm_data` 的补零路径。
+- 整数初值报新码 `AS275`；`dt/do` 的 80/128 位浮点初值（已登记缺口）
+  与 `dy/dz` 浮点报新码 `AS276`；`%ifdirective` 的 8 个名字转 1。
+- `dt` 的节对齐取元素宽度的最大 2 的幂因子（10→2），避免 ELF
+  `sh_addralign` 出现非 2 的幂。
+- 诊断 515→517 码、902→908 调用点；`test_lang_asm` 14369 checks、
+  `test_directives` 1421 checks；矩阵 `tc279-*` 19 条与 EXPECT 不符 0；
+  Release/Debug 全量 CTest 各 287/287。
+
+## 2026-12-03：TC-281 dt/do 的 80/128 位浮点初值（ADR-0199）
+
+- 新增 `src/lang_wide_float.c`：uint32 limb 任意精度整数把十进制
+  `M×10^E` 与十六进制 `M×2^B` 精确转成 80 位 x87 扩展（显式整数位）
+  与 128 位四精度（隐式整数位），round-half-even + sticky；不经过
+  `strtod`/`long double`（Windows 精度 53 位会违 INV-08）。
+- 溢出写 Inf、下溢写 0/次正规、`-0.0` 保留符号；十进制阶与十六进制
+  二进制指数做数量级短路，长字面量保留前 8192 位有效数字。
+- `emit_wide_data_value` 的 `dt/do` 浮点分支接入新模块；`dy/dz` 浮点
+  仍报 `AS276`，整数仍报 `AS275`；`AS276` 描述收窄。
+- 实测：172 条随机/边界向量对拍 NASM 3.02，除 NASM 自身的溢出缺陷
+  （`dt/do 2e4932` 写非规范 NaN 形状，登记 BUG-052）外逐字节相同。
+- 文档：ADR-0199、ADR-0198 D5 与 ADR-0168 补记、syntax 1.83→1.84、
+  诊断表重新生成（517 码 / 908 调用点不变）。
+- 验证：矩阵 1944 条（新增 15 条）与 EXPECT 不符 0；`test_lang_asm`
+  14395 checks；Release/Debug 全量 CTest 各 287/287；文档门禁全过。

@@ -17,6 +17,18 @@ int data_width(const char *head) {
     if (strcasecmp(head, "dd") == 0) {
         return 4;
     }
+    if (strcasecmp(head, "dt") == 0) {
+        return 10;
+    }
+    if (strcasecmp(head, "do") == 0) {
+        return 16;
+    }
+    if (strcasecmp(head, "dy") == 0) {
+        return 32;
+    }
+    if (strcasecmp(head, "dz") == 0) {
+        return 64;
+    }
     return 8; /* dq */
 }
 
@@ -26,8 +38,8 @@ bool is_data_directive(const char *head) {
 }
 
 
-/* 宽数据伪指令（ADR-0168 D1）：本仓只接受空写法（0 字节）；带操作数需要
- * 80/128/256/512 位初值格式，超出本批范围，继续按既有路径报 AS121。 */
+/* 宽数据伪指令（ADR-0168 D1、ADR-0198）：空写法产 0 字节；字符串按
+ * 元素宽度补零；整数与浮点初值按 NASM 的接受面拒绝（AS275/AS276）。 */
 bool is_wide_data_directive(const char *head) {
     return strcasecmp(head, "dt") == 0 || strcasecmp(head, "do") == 0 ||
            strcasecmp(head, "dy") == 0 || strcasecmp(head, "dz") == 0;
@@ -180,6 +192,53 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
 }
 
 
+/* dt/do/dy/dz 的初值（ADR-0198 D4/D5、ADR-0199）：NASM 不接受整数；
+ * dt/do 收 80/128 位浮点，dy/dz 没有浮点格式。字符串走 asm_data 的
+ * 字符串分支，不会到这里。整数先求值一次，保留「符号未定义」的既有
+ * 诊断，再报 AS275；dy/dz 的浮点报 AS276。 */
+static bool emit_wide_data_value(Asm *a, const LangExpr *e, int width) {
+    int bits = width * 8;
+    if (is_float_literal(e)) {
+        if (width == 32 || width == 64) {
+            diag_error_c_at("AS276", a->file, e->line, e->col,
+                            "no %d-bit floating-point format supported",
+                            bits);
+            return false;
+        }
+        /* dt/do：任意精度转换（ADR-0199），不经过 strtod/long double。 */
+        const LangExpr *lit = e;
+        bool            neg = false;
+        if (lit->kind == LANG_EXPR_UNARY) {
+            neg = strcmp(lit->u.unary.op, "-") == 0;
+            lit = lit->u.unary.operand;
+        }
+        uint64_t lo = 0;
+        uint64_t hi = 0;
+        if (!lang_wide_float_bits(lit->u.text, width, neg, &lo, &hi)) {
+            diag_error_c_at("AS254", a->file, lit->line, lit->col,
+                            "floating-point constant '%s' cannot be parsed",
+                            lit->u.text);
+            return false;
+        }
+        SBuf *bytes = &a->secs[a->cur].bytes;
+        for (int k = 0; k < 8; k++) {
+            sbuf_putc(bytes, (char)((lo >> (8 * k)) & 0xFF));
+        }
+        for (int k = 0; k < width - 8; k++) {
+            sbuf_putc(bytes, (char)((hi >> (8 * k)) & 0xFF));
+        }
+        return true;
+    }
+    int64_t v;
+    if (!asm_eval(a, e, &v, REF_ACC_ADDR)) {
+        return false;
+    }
+    diag_error_c_at("AS275", a->file, e->line, e->col,
+                    "integer supplied as %d-bit data", bits);
+    return false;
+}
+
+
 /* 向缓冲区追加 n 个相同字节（预留空间与对齐填充共用）。 */
 void sbuf_fill(SBuf *b, unsigned char v, uint64_t n) {
     char chunk[256];
@@ -228,9 +287,12 @@ bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
     }
     /* 元素宽度就是本节的天然对齐（ADR-0031 D6）：`dq` 抬到 8、`dd` 抬到
      * 4……否则 elf64 的 sh_addralign 会停在 1，`dq`/`vmovdqa` 可能落不到
-     * 自然边界上。字符串按字节写，不抬（宽度 1）。 */
-    if ((uint64_t)width > a->secs[sec].max_align) {
-        a->secs[sec].max_align = (uint64_t)width;
+     * 自然边界上。字符串按字节写，不抬（宽度 1）。
+     * 宽数据取能整除元素宽度的最大 2 的幂（ADR-0198 D6）：`dt` 的 10
+     * 字节不是 2 的幂，ELF 的 sh_addralign 只能写 2。 */
+    uint64_t align = (uint64_t)width & (~(uint64_t)width + 1);
+    if (align > a->secs[sec].max_align) {
+        a->secs[sec].max_align = align;
     }
     bool ok = true;
     for (size_t k = 0; ok && k < count; k++) {
@@ -348,7 +410,11 @@ bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
             ok = false;
             break;
         }
-        ok = emit_data_value(a, expr, width, dir, s->line, s->col, wrap);
+        if (width > 8) {
+            ok = emit_wide_data_value(a, expr, width);
+        } else {
+            ok = emit_data_value(a, expr, width, dir, s->line, s->col, wrap);
+        }
         lang_expr_free(expr);
     }
     free(slices);
@@ -510,8 +576,8 @@ done_slices:
 }
 
 
-/* resb/resw/resd/resq：预留指定数量的零字节；数量必须是第一趟可确定
- * 的常量表达式（不含符号与 $）。 */
+/* resb/resw/resd/resq/rest/reso/resy/resz：预留指定数量的零字节；数量必须
+ * 是第一趟可确定的常量表达式（不含符号与 $）。 */
 int res_width(const char *head) {
     switch (head[3] | 0x20) {
     case 'b':
@@ -520,6 +586,14 @@ int res_width(const char *head) {
         return 2;
     case 'd':
         return 4;
+    case 't':
+        return 10;
+    case 'o':
+        return 16;
+    case 'y':
+        return 32;
+    case 'z':
+        return 64;
     default:
         return 8; /* q */
     }
@@ -527,7 +601,9 @@ int res_width(const char *head) {
 
 bool is_res_directive(const char *head) {
     return strcasecmp(head, "resb") == 0 || strcasecmp(head, "resw") == 0 ||
-           strcasecmp(head, "resd") == 0 || strcasecmp(head, "resq") == 0;
+           strcasecmp(head, "resd") == 0 || strcasecmp(head, "resq") == 0 ||
+           strcasecmp(head, "rest") == 0 || strcasecmp(head, "reso") == 0 ||
+           strcasecmp(head, "resy") == 0 || strcasecmp(head, "resz") == 0;
 }
 
 bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,

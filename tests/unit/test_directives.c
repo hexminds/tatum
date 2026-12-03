@@ -2033,6 +2033,15 @@ static void run_tests(void) {
     run_ok("%ifdirective db\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
     /* ADR-0083：`default` 现在是汇编伪指令，能力回答必须跟着分派链走。 */
     run_ok("%ifdirective default\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    /* ADR-0198：宽数据与保留伪指令全部进入汇编伪指令名字表。 */
+    run_ok("%ifdirective dt\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%ifdirective do\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%ifdirective dy\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%ifdirective dz\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%ifdirective rest\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%ifdirective reso\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%ifdirective resy\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%ifdirective resz\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
     run_ok("%ifdirective mov\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");
     /* 无参 → 假；引号串先解码再判；只看第一个记号 */
     run_ok("%ifdirective\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");

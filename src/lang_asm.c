@@ -290,6 +290,7 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
      * 发射数据）。`res*`、`equ`、标签与 struc 自己的伪指令不受影响。 */
     if (a->struc_depth > 0 &&
         (is_data_directive(head->text) ||
+         (is_wide_data_directive(head->text) && body + 1 < s->n) ||
          strcasecmp(head->text, "float") == 0 ||
          strcasecmp(head->text, "double") == 0 ||
          strcasecmp(head->text, "incbin") == 0 ||
@@ -314,10 +315,21 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         a->seen_stmt = true;
         return ok2;
     }
-    /* 宽数据伪指令的空写法（ADR-0168 D1）：只接受无操作数，产 0 字节；
-     * 带操作数需要 80/128/256/512 位初值格式，落回既有 AS121 拒绝路径。 */
-    if (is_wide_data_directive(head->text) && body + 1 >= s->n) {
-        return true;
+    /* 宽数据伪指令（ADR-0168 D1、ADR-0198）：空写法产 0 字节且保持
+     * 「无输出语句」口径；带操作数交给 asm_data——字符串按元素宽度补零，
+     * 整数与浮点初值按 NASM 的接受面拒绝（AS275/AS276）。 */
+    if (is_wide_data_directive(head->text)) {
+        if (body + 1 >= s->n) {
+            return true;
+        }
+        char canon[3];
+        canon[0] = 'd';
+        canon[1] = (char)(head->text[1] | 0x20);
+        canon[2] = '\0';
+        bool ok2 = asm_data(a, s, body + 1, canon, data_width(head->text));
+        a->cur_kind = LST_KIND_DATA;
+        a->seen_stmt = true;
+        return ok2;
     }
     if (is_data_directive(head->text)) {
         /* 错误信息使用小写规范名 */

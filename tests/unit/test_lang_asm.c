@@ -4985,6 +4985,148 @@ static void run_tests(void) {
     asm_fail("resb 1, 2\n");
     asm_fail("resq 0x2000000000000000\n");
 
+    /* rest/reso/resy/resz（ADR-0198 D1）：10/16/32/64 字节元素。 */
+    {
+        unsigned char w[30] = {0};
+        asm_ok("rest 3\n", w, sizeof w);
+    }
+    {
+        unsigned char w[32] = {0};
+        asm_ok("reso 2\n", w, sizeof w);
+        asm_ok("resy 1\n", w, sizeof w);
+    }
+    {
+        unsigned char w[64] = {0};
+        asm_ok("resz 1\n", w, sizeof w);
+    }
+    {
+        unsigned char w[30] = {0};
+        asm_ok("rest 2 + 1\n", w, sizeof w);
+    }
+    asm_fail_msg("rest\n", "requires a count");
+
+    /* dt/do/dy/dz（ADR-0198 D3/D4、ADR-0199）：字符串补零；整数拒绝；
+     * dt/do 的 80/128 位浮点初值逐字节对齐 NASM 3.02；dy/dz 无浮点格式。 */
+    {
+        unsigned char w[10] = {0x61, 0x62, 0x63};
+        asm_ok("dt 'abc'\n", w, sizeof w);
+    }
+    {
+        unsigned char w[20] = {0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68,
+                               0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70};
+        asm_ok("dt 'abcdefghijklmnop'\n", w, sizeof w);
+    }
+    {
+        unsigned char w[16] = {0x61, 0x62, 0x63};
+        asm_ok("do 'abc'\n", w, sizeof w);
+    }
+    {
+        unsigned char w[32] = {0x61, 0x62, 0x63};
+        asm_ok("dy 'abc'\n", w, sizeof w);
+    }
+    {
+        unsigned char w[64] = {0x61, 0x62, 0x63};
+        asm_ok("dz 'abc'\n", w, sizeof w);
+    }
+    asm_ok("dt\n", NULL, 0);
+    asm_ok("do\n", NULL, 0);
+    asm_ok("dy\n", NULL, 0);
+    asm_ok("dz\n", NULL, 0);
+    asm_fail_msg("dt 1\n", "integer supplied as 80-bit data");
+    asm_fail_msg("do 1\n", "integer supplied as 128-bit data");
+    asm_fail_msg("dy 1\n", "integer supplied as 256-bit data");
+    asm_fail_msg("dz 1\n", "integer supplied as 512-bit data");
+
+    /* 期望值来源：NASM 3.02（`nasm -f bin`，`bits 64`）逐字节对拍。 */
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0x00, 0x00, 0x00};
+        asm_ok("dt 0.0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0x00, 0x00, 0x80};
+        asm_ok("dt -0.0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0x80, 0xff, 0x3f};
+        asm_ok("dt 1.0\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xcd, 0xcc, 0xcc, 0xcc, 0xcc,
+                                   0xcc, 0xcc, 0xcc, 0xfb, 0x3f};
+        asm_ok("dt 0.1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x3b, 0xdf, 0x4f, 0x8d, 0x97,
+                                   0x6e, 0x12, 0x83, 0xf5, 0x3f};
+        asm_ok("dt 1.0e-3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xcd, 0xf6, 0x7e, 0x5c, 0xa9,
+                                   0xb2, 0x2c, 0xd7, 0xfe, 0x7f};
+        asm_ok("dt 1e4932\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0x80, 0xff, 0x7f};
+        asm_ok("dt 1e4933\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0xf0, 0x57, 0x93, 0xf2, 0xc8,
+                                   0x47, 0x12, 0x26, 0x00, 0x00};
+        asm_ok("dt 1e-4932\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x03, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0x00, 0x00, 0x00};
+        asm_ok("dt 1e-4950\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0x00, 0x00, 0x00};
+        asm_ok("dt 1e-4951\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x9a, 0x99, 0x99, 0x99, 0x99, 0x99,
+                                   0x99, 0x99, 0x99, 0x99, 0x99, 0x99,
+                                   0x99, 0x99, 0xfb, 0x3f};
+        asm_ok("do 0.1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x62, 0x10, 0x58, 0x39, 0xb4, 0xc8,
+                                   0x76, 0xbe, 0x9f, 0x1a, 0x2f, 0xdd,
+                                   0x24, 0x06, 0xf5, 0x3f};
+        asm_ok("do 1.0e-3\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0xff, 0x7f};
+        asm_ok("do 1e4933\n", w, sizeof w);
+    }
+    /* 十六进制浮点与下划线只在 NASM 词法下是浮点记号。 */
+    {
+        LangAsmOptions nopt;
+        memset(&nopt, 0, sizeof nopt);
+        nopt.nasm = 1;
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0xc0, 0x00, 0x40};
+        asm_ok_opt("dt 0x1.8p+1\n", &nopt, w, sizeof w);
+    }
+    {
+        LangAsmOptions nopt;
+        memset(&nopt, 0, sizeof nopt);
+        nopt.nasm = 1;
+        const unsigned char w[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                   0x00, 0x80, 0x00, 0x40};
+        asm_ok_opt("do 0x1.8p+1\n", &nopt, w, sizeof w);
+    }
+    asm_fail_msg("dy 1.0\n", "no 256-bit floating-point format");
+    asm_fail_msg("dz 1.0\n", "no 512-bit floating-point format");
+
     /* 字符串与字符常量 */
     {
         const unsigned char w[] = {0x61, 0x62, 0x63};

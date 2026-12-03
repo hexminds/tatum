@@ -338,7 +338,8 @@ static const char *const PP_DIR_NAMES[] = {
  * `equ` 单列——它是 `name equ expr` 的第二个记号，不在分派链上；
  * `times` **不列**——它是语句前缀，NASM 3.02 的 `%ifdirective times` 也是 0。 */
 static const char *const ASM_DIR_NAMES[] = {
-    "db", "dw", "dd", "dq", "resb", "resw", "resd", "resq",
+    "db", "dw", "dd", "dq", "dt", "do", "dy", "dz",
+    "resb", "resw", "resd", "resq", "rest", "reso", "resy", "resz",
     "float", "double", "global", "extern", "type", "org", "section", "align",
     "alignb", "sectalign", "bits", "cpu", "default", "struc", "endstruc",
     "istruc", "at", "iend", "equ", "incbin", NULL

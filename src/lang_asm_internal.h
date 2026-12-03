@@ -902,6 +902,11 @@ bool asm_sectalign(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width,
                            const char *dir);
 
+/* ---- lang_wide_float.c ---- */
+/* 浮点字面量 -> 80/128 位 IEEE 位模式（ADR-0199）；解析失败返回 false。 */
+bool lang_wide_float_bits(const char *text, int width, bool neg,
+                          uint64_t *lo, uint64_t *hi);
+
 /* ---- lang_asm_symbol.c ---- */
 int sec_find(const Asm *a, const char *name);
 void sec_default_attrs(const char *name, LangSecType *type,

@@ -528,6 +528,8 @@ DIAG_CODE(AS271, error, `{dfv=...}` 里的标志名非法（只允许 cf/zf/sf/o
 DIAG_CODE(AS272, error, `{dfv=...}` 只能作为 ccmp/ctest 的第一个操作数)
 DIAG_CODE(AS273, error, ccmp/ctest 缺少默认标志值（`{dfv=...}` 或 0..15 常量）)
 DIAG_CODE(AS274, error, ccmp/ctest 的默认标志值超出 0..15)
+DIAG_CODE(AS275, error, dt/do/dy/dz 不接受整数初值（NASM 要求浮点或字符串）)
+DIAG_CODE(AS276, error, dy/dz 没有 256/512 位浮点格式（NASM 同样拒绝浮点初值）)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

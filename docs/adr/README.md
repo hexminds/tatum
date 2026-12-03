@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.127
+version: 1.129
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -246,6 +246,8 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0195](0195-disasm-evex-short-forced.md) | 反汇编对 EVEX 128/256 位强制形式输出 `{evex}`（TC-258，**2026-12-02 起草**）：无 `aaa/z/b`、`LL ∈ {0,1}`、无高寄存器、且同助记符存在签名兼容 VEX 形式时，文本前写 `{evex} `，使解码→重编回到相同字节；判定在 `lang_disasm.c` 内用派生数据完成，不改生成器、生成表与汇编器 | Accepted | `src/lang_disasm.c` / `tests/` / `docs/` |
 | [ADR-0196](0196-apx-ccmp-ctest-map4-scc.md) | APX 条件比较/测试 `ccmp`/`ctest`（TC-259，**2026-12-02 起草**）：XED 与 NASM 均为 map4，byte3 = `0b000 d ssss`（d=ND，ssss=SCC），DFV 在 P1 的 VEXDEST 位；用基础助记符 + 23 行数据、助记符后缀表映射 SCC，`{dfv=...}`/常量 spec4 解析为编码字段，编码器复用 EVEX map4 路径并特判 P1/P2，反汇编按 SCC 反查后缀；一并更正 crosscheck 的 map7 误记 | Accepted | `tools/` / `src/lang_asm.c` / `src/lang_disasm.c` / `tests/` / `docs/` |
 | [ADR-0197](0197-amd-fma4-is4.md) | 补齐 AMD FMA4 无数字助记符（**2026-12-03 起草**）：新增 VEX `/is4` 后缀与 80 行数据，W 选择内存在第 3/第 4 操作数；三操作数形式 `src1=dst`（NDD）；新增 `fma4` 能力键，仅 Bulldozer 家族；反汇编固定输出四操作数 | Accepted | `tools/` / `src/lang_asm.c` / `src/lang_disasm.c` / `tests/` / `docs/` |
+| [ADR-0198](0198-wide-data-directives.md) | 宽数据伪指令 `dt/do/dy/dz` 与保留伪指令 `rest/reso/resy/resz`（TC-279，**2026-12-03 用户选择「res* + 字符串」收窄**）：`dt/do/dy/dz` 空写法仍 0 字节，字符串按 10/16/32/64 字节元素补零，**整数按 NASM 拒绝**（`AS275`）；`dt/do` 的 80/128 位浮点初值与 `dy/dz` 的浮点均报 `AS276`（前者为已登记缺口）；`rest/reso/resy/resz` 复用 `asm_res`，宽度 10/16/32/64；`dt` 的节对齐取 2（ELF 要求 2 的幂）；`%ifdirective` 8 个名字转 1 | Accepted | `src/lang_asm.c` / `src/lang_asm_data.c` / `src/preproc_cond.c` / `src/diag_codes.def` / `tests/` / `docs/` |
+| [ADR-0199](0199-wide-float-initializers.md) | `dt/do` 的 80/128 位浮点初值（TC-281，**补 ADR-0198 D5 缺口**）：新增 `src/lang_wide_float.c`，用 uint32 limb 任意精度整数把十进制/十六进制字面量精确转成 80 位（显式整数位）与 128 位（隐式整数位）位模式，round-half-even + sticky，溢出写 Inf、下溢写 0/次正规，`-0.0` 保留符号；不经过 `strtod`/`long double`（Windows 精度 53 位会违 INV-08）；`dy/dz` 仍报 `AS276`，解析失败沿用 `AS254` | Accepted | `src/lang_wide_float.c` / `src/lang_asm_data.c` / `src/lang_asm_internal.h` / `src/CMakeLists.txt` / `src/diag_codes.def` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

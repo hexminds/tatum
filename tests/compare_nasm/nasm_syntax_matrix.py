@@ -1621,6 +1621,44 @@ CASES = [
     ('tc280-fma4-addsub', 'bits 64\nvfmaddsubps ymm0, ymm1, ymm2, ymm3\n'),
     ('tc280-fma4-subadd', 'bits 64\nvfmsubaddpd ymm0, ymm1, ymm2, ymm3\n'),
 
+    # TC-279 / ADR-0198：宽数据伪指令与保留伪指令。
+    ('tc279-rest', 'bits 64\nrest 3\n'),
+    ('tc279-reso', 'bits 64\nreso 2\n'),
+    ('tc279-resy', 'bits 64\nresy 1\n'),
+    ('tc279-resz', 'bits 64\nresz 1\n'),
+    ('tc279-rest-expr', 'bits 64\nrest 2 + 1\n'),
+    ('tc279-dt-string', 'bits 64\ndt "abc"\n'),
+    ('tc279-do-string', 'bits 64\ndo "abc"\n'),
+    ('tc279-dy-string', 'bits 64\ndy "abc"\n'),
+    ('tc279-dz-string', 'bits 64\ndz "abc"\n'),
+    ('tc279-dt-long-string', 'bits 64\ndt "abcdefghijklmnop"\n'),
+    ('tc279-do-long-string', 'bits 64\ndo "abcdefghijklmnopqrstuvwxyz"\n'),
+    ('tc279-dt-int', 'bits 64\ndt 1\n'),
+    ('tc279-do-int', 'bits 64\ndo 1\n'),
+    ('tc279-dy-int', 'bits 64\ndy 1\n'),
+    ('tc279-dz-int', 'bits 64\ndz 1\n'),
+    ('tc279-dt-float', 'bits 64\ndt 1.0\n'),
+    ('tc279-do-float', 'bits 64\ndo 1.0\n'),
+    ('tc279-dy-float', 'bits 64\ndy 1.0\n'),
+    ('tc279-dz-float', 'bits 64\ndz 1.0\n'),
+
+    # TC-281 / ADR-0199：dt/do 的 80/128 位浮点初值。
+    ('tc281-dt-0.1', 'bits 64\ndt 0.1\n'),
+    ('tc281-do-0.1', 'bits 64\ndo 0.1\n'),
+    ('tc281-dt-1e-3', 'bits 64\ndt 1.0e-3\n'),
+    ('tc281-do-1e-3', 'bits 64\ndo 1.0e-3\n'),
+    ('tc281-dt-neg-zero', 'bits 64\ndt -0.0\n'),
+    ('tc281-do-neg-zero', 'bits 64\ndo -0.0\n'),
+    ('tc281-dt-hex', 'bits 64\ndt 0x1.8p+1\n'),
+    ('tc281-do-hex', 'bits 64\ndo 0x1.8p+1\n'),
+    ('tc281-dt-subnormal', 'bits 64\ndt 1e-4950\n'),
+    ('tc281-dt-underflow', 'bits 64\ndt 1e-4951\n'),
+    ('tc281-dt-overflow', 'bits 64\ndt 1e4933\n'),
+    ('tc281-do-overflow', 'bits 64\ndo 1e4933\n'),
+    ('tc281-dt-big', 'bits 64\ndt 1e4000\n'),
+    ('tc281-dt-overflow-nasm-garbage', 'bits 64\ndt 2e4932\n'),
+    ('tc281-do-overflow-nasm-garbage', 'bits 64\ndo 2e4932\n'),
+
     # TC-228 / ADR-0168：空数据声明、空 org 与独立 o16/o32 前缀。
     ('tc228-db-empty', 'bits 64\ndb\n'),
     ('tc228-dw-empty', 'bits 64\ndw\n'),
@@ -2442,6 +2480,20 @@ EXPECT = {
     'tc278-vmovqqa-xmm': 'nasm_err',
     'tc278-vmovqqu-xmm': 'nasm_err',
     'tc278-vmovntqq-xmm': 'nasm_err',
+    # TC-279 / ADR-0198：dt/do/dy/dz 不接受整数；dy/dz 没有浮点格式。
+    # TC-281 / ADR-0199：dt/do 的 80/128 位浮点初值已实现，按 same 判；
+    # NASM 3.02 对刚超过最大有限值的输入写非规范 NaN 形状（BUG-052），
+    # 本仓按 IEEE 写 Inf，这两条按 diff 登记。
+    'tc279-dt-int': 'nasm_err',
+    'tc279-do-int': 'nasm_err',
+    'tc279-dy-int': 'nasm_err',
+    'tc279-dz-int': 'nasm_err',
+    'tc279-dy-float': 'nasm_err',
+    'tc279-dz-float': 'nasm_err',
+    'tc281-dt-overflow-nasm-garbage':
+        'diff:BUG-052（NASM 溢出写 exp=0x7FFF + 非规范尾数；本仓按 IEEE 写 Inf）',
+    'tc281-do-overflow-nasm-garbage':
+        'diff:BUG-052（NASM 溢出写 exp=0x7FFF + 非规范尾数；本仓按 IEEE 写 Inf）',
 }
 
 

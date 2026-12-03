@@ -1,10 +1,10 @@
 ---
 title: 条件与杂项指令补齐（`%ifdirective`/`%iffile`/`%note`/`%pragma`/`%line`）
 adr_id: ADR-0078
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-03
 source_of_truth: true
 ---
 
@@ -50,9 +50,11 @@ source_of_truth: true
 | `double` | 1 | 0 | NASM 的 `double` 是 `dq` 的别名宏 |
 | `type` | 1 | 0 | NASM 的 `type` 只在 obj 格式下存在 |
 | `times` | 0 | 0 | 两边都当语句前缀，不算伪指令 |
-| `dt`、`do`、`dy`、`dz`、`rest`、`reso`、`resy`、`resz` | 0 | 1 | Tatum 未实现这些宽度 |
 | `incbin`、`sectalign`、`default`、`common`、`absolute`、`static`、`segment`、`import` | 0 | 1 | Tatum 未实现 |
 | `%use` | 0 | 1 | Tatum 未实现 `%use`（TC-117） |
+
+（`dt`/`do`/`dy`/`dz`/`rest`/`reso`/`resy`/`resz` 原列在本表的
+「Tatum 0 / NASM 1」行；ADR-0198 实现后已从差异表移除。）
 
 ### D3 `%iffile` 只按给定路径找，不搜索 include 路径
 
