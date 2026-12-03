@@ -1,7 +1,7 @@
 ---
 title: NASM 外部工具缺陷台账
 doc_id: NASM-BUGS
-version: 1.0
+version: 1.1
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -464,3 +464,44 @@ source_of_truth: true
   tatum 的三/两操作数寄存器与内存形式均解码为合法 `vmaxsh`。
 - **教训**：可选源展开路径与显式三操作数路径可能取到不同的表项；
   对拍出现「3 操作数对、2 操作数错」时先按第二条基线判责。
+
+## BUG-054 NASM 3.02 的 21 条 AMX 行漏标 `LONG`，32 位模式宽松接受
+
+- **日期**：2026-12-03T21:40:46+08:00
+- **类别**：环境 / 外部工具（S-02 NASM 3.02）——**不是本仓代码缺陷**。
+  由 ADR-0204 的复审触发条件（形式审计的 21 条 AMX 32 位 `AS234`）
+  引出，用户选定只读复审后登记。
+- **现象**（`nasm -f bin`，`bits 32` 下 rc=0、无告警，`bits 64` 下同样接受）：
+  1. `t2rpntlvwz0 tmm0,[eax]` → `c4 e2 78 6e 04 20`；
+     `t2rpntlvwz0rs`、`tconjtfp16 tmm0,tmm1`、`tdpbf8ps tmm0,tmm1,tmm2`、
+     `tmmultf32ps tmm0,tmm1,tmm2`、`ttransposed tmm0,tmm1` 同样接受。
+  2. 这 21 条恰好是形式审计里 tatum 报 `AS234` 的那 21 条：
+     `t2rpntlvwz*` 8 条、`tconj*`/`tt*` 9 条、`td*f8ps` 4 条、
+     `tmmultf32ps` / `ttransposed` 各 1 条。
+  3. **对照**：同族但正确标了 `LONG` 的 `tdpbssd`、`tilezero`、
+     `ldtilecfg` 在 `bits 32` 下报 `instruction not supported in
+     32-bit mode`（rc=1）——说明缺陷是**逐行漏标**，不是 NASM
+     对 AMX 整体放开 32 位。
+- **根因**：NASM 源码 `~/github/netwide-assembler/nasm/x86/insns.dat`
+  第 5408–5440 行的 21 条 AMX 行标志位为 `NEVER` / `AMXTRANSPOSE` /
+  `AMXFP8` / `AMXTF32` 等，**漏了 `LONG`**；`x86/iflags.py` 把 `LONG`
+  定义为 "Long mode"，`asm/assemble.c` 在 `bits==32` 时按
+  `IF_LONG` 返回 `MERR_BADMODE`。同文件第 5391–5398 行的
+  `tdpbssd` 等 AMX-INT8 行带 `LONG`，故正确拒收。已追到源码，
+  非推测。
+- **修复**：NASM 上游需给这 21 行补 `LONG`（本仓不改 NASM）。
+  本仓不模仿：继续用 `B64` 门控在 32 位报 `AS234`（ADR-0204 §决策
+  1），审计把 21 条归入 NASM 宽松，不补形式、不去掉 `B64`。
+- **验证**：三方口径一致——
+  - S-01：AMX 指令页 `64/32 bit Mode Support` 列 = `V/N.E.`
+    （左 64 位支持、右 32 位不可编码），见 `TDPBSSD/…` 指令页与
+    Intel AMX 指令集参考（319433-057 第 3 章）；
+  - S-09：XED `datafiles/amx-*` 的 AMX 条目 PATTERN 全部带
+    `mode64`（可查 `LDTILECFG`、`TDPBF8PS`、`TDPBSSD`）；
+  - S-02：21 条中的 6 条代表例在 `bits 32` 全部接受、3 条对照
+    全部拒收（上列字节与 rc）。
+- **教训**：`gap_reject` 的「NASM 接受」只说明 NASM 愿意编，不等于
+  该形式在架构内存在；遇到整族「32 位被接受」时先看同族其他行是否
+  正确拒收，再用 SDM 的 `64/32 bit Mode Support` 与 XED 的 `mode64`
+  双重裁决，别把外部工具的数据表漏标当成补码依据。复审来由见
+  ADR-0204 §复审触发条件；本轮未触发改判。

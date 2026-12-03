@@ -1,7 +1,7 @@
 ---
 title: 形式级缺口审计（2026-12-03）
 doc_id: COMPARE-INSN-FORM-GAP
-version: 0.6
+version: 0.7
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -77,7 +77,7 @@ source_of_truth: false
 
 | 现象 | 证据 | 判定 |
 | --- | --- | --- |
-| 32 位模式接受 64 位 GPR | `AS234` 35 行（`vpinsrq`、AMX `t2rpntlvwz0` 等） | NASM 宽松；tatum 的 `AS234` 正确 |
+| 32 位模式接受 64 位 GPR | `AS234` 35 行（`vpinsrq`、AMX `t2rpntlvwz0` 等） | NASM 宽松；tatum 的 `AS234` 正确。其中 AMX 21 条经 2026-12-03 只读复审确认为 NASM 3.02 数据表漏标 `LONG`（BUG-054）：SDM 的 `64/32 bit Mode Support` 为 `V/N.E.`、XED 全族 `mode64`、NASM 同族标 `LONG` 的 `tdpbssd` 等在 32 位正确拒收；维持本判定，不补码 |
 | `movd`/`vmovmskpd`/`extractps` 的 r64 形式 | `AS105`，`MOVD`/`MOVMSKPD`/`EXTRACTPS` | NASM 的 `o64` 扩展；`movd r64` 等价 `movq` |
 | `pinsrw`/`pextrw`/`vpinsrb` 接受 8/16 位 GPR | `AS105` | NASM 未校验源寄存器宽度 |
 | `crc32 rax, r/m8` 漏 `REX.W` | `gap_diff` 4 行 | iced：NASM `F2 0F 38 F0`=`crc32 eax,bl`，tatum `F2 48 …`=`crc32 rax,bl`；tatum 正确 |

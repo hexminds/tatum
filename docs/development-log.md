@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.367
+version: 0.368
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -7060,3 +7060,17 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   形式审计 same 10753→10760、reject 117→110（余下 110 = 86 宽松
   + 24 非目标，0 其他）。Debug/Release CTest 各 287/287，编译
   警告 0。
+
+## 2026-12-03：AMX 32 位 `AS234` 只读复审与 BUG-054 登记
+
+- 用户选「只读复审 AMX 32 位」：核对 SDM 的 `64/32 bit Mode
+  Support` = `V/N.E.`、XED `datafiles/amx-*` 的 `mode64` 与
+  NASM 3.02 实测，确认维持 ADR-0204 §4.2，AMX 21 条不补码、
+  不去掉 `B64` 门控。
+- 根因追到 NASM 源码：`~/github/netwide-assembler/nasm/x86/
+  insns.dat` 第 5408–5440 行 21 条漏标 `LONG`，同族 `tdpbssd`
+  等带 `LONG` 的 32 位正确拒收；登记为 BUG-054，审计 §4.2
+  补旁证引用。
+- 纯文档改动：nasm-bugs 1.0→1.1、审计报告 0.6→0.7、
+  status 2.186→2.187（ID 引用 5501→5509）、编年 0.367→0.368。
+  未改代码与生成物，无需重跑 ctest。
