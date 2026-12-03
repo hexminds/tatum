@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.187
+version: 2.188
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -22,6 +22,7 @@ source_of_truth: true
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-03 | TC-291 / ADR-0206 | 补 24 条显式写出隐式操作数的形式：blendv 族 `xmm,xmm/m128,xmm0` 8 行 + mwait 族 `eax,ecx`/`r32,edx,eax` 8 行（均标 `ASMONLY`）；新增 `K_FIXVEC` 与 `xmm0`/`ecx`/`edx` 固定类型词，FIXED 放行多操作数，末尾固定寄存器跳过 ModRM 改 while；诊断 517→517 码 / 908→911 调用点；生成表 4232→4240，矩阵 2150→2162、Python 452→453，审计 same 10760→10784、reject 110→86（24 非目标清零）；Debug/Release CTest 各 287/287 |
 | 2026-12-03 | TC-290 / ADR-0204/0205 | 形式审计残留 7 条收口：APX ND 别名 4 行（`ASMONLY`）+ VEX MAP7 MSR imm32 3 行（`ILEAD`）；生成表 4225→4232，矩阵 2143→2150，审计 reject 117→110（86 宽松 + 24 非目标）；Debug/Release CTest 各 287/287 |
 | 2026-12-03 | TC-288 | 剩余 reject 收口：XOP 长形式 15 行省略源、`vdpps ymm`、`vmovntdqa ymm/zmm`、`vinsert*/vextract* ymm` 4 行、标量 `vmovss/sd/sh` 与 `vcmpsh/vrcpsh/vrsqrtsh` 的 NDD/NOOPT 8 行、`pextrw m16`、SSE 形式 `N64` 与 4 个 32 位系统形式；生成表 4190→4225，矩阵 2125→2143、Python 450→451，审计 reject 187→117、same 10683→10753；Release/Debug CTest 各 287/287 |
 | 2026-12-03 | TC-285～TC-287 | x87 显式 `st`/`st0,st` 与 XOP 省略源 18 行（`fcmov*`、`fcom/fcomp/fucom/fucomp`、`fxch`、`vfrcz*`）；AVX2 `vpsllvq/vpsrlvq` VEX 2 行与 6 个 `vpmovsx*/zx*` 源内存宽修正；AVX-512 变量移位 3 行、SM4 zmm 2 行、`vcmpph` 省略源 2 行、`vldmxcsr/vstmxcsr` 改 `m32`；生成表 4163→4190，矩阵 2095→2125、Python 447→450，形式审计 same 10575→10683、reject 265→187；Release/Debug CTest 各 287/287 |
@@ -34,31 +35,20 @@ source_of_truth: true
 | 2026-12-03 | TC-281 / ADR-0199 | `dt/do` 的 80/128 位浮点初值：新增 `src/lang_wide_float.c`（uint32 limb 任意精度、round-half-even + sticky），十进制/十六进制字面量精确转 80 位（显式整数位）与 128 位（隐式整数位）；溢出写 Inf、下溢写 0/次正规、`-0.0` 保留符号；`dy/dz` 仍报 `AS276`；诊断 517 码、908 调用点不变；矩阵新增 15 条至 1944 条、`test_lang_asm` 14395 checks、Release/Debug CTest 各 287/287 |
 | 2026-12-03 | TC-279 / ADR-0198 | 宽数据伪指令与保留伪指令：`rest/reso/resy/resz` 复用 `asm_res`，宽度 10/16/32/64；`dt/do/dy/dz` 空写法仍 0 字节，字符串按元素宽度补零，整数按 NASM 报 `AS275`；`dt/do` 的浮点缺口由 TC-281 补上，`dy/dz` 浮点报 `AS276`；`%ifdirective` 8 个名字转 1；`dt` 节对齐取 2；诊断 515→517 码、902→908 调用点；Release/Debug CTest 各 287/287 |
 | 2026-12-03 | TC-280 / ADR-0197 | AMD FMA4 无数字名：VEX `/is4` 从 XOP 放开到 VEX，允许 NDS/NDD 与三/四操作数；20 助记符 × 4 形式 = 80 行，W 只选内存位置；新增 `fma4` 能力键（仅 Bulldozer 家族）；反汇编固定四操作数；生成表 1740→1760 助记符 / 3912→3992 形式，矩阵 1910 条、Python 434 条、Release/Debug CTest 各 287/287 |
-| 2026-12-02 | TC-272 | `lang_asm_encode.c` 的内存寻址编码与 `0x67` 地址前缀（`mode_addr_bits`～`resolve_rip_fixes`、`emit_addr_prefix`，510 行）搬进 `lang_asm_mem_encode.c`；仅 4 个函数去 `static` 并在内部头声明，编码字节、匹配顺序与诊断不变，Debug/Release 全量 CTest 全绿 |
-| 2026-12-02 | TC-269 | `lang_asm_parse.c` 的内存寻址解析（`slice_single_reg`～`parse_mem_flat`，1087 行）原样搬进 `lang_asm_mem.c`；只把 `parse_mem`、`apply_seg_override`（供 `parse_operand` 调用）与 `expr_has_wrt` 去 `static` 并在内部头声明，其余 helper 随段留在新文件；解析判据、诊断顺序与行/列不变，Debug/Release 全量 CTest 全绿 |
-| 2026-12-02 | TC-268 | `quote.c` 的 UTF-8 编码器去 `static` 改名 `quote_utf8_encode` 并在 `quote.h` 导出，`lineedit.c` 删除本地副本改用同一实现；码点编码字节、返回长度与显示宽度不变，Debug/Release 全量 CTest 全绿 |
-| 2026-12-02 | TC-267 | 新增 `src/alloc.c/.h`：`lang_asm.c` 的 `xmalloc`/`xrealloc`、`lang_exec_value.c` 的 `exec_xmalloc`/`exec_xrealloc`、`lang_obj.c` 的 `obj_xmalloc`/`obj_xrealloc` 统一为 `tatum_xmalloc`/`tatum_xrealloc` 的单行转发；空尺寸按 1 字节与失败终止语义不变，公共头、诊断与输出不变，Debug/Release 全量 CTest 全绿 |
-| 2026-12-02 | TC-266 | 抽出 `src/jsonc.c/.h`：`config.c` 与 `theme.c` 里重复的「跳过空白/行注释/块注释、维护行号」「`true`/`false` 关键字边界」「字母数字判据」合并为一份实现；两者的字符串解析因可接受语法不同（配置支持转义且超长截断、主题拒绝转义且超长报错）保持各自实现；`Cursor`/`TCursor` 仍持有原字段，仅 `skip_ws`/`tskip` 改调共享层；配置/主题的成功与失败输出、行号与消息不变，Debug/Release 全量 CTest 全绿 |
-| 2026-12-02 | TC-265 | `cli.c` 的 1061 行 `cli_main` 按阶段拆为参数解析、配置合并、运行分派三个编译单元加 `cli_internal.h`：`cli_args.c` 管选项表/用法/解析与首次校验，`cli_config.c` 管主题与「命令行 > 文件 > 默认」合并及 `--show-config`，`cli_run.c` 管反汇编执行/前端归一化/输出名派生/运行；`cli.c` 只留编排；阶段间只经 `CliArgs` 传状态（`-1` = 继续）；CLI 选项、stdout/stderr 分流、诊断与退出码不变，Debug/Release 全量 CTest 全绿 |
-| 2026-12-02 | TC-264 | `lang_exec.c` 按值/表达式/宏/语句拆为 4 个编译单元加内部头；冲突的 `xmalloc`/`xrealloc`/`decl_find`/`split_args` 改名 `exec_*`；`gen_diag_codes.py` 按符号可见性统计，诊断覆盖率维持 902/902，IR 与诊断不变，Debug/Release 全量 CTest 全绿 |
-| 2026-12-02 | TC-263 | `lang_disasm.c`（3216 行、67 函数）按解码/渲染拆为 3 个编译单元加 `lang_disasm_internal.h`：入口与输出缓冲留在 `lang_disasm.c`，候选索引/前缀/ModRM/SIB/宽度与立即数进 `lang_disasm_decode.c`，寄存器名与各 kind 渲染进 `lang_disasm_render.c`；`{evex}` 判定（`evex_vex_shadow`）因 `INSN_FORMS` 每个编译单元各有一份 `static` 副本而必须随入口留在 `lang_disasm.c`；文本、`{evex}` 判定与 `db` 退化不变，Debug/Release 全量 CTest 全绿 |
-| 2026-12-02 | TC-255 / ADR-0192 | 标量 `vgetexpss/sd` 由两操作数（vvvv 保留）改为 SDM/NASM 的三操作数 NDS，数据行标 `NOOPT` 关闭 NASM 省略中位展开；两操作数写法改为拒收；xref 改 `- - r`；反汇编随唯一源跟随，旧字节按 `xmm0` 源重解并可往返 |
-| 2026-12-02 | TC-254 / ADR-0191 | `vcmpeq_oq*` 的 k 目标形式入谓词别名表：`eq_oq` 带 `CMP_TOK_KONLY`，目的必须是掩码寄存器（否则沿用 `AS121`）；VEX 形式继续拒收；编码复用基础 `vcmpps` 的 EVEX 形式，不改数据表、生成表与编码字节 |
-| 2026-12-02 | TC-253 / ADR-0190 | `{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的任意组合统一报 `AS268`（冲突前移到操作数解析后、分派前，覆盖全部指令路径），不再落 `AS259`/`AS267`；文案补 `{vex}`；不改数据表、生成表与编码字节 |
 
 
 ## 现状要点（计划依据）
 
-- **指令数据**：`tools/insns.dat` 4912 行 / 4225 形式 / 1870 助记符；`cpus.dat` 的 `[isa]` 115 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
+- **指令数据**：`tools/insns.dat` 4940 行 / 4240 形式 / 1870 助记符；`cpus.dat` 的 `[isa]` 115 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
 - **仍由手写编码器处理**：`in`/`out`、描述符指令（sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
 - **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.7。
 - **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。反汇编器与传统映射、VEX、EVEX 已收口，残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
-- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）与 preproc（NASM 方言）双前端；诊断 **517 个码、908/908 调用点 100% 带码**，是硬门禁。
+- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）与 preproc（NASM 方言）双前端；诊断 **517 个码、911/911 调用点 100% 带码**，是硬门禁。
 - **产物**：`tatum`（批处理）与 `tatum-dbg`（交互式前端：`A/D/O/B/W/Q/?`、`R/T/G/E/P/F/C/M/U`）。
 
 ## 下一步（建议顺序）
 
-1. **普查 2026-12 已收口**（TC-273…TC-279、TC-281、TC-275～277、TC-282），形式级审计完成（TC-283）、MMX 形式与 TC-285…TC-288 的形式缺口已补；TC-290 补掉最后 7 条真实缺口后，剩余 reject 110 条全部为 NASM 宽松 86 条（含 AMX 32 位 21 条与 `pop cs`）与固定寄存器/隐式 `xmm0` 非目标 24 条（审计 §11、ADR-0204）。AMX 32 位若要补码须先立 ADR 改判 §4.2。
+1. **普查 2026-12 已收口**（TC-273…TC-279、TC-281、TC-275～277、TC-282），形式级审计完成（TC-283）、MMX 形式与 TC-285…TC-288 的形式缺口已补；TC-290 补掉 7 条真实缺口、TC-291 补掉 24 条显式隐式操作数形式后，剩余 reject 86 条**全部**为 NASM 宽松别名（含 AMX 32 位 21 条与 `pop cs`），无真实缺口与非目标（审计 §11、ADR-0204/0206）。AMX 32 位若要补码须先立 ADR 改判 §4.2。
 2. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、`push`/`pop`（含 fs/gs 段寄存器）、`test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr`、一元/移位八族、`push imm`，以及 `lea` 与 `shld`/`shrd`/`bt` 族的行已标 `R2OK`；EGPR 内存基址/变址已放开（ADR-0184、ADR-0185、ADR-0186），32 位 EGPR 地址已放开（ADR-0187），8/16 位 EGPR 名字已放开（ADR-0188），`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突已统一为 `AS268`（ADR-0190）。REX2 接受面已收口。
 2. **`bt` 族没有 EVEX/NF 形状**：APX 规范 Rev 7.0 §3.1.5 的提升清单不含该族；ADR-0189 已关闭留白，`bt` 族仅 REX2（ADR-0185）。
 3. **P20 剩余候选 10 条已定性**：TC-252 逐条判为有意偏离或超范围，登记在 ADR-0074 §4.2 并由矩阵 `tc252-*` 的 `gap:` 标签锁定；今后若要补码须另开 ADR/TC 并定逐字节判据。
@@ -84,14 +74,14 @@ source_of_truth: true
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` | 4927 行；4232 形式；1870 助记符；115 能力键 |
+| `insns.dat` | 4940 行；4240 形式；1870 助记符；115 能力键 |
 | 操作数类型词 / 编码规格 | 95 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
 | CTest | **287**（Debug/Release 均 287/287）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
 | 可执行产物 | 2 个：`tatum`、`tatum-dbg` |
 | 单元测试 | 21 个：`test_lang_asm` **14397**、`test_lang_disasm` **11115**、`test_lang_obj` 713、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 652 条、`tatum-dbg` 70 条 |
 | 诊断错误码 | **511** 个；覆盖率 **894/894（100%）**，硬门禁；`error` 不可抑制 |
-| 受控文档 / ID 引用 / ADR | 277 份 / 5509 处 / 205 条（另有 1 份模板） |
+| 受控文档 / ID 引用 / ADR | 278 份 / 5516 处 / 206 条（另有 1 份模板） |
 | 需求 / 风险 | 103 FR + 8 NFR（全部在 `07-traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |

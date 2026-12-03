@@ -68,6 +68,9 @@ K_CREG, K_DREG, K_TREG = 12, 13, 14
 # K_TMM：tile 寄存器 tmm0–tmm7（ADR-0159）。与 k/mm 同域（宽度 0、code 0..7），
 # 靠 RegDef.tmm 区分。
 K_TMM = 15
+# K_FIXVEC：固定向量寄存器（xmm0，ADR-0206）。与 K_FIXREG 同属
+# 「只匹配、不提供编码号」，但匹配的是带 F_VEC 标志的向量寄存器域。
+K_FIXVEC = 16
 F_VEC, F_REG_ONLY, F_MEM_ONLY, F_FIXED_SRC, F_NO_BYTE, F_MEM_REQ, \
     F_VEC_ANY, F_BCST, F_VSIB, F_FAR, F_NOSHARE, F_FAR_OK, F_MEM_MODE, \
     F_SIB = \
@@ -79,6 +82,12 @@ E_IMM8, E_ST, E_ST0, E_AX, E_MEM, E_GPR, E_GPR_RANGE, E_GPR_REGMEM, \
 E_MMX = 19
 E_SREG = 20
 E_FARPTR = 21
+# E_FIXVEC/E_FIXECX/E_FIXEDX：固定寄存器写错时的诊断类别（ADR-0206）。
+# 数值必须与 C 侧 OPE_* 同序：OPE_AL/OPE_CREG/OPE_DREG/OPE_TREG 占
+# 22..25，故新类别从 26 起。别按 TYPE_WORDS 声明顺序推——那会错位。
+E_FIXVEC = 26
+E_FIXECX = 27
+E_FIXEDX = 28
 E_AL = 22
 E_CREG = 23
 E_DREG = 24
@@ -144,6 +153,10 @@ TYPE_WORDS = {
                 K_ST, 0, 0, 0, 0, E_ST, E_ST, H_DWQ),
     "st0":     ("INSN_OP_ST0", "仅 x87 栈顶 st(0)",
                 K_ST0, 0, 0, 0, 0, E_ST0, E_ST0, H_DWQ),
+    # 固定向量寄存器 xmm0（ADR-0206）：blendv 族的隐式控制掩码只取
+    # xmm0；带 F_VEC 让反汇编走向量渲染分支。宽度 16 字节、编码号 0。
+    "xmm0":    ("INSN_OP_XMM0", "固定向量寄存器 xmm0（不参与编码）",
+                K_FIXVEC, F_VEC, 16, 0, 0, E_FIXVEC, E_FIXVEC, H_DWQ),
     "ax":      ("INSN_OP_AX", "固定 16 位累加器 ax（不参与编码）",
                 K_FIXREG, 0, 2, 0, 0, E_AX, E_AX, H_DWQ),
     "eax":     ("INSN_OP_EAX", "固定 32 位累加器 eax（不参与编码）",
@@ -153,6 +166,12 @@ TYPE_WORDS = {
     # 不需要新的匹配分支。
     "rax":     ("INSN_OP_RAX", "固定 64 位累加器 rax（不参与编码）",
                 K_FIXREG, 0, 8, 0, 0, E_AX, E_AX, H_DWQ),
+    # 隐式 GPR（ADR-0206）：mwait/mwaitx 的 ecx、tpause/umwait 的
+    # edx/eax；只匹配寄存器号与宽度，不参与 ModRM 编码。
+    "ecx":     ("INSN_OP_ECX", "固定 32 位寄存器 ecx（不参与编码）",
+                K_FIXREG, 0, 4, 1, 0, E_FIXECX, E_FIXECX, H_DWQ),
+    "edx":     ("INSN_OP_EDX", "固定 32 位寄存器 edx（不参与编码）",
+                K_FIXREG, 0, 4, 2, 0, E_FIXEDX, E_FIXEDX, H_DWQ),
     "r8":      ("INSN_OP_R8", "8 位通用寄存器",
                 K_VPATH, 0, 1, 0, 0, E_GPR, E_GPR, H_DWQ),
     "r16":     ("INSN_OP_R16", "16 位通用寄存器",
@@ -424,7 +443,10 @@ REG_TYPES = {"vx", "xmm", "ymm", "vzx", "zmm", "k", "mm", "tmm", "r8", "r16",
 # 形式允许它们出现在非编码位置（`xchg ax, gpr16` 的 ax），`/f` 形式
 # 则要求首操作数是其中之一（累加器立即数 04/05/A8/A9）。
 FIX_REG_TYPES = {w for w, t in TYPE_WORDS.items()
-                 if t[2] in (K_FIXREG, K_SFIX)}
+                 if t[2] in (K_FIXREG, K_SFIX, K_FIXVEC)}
+# ADR-0206：末尾出现就不占 ModRM 的类型词（`cl`、`xmm0`/固定 GPR）。
+# 与 C 侧 emit_gpr_form / roles_of / render 三处的判定保持同表。
+TRAILING_NO_MODRM = set(FIX_REG_TYPES) | {"imm"}
 
 # `/o` 形式里能把寄存器号放进操作码低 3 位的类型词（gpr 族纯寄存器）。
 GPR_O_TYPES = {w for w, t in TYPE_WORDS.items()
@@ -520,7 +542,7 @@ ENC_EVEX_RE = re.compile(
 # （ADR-0126：操作数即地址的 umonitor/movdir64b/enqcmd(s)）；强制前缀可写
 # 两个（如 F3+66），按书写顺序发出。
 ENC_LEGACY_RE = re.compile(
-    r"^SSE\.((?:(?:A16|A32|A64|W|N64)\.)*)((?:NP|66|F3|F2)(?:\+(?:66|F3|F2))?)\."
+    r"^SSE\.((?:(?:A16|A32|A64|W|N64|ASMONLY)\.)*)((?:NP|66|F3|F2)(?:\+(?:66|F3|F2))?)\."
     r"(0F38|0F3A|0F):([0-9A-Fa-f]{2})(/r|/[0-7]|/s)(\+ib2?)?$"
 )
 
@@ -540,7 +562,7 @@ ENC_LEGACY_RE = re.compile(
 # 各前缀彼此正交，o16/o32 管 0x66、m64/n64 管模式、R2OK 管 REX2 前缀替换，
 # 判定仍在原有两处（另加 R2OK 的操首字节校验）。
 ENC_FIXED_RE = re.compile(
-    r"^FIXED\.((?:(?:o16|o32|m64|n64|R2OK)\.)*)((?:[0-9A-Fa-f]{2}){1,4})"
+    r"^FIXED\.((?:(?:o16|o32|m64|n64|R2OK|ASMONLY)\.)*)((?:[0-9A-Fa-f]{2}){1,4})"
     r"(?:\.(rep|repc))?$"
 )
 
@@ -1299,7 +1321,11 @@ def parse() -> list[Form]:
                             ia = int(flag[1:])
                         elif flag == "N64":
                             n64 = 1
-                        elif flag != "W":
+                        elif flag in ("W", "ASMONLY"):
+                            # ASMONLY（ADR-0206）只在此处放行，no_disasm
+                            # 在下面由 flags 统一取值。
+                            pass
+                        else:
                             fail(lineno,
                                  "unknown SSE encoding flag '%s'" % flag)
                     pp = legacy_pp(m.group(2), lineno)
@@ -1336,7 +1362,7 @@ def parse() -> list[Form]:
                                     0x40 <= fix[0] <= 0x4F:
                                 fail(lineno, "FIXED.R2OK forms must start with "
                                      "an opcode byte, not a prefix")
-                        flags = []
+                        flags = ["ASMONLY"] if "ASMONLY" in pfx else []
                         pp = map_ = opc = 0
                         store = nomodrm = ib = False
                         ext = 0xFF
@@ -1579,10 +1605,11 @@ def parse() -> list[Form]:
                 fail(lineno, "ENTER forms need exactly two immediate "
                      "operands written as 'imm,imm8'")
         elif kind == 2:
-            if len(ops) > 1 or (ops and ops[0] not in
-                                ("ax", "es", "cs", "ss", "ds", "fs", "gs")):
-                fail(lineno, "FIXED forms accept only 'void' or a single "
-                     "'ax'/'es'/'cs'/'ss'/'ds'/'fs'/'gs'")
+            # ADR-0206：FIXED 所有操作数只参与匹配、不参与编码，故允许
+            # 任意个固定寄存器（`mwait eax,ecx`），但禁止非常规类型词。
+            if any(op not in FIX_REG_TYPES for op in ops):
+                fail(lineno, "FIXED forms accept only fixed-register "
+                     "operands or 'void'")
         elif kind == 3:
             if not ops:
                 fail(lineno, "X87 forms need at least one operand")
@@ -1655,7 +1682,7 @@ def parse() -> list[Form]:
                 if not imm and ops[-1] == "imm":
                     fail(lineno, "'imm' requires an immediate suffix")
                 last = len(ops) - 1
-                while last >= 0 and ops[last] in ("imm", "cl"):
+                while last >= 0 and ops[last] in TRAILING_NO_MODRM:
                     last -= 1
                 if store:
                     if ops[0] not in MEM_TYPES:
@@ -1804,10 +1831,11 @@ def parse() -> list[Form]:
                 fail(lineno, "'imm32' requires the '+id' immediate suffix")
             rm_idx = 0 if store else (len(ops) - 1 if imm_lead
                                       else len(ops) - 1 - ib)
-            # 末尾的 cl（移位计数）与立即数一样不进 ModRM（与 emit_gpr_form
-            # 及 disasm roles_of 同口径）；本仓的 EVEX /N 形式由此支持
-            # `shl r64, cl` 一类「rm 在前、cl 在后」的语法。
-            if not store and rm_idx >= 0 and ops[rm_idx] == "cl":
+            # 末尾的 cl/固定寄存器与立即数一样不进 ModRM（ADR-0206；
+            # 与 emit_gpr_form 及 disasm roles_of 同口径）。由此支持
+            # `shl r64, cl` 与 `blendvpd xmm,xmm/m128,xmm0` 一类语法。
+            while (not store and rm_idx >= 0 and
+                   ops[rm_idx] in TRAILING_NO_MODRM):
                 rm_idx -= 1
             if rm_idx < 0 or ops[rm_idx] not in RM_TYPES:
                 fail(lineno, "no operand can serve as ModRM.rm")

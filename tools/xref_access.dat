@@ -62,8 +62,10 @@ arpl                 x -
 bextr                - r -
 blendpd              - r -
 blendps              - r -
-blendvpd             - r
-blendvps             - r
+blendvpd:2            - r
+blendvpd:3            - r -
+blendvps:2            - r
+blendvps:3            - r -
 blsi                 - r
 blsmsk               - r
 blsr                 - r
@@ -298,7 +300,8 @@ pandn                - r
 pavgb                - r
 pavgusb              - r
 pavgw                - r
-pblendvb             - r
+pblendvb:2            - r
+pblendvb:3            - r -
 pblendw              - r -
 pclmulqdq            - r -
 pcmpeqb              - r
@@ -484,7 +487,8 @@ sha1nexte            - r
 sha1rnds4            - r -
 sha256msg1           - r
 sha256msg2           - r
-sha256rnds2          - r
+sha256rnds2:2         - r
+sha256rnds2:3         - r -
 shl                  x -
 shld                 x - -
 shlx                 - r -

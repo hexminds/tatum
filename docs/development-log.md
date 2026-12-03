@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.368
+version: 0.369
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -7074,3 +7074,25 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 纯文档改动：nasm-bugs 1.0→1.1、审计报告 0.6→0.7、
   status 2.186→2.187（ID 引用 5501→5509）、编年 0.367→0.368。
   未改代码与生成物，无需重跑 ctest。
+
+## 2026-12-03：TC-291 / ADR-0206 —— 24 条显式隐式操作数形式
+
+- 用户选「补 24 条非目标形式」。先只读实测：显式写法与隐式写法
+  逐字节相同（`blendvpd xmm0,xmm1,xmm0` = `66 0F 38 15 C1`，
+  `mwait eax,ecx` = `0F 01 C9`，`tpause eax,edx,eax` =
+  `66 0F AE F0`），第三/第二操作数只匹配不编码。
+- 补 8 行数据（blendv 族 4 + mwait 族 4，全标 `ASMONLY`）：
+  `xmm,xmm/m128,xmm0`、`eax,ecx`、`r32,edx,eax`。新增
+  `K_FIXVEC` 与 `xmm0`/`ecx`/`edx` 固定类型词，FIXED 放行多操作数，
+  末尾固定寄存器跳过 ModRM 在生成器/编码器/反汇编三处改为 while。
+  诊断类别 `E_FIXVEC/FIXECX/FIXEDX` 追加在 C 侧 `OPE_*` 末尾
+  （26..28），避免与 `OPE_AL` 错位。
+- 生成表 4232→4240 形式；xref 四个助记符改 `:n` 显式个数；
+  矩阵 2150→2162、Python 452→453、`test_lang_asm` 14397 checks、
+  `test_lang_disasm` 11115 checks；诊断调用点 908→911。
+  形式审计 same 10760→10784、reject 110→86（24 非目标清零，
+  86 全为 NASM 宽松），0 剩余真实缺口。
+- Debug/Release CTest 各 287/287（golden 并行写盘冲突需 `-j 1`），
+  编译警告 0；文档门禁全过。
+- 文档：ADR-0206 新建、索引 1.134→1.135、审计 0.7→0.8、
+  status 2.187→2.188、编年 0.368→0.369、TC-291 卡与交接记录。

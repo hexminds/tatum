@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.134
+version: 1.135
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -254,6 +254,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0203](0203-external-tool-bug-log-location.md) | 外部工具缺陷台账移入 `docs/external-tools/nasm-bugs.md`（TC-289，**2026-12-03 用户选定目录结构**）：新建 `docs/external-tools/`，NASM 台账加 frontmatter 转为受控文档，旧 `.ai/nasm-bugs.md` 直接删除并全量改引用；编号、格式与 append-only 规则不变；`check_docs` 的 `BUG-NNN` 定义源改读新路径 | Accepted | `docs/external-tools/nasm-bugs.md` / `AGENTS.md` / `docs/00-index.md` / `docs/process/` / `docs/reference/sources.md` / `docs/testing.md` / `docs/design-insn-tables.md` / `.ai/bug-log.md` / `tests/check_docs.py` |
 | [ADR-0204](0204-form-audit-remaining-scope.md) | 形式级审计剩余 reject 的口径修正（TC-290，**2026-12-03 用户选定「按 §4.2 补 7 条」**）：AMX 21 条 32 位 `AS234` 与 `pop cs` 维持 NASM 宽松/超范围，真实缺口收为 7 条；审计 §11 改为「86 宽松 + 24 非目标 + 7 后续卡」，消除与 §4.2 的内部冲突 | Accepted | `docs/comparison/insn-form-gap-audit-2026-12.md` / `docs/adr/` |
 | [ADR-0205](0205-vex-map7-msr-immediate.md) | VEX MAP7 与 MSR imm32 编码支持（TC-290，**2026-12-03 用户选定补 7 条**）：生成器与反汇编接受 VEX MAP7，`+id` 从 XOP 放开到 VEX MAP7；新增 `imm_lead` 表达 `uwrmsr imm32,r64` 的前置立即数，新增 `ASMONLY` 让 APX ND 别名不进反汇编索引；能力键不变 | Accepted | `tools/gen_insn_tables.py` / `src/lang_asm_encode.c` / `src/lang_disasm*.c` / `tests/` / `docs/` |
+| [ADR-0206](0206-explicit-implicit-operands.md) | 显式写出隐式操作数的 24 条形式（TC-291，**2026-12-03 用户选定补 24 条非目标**）：blendv 族第三操作数 `xmm0` 与 mwait 族的 `eax/ecx/edx` 按 `K_FIXREG` 只匹配不编码，显式/隐式字节相同；新增 `xmm0`/`ecx`/`edx` 类型词、FIXED 放行多操作数、`ASMONLY` 保持反汇编 Golden；能力键不变 | Accepted | `tools/gen_insn_tables.py` / `src/lang_asm_encode.c` / `src/lang_disasm_render.c` / `tools/insns.dat` / `tests/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

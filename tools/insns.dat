@@ -1460,8 +1460,13 @@ pabsw       mm,mm/m64               SSE.NP.0F38:1D/r            ssse3
 pabsd            xmm,xmm/m128           SSE.66.0F38:1E/r                   ssse3
 pabsd       mm,mm/m64               SSE.NP.0F38:1E/r            ssse3
 pblendvb         xmm,xmm/m128           SSE.66.0F38:10/r                   sse41
+# TC-291 / ADR-0206：xmm0 是 blendv 族隐式的控制掩码；NASM 允许显式
+# 写出，字节与两操作数形式相同。ASMONLY 保持反汇编仍输出两操作数。
+pblendvb         xmm,xmm/m128,xmm0      SSE.ASMONLY.66.0F38:10/r           sse41
 blendvps         xmm,xmm/m128           SSE.66.0F38:14/r                   sse41
+blendvps         xmm,xmm/m128,xmm0      SSE.ASMONLY.66.0F38:14/r           sse41
 blendvpd         xmm,xmm/m128           SSE.66.0F38:15/r                   sse41
+blendvpd         xmm,xmm/m128,xmm0      SSE.ASMONLY.66.0F38:15/r           sse41
 ptest            xmm,xmm/m128           SSE.66.0F38:17/r                   sse41
 pmovsxbw         xmm,xmm/m64            SSE.66.0F38:20/r                   sse41
 pmovsxbd         xmm,xmm/m32            SSE.66.0F38:21/r                   sse41
@@ -1721,6 +1726,8 @@ mfence  void FIXED.0FAEF0 sse2
 sfence  void FIXED.0FAEF8 sse2
 monitor void FIXED.0F01C8 sse3
 mwait   void FIXED.0F01C9 sse3
+# TC-291 / ADR-0206：mwait 的 EAX/ECX 是隐式 hint，NASM 允许显式写出。
+mwait   eax,ecx FIXED.ASMONLY.0F01C9 sse3
 rdtscp  void FIXED.0F01F9 rdtscp
 xgetbv  void FIXED.0F01D0 xsave
 xsetbv  void FIXED.0F01D1 xsave
@@ -1748,6 +1755,7 @@ pvalidate   void FIXED.F20F01FF                      sev
 clzero      void FIXED.0F01FC                        clzero
 rdpru       void FIXED.0F01FD                        rdpru
 mwaitx      void FIXED.0F01FB                        monitorx
+mwaitx      eax,ecx FIXED.ASMONLY.0F01FB             monitorx
 monitorx    void FIXED.0F01FA                        monitorx
 
 # ---------------- x87 固定形式（无操作数） ----------------
@@ -2712,7 +2720,10 @@ ptwrite     r64               SSE.W.F3.0F:AE/4        ptwrite
 # SENDUIPI 只有 r64（`/6`，F3）；UMWAIT/TPAUSE 只有 r32，分别用 F2/66。
 senduipi    r64               SSE.F3.0F:C7/6          uintr
 umwait      r32               SSE.F2.0F:AE/6          waitpkg
+# TC-291 / ADR-0206：EDX/EAX 是隐式输入（时间戳与期望值），NASM 允许显式写出。
+umwait      r32,edx,eax       SSE.ASMONLY.F2.0F:AE/6  waitpkg
 tpause      r32               SSE.66.0F:AE/6          waitpkg
+tpause      r32,edx,eax       SSE.ASMONLY.66.0F:AE/6  waitpkg
 # LKGS（`0F 00 /6` + F2，仅 64 位模式）：SDM/iced 是 r32/m16；r16 只是
 # NASM 的宽度写法，字节与 r32 相同，登记为别名。m16 宽度前缀可省略。
 lkgs        r32               SSE.F2.0F:00/6          lkgs
@@ -3518,6 +3529,8 @@ sha1rnds4           xmm,xmm/m128,imm8       SSE.NP.0F3A:CC/r+ib   sha
 sha256msg1          xmm,xmm/m128            SSE.NP.0F38:CC/r      sha
 sha256msg2          xmm,xmm/m128            SSE.NP.0F38:CD/r      sha
 sha256rnds2         xmm,xmm/m128            SSE.NP.0F38:CB/r      sha
+# TC-291 / ADR-0206：第三操作数 xmm0 是隐式的 SHA 轮常量源。
+sha256rnds2         xmm,xmm/m128,xmm0       SSE.ASMONLY.NP.0F38:CB/r sha
 
 # ADX（TC-045）：进位链加法（adcx，66）与溢出链加法（adox，F3）同操作码
 # F6，**只有 32/64 位两种宽度**——没有 r16 形式，故不像 popcnt 那样需要

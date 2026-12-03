@@ -3021,6 +3021,33 @@ class TestNasmSyntax(TatumTestCase):
         self.assertIn("uwrmsr 0x12345678, rax",
                       proc.stdout.decode("utf-8", "replace"))
 
+    def test_tc291_explicit_implicit_operands(self):
+        """ADR-0206：显式写出隐式操作数，与两操作数形式逐字节相同。"""
+        # blendv 族：第三操作数 xmm0 只匹配不编码。
+        self.assert_hex(["bits 64", "blendvpd xmm0, xmm1, xmm0"],
+                        "660f3815c1")
+        self.assert_hex(["bits 64", "blendvpd xmm0, [rax], xmm0"],
+                        "660f381500")
+        self.assert_hex(["bits 32", "blendvps xmm0, [eax], xmm0"],
+                        "660f381400")
+        self.assert_hex(["bits 64", "pblendvb xmm0, xmm1, xmm0"],
+                        "660f3810c1")
+        self.assert_hex(["bits 64", "sha256rnds2 xmm0, xmm1, xmm0"],
+                        "0f38cbc1")
+        self.assert_hex(["bits 32", "sha256rnds2 xmm0, [eax], xmm0"],
+                        "0f38cb00")
+        # mwait 族：固定 GPR 只匹配不编码；第一操作数仍进 ModRM.rm。
+        self.assert_hex(["bits 64", "mwait eax, ecx"], "0f01c9")
+        self.assert_hex(["bits 32", "mwaitx eax, ecx"], "0f01fb")
+        self.assert_hex(["bits 64", "tpause eax, edx, eax"], "660faef0")
+        self.assert_hex(["bits 64", "tpause ecx, edx, eax"], "660faef1")
+        self.assert_hex(["bits 64", "umwait eax, edx, eax"], "f20faef0")
+        # 固定寄存器写错必须拒收（不能静默按隐式值编码）。
+        self.assert_fail(["bits 64", "blendvpd xmm0, xmm1, xmm1"], "AS105")
+        self.assert_fail(["bits 64", "blendvps xmm0, xmm1, xmm2"], "AS105")
+        self.assert_fail(["bits 64", "mwait eax, ebx"], "AS105")
+        self.assert_fail(["bits 64", "tpause eax, ecx, eax"], "AS105")
+
     # ---- struc 一族（D8 / TC-109） ----
     #
     # NASM 把 struc/endstruc/istruc/at/iend 实现成 macros/standard.mac 里的

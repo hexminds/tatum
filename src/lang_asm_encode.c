@@ -224,6 +224,14 @@ static int match_moffs_desc(const Operand *op, const InsnOpDesc *d) {
 }
 
 
+/* 末尾固定寄存器（cl/ax/eax/ecx/edx/xmm0）不占 ModRM/编码字段。
+ * ADR-0206：判定以 InsnOpDesc.kind 为准，与生成器的 TRAILING_NO_MODRM
+ * 和反汇编 roles_of 同口径；别再逐个枚举枚举名，以免新类型词漏改。 */
+static bool op_is_trailing_fixed(unsigned op) {
+    int kind = INSN_OP_DESCS[op].kind;
+    return kind == OPK_FIXREG || kind == OPK_FIXVEC;
+}
+
 /* 匹配单个操作数与类型词；*vw 为形式内共享的向量宽度（0 表示未定，
  * 由首个向量寄存器确定），*gw 为形式内共享的通用寄存器宽度。
  * 语义全部由 INSN_OP_DESCS（生成于 lang_insn_tables.h）驱动。 */
@@ -239,6 +247,14 @@ static int match_insn_op(const Operand *op, int type, int *vw, int *gw) {
         return op->kind == OP_ST && op->st == 0 ? MATCH_OK : MATCH_KIND;
     case OPK_FIXREG:
         return op->kind == OP_REG && reg_is_gpr(op->reg) &&
+                       op->reg->width == d->reg_w &&
+                       op->reg->code == d->reg_code
+                   ? MATCH_OK
+                   : MATCH_KIND;
+    case OPK_FIXVEC:
+        /* 固定向量寄存器 xmm0（ADR-0206）：只匹配 xmm/16 字节/编号 0，
+         * 不占 ModRM/VVVV 任何编码域。 */
+        return op->kind == OP_REG && is_vec_reg(op) &&
                        op->reg->width == d->reg_w &&
                        op->reg->code == d->reg_code
                    ? MATCH_OK
@@ -397,7 +413,7 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
      * 它是寄存器源，但编码上没有字段——生成器的 /s 校验早就按
      * 「跳过 imm/cl」定下 reg_idx 契约（gen_insn_tables.py），发射端
      * 必须一致，否则 /s 会把 cl 当成 reg 字段（code=1）编出错的 ModRM。 */
-    if (last >= 0 && (int)f->ops[last] == (int)INSN_OP_CL) {
+    while (last >= 0 && op_is_trailing_fixed(f->ops[last])) {
         last--;
     }
     if (f->modrm == 1) { /* /r */
@@ -1649,8 +1665,8 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f,
     /* 末尾的 cl（移位计数）不占 ModRM：rm 向前挪一格。与
      * emit_gpr_form 的 modrm == 2 判定和生成器的「跳过 imm/cl」同口径。 */
     int rm_last = last;
-    if (!f->store && rm_last >= 0 &&
-        (int)f->ops[rm_last] == (int)INSN_OP_CL) {
+    while (!f->store && rm_last >= 0 &&
+           op_is_trailing_fixed(f->ops[rm_last])) {
         rm_last--;
     }
     /* NDS3：第三操作数进 vvvv，ModRM.rm 因此从末尾前移到第二操作数。
@@ -2900,6 +2916,18 @@ static void report_operand_class(Asm *a, const InsnDef *d, int type,
     case OPE_AL:
         diag_error_c_at("AS101", a->file, op->line, op->col,
                         "operand %d of '%s' must be 'al'", pos + 1, d->mn);
+        return;
+    case OPE_FIXVEC:
+        diag_error_c_at("AS105", a->file, op->line, op->col,
+                        "operand %d of '%s' must be 'xmm0'", pos + 1, d->mn);
+        return;
+    case OPE_FIXECX:
+        diag_error_c_at("AS105", a->file, op->line, op->col,
+                        "operand %d of '%s' must be 'ecx'", pos + 1, d->mn);
+        return;
+    case OPE_FIXEDX:
+        diag_error_c_at("AS105", a->file, op->line, op->col,
+                        "operand %d of '%s' must be 'edx'", pos + 1, d->mn);
         return;
     case OPE_IMM:
         diag_error_c_at("AS102", a->file, op->line, op->col,

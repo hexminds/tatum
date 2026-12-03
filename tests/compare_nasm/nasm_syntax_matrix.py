@@ -1714,6 +1714,20 @@ CASES = [
     ('tc290-urdmsr-imm32', 'bits 64\nurdmsr rax, 0x12345678\n'),
     ('tc290-uwrmsr-imm32', 'bits 64\nuwrmsr 0x12345678, rax\n'),
 
+    # TC-291 / ADR-0206：显式写出隐式操作数（blendv 族 xmm0、mwait 族 GPR）。
+    ('tc291-blendvpd-reg', 'bits 64\nblendvpd xmm0, xmm1, xmm0\n'),
+    ('tc291-blendvpd-mem', 'bits 64\nblendvpd xmm0, [rax], xmm0\n'),
+    ('tc291-blendvps-reg32', 'bits 32\nblendvps xmm0, xmm1, xmm0\n'),
+    ('tc291-blendvps-mem32', 'bits 32\nblendvps xmm0, [eax], xmm0\n'),
+    ('tc291-pblendvb-reg', 'bits 64\npblendvb xmm0, xmm1, xmm0\n'),
+    ('tc291-pblendvb-mem', 'bits 64\npblendvb xmm0, [rax], xmm0\n'),
+    ('tc291-sha256rnds2', 'bits 64\nsha256rnds2 xmm0, xmm1, xmm0\n'),
+    ('tc291-sha256rnds2-mem32', 'bits 32\nsha256rnds2 xmm0, [eax], xmm0\n'),
+    ('tc291-mwait', 'bits 64\nmwait eax, ecx\n'),
+    ('tc291-mwaitx', 'bits 32\nmwaitx eax, ecx\n'),
+    ('tc291-tpause', 'bits 64\ntpause eax, edx, eax\n'),
+    ('tc291-umwait', 'bits 32\numwait eax, edx, eax\n'),
+
     # TC-279 / ADR-0198：宽数据伪指令与保留伪指令。
     ('tc279-rest', 'bits 64\nrest 3\n'),
     ('tc279-reso', 'bits 64\nreso 2\n'),

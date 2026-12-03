@@ -259,14 +259,23 @@ static bool op_is_imm_like(unsigned t) {
     return k == 5 || k == 10 || k == 11;
 }
 
+/* 末尾固定寄存器（cl/xmm0 等）不占 ModRM：ADR-0206，按 kind 判定，
+ * 与生成器 TRAILING_NO_MODRM 及 emit_gpr_form 同口径。
+ * 2/16 是 K_FIXREG/K_FIXVEC 的数值（见 tools/gen_insn_tables.py）；
+ * 反汇编不引入 lang_asm_internal.h，故在此就地注明，不复制第二份枚举。 */
+static bool op_is_trailing_fixed(unsigned op) {
+    int kind = INSN_OP_DESCS[op].kind;
+    return kind == 2 || kind == 16;
+}
+
 static Roles roles_of(const InsnForm *f) {
     Roles r = {-1, -1, -1, -1, (int)f->nops - 1};
     if (f->imm) {
         r.imm = (int)f->nops - 1;
         r.last--;
     }
-    /* 末尾的 cl（shld/shrd）与立即数一样不进 ModRM（与 emit_gpr_form 同口径）。 */
-    if (r.last >= 0 && f->ops[r.last] == INSN_OP_CL) {
+    /* 末尾的 cl/xmm0 与立即数一样不进 ModRM（与 emit_gpr_form 同口径）。 */
+    while (r.last >= 0 && op_is_trailing_fixed(f->ops[r.last])) {
         r.last--;
     }
     switch (f->modrm) {
@@ -983,7 +992,7 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     /* 末尾的 cl（移位计数）不占 ModRM：rm 向前挪一格；渲染循环仍要
      * 覆盖到 cl，所以 last 保持原值。 */
     int rm_last = last;
-    if (f->ops[rm_last] == INSN_OP_CL) {
+    while (op_is_trailing_fixed(f->ops[rm_last])) {
         rm_last--;
     }
     /* APX SCC（ADR-0196）：P1 的 vvvv 是 DFV，不是第二源；下面所有

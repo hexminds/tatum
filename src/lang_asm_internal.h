@@ -627,7 +627,8 @@ enum {
     OPK_CREG = 12,   /* 控制寄存器 cr0/cr2-cr4/cr8：宽度 0、编码在 ModRM.reg */
     OPK_DREG = 13,   /* 调试寄存器 dr0-dr7：同上 */
     OPK_TREG = 14,   /* 测试寄存器 tr3-tr7：同上（长模式没有这一族） */
-    OPK_TMM = 15     /* tile 寄存器 tmm0..tmm7（宽度 0、tmm 标志为真，AMX） */
+    OPK_TMM = 15,    /* tile 寄存器 tmm0..tmm7（宽度 0、tmm 标志为真，AMX） */
+    OPK_FIXVEC = 16  /* 固定向量寄存器 xmm0（ADR-0206，只匹配不编码） */
 };
 
 
@@ -679,7 +680,10 @@ enum {
     OPE_AL,
     OPE_CREG,
     OPE_DREG,
-    OPE_TREG
+    OPE_TREG,
+    OPE_FIXVEC,      /* 固定向量寄存器（xmm0）写错，ADR-0206 */
+    OPE_FIXECX,      /* 固定 ecx 写错 */
+    OPE_FIXEDX       /* 固定 edx 写错 */
 };
 
 

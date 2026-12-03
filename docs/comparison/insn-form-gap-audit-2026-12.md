@@ -1,7 +1,7 @@
 ---
 title: 形式级缺口审计（2026-12-03）
 doc_id: COMPARE-INSN-FORM-GAP
-version: 0.7
+version: 0.8
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -178,16 +178,24 @@ TC-290 按 ADR-0204 修正本节的分类：原先写成「64 宽松 + 24 非目
   加 AMX 21 条 32 位 `AS234`（`t2rpntlvwz*`/`tt*`/`td*`/
   `tconj*`/`tmmultf32ps`）与 `pop cs` 1 条。按 ADR-0123 与 §4.2
   口径不算本仓缺口。
-- **已定非目标（24 条）**：隐式 `xmm0` 别名（`blendvps/pd`、
-  `pblendvb`、`sha256rnds2`）与 `mwait/mwaitx/tpause/umwait`
-  显式寄存器；需要固定寄存器类型词与多操作数 FIXED 机制。
+- **原定非目标（24 条，已由 TC-291 补齐）**：隐式 `xmm0` 别名
+  （`blendvps/pd`、`pblendvb`、`sha256rnds2`）与 `mwait/mwaitx/
+  tpause/umwait` 显式寄存器。ADR-0206 实测显式与隐式写法逐字节
+  相同（`blendvpd xmm0,xmm1,xmm0` = `66 0F 38 15 C1`，
+  `mwait eax,ecx` = `0F 01 C9`），补 8 行数据（`ASMONLY`）即可，
+  不改编码路径；`K_FIXVEC` 与 `ecx`/`edx` 固定类型词按既有
+  `K_FIXREG` 模式扩展。
 - **后续独立卡（7 条，已由 TC-290 补齐）**：APX `push/pushp/
   pop/popp reg64,reg64` 的 ND 别名 4 条，`rdmsr/urdmsr/uwrmsr`
   的 imm32 形式 3 条（VEX MAP7，ADR-0205）。
 
 TC-290 落地后复跑：same 10760、reject **110**、diff 20；
-110 = 86 宽松 + 24 非目标，无剩余真实缺口。AMX 32 位若要补码
-须先立 ADR 改判 §4.2。
+110 = 86 宽松 + 24 非目标，无剩余真实缺口。
+
+TC-291 落地后复跑：same 10784、reject **86**、diff 20；
+86 全部是 §4.2 的 NASM 宽松别名（含 AMX 32 位 21 条与 `pop cs`），
+**24 条非目标清零、无剩余真实缺口**。AMX 32 位若要补码须先立
+ADR 改判 §4.2；其余 86 条按 ADR-0123/0204 不修。
 
 diff 20 条仍是 §4.3 的择优/NASM 缺陷：`movsx/movsxd` 的等价短
 编码、`popcnt` 前缀顺序、`xchg eax,eax`、`vcvtqq2ps/vcvtuqq2ps`
