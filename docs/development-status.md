@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.192
+version: 2.193
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-04
@@ -67,7 +67,7 @@ source_of_truth: true
 | NASM 方言未支持项 | 均按 ADR-0074 §4.2 逐条登记：`-O0`/`-O1`（`CL022`）、窄字段 `wrt`（`AS256`）、64 位 `[es:…]`（`AS056`）与 10 条审计候选；`%pragma`、`wrt` 一族、ELF bind/visibility、Mach-O `private_extern`、`struc`、`vcmpeq_oq*` 的 k 目标形式已完成（TC-109/126/128/129/130/254） | ADR-0074 §4.2 |
 | 反汇编 4 条表达力边界 | 全部是 `rip-rel`；EVEX 128/256 的强制形式与 cpu 门控二义已由 `{evex}` 输出消除（ADR-0195） | `design-disassembler.md` §8/§8.1 |
 | 反汇编吞吐（判据已立） | NFR-08 已由 ADR-0066 立起，TC-098 已落地；四档现为 11.3 / 21.4 / 8.5 / 123.1 MB/s（改前 4.4 / 6.6 / 3.1 / 12.4）。判据只给口径、不设数值门槛；再往上须先说清「输出量本身就是成本」并立新需求 | `03-requirements.md` NFR-08；ADR-0066；`design-disassembler.md` §8.8；`plan/roadmap.md` |
-| 测试环境依赖 | 差分测试依赖 Node（缺失 SKIP 77）；`corpus` 不含 `\r`；网站演示器需人工确认 | 保留 / 人工 |
+| 测试环境依赖 | Node 已装 v22.23.4，`lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` 三项最近全 **Passed**（SKIP 77 仅是无 Node 时的兜底，本机未触发）；`lexer_diff/corpus.json` 不含 `\r` 是 `diff_lexer_dfa.py` 的有意口径（LF 由 `.gitattributes` 强制、比较前归一化 CRLF），非缺口。唯一真人工项：**网站演示器**（`docs/web/` 有 cases/expected/fail_cases，但无自动 runner、不在 CTest） | 网站演示器：人工；其余已自动 |
 | 文件卫生 | 2026-12-03 已补 12 个文本跟踪文件的末尾换行（`script.js` 尾部 4 空格一并剥掉）；3 个有意保留：`tests/fuzz/corpus/disasm-evex.bin`（二进制语料按字节契约）、`docs/adr/0159-amx.md` 与 `.ai/sessions/archive/2026-11/SESSION-20261121-02.md`（冻结历史，补换行会触发无意义升版）。其它克隆若仍是 CRLF，重新签出一次即可 | 已收口 |
 
 ## 关键数字（2026-12-03，数值均由命令实测）
@@ -81,7 +81,7 @@ source_of_truth: true
 | 单元测试 | 21 个：`test_lang_asm` **14397**、`test_lang_disasm` **11115**、`test_lang_obj` 713、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 652 条、`tatum-dbg` 70 条 |
 | 诊断错误码 | **517** 个；覆盖率 **911/911（100%）**，硬门禁；`error` 不可抑制 |
-| 受控文档 / ID 引用 / ADR | 278 份 / 5537 处 / 206 条（另有 1 份模板） |
+| 受控文档 / ID 引用 / ADR | 278 份 / 5538 处 / 206 条（另有 1 份模板） |
 | 需求 / 风险 | 103 FR + 8 NFR（全部在 `07-traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |
