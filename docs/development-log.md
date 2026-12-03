@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.372
+version: 0.373
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-04
@@ -7138,3 +7138,5 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `.ai/sessions/SESSION-20261203-21.md`。
 
 80. **2026-12-04 终端回执首批 + 吞吐台账订正（SESSION-20261204-01，纯文档）**：用户在老 conhost 实测 A1/A3。A1「`0x1234` 字号大一圈」经抓 `theme_text` 字节流确认（`mov`=`ESC[1;94m`、`ax`=`ESC[36m`、`0x1234`=`ESC[35m`，无 bold）且用户补充「裸输同样命令也变大」，判定为控制台字体问题、与 tatum 无关。A3「中文 LX004 乱码」复现确认根因是 tatum 方言 `;` 为语句分隔符（注释用 `//`），`%c` 把 UTF-8 三字节打成乱码属误用下的显示噪音，非缺陷；`le_apply` 的 Del 走 `next_cp` 按码点边界删除本身正确，但本次未测到该判据。用户随后暂停测试，剩余 A2/A4/A5/B1–B4/C1/C2 待回执。另按用户「吞吐立项」选择核证发现前提已不成立：NFR-08 由 ADR-0066 于 2026-11-22 立起、TC-098 已落地，四档 4.4/6.6/3.1/12.4 → 11.3/21.4/8.5/123.1 MB/s，且 ADR-0066 §3 否决绝对数值门槛；status 第 69 行与 `design-disassembler.md` §8.3 末尾是 TC-087 时的历史表述，已订正为「判据已立、本节为历史基线、再往上先立新需求」。文档：status 2.190→2.191、`design-disassembler` 0.23→0.24、编年 0.371→0.372。
+
+81. **2026-12-04 内存安全台账订正（SESSION-20261204-02，纯文档）**：用户选「fuzz 增强」，核证发现两项都已落地——覆盖率引导（ADR-0105 / TC-145：libFuzzer 进程内 harness，2 万轮 465 exec/s、`cov 3452` / `ft 13280`、零崩溃）、结构化变异（TC-148 写入 `LLVMFuzzerCustomMutator`，按换行/空白切 token 保持结构，TC-149 实测接管且同 seed 确定）。status 第 64 行「缺结构化变异与覆盖率引导的进一步工作」是旧表述，`08-security-privacy.md` §2 结论栏早已写全。订正为「两项已落地」并把真实缺口写进向列：fuzz 与 ASan 不能同树生效（本机 LLVM 23 只有动态 ASan，与 libFuzzer 静态 CRT 混链在 libFuzzer 内部假崩，语料须回 ASan 树回放）、无泄漏检测（Windows ASan 无 LSan）、输入规模无上限（T-02）。status 2.191→2.192、编年 0.372→0.373。
