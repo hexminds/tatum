@@ -1,10 +1,10 @@
 ---
 title: 16/32/64 位指令覆盖与 tatum-dbg 执行能力探针报告（2026-11-29）
 doc_id: COMPARE-COVERAGE-PROBE
-version: 0.3
+version: 0.4
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-03
 source_of_truth: false
 ---
 
@@ -21,6 +21,8 @@ source_of_truth: false
 | 16/32/64 位指令覆盖是否完备？ | **在现行三判据下完备**。CTest 283/283 全绿（首次单跑 `golden_str_substr` 偶发失败，单独重跑与全量复跑均通过，不计回归）；语法矩阵 117 条（95 same / 2 登记 gap / 0 diff）、宏矩阵 186 条（183 same / 0 gap / 0 diff）、语料 71/71、反汇编往返单测 1622 项全过。没有「已知未实现的位宽或编码族」 |
 | 还有多少反汇编文本边界？ | **5 条**，均为「同义编码选了另一条」的文本表达力边界（rip-rel 4、cpu 门控 1），不是解码缺陷；见 `design-disassembler.md` §8.1 |
 | `tatum-dbg` 能否加单步/寄存器？ | **现行定位下不能**。三条独立边界：NON-GOAL（不做 JIT / 运行时代码生成）、ADR-0052 D4「执行（G/T/R）同样不做：本项目没有模拟器，也不打算有」、roadmap §12 P17「执行仍不在项目定位内」。实现上 `tatum_core` 无 CPU 状态、无内存模型、无执行引擎 |
+
+> **口径补记（2026-12-03）**：下文的「完备」只对**现行三判据**（全量 CTest、语法矩阵、宏矩阵、语料）成立，**不是 NASM 全助记符完备**。2026-11 审计的 599 条「未定」不在三判据内；2026-12 的助记符级普查已从这批名字中判出 **363 条** NASM 能编而 tatum 不能。见 [insn-coverage-census-2026-12.md](./insn-coverage-census-2026-12.md)。
 
 ## 1. 覆盖判据实测（沿用现行三判据）
 

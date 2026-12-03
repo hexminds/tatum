@@ -1,14 +1,16 @@
 ---
 title: NASM 3.02 指令覆盖审计（2026-11-30）
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 1.1
+version: 1.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 source_of_truth: false
 ---
 
 # NASM 3.02 指令覆盖审计
+
+> **后续更正（2026-12-03）**：本报告的 **599 条「未定」是模板未覆盖的未分类桶，不是「已支持」**。2026-12 的助记符级普查用扩展模板重跑后，在这批名字中判出 **363 条 NASM 能编而 tatum 不能**（其中 77 条曾静默输出 0 字节）。因此「候选缺口 10 条」只代表模板命中的部分，**不能作为覆盖完备的结论**。见 [insn-coverage-census-2026-12.md](./insn-coverage-census-2026-12.md)。
 
 ## 判据与语料
 
@@ -41,7 +43,7 @@ source_of_truth: false
 | `vcvtsi2sd xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2sd' (add dword or qword) |
 | `vcvtsi2ss xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2ss' (add dword or qword) |
 
-## 未定（两侧均失败，模板未覆盖该形态）
+## 未定（两侧均失败，模板未覆盖该形态——**不等于已支持**）
 
 - `aaa`
 - `aad`
@@ -650,5 +652,6 @@ source_of_truth: false
 ## 口径边界
 
 - 候选只表示「手册列出、本机 NASM 接受、tatum 拒绝」，不是缺陷判定。
+- **模板未命中 = 未定，不是支持**。「未定」桶必须单独计数并跟进，不能并入已覆盖或忽略。
 - 已登记偏离需人工对照 ADR-0074 §4.2 后逐条标注；本脚本不自动定性。
 - 补登记须另开 ADR/TC 并定逐字节判据；本审计不改任何产物。

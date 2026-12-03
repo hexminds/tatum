@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.159
+version: 0.160
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 source_of_truth: true
 ---
 
@@ -38,6 +38,8 @@ source_of_truth: true
 ### 2.1 目标
 
 在已就位的 EVEX/VEX 编码能力上扩大指令覆盖：补全 AVX-512 主要指令族（F 全集、BW/DQ/CD、VL 形式），补齐 VEX 时代缺口（FMA3、F16C、AES-NI、BMI2、SSE4a），完成两项新编码能力（掩码寄存器指令、gather/scatter 的 VSIB 寻址），并收尾指令表文档欠账。
+
+> **覆盖轴补记（2026-12-03）**：D1–D6 的「VEX 时代缺口」只列了 FMA3/F16C/AES-NI/BMI2/SSE4a/MMX 六个新族，**不含已支持 SSE 指令的 VEX 形式**（如 `vblendps`、`vpextrb`、`vpmovmskb`）。后者是独立编码轴，由普查批次 TC-273…TC-279 承接；D 组完成不等于 VEX 编码全覆盖。
 
 ### 2.2 范围边界
 

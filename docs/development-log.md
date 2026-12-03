@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.352
+version: 0.353
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 source_of_truth: true
 ---
 
@@ -6811,3 +6811,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 不变项：编码字节、形式匹配顺序、诊断码/文案与行/列均未改。
 - 验证：Debug/Release 全量 CTest 各 **286/286**；`nasm_diff_8086`、
   `iced_check_8086` 与五个检查脚本通过。
+
+## 2026-12-03：覆盖审计口径与别名取证更正（TC-274 / TC-278 复盘）
+
+- 问题：2026-11 审计把 599 条「模板未命中」记为「未定」，被误读为已覆盖；
+  TC-278 卡从普查分类名推断别名映射，产生 `vldqqu`→`vmovdqu`、
+  无数字 FMA4 当 123/132 别名、置换名需重排三处事实错误。
+- 修正：审计报告加「未定桶≠已支持」风险结论；探测报告补三判据边界；
+  路线图补「VEX 化旧 SSE」独立编码轴；任务卡规则新增「覆盖/审计卡须写
+  判据+未定桶」「别名/映射卡须引 NASM 数据行」；普查报告加 §4.1 取证更正
+  与 §4.2 后续复核；TC-278 卡加勘误。零源码/数据行/生成物改动。
+- 验证：`check_docs.py`、`doc_version.py --check`、`gen_test_docs.py --check`、
+  `git diff --check` 通过。

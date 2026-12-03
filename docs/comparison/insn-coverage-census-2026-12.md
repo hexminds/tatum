@@ -1,10 +1,10 @@
 ---
 title: 指令助记符普查（2026-12-02）
 doc_id: COMPARE-INSN-CENSUS
-version: 0.1
+version: 0.2
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 source_of_truth: false
 ---
 
@@ -56,7 +56,7 @@ source_of_truth: false
 
 | 类别 | 数量 | 代表 |
 | --- | ---: | --- |
-| FMA 置换/别名 | 80 | `vfmadd123ps`、`vfmadd312ps`、`vfmadd321ps`、无数字 `vfmaddps` |
+| FMA 置换/别名 | 80 | `vfmadd123ps`、`vfmadd312ps`、`vfmadd321ps`、无数字 `vfmaddps`（无数字名实为 FMA4，见 §4.1） |
 | `vpcmp* imm` 族 | 76 | `vpcmpb k1,xmm0,xmm1,1`、`vpcmpequb`、`vpcmpgeuw` |
 | AVX-512 测试/置换/混合/最值 | 23 | `vptestmb`、`vpermb`、`vpermi2b`、`vblendmps`、`vpabsq`、`vshuff32x4`、`vpandnd` |
 | 广播 / 掩码广播 | 14 | `vbroadcastf32x4`、`vbroadcasti64x4`、`vpbroadcastmb2q` |
@@ -70,9 +70,25 @@ source_of_truth: false
 | x87 无操作数 / 287 | 10 | `fptan`、`ftst`、`fxam`、`fxtract`、`ffreep` |
 | SSE 非临时存 | 2 | `movntps`、`movntpd` |
 | AMD LWP | 2 | `lwpins`、`lwpval` |
-| 别名 / 杂项 | 17 | `brkpt`、`int01/03`、`nop2`、`ud0/ud1/ud2a/b`、`jmpabs`、`vldqqu` |
+| 别名 / 杂项 | 17 | `brkpt`、`int01/03`、`nop2`、`ud0/ud1/ud2a/b`、`jmpabs`、`vldqqu`（基础名是 `vlddqu`，见 §4.1） |
 | 数据宽度伪指令 | 4 | `reso/rest/resy/resz`（[ADR-0078](../adr/0078-cond-misc-directives.md) 已登记未实现） |
 | 系统/虚拟化/SGX/SEV/PadLock/其它 | 64 | `invpcid`、`invlpga`、`vmrun/vmload/vmsave/vmmcall`、`encls/enclu/enclv`、`serialize`、`wbnoinvd`、`clzero`、`rdpru`、`mwaitx`、`rmpadjust`、`pvalidate` |
+
+## 4.1 别名/映射取证更正（2026-12-03）
+
+本报告是助记符级快照：分类名只说明「哪些名字缺」，**不定义别名映射**。TC-278 实施时对每条候选回查 NASM `x86/insns.dat` 并逐字节实测，更正三处：
+
+| TC-278 卡原推断 | 实测 | 证据 |
+| --- | --- | --- |
+| `vldqqu` → `vmovdqu` | `vldqqu` → `vlddqu` | NASM 为 `F2 0F F0`（VLDDQU 的 256 位形式）；`vmovdqu` 是 `F3 0F 6F` |
+| 无数字 `vfmaddps` 等是 132/213/231 的别名 | 它们是 AMD FMA4 | 4 操作数、VEX map3 + `/is4`；`vfmaddps xmm0,xmm1,xmm2` → `C4 E3 79 68 C1 20` |
+| `123/312/321` 需要操作数重排 | 纯改名，不重排 | `vfmadd312ps` 与 `vfmadd132ps` 同为 `C4 E2 71 98 C2` |
+
+**规则**：别名/映射必须引用 NASM 数据行（操作数签名 + 编码字段 + 操作数个数），不得从命名推断；普查报告的分类名不能直接当方案。
+
+### 4.2 后续复核（2026-12-03）
+
+TC-273 把 77 条静默 0 字节改为 `AS121`；TC-274 与 TC-278 合计把约 94 个助记符转为逐字节相同。用当前二进制重跑同一脚本（`--only-missing`）：待普查 590 条中 **316 相同 / 268 拒绝 / 6 no_accept**，另有 `SMSW` 的位宽级 `66` 前缀字节差。缺口分类与承接见 §4 与 §11。
 
 ## 5. 最严重的一类：静默输出 0 字节（77 条）
 
