@@ -1543,3 +1543,62 @@ movntpd              w -
 ud0:2                - a
 ud1:2                - a
 ud2:2                - a
+
+# TC-275 / ADR-0200：AVX-512 通用族。四操作数（k,src,src,imm8 或
+# vec,vec,vec,imm8）末位是立即数，写 `-`；两操作数的广播/广播装载
+# 只有源可能访存。
+vpcmpb               - - r -
+vpcmpw               - - r -
+vpcmpd               - - r -
+vpcmpq               - - r -
+vpcmpub              - - r -
+vpcmpuw              - - r -
+vpcmpud              - - r -
+vpcmpuq              - - r -
+vptestmb             - - r
+vptestmw             - - r
+vptestnmb            - - r
+vptestnmw            - - r
+vptestnmd            - - r
+vptestnmq            - - r
+vpermb               - - r
+vpermi2b             - - r
+vpermi2w             - - r
+vpermt2b             - - r
+vpermt2w             - - r
+vblendmpd            - - r
+vblendmps            - - r
+vpblendmb            - - r
+vpblendmw            - - r
+vpblendmd            - - r
+vpblendmq            - - r
+vpabsq               - r
+vpminsq              - - r
+vpminuq              - - r
+vpmaxsq              - - r
+vpmaxuq              - - r
+vshuff32x4           - - r -
+vshuff64x2           - - r -
+vbroadcastf128       - r
+vbroadcasti128       - r
+vbroadcastf32x2      - r
+vbroadcasti32x2      - r
+vbroadcastf32x4      - r
+vbroadcasti32x4      - r
+vbroadcastf32x8      - r
+vbroadcasti32x8      - r
+vbroadcastf64x2      - r
+vbroadcasti64x2      - r
+vbroadcastf64x4      - r
+vbroadcasti64x4      - r
+vpbroadcastmb2q      - r
+vpbroadcastmw2d      - r
+vpshufbitqmb         - - r
+vcvtudq2ps           - r
+vcvtusi2sd           - - r
+vcvtusi2ss           - - r
+vpandnd              - - r
+vpcmpestrm           - r -
+vpcmpestri           - r -
+vpcmpistrm           - r -
+vpcmpistri           - r -

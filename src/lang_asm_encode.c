@@ -3210,6 +3210,33 @@ static bool dispatch_insn(Asm *a, const char *mn, int mline, int mcol,
                            vex_line, vex_col);
     }
 
+    /* TC-275 / ADR-0200：AVX-512 整数谓词别名。必须在数据表查找
+     * 失败之后：`vpcmpeqb`/`vpcmpgt*` 同时是基础指令，先解析别名会
+     * 把它们错编成 0F3A 的 imm8 形式。 */
+    InsnAlias ia;
+    if (int_cmp_alias_parse(mn, &ia)) {
+        if (ol->n != 3) {
+            return expect_nops(a, mn, ol->n, 3, line, col);
+        }
+        const InsnDef *base = insn_db_lookup(ia.base);
+        if (base) {
+            LangExpr *e = (LangExpr *)xmalloc(sizeof *e);
+            memset(e, 0, sizeof *e);
+            e->kind = LANG_EXPR_NUMBER;
+            e->line = line;
+            e->col = col;
+            e->u.text = ia.imm; /* 借用静态串，lang_expr_free 不释放 */
+            Operand *op = &ol->ops[ol->n++];
+            memset(op, 0, sizeof *op);
+            op->kind = OP_IMM;
+            op->imm = e;
+            op->line = line;
+            op->col = col;
+            return enc_insn_db(a, base, ol, b, line, col, force_vex,
+                               vex_line, vex_col);
+        }
+    }
+
     /* 其余手写指令均为基线能力，不做 cpu 限制。 */
     if (strcasecmp(mn, "in") == 0 || strcasecmp(mn, "out") == 0) {
         return enc_in_out(a, ol, mn, b, line, col);

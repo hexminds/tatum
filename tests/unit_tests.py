@@ -2508,6 +2508,73 @@ class TestNasmSyntax(TatumTestCase):
         self.assert_hex(["bits 64", "vphminposuw xmm0, xmm1"],
                         "c4e27941c1")
 
+    # ---- TC-275：AVX-512 通用族 ----
+
+    def test_avx512_vpcmp_imm_and_aliases(self):
+        """`vpcmp*` 的 imm8 形式与 `vpcmp<谓词><类型>` 别名。"""
+        self.assert_hex(["bits 64", "vpcmpb k1, xmm0, xmm1, 1"],
+                        "62f37d083fc901")
+        self.assert_hex(["bits 64", "vpcmpd k1, xmm0, [rax]{1to4}, 2"],
+                        "62f37d181f0802")
+        self.assert_hex(["bits 64", "vpcmpequb k1, xmm0, xmm1"],
+                        "62f37d083ec900")
+        self.assert_hex(["bits 64", "vpcmpngtq k1, xmm0, xmm1"],
+                        "62f3fd081fc902")
+
+    def test_avx512_vptest_perm_blend_minmax(self):
+        """测试/置换/混合/最值族的寄存器、内存与广播形式。"""
+        self.assert_hex(["bits 64", "vptestnmd k1, xmm0, [rax]{1to4}"],
+                        "62f27e182708")
+        self.assert_hex(["bits 64", "vpermb xmm0, xmm1, xmm2"],
+                        "62f275088dc2")
+        self.assert_hex(["bits 64", "vpermt2w xmm0, xmm1, xmm2"],
+                        "62f2f5087dc2")
+        self.assert_hex(["bits 64", "vblendmps xmm0{k1}, xmm1, xmm2"],
+                        "62f2750965c2")
+        self.assert_hex(["bits 64", "vpblendmb xmm0{k1}, xmm1, xmm2"],
+                        "62f2750966c2")
+        self.assert_hex(["bits 64", "vpabsq xmm0, xmm1"],
+                        "62f2fd081fc1")
+        self.assert_hex(["bits 64", "vpmaxuq zmm0, zmm1, [rax]{1to8}"],
+                        "62f2f5583f00")
+
+    def test_avx512_shuff_broadcast(self):
+        """置换与广播：256/512 分档、128 位内存与 VEX 旧形式。"""
+        self.assert_hex(["bits 64", "vshuff32x4 ymm0, ymm1, ymm2, 1"],
+                        "62f3752823c201")
+        self.assert_hex(["bits 64", "vshuff64x2 zmm0, zmm1, zmm2, 1"],
+                        "62f3f54823c201")
+        self.assert_hex(["bits 64", "vbroadcastf32x4 ymm0, [rax]"],
+                        "62f27d281a00")
+        self.assert_hex(["bits 64", "vbroadcasti32x2 xmm0, xmm1"],
+                        "62f27d0859c1")
+        self.assert_hex(["bits 64", "vbroadcastf128 ymm0, [rax]"],
+                        "c4e27d1a00")
+        self.assert_hex(["bits 64", "vpbroadcastmb2q xmm0, k1"],
+                        "62f2fe082ac1")
+
+    def test_avx512_misc_convert(self):
+        """位测试、无符号转换与与非。"""
+        self.assert_hex(["bits 64", "vpshufbitqmb k1, xmm0, xmm1"],
+                        "62f27d088fc9")
+        self.assert_hex(["bits 64", "vcvtudq2ps xmm0, [rax]{1to4}"],
+                        "62f17f187a00")
+        self.assert_hex(["bits 64", "vcvtusi2sd xmm0, xmm1, eax"],
+                        "62f177087bc0")
+        self.assert_hex(["bits 64", "vcvtusi2sd xmm0, xmm1, rax"],
+                        "62f1f7087bc0")
+        self.assert_hex(["bits 64", "vcvtusi2ss xmm0, xmm1, dword [rax]"],
+                        "62f176087b00")
+        self.assert_hex(["bits 64", "vpandnd xmm0, xmm1, [rax]{1to4}"],
+                        "62f17518df00")
+
+    def test_vex_sse42_string_compare(self):
+        """普查归入 `vpcmp*` 的 VEX 化 SSE4.2 字符串比较。"""
+        self.assert_hex(["bits 64", "vpcmpestri xmm0, xmm1, 1"],
+                        "c4e37961c101")
+        self.assert_hex(["bits 32", "vpcmpistrm xmm0, [eax], 2"],
+                        "c4e379620002")
+
     # ---- TC-278：FMA 置换别名与杂项别名 ----
     #
     # 123/312/321 是纯改名（NASM 实测：123→213、312→132、321→231），

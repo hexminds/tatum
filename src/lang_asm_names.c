@@ -182,6 +182,53 @@ bool cmp_alias_parse(const char *mn, InsnAlias *out) {
     return false;
 }
 
+/* TC-275 / ADR-0200：AVX-512 整数比较的谓词别名。
+ * 名字形状是 `vpcmp<token><type>`，type 为 b/w/d/q 或 ub/uw/ud/uq，
+ * 基础名 `vpcmp<type>` 是带 imm8 的真编码行。imm8 取 SDM 的整数
+ * 谓词编号；`ngt` 是 2（等于 le）不是 5，以 NASM 3.02 实测为准。
+ * 调用点**必须**在数据表查找失败之后：`vpcmpeqb`/`vpcmpgt*` 既是
+ * 基础指令又能被本解析器匹配，先解析会遮蔽它们。 */
+static const CmpPredToken INT_CMP_TOKENS[] = {
+    {"eq", 0, 0},  {"lt", 1, 0},  {"le", 2, 0},  {"neq", 4, 0},
+    {"nlt", 5, 0}, {"nle", 6, 0}, {"ngt", 2, 0}, {"ge", 5, 0},
+    {"gt", 6, 0},
+};
+
+/* 与 INT_CMP_TYPES 一一对应；两字符后缀排在前，便于先匹配无符号。 */
+static const char *const INT_CMP_TYPES[8] = {"ub", "uw", "ud", "uq",
+                                             "b",  "w",  "d",  "q"};
+static const char *const INT_CMP_BASES[8] = {
+    "vpcmpub", "vpcmpuw", "vpcmpud", "vpcmpuq",
+    "vpcmpb",  "vpcmpw",  "vpcmpd",  "vpcmpq"};
+
+bool int_cmp_alias_parse(const char *mn, InsnAlias *out) {
+    if (mn == NULL || mn[0] == '\0' || !ci_prefix(mn, "vpcmp")) {
+        return false;
+    }
+    const char *p = mn + 5;
+    size_t      len = strlen(p);
+    for (size_t ti = 0; ti < 8; ti++) {
+        size_t tl = strlen(INT_CMP_TYPES[ti]);
+        if (len <= tl || !ci_equal_n(p + len - tl, INT_CMP_TYPES[ti], tl)) {
+            continue;
+        }
+        size_t tok_len = len - tl;
+        for (size_t k = 0;
+             k < sizeof INT_CMP_TOKENS / sizeof INT_CMP_TOKENS[0]; k++) {
+            const CmpPredToken *t = &INT_CMP_TOKENS[k];
+            if (strlen(t->tok) == tok_len &&
+                ci_equal_n(t->tok, p, tok_len)) {
+                out->base = INT_CMP_BASES[ti];
+                out->imm = CMP_IMM_TEXT[t->imm];
+                out->vex = false;
+                out->k_only = false;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 static const PclmulAlias PCLMUL_ALIASES[] = {
     {"pclmullqlqdq", "pclmulqdq", "0", false},
     {"pclmulhqlqdq", "pclmulqdq", "1", false},
@@ -372,7 +419,8 @@ bool lang_is_mnemonic(const char *name) {
     }
     InsnAlias alias;
     return insn_db_lookup(name) != NULL || string_lookup(name) != NULL ||
-           cmp_alias_parse(name, &alias) || pclmul_alias_parse(name, &alias) ||
+           cmp_alias_parse(name, &alias) || int_cmp_alias_parse(name, &alias) ||
+           pclmul_alias_parse(name, &alias) ||
            rename_alias_lookup(name) != NULL || ccmp_alias_scc(name) >= 0;
 }
 

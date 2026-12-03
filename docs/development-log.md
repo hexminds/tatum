@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.357
+version: 0.358
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -6877,3 +6877,21 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   诊断表重新生成（517 码 / 908 调用点不变）。
 - 验证：矩阵 1944 条（新增 15 条）与 EXPECT 不符 0；`test_lang_asm`
   14395 checks；Release/Debug 全量 CTest 各 287/287；文档门禁全过。
+
+## 2026-12-03：TC-275 AVX-512 通用族（ADR-0200）
+
+- 普查 2026-12 的 119 条 `reject` 收口：55 个新数据表助记符 / 89 行
+  （`vpcmp*` imm8、`vptestm/n*`、`vpermb/i2b/i2w/t2b/t2w`、
+  `vblendm*`/`vpblendm*`、`vpabsq`、`vpmin/max q`、`vshuff32x4/64x2`、
+  `vbroadcast*`、`vpbroadcastmb2q/mw2d`、`vpshufbitqmb`、`vcvtudq2ps`、
+  `vcvtusi2sd/ss`、`vpandnd`）加 4 条 VEX 化 SSE4.2。
+- 64 个 `vpcmp<谓词><类型>` 别名由新解析器映射到 8 个基础行 + 固定
+  imm8（`eq=0, lt=1, le=2, neq=4, nlt=5, nle=6, ngt=2, ge=5, gt=6`）；
+  解析器必须排在数据表查找之后，以免遮蔽 `vpcmpeqb`/`vpcmpgt*`。
+- 广播元组按内存字节数取 `T8/T16/T32`；`vshuff*` 与 `vbroadcast*X2/X4/X8`
+  用固定 `ymm`/`zmm` 两档，不写 `vzx`。`vptest*` 与 `vpshufbitqmb`
+  需 `.TFV` 才能与 NASM 的 `disp8×N` 对齐。
+- 生成表 1760→1815 助记符 / 3992→4081 形式；`nasm_unimplemented.dat`
+  590→512 条；矩阵 1944→2010 条（`tc275-*` 66 条全 same）、Python 439 条。
+- 验证：逐行对拍 70/70、普查待测 515 条中本卡前缀 0 条 reject/diff、
+  Release/Debug 全量 CTest 各 287/287；文档门禁全过。

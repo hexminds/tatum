@@ -6,7 +6,7 @@
 # 语句头，不再被当作无冒号标签静默吞掉（报 AS121）。
 # 已排除 NASM 的 Jcc/SETcc/SETccZU 条件占位模板（NASM 视其为普通标识符）。
 #
-# nasm_mnemonics=1993 tatum_mnemonics=1760 missing=567
+# nasm_mnemonics=1993 tatum_mnemonics=1815 missing=512
 
 bb0_reset
 bb1_reset
@@ -165,24 +165,10 @@ v4fmaddss
 v4fnmaddps
 v4fnmaddss
 vbcstnebf16ps
-vblendmpd
-vblendmps
 vblendvpd
 vblendvps
 vbmacor16x16x16
 vbmacxor16x16x16
-vbroadcastf128
-vbroadcastf32x2
-vbroadcastf32x4
-vbroadcastf32x8
-vbroadcastf64x2
-vbroadcastf64x4
-vbroadcasti128
-vbroadcasti32x2
-vbroadcasti32x4
-vbroadcasti32x8
-vbroadcasti64x2
-vbroadcasti64x4
 vcmpeq_oqpd
 vcmpeq_oqps
 vcmpeq_oqsd
@@ -367,9 +353,6 @@ vcmpunordpd
 vcmpunordps
 vcmpunordsd
 vcmpunordss
-vcvtudq2ps
-vcvtusi2sd
-vcvtusi2ss
 vendscaleph
 vendscalesh
 verr
@@ -449,29 +432,17 @@ vmrun
 vmsave
 vp4dpwssd
 vp4dpwssds
-vpabsq
-vpandnd
 vpblendd
-vpblendmb
-vpblendmd
-vpblendmq
-vpblendmw
 vpblendvb
 vpblendw
-vpbroadcastmb2q
-vpbroadcastmw2d
 vpclmulhqhqdq
 vpclmulhqlqdq
 vpclmullqhqdq
 vpclmullqlqdq
-vpcmpb
-vpcmpd
 vpcmpequb
 vpcmpequd
 vpcmpequq
 vpcmpequw
-vpcmpestri
-vpcmpestrm
 vpcmpgeb
 vpcmpged
 vpcmpgeq
@@ -484,8 +455,6 @@ vpcmpgtub
 vpcmpgtud
 vpcmpgtuq
 vpcmpgtuw
-vpcmpistri
-vpcmpistrm
 vpcmpleb
 vpcmpled
 vpcmpleq
@@ -534,30 +503,6 @@ vpcmpnltud
 vpcmpnltuq
 vpcmpnltuw
 vpcmpnltw
-vpcmpq
-vpcmpub
-vpcmpud
-vpcmpuq
-vpcmpuw
-vpcmpw
-vpermb
-vpermi2b
-vpermi2w
-vpermt2b
-vpermt2w
-vpmaxsq
-vpmaxuq
-vpminsq
-vpminuq
-vpshufbitqmb
-vptestmb
-vptestmw
-vptestnmb
-vptestnmd
-vptestnmq
-vptestnmw
-vshuff32x4
-vshuff64x2
 wbnoinvd
 wrmsrlist
 wrmsrns

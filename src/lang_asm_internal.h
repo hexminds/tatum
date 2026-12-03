@@ -868,6 +868,7 @@ bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w,
 /* ---- lang_asm_names.c ---- */
 const StrInsnDef *string_lookup(const char *mn);
 bool cmp_alias_parse(const char *mn, InsnAlias *out);
+bool int_cmp_alias_parse(const char *mn, InsnAlias *out);
 bool pclmul_alias_parse(const char *mn, InsnAlias *out);
 const RenameAlias *rename_alias_lookup(const char *mn);
 int ccmp_alias_scc(const char *mn);
