@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.188
+version: 2.189
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -48,7 +48,7 @@ source_of_truth: true
 
 ## 下一步（建议顺序）
 
-1. **普查 2026-12 已收口**（TC-273…TC-279、TC-281、TC-275～277、TC-282），形式级审计完成（TC-283）、MMX 形式与 TC-285…TC-288 的形式缺口已补；TC-290 补掉 7 条真实缺口、TC-291 补掉 24 条显式隐式操作数形式后，剩余 reject 86 条**全部**为 NASM 宽松别名（含 AMX 32 位 21 条与 `pop cs`），无真实缺口与非目标（审计 §11、ADR-0204/0206）。AMX 32 位若要补码须先立 ADR 改判 §4.2。
+1. **形式级审计已正式收口（Accepted，2026-12-03）**：TC-283 起的形式级审计经 TC-284…TC-288、TC-290、TC-291 分批补齐后，337 条候选中的真实缺口全部清零；终测 same **10784** / reject **86** / diff 20 / nasm_fail 156。剩余 86 条**全部**为 NASM 宽松别名（含 AMX 32 位 21 条 / BUG-054、`pop cs`、r64/r8/r16 源宽度放宽），已逐族三方取证，结论冻结在 `docs/comparison/insn-form-gap-audit-2026-12.md` §1/§11（status: Accepted）与 ADR-0123/0204/0206。**无待办项，不要再对这 86 条重复复审或补码**；AMX 32 位若要补码须先立 ADR 改判 §4.2。
 2. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、`push`/`pop`（含 fs/gs 段寄存器）、`test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr`、一元/移位八族、`push imm`，以及 `lea` 与 `shld`/`shrd`/`bt` 族的行已标 `R2OK`；EGPR 内存基址/变址已放开（ADR-0184、ADR-0185、ADR-0186），32 位 EGPR 地址已放开（ADR-0187），8/16 位 EGPR 名字已放开（ADR-0188），`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突已统一为 `AS268`（ADR-0190）。REX2 接受面已收口。
 2. **`bt` 族没有 EVEX/NF 形状**：APX 规范 Rev 7.0 §3.1.5 的提升清单不含该族；ADR-0189 已关闭留白，`bt` 族仅 REX2（ADR-0185）。
 3. **P20 剩余候选 10 条已定性**：TC-252 逐条判为有意偏离或超范围，登记在 ADR-0074 §4.2 并由矩阵 `tc252-*` 的 `gap:` 标签锁定；今后若要补码须另开 ADR/TC 并定逐字节判据。
@@ -75,13 +75,13 @@ source_of_truth: true
 | 指标 | 数值 |
 | --- | --- |
 | `insns.dat` | 4940 行；4240 形式；1870 助记符；115 能力键 |
-| 操作数类型词 / 编码规格 | 95 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
+| 操作数类型词 / 编码规格 | 101 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
 | CTest | **287**（Debug/Release 均 287/287）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
 | 可执行产物 | 2 个：`tatum`、`tatum-dbg` |
 | 单元测试 | 21 个：`test_lang_asm` **14397**、`test_lang_disasm` **11115**、`test_lang_obj` 713、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 652 条、`tatum-dbg` 70 条 |
-| 诊断错误码 | **511** 个；覆盖率 **894/894（100%）**，硬门禁；`error` 不可抑制 |
-| 受控文档 / ID 引用 / ADR | 278 份 / 5516 处 / 206 条（另有 1 份模板） |
+| 诊断错误码 | **517** 个；覆盖率 **911/911（100%）**，硬门禁；`error` 不可抑制 |
+| 受控文档 / ID 引用 / ADR | 278 份 / 5520 处 / 206 条（另有 1 份模板） |
 | 需求 / 风险 | 103 FR + 8 NFR（全部在 `07-traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |

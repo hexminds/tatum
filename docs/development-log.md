@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.369
+version: 0.370
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
@@ -7096,3 +7096,20 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   编译警告 0；文档门禁全过。
 - 文档：ADR-0206 新建、索引 1.134→1.135、审计 0.7→0.8、
   status 2.187→2.188、编年 0.368→0.369、TC-291 卡与交接记录。
+
+## 2026-12-03：形式级审计正式收口（Accepted）
+
+- 用户选「收口审计为完成态」。审计报告 `status: Draft→Accepted`
+  （0.8→0.9），§1 结论摘要改为「初测 / 收口」双栏，明确 337 条
+  候选的真实缺口已全部清零、86 条剩余全为 NASM 宽松、无待办项。
+- status 2.188→2.189：在「下一步」第 1 条写明终测 same 10784 /
+  reject 86 / diff 20 / nasm_fail 156，并加「不要再对这 86 条
+  重复复审或补码」的防重提示；修正三处过时数字——类型词
+  95→101（TYPE_WORDS 实测）、诊断码 511→517、调用点 894→911。
+- 清理 `temp/probes/`：删 45 个未被文档引用的过程产物，
+  保留 20 个取证快照（含 ADR-0204 引用的
+  `insn_form_census_current.json` 与 tc282_* 取证 asm/bin）。
+- 三判据复测：语法矩阵 2162 条（与 EXPECT 不符 0）、宏矩阵
+  186 条（183 same / 静默差 0）、语料 71/71；文档门禁全过
+  （278 份 / 5519 处 ID 引用 / 206 ADR），`check_context_budget
+  --boot` 启动合计 7952 tokens。
