@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.42
+version: 0.43
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-05
@@ -360,6 +360,8 @@ Windows 侧零变化。这 7 处都属于「同一份源码跨平台」问题，
 | 终端里手输的中文或含中文的输出（清单注解 `; 占 N 字节`、`tatum-dbg` 的源码回显）显示成乱码，`中` 变成 `涓` 一类 | 程序内部一律 UTF-8 字节；中文 Windows 的控制台代码页默认 **936（GBK）**，同一串字节按 GBK 解释就成了乱码。输入侧现在有两路：VT 字节路径按控制台的**输入**代码页交付字节（同一次启动切换把它定在 65001，所以到手就是 UTF-8），native 键事件路径读 `ReadConsoleInputW` 的 UTF-16 码元、与代码页无关——乱码只出在**回显的解码**这一步 | `tatum` / `tatum-dbg` 启动时把控制台的输出（以及输入，若 `stdin` 是控制台）代码页切到 65001，退出时 `atexit` 恢复（TC-147）。仍乱码时按序排查：① `chcp` 看当前是不是 936；② 进程是否被强杀（强杀不会恢复，重开终端即可）；③ 只看重定向出来的文件时用 UTF-8 打开，别用 GBK 编辑器——那些字节本来就是 UTF-8 |
 | 往 `tatum-dbg` 里粘贴多行汇编，被**逐行提交**、前几行已经执行 | 括号粘贴标记（`ESC[200~`）只从 VT 输入字节流到达应用（ADR-0108）。Windows 上 `ENABLE_VIRTUAL_TERMINAL_INPUT` 设置失败的终端会退回 `ReadConsoleInputW` 键事件路径，标记根本不到达，换行就是普通 `VK_RETURN`（BUG-028） | 先用 Windows Terminal 等支持 VT 输入的终端；仍逐行提交说明当前终端不支持，只能逐行粘贴，或把代码写成文件用 `tatum -f <fmt> in.asm` 汇编。**没有「粘贴模式」开关**，也不要靠按键计时或剪贴板猜测——那会误判正常快速输入 |
 | `git push` 报 `Recv failure: Connection was reset`，或卡约 80 秒后 TLS EOF | 机器上经 socks/HTTP 代理访问 GitHub 时：① Git for Windows 默认的 schannel 后端在 TLS renegotiation 后可能被对端 reset；② 代理主机写成 `localhost` 时先解析成 `::1`，而代理只监听 IPv4 | **代理属开发者本机配置，不入库**（端口、协议因机器而异）。排查顺序：先 `git config --get-regexp 'proxy|sslBackend'` 确认取值与本机客户端一致；再试 `git -c http.sslBackend=openssl`，正常则写成本仓 repo-local 配置；代理地址用 `127.0.0.1` 避开 `::1`；socks 用 `socks5h` 让 DNS 在代理侧解析。repo-local 配置新克隆不会带过去，需重设 |
+| `git push` 报 `Permission denied (publickey)`，但登录终端推得动 | 用 `env -i` 清空环境复现终端时，把 `SSH_AUTH_SOCK` 一起清掉了，agent 里的登录密钥对 Git 不可见；SSH 登录与 commit 签名是两条独立路径 | 复现环境时保留或显式传入 `$SSH_AUTH_SOCK`；先 `ssh-add -l` 确认 agent 里有登录密钥，必要时用 `GIT_SSH_COMMAND` 指定 SSH 配置。不要因此去改签名配置 |
+| `git commit` 签名失败，或签名在 GitHub 显示 Unverified | 仓库级 `gpg.format` / `user.signingkey` / `commit.gpgsign` 会覆盖全局 `.gitconfig`；这版 Git 的 OpenPGP 格式名是 `openpgp`（不是 `gpg`）。GPG 每次调用都要写 `~/.gnupg` 锁文件，只读挂载会报 `can't allocate lock`；本地 `%G?=U` 表示签名有效但未标记信任，不是失败 | 用 `git config --show-origin --get gpg.format` / `user.signingkey` / `commit.gpgsign` 查生效来源；要让全局 GPG 指纹生效就删掉仓库级覆盖，只保留需要的 `commit.gpgsign`。GitHub 是否 Verified 取决于对应公钥是否登记到账号，与本地 `%G?` 无关 |
 
 AI 工具/非交互 shell 与登录终端的 PATH、Python 解释器差异，以及对拍依赖
 （NASM / iced-x86 / Node）的安装与 SKIP 处置，统一见 §1.4/§1.5；本节只记

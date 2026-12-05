@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.379
+version: 0.380
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-05
@@ -268,7 +268,7 @@ source_of_truth: true
   - `docs/00-index.md` 增加 01–09 编号与现名的映射表，明确 `03`（需求编号）与 `07`（追踪矩阵）为空缺及其理由。
   - `tests/check_docs.py` 增加 ID 引用完整性校验（ADR / INV / BUG / SESSION），并修正「仓库不通过时 `--selftest` 被短路」的缺陷——原实现在 `return 1` 之后才跑自检，导致无法在红状态下验证门禁本身。
   - 新增 `tests/doc_version.py`（版本提交锁，带 4 项自检）与 `.githooks/pre-commit`（依次跑 check_docs、gen_test_docs --check、doc_version --check），本仓已 `git config core.hooksPath .githooks`。
-  - 重建 `build/`：旧缓存 `CMAKE_HOME_DIRECTORY` 指向迁移前的 `C:/Users/marcv/src/tatum`，旧树整体移入 `temp/build-legacy-20261115` 后按新路径重新配置（BUG-003 收口）。
+  - 重建 `build/`：旧缓存 `CMAKE_HOME_DIRECTORY` 指向迁移前的 `C:/Users/<user>/src/tatum`，旧树整体移入 `temp/build-legacy-20261115` 后按新路径重新配置（BUG-003 收口）。
 - **修改范围**：`docs/`（新增 10 份、改 3 份）、`AGENTS.md` §9.2、`tests/check_docs.py`、`tests/doc_version.py`（新增）、`.githooks/pre-commit`（新增）、`.ai/`、`build/`（重建，未入版本控制）。代码零改动。
 - **新增测试**：`check_docs` 自检由 4 类扩到 7 类（新增未定义的 ADR / BUG / INV 引用各一类）；`doc_version` 新增 4 项自检（基线、未升版被拒、升版后通过、新增文档与生成物豁免）。CTest 用例数不变（`doc_version` 只在钩子里跑：它在工作区有未提交改动时会红，作为 CTest 会在开发中途误报）。
 - **执行命令/结果**：`check_docs --selftest` → 38 docs / 37 ids / 49 links / 50 id refs / 6 ADRs / 18 indexed，自检 7/7；`doc_version --selftest` → 4/4；`gen_test_docs --check` → 215 个用例；`check_doc_cpu_names` → 41/61/127；`check_insn_tables` → headers match；`check_lexer_dfa` → regeneration identical；`cmake --build build` Debug 与 Release 均 rc=0、0 warning；`ctest` Debug **215/215**、Release **215/215**。
@@ -7218,3 +7218,17 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   TC-153 粘贴回执、TC-142 人工验证、TC-292 未解决项一并回填。版本
   STATUS 2.196→2.197、LOG 0.378→0.379。
 - **提交**：未提交（沿用本轮文档待批准状态）。
+
+## 2026-12-05：WorkBuddy 笔记中的项目知识归位到跨 AI 文档（L0 文档措辞）
+
+- **背景**：用户指出 `.workbuddy/memory/` 里的项目设置别的 AI 看不到。
+  核对后确认：环境镜像、CTest 解释器锁定、NASM/iced-x86/Node 安装与
+  SKIP 处置已在 `09-operations.md` §1.4/§1.5；本次把两条 Git 环境知识
+  补进 §3：① `env -i` 清掉 `SSH_AUTH_SOCK` 导致 push 报 publickey；
+  ② 仓库级签名配置覆盖全局、`openpgp` 取值、GPG 锁文件与 `%G?=U` 含义。
+- **落点**：`09-operations.md` 0.42→0.43；`.workbuddy/memory/MEMORY.md`
+  改写为薄镜像，只保留 WorkBuddy 工具差异并指向 `AGENTS.md` §6、
+  `09-operations.md` §1/§3 与本日交接。机器而异的用户名/路径不入库。
+- **同步**：交接补记本轮归位、`f215a13` 提交推送与 `.git/config` 清理结果；
+  本文件 0.379→0.380。
+- **验证与提交**：门禁待收口；未提交（本轮无提交授权）。
