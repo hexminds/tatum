@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.375
+version: 0.376
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-05
@@ -7171,4 +7171,6 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **遗留问题**：Linux xterm 的 `tatum-dbg` 真终端回执仍未跑
   （ADR-0108/0109、TC-143/153，需人工交互环境）；NASM/iced 对拍
   在 Linux 上因依赖缺失跳过，Windows 侧既有全 Passed 记录不变。
-- **提交**：见本轮交接记录 `.ai/sessions/SESSION-20261205-01.md`。
+- **提交**：`fc077e3`（主提交，12 文件）与 `b5f991f`（补 pre-commit
+  可执行位）；三提交均用 `~/.ssh/id_rsa` 本地 SSH 签名。交接见
+  `.ai/sessions/SESSION-20261205-01.md`。
