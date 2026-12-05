@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.197
+version: 2.198
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-05
@@ -64,7 +64,7 @@ source_of_truth: true
 | `vmovq` 的 EVEX 侧合并 GPR 与内存 | 长度无差（EVEX 前缀固定 4 字节），只差 W 位 | ADR-0042 D4 明确不做 |
 | 内存安全 | ASan / UBSan（陷阱 + 行定位）/ 覆盖率引导 fuzz（ADR-0105 / TC-145）/ 结构化变异（TC-148 的 `LLVMFuzzerCustomMutator`，TC-149 验证接管）/ 压力基线均已落地。**真实缺口**：fuzz 输入与 ASan 不能同树生效（本机 LLVM 只有动态 ASan，混链在 libFuzzer 内部假崩；语料需回 ASan 树回放，命令见 `09-operations.md`）；无泄漏检测（Windows ASan 无 LSan）；输入规模无上限（T-02） | `08-security-privacy.md` §2；ADR-0055 §6、ADR-0105 §7.2 |
 | 文件大小 / 行长无硬上限 | 压力基线只给数字不给上限；设上限会改配置项与 CLI 契约（红区） | `08-security-privacy.md` §2.1 |
-| `tatum-dbg` 终端覆盖 | Windows Terminal、老 conhost 主路径与 Linux 真终端主路径已回执（2026-12-05 用户回执「显示正常」：着色、行编辑、中文删除、粘贴排队、历史、退出恢复 6 项正常；终端名/版本未提供）；老 conhost 第二终端同序列与 TC-143 清单 4/9/10/11–13 仍未逐项回执 | `09-operations.md` §3；ADR-0108/0109 |
+| `tatum-dbg` 终端覆盖 | Windows Terminal、老 conhost 主路径、Linux 真终端清单 1–13 与老 conhost 第二终端同序列均已回执（2026-12-05 用户回执「AB 都工作正常」：着色、行编辑、中文删除、粘贴排队、历史、退出恢复 6 项 + 清单 4/9/10/11–13 正常；终端名/版本未提供）；`auto` 降级 / `DB010` / `CL024` 真终端分支无测试环境（用户回执「C 没有测试环境」，确定性探针字节证据仍在） | `09-operations.md` §3；ADR-0108/0109 |
 | NASM 方言未支持项 | 均按 ADR-0074 §4.2 逐条登记：`-O0`/`-O1`（`CL022`）、窄字段 `wrt`（`AS256`）、64 位 `[es:…]`（`AS056`）与 10 条审计候选；`%pragma`、`wrt` 一族、ELF bind/visibility、Mach-O `private_extern`、`struc`、`vcmpeq_oq*` 的 k 目标形式已完成（TC-109/126/128/129/130/254） | ADR-0074 §4.2 |
 | 反汇编 4 条表达力边界 | 全部是 `rip-rel`；EVEX 128/256 的强制形式与 cpu 门控二义已由 `{evex}` 输出消除（ADR-0195） | `design-disassembler.md` §8/§8.1 |
 | 反汇编吞吐（判据已立） | NFR-08 已由 ADR-0066 立起，TC-098 已落地；四档现为 11.3 / 21.4 / 8.5 / 123.1 MB/s（改前 4.4 / 6.6 / 3.1 / 12.4）。判据只给口径、不设数值门槛；再往上须先说清「输出量本身就是成本」并立新需求 | `03-requirements.md` NFR-08；ADR-0066；`design-disassembler.md` §8.8；`plan/roadmap.md` |
