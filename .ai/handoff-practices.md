@@ -1,0 +1,214 @@
+# 跨 AI 接手要点（实战索引）
+
+> **本文件不是事实源。** 决策看 `docs/adr/`（仅 Accepted）、契约看 `docs/`、授权看
+> `.ai/task-cards/`、每轮事实看 `.ai/sessions/`、缺陷看 `.ai/bug-log.md`。这里只收
+> 「其它 AI 接手时最容易踩、且权威文档里散落难找」的实操要点，每条给症状、判据与
+> 权威出处；出处用文档名与章节/关键词，不写行号（行号会漂移）。
+>
+> **同步规则**：每次开发完写交接时，把本轮新增的可复用陷阱按同一格式补进来；
+> 见 `docs/process/session-handoff.md` §4 模板与 `docs/process/ai-workflow.md` §5。
+> `.workbuddy/` 是工具本机私有副本，不作事实源，也不从这里读取结论。
+
+## 1. 开工、构建与环境
+
+- 启动先量上下文：`python tools/check_context_budget.py --boot`；超 20,000 token
+  先报告用户，不自行删文档瘦身。出处：`docs/process/ai-workflow.md` §2.1。
+- 构建入口 `tools/build.sh -c debug|release|both --test -j 6 < /dev/null`。
+  只有仓库根一棵 VS 多配置树，产物在 `build/bin/<Config>/`，单测在
+  `build/tests/unit/<Config>/`（不是 `build/<Config>/`）。`ctest` 必须带
+  `-C <Config>` 且 `< /dev/null`（否则 tatum 继承终端 stdin 永久等待）；
+  漏 `-C` 全报 `Not Run`，不是回归。出处：`docs/09-operations.md` §2。
+- 宿主注入的大小写重复代理变量会让 MSBuild 复制环境块时报 `MSB6001`、
+  全部 CL 调用失败。构建前用 Bash `env -u HTTPS_PROXY -u https_proxy -u
+  HTTP_PROXY -u http_proxy -u ALL_PROXY -u all_proxy ...` 清除；只 unsets
+  小写不够。出处：`docs/09-operations.md` §1.4、§3。
+- 跑 Python 测试前 `unset PYTHONPATH`。症状不是断言失败，而是 `unit_python`
+  日志混入 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]` 后提前退出、
+  没有 `Ran N tests` 汇总；合并临时文件到一个目录再删无效（守卫按整棵树计数）。
+  这是环境限制，不改测试断言。出处：`docs/09-operations.md` §3、
+  `docs/development-log.md` 搜 `safe-delete`、`.ai/bug-log.md` BUG-002。
+- 链接瞬态：`LNK1235`（`tatum_core.lib` COFF 符号表损坏）只定点删该 lib 与
+  `build/src/tatum_core.dir/Debug/*.obj` 后重建；`LNK1209` 删该目标 `.pdb`
+  与 `.tlog`；`LNK1168` 多半是活会话占着 `tatum-dbg.exe`。**别删整棵构建树。**
+  出处：`docs/09-operations.md` §3。
+- 判断构建是否卡死：看 `build` 下近三分钟有没有新 `.exe`；生成/配置阶段
+  超过 30 秒或 MSBuild 长时间无输出，先怀疑跑在沙箱里而不是机器慢。
+- 外部工具走环境变量（`NASM_EXE`/`ML64_EXE`/`DUMPBIN_EXE`/`READELF`/
+  `NASMDOC_PDF`/`BOCHS`），缺失时脚本按 SKIP 处理。文档与脚本禁止写含用户名的
+  绝对路径；文档写 `~/...`，脚本用 `Path.home()` 或环境变量。出处：
+  `docs/reference/sources.md` §1 第 5 条。
+- MASM 探针三坑：Git Bash 需 `MSYS2_ARG_CONV_EXCL='*'`（否则 `/c` 被转成
+  `C:/`）、诊断串是 UTF-16LE、取字节读 COFF 的 `.text$mn` 而不是 `/Fl` 清单。
+  出处：`docs/reference/sources.md`、`docs/comparison/`。
+
+## 2. 测试与门禁
+
+- 运行数字（CTest 用例数、形式数、诊断码数等）只认 `docs/development-status.md`
+  并由命令实测；本文件与记忆里的旧数字一律不作基线。出处：`AGENTS.md` §6。
+- 并行用例的写盘路径必须是**用例名**的函数，不能是输入文件名的函数：同一份
+  源的正/负两路若共用中间 `.pp`，`ctest -j` 下互抢并报 `IO004`，看起来像语义
+  bug，串行永不复现。出处：`.ai/bug-log.md` BUG-024、`docs/development-log.md`
+  搜 `BUG-024`。
+- Golden 分两层：`run_case.cmake` 只跑前段比展开文本，`run_pipeline.cmake`
+  跑 preproc → lang 比字节。跨两段才成立的契约（如折叠后值域越界）必须端到端
+  测；不要把「下游必然拒收的中间产物」钉成期望值。
+- 默认前端是 `asm`，期望展开文本的用例必须显式点名 `--frontend=preproc`。
+  改默认值时先数「隐含依赖默认值」的用例，改 harness 胜过改用例。出处：
+  `docs/development-log.md` 搜 ADR-0072。
+- C 测试源码里 `//n` 会把整行注释掉（相邻字面量拼接），指令静默 0 字节时先
+  dump 测试实际源码再怀疑编码器。清单断言按节头定位，别写死「第 N 行」。
+- `fuzz_smoke` 同时覆盖汇编与反汇编；判零发现前先看摘要里的 `assemble=` /
+  `disasm=` 两档计数。determinism 口径是同一 seed **且同一版脚本**。出处：
+  `docs/testing.md`、`docs/08-security-privacy.md` §2。
+- 负例要真的会红：`nasm_err` 判据是「两侧都拒」，只看 NASM 返回码会把
+  「NASM 拒、tatum 照编」判成通过（BUG-049）；补负例后要验证它能失败。
+  出处：`docs/external-tools/nasm-bugs.md`、`docs/development-log.md` 搜 BUG-049。
+- 生成物只能重新生成再跑 `--check`，不得手改；审计报告重生成会打回
+  frontmatter 版本，`--bump` 后必须严格大于 HEAD 版本。受控文档改完统一升版，
+  `check_docs` 的 ID 引用数等全部写完再取。出处：`AGENTS.md` §3、§8。
+
+## 3. 指令表与编码器
+
+- 指令行为由 `tools/insns.dat` 驱动；第一层补码只加 `insns.dat` +
+  `tools/xref_access.dat` 并重新生成，编码器源码零改动；反汇编因唯一源自动
+  获得解码。候选不等于缺陷：先探针证伪，每条候选独立 ADR/TC。出处：
+  `docs/guide-add-instruction.md`、`docs/design-insn-tables.md`、ADR-0115 D5。
+- 生成器硬约束：同一助记符的形式必须相邻（`forms of 'x' must be consecutive`）；
+  EVEX 行在非 EVEX 行之后；别名行紧跟原助记符的其它形式（否则用 `ASMONLY`
+  只进汇编索引）；新增 `[isa]` 键必须追加在 `[isa]` 段末，插中间会重排后续
+  掩码。`$group` 按「成员 × 模板」交错展开，某成员要单独挂 EVEX 行只能把它
+  从组里拆出。出处：`docs/design-insn-tables.md` 各批次节、ADR-0174/0175。
+- `xref_access.dat` 按操作数个数拆档（如 `add:2` / `add:3`），不拆生成器直接
+  报 `has 2 operand counts`。助记符自 ADR-0141 D4 起放行 `_`，别为绕过校验改名。
+- `LstRec.sec` 初值必须 `-1`：`0` 是合法段号，首趟失败语句会按段 0 取段名而
+  崩溃（Debug 崩、Release 不一定复现）。出处：ADR-0039。
+- `insn_db_lookup()` 表查先于手写分派，同一助记符不能两处登记；表序即优先级，
+  不做「多匹配取最短」。`Form`/`InsnForm` 新字段一律关键字传，新增 `kind`
+  分支必须 `elif`。
+- 宽度与立即数：`imm8` 值域 `-128..255`，匹配/发射必须同源调用
+  `imm8_ext_fits(v, imm_target_width(...))`；`iz` 的 `sgn` 必须 false。
+  `mem_w` 是操作数宽度，远指针用 `-2` + `F_MEM_MODE`；`N66` 表示任何宽度
+  都不发 `66`（8C/8E 例外见 ADR-0018）；`N64` 旗标 ≠ `FIXED.n64`。
+- 前缀与模式：`0x66` 唯一判据 `want_size_prefix()`；`0x67` 与段前缀在语句级
+  发射，改发射点要连带改 `body_shift` / `resolve_rip_fixes`；地址尺寸由操作数
+  决定，别照抄 `want_size_prefix`，否则 `mov rax,[rbx]` 多发 `0x67`。
+  `0x9B`（WAIT）必须发在段超越与 `0x67` 之前，且 `SBuf.data` 是 `char *`，
+  判首字节要转 `unsigned char`。
+- APX/AVX-512 易混标志：`EVEX.b` 在 map4 是 ND（旧的「恒为 1」标志已撤），
+  `aaa` bit2 才是 NF；`NFOK` 允许、`SEL` 只由显式装饰符选中、`NOOPT` 关闭
+  NASM 省略操作数规则（否则 `add rax, rbx` 静默补成三操作数）、`LIG` 防止
+  GPR 被推成 LL=0 误触 AVX-512VL 门控。反汇编只在 map4 解释 NF，`bcst`
+  判据要排除 `f->evexb`，`rnd` 同理。出处：`docs/design-insn-tables.md`
+  搜 `NOOPT` / `NFOK`，ADR-0170、0174、0175。
+- `cpus.dat` 新键追加 `[isa]` 段末、型号行只在行尾追加，且必须在 `syntax`
+  §9.3 登记；`check_doc_cpu_names.py` 会把该节反引号词当 CPU 名校验。
+
+## 4. 反汇编与往返
+
+- 唯一数据源是 `insns.dat`，**别另立解码表**；索引是「(形式, 桶) → 一条边」，
+  一个形式可占多个桶（`/o` 八连操作码、分支短形式、x87 组号、3DNow! class 3），
+  用链指针会让多桶插入互相覆盖。出处：`docs/design-disassembler.md`。
+- 三个手写族在候选循环**之前**试：字符串 `A4`–`AF`、`in`/`out`、
+  `0F 00`/`0F 01` 描述符组；它们不在 `insns.dat`，只查表会全退化成 `db`。
+- 宽度三坑：`compute_widths` 必须看 `REX.W`；64 位地址模式位移是 disp32
+  （符号扩展）；SSE 的 `F2`/`F3` 被形式 `pp` 吃掉后不能再按 rep/repne 写前缀。
+  VEX/EVEX：store 判定排在组号校验前；`vx` 宽度由 `VEX.L` 推；`W` 严格相等；
+  16 位 `C5`/`C4` 是 LDS/LES。`LL=11` 可能是 `{rz-sae}` 而非非法长度。
+- 传统映射：`REX.W` 是形式的一部分（没有 WIG）；`FIXED` 行不接受未内嵌前缀；
+  强制前缀按出现顺序比；`N66` 要进 `width_ok()`；`cr`/`dr`/`tr` 描述符 kind
+  是 12/13/14。第一趟有结果就不跑第二趟，否则 `66 90` 会被换成 `nop`。
+- 全量往返脚本三处工程坑：子进程 `stdin=DEVNULL` + `timeout`（曾因等 stdin
+  卡死 30 分钟）；每次 `mkdtemp()` 独占目录（两条扫描并行会互踩写死的
+  `temp/rts*.bin`）；`db` 分解按失败判（否则能「凑」回字节等于没认出来）。
+  不同版本的切词口径数字不能混比。
+- 吞吐成本按「行」付，`lang_disasm_print_row()` 占 74–91%；别用 `/dev/null`
+  量吞吐（写设备慢约 1.4 倍）；`db` 行长度没有上界，字节列尾巴必须按块刷出，
+  定长缓冲会栈溢出而 golden 不覆盖行长。出处：`docs/design-disassembler.md` §8.8。
+- CLI 入口是 `--disasm --disasm-bits 64`，没有 `-b`（报 `CL011`）；`tatum-dbg`
+  没有 `--disasm`（报 `DB007` 属预期选项错误）。批处理着色/诊断用 `tatum`，
+  交互式行编辑用 `tatum-dbg`。
+
+## 5. 对象格式与调试信息
+
+- 格式限制唯一关口是 `reloc_add()` / `reloc_type_supported()`，别在各发射点
+  自查（新增发射点必漏）。加数不重写：ELF `PC32`/`PLT32` 是 `field − 4`，
+  COFF `REL32` 与 Mach-O `SIGNED`/`BRANCH` 字段里直接是 A。出处：
+  `docs/design-object-files.md`、ADR-0041。
+- ELF32 `Rel` 无显式加数，由 writer 回填被重定位字段；`.rel.<name>` 是独立节。
+  COFF 节数据首尾相接不填充、`VirtualSize` 恒 0；win32/win64 共用 writer，
+  改 64 位分支前先看 32 位分支。Mach-O 32 位绝对合法（与 64 位相反）。
+- 两处对拍刻意差异不要「修」：Mach-O 节 addr/offset 按 align 上抬填零、
+  节内重定位按 addr 升序；macho32 加数写 0。对拍用结构归约（节名、字段偏移、
+  语义类型、目标），不整文件逐字节。出处：`docs/design-object-files.md` §8/§9。
+- 调试信息（ADR-0102）：ELF `aranges` 的 `high_pc` 写常量、表头后补到 16
+  （ELF32 也要）；COFF 无空首符号、`-g` 首条 `.file`；`SECTION`/`SECREL`
+  只这两类回填 addend；CodeView 子节 4 字节对齐。未链接 win 对象
+  `llvm-symbolizer` 出 `??:0:0` 不是 bug。
+
+## 6. 诊断
+
+- 码是必需契约：新增调用点必须带码，`diag_codes_check` 按覆盖率判红；接口名
+  是 `diag_error_c_at`（码在前、位置在后），不是 `diag_error_at_c`。填完码先看
+  生成器的分母有没有变（写错接口名时分母从 586 掉到 394）。
+- 前缀按模块划分（`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`）。
+  码族按**修复动作**划分：同义同修复合并，动作不同拆码（ADR-0056 D8）。
+- `warning`/`note` 可按码或前缀抑制，三来源并集且只做加法；`error` 不可抑制。
+  被抑制的诊断原地丢弃，`Diag.suppressed` 单独计数；汇总行绕过抑制表。
+- 出口侧诊断不共用 `diag.c` 渲染器：`disasm_sink` 与 `dbg_sink` 各自实现。
+  DS 坐标用 `line` 承载字节偏移，空位置写 `-1` 不能写 `0`（偏移 0 合法）。
+  `tatum-dbg` 的 `main()` 顶部就 `diag_init` + `diag_bind`，否则参数错误会被
+  渲染成 `tatum:` 前缀。裸 `fprintf(stderr, ...)` 只允许在 `*_sink` 内。
+- 改诊断文本前查文本级消费者：`diff_lexer_dfa.py` 的 `C_ERR_RE` 与
+  `tests/golden/run_fail.cmake` 的 `EXPECT_ERRORS` 都认特定格式，放宽等于
+  关掉无码回归探测点。出处：`docs/testing.md` 与 ADR-0056/0057/0058。
+
+## 7. 前端与 tatum-dbg
+
+- 三个前端 `preproc`（默认只展开）/ `lang`（只汇编）/ `asm`（两段都做），
+  没有隐式切换；`-E` 是取展开文本的显式入口。`-o` 一条命令只承载一种产物；
+  无 `-o` 派生到 cwd（stdin 报 `CL021`），`-o -` 与没给 `-o` 必须分开。
+  出处：ADR-0071/0072、`docs/syntax-v0.1.md`。
+- 注释字符方言相关：tatum 下 `;` 是同行语句分隔符、`;;` 才是注释；仅 nasm
+  方言下 `;` 是行注释。lang 前端没有注释语义，golden 说明注释一律用 `;;`。
+- 文本全部借用 `LangPool`（`const char *`），释放顺序 IR → module → pool；
+  `lang_toklist_free` 只 free 数组，它同时服务四处释放，改它等于改四处语义。
+  对象文件符号名仍自有。出处：`docs/development-log.md` 搜 LangPool。
+- `%assign` 只存数值（`'ab'` 折成 25185），要字符串宏用 `%define`；
+  `trunc(...)` 必须占满整个操作数，不进表达式解析器；`#expr` 只活在宏层，
+  不进汇编操作数；`syntax` 没有 `equ`，常量用 `#const`。出处：ADR-0051/0061、
+  `docs/syntax-v0.1.md`。
+- `-l` 两个前端都收但内容不同：lang 出汇编清单（含地址/字节/symbols/xref），
+  preproc 只出预处理清单。`-l` 与 `--emit-asm`/`--dump-tokens`/`-M` 互斥；
+  旧的 `--list requires --frontend=lang` 契约已删除。
+- `%line` 由 lang 认，尾随宏名由内向外、数量不限，`%rep` 帧写 `@<n>`；
+  要看源行号必须 `--line-markers`。xref 去重键是（名字, 行, 列），宏体内
+  引用只到行不带列。出处：ADR-0062/0063/0064。
+- `tatum-dbg` 会话 = 前导行 + 语句文本，每提交一行整段重汇编、出错行回滚；
+  跨行前向引用不可用（同一行内可以），别当 bug 修。逐语句字节走
+  `LangAsmSpans`，bytes 是副本；借 `LangObj` 节缓冲会拿到悬垂指针。
+  提示符只在终端输出；诊断是 `<dbg>:<会话序号>:<列>`。出处：ADR-0052、
+  `docs/reference/tatum-dbg.md`。
+
+## 8. 取证与外部参考
+
+- 证据层级（ADR-0054）：硬件实测 > 手册 > 参考实现 > 解码器；别拿 iced 字段
+  当硬件行为，也别把任何一家汇编器的行为当本仓设计标准。
+- XED（S-09）与 MASM（S-11）是旁证，不进三判据：XED 只借结构不搬数据；
+  MASM 不作字节基线、不收语法，且**缺某形式不构成该形式不存在的证据**
+  （它拒 `movsx ax, bx`，而 SDM/NASM/实测字节三方一致）。两家对三操作数 ND
+  的字段分配相反但都合法，不能拿任一家的分配当规范。
+- AMD 手册（S-10）：Intel 起源看 S-01，AMD 起源（3DNow!、SSE4a、XOP/TBM/LWP、
+  `clzero`、`monitorx`/`mwaitx`、`rdpru`、`prefetchw`）看 S-10；AVX-512/APX/
+  AVX10 只认 S-01。3DNow! 参考在 Vol 5 而非 Vol 3。出处：`docs/reference/sources.md`。
+- NASM 3.02 逐字节对拍是 P16 判据；剩余差异全是有意偏离。`%pragma macho`
+  会改产物（头 flags `0x2000` 并关闭跳转短形择优），不能只当语法。出处：
+  ADR-0074、0094、`docs/external-tools/nasm-bugs.md`。
+
+## 9. 本文件维护
+
+- **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为
+  「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。
+- **不加什么**：运行数字、当前 HEAD/提交号、任务状态、个人路径与本机取值；
+  这些分别属于 `docs/development-status.md`、`.ai/sessions/` 与工具本机记忆。
+- 与权威出处冲突时以权威为准，先把冲突记进交接记录等人工决策，不要在这里
+  自行「统一」。本文件只做索引，重复叙述不替代 `docs/` 的契约。

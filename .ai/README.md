@@ -7,6 +7,7 @@
 | `task-cards/` | 每张任务卡（开工前生成，完成后归档） | 永久保留，供审计 |
 | `sessions/` | 会话交接记录（每轮结束或上下文切换时写入） | 最近 30 天 + 每阶段最后一份 |
 | `bug-log.md` | Bug 台账（现象 / 根因 / 修复 / 验证 / 教训），只收本仓代码缺陷 | append-only，永久保留 |
+| `handoff-practices.md` | 跨 AI 接手要点：实操陷阱的「症状 → 判据 → 权威出处」索引，**不是事实源** | 每轮交接增量同步，长期保留 |
 
 外部工具（NASM 等）自身的缺陷不在本目录，见
 [`docs/external-tools/nasm-bugs.md`](../docs/external-tools/nasm-bugs.md)（ADR-0203）。
@@ -24,6 +25,9 @@ AI 辅助开发最大的漂移来源不是代码，而是**上下文丢失**：�
 - 模板见 `docs/process/task-card.md` 与 `docs/process/session-handoff.md`。
 - 任务卡的「允许改动的文件」是白名单，AI 不得越界。
 - 交接记录必须含：实际改动、未解决问题、下轮必读、偏离项（如有）。
+- 每轮收尾必须同步 `handoff-practices.md`：本轮新增的可复用陷阱按
+  「触发 → 症状 → 判据 → 权威出处」补入，没有则明确写「无」。运行数字、
+  任务状态与个人路径不进该文件。
 - 与本目录的分工：`docs/development-status.md` 回答「现在在哪儿」，
   `docs/development-log.md` 回答「怎么走到今天的」，本目录回答
   「这一轮具体发生了什么」。

@@ -1,7 +1,7 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-05
@@ -37,7 +37,7 @@ docs/01-charter.md（范围 / 原则 / 不变量）
 5. **先定设计方案，再建任务卡**（§2.1、[`docs/process/task-card.md`](docs/process/task-card.md)）；黄区及以上要等卡 `status: Confirmed` 之后才写实现代码。
 6. 只改任务卡白名单内的文件；正确性相关任务先写失败测试（[`docs/process/tdd-policy.md`](docs/process/tdd-policy.md)）。
 7. 按 §2.2 的验证矩阵执行验证；失败按 [`tdd-policy.md`](docs/process/tdd-policy.md) §8 处理。
-8. 勾 DoD（[`process/definition-of-done.md`](docs/process/definition-of-done.md)）、同步文档、写交接记录、按 §9 提交；交互按 [`process/notification-protocol.md`](docs/process/notification-protocol.md) 的三档执行（阻塞即刻提问、需确认先问后动、仅告知收在阶段报告里）。
+8. 勾 DoD（[`process/definition-of-done.md`](docs/process/definition-of-done.md)）、同步文档、写交接记录、把本轮新增的可复用实操要点补进 [`.ai/handoff-practices.md`](.ai/handoff-practices.md)（无则明确写「无」）、按 §9 提交；交互按 [`process/notification-protocol.md`](docs/process/notification-protocol.md) 的三档执行（阻塞即刻提问、需确认先问后动、仅告知收在阶段报告里）。
 9. 缺陷根因确认后立即记入 [`.ai/bug-log.md`](.ai/bug-log.md)；NASM 等外部工具自身的缺陷记入 [`docs/external-tools/nasm-bugs.md`](docs/external-tools/nasm-bugs.md)（现象 / 根因 / 修复 / 验证 / 教训，append-only）；交接记录只写 ID。
 
 ### 2.1 编码前必须定好设计方案（硬约束）
@@ -140,6 +140,10 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 > `docs/` 或 `.ai/` 位置；已落账的 WorkBuddy 笔记属派生副本，不作权威。
 > Claude Code 的会话记录在本机 `~/.claude/projects/<转义仓库路径>/`，需要恢复时
 > 在仓库目录运行 `claude --resume`；仓库内不再维护会话索引。
+>
+> **跨 AI 接手要点**统一写进 [`.ai/handoff-practices.md`](.ai/handoff-practices.md)：
+> 它是「症状 → 判据 → 权威出处」的排障索引，不是事实源；每轮交接同步，
+> 新学到的坑先补它再写交接记录，不写进工具本机私有记忆便算完成。
 
 ## 7. 术语红线
 

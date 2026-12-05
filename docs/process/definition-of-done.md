@@ -1,10 +1,10 @@
 ---
 title: 任务完成定义（DoD）
 doc_id: PROC-DOD
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-05
 source_of_truth: true
 ---
 
@@ -28,6 +28,7 @@ source_of_truth: true
 - [ ] 无新增编译警告（`grep -ci warning <构建日志>` 与基线一致）
 - [ ] 触及生成物时已重新生成，并跑过对应 `--check`
 - [ ] 文档已同步：规范/设计/[`development-status.md`](../development-status.md)/[`development-log.md`](../development-log.md)
+- [ ] 本轮新增的可复用实操陷阱已同步到 [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md)（无则写「无」）
 - [ ] 遗留问题写进 status 的「未完成事项」表，不只留在对话里
 
 ## 3. 批次级清单（提交前）

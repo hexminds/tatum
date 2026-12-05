@@ -1,10 +1,10 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.46
+version: 0.47
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-05
 source_of_truth: true
 ---
 
@@ -161,6 +161,7 @@ source_of_truth: true
 | `.ai/task-cards/` | 每张任务卡（实现前授权，完成后归档） | 每任务；**是（授权范围）** |
 | `.ai/sessions/` | 会话交接记录（每轮结束写入） | 每轮；**是（每轮事实）** |
 | [`.ai/bug-log.md`](../.ai/bug-log.md) | Bug 台账：现象 / 根因 / 修复 / 验证 / 教训（本仓代码） | append-only；**是（缺陷记录）** |
+| [`.ai/handoff-practices.md`](../.ai/handoff-practices.md) | 跨 AI 接手要点：实操陷阱的「症状 → 判据 → 权威出处」索引，每轮交接同步 | 长期；**否（派生索引，权威在各条出处）** |
 | `.github/ISSUE_TEMPLATE/` | Issue Forms：Bug 与文档问题模板；`config.yml` 关闭空白 Issue 并导流 Discussions/安全渠道 | 长期；与 [`community.md`](community.md) 一致 |
 | `.githooks/pre-commit` | 提交前跑 `check_docs`、`gen_test_docs --check`、`doc_version --check` | 本地钩子；`git config core.hooksPath .githooks` 启用 |
 

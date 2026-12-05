@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.381
+version: 0.382
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-05
@@ -7246,3 +7246,19 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   TC-292 未解决项、`SESSION-20261205-01` 遗留、`development-status.md`
   终端覆盖行、`plan/roadmap.md` P17 未完成项一并回填。
 - **提交**：本轮回执文档尚未提交（待用户确认）。
+
+## 2026-12-05T22:57:39+08:00 跨 AI 交接通道落账
+
+- **用户指令**：不清理 `.workbuddy/`，把其中有必要让其它 AI 了解的内容同步
+  出去；以后每次开发完交接时，都要同步到其它 AI 能接手的地方。
+- **做法**：新增 `.ai/handoff-practices.md`（9 节实操陷阱索引，每条给
+  「症状 → 判据 → 权威出处」，声明非事实源），从八份 `.workbuddy/memory/`
+  明细笔记与 MEMORY.md 提炼；`.workbuddy/` 31 个文件原样保留、未删未改。
+- **流程化**：`.ai/README.md`、`AGENTS.md` 0.13、`00-index.md` 0.47、
+  `ai-workflow.md` 0.12、`definition-of-done.md` 0.7、
+  `session-handoff.md` 0.8 均加入「每轮交接同步要点」的入口与勾选；
+  交接实例见 `SESSION-20261205-02.md`。
+- **验证**：`check_docs` 278 份 / 5546 引用、`gen_test_docs --check` 288、
+  `check_doc_cpu_names`、`doc_version --check`、`git diff --check` 全过；
+  启动预算 8,568 / 20,000 token。纯文档轮，未重跑构建与 CTest。
+- **提交**：本轮改动尚未提交（待用户确认）。

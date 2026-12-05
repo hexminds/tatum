@@ -1,10 +1,10 @@
 ---
 title: AI 协作流程
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-05
 source_of_truth: true
 ---
 
@@ -48,7 +48,7 @@ source_of_truth: true
 阅读分级：
 
 - **必读全文**：[`docs/development-status.md`](../development-status.md)（≤ 20 KB）、`.ai/sessions/` 最新一份（先从 [`INDEX.md`](../../.ai/sessions/INDEX.md) 找）。
-- **按需定位**：[`docs/context-map.md`](../context-map.md) 给出每份文档的章节 → 起始行 → 约体量；用它定位后只读 1–3 段。当前任务组见 [`docs/plan/roadmap.md`](../plan/roadmap.md)；编码细节见 [`docs/design-insn-tables.md`](../design-insn-tables.md) 相关批次；语言行为见 [`docs/syntax-v0.1.md`](../syntax-v0.1.md) 相关章；测试策略见 [`docs/testing.md`](../testing.md) 相关小节。
+- **按需定位**：[`.ai/handoff-practices.md`](../../.ai/handoff-practices.md) 按主题给出实操陷阱的「症状 → 判据 → 权威出处」，动构建/测试/编码器/反汇编/对象格式/诊断/前端前只读对应节，不整读；[`docs/context-map.md`](../context-map.md) 给出每份文档的章节 → 起始行 → 约体量，用它定位后只读 1–3 段。当前任务组见 [`docs/plan/roadmap.md`](../plan/roadmap.md)；编码细节见 [`docs/design-insn-tables.md`](../design-insn-tables.md) 相关批次；语言行为见 [`docs/syntax-v0.1.md`](../syntax-v0.1.md) 相关章；测试策略见 [`docs/testing.md`](../testing.md) 相关小节。
 - **禁止整读**：[`docs/development-log.md`](../development-log.md)、[`docs/test-cases.md`](../test-cases.md)、`tests/test-cases.cmake`、`tools/insns.dat`、`src/lang_*_tables.h`、`docs/web/index.html`、Golden 文件、已归档计划，以及 `temp/`、`build/` 下的输出。用 `grep` 或检查脚本定位后按行号读取。
 - **读取方式**：先查 `context-map.md`，再用 `Read` 的 `offset`/`limit`；单次 `Read` 建议不超过 150 行，超过 300 行的文档不得整读。
 - **体积门禁**：`python tools/check_context_budget.py`（已在 pre-commit 注册）限制 status ≤ 20 KB、单份交接 ≤ 8 KB、单张任务卡 ≤ 24 KB、`AGENTS.md` ≤ 16 KB。超限说明该写进历史（`development-log.md`）而不是堆在快照里。
@@ -123,6 +123,9 @@ grep -n 'avx512' tools/insns.dat | head            # 定位数据行
 6. 写 `.ai/sessions/` 交接记录（[`session-handoff.md`](session-handoff.md)）。
 7. 发现并修复的缺陷登记到 [`.ai/bug-log.md`](../../.ai/bug-log.md)；NASM 等外部工具自身的缺陷登记到 [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md)。
 8. 触及风险项的，更新 [`plan/risks.md`](../plan/risks.md) 的状态（[`risks.md`](../plan/risks.md) §3）。
+9. 把本轮新增的可复用实操陷阱同步到 [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md)
+   （[`session-handoff.md`](session-handoff.md) §4 模板有对应勾选）；没有新增写「无」。
+   这是跨 AI 的交接入口——只写进工具本机私有记忆不算完成。
 
 ## 6. 反模式（发现即停）
 
