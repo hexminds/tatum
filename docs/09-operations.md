@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.39
+version: 0.42
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-05
@@ -12,15 +12,153 @@ source_of_truth: true
 
 > Tatum 是本地离线工具：没有服务端、没有遥测、没有运行时数据。本文件因此只覆盖**构建、产物、发布、回滚、环境限制**五件事。
 
-## 1. 环境要求
+## 1. 环境要求与分平台配置
+
+各平台的工具版本与依赖要求分别列在对应小节：Windows 见 §1.1，Linux 见
+§1.2，macOS 见 §1.3；跨平台的执行环境差异与对拍依赖处置见 §1.4/§1.5。
+
+**路径约定**：下文 `~` 表示当前用户主目录（Windows 为 `%USERPROFILE%`），
+`<repo>` 表示仓库根目录。具体用户名、端口、代理地址是开发者本机配置，
+**不入库**；命令里的 `~` 与 `$USER` 在运行时展开。
+
+### 1.1 Windows
 
 | 项 | 要求 |
 | --- | --- |
-| 操作系统 | Windows 10+ / Linux / macOS |
-| C 编译器 | MSVC 2019+（验证用 Visual Studio 18 2026）、GCC 9+、Clang 10+ |
-| CMake | ≥ 3.16 |
-| Python | 3.9+（生成器与检查脚本，仅标准库） |
-| Node.js | 可选，仅词法差分测试；缺失时该用例 SKIP 77 |
+| 操作系统 | Windows 10+ |
+| C 编译器 | MSVC 2019+（验证用 Visual Studio 18 2026） |
+| CMake | ≥ 3.16（VS 安装器组件或独立安装包） |
+| Python | 3.9+（python.org 安装或 `py` launcher）；生成器与检查脚本仅标准库 |
+| iced-x86 | 仅 `iced_check_8086` 需要，1.22.0（§1.5） |
+| NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
+| Node.js | 可选，仅 `lexer_dfa_diff`；缺失时该用例 SKIP 77 |
+
+**配置步骤**
+
+1. **编译器与 CMake**：安装 Visual Studio 2019+（验证用 VS 18 2026）
+   并勾选「Desktop development with C++」；CMake 可用 VS 安装器自带组件，
+   或独立安装包，确认 `cmake --version` ≥ 3.16。
+2. **Python**：安装 python.org 的 3.9+，勾选「Add Python to PATH」；也可
+   只用 `py` launcher（`py -3 --version`）。CMake 在**配置时**探测解释器，
+   需要指定时用 `-DPython3_EXECUTABLE=<python.exe 绝对路径>`（见 §1.5）。
+3. **NASM**：从 `https://www.nasm.us` 取 3.02 的 win64 zip，解压到
+   `~\tools\nasm-3.02`，把该目录加进用户 PATH（系统属性 → 环境变量，或
+   PowerShell）：
+   ```powershell
+   [Environment]::SetEnvironmentVariable('Path', "$env:Path;$env:USERPROFILE\tools\nasm-3.02", 'User')
+   ```
+   重开终端后 `nasm -v` 应为 `NASM version 3.02`。
+4. **iced-x86**：Windows 无 PEP 668 限制，用户级安装即可：
+   ```powershell
+   py -3 -m pip install --user iced-x86==1.22.0
+   py -3 -c "import iced_x86; print(iced_x86.__file__)"
+   ```
+   PATH 里有 `python` 时也可用 `python -m pip`，但必须与 CMake 探测到的
+   解释器是同一个（见 §1.5）。
+5. **Node.js（可选）**：装 LTS 并确认 `node --version`；缺失时
+   `lexer_dfa_diff` SKIP 77。
+
+> PowerShell 与 Git Bash 的 PATH 不一定一致。若 ctest 里对拍用例 SKIP，
+> 先在**同一个终端**执行 `nasm -v` 与 `py -3 -c "import iced_x86"`，
+> 确认工具对 ctest 可见。
+
+### 1.2 Linux
+
+| 项 | 要求 |
+| --- | --- |
+| 操作系统 | Linux（验证用 Ubuntu 26.04.1） |
+| C 编译器 | GCC 9+（验证用 GCC 15.2.0）或 Clang 10+ |
+| CMake | ≥ 3.16（发行版包管理器） |
+| Python | 3.9+（验证用 3.14.4）；生成器与检查脚本仅标准库，CTest 解释器由 CMakeCache 锁定（§1.5） |
+| iced-x86 | 仅 `iced_check_8086` 需要，1.22.0；PEP 668 环境需放行（§1.5） |
+| NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
+| Node.js | 可选，仅 `lexer_dfa_diff`；缺失时该用例 SKIP 77 |
+
+**配置步骤**
+
+1. **编译器与 CMake**：GCC 9+（验证用 GCC 15.2.0）或 Clang 10+，CMake
+   ≥ 3.16，均走发行版包管理器。GCC 14+ 把 `-Wimplicit-function-declaration`
+   等升级为 error，本项目已适配（见 §3 的严格 C11 条目）。
+2. **Python**：用系统 3.9+（验证用 3.14.4）。脚本仅用标准库，唯一例外是
+   `iced_check_8086` 需要 iced-x86（§1.5）。CTest 的解释器由 CMakeCache
+   的 `Python3_EXECUTABLE` 绝对路径锁定，**与调用 `ctest` 时 shell 的
+   `python3` 版本无关**；换解释器用 `cmake -S . -B <tree>
+   -DPython3_EXECUTABLE=$(command -v python3)` 重配并重建。
+3. **NASM**：优先用发行版包；若版本不是 3.02 而对拍标签不符，从
+   `https://www.nasm.us` 取 3.02 二进制或源码构建，放到
+   `~/tools/nasm-3.02/bin`，并在 `~/.bashrc` 末尾加：
+   ```sh
+   export PATH="$HOME/tools/nasm-3.02/bin:$PATH"
+   ```
+   `nasm_unimplemented_gen` 还要 NASM 源码的 `x86/insns.dat`，默认位置
+   `~/github/netwide-assembler/nasm/x86/insns.dat`；换位置时用
+   `--nasm-insns` 指定，缺失时该用例 SKIP 77。
+4. **iced-x86**：Ubuntu 26.04 起 pip 受 PEP 668 保护，`--user` 也会被拒，
+   需显式放行（只写 `~/.local/lib/python3.14/site-packages`，不动系统目录）：
+   ```sh
+   python3 -m pip install --user --break-system-packages iced-x86==1.22.0
+   python3 -c "import iced_x86; print(iced_x86.__file__)"
+   ```
+   无 PEP 668 的发行版去掉 `--break-system-packages` 即可。
+5. **Node.js（可选）**：发行版包或 nvm 安装；缺失时 `lexer_dfa_diff` SKIP 77。
+
+### 1.3 macOS
+
+| 项 | 要求 |
+| --- | --- |
+| 操作系统 | macOS |
+| C 编译器 | Clang 10+（Xcode Command Line Tools） |
+| CMake | ≥ 3.16（Homebrew 或官网包） |
+| Python | 3.9+（Homebrew 或 python.org）；生成器与检查脚本仅标准库 |
+| iced-x86 | 仅 `iced_check_8086` 需要，1.22.0；Homebrew Python 受 PEP 668 保护（§1.5） |
+| NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
+| Node.js | 可选，仅 `lexer_dfa_diff`；缺失时该用例 SKIP 77 |
+
+**配置步骤**
+
+1. **编译器与 CMake**：安装 Xcode Command Line Tools（`xcode-select
+   --install`）提供 Clang；CMake 用 Homebrew（`brew install cmake`）或官网包。
+2. **Python**：Homebrew 或 python.org 的 3.9+。Homebrew Python 同样受 PEP
+   668 保护，iced-x86 安装按 §1.5 的 `--break-system-packages` 或 venv 方案。
+3. **NASM**：`brew install nasm`；若版本不是 3.02 而对拍标签不符，从
+   `https://www.nasm.us` 取 3.02 源码构建到 `~/tools/nasm-3.02/bin`，并在
+   `~/.zshrc` 加 `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"`。
+4. **Node.js（可选）**：`brew install node`；缺失时 `lexer_dfa_diff` SKIP 77。
+
+### 1.4 非交互 shell 与 AI 工具的 PATH 差异（三平台通用）
+
+`nasm`/`node` 靠 PATH 发现，`python3` 则由 PATH 顺序决定版本。非交互 shell
+**不读** `~/.bashrc`（其首部 `case $- in *i*) ;; *) return;; esac` 守卫早退），
+登录终端里由它设置的 PATH 增量不生效；AI 工具进程还会在 PATH 前部注入自有
+Node/Python/shim，遮蔽系统版本。因此「终端里能跑、AI 工具里 command not
+found」不是项目缺陷。处置三选一，按场景取：
+
+1. **复现登录终端环境**（Linux/macOS，需在 PATH 里放系统目录）：
+   ```sh
+   env -i HOME=~ USER="$(id -un)" LOGNAME="$(id -un)" SHELL=/bin/bash TERM=xterm \
+     PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin' \
+     bash -ic 'cd <repo> && <cmd>'
+   ```
+   `env -i` 去掉注入，`bash -ic` 的 `-i` 越过 `.bashrc` 守卫。Windows 在
+   PowerShell 里直接设 `$env:Path`，或用 `py -3` / 完整路径调用。
+2. **显式给 PATH**：脚本里 `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"`
+   后再调用 ctest；不要指望 `source ~/.bashrc`（交互守卫会早退）。
+3. **对齐 shim**：测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）；
+   具体注入变量见 §3 的 safe-delete 条目。
+
+### 1.5 对拍依赖的统一解决
+
+下表把「找不到 / 版本不对 / SKIP」三类问题一次说清。CTest 对缺失依赖按
+SKIP 77 处理：**SKIP 既不算通过也不算失败**，不能据此声称「全量通过与
+Windows 同口径」（AGENTS.md §2.2）。
+
+| 问题 | 根因 | 统一解决 |
+| --- | --- | --- |
+| `nasm` command not found，对拍用例 SKIP | PATH 未含 NASM 目录；或非交互 shell 不读 `~/.bashrc`、宿主注入 PATH 遮蔽 | 按 §1.1/§1.2/§1.3 安装并把目录加进 PATH；按 §1.4 对齐执行环境；验证 `nasm -v` |
+| `python3 --version` 与登录终端不同，或被注入 shim 拦截 | PATH 顺序不同；CTest 解释器另由 CMakeCache 锁定 | 用 `cmake -S . -B <tree> -DPython3_EXECUTABLE=<python路径>` 重配并重建；测试前 `unset PYTHONPATH` |
+| `iced_check_8086` SKIP：`No module named iced_x86` | 包没装，或装到了 CTest 锁定的解释器之外的解释器 | Windows：`py -3 -m pip install --user iced-x86==1.22.0`；Linux/macOS：加 `--break-system-packages` 或用 venv；再用**该解释器** `python -c "import iced_x86"` 验证 |
+| `nasm_unimplemented_gen` SKIP | 缺 NASM 源码 `x86/insns.dat` | 放到 `~/github/netwide-assembler/nasm/x86/insns.dat`，或运行脚本时加 `--nasm-insns <路径>` |
+| AI 工具里失败/SKIP，登录终端手工全绿 | 执行环境差异（PATH / 解释器 / 注入 shim），非项目缺陷 | 先在普通终端复跑同一命令；全绿则按 §1.4 对齐环境，**不要为「让 AI 环境通过」改判据、放宽 Golden 或删用例**（AGENTS.md §8） |
 
 ## 2. 构建
 
@@ -222,6 +360,10 @@ Windows 侧零变化。这 7 处都属于「同一份源码跨平台」问题，
 | 终端里手输的中文或含中文的输出（清单注解 `; 占 N 字节`、`tatum-dbg` 的源码回显）显示成乱码，`中` 变成 `涓` 一类 | 程序内部一律 UTF-8 字节；中文 Windows 的控制台代码页默认 **936（GBK）**，同一串字节按 GBK 解释就成了乱码。输入侧现在有两路：VT 字节路径按控制台的**输入**代码页交付字节（同一次启动切换把它定在 65001，所以到手就是 UTF-8），native 键事件路径读 `ReadConsoleInputW` 的 UTF-16 码元、与代码页无关——乱码只出在**回显的解码**这一步 | `tatum` / `tatum-dbg` 启动时把控制台的输出（以及输入，若 `stdin` 是控制台）代码页切到 65001，退出时 `atexit` 恢复（TC-147）。仍乱码时按序排查：① `chcp` 看当前是不是 936；② 进程是否被强杀（强杀不会恢复，重开终端即可）；③ 只看重定向出来的文件时用 UTF-8 打开，别用 GBK 编辑器——那些字节本来就是 UTF-8 |
 | 往 `tatum-dbg` 里粘贴多行汇编，被**逐行提交**、前几行已经执行 | 括号粘贴标记（`ESC[200~`）只从 VT 输入字节流到达应用（ADR-0108）。Windows 上 `ENABLE_VIRTUAL_TERMINAL_INPUT` 设置失败的终端会退回 `ReadConsoleInputW` 键事件路径，标记根本不到达，换行就是普通 `VK_RETURN`（BUG-028） | 先用 Windows Terminal 等支持 VT 输入的终端；仍逐行提交说明当前终端不支持，只能逐行粘贴，或把代码写成文件用 `tatum -f <fmt> in.asm` 汇编。**没有「粘贴模式」开关**，也不要靠按键计时或剪贴板猜测——那会误判正常快速输入 |
 | `git push` 报 `Recv failure: Connection was reset`，或卡约 80 秒后 TLS EOF | 机器上经 socks/HTTP 代理访问 GitHub 时：① Git for Windows 默认的 schannel 后端在 TLS renegotiation 后可能被对端 reset；② 代理主机写成 `localhost` 时先解析成 `::1`，而代理只监听 IPv4 | **代理属开发者本机配置，不入库**（端口、协议因机器而异）。排查顺序：先 `git config --get-regexp 'proxy|sslBackend'` 确认取值与本机客户端一致；再试 `git -c http.sslBackend=openssl`，正常则写成本仓 repo-local 配置；代理地址用 `127.0.0.1` 避开 `::1`；socks 用 `socks5h` 让 DNS 在代理侧解析。repo-local 配置新克隆不会带过去，需重设 |
+
+AI 工具/非交互 shell 与登录终端的 PATH、Python 解释器差异，以及对拍依赖
+（NASM / iced-x86 / Node）的安装与 SKIP 处置，统一见 §1.4/§1.5；本节只记
+本项目自身之外的**工具链与环境噪声**。
 
 登记见 `.ai/bug-log.md` 的 BUG-001～BUG-003。
 

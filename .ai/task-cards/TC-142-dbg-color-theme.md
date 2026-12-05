@@ -440,8 +440,10 @@ void theme_diag_tag(FILE *out, const TatumTheme *t, bool enabled,
       （`check_row_consistency()` 五例；原计划的 `format_row` 见偏离 1）
 - [x] Windows Terminal 人工验证（2026-11-27 用户回执「正常变色了」）：
       17 个角色在真终端可见、`mov eax, 1` 三色可分（TC-144 修默认值后）
-- [ ] conhost 老终端（VT 关闭）与 Linux xterm 未跑：`auto` 降级、
-      `always` 报 `DB010`/`CL024` 只有代码路径，无实测
+- [x] Linux 真终端主路径人工验证（2026-12-05 用户回执「显示正常」，
+      边敲边着色正常；终端名/版本未提供）
+- [ ] conhost 老终端（VT 关闭）与 Linux 终端的 `auto` 降级 /
+      `always` 报 `DB010`/`CL024` 未实测，只有代码路径
 - [x] Debug/Release CTest（各 281）、`unit_tests.py`、三判据、七道门禁全绿
 - [x] 受控文档、状态、编年与 ADR 索引同步；诊断码覆盖率仍 100%（817/817）
 
@@ -496,11 +498,12 @@ void theme_diag_tag(FILE *out, const TatumTheme *t, bool enabled,
 3. **横幅的 `tatum-dbg` 用 `prompt` 角色**（设计里 `command` 只给了
    命令表与回显）。理由是横幅就是「程序名 + 参数」，与提示符同族；
    若将来要单独降干扰，加一个角色即可，不改其它角色。
-4. **真终端人工验证未做**：本会话只有管道环境（`isatty` 恒假），
-   `auto` 的真终端分支与 `always` 的降级路径没有在 conhost / Windows
-   Terminal / Linux xterm 上人工看过。替代证据是 `--color=always` 的确切
-   SGR 断言、两个二进制 `--show-colors` 的自检、以及 `vt_status()` 的
-   失败分支（`CL024`/`DB010`）有单测。**该项留在验收清单未勾**，
+4. **降级路径人工验证未做**：Linux 真终端主路径着色已于 2026-12-05
+   用户回执「显示正常」（终端名/版本未提供），但 `auto` 降级与 `always`
+   的 `DB010`/`CL024` 分支仍没有在 conhost / Linux 终端上人工看过。
+   替代证据是 `--color=always` 的确切 SGR 断言、两个二进制
+   `--show-colors` 的自检、以及 `vt_status()` 的失败分支
+   （`CL024`/`DB010`）有单测。**降级项留在验收清单未勾**，
    已记入状态快照的未完成事项。
 5. **白名单小出入**：卡里写 `tests/CMakeLists.txt`，实际单元测试目标清单
    在 `tests/unit/CMakeLists.txt`（顶层 `tests/CMakeLists.txt` 只

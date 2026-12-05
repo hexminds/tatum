@@ -195,8 +195,10 @@ typedef struct {
 - [x] Windows Terminal 人工验证（2026-11-27 用户回执「正常变色了」→
       TC-144 修 Tab 制表位与助记符默认色后「工作正常」）：raw 路径生效、
       边敲边变色、Tab 按制表位推进
-- [ ] conhost / Linux xterm 未跑；清单 15 项里宽字符 `Del` 删整字、
-      多行粘贴不提交、退出后 shell 回显三项没有逐条回执（见下文「回执记录」）
+- [x] Linux 真终端人工验证（2026-12-05 用户回执「显示正常」）：宽字符
+      `Del` 删整字、多行粘贴不提交、退出后 shell 回显三项均已回执
+- [ ] conhost 第二终端同序列与清单 4/9/10/11–13 未逐项回执
+      （见下文「回执记录」）
 - [x] 三判据与七道门禁全绿（诊断码 495 不变，调用点 805→818）
 - [x] 受控文档、状态、编年与 ADR 索引同步
 
@@ -295,7 +297,7 @@ typedef struct {
 | # | 操作 | 期望 | 状态 | 实际现象 / 终端名与版本（待填） |
 | --- | --- | --- | --- | --- |
 | 14 | 老 conhost（VT 启用失败时）跑 `tatum bad.asm --color=always` | **只有 VT 启用失败**才出一条 `warning[CL024]`（`tatum-dbg` 为 `warning[DB010]`）后转纯文本；VT 启用成功则按角色着色、无 warning；两种分支退出码均不变 | 两分支均已覆盖 | **VT 可用**（用户真终端）：`error` 红、`AS024` 灰、无 warning；版本未提供。**VT 失败**（确定性探针）：把 stdout 换成只读 `CONOUT$`（`GetConsoleMode` 成功、`SetConsoleMode` 失败），`tatum --color=always` 得 `warning[CL024]` + 纯文本 `error[AS024]`、rc=1；`tatum-dbg --color=always` 得 `warning[DB010]`、rc=0。探针源码只留在 `temp/`，未入库 |
-| 15 | xterm / Linux 终端重复 1–8 与 11–13 | 同 A/B；另确认 `↑` 与 `Ctrl-C` 在常见 shell 习惯下不打架（`ISIG` 已关） | 未跑（无环境） | （填） |
+| 15 | xterm / Linux 终端重复 1–8 与 11–13 | 同 A/B；另确认 `↑` 与 `Ctrl-C` 在常见 shell 习惯下不打架（`ISIG` 已关） | 部分回执（2026-12-05） | 用户回执「显示正常」：着色、行编辑、中文删除、粘贴排队、历史、`Ctrl-C`/退出恢复主路径 6 项正常；终端名/版本未提供。TC-143 清单 4/9/10/11–13 未逐项回执 |
 
 ### 2026-11-28 回执（Windows pwsh，逐条）
 
@@ -326,12 +328,13 @@ typedef struct {
 | 10 `--show-colors` / 主题覆盖 | 通过（间接） | TC-144 验证时用过 |
 | 11–13 `tatum` 批处理 | 未回执 | — |
 | 14 老 conhost 降级 | 未跑 | 无环境 |
-| 15 POSIX xterm | 未跑 | 无环境 |
+| 15 POSIX xterm | 部分回执（2026-12-05） | 主路径 6 项正常；清单 4/9/10/11–13 未逐项回执 |
 
 **结论**：主路径（Windows pwsh 上的实时高亮 + 行编辑）已确认可用；
 2026-11-28 回执定位出两个真问题（BUG-027 折行重绘残留、BUG-028 Windows
 粘贴逐行提交）与一处清单命令错误（`--theme -` 不支持），另有一条待澄清
-（第 9 项）。跨终端覆盖（老 conhost / Linux xterm）仍为空。均已记入
+（第 9 项）。Linux 真终端主路径已于 2026-12-05 回执正常；老 conhost
+第二终端同序列与清单 4/9/10/11–13 仍未逐项回执。均已记入
 `docs/development-status.md` 未完成事项，不作为卡未完成项。
 
 ### 回填规则

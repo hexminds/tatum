@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.194
+version: 2.197
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-05
@@ -64,11 +64,11 @@ source_of_truth: true
 | `vmovq` 的 EVEX 侧合并 GPR 与内存 | 长度无差（EVEX 前缀固定 4 字节），只差 W 位 | ADR-0042 D4 明确不做 |
 | 内存安全 | ASan / UBSan（陷阱 + 行定位）/ 覆盖率引导 fuzz（ADR-0105 / TC-145）/ 结构化变异（TC-148 的 `LLVMFuzzerCustomMutator`，TC-149 验证接管）/ 压力基线均已落地。**真实缺口**：fuzz 输入与 ASan 不能同树生效（本机 LLVM 只有动态 ASan，混链在 libFuzzer 内部假崩；语料需回 ASan 树回放，命令见 `09-operations.md`）；无泄漏检测（Windows ASan 无 LSan）；输入规模无上限（T-02） | `08-security-privacy.md` §2；ADR-0055 §6、ADR-0105 §7.2 |
 | 文件大小 / 行长无硬上限 | 压力基线只给数字不给上限；设上限会改配置项与 CLI 契约（红区） | `08-security-privacy.md` §2.1 |
-| `tatum-dbg` 终端覆盖 | Windows Terminal 与老 conhost 主路径已回执；Linux xterm 未跑，老 conhost 第二终端同序列未回执 | `09-operations.md` §3；ADR-0108/0109 |
+| `tatum-dbg` 终端覆盖 | Windows Terminal、老 conhost 主路径与 Linux 真终端主路径已回执（2026-12-05 用户回执「显示正常」：着色、行编辑、中文删除、粘贴排队、历史、退出恢复 6 项正常；终端名/版本未提供）；老 conhost 第二终端同序列与 TC-143 清单 4/9/10/11–13 仍未逐项回执 | `09-operations.md` §3；ADR-0108/0109 |
 | NASM 方言未支持项 | 均按 ADR-0074 §4.2 逐条登记：`-O0`/`-O1`（`CL022`）、窄字段 `wrt`（`AS256`）、64 位 `[es:…]`（`AS056`）与 10 条审计候选；`%pragma`、`wrt` 一族、ELF bind/visibility、Mach-O `private_extern`、`struc`、`vcmpeq_oq*` 的 k 目标形式已完成（TC-109/126/128/129/130/254） | ADR-0074 §4.2 |
 | 反汇编 4 条表达力边界 | 全部是 `rip-rel`；EVEX 128/256 的强制形式与 cpu 门控二义已由 `{evex}` 输出消除（ADR-0195） | `design-disassembler.md` §8/§8.1 |
 | 反汇编吞吐（判据已立） | NFR-08 已由 ADR-0066 立起，TC-098 已落地；四档现为 11.3 / 21.4 / 8.5 / 123.1 MB/s（改前 4.4 / 6.6 / 3.1 / 12.4）。判据只给口径、不设数值门槛；再往上须先说清「输出量本身就是成本」并立新需求 | `03-requirements.md` NFR-08；ADR-0066；`design-disassembler.md` §8.8；`plan/roadmap.md` |
-| 测试环境依赖 | **Linux（Ubuntu 26.04.1 / GCC 15.2.0，2026-12-05 实测）**：Debug/Release 全量构建零错误，CTest 各 **287/287**；其中 9 项按既有 SKIP 77 跳过（6 项 NASM 对拍 + iced + 2 项 obj 结构对拍，本机无 NASM 与 iced-x86），`lexer_dfa_diff` / `unit_python` / `insn_tables_gen` 全 Passed。**Windows**：Node 已装 v22.23.4，`lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` 三项最近全 **Passed**（SKIP 77 仅是无 Node 时的兜底，本机未触发）；`lexer_diff/corpus.json` 不含 `\r` 是 `diff_lexer_dfa.py` 的有意口径（LF 由 `.gitattributes` 强制、比较前归一化 CRLF），非缺口。唯一真人工项：**网站演示器**（`docs/web/` 有 cases/expected/fail_cases，但无自动 runner、不在 CTest） | 网站演示器：人工；其余已自动 |
+| 测试环境依赖 | **Linux（Ubuntu 26.04.1 / GCC 15.2.0，2026-12-05 实测）**：Debug/Release 全量构建零错误，CTest 各 **287/287**；9 项 NASM/iced 对拍曾因缺依赖 SKIP，补上 NASM 路径/源码与 iced-x86 后已全部 Passed；`lexer_dfa_diff` 因用户 PATH 无 Node 按 SKIP 77（带 Node 时 Passed），`unit_python` / `insn_tables_gen` 全 Passed。**Windows**：Node 已装 v22.23.4，`lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` 三项最近全 **Passed**（SKIP 77 仅是无 Node 时的兜底，本机未触发）；`lexer_diff/corpus.json` 不含 `\r` 是 `diff_lexer_dfa.py` 的有意口径（LF 由 `.gitattributes` 强制、比较前归一化 CRLF），非缺口。唯一真人工项：**网站演示器**（`docs/web/` 有 cases/expected/fail_cases，但无自动 runner、不在 CTest） | 网站演示器：人工；其余已自动 |
 | 文件卫生 | 2026-12-03 已补 12 个文本跟踪文件的末尾换行（`script.js` 尾部 4 空格一并剥掉）；3 个有意保留：`tests/fuzz/corpus/disasm-evex.bin`（二进制语料按字节契约）、`docs/adr/0159-amx.md` 与 `.ai/sessions/archive/2026-11/SESSION-20261121-02.md`（冻结历史，补换行会触发无意义升版）。其它克隆若仍是 CRLF，重新签出一次即可 | 已收口 |
 
 ## 关键数字（2026-12-03，数值均由命令实测）
@@ -125,7 +125,7 @@ mkdir -p temp
 tail -5 temp/ctest-debug.log
 ```
 
-构建目录统一是仓库根的 `build/`；构建前 `unset https_proxy http_proxy`，跑 Python 测试前 `unset PYTHONPATH`（`09-operations.md` §3）。
+构建目录统一是仓库根的 `build/`；构建前 `unset https_proxy http_proxy`，跑 Python 测试前 `unset PYTHONPATH`（`09-operations.md` §3）。AI 工具/非交互 shell 与登录终端的环境差异（PATH、Python 解释器、注入 shim）处理见 `09-operations.md` §1.4/§1.5；Linux 单配置生成器下 Release 用独立的 `build-release/` 树。
 
 ## 文档地图与维护规则
 

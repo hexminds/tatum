@@ -243,6 +243,8 @@ Ubuntu 26.04.1 / GCC 15.2.0 上按项目既定配置（`-std=c11`，
 - 偏离项：初版方案 3 次演变（feature macro 从 `_POSIX_C_SOURCE`
   改 `_XOPEN_SOURCE=700`；白名单两次扩容；trigraph 修复从字符串
   拼接改 `\?\?` 转义），均已在卡内先改方案再落地，且经用户授权。
-- 未解决：Linux xterm 真终端回执（需人工 + xterm 环境，不在本卡
-  范围）；Linux 上 9 项 NASM/iced 对拍 SKIP（缺依赖，Windows 侧
-  既有记录不变）；既有编译警告非本批新增。
+- 未解决：Linux 真终端的 TC-143 清单 4/9/10/11–13 与老 conhost 第二终端
+  同序列仍未逐项回执（2026-12-05 用户已回执主路径 6 项「显示正常」，
+  终端名/版本未提供，不在本卡范围）；Linux 上 9 项 NASM/iced 对拍曾因
+  缺依赖 SKIP，补上 NASM 路径/源码与 iced-x86 后已全部 Passed
+  （Windows 侧既有记录不变）；既有编译警告非本批新增。

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.376
+version: 0.379
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-05
@@ -7174,3 +7174,47 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **提交**：`fc077e3`（主提交，12 文件）与 `b5f991f`（补 pre-commit
   可执行位）；三提交均用 `~/.ssh/id_rsa` 本地 SSH 签名。交接见
   `.ai/sessions/SESSION-20261205-01.md`。
+
+## 2026-12-05：AI 工具/非交互 shell 环境差异写入运维文档（L0 文档措辞）
+
+- **背景**：TC-292 补测期间，AI 工具拉起的非交互 shell 不读 `~/.bashrc`
+  （首部 `case $- in *i*) ;; *) return;; esac` 守卫早退），宿主还在 PATH
+  前部注入自有 Node/Python/shim，导致 `nasm` 不可见、`python3` 版本与
+  登录终端不符、Python 测试被 shim 拦截；CTest 的解释器又由 CMakeCache
+  的 `Python3_EXECUTABLE` 绝对路径锁定，改 shell PATH 无效。用户指出
+  `.workbuddy/memory/` 里的本机设置别的 AI 不认识。
+- **落点**：写入 `AGENTS.md` §6 已指定的权威出处 `docs/09-operations.md`
+  §3「本机环境限制（实测）」，增 3 行「现象 / 根因 / 处理」；机器而异的
+  具体路径按 §3 约定不入库，只给 `env -i … bash -ic` 通用模板与
+  `-DPython3_EXECUTABLE` 重配方法。同步 `development-status.md` 构建提示。
+- **验证**：`check_docs.py`、`doc_version.py --check`、`git diff --check`
+  全过；未改代码、测试与生成物，按验证矩阵只需文档检查。
+- **提交**：未提交（本轮为用户问询驱动的文档补充，无提交授权）。
+
+## 2026-12-05：环境要求表按平台拆分（L0 文档措辞）
+
+- **背景**：用户指出 `09-operations.md` §1 顶部的「环境要求」表把
+  Windows / Linux / macOS 的编译器、Python 等混在一行，不便按平台阅读。
+- **落点**：删去混合表，改为一句指向；在 §1.1/§1.2/§1.3 各自开头建独立
+  要求表（操作系统、C 编译器、CMake、Python、iced-x86、NASM、Node.js），
+  原安装步骤保留为表后「配置步骤」。§1.4/§1.5 的跨平台处置不变。
+- **同步**：`development-status.md` 环境差异提示由 `§3` 改正为 `§1.4/§1.5`
+  （§3 只留工具链噪声）。版本 `09-operations.md` 0.41→0.42、
+  `development-status.md` 2.195→2.196、本文件 0.377→0.378。
+- **验证与提交**：门禁待收口；未提交（本轮无提交授权）。
+
+## 2026-12-05：Linux 真终端主路径回执落账（用户人工验证）
+
+- **用户回执**：在 console 中检查 `tatum-dbg` 后回执「显示正常」；经确认
+  范围为我给出的 6 项清单全部通过：边敲边着色、行编辑、中文 `Del`、
+  3 行粘贴排队（含空行与 `Ctrl-C` 丢弃剩余行）、`↑`/`↓` 历史、
+  `Ctrl-C`/退出后 shell 回显。终端名与版本未提供，不冒称 xterm。
+- **落账边界**：只把主路径 6 项记为通过；TC-143 清单 4/9/10/11–13
+  （折行重绘、`--color=never`、`--show-colors`、`tatum` 批处理 11–13）
+  与老 conhost 第二终端同序列仍未逐项回执，`auto` 降级 / `DB010`/`CL024`
+  分支也未实测，均不在本次回执范围内。
+- **同步**：`development-status.md` 终端覆盖行与测试环境依赖行更新
+  （9 项 NASM/iced 对拍已全部 Passed，不再写 SKIP）；TC-143 清单 15、
+  TC-153 粘贴回执、TC-142 人工验证、TC-292 未解决项一并回填。版本
+  STATUS 2.196→2.197、LOG 0.378→0.379。
+- **提交**：未提交（沿用本轮文档待批准状态）。
