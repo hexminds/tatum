@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.374
+version: 0.375
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-05
 source_of_truth: true
 ---
 
@@ -7142,3 +7142,33 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 81. **2026-12-04 内存安全台账订正（SESSION-20261204-02，纯文档）**：用户选「fuzz 增强」，核证发现两项都已落地——覆盖率引导（ADR-0105 / TC-145：libFuzzer 进程内 harness，2 万轮 465 exec/s、`cov 3452` / `ft 13280`、零崩溃）、结构化变异（TC-148 写入 `LLVMFuzzerCustomMutator`，按换行/空白切 token 保持结构，TC-149 实测接管且同 seed 确定）。status 第 64 行「缺结构化变异与覆盖率引导的进一步工作」是旧表述，`08-security-privacy.md` §2 结论栏早已写全。订正为「两项已落地」并把真实缺口写进向列：fuzz 与 ASan 不能同树生效（本机 LLVM 23 只有动态 ASan，与 libFuzzer 静态 CRT 混链在 libFuzzer 内部假崩，语料须回 ASan 树回放）、无泄漏检测（Windows ASan 无 LSan）、输入规模无上限（T-02）。status 2.191→2.192、编年 0.372→0.373。
 
 82. **2026-12-04 测试环境依赖台账订正（SESSION-20261204-03，纯文档）**：用户选「测试环境依赖收口」，逐项核证后 status 第 70 行的三种表述全部需要修正——Node 实为 v22.23.4 已安装，最近 Release CTest 里 `lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` 三项全 Passed（SKIP 77 只是无 Node 时的兜底逻辑，本机未触发）；`lexer_diff/corpus.json` 的 105 条语料不含 `\r` 是 `diff_lexer_dfa.py` 文件头明确写的有意口径（LF 由 `.gitattributes` 强制、比较前归一化 CRLF），非缺口；唯一真人工项是网站演示器（`docs/web/` 有完整 cases/expected/fail_cases，但无自动 runner、不在 CTest）。订正后去向列改为「网站演示器：人工；其余已自动」。status 2.192→2.193、编年 0.373→0.374。
+
+## 2026-12-05：Linux 平台测试补齐（TC-292 / BUG-052）
+
+- **修改内容**：在 Ubuntu 26.04.1 / GCC 15.2.0 上首次完成全量构建与
+  Debug/Release CTest 验证，并修复过程中暴露的 7 处被 MSVC 宽容
+  遮蔽的跨平台缺陷。依用户授权范围「构建 + 全量 CTest，更新台账
+  并提交」，先建 TC-292（L0，无 ADR）设计方案，经两次扩卡授权后
+  才落地源码改动；每处缺陷根因确认后即登记 BUG-052（append-only）。
+- **范围**：`CMakeLists.txt`（feature macro）、`src/preproc_macro.c`
+  （两处 `const char *const *` 转换）、`src/CMakeLists.txt`（非 MSVC
+  链 `m`）、`tests/unit/test_lang_asm.c`（补 `<unistd.h>`）、
+  `tests/unit/test_directives.c`（两处 `\?\?` 转义避免 C trigraph）、
+  `.gitignore`（`build-release/`）、TC-292 卡、BUG-052、三份台账
+  与交接记录。不改公共 API、CLI 契约、诊断、生成物或 Golden。
+- **新增测试**：无（全部为编译期/构建期缺陷，无法写运行时失败
+  测试；红阶段以构建失败与 CTest 失败为证据，均已留存）。
+- **执行的命令与结果**：
+  - Debug 构建：`cmake --build build --config Debug` rc=0，
+    0 error；Release 构建：`cmake --build build-release --config
+    Release` rc=0，0 error。
+  - Debug CTest：**287/287**（rc=0）；Release CTest：**287/287**
+    （rc=0）；9 项按既有 SKIP 77 跳过（本机无 NASM 与 iced-x86）。
+  - 单测：`test_lang_asm` 14397、`test_lang_disasm` 11115、
+    `test_directives` 1416 checks 全绿；`check_insn_tables.py`、
+    `check_docs.py`、`gen_test_docs.py --check`、
+    `doc_version.py --check`、`git diff --check` 全过。
+- **遗留问题**：Linux xterm 的 `tatum-dbg` 真终端回执仍未跑
+  （ADR-0108/0109、TC-143/153，需人工交互环境）；NASM/iced 对拍
+  在 Linux 上因依赖缺失跳过，Windows 侧既有全 Passed 记录不变。
+- **提交**：见本轮交接记录 `.ai/sessions/SESSION-20261205-01.md`。

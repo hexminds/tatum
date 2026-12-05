@@ -442,10 +442,13 @@ static void run_tests(void) {
 
     /* `%?`/`%??` 取「调用拼写 / 声明拼写」，`%*?`/`%*??` 同义（NASM 2.15.04
      * 起把 * 形态并入这两者）；i 变体下调用拼写随实参写法变，声明拼写不变。 */
+    /* `??)` 是 C trigraph（→ `]`），GCC 严格 C11 下会替换，MSVC 不会。
+     * `\?\?)` 用转义打断问号序列（翻译阶段 1 不触发 trigraph，值仍是 `??`），
+     * 保证两平台喂给预处理器的都是 `%??`。 */
     run_ok("%define nm(x) %str(%?)\n"
-           "%idefine Nm2(x) %str(%??)\n"
+           "%idefine Nm2(x) %str(%\?\?)\n"
            "%idefine Star(x) %str(%*?)\n"
-           "%idefine StarD(x) %str(%*??)\n"
+           "%idefine StarD(x) %str(%*\?\?)\n"
            "db nm(1), Nm2(2), star(3), STARD(4)\n",
            "db `nm`, `Nm2`, `star`, `StarD`\n");
 

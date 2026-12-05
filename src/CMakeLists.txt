@@ -63,6 +63,12 @@ target_include_directories(tatum_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${PROJECT_SOURCE_DIR}/include
 )
+# lang_wide_float.c 用 floor()（TC-281）；MSVC 把 math 并入 CRT，GCC/Clang
+# 下静态链接必须显式链 libm，否则 tatum / tatum-dbg 与单测都报符号未定义
+# （BUG-052 / TC-292）。Windows 侧不需要，也不应引入这个依赖。
+if(NOT MSVC)
+    target_link_libraries(tatum_core PUBLIC m)
+endif()
 
 # 覆盖率引导 fuzz（ADR-0105 D5）：核心库只插桩、不链 libFuzzer 运行时——运行时
 # 由 tests/fuzz 的 harness 提供。此树下 tatum / tatum-dbg 不构建：它们链同一个

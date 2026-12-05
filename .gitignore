@@ -1,6 +1,10 @@
 # 构建产物
 /build/
 
+# Linux/macOS 单配置生成器（Unix Makefiles）的 Release 树：与 build/ 的
+# Debug 树分开，Windows VS 多配置树不需要第二棵（TC-292）
+/build-release/
+
 # ASan 构建树（-DTATUM_SANITIZE=address，ADR-0055；与 build/ 不共用）
 /build-asan/
 

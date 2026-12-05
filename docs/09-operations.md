@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.38
+version: 0.39
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-05
 source_of_truth: true
 ---
 
@@ -29,7 +29,15 @@ source_of_truth: true
 ```sh
 cmake -S . -B build -G "Visual Studio 18 2026"   # Windows
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug     # Linux / macOS
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release  # Linux / macOS 的 Release（见下）
 ```
+
+**Linux/macOS 的 Release 树**：默认生成器是 Unix Makefiles（单配置），
+`--config Release` 对它无效——必须另配一棵 `build-release/`，这与 Windows
+VS 多配置单树不同，已在 `.gitignore` 登记。构建后相应命令是
+`cmake --build build-release --config Release` 与
+`ctest --test-dir build-release -C Release`。两配置都已在 Ubuntu 26.04.1 /
+GCC 15.2.0 上实测全绿（TC-292，2026-12-05）。
 
 构建目录**只有仓库根的 `build/`**（`.gitignore` 已忽略），Debug 与 Release 共用这一棵树：Windows 的 VS 生成器是多配置树，两种配置的产物分别落在 `build/bin/<Config>/` 与 `build/tests/unit/<Config>/`，所以 `ctest` 必须带 `-C <Config>`。**例外是三棵验证树**：`build-asan/`（ASan，ADR-0055）、`build-clang/` 与 `build-ubsan/`（clang-cl 基线与 UBSan，ADR-0067）——插桩或换编译器都会改变代码生成，不能与 `build/` 共用缓存，见下面的专项段落。2026-11-20 之前曾按配置分树（`temp/build-v2`、`temp/build-rel`），那两棵只作历史留档、不再更新；跑测试时以 `build/` 为准（`tests/unit_tests.py` 的自动查找也把 `build/` 排在最前，并最终取「最近链接」的那个二进制）。
 
@@ -186,6 +194,17 @@ cmake --build build-ubsan-report --target ubsan_probe
 ## 3. 本机环境限制（实测）
 
 以下问题不是项目缺陷，但会让验证结果失真。除**代理一条**（机器而异，只给排查方法与原理，具体端口/协议不得写进仓库——那是开发者本机配置）外，其余条目照抄「处理」列即可。
+
+**Linux / GCC 严格 C11 构建**（TC-292 / BUG-052，2026-12-05 在 Ubuntu
+26.04.1 + GCC 15.2.0 实测）：GCC 14+ 把 `-Wimplicit-function-declaration`
+与 `-Wincompatible-pointer-types` 升级为 error，暴露 7 处被 MSVC 宽容
+遮蔽的缺陷，已全部修复：feature test macro 用 `_XOPEN_SOURCE=700`
+（推导出 `fileno` 与 `realpath` 声明）、`src_init_lines()` 两处调用加
+`const char *const *` 显式转换、`tatum_core` 在非 MSVC 平台链 `m`、
+`test_lang_asm.c` 补 `<unistd.h>`、两处 `??)` 写成 `\?\?)` 避免 C
+trigraph（GCC 严格 C11 把 `??)` 替换为 `]`，MSVC 不实现 trigraph）。
+Windows 侧零变化。这 7 处都属于「同一份源码跨平台」问题，不是语言
+行为变更。
 
 | 现象 | 根因 | 处理 |
 | --- | --- | --- |

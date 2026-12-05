@@ -25,6 +25,7 @@
 #define TATUM_TEST_RMDIR(d) _rmdir(d)
 #else
 #include <sys/stat.h>
+#include <unistd.h>  /* rmdir：严格 C11 下不由 sys/stat.h 声明 */
 #define TATUM_TEST_MKDIR(d) mkdir(d, 0700)
 #define TATUM_TEST_RMDIR(d) rmdir(d)
 #endif

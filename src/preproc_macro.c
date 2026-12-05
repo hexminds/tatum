@@ -1173,7 +1173,8 @@ void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     pp->trace = &tf;
     size_t base = pp->n_cond;
     Src body;
-    src_init_lines(&body, mf.body.v, NULL, mf.body.n, line, file);
+    src_init_lines(&body, (const char *const *)mf.body.v, NULL, mf.body.n,
+                   line, file);
     /* 定义处行号只给 __?LINE?__；诊断/行标记仍沿用调用点行号。 */
     body.def_line_nums = m->line_nos;
     exec_source(pp, &body, true, depth + 1);
@@ -1478,7 +1479,8 @@ void handle_rep(PP *pp, Src *src, const char *file, int line,
     for (int64_t i = 0; i < count && !rf.exit && !macro_exiting(pp); i++) {
         tf.iteration = (int)i + 1;
         Src bs;
-        src_init_lines(&bs, body.v, body.ln, body.n, line, file);
+        src_init_lines(&bs, (const char *const *)body.v, body.ln, body.n,
+                       line, file);
         exec_source(pp, &bs, in_macro_body, depth + 1);
         src_destroy(&bs);
     }

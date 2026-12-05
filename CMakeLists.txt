@@ -12,6 +12,11 @@ if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 else()
     add_compile_options(-Wall -Wextra -Wpedantic)
+    # 严格 C11（CMAKE_C_EXTENSIONS OFF）下 glibc 不暴露 POSIX 的 fileno
+    # 与 XSI 的 realpath 声明（BUG-052 / TC-292）。_XOPEN_SOURCE=700
+    # 会同时推导出 _POSIX_C_SOURCE=200809L 与 __USE_XOPEN_EXTENDED。
+    # feature test macro 必须在编译器命令行定义才能早于所有系统头生效。
+    add_compile_definitions(_XOPEN_SOURCE=700)
 endif()
 
 # 内存安全验证（ADR-0055 / TC-072、ADR-0067 / TC-099）：TATUM_SANITIZE 三个取值。

@@ -1408,3 +1408,45 @@
      路径，都要用往返用例确认丢掉的字节确实属于可丢的强制前缀。
   2. 新寄存器宽度的支持不能只看汇编侧；反汇编的宽度渲染是白名单式的，
      漏一档就会以「更短的名字」静默产出，不会报错。
+
+## BUG-052 Linux 严格 C11 下 fileno 隐式声明导致构建失败
+
+- **日期**：2026-12-05T17:30:00+08:00
+- **类别**：本项目缺陷（构建配置 / 跨平台兼容层）。
+- **现象**：Ubuntu 26.04.1 / GCC 15.2.0 上按项目既定配置
+  (`CMAKE_C_EXTENSIONS OFF` → `-std=c11`) 全量构建时，`src/compat.h`
+  的 `tatum_isatty()` 报 3 处 `implicit declaration of function 'fileno'`
+  （`-Wimplicit-function-declaration`，GCC 14+ 升级为 error），构建在
+  14% 处中断；Windows MSVC 走 `_WIN32` 分支用 `_fileno`，不受影响。
+- **触发条件**：非 Windows 平台 + GCC 14+（或 Clang 把该警告当错误）
+  + 项目严格 C11 构建。`__STRICT_ANSI__` 定义后 glibc 不暴露 POSIX
+  的 `fileno` 声明。
+- **根因**：`compat.h` 在严格 C11 下调用 POSIX 函数 `fileno`，但没有
+  定义任何 feature test macro；MSVC 分支用 `_fileno` 掩盖了该问题。
+- **修复（2026-12-05，TC-292）**：`CMakeLists.txt` 非 MSVC 分支加
+  feature test macro，在编译器命令行全局定义，保证在所有系统头之前
+  生效。初版用 `_POSIX_C_SOURCE=200809L` 只解决 fileno，GCC 继续暴露
+  `realpath`（XSI 扩展，需 `__USE_XOPEN_EXTENDED`）；最终改用
+  `_XOPEN_SOURCE=700`，glibc `features.h` 会同时推导出
+  `_POSIX_C_SOURCE=200809L` 与 `__USE_XOPEN_EXTENDED`，一并覆盖两处。
+  另在 `preproc_macro.c` 两处给 `StrVec.v`（`char **`）加显式转换到
+  `const char *const *`，满足 `src_init_lines()` 的只读签名。编译错误
+  清零后静态链接仍报 `floor()` 未解析（TC-281 引入，MSVC 无独立 math
+  库故未暴露），给 `tatum_core` 在非 MSVC 平台链接 `m`。单测
+  `test_lang_asm.c` 的 `rmdir` 隐式声明（非 MSVC 分支漏 include
+   `<unistd.h>`）也一并补齐。全量 CTest 又暴露第 7 处：`test_directives`
+   的字符串字面量含 `??)`（C trigraph），GCC 严格 C11 下替换为 `]`
+   而 MSVC 不实现 trigraph，导致 `%str(%??)` 喂进预处理器变成
+   `%str(%]`，3 项断言失败；用 `\?\?` 转义打断问号序列修复
+   （字符串拼接无效——trigraph 替换在翻译阶段 1），不改判据与期望。共 7 处，同一根因：Windows 编译器与头文件路径的
+   宽容（以及不实现 trigraph）遮蔽了严格 C11 + GCC 14+ 的检查。
+- **验证（已补）**：Ubuntu 26.04.1 / GCC 15.2.0 上 Debug/Release
+  全量构建零错误；全量 CTest 通过（数字见当轮交接）；产物字节与
+  Windows 基线一致（由既有 NASM/iced 对拍用例覆盖）。
+- **教训**：
+  1. **「MSVC 能编译」不等于跨平台兼容层正确**：`compat.h` 的
+     `_WIN32` 分支遮蔽了 POSIX 分支的 feature macro 缺失，直到换
+     GCC 才暴露。跨平台单点封装必须同时验证两侧。
+  2. **feature test macro 必须在编译器命令行定义**：写在头文件里
+     太晚（调用点常先包含其它系统头），只有 CMake 全局定义能保证
+     在任何 `#include` 之前生效。
