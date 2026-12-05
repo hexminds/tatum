@@ -1,10 +1,10 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-05
 source_of_truth: false
 ---
 
@@ -134,6 +134,12 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 | 缺陷记录 | [`.ai/bug-log.md`](.ai/bug-log.md)（本仓代码）/ [`docs/external-tools/nasm-bugs.md`](docs/external-tools/nasm-bugs.md)（NASM 等外部工具） |
 
 运行数字（用例数、形式数、检查项数）只在 [`development-status.md`](docs/development-status.md) 维护，必须由命令实测，不得凭记忆填写。
+
+> **工具私有记忆不作为事实源**：`.workbuddy/` 是 WorkBuddy 本机私有上下文，
+> 其它 AI 不保证可见，也不参与本契约。需要跨 AI 复用的事实必须落在上表所列
+> `docs/` 或 `.ai/` 位置；已落账的 WorkBuddy 笔记属派生副本，不作权威。
+> Claude Code 的会话记录在本机 `~/.claude/projects/<转义仓库路径>/`，需要恢复时
+> 在仓库目录运行 `claude --resume`；仓库内不再维护会话索引。
 
 ## 7. 术语红线
 
