@@ -7,7 +7,8 @@
   "scripts": {
     "docs:dev": "node scripts/prepare-docs.mjs && vitepress dev",
     "docs:build": "node scripts/prepare-docs.mjs && vitepress build",
-    "docs:preview": "vitepress preview"
+    "docs:preview": "vitepress preview",
+    "demo:smoke": "node scripts/demo-smoke.mjs"
   },
   "devDependencies": {
     "vitepress": "^1.6.4"

@@ -1,10 +1,10 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.36
+version: 0.37
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-05
 source_of_truth: true
 ---
 
@@ -224,6 +224,8 @@ tests/
 `lexer_dfa_gen`（[check_lexer_dfa.py](../tests/check_lexer_dfa.py)）校验词法 DFA 数据源的一致性：在临时目录用 `tools/lexer-dfa.json` 重新生成，必须与已提交的 `docs/web/js/lexer-dfa.js`、`tests/lexer_diff/corpus.json`、`docs/img/lexer-dfa.svg` 及 `docs/syntax-v0.1.md` §2.5 的 AUTOGEN 区域逐字节一致；未知字符类、缺少见证、孤立状态等非法数据必须被干净拒绝。
 
 `lexer_dfa_diff`（[diff_lexer_dfa.py](../tests/lexer_diff/diff_lexer_dfa.py)）是**语料差分测试**：对语料中每条见证输入（覆盖 DFA 全部转移边与错误路径），真 `tatum --frontend=lang --dump-tokens` 的输出必须与 `lexer-dfa.js` 的 δ 解释器输出逐字节一致（含记号行列与诊断文案），保证规范文档、网站演示器与 C 实现三方同步。依赖 Node 运行 JS 侧；未找到 Node 时以 77 退出按跳过处理。
+
+网页演示器另有**无头冒烟**（[demo-smoke.mjs](../website/scripts/demo-smoke.mjs)），用本机 Chrome/Edge 的 CDP 打开 `docs/web/index.html`，读取页面自带示例并逐一驱动步进按钮，断言 UI 记号流、诊断与步数同该页 `TATUM_LEXER_DFA.simulate()` 一致，同时验证状态图节点/边已渲染、每个示例留截图到 `.screenshots/demo-smoke/`。运行 `npm --prefix website run demo:smoke`；需要 Node 22+（用内建 `fetch`/`WebSocket`，不引入 playwright/puppeteer），可用 `TATUM_DEMO_BROWSER` 指定浏览器路径。该项是人工视觉检查的自动化补充，不进 CTest、不替代 `lexer_dfa_diff` 的 C/JS 逐字节判据。
 
 `fuzz_smoke`（[fuzz_smoke.py](../tests/fuzz/fuzz_smoke.py)）是**变异 fuzz 冒烟**（ADR-0055 / TC-072、TC-085）。每轮先掷**出口**，两条都要打到：
 
