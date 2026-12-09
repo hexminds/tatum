@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.382
+version: 0.383
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
@@ -7262,3 +7262,26 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `check_doc_cpu_names`、`doc_version --check`、`git diff --check` 全过；
   启动预算 8,568 / 20,000 token。纯文档轮，未重跑构建与 CTest。
 - **提交**：本轮改动尚未提交（待用户确认）。
+
+## 2026-12-10T07:45:27+08:00 TC-293 修正 Key Locker 范围陈述并登记方括号伪指令
+
+- **背景**：对比 NASM 缺口时发现两处文档与实现不一致：① Key Locker
+  宽形式早在 TC-216 / ADR-0158 实现，但 charter §3、ADR-0202 D2 与
+  design-insn-tables 的 TC-277 记录仍写「不提供编码」；② NASM 的
+  方括号伪指令（`[bits]`/`[org]`/`[section]`/`[default]` 等）全部被
+  tatum 报 `AS165`，但未在 ADR-0074 §4.2 登记。
+- **Key Locker**：新增 ADR-0207（Accepted，用户 2026-12-10 选择
+  「修正文档不一致」），把宽形式移出非目标清单；ADR-0202 D2 行与
+  复审触发 ② 加勘误注记。实现、能力键与型号预设不动。
+- **方括号伪指令**：ADR-0074 §4.2 新增一行登记（NASM 接受、tatum
+  `AS165`）；语法矩阵加 `bracket-bits`/`bracket-org`/
+  `bracket-section`/`bracket-default` 四条 `gap:AS165` 标签。
+  `[error]` 本身是 NASM 的用户错误触发伪指令（实测 `rc=1`），不列入。
+- **验证**：矩阵 2166 条（NASM 通过 2067、逐字节相同 2015、
+  与 EXPECT 不符 0）；`aesencwide128kl [rax]` + `aesdecwide256kl [rbx]`
+  两侧字节均为 `F3 0F 38 D8 00 F3 0F 38 D8 1B`。
+- **同步**：charter 0.8→0.9、design-insn-tables 0.126→0.127、
+  ADR-0074 0.21→0.22、ADR-0202 0.1→0.2、ADR README 1.135→1.136、
+  status 2.198→2.199、本文件 0.382→0.383；`docs/test-cases.md`
+  由生成器重写。
+- **提交**：本轮改动尚未提交（未获授权）。

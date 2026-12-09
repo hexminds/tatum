@@ -1,17 +1,17 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.21
+version: 0.22
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
 # ADR-0074 引入 `--syntax=nasm`：在预处理器之上提供 NASM 兼容语法
 
 - **状态**：Accepted（funnyddq 2026-11-23T01:26+08:00 选定「逐字节相同」+「`--syntax=nasm`」+「词法 + 基础伪指令先行」。新增语言方言，按 `process/change-control.md` §5 属 L2；默认方言不变，既有用例零迁移）
-- **日期**：2026-11-23（v0.3：TC-109 收口 `struc` 一族，语料 71/71；v0.4：TC-118 由 ADR-0082 接管 `-f bin` 多节对齐；v0.5：TC-119 由 ADR-0083 接管 `default rel|abs`；v0.14：TC-128 补齐 `wrt ..gotoff/..got/..plt/..sym`，见 ADR-0092；v0.15：TC-129 补齐 ELF bind/visibility 与 Mach-O `private_extern`，见 ADR-0093；v0.20：TC-252 补登 P20 审计的 10 条候选，见 §4.2）
+- **日期**：2026-11-23（v0.3：TC-109 收口 `struc` 一族，语料 71/71；v0.4：TC-118 由 ADR-0082 接管 `-f bin` 多节对齐；v0.5：TC-119 由 ADR-0083 接管 `default rel|abs`；v0.14：TC-128 补齐 `wrt ..gotoff/..got/..plt/..sym`，见 ADR-0092；v0.15：TC-129 补齐 ELF bind/visibility 与 Mach-O `private_extern`，见 ADR-0093；v0.20：TC-252 补登 P20 审计的 10 条候选，见 §4.2；v0.22：TC-293 补登方括号伪指令，见 §4.2）
 - **影响范围**：`include/tatum/tatum.h`（`syntax` 字段）、`src/cli.c`（`--syntax`）、`src/lang_lexer.c`（NASM 词法）、`src/lang_asm.c`（`equ`、`section` 属性、裸内存默认宽度、`align` 填充、`struc` 一族、内存表达式的 NASM 口径）、`src/lang_run.c`（选项透传）、`tests/`
 - **相关**：ADR-0070/0072（前端与流水线）、ADR-0069（引号与转义）、ADR-0068（收窄点与 critical）、ADR-0073（`times`/`$$`，NASM 写法的基础）
 
@@ -133,7 +133,7 @@ Tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 
 ### 4.2 明确未做（逐条登记，不得静默缺失）
 
-以下各项在 nasm 方言下**按 NASM 语义报错**（或照编但与 NASM 有字节差，单独标出），不假装支持。状态以 2026-11-24（TC-127 收口）实测为准；2026-12-02 由 TC-252 补登 P20 审计的 10 条候选（末五行）。
+以下各项在 nasm 方言下**按 NASM 语义报错**（或照编但与 NASM 有字节差，单独标出），不假装支持。状态以 2026-11-24（TC-127 收口）实测为准；2026-12-02 由 TC-252 补登 P20 审计的 10 条候选；2026-12-10 由 TC-293 补登方括号伪指令。
 
 | 项 | NASM 行为 | 当前 Tatum | 后续 |
 | --- | --- | --- | --- |
@@ -157,6 +157,10 @@ Tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | `jmpe` | 接受，编成 `66 0F 00 F0`（IA64 指令） | `AS121` | 超范围：x86 目标不含 IA64（TC-252） |
 | `lea eax, 1` | 把立即数当地址表达式，编成 `8D 04 25 01 00 00 00` | `AS103`（要求内存操作数） | 有意偏离：`lea` 的源操作数按语法必须是内存（TC-252） |
 | `movabs eax, 1` | 当 `mov` 别名，编成 `B8 01 00 00 00` | `AS105`（只收 `r64,imm64`） | 有意偏离：`movabs` 只保留 Intel 的 64 位形式（TC-252） |
+| 方括号伪指令 `[bits]`/`[org]`/`[section]`/`[global]`/`[extern]`/`[cpu]`/`[default]`/`[absolute]`/`[map]`/`[list]`/`[warning]` | 接受（NASM 的旧式伪指令写法，与不带方括号的写法等价） | `AS165`（`expected label, directive or instruction, got '['`） | 未实现（TC-293 登记；矩阵 `bracket-*` 4 条 `gap` 锁定） |
+
+`[error]` 是 NASM 的用户错误触发伪指令，本身就会让汇编失败（NASM 3.02
+实测 `rc=1`），因此不列入本表；它不属于「NASM 接受而 tatum 拒绝」的缺口。
 
 已从本表移出（本版完成）：`struc`/`endstruc`/`istruc`/`at`/`iend`（TC-109，D8，实现口径与偏离见 §4.4）、`default rel|abs`（TC-119，ADR-0083）、`[es:di]` 括号内段超越（TC-120，ADR-0084；64 位 `es:` 等前缀的拒绝仍在上表单列）、`incbin`（TC-121，ADR-0085；支持 1–3 参数，`-M` 依赖不含被嵌文件）、`-f bin` 无类型 `global`/`extern`（TC-122，ADR-0086；带类型在声明处即报 `AS253`）、`db`/`dw` 浮点（TC-123/TC-124，ADR-0087/0088；舍入为 round-half-even，上界中点 clamp 到 maxfinite，中点值与 NASM 逐字节相同）、`wrt ..gotpc`（TC-126，ADR-0090；非 PC 相对字段与 PC 相对 `GOTPCREL` 分别落地，窄字段偏离与同族修饰仍在表内单列）、`wrt ..gotoff`/`..got`/`..plt`/`..sym`（TC-128，ADR-0092；类型/符号/加数按 NASM 实测对齐，`..plt` 统一要求 PC 相对 32 位与 extern/`global`，ELF32 的局部/常量偏移形式登记 gap）、`-O` 择优级别（TC-127，ADR-0091；≥2 接受且不改变产物，`-O0`/`-O1` 按上表单列拒收）、`%pragma` 的格式设施（TC-130，ADR-0094；macho 的 `subsections_via_symbols` 落 `MH_SUBSECTIONS_VIA_SYMBOLS` 并关闭跳转短形择优，其余命名空间维持 ADR-0078 D5 的口径）、`vcmpeq_oq*` 的 k 目标形式（TC-254，ADR-0191；`eq_oq` 只接受掩码目的，VEX 形式继续 `AS121`）。
 
@@ -192,7 +196,7 @@ Tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 
 | 脚本 | 用例数 | 判据 | 登记机制 |
 | --- | --- | --- | --- |
-| `tests/compare_nasm/nasm_syntax_matrix.py` | 67 条写法 | `-f bin` 产物逐字节相同 | `EXPECT` 表的 `gap:` / `diff:` 标签 |
+| `tests/compare_nasm/nasm_syntax_matrix.py` | 2166 条写法 | `-f bin` 产物逐字节相同 | `EXPECT` 表的 `gap:` / `diff:` 标签 |
 | `tools/corpus/nasm_syntax_corpus.py` | 语料 71 个 eligible | `-f elf32/elf64` 的 `SHF_ALLOC PROGBITS` 节字节相同 | `KNOWN_GAP`（路径 → 原因） |
 
 两者都刻意做成**防漂移**：缺口补上而登记没改就判失败。`diff:` 这个标签是 TC-109 新加的——它表示「两侧都过但字节不同」，比 `gap:` 更危险，因为它在用户侧静默发生而不是拒收；此前这种偏差无处登记，只能混进 `same` 里假装通过。

@@ -1,10 +1,10 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.126
+version: 0.127
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
@@ -2222,8 +2222,9 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   有意放宽（NASM 标 `NOLONG`）。
 - 非目标：MPX、RTM/HLE、Cyrix EMMI/SMM、VIA PadLock、287/LOADALL、
   AMD LWP、Intel FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/
-  WRMSRNS、TXT `getsec`、SMM `rsm`、`pcommit`、Key Locker 宽形式、
-  `udb/udw`。维持 `AS121`，写入 `01-charter.md` §3。
+  WRMSRNS、TXT `getsec`、SMM `rsm`、`pcommit`、`udb/udw`。维持
+  `AS121`，写入 `01-charter.md` §3。Key Locker 宽形式已由 TC-216 /
+  ADR-0158 实现，ADR-0207 将其移出本清单。
 - 能力键新增 `invpcid`、`serialize`、`wbnoinvd`、`svm`、`sgx`、
   `sev`（父 `svm`）、`clzero`、`monitorx`、`rdpru`，106→**115**。
 - 验证：生成表 1838→**1859** 助记符 / 4107→**4129** 形式；保留表

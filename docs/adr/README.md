@@ -1,10 +1,10 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.135
+version: 1.136
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-10
 source_of_truth: false
 ---
 
@@ -250,11 +250,12 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0199](0199-wide-float-initializers.md) | `dt/do` 的 80/128 位浮点初值（TC-281，**补 ADR-0198 D5 缺口**）：新增 `src/lang_wide_float.c`，用 uint32 limb 任意精度整数把十进制/十六进制字面量精确转成 80 位（显式整数位）与 128 位（隐式整数位）位模式，round-half-even + sticky，溢出写 Inf、下溢写 0/次正规，`-0.0` 保留符号；不经过 `strtod`/`long double`（Windows 精度 53 位会违 INV-08）；`dy/dz` 仍报 `AS276`，解析失败沿用 `AS254` | Accepted | `src/lang_wide_float.c` / `src/lang_asm_data.c` / `src/lang_asm_internal.h` / `src/CMakeLists.txt` / `src/diag_codes.def` / `tests/` / `docs/` |
 | [ADR-0200](0200-avx512-general-family.md) | AVX-512 通用族补口（TC-275，**2026-12-03 用户选择「确认，全部 119 条」**）：55 个助记符 / 89 行真编码（`vpcmp*`、`vptestm/n*`、`vperm*`、`vblendm*`、`vpabsq`、`vpmin/max q`、`vshuff32x4/64x2`、`vbroadcast*`、`vpshufbitqmb`、`vcvtudq2ps`、`vcvtusi2sd/ss`、`vpandnd`），广播元组按内存字节数取 `T8/T16/T32`；64 个 `vpcmp<谓词><类型>` 别名用新解析器映射到基础行 + 固定 imm8，且**必须排在数据表查找之后**以免遮蔽既有 `vpcmpeq*`/`vpcmpgt*`；普查归入 `vpcmp*` 的 4 条 VEX SSE4.2 一并收口；不改 `cpus.dat`、类型词或生成器契约 | Accepted | `tools/insns.dat` / `tools/xref_access.dat` / `src/lang_asm_names.c` / `src/lang_asm_encode.c` / `tests/` / `docs/` |
 | [ADR-0201](0201-fp16-4fmaps-amx-jmpabs.md) | FP16 复数/4FMAPS/4VNNIW/AMX 转置与 APX JMPABS（TC-276，**2026-12-03 用户选择「确认开工」**）：23 助记符 / 26 行，FP16 复数加法与 `vendscaleph/sh`、`v4fmaddps/ss`、`v4fnmaddps/ss`、`vp4dpwssd/s`、AMX 10 条、`jmpabs`；新增第十三种编码种类 `kind=13`（`REX2.A1+io` → `D5 00 A1 imm64`），反汇编桶分类 5→6；新增 `avx5124fmaps`/`avx5124vnniw` 两键；4FMAPS/4VNNIW 元组 `T16`，FP16 复数打包形式带 `ER` | Accepted | `tools/insns.dat` / `tools/cpus.dat` / `tools/xref_access.dat` / `tools/gen_insn_tables.py` / `src/lang_asm_encode.c` / `src/lang_disasm*.c` / `tests/` / `docs/` |
-| [ADR-0202](0202-system-vendor-scope.md) | 系统/虚拟化/厂商扩展的支持范围（TC-277，**2026-12-03 用户选择「按卡内建议开工」**）：支持 21 助记符 / 22 行（`serialize`、`invpcid`、`wbnoinvd`、AMD SVM 九条、SGX 三条、SEV 两条、`clzero/rdpru/mwaitx/monitorx`），全部复用 `FIXED`/`SSE` 规格；非目标 MPX、RTM/HLE、Cyrix、PadLock、287/LOADALL、AMD LWP、Intel 新系统扩展、Key Locker 宽形式与 `udb/udw`，维持 `AS121`；新增 9 个能力键（106→115） | Accepted | `tools/insns.dat` / `tools/cpus.dat` / `tools/xref_access.dat` / `tests/` / `docs/01-charter.md` §3 / `docs/syntax-v0.1.md` §9 |
+| [ADR-0202](0202-system-vendor-scope.md) | 系统/虚拟化/厂商扩展的支持范围（TC-277，**2026-12-03 用户选择「按卡内建议开工」**）：支持 21 助记符 / 22 行（`serialize`、`invpcid`、`wbnoinvd`、AMD SVM 九条、SGX 三条、SEV 两条、`clzero/rdpru/mwaitx/monitorx`），全部复用 `FIXED`/`SSE` 规格；非目标 MPX、RTM/HLE、Cyrix、PadLock、287/LOADALL、AMD LWP、Intel 新系统扩展、Key Locker 宽形式与 `udb/udw`，维持 `AS121`；新增 9 个能力键（106→115）；Key Locker 宽形式由 ADR-0207 勘误为已实现（TC-216 / ADR-0158） | Accepted | `tools/insns.dat` / `tools/cpus.dat` / `tools/xref_access.dat` / `tests/` / `docs/01-charter.md` §3 / `docs/syntax-v0.1.md` §9 |
 | [ADR-0203](0203-external-tool-bug-log-location.md) | 外部工具缺陷台账移入 `docs/external-tools/nasm-bugs.md`（TC-289，**2026-12-03 用户选定目录结构**）：新建 `docs/external-tools/`，NASM 台账加 frontmatter 转为受控文档，旧 `.ai/nasm-bugs.md` 直接删除并全量改引用；编号、格式与 append-only 规则不变；`check_docs` 的 `BUG-NNN` 定义源改读新路径 | Accepted | `docs/external-tools/nasm-bugs.md` / `AGENTS.md` / `docs/00-index.md` / `docs/process/` / `docs/reference/sources.md` / `docs/testing.md` / `docs/design-insn-tables.md` / `.ai/bug-log.md` / `tests/check_docs.py` |
 | [ADR-0204](0204-form-audit-remaining-scope.md) | 形式级审计剩余 reject 的口径修正（TC-290，**2026-12-03 用户选定「按 §4.2 补 7 条」**）：AMX 21 条 32 位 `AS234` 与 `pop cs` 维持 NASM 宽松/超范围，真实缺口收为 7 条；审计 §11 改为「86 宽松 + 24 非目标 + 7 后续卡」，消除与 §4.2 的内部冲突 | Accepted | `docs/comparison/insn-form-gap-audit-2026-12.md` / `docs/adr/` |
 | [ADR-0205](0205-vex-map7-msr-immediate.md) | VEX MAP7 与 MSR imm32 编码支持（TC-290，**2026-12-03 用户选定补 7 条**）：生成器与反汇编接受 VEX MAP7，`+id` 从 XOP 放开到 VEX MAP7；新增 `imm_lead` 表达 `uwrmsr imm32,r64` 的前置立即数，新增 `ASMONLY` 让 APX ND 别名不进反汇编索引；能力键不变 | Accepted | `tools/gen_insn_tables.py` / `src/lang_asm_encode.c` / `src/lang_disasm*.c` / `tests/` / `docs/` |
 | [ADR-0206](0206-explicit-implicit-operands.md) | 显式写出隐式操作数的 24 条形式（TC-291，**2026-12-03 用户选定补 24 条非目标**）：blendv 族第三操作数 `xmm0` 与 mwait 族的 `eax/ecx/edx` 按 `K_FIXREG` 只匹配不编码，显式/隐式字节相同；新增 `xmm0`/`ecx`/`edx` 类型词、FIXED 放行多操作数、`ASMONLY` 保持反汇编 Golden；能力键不变 | Accepted | `tools/gen_insn_tables.py` / `src/lang_asm_encode.c` / `src/lang_disasm_render.c` / `tools/insns.dat` / `tests/` |
+| [ADR-0207](0207-key-locker-wide-scope.md) | 勘误 Key Locker 宽形式的范围陈述（TC-293，**2026-12-10 用户选择「修正文档不一致」**）：ADR-0202 D2 的前提已被 ADR-0158 / TC-216 满足，四条宽形式与 `widekl` 键均已实现；从 charter §3 与 design-insn-tables 非目标清单移除，并给 ADR-0202 加勘误注记；不改代码、数据与诊断 | Accepted | `docs/01-charter.md` §3 / `docs/adr/0202-system-vendor-scope.md` / `docs/design-insn-tables.md` / `docs/adr/README.md` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

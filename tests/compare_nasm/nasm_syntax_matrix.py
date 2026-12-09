@@ -2508,6 +2508,11 @@ CASES = [
     ('tc277-gap-lwp', 'bits 64\nlwpins eax, [rbx], 1\n'),
     ('tc277-gap-fred', 'bits 64\nerets\n'),
     ('tc277-gap-getsec', 'bits 64\ngetsec\n'),
+    # ---- TC-293：NASM 方括号伪指令未实现（ADR-0074 §4.2）----
+    ('bracket-bits', '[bits 64]\n'),
+    ('bracket-org', '[org 0x100]\ndb 1\n'),
+    ('bracket-section', '[section .text]\ndb 1\n'),
+    ('bracket-default', '[default rel]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -2527,6 +2532,11 @@ EXPECT = {
     'tc277-gap-lwp': 'gap:TC-277 非目标（AMD LWP）',
     'tc277-gap-fred': 'gap:TC-277 非目标（Intel FRED）',
     'tc277-gap-getsec': 'gap:TC-277 非目标（Intel TXT GETSEC）',
+    # TC-293：方括号伪指令未实现，tatum 报 AS165；ADR-0074 §4.2 登记。
+    'bracket-bits': 'gap:AS165（方括号伪指令未实现，ADR-0074 §4.2）',
+    'bracket-org': 'gap:AS165（方括号伪指令未实现，ADR-0074 §4.2）',
+    'bracket-section': 'gap:AS165（方括号伪指令未实现，ADR-0074 §4.2）',
+    'bracket-default': 'gap:AS165（方括号伪指令未实现，ADR-0074 §4.2）',
     'colon-equals': 'nasm_err',
     # TC-234 / BUG-049：APX map4 的 EVEX.aaa 低两位必须为 0、bit2 是 NF 而非
     # 掩码，NASM 与 tatum 都拒 {k}/{z}。

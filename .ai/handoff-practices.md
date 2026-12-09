@@ -66,6 +66,10 @@
 - 生成物只能重新生成再跑 `--check`，不得手改；审计报告重生成会打回
   frontmatter 版本，`--bump` 后必须严格大于 HEAD 版本。受控文档改完统一升版，
   `check_docs` 的 ID 引用数等全部写完再取。出处：`AGENTS.md` §3、§8。
+- 文档里的「非目标 / 未支持」陈述可能落后于实现：先查 `tools/insns.dat`、
+  `tools/cpus.dat` 与矩阵里的对应 `tcNNN-*` 标签，再定性；确实要改
+  Accepted ADR 的实质结论时，新开 ADR 并给旧 ADR 加勘误注记，不原地重写。
+  出处：ADR-0207、TC-293、`docs/process/change-control.md`。
 
 ## 3. 指令表与编码器
 

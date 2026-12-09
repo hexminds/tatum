@@ -1,10 +1,10 @@
 ---
 title: 系统/虚拟化/厂商扩展的支持范围
 adr_id: ADR-0202
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-10
 source_of_truth: false
 ---
 
@@ -68,7 +68,7 @@ AMD LWP 等族共约 64 条仍为 `reject`。TC-273 已把静默 0 字节统一�
 | 287 / LOADALL | `loadall/loadall286` | 未公开/历史 |
 | AMD LWP | `lwpins/lwpval` | 用户确认非目标 |
 | Intel 新/专用 | FRED `erets/eretu`、UINTR `clui/stui/testui/uiret`、MSRLIST、`wrmsrns`、TSXLDTRK、`hreset`、`pconfig`、`pbndkb`、`getsec`、`rsm`、`pcommit` | 无编译器需求；另开卡 |
-| Key Locker 宽形式 | `aesdecwide128/256kl`、`aesencwide128/256kl` | 窄形式已有；宽形式依赖新宽度类型词 |
+| Key Locker 宽形式 | `aesdecwide128/256kl`、`aesencwide128/256kl` | ~~窄形式已有；宽形式依赖新宽度类型词~~ **由 ADR-0207 勘误：TC-216 / ADR-0158 已实现** |
 | 未公开 | `udb/udw` | 语义未公开 |
 
 ### D3 兼容性与已知放宽
@@ -107,7 +107,8 @@ AMD LWP 等族共约 64 条仍为 `reject`。TC-273 已把静默 0 字节统一�
 放宽；非目标族以后若要支持需重新开卡并改 `gap:` 标签。
 
 **复审触发**：① 出现 FRED/UINTR 等新系统的实际编译需求；
-② Key Locker 宽形式需要宽度类型词；③ `vmgexit` 需要第二个编码。
+② ~~Key Locker 宽形式需要宽度类型词~~（由 ADR-0207 勘误：TC-216 /
+ADR-0158 已实现）；③ `vmgexit` 需要第二个编码。
 
 ## 5. 验收
 
