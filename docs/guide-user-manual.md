@@ -1,10 +1,10 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.39
+version: 0.40
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-10
 source_of_truth: false
 ---
 
@@ -265,7 +265,7 @@ tatum-link -o app.exe app.obj            # MZ EXE（默认）
 tatum-link -o app.com app.obj            # .COM（单段）
 ```
 
-`-f omf` 只接受 16 位，**缺省也是 16**；写 `bits 32`/`bits 64` 报 `AS283`。OMF 只支持 16 位绝对、近 `call`/`jmp` 与段基址三类重定位，`mov eax, sym`、`dq sym` 等报 `AS020`。`--syntax nasm` 下可用 `SEG sym` 取段值（`mov ax, seg data`、`dw seg data`），字段必须是 16 位，其他宽度报 `AS020`；MZ 头会写段基址重定位表，`.COM` 含段基址修正报 `LK028`。`tatum-link` 读 OMF 时按段名合并同名段，MZ 输出按段落（16 字节）对齐并在镜像后合成 4 KiB 栈；`.COM` 要求恰好一个段，文件即装入映像（DOS 装到 `0x100`），绝对 16 位地址自动加 `0x100`。OMF 不能与 32/64 位目标混链（`LK013`），也不接受 `--subsystem`/`--dynamic-linker`/`--image-base`/`-l`（`LK009`）。
+`-f omf` 只接受 16 位，**缺省也是 16**；写 `bits 32`/`bits 64` 报 `AS283`。OMF 只支持 16 位绝对、近 `call`/`jmp` 与段基址三类重定位，`mov eax, sym`、`dq sym` 等报 `AS020`。`--syntax nasm` 下可用 `SEG sym` 取段值（`mov ax, seg data`、`dw seg data`），字段必须是 16 位，其他宽度报 `AS020`；MZ 头会写段基址重定位表，`.COM` 含段基址修正报 `LK028`。同一方言下可用 `group dgroup .data .bss` 声明组（ADR-0223 D9）：`mov ax, dgroup` 取组段落值，组内符号的 16 位偏移以组为基址，`seg sym` 指向组；组员在最终节序中必须连续，否则报 `LK027`。`tatum-link` 读 OMF 时按段名合并同名段，MZ 输出按段落（16 字节）对齐并在镜像后合成 4 KiB 栈；`.COM` 要求恰好一个段，文件即装入映像（DOS 装到 `0x100`），绝对 16 位地址自动加 `0x100`。OMF 不能与 32/64 位目标混链（`LK013`），也不接受 `--subsystem`/`--dynamic-linker`/`--image-base`/`-l`（`LK009`）。
 
 **看汇编器实际吃到了什么**
 
@@ -1657,6 +1657,8 @@ warn.s:1:1: error[PP072]: hello
 | `OMF (omf) has no N-bit relocation; only 16-bit offsets and near call/jmp are supported` | `-f omf` 下用了非 16 位字段或非近分支的符号引用（`AS020`） |
 | `'SEG' requires a 16-bit field` | `-f omf` 下 `SEG` 用在 `dd`/`dq` 或 32/64 位立即数字段（`AS020`） |
 | `SEG requires an absolute segment or 16-bit OMF output` | `--syntax nasm` 下对可重定位符号用 `SEG`，但不是 `-f omf`（`AS282`） |
+| `group is only supported with --syntax nasm and -f omf` | `group` 用在其他方言或输出格式（`AS284`） |
+| `group member 'x' is not a defined segment` | `group` 成员不是此前出现的节（`AS284`） |
 | `--debug-info requires an object format (not bin)` | `-g` 配 `-f bin` 或非汇编前端（`CL006`） |
 | `invalid optimization level '...'` | `-O` 取值非法：非数字、负数、空值或 `-Oz`（`CL022`） |
 | `warning '...' is enabled by default; use -Wno-... to disable it` | `-W/-w` 纯 enable（`CL023`）；非法规格或只指向 error/note 的规格同码 |

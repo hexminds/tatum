@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.93
+version: 1.94
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
@@ -825,6 +825,13 @@ NASM 方言的 16 位 OMF 输出（`-f omf`）下，`SEG sym` 取符号所在段
 - 字段必须是 16 位（`dw`、`mov r16, ...`），其他宽度报 `AS020`。
 - 绝对段（`SEGMENT AT`）仍返回段落常量；非 OMF 输出只能对绝对段求值，否则报 `AS282`。
 - 只在 `--syntax nasm` 下解析；默认方言与 `masm` 方言的 `SEG` 行为不变。
+
+NASM 方言的 16 位 OMF 输出下，`group <name> <sec>...` 声明段组（TC-313 / ADR-0223 D9）：
+
+- 成员必须是此前已出现的节，节名可带前导点；一个节只能属于一个组，组名不得与符号、节或另一组重名。非 `--syntax nasm` + `-f omf`、成员未知/重复、组重名一律报 `AS284`。
+- 组名可作 16 位段值：`mov r16, dgroup` / `dw dgroup` 产生段基址重定位（`FRAME=TARGET`、`FIXDAT=0x55` 指向 `GRPDEF`，字段写 0）；其他上下文（如内存基址）报 `AS282`。
+- 组内符号的 16 位偏移以组为 frame（`FRAME=组`、`FIXDAT=0x14`），target 仍是节；组内符号的 `SEG` 与裸组名一样指向组（`0x55`）。
+- 组内全局符号的 `PUBDEF` group 字段写组索引；无组仍写 0。
 
 `%pragma`（NASM 手册 5.13）由预处理器处理：`ignore`、`preproc`（`sane_empty_expansion`）与 `limit`（`rep`/`macro-levels`/`include`）三个命名空间有实际效果，其余命名空间与未知子指令静默（ADR-0078 D5）。其中唯一会改产物的是 Mach-O 的格式设施（TC-130 / ADR-0094）：
 

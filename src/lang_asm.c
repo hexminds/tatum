@@ -389,6 +389,11 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
             return false;
         }
     }
+    if (strcasecmp(head->text, "group") == 0) {
+        bool ok2 = asm_group(a, s, body + 1);
+        a->seen_stmt = true;
+        return ok2;
+    }
     if (strcasecmp(head->text, "global") == 0) {
         bool ok2 = asm_global_extern(a, s, body + 1, true);
         a->seen_stmt = true;

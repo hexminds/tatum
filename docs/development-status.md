@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.216
+version: 2.217
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -22,6 +22,7 @@ source_of_truth: true
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-11 | TC-313 / ADR-0223 | 16 位 OMF 组批次 3：`--syntax nasm -f omf` 的 `group` 写 `GRPDEF(0x9A)` 与 `PUBDEF` 组索引；组名/组内 `SEG` 的 target 指向组（`FIXUPP 0x55`），组内 16 位偏移以组为 frame（`0x14`）；链接器按组名合并、frame=target/组/节回填，组员不连续报 `LK027`，`.COM` 含段修正仍 `LK028`；新增 `AS284`；单元 67/289 检查 |
 | 2026-12-11 | TC-312 / ADR-0223 | 16 位 OMF 链接批次 2：`--syntax nasm` 的 `SEG` 一元运算符（`LANG_R_SEG16`），字段写 0，`FIXUPP` 写 `LOC=2`（`0xC8` + `0x54/0x56`，与 NASM `-f obj` 实测同形）；链接器接受 `LOC=2` 并回填目标节 `rva/16`，MZ 头写 `e_crlc`/`e_lfarlc=0x1C` 重定位表项，表超出 `0x200` 时按 paragraph 扩展头；`.COM` 含段修正报 `LK028`；单元 50/245 检查 |
 | 2026-12-10 | TC-312 / ADR-0223 | `tatum-link` 第 5 阶段：`tatum -f omf` 产出 16 位 OMF-51 子集（THEADR/LNAMES/SEGDEF/EXTDEF/PUBDEF/LEDATA/FIXUPP/MODEND，变长索引、1 KiB 分块），`tatum-link` 读 OMF 并输出 MZ EXE（0x200 头、段对齐、SS:SP、`e_crlc=0`）或 `.COM`（单段、文件即装入映像、绝对地址 +0x100）；新增 LK024–LK028、AS283、AS020（OMF 白名单）；只做 16 位，32/64 混链报 `LK013`；CTest 304 |
 | 2026-12-10 | TC-311 / ADR-0222 | `tatum-link` 第 4 阶段：32 位三格式——COFF i386 → PE32（4 字节 ILT/IAT、`FF 25` 绝对桩）、ELF32 → ET_EXEC（`SHT_REL` 隐式加数、`.rel.plt`/`DT_PLTREL=DT_REL`、默认 `/lib/ld-linux.so.2`）、Mach-O 32 → MH_EXECUTE（`MH_MAGIC`/`LC_SEGMENT`/12 字节 `nlist`，仅结构验证）；`LinkImage.bits` 定宽，32/64 混链报 `LK023`；默认基址 `0x400000`/`0x08048000`/`0x1000`；CTest 301 |
@@ -45,7 +46,7 @@ source_of_truth: true
 - **仍由手写编码器处理**：`in`/`out`、描述符指令（sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
 - **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.7。
 - **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。反汇编器与传统映射、VEX、EVEX 已收口，残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
-- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）与 preproc（NASM 方言）双前端；诊断 **540 个码、1093/1093 调用点 100% 带码**，是硬门禁。
+- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）与 preproc（NASM 方言）双前端；诊断 **554 个码、1298/1298 调用点 100% 带码**，是硬门禁。
 - **产物**：`tatum`（批处理）与 `tatum-dbg`（交互式前端：`A/D/O/B/W/Q/?`、`R/T/G/E/P/F/C/M/U`）。
 
 ## 下一步（建议顺序）
@@ -55,7 +56,7 @@ source_of_truth: true
 2. **`bt` 族没有 EVEX/NF 形状**：APX 规范 Rev 7.0 §3.1.5 的提升清单不含该族；ADR-0189 已关闭留白，`bt` 族仅 REX2（ADR-0185）。
 3. **P20 剩余候选 10 条已定性**：TC-252 逐条判为有意偏离或超范围，登记在 ADR-0074 §4.2 并由矩阵 `tc252-*` 的 `gap:` 标签锁定；今后若要补码须另开 ADR/TC 并定逐字节判据。
 4. **维护性**：指令集侧无已知等长缺口；反汇编残余 4 条表达力边界（全为 rip-rel）不再作为待做项。`lang_asm.c`、`preproc.c`、`lang_obj.c`、`lang_disasm.c`、`lang_exec.c` 与 `cli.c` 已按职责拆分（TC-260～TC-265），`config`/`theme` 的重复扫描器已合并（TC-266）；分配器、UTF-8 编码器与两处大文件的本轮拆出已收口（TC-267～TC-270）。
-5. **16 位 DOS 链接（ADR-0219 D5 第 5 阶段）**：TC-312 已落地 `-f omf` 与 MZ EXE/`.COM` 链接（批次 1）；批次 2 完成 `SEG` 段基址修正与 MZ 重定位表（ADR-0223 D7/D8）。仍不做 `GRPDEF`/`DGROUP`、`LIDATA`/`COMDEF` 与 32 位 OMF。
+5. **16 位 DOS 链接（ADR-0219 D5 第 5 阶段）**：TC-312 已落地 `-f omf` 与 MZ EXE/`.COM` 链接（批次 1）；批次 2 完成 `SEG` 段基址修正与 MZ 重定位表（ADR-0223 D7/D8）；批次 3 完成 `group`/`GRPDEF`/DGROUP 与跨模块外部组引用（D9）。仍不做 `LIDATA`/`COMDEF` 与 32 位 OMF。
 
 ## 未完成事项与遗留问题（仅未收口项）
 

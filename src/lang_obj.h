@@ -131,11 +131,24 @@ typedef struct {
     bool         private_extern;
 } LangObjSym;
 
+/* OMF 组（ADR-0223 D9）：组名 + 成员节下标（LangObj.section 下标）。
+ * 组是节集合，不是输出节；只有 OMF writer 消费。组符号用
+ * `LangObjSym.section == LANG_SEC_GROUP` 表示，`offset` 存组下标。 */
+#define LANG_SEC_GROUP (-3)
+
+typedef struct {
+    char  *name; /* 拥有所有权 */
+    int   *secs;
+    size_t n_secs, cap_secs;
+} LangObjGroup;
+
 typedef struct {
     LangObjSection *secs;
     size_t          n_secs, cap_secs;
     LangObjSym     *syms; /* syms[0] 为 NULL 符号 */
     size_t          n_syms, cap_syms;
+    LangObjGroup   *groups;
+    size_t          n_groups, cap_groups;
     /* ADR-0082 D4：仅 `--syntax=nasm -f bin` 时由 lang_asm 置位。writer
      * 按节对齐写零填充；其余情况保持原有紧排。org_base 只参与对齐基准，
      * 不改变产物前缀（NASM 的 org 不写进文件）。 */
@@ -160,6 +173,12 @@ int lang_obj_add_section(LangObj *obj, const char *name);
  * 的写法，如把 `type` 指令声明的类型写进 sym_type）。name 会被复制。 */
 size_t lang_obj_add_sym(LangObj *obj, const char *name, int section,
                         uint64_t offset, bool global, bool section_sym);
+
+/* 追加组并返回其下标（0 基）；name 会被复制。 */
+int lang_obj_add_group(LangObj *obj, const char *name);
+
+/* 把节下标加入组（去重）。 */
+void lang_obj_group_add_sec(LangObj *obj, int group, int sec);
 
 /* 设置 COFF `-g` 的 `.file` 源文件名；可重复调用，name 会被复制。 */
 void lang_obj_set_debug_file(LangObj *obj, const char *name);

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.402
+version: 0.403
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -7792,4 +7792,24 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   更正；`test_link_omf` 与 `dos_omf_e2e` 的 `.COM` 断言改为无前缀。
 - **验证**：DOSBox 实测 test1/test2/test3 输出均正确；Debug/Release
   ctest 与文档门禁重跑。
+- **提交**：仍未提交（未获授权）。
+
+## 2026-12-11T11:00:00+08:00 TC-313 16 位 OMF 组（GRPDEF / DGROUP，ADR-0223 D9）
+
+- **目标**：让 DOS 程序用 `mov ax, dgroup` 一次装载 DS/ES，并让组内
+  非首段的 16 位偏移以组为基址；跨模块外部符号经 `GRPDEF` 传播组关系。
+- **汇编器**：`--syntax nasm -f omf` 新增 `group <name> <sec>...`；组名
+  登记为 `section == -3` 的符号；`LangObj` 增 `groups` 与组符号；
+  `mov r16, group` / `dw group` 产出 `LANG_R_SEG16`；组内普通 16 位偏移
+  的 `FIXUPP` 写 `FRAME=1` 组（`0x14`），组名/组内 `SEG` 的 target 写
+  组（`0x55`）；`PUBDEF` group 字段写组索引；新增 `AS284`。
+- **链接器**：解析 `GRPDEF(0x9A)` 并按组名合并；`LinkReloc` 增
+  `frame_kind/frame_sec/frame_grp`；frame=target 时目标在组内取组基址，
+  frame=组/节取显式基址；组员不连续报 `LK027`；MZ 表项仍只由段基址
+  修正产生；`.COM` 含段修正仍 `LK028`。
+- **验证**：`test_lang_omf` 67 检查、`test_link_omf` 289 检查；新增
+  `omf16_group.asm` + `omf16_group_lib.asm` e2e（组值/组内偏移/跨模块
+  外部组引用/AS284）；Debug 与 Release ctest 各 304/304；文档门禁重跑。
+- **限制**：不做组自动重排、`LIDATA`/`COMDEF` 与 32 位 OMF；NASM 3.02
+  的 `group` 不接受带点节名（BUG-016，本仓不受此限）。
 - **提交**：仍未提交（未获授权）。

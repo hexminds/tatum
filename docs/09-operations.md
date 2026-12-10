@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.49
+version: 0.50
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -385,9 +385,16 @@ build/bin/Release/tatum --disasm out.bin
 build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 
 # 16 位 DOS：OMF 对象 → MZ EXE（默认）或 .COM（ADR-0223）
-build/bin/Release/tatum -f omf -o app.obj app.asm
+build/bin/Release/tatum -f omf --syntax nasm -o app.obj app.asm
 build/bin/Release/tatum-link -o app.exe app.obj
 build/bin/Release/tatum-link -o app.com app.obj
+
+# 组（GRPDEF/DGROUP，ADR-0223 D9）：组员在最终节序中必须连续
+build/bin/Release/tatum -f omf --syntax nasm -o grp.obj \
+    tests/link/fixtures/omf16_group.asm
+build/bin/Release/tatum -f omf --syntax nasm -o grp_lib.obj \
+    tests/link/fixtures/omf16_group_lib.asm
+build/bin/Release/tatum-link -o grp.exe grp.obj grp_lib.obj
 ```
 
 选项语义、stdout/stderr 分流与退出码属公开契约（INV-07），以 `keywords.md`、`reference/tatum-dbg.md` 与 CLI Golden 为准。`tatum-dbg` 的标准和输入管道等价于脚本模式：提示符只在标准输入与标准输出都是终端时输出。

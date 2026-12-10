@@ -10,9 +10,10 @@
 
 /* link_omf.c: 16 位 DOS OMF 目标文件读取与合并（ADR-0223 / TC-312）。
  *
- * 子集：THEADR / LNAMES / SEGDEF / EXTDEF / PUBDEF / LEDATA / FIXUPP /
- * MODEND；COMENT 忽略。FIXUPP 支持 16 位偏移（M=1）、近 call/jmp 的
- * PC 相对（M=0）与段基址修正（LOC=2，D7/D8）。 */
+ * 子集：THEADR / LNAMES / SEGDEF / GRPDEF / EXTDEF / PUBDEF / LEDATA /
+ * FIXUPP / MODEND；COMENT 忽略。FIXUPP 支持 16 位偏移（M=1）、近
+ * call/jmp 的 PC 相对（M=0）与段基址修正（LOC=2，D7/D8）；frame 支持
+ * 目标、组与节（D9）。 */
 
 enum {
     OMF_THEADR = 0x80,
@@ -21,6 +22,7 @@ enum {
     OMF_PUBDEF = 0x90,
     OMF_LNAMES = 0x96,
     OMF_SEGDEF = 0x98,
+    OMF_GRPDEF = 0x9A,
     OMF_FIXUPP = 0x9C,
     OMF_LEDATA = 0xA0
 };
@@ -42,6 +44,9 @@ typedef struct {
     size_t   n_ext;
     OmfSeg  *segs;
     size_t   n_segs;
+    /* 模块内 GRPDEF 序号（1 基）→ LinkImage.groups 下标。 */
+    int     *grp_img;
+    size_t   n_groups;
 } OmfMod;
 
 static bool omf_ci_eq(const char *a, const char *b) {
@@ -239,6 +244,62 @@ static bool omf_parse_segdef(const char *file, LinkImage *img, OmfMod *m,
     return true;
 }
 
+/* 登记一条 OMF 重定位并写入 frame 信息（ADR-0223 D9）。 */
+static bool omf_reloc_add(LinkImage *img, int sec, LinkRelocKind kind,
+                          uint32_t off, int64_t addend, const char *sym,
+                          int target_sec, LinkFrameKind fk, int frame_sec,
+                          int frame_grp, const char *file) {
+    if (!link_reloc_add(img, sec, kind, off, addend, sym, target_sec)) {
+        return omf_bad(file, "cannot add OMF relocation");
+    }
+    LinkOutSection *os = &img->secs[sec];
+    LinkReloc *r = &os->relocs[os->n_relocs - 1];
+    r->frame_kind = fk;
+    r->frame_sec = frame_sec;
+    r->frame_grp = frame_grp;
+    return true;
+}
+
+static bool omf_parse_grpdef(const char *file, LinkImage *img, OmfMod *m,
+                             const uint8_t *p, size_t n) {
+    size_t pos = 0;
+    unsigned name_idx = 0;
+    if (!omf_get_index(p, n, &pos, &name_idx, file)) {
+        return false;
+    }
+    const char *name = omf_lname(m, name_idx);
+    if (!name) {
+        return omf_bad(file, "GRPDEF references an unknown LNAMES index");
+    }
+    int grp = link_group_find_or_add(img, name);
+    while (pos < n) {
+        if (p[pos] != 0xFF) {
+            return omf_unsupported(file,
+                                   "unsupported GRPDEF component type");
+        }
+        pos++;
+        unsigned seg_idx = 0;
+        if (!omf_get_index(p, n, &pos, &seg_idx, file)) {
+            return false;
+        }
+        if (seg_idx == 0 || seg_idx > m->n_segs) {
+            return omf_bad(file, "GRPDEF references an unknown segment");
+        }
+        int out = m->segs[seg_idx - 1].out_sec;
+        int owner = link_group_of_sec(img, out);
+        if (owner >= 0 && owner != grp) {
+            return omf_bad(file, "segment belongs to more than one group");
+        }
+        if (!link_group_add_sec(img, grp, out)) {
+            return omf_bad(file, "cannot add GRPDEF member");
+        }
+    }
+    m->grp_img = (int *)tatum_xrealloc(
+        m->grp_img, (m->n_groups + 1) * sizeof *m->grp_img);
+    m->grp_img[m->n_groups++] = grp;
+    return true;
+}
+
 static bool omf_parse_extdef(const char *file, LinkImage *img, OmfMod *m,
                              const uint8_t *p, size_t n) {
     size_t pos = 0;
@@ -272,8 +333,8 @@ static bool omf_parse_pubdef(const char *file, LinkImage *img, OmfMod *m,
         !omf_get_index(p, n, &pos, &seg_idx, file)) {
         return false;
     }
-    if (group != 0) {
-        return omf_unsupported(file, "GRPDEF/PUBDEF group is not supported");
+    if (group > m->n_groups) {
+        return omf_bad(file, "PUBDEF references an unknown group");
     }
     if (seg_idx == 0) {
         return omf_unsupported(file, "absolute PUBDEF frames are not supported");
@@ -385,20 +446,42 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
                                    "are supported");
         }
 
-        /* Frame datum。 */
+        /* Frame datum（ADR-0223 D9）：1=组、0=节、5/4=目标。 */
+        LinkFrameKind fk = LINK_FRAME_TARGET;
+        int frame_sec = -1, frame_grp = -1;
         if (frame_method == 1) {
-            return omf_unsupported(file, "GRPDEF frames are not supported");
+            unsigned gi = 0;
+            if (!omf_get_index(p, n, &pos, &gi, file)) {
+                return false;
+            }
+            if (gi == 0 || gi > m->n_groups) {
+                return omf_bad(file,
+                               "FIXUP references an unknown GRPDEF index");
+            }
+            fk = LINK_FRAME_GROUP;
+            frame_grp = m->grp_img[gi - 1];
+        } else if (frame_method == 0) {
+            unsigned seg = 0;
+            if (!omf_get_index(p, n, &pos, &seg, file)) {
+                return false;
+            }
+            if (seg == 0 || seg > m->n_segs) {
+                return omf_bad(file,
+                               "FIXUP frame references an unknown segment");
+            }
+            fk = LINK_FRAME_SECTION;
+            frame_sec = m->segs[seg - 1].out_sec;
+        } else if (frame_method == 5 || frame_method == 4) {
+            fk = LINK_FRAME_TARGET;
+        } else if (frame_method == 2) {
+            diag_error_c("LK026", file, 0,
+                         "external FIXUP frames are not supported");
+            return false;
         } else if (frame_method == 3) {
-            if (!omf_need(pos, n, 2, file, "truncated absolute frame")) {
-                return false;
-            }
-            pos += 2;
-        } else if (frame_method == 0 || frame_method == 2) {
-            unsigned dummy = 0;
-            if (!omf_get_index(p, n, &pos, &dummy, file)) {
-                return false;
-            }
-        } else if (frame_method > 5) {
+            diag_error_c("LK026", file, 0,
+                         "absolute FIXUP frames are not supported");
+            return false;
+        } else {
             return omf_bad(file, "invalid FIXUP frame method");
         }
 
@@ -408,13 +491,10 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
         bool external = false;
         bool has_disp = (target_method & 4u) == 0;
         unsigned method = target_method & 3u;
-        if (method == 1) {
-            return omf_unsupported(file, "GRPDEF targets are not supported");
-        }
         if (method == 3) {
             return omf_unsupported(file, "absolute FIXUP targets are not supported");
         }
-        if (method != 0 && method != 2) {
+        if (method != 0 && method != 1 && method != 2) {
             return omf_bad(file, "invalid FIXUP target method");
         }
         if (!omf_get_index(p, n, &pos, &targ, file)) {
@@ -428,6 +508,24 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
             pos += 2;
         }
         external = method == 2;
+        int targ_grp = -1;
+        if (method == 1) {
+            if (targ == 0 || targ > m->n_groups) {
+                return omf_bad(file,
+                               "FIXUP references an unknown GRPDEF index");
+            }
+            targ_grp = m->grp_img[targ - 1];
+            if (locat != 2) {
+                diag_error_c("LK026", file, 0,
+                             "GRPDEF targets are only supported for "
+                             "segment-base fixups");
+                return false;
+            }
+            if (fk == LINK_FRAME_TARGET) {
+                fk = LINK_FRAME_GROUP;
+                frame_grp = targ_grp;
+            }
+        }
 
         if (data_off + 2 > last->len) {
             return omf_bad(file, "FIXUP location is outside the data record");
@@ -452,24 +550,31 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
                              "are not supported");
                 return false;
             }
-            if (external) {
+            if (targ_grp >= 0) {
+                if (!omf_reloc_add(img, last->out_sec, LINK_R_SEG16, loc_off,
+                                   0, NULL, -1, fk, frame_sec, frame_grp,
+                                   file)) {
+                    return false;
+                }
+            } else if (external) {
                 if (targ == 0 || targ > m->n_ext) {
                     return omf_bad(
                         file, "FIXUP references an unknown EXTDEF index");
                 }
-                if (!link_reloc_add(img, last->out_sec, LINK_R_SEG16,
-                                    loc_off, 0, m->ext[targ - 1], -1)) {
-                    return omf_bad(file, "cannot add OMF relocation");
+                if (!omf_reloc_add(img, last->out_sec, LINK_R_SEG16, loc_off,
+                                   0, m->ext[targ - 1], -1, fk, frame_sec,
+                                   frame_grp, file)) {
+                    return false;
                 }
             } else {
                 if (targ == 0 || targ > m->n_segs) {
                     return omf_bad(file,
                                    "FIXUP references an unknown segment");
                 }
-                if (!link_reloc_add(img, last->out_sec, LINK_R_SEG16,
-                                    loc_off, 0, NULL,
-                                    m->segs[targ - 1].out_sec)) {
-                    return omf_bad(file, "cannot add OMF relocation");
+                if (!omf_reloc_add(img, last->out_sec, LINK_R_SEG16, loc_off,
+                                   0, NULL, m->segs[targ - 1].out_sec, fk,
+                                   frame_sec, frame_grp, file)) {
+                    return false;
                 }
             }
             continue;
@@ -483,10 +588,11 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
                 return omf_bad(file, "FIXUP references an unknown EXTDEF index");
             }
             const char *name = m->ext[targ - 1];
-            if (!link_reloc_add(img, last->out_sec,
-                                mode ? LINK_R_ABS16 : LINK_R_PC16, loc_off,
-                                addend, name, -1)) {
-                return omf_bad(file, "cannot add OMF relocation");
+            if (!omf_reloc_add(img, last->out_sec,
+                               mode ? LINK_R_ABS16 : LINK_R_PC16, loc_off,
+                               addend, name, -1, fk, frame_sec, frame_grp,
+                               file)) {
+                return false;
             }
             continue;
         }
@@ -501,10 +607,10 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
         }
         /* 段目标统一转成重定位，由布局后再回填：COM 需要把 0x100 装入
          * 偏移，MZ 需要跨节段落基址，二者都只能在布局后确定。 */
-        if (!link_reloc_add(img, last->out_sec,
-                            mode ? LINK_R_ABS16 : LINK_R_PC16, loc_off, target,
-                            NULL, ts->out_sec)) {
-            return omf_bad(file, "cannot add OMF relocation");
+        if (!omf_reloc_add(img, last->out_sec,
+                           mode ? LINK_R_ABS16 : LINK_R_PC16, loc_off, target,
+                           NULL, ts->out_sec, fk, frame_sec, frame_grp, file)) {
+            return false;
         }
     }
     return true;
@@ -582,6 +688,9 @@ bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
         case OMF_SEGDEF:
             ok = omf_parse_segdef(file, img, &m, p, n);
             break;
+        case OMF_GRPDEF:
+            ok = omf_parse_grpdef(file, img, &m, p, n);
+            break;
         case OMF_EXTDEF:
             ok = omf_parse_extdef(file, img, &m, p, n);
             break;
@@ -598,9 +707,8 @@ bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
             seen_modend = true;
             pos = len; /* 忽略 MODEND 之后的任何内容 */
             break;
-        case 0x9A:
         case 0x9B:
-            ok = omf_unsupported(file, "GRPDEF is not supported");
+            ok = omf_unsupported(file, "32-bit GRPDEF is not supported");
             break;
         case 0xA2:
         case 0xA3:
@@ -633,6 +741,7 @@ bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
     }
     free(m.ext);
     free(m.segs);
+    free(m.grp_img);
 
     if (ok) {
         img->n_inputs++;
@@ -683,6 +792,30 @@ bool link_omf_layout(LinkImage *img, const char *entry, bool com) {
         diag_error_c("LK028", entry ? entry : "tatum-link", 0,
                      ".COM output requires exactly one section");
         return false;
+    }
+    /* 组员在最终节序中必须连续，否则组基址无法用一个段落表达
+     * （ADR-0223 D9；不自动重排）。 */
+    for (size_t g = 0; g < img->n_groups; g++) {
+        const LinkGroup *grp = &img->groups[g];
+        if (grp->n_secs == 0) {
+            continue;
+        }
+        int lo = (int)img->n_secs, hi = -1;
+        for (size_t k = 0; k < grp->n_secs; k++) {
+            int si = grp->secs[k];
+            if (si < lo) {
+                lo = si;
+            }
+            if (si > hi) {
+                hi = si;
+            }
+        }
+        if (hi - lo + 1 != (int)grp->n_secs) {
+            diag_error_c("LK027", entry ? entry : "tatum-link", 0,
+                         "members of group '%s' are not contiguous",
+                         grp->name);
+            return false;
+        }
     }
     uint32_t off = 0;
     for (size_t i = 0; i < img->n_secs; i++) {
@@ -769,23 +902,49 @@ bool link_omf_relocs_apply(LinkImage *img, bool com) {
             }
 
             int64_t v;
+            /* frame 基址（ADR-0223 D9）：目标（组内目标取组基址，否则
+             * 节基址）、组或显式节。 */
+            uint32_t frame_base = 0;
+            if (rel->kind == LINK_R_SEG16 || rel->kind == LINK_R_ABS16) {
+                if (rel->frame_kind == LINK_FRAME_GROUP) {
+                    frame_base = link_group_base(img, rel->frame_grp);
+                } else if (rel->frame_kind == LINK_FRAME_SECTION) {
+                    if (rel->frame_sec < 0 ||
+                        (size_t)rel->frame_sec >= img->n_secs) {
+                        diag_error_c("LK027", "tatum-link", 0,
+                                     "FIXUP frame section is invalid");
+                        return false;
+                    }
+                    frame_base = img->secs[rel->frame_sec].rva;
+                } else {
+                    if (target_sec < 0 || (size_t)target_sec >= img->n_secs) {
+                        diag_error_c("LK027", "tatum-link", 0,
+                                     "FIXUP target frame is invalid");
+                        return false;
+                    }
+                    int fg = link_group_of_sec(img, target_sec);
+                    frame_base = fg >= 0 ? link_group_base(img, fg)
+                                         : img->secs[target_sec].rva;
+                }
+            }
             if (rel->kind == LINK_R_SEG16) {
-                /* 段基址：目标节相对装入模块起点的段号（ADR-0223 D8）。
+                /* 段基址：frame 基址相对装入模块起点的段号（D8/D9）。
                  * .COM 的装入段由 DOS 决定，链接期不可知。 */
                 if (com) {
                     diag_error_c("LK028", "tatum-link", 0,
                                  ".COM output cannot contain segment fixups");
                     return false;
                 }
+                v = (int64_t)(frame_base / 16u) + rel->addend;
+            } else if (rel->kind == LINK_R_ABS16) {
                 if (target_sec < 0 || (size_t)target_sec >= img->n_secs) {
                     diag_error_c("LK027", "tatum-link", 0,
-                                 "segment fixup target is invalid");
+                                 "16-bit fixup target is invalid");
                     return false;
                 }
-                v = (int64_t)(img->secs[target_sec].rva / 16u) + rel->addend;
-            } else if (rel->kind == LINK_R_ABS16) {
                 /* COM 的装入偏移是 0x100；MZ 的段内偏移不含镜像基址。 */
-                v = target + (com ? 0x100 : 0);
+                v = (int64_t)img->secs[target_sec].rva + target - frame_base +
+                    (com ? 0x100 : 0);
             } else {
                 if (target_sec >= 0 && target_sec != (int)i) {
                     diag_error_c("LK026", "tatum-link", 0,

@@ -185,6 +185,17 @@
 - ELF 动态产物用立即绑定：`.got.plt` 前 3 槽保留，`.dynamic` 只写
   `DT_JMPREL/DT_PLTRELSZ/DT_PLTREL`，不写 `DT_RELA` 系列（没有 `.rela.dyn`）。
   非 Windows 写出后 `fopen` 不带执行位，需 `chmod 0755`。出处：ADR-0220 D3/D4、TC-309。
+- 给 `Asm` 加字段必须同时写进 `asm_init()`：`relax_step()` 的 `Asm cur`
+  是**未清零的栈对象**，漏初始化会让 `n_*` 变成 `0xCCCC...`，表现为
+  所有汇编（含 `-f bin`）`0xC0000005`。判据：调试器里新字段为
+  `0xCCCCCCCC`。出处：TC-313、`lang_asm_output.c`。
+- OMF 组相关：组名/组内 `SEG` 的 FIXUPP target 写组（`0x55`），组内
+  16 位偏移 frame 写组（`0x14` + 组索引 + 段索引）；链接器 frame=target
+  必须按“目标所在组”解析基址，否则跨模块外部符号会静默错位。出处：
+  ADR-0223 D9、`design-object-files.md` §10、`design-linker.md` §16。
+- 读 OMF 测试字节时注意 `LNAMES` 首项是**空名**（下标 1 为空串），
+  节名从下标 2 开始；手写夹具用错下标会得到 `.seg1` 之类的默认名。
+  出处：TC-313、`omf_seg_name`。
 
 ## 6. 诊断
 

@@ -1,10 +1,10 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
@@ -45,8 +45,8 @@ source_of_truth: true
   与 ad-hoc 代码签名（`LC_CODE_SIGNATURE`）。
 - 不做：归档库、调试信息、异常/展开表、增量链接、ASLR、
   按序号导入、延迟加载、Mach-O 惰性绑定/`chained fixups`/arm64、
-  16 位批次 2（`SEG` 段基址修正、MZ 重定位表、`GRPDEF`/`DGROUP`、
-  `LIDATA`/`COMDEF` 与 32 位 OMF，见 §16）。
+  16 位的 `LIDATA`/`COMDEF` 与 32 位 OMF（`SEG`、MZ 重定位表与
+  `GRPDEF`/`DGROUP` 已落地，见 §16）。
 
 ## 2. 模块与数据流
 
@@ -359,7 +359,7 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 32 位与 64 位分支共享节合并、符号表、重定位应用与诊断；差异只在
   头/命令格式、槽宽与桩寻址方式。
 
-## 16. 16 位 OMF、MZ 与 .COM（TC-312）
+## 16. 16 位 OMF、MZ 与 .COM（TC-312、TC-313）
 
 - 输入判定：首字节 `0x80`（THEADR）走 OMF；OMF 只接受 16 位，段
   `use32` 或 32 位长度报 `LK025`。OMF 与 32/64 位格式混用报 `LK013`；
@@ -368,9 +368,12 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 记录读取：`type(1) + length(2 小端，含 checksum) + data + checksum(1)`；
   长度与文件尾不符、整条记录字节和 mod 256 非零（checksum 为 0 视为
   未校验）报 `LK024`。首条必须是 `THEADR`，缺少 `MODEND` 报 `LK024`。
-  识别 `THEADR(0x80)`、`LNAMES(0x96)`、`SEGDEF(0x98)`、`EXTDEF(0x8C)`、
-  `PUBDEF(0x90)`、`LEDATA(0xA0)`、`FIXUPP(0x9C)`、`MODEND(0x8A)`；
-  `COMENT(0x88/0x89)` 跳过，其余记录类型报 `LK024`。
+  识别 `THEADR(0x80)`、`LNAMES(0x96)`、`SEGDEF(0x98)`、`GRPDEF(0x9A)`、
+  `EXTDEF(0x8C)`、`PUBDEF(0x90)`、`LEDATA(0xA0)`、`FIXUPP(0x9C)`、
+  `MODEND(0x8A)`；`COMENT(0x88/0x89)` 跳过，其余记录类型报 `LK024`。
+- 组：`GRPDEF` 的组名 + `0xFF <SEGDEF 索引>` 成员映射到输出节，按
+  组名合并；一个节只能属于一个组。组员在最终节序中必须连续，否则
+  `LK027`（不自动重排）。
 - 索引字段变长：`< 0x80` 一字节，否则 `0x80|高 7 位` + 低 8 位。适用于
   SEGDEF 的名字/类/overlay、PUBDEF 的 group/segment、EXTDEF/PUBDEF 的
   type、FIXUPP 的 frame/target datum。索引越界报 `LK024`。
@@ -378,29 +381,35 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   （16 位按 paragraph，即 16 字节）；`A/C/B/P` 组合都接受，长度累加。
   输出节同时记 16 位长度，超过 64 KiB 报 `LK027`。
 - 符号：`EXTDEF` 登记外部名（重复定义由通用符号表报 `LK004`）；
-  `PUBDEF` 段必须给出且 group 为 0，绝对 PUBDEF 报 `LK025`。局部符号
-  本来就不发布，FIXUPP 直接指向其 SEGDEF，目标偏移留在字段里。
+  `PUBDEF` 段必须给出，group 字段允许非 0（组索引）但只作校验，绝对
+  PUBDEF 报 `LK025`。局部符号本来就不发布，FIXUPP 直接指向其 SEGDEF，
+  目标偏移留在字段里。
 - FIXUPP：接受 `LOC=1`（16 位偏移）与 `LOC=2`（段基址，ADR-0223 D7）；
   `THREAD` 子记录与 `LOC=0`（8 位）/`LOC=3`（远指针）报 `LK025`。`FRAME`
-  只允许 `SEGDEF` 与 `TARGET`；`TARGET` 为段时转成内部
-  `LINK_R_ABS16`（`M=1`）或 `LINK_R_PC16`（`M=0`，用于近 call/jmp），
-  `sym=NULL`、`target_sec` 与 `addend` 记录目标偏移；`TARGET` 为外部
-  符号时按 EXTDEF 名建 `LINK_R_ABS16`/`LINK_R_PC16`。`LOC=2` 要求 `M=1`
+  接受 `TARGET`、`GRPDEF`（D9）与 `SEGDEF`；外部 frame、绝对 frame
+  （FRAME=2/3）报 `LK026`。`TARGET` 为段时转成内部 `LINK_R_ABS16`
+  （`M=1`）或 `LINK_R_PC16`（`M=0`，用于近 call/jmp），`sym=NULL`、
+  `target_sec` 与 `addend` 记录目标偏移；`TARGET` 为外部符号时按
+  EXTDEF 名建 `LINK_R_ABS16`/`LINK_R_PC16`；`TARGET` 为组（`0x55`）
+  只允许 `LOC=2`，登记 frame=组的 `LINK_R_SEG16`。`LOC=2` 要求 `M=1`
   且无目标位移（P=1，否则 `LK026`），登记 `LINK_R_SEG16`（段目标记
-  `target_sec`，外部符号按名），加数 0。
+  `target_sec`，外部符号按名，组目标记 `frame_grp`），加数 0。
 - 布局：MZ 输出段按 16 字节段落对齐，`size_of_image` 为末节尾部按
   16 向上对齐；入口必须是已定义符号（`LK010`），未定义报 `LK005`。
   `.COM` 输出要求恰好一个输出段（否则 `LK028`），文件即段数据（DOS
   装入到 `PSP:0x100`，文件内不加前缀），入口 IP = `0x100 + 入口偏移`。
-- 重定位回填：`LINK_R_ABS16` 写 `S + A`，`.COM` 额外加 `0x100`；
-  `LINK_R_PC16` 写 `S + A - (P + 2)`，目标与字段不在同一段报 `LK026`；
-  `LINK_R_SEG16` 写目标节 `rva / 16 + A`，`.COM` 报 `LK028`。
-  16 位越界报 `LK027`。
+- 重定位回填：frame=target 时取目标所在组的基址（目标在组内）或目标
+  节基址，frame=group/section 时取组/节基址。`LINK_R_ABS16` 写
+  `S + A - frame`，`.COM` 额外加 `0x100`；`LINK_R_PC16` 写
+  `S + A - (P + 2)`，目标与字段不在同一段报 `LK026`；`LINK_R_SEG16`
+  写 `frame / 16 + A`，`.COM` 报 `LK028`。16 位越界报 `LK027`。
+- MZ 重定位表项仍只由 `LINK_R_SEG16` 产生，记录被修正字段的位置；
+  组 frame 不改变表项。
 - MZ 头（至少 512 字节、`e_cparhdr=0x20`；重定位表超出 `0x200` 字节时
   按 paragraph 扩展，镜像随头后移）：`e_cblp`/`e_cp` 由文件长度算出，
   `e_crlc` 为段基址表项数，表在 `0x1C`，每项 `{段内偏移, 所在节段号}`
   （`e_lfarlc=0x1C`）；`e_minalloc=0x100`、`e_maxalloc=0xFFFF`，
   `SS=(镜像末段+1)`、`SP=0x1000`，`CS:IP` 为入口，`e_ovno=0`。镜像从
   头之后开始，尾部补齐到段落边界。写文件失败报 `LK011`。
-- 批次 2 已完成 `SEG` 段基址修正与 MZ 重定位表；仍不做 `GRPDEF`/`DGROUP`、
+- 批次 2/3 已完成 `SEG`、MZ 重定位表与 `GRPDEF`/`DGROUP`；仍不做
   `LIDATA`/`COMDEF` 与 32 位 OMF。

@@ -1,10 +1,10 @@
 ---
 title: NASM 外部工具缺陷台账
 doc_id: NASM-BUGS
-version: 1.2
+version: 1.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
@@ -536,4 +536,26 @@ source_of_truth: true
 - **教训**：外部汇编器的「拒绝/接受」结论也要按**值域**采样；只在
   一个值上验证会把「检查挂在短形式之后」的缺陷误读成规则。对拍脚本
   遇到同一写法两侧结论不同时，先补短/长两个值再判责。
+
+## BUG-016 NASM 3.02 `group` 不接受带前导点的节名
+
+- **日期**：2026-12-11T10:00:00+08:00
+- **类别**：环境 / 外部工具（S-02 NASM 3.02，`nasm -f obj`）——**不是
+  本仓代码缺陷**。
+- **现象**：`group dgroup .data .bss` 报 `undefined segment`（或
+  `parser: instruction expected`），即使 `.data`/`.bss` 已由
+  `section .data` / `section .bss` 定义；改用无点节名
+  （`section data` / `section bss` + `group dgroup data bss`）后正常
+  产出 `GRPDEF`。
+- **触发条件**：NASM 3.02 的 `group` 成员名按裸标识符解析，`.` 不在
+  节名查找路径里。
+- **根因**：NASM 的 `group` 语法不接受带点的节名（与 `section` 的
+  命名空间不一致）。
+- **修复**：不修 NASM；本仓 `group` 同时接受带点与不带点的节名
+  （ADR-0223 D9）。NASM 对拍夹具改用无点节名，不能把该限制当成
+  Tatum 的限制。
+- **验证**：`build/nasm_group_probe/` 的 `-f obj` 实测（不入库）；
+  `tests/link/dos_omf_e2e.py` 的组夹具用 Tatum 汇编。
+- **教训**：外部工具的「不支持」可能是语法层限制而不是语义限制；
+  对拍夹具要单独维护，不要直接复用本仓的源。
 

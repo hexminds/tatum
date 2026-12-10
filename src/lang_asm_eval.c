@@ -364,6 +364,12 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
                             e->u.text);
             return false;
         }
+        if (sym->section < 0) {
+            /* 组符号（LANG_SEC_GROUP）没有节内地址；第一趟按 0 占位，
+             * 第二趟的段值上下文由 eval_write 产出段基址修正。 */
+            *out = 0;
+            return true;
+        }
         *out = (int64_t)(sym->base + a->secs[sym->section].file_off +
                          sym->offset);
         return true;
@@ -903,6 +909,25 @@ bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
         diag_error_c_at("AS019", a->file, e->line, e->col,
                         "unsupported symbol reference combination");
         return false;
+    }
+    /* 组名（ADR-0223 D9）：只能作 16 位段值（`mov r16, group` / `dw
+     * group`），产出段基址修正；其余上下文（如内存基址）报 AS282。 */
+    if (x->coef == 1 && !x->is_section && r.value == 0) {
+        const LangSymbol *gs = lang_symtab_find(&a->syms, x->name);
+        if (gs && gs->section == LANG_SEC_GROUP) {
+            if (a->format != LANG_FMT_OMF || !reloc_hint) {
+                diag_error_c_at("AS282", a->file, e->line, e->col,
+                                "group '%s' can only be used as a 16-bit "
+                                "segment value", x->name);
+                return false;
+            }
+            *field = 0;
+            *has_reloc = true;
+            *name = x->name;
+            *sec_idx = -1;
+            *reloc_hint = LANG_R_SEG16;
+            return true;
+        }
     }
     int wk = r.wrt ? wrt_kind(r.wrt) : WRT_KIND_NONE;
     if (wk == WRT_KIND_GOT || wk == WRT_KIND_PLT || wk == WRT_KIND_SYM) {

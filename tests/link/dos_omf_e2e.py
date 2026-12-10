@@ -99,7 +99,9 @@ def main():
     lib_asm = here / "omf16_lib.asm"
     com_asm = here / "omf16_com.asm"
     seg_asm = here / "omf16_seg.asm"
-    for p in (app_asm, lib_asm, com_asm, seg_asm):
+    group_asm = here / "omf16_group.asm"
+    group_lib_asm = here / "omf16_group_lib.asm"
+    for p in (app_asm, lib_asm, com_asm, seg_asm, group_asm, group_lib_asm):
         if not p.is_file():
             print("dos_omf_e2e: 找不到夹具 %s" % p)
             return 1
@@ -177,6 +179,50 @@ def main():
             assert simage[1:3] == bytes.fromhex("03 00"), "本地段号回填不符"
             assert simage[6:8] == bytes.fromhex("00 00"), "外部段号回填不符"
             assert simage[8:11] == bytes.fromhex("E8 15 00"), "near 调用回填不符"
+
+            # 批次 3：组（GRPDEF/DGROUP）。.data 非首个节，组基址 = .data
+            # 的 rva；组内偏移以组为 frame（ADR-0223 D9）。
+            grp_obj = tmp / "group.obj"
+            grp_lib_obj = tmp / "group_lib.obj"
+            assemble(args.tatum, group_asm, grp_obj, syntax="nasm")
+            assemble(args.tatum, group_lib_asm, grp_lib_obj, syntax="nasm")
+            gtypes, gpayloads = parse_omf(grp_obj.read_bytes())
+            assert 0x9A in gtypes, "组汇编未产生 GRPDEF"
+            gp = gpayloads[gtypes.index(0x9A)]
+            assert gp[1] == 0xFF and gp[3] == 0xFF, "GRPDEF 成员分量不符"
+            assert any(b"dgroup" in p for p in gpayloads), "LNAMES 缺少组名"
+            ltypes, lpayloads = parse_omf(grp_lib_obj.read_bytes())
+            lpub = lpayloads[ltypes.index(0x90)]
+            assert lpub[0] == 1, "组内 PUBDEF 的 group 字段应为 1"
+
+            gexe = tmp / "group.exe"
+            p = link(args.link, [grp_obj, grp_lib_obj], gexe)
+            assert p.returncode == 0, "组链接失败：\n%s\n%s" % (
+                p.stdout, p.stderr)
+            gdata = gexe.read_bytes()
+            gh = parse_mz(gdata)
+            assert gh["crlc"] == 3, "组目标仍应产生 3 条段基址重定位"
+            gimage = gdata[0x200:]
+            assert len(gimage) == 68, "组镜像长度应为 68"
+            gcode = bytes.fromhex(
+                "B8 02 00 8E D8 BA 20 00 B8 02 00 "
+                "BA 10 00 B8 02 00 B8 00 4C CD 21 CB")
+            assert gimage[:len(gcode)] == gcode, "组内偏移/段值回填不符"
+            assert gimage[32:34] == bytes.fromhex("34 12")
+            assert gimage[48:50] == bytes.fromhex("78 56")
+
+            # AS284：非 nasm+omf、成员未知。
+            bad_src = tmp / "group_bad.asm"
+            bad_src.write_text("group dgroup .text\n")
+            p = run([args.tatum, "-f", "omf", "-o", str(tmp / "bad.obj"),
+                     str(bad_src)])
+            assert p.returncode != 0 and "AS284" in p.stderr, \
+                "非 nasm+omf 的 group 应报 AS284"
+            bad_src.write_text("bits 16\nsection .text\ngroup g nosuch\n")
+            p = run([args.tatum, "--syntax", "nasm", "-f", "omf", "-o",
+                     str(tmp / "bad.obj"), str(bad_src)])
+            assert p.returncode != 0 and "AS284" in p.stderr, \
+                "未知组成员的 group 应报 AS284"
 
             # 负例：入口缺失、未定义符号、多段 .COM、损坏记录。
             p = link(args.link, [app_obj, lib_obj], tmp / "noentry.exe", entry="nope")

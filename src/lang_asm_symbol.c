@@ -468,6 +468,164 @@ void asm86_mark_init(Section *s, uint64_t off) {
 }
 
 
+/* ================================================================
+ * OMF 组（ADR-0223 D9）
+ * ================================================================ */
+
+int asm_group_find(const Asm *a, const char *name) {
+    for (size_t i = 0; i < a->n_groups; i++) {
+        if (asm_name_eq(a, a->groups[i].name, name)) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+int asm_group_of_sec(const Asm *a, int sec) {
+    for (size_t i = 0; i < a->n_groups; i++) {
+        for (size_t k = 0; k < a->groups[i].n_secs; k++) {
+            if (a->groups[i].secs[k] == sec) {
+                return (int)i;
+            }
+        }
+    }
+    return -1;
+}
+
+/* 读一个节/组名（支持前导点的节名）。成功时 *out 指向 buf 或记号文本。 */
+static bool group_read_name(const LangIrStmt *s, size_t *i, char *buf,
+                            size_t cap, const char **out) {
+    if (*i >= s->n) {
+        return false;
+    }
+    if (*i + 1 < s->n && is_punct(&s->v[*i], ".") &&
+        s->v[*i + 1].kind == LANG_TOK_IDENT) {
+        snprintf(buf, cap, ".%s", s->v[*i + 1].text);
+        *out = buf;
+        *i += 2;
+        return true;
+    }
+    if (s->v[*i].kind == LANG_TOK_IDENT) {
+        *out = s->v[*i].text;
+        (*i)++;
+        return true;
+    }
+    return false;
+}
+
+bool asm_group(Asm *a, const LangIrStmt *s, size_t body) {
+    if (a->pass == 2) {
+        return true; /* 第一趟已登记 */
+    }
+    if (!a->nasm || a->format != LANG_FMT_OMF) {
+        diag_error_c_at("AS284", a->file, s->line, s->col,
+                        "group is only supported with --syntax nasm and -f omf");
+        return false;
+    }
+    size_t i = body;
+    char nbuf[300];
+    const char *gname = NULL;
+    if (!group_read_name(s, &i, nbuf, sizeof nbuf, &gname)) {
+        diag_error_c_at("AS284", a->file, s->line, s->col,
+                        "group requires a name");
+        return false;
+    }
+    int64_t ev = 0;
+    if (asm_group_find(a, gname) >= 0 || asm_sym_find(a, gname) != NULL ||
+        asm_equ_find(a, gname, &ev) || sec_find(a, gname) >= 0) {
+        diag_error_c_at("AS284", a->file, s->line, s->col,
+                        "'%s' is already defined", gname);
+        return false;
+    }
+
+    int   *secs = NULL;
+    size_t n_secs = 0, cap_secs = 0;
+    while (i < s->n) {
+        if (is_punct(&s->v[i], ",")) {
+            i++;
+            continue;
+        }
+        char mbuf[300];
+        const char *mname = NULL;
+        if (!group_read_name(s, &i, mbuf, sizeof mbuf, &mname)) {
+            diag_error_c_at("AS284", a->file, s->line, s->col,
+                            "group member must be a segment name");
+            free(secs);
+            return false;
+        }
+        int si = sec_find(a, mname);
+        if (si < 0) {
+            diag_error_c_at("AS284", a->file, s->line, s->col,
+                            "group member '%s' is not a defined segment",
+                            mname);
+            free(secs);
+            return false;
+        }
+        bool duplicate = false;
+        for (size_t k = 0; k < n_secs; k++) {
+            if (secs[k] == si) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate) {
+            diag_error_c_at("AS284", a->file, s->line, s->col,
+                            "segment '%s' appears twice in group '%s'",
+                            mname, gname);
+            free(secs);
+            return false;
+        }
+        int other = asm_group_of_sec(a, si);
+        if (other >= 0) {
+            diag_error_c_at("AS284", a->file, s->line, s->col,
+                            "segment '%s' already belongs to group '%s'",
+                            mname, a->groups[other].name);
+            free(secs);
+            return false;
+        }
+        if (n_secs == cap_secs) {
+            cap_secs = cap_secs ? cap_secs * 2 : 4;
+            secs = (int *)xrealloc(secs, cap_secs * sizeof *secs);
+        }
+        secs[n_secs++] = si;
+    }
+    if (n_secs == 0) {
+        diag_error_c_at("AS284", a->file, s->line, s->col,
+                        "group '%s' requires at least one segment", gname);
+        free(secs);
+        return false;
+    }
+
+    if (a->n_groups == a->cap_groups) {
+        size_t ncap = a->cap_groups ? a->cap_groups * 2 : 4;
+        a->groups = (AsmGroup *)xrealloc(a->groups,
+                                         ncap * sizeof *a->groups);
+        a->cap_groups = ncap;
+    }
+    size_t gi = a->n_groups;
+    AsmGroup *g = &a->groups[gi];
+    memset(g, 0, sizeof *g);
+    g->name = lang_pool_intern(a->pool, gname, strlen(gname));
+    g->secs = secs;
+    g->n_secs = n_secs;
+    g->cap_secs = cap_secs;
+
+    /* 组名作为可重定位段值符号进入符号表（section 哨兵 -3）。 */
+    if (!lang_symtab_define(&a->syms, a->file, gname, LANG_SEC_GROUP, 0,
+                            (uint64_t)gi, s->line, s->col)) {
+        free(secs);
+        return false;
+    }
+    LangObjSym *rec = asm_sym_order_append(a, gname);
+    rec->section = LANG_SEC_GROUP;
+    rec->offset = (uint64_t)gi;
+    rec->global = false;
+    rec->section_sym = false;
+    a->n_groups++;
+    return true;
+}
+
+
 /* 定义一个标签。struc 上下文里写 equ 常量（绝对偏移，TC-109 / ADR-0074
  * D8），否则走符号表——`asm_labels` 的三个分支都经这里，免得多处漏改。
  * 返回 false 表示重复定义（诊断已发）。 */
@@ -514,7 +672,7 @@ bool define_label(Asm *a, const char *name, int line, int col) {
  * 语句级前缀也在表内：`rep stosb` 里的 `rep` 不能被当成无冒号标签。 */
 bool nasm_directive_or_prefix_word(const char *w) {
     static const char *const dirs[] = {
-        "times", "global", "extern", "type", "org", "section", "align", "alignb",
+        "times", "global", "extern", "type", "group", "org", "section", "align", "alignb",
         "sectalign", "bits", "cpu", "db", "dw", "dd", "dq", "dt", "ddq", "do",
         "dy", "dz", "incbin", "resb",
         "resw", "resd", "resq", "rest", "resdq", "reso", "resy", "resz",

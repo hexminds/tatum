@@ -190,6 +190,13 @@ typedef struct {
     int64_t     value;
 } AsmEqu;
 
+/* OMF 组声明（ADR-0223 D9）：组名借用驻留池，成员是节下标。 */
+typedef struct {
+    const char *name;
+    int        *secs;
+    size_t      n_secs, cap_secs;
+} AsmGroup;
+
 typedef struct {
     const char *file;
     Section    *secs;
@@ -338,6 +345,10 @@ typedef struct {
     /* 第一趟按定义/声明顺序收集的符号（finalize 时映射为 LangObj.syms） */
     LangObjSym   *sym_order;
     size_t        n_sym_order, cap_sym_order;
+
+    /* OMF `group` 声明（ADR-0223 D9）；非 OMF 恒为空。 */
+    AsmGroup     *groups;
+    size_t        n_groups, cap_groups;
 
     /* global/extern 声明（第一趟收集；校验在第一趟末） */
     DeclEntry   *global_decls, *extern_decls;
@@ -1036,5 +1047,10 @@ const NameIdx *name_idx_find(const NameIdx *map, size_t n,
 void render_listing(const Asm *a, const LangIr *ir, SBuf *out);
 bool asm86_build_rom(Asm *a, const LangAsmOptions *opt);
 void asm_finalize_obj(Asm *a, LangObj *obj);
+
+/* NASM `group` 声明（ADR-0223 D9）：只在 nasm + OMF 下有效。 */
+bool asm_group(Asm *a, const LangIrStmt *s, size_t body);
+int  asm_group_find(const Asm *a, const char *name);
+int  asm_group_of_sec(const Asm *a, int sec);
 
 #endif /* TATUM_LANG_ASM_INTERNAL_H */

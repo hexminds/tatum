@@ -300,11 +300,108 @@ static void test_seg_fixup(void) {
     lang_obj_free(&obj);
 }
 
+static void test_group_records(void) {
+    /* group → GRPDEF；组内 16 位偏移用 FRAME=1（0x14）；组名与组内
+     * `SEG` 的目标是组（0x55）；组内全局符号的 PUBDEF group 字段为组索引
+     * （ADR-0223 D9）。 */
+    LangObj obj;
+    lang_obj_init(&obj);
+    int t = lang_obj_add_section(&obj, ".text");
+    int d = lang_obj_add_section(&obj, ".data");
+    int b = lang_obj_add_section(&obj, ".bss");
+    obj.secs[t].flags = ELF64_SHF_EXECINSTR;
+    obj.secs[t].size = 8;
+    static const uint8_t code[8] = {0xB8, 0, 0, 0xBA, 0, 0, 0, 0};
+    sbuf_putn(&obj.secs[t].bytes, (const char *)code, sizeof code);
+    obj.secs[d].size = 2;
+    static const uint8_t data[2] = {0x34, 0x12};
+    sbuf_putn(&obj.secs[d].bytes, (const char *)data, sizeof data);
+    obj.secs[b].type = LANG_SEC_NOBITS;
+    obj.secs[b].size = 4;
+
+    (void)lang_obj_add_sym(&obj, ".text", t, 0, false, true);
+    (void)lang_obj_add_sym(&obj, ".data", d, 0, false, true);
+    (void)lang_obj_add_sym(&obj, ".bss", b, 0, false, true);
+    int g = lang_obj_add_group(&obj, "dgroup");
+    lang_obj_group_add_sec(&obj, g, d);
+    lang_obj_group_add_sec(&obj, g, b);
+    size_t gsym = lang_obj_add_sym(&obj, "dgroup", LANG_SEC_GROUP, (uint64_t)g,
+                                   false, false);
+    size_t msg = lang_obj_add_sym(&obj, "msg", d, 2, false, false);
+    (void)lang_obj_add_sym(&obj, "pub", d, 0, true, false);
+
+    lang_obj_add_reloc(&obj, t, 1, LANG_R_SEG16, 0, (uint32_t)gsym);
+    lang_obj_add_reloc(&obj, t, 4, LANG_R_X86_64_16, 0, (uint32_t)msg);
+    lang_obj_add_reloc(&obj, t, 6, LANG_R_SEG16, 0, (uint32_t)msg);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_omf(&obj, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    size_t n = out.len;
+
+    CHECK_I64(count_type(p, n, 0x9A), 1); /* GRPDEF */
+    size_t plen = 0;
+    const uint8_t *r = find_type(p, n, 0x96, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {
+            0x00,
+            0x05, '.', 't', 'e', 'x', 't',
+            0x04, 'C', 'O', 'D', 'E',
+            0x05, '.', 'd', 'a', 't', 'a',
+            0x04, 'D', 'A', 'T', 'A',
+            0x04, '.', 'b', 's', 's',
+            0x03, 'B', 'S', 'S',
+            0x06, 'd', 'g', 'r', 'o', 'u', 'p'
+        };
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    r = find_type(p, n, 0x9A, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {0x08, 0xFF, 0x02, 0xFF, 0x03};
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    r = find_type(p, n, 0x90, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {0x01, 0x02, 0x03, 'p', 'u', 'b',
+                                       0x00, 0x00, 0x00};
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    r = find_type(p, n, 0x9C, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {
+            0xC8, 0x01, 0x55, 0x01,       /* mov ax,dgroup：target 组 1 */
+            0xC4, 0x04, 0x14, 0x01, 0x02, /* mov dx,msg：frame 组 1，target 段 2 */
+            0xC8, 0x06, 0x55, 0x01        /* SEG msg：target 组 1 */
+        };
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    r = find_type(p, n, 0xA0, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {0x01, 0x00, 0x00, 0xB8, 0x00, 0x00,
+                                       0xBA, 0x02, 0x00, 0x00, 0x00};
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_records();
     test_chunking();
     test_local_branch();
     test_seg_fixup();
+    test_group_records();
 }
 
 TEST_MAIN()

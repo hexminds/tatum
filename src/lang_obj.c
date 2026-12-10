@@ -24,6 +24,11 @@ void lang_obj_free(LangObj *obj) {
         free(obj->syms[i].name);
     }
     free(obj->syms);
+    for (size_t i = 0; i < obj->n_groups; i++) {
+        free(obj->groups[i].name);
+        free(obj->groups[i].secs);
+    }
+    free(obj->groups);
     free(obj->coff_debug_file);
     memset(obj, 0, sizeof *obj);
 }
@@ -66,6 +71,35 @@ size_t lang_obj_add_sym(LangObj *obj, const char *name, int section,
     s->vis = LANG_VIS_DEFAULT;
     s->private_extern = false;
     return obj->n_syms++;
+}
+
+int lang_obj_add_group(LangObj *obj, const char *name) {
+    if (obj->n_groups == obj->cap_groups) {
+        size_t ncap = obj->cap_groups ? obj->cap_groups * 2 : 4;
+        obj->groups = (LangObjGroup *)obj_xrealloc(
+            obj->groups, ncap * sizeof *obj->groups);
+        obj->cap_groups = ncap;
+    }
+    LangObjGroup *g = &obj->groups[obj->n_groups];
+    memset(g, 0, sizeof *g);
+    g->name = (char *)obj_xmalloc(strlen(name) + 1);
+    strcpy(g->name, name);
+    return (int)obj->n_groups++;
+}
+
+void lang_obj_group_add_sec(LangObj *obj, int group, int sec) {
+    LangObjGroup *g = &obj->groups[group];
+    for (size_t i = 0; i < g->n_secs; i++) {
+        if (g->secs[i] == sec) {
+            return;
+        }
+    }
+    if (g->n_secs == g->cap_secs) {
+        size_t ncap = g->cap_secs ? g->cap_secs * 2 : 4;
+        g->secs = (int *)obj_xrealloc(g->secs, ncap * sizeof *g->secs);
+        g->cap_secs = ncap;
+    }
+    g->secs[g->n_secs++] = sec;
 }
 
 void lang_obj_set_debug_file(LangObj *obj, const char *name) {

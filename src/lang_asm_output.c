@@ -26,6 +26,9 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
                      * 松弛轮用的是栈上的 Asm（2026-11-23 踩过段错误） */
     a->n_equs = 0;
     a->cap_equs = 0;
+    a->groups = NULL; /* OMF 组（ADR-0223 D9）：同上，显式置初值 */
+    a->n_groups = 0;
+    a->cap_groups = 0;
     /* struc 一族的上下文（TC-109）：同上，不 memset 就必须逐个置初值，
      * 否则 struc_depth 是栈上垃圾值，`struc NAME` 会写穿 struc[] 数组。 */
     a->struc_depth = 0;
@@ -178,6 +181,12 @@ void asm_dispose(Asm *a) {
     free(a->sym_order);
     a->sym_order = NULL;
     a->n_sym_order = a->cap_sym_order = 0;
+    for (size_t k = 0; k < a->n_groups; k++) {
+        free(a->groups[k].secs); /* 组名借用驻留池 */
+    }
+    free(a->groups);
+    a->groups = NULL;
+    a->n_groups = a->cap_groups = 0;
     for (size_t k = 0; k < a->n_globals; k++) {
         free(a->global_decls[k].name);
     }
@@ -1096,6 +1105,12 @@ void asm_finalize_obj(Asm *a, LangObj *obj) {
         os->size = s->size;
         os->bytes = s->bytes;
         sbuf_init(&s->bytes); /* 所有权移交，asm_dispose 不再释放内容 */
+    }
+    for (size_t k = 0; k < a->n_groups; k++) {
+        int g = lang_obj_add_group(obj, a->groups[k].name);
+        for (size_t m = 0; m < a->groups[k].n_secs; m++) {
+            lang_obj_group_add_sec(obj, g, a->groups[k].secs[m]);
+        }
     }
     lang_obj_add_sym(obj, "", -1, 0, false, false); /* NULL 符号 */
     for (size_t k = 0; k < a->n_secs; k++) {

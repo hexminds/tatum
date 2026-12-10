@@ -37,12 +37,23 @@ typedef enum {
     LINK_R_SEG16 /* 16 位段基址：目标节 rva / 16 + A（OMF，ADR-0223 D7） */
 } LinkRelocKind;
 
+/* OMF FIXUPP 的 frame（ADR-0223 D9）：target 取目标自身的 frame（组内
+ * 目标取组基址，否则取节基址）；group/section 取显式 frame。 */
+typedef enum {
+    LINK_FRAME_TARGET = 0,
+    LINK_FRAME_GROUP = 1,
+    LINK_FRAME_SECTION = 2
+} LinkFrameKind;
+
 typedef struct {
     LinkRelocKind kind;
     uint32_t    offset; /* 所属输出节内偏移 */
     int64_t     addend;
     char       *sym;    /* 符号名（拥有所有权）；SECTION/SECREL 时为 NULL */
     int         target_sec; /* SECTION/SECREL 的目标输出节 */
+    LinkFrameKind frame_kind;
+    int         frame_sec; /* LINK_FRAME_SECTION 的节 */
+    int         frame_grp; /* LINK_FRAME_GROUP 的组 */
 } LinkReloc;
 
 typedef struct {
@@ -83,11 +94,20 @@ typedef struct {
     uint32_t  desc_off;    /* .idata 内的描述符偏移（同组共享） */
 } LinkImport;
 
+/* OMF 组（ADR-0223 D9）：按组名合并，成员是输出节下标。 */
+typedef struct {
+    char  *name;
+    int   *secs;
+    size_t n_secs, cap_secs;
+} LinkGroup;
+
 typedef struct {
     LinkOutSection *secs;
     size_t        n_secs, cap_secs;
     LinkSym        *syms;
     size_t        n_syms, cap_syms;
+    LinkGroup     *groups;
+    size_t        n_groups, cap_groups;
     LinkImport     *imports;
     size_t        n_imports, cap_imports;
     /* 目标位宽：0 未定、32、64（ADR-0222 D1）。首个输入定宽。 */
@@ -147,6 +167,12 @@ bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off,
 int  link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off,
                 int bind, bool strong);
 char *link_sym_local_name(unsigned obj_index, unsigned raw_index);
+
+/* OMF 组（link_merge.c，ADR-0223 D9）。 */
+int  link_group_find_or_add(LinkImage *img, const char *name);
+bool link_group_add_sec(LinkImage *img, int grp, int sec);
+int  link_group_of_sec(const LinkImage *img, int sec);
+uint32_t link_group_base(const LinkImage *img, int grp);
 bool link_image_add_needed(LinkImage *img, const char *name);
 
 /* COFF 读取（link_coff.c）。 */

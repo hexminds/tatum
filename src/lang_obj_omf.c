@@ -16,6 +16,7 @@
 #define OMF_PUBDEF 0x90
 #define OMF_LNAMES 0x96
 #define OMF_SEGDEF 0x98
+#define OMF_GRPDEF 0x9A
 #define OMF_FIXUPP 0x9C
 #define OMF_LEDATA 0xA0
 
@@ -162,6 +163,9 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                                                  sizeof *seg_name);
     unsigned *seg_class = (unsigned *)obj_xmalloc((n_secs ? n_secs : 1) *
                                                   sizeof *seg_class);
+    size_t n_groups = obj->n_groups;
+    unsigned *grp_name = (unsigned *)obj_xmalloc((n_groups ? n_groups : 1) *
+                                                 sizeof *grp_name);
     bool ok = true;
     for (size_t i = 0; ok && i < n_secs; i++) {
         char tmp[32];
@@ -173,6 +177,26 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
         }
         if (ok && obj->secs[i].size > 0xFFFF) {
             ok = omf_fail("OMF segment is larger than 65535 bytes");
+        }
+    }
+    for (size_t i = 0; ok && i < n_groups; i++) {
+        grp_name[i] = (unsigned)omf_name_add(&names, obj->groups[i].name);
+        if (grp_name[i] == 0) {
+            ok = false;
+        }
+    }
+    /* 节 → 组下标（0 基）；-1 表示不属于任何组。 */
+    int *sec_group = (int *)obj_xmalloc((n_secs ? n_secs : 1) *
+                                        sizeof *sec_group);
+    for (size_t i = 0; i < n_secs; i++) {
+        sec_group[i] = -1;
+    }
+    for (size_t g = 0; g < n_groups; g++) {
+        for (size_t k = 0; k < obj->groups[g].n_secs; k++) {
+            int si = obj->groups[g].secs[k];
+            if (si >= 0 && (size_t)si < n_secs) {
+                sec_group[si] = (int)g;
+            }
         }
     }
 
@@ -229,6 +253,26 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
         }
     }
 
+    /* GRPDEF：组名 LNAMES 索引 + 每个成员 `0xFF + SEGDEF 索引`
+     * （ADR-0223 D9，与 NASM 3.02 `-f obj` 实测同形）。 */
+    for (size_t g = 0; ok && g < n_groups; g++) {
+        sbuf_free(&rec);
+        sbuf_init(&rec);
+        ok = omf_put_index(&rec, grp_name[g]);
+        for (size_t k = 0; ok && k < obj->groups[g].n_secs; k++) {
+            int si = obj->groups[g].secs[k];
+            if (si < 0 || (size_t)si >= n_secs) {
+                ok = omf_fail("OMF group member is not a section");
+                break;
+            }
+            put_u8(&rec, 0xFF); /* 段索引分量 */
+            ok = omf_put_index(&rec, (unsigned)si + 1);
+        }
+        if (ok) {
+            ok = omf_record(out, OMF_GRPDEF, &rec);
+        }
+    }
+
     /* PUBDEF：每个段一条，列出该段的全局已定义符号。 */
     for (size_t si = 0; ok && si < n_secs; si++) {
         size_t first = 0;
@@ -248,7 +292,13 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
         }
         sbuf_free(&rec);
         sbuf_init(&rec);
-        put_u8(&rec, 0); /* group：无 */
+        /* group 字段：组索引（1 基），无组为 0（ADR-0223 D9）。 */
+        unsigned pub_group = sec_group[si] >= 0 ? (unsigned)sec_group[si] + 1 : 0;
+        if (pub_group > 0xFF) {
+            sbuf_free(&rec);
+            return omf_fail("too many OMF groups");
+        }
+        put_u8(&rec, pub_group);
         if (!omf_put_index(&rec, (unsigned)si + 1)) {
             sbuf_free(&rec);
             return false;
@@ -378,14 +428,20 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                     continue;
                 }
                 uint32_t d = rel->offset - (uint32_t)pos;
+                const LangObjSym *rs = &obj->syms[rel->sym];
+                bool is_group_sym = rs->section == LANG_SEC_GROUP;
+                bool external = !rs->section_sym && rs->section == -1;
                 unsigned seg_idx = 0, ext_idx = 0;
-                if (!omf_reloc_target(obj, rel, &seg_idx, &ext_idx, ext_map,
+                if (!is_group_sym &&
+                    !omf_reloc_target(obj, rel, &seg_idx, &ext_idx, ext_map,
                                       obj->n_syms)) {
                     ok = false;
                     break;
                 }
-                const LangObjSym *rs = &obj->syms[rel->sym];
-                bool external = !rs->section_sym && rs->section == -1;
+                /* 目标节所属组（组内偏移以组为 frame，ADR-0223 D9）。 */
+                int sg = (!external && !is_group_sym && rs->section >= 0)
+                             ? sec_group[rs->section]
+                             : -1;
                 /* PLT32 的内部加数是 `字段值 − 2`；OMF 自相对修正自己会
                  * 减 2，所以目标位移要还原成 `符号偏移 + 字段值`。 */
                 int64_t tvalue = (rs->section_sym ? 0 : (int64_t)rs->offset) +
@@ -400,7 +456,7 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                     locat = 1;
                 } else if (rel->type == LANG_R_SEG16) {
                     m = 1;     /* segment-relative */
-                    locat = 2; /* 段基址修正（ADR-0223 D7） */
+                    locat = 2; /* 段基址修正（ADR-0223 D7/D9） */
                 } else {
                     ok = omf_fail("OMF relocation type is not supported");
                     break;
@@ -408,7 +464,7 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                 put_u8(&fixes, 0x80u | (m ? 0x40u : 0u) |
                                      (locat << 2) | ((d >> 8) & 3u));
                 put_u8(&fixes, d & 0xFFu);
-                if (!external && rel->type == LANG_R_X86_64_PLT32) {
+                if (rel->type == LANG_R_X86_64_PLT32 && !external) {
                     /* F=0，FRAME=5，T=0，P=0（带目标位移），TARGT=0 段。 */
                     put_u8(&fixes, 0x50);
                     if (!omf_put_index(&fixes, seg_idx)) {
@@ -420,9 +476,31 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                         break;
                     }
                     put_u16(&fixes, (unsigned)tvalue);
+                } else if (rel->type == LANG_R_X86_64_16 && is_group_sym) {
+                    /* 裸组名作 16 位值：target 为组（FRAME=5，TARGT=1）。 */
+                    put_u8(&fixes, 0x55);
+                    ok = omf_put_index(&fixes, (unsigned)rs->offset + 1);
+                } else if (rel->type == LANG_R_X86_64_16 && sg >= 0) {
+                    /* 组内 16 位偏移：FRAME=1 组，target 仍为节。 */
+                    put_u8(&fixes, 0x14);
+                    ok = omf_put_index(&fixes, (unsigned)sg + 1) &&
+                         omf_put_index(&fixes, seg_idx);
+                } else if (rel->type == LANG_R_SEG16) {
+                    /* 段基址：组名/组内符号的 target 改为组（0x55），
+                     * 其余沿用段（0x54）或外部（0x56）。 */
+                    if (is_group_sym) {
+                        put_u8(&fixes, 0x55);
+                        ok = omf_put_index(&fixes, (unsigned)rs->offset + 1);
+                    } else if (sg >= 0) {
+                        put_u8(&fixes, 0x55);
+                        ok = omf_put_index(&fixes, (unsigned)sg + 1);
+                    } else {
+                        put_u8(&fixes, external ? 0x56u : 0x54u);
+                        ok = omf_put_index(&fixes,
+                                           external ? ext_idx : seg_idx);
+                    }
                 } else {
-                    /* F=0，FRAME=5，T=0，P=1（无目标位移），
-                     * TARGT=2 外部 / 0 段。 */
+                    /* 普通 16 位偏移（无组）：FRAME=5，TARGT=2 外部 / 0 段。 */
                     put_u8(&fixes, external ? 0x56u : 0x54u);
                     ok = omf_put_index(&fixes, external ? ext_idx : seg_idx);
                 }
@@ -444,6 +522,8 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
     }
 
     sbuf_free(&rec);
+    free(sec_group);
+    free(grp_name);
     free(ext_map);
     free(seg_class);
     free(seg_name);

@@ -197,6 +197,99 @@ static void build_seg_b(Buf *b) {
     add_modend(b);
 }
 
+static void add_lnames_group(Buf *b) {
+    uint8_t p[128];
+    size_t n = 0;
+    p[n++] = 0;
+    n += name8(p + n, "code");
+    n += name8(p + n, "CODE");
+    n += name8(p + n, "data");
+    n += name8(p + n, "DATA");
+    n += name8(p + n, "bss");
+    n += name8(p + n, "BSS");
+    n += name8(p + n, "dgroup");
+    rec(b, 0x96, p, n);
+}
+
+static void add_grpdef(Buf *b, uint8_t name_idx, const uint8_t *segs,
+                       size_t cnt) {
+    uint8_t p[64];
+    size_t n = 0;
+    p[n++] = name_idx;
+    for (size_t i = 0; i < cnt; i++) {
+        p[n++] = 0xFF;
+        p[n++] = segs[i];
+    }
+    rec(b, 0x9A, p, n);
+}
+
+static void add_pubdef_group(Buf *b, uint8_t group, uint8_t seg,
+                             const char *name, uint16_t off) {
+    uint8_t p[64];
+    size_t n = 0;
+    p[n++] = group;
+    p[n++] = seg;
+    n += name8(p + n, name);
+    put16(p + n, off);
+    n += 2;
+    p[n++] = 0;
+    rec(b, 0x90, p, n);
+}
+
+/* 模块 ga：code/data/bss，组 dgroup = {data,bss}（data 非首节）。
+ * 覆盖组 frame、组 target 与跨模块外部组引用。 */
+static void build_group_a(Buf *b) {
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_lnames_group(b); /* 1 空, 2 code, 3 CODE, 4 data, 5 DATA,
+                          * 6 bss, 7 BSS, 8 dgroup */
+    add_segdef(b, 13, 2, 3);
+    add_segdef(b, 4, 4, 5);
+    add_segdef(b, 4, 6, 7);
+    static const uint8_t members[] = {2, 3};
+    add_grpdef(b, 8, members, 2);
+    add_pubdef_group(b, 0, 1, "start", 0);
+    add_pubdef_group(b, 1, 2, "msg", 2);
+    add_pubdef_group(b, 1, 3, "buf", 0);
+    add_extdef(b, "extmsg", "unused");
+    static const uint8_t code[13] = {
+        0xB8, 0x00, 0x00, 0xBA, 0x00, 0x00, 0x00,
+        0x00, 0xBA, 0x00, 0x00, 0x00, 0x00
+    };
+    add_ledata(b, 1, 0, code, sizeof code);
+    static const uint8_t fix[] = {
+        0xC8, 0x01, 0x55, 0x01,             /* mov ax,dgroup */
+        0xC4, 0x04, 0x14, 0x01, 0x03,       /* mov dx,buf：frame 组 */
+        0xC8, 0x06, 0x55, 0x01,             /* dw SEG buf：组 */
+        0xC4, 0x09, 0x56, 0x01,             /* mov dx,extmsg：外部 */
+        0xC8, 0x0B, 0x56, 0x01              /* dw SEG extmsg：外部 */
+    };
+    add_fixupp(b, fix, sizeof fix);
+    static const uint8_t data[4] = {0x34, 0x12, 0x78, 0x56};
+    add_ledata(b, 2, 0, data, sizeof data);
+    add_modend(b);
+}
+
+/* 模块 gb：同名 data 节并入 ga 的 data，组按名合并。 */
+static void build_group_b(Buf *b) {
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    uint8_t names[32];
+    size_t nn = 0;
+    names[nn++] = 0;
+    nn += name8(names + nn, "data");
+    nn += name8(names + nn, "DATA");
+    nn += name8(names + nn, "dgroup");
+    rec(b, 0x96, names, nn); /* 1 空, 2 data, 3 DATA, 4 dgroup */
+    add_segdef(b, 2, 2, 3);
+    static const uint8_t members[] = {1};
+    add_grpdef(b, 4, members, 1);
+    add_pubdef_group(b, 1, 1, "extmsg", 0);
+    static const uint8_t data[2] = {0xAA, 0xBB};
+    add_ledata(b, 1, 0, data, sizeof data);
+    add_modend(b);
+}
+
 typedef struct {
     int  errors;
     char last_code[8];
@@ -392,6 +485,108 @@ static void test_seg_fixup(Capture *cap) {
     link_image_free(&img);
 }
 
+static void test_group(Capture *cap) {
+    Buf a, b;
+    build_group_a(&a);
+    build_group_b(&b);
+
+    LinkImage img;
+    link_image_init(&img, 0);
+    CHECK(link_omf_load_mem("ga.obj", a.b, a.n, &img));
+    CHECK(link_omf_load_mem("gb.obj", b.b, b.n, &img));
+    CHECK_I64(cap->errors, 0);
+    CHECK_I64(img.n_groups, 1);
+    CHECK_STR(img.groups[0].name, "dgroup");
+    CHECK_I64(img.groups[0].n_secs, 2);
+    CHECK_I64(img.n_secs, 3);
+    CHECK_STR(img.secs[0].name, "code");
+    CHECK_STR(img.secs[1].name, "data");
+    CHECK_STR(img.secs[2].name, "bss");
+    CHECK_I64(img.groups[0].secs[0], 1);
+    CHECK_I64(img.groups[0].secs[1], 2);
+
+    CHECK_I64(img.secs[0].n_relocs, 5);
+    if (img.secs[0].n_relocs == 5) {
+        CHECK_I64(img.secs[0].relocs[0].kind, LINK_R_SEG16);
+        CHECK_I64(img.secs[0].relocs[0].frame_kind, LINK_FRAME_GROUP);
+        CHECK_I64(img.secs[0].relocs[1].kind, LINK_R_ABS16);
+        CHECK_I64(img.secs[0].relocs[1].frame_kind, LINK_FRAME_GROUP);
+        CHECK_I64(img.secs[0].relocs[1].target_sec, 2);
+        CHECK_I64(img.secs[0].relocs[2].kind, LINK_R_SEG16);
+        CHECK_I64(img.secs[0].relocs[2].frame_kind, LINK_FRAME_GROUP);
+        CHECK_I64(img.secs[0].relocs[3].frame_kind, LINK_FRAME_TARGET);
+        CHECK_STR(img.secs[0].relocs[3].sym, "extmsg");
+        CHECK_I64(img.secs[0].relocs[4].kind, LINK_R_SEG16);
+        CHECK_I64(img.secs[0].relocs[4].frame_kind, LINK_FRAME_TARGET);
+        CHECK_STR(img.secs[0].relocs[4].sym, "extmsg");
+    }
+
+    CHECK(link_omf_layout(&img, "start", false));
+    CHECK_I64(img.secs[0].rva, 0);
+    CHECK_I64(img.secs[1].rva, 16);
+    CHECK_I64(img.secs[2].rva, 32);
+    CHECK(link_omf_relocs_apply(&img, false));
+    static const uint8_t want_code[] = {
+        0xB8, 0x01, 0x00, 0xBA, 0x10, 0x00, 0x01,
+        0x00, 0xBA, 0x04, 0x00, 0x01, 0x00
+    };
+    CHECK(memcmp(img.secs[0].data, want_code, sizeof want_code) == 0);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_mz_build(&img, false, &out));
+    const uint8_t *h = (const uint8_t *)out.data;
+    CHECK_I64(out.len, 0x200 + 36);
+    CHECK_I64(link_rd16(h + 0x06), 3); /* 组 target 仍产生 MZ 表项 */
+    CHECK_I64(link_rd16(h + 0x1C), 0x01);
+    CHECK_I64(link_rd16(h + 0x1E), 0);
+    CHECK_I64(link_rd16(h + 0x20), 0x06);
+    CHECK_I64(link_rd16(h + 0x22), 0);
+    CHECK_I64(link_rd16(h + 0x24), 0x0B);
+    CHECK_I64(link_rd16(h + 0x26), 0);
+    CHECK(memcmp(h + 0x200, want_code, sizeof want_code) == 0);
+    sbuf_free(&out);
+    link_image_free(&img);
+}
+
+static void test_group_not_contiguous(Capture *cap) {
+    Buf b;
+    memset(&b, 0, sizeof b);
+    add_theader(&b);
+    uint8_t names[64];
+    size_t nn = 0;
+    names[nn++] = 0;
+    nn += name8(names + nn, "code");
+    nn += name8(names + nn, "CODE");
+    nn += name8(names + nn, "data");
+    nn += name8(names + nn, "DATA");
+    nn += name8(names + nn, "bss");
+    nn += name8(names + nn, "BSS");
+    nn += name8(names + nn, "extra");
+    nn += name8(names + nn, "DATA");
+    nn += name8(names + nn, "dgroup");
+    rec(&b, 0x96, names, nn); /* 1 空 2 code 3 CODE 4 data 5 DATA 6 bss
+                               * 7 BSS 8 extra 9 DATA 10 dgroup */
+    add_segdef(&b, 1, 2, 3);
+    add_segdef(&b, 1, 4, 5);
+    add_segdef(&b, 1, 6, 7);
+    add_segdef(&b, 1, 8, 9);
+    static const uint8_t members[] = {1, 4};
+    add_grpdef(&b, 10, members, 2);
+    add_pubdef_group(&b, 0, 1, "start", 0);
+    static const uint8_t code[1] = {0x90};
+    add_ledata(&b, 1, 0, code, sizeof code);
+    add_modend(&b);
+
+    LinkImage img;
+    link_image_init(&img, 0);
+    CHECK(link_omf_load_mem("g.obj", b.b, b.n, &img));
+    cap->errors = 0;
+    CHECK(!link_omf_layout(&img, "start", false));
+    CHECK_STR(cap->last_code, "LK027");
+    link_image_free(&img);
+}
+
 static void test_mz_reloc_expand(Capture *cap) {
     /* 重定位表超出 512 字节头时按 paragraph 扩展，镜像随头后移。 */
     (void)cap;
@@ -538,6 +733,8 @@ static void run_tests(void) {
     test_com(&cap);
     test_com_reloc(&cap);
     test_seg_fixup(&cap);
+    test_group(&cap);
+    test_group_not_contiguous(&cap);
     test_mz_reloc_expand(&cap);
     test_com_seg_error(&cap);
     test_errors(&cap);

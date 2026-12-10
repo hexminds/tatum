@@ -39,6 +39,11 @@ void link_image_free(LinkImage *img) {
         free(img->syms[i].name);
     }
     free(img->syms);
+    for (size_t i = 0; i < img->n_groups; i++) {
+        free(img->groups[i].name);
+        free(img->groups[i].secs);
+    }
+    free(img->groups);
     for (size_t i = 0; i < img->n_imports; i++) {
         free(img->imports[i].dll);
         free(img->imports[i].name);
@@ -217,5 +222,78 @@ bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off,
     r->addend = addend;
     r->sym = sym ? link_dup(sym) : NULL;
     r->target_sec = target_sec;
+    r->frame_kind = LINK_FRAME_TARGET;
+    r->frame_sec = -1;
+    r->frame_grp = -1;
     return true;
+}
+
+int link_group_find_or_add(LinkImage *img, const char *name) {
+    for (size_t i = 0; i < img->n_groups; i++) {
+        if (strcmp(img->groups[i].name, name) == 0) {
+            return (int)i;
+        }
+    }
+    if (img->n_groups == img->cap_groups) {
+        size_t cap = img->cap_groups ? img->cap_groups * 2 : 4;
+        img->groups = (LinkGroup *)tatum_xrealloc(
+            img->groups, cap * sizeof *img->groups);
+        memset(img->groups + img->cap_groups, 0,
+               (cap - img->cap_groups) * sizeof *img->groups);
+        img->cap_groups = cap;
+    }
+    LinkGroup *g = &img->groups[img->n_groups];
+    memset(g, 0, sizeof *g);
+    g->name = link_dup(name);
+    return (int)img->n_groups++;
+}
+
+bool link_group_add_sec(LinkImage *img, int grp, int sec) {
+    if (grp < 0 || (size_t)grp >= img->n_groups ||
+        sec < 0 || (size_t)sec >= img->n_secs) {
+        return false;
+    }
+    LinkGroup *g = &img->groups[grp];
+    for (size_t i = 0; i < g->n_secs; i++) {
+        if (g->secs[i] == sec) {
+            return true;
+        }
+    }
+    if (g->n_secs == g->cap_secs) {
+        size_t cap = g->cap_secs ? g->cap_secs * 2 : 4;
+        g->secs = (int *)tatum_xrealloc(g->secs, cap * sizeof *g->secs);
+        g->cap_secs = cap;
+    }
+    g->secs[g->n_secs++] = sec;
+    return true;
+}
+
+int link_group_of_sec(const LinkImage *img, int sec) {
+    if (!img || sec < 0) {
+        return -1;
+    }
+    for (size_t i = 0; i < img->n_groups; i++) {
+        for (size_t k = 0; k < img->groups[i].n_secs; k++) {
+            if (img->groups[i].secs[k] == sec) {
+                return (int)i;
+            }
+        }
+    }
+    return -1;
+}
+
+uint32_t link_group_base(const LinkImage *img, int grp) {
+    if (!img || grp < 0 || (size_t)grp >= img->n_groups) {
+        return 0;
+    }
+    const LinkGroup *g = &img->groups[grp];
+    uint32_t base = 0xFFFFFFFFu;
+    for (size_t i = 0; i < g->n_secs; i++) {
+        int si = g->secs[i];
+        if (si >= 0 && (size_t)si < img->n_secs &&
+            img->secs[si].rva < base) {
+            base = img->secs[si].rva;
+        }
+    }
+    return base == 0xFFFFFFFFu ? 0 : base;
 }
