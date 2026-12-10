@@ -241,7 +241,7 @@ def main():
             ccode = bytes.fromhex(
                 "B8 02 00 8E D8 BA 00 00 E8 05 00 B8 00 4C CD 21")
             assert cimage[:len(ccode)] == ccode, "公共符号段值/偏移回填不符"
-            assert cimage[16] == 0xCB, "lib 的 .text 应在偏移 16"
+            assert cimage[16] == 0xC3, "lib 的 .text 应在偏移 16（近返回 ret）"
             assert cimage[32:48] == b"\x00" * 16, ".common 应为 16 字节 BSS"
 
             # AS285：common 只接受 nasm+omf；非法 size/align。

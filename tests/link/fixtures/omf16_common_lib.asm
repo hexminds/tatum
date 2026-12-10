@@ -4,4 +4,4 @@ section .text
 global other
 
 other:
-    retf
+    ret

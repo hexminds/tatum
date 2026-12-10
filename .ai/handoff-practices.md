@@ -415,6 +415,11 @@
   否则会看到已修好的解析错误（如 `PA006`）复现。出处：`09-operations.md`
   §2、TC-315。
 
+- **16 位可运行夹具必须保证 call/ret 配对**：`call`（近）只压 IP，
+  必须配 `ret`；只有 `call far` 才配 `retf`。错配时 `retf` 从栈上取到
+  垃圾 CS，DOS 下直接跑飞/卡死，而结构 Golden 仍可能全绿。出处：
+  `.ai/bug-log.md` BUG-053、`tests/link/fixtures/omf16_common*.asm`。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为
