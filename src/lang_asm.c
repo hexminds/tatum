@@ -1089,6 +1089,12 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
         }
     }
     if (ok) {
+        /* MASM 简化段：第一趟尺寸稳定后再分配段落基址（ADR-0218 D3）。 */
+        if (a.masm && !masm_assign_bases(&a)) {
+            ok = false;
+        }
+    }
+    if (ok) {
         if (!have_layout) {
             assign_file_off(&a);
         }

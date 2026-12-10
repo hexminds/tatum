@@ -3335,6 +3335,39 @@ class TestMasmSyntax(TatumTestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(data, bytes.fromhex("b801000000"))
 
+    def test_simplified_small_segments(self):
+        # TC-307 / ADR-0218 D3：固定段序与 16 字节对齐基址。
+        # 代码 21 字节 → _DATA 0x20 → CONST 0x30；.STACK/.DATA? 不占文件。
+        want = bytes.fromhex(
+            "b80200bb0000b90500ba0200be0200bf0000a10000"
+            + "00" * 11 + "3412" + "00" * 14 + "56")
+        proc, data = self._asm(
+            [".model small", ".stack 100h", ".data", "D1 dw 1234h",
+             ".const", "C1 db 56h", ".data?", "B1 db ?", ".code",
+             "    mov ax, @data", "    mov bx, @code",
+             "    mov cx, @stack", "    mov dx, DGROUP",
+             "    mov si, SEG D1", "    mov di, OFFSET D1",
+             "    mov ax, D1", "end start"], *self.MASM)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(data, want)
+
+    def test_simplified_tiny_segments(self):
+        # tiny：代码与数据同段，@code = @data = @stack = DGROUP = 0。
+        proc, data = self._asm(
+            [".model tiny", ".stack 100h", ".data", "D1 dw 1234h",
+             ".code", "    mov ax, @data", "    mov bx, @code",
+             "    mov cx, @stack", "    mov dx, DGROUP", "end start"],
+            *self.MASM)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(data, bytes.fromhex("3412b80000bb0000b90000ba0000"))
+
+    def test_simplified_model_rejection(self):
+        proc, data = self._asm([".model compact"], *self.MASM)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("AS282", proc.stderr)
+        self.assertIn("unsupported MASM memory model", proc.stderr)
+        self.assertIsNone(data)
+
     def test_compat_is_orthogonal(self):
         proc, data = self._asm(["bits 16", "MOV AX,BX"],
                                "--syntax=masm", "--compat=asm86-v2")

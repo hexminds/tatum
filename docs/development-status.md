@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.209
+version: 2.210
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -22,6 +22,7 @@ source_of_truth: true
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-10 | TC-307 / ADR-0218 | `--syntax masm` 简化段：`.MODEL tiny\|small`、`.CODE/.DATA/.DATA?/.CONST/.STACK/.FARDATA`；`-f bin` 固定段序与 16 字节对齐基址（不自动 `ORG 100h`）；预定义 `@code/@data/@stack/DGROUP/@CodeSize/@DataSize`；compact/medium/large/huge 与对象格式、`GROUP`、`.FARDATA?` 不做 |
 | 2026-12-10 | TC-306 / ADR-0217 | 新增 `--syntax masm` 独立 MASM 兼容方言首批：符号大小写不敏感（含 asm86）、`PUBLIC`/`EXTRN`、`ALIGN`/`EVEN`、`TITLE` 类、`COMMENT`、`n DUP(初值)`、`SEG`/`TYPE`/`LENGTH`/`SIZE`、16/32/64 位切换；白名单外 `AS282`；宏/条件汇编/`.MODEL`/对象格式留后续 |
 | 2026-12-10 | TC-305 / ADR-0216 | 最低 CMake 版本 3.16→3.23；六处对外文档同步，构建逻辑与产物零变化 |
 | 2026-12-10 | TC-304 | 网页演示器无头冒烟接入 CTest（`web_demo_smoke`），10 个交互示例断言页内模拟器一致；依赖缺失 SKIP 77；CTest 288 |

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.395
+version: 0.396
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7554,4 +7554,32 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   status 2.208→2.209、本文件 0.394→0.395。
 - **未验证**：三份 5150 BIOS 的本地逐字节验收未在本轮复跑（材料不在
   仓库）；`asm86` 语义路径未改，风险由既有 Golden 与本地验收兜底。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T16:40:00+08:00 TC-307 --syntax masm 简化段（tiny/small）
+
+- **决策**：ADR-0218（Accepted，2026-12-10 用户选定并确认开工）。只做
+  `.MODEL tiny|small` 与 `.CODE/.DATA/.DATA?/.CONST/.STACK/.FARDATA`；
+  compact/medium/large/huge、对象格式、`GROUP`、`.FARDATA?` 不做。
+- **布局**：`-f bin` 下段序固定 `_TEXT → _DATA → CONST → _BSS → STACK
+  → FAR_DATA*`，同角色按出现序；每段 `base = align16(cursor)`、从 0
+  递增；简化段均为绝对段，符号值保持段内偏移，`SEG` 返回段落值；不
+  自动 `ORG 100h`。`.DATA?`/`.STACK` 只占地址、不产生初始化字节。
+- **预定义**：`@code`/`@data`/`@stack`/`DGROUP`/`@CodeSize`/
+  `@DataSize` 以数值 EQU 写入；tiny 下 `@data = @stack = @code`。
+  `.MODEL` 第一趟先占位 0，避免 `mov bx, DGROUP` 被估成内存操作数
+  导致两趟长度不一致；第二趟前由 `masm_assign_bases` 覆盖真实值。
+- **实现**：`Section.masm_role`、`Asm.masm_model/masm_stack_size/
+  masm_bss`；`masm_open_seg`、`masm_model_stmt`、`masm_stack_stmt`；
+  词法器把 `@` 纳入 masm 标识符（`@data`/`@@`）；`.DATA?` 上下文
+  由 `masm_bss` 标志判定，覆盖 tiny 复用 `_TEXT` 的情形。
+- **诊断**：不支持模型、混用 `SEGMENT AT`、带名 `.CODE`、tiny 的
+  `.FARDATA`、`.DATA?` 中初始化数据、无 `.MODEL` 的简化段、重复或
+  迟到的 `.MODEL` 统一 `AS282`；`.STACK` 负数 `AS263`。
+- **测试**：`test_lang_asm` 新增 small/tiny 逐字节、FARDATA 布局、
+  `.DATA?` 正负例与 8 类 AS282/AS263；`unit_tests.py` 新增 3 个
+  `TestMasmSyntax` 用例。Release CTest（除文档门禁外）全绿。
+- **同步**：ADR-0218（新）、ADR README 1.145→1.146、syntax-v0.1
+  §9.5.4、guide-user-manual、diagnostics（重生成，调用点 940→959）、
+  status 2.209→2.210、本文件 0.395→0.396。
 - **提交**：本轮改动尚未提交（未获授权）。

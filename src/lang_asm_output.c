@@ -50,6 +50,9 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
     a->nasm = nasm;
     a->asm86 = asm86;
     a->masm = masm;
+    a->masm_model = 0;
+    a->masm_stack_size = 1024;
+    a->masm_bss = false;
     a->compat_asm86 = compat_asm86;
     a->bin_gap_fill = bin_gap_fill;
     a->asm86_branch = 0;
@@ -218,6 +221,60 @@ void asm_dispose(Asm *a) {
     a->want_list = false;
     a->list = NULL;
 }
+
+/* MASM 简化段的确定性基址（ADR-0218 D3）：第一趟布局后按固定角色顺序
+ * 分配 16 字节对齐的段落基址，并写入 @code/@data/@stack/DGROUP 等
+ * 数值 EQU。符号值仍是段内偏移，`SEG` 由 abs_base 得到段落值。 */
+bool masm_assign_bases(Asm *a) {
+    if (!a->masm || a->masm_model == 0) {
+        return true;
+    }
+    uint64_t cursor = 0;
+    for (int role = 1; role <= 6; role++) {
+        for (size_t i = 0; i < a->n_secs; i++) {
+            Section *s = &a->secs[i];
+            if (s->masm_role != role) {
+                continue;
+            }
+            cursor = (cursor + 15u) & ~(uint64_t)15u;
+            s->absolute = true;
+            s->abs_base = cursor;
+            cursor += s->size;
+        }
+    }
+    int code = -1, data = -1, stack = -1;
+    for (size_t i = 0; i < a->n_secs; i++) {
+        int role = a->secs[i].masm_role;
+        if (role == 1 && code < 0) {
+            code = (int)i;
+        } else if (role == 2 && data < 0) {
+            data = (int)i;
+        } else if (role == 5 && stack < 0) {
+            stack = (int)i;
+        }
+    }
+    if (a->masm_model == 1) { /* tiny：代码/数据/栈同段 */
+        if (code >= 0) {
+            data = code;
+            stack = code;
+        }
+    }
+    if (code >= 0) {
+        asm_equ_set(a, "@code", (int64_t)(a->secs[code].abs_base >> 4));
+    }
+    if (data >= 0) {
+        int64_t dg = (int64_t)(a->secs[data].abs_base >> 4);
+        asm_equ_set(a, "@data", dg);
+        asm_equ_set(a, "DGROUP", dg);
+    }
+    if (stack >= 0) {
+        asm_equ_set(a, "@stack", (int64_t)(a->secs[stack].abs_base >> 4));
+    }
+    asm_equ_set(a, "@CodeSize", 0);
+    asm_equ_set(a, "@DataSize", 0);
+    return true;
+}
+
 
 static int name_idx_cmp(const void *pa, const void *pb) {
     return strcmp(((const NameIdx *)pa)->name, ((const NameIdx *)pb)->name);

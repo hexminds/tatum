@@ -94,6 +94,7 @@ int sec_ensure(Asm *a, const char *name) {
     s->align_declared = false;
     s->absolute = false;
     s->abs_base = 0;
+    s->masm_role = 0;
     s->has_init = false;
     s->first_init = 0;
     s->relocs = NULL;

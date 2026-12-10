@@ -21930,10 +21930,8 @@ static void run_tests(void) {
         asm_fail_msg_opt("foo: NOP\nFOO: NOP\n", &mo,
                          "duplicate symbol 'foo'");
 
-        /* 首批白名单外：统一 AS270。 */
+        /* 首批白名单外：统一 AS282。 */
         asm_fail_msg_opt("FOO MACRO\nNOP\nENDM\n", &mo,
-                         "unsupported MASM construct");
-        asm_fail_msg_opt(".MODEL SMALL\n", &mo,
                          "unsupported MASM construct");
         asm_fail_msg_opt("INCLUDE DOS.INC\n", &mo,
                          "unsupported MASM construct");
@@ -21941,6 +21939,135 @@ static void run_tests(void) {
         asm_fail_msg_opt("F PROC USES AX\n", &mo, "PROC parameters");
         asm_fail_msg_opt("DB 2 DUP(1 DUP(2))\n", &mo, "nested DUP");
         asm_fail_msg_opt("X SEGMENT\n", &mo, "SEGMENT without");
+    }
+
+    /* ---------------- TC-307 / ADR-0218：MASM 简化段（tiny/small） ------- */
+    {
+        LangAsmOptions mo;
+        memset(&mo, 0, sizeof mo);
+        mo.asm86 = 1;
+        mo.masm = 1;
+
+        /* small：固定段序 _TEXT(0) → _DATA(align16(code_size)) → CONST →
+         * _BSS → STACK → FAR_DATA*，每段 16 字节对齐。
+         * 代码 7 条 mov = 21 字节；_DATA 在 0x20，CONST 在 0x30；
+         * .STACK 100h 与 .DATA? 只占地址、不进文件。 */
+        {
+            const unsigned char want[] = {
+                0xB8, 0x02, 0x00, /* mov ax, @data  = 2 */
+                0xBB, 0x00, 0x00, /* mov bx, @code  = 0 */
+                0xB9, 0x05, 0x00, /* mov cx, @stack = 5 */
+                0xBA, 0x02, 0x00, /* mov dx, DGROUP = 2 */
+                0xBE, 0x02, 0x00, /* mov si, SEG D1 = 2 */
+                0xBF, 0x00, 0x00, /* mov di, OFFSET D1 = 0 */
+                0xA1, 0x00, 0x00, /* mov ax, D1 */
+                /* 0x15..0x1F：对齐填充 */
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00,
+                0x34, 0x12, /* _DATA：D1 */
+                /* 0x22..0x2F：对齐填充 */
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00,
+                0x56 /* CONST：C1 */
+            };
+            asm_ok_opt(".model small\n"
+                       ".stack 100h\n"
+                       ".data\n"
+                       "D1 dw 1234h\n"
+                       ".const\n"
+                       "C1 db 56h\n"
+                       ".data?\n"
+                       "B1 db ?\n"
+                       ".code\n"
+                       "start:\n"
+                       "    mov ax, @data\n"
+                       "    mov bx, @code\n"
+                       "    mov cx, @stack\n"
+                       "    mov dx, DGROUP\n"
+                       "    mov si, SEG D1\n"
+                       "    mov di, OFFSET D1\n"
+                       "    mov ax, D1\n"
+                       "end start\n",
+                       &mo, want, sizeof want);
+        }
+
+        /* tiny：.CODE/.DATA 同段；@code = @data = @stack = DGROUP = 0；
+         * .STACK 不产生字节。 */
+        {
+            const unsigned char want[] = {
+                0x34, 0x12,       /* D1 在 _TEXT 偏移 0 */
+                0xB8, 0x00, 0x00, /* mov ax, @data */
+                0xBB, 0x00, 0x00, /* mov bx, @code */
+                0xB9, 0x00, 0x00, /* mov cx, @stack */
+                0xBA, 0x00, 0x00  /* mov dx, DGROUP */
+            };
+            asm_ok_opt(".model tiny\n"
+                       ".stack 100h\n"
+                       ".data\n"
+                       "D1 dw 1234h\n"
+                       ".code\n"
+                       "start:\n"
+                       "    mov ax, @data\n"
+                       "    mov bx, @code\n"
+                       "    mov cx, @stack\n"
+                       "    mov dx, DGROUP\n"
+                       "end start\n",
+                       &mo, want, sizeof want);
+        }
+
+        /* small + .FARDATA：FAR_DATA* 排在 STACK 之后，仍按 16 字节对齐；
+         * @CodeSize/@DataSize = 0。 */
+        {
+            const unsigned char want[] = {
+                0xB8, 0x00, 0x00, /* mov ax, @CodeSize = 0 */
+                0xBB, 0x00, 0x00, /* mov bx, @DataSize = 0 */
+                /* 0x06..0x0F */
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x01, 0x00, /* _DATA：D1，基址 0x10 */
+                /* 0x12..0x2F：CONST/STACK 无初始化，文件按 0 填充 */
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x02 /* FAR_DATA：FD1，基址 0x30 */
+            };
+            asm_ok_opt(".model small\n"
+                       ".stack 16\n"
+                       ".data\n"
+                       "D1 dw 1\n"
+                       ".fardata\n"
+                       "FD1 db 2\n"
+                       ".code\n"
+                       "    mov ax, @CodeSize\n"
+                       "    mov bx, @DataSize\n",
+                       &mo, want, sizeof want);
+        }
+
+        /* .DATA? 只允许未初始化数据，且不进文件（_BSS 无初始化区间）。 */
+        asm_ok_opt(".model small\n.data?\nB1 db ?\n.code\nnop\n", &mo,
+                   (const unsigned char *)"\x90", 1);
+        asm_fail_msg_opt(".model small\n.data?\nB1 db 1\n", &mo,
+                         "initialized data is not allowed in .DATA?");
+        /* tiny 下 .DATA? 复用 _TEXT，同样只允许未初始化。 */
+        asm_fail_msg_opt(".model tiny\n.data?\nB1 db 1\n", &mo,
+                         "initialized data is not allowed in .DATA?");
+
+        /* AS282：模型、混用、带名 .CODE、tiny 的 .FARDATA、无 .MODEL。 */
+        asm_fail_msg_opt(".model compact\n", &mo, "unsupported MASM memory model");
+        asm_fail_msg_opt(".code\n", &mo, ".CODE requires .MODEL");
+        asm_fail_msg_opt(".model small\n.code foo\n", &mo,
+                         "named .CODE is not supported");
+        asm_fail_msg_opt(".model tiny\n.fardata\n", &mo,
+                         ".FARDATA is not available in tiny model");
+        asm_fail_msg_opt(".model small\nS SEGMENT AT 40h\nS ENDS\n", &mo,
+                         "cannot mix explicit SEGMENT");
+        asm_fail_msg_opt("mov ax, 1\n.model small\n", &mo,
+                         ".MODEL must precede all code and data");
+        asm_fail_msg_opt(".model small\n.code\nnop\n.model small\n", &mo,
+                         ".MODEL may appear only once");
+
+        /* AS263：STACK 计数为负。 */
+        asm_fail_msg_opt(".model small\n.stack -1\n", &mo,
+                         "STACK size cannot be negative");
     }
 
     /* TC-228 / ADR-0168：空数据声明、空 org 与独立 o16/o32 前缀。

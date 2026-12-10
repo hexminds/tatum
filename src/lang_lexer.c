@@ -102,6 +102,16 @@ static bool is_nasm_id_char(int c) {
            c == '#' || c == '~';
 }
 
+/* MASM 标识符：普通标识符加 `@`（`@data`、`@code`、`@@` 局部标号）。
+ * 不把 `?` 当起始字符，避免与未初始化数据的 `?` 冲突（ADR-0218）。 */
+static bool is_masm_id_start(int c) {
+    return is_id_start(c) || c == '@';
+}
+
+static bool is_masm_id_char(int c) {
+    return is_id_char(c) || c == '@';
+}
+
 /* NASM 的进制字母（include/nasmlib.h:radix_letter）。 */
 static int nasm_radix_letter(char c) {
     switch (c) {
@@ -269,13 +279,22 @@ static bool scan_ident(Lexer *lx, LangTokVec *out) {
     int col = (int)(lx->p - lx->line_start) + 1;
     /* `..@N.name` 是预处理器产出的全局局部标号，tatum 方言也要整体吞掉；
      * 否则这里以零长度返回、外层指针不动，会原地死循环。 */
-    bool nasm_chars = lx->nasm || lx->masm ||
-                      (s[0] == '.' && s[1] == '.');
+    bool nasm_chars = lx->nasm || (s[0] == '.' && s[1] == '.');
+    const char *p = lx->p;
 
-    while (nasm_chars ? is_nasm_id_char((unsigned char)*lx->p)
-                      : is_id_char((unsigned char)*lx->p)) {
-        lx->p++;
+    /* MASM 处理器/简化段伪指令的引导点（`.386`、`.MODEL`、`.DATA?`）：
+     * 点本身不是标识符字符，先吞掉再从后续字符继续扫描，避免零长度记号
+     * 原地打转；`.` 不吃进标识符正文，`.DATA?` 的 `?` 另作标点记号。 */
+    if (lx->masm && !nasm_chars && *p == '.') {
+        p++;
     }
+    while (nasm_chars
+               ? is_nasm_id_char((unsigned char)*p)
+               : (lx->masm ? is_masm_id_char((unsigned char)*p)
+                           : is_id_char((unsigned char)*p))) {
+        p++;
+    }
+    lx->p = p;
     push_tok(lx, out, LANG_TOK_IDENT, s, (size_t)(lx->p - s), line, col);
     return true;
 }
@@ -776,8 +795,9 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
             continue;
         }
 
-        if (lx.nasm ? is_nasm_id_start((unsigned char)c)
-                    : is_id_start((unsigned char)c)) {
+        if (lx.masm ? is_masm_id_start((unsigned char)c)
+                    : (lx.nasm ? is_nasm_id_start((unsigned char)c)
+                               : is_id_start((unsigned char)c))) {
             if (!scan_ident(&lx, out)) {
                 return false;
             }

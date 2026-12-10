@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.145
+version: 1.146
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -266,6 +266,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0215](0215-push-imm-size-syntax-roundtrip.md) | `push imm` 的操作数尺寸表达与反汇编往返（TC-303，**2026-12-10 用户确认开工**）：默认方言的裸宽度前缀对 `push imm` 同样是操作数尺寸，放行条件由 `STK` 形式表判定（其他助记符仍 `AS055`）；`strict word/qword` 在 `iz` 上放开、保持字段宽度语义，`strict dword` 在 64 位仍合法；反汇编对带 `0x66` 的 `6A/68` 输出尺寸词并叠加必要的 `strict`，`66 6A/68` 往返闭合；关闭 ADR-0214 D5 / ADR-0181 D6 的缺口 | Accepted | `src/lang_asm_parse.c` / `src/lang_asm_internal.h` / `src/lang_asm_encode.c` / `src/lang_disasm_render.c` / `tests/` / `docs/` |
 | [ADR-0216](0216-cmake-minimum-3.23.md) | 最低 CMake 版本升至 3.23（TC-305，**2026-12-10 用户要求**）：`cmake_minimum_required` 由 3.16 改为 3.23，六处对外文档同步；不引入 3.23 专属命令，构建逻辑与产物零变化 | Accepted | `CMakeLists.txt` / `README.md` / `docs/` |
 | [ADR-0217](0217-masm-syntax-dialect.md) | 新增 `--syntax masm` 独立 MASM 兼容方言（TC-306，**2026-12-10 用户确认开工**）：沿用 ASM86 词法/表达式/绝对段内核，首批增加符号大小写不敏感、`PUBLIC`/`EXTRN`、`ALIGN`/`EVEN`、`TITLE` 类伪指令、`COMMENT`、`n DUP(初值)`、`SEG`/`TYPE`/`LENGTH`/`SIZE`、`$`、`END start`；`-f bin` 默认 16 位，`.386` 切 32 位、`bits 64` 可用；白名单外统一 `AS282`；宏/条件汇编/`.MODEL`/简化段/对象格式留后续批次 | Accepted | `src/lang_*.c` / `src/cli_*.c` / `include/tatum/tatum.h` / `tests/` / `docs/` |
+| [ADR-0218](0218-masm-simplified-segments.md) | `--syntax masm` 简化段模型（TC-307，**2026-12-10 用户确认开工**）：`.MODEL tiny\|small` 与 `.CODE/.DATA/.DATA?/.CONST/.STACK/.FARDATA`；`-f bin` 下按 `_TEXT → _DATA → CONST → _BSS → STACK → FAR_DATA*` 固定段序与 16 字节对齐基址（从 0，不自动 `ORG 100h`）；预定义 `@code/@data/@stack/DGROUP/@CodeSize/@DataSize`；compact/medium/large/huge、对象格式、`GROUP`、`.FARDATA?` 不做 | Accepted | `src/lang_asm_*.c` / `src/lang_lexer.c` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

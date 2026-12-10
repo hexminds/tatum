@@ -859,6 +859,12 @@ static bool masm_dup(Asm *a, const LangIrStmt *s, Slice sl, int width,
                 break;
             }
         }
+        if (a->masm_bss && di[k].kind != 0) {
+            diag_error_c_at("AS282", a->file, first->line, first->col,
+                            "initialized data is not allowed in .DATA?");
+            ok = false;
+            break;
+        }
         if (a->pass == 1) {
             sc->size += (uint64_t)n * (uint64_t)elem;
         }
@@ -945,6 +951,12 @@ static bool asm86_data(Asm *a, const LangIrStmt *s, size_t body, int width,
                 sbuf_fill(&sc->bytes, 0x00, (uint64_t)width);
             }
             continue;
+        }
+        if (a->masm_bss) {
+            diag_error_c_at("AS282", a->file, first->line, first->col,
+                            "initialized data is not allowed in .DATA?");
+            ok = false;
+            break;
         }
         /* `n DUP(?)`：计数是布局期常量。 */
         if (len == 5 && s->v[start + 1].kind == LANG_TOK_IDENT &&
@@ -1094,6 +1106,108 @@ static bool masm_even(Asm *a) {
     return true;
 }
 
+/* 打开/复用 MASM 简化段并把它设为当前段（ADR-0218 D2）。 */
+static int masm_open_seg(Asm *a, const char *name, int role) {
+    int idx = sec_ensure(a, name);
+    if (a->secs[idx].masm_role != 0 && a->secs[idx].masm_role != role) {
+        return -1;
+    }
+    if (a->secs[idx].absolute && a->secs[idx].masm_role == 0) {
+        return -1; /* 显式 SEGMENT AT 与简化段混用 */
+    }
+    a->secs[idx].masm_role = role;
+    a->cur = idx;
+    a->seen_stmt = true;
+    return idx;
+}
+
+static bool masm_model_stmt(Asm *a, const LangIrStmt *s, size_t body) {
+    if (body + 1 >= s->n || s->v[body + 1].kind != LANG_TOK_IDENT) {
+        diag_error_c_at("AS282", a->file, s->line, s->col,
+                        ".MODEL requires a memory model");
+        return false;
+    }
+    const char *m = s->v[body + 1].text;
+    int model = 0;
+    if (strcasecmp(m, "tiny") == 0) {
+        model = 1;
+    } else if (strcasecmp(m, "small") == 0) {
+        model = 2;
+    }
+    if (!model) {
+        diag_error_c_at("AS282", a->file, s->v[body + 1].line,
+                        s->v[body + 1].col,
+                        "unsupported MASM memory model '%s'", m);
+        return false;
+    }
+    if (a->pass == 1) {
+        if (a->masm_model != 0) {
+            diag_error_c_at("AS282", a->file, s->line, s->col,
+                            ".MODEL may appear only once");
+            return false;
+        }
+        bool had = false;
+        for (size_t i = 0; i < a->n_secs; i++) {
+            if (a->secs[i].masm_role != 0 || a->secs[i].absolute ||
+                a->secs[i].size > 0) {
+                had = true;
+                break;
+            }
+        }
+        if (had) {
+            diag_error_c_at("AS282", a->file, s->line, s->col,
+                            ".MODEL must precede all code and data");
+            return false;
+        }
+    }
+    a->masm_model = model;
+    if (a->pass == 1) {
+        /* 预定义符号必须在第一趟就作为常量可见：解析器用 «EQU 是否存在»
+         * 区分立即数与裸数据符号，若等到第二趟前的 masm_assign_bases 才
+         * 建立，第一趟会把 `mov bx, DGROUP` 估成内存操作数（4 字节），
+         * 第二趟再按立即数发 3 字节，段长与产物对不上。这里先占位 0，
+         * 真正的段落值由 masm_assign_bases 在第二趟前覆盖。 */
+        asm_equ_set(a, "@code", 0);
+        asm_equ_set(a, "@data", 0);
+        asm_equ_set(a, "@stack", 0);
+        asm_equ_set(a, "DGROUP", 0);
+        asm_equ_set(a, "@CodeSize", 0);
+        asm_equ_set(a, "@DataSize", 0);
+    }
+    a->seen_stmt = true;
+    return true;
+}
+
+static bool masm_stack_stmt(Asm *a, const LangIrStmt *s, size_t body) {
+    int64_t n = 1024;
+    if (body + 1 < s->n) {
+        LangExpr *e = NULL;
+        if (!asm_parse_expr(a, s->v + body + 1, s->n - body - 1, &e)) {
+            return false;
+        }
+        bool ok = asm_eval(a, e, &n, REF_ACC_ADDR);
+        lang_expr_free(e);
+        if (!ok) {
+            return false;
+        }
+        if (n < 0) {
+            diag_error_c_at("AS263", a->file, s->line, s->col,
+                            "STACK size cannot be negative");
+            return false;
+        }
+    }
+    a->masm_stack_size = (uint64_t)n;
+    a->masm_bss = false;
+    if (a->masm_model == 2) {
+        int idx = sec_ensure(a, "STACK");
+        a->secs[idx].masm_role = 5;
+        a->secs[idx].size = (uint64_t)n;
+        a->cur = idx;
+    }
+    a->seen_stmt = true;
+    return true;
+}
+
 bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
     bool   ok = true;
     size_t body;
@@ -1205,6 +1319,12 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             return true;
         }
         if (strcasecmp(dir, "segment") == 0) {
+            if (a->masm && a->masm_model != 0) {
+                diag_error_c_at("AS282", a->file, s->line, s->col,
+                                "cannot mix explicit SEGMENT with simplified"
+                                " segments");
+                return false;
+            }
             if (body + 3 >= s->n ||
                 s->v[body + 2].kind != LANG_TOK_IDENT ||
                 strcasecmp(s->v[body + 2].text, "at") != 0) {
@@ -1266,6 +1386,102 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
 
     if (a->masm) {
         const char *w = h->text;
+        if (strcasecmp(w, ".model") == 0) {
+            return masm_model_stmt(a, s, body);
+        }
+        if (strcasecmp(w, ".stack") == 0) {
+            if (a->masm_model == 0) {
+                diag_error_c_at("AS282", a->file, h->line, h->col,
+                                ".STACK requires .MODEL");
+                return false;
+            }
+            return masm_stack_stmt(a, s, body);
+        }
+        if (strcasecmp(w, ".code") == 0) {
+            if (a->masm_model == 0) {
+                diag_error_c_at("AS282", a->file, h->line, h->col,
+                                ".CODE requires .MODEL");
+                return false;
+            }
+            if (body + 1 < s->n) {
+                diag_error_c_at("AS282", a->file, s->v[body + 1].line,
+                                s->v[body + 1].col,
+                                "named .CODE is not supported in this batch");
+                return false;
+            }
+            if (masm_open_seg(a, "_TEXT", 1) < 0) {
+                diag_error_c_at("AS282", a->file, h->line, h->col,
+                                "cannot mix explicit SEGMENT with simplified"
+                                " segments");
+                return false;
+            }
+            a->masm_bss = false;
+            return true;
+        }
+        if (strcasecmp(w, ".data") == 0) {
+            if (a->masm_model == 0) {
+                diag_error_c_at("AS282", a->file, h->line, h->col,
+                                ".DATA requires .MODEL");
+                return false;
+            }
+            bool bss = body + 1 < s->n && is_punct(&s->v[body + 1], "?");
+            const char *name = a->masm_model == 1
+                                   ? "_TEXT"
+                                   : (bss ? "_BSS" : "_DATA");
+            int role = a->masm_model == 1 ? 1 : (bss ? 4 : 2);
+            if (masm_open_seg(a, name, role) < 0) {
+                diag_error_c_at("AS282", a->file, h->line, h->col,
+                                "cannot mix explicit SEGMENT with simplified"
+                                " segments");
+                return false;
+            }
+            a->masm_bss = bss;
+            return true;
+        }
+        if (strcasecmp(w, ".const") == 0) {
+            if (a->masm_model == 0) {
+                diag_error_c_at("AS282", a->file, h->line, h->col,
+                                ".CONST requires .MODEL");
+                return false;
+            }
+            const char *name = a->masm_model == 1 ? "_TEXT" : "CONST";
+            int role = a->masm_model == 1 ? 1 : 3;
+            if (masm_open_seg(a, name, role) < 0) {
+                diag_error_c_at("AS282", a->file, h->line, h->col,
+                                "cannot mix explicit SEGMENT with simplified"
+                                " segments");
+                return false;
+            }
+            a->masm_bss = false;
+            return true;
+        }
+        if (strcasecmp(w, ".fardata") == 0) {
+            if (a->masm_model == 0) {
+                diag_error_c_at("AS282", a->file, h->line, h->col,
+                                ".FARDATA requires .MODEL");
+                return false;
+            }
+            if (a->masm_model == 1) {
+                diag_error_c_at("AS282", a->file, h->line, h->col,
+                                ".FARDATA is not available in tiny model");
+                return false;
+            }
+            char namebuf[256];
+            if (body + 1 < s->n && s->v[body + 1].kind == LANG_TOK_IDENT) {
+                snprintf(namebuf, sizeof namebuf, "FAR_DATA_%s",
+                         s->v[body + 1].text);
+            } else {
+                snprintf(namebuf, sizeof namebuf, "FAR_DATA");
+            }
+            if (masm_open_seg(a, namebuf, 6) < 0) {
+                diag_error_c_at("AS282", a->file, h->line, h->col,
+                                "cannot mix explicit SEGMENT with simplified"
+                                " segments");
+                return false;
+            }
+            a->masm_bss = false;
+            return true;
+        }
         if (strcasecmp(w, "public") == 0 || strcasecmp(w, "extrn") == 0 ||
             strcasecmp(w, "extern") == 0 || strcasecmp(w, "title") == 0 ||
             strcasecmp(w, "subtitle") == 0 || strcasecmp(w, "page") == 0 ||

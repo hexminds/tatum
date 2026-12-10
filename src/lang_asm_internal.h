@@ -59,6 +59,9 @@ typedef struct {
     uint64_t    abs_base;
     bool        has_init;
     uint64_t    first_init;
+    /* MASM 简化段（ADR-0218）：0=非简化段，1=_TEXT，2=_DATA，3=CONST，
+     * 4=_BSS，5=STACK，6=FAR_DATA*。基址在第一趟后统一分配。 */
+    int         masm_role;
     AsmReloc   *relocs;          /* 重定位表 */
     size_t      n_relocs, cap_relocs;
 } Section;
@@ -214,6 +217,12 @@ typedef struct {
                              * 数字解码、裸数据符号的内存默认、绝对段与
                              * OFFSET；asm86 与 masm 都为真。 */
     int         masm;       /* 非 0：MASM 扩展构造（ADR-0217）。 */
+    int         masm_model; /* MASM 简化段模型（ADR-0218）：0=未声明，
+                             * 1=tiny，2=small。 */
+    uint64_t    masm_stack_size; /* tiny 只记录、small 用作 STACK 段大小。 */
+    bool        masm_bss;   /* 当前处于 `.DATA?`：只允许未初始化数据。
+                             * tiny 下 .DATA? 复用 _TEXT，无法靠 masm_role
+                             * 区分，故单记一个上下文标志。 */
     int         compat_asm86; /* 非 0：后端编码兼容（ADR-0162 D3），与
                                * asm86 正交；目前影响 reg,reg 方向位。 */
     int         bin_gap_fill; /* bin/ROM 输出里段内 `org` 空洞的填充字节：
@@ -968,6 +977,7 @@ void asm86_length_set(Asm *a, const char *name, int64_t length);
 int64_t asm86_length_find(const Asm *a, const char *name);
 bool asm_name_eq(const Asm *a, const char *x, const char *y);
 const LangSymbol *asm_sym_find(const Asm *a, const char *name);
+bool masm_assign_bases(Asm *a);
 void asm86_far_set(Asm *a, const char *name, int far);
 int asm86_far_find(const Asm *a, const char *name);
 int asm86_width_of_expr(const Asm *a, const LangExpr *e);

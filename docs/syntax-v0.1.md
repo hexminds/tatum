@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.90
+version: 1.91
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -851,9 +851,34 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
 | 位置 | `$` 为当前段内偏移 |
 | 结束 | `END [start]` 的 `start` 接受并忽略 |
 
-白名单外（宏、条件汇编、`INCLUDE`、`.MODEL` 与简化段、`STRUCT`/
-`RECORD`/`UNION`、`PROC` 形参、非 `AT` 的 `SEGMENT`、嵌套 `DUP`、
-浮点字面量）统一报 `AS282`，带源位置。`--compat=asm86|asm86-v2` 与
+第二批（ADR-0218）增加简化段模型，只支持 `.MODEL tiny` / `.MODEL small`：
+
+| 项 | masm 行为 |
+| --- | --- |
+| `.MODEL tiny\|small [, 语言类型]` | 只能出现一次，且必须在任何代码/数据之前；语言类型接受并忽略；`compact`/`medium`/`large`/`huge` 报 `AS282` |
+| `.CODE [name]` | `_TEXT`；small 下带 `name` 报 `AS282` |
+| `.DATA` | tiny：`_TEXT`；small：`_DATA` |
+| `.DATA?` | tiny：`_TEXT`；small：`_BSS`；只允许未初始化数据（`?`/`n DUP(?)`），否则 `AS282` |
+| `.CONST` | tiny：`_TEXT`；small：`CONST` |
+| `.STACK [n]` | 默认 1024 字节；tiny 只记录大小，small 建 `STACK` 段；都不产生文件字节；负数报 `AS263` |
+| `.FARDATA [name]` | small：`FAR_DATA` / `FAR_DATA_<name>`；tiny 报 `AS282` |
+
+`-f bin` 的布局是确定的：段序固定 `_TEXT → _DATA → CONST → _BSS →
+STACK → FAR_DATA*`，同角色按出现序；每段从 16 字节边界开始、基址从 0
+递增（`base = align16(cursor)`）。简化段都按绝对段处理，符号值仍是段内
+偏移，`SEG` 返回段落基址。不自动插入 PSP/EXE 头，也不自动 `ORG 100h`；
+tiny 的 COM 前缀由用户显式 `ORG` 决定。`.DATA?`/`.STACK` 不产生初始化
+字节，文件中的空洞按 `--rom-fill` 填充（默认 `0x00`）。简化段与显式
+`SEGMENT AT` 互斥。
+
+基址分配后写入数值 `EQU`（第二趟编码前可见）：`@code` = `_TEXT` 段落值；
+`@data` = `DGROUP` = tiny 的 `_TEXT` / small 的 `_DATA` 段落值；
+`@stack` = tiny 的 `_TEXT` / small 的 `STACK` 段落值；`@CodeSize` =
+`@DataSize` = 0。`ASSUME` 仍按 ADR-0217 忽略，用户需自行装载 `DS`。
+
+白名单外（宏、条件汇编、`INCLUDE`、`STRUCT`/`RECORD`/`UNION`、`PROC`
+形参、非 `AT` 的 `SEGMENT`、嵌套 `DUP`、浮点字面量、far 模型与对象格式）
+统一报 `AS282`，带源位置。`--compat=asm86|asm86-v2` 与
 `--rom-size/--rom-fill/--rom-checksum` 对 `masm` 同样可用。
 
 ### 9.6 指令编码
