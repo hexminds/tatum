@@ -39,6 +39,7 @@ PREFIXES = {
     "DS": "反汇编",
     "DB": "交互式前端 tatum-dbg",
     "LK": "链接器 tatum-link",
+    "AR": "归档工具 tatum-ar",
 }
 
 CODE_RE = re.compile(r"^([A-Z]{2})(\d{3})$")

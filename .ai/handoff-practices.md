@@ -210,6 +210,21 @@
   多个数据记录时按子记录各自发修正，不能事后统一发。LIDATA 的 `last.len`
   要登记**展开后**长度，否则紧随 FIXUPP 会误报越界。出处：TC-317、
   `lang_obj_omf.c`、`link_omf.c`。
+- 新 `.c` 文件用到 `str_dup`/`str_dup_n` 必须显式 `#include "strutil.h"`。
+  MSVC 旧警告级别下隐式声明只报 C4013，不阻断构建；返回 `int` 会把 64 位
+  指针截断，症状是 `strcmp`/`strlen` 处 `0xC0000005`，而不是编译错误。
+  判据：构建日志搜 `warning C4013` 或 `indirect level mismatch`。出处：
+  TC-321、`.ai/sessions/SESSION-20261211-10.md`。
+- Microsoft Library 的字典偏移是**成员头**起点（不是数据起点），第二个
+  链接成员的成员序号是 **1 基**；符号到成员的映射不一定是「每个成员
+  连续同名」——`app.obj` 只定义 `start`、库里 `other/msg` 时，第一链接
+  成员偏移是 `[app, lib, lib]`，第二链接成员序号是 `[1,2,2]`。写测试
+  断前先用 Python 解析出实况，别按直觉排。出处：ADR-0226、`link_lib.c`、
+  `tests/link/ar_e2e.py`。
+- `tatum-ar` 的归档字段固定 `0`、成员顺序即命令行顺序，两次 `r` 必须
+  逐字节相同；成员名 >15 字节走 `//` 长名表并用 `/偏移` 引用，15 字节
+  仍可直写（字段 16 字节，读取器会裁尾随空格）。出处：ADR-0226 D3、
+  `tests/unit/test_ar_lib.c`。
 
 ## 6. 诊断
 

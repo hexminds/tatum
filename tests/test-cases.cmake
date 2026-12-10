@@ -2282,6 +2282,22 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME test_ar_lib
+    GROUP "单元测试"
+    PURPOSE "验证 tatum-ar 的 Microsoft Library 写出/读取与 OMF 符号收集（TC-321 / ADR-0226）：内存构造 16/32 位 OMF 成员，校验全局头、两个链接成员的大端/小端计数与成员偏移、符号名顺序、偶数填充、// 长名表与 /偏移 引用、两次构建逐字节一致；t 的成员名解析与 x 的安全名判据；负例覆盖 AR002（校验和、缺 THEADR/MODEND、far COMDEF）、AR005（同名成员）、AR006（跨成员重复符号）与 AR004（损坏归档）"
+    CONDITIONS "tests/unit/test_ar_lib.c 直接编译 src/ar 下的非 main 源文件，输入为手工构造的 OMF 与归档字节，不依赖外部工具"
+    RESULTS "通过：全部检查通过；失败：归档字段、成员偏移、符号索引、长名解析或诊断码与期望不符，多为归档写出或 OMF 扫描回归"
+)
+
+tatum_case_descr(
+    NAME ar_e2e
+    GROUP "检查脚本"
+    PURPOSE "tatum-ar 归档端到端（TC-321 / ADR-0226）：用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l 拉取，断言与直接传多个 .obj 的链接产物逐字节相同；核对两个链接成员的符号与成员偏移、t 的成员清单、x 的还原字节、// 长名表、16/32 位成员混放与两次归档逐字节一致；负例覆盖 AR001（用法，退出码 2）、AR002、AR004、AR005、AR006、AR008"
+    CONDITIONS "tests/link/ar_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link --ar <构建目录>/tatum-ar；所有宿主做结构与字节比较，不设运行断言"
+    RESULTS "通过：退出码 0，归档结构、t/x、长名、可复现性与链接结果均相符；失败：字典偏移、符号顺序、成员名、链接回填或诊断码与期望不符"
+)
+
+tatum_case_descr(
     NAME test_link_pe
     GROUP "单元测试"
     PURPOSE "验证 tatum-link 的 PE32+ 布局与写出（TC-308）：检查 MZ/PE 签名、AMD64 机器、PE32+ magic、入口 RVA、镜像基址、节表与文件偏移，断言两次构建逐字节一致；另构造带导出表的假 DLL，验证导入解析、IAT 槽、FF 25 跳转桩与调用点 REL32 重定位"

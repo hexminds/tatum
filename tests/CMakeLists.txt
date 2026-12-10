@@ -178,6 +178,17 @@ if(Python3_Interpreter_FOUND)
                 --link $<TARGET_FILE:tatum-link>)
     set_tests_properties(omf32_link PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
 
+    # tatum-ar 归档端到端（TC-321 / ADR-0226）：16/32 位 OMF 打包后由
+    # tatum-link -l 拉取，与直接传多个 .obj 的链接结果逐字节比较；核对
+    # 归档结构、t/x、长名表、可复现性与 AR 负例。
+    add_test(NAME ar_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/ar_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>
+                --ar $<TARGET_FILE:tatum-ar>)
+    set_tests_properties(ar_e2e PROPERTIES TIMEOUT 120)
+
     # 8086 形式级对拍：tatum 与 NASM 3.02 在 bits 16 + cpu 8086 下逐用例
     # 比字节，按脚本内的期望标签判定（same/bytes/len/tatum_err/...）。
     # 「已知缺口」就是脚本里 EXPECT 表的那些项；缺口修掉后要同步改标签，

@@ -12,16 +12,18 @@
 ![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.23-blue.svg)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
 
-Tatum 是一个用 C11 实现的 x86 汇编工具链：单个可执行文件完成宏预处理、汇编、
-目标文件生成与反汇编，不引入第三方运行时依赖，可在 Windows / Linux / macOS
-上构建使用。设计目标是同一份源码在任何平台上产出同一份字节。
+Tatum 是一个用 C11 实现的 x86 汇编工具链：`tatum` 完成宏预处理、汇编、
+目标文件生成与反汇编，`tatum-dbg` 提供交互式前端，`tatum-link` 负责链接，
+`tatum-ar` 负责把 OMF 目标文件打成 Microsoft Library。不引入第三方运行时
+依赖，可在 Windows / Linux / macOS 上构建使用。设计目标是同一份源码在任何
+平台上产出同一份字节。
 
 > 设计取向：**语法清晰、行为可解释、易于扩展**。不追求与既有汇编器语法兼容，
 > 但提供可选的 NASM 方言（`--syntax nasm`），以逐字节对拍为判据。
 
 - 版本：`0.1.0`（pre-1.0，命令行与目标文件细节仍可能调整）
-- 状态快照：2026-11-27 — 1205 个助记符 / 2465 个编码形式、7 种输出格式、
-  495 个带码诊断、CTest 282 项。当前进度见
+- 状态快照：2026-12-11 — 1870 个助记符 / 4240 个编码形式、8 种输出格式、
+  565 个带码诊断、CTest 308 项。当前进度见
   [`docs/development-status.md`](docs/development-status.md)。
 - 文档中心：<https://tatum.hexminds.com>
 - 社区：见 [`COMMUNITY.md`](COMMUNITY.md)。首期只运营 GitHub Discussions/
@@ -40,9 +42,11 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：单个可执行文件完�
 | CPU 门控 | `cpu 8086` / `286` / `386` 等能力分级，超范围指令按级拒绝 |
 | 输出格式 | `bin`、`elf32`、`elf64`、`win32`、`win64`、`macho32`、`macho64`；节、符号、重定位、`global`/`extern` 与符号类型 |
 | 调试信息 | `-g`：ELF / Mach-O 用 DWARF 3，COFF 用 CodeView 8；`llvm-symbolizer` 与 `link.exe /DEBUG` 可直接消费 |
-| 诊断 | 495 个带码诊断（`AS`/`LX`/`PA`/`PP`/`CL`/`DS` 等共 11 个阶段前缀）；warning/note 可按码或前缀抑制，error 不可抑制 |
+| 诊断 | 565 个带码诊断（`AS`/`LX`/`PA`/`PP`/`CL`/`DS`/`LK`/`AR` 等共 13 个阶段前缀）；warning/note 可按码或前缀抑制，error 不可抑制 |
 | 辅助输出 | `-l` 清单（地址、字节、符号表、交叉引用）、`-M` Make 依赖、`--emit-asm`、`--dump-tokens`、`--show-config` |
 | 配置 | `tatum.jsonc`（默认读取，`--no-config` 关闭）+ 同名命令行选项覆盖 |
+| 链接 | `tatum-link`：COFF/ELF/Mach-O 与 16/32 位 OMF 输入，输出 PE32/PE32+、ELF32/ELF64、Mach-O 32/64、MZ EXE 与 `.COM`；PE 的 DLL 导入桩与 OMF 的 `-l` 按需拉取（ADR-0219～ADR-0225） |
+| 归档 | `tatum-ar`：`r` 创建、`t` 列成员、`x` 提取；把 16/32 位 OMF 打成 Microsoft Library，产物供 `tatum-link -l` 直接消费（ADR-0226） |
 | 反汇编 | `--disasm` 处理 flat binary（16/32/64 位）；`tatum-dbg` 是 DOS DEBUG 风格的交互式前端 |
 | 终端配色 | 诊断与 `--disasm` 可按 17 个角色着色；`./tatum-theme.jsonc`（JSONC）覆盖任意角色的 SGR；默认 `auto`，管道/重定向/`NO_COLOR` 下自动关闭、输出逐字节不变（ADR-0103） |
 | 交互行编辑 | `tatum-dbg` 在终端里自己做行编辑与**实时高亮**：方向键/Home/End/Ctrl-A-E-K-U-W、`↑` 历史、UTF-8 宽字符折行、括号粘贴；非终端时整条退回 `fgets`（ADR-0104） |
@@ -65,8 +69,8 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug      # Linux / macOS
 cmake --build build --config Debug -j
 ```
 
-产物：`build/bin/Debug/tatum`（Windows 为 `tatum.exe`）与 `tatum-dbg`，
-均为单文件、静态链接、只依赖 C 运行库。
+产物：`build/bin/Debug/` 下的 `tatum`、`tatum-dbg`、`tatum-link` 与
+`tatum-ar`（Windows 带 `.exe`），均为单文件、静态链接、只依赖 C 运行库。
 
 ### 第一个程序
 
@@ -146,7 +150,7 @@ tatum-dbg                                 # 交互式逐行汇编（DEBUG 风格
 
 ```text
 src/            C 源码：preproc、lexer、parser、IR、执行器、编码器、对象格式、
-                DWARF / CodeView、反汇编、诊断、配置、tatum-dbg
+                DWARF / CodeView、反汇编、诊断、配置、tatum-dbg、链接器与归档工具
 include/tatum/  公共 API 头（库化预留）
 tools/          insns.dat / regs.dat / cpus.dat 数据表与生成器、build.sh、
                 基准脚本、语料与探针
@@ -204,7 +208,7 @@ CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档由 `d
 | [`docs/design-object-files.md`](docs/design-object-files.md) | 目标文件与调试信息布局 |
 | [`docs/design-disassembler.md`](docs/design-disassembler.md) | 反汇编器设计 |
 | [`docs/diagnostics.md`](docs/diagnostics.md) | 诊断码表（生成物） |
-| [`docs/adr/`](docs/adr/) | 架构决策记录（当前 102 条） |
+| [`docs/adr/`](docs/adr/) | 架构决策记录（当前 226 条） |
 | [`docs/development-status.md`](docs/development-status.md) | 当前阶段、下一步与关键数字 |
 
 ## 参与开发
@@ -226,7 +230,9 @@ CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档由 `d
 
 ## 已知限制
 
-- 不提供链接器与加载器，不生成可执行文件；只产出目标文件或 flat binary。
+- 链接器覆盖 PE32/PE32+、ELF32/ELF64、Mach-O 32/64、MZ EXE 与 `.COM`；
+  不做 `.reloc`/ASLR、增量链接、异常/展开表与调试信息生成。归档工具
+  `tatum-ar` 只处理 OMF 成员，不做增量替换与 COFF/ELF/Mach-O 归档。
 - 只有一档优化：`-O0` / `-O1` 被拒绝（`CL022`）。
 - 默认方言中 `;` 是同行语句分隔符而非注释，行注释用 `//` 或 `/* */`；
   需要 NASM 习惯时用 `tatum --syntax nasm`（`tatum-dbg` 目前没有该选项）。

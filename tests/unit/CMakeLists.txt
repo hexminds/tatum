@@ -27,6 +27,17 @@ foreach(t test_link_coff test_link_merge test_link_pe test_link_elf test_link_el
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# 归档工具（TC-321 / ADR-0226）：直接编译 src/ar 下的非 main 源文件。
+set(TATUM_AR_TEST_SOURCES
+    ${PROJECT_SOURCE_DIR}/src/ar/ar_omf.c
+    ${PROJECT_SOURCE_DIR}/src/ar/ar_lib.c)
+foreach(t test_ar_lib)
+    add_executable(${t} ${t}.c ${TATUM_AR_TEST_SOURCES})
+    target_include_directories(${t} PRIVATE ${PROJECT_SOURCE_DIR}/src/ar)
+    target_link_libraries(${t} PRIVATE tatum_core)
+    add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
 # 命令行解析模块（独立于核心库，直接编译 opts.c）
 add_executable(test_opts test_opts.c ${PROJECT_SOURCE_DIR}/src/opts.c)
 target_include_directories(test_opts PRIVATE ${PROJECT_SOURCE_DIR}/src)

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.410
+version: 0.411
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -7954,5 +7954,33 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   306/306（3 项按 77 SKIP）；五项门禁通过。
 - **限制**：不做 4 GByte 段、`LOC=11`、`LOC=1/2` 平坦映射、
   LE/LX/PharLap 输出、32 位 OMF 归档库产出、PE `.reloc` 与 ASLR。
+- **提交**：仍未提交（未获授权）。
+
+## 2026-12-11 TC-321 / ADR-0226：OMF 归档工具 tatum-ar
+
+- **目标**：新增独立可执行目标 `tatum-ar`，把 `tatum -f omf` 产出的
+  16/32 位 OMF 打成 Microsoft Library，供 `tatum-link -l` 直接消费；
+  打通「汇编 → 归档 → 链接」。用户选定 `r`/`t`/`x` 三个子命令、
+  `r` 从零重建、跨成员重复公共符号报错。
+- **决策**：归档只收 16/32 位 OMF 成员，可混放（位宽由链接器判定）；
+  全局头后依次写第一链接成员（大端）、第二链接成员（小端）、可选
+  `//` 长名表与普通成员；时间/uid/gid/权限固定 `0`，成员顺序即
+  命令行顺序，字典偏移指向成员头起点；成员名取 basename，≤ 15 字节
+  直写、否则走长名表；符号索引只收 `PUBDEF(0x90/0x91)` 与 near
+  `COMDEF(0xB0)`，`EXTDEF` 不入，同成员去重、跨成员同名报 `AR006`；
+  同名成员报 `AR005`；新增诊断前缀 `AR`（`AR001`–`AR008`），退出码
+  0/1/2；`x` 只写 basename 并拒绝路径分隔符（`AR007`）。
+- **实现**：`src/ar/ar_internal.h`、`ar_omf.c`（记录框架、校验和、
+  `THEADR`/`MODEND`、符号收集）、`ar_lib.c`（写出与读取）、
+  `ar_main.c`（子命令）；`src/CMakeLists.txt` 新增目标；
+  `gen_diag_codes.py` 登记 `AR` 前缀并重新生成码表与文档。
+- **验证**：`test_ar_lib` 85 检查（归档字段/偏移/端序、长名表、
+  `PUBDEF`/`COMDEF`/`EXTDEF`、同成员去重、同类与跨成员重复、损坏
+  归档与不安全名）；新增 `tests/link/ar_e2e.py`（16/32 位归档后由
+  `-l` 拉取，与直接传 `.obj` 逐字节相同；`t`/`x`/长名/混放/可复现；
+  负例 `AR001/002/004/005/006/008`）；Debug/Release ctest 各 308/308
+  （3 项按 77 SKIP），七项文档门禁通过。
+- **限制**：`r` 不做增量替换/删除；不产 COFF/ELF/Mach-O 归档；
+  跨成员重复公共符号一律拒绝。
 - **提交**：仍未提交（未获授权）。
 

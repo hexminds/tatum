@@ -1650,6 +1650,12 @@ source_of_truth: false
 - **测试条件**：tests/unit/test_link_omf.c 直接编译 src/link 下的非 main 源文件，输入为手工构造的 OMF 与库字节，不依赖外部工具
 - **可能出现的测试结果**：通过：473 项检查全部通过；失败：合并偏移、回填值、MZ/COM 布局、库字典解析或诊断码与期望不符，多为 OMF/库读写或布局回归
 
+### test_ar_lib
+
+- **测试目的**：验证 tatum-ar 的 Microsoft Library 写出/读取与 OMF 符号收集（TC-321 / ADR-0226）：内存构造 16/32 位 OMF 成员，校验全局头、两个链接成员的大端/小端计数与成员偏移、符号名顺序、偶数填充、// 长名表与 /偏移 引用、两次构建逐字节一致；t 的成员名解析与 x 的安全名判据；负例覆盖 AR002（校验和、缺 THEADR/MODEND、far COMDEF）、AR005（同名成员）、AR006（跨成员重复符号）与 AR004（损坏归档）
+- **测试条件**：tests/unit/test_ar_lib.c 直接编译 src/ar 下的非 main 源文件，输入为手工构造的 OMF 与归档字节，不依赖外部工具
+- **可能出现的测试结果**：通过：全部检查通过；失败：归档字段、成员偏移、符号索引、长名解析或诊断码与期望不符，多为归档写出或 OMF 扫描回归
+
 ### test_link_pe
 
 - **测试目的**：验证 tatum-link 的 PE32+ 布局与写出（TC-308）：检查 MZ/PE 签名、AMD64 机器、PE32+ magic、入口 RVA、镜像基址、节表与文件偏移，断言两次构建逐字节一致；另构造带导出表的假 DLL，验证导入解析、IAT 槽、FF 25 跳转桩与调用点 REL32 重定位
@@ -1759,6 +1765,12 @@ source_of_truth: false
 - **测试目的**：网页演示器无头冒烟（TC-304）：用本机 Chrome/Edge 的 CDP 打开 docs/web/index.html，读取页面自带的全部交互示例并逐一驱动步进按钮，断言 UI 记号流、诊断文本与步数同页内 TATUM_LEXER_DFA.simulate() 一致，同时校验状态图节点与边已渲染，每个示例留截图到 .screenshots/demo-smoke/（已被 .gitignore 忽略）。它是 lexer_dfa_diff 的界面层补充，不替代其 C/JS 逐字节判据
 - **测试条件**：website/scripts/demo-smoke.mjs，由 CTest 用找到的 Node 直接运行；需要 Node 22+（内建 WebSocket）与本机 Chrome/Edge，可用环境变量 TATUM_DEMO_BROWSER 指定浏览器；任一依赖缺失时脚本以 77 退出按跳过处理；Node 本身缺失时注册为 Python 打印原因并退出 77
 - **可能出现的测试结果**：通过：退出码 0，全部示例的记号流、诊断与步数均与页内模拟器一致；失败：某示例的记号流、诊断、步数或结束状态不符（页面脚本或演示器数据漂移），或状态图未渲染，输出给出示例序号、源码与差异
+
+### ar_e2e
+
+- **测试目的**：tatum-ar 归档端到端（TC-321 / ADR-0226）：用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l 拉取，断言与直接传多个 .obj 的链接产物逐字节相同；核对两个链接成员的符号与成员偏移、t 的成员清单、x 的还原字节、// 长名表、16/32 位成员混放与两次归档逐字节一致；负例覆盖 AR001（用法，退出码 2）、AR002、AR004、AR005、AR006、AR008
+- **测试条件**：tests/link/ar_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link --ar <构建目录>/tatum-ar；所有宿主做结构与字节比较，不设运行断言
+- **可能出现的测试结果**：通过：退出码 0，归档结构、t/x、长名、可复现性与链接结果均相符；失败：字典偏移、符号顺序、成员名、链接回填或诊断码与期望不符
 
 ### link_pe64_e2e
 

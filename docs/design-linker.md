@@ -1,7 +1,7 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -46,7 +46,8 @@ source_of_truth: true
 - 不做：归档库、调试信息、异常/展开表、增量链接、ASLR、
   按序号导入、延迟加载、Mach-O 惰性绑定/`chained fixups`/arm64、
   16 位 far common；32 位 OMF 不做 4 GByte 段、`LOC=11` 48 位指针、
-  `LOC=1/2` 与 DOS 扩展器输出（§17）。
+  `LOC=1/2` 与 DOS 扩展器输出（§17）。归档库的**产出**由独立工具
+  `tatum-ar` 负责（ADR-0226，§18）；链接器只读取。
 
 ## 2. 模块与数据流
 
@@ -454,8 +455,8 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   回退第一链接成员；都没有报 `LK029`。成员偏移指向成员头起点。读取
   命令行的 `.obj` 后按 `-l` 顺序反复扫描，只拉“未定义且非 common”的
   符号所在成员并只拉一次，直到一轮无新成员；成员首字节不是 `THEADR`
-  报 `LK030`，重复定义沿用 `LK004`。不产 `.LIB`，不做 COFF/32 位 OMF
-  成员与 `-u`/整库拉取。
+  报 `LK030`，重复定义沿用 `LK004`。链接器不产 `.LIB`；归档由
+  `tatum-ar` 负责（ADR-0226，§18），不做 COFF 成员与 `-u`/整库拉取。
 - 批次 2/3/5/6/7 已完成 `SEG`、MZ 重定位表、`GRPDEF`/`DGROUP`、
   `COMDEF` 与唯一组时公共符号并入组（D12）、`LIDATA` 读写（D13）；
   批次 8 完成 Microsoft Library 按需拉取（D14）。32 位 OMF 见 §17。
@@ -496,6 +497,29 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - CLI：默认镜像基址 `0x400000`，接受 `--subsystem` 与 `--image-base`
   （必须落在 32 位内）；`--dynamic-linker` 与 `.com` 输出报 `LK009`。
 - 不做的：4 GByte 段、`LOC=11` 48 位指针、`LOC=1/2` 平坦映射、
-  overlay、LE/LX/PharLap 输出、32 位 OMF 归档库产出、PE 的 `.reloc`
-  与 ASLR。
+  overlay、LE/LX/PharLap 输出、PE 的 `.reloc` 与 ASLR。
+
+## 18. 归档工具 tatum-ar（TC-321）
+
+- 独立可执行目标，只产出 Microsoft Library（`!<arch>` 归档），成员
+  必须是 16 或 32 位 OMF；同一归档允许混放（位宽由链接器拉取时判定）。
+- CLI：`tatum-ar r <archive> <object>...`（从零重建、覆盖已有文件）、
+  `tatum-ar t <archive>`（每行一个成员名）、
+  `tatum-ar x <archive> [member...]`（提取到当前目录）；退出码
+  0/1/2，诊断前缀 `AR001`–`AR008`。
+- 布局：全局头后依次是第一链接成员（大端：符号数、成员偏移、NUL
+  结尾符号名）、第二链接成员（小端：成员数、成员偏移、符号数、1 基
+  成员序号、符号名）、可选 `//` 长名表、普通成员。成员头 60 字节，
+  数据偶数补 `\n`；时间/uid/gid/权限固定 `0`，成员偏移指向成员头
+  起点，保证逐字节可复现。
+- 成员名取输入 basename；≤ 15 字节直接写，超过写 `//` 长名表并用
+  `/偏移` 引用；同名成员报 `AR005`。
+- 符号索引只收**定义**：`PUBDEF(0x90/0x91)` 与 near `COMDEF(0xB0)`；
+  `EXTDEF` 是引用，不入；同成员去重，跨成员同名报 `AR006`。
+- 输入校验：记录框架（类型最高位、长度、校验和）、首 `THEADR`、末
+  `MODEND`；其余记录只做框架校验后跳过，记录接受面仍由链接器在
+  拉取成员时判定。
+- `x` 只写 basename，拒绝空名、`.`/`..` 与含路径分隔符的成员名
+  （`AR007`）；指定成员不存在报 `AR008`。
+- 不做：增量替换/删除、COFF/ELF/Mach-O 成员、跨成员重复公共符号。
 

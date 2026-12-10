@@ -1,10 +1,10 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.67
+version: 0.68
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
@@ -175,6 +175,7 @@ source_of_truth: true
 
 | FR-103 | 清单展开链的可读性增强（ADR-0106）：① `%line` 尾随字段新增 `"#at" "<文件>" "<行>"`，按宏帧顺序给**每层宏的调用点**，与链里的宏名按出现顺序一一对应（多轮帧不占位），清单渲染成 `%m (a.asm:12) <- %outer (main.asm:3)`；② `%rep` 的轮次字段写成 `"@<轮次>/<总数>"`（总数在展开前求值），旧形态 `"@<轮次>"` 仍被接受并原样显示；③ `nobits` 段里 `b_len == 0 && size > 0` 的行（`res*` 与段内 `align`）在源码后标 `; 占 N 字节`，`size` 取第一趟布局结果、不按源码重算。三条都只改清单文本：产物字节、诊断码、`--show-config` 与 `tatum-dbg` 不变 | 已实现 |
 | FR-104 | 引入 `tatum-link` 链接器（ADR-0219）：独立可执行文件，首批把 COFF AMD64 目标文件链接为 PE32+ 控制台程序；从 `-l <dll>` 的导出表解析未定义符号，生成 IAT 与 `FF 25` 跳转桩；固定基址、无 CRT、无 `.reloc`；退出码 0/1/2，诊断前缀 LK。后续按 ADR-0219 D5 补 ELF64、Mach-O 64、32 位与 16 位 | 进行中 |
+| FR-105 | 引入 OMF 归档工具 `tatum-ar`（ADR-0226）：独立可执行文件，把 16/32 位 OMF 目标文件打成 Microsoft Library；子命令 `r`（从零重建）、`t`（列成员）、`x`（提取）；`PUBDEF`/`COMDEF` 入符号索引，`EXTDEF` 不入；跨成员重复公共符号与同名成员拒绝；新增 `AR001`–`AR008`，退出码 0/1/2；产物供 `tatum-link -l` 直接消费 | 已实现 |
 
 ## 5. 非功能需求
 

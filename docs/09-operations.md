@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.52
+version: 0.53
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -402,6 +402,12 @@ build/bin/Release/tatum -f omf --syntax nasm -o common.obj \
 build/bin/Release/tatum -f omf --syntax nasm -o common_lib.obj \
     tests/link/fixtures/omf16_common_lib.asm
 build/bin/Release/tatum-link -e start -o common.exe common.obj common_lib.obj
+
+# 归档（tatum-ar，ADR-0226）：OMF 对象 → Microsoft Library，供 -l 拉取
+build/bin/Release/tatum-ar r app.lib app.obj lib.obj
+build/bin/Release/tatum-ar t app.lib          # 每行一个成员名
+build/bin/Release/tatum-ar x app.lib lib.obj  # 提取到当前目录
+build/bin/Release/tatum-link -e start -o app.exe -l app.lib app.obj
 ```
 
 选项语义、stdout/stderr 分流与退出码属公开契约（INV-07），以 `keywords.md`、`reference/tatum-dbg.md` 与 CLI Golden 为准。`tatum-dbg` 的标准和输入管道等价于脚本模式：提示符只在标准输入与标准输出都是终端时输出。
@@ -413,7 +419,8 @@ build/bin/Release/tatum-link -e start -o common.exe common.obj common_lib.obj
 1. 确认 `master` 全绿（Debug + Release，全量 ctest）。
 2. 确认 `git status` 干净，生成物与 `--check` 一致。
 3. 记录发布提交哈希与构建平台、编译器版本到 `development-log.md`。
-4. 分发 `build/bin/Release/tatum` 与 `build/bin/Release/tatum-dbg`。
+4. 分发 `build/bin/Release/tatum`、`build/bin/Release/tatum-dbg`、
+   `build/bin/Release/tatum-link` 与 `build/bin/Release/tatum-ar`。
 
 版本号变更按 `04-tech-selection.md` §6，属 L2 变更。
 

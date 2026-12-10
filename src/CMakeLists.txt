@@ -162,3 +162,30 @@ add_custom_command(TARGET tatum-link POST_BUILD
         "$<TARGET_FILE:tatum-link>"
         "$<IF:$<CONFIG:Release>,${CMAKE_BINARY_DIR}/bin/tatum-link${CMAKE_EXECUTABLE_SUFFIX},${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tatum-link${CMAKE_EXECUTABLE_SUFFIX}>"
     VERBATIM)
+
+# 归档工具（ADR-0226 / TC-321）：把 16/32 位 OMF 打成 Microsoft Library，
+# 供 tatum-link -l 直接消费；`tatum`/`tatum-dbg`/`tatum-link` 不受影响。
+add_executable(tatum-ar
+    ar/ar_main.c
+    ar/ar_lib.c
+    ar/ar_omf.c
+    opts.c)
+target_link_libraries(tatum-ar PRIVATE tatum_core)
+target_compile_definitions(tatum-ar PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
+target_include_directories(tatum-ar PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ar)
+
+if(NOT MSVC AND NOT APPLE)
+    target_link_options(tatum-ar PRIVATE -static)
+endif()
+
+set_target_properties(tatum-ar PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin/Debug"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin/Release"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin/RelWithDebInfo"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin/MinSizeRel")
+add_custom_command(TARGET tatum-ar POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:tatum-ar>"
+        "$<IF:$<CONFIG:Release>,${CMAKE_BINARY_DIR}/bin/tatum-ar${CMAKE_EXECUTABLE_SUFFIX},${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tatum-ar${CMAKE_EXECUTABLE_SUFFIX}>"
+    VERBATIM)
