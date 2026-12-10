@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.34
+version: 0.35
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -1825,30 +1825,46 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 
 两者都缺依赖时 SKIP（退出码 77），不阻塞其他测试。
 
-## 11.4 链接 PE32+（tatum-link）
+## 11.4 链接可执行文件（tatum-link）
 
-`tatum-link` 把 `tatum -f win64` 产出的 COFF AMD64 目标文件链接成
-Windows x64 可执行文件（ADR-0219）。首批只做固定基址、无 CRT、无
-`.reloc` 的控制台/窗口程序；未定义符号从 `-l` 指定 DLL 的导出表解析，
-生成 IAT 与 `FF 25` 跳转桩。
+`tatum-link` 按输入目标文件的魔数分派：COFF AMD64 → Windows x64 PE32+
+（ADR-0219），ELF64 ET_REL → Linux x86-64 ET_EXEC（ADR-0220）。两者都
+输出固定基址、无 CRT 的程序；同一链接内不得混用两种格式（`LK013`）。
 
 ```sh
+# PE32+：未定义符号从 -l 指定 DLL 的导出表解析，生成 IAT 与 FF 25 桩
 tatum -f win64 -o app.obj app.asm
 tatum-link -o app.exe -e start -l kernel32 app.obj
+
+# ELF64 静态：不给 -l，产物无解释器、无 .dynamic
+tatum -f elf64 -o app.o app.asm
+tatum-link -o app -e _start app.o
+
+# ELF64 动态：从 glibc 的 .dynsym 解析函数导入，生成 .plt/.got.plt/.rela.plt
+tatum-link -o app -e _start -l c app.o
+./app
 ```
 
 | 选项 | 说明 |
 | --- | --- |
 | `-o <file>` | 输出可执行文件（必需） |
 | `-e <symbol>` | 入口符号（必需） |
-| `-l <name>` | 导入 DLL，可重复；先查 `-L` 目录，再查 `%SystemRoot%\System32` |
-| `-L <dir>` | DLL 搜索目录，可重复 |
-| `--subsystem console\|windows` | 子系统，默认 console |
-| `--image-base <addr>` | 镜像基址，默认 `0x140000000` |
+| `-l <name>` | PE：导入 DLL；ELF：共享库名。可重复 |
+| `-L <dir>` | 库搜索目录，可重复 |
+| `--subsystem console\|windows` | PE 子系统，默认 console；ELF 下报 `LK009` |
+| `--image-base <addr>` | 镜像基址，默认 PE `0x140000000`、ELF `0x400000` |
+| `--dynamic-linker <path>` | ELF 解释器，默认 `/lib64/ld-linux-x86-64.so.2` |
+
+ELF 共享库搜索顺序：`-L` 目录 → `/lib64` → `/usr/lib64` →
+`/lib/x86_64-linux-gnu` → `/usr/lib/x86_64-linux-gnu` → `/lib` →
+`/usr/lib`；候选名包括原名、`lib<name>.so`、`.so.6`、`.so.1`，非 ELF
+文件（如链接脚本）跳过。动态链接采用立即绑定，只导入函数，数据与 TLS
+符号报 `LK017`；GOT 系列重定位报 `LK016`。
 
 退出码：`0` 成功、`1` 链接错误、`2` 用法错误；诊断前缀 `LK`，输出到
-stderr。不支持 CRT、归档库、共享库、调试信息、ASLR 与 32/16 位；
-ELF64、Mach-O 64 与 32/16 位见 ADR-0219 D5 的后续阶段。
+stderr。不支持 CRT、归档库、调试信息、ASLR、PIE、copy relocation、
+符号版本、惰性绑定与 32/16 位；Mach-O 64 与 32/16 位见 ADR-0219 D5 的
+后续阶段。
 
 ---
 

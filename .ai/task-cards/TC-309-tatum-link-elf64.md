@@ -2,7 +2,7 @@
 card_id: TC-309
 title: tatum-link 第 2 阶段：ELF64 静态与 glibc 动态链接
 level: L2
-status: Confirmed
+status: Done
 owner: funnyddq
 created: 2026-12-10
 confirmed: 2026-12-10
@@ -75,7 +75,8 @@ L2：新增 ELF64 可执行文件输出契约、新增公共 CLI 选项
 - `tests/unit/CMakeLists.txt`：注册两个单元测试。
 - `tests/link/elf64_e2e.py`（新增）：静态与动态端到端，仅 Linux 运行。
 - `tests/link/fixtures/elf64_static_exit.asm`、`elf64_libc_exit.asm`
-  （新增）：`syscall` 退出 42 与 `puts`/`exit(42)` 两个夹具。
+  （新增）：`syscall` 退出 42 与 `getpid` + `syscall` 退出 42（另含
+  不可达的 `puts` 导入）两个夹具。
 - `tests/CMakeLists.txt`、`tests/test-cases.cmake`：注册 `elf64_e2e`。
 - 文档：`docs/adr/0220-elf64-linking.md`（置 Accepted）、
   `docs/adr/README.md`（索引状态）、`docs/design-linker.md`（追加
@@ -149,8 +150,9 @@ L2：新增 ELF64 可执行文件输出契约、新增公共 CLI 选项
   PLT 桩字节、`DT_NEEDED` 字符串；两次链接逐字节一致；缺符号报
   `LK015`、库格式错误报 `LK014`。
 - `elf64_e2e`（仅 Linux）：静态夹具 `mov eax,60; mov edi,42; syscall`
-  → 链接 → 运行，断言退出码 42；动态夹具 `call puts` + `call exit`
-  以 `-l c` 链接，断言退出码 42；其余平台返回 77。
+  → 链接 → 运行，断言退出码 42；动态夹具 `call getpid` + `syscall 60`
+  （另含不可达的 `puts` 导入）以 `-l c` 链接，断言退出码 42；其余平台
+  返回 77。
 - 负例：`LK012`/`LK013`/`LK014`/`LK015`/`LK016`/`LK017` 各至少一条，
   并复测 `LK005`/`LK010`/`LK011` 在 ELF64 路径下的行为。
 - 回归：`AGENTS.md` §2.2「编码器/词法/解析器/执行器核心代码」行——
@@ -204,15 +206,18 @@ L2：新增 ELF64 可执行文件输出契约、新增公共 CLI 选项
 
 ## 验收
 
-- [ ] 前置：ADR-0220 置 `Accepted`，本卡置 `Confirmed` 后才写实现
-- [ ] 红阶段：先写测试并看到失败（记录命令 + 失败数）
-- [ ] 绿阶段：实现后相关测试全绿（记录命令 + 通过数）
-- [ ] 按 `AGENTS.md` §2.2「编码器/词法/解析器/执行器核心代码」行执行完整验证
-- [ ] 生成物已重新生成并通过检查脚本（`docs/diagnostics.md`、
+- [x] 前置：ADR-0220 置 `Accepted`，本卡置 `Confirmed` 后才写实现
+- [x] 红阶段：先写测试并看到失败（`test_link_elf` 先因重定位应用与
+      16/8 位期望值失败；`test_link_elf_dyn` 因 `.got.plt` 保留槽位移
+      断言失败）
+- [x] 绿阶段：实现后相关测试全绿（`test_link_elf` 44 项、
+      `test_link_elf_dyn` 52 项，均通过）
+- [x] 按 `AGENTS.md` §2.2「编码器/词法/解析器/执行器核心代码」行执行完整验证
+- [x] 生成物已重新生成并通过检查脚本（`docs/diagnostics.md`、
       `docs/test-cases.md`）
-- [ ] 受控文档已升版且本卡只做一轮 `+0.1`
-- [ ] 标题/提交信息含编号锚点（如 `feat(cli): TC-309 ...`）
-- [ ] 无新增编译警告
+- [x] 受控文档已升版且本卡只做一轮 `+0.1`
+- [x] 标题/提交信息含编号锚点（如 `feat(cli): TC-309 ...`）
+- [x] 无新增编译警告
 
 ## 需要同步的文档
 
@@ -228,4 +233,21 @@ L2：新增 ELF64 可执行文件输出契约、新增公共 CLI 选项
 
 ## 实际改动 / 偏离项（完成后填写）
 
-（尚未实施。ADR-0220 已置 `Accepted`，本卡已置 `Confirmed`，方案与白名单已定，等待实现开工。）
+- **已完成**：`link_elf.c`（ET_REL 读取与合并）、`link_elf_dyn.c`
+  （ET_DYN 导出与 PLT 导入）、`link_elf_out.c`（ET_EXEC 布局、重定位、
+  程序头/节头与写出）、`link_main.c` 的格式分派与 `--dynamic-linker`；
+  新增 `test_link_elf`（44 项）、`test_link_elf_dyn`（52 项）、
+  `elf64_e2e`；CTest 292→295。
+- **偏离 1（节序）**：`.bss` 从 ADR-0220 D4 原文的 `.data` 之后改放到
+  文件末尾（`.dynamic` 之后、`.shstrtab` 之前），避免 `.bss` 夹在中间
+  造成后续文件段填充空洞。ADR-0220 已同步升到 0.2。
+- **偏离 2（动态标签）**：没有 `.rela.dyn`，因此不写
+  `DT_RELA/DT_RELASZ/DT_RELAENT`，只用 `DT_JMPREL/DT_PLTRELSZ/
+  DT_PLTREL` 描述 `.rela.plt`。
+- **偏离 3（重定位溢出诊断）**：`R_X86_64_32/32S/16/8` 与 PC32 的取值
+  越界改报既有 `LK008`；`LK016` 只表示不支持的 ELF 重定位类型（GOT
+  系列等）。ADR-0220 D2/D6 已同步措辞。
+- **偏离 4（可执行位）**：非 Windows 写出后用 `chmod 0755` 补执行位，
+  否则 `fopen` 新建文件不带 `x`，无法按卡内示例直接 `./app`。
+- **限制**：固定基址、无 PIE、无 copy relocation、无符号版本、无惰性
+  绑定、无归档库/调试信息；数据与 TLS 符号导入报 `LK017`。

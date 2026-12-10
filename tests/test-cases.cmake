@@ -2274,11 +2274,35 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME test_link_elf
+    GROUP "单元测试"
+    PURPOSE "验证 tatum-link 的 ELF64 ET_REL 读取与静态链接（TC-309）：构造带 PC32/64/32/32S/16/8 重定位的 ET_REL，校验节合并、局部符号唯一名、符号偏移、ET_EXEC 头字段、入口地址与逐字节可复现；GOT 系列重定位报 LK016，非 ET_REL 或非 ELF 报 LK012"
+    CONDITIONS "tests/unit/test_link_elf.c 直接编译 src/link 下的非 main 源文件，输入为内存中手工构造的 ELF64 字节，不依赖外部工具"
+    RESULTS "通过：全部检查通过；失败：合并偏移、重定位结果、ELF 头或诊断码与期望不符，多为 ELF 读写或布局回归"
+)
+
+tatum_case_descr(
+    NAME test_link_elf_dyn
+    GROUP "单元测试"
+    PURPOSE "验证 tatum-link 的 ELF64 动态链接（TC-309）：从含 .dynsym 的假 ET_DYN 按名查导出，校验 PLT 桩、.got.plt 槽、.dynsym 条目、.rela.plt 的 JUMP_SLOT、.dynamic 的 DT_NEEDED/DT_STRTAB/DT_SYMTAB/DT_JMPREL/DT_BIND_NOW 与逐字节可复现；缺符号报 LK015，数据符号报 LK017，非法动态库报 LK014"
+    CONDITIONS "tests/unit/test_link_elf_dyn.c 构造最小 ET_DYN 与 LinkImage，不依赖系统 libc"
+    RESULTS "通过：全部检查通过；失败：动态表内容、PLT 位移或诊断码与期望不符，多为动态链接布局回归"
+)
+
+tatum_case_descr(
     NAME link_pe64_e2e
     GROUP "检查脚本"
     PURPOSE "tatum-link Windows PE32+ 端到端（TC-308）：用 tatum -f win64 汇编夹具，链接时从 kernel32.dll 导出表解析 ExitProcess，运行产物并断言退出码 42，同时用 Python 标准库解析 PE 头与导入表确认 kernel32.dll/ExitProcess；负例覆盖未定义符号 LK005、重复定义 LK004、入口缺失 LK010、选项错误 LK009 与无输入 LK001"
     CONDITIONS "tests/link/pe64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；仅 Windows 宿主运行，非 Windows 或缺少产物时以 77 退出按跳过处理"
     RESULTS "通过：退出码 0，正例退出码 42 且导入表正确、五条负例的退出码与诊断码符合；失败：产物无法加载、退出码不符或导入表/诊断码与期望不符"
+)
+
+tatum_case_descr(
+    NAME elf64_e2e
+    GROUP "检查脚本"
+    PURPOSE "tatum-link Linux ELF64 端到端（TC-309）：用 tatum -f elf64 汇编夹具，静态链接后直接运行断言退出码 42，并检查 ET_EXEC、无 PT_INTERP 与两次链接逐字节一致；再以 -l c 动态链接 glibc，检查 PT_INTERP/PT_DYNAMIC、动态节与 DT_NEEDED 的 libc，运行断言退出码 42；负例覆盖未定义符号 LK005、入口缺失 LK010、--subsystem 误用 LK009、格式混用 LK013、损坏 ELF 头 LK012 与找不到动态库 LK014"
+    CONDITIONS "tests/link/elf64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；仅 Linux 宿主运行，非 Linux 或缺少产物时以 77 退出按跳过处理"
+    RESULTS "通过：退出码 0，静态与动态产物退出码均为 42、结构与动态表正确、六条负例的诊断码符合；失败：产物无法运行、结构与动态表不符或诊断码不符"
 )
 
 tatum_case_descr(

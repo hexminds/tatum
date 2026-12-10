@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.211
+version: 2.212
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -17,11 +17,12 @@ source_of_truth: true
 
 ## 当前阶段：P22（可维护性）`lang_asm`/`preproc` 模块拆分已收口
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、链接器 `tatum-link` 首批 PE32+（TC-308 / ADR-0219）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 等模块的按职责拆分与内存原语收口（TC-260～TC-272，拆分清单见下表）、AMD FMA4 无数字名（TC-280）、宽数据伪指令与保留伪指令（TC-279）、`dt/do` 的 80/128 位浮点初值（TC-281）、AVX-512 通用族（TC-275）、FP16/AMX/`jmpabs`（TC-276）、系统/虚拟化范围决策（TC-277）、普查残余 VEX blend/3DNow/x87/AVX512BMM（TC-282）、形式级审计与承接补齐（TC-283…TC-288）。
+- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、链接器 `tatum-link` 首批 PE32+（TC-308 / ADR-0219）与 ELF64 静态/glibc 动态（TC-309 / ADR-0220）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 等模块的按职责拆分与内存原语收口（TC-260～TC-272，拆分清单见下表）、AMD FMA4 无数字名（TC-280）、宽数据伪指令与保留伪指令（TC-279）、`dt/do` 的 80/128 位浮点初值（TC-281）、AVX-512 通用族（TC-275）、FP16/AMX/`jmpabs`（TC-276）、系统/虚拟化范围决策（TC-277）、普查残余 VEX blend/3DNow/x87/AVX512BMM（TC-282）、形式级审计与承接补齐（TC-283…TC-288）。
 - **未开工**：无；`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-10 | TC-309 / ADR-0220 | `tatum-link` 第 2 阶段：ELF64 ET_REL → 固定基址 ET_EXEC；静态与 `-l c` glibc 动态（`.interp/.plt/.got.plt/.dynsym/.dynstr/.rela.plt/.dynamic`，立即绑定）；新增 `--dynamic-linker` 与 LK012–LK017；CTest 295 |
 | 2026-12-10 | TC-307 / ADR-0218 | `--syntax masm` 简化段：`.MODEL tiny\|small`、`.CODE/.DATA/.DATA?/.CONST/.STACK/.FARDATA`；`-f bin` 固定段序与 16 字节对齐基址（不自动 `ORG 100h`）；预定义 `@code/@data/@stack/DGROUP/@CodeSize/@DataSize`；compact/medium/large/huge 与对象格式、`GROUP`、`.FARDATA?` 不做 |
 | 2026-12-10 | TC-306 / ADR-0217 | 新增 `--syntax masm` 独立 MASM 兼容方言首批：符号大小写不敏感（含 asm86）、`PUBLIC`/`EXTRN`、`ALIGN`/`EVEN`、`TITLE` 类、`COMMENT`、`n DUP(初值)`、`SEG`/`TYPE`/`LENGTH`/`SIZE`、16/32/64 位切换；白名单外 `AS282`；宏/条件汇编/`.MODEL`/对象格式留后续 |
 | 2026-12-10 | TC-305 / ADR-0216 | 最低 CMake 版本 3.16→3.23；六处对外文档同步，构建逻辑与产物零变化 |
@@ -53,7 +54,7 @@ source_of_truth: true
 - **仍由手写编码器处理**：`in`/`out`、描述符指令（sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
 - **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.7。
 - **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。反汇编器与传统映射、VEX、EVEX 已收口，残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
-- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）与 preproc（NASM 方言）双前端；诊断 **522 个码、926/926 调用点 100% 带码**，是硬门禁。
+- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）与 preproc（NASM 方言）双前端；诊断 **540 个码、1093/1093 调用点 100% 带码**，是硬门禁。
 - **产物**：`tatum`（批处理）与 `tatum-dbg`（交互式前端：`A/D/O/B/W/Q/?`、`R/T/G/E/P/F/C/M/U`）。
 
 ## 下一步（建议顺序）
@@ -86,12 +87,12 @@ source_of_truth: true
 | --- | --- |
 | `insns.dat` | 4946 行；4240 形式；1870 助记符；115 能力键 |
 | 操作数类型词 / 编码规格 | 101 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
-| CTest | **292**（Debug/Release 均 292/292）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
+| CTest | **295**（Debug/Release 均 295/295）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
 | 可执行产物 | 3 个：`tatum`、`tatum-dbg`、`tatum-link` |
-| 单元测试 | 24 个：`test_lang_asm` **14651**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 17、`test_link_merge` 19、`test_link_pe` 50 等（逐项口径见 `testing.md`） |
+| 单元测试 | 26 个：`test_lang_asm` **14651**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 17、`test_link_merge` 19、`test_link_pe` 50、`test_link_elf` 44、`test_link_elf_dyn` 52 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 455 条、`tatum-dbg` 70 条 |
-| 诊断错误码 | **522** 个；覆盖率 **926/926（100%）**，硬门禁；`error` 不可抑制 |
-| 受控文档 / ID 引用 / ADR | 292 份 / 5891 处 / 219 条（另有 1 份模板） |
+| 诊断错误码 | **540** 个；覆盖率 **1093/1093（100%）**，硬门禁；`error` 不可抑制 |
+| 受控文档 / ID 引用 / ADR | 293 份 / 5906 处 / 220 条（另有 1 份模板） |
 | 需求 / 风险 | 103 FR + 8 NFR（全部在 `07-traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |

@@ -19,14 +19,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* 内部重定位类型；与 COFF AMD64 的 IMAGE_REL_AMD64_* 一一对应。 */
+/* 内部重定位类型。前六项与 COFF AMD64 的 IMAGE_REL_AMD64_* 一一对应；
+ * 后五项供 ELF64 使用（ADR-0220）。 */
 typedef enum {
     LINK_R_ADDR64 = 0,
     LINK_R_ADDR32,
     LINK_R_ADDR32NB,
     LINK_R_REL32,
     LINK_R_SECTION,
-    LINK_R_SECREL
+    LINK_R_SECREL,
+    LINK_R_PC32,   /* S + A - P */
+    LINK_R_PLT32,  /* S + A - P；导入时 S 指向 .plt 桩 */
+    LINK_R_ABS32S, /* 符号扩展的 32 位绝对地址 */
+    LINK_R_ABS16,
+    LINK_R_ABS8
 } LinkRelocKind;
 
 typedef struct {
@@ -58,6 +64,7 @@ typedef struct {
     int       sec;
     uint64_t  off;
     int       bind;   /* 0 局部、1 全局、2 弱 */
+    int       type;   /* 0 未知、1 OBJECT、2 FUNC（ELF 导入用） */
     bool      strong;
     bool      used;   /* 至少被一条重定位引用 */
 } LinkSym;
@@ -91,6 +98,9 @@ typedef struct {
     uint32_t      import_dir_size;
     uint32_t      iat_off;
     uint32_t      iat_size;
+    /* ELF64 动态链接（TC-309）：DT_NEEDED 的库名，按首次使用顺序。 */
+    char        **needed;
+    size_t        n_needed, cap_needed;
 } LinkImage;
 
 /* 一个已加载 DLL 的导出名集合。 */
@@ -100,6 +110,16 @@ typedef struct {
     char  **exports;
     size_t  n_exports, cap_exports;
 } LinkDll;
+
+/* 一个已加载 ELF64 动态库（ET_DYN）的导出名集合。
+ * types[i]：1 = OBJECT、2 = FUNC（其他按函数处理）。 */
+typedef struct {
+    char   *path;
+    char   *name; /* SONAME，缺失时用文件名 */
+    char  **exports;
+    int    *types;
+    size_t  n_exports, cap_exports;
+} LinkElfLib;
 
 void link_image_init(LinkImage *img, uint64_t image_base);
 void link_image_free(LinkImage *img);
@@ -115,6 +135,7 @@ bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off,
 int  link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off,
                 int bind, bool strong);
 char *link_sym_local_name(unsigned obj_index, unsigned raw_index);
+bool link_image_add_needed(LinkImage *img, const char *name);
 
 /* COFF 读取（link_coff.c）。 */
 bool link_coff_load_file(const char *path, LinkImage *img);
@@ -141,6 +162,28 @@ bool link_import_fixup(LinkImage *img);
 
 /* 应用重定位（link_merge.c 或 link_pe.c）。 */
 bool link_relocs_apply(LinkImage *img);
+
+/* ELF64 读取（link_elf.c）。 */
+bool link_elf_load_file(const char *path, LinkImage *img);
+bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len,
+                      LinkImage *img);
+
+/* ELF64 动态库导出表（link_elf_dyn.c）。 */
+bool link_elf_lib_load_file(const char *path, const char *name, LinkElfLib *out);
+bool link_elf_lib_load_mem(const char *name, const uint8_t *data, size_t len,
+                          LinkElfLib *out);
+void link_elf_lib_free(LinkElfLib *lib);
+bool link_elf_lib_has(const LinkElfLib *lib, const char *sym, int *type);
+
+/* 把 ELF64 未定义引用解析为 PLT 导入，并建好动态节的大小。 */
+bool link_elf_imports_resolve(LinkImage *img, LinkElfLib *libs, size_t n_libs);
+
+/* ELF64 ET_EXEC 布局、重定位、写出（link_elf_out.c）。 */
+bool link_elf_layout(LinkImage *img, const char *entry, const char *interp);
+bool link_elf_fixup(LinkImage *img);
+bool link_elf_relocs_apply(LinkImage *img);
+bool link_elf_build(const LinkImage *img, SBuf *out);
+bool link_elf_write_file(const LinkImage *img, const char *path);
 
 /* PE32+ 写出（link_pe.c）。subsystem：2=windows、3=console。 */
 bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out);

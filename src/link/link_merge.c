@@ -44,7 +44,30 @@ void link_image_free(LinkImage *img) {
         free(img->imports[i].name);
     }
     free(img->imports);
+    for (size_t i = 0; i < img->n_needed; i++) {
+        free(img->needed[i]);
+    }
+    free(img->needed);
     memset(img, 0, sizeof *img);
+}
+
+bool link_image_add_needed(LinkImage *img, const char *name) {
+    if (!name || !name[0]) {
+        return true;
+    }
+    for (size_t i = 0; i < img->n_needed; i++) {
+        if (strcmp(img->needed[i], name) == 0) {
+            return true;
+        }
+    }
+    if (img->n_needed == img->cap_needed) {
+        size_t cap = img->cap_needed ? img->cap_needed * 2 : 8;
+        img->needed = (char **)tatum_xrealloc(img->needed,
+                                            cap * sizeof *img->needed);
+        img->cap_needed = cap;
+    }
+    img->needed[img->n_needed++] = link_dup(name);
+    return true;
 }
 
 int link_section_find_or_add(LinkImage *img, const char *name, uint32_t flags,

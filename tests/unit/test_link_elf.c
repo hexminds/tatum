@@ -1,0 +1,370 @@
+/* tatum-link ELF64 ET_REL 读取、合并、布局与重定位单元测试（TC-309）。 */
+
+#include "test.h"
+
+#include "alloc.h"
+#include "diag.h"
+#include "link_internal.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+static void put16(uint8_t *p, uint16_t v) {
+    p[0] = (uint8_t)(v & 0xFF);
+    p[1] = (uint8_t)(v >> 8);
+}
+static void put32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)(v & 0xFF);
+    p[1] = (uint8_t)((v >> 8) & 0xFF);
+    p[2] = (uint8_t)((v >> 16) & 0xFF);
+    p[3] = (uint8_t)((v >> 24) & 0xFF);
+}
+static void put64(uint8_t *p, uint64_t v) {
+    put32(p, (uint32_t)v);
+    put32(p + 4, (uint32_t)(v >> 32));
+}
+static size_t align8(size_t v) { return (v + 7) & ~(size_t)7; }
+
+typedef struct {
+    const char *name;
+    uint16_t    shndx; /* 0 未定义、1 .text、0xFFF1 绝对 */
+    uint64_t    value;
+    uint8_t     bind; /* 0 local、1 global、2 weak */
+    uint8_t     type; /* 1 object、2 func、0 notype */
+} ESym;
+
+typedef struct {
+    uint32_t off;
+    uint32_t sym; /* 符号表下标（1 起） */
+    uint32_t type;
+    int64_t  addend;
+} ERel;
+
+/* 生成一个只含 .text 的 x86-64 ET_REL。 */
+static size_t build_erel(uint8_t *buf, const uint8_t *code, size_t code_len,
+                         const ESym *syms, size_t nsyms, const ERel *rels,
+                         size_t nrels) {
+    memset(buf, 0, 4096);
+    bool has_rela = nrels > 0;
+    size_t rela_idx = has_rela ? 4 : 0;
+    size_t shstr_idx = has_rela ? 5 : 4;
+    size_t nsh = shstr_idx + 1;
+
+    size_t code_off = 64;
+    size_t off = code_off + code_len;
+    size_t rela_off = 0;
+    if (has_rela) {
+        rela_off = align8(off);
+        off = rela_off + nrels * 24;
+    }
+    size_t sym_off = align8(off);
+    size_t nsym_all = nsyms + 1;
+    off = sym_off + nsym_all * 24;
+    size_t str_off = off;
+
+    uint32_t *name_off = (uint32_t *)tatum_xmalloc(nsym_all * sizeof *name_off);
+    uint32_t  cur = 1;
+    name_off[0] = 0;
+    for (size_t i = 0; i < nsyms; i++) {
+        name_off[i + 1] = cur;
+        cur += (uint32_t)strlen(syms[i].name) + 1;
+    }
+    size_t str_len = cur;
+    off += str_len;
+    size_t shstr_off = off;
+
+    uint32_t text_name = 1;
+    uint32_t symtab_name = text_name + 6;
+    uint32_t strtab_name = symtab_name + 8;
+    uint32_t rela_name = strtab_name + 8;
+    uint32_t shstr_name = rela_name + (has_rela ? 11 : 0);
+    size_t shstr_len = shstr_name + 10;
+    off += shstr_len;
+    size_t shoff = align8(off);
+
+    /* ELF header */
+    buf[0] = 0x7F;
+    buf[1] = 'E';
+    buf[2] = 'L';
+    buf[3] = 'F';
+    buf[4] = 2;
+    buf[5] = 1;
+    buf[6] = 1;
+    put16(buf + 16, 1);  /* ET_REL */
+    put16(buf + 18, 62); /* EM_X86_64 */
+    put32(buf + 20, 1);
+    put64(buf + 40, shoff);
+    put16(buf + 52, 64);
+    put16(buf + 58, 64);
+    put16(buf + 60, (uint16_t)nsh);
+    put16(buf + 62, (uint16_t)shstr_idx);
+
+    memcpy(buf + code_off, code, code_len);
+    for (size_t i = 0; i < nrels; i++) {
+        uint8_t *p = buf + rela_off + i * 24;
+        put64(p, rels[i].off);
+        put64(p + 8, ((uint64_t)rels[i].sym << 32) | rels[i].type);
+        put64(p + 16, (uint64_t)rels[i].addend);
+    }
+    for (size_t i = 0; i < nsyms; i++) {
+        uint8_t *p = buf + sym_off + (i + 1) * 24;
+        put32(p, name_off[i + 1]);
+        p[4] = (uint8_t)((syms[i].bind << 4) | syms[i].type);
+        put16(p + 6, syms[i].shndx);
+        put64(p + 8, syms[i].value);
+    }
+    for (size_t i = 0; i < nsyms; i++) {
+        strcpy((char *)buf + str_off + name_off[i + 1], syms[i].name);
+    }
+    char *ss = (char *)buf + shstr_off;
+    ss[0] = '\0';
+    strcpy(ss + text_name, ".text");
+    strcpy(ss + symtab_name, ".symtab");
+    strcpy(ss + strtab_name, ".strtab");
+    if (has_rela) {
+        strcpy(ss + rela_name, ".rela.text");
+    }
+    strcpy(ss + shstr_name, ".shstrtab");
+
+    uint8_t *sh = buf + shoff;
+    /* [0] NULL */
+    /* [1] .text */
+    put32(sh + 64 + 0, text_name);
+    put32(sh + 64 + 4, 1);
+    put64(sh + 64 + 8, 0x6); /* ALLOC | EXECINSTR */
+    put64(sh + 64 + 24, code_off);
+    put64(sh + 64 + 32, code_len);
+    put64(sh + 64 + 48, 16);
+    /* [2] .symtab */
+    uint32_t first_global = (uint32_t)nsym_all;
+    for (size_t i = 0; i < nsyms; i++) {
+        if (syms[i].bind != 0) {
+            first_global = (uint32_t)(i + 1);
+            break;
+        }
+    }
+    put32(sh + 128 + 0, symtab_name);
+    put32(sh + 128 + 4, 2);
+    put64(sh + 128 + 24, sym_off);
+    put64(sh + 128 + 32, (uint64_t)nsym_all * 24);
+    put32(sh + 128 + 40, 3); /* sh_link = .strtab */
+    put32(sh + 128 + 44, first_global);
+    put64(sh + 128 + 48, 8);
+    put64(sh + 128 + 56, 24);
+    /* [3] .strtab */
+    put32(sh + 192 + 0, strtab_name);
+    put32(sh + 192 + 4, 3);
+    put64(sh + 192 + 24, str_off);
+    put64(sh + 192 + 32, str_len);
+    put64(sh + 192 + 48, 1);
+    /* [4] .rela.text */
+    if (has_rela) {
+        put32(sh + 256 + 0, rela_name);
+        put32(sh + 256 + 4, 4);
+        put64(sh + 256 + 24, rela_off);
+        put64(sh + 256 + 32, (uint64_t)nrels * 24);
+        put32(sh + 256 + 40, 2); /* sh_link = .symtab */
+        put32(sh + 256 + 44, 1); /* sh_info = .text */
+        put64(sh + 256 + 48, 8);
+        put64(sh + 256 + 56, 24);
+    }
+    /* [shstr_idx] .shstrtab */
+    size_t base = (has_rela ? 320 : 256);
+    put32(sh + base + 0, shstr_name);
+    put32(sh + base + 4, 3);
+    put64(sh + base + 24, shstr_off);
+    put64(sh + base + 32, shstr_len);
+    put64(sh + base + 48, 1);
+    (void)rela_idx;
+
+    free(name_off);
+    return shoff + nsh * 64;
+}
+
+typedef struct {
+    int  errors;
+    char last_code[8];
+} Capture;
+
+static void capture_sink(void *user, int level, const char *code,
+                         const char *file, int line, int col,
+                         const char *message) {
+    Capture *c = (Capture *)user;
+    (void)file;
+    (void)line;
+    (void)col;
+    (void)message;
+    if (level > 0) {
+        c->errors++;
+    }
+    snprintf(c->last_code, sizeof c->last_code, "%s", code ? code : "");
+}
+
+static void test_merge_pc32(void) {
+    uint8_t a[4096], b[4096];
+    const uint8_t code_a[] = {0xE8, 0, 0, 0, 0, 0xC3};
+    const uint8_t code_b[] = {0xC3};
+    const ESym syms_a[] = {{"_start", 1, 0, 1, 2}, {"ext", 0, 0, 1, 2}};
+    const ESym syms_b[] = {{"ext", 1, 0, 1, 2}};
+    const ERel rels_a[] = {{1, 2, 2 /* R_X86_64_PC32 */, -4}};
+    size_t len_a = build_erel(a, code_a, sizeof code_a, syms_a, 2, rels_a, 1);
+    size_t len_b = build_erel(b, code_b, sizeof code_b, syms_b, 1, NULL, 0);
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    link_image_init(&img, 0x400000);
+    CHECK(link_elf_load_mem("a.o", a, len_a, &img));
+    CHECK(link_elf_load_mem("b.o", b, len_b, &img));
+    CHECK_I64(cap.errors, 0);
+    CHECK_I64(img.n_inputs, 2);
+    int text = -1;
+    for (size_t i = 0; i < img.n_secs; i++) {
+        if (strcmp(img.secs[i].name, ".text") == 0) {
+            text = (int)i;
+        }
+    }
+    CHECK(text >= 0);
+    CHECK_I64(img.secs[text].size, 17); /* 6 + 对齐到 16 + 1 */
+    CHECK_I64(img.secs[text].n_relocs, 1);
+    int ext = link_sym_find(&img, "ext");
+    CHECK(ext >= 0);
+    CHECK_I64(img.syms[ext].off, 16);
+
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    CHECK_I64(img.entry_rva, img.secs[text].rva);
+    CHECK(link_elf_relocs_apply(&img));
+    CHECK_I64(img.secs[text].data[1], 0x0B); /* 16 - 4 - 1 */
+    CHECK_I64(img.secs[text].data[2], 0);
+    CHECK_I64(img.secs[text].data[3], 0);
+    CHECK_I64(img.secs[text].data[4], 0);
+
+    SBuf one, two;
+    sbuf_init(&one);
+    sbuf_init(&two);
+    CHECK(link_elf_build(&img, &one));
+    CHECK(link_elf_build(&img, &two));
+    CHECK(one.len == two.len && memcmp(one.data, two.data, one.len) == 0);
+    CHECK(one.len >= 64 && one.data[0] == 0x7F && one.data[1] == 'E');
+    CHECK_I64(link_rd16((const uint8_t *)one.data + 16), 2);  /* ET_EXEC */
+    CHECK_I64(link_rd16((const uint8_t *)one.data + 18), 62); /* x86-64 */
+    CHECK_I64(link_rd64((const uint8_t *)one.data + 24),
+              0x400000 + img.entry_rva);
+    sbuf_free(&one);
+    sbuf_free(&two);
+
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+static void test_abs_relocs(void) {
+    uint8_t obj[4096];
+    uint8_t code[19];
+    memset(code, 0, sizeof code);
+    const ESym syms[] = {{"_start", 1, 0, 1, 2},
+                         {"absval", 0xFFF1, 0x1234, 1, 1},
+                         {"absbyte", 0xFFF1, 0x56, 1, 1}};
+    const ERel rels[] = {
+        {0, 1, 1, 0},   /* R_X86_64_64 */
+        {8, 1, 10, 0},  /* R_X86_64_32 */
+        {12, 1, 11, 0}, /* R_X86_64_32S */
+        {16, 2, 12, 0}, /* R_X86_64_16：绝对符号 0x1234 */
+        {18, 3, 14, 0}  /* R_X86_64_8：绝对符号 0x56 */
+    };
+    size_t len = build_erel(obj, code, sizeof code, syms, 3, rels, 5);
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x400000);
+    CHECK(link_elf_load_mem("abs.o", obj, len, &img));
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    CHECK(link_elf_relocs_apply(&img));
+    int text = -1;
+    for (size_t i = 0; i < img.n_secs; i++) {
+        if (strcmp(img.secs[i].name, ".text") == 0) {
+            text = (int)i;
+        }
+    }
+    CHECK(text >= 0);
+    uint64_t addr = 0x400000 + img.secs[text].rva;
+    const uint8_t *p = img.secs[text].data;
+    CHECK(link_rd64(p + 0) == addr);
+    CHECK(link_rd32(p + 8) == (uint32_t)addr);
+    CHECK(link_rd32(p + 12) == (uint32_t)addr);
+    CHECK(link_rd16(p + 16) == 0x1234);
+    CHECK_I64(p[18], 0x56);
+    CHECK_I64(cap.errors, 0);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+static void test_local_names(void) {
+    uint8_t a[4096], b[4096];
+    const uint8_t code[] = {0xC3};
+    const ESym syms[] = {{"L", 1, 0, 0, 0}};
+    size_t len_a = build_erel(a, code, 1, syms, 1, NULL, 0);
+    size_t len_b = build_erel(b, code, 1, syms, 1, NULL, 0);
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x400000);
+    CHECK(link_elf_load_mem("a.o", a, len_a, &img));
+    CHECK(link_elf_load_mem("b.o", b, len_b, &img));
+    CHECK(link_sym_find(&img, "@0.1") >= 0);
+    CHECK(link_sym_find(&img, "@1.1") >= 0);
+    CHECK_I64(cap.errors, 0);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+static void test_errors(void) {
+    uint8_t obj[4096];
+    const uint8_t code[] = {0xC3};
+    const ESym syms[] = {{"_start", 1, 0, 1, 2}};
+    const ERel got[] = {{0, 1, 9 /* R_X86_64_GOTPCREL */, 0}};
+    size_t len = build_erel(obj, code, 1, syms, 1, got, 1);
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x400000);
+    CHECK(!link_elf_load_mem("got.o", obj, len, &img));
+    CHECK_STR(cap.last_code, "LK016");
+    link_image_free(&img);
+
+    /* 非 ET_REL。 */
+    len = build_erel(obj, code, 1, syms, 1, NULL, 0);
+    obj[16] = 2; /* ET_EXEC */
+    link_image_init(&img, 0x400000);
+    CHECK(!link_elf_load_mem("exec.o", obj, len, &img));
+    CHECK_STR(cap.last_code, "LK012");
+    link_image_free(&img);
+
+    /* 不是 ELF。 */
+    const uint8_t junk[] = {0x4D, 0x5A, 0, 0};
+    link_image_init(&img, 0x400000);
+    CHECK(!link_elf_load_mem("junk.o", junk, sizeof junk, &img));
+    CHECK_STR(cap.last_code, "LK012");
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+static void run_tests(void) {
+    test_merge_pc32();
+    test_abs_relocs();
+    test_local_names();
+    test_errors();
+}
+
+TEST_MAIN()

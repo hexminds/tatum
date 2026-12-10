@@ -84,6 +84,9 @@
   的机器就会报「写了说明但未注册」。做法是始终注册，缺依赖时命令退 77
   （脚本自检，或用 Python `-c` 占位）；只有整块用例都依赖某解释器时才在
   `if(...)` 里注册。出处：TC-304、`docs/testing.md` §4.4。
+- `gen_test_docs.py` 的 `foreach` 解析器不跨行：`foreach(t a b c\n d)` 会让
+  循环内的 `add_test` 全部漏认，`--check` 报“写了说明但未注册”。把 `foreach`
+  的变量列表放在同一行即可，不用改脚本。出处：TC-309、`tests/gen_test_docs.py`。
 
 ## 3. 指令表与编码器
 
@@ -173,6 +176,15 @@
   （ELF32 也要）；COFF 无空首符号、`-g` 首条 `.file`；`SECTION`/`SECREL`
   只这两类回填 addend；CodeView 子节 4 字节对齐。未链接 win 对象
   `llvm-symbolizer` 出 `??:0:0` 不是 bug。
+- `tatum-link` 的 ELF64 路径按输入前 4 字节分派；读端要处理两类“非符号”
+  重定位：`STT_SECTION` 按“输出节基址 + 输入节基址 + 加数”换算，`SHN_ABS`
+  的 `sec` 是 `-2`（不能像未定义那样判 `sec<0` 就报 `LK005`）。`R_X86_64_16/8`
+  是绝对地址，超过 64K/256 会按 `LK008` 拒绝，测试要用 `SHN_ABS` 小常量。
+  静态产物在 Windows 上不能运行，可用 Python 解析 ELF 头/程序头/节头核对
+  `ET_EXEC`、`PT_LOAD` 与重定位字节。出处：TC-309、ADR-0220。
+- ELF 动态产物用立即绑定：`.got.plt` 前 3 槽保留，`.dynamic` 只写
+  `DT_JMPREL/DT_PLTRELSZ/DT_PLTREL`，不写 `DT_RELA` 系列（没有 `.rela.dyn`）。
+  非 Windows 写出后 `fopen` 不带执行位，需 `chmod 0755`。出处：ADR-0220 D3/D4、TC-309。
 
 ## 6. 诊断
 

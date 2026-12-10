@@ -9,8 +9,11 @@ set(TATUM_LINK_TEST_SOURCES
     ${PROJECT_SOURCE_DIR}/src/link/link_coff.c
     ${PROJECT_SOURCE_DIR}/src/link/link_merge.c
     ${PROJECT_SOURCE_DIR}/src/link/link_import.c
-    ${PROJECT_SOURCE_DIR}/src/link/link_pe.c)
-foreach(t test_link_coff test_link_merge test_link_pe)
+    ${PROJECT_SOURCE_DIR}/src/link/link_pe.c
+    ${PROJECT_SOURCE_DIR}/src/link/link_elf.c
+    ${PROJECT_SOURCE_DIR}/src/link/link_elf_dyn.c
+    ${PROJECT_SOURCE_DIR}/src/link/link_elf_out.c)
+foreach(t test_link_coff test_link_merge test_link_pe test_link_elf test_link_elf_dyn)
     add_executable(${t} ${t}.c ${TATUM_LINK_TEST_SOURCES})
     target_include_directories(${t} PRIVATE ${PROJECT_SOURCE_DIR}/src/link)
     target_link_libraries(${t} PRIVATE tatum_core)

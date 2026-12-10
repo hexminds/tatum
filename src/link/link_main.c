@@ -68,6 +68,76 @@ static char *join3(const char *a, const char *b, const char *c) {
     return out;
 }
 
+static bool is_elf_file(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return false;
+    }
+    unsigned char m[4];
+    size_t got = fread(m, 1, 4, f);
+    fclose(f);
+    return got == 4 && m[0] == 0x7F && m[1] == 'E' && m[2] == 'L' &&
+           m[3] == 'F';
+}
+
+static bool sniff_elf(const char *path) { return is_elf_file(path); }
+
+static char *resolve_elf_lib(const StrList *paths, const char *name) {
+    if (strchr(name, '/') || strchr(name, '\\')) {
+        return is_elf_file(name) ? str_dup(name) : NULL;
+    }
+    char *cand[6];
+    int nc = 0;
+    cand[nc++] = str_dup(name);
+    if (!strstr(name, ".so")) {
+        size_t n = strlen(name) + 16;
+        char *b = (char *)tatum_xmalloc(n);
+        snprintf(b, n, "lib%s.so", name);
+        cand[nc++] = b;
+        b = (char *)tatum_xmalloc(n);
+        snprintf(b, n, "lib%s.so.6", name);
+        cand[nc++] = b;
+        b = (char *)tatum_xmalloc(n);
+        snprintf(b, n, "lib%s.so.1", name);
+        cand[nc++] = b;
+    }
+    static const char *const dirs[] = {
+        "/lib64", "/usr/lib64", "/lib/x86_64-linux-gnu",
+        "/usr/lib/x86_64-linux-gnu", "/lib", "/usr/lib"};
+    char *found = NULL;
+    for (size_t d = 0; !found && d < paths->n; d++) {
+        for (int c = 0; c < nc && !found; c++) {
+            char *p = join3(paths->items[d], "/", cand[c]);
+            if (is_elf_file(p)) {
+                found = p;
+            } else {
+                free(p);
+            }
+        }
+    }
+    for (size_t d = 0; !found && d < sizeof dirs / sizeof dirs[0]; d++) {
+        for (int c = 0; c < nc && !found; c++) {
+            char *p = join3(dirs[d], "/", cand[c]);
+            if (is_elf_file(p)) {
+                found = p;
+            } else {
+                free(p);
+            }
+        }
+    }
+    if (!found) {
+        for (int c = 0; c < nc && !found; c++) {
+            if (is_elf_file(cand[c])) {
+                found = str_dup(cand[c]);
+            }
+        }
+    }
+    for (size_t i = 0; i < (size_t)nc; i++) {
+        free(cand[i]);
+    }
+    return found;
+}
+
 static char *resolve_dll(const StrList *paths, const char *name) {
     if (strchr(name, '/') || strchr(name, '\\') || has_dll_suffix(name)) {
         return file_exists(name) ? str_dup(name) : NULL;
@@ -114,10 +184,12 @@ static void usage(void) {
     printf("Usage: tatum-link [options] object...\n"
            "  -o <file>                 output executable\n"
            "  -e <symbol>               entry symbol\n"
-           "  -l <name>                 import DLL (repeatable)\n"
-           "  -L <dir>                  DLL search directory (repeatable)\n"
-           "  --subsystem <name>        console (default) or windows\n"
-           "  --image-base <address>    default 0x140000000\n"
+           "  -l <name>                 import DLL / ELF shared library (repeatable)\n"
+           "  -L <dir>                  library search directory (repeatable)\n"
+           "  --subsystem <name>        console (default) or windows (PE only)\n"
+           "  --image-base <address>    default 0x140000000 (PE) / 0x400000 (ELF)\n"
+           "  --dynamic-linker <path>   ELF interpreter\n"
+           "                            default /lib64/ld-linux-x86-64.so.2\n"
            "  -h, --help                show this help\n"
            "  --version                 show version\n");
 }
@@ -144,6 +216,7 @@ int main(int argc, char **argv) {
         {"libpath", 'L', true},
         {"subsystem", 0, true},
         {"image-base", 0, true},
+        {"dynamic-linker", 0, true},
         {"help", 'h', false},
         {"version", 0, false},
     };
@@ -151,7 +224,10 @@ int main(int argc, char **argv) {
     const char *output = NULL;
     const char *entry = NULL;
     uint64_t image_base = 0x140000000ull;
+    bool image_base_given = false;
     uint16_t subsystem = 3;
+    bool subsystem_given = false;
+    const char *dynamic_linker = "/lib64/ld-linux-x86-64.so.2";
     bool usage_error = false;
 
     OptParser p;
@@ -199,6 +275,7 @@ int main(int argc, char **argv) {
         } else if (strcmp(name, "libpath") == 0) {
             strlist_add(&paths, r.arg);
         } else if (strcmp(name, "subsystem") == 0) {
+            subsystem_given = true;
             if (strcmp(r.arg, "console") == 0) {
                 subsystem = 3;
             } else if (strcmp(r.arg, "windows") == 0) {
@@ -216,6 +293,9 @@ int main(int argc, char **argv) {
                 usage_error = true;
                 break;
             }
+            image_base_given = true;
+        } else if (strcmp(name, "dynamic-linker") == 0) {
+            dynamic_linker = r.arg;
         }
     }
 
@@ -233,62 +313,139 @@ int main(int argc, char **argv) {
     }
 
     int rc = usage_error ? 2 : 0;
+    bool mixed = false;
+    bool is_elf = false;
     if (!usage_error) {
+        is_elf = sniff_elf(inputs.items[0]);
+        for (size_t i = 1; i < inputs.n; i++) {
+            if (sniff_elf(inputs.items[i]) != is_elf) {
+                diag_error_c("LK013", "tatum-link", 0,
+                             "cannot mix COFF and ELF object files");
+                mixed = true;
+                rc = 1;
+                break;
+            }
+        }
+        if (!mixed && is_elf && subsystem_given) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "--subsystem is only valid for PE output");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && !usage_error && is_elf && !image_base_given) {
+            image_base = 0x400000;
+        }
+        if (!mixed && !usage_error && is_elf && (image_base & 0xFFF) != 0) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "ELF image base must be 4 KiB aligned");
+            usage_error = true;
+            rc = 2;
+        }
+    }
+    if (!usage_error && !mixed) {
         LinkImage img;
         link_image_init(&img, image_base);
         bool ok = true;
-        for (size_t i = 0; ok && i < inputs.n; i++) {
-            ok = link_coff_load_file(inputs.items[i], &img);
-        }
-
-        LinkDll *dlls = NULL;
-        size_t n_dlls = 0;
-        if (ok && libs.n > 0) {
-            dlls = (LinkDll *)tatum_xmalloc(libs.n * sizeof *dlls);
-            memset(dlls, 0, libs.n * sizeof *dlls);
-            for (size_t i = 0; ok && i < libs.n; i++) {
-                char *path = resolve_dll(&paths, libs.items[i]);
-                if (!path) {
-                    diag_error_c("LK006", libs.items[i], 0,
-                                 "cannot find import DLL");
-                    ok = false;
-                    break;
-                }
-                const char *bn = base_name(path);
-                char *dllname = str_dup(bn);
-                if (!has_dll_suffix(dllname)) {
-                    char *with = join3(dllname, ".dll", "");
-                    free(dllname);
-                    dllname = with;
-                }
-                ok = link_dll_load_file(path, dllname, &dlls[n_dlls]);
-                free(dllname);
-                free(path);
-                if (ok) {
-                    n_dlls++;
+        if (is_elf) {
+            for (size_t i = 0; ok && i < inputs.n; i++) {
+                ok = link_elf_load_file(inputs.items[i], &img);
+            }
+            LinkElfLib *elibs = NULL;
+            size_t n_elibs = 0;
+            if (ok && libs.n > 0) {
+                elibs = (LinkElfLib *)tatum_xmalloc(libs.n * sizeof *elibs);
+                memset(elibs, 0, libs.n * sizeof *elibs);
+                for (size_t i = 0; ok && i < libs.n; i++) {
+                    char *path = resolve_elf_lib(&paths, libs.items[i]);
+                    if (!path) {
+                        diag_error_c("LK014", libs.items[i], 0,
+                                     "cannot find shared object");
+                        ok = false;
+                        break;
+                    }
+                    const char *bn = base_name(path);
+                    ok = link_elf_lib_load_file(path, bn, &elibs[n_elibs]);
+                    free(path);
+                    if (ok) {
+                        n_elibs++;
+                    } else {
+                        link_elf_lib_free(&elibs[n_elibs]);
+                    }
                 }
             }
-        }
+            if (ok) {
+                ok = link_elf_imports_resolve(&img, elibs, n_elibs);
+            }
+            if (ok) {
+                ok = link_elf_layout(&img, entry, dynamic_linker);
+            }
+            if (ok) {
+                ok = link_elf_fixup(&img);
+            }
+            if (ok) {
+                ok = link_elf_relocs_apply(&img);
+            }
+            if (ok) {
+                ok = link_elf_write_file(&img, output);
+            }
+            for (size_t i = 0; i < n_elibs; i++) {
+                link_elf_lib_free(&elibs[i]);
+            }
+            free(elibs);
+        } else {
+            for (size_t i = 0; ok && i < inputs.n; i++) {
+                ok = link_coff_load_file(inputs.items[i], &img);
+            }
 
-        if (ok) {
-            ok = link_imports_resolve(&img, dlls, n_dlls);
+            LinkDll *dlls = NULL;
+            size_t n_dlls = 0;
+            if (ok && libs.n > 0) {
+                dlls = (LinkDll *)tatum_xmalloc(libs.n * sizeof *dlls);
+                memset(dlls, 0, libs.n * sizeof *dlls);
+                for (size_t i = 0; ok && i < libs.n; i++) {
+                    char *path = resolve_dll(&paths, libs.items[i]);
+                    if (!path) {
+                        diag_error_c("LK006", libs.items[i], 0,
+                                     "cannot find import DLL");
+                        ok = false;
+                        break;
+                    }
+                    const char *bn = base_name(path);
+                    char *dllname = str_dup(bn);
+                    if (!has_dll_suffix(dllname)) {
+                        char *with = join3(dllname, ".dll", "");
+                        free(dllname);
+                        dllname = with;
+                    }
+                    ok = link_dll_load_file(path, dllname, &dlls[n_dlls]);
+                    free(dllname);
+                    free(path);
+                    if (ok) {
+                        n_dlls++;
+                    }
+                }
+            }
+
+            if (ok) {
+                ok = link_imports_resolve(&img, dlls, n_dlls);
+            }
+            if (ok) {
+                ok = link_layout(&img, entry);
+            }
+            if (ok) {
+                ok = link_import_fixup(&img);
+            }
+            if (ok) {
+                ok = link_relocs_apply(&img);
+            }
+            if (ok) {
+                ok = link_pe_write_file(&img, subsystem, output);
+            }
+            for (size_t i = 0; i < n_dlls; i++) {
+                link_dll_free(&dlls[i]);
+            }
+            free(dlls);
         }
-        if (ok) {
-            ok = link_layout(&img, entry);
-        }
-        if (ok) {
-            ok = link_import_fixup(&img);
-        }
-        if (ok) {
-            ok = link_relocs_apply(&img);
-        }
-        if (ok) {
-            ok = link_pe_write_file(&img, subsystem, output);
-        }
-        for (size_t i = 0; i < n_dlls; i++) {
-            link_dll_free(&dlls[i]);
-        }
-        free(dlls);
         link_image_free(&img);
         rc = ok ? 0 : 1;
     }

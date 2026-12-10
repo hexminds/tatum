@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.397
+version: 0.398
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7610,4 +7610,33 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   07-traceability、09-operations、guide-user-manual §11.4、
   keywords §7.4、testing §1.1、diagnostics/test-cases（重生成）、
   status 2.210→2.211、本文件 0.396→0.397。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T22:30:00+08:00 TC-309 tatum-link ELF64 静态与 glibc 动态链接
+
+- **决策**：ADR-0220（Accepted）第 2 阶段；在 TC-308 的 COFF/PE 路径旁
+  增加 ELF64 读取、动态库解析与 ET_EXEC 写出，按输入魔数分派，不新增
+  `-f` 选项。
+- **范围**：ELF64 ET_REL → 固定基址（默认 `0x400000`）ET_EXEC；静态
+  （无 `-l`）与 `-l c` glibc 动态（`.interp/.plt/.got.plt/.dynsym/
+  .dynstr/.rela.plt/.dynamic`、`PT_INTERP`/`PT_DYNAMIC`、立即绑定）；
+  只导入函数，数据与 TLS 符号报 `LK017`；GOT 系列报 `LK016`。
+- **实现**：新增 `link_elf.c`（节/符号/RELA 读取与合并）、
+  `link_elf_dyn.c`（ET_DYN 导出、PLT/GOT、动态节尺寸）、
+  `link_elf_out.c`（布局、重定位、程序头/节头与写出）；`link_main.c`
+  增加格式探测、`--dynamic-linker` 与 ELF 共享库搜索；新增
+  `LK012–LK017`。
+- **偏离与限制**：`.bss` 移到文件末尾（ADR-0220 D4 同步升 0.2）；
+  不写 `DT_RELA` 系列（无 `.rela.dyn`）；32/16/8 位重定位溢出改报
+  `LK008`；非 Windows 写出后补 `chmod 0755`。仍不做 PIE、
+  copy relocation、符号版本、惰性绑定、归档库与调试信息。
+- **测试**：`test_link_elf` 44 项、`test_link_elf_dyn` 52 项；
+  `elf64_e2e` 仅 Linux，静态与 `-l c` 动态均断言退出码 42，负例覆盖
+  LK005/LK009/LK010/LK012/LK013/LK014；非 Linux SKIP 77。CTest
+  292→295，Debug/Release 全通过。
+- **同步**：ADR-0220（0.1→0.2）、TC-309 卡（Done）、
+  design-linker（0.1→0.2）、05-high-level-design（0.27→0.28）、
+  testing（0.39→0.40）、09-operations（0.45→0.46）、
+  guide-user-manual（0.34→0.35）、diagnostics/test-cases（重生成）、
+  status 2.211→2.212、本文件 0.397→0.398。
 - **提交**：本轮改动尚未提交（未获授权）。
