@@ -139,6 +139,7 @@ add_executable(tatum-link
     link/link_macho_dyn.c
     link/link_macho_out.c
     link/link_omf.c
+    link/link_lib.c
     link/link_mz.c
     link/link_sha256.c
     opts.c)

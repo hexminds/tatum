@@ -9,7 +9,7 @@
 #include <string.h>
 
 typedef struct {
-    uint8_t b[4096];
+    uint8_t b[8192];
     size_t  n;
 } Buf;
 
@@ -105,6 +105,211 @@ static void add_modend(Buf *b) {
     rec(b, 0x8A, p, 1);
 }
 
+/* ---- Microsoft Library 构造（ADR-0223 D14） ------------------------- */
+
+typedef struct {
+    const uint8_t *data;
+    size_t         len;
+    const char    *name;
+    const char    *syms[4];
+    int            n_syms;
+} LibSpec;
+
+static void lib_put(Buf *b, const void *p, size_t n) {
+    memcpy(b->b + b->n, p, n);
+    b->n += n;
+}
+
+static void lib_pad(Buf *b, size_t size) {
+    if (size & 1) {
+        b->b[b->n++] = '\n';
+    }
+}
+
+static void lib_hdr(Buf *b, const char *name, size_t size) {
+    char h[60];
+    char sz[24];
+    int sn;
+    size_t nl = strlen(name);
+    memset(h, ' ', sizeof h);
+    if (nl > 16) {
+        nl = 16;
+    }
+    memcpy(h, name, nl);
+    sn = snprintf(sz, sizeof sz, "%zu", size);
+    memcpy(h + 48, sz, (size_t)sn);
+    h[58] = '`';
+    h[59] = '\n';
+    lib_put(b, h, sizeof h);
+}
+
+static void put32le(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+static void put32be(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);
+    p[3] = (uint8_t)v;
+}
+
+static int lib_sym_count(const LibSpec *ms, int n) {
+    int c = 0;
+    for (int i = 0; i < n; i++) {
+        c += ms[i].n_syms;
+    }
+    return c;
+}
+
+static size_t lib_names_len(const LibSpec *ms, int n) {
+    size_t total = 0;
+    for (int i = 0; i < n; i++) {
+        for (int k = 0; k < ms[i].n_syms; k++) {
+            total += strlen(ms[i].syms[k]) + 1;
+        }
+    }
+    return total;
+}
+
+static size_t lib_long_len(const LibSpec *ms, int n) {
+    size_t total = 0;
+    for (int i = 0; i < n; i++) {
+        if (strlen(ms[i].name) > 15) {
+            total += strlen(ms[i].name) + 1;
+        }
+    }
+    return total;
+}
+
+static size_t lib_first_len(const LibSpec *ms, int n) {
+    return 4 + 4 * (size_t)lib_sym_count(ms, n) + lib_names_len(ms, n);
+}
+
+static size_t lib_second_len(const LibSpec *ms, int n) {
+    return 4 + 4 * (size_t)n + 4 + 2 * (size_t)lib_sym_count(ms, n) +
+           lib_names_len(ms, n);
+}
+
+/* kind：0 只写第二链接成员（LE），1 只写第一链接成员（BE），
+ * 2 两者都写，3 都不写。bad_off 把第二链接成员的首个成员偏移写成非法值。 */
+static size_t lib_members_start(const LibSpec *ms, int n, int kind) {
+    size_t off = 8;
+    size_t fl = lib_first_len(ms, n);
+    size_t sl = lib_second_len(ms, n);
+    size_t ll = lib_long_len(ms, n);
+    if (kind == 1 || kind == 2) {
+        off += 60 + fl + (fl & 1);
+    }
+    if (kind == 0 || kind == 2) {
+        off += 60 + sl + (sl & 1);
+    }
+    if (ll) {
+        off += 60 + ll + (ll & 1);
+    }
+    return off;
+}
+
+static size_t lib_member_off(const LibSpec *ms, int n, int kind, int idx) {
+    size_t off = lib_members_start(ms, n, kind);
+    for (int i = 0; i < idx; i++) {
+        off += 60 + ms[i].len + (ms[i].len & 1);
+    }
+    return off;
+}
+
+static void lib_build(Buf *b, const LibSpec *ms, int n, int kind,
+                      bool bad_off) {
+    static const char magic[8] = {'!', '<', 'a', 'r', 'c', 'h', '>', '\n'};
+    uint8_t t[4];
+    size_t long_off[8] = {0};
+    size_t lo = 0;
+    size_t ll = lib_long_len(ms, n);
+    int ns = lib_sym_count(ms, n);
+
+    memset(b, 0, sizeof *b);
+    lib_put(b, magic, sizeof magic);
+    for (int i = 0; i < n; i++) {
+        if (strlen(ms[i].name) > 15) {
+            long_off[i] = lo;
+            lo += strlen(ms[i].name) + 1;
+        }
+    }
+
+    if (kind == 1 || kind == 2) {
+        size_t len = lib_first_len(ms, n);
+        lib_hdr(b, "/", len);
+        put32be(t, (uint32_t)ns);
+        lib_put(b, t, 4);
+        for (int i = 0; i < n; i++) {
+            for (int k = 0; k < ms[i].n_syms; k++) {
+                put32be(t, (uint32_t)lib_member_off(ms, n, kind, i));
+                lib_put(b, t, 4);
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            for (int k = 0; k < ms[i].n_syms; k++) {
+                lib_put(b, ms[i].syms[k], strlen(ms[i].syms[k]) + 1);
+            }
+        }
+        lib_pad(b, len);
+    }
+
+    if (kind == 0 || kind == 2) {
+        size_t len = lib_second_len(ms, n);
+        lib_hdr(b, "/", len);
+        put32le(t, (uint32_t)n);
+        lib_put(b, t, 4);
+        for (int i = 0; i < n; i++) {
+            uint32_t off = (uint32_t)lib_member_off(ms, n, kind, i);
+            if (bad_off && i == 0) {
+                off = 0x1234;
+            }
+            put32le(t, off);
+            lib_put(b, t, 4);
+        }
+        put32le(t, (uint32_t)ns);
+        lib_put(b, t, 4);
+        for (int i = 0; i < n; i++) {
+            for (int k = 0; k < ms[i].n_syms; k++) {
+                put16(t, (uint16_t)(i + 1));
+                lib_put(b, t, 2);
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            for (int k = 0; k < ms[i].n_syms; k++) {
+                lib_put(b, ms[i].syms[k], strlen(ms[i].syms[k]) + 1);
+            }
+        }
+        lib_pad(b, len);
+    }
+
+    if (ll) {
+        lib_hdr(b, "//", ll);
+        for (int i = 0; i < n; i++) {
+            if (strlen(ms[i].name) > 15) {
+                lib_put(b, ms[i].name, strlen(ms[i].name) + 1);
+            }
+        }
+        lib_pad(b, ll);
+    }
+
+    for (int i = 0; i < n; i++) {
+        char name[24];
+        if (strlen(ms[i].name) > 15) {
+            snprintf(name, sizeof name, "/%zu", long_off[i]);
+        } else {
+            snprintf(name, sizeof name, "%s", ms[i].name);
+        }
+        lib_hdr(b, name, ms[i].len);
+        lib_put(b, ms[i].data, ms[i].len);
+        lib_pad(b, ms[i].len);
+    }
+}
+
 static const uint8_t code_a[] = {
     0xB8, 0x00, 0x4C, 0xE8, 0x00, 0x00, 0xBA, 0x00,
     0x00, 0xA1, 0x00, 0x00, 0xCD, 0x21, 0xCB
@@ -142,6 +347,87 @@ static void build_b(Buf *b) {
     add_ledata(b, 1, 0, code, sizeof code);
     static const uint8_t data[] = {0x78, 0x56};
     add_ledata(b, 2, 0, data, sizeof data);
+    add_modend(b);
+}
+
+static void add_extdef1(Buf *b, const char *name) {
+    uint8_t p[32];
+    size_t n = name8(p, name);
+    p[n++] = 0; /* type index */
+    rec(b, 0x8C, p, n);
+}
+
+/* 库中未被引用的成员：定义 unused，data 段 64 字节。 */
+static void build_unused(Buf *b) {
+    static const uint8_t filler[64] = {
+        0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE,
+        0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE,
+        0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE,
+        0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE,
+        0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE,
+        0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE,
+        0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE,
+        0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE, 0xEE
+    };
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_lnames(b);
+    add_segdef(b, 64, 4, 5);
+    add_pubdef(b, 1, "unused", 0);
+    add_ledata(b, 1, 0, filler, sizeof filler);
+    add_modend(b);
+}
+
+/* 迭代拉取：main 只引用 other；other 模块引用 deep；deep 模块定义 deep。 */
+static void build_iter_main(Buf *b) {
+    static const uint8_t code[] = {0xE8, 0x00, 0x00, 0xCB};
+    static const uint8_t fix[] = {0x84, 0x01, 0x56, 0x01};
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_lnames(b);
+    add_segdef(b, 4, 2, 3);
+    add_pubdef(b, 1, "start", 0);
+    add_extdef1(b, "other");
+    add_ledata(b, 1, 0, code, sizeof code);
+    add_fixupp(b, fix, sizeof fix);
+    add_modend(b);
+}
+
+static void build_iter_other(Buf *b) {
+    static const uint8_t code[] = {0xE8, 0x00, 0x00, 0xCB};
+    static const uint8_t fix[] = {0x84, 0x01, 0x56, 0x01};
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_lnames(b);
+    add_segdef(b, 4, 2, 3);
+    add_pubdef(b, 1, "other", 0);
+    add_extdef1(b, "deep");
+    add_ledata(b, 1, 0, code, sizeof code);
+    add_fixupp(b, fix, sizeof fix);
+    add_modend(b);
+}
+
+static void build_iter_deep(Buf *b) {
+    static const uint8_t code[] = {0xCB};
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_lnames(b);
+    add_segdef(b, 1, 2, 3);
+    add_pubdef(b, 1, "deep", 0);
+    add_ledata(b, 1, 0, code, sizeof code);
+    add_modend(b);
+}
+
+/* 重复定义：被拉取成员除 other 外还定义已存在的 start。 */
+static void build_dup(Buf *b) {
+    static const uint8_t code[] = {0xCB, 0xCB};
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_lnames(b);
+    add_segdef(b, 2, 2, 3);
+    add_pubdef(b, 1, "other", 0);
+    add_pubdef(b, 1, "start", 1);
+    add_ledata(b, 1, 0, code, sizeof code);
     add_modend(b);
 }
 
@@ -1109,6 +1395,261 @@ static void test_lidata_errors(Capture *cap) {
     link_image_free(&img);
 }
 
+static void test_lib_pull(Capture *cap) {
+    Buf a, b, unused, lib;
+    build_a(&a);
+    build_b(&b);
+    build_unused(&unused);
+    LibSpec ms[2];
+    memset(ms, 0, sizeof ms);
+    ms[0].data = unused.b;
+    ms[0].len = unused.n;
+    ms[0].name = "unused.obj";
+    ms[0].syms[0] = "unused";
+    ms[0].n_syms = 1;
+    ms[1].data = b.b;
+    ms[1].len = b.n;
+    ms[1].name = "b.obj";
+    ms[1].syms[0] = "other";
+    ms[1].syms[1] = "msg";
+    ms[1].n_syms = 2;
+    lib_build(&lib, ms, 2, 2, false);
+
+    LinkLib l;
+    memset(&l, 0, sizeof l);
+    CHECK(link_lib_load_mem("lib.lib", lib.b, lib.n, &l));
+    CHECK_I64(l.n_members, 2);
+    CHECK_I64(l.n_syms, 3);
+    CHECK(!l.members[0].loaded && !l.members[1].loaded);
+
+    LinkImage img;
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("a.obj", a.b, a.n, &img));
+    CHECK(link_lib_resolve_omf(&img, &l, 1));
+    CHECK_I64(cap->errors, 0);
+    /* 只拉定义 other/msg 的成员；unused 成员不进入镜像。 */
+    CHECK_I64(img.n_inputs, 2);
+    CHECK(l.members[1].loaded);
+    CHECK(!l.members[0].loaded);
+    CHECK_I64(img.n_secs, 2);
+    CHECK_I64(img.secs[0].size, 16);
+    CHECK_I64(img.secs[1].size, 4);
+
+    CHECK(link_omf_layout(&img, "start", false));
+    CHECK(link_omf_relocs_apply(&img, false));
+    static const uint8_t want_code[] = {
+        0xB8, 0x00, 0x4C, 0xE8, 0x09, 0x00, 0xBA, 0x02,
+        0x00, 0xA1, 0x02, 0x00, 0xCD, 0x21, 0xCB, 0xCB
+    };
+    CHECK(memcmp(img.secs[0].data, want_code, sizeof want_code) == 0);
+    static const uint8_t want_data[] = {0x34, 0x12, 0x78, 0x56};
+    CHECK(memcmp(img.secs[1].data, want_data, sizeof want_data) == 0);
+    link_image_free(&img);
+    link_lib_free(&l);
+}
+
+static void test_lib_iterate(Capture *cap) {
+    Buf mainb, otherb, deepb, lib;
+    build_iter_main(&mainb);
+    build_iter_other(&otherb);
+    build_iter_deep(&deepb);
+    LibSpec ms[2];
+    memset(ms, 0, sizeof ms);
+    /* deep 排在 other 之前：第一轮扫描时 deep 尚未未定义，必须第二轮拉取。 */
+    ms[0].data = deepb.b;
+    ms[0].len = deepb.n;
+    ms[0].name = "deep.obj";
+    ms[0].syms[0] = "deep";
+    ms[0].n_syms = 1;
+    ms[1].data = otherb.b;
+    ms[1].len = otherb.n;
+    ms[1].name = "other.obj";
+    ms[1].syms[0] = "other";
+    ms[1].n_syms = 1;
+    lib_build(&lib, ms, 2, 0, false);
+
+    LinkLib l;
+    memset(&l, 0, sizeof l);
+    CHECK(link_lib_load_mem("iter.lib", lib.b, lib.n, &l));
+    LinkImage img;
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("m.obj", mainb.b, mainb.n, &img));
+    CHECK(link_lib_resolve_omf(&img, &l, 1));
+    CHECK_I64(cap->errors, 0);
+    CHECK_I64(img.n_inputs, 3);
+    CHECK(l.members[0].loaded && l.members[1].loaded);
+
+    int ot = link_sym_find(&img, "other");
+    int dp = link_sym_find(&img, "deep");
+    CHECK(ot >= 0 && dp >= 0);
+    if (ot >= 0 && dp >= 0) {
+        CHECK_I64(img.syms[ot].sec, 0);
+        CHECK_I64(img.syms[ot].off, 4);
+        CHECK_I64(img.syms[dp].sec, 0);
+        CHECK_I64(img.syms[dp].off, 8);
+    }
+    CHECK(link_omf_layout(&img, "start", false));
+    CHECK_I64(img.size_of_image, 9);
+    CHECK(link_omf_relocs_apply(&img, false));
+    static const uint8_t want[] = {
+        0xE8, 0x01, 0x00, 0xCB, 0xE8, 0x01, 0x00, 0xCB, 0xCB
+    };
+    CHECK(memcmp(img.secs[0].data, want, sizeof want) == 0);
+    link_image_free(&img);
+    link_lib_free(&l);
+}
+
+static void test_lib_first_linker(Capture *cap) {
+    Buf a, b, lib;
+    build_a(&a);
+    build_b(&b);
+    LibSpec ms[1];
+    memset(ms, 0, sizeof ms);
+    ms[0].data = b.b;
+    ms[0].len = b.n;
+    ms[0].name = "b.obj";
+    ms[0].syms[0] = "other";
+    ms[0].syms[1] = "msg";
+    ms[0].n_syms = 2;
+    lib_build(&lib, ms, 1, 1, false);
+
+    LinkLib l;
+    memset(&l, 0, sizeof l);
+    CHECK(link_lib_load_mem("first.lib", lib.b, lib.n, &l));
+    CHECK_I64(l.n_syms, 2);
+    LinkImage img;
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("a.obj", a.b, a.n, &img));
+    CHECK(link_lib_resolve_omf(&img, &l, 1));
+    CHECK_I64(cap->errors, 0);
+    int ot = link_sym_find(&img, "other");
+    int msym = link_sym_find(&img, "msg");
+    CHECK(ot >= 0 && msym >= 0);
+    link_image_free(&img);
+    link_lib_free(&l);
+}
+
+static void test_lib_longnames(Capture *cap) {
+    static const char *const long_name = "omf16_long_member_name.obj";
+    Buf a, b, lib;
+    build_a(&a);
+    build_b(&b);
+    LibSpec ms[1];
+    memset(ms, 0, sizeof ms);
+    ms[0].data = b.b;
+    ms[0].len = b.n;
+    ms[0].name = long_name;
+    ms[0].syms[0] = "other";
+    ms[0].syms[1] = "msg";
+    ms[0].n_syms = 2;
+    lib_build(&lib, ms, 1, 2, false);
+
+    LinkLib l;
+    memset(&l, 0, sizeof l);
+    CHECK(link_lib_load_mem("long.lib", lib.b, lib.n, &l));
+    CHECK_I64(l.n_members, 1);
+    CHECK_STR(l.members[0].name, long_name);
+    LinkImage img;
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("a.obj", a.b, a.n, &img));
+    CHECK(link_lib_resolve_omf(&img, &l, 1));
+    CHECK_I64(cap->errors, 0);
+    CHECK_I64(img.n_inputs, 2);
+    link_image_free(&img);
+    link_lib_free(&l);
+}
+
+static void test_lib_errors(Capture *cap) {
+    Buf a, b, lib;
+    build_a(&a);
+    build_b(&b);
+    LinkLib l;
+    LinkImage img;
+
+    /* 坏魔数。 */
+    memset(&l, 0, sizeof l);
+    cap->errors = 0;
+    CHECK(!link_lib_load_mem("bad.lib", (const uint8_t *)"!<ar", 4, &l));
+    CHECK_STR(cap->last_code, "LK029");
+    link_lib_free(&l);
+
+    /* 成员头截断。 */
+    LibSpec ms[1];
+    memset(ms, 0, sizeof ms);
+    ms[0].data = b.b;
+    ms[0].len = b.n;
+    ms[0].name = "b.obj";
+    ms[0].syms[0] = "other";
+    ms[0].n_syms = 1;
+    lib_build(&lib, ms, 1, 2, false);
+    memset(&l, 0, sizeof l);
+    cap->errors = 0;
+    CHECK(!link_lib_load_mem("cut.lib", lib.b, 30, &l));
+    CHECK_STR(cap->last_code, "LK029");
+    link_lib_free(&l);
+
+    /* 字典成员偏移非法。 */
+    lib_build(&lib, ms, 1, 2, true);
+    memset(&l, 0, sizeof l);
+    cap->errors = 0;
+    CHECK(!link_lib_load_mem("off.lib", lib.b, lib.n, &l));
+    CHECK_STR(cap->last_code, "LK029");
+    link_lib_free(&l);
+
+    /* 没有链接成员，字典不可用。 */
+    lib_build(&lib, ms, 1, 3, false);
+    memset(&l, 0, sizeof l);
+    cap->errors = 0;
+    CHECK(!link_lib_load_mem("nolink.lib", lib.b, lib.n, &l));
+    CHECK_STR(cap->last_code, "LK029");
+    link_lib_free(&l);
+
+    /* 被拉取成员不是 16 位 OMF -> LK030。 */
+    static const uint8_t junk[] = {'n', 'o', 't', 'o', 'm', 'f'};
+    memset(ms, 0, sizeof ms);
+    ms[0].data = junk;
+    ms[0].len = sizeof junk;
+    ms[0].name = "junk.obj";
+    ms[0].syms[0] = "other";
+    ms[0].syms[1] = "msg";
+    ms[0].n_syms = 2;
+    lib_build(&lib, ms, 1, 0, false);
+    memset(&l, 0, sizeof l);
+    CHECK(link_lib_load_mem("junk.lib", lib.b, lib.n, &l));
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("a.obj", a.b, a.n, &img));
+    CHECK(!link_lib_resolve_omf(&img, &l, 1));
+    CHECK_STR(cap->last_code, "LK030");
+    link_image_free(&img);
+    link_lib_free(&l);
+
+    /* 被拉取成员重复定义 start -> LK004。 */
+    Buf dup;
+    build_dup(&dup);
+    memset(ms, 0, sizeof ms);
+    ms[0].data = dup.b;
+    ms[0].len = dup.n;
+    ms[0].name = "dup.obj";
+    ms[0].syms[0] = "other";
+    ms[0].syms[1] = "start";
+    ms[0].n_syms = 2;
+    lib_build(&lib, ms, 1, 0, false);
+    memset(&l, 0, sizeof l);
+    CHECK(link_lib_load_mem("dup.lib", lib.b, lib.n, &l));
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("a.obj", a.b, a.n, &img));
+    CHECK(!link_lib_resolve_omf(&img, &l, 1));
+    CHECK_STR(cap->last_code, "LK004");
+    link_image_free(&img);
+    link_lib_free(&l);
+}
+
 static void test_errors(Capture *cap) {
     Buf a;
     build_a(&a);
@@ -1207,6 +1748,11 @@ static void run_tests(void) {
     test_lidata_errors(&cap);
     test_mz_reloc_expand(&cap);
     test_com_seg_error(&cap);
+    test_lib_pull(&cap);
+    test_lib_iterate(&cap);
+    test_lib_first_linker(&cap);
+    test_lib_longnames(&cap);
+    test_lib_errors(&cap);
     test_errors(&cap);
     diag_unbind(prev);
 }

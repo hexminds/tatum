@@ -1,7 +1,7 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -52,7 +52,7 @@ source_of_truth: true
 
 | 模块 | 职责 |
 | --- | --- |
-| `src/link/link_main.c` | CLI、DLL 搜索、阶段编排、退出码 |
+| `src/link/link_main.c` | CLI、DLL/共享库/静态库搜索、阶段编排、退出码 |
 | `src/link/link_coff.c` | COFF（AMD64/I386）头/节/符号/重定位读取，按节合并 |
 | `src/link/link_merge.c` | 输出节、符号表、重定位登记与查找 |
 | `src/link/link_import.c` | PE 导出表读取、导入表布局、IAT/桩修补 |
@@ -63,6 +63,7 @@ source_of_truth: true
 | `src/link/link_macho.c` | Mach-O 64/32 MH_OBJECT 节/符号/重定位读取与合并 |
 | `src/link/link_macho_dyn.c` | Mach-O MH_DYLIB 导出读取、`__stubs`/`__got` 导入 |
 | `src/link/link_macho_out.c` | MH_EXECUTE 布局、bind opcodes、ad-hoc 签名与写出 |
+| `src/link/link_lib.c` | Microsoft Library 归档读取与 16 位 OMF 成员按需拉取 |
 | `src/link/link_sha256.c` | CodeDirectory 页哈希用的 C11 SHA-256 |
 | `src/link/link_internal.h` | 内部数据模型与跨模块原型 |
 
@@ -160,7 +161,7 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 | LK002 | 目标文件无法读取或不是合法 COFF |
 | LK003 | 机器类型既不是 AMD64 也不是 I386 |
 | LK004 | 符号重复定义 |
-| LK005 | 未定义符号（对象与 DLL 均未提供） |
+| LK005 | 未定义符号（对象、导入 DLL 或静态库均未提供） |
 | LK006 | 导入 DLL 打不开或不是 PE |
 | LK007 | DLL 导出表损坏或转发无法解析 |
 | LK008 | 不支持的重定位/节特性或地址越界 |
@@ -179,6 +180,13 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 | LK021 | 不支持的 Mach-O 重定位类型或重定位字段非法 |
 | LK022 | Mach-O 布局、dyld 绑定信息或 ad-hoc 签名构造失败 |
 | LK023 | 同一次链接混用了 32 位与 64 位目标文件 |
+| LK024 | OMF 记录损坏（长度、校验和或索引越界） |
+| LK025 | 不支持的 OMF 记录或属性 |
+| LK026 | 不支持的 FIXUPP 形态或跨段近引用 |
+| LK027 | MZ/COM 布局失败（段、入口、栈越界或组结构无效） |
+| LK028 | `.COM` 约束不满足（多段或入口超过 64 KiB） |
+| LK029 | 静态库打不开或不是合法 Microsoft Library |
+| LK030 | 静态库成员不是 16 位 OMF 目标文件 |
 
 退出码：`0` 成功、`1` 链接错误、`2` 用法错误；诊断一律 stderr，
 格式沿用 `file:line:col: error|warning|note:`，工具级错误用
@@ -189,8 +197,10 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 固定基址且不生成 `.reloc`，不启用 ASLR。
 - 不链接 CRT，入口由用户指定，不调用全局构造；需要 `ExitProcess`
   一类系统 API 时显式 `-l kernel32`。
-- 不解析 `.lib` 导入库，只读 DLL 导出表；不按序号导入。
-- 不做归档库、调试信息、异常/展开表。
+- 不解析 PE 导入库（`.lib` 的 COFF 成员），PE 路径只读 DLL 导出表；
+  不按序号导入。
+- 不做 COFF/32 位 OMF 归档库、调试信息、异常/展开表；16 位 OMF 的
+  Microsoft Library 读取见 §16（D14）。
 - 空节不写进 PE；`SECTION` 重定位引用空节时没有实际意义。
 - 支持 x86-64、i386 与 16 位 OMF（输出 MZ EXE 或 `.COM`）；16 位批次 2
   的范围见 §16。
@@ -359,12 +369,12 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 32 位与 64 位分支共享节合并、符号表、重定位应用与诊断；差异只在
   头/命令格式、槽宽与桩寻址方式。
 
-## 16. 16 位 OMF、MZ 与 .COM（TC-312、TC-313、TC-317）
+## 16. 16 位 OMF、MZ 与 .COM（TC-312、TC-313、TC-317、TC-318）
 
 - 输入判定：首字节 `0x80`（THEADR）走 OMF；OMF 只接受 16 位，段
   `use32` 或 32 位长度报 `LK025`。OMF 与 32/64 位格式混用报 `LK013`；
-  OMF 下 `--subsystem`、`--dynamic-linker`、`--image-base`、`-l` 一律
-  `LK009`。
+  OMF 下 `--subsystem`、`--dynamic-linker`、`--image-base` 报 `LK009`，
+  `-l` 用于静态库（D14）。
 - 记录读取：`type(1) + length(2 小端，含 checksum) + data + checksum(1)`；
   长度与文件尾不符、整条记录字节和 mod 256 非零（checksum 为 0 视为
   未校验）报 `LK024`。首条必须是 `THEADR`，缺少 `MODEND` 报 `LK024`。
@@ -433,6 +443,18 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   （`e_lfarlc=0x1C`）；`e_minalloc=0x100`、`e_maxalloc=0xFFFF`，
   `SS=(镜像末段+1)`、`SP=0x1000`，`CS:IP` 为入口，`e_ovno=0`。镜像从
   头之后开始，尾部补齐到段落边界。写文件失败报 `LK011`。
+- 静态库（ADR-0223 D14）：`-l <name>` 读 Microsoft Library
+  （`!<arch>` 归档）；参数含路径分隔符或以 `.lib` 结尾按路径打开，否则
+  依次尝试 `<name>.lib`、`<name>`（先 `-L` 目录，后当前目录）。归档头
+  后是 60 字节成员头（名/日期/uid/gid/权限/十进制大小，以反引号加 LF
+  结束），数据
+  按偶数填充；名 `/` 为链接成员（第一个大端、第二个小端），`//` 为
+  长名表，`/<偏移>` 引用长名。字典优先第二链接成员，缺失时按结构探测
+  回退第一链接成员；都没有报 `LK029`。成员偏移指向成员头起点。读取
+  命令行的 `.obj` 后按 `-l` 顺序反复扫描，只拉“未定义且非 common”的
+  符号所在成员并只拉一次，直到一轮无新成员；成员首字节不是 `THEADR`
+  报 `LK030`，重复定义沿用 `LK004`。不产 `.LIB`，不做 COFF/32 位 OMF
+  成员与 `-u`/整库拉取。
 - 批次 2/3/5/6/7 已完成 `SEG`、MZ 重定位表、`GRPDEF`/`DGROUP`、
   `COMDEF` 与唯一组时公共符号并入组（D12）、`LIDATA` 读写（D13）；
-  仍不做 32 位 OMF。
+  批次 8 完成 Microsoft Library 按需拉取（D14）；仍不做 32 位 OMF。

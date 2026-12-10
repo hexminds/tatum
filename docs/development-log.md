@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.407
+version: 0.408
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -7882,4 +7882,21 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `omf16_lidata.asm` 断言 2 条 `0xA2` 与 319 字节镜像；Debug/Release
   ctest 与五项文档门禁见会话记录。
 - **限制**：不写嵌套块、不做 32 位 OMF/库；far common 仍未支持。
+- **提交**：仍未提交（未获授权）。
+
+## 2026-12-11T20:30:00+08:00 TC-318 16 位 OMF Microsoft Library 按需拉取（ADR-0223 D14）
+
+- **目标**：`tatum-link` 读 Microsoft Library（`!<arch>` 归档）容器，
+  按未定义符号只拉取需要的 16 位 OMF 成员；OMF 分支接受 `-l`/`-L`。
+- **决策**：只读、只接受 16 位 OMF 成员；字典优先第二链接成员（小端），
+  只有一个 `/` 成员时按结构探测再回退第一（大端）；不预加载整库、不做
+  `-u`/整库拉取、不产 `.LIB`。
+- **实现**：新增 `src/link/link_lib.c`（容器/字典/长名/按需拉取）与
+  `LinkLib` 模型；`link_main.c` 放开 OMF 的 `-l` 并新增 `resolve_omf_lib`；
+  新增 `LK029`/`LK030`，`LK005` 文案加入静态库。
+- **验证**：`test_link_omf` 473 检查（容器、迭代拉取、未引用不拉、长名、
+  `LK029`/`LK030`/`LK004`）；e2e 用 Python 打包 `.lib`，`-l`/`-L` 产出与
+  直接链接多个 `.obj` 逐字节相同；Debug/Release ctest 各 303/304，唯一
+  失败是 `web_demo_smoke` 300 秒超时（脚本自身 10/10 通过）。
+- **限制**：不产库、不做 COFF/32 位 OMF 成员与强制整库拉取。
 - **提交**：仍未提交（未获授权）。

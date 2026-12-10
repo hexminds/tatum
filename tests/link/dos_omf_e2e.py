@@ -76,12 +76,82 @@ def assemble(tatum, src, out, fmt="omf", syntax=None):
     assert p.returncode == 0, "汇编失败：\n%s\n%s" % (p.stdout, p.stderr)
 
 
-def link(lk, objs, out, entry="start"):
+def link(lk, objs, out, entry="start", libs=(), libdirs=()):
     cmd = [lk, "-o", str(out)]
     if entry:
         cmd += ["-e", entry]
+    for d in libdirs:
+        cmd += ["-L", str(d)]
+    for lib in libs:
+        cmd += ["-l", str(lib)]
     cmd += [str(o) for o in objs]
     return run(cmd)
+
+
+def _ar_hdr(name, size):
+    return (name.ljust(16) + "0".ljust(12) + "0".ljust(6) + "0".ljust(6) +
+            "0".ljust(8) + str(size).ljust(10) + "`\n").encode("ascii")
+
+
+def _ar_pad(data):
+    return data if len(data) % 2 == 0 else data + b"\n"
+
+
+def build_ms_lib(members):
+    """按 Microsoft Library 格式打包 [(名, 数据, [符号])]（ADR-0223 D14）。"""
+    longnames = b""
+    long_off = []
+    for name, _data, _syms in members:
+        if len(name) > 15:
+            long_off.append(len(longnames))
+            longnames += name.encode("ascii") + b"\0"
+        else:
+            long_off.append(None)
+    nsym = sum(len(syms) for _n, _d, syms in members)
+    names_len = sum(len(s) + 1 for _n, _d, syms in members for s in syms)
+    first_len = 4 + 4 * nsym + names_len
+    second_len = 4 + 4 * len(members) + 4 + 2 * nsym + names_len
+    long_len = len(longnames)
+
+    off = 8
+    off += 60 + first_len + (first_len & 1)
+    off += 60 + second_len + (second_len & 1)
+    if long_len:
+        off += 60 + long_len + (long_len & 1)
+    member_offs = []
+    for _n, data, _s in members:
+        member_offs.append(off)
+        off += 60 + len(data) + (len(data) & 1)
+
+    out = bytearray(b"!<arch>\n")
+    first = bytearray(struct.pack(">I", nsym))
+    for i, (_n, _d, syms) in enumerate(members):
+        for _s in syms:
+            first += struct.pack(">I", member_offs[i])
+    for _n, _d, syms in members:
+        for sym in syms:
+            first += sym.encode("ascii") + b"\0"
+    out += _ar_hdr("/", first_len) + _ar_pad(bytes(first))
+
+    second = bytearray(struct.pack("<I", len(members)))
+    for moff in member_offs:
+        second += struct.pack("<I", moff)
+    second += struct.pack("<I", nsym)
+    for i, (_n, _d, syms) in enumerate(members):
+        for _s in syms:
+            second += struct.pack("<H", i + 1)
+    for _n, _d, syms in members:
+        for sym in syms:
+            second += sym.encode("ascii") + b"\0"
+    out += _ar_hdr("/", second_len) + _ar_pad(bytes(second))
+
+    if long_len:
+        out += _ar_hdr("//", long_len) + _ar_pad(longnames)
+
+    for i, (name, data, _syms) in enumerate(members):
+        fld = "/%d" % long_off[i] if long_off[i] is not None else name
+        out += _ar_hdr(fld, len(data)) + _ar_pad(data)
+    return bytes(out)
 
 
 def main():
@@ -299,6 +369,55 @@ def main():
             assert limage[216:316] == bytes.fromhex("34 12") * 50, \
                 "双字节周期展开不符"
             assert limage[316:319] == b"\xAB" * 3, "尾部 LEDATA 不符"
+
+            # 批次 8：Microsoft Library 按需拉取（ADR-0223 D14）。
+            extra_src = tmp / "extra.asm"
+            extra_src.write_text(
+                "bits 16\n\nsection .text\nglobal unused\nunused:\n    retf\n")
+            extra_obj = tmp / "extra.obj"
+            assemble(args.tatum, extra_src, extra_obj)
+            lib_path = tmp / "omfapp.lib"
+            lib_path.write_bytes(build_ms_lib([
+                ("a_long_library_member_name.obj", lib_obj.read_bytes(),
+                 ["other", "msg"]),
+                ("extra.obj", extra_obj.read_bytes(), ["unused"]),
+            ]))
+            lib_exe = tmp / "lib_app.exe"
+            p = link(args.link, [app_obj], lib_exe, libs=[str(lib_path)])
+            assert p.returncode == 0, "库链接失败：\n%s\n%s" % (
+                p.stdout, p.stderr)
+            assert lib_exe.read_bytes() == exe.read_bytes(), \
+                "按需拉取的 MZ 应与直接链接多个 .obj 逐字节相同"
+
+            lib_dir = tmp / "libdir"
+            lib_dir.mkdir()
+            (lib_dir / "omfapp.lib").write_bytes(lib_path.read_bytes())
+            lib_exe2 = tmp / "lib_search.exe"
+            p = link(args.link, [app_obj], lib_exe2, libs=["omfapp"],
+                     libdirs=[str(lib_dir)])
+            assert p.returncode == 0, "-l 搜索失败：\n%s\n%s" % (
+                p.stdout, p.stderr)
+            assert lib_exe2.read_bytes() == exe.read_bytes(), \
+                "-L 目录搜索应按名找到 .lib"
+
+            # 负例：损坏库、非 OMF 成员、找不到库。
+            bad_lib = tmp / "bad.lib"
+            bad_lib.write_bytes(b"!<arch>\nnot-a-member")
+            p = link(args.link, [app_obj], tmp / "badlib.exe",
+                     libs=[str(bad_lib)])
+            assert p.returncode != 0 and "LK029" in p.stderr, \
+                "损坏库应报 LK029"
+            junk_lib = tmp / "junk.lib"
+            junk_lib.write_bytes(build_ms_lib([
+                ("junk.obj", b"not-omf", ["other", "msg"]),
+            ]))
+            p = link(args.link, [app_obj], tmp / "junk.exe",
+                     libs=[str(junk_lib)])
+            assert p.returncode != 0 and "LK030" in p.stderr, \
+                "非 OMF 成员应报 LK030"
+            p = link(args.link, [app_obj], tmp / "nofind.exe", libs=["nosuch"])
+            assert p.returncode != 0 and "LK029" in p.stderr, \
+                "找不到库应报 LK029"
 
             # AS285：common 只接受 nasm+omf；非法 size/align。
             bad_common = tmp / "common_bad.asm"

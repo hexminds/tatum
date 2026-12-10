@@ -216,6 +216,34 @@ bool link_omf_relocs_apply(LinkImage *img, bool com);
 bool link_mz_build(const LinkImage *img, bool com, SBuf *out);
 bool link_mz_write_file(const LinkImage *img, bool com, const char *path);
 
+/* Microsoft Library 归档（link_lib.c，ADR-0223 D14）：只读，成员为
+ * 16 位 OMF。hdr_off 是成员头在文件内的起点（字典偏移即此值）。 */
+typedef struct {
+    char          *name;
+    const uint8_t *data;
+    size_t         len;
+    size_t         hdr_off;
+    bool           loaded;
+} LinkLibMember;
+
+typedef struct {
+    char          *path;
+    uint8_t       *buf;
+    size_t         size;
+    LinkLibMember *members;
+    size_t         n_members, cap_members;
+    char         **syms;
+    int           *sym_member;
+    size_t         n_syms, cap_syms;
+} LinkLib;
+
+bool link_lib_load_file(const char *path, LinkLib *out);
+bool link_lib_load_mem(const char *name, const uint8_t *data, size_t len,
+                       LinkLib *out);
+void link_lib_free(LinkLib *lib);
+/* 反复扫描各库符号表，按未定义符号拉取成员直到不动点（ADR-0223 D14）。 */
+bool link_lib_resolve_omf(LinkImage *img, LinkLib *libs, size_t n_libs);
+
 /* 应用重定位（link_merge.c 或 link_pe.c）。 */
 bool link_relocs_apply(LinkImage *img);
 

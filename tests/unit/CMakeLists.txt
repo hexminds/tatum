@@ -17,6 +17,7 @@ set(TATUM_LINK_TEST_SOURCES
     ${PROJECT_SOURCE_DIR}/src/link/link_macho_dyn.c
     ${PROJECT_SOURCE_DIR}/src/link/link_macho_out.c
     ${PROJECT_SOURCE_DIR}/src/link/link_omf.c
+    ${PROJECT_SOURCE_DIR}/src/link/link_lib.c
     ${PROJECT_SOURCE_DIR}/src/link/link_mz.c
     ${PROJECT_SOURCE_DIR}/src/link/link_sha256.c)
 foreach(t test_link_coff test_link_merge test_link_pe test_link_elf test_link_elf_dyn test_link_macho test_link_macho_dyn test_link_omf)

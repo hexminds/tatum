@@ -317,11 +317,50 @@ static char *resolve_dll(const StrList *paths, const char *name) {
     return NULL;
 }
 
+static bool has_lib_suffix(const char *s) {
+    size_t n = strlen(s);
+    return n >= 4 && s[n - 4] == '.' &&
+           (s[n - 3] == 'l' || s[n - 3] == 'L') &&
+           (s[n - 2] == 'i' || s[n - 2] == 'I') &&
+           (s[n - 1] == 'b' || s[n - 1] == 'B');
+}
+
+/* OMF 静态库（ADR-0223 D14）：含路径或 `.lib` 后缀按路径，否则在 -L
+ * 目录与当前目录依次尝试 `<name>.lib`、`<name>`。 */
+static char *resolve_omf_lib(const StrList *paths, const char *name) {
+    if (strchr(name, '/') || strchr(name, '\\') || has_lib_suffix(name)) {
+        return file_exists(name) ? str_dup(name) : NULL;
+    }
+    for (size_t i = 0; i < paths->n; i++) {
+        char *p = join3(paths->items[i], "/", name);
+        char *q = join3(p, ".lib", "");
+        if (file_exists(q)) {
+            free(p);
+            return q;
+        }
+        if (file_exists(p)) {
+            free(q);
+            return p;
+        }
+        free(p);
+        free(q);
+    }
+    char *q = join3(name, ".lib", "");
+    if (file_exists(q)) {
+        return q;
+    }
+    free(q);
+    if (file_exists(name)) {
+        return str_dup(name);
+    }
+    return NULL;
+}
+
 static void usage(void) {
     printf("Usage: tatum-link [options] object...\n"
            "  -o <file>                 output executable\n"
            "  -e <symbol>               entry symbol\n"
-           "  -l <name>                 import DLL / shared library (repeatable)\n"
+           "  -l <name>                 library: DLL / shared object / static .lib (repeatable)\n"
            "  -L <dir>                  library search directory (repeatable)\n"
            "  --subsystem <name>        console (default) or windows (PE only)\n"
            "  --image-base <address>    64-bit defaults: 0x140000000 (PE) / 0x400000 (ELF)\n"
@@ -489,11 +528,10 @@ int main(int argc, char **argv) {
             rc = 2;
         }
         if (!mixed && fmt == FMT_OMF) {
-            if (subsystem_given || dynamic_linker_given || image_base_given ||
-                libs.n > 0) {
+            if (subsystem_given || dynamic_linker_given || image_base_given) {
                 diag_error_c("LK009", "tatum-link", 0,
                              "OMF output does not accept --subsystem, "
-                             "--dynamic-linker, --image-base or -l");
+                             "--dynamic-linker or --image-base");
                 usage_error = true;
                 rc = 2;
             }
@@ -542,6 +580,31 @@ int main(int argc, char **argv) {
             for (size_t i = 0; ok && i < inputs.n; i++) {
                 ok = link_omf_load_file(inputs.items[i], &img);
             }
+            LinkLib *olibs = NULL;
+            size_t n_olibs = 0;
+            if (ok && libs.n > 0) {
+                olibs = (LinkLib *)tatum_xmalloc(libs.n * sizeof *olibs);
+                memset(olibs, 0, libs.n * sizeof *olibs);
+                for (size_t i = 0; ok && i < libs.n; i++) {
+                    char *path = resolve_omf_lib(&paths, libs.items[i]);
+                    if (!path) {
+                        diag_error_c("LK029", libs.items[i], 0,
+                                     "cannot find static library");
+                        ok = false;
+                        break;
+                    }
+                    ok = link_lib_load_file(path, &olibs[n_olibs]);
+                    free(path);
+                    if (ok) {
+                        n_olibs++;
+                    } else {
+                        link_lib_free(&olibs[n_olibs]);
+                    }
+                }
+            }
+            if (ok) {
+                ok = link_lib_resolve_omf(&img, olibs, n_olibs);
+            }
             if (ok) {
                 ok = link_omf_layout(&img, entry, com);
             }
@@ -551,6 +614,10 @@ int main(int argc, char **argv) {
             if (ok) {
                 ok = link_mz_write_file(&img, com, output);
             }
+            for (size_t i = 0; i < n_olibs; i++) {
+                link_lib_free(&olibs[i]);
+            }
+            free(olibs);
         } else if (fmt == FMT_ELF) {
             for (size_t i = 0; ok && i < inputs.n; i++) {
                 ok = link_elf_load_file(inputs.items[i], &img);
