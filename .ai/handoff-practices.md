@@ -68,6 +68,8 @@
   `check_docs` 的 ID 引用数等全部写完再取。出处：`AGENTS.md` §3、§8。
 - C 注释里写 `res*/alignb` 会在 `*/` 处提前闭合注释，报「文件范围内找到 `{`」
   一类级联语法错误；改注释后先看第一条错误，别从后面的行号倒推。出处：TC-297。
+- 红阶段断言字节要先判长度再 `memcmp`：长度不符时缓冲可能是 NULL，直接
+  比较会崩溃而不是给出可读的 FAIL。出处：TC-298。
 - 文档里的「非目标 / 未支持」陈述可能落后于实现：先查 `tools/insns.dat`、
   `tools/cpus.dat` 与矩阵里的对应 `tcNNN-*` 标签，再定性；确实要改
   Accepted ADR 的实质结论时，新开 ADR 并给旧 ADR 加勘误注记，不原地重写。
@@ -202,6 +204,10 @@
   `*ABS*` 符号，`global`/`type` 指向它会报 `AS162`/`AS164`；数值用法与
   bin 产物逐字节相同。改绝对空间先看 `define_label`、`asm_res`、
   `asm_align_ex` 与 `asm_body` 的发射拦截四处，它们分属不同文件。
+- `[list]` 只有方括号形式（裸写 `list` 在 NASM 里是标签）；可见性在
+  `asm_stmt` 执行前采样到 `LstRec.listed`，所以 `[list -]` 行可见、
+  `[list +]` 行隐藏。改清单过滤先看 `asm_stmt` 与 `render_listing`
+  两处，别在 `asm_list` 里改渲染。出处：ADR-0210、TC-298。
 - `docs/plan/roadmap.md` §12 的「在办 / 待实施」是快照，会落后于任务卡：
   引用前先查 `.ai/task-cards/` 的 `status` 与 `development-status.md`，
   发现漂移按 AGENTS §10 先报告再同步。出处：TC-295。

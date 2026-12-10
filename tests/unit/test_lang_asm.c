@@ -122,6 +122,23 @@ static bool asm_listing(const char *src, LangAsmFormat fmt, SBuf *lst,
     return ok;
 }
 
+/* 同 asm_listing，但走 `--syntax=nasm`（TC-298 的 [list] 用例）。 */
+static bool asm_listing_nasm(const char *src, LangAsmFormat fmt, SBuf *lst,
+                             SBuf *bin) {
+    LangAsmOptions aopt;
+    SBuf           tmp;
+    memset(&aopt, 0, sizeof aopt);
+    aopt.format = fmt;
+    aopt.nasm = 1;
+    aopt.listing = lst;
+    sbuf_init(lst);
+    bool ok = asm_src_opt(src, &aopt, bin ? bin : &tmp);
+    if (!bin) {
+        sbuf_free(&tmp);
+    }
+    return ok;
+}
+
 /* 清单第 n 行（0 起）的起始指针；越界（或已到串尾）返回 NULL。 */
 static const char *list_nth_line(const char *text, size_t n) {
     const char *p = text;
@@ -16925,6 +16942,59 @@ static void run_tests(void) {
         }
         sbuf_free(&lst);
         sbuf_free(&bin);
+    }
+
+    /* [list -]/[list +]（ADR-0210 / TC-298）：只控制清单是否输出该行，
+     * 目标字节不变；`[list -]` 行本身仍在，`[list +]` 行本身被隐藏。 */
+    {
+        static const char src[] = "bits 16\n"
+                                  "db 1\n"
+                                  "[list -]\n"
+                                  "db 2\n"
+                                  "[list +]\n"
+                                  "db 3\n";
+        static const unsigned char want[] = {0x01, 0x02, 0x03};
+        SBuf        lst, bin;
+        bool        ok = asm_listing_nasm(src, LANG_FMT_BIN, &lst, &bin);
+        const char *t = lst.data ? lst.data : "";
+        CHECK(ok);
+        CHECK(bin.len == sizeof want);
+        if (bin.len == sizeof want) {
+            CHECK(memcmp(bin.data, want, sizeof want) == 0);
+        }
+        CHECK(strstr(t, "db 1") != NULL);
+        CHECK(strstr(t, "[list -]") != NULL);
+        CHECK(strstr(t, "db 2") == NULL);
+        CHECK(strstr(t, "[list +]") == NULL);
+        CHECK(strstr(t, "db 3") != NULL);
+        sbuf_free(&lst);
+        sbuf_free(&bin);
+    }
+    {
+        LangAsmOptions aopt;
+        SBuf           lst;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        /* NASM 只看首个参数记号的首字符：+/-、-x、++ 都按首字符生效。 */
+        CHECK(asm_listing_nasm("bits 16\n[list +/-]\ndb 1\n", LANG_FMT_BIN,
+                               &lst, NULL));
+        sbuf_free(&lst);
+        CHECK(asm_listing_nasm("bits 16\n[list -x]\ndb 1\n", LANG_FMT_BIN,
+                               &lst, NULL));
+        sbuf_free(&lst);
+        CHECK(asm_listing_nasm("bits 16\n[list ++]\ndb 1\n", LANG_FMT_BIN,
+                               &lst, NULL));
+        sbuf_free(&lst);
+        /* 缺参数与首字符非法都报 AS280，且不依赖 --list 是否给出。 */
+        asm_fail_msg_opt("bits 16\n[list]\n", &aopt,
+                         "requires '+' or '-'");
+        asm_fail_msg_opt("bits 16\n[list foo]\n", &aopt,
+                         "invalid parameter to [list] directive");
+        asm_fail_msg_opt("bits 16\n[list x-]\n", &aopt,
+                         "invalid parameter to [list] directive");
+        /* 默认方言仍不认方括号伪指令。 */
+        asm_fail_msg("bits 16\n[list -]\n",
+                     "expected label, directive or instruction");
     }
 
     /* 64 位：地址列 8 位宽；超长字节按每行 8 个续行，续行只有字节列 */

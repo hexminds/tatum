@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.138
+version: 1.139
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -258,6 +258,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0207](0207-key-locker-wide-scope.md) | 勘误 Key Locker 宽形式的范围陈述（TC-293，**2026-12-10 用户选择「修正文档不一致」**）：ADR-0202 D2 的前提已被 ADR-0158 / TC-216 满足，四条宽形式与 `widekl` 键均已实现；从 charter §3 与 design-insn-tables 非目标清单移除，并给 ADR-0202 加勘误注记；不改代码、数据与诊断 | Accepted | `docs/01-charter.md` §3 / `docs/adr/0202-system-vendor-scope.md` / `docs/design-insn-tables.md` / `docs/adr/README.md` |
 | [ADR-0208](0208-bracket-pseudo-instructions.md) | NASM 方括号伪指令（映射型 7 个）在 `--syntax=nasm` 下支持（TC-294，**2026-12-10 用户选定 7 个映射型**）：`[bits]`/`[org]`/`[section]`/`[global]`/`[extern]`/`[cpu]`/`[default]` 递归交给既有处理器；`[absolute]`/`[map]`/`[list]`/`[warning]` 继续登记缺口；新增 `AS277`，默认方言仍 `AS165` | Accepted | `src/lang_asm.c` / `src/diag_codes.def` / `tests/` / `docs/` |
 | [ADR-0209](0209-absolute-space.md) | NASM `[absolute]` 绝对空间在 `--syntax=nasm` 下支持（TC-297，**2026-12-10 用户选定 `[absolute]`**）：方括号与裸写两种形式；标签写成 `equ` 常量、`res*`/`alignb` 只推进偏移、发字节报 `AS279`、缺/非常量基址或 struc 内嵌套报 `AS278`；`section` 退出绝对空间；新增两个诊断码 | Accepted | `src/lang_asm*.c` / `src/diag_codes.def` / `tests/` / `docs/` |
+| [ADR-0210](0210-bracket-list.md) | NASM `[list]` 清单开关在 `--syntax=nasm` 下支持（TC-298，**2026-12-10 用户选定 `[list]`**）：只接受方括号形式；参数只看首个记号首字符（`+` 开、`-` 关，后缀忽略）；可见性按语句开始时状态采样，`[list -]` 行仍列出、`[list +]` 行隐藏；目标字节、符号区与统计不变；新增 `AS280` | Accepted | `src/lang_asm*.c` / `src/diag_codes.def` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

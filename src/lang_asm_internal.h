@@ -150,6 +150,7 @@ typedef struct {
     uint64_t b_off; /* 第二趟字节在段缓冲中的起点 */
     uint32_t b_len; /* 第二趟实际写出的字节数 */
     int      kind;  /* LST_KIND_*；清单统计用（ADR-0060 D2） */
+    bool     listed; /* 语句开始时 `[list]` 是否打开（ADR-0210 / TC-298） */
 } LstRec;
 
 
@@ -288,6 +289,10 @@ typedef struct {
     int         abs_depth;
     int64_t     abs_base;
     int64_t     abs_off;
+
+    /* NASM `[list ±]`（ADR-0210 / TC-298）：后续语句是否进入清单。只影响
+     * `render_listing`，不影响布局与目标字节；每趟开头重置为真。 */
+    bool        list_on;
 
     /* `istruc`/`at`/`iend`：正在实例化的结构与起点（段内偏移）。 */
     bool        in_istruc;
@@ -967,6 +972,7 @@ bool asm_default(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_cpu(Asm *a, const LangIrStmt *s, size_t body);
 bool asm86_branch_mnemonic(const char *mn);
 bool asm_absolute(Asm *a, const LangIrStmt *s, size_t body);
+bool asm_list(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_org(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_section(Asm *a, const LangIrStmt *s, size_t body);
 bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled);

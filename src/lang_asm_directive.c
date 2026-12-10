@@ -282,6 +282,30 @@ bool asm_absolute(Asm *a, const LangIrStmt *s, size_t body) {
 }
 
 
+/* NASM `[list ±]`（ADR-0210 / TC-298）：只控制后续语句是否进入 `-l`
+ * 清单，不影响布局与目标字节。NASM 只看首个参数记号的首字符，后缀与
+ * 多余记号忽略（实测 `[list +/-]`/`[list -x]`/`[list + -]` 均按首字符）。 */
+bool asm_list(Asm *a, const LangIrStmt *s, size_t body) {
+    if (body >= s->n) {
+        diag_error_c_at("AS280", a->file, s->line, s->col,
+                        "list requires '+' or '-'");
+        return false;
+    }
+    const LangTok *p = &s->v[body];
+    if (p->text[0] == '+') {
+        a->list_on = true;
+        return true;
+    }
+    if (p->text[0] == '-') {
+        a->list_on = false;
+        return true;
+    }
+    diag_error_c_at("AS280", a->file, p->line, p->col,
+                    "invalid parameter to [list] directive: '%s'", p->text);
+    return false;
+}
+
+
 bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
     /* 空 org（ADR-0168 D2）：NASM 3.02 把它当「多行宏没取 0 参数」的
      * warning，等价空语句——不设 origin、不置 seen_org、不检查首条语句。 */

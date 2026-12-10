@@ -2546,9 +2546,16 @@ CASES = [
     ('bracket-absolute-insn', '[absolute 0]\nnop\n'),
     ('bracket-absolute-nobase', '[absolute]\n'),
     ('bracket-absolute-undefined', '[absolute NOPE]\nx: resb 1\n'),
+    # ---- TC-298 / ADR-0210：NASM [list] 清单开关（不改变目标字节） ----
+    ('bracket-list-off', '[list -]\ndb 1\n[list +]\ndb 2\n'),
+    ('bracket-list-sign', '[list +/-]\ndb 1\n'),
+    ('bracket-list-suffix', '[list -x]\ndb 1\n'),
+    ('bracket-list-multi', '[list + -]\ndb 1\n[list - +]\ndb 2\n'),
+    ('bracket-list-noparam', '[list]\n'),
+    ('bracket-list-bad', '[list foo]\n'),
+    ('bracket-list-bad-order', '[list x-]\n'),
     # 未纳入首批的方括号伪指令：NASM 接受、tatum 报 AS277。
     ('bracket-gap-map', '[map all x.map]\n'),
-    ('bracket-gap-list', '[list -]\n'),
     ('bracket-gap-warning', '[warning +all]\n'),
 ]
 
@@ -2579,8 +2586,10 @@ EXPECT = {
     'bracket-absolute-insn': 'nasm_err',
     'bracket-absolute-nobase': 'nasm_err',
     'bracket-absolute-undefined': 'nasm_err',
+    'bracket-list-noparam': 'nasm_err',
+    'bracket-list-bad': 'nasm_err',
+    'bracket-list-bad-order': 'nasm_err',
     'bracket-gap-map': 'gap:AS277（[map] 需映射文件输出，ADR-0208 D4）',
-    'bracket-gap-list': 'gap:AS277（[list] 需清单开关，ADR-0208 D4）',
     'bracket-gap-warning': 'gap:AS277（[warning] 需警告开关，ADR-0208 D4）',
     'colon-equals': 'nasm_err',
     # TC-234 / BUG-049：APX map4 的 EVEX.aaa 低两位必须为 0、bit2 是 NF 而非

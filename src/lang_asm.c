@@ -210,7 +210,7 @@ static bool asm_bracket_directive(Asm *a, const LangIrStmt *s, size_t body) {
     const LangTok *name = &s->v[body + 1];
     static const char *const allowed[] = {
         "bits", "org", "section", "global", "extern", "cpu", "default",
-        "absolute",
+        "absolute", "list",
     };
     bool known = false;
     if (name->kind == LANG_TOK_IDENT) {
@@ -458,6 +458,11 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         a->seen_stmt = true;
         return ok2;
     }
+    if (a->nasm && strcasecmp(head->text, "list") == 0) {
+        bool ok2 = asm_list(a, s, body + 1);
+        a->seen_stmt = true;
+        return ok2;
+    }
     if (strcasecmp(head->text, "section") == 0) {
         bool ok2 = asm_section(a, s, body + 1);
         a->seen_stmt = true;
@@ -634,6 +639,9 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
 
     int      sec0 = a->cur;
     uint64_t pos0 = stmt_pos(a, sec0);
+    /* 可见性按语句开始时的 `[list]` 状态采样（ADR-0210 D3）：`[list -]`
+     * 自己仍列出，`[list +]` 自己仍隐藏。 */
+    bool     listed0 = a->list_on;
     bool     ok = asm_stmt_inner(a, s);
     if (!ok) {
         return false;
@@ -655,6 +663,7 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
         r->b_len = (uint32_t)(pos1 - off);
     }
     r->kind = a->cur_kind;
+    r->listed = listed0;
     return true;
 }
 
@@ -1078,6 +1087,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
         a.abs_depth = 0;     /* 绝对空间随位置类状态重置（ADR-0209 D7） */
         a.abs_base = 0;
         a.abs_off = 0;
+        a.list_on = true;    /* `[list]` 状态每趟从头开始（ADR-0210 D5） */
         a.collect_branches = false;
         a.cpu_restricted = false;
         a.cpu_feat = cpu_feat_zero();

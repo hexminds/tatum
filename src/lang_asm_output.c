@@ -31,6 +31,7 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
     a->abs_depth = 0; /* 同上：不 memset 就必须逐个置初值（ADR-0209） */
     a->abs_base = 0;
     a->abs_off = 0;
+    a->list_on = true; /* `[list]` 默认打开（ADR-0210） */
     a->in_istruc = false;
     a->istruc_name = NULL;
     a->istruc_base = 0;
@@ -643,6 +644,11 @@ void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
     for (size_t i = 0; i < ir->n; i++) {
         const LangIrStmt  *s = &ir->v[i];
         const LstRec      *r = &a->list[i];
+        /* `[list -]` 之后的行不输出（ADR-0210 D3）；布局、字节、符号区与
+         * 统计不受影响，只跳过这一行的渲染。 */
+        if (!r->listed) {
+            continue;
+        }
         const LangSrcMark *mk = lang_srcmap_find(smap, s->line);
         const int          row_line = mk ? mk->src_line : s->line;
 

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.387
+version: 0.388
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7352,5 +7352,23 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **同步**：ADR-0209、ADR-0074 0.23→0.24、ADR README 1.137→1.138、
   status 2.200→2.201、本文件 0.386→0.387；`docs/diagnostics.md` 与
   `docs/test-cases.md` 由生成器重写。
+- **验证**：Debug/Release 全量构建零告警；CTest 各 287/287；文档门禁全过。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T10:30:00+08:00 TC-298 NASM `[list]` 清单开关
+
+- **决策**：ADR-0210（Accepted，用户选定 `[list]`）。只支持方括号形式；
+  参数只看首个记号首字符（`+` 开、`-` 关，后缀忽略）。
+- **实现**：`Asm.list_on` + `LstRec.listed`；`asm_stmt` 在语句开始时采样，
+  `render_listing` 跳过隐藏行；`asm_list()` 校验并报 `AS280`；两趟重置。
+- **边界**：目标字节、符号区、交叉引用与统计不变；裸写 `list` 不认
+  （NASM 自己把它当标签）；默认方言仍 `AS165`。
+- **测试**：红阶段单元 7 条失败、矩阵子集 4 条不符；绿阶段
+  `test_lang_asm` **14468** checks；矩阵 2189→**2195**（NASM 通过 2085、
+  逐字节相同 2035、不符 0；新增 4 条 same + 3 条 nasm_err，删除
+  `bracket-gap-list`）。
+- **同步**：ADR-0210、ADR-0074 0.24→0.25、ADR README 1.138→1.139、
+  status 2.201→2.202、本文件 0.387→0.388；diagnostics 521 码 /
+  924 调用点；test-cases 生成器重写。
 - **验证**：Debug/Release 全量构建零告警；CTest 各 287/287；文档门禁全过。
 - **提交**：本轮改动尚未提交（未获授权）。
