@@ -4963,6 +4963,57 @@ static void run_tests(void) {
                      "expected label, directive or instruction");
     }
 
+    /* NASM 的 [absolute] 绝对空间（ADR-0209 / TC-297），判据同 NASM 3.02：
+     * 标签是绝对常量、res* / alignb 只推进偏移、进入具名节后恢复发字节。 */
+    {
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        const unsigned char lab[] = {
+            0x00, 0x01, 0x00, 0x00, 0x04, 0x01, 0x00, 0x00
+        };
+        asm_ok_opt("[absolute 0x100]\nfoo: resb 4\nbar: resw 2\n"
+                   "[section .text]\ndd foo, bar\n",
+                   &aopt, lab, sizeof lab);
+        asm_ok_opt("[absolute 0]\nresb 1\n", &aopt, NULL, 0);
+        asm_ok_opt("[absolute 0x100]\nx: resb 4\ny equ $\n"
+                   "[section .text]\ndd y\n",
+                   &aopt, (const unsigned char *)"\x04\x01\x00\x00", 4);
+        const unsigned char alb[] = {
+            0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00
+        };
+        asm_ok_opt("[absolute 0]\nx: resb 1\nalignb 8\ny: resb 1\n"
+                   "[section .text]\ndd x, y\n",
+                   &aopt, alb, sizeof alb);
+        asm_ok_opt("[absolute 0]\n[absolute 4]\nx: resb 1\n"
+                   "[section .text]\ndd x\n",
+                   &aopt, (const unsigned char *)"\x04\x00\x00\x00", 4);
+        asm_ok_opt("[absolute 0]\nalign 8\n", &aopt, NULL, 0);
+        asm_ok_opt("absolute 0x100\nx: resb 4\n[section .text]\ndd x\n",
+                   &aopt, (const unsigned char *)"\x00\x01\x00\x00", 4);
+        /* 绝对空间状态不能泄漏到整趟之后的分支松弛：`jmp $` 在进入
+         * 绝对空间之前，目标仍按节内位置求值（NASM 字节 EB FE）。 */
+        asm_ok_opt("bits 64\njmp $\n[absolute 0x100]\n", &aopt,
+                   (const unsigned char *)"\xEB\xFE", 2);
+        /* 绝对空间内不发射字节：数据/指令/需要填充的 align 都报 AS279。 */
+        asm_fail_msg_opt("[absolute 0]\ndd 1\n", &aopt,
+                         "cannot emit bytes in absolute space");
+        asm_fail_msg_opt("[absolute 0]\nnop\n", &aopt,
+                         "cannot emit bytes in absolute space");
+        asm_fail_msg_opt("[absolute 0]\nx: resb 1\nalign 8\n", &aopt,
+                         "cannot emit bytes in absolute space");
+        /* 基址必须是布局期常量；struc 是另一套绝对偏移上下文，不能嵌套。 */
+        asm_fail_msg_opt("[absolute]\n", &aopt,
+                         "requires a base expression");
+        asm_fail_msg_opt("[absolute NOPE]\nx: resb 1\n", &aopt,
+                         "not defined yet");
+        asm_fail_msg_opt("struc s\n[absolute 0]\nendstruc\n", &aopt,
+                         "inside a struc definition");
+        /* 默认方言仍把语句首的 '[' 当非法语句。 */
+        asm_fail_msg("[absolute 0]\n",
+                     "expected label, directive or instruction");
+    }
+
     /* NASM 方括号内段超越（ADR-0084 / TC-120），逐字节判据同 nasm 3.02。 */
     {
         LangAsmOptions aopt;

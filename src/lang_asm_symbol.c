@@ -408,6 +408,12 @@ bool define_label(Asm *a, const char *name, int line, int col) {
         asm_equ_set(a, name, a->struc[a->struc_depth - 1].off);
         return true;
     }
+    /* NASM 绝对空间里的标签是绝对常量（ADR-0209 D2）：写 equ 表，
+     * 不进符号表、不产生重定位，与 struc 成员同一套数值语义。 */
+    if (a->abs_depth > 0) {
+        asm_equ_set(a, name, a->abs_base + a->abs_off);
+        return true;
+    }
     int sec = sec_current(a);
     if (!lang_symtab_define(&a->syms, a->file, name, sec, a->org_base,
                             a->secs[sec].size, line, col)) {
@@ -562,7 +568,7 @@ size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                     return i;
                 }
             }
-            if (a->struc_depth > 0 || a->pass == 1) {
+            if (a->struc_depth > 0 || a->abs_depth > 0 || a->pass == 1) {
                 if (!define_label(a, name, v[i].line, v[i].col)) {
                     *ok = false;
                     return i;
@@ -591,7 +597,7 @@ size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                 set_last_label(a, "..@orphan");
             }
             const char *full = local_full_name(a, v[i + 1].text);
-            if (a->struc_depth > 0 || a->pass == 1) {
+            if (a->struc_depth > 0 || a->abs_depth > 0 || a->pass == 1) {
                 if (!define_label(a, full, v[i].line, v[i].col)) {
                     *ok = false;
                     return i;
@@ -611,7 +617,7 @@ size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                 set_last_label(a, "..@orphan");
             }
             const char *full = local_full_name(a, v[i + 1].text);
-            if (a->struc_depth > 0 || a->pass == 1) {
+            if (a->struc_depth > 0 || a->abs_depth > 0 || a->pass == 1) {
                 if (!define_label(a, full, v[i].line, v[i].col)) {
                     *ok = false;
                     return i;
@@ -643,7 +649,7 @@ size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok) {
                 *ok = false;
                 return i;
             }
-            if (a->struc_depth > 0 || a->pass == 1) {
+            if (a->struc_depth > 0 || a->abs_depth > 0 || a->pass == 1) {
                 if (!define_label(a, name, v[i].line, v[i].col)) {
                     *ok = false;
                     return i;

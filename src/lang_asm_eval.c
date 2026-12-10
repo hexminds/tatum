@@ -318,6 +318,11 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
     }
 
     case LANG_EXPR_CURRENT: {
+        /* 绝对空间里 `$` 是绝对位置（ADR-0209 D2）。 */
+        if (a->abs_depth > 0) {
+            *out = a->abs_base + a->abs_off;
+            return true;
+        }
         /* 松弛阶段：`$` 必须按被求值语句自身的位置计算，而非
          * 求值时刻 a->cur 指向的节末尾（见 relax_step）。 */
         if (a->has_cur_override) {
@@ -332,6 +337,11 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
     }
 
     case LANG_EXPR_SECBASE: {
+        /* 绝对空间里 `$$` 是空间基址（ADR-0209 D2）。 */
+        if (a->abs_depth > 0) {
+            *out = a->abs_base;
+            return true;
+        }
         /* `$$`（ADR-0073 D2）：与 `$` 共用同一条「org 基址 + 节拼接偏移」
          * 折算，只是不含节内偏移。松弛期的 cur_override 只改「当前位置」，
          * 节基址不随之变化，故这里不看它。 */

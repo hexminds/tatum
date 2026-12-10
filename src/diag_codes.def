@@ -531,6 +531,8 @@ DIAG_CODE(AS274, error, ccmp/ctest 的默认标志值超出 0..15)
 DIAG_CODE(AS275, error, dt/do/dy/dz 不接受整数初值（NASM 要求浮点或字符串）)
 DIAG_CODE(AS276, error, dy/dz 没有 256/512 位浮点格式（NASM 同样拒绝浮点初值）)
 DIAG_CODE(AS277, error, 方括号伪指令非法（']' 后有残留、空括号或未识别）)
+DIAG_CODE(AS278, error, absolute 空间声明非法（缺少或非常量基址、嵌套在 struc 内）)
+DIAG_CODE(AS279, error, absolute 空间内不能发射数据或指令)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

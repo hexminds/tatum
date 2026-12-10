@@ -282,6 +282,13 @@ typedef struct {
     } struc[1];
     int         struc_depth;
 
+    /* NASM `[absolute N]` 绝对空间（ADR-0209 / TC-297）：深度只有 0/1，
+     * 再次进入是重置基址而不是嵌套。空间内标签写成 equ 常量（值为
+     * abs_base + abs_off），`res*`/`alignb` 只推进 abs_off，不碰当前节。 */
+    int         abs_depth;
+    int64_t     abs_base;
+    int64_t     abs_off;
+
     /* `istruc`/`at`/`iend`：正在实例化的结构与起点（段内偏移）。 */
     bool        in_istruc;
     const char *istruc_name;   /* 结构名（借用驻留池） */
@@ -959,6 +966,7 @@ bool asm_bits(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_default(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_cpu(Asm *a, const LangIrStmt *s, size_t body);
 bool asm86_branch_mnemonic(const char *mn);
+bool asm_absolute(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_org(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_section(Asm *a, const LangIrStmt *s, size_t body);
 bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled);

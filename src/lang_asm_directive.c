@@ -240,10 +240,56 @@ bool asm86_branch_mnemonic(const char *mn) {
  * org 与 section
  * ================================================================ */
 
+/* NASM 的 `absolute expr` / `[absolute expr]`（ADR-0209 / TC-297）：进入
+ * 绝对空间。空间内的标签由 define_label 写成 equ 常量，res* 只推进
+ * abs_off；数据与指令发射由 asm_body 拦下。基址按 critical expression
+ * 口径求值——只认已定义的常量/标签，前向引用报 AS278 并点名（对应
+ * NASM 的 "symbol not defined before use"）。 */
+bool asm_absolute(Asm *a, const LangIrStmt *s, size_t body) {
+    if (a->struc_depth > 0) {
+        diag_error_c_at("AS278", a->file, s->line, s->col,
+                        "absolute cannot be used inside a struc definition");
+        return false;
+    }
+    if (body >= s->n) {
+        diag_error_c_at("AS278", a->file, s->line, s->col,
+                        "absolute requires a base expression");
+        return false;
+    }
+    LangExpr *e = NULL;
+    if (!asm_parse_expr(a, s->v + body, s->n - body, &e)) {
+        return false;
+    }
+    const char *bad = first_unresolved(a, e);
+    if (bad) {
+        diag_error_c_at("AS278", a->file, e->line, e->col,
+                        "absolute base must be computable at layout time; "
+                        "'%s' is not defined yet",
+                        bad);
+        lang_expr_free(e);
+        return false;
+    }
+    int64_t v = 0;
+    bool    ok = asm_eval(a, e, &v, REF_ACC_ADDR);
+    lang_expr_free(e);
+    if (!ok) {
+        return false;
+    }
+    a->abs_depth = 1;
+    a->abs_base = v;
+    a->abs_off = 0;
+    return true;
+}
+
+
 bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
     /* 空 org（ADR-0168 D2）：NASM 3.02 把它当「多行宏没取 0 参数」的
      * warning，等价空语句——不设 origin、不置 seen_org、不检查首条语句。 */
     if (body >= s->n) {
+        return true;
+    }
+    /* NASM 实测：绝对空间内的 org 无效果（ADR-0209 D4）。 */
+    if (a->abs_depth > 0) {
         return true;
     }
     if (lang_fmt_is_obj(a->format)) {
@@ -541,6 +587,9 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
         }
     }
     a->cur = idx;
+    /* 进入具名节即离开绝对空间（ADR-0209 D4）：之后的数据/指令照常发射。 */
+    a->abs_depth = 0;
+    a->abs_off = 0;
     return true;
 }
 

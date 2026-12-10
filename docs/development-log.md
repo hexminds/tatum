@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.386
+version: 0.387
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7330,4 +7330,27 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **未处理**：P17 保持「在办」——status 未列其完成，部分 TC 卡仍为
   Confirmed，证据不足。
 - **验证**：文档门禁通过。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T09:30:00+08:00 TC-297 NASM `[absolute]` 绝对空间
+
+- **决策**：ADR-0209（Accepted，用户选定 `[absolute]`）。绝对空间按
+  「常量式」实现：标签写成 `equ` 常量，不建真实绝对段；方括号与裸写
+  两种形式都认，默认方言不变。
+- **实现**：`Asm` 增加 `abs_depth`/`abs_base`/`abs_off`；新增
+  `asm_absolute()`；`define_label` 在空间内写 equ；`asm_res` 只推进
+  `abs_off`、`alignb` 同口径、`align` 需填充时报错；`asm_body` 拦截
+  数据/指令/`incbin`/独立 `o16`/`o32` 发射；`section` 退出空间，
+  `org` 在空间内忽略；`$`/`$$` 取绝对位置与基址。新增 `AS278`/`AS279`
+  （520 码 / 922 调用点）。
+- **边界**：绝对标签不进符号表，对象格式里的 `*ABS*` 符号与 `global`
+  可用性按 ADR-0209 D6 登记偏离；`[absolute]` 不能嵌在 struc 内。
+- **测试**：红阶段 `test_lang_asm` 13 条失败、矩阵子集 7 条不符；绿阶段
+  `test_lang_asm` **14449** checks；矩阵 2177→**2189**（NASM 通过 2082、
+  逐字节相同 2031、与 EXPECT 不符 0；新增 9 条 same + 4 条 nasm_err，
+  删除 `bracket-gap-absolute`）。
+- **同步**：ADR-0209、ADR-0074 0.23→0.24、ADR README 1.137→1.138、
+  status 2.200→2.201、本文件 0.386→0.387；`docs/diagnostics.md` 与
+  `docs/test-cases.md` 由生成器重写。
+- **验证**：Debug/Release 全量构建零告警；CTest 各 287/287；文档门禁全过。
 - **提交**：本轮改动尚未提交（未获授权）。

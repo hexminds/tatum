@@ -66,6 +66,8 @@
 - 生成物只能重新生成再跑 `--check`，不得手改；审计报告重生成会打回
   frontmatter 版本，`--bump` 后必须严格大于 HEAD 版本。受控文档改完统一升版，
   `check_docs` 的 ID 引用数等全部写完再取。出处：`AGENTS.md` §3、§8。
+- C 注释里写 `res*/alignb` 会在 `*/` 处提前闭合注释，报「文件范围内找到 `{`」
+  一类级联语法错误；改注释后先看第一条错误，别从后面的行号倒推。出处：TC-297。
 - 文档里的「非目标 / 未支持」陈述可能落后于实现：先查 `tools/insns.dat`、
   `tools/cpus.dat` 与矩阵里的对应 `tcNNN-*` 标签，再定性；确实要改
   Accepted ADR 的实质结论时，新开 ADR 并给旧 ADR 加勘误注记，不原地重写。
@@ -196,6 +198,10 @@
   缺失 `]` 报 `PA011`，汇编层只处理已配对后的残留/空括号/未识别
   （`AS277`）。加新括号语法先看这两层，别只在 `lang_asm.c` 里补。
   出处：ADR-0208、TC-294。
+- `[absolute]` 的标签按 `equ` 常量处理（ADR-0209 D6）：对象格式里没有
+  `*ABS*` 符号，`global`/`type` 指向它会报 `AS162`/`AS164`；数值用法与
+  bin 产物逐字节相同。改绝对空间先看 `define_label`、`asm_res`、
+  `asm_align_ex` 与 `asm_body` 的发射拦截四处，它们分属不同文件。
 - `docs/plan/roadmap.md` §12 的「在办 / 待实施」是快照，会落后于任务卡：
   引用前先查 `.ai/task-cards/` 的 `status` 与 `development-status.md`，
   发现漂移按 AGENTS §10 先报告再同步。出处：TC-295。

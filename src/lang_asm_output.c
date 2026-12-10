@@ -28,6 +28,9 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
     /* struc 一族的上下文（TC-109）：同上，不 memset 就必须逐个置初值，
      * 否则 struc_depth 是栈上垃圾值，`struc NAME` 会写穿 struc[] 数组。 */
     a->struc_depth = 0;
+    a->abs_depth = 0; /* 同上：不 memset 就必须逐个置初值（ADR-0209） */
+    a->abs_base = 0;
+    a->abs_off = 0;
     a->in_istruc = false;
     a->istruc_name = NULL;
     a->istruc_base = 0;

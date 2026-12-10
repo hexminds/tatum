@@ -2521,8 +2521,32 @@ CASES = [
     ('bracket-unknown', '[db 1]\n'),
     ('bracket-unterminated', '[bits 64\n'),
     ('bracket-empty', '[]\n'),
+    # ---- TC-297 / ADR-0209：NASM [absolute] 绝对空间 ----
+    ('bracket-absolute-label',
+     '[absolute 0x100]\nfoo: resb 4\nbar: resw 2\n'
+     '[section .text]\ndd foo, bar\n'),
+    ('bracket-absolute-resb', '[absolute 0]\nresb 1\n'),
+    ('bracket-absolute-equ',
+     '[absolute 0x100]\nx: resb 4\ny equ $\n[section .text]\ndd y\n'),
+    ('bracket-absolute-alignb',
+     '[absolute 0]\nx: resb 1\nalignb 8\ny: resb 1\n'
+     '[section .text]\ndd x, y\n'),
+    ('bracket-absolute-reset',
+     '[absolute 0]\n[absolute 4]\nx: resb 1\n[section .text]\ndd x\n'),
+    ('bracket-absolute-org',
+     'org 0x100\n[absolute 0]\nx: resb 1\n[section .text]\ndd x\n'),
+    ('bracket-absolute-empty-data', '[absolute 0]\ndb\n'),
+    ('absolute-plain-label',
+     'absolute 0x100\nx: resb 4\n[section .text]\ndd x\n'),
+    # 绝对状态不得泄漏到整趟之后的分支松弛（`jmp $` 仍在 .text 里求值）。
+    ('bracket-absolute-branch-before',
+     'bits 64\njmp $\n[absolute 0x100]\n'),
+    # 绝对空间内发字节、缺基址与未定义基址：两侧都必须拒绝。
+    ('bracket-absolute-data', '[absolute 0]\ndd 1\n'),
+    ('bracket-absolute-insn', '[absolute 0]\nnop\n'),
+    ('bracket-absolute-nobase', '[absolute]\n'),
+    ('bracket-absolute-undefined', '[absolute NOPE]\nx: resb 1\n'),
     # 未纳入首批的方括号伪指令：NASM 接受、tatum 报 AS277。
-    ('bracket-gap-absolute', '[absolute 0]\nresb 1\n'),
     ('bracket-gap-map', '[map all x.map]\n'),
     ('bracket-gap-list', '[list -]\n'),
     ('bracket-gap-warning', '[warning +all]\n'),
@@ -2550,7 +2574,11 @@ EXPECT = {
     'bracket-unknown': 'nasm_err',
     'bracket-unterminated': 'nasm_err',
     'bracket-empty': 'nasm_err',
-    'bracket-gap-absolute': 'gap:AS277（[absolute] 需绝对段语义，ADR-0208 D4）',
+    # TC-297 / ADR-0209：[absolute] 已支持；发字节、缺基址、未定义基址两侧拒绝。
+    'bracket-absolute-data': 'nasm_err',
+    'bracket-absolute-insn': 'nasm_err',
+    'bracket-absolute-nobase': 'nasm_err',
+    'bracket-absolute-undefined': 'nasm_err',
     'bracket-gap-map': 'gap:AS277（[map] 需映射文件输出，ADR-0208 D4）',
     'bracket-gap-list': 'gap:AS277（[list] 需清单开关，ADR-0208 D4）',
     'bracket-gap-warning': 'gap:AS277（[warning] 需警告开关，ADR-0208 D4）',

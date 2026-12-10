@@ -210,6 +210,7 @@ static bool asm_bracket_directive(Asm *a, const LangIrStmt *s, size_t body) {
     const LangTok *name = &s->v[body + 1];
     static const char *const allowed[] = {
         "bits", "org", "section", "global", "extern", "cpu", "default",
+        "absolute",
     };
     bool known = false;
     if (name->kind == LANG_TOK_IDENT) {
@@ -329,6 +330,12 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
             return false;
         }
         if (want_size_prefix(a, want)) {
+            if (a->abs_depth > 0) {
+                diag_error_c_at("AS279", a->file, s->line, s->col,
+                                "'%s' cannot emit bytes in absolute space",
+                                head->text);
+                return false;
+            }
             if (a->pass == 1) {
                 a->secs[sec].size += 1;
             } else {
@@ -358,6 +365,27 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
                         "'%s' cannot emit bytes inside a struc definition",
                         head->text);
         return false;
+    }
+    /* NASM 绝对空间不能发射字节（ADR-0209 D3）。空数据声明不产字节，故
+     * 只拦「带操作数」的写法；`align`/`alignb` 由 asm_align_ex 按是否
+     * 需要填充分别报错与推进。 */
+    if (a->abs_depth > 0) {
+        bool emits = false;
+        if (body + 1 < s->n) {
+            emits = is_data_directive(head->text) ||
+                    is_wide_data_directive(head->text) ||
+                    strcasecmp(head->text, "float") == 0 ||
+                    strcasecmp(head->text, "double") == 0;
+        }
+        if (a->nasm && strcasecmp(head->text, "incbin") == 0) {
+            emits = true;
+        }
+        if (emits) {
+            diag_error_c_at("AS279", a->file, s->line, s->col,
+                            "'%s' cannot emit bytes in absolute space",
+                            head->text);
+            return false;
+        }
     }
     if (strcasecmp(head->text, "global") == 0) {
         bool ok2 = asm_global_extern(a, s, body + 1, true);
@@ -422,6 +450,11 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     }
     if (strcasecmp(head->text, "org") == 0) {
         bool ok2 = asm_org(a, s, body + 1);
+        a->seen_stmt = true;
+        return ok2;
+    }
+    if (a->nasm && strcasecmp(head->text, "absolute") == 0) {
+        bool ok2 = asm_absolute(a, s, body + 1);
         a->seen_stmt = true;
         return ok2;
     }
@@ -504,6 +537,12 @@ do_insn:
         diag_error_c_at("AS247", a->file, s->line, s->col,
                         "instructions cannot be used inside a struc "
                         "definition");
+        return false;
+    }
+    if (a->abs_depth > 0) {
+        diag_error_c_at("AS279", a->file, s->line, s->col,
+                        "'%s' cannot emit bytes in absolute space",
+                        head->text);
         return false;
     }
     int sec = sec_current(a);
@@ -639,6 +678,11 @@ static bool asm_pass(Asm *a, const LangIr *ir) {
             continue;
         }
     }
+    /* 绝对空间状态只在一趟内有效：松弛的分支求值发生在整趟之后，残留的
+     * abs_depth 会把 `$`/`$$` 误算成绝对位置（ADR-0209 D7）。 */
+    a->abs_depth = 0;
+    a->abs_base = 0;
+    a->abs_off = 0;
     return true;
 }
 
@@ -1031,6 +1075,9 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
         a.cur_override = 0;
         a.cur = -1;
         a.last_label = NULL; /* 借用池，无需释放 */
+        a.abs_depth = 0;     /* 绝对空间随位置类状态重置（ADR-0209 D7） */
+        a.abs_base = 0;
+        a.abs_off = 0;
         a.collect_branches = false;
         a.cpu_restricted = false;
         a.cpu_feat = cpu_feat_zero();

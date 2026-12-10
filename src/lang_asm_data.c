@@ -648,6 +648,11 @@ bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
         a->struc[a->struc_depth - 1].off += (int64_t)total;
         return true;
     }
+    if (a->abs_depth > 0) {
+        /* `[absolute]` 空间：res* 只推进绝对偏移（ADR-0209 D2）。 */
+        a->abs_off += (int64_t)total;
+        return true;
+    }
     int      sec = sec_current(a);
     if (a->pass == 1) {
         a->secs[sec].size += total;
@@ -751,6 +756,22 @@ static bool asm_align_ex(Asm *a, const LangIrStmt *s, size_t body,
         uint64_t mod = (uint64_t)(((cur % n) + n) % n);
         a->struc[a->struc_depth - 1].off +=
             (int64_t)(((uint64_t)n - mod) % (uint64_t)n);
+        ok = true;
+        goto done;
+    }
+
+    /* 绝对空间（ADR-0209 D2）：alignb 按 resb 只推进偏移；align 需要
+     * 填充时属于「发射字节」，与 NASM 同判为 AS279。 */
+    if (a->abs_depth > 0) {
+        int64_t  cur = a->abs_off;
+        uint64_t mod = (uint64_t)(((cur % n) + n) % n);
+        uint64_t pad = ((uint64_t)n - mod) % (uint64_t)n;
+        if (pad > 0 && !zero_fill) {
+            diag_error_c_at("AS279", a->file, s->line, s->col,
+                            "'align' cannot emit bytes in absolute space");
+            goto done;
+        }
+        a->abs_off += (int64_t)pad;
         ok = true;
         goto done;
     }
