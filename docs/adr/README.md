@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.161
+version: 1.162
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -275,6 +275,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0224](0224-omf32-writer.md) | 32 位 OMF 目标文件写出（TC-319，**2026-12-11 用户选定 32 位 OMF 并确认先做 writer**，L2）：`tatum -f omf` 接受 `bits 16/32`，按节级位宽写 SEGDEF 的 P 位与 `0x98/0x99`、`0x90/0x91`、`0xA0/0xA1`、`0xA2/0xA3`、`0x9D`（LOC=9）、`0x8B`；`COMDEF` 在含 32 位节时放开 64 KiB 上限；`AS283` 文案改为 16/32；`tatum-link` 本批仍只读 16 位 OMF | Accepted | `src/lang_asm_*.c` / `src/lang_obj_*.c` / `src/diag_codes.def` / `tests/` / `docs/` |
 | [ADR-0225](0225-omf32-linking.md) | 32 位 OMF 读入与 PE32 链接（TC-320，**2026-12-11 用户选定 PE32、`-l` 按后缀识别、拒绝混位宽节**，L2）：`tatum-link` 接受全 `use32` 的 OMF-386（`0x99/0x9B/0x91/0xA1/0xA3/0x9D/0x8B` 与 `LOC=9`），按类名映射 PE 节，公共符号分配进 `.bss`；`.dll` 走导入表、其余走 OMF 静态库；16 位 MZ/`.COM` 路径不变 | Accepted | `src/link/link_*.c` / `tests/` / `docs/` |
 | [ADR-0226](0226-ar-archive-writer.md) | OMF 归档工具 `tatum-ar`（TC-321，**2026-12-11 用户选定 `r`/`t`/`x`、从零重建、重复符号报错**，L2）：新增独立可执行目标，把 16/32 位 OMF 打成 Microsoft Library（两个链接成员、长名表、偶数填充、字段固定 `0` 可复现）；`PUBDEF`/`COMDEF` 入符号索引，`EXTDEF` 不入；跨成员重复符号与同名成员拒绝；新增 `AR001`–`AR008`；`tatum`/`tatum-dbg`/`tatum-link` 行为不变 | Accepted | `src/ar/*` / `src/diag_codes.def` / `tests/` / `docs/` |
+| [ADR-0227](0227-ar-incremental.md) | `tatum-ar` 增量操作（TC-322，**2026-12-11 用户选定跳过 `u`、允许空归档、同名成员原位替换**，L2）：`r` 在归档存在时合并（同名成员原位替换、新成员追加到末尾），新增 `d` 删除成员（允许删空），符号字典整体重建；写归档改为同目录临时文件 + 原子替换；复用 `AR001`–`AR008`，`t`/`x`、归档布局与其它可执行目标不变 | Accepted | `src/ar/ar_main.c` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

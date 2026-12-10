@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.53
+version: 0.54
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -403,8 +403,10 @@ build/bin/Release/tatum -f omf --syntax nasm -o common_lib.obj \
     tests/link/fixtures/omf16_common_lib.asm
 build/bin/Release/tatum-link -e start -o common.exe common.obj common_lib.obj
 
-# 归档（tatum-ar，ADR-0226）：OMF 对象 → Microsoft Library，供 -l 拉取
-build/bin/Release/tatum-ar r app.lib app.obj lib.obj
+# 归档（tatum-ar，ADR-0226/0227）：OMF 对象 → Microsoft Library，供 -l 拉取
+build/bin/Release/tatum-ar r app.lib app.obj lib.obj  # 不存在则创建
+build/bin/Release/tatum-ar r app.lib new.obj  # 已存在则合并：同名原位替换、新成员追加
+build/bin/Release/tatum-ar d app.lib lib.obj  # 删除成员（可删空，余两个链接成员）
 build/bin/Release/tatum-ar t app.lib          # 每行一个成员名
 build/bin/Release/tatum-ar x app.lib lib.obj  # 提取到当前目录
 build/bin/Release/tatum-link -e start -o app.exe -l app.lib app.obj

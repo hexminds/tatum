@@ -258,6 +258,79 @@ static void test_build_and_parse(void) {
     }
 }
 
+/* 空归档（删空后写出，ADR-0227 D4）：全局头 + 两个链接成员，共 140 字节。 */
+static void test_empty_archive(void) {
+    uint8_t *ar = NULL;
+    size_t ar_len = 0;
+    CHECK(ar_lib_build(NULL, 0, &ar, &ar_len));
+    CHECK_I64(ar_len, 8 + 60 + 4 + 60 + 8);
+    CHECK(memcmp(ar, "!<arch>\n", 8) == 0);
+
+    Hdr first, second;
+    read_hdr(ar, 8, &first);
+    CHECK_STR(first.name, "/");
+    CHECK_I64(first.size, 4);
+    CHECK_I64(rd32be(ar + first.data_off), 0);
+
+    read_hdr(ar, next_off(8, first.size), &second);
+    CHECK_STR(second.name, "/");
+    CHECK_I64(second.size, 8);
+    CHECK_I64(rd32le(ar + second.data_off), 0);
+    CHECK_I64(rd32le(ar + second.data_off + 4), 0);
+
+    ArArchive parsed;
+    CHECK(ar_lib_parse_mem("empty.lib", ar, ar_len, &parsed));
+    CHECK_I64(parsed.n_entries, 0);
+    ar_archive_free(&parsed);
+    free(ar);
+}
+
+/* 解析既有归档后按条目重建（合并路径，ADR-0227 D3）：字节与原件一致。 */
+static void test_rebuild_after_parse(void) {
+    Buf a, b;
+    make_member(&a, "foo", NULL, NULL);
+    make_member(&b, "baz", NULL, NULL);
+
+    ArMember members[2];
+    member_copy(&members[0], "a.obj", &a);
+    member_copy(&members[1], "long_member_name.obj", &b);
+    CHECK(ar_omf_scan("a.obj", &members[0]));
+    CHECK(ar_omf_scan("long_member_name.obj", &members[1]));
+
+    uint8_t *ar = NULL;
+    size_t ar_len = 0;
+    CHECK(ar_lib_build(members, 2, &ar, &ar_len));
+
+    ArArchive parsed;
+    CHECK(ar_lib_parse_mem("x.lib", ar, ar_len, &parsed));
+    CHECK_I64(parsed.n_entries, 2);
+
+    ArMember rebuilt[2];
+    memset(rebuilt, 0, sizeof rebuilt);
+    for (size_t i = 0; i < parsed.n_entries; i++) {
+        const ArEntry *e = &parsed.entries[i];
+        rebuilt[i].name = str_dup(e->name);
+        rebuilt[i].data = (uint8_t *)tatum_xmalloc(e->len ? e->len : 1);
+        memcpy(rebuilt[i].data, e->data, e->len);
+        rebuilt[i].len = e->len;
+        CHECK(ar_omf_scan(e->name, &rebuilt[i]));
+    }
+
+    uint8_t *ar2 = NULL;
+    size_t ar2_len = 0;
+    CHECK(ar_lib_build(rebuilt, 2, &ar2, &ar2_len));
+    CHECK_I64(ar2_len, ar_len);
+    CHECK(memcmp(ar2, ar, ar_len) == 0);
+
+    for (size_t i = 0; i < 2; i++) {
+        ar_member_free(&rebuilt[i]);
+        ar_member_free(&members[i]);
+    }
+    ar_archive_free(&parsed);
+    free(ar2);
+    free(ar);
+}
+
 static void test_omf_scan(void) {
     Buf b;
     make_member(&b, "pub", "ref", "com");
@@ -398,6 +471,8 @@ static void run_tests(void) {
     diag_init(&d, NULL, NULL);
     diag_bind(&d);
     test_build_and_parse();
+    test_empty_archive();
+    test_rebuild_after_parse();
     test_omf_scan();
     test_duplicates();
     test_names_and_parse_errors();

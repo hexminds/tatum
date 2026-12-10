@@ -2292,9 +2292,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME ar_e2e
     GROUP "检查脚本"
-    PURPOSE "tatum-ar 归档端到端（TC-321 / ADR-0226）：用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l 拉取，断言与直接传多个 .obj 的链接产物逐字节相同；核对两个链接成员的符号与成员偏移、t 的成员清单、x 的还原字节、// 长名表、16/32 位成员混放与两次归档逐字节一致；负例覆盖 AR001（用法，退出码 2）、AR002、AR004、AR005、AR006、AR008"
+    PURPOSE "tatum-ar 归档端到端（TC-321 / ADR-0226，TC-322 / ADR-0227）：用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l 拉取，断言与直接传多个 .obj 的链接产物逐字节相同；核对两个链接成员的符号与成员偏移、t 的成员清单、x 的还原字节、// 长名表、16/32 位成员混放与两次归档逐字节一致；增量段验证分批 r 合并、同名成员原位替换、d 删除、删空归档（140 字节）与失败不改写归档；负例覆盖 AR001（用法，退出码 2）、AR002、AR003、AR004、AR005、AR006、AR008"
     CONDITIONS "tests/link/ar_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link --ar <构建目录>/tatum-ar；所有宿主做结构与字节比较，不设运行断言"
-    RESULTS "通过：退出码 0，归档结构、t/x、长名、可复现性与链接结果均相符；失败：字典偏移、符号顺序、成员名、链接回填或诊断码与期望不符"
+    RESULTS "通过：退出码 0，归档结构、t/x、长名、可复现性、合并/替换/删除与链接结果均相符；失败：字典偏移、符号顺序、成员名、成员顺序、链接回填或诊断码与期望不符"
 )
 
 tatum_case_descr(

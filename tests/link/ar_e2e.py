@@ -1,10 +1,13 @@
 #!/usr/bin/env python
-"""tatum-ar 端到端测试（TC-321 / ADR-0226）。
+"""tatum-ar 端到端测试（TC-321 / ADR-0226，TC-322 / ADR-0227）。
 
 用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l
 链接；归档产物与直接传多个 .obj 的链接结果逐字节比较。另核对归档结构
 （全局头、两个链接成员、成员偏移、符号名）、t 的成员清单、x 的还原
 字节、长名表与可复现性，以及 AR001/002/004/005/006/008 负例。
+
+增量段（ADR-0227）：分批 r 合并、同名成员原位替换、d 删除、删空归档与
+失败不改写归档；负例补 AR003/AR004（合并读旧归档）。
 """
 
 import argparse
@@ -101,6 +104,25 @@ def parse_second_linker(body):
     names = body[pos:].split(b"\0")
     assert names and names[-1] == b"", "符号名串缺少结束符"
     return nmemb, offs, nsym, idx, [n.decode("ascii") for n in names[:-1]]
+
+
+def build_simple_archive(members):
+    """手拼 Microsoft Library：两个空链接成员 + 普通成员（成员体任意）。"""
+    out = bytearray(b"!<arch>\n")
+
+    def add(name, body):
+        hdr = (name.ljust(16) + "0".ljust(12) + "0".ljust(6) + "0".ljust(6) +
+               "0".ljust(8) + str(len(body)).ljust(10) + "`\n")
+        out.extend(hdr.encode("ascii"))
+        out.extend(body)
+        if len(body) & 1:
+            out.extend(b"\n")
+
+    add("/", b"\0\0\0\0")
+    add("/", b"\0\0\0\0")
+    for name, body in members:
+        add(name, body)
+    return bytes(out)
 
 
 def expect_error(p, code, rc=1):
@@ -254,6 +276,122 @@ def main():
             assert struct.unpack_from("<H", pe, lfanew + 4)[0] == 0x14C, \
                 "PE32 机器类型应为 i386"
 
+            # 增量（ADR-0227）：r 合并既有归档、同名成员原位替换、d 删除。
+            inc_main_asm = tmp / "inc_main.asm"
+            inc_main_asm.write_text(
+                "bits 16\n\nsection .text\nglobal start\nextern extra\n\n"
+                "start:\n    call extra\n    ret\n")
+            inc_extra_asm = tmp / "inc_extra.asm"
+            inc_extra_asm.write_text(
+                "bits 16\n\nsection .text\nglobal extra\n\n"
+                "extra:\n    mov ax, 0x1234\n    ret\n")
+            inc_main_obj = tmp / "inc_main.obj"
+            inc_extra_obj = tmp / "inc_extra.obj"
+            assemble(args.tatum, inc_main_asm, inc_main_obj)
+            assemble(args.tatum, inc_extra_asm, inc_extra_obj)
+
+            inc_lib = tmp / "inc.lib"
+            p = ar(args.ar, ["r", inc_lib, inc_main_obj])
+            assert p.returncode == 0, "首次归档失败：\n%s" % p.stderr
+            p = ar(args.ar, ["r", inc_lib, inc_extra_obj])
+            assert p.returncode == 0, "合并归档失败：\n%s" % p.stderr
+            _, inc_members = parse_archive(inc_lib.read_bytes())
+            assert [m[0] for m in inc_members] == \
+                ["inc_main.obj", "inc_extra.obj"], "合并后的成员顺序不符"
+
+            direct_inc = tmp / "inc_direct.exe"
+            p = link(args.link, [inc_main_obj, inc_extra_obj], direct_inc)
+            assert p.returncode == 0, "增量直接链接失败：\n%s" % p.stderr
+            via_inc = tmp / "inc_via.exe"
+            p = link(args.link, [inc_main_obj], via_inc, libs=[inc_lib])
+            assert p.returncode == 0, "合并归档链接失败：\n%s" % p.stderr
+            assert via_inc.read_bytes() == direct_inc.read_bytes(), \
+                "合并归档的链接结果应与直接链接逐字节相同"
+
+            # 同名替换：v2/inc_extra.obj 内容不同，成员位置不变、数据更新。
+            v2 = tmp / "v2"
+            v2.mkdir()
+            inc_extra2_asm = v2 / "inc_extra.asm"
+            inc_extra2_asm.write_text(
+                "bits 16\n\nsection .text\nglobal extra\n\n"
+                "extra:\n    mov ax, 0x5678\n    ret\n")
+            inc_extra2_obj = v2 / "inc_extra.obj"
+            assemble(args.tatum, inc_extra2_asm, inc_extra2_obj)
+            p = ar(args.ar, ["r", inc_lib, inc_extra2_obj])
+            assert p.returncode == 0, "替换成员失败：\n%s" % p.stderr
+            _, inc_members = parse_archive(inc_lib.read_bytes())
+            assert [m[0] for m in inc_members] == \
+                ["inc_main.obj", "inc_extra.obj"], "替换应保持成员位置"
+            assert inc_members[1][1] == inc_extra2_obj.read_bytes(), \
+                "替换后成员数据应为新文件"
+            direct2 = tmp / "inc_direct2.exe"
+            p = link(args.link, [inc_main_obj, inc_extra2_obj], direct2)
+            assert p.returncode == 0, "替换后直接链接失败：\n%s" % p.stderr
+            via2 = tmp / "inc_via2.exe"
+            p = link(args.link, [inc_main_obj], via2, libs=[inc_lib])
+            assert p.returncode == 0, "替换后归档链接失败：\n%s" % p.stderr
+            assert via2.read_bytes() == direct2.read_bytes(), \
+                "替换后归档的链接结果应与直接链接逐字节相同"
+            assert via2.read_bytes() != direct_inc.read_bytes(), \
+                "替换应改变链接结果"
+
+            # 可复现：同一批成员再合并一次，字节不变。
+            before = inc_lib.read_bytes()
+            p = ar(args.ar, ["r", inc_lib, inc_main_obj, inc_extra2_obj])
+            assert p.returncode == 0, "重复合并失败：\n%s" % p.stderr
+            assert inc_lib.read_bytes() == before, "重复合并应逐字节相同"
+
+            # d 删除：成员清单更新，缺 extra 时链接报 LK005。
+            p = ar(args.ar, ["d", inc_lib, "inc_extra.obj"])
+            assert p.returncode == 0, "删除成员失败：\n%s" % p.stderr
+            p = ar(args.ar, ["t", inc_lib])
+            assert p.stdout == "inc_main.obj\n", "删除后成员清单不符：%r" % p.stdout
+            p = link(args.link, [inc_main_obj], tmp / "missing.exe",
+                     libs=[inc_lib])
+            assert p.returncode != 0, "缺少 extra 时链接应失败"
+            assert "LK005" in p.stderr, "缺少 extra 应报 LK005：\n%s" % p.stderr
+
+            # 删除不存在的成员：报 AR008 且不改写归档。
+            before = inc_lib.read_bytes()
+            expect_error(ar(args.ar, ["d", inc_lib, "nosuch.obj"]), "AR008")
+            assert inc_lib.read_bytes() == before, "删除失败不应改写归档"
+
+            # 删空：只剩两个链接成员（140 字节），t 无输出，可再次合并。
+            p = ar(args.ar, ["d", inc_lib, "inc_main.obj"])
+            assert p.returncode == 0, "删空失败：\n%s" % p.stderr
+            p = ar(args.ar, ["t", inc_lib])
+            assert p.stdout == "", "空归档的 t 应无输出：%r" % p.stdout
+            empty_specials, empty_members = parse_archive(inc_lib.read_bytes())
+            assert len(empty_specials) == 2 and empty_members == [], \
+                "空归档应只有两个链接成员"
+            assert len(inc_lib.read_bytes()) == 140, "空归档应为 140 字节"
+
+            p = ar(args.ar, ["r", inc_lib, inc_main_obj, inc_extra_obj])
+            assert p.returncode == 0, "空归档再合并失败：\n%s" % p.stderr
+            p = ar(args.ar, ["t", inc_lib])
+            assert p.stdout.splitlines() == ["inc_main.obj", "inc_extra.obj"]
+            via3 = tmp / "inc_via3.exe"
+            p = link(args.link, [inc_main_obj], via3, libs=[inc_lib])
+            assert p.returncode == 0, "再合并后链接失败：\n%s" % p.stderr
+            assert via3.read_bytes() == direct_inc.read_bytes(), \
+                "再合并后链接结果应与直接链接逐字节相同"
+
+            # 合并导致的跨成员重复符号：AR006。
+            sym_a_asm = tmp / "sym_a.asm"
+            sym_a_asm.write_text(
+                "bits 16\n\nsection .text\nglobal shared\n\nshared:\n    ret\n")
+            sym_b_asm = tmp / "sym_b.asm"
+            sym_b_asm.write_text(
+                "bits 16\n\nsection .text\nglobal shared\n\nshared:\n    ret\n")
+            sym_a_obj = tmp / "sym_a.obj"
+            sym_b_obj = tmp / "sym_b.obj"
+            assemble(args.tatum, sym_a_asm, sym_a_obj)
+            assemble(args.tatum, sym_b_asm, sym_b_obj)
+            sym_lib = tmp / "sym.lib"
+            p = ar(args.ar, ["r", sym_lib, sym_a_obj])
+            assert p.returncode == 0, "符号归档失败：\n%s" % p.stderr
+            expect_error(ar(args.ar, ["r", sym_lib, sym_b_obj]), "AR006")
+
             # 负例：用法（2）与运行期（1）分开。
             expect_error(ar(args.ar, []), "AR001", rc=2)
             expect_error(ar(args.ar, ["r", tmp / "empty.lib"]), "AR001", rc=2)
@@ -281,6 +419,31 @@ def main():
                                       lib_dup]), "AR006")
 
             expect_error(ar(args.ar, ["x", lib, "nosuch.obj"]), "AR008")
+
+            # 增量路径的负例（ADR-0227）。
+            expect_error(ar(args.ar, ["d", inc_lib]), "AR001", rc=2)
+            expect_error(ar(args.ar, ["d", tmp / "nosuch.lib", "x.obj"]),
+                         "AR004")
+
+            corrupt = tmp / "corrupt.lib"
+            corrupt.write_bytes(b"hello\n")
+            expect_error(ar(args.ar, ["r", corrupt, app_obj]), "AR004")
+
+            foreign = tmp / "foreign.lib"
+            foreign.write_bytes(
+                build_simple_archive([("junk.obj", b"hello\n")]))
+            expect_error(ar(args.ar, ["r", foreign, inc_main_obj]), "AR002")
+            expect_error(ar(args.ar, ["d", foreign, "junk.obj"]), "AR002")
+
+            # 输入缺失：校验在读归档之后、写文件之前，归档保持原样。
+            before = inc_lib.read_bytes()
+            expect_error(ar(args.ar, ["r", inc_lib, tmp / "nosuch.obj"]),
+                         "AR002")
+            assert inc_lib.read_bytes() == before, "输入缺失不应改写归档"
+
+            # 写归档失败：父目录不存在，临时文件打不开。
+            expect_error(ar(args.ar, ["r", tmp / "nodir" / "x.lib", app_obj]),
+                         "AR003")
 
         print("ar_e2e: PASS")
         return 0

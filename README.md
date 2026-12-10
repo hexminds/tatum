@@ -46,7 +46,7 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：`tatum` 完成宏预处�
 | 辅助输出 | `-l` 清单（地址、字节、符号表、交叉引用）、`-M` Make 依赖、`--emit-asm`、`--dump-tokens`、`--show-config` |
 | 配置 | `tatum.jsonc`（默认读取，`--no-config` 关闭）+ 同名命令行选项覆盖 |
 | 链接 | `tatum-link`：COFF/ELF/Mach-O 与 16/32 位 OMF 输入，输出 PE32/PE32+、ELF32/ELF64、Mach-O 32/64、MZ EXE 与 `.COM`；PE 的 DLL 导入桩与 OMF 的 `-l` 按需拉取（ADR-0219～ADR-0225） |
-| 归档 | `tatum-ar`：`r` 创建、`t` 列成员、`x` 提取；把 16/32 位 OMF 打成 Microsoft Library，产物供 `tatum-link -l` 直接消费（ADR-0226） |
+| 归档 | `tatum-ar`：`r` 创建或合并（同名成员原位替换）、`d` 删除、`t` 列成员、`x` 提取；把 16/32 位 OMF 打成 Microsoft Library，产物供 `tatum-link -l` 直接消费（ADR-0226/0227） |
 | 反汇编 | `--disasm` 处理 flat binary（16/32/64 位）；`tatum-dbg` 是 DOS DEBUG 风格的交互式前端 |
 | 终端配色 | 诊断与 `--disasm` 可按 17 个角色着色；`./tatum-theme.jsonc`（JSONC）覆盖任意角色的 SGR；默认 `auto`，管道/重定向/`NO_COLOR` 下自动关闭、输出逐字节不变（ADR-0103） |
 | 交互行编辑 | `tatum-dbg` 在终端里自己做行编辑与**实时高亮**：方向键/Home/End/Ctrl-A-E-K-U-W、`↑` 历史、UTF-8 宽字符折行、括号粘贴；非终端时整条退回 `fgets`（ADR-0104） |
@@ -232,7 +232,7 @@ CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档由 `d
 
 - 链接器覆盖 PE32/PE32+、ELF32/ELF64、Mach-O 32/64、MZ EXE 与 `.COM`；
   不做 `.reloc`/ASLR、增量链接、异常/展开表与调试信息生成。归档工具
-  `tatum-ar` 只处理 OMF 成员，不做增量替换与 COFF/ELF/Mach-O 归档。
+  `tatum-ar` 只处理 OMF 成员，不做 `u`/`q`/`s` 与 COFF/ELF/Mach-O 归档。
 - 只有一档优化：`-O0` / `-O1` 被拒绝（`CL022`）。
 - 默认方言中 `;` 是同行语句分隔符而非注释，行注释用 `//` 或 `/* */`；
   需要 NASM 习惯时用 `tatum --syntax nasm`（`tatum-dbg` 目前没有该选项）。

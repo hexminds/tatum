@@ -1,7 +1,7 @@
 ---
 title: 追踪矩阵
 doc_id: TRACE
-version: 0.73
+version: 0.74
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -28,7 +28,7 @@ source_of_truth: true
 | FR-102 | `syntax` §9.2（`$$` 与 `times` 条目、`resb` 那条改写）、`keywords` 前端能力清单、`guide-user-manual` §9.3（`$` 填充一行改口径、A.5 删 `times` 行）、`03-requirements` FR-102、ADR-0073 | ADR-0073（Accepted，2026-11-22，v0.2；D1 前缀式语法、D2 `$$` 语义、D3 critical 判定、D4 边界与上限、D5 body 范围、D6 不放宽 `AS129`、D7 清单一行且类别跟随 body（实现时修正）、D8 上下文关键字、D9 不做项） | `src/lang_ast.h`（`LANG_EXPR_SECBASE`）、`src/lang_parser.c`（`$$` 识别、`lang_parse_expr_prefix`）、`src/lang_asm.c`（`asm_body` / `asm_times` / `first_unresolved` / eval 的 SECBASE / `Asm.max_rep`）、`src/lang_run.c`（`aopt.max_rep`）、`src/diag_codes.def`（`AS242`/`AS243`）、`docs/diagnostics.md`（重生成） | `unit_tests.py` 的 `TestTimes`（17 条）、`golden_times_mbr`、`golden_times_mbr_grow`、`golden_times_forward_ref`、与 `nasm -f bin` 逐字节对拍 | 已实现 |
 | FR-103 | `syntax` §9.7（展开链段改写：每层 `(文件:行)`、`@<轮次>/<总数>`、`nobits` 占用）、`03-requirements` FR-103、ADR-0106 | ADR-0106（Accepted，2026-11-27，v0.2；D1 `#at` 三元组、D2 `@<i>/<n>`、D3 作废（tatum 无 `%while`/`%for`）、D4 `nobits` 占用、D5 兼容项、§7 实施修订） | `src/preproc.c`（`marker_chain_text` 的总轮数、新增 `marker_at_text`、`mark_rep` 的 `iter_total`、去重键加 `#at`）、`src/preproc.h`（`last_marker_ats`）、`src/lang_ir.{c,h}`（`LangMacroAt`/`ats`、两趟解析）、`src/lang_exec.c`（传参与数组释放）、`src/lang_asm.c`（清单占用注解） | `test_lang_asm` 8933 项（`#at`/`@i/n`/`nobits` 三组）、`unit_tests.py` 的 `TestListingChain`（3 条）、`golden_line_markers` / `golden_rep_line_markers` / `golden_pp_list_macro` / `golden_asm_pipeline`（期望更新） | 已实现 |
 | FR-104 | [`design-linker.md`](design-linker.md)（模块、COFF 合并、PE32+ 布局、导入与桩、重定位、限制）、`03-requirements` FR-104、ADR-0219 | ADR-0219（Accepted，2026-12-10；D1 `tatum-link` 独立产物、D2 输入 COFF/ELF/Mach-O、D3 输出 PE32+/ELF64/Mach-O 64、D4 系统库与动态链接、D5 五阶段、D6 LK 诊断、D7 宪章修订、D8 验证） | `src/link/link_main.c`、`link_coff.c`、`link_merge.c`、`link_import.c`、`link_pe.c`、`link_internal.h`、`src/CMakeLists.txt`、`src/diag_codes.def`（LK001–LK011） | `test_link_coff`、`test_link_merge`、`test_link_pe`、`link_pe64_e2e`（仅 Windows，非 Windows SKIP 77）、Debug/Release ctest | 进行中（PE64 完成，后续阶段见 ADR-0219 D5） |
-| FR-105 | [`design-linker.md`](design-linker.md) §16（Microsoft Library 布局、字典与按需拉取）、`03-requirements` FR-105、ADR-0226 | ADR-0226（Accepted，2026-12-11；D1 范围、D2 CLI、D3 归档布局、D4 符号索引、D5 输入校验、D6 读取、D7 AR 诊断、D8 验证） | `src/ar/ar_main.c`、`ar_lib.c`、`ar_omf.c`、`ar_internal.h`、`src/CMakeLists.txt`、`src/diag_codes.def`（AR001–AR008） | `test_ar_lib`（85 项）、`ar_e2e`、Debug/Release ctest | 已实现 |
+| FR-105 | [`design-linker.md`](design-linker.md) §16（Microsoft Library 布局、字典与按需拉取）、§18（归档工具的合并与删除）、`03-requirements` FR-105、ADR-0226 / ADR-0227 | ADR-0226（Accepted，2026-12-11；D1 范围、D2 CLI、D3 归档布局、D4 符号索引、D5 输入校验、D6 读取、D7 AR 诊断、D8 验证）、ADR-0227（Accepted，2026-12-11；D1 范围、D2 CLI、D3 合并、D4 删除、D5 原子写、D6 诊断、D7 验证） | `src/ar/ar_main.c`（`r` 合并、`d` 删除与原子写）、`ar_lib.c`、`ar_omf.c`、`ar_internal.h`、`src/CMakeLists.txt`、`src/diag_codes.def`（AR001–AR008） | `test_ar_lib`（107 项）、`ar_e2e`（含合并/替换/删除/删空）、Debug/Release ctest | 已实现 |
 
 ## 1. 功能需求矩阵
 
