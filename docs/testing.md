@@ -1,10 +1,10 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.37
+version: 0.38
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
@@ -225,7 +225,7 @@ tests/
 
 `lexer_dfa_diff`（[diff_lexer_dfa.py](../tests/lexer_diff/diff_lexer_dfa.py)）是**语料差分测试**：对语料中每条见证输入（覆盖 DFA 全部转移边与错误路径），真 `tatum --frontend=lang --dump-tokens` 的输出必须与 `lexer-dfa.js` 的 δ 解释器输出逐字节一致（含记号行列与诊断文案），保证规范文档、网站演示器与 C 实现三方同步。依赖 Node 运行 JS 侧；未找到 Node 时以 77 退出按跳过处理。
 
-网页演示器另有**无头冒烟**（[demo-smoke.mjs](../website/scripts/demo-smoke.mjs)），用本机 Chrome/Edge 的 CDP 打开 `docs/web/index.html`，读取页面自带示例并逐一驱动步进按钮，断言 UI 记号流、诊断与步数同该页 `TATUM_LEXER_DFA.simulate()` 一致，同时验证状态图节点/边已渲染、每个示例留截图到 `.screenshots/demo-smoke/`。运行 `npm --prefix website run demo:smoke`；需要 Node 22+（用内建 `fetch`/`WebSocket`，不引入 playwright/puppeteer），可用 `TATUM_DEMO_BROWSER` 指定浏览器路径。该项是人工视觉检查的自动化补充，不进 CTest、不替代 `lexer_dfa_diff` 的 C/JS 逐字节判据。
+网页演示器的**无头冒烟**（[demo-smoke.mjs](../website/scripts/demo-smoke.mjs)）已注册为 CTest 用例 `web_demo_smoke`：用本机 Chrome/Edge 的 CDP 打开 `docs/web/index.html`，读取页面自带示例并逐一驱动步进按钮，断言 UI 记号流、诊断与步数同该页 `TATUM_LEXER_DFA.simulate()` 一致，同时验证状态图节点/边已渲染、每个示例留截图到 `.screenshots/demo-smoke/`。需要 Node 22+（用内建 `fetch`/`WebSocket`，不引入 playwright/puppeteer），可用 `TATUM_DEMO_BROWSER` 指定浏览器路径；Node < 22 或找不到浏览器时以 77 退出按跳过处理（`SKIP_RETURN_CODE`），断言失败仍退出 1。该项是人工视觉检查的自动化补充，也是 `lexer_dfa_diff` 的界面层补充，不替代其 C/JS 逐字节判据；脱离 CTest 可用 `npm --prefix website run demo:smoke` 直接运行。
 
 `fuzz_smoke`（[fuzz_smoke.py](../tests/fuzz/fuzz_smoke.py)）是**变异 fuzz 冒烟**（ADR-0055 / TC-072、TC-085）。每轮先掷**出口**，两条都要打到：
 

@@ -40,6 +40,11 @@
 - MASM 探针三坑：Git Bash 需 `MSYS2_ARG_CONV_EXCL='*'`（否则 `/c` 被转成
   `C:/`）、诊断串是 UTF-16LE、取字节读 COFF 的 `.text$mn` 而不是 `/Fl` 清单。
   出处：`docs/reference/sources.md`、`docs/comparison/`。
+- 改最低工具版本（如 CMake）时，`CMakeLists.txt` 只是源头，还要同步
+  `04-tech-selection.md`、`09-operations.md`（三平台各一处）、
+  `reference/sources.md`、`onboarding/01-environment.md`、`README.md`
+  徽章与正文；ADR 索引与 status 的关键数字（文档数/ADR 数）也要跟。
+  出处：ADR-0216、TC-305。
 
 ## 2. 测试与门禁
 
@@ -74,6 +79,11 @@
   `tools/cpus.dat` 与矩阵里的对应 `tcNNN-*` 标签，再定性；确实要改
   Accepted ADR 的实质结论时，新开 ADR 并给旧 ADR 加勘误注记，不原地重写。
   出处：ADR-0207、TC-293、`docs/process/change-control.md`。
+- 依赖外部工具的新 CTest 用例不要按「工具在不在」条件注册：`gen_test_docs.py
+  --check` 要求注册集合与 `test-cases.cmake` 双向一致，换台没装 Node/浏览器
+  的机器就会报「写了说明但未注册」。做法是始终注册，缺依赖时命令退 77
+  （脚本自检，或用 Python `-c` 占位）；只有整块用例都依赖某解释器时才在
+  `if(...)` 里注册。出处：TC-304、`docs/testing.md` §4.4。
 
 ## 3. 指令表与编码器
 

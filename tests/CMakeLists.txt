@@ -77,6 +77,26 @@ if(Python3_Interpreter_FOUND)
                 --tatum $<TARGET_FILE:tatum>)
     set_tests_properties(lexer_dfa_diff PROPERTIES SKIP_RETURN_CODE 77)
 
+    # 网页演示器无头冒烟（TC-304）：用本机 Chrome/Edge 的 CDP 打开
+    # docs/web/index.html，驱动页面自带的全部交互示例，断言 UI 记号流/
+    # 诊断/步数与页内 TATUM_LEXER_DFA.simulate() 一致。脚本自身在
+    # Node < 22（无内建 WebSocket）或找不到浏览器时以 77 退出；Node 本身
+    # 缺失时仍需注册用例（用例说明文档要求注册集合与数据文件双向一致），
+    # 用 Python 打印跳过原因并以 77 退出。
+    find_program(TATUM_DEMO_NODE NAMES node nodejs)
+    if(TATUM_DEMO_NODE)
+        set(TATUM_DEMO_SMOKE_CMD
+            ${TATUM_DEMO_NODE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../website/scripts/demo-smoke.mjs)
+    else()
+        message(STATUS "未找到 Node：web_demo_smoke 注册为跳过")
+        set(TATUM_DEMO_SMOKE_CMD
+            ${Python3_EXECUTABLE} -c
+            "import sys; print('web_demo_smoke: node not found, skipping'); sys.exit(77)")
+    endif()
+    add_test(NAME web_demo_smoke COMMAND ${TATUM_DEMO_SMOKE_CMD})
+    set_tests_properties(web_demo_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
     # 8086 形式级对拍：tatum 与 NASM 3.02 在 bits 16 + cpu 8086 下逐用例
     # 比字节，按脚本内的期望标签判定（same/bytes/len/tatum_err/...）。
     # 「已知缺口」就是脚本里 EXPECT 表的那些项；缺口修掉后要同步改标签，

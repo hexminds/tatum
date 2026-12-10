@@ -2242,6 +2242,14 @@ tatum_case_descr(
     RESULTS "通过：退出码 0，全部见证两输出一致；失败：某见证的记号转储、退出码或诊断不一致（词法行为漂移或数据源未同步），stderr 指出具体见证与差异")
 
 tatum_case_descr(
+    NAME web_demo_smoke
+    GROUP "检查脚本"
+    PURPOSE "网页演示器无头冒烟（TC-304）：用本机 Chrome/Edge 的 CDP 打开 docs/web/index.html，读取页面自带的全部交互示例并逐一驱动步进按钮，断言 UI 记号流、诊断文本与步数同页内 TATUM_LEXER_DFA.simulate() 一致，同时校验状态图节点与边已渲染，每个示例留截图到 .screenshots/demo-smoke/（已被 .gitignore 忽略）。它是 lexer_dfa_diff 的界面层补充，不替代其 C/JS 逐字节判据"
+    CONDITIONS "website/scripts/demo-smoke.mjs，由 CTest 用找到的 Node 直接运行；需要 Node 22+（内建 WebSocket）与本机 Chrome/Edge，可用环境变量 TATUM_DEMO_BROWSER 指定浏览器；任一依赖缺失时脚本以 77 退出按跳过处理；Node 本身缺失时注册为 Python 打印原因并退出 77"
+    RESULTS "通过：退出码 0，全部示例的记号流、诊断与步数均与页内模拟器一致；失败：某示例的记号流、诊断、步数或结束状态不符（页面脚本或演示器数据漂移），或状态图未渲染，输出给出示例序号、源码与差异"
+)
+
+tatum_case_descr(
     NAME nasm_diff_8086
     GROUP "检查脚本"
     PURPOSE "8086 形式级对拍：对 286 条代表写法（SDM 的 8086 opcode 行 + 16 位寻址全组合 + 186 专有形式的门控反例），在 bits 16 + cpu 8086 下分别用 Tatum 与 NASM 3.02 汇编并逐字节比较，按脚本内的期望标签判定——same（必须逐字节相同）、bytes（同长不同字节的等价编码）、len（缺短编码形式，已知缺口）、tatum_err/nasm_err（单侧拒绝）、both_err（两侧都拒绝的门控反例）"

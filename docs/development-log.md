@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.392
+version: 0.394
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7481,4 +7481,48 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **验证**：完整 Debug 构建零告警；CTest 287/287；Release 待跑；
   `check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`
   全过；`insns.dat` 行数/形式数/助记符数不变。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T23:55:00+08:00 TC-304 网页演示器无头冒烟接入 CTest
+
+- **决策**：把已有的无头浏览器冒烟 `website/scripts/demo-smoke.mjs` 注册为
+  CTest 用例 `web_demo_smoke`，让演示器的 10 个交互示例进入常规回归；
+  依赖缺失按跳过处理，不算失败。L1，无 ADR。
+- **实现**：`findBrowser()` 找不到浏览器时返回 `null` 而不再抛异常；入口
+  先检查内建 `WebSocket`（Node 22+），与浏览器缺失一并打印原因并以 **77**
+  退出；断言失败仍以 **1** 退出。`tests/CMakeLists.txt` 在 Python 块内用
+  `find_program` 找 Node，找到则直接运行脚本并设 `SKIP_RETURN_CODE 77`、
+  `TIMEOUT 300`；未找到时仍注册同名用例，用 Python `-c` 打印原因并
+  `sys.exit(77)`，保持 `test-cases.cmake` 与注册集合双向一致。
+- **测试**：`node website/scripts/demo-smoke.mjs` 直跑 **10/10 PASS**
+  （本机 msedge.exe，截图落 `.screenshots/demo-smoke/`）；`ctest -R
+  web_demo_smoke` Passed；Debug/Release 全量各 **288/288**。
+- **同步**：`tests/test-cases.cmake` 新增条目并重生成 `docs/test-cases.md`
+  （289 条含 `fuzz_short`）；`testing.md` 0.37→0.38、status 2.206→2.207、
+  本文件 0.392→0.393；`docs/web/**` 零改动。
+- **验证**：`check_docs.py --selftest`、`gen_test_docs.py --check`、
+  `doc_version.py --check`、`check_context_budget.py` 全过；
+  `git diff --check` 无输出。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T23:59:00+08:00 TC-305 最低 CMake 版本升至 3.23
+
+- **决策**：ADR-0216（Accepted，2026-12-10 用户要求）。最低构建工具版本
+  由 CMake 3.16 升至 **3.23**；只提高下限，不引入 3.23 专属命令，构建
+  逻辑、编译选项、生成物与测试行为零变化。备选「保持 3.16」「跳到 4.x」
+  「只改配置不改文档」均被否决，理由见 ADR-0216 §4。
+- **实现**：`CMakeLists.txt` 的 `cmake_minimum_required` 改 3.23；同步
+  `04-tech-selection.md`、`09-operations.md`（Windows/Linux/macOS）、
+  `reference/sources.md` S-05、`onboarding/01-environment.md`、`README.md`
+  徽章与正文。顺带把三平台文档与 `04-tech-selection.md` 的 Node 行补上
+  `web_demo_smoke`（TC-304 引入的第二处 Node 依赖）。
+- **测试**：`cmake -S . -B build` 配置成功；完整 Debug CTest
+  **288/288**；全仓 `3.16` 只剩历史叙述（ADR-0216 背景、状态行、
+  任务卡与归档会话）中的引用。
+- **同步**：ADR-0216（新）、ADR README 1.143→1.144、tech-selection
+  0.4→0.5、operations 0.43→0.44、sources 0.14→0.15、onboarding
+  0.2→0.3、status 2.207→2.208、本文件 0.393→0.394。
+- **验证**：`check_docs.py --selftest`、`gen_test_docs.py --check`、
+  `doc_version.py --check`、`check_context_budget.py` 全过；
+  `git diff --check` 无输出。
 - **提交**：本轮改动尚未提交（未获授权）。

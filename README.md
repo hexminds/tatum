@@ -9,7 +9,7 @@
 ![Language: C](https://img.shields.io/badge/language-C-orange.svg)
 ![C Standard](https://img.shields.io/badge/C-C11-orange.svg)
 ![Language: Python](https://img.shields.io/badge/language-Python-blue.svg)
-![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.16-blue.svg)
+![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.23-blue.svg)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
 
 Tatum 是一个用 C11 实现的 x86 汇编工具链：单个可执行文件完成宏预处理、汇编、
@@ -50,7 +50,7 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：单个可执行文件完�
 
 ## 快速开始
 
-环境要求：C 编译器（MSVC 2019+ / GCC 9+ / Clang 10+）、CMake ≥ 3.16、
+环境要求：C 编译器（MSVC 2019+ / GCC 9+ / Clang 10+）、CMake ≥ 3.23、
 Python 3.9+（仅生成器与检查脚本，只用标准库）。
 
 ```sh

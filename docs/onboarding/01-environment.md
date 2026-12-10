@@ -1,10 +1,10 @@
 ---
 title: 环境与首次构建
 doc_id: ONBOARDING-ENV
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-10
 source_of_truth: false
 ---
 
@@ -18,11 +18,11 @@ source_of_truth: false
 | --- | --- | --- | --- |
 | Git | 任意近版 | 克隆、提交、钩子 | 必需 |
 | C 编译器 | MSVC 2019+ / GCC 9+ / Clang 10+ | 编译 C11 | 必需 |
-| CMake | ≥ 3.16 | 构建 | 必需 |
+| CMake | ≥ 3.23 | 构建 | 必需 |
 | Python | 3.9+ | 生成器与检查脚本，只用标准库 | 必需 |
 | NASM | 3.02 左右 | `tests/compare_nasm/`、语料对拍 | 可选；缺失时相关用例 SKIP 77 |
 | iced-x86 | Python 包 | 反汇编核对 | 可选；缺失时相关用例 SKIP 77 |
-| Node.js | 20+ | 文档中心、词法差分 | 可选 |
+| Node.js | 22+ | 文档中心、词法差分、演示器无头冒烟 | 可选 |
 
 不要安装 `04-tech-selection.md` §5 的「暂不引入」依赖；不要为了跑通而关闭警告或改编译器选项。
 

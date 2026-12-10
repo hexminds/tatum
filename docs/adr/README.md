@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.143
+version: 1.144
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -264,6 +264,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0213](0213-opt-levels.md) | NASM `-O0`/`-O1` 的三档编码择优（TC-301，**2026-12-10 用户要求起草**）：接受 `-O0`/`-O1`；档 0 不缩符号扩展 imm8、`mov r64` 只走 `movabs`、`jmp` 恒近但 `jcc` 可短；档 1 缩 imm8 但 `jmp`/`jcc` 全近；档 2（默认/`-O2`+）现状不变；新增 `O2` 数据旗标与「`jmp` 恒近」分支，复用既有松弛；更正 ADR-0091 §2.2 的 `mov rax,1` 行 | Accepted | `include/tatum/tatum.h` / `src/cli*.c` / `src/lang_asm*.c` / `tools/` / `tests/` / `docs/` |
 | [ADR-0214](0214-push-imm-operand-size.md) | `push imm` 的显式操作数尺寸（TC-302，**2026-12-10 用户确认开工**）：NASM 方言的 `word/dword/qword` 声明对 `push` 是操作数尺寸而非立即数字段宽度；新增 `STK` 数据旗标，补齐 `bits 16` 的 `push dword` 与 `bits 32/64` 的 `push word` 的 `0x66`；长模式 `push dword` 报 `AS281`、16/32 位 `push qword` 报 `AS185`；反汇编/往返不在本批（ADR-0181 D6 留白）；NASM 的 `dword`-in-64 矛盾登记 BUG-055 | Accepted | `tools/insns.dat` / `tools/gen_insn_tables.py` / `src/lang_asm_encode.c` / `src/diag_codes.def` / `tests/` / `docs/` |
 | [ADR-0215](0215-push-imm-size-syntax-roundtrip.md) | `push imm` 的操作数尺寸表达与反汇编往返（TC-303，**2026-12-10 用户确认开工**）：默认方言的裸宽度前缀对 `push imm` 同样是操作数尺寸，放行条件由 `STK` 形式表判定（其他助记符仍 `AS055`）；`strict word/qword` 在 `iz` 上放开、保持字段宽度语义，`strict dword` 在 64 位仍合法；反汇编对带 `0x66` 的 `6A/68` 输出尺寸词并叠加必要的 `strict`，`66 6A/68` 往返闭合；关闭 ADR-0214 D5 / ADR-0181 D6 的缺口 | Accepted | `src/lang_asm_parse.c` / `src/lang_asm_internal.h` / `src/lang_asm_encode.c` / `src/lang_disasm_render.c` / `tests/` / `docs/` |
+| [ADR-0216](0216-cmake-minimum-3.23.md) | 最低 CMake 版本升至 3.23（TC-305，**2026-12-10 用户要求**）：`cmake_minimum_required` 由 3.16 改为 3.23，六处对外文档同步；不引入 3.23 专属命令，构建逻辑与产物零变化 | Accepted | `CMakeLists.txt` / `README.md` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

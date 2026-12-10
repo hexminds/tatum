@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.43
+version: 0.44
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
@@ -27,17 +27,17 @@ source_of_truth: true
 | --- | --- |
 | 操作系统 | Windows 10+ |
 | C 编译器 | MSVC 2019+（验证用 Visual Studio 18 2026） |
-| CMake | ≥ 3.16（VS 安装器组件或独立安装包） |
+| CMake | ≥ 3.23（VS 安装器组件或独立安装包） |
 | Python | 3.9+（python.org 安装或 `py` launcher）；生成器与检查脚本仅标准库 |
 | iced-x86 | 仅 `iced_check_8086` 需要，1.22.0（§1.5） |
 | NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
-| Node.js | 可选，仅 `lexer_dfa_diff`；缺失时该用例 SKIP 77 |
+| Node.js | 可选，`lexer_dfa_diff` 与 `web_demo_smoke` 需要；缺失时相关用例 SKIP 77 |
 
 **配置步骤**
 
 1. **编译器与 CMake**：安装 Visual Studio 2019+（验证用 VS 18 2026）
    并勾选「Desktop development with C++」；CMake 可用 VS 安装器自带组件，
-   或独立安装包，确认 `cmake --version` ≥ 3.16。
+   或独立安装包，确认 `cmake --version` ≥ 3.23。
 2. **Python**：安装 python.org 的 3.9+，勾选「Add Python to PATH」；也可
    只用 `py` launcher（`py -3 --version`）。CMake 在**配置时**探测解释器，
    需要指定时用 `-DPython3_EXECUTABLE=<python.exe 绝对路径>`（见 §1.5）。
@@ -68,16 +68,16 @@ source_of_truth: true
 | --- | --- |
 | 操作系统 | Linux（验证用 Ubuntu 26.04.1） |
 | C 编译器 | GCC 9+（验证用 GCC 15.2.0）或 Clang 10+ |
-| CMake | ≥ 3.16（发行版包管理器） |
+| CMake | ≥ 3.23（发行版包管理器） |
 | Python | 3.9+（验证用 3.14.4）；生成器与检查脚本仅标准库，CTest 解释器由 CMakeCache 锁定（§1.5） |
 | iced-x86 | 仅 `iced_check_8086` 需要，1.22.0；PEP 668 环境需放行（§1.5） |
 | NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
-| Node.js | 可选，仅 `lexer_dfa_diff`；缺失时该用例 SKIP 77 |
+| Node.js | 可选，`lexer_dfa_diff` 与 `web_demo_smoke` 需要；缺失时相关用例 SKIP 77 |
 
 **配置步骤**
 
 1. **编译器与 CMake**：GCC 9+（验证用 GCC 15.2.0）或 Clang 10+，CMake
-   ≥ 3.16，均走发行版包管理器。GCC 14+ 把 `-Wimplicit-function-declaration`
+   ≥ 3.23，均走发行版包管理器。GCC 14+ 把 `-Wimplicit-function-declaration`
    等升级为 error，本项目已适配（见 §3 的严格 C11 条目）。
 2. **Python**：用系统 3.9+（验证用 3.14.4）。脚本仅用标准库，唯一例外是
    `iced_check_8086` 需要 iced-x86（§1.5）。CTest 的解释器由 CMakeCache
@@ -108,11 +108,11 @@ source_of_truth: true
 | --- | --- |
 | 操作系统 | macOS |
 | C 编译器 | Clang 10+（Xcode Command Line Tools） |
-| CMake | ≥ 3.16（Homebrew 或官网包） |
+| CMake | ≥ 3.23（Homebrew 或官网包） |
 | Python | 3.9+（Homebrew 或 python.org）；生成器与检查脚本仅标准库 |
 | iced-x86 | 仅 `iced_check_8086` 需要，1.22.0；Homebrew Python 受 PEP 668 保护（§1.5） |
 | NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
-| Node.js | 可选，仅 `lexer_dfa_diff`；缺失时该用例 SKIP 77 |
+| Node.js | 可选，`lexer_dfa_diff` 与 `web_demo_smoke` 需要；缺失时相关用例 SKIP 77 |
 
 **配置步骤**
 

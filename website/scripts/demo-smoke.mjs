@@ -9,6 +9,10 @@
  * 用法：
  *   npm --prefix website run demo:smoke
  *   TATUM_DEMO_BROWSER=/path/to/chrome npm --prefix website run demo:smoke
+ *
+ * 退出码：全部示例通过为 0；断言失败为 1；依赖缺失（Node < 22 没有内建
+ * WebSocket，或找不到 Chrome/Edge）为 77，供 CTest 按 SKIP_RETURN_CODE
+ * 跳过而不是判失败。
  */
 import fs from 'node:fs'
 import os from 'node:os'
@@ -45,7 +49,7 @@ function findBrowser() {
     const probe = spawnSync(c.value, ['--version'], { stdio: 'ignore' })
     if (probe.status === 0) return c.value
   }
-  throw new Error('未找到 Chrome/Edge；请用 TATUM_DEMO_BROWSER 指定浏览器路径')
+  return null
 }
 
 class CDP {
@@ -135,7 +139,17 @@ async function screenshot(cdp, name) {
   return file
 }
 
+if (typeof WebSocket !== 'function') {
+  console.log('演示器冒烟跳过：当前 Node 没有内建 WebSocket（需要 Node 22+）')
+  process.exit(77)
+}
+
 const browserPath = findBrowser()
+if (!browserPath) {
+  console.log('演示器冒烟跳过：未找到 Chrome/Edge；可用 TATUM_DEMO_BROWSER 指定路径')
+  process.exit(77)
+}
+
 const profileDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'tatum-demo-smoke-'))
 const args = [
   '--headless=new',

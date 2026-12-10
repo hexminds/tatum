@@ -1,10 +1,10 @@
 ---
 title: 技术选型
 doc_id: TECH
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
@@ -17,7 +17,7 @@ source_of_truth: true
 | 项 | 选型 | 理由 | 备选与否决原因 |
 | --- | --- | --- | --- |
 | 实现语言 | **C11**（`CMAKE_C_STANDARD 11`，`REQUIRED ON`） | 目标场景是字节级编码与内存布局控制；C11 足够（`_Static_assert`、匿名结构），且三大平台编译器均完整支持 | C++：模板与异常对汇编器无收益，却引入 ABI 与编译期复杂度；Rust：生态与工具链在本项目规模下是负担，且与既有代码不兼容 |
-| 构建系统 | **CMake ≥ 3.16** | 单一配置覆盖 MSVC / GCC / Clang（[`09-operations.md`](09-operations.md) §2、[`05-high-level-design.md`](05-high-level-design.md) §7） | 手写 Makefile：Windows 上无法统一；Meson/Ninja：多一层依赖，收益不明显 |
+| 构建系统 | **CMake ≥ 3.23**（ADR-0216） | 单一配置覆盖 MSVC / GCC / Clang（[`09-operations.md`](09-operations.md) §2、[`05-high-level-design.md`](05-high-level-design.md) §7） | 手写 Makefile：Windows 上无法统一；Meson/Ninja：多一层依赖，收益不明显 |
 | 警告级别 | MSVC `/W4 /utf-8`；GCC/Clang `-Wall -Wextra -Wpedantic` | 告警归零是 [`process/definition-of-done.md`](process/definition-of-done.md) §2 的完成条件 | 更低级别：会掩盖初始化与符号转换问题 |
 
 ## 2. 工具脚本
@@ -26,7 +26,7 @@ source_of_truth: true
 | --- | --- | --- |
 | 生成器与检查脚本 | **Python 3 标准库**（无第三方包） | 生成/校验只需文本处理与正则；零安装成本，Windows 上无需额外工具链 |
 | 词法 DFA 文档化 | `tools/gen_lexer_dfa.py` 产出 JS + SVG + 文档 AUTOGEN 区 | 让规范与实现共用一份 DFA 数据，避免图与代码漂移 |
-| 差分测试的 JS 侧 | **Node.js（可选）** | 仅用于 C/JS 词法差分；缺失时 SKIP 77，不作为失败（[`00-index.md`](00-index.md) §1.4） |
+| 差分测试与演示器的 JS 侧 | **Node.js（可选）** | 用于 C/JS 词法差分与网页演示器无头冒烟（`lexer_dfa_diff`、`web_demo_smoke`）；缺失或版本不足时 SKIP 77，不作为失败（[`00-index.md`](00-index.md) §1.4） |
 
 脚本不得引入 `pip install` 依赖——INV-05 要求克隆即可运行。
 
