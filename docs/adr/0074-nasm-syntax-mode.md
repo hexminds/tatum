@@ -1,7 +1,7 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.27
+version: 0.28
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -224,7 +224,7 @@ Tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | `equ` 常量表 | `asm_equ_find` | 值不产生重定位 |
 | `section .n align=` | 属性解析 | 对象格式对齐正确 |
 | 裸内存默认 byte / 模式默认宽度 | 形式选择 | `mov [eax],1`=`C6 00 01` |
-| 立即数宽度声明（`decl_w`） | `insn_imm_selectable` | `add eax,dword 1`=`83 C0 01` |
+| 立即数宽度声明（`decl_w`） | `insn_imm_selectable` | `add eax,dword 1`=`83 C0 01`；`push imm` 例外，声明是操作数尺寸（ADR-0214：`push word 1`=`66 6A 01`） |
 | `short`/`near`（`br_dist`） | `emit_branch_form` | `jz near`=`0F 84` |
 | 括号分组与乘法分配 | `strip_outer_parens` / `nasm_distribute_mem` | `[esi+(eax-1)*1]`=`8A 54 06 FF` |
 | NOTBASE 的 base/index 互换 | `parse_mem_flat` 循环末尾 | `[eax*1+esi]`=`8A 14 06` |

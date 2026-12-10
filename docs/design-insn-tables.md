@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.128
+version: 0.129
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -2232,3 +2232,25 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
   1 `diff`、8 `gap`）；Python 443→**445**；普查 `--only-missing`
   492→**473**（383 same / 83 reject / 1 diff / 6 no_accept）。
   Release/Debug 全量 CTest 各 287/287。
+
+## 2026-12-10：`push imm` 的显式操作数尺寸（TC-302 / ADR-0214）
+
+- 背景：`iz` 的宽度只取模式默认，NASM 方言的 `word`/`dword`/`qword`
+  被当成字段宽度过滤，导致 `bits 16` 的 `push dword`、`bits 32/64` 的
+  `push word` 漏 `0x66`，`push word 0x1234` 误报 `AS105`；`push qword`
+  （16/32 位）与 `push dword`（64 位）被静默接受。
+- 数据：两条 `push imm` 行加 `STK`（`GPR.R2OK.STK.NONE`），形式数与助记符数
+  不变（1870 / 4240）；生成器 `ENC_GPR_RE` 与旗标白名单认 `STK`，
+  `InsnForm` 增加 `stk` 字段（仅在为真时写入初始化器）。
+- 语义：`STK` 表示立即数的宽度声明是**操作数尺寸**——word→2、dword→4、
+  qword→8（字段仍 imm32、无 REX.W）、byte→只走 `6A`。发射端按声明设
+  `width`，`iz` 的字段宽与 `ibs` 的值域目标宽度随之下调；未写声明时保持
+  既有的模式默认（ADR-0025 D3）。
+- 模式边界：qword 在 16/32 位报 `AS185`；长模式没有 32 位栈操作数，
+  `push dword` 报新增的 `AS281`。不复制 NASM 按值域摇摆的行为（BUG-055）。
+- 留白：反汇编仍不渲染 `push imm` 的操作数尺寸（tatum 语法没有对应写法），
+  往返缺口继续由 ADR-0181 D6 承载。
+- 验证：`test_lang_asm` **14615** 项通过；矩阵新增 `tc302-*` 25 条
+  （22 条 NASM 通过、19 `same`、3 `gap`、3 `nasm_err`）；
+  `check_insn_tables.py`、`gen_diag_codes.py --check` 通过；
+  Debug/Release 全量 CTest 各 287/287。

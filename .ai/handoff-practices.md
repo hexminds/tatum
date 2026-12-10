@@ -97,6 +97,13 @@
   `imm8_ext_fits(v, imm_target_width(...))`；`iz` 的 `sgn` 必须 false。
   `mem_w` 是操作数宽度，远指针用 `-2` + `F_MEM_MODE`；`N66` 表示任何宽度
   都不发 `66`（8C/8E 例外见 ADR-0018）；`N64` 旗标 ≠ `FIXED.n64`。
+- `decl_w` 不是一律「立即数字段宽度」：GPR 的 `STK` 形式（`push imm`）里它
+  是**操作数尺寸**（word→2、dword→4、qword→8，字段仍 imm32、无 REX.W，
+  byte 只走 6A）；`strict` 仍是字段宽度。两者别混。出处：ADR-0214 D1/D3、
+  `docs/design-insn-tables.md` 2026-12-10 节。
+- `check_insn_tables.py` 会断言生成初始化器的固定前缀
+  （`.no66 = %d, .op16 = …`）；新增旗标字段要像 `r2ok`/`opt2` 一样放进尾部
+  条件初始化器，插在固定前缀中间会让门禁误报「生成器未更新」。
 - 前缀与模式：`0x66` 唯一判据 `want_size_prefix()`；`0x67` 与段前缀在语句级
   发射，改发射点要连带改 `body_shift` / `resolve_rip_fixes`；地址尺寸由操作数
   决定，别照抄 `want_size_prefix`，否则 `mov rax,[rbx]` 多发 `0x67`。
@@ -238,6 +245,10 @@
   `insn_imm_selectable()` 的档位判据，别在 C 里按助记符特判；`-O0` 的
   `jcc` 比 `-O1` 短是 NASM 的已知非单调，不要当 bug「修」。出处：ADR-0213
   §2/§3、`design-insn-tables.md`「优化模型」。
+- 外部汇编器的接受/拒绝要按**值域**采样。`bits 64` 的 `push dword 5` 在
+  NASM 3.02 报错，但 `push dword 0x7fffffff` / `push dword sym` 接受
+  （NASM 把操作数尺寸检查挂在短形式之后）。只测一个值会把缺陷误读成规则；
+  判责先补短/长两值，再看 SDM。出处：BUG-055、ADR-0214 §2.3/D4。
 
 ## 9. 本文件维护
 

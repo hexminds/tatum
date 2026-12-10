@@ -1,10 +1,10 @@
 ---
 title: APX 批次八：传统 `push`/`pop` 的 REX2 扩面
 adr_id: ADR-0181
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-10
 source_of_truth: false
 ---
 
@@ -110,6 +110,8 @@ class 0 的传统桶，并已有「通用 REX2 只放行 `f->r2ok`」的门禁
 `push`/`pop` 的立即数形式（含既有 `push word 1` 的 `0x66` 缺口）、
 段寄存器行、EGPR 内存基址/变址（`AS264`）、32 位模式下的 REX2
 （硬件不存在）、`{rex2}` 与 `{vex}` 的组合。以上均另开 ADR/TC。
+2026-12-10 补：`push imm` 的 `0x66` 缺口已由 TC-302 / ADR-0214
+关闭**汇编侧**；反汇编仍不渲染 `push imm` 的操作数尺寸，往返缺口保留。
 
 ## 4. 备选方案与否决理由
 
@@ -144,7 +146,8 @@ class 0 的传统桶，并已有「通用 REX2 只放行 `f->r2ok`」的门禁
 
 - SDM / NASM 后续版本改变传统 `push`/`pop` 的 REX2 编码（届时改 D1/D2）。
 - `push`/`pop` 立即数形式或 `push word 1` 的 `0x66` 缺口被单独修复
-  （届时从 D6 移出并更新矩阵标签）。
+  （届时从 D6 移出并更新矩阵标签）。**2026-12-10：汇编侧已由
+  TC-302 / ADR-0214 关闭；反汇编渲染仍留白。**
 - EGPR 内存基址（`AS264`）放开时，`push [r16]` 类字节的判据需要重定。
 
 ## 7. 依据

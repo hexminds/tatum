@@ -1,10 +1,10 @@
 ---
 title: NASM 外部工具缺陷台账
 doc_id: NASM-BUGS
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
@@ -505,3 +505,35 @@ source_of_truth: true
   正确拒收，再用 SDM 的 `64/32 bit Mode Support` 与 XED 的 `mode64`
   双重裁决，别把外部工具的数据表漏标当成补码依据。复审来由见
   ADR-0204 §复审触发条件；本轮未触发改判。
+
+## BUG-055 NASM 3.02 在 64 位对 `push dword` 按值域自相矛盾
+
+- **日期**：2026-12-10
+- **类别**：环境 / 外部工具（S-02 NASM 3.02）——**不是本仓代码缺陷**。
+  由 ADR-0214 的取证引出（`push imm` 显式操作数尺寸）。
+- **现象**（`nasm -f bin`，均为 `bits 64`）：
+  1. `push dword 5` → rc=1，`error: instruction not valid with 32-bit
+     operand size`；`push dword 0` / `-5` 同样报错。
+  2. `push dword 0x7fffffff` → rc=0，编出 `68 FF FF FF 7F`
+     （实际是 qword 栈操作数 + imm32，与「32 位操作数尺寸非法」的
+     结论相反）；`push dword sym`（标签）同样接受。
+  3. `push dword 0x80000000` → rc=0，`68 00 00 00 80`，另附
+     `warning: signed dword exceeds bounds`。
+- **根因**：NASM 在 `bits 64` 下把 `dword` 声明映射到「尝试 32 位
+  操作数尺寸」；当值可由 imm8 符号扩展还原时它先选中 `6A` 短形式，
+  随后在短形式上检查操作数尺寸并报错；值需要 imm32 时它改走 `68`，
+  这条路径跳过了操作数尺寸检查，于是同一声明按值域在「报错 / 接受」
+  之间摇摆。SDM 的 `PUSH` 页只给 16/64 位长模式操作数，没有 32 位
+  栈操作数，所以两条路径不可能都成立。
+- **修复**：NASM 上游应统一在长模式拒绝 `push dword`（本仓不改 NASM）。
+  本仓不模仿摇摆行为：`bits 64` 的 `push dword` 一律报 `AS281`
+  （ADR-0214 D4），矩阵里 `tc302-b64-push-dword-long` 登记 `gap:`。
+- **验证**：
+  - S-01：`PUSH` 指令页 `Operand Size` 段，长模式只有 16/64；
+  - S-02：上列三组实测（`temp/pushprobe/probe5.py`，可重跑）；
+  - 本仓：`push dword 5` / `push dword 0x7fffffff` / `push dword sym`
+    全部 `AS281`，短值与长值口径一致。
+- **教训**：外部汇编器的「拒绝/接受」结论也要按**值域**采样；只在
+  一个值上验证会把「检查挂在短形式之后」的缺陷误读成规则。对拍脚本
+  遇到同一写法两侧结论不同时，先补短/长两个值再判责。
+

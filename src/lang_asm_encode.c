@@ -485,6 +485,33 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
             break;
         }
     }
+    if (width == 0 && f->stk && imm_idx >= 0 &&
+        ol->ops[imm_idx].kind == OP_IMM && ol->ops[imm_idx].decl_w) {
+        /* STK（ADR-0214）：push 的立即数宽度声明是**操作数尺寸**。
+         * word→2、dword→4；qword→8，但 68 的字段上限是 imm32，内部按 4
+         * 记，避免 build_rex 发 REX.W；byte 只走 6A。qword 只在长模式可
+         * 编码；长模式没有 32 位栈操作数，dword 报 AS281（NASM 在 64 位
+         * 对 dword 按值域自相矛盾，见 BUG-055，不复制）。 */
+        int dw = ol->ops[imm_idx].decl_w;
+        if (dw == 8) {
+            if (a->bits != 64) {
+                diag_error_c_at("AS185", a->file, line, col,
+                                "64-bit operand is not available in "
+                                "%d-bit mode",
+                                a->bits);
+                return false;
+            }
+            width = 4;
+        } else if (dw == 4 && a->bits == 64) {
+            diag_error_c_at("AS281", a->file, line, col,
+                            "instruction '%s' does not support a 32-bit "
+                            "operand size in 64-bit mode",
+                            d->mn);
+            return false;
+        } else {
+            width = dw;
+        }
+    }
     if (width == 0 && f->d64) {
         width = 8;
     }
@@ -2098,6 +2125,15 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
          * 范围）。 */
         w = gw == 2 ? 2 : 4;
     }
+    if (f->stk && f->kind == 4 && imm == IMM_IZ && iop->decl_w) {
+        /* STK（ADR-0214 D1）：push 的宽度声明是操作数尺寸。word 用 2 字节
+         * 字段，dword/qword 用 4 字节（68 只有 imm32，qword 按 32 位符号
+         * 扩展写入）；byte 没有 68 字段。 */
+        if (iop->decl_w == 1) {
+            return IMM_SEL_BLOCKED;
+        }
+        w = iop->decl_w == 2 ? 2 : 4;
+    }
     if (iop->strict) {
         return w == iop->width ? IMM_SEL_OK : IMM_SEL_BLOCKED;
     }
@@ -2109,7 +2145,7 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
      *                         invalid operand sizes）
      * 声明为 byte 时只认 1 字节字段；更宽的声明接受「精确宽度」或「imm8
      * 符号扩展」两种字段，后者的值域由下面的 ibs/id 逻辑判。 */
-    if (iop->decl_w) {
+    if (iop->decl_w && !(f->stk && imm == IMM_IZ)) {
         int dw = w < 0 ? 8 : w; /* io（8 字节立即数）在 imm_code_width 里是 -1 */
         if (iop->decl_w == 1 ? dw != 1 : (dw != 1 && dw != iop->decl_w)) {
             return IMM_SEL_BLOCKED;
@@ -2152,9 +2188,16 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
             }
         }
         int64_t v;
+        int fit_w = imm_target_width(a, gw);
+        if (f->stk && f->kind == 4 && iop->decl_w) {
+            /* STK：6A 的短形式按**操作数尺寸**判符号扩展，qword 的字段
+             * 上限仍是 imm32，所以 4/8 都按 4 判（ADR-0214 D3）。 */
+            int dw = iop->decl_w;
+            fit_w = dw == 1 ? 1 : (dw == 2 ? 2 : 4);
+        }
         if (expr_has_symbol(a, iop->imm) ||
             !eval_maybe_symbol(a, iop->imm, &v, REF_ACC_ADDR) ||
-            !imm8_ext_fits(v, imm_target_width(a, gw))) {
+            !imm8_ext_fits(v, fit_w)) {
             return IMM_SEL_BLOCKED;
         }
     }

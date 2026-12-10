@@ -2563,6 +2563,32 @@ CASES = [
     # ---- TC-300 / ADR-0212：NASM [map] 映射（stdout，矩阵只比字节） ----
     ('bracket-map', '[map]\ndb 1\n'),
     ('bracket-map-all', '[map all]\ndb 1\n'),
+    # ---- TC-302 / ADR-0214：push 立即数的显式操作数尺寸 ----
+    ('tc302-b16-push-dword-1', 'bits 16\npush dword 1\n'),
+    ('tc302-b16-push-dword-neg1', 'bits 16\npush dword -1\n'),
+    ('tc302-b16-push-dword-ffffffff', 'bits 16\npush dword 0xFFFFFFFF\n'),
+    ('tc302-b16-push-dword-12345678', 'bits 16\npush dword 0x12345678\n'),
+    ('tc302-b16-push-dword-80000000', 'bits 16\npush dword 0x80000000\n'),
+    ('tc302-b16-push-word-1234', 'bits 16\npush word 0x1234\n'),
+    ('tc302-b16-push-word-8000', 'bits 16\npush word 0x8000\n'),
+    ('tc302-b16-push-qword', 'bits 16\npush qword 1\n'),
+    ('tc302-b32-push-word-1', 'bits 32\npush word 1\n'),
+    ('tc302-b32-push-word-neg1', 'bits 32\npush word -1\n'),
+    ('tc302-b32-push-word-1234', 'bits 32\npush word 0x1234\n'),
+    ('tc302-b32-push-word-ffff', 'bits 32\npush word 0xFFFF\n'),
+    ('tc302-b32-push-word-8000', 'bits 32\npush word 0x8000\n'),
+    ('tc302-b32-push-word-trunc', 'bits 32\npush word 0x12345678\n'),
+    ('tc302-b32-push-qword', 'bits 32\npush qword 1\n'),
+    ('tc302-b64-push-word-1', 'bits 64\npush word 1\n'),
+    ('tc302-b64-push-word-1234', 'bits 64\npush word 0x1234\n'),
+    ('tc302-b64-push-qword-1', 'bits 64\npush qword 1\n'),
+    ('tc302-b64-push-qword-1234', 'bits 64\npush qword 0x1234\n'),
+    ('tc302-b64-push-qword-ffffffff', 'bits 64\npush qword 0xFFFFFFFF\n'),
+    ('tc302-b64-push-qword-ffff', 'bits 64\npush qword 0xFFFF\n'),
+    ('tc302-b64-push-dword-short', 'bits 64\npush dword 5\n'),
+    ('tc302-b64-push-dword-long', 'bits 64\npush dword 0x7fffffff\n'),
+    ('tc302-b32-push-byte-8f', 'bits 32\npush byte 0x8F\n'),
+    ('tc302-b32-push-byte-trunc', 'bits 32\npush byte 0x1234\n'),
 ]
 
 # TC-301 / ADR-0213：-O0/-O1 三档对拍。nasm 与 tatum 加同一个档位，判 same。
@@ -2849,6 +2875,17 @@ EXPECT = {
         'diff:BUG-052（NASM 溢出写 exp=0x7FFF + 非规范尾数；本仓按 IEEE 写 Inf）',
     'tc281-do-overflow-nasm-garbage':
         'diff:BUG-052（NASM 溢出写 exp=0x7FFF + 非规范尾数；本仓按 IEEE 写 Inf）',
+    # TC-302 / ADR-0214：显式操作数尺寸。NASM 截断的写法本仓仍按严格
+    # 值域拒收；NASM 在 64 位对 push dword 的按值域自相矛盾行为登记 BUG-055。
+    'tc302-b16-push-qword': 'nasm_err',
+    'tc302-b32-push-qword': 'nasm_err',
+    'tc302-b32-push-word-trunc':
+        'gap:ADR-0214 D3（NASM 截断为 66 68 78 56；本仓严格越界）',
+    'tc302-b64-push-dword-short': 'nasm_err',
+    'tc302-b64-push-dword-long':
+        'gap:BUG-055（NASM 3.02 在 64 位按值域自相矛盾地接受 push dword）',
+    'tc302-b32-push-byte-trunc':
+        'gap:ADR-0214 D3（NASM 截断为 6A 34；本仓严格越界）',
 }
 
 

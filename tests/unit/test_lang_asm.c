@@ -1669,6 +1669,129 @@ static void run_tests(void) {
     asm_fail("push eax\n");
     asm_fail("pop eax\n");
     asm_fail("pop 1\n");
+    /* TC-302（ADR-0214）：NASM 方言 push 立即数的显式操作数尺寸。
+     * 期望字节来自 NASM 3.02 `-f bin` 实测。 */
+    {
+        LangAsmOptions nopt;
+        memset(&nopt, 0, sizeof nopt);
+        nopt.nasm = 1;
+
+        /* bits 16：dword 要发 0x66；word 不再误报 AS105。 */
+        {
+            const unsigned char w[] = {0x66, 0x6A, 0x01};
+            asm_ok_opt("bits 16\npush dword 1\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x66, 0x6A, 0xFF};
+            asm_ok_opt("bits 16\npush dword -1\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x66, 0x6A, 0xFF};
+            asm_ok_opt("bits 16\npush dword 0xFFFFFFFF\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x66, 0x68, 0x78, 0x56, 0x34, 0x12};
+            asm_ok_opt("bits 16\npush dword 0x12345678\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x68, 0x34, 0x12};
+            asm_ok_opt("bits 16\npush word 0x1234\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x68, 0x00, 0x80};
+            asm_ok_opt("bits 16\npush word 0x8000\n", &nopt, w, sizeof w);
+        }
+        {
+            /* 符号立即数两趟宽度一致：6 字节的 push 后符号 = 6。 */
+            const unsigned char w[] = {0x66, 0x68, 0x06, 0x00,
+                                       0x00, 0x00, 0x78, 0x56, 0x34, 0x12};
+            asm_ok_opt("bits 16\npush dword sym\nsym: dd 0x12345678\n",
+                       &nopt, w, sizeof w);
+        }
+        asm_fail_msg_opt("bits 16\npush qword 1\n", &nopt,
+                         "64-bit operand is not available");
+
+        /* bits 32：word 要发 0x66。 */
+        {
+            const unsigned char w[] = {0x66, 0x6A, 0x01};
+            asm_ok_opt("bits 32\npush word 1\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x66, 0x6A, 0xFF};
+            asm_ok_opt("bits 32\npush word -1\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x66, 0x68, 0x34, 0x12};
+            asm_ok_opt("bits 32\npush word 0x1234\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x66, 0x6A, 0xFF};
+            asm_ok_opt("bits 32\npush word 0xFFFF\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x66, 0x68, 0x00, 0x80};
+            asm_ok_opt("bits 32\npush word 0x8000\n", &nopt, w, sizeof w);
+        }
+        /* 字段放不下：沿用严格口径，不学 NASM 截断。 */
+        asm_fail_msg_opt("bits 32\npush word 0x12345678\n", &nopt,
+                         "out of range");
+        asm_fail_msg_opt("bits 32\npush qword 1\n", &nopt,
+                         "64-bit operand is not available");
+
+        /* bits 64：word 要发 0x66；qword 是默认 64 位，无前缀。 */
+        {
+            const unsigned char w[] = {0x66, 0x6A, 0x01};
+            asm_ok_opt("bits 64\npush word 1\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x66, 0x68, 0x34, 0x12};
+            asm_ok_opt("bits 64\npush word 0x1234\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x6A, 0x01};
+            asm_ok_opt("bits 64\npush qword 1\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x68, 0x34, 0x12, 0x00, 0x00};
+            asm_ok_opt("bits 64\npush qword 0x1234\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x6A, 0xFF};
+            asm_ok_opt("bits 64\npush qword 0xFFFFFFFF\n", &nopt, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x68, 0xFF, 0xFF, 0x00, 0x00};
+            asm_ok_opt("bits 64\npush qword 0xFFFF\n", &nopt, w, sizeof w);
+        }
+        /* 长模式没有 32 位栈操作数（ADR-0214 D4）。 */
+        asm_fail_msg_opt("bits 64\npush dword 5\n", &nopt,
+                         "32-bit operand size");
+        asm_fail_msg_opt("bits 64\npush dword 0x7fffffff\n", &nopt,
+                         "32-bit operand size");
+
+        /* byte 只走 6A；0x8F 作为 imm8 可符号扩展还原，与 NASM 一致。 */
+        {
+            const unsigned char w[] = {0x6A, 0x8F};
+            asm_ok_opt("bits 32\npush byte 0x8F\n", &nopt, w, sizeof w);
+        }
+        asm_fail("bits 32\npush byte 0x1234\n"); /* 不学 NASM 的静默截断 */
+    }
+    {
+        /* 档位（ADR-0213）与显式尺寸叠加：-O0 不选 6A，-O1 才选。 */
+        LangAsmOptions nopt;
+        memset(&nopt, 0, sizeof nopt);
+        nopt.nasm = 1;
+        nopt.opt_level = TATUM_OPT_NONE;
+        {
+            const unsigned char w[] = {0x66, 0x68, 0x01, 0x00};
+            asm_ok_opt("bits 32\npush word 1\n", &nopt, w, sizeof w);
+        }
+        nopt.opt_level = TATUM_OPT_IMM;
+        {
+            const unsigned char w[] = {0x66, 0x6A, 0x01};
+            asm_ok_opt("bits 32\npush word 1\n", &nopt, w, sizeof w);
+        }
+    }
     /* ret/int 的立即数域 */
     {
         const unsigned char w[] = {0xC2, 0xFF, 0xFF};

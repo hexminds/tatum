@@ -534,6 +534,7 @@ DIAG_CODE(AS277, error, 方括号伪指令非法（']' 后有残留、空括号�
 DIAG_CODE(AS278, error, absolute 空间声明非法（缺少或非常量基址、嵌套在 struc 内）)
 DIAG_CODE(AS279, error, absolute 空间内不能发射数据或指令)
 DIAG_CODE(AS280, error, [list] 参数非法（须以 '+' 或 '-' 开头）)
+DIAG_CODE(AS281, error, 64 位模式下不支持 32 位操作数尺寸（栈操作数只能 16/64）)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

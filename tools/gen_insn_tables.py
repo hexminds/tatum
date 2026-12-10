@@ -617,7 +617,7 @@ ENC_REX2_IMM_RE = re.compile(r"^REX2\.([0-9A-Fa-f]{2})\+io$")
 # O2 表示该形式只在全择优档（-O2+）参与选择（ADR-0213）：-O0/-O1 下
 # insn_imm_selectable 直接挡掉，使 `mov r64, imm` 回落到 movabs。
 ENC_GPR_RE = re.compile(
-    r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B32\.|B64\.|N64\.|R2OK\.|O2\.)*)"
+    r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B32\.|B64\.|N64\.|R2OK\.|O2\.|STK\.)*)"
     r"(NONE|0F38|0F3A|0F):([0-9A-Fa-f]{2})"
     r"(/r|/[0-7]|/n|/o|/s|/f)(\+(ib|ibu|ibs|iw|id|idz|is|iz|io|n1))?$"
 )
@@ -866,6 +866,7 @@ class Form:
                  feat: tuple[str, ...] | None,
                  line: int, esc: int = 0, x87mode: int = 0,
                  wait: bool = False, d64: int = 0, no66: int = 0,
+                 stk: int = 0,
                  imm: int = 0, modrm: int = 1, br: int = 0, opc2: int = 0,
                  strkind: int = 0, tuple: int = 0, nomask: int = 0,
                  lig: int = 0, bcst: int = 0, er: int = 0,
@@ -897,6 +898,7 @@ class Form:
         self.wait = wait
         self.d64 = d64
         self.no66 = no66
+        self.stk = stk
         self.imm = imm
         self.modrm = modrm
         self.br = br
@@ -1143,6 +1145,7 @@ def parse() -> list[Form]:
         d64 = 0
         d16 = 0
         no66 = 0
+        stk = 0
         op16 = 0
         op32 = 0
         only64 = 0
@@ -1514,7 +1517,7 @@ def parse() -> list[Form]:
                                     for flag in gflags:
                                         if flag not in ("D64", "D16", "N66", "B16",
                                                         "B32", "B64", "N64",
-                                                        "R2OK", "O2"):
+                                                        "R2OK", "O2", "STK"):
                                             fail(lineno,
                                                  "unknown GPR flag '%s' in '%s'"
                                                  % (flag, enc))
@@ -1524,6 +1527,9 @@ def parse() -> list[Form]:
                                     d64 = 1 if "D64" in gflags else 0
                                     d16 = 1 if "D16" in gflags else 0
                                     no66 = 1 if "N66" in gflags else 0
+                                    # STK（ADR-0214）：立即数的宽度声明是
+                                    # 操作数尺寸（push 的栈槽），不是字段宽度。
+                                    stk = 1 if "STK" in gflags else 0
                                     b16 = 1 if "B16" in gflags else 0
                                     b32 = 1 if "B32" in gflags else 0
                                     b64 = 1 if "B64" in gflags else 0
@@ -1861,7 +1867,7 @@ def parse() -> list[Form]:
 
         forms.append(Form(mn, ops, role, pp, map_, opc, ext, ib, w, l,
                           store, kind, fix, feat_key, lineno, esc, x87mode,
-                          wait, d64, no66, imm, modrm, br, opc2, 0,
+                          wait, d64, no66, stk, imm, modrm, br, opc2, 0,
                           tuple_n, nomask, lig, bcst, er, sae, op16,
                           op32, only64, b16, b64, d16=d16, n64=n64,
                           b32=b32, ia=ia, suffix=suffix, is4=is4, ibw=ibw,
@@ -1992,6 +1998,8 @@ typedef struct {
     unsigned char wait;   /* kind=3：非 0 时先发射 0x9B */
     unsigned char d64;    /* kind=4：默认 64 位操作数（不发射 REX.W） */
     unsigned char no66;   /* kind=4：宽度为 2 时不发射 0x66（描述符指令） */
+    unsigned char stk;    /* kind=4：立即数的宽度声明是操作数尺寸（ADR-0214）；
+                           * word→2 字节操作数、dword→4、qword→8（字段仍 imm32） */
     unsigned char op16;   /* kind=2：16 位操作数形式，默认操作数为 32/64 时先发 0x66 */
     unsigned char op32;   /* kind=2：32 位操作数形式，默认操作数为 16 时先发 0x66 */
     unsigned char only64; /* kind=2：仅 64 位模式可编码（CDQE/CQO/SWAPGS） */
@@ -2138,6 +2146,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
         imm_lead_init = ".imm_lead = 1, " if f.imm_lead else ""
         no_disasm_init = ".no_disasm = 1, " if f.no_disasm else ""
         opt2_init = ".opt2 = 1, " if f.opt2 else ""
+        stk_init = ".stk = 1, " if f.stk else ""
         # C99 designated initializers：字段按名字绑定，新增/删除字段不会
         # 造成静默错位（2026-11-10 的 Form 构造错位事故即由位置绑定引起）。
         lines.append("    { .nops = %d, .ops = {%s}, .pp = %d, .map = %d, "
@@ -2175,7 +2184,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                         imm_short_flag(f, forms, mn_groups[f.mn]),
                         accs[fidx], imm_lead_init + no_disasm_init +
                         evexb_init + nfok_init + sel_init + noopt_init +
-                        scc_init + r2ok_init + opt2_init, feat_expr(f.feat),
+                        scc_init + r2ok_init + opt2_init + stk_init, feat_expr(f.feat),
                         f.mn))
     lines.append("};\n\n")
 

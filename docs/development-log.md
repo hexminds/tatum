@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.390
+version: 0.391
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7419,4 +7419,35 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   CL022 文案更新并重新生成 diagnostics（调用点 924→923）。
 - **验证**：Debug/Release 全量构建零告警；CTest 各 287/287；
   `check_insn_tables.py` 通过；文档门禁全过。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T21:00:00+08:00 TC-302 `push imm` 的显式操作数尺寸
+
+- **决策**：ADR-0214（Accepted，用户确认开工）。NASM 方言的
+  `word`/`dword`/`qword` 声明对 `push` 是**操作数尺寸**，不是立即数
+  字段宽度；新增 `STK` GPR 数据旗标承载该语义（不按助记符特判）。
+- **实现**：`tools/insns.dat` 两条 `push imm` 行加 `STK`；生成器
+  `ENC_GPR_RE`/旗标白名单认 `STK`，`InsnForm` 增加 `stk` 字段（仅
+  为真时写入初始化器）；`insn_imm_selectable()` 在 `f->stk` 下按声明
+  取 `iz` 字段宽与 `ibs` 值域目标宽度；`emit_gpr_form()` 按声明设
+  `width`（`qword` 按 4 记，避免 `REX.W`），`qword` 在非 64 位报
+  `AS185`，长模式 `dword` 报新增的 `AS281`。
+- **边界**：`bits 16` 的 `push dword`、`bits 32/64` 的 `push word`
+  补齐 `0x66`；`push word 0x1234` 不再误报 `AS105`；`push qword`
+  （16/32 位）与 `push dword`（64 位）不再静默接受。值域仍严格
+  （`push word 0x12345678`、`push byte 0x1234`、`push qword 0x100000000`
+  报错，不学 NASM 截断）；反汇编/往返不在本批（ADR-0181 D6）。
+- **测试**：红阶段 `test_lang_asm` 29 项失败、矩阵 `tc302-*` 21 条
+  不符；实现后 `test_lang_asm` 14561→**14615** checks；矩阵
+  2244→**2269**（NASM 通过 2155、逐字节相同 2104、不符 0；新增 25 条
+  中 19 `same`、3 `gap`、3 `nasm_err`）。
+- **同步**：ADR-0214（新）、ADR README 1.141→1.142（并更正 0213 行
+  状态为 Accepted）、ADR-0074 0.27→0.28、ADR-0181 0.1→0.2、
+  ADR-0213 0.1→0.2、syntax 1.87→1.88、design-insn-tables
+  0.128→0.129、nasm-bugs 1.1→1.2（新增 BUG-055）、status
+  2.204→2.205、本文件 0.390→0.391；诊断 521→**522** 码、调用点
+  924→**925**。
+- **验证**：Debug/Release 全量构建零告警；CTest 各 287/287；
+  `check_insn_tables.py`、`gen_diag_codes.py --check`、`check_docs.py`
+  全过；`insns.dat` 4946 行 / 4240 形式 / 1870 助记符不变。
 - **提交**：本轮改动尚未提交（未获授权）。
