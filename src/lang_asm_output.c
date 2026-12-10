@@ -31,7 +31,11 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
     a->abs_depth = 0; /* 同上：不 memset 就必须逐个置初值（ADR-0209） */
     a->abs_base = 0;
     a->abs_off = 0;
-    a->list_on = true; /* `[list]` 默认打开（ADR-0210） */
+    a->list_on = true;     /* `[list]` 默认打开（ADR-0210） */
+    a->warn_overflow = -1; /* 跟随 --number-overflow（ADR-0211） */
+    a->map_seen = false;   /* `[map]` 第一条生效（ADR-0212） */
+    a->map_all = false;
+    a->map_path = NULL;
     a->in_istruc = false;
     a->istruc_name = NULL;
     a->istruc_base = 0;
@@ -742,6 +746,127 @@ void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
 
     render_listing_symbols(a, smap, out, addr_w);
     render_listing_stats(a, ir, out, addr_w);
+}
+
+
+/* NASM `[map]` 的文本骨架（ADR-0212 / TC-300）：以 tatum 自己的首行
+ * 声明来源，列宽与 NASM 3.02 实测对齐；缺失的段属性写 `not defined`。 */
+static void map_rule(SBuf *out, const char *prefix, const char *text) {
+    size_t n = strlen(prefix) + strlen(text);
+    sbuf_printf(out, "%s%s", prefix, text);
+    while (n < 80) {
+        sbuf_putc(out, '-');
+        n++;
+    }
+    sbuf_putc(out, '\n');
+}
+
+
+static const char *map_sec_name(const Section *s) {
+    return s->name && s->name[0] ? s->name : ".text";
+}
+
+
+static void map_section_rule(SBuf *out, const char *name) {
+    size_t n = 13 + strlen(name) + 1; /* "---- Section " + 名字 + 空格 */
+    sbuf_printf(out, "\n---- Section %s ", name);
+    while (n < 80) {
+        sbuf_putc(out, '-');
+        n++;
+    }
+    sbuf_putc(out, '\n');
+}
+
+
+static void map_kv_hex(SBuf *out, const char *key, uint64_t v) {
+    sbuf_printf(out, "%-8s%19llX\n", key, (unsigned long long)v);
+}
+
+
+static void map_kv_dec(SBuf *out, const char *key, uint64_t v) {
+    sbuf_printf(out, "%-8s%19llu\n", key, (unsigned long long)v);
+}
+
+
+void render_map(const Asm *a, const char *output_name, SBuf *out) {
+    map_rule(out, "- ", "tatum Map file ");
+    sbuf_printf(out, "\nSource file:  %s\n", a->file ? a->file : "");
+    sbuf_printf(out, "Output file:  %s\n",
+                output_name && output_name[0] ? output_name : "-");
+    map_rule(out, "\n-- Program origin ", "");
+    sbuf_printf(out, "\n%08llX\n", (unsigned long long)a->org_base);
+    map_rule(out, "\n-- Sections (summary) ", "");
+    sbuf_printf(out,
+                "\nVstart            Start             Stop              "
+                "Length    Class     Name\n");
+    for (size_t i = 0; i < a->n_secs; i++) {
+        const Section *s = &a->secs[i];
+        uint64_t       start = a->org_base + s->file_off;
+        uint64_t       stop = start + s->size;
+        const char    *cls =
+            s->type == LANG_SEC_NOBITS ? "nobits" : "progbits";
+        sbuf_printf(out, "%16llX%18llX%18llX  %08llX  %-8s  %s\n",
+                    (unsigned long long)start, (unsigned long long)start,
+                    (unsigned long long)stop, (unsigned long long)s->size, cls,
+                    map_sec_name(s));
+    }
+    if (a->map_all) {
+        map_rule(out, "\n-- Sections (detailed) ", "");
+        for (size_t i = 0; i < a->n_secs; i++) {
+            const Section *s = &a->secs[i];
+            uint64_t       start = a->org_base + s->file_off;
+            const char    *cls =
+                s->type == LANG_SEC_NOBITS ? "nobits" : "progbits";
+            map_section_rule(out, map_sec_name(s));
+            sbuf_putc(out, '\n');
+            sbuf_printf(out, "%-11s%s\n", "class:", cls);
+            map_kv_dec(out, "length:", s->size);
+            map_kv_hex(out, "start:", start);
+            if (s->align_declared) {
+                map_kv_dec(out, "align:", s->attr_align);
+            } else {
+                sbuf_printf(out, "%-11snot defined\n", "align:");
+            }
+            sbuf_printf(out, "%-11snot defined\n", "follows:");
+            map_kv_hex(out, "vstart:", start);
+            if (s->align_declared) {
+                map_kv_dec(out, "valign:", s->attr_align);
+            } else {
+                sbuf_printf(out, "%-11snot defined\n", "valign:");
+            }
+            sbuf_printf(out, "%-11snot defined\n", "vfollows:");
+        }
+    }
+    map_rule(out, "\n-- Symbols ", "");
+    if (a->map_all) {
+        for (size_t si = 0; si < a->n_secs; si++) {
+            bool any = false;
+            for (size_t k = 0; k < a->n_sym_order; k++) {
+                const LangObjSym *y = &a->sym_order[k];
+                if (y->section == (int)si && !y->section_sym) {
+                    any = true;
+                    break;
+                }
+            }
+            if (!any) {
+                continue;
+            }
+            map_section_rule(out, map_sec_name(&a->secs[si]));
+            sbuf_printf(out, "\nReal              Virtual           Name\n");
+            for (size_t k = 0; k < a->n_sym_order; k++) {
+                const LangObjSym *y = &a->sym_order[k];
+                if (y->section != (int)si || y->section_sym) {
+                    continue;
+                }
+                uint64_t addr =
+                    a->org_base + a->secs[si].file_off + y->offset;
+                sbuf_printf(out, "%16llX%18llX  %s\n",
+                            (unsigned long long)addr,
+                            (unsigned long long)addr, y->name);
+            }
+        }
+    }
+    sbuf_putc(out, '\n');
 }
 
 

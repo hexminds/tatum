@@ -1095,16 +1095,22 @@ bool check_value(Asm *a, int64_t v, int bits, bool signed_only,
         return true;
     }
     if (!value_fits(v, bits, signed_only)) {
-        if (a->number_overflow) {
+        int mode = a->warn_overflow >= 0
+                       ? a->warn_overflow
+                       : (a->number_overflow ? 1 : 2);
+        if (mode == 2) {
+            diag_error_c_at("AS023", a->file, line, col,
+                            "value %" PRId64 " out of range for %s", v,
+                            what);
+            return false;
+        }
+        if (mode == 1) {
             diag_warn_c_at("AS241", a->file, line, col,
                            "value %" PRId64 " out of range for %s, truncated "
                            "to %d bits",
                            v, what, bits);
-            return true;
         }
-        diag_error_c_at("AS023", a->file, line, col,
-                        "value %" PRId64 " out of range for %s", v, what);
-        return false;
+        return true;
     }
     return true;
 }

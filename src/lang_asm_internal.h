@@ -294,6 +294,16 @@ typedef struct {
      * `render_listing`，不影响布局与目标字节；每趟开头重置为真。 */
     bool        list_on;
 
+    /* NASM `[warning]` 的越界策略覆盖（ADR-0211 / TC-299）：-1 跟随
+     * `number_overflow`，0 静默截断，1 警告截断，2 报错；每趟重置。 */
+    int         warn_overflow;
+
+    /* NASM `[map]`（ADR-0212 / TC-300）：第一条生效；path 为 NULL 时
+     * 写 stdout。只收集文本，实际写文件由调用方完成。 */
+    bool        map_seen;
+    bool        map_all;
+    const char *map_path;
+
     /* `istruc`/`at`/`iend`：正在实例化的结构与起点（段内偏移）。 */
     bool        in_istruc;
     const char *istruc_name;   /* 结构名（借用驻留池） */
@@ -973,6 +983,9 @@ bool asm_cpu(Asm *a, const LangIrStmt *s, size_t body);
 bool asm86_branch_mnemonic(const char *mn);
 bool asm_absolute(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_list(Asm *a, const LangIrStmt *s, size_t body);
+bool asm_warning(Asm *a, const LangIrStmt *s, size_t body);
+bool asm_map(Asm *a, const LangIrStmt *s, size_t body);
+void render_map(const Asm *a, const char *output_name, SBuf *out);
 bool asm_org(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_section(Asm *a, const LangIrStmt *s, size_t body);
 bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled);

@@ -83,6 +83,12 @@ typedef struct {
      * 供交互式前端逐行回显）。数组由本模块分配，用
      * lang_asm_spans_free 释放；失败时不写入。 */
     LangAsmSpans *spans;
+    /* `[map]`（ADR-0212 / TC-300）：非 NULL 时收集映射文本（仅当源码
+     * 出现 `[map]`）。`map_path_out` 非 NULL 时写回路径，NULL = stdout；
+     * `output_name` 供表头使用，NULL 记作 "-"。调用方负责写文件。 */
+    SBuf         *map;
+    const char  **map_path_out;
+    const char   *output_name;
     /* 非 0：Mach-O 的 `%pragma macho subsections_via_symbols` 生效
      * （ADR-0094 D1/D2）。两个效果：写 MH_SUBSECTIONS_VIA_SYMBOLS 到对象
      * 头；按 NASM 语义关闭跳转短形择优（所有 `jmp`/`jcc` 走近形，显式

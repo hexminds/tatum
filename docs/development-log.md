@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.388
+version: 0.389
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7370,5 +7370,26 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **同步**：ADR-0210、ADR-0074 0.24→0.25、ADR README 1.138→1.139、
   status 2.201→2.202、本文件 0.387→0.388；diagnostics 521 码 /
   924 调用点；test-cases 生成器重写。
+- **验证**：Debug/Release 全量构建零告警；CTest 各 287/287；文档门禁全过。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T12:00:00+08:00 TC-299/300 `[warning]` 与 `[map]` 收口
+
+- **决策**：ADR-0211/0212（Accepted，用户要求收口剩余两个方括号缺口）。
+  `[warning]` 只映射 `all`/`number-overflow` 到既有越界策略；
+  `[map]` 支持摘要/完整、stdout/文件，第一条生效。
+- **实现**：`Asm.warn_overflow` 三态覆盖；`emit_value`/`check_value` 按
+  档位报 `AS023`/`AS241`/静默。`Asm.map_seen/map_all/map_path` +
+  `render_map()`；`LangAsmOptions.map/map_path_out/output_name`，
+  `lang_run.c` 用 `outfile_write_text` 写映射。
+- **边界**：`[map]` 只增产物、不改目标字节；首行 `tatum Map file`，
+  缺失段属性写 `not defined`。`[warning]` 不改预处理器与默认方言。
+  两个伪指令都不算「已处理汇编语句」，后面的 `org` 仍可作首条位置指令。
+- **测试**：`test_lang_asm` 14500→**14523** checks；矩阵 2195→**2200**
+  （NASM 通过 2089、逐字节相同 2041、不符 0；新增 7 条，删除两条 gap）。
+  CLI 实测 `[map all m.map]` 生成文件，内容含 origin/段/符号。
+- **同步**：ADR-0211/0212、ADR-0074 0.25→0.26、ADR README 1.139→1.140、
+  SEC 0.14→0.15（T-11）、status 2.202→2.203、本文件 0.388→0.389；
+  诊断码数量不变（521/924）；test-cases 生成器重写。
 - **验证**：Debug/Release 全量构建零告警；CTest 各 287/287；文档门禁全过。
 - **提交**：本轮改动尚未提交（未获授权）。

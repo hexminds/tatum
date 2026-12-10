@@ -2554,9 +2554,15 @@ CASES = [
     ('bracket-list-noparam', '[list]\n'),
     ('bracket-list-bad', '[list foo]\n'),
     ('bracket-list-bad-order', '[list x-]\n'),
-    # 未纳入首批的方括号伪指令：NASM 接受、tatum 报 AS277。
-    ('bracket-gap-map', '[map all x.map]\n'),
-    ('bracket-gap-warning', '[warning +all]\n'),
+    # ---- TC-299 / ADR-0211：NASM [warning] 越界策略开关 ----
+    ('bracket-warning-silent', '[warning -number-overflow]\ndb 300\n'),
+    ('bracket-warning-warn', '[warning +number-overflow]\ndb 300\n'),
+    ('bracket-warning-all-off', '[warning -all]\ndb 300\n'),
+    ('bracket-warning-error', '[warning error=number-overflow]\ndb 300\n'),
+    ('bracket-warning-unknown', '[warning foo]\ndb 1\n'),
+    # ---- TC-300 / ADR-0212：NASM [map] 映射（stdout，矩阵只比字节） ----
+    ('bracket-map', '[map]\ndb 1\n'),
+    ('bracket-map-all', '[map all]\ndb 1\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -2589,8 +2595,7 @@ EXPECT = {
     'bracket-list-noparam': 'nasm_err',
     'bracket-list-bad': 'nasm_err',
     'bracket-list-bad-order': 'nasm_err',
-    'bracket-gap-map': 'gap:AS277（[map] 需映射文件输出，ADR-0208 D4）',
-    'bracket-gap-warning': 'gap:AS277（[warning] 需警告开关，ADR-0208 D4）',
+    'bracket-warning-error': 'nasm_err',
     'colon-equals': 'nasm_err',
     # TC-234 / BUG-049：APX map4 的 EVEX.aaa 低两位必须为 0、bit2 是 NF 而非
     # 掩码，NASM 与 tatum 都拒 {k}/{z}。

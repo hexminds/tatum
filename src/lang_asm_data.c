@@ -70,17 +70,22 @@ bool emit_value(Asm *a, int64_t v, int width, const char *dir,
         int64_t  lo = -(int64_t)(1ULL << (bits - 1));
         uint64_t hi = (1ULL << bits) - 1;
         if (v < lo || (v >= 0 && (uint64_t)v > hi)) {
-            if (a->number_overflow) {
-                diag_warn_c_at("AS241", a->file, line, col,
-                               "value %" PRId64 " out of range for %s, "
-                               "truncated to %d bits",
-                               v, dir, bits);
-            } else {
+            int mode = a->warn_overflow >= 0
+                           ? a->warn_overflow
+                           : (a->number_overflow ? 1 : 2);
+            if (mode == 2) {
                 diag_error_c_at("AS023", a->file, line, col,
                                 "value %" PRId64 " out of range for %s", v,
                                 dir);
                 return false;
             }
+            if (mode == 1) {
+                diag_warn_c_at("AS241", a->file, line, col,
+                               "value %" PRId64 " out of range for %s, "
+                               "truncated to %d bits",
+                               v, dir, bits);
+            }
+            /* mode == 0：`[warning -…]` 要求静默截断。 */
         }
     }
     uint64_t u = (uint64_t)v;

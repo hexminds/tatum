@@ -223,12 +223,15 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         lang_obj_init(&obj);
         LangAsmOptions aopt;
         SBuf           listing;
+        SBuf           map;
+        const char    *map_path = NULL;
         LangAsmSpans   spans;
         const char    *list_file = opt ? opt->list_file : NULL;
         /* ADR-0099/0101：-g 对六种对象格式生效，bin 在 CLI 已拒（CL006）。 */
         bool           want_debug = opt && opt->debug_info &&
                                     opt->format != TATUM_FORMAT_BIN;
         sbuf_init(&listing);
+        sbuf_init(&map);
         memset(&spans, 0, sizeof spans);
         /* 必须整体零初始化：结构体会长出新字段（如 spans），逐个赋值
          * 会让没写到的字段带着栈垃圾走进汇编器。 */
@@ -284,6 +287,10 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
             break;
         }
         aopt.listing = list_file ? &listing : NULL;
+        /* `[map]`（ADR-0212）：汇编器只收集文本与路径，写文件在这里做。 */
+        aopt.map = &map;
+        aopt.map_path_out = &map_path;
+        aopt.output_name = output ? output : "-";
         /* ADR-0099：DWARF 行表要逐语句地址，与 `-l` 清单同源，复用
          * spans 收集（只在 -g 时打开，避免普通路径多分配字节副本）。 */
         aopt.spans = want_debug ? &spans : NULL;
@@ -348,7 +355,13 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
             ok = outfile_write_text(dst, listing.data ? listing.data : "",
                                     listing.len);
         }
+        if (ok && map.len > 0) {
+            /* 无文件名时 map_path == NULL，写到 stdout；目标也是 stdout 时
+             * 映射排在目标与清单之后（ADR-0212 D4）。 */
+            ok = outfile_write_text(map_path, map.data ? map.data : "", map.len);
+        }
         sbuf_free(&listing);
+        sbuf_free(&map);
         lang_asm_spans_free(&spans);
         lang_obj_free(&obj);
     }

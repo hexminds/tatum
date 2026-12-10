@@ -342,6 +342,29 @@ static void asm_fail_msg(const char *src, const char *needle) {
     asm_fail_msg_opt(src, NULL, needle);
 }
 
+/* 汇编成功，并断言诊断里出现/不出现 needle（用于 AS241 一类警告开关）。 */
+static void asm_ok_diag_opt(const char *src, const LangAsmOptions *aopt,
+                            const char *needle, bool present) {
+    SBuf out;
+    g_last_diag[0] = '\0';
+    diag_init(&g_diag, capture_sink, NULL);
+    diag_bind(&g_diag);
+    bool ok = asm_src_opt(src, aopt, &out);
+    diag_init(&g_diag, quiet_sink, NULL);
+    diag_bind(&g_diag);
+    CHECK(ok);
+    g_checks++;
+    bool found = strstr(g_last_diag, needle) != NULL;
+    if (found != present) {
+        g_failures++;
+        fprintf(stderr, "FAIL %s:%d: diagnostic %s mismatch\n", __FILE__,
+                __LINE__, present ? "missing" : "unexpected");
+        fprintf(stderr, "  got:  %s\n  needle: %s\n  source:\n%s\n",
+                g_last_diag, needle, src);
+    }
+    sbuf_free(&out);
+}
+
 static void run_tests(void) {
     g_pool = lang_pool_new();
     diag_init(&g_diag, quiet_sink, NULL);
@@ -16996,6 +17019,142 @@ static void run_tests(void) {
         asm_fail_msg("bits 16\n[list -]\n",
                      "expected label, directive or instruction");
     }
+
+    /* [warning ±class] / [warning error=class]（ADR-0211 / TC-299）：
+     * 只覆盖收窄点越界策略；- 静默截断、+ 警告截断、error= 报错；
+     * 未知类别与缺参数静默忽略。 */
+    {
+        static const unsigned char want2c[] = {0x2C};
+        static const unsigned char want1[] = {0x01};
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        asm_ok_opt("bits 16\n[warning -number-overflow]\ndb 300\n", &aopt,
+                   want2c, sizeof want2c);
+        asm_ok_opt("bits 16\n[warning +number-overflow]\ndb 300\n", &aopt,
+                   want2c, sizeof want2c);
+        asm_ok_opt("bits 16\n[warning -all]\ndb 300\n", &aopt, want2c,
+                   sizeof want2c);
+        asm_ok_opt("bits 16\n[warning +all]\ndb 300\n", &aopt, want2c,
+                   sizeof want2c);
+        asm_ok_opt("bits 16\n[warning foo]\ndb 1\n", &aopt, want1,
+                   sizeof want1);
+        asm_ok_opt("bits 16\n[warning]\ndb 1\n", &aopt, want1, sizeof want1);
+        /* 默认档仍是错误；error= 覆盖为错误；后写的开关覆盖前写的。 */
+        asm_fail_msg_opt("bits 16\ndb 300\n", &aopt, "out of range");
+        asm_fail_msg_opt(
+            "bits 16\n[warning error=number-overflow]\ndb 300\n", &aopt,
+            "out of range");
+        asm_fail_msg_opt("bits 16\n[warning error=all]\ndb 300\n", &aopt,
+                         "out of range");
+        asm_fail_msg_opt("bits 16\n[warning -number-overflow]\n"
+                         "[warning error=all]\ndb 300\n",
+                         &aopt, "out of range");
+        /* 用 warn 档作基线，证明 error= 确实把警告升成错误，而不是默认档
+         * 本来就报错；− 确实把 AS241 静音。 */
+        aopt.number_overflow = 1;
+        asm_fail_msg_opt(
+            "bits 16\n[warning error=number-overflow]\ndb 300\n", &aopt,
+            "out of range");
+        asm_fail_msg_opt("bits 16\n[warning error=all]\ndb 300\n", &aopt,
+                         "out of range");
+        asm_ok_diag_opt("bits 16\n[warning +number-overflow]\ndb 300\n",
+                        &aopt, "out of range", true);
+        asm_ok_diag_opt("bits 16\n[warning -number-overflow]\ndb 300\n",
+                        &aopt, "out of range", false);
+        asm_ok_diag_opt("bits 16\n[warning -all]\ndb 300\n", &aopt,
+                        "out of range", false);
+        aopt.number_overflow = 0;
+        /* 默认方言仍不认方括号伪指令。 */
+        asm_fail_msg("bits 16\n[warning -all]\ndb 1\n",
+                     "expected label, directive or instruction");
+    }
+
+    /* [map]（ADR-0212 / TC-300）：摘要/完整、stdout/文件、第一条生效。 */
+    {
+        static const char src[] = "bits 16\n"
+                                  "[map all m.map]\n"
+                                  "org 0x100\n"
+                                  "section .text\n"
+                                  "start: nop\n"
+                                  "next: jmp start\n"
+                                  "section .data\n"
+                                  "msg: db \"hi\", 0\n";
+        LangAsmOptions aopt;
+        SBuf           mb, out;
+        const char    *path = NULL;
+        const char    *t;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        aopt.map = &mb;
+        aopt.map_path_out = &path;
+        aopt.output_name = "out.bin";
+        sbuf_init(&mb);
+        CHECK(asm_src_opt(src, &aopt, &out));
+        t = mb.data ? mb.data : "";
+        CHECK(path != NULL && strcmp(path, "m.map") == 0);
+        CHECK(strstr(t, "tatum Map file") != NULL);
+        CHECK(strstr(t, "Source file:  <test>") != NULL);
+        CHECK(strstr(t, "Output file:  out.bin") != NULL);
+        CHECK(strstr(t, "00000100") != NULL);
+        CHECK(strstr(t, "Sections (summary)") != NULL);
+        CHECK(strstr(t, "progbits") != NULL);
+        CHECK(strstr(t, "---- Section .text") != NULL);
+        CHECK(strstr(t, "Real              Virtual") != NULL);
+        CHECK(strstr(t, "start") != NULL);
+        CHECK(strstr(t, "msg") != NULL);
+        sbuf_free(&mb);
+        sbuf_free(&out);
+    }
+    {
+        /* 摘要形式没有段详情/符号；无文件名回传 NULL（stdout）。 */
+        static const char src[] = "bits 16\n[map m2.map]\nsection .text\n"
+                                  "x: db 1\n";
+        LangAsmOptions aopt;
+        SBuf           mb, out;
+        const char    *path = NULL;
+        const char    *t;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        aopt.map = &mb;
+        aopt.map_path_out = &path;
+        aopt.output_name = "out.bin";
+        sbuf_init(&mb);
+        CHECK(asm_src_opt(src, &aopt, &out));
+        t = mb.data ? mb.data : "";
+        CHECK(path != NULL && strcmp(path, "m2.map") == 0);
+        CHECK(strstr(t, "Sections (summary)") != NULL);
+        CHECK(strstr(t, "Sections (detailed)") == NULL);
+        CHECK(strstr(t, "---- Section") == NULL);
+        sbuf_free(&mb);
+        sbuf_free(&out);
+    }
+    {
+        /* `[map]` 与 `[map all]` 都写 stdout；第一条生效。 */
+        LangAsmOptions aopt;
+        SBuf           mb, out;
+        const char    *path = (const char *)1;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        aopt.map = &mb;
+        aopt.map_path_out = &path;
+        aopt.output_name = "out.bin";
+        sbuf_init(&mb);
+        CHECK(asm_src_opt("bits 16\n[map]\ndb 1\n", &aopt, &out));
+        CHECK(path == NULL);
+        sbuf_free(&mb);
+        sbuf_free(&out);
+        path = (const char *)1;
+        sbuf_init(&mb);
+        CHECK(asm_src_opt("bits 16\n[map first.map]\n[map second.map]\n"
+                          "db 1\n",
+                          &aopt, &out));
+        CHECK(path != NULL && strcmp(path, "first.map") == 0);
+        sbuf_free(&mb);
+        sbuf_free(&out);
+    }
+    asm_fail_msg("bits 16\n[map]\ndb 1\n",
+                 "expected label, directive or instruction");
 
     /* 64 位：地址列 8 位宽；超长字节按每行 8 个续行，续行只有字节列 */
     {

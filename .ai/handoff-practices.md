@@ -208,6 +208,11 @@
   `asm_stmt` 执行前采样到 `LstRec.listed`，所以 `[list -]` 行可见、
   `[list +]` 行隐藏。改清单过滤先看 `asm_stmt` 与 `render_listing`
   两处，别在 `asm_list` 里改渲染。出处：ADR-0210、TC-298。
+- `[warning]` 的类别名会被词法拆成 `number` `-` `overflow`，必须把剩余记号
+  拼接后再比；覆盖字段是 -1/0/1/2 四态，不能写成 bool。出处：ADR-0211。
+- `[map]` 的文本在输出层 `render_map`，写文件在 `lang_run.c`，汇编器不碰
+  文件系统。`[map]`/`[list]`/`[warning]` 不置 `seen_stmt`，否则其后的
+  `org` 会被 `AS142` 拒收。出处：ADR-0212、TC-300。
 - `docs/plan/roadmap.md` §12 的「在办 / 待实施」是快照，会落后于任务卡：
   引用前先查 `.ai/task-cards/` 的 `status` 与 `development-status.md`，
   发现漂移按 AGENTS §10 先报告再同步。出处：TC-295。

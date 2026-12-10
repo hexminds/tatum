@@ -210,7 +210,7 @@ static bool asm_bracket_directive(Asm *a, const LangIrStmt *s, size_t body) {
     const LangTok *name = &s->v[body + 1];
     static const char *const allowed[] = {
         "bits", "org", "section", "global", "extern", "cpu", "default",
-        "absolute", "list",
+        "absolute", "list", "warning", "map",
     };
     bool known = false;
     if (name->kind == LANG_TOK_IDENT) {
@@ -458,10 +458,17 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         a->seen_stmt = true;
         return ok2;
     }
+    /* 这三个伪指令不产生位置/字节，不算「已处理汇编语句」——否则后面的
+     * `org` 会被 `AS142` 拒绝（NASM 允许 `[map]`/`[list]`/`[warning]` 在
+     * `org` 之前）。 */
     if (a->nasm && strcasecmp(head->text, "list") == 0) {
-        bool ok2 = asm_list(a, s, body + 1);
-        a->seen_stmt = true;
-        return ok2;
+        return asm_list(a, s, body + 1);
+    }
+    if (a->nasm && strcasecmp(head->text, "warning") == 0) {
+        return asm_warning(a, s, body + 1);
+    }
+    if (a->nasm && strcasecmp(head->text, "map") == 0) {
+        return asm_map(a, s, body + 1);
     }
     if (strcasecmp(head->text, "section") == 0) {
         bool ok2 = asm_section(a, s, body + 1);
@@ -1088,6 +1095,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
         a.abs_base = 0;
         a.abs_off = 0;
         a.list_on = true;    /* `[list]` 状态每趟从头开始（ADR-0210 D5） */
+        a.warn_overflow = -1; /* `[warning]` 覆盖每趟重置（ADR-0211 D4） */
         a.collect_branches = false;
         a.cpu_restricted = false;
         a.cpu_feat = cpu_feat_zero();
@@ -1097,6 +1105,13 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     }
     if (ok && listing) {
         render_listing(&a, ir, listing);
+    }
+    /* 映射文本与清单共用布局数据；汇编器只收集，写文件由调用方完成。 */
+    if (ok && opt && opt->map && a.map_seen) {
+        render_map(&a, opt->output_name, opt->map);
+        if (opt->map_path_out) {
+            *opt->map_path_out = a.map_path;
+        }
     }
     /* ASM86 绝对段：把初始化区间合成 ROM 映像（ADR-0162 D4）。必须在
      * 清单渲染之后，因为它会清空各节缓冲。 */

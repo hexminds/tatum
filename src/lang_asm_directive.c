@@ -306,6 +306,84 @@ bool asm_list(Asm *a, const LangIrStmt *s, size_t body) {
 }
 
 
+/* `[warning …]` 的类别名可能被词法拆成 `number` `-` `overflow` 三段：
+ * 把剩余记号直接拼起来再比，忽略中间空白。 */
+static bool warn_class_is(const LangIrStmt *s, size_t from, const char *want) {
+    char   buf[64];
+    size_t n = 0;
+    for (size_t i = from; i < s->n; i++) {
+        size_t l = strlen(s->v[i].text);
+        if (n + l >= sizeof buf) {
+            return false;
+        }
+        memcpy(buf + n, s->v[i].text, l);
+        n += l;
+    }
+    buf[n] = '\0';
+    return strcasecmp(buf, want) == 0;
+}
+
+
+/* NASM `[warning ±class]` / `[warning error=class]`（ADR-0211 / TC-299）：
+ * 只覆盖收窄点越界策略。未知类别、缺参数按 NASM 的行为静默忽略。 */
+bool asm_warning(Asm *a, const LangIrStmt *s, size_t body) {
+    if (body >= s->n) {
+        return true;
+    }
+    bool   is_error = false;
+    size_t i = body;
+    if (strcasecmp(s->v[i].text, "error") == 0 && i + 1 < s->n &&
+        strcmp(s->v[i + 1].text, "=") == 0) {
+        is_error = true;
+        i += 2;
+        if (i >= s->n) {
+            return true;
+        }
+    }
+    int mode = -1;
+    if (is_error) {
+        mode = 2; /* `error=class` 不带 +/− 前缀 */
+    } else if (strcmp(s->v[i].text, "+") == 0) {
+        mode = 1;
+        i++;
+    } else if (strcmp(s->v[i].text, "-") == 0) {
+        mode = 0;
+        i++;
+    } else {
+        return true; /* 无符号的类别名：NASM 静默忽略 */
+    }
+    if (i >= s->n) {
+        return true;
+    }
+    if (!warn_class_is(s, i, "all") &&
+        !warn_class_is(s, i, "number-overflow")) {
+        return true;
+    }
+    a->warn_overflow = mode;
+    return true;
+}
+
+
+/* NASM `[map [all] [file]]`（ADR-0212 / TC-300）：只记录形式与路径，
+ * 文本在第二趟后由 render_map 生成。第一条生效，其余忽略；缺文件名
+ * 表示写 stdout。参数按原始记号文本使用，多余记号忽略。 */
+bool asm_map(Asm *a, const LangIrStmt *s, size_t body) {
+    if (a->map_seen) {
+        return true;
+    }
+    a->map_seen = true;
+    size_t i = body;
+    if (i < s->n && strcasecmp(s->v[i].text, "all") == 0) {
+        a->map_all = true;
+        i++;
+    }
+    if (i < s->n) {
+        a->map_path = s->v[i].text;
+    }
+    return true;
+}
+
+
 bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
     /* 空 org（ADR-0168 D2）：NASM 3.02 把它当「多行宏没取 0 参数」的
      * warning，等价空语句——不设 origin、不置 seen_org、不检查首条语句。 */
