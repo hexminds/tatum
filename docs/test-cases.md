@@ -1802,6 +1802,12 @@ source_of_truth: false
 - **测试条件**：tests/link/dos_omf_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主只做结构 Golden（无 DOS 运行环境），NASM 缺失时只跳过互操作子项
 - **可能出现的测试结果**：通过：退出码 0，记录结构、MZ/COM 布局、库按需拉取与回填值正确，负例诊断码相符；失败：记录校验、头字段、回填偏移、库字典或诊断码与期望不符
 
+### omf32_writer
+
+- **测试目的**：tatum -f omf 的 32 位 writer（TC-319 / ADR-0224）：用 bits 32 夹具校验 SEGDEF 的 P 位与 0x98/0x99、PUBDEF 的 0x90/0x91、LEDATA 的 0xA0/0xA1、LIDATA 的 0xA2/0xA3、FIXUPP 的 0x9D（LOC=9）与 MODEND 0x8B，并与 nasm -f obj 的 use32 产物做节/符号/数据/外部 FIXUPP 语义对拍；负例覆盖 bits 64 的 AS283、16 位段超 64 KiB 的 OB004、8/64 位重定位的 AS020；NASM 缺失时只跑结构 Golden
+- **测试条件**：tests/link/omf32_writer.py --tatum <构建目录>/tatum；NASM 缺失时跳过语义对拍子项
+- **可能出现的测试结果**：通过：退出码 0，记录形状、校验和、32 位字段与 NASM 语义一致，负例诊断码相符；失败：记录类型/宽度、字段值、校验和或语义比较与期望不符
+
 ### nasm_diff_8086
 
 - **测试目的**：8086 形式级对拍：对 286 条代表写法（SDM 的 8086 opcode 行 + 16 位寻址全组合 + 186 专有形式的门控反例），在 bits 16 + cpu 8086 下分别用 Tatum 与 NASM 3.02 汇编并逐字节比较，按脚本内的期望标签判定——same（必须逐字节相同）、bytes（同长不同字节的等价编码）、len（缺短编码形式，已知缺口）、tatum_err/nasm_err（单侧拒绝）、both_err（两侧都拒绝的门控反例）

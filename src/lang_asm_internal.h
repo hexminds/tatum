@@ -48,6 +48,7 @@ typedef struct {
     SBuf     bytes;    /* 第二趟写出的字节 */
     LangSecType type;            /* 节类型（sh_type 映射） */
     uint32_t    flags;           /* SHF_* 位 */
+    int         bits;            /* 节位宽 16/32（ADR-0224）：OMF 用 P 位逐节表达 */
     uint64_t    attr_align;      /* align 伪指令声明的对齐（2 的幂） */
     uint64_t    max_align;       /* 节内最大数据/指令对齐 */
     bool        attrs_declared;  /* 是否显式声明过节属性 */

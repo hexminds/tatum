@@ -90,6 +90,7 @@ int sec_ensure(Asm *a, const char *name) {
         s->attr_align = 1;
     }
     s->max_align = 1;
+    s->bits = a->bits; /* ADR-0224：新节继承当前位宽 */
     s->attrs_declared = false;
     s->align_declared = false;
     s->absolute = false;

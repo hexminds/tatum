@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.408
+version: 0.409
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -7899,4 +7899,27 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   直接链接多个 `.obj` 逐字节相同；Debug/Release ctest 各 303/304，唯一
   失败是 `web_demo_smoke` 300 秒超时（脚本自身 10/10 通过）。
 - **限制**：不产库、不做 COFF/32 位 OMF 成员与强制整库拉取。
+- **提交**：仍未提交（未获授权）。
+
+## 2026-12-11 TC-319 / ADR-0224：32 位 OMF writer（批次 9）
+
+- **目标**：`tatum -f omf` 接受 `bits 16/32`，按节级位宽写 OMF-386
+  记录；`tatum-link` 读入留到下一批。用户同日选定方向并批准
+  ADR-0224 与任务卡。
+- **决策**：节级 `bits`（同模块可混节，P 位逐节表达，同一节内以最后
+  一次 `bits` 为准）；记录宽度按“该记录涉及的最大值”整条选择
+  （`0x98/0x99`、`0x90/0x91`、`0xA0/0xA1`、`0xA2/0xA3`）；32 位节
+  FIXUPP 用 `0x9D` + 4 字节目标位移，绝对/自相对 `LOC=9`，16 位字段
+  `LOC=1`，段基址 `LOC=2`；含 32 位节时 `MODEND` 用 `0x8B`、
+  `COMDEF` 放开到 32 位；`AS283` 文案改为 16/32。
+- **实现**：`Section`/`LangObjSection` 增加 `bits`；`asm_bits` 更新
+  当前节并放行 32；`reloc_type_supported` 在 32 位节接受
+  `R_X86_64_32/32S`；`lang_obj_omf.c` 增加宽度选择、`0x9D` 与 4 字节
+  字段、`A3` 4 字节 Repeat Count、`MODEND32` 与变长 `COMDEF`。
+- **验证**：`test_lang_omf` 157 检查（新增 3 组 32 位用例）；新增
+  `tests/link/omf32_writer.py`，结构 Golden + 与 NASM 3.02 `-f obj`
+  的 `use32` 产物做语义对拍，负例覆盖 `AS283`/`OB004`/`AS020`；
+  旧二进制上先复现红（bits 32 被拒），新二进制转绿。
+- **限制**：链接器仍只读 16 位 OMF；与 NASM 的对齐、模块名、
+  `COMENT`、分块、`LIDATA` 压缩与段名前导点差异按 ADR-0224 登记。
 - **提交**：仍未提交（未获授权）。

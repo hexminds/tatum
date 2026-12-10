@@ -12,6 +12,11 @@ static uint16_t rd16(const uint8_t *p) {
     return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
 }
 
+static uint32_t rd32(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
+}
+
 static bool next_record(const uint8_t *d, size_t n, size_t *pos, uint8_t *type,
                         const uint8_t **payload, size_t *plen) {
     if (*pos + 3 > n) {
@@ -600,6 +605,212 @@ static void test_lidata_reloc_side(void) {
     lang_obj_free(&obj);
 }
 
+/* 32 位节：SEGDEF 的 P 位、0x9D FIXUPP（LOC=9）与 32 位字段
+ * （ADR-0224）。 */
+static void test_bits32_records(void) {
+    LangObj obj;
+    lang_obj_init(&obj);
+    int t = lang_obj_add_section(&obj, ".text");
+    int d = lang_obj_add_section(&obj, ".data");
+    obj.secs[t].bits = 32;
+    obj.secs[d].bits = 32;
+    obj.secs[t].flags = ELF64_SHF_EXECINSTR;
+    obj.secs[t].size = 10;
+    static const uint8_t code[10] = {0xE8, 0, 0, 0, 0, 0xA1, 0, 0, 0, 0};
+    sbuf_putn(&obj.secs[t].bytes, (const char *)code, sizeof code);
+    obj.secs[d].size = 6;
+    static const uint8_t data[6] = {0, 0, 0, 0, 0x11, 0x22};
+    sbuf_putn(&obj.secs[d].bytes, (const char *)data, sizeof data);
+
+    (void)lang_obj_add_sym(&obj, ".text", t, 0, false, true);
+    (void)lang_obj_add_sym(&obj, ".data", d, 0, false, true);
+    (void)lang_obj_add_sym(&obj, "entry", t, 0, true, false);
+    size_t next = lang_obj_add_sym(&obj, "next", -1, 0, true, false);
+    size_t var = lang_obj_add_sym(&obj, "var", -1, 0, true, false);
+    size_t msg = lang_obj_add_sym(&obj, "msg", d, 4, false, false);
+    lang_obj_add_reloc(&obj, t, 1, LANG_R_X86_64_PLT32, -4, (uint32_t)next);
+    lang_obj_add_reloc(&obj, t, 6, LANG_R_X86_64_32, 0, (uint32_t)var);
+    lang_obj_add_reloc(&obj, d, 0, LANG_R_X86_64_32, 0, (uint32_t)msg);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_omf(&obj, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    size_t n = out.len;
+
+    CHECK_I64(count_type(p, n, 0x98), 2);
+    CHECK_I64(count_type(p, n, 0x99), 0);
+    CHECK_I64(count_type(p, n, 0x90), 1);
+    CHECK_I64(count_type(p, n, 0x91), 0);
+    CHECK_I64(count_type(p, n, 0xA0), 2);
+    CHECK_I64(count_type(p, n, 0x9C), 0);
+    CHECK_I64(count_type(p, n, 0x9D), 2);
+    CHECK_I64(count_type(p, n, 0x8A), 0);
+    CHECK_I64(count_type(p, n, 0x8B), 1);
+
+    size_t plen = 0;
+    const uint8_t *r = find_type(p, n, 0x98, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {0x69, 0x0A, 0x00, 0x02, 0x03, 0x01};
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+
+    r = find_type(p, n, 0xA0, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {0x01, 0x00, 0x00, 0xE8, 0x00, 0x00,
+                                       0x00, 0x00, 0xA1, 0x00, 0x00, 0x00,
+                                       0x00};
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+
+    r = find_type(p, n, 0x9D, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {
+            0xA4, 0x01, 0x56, 0x01, /* 外部 next：LOC=9，M=0 */
+            0xE4, 0x06, 0x56, 0x02  /* 外部 var：LOC=9，M=1 */
+        };
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+
+    /* 第二个 LEDATA 是 .data：内部绝对 32 位把符号偏移 4 写进字段。 */
+    size_t pos = 0;
+    uint8_t type;
+    const uint8_t *q;
+    int ledata = 0;
+    while (next_record(p, n, &pos, &type, &q, &plen)) {
+        if (type != 0xA0 || ++ledata != 2) {
+            continue;
+        }
+        static const uint8_t want[] = {0x02, 0x00, 0x00, 0x04, 0x00,
+                                       0x00, 0x00, 0x11, 0x22};
+        CHECK_I64(plen, sizeof want);
+        CHECK(memcmp(q, want, sizeof want) == 0);
+    }
+    r = find_type(p, n, 0x9D, &plen);
+    CHECK(r != NULL);
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+/* 段长、公共符号偏移与数据偏移超过 16 位：0x99/0x91/0xA1/0xA3。 */
+static void test_bits32_wide_offsets(void) {
+    LangObj obj;
+    lang_obj_init(&obj);
+    int b = lang_obj_add_section(&obj, ".big");
+    int r = lang_obj_add_section(&obj, ".rep");
+    obj.secs[b].bits = 32;
+    obj.secs[b].size = 0x10008;
+    obj.secs[r].bits = 32;
+    obj.secs[r].size = 0x10008;
+    for (size_t i = 0; i < 0x10008; i++) {
+        sbuf_putc(&obj.secs[b].bytes, 0);
+    }
+    for (size_t i = 0; i < 8; i++) {
+        obj.secs[b].bytes.data[0x10000 + i] = (char)(i + 1);
+    }
+    (void)lang_obj_add_sym(&obj, ".big", b, 0, false, true);
+    (void)lang_obj_add_sym(&obj, ".rep", r, 0, false, true);
+    (void)lang_obj_add_sym(&obj, "small", b, 0, true, false);
+    (void)lang_obj_add_sym(&obj, "large", b, 0x10000, true, false);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_omf(&obj, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    size_t n = out.len;
+
+    CHECK_I64(count_type(p, n, 0x99), 2);
+    CHECK_I64(count_type(p, n, 0x91), 1);
+    CHECK_I64(count_type(p, n, 0xA1), 1);
+    CHECK_I64(count_type(p, n, 0xA3), 1);
+    CHECK_I64(count_type(p, n, 0x8B), 1);
+
+    size_t plen = 0;
+    const uint8_t *q = find_type(p, n, 0x99, &plen);
+    CHECK(q != NULL);
+    if (q) {
+        CHECK_I64(q[0], 0x69);
+        CHECK_I64(rd32(q + 1), 0x10008);
+    }
+
+    q = find_type(p, n, 0x91, &plen);
+    CHECK(q != NULL);
+    if (q) {
+        static const uint8_t head[] = {0x00, 0x01, 0x05};
+        CHECK(plen > 20);
+        CHECK(memcmp(q, head, sizeof head) == 0);
+        CHECK_I64(rd32(q + 19), 0x10000); /* large 的 4 字节偏移 */
+    }
+
+    q = find_type(p, n, 0xA1, &plen);
+    CHECK(q != NULL);
+    if (q) {
+        CHECK_I64(q[0], 0x01);
+        CHECK_I64(rd32(q + 1), 0x10000);
+        CHECK_I64(q[5], 1);
+        CHECK_I64(q[12], 8);
+    }
+
+    q = find_type(p, n, 0xA3, &plen);
+    CHECK(q != NULL);
+    if (q) {
+        CHECK_I64(q[0], 0x02); /* .rep 是第二个段 */
+        CHECK_I64(rd32(q + 1), 0x10000);
+        CHECK_I64(rd32(q + 5), 8); /* 最后一个 8 字节块 */
+        CHECK_I64(rd16(q + 9), 0);
+        CHECK_I64(q[11], 1);
+    }
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+/* 同一模块 16/32 位节并存：P 位逐节选择，MODEND 用 32 位形式。 */
+static void test_bits32_mixed(void) {
+    LangObj obj;
+    lang_obj_init(&obj);
+    int t = lang_obj_add_section(&obj, ".text");
+    int d = lang_obj_add_section(&obj, ".data");
+    obj.secs[t].bits = 16;
+    obj.secs[t].size = 1;
+    sbuf_putc(&obj.secs[t].bytes, 0x90);
+    obj.secs[d].bits = 32;
+    obj.secs[d].size = 1;
+    sbuf_putc(&obj.secs[d].bytes, 0x90);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_omf(&obj, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    size_t n = out.len;
+
+    CHECK_I64(count_type(p, n, 0x98), 2);
+    CHECK_I64(count_type(p, n, 0x99), 0);
+    CHECK_I64(count_type(p, n, 0x8B), 1);
+
+    size_t plen = 0;
+    size_t pos = 0;
+    uint8_t type;
+    const uint8_t *q;
+    int seg = 0;
+    while (next_record(p, n, &pos, &type, &q, &plen)) {
+        if (type == 0x98 && seg++ == 1) {
+            CHECK_I64(q[0], 0x69);
+            CHECK_I64(rd16(q + 1), 1);
+        }
+    }
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_records();
     test_chunking();
@@ -610,6 +821,9 @@ static void run_tests(void) {
     test_lidata_flat();
     test_lidata_period();
     test_lidata_reloc_side();
+    test_bits32_records();
+    test_bits32_wide_offsets();
+    test_bits32_mixed();
 }
 
 TEST_MAIN()

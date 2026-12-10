@@ -22,7 +22,7 @@ typedef enum {
     LANG_FMT_ELF32 = 4,   /* ELF32 i386，仅 bits 32（ADR-0048） */
     LANG_FMT_WIN32 = 5,   /* COFF i386，仅 bits 32（ADR-0048） */
     LANG_FMT_MACHO32 = 6, /* Mach-O i386，仅 bits 32（ADR-0048） */
-    LANG_FMT_OMF = 7      /* 16 位 DOS OMF，仅 bits 16（ADR-0223） */
+    LANG_FMT_OMF = 7      /* OMF 目标文件，bits 16/32（ADR-0223、ADR-0224） */
 } LangAsmFormat;
 
 /* 重定位类型是**内部规范**，取值沿用 ELF64 x86-64 的编号（发射点不必为
@@ -81,6 +81,8 @@ typedef struct {
     uint64_t       align;
     bool           align_declared; /* 显式写过 `align=`（ADR-0082 D4：
                                     * nasm bin 首节只有显式对齐才抬 org） */
+    uint8_t        bits;           /* 节位宽 16/32（ADR-0224）：OMF writer
+                                    * 据此选 SEGDEF 的 P 位与记录宽度 */
     uint64_t       size;
     SBuf           bytes;
     LangObjReloc  *relocs;

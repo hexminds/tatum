@@ -1,7 +1,7 @@
 ---
 title: 16 位 OMF 目标文件与 DOS MZ/COM 链接（L2）
 adr_id: ADR-0223
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -27,8 +27,10 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
 
 ### D1 格式子集
 
-- 采用 Intel OMF（OMF-51 记录格式）的小端 16 位子集；只处理
-  `bits 16` 源文件，32 位 OMF 与 32 位段属性报错。
+- 采用 Intel OMF（OMF-51 记录格式）的小端 16 位子集；本 ADR 的
+  `tatum-link` 只处理 `bits 16` 源文件，32 位 OMF 与 32 位段属性
+  报错。`tatum -f omf` 的 32 位 writer 由 ADR-0224 扩展，链接器读入
+  仍受本 ADR 约束。
 - 记录：`THEADR(0x80)`、`LNAMES(0x96)`、`SEGDEF(0x98)`、
   `GRPDEF(0x9A)`、`EXTDEF(0x8C)`、`PUBDEF(0x90)`、`LEDATA(0xA0)`、
   `LIDATA(0xA2)`、`FIXUPP(0x9C)`、`MODEND(0x8A)`；忽略 `COMENT(0x88)`

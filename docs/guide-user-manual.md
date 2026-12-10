@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.43
+version: 0.44
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -1675,8 +1675,8 @@ warn.s:1:1: error[PP072]: hello
 | `format 'elf32' requires bits 32` | 32 位格式配了 `bits 16`/`bits 64`（三个格式同一句式） |
 | `elf32 has no 64-bit relocation` | 32 位格式下 `dq sym`（win32/macho32 同句式） |
 | `COFF (win32) has no 16-bit relocation` | win32 下 `db`/`dw` 引用符号 |
-| `format 'omf' requires bits 16` | `-f omf` 配了 `bits 32`/`bits 64`（`AS283`） |
-| `OMF (omf) has no N-bit relocation; only 16-bit offsets and near call/jmp are supported` | `-f omf` 下用了非 16 位字段或非近分支的符号引用（`AS020`） |
+| `format 'omf' requires bits 16 or bits 32` | `-f omf` 配了 `bits 64`（`AS283`） |
+| `OMF (omf) has no N-bit relocation in N-bit mode; use 16-bit fields, 32-bit fields or near call/jmp` | `-f omf` 下用了 8/64 位字段或该位宽不支持的符号引用（`AS020`） |
 | `'SEG' requires a 16-bit field` | `-f omf` 下 `SEG` 用在 `dd`/`dq` 或 32/64 位立即数字段（`AS020`） |
 | `SEG requires an absolute segment or 16-bit OMF output` | `--syntax nasm` 下对可重定位符号用 `SEG`，但不是 `-f omf`（`AS282`） |
 | `group is only supported with --syntax nasm and -f omf` | `group` 用在其他方言或输出格式（`AS284`） |

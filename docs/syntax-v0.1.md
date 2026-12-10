@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.94
+version: 1.95
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
@@ -636,7 +636,7 @@ dq 0x1234
   - `bits 64`（默认）：默认操作数 32 位，16 位操作数补 `0x66`；内存操作数用 64 位基址/变址（`[rax+rbx*2+8]`，可带比例与 SIB）；近分支/调用为 rel32；可用 REX 与全部 VEX/EVEX 编码。
   - `bits 16`：默认操作数 16 位，16 位操作数**不**补 `0x66`；内存操作数按 16 位组合寄存器编码（`[bx+si]`、`[bp+di+4]`、`[0x1234]` 绝对 disp16），没有 SIB、没有比例变址；近分支/调用为 rel16。32/64 位寄存器与 64 位专属编码（`cdqe`/`cqo`/`swapgs`、`movsq`）报错，`[rel ...]` 不可用。
   - `bits 32`（ADR-0024）：默认操作数 32 位、默认地址 32 位、无 REX（`mov eax, ebx` = `89 D8`）；16 位操作数补 `0x66`、16 位地址补 `0x67`（`mov ax, [bx]` = `67 66 8B 07`）；近分支/调用为 rel32；段超越与段前缀词可用；64 位操作数、REX 寄存器（`r8d`…、`xmm8`…、`spl`/`bpl`/`sil`/`dil`）与 `[rel ...]` 报错，文案带 `in 32-bit mode` 或 `in 16-bit mode`。寄存器可用性对所有形式、所有操作数位置一致——写在 ModRM 的 rm 字段或 reg 字段都拒绝（ADR-0041）。
-  - 位宽与输出格式强制绑定（ADR-0048 D2 / ADR-0223）：`bits 16` 支持 flat binary 与 `-f omf`（`-f elf64` 下报 `bits 16 requires flat binary output`，其他对象格式报 `format '...' requires bits 64|32`）；`bits 32` 支持 flat binary 与 `-f elf32|win32|macho32`（对 `-f elf64` 报 `bits 32 requires flat binary output`，对 `-f win64|macho64` 报 `format 'win64' requires bits 64` 一类，对 `-f omf` 报 `format 'omf' requires bits 16`）；`bits 64` 只支持 flat binary 与 `-f elf64|win64|macho64`（对三个 32 位格式报 `format 'elf32' requires bits 32` 一类，对 `-f omf` 报 `format 'omf' requires bits 16`）。三个 32 位格式的**缺省位宽就是 32**，`-f omf` 的缺省位宽就是 16，都不必显式写 `bits 32`/`bits 16`。
+  - 位宽与输出格式强制绑定（ADR-0048 D2 / ADR-0223 / ADR-0224）：`bits 16` 支持 flat binary 与 `-f omf`（`-f elf64` 下报 `bits 16 requires flat binary output`，其他对象格式报 `format '...' requires bits 64|32`）；`bits 32` 支持 flat binary、`-f elf32|win32|macho32` 与 `-f omf`（对 `-f elf64` 报 `bits 32 requires flat binary output`，对 `-f win64|macho64` 报 `format 'win64' requires bits 64` 一类）；`bits 64` 只支持 flat binary 与 `-f elf64|win64|macho64`（对三个 32 位格式报 `format 'elf32' requires bits 32` 一类，对 `-f omf` 报 `format 'omf' requires bits 16 or bits 32`）。三个 32 位格式的**缺省位宽就是 32**，`-f omf` 的缺省位宽就是 16，都不必显式写 `bits 32`/`bits 16`；同一 `-f omf` 模块允许 16/32 位节并存，OMF 用 SEGDEF 的 P 位逐节表达，同一节内多次 `bits` 以最后一次为准。
 
 ### 9.4 符号解析
 
@@ -679,7 +679,7 @@ dq 0x1234
 - 32 位格式的限制（ADR-0048）：三个格式都**拒收 64 位重定位**（`dq sym` 报 `<格式名> has no 64-bit relocation; use 'dd' or a
   64-bit output format`）；`-f win32` 另外拒收 8/16 位（
   `COFF (win32) has no 16-bit relocation`）；`-f elf32` 与 `-f macho32` 支持 8/16 位，macho32 还**允许** 32 位绝对地址。内部类型到各格式的映射见 [`design-object-files.md`](design-object-files.md) §9。
-- 16 位 OMF 的限制（ADR-0223）：只接受 16 位绝对（`LANG_R_X86_64_16`）与近 `call`/`jmp`（`LANG_R_X86_64_PLT32`）两类重定位，8 位/32 位/64 位字段的符号引用报 `OMF (omf) has no N-bit relocation; only 16-bit offsets and near call/jmp are supported`（`AS020`）；非 16 位模式报 `format 'omf' requires bits 16`（`AS283`）。
+- OMF 的限制（ADR-0223 / ADR-0224）：16 位节只接受 16 位绝对（`LANG_R_X86_64_16`）与近 `call`/`jmp`（`LANG_R_X86_64_PLT32`）两类重定位；32 位节另外接受 32 位绝对（`LANG_R_X86_64_32`/`32S`，`LOC=9`、M=1）与 32 位自相对（`LANG_R_X86_64_PLT32`，`LOC=9`、M=0）；8 位/64 位字段的符号引用在任何位宽下都报 `OMF (omf) has no N-bit relocation in N-bit mode; use 16-bit fields, 32-bit fields or near call/jmp`（`AS020`）；`bits 64` 配 `-f omf` 报 `format 'omf' requires bits 16 or bits 32`（`AS283`）。
 - 带重定位的字段不做值域检查（链接期才知值）；纯常量保持现有值域检查。`float`/`double` 与指令 imm8 等含符号引用一律报错。
 - 寻址默认：`-f elf64|win64|macho64`（恒 `bits 64`）下内存操作数默认 RIP-relative（`mov rax, [sym]` 即 `[rel sym]`），`[rel ...]`/ `[abs ...]` 显式覆盖；`bits 32`（flat binary 与三个 32 位格式）保持绝对寻址——i386 没有 RIP-relative，`[sym]` 就是 `disp32`（ADR-0048 D3），绝对地址形式可按 `R_386_32`/`DIR32`/`VANILLA` 重定位。
 

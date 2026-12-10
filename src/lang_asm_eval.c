@@ -1011,7 +1011,7 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
     bool narrow = type == LANG_R_X86_64_8 || type == LANG_R_X86_64_16;
     int  wbits = type == LANG_R_X86_64_8 ? 8 : 16;
 
-    /* 段基址修正只有 16 位 OMF 能表达（ADR-0223 D7）。 */
+    /* 段基址修正只有 OMF 能表达（16 位值，ADR-0223 D7）。 */
     if (type == LANG_R_SEG16) {
         if (a->format == LANG_FMT_OMF) {
             return true;
@@ -1021,10 +1021,15 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
         return false;
     }
 
-    /* OMF 只承载 16 位段内偏移与近 call/jmp 的 PC 相对修正（ADR-0223
-     * D2/D3）。其余类型没有 OMF 表达方式，在发射期就拒收。 */
+    /* OMF 承载 16 位段内偏移、近 call/jmp 的 PC 相对修正（ADR-0223
+     * D2/D3），32 位节另外承载 32 位绝对/自相对修正（ADR-0224 D6）。
+     * 其余类型没有 OMF 表达方式，在发射期就拒收。 */
     if (a->format == LANG_FMT_OMF) {
-        if (type == LANG_R_X86_64_16 || type == LANG_R_X86_64_PLT32) {
+        bool ok16 = type == LANG_R_X86_64_16 || type == LANG_R_X86_64_PLT32;
+        bool ok32 = type == LANG_R_X86_64_32 || type == LANG_R_X86_64_32S ||
+                    type == LANG_R_X86_64_16 ||
+                    type == LANG_R_X86_64_PLT32;
+        if (a->bits == 32 ? ok32 : ok16) {
             return true;
         }
         int w = type == LANG_R_X86_64_8    ? 8
@@ -1034,9 +1039,9 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
                        ? 32
                        : 64;
         diag_error_c_at("AS020", a->file, line, col,
-                        "OMF (omf) has no %d-bit relocation; only 16-bit "
-                        "offsets and near call/jmp are supported",
-                        w);
+                        "OMF (omf) has no %d-bit relocation in %d-bit mode; "
+                        "use 16-bit fields, 32-bit fields or near call/jmp",
+                        w, a->bits);
         return false;
     }
 

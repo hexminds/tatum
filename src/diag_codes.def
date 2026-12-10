@@ -537,7 +537,7 @@ DIAG_CODE(AS279, error, absolute 空间内不能发射数据或指令)
 DIAG_CODE(AS280, error, [list] 参数非法（须以 '+' 或 '-' 开头）)
 DIAG_CODE(AS281, error, 64 位模式下不支持 32 位操作数尺寸（栈操作数只能 16/64）)
 DIAG_CODE(AS282, error, MASM 子集不支持的语句或修饰词（ADR-0217 首批白名单之外）)
-DIAG_CODE(AS283, error, `-f omf` 只接受 bits 16)
+DIAG_CODE(AS283, error, `-f omf` 只接受 bits 16 或 bits 32)
 DIAG_CODE(AS284, error, `group` 声明无效（非 nasm+omf、成员未知/重复、组重名）)
 DIAG_CODE(AS285, error, `common` 声明无效（非 nasm+omf、size/align 越界、与 global/extern 冲突）)
 
