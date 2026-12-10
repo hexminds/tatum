@@ -1,35 +1,46 @@
 ---
-title: Tatum 链接器设计（tatum-link：COFF AMD64 → PE32+、ELF64 → ET_EXEC）
+title: Tatum 链接器设计（tatum-link：COFF AMD64 → PE32+、ELF64 → ET_EXEC、Mach-O 64 → MH_EXECUTE）
 doc_id: DESIGN-LINK
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
-# Tatum 链接器设计（tatum-link：COFF AMD64 → PE32+、ELF64 → ET_EXEC）
+# Tatum 链接器设计（tatum-link：COFF AMD64 → PE32+、ELF64 → ET_EXEC、Mach-O 64 → MH_EXECUTE）
 
 > 本文档记录 [ADR-0219](adr/0219-linker-introduction.md) 第 1 阶段
-> （TC-308）与 [ADR-0220](adr/0220-elf64-linking.md) 第 2 阶段
-> （TC-309）的实现契约：`tatum-link` 如何把 `tatum -f win64` 产出的
-> COFF AMD64 目标文件链接为 PE32+，以及把 `tatum -f elf64` 产出的
-> ELF64 ET_REL 链接为 Linux x86-64 ET_EXEC。后续 Mach-O 64、32 位与
-> 16 位阶段在本文件按批次追加，不另立同名设计文档。
+> （TC-308）、[ADR-0220](adr/0220-elf64-linking.md) 第 2 阶段
+> （TC-309）与 [ADR-0221](adr/0221-macho64-linking.md) 第 3 阶段
+> （TC-310）的实现契约：`tatum-link` 如何把 `tatum -f win64` 产出的
+> COFF AMD64 目标文件链接为 PE32+、把 `tatum -f elf64` 产出的
+> ELF64 ET_REL 链接为 Linux x86-64 ET_EXEC，以及把 `tatum -f macho64`
+> 产出的 Mach-O 64 MH_OBJECT 链接为 macOS x86-64 MH_EXECUTE。
+> 后续 32 位与 16 位阶段在本文件按批次追加，不另立同名设计文档。
 
 ## 1. 范围
 
-- 输入：COFF AMD64（`IMAGE_FILE_MACHINE_AMD64 = 0x8664`）或 ELF64
-  小端 x86-64 ET_REL；同一链接内不得混用两种格式（`LK013`）。
-- 输出：PE32+ 控制台或窗口程序，或固定基址的 ELF64 ET_EXEC。
+- 输入：COFF AMD64（`IMAGE_FILE_MACHINE_AMD64 = 0x8664`）、ELF64
+  小端 x86-64 ET_REL，或 Mach-O 64 小端 x86-64 MH_OBJECT；同一链接内
+  不得混用三种格式（`LK013`）。
+- 输出：PE32+ 控制台或窗口程序、固定基址的 ELF64 ET_EXEC，或固定
+  基址的 Mach-O 64 MH_EXECUTE。
 - PE 动态链接：从未定义符号名解析到 `-l <dll>` 指定 DLL 的导出表，
   生成 ILT/IAT 与 `FF 25` 跳转桩；导出转发（`DLL.Function`）由系统
   加载器解析，链接器只校验转发字符串存在。
 - ELF 动态链接：`-l <name>` 指定共享库，解析未定义函数符号为
   `.plt` 桩 + `.got.plt` 槽 + `.rela.plt` 的 `R_X86_64_JUMP_SLOT`，
   立即绑定；只导入函数（数据与 TLS 符号报 `LK017`）。
+- Mach-O 动态链接：`-l system`（或 `System`/`libSystem`）解析到
+  `/usr/lib/libSystem.B.dylib`；未定义函数生成 `__stubs` 的
+  `FF 25 disp32` 桩与 `__got` 槽，由 `LC_DYLD_INFO_ONLY` 的立即绑定
+  opcodes 在加载时回填；只导入函数（数据与 TLS 报 `LK017`）。
+- Mach-O 两种形态都写 `LC_LOAD_DYLINKER`、`LC_MAIN`、`LC_BUILD_VERSION`
+  与 ad-hoc 代码签名（`LC_CODE_SIGNATURE`）。
 - 不做：归档库、调试信息、异常/展开表、增量链接、ASLR、
-  按序号导入、延迟加载、16 位与 32 位（后续阶段）。
+  按序号导入、延迟加载、Mach-O 惰性绑定/`chained fixups`/arm64、
+  16 位与 32 位（后续阶段）。
 
 ## 2. 模块与数据流
 
@@ -43,6 +54,10 @@ source_of_truth: true
 | `src/link/link_elf.c` | ELF64 ET_REL 节/符号/RELA 读取，按 flags 合并 |
 | `src/link/link_elf_dyn.c` | ELF64 ET_DYN 导出表读取、PLT 导入与动态节建尺寸 |
 | `src/link/link_elf_out.c` | ELF64 布局、重定位、程序头/节头与文件写出 |
+| `src/link/link_macho.c` | Mach-O 64 MH_OBJECT 节/符号/重定位读取与合并 |
+| `src/link/link_macho_dyn.c` | Mach-O MH_DYLIB 导出读取、`__stubs`/`__got` 导入 |
+| `src/link/link_macho_out.c` | MH_EXECUTE 布局、bind opcodes、ad-hoc 签名与写出 |
+| `src/link/link_sha256.c` | CodeDirectory 页哈希用的 C11 SHA-256 |
 | `src/link/link_internal.h` | 内部数据模型与跨模块原型 |
 
 流水线：
@@ -66,6 +81,17 @@ ELF64 路径（按输入首 4 字节分派）：
   → 构造 .interp/.dynsym/.dynstr/.rela.plt/.dynamic
   → 应用重定位（64/PC32/PLT32/32/32S/16/8）
   → 写 ET_EXEC（ELF 头、程序头、节数据、.shstrtab、节头表）
+```
+
+Mach-O 64 路径（按输入首 4 字节分派）：
+
+```
+读入 MH_OBJECT（可多个；按 segname/sectname 与属性归并四类节）
+  → 解析未定义符号：查 -l dylib 的 nlist 导出，建 __stubs 桩与 __got 槽
+  → 布局：__PAGEZERO → __TEXT → __DATA → __LINKEDIT，入口文件偏移
+  → 生成 LC_LOAD_DYLIB/LC_DYLD_INFO_ONLY 立即绑定 opcodes
+  → 应用重定位（UNSIGNED/SIGNED/BRANCH）
+  → 生成 ad-hoc CodeDirectory，写 MH_EXECUTE 与 LC_CODE_SIGNATURE
 ```
 
 ## 3. COFF 读入与合并
@@ -136,11 +162,16 @@ ELF64 路径（按输入首 4 字节分派）：
 | LK010 | 入口符号未找到或未定义 |
 | LK011 | 输出文件打不开或写入失败 |
 | LK012 | 目标文件不是合法的 ELF64 x86-64 ET_REL |
-| LK013 | 输入的 COFF 与 ELF 目标文件混用 |
+| LK013 | 输入的 COFF、ELF 与 Mach-O 目标文件混用 |
 | LK014 | ELF 动态库打不开或不是合法的 ELF64 x86-64 ET_DYN |
 | LK015 | 已加载的 ELF 动态库里找不到所需的导出符号 |
 | LK016 | 不支持的 ELF 重定位类型（GOT 系列等） |
 | LK017 | 不支持数据或 TLS 符号导入 |
+| LK018 | 目标文件不是合法的 Mach-O 64 x86-64 MH_OBJECT |
+| LK019 | Mach-O 动态库打不开或不是合法的 Mach-O 64 x86-64 动态库 |
+| LK020 | 已加载的 Mach-O 动态库里找不到所需的导出符号 |
+| LK021 | 不支持的 Mach-O 重定位类型或重定位字段非法 |
+| LK022 | Mach-O 布局、dyld 绑定信息或 ad-hoc 签名构造失败 |
 
 退出码：`0` 成功、`1` 链接错误、`2` 用法错误；诊断一律 stderr，
 格式沿用 `file:line:col: error|warning|note:`，工具级错误用
@@ -152,9 +183,12 @@ ELF64 路径（按输入首 4 字节分派）：
 - 不链接 CRT，入口由用户指定，不调用全局构造；需要 `ExitProcess`
   一类系统 API 时显式 `-l kernel32`。
 - 不解析 `.lib` 导入库，只读 DLL 导出表；不按序号导入。
-- 不做归档库、共享库、调试信息、异常/展开表。
+- 不做归档库、调试信息、异常/展开表。
 - 空节不写进 PE；`SECTION` 重定位引用空节时没有实际意义。
 - 只支持 x86-64；32 位与 16 位在后续阶段补。
+- Mach-O 只导入函数且只做立即绑定；不写 lazy bind、weak bind、
+  export trie、`chained fixups`，不支持 arm64 与 PIE。
+- Mach-O 的 ad-hoc 签名只用于本机运行；不接证书、不写时间戳。
 
 ## 9. 验证
 
@@ -171,6 +205,14 @@ ELF64 路径（按输入首 4 字节分派）：
 - `elf64_e2e`（仅 Linux）：汇编 → 静态链接 → 运行（退出码 42）；再以
   `-l c` 动态链接 glibc，断言 `PT_INTERP`/`PT_DYNAMIC`、动态节与
   `DT_NEEDED`，运行（退出码 42）；覆盖 `LK005/LK009/LK010/LK012/LK013/LK014`。
+- `test_link_macho`：MH_OBJECT 合并、符号偏移、pcrel 加数归一化、
+  `BRANCH`/`UNSIGNED` 重定位、MH_EXECUTE 布局、`LC_MAIN`、签名结构与
+  可复现性；`LK018/LK021/LK010`。
+- `test_link_macho_dyn`：假 MH_DYLIB 导出、`__stubs`/`__got`、立即绑定
+  opcodes、`LC_LOAD_DYLIB`/`LC_DYLD_INFO_ONLY`；`LK017/LK019/LK020`。
+- `macho64_e2e`：所有宿主做结构检查（段、入口、签名、首页哈希），
+  macOS 追加 `-l system` 动态检查与静态/动态运行（退出码 42）；
+  非 macOS 以 77 退出按跳过处理。
 - 全量 Debug/Release CTest 与文档门禁按 `AGENTS.md` §2.2 执行。
 
 ## 10. ELF64 读入与合并
@@ -220,3 +262,53 @@ ELF64 路径（按输入首 4 字节分派）：
   使用同一公式；导出函数调用不经过 GOT。
 - 溢出与写入越界报 `LK008`；未定义符号在导入解析阶段报 `LK005`。
 - 不输出 `.symtab`；节头表与 `.shstrtab` 放文件末尾，不进入任何段。
+
+## 13. Mach-O 64 读入与合并
+
+- 输入判定：首 4 字节小端为 `CF FA ED FE`（`0xFEEDFACF`）走 Mach-O；
+  要求 `CPU_TYPE_X86_64`、`CPUSUBTYPE_X86_64_ALL`、`MH_OBJECT`，否则
+  `LK018`。32 位 Mach-O 也归入 Mach-O 分派，由读取器报 `LK018`。
+- 节归并：`__TEXT,__text` → `.text`；`__TEXT,__const` → `.rodata`；
+  `__DATA,__data` → `.data`；`__DATA,__bss`（`S_ZEROFILL`）→ `.bss`；
+  其余节按 `S_ATTR_PURE_INSTRUCTIONS`/`S_ATTR_SOME_INSTRUCTIONS` 与
+  `segname` 归入四类；`__DWARF` 与 `S_ATTR_DEBUG` 节丢弃。
+- 符号：`N_SECT|N_EXT` 为全局定义，`N_SECT` 为局部定义；`N_UNDF|N_EXT`
+  为未定义，`N_ABS` 为绝对；`N_WEAK_DEF`/`N_WEAK_REF` 映射弱定义/
+  弱引用；`N_UNDF` 且 `n_value != 0` 的公共符号按 `n_desc` 对齐放进
+  `.bss`；局部符号用 `@<对象序号>.<符号序号>` 唯一化。
+- 重定位：`LC_SEGMENT_64` 节的 8 字节项。`X86_64_RELOC_UNSIGNED`
+  （8 字节、非 pcrel）→ `S + A`；`SIGNED`/`BRANCH`（4 字节、pcrel）→
+  字段值归一化为 `A - 4` 后走 `S + A - P`。`r_extern=0` 时低 24 位是
+  1 基节号，目标为“输出节基址 + 输入节在输出节内基址 + 字段值”。
+  GOT/TLV/SUBTRACTOR 等类型报 `LK021`。
+- 目标节未参与链接的重定位引用报 `LK021`；重定位字段越界或落在
+  zerofill 节同样报 `LK021`。
+
+## 14. Mach-O 64 布局、绑定与签名
+
+- 默认固定基址 `0x100000000`，`--image-base` 可改且必须 4 KiB 对齐
+  （否则 `LK009`）；页大小 `0x1000`。段序固定为
+  `__PAGEZERO`（vmaddr 0、vmsize = image_base、不占文件）→ `__TEXT`
+  （头/加载命令、`__text`、`__const`、`__stubs`）→ `__DATA`
+  （`__data`、`__bss`、`__got`）→ `__LINKEDIT`（bind opcodes、签名）。
+- 两种形态都发 `LC_LOAD_DYLINKER(/usr/lib/dyld)`、`LC_MAIN`、
+  `LC_BUILD_VERSION(platform macOS, minos 11.0)`、`MH_NOUNDEFS` 与
+  `LC_CODE_SIGNATURE`；动态形态另发 `LC_LOAD_DYLIB` 与
+  `LC_DYLD_INFO_ONLY`，并置 `MH_DYLDLINK|MH_TWOLEVEL`。
+- 动态库搜索：`-l system`/`System`/`libSystem` 特判
+  `/usr/lib/libSystem.B.dylib`；其他名字先 `-L`，再 `/usr/lib`、
+  `/usr/local/lib`、`/System/Library/Frameworks`，候选名为原名、
+  `<name>.dylib`、`lib<name>.dylib`、`lib<name>.B.dylib`。
+- 导出查询按名线性扫描 `LC_SYMTAB` 的 `nlist_64`：`N_SECT` 按所在节
+  判定函数/数据；`N_INDR`（libSystem 一类 reexport 桩）按函数处理；
+  `N_ABS` 按数据。只导入函数，数据与 TLS 报 `LK017`。
+- 每个导入在 `__TEXT,__stubs` 生成 6 字节 `FF 25 <disp32>` 桩，指向
+  `__DATA,__got` 的 8 字节槽；立即绑定 opcodes 依次为
+  `SET_DYLIB_ORDINAL_IMM`、`SET_SYMBOL_TRAILING_FLAGS_IMM`、
+  `SET_TYPE_IMM(POINTER)`、`SET_SEGMENT_AND_OFFSET_ULEB`、`DO_BIND`、
+  `DONE`；不写 lazy/weak bind 与 export trie。
+- ad-hoc 签名：`LC_CODE_SIGNATURE` 指向 `__LINKEDIT` 末尾的 SuperBlob，
+  内含 CodeDirectory（SHA-256、`hashType=2`、页大小 4 KiB、
+  `codeLimit` = 签名起始、identifier `tatum-link`、5 个特殊槽）、
+  空 Requirements 与空 Entitlements；签名数据自身不计入页哈希。
+- 布局或签名构造失败报 `LK022`，不产出“看起来成功但无法运行”的文件。

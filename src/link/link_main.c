@@ -68,6 +68,8 @@ static char *join3(const char *a, const char *b, const char *c) {
     return out;
 }
 
+typedef enum { FMT_COFF = 0, FMT_ELF, FMT_MACHO } InputFmt;
+
 static bool is_elf_file(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) {
@@ -80,7 +82,27 @@ static bool is_elf_file(const char *path) {
            m[3] == 'F';
 }
 
-static bool sniff_elf(const char *path) { return is_elf_file(path); }
+static InputFmt sniff_format(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return FMT_COFF;
+    }
+    unsigned char m[4];
+    size_t got = fread(m, 1, 4, f);
+    fclose(f);
+    if (got < 4) {
+        return FMT_COFF;
+    }
+    if (m[0] == 0x7F && m[1] == 'E' && m[2] == 'L' && m[3] == 'F') {
+        return FMT_ELF;
+    }
+    /* 小端 Mach-O（64 位与 32 位都归入 Mach-O，由读取器给出 LK018）。 */
+    if ((m[0] == 0xCF && m[1] == 0xFA && m[2] == 0xED && m[3] == 0xFE) ||
+        (m[0] == 0xCE && m[1] == 0xFA && m[2] == 0xED && m[3] == 0xFE)) {
+        return FMT_MACHO;
+    }
+    return FMT_COFF;
+}
 
 static char *resolve_elf_lib(const StrList *paths, const char *name) {
     if (strchr(name, '/') || strchr(name, '\\')) {
@@ -138,6 +160,66 @@ static char *resolve_elf_lib(const StrList *paths, const char *name) {
     return found;
 }
 
+static char *resolve_macho_lib(const StrList *paths, const char *name) {
+    if (strchr(name, '/') || strchr(name, '\\')) {
+        return file_exists(name) ? str_dup(name) : NULL;
+    }
+    if (strcmp(name, "system") == 0 || strcmp(name, "System") == 0 ||
+        strcmp(name, "libSystem") == 0 ||
+        strcmp(name, "libSystem.B.dylib") == 0) {
+        return str_dup("/usr/lib/libSystem.B.dylib");
+    }
+    char *cand[4];
+    int nc = 0;
+    cand[nc++] = str_dup(name);
+    if (!strstr(name, ".dylib")) {
+        size_t n = strlen(name) + 16;
+        char *b = (char *)tatum_xmalloc(n);
+        snprintf(b, n, "%s.dylib", name);
+        cand[nc++] = b;
+        b = (char *)tatum_xmalloc(n);
+        snprintf(b, n, "lib%s.dylib", name);
+        cand[nc++] = b;
+        b = (char *)tatum_xmalloc(n);
+        snprintf(b, n, "lib%s.B.dylib", name);
+        cand[nc++] = b;
+    }
+    static const char *const dirs[] = {
+        "/usr/lib", "/usr/local/lib", "/System/Library/Frameworks"};
+    char *found = NULL;
+    for (size_t d = 0; !found && d < paths->n; d++) {
+        for (int c = 0; c < nc && !found; c++) {
+            char *p = join3(paths->items[d], "/", cand[c]);
+            if (file_exists(p)) {
+                found = p;
+            } else {
+                free(p);
+            }
+        }
+    }
+    for (size_t d = 0; !found && d < sizeof dirs / sizeof dirs[0]; d++) {
+        for (int c = 0; c < nc && !found; c++) {
+            char *p = join3(dirs[d], "/", cand[c]);
+            if (file_exists(p)) {
+                found = p;
+            } else {
+                free(p);
+            }
+        }
+    }
+    if (!found) {
+        for (int c = 0; c < nc && !found; c++) {
+            if (file_exists(cand[c])) {
+                found = str_dup(cand[c]);
+            }
+        }
+    }
+    for (int i = 0; i < nc; i++) {
+        free(cand[i]);
+    }
+    return found;
+}
+
 static char *resolve_dll(const StrList *paths, const char *name) {
     if (strchr(name, '/') || strchr(name, '\\') || has_dll_suffix(name)) {
         return file_exists(name) ? str_dup(name) : NULL;
@@ -184,10 +266,11 @@ static void usage(void) {
     printf("Usage: tatum-link [options] object...\n"
            "  -o <file>                 output executable\n"
            "  -e <symbol>               entry symbol\n"
-           "  -l <name>                 import DLL / ELF shared library (repeatable)\n"
+           "  -l <name>                 import DLL / shared library (repeatable)\n"
            "  -L <dir>                  library search directory (repeatable)\n"
            "  --subsystem <name>        console (default) or windows (PE only)\n"
            "  --image-base <address>    default 0x140000000 (PE) / 0x400000 (ELF)\n"
+           "                            / 0x100000000 (Mach-O)\n"
            "  --dynamic-linker <path>   ELF interpreter\n"
            "                            default /lib64/ld-linux-x86-64.so.2\n"
            "  -h, --help                show this help\n"
@@ -228,6 +311,7 @@ int main(int argc, char **argv) {
     uint16_t subsystem = 3;
     bool subsystem_given = false;
     const char *dynamic_linker = "/lib64/ld-linux-x86-64.so.2";
+    bool dynamic_linker_given = false;
     bool usage_error = false;
 
     OptParser p;
@@ -296,6 +380,7 @@ int main(int argc, char **argv) {
             image_base_given = true;
         } else if (strcmp(name, "dynamic-linker") == 0) {
             dynamic_linker = r.arg;
+            dynamic_linker_given = true;
         }
     }
 
@@ -314,30 +399,53 @@ int main(int argc, char **argv) {
 
     int rc = usage_error ? 2 : 0;
     bool mixed = false;
-    bool is_elf = false;
+    InputFmt fmt = FMT_COFF;
     if (!usage_error) {
-        is_elf = sniff_elf(inputs.items[0]);
+        fmt = sniff_format(inputs.items[0]);
         for (size_t i = 1; i < inputs.n; i++) {
-            if (sniff_elf(inputs.items[i]) != is_elf) {
+            if (sniff_format(inputs.items[i]) != fmt) {
                 diag_error_c("LK013", "tatum-link", 0,
-                             "cannot mix COFF and ELF object files");
+                             "cannot mix COFF, ELF and Mach-O object files");
                 mixed = true;
                 rc = 1;
                 break;
             }
         }
-        if (!mixed && is_elf && subsystem_given) {
+        if (!mixed && fmt == FMT_ELF && subsystem_given) {
             diag_error_c("LK009", "tatum-link", 0,
                          "--subsystem is only valid for PE output");
             usage_error = true;
             rc = 2;
         }
-        if (!mixed && !usage_error && is_elf && !image_base_given) {
+        if (!mixed && fmt == FMT_MACHO && subsystem_given) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "--subsystem is only valid for PE output");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && fmt == FMT_MACHO && dynamic_linker_given) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "--dynamic-linker is only valid for ELF output");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && !usage_error && fmt == FMT_ELF && !image_base_given) {
             image_base = 0x400000;
         }
-        if (!mixed && !usage_error && is_elf && (image_base & 0xFFF) != 0) {
+        if (!mixed && !usage_error && fmt == FMT_MACHO && !image_base_given) {
+            image_base = 0x100000000ull;
+        }
+        if (!mixed && !usage_error && fmt == FMT_ELF &&
+            (image_base & 0xFFF) != 0) {
             diag_error_c("LK009", "tatum-link", 0,
                          "ELF image base must be 4 KiB aligned");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && !usage_error && fmt == FMT_MACHO &&
+            ((image_base & 0xFFF) != 0 || image_base < 0x1000)) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "Mach-O image base must be nonzero and 4 KiB aligned");
             usage_error = true;
             rc = 2;
         }
@@ -346,7 +454,7 @@ int main(int argc, char **argv) {
         LinkImage img;
         link_image_init(&img, image_base);
         bool ok = true;
-        if (is_elf) {
+        if (fmt == FMT_ELF) {
             for (size_t i = 0; ok && i < inputs.n; i++) {
                 ok = link_elf_load_file(inputs.items[i], &img);
             }
@@ -392,6 +500,52 @@ int main(int argc, char **argv) {
                 link_elf_lib_free(&elibs[i]);
             }
             free(elibs);
+        } else if (fmt == FMT_MACHO) {
+            for (size_t i = 0; ok && i < inputs.n; i++) {
+                ok = link_macho_load_file(inputs.items[i], &img);
+            }
+            LinkMachLib *mlibs = NULL;
+            size_t n_mlibs = 0;
+            if (ok && libs.n > 0) {
+                mlibs = (LinkMachLib *)tatum_xmalloc(libs.n * sizeof *mlibs);
+                memset(mlibs, 0, libs.n * sizeof *mlibs);
+                for (size_t i = 0; ok && i < libs.n; i++) {
+                    char *path = resolve_macho_lib(&paths, libs.items[i]);
+                    if (!path) {
+                        diag_error_c("LK019", libs.items[i], 0,
+                                     "cannot find dynamic library");
+                        ok = false;
+                        break;
+                    }
+                    ok = link_macho_lib_load_file(path, path,
+                                                  &mlibs[n_mlibs]);
+                    free(path);
+                    if (ok) {
+                        n_mlibs++;
+                    } else {
+                        link_macho_lib_free(&mlibs[n_mlibs]);
+                    }
+                }
+            }
+            if (ok) {
+                ok = link_macho_imports_resolve(&img, mlibs, n_mlibs);
+            }
+            if (ok) {
+                ok = link_macho_layout(&img, entry);
+            }
+            if (ok) {
+                ok = link_macho_fixup(&img);
+            }
+            if (ok) {
+                ok = link_macho_relocs_apply(&img);
+            }
+            if (ok) {
+                ok = link_macho_write_file(&img, output);
+            }
+            for (size_t i = 0; i < n_mlibs; i++) {
+                link_macho_lib_free(&mlibs[i]);
+            }
+            free(mlibs);
         } else {
             for (size_t i = 0; ok && i < inputs.n; i++) {
                 ok = link_coff_load_file(inputs.items[i], &img);

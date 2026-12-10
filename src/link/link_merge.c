@@ -48,6 +48,7 @@ void link_image_free(LinkImage *img) {
         free(img->needed[i]);
     }
     free(img->needed);
+    free(img->bind_data);
     memset(img, 0, sizeof *img);
 }
 

@@ -101,6 +101,11 @@ typedef struct {
     /* ELF64 动态链接（TC-309）：DT_NEEDED 的库名，按首次使用顺序。 */
     char        **needed;
     size_t        n_needed, cap_needed;
+    /* Mach-O 链接（TC-310）：dyld 立即绑定 opcodes 与 ad-hoc 签名位置。 */
+    uint8_t      *bind_data;
+    size_t        bind_size;
+    uint32_t      sig_off;
+    uint32_t      sig_size;
 } LinkImage;
 
 /* 一个已加载 DLL 的导出名集合。 */
@@ -184,6 +189,40 @@ bool link_elf_fixup(LinkImage *img);
 bool link_elf_relocs_apply(LinkImage *img);
 bool link_elf_build(const LinkImage *img, SBuf *out);
 bool link_elf_write_file(const LinkImage *img, const char *path);
+
+/* Mach-O 64 动态库（TC-310）。types[i]：1 = OBJECT、2 = FUNC、3 = TLS。 */
+typedef struct {
+    char   *path;
+    char   *name; /* LC_LOAD_DYLIB 中使用的安装名或路径 */
+    char  **exports;
+    int    *types;
+    size_t  n_exports, cap_exports;
+} LinkMachLib;
+
+/* Mach-O 64 MH_OBJECT 读取（link_macho.c）。 */
+bool link_macho_load_file(const char *path, LinkImage *img);
+bool link_macho_load_mem(const char *name, const uint8_t *data, size_t len,
+                         LinkImage *img);
+
+/* Mach-O 动态库导出与导入桩（link_macho_dyn.c）。 */
+bool link_macho_lib_load_file(const char *path, const char *name,
+                              LinkMachLib *out);
+bool link_macho_lib_load_mem(const char *name, const uint8_t *data, size_t len,
+                             LinkMachLib *out);
+void link_macho_lib_free(LinkMachLib *lib);
+bool link_macho_lib_has(const LinkMachLib *lib, const char *sym, int *type);
+bool link_macho_imports_resolve(LinkImage *img, LinkMachLib *libs,
+                                size_t n_libs);
+
+/* Mach-O MH_EXECUTE 布局、重定位、绑定与写出（link_macho_out.c）。 */
+bool link_macho_layout(LinkImage *img, const char *entry);
+bool link_macho_fixup(LinkImage *img);
+bool link_macho_relocs_apply(LinkImage *img);
+bool link_macho_build(const LinkImage *img, SBuf *out);
+bool link_macho_write_file(const LinkImage *img, const char *path);
+
+/* SHA-256（link_sha256.c）。 */
+void link_sha256(const uint8_t *data, size_t len, uint8_t out[32]);
 
 /* PE32+ 写出（link_pe.c）。subsystem：2=windows、3=console。 */
 bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out);

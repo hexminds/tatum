@@ -115,6 +115,15 @@ if(Python3_Interpreter_FOUND)
                 --link $<TARGET_FILE:tatum-link>)
     set_tests_properties(elf64_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
+    # tatum-link Mach-O 64 端到端（TC-310）：所有宿主做结构 Golden，macOS
+    # 追加静态与 libSystem 动态的运行断言；非 macOS 以 77 跳过。
+    add_test(NAME macho64_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/macho64_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(macho64_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
     # 8086 形式级对拍：tatum 与 NASM 3.02 在 bits 16 + cpu 8086 下逐用例
     # 比字节，按脚本内的期望标签判定（same/bytes/len/tatum_err/...）。
     # 「已知缺口」就是脚本里 EXPECT 表的那些项；缺口修掉后要同步改标签，

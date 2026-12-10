@@ -1,0 +1,409 @@
+/* tatum-link Mach-O 64 MH_OBJECT 读取、合并、布局与重定位单元测试
+ * （TC-310）。输入为内存中手工构造的对象字节，不依赖 macOS 工具。 */
+
+#include "test.h"
+
+#include "alloc.h"
+#include "diag.h"
+#include "link_internal.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+static void put32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)(v & 0xFF);
+    p[1] = (uint8_t)((v >> 8) & 0xFF);
+    p[2] = (uint8_t)((v >> 16) & 0xFF);
+    p[3] = (uint8_t)((v >> 24) & 0xFF);
+}
+static void put64(uint8_t *p, uint64_t v) {
+    put32(p, (uint32_t)v);
+    put32(p + 4, (uint32_t)(v >> 32));
+}
+
+typedef struct {
+    int  errors;
+    char last_code[8];
+} Capture;
+
+static void capture_sink(void *user, int level, const char *code,
+                         const char *file, int line, int col,
+                         const char *message) {
+    Capture *c = (Capture *)user;
+    (void)file;
+    (void)line;
+    (void)col;
+    (void)message;
+    if (level > 0) {
+        c->errors++;
+    }
+    snprintf(c->last_code, sizeof c->last_code, "%s", code ? code : "");
+}
+
+enum {
+    OBJ_TEXT_OFF = 368,
+    OBJ_TEXT_SIZE = 10,
+    OBJ_DATA_OFF = 384,
+    OBJ_DATA_SIZE = 16,
+    OBJ_REL_T = 400,
+    OBJ_REL_D = 416,
+    OBJ_SYM = 432,
+    OBJ_STR = 480,
+    OBJ_LEN = 502
+};
+
+/* 构造一个三节对象：__text（两个 call）、__data（两个 dq）、__bss。
+ * 重定位：text 0/5 处的 BRANCH 指向 _puts/_helper；data 0 处本地
+ * UNSIGNED 指向 __text 节号 1，data 8 处 UNSIGNED 指向 _start。 */
+static size_t build_object(uint8_t *buf, size_t cap, uint32_t first_type) {
+    memset(buf, 0, cap);
+    put32(buf + 0, 0xFEEDFACFu);
+    put32(buf + 4, 0x01000007u);
+    put32(buf + 8, 3);
+    put32(buf + 12, 1); /* MH_OBJECT */
+    put32(buf + 16, 2); /* ncmds */
+    put32(buf + 20, 336);
+
+    uint8_t *seg = buf + 32;
+    put32(seg + 0, 0x19);
+    put32(seg + 4, 312);
+    put64(seg + 24, 0);
+    put64(seg + 32, 48);
+    put64(seg + 40, OBJ_TEXT_OFF);
+    put64(seg + 48, OBJ_DATA_OFF + OBJ_DATA_SIZE - OBJ_TEXT_OFF);
+    put32(seg + 56, 7);
+    put32(seg + 60, 7);
+    put32(seg + 64, 3);
+
+    uint8_t *s0 = seg + 72;
+    memcpy(s0 + 0, "__text", 6);
+    memcpy(s0 + 16, "__TEXT", 6);
+    put64(s0 + 32, 0);
+    put64(s0 + 40, OBJ_TEXT_SIZE);
+    put32(s0 + 48, OBJ_TEXT_OFF);
+    put32(s0 + 52, 4);
+    put32(s0 + 56, OBJ_REL_T);
+    put32(s0 + 60, 2);
+    put32(s0 + 64, 0x80000400u);
+
+    uint8_t *s1 = s0 + 80;
+    memcpy(s1 + 0, "__data", 6);
+    memcpy(s1 + 16, "__DATA", 6);
+    put64(s1 + 32, 16);
+    put64(s1 + 40, OBJ_DATA_SIZE);
+    put32(s1 + 48, OBJ_DATA_OFF);
+    put32(s1 + 52, 3);
+    put32(s1 + 56, OBJ_REL_D);
+    put32(s1 + 60, 2);
+    put32(s1 + 64, 0);
+
+    uint8_t *s2 = s1 + 80;
+    memcpy(s2 + 0, "__bss", 5);
+    memcpy(s2 + 16, "__DATA", 6);
+    put64(s2 + 32, 32);
+    put64(s2 + 40, 16);
+    put32(s2 + 48, 0);
+    put32(s2 + 52, 3);
+    put32(s2 + 64, 1); /* S_ZEROFILL */
+
+    uint8_t *symcmd = buf + 344;
+    put32(symcmd + 0, 2);
+    put32(symcmd + 4, 24);
+    put32(symcmd + 8, OBJ_SYM);
+    put32(symcmd + 12, 3);
+    put32(symcmd + 16, OBJ_STR);
+    put32(symcmd + 20, 22);
+
+    uint8_t *code = buf + OBJ_TEXT_OFF;
+    code[0] = 0xE8; /* call _puts */
+    code[5] = 0xE8; /* call _helper */
+
+    uint32_t branch_word = 0x01000000u | 0x04000000u | 0x08000000u |
+                           (2u << 28);
+    uint8_t *rt = buf + OBJ_REL_T;
+    put32(rt + 0, 1);
+    put32(rt + 4, branch_word | 2u);
+    if (first_type != 2) {
+        put32(rt + 4, (branch_word & 0x0FFFFFFFu) | (first_type << 28) | 2u);
+    }
+    put32(rt + 8, 6);
+    put32(rt + 12, branch_word | 1u);
+
+    uint8_t *rd = buf + OBJ_REL_D;
+    put32(rd + 0, 0);
+    put32(rd + 4, 1u | (3u << 25)); /* UNSIGNED，extern=0，节号 1 */
+    put32(rd + 8, 8);
+    put32(rd + 12, 0x08000000u | (3u << 25)); /* UNSIGNED _start */
+
+    uint8_t *sym = buf + OBJ_SYM;
+    put32(sym + 0, 1);  /* _start */
+    sym[4] = 0x0F;      /* N_SECT | N_EXT */
+    sym[5] = 1;
+    put64(sym + 8, 0);
+    put32(sym + 16, 8); /* _helper */
+    sym[20] = 0x0E;     /* N_SECT */
+    sym[21] = 1;
+    put64(sym + 24, 5);
+    put32(sym + 32, 16); /* _puts */
+    sym[36] = 0x01;      /* N_UNDF | N_EXT */
+    put64(sym + 40, 0);
+
+    static const char strtab[] = "\0_start\0_helper\0_puts\0";
+    memcpy(buf + OBJ_STR, strtab, sizeof strtab);
+    (void)cap;
+    return OBJ_LEN;
+}
+
+/* 最小 MH_DYLIB：导出函数 _puts。 */
+static size_t build_dylib(uint8_t *buf, size_t cap, uint8_t sym_type) {
+    memset(buf, 0, cap);
+    put32(buf + 0, 0xFEEDFACFu);
+    put32(buf + 4, 0x01000007u);
+    put32(buf + 8, 3);
+    put32(buf + 12, 6); /* MH_DYLIB */
+    put32(buf + 16, 2);
+    put32(buf + 20, 176);
+
+    uint8_t *seg = buf + 32;
+    put32(seg + 0, 0x19);
+    put32(seg + 4, 152);
+    put64(seg + 32, 16);
+    put64(seg + 40, 208);
+    put64(seg + 48, 16);
+    put32(seg + 56, 5);
+    put32(seg + 60, 5);
+    put32(seg + 64, 1);
+
+    uint8_t *s0 = seg + 72;
+    memcpy(s0 + 0, "__text", 6);
+    memcpy(s0 + 16, "__TEXT", 6);
+    put64(s0 + 40, 16);
+    put32(s0 + 48, 208);
+    put32(s0 + 52, 4);
+    put32(s0 + 64, 0x80000400u);
+
+    uint8_t *symcmd = buf + 184;
+    put32(symcmd + 0, 2);
+    put32(symcmd + 4, 24);
+    put32(symcmd + 8, 224);
+    put32(symcmd + 12, 1);
+    put32(symcmd + 16, 240);
+    put32(symcmd + 20, 7);
+
+    uint8_t *sym = buf + 224;
+    put32(sym + 0, 1);
+    sym[4] = (uint8_t)sym_type;
+    sym[5] = 1;
+    put64(sym + 8, 0);
+    memcpy(buf + 240, "\0_puts\0", 7);
+    return 247;
+}
+
+static int sec_of(const LinkImage *img, const char *name) {
+    for (size_t i = 0; i < img->n_secs; i++) {
+        if (strcmp(img->secs[i].name, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static void test_read_merge(void) {
+    uint8_t obj[4096];
+    size_t len = build_object(obj, sizeof obj, 2);
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    link_image_init(&img, 0x100000000ull);
+    CHECK(link_macho_load_mem("a.o", obj, len, &img));
+    CHECK_I64(cap.errors, 0);
+    int text = sec_of(&img, ".text");
+    int data = sec_of(&img, ".data");
+    int bss = sec_of(&img, ".bss");
+    CHECK(text >= 0 && data >= 0 && bss >= 0);
+    CHECK_I64(img.secs[text].size, 10);
+    CHECK_I64(img.secs[data].size, 16);
+    CHECK_I64(img.secs[bss].size, 16);
+    CHECK(img.secs[bss].bss);
+    CHECK_I64(img.secs[text].n_relocs, 2);
+    CHECK_I64(img.secs[data].n_relocs, 2);
+
+    int start = link_sym_find(&img, "_start");
+    int helper = link_sym_find(&img, "@0.1");
+    int puts_ = link_sym_find(&img, "_puts");
+    CHECK(start >= 0 && helper >= 0 && puts_ >= 0);
+    CHECK_I64(img.syms[start].sec, text);
+    CHECK_I64(img.syms[helper].off, 5);
+    CHECK_I64(img.syms[puts_].sec, -1);
+    CHECK(img.syms[puts_].used);
+
+    CHECK_I64(img.secs[text].relocs[0].kind, LINK_R_PC32);
+    CHECK_I64(img.secs[text].relocs[0].addend, -4);
+    CHECK_STR(img.secs[text].relocs[0].sym, "_puts");
+    CHECK_I64(img.secs[text].relocs[1].kind, LINK_R_PC32);
+    CHECK_STR(img.secs[text].relocs[1].sym, "@0.1");
+    CHECK_I64(img.secs[data].relocs[0].kind, LINK_R_ADDR64);
+    CHECK_I64(img.secs[data].relocs[0].target_sec, text);
+    CHECK_I64(img.secs[data].relocs[1].addend, 0);
+
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+static void test_link_static(void) {
+    uint8_t obj[4096];
+    size_t len = build_object(obj, sizeof obj, 2);
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    link_image_init(&img, 0x100000000ull);
+    CHECK(link_macho_load_mem("a.o", obj, len, &img));
+    int text = sec_of(&img, ".text");
+    int data = sec_of(&img, ".data");
+    CHECK(link_macho_layout(&img, "_start"));
+
+    /* 静态时仍要解析 _puts：给一个最小 dylib。 */
+    uint8_t dyl[4096];
+    size_t dlen = build_dylib(dyl, sizeof dyl, 0x0F);
+    LinkMachLib lib;
+    CHECK(link_macho_lib_load_mem("libSystem.B.dylib", dyl, dlen, &lib));
+    int type = 0;
+    CHECK(link_macho_lib_has(&lib, "_puts", &type));
+    CHECK_I64(type, 2);
+    CHECK(link_macho_imports_resolve(&img, &lib, 1));
+    int puts_ = link_sym_find(&img, "_puts");
+    CHECK(puts_ >= 0 && img.syms[puts_].sec == sec_of(&img, ".stubs"));
+
+    CHECK(link_macho_layout(&img, "_start"));
+    CHECK(link_macho_fixup(&img));
+    CHECK(link_macho_relocs_apply(&img));
+    CHECK_I64(cap.errors, 0);
+
+    int stubs = sec_of(&img, ".stubs");
+    int got = sec_of(&img, ".got");
+    CHECK(link_macho_relocs_apply(&img));
+    CHECK_I64(img.secs[stubs].data[0], 0xFF);
+    CHECK_I64(img.secs[stubs].data[1], 0x25);
+    int32_t disp;
+    memcpy(&disp, img.secs[stubs].data + 2, 4);
+    CHECK_I64(disp, (int64_t)img.secs[got].rva -
+                        (int64_t)img.secs[stubs].rva - 6);
+    int32_t call;
+    memcpy(&call, img.secs[text].data + 1, 4);
+    CHECK_I64(call, (int64_t)img.secs[stubs].rva -
+                        (int64_t)img.secs[text].rva - 5);
+
+    uint64_t local_q, start_q;
+    memcpy(&local_q, img.secs[data].data, 8);
+    memcpy(&start_q, img.secs[data].data + 8, 8);
+    CHECK(local_q == 0x100000000ull + img.secs[text].rva);
+    CHECK(local_q == start_q);
+
+    SBuf one, two;
+    sbuf_init(&one);
+    sbuf_init(&two);
+    CHECK(link_macho_build(&img, &one));
+    CHECK(link_macho_build(&img, &two));
+    CHECK(one.len == two.len &&
+          memcmp(one.data, two.data, one.len) == 0);
+    const uint8_t *b = (const uint8_t *)one.data;
+    CHECK(link_rd32(b) == 0xFEEDFACFu);
+    CHECK(link_rd32(b + 12) == 2); /* MH_EXECUTE */
+    CHECK(link_rd32(b + 16) > 0);
+
+    bool saw_main = false, saw_sig = false;
+    uint32_t sig_off = 0, sig_size = 0;
+    uint32_t off = 32;
+    for (uint32_t c = 0; c < link_rd32(b + 16); c++) {
+        uint32_t cmd = link_rd32(b + off);
+        uint32_t cmdsize = link_rd32(b + off + 4);
+        if (cmd == 0x80000028u) {
+            saw_main = true;
+            CHECK(link_rd64(b + off + 8) == img.entry_rva);
+        } else if (cmd == 0x1D) {
+            saw_sig = true;
+            sig_off = link_rd32(b + off + 8);
+            sig_size = link_rd32(b + off + 12);
+        }
+        off += cmdsize;
+    }
+    CHECK(saw_main && saw_sig);
+    CHECK_I64(sig_off, img.sig_off);
+    CHECK_I64(sig_size, img.sig_size);
+    CHECK(link_rd32(b + sig_off) == 0xFADE0CC0u);
+    const uint8_t *cd = b + sig_off + 36;
+    CHECK(link_rd32(cd) == 0xFADE0C02u);
+    CHECK(link_rd32(cd + 32) == sig_off); /* codeLimit */
+    uint32_t hash_off = link_rd32(cd + 16);
+    uint8_t h[32];
+    link_sha256(b, 4096, h);
+    CHECK(memcmp(b + sig_off + 36 + hash_off, h, 32) == 0);
+
+    sbuf_free(&one);
+    sbuf_free(&two);
+    link_macho_lib_free(&lib);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+static void test_errors(void) {
+    uint8_t obj[4096];
+    size_t len = build_object(obj, sizeof obj, 2);
+
+    {
+        uint8_t bad[4096];
+        memcpy(bad, obj, len);
+        bad[0] = 0;
+        LinkImage img;
+        Capture cap = {0};
+        Diag d;
+        diag_init(&d, capture_sink, &cap);
+        Diag *prev = diag_bind(&d);
+        link_image_init(&img, 0x100000000ull);
+        CHECK(!link_macho_load_mem("bad.o", bad, len, &img));
+        CHECK_STR(cap.last_code, "LK018");
+        link_image_free(&img);
+        diag_unbind(prev);
+    }
+    {
+        uint8_t bad[4096];
+        size_t blen = build_object(bad, sizeof bad, 3);
+        LinkImage img;
+        Capture cap = {0};
+        Diag d;
+        diag_init(&d, capture_sink, &cap);
+        Diag *prev = diag_bind(&d);
+        link_image_init(&img, 0x100000000ull);
+        CHECK(!link_macho_load_mem("bad.o", bad, blen, &img));
+        CHECK_STR(cap.last_code, "LK021");
+        link_image_free(&img);
+        diag_unbind(prev);
+    }
+    {
+        LinkImage img;
+        Capture cap = {0};
+        Diag d;
+        diag_init(&d, capture_sink, &cap);
+        Diag *prev = diag_bind(&d);
+        link_image_init(&img, 0x100000000ull);
+        CHECK(link_macho_load_mem("a.o", obj, len, &img));
+        CHECK(!link_macho_layout(&img, "nope"));
+        CHECK_STR(cap.last_code, "LK010");
+        link_image_free(&img);
+        diag_unbind(prev);
+    }
+}
+
+static void run_tests(void) {
+    test_read_merge();
+    test_link_static();
+    test_errors();
+}
+
+TEST_MAIN()

@@ -308,6 +308,24 @@
   已扩到 `src/**/*.c`，新增子目录源码时不再漏扫。出处：TC-308、
   `testing.md` §1.1。
 
+- Mach-O 的 `LC_LOAD_DYLINKER` 是 `dylinker_command`，命令头只有
+  12 字节（cmd/cmdsize/name offset）；按 `LC_LOAD_DYLIB` 的 24 字节算
+  会让实际写入与 `cmdsize`/`sizeofcmds` 差 12 字节，结构解析随即
+  错位并报「truncated load command」。出处：TC-310、`link_macho_out.c`。
+- `ncmds` 必须与实际发射的 `LC_SEGMENT_64` 个数一致；没有 `__DATA`
+  时不能固定按 4 个段计数，否则解析器会多走一条命令。出处：TC-310。
+- Mach-O 的 pcrel 重定位字段值是 `A`，语义为 `S + A - (P + 4)`；
+  读取时先把字段归一化为 `A - 4`，再复用通用 `S + A - P`。本地
+  `r_extern=0` 的低 24 位是 1 基节号，加数还要加输入节在输出节内的
+  基址。出处：TC-310、`design-object-files.md` §8。
+- `/usr/lib/libSystem.B.dylib` 通过 `N_INDR`/reexport 暴露大量符号；
+  只按 `N_SECT` 扫描会找不到 `_exit` 一类导入。`N_INDR` 首批按函数
+  处理；`LC_DYSYMTAB` 外部定义区间不能作为唯一来源。出处：TC-310。
+- ad-hoc 签名的 `codeLimit` 必须等于签名数据起始文件偏移；页哈希只
+  覆盖 `[0, codeLimit)`，签名自身不计入；签名数据与 `LC_CODE_SIGNATURE`
+  的 `dataoff` 需 16 字节对齐，SuperBlob 尾部可补零。出处：TC-310、
+   `design-linker.md` §14。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

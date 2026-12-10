@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.398
+version: 0.399
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7639,4 +7639,37 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   testing（0.39→0.40）、09-operations（0.45→0.46）、
   guide-user-manual（0.34→0.35）、diagnostics/test-cases（重生成）、
   status 2.211→2.212、本文件 0.397→0.398。
+- **提交**：本轮改动尚未提交（未获授权）。
+## 2026-12-10T23:30:00+08:00 TC-310 tatum-link Mach-O 64 静态与 libSystem 动态链接
+
+- **决策**：ADR-0221（Accepted）授权的第 3 阶段。`tatum-link` 按输入
+  魔数新增 Mach-O 64 分派，不新增 `-f` 选项。
+- **范围**：Mach-O 64 小端 x86-64 MH_OBJECT → 固定基址（默认
+  `0x100000000`）MH_EXECUTE；静态（无 `-l`）与 `-l system`
+  （`/usr/lib/libSystem.B.dylib`）动态（`__stubs`/`__got`、
+  `LC_LOAD_DYLIB`、`LC_DYLD_INFO_ONLY` 立即绑定 opcodes）。两种形态
+  都写 `LC_LOAD_DYLINKER`、`LC_MAIN`、`LC_BUILD_VERSION` 与 ad-hoc
+  签名（SHA-256 CodeDirectory、5 个特殊槽）。只导入函数，数据与 TLS
+  符号报 `LK017`。
+- **实现**：新增 `link_macho.c`（节/符号/重定位读取与合并）、
+  `link_macho_dyn.c`（dylib 导出与导入桩）、`link_macho_out.c`
+  （布局、绑定 opcodes、签名与写出）、`link_sha256.c`（C11 SHA-256）；
+  `link_main.c` 增加 Mach-O 探测、`-l` 搜索与选项校验；新增
+  `LK018–LK022`。Mach-O pcrel 在读取时归一化为 `A - 4` 后复用
+  `S + A - P` 回填。
+- **偏离与限制**：动态库导出按名线性扫描全部 `nlist_64` 并把
+  `N_INDR` 视作可导入函数，以覆盖 libSystem 的 reexport 桩（未把
+  `LC_DYSYMTAB` 外部定义区间作为唯一来源）；签名尾部补零到 16 字节
+  对齐，SuperBlob length 含填充。仍不做惰性绑定、weak bind、
+  export trie、`chained fixups`、arm64、PIE 与数据符号导入。
+- **测试**：`test_link_macho` 61 项、`test_link_macho_dyn` 39 项；
+  `macho64_e2e` 在所有宿主做结构检查（段、入口、签名的 SuperBlob/
+  CodeDirectory/codeLimit/页哈希），macOS 追加静态与 `-l system`
+  动态运行（退出码 42），非 macOS 以 77 SKIP。CTest 295→298，
+  Debug/Release 均 298/298。
+- **同步**：ADR-0221（0.1，Accepted）、TC-310 卡（Confirmed→Done）、
+  design-linker（0.2→0.3）、05-high-level-design（0.28→0.29）、
+  testing（0.40→0.41）、09-operations（0.46→0.47）、
+  guide-user-manual（0.35→0.36）、diagnostics/test-cases（重生成）、
+  status 2.212→2.213、本文件 0.398→0.399。
 - **提交**：本轮改动尚未提交（未获授权）。

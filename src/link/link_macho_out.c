@@ -1,0 +1,777 @@
+#include "link_internal.h"
+
+#include "alloc.h"
+#include "diag.h"
+
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
+/* link_macho_out.c：Mach-O 64 MH_EXECUTE 布局、写出与 ad-hoc 签名
+ * （ADR-0221 D2–D4）。
+ *
+ * 段序 __PAGEZERO → __TEXT → __DATA → __LINKEDIT。文件偏移与虚拟地址
+ * 按页对齐；节内用 s->rva 表示相对镜像基址的虚拟偏移，s->file_off 表示
+ * 文件偏移（zerofill 节没有文件内容）。动态链接用 __stubs/__got 与
+ * LC_DYLD_INFO_ONLY 的立即绑定 opcodes；两种形态都写 ad-hoc 签名。 */
+
+enum {
+    MACHO_MAGIC_64 = 0xFEEDFACFu,
+    MACHO_CPU_TYPE_X86_64 = 0x01000007,
+    MACHO_CPU_SUBTYPE_X86_64_ALL = 3,
+    MACHO_FILETYPE_EXECUTE = 2,
+    MACHO_MH_NOUNDEFS = 0x1,
+    MACHO_MH_DYLDLINK = 0x4,
+    MACHO_MH_TWOLEVEL = 0x80,
+    MACHO_LC_SEGMENT_64 = 0x19,
+    MACHO_LC_LOAD_DYLINKER = 0x0E,
+    MACHO_LC_LOAD_DYLIB = 0x0C,
+    MACHO_LC_MAIN = 0x80000028u,
+    MACHO_LC_BUILD_VERSION = 0x32,
+    MACHO_LC_DYLD_INFO_ONLY = 0x80000022u,
+    MACHO_LC_CODE_SIGNATURE = 0x1D,
+    MACHO_HEADER_LEN = 32,
+    MACHO_SEGMENT_CMD_LEN = 72,
+    MACHO_SECTION_LEN = 80,
+    MACHO_S_ZEROFILL = 0x01,
+    MACHO_S_ATTR_PURE_INSTRUCTIONS = 0x80000000u,
+    MACHO_S_ATTR_SOME_INSTRUCTIONS = 0x00000400,
+    MACHO_PROT_READ = 1,
+    MACHO_PROT_WRITE = 2,
+    MACHO_PROT_EXEC = 4,
+    MACHO_PLATFORM_MACOS = 1,
+    MACHO_MIN_OS_11_0 = (11u << 16)
+};
+
+typedef struct {
+    int      text, rodata, stubs, data, bss, got;
+    int      has_data;
+    uint32_t ncmds;
+    uint32_t sizeofcmds;
+    uint32_t text_off;
+    uint32_t text_end;
+    uint32_t text_vmsize;
+    uint32_t data_off;
+    uint32_t data_file_end;
+    uint32_t data_filesize;
+    uint32_t data_vmsize;
+    uint32_t linkedit_off;
+    uint32_t link_filesize;
+    uint32_t link_vmsize;
+    uint32_t bind_off;
+    uint32_t bind_size;
+    uint32_t sig_off;
+    uint32_t sig_size;
+    uint32_t entry_off;
+} MachLayout;
+
+static int sec_by_name(const LinkImage *img, const char *name) {
+    for (size_t i = 0; i < img->n_secs; i++) {
+        if (strcmp(img->secs[i].name, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static uint32_t align8(uint32_t v) { return link_align_up(v, 8); }
+
+static uint32_t log2_align(uint32_t a) {
+    uint32_t n = 0;
+    if (a == 0) {
+        return 0;
+    }
+    while (a > 1 && n < 31) {
+        a >>= 1;
+        n++;
+    }
+    return n;
+}
+
+static uint32_t str_cmd_size(uint32_t base, const char *s) {
+    return align8(base + (uint32_t)strlen(s) + 1);
+}
+
+/* CodeDirectory 版本 0x20100 的固定头 + 标识串 + 5 个特殊槽。 */
+#define CD_HEADER 48u
+#define CD_IDENT 12u /* "tatum-link\0" 补到 4 字节 */
+#define CD_SPECIALS 5u
+#define CD_VERSION 0x20100u
+
+static uint32_t sig_size_for(uint32_t code_limit) {
+    uint32_t ncode = (code_limit + 0xFFFu) / 0x1000u;
+    uint32_t cd = CD_HEADER + CD_IDENT + CD_SPECIALS * 32u + ncode * 32u;
+    uint32_t raw = 12u + 3u * 8u + cd + 12u + 12u;
+    return link_align_up(raw, 16);
+}
+
+static void put_u32(SBuf *b, uint32_t v) {
+    uint8_t p[4];
+    link_wr32(p, v);
+    sbuf_putn(b, (const char *)p, 4);
+}
+
+static void put_u64(SBuf *b, uint64_t v) {
+    uint8_t p[8];
+    link_wr64(p, v);
+    sbuf_putn(b, (const char *)p, 8);
+}
+
+static void put_zero(SBuf *b, size_t n) {
+    static const char zeros[16] = {0};
+    while (n > 0) {
+        size_t k = n > sizeof zeros ? sizeof zeros : n;
+        sbuf_putn(b, zeros, k);
+        n -= k;
+    }
+}
+
+static void put_segment(SBuf *b, const char *name, uint64_t vmaddr,
+                        uint64_t vmsize, uint64_t fileoff, uint64_t filesize,
+                        uint32_t maxprot, uint32_t initprot, uint32_t nsects,
+                        uint32_t flags) {
+    uint8_t p[MACHO_SEGMENT_CMD_LEN];
+    memset(p, 0, sizeof p);
+    link_wr32(p + 0, MACHO_LC_SEGMENT_64);
+    link_wr32(p + 4, MACHO_SEGMENT_CMD_LEN + nsects * MACHO_SECTION_LEN);
+    memcpy(p + 8, name, strlen(name) > 15 ? 15 : strlen(name));
+    link_wr64(p + 24, vmaddr);
+    link_wr64(p + 32, vmsize);
+    link_wr64(p + 40, fileoff);
+    link_wr64(p + 48, filesize);
+    link_wr32(p + 56, maxprot);
+    link_wr32(p + 60, initprot);
+    link_wr32(p + 64, nsects);
+    link_wr32(p + 68, flags);
+    sbuf_putn(b, (const char *)p, sizeof p);
+}
+
+static void put_section(SBuf *b, const char *sect, const char *seg, uint64_t addr,
+                        uint64_t size, uint32_t offset, uint32_t align,
+                        uint32_t flags) {
+    uint8_t p[MACHO_SECTION_LEN];
+    memset(p, 0, sizeof p);
+    memcpy(p + 0, sect, strlen(sect) > 15 ? 15 : strlen(sect));
+    memcpy(p + 16, seg, strlen(seg) > 15 ? 15 : strlen(seg));
+    link_wr64(p + 32, addr);
+    link_wr64(p + 40, size);
+    link_wr32(p + 48, offset);
+    link_wr32(p + 52, log2_align(align));
+    link_wr32(p + 64, flags);
+    sbuf_putn(b, (const char *)p, sizeof p);
+}
+
+static void put_byte(SBuf *b, unsigned v) {
+    sbuf_putc(b, (char)(v & 0xFFu));
+}
+
+static void bind_uleb(SBuf *b, uint64_t v) {
+    do {
+        uint8_t byte = (uint8_t)(v & 0x7F);
+        v >>= 7;
+        if (v != 0) {
+            byte |= 0x80;
+        }
+        sbuf_putc(b, (char)byte);
+    } while (v != 0);
+}
+
+static int needed_ordinal(const LinkImage *img, const char *name) {
+    for (size_t i = 0; i < img->n_needed; i++) {
+        if (strcmp(img->needed[i], name) == 0) {
+            return (int)i + 1;
+        }
+    }
+    return -1;
+}
+
+/* 生成立即绑定 opcodes（ADR-0221 D3）。 */
+static bool make_bind(LinkImage *img, const MachLayout *L) {
+    free(img->bind_data);
+    img->bind_data = NULL;
+    img->bind_size = 0;
+    if (img->n_imports == 0) {
+        return true;
+    }
+    int got = L->got;
+    if (got < 0 || !L->has_data) {
+        diag_error_c("LK022", "tatum-link", 0, "missing __got for imports");
+        return false;
+    }
+    SBuf b;
+    sbuf_init(&b);
+    for (size_t i = 0; i < img->n_imports; i++) {
+        const LinkImport *imp = &img->imports[i];
+        int ord = needed_ordinal(img, imp->dll);
+        if (ord <= 0) {
+            sbuf_free(&b);
+            diag_error_c("LK022", "tatum-link", 0,
+                         "import '%s' has no dylib ordinal", imp->name);
+            return false;
+        }
+        if (ord <= 15) {
+            sbuf_putc(&b, (char)(0x10 | ord));
+        } else {
+            sbuf_putc(&b, (char)0x20);
+            bind_uleb(&b, (uint64_t)ord);
+        }
+        sbuf_putc(&b, (char)0x40); /* SET_SYMBOL_TRAILING_FLAGS_IMM */
+        sbuf_puts(&b, imp->name);
+        sbuf_putc(&b, '\0');
+        sbuf_putc(&b, (char)(0x50 | 1)); /* SET_TYPE_IMM(POINTER) */
+        sbuf_putc(&b, (char)(0x70 | 2)); /* SET_SEGMENT_AND_OFFSET_ULEB */
+        bind_uleb(&b, (uint64_t)img->secs[got].rva + imp->iat_off - L->data_off);
+        put_byte(&b, 0x90); /* DO_BIND */
+    }
+    sbuf_putc(&b, '\0'); /* DONE */
+    img->bind_data = (uint8_t *)tatum_xmalloc(b.len ? b.len : 1);
+    memcpy(img->bind_data, b.data, b.len);
+    img->bind_size = b.len;
+    sbuf_free(&b);
+    return true;
+}
+
+static bool compute_layout(LinkImage *img, MachLayout *L) {
+    memset(L, 0, sizeof *L);
+    L->text = sec_by_name(img, ".text");
+    L->rodata = sec_by_name(img, ".rodata");
+    L->stubs = sec_by_name(img, ".stubs");
+    L->data = sec_by_name(img, ".data");
+    L->bss = sec_by_name(img, ".bss");
+    L->got = sec_by_name(img, ".got");
+
+    bool has_text = L->text >= 0 && img->secs[L->text].size > 0;
+    bool has_ro = L->rodata >= 0 && img->secs[L->rodata].size > 0;
+    bool has_stubs = L->stubs >= 0 && img->secs[L->stubs].size > 0;
+    bool has_data = L->data >= 0 && img->secs[L->data].size > 0;
+    bool has_bss = L->bss >= 0 && img->secs[L->bss].size > 0;
+    bool has_got = L->got >= 0 && img->secs[L->got].size > 0;
+    L->has_data = has_data || has_bss || has_got;
+
+    uint32_t text_nsects = (has_text ? 1u : 0u) + (has_ro ? 1u : 0u) +
+                           (has_stubs ? 1u : 0u);
+    uint32_t data_nsects = (has_data ? 1u : 0u) + (has_bss ? 1u : 0u) +
+                           (has_got ? 1u : 0u);
+
+    uint32_t ncmds = 3; /* PAGEZERO + TEXT + LINKEDIT */
+    if (L->has_data) {
+        ncmds++;
+    }
+    ncmds += 3; /* dylinker + main + build version */
+    ncmds += (uint32_t)img->n_needed;
+    if (img->n_imports > 0) {
+        ncmds++;
+    }
+    ncmds++; /* LC_CODE_SIGNATURE */
+    uint32_t sizeofcmds = 144 + text_nsects * 80u; /* __PAGEZERO + __TEXT */
+    if (L->has_data) {
+        sizeofcmds += 72 + data_nsects * 80u;
+    }
+    sizeofcmds += 72; /* __LINKEDIT */
+    sizeofcmds += str_cmd_size(12, "/usr/lib/dyld");
+    sizeofcmds += 24; /* LC_MAIN */
+    sizeofcmds += 24; /* LC_BUILD_VERSION */
+    for (size_t i = 0; i < img->n_needed; i++) {
+        sizeofcmds += str_cmd_size(24, img->needed[i]);
+    }
+    if (img->n_imports > 0) {
+        sizeofcmds += 48;
+    }
+    sizeofcmds += 16; /* LC_CODE_SIGNATURE */
+
+    L->ncmds = ncmds;
+    L->sizeofcmds = sizeofcmds;
+
+    uint32_t header = MACHO_HEADER_LEN + sizeofcmds;
+    uint32_t text_align = has_text ? img->secs[L->text].align : 16;
+    if (text_align < 16) {
+        text_align = 16;
+    }
+    L->text_off = link_align_up(header, text_align);
+    uint32_t cur = L->text_off;
+    if (has_text) {
+        img->secs[L->text].rva = cur;
+        img->secs[L->text].file_off = cur;
+        cur += (uint32_t)img->secs[L->text].size;
+    }
+    if (has_ro) {
+        uint32_t a = img->secs[L->rodata].align ? img->secs[L->rodata].align
+                                                : 1;
+        cur = link_align_up(cur, a);
+        img->secs[L->rodata].rva = cur;
+        img->secs[L->rodata].file_off = cur;
+        cur += (uint32_t)img->secs[L->rodata].size;
+    }
+    if (has_stubs) {
+        cur = link_align_up(cur, 2);
+        img->secs[L->stubs].rva = cur;
+        img->secs[L->stubs].file_off = cur;
+        cur += (uint32_t)img->secs[L->stubs].size;
+    }
+    L->text_end = cur;
+    L->text_vmsize = link_align_up(cur, 0x1000);
+
+    L->data_off = L->text_vmsize;
+    uint32_t vm = L->data_off;
+    uint32_t file = L->data_off;
+    L->data_file_end = file;
+    if (has_data) {
+        uint32_t a = img->secs[L->data].align ? img->secs[L->data].align : 1;
+        vm = link_align_up(vm, a);
+        file = link_align_up(file, a);
+        img->secs[L->data].rva = vm;
+        img->secs[L->data].file_off = file;
+        vm += (uint32_t)img->secs[L->data].size;
+        file += (uint32_t)img->secs[L->data].size;
+        L->data_file_end = file;
+    }
+    if (has_bss) {
+        uint32_t a = img->secs[L->bss].align ? img->secs[L->bss].align : 1;
+        vm = link_align_up(vm, a);
+        img->secs[L->bss].rva = vm;
+        img->secs[L->bss].file_off = 0;
+        vm += (uint32_t)img->secs[L->bss].size;
+    }
+    if (has_got) {
+        vm = link_align_up(vm, 8);
+        file = link_align_up(L->data_file_end, 8);
+        img->secs[L->got].rva = vm;
+        img->secs[L->got].file_off = file;
+        vm += (uint32_t)img->secs[L->got].size;
+        file += (uint32_t)img->secs[L->got].size;
+        L->data_file_end = file;
+    }
+    if (L->has_data) {
+        L->data_filesize = link_align_up(L->data_file_end - L->data_off,
+                                         0x1000);
+        L->data_vmsize = link_align_up(vm - L->data_off, 0x1000);
+    }
+
+    L->linkedit_off = L->has_data ? L->data_off + L->data_filesize
+                                  : L->text_vmsize;
+    L->bind_off = L->linkedit_off;
+    if (!make_bind(img, L)) {
+        return false;
+    }
+    L->bind_size = (uint32_t)img->bind_size;
+    L->sig_off = link_align_up(L->linkedit_off + L->bind_size, 16);
+    L->sig_size = sig_size_for(L->sig_off);
+    L->link_filesize = L->sig_off + L->sig_size - L->linkedit_off;
+    L->link_vmsize = link_align_up(L->link_filesize, 0x1000);
+    img->sig_off = L->sig_off;
+    img->sig_size = L->sig_size;
+
+    if (L->text_off > 0xFFFFFFFFu || L->data_file_end > 0xFFFFFFFFu ||
+        L->sig_off > 0xFFFFFFFFu || L->linkedit_off > 0xFFFFFFFFu ||
+        L->data_vmsize > 0xFFFFFFFFu) {
+        diag_error_c("LK022", "tatum-link", 0, "Mach-O layout overflows 32 bits");
+        return false;
+    }
+    return true;
+}
+
+static bool entry_offset(const LinkImage *img, const char *entry,
+                         uint32_t *out) {
+    int si = link_sym_find(img, entry);
+    if (si < 0 || img->syms[si].sec < 0) {
+        diag_error_c("LK010", "tatum-link", 0,
+                     "entry symbol '%s' is not defined", entry);
+        return false;
+    }
+    const LinkSym *s = &img->syms[si];
+    const LinkOutSection *sec = &img->secs[s->sec];
+    if (sec->bss || s->off > sec->size) {
+        diag_error_c("LK010", "tatum-link", 0,
+                     "entry symbol '%s' has no file-backed address", entry);
+        return false;
+    }
+    uint64_t off = (uint64_t)sec->file_off + s->off;
+    if (off > 0xFFFFFFFFull) {
+        diag_error_c("LK022", "tatum-link", 0, "entry offset overflows");
+        return false;
+    }
+    *out = (uint32_t)off;
+    return true;
+}
+
+bool link_macho_layout(LinkImage *img, const char *entry) {
+    MachLayout L;
+    if (!compute_layout(img, &L)) {
+        return false;
+    }
+    if (!entry_offset(img, entry, &L.entry_off)) {
+        return false;
+    }
+    img->entry_rva = L.entry_off;
+    return true;
+}
+
+bool link_macho_fixup(LinkImage *img) {
+    if (img->n_imports == 0) {
+        return true;
+    }
+    int stubs = sec_by_name(img, ".stubs");
+    int got = sec_by_name(img, ".got");
+    if (stubs < 0 || got < 0) {
+        diag_error_c("LK022", "tatum-link", 0, "missing __stubs/__got");
+        return false;
+    }
+    LinkOutSection *st = &img->secs[stubs];
+    LinkOutSection *gt = &img->secs[got];
+    for (size_t i = 0; i < img->n_imports; i++) {
+        LinkImport *imp = &img->imports[i];
+        if ((uint64_t)imp->thunk_off + 6 > st->size ||
+            (uint64_t)imp->iat_off + 8 > gt->size || !st->data) {
+            diag_error_c("LK022", "tatum-link", 0,
+                         "import slot is outside its section");
+            return false;
+        }
+        int64_t target = (int64_t)img->image_base + gt->rva + imp->iat_off;
+        int64_t P = (int64_t)img->image_base + st->rva + imp->thunk_off + 6;
+        int64_t disp = target - P;
+        if (disp < INT32_MIN || disp > INT32_MAX) {
+            diag_error_c("LK022", "tatum-link", 0,
+                         "__stubs displacement overflows");
+            return false;
+        }
+        link_wr32(st->data + imp->thunk_off + 2, (uint32_t)(int32_t)disp);
+    }
+    return true;
+}
+
+bool link_macho_relocs_apply(LinkImage *img) {
+    /* Mach-O 读取阶段已把符号与加数归一化为通用形式，直接复用 ELF 的
+     * S + A / S + A - P 回填逻辑。 */
+    return link_elf_relocs_apply(img);
+}
+
+/* --------------------------------------------------------------- 签名 */
+
+static void build_signature(const SBuf *file, uint32_t sig_off, SBuf *sig) {
+    uint32_t ncode = (sig_off + 0xFFFu) / 0x1000u;
+    uint32_t cd_len = CD_HEADER + CD_IDENT + CD_SPECIALS * 32u + ncode * 32u;
+
+    uint8_t req[12] = {0};
+    link_wr32(req, 0xFADE0C01u);
+    link_wr32(req + 4, 12);
+    uint8_t ent[12] = {0};
+    link_wr32(ent, 0xFADE7171u);
+    link_wr32(ent + 4, 12);
+
+    SBuf cd;
+    sbuf_init(&cd);
+    put_u32(&cd, 0xFADE0C02u);      /* magic */
+    put_u32(&cd, cd_len);           /* length */
+    put_u32(&cd, CD_VERSION);       /* version */
+    put_u32(&cd, 2);                /* flags = CS_ADHOC */
+    put_u32(&cd, CD_HEADER + CD_IDENT + CD_SPECIALS * 32u); /* hashOffset */
+    put_u32(&cd, CD_HEADER);        /* identOffset */
+    put_u32(&cd, CD_SPECIALS);      /* nSpecialSlots */
+    put_u32(&cd, ncode);            /* nCodeSlots */
+    put_u32(&cd, sig_off);          /* codeLimit */
+    sbuf_putc(&cd, 32);             /* hashSize */
+    sbuf_putc(&cd, 2);              /* hashType = SHA-256 */
+    sbuf_putc(&cd, 0);              /* platform */
+    sbuf_putc(&cd, 12);             /* pageSize = 4 KiB */
+    put_u32(&cd, 0);                /* spare2 */
+    put_u32(&cd, 0);                /* scatterOffset */
+    static const char ident[CD_IDENT] = "tatum-link";
+    sbuf_putn(&cd, ident, CD_IDENT);
+
+    /* 特殊槽按内存升序：-5 entitlements、-4 空、-3 空、-2 requirements、
+     * -1 空。 */
+    uint8_t h[32];
+    link_sha256(ent, sizeof ent, h);
+    sbuf_putn(&cd, (const char *)h, 32);
+    memset(h, 0, sizeof h);
+    sbuf_putn(&cd, (const char *)h, 32);
+    sbuf_putn(&cd, (const char *)h, 32);
+    link_sha256(req, sizeof req, h);
+    sbuf_putn(&cd, (const char *)h, 32);
+    memset(h, 0, sizeof h);
+    sbuf_putn(&cd, (const char *)h, 32);
+
+    for (uint32_t p = 0; p < ncode; p++) {
+        uint32_t start = p * 0x1000u;
+        uint32_t len = sig_off - start;
+        if (len > 0x1000u) {
+            len = 0x1000u;
+        }
+        link_sha256((const uint8_t *)file->data + start, len, h);
+        sbuf_putn(&cd, (const char *)h, 32);
+    }
+
+    uint32_t total = sig_size_for(sig_off);
+    put_u32(sig, 0xFADE0CC0u); /* SuperBlob */
+    put_u32(sig, total);
+    put_u32(sig, 3);
+    put_u32(sig, 0); /* CodeDirectory */
+    put_u32(sig, 36);
+    put_u32(sig, 2); /* Requirements */
+    put_u32(sig, 36 + cd_len);
+    put_u32(sig, 5); /* Entitlements */
+    put_u32(sig, 36 + cd_len + 12);
+    sbuf_putn(sig, cd.data, cd.len);
+    sbuf_putn(sig, (const char *)req, sizeof req);
+    sbuf_putn(sig, (const char *)ent, sizeof ent);
+    sbuf_free(&cd);
+}
+
+/* --------------------------------------------------------------- 写出 */
+
+static void put_dylinker(SBuf *b) {
+    static const char path[] = "/usr/lib/dyld";
+    uint32_t size = str_cmd_size(12, path);
+    put_u32(b, MACHO_LC_LOAD_DYLINKER);
+    put_u32(b, size);
+    put_u32(b, 12);
+    sbuf_putn(b, path, strlen(path) + 1);
+    put_zero(b, size - 12 - (strlen(path) + 1));
+}
+
+static void put_dylib(SBuf *b, const char *name, uint32_t size) {
+    put_u32(b, MACHO_LC_LOAD_DYLIB);
+    put_u32(b, size);
+    put_u32(b, 24);
+    put_u32(b, 0);          /* timestamp */
+    put_u32(b, 0x10000u);   /* current_version */
+    put_u32(b, 0x10000u);   /* compatibility_version */
+    sbuf_putn(b, name, strlen(name) + 1);
+    put_zero(b, size - 24 - (strlen(name) + 1));
+}
+
+bool link_macho_build(const LinkImage *img, SBuf *out) {
+    LinkImage *mutable_img = (LinkImage *)img;
+    MachLayout L;
+    if (!compute_layout(mutable_img, &L)) {
+        return false;
+    }
+    uint32_t entry = img->entry_rva;
+    if (entry == 0) {
+        diag_error_c("LK022", "tatum-link", 0,
+                     "layout must run before building the image");
+        return false;
+    }
+    bool has_text = L.text >= 0 && img->secs[L.text].size > 0;
+    bool has_ro = L.rodata >= 0 && img->secs[L.rodata].size > 0;
+    bool has_stubs = L.stubs >= 0 && img->secs[L.stubs].size > 0;
+    bool has_data = L.data >= 0 && img->secs[L.data].size > 0;
+    bool has_bss = L.bss >= 0 && img->secs[L.bss].size > 0;
+    bool has_got = L.got >= 0 && img->secs[L.got].size > 0;
+    uint32_t text_nsects = (has_text ? 1u : 0u) + (has_ro ? 1u : 0u) +
+                           (has_stubs ? 1u : 0u);
+    uint32_t data_nsects = (has_data ? 1u : 0u) + (has_bss ? 1u : 0u) +
+                           (has_got ? 1u : 0u);
+
+    uint32_t flags = MACHO_MH_NOUNDEFS;
+    if (img->n_imports > 0) {
+        flags |= MACHO_MH_DYLDLINK | MACHO_MH_TWOLEVEL;
+    }
+    put_u32(out, (uint32_t)MACHO_MAGIC_64);
+    put_u32(out, MACHO_CPU_TYPE_X86_64);
+    put_u32(out, MACHO_CPU_SUBTYPE_X86_64_ALL);
+    put_u32(out, MACHO_FILETYPE_EXECUTE);
+    put_u32(out, L.ncmds);
+    put_u32(out, L.sizeofcmds);
+    put_u32(out, flags);
+    put_u32(out, 0);
+
+    put_segment(out, "__PAGEZERO", 0, img->image_base, 0, 0, 0, 0, 0, 0);
+    put_segment(out, "__TEXT", img->image_base, L.text_vmsize, 0,
+                L.text_vmsize, MACHO_PROT_READ | MACHO_PROT_EXEC,
+                MACHO_PROT_READ | MACHO_PROT_EXEC, text_nsects, 0);
+    if (has_text) {
+        const LinkOutSection *s = &img->secs[L.text];
+        put_section(out, "__text", "__TEXT", img->image_base + s->rva, s->size,
+                    s->file_off, s->align,
+                    (uint32_t)(MACHO_S_ATTR_PURE_INSTRUCTIONS |
+                               MACHO_S_ATTR_SOME_INSTRUCTIONS));
+    }
+    if (has_ro) {
+        const LinkOutSection *s = &img->secs[L.rodata];
+        put_section(out, "__const", "__TEXT", img->image_base + s->rva, s->size,
+                    s->file_off, s->align, 0);
+    }
+    if (has_stubs) {
+        const LinkOutSection *s = &img->secs[L.stubs];
+        put_section(out, "__stubs", "__TEXT", img->image_base + s->rva, s->size,
+                    s->file_off, s->align,
+                    (uint32_t)(MACHO_S_ATTR_PURE_INSTRUCTIONS |
+                               MACHO_S_ATTR_SOME_INSTRUCTIONS));
+    }
+    if (L.has_data) {
+        put_segment(out, "__DATA", img->image_base + L.data_off,
+                    L.data_vmsize, L.data_off, L.data_filesize,
+                    MACHO_PROT_READ | MACHO_PROT_WRITE,
+                    MACHO_PROT_READ | MACHO_PROT_WRITE, data_nsects, 0);
+        if (has_data) {
+            const LinkOutSection *s = &img->secs[L.data];
+            put_section(out, "__data", "__DATA", img->image_base + s->rva,
+                        s->size, s->file_off, s->align, 0);
+        }
+        if (has_bss) {
+            const LinkOutSection *s = &img->secs[L.bss];
+            put_section(out, "__bss", "__DATA", img->image_base + s->rva,
+                        s->size, 0, s->align, MACHO_S_ZEROFILL);
+        }
+        if (has_got) {
+            const LinkOutSection *s = &img->secs[L.got];
+            put_section(out, "__got", "__DATA", img->image_base + s->rva,
+                        s->size, s->file_off, s->align, 0);
+        }
+    }
+    put_segment(out, "__LINKEDIT", img->image_base + L.linkedit_off,
+                L.link_vmsize, L.linkedit_off, L.link_filesize,
+                MACHO_PROT_READ, MACHO_PROT_READ, 0, 0);
+
+    put_dylinker(out);
+    put_u32(out, (uint32_t)MACHO_LC_MAIN);
+    put_u32(out, 24);
+    put_u64(out, entry);
+    put_u64(out, 0);
+    put_u32(out, MACHO_LC_BUILD_VERSION);
+    put_u32(out, 24);
+    put_u32(out, MACHO_PLATFORM_MACOS);
+    put_u32(out, MACHO_MIN_OS_11_0);
+    put_u32(out, MACHO_MIN_OS_11_0);
+    put_u32(out, 0);
+    for (size_t i = 0; i < img->n_needed; i++) {
+        put_dylib(out, img->needed[i], str_cmd_size(24, img->needed[i]));
+    }
+    if (img->n_imports > 0) {
+        put_u32(out, (uint32_t)MACHO_LC_DYLD_INFO_ONLY);
+        put_u32(out, 48);
+        put_u32(out, 0);                /* rebase_off */
+        put_u32(out, 0);                /* rebase_size */
+        put_u32(out, L.bind_off);       /* bind_off */
+        put_u32(out, L.bind_size);      /* bind_size */
+        put_u32(out, 0);                /* weak_bind_off */
+        put_u32(out, 0);                /* weak_bind_size */
+        put_u32(out, 0);                /* lazy_bind_off */
+        put_u32(out, 0);                /* lazy_bind_size */
+        put_u32(out, 0);                /* export_off */
+        put_u32(out, 0);                /* export_size */
+    }
+    put_u32(out, MACHO_LC_CODE_SIGNATURE);
+    put_u32(out, 16);
+    put_u32(out, L.sig_off);
+    put_u32(out, L.sig_size);
+
+    /* 节数据：文件布局里 __TEXT 从 0 开始，__DATA 在页边界。 */
+    if (has_text) {
+        const LinkOutSection *s = &img->secs[L.text];
+        if (out->len > s->file_off) {
+            diag_error_c("LK022", "tatum-link", 0,
+                         "section '%s' overlaps earlier output", s->name);
+            return false;
+        }
+        put_zero(out, s->file_off - out->len);
+        sbuf_putn(out, (const char *)s->data, s->size);
+    }
+    if (has_ro) {
+        const LinkOutSection *s = &img->secs[L.rodata];
+        if (out->len > s->file_off) {
+            diag_error_c("LK022", "tatum-link", 0,
+                         "section '%s' overlaps earlier output", s->name);
+            return false;
+        }
+        put_zero(out, s->file_off - out->len);
+        sbuf_putn(out, (const char *)s->data, s->size);
+    }
+    if (has_stubs) {
+        const LinkOutSection *s = &img->secs[L.stubs];
+        if (out->len > s->file_off) {
+            diag_error_c("LK022", "tatum-link", 0,
+                         "section '%s' overlaps earlier output", s->name);
+            return false;
+        }
+        put_zero(out, s->file_off - out->len);
+        sbuf_putn(out, (const char *)s->data, s->size);
+    }
+    if (out->len < L.data_off) {
+        put_zero(out, L.data_off - out->len);
+    }
+    if (has_data) {
+        const LinkOutSection *s = &img->secs[L.data];
+        if (out->len > s->file_off) {
+            diag_error_c("LK022", "tatum-link", 0,
+                         "section '%s' overlaps earlier output", s->name);
+            return false;
+        }
+        put_zero(out, s->file_off - out->len);
+        sbuf_putn(out, (const char *)s->data, s->size);
+    }
+    if (has_got) {
+        const LinkOutSection *s = &img->secs[L.got];
+        if (out->len > s->file_off) {
+            diag_error_c("LK022", "tatum-link", 0,
+                         "section '%s' overlaps earlier output", s->name);
+            return false;
+        }
+        put_zero(out, s->file_off - out->len);
+        sbuf_putn(out, (const char *)s->data, s->size);
+    }
+    if (out->len < L.linkedit_off) {
+        put_zero(out, L.linkedit_off - out->len);
+    }
+    if (L.bind_size > 0) {
+        sbuf_putn(out, (const char *)img->bind_data, L.bind_size);
+    }
+    if (out->len < L.sig_off) {
+        put_zero(out, L.sig_off - out->len);
+    }
+    if (out->len != L.sig_off) {
+        diag_error_c("LK022", "tatum-link", 0, "signature offset mismatch");
+        return false;
+    }
+    SBuf sig;
+    sbuf_init(&sig);
+    build_signature(out, L.sig_off, &sig);
+    if (sig.len > L.sig_size) {
+        sbuf_free(&sig);
+        diag_error_c("LK022", "tatum-link", 0, "signature size mismatch");
+        return false;
+    }
+    sbuf_putn(out, sig.data, sig.len);
+    put_zero(out, L.sig_size - sig.len);
+    sbuf_free(&sig);
+    return true;
+}
+
+bool link_macho_write_file(const LinkImage *img, const char *path) {
+    SBuf out;
+    sbuf_init(&out);
+    if (!link_macho_build(img, &out)) {
+        sbuf_free(&out);
+        diag_error_c("LK011", path ? path : "tatum-link", 0,
+                     "cannot build Mach-O image");
+        return false;
+    }
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        sbuf_free(&out);
+        diag_error_c("LK011", path ? path : "tatum-link", 0,
+                     "cannot open output file");
+        return false;
+    }
+    size_t written = fwrite(out.data, 1, out.len, f);
+    bool ok = written == out.len;
+    if (fclose(f) != 0) {
+        ok = false;
+    }
+    sbuf_free(&out);
+    if (!ok) {
+        diag_error_c("LK011", path ? path : "tatum-link", 0,
+                     "cannot write output file");
+        return false;
+    }
+#ifndef _WIN32
+    (void)chmod(path, 0755);
+#endif
+    return true;
+}

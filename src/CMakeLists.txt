@@ -134,6 +134,10 @@ add_executable(tatum-link
     link/link_elf.c
     link/link_elf_dyn.c
     link/link_elf_out.c
+    link/link_macho.c
+    link/link_macho_dyn.c
+    link/link_macho_out.c
+    link/link_sha256.c
     opts.c)
 target_link_libraries(tatum-link PRIVATE tatum_core)
 target_compile_definitions(tatum-link PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
