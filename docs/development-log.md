@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.384
+version: 0.386
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7305,4 +7305,29 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   status 2.199→2.200、本文件 0.383→0.384；`docs/diagnostics.md`
   与 `docs/test-cases.md` 由生成器重写。
 - **验证**：Debug/Release 全量构建零告警；CTest 各 287/287。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T08:12:00+08:00 TC-295 修正 roadmap 中 P18 的过时状态
+
+- **背景**：`docs/plan/roadmap.md` §12 仍写 P18「待实施」、TC-160「后续」；
+  但 TC-160/161/162 卡均为 Completed，`development-status.md` 已列 P18
+  完成，`design-execution-engine.md` §6.2 已描述 32/64 位与 `G` 的实现。
+- **改动**：roadmap P18 改为「已完成」，补 TC-160（32/64 位 + `G`，
+  DB013）、TC-161（`E`/`P`/`F` 与 `D` 数据源）、TC-162（条件断点与
+  内存观察点，ADR-0113）。未改 status、design 与任何代码。
+- **验证**：三处事实源人工核对一致；文档门禁通过。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T08:15:03+08:00 TC-296 修正 roadmap 中 P19/P20 的过时状态
+
+- **背景**：roadmap §12 仍把 P19/P20 写成「在办」，但
+  `development-status.md` 已把两者列入「已完成」，P20 剩余候选 10 条
+  已由 TC-252 定性，审计报告 2026-12-03 已入库。
+- **改动**：P19、P20 的状态词由「在办」改为「已完成」，历史正文
+  （批次、ADR、TC 编号）原样保留。未改 status、design 与代码。
+- **偏离登记**：TC-163 卡仍为 `status: Confirmed` 且验证清单未勾，
+  与 status 的「P19 已完成」不一致；本轮不代改卡，待人工决定是否补记。
+- **未处理**：P17 保持「在办」——status 未列其完成，部分 TC 卡仍为
+  Confirmed，证据不足。
+- **验证**：文档门禁通过。
 - **提交**：本轮改动尚未提交（未获授权）。
