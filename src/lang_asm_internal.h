@@ -387,6 +387,10 @@ typedef struct {
      * 换成 APX REX2（`D5 payload`）。与 `{evex}`/`{nf}` 互斥。
      * `asm_body()` 每句开头清零，避免跨语句泄漏。 */
     unsigned char enc_rex2;
+    /* 默认方言的立即数宽度前缀放行（ADR-0215 D4）：当前助记符存在 STK
+     * 形式时为 1，`parse_operand()` 据此接受 `push word 1` 一类写法。
+     * `asm_body()` 每句按助记符重设，不跨语句泄漏。 */
+    unsigned char imm_w_stk;
     /* APX SCC（ADR-0196）：`ccmp`/`ctest` 的条件码来自助记符后缀，
      * DFV 来自第一个 `{dfv=...}` 或常量 spec4。三者都是语句级编码
      * 字段，不进入操作数表；`asm_body()` 每句开头重置。 */

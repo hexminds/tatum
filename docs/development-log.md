@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.391
+version: 0.392
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7450,4 +7450,35 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **验证**：Debug/Release 全量构建零告警；CTest 各 287/287；
   `check_insn_tables.py`、`gen_diag_codes.py --check`、`check_docs.py`
   全过；`insns.dat` 4946 行 / 4240 形式 / 1870 助记符不变。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T23:30:00+08:00 TC-303 `push imm` 的操作数尺寸表达与反汇编往返
+
+- **决策**：ADR-0215（Accepted，用户确认开工）。默认方言的裸宽度前缀
+  对 `push imm` 同样是**操作数尺寸**，放行条件由 `STK` 形式表判定
+  （其他助记符仍 `AS055`）；`strict word/qword` 在 `iz` 上放开、保持
+  「立即数字段宽度」语义，`strict dword` 在 64 位仍合法；反汇编对带
+  `0x66` 的 `6A/68` 输出尺寸词，值放得进 `int8` 时叠加 `strict`。
+  关闭 ADR-0214 D5 / ADR-0181 D6 的往返缺口。
+- **实现**：`Asm` 增加语句级 `imm_w_stk`（`asm_body()` 按助记符扫描
+  `STK` 形式设置）；`parse_operand()` 仅对 STK 助记符放行立即数的宽度
+  前缀，寄存器操作数仍拒绝；`insn_imm_selectable()` / `emit_gpr_form()`
+  分别处理「操作数尺寸声明」与「strict 字段宽度」两条来源；
+  `render_imm()` 在 `f->stk && has66` 时按 `opsz` 写 `word`/`dword`，
+  与 `imm_short` 的 `strict` 合并只写一次。
+- **边界**：`66 6A 01` → `push word 0x1`、`66 68 01 00` →
+  `push strict word 0x1`、`66 68 34 12` → `push word 0x1234`，
+  bits 16/32/64 与 `66 6A/68` 全部逐字节往返；`add eax, word 1` 仍报
+  `AS055`；`push strict dword` 在 64 位保持合法（不套 `AS281`）。
+- **测试**：红阶段 `test_lang_asm` 15 项失败、`test_lang_disasm` 解码
+  文本/往返失败；实现后 `test_lang_asm` 14615→**14651** checks、
+  `test_lang_disasm` 11115→**11175** checks；矩阵 2269→**2277**
+  （NASM 通过 2163、逐字节相同 2112、不符 0）。
+- **同步**：ADR-0215（新）、ADR README 1.142→1.143、ADR-0214 0.1→0.2、
+  ADR-0181 0.2→0.3、syntax 1.88→1.89、design-disassembler 0.24→0.25、
+  status 2.205→2.206、本文件 0.391→0.392；诊断调用点 925→**926**
+  （码数仍 522，`docs/diagnostics.md` 重新生成）。
+- **验证**：完整 Debug 构建零告警；CTest 287/287；Release 待跑；
+  `check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`
+  全过；`insns.dat` 行数/形式数/助记符数不变。
 - **提交**：本轮改动尚未提交（未获授权）。

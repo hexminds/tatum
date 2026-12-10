@@ -142,6 +142,10 @@
 - CLI 入口是 `--disasm --disasm-bits 64`，没有 `-b`（报 `CL011`）；`tatum-dbg`
   没有 `--disasm`（报 `DB007` 属预期选项错误）。批处理着色/诊断用 `tatum`，
   交互式行编辑用 `tatum-dbg`。
+- `push imm` 的尺寸文本分两层：`0x66` → 操作数尺寸词（`word`/`dword`，
+  按 `c->opsz` 判，不能用立即数长度——`66 6A` 的 n=1）；值放得进 `int8`
+  且 `imm_short` 时还要 `strict` 钉住 68 字段。两者同时成立只写一次。
+  出处：ADR-0215 D3、`render_imm()`。
 
 ## 5. 对象格式与调试信息
 

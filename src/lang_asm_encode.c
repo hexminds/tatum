@@ -396,6 +396,21 @@ static bool emit_x87_form(Asm *a, SBuf *b, const InsnForm *f,
 #define IMM_IDZ 10
 
 
+/* ADR-0215 D1/D5：`push imm` 的**操作数尺寸**声明。NASM 方言记在
+ * `decl_w` 上；默认方言的裸宽度前缀记在 `width` 上（ASM86 方言保持
+ * 既有行为，不参与本批）。`strict` 是立即数字段宽度（D2），不计入
+ * 操作数尺寸。 */
+static int stk_decl_w(const Asm *a, const Operand *iop) {
+    if (iop->decl_w) {
+        return iop->decl_w;
+    }
+    if (!a->asm86 && !iop->strict && iop->width) {
+        return iop->width;
+    }
+    return 0;
+}
+
+
 /* 通用寄存器形式：宽度由操作数共享推导。宽度 2 发射 0x66（N66 形式
  * 除外），宽度 8 发射 REX.W；D64（push/pop 等默认 64 位形式）不发射
  * REX.W，并在缺少显式宽度时按 64 位处理。 */
@@ -486,30 +501,52 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
         }
     }
     if (width == 0 && f->stk && imm_idx >= 0 &&
-        ol->ops[imm_idx].kind == OP_IMM && ol->ops[imm_idx].decl_w) {
-        /* STK（ADR-0214）：push 的立即数宽度声明是**操作数尺寸**。
-         * word→2、dword→4；qword→8，但 68 的字段上限是 imm32，内部按 4
-         * 记，避免 build_rex 发 REX.W；byte 只走 6A。qword 只在长模式可
-         * 编码；长模式没有 32 位栈操作数，dword 报 AS281（NASM 在 64 位
-         * 对 dword 按值域自相矛盾，见 BUG-055，不复制）。 */
-        int dw = ol->ops[imm_idx].decl_w;
-        if (dw == 8) {
-            if (a->bits != 64) {
-                diag_error_c_at("AS185", a->file, line, col,
-                                "64-bit operand is not available in "
-                                "%d-bit mode",
-                                a->bits);
+        ol->ops[imm_idx].kind == OP_IMM) {
+        const Operand *iop = &ol->ops[imm_idx];
+        int            dw = stk_decl_w(a, iop);
+        if (dw) {
+            /* STK（ADR-0214 D1 / ADR-0215 D1）：push 的宽度声明是**操作数
+             * 尺寸**。word→2、dword→4；qword→8，但 68 的字段上限是 imm32，
+             * 内部按 4 记，避免 build_rex 发 REX.W；byte 只走 6A。qword 只在
+             * 长模式可编码；长模式没有 32 位栈操作数，dword 报 AS281（NASM
+             * 在 64 位对 dword 按值域自相矛盾，见 BUG-055，不复制）。 */
+            if (dw == 8) {
+                if (a->bits != 64) {
+                    diag_error_c_at("AS185", a->file, line, col,
+                                    "64-bit operand is not available in "
+                                    "%d-bit mode",
+                                    a->bits);
+                    return false;
+                }
+                width = 4;
+            } else if (dw == 4 && a->bits == 64) {
+                diag_error_c_at("AS281", a->file, line, col,
+                                "instruction '%s' does not support a 32-bit "
+                                "operand size in 64-bit mode",
+                                d->mn);
                 return false;
+            } else {
+                width = dw;
             }
-            width = 4;
-        } else if (dw == 4 && a->bits == 64) {
-            diag_error_c_at("AS281", a->file, line, col,
-                            "instruction '%s' does not support a 32-bit "
-                            "operand size in 64-bit mode",
-                            d->mn);
-            return false;
-        } else {
-            width = dw;
+        } else if (iop->strict) {
+            /* ADR-0215 D2：strict 是立即数的**字段宽度**。word→iw(2)、
+             * dword→id(4)；qword 的操作数是 8 字节但字段仍是 imm32，内部按
+             * 4 记以免发 REX.W，非长模式由 AS185 拒收。bits 64 的
+             * `strict dword` 保持既有合法（68 id 是 qword 栈操作上的 4 字节
+             * 字段），不套 AS281。 */
+            int sw = iop->width;
+            if (sw == 8) {
+                if (a->bits != 64) {
+                    diag_error_c_at("AS185", a->file, line, col,
+                                    "64-bit operand is not available in "
+                                    "%d-bit mode",
+                                    a->bits);
+                    return false;
+                }
+                width = 4;
+            } else {
+                width = sw;
+            }
         }
     }
     if (width == 0 && f->d64) {
@@ -2053,6 +2090,23 @@ static int imm_code_width(int imm) {
 }
 
 
+/* ADR-0215 D4：该助记符是否存在 STK 形式（`push imm` 的操作数尺寸）。
+ * 解析器据此决定默认方言是否放行立即数的宽度前缀；按形式表判定，
+ * 不按助记符字符串特判。 */
+static bool mn_has_stk(const char *mn) {
+    const InsnDef *d = insn_db_lookup(mn);
+    if (d == NULL) {
+        return false;
+    }
+    for (unsigned i = 0; i < d->n_forms; i++) {
+        if (INSN_FORMS[d->first_form + i].stk) {
+            return true;
+        }
+    }
+    return false;
+}
+
+
 /* 立即数形式是否可选。语义见 docs/syntax-v0.1.md：
  * - strict byte/word/dword/qword 只匹配对应宽度的立即数形式；
  * - ibs 短形式仅当立即数为常量且值域满足时匹配，含符号引用一律
@@ -2125,14 +2179,24 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
          * 范围）。 */
         w = gw == 2 ? 2 : 4;
     }
-    if (f->stk && f->kind == 4 && imm == IMM_IZ && iop->decl_w) {
-        /* STK（ADR-0214 D1）：push 的宽度声明是操作数尺寸。word 用 2 字节
-         * 字段，dword/qword 用 4 字节（68 只有 imm32，qword 按 32 位符号
-         * 扩展写入）；byte 没有 68 字段。 */
-        if (iop->decl_w == 1) {
-            return IMM_SEL_BLOCKED;
+    if (f->stk && f->kind == 4 && imm == IMM_IZ) {
+        int dw = stk_decl_w(a, iop);
+        if (dw) {
+            /* 操作数尺寸声明（ADR-0214 D1 / ADR-0215 D1）：word 用 2 字节
+             * 字段，dword/qword 用 4 字节（68 只有 imm32，qword 按 32 位
+             * 符号扩展写入）；byte 没有 68 字段。 */
+            if (dw == 1) {
+                return IMM_SEL_BLOCKED;
+            }
+            w = dw == 2 ? 2 : 4;
+        } else if (iop->strict) {
+            /* strict 是字段宽度（ADR-0215 D2）：iw/id 放行，qword 记作 8
+             * （发射端按 imm32 字段写、非长模式由 AS185 拒收）。 */
+            if (iop->width != 2 && iop->width != 4 && iop->width != 8) {
+                return IMM_SEL_BLOCKED;
+            }
+            return IMM_SEL_OK;
         }
-        w = iop->decl_w == 2 ? 2 : 4;
     }
     if (iop->strict) {
         return w == iop->width ? IMM_SEL_OK : IMM_SEL_BLOCKED;
@@ -2189,11 +2253,14 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
         }
         int64_t v;
         int fit_w = imm_target_width(a, gw);
-        if (f->stk && f->kind == 4 && iop->decl_w) {
-            /* STK：6A 的短形式按**操作数尺寸**判符号扩展，qword 的字段
-             * 上限仍是 imm32，所以 4/8 都按 4 判（ADR-0214 D3）。 */
-            int dw = iop->decl_w;
-            fit_w = dw == 1 ? 1 : (dw == 2 ? 2 : 4);
+        if (f->stk && f->kind == 4) {
+            /* STK：6A 的短形式按**操作数尺寸**判符号扩展（ADR-0214 D3 /
+             * ADR-0215 D5），qword 的字段上限仍是 imm32，所以 4/8 都按 4
+             * 判。默认方言的裸宽度前缀与 NASM 的 `decl_w` 同权。 */
+            int dw = stk_decl_w(a, iop);
+            if (dw) {
+                fit_w = dw == 1 ? 1 : (dw == 2 ? 2 : 4);
+            }
         }
         if (expr_has_symbol(a, iop->imm) ||
             !eval_maybe_symbol(a, iop->imm, &v, REF_ACC_ADDR) ||
@@ -3541,6 +3608,9 @@ bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b,
         }
     }
 
+    /* ADR-0215 D4：默认方言只在助记符存在 STK 形式时放行立即数的宽度
+     * 前缀（`push word 1`）。判定来自形式表，不按助记符字符串特判。 */
+    a->imm_w_stk = (unsigned char)mn_has_stk(head->text);
     OperandList ol;
     ol.n = 0;
     bool ok = parse_operands(a, s, body + 1, &ol);

@@ -310,6 +310,20 @@ static const DecCase DEC_CASES[] = {
     {64, "48 83 C0 06", "add rax, 0x6", false},
     {64, "6A 06", "push 0x6", false},
 
+    /* --- TC-303 / ADR-0215：`push imm` 的操作数尺寸（0x66）。
+     *     裸宽度前缀=操作数尺寸；值放得进 int8 时 6A 会更短，68 必须
+     *     用 strict 钉住字段宽度，才能重编回原字节。 --- */
+    {64, "66 6A 01", "push word 0x1", false},
+    {64, "66 6A FF", "push word -0x1", false},
+    {64, "66 68 01 00", "push strict word 0x1", false},
+    {64, "66 68 34 12", "push word 0x1234", false},
+    {32, "66 6A 01", "push word 0x1", false},
+    {32, "66 68 01 00", "push strict word 0x1", false},
+    {32, "66 68 34 12", "push word 0x1234", false},
+    {16, "66 6A 01", "push dword 0x1", false},
+    {16, "66 68 01 00 00 00", "push strict dword 0x1", false},
+    {16, "66 68 78 56 34 12", "push dword 0x12345678", false},
+
     /* --- TC-066 G2：`SSE.W` 行与不带 W 的行同编码，REX.W 必须参与匹配
      *     （漏掉就永远选表里排在前面的 32 位行） --- */
     {64, "F3 0F B8 C3", "popcnt eax, ebx", false},

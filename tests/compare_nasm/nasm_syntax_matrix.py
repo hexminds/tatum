@@ -2589,6 +2589,15 @@ CASES = [
     ('tc302-b64-push-dword-long', 'bits 64\npush dword 0x7fffffff\n'),
     ('tc302-b32-push-byte-8f', 'bits 32\npush byte 0x8F\n'),
     ('tc302-b32-push-byte-trunc', 'bits 32\npush byte 0x1234\n'),
+    # ---- TC-303 / ADR-0215：push strict 的字段宽度与裸宽度一致 ----
+    ('tc303-b64-push-strict-word-1', 'bits 64\npush strict word 1\n'),
+    ('tc303-b32-push-strict-word-1', 'bits 32\npush strict word 1\n'),
+    ('tc303-b32-push-strict-word-1234', 'bits 32\npush strict word 0x1234\n'),
+    ('tc303-b16-push-strict-dword-1', 'bits 16\npush strict dword 1\n'),
+    ('tc303-b64-push-strict-dword-1', 'bits 64\npush strict dword 1\n'),
+    ('tc303-b64-push-strict-qword-1', 'bits 64\npush strict qword 1\n'),
+    ('tc303-b64-push-word-1', 'bits 64\npush word 1\n'),
+    ('tc303-b16-push-dword-1', 'bits 16\npush dword 1\n'),
 ]
 
 # TC-301 / ADR-0213：-O0/-O1 三档对拍。nasm 与 tatum 加同一个档位，判 same。

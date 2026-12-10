@@ -1,10 +1,10 @@
 ---
 title: 反汇编器设计（P12）
 doc_id: DESIGN-DISASM
-version: 0.24
+version: 0.25
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
@@ -260,6 +260,12 @@ TC-066 逐组修完后，全量往返（`test_lang_asm.c` 的 3116 条源码 = 4
 | 类 | 条数 | 现象 | 为什么不修 |
 | --- | --- | --- | --- |
 | rip-rel | 4 | `48 8B 05 01 00 00 00`（`mov rax, [rel table]`）解成 `mov rax, [rip+1]` 一类，重编只能落到同一地址；`[rel]` 后面的符号信息不在字节里 | 反汇编不知道加载地址，也没有符号表；文本能表达的只有位移数值 |
+
+> `push imm` 的 `0x66` 曾是另一类往返缺口：TC-302 让汇编器能产出
+> `66 6A/68` 之后，文本仍写不出操作数尺寸。TC-303 / ADR-0215 补上了
+> 默认方言的裸宽度前缀与 `strict word/qword`，反汇编对带 `0x66` 的
+> `6A/68` 输出尺寸词（值放得进 `int8` 时叠加 `strict`），因此上表
+> 仍是 4 条，没有扩大。
 
 > **cpu 门控**那一类已由 ADR-0195 消除：`62 F2 6D 08 99 CB` 现在解成
 > `{evex} vfmadd132ss xmm1, xmm2, xmm3`，重编逐字节相同；`{evex}`

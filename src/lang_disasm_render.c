@@ -234,7 +234,19 @@ static bool render_imm(Ctx *c, Out *o, int n, const InsnForm *f) {
                  : (n == 2) ? (int16_t)v
                  : (n == 4) ? (int32_t)v
                             : (int64_t)v;
-    if (f->imm_short && n > 1 && sv >= -128 && sv <= 127) {
+    bool need_strict = f->imm_short && n > 1 && sv >= -128 && sv <= 127;
+    if (f->stk && c->has66) {
+        /* ADR-0215 D3：`0x66` 表示非模式默认的操作数尺寸，必须写出尺寸词，
+         * 否则重编会丢前缀。值放得进 int8 时 6A 会更短，68 得用 strict 钉
+         * 住字段宽度；两种前缀只写一次，尺寸按 opsz 而不是立即数长度
+         * （`66 6A` 的 n 是 1，但操作数尺寸是 2 或 4）。 */
+        bool word = (c->opsz == 16);
+        if (need_strict) {
+            out_str(o, word ? "strict word " : "strict dword ");
+        } else {
+            out_str(o, word ? "word " : "dword ");
+        }
+    } else if (need_strict) {
         out_str(o, n == 2   ? "strict word "
                     : n == 4 ? "strict dword "
                              : "strict qword ");

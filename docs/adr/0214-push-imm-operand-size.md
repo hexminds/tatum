@@ -1,7 +1,7 @@
 ---
 title: `push imm` 的显式操作数尺寸（word/dword/qword）
 adr_id: ADR-0214
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -160,6 +160,11 @@ push imm  GPR.R2OK.STK.NONE:68/n+iz   i80186
 `strict word` 只约束字段宽度，而 `iz` 在长模式字段恒为 4）。该往返缺口由
 ADR-0181 D6 登记，修它需要先设计 tatum 语法的尺寸表达，另开 ADR/TC。
 本批只把**汇编字节**与 NASM 对齐。
+
+**2026-12-10 补**：往返缺口已由 ADR-0215 / TC-303 关闭——默认方言的
+裸宽度前缀对 `push imm` 也是操作数尺寸，`strict word/qword` 在 `iz`
+上放开；反汇编对带 `0x66` 的 `6A/68` 输出尺寸词（必要时叠加 `strict`），
+`66 6A/68` 可逐字节重编。D5 的「不在本批」结论仅适用于 TC-302。
 
 ### D6 诊断只新增 `AS281`
 

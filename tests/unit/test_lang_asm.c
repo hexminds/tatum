@@ -1776,6 +1776,71 @@ static void run_tests(void) {
         }
         asm_fail("bits 32\npush byte 0x1234\n"); /* 不学 NASM 的静默截断 */
     }
+    /* TC-303（ADR-0215）：默认方言的 `push imm` 操作数尺寸与 strict 字段
+     * 宽度。裸宽度=操作数尺寸；strict 仍钉住立即数字段宽度。 */
+    {
+        const unsigned char w[] = {0x66, 0x6A, 0x01};
+        asm_ok("bits 16\npush dword 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x68, 0x78, 0x56, 0x34, 0x12};
+        asm_ok("bits 16\npush dword 0x12345678\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x68, 0x34, 0x12};
+        asm_ok("bits 16\npush word 0x1234\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x6A, 0x01};
+        asm_ok("bits 32\npush word 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x68, 0x34, 0x12};
+        asm_ok("bits 32\npush word 0x1234\n", w, sizeof w);
+    }
+    asm_fail("bits 32\npush word 0x12345678\n"); /* 不学 NASM 的静默截断 */
+    {
+        const unsigned char w[] = {0x66, 0x6A, 0x01};
+        asm_ok("bits 64\npush word 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x68, 0x34, 0x12};
+        asm_ok("bits 64\npush word 0x1234\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x6A, 0x01};
+        asm_ok("bits 64\npush qword 1\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x68, 0x34, 0x12, 0x00, 0x00};
+        asm_ok("bits 64\npush qword 0x1234\n", w, sizeof w);
+    }
+    asm_fail_msg("bits 64\npush dword 5\n", "32-bit operand size");
+    /* strict：字段宽度语义。68 的 iw/id 字段在 0x66 下可达。 */
+    {
+        const unsigned char w[] = {0x66, 0x68, 0x21, 0x00};
+        asm_ok("bits 64\npush strict word 33\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x66, 0x68, 0x21, 0x00};
+        asm_ok("bits 32\npush strict word 33\n", w, sizeof w);
+    }
+    {
+        const unsigned char w[] = {0x68, 0x21, 0x00, 0x00, 0x00};
+        asm_ok("bits 64\npush strict qword 33\n", w, sizeof w);
+    }
+    asm_fail_msg("bits 16\npush strict qword 1\n", "64-bit operand");
+    /* 放行只限 STK 形式：其他助记符与寄存器操作数保持 AS055。 */
+    asm_fail("add eax, word 1\n");
+    asm_fail("push word ax\n");
+    {
+        /* 档位（ADR-0213）与默认方言尺寸叠加：-O0 不选 6A。 */
+        LangAsmOptions o0;
+        memset(&o0, 0, sizeof o0);
+        o0.opt_level = TATUM_OPT_NONE;
+        const unsigned char w[] = {0x66, 0x68, 0x01, 0x00};
+        asm_ok_opt("bits 32\npush word 1\n", &o0, w, sizeof w);
+    }
     {
         /* 档位（ADR-0213）与显式尺寸叠加：-O0 不选 6A，-O1 才选。 */
         LangAsmOptions nopt;

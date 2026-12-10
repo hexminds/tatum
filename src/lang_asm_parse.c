@@ -696,12 +696,18 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         }
         return true;
     }
-    /* NASM 方言下宽度前缀也用于立即数（`sub esp, byte 4`），成立与否由
-     * insn_imm_selectable 按 decl_w 判；寄存器操作数仍不接受前缀。 */
+    /* 默认方言的宽度前缀本来只接内存操作数；ADR-0215 D4 对存在 STK
+     * 形式的助记符（`push imm`）放开立即数，语义是操作数尺寸。寄存器
+     * 操作数带前缀仍拒绝。 */
     if (op->width && !op->strict && !a->nasm && !a->asm86) {
-        diag_error_c_at("AS055", a->file, v[0].line, v[0].col,
-                        "size prefix requires a memory operand");
-        return false;
+        bool reglike = i < n && v[i].kind == LANG_TOK_IDENT &&
+                       (x87_name_index(v[i].text) >= 0 ||
+                        reg_lookup(v[i].text) != NULL);
+        if (!a->imm_w_stk || reglike) {
+            diag_error_c_at("AS055", a->file, v[0].line, v[0].col,
+                            "size prefix requires a memory operand");
+            return false;
+        }
     }
     if (op->decl_w && v[i].kind == LANG_TOK_IDENT &&
         (x87_name_index(v[i].text) >= 0 || reg_lookup(v[i].text))) {
