@@ -112,7 +112,8 @@ bool link_layout(LinkImage *img, const char *entry) {
     size_t *order = (size_t *)tatum_xmalloc(
         (img->n_secs ? img->n_secs : 1) * sizeof *order);
     size_t n = build_order(img, order);
-    uint32_t headers = 0x40 + 4 + 20 + 0xF0 + 40 * (uint32_t)n;
+    uint32_t optsz = img->bits == 32 ? 0xE0 : 0xF0;
+    uint32_t headers = 0x40 + 4 + 20 + optsz + 40 * (uint32_t)n;
     img->size_of_headers = link_align_up(headers, 0x200);
     uint32_t rva_cursor = 0x1000;
     uint32_t file_cursor = img->size_of_headers;
@@ -300,6 +301,14 @@ bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
         }
     }
 
+    bool is32 = img->bits == 32;
+    uint32_t base_of_data = 0;
+    for (size_t k = 0; k < n; k++) {
+        if (strcmp(img->secs[order[k]].name, ".data") == 0) {
+            base_of_data = img->secs[order[k]].rva;
+        }
+    }
+
     uint8_t dos[64];
     memset(dos, 0, sizeof dos);
     dos[0] = 'M';
@@ -310,47 +319,75 @@ bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
 
     uint8_t coff[20];
     memset(coff, 0, sizeof coff);
-    link_wr16(coff + 0, 0x8664);
+    link_wr16(coff + 0, is32 ? 0x014C : 0x8664);
     link_wr16(coff + 2, (uint16_t)n);
     link_wr32(coff + 4, 0);  /* TimeDateStamp：可复现 */
     link_wr32(coff + 8, 0);
     link_wr32(coff + 12, 0);
-    link_wr16(coff + 16, 0xF0);
-    link_wr16(coff + 18, 0x0023); /* EXECUTABLE | LARGE_ADDRESS_AWARE | RELOCS_STRIPPED */
+    link_wr16(coff + 16, is32 ? 0xE0 : 0xF0);
+    link_wr16(coff + 18, is32 ? 0x0103  /* EXECUTABLE | 32BIT | RELOCS_STRIPPED */
+                              : 0x0023);
     sbuf_putn(out, (const char *)coff, sizeof coff);
 
     uint8_t opt[0xF0];
     memset(opt, 0, sizeof opt);
-    link_wr16(opt + 0, 0x20B);
+    link_wr16(opt + 0, is32 ? 0x10B : 0x20B);
     opt[2] = 1; /* MajorLinkerVersion */
     link_wr32(opt + 4, size_of_code);
     link_wr32(opt + 8, size_of_init);
     link_wr32(opt + 12, size_of_uninit);
     link_wr32(opt + 16, img->entry_rva);
     link_wr32(opt + 20, base_of_code);
-    link_wr64(opt + 24, img->image_base);
-    link_wr32(opt + 32, 0x1000);
-    link_wr32(opt + 36, 0x200);
-    link_wr16(opt + 40, 6);
-    link_wr16(opt + 48, 6);
-    link_wr32(opt + 56, img->size_of_image);
-    link_wr32(opt + 60, img->size_of_headers);
-    link_wr32(opt + 64, 0); /* CheckSum */
-    link_wr16(opt + 68, subsystem);
-    link_wr16(opt + 70, 0);
-    link_wr64(opt + 72, 0x100000);
-    link_wr64(opt + 80, 0x1000);
-    link_wr64(opt + 88, 0x100000);
-    link_wr64(opt + 96, 0x1000);
-    link_wr32(opt + 104, 0);
-    link_wr32(opt + 108, 16);
-    if (idata && img->n_imports > 0) {
-        link_wr32(opt + 112 + 8 * 1, idata->rva + img->import_dir_off);
-        link_wr32(opt + 112 + 8 * 1 + 4, img->import_dir_size);
-        link_wr32(opt + 112 + 8 * 12, idata->rva + img->iat_off);
-        link_wr32(opt + 112 + 8 * 12 + 4, img->iat_size);
+    uint32_t dd;
+    if (is32) {
+        link_wr32(opt + 24, base_of_data);
+        if (img->image_base > 0xFFFFFFFFull) {
+            free(order);
+            return false;
+        }
+        link_wr32(opt + 28, (uint32_t)img->image_base);
+        link_wr32(opt + 32, 0x1000);
+        link_wr32(opt + 36, 0x200);
+        link_wr16(opt + 40, 6);
+        link_wr16(opt + 48, 6);
+        link_wr32(opt + 56, img->size_of_image);
+        link_wr32(opt + 60, img->size_of_headers);
+        link_wr32(opt + 64, 0); /* CheckSum */
+        link_wr16(opt + 68, subsystem);
+        link_wr16(opt + 70, 0);
+        link_wr32(opt + 72, 0x100000);
+        link_wr32(opt + 76, 0x1000);
+        link_wr32(opt + 80, 0x100000);
+        link_wr32(opt + 84, 0x1000);
+        link_wr32(opt + 88, 0);
+        link_wr32(opt + 92, 16);
+        dd = 96;
+    } else {
+        link_wr64(opt + 24, img->image_base);
+        link_wr32(opt + 32, 0x1000);
+        link_wr32(opt + 36, 0x200);
+        link_wr16(opt + 40, 6);
+        link_wr16(opt + 48, 6);
+        link_wr32(opt + 56, img->size_of_image);
+        link_wr32(opt + 60, img->size_of_headers);
+        link_wr32(opt + 64, 0); /* CheckSum */
+        link_wr16(opt + 68, subsystem);
+        link_wr16(opt + 70, 0);
+        link_wr64(opt + 72, 0x100000);
+        link_wr64(opt + 80, 0x1000);
+        link_wr64(opt + 88, 0x100000);
+        link_wr64(opt + 96, 0x1000);
+        link_wr32(opt + 104, 0);
+        link_wr32(opt + 108, 16);
+        dd = 112;
     }
-    sbuf_putn(out, (const char *)opt, sizeof opt);
+    if (idata && img->n_imports > 0) {
+        link_wr32(opt + dd + 8 * 1, idata->rva + img->import_dir_off);
+        link_wr32(opt + dd + 8 * 1 + 4, img->import_dir_size);
+        link_wr32(opt + dd + 8 * 12, idata->rva + img->iat_off);
+        link_wr32(opt + dd + 8 * 12 + 4, img->iat_size);
+    }
+    sbuf_putn(out, (const char *)opt, is32 ? 0xE0 : 0xF0);
 
     for (size_t k = 0; k < n; k++) {
         const LinkOutSection *s = &img->secs[order[k]];

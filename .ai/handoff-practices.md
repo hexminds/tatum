@@ -326,6 +326,26 @@
   的 `dataoff` 需 16 字节对齐，SuperBlob 尾部可补零。出处：TC-310、
    `design-linker.md` §14。
 
+- 32 位 ELF 用 `SHT_REL`（8 字节项）而不是 `SHT_RELA`：加数在目标字段里，
+  读取时先从合并后的节数据按宽度读出，再走 `S + A - P`；按 64 位 RELA
+  解析会把 `r_info` 当加数并错位。i386 的 `r_info = sym << 8 | type`。
+  出处：TC-311、ADR-0222 D3、`design-linker.md` §15。
+- 同一个 `FF 25` 在 PE32 与 PE64 语义不同：PE32 是
+  `jmp dword ptr [abs32]`（6 字节，位移是 IAT 的绝对 VA），PE64 是
+  `jmp qword ptr [rip+disp32]`。ILT/IAT 槽宽也从 8 变 4，终止项同步；
+  照抄 64 位槽宽会让 PE32 导入表整体错位。出处：TC-311、`link_import.c`。
+- Mach-O 32 用 `MH_MAGIC(0xFEEDFACE)`、`LC_SEGMENT`（56 字节命令 +
+  68 字节节头）与 12 字节 `nlist`；重定位仍是通用 `VANILLA(0)`，由
+  `pcrel`/`length` 决定绝对 32/16/8 或 PC32。按 64 位 `LC_SEGMENT_64`
+  解析会读错 `nsects` 并越界。出处：TC-311、`design-linker.md` §15。
+- ELF32 动态必须生成 `.rel.plt` + `DT_PLTREL=DT_REL(17)` +
+  `R_386_JMP_SLOT(7)`，`.dynsym` 16 字节、`.dynamic` 8 字节、GOT 槽
+  4 字节；库搜索要按 ELF class 过滤，否则 32 位链接会先命中
+  `/lib/x86_64-linux-gnu` 的 64 位库并在 `LK014` 失败。出处：TC-311。
+- 位宽由 `LinkImage.bits` 首次读入决定；后续输入不一致报 `LK023`。
+  不要用“基址是否超过 32 位”推断位宽，也不要把 32 位对象零扩展后
+  走 64 位布局。出处：ADR-0222 D1、`link_coff.c`/`link_elf.c`/`link_macho.c`。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

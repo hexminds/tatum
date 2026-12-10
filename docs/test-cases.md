@@ -1766,6 +1766,24 @@ source_of_truth: false
 - **测试条件**：tests/link/macho64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；结构检查所有宿主运行，运行断言仅 macOS，非 macOS 以 77 退出按跳过处理
 - **可能出现的测试结果**：通过：退出码 0（macOS）或 77（非 macOS，结构检查已通过），静态/动态结构正确且运行退出码 42；失败：结构、签名、绑定或退出码与期望不符
 
+### link_pe32_e2e
+
+- **测试目的**：tatum-link Windows PE32 端到端（TC-311）：用 tatum -f win32 汇编夹具，链接时从 kernel32.dll 导出表解析 ExitProcess，校验 PE32 可选头（0x10B/0xE0）、i386 机器、BaseOfData、4 字节 ILT/IAT 与 FF 25 绝对桩，运行产物断言退出码 42；负例覆盖未定义符号 LK005、入口缺失 LK010、32 位基址越界 LK009 与 32/64 位混链 LK023
+- **测试条件**：tests/link/pe32_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；结构检查所有宿主运行，运行断言仅 Windows，非 Windows 以 77 退出按跳过处理
+- **可能出现的测试结果**：通过：退出码 0（Windows）或 77（非 Windows，结构检查已通过），产物退出码 42 且头部/导入槽正确；失败：结构、桩字节、运行退出码或诊断码与期望不符
+
+### elf32_e2e
+
+- **测试目的**：tatum-link Linux ELF32 端到端（TC-311）：用 tatum -f elf32 汇编夹具并链接为 ELFCLASS32/EM_386/ET_EXEC，校验 32 位程序头与节头、R_386_32 绝对地址与 R_386_PC32 相对调用的回填结果、两次链接逐字节一致；Linux 上运行静态产物断言退出码 42；找到 i386 glibc 与解释器时追加 -l c 动态链接，校验 .rel.plt/DT_PLTREL=DT_REL/DT_NEEDED 并运行；负例覆盖 LK005/LK010/LK023/LK012/LK014
+- **测试条件**：tests/link/elf32_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；结构检查所有宿主运行，静态运行仅 Linux，动态运行仅在有 i386 glibc 与解释器时执行，非 Linux 以 77 退出按跳过处理
+- **可能出现的测试结果**：通过：退出码 0（Linux）或 77（非 Linux，结构检查已通过），静态/动态结构与重定位结果正确、运行退出码 42；失败：结构、重定位、动态表、运行退出码或诊断码与期望不符
+
+### macho32_e2e
+
+- **测试目的**：tatum-link Mach-O 32 端到端（TC-311）：用 tatum -f macho32 汇编夹具并链接为 MH_MAGIC/CPU_TYPE_I386/MH_EXECUTE，解析 32 位 LC_SEGMENT、段与节地址、LC_MAIN 入口文件偏移，校验 __text 中的绝对地址与 PC 相对调用回填、两次链接逐字节一致；-l system 在无 32 位 libSystem 的宿主上应报 LK019；负例覆盖 LK005/LK010/LK023
+- **测试条件**：tests/link/macho32_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；现代 macOS 无 i386 运行时，所有宿主只做结构 Golden，不设运行断言
+- **可能出现的测试结果**：通过：退出码 0，头/段/节/LC_MAIN 与重定位结果正确、动态库缺失报 LK019；失败：结构、重定位、诊断码或可复现性与期望不符
+
 ### nasm_diff_8086
 
 - **测试目的**：8086 形式级对拍：对 286 条代表写法（SDM 的 8086 opcode 行 + 16 位寻址全组合 + 186 专有形式的门控反例），在 bits 16 + cpu 8086 下分别用 Tatum 与 NASM 3.02 汇编并逐字节比较，按脚本内的期望标签判定——same（必须逐字节相同）、bytes（同长不同字节的等价编码）、len（缺短编码形式，已知缺口）、tatum_err/nasm_err（单侧拒绝）、both_err（两侧都拒绝的门控反例）

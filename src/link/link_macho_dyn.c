@@ -66,12 +66,173 @@ static bool lib_add_export(LinkMachLib *lib, const char *name, int type) {
     return true;
 }
 
+/* ---------------- Mach-O 32 dylib 导出读取（ADR-0222 D4） ---------------- */
+
+enum {
+    MACHO_MAGIC_32 = 0xFEEDFACEu,
+    MACHO_CPU_TYPE_I386 = 7,
+    MACHO_LC_SEGMENT = 0x1,
+    MACHO_HEADER_LEN_32 = 28,
+    MACHO_SEGMENT_CMD_LEN_32 = 56,
+    MACHO_SECTION_LEN_32 = 68,
+    MACHO_NLIST_LEN_32 = 12
+};
+
+static bool macho32_lib_load(const char *name, const uint8_t *data, size_t len,
+                             LinkMachLib *out) {
+    (void)name;
+    if (link_rd32(data + 4) != MACHO_CPU_TYPE_I386 ||
+        (link_rd32(data + 12) != MACHO_FILETYPE_DYLIB &&
+         link_rd32(data + 12) != MACHO_FILETYPE_DYLIB_STUB)) {
+        diag_error_c("LK019", out->name, 0,
+                     "unsupported dynamic library (need i386 MH_DYLIB)");
+        return false;
+    }
+    uint32_t ncmds = link_rd32(data + 16);
+    uint32_t sizeofcmds = link_rd32(data + 20);
+    if (ncmds > 4096 || !in_range(MACHO_HEADER_LEN_32, sizeofcmds, len)) {
+        diag_error_c("LK019", out->name, 0, "load commands are out of range");
+        return false;
+    }
+    bool have_symtab = false;
+    uint32_t symoff = 0, nsyms = 0, stroff = 0, strsize = 0;
+    size_t total_sections = 0;
+    size_t off = MACHO_HEADER_LEN_32;
+    for (uint32_t c = 0; c < ncmds; c++) {
+        if (!in_range(off, 8, len)) {
+            diag_error_c("LK019", out->name, 0, "truncated load command");
+            return false;
+        }
+        uint32_t cmd = link_rd32(data + off);
+        uint32_t cmdsize = link_rd32(data + off + 4);
+        if (cmdsize < 8 || !in_range(off, cmdsize, len)) {
+            diag_error_c("LK019", out->name, 0, "invalid load command size");
+            return false;
+        }
+        if (cmd == MACHO_LC_SYMTAB) {
+            if (cmdsize < 24) {
+                diag_error_c("LK019", out->name, 0, "short LC_SYMTAB");
+                return false;
+            }
+            symoff = link_rd32(data + off + 8);
+            nsyms = link_rd32(data + off + 12);
+            stroff = link_rd32(data + off + 16);
+            strsize = link_rd32(data + off + 20);
+            have_symtab = true;
+        } else if (cmd == MACHO_LC_SEGMENT) {
+            if (cmdsize < MACHO_SEGMENT_CMD_LEN_32) {
+                diag_error_c("LK019", out->name, 0, "short LC_SEGMENT");
+                return false;
+            }
+            uint32_t nsects = link_rd32(data + off + 48);
+            if ((uint64_t)nsects * MACHO_SECTION_LEN_32 >
+                (uint64_t)cmdsize - MACHO_SEGMENT_CMD_LEN_32) {
+                diag_error_c("LK019", out->name, 0,
+                             "section table is out of range");
+                return false;
+            }
+            total_sections += nsects;
+        } else if (cmd == MACHO_LC_ID_DYLIB) {
+            if (cmdsize >= 24) {
+                uint32_t noff = link_rd32(data + off + 8);
+                const char *inst = macho_str(data + off, noff, cmdsize);
+                if (inst && inst[0]) {
+                    free(out->name);
+                    out->name = str_dup(inst);
+                }
+            }
+        }
+        off += cmdsize;
+    }
+    if (!have_symtab) {
+        diag_error_c("LK019", out->name, 0, "missing LC_SYMTAB");
+        return false;
+    }
+    if (!in_range(symoff, (size_t)nsyms * MACHO_NLIST_LEN_32, len) ||
+        !in_range(stroff, strsize, len)) {
+        diag_error_c("LK019", out->name, 0, "symbol table is out of range");
+        return false;
+    }
+
+    bool *code = (bool *)tatum_xmalloc(
+        (total_sections ? total_sections : 1) * sizeof *code);
+    memset(code, 0, (total_sections ? total_sections : 1) * sizeof *code);
+    size_t si = 0;
+    off = MACHO_HEADER_LEN_32;
+    for (uint32_t c = 0; c < ncmds; c++) {
+        uint32_t cmd = link_rd32(data + off);
+        uint32_t cmdsize = link_rd32(data + off + 4);
+        if (cmd == MACHO_LC_SEGMENT) {
+            uint32_t nsects = link_rd32(data + off + 48);
+            const uint8_t *sh = data + off + MACHO_SEGMENT_CMD_LEN_32;
+            for (uint32_t s = 0; s < nsects; s++, si++) {
+                const uint8_t *p = sh + (size_t)s * MACHO_SECTION_LEN_32;
+                char sect[17], seg[17];
+                memcpy(sect, p + 0, 16);
+                sect[16] = '\0';
+                memcpy(seg, p + 16, 16);
+                seg[16] = '\0';
+                uint32_t flags = link_rd32(p + 56);
+                bool is_code =
+                    (flags & (MACHO_S_ATTR_PURE_INSTRUCTIONS |
+                              MACHO_S_ATTR_SOME_INSTRUCTIONS)) != 0 ||
+                    (strcmp(seg, "__TEXT") == 0 &&
+                     (strcmp(sect, "__text") == 0 ||
+                      strcmp(sect, "__stubs") == 0 ||
+                      strcmp(sect, "__stub_helper") == 0));
+                code[si] = is_code;
+            }
+        }
+        off += cmdsize;
+    }
+
+    const uint8_t *strtab = data + stroff;
+    for (uint32_t i = 0; i < nsyms; i++) {
+        const uint8_t *se = data + symoff + (size_t)i * MACHO_NLIST_LEN_32;
+        uint32_t strx = link_rd32(se + 0);
+        unsigned ntype = se[4];
+        unsigned nsect = se[5];
+        if (ntype & MACHO_N_STAB) {
+            continue;
+        }
+        if (!(ntype & MACHO_N_EXT) || (ntype & MACHO_N_PEXT)) {
+            continue;
+        }
+        unsigned type = ntype & MACHO_N_TYPE;
+        if (type == MACHO_N_UNDF || type == MACHO_N_PBUD) {
+            continue;
+        }
+        const char *sname = macho_str(strtab, strx, strsize);
+        if (!sname || !sname[0]) {
+            continue;
+        }
+        int kind;
+        if (type == MACHO_N_INDR) {
+            kind = 2;
+        } else if (type == MACHO_N_ABS) {
+            kind = 1;
+        } else if (type == MACHO_N_SECT) {
+            kind = (nsect >= 1 && nsect <= total_sections && code[nsect - 1])
+                       ? 2
+                       : 1;
+        } else {
+            continue;
+        }
+        lib_add_export(out, sname, kind);
+    }
+    free(code);
+    return true;
+}
+
 bool link_macho_lib_load_mem(const char *name, const uint8_t *data, size_t len,
                              LinkMachLib *out) {
     memset(out, 0, sizeof *out);
     out->name = str_dup(name ? name : "");
+    if (data && len >= 28 && link_rd32(data) == MACHO_MAGIC_32) {
+        return macho32_lib_load(name, data, len, out);
+    }
     if (!data || len < 32 || link_rd32(data) != MACHO_MAGIC_64) {
-        diag_error_c("LK019", out->name, 0, "not a Mach-O 64 dynamic library");
+        diag_error_c("LK019", out->name, 0, "not a Mach-O dynamic library");
         return false;
     }
     uint32_t filetype = link_rd32(data + 12);
@@ -328,8 +489,10 @@ bool link_macho_imports_resolve(LinkImage *img, LinkMachLib *libs,
                 return false;
             }
         }
+        size_t slot = img->bits == 32 ? 4 : 8;
         if (got < 0) {
-            got = link_section_find_or_add(img, ".got", 0, 8, false);
+            got = link_section_find_or_add(img, ".got", 0, (uint32_t)slot,
+                                           false);
             if (got < 0) {
                 return false;
             }
@@ -340,8 +503,9 @@ bool link_macho_imports_resolve(LinkImage *img, LinkMachLib *libs,
             diag_error_c("LK022", "tatum-link", 0, "cannot grow __stubs");
             return false;
         }
-        uint32_t slot_off = link_align_up((uint32_t)img->secs[got].size, 8);
-        if (!link_section_append(img, got, NULL, 8, 8)) {
+        uint32_t slot_off =
+            link_align_up((uint32_t)img->secs[got].size, (uint32_t)slot);
+        if (!link_section_append(img, got, NULL, slot, (uint32_t)slot)) {
             diag_error_c("LK022", "tatum-link", 0, "cannot grow __got");
             return false;
         }

@@ -1,31 +1,32 @@
 ---
-title: Tatum 链接器设计（tatum-link：COFF AMD64 → PE32+、ELF64 → ET_EXEC、Mach-O 64 → MH_EXECUTE）
+title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32）
 doc_id: DESIGN-LINK
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
-# Tatum 链接器设计（tatum-link：COFF AMD64 → PE32+、ELF64 → ET_EXEC、Mach-O 64 → MH_EXECUTE）
+# Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32）
 
 > 本文档记录 [ADR-0219](adr/0219-linker-introduction.md) 第 1 阶段
 > （TC-308）、[ADR-0220](adr/0220-elf64-linking.md) 第 2 阶段
-> （TC-309）与 [ADR-0221](adr/0221-macho64-linking.md) 第 3 阶段
-> （TC-310）的实现契约：`tatum-link` 如何把 `tatum -f win64` 产出的
-> COFF AMD64 目标文件链接为 PE32+、把 `tatum -f elf64` 产出的
-> ELF64 ET_REL 链接为 Linux x86-64 ET_EXEC，以及把 `tatum -f macho64`
-> 产出的 Mach-O 64 MH_OBJECT 链接为 macOS x86-64 MH_EXECUTE。
-> 后续 32 位与 16 位阶段在本文件按批次追加，不另立同名设计文档。
+> （TC-309）、[ADR-0221](adr/0221-macho64-linking.md) 第 3 阶段
+> （TC-310）与 [ADR-0222](adr/0222-32bit-linking.md) 第 4 阶段
+> （TC-311）的实现契约：`tatum-link` 如何把 `tatum -f win64/win32`
+> 产出的 COFF 目标文件链接为 PE32+/PE32、把 `tatum -f elf64/elf32`
+> 产出的 ELF ET_REL 链接为 Linux x86-64/x86 ET_EXEC，以及把
+> `tatum -f macho64/macho32` 产出的 Mach-O MH_OBJECT 链接为
+> macOS MH_EXECUTE。16 位阶段在本文件按批次追加，不另立同名设计文档。
 
 ## 1. 范围
 
-- 输入：COFF AMD64（`IMAGE_FILE_MACHINE_AMD64 = 0x8664`）、ELF64
-  小端 x86-64 ET_REL，或 Mach-O 64 小端 x86-64 MH_OBJECT；同一链接内
-  不得混用三种格式（`LK013`）。
-- 输出：PE32+ 控制台或窗口程序、固定基址的 ELF64 ET_EXEC，或固定
-  基址的 Mach-O 64 MH_EXECUTE。
+- 输入：COFF AMD64（`0x8664`）或 I386（`0x014C`）、ELF64/ELF32
+  小端 x86 ET_REL，或 Mach-O 64/32 小端 x86 MH_OBJECT；同一链接内
+  不得混用三种格式（`LK013`），也不得混用 32 位与 64 位（`LK023`）。
+- 输出：PE32+/PE32 控制台或窗口程序、固定基址的 ELF64/ELF32
+  ET_EXEC，或固定基址的 Mach-O 64/32 MH_EXECUTE。
 - PE 动态链接：从未定义符号名解析到 `-l <dll>` 指定 DLL 的导出表，
   生成 ILT/IAT 与 `FF 25` 跳转桩；导出转发（`DLL.Function`）由系统
   加载器解析，链接器只校验转发字符串存在。
@@ -40,21 +41,21 @@ source_of_truth: true
   与 ad-hoc 代码签名（`LC_CODE_SIGNATURE`）。
 - 不做：归档库、调试信息、异常/展开表、增量链接、ASLR、
   按序号导入、延迟加载、Mach-O 惰性绑定/`chained fixups`/arm64、
-  16 位与 32 位（后续阶段）。
+  16 位（后续阶段）。
 
 ## 2. 模块与数据流
 
 | 模块 | 职责 |
 | --- | --- |
 | `src/link/link_main.c` | CLI、DLL 搜索、阶段编排、退出码 |
-| `src/link/link_coff.c` | COFF 头/节/符号/重定位读取，按节合并 |
+| `src/link/link_coff.c` | COFF（AMD64/I386）头/节/符号/重定位读取，按节合并 |
 | `src/link/link_merge.c` | 输出节、符号表、重定位登记与查找 |
 | `src/link/link_import.c` | PE 导出表读取、导入表布局、IAT/桩修补 |
-| `src/link/link_pe.c` | 节布局、重定位应用、PE32+ 头部与文件写出 |
-| `src/link/link_elf.c` | ELF64 ET_REL 节/符号/RELA 读取，按 flags 合并 |
-| `src/link/link_elf_dyn.c` | ELF64 ET_DYN 导出表读取、PLT 导入与动态节建尺寸 |
-| `src/link/link_elf_out.c` | ELF64 布局、重定位、程序头/节头与文件写出 |
-| `src/link/link_macho.c` | Mach-O 64 MH_OBJECT 节/符号/重定位读取与合并 |
+| `src/link/link_pe.c` | 节布局、重定位应用、PE32+/PE32 头部与文件写出 |
+| `src/link/link_elf.c` | ELF64/ELF32 ET_REL 节/符号/RELA/REL 读取，按 flags 合并 |
+| `src/link/link_elf_dyn.c` | ELF64/ELF32 ET_DYN 导出表读取、PLT 导入与动态节建尺寸 |
+| `src/link/link_elf_out.c` | ELF64/ELF32 布局、重定位、程序头/节头与文件写出 |
+| `src/link/link_macho.c` | Mach-O 64/32 MH_OBJECT 节/符号/重定位读取与合并 |
 | `src/link/link_macho_dyn.c` | Mach-O MH_DYLIB 导出读取、`__stubs`/`__got` 导入 |
 | `src/link/link_macho_out.c` | MH_EXECUTE 布局、bind opcodes、ad-hoc 签名与写出 |
 | `src/link/link_sha256.c` | CodeDirectory 页哈希用的 C11 SHA-256 |
@@ -152,7 +153,7 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 | --- | --- |
 | LK001 | 没有输入目标文件 |
 | LK002 | 目标文件无法读取或不是合法 COFF |
-| LK003 | 机器类型不是 AMD64 |
+| LK003 | 机器类型既不是 AMD64 也不是 I386 |
 | LK004 | 符号重复定义 |
 | LK005 | 未定义符号（对象与 DLL 均未提供） |
 | LK006 | 导入 DLL 打不开或不是 PE |
@@ -161,17 +162,18 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 | LK009 | 命令行选项非法 |
 | LK010 | 入口符号未找到或未定义 |
 | LK011 | 输出文件打不开或写入失败 |
-| LK012 | 目标文件不是合法的 ELF64 x86-64 ET_REL |
+| LK012 | 目标文件不是合法的 ELF64/ELF32 x86 ET_REL |
 | LK013 | 输入的 COFF、ELF 与 Mach-O 目标文件混用 |
 | LK014 | ELF 动态库打不开或不是合法的 ELF64 x86-64 ET_DYN |
 | LK015 | 已加载的 ELF 动态库里找不到所需的导出符号 |
 | LK016 | 不支持的 ELF 重定位类型（GOT 系列等） |
 | LK017 | 不支持数据或 TLS 符号导入 |
-| LK018 | 目标文件不是合法的 Mach-O 64 x86-64 MH_OBJECT |
-| LK019 | Mach-O 动态库打不开或不是合法的 Mach-O 64 x86-64 动态库 |
+| LK018 | 目标文件不是合法的 Mach-O 64/32 x86 MH_OBJECT |
+| LK019 | Mach-O 动态库打不开或不是合法的 Mach-O 64/32 x86 动态库 |
 | LK020 | 已加载的 Mach-O 动态库里找不到所需的导出符号 |
 | LK021 | 不支持的 Mach-O 重定位类型或重定位字段非法 |
 | LK022 | Mach-O 布局、dyld 绑定信息或 ad-hoc 签名构造失败 |
+| LK023 | 同一次链接混用了 32 位与 64 位目标文件 |
 
 退出码：`0` 成功、`1` 链接错误、`2` 用法错误；诊断一律 stderr，
 格式沿用 `file:line:col: error|warning|note:`，工具级错误用
@@ -185,7 +187,9 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 不解析 `.lib` 导入库，只读 DLL 导出表；不按序号导入。
 - 不做归档库、调试信息、异常/展开表。
 - 空节不写进 PE；`SECTION` 重定位引用空节时没有实际意义。
-- 只支持 x86-64；32 位与 16 位在后续阶段补。
+- 支持 x86-64 与 i386；16 位在后续阶段补。
+- 32 位不生成 `.reloc`/PIE，PE32 固定基址；ELF32 与 Mach-O 32 也只做
+  立即绑定，不支持 GOT 数据导入。
 - Mach-O 只导入函数且只做立即绑定；不写 lazy bind、weak bind、
   export trie、`chained fixups`，不支持 arm64 与 PIE。
 - Mach-O 的 ad-hoc 签名只用于本机运行；不接证书、不写时间戳。
@@ -213,6 +217,9 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - `macho64_e2e`：所有宿主做结构检查（段、入口、签名、首页哈希），
   macOS 追加 `-l system` 动态检查与静态/动态运行（退出码 42）；
   非 macOS 以 77 退出按跳过处理。
+- `test_link_coff`/`test_link_pe`/`test_link_elf`/`test_link_elf_dyn`/
+  `test_link_macho` 追加 32 位用例；`link_pe32_e2e`（Windows 运行退出码
+  42）、`elf32_e2e`（结构检查 + Linux 运行）、`macho32_e2e`（结构检查）。
 - 全量 Debug/Release CTest 与文档门禁按 `AGENTS.md` §2.2 执行。
 
 ## 10. ELF64 读入与合并
@@ -312,3 +319,36 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   `codeLimit` = 签名起始、identifier `tatum-link`、5 个特殊槽）、
   空 Requirements 与空 Entitlements；签名数据自身不计入页哈希。
 - 布局或签名构造失败报 `LK022`，不产出“看起来成功但无法运行”的文件。
+
+## 15. 32 位三格式（TC-311）
+
+- 位宽模型：`LinkImage.bits` 由首个输入决定（COFF 机器、ELF class、
+  Mach-O magic）；后续输入不一致报 `LK023`。一条链接命令只产出一个
+  位宽，不做零扩展或重新汇编。
+- 默认基址：PE32 `0x400000`、ELF32 `0x08048000`、Mach-O 32 `0x1000`；
+  `--image-base` 显式给出时仍按格式校验（PE32 必须落在 32 位内，
+  ELF/Mach-O 仍须 4 KiB 对齐）。
+- COFF I386：接受 `DIR32(0x0006)`、`DIR32NB(0x0007)`、`REL32(0x0014)`、
+  `SECTION`、`SECREL`；`REL32` 仍按 `S + A - (P + 4)`。
+- PE32：可选头 magic `0x10B`、大小 `0xE0`、`BaseOfData`、32 位
+  `ImageBase`，数据目录从 `+96` 开始；机器 `0x014C`，特性
+  `EXECUTABLE|32BIT_MACHINE|RELOCS_STRIPPED`。ILT/IAT 槽与终止项均为
+  4 字节，桩为 `FF 25 <IAT 绝对 VA>`。
+- ELF32 读取：`ELFCLASS32`、`ELFDATA2LSB`、`ET_REL`、`EM_386`；节头
+  40 字节、符号 16 字节；接受 `SHT_REL`（隐式加数从字段读）与
+  `SHT_RELA`；`R_386_32/PC32/PLT32/16/8`，GOT 系列报 `LK016`。
+- ELF32 输出：52 字节头、32 字节程序头、40 字节节头；默认解释器
+  `/lib/ld-linux.so.2`；动态节为 `.rel.plt`（`SHT_REL`，8 字节项）、
+  16 字节 `.dynsym`、8 字节 `.dynamic` 与 4 字节 GOT 槽（前 3 个保留），
+  `DT_PLTREL = DT_REL(17)`、`R_386_JMP_SLOT(7)`，桩为
+  `FF 25 <GOT 槽绝对 VA>`。库搜索追加 `i386-linux-gnu`、`lib32` 等
+  目录，并按 ELF class 过滤。
+- Mach-O 32：`MH_MAGIC(0xFEEDFACE)`、`CPU_TYPE_I386(7)`、
+  `LC_SEGMENT`（56 字节命令、68 字节节头）、12 字节 `nlist`；通用
+  `VANILLA(0)` 重定位按 `pcrel`/`length` 映射为绝对 32/16/8 与 PC32，
+  pcrel 加数仍归一化为 `A - 4`。输出 `__TEXT`/`__DATA`/`__LINKEDIT`
+  32 位布局，`__got` 槽 4 字节、`__stubs` 为 `FF 25 <绝对 VA>`；
+  `LC_BUILD_VERSION` 的 minos 取 10.13。现代 macOS 不运行 i386，
+  因此只做结构验证。
+- 32 位与 64 位分支共享节合并、符号表、重定位应用与诊断；差异只在
+  头/命令格式、槽宽与桩寻址方式。

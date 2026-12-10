@@ -39,31 +39,32 @@ static void noop_sink(void *user, int level, const char *code,
     (void)message;
 }
 
-/* 只含一个导出 "Exit" 的假 PE32+ DLL。 */
-static size_t build_dll(uint8_t *buf) {
+/* 只含一个导出 "Exit" 的假 PE32+/PE32 DLL。 */
+static size_t build_dll(uint8_t *buf, bool is32) {
     memset(buf, 0, 0x600);
     buf[0] = 'M';
     buf[1] = 'Z';
     put32(buf + 0x3C, 0x40);
     memcpy(buf + 0x40, "PE\0\0", 4);
     uint8_t *coff = buf + 0x44;
-    put16(coff + 0, 0x8664);
+    put16(coff + 0, is32 ? 0x014C : 0x8664);
     put16(coff + 2, 1);
-    put16(coff + 16, 0xF0);
+    put16(coff + 16, is32 ? 0xE0 : 0xF0);
     put16(coff + 18, 0x2022);
 
     uint8_t *opt = buf + 0x58;
-    put16(opt + 0, 0x20B);
+    put16(opt + 0, is32 ? 0x10B : 0x20B);
     put32(opt + 32, 0x1000); /* SectionAlignment */
     put32(opt + 36, 0x200);  /* FileAlignment */
     put32(opt + 56, 0x2000); /* SizeOfImage */
     put32(opt + 60, 0x200);  /* SizeOfHeaders */
     put16(opt + 68, 3);      /* Subsystem */
-    put32(opt + 108, 16);    /* NumberOfRvaAndSizes */
-    put32(opt + 112, 0x1000);/* Export RVA */
-    put32(opt + 116, 0x40);  /* Export size */
+    uint32_t dd = is32 ? 96 : 112;
+    put32(opt + dd - 4, 16); /* NumberOfRvaAndSizes */
+    put32(opt + dd, 0x1000); /* Export RVA */
+    put32(opt + dd + 4, 0x40); /* Export size */
 
-    uint8_t *sh = buf + 0x148;
+    uint8_t *sh = buf + 0x58 + (is32 ? 0xE0 : 0xF0);
     put_name8(sh + 0, ".edata");
     put32(sh + 8, 0x200);
     put32(sh + 12, 0x1000);
@@ -145,7 +146,7 @@ static void test_plain_pe(void) {
 
 static void test_import(void) {
     uint8_t dllbuf[0x600];
-    size_t  dlllen = build_dll(dllbuf);
+    size_t  dlllen = build_dll(dllbuf, false);
     LinkDll   dll;
     CHECK(link_dll_load_mem("fake.dll", dllbuf, dlllen, &dll));
     CHECK(link_dll_has(&dll, "Exit"));
@@ -206,9 +207,73 @@ static void test_import(void) {
     diag_unbind(prev);
 }
 
+static void test_pe32(void) {
+    uint8_t dllbuf[0x600];
+    size_t  dlllen = build_dll(dllbuf, true);
+    LinkDll   dll;
+    CHECK(link_dll_load_mem("fake32.dll", dllbuf, dlllen, &dll));
+    CHECK(link_dll_has(&dll, "Exit"));
+
+    LinkImage img;
+    Diag    d;
+    diag_init(&d, noop_sink, NULL);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x400000);
+    img.bits = 32;
+
+    int text = link_section_find_or_add(&img, ".text", 0x60000020u, 16, false);
+    const uint8_t code[] = {0xE8, 0, 0, 0, 0};
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    int data = link_section_find_or_add(&img, ".data", 0xC0000040u, 4, false);
+    const uint8_t value[] = {42, 0, 0, 0};
+    CHECK(link_section_append(&img, data, value, sizeof value, 4));
+    int start = link_sym_add(&img, "start", text, 0, 1, true);
+    int exit = link_sym_add(&img, "Exit", -1, 0, 1, false);
+    CHECK(start >= 0 && exit >= 0);
+    img.syms[exit].used = true;
+    CHECK(link_reloc_add(&img, text, LINK_R_REL32, 1, 0, "Exit", -1));
+
+    CHECK(link_imports_resolve(&img, &dll, 1));
+    CHECK(link_layout(&img, "start"));
+    CHECK(link_import_fixup(&img));
+    CHECK(link_relocs_apply(&img));
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_pe_build(&img, 3, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    CHECK(memcmp(p + 0x40, "PE\0\0", 4) == 0);
+    CHECK_I64(link_rd16(p + 0x44), 0x014C); /* i386 */
+    CHECK_I64(link_rd16(p + 0x46), 3); /* .text + .data + .idata */
+    CHECK_I64(link_rd16(p + 0x54), 0xE0);
+    CHECK_I64(link_rd16(p + 0x56), 0x0103);
+    const size_t opt = 0x58;
+    CHECK_I64(link_rd16(p + opt + 0), 0x10B);
+    CHECK_I64(link_rd32(p + opt + 16), 0x1000);
+    CHECK_I64(link_rd32(p + opt + 24), img.secs[data].rva);
+    CHECK_I64(link_rd32(p + opt + 28), 0x400000);
+    CHECK_I64(link_rd32(p + opt + 92), 16);
+    uint32_t imp_rva = link_rd32(p + opt + 96 + 8);
+    CHECK(imp_rva != 0);
+    CHECK_I64(link_rd32(p + opt + 96 + 12), 40);
+    uint32_t iat_rva = link_rd32(p + opt + 96 + 12 * 8);
+    CHECK(iat_rva != 0);
+    CHECK_I64(link_rd32(p + opt + 96 + 12 * 8 + 4), 8);
+
+    size_t text_off = img.size_of_headers;
+    CHECK(p[text_off + 16] == 0xFF && p[text_off + 17] == 0x25);
+    CHECK_I64(link_rd32(p + text_off + 18), 0x400000 + iat_rva);
+
+    sbuf_free(&out);
+    link_dll_free(&dll);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_plain_pe();
     test_import();
+    test_pe32();
 }
 
 TEST_MAIN()

@@ -22,13 +22,17 @@
 
 enum {
     MACHO_MAGIC_64 = 0xFEEDFACFu,
+    MACHO_MAGIC_32 = 0xFEEDFACEu,
     MACHO_CPU_TYPE_X86_64 = 0x01000007,
     MACHO_CPU_SUBTYPE_X86_64_ALL = 3,
+    MACHO_CPU_TYPE_I386 = 7,
+    MACHO_CPU_SUBTYPE_I386_ALL = 3,
     MACHO_FILETYPE_EXECUTE = 2,
     MACHO_MH_NOUNDEFS = 0x1,
     MACHO_MH_DYLDLINK = 0x4,
     MACHO_MH_TWOLEVEL = 0x80,
     MACHO_LC_SEGMENT_64 = 0x19,
+    MACHO_LC_SEGMENT = 0x1,
     MACHO_LC_LOAD_DYLINKER = 0x0E,
     MACHO_LC_LOAD_DYLIB = 0x0C,
     MACHO_LC_MAIN = 0x80000028u,
@@ -36,8 +40,11 @@ enum {
     MACHO_LC_DYLD_INFO_ONLY = 0x80000022u,
     MACHO_LC_CODE_SIGNATURE = 0x1D,
     MACHO_HEADER_LEN = 32,
+    MACHO_HEADER_LEN_32 = 28,
     MACHO_SEGMENT_CMD_LEN = 72,
+    MACHO_SEGMENT_CMD_LEN_32 = 56,
     MACHO_SECTION_LEN = 80,
+    MACHO_SECTION_LEN_32 = 68,
     MACHO_S_ZEROFILL = 0x01,
     MACHO_S_ATTR_PURE_INSTRUCTIONS = 0x80000000u,
     MACHO_S_ATTR_SOME_INSTRUCTIONS = 0x00000400,
@@ -45,7 +52,8 @@ enum {
     MACHO_PROT_WRITE = 2,
     MACHO_PROT_EXEC = 4,
     MACHO_PLATFORM_MACOS = 1,
-    MACHO_MIN_OS_11_0 = (11u << 16)
+    MACHO_MIN_OS_11_0 = (11u << 16),
+    MACHO_MIN_OS_10_13 = (10u << 16) | (13u << 8)
 };
 
 typedef struct {
@@ -166,6 +174,67 @@ static void put_section(SBuf *b, const char *sect, const char *seg, uint64_t add
     sbuf_putn(b, (const char *)p, sizeof p);
 }
 
+static void put_segment32(SBuf *b, const char *name, uint32_t vmaddr,
+                          uint32_t vmsize, uint32_t fileoff, uint32_t filesize,
+                          uint32_t maxprot, uint32_t initprot, uint32_t nsects,
+                          uint32_t flags) {
+    uint8_t p[MACHO_SEGMENT_CMD_LEN_32];
+    memset(p, 0, sizeof p);
+    link_wr32(p + 0, MACHO_LC_SEGMENT);
+    link_wr32(p + 4, MACHO_SEGMENT_CMD_LEN_32 + nsects * MACHO_SECTION_LEN_32);
+    memcpy(p + 8, name, strlen(name) > 15 ? 15 : strlen(name));
+    link_wr32(p + 24, vmaddr);
+    link_wr32(p + 28, vmsize);
+    link_wr32(p + 32, fileoff);
+    link_wr32(p + 36, filesize);
+    link_wr32(p + 40, maxprot);
+    link_wr32(p + 44, initprot);
+    link_wr32(p + 48, nsects);
+    link_wr32(p + 52, flags);
+    sbuf_putn(b, (const char *)p, sizeof p);
+}
+
+static void put_section32(SBuf *b, const char *sect, const char *seg,
+                          uint32_t addr, uint32_t size, uint32_t offset,
+                          uint32_t align, uint32_t flags) {
+    uint8_t p[MACHO_SECTION_LEN_32];
+    memset(p, 0, sizeof p);
+    memcpy(p + 0, sect, strlen(sect) > 15 ? 15 : strlen(sect));
+    memcpy(p + 16, seg, strlen(seg) > 15 ? 15 : strlen(seg));
+    link_wr32(p + 32, addr);
+    link_wr32(p + 36, size);
+    link_wr32(p + 40, offset);
+    link_wr32(p + 44, log2_align(align));
+    link_wr32(p + 56, flags);
+    sbuf_putn(b, (const char *)p, sizeof p);
+}
+
+static void put_segment_any(SBuf *b, bool is32, const char *name,
+                            uint64_t vmaddr, uint64_t vmsize,
+                            uint64_t fileoff, uint64_t filesize,
+                            uint32_t maxprot, uint32_t initprot,
+                            uint32_t nsects, uint32_t flags) {
+    if (is32) {
+        put_segment32(b, name, (uint32_t)vmaddr, (uint32_t)vmsize,
+                      (uint32_t)fileoff, (uint32_t)filesize, maxprot,
+                      initprot, nsects, flags);
+    } else {
+        put_segment(b, name, vmaddr, vmsize, fileoff, filesize, maxprot,
+                    initprot, nsects, flags);
+    }
+}
+
+static void put_section_any(SBuf *b, bool is32, const char *sect,
+                            const char *seg, uint64_t addr, uint64_t size,
+                            uint32_t offset, uint32_t align, uint32_t flags) {
+    if (is32) {
+        put_section32(b, sect, seg, (uint32_t)addr, (uint32_t)size, offset,
+                      align, flags);
+    } else {
+        put_section(b, sect, seg, addr, size, offset, align, flags);
+    }
+}
+
 static void put_byte(SBuf *b, unsigned v) {
     sbuf_putc(b, (char)(v & 0xFFu));
 }
@@ -258,6 +327,9 @@ static bool compute_layout(LinkImage *img, MachLayout *L) {
     uint32_t data_nsects = (has_data ? 1u : 0u) + (has_bss ? 1u : 0u) +
                            (has_got ? 1u : 0u);
 
+    bool is32 = img->bits == 32;
+    uint32_t seglen = is32 ? MACHO_SEGMENT_CMD_LEN_32 : MACHO_SEGMENT_CMD_LEN;
+    uint32_t seclen = is32 ? MACHO_SECTION_LEN_32 : MACHO_SECTION_LEN;
     uint32_t ncmds = 3; /* PAGEZERO + TEXT + LINKEDIT */
     if (L->has_data) {
         ncmds++;
@@ -268,11 +340,11 @@ static bool compute_layout(LinkImage *img, MachLayout *L) {
         ncmds++;
     }
     ncmds++; /* LC_CODE_SIGNATURE */
-    uint32_t sizeofcmds = 144 + text_nsects * 80u; /* __PAGEZERO + __TEXT */
+    uint32_t sizeofcmds = seglen * 2 + text_nsects * seclen;
     if (L->has_data) {
-        sizeofcmds += 72 + data_nsects * 80u;
+        sizeofcmds += seglen + data_nsects * seclen;
     }
-    sizeofcmds += 72; /* __LINKEDIT */
+    sizeofcmds += seglen; /* __LINKEDIT */
     sizeofcmds += str_cmd_size(12, "/usr/lib/dyld");
     sizeofcmds += 24; /* LC_MAIN */
     sizeofcmds += 24; /* LC_BUILD_VERSION */
@@ -287,7 +359,8 @@ static bool compute_layout(LinkImage *img, MachLayout *L) {
     L->ncmds = ncmds;
     L->sizeofcmds = sizeofcmds;
 
-    uint32_t header = MACHO_HEADER_LEN + sizeofcmds;
+    uint32_t header =
+        (is32 ? MACHO_HEADER_LEN_32 : MACHO_HEADER_LEN) + sizeofcmds;
     uint32_t text_align = has_text ? img->secs[L->text].align : 16;
     if (text_align < 16) {
         text_align = 16;
@@ -338,8 +411,9 @@ static bool compute_layout(LinkImage *img, MachLayout *L) {
         vm += (uint32_t)img->secs[L->bss].size;
     }
     if (has_got) {
-        vm = link_align_up(vm, 8);
-        file = link_align_up(L->data_file_end, 8);
+        uint32_t got_align = is32 ? 4 : 8;
+        vm = link_align_up(vm, got_align);
+        file = link_align_up(L->data_file_end, got_align);
         img->secs[L->got].rva = vm;
         img->secs[L->got].file_off = file;
         vm += (uint32_t)img->secs[L->got].size;
@@ -423,23 +497,34 @@ bool link_macho_fixup(LinkImage *img) {
     }
     LinkOutSection *st = &img->secs[stubs];
     LinkOutSection *gt = &img->secs[got];
+    bool is32 = img->bits == 32;
+    size_t slot = is32 ? 4 : 8;
     for (size_t i = 0; i < img->n_imports; i++) {
         LinkImport *imp = &img->imports[i];
         if ((uint64_t)imp->thunk_off + 6 > st->size ||
-            (uint64_t)imp->iat_off + 8 > gt->size || !st->data) {
+            (uint64_t)imp->iat_off + slot > gt->size || !st->data) {
             diag_error_c("LK022", "tatum-link", 0,
                          "import slot is outside its section");
             return false;
         }
         int64_t target = (int64_t)img->image_base + gt->rva + imp->iat_off;
-        int64_t P = (int64_t)img->image_base + st->rva + imp->thunk_off + 6;
-        int64_t disp = target - P;
-        if (disp < INT32_MIN || disp > INT32_MAX) {
-            diag_error_c("LK022", "tatum-link", 0,
-                         "__stubs displacement overflows");
-            return false;
+        if (is32) {
+            if (target > 0xFFFFFFFFll) {
+                diag_error_c("LK022", "tatum-link", 0,
+                             "__got slot overflows 32 bits");
+                return false;
+            }
+            link_wr32(st->data + imp->thunk_off + 2, (uint32_t)target);
+        } else {
+            int64_t P = (int64_t)img->image_base + st->rva + imp->thunk_off + 6;
+            int64_t disp = target - P;
+            if (disp < INT32_MIN || disp > INT32_MAX) {
+                diag_error_c("LK022", "tatum-link", 0,
+                             "__stubs displacement overflows");
+                return false;
+            }
+            link_wr32(st->data + imp->thunk_off + 2, (uint32_t)(int32_t)disp);
         }
-        link_wr32(st->data + imp->thunk_off + 2, (uint32_t)(int32_t)disp);
     }
     return true;
 }
@@ -572,62 +657,81 @@ bool link_macho_build(const LinkImage *img, SBuf *out) {
     if (img->n_imports > 0) {
         flags |= MACHO_MH_DYLDLINK | MACHO_MH_TWOLEVEL;
     }
-    put_u32(out, (uint32_t)MACHO_MAGIC_64);
-    put_u32(out, MACHO_CPU_TYPE_X86_64);
-    put_u32(out, MACHO_CPU_SUBTYPE_X86_64_ALL);
-    put_u32(out, MACHO_FILETYPE_EXECUTE);
-    put_u32(out, L.ncmds);
-    put_u32(out, L.sizeofcmds);
-    put_u32(out, flags);
-    put_u32(out, 0);
+    bool is32 = img->bits == 32;
+    if (is32) {
+        put_u32(out, (uint32_t)MACHO_MAGIC_32);
+        put_u32(out, MACHO_CPU_TYPE_I386);
+        put_u32(out, MACHO_CPU_SUBTYPE_I386_ALL);
+        put_u32(out, MACHO_FILETYPE_EXECUTE);
+        put_u32(out, L.ncmds);
+        put_u32(out, L.sizeofcmds);
+        put_u32(out, flags);
+    } else {
+        put_u32(out, (uint32_t)MACHO_MAGIC_64);
+        put_u32(out, MACHO_CPU_TYPE_X86_64);
+        put_u32(out, MACHO_CPU_SUBTYPE_X86_64_ALL);
+        put_u32(out, MACHO_FILETYPE_EXECUTE);
+        put_u32(out, L.ncmds);
+        put_u32(out, L.sizeofcmds);
+        put_u32(out, flags);
+        put_u32(out, 0);
+    }
 
-    put_segment(out, "__PAGEZERO", 0, img->image_base, 0, 0, 0, 0, 0, 0);
-    put_segment(out, "__TEXT", img->image_base, L.text_vmsize, 0,
-                L.text_vmsize, MACHO_PROT_READ | MACHO_PROT_EXEC,
-                MACHO_PROT_READ | MACHO_PROT_EXEC, text_nsects, 0);
+    put_segment_any(out, is32, "__PAGEZERO", 0, img->image_base, 0, 0, 0, 0,
+                    0, 0);
+    put_segment_any(out, is32, "__TEXT", img->image_base, L.text_vmsize, 0,
+                    L.text_vmsize, MACHO_PROT_READ | MACHO_PROT_EXEC,
+                    MACHO_PROT_READ | MACHO_PROT_EXEC, text_nsects, 0);
     if (has_text) {
         const LinkOutSection *s = &img->secs[L.text];
-        put_section(out, "__text", "__TEXT", img->image_base + s->rva, s->size,
-                    s->file_off, s->align,
-                    (uint32_t)(MACHO_S_ATTR_PURE_INSTRUCTIONS |
-                               MACHO_S_ATTR_SOME_INSTRUCTIONS));
+        put_section_any(out, is32, "__text", "__TEXT",
+                        img->image_base + s->rva, s->size, s->file_off,
+                        s->align,
+                        (uint32_t)(MACHO_S_ATTR_PURE_INSTRUCTIONS |
+                                   MACHO_S_ATTR_SOME_INSTRUCTIONS));
     }
     if (has_ro) {
         const LinkOutSection *s = &img->secs[L.rodata];
-        put_section(out, "__const", "__TEXT", img->image_base + s->rva, s->size,
-                    s->file_off, s->align, 0);
+        put_section_any(out, is32, "__const", "__TEXT",
+                        img->image_base + s->rva, s->size, s->file_off,
+                        s->align, 0);
     }
     if (has_stubs) {
         const LinkOutSection *s = &img->secs[L.stubs];
-        put_section(out, "__stubs", "__TEXT", img->image_base + s->rva, s->size,
-                    s->file_off, s->align,
-                    (uint32_t)(MACHO_S_ATTR_PURE_INSTRUCTIONS |
-                               MACHO_S_ATTR_SOME_INSTRUCTIONS));
+        put_section_any(out, is32, "__stubs", "__TEXT",
+                        img->image_base + s->rva, s->size, s->file_off,
+                        s->align,
+                        (uint32_t)(MACHO_S_ATTR_PURE_INSTRUCTIONS |
+                                   MACHO_S_ATTR_SOME_INSTRUCTIONS));
     }
     if (L.has_data) {
-        put_segment(out, "__DATA", img->image_base + L.data_off,
-                    L.data_vmsize, L.data_off, L.data_filesize,
-                    MACHO_PROT_READ | MACHO_PROT_WRITE,
-                    MACHO_PROT_READ | MACHO_PROT_WRITE, data_nsects, 0);
+        put_segment_any(out, is32, "__DATA", img->image_base + L.data_off,
+                        L.data_vmsize, L.data_off, L.data_filesize,
+                        MACHO_PROT_READ | MACHO_PROT_WRITE,
+                        MACHO_PROT_READ | MACHO_PROT_WRITE, data_nsects, 0);
         if (has_data) {
             const LinkOutSection *s = &img->secs[L.data];
-            put_section(out, "__data", "__DATA", img->image_base + s->rva,
-                        s->size, s->file_off, s->align, 0);
+            put_section_any(out, is32, "__data", "__DATA",
+                            img->image_base + s->rva, s->size, s->file_off,
+                            s->align, 0);
         }
         if (has_bss) {
             const LinkOutSection *s = &img->secs[L.bss];
-            put_section(out, "__bss", "__DATA", img->image_base + s->rva,
-                        s->size, 0, s->align, MACHO_S_ZEROFILL);
+            put_section_any(out, is32, "__bss", "__DATA",
+                            img->image_base + s->rva, s->size, 0, s->align,
+                            MACHO_S_ZEROFILL);
         }
         if (has_got) {
             const LinkOutSection *s = &img->secs[L.got];
-            put_section(out, "__got", "__DATA", img->image_base + s->rva,
-                        s->size, s->file_off, s->align, 0);
+            put_section_any(out, is32, "__got", "__DATA",
+                            img->image_base + s->rva, s->size, s->file_off,
+                            s->align, 0);
         }
     }
-    put_segment(out, "__LINKEDIT", img->image_base + L.linkedit_off,
-                L.link_vmsize, L.linkedit_off, L.link_filesize,
-                MACHO_PROT_READ, MACHO_PROT_READ, 0, 0);
+    put_segment_any(out, is32, "__LINKEDIT",
+                    img->image_base + L.linkedit_off, L.link_vmsize,
+                    L.linkedit_off, L.link_filesize, MACHO_PROT_READ,
+                    MACHO_PROT_READ, 0, 0);
 
     put_dylinker(out);
     put_u32(out, (uint32_t)MACHO_LC_MAIN);
@@ -637,8 +741,8 @@ bool link_macho_build(const LinkImage *img, SBuf *out) {
     put_u32(out, MACHO_LC_BUILD_VERSION);
     put_u32(out, 24);
     put_u32(out, MACHO_PLATFORM_MACOS);
-    put_u32(out, MACHO_MIN_OS_11_0);
-    put_u32(out, MACHO_MIN_OS_11_0);
+    put_u32(out, is32 ? MACHO_MIN_OS_10_13 : MACHO_MIN_OS_11_0);
+    put_u32(out, is32 ? MACHO_MIN_OS_10_13 : MACHO_MIN_OS_11_0);
     put_u32(out, 0);
     for (size_t i = 0; i < img->n_needed; i++) {
         put_dylib(out, img->needed[i], str_cmd_size(24, img->needed[i]));

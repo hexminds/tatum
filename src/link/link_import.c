@@ -297,6 +297,7 @@ static bool import_layout(LinkImage *img) {
     if (img->n_imports == 0) {
         return true;
     }
+    size_t slot = img->bits == 32 ? 4 : 8;
     size_t ng = group_count(img);
     uint32_t cursor = (uint32_t)((ng + 1) * 20);
     img->import_dir_off = 0;
@@ -310,9 +311,9 @@ static bool import_layout(LinkImage *img) {
             }
             img->imports[i].desc_off = (uint32_t)(g * 20);
             img->imports[i].ilt_off = cursor;
-            cursor += 8;
+            cursor += (uint32_t)slot;
         }
-        cursor += 8; /* ILT 终止项 */
+        cursor += (uint32_t)slot; /* ILT 终止项 */
     }
     img->iat_off = cursor;
     for (size_t g = 0; g < ng; g++) {
@@ -322,9 +323,9 @@ static bool import_layout(LinkImage *img) {
                 continue;
             }
             img->imports[i].iat_off = cursor;
-            cursor += 8;
+            cursor += (uint32_t)slot;
         }
-        cursor += 8; /* IAT 终止项 */
+        cursor += (uint32_t)slot; /* IAT 终止项 */
     }
     img->iat_size = cursor - img->iat_off;
 
@@ -433,19 +434,43 @@ bool link_import_fixup(LinkImage *img) {
 
         /* ILT/IAT 槽存 hint/name 的 RVA（不是 VA）。 */
         uint64_t hint_rva = ids->rva + imp->hintname_off;
-        link_wr64(ids->data + imp->ilt_off, hint_rva);
-        link_wr64(ids->data + imp->iat_off, hint_rva);
+        if ((size_t)imp->ilt_off + (img->bits == 32 ? 4u : 8u) > ids->size ||
+            (size_t)imp->iat_off + (img->bits == 32 ? 4u : 8u) > ids->size) {
+            diag_error_c("LK008", "tatum-link", 0, "import slot is out of range");
+            return false;
+        }
+        if (img->bits == 32) {
+            link_wr32(ids->data + imp->ilt_off, (uint32_t)hint_rva);
+            link_wr32(ids->data + imp->iat_off, (uint32_t)hint_rva);
+        } else {
+            link_wr64(ids->data + imp->ilt_off, hint_rva);
+            link_wr64(ids->data + imp->iat_off, hint_rva);
+        }
 
         uint64_t iat_va = img->image_base + ids->rva + imp->iat_off;
-        uint64_t thunk_va = img->image_base + ts->rva + imp->thunk_off;
-        int64_t  disp = (int64_t)iat_va - (int64_t)(thunk_va + 6);
-        if (disp < INT32_MIN || disp > INT32_MAX ||
-            (size_t)imp->thunk_off + 6 > ts->size) {
+        if ((size_t)imp->thunk_off + 6 > ts->size) {
             diag_error_c("LK008", "tatum-link", 0,
                          "import thunk is out of range");
             return false;
         }
-        link_wr32(ts->data + imp->thunk_off + 2, (uint32_t)(int32_t)disp);
+        if (img->bits == 32) {
+            /* PE32：FF 25 后跟 IAT 的绝对 VA。 */
+            if (iat_va > 0xFFFFFFFFull) {
+                diag_error_c("LK008", "tatum-link", 0,
+                             "import address is out of range");
+                return false;
+            }
+            link_wr32(ts->data + imp->thunk_off + 2, (uint32_t)iat_va);
+        } else {
+            uint64_t thunk_va = img->image_base + ts->rva + imp->thunk_off;
+            int64_t  disp = (int64_t)iat_va - (int64_t)(thunk_va + 6);
+            if (disp < INT32_MIN || disp > INT32_MAX) {
+                diag_error_c("LK008", "tatum-link", 0,
+                             "import thunk is out of range");
+                return false;
+            }
+            link_wr32(ts->data + imp->thunk_off + 2, (uint32_t)(int32_t)disp);
+        }
     }
     size_t ng = group_count(img);
     for (size_t g = 0; g < ng; g++) {

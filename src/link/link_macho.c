@@ -116,12 +116,401 @@ static int64_t read_field(const uint8_t *p, size_t width) {
     }
 }
 
+/* ---------------- Mach-O 32 MH_OBJECT 读取（ADR-0222 D4） ---------------- */
+
+enum {
+    MACHO_MAGIC_32 = 0xFEEDFACEu,
+    MACHO_CPU_TYPE_I386 = 7,
+    MACHO_CPU_SUBTYPE_I386_ALL = 3,
+    MACHO_LC_SEGMENT = 0x1,
+    MACHO_HEADER_LEN_32 = 28,
+    MACHO_SEGMENT_CMD_LEN_32 = 56,
+    MACHO_SECTION_LEN_32 = 68,
+    MACHO_NLIST_LEN_32 = 12
+};
+
+static bool macho32_load_mem(const char *src, const uint8_t *data, size_t len,
+                             LinkImage *img) {
+    if (len < MACHO_HEADER_LEN_32) {
+        diag_error_c("LK018", src, 0, "file is too small to be a Mach-O object");
+        return false;
+    }
+    if (link_rd32(data + 4) != MACHO_CPU_TYPE_I386 ||
+        link_rd32(data + 8) != MACHO_CPU_SUBTYPE_I386_ALL ||
+        link_rd32(data + 12) != MACHO_FILETYPE_OBJECT) {
+        diag_error_c("LK018", src, 0,
+                     "unsupported Mach-O object (need i386 MH_OBJECT)");
+        return false;
+    }
+    uint32_t ncmds = link_rd32(data + 16);
+    uint32_t sizeofcmds = link_rd32(data + 20);
+    if (ncmds > 4096 || !in_range(MACHO_HEADER_LEN_32, sizeofcmds, len)) {
+        diag_error_c("LK018", src, 0, "load commands are out of range");
+        return false;
+    }
+
+    size_t total_sections = 0;
+    size_t off = MACHO_HEADER_LEN_32;
+    for (uint32_t c = 0; c < ncmds; c++) {
+        if (!in_range(off, 8, len)) {
+            diag_error_c("LK018", src, 0, "truncated load command");
+            return false;
+        }
+        uint32_t cmd = link_rd32(data + off);
+        uint32_t cmdsize = link_rd32(data + off + 4);
+        if (cmdsize < 8 || !in_range(off, cmdsize, len)) {
+            diag_error_c("LK018", src, 0, "invalid load command size");
+            return false;
+        }
+        if (cmd == MACHO_LC_SEGMENT) {
+            if (cmdsize < MACHO_SEGMENT_CMD_LEN_32) {
+                diag_error_c("LK018", src, 0, "short LC_SEGMENT");
+                return false;
+            }
+            uint32_t nsects = link_rd32(data + off + 48);
+            if ((uint64_t)nsects * MACHO_SECTION_LEN_32 >
+                (uint64_t)cmdsize - MACHO_SEGMENT_CMD_LEN_32) {
+                diag_error_c("LK018", src, 0, "section table is out of range");
+                return false;
+            }
+            total_sections += nsects;
+        }
+        off += cmdsize;
+    }
+    if (total_sections > 65535) {
+        diag_error_c("LK018", src, 0, "too many sections");
+        return false;
+    }
+    size_t nsec = total_sections;
+
+    MachSecMap *map =
+        (MachSecMap *)tatum_xmalloc((nsec ? nsec : 1) * sizeof *map);
+    memset(map, 0, (nsec ? nsec : 1) * sizeof *map);
+    for (size_t i = 0; i < nsec; i++) {
+        map[i].out = -1;
+    }
+
+    size_t sec_index = 0;
+    off = MACHO_HEADER_LEN_32;
+    bool have_symtab = false;
+    uint32_t symoff = 0, nsyms = 0, stroff = 0, strsize = 0;
+    for (uint32_t c = 0; c < ncmds; c++) {
+        uint32_t cmd = link_rd32(data + off);
+        uint32_t cmdsize = link_rd32(data + off + 4);
+        if (cmd == MACHO_LC_SYMTAB) {
+            if (cmdsize < 24) {
+                diag_error_c("LK018", src, 0, "short LC_SYMTAB");
+                free(map);
+                return false;
+            }
+            symoff = link_rd32(data + off + 8);
+            nsyms = link_rd32(data + off + 12);
+            stroff = link_rd32(data + off + 16);
+            strsize = link_rd32(data + off + 20);
+            have_symtab = true;
+        } else if (cmd == MACHO_LC_SEGMENT) {
+            uint32_t nsects = link_rd32(data + off + 48);
+            const uint8_t *sh = data + off + MACHO_SEGMENT_CMD_LEN_32;
+            for (uint32_t s = 0; s < nsects; s++, sec_index++) {
+                const uint8_t *p = sh + (size_t)s * MACHO_SECTION_LEN_32;
+                char sect[17], seg[17];
+                name_copy(sect, p + 0);
+                name_copy(seg, p + 16);
+                uint32_t addr = link_rd32(p + 32);
+                uint32_t size = link_rd32(p + 36);
+                uint32_t fileoff = link_rd32(p + 40);
+                uint32_t align_log2 = link_rd32(p + 44);
+                uint32_t flags = link_rd32(p + 56);
+                bool bss = (flags & 0xFF) == MACHO_S_ZEROFILL;
+                map[sec_index].addr = addr;
+                map[sec_index].size = size;
+                if (is_debug_section(seg, sect, flags)) {
+                    continue;
+                }
+                if (!bss && !in_range(fileoff, size, len)) {
+                    diag_error_c("LK018", src, 0,
+                                 "section '%s' is out of range", sect);
+                    free(map);
+                    return false;
+                }
+                uint32_t align = align_log2 < 31 ? (1u << align_log2) : 1u;
+                if (align == 0) {
+                    align = 1;
+                }
+                const char *canon = macho_canon(seg, sect, flags);
+                int out = link_section_find_or_add(img, canon, 0, align, bss);
+                if (out < 0) {
+                    free(map);
+                    return false;
+                }
+                uint64_t base = link_align_up((uint32_t)img->secs[out].size,
+                                              align);
+                if (!link_section_append(img, out,
+                                         bss ? NULL : data + fileoff, size,
+                                         align)) {
+                    diag_error_c("LK018", src, 0, "cannot merge section '%s'",
+                                 sect);
+                    free(map);
+                    return false;
+                }
+                map[sec_index].out = out;
+                map[sec_index].base = base;
+            }
+        }
+        off += cmdsize;
+    }
+
+    if (!have_symtab) {
+        diag_error_c("LK018", src, 0, "missing LC_SYMTAB");
+        free(map);
+        return false;
+    }
+    if (!in_range(symoff, (size_t)nsyms * MACHO_NLIST_LEN_32, len) ||
+        !in_range(stroff, strsize, len)) {
+        diag_error_c("LK018", src, 0, "symbol table is out of range");
+        free(map);
+        return false;
+    }
+
+    char **sym_names =
+        (char **)tatum_xmalloc((nsyms ? nsyms : 1) * sizeof *sym_names);
+    memset(sym_names, 0, (nsyms ? nsyms : 1) * sizeof *sym_names);
+    unsigned obj_index = img->n_inputs;
+    const uint8_t *strtab = data + stroff;
+
+    for (uint32_t i = 0; i < nsyms; i++) {
+        const uint8_t *se = data + symoff + (size_t)i * MACHO_NLIST_LEN_32;
+        uint32_t strx = link_rd32(se + 0);
+        unsigned ntype = se[4];
+        unsigned nsect = se[5];
+        uint16_t ndesc = link_rd16(se + 6);
+        uint32_t value = link_rd32(se + 8);
+        if (ntype & MACHO_N_STAB) {
+            continue;
+        }
+        const char *sname = macho_str(strtab, strx, strsize);
+        if (!sname) {
+            continue;
+        }
+        unsigned type = ntype & MACHO_N_TYPE;
+        bool ext = (ntype & MACHO_N_EXT) != 0;
+        bool weak_ref = (ndesc & MACHO_N_WEAK_REF) != 0;
+        bool weak_def = (ndesc & MACHO_N_WEAK_DEF) != 0;
+        char *key = NULL;
+        int idx = -1;
+        int bind = ext ? 1 : 0;
+
+        if (type == MACHO_N_UNDF) {
+            if (!sname[0]) {
+                continue;
+            }
+            if (value == 0) {
+                if (weak_ref) {
+                    bind = 2;
+                }
+                key = bind == 0 ? link_sym_local_name(obj_index, i)
+                                : str_dup(sname);
+                idx = link_sym_add(img, key, -1, 0, bind, false);
+            } else {
+                uint32_t align_log2 = (uint32_t)((ndesc >> 8) & 0xF);
+                uint32_t align = align_log2 < 31 ? (1u << align_log2) : 1u;
+                if (align == 0) {
+                    align = 1;
+                }
+                int bss = link_section_find_or_add(img, ".bss", 0, align, true);
+                uint64_t base = link_align_up((uint32_t)img->secs[bss].size,
+                                              align);
+                if (!link_section_append(img, bss, NULL, value, align)) {
+                    diag_error_c("LK018", src, 0,
+                                 "common symbol '%s' is too large", sname);
+                    goto fail;
+                }
+                key = ext ? str_dup(sname)
+                          : link_sym_local_name(obj_index, i);
+                idx = link_sym_add(img, key, bss, base, weak_def ? 2 : bind,
+                                   !weak_def);
+            }
+        } else if (type == MACHO_N_ABS) {
+            key = ext ? str_dup(sname) : link_sym_local_name(obj_index, i);
+            idx = link_sym_add(img, key, -2, value, weak_def ? 2 : bind,
+                               !weak_def);
+        } else if (type == MACHO_N_SECT) {
+            if (nsect == 0 || nsect - 1 >= nsec ||
+                map[nsect - 1].out < 0) {
+                continue;
+            }
+            if (value < map[nsect - 1].addr ||
+                value - map[nsect - 1].addr > map[nsect - 1].size) {
+                diag_error_c("LK018", src, 0,
+                             "symbol '%s' is outside its section", sname);
+                goto fail;
+            }
+            uint64_t at = map[nsect - 1].base +
+                          (value - map[nsect - 1].addr);
+            key = ext ? str_dup(sname) : link_sym_local_name(obj_index, i);
+            idx = link_sym_add(img, key, map[nsect - 1].out, at,
+                               weak_def ? 2 : bind, !weak_def);
+        } else {
+            continue;
+        }
+        if (idx < 0) {
+            free(key);
+            goto fail;
+        }
+        sym_names[i] = key;
+    }
+
+    sec_index = 0;
+    off = MACHO_HEADER_LEN_32;
+    for (uint32_t c = 0; c < ncmds; c++) {
+        uint32_t cmd = link_rd32(data + off);
+        uint32_t cmdsize = link_rd32(data + off + 4);
+        if (cmd == MACHO_LC_SEGMENT) {
+            uint32_t nsects = link_rd32(data + off + 48);
+            const uint8_t *sh = data + off + MACHO_SEGMENT_CMD_LEN_32;
+            for (uint32_t s = 0; s < nsects; s++, sec_index++) {
+                const uint8_t *p = sh + (size_t)s * MACHO_SECTION_LEN_32;
+                uint32_t reloff = link_rd32(p + 48);
+                uint32_t nreloc = link_rd32(p + 52);
+                if (nreloc == 0 || map[sec_index].out < 0) {
+                    continue;
+                }
+                if (!in_range(reloff, (size_t)nreloc * MACHO_RELOC_LEN,
+                              len)) {
+                    diag_error_c("LK021", src, 0,
+                                 "relocation table is out of range");
+                    goto fail;
+                }
+                LinkOutSection *out = &img->secs[map[sec_index].out];
+                for (uint32_t r = 0; r < nreloc; r++) {
+                    const uint8_t *re =
+                        data + reloff + (size_t)r * MACHO_RELOC_LEN;
+                    int32_t raddr = (int32_t)link_rd32(re + 0);
+                    uint32_t word = link_rd32(re + 4);
+                    uint32_t symnum = word & 0xFFFFFFu;
+                    bool pcrel = ((word >> 24) & 1u) != 0;
+                    unsigned length = (word >> 25) & 3u;
+                    bool ext = ((word >> 27) & 1u) != 0;
+                    unsigned rtype = (word >> 28) & 0xFu;
+                    size_t width = (size_t)1 << length;
+                    LinkRelocKind kind;
+                    if (rtype != 0) {
+                        diag_error_c("LK021", src, 0,
+                                     "unsupported Mach-O relocation type %u",
+                                     rtype);
+                        goto fail;
+                    }
+                    if (!pcrel && length == 2) {
+                        kind = LINK_R_ADDR32;
+                    } else if (!pcrel && length == 1) {
+                        kind = LINK_R_ABS16;
+                    } else if (!pcrel && length == 0) {
+                        kind = LINK_R_ABS8;
+                    } else if (pcrel && length == 2) {
+                        kind = LINK_R_PC32;
+                    } else {
+                        diag_error_c("LK021", src, 0,
+                                     "unsupported Mach-O relocation width");
+                        goto fail;
+                    }
+                    if (raddr < 0 ||
+                        (uint64_t)raddr + width > map[sec_index].size) {
+                        diag_error_c("LK021", src, 0,
+                                     "relocation offset is past section end");
+                        goto fail;
+                    }
+                    uint64_t at = map[sec_index].base + (uint64_t)raddr;
+                    if (out->bss || !out->data || at + width > out->size) {
+                        diag_error_c("LK021", src, 0,
+                                     "relocation field is not writable");
+                        goto fail;
+                    }
+                    int64_t addend = read_field(out->data + at, width);
+                    if (pcrel) {
+                        addend -= 4;
+                    }
+                    char *sym = NULL;
+                    int target_sec = -1;
+                    if (ext) {
+                        if (symnum >= nsyms || !sym_names[symnum]) {
+                            diag_error_c("LK021", src, 0,
+                                         "relocation references an invalid "
+                                         "symbol");
+                            goto fail;
+                        }
+                        sym = sym_names[symnum];
+                    } else {
+                        if (symnum == 0 || symnum - 1 >= nsec ||
+                            map[symnum - 1].out < 0) {
+                            diag_error_c("LK021", src, 0,
+                                         "relocation references an unmapped "
+                                         "section");
+                            goto fail;
+                        }
+                        target_sec = map[symnum - 1].out;
+                        addend += (int64_t)map[symnum - 1].base;
+                    }
+                    if (!link_reloc_add(img, map[sec_index].out, kind,
+                                        (uint32_t)at, addend, sym,
+                                        target_sec)) {
+                        diag_error_c("LK021", src, 0,
+                                     "cannot record relocation");
+                        goto fail;
+                    }
+                    if (sym) {
+                        int si = link_sym_find(img, sym);
+                        if (si >= 0) {
+                            img->syms[si].used = true;
+                        }
+                    }
+                }
+            }
+        }
+        off += cmdsize;
+    }
+
+    for (uint32_t i = 0; i < nsyms; i++) {
+        free(sym_names[i]);
+    }
+    free(sym_names);
+    free(map);
+    img->n_inputs++;
+    return true;
+
+fail:
+    for (uint32_t i = 0; i < nsyms; i++) {
+        free(sym_names[i]);
+    }
+    free(sym_names);
+    free(map);
+    return false;
+}
+
 bool link_macho_load_mem(const char *name, const uint8_t *data, size_t len,
                          LinkImage *img) {
     const char *src = name ? name : "tatum-link";
-    if (!data || len < MACHO_HEADER_LEN ||
-        link_rd32(data) != MACHO_MAGIC_64) {
-        diag_error_c("LK018", src, 0, "not a Mach-O 64 object");
+    if (!data || len < 4) {
+        diag_error_c("LK018", src, 0, "not a Mach-O object");
+        return false;
+    }
+    uint32_t magic = link_rd32(data);
+    if (magic == MACHO_MAGIC_32) {
+        if (img->bits == 0) {
+            img->bits = 32;
+        } else if (img->bits != 32) {
+            diag_error_c("LK023", src, 0, "cannot mix 64-bit and 32-bit objects");
+            return false;
+        }
+        return macho32_load_mem(src, data, len, img);
+    }
+    if (magic != MACHO_MAGIC_64 || len < MACHO_HEADER_LEN) {
+        diag_error_c("LK018", src, 0, "not a Mach-O object");
+        return false;
+    }
+    if (img->bits == 0) {
+        img->bits = 64;
+    } else if (img->bits != 64) {
+        diag_error_c("LK023", src, 0, "cannot mix 64-bit and 32-bit objects");
         return false;
     }
     if (link_rd32(data + 4) != MACHO_CPU_TYPE_X86_64 ||

@@ -70,18 +70,6 @@ static char *join3(const char *a, const char *b, const char *c) {
 
 typedef enum { FMT_COFF = 0, FMT_ELF, FMT_MACHO } InputFmt;
 
-static bool is_elf_file(const char *path) {
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        return false;
-    }
-    unsigned char m[4];
-    size_t got = fread(m, 1, 4, f);
-    fclose(f);
-    return got == 4 && m[0] == 0x7F && m[1] == 'E' && m[2] == 'L' &&
-           m[3] == 'F';
-}
-
 static InputFmt sniff_format(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) {
@@ -104,9 +92,56 @@ static InputFmt sniff_format(const char *path) {
     return FMT_COFF;
 }
 
-static char *resolve_elf_lib(const StrList *paths, const char *name) {
+static bool is_elf_class_file(const char *path, unsigned bits) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return false;
+    }
+    unsigned char m[5];
+    size_t got = fread(m, 1, 5, f);
+    fclose(f);
+    return got == 5 && m[0] == 0x7F && m[1] == 'E' && m[2] == 'L' &&
+           m[3] == 'F' && (unsigned)m[4] == (bits == 32 ? 1u : 2u);
+}
+
+static unsigned sniff_bits(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return 0;
+    }
+    unsigned char m[64];
+    size_t got = fread(m, 1, sizeof m, f);
+    fclose(f);
+    if (got >= 5 && m[0] == 0x7F && m[1] == 'E' && m[2] == 'L' &&
+        m[3] == 'F') {
+        return m[4] == 1 ? 32 : m[4] == 2 ? 64 : 0;
+    }
+    if (got >= 4) {
+        uint32_t magic = (uint32_t)m[0] | (uint32_t)m[1] << 8 |
+                         (uint32_t)m[2] << 16 | (uint32_t)m[3] << 24;
+        if (magic == 0xFEEDFACFu) {
+            return 64;
+        }
+        if (magic == 0xFEEDFACEu) {
+            return 32;
+        }
+    }
+    if (got >= 2) {
+        unsigned machine = m[0] | (unsigned)m[1] << 8;
+        if (machine == 0x8664) {
+            return 64;
+        }
+        if (machine == 0x014C) {
+            return 32;
+        }
+    }
+    return 0;
+}
+
+static char *resolve_elf_lib(const StrList *paths, const char *name,
+                             unsigned bits) {
     if (strchr(name, '/') || strchr(name, '\\')) {
-        return is_elf_file(name) ? str_dup(name) : NULL;
+        return is_elf_class_file(name, bits) ? str_dup(name) : NULL;
     }
     char *cand[6];
     int nc = 0;
@@ -123,24 +158,28 @@ static char *resolve_elf_lib(const StrList *paths, const char *name) {
         snprintf(b, n, "lib%s.so.1", name);
         cand[nc++] = b;
     }
-    static const char *const dirs[] = {
+    static const char *const dirs64[] = {
         "/lib64", "/usr/lib64", "/lib/x86_64-linux-gnu",
         "/usr/lib/x86_64-linux-gnu", "/lib", "/usr/lib"};
+    static const char *const dirs32[] = {
+        "/lib/i386-linux-gnu", "/usr/lib/i386-linux-gnu", "/lib32",
+        "/usr/lib32", "/lib", "/usr/lib"};
+    const char *const *dirs = bits == 32 ? dirs32 : dirs64;
     char *found = NULL;
     for (size_t d = 0; !found && d < paths->n; d++) {
         for (int c = 0; c < nc && !found; c++) {
             char *p = join3(paths->items[d], "/", cand[c]);
-            if (is_elf_file(p)) {
+            if (is_elf_class_file(p, bits)) {
                 found = p;
             } else {
                 free(p);
             }
         }
     }
-    for (size_t d = 0; !found && d < sizeof dirs / sizeof dirs[0]; d++) {
+    for (size_t d = 0; !found && d < 6; d++) {
         for (int c = 0; c < nc && !found; c++) {
             char *p = join3(dirs[d], "/", cand[c]);
-            if (is_elf_file(p)) {
+            if (is_elf_class_file(p, bits)) {
                 found = p;
             } else {
                 free(p);
@@ -149,7 +188,7 @@ static char *resolve_elf_lib(const StrList *paths, const char *name) {
     }
     if (!found) {
         for (int c = 0; c < nc && !found; c++) {
-            if (is_elf_file(cand[c])) {
+            if (is_elf_class_file(cand[c], bits)) {
                 found = str_dup(cand[c]);
             }
         }
@@ -269,10 +308,12 @@ static void usage(void) {
            "  -l <name>                 import DLL / shared library (repeatable)\n"
            "  -L <dir>                  library search directory (repeatable)\n"
            "  --subsystem <name>        console (default) or windows (PE only)\n"
-           "  --image-base <address>    default 0x140000000 (PE) / 0x400000 (ELF)\n"
-           "                            / 0x100000000 (Mach-O)\n"
+           "  --image-base <address>    64-bit defaults: 0x140000000 (PE) / 0x400000 (ELF)\n"
+           "                            / 0x100000000 (Mach-O); 32-bit: 0x400000 /\n"
+           "                            0x08048000 / 0x1000\n"
            "  --dynamic-linker <path>   ELF interpreter\n"
-           "                            default /lib64/ld-linux-x86-64.so.2\n"
+           "                            default /lib64/ld-linux-x86-64.so.2 (64-bit)\n"
+           "                            /lib/ld-linux.so.2 (32-bit)\n"
            "  -h, --help                show this help\n"
            "  --version                 show version\n");
 }
@@ -400,8 +441,10 @@ int main(int argc, char **argv) {
     int rc = usage_error ? 2 : 0;
     bool mixed = false;
     InputFmt fmt = FMT_COFF;
+    unsigned bits = 0;
     if (!usage_error) {
         fmt = sniff_format(inputs.items[0]);
+        bits = sniff_bits(inputs.items[0]);
         for (size_t i = 1; i < inputs.n; i++) {
             if (sniff_format(inputs.items[i]) != fmt) {
                 diag_error_c("LK013", "tatum-link", 0,
@@ -429,11 +472,25 @@ int main(int argc, char **argv) {
             usage_error = true;
             rc = 2;
         }
-        if (!mixed && !usage_error && fmt == FMT_ELF && !image_base_given) {
-            image_base = 0x400000;
+        if (!mixed && !usage_error && !image_base_given) {
+            if (fmt == FMT_COFF) {
+                image_base = bits == 32 ? 0x400000 : 0x140000000ull;
+            } else if (fmt == FMT_ELF) {
+                image_base = bits == 32 ? 0x08048000 : 0x400000;
+            } else {
+                image_base = bits == 32 ? 0x1000 : 0x100000000ull;
+            }
         }
-        if (!mixed && !usage_error && fmt == FMT_MACHO && !image_base_given) {
-            image_base = 0x100000000ull;
+        if (!mixed && !usage_error && fmt == FMT_ELF && bits == 32 &&
+            !dynamic_linker_given) {
+            dynamic_linker = "/lib/ld-linux.so.2";
+        }
+        if (!mixed && !usage_error && fmt == FMT_COFF && bits == 32 &&
+            image_base > 0xFFFFFFFFull) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "PE32 image base must fit in 32 bits");
+            usage_error = true;
+            rc = 2;
         }
         if (!mixed && !usage_error && fmt == FMT_ELF &&
             (image_base & 0xFFF) != 0) {
@@ -464,7 +521,8 @@ int main(int argc, char **argv) {
                 elibs = (LinkElfLib *)tatum_xmalloc(libs.n * sizeof *elibs);
                 memset(elibs, 0, libs.n * sizeof *elibs);
                 for (size_t i = 0; ok && i < libs.n; i++) {
-                    char *path = resolve_elf_lib(&paths, libs.items[i]);
+                    char *path =
+                        resolve_elf_lib(&paths, libs.items[i], img.bits);
                     if (!path) {
                         diag_error_c("LK014", libs.items[i], 0,
                                      "cannot find shared object");

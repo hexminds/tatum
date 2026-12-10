@@ -88,6 +88,8 @@ typedef struct {
     size_t        n_syms, cap_syms;
     LinkImport     *imports;
     size_t        n_imports, cap_imports;
+    /* 目标位宽：0 未定、32、64（ADR-0222 D1）。首个输入定宽。 */
+    unsigned      bits;
     uint64_t      image_base;
     uint32_t      entry_rva;
     uint32_t      size_of_image;

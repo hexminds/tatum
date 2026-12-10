@@ -44,9 +44,10 @@ static void capture_sink(void *user, int level, const char *code,
 }
 
 /* 一个 .text 节、5 字节 call rel32、1 条 REL32 重定位到未定义符号 "Exit"。 */
-static size_t build_obj(uint8_t *buf, size_t cap) {
+static size_t build_obj(uint8_t *buf, size_t cap, uint16_t machine,
+                        uint16_t rtype) {
     memset(buf, 0, cap);
-    put16(buf + 0, 0x8664);  /* Machine */
+    put16(buf + 0, machine);  /* Machine */
     put16(buf + 2, 1);       /* NumberOfSections */
     put32(buf + 8, 76);      /* PointerToSymbolTable */
     put32(buf + 12, 1);      /* NumberOfSymbols */
@@ -65,7 +66,7 @@ static size_t build_obj(uint8_t *buf, size_t cap) {
 
     put32(buf + 65, 1); /* VirtualAddress */
     put32(buf + 69, 0); /* SymbolTableIndex */
-    put16(buf + 73, 0x0004); /* IMAGE_REL_AMD64_REL32 */
+    put16(buf + 73, rtype);
 
     uint8_t *sym = buf + 76;
     put_name8(sym + 0, "Exit");
@@ -81,7 +82,7 @@ static size_t build_obj(uint8_t *buf, size_t cap) {
 
 static void test_read(void) {
     uint8_t  buf[256];
-    size_t   len = build_obj(buf, sizeof buf);
+    size_t   len = build_obj(buf, sizeof buf, 0x8664, 0x0004);
     LinkImage  img;
     Capture  cap = {0};
     Diag     d;
@@ -111,15 +112,41 @@ static void test_read(void) {
     }
     CHECK_I64(cap.errors, 0);
 
-    /* 机器类型不匹配：干净失败。 */
-    put16(buf + 0, 0x014C);
-    LinkImage img2;
-    link_image_init(&img2, 0x140000000);
-    CHECK(!link_coff_load_mem("t.obj", buf, len, &img2));
+    /* i386 目标文件：接受并登记 32 位与 I386 REL32。 */
+    uint8_t i386[256];
+    size_t  i386len = build_obj(i386, sizeof i386, 0x014C, 0x0014);
+    LinkImage img32;
+    link_image_init(&img32, 0x400000);
+    CHECK(link_coff_load_mem("t32.obj", i386, i386len, &img32));
+    CHECK_I64(img32.bits, 32);
+    CHECK_I64(img32.n_secs, 1);
+    if (img32.n_secs == 1) {
+        CHECK_I64(img32.secs[0].n_relocs, 1);
+        if (img32.secs[0].n_relocs == 1) {
+            CHECK_I64(img32.secs[0].relocs[0].kind, LINK_R_REL32);
+        }
+    }
+    CHECK_I64(cap.errors, 0);
+    link_image_free(&img32);
+
+    /* 32/64 位混链：LK023。 */
+    LinkImage imgmix;
+    link_image_init(&imgmix, 0x140000000);
+    CHECK(link_coff_load_mem("t.obj", buf, len, &imgmix));
+    CHECK(!link_coff_load_mem("t32.obj", i386, i386len, &imgmix));
     CHECK_I64(cap.errors, 1);
+    CHECK_STR(cap.last_code, "LK023");
+    link_image_free(&imgmix);
+
+    /* 未知机器：LK003。 */
+    build_obj(buf, sizeof buf, 0x1234, 0x0004);
+    LinkImage img3;
+    link_image_init(&img3, 0x140000000);
+    CHECK(!link_coff_load_mem("t.obj", buf, len, &img3));
+    CHECK_I64(cap.errors, 2);
     CHECK_STR(cap.last_code, "LK003");
 
-    link_image_free(&img2);
+    link_image_free(&img3);
     link_image_free(&img);
     diag_unbind(prev);
 }

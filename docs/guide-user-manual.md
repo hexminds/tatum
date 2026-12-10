@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.36
+version: 0.37
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -1827,28 +1827,46 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 
 ## 11.4 链接可执行文件（tatum-link）
 
-`tatum-link` 按输入目标文件的魔数分派：COFF AMD64 → Windows x64 PE32+
-（ADR-0219），ELF64 ET_REL → Linux x86-64 ET_EXEC（ADR-0220），
-Mach-O 64 MH_OBJECT → macOS x86-64 MH_EXECUTE（ADR-0221）。三者都
-输出固定基址、无 CRT 的程序；同一链接内不得混用三种格式（`LK013`）。
+`tatum-link` 按输入目标文件的魔数与位宽分派：COFF AMD64/I386 →
+Windows PE32+/PE32（ADR-0219 / ADR-0222），ELF64/ELF32 ET_REL →
+Linux x86-64/x86 ET_EXEC（ADR-0220 / ADR-0222），Mach-O 64/32
+MH_OBJECT → macOS MH_EXECUTE（ADR-0221 / ADR-0222）。所有形态都输出
+固定基址、无 CRT 的程序；同一链接内不得混用三种格式（`LK013`），
+也不得混用 32 位与 64 位（`LK023`）。
 
 ```sh
 # PE32+：未定义符号从 -l 指定 DLL 的导出表解析，生成 IAT 与 FF 25 桩
 tatum -f win64 -o app.obj app.asm
 tatum-link -o app.exe -e start -l kernel32 app.obj
 
+# PE32：同一套流程，IAT 槽 4 字节、桩为 FF 25 绝对地址
+tatum -f win32 -o app32.obj app32.asm
+tatum-link -o app32.exe -e start -l kernel32 app32.obj
+
 # ELF64 静态：不给 -l，产物无解释器、无 .dynamic
 tatum -f elf64 -o app.o app.asm
 tatum-link -o app -e _start app.o
+
+# ELF32 静态：默认基址 0x08048000，无解释器
+tatum -f elf32 -o app32.o app32.asm
+tatum-link -o app32 -e _start app32.o
 
 # ELF64 动态：从 glibc 的 .dynsym 解析函数导入，生成 .plt/.got.plt/.rela.plt
 tatum-link -o app -e _start -l c app.o
 ./app
 
+# ELF32 动态：.rel.plt + DT_PLTREL=DT_REL，默认解释器 /lib/ld-linux.so.2
+tatum-link -o app32 -e _start -l c app32.o
+./app32
+
 # Mach-O 64 静态：直接 syscall 退出，产物带 ad-hoc 签名
 tatum -f macho64 -o app.o app.asm
 tatum-link -o app -e _start app.o
 ./app
+
+# Mach-O 32 静态：结构同上，现代 macOS 不运行 i386，仅用于结构验证
+tatum -f macho32 -o app32.o app32.asm
+tatum-link -o app32 -e _start app32.o
 
 # Mach-O 64 动态：从 /usr/lib/libSystem.B.dylib 解析函数导入
 tatum-link -o app -e _start -l system app.o
@@ -1862,12 +1880,14 @@ tatum-link -o app -e _start -l system app.o
 | `-l <name>` | PE：导入 DLL；ELF：共享库名；Mach-O：dylib 名。可重复 |
 | `-L <dir>` | 库搜索目录，可重复 |
 | `--subsystem console\|windows` | PE 子系统，默认 console；ELF/Mach-O 下报 `LK009` |
-| `--image-base <addr>` | 镜像基址，默认 PE `0x140000000`、ELF `0x400000`、Mach-O `0x100000000` |
-| `--dynamic-linker <path>` | ELF 解释器，默认 `/lib64/ld-linux-x86-64.so.2`；Mach-O 下报 `LK009` |
+| `--image-base <addr>` | 镜像基址；64 位默认 PE `0x140000000`、ELF `0x400000`、Mach-O `0x100000000`；32 位默认 PE `0x400000`、ELF `0x08048000`、Mach-O `0x1000` |
+| `--dynamic-linker <path>` | ELF 解释器，64 位默认 `/lib64/ld-linux-x86-64.so.2`，32 位默认 `/lib/ld-linux.so.2`；Mach-O 下报 `LK009` |
 
-ELF 共享库搜索顺序：`-L` 目录 → `/lib64` → `/usr/lib64` →
+ELF 共享库搜索顺序：`-L` 目录 → 64 位 `/lib64` → `/usr/lib64` →
 `/lib/x86_64-linux-gnu` → `/usr/lib/x86_64-linux-gnu` → `/lib` →
-`/usr/lib`；候选名包括原名、`lib<name>.so`、`.so.6`、`.so.1`，非 ELF
+`/usr/lib`，或 32 位 `/lib/i386-linux-gnu` → `/usr/lib/i386-linux-gnu` →
+`/lib32` → `/usr/lib32` → `/lib` → `/usr/lib`；候选名包括原名、
+`lib<name>.so`、`.so.6`、`.so.1`，按目标 ELF class 过滤，非 ELF
 文件（如链接脚本）跳过。动态链接采用立即绑定，只导入函数，数据与 TLS
 符号报 `LK017`；GOT 系列重定位报 `LK016`。
 
@@ -1879,8 +1899,9 @@ Mach-O 动态库搜索：`-l system`（或 `System`/`libSystem`）解析到
 
 退出码：`0` 成功、`1` 链接错误、`2` 用法错误；诊断前缀 `LK`，输出到
 stderr。不支持 CRT、归档库、调试信息、ASLR、PIE、copy relocation、
-符号版本、惰性绑定与 32/16 位；Mach-O 的惰性绑定、`chained fixups`、
-arm64 与 32/16 位见 ADR-0219 D5 的后续阶段。
+符号版本、惰性绑定与 16 位；Mach-O 的惰性绑定、`chained fixups` 与
+arm64 见 ADR-0219 D5 的后续阶段。32 位 Mach-O 只做结构验证，现代
+macOS 不提供 i386 运行时。
 
 ---
 

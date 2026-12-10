@@ -181,6 +181,139 @@ static size_t build_erel(uint8_t *buf, const uint8_t *code, size_t code_len,
     return shoff + nsh * 64;
 }
 
+/* 生成一个只含 .text 的 i386 ELF32 ET_REL（SHT_REL，隐式加数）。 */
+static size_t build_erel32(uint8_t *buf, const uint8_t *code, size_t code_len,
+                           const ESym *syms, size_t nsyms, const ERel *rels,
+                           size_t nrels) {
+    memset(buf, 0, 4096);
+    bool has_rel = nrels > 0;
+    size_t shstr_idx = has_rel ? 5 : 4;
+    size_t nsh = shstr_idx + 1;
+
+    size_t code_off = 52;
+    size_t off = code_off + code_len;
+    size_t rel_off = 0;
+    if (has_rel) {
+        rel_off = (off + 3) & ~(size_t)3;
+        off = rel_off + nrels * 8;
+    }
+    size_t sym_off = (off + 3) & ~(size_t)3;
+    size_t nsym_all = nsyms + 1;
+    off = sym_off + nsym_all * 16;
+    size_t str_off = off;
+
+    uint32_t *name_off = (uint32_t *)tatum_xmalloc(nsym_all * sizeof *name_off);
+    uint32_t  cur = 1;
+    name_off[0] = 0;
+    for (size_t i = 0; i < nsyms; i++) {
+        name_off[i + 1] = cur;
+        cur += (uint32_t)strlen(syms[i].name) + 1;
+    }
+    size_t str_len = cur;
+    off += str_len;
+    size_t shstr_off = off;
+
+    uint32_t text_name = 1;
+    uint32_t symtab_name = text_name + 6;
+    uint32_t strtab_name = symtab_name + 8;
+    uint32_t rel_name = strtab_name + 8;
+    uint32_t shstr_name = rel_name + (has_rel ? 10 : 0);
+    size_t shstr_len = shstr_name + 10;
+    off += shstr_len;
+    size_t shoff = (off + 3) & ~(size_t)3;
+
+    buf[0] = 0x7F;
+    buf[1] = 'E';
+    buf[2] = 'L';
+    buf[3] = 'F';
+    buf[4] = 1;
+    buf[5] = 1;
+    buf[6] = 1;
+    put16(buf + 16, 1);  /* ET_REL */
+    put16(buf + 18, 3);  /* EM_386 */
+    put32(buf + 20, 1);
+    put32(buf + 32, (uint32_t)shoff);
+    put16(buf + 40, 52);
+    put16(buf + 46, 40);
+    put16(buf + 48, (uint16_t)nsh);
+    put16(buf + 50, (uint16_t)shstr_idx);
+
+    memcpy(buf + code_off, code, code_len);
+    for (size_t i = 0; i < nrels; i++) {
+        uint8_t *p = buf + rel_off + i * 8;
+        put32(p, rels[i].off);
+        put32(p + 4, (rels[i].sym << 8) | rels[i].type);
+    }
+    for (size_t i = 0; i < nsyms; i++) {
+        uint8_t *p = buf + sym_off + (i + 1) * 16;
+        put32(p, name_off[i + 1]);
+        put32(p + 4, (uint32_t)syms[i].value);
+        put32(p + 8, 0);
+        p[12] = (uint8_t)((syms[i].bind << 4) | syms[i].type);
+        p[13] = 0;
+        put16(p + 14, syms[i].shndx);
+    }
+    for (size_t i = 0; i < nsyms; i++) {
+        strcpy((char *)buf + str_off + name_off[i + 1], syms[i].name);
+    }
+    char *ss = (char *)buf + shstr_off;
+    ss[0] = '\0';
+    strcpy(ss + text_name, ".text");
+    strcpy(ss + symtab_name, ".symtab");
+    strcpy(ss + strtab_name, ".strtab");
+    if (has_rel) {
+        strcpy(ss + rel_name, ".rel.text");
+    }
+    strcpy(ss + shstr_name, ".shstrtab");
+
+    uint8_t *sh = buf + shoff;
+    uint32_t first_global = (uint32_t)nsym_all;
+    for (size_t i = 0; i < nsyms; i++) {
+        if (syms[i].bind != 0) {
+            first_global = (uint32_t)(i + 1);
+            break;
+        }
+    }
+    put32(sh + 40 + 0, text_name);
+    put32(sh + 40 + 4, 1);
+    put32(sh + 40 + 8, 0x6);
+    put32(sh + 40 + 16, (uint32_t)code_off);
+    put32(sh + 40 + 20, (uint32_t)code_len);
+    put32(sh + 40 + 32, 16);
+    put32(sh + 80 + 0, symtab_name);
+    put32(sh + 80 + 4, 2);
+    put32(sh + 80 + 16, (uint32_t)sym_off);
+    put32(sh + 80 + 20, (uint32_t)nsym_all * 16);
+    put32(sh + 80 + 24, 3);
+    put32(sh + 80 + 28, first_global);
+    put32(sh + 80 + 32, 4);
+    put32(sh + 80 + 36, 16);
+    put32(sh + 120 + 0, strtab_name);
+    put32(sh + 120 + 4, 3);
+    put32(sh + 120 + 16, (uint32_t)str_off);
+    put32(sh + 120 + 20, (uint32_t)str_len);
+    put32(sh + 120 + 32, 1);
+    if (has_rel) {
+        put32(sh + 160 + 0, rel_name);
+        put32(sh + 160 + 4, 9); /* SHT_REL */
+        put32(sh + 160 + 16, (uint32_t)rel_off);
+        put32(sh + 160 + 20, (uint32_t)nrels * 8);
+        put32(sh + 160 + 24, 2);
+        put32(sh + 160 + 28, 1);
+        put32(sh + 160 + 32, 4);
+        put32(sh + 160 + 36, 8);
+    }
+    size_t base = (has_rel ? 200 : 160);
+    put32(sh + base + 0, shstr_name);
+    put32(sh + base + 4, 3);
+    put32(sh + base + 16, (uint32_t)shstr_off);
+    put32(sh + base + 20, (uint32_t)shstr_len);
+    put32(sh + base + 32, 1);
+
+    free(name_off);
+    return shoff + nsh * 40;
+}
+
 typedef struct {
     int  errors;
     char last_code[8];
@@ -360,11 +493,80 @@ static void test_errors(void) {
     diag_unbind(prev);
 }
 
+static void test_elf32(void) {
+    uint8_t obj[4096];
+    const uint8_t code[] = {0xB8, 0, 0, 0, 0,   /* mov eax, absval */
+                            0xE8, 0, 0, 0, 0,   /* call ext */
+                            0xC3};
+    const ESym syms[] = {{"_start", 1, 0, 1, 2},
+                         {"absval", 0xFFF1, 0x1234, 1, 1},
+                         {"ext", 1, 10, 1, 2}};
+    const ERel rels[] = {{1, 2, 1 /* R_386_32 */, 0},
+                         {6, 3, 2 /* R_386_PC32 */, 0}};
+    size_t len = build_erel32(obj, code, sizeof code, syms, 3, rels, 2);
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x08048000);
+    CHECK(link_elf_load_mem("a32.o", obj, len, &img));
+    CHECK_I64(img.bits, 32);
+    CHECK_I64(img.n_inputs, 1);
+    int text = -1;
+    for (size_t i = 0; i < img.n_secs; i++) {
+        if (strcmp(img.secs[i].name, ".text") == 0) {
+            text = (int)i;
+        }
+    }
+    CHECK(text >= 0);
+    if (text >= 0) {
+        CHECK_I64(img.secs[text].n_relocs, 2);
+        CHECK_I64(img.secs[text].relocs[0].kind, LINK_R_ADDR32);
+        CHECK_I64(img.secs[text].relocs[1].kind, LINK_R_PC32);
+    }
+
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    CHECK(link_elf_relocs_apply(&img));
+    const uint8_t *p = img.secs[text].data;
+    CHECK_I64(link_rd32(p + 1), 0x1234);
+    CHECK_I64(link_rd32(p + 6), 4); /* ext(10) - P(6) */
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_elf_build(&img, &out));
+    const uint8_t *e = (const uint8_t *)out.data;
+    CHECK(e[4] == 1); /* ELFCLASS32 */
+    CHECK_I64(link_rd16(e + 16), 2);
+    CHECK_I64(link_rd16(e + 18), 3);
+    CHECK_I64(link_rd32(e + 24), 0x08048000 + img.entry_rva);
+    CHECK_I64(link_rd16(e + 40), 52);
+    CHECK_I64(link_rd16(e + 42), 32);
+    CHECK_I64(link_rd16(e + 46), 40);
+
+    /* 32/64 位混链：LK023。 */
+    uint8_t obj64[4096];
+    const ESym syms64[] = {{"_start", 1, 0, 1, 2}};
+    size_t len64 = build_erel(obj64, code, 1, syms64, 1, NULL, 0);
+    LinkImage mix;
+    link_image_init(&mix, 0x400000);
+    CHECK(link_elf_load_mem("a32.o", obj, len, &mix));
+    CHECK(!link_elf_load_mem("a64.o", obj64, len64, &mix));
+    CHECK_STR(cap.last_code, "LK023");
+    link_image_free(&mix);
+
+    sbuf_free(&out);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_merge_pc32();
     test_abs_relocs();
     test_local_names();
     test_errors();
+    test_elf32();
 }
 
 TEST_MAIN()

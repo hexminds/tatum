@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.47
+version: 0.48
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -202,7 +202,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release -j 16 --output-on-failure < /dev/null
 ```
 
-产物：`build/bin/<Debug|Release>/tatum`（Windows 为 `tatum.exe`）、`tatum-dbg`（Windows 为 `tatum-dbg.exe`）与 `tatum-link`（Windows 为 `tatum-link.exe`，ADR-0219 / ADR-0220 / ADR-0221；按输入格式输出 PE32+、Linux ELF64 ET_EXEC 或 macOS Mach-O 64 MH_EXECUTE，后两者在非 Windows 宿主写出后带执行位）。两者都是单文件、静态链接、只依赖 C 运行库；`tatum-dbg` 是交互式前端（ADR-0052），可以按目标单独构建：
+产物：`build/bin/<Debug|Release>/tatum`（Windows 为 `tatum.exe`）、`tatum-dbg`（Windows 为 `tatum-dbg.exe`）与 `tatum-link`（Windows 为 `tatum-link.exe`，ADR-0219 / ADR-0220 / ADR-0221 / ADR-0222；按输入格式与位宽输出 PE32+/PE32、Linux ELF64/ELF32 ET_EXEC 或 macOS Mach-O 64/32 MH_EXECUTE，Linux/macOS 产物在非 Windows 宿主写出后带执行位）。两者都是单文件、静态链接、只依赖 C 运行库；`tatum-dbg` 是交互式前端（ADR-0052），可以按目标单独构建：
 
 ```sh
 tools/build.sh -t tatum-dbg

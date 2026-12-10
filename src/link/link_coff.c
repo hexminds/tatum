@@ -8,6 +8,7 @@
 #include <string.h>
 
 #define COFF_MACHINE_AMD64 0x8664
+#define COFF_MACHINE_I386 0x014C
 
 enum {
     COFF_SEC_CODE      = 0x00000020,
@@ -23,7 +24,11 @@ enum {
     COFF_REL_ADDR32NB = 0x0003,
     COFF_REL_REL32   = 0x0004,
     COFF_REL_SECTION = 0x000A,
-    COFF_REL_SECREL  = 0x000B
+    COFF_REL_SECREL  = 0x000B,
+    /* i386 类型（ADR-0222 D2）。 */
+    COFF_REL_I386_DIR32   = 0x0006,
+    COFF_REL_I386_DIR32NB = 0x0007,
+    COFF_REL_I386_REL32   = 0x0014
 };
 
 typedef struct {
@@ -133,21 +138,28 @@ static uint32_t out_flags(const char *canon) {
     return 0xC0000040u;
 }
 
-static bool map_reloc(uint16_t type, LinkRelocKind *kind, size_t *width) {
+static bool map_reloc(uint16_t type, bool is64, LinkRelocKind *kind,
+                      size_t *width) {
     switch (type) {
     case COFF_REL_ADDR64:
+        if (!is64) {
+            return false;
+        }
         *kind = LINK_R_ADDR64;
         *width = 8;
         return true;
     case COFF_REL_ADDR32:
+    case COFF_REL_I386_DIR32:
         *kind = LINK_R_ADDR32;
         *width = 4;
         return true;
     case COFF_REL_ADDR32NB:
+    case COFF_REL_I386_DIR32NB:
         *kind = LINK_R_ADDR32NB;
         *width = 4;
         return true;
     case COFF_REL_REL32:
+    case COFF_REL_I386_REL32:
         *kind = LINK_R_REL32;
         *width = 4;
         return true;
@@ -177,10 +189,25 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len,
     uint32_t nsyms = link_rd32(data + 12);
     uint16_t optsz = link_rd16(data + 16);
 
-    if (machine != COFF_MACHINE_AMD64) {
+    bool is64;
+    if (machine == COFF_MACHINE_AMD64) {
+        is64 = true;
+    } else if (machine == COFF_MACHINE_I386) {
+        is64 = false;
+    } else {
         diag_error_c("LK003", src, 0,
-                     "unsupported COFF machine 0x%04x (need AMD64 0x8664)",
+                     "unsupported COFF machine 0x%04x "
+                     "(need AMD64 0x8664 or I386 0x014C)",
                      (unsigned)machine);
+        return false;
+    }
+    unsigned bits = is64 ? 64u : 32u;
+    if (img->bits == 0) {
+        img->bits = bits;
+    } else if (img->bits != bits) {
+        diag_error_c("LK023", src, 0,
+                     "cannot mix %u-bit and %u-bit object files", img->bits,
+                     bits);
         return false;
     }
     size_t shoff = 20 + (size_t)optsz;
@@ -401,7 +428,7 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len,
             uint16_t type = link_rd16(rp + 8);
             LinkRelocKind kind;
             size_t width = 0;
-            if (!map_reloc(type, &kind, &width)) {
+            if (!map_reloc(type, is64, &kind, &width)) {
                 diag_error_c("LK008", src, 0,
                              "unsupported COFF relocation type 0x%04x", type);
                 ok = false;

@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.149
+version: 1.150
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -270,6 +270,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0219](0219-linker-introduction.md) | 引入 `tatum-link` 链接器（TC-308 首批 PE64，**2026-12-10 用户要求**，L3）：独立可执行文件、C11 标准库；输入 COFF/ELF/Mach-O 目标文件，输出 PE32+/ELF64/Mach-O 64 可执行文件，支持系统库与动态链接；分阶段 PE64 → ELF64 → Mach-O 64 → 32 位 → 16 位（16 位需先新增目标格式）；修改宪章 §3「不做链接器」非目标；新增 `LK` 诊断前缀 | Accepted | `CMakeLists.txt` / `src/link/` / `src/diag_codes.def` / `docs/` / `tests/` |
 | [ADR-0220](0220-elf64-linking.md) | ELF64 可执行文件链接（TC-309，**2026-12-10 用户批准开工**，L2）：ET_REL → 固定基址 `ET_EXEC`；静态合并与 `64/PC32/PLT32/32/32S/16/8` 重定位；glibc 动态链接生成 `.interp`/`.dynsym`/`.dynstr`/`.rela.plt`/`.plt`/`.got.plt`/`.dynamic` 与 `PT_INTERP`/`PT_DYNAMIC`；立即绑定（`DT_BIND_NOW`）；只支持函数导入；新增 `--dynamic-linker` 与 `LK012`–`LK017`；不做 PIE、copy relocation、归档库、调试信息 | Accepted | `src/link/` / `src/diag_codes.def` / `docs/` / `tests/` |
 | [ADR-0221](0221-macho64-linking.md) | Mach-O 64 可执行文件链接（TC-310，**2026-12-10 待确认**，L2）：`MH_OBJECT` → 固定基址 `MH_EXECUTE`；静态与 libSystem 动态；`__stubs`/`__got` 与 `LC_DYLD_INFO_ONLY` 立即绑定；`LC_LOAD_DYLINKER`/`LC_MAIN`/`LC_BUILD_VERSION`；ad-hoc `LC_CODE_SIGNATURE`（SHA-256 CodeDirectory）；新增 `LK018`–`LK022`；不做 PIE、arm64、数据符号导入、惰性绑定、归档库 | Proposed | `src/link/` / `src/diag_codes.def` / `docs/` / `tests/` |
+| [ADR-0222](0222-32bit-linking.md) | `tatum-link` 32 位三格式链接（TC-311，**2026-12-10 用户指示按原计划开工**，L2）：PE32（COFF i386，4 字节 ILT/IAT 与 `FF 25` 绝对桩）、ELF32（`SHT_REL` 隐式加数、`R_386_32/PC32/PLT32/16/8`、`.rel.plt` 与 `DT_PLTREL=DT_REL`）、Mach-O 32（`MH_MAGIC`/`LC_SEGMENT`/12 字节 `nlist`，只做结构验证）；`LinkImage.bits` 定宽，32/64 混链报 `LK023`；默认基址 `0x400000`/`0x08048000`/`0x1000`；不做 32 位 PIE、GOT 数据导入与归档库 | Accepted | `src/link/` / `src/diag_codes.def` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

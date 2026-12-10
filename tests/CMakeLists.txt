@@ -124,6 +124,32 @@ if(Python3_Interpreter_FOUND)
                 --link $<TARGET_FILE:tatum-link>)
     set_tests_properties(macho64_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
+    # tatum-link 32 位三格式端到端（TC-311 / ADR-0222）。
+    # PE32：Windows 上汇编 → 链接 → 运行；非 Windows 结构检查后 77 跳过。
+    add_test(NAME link_pe32_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/pe32_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(link_pe32_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+    # ELF32：所有宿主结构检查；Linux 追加静态运行，动态仅在 i386 glibc
+    # 与解释器存在时运行；非 Linux 以 77 跳过。
+    add_test(NAME elf32_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/elf32_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(elf32_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+    # Mach-O 32：现代 macOS 无 i386 运行时，所有宿主只做结构 Golden。
+    add_test(NAME macho32_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/macho32_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(macho32_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
     # 8086 形式级对拍：tatum 与 NASM 3.02 在 bits 16 + cpu 8086 下逐用例
     # 比字节，按脚本内的期望标签判定（same/bytes/len/tatum_err/...）。
     # 「已知缺口」就是脚本里 EXPECT 表的那些项；缺口修掉后要同步改标签，

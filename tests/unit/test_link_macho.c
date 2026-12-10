@@ -400,10 +400,225 @@ static void test_errors(void) {
     }
 }
 
+/* 32 位对象：__text 一次 call _puts（pcrel 32），__data 一个 dd 本地
+ * 指针（绝对 32）。 */
+static size_t build_object32(uint8_t *buf, size_t cap) {
+    enum { HDR = 28, SEG = 56, SEC = 68, SYMCMD = 220, SYM = 244,
+           NSYM = 2, STR = 268, TEXT = 300, DATA = 320, REL_T = 340,
+           REL_D = 348, LEN = 356 };
+    memset(buf, 0, cap);
+    put32(buf + 0, 0xFEEDFACEu);
+    put32(buf + 4, 7);
+    put32(buf + 8, 3);
+    put32(buf + 12, 1); /* MH_OBJECT */
+    put32(buf + 16, 2);
+    put32(buf + 20, (SEG + 2 * SEC) + 24);
+
+    uint8_t *seg = buf + HDR;
+    put32(seg + 0, 0x1);
+    put32(seg + 4, SEG + 2 * SEC);
+    put32(seg + 24, 0);
+    put32(seg + 28, 24);
+    put32(seg + 32, TEXT);
+    put32(seg + 36, 24);
+    put32(seg + 40, 7);
+    put32(seg + 44, 7);
+    put32(seg + 48, 2);
+
+    uint8_t *s0 = seg + SEG;
+    memcpy(s0 + 0, "__text", 6);
+    memcpy(s0 + 16, "__TEXT", 6);
+    put32(s0 + 32, 0);
+    put32(s0 + 36, 6);
+    put32(s0 + 40, TEXT);
+    put32(s0 + 44, 2);
+    put32(s0 + 48, REL_T);
+    put32(s0 + 52, 1);
+    put32(s0 + 56, 0x80000400u);
+
+    uint8_t *s1 = s0 + SEC;
+    memcpy(s1 + 0, "__data", 6);
+    memcpy(s1 + 16, "__DATA", 6);
+    put32(s1 + 32, 16);
+    put32(s1 + 36, 4);
+    put32(s1 + 40, DATA);
+    put32(s1 + 44, 2);
+    put32(s1 + 48, REL_D);
+    put32(s1 + 52, 1);
+    put32(s1 + 56, 0);
+
+    uint8_t *symcmd = buf + SYMCMD;
+    put32(symcmd + 0, 2);
+    put32(symcmd + 4, 24);
+    put32(symcmd + 8, SYM);
+    put32(symcmd + 12, NSYM);
+    put32(symcmd + 16, STR);
+    put32(symcmd + 20, 14);
+
+    uint8_t *sym = buf + SYM;
+    put32(sym + 0, 1);
+    sym[4] = 0x0F;
+    sym[5] = 1;
+    put32(sym + 8, 0);
+    put32(sym + 12, 8);
+    sym[16] = 0x01;
+    sym[17] = 0;
+    put32(sym + 20, 0);
+
+    memcpy(buf + STR, "\0_start\0_puts\0", 14);
+    buf[TEXT] = 0xE8;
+    buf[TEXT + 5] = 0xC3;
+    put32(buf + REL_T, 1);
+    put32(buf + REL_T + 4, 0x0D000001u); /* pcrel|len4|ext|VANILLA */
+    put32(buf + REL_D, 0);
+    put32(buf + REL_D + 4, 1u | (2u << 25)); /* abs|len4|本地节 1 */
+    (void)LEN;
+    return 356;
+}
+
+/* 32 位 dylib：导出函数 _puts。 */
+static size_t build_dylib32(uint8_t *buf, size_t cap) {
+    enum { HDR = 28, SEG = 56, SEC = 68, SYMCMD = 152, SYM = 176,
+           STR = 188, LEN = 195 };
+    memset(buf, 0, cap);
+    put32(buf + 0, 0xFEEDFACEu);
+    put32(buf + 4, 7);
+    put32(buf + 8, 3);
+    put32(buf + 12, 6); /* MH_DYLIB */
+    put32(buf + 16, 2);
+    put32(buf + 20, SEG + SEC + 24);
+
+    uint8_t *seg = buf + HDR;
+    put32(seg + 0, 0x1);
+    put32(seg + 4, SEG + SEC);
+    put32(seg + 24, 16);
+    put32(seg + 28, 16);
+    put32(seg + 32, 208);
+    put32(seg + 36, 16);
+    put32(seg + 40, 5);
+    put32(seg + 44, 5);
+    put32(seg + 48, 1);
+
+    uint8_t *s0 = seg + SEG;
+    memcpy(s0 + 0, "__text", 6);
+    memcpy(s0 + 16, "__TEXT", 6);
+    put32(s0 + 32, 16);
+    put32(s0 + 36, 16);
+    put32(s0 + 40, 208);
+    put32(s0 + 44, 2);
+    put32(s0 + 56, 0x80000400u);
+
+    uint8_t *symcmd = buf + SYMCMD;
+    put32(symcmd + 0, 2);
+    put32(symcmd + 4, 24);
+    put32(symcmd + 8, SYM);
+    put32(symcmd + 12, 1);
+    put32(symcmd + 16, STR);
+    put32(symcmd + 20, 7);
+
+    uint8_t *sym = buf + SYM;
+    put32(sym + 0, 1);
+    sym[4] = 0x0F;
+    sym[5] = 1;
+    put32(sym + 8, 16);
+    memcpy(buf + STR, "\0_puts\0", 7);
+    return LEN;
+}
+
+static void test_macho32(void) {
+    uint8_t obj[4096];
+    size_t len = build_object32(obj, sizeof obj);
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    link_image_init(&img, 0x1000);
+    CHECK(link_macho_load_mem("a32.o", obj, len, &img));
+    CHECK_I64(img.bits, 32);
+    int text = sec_of(&img, ".text");
+    int data = sec_of(&img, ".data");
+    CHECK(text >= 0 && data >= 0);
+    CHECK_I64(img.secs[text].n_relocs, 1);
+    CHECK_I64(img.secs[text].relocs[0].kind, LINK_R_PC32);
+    CHECK_I64(img.secs[text].relocs[0].addend, -4);
+    CHECK_I64(img.secs[data].relocs[0].kind, LINK_R_ADDR32);
+    CHECK_I64(img.secs[data].relocs[0].target_sec, text);
+
+    uint8_t dyl[4096];
+    size_t dlen = build_dylib32(dyl, sizeof dyl);
+    LinkMachLib lib;
+    CHECK(link_macho_lib_load_mem("libSystem.B.dylib", dyl, dlen, &lib));
+    int type = 0;
+    CHECK(link_macho_lib_has(&lib, "_puts", &type));
+    CHECK_I64(type, 2);
+
+    CHECK(link_macho_layout(&img, "_start"));
+    CHECK(link_macho_imports_resolve(&img, &lib, 1));
+    CHECK(link_macho_layout(&img, "_start"));
+    CHECK(link_macho_fixup(&img));
+    CHECK(link_macho_relocs_apply(&img));
+    CHECK_I64(cap.errors, 0);
+
+    int stubs = sec_of(&img, ".stubs");
+    int got = sec_of(&img, ".got");
+    CHECK(stubs >= 0 && got >= 0);
+    CHECK(img.secs[stubs].data[0] == 0xFF);
+    CHECK(img.secs[stubs].data[1] == 0x25);
+    CHECK_I64(link_rd32(img.secs[stubs].data + 2),
+              0x1000 + img.secs[got].rva);
+    CHECK_I64(link_rd32(img.secs[data].data), 0x1000 + img.secs[text].rva);
+    CHECK_I64(img.secs[got].size, 4);
+
+    SBuf one, two;
+    sbuf_init(&one);
+    sbuf_init(&two);
+    CHECK(link_macho_build(&img, &one));
+    CHECK(link_macho_build(&img, &two));
+    CHECK(one.len == two.len && memcmp(one.data, two.data, one.len) == 0);
+    const uint8_t *b = (const uint8_t *)one.data;
+    CHECK_I64(link_rd32(b), 0xFEEDFACEu);
+    CHECK_I64(link_rd32(b + 4), 7);
+    CHECK_I64(link_rd32(b + 8), 3);
+    CHECK_I64(link_rd32(b + 12), 2);
+    CHECK(link_rd32(b + 16) > 0);
+    bool saw_main = false;
+    uint32_t off = 28;
+    for (uint32_t c = 0; c < link_rd32(b + 16); c++) {
+        uint32_t cmd = link_rd32(b + off);
+        uint32_t cmdsize = link_rd32(b + off + 4);
+        CHECK(cmdsize >= 8);
+        if (cmd == 0x80000028u) {
+            saw_main = true;
+            CHECK_I64(link_rd32(b + off + 8), img.entry_rva);
+        }
+        off += cmdsize;
+    }
+    CHECK(saw_main);
+
+    /* 32/64 位混链：LK023。 */
+    uint8_t obj64[4096];
+    size_t len64 = build_object(obj64, sizeof obj64, 2);
+    LinkImage mix;
+    link_image_init(&mix, 0x1000);
+    CHECK(link_macho_load_mem("a32.o", obj, len, &mix));
+    CHECK(!link_macho_load_mem("a64.o", obj64, len64, &mix));
+    CHECK_STR(cap.last_code, "LK023");
+    link_image_free(&mix);
+
+    sbuf_free(&one);
+    sbuf_free(&two);
+    link_macho_lib_free(&lib);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_read_merge();
     test_link_static();
     test_errors();
+    test_macho32();
 }
 
 TEST_MAIN()

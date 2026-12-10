@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.399
+version: 0.400
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7672,4 +7672,34 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   testing（0.40→0.41）、09-operations（0.46→0.47）、
   guide-user-manual（0.35→0.36）、diagnostics/test-cases（重生成）、
   status 2.212→2.213、本文件 0.398→0.399。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T23:55:00+08:00 TC-311 tatum-link 32 位三格式（PE32 / ELF32 / Mach-O 32）
+
+- **范围**：ADR-0222（0.1，Accepted）与 TC-311（Confirmed）。`LinkImage`
+  增加 `bits`，首个输入按 COFF 机器 / ELF class / Mach-O magic 定宽，
+  混链报 `LK023`；一条链接命令只产出一个位宽。
+- **PE32**：COFF i386 接受 `DIR32/DIR32NB/REL32/SECTION/SECREL`；可选头
+  `0x10B`/`0xE0`、`BaseOfData`、32 位 `ImageBase` 与从 `+96` 开始的
+  数据目录；ILT/IAT 槽 4 字节，桩为 `FF 25 <IAT 绝对 VA>`。
+- **ELF32**：读取 `ELFCLASS32/EM_386` 的节头（40 字节）、符号（16 字节）
+  与 `SHT_REL` 隐式加数；输出 52 字节头、32 字节程序头、40 字节节头，
+  默认基址 `0x08048000`、解释器 `/lib/ld-linux.so.2`；动态节为
+  `.rel.plt`（`DT_PLTREL=DT_REL`）、16 字节 `.dynsym`、8 字节
+  `.dynamic` 与 4 字节 GOT 槽；导入桩指向 GOT 槽绝对地址。
+- **Mach-O 32**：`MH_MAGIC`/`CPU_TYPE_I386`、`LC_SEGMENT`（56/68 字节）
+  与 12 字节 `nlist`；`VANILLA` 重定位按 `pcrel`/`length` 映射，pcrel
+  加数归一化为 `A - 4`；输出 32 位 `MH_EXECUTE`，`__got` 4 字节、
+  桩为 `FF 25` 绝对地址；现代 macOS 无 i386 运行时，只做结构验证。
+- **测试**：`test_link_coff` 27、`test_link_pe` 77、`test_link_elf` 66、
+  `test_link_elf_dyn` 94、`test_link_macho` 107 项（含 32 位读取、
+  重定位、头部、槽宽、可复现与 `LK023`）；新增 `link_pe32_e2e`
+  （Windows 运行退出码 42）、`elf32_e2e`（结构检查 + Linux 运行）、
+  `macho32_e2e`（结构）。CTest 298→301，Debug 301/301（三项 e2e
+  在 Windows 按 77 SKIP）。
+- **同步**：ADR-0222、ADR 索引（1.149→1.150）、design-linker
+  （0.3→0.4）、testing（0.41→0.42）、05-high-level-design
+  （0.29→0.30）、09-operations（0.47→0.48）、guide-user-manual
+  （0.36→0.37）、diagnostics/test-cases（重生成，546 码 /
+  1238/1238）、status 2.213→2.214、本文件 0.399→0.400。
 - **提交**：本轮改动尚未提交（未获授权）。
