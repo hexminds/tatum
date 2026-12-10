@@ -913,6 +913,25 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
     bool narrow = type == LANG_R_X86_64_8 || type == LANG_R_X86_64_16;
     int  wbits = type == LANG_R_X86_64_8 ? 8 : 16;
 
+    /* OMF 只承载 16 位段内偏移与近 call/jmp 的 PC 相对修正（ADR-0223
+     * D2/D3）。其余类型没有 OMF 表达方式，在发射期就拒收。 */
+    if (a->format == LANG_FMT_OMF) {
+        if (type == LANG_R_X86_64_16 || type == LANG_R_X86_64_PLT32) {
+            return true;
+        }
+        int w = type == LANG_R_X86_64_8    ? 8
+                : type == LANG_R_X86_64_16 ? 16
+                : (type == LANG_R_X86_64_32 ||
+                   type == LANG_R_X86_64_32S)
+                       ? 32
+                       : 64;
+        diag_error_c_at("AS020", a->file, line, col,
+                        "OMF (omf) has no %d-bit relocation; only 16-bit "
+                        "offsets and near call/jmp are supported",
+                        w);
+        return false;
+    }
+
     /* `wrt ..gotpc` 的两种类型只有 ELF 有（ADR-0090 D4）。ELF64 两种都认，
      * ELF32 只认 GOTPC32（映射成 R_386_GOTPC）；PC 相对的 GOTPCREL 在
      * eval_write 里已按格式拒收，这里的兜底只为守住唯一关口。 */

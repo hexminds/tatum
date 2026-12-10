@@ -997,7 +997,8 @@ bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
         if (!a->nasm) {
             diag_error_c_at("AS155", a->file, s->line, s->col,
                             "'%s' requires an object format "
-                            "(elf64, win64, macho64, elf32, win32 or macho32)",
+                            "(elf64, win64, macho64, elf32, win32, macho32 "
+                            "or omf)",
                             dir);
             return false;
         }
@@ -1098,7 +1099,8 @@ bool asm_symbol_type(Asm *a, const LangIrStmt *s, size_t body) {
     if (!lang_fmt_is_obj(a->format)) {
         diag_error_c_at("AS157", a->file, s->line, s->col,
                         "'type' requires an object format "
-                        "(elf64, win64, macho64, elf32, win32 or macho32)");
+                        "(elf64, win64, macho64, elf32, win32, macho32 "
+                        "or omf)");
         return false;
     }
     if (a->pass == 2) {

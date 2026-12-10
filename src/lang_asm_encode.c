@@ -832,8 +832,11 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
              * 产生绝对重定位；其余指令一律拒绝（D7）。 */
             bool is_mov = strcasecmp(d->mn, "mov") == 0 ||
                           strcasecmp(d->mn, "movabs") == 0;
+            /* 16 位 OMF 的 `mov r16, sym` 走 B8 iw，产生 16 位绝对重定位
+             * （ADR-0223 D2）；64/32 位维持既有形式。 */
             bool allowed = is_mov && ((width == 8 && f->imm == 8) ||
-                                      (width == 4 && f->imm == 5));
+                                      (width == 4 && f->imm == 5) ||
+                                      (width == 2 && f->imm == 4));
             if (!allowed) {
                 diag_error_c_at("AS199", a->file, iop->line, iop->col,
                                 "symbol reference is not allowed in the "
@@ -841,7 +844,7 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                                 d->mn);
                 return false;
             }
-            int len = width == 8 ? 8 : 4;
+            int len = width;
             if (a->pass == 2) {
                 int64_t     field = 0;
                 bool        has_reloc = false;
@@ -869,10 +872,8 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                     }
                 } else if (has_reloc) {
                     if (!reloc_add(a, a->cur, off,
-                                   width == 8 ? LANG_R_X86_64_64
-                                              : LANG_R_X86_64_32,
-                                   name, sec_idx, field, iop->line,
-                                   iop->col)) {
+                                   reloc_type_for_width(width), name, sec_idx,
+                                   field, iop->line, iop->col)) {
                         return false;
                     }
                 } else if (!check_value(a, field, width * 8, false,
@@ -1138,9 +1139,11 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
          * 类差异。只在本方言内收敛，默认方言行为不动（ADR-0074 D3）。 */
         bool local_target = a->nasm && has_sym &&
                             !expr_refs_extern(a, ol->ops[0].imm);
-        if (lang_fmt_is_obj(a->format) && rel == 4 && has_sym && !local_target) {
+        if (lang_fmt_is_obj(a->format) && (rel == 4 || rel == 2) && has_sym &&
+            !local_target) {
             /* 引用符号的 near 分支：交给链接器（PLT32，加数 = 字段值
-             * − 4）；本地标签同样产生重定位，不在此消解。 */
+             * − 字段宽度）；本地标签同样产生重定位，不在此消解。16 位
+             * OMF 的 rel16 走同一条路（ADR-0223 D2）。 */
             int64_t     field = 0;
             bool        has_reloc = false;
             const char *name = NULL;
@@ -1170,14 +1173,14 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
                 disp = field;
                 if (!reloc_add(a, a->cur,
                                (uint32_t)(a->secs[a->cur].bytes.len + b->len),
-                               LANG_R_X86_64_PLT32, name, sec_idx, field - 4,
+                               LANG_R_X86_64_PLT32, name, sec_idx, field - rel,
                                line, col)) {
                     return false;
                 }
             } else {
                 int64_t next = (int64_t)insn_addr + (int64_t)b->len + rel;
                 disp = field - next;
-                if (!value_fits(disp, 32, true)) {
+                if (!value_fits(disp, rel * 8, true)) {
                     diag_error_c_at("AS205", a->file, line, col,
                                     "branch target out of range");
                     return false;

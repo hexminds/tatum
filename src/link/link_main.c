@@ -68,7 +68,16 @@ static char *join3(const char *a, const char *b, const char *c) {
     return out;
 }
 
-typedef enum { FMT_COFF = 0, FMT_ELF, FMT_MACHO } InputFmt;
+typedef enum { FMT_COFF = 0, FMT_ELF, FMT_MACHO, FMT_OMF } InputFmt;
+
+static bool has_com_suffix(const char *path) {
+    const char *b = base_name(path);
+    size_t n = strlen(b);
+    return n > 4 && b[n - 4] == '.' &&
+           (b[n - 3] == 'c' || b[n - 3] == 'C') &&
+           (b[n - 2] == 'o' || b[n - 2] == 'O') &&
+           (b[n - 1] == 'm' || b[n - 1] == 'M');
+}
 
 static InputFmt sniff_format(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -83,6 +92,10 @@ static InputFmt sniff_format(const char *path) {
     }
     if (m[0] == 0x7F && m[1] == 'E' && m[2] == 'L' && m[3] == 'F') {
         return FMT_ELF;
+    }
+    /* OMF 首记录固定为 THEADR (0x80)（ADR-0223 D3）。 */
+    if (m[0] == 0x80) {
+        return FMT_OMF;
     }
     /* 小端 Mach-O（64 位与 32 位都归入 Mach-O，由读取器给出 LK018）。 */
     if ((m[0] == 0xCF && m[1] == 0xFA && m[2] == 0xED && m[3] == 0xFE) ||
@@ -125,6 +138,9 @@ static unsigned sniff_bits(const char *path) {
         if (magic == 0xFEEDFACEu) {
             return 32;
         }
+    }
+    if (got >= 1 && m[0] == 0x80) {
+        return 16; /* OMF */
     }
     if (got >= 2) {
         unsigned machine = m[0] | (unsigned)m[1] << 8;
@@ -448,7 +464,7 @@ int main(int argc, char **argv) {
         for (size_t i = 1; i < inputs.n; i++) {
             if (sniff_format(inputs.items[i]) != fmt) {
                 diag_error_c("LK013", "tatum-link", 0,
-                             "cannot mix COFF, ELF and Mach-O object files");
+                             "cannot mix COFF, ELF, Mach-O and OMF object files");
                 mixed = true;
                 rc = 1;
                 break;
@@ -471,6 +487,16 @@ int main(int argc, char **argv) {
                          "--dynamic-linker is only valid for ELF output");
             usage_error = true;
             rc = 2;
+        }
+        if (!mixed && fmt == FMT_OMF) {
+            if (subsystem_given || dynamic_linker_given || image_base_given ||
+                libs.n > 0) {
+                diag_error_c("LK009", "tatum-link", 0,
+                             "OMF output does not accept --subsystem, "
+                             "--dynamic-linker, --image-base or -l");
+                usage_error = true;
+                rc = 2;
+            }
         }
         if (!mixed && !usage_error && !image_base_given) {
             if (fmt == FMT_COFF) {
@@ -511,7 +537,21 @@ int main(int argc, char **argv) {
         LinkImage img;
         link_image_init(&img, image_base);
         bool ok = true;
-        if (fmt == FMT_ELF) {
+        if (fmt == FMT_OMF) {
+            bool com = has_com_suffix(output);
+            for (size_t i = 0; ok && i < inputs.n; i++) {
+                ok = link_omf_load_file(inputs.items[i], &img);
+            }
+            if (ok) {
+                ok = link_omf_layout(&img, entry, com);
+            }
+            if (ok) {
+                ok = link_omf_relocs_apply(&img, com);
+            }
+            if (ok) {
+                ok = link_mz_write_file(&img, com, output);
+            }
+        } else if (fmt == FMT_ELF) {
             for (size_t i = 0; ok && i < inputs.n; i++) {
                 ok = link_elf_load_file(inputs.items[i], &img);
             }

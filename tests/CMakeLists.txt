@@ -150,6 +150,16 @@ if(Python3_Interpreter_FOUND)
                 --link $<TARGET_FILE:tatum-link>)
     set_tests_properties(macho32_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
+    # tatum-link 16 位 DOS OMF/MZ 端到端（TC-312 / ADR-0223）：所有宿主做
+    # 结构 Golden（OMF 记录序列与校验和、MZ 头与回填、.COM 前缀）；找到
+    # NASM 时追加 nasm -f obj 互操作，缺失时只跳过互操作子项。
+    add_test(NAME dos_omf_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/dos_omf_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(dos_omf_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
     # 8086 形式级对拍：tatum 与 NASM 3.02 在 bits 16 + cpu 8086 下逐用例
     # 比字节，按脚本内的期望标签判定（same/bytes/len/tatum_err/...）。
     # 「已知缺口」就是脚本里 EXPECT 表的那些项；缺口修掉后要同步改标签，

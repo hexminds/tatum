@@ -346,6 +346,27 @@
   不要用“基址是否超过 32 位”推断位宽，也不要把 32 位对象零扩展后
   走 64 位布局。出处：ADR-0222 D1、`link_coff.c`/`link_elf.c`/`link_macho.c`。
 
+- OMF 的 SEGDEF 名字/类、PUBDEF group/segment、FIXUPP frame/target
+  datum 等索引字段是**变长**的：`<0x80` 一字节，否则
+  `0x80|高7位` + 低8位。按固定 2 字节读写会让整条记录错位，且
+  checksum 仍可能碰巧通过。出处：ADR-0223、`lang_obj_omf.c`、
+  `design-linker.md` §16。
+- FIXUPP 的 `FixDat` 低 2 位 `P` 决定后面是否跟 2 字节目标位移：
+  16 位绝对段目标用 `0x54`（P=1，无位移），近 `call`/`jmp` 的
+  PC 相对段目标用 `0x50`（P=0，带目标位移），外部目标用 `0x56`。
+  写 `0x50` 却不写位移会让 reader 把下一条记录当位移。出处：TC-312、
+  `design-linker.md` §16。
+- `.COM` 的绝对 16 位地址要加 `0x100`（装载前缀），PC 相对不加
+  （装填偏移相互抵消）；`.COM` 只允许一个输出段，否则 `LK028`。
+  出处：ADR-0223 D3、`link_omf.c`/`link_mz.c`。
+- 写 MZ 时 `out->len` 已包含 0x200 头，按 `s->rva` 填充会把镜像
+  提前 0x200 字节，头里的 `e_cblp`/`e_cp` 与实际文件尾不一致；填充
+  基准必须是 `MZ_HEADER_SIZE + s->rva`。出处：TC-312、`link_mz.c`。
+- 单元测试直接构造 `LangObj` 时 `syms[0]` 不一定是保留的 NULL；
+  OMF writer 若假设 0 是哨兵会把 0 号符号的重定位判非法。遍历符号
+  从 0 开始并跳过空名，重定位目标只拒绝越界与空名。出处：TC-312、
+  `lang_obj_omf.c`。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

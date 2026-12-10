@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.400
+version: 0.401
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7702,4 +7702,48 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   （0.29→0.30）、09-operations（0.47→0.48）、guide-user-manual
   （0.36→0.37）、diagnostics/test-cases（重生成，546 码 /
   1238/1238）、status 2.213→2.214、本文件 0.399→0.400。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T23:59:00+08:00 TC-312 tatum-link 16 位 DOS OMF → MZ / .COM
+
+- **范围**：ADR-0223（0.2，Accepted）与 TC-312（Confirmed）。`tatum -f omf`
+  产出 OMF-51 16 位子集；`tatum-link` 读 OMF 并输出 MZ EXE（默认）或
+  `.COM`。批次 1 只做 16 位，不做 `SEG` 段基址修正、MZ 重定位表、
+  `GRPDEF`/`DGROUP`、`LIDATA`/`COMDEF` 与 32 位 OMF。
+- **writer**：新增 `src/lang_obj_omf.c`。记录
+  `THEADR/LNAMES/SEGDEF/EXTDEF/PUBDEF/LEDATA/FIXUPP/MODEND`，
+  `type(1)+length(2)+data+checksum(1)`，整条字节和 mod 256 为 0；
+  索引字段按变长编码（`<0x80` 一字节，否则 `0x80|高7位`+低8位）；
+  LEDATA 按 1 KiB 分块且修正字段不跨块。局部符号不发布，FIXUPP
+  直接指向 SEGDEF、目标偏移留在字段里；段目标绝对修正 `FixDat=0x54`，
+  外部 `0x56`，PC 相对段目标 `0x50` + 2 字节目标位移。
+- **汇编器**：`-f omf` 自动为对象格式，默认 `bits 16`，非 16 位报
+  `AS283`；只允许 `LANG_R_X86_64_16` 与 `LANG_R_X86_64_PLT32`
+  （近 `call`/`jmp`），其余报 `AS020`；符号立即数允许 2 字节宽度，
+  近分支兼容 rel=2，addend 改为 `field - rel`。
+- **reader**：新增 `src/link/link_omf.c`。首字节 `0x80` 嗅探；
+  校验记录长度与 checksum（0 视为未校验）、THEADR 首记录、MODEND
+  必需；同名段合并并按 16 字节段落对齐；EXTDEF/PUBDEF 登记符号
+  （绝对 PUBDEF 与 group 非 0 报 `LK025`）；FIXUPP 只接受 `LOC=1`，
+  `THREAD`/`LOC=0/2/3` 报 `LK025`，段目标转 `LINK_R_ABS16`/
+  `LINK_R_PC16`（`sym=NULL`，`target_sec`+`addend` 存目标偏移）。
+- **输出**：新增 `src/link/link_mz.c`。MZ 头 512 字节、`e_cparhdr=0x20`、
+  `e_crlc=0`、`minalloc=0x100`、`maxalloc=0xFFFF`、`SS=(镜像末段+1)`、
+  `SP=0x1000`，镜像从 `0x200` 开始并按段落补齐；`.COM` 要求单段
+  （否则 `LK028`），文件 = `0x100` 零前缀 + 段数据，绝对 16 位值加
+  `0x100`，PC 相对不加。16 位越界报 `LK027`，跨段 PC 相对报 `LK026`。
+- **诊断**：新增 `LK024`（OMF 记录非法）、`LK025`（不支持的 OMF 子集
+  记录/修正）、`LK026`（不支持的 16 位修正）、`LK027`（16 位越界）、
+  `LK028`（`.COM` 段数不为 1）、`AS283`、`OB004`。
+- **测试**：`test_lang_omf` 43 项（记录序列/checksum/变长索引/分块/
+  FIXUPP 三种目标形态）、`test_link_omf` 330 项（读取/合并/布局/回填、
+  MZ 头、COM 前缀与 `+0x100`、`LK024/025/026/028/013`）、
+  `dos_omf_e2e` 结构 Golden + 负例 + 可选 NASM 互操作。CTest
+  301→304，Debug/Release 均 304/304（三项 e2e 在 Windows 按 77 SKIP）。
+- **同步**：ADR-0223、ADR 索引（1.150→1.151）、design-object-files
+  （0.18→0.19，新增 §10 OMF）、design-linker（0.4→0.5，新增 §16）、
+  testing（0.42→0.43）、05-high-level-design（0.30→0.31）、
+  09-operations（0.48→0.49）、guide-user-manual（0.37→0.38）、
+  diagnostics/test-cases（重生成，553 码 / 1271/1271）、
+  status 2.214→2.215、本文件 0.400→0.401。
 - **提交**：本轮改动尚未提交（未获授权）。

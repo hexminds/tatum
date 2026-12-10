@@ -1,7 +1,7 @@
 ---
 title: Tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.26
+version: 0.27
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -742,7 +742,7 @@ tatum [options] <input>
 ```
 
 - 默认前端是 `asm`（ADR-0072）：不给 `--frontend` 就是「先宏替换、再汇编」，一条命令出产物。要**只**拿宏替换结果必须显式 `-E`。
-- 不给 `-o` 时产物名由输入名派生，落在**当前目录**：去掉输入文件最后一个扩展名，再按格式补后缀——`-f bin` → `.bin`，`elf32`/`elf64`/`macho32`/ `macho64` → `.o`，`win32`/`win64` → `.obj`。`tatum sub/a.tasm` 在 cwd 写 `a.bin`，不写 `sub/`；派生名与输入同名时按「输入与输出是同一个文件」拒绝。标准输入（`-`）没有名字可派生，必须显式 `-o`（`CL021`）；`-o -` 是显式的 stdout，不进派生规则。`-E`、`--emit-asm`、`--dump-tokens`、`--disasm`、`--show-config` 不派生（它们本来就该写 stdout 或不写文件）。
+- 不给 `-o` 时产物名由输入名派生，落在**当前目录**：去掉输入文件最后一个扩展名，再按格式补后缀——`-f bin` → `.bin`，`elf32`/`elf64`/`macho32`/ `macho64` → `.o`，`win32`/`win64`/`omf` → `.obj`。`tatum sub/a.tasm` 在 cwd 写 `a.bin`，不写 `sub/`；派生名与输入同名时按「输入与输出是同一个文件」拒绝。标准输入（`-`）没有名字可派生，必须显式 `-o`（`CL021`）；`-o -` 是显式的 stdout，不进派生规则。`-E`、`--emit-asm`、`--dump-tokens`、`--disasm`、`--show-config` 不派生（它们本来就该写 stdout 或不写文件）。
 - `-M` 只属于预处理阶段：未显式给前端时回落 `preproc`，依赖规则照旧写 stdout 或 `-o`；与 `-a`/`--frontend=asm|lang` 同时给按用法错误拒绝。
 - `--color` 只影响**人读的输出**：诊断（stderr）与 `--disasm` 的行（stdout）。数据类输出——`-o` 产物、`-l` 清单、`-E` 展开文本、`--emit-asm`、`--dump-tokens`、`-M` 依赖、`--show-config` 的 JSON——永远是纯文本，不会被 SGR 污染。关闭（管道、重定向、`NO_COLOR`、`TERM=dumb`、无 VT 的控制台）时输出与上色前逐字节相同。角色表、主题文件格式与优先级见 `adr/0103-terminal-color-theme.md` 与 `reference/tatum-dbg.md` §8。
 - `--syntax` 选的是**汇编语言方言**，与 `--frontend` 正交：`--syntax=nasm -E` 仍是取展开文本，`--syntax=nasm` 才是「宏替换 + NASM 语法汇编」。默认 `tatum` 不动既有语义；nasm 方言的词法差异与未支持项见 `syntax-v0.1.md` §9.5.3 与 ADR-0074。

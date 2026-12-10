@@ -21,7 +21,8 @@ typedef enum {
     LANG_FMT_MACHO64 = 3, /* Mach-O x86-64，仅 bits 64（ADR-0047） */
     LANG_FMT_ELF32 = 4,   /* ELF32 i386，仅 bits 32（ADR-0048） */
     LANG_FMT_WIN32 = 5,   /* COFF i386，仅 bits 32（ADR-0048） */
-    LANG_FMT_MACHO32 = 6  /* Mach-O i386，仅 bits 32（ADR-0048） */
+    LANG_FMT_MACHO32 = 6, /* Mach-O i386，仅 bits 32（ADR-0048） */
+    LANG_FMT_OMF = 7      /* 16 位 DOS OMF，仅 bits 16（ADR-0223） */
 } LangAsmFormat;
 
 /* 重定位类型是**内部规范**，取值沿用 ELF64 x86-64 的编号（发射点不必为
@@ -199,6 +200,11 @@ bool lang_obj_write_win32(const LangObj *obj, SBuf *out);
 /* Mach-O i386 目标文件（macho32）。头 28 字节、LC_SEGMENT(56+68×N)、
  * nlist(12)；重定位全是 VANILLA(0)，靠 pcrel/length 区分（ADR-0048 D6）。 */
 bool lang_obj_write_macho32(const LangObj *obj, SBuf *out);
+
+/* 16 位 DOS OMF 目标文件（omf，ADR-0223）。
+ * 记录：THEADR → LNAMES → SEGDEF* → PUBDEF → EXTDEF → LEDATA/FIXUPP* →
+ * MODEND。只写 16 位偏移与 PC 相对修正；段基址修正在发射阶段被拒。 */
+bool lang_obj_write_omf(const LangObj *obj, SBuf *out);
 
 /* ================================================================
  * ELF64 磁盘结构（小端；writer 逐字段写出，不依赖宿主布局）

@@ -1,0 +1,195 @@
+#!/usr/bin/env python
+"""tatum-link DOS OMF/MZ 端到端测试（TC-312 / ADR-0223）。
+
+所有宿主做结构 Golden：tatum -f omf 产出的记录序列与校验和、tatum-link
+读 OMF 后的 MZ 头（MZ、页数、minalloc、SS:SP、CS:IP）、镜像中的 16 位
+偏移与近调用回填，以及 .COM 的 0x100 前缀。没有 DOS 运行环境，不设
+运行断言。找到 NASM 时追加互操作子项：用 nasm -f obj 汇编同一夹具，
+再由 tatum-link 链接；缺失 NASM 时只跳过该子项。
+"""
+
+import argparse
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+def rd16(b, off):
+    return struct.unpack_from("<H", b, off)[0]
+
+
+def run(cmd, cwd=None):
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+
+
+def parse_omf(data):
+    """校验记录长度/校验和并返回 (types, 记录体列表)。"""
+    pos = 0
+    types = []
+    payloads = []
+    while pos < len(data):
+        assert pos + 3 <= len(data), "OMF 记录头越过文件尾"
+        typ = data[pos]
+        rlen = rd16(data, pos + 1)
+        assert typ & 0x80, "OMF 记录类型最高位未置位"
+        assert rlen >= 1 and pos + 3 + rlen <= len(data), "OMF 记录长度越界"
+        body = data[pos + 3:pos + 3 + rlen]
+        total = typ + (rlen & 0xFF) + ((rlen >> 8) & 0xFF) + sum(body)
+        assert total % 256 == 0, "OMF 记录校验和不匹配"
+        types.append(typ)
+        payloads.append(bytes(body[:-1]))
+        pos += 3 + rlen
+    assert types and types[0] == 0x80, "OMF 首记录应为 THEADR"
+    assert types[-1] == 0x8A, "OMF 末记录应为 MODEND"
+    return types, payloads
+
+
+def parse_mz(data):
+    assert data[:2] == b"MZ", "缺少 MZ 签名"
+    h = {
+        "cblp": rd16(data, 2),
+        "cp": rd16(data, 4),
+        "crlc": rd16(data, 6),
+        "cparhdr": rd16(data, 8),
+        "minalloc": rd16(data, 10),
+        "maxalloc": rd16(data, 12),
+        "ss": rd16(data, 14),
+        "sp": rd16(data, 16),
+        "csum": rd16(data, 18),
+        "ip": rd16(data, 20),
+        "cs": rd16(data, 22),
+        "lfarlc": rd16(data, 24),
+        "ovno": rd16(data, 26),
+    }
+    return h
+
+
+def assemble(tatum, src, out, fmt="omf"):
+    p = run([tatum, "-f", fmt, "-o", str(out), str(src)])
+    assert p.returncode == 0, "汇编失败：\n%s\n%s" % (p.stdout, p.stderr)
+
+
+def link(lk, objs, out, entry="start"):
+    cmd = [lk, "-o", str(out)]
+    if entry:
+        cmd += ["-e", entry]
+    cmd += [str(o) for o in objs]
+    return run(cmd)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tatum", required=True)
+    ap.add_argument("--link", required=True)
+    args = ap.parse_args()
+
+    if not Path(args.tatum).is_file() or not Path(args.link).is_file():
+        print("dos_omf_e2e: 缺少 tatum 或 tatum-link")
+        return 1
+
+    here = Path(__file__).resolve().parent / "fixtures"
+    app_asm = here / "omf16_app.asm"
+    lib_asm = here / "omf16_lib.asm"
+    com_asm = here / "omf16_com.asm"
+    for p in (app_asm, lib_asm, com_asm):
+        if not p.is_file():
+            print("dos_omf_e2e: 找不到夹具 %s" % p)
+            return 1
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="tatum-link-omf-") as tmp:
+            tmp = Path(tmp)
+            app_obj = tmp / "app.obj"
+            lib_obj = tmp / "lib.obj"
+            com_obj = tmp / "com.obj"
+            assemble(args.tatum, app_asm, app_obj)
+            assemble(args.tatum, lib_asm, lib_obj)
+            assemble(args.tatum, com_asm, com_obj)
+
+            # OMF 记录结构：THEADR → LNAMES → SEGDEF → PUBDEF → EXTDEF →
+            # LEDATA/FIXUPP → MODEND。
+            types, payloads = parse_omf(app_obj.read_bytes())
+            for t in (0x80, 0x96, 0x98, 0x90, 0x8C, 0xA0, 0x9C, 0x8A):
+                assert t in types, "OMF 缺少记录类型 0x%02X" % t
+            # 记录顺序：首个 PUBDEF 在首个 LEDATA 之前。
+            assert types.index(0x90) < types.index(0xA0), "PUBDEF 应在 LEDATA 之前"
+            assert types.index(0x8C) < types.index(0xA0), "EXTDEF 应在 LEDATA 之前"
+
+            # MZ 链接。
+            exe = tmp / "app.exe"
+            p = link(args.link, [app_obj, lib_obj], exe)
+            assert p.returncode == 0, "MZ 链接失败：\n%s\n%s" % (p.stdout, p.stderr)
+            data = exe.read_bytes()
+            h = parse_mz(data)
+            assert h["cparhdr"] == 0x20, "头段数应为 0x20"
+            assert h["minalloc"] == 0x100 and h["maxalloc"] == 0xFFFF
+            assert h["sp"] == 0x1000, "合成栈 SP 应为 0x1000"
+            assert h["crlc"] == 0 and h["csum"] == 0
+            assert h["lfarlc"] == 0x1C and h["ovno"] == 0
+            image = data[0x200:]
+            assert len(image) == 50, "镜像应为 50 字节（.text 17 + 对齐 + .data 18）"
+            assert h["ss"] == (len(image) + 15) // 16, "SS 应为镜像末段 + 1"
+            assert h["cs"] == 0 and h["ip"] == 0, "入口应为 start (CS:IP = 0:0)"
+            assert h["cblp"] == len(data) % 512 and h["cp"] == (len(data) + 511) // 512
+
+            # .text：call other 指向 lib 的 .text（段内偏移 16），
+            # mov dx,msg / mov ax,[msg] 写 msg 在其数据段内的 16 位偏移 16。
+            code = bytes.fromhex("B8 00 4C E8 0A 00 BA 10 00 A1 10 00 CD 21 CB")
+            assert image[:len(code)] == code, "MZ 入口代码或回填结果不符"
+            assert image[16] == 0xCB, "lib 的 .text 应从段内偏移 16 开始"
+            assert image[32:34] == bytes.fromhex("34 12"), "app 的 .data 偏移不符"
+            assert image[48:50] == bytes.fromhex("78 56"), "lib 的 .data 偏移不符"
+
+            # .COM：0x100 零前缀 + 单段。
+            com = tmp / "app.com"
+            p = link(args.link, [com_obj], com)
+            assert p.returncode == 0, ".COM 链接失败：\n%s\n%s" % (p.stdout, p.stderr)
+            cdata = com.read_bytes()
+            assert len(cdata) == 0x105, ".COM 长度应为 0x100 + 5"
+            assert cdata[:0x100] == b"\0" * 0x100, ".COM 应以 0x100 零前缀开头"
+            assert cdata[0x100:] == bytes.fromhex("B8 00 4C CD 21"), ".COM 代码不符"
+
+            # 负例：入口缺失、未定义符号、多段 .COM、损坏记录。
+            p = link(args.link, [app_obj, lib_obj], tmp / "noentry.exe", entry="nope")
+            assert p.returncode != 0 and "LK010" in p.stderr, "入口缺失应报 LK010"
+            p = link(args.link, [app_obj], tmp / "undef.exe")
+            assert p.returncode != 0 and "LK005" in p.stderr, "未定义符号应报 LK005"
+            p = link(args.link, [app_obj, lib_obj], tmp / "bad.com")
+            assert p.returncode != 0 and "LK028" in p.stderr, "多段 .COM 应报 LK028"
+            corrupt = tmp / "corrupt.obj"
+            bad = bytearray(app_obj.read_bytes())
+            bad[-1] ^= 0xFF
+            corrupt.write_bytes(bad)
+            p = link(args.link, [corrupt, lib_obj], tmp / "corrupt.exe")
+            assert p.returncode != 0 and "LK024" in p.stderr, "损坏记录应报 LK024"
+
+            # NASM 互操作（有则做，无则只跳过该子项）。
+            nasm = shutil.which("nasm")
+            if not nasm:
+                print("dos_omf_e2e: 未找到 NASM，跳过 OMF 互操作子项")
+            else:
+                nasm_app = tmp / "nasm_app.obj"
+                nasm_lib = tmp / "nasm_lib.obj"
+                p = run([nasm, "-f", "obj", "-o", str(nasm_app), str(app_asm)])
+                assert p.returncode == 0, "NASM 汇编 app 失败：\n%s\n%s" % (
+                    p.stdout, p.stderr)
+                p = run([nasm, "-f", "obj", "-o", str(nasm_lib), str(lib_asm)])
+                assert p.returncode == 0, "NASM 汇编 lib 失败：\n%s\n%s" % (
+                    p.stdout, p.stderr)
+                nex = tmp / "nasm_app.exe"
+                p = link(args.link, [nasm_app, nasm_lib], nex)
+                assert p.returncode == 0, "链接 NASM OMF 失败：\n%s\n%s" % (
+                    p.stdout, p.stderr)
+                nh = parse_mz(nex.read_bytes())
+                assert nh["cparhdr"] == 0x20 and nh["sp"] == 0x1000
+    except AssertionError as exc:
+        print("dos_omf_e2e: %s" % exc)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

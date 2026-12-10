@@ -142,6 +142,11 @@ bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
                         "format '%s' requires bits 32", lang_fmt_name(a->format));
         return false;
     }
+    if (a->format == LANG_FMT_OMF && v != 16) {
+        diag_error_c_at("AS283", a->file, t->line, t->col,
+                        "format '%s' requires bits 16", lang_fmt_name(a->format));
+        return false;
+    }
     a->bits = (int)v;
     return true;
 }

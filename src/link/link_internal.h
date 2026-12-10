@@ -32,7 +32,8 @@ typedef enum {
     LINK_R_PLT32,  /* S + A - P；导入时 S 指向 .plt 桩 */
     LINK_R_ABS32S, /* 符号扩展的 32 位绝对地址 */
     LINK_R_ABS16,
-    LINK_R_ABS8
+    LINK_R_ABS8,
+    LINK_R_PC16 /* 16 位 PC 相对：S + A - (P + 2)（OMF，ADR-0223） */
 } LinkRelocKind;
 
 typedef struct {
@@ -92,6 +93,9 @@ typedef struct {
     unsigned      bits;
     uint64_t      image_base;
     uint32_t      entry_rva;
+    /* 16 位 OMF 的入口：输出节下标与该节内偏移（ADR-0223）。 */
+    int           entry_sec;
+    uint32_t      entry_off;
     uint32_t      size_of_image;
     uint32_t      size_of_headers;
     unsigned      n_inputs; /* 已读入的目标文件数，用于局部符号唯一名 */
@@ -166,6 +170,17 @@ bool link_layout(LinkImage *img, const char *entry);
 
 /* 布局后修补导入表与桩位移。 */
 bool link_import_fixup(LinkImage *img);
+
+/* 16 位 OMF 读取、布局与重定位（link_omf.c，ADR-0223）。 */
+bool link_omf_load_file(const char *path, LinkImage *img);
+bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
+                       LinkImage *img);
+bool link_omf_layout(LinkImage *img, const char *entry, bool com);
+bool link_omf_relocs_apply(LinkImage *img, bool com);
+
+/* MZ EXE / .COM 写出（link_mz.c）。 */
+bool link_mz_build(const LinkImage *img, bool com, SBuf *out);
+bool link_mz_write_file(const LinkImage *img, bool com, const char *path);
 
 /* 应用重定位（link_merge.c 或 link_pe.c）。 */
 bool link_relocs_apply(LinkImage *img);

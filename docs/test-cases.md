@@ -1548,6 +1548,12 @@ source_of_truth: false
 - **测试条件**：tests/unit/test_lang_obj.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示对象文件布局或重定位计算回归
 
+### test_lang_omf
+
+- **测试目的**：验证 tatum -f omf 的 16 位 DOS OMF 写出（TC-312 / ADR-0223）：记录序列 THEADR→LNAMES→SEGDEF→PUBDEF→EXTDEF→LEDATA→FIXUPP→MODEND、整条记录校验和为零、变长索引、段落对齐 ACBP=0x68、FIXUPP 的 16 位偏移/PC 相对字节、EXTDEF 索引与 LEDATA 1 KiB 分块
+- **测试条件**：tests/unit/test_lang_omf.c 直接构造 LangObj 并调用 lang_obj_write_omf，再逐记录解析校验；不依赖外部工具
+- **可能出现的测试结果**：通过：36 项检查全部通过；失败：记录类型/顺序、校验和、LNAMES/SEGDEF/PUBDEF/EXTDEF 字节、FIXUPP 位域或分块偏移不符，多为 OMF writer 回归
+
 ### test_theme
 
 - **测试目的**：验证终端配色模块（ADR-0103）：17 个角色默认值完整且精确、角色名与枚举双向映射、扁平 JSONC 主题的接受路径（注释、尾逗号、BOM、空字符串、256 色与 38;2 真彩色）与拒绝路径（未知键、重复键、非法 color、SGR 含字母/反斜杠/首尾或双分号/超长且报出正确行号）、数值键 tab 的接受范围（1..16）与拒绝路径（0、17、写成字符串、重复、半截数字）、theme_print 输出可被自身重新解析且带上 tab，以及显示级分类器对反汇编行与源码行（标签定义、段寄存器后随冒号、数据伪指令、字符串、行注释、语句分隔符、rep 前缀、元前缀、局部标签）的分段角色
@@ -1637,6 +1643,12 @@ source_of_truth: false
 - **测试目的**：验证 tatum-link 的节合并与符号解析（TC-308）：两个对象合并后 .text 按 16 字节对齐拼接，start 与 foo 的偏移、REL32 的合并后偏移正确；重复强定义报 LK004，未定义且无导入源报 LK005
 - **测试条件**：tests/unit/test_link_merge.c 构造两个 COFF 目标文件并调用 link_coff_load_mem 与 link_imports_resolve
 - **可能出现的测试结果**：通过：19 项检查全部通过；失败：合并偏移、符号定义状态或诊断码不符，多为对齐或符号登记回归
+
+### test_link_omf
+
+- **测试目的**：验证 tatum-link 的 OMF 读取、合并与 MZ/COM 写出（TC-312）：内存构造两个 16 位 OMF 模块，校验变长索引与校验和、同名段按字节对齐合并、EXTDEF/PUBDEF 符号偏移、FIXUPP 转成 ABS16/PC16 并回填、MZ 头的 SS:SP/CS:IP 与 .COM 的 0x100 前缀；负例覆盖 LK024/LK025/LK026/LK028/LK013
+- **测试条件**：tests/unit/test_link_omf.c 直接编译 src/link 下的非 main 源文件，输入为手工构造的 OMF 字节，不依赖外部工具
+- **可能出现的测试结果**：通过：324 项检查全部通过；失败：合并偏移、回填值、MZ/COM 布局或诊断码与期望不符，多为 OMF 读写或布局回归
 
 ### test_link_pe
 
@@ -1783,6 +1795,12 @@ source_of_truth: false
 - **测试目的**：tatum-link Mach-O 32 端到端（TC-311）：用 tatum -f macho32 汇编夹具并链接为 MH_MAGIC/CPU_TYPE_I386/MH_EXECUTE，解析 32 位 LC_SEGMENT、段与节地址、LC_MAIN 入口文件偏移，校验 __text 中的绝对地址与 PC 相对调用回填、两次链接逐字节一致；-l system 在无 32 位 libSystem 的宿主上应报 LK019；负例覆盖 LK005/LK010/LK023
 - **测试条件**：tests/link/macho32_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；现代 macOS 无 i386 运行时，所有宿主只做结构 Golden，不设运行断言
 - **可能出现的测试结果**：通过：退出码 0，头/段/节/LC_MAIN 与重定位结果正确、动态库缺失报 LK019；失败：结构、重定位、诊断码或可复现性与期望不符
+
+### dos_omf_e2e
+
+- **测试目的**：tatum-link 16 位 DOS OMF/MZ 端到端（TC-312 / ADR-0223）：用 tatum -f omf 汇编两个模块并链接为 MZ，校验 OMF 记录序列与校验和、MZ 头（MZ/页数/minalloc/SS:SP/CS:IP）与镜像中的 16 位偏移和近调用回填；.COM 校验 0x100 零前缀；负例覆盖 LK010/LK005/LK028/LK024；找到 NASM 时追加 nasm -f obj 互操作
+- **测试条件**：tests/link/dos_omf_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主只做结构 Golden（无 DOS 运行环境），NASM 缺失时只跳过互操作子项
+- **可能出现的测试结果**：通过：退出码 0，记录结构、MZ/COM 布局与回填值正确，负例诊断码相符；失败：记录校验、头字段、回填偏移或诊断码与期望不符
 
 ### nasm_diff_8086
 

@@ -41,6 +41,7 @@ add_library(tatum_core STATIC
     lang_obj_elf.c
     lang_obj_coff.c
     lang_obj_macho.c
+    lang_obj_omf.c
     dwarf.c
     codeview.c
     outfile.c
@@ -137,6 +138,8 @@ add_executable(tatum-link
     link/link_macho.c
     link/link_macho_dyn.c
     link/link_macho_out.c
+    link/link_omf.c
+    link/link_mz.c
     link/link_sha256.c
     opts.c)
 target_link_libraries(tatum-link PRIVATE tatum_core)

@@ -284,6 +284,9 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         case TATUM_FORMAT_MACHO32:
             aopt.format = LANG_FMT_MACHO32;
             break;
+        case TATUM_FORMAT_OMF:
+            aopt.format = LANG_FMT_OMF;
+            break;
         case TATUM_FORMAT_BIN:
         default:
             aopt.format = LANG_FMT_BIN;
@@ -340,6 +343,9 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
                 break;
             case LANG_FMT_MACHO32:
                 ok = lang_obj_write_macho32(&obj, &out);
+                break;
+            case LANG_FMT_OMF:
+                ok = lang_obj_write_omf(&obj, &out);
                 break;
             case LANG_FMT_BIN:
             default:

@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.48
+version: 0.49
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -202,7 +202,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release -j 16 --output-on-failure < /dev/null
 ```
 
-产物：`build/bin/<Debug|Release>/tatum`（Windows 为 `tatum.exe`）、`tatum-dbg`（Windows 为 `tatum-dbg.exe`）与 `tatum-link`（Windows 为 `tatum-link.exe`，ADR-0219 / ADR-0220 / ADR-0221 / ADR-0222；按输入格式与位宽输出 PE32+/PE32、Linux ELF64/ELF32 ET_EXEC 或 macOS Mach-O 64/32 MH_EXECUTE，Linux/macOS 产物在非 Windows 宿主写出后带执行位）。两者都是单文件、静态链接、只依赖 C 运行库；`tatum-dbg` 是交互式前端（ADR-0052），可以按目标单独构建：
+产物：`build/bin/<Debug|Release>/tatum`（Windows 为 `tatum.exe`）、`tatum-dbg`（Windows 为 `tatum-dbg.exe`）与 `tatum-link`（Windows 为 `tatum-link.exe`，ADR-0219 / ADR-0220 / ADR-0221 / ADR-0222 / ADR-0223；按输入格式与位宽输出 PE32+/PE32、Linux ELF64/ELF32 ET_EXEC、macOS Mach-O 64/32 MH_EXECUTE 或 16 位 DOS MZ EXE/`.COM`，Linux/macOS 产物在非 Windows 宿主写出后带执行位）。两者都是单文件、静态链接、只依赖 C 运行库；`tatum-dbg` 是交互式前端（ADR-0052），可以按目标单独构建：
 
 ```sh
 tools/build.sh -t tatum-dbg
@@ -383,6 +383,11 @@ build/bin/Release/tatum-dbg -b 64
 # 反汇编一个 flat binary（P12，ADR-0053）
 build/bin/Release/tatum --disasm out.bin
 build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
+
+# 16 位 DOS：OMF 对象 → MZ EXE（默认）或 .COM（ADR-0223）
+build/bin/Release/tatum -f omf -o app.obj app.asm
+build/bin/Release/tatum-link -o app.exe app.obj
+build/bin/Release/tatum-link -o app.com app.obj
 ```
 
 选项语义、stdout/stderr 分流与退出码属公开契约（INV-07），以 `keywords.md`、`reference/tatum-dbg.md` 与 CLI Golden 为准。`tatum-dbg` 的标准和输入管道等价于脚本模式：提示符只在标准输入与标准输出都是终端时输出。

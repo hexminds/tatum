@@ -203,7 +203,7 @@ void usage(FILE *fp) {
         " than -o)\n"
         "  -g, --debug-info    emit debug info (DWARF for elf/macho,\n"
         "                           CodeView for win; all object formats)\n"
-        "  -f, --format <bin|elf64|win64|macho64|elf32|win32|macho32>\n"
+        "  -f, --format <bin|elf64|win64|macho64|elf32|win32|macho32|omf>\n"
         "                           assembling frontend output format"
         " (default: bin)\n"
         "                           elf64 produces a linkable ELF64 ET_REL"
@@ -213,7 +213,9 @@ void usage(FILE *fp) {
         "                           object (all three require bits 64);"
         " elf32/win32/macho32\n"
         "                           are the i386 counterparts and require"
-        " bits 32\n"
+        " bits 32;\n"
+        "                           omf is a 16-bit DOS OMF object and"
+        " requires bits 16\n"
         "  -O <n>                   optimization level: 0, 1 or 2 and above\n"
         "                           (default: the -O2 tier; -O0/-O1 reproduce\n"
         "                           NASM's stricter form choices)\n"
@@ -535,8 +537,10 @@ int cli_parse_args(CliArgs *a, int argc, char **argv) {
                 a->format = TATUM_FORMAT_WIN32;
             } else if (strcmp(r.arg, "macho32") == 0) {
                 a->format = TATUM_FORMAT_MACHO32;
+            } else if (strcmp(r.arg, "omf") == 0) {
+                a->format = TATUM_FORMAT_OMF;
             } else {
-                diag_tool_error_c("CL001", "invalid format '%s' (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32' or 'macho32')", r.arg);
+                diag_tool_error_c("CL001", "invalid format '%s' (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32', 'macho32' or 'omf')", r.arg);
                 usage(stderr);
                 return 2;
             }

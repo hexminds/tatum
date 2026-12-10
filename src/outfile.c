@@ -204,6 +204,8 @@ const char *tatum_format_name(int format) {
         return "win32";
     case TATUM_FORMAT_MACHO32:
         return "macho32";
+    case TATUM_FORMAT_OMF:
+        return "omf";
     case TATUM_FORMAT_BIN:
     default:
         return "bin";

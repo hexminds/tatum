@@ -41,6 +41,8 @@ const char *lang_fmt_name(LangAsmFormat f) {
         return "win32";
     case LANG_FMT_MACHO32:
         return "macho32";
+    case LANG_FMT_OMF:
+        return "omf";
     default:
         return "bin";
     }

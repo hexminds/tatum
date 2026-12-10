@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.91
+version: 1.92
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -636,7 +636,7 @@ dq 0x1234
   - `bits 64`（默认）：默认操作数 32 位，16 位操作数补 `0x66`；内存操作数用 64 位基址/变址（`[rax+rbx*2+8]`，可带比例与 SIB）；近分支/调用为 rel32；可用 REX 与全部 VEX/EVEX 编码。
   - `bits 16`：默认操作数 16 位，16 位操作数**不**补 `0x66`；内存操作数按 16 位组合寄存器编码（`[bx+si]`、`[bp+di+4]`、`[0x1234]` 绝对 disp16），没有 SIB、没有比例变址；近分支/调用为 rel16。32/64 位寄存器与 64 位专属编码（`cdqe`/`cqo`/`swapgs`、`movsq`）报错，`[rel ...]` 不可用。
   - `bits 32`（ADR-0024）：默认操作数 32 位、默认地址 32 位、无 REX（`mov eax, ebx` = `89 D8`）；16 位操作数补 `0x66`、16 位地址补 `0x67`（`mov ax, [bx]` = `67 66 8B 07`）；近分支/调用为 rel32；段超越与段前缀词可用；64 位操作数、REX 寄存器（`r8d`…、`xmm8`…、`spl`/`bpl`/`sil`/`dil`）与 `[rel ...]` 报错，文案带 `in 32-bit mode` 或 `in 16-bit mode`。寄存器可用性对所有形式、所有操作数位置一致——写在 ModRM 的 rm 字段或 reg 字段都拒绝（ADR-0041）。
-  - 位宽与输出格式强制绑定（ADR-0048 D2）：`bits 16` 只支持 flat binary（`-f elf64` 下报 `bits 16 requires flat binary output`）；`bits 32` 支持 flat binary 与 `-f elf32|win32|macho32`（对 `-f elf64` 报 `bits 32 requires flat binary output`，对 `-f win64|macho64` 报 `format 'win64' requires bits 64` 一类）；`bits 64` 只支持 flat binary 与 `-f elf64|win64|macho64`（对三个 32 位格式报 `format 'elf32' requires bits 32` 一类）。三个 32 位格式的**缺省位宽就是 32**，不必显式写 `bits 32`。
+  - 位宽与输出格式强制绑定（ADR-0048 D2 / ADR-0223）：`bits 16` 支持 flat binary 与 `-f omf`（`-f elf64` 下报 `bits 16 requires flat binary output`，其他对象格式报 `format '...' requires bits 64|32`）；`bits 32` 支持 flat binary 与 `-f elf32|win32|macho32`（对 `-f elf64` 报 `bits 32 requires flat binary output`，对 `-f win64|macho64` 报 `format 'win64' requires bits 64` 一类，对 `-f omf` 报 `format 'omf' requires bits 16`）；`bits 64` 只支持 flat binary 与 `-f elf64|win64|macho64`（对三个 32 位格式报 `format 'elf32' requires bits 32` 一类，对 `-f omf` 报 `format 'omf' requires bits 16`）。三个 32 位格式的**缺省位宽就是 32**，`-f omf` 的缺省位宽就是 16，都不必显式写 `bits 32`/`bits 16`。
 
 ### 9.4 符号解析
 
@@ -679,14 +679,15 @@ dq 0x1234
 - 32 位格式的限制（ADR-0048）：三个格式都**拒收 64 位重定位**（`dq sym` 报 `<格式名> has no 64-bit relocation; use 'dd' or a
   64-bit output format`）；`-f win32` 另外拒收 8/16 位（
   `COFF (win32) has no 16-bit relocation`）；`-f elf32` 与 `-f macho32` 支持 8/16 位，macho32 还**允许** 32 位绝对地址。内部类型到各格式的映射见 [`design-object-files.md`](design-object-files.md) §9。
+- 16 位 OMF 的限制（ADR-0223）：只接受 16 位绝对（`LANG_R_X86_64_16`）与近 `call`/`jmp`（`LANG_R_X86_64_PLT32`）两类重定位，8 位/32 位/64 位字段的符号引用报 `OMF (omf) has no N-bit relocation; only 16-bit offsets and near call/jmp are supported`（`AS020`）；非 16 位模式报 `format 'omf' requires bits 16`（`AS283`）。
 - 带重定位的字段不做值域检查（链接期才知值）；纯常量保持现有值域检查。`float`/`double` 与指令 imm8 等含符号引用一律报错。
 - 寻址默认：`-f elf64|win64|macho64`（恒 `bits 64`）下内存操作数默认 RIP-relative（`mov rax, [sym]` 即 `[rel sym]`），`[rel ...]`/ `[abs ...]` 显式覆盖；`bits 32`（flat binary 与三个 32 位格式）保持绝对寻址——i386 没有 RIP-relative，`[sym]` 就是 `disp32`（ADR-0048 D3），绝对地址形式可按 `R_386_32`/`DIR32`/`VANILLA` 重定位。
 
 ### 9.5 输出与 CLI
 
 - `--frontend=lang` 默认把程序汇编为 flat binary（`-o` 指定输出文件，缺省写标准输出）。`--frontend=asm`（等价 `-a/--assemble`）先做宏替换再汇编，`-o` 同样是产物；`-E/--preprocess` 反之，只输出展开文本（ADR-0071）。
-- `-f, --format <bin|elf64|win64|macho64|elf32|win32|macho32>`：会汇编的前端（`lang` 与 `asm`）的输出格式，默认 bin。`bin` 之外的六个都产出可重定位目标文件（ELF64 `ET_REL` / COFF AMD64 / Mach-O x86-64 `MH_OBJECT`，以及 i386 的 ELF32 / COFF / Mach-O，分别见 ADR-0024、ADR-0045、ADR-0047、ADR-0048），都要求会汇编的前端（否则报 `tatum: --format=<格式名> requires --frontend=lang or --assemble`），且与 `--emit-asm` 互斥（报 `tatum: --format=<格式名> and --emit-asm
-  are mutually exclusive`）；非法值报 `tatum: invalid format '<值>' (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32' or 'macho32')`。目标文件同样经
+- `-f, --format <bin|elf64|win64|macho64|elf32|win32|macho32|omf>`：会汇编的前端（`lang` 与 `asm`）的输出格式，默认 bin。`bin` 之外的七个都产出可重定位目标文件（ELF64 `ET_REL` / COFF AMD64 / Mach-O x86-64 `MH_OBJECT`，i386 的 ELF32 / COFF / Mach-O，以及 16 位 OMF，分别见 ADR-0024、ADR-0045、ADR-0047、ADR-0048、ADR-0223），都要求会汇编的前端（否则报 `tatum: --format=<格式名> requires --frontend=lang or --assemble`），且与 `--emit-asm` 互斥（报 `tatum: --format=<格式名> and --emit-asm
+  are mutually exclusive`）；非法值报 `tatum: invalid format '<值>' (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32', 'macho32' or 'omf')`。目标文件同样经
   `-o` 或标准输出写出（Windows 下为二进制模式）。
 - `-O<n>`：编码择优档位（ADR-0213 / ADR-0091），与 `--syntax` 正交。三档：`-O0` 不缩符号扩展 imm8（显式 `byte`/`strict` 除外）、`mov r64` 只走 movabs、`jmp` 恒近而 `jcc` 仍按 rel8 是否放得下选短/近；`-O1` 缩 imm8、`mov r64` 仍只走 movabs、`jmp` 与 `jcc` 都恒近；`-O2`/`-O3`/`-O10`/`-Ox`（以及前导零、`+` 号与溢出的十进制值）与不带 `-O` 逐字节相同。显式 `byte`/`short`/`near` 优先于档位；`--branch-relax none` 对三档都强制全近。仅「取值非法」（非数字、负数、空值、大写 `X`、`-Oz`）报 `tatum: error[CL022]: ...` 并以退出码 2 结束。重复出现时最后生效；`-O` 只有短选项形式，没有长选项别名，也不进配置文件。
 - `-g, --debug-info`：输出调试信息，对所有对象格式生效（ADR-0099 / ADR-0101）：
@@ -709,7 +710,7 @@ dq 0x1234
 
 ```text
 ; tatum listing for <输入文件名> (source <源文件名>)
-; format <bin|elf64|win64|macho64|elf32|win32|macho32>
+; format <bin|elf64|win64|macho64|elf32|win32|macho32|omf>
 ; source <源文件名>
 ; section <节名>
 <行号>  <地址>  <机器码字节>        <源码>  ; <- %<宏名>

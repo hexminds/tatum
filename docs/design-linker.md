@@ -1,14 +1,14 @@
 ---
-title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32）
+title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
-# Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32）
+# Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 
 > 本文档记录 [ADR-0219](adr/0219-linker-introduction.md) 第 1 阶段
 > （TC-308）、[ADR-0220](adr/0220-elf64-linking.md) 第 2 阶段
@@ -18,15 +18,19 @@ source_of_truth: true
 > 产出的 COFF 目标文件链接为 PE32+/PE32、把 `tatum -f elf64/elf32`
 > 产出的 ELF ET_REL 链接为 Linux x86-64/x86 ET_EXEC，以及把
 > `tatum -f macho64/macho32` 产出的 Mach-O MH_OBJECT 链接为
-> macOS MH_EXECUTE。16 位阶段在本文件按批次追加，不另立同名设计文档。
+> macOS MH_EXECUTE，以及把 `tatum -f omf` 产出的 16 位 OMF 链接为
+> DOS MZ EXE 或 `.COM`（[ADR-0223](adr/0223-omf-dos-linking.md)，
+> TC-312）。16 位阶段在本文件按批次追加，不另立同名设计文档。
 
 ## 1. 范围
 
 - 输入：COFF AMD64（`0x8664`）或 I386（`0x014C`）、ELF64/ELF32
-  小端 x86 ET_REL，或 Mach-O 64/32 小端 x86 MH_OBJECT；同一链接内
-  不得混用三种格式（`LK013`），也不得混用 32 位与 64 位（`LK023`）。
+  小端 x86 ET_REL、Mach-O 64/32 小端 x86 MH_OBJECT，或 16 位 OMF；
+  同一链接内不得混用这些格式（`LK013`），也不得混用 32 位与 64 位
+  （`LK023`）。
 - 输出：PE32+/PE32 控制台或窗口程序、固定基址的 ELF64/ELF32
-  ET_EXEC，或固定基址的 Mach-O 64/32 MH_EXECUTE。
+  ET_EXEC、固定基址的 Mach-O 64/32 MH_EXECUTE，或 DOS MZ EXE /
+  `.COM`（OMF 输入）。
 - PE 动态链接：从未定义符号名解析到 `-l <dll>` 指定 DLL 的导出表，
   生成 ILT/IAT 与 `FF 25` 跳转桩；导出转发（`DLL.Function`）由系统
   加载器解析，链接器只校验转发字符串存在。
@@ -41,7 +45,8 @@ source_of_truth: true
   与 ad-hoc 代码签名（`LC_CODE_SIGNATURE`）。
 - 不做：归档库、调试信息、异常/展开表、增量链接、ASLR、
   按序号导入、延迟加载、Mach-O 惰性绑定/`chained fixups`/arm64、
-  16 位（后续阶段）。
+  16 位批次 2（`SEG` 段基址修正、MZ 重定位表、`GRPDEF`/`DGROUP`、
+  `LIDATA`/`COMDEF` 与 32 位 OMF，见 §16）。
 
 ## 2. 模块与数据流
 
@@ -187,7 +192,8 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 不解析 `.lib` 导入库，只读 DLL 导出表；不按序号导入。
 - 不做归档库、调试信息、异常/展开表。
 - 空节不写进 PE；`SECTION` 重定位引用空节时没有实际意义。
-- 支持 x86-64 与 i386；16 位在后续阶段补。
+- 支持 x86-64、i386 与 16 位 OMF（输出 MZ EXE 或 `.COM`）；16 位批次 2
+  的范围见 §16。
 - 32 位不生成 `.reloc`/PIE，PE32 固定基址；ELF32 与 Mach-O 32 也只做
   立即绑定，不支持 GOT 数据导入。
 - Mach-O 只导入函数且只做立即绑定；不写 lazy bind、weak bind、
@@ -352,3 +358,46 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   因此只做结构验证。
 - 32 位与 64 位分支共享节合并、符号表、重定位应用与诊断；差异只在
   头/命令格式、槽宽与桩寻址方式。
+
+## 16. 16 位 OMF、MZ 与 .COM（TC-312）
+
+- 输入判定：首字节 `0x80`（THEADR）走 OMF；OMF 只接受 16 位，段
+  `use32` 或 32 位长度报 `LK025`。OMF 与 32/64 位格式混用报 `LK013`；
+  OMF 下 `--subsystem`、`--dynamic-linker`、`--image-base`、`-l` 一律
+  `LK009`。
+- 记录读取：`type(1) + length(2 小端，含 checksum) + data + checksum(1)`；
+  长度与文件尾不符、整条记录字节和 mod 256 非零（checksum 为 0 视为
+  未校验）报 `LK024`。首条必须是 `THEADR`，缺少 `MODEND` 报 `LK024`。
+  识别 `THEADR(0x80)`、`LNAMES(0x96)`、`SEGDEF(0x98)`、`EXTDEF(0x8C)`、
+  `PUBDEF(0x90)`、`LEDATA(0xA0)`、`FIXUPP(0x9C)`、`MODEND(0x8A)`；
+  `COMENT(0x88/0x89)` 跳过，其余记录类型报 `LK024`。
+- 索引字段变长：`< 0x80` 一字节，否则 `0x80|高 7 位` + 低 8 位。适用于
+  SEGDEF 的名字/类/overlay、PUBDEF 的 group/segment、EXTDEF/PUBDEF 的
+  type、FIXUPP 的 frame/target datum。索引越界报 `LK024`。
+- 段合并：按 SEGDEF 名合并同名段，基址 `align_up(前一输出段末, 段对齐)`
+  （16 位按 paragraph，即 16 字节）；`A/C/B/P` 组合都接受，长度累加。
+  输出节同时记 16 位长度，超过 64 KiB 报 `LK027`。
+- 符号：`EXTDEF` 登记外部名（重复定义由通用符号表报 `LK004`）；
+  `PUBDEF` 段必须给出且 group 为 0，绝对 PUBDEF 报 `LK025`。局部符号
+  本来就不发布，FIXUPP 直接指向其 SEGDEF，目标偏移留在字段里。
+- FIXUPP：只接受 `LOC=1`（16 位偏移）；`THREAD` 子记录与 `LOC=0`
+  （8 位）/`LOC=2`（段基址）/`LOC=3`（远指针）报 `LK025`。`FRAME`
+  只允许 `SEGDEF` 与 `TARGET`；`TARGET` 为段时转成内部
+  `LINK_R_ABS16`（`M=1`）或 `LINK_R_PC16`（`M=0`，用于近 call/jmp），
+  `sym=NULL`、`target_sec` 与 `addend` 记录目标偏移；`TARGET` 为外部
+  符号时按 EXTDEF 名建 `LINK_R_ABS16`/`LINK_R_PC16`。外部 `PC` 相对
+  （`M=0`）在批次 1 报 `LK026`。
+- 布局：MZ 输出段按 16 字节段落对齐，`size_of_image` 为末节尾部按
+  16 向上对齐；入口必须是已定义符号（`LK010`），未定义报 `LK005`。
+  `.COM` 输出要求恰好一个输出段（否则 `LK028`），数据从文件偏移
+  `0x100` 开始，入口 IP = `0x100 + 入口偏移`。
+- 重定位回填：`LINK_R_ABS16` 写 `S + A`，`.COM` 额外加 `0x100`；
+  `LINK_R_PC16` 写 `S + A - (P + 2)`，目标与字段不在同一段报 `LK026`。
+  16 位越界报 `LK027`。
+- MZ 头（512 字节、`e_cparhdr=0x20`）：`e_cblp`/`e_cp` 由文件长度算出，
+  `e_crlc=0`（批次 1 不写重定位表），`e_minalloc=0x100`、
+  `e_maxalloc=0xFFFF`，`SS=(镜像末段+1)`、`SP=0x1000`，`CS:IP` 为入口，
+  `e_lfarlc=0x1C`、`e_ovno=0`。镜像从 `0x200` 开始，尾部补齐到
+  段落边界。写文件失败报 `LK011`。
+- 批次 1 限制：不做 `SEG` 段基址修正与 MZ 重定位表、`GRPDEF`/`DGROUP`、
+  `LIDATA`/`COMDEF`、32 位 OMF；这些在后续批次补。

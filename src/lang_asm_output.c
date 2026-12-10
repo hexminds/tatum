@@ -88,7 +88,9 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
                   ? 16
                   : (masm && format == LANG_FMT_BIN
                          ? 16
-                         : (lang_fmt_is_obj32(format) ? 32 : 64));
+                         : (format == LANG_FMT_OMF
+                                ? 16
+                                : (lang_fmt_is_obj32(format) ? 32 : 64)));
     /* ADR-0082 D2：NASM bin 解析器一开始就有空 .text 节，且它是当前节。
      * 这样「先写 .data 再写 .text」的输出顺序与 NASM 一致；空节不占
      * 文件字节，单节源码的产物不变。 */

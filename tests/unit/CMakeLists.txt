@@ -1,4 +1,4 @@
-foreach(t test_strutil test_lexer test_lang_pool test_lang_lexer test_lang_parser test_lang_exec test_lang_symbol test_lang_asm test_expr test_macro test_expand test_diag test_directives test_lang_obj test_lang_disasm test_theme test_lineedit test_console test_exec)
+foreach(t test_strutil test_lexer test_lang_pool test_lang_lexer test_lang_parser test_lang_exec test_lang_symbol test_lang_asm test_expr test_macro test_expand test_diag test_directives test_lang_obj test_lang_omf test_lang_disasm test_theme test_lineedit test_console test_exec)
     add_executable(${t} ${t}.c)
     target_link_libraries(${t} PRIVATE tatum_core)
     add_test(NAME ${t} COMMAND ${t})
@@ -16,8 +16,10 @@ set(TATUM_LINK_TEST_SOURCES
     ${PROJECT_SOURCE_DIR}/src/link/link_macho.c
     ${PROJECT_SOURCE_DIR}/src/link/link_macho_dyn.c
     ${PROJECT_SOURCE_DIR}/src/link/link_macho_out.c
+    ${PROJECT_SOURCE_DIR}/src/link/link_omf.c
+    ${PROJECT_SOURCE_DIR}/src/link/link_mz.c
     ${PROJECT_SOURCE_DIR}/src/link/link_sha256.c)
-foreach(t test_link_coff test_link_merge test_link_pe test_link_elf test_link_elf_dyn test_link_macho test_link_macho_dyn)
+foreach(t test_link_coff test_link_merge test_link_pe test_link_elf test_link_elf_dyn test_link_macho test_link_macho_dyn test_link_omf)
     add_executable(${t} ${t}.c ${TATUM_LINK_TEST_SOURCES})
     target_include_directories(${t} PRIVATE ${PROJECT_SOURCE_DIR}/src/link)
     target_link_libraries(${t} PRIVATE tatum_core)

@@ -1,0 +1,403 @@
+/* 16 位 DOS OMF 读取、合并与 MZ/COM 写出单元测试（TC-312）。 */
+
+#include "test.h"
+
+#include "diag.h"
+#include "link_internal.h"
+
+#include <stdint.h>
+#include <string.h>
+
+typedef struct {
+    uint8_t b[4096];
+    size_t  n;
+} Buf;
+
+static void put16(uint8_t *p, uint16_t v) {
+    p[0] = (uint8_t)(v & 0xFF);
+    p[1] = (uint8_t)(v >> 8);
+}
+
+static void rec(Buf *b, uint8_t type, const uint8_t *data, size_t n) {
+    unsigned rlen = (unsigned)n + 1;
+    unsigned sum = type + (rlen & 0xFF) + ((rlen >> 8) & 0xFF);
+    b->b[b->n++] = type;
+    b->b[b->n++] = (uint8_t)(rlen & 0xFF);
+    b->b[b->n++] = (uint8_t)(rlen >> 8);
+    for (size_t i = 0; i < n; i++) {
+        sum += data[i];
+        b->b[b->n++] = data[i];
+    }
+    b->b[b->n++] = (uint8_t)((0x100u - (sum & 0xFFu)) & 0xFFu);
+}
+
+static size_t name8(uint8_t *p, const char *s) {
+    size_t n = strlen(s);
+    p[0] = (uint8_t)n;
+    memcpy(p + 1, s, n);
+    return n + 1;
+}
+
+static void add_theader(Buf *b) {
+    uint8_t p[16];
+    size_t n = name8(p, "a.asm");
+    rec(b, 0x80, p, n);
+}
+
+static void add_lnames(Buf *b) {
+    uint8_t p[64];
+    size_t n = 0;
+    p[n++] = 0;
+    n += name8(p + n, "code");
+    n += name8(p + n, "CODE");
+    n += name8(p + n, "data");
+    n += name8(p + n, "DATA");
+    rec(b, 0x96, p, n);
+}
+
+static void add_segdef(Buf *b, uint16_t len, uint8_t name, uint8_t cls) {
+    uint8_t p[6];
+    p[0] = 0x28; /* byte 对齐 + public */
+    put16(p + 1, len);
+    p[3] = name;
+    p[4] = cls;
+    p[5] = 1;
+    rec(b, 0x98, p, 6);
+}
+
+static void add_pubdef(Buf *b, uint8_t seg, const char *name, uint16_t off) {
+    uint8_t p[64];
+    size_t n = 0;
+    p[n++] = 0; /* group */
+    p[n++] = seg;
+    n += name8(p + n, name);
+    put16(p + n, off);
+    n += 2;
+    p[n++] = 0; /* type index */
+    rec(b, 0x90, p, n);
+}
+
+static void add_extdef(Buf *b, const char *n1, const char *n2) {
+    uint8_t p[64];
+    size_t n = 0;
+    n += name8(p + n, n1);
+    p[n++] = 0;
+    n += name8(p + n, n2);
+    p[n++] = 0;
+    rec(b, 0x8C, p, n);
+}
+
+static void add_ledata(Buf *b, uint8_t seg, uint16_t off, const uint8_t *data,
+                       size_t len) {
+    uint8_t p[1100];
+    p[0] = seg;
+    put16(p + 1, off);
+    memcpy(p + 3, data, len);
+    rec(b, 0xA0, p, len + 3);
+}
+
+static void add_fixupp(Buf *b, const uint8_t *p, size_t n) {
+    rec(b, 0x9C, p, n);
+}
+
+static void add_modend(Buf *b) {
+    uint8_t p[1] = {0};
+    rec(b, 0x8A, p, 1);
+}
+
+static const uint8_t code_a[] = {
+    0xB8, 0x00, 0x4C, 0xE8, 0x00, 0x00, 0xBA, 0x00,
+    0x00, 0xA1, 0x00, 0x00, 0xCD, 0x21, 0xCB
+};
+
+static void build_a(Buf *b) {
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_lnames(b);
+    add_segdef(b, 15, 2, 3);
+    add_segdef(b, 2, 4, 5);
+    add_pubdef(b, 1, "start", 0);
+    add_extdef(b, "other", "msg");
+    add_ledata(b, 1, 0, code_a, sizeof code_a);
+    static const uint8_t fix[] = {
+        0x84, 0x04, 0x56, 0x01,
+        0xC4, 0x07, 0x56, 0x02,
+        0xC4, 0x0A, 0x56, 0x02
+    };
+    add_fixupp(b, fix, sizeof fix);
+    static const uint8_t data[] = {0x34, 0x12};
+    add_ledata(b, 2, 0, data, sizeof data);
+    add_modend(b);
+}
+
+static void build_b(Buf *b) {
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_lnames(b);
+    add_segdef(b, 1, 2, 3);
+    add_segdef(b, 2, 4, 5);
+    add_pubdef(b, 1, "other", 0);
+    add_pubdef(b, 2, "msg", 0);
+    static const uint8_t code[] = {0xCB};
+    add_ledata(b, 1, 0, code, sizeof code);
+    static const uint8_t data[] = {0x78, 0x56};
+    add_ledata(b, 2, 0, data, sizeof data);
+    add_modend(b);
+}
+
+static void build_com(Buf *b) {
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    uint8_t names[32];
+    size_t nn = 0;
+    names[nn++] = 0;
+    nn += name8(names + nn, "code");
+    nn += name8(names + nn, "CODE");
+    rec(b, 0x96, names, nn);
+    add_segdef(b, 5, 2, 3);
+    add_pubdef(b, 1, "start", 0);
+    static const uint8_t code[] = {0xB8, 0x00, 0x4C, 0xCD, 0x21};
+    add_ledata(b, 1, 0, code, sizeof code);
+    add_modend(b);
+}
+
+typedef struct {
+    int  errors;
+    char last_code[8];
+} Capture;
+
+static void capture_sink(void *user, int level, const char *code,
+                         const char *file, int line, int col,
+                         const char *message) {
+    Capture *c = (Capture *)user;
+    (void)file;
+    (void)line;
+    (void)col;
+    (void)message;
+    if (level > 0) {
+        c->errors++;
+    }
+    snprintf(c->last_code, sizeof c->last_code, "%s", code ? code : "");
+}
+
+static void test_merge_and_layout(Capture *cap) {
+    Buf a, b;
+    build_a(&a);
+    build_b(&b);
+
+    LinkImage img;
+    link_image_init(&img, 0);
+    CHECK(link_omf_load_mem("a.obj", a.b, a.n, &img));
+    CHECK(link_omf_load_mem("b.obj", b.b, b.n, &img));
+    CHECK_I64(cap->errors, 0);
+    CHECK_I64(img.bits, 16);
+    CHECK_I64(img.n_secs, 2);
+    CHECK_STR(img.secs[0].name, "code");
+    CHECK_STR(img.secs[1].name, "data");
+    CHECK_I64(img.secs[0].size, 16);
+    CHECK_I64(img.secs[1].size, 4);
+
+    int st = link_sym_find(&img, "start");
+    int ot = link_sym_find(&img, "other");
+    int ms = link_sym_find(&img, "msg");
+    CHECK(st >= 0 && ot >= 0 && ms >= 0);
+    if (st >= 0 && ot >= 0 && ms >= 0) {
+        CHECK_I64(img.syms[st].sec, 0);
+        CHECK_I64(img.syms[st].off, 0);
+        CHECK_I64(img.syms[ot].sec, 0);
+        CHECK_I64(img.syms[ot].off, 15);
+        CHECK_I64(img.syms[ms].sec, 1);
+        CHECK_I64(img.syms[ms].off, 2);
+    }
+    CHECK_I64(img.secs[0].n_relocs, 3);
+    if (img.secs[0].n_relocs == 3) {
+        CHECK_I64(img.secs[0].relocs[0].kind, LINK_R_PC16);
+        CHECK_I64(img.secs[0].relocs[0].offset, 4);
+        CHECK_STR(img.secs[0].relocs[0].sym, "other");
+        CHECK_I64(img.secs[0].relocs[1].kind, LINK_R_ABS16);
+        CHECK_I64(img.secs[0].relocs[1].offset, 7);
+        CHECK_STR(img.secs[0].relocs[1].sym, "msg");
+        CHECK_I64(img.secs[0].relocs[2].offset, 10);
+    }
+
+    CHECK(link_omf_layout(&img, "start", false));
+    CHECK_I64(img.entry_sec, 0);
+    CHECK_I64(img.entry_off, 0);
+    CHECK_I64(img.size_of_image, 20);
+    CHECK(link_omf_relocs_apply(&img, false));
+    static const uint8_t want_code[] = {
+        0xB8, 0x00, 0x4C, 0xE8, 0x09, 0x00, 0xBA, 0x02,
+        0x00, 0xA1, 0x02, 0x00, 0xCD, 0x21, 0xCB, 0xCB
+    };
+    CHECK(memcmp(img.secs[0].data, want_code, sizeof want_code) == 0);
+    static const uint8_t want_data[] = {0x34, 0x12, 0x78, 0x56};
+    CHECK(memcmp(img.secs[1].data, want_data, sizeof want_data) == 0);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_mz_build(&img, false, &out));
+    CHECK_I64(out.len, 0x200 + 20);
+    const uint8_t *h = (const uint8_t *)out.data;
+    CHECK_I64(link_rd16(h + 0), 0x5A4D);
+    CHECK_I64(link_rd16(h + 2), 20);       /* 最后一页字节数 */
+    CHECK_I64(link_rd16(h + 4), 2);        /* 页数 */
+    CHECK_I64(link_rd16(h + 6), 0);        /* 重定位项数 */
+    CHECK_I64(link_rd16(h + 8), 0x20);     /* 头段数 */
+    CHECK_I64(link_rd16(h + 0x0A), 0x100); /* minalloc */
+    CHECK_I64(link_rd16(h + 0x0C), 0xFFFF);
+    CHECK_I64(link_rd16(h + 0x0E), 2); /* SS：镜像末段 + 1 */
+    CHECK_I64(link_rd16(h + 0x10), 0x1000);
+    CHECK_I64(link_rd16(h + 0x14), 0); /* IP */
+    CHECK_I64(link_rd16(h + 0x16), 0); /* CS */
+    CHECK_I64(link_rd16(h + 0x18), 0x1C);
+    CHECK(memcmp(h + 0x200, want_code, 16) == 0);
+    CHECK(memcmp(h + 0x210, want_data, 4) == 0);
+    sbuf_free(&out);
+    link_image_free(&img);
+}
+
+static void test_com(Capture *cap) {
+    Buf c;
+    build_com(&c);
+    LinkImage img;
+    link_image_init(&img, 0);
+    CHECK(link_omf_load_mem("c.obj", c.b, c.n, &img));
+    CHECK_I64(cap->errors, 0);
+    CHECK(link_omf_layout(&img, "start", true));
+    CHECK_I64(img.entry_off, 0);
+    CHECK(link_omf_relocs_apply(&img, true));
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_mz_build(&img, true, &out));
+    CHECK_I64(out.len, 0x105);
+    const uint8_t *p = (const uint8_t *)out.data;
+    for (size_t i = 0; i < 0x100; i++) {
+        CHECK_I64(p[i], 0);
+    }
+    static const uint8_t code[] = {0xB8, 0x00, 0x4C, 0xCD, 0x21};
+    CHECK(memcmp(p + 0x100, code, sizeof code) == 0);
+    sbuf_free(&out);
+    link_image_free(&img);
+}
+
+static void test_com_reloc(Capture *cap) {
+    /* 段内绝对 16 位偏移在 .COM 中要叠加装入偏移 0x100。 */
+    Buf c;
+    memset(&c, 0, sizeof c);
+    add_theader(&c);
+    uint8_t names[32];
+    size_t nn = 0;
+    names[nn++] = 0;
+    nn += name8(names + nn, "code");
+    nn += name8(names + nn, "CODE");
+    rec(&c, 0x96, names, nn);
+    add_segdef(&c, 5, 2, 3);
+    add_pubdef(&c, 1, "start", 0);
+    add_pubdef(&c, 1, "msg", 3);
+    static const uint8_t code[] = {0xBA, 0x03, 0x00, 0xCD, 0x21};
+    add_ledata(&c, 1, 0, code, sizeof code);
+    static const uint8_t fix[] = {0xC4, 0x01, 0x54, 0x01};
+    add_fixupp(&c, fix, sizeof fix);
+    add_modend(&c);
+
+    LinkImage img;
+    link_image_init(&img, 0);
+    CHECK(link_omf_load_mem("c.obj", c.b, c.n, &img));
+    CHECK_I64(cap->errors, 0);
+    CHECK(link_omf_layout(&img, "start", true));
+    CHECK(link_omf_relocs_apply(&img, true));
+    CHECK_I64(img.secs[0].data[1], 0x03);
+    CHECK_I64(img.secs[0].data[2], 0x01); /* 0x0103 */
+    link_image_free(&img);
+}
+
+static void test_errors(Capture *cap) {
+    Buf a;
+    build_a(&a);
+
+    /* 校验和损坏 -> LK024。 */
+    Buf bad = a;
+    bad.b[bad.n - 1] ^= 0xFF;
+    LinkImage img;
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("bad.obj", bad.b, bad.n, &img));
+    CHECK_STR(cap->last_code, "LK024");
+    link_image_free(&img);
+
+    /* 缺 MODEND -> LK024。 */
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("trunc.obj", a.b, a.n - 5, &img));
+    CHECK_STR(cap->last_code, "LK024");
+    link_image_free(&img);
+
+    /* THREAD 子记录 -> LK025。 */
+    Buf th;
+    memset(&th, 0, sizeof th);
+    add_theader(&th);
+    uint8_t names[32];
+    size_t nn = 0;
+    names[nn++] = 0;
+    nn += name8(names + nn, "code");
+    nn += name8(names + nn, "CODE");
+    rec(&th, 0x96, names, nn);
+    add_segdef(&th, 2, 2, 3);
+    static const uint8_t two[2] = {0, 0};
+    add_ledata(&th, 1, 0, two, 2);
+    static const uint8_t thread[] = {0x00};
+    add_fixupp(&th, thread, sizeof thread);
+    add_modend(&th);
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("thread.obj", th.b, th.n, &img));
+    CHECK_STR(cap->last_code, "LK025");
+    link_image_free(&img);
+
+    /* 段基址修正（LOC=2）-> LK026。 */
+    Buf seg;
+    memset(&seg, 0, sizeof seg);
+    add_theader(&seg);
+    rec(&seg, 0x96, names, nn);
+    add_segdef(&seg, 2, 2, 3);
+    add_ledata(&seg, 1, 0, two, 2);
+    static const uint8_t basefix[] = {0x88, 0x00, 0x54, 0x01};
+    add_fixupp(&seg, basefix, sizeof basefix);
+    add_modend(&seg);
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("seg.obj", seg.b, seg.n, &img));
+    CHECK_STR(cap->last_code, "LK026");
+    link_image_free(&img);
+
+    /* 多段 .COM -> LK028。 */
+    link_image_init(&img, 0);
+    CHECK(link_omf_load_mem("a.obj", a.b, a.n, &img));
+    cap->errors = 0;
+    CHECK(!link_omf_layout(&img, "start", true));
+    CHECK_STR(cap->last_code, "LK028");
+    link_image_free(&img);
+
+    /* 16 位 OMF 与 64 位镜像混用 -> LK013。 */
+    link_image_init(&img, 0);
+    img.bits = 64;
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("a.obj", a.b, a.n, &img));
+    CHECK_STR(cap->last_code, "LK013");
+    link_image_free(&img);
+}
+
+static void run_tests(void) {
+    Capture cap;
+    memset(&cap, 0, sizeof cap);
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    test_merge_and_layout(&cap);
+    test_com(&cap);
+    test_com_reloc(&cap);
+    test_errors(&cap);
+    diag_unbind(prev);
+}
+
+TEST_MAIN()
