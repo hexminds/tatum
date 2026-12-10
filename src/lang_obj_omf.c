@@ -351,7 +351,8 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                 if (rel->type == LANG_R_X86_64_16) {
                     chunk[o] = (uint8_t)(v & 0xFF);
                     chunk[o + 1] = (uint8_t)((v >> 8) & 0xFF);
-                } else if (rel->type == LANG_R_X86_64_PLT32) {
+                } else if (rel->type == LANG_R_X86_64_PLT32 ||
+                           rel->type == LANG_R_SEG16) {
                     chunk[o] = 0;
                     chunk[o + 1] = 0;
                 }
@@ -390,17 +391,22 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                 int64_t tvalue = (rs->section_sym ? 0 : (int64_t)rs->offset) +
                                  rel->addend +
                                  (rel->type == LANG_R_X86_64_PLT32 ? 2 : 0);
-                unsigned m;
+                unsigned m, locat;
                 if (rel->type == LANG_R_X86_64_16) {
                     m = 1; /* segment-relative 16-bit offset */
+                    locat = 1;
                 } else if (rel->type == LANG_R_X86_64_PLT32) {
                     m = 0; /* self-relative 16-bit displacement */
+                    locat = 1;
+                } else if (rel->type == LANG_R_SEG16) {
+                    m = 1;     /* segment-relative */
+                    locat = 2; /* 段基址修正（ADR-0223 D7） */
                 } else {
                     ok = omf_fail("OMF relocation type is not supported");
                     break;
                 }
-                put_u8(&fixes, 0x80u | (m ? 0x40u : 0u) | (1u << 2) |
-                                     ((d >> 8) & 3u));
+                put_u8(&fixes, 0x80u | (m ? 0x40u : 0u) |
+                                     (locat << 2) | ((d >> 8) & 3u));
                 put_u8(&fixes, d & 0xFFu);
                 if (!external && rel->type == LANG_R_X86_64_PLT32) {
                     /* F=0，FRAME=5，T=0，P=0（带目标位移），TARGT=0 段。 */

@@ -33,7 +33,8 @@ typedef enum {
     LINK_R_ABS32S, /* 符号扩展的 32 位绝对地址 */
     LINK_R_ABS16,
     LINK_R_ABS8,
-    LINK_R_PC16 /* 16 位 PC 相对：S + A - (P + 2)（OMF，ADR-0223） */
+    LINK_R_PC16, /* 16 位 PC 相对：S + A - (P + 2)（OMF，ADR-0223） */
+    LINK_R_SEG16 /* 16 位段基址：目标节 rva / 16 + A（OMF，ADR-0223 D7） */
 } LinkRelocKind;
 
 typedef struct {

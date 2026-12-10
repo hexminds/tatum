@@ -39,6 +39,11 @@ bool lang_parse_expr_tokens_asm86(const char *file, const LangTok *v, size_t n,
 bool lang_parse_expr_tokens_masm(const char *file, const LangTok *v, size_t n,
                                  LangExpr **out);
 
+/* NASM 方言的表达式切片解析（ADR-0223 D7）：把 `SEG` 解析为一元运算，
+ * 供 `--syntax nasm` 的段基址引用使用。 */
+bool lang_parse_expr_tokens_nasm(const char *file, const LangTok *v, size_t n,
+                                 LangExpr **out);
+
 /* 解析切片开头的**一个前缀表达式**，不要求吃完整个切片：成功时 *out 是
  * 表达式、*used 是消耗的记号数，剩余记号留给调用方。供 `times <count>
  * <statement>` 在一条语句内部找分界用（ADR-0073 D1）。空切片报错。 */

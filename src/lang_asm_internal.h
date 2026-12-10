@@ -841,7 +841,8 @@ bool asm_parse_int(const Asm *a, const char *s, int64_t *out);
 bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc);
 bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
                        bool *has_reloc, const char **name, int *sec_idx,
-                       RefAccess acc, bool pc_rel, const char **wrt);
+                       RefAccess acc, bool pc_rel, const char **wrt,
+                       uint32_t *reloc_hint);
 uint32_t reloc_type_for_width(int w);
 bool reloc_add(Asm *a, int sec, uint32_t off, uint32_t type,
                       const char *name, int sec_idx, int64_t addend,

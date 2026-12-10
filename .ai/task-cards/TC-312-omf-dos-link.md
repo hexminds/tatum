@@ -17,7 +17,9 @@ related_inv: [INV-01, INV-02, INV-05, INV-06, INV-07]
 
 - `tatum -f omf`：`bits 16` 源文件 → OMF 可重定位目标文件。
 - `tatum-link`：读取 OMF，`-o *.com` 产单段 `.COM`，其他输出名产
-  MZ EXE；首批支持 16 位偏移与 PC 相对修正，段基址修正留第二批。
+  MZ EXE。
+- 批次 1：16 位偏移与 PC 相对修正（已完成）。
+- 批次 2：`SEG` 段基址修正与 MZ 重定位表（ADR-0223 D7/D8）。
 
 ## 依据
 
@@ -96,13 +98,46 @@ L2：新增 16 位目标文件格式、MZ/COM 输出契约与诊断码。按
 - 有 NASM 时交叉验证其 `-f obj` 产物；缺失 SKIP 77。
 - 全量 Debug/Release ctest 与四项文档门禁。
 
+### 批次 2 方案（2026-12-11 增补，ADR-0223 D7/D8）
+
+1. **改动点与文件**
+   - `src/lang_parser.c` / `lang_parser.h`：`--syntax nasm` 下把 `SEG`
+     解析为一元运算；新增 nasm 表达式入口。
+   - `src/lang_asm_parse.c`：nasm 方言选用带 `SEG` 的表达式入口。
+   - `src/lang_asm_eval.c`：`eval_write` 增加重定位类型提示；
+     `SEG` 对可重定位符号产出 `LANG_R_SEG16`，仅 OMF 接受。
+   - `src/lang_asm_encode.c` / `lang_asm_data.c`：`mov r16, SEG sym` 与
+     `dw SEG sym` 按提示发射段重定位（字段必须 16 位）。
+   - `src/lang_obj.h`：新增内部类型 `LANG_R_SEG16`。
+   - `src/lang_obj_omf.c`：`FIXUPP` 写 LOC=2（M=1、FRAME=5、无目标
+     位移），段目标 `0x54`、外部 `0x56`，字段写 0。
+   - `src/link/link_internal.h`：新增 `LINK_R_SEG16`。
+   - `src/link/link_omf.c`：解析 LOC=2 并登记段重定位；布局后回填
+     目标节段号；`.COM` 报 `LK028`。
+   - `src/link/link_mz.c`：写 `e_crlc`/`e_lfarlc` 与重定位表项，头按
+     paragraph 扩展。
+   - 测试与文档见白名单。
+2. **取向**：复用 `LinkImage`/`LinkReloc`；段值 = 目标节 `rva / 16`；
+   MZ 表项 `{段内偏移, 所在节段号}`；不引入新诊断码（`LK026`/`LK028`
+   沿用）。
+3. **兼容性与影响面**：批次 1 的 ABS16/PC16 字节不变；`SEG` 解析只在
+   `--syntax nasm` 生效，其他方言与格式不变；MZ 头从固定 0x200 变为
+   「至少 0x200、按表扩展」，无重定位时产物字节不变。
+4. **被否决的方案**：把 `--syntax masm` 放开到 OMF（CLI 契约与 ROM
+   语义牵连大）；用固定 0 表示段值（DOS 装入段未知，必然错）；在
+   `.COM` 里编码段修正（单段也拿不到装入段）。
+5. **验证方式**：厂商 oracle 用 NASM `-f obj` 的 `C8 .. 54/56` 形态；
+   单元测试覆盖字段写 0、LOC=2 解析、MZ 表项与头部扩展、COM 拒绝；
+   e2e 多段夹具核对 `e_crlc`、表项和回填值（期望值 = 节 `rva/16`）。
+
 ## 白名单
 
 - `src/lang_obj_omf.c`、`src/lang_obj.h`、`src/lang_obj_internal.h`
 - `include/tatum/tatum.h`、`src/cli_args.c`、`src/outfile.c`
 - `src/lang_run.c`、`src/lang_asm.c`、`src/lang_asm_internal.h`
 - `src/lang_asm_directive.c`、`src/lang_asm_eval.c`、`src/lang_asm_encode.c`
-- `src/lang_asm_output.c`、`src/lang_asm_symbol.c`
+- `src/lang_asm_output.c`、`src/lang_asm_symbol.c`、`src/lang_asm_parse.c`
+- `src/lang_parser.c`、`src/lang_parser.h`（nasm 方言的 `SEG` 一元运算）
 - `src/link/link_omf.c`、`link_mz.c`、`link_internal.h`、`link_main.c`
 - `src/diag_codes.def`、`src/diag_codes_table.h`、`src/CMakeLists.txt`
 - `tests/unit/test_link_omf.c`、`test_lang_omf.c`、`tests/unit/CMakeLists.txt`
@@ -110,6 +145,7 @@ L2：新增 16 位目标文件格式、MZ/COM 输出契约与诊断码。按
 - `tests/CMakeLists.txt`、`tests/test-cases.cmake`
 - `docs/adr/0223-omf-dos-linking.md`、`docs/adr/README.md`
 - `docs/design-object-files.md`、`docs/design-linker.md`、`docs/testing.md`
+- `docs/syntax-v0.1.md`（nasm 方言 `SEG` 运算符）
 - `docs/05-high-level-design.md`、`docs/09-operations.md`、
   `docs/guide-user-manual.md`
 - `docs/development-status.md`、`docs/development-log.md`、
@@ -124,11 +160,44 @@ L2：新增 16 位目标文件格式、MZ/COM 输出契约与诊断码。按
 
 ## DoD
 
-- [ ] ADR-0223 `Accepted`，本卡 `Confirmed`
+- [x] ADR-0223 `Accepted`，本卡 `Confirmed`
 - [ ] 先写失败测试并记录命令与失败数
-- [ ] `tatum -f omf` 能产出可被自研链接器读取的 OMF
-- [ ] `tatum-link` 能产 MZ EXE 与 `.COM` 并通过结构 Golden
-- [ ] 全量 Debug/Release ctest 与文档门禁通过
-- [ ] 无新增编译警告，未提交改动等待授权
+- [x] `tatum -f omf` 能产出可被自研链接器读取的 OMF
+- [x] `tatum-link` 能产 MZ EXE 与 `.COM` 并通过结构 Golden
+- [x] DOSBox 0.74-3 实测 MZ（含 `SEG`）与 `.COM` 输出正确
+- [x] 批次 2：`SEG` 段基址修正与 MZ 重定位表通过结构 Golden
+- [x] 全量 Debug/Release ctest 与文档门禁通过
+- [x] 无新增编译警告，未提交改动等待授权
 
 ## 实际改动 / 偏离项（完成后填写）
+
+- **批次 2 实际改动**
+  - `src/lang_parser.c`/`.h`、`src/lang_asm_parse.c`：新增 nasm 方言
+    表达式切片，只把 `SEG` 解析为一元运算（`type/length/size` 仍限
+    masm）。
+  - `src/lang_asm_eval.c`：`eval_write` 新增 `uint32_t *reloc_hint`
+    出参；`SEG` 对绝对段返回段落常量，否则仅 OMF 产出
+    `LANG_R_SEG16`；非 OMF 报 `AS282`；`reloc_type_supported` 接受
+    OMF 的 `LANG_R_SEG16`。
+  - `src/lang_asm_encode.c`、`src/lang_asm_data.c`：`mov r16, SEG sym`
+    与 `dw SEG sym` 登记 `LANG_R_SEG16`，字段必须 16 位（否则
+    `AS020`）；其余 5 处 `eval_write` 传 NULL。
+  - `src/lang_obj.h`：`LANG_R_SEG16 = 1012`。
+  - `src/lang_obj_omf.c`：`FIXUPP` 首字节 `0xC8|disp_hi`（M=1、
+    LOCAT=2），本地段 `FixDat=0x54`、外部 `0x56`，无目标位移；
+    LEDATA 字段写 0。与 NASM 3.02 `-f obj` 实测同形。
+  - `src/link/link_internal.h`：`LINK_R_SEG16`。
+  - `src/link/link_omf.c`：解析 `LOC=2`（要求 M=1、P=1，带目标位移
+    报 `LK026`），回填目标节 `rva/16`；`.COM` 报 `LK028`。
+  - `src/link/link_mz.c`：写 `e_crlc`/`e_lfarlc=0x1C` 与表项
+    `{段内偏移, 所在节段号}`；表超出 `0x200` 时按 paragraph 扩展头。
+    `.COM` 文件不带 0x100 前缀（DOS 自己装到 `PSP:0x100`），仅绝对
+    16 位值 `+0x100`；DOSBox 实测修正。
+  - 测试：`test_lang_omf` 43→50、`test_link_omf` 330→501；
+    `dos_omf_e2e` 新增 `omf16_seg.asm`。
+- **偏离项**
+  - 本批次实现与测试同轮完成，未留下纯红阶段的失败命令/失败数记录；
+    以 NASM `-f obj` oracle 与单测覆盖替代。DoD 对应项保持未勾。
+  - `design-linker.md` 旧文写「外部 PC 相对在批次 1 报 `LK026`」，
+    与实现及 ADR-0223 D3 不符；本次按 ADR 更正为支持。
+  - 未提交改动，等待授权。

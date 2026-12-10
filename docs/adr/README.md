@@ -1,10 +1,10 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.151
+version: 1.152
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 source_of_truth: false
 ---
 
@@ -271,7 +271,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0220](0220-elf64-linking.md) | ELF64 可执行文件链接（TC-309，**2026-12-10 用户批准开工**，L2）：ET_REL → 固定基址 `ET_EXEC`；静态合并与 `64/PC32/PLT32/32/32S/16/8` 重定位；glibc 动态链接生成 `.interp`/`.dynsym`/`.dynstr`/`.rela.plt`/`.plt`/`.got.plt`/`.dynamic` 与 `PT_INTERP`/`PT_DYNAMIC`；立即绑定（`DT_BIND_NOW`）；只支持函数导入；新增 `--dynamic-linker` 与 `LK012`–`LK017`；不做 PIE、copy relocation、归档库、调试信息 | Accepted | `src/link/` / `src/diag_codes.def` / `docs/` / `tests/` |
 | [ADR-0221](0221-macho64-linking.md) | Mach-O 64 可执行文件链接（TC-310，**2026-12-10 待确认**，L2）：`MH_OBJECT` → 固定基址 `MH_EXECUTE`；静态与 libSystem 动态；`__stubs`/`__got` 与 `LC_DYLD_INFO_ONLY` 立即绑定；`LC_LOAD_DYLINKER`/`LC_MAIN`/`LC_BUILD_VERSION`；ad-hoc `LC_CODE_SIGNATURE`（SHA-256 CodeDirectory）；新增 `LK018`–`LK022`；不做 PIE、arm64、数据符号导入、惰性绑定、归档库 | Proposed | `src/link/` / `src/diag_codes.def` / `docs/` / `tests/` |
 | [ADR-0222](0222-32bit-linking.md) | `tatum-link` 32 位三格式链接（TC-311，**2026-12-10 用户指示按原计划开工**，L2）：PE32（COFF i386，4 字节 ILT/IAT 与 `FF 25` 绝对桩）、ELF32（`SHT_REL` 隐式加数、`R_386_32/PC32/PLT32/16/8`、`.rel.plt` 与 `DT_PLTREL=DT_REL`）、Mach-O 32（`MH_MAGIC`/`LC_SEGMENT`/12 字节 `nlist`，只做结构验证）；`LinkImage.bits` 定宽，32/64 混链报 `LK023`；默认基址 `0x400000`/`0x08048000`/`0x1000`；不做 32 位 PIE、GOT 数据导入与归档库 | Accepted | `src/link/` / `src/diag_codes.def` / `tests/` / `docs/` |
-| [ADR-0223](0223-omf-dos-linking.md) | 16 位 DOS OMF 与 MZ/COM 链接（TC-312，**2026-12-10 用户选择 OMF**，L2）：`tatum -f omf` 产出 Intel OMF-51 子集（THEADR/LNAMES/SEGDEF/PUBDEF/EXTDEF/LEDATA/FIXUPP/MODEND，只允许 `bits 16` 与 16 位偏移/PC 相对修正）；`tatum-link` 读 OMF，输出 MZ EXE（512 字节头、段落对齐、合成 4 KiB 栈）与 `.COM`（0x100 前缀）；新增 `LK024`–`LK028`、`AS283`、`OB004`；批次 1 不做 GRPDEF/DGROUP、LIDATA/COMDEF、段基址修正、MZ 重定位表与 32 位 OMF | Accepted | `src/lang_obj_omf.c` / `src/link/link_omf.c` / `src/link/link_mz.c` / `src/diag_codes.def` / `tests/` / `docs/` |
+| [ADR-0223](0223-omf-dos-linking.md) | 16 位 DOS OMF 与 MZ/COM 链接（TC-312，**2026-12-10 用户选择 OMF**，L2）：`tatum -f omf` 产出 Intel OMF-51 子集（THEADR/LNAMES/SEGDEF/PUBDEF/EXTDEF/LEDATA/FIXUPP/MODEND，只允许 `bits 16` 与 16 位偏移/PC 相对修正）；`tatum-link` 读 OMF，输出 MZ EXE（512 字节头、段落对齐、合成 4 KiB 栈）与 `.COM`（文件即装入映像，DOS 装到 `0x100`）；新增 `LK024`–`LK028`、`AS283`、`OB004`；批次 1 不做 GRPDEF/DGROUP、LIDATA/COMDEF、段基址修正、MZ 重定位表与 32 位 OMF，批次 2 已补段基址修正与 MZ 重定位表 | Accepted | `src/lang_obj_omf.c` / `src/link/link_omf.c` / `src/link/link_mz.c` / `src/diag_codes.def` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

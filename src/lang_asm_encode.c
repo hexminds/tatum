@@ -635,7 +635,8 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
             const char *wrt = NULL;
             int         sec_idx = -1;
             if (!eval_write(a, ol->ops[imm_idx].imm, &field, &has_reloc,
-                            &name, &sec_idx, REF_ACC_ADDR, false, &wrt)) {
+                            &name, &sec_idx, REF_ACC_ADDR, false, &wrt,
+                            NULL)) {
                 return false;
             }
             uint32_t rtype   = LANG_R_X86_64_64;
@@ -851,8 +852,9 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                 const char *name = NULL;
                 const char *wrt = NULL;
                 int         sec_idx = -1;
+                uint32_t    hint = 0;
                 if (!eval_write(a, iop->imm, &field, &has_reloc, &name,
-                                &sec_idx, REF_ACC_ADDR, false, &wrt)) {
+                                &sec_idx, REF_ACC_ADDR, false, &wrt, &hint)) {
                     return false;
                 }
                 uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len);
@@ -871,9 +873,22 @@ static bool emit_gpr_form(Asm *a, SBuf *b, const InsnDef *d,
                         return false;
                     }
                 } else if (has_reloc) {
-                    if (!reloc_add(a, a->cur, off,
-                                   reloc_type_for_width(width), name, sec_idx,
-                                   field, iop->line, iop->col)) {
+                    /* 段基址修正只允许 16 位字段（ADR-0223 D7）。 */
+                    if (hint == LANG_R_SEG16) {
+                        if (width != 2) {
+                            diag_error_c_at("AS020", a->file, iop->line,
+                                            iop->col,
+                                            "'SEG' requires a 16-bit field");
+                            return false;
+                        }
+                        if (!reloc_add(a, a->cur, off, hint, name, sec_idx, 0,
+                                       iop->line, iop->col)) {
+                            return false;
+                        }
+                    } else if (!reloc_add(a, a->cur, off,
+                                          reloc_type_for_width(width), name,
+                                          sec_idx, field, iop->line,
+                                          iop->col)) {
                         return false;
                     }
                 } else if (!check_value(a, field, width * 8, false,
@@ -1150,7 +1165,7 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
             const char *wrt = NULL;
             int         sec_idx = -1;
             if (!eval_write(a, ol->ops[0].imm, &field, &has_reloc, &name,
-                            &sec_idx, REF_ACC_ADDR, true, &wrt)) {
+                            &sec_idx, REF_ACC_ADDR, true, &wrt, NULL)) {
                 return false;
             }
             if (has_reloc && wrt) {
@@ -1404,7 +1419,7 @@ static bool emit_moffs_form(Asm *a, SBuf *b, const InsnForm *f,
          * 命中 A1，32 位模式没有 RIP-relative，ADR-0048 D3）。常量部分
          * 写进偏移字段，符号由重定位补齐——与 `dd g` 同口径。 */
         if (!eval_write(a, op->disp, &v, &has_reloc, &rname, &rsec,
-                        op_access(a, op), false, &wrt)) {
+                        op_access(a, op), false, &wrt, NULL)) {
             return false;
         }
     } else if (!eval_maybe_symbol(a, op->disp, &v, op_access(a, op))) {

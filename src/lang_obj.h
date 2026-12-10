@@ -58,6 +58,9 @@ enum {
      * SECTION/SECREL（NASM 3.02 在 win32/win64 都用 0x0a/0x0b）。 */
     LANG_R_COFF_SECTION    = 1010,
     LANG_R_COFF_SECREL     = 1011,
+    /* ADR-0223 D7：16 位 OMF 的段基址修正（`SEG sym`）；只有 OMF writer
+     * 接受，字段宽度固定 16 位。 */
+    LANG_R_SEG16           = 1012,
 };
 
 /* 重定位项：offset 为被重定位字段在节内的起始偏移；sym 为 LangObj.syms

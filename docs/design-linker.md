@@ -1,10 +1,10 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
@@ -380,24 +380,27 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 符号：`EXTDEF` 登记外部名（重复定义由通用符号表报 `LK004`）；
   `PUBDEF` 段必须给出且 group 为 0，绝对 PUBDEF 报 `LK025`。局部符号
   本来就不发布，FIXUPP 直接指向其 SEGDEF，目标偏移留在字段里。
-- FIXUPP：只接受 `LOC=1`（16 位偏移）；`THREAD` 子记录与 `LOC=0`
-  （8 位）/`LOC=2`（段基址）/`LOC=3`（远指针）报 `LK025`。`FRAME`
+- FIXUPP：接受 `LOC=1`（16 位偏移）与 `LOC=2`（段基址，ADR-0223 D7）；
+  `THREAD` 子记录与 `LOC=0`（8 位）/`LOC=3`（远指针）报 `LK025`。`FRAME`
   只允许 `SEGDEF` 与 `TARGET`；`TARGET` 为段时转成内部
   `LINK_R_ABS16`（`M=1`）或 `LINK_R_PC16`（`M=0`，用于近 call/jmp），
   `sym=NULL`、`target_sec` 与 `addend` 记录目标偏移；`TARGET` 为外部
-  符号时按 EXTDEF 名建 `LINK_R_ABS16`/`LINK_R_PC16`。外部 `PC` 相对
-  （`M=0`）在批次 1 报 `LK026`。
+  符号时按 EXTDEF 名建 `LINK_R_ABS16`/`LINK_R_PC16`。`LOC=2` 要求 `M=1`
+  且无目标位移（P=1，否则 `LK026`），登记 `LINK_R_SEG16`（段目标记
+  `target_sec`，外部符号按名），加数 0。
 - 布局：MZ 输出段按 16 字节段落对齐，`size_of_image` 为末节尾部按
   16 向上对齐；入口必须是已定义符号（`LK010`），未定义报 `LK005`。
-  `.COM` 输出要求恰好一个输出段（否则 `LK028`），数据从文件偏移
-  `0x100` 开始，入口 IP = `0x100 + 入口偏移`。
+  `.COM` 输出要求恰好一个输出段（否则 `LK028`），文件即段数据（DOS
+  装入到 `PSP:0x100`，文件内不加前缀），入口 IP = `0x100 + 入口偏移`。
 - 重定位回填：`LINK_R_ABS16` 写 `S + A`，`.COM` 额外加 `0x100`；
-  `LINK_R_PC16` 写 `S + A - (P + 2)`，目标与字段不在同一段报 `LK026`。
+  `LINK_R_PC16` 写 `S + A - (P + 2)`，目标与字段不在同一段报 `LK026`；
+  `LINK_R_SEG16` 写目标节 `rva / 16 + A`，`.COM` 报 `LK028`。
   16 位越界报 `LK027`。
-- MZ 头（512 字节、`e_cparhdr=0x20`）：`e_cblp`/`e_cp` 由文件长度算出，
-  `e_crlc=0`（批次 1 不写重定位表），`e_minalloc=0x100`、
-  `e_maxalloc=0xFFFF`，`SS=(镜像末段+1)`、`SP=0x1000`，`CS:IP` 为入口，
-  `e_lfarlc=0x1C`、`e_ovno=0`。镜像从 `0x200` 开始，尾部补齐到
-  段落边界。写文件失败报 `LK011`。
-- 批次 1 限制：不做 `SEG` 段基址修正与 MZ 重定位表、`GRPDEF`/`DGROUP`、
-  `LIDATA`/`COMDEF`、32 位 OMF；这些在后续批次补。
+- MZ 头（至少 512 字节、`e_cparhdr=0x20`；重定位表超出 `0x200` 字节时
+  按 paragraph 扩展，镜像随头后移）：`e_cblp`/`e_cp` 由文件长度算出，
+  `e_crlc` 为段基址表项数，表在 `0x1C`，每项 `{段内偏移, 所在节段号}`
+  （`e_lfarlc=0x1C`）；`e_minalloc=0x100`、`e_maxalloc=0xFFFF`，
+  `SS=(镜像末段+1)`、`SP=0x1000`，`CS:IP` 为入口，`e_ovno=0`。镜像从
+  头之后开始，尾部补齐到段落边界。写文件失败报 `LK011`。
+- 批次 2 已完成 `SEG` 段基址修正与 MZ 重定位表；仍不做 `GRPDEF`/`DGROUP`、
+  `LIDATA`/`COMDEF` 与 32 位 OMF。

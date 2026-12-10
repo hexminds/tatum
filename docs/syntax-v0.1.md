@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.92
+version: 1.93
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
@@ -818,6 +818,13 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
 - `..sym`：只接受非 PC 绝对字段，强制重定位打符号本身（不改写节符号）。1/2/4/8 字节字段分别用对应绝对类型；ELF64 的 32 位有符号位移上下文（`[abs]`/`lea`）用 `R_X86_64_32S`；ELF32 的 8 字节字段按 ADR-0048 D4 拒收，报 `AS256`。
 - 宽度不足/超出的组合一律报 `AS256`，不退化成「窄字段 + 宽重定位」的坏对象；纯常量左侧被接受且忽略修饰，不产生重定位。
 - 与 NASM 的有意偏离：ELF32 `dd sym+4 wrt ..sym` 本实现保留常量 4（NASM 的 REL 字段写 0，会丢常量）；ELF32 `..plt` 的普通局部与 `sym+4` 形式统一按 `AS256` 拒收（NASM 接受并落节符号，登记 gap）。
+
+NASM 方言的 16 位 OMF 输出（`-f omf`）下，`SEG sym` 取符号所在段的段落值（TC-312 / ADR-0223 D7）：
+
+- 可重定位段或未定义外部符号产生段基址重定位：被修正字段写 0，`FIXUPP` 用 `LOC=2`（`M=1`、`FRAME=TARGET`、无 Target Displacement）；本文件定义的目标 `FIXDAT=0x54` 指向 `SEGDEF`，外部符号 `0x56` 指向 `EXTDEF`。链接器把它转成 `LINK_R_SEG16`，MZ 头写重定位表项。
+- 字段必须是 16 位（`dw`、`mov r16, ...`），其他宽度报 `AS020`。
+- 绝对段（`SEGMENT AT`）仍返回段落常量；非 OMF 输出只能对绝对段求值，否则报 `AS282`。
+- 只在 `--syntax nasm` 下解析；默认方言与 `masm` 方言的 `SEG` 行为不变。
 
 `%pragma`（NASM 手册 5.13）由预处理器处理：`ignore`、`preproc`（`sane_empty_expansion`）与 `limit`（`rep`/`macro-levels`/`include`）三个命名空间有实际效果，其余命名空间与未知子指令静默（ADR-0078 D5）。其中唯一会改产物的是 Mach-O 的格式设施（TC-130 / ADR-0094）：
 

@@ -1,10 +1,10 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.215
+version: 2.216
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
@@ -22,7 +22,8 @@ source_of_truth: true
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
-| 2026-12-10 | TC-312 / ADR-0223 | `tatum-link` 第 5 阶段：`tatum -f omf` 产出 16 位 OMF-51 子集（THEADR/LNAMES/SEGDEF/EXTDEF/PUBDEF/LEDATA/FIXUPP/MODEND，变长索引、1 KiB 分块），`tatum-link` 读 OMF 并输出 MZ EXE（0x200 头、段对齐、SS:SP、`e_crlc=0`）或 `.COM`（单段、0x100 前缀、绝对地址 +0x100）；新增 LK024–LK028、AS283、AS020（OMF 白名单）；只做 16 位，32/64 混链报 `LK013`；CTest 304 |
+| 2026-12-11 | TC-312 / ADR-0223 | 16 位 OMF 链接批次 2：`--syntax nasm` 的 `SEG` 一元运算符（`LANG_R_SEG16`），字段写 0，`FIXUPP` 写 `LOC=2`（`0xC8` + `0x54/0x56`，与 NASM `-f obj` 实测同形）；链接器接受 `LOC=2` 并回填目标节 `rva/16`，MZ 头写 `e_crlc`/`e_lfarlc=0x1C` 重定位表项，表超出 `0x200` 时按 paragraph 扩展头；`.COM` 含段修正报 `LK028`；单元 50/245 检查 |
+| 2026-12-10 | TC-312 / ADR-0223 | `tatum-link` 第 5 阶段：`tatum -f omf` 产出 16 位 OMF-51 子集（THEADR/LNAMES/SEGDEF/EXTDEF/PUBDEF/LEDATA/FIXUPP/MODEND，变长索引、1 KiB 分块），`tatum-link` 读 OMF 并输出 MZ EXE（0x200 头、段对齐、SS:SP、`e_crlc=0`）或 `.COM`（单段、文件即装入映像、绝对地址 +0x100）；新增 LK024–LK028、AS283、AS020（OMF 白名单）；只做 16 位，32/64 混链报 `LK013`；CTest 304 |
 | 2026-12-10 | TC-311 / ADR-0222 | `tatum-link` 第 4 阶段：32 位三格式——COFF i386 → PE32（4 字节 ILT/IAT、`FF 25` 绝对桩）、ELF32 → ET_EXEC（`SHT_REL` 隐式加数、`.rel.plt`/`DT_PLTREL=DT_REL`、默认 `/lib/ld-linux.so.2`）、Mach-O 32 → MH_EXECUTE（`MH_MAGIC`/`LC_SEGMENT`/12 字节 `nlist`，仅结构验证）；`LinkImage.bits` 定宽，32/64 混链报 `LK023`；默认基址 `0x400000`/`0x08048000`/`0x1000`；CTest 301 |
 | 2026-12-10 | TC-310 / ADR-0221 | `tatum-link` 第 3 阶段：Mach-O 64 MH_OBJECT → 固定基址 MH_EXECUTE；静态与 `-l system` libSystem 动态（`__stubs`/`__got`、`LC_DYLD_INFO_ONLY` 立即绑定、`LC_LOAD_DYLIB`）；两种形态写 `LC_LOAD_DYLINKER`/`LC_MAIN`/`LC_BUILD_VERSION` 与 ad-hoc 签名（SHA-256 CodeDirectory）；新增 LK018–LK022；CTest 298 |
 | 2026-12-10 | TC-309 / ADR-0220 | `tatum-link` 第 2 阶段：ELF64 ET_REL → 固定基址 ET_EXEC；静态与 `-l c` glibc 动态（`.interp/.plt/.got.plt/.dynsym/.dynstr/.rela.plt/.dynamic`，立即绑定）；新增 `--dynamic-linker` 与 LK012–LK017；CTest 295 |
@@ -54,13 +55,13 @@ source_of_truth: true
 2. **`bt` 族没有 EVEX/NF 形状**：APX 规范 Rev 7.0 §3.1.5 的提升清单不含该族；ADR-0189 已关闭留白，`bt` 族仅 REX2（ADR-0185）。
 3. **P20 剩余候选 10 条已定性**：TC-252 逐条判为有意偏离或超范围，登记在 ADR-0074 §4.2 并由矩阵 `tc252-*` 的 `gap:` 标签锁定；今后若要补码须另开 ADR/TC 并定逐字节判据。
 4. **维护性**：指令集侧无已知等长缺口；反汇编残余 4 条表达力边界（全为 rip-rel）不再作为待做项。`lang_asm.c`、`preproc.c`、`lang_obj.c`、`lang_disasm.c`、`lang_exec.c` 与 `cli.c` 已按职责拆分（TC-260～TC-265），`config`/`theme` 的重复扫描器已合并（TC-266）；分配器、UTF-8 编码器与两处大文件的本轮拆出已收口（TC-267～TC-270）。
-5. **16 位 DOS 链接（ADR-0219 D5 第 5 阶段）**：仓库仍无 16 位可重定位目标格式，需先立 OMF 或 16 位 COFF 的 ADR/任务卡，再实现 MZ EXE 与 `.COM`；在目标格式落地前不提供 16 位链接。
+5. **16 位 DOS 链接（ADR-0219 D5 第 5 阶段）**：TC-312 已落地 `-f omf` 与 MZ EXE/`.COM` 链接（批次 1）；批次 2 完成 `SEG` 段基址修正与 MZ 重定位表（ADR-0223 D7/D8）。仍不做 `GRPDEF`/`DGROUP`、`LIDATA`/`COMDEF` 与 32 位 OMF。
 
 ## 未完成事项与遗留问题（仅未收口项）
 
 | 事项 | 现状 | 去向 |
 | --- | --- | --- |
-| 16 位 DOS 链接 | ADR-0219 D5 第 5 阶段未开工；仓库暂无 16 位可重定位目标格式，需先立 OMF/16 位 COFF ADR，再实现 MZ EXE 与 `.COM` | ADR-0219 D5 |
+| 16 位 OMF 扩展 | `-f omf` 与 MZ/COM、`SEG` 段基址修正、MZ 重定位表已落地；`GRPDEF`/`DGROUP`、`LIDATA`/`COMDEF` 与 32 位 OMF 未做 | ADR-0223 复审触发 |
 | 清单（`-l`）可选增强 | 完整展开链、`%rep` 轮次与 `nobits` 的 `res*`/`align` 长度显示均已按 ADR-0063/0064/0106 落地 | `syntax-v0.1.md` §9.7 |
 | E2/E3 迁移（若重启） | 需放弃「诊断不变」前提并同步 6 处断言 | `design-insn-tables.md` §5 |
 | `vmovq` 的 EVEX 侧合并 GPR 与内存 | 长度无差（EVEX 前缀固定 4 字节），只差 W 位 | ADR-0042 D4 明确不做 |
@@ -73,7 +74,7 @@ source_of_truth: true
 | 测试环境依赖 | **Linux（Ubuntu 26.04.1 / GCC 15.2.0，2026-12-05 实测）**：Debug/Release 全量构建零错误，CTest 各 **288/288**；9 项 NASM/iced 对拍曾因缺依赖 SKIP，补上 NASM 路径/源码与 iced-x86 后已全部 Passed；`lexer_dfa_diff` 因用户 PATH 无 Node 按 SKIP 77（带 Node 时 Passed），`unit_python` / `insn_tables_gen` 全 Passed。**Windows**：Node 已装 v22.23.4，`lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` 三项最近全 **Passed**（SKIP 77 仅是无 Node 时的兜底，本机未触发）；`lexer_diff/corpus.json` 不含 `\r` 是 `diff_lexer_dfa.py` 的有意口径（LF 由 `.gitattributes` 强制、比较前归一化 CRLF），非缺口。**网站演示器**的 10 个交互示例已由 CTest `web_demo_smoke` 自动回归（Node < 22 或无浏览器时 SKIP 77），不再有真人工项 | 全部自动化（依赖缺失 SKIP 77） |
 | 文件卫生 | 2026-12-03 已补 12 个文本跟踪文件的末尾换行（`script.js` 尾部 4 空格一并剥掉）；3 个有意保留：`tests/fuzz/corpus/disasm-evex.bin`（二进制语料按字节契约）、`docs/adr/0159-amx.md` 与 `.ai/sessions/archive/2026-11/SESSION-20261121-02.md`（冻结历史，补换行会触发无意义升版）。其它克隆若仍是 CRLF，重新签出一次即可 | 已收口 |
 
-## 关键数字（2026-12-10，数值均由命令实测）
+## 关键数字（2026-12-11，数值均由命令实测）
 
 | 指标 | 数值 |
 | --- | --- |
@@ -81,9 +82,9 @@ source_of_truth: true
 | 操作数类型词 / 编码规格 | 101 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
 | CTest | **304**（Debug/Release 均 304/304；`elf64_e2e`、`elf32_e2e` 与 `macho64_e2e` 在 Windows 按 77 SKIP）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
 | 可执行产物 | 3 个：`tatum`、`tatum-dbg`、`tatum-link` |
-| 单元测试 | 30 个：`test_lang_asm` **14651**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_omf` 43、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 27、`test_link_merge` 19、`test_link_pe` 77、`test_link_elf` 66、`test_link_elf_dyn` 94、`test_link_macho` 107、`test_link_macho_dyn` 39、`test_link_omf` 330 等（逐项口径见 `testing.md`） |
+| 单元测试 | 30 个：`test_lang_asm` **14651**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_omf` 50、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 27、`test_link_merge` 19、`test_link_pe` 77、`test_link_elf` 66、`test_link_elf_dyn` 94、`test_link_macho` 107、`test_link_macho_dyn` 39、`test_link_omf` 245 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 455 条、`tatum-dbg` 70 条 |
-| 诊断错误码 | **553** 个；覆盖率 **1271/1271（100%）**，硬门禁；`error` 不可抑制 |
+| 诊断错误码 | **553** 个；覆盖率 **1283/1283（100%）**，硬门禁；`error` 不可抑制 |
 | 受控文档 / ID 引用 / ADR | 296 份 / 5969 处 / 223 条（另有 1 份模板） |
 | 需求 / 风险 | 103 FR + 8 NFR（全部在 `07-traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |

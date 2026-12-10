@@ -11,8 +11,8 @@
 /* link_omf.c: 16 位 DOS OMF 目标文件读取与合并（ADR-0223 / TC-312）。
  *
  * 子集：THEADR / LNAMES / SEGDEF / EXTDEF / PUBDEF / LEDATA / FIXUPP /
- * MODEND；COMENT 忽略。FIXUPP 支持 16 位偏移（M=1）与近 call/jmp 的
- * PC 相对（M=0）；段基址修正（LOC=2）报 LK026。 */
+ * MODEND；COMENT 忽略。FIXUPP 支持 16 位偏移（M=1）、近 call/jmp 的
+ * PC 相对（M=0）与段基址修正（LOC=2，D7/D8）。 */
 
 enum {
     OMF_THEADR = 0x80,
@@ -379,13 +379,10 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
             return omf_unsupported(file, "OMF FIXUP threads are not supported");
         }
 
-        if (locat == 2) {
-            diag_error_c("LK026", file, 0,
-                         "segment-base fixups are not supported yet");
-            return false;
-        }
-        if (locat != 1) {
-            return omf_unsupported(file, "only 16-bit offset fixups are supported");
+        if (locat != 1 && locat != 2) {
+            return omf_unsupported(file,
+                                   "only 16-bit offset and segment-base fixups "
+                                   "are supported");
         }
 
         /* Frame datum。 */
@@ -440,6 +437,44 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
         if ((size_t)loc_off + 2 > ls->size) {
             return omf_bad(file, "FIXUP location is outside the segment");
         }
+
+        if (locat == 2) {
+            /* 段基址修正（ADR-0223 D7/D8）：字段值在布局后由链接器写入
+             * 目标节的段号；本文件只登记目标，不带目标位移。 */
+            if (!mode) {
+                diag_error_c("LK026", file, 0,
+                             "segment-base fixup must be segment-relative");
+                return false;
+            }
+            if (has_disp) {
+                diag_error_c("LK026", file, 0,
+                             "segment-base fixups with a target displacement "
+                             "are not supported");
+                return false;
+            }
+            if (external) {
+                if (targ == 0 || targ > m->n_ext) {
+                    return omf_bad(
+                        file, "FIXUP references an unknown EXTDEF index");
+                }
+                if (!link_reloc_add(img, last->out_sec, LINK_R_SEG16,
+                                    loc_off, 0, m->ext[targ - 1], -1)) {
+                    return omf_bad(file, "cannot add OMF relocation");
+                }
+            } else {
+                if (targ == 0 || targ > m->n_segs) {
+                    return omf_bad(file,
+                                   "FIXUP references an unknown segment");
+                }
+                if (!link_reloc_add(img, last->out_sec, LINK_R_SEG16,
+                                    loc_off, 0, NULL,
+                                    m->segs[targ - 1].out_sec)) {
+                    return omf_bad(file, "cannot add OMF relocation");
+                }
+            }
+            continue;
+        }
+
         unsigned field = link_rd16(ls->data + loc_off);
         int64_t addend = (int64_t)field + target_disp;
 
@@ -709,7 +744,8 @@ bool link_omf_relocs_apply(LinkImage *img, bool com) {
         LinkOutSection *s = &img->secs[i];
         for (size_t r = 0; r < s->n_relocs; r++) {
             LinkReloc *rel = &s->relocs[r];
-            if (rel->kind != LINK_R_ABS16 && rel->kind != LINK_R_PC16) {
+            if (rel->kind != LINK_R_ABS16 && rel->kind != LINK_R_PC16 &&
+                rel->kind != LINK_R_SEG16) {
                 diag_error_c("LK026", "tatum-link", 0,
                              "unsupported 16-bit relocation");
                 return false;
@@ -733,7 +769,21 @@ bool link_omf_relocs_apply(LinkImage *img, bool com) {
             }
 
             int64_t v;
-            if (rel->kind == LINK_R_ABS16) {
+            if (rel->kind == LINK_R_SEG16) {
+                /* 段基址：目标节相对装入模块起点的段号（ADR-0223 D8）。
+                 * .COM 的装入段由 DOS 决定，链接期不可知。 */
+                if (com) {
+                    diag_error_c("LK028", "tatum-link", 0,
+                                 ".COM output cannot contain segment fixups");
+                    return false;
+                }
+                if (target_sec < 0 || (size_t)target_sec >= img->n_secs) {
+                    diag_error_c("LK027", "tatum-link", 0,
+                                 "segment fixup target is invalid");
+                    return false;
+                }
+                v = (int64_t)(img->secs[target_sec].rva / 16u) + rel->addend;
+            } else if (rel->kind == LINK_R_ABS16) {
                 /* COM 的装入偏移是 0x100；MZ 的段内偏移不含镜像基址。 */
                 v = target + (com ? 0x100 : 0);
             } else {
@@ -745,8 +795,14 @@ bool link_omf_relocs_apply(LinkImage *img, bool com) {
                 }
                 v = target - ((int64_t)rel->offset + 2);
             }
-            if (v < -32768 || (rel->kind == LINK_R_PC16 ? v > 32767
-                                                        : v > 0xFFFF)) {
+            if (rel->kind == LINK_R_SEG16) {
+                if (v < 0 || v > 0xFFFF) {
+                    diag_error_c("LK027", "tatum-link", 0,
+                                 "segment value is out of range");
+                    return false;
+                }
+            } else if (v < -32768 ||
+                       (rel->kind == LINK_R_PC16 ? v > 32767 : v > 0xFFFF)) {
                 diag_error_c("LK027", "tatum-link", 0,
                              "16-bit relocation value is out of range");
                 return false;

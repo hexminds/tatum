@@ -6,15 +6,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* link_mz.c: DOS MZ EXE 与 .COM 写出（ADR-0223 D4 / TC-312）。
+/* link_mz.c: DOS MZ EXE 与 .COM 写出（ADR-0223 D4 / D8 / TC-312）。
  *
- * MZ：头固定 0x20 段（512 字节），镜像从 0x200 开始；各输出节按 16 字节
- * 段落对齐。SS = 镜像末段 + 1，SP = 0x1000，minalloc = 0x100，保证
- * 合成 4 KiB 栈。首批不写重定位表（e_crlc = 0）。
+ * MZ：头至少 0x20 段（512 字节），重定位表从 0x1C 起；表超出 0x200 字节
+ * 时按 paragraph 扩展头，镜像随头后移。各输出节按 16 字节段落对齐。
+ * SS = 镜像末段 + 1，SP = 0x1000，minalloc = 0x100，保证合成 4 KiB 栈。
+ * 段基址修正（LINK_R_SEG16）写进头内的重定位表：每项 {段内偏移, 段号}。
  * .COM：0x100 字节零前缀 + 单段数据，入口 IP = 0x100 + 入口偏移。 */
 
-#define MZ_HEADER_PARAS 0x20u
-#define MZ_HEADER_SIZE 0x200u
+#define MZ_HEADER_MIN_PARAS 0x20u
+#define MZ_RELOC_OFF 0x1Cu
 #define MZ_STACK_BYTES 0x1000u
 #define MZ_MIN_ALLOC 0x0100u
 #define MZ_MAX_ALLOC 0xFFFFu
@@ -39,6 +40,19 @@ static void put_section(SBuf *out, const LinkOutSection *s) {
     }
 }
 
+static size_t mz_reloc_count(const LinkImage *img) {
+    size_t n = 0;
+    for (size_t i = 0; i < img->n_secs; i++) {
+        const LinkOutSection *s = &img->secs[i];
+        for (size_t r = 0; r < s->n_relocs; r++) {
+            if (s->relocs[r].kind == LINK_R_SEG16) {
+                n++;
+            }
+        }
+    }
+    return n;
+}
+
 bool link_mz_build(const LinkImage *img, bool com, SBuf *out) {
     if (!img || !out || img->bits != 16) {
         return false;
@@ -54,7 +68,8 @@ bool link_mz_build(const LinkImage *img, bool com, SBuf *out) {
                          ".COM image exceeds 64 KiB");
             return false;
         }
-        put_zero(out, 0x100);
+        /* .COM 文件本身就是装入映像：DOS 把它装到 PSP:0x100，文件里
+         * 不能再自带 0x100 前缀（ADR-0223 D4 勘误）。 */
         put_section(out, &img->secs[0]);
         return true;
     }
@@ -69,17 +84,31 @@ bool link_mz_build(const LinkImage *img, bool com, SBuf *out) {
         return false;
     }
 
-    uint8_t hdr[MZ_HEADER_SIZE];
-    memset(hdr, 0, sizeof hdr);
+    size_t n_rel = mz_reloc_count(img);
+    size_t table_end = MZ_RELOC_OFF + 4u * n_rel;
+    uint32_t hdr_paras = MZ_HEADER_MIN_PARAS;
+    if (table_end > (size_t)hdr_paras * 16u) {
+        hdr_paras = (uint32_t)((table_end + 15u) / 16u);
+        if (hdr_paras > 0xFFFFu) {
+            diag_error_c("LK027", "tatum-link", 0,
+                         "MZ relocation table is too large");
+            return false;
+        }
+    }
+    uint32_t hdr_size = hdr_paras * 16u;
+
+    uint8_t *hdr = (uint8_t *)calloc(1, hdr_size);
+    if (!hdr) {
+        diag_error_c("LK027", "tatum-link", 0, "cannot allocate the MZ header");
+        return false;
+    }
     uint32_t image = img->size_of_image;
-    uint32_t file_size = MZ_HEADER_SIZE + image;
-    uint16_t cblp = (uint16_t)(file_size % 512u);
-    uint16_t cp = (uint16_t)((file_size + 511u) / 512u);
+    uint32_t file_size = hdr_size + image;
     link_wr16(hdr + 0x00, 0x5A4D); /* 'MZ' */
-    link_wr16(hdr + 0x02, cblp);
-    link_wr16(hdr + 0x04, cp);
-    link_wr16(hdr + 0x06, 0); /* 重定位项数 */
-    link_wr16(hdr + 0x08, MZ_HEADER_PARAS);
+    link_wr16(hdr + 0x02, (uint16_t)(file_size % 512u));
+    link_wr16(hdr + 0x04, (uint16_t)((file_size + 511u) / 512u));
+    link_wr16(hdr + 0x06, (uint16_t)n_rel); /* 重定位项数 */
+    link_wr16(hdr + 0x08, (uint16_t)hdr_paras);
     link_wr16(hdr + 0x0A, MZ_MIN_ALLOC);
     link_wr16(hdr + 0x0C, MZ_MAX_ALLOC);
     link_wr16(hdr + 0x0E, (uint16_t)ss);
@@ -87,19 +116,33 @@ bool link_mz_build(const LinkImage *img, bool com, SBuf *out) {
     link_wr16(hdr + 0x12, 0); /* 校验和 */
     link_wr16(hdr + 0x14, (uint16_t)img->entry_off);
     link_wr16(hdr + 0x16, (uint16_t)(img->secs[img->entry_sec].rva / 16u));
-    link_wr16(hdr + 0x18, 0x1C); /* 重定位表偏移 */
-    link_wr16(hdr + 0x1A, 0);    /* 覆盖号 */
+    link_wr16(hdr + 0x18, MZ_RELOC_OFF);
+    link_wr16(hdr + 0x1A, 0); /* 覆盖号 */
 
-    sbuf_putn(out, (const char *)hdr, sizeof hdr);
+    size_t at = MZ_RELOC_OFF;
     for (size_t i = 0; i < img->n_secs; i++) {
         const LinkOutSection *s = &img->secs[i];
-        size_t at = MZ_HEADER_SIZE + (size_t)s->rva;
-        if (out->len < at) {
-            put_zero(out, at - out->len);
+        for (size_t r = 0; r < s->n_relocs; r++) {
+            if (s->relocs[r].kind != LINK_R_SEG16) {
+                continue;
+            }
+            link_wr16(hdr + at, (uint16_t)s->relocs[r].offset);
+            link_wr16(hdr + at + 2, (uint16_t)(s->rva / 16u));
+            at += 4;
+        }
+    }
+
+    sbuf_putn(out, (const char *)hdr, hdr_size);
+    free(hdr);
+    for (size_t i = 0; i < img->n_secs; i++) {
+        const LinkOutSection *s = &img->secs[i];
+        size_t sec_at = hdr_size + (size_t)s->rva;
+        if (out->len < sec_at) {
+            put_zero(out, sec_at - out->len);
         }
         put_section(out, s);
     }
-    size_t end = MZ_HEADER_SIZE + (size_t)image;
+    size_t end = hdr_size + (size_t)image;
     if (out->len < end) {
         put_zero(out, end - out->len);
     }

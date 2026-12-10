@@ -50,7 +50,7 @@ bool asm_parse_expr(Asm *a, const LangTok *v, size_t n, LangExpr **out) {
         }
     }
     if (w == n) {
-        return lang_parse_expr_tokens(a->file, v, n, out);
+        return lang_parse_expr_tokens_nasm(a->file, v, n, out);
     }
     if (w == 0 || w + 2 != n || v[w + 1].kind != LANG_TOK_IDENT) {
         diag_error_c_at("AS256", a->file, v[w].line, v[w].col,
@@ -59,7 +59,7 @@ bool asm_parse_expr(Asm *a, const LangTok *v, size_t n, LangExpr **out) {
     }
 
     LangExpr *lhs = NULL;
-    if (!lang_parse_expr_tokens(a->file, v, w, &lhs)) {
+    if (!lang_parse_expr_tokens_nasm(a->file, v, w, &lhs)) {
         return false;
     }
     LangExpr *e = (LangExpr *)xmalloc(sizeof *e);

@@ -387,11 +387,12 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
              * 这里只求值、不再折算物理地址。 */
             return asm_eval(a, e->u.unary.operand, out, acc);
         }
-        if (a->masm &&
-            (strcmp(e->u.unary.op, "seg") == 0 ||
-             strcmp(e->u.unary.op, "type") == 0 ||
-             strcmp(e->u.unary.op, "length") == 0 ||
-             strcmp(e->u.unary.op, "size") == 0)) {
+        if ((a->masm &&
+             (strcmp(e->u.unary.op, "seg") == 0 ||
+              strcmp(e->u.unary.op, "type") == 0 ||
+              strcmp(e->u.unary.op, "length") == 0 ||
+              strcmp(e->u.unary.op, "size") == 0)) ||
+            (a->nasm && strcmp(e->u.unary.op, "seg") == 0)) {
             const LangExpr *arg = e->u.unary.operand;
             if (arg->kind != LANG_EXPR_IDENT) {
                 diag_error_c_at("AS282", a->file, e->line, e->col,
@@ -413,7 +414,11 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
                 }
                 if (!a->secs[sec].absolute) {
                     diag_error_c_at("AS282", a->file, e->line, e->col,
-                                    "MASM 'SEG' requires an absolute segment");
+                                    a->nasm
+                                        ? "NASM 'SEG' requires an absolute "
+                                          "segment or 16-bit OMF output"
+                                        : "MASM 'SEG' requires an absolute "
+                                          "segment");
                     return false;
                 }
                 *out = (int64_t)(a->secs[sec].abs_base >> 4);
@@ -738,12 +743,80 @@ static bool sym_is_global_decl(const Asm *a, const char *name) {
 }
 
 
+/* `SEG sym`（ADR-0223 D7）：绝对段返回段落常量；可重定位段/外部符号在
+ * OMF 下产生段基址重定位（LANG_R_SEG16），被修正字段写 0。其它格式
+ * 只能对绝对段求值，否则报 AS282。 */
+static bool eval_seg(Asm *a, const LangExpr *e, int64_t *field,
+                     bool *has_reloc, const char **name, int *sec_idx,
+                     RefAccess acc, uint32_t *reloc_hint) {
+    const LangExpr *arg = e->u.unary.operand;
+    *field = 0;
+    *has_reloc = false;
+    *name = NULL;
+    *sec_idx = -1;
+    if (arg->kind != LANG_EXPR_IDENT) {
+        diag_error_c_at("AS282", a->file, e->line, e->col,
+                        "SEG requires a symbol");
+        return false;
+    }
+    const char *sname = arg->u.text;
+    const LangSymbol *sym = asm_sym_find(a, sname);
+    asm_note_ref(a, sname, arg->line, arg->col, acc);
+    int sec = -1;
+    if (sym && sym->section >= 0) {
+        sec = sym->section;
+    }
+    if (sec < 0) {
+        sec = sec_find(a, sname); /* 也接受节名（`SEG .data`） */
+    }
+    if (sec >= 0 && a->secs[sec].absolute) {
+        *field = (int64_t)(a->secs[sec].abs_base >> 4);
+        return true;
+    }
+    bool ext = decl_find(a->extern_decls, a->n_externs, sname);
+    if (sec < 0 && !sym && !ext) {
+        diag_error_c_at("AS012", a->file, arg->line, arg->col,
+                        "undefined symbol '%s'", sname);
+        return false;
+    }
+    if (!reloc_hint || a->format != LANG_FMT_OMF) {
+        diag_error_c_at("AS282", a->file, e->line, e->col,
+                        "SEG requires an absolute segment or 16-bit OMF output");
+        return false;
+    }
+    if (sym && sym->section >= 0) {
+        *name = a->secs[sym->section].name;
+        *sec_idx = sym->section;
+    } else if (sec >= 0) {
+        *name = a->secs[sec].name;
+        *sec_idx = sec;
+    } else {
+        *name = sname;
+        *sec_idx = -1;
+    }
+    *has_reloc = true;
+    *reloc_hint = LANG_R_SEG16;
+    return true;
+}
+
+
 /* 求值写入表达式（elf64 第二趟）：产出字段常量值与至多一个重定位
  * 目标。*name 指向表达式原文或节名（调用方复制）；*sec_idx == -1 为
  * 普通/外部符号，>= 0 为 SECTION 符号。 */
 bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
                        bool *has_reloc, const char **name, int *sec_idx,
-                       RefAccess acc, bool pc_rel, const char **wrt) {
+                       RefAccess acc, bool pc_rel, const char **wrt,
+                       uint32_t *reloc_hint) {
+    if (reloc_hint) {
+        *reloc_hint = 0;
+    }
+    if (wrt) {
+        *wrt = NULL;
+    }
+    if (e->kind == LANG_EXPR_UNARY && strcmp(e->u.unary.op, "seg") == 0) {
+        return eval_seg(a, e, field, has_reloc, name, sec_idx, acc,
+                        reloc_hint);
+    }
     SymRefs r;
     if (!asm_eval_refs(a, e, &r, acc)) {
         return false;
@@ -912,6 +985,16 @@ uint32_t reloc_type_for_width(int w) {
 static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
     bool narrow = type == LANG_R_X86_64_8 || type == LANG_R_X86_64_16;
     int  wbits = type == LANG_R_X86_64_8 ? 8 : 16;
+
+    /* 段基址修正只有 16 位 OMF 能表达（ADR-0223 D7）。 */
+    if (type == LANG_R_SEG16) {
+        if (a->format == LANG_FMT_OMF) {
+            return true;
+        }
+        diag_error_c_at("AS282", a->file, line, col,
+                        "'SEG' requires 16-bit OMF output");
+        return false;
+    }
 
     /* OMF 只承载 16 位段内偏移与近 call/jmp 的 PC 相对修正（ADR-0223
      * D2/D3）。其余类型没有 OMF 表达方式，在发射期就拒收。 */

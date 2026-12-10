@@ -255,10 +255,56 @@ static void test_local_branch(void) {
     lang_obj_free(&obj);
 }
 
+static void test_seg_fixup(void) {
+    /* `SEG sym`：字段写 0，FIXUPP 用 LOCAT=2（M=1）；本地段目标 0x54、
+     * 外部符号 0x56（ADR-0223 D7）。 */
+    LangObj obj;
+    lang_obj_init(&obj);
+    int t = lang_obj_add_section(&obj, ".text");
+    int d = lang_obj_add_section(&obj, ".data");
+    obj.secs[t].flags = ELF64_SHF_EXECINSTR;
+    obj.secs[t].size = 4;
+    static const uint8_t zeros[4] = {0};
+    sbuf_putn(&obj.secs[t].bytes, (const char *)zeros, sizeof zeros);
+    obj.secs[d].size = 2;
+    sbuf_putn(&obj.secs[d].bytes, (const char *)zeros, 2);
+    size_t sec_d = lang_obj_add_sym(&obj, ".data", d, 0, false, true);
+    size_t ext = lang_obj_add_sym(&obj, "ext", -1, 0, true, false);
+    lang_obj_add_reloc(&obj, t, 0, LANG_R_SEG16, 0, (uint32_t)ext);
+    lang_obj_add_reloc(&obj, t, 2, LANG_R_SEG16, 0, (uint32_t)sec_d);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_omf(&obj, &out));
+    const uint8_t *data = (const uint8_t *)out.data;
+    size_t n = out.len;
+    size_t plen = 0;
+    const uint8_t *p = find_type(data, n, 0x9C, &plen);
+    CHECK(p != NULL);
+    if (p) {
+        static const uint8_t want[] = {
+            0xC8, 0x00, 0x56, 0x01, /* 外部符号：LOCAT=2，EXTDEF 1 */
+            0xC8, 0x02, 0x54, 0x02  /* 本地 .data：LOCAT=2，SEGDEF 2 */
+        };
+        CHECK_I64(plen, sizeof want);
+        CHECK(p && memcmp(p, want, sizeof want) == 0);
+    }
+    p = find_type(data, n, 0xA0, &plen);
+    CHECK(p != NULL);
+    if (p) {
+        static const uint8_t want[] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+        CHECK_I64(plen, sizeof want);
+        CHECK(p && memcmp(p, want, sizeof want) == 0);
+    }
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_records();
     test_chunking();
     test_local_branch();
+    test_seg_fixup();
 }
 
 TEST_MAIN()

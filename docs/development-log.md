@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.401
+version: 0.402
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
@@ -7747,3 +7747,49 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   diagnostics/test-cases（重生成，553 码 / 1271/1271）、
   status 2.214→2.215、本文件 0.400→0.401。
 - **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-11T00:30:00+08:00 TC-312 批次 2：`SEG` 段基址修正与 MZ 重定位表
+
+- **范围**：ADR-0223 D7/D8。`--syntax nasm` 新增 `SEG` 一元运算符；
+  `-f omf` 输出 `LOC=2` FIXUPP；`tatum-link` 接受 `LOC=2`，MZ 头写
+  重定位表项，`.COM` 拒绝段修正（`LK028`）。
+- **parser/eval**：`lang_parser.c` 增 `nasm` 方言切片，
+  `lang_parse_expr_tokens_nasm` 只把 `SEG` 解析为一元运算
+  （`type/length/size` 仍限 masm）；`eval_write` 增
+  `uint32_t *reloc_hint` 出参，`SEG` 对绝对段返回段落常量，否则仅 OMF
+  产出 `LANG_R_SEG16`（字段 0；本地定义映射到节符号，外部符号保留
+  名字）。
+- **发射**：`mov r16, SEG sym` 与 `dw SEG sym` 接收提示并登记
+  `LANG_R_SEG16`；字段宽度必须 2，否则 `AS020`。其余 5 处
+  `eval_write` 传 NULL，行为不变。
+- **writer**：`lang_obj_omf.c` 对 `LANG_R_SEG16` 写 `FIXUPP` 首字节
+  `0xC8|disp_hi`（M=1、LOCAT=2），`FixDat` 本地段 `0x54`、外部 `0x56`，
+  无 Target Displacement；LEDATA 字段写 0。与 NASM 3.02 `-f obj` 实测
+  `C8 .. 54/56` 同形。
+- **linker**：新增 `LINK_R_SEG16`；`link_omf.c` 解析 `LOC=2`（要求
+  M=1、P=1，带目标位移报 `LK026`），布局后回填目标节 `rva/16`；
+  `.COM` 报 `LK028`。`link_mz.c` 写 `e_crlc`/`e_lfarlc=0x1C`，表项
+  `{段内偏移, 所在节段号}`，表超出 `0x200` 时按 paragraph 扩展头，
+  镜像随头后移。
+- **测试**：`test_lang_omf` 43→50（SEG16 FIXUPP 与字段写 0）、
+  `test_link_omf` 330→245（LOC=2 解析与回填、MZ 表、头部扩展、COM
+  拒绝；`.COM` 前缀逐字节 CHECK 在后续勘误中移除）、`dos_omf_e2e` 增
+  `omf16_seg.asm`（本地段 + 外部段 + near 调用）结构 Golden。CTest
+  304；Debug/Release 全量通过。
+- **同步**：ADR-0223（v0.3）、design-object-files、design-linker、
+  syntax-v0.1、testing、status、diagnostics（重生成，1283/1283）。
+- **偏离项**：design-linker 旧文写「外部 PC 相对在批次 1 报 LK026」，
+  与实现和 ADR-0223 D3 不符；本次按 ADR 更正为支持。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-11T01:10:00+08:00 勘误：`.COM` 不应带 `0x100` 文件前缀
+
+- **发现**：DOSBox 0.74-3 实测 `test3.com` 先输出乱码再打印消息。根因：
+  DOS 把 `.COM` 文件整体装入 `PSP:0x100`，链接器又写了 `0x100` 零前缀，
+  代码实际落在 `0x200`；`mov dx, msg` 的 `0x10C` 指向前缀区。
+- **修复**：`link_mz.c` 的 `.COM` 分支去掉零前缀，文件 = 段数据；绝对
+  16 位地址仍 `+0x100`。ADR-0223 D4、design-linker、guide、ADR 索引同步
+  更正；`test_link_omf` 与 `dos_omf_e2e` 的 `.COM` 断言改为无前缀。
+- **验证**：DOSBox 实测 test1/test2/test3 输出均正确；Debug/Release
+  ctest 与文档门禁重跑。
+- **提交**：仍未提交（未获授权）。

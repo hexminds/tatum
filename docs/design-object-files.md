@@ -1,10 +1,10 @@
 ---
 title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
@@ -400,7 +400,10 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
 - **修正**：内部 `LANG_R_X86_64_16` 写 16 位段内偏移（M=1，
   `FIXDAT=0x54`）；`LANG_R_X86_64_PLT32` 写近 call/jmp 的 PC 相对
   （M=0；段目标用 `FIXDAT=0x50` + 2 字节目标位移，外部目标用
-  `0x56`）。其他类型在发射期报 `AS020`；段基址修正暂不支持。
+  `0x56`）；`LANG_R_SEG16`（`--syntax nasm` 的 `SEG sym`）写段基址
+  修正（`LOC=2`、M=1、`FIXDAT=0x54` 段目标 / `0x56` 外部目标、无目标
+  位移，字段写 0）。其他类型在发射期报 `AS020`；`SEG` 只接受 16 位
+  字段，其他宽度报 `AS020`。
 - **诊断**：`AS020`（OMF 无对应重定位）、`AS283`（要求 bits 16）、
   `OB004`（段长/符号偏移超过 16 位或名字超过 255 字节）。
 - **与 NASM 的差异**：不写 NASM 的 `COMENT` 与“The Netwide Assembler”

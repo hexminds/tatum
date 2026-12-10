@@ -1,7 +1,7 @@
 ---
 title: 16 位 OMF 目标文件与 DOS MZ/COM 链接（L2）
 adr_id: ADR-0223
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -45,8 +45,8 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
   `SEGDEF`，符号偏移留在被修正字段里（与 NASM `-f obj` 实测一致，
   避免跨模块局部名冲突）。
 - 节数据按 1 KiB 分块输出 `LEDATA`；BSS 不输出数据。
-- 重定位输出 `FIXUPP`：首批只支持 16 位段内偏移与自相对（PC 相对）
-  修正；需要段基址（paragraph）的修正报 `AS` 诊断，留第二批。
+- 重定位输出 `FIXUPP`：16 位段内偏移与自相对（PC 相对）修正见下；
+  段基址（paragraph）修正见 D7。
 - `MODEND` 写入模块结束；暂不写入口地址（入口由链接器 `-e` 指定）。
 - 段内加数直接写入被修正字段；`FIXUPP` 只表达目标与位置。
 
@@ -58,29 +58,30 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
   段按 paragraph 对齐合并到 `LinkImage`，符号沿用全局/弱/未定义模型。
 - 位宽固定 16：`LinkImage.bits = 16`；与 32/64 位 OMF 或其他格式
   混链报 `LK023`。
-- 首批修正：16 位偏移（frame=目标段，target=段或外部符号）与
-  PC 相对；段基址修正（MZ 重定位表）留第二批。遇到段基址修正报
-  `LK026`。
+- 修正：16 位偏移（frame=目标段，target=段或外部符号）、PC 相对与
+  段基址（D8）；组 frame、绝对 target 与 thread 仍不支持。
 
 ### D4 输出
 
-- `-o *.com` → `.COM`：只允许单段、无段基址修正；文件 = `0x100`
-  字节零前缀 + 段数据，入口 IP = `0x100 + 入口偏移`；不写 MZ 头。
+- `-o *.com` → `.COM`：只允许单段、无段基址修正；文件 = 段数据
+  （DOS 装入到 `PSP:0x100`，文件内不加前缀），入口 IP =
+  `0x100 + 入口偏移`；不写 MZ 头。
 - 其他输出名 → MZ EXE：段按 paragraph 顺序装入，镜像从
   `header_paragraphs * 16` 开始；入口为 `CS:IP`；链接器在镜像后
   合成 4 KiB 栈（`SS = 镜像末段 + 1`，`SP = 0x1000`，`minalloc = 0x100`，
   `maxalloc = 0xFFFF`）。
-- MZ 头字段：`MZ`、最后页字节数、页数、重定位项数、头长度（0x20
-  段）、`minalloc`/`maxalloc`、`SS:SP`、校验和 0、`IP`、`CS`、重定位表
-  偏移、覆盖号 0；首批重定位项数为 0，第二批写 `SEG` 修正表。
+- MZ 头字段：`MZ`、最后页字节数、页数、重定位项数、头长度（最小
+  0x20 段）、`minalloc`/`maxalloc`、`SS:SP`、校验和 0、`IP`、`CS`、重定位
+  表偏移（`0x1C`）、覆盖号 0；`SEG` 修正表见 D8。
+- `.COM` 只允许单段、无段基址修正（`LK028`）。
 - 不写 DOS 头扩展、不压缩、不做 overlay；不产 `.LIB`。
 
 ### D5 诊断
 
 - 新增 `LK024`（OMF 记录损坏：长度/校验和/索引越界）、`LK025`
-  （不支持的 OMF 记录或属性）、`LK026`（段基址修正暂不支持）、
-  `LK027`（MZ/COM 布局失败：段/入口/栈越界）、`LK028`（`.COM`
-  约束不满足：多段或含段修正）。
+  （不支持的 OMF 记录或属性）、`LK026`（不支持的 FIXUPP 形态：组
+  frame、thread、段修正带目标位移等）、`LK027`（MZ/COM 布局失败：
+  段/入口/栈越界）、`LK028`（`.COM` 约束不满足：多段或含段修正）。
 - `AS283`：`-f omf` 要求 `bits 16`；`OB004`：OMF 段/符号超过 16 位或
   名称过长。符号重复/缺失、入口缺失沿用 `LK004`/`LK005`/`LK010`，
   不支持的 32 位重定位沿用 `AS020`。
@@ -88,14 +89,37 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
 ### D6 验证
 
 - 单元测试：OMF 记录读写、LNAMES/SEGDEF 索引、PUBDEF/EXTDEF、
-  LEDATA 分块、FIXUPP 偏移与 PC 相对、校验和、损坏记录错误码；
-  MZ 头字段、段布局、栈、入口；COM 前缀与约束。
+  LEDATA 分块、FIXUPP 偏移/PC 相对/段基址、校验和、损坏记录错误码；
+  MZ 头字段、段布局、栈、入口、重定位表；COM 前缀与约束。
 - 端到端：`tatum -f omf` + `tatum-link` 产出 MZ/COM，Python 解析
   头与镜像并核对入口与字节；无 DOS 运行环境，所有宿主只做结构
   Golden，不以运行断言代替。
 - 可选交叉验证：若宿主有 NASM，用 `nasm -f obj` 产出 OMF，再由
   `tatum-link` 读取并做结构核对；缺失时 SKIP 77。
 - 全量 Debug/Release ctest 与文档门禁。
+
+### D7 批次 2：`SEG` 段基址修正（2026-12-11 增补）
+
+- `tatum -f omf --syntax nasm` 接受 `SEG ident` 一元运算符：绝对段
+  （`SEGMENT AT`）仍返回段落常量；可重定位段或未定义外部符号产生
+  段基址重定位（内部 `LANG_R_SEG16`），被修正字段写 0。
+- 字段宽度必须是 16 位；其他宽度报 `AS020`。非 OMF 格式维持原行为：
+  `SEG` 只对绝对段求值，否则 `AS282`。
+- OMF writer 写 `FIXUPP`：M=1、LOC=2、FRAME=5（目标）、无 Target
+  Displacement；本文件内定义的符号指向其 `SEGDEF`（`FixDat=0x54`），
+  外部符号 `FixDat=0x56`。
+- 与 NASM `-f obj` 实测形态一致；`--syntax nasm` 之外不改方言。
+
+### D8 批次 2：MZ 重定位表（2026-12-11 增补）
+
+- 链接器接受 `FIXUPP` LOC=2（target 为 `SEGDEF` 或外部符号），转内部
+  `LINK_R_SEG16`；组 frame、thread 与段修正带目标位移报 `LK026`。
+- 布局后回填：字段值 = 目标输出节相对装入模块起点的段号
+  （`rva / 16`）。MZ 头 `e_crlc` = 表项数，`e_lfarlc = 0x1C`，每项
+  `{偏移, 段号}`；表超出 0x200 字节头时按 paragraph 扩展（最小
+  `0x20` 段），镜像随头后移。
+- `.COM` 拒绝 `LINK_R_SEG16`（`LK028`）：COM 的段值由装入段决定，
+  链接期不可知。
 
 ## 3. 被否决的方案
 
@@ -110,8 +134,9 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
 ## 4. 后果与复审
 
 - **正面**：`tatum` 具备 16 位可重定位对象输出，`tatum-link` 能产
-  MZ/COM；符号与段模型与 32/64 位共用。
-- **负面**：首批多段程序的段寄存器装载需要第二批的 `SEG` 修正；
-  无组（DGROUP）支持；COM 只支持单段。
-- **复审触发**：需要 `SEG`/段基址、组、库、COMDEF、32 位 OMF、
-  overlay，或 DOS 运行时自动回归。
+  MZ/COM；`SEG` 修正与 MZ 重定位表让多段程序可自行装载段寄存器；
+  符号与段模型与 32/64 位共用。
+- **负面**：无组（DGROUP）支持，段装载需显式 `SEG`；COM 只支持
+  单段且不能含段基址修正；无 LIDATA/COMDEF/32 位 OMF。
+- **复审触发**：需要组、库、COMDEF、LIDATA、32 位 OMF、overlay，
+  或 DOS 运行时自动回归。

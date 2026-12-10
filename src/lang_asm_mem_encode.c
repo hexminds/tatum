@@ -51,7 +51,8 @@ bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
             const char *name = NULL;
             int         sec_idx = -1;
             if (!eval_write(a, m->disp, &field, &has_reloc, &name,
-                            &sec_idx, acc, m->rip_rel, &me->reloc_wrt)) {
+                            &sec_idx, acc, m->rip_rel, &me->reloc_wrt,
+                            NULL)) {
                 return false;
             }
             v = field;
@@ -418,7 +419,7 @@ bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
             const char *wrt = NULL;
             int         sec_idx = -1;
             if (!eval_write(a, fx->expr, &field, &has_reloc, &name,
-                            &sec_idx, fx->acc, true, &wrt)) {
+                            &sec_idx, fx->acc, true, &wrt, NULL)) {
                 return false;
             }
             if (has_reloc && wrt) {

@@ -142,8 +142,9 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
         const char *name = NULL;
         const char *wrt = NULL;
         int         sec_idx = -1;
+        uint32_t    hint = 0;
         if (!eval_write(a, e, &field, &has_reloc, &name, &sec_idx,
-                        REF_ACC_ADDR, false, &wrt)) {
+                        REF_ACC_ADDR, false, &wrt, &hint)) {
             return false;
         }
         Section *s = &a->secs[a->cur];
@@ -173,10 +174,21 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
                 return false;
             }
             /* 格式对宽度的支持由 reloc_add 统一裁决（win64 无 8/16 位、
-             * macho64 连 32 位绝对都没有）。 */
-            if (!reloc_add(a, a->cur, (uint32_t)s->bytes.len,
-                           reloc_type_for_width(width), name, sec_idx, field,
-                           e->line, e->col)) {
+             * macho64 连 32 位绝对都没有）。段基址修正只允许 16 位字段
+             * （ADR-0223 D7）。 */
+            if (hint == LANG_R_SEG16) {
+                if (width != 2) {
+                    diag_error_c_at("AS020", a->file, e->line, e->col,
+                                    "'SEG' requires a 16-bit field");
+                    return false;
+                }
+                if (!reloc_add(a, a->cur, (uint32_t)s->bytes.len, hint, name,
+                               sec_idx, 0, e->line, e->col)) {
+                    return false;
+                }
+            } else if (!reloc_add(a, a->cur, (uint32_t)s->bytes.len,
+                                  reloc_type_for_width(width), name, sec_idx,
+                                  field, e->line, e->col)) {
                 return false;
             }
         } else if (!emit_value(a, field, width, dir, line, col, wrap)) {

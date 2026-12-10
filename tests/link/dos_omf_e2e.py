@@ -3,7 +3,7 @@
 
 所有宿主做结构 Golden：tatum -f omf 产出的记录序列与校验和、tatum-link
 读 OMF 后的 MZ 头（MZ、页数、minalloc、SS:SP、CS:IP）、镜像中的 16 位
-偏移与近调用回填，以及 .COM 的 0x100 前缀。没有 DOS 运行环境，不设
+偏移与近调用回填，以及 .COM 的装入偏移。没有 DOS 运行环境，不设
 运行断言。找到 NASM 时追加互操作子项：用 nasm -f obj 汇编同一夹具，
 再由 tatum-link 链接；缺失 NASM 时只跳过该子项。
 """
@@ -67,8 +67,12 @@ def parse_mz(data):
     return h
 
 
-def assemble(tatum, src, out, fmt="omf"):
-    p = run([tatum, "-f", fmt, "-o", str(out), str(src)])
+def assemble(tatum, src, out, fmt="omf", syntax=None):
+    cmd = [tatum, "-f", fmt, "-o", str(out)]
+    if syntax:
+        cmd += ["--syntax", syntax]
+    cmd.append(str(src))
+    p = run(cmd)
     assert p.returncode == 0, "汇编失败：\n%s\n%s" % (p.stdout, p.stderr)
 
 
@@ -94,7 +98,8 @@ def main():
     app_asm = here / "omf16_app.asm"
     lib_asm = here / "omf16_lib.asm"
     com_asm = here / "omf16_com.asm"
-    for p in (app_asm, lib_asm, com_asm):
+    seg_asm = here / "omf16_seg.asm"
+    for p in (app_asm, lib_asm, com_asm, seg_asm):
         if not p.is_file():
             print("dos_omf_e2e: 找不到夹具 %s" % p)
             return 1
@@ -143,14 +148,35 @@ def main():
             assert image[32:34] == bytes.fromhex("34 12"), "app 的 .data 偏移不符"
             assert image[48:50] == bytes.fromhex("78 56"), "lib 的 .data 偏移不符"
 
-            # .COM：0x100 零前缀 + 单段。
+            # .COM：文件即装入映像，DOS 负责装到 PSP:0x100。
             com = tmp / "app.com"
             p = link(args.link, [com_obj], com)
             assert p.returncode == 0, ".COM 链接失败：\n%s\n%s" % (p.stdout, p.stderr)
             cdata = com.read_bytes()
-            assert len(cdata) == 0x105, ".COM 长度应为 0x100 + 5"
-            assert cdata[:0x100] == b"\0" * 0x100, ".COM 应以 0x100 零前缀开头"
-            assert cdata[0x100:] == bytes.fromhex("B8 00 4C CD 21"), ".COM 代码不符"
+            assert len(cdata) == 5, ".COM 长度应为 5（无 0x100 前缀）"
+            assert cdata == bytes.fromhex("B8 00 4C CD 21"), ".COM 代码不符"
+
+            # 批次 2：SEG 段基址修正 + MZ 重定位表。
+            seg_obj = tmp / "seg.obj"
+            assemble(args.tatum, seg_asm, seg_obj, syntax="nasm")
+            seg_types, _ = parse_omf(seg_obj.read_bytes())
+            assert 0x9C in seg_types, "SEG 汇编未产生 FIXUPP"
+            sexe = tmp / "seg.exe"
+            p = link(args.link, [seg_obj, lib_obj], sexe)
+            assert p.returncode == 0, "SEG 链接失败：\n%s\n%s" % (
+                p.stdout, p.stderr)
+            sdata = sexe.read_bytes()
+            sh = parse_mz(sdata)
+            assert sh["crlc"] == 2, "应有 2 条段基址重定位"
+            assert sh["lfarlc"] == 0x1C
+            assert rd16(sdata, 0x1C) == 1 and rd16(sdata, 0x1E) == 0, \
+                "本地段重定位表项不符"
+            assert rd16(sdata, 0x20) == 6 and rd16(sdata, 0x22) == 0, \
+                "外部段重定位表项不符"
+            simage = sdata[0x200:]
+            assert simage[1:3] == bytes.fromhex("03 00"), "本地段号回填不符"
+            assert simage[6:8] == bytes.fromhex("00 00"), "外部段号回填不符"
+            assert simage[8:11] == bytes.fromhex("E8 15 00"), "near 调用回填不符"
 
             # 负例：入口缺失、未定义符号、多段 .COM、损坏记录。
             p = link(args.link, [app_obj, lib_obj], tmp / "noentry.exe", entry="nope")
