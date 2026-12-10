@@ -189,6 +189,10 @@ bool link_relocs_apply(LinkImage *img) {
                     target_off = sym->off;
                     S = base + img->secs[sym->sec].rva + sym->off;
                 }
+            } else if (!rel->sym && rel->target_sec >= 0 &&
+                       (size_t)rel->target_sec < img->n_secs) {
+                /* OMF 段内目标：addend 已含目标节内偏移（ADR-0225 D5）。 */
+                S = base + img->secs[rel->target_sec].rva;
             } else {
                 int si = link_sym_find(img, rel->sym);
                 if (si < 0 || img->syms[si].sec == -1) {

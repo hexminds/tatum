@@ -205,12 +205,15 @@ bool link_layout(LinkImage *img, const char *entry);
 /* 布局后修补导入表与桩位移。 */
 bool link_import_fixup(LinkImage *img);
 
-/* 16 位 OMF 读取、布局与重定位（link_omf.c，ADR-0223）。 */
+/* 16/32 位 OMF 读取、布局与重定位（link_omf.c，ADR-0223/ADR-0225）。 */
 bool link_omf_load_file(const char *path, LinkImage *img);
 bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
                        LinkImage *img);
+bool link_omf_sniff_bits(const char *path, unsigned *bits);
 bool link_omf_layout(LinkImage *img, const char *entry, bool com);
 bool link_omf_relocs_apply(LinkImage *img, bool com);
+/* 32 位 OMF → PE32：布局前把剩余公共符号按对齐分配进 .bss（ADR-0225 D6）。 */
+bool link_omf32_alloc_commons(LinkImage *img, const char *file);
 
 /* MZ EXE / .COM 写出（link_mz.c）。 */
 bool link_mz_build(const LinkImage *img, bool com, SBuf *out);

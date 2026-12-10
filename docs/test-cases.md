@@ -1808,6 +1808,12 @@ source_of_truth: false
 - **测试条件**：tests/link/omf32_writer.py --tatum <构建目录>/tatum；NASM 缺失时跳过语义对拍子项
 - **可能出现的测试结果**：通过：退出码 0，记录形状、校验和、32 位字段与 NASM 语义一致，负例诊断码相符；失败：记录类型/宽度、字段值、校验和或语义比较与期望不符
 
+### omf32_link
+
+- **测试目的**：tatum-link 32 位 OMF → PE32（TC-320 / ADR-0225）：用 tatum -f omf 的 OMF-386 夹具（P 位、0x9D、0x8B）链接为 PE32，校验机器类型、PE32 可选头、入口/镜像基址/子系统、.text/.data/.idata 节表、导入描述符、4 字节 IAT 槽与 FF 25 绝对桩；用 Python 构造的最小 PE32 DLL 校验 -l 的 .dll 后缀识别与 .lib 静态库按需拉取，两次链接逐字节一致；NASM 存在时追加 nasm -f obj 的 use32 互操作；Windows 宿主追加 kernel32 真实导入并运行断言退出码；负例覆盖 LK009（.com/--dynamic-linker）、LK023（16/32 混链）、LK025（同模块混位宽节、32 位 LOC=1）、LK029/LK006/LK010
+- **测试条件**：tests/link/omf32_link.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构 Golden，Windows 追加运行断言，NASM 缺失时只跳过互操作子项
+- **可能出现的测试结果**：通过：退出码 0，PE32 头/节/导入/IAT 桩与静态库回填正确、两次链接一致，负例诊断码相符；失败：头字段、节属性、导入表、调用回填、可复现性、运行退出码或诊断码与期望不符
+
 ### nasm_diff_8086
 
 - **测试目的**：8086 形式级对拍：对 286 条代表写法（SDM 的 8086 opcode 行 + 16 位寻址全组合 + 186 专有形式的门控反例），在 bits 16 + cpu 8086 下分别用 Tatum 与 NASM 3.02 汇编并逐字节比较，按脚本内的期望标签判定——same（必须逐字节相同）、bytes（同长不同字节的等价编码）、len（缺短编码形式，已知缺口）、tatum_err/nasm_err（单侧拒绝）、both_err（两侧都拒绝的门控反例）

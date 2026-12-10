@@ -140,7 +140,9 @@ static unsigned sniff_bits(const char *path) {
         }
     }
     if (got >= 1 && m[0] == 0x80) {
-        return 16; /* OMF */
+        unsigned b = 16;
+        (void)link_omf_sniff_bits(path, &b);
+        return b;
     }
     if (got >= 2) {
         unsigned machine = m[0] | (unsigned)m[1] << 8;
@@ -528,10 +530,16 @@ int main(int argc, char **argv) {
             rc = 2;
         }
         if (!mixed && fmt == FMT_OMF) {
-            if (subsystem_given || dynamic_linker_given || image_base_given) {
+            if (dynamic_linker_given ||
+                (bits == 16 && (subsystem_given || image_base_given))) {
                 diag_error_c("LK009", "tatum-link", 0,
                              "OMF output does not accept --subsystem, "
                              "--dynamic-linker or --image-base");
+                usage_error = true;
+                rc = 2;
+            } else if (bits == 32 && has_com_suffix(output)) {
+                diag_error_c("LK009", "tatum-link", 0,
+                             ".com output is only valid for 16-bit OMF");
                 usage_error = true;
                 rc = 2;
             }
@@ -541,6 +549,8 @@ int main(int argc, char **argv) {
                 image_base = bits == 32 ? 0x400000 : 0x140000000ull;
             } else if (fmt == FMT_ELF) {
                 image_base = bits == 32 ? 0x08048000 : 0x400000;
+            } else if (fmt == FMT_OMF) {
+                image_base = 0x400000;
             } else {
                 image_base = bits == 32 ? 0x1000 : 0x100000000ull;
             }
@@ -549,7 +559,8 @@ int main(int argc, char **argv) {
             !dynamic_linker_given) {
             dynamic_linker = "/lib/ld-linux.so.2";
         }
-        if (!mixed && !usage_error && fmt == FMT_COFF && bits == 32 &&
+        if (!mixed && !usage_error &&
+            (fmt == FMT_COFF || fmt == FMT_OMF) && bits == 32 &&
             image_base > 0xFFFFFFFFull) {
             diag_error_c("LK009", "tatum-link", 0,
                          "PE32 image base must fit in 32 bits");
@@ -575,7 +586,101 @@ int main(int argc, char **argv) {
         LinkImage img;
         link_image_init(&img, image_base);
         bool ok = true;
-        if (fmt == FMT_OMF) {
+        if (fmt == FMT_OMF && bits == 32) {
+            for (size_t i = 0; ok && i < inputs.n; i++) {
+                ok = link_omf_load_file(inputs.items[i], &img);
+            }
+            LinkLib *olibs = NULL;
+            size_t n_olibs = 0;
+            LinkDll *dlls = NULL;
+            size_t n_dlls = 0;
+            if (ok && libs.n > 0) {
+                olibs = (LinkLib *)tatum_xmalloc(libs.n * sizeof *olibs);
+                memset(olibs, 0, libs.n * sizeof *olibs);
+                dlls = (LinkDll *)tatum_xmalloc(libs.n * sizeof *dlls);
+                memset(dlls, 0, libs.n * sizeof *dlls);
+                for (size_t i = 0; ok && i < libs.n; i++) {
+                    if (has_dll_suffix(libs.items[i])) {
+                        /* 无路径的 `-l foo.dll` 按导入名在 -L/System32/当前
+                         * 目录搜索；resolve_dll 只对无后缀名做搜索。 */
+                        char *lookup = str_dup(libs.items[i]);
+                        size_t ln = strlen(lookup);
+                        if (!strchr(lookup, '/') && !strchr(lookup, '\\') &&
+                            ln > 4 && has_dll_suffix(lookup)) {
+                            lookup[ln - 4] = '\0';
+                        }
+                        char *path = resolve_dll(&paths, lookup);
+                        free(lookup);
+                        if (!path) {
+                            diag_error_c("LK006", libs.items[i], 0,
+                                         "cannot find import DLL");
+                            ok = false;
+                            break;
+                        }
+                        const char *bn = base_name(path);
+                        char *dllname = str_dup(bn);
+                        if (!has_dll_suffix(dllname)) {
+                            char *with = join3(dllname, ".dll", "");
+                            free(dllname);
+                            dllname = with;
+                        }
+                        ok = link_dll_load_file(path, dllname,
+                                                &dlls[n_dlls]);
+                        free(dllname);
+                        free(path);
+                        if (ok) {
+                            n_dlls++;
+                        } else {
+                            link_dll_free(&dlls[n_dlls]);
+                        }
+                    } else {
+                        char *path = resolve_omf_lib(&paths, libs.items[i]);
+                        if (!path) {
+                            diag_error_c("LK029", libs.items[i], 0,
+                                         "cannot find static library");
+                            ok = false;
+                            break;
+                        }
+                        ok = link_lib_load_file(path, &olibs[n_olibs]);
+                        free(path);
+                        if (ok) {
+                            n_olibs++;
+                        } else {
+                            link_lib_free(&olibs[n_olibs]);
+                        }
+                    }
+                }
+            }
+            if (ok) {
+                ok = link_lib_resolve_omf(&img, olibs, n_olibs);
+            }
+            if (ok) {
+                ok = link_omf32_alloc_commons(&img, "tatum-link");
+            }
+            if (ok) {
+                ok = link_imports_resolve(&img, dlls, n_dlls);
+            }
+            if (ok) {
+                ok = link_layout(&img, entry);
+            }
+            if (ok) {
+                ok = link_import_fixup(&img);
+            }
+            if (ok) {
+                ok = link_relocs_apply(&img);
+            }
+            if (ok) {
+                ok = link_pe_write_file(&img, subsystem, output);
+            }
+            for (size_t i = 0; i < n_olibs; i++) {
+                link_lib_free(&olibs[i]);
+            }
+            free(olibs);
+            for (size_t i = 0; i < n_dlls; i++) {
+                link_dll_free(&dlls[i]);
+            }
+            free(dlls);
+        } else if (fmt == FMT_OMF) {
             bool com = has_com_suffix(output);
             for (size_t i = 0; ok && i < inputs.n; i++) {
                 ok = link_omf_load_file(inputs.items[i], &img);

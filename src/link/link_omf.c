@@ -18,19 +18,26 @@
 enum {
     OMF_THEADR = 0x80,
     OMF_MODEND = 0x8A,
+    OMF_MODEND32 = 0x8B,
     OMF_EXTDEF = 0x8C,
     OMF_PUBDEF = 0x90,
+    OMF_PUBDEF32 = 0x91,
     OMF_LNAMES = 0x96,
     OMF_SEGDEF = 0x98,
+    OMF_SEGDEF32 = 0x99,
     OMF_GRPDEF = 0x9A,
+    OMF_GRPDEF32 = 0x9B,
     OMF_FIXUPP = 0x9C,
+    OMF_FIXUPP32 = 0x9D,
     OMF_LEDATA = 0xA0,
+    OMF_LEDATA32 = 0xA1,
     OMF_LIDATA = 0xA2,
+    OMF_LIDATA32 = 0xA3,
     OMF_COMDEF = 0xB0
 };
 
 typedef struct {
-    uint16_t len;
+    uint32_t len;
     uint16_t name_idx;
     uint16_t class_idx;
     uint8_t  acbp;
@@ -52,6 +59,8 @@ typedef struct {
     /* 模块内 GRPDEF 序号（1 基）→ LinkImage.groups 下标。 */
     int     *grp_img;
     size_t   n_groups;
+    /* 模块位宽：16 或 32（ADR-0225 D2）。 */
+    unsigned bits;
 } OmfMod;
 
 static bool omf_ci_eq(const char *a, const char *b) {
@@ -238,20 +247,63 @@ static bool omf_parse_lnames(const char *file, OmfMod *m, const uint8_t *p,
     return true;
 }
 
+/* 32 位模块按类名映射到 PE 固定节（ADR-0225 D4）；16 位路径保留段名。 */
+static const char *omf32_section_name(const char *name, const char *cls,
+                                      char *tmp, size_t cap) {
+    if (omf_ci_eq(cls, "CODE")) {
+        return ".text";
+    }
+    if (omf_ci_eq(cls, "CONST")) {
+        return ".rdata";
+    }
+    if (omf_ci_eq(cls, "BSS") || omf_ci_eq(cls, "STACK")) {
+        return ".bss";
+    }
+    if (omf_ci_eq(cls, "DATA")) {
+        return ".data";
+    }
+    const char *n = name[0] == '.' ? name + 1 : name;
+    if (omf_ci_eq(n, "text")) {
+        return ".text";
+    }
+    if (omf_ci_eq(n, "rdata") || omf_ci_eq(n, "rodata") ||
+        omf_ci_eq(n, "const")) {
+        return ".rdata";
+    }
+    if (omf_ci_eq(n, "bss")) {
+        return ".bss";
+    }
+    snprintf(tmp, cap, ".data");
+    return tmp;
+}
+
 static bool omf_parse_segdef(const char *file, LinkImage *img, OmfMod *m,
-                             const uint8_t *p, size_t n) {
-    if (n < 3) {
+                             const uint8_t *p, size_t n, bool wide_rec) {
+    size_t hdr = wide_rec ? 5 : 3;
+    if (n < hdr) {
         return omf_bad(file, "truncated SEGDEF");
     }
     uint8_t acbp = p[0];
-    if (acbp & 1) {
-        return omf_unsupported(file, "32-bit OMF segment (use32) is not supported");
+    if (m->bits == 16) {
+        if (acbp & 1) {
+            return omf_unsupported(
+                file, "32-bit OMF segment (use32) is not supported");
+        }
+        if (acbp & 2) {
+            return omf_unsupported(
+                file, "32-bit OMF segment length is not supported");
+        }
+    } else {
+        if (!(acbp & 1)) {
+            return omf_unsupported(
+                file, "16-bit OMF segment in a 32-bit module is not supported");
+        }
+        if (acbp & 2) {
+            return omf_unsupported(file, "big OMF segments are not supported");
+        }
     }
-    if (acbp & 2) {
-        return omf_unsupported(file, "32-bit OMF segment length is not supported");
-    }
-    uint16_t len = link_rd16(p + 1);
-    size_t pos = 3;
+    uint32_t len = wide_rec ? link_rd32(p + 1) : link_rd16(p + 1);
+    size_t pos = hdr;
     unsigned name_idx = 0, class_idx = 0, overlay_idx = 0;
     if (!omf_get_index(p, n, &pos, &name_idx, file) ||
         !omf_get_index(p, n, &pos, &class_idx, file) ||
@@ -270,19 +322,27 @@ static bool omf_parse_segdef(const char *file, LinkImage *img, OmfMod *m,
         name = tmp;
     }
     bool bss = omf_ci_eq(cls, "BSS") || omf_ci_eq(cls, "STACK");
+    char mapped[32];
+    const char *out_name = name;
+    if (m->bits == 32) {
+        out_name = omf32_section_name(name, cls, mapped, sizeof mapped);
+        bss = strcmp(out_name, ".bss") == 0;
+    }
     uint32_t align = omf_align(acbp);
-    int sec = link_section_find_or_add(img, name, 0, align, bss);
+    int sec = link_section_find_or_add(img, out_name, 0, align, bss);
     LinkOutSection *s = &img->secs[sec];
-    uint32_t base = link_align_up((uint32_t)s->size, align);
-    if (base > 0xFFFF || (uint32_t)len > 0xFFFF - base) {
+    uint64_t base = link_align_up((uint32_t)s->size, align);
+    uint64_t end = base + len;
+    uint64_t limit = m->bits == 32 ? 0xFFFFFFFFull : 0xFFFFull;
+    if (end > limit) {
         diag_error_c("LK027", file, 0, "OMF segment is too large");
         return false;
     }
     /* 段长是模块内该段的完整占用；未由 LEDATA 覆盖的部分保持零。 */
-    if (s->size < (size_t)base + len) {
+    if (s->size < (size_t)end) {
         if (bss) {
-            s->size = (size_t)base + len;
-        } else if (!omf_put(img, sec, base, NULL, len)) {
+            s->size = (size_t)end;
+        } else if (!omf_put(img, sec, (uint32_t)base, NULL, len)) {
             return omf_bad(file, "cannot extend OMF segment");
         }
     }
@@ -295,7 +355,7 @@ static bool omf_parse_segdef(const char *file, LinkImage *img, OmfMod *m,
     seg->class_idx = (uint16_t)class_idx;
     seg->acbp = acbp;
     seg->out_sec = sec;
-    seg->base = base;
+    seg->base = (uint32_t)base;
     seg->bss = bss;
     return true;
 }
@@ -307,6 +367,12 @@ static bool omf_reloc_add(LinkImage *img, int sec, LinkRelocKind kind,
                           int frame_grp, const char *file) {
     if (!link_reloc_add(img, sec, kind, off, addend, sym, target_sec)) {
         return omf_bad(file, "cannot add OMF relocation");
+    }
+    if (sym) {
+        int si = link_sym_find(img, sym);
+        if (si >= 0) {
+            img->syms[si].used = true;
+        }
     }
     LinkOutSection *os = &img->secs[sec];
     LinkReloc *r = &os->relocs[os->n_relocs - 1];
@@ -417,8 +483,12 @@ static bool omf_parse_comdef(const char *file, LinkImage *img, OmfMod *m,
             return omf_bad(file, "invalid COMDEF alignment");
         }
         uint64_t size = (uint64_t)len * align;
-        if (size > 0xFFFF) {
-            diag_error_c("LK027", file, 0, "OMF common '%s' exceeds 64 KiB",
+        uint64_t limit = m->bits == 32 ? 0xFFFFFFFFull : 0xFFFFull;
+        if (size > limit || size > 0xFFFFFFFFull) {
+            diag_error_c("LK027", file, 0,
+                         m->bits == 32
+                             ? "OMF common '%s' exceeds 4 GiB"
+                             : "OMF common '%s' exceeds 64 KiB",
                          name);
             free(name);
             return false;
@@ -435,9 +505,10 @@ static bool omf_parse_comdef(const char *file, LinkImage *img, OmfMod *m,
 }
 
 static bool omf_parse_pubdef(const char *file, LinkImage *img, OmfMod *m,
-                             const uint8_t *p, size_t n) {
+                             const uint8_t *p, size_t n, bool wide_rec) {
     size_t pos = 0;
     unsigned group = 0, seg_idx = 0;
+    unsigned off_width = wide_rec ? 4u : 2u;
     if (!omf_get_index(p, n, &pos, &group, file) ||
         !omf_get_index(p, n, &pos, &seg_idx, file)) {
         return false;
@@ -458,18 +529,22 @@ static bool omf_parse_pubdef(const char *file, LinkImage *img, OmfMod *m,
         if (!omf_get_name(p, n, &pos, &name, file)) {
             return false;
         }
-        if (!omf_need(pos, n, 2, file, "truncated PUBDEF offset")) {
+        if (!omf_need(pos, n, off_width, file, "truncated PUBDEF offset")) {
             free(name);
             return false;
         }
-        unsigned off = link_rd16(p + pos);
-        pos += 2;
+        uint32_t off = wide_rec ? link_rd32(p + pos) : link_rd16(p + pos);
+        pos += off_width;
         if (!omf_get_index(p, n, &pos, &type, file)) {
             free(name);
             return false;
         }
         (void)type;
         uint64_t abs = (uint64_t)seg->base + off;
+        if (m->bits == 32 && abs > 0xFFFFFFFFull) {
+            free(name);
+            return omf_bad(file, "PUBDEF offset exceeds 32 bits");
+        }
         if (link_sym_add(img, name, seg->out_sec, abs, 1, true) < 0) {
             free(name);
             return false;
@@ -487,17 +562,19 @@ typedef struct {
 } OmfLastData;
 
 static bool omf_parse_ledata(const char *file, LinkImage *img, OmfMod *m,
-                             const uint8_t *p, size_t n, OmfLastData *last) {
+                             const uint8_t *p, size_t n, OmfLastData *last,
+                             bool wide_rec) {
     size_t pos = 0;
     unsigned seg_idx = 0;
+    unsigned off_width = wide_rec ? 4u : 2u;
     if (!omf_get_index(p, n, &pos, &seg_idx, file)) {
         return false;
     }
-    if (pos + 2 > n) {
-        return omf_bad(file, "truncated LEDATA offset");
+    if (!omf_need(pos, n, off_width, file, "truncated LEDATA offset")) {
+        return false;
     }
-    unsigned off = link_rd16(p + pos);
-    pos += 2;
+    uint32_t off = wide_rec ? link_rd32(p + pos) : link_rd16(p + pos);
+    pos += off_width;
     if (seg_idx == 0 || seg_idx > m->n_segs) {
         return omf_bad(file, "LEDATA references an unknown segment");
     }
@@ -506,16 +583,23 @@ static bool omf_parse_ledata(const char *file, LinkImage *img, OmfMod *m,
     if (seg->bss) {
         return omf_bad(file, "LEDATA targets a BSS segment");
     }
-    uint32_t start = seg->base + off;
-    if (start + len > 0x10000u) {
+    if (m->bits == 32) {
+        if ((uint64_t)off + len > seg->len) {
+            return omf_bad(file, "LEDATA exceeds the declared segment length");
+        }
+    } else if ((uint64_t)seg->base + off + len > 0x10000u) {
         return omf_bad(file, "LEDATA exceeds the 16-bit segment");
     }
-    if (!omf_put(img, seg->out_sec, start, p + pos, len)) {
+    uint64_t start = (uint64_t)seg->base + off;
+    if (start > 0xFFFFFFFFull) {
+        return omf_bad(file, "LEDATA offset exceeds 32 bits");
+    }
+    if (!omf_put(img, seg->out_sec, (uint32_t)start, p + pos, len)) {
         return omf_bad(file, "cannot place LEDATA");
     }
     last->valid = true;
     last->out_sec = seg->out_sec;
-    last->start = start;
+    last->start = (uint32_t)start;
     last->len = (uint32_t)len;
     return true;
 }
@@ -544,20 +628,23 @@ static void omf_data_append(OmfData *d, const uint8_t *p, size_t n) {
 }
 
 /* 读取一个 iterated data block 并展开到 dst：
- *   Repeat Count(2) + Block Count(2)
+ *   Repeat Count(2/4) + Block Count(2)
  *   Block Count == 0：count(1) + count 字节，按 Repeat Count 重复；
- *   否则：Block Count 个嵌套块，整体再按 Repeat Count 重复。 */
+ *   否则：Block Count 个嵌套块，整体再按 Repeat Count 重复。
+ * limit 是该次展开允许的最大字节数（32 位为段声明长度）。 */
 static bool omf_lidata_block(const char *file, const uint8_t *p, size_t n,
-                             size_t *pos, OmfData *dst, unsigned depth) {
+                             size_t *pos, OmfData *dst, unsigned depth,
+                             bool wide_rec, uint64_t limit) {
     if (depth > 32) {
         return omf_bad(file, "LIDATA blocks are nested too deeply");
     }
-    if (!omf_need(*pos, n, 4, file, "truncated LIDATA block")) {
+    size_t hdr = wide_rec ? 6 : 4;
+    if (!omf_need(*pos, n, hdr, file, "truncated LIDATA block")) {
         return false;
     }
-    unsigned repeat = link_rd16(p + *pos);
-    unsigned blocks = link_rd16(p + *pos + 2);
-    *pos += 4;
+    uint32_t repeat = wide_rec ? link_rd32(p + *pos) : link_rd16(p + *pos);
+    unsigned blocks = link_rd16(p + *pos + (wide_rec ? 4 : 2));
+    *pos += hdr;
     if (repeat == 0) {
         return omf_bad(file, "LIDATA repeat count is zero");
     }
@@ -574,11 +661,10 @@ static bool omf_lidata_block(const char *file, const uint8_t *p, size_t n,
         }
         const uint8_t *pat = p + *pos;
         *pos += cnt;
-        if ((size_t)repeat * cnt > 0xFFFFu - dst->len) {
-            return omf_bad(file,
-                           "LIDATA expansion exceeds the 16-bit segment");
+        if ((uint64_t)repeat * cnt > limit - dst->len) {
+            return omf_bad(file, "LIDATA expansion exceeds the segment");
         }
-        for (unsigned r = 0; r < repeat; r++) {
+        for (uint32_t r = 0; r < repeat; r++) {
             omf_data_append(dst, pat, cnt);
         }
         return true;
@@ -588,14 +674,14 @@ static bool omf_lidata_block(const char *file, const uint8_t *p, size_t n,
     memset(&content, 0, sizeof content);
     bool ok = true;
     for (unsigned b = 0; ok && b < blocks; b++) {
-        ok = omf_lidata_block(file, p, n, pos, &content, depth + 1);
+        ok = omf_lidata_block(file, p, n, pos, &content, depth + 1, wide_rec,
+                              limit);
     }
     if (ok) {
-        if ((size_t)repeat * content.len > 0xFFFFu - dst->len) {
-            ok = omf_bad(file,
-                         "LIDATA expansion exceeds the 16-bit segment");
+        if ((uint64_t)repeat * content.len > limit - dst->len) {
+            ok = omf_bad(file, "LIDATA expansion exceeds the segment");
         }
-        for (unsigned r = 0; ok && r < repeat; r++) {
+        for (uint32_t r = 0; ok && r < repeat; r++) {
             omf_data_append(dst, content.data, content.len);
         }
     }
@@ -604,17 +690,19 @@ static bool omf_lidata_block(const char *file, const uint8_t *p, size_t n,
 }
 
 static bool omf_parse_lidata(const char *file, LinkImage *img, OmfMod *m,
-                             const uint8_t *p, size_t n, OmfLastData *last) {
+                             const uint8_t *p, size_t n, OmfLastData *last,
+                             bool wide_rec) {
     size_t pos = 0;
     unsigned seg_idx = 0;
+    unsigned off_width = wide_rec ? 4u : 2u;
     if (!omf_get_index(p, n, &pos, &seg_idx, file)) {
         return false;
     }
-    if (pos + 2 > n) {
-        return omf_bad(file, "truncated LIDATA offset");
+    if (!omf_need(pos, n, off_width, file, "truncated LIDATA offset")) {
+        return false;
     }
-    unsigned off = link_rd16(p + pos);
-    pos += 2;
+    uint32_t off = wide_rec ? link_rd32(p + pos) : link_rd16(p + pos);
+    pos += off_width;
     if (seg_idx == 0 || seg_idx > m->n_segs) {
         return omf_bad(file, "LIDATA references an unknown segment");
     }
@@ -625,25 +713,38 @@ static bool omf_parse_lidata(const char *file, LinkImage *img, OmfMod *m,
     if (pos >= n) {
         return omf_bad(file, "LIDATA has no data block");
     }
-    uint32_t start = seg->base + off;
+    uint64_t start = (uint64_t)seg->base + off;
+    uint64_t limit;
+    if (m->bits == 32) {
+        if ((uint64_t)off > seg->len) {
+            return omf_bad(file, "LIDATA offset exceeds the declared segment");
+        }
+        limit = (uint64_t)seg->len - off;
+    } else {
+        if (start > 0xFFFFu) {
+            return omf_bad(file, "LIDATA offset exceeds 16 bits");
+        }
+        limit = 0xFFFFu - start;
+    }
 
     OmfData data;
     memset(&data, 0, sizeof data);
     bool ok = true;
     while (ok && pos < n) {
-        ok = omf_lidata_block(file, p, n, &pos, &data, 0);
+        ok = omf_lidata_block(file, p, n, &pos, &data, 0, wide_rec, limit);
     }
     if (ok) {
-        if (start + data.len > 0xFFFFu) {
-            ok = omf_bad(file, "LIDATA exceeds the 16-bit segment");
-        } else if (!omf_put(img, seg->out_sec, start, data.data, data.len)) {
+        if (data.len > limit || start + data.len > 0xFFFFFFFFull) {
+            ok = omf_bad(file, "LIDATA exceeds the segment");
+        } else if (!omf_put(img, seg->out_sec, (uint32_t)start, data.data,
+                            data.len)) {
             ok = omf_bad(file, "cannot place LIDATA");
         }
     }
     if (ok) {
         last->valid = true;
         last->out_sec = seg->out_sec;
-        last->start = start;
+        last->start = (uint32_t)start;
         last->len = (uint32_t)data.len;
     }
     free(data.data);
@@ -651,10 +752,12 @@ static bool omf_parse_lidata(const char *file, LinkImage *img, OmfMod *m,
 }
 
 static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
-                             const uint8_t *p, size_t n, OmfLastData *last) {
+                             const uint8_t *p, size_t n, OmfLastData *last,
+                             bool wide_rec) {
     if (!last->valid) {
         return omf_bad(file, "FIXUPP without a preceding LEDATA");
     }
+    unsigned disp_width = wide_rec ? 4u : 2u;
     size_t pos = 0;
     while (pos < n) {
         uint8_t b0 = p[pos];
@@ -679,7 +782,13 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
             return omf_unsupported(file, "OMF FIXUP threads are not supported");
         }
 
-        if (locat != 1 && locat != 2) {
+        if (m->bits == 32) {
+            if (locat != 9) {
+                return omf_unsupported(
+                    file, "only 32-bit offset fixups (LOC=9) are supported "
+                          "in 32-bit OMF modules");
+            }
+        } else if (locat != 1 && locat != 2) {
             return omf_unsupported(file,
                                    "only 16-bit offset and segment-base fixups "
                                    "are supported");
@@ -723,10 +832,16 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
         } else {
             return omf_bad(file, "invalid FIXUP frame method");
         }
+        if (m->bits == 32 && mode && fk != LINK_FRAME_TARGET) {
+            diag_error_c("LK026", file, 0,
+                         "explicit FIXUP frames are not supported for "
+                         "segment-relative 32-bit OMF fixups");
+            return false;
+        }
 
         /* Target datum。 */
         unsigned targ = 0;
-        unsigned target_disp = 0;
+        uint32_t target_disp = 0;
         bool external = false;
         bool has_disp = (target_method & 4u) == 0;
         unsigned method = target_method & 3u;
@@ -740,11 +855,12 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
             return false;
         }
         if (has_disp) {
-            if (!omf_need(pos, n, 2, file, "truncated target displacement")) {
+            if (!omf_need(pos, n, disp_width, file,
+                          "truncated target displacement")) {
                 return false;
             }
-            target_disp = link_rd16(p + pos);
-            pos += 2;
+            target_disp = wide_rec ? link_rd32(p + pos) : link_rd16(p + pos);
+            pos += disp_width;
         }
         external = method == 2;
         int targ_grp = -1;
@@ -766,12 +882,13 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
             }
         }
 
-        if (data_off + 2 > last->len) {
+        unsigned field_width = m->bits == 32 ? 4u : 2u;
+        if (data_off + field_width > last->len) {
             return omf_bad(file, "FIXUP location is outside the data record");
         }
         uint32_t loc_off = last->start + data_off;
         LinkOutSection *ls = &img->secs[last->out_sec];
-        if ((size_t)loc_off + 2 > ls->size) {
+        if ((size_t)loc_off + field_width > ls->size) {
             return omf_bad(file, "FIXUP location is outside the segment");
         }
 
@@ -820,8 +937,12 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
             continue;
         }
 
-        unsigned field = link_rd16(ls->data + loc_off);
+        uint32_t field = m->bits == 32 ? link_rd32(ls->data + loc_off)
+                                       : link_rd16(ls->data + loc_off);
         int64_t addend = (int64_t)field + target_disp;
+        LinkRelocKind abs_kind =
+            m->bits == 32 ? LINK_R_ADDR32 : LINK_R_ABS16;
+        LinkRelocKind pc_kind = m->bits == 32 ? LINK_R_REL32 : LINK_R_PC16;
 
         if (external) {
             const char *name = omf_ext_name(m, targ);
@@ -830,9 +951,8 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
                                "FIXUP references an unknown external index");
             }
             if (!omf_reloc_add(img, last->out_sec,
-                               mode ? LINK_R_ABS16 : LINK_R_PC16, loc_off,
-                               addend, name, -1, fk, frame_sec, frame_grp,
-                               file)) {
+                               mode ? abs_kind : pc_kind, loc_off, addend,
+                               name, -1, fk, frame_sec, frame_grp, file)) {
                 return false;
             }
             continue;
@@ -843,16 +963,92 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
         }
         const OmfSeg *ts = &m->segs[targ - 1];
         int64_t target = (int64_t)ts->base + addend;
-        if (target < 0 || target > 0xFFFF) {
+        int64_t tlimit = m->bits == 32 ? 0xFFFFFFFFll : 0xFFFFll;
+        if (target < 0 || target > tlimit) {
             return omf_bad(file, "FIXUP target offset is out of range");
         }
         /* 段目标统一转成重定位，由布局后再回填：COM 需要把 0x100 装入
          * 偏移，MZ 需要跨节段落基址，二者都只能在布局后确定。 */
-        if (!omf_reloc_add(img, last->out_sec,
-                           mode ? LINK_R_ABS16 : LINK_R_PC16, loc_off, target,
-                           NULL, ts->out_sec, fk, frame_sec, frame_grp, file)) {
+        if (!omf_reloc_add(img, last->out_sec, mode ? abs_kind : pc_kind,
+                           loc_off, target, NULL, ts->out_sec, fk, frame_sec,
+                           frame_grp, file)) {
             return false;
         }
+    }
+    return true;
+}
+
+/* 预扫描模块位宽（ADR-0225 D2）：SEGDEF 的 P 位；同模块 16/32 并存
+ * 报 LK025。返回 0 表示已报错。 */
+static unsigned omf_scan_bits(const char *file, const uint8_t *data,
+                              size_t len) {
+    bool saw16 = false, saw32 = false;
+    size_t pos = 0;
+    while (pos + 3 <= len) {
+        uint8_t type = data[pos];
+        unsigned rlen = link_rd16(data + pos + 1);
+        if (rlen < 1 || (size_t)rlen > len - pos - 3) {
+            break;
+        }
+        const uint8_t *p = data + pos + 3;
+        if ((type == OMF_SEGDEF || type == OMF_SEGDEF32) && rlen >= 2) {
+            if (p[0] & 1) {
+                saw32 = true;
+            } else {
+                saw16 = true;
+            }
+        }
+        if (type == OMF_MODEND || type == OMF_MODEND32) {
+            break;
+        }
+        pos += 3 + rlen;
+    }
+    if (saw16 && saw32) {
+        diag_error_c("LK025", file, 0,
+                     "mixed 16/32-bit OMF sections are not supported");
+        return 0;
+    }
+    return saw32 ? 32 : 16;
+}
+
+bool link_omf_sniff_bits(const char *path, unsigned *bits) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return false;
+    }
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return false;
+    }
+    long sz = ftell(f);
+    if (sz < 0 || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return false;
+    }
+    uint8_t *buf = (uint8_t *)tatum_xmalloc((size_t)sz ? (size_t)sz : 1);
+    size_t got = fread(buf, 1, (size_t)sz, f);
+    fclose(f);
+    bool saw32 = false;
+    size_t pos = 0;
+    while (got >= 3 && pos + 3 <= got) {
+        uint8_t type = buf[pos];
+        unsigned rlen = link_rd16(buf + pos + 1);
+        if (rlen < 1 || (size_t)rlen > got - pos - 3) {
+            break;
+        }
+        if ((type == OMF_SEGDEF || type == OMF_SEGDEF32) && rlen >= 2 &&
+            (buf[pos + 3] & 1)) {
+            saw32 = true;
+            break;
+        }
+        if (type == OMF_MODEND || type == OMF_MODEND32) {
+            break;
+        }
+        pos += 3 + rlen;
+    }
+    free(buf);
+    if (bits) {
+        *bits = saw32 ? 32 : 16;
     }
     return true;
 }
@@ -863,16 +1059,26 @@ bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
     if (len < 4) {
         return omf_bad(file, "file is too short to be OMF");
     }
+    unsigned modbits = omf_scan_bits(file, data, len);
+    if (modbits == 0) {
+        return false;
+    }
     if (img->bits == 0) {
-        img->bits = 16;
-    } else if (img->bits != 16) {
-        diag_error_c("LK013", file, 0,
-                     "cannot mix 16-bit OMF with 32/64-bit object files");
+        img->bits = modbits;
+    } else if (img->bits != modbits) {
+        if (img->bits == 16 || img->bits == 32) {
+            diag_error_c("LK023", file, 0,
+                         "cannot mix 16-bit and 32-bit OMF modules");
+        } else {
+            diag_error_c("LK013", file, 0,
+                         "cannot mix OMF with 32/64-bit object files");
+        }
         return false;
     }
 
     OmfMod m;
     memset(&m, 0, sizeof m);
+    m.bits = modbits;
     OmfLastData last;
     memset(&last, 0, sizeof last);
     bool ok = true;
@@ -927,9 +1133,13 @@ bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
             ok = omf_parse_lnames(file, &m, p, n);
             break;
         case OMF_SEGDEF:
-            ok = omf_parse_segdef(file, img, &m, p, n);
+            ok = omf_parse_segdef(file, img, &m, p, n, false);
+            break;
+        case OMF_SEGDEF32:
+            ok = omf_parse_segdef(file, img, &m, p, n, true);
             break;
         case OMF_GRPDEF:
+        case OMF_GRPDEF32:
             ok = omf_parse_grpdef(file, img, &m, p, n);
             break;
         case OMF_EXTDEF:
@@ -939,26 +1149,33 @@ bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
             ok = omf_parse_comdef(file, img, &m, p, n);
             break;
         case OMF_PUBDEF:
-            ok = omf_parse_pubdef(file, img, &m, p, n);
+            ok = omf_parse_pubdef(file, img, &m, p, n, false);
+            break;
+        case OMF_PUBDEF32:
+            ok = omf_parse_pubdef(file, img, &m, p, n, true);
             break;
         case OMF_LEDATA:
-            ok = omf_parse_ledata(file, img, &m, p, n, &last);
+            ok = omf_parse_ledata(file, img, &m, p, n, &last, false);
+            break;
+        case OMF_LEDATA32:
+            ok = omf_parse_ledata(file, img, &m, p, n, &last, true);
             break;
         case OMF_LIDATA:
-            ok = omf_parse_lidata(file, img, &m, p, n, &last);
+            ok = omf_parse_lidata(file, img, &m, p, n, &last, false);
+            break;
+        case OMF_LIDATA32:
+            ok = omf_parse_lidata(file, img, &m, p, n, &last, true);
             break;
         case OMF_FIXUPP:
-            ok = omf_parse_fixupp(file, img, &m, p, n, &last);
+            ok = omf_parse_fixupp(file, img, &m, p, n, &last, false);
+            break;
+        case OMF_FIXUPP32:
+            ok = omf_parse_fixupp(file, img, &m, p, n, &last, true);
             break;
         case OMF_MODEND:
+        case OMF_MODEND32:
             seen_modend = true;
             pos = len; /* 忽略 MODEND 之后的任何内容 */
-            break;
-        case 0x9B:
-            ok = omf_unsupported(file, "32-bit GRPDEF is not supported");
-            break;
-        case 0xA3:
-            ok = omf_unsupported(file, "32-bit LIDATA is not supported");
             break;
         default:
             if (type & 1) {
@@ -1188,6 +1405,42 @@ static bool omf_alloc_commons(LinkImage *img, const char *entry) {
         s->off = base;
         cs->size = (size_t)base + s->common_size;
         s->common = false;
+    }
+    return true;
+}
+
+bool link_omf32_alloc_commons(LinkImage *img, const char *file) {
+    if (!img || img->bits != 32) {
+        return true;
+    }
+    bool any = false;
+    for (size_t i = 0; i < img->n_syms; i++) {
+        if (img->syms[i].common && img->syms[i].sec == -1) {
+            any = true;
+            break;
+        }
+    }
+    if (!any) {
+        return true;
+    }
+    int c = link_section_find_or_add(img, ".bss", 0, 16, true);
+    LinkOutSection *cs = &img->secs[c];
+    for (size_t i = 0; i < img->n_syms; i++) {
+        LinkSym *s = &img->syms[i];
+        if (!s->common || s->sec != -1) {
+            continue;
+        }
+        uint64_t align = s->common_align ? s->common_align : 1;
+        uint64_t base = (cs->size + align - 1) / align * align;
+        if (base + s->common_size > 0xFFFFFFFFull) {
+            diag_error_c("LK027", file ? file : "tatum-link", 0,
+                         "OMF common symbols exceed 4 GiB in .bss");
+            return false;
+        }
+        s->sec = c;
+        s->off = (size_t)base;
+        s->common = false;
+        cs->size = (size_t)(base + s->common_size);
     }
     return true;
 }

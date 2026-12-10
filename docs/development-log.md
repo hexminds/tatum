@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.409
+version: 0.410
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -7923,3 +7923,36 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **限制**：链接器仍只读 16 位 OMF；与 NASM 的对齐、模块名、
   `COMENT`、分块、`LIDATA` 压缩与段名前导点差异按 ADR-0224 登记。
 - **提交**：仍未提交（未获授权）。
+
+## 2026-12-11 TC-320 / ADR-0225：32 位 OMF 读入与 PE32 链接（批次 10）
+
+- **目标**：`tatum-link` 读入全 `use32` 的 OMF-386 并写 PE32，打通
+  `tatum -f omf` → `tatum-link` 的本仓库链路；16 位 MZ/`.COM` 路径
+  字节与诊断不变。用户选定 PE32 输出、`-l` 按 `.dll` 后缀识别、
+  拒绝同模块 16/32 混位宽节，并指示继续开发。
+- **决策**：模块位宽由 SEGDEF 的 P 位预扫描（混节报 `LK025`，16/32
+  模块混链报 `LK023`）；32 位模块接受 `0x99/0x9B/0x91/0xA1/0xA3/
+  0x9D/0x8B`，窄记录零扩展；按类名映射 `.text/.rdata/.bss/.data`；
+  `LOC=9` 的 `M=1` 转 `ADDR32`、`M=0` 转 `REL32`，`M=1` 仅
+  `FRAME=TARGET`，`M=0` 允许 NASM 的显式节 frame；`LOC=1/2/3` 报
+  `LK025`；公共符号布局前分配进 `.bss`（上限 4 GiB）；`-l` 的
+  `.dll` 走导入、其余走 OMF 静态库；32 位 OMF 接受
+  `--subsystem/--image-base`，`--dynamic-linker` 与 `.com` 报 `LK009`。
+- **实现**：`link_omf.c` 增加位宽扫描与 32 位记录读写、类名映射、
+  `link_omf32_alloc_commons()`；`link_internal.h` 增加
+  `link_omf_sniff_bits()`/`link_omf32_alloc_commons()`；`link_main.c`
+  增加 32 位 OMF 分支（对象 → 静态库 → 公共 → 导入 → 布局 →
+  重定位 → PE32）与 OMF 位宽探测；`link_pe.c` 的 `ADDR32/REL32`
+  支持 `sym == NULL` 的段目标；`link_lib.c` 放行 32 位成员；
+  `LK023/025/027/030` 文案同步并由 `gen_diag_codes.py` 重新生成。
+- **验证**：`test_link_omf` 532 检查（新增 5 组 32 位用例：记录宽度、
+  混位宽、LOC/frame 负例、类名映射与公共符号、PE32 头）；新增
+  `tests/link/omf32_link.py`（tatum OMF-386 → PE32 结构 Golden、
+  Python 构造的最小 DLL 导入、`.lib` 静态库、两次链接逐字节一致、
+  NASM `use32` 互操作、Windows kernel32 运行退出码 1234/7、负例
+  `LK009/023/025/029/006/010`）；Debug/Release ctest 各
+  306/306（3 项按 77 SKIP）；五项门禁通过。
+- **限制**：不做 4 GByte 段、`LOC=11`、`LOC=1/2` 平坦映射、
+  LE/LX/PharLap 输出、32 位 OMF 归档库产出、PE `.reloc` 与 ASLR。
+- **提交**：仍未提交（未获授权）。
+

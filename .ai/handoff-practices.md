@@ -473,6 +473,24 @@
   `LOC=9`。逐项混写会产生同一记录内宽度不一致的非法产物。出处：
   ADR-0224 D3–D6、`src/lang_obj_omf.c`、TC-319。
 
+- **32 位 OMF 的 `LOC=9` 自相对修正与 frame 无关**：NASM 对外部
+  `call` 写显式节 frame（`fixdat` 高 3 位为 0），若链接器要求
+  `FRAME=TARGET` 会把合法产物判 `LK026`。判据是 M 位：`M=0` 忽略
+  frame 只算 `S - (P + 4)`，`M=1` 才要求 `FRAME=TARGET`。出处：
+  ADR-0225 D5、`src/link/link_omf.c`、`tests/link/omf32_link.py`、TC-320。
+
+- **`resolve_dll()` 只对无后缀名字搜索 `-L`/System32/当前目录**：带
+  `.dll` 后缀的名字被当作直接路径，找不到就 `LK006`。OMF 模式按后缀
+  区分导入与静态库，必须先把无路径的 `.dll` 后缀剥掉再交给
+  `resolve_dll()`，否则 `-l kernel32.dll` 会失败。出处：ADR-0225 D7、
+  `src/link/link_main.c`、TC-320。
+
+- **同模块 16/32 混位宽 OMF 很难由 `tatum -f omf` 源文件直接造出**：
+  `bits` 伪指令会同时更新当前节，切换后再看前一节可能已被改成
+  use32。测 `LK025` 混位宽时用手写 OMF 记录（或 NASM 的
+  `use16`/`use32` 节），不要依赖 tatum 源码夹具。出处：ADR-0225 D2、
+  `tests/link/omf32_link.py`、TC-320。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

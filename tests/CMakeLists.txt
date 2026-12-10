@@ -168,6 +168,16 @@ if(Python3_Interpreter_FOUND)
                 --tatum $<TARGET_FILE:tatum>)
     set_tests_properties(omf32_writer PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
+    # tatum-link 32 位 OMF → PE32（TC-320 / ADR-0225）：所有宿主做结构
+    # Golden（PE32 头/节表/导入/IAT 桩、静态库、NASM 互操作），Windows
+    # 追加 kernel32 真实导入与运行退出码断言。
+    add_test(NAME omf32_link
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/omf32_link.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(omf32_link PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
+
     # 8086 形式级对拍：tatum 与 NASM 3.02 在 bits 16 + cpu 8086 下逐用例
     # 比字节，按脚本内的期望标签判定（same/bytes/len/tatum_err/...）。
     # 「已知缺口」就是脚本里 EXPECT 表的那些项；缺口修掉后要同步改标签，

@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.159
+version: 1.160
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -273,6 +273,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0222](0222-32bit-linking.md) | `tatum-link` 32 位三格式链接（TC-311，**2026-12-10 用户指示按原计划开工**，L2）：PE32（COFF i386，4 字节 ILT/IAT 与 `FF 25` 绝对桩）、ELF32（`SHT_REL` 隐式加数、`R_386_32/PC32/PLT32/16/8`、`.rel.plt` 与 `DT_PLTREL=DT_REL`）、Mach-O 32（`MH_MAGIC`/`LC_SEGMENT`/12 字节 `nlist`，只做结构验证）；`LinkImage.bits` 定宽，32/64 混链报 `LK023`；默认基址 `0x400000`/`0x08048000`/`0x1000`；不做 32 位 PIE、GOT 数据导入与归档库 | Accepted | `src/link/` / `src/diag_codes.def` / `tests/` / `docs/` |
 | [ADR-0223](0223-omf-dos-linking.md) | 16 位 DOS OMF 与 MZ/COM 链接（TC-312，**2026-12-10 用户选择 OMF**，L2）：`tatum -f omf` 产出 Intel OMF-51 子集（THEADR/LNAMES/SEGDEF/PUBDEF/EXTDEF/LEDATA/LIDATA/FIXUPP/MODEND，只允许 `bits 16` 与 16 位偏移/PC 相对修正）；`tatum-link` 读 OMF，输出 MZ EXE（512 字节头、段落对齐、合成 4 KiB 栈）与 `.COM`（文件即装入映像，DOS 装到 `0x100`）；新增 `LK024`–`LK028`、`AS283`/`AS284`/`AS285`、`OB004`；批次 1 不做 GRPDEF/DGROUP、LIDATA/COMDEF、段基址修正、MZ 重定位表与 32 位 OMF，批次 2 已补段基址修正与 MZ 重定位表，批次 3 已补 `group`/`GRPDEF`/DGROUP 与组 frame，批次 4 已补组自动重排（D10），批次 5 已补 `COMDEF` 公共符号与 `.common` 分配（D11），批次 6 已补唯一组时公共符号并入该组（D12），批次 7 已补 16 位 `LIDATA` 读写（D13），批次 8 已补 Microsoft Library 归档按需拉取（D14，只读 16 位 OMF 成员，`-l`/`-L`） | Accepted | `src/lang_obj_omf.c` / `src/link/link_omf.c` / `src/link/link_lib.c` / `src/link/link_mz.c` / `src/diag_codes.def` / `tests/` / `docs/` |
 | [ADR-0224](0224-omf32-writer.md) | 32 位 OMF 目标文件写出（TC-319，**2026-12-11 用户选定 32 位 OMF 并确认先做 writer**，L2）：`tatum -f omf` 接受 `bits 16/32`，按节级位宽写 SEGDEF 的 P 位与 `0x98/0x99`、`0x90/0x91`、`0xA0/0xA1`、`0xA2/0xA3`、`0x9D`（LOC=9）、`0x8B`；`COMDEF` 在含 32 位节时放开 64 KiB 上限；`AS283` 文案改为 16/32；`tatum-link` 本批仍只读 16 位 OMF | Accepted | `src/lang_asm_*.c` / `src/lang_obj_*.c` / `src/diag_codes.def` / `tests/` / `docs/` |
+| [ADR-0225](0225-omf32-linking.md) | 32 位 OMF 读入与 PE32 链接（TC-320，**2026-12-11 用户选定 PE32、`-l` 按后缀识别、拒绝混位宽节**，L2）：`tatum-link` 接受全 `use32` 的 OMF-386（`0x99/0x9B/0x91/0xA1/0xA3/0x9D/0x8B` 与 `LOC=9`），按类名映射 PE 节，公共符号分配进 `.bss`；`.dll` 走导入表、其余走 OMF 静态库；16 位 MZ/`.COM` 路径不变 | Accepted | `src/link/link_*.c` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

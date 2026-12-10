@@ -1,7 +1,7 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -25,12 +25,12 @@ source_of_truth: true
 ## 1. 范围
 
 - 输入：COFF AMD64（`0x8664`）或 I386（`0x014C`）、ELF64/ELF32
-  小端 x86 ET_REL、Mach-O 64/32 小端 x86 MH_OBJECT，或 16 位 OMF；
-  同一链接内不得混用这些格式（`LK013`），也不得混用 32 位与 64 位
-  （`LK023`）。
+  小端 x86 ET_REL、Mach-O 64/32 小端 x86 MH_OBJECT，或 16/32 位 OMF
+  （32 位见 §17）；同一链接内不得混用这些格式（`LK013`），也不得混用
+  16/32/64 位（`LK023`）。
 - 输出：PE32+/PE32 控制台或窗口程序、固定基址的 ELF64/ELF32
   ET_EXEC、固定基址的 Mach-O 64/32 MH_EXECUTE，或 DOS MZ EXE /
-  `.COM`（OMF 输入）。
+  `.COM`（16 位 OMF 输入）、PE32（32 位 OMF 输入）。
 - PE 动态链接：从未定义符号名解析到 `-l <dll>` 指定 DLL 的导出表，
   生成 ILT/IAT 与 `FF 25` 跳转桩；导出转发（`DLL.Function`）由系统
   加载器解析，链接器只校验转发字符串存在。
@@ -45,8 +45,8 @@ source_of_truth: true
   与 ad-hoc 代码签名（`LC_CODE_SIGNATURE`）。
 - 不做：归档库、调试信息、异常/展开表、增量链接、ASLR、
   按序号导入、延迟加载、Mach-O 惰性绑定/`chained fixups`/arm64、
-  16 位 far common 与 32 位 OMF（`COMDEF`、`LIDATA`、`SEG`、MZ 重定位
-  表与 `GRPDEF`/`DGROUP` 已落地，见 §16）。
+  16 位 far common；32 位 OMF 不做 4 GByte 段、`LOC=11` 48 位指针、
+  `LOC=1/2` 与 DOS 扩展器输出（§17）。
 
 ## 2. 模块与数据流
 
@@ -63,7 +63,7 @@ source_of_truth: true
 | `src/link/link_macho.c` | Mach-O 64/32 MH_OBJECT 节/符号/重定位读取与合并 |
 | `src/link/link_macho_dyn.c` | Mach-O MH_DYLIB 导出读取、`__stubs`/`__got` 导入 |
 | `src/link/link_macho_out.c` | MH_EXECUTE 布局、bind opcodes、ad-hoc 签名与写出 |
-| `src/link/link_lib.c` | Microsoft Library 归档读取与 16 位 OMF 成员按需拉取 |
+| `src/link/link_lib.c` | Microsoft Library 归档读取与 16/32 位 OMF 成员按需拉取 |
 | `src/link/link_sha256.c` | CodeDirectory 页哈希用的 C11 SHA-256 |
 | `src/link/link_internal.h` | 内部数据模型与跨模块原型 |
 
@@ -183,10 +183,10 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 | LK024 | OMF 记录损坏（长度、校验和或索引越界） |
 | LK025 | 不支持的 OMF 记录或属性 |
 | LK026 | 不支持的 FIXUPP 形态或跨段近引用 |
-| LK027 | MZ/COM 布局失败（段、入口、栈越界或组结构无效） |
+| LK027 | MZ/COM/OMF 布局失败（段、入口、栈越界或组结构无效） |
 | LK028 | `.COM` 约束不满足（多段或入口超过 64 KiB） |
 | LK029 | 静态库打不开或不是合法 Microsoft Library |
-| LK030 | 静态库成员不是 16 位 OMF 目标文件 |
+| LK030 | 静态库成员不是 OMF 目标文件 |
 
 退出码：`0` 成功、`1` 链接错误、`2` 用法错误；诊断一律 stderr，
 格式沿用 `file:line:col: error|warning|note:`，工具级错误用
@@ -198,12 +198,13 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 不链接 CRT，入口由用户指定，不调用全局构造；需要 `ExitProcess`
   一类系统 API 时显式 `-l kernel32`。
 - 不解析 PE 导入库（`.lib` 的 COFF 成员），PE 路径只读 DLL 导出表；
-  不按序号导入。
-- 不做 COFF/32 位 OMF 归档库、调试信息、异常/展开表；16 位 OMF 的
-  Microsoft Library 读取见 §16（D14）。
+  不按序号导入。32 位 OMF 的 `.lib` 是 Microsoft Library 静态库
+  （§17），不是 COFF 导入库。
+- 不做 COFF 归档库、32 位 OMF 归档库产出、调试信息、异常/展开表；
+  16 位 OMF 的 Microsoft Library 读取见 §16（D14），32 位见 §17。
 - 空节不写进 PE；`SECTION` 重定位引用空节时没有实际意义。
-- 支持 x86-64、i386 与 16 位 OMF（输出 MZ EXE 或 `.COM`）；16 位批次 2
-  的范围见 §16。
+- 支持 x86-64、i386、16 位 OMF（输出 MZ EXE 或 `.COM`）与 32 位
+  OMF（输出 PE32）；16 位批次范围见 §16，32 位见 §17。
 - 32 位不生成 `.reloc`/PIE，PE32 固定基址；ELF32 与 Mach-O 32 也只做
   立即绑定，不支持 GOT 数据导入。
 - Mach-O 只导入函数且只做立即绑定；不写 lazy bind、weak bind、
@@ -371,10 +372,10 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 
 ## 16. 16 位 OMF、MZ 与 .COM（TC-312、TC-313、TC-317、TC-318）
 
-- 输入判定：首字节 `0x80`（THEADR）走 OMF；OMF 只接受 16 位，段
-  `use32` 或 32 位长度报 `LK025`。OMF 与 32/64 位格式混用报 `LK013`；
-  OMF 下 `--subsystem`、`--dynamic-linker`、`--image-base` 报 `LK009`，
-  `-l` 用于静态库（D14）。
+- 输入判定：首字节 `0x80`（THEADR）走 OMF；本节只述 16 位路径，
+  32 位见 §17。32 位段（P=1）或 32 位长度在 16 位模块中报 `LK025`。
+  OMF 与 32/64 位格式混用报 `LK013`；16 位 OMF 下 `--subsystem`、
+  `--dynamic-linker`、`--image-base` 报 `LK009`，`-l` 用于静态库（D14）。
 - 记录读取：`type(1) + length(2 小端，含 checksum) + data + checksum(1)`；
   长度与文件尾不符、整条记录字节和 mod 256 非零（checksum 为 0 视为
   未校验）报 `LK024`。首条必须是 `THEADR`，缺少 `MODEND` 报 `LK024`。
@@ -457,4 +458,44 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   成员与 `-u`/整库拉取。
 - 批次 2/3/5/6/7 已完成 `SEG`、MZ 重定位表、`GRPDEF`/`DGROUP`、
   `COMDEF` 与唯一组时公共符号并入组（D12）、`LIDATA` 读写（D13）；
-  批次 8 完成 Microsoft Library 按需拉取（D14）；仍不做 32 位 OMF。
+  批次 8 完成 Microsoft Library 按需拉取（D14）。32 位 OMF 见 §17。
+
+## 17. 32 位 OMF → PE32（TC-320）
+
+- 位宽判定：预扫描 `SEGDEF` 的 P 位，任一 P=1 即 32 位模块；同一模块
+  同时出现 P=1 与 P=0 的段报 `LK025`。链接位宽由首个输入决定，16/32
+  位 OMF 混链报 `LK023`，与其他格式混用仍报 `LK013`。
+- 记录接受面：`SEGDEF(0x98/0x99)`、`GRPDEF(0x9A/0x9B)`、
+  `PUBDEF(0x90/0x91)`、`LEDATA(0xA0/0xA1)`、`LIDATA(0xA2/0xA3)`、
+  `FIXUPP(0x9C/0x9D)`、`MODEND(0x8A/0x8B)`。数值字段宽度由记录类型
+  决定（`0x99` 段长、`0x91` 符号偏移、`0xA1/0xA3` 块偏移与 Repeat
+  Count、`0x9D` 目标位移为 4 字节）；32 位模块允许窄记录零扩展。
+  `B` 位（big segment）报 `LK025`。
+- 节映射：按段类名 `CODE→.text`、`CONST→.rdata`、`BSS/STACK→.bss`、
+  `DATA→.data`，类名未知时按段名（含/不含前导点）回退，否则归
+  `.data`；同名段合并，对齐取 ACBP 的 A 字段。`GRPDEF` 只校验，
+  平坦 PE 不做组重排。
+- 公共符号：32 位模块的 `COMDEF` 上限 `0xFFFFFFFF`；布局前把仍为
+  公共的符号按各自对齐分配进 `.bss`，符号值即节内偏移；真实
+  `PUBDEF` 优先，far COMDEF 仍报 `LK025`。
+- FIXUPP：32 位模块只接受 `LOC=9`；`M=1` 为 `LINK_R_ADDR32`
+  （VA），`M=0` 为 `LINK_R_REL32`（`S + A - (P + 4)`）。`M=1` 只接受
+  `FRAME=TARGET`（显式组/节 frame 报 `LK026`）；`M=0` 与 frame 无关，
+  允许 NASM 发出的显式节 frame。字段宽 4 字节，`P=1` 无目标位移、
+  `P=0` 目标位移 4 字节。`LOC=1/2/3` 在 32 位模块报 `LK025`。
+- 内部目标以 `target_sec + addend` 登记，外部目标按 `EXTDEF/COMDEF`
+  名登记并标记 `used`；`link_relocs_apply()` 对 `sym == NULL` 且
+  `target_sec >= 0` 的 `ADDR32/REL32` 取目标节 RVA。
+- 阶段：读对象 → 按需拉取静态库 → 分配公共 → `link_imports_resolve`
+  （建 `.idata` 与 `FF 25` 桩）→ `link_layout` → `link_import_fixup`
+  → 重定位回填 → `link_pe_write_file`。
+- `-l`：名字以 `.dll` 结尾（大小写不敏感）走 PE 导出表导入，无路径时
+  去掉后缀按 `-L` → `SystemRoot/System32` → 当前目录搜索，找不到报
+  `LK006`；其余按 OMF 静态库（`<name>.lib` → `<name>`，先 `-L` 后
+  当前目录）按需拉取，找不到报 `LK029`，成员位宽不一致报 `LK023`。
+- CLI：默认镜像基址 `0x400000`，接受 `--subsystem` 与 `--image-base`
+  （必须落在 32 位内）；`--dynamic-linker` 与 `.com` 输出报 `LK009`。
+- 不做的：4 GByte 段、`LOC=11` 48 位指针、`LOC=1/2` 平坦映射、
+  overlay、LE/LX/PharLap 输出、32 位 OMF 归档库产出、PE 的 `.reloc`
+  与 ASLR。
+

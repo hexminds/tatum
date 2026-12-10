@@ -1,7 +1,7 @@
 ---
 title: 32 位 OMF 目标文件写出（L2）
 adr_id: ADR-0224
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -14,7 +14,8 @@ source_of_truth: true
   只做 writer，同日批准本 ADR 与 TC-319 开工）。
 - **影响范围**：`tatum -f omf` 的位宽接受面与记录形状、`src/lang_*`
   的节位宽模型、`AS283`/`AS020` 诊断文案与验证矩阵；`tatum-link`
-  读入面本批不变（仍只读 16 位 OMF）。
+  读入面本批不变（仍只读 16 位 OMF）。32 位 OMF 读入与 PE32 输出
+  已于同日由 ADR-0225 落地，本 ADR 的 writer 部分不变。
 - **前置**：ADR-0223（16 位 OMF 读写、MZ/COM 链接）、ADR-0048
   （32 位目标文件）、ADR-0222（32 位链接）。
 

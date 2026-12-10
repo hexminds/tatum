@@ -407,7 +407,7 @@ bool link_lib_load_file(const char *path, LinkLib *out) {
 }
 
 bool link_lib_resolve_omf(LinkImage *img, LinkLib *libs, size_t n_libs) {
-    if (!img || img->bits != 16) {
+    if (!img || (img->bits != 16 && img->bits != 32)) {
         return true;
     }
     bool changed = true;
@@ -432,7 +432,7 @@ bool link_lib_resolve_omf(LinkImage *img, LinkLib *libs, size_t n_libs) {
                 m->loaded = true;
                 if (m->len < 1 || m->data[0] != 0x80) {
                     diag_error_c("LK030", m->name[0] ? m->name : lib->path, 0,
-                                 "library member is not 16-bit OMF");
+                                 "library member is not OMF");
                     return false;
                 }
                 if (!link_omf_load_mem(m->name, m->data, m->len, img)) {

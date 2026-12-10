@@ -1,7 +1,7 @@
 ---
 title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.24
+version: 0.25
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -379,9 +379,9 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
 ## 10. OMF（16/32 位，omf，ADR-0223 / ADR-0224）
 
 - **范围**：`tatum -f omf` 产出 Intel OMF-51 子集：16 位节供
-  `tatum-link` 生成 MZ EXE 或 `.COM`；32 位节写 OMF-386 记录，供
-  外部工具链消费。接受 `bits 16` 与 `bits 32`，`bits 64` 报 `AS283`。
-  `tatum-link` 目前仍只读 16 位 OMF。
+  `tatum-link` 生成 MZ EXE 或 `.COM`；32 位节写 OMF-386 记录，
+  `tatum-link` 读入后生成 PE32（ADR-0225），也可供外部工具链消费。
+  接受 `bits 16` 与 `bits 32`，`bits 64` 报 `AS283`。
 - **记录**：`THEADR`（模块名 `tatum`）→ `LNAMES` → `SEGDEF*` →
   `GRPDEF*` → `PUBDEF` → `EXTDEF` → `COMDEF*` → `LEDATA`/`LIDATA`/
   `FIXUPP`* → `MODEND`；`COMENT` 不写，链接器读取时忽略。
@@ -450,7 +450,9 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
   16/32 位记录选择、`LIDATA` 记录体与重定位旁路）、
   `tests/link/dos_omf_e2e.py` 做 16 位结构 Golden 并在有 NASM 时交叉
   读取 `nasm -f obj` 产物、`tests/link/omf32_writer.py` 对 32 位记录做
-  结构 Golden 并与 NASM 的 `use32` 产物比较语义模型。
+  结构 Golden 并与 NASM 的 `use32` 产物比较语义模型，
+  `tests/link/omf32_link.py` 做 OMF-386 → PE32 的结构与运行 Golden
+  （含 NASM `use32` 互操作与负例）。
 
 ## 11. 未决事项
 
