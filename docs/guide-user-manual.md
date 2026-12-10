@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.33
+version: 0.34
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -1824,6 +1824,31 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 | `tests/compare_nasm/iced_check.py` | 用 iced-x86 反汇编 Tatum 产物，核对「长度和」「助记符」「寄存器未降级」 |
 
 两者都缺依赖时 SKIP（退出码 77），不阻塞其他测试。
+
+## 11.4 链接 PE32+（tatum-link）
+
+`tatum-link` 把 `tatum -f win64` 产出的 COFF AMD64 目标文件链接成
+Windows x64 可执行文件（ADR-0219）。首批只做固定基址、无 CRT、无
+`.reloc` 的控制台/窗口程序；未定义符号从 `-l` 指定 DLL 的导出表解析，
+生成 IAT 与 `FF 25` 跳转桩。
+
+```sh
+tatum -f win64 -o app.obj app.asm
+tatum-link -o app.exe -e start -l kernel32 app.obj
+```
+
+| 选项 | 说明 |
+| --- | --- |
+| `-o <file>` | 输出可执行文件（必需） |
+| `-e <symbol>` | 入口符号（必需） |
+| `-l <name>` | 导入 DLL，可重复；先查 `-L` 目录，再查 `%SystemRoot%\System32` |
+| `-L <dir>` | DLL 搜索目录，可重复 |
+| `--subsystem console\|windows` | 子系统，默认 console |
+| `--image-base <addr>` | 镜像基址，默认 `0x140000000` |
+
+退出码：`0` 成功、`1` 链接错误、`2` 用法错误；诊断前缀 `LK`，输出到
+stderr。不支持 CRT、归档库、共享库、调试信息、ASLR 与 32/16 位；
+ELF64、Mach-O 64 与 32/16 位见 ADR-0219 D5 的后续阶段。
 
 ---
 

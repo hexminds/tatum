@@ -122,3 +122,32 @@ add_custom_command(TARGET tatum-dbg POST_BUILD
         "$<TARGET_FILE:tatum-dbg>"
         "$<IF:$<CONFIG:Release>,${CMAKE_BINARY_DIR}/bin/tatum-dbg${CMAKE_EXECUTABLE_SUFFIX},${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tatum-dbg${CMAKE_EXECUTABLE_SUFFIX}>"
     VERBATIM)
+
+# 链接器（ADR-0219 / TC-308）：独立的可执行目标，复用 tatum_core 与 opts.c；
+# `tatum` / `tatum-dbg` 的 CLI 与产物不因它而变化（INV-07）。
+add_executable(tatum-link
+    link/link_main.c
+    link/link_coff.c
+    link/link_merge.c
+    link/link_import.c
+    link/link_pe.c
+    opts.c)
+target_link_libraries(tatum-link PRIVATE tatum_core)
+target_compile_definitions(tatum-link PRIVATE TATUM_VERSION="${PROJECT_VERSION}")
+target_include_directories(tatum-link PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/link)
+
+if(NOT MSVC AND NOT APPLE)
+    target_link_options(tatum-link PRIVATE -static)
+endif()
+
+set_target_properties(tatum-link PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin/Debug"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin/Release"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin/RelWithDebInfo"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}/bin/MinSizeRel")
+add_custom_command(TARGET tatum-link POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:tatum-link>"
+        "$<IF:$<CONFIG:Release>,${CMAKE_BINARY_DIR}/bin/tatum-link${CMAKE_EXECUTABLE_SUFFIX},${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tatum-link${CMAKE_EXECUTABLE_SUFFIX}>"
+    VERBATIM)

@@ -1,7 +1,7 @@
 ---
 title: Tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.25
+version: 0.26
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -835,6 +835,21 @@ tatum [options] <input>
   unknown key 'bogus'`。**不再带 `tatum: ` 前缀**——它与源文件诊断同属
   「某个文件里的问题」，位置已经指明了主体。
 - 退出码不变：用法错误与配置文件错误仍是 `2`，源文件诊断仍是 `1`。
+
+### 7.4 tatum-link 选项
+
+链接器是独立可执行文件（ADR-0219），选项不改变 `tatum` 的 CLI：
+
+| 选项 | 参数 | 说明 |
+| --- | --- | --- |
+| `-o` | 文件 | 输出可执行文件，必需 |
+| `-e` | 符号 | 入口符号，必需 |
+| `-l` | DLL 名 | 导入 DLL，可重复 |
+| `-L` | 目录 | DLL 搜索目录，可重复 |
+| `--subsystem` | `console`/`windows` | 子系统，默认 `console` |
+| `--image-base` | 地址 | 镜像基址，默认 `0x140000000` |
+| `-h`/`--help` | — | 帮助 |
+| `--version` | — | 版本 |
 
 ## 8. 输出规则
 

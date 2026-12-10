@@ -38,6 +38,7 @@ PREFIXES = {
     "OB": "目标文件写出",
     "DS": "反汇编",
     "DB": "交互式前端 tatum-dbg",
+    "LK": "链接器 tatum-link",
 }
 
 CODE_RE = re.compile(r"^([A-Z]{2})(\d{3})$")
@@ -131,7 +132,7 @@ def scan_sources():
     wrapper_def = re.compile(
         r"\b(?:(static)\s+)?(?:bool|void)\s+(\w+)\s*\(([^;{]*)\)\s*\{")
     texts = []
-    for path in sorted((ROOT / "src").glob("*.c")):
+    for path in sorted((ROOT / "src").rglob("*.c")):
         raw = path.read_text(encoding="utf-8")
         # 函数定义也是 `diag_xxx(` 形态，先抹成占位，避免被当成调用点计数
         texts.append((path, defn.sub("void_def(", strip_comments(raw))))
@@ -230,7 +231,7 @@ def scan_raw_stderr():
     文件里新加的裸输出继续漏过去。
     """
     findings = []
-    for path in sorted((ROOT / "src").glob("*.c")):
+    for path in sorted((ROOT / "src").rglob("*.c")):
         text = strip_comments(path.read_text(encoding="utf-8"))
         spans = _function_spans(text)
         for m in RAW_STDERR.finditer(text):

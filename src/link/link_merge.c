@@ -1,0 +1,197 @@
+#include "link_internal.h"
+
+#include "alloc.h"
+#include "diag.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+uint32_t link_align_up(uint32_t v, uint32_t a) {
+    if (a == 0) {
+        return v;
+    }
+    return (v + a - 1) / a * a;
+}
+
+static char *link_dup(const char *s) { return str_dup(s ? s : ""); }
+
+void link_image_init(LinkImage *img, uint64_t image_base) {
+    memset(img, 0, sizeof *img);
+    img->image_base = image_base;
+}
+
+void link_image_free(LinkImage *img) {
+    if (!img) {
+        return;
+    }
+    for (size_t i = 0; i < img->n_secs; i++) {
+        LinkOutSection *s = &img->secs[i];
+        free(s->name);
+        free(s->data);
+        for (size_t r = 0; r < s->n_relocs; r++) {
+            free(s->relocs[r].sym);
+        }
+        free(s->relocs);
+    }
+    free(img->secs);
+    for (size_t i = 0; i < img->n_syms; i++) {
+        free(img->syms[i].name);
+    }
+    free(img->syms);
+    for (size_t i = 0; i < img->n_imports; i++) {
+        free(img->imports[i].dll);
+        free(img->imports[i].name);
+    }
+    free(img->imports);
+    memset(img, 0, sizeof *img);
+}
+
+int link_section_find_or_add(LinkImage *img, const char *name, uint32_t flags,
+                           uint32_t align, bool bss) {
+    for (size_t i = 0; i < img->n_secs; i++) {
+        if (strcmp(img->secs[i].name, name) == 0) {
+            if (align > img->secs[i].align) {
+                img->secs[i].align = align;
+            }
+            img->secs[i].flags |= flags;
+            return (int)i;
+        }
+    }
+    if (img->n_secs == img->cap_secs) {
+        size_t cap = img->cap_secs ? img->cap_secs * 2 : 8;
+        img->secs = (LinkOutSection *)tatum_xrealloc(
+            img->secs, cap * sizeof *img->secs);
+        memset(img->secs + img->cap_secs, 0,
+               (cap - img->cap_secs) * sizeof *img->secs);
+        img->cap_secs = cap;
+    }
+    LinkOutSection *s = &img->secs[img->n_secs];
+    memset(s, 0, sizeof *s);
+    s->name = link_dup(name);
+    s->flags = flags;
+    s->align = align ? align : 1;
+    s->bss = bss;
+    return (int)img->n_secs++;
+}
+
+bool link_section_append(LinkImage *img, int sec, const void *data, size_t len,
+                       size_t align) {
+    if (sec < 0 || (size_t)sec >= img->n_secs) {
+        return false;
+    }
+    LinkOutSection *s = &img->secs[sec];
+    size_t base = (size_t)link_align_up((uint32_t)s->size,
+                                      align ? (uint32_t)align : 1u);
+    if (s->bss) {
+        s->size = base + len;
+        return true;
+    }
+    if (len == 0) {
+        return true;
+    }
+    size_t need = base + len;
+    if (need < base) {
+        return false;
+    }
+    s->data = (uint8_t *)tatum_xrealloc(s->data, need);
+    if (s->size < need) {
+        memset(s->data + s->size, 0, need - s->size);
+    }
+    if (data) {
+        memcpy(s->data + base, data, len);
+    } else {
+        memset(s->data + base, 0, len);
+    }
+    s->size = need;
+    return true;
+}
+
+int link_sym_find(const LinkImage *img, const char *name) {
+    if (!img || !name) {
+        return -1;
+    }
+    for (size_t i = 0; i < img->n_syms; i++) {
+        if (strcmp(img->syms[i].name, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bind,
+               bool strong) {
+    int idx = link_sym_find(img, name);
+    if (idx >= 0) {
+        LinkSym *s = &img->syms[idx];
+        if (sec >= 0 || sec == -2) {
+            if (s->sec != -1) {
+                if (s->strong && strong) {
+                    diag_error_c("LK004", "tatum-link", 0,
+                                 "symbol '%s' is defined more than once",
+                                 name);
+                    return -1;
+                }
+                if (strong && !s->strong) {
+                    s->sec = sec;
+                    s->off = off;
+                    s->bind = bind;
+                    s->strong = true;
+                }
+            } else {
+                s->sec = sec;
+                s->off = off;
+                s->bind = bind;
+                s->strong = strong;
+            }
+        }
+        if (bind == 2 && s->bind != 2 && s->sec < 0) {
+            s->bind = 2;
+        }
+        return idx;
+    }
+    if (img->n_syms == img->cap_syms) {
+        size_t cap = img->cap_syms ? img->cap_syms * 2 : 32;
+        img->syms = (LinkSym *)tatum_xrealloc(img->syms,
+                                            cap * sizeof *img->syms);
+        memset(img->syms + img->cap_syms, 0,
+               (cap - img->cap_syms) * sizeof *img->syms);
+        img->cap_syms = cap;
+    }
+    LinkSym *s = &img->syms[img->n_syms];
+    memset(s, 0, sizeof *s);
+    s->name = link_dup(name);
+    s->sec = sec;
+    s->off = off;
+    s->bind = bind;
+    s->strong = strong;
+    return (int)img->n_syms++;
+}
+
+char *link_sym_local_name(unsigned obj_index, unsigned raw_index) {
+    char tmp[64];
+    snprintf(tmp, sizeof tmp, "@%u.%u", obj_index, raw_index);
+    return link_dup(tmp);
+}
+
+bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off,
+                  int64_t addend, const char *sym, int target_sec) {
+    if (sec < 0 || (size_t)sec >= img->n_secs) {
+        return false;
+    }
+    LinkOutSection *s = &img->secs[sec];
+    if (s->n_relocs == s->cap_relocs) {
+        size_t cap = s->cap_relocs ? s->cap_relocs * 2 : 8;
+        s->relocs = (LinkReloc *)tatum_xrealloc(
+            s->relocs, cap * sizeof *s->relocs);
+        s->cap_relocs = cap;
+    }
+    LinkReloc *r = &s->relocs[s->n_relocs++];
+    memset(r, 0, sizeof *r);
+    r->kind = kind;
+    r->offset = off;
+    r->addend = addend;
+    r->sym = sym ? link_dup(sym) : NULL;
+    r->target_sec = target_sec;
+    return true;
+}

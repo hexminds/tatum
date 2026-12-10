@@ -1626,6 +1626,24 @@ source_of_truth: false
 - **测试条件**：tests/unit/nasm_macros/test_nasm_macros.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行（可用 ctest -L macro 单独筛选）
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示与 NASM 行为对齐的宏语义回归
 
+### test_link_coff
+
+- **测试目的**：验证 tatum-link 的 COFF AMD64 读取（TC-308）：手工构造单节目标文件，断言节名/大小、REL32 重定位的偏移与符号名、未定义符号登记，以及机器类型不是 0x8664 时干净失败并报 LK003
+- **测试条件**：tests/unit/test_link_coff.c 直接编译 src/link 下的非 main 源文件，链接 tatum_core；输入为内存中构造的 COFF 字节，不依赖外部文件
+- **可能出现的测试结果**：通过：17 项检查全部通过（节、重定位、符号与错误路径）；失败：读取结果或诊断码与期望不符，多为 COFF 布局或符号名解析回归
+
+### test_link_merge
+
+- **测试目的**：验证 tatum-link 的节合并与符号解析（TC-308）：两个对象合并后 .text 按 16 字节对齐拼接，start 与 foo 的偏移、REL32 的合并后偏移正确；重复强定义报 LK004，未定义且无导入源报 LK005
+- **测试条件**：tests/unit/test_link_merge.c 构造两个 COFF 目标文件并调用 link_coff_load_mem 与 link_imports_resolve
+- **可能出现的测试结果**：通过：19 项检查全部通过；失败：合并偏移、符号定义状态或诊断码不符，多为对齐或符号登记回归
+
+### test_link_pe
+
+- **测试目的**：验证 tatum-link 的 PE32+ 布局与写出（TC-308）：检查 MZ/PE 签名、AMD64 机器、PE32+ magic、入口 RVA、镜像基址、节表与文件偏移，断言两次构建逐字节一致；另构造带导出表的假 DLL，验证导入解析、IAT 槽、FF 25 跳转桩与调用点 REL32 重定位
+- **测试条件**：tests/unit/test_link_pe.c 直接构造 LinkImage 与最小 PE32+ DLL 字节，不依赖系统 DLL
+- **可能出现的测试结果**：通过：50 项检查全部通过；失败：头部字段、节偏移、导入表、桩或重定位不符，多为 PE 布局回归
+
 ## 检查脚本
 
 ### doc_cpu_names
@@ -1705,6 +1723,12 @@ source_of_truth: false
 - **测试目的**：网页演示器无头冒烟（TC-304）：用本机 Chrome/Edge 的 CDP 打开 docs/web/index.html，读取页面自带的全部交互示例并逐一驱动步进按钮，断言 UI 记号流、诊断文本与步数同页内 TATUM_LEXER_DFA.simulate() 一致，同时校验状态图节点与边已渲染，每个示例留截图到 .screenshots/demo-smoke/（已被 .gitignore 忽略）。它是 lexer_dfa_diff 的界面层补充，不替代其 C/JS 逐字节判据
 - **测试条件**：website/scripts/demo-smoke.mjs，由 CTest 用找到的 Node 直接运行；需要 Node 22+（内建 WebSocket）与本机 Chrome/Edge，可用环境变量 TATUM_DEMO_BROWSER 指定浏览器；任一依赖缺失时脚本以 77 退出按跳过处理；Node 本身缺失时注册为 Python 打印原因并退出 77
 - **可能出现的测试结果**：通过：退出码 0，全部示例的记号流、诊断与步数均与页内模拟器一致；失败：某示例的记号流、诊断、步数或结束状态不符（页面脚本或演示器数据漂移），或状态图未渲染，输出给出示例序号、源码与差异
+
+### link_pe64_e2e
+
+- **测试目的**：tatum-link Windows PE32+ 端到端（TC-308）：用 tatum -f win64 汇编夹具，链接时从 kernel32.dll 导出表解析 ExitProcess，运行产物并断言退出码 42，同时用 Python 标准库解析 PE 头与导入表确认 kernel32.dll/ExitProcess；负例覆盖未定义符号 LK005、重复定义 LK004、入口缺失 LK010、选项错误 LK009 与无输入 LK001
+- **测试条件**：tests/link/pe64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；仅 Windows 宿主运行，非 Windows 或缺少产物时以 77 退出按跳过处理
+- **可能出现的测试结果**：通过：退出码 0，正例退出码 42 且导入表正确、五条负例的退出码与诊断码符合；失败：产物无法加载、退出码不符或导入表/诊断码与期望不符
 
 ### nasm_diff_8086
 

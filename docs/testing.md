@@ -1,7 +1,7 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.38
+version: 0.39
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -38,6 +38,7 @@ source_of_truth: true
 | 词法 DFA/语料/生成器 | `check_lexer_dfa.py`；C/JS 差分（Node 缺失时 SKIP 77）；`--dump-tokens` Golden |
 | 新增/修改 CTest 用例 | 更新 `tests/test-cases.cmake`；重新生成 `docs/test-cases.md` 并 `--check` |
 | CLI 选项/诊断/退出码 | 成功与失败路径的 Golden；stdout/stderr/rc 契约测试；新增或修改诊断码时 `gen_diag_codes.py --check`（CTest: `diag_codes_check`）；文档同步 |
+| 链接器核心（读入/合并/布局/导入/写出） | 先写失败测试；`test_link_coff`、`test_link_merge`、`test_link_pe`；宿主平台端到端 `link_pe64_e2e`（仅 Windows，非 Windows SKIP 77，SKIP 不计通过）；新增 LK 诊断码时 `gen_diag_codes.py --check`；完整 Debug/Release ctest 与文档门禁 |
 | sanitizer / fuzz 入口（`tests/fuzz/`、`-DTATUM_SANITIZE`、`-DTATUM_FUZZ`） | 常规树：完整 Debug/Release ctest（含 `fuzz_smoke` 短跑，两条出口都在内）；ASan 树：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` + `--target tatum` 后以 `fuzz_smoke --iterations 3000` 长跑；fuzz 树：`cmake -S . -B <dir> -G Ninja -DCMAKE_C_COMPILER=<clang-cl> -DTATUM_FUZZ=ON` 后 `--target fuzz_tatum`，CTest 里跑 `fuzz_short`（2 万轮）；另加 UBSan report 树：`-DTATUM_SANITIZE=undefined-report` 后构建 `ubsan_probe`，人工核对源码行号（ADR-0107 §8.1）；报告须写明本轮覆盖项与未覆盖项（ADR-0055 §2 D7/D8、ADR-0105 §7.2、ADR-0107 §8）。**本机注意**：MSVC 工具链升级后 `-DTATUM_FUZZ=ON` 树已不可链接，原版 harness 同样失败，修复归 TC-149（ADR-0107 §8.2） |
 
 纯文档指仅修改文档/注释文本，不改变程序逻辑、配置、测试或生成物。纯文档改动不要求新增测试，也**不要求重跑构建或 ctest**；但相关文档检查脚本必须通过。只要改动了测试、生成物、配置或代码，就必须按对应行执行完整验证；涉及生成物（含文档 AUTOGEN 区域、`docs/test-cases.md` 等，清单见 `00-index.md` §1.4）的改动不属于纯文档。

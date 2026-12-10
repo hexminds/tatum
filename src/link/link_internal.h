@@ -1,0 +1,159 @@
+#ifndef TATUM_LINK_INTERNAL_H
+#define TATUM_LINK_INTERNAL_H
+
+/* tatum-link 内部接口（ADR-0219 / TC-308）。
+ *
+ * 首批只处理 COFF AMD64 目标文件与 PE32+ 可执行文件。模块边界：
+ *   link_coff.c   目标文件读取 → LinkImage
+ *   link_merge.c  节合并、符号登记与查找
+ *   link_import.c DLL 导出表读取、导入表与跳转桩
+ *   link_pe.c     PE32+ 布局与磁盘写出
+ *   link_main.c   命令行与阶段编排
+ *
+ * 诊断统一走 diag_*_c，码段 LK001–LK011；文件级错误传输入路径，工具级
+ * 错误传 "tatum-link"。 */
+
+#include "strutil.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/* 内部重定位类型；与 COFF AMD64 的 IMAGE_REL_AMD64_* 一一对应。 */
+typedef enum {
+    LINK_R_ADDR64 = 0,
+    LINK_R_ADDR32,
+    LINK_R_ADDR32NB,
+    LINK_R_REL32,
+    LINK_R_SECTION,
+    LINK_R_SECREL
+} LinkRelocKind;
+
+typedef struct {
+    LinkRelocKind kind;
+    uint32_t    offset; /* 所属输出节内偏移 */
+    int64_t     addend;
+    char       *sym;    /* 符号名（拥有所有权）；SECTION/SECREL 时为 NULL */
+    int         target_sec; /* SECTION/SECREL 的目标输出节 */
+} LinkReloc;
+
+typedef struct {
+    char         *name; /* 拥有所有权；输出节名最多 8 字节 */
+    uint32_t      flags;
+    uint32_t      align;
+    bool          bss;
+    uint8_t      *data; /* 拥有所有权；bss 为 NULL */
+    size_t        size;
+    uint32_t      rva;
+    uint32_t      file_off;
+    uint32_t      raw_size;
+    LinkReloc      *relocs;
+    size_t        n_relocs;
+    size_t        cap_relocs;
+} LinkOutSection;
+
+/* sec：>=0 已定义；-1 未定义；-2 绝对符号（off 即值）。 */
+typedef struct {
+    char     *name;
+    int       sec;
+    uint64_t  off;
+    int       bind;   /* 0 局部、1 全局、2 弱 */
+    bool      strong;
+    bool      used;   /* 至少被一条重定位引用 */
+} LinkSym;
+
+typedef struct {
+    char     *dll;   /* 导入描述中的 DLL 名 */
+    char     *name;  /* 导入函数名 */
+    uint32_t  hint;
+    uint32_t  thunk_off;   /* .text 内的桩偏移 */
+    uint32_t  ilt_off;     /* .idata 内的 ILT 槽偏移 */
+    uint32_t  iat_off;     /* .idata 内的 IAT 槽偏移 */
+    uint32_t  hintname_off;/* .idata 内的 hint/name 偏移 */
+    uint32_t  dllname_off; /* .idata 内的 DLL 名偏移（同组共享） */
+    uint32_t  desc_off;    /* .idata 内的描述符偏移（同组共享） */
+} LinkImport;
+
+typedef struct {
+    LinkOutSection *secs;
+    size_t        n_secs, cap_secs;
+    LinkSym        *syms;
+    size_t        n_syms, cap_syms;
+    LinkImport     *imports;
+    size_t        n_imports, cap_imports;
+    uint64_t      image_base;
+    uint32_t      entry_rva;
+    uint32_t      size_of_image;
+    uint32_t      size_of_headers;
+    unsigned      n_inputs; /* 已读入的目标文件数，用于局部符号唯一名 */
+    /* 导入目录在 .idata 内的位置；无导入时为 0。 */
+    uint32_t      import_dir_off;
+    uint32_t      import_dir_size;
+    uint32_t      iat_off;
+    uint32_t      iat_size;
+} LinkImage;
+
+/* 一个已加载 DLL 的导出名集合。 */
+typedef struct {
+    char   *path;
+    char   *name;
+    char  **exports;
+    size_t  n_exports, cap_exports;
+} LinkDll;
+
+void link_image_init(LinkImage *img, uint64_t image_base);
+void link_image_free(LinkImage *img);
+
+/* 节与符号（link_merge.c）。 */
+int  link_section_find_or_add(LinkImage *img, const char *name, uint32_t flags,
+                            uint32_t align, bool bss);
+bool link_section_append(LinkImage *img, int sec, const void *data, size_t len,
+                       size_t align);
+int  link_sym_find(const LinkImage *img, const char *name);
+bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off,
+                  int64_t addend, const char *sym, int target_sec);
+int  link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off,
+                int bind, bool strong);
+char *link_sym_local_name(unsigned obj_index, unsigned raw_index);
+
+/* COFF 读取（link_coff.c）。 */
+bool link_coff_load_file(const char *path, LinkImage *img);
+bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len,
+                      LinkImage *img);
+
+/* DLL 导出表（link_import.c）。 */
+bool link_dll_load_file(const char *path, const char *name, LinkDll *out);
+bool link_dll_load_mem(const char *name, const uint8_t *data, size_t len,
+                     LinkDll *out);
+void link_dll_free(LinkDll *dll);
+bool link_dll_has(const LinkDll *dll, const char *sym);
+
+/* 把仍未被定义的引用符号解析为导入：生成 IAT 槽与 .text 桩。
+ * 返回 false 表示有符号无法解析（已报 LK005）。 */
+bool link_imports_resolve(LinkImage *img, LinkDll *dlls, size_t n_dlls);
+
+/* 布局：分配各节 RVA/文件偏移，构造 .idata 的尺寸与偏移，
+ * 解析入口地址。返回 false 表示入口缺失（LK010）。 */
+bool link_layout(LinkImage *img, const char *entry);
+
+/* 布局后修补导入表与桩位移。 */
+bool link_import_fixup(LinkImage *img);
+
+/* 应用重定位（link_merge.c 或 link_pe.c）。 */
+bool link_relocs_apply(LinkImage *img);
+
+/* PE32+ 写出（link_pe.c）。subsystem：2=windows、3=console。 */
+bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out);
+bool link_pe_write_file(const LinkImage *img, uint16_t subsystem,
+                      const char *path);
+
+/* 小端读写工具（供各模块与单测共用）。 */
+uint16_t link_rd16(const uint8_t *p);
+uint32_t link_rd32(const uint8_t *p);
+uint64_t link_rd64(const uint8_t *p);
+void     link_wr16(uint8_t *p, uint16_t v);
+void     link_wr32(uint8_t *p, uint32_t v);
+void     link_wr64(uint8_t *p, uint64_t v);
+uint32_t link_align_up(uint32_t v, uint32_t a);
+
+#endif /* TATUM_LINK_INTERNAL_H */

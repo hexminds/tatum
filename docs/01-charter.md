@@ -1,7 +1,7 @@
 ---
 title: 项目宪章
 doc_id: CHARTER
-version: 0.9
+version: 1.0
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -25,6 +25,7 @@ source_of_truth: true
 | 指令表驱动的编码（853 助记符 / 1462 形式） | 已实现 | [`design-insn-tables.md`](design-insn-tables.md) |
 | AVX-512F 主体、掩码、元组类型 | 已实现 | [`syntax-v0.1.md`](syntax-v0.1.md) §9 |
 | ELF64 目标文件输出 | 已实现 | [`design-object-files.md`](design-object-files.md) |
+| PE32+ 可执行文件链接（`tatum-link`） | 进行中 | [`adr/0219-linker-introduction.md`](adr/0219-linker-introduction.md) |
 | COFF（win64）目标文件输出 | 已实现 | [`design-object-files.md`](design-object-files.md) §7 |
 | 统一配置系统与 `--show-config` | 已实现 | [`keywords.md`](keywords.md) |
 | AVX-512 门控补齐、gather/scatter、VEX 时代缺口 | 进行中 | [`plan/roadmap.md`](plan/roadmap.md) P8 |
@@ -34,7 +35,7 @@ source_of_truth: true
 以下方向**明确不做**；要改变需 L3 授权 + `Accepted` ADR：
 
 1. **不做 NASM 语法兼容层。** 可参考其设计，但不以其行为为本项目标准。
-2. **不做链接器与加载器。** 只产出目标文件（ELF64），可执行文件交给系统链接器。
+2. **不做加载器。** 链接器由 [ADR-0219](adr/0219-linker-introduction.md) 授权的 `tatum-link` 提供，范围以该 ADR 为准；其余链接需求仍可交给系统链接器。
 3. **不做反汇编器。** 编码可逆性不是本项目要解决的问题。
 4. **不做 JIT / 宿主原生代码生成。** 汇编器仍是离线工具；离线有限子集的解释执行由 ADR-0112 单独授权，范围见 [`design-execution-engine.md`](design-execution-engine.md)。
 5. **不做 IDE / 图形界面。** `docs/web/` 下的演示器只用于文档可视化，不是产品。

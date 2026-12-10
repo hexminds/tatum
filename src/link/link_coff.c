@@ -1,0 +1,531 @@
+#include "link_internal.h"
+
+#include "alloc.h"
+#include "diag.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define COFF_MACHINE_AMD64 0x8664
+
+enum {
+    COFF_SEC_CODE      = 0x00000020,
+    COFF_SEC_UNINIT    = 0x00000080,
+    COFF_SEC_LNKREMOVE = 0x00000800,
+    COFF_SEC_COMDAT    = 0x00001000,
+    COFF_SEC_DISCARD   = 0x02000000
+};
+
+enum {
+    COFF_REL_ADDR64  = 0x0001,
+    COFF_REL_ADDR32  = 0x0002,
+    COFF_REL_ADDR32NB = 0x0003,
+    COFF_REL_REL32   = 0x0004,
+    COFF_REL_SECTION = 0x000A,
+    COFF_REL_SECREL  = 0x000B
+};
+
+typedef struct {
+    char    *name;
+    uint32_t size;
+    uint32_t raw_ptr;
+    uint32_t rel_ptr;
+    uint32_t virt_size;
+    uint16_t nrel;
+    uint32_t flags;
+    bool     bss;
+    bool     dropped;
+    int      merged;
+    uint64_t base;
+} CSection;
+
+static bool in_range(size_t off, size_t len, size_t total) {
+    return off <= total && len <= total - off;
+}
+
+/* COFF 名字：8 字节短名、"<4 个零><偏移>" 或 NASM/本仓使用的 "/偏移"。 */
+static char *coff_name(const uint8_t *raw, const uint8_t *str,
+                       size_t strsize) {
+    bool   longname = false;
+    size_t off = 0;
+    if (raw[0] == 0 && raw[1] == 0 && raw[2] == 0 && raw[3] == 0) {
+        off = link_rd32(raw + 4);
+        longname = true;
+    } else if (raw[0] == '/') {
+        size_t i = 1;
+        off = 0;
+        while (i < 8 && raw[i] >= '0' && raw[i] <= '9') {
+            off = off * 10 + (size_t)(raw[i] - '0');
+            i++;
+        }
+        if (i == 1) {
+            return NULL;
+        }
+        longname = true;
+    }
+    if (longname) {
+        if (!str || off < 4 || off >= strsize) {
+            return NULL;
+        }
+        return str_dup((const char *)str + off);
+    }
+    size_t n = 0;
+    while (n < 8 && raw[n] != 0) {
+        n++;
+    }
+    return str_dup_n((const char *)raw, n);
+}
+
+static uint32_t coff_align(uint32_t flags) {
+    uint32_t a = (flags >> 20) & 0xF;
+    if (a == 0) {
+        return 1;
+    }
+    if (a > 0xE) {
+        return 8192;
+    }
+    return 1u << (a - 1);
+}
+
+static bool coff_dropped(const char *name, uint32_t flags) {
+    if (flags & (COFF_SEC_LNKREMOVE | COFF_SEC_DISCARD)) {
+        return true;
+    }
+    return strncmp(name, ".debug", 6) == 0 ||
+           strncmp(name, ".llvm", 5) == 0 ||
+           strcmp(name, ".drectve") == 0;
+}
+
+static const char *coff_canon(const char *name, uint32_t flags) {
+    if (flags & COFF_SEC_CODE) {
+        return ".text";
+    }
+    if (flags & COFF_SEC_UNINIT) {
+        return ".bss";
+    }
+    if (strncmp(name, ".text", 5) == 0 || strcmp(name, ".code") == 0) {
+        return ".text";
+    }
+    if (strncmp(name, ".rdata", 6) == 0 ||
+        strncmp(name, ".rodata", 7) == 0 || strcmp(name, ".const") == 0) {
+        return ".rdata";
+    }
+    if (strncmp(name, ".data", 5) == 0) {
+        return ".data";
+    }
+    if (strncmp(name, ".bss", 4) == 0) {
+        return ".bss";
+    }
+    return ".data";
+}
+
+static uint32_t out_flags(const char *canon) {
+    if (strcmp(canon, ".text") == 0) {
+        return 0x60000020u;
+    }
+    if (strcmp(canon, ".rdata") == 0) {
+        return 0x40000040u;
+    }
+    if (strcmp(canon, ".bss") == 0) {
+        return 0xC0000080u;
+    }
+    return 0xC0000040u;
+}
+
+static bool map_reloc(uint16_t type, LinkRelocKind *kind, size_t *width) {
+    switch (type) {
+    case COFF_REL_ADDR64:
+        *kind = LINK_R_ADDR64;
+        *width = 8;
+        return true;
+    case COFF_REL_ADDR32:
+        *kind = LINK_R_ADDR32;
+        *width = 4;
+        return true;
+    case COFF_REL_ADDR32NB:
+        *kind = LINK_R_ADDR32NB;
+        *width = 4;
+        return true;
+    case COFF_REL_REL32:
+        *kind = LINK_R_REL32;
+        *width = 4;
+        return true;
+    case COFF_REL_SECTION:
+        *kind = LINK_R_SECTION;
+        *width = 2;
+        return true;
+    case COFF_REL_SECREL:
+        *kind = LINK_R_SECREL;
+        *width = 4;
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len,
+                      LinkImage *img) {
+    const char *src = name ? name : "tatum-link";
+    if (!data || len < 20) {
+        diag_error_c("LK002", src, 0, "file is too small to be a COFF object");
+        return false;
+    }
+    uint16_t machine = link_rd16(data + 0);
+    uint16_t nsec = link_rd16(data + 2);
+    uint32_t symoff = link_rd32(data + 8);
+    uint32_t nsyms = link_rd32(data + 12);
+    uint16_t optsz = link_rd16(data + 16);
+
+    if (machine != COFF_MACHINE_AMD64) {
+        diag_error_c("LK003", src, 0,
+                     "unsupported COFF machine 0x%04x (need AMD64 0x8664)",
+                     (unsigned)machine);
+        return false;
+    }
+    size_t shoff = 20 + (size_t)optsz;
+    if (!in_range(shoff, (size_t)nsec * 40, len)) {
+        diag_error_c("LK002", src, 0, "section header table is out of range");
+        return false;
+    }
+
+    const uint8_t *strtab = NULL;
+    size_t         strsize = 0;
+    if (nsyms > 0) {
+        size_t symend = (size_t)symoff + (size_t)nsyms * 18;
+        if (!in_range(symoff, (size_t)nsyms * 18, len)) {
+            diag_error_c("LK002", src, 0, "symbol table is out of range");
+            return false;
+        }
+        if (symend + 4 <= len) {
+            uint32_t sz = link_rd32(data + symend);
+            if (sz >= 4 && sz <= len - symend) {
+                strtab = data + symend;
+                strsize = sz;
+            }
+        }
+    }
+
+    CSection *cs = (CSection *)tatum_xmalloc(
+        (nsec ? (size_t)nsec : 1) * sizeof *cs);
+    memset(cs, 0, (nsec ? (size_t)nsec : 1) * sizeof *cs);
+
+    bool ok = true;
+    for (uint16_t i = 0; ok && i < nsec; i++) {
+        const uint8_t *sh = data + shoff + (size_t)i * 40;
+        cs[i].name = coff_name(sh, strtab, strsize);
+        if (!cs[i].name) {
+            diag_error_c("LK002", src, 0, "bad section name");
+            ok = false;
+            break;
+        }
+        cs[i].virt_size = link_rd32(sh + 8);
+        cs[i].size = link_rd32(sh + 16);
+        cs[i].raw_ptr = link_rd32(sh + 20);
+        cs[i].rel_ptr = link_rd32(sh + 24);
+        cs[i].nrel = link_rd16(sh + 32);
+        cs[i].flags = link_rd32(sh + 36);
+        cs[i].bss = (cs[i].flags & COFF_SEC_UNINIT) != 0 ||
+                    cs[i].raw_ptr == 0;
+        if (cs[i].bss && cs[i].size == 0) {
+            cs[i].size = cs[i].virt_size;
+        }
+        if (!cs[i].bss && cs[i].size > 0 &&
+            !in_range(cs[i].raw_ptr, cs[i].size, len)) {
+            diag_error_c("LK002", src, 0,
+                         "section '%s' raw data is out of range",
+                         cs[i].name);
+            ok = false;
+            break;
+        }
+        if (cs[i].nrel > 0 &&
+            !in_range(cs[i].rel_ptr, (size_t)cs[i].nrel * 10, len)) {
+            diag_error_c("LK002", src, 0,
+                         "section '%s' relocation table is out of range",
+                         cs[i].name);
+            ok = false;
+            break;
+        }
+        if (cs[i].flags & COFF_SEC_COMDAT) {
+            diag_error_c("LK008", src, 0,
+                         "COMDAT section '%s' is not supported",
+                         cs[i].name);
+            ok = false;
+            break;
+        }
+        if (coff_dropped(cs[i].name, cs[i].flags)) {
+            cs[i].dropped = true;
+            cs[i].merged = -1;
+            continue;
+        }
+        const char *canon = coff_canon(cs[i].name, cs[i].flags);
+        uint32_t    align = coff_align(cs[i].flags);
+        int merged = link_section_find_or_add(img, canon, out_flags(canon),
+                                            align, cs[i].bss);
+        cs[i].merged = merged;
+        cs[i].base = link_align_up((uint32_t)img->secs[merged].size, align);
+        if (!link_section_append(img, merged,
+                               cs[i].bss ? NULL : data + cs[i].raw_ptr,
+                               cs[i].size, align)) {
+            diag_error_c("LK008", src, 0,
+                         "section '%s' is too large", cs[i].name);
+            ok = false;
+            break;
+        }
+    }
+
+    char   **keys = NULL;
+    bool    *is_sec = NULL;
+    int16_t *sym_sec = NULL;
+    if (ok && nsyms > 0) {
+        keys = (char **)tatum_xmalloc((size_t)nsyms * sizeof *keys);
+        is_sec = (bool *)tatum_xmalloc((size_t)nsyms * sizeof *is_sec);
+        sym_sec = (int16_t *)tatum_xmalloc((size_t)nsyms * sizeof *sym_sec);
+        memset(keys, 0, (size_t)nsyms * sizeof *keys);
+        memset(is_sec, 0, (size_t)nsyms * sizeof *is_sec);
+        memset(sym_sec, 0, (size_t)nsyms * sizeof *sym_sec);
+    }
+
+    for (uint32_t i = 0; ok && i < nsyms;) {
+        const uint8_t *ent = data + symoff + (size_t)i * 18;
+        uint8_t        naux = ent[17];
+        if ((size_t)i + 1 + naux > nsyms) {
+            diag_error_c("LK002", src, 0, "symbol aux entries are out of range");
+            ok = false;
+            break;
+        }
+        char *symname = coff_name(ent, strtab, strsize);
+        if (!symname) {
+            diag_error_c("LK002", src, 0, "bad symbol name");
+            ok = false;
+            break;
+        }
+        uint32_t value = link_rd32(ent + 8);
+        int16_t  secnum = (int16_t)link_rd16(ent + 12);
+        uint16_t type = link_rd16(ent + 14);
+        uint8_t  storage = ent[16];
+        sym_sec[i] = secnum;
+
+        if (secnum > 0) {
+            if ((uint16_t)secnum > nsec) {
+                diag_error_c("LK002", src, 0,
+                             "symbol '%s' has invalid section %d", symname,
+                             (int)secnum);
+                free(symname);
+                ok = false;
+                break;
+            }
+            const CSection *sec = &cs[secnum - 1];
+            if (sec->dropped) {
+                free(symname);
+                i += 1 + naux;
+                continue;
+            }
+            bool section_sym = storage == 3 && value == 0 && type == 0 &&
+                               strcmp(symname, sec->name) == 0;
+            if (section_sym) {
+                is_sec[i] = true;
+            } else {
+                bool global = storage == 2;
+                bool weak = storage == 105;
+                char *key = (global || weak)
+                                ? str_dup(symname)
+                                : link_sym_local_name(img->n_inputs, i);
+                int bind = weak ? 2 : (global ? 1 : 0);
+                if (link_sym_add(img, key, sec->merged, sec->base + value, bind,
+                               global) < 0) {
+                    free(key);
+                    free(symname);
+                    ok = false;
+                    break;
+                }
+                keys[i] = key;
+            }
+        } else if (secnum == 0) {
+            bool global = storage == 2;
+            bool weak = storage == 105;
+            if (value > 0 && global) {
+                /* COMMON：分配未初始化空间。 */
+                int bss = link_section_find_or_add(img, ".bss", 0xC0000080u, 16,
+                                                 true);
+                uint64_t base = link_align_up((uint32_t)img->secs[bss].size, 16);
+                if (!link_section_append(img, bss, NULL, value, 16)) {
+                    free(symname);
+                    ok = false;
+                    break;
+                }
+                if (link_sym_add(img, symname, bss, base, 1, true) < 0) {
+                    free(symname);
+                    ok = false;
+                    break;
+                }
+            } else if (link_sym_add(img, symname, -1, 0, weak ? 2 : 1, false) <
+                       0) {
+                free(symname);
+                ok = false;
+                break;
+            }
+            keys[i] = str_dup(symname);
+        } else if (secnum == -1) {
+            char *key = storage == 3
+                            ? link_sym_local_name(img->n_inputs, i)
+                            : str_dup(symname);
+            if (link_sym_add(img, key, -2, value, storage == 3 ? 0 : 1,
+                           storage == 2) < 0) {
+                free(key);
+                free(symname);
+                ok = false;
+                break;
+            }
+            keys[i] = key;
+        }
+        free(symname);
+        i += 1 + naux;
+    }
+
+    for (uint16_t i = 0; ok && i < nsec; i++) {
+        if (cs[i].merged < 0 || cs[i].nrel == 0) {
+            continue;
+        }
+        if (cs[i].bss) {
+            diag_error_c("LK008", src, 0,
+                         "relocations in uninitialized section '%s'",
+                         cs[i].name);
+            ok = false;
+            break;
+        }
+        for (uint16_t r = 0; ok && r < cs[i].nrel; r++) {
+            const uint8_t *rp = data + cs[i].rel_ptr + (size_t)r * 10;
+            uint32_t vaddr = link_rd32(rp + 0);
+            uint32_t symidx = link_rd32(rp + 4);
+            uint16_t type = link_rd16(rp + 8);
+            LinkRelocKind kind;
+            size_t width = 0;
+            if (!map_reloc(type, &kind, &width)) {
+                diag_error_c("LK008", src, 0,
+                             "unsupported COFF relocation type 0x%04x", type);
+                ok = false;
+                break;
+            }
+            if (symidx >= nsyms || vaddr + width > cs[i].size) {
+                diag_error_c("LK002", src, 0,
+                             "bad relocation in section '%s'", cs[i].name);
+                ok = false;
+                break;
+            }
+            LinkOutSection *ms = &img->secs[cs[i].merged];
+            uint64_t at = cs[i].base + vaddr;
+            if (at + width > ms->size) {
+                diag_error_c("LK008", src, 0,
+                             "relocation outside section '%s'", cs[i].name);
+                ok = false;
+                break;
+            }
+            int64_t addend = 0;
+            if (width == 8) {
+                addend = (int64_t)link_rd64(ms->data + at);
+            } else if (width == 4) {
+                addend = (int32_t)link_rd32(ms->data + at);
+            } else {
+                addend = (int16_t)link_rd16(ms->data + at);
+            }
+
+            char *key = keys ? keys[symidx] : NULL;
+            char *owned_key = NULL;
+            int target_sec = -1;
+            if (!key && is_sec && is_sec[symidx]) {
+                int16_t ssec = sym_sec[symidx];
+                if (ssec <= 0 || (uint16_t)ssec > nsec ||
+                    cs[ssec - 1].merged < 0) {
+                    continue;
+                }
+                if (kind == LINK_R_SECTION || kind == LINK_R_SECREL) {
+                    target_sec = cs[ssec - 1].merged;
+                } else {
+                    char tmp[64];
+                    snprintf(tmp, sizeof tmp, "@sec.%u.%u", img->n_inputs,
+                             (unsigned)symidx);
+                    owned_key = str_dup(tmp);
+                    key = owned_key;
+                    if (link_sym_add(img, key, cs[ssec - 1].merged,
+                                   cs[ssec - 1].base, 0, false) < 0) {
+                        free(owned_key);
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+            if (!key && target_sec < 0) {
+                free(owned_key);
+                continue; /* 调试符号或已丢弃节 */
+            }
+            if (key) {
+                int si = link_sym_find(img, key);
+                if (si >= 0) {
+                    img->syms[si].used = true;
+                }
+            }
+            if (!link_reloc_add(img, cs[i].merged, kind,
+                              (uint32_t)(cs[i].base + vaddr), addend, key,
+                              target_sec)) {
+                free(owned_key);
+                ok = false;
+                break;
+            }
+            free(owned_key);
+        }
+    }
+
+    if (keys) {
+        for (uint32_t i = 0; i < nsyms; i++) {
+            free(keys[i]);
+        }
+        free(keys);
+    }
+    free(is_sec);
+    free(sym_sec);
+    for (uint16_t i = 0; i < nsec; i++) {
+        free(cs[i].name);
+    }
+    free(cs);
+
+    if (ok) {
+        img->n_inputs++;
+    }
+    return ok;
+}
+
+bool link_coff_load_file(const char *path, LinkImage *img) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        diag_error_c("LK002", path, 0, "cannot open object file");
+        return false;
+    }
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        diag_error_c("LK002", path, 0, "cannot seek object file");
+        return false;
+    }
+    long sz = ftell(f);
+    if (sz < 0) {
+        fclose(f);
+        diag_error_c("LK002", path, 0, "cannot size object file");
+        return false;
+    }
+    if (fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        diag_error_c("LK002", path, 0, "cannot rewind object file");
+        return false;
+    }
+    uint8_t *buf = (uint8_t *)tatum_xmalloc((size_t)sz ? (size_t)sz : 1);
+    size_t got = fread(buf, 1, (size_t)sz, f);
+    fclose(f);
+    if (got != (size_t)sz) {
+        free(buf);
+        diag_error_c("LK002", path, 0, "cannot read object file");
+        return false;
+    }
+    bool ok = link_coff_load_mem(path, buf, got, img);
+    free(buf);
+    return ok;
+}

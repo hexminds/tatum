@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.396
+version: 0.397
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7582,4 +7582,32 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **同步**：ADR-0218（新）、ADR README 1.145→1.146、syntax-v0.1
   §9.5.4、guide-user-manual、diagnostics（重生成，调用点 940→959）、
   status 2.209→2.210、本文件 0.395→0.396。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T18:30:00+08:00 TC-308 引入 tatum-link 首批 PE32+
+
+- **决策**：ADR-0219（Accepted，L3，2026-12-10 用户确认交付形态与首批
+  平台）。新增独立可执行文件 `tatum-link`，首批把 COFF AMD64 目标文件
+  链接为 PE32+；同时修改宪章 §3 非目标「不做链接器与加载器」为
+  「不做加载器，链接器由 ADR-0219 授权」。
+- **范围**：输入 COFF AMD64；固定基址 `0x140000000`、无 CRT、无
+  `.reloc`；未定义符号从 `-l <dll>` 的导出表解析，生成 IAT 与
+  `FF 25` 跳转桩；导出转发交给系统加载器；空节不写进 PE。
+- **实现**：`src/link/link_main.c`（CLI/编排）、`link_coff.c`（COFF
+  读取）、`link_merge.c`（节与符号）、`link_import.c`（DLL 导出、
+  `.idata`、桩）、`link_pe.c`（布局/重定位/写出）；复用 `tatum_core`
+  与 `opts.c`；新增 `LK001–LK011`，`gen_diag_codes.py` 的源码扫描
+  扩到 `src/**/*.c`。
+- **偏离与限制**：空节不写出（零尺寸节会导致加载器拒绝）；固定基址、
+  无 ASLR；不解析 `.lib`、不做归档库/共享库/调试信息/异常表；32/16 位
+  与 ELF64/Mach-O 64 留后续阶段。
+- **测试**：`test_link_coff` 17 项、`test_link_merge` 19 项、
+  `test_link_pe` 50 项；`link_pe64_e2e` 在 Windows 上汇编→链接→运行，
+  断言退出码 42 与 `kernel32.dll`/`ExitProcess` 导入，负例覆盖
+  LK001/LK004/LK005/LK009/LK010；非 Windows SKIP 77。CTest 288→292。
+- **同步**：ADR-0219（新）、ADR README、design-linker（新）、
+  00-index、03-requirements FR-104、05-high-level-design、
+  07-traceability、09-operations、guide-user-manual §11.4、
+  keywords §7.4、testing §1.1、diagnostics/test-cases（重生成）、
+  status 2.210→2.211、本文件 0.396→0.397。
 - **提交**：本轮改动尚未提交（未获授权）。

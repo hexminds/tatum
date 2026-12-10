@@ -280,6 +280,22 @@
   （NASM 把操作数尺寸检查挂在短形式之后）。只测一个值会把缺陷误读成规则；
   判责先补短/长两值，再看 SDM。出处：BUG-055、ADR-0214 §2.3/D4。
 
+- PE32+ 里零尺寸节会让 Windows 加载器报 `ERROR_BAD_EXE_FORMAT`（193，
+  「不是有效的 Win32 应用程序」）；空 `.rdata/.data/.bss` 模型可以保留，
+  但写出时必须跳过。判据：`dumpbin /headers` 能解析仍可能不加载，先用
+  `CreateProcess`/直接运行确认。出处：TC-308、`design-linker.md` §4/§8。
+- PE 导入的 ILT/IAT 槽存 hint/name 的 **RVA**，不是 VA；写成
+  `image_base + rva` 会被加载器当作超大 RVA 拒绝。描述符里的字段同样
+  是 RVA；只有跳转桩的 `FF 25` 位移按 VA 计算。出处：TC-308、
+  `design-linker.md` §5。
+- COFF 长名字有两种写法：前 4 字节为零 + 偏移，或本仓/NASM 的
+  `/偏移`。读入端两种都要接受，否则 `ExitProcess` 一类符号会被截断成
+  `Exit` 或读错字符串表。出处：`link_coff.c`、TC-308。
+- `tatum-link` 的端到端测试只能在 Windows 宿主运行；非 Windows 以
+  77 跳过，SKIP 不计通过。诊断覆盖门禁 `gen_diag_codes.py` 的源码扫描
+  已扩到 `src/**/*.c`，新增子目录源码时不再漏扫。出处：TC-308、
+  `testing.md` §1.1。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

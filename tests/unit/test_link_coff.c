@@ -1,0 +1,131 @@
+/* tatum-link COFF AMD64 读取单元测试（TC-308）。 */
+
+#include "test.h"
+
+#include "diag.h"
+#include "link_internal.h"
+
+#include <string.h>
+
+static void put16(uint8_t *p, uint16_t v) {
+    p[0] = (uint8_t)(v & 0xFF);
+    p[1] = (uint8_t)(v >> 8);
+}
+static void put32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)(v & 0xFF);
+    p[1] = (uint8_t)((v >> 8) & 0xFF);
+    p[2] = (uint8_t)((v >> 16) & 0xFF);
+    p[3] = (uint8_t)((v >> 24) & 0xFF);
+}
+static void put_name8(uint8_t *p, const char *s) {
+    size_t n = strlen(s);
+    memset(p, 0, 8);
+    memcpy(p, s, n > 8 ? 8 : n);
+}
+
+typedef struct {
+    int  errors;
+    char last_code[8];
+    char last_msg[256];
+} Capture;
+
+static void capture_sink(void *user, int level, const char *code,
+                         const char *file, int line, int col,
+                         const char *message) {
+    Capture *c = (Capture *)user;
+    (void)file;
+    (void)line;
+    (void)col;
+    if (level > 0) {
+        c->errors++;
+    }
+    snprintf(c->last_code, sizeof c->last_code, "%s", code ? code : "");
+    snprintf(c->last_msg, sizeof c->last_msg, "%s", message ? message : "");
+}
+
+/* 一个 .text 节、5 字节 call rel32、1 条 REL32 重定位到未定义符号 "Exit"。 */
+static size_t build_obj(uint8_t *buf, size_t cap) {
+    memset(buf, 0, cap);
+    put16(buf + 0, 0x8664);  /* Machine */
+    put16(buf + 2, 1);       /* NumberOfSections */
+    put32(buf + 8, 76);      /* PointerToSymbolTable */
+    put32(buf + 12, 1);      /* NumberOfSymbols */
+    put16(buf + 16, 0);      /* SizeOfOptionalHeader */
+
+    uint8_t *sh = buf + 20;
+    put_name8(sh + 0, ".text");
+    put32(sh + 16, 5);   /* SizeOfRawData */
+    put32(sh + 20, 60);  /* PointerToRawData */
+    put32(sh + 24, 65);  /* PointerToRelocations */
+    put16(sh + 32, 1);   /* NumberOfRelocations */
+    put32(sh + 36, 0x60500020u); /* code|execute|read|align16 */
+
+    buf[60] = 0xE8; /* call rel32 */
+    put32(buf + 61, 0);
+
+    put32(buf + 65, 1); /* VirtualAddress */
+    put32(buf + 69, 0); /* SymbolTableIndex */
+    put16(buf + 73, 0x0004); /* IMAGE_REL_AMD64_REL32 */
+
+    uint8_t *sym = buf + 76;
+    put_name8(sym + 0, "Exit");
+    put32(sym + 8, 0);  /* Value */
+    put16(sym + 12, 0); /* SectionNumber = UNDEF */
+    put16(sym + 14, 0); /* Type */
+    sym[16] = 2;        /* IMAGE_SYM_CLASS_EXTERNAL */
+    sym[17] = 0;        /* NumberOfAuxSymbols */
+
+    put32(buf + 94, 4); /* 字符串表长度（含自身） */
+    return 98;
+}
+
+static void test_read(void) {
+    uint8_t  buf[256];
+    size_t   len = build_obj(buf, sizeof buf);
+    LinkImage  img;
+    Capture  cap = {0};
+    Diag     d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    link_image_init(&img, 0x140000000);
+    CHECK(link_coff_load_mem("t.obj", buf, len, &img));
+    CHECK_I64(img.n_inputs, 1);
+    CHECK_I64(img.n_secs, 1);
+    if (img.n_secs == 1) {
+        CHECK_STR(img.secs[0].name, ".text");
+        CHECK_I64(img.secs[0].size, 5);
+        CHECK_I64(img.secs[0].n_relocs, 1);
+        if (img.secs[0].n_relocs == 1) {
+            CHECK_I64(img.secs[0].relocs[0].kind, LINK_R_REL32);
+            CHECK_I64(img.secs[0].relocs[0].offset, 1);
+            CHECK_I64(img.secs[0].relocs[0].addend, 0);
+            CHECK_STR(img.secs[0].relocs[0].sym, "Exit");
+        }
+    }
+    int si = link_sym_find(&img, "Exit");
+    CHECK(si >= 0);
+    if (si >= 0) {
+        CHECK_I64(img.syms[si].sec, -1);
+        CHECK(img.syms[si].used);
+    }
+    CHECK_I64(cap.errors, 0);
+
+    /* 机器类型不匹配：干净失败。 */
+    put16(buf + 0, 0x014C);
+    LinkImage img2;
+    link_image_init(&img2, 0x140000000);
+    CHECK(!link_coff_load_mem("t.obj", buf, len, &img2));
+    CHECK_I64(cap.errors, 1);
+    CHECK_STR(cap.last_code, "LK003");
+
+    link_image_free(&img2);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+static void run_tests(void) {
+    test_read();
+}
+
+TEST_MAIN()

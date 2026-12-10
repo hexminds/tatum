@@ -1,7 +1,7 @@
 ---
 title: 需求与验收标准
 doc_id: REQ
-version: 0.66
+version: 0.67
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
@@ -174,6 +174,7 @@ source_of_truth: true
 | FR-102 | `times` 伪指令与 `$$` 段首偏移（ADR-0073）：`times <count> <statement>` 是**语句前缀**，计数在布局期求值（critical expression），可依赖 `$`、`$$`、本语句之前已定址的标签——前向引用与未定义报 `AS242`（文案须点出未定址的符号）、负数报 `AS243`、`0` 合法、上限复用 `--max-rep` 且先判上限再编码。body 限**一条可重复语句**（数据伪指令或指令），带标签、`org`/`section`/`align`/`bits`/`cpu` 与嵌套 `times` 一律拒绝。`$$` 为当前节基址（flat binary = `org` 基址 + 该节拼接起始，对象格式 = 0），`$-$$` 恒为节内偏移，于是 `times 510-($-$$) db 0` + `dw 0xAA55` 产出恰好 512 字节、末两字节 `55 AA`。`times` 是**上下文关键字**（`times:` 仍是标签、`db times` 仍是符号）；`resb` 的计数规则不变（`AS129` 不放宽）。清单记**一行**（`times 3 nop` 的字节是 `90 90 90`，语句类别跟随 body：body 是指令算 insns、是数据算 data），计数里的符号 xref 记 `A` | 已实现 |
 
 | FR-103 | 清单展开链的可读性增强（ADR-0106）：① `%line` 尾随字段新增 `"#at" "<文件>" "<行>"`，按宏帧顺序给**每层宏的调用点**，与链里的宏名按出现顺序一一对应（多轮帧不占位），清单渲染成 `%m (a.asm:12) <- %outer (main.asm:3)`；② `%rep` 的轮次字段写成 `"@<轮次>/<总数>"`（总数在展开前求值），旧形态 `"@<轮次>"` 仍被接受并原样显示；③ `nobits` 段里 `b_len == 0 && size > 0` 的行（`res*` 与段内 `align`）在源码后标 `; 占 N 字节`，`size` 取第一趟布局结果、不按源码重算。三条都只改清单文本：产物字节、诊断码、`--show-config` 与 `tatum-dbg` 不变 | 已实现 |
+| FR-104 | 引入 `tatum-link` 链接器（ADR-0219）：独立可执行文件，首批把 COFF AMD64 目标文件链接为 PE32+ 控制台程序；从 `-l <dll>` 的导出表解析未定义符号，生成 IAT 与 `FF 25` 跳转桩；固定基址、无 CRT、无 `.reloc`；退出码 0/1/2，诊断前缀 LK。后续按 ADR-0219 D5 补 ELF64、Mach-O 64、32 位与 16 位 | 进行中 |
 
 ## 5. 非功能需求
 

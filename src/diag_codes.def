@@ -558,3 +558,16 @@ DIAG_CODE(DB010, warning, tatum-dbg 请求彩色输出但终端不支持 ANSI，
 DIAG_CODE(DB011, warning, 粘贴内容超过会话待提交队列上限，超出的行已整行丢弃)
 DIAG_CODE(DB012, error, 机器码执行被拒绝（白名单外操作码、指令截断、非 16 位模式或 CPU 已停机）)
 DIAG_CODE(DB013, error, G 连续执行超过步数上限，已停下以免交互会话挂死)
+
+/* ---------------- LK：链接器 tatum-link ---------------- */
+DIAG_CODE(LK001, error, 链接器没有输入目标文件)
+DIAG_CODE(LK002, error, 目标文件无法读取或不是合法 COFF)
+DIAG_CODE(LK003, error, 目标文件机器类型不是 AMD64)
+DIAG_CODE(LK004, error, 符号重复定义)
+DIAG_CODE(LK005, error, 未定义符号（对象与导入 DLL 均未提供）)
+DIAG_CODE(LK006, error, 导入 DLL 打不开或不是 PE)
+DIAG_CODE(LK007, error, DLL 导出表损坏或转发目标无法解析)
+DIAG_CODE(LK008, error, 不支持的重定位/节特性或地址越界)
+DIAG_CODE(LK009, error, tatum-link 命令行选项非法)
+DIAG_CODE(LK010, error, 入口符号未找到或未定义)
+DIAG_CODE(LK011, error, 输出文件打不开或写入失败)

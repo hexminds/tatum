@@ -1,0 +1,183 @@
+#!/usr/bin/env python
+"""tatum-link Windows PE32+ 端到端测试（TC-308）。
+
+流程：tatum -f win64 生成 COFF → tatum-link 链接 → 运行并断言退出码。
+非 Windows 宿主直接以 77 跳过；不把 SKIP 当通过。
+"""
+
+import argparse
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SKIP = 77
+
+
+def u16(b, off):
+    return struct.unpack_from("<H", b, off)[0]
+
+
+def u32(b, off):
+    return struct.unpack_from("<I", b, off)[0]
+
+
+def u64(b, off):
+    return struct.unpack_from("<Q", b, off)[0]
+
+
+def rva_to_off(data, opt, optsz, rva):
+    nsec = u16(data, opt - 20 + 2)
+    sh = opt + optsz
+    for i in range(nsec):
+        base = sh + i * 40
+        va = u32(data, base + 12)
+        vs = u32(data, base + 8)
+        raw = u32(data, base + 20)
+        rawsz = u32(data, base + 16)
+        span = max(vs, rawsz)
+        if va <= rva < va + span:
+            return raw + (rva - va)
+    raise AssertionError("RVA 0x%x 不在任何节内" % rva)
+
+
+def cstr(data, off):
+    end = data.index(b"\0", off)
+    return data[off:end].decode("ascii", "replace")
+
+
+def parse_imports(data):
+    assert data[:2] == b"MZ"
+    pe = u32(data, 0x3C)
+    assert data[pe:pe + 4] == b"PE\0\0"
+    coff = pe + 4
+    nsec = u16(data, coff + 2)
+    optsz = u16(data, coff + 16)
+    opt = coff + 20
+    magic = u16(data, opt)
+    assert magic == 0x20B, "期望 PE32+，实际 0x%x" % magic
+    dd = opt + 112
+    imp_rva = u32(data, dd + 8)
+    imp_size = u32(data, dd + 12)
+    assert imp_rva and imp_size, "缺少导入目录"
+    imp_off = rva_to_off(data, opt, optsz, imp_rva)
+    dlls = []
+    names = []
+    pos = imp_off
+    while True:
+        desc = data[pos:pos + 20]
+        if desc == b"\0" * 20:
+            break
+        name_rva = u32(desc, 12)
+        ilt_rva = u32(desc, 0)
+        dlls.append(cstr(data, rva_to_off(data, opt, optsz, name_rva)))
+        thunk_rva = ilt_rva
+        toff = rva_to_off(data, opt, optsz, thunk_rva)
+        while True:
+            ent = u64(data, toff)
+            if ent == 0:
+                break
+            if ent & (1 << 63):
+                names.append("#%d" % (ent & 0xFFFF))
+            else:
+                hn = rva_to_off(data, opt, optsz, ent & 0x7FFFFFFFFFFFFFFF)
+                names.append(cstr(data, hn + 2))
+            toff += 8
+        pos += 20
+    assert nsec >= 1
+    return dlls, names
+
+
+def run(cmd, cwd=None):
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tatum", required=True)
+    ap.add_argument("--link", required=True)
+    ap.add_argument("--fixture", default=None)
+    args = ap.parse_args()
+
+    if os.name != "nt":
+        print("link_pe64_e2e: 非 Windows 宿主，跳过")
+        return SKIP
+    if not Path(args.tatum).is_file() or not Path(args.link).is_file():
+        print("link_pe64_e2e: 缺少 tatum 或 tatum-link，跳过")
+        return SKIP
+
+    fixture = Path(args.fixture) if args.fixture else (
+        Path(__file__).resolve().parent / "fixtures" / "pe64_exit.asm")
+    if not fixture.is_file():
+        print("link_pe64_e2e: 找不到夹具 %s" % fixture)
+        return 1
+
+    with tempfile.TemporaryDirectory(prefix="tatum-link-") as tmp:
+        tmp = Path(tmp)
+        obj = tmp / "app.obj"
+        exe = tmp / "app.exe"
+        p = run([args.tatum, "-f", "win64", "-o", str(obj), str(fixture)])
+        if p.returncode != 0:
+            print("link_pe64_e2e: 汇编失败\n%s\n%s" % (p.stdout, p.stderr))
+            return 1
+        p = run([args.link, "-o", str(exe), "-e", "start", "-l", "kernel32",
+                 str(obj)])
+        if p.returncode != 0:
+            print("link_pe64_e2e: 链接失败\n%s\n%s" % (p.stdout, p.stderr))
+            return 1
+        data = exe.read_bytes()
+        dlls, names = parse_imports(data)
+        assert "kernel32.dll" in [d.lower() for d in dlls], dlls
+        assert "ExitProcess" in names, names
+        p = run([str(exe)])
+        if p.returncode != 42:
+            print("link_pe64_e2e: 退出码 %d，期望 42" % p.returncode)
+            return 1
+
+        # 负例：未定义符号。
+        bad = tmp / "bad.asm"
+        bad.write_text("bits 64\nglobal start\nextern Missing\n"
+                       "section .text\nstart:\n    call Missing\n    ret\n",
+                       encoding="utf-8")
+        badobj = tmp / "bad.obj"
+        assert run([args.tatum, "-f", "win64", "-o", str(badobj),
+                    str(bad)]).returncode == 0
+        p = run([args.link, "-o", str(tmp / "bad.exe"), "-e", "start",
+                 "-l", "kernel32", str(badobj)])
+        assert p.returncode == 1 and "LK005" in p.stderr, (p.returncode,
+                                                           p.stderr)
+
+        # 负例：重复定义。
+        dup = tmp / "dup.asm"
+        dup.write_text("bits 64\nglobal start\nsection .text\nstart:\n    ret\n",
+                       encoding="utf-8")
+        dupobj = tmp / "dup.obj"
+        assert run([args.tatum, "-f", "win64", "-o", str(dupobj),
+                    str(dup)]).returncode == 0
+        p = run([args.link, "-o", str(tmp / "dup.exe"), "-e", "start",
+                 str(obj), str(dupobj)])
+        assert p.returncode == 1 and "LK004" in p.stderr, (p.returncode,
+                                                           p.stderr)
+
+        # 负例：入口缺失。
+        p = run([args.link, "-o", str(tmp / "noentry.exe"), "-e", "nope",
+                 str(dupobj)])
+        assert p.returncode == 1 and "LK010" in p.stderr, (p.returncode,
+                                                           p.stderr)
+
+        # 负例：选项错误与无输入。
+        p = run([args.link, "--definitely-not-an-option"])
+        assert p.returncode == 2 and "LK009" in p.stderr, (p.returncode,
+                                                           p.stderr)
+        p = run([args.link, "-o", str(tmp / "none.exe"), "-e", "start"])
+        assert p.returncode == 2 and "LK001" in p.stderr, (p.returncode,
+                                                           p.stderr)
+
+    print("link_pe64_e2e: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -4,6 +4,19 @@ foreach(t test_strutil test_lexer test_lang_pool test_lang_lexer test_lang_parse
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# 链接器单元测试（TC-308）：直接编译 src/link 下的非 main 源文件。
+set(TATUM_LINK_TEST_SOURCES
+    ${PROJECT_SOURCE_DIR}/src/link/link_coff.c
+    ${PROJECT_SOURCE_DIR}/src/link/link_merge.c
+    ${PROJECT_SOURCE_DIR}/src/link/link_import.c
+    ${PROJECT_SOURCE_DIR}/src/link/link_pe.c)
+foreach(t test_link_coff test_link_merge test_link_pe)
+    add_executable(${t} ${t}.c ${TATUM_LINK_TEST_SOURCES})
+    target_include_directories(${t} PRIVATE ${PROJECT_SOURCE_DIR}/src/link)
+    target_link_libraries(${t} PRIVATE tatum_core)
+    add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
 # 命令行解析模块（独立于核心库，直接编译 opts.c）
 add_executable(test_opts test_opts.c ${PROJECT_SOURCE_DIR}/src/opts.c)
 target_include_directories(test_opts PRIVATE ${PROJECT_SOURCE_DIR}/src)
