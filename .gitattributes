@@ -2,5 +2,5 @@
 * text=auto eol=lf
 
 # 将来若加入 Windows 批处理，再按需例外：
-# *.bat text eol=crlf
-# *.cmd text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
