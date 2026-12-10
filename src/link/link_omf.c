@@ -784,6 +784,115 @@ bool link_omf_load_file(const char *path, LinkImage *img) {
     return ok;
 }
 
+/* ADR-0223 D10：布局前把组员重排为连续块。组块按块内最小原下标排序，
+ * 非组节为单节块；重排后同步符号、重定位与组成员的下标。 */
+static bool omf_reorder_groups(LinkImage *img, const char *entry) {
+    if (img->n_groups == 0 || img->n_secs == 0) {
+        return true;
+    }
+    size_t n = img->n_secs;
+    for (size_t g = 0; g < img->n_groups; g++) {
+        LinkGroup *grp = &img->groups[g];
+        for (size_t i = 1; i < grp->n_secs; i++) {
+            int v = grp->secs[i];
+            size_t j = i;
+            while (j > 0 && grp->secs[j - 1] > v) {
+                grp->secs[j] = grp->secs[j - 1];
+                j--;
+            }
+            grp->secs[j] = v;
+        }
+        for (size_t k = 0; k < grp->n_secs; k++) {
+            int si = grp->secs[k];
+            if (si < 0 || (size_t)si >= n) {
+                diag_error_c("LK027", entry ? entry : "tatum-link", 0,
+                             "group '%s' references an invalid section",
+                             grp->name);
+                return false;
+            }
+        }
+    }
+
+    bool *used = (bool *)tatum_xmalloc(n * sizeof *used);
+    memset(used, 0, n * sizeof *used);
+    int *order = (int *)tatum_xmalloc(n * sizeof *order);
+    size_t k = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (used[i]) {
+            continue;
+        }
+        int g = link_group_of_sec(img, (int)i);
+        if (g < 0) {
+            order[k++] = (int)i;
+            used[i] = true;
+            continue;
+        }
+        const LinkGroup *grp = &img->groups[g];
+        for (size_t j = 0; j < grp->n_secs; j++) {
+            int m = grp->secs[j];
+            if (!used[m]) {
+                order[k++] = m;
+                used[m] = true;
+            }
+        }
+    }
+    if (k != n) {
+        free(used);
+        free(order);
+        diag_error_c("LK027", entry ? entry : "tatum-link", 0,
+                     "group layout is inconsistent");
+        return false;
+    }
+    bool identity = true;
+    for (size_t i = 0; i < n; i++) {
+        if (order[i] != (int)i) {
+            identity = false;
+            break;
+        }
+    }
+    if (!identity) {
+        int *remap = (int *)tatum_xmalloc(n * sizeof *remap);
+        for (size_t i = 0; i < n; i++) {
+            remap[order[i]] = (int)i;
+        }
+        LinkOutSection *tmp =
+            (LinkOutSection *)tatum_xmalloc(n * sizeof *tmp);
+        memcpy(tmp, img->secs, n * sizeof *tmp);
+        for (size_t i = 0; i < n; i++) {
+            img->secs[i] = tmp[order[i]];
+        }
+        free(tmp);
+        for (size_t i = 0; i < img->n_syms; i++) {
+            int sec = img->syms[i].sec;
+            if (sec >= 0 && (size_t)sec < n) {
+                img->syms[i].sec = remap[sec];
+            }
+        }
+        for (size_t i = 0; i < n; i++) {
+            LinkOutSection *s = &img->secs[i];
+            for (size_t r = 0; r < s->n_relocs; r++) {
+                LinkReloc *rel = &s->relocs[r];
+                if (rel->target_sec >= 0 && (size_t)rel->target_sec < n) {
+                    rel->target_sec = remap[rel->target_sec];
+                }
+                if (rel->frame_sec >= 0 && (size_t)rel->frame_sec < n) {
+                    rel->frame_sec = remap[rel->frame_sec];
+                }
+            }
+        }
+        for (size_t g = 0; g < img->n_groups; g++) {
+            LinkGroup *grp = &img->groups[g];
+            for (size_t i = 0; i < grp->n_secs; i++) {
+                grp->secs[i] = remap[grp->secs[i]];
+            }
+        }
+        free(remap);
+    }
+    free(used);
+    free(order);
+    return true;
+}
+
 bool link_omf_layout(LinkImage *img, const char *entry, bool com) {
     if (!img || img->bits != 16) {
         return false;
@@ -793,8 +902,10 @@ bool link_omf_layout(LinkImage *img, const char *entry, bool com) {
                      ".COM output requires exactly one section");
         return false;
     }
-    /* 组员在最终节序中必须连续，否则组基址无法用一个段落表达
-     * （ADR-0223 D9；不自动重排）。 */
+    if (!omf_reorder_groups(img, entry)) {
+        return false;
+    }
+    /* 重排后组员应已连续；保留检查作为内部不变量防线（ADR-0223 D10）。 */
     for (size_t g = 0; g < img->n_groups; g++) {
         const LinkGroup *grp = &img->groups[g];
         if (grp->n_secs == 0) {

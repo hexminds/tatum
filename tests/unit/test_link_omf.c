@@ -549,7 +549,7 @@ static void test_group(Capture *cap) {
     link_image_free(&img);
 }
 
-static void test_group_not_contiguous(Capture *cap) {
+static void test_group_reorder(Capture *cap) {
     Buf b;
     memset(&b, 0, sizeof b);
     add_theader(&b);
@@ -571,7 +571,7 @@ static void test_group_not_contiguous(Capture *cap) {
     add_segdef(&b, 1, 4, 5);
     add_segdef(&b, 1, 6, 7);
     add_segdef(&b, 1, 8, 9);
-    static const uint8_t members[] = {1, 4};
+    static const uint8_t members[] = {2, 4}; /* data、extra（原下标 1、3） */
     add_grpdef(&b, 10, members, 2);
     add_pubdef_group(&b, 0, 1, "start", 0);
     static const uint8_t code[1] = {0x90};
@@ -582,8 +582,21 @@ static void test_group_not_contiguous(Capture *cap) {
     link_image_init(&img, 0);
     CHECK(link_omf_load_mem("g.obj", b.b, b.n, &img));
     cap->errors = 0;
-    CHECK(!link_omf_layout(&img, "start", false));
-    CHECK_STR(cap->last_code, "LK027");
+    /* 组自动重排（ADR-0223 D10）：data/extra 合成连续块，bss 后移。 */
+    CHECK(link_omf_layout(&img, "start", false));
+    CHECK_I64(cap->errors, 0);
+    CHECK_I64(img.n_secs, 4);
+    CHECK_STR(img.secs[0].name, "code");
+    CHECK_STR(img.secs[1].name, "data");
+    CHECK_STR(img.secs[2].name, "extra");
+    CHECK_STR(img.secs[3].name, "bss");
+    CHECK_I64(img.secs[0].rva, 0);
+    CHECK_I64(img.secs[1].rva, 16);
+    CHECK_I64(img.secs[2].rva, 32);
+    CHECK_I64(img.secs[3].rva, 48);
+    CHECK_I64(img.groups[0].secs[0], 1);
+    CHECK_I64(img.groups[0].secs[1], 2);
+    CHECK_I64(link_group_base(&img, 0), 16);
     link_image_free(&img);
 }
 
@@ -734,7 +747,7 @@ static void run_tests(void) {
     test_com_reloc(&cap);
     test_seg_fixup(&cap);
     test_group(&cap);
-    test_group_not_contiguous(&cap);
+    test_group_reorder(&cap);
     test_mz_reloc_expand(&cap);
     test_com_seg_error(&cap);
     test_errors(&cap);

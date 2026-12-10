@@ -1,7 +1,7 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -372,8 +372,10 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   `EXTDEF(0x8C)`、`PUBDEF(0x90)`、`LEDATA(0xA0)`、`FIXUPP(0x9C)`、
   `MODEND(0x8A)`；`COMENT(0x88/0x89)` 跳过，其余记录类型报 `LK024`。
 - 组：`GRPDEF` 的组名 + `0xFF <SEGDEF 索引>` 成员映射到输出节，按
-  组名合并；一个节只能属于一个组。组员在最终节序中必须连续，否则
-  `LK027`（不自动重排）。
+  组名合并；一个节只能属于一个组。布局前按 D10 自动重排：每个组是一个
+  块（成员按原下标升序），非组节为单节块，块按块内最小原下标排序，因此
+  组员在最终节序中必然连续；重排后同步符号、重定位与组成员下标。组结构
+  无效（成员越界/重叠）报 `LK027`。
 - 索引字段变长：`< 0x80` 一字节，否则 `0x80|高 7 位` + 低 8 位。适用于
   SEGDEF 的名字/类/overlay、PUBDEF 的 group/segment、EXTDEF/PUBDEF 的
   type、FIXUPP 的 frame/target datum。索引越界报 `LK024`。

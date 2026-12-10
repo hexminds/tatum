@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.40
+version: 0.41
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -265,7 +265,7 @@ tatum-link -o app.exe app.obj            # MZ EXE（默认）
 tatum-link -o app.com app.obj            # .COM（单段）
 ```
 
-`-f omf` 只接受 16 位，**缺省也是 16**；写 `bits 32`/`bits 64` 报 `AS283`。OMF 只支持 16 位绝对、近 `call`/`jmp` 与段基址三类重定位，`mov eax, sym`、`dq sym` 等报 `AS020`。`--syntax nasm` 下可用 `SEG sym` 取段值（`mov ax, seg data`、`dw seg data`），字段必须是 16 位，其他宽度报 `AS020`；MZ 头会写段基址重定位表，`.COM` 含段基址修正报 `LK028`。同一方言下可用 `group dgroup .data .bss` 声明组（ADR-0223 D9）：`mov ax, dgroup` 取组段落值，组内符号的 16 位偏移以组为基址，`seg sym` 指向组；组员在最终节序中必须连续，否则报 `LK027`。`tatum-link` 读 OMF 时按段名合并同名段，MZ 输出按段落（16 字节）对齐并在镜像后合成 4 KiB 栈；`.COM` 要求恰好一个段，文件即装入映像（DOS 装到 `0x100`），绝对 16 位地址自动加 `0x100`。OMF 不能与 32/64 位目标混链（`LK013`），也不接受 `--subsystem`/`--dynamic-linker`/`--image-base`/`-l`（`LK009`）。
+`-f omf` 只接受 16 位，**缺省也是 16**；写 `bits 32`/`bits 64` 报 `AS283`。OMF 只支持 16 位绝对、近 `call`/`jmp` 与段基址三类重定位，`mov eax, sym`、`dq sym` 等报 `AS020`。`--syntax nasm` 下可用 `SEG sym` 取段值（`mov ax, seg data`、`dw seg data`），字段必须是 16 位，其他宽度报 `AS020`；MZ 头会写段基址重定位表，`.COM` 含段基址修正报 `LK028`。同一方言下可用 `group dgroup .data .bss` 声明组（ADR-0223 D9）：`mov ax, dgroup` 取组段落值，组内符号的 16 位偏移以组为基址，`seg sym` 指向组；链接器会自动把组员重排为连续块（非组节可能被整体前移或后移），无需手工保证节序。`tatum-link` 读 OMF 时按段名合并同名段，MZ 输出按段落（16 字节）对齐并在镜像后合成 4 KiB 栈；`.COM` 要求恰好一个段，文件即装入映像（DOS 装到 `0x100`），绝对 16 位地址自动加 `0x100`。OMF 不能与 32/64 位目标混链（`LK013`），也不接受 `--subsystem`/`--dynamic-linker`/`--image-base`/`-l`（`LK009`）。
 
 **看汇编器实际吃到了什么**
 
