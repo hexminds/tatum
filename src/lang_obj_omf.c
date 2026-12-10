@@ -19,6 +19,7 @@
 #define OMF_GRPDEF 0x9A
 #define OMF_FIXUPP 0x9C
 #define OMF_LEDATA 0xA0
+#define OMF_COMDEF 0xB0
 
 #define OMF_LEDATA_MAX 1024
 
@@ -105,6 +106,18 @@ static bool omf_put_index(SBuf *b, unsigned idx) {
     } else {
         put_u8(b, 0x80u | ((idx >> 8) & 0x7Fu));
         put_u8(b, idx & 0xFFu);
+    }
+    return true;
+}
+
+/* COMDEF 的 communal length / segment alignment：< 0x80 一字节，
+ * 否则 0x81 + 16 位小端（ADR-0223 D11）。 */
+static bool omf_put_communal(SBuf *b, unsigned v) {
+    if (v < 0x80) {
+        put_u8(b, v);
+    } else {
+        put_u8(b, 0x81);
+        put_u16(b, v);
     }
     return true;
 }
@@ -200,18 +213,30 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
         }
     }
 
-    /* 外部符号索引表（1 基，按符号表顺序）。 */
+    /* 外部索引空间（ADR-0223 D11）：先全部 EXTDEF、后全部 COMDEF，
+     * 与声明顺序无关；FIXUPP 的 target 使用合并后的序号。 */
     unsigned *ext_map = (unsigned *)obj_xmalloc((obj->n_syms ? obj->n_syms : 1) *
                                                 sizeof *ext_map);
     memset(ext_map, 0, obj->n_syms * sizeof *ext_map);
     unsigned n_ext = 0;
-    for (size_t i = 0; ok && i < obj->n_syms; i++) {
-        const LangObjSym *sym = &obj->syms[i];
-        if (!sym->section_sym && sym->section == -1 && sym->name && sym->name[0]) {
+    unsigned n_common = 0;
+    for (int pass = 0; ok && pass < 2; pass++) {
+        for (size_t i = 0; i < obj->n_syms; i++) {
+            const LangObjSym *sym = &obj->syms[i];
+            if (sym->section_sym || sym->section != -1 || !sym->name ||
+                !sym->name[0]) {
+                continue;
+            }
+            if ((pass == 1) != sym->common) {
+                continue;
+            }
             if (++n_ext > 0x7FFF) {
                 ok = omf_fail("too many OMF external symbols");
-            } else {
-                ext_map[i] = n_ext;
+                break;
+            }
+            ext_map[i] = n_ext;
+            if (pass == 1) {
+                n_common++;
             }
         }
     }
@@ -325,11 +350,11 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
     }
 
     /* EXTDEF。 */
-    if (ok && n_ext > 0) {
+    if (ok && n_ext > n_common) {
         sbuf_free(&rec);
         sbuf_init(&rec);
         for (size_t i = 0; ok && i < obj->n_syms; i++) {
-            if (ext_map[i] == 0) {
+            if (ext_map[i] == 0 || obj->syms[i].common) {
                 continue;
             }
             ok = omf_put_name(&rec, obj->syms[i].name);
@@ -339,6 +364,39 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
         }
         if (ok) {
             ok = omf_record(out, OMF_EXTDEF, &rec);
+        }
+    }
+
+    /* COMDEF（ADR-0223 D11）：near 公共符号 + 对齐。
+     * body = name + type index 0 + data type 0x61 + length + alignment。 */
+    if (ok && n_common > 0) {
+        sbuf_free(&rec);
+        sbuf_init(&rec);
+        for (size_t i = 0; ok && i < obj->n_syms; i++) {
+            const LangObjSym *sym = &obj->syms[i];
+            if (!sym->common || sym->section_sym || sym->section != -1 ||
+                !sym->name || !sym->name[0]) {
+                continue;
+            }
+            uint32_t align = sym->common_align ? sym->common_align : 1;
+            uint32_t size = sym->common_size;
+            if (size == 0 || size > 0xFFFF || align > 0xFFFF ||
+                (align & (align - 1)) != 0 || size % align != 0) {
+                ok = omf_fail("OMF common symbol size/alignment is invalid");
+                break;
+            }
+            ok = omf_put_name(&rec, sym->name);
+            if (ok) {
+                put_u8(&rec, 0);    /* type index */
+                put_u8(&rec, 0x61); /* near communal */
+                ok = omf_put_communal(&rec, size / align);
+            }
+            if (ok) {
+                ok = omf_put_communal(&rec, align);
+            }
+        }
+        if (ok) {
+            ok = omf_record(out, OMF_COMDEF, &rec);
         }
     }
 

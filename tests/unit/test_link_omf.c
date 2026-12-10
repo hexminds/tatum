@@ -660,6 +660,165 @@ static void test_com_seg_error(Capture *cap) {
     link_image_free(&img);
 }
 
+static void add_comdef(Buf *b, const char *name, uint32_t count,
+                       uint32_t align) {
+    uint8_t p[64];
+    size_t n = 0;
+    n += name8(p + n, name);
+    p[n++] = 0;    /* type index */
+    p[n++] = 0x61; /* near communal */
+    if (count < 0x80) {
+        p[n++] = (uint8_t)count;
+    } else {
+        p[n++] = 0x81;
+        put16(p + n, (uint16_t)count);
+        n += 2;
+    }
+    if (align < 0x80) {
+        p[n++] = (uint8_t)align;
+    } else {
+        p[n++] = 0x81;
+        put16(p + n, (uint16_t)align);
+        n += 2;
+    }
+    rec(b, 0xB0, p, n);
+}
+
+/* ca：code 段内 dw buf（外部索引 2 = COMDEF），另有未用 EXTDEF。
+ * COMDEF 故意写在 EXTDEF 之前，验证索引空间与记录顺序无关。 */
+static void build_common_a(Buf *b) {
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_lnames(b); /* 1 空, 2 code, 3 CODE, 4 data, 5 DATA */
+    add_segdef(b, 4, 2, 3);
+    add_pubdef(b, 1, "start", 0);
+    add_comdef(b, "buf", 2, 4); /* 8 字节、对齐 4 */
+    /* 单条 EXTDEF：外部索引 1；公共 buf 因此是索引 2。 */
+    uint8_t ep[16];
+    size_t en = name8(ep, "unused");
+    ep[en++] = 0;
+    rec(b, 0x8C, ep, en);
+    static const uint8_t code[4] = {0, 0, 0, 0};
+    add_ledata(b, 1, 0, code, sizeof code);
+    static const uint8_t fix[] = {0xC4, 0x00, 0x56, 0x02};
+    add_fixupp(b, fix, sizeof fix);
+    add_modend(b);
+}
+
+/* cb：只声明更大的同名公共，验证取最大 size/最严对齐。 */
+static void build_common_b(Buf *b) {
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_comdef(b, "buf", 2, 8); /* 16 字节、对齐 8 */
+    add_modend(b);
+}
+
+/* cc：真实定义 buf，验证真实定义优先。 */
+static void build_common_def(Buf *b) {
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    uint8_t names[32];
+    size_t nn = 0;
+    names[nn++] = 0;
+    nn += name8(names + nn, "data");
+    nn += name8(names + nn, "DATA");
+    rec(b, 0x96, names, nn);
+    add_segdef(b, 2, 2, 3);
+    add_pubdef(b, 1, "buf", 0);
+    static const uint8_t data[2] = {0xAA, 0xBB};
+    add_ledata(b, 1, 0, data, sizeof data);
+    add_modend(b);
+}
+
+static void test_common_merge(Capture *cap) {
+    Buf a, b;
+    build_common_a(&a);
+    build_common_b(&b);
+
+    LinkImage img;
+    link_image_init(&img, 0);
+    CHECK(link_omf_load_mem("ca.obj", a.b, a.n, &img));
+    CHECK(link_omf_load_mem("cb.obj", b.b, b.n, &img));
+    CHECK_I64(cap->errors, 0);
+
+    int buf = link_sym_find(&img, "buf");
+    CHECK(buf >= 0);
+    if (buf >= 0) {
+        CHECK(img.syms[buf].common);
+        CHECK_I64(img.syms[buf].common_size, 16); /* max(8, 16) */
+        CHECK_I64(img.syms[buf].common_align, 8); /* max(4, 8) */
+        CHECK_I64(img.syms[buf].sec, -1);
+    }
+    /* FIXUPP 的外部索引 2 指到 COMDEF（记录顺序无关）。 */
+    CHECK_I64(img.secs[0].n_relocs, 1);
+    if (img.secs[0].n_relocs == 1) {
+        CHECK_I64(img.secs[0].relocs[0].kind, LINK_R_ABS16);
+        CHECK_STR(img.secs[0].relocs[0].sym, "buf");
+    }
+
+    CHECK(link_omf_layout(&img, "start", false));
+    CHECK_I64(img.n_secs, 2);
+    CHECK_STR(img.secs[0].name, "code");
+    CHECK_STR(img.secs[1].name, ".common");
+    CHECK(img.secs[1].bss);
+    CHECK_I64(img.secs[1].size, 16);
+    CHECK_I64(img.secs[1].rva, 16);
+    CHECK_I64(img.size_of_image, 32);
+    if (buf >= 0) {
+        CHECK_I64(img.syms[buf].sec, 1);
+        CHECK_I64(img.syms[buf].off, 0);
+    }
+    CHECK(link_omf_relocs_apply(&img, false));
+    CHECK_I64(img.secs[0].data[0], 0);
+    CHECK_I64(img.secs[0].data[1], 0);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_mz_build(&img, false, &out));
+    CHECK_I64(out.len, 0x200 + 32);
+    sbuf_free(&out);
+    link_image_free(&img);
+}
+
+static void test_common_real_def(Capture *cap) {
+    Buf a, d;
+    build_common_a(&a);
+    build_common_def(&d);
+
+    LinkImage img;
+    link_image_init(&img, 0);
+    CHECK(link_omf_load_mem("ca.obj", a.b, a.n, &img));
+    CHECK(link_omf_load_mem("cc.obj", d.b, d.n, &img));
+    CHECK_I64(cap->errors, 0);
+
+    int buf = link_sym_find(&img, "buf");
+    CHECK(buf >= 0);
+    if (buf >= 0) {
+        CHECK(!img.syms[buf].common); /* 真实定义取代公共 */
+        CHECK_I64(img.syms[buf].sec, 1);
+        CHECK_I64(img.syms[buf].off, 0);
+    }
+    CHECK(link_omf_layout(&img, "start", false));
+    CHECK_I64(img.n_secs, 2); /* 不再创建 .common */
+    CHECK_STR(img.secs[1].name, "data");
+    CHECK(link_omf_relocs_apply(&img, false));
+    CHECK_I64(img.secs[0].data[0], 0);
+    CHECK_I64(img.secs[0].data[1], 0);
+    link_image_free(&img);
+}
+
+static void test_common_com_error(Capture *cap) {
+    Buf a;
+    build_common_a(&a);
+    LinkImage img;
+    link_image_init(&img, 0);
+    CHECK(link_omf_load_mem("ca.obj", a.b, a.n, &img));
+    cap->errors = 0;
+    CHECK(!link_omf_layout(&img, "start", true));
+    CHECK_STR(cap->last_code, "LK028");
+    link_image_free(&img);
+}
+
 static void test_errors(Capture *cap) {
     Buf a;
     build_a(&a);
@@ -748,6 +907,9 @@ static void run_tests(void) {
     test_seg_fixup(&cap);
     test_group(&cap);
     test_group_reorder(&cap);
+    test_common_merge(&cap);
+    test_common_real_def(&cap);
+    test_common_com_error(&cap);
     test_mz_reloc_expand(&cap);
     test_com_seg_error(&cap);
     test_errors(&cap);

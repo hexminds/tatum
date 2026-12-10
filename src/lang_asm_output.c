@@ -1132,6 +1132,9 @@ void asm_finalize_obj(Asm *a, LangObj *obj) {
             }
             obj->syms[si].vis = rec->vis;
             obj->syms[si].private_extern = rec->private_extern;
+            obj->syms[si].common = rec->common;
+            obj->syms[si].common_size = rec->common_size;
+            obj->syms[si].common_align = rec->common_align;
         }
     }
     /* 重定位转换必须在符号表就绪后：普通/外部符号按名解析下标。

@@ -24,7 +24,8 @@ enum {
     OMF_SEGDEF = 0x98,
     OMF_GRPDEF = 0x9A,
     OMF_FIXUPP = 0x9C,
-    OMF_LEDATA = 0xA0
+    OMF_LEDATA = 0xA0,
+    OMF_COMDEF = 0xB0
 };
 
 typedef struct {
@@ -42,6 +43,9 @@ typedef struct {
     size_t   n_lnames;
     char   **ext;
     size_t   n_ext;
+    /* COMDEF 名字（ADR-0223 D11）：外部索引空间接在 EXTDEF 之后。 */
+    char   **com;
+    size_t   n_com;
     OmfSeg  *segs;
     size_t   n_segs;
     /* 模块内 GRPDEF 序号（1 基）→ LinkImage.groups 下标。 */
@@ -118,6 +122,57 @@ static const char *omf_lname(const OmfMod *m, unsigned idx) {
         return NULL;
     }
     return m->lnames[idx - 1];
+}
+
+/* 外部索引空间（ADR-0223 D11）：1..n_ext 是 EXTDEF，其后是 COMDEF。 */
+static const char *omf_ext_name(const OmfMod *m, unsigned idx) {
+    if (idx == 0) {
+        return NULL;
+    }
+    if (idx <= m->n_ext) {
+        return m->ext[idx - 1];
+    }
+    unsigned c = idx - (unsigned)m->n_ext;
+    if (c <= m->n_com) {
+        return m->com[c - 1];
+    }
+    return NULL;
+}
+
+/* COMDEF 的 communal length / segment alignment：< 0x80 一字节，
+ * 0x81/0x84/0x88 后跟 2/3/4 字节小端（ADR-0223 D11）。 */
+static bool omf_get_communal(const uint8_t *p, size_t n, size_t *pos,
+                             uint32_t *v, const char *file) {
+    if (!omf_need(*pos, n, 1, file, "truncated COMDEF number")) {
+        return false;
+    }
+    uint8_t b = p[(*pos)++];
+    if (b == 0x81) {
+        if (!omf_need(*pos, n, 2, file, "truncated COMDEF number")) {
+            return false;
+        }
+        *v = link_rd16(p + *pos);
+        *pos += 2;
+    } else if (b == 0x84) {
+        if (!omf_need(*pos, n, 3, file, "truncated COMDEF number")) {
+            return false;
+        }
+        *v = (uint32_t)p[*pos] | ((uint32_t)p[*pos + 1] << 8) |
+             ((uint32_t)p[*pos + 2] << 16);
+        *pos += 3;
+    } else if (b == 0x88) {
+        if (!omf_need(*pos, n, 4, file, "truncated COMDEF number")) {
+            return false;
+        }
+        *v = (uint32_t)p[*pos] | ((uint32_t)p[*pos + 1] << 8) |
+             ((uint32_t)p[*pos + 2] << 16) | ((uint32_t)p[*pos + 3] << 24);
+        *pos += 4;
+    } else if (b >= 0x80) {
+        return omf_bad(file, "invalid COMDEF number encoding");
+    } else {
+        *v = b;
+    }
+    return true;
 }
 
 static uint32_t omf_align(uint8_t acbp) {
@@ -321,6 +376,59 @@ static bool omf_parse_extdef(const char *file, LinkImage *img, OmfMod *m,
         m->ext = (char **)tatum_xrealloc(
             m->ext, (m->n_ext + 1) * sizeof *m->ext);
         m->ext[m->n_ext++] = name;
+    }
+    return true;
+}
+
+static bool omf_parse_comdef(const char *file, LinkImage *img, OmfMod *m,
+                             const uint8_t *p, size_t n) {
+    size_t pos = 0;
+    while (pos < n) {
+        char *name = NULL;
+        unsigned type = 0;
+        if (!omf_get_name(p, n, &pos, &name, file)) {
+            return false;
+        }
+        if (!omf_get_index(p, n, &pos, &type, file)) {
+            free(name);
+            return false;
+        }
+        (void)type;
+        if (pos >= n) {
+            free(name);
+            return omf_bad(file, "truncated COMDEF data type");
+        }
+        uint8_t dtype = p[pos++];
+        /* 0x61 = near communal；0x62（NASM `:0`）属 far/无对齐，不支持。 */
+        if (dtype != 0x61) {
+            free(name);
+            return omf_unsupported(
+                file, "only near COMDEF symbols (data type 0x61) are supported");
+        }
+        uint32_t len = 0, align = 0;
+        if (!omf_get_communal(p, n, &pos, &len, file) ||
+            !omf_get_communal(p, n, &pos, &align, file)) {
+            free(name);
+            return false;
+        }
+        if (align == 0 || align > 0xFFFF || (align & (align - 1)) != 0) {
+            free(name);
+            return omf_bad(file, "invalid COMDEF alignment");
+        }
+        uint64_t size = (uint64_t)len * align;
+        if (size > 0xFFFF) {
+            diag_error_c("LK027", file, 0, "OMF common '%s' exceeds 64 KiB",
+                         name);
+            free(name);
+            return false;
+        }
+        if (link_sym_add_common(img, name, (uint32_t)size, align) < 0) {
+            free(name);
+            return false;
+        }
+        m->com = (char **)tatum_xrealloc(m->com,
+                                       (m->n_com + 1) * sizeof *m->com);
+        m->com[m->n_com++] = name;
     }
     return true;
 }
@@ -557,13 +665,14 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
                     return false;
                 }
             } else if (external) {
-                if (targ == 0 || targ > m->n_ext) {
+                const char *name = omf_ext_name(m, targ);
+                if (!name) {
                     return omf_bad(
-                        file, "FIXUP references an unknown EXTDEF index");
+                        file, "FIXUP references an unknown external index");
                 }
                 if (!omf_reloc_add(img, last->out_sec, LINK_R_SEG16, loc_off,
-                                   0, m->ext[targ - 1], -1, fk, frame_sec,
-                                   frame_grp, file)) {
+                                   0, name, -1, fk, frame_sec, frame_grp,
+                                   file)) {
                     return false;
                 }
             } else {
@@ -584,10 +693,11 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
         int64_t addend = (int64_t)field + target_disp;
 
         if (external) {
-            if (targ == 0 || targ > m->n_ext) {
-                return omf_bad(file, "FIXUP references an unknown EXTDEF index");
+            const char *name = omf_ext_name(m, targ);
+            if (!name) {
+                return omf_bad(file,
+                               "FIXUP references an unknown external index");
             }
-            const char *name = m->ext[targ - 1];
             if (!omf_reloc_add(img, last->out_sec,
                                mode ? LINK_R_ABS16 : LINK_R_PC16, loc_off,
                                addend, name, -1, fk, frame_sec, frame_grp,
@@ -694,6 +804,9 @@ bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
         case OMF_EXTDEF:
             ok = omf_parse_extdef(file, img, &m, p, n);
             break;
+        case OMF_COMDEF:
+            ok = omf_parse_comdef(file, img, &m, p, n);
+            break;
         case OMF_PUBDEF:
             ok = omf_parse_pubdef(file, img, &m, p, n);
             break;
@@ -740,6 +853,10 @@ bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
         free(m.ext[i]);
     }
     free(m.ext);
+    for (size_t i = 0; i < m.n_com; i++) {
+        free(m.com[i]);
+    }
+    free(m.com);
     free(m.segs);
     free(m.grp_img);
 
@@ -893,8 +1010,55 @@ static bool omf_reorder_groups(LinkImage *img, const char *entry) {
     return true;
 }
 
+/* 布局前分配公共符号（ADR-0223 D11）：仍为公共的符号按各自对齐放进
+ * 专用 BSS 输出节 `.common`，符号值即节内偏移。真实定义已清除 common
+ * 标记，因此这里只会看到需要分配的。 */
+static bool omf_alloc_commons(LinkImage *img, const char *entry) {
+    bool any = false;
+    for (size_t i = 0; i < img->n_syms; i++) {
+        if (img->syms[i].common && img->syms[i].sec == -1) {
+            any = true;
+            break;
+        }
+    }
+    if (!any) {
+        return true;
+    }
+    int c = link_section_find_or_add(img, ".common", 0, 16, true);
+    LinkOutSection *cs = &img->secs[c];
+    cs->bss = true;
+    if (cs->size > 0xFFFF) {
+        diag_error_c("LK027", entry ? entry : "tatum-link", 0,
+                     "OMF common symbols exceed 64 KiB in .common");
+        return false;
+    }
+    for (size_t i = 0; i < img->n_syms; i++) {
+        LinkSym *s = &img->syms[i];
+        if (!s->common || s->sec != -1) {
+            continue;
+        }
+        uint32_t align = s->common_align ? s->common_align : 1;
+        uint64_t base = link_align_up((uint32_t)cs->size, align);
+        if (base + s->common_size > 0xFFFF) {
+            diag_error_c("LK027", entry ? entry : "tatum-link", 0,
+                         "OMF common symbols exceed 64 KiB in .common");
+            return false;
+        }
+        s->sec = c;
+        s->off = base;
+        cs->size = (size_t)base + s->common_size;
+        s->common = false;
+    }
+    return true;
+}
+
 bool link_omf_layout(LinkImage *img, const char *entry, bool com) {
     if (!img || img->bits != 16) {
+        return false;
+    }
+    /* 公共分配必须在 .COM 单节检查之前：需要分配时 `.common` 会成为
+     * 第二个节，从而正确触发 LK028（ADR-0223 D11）。 */
+    if (!omf_alloc_commons(img, entry)) {
         return false;
     }
     if (com && img->n_secs != 1) {

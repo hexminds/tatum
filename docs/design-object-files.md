@@ -1,10 +1,10 @@
 ---
 title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.21
+version: 0.22
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
@@ -376,14 +376,14 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
 - 不比 `align`、节文件偏移、Mach-O 的 `addr` 与节 flags 的 `LOC/EXT_RELOC` 位、COFF 的节 flags（ALIGN 位 + `.rodata` 归类差异）。
 - win32 的 16/8 位用例要求两侧**都失败**（NASM 也不支持）。
 
-## 10. 16 位 DOS OMF（omf，ADR-0223 / TC-312、TC-313）
+## 10. 16 位 DOS OMF（omf，ADR-0223 / TC-312、TC-313、TC-315）
 
 - **范围**：`tatum -f omf` 产出 Intel OMF-51 的 16 位子集，供
   `tatum-link` 生成 MZ EXE 或 `.COM`。只接受 `bits 16`；其他位宽报
   `AS283`。
 - **记录**：`THEADR`（模块名 `tatum`）→ `LNAMES` → `SEGDEF*` →
-  `GRPDEF*` → `PUBDEF` → `EXTDEF` → `LEDATA`/`FIXUPP`* → `MODEND`；
-  `COMENT` 不写，链接器读取时忽略。
+  `GRPDEF*` → `PUBDEF` → `EXTDEF` → `COMDEF*` → `LEDATA`/`FIXUPP`* →
+  `MODEND`；`COMENT` 不写，链接器读取时忽略。
 - **长度与校验**：每条记录 `type(1) + length(2, 含 checksum) + data +
   checksum(1)`；`length` 含 checksum，整条记录字节和 mod 256 为 0。
   `SEGDEF` 的段名/类名/overlay、`PUBDEF` 的 group/segment、
@@ -401,6 +401,13 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
   写 0），未定义外部符号写 `EXTDEF`；局部符号不发布，引用本文件定义
   的符号时 `FIXUPP` 直接指向其 `SEGDEF`，目标偏移留在字段（绝对）或
   Target Displacement（PC 相对）里。
+- **公共符号**：`--syntax nasm` 的 `common name size[:align]` 写
+  `COMDEF`（`0xB0`，ADR-0223 D11）：`name` + type index `0` + data type
+  `0x61`（near）+ communal length `size/align` + segment alignment
+  `align`，数值用 `0x81 + 16 位`变长编码。外部索引空间固定“先全部
+  `EXTDEF`、后全部 `COMDEF`”，`FIXUPP` 引用公共符号用外部目标（16 位
+  偏移 `0x56`、`SEG` 为 `0x56` + `LOC=2`）。`size` 必须是 `1..65535`，
+  `align` 默认 1 且必须整除 `size`，否则 `AS285`。
 - **修正**：内部 `LANG_R_X86_64_16` 写 16 位段内偏移（M=1）；目标在
   组内时 frame 写组（`FIXDAT=0x14` + 组索引 + 段索引），否则
   `FIXDAT=0x54` 段目标 / `0x56` 外部目标。`LANG_R_X86_64_PLT32` 写近
@@ -411,8 +418,8 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
   外部。其他类型在发射期报 `AS020`；`SEG` 只接受 16 位字段，其他宽度
   报 `AS020`。
 - **诊断**：`AS020`（OMF 无对应重定位）、`AS283`（要求 bits 16）、
-  `AS284`（`group` 声明无效）、`OB004`（段长/符号偏移超过 16 位或
-  名字超过 255 字节）。
+  `AS284`（`group` 声明无效）、`AS285`（`common` 声明无效）、
+  `OB004`（段长/符号偏移超过 16 位或名字超过 255 字节）。
 - **与 NASM 的差异**：不写 NASM 的 `COMENT` 与“The Netwide Assembler”
   注释；段默认 paragraph 对齐（NASM 默认 byte）；`THEADR` 模块名固定
   `tatum`；`MODEND` 不带起始地址。记录布局、变长索引与 `FIXUPP`

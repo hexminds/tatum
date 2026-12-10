@@ -101,7 +101,10 @@ def main():
     seg_asm = here / "omf16_seg.asm"
     group_asm = here / "omf16_group.asm"
     group_lib_asm = here / "omf16_group_lib.asm"
-    for p in (app_asm, lib_asm, com_asm, seg_asm, group_asm, group_lib_asm):
+    common_asm = here / "omf16_common.asm"
+    common_lib_asm = here / "omf16_common_lib.asm"
+    for p in (app_asm, lib_asm, com_asm, seg_asm, group_asm, group_lib_asm,
+              common_asm, common_lib_asm):
         if not p.is_file():
             print("dos_omf_e2e: 找不到夹具 %s" % p)
             return 1
@@ -211,6 +214,49 @@ def main():
             assert gimage[32:34] == bytes.fromhex("34 12")
             assert gimage[48:50] == bytes.fromhex("78 56")
 
+            # 批次 5：COMDEF 公共符号（ADR-0223 D11）。app 声明
+            # common buf 16:2；链接器把它放进专用 .common 节。
+            common_obj = tmp / "common.obj"
+            common_lib_obj = tmp / "common_lib.obj"
+            assemble(args.tatum, common_asm, common_obj, syntax="nasm")
+            assemble(args.tatum, common_lib_asm, common_lib_obj,
+                     syntax="nasm")
+            ctypes, cpayloads = parse_omf(common_obj.read_bytes())
+            assert 0xB0 in ctypes, "common 汇编未产生 COMDEF"
+            cdef = cpayloads[ctypes.index(0xB0)]
+            assert (b"\x03buf\x00\x61" in cdef), "COMDEF 字段不符"
+            assert ctypes.index(0xB0) < ctypes.index(0xA0), \
+                "COMDEF 应在 LEDATA 之前"
+
+            cexe = tmp / "common.exe"
+            p = link(args.link, [common_obj, common_lib_obj], cexe)
+            assert p.returncode == 0, "公共符号链接失败：\n%s\n%s" % (
+                p.stdout, p.stderr)
+            cdata2 = cexe.read_bytes()
+            ch = parse_mz(cdata2)
+            assert ch["crlc"] == 1, "SEG 公共符号应产生 1 条重定位"
+            assert rd16(cdata2, 0x1C) == 1 and rd16(cdata2, 0x1E) == 0
+            cimage = cdata2[0x200:]
+            assert len(cimage) == 48, "公共镜像长度应为 48"
+            ccode = bytes.fromhex(
+                "B8 02 00 8E D8 BA 00 00 E8 05 00 B8 00 4C CD 21")
+            assert cimage[:len(ccode)] == ccode, "公共符号段值/偏移回填不符"
+            assert cimage[16] == 0xCB, "lib 的 .text 应在偏移 16"
+            assert cimage[32:48] == b"\x00" * 16, ".common 应为 16 字节 BSS"
+
+            # AS285：common 只接受 nasm+omf；非法 size/align。
+            bad_common = tmp / "common_bad.asm"
+            bad_common.write_text("common x 4\n")
+            p = run([args.tatum, "-f", "omf", "-o", str(tmp / "bad.obj"),
+                     str(bad_common)])
+            assert p.returncode != 0 and "AS285" in p.stderr, \
+                "非 nasm 的 common 应报 AS285"
+            bad_common.write_text("bits 16\ncommon x 4:3\n")
+            p = run([args.tatum, "--syntax", "nasm", "-f", "omf", "-o",
+                     str(tmp / "bad.obj"), str(bad_common)])
+            assert p.returncode != 0 and "AS285" in p.stderr, \
+                "非 2 的幂对齐应报 AS285"
+
             # AS284：非 nasm+omf、成员未知。
             bad_src = tmp / "group_bad.asm"
             bad_src.write_text("group dgroup .text\n")
@@ -231,6 +277,9 @@ def main():
             assert p.returncode != 0 and "LK005" in p.stderr, "未定义符号应报 LK005"
             p = link(args.link, [app_obj, lib_obj], tmp / "bad.com")
             assert p.returncode != 0 and "LK028" in p.stderr, "多段 .COM 应报 LK028"
+            p = link(args.link, [common_obj], tmp / "common.com")
+            assert p.returncode != 0 and "LK028" in p.stderr, \
+                "含公共符号的 .COM 应报 LK028"
             corrupt = tmp / "corrupt.obj"
             bad = bytearray(app_obj.read_bytes())
             bad[-1] ^= 0xFF
@@ -257,6 +306,27 @@ def main():
                     p.stdout, p.stderr)
                 nh = parse_mz(nex.read_bytes())
                 assert nh["cparhdr"] == 0x20 and nh["sp"] == 0x1000
+
+                # 公共符号：NASM 的 COMDEF 也要能被 tatum-link 合并。
+                nasm_c = tmp / "nasm_common.obj"
+                nasm_cl = tmp / "nasm_common_lib.obj"
+                p = run([nasm, "-f", "obj", "-o", str(nasm_c),
+                         str(common_asm)])
+                assert p.returncode == 0, "NASM 汇编 common 失败：\n%s\n%s" % (
+                    p.stdout, p.stderr)
+                p = run([nasm, "-f", "obj", "-o", str(nasm_cl),
+                         str(common_lib_asm)])
+                assert p.returncode == 0, "NASM 汇编 common_lib 失败：\n%s\n%s" % (
+                    p.stdout, p.stderr)
+                ncex = tmp / "nasm_common.exe"
+                p = link(args.link, [nasm_c, nasm_cl], ncex)
+                assert p.returncode == 0, "链接 NASM COMDEF 失败：\n%s\n%s" % (
+                    p.stdout, p.stderr)
+                nch = parse_mz(ncex.read_bytes())
+                assert nch["crlc"] == 1, "NASM COMDEF 应产生 1 条段重定位"
+                ncimage = ncex.read_bytes()[0x200:]
+                assert len(ncimage) == 48, "NASM COMDEF 镜像长度应为 48"
+                assert ncimage[:len(ccode)] == ccode, "NASM COMDEF 回填不符"
     except AssertionError as exc:
         print("dos_omf_e2e: %s" % exc)
         return 1

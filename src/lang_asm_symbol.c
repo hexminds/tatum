@@ -626,6 +626,126 @@ bool asm_group(Asm *a, const LangIrStmt *s, size_t body) {
 }
 
 
+/* ================================================================
+ * OMF 公共符号（ADR-0223 D11）
+ * ================================================================ */
+
+/* 在布局期求一个常量表达式（common 的 size/align 不允许符号引用）。 */
+static bool common_eval(Asm *a, const LangTok *v, size_t n, int64_t *out) {
+    LangExpr *e = NULL;
+    if (!asm_parse_expr(a, v, n, &e)) {
+        return false;
+    }
+    bool ok = asm_eval(a, e, out, REF_ACC_ADDR);
+    lang_expr_free(e);
+    return ok;
+}
+
+/* NASM `common name size[:align]`（ADR-0223 D11）：只在 nasm + OMF 下
+ * 有效。符号按 section == -1（像 extern）登记，另带 common 标记与
+ * size/align；writer 据此写 COMDEF，链接器在布局前分配 `.common`。 */
+bool asm_common(Asm *a, const LangIrStmt *s, size_t body) {
+    if (a->pass == 2) {
+        return true; /* 第一趟已登记 */
+    }
+    if (!a->nasm || a->format != LANG_FMT_OMF) {
+        diag_error_c_at("AS285", a->file, s->line, s->col,
+                        "common is only supported with --syntax nasm and -f omf");
+        return false;
+    }
+    if (body >= s->n || s->v[body].kind != LANG_TOK_IDENT) {
+        diag_error_c_at("AS285", a->file, s->line, s->col,
+                        "common requires a symbol name");
+        return false;
+    }
+    const LangTok *nt = &s->v[body];
+    size_t i = body + 1;
+    if (i >= s->n) {
+        diag_error_c_at("AS285", a->file, nt->line, nt->col,
+                        "common requires a size");
+        return false;
+    }
+    /* 顶层冒号把 size 与 alignment 分开。 */
+    int par = 0, brk = 0;
+    size_t colon = s->n;
+    for (size_t k = i; k < s->n; k++) {
+        if (is_punct(&s->v[k], "(")) {
+            par++;
+        } else if (is_punct(&s->v[k], ")")) {
+            if (par > 0) {
+                par--;
+            }
+        } else if (is_punct(&s->v[k], "[")) {
+            brk++;
+        } else if (is_punct(&s->v[k], "]")) {
+            if (brk > 0) {
+                brk--;
+            }
+        } else if (par == 0 && brk == 0 && is_punct(&s->v[k], ":")) {
+            colon = k;
+            break;
+        }
+    }
+    if (colon == i) {
+        diag_error_c_at("AS285", a->file, nt->line, nt->col,
+                        "common size must be a constant expression");
+        return false;
+    }
+    int64_t sizev = 0;
+    if (!common_eval(a, s->v + i, colon - i, &sizev)) {
+        return false;
+    }
+    if (sizev <= 0 || sizev > 0xFFFF) {
+        diag_error_c_at("AS285", a->file, nt->line, nt->col,
+                        "common size must be 1..65535 bytes, got %lld",
+                        (long long)sizev);
+        return false;
+    }
+    uint32_t size = (uint32_t)sizev;
+    uint32_t align = 1;
+    if (colon < s->n) {
+        if (colon + 1 >= s->n) {
+            diag_error_c_at("AS285", a->file, nt->line, nt->col,
+                            "common alignment must be a constant expression");
+            return false;
+        }
+        int64_t av = 0;
+        if (!common_eval(a, s->v + colon + 1, s->n - colon - 1, &av)) {
+            return false;
+        }
+        if (av <= 0 || av > 0xFFFF || (av & (av - 1)) != 0) {
+            diag_error_c_at("AS285", a->file, nt->line, nt->col,
+                            "common alignment must be a power of two in "
+                            "1..65535, got %lld",
+                            (long long)av);
+            return false;
+        }
+        align = (uint32_t)av;
+        if (align > size || size % align != 0) {
+            diag_error_c_at("AS285", a->file, nt->line, nt->col,
+                            "common alignment %u must divide size %u",
+                            align, size);
+            return false;
+        }
+    }
+    /* 重复定义（含同名的标签/符号/组）走 SY001 与首定义 note。 */
+    if (!lang_symtab_define(&a->syms, a->file, nt->text, -1, 0, 0, nt->line,
+                            nt->col)) {
+        return false;
+    }
+    LangObjSym *rec = asm_sym_order_append(a, nt->text);
+    rec->section = -1;
+    rec->offset = 0;
+    rec->global = true;
+    rec->section_sym = false;
+    rec->bind = LANG_BIND_GLOBAL;
+    rec->common = true;
+    rec->common_size = size;
+    rec->common_align = align;
+    return true;
+}
+
+
 /* 定义一个标签。struc 上下文里写 equ 常量（绝对偏移，TC-109 / ADR-0074
  * D8），否则走符号表——`asm_labels` 的三个分支都经这里，免得多处漏改。
  * 返回 false 表示重复定义（诊断已发）。 */
@@ -1341,6 +1461,31 @@ bool asm_validate_decls(Asm *a) {
                             a->extern_decls[i].col,
                             "extern symbol '%s' is also defined in this file",
                             name);
+            ok = false;
+        }
+    }
+    /* common 隐含全局（ADR-0223 D11）：再声明 global/extern 属冲突。 */
+    for (size_t i = 0; i < a->n_sym_order; i++) {
+        const LangObjSym *r = &a->sym_order[i];
+        if (!r->common) {
+            continue;
+        }
+        const DeclEntry *hit = NULL;
+        for (size_t k = 0; k < a->n_globals && !hit; k++) {
+            if (strcmp(a->global_decls[k].name, r->name) == 0) {
+                hit = &a->global_decls[k];
+            }
+        }
+        for (size_t k = 0; k < a->n_externs && !hit; k++) {
+            if (strcmp(a->extern_decls[k].name, r->name) == 0) {
+                hit = &a->extern_decls[k];
+            }
+        }
+        if (hit) {
+            diag_error_c_at("AS285", a->file, hit->line, hit->col,
+                            "symbol '%s' is declared both common and "
+                            "global/extern",
+                            r->name);
             ok = false;
         }
     }

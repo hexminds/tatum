@@ -1,10 +1,10 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
@@ -369,8 +369,9 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   长度与文件尾不符、整条记录字节和 mod 256 非零（checksum 为 0 视为
   未校验）报 `LK024`。首条必须是 `THEADR`，缺少 `MODEND` 报 `LK024`。
   识别 `THEADR(0x80)`、`LNAMES(0x96)`、`SEGDEF(0x98)`、`GRPDEF(0x9A)`、
-  `EXTDEF(0x8C)`、`PUBDEF(0x90)`、`LEDATA(0xA0)`、`FIXUPP(0x9C)`、
-  `MODEND(0x8A)`；`COMENT(0x88/0x89)` 跳过，其余记录类型报 `LK024`。
+  `EXTDEF(0x8C)`、`COMDEF(0xB0)`、`PUBDEF(0x90)`、`LEDATA(0xA0)`、
+  `FIXUPP(0x9C)`、`MODEND(0x8A)`；`COMENT(0x88/0x89)` 跳过，其余记录
+  类型报 `LK024`。
 - 组：`GRPDEF` 的组名 + `0xFF <SEGDEF 索引>` 成员映射到输出节，按
   组名合并；一个节只能属于一个组。布局前按 D10 自动重排：每个组是一个
   块（成员按原下标升序），非组节为单节块，块按块内最小原下标排序，因此
@@ -386,6 +387,15 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   `PUBDEF` 段必须给出，group 字段允许非 0（组索引）但只作校验，绝对
   PUBDEF 报 `LK025`。局部符号本来就不发布，FIXUPP 直接指向其 SEGDEF，
   目标偏移留在字段里。
+- 公共符号（ADR-0223 D11）：`COMDEF(0xB0)` 按 `name + type index +
+  data type 0x61(near) + communal length + alignment` 逐个读取，登记为
+  “未定义 + common + size/align”（`size = length × alignment`）。外部
+  索引空间先 `EXTDEF` 后 `COMDEF`，`FIXUPP` 的外部目标按合并序号查名。
+  同名多个公共声明取最大 `size` 与最严 `align`；真实 `PUBDEF` 优先并
+  清除 common 标记。布局前把仍为公共的符号按各自对齐分配进专用 BSS
+  输出节 `.common`（paragraph 对齐，追加在输入节之后），符号值即节内
+  偏移；超过 64 KiB 报 `LK027`。far COMDEF（data type `0x62`）与非法
+  对齐报 `LK025`/`LK024`。`.COM` 因多出 `.common` 节报 `LK028`。
 - FIXUPP：接受 `LOC=1`（16 位偏移）与 `LOC=2`（段基址，ADR-0223 D7）；
   `THREAD` 子记录与 `LOC=0`（8 位）/`LOC=3`（远指针）报 `LK025`。`FRAME`
   接受 `TARGET`、`GRPDEF`（D9）与 `SEGDEF`；外部 frame、绝对 frame
@@ -413,5 +423,5 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   （`e_lfarlc=0x1C`）；`e_minalloc=0x100`、`e_maxalloc=0xFFFF`，
   `SS=(镜像末段+1)`、`SP=0x1000`，`CS:IP` 为入口，`e_ovno=0`。镜像从
   头之后开始，尾部补齐到段落边界。写文件失败报 `LK011`。
-- 批次 2/3 已完成 `SEG`、MZ 重定位表与 `GRPDEF`/`DGROUP`；仍不做
-  `LIDATA`/`COMDEF` 与 32 位 OMF。
+- 批次 2/3/5 已完成 `SEG`、MZ 重定位表、`GRPDEF`/`DGROUP` 与
+  `COMDEF`；仍不做 `LIDATA` 与 32 位 OMF。

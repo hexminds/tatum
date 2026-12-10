@@ -398,6 +398,23 @@
   AH=09 打印乱码。DOSBox 实测发现。出处：TC-312、ADR-0223 D4、
   `link_mz.c`。
 
+- **OMF `COMDEF` 记录类型是 `0xB0`**，不是记忆里的 `0x8E`；COMDEF 与
+  EXTDEF 共用外部索引空间，序号固定“先全部 EXTDEF、后全部 COMDEF”，与
+  记录出现顺序无关。`FIXUPP` 引用公共符号仍用外部目标（16 位 `0x56`）。
+  判据：target 序号大于 EXTDEF 数时要到 COMDEF 名单里找。出处：ADR-0223
+  D11、`link_omf.c`、TC-315。
+- **COMDEF 的 communal length 是 `size/align`，alignment 是字节对齐**：
+  NASM `common buf 16:2` → `length=8, align=2`；`data type 0x61` 表示
+  near，NASM `:0` 会写 `0x62`（far/无对齐），本仓链接侧报 `LK025`。
+  不要按“length 就是 size”解码。出处：ADR-0223 D11、TC-315。
+- **给 `LangObjSym` 加字段后必须在 `lang_obj_add_sym` 里显式清零**：它用
+  realloc 扩容，新槽不归零；漏清零会让新字段是垃圾，例如把普通外部符号
+  误判成 common。出处：`lang_obj.c`、TC-315。
+- **多配置树里 `build/bin/tatum.exe` 可能是旧 Release**：验证要用
+  `build/bin/<Config>/tatum.exe`（单测在 `build/tests/unit/<Config>/`），
+  否则会看到已修好的解析错误（如 `PA006`）复现。出处：`09-operations.md`
+  §2、TC-315。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

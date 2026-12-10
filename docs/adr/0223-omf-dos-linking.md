@@ -1,7 +1,7 @@
 ---
 title: 16 位 OMF 目标文件与 DOS MZ/COM 链接（L2）
 adr_id: ADR-0223
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -32,9 +32,9 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
 - 记录：`THEADR(0x80)`、`LNAMES(0x96)`、`SEGDEF(0x98)`、
   `GRPDEF(0x9A)`、`EXTDEF(0x8C)`、`PUBDEF(0x90)`、`LEDATA(0xA0)`、
   `FIXUPP(0x9C)`、`MODEND(0x8A)`；忽略 `COMENT(0x88)` 等非语义记录。
-- 批次 2 前不支持 `GRPDEF`；批次 3 支持（D9）。仍不支持 `LIDATA`、
-  `COMDEF`、`LINNUM`、库文件、覆盖层与 32 位段；遇到即报 `LK025`
-  （不支持）或 `LK024`（记录损坏）。
+- 批次 2 前不支持 `GRPDEF`；批次 3 支持（D9）；批次 5 支持 `COMDEF`
+  （D11）。仍不支持 `LIDATA`、`LINNUM`、库文件、覆盖层与 32 位段；
+  遇到即报 `LK025`（不支持）或 `LK024`（记录损坏）。
 - 段对齐固定 paragraph(16)；`CODE`/`DATA`/`BSS` 由节属性决定 class；
   未命名节用序号生成名字。
 
@@ -173,6 +173,35 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
 - **影响**：非组输入字节零变化；含组输入的段序、段基址与 MZ 表项位置
   会变化，属预期行为。`.COM` 单节不受影响。
 
+### D11 批次 5：`COMDEF` 公共符号（2026-12-11 增补）
+
+- **语法与范围**：仅 `--syntax nasm` + `-f omf` 接受
+  `common name size[:align]`；其他方言/格式报 `AS285`。`size` 是
+  `1..65535` 的常量表达式；`align` 默认 1，必须是 2 的幂、不超过
+  `size`，且 `size % align == 0`，否则 `AS285`。`common` 隐含全局，
+  与同名 `global`/`extern` 冲突报 `AS285`，与标签同名按重复定义
+  （`SY001`）。NASM 对非整除会静默截断、`:0` 会写 `0x62`（非 near），
+  本仓不复刻。
+- **编码**：写 `COMDEF(0xB0)`：每个符号 `name`（pstring）+ type index
+  `0` + data type `0x61`（near）+ communal length `size/align` +
+  segment alignment `align`；两个数值沿用 `0x81 + 16 位`变长编码。
+  外部索引空间固定为**先全部 `EXTDEF`、后全部 `COMDEF`**，与声明顺序
+  无关；`FIXUPP` 引用公共符号用外部目标（16 位偏移 `0x56`，`SEG` 为
+  `0x56` + `LOC=2`）。
+- **链接器**：解析 `COMDEF` 后登记为「未定义 + 公共 + size/align」，
+  不在读取时分配。同一名字多个公共声明取最大 `size` 与最严 `align`；
+  真实定义（`PUBDEF`）优先，公共被忽略。所有输入读完后、布局前把仍为
+  公共的符号分配到专用 BSS 输出节 `.common`（paragraph 对齐，追加在
+  输入节之后），按各自对齐依次占位；节内偏移即符号值，超过 64 KiB 报
+  `LK027`。未引用的公共照常分配。
+- **取值与限制**：公共符号的 16 位偏移以 `.common` 节为 frame；`SEG`
+  取得 `.common` 的段号；跨段近引用仍报 `LK026`。`.COM` 因多出
+  `.common` 节不满足单节约束，报 `LK028`。不做 far common（data type
+  `0x62`，报 `LK025`）、库与 32 位 OMF；不自动并入 DGROUP。
+- **验证**：writer 单元核对 `COMDEF` 字节与外部索引顺序；linker 单元
+  覆盖合并、真实定义优先、未引用分配与 `.COM` 约束；e2e 覆盖公共引用
+  与 `nasm -f obj` 产物互操作。
+
 ## 3. 被否决的方案
 
 | 方案 | 理由 |
@@ -183,6 +212,8 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
 | 自动重排节以满足组连续 | 首批先用 `LK027` 明确拒绝，避免改节序与符号索引；D10 已按“块重排 + 全量索引映射”落地 |
 | 首批就做 GRPDEF/LIDATA/COMDEF/32 位 | 范围过大，先把单段偏移/PC 相对闭环跑通 |
 | 用 `-f bin` 冒充对象格式 | 没有重定位与符号，无法多模块链接 |
+| 读到 `COMDEF` 就立即分配公共区 | 无法取多个声明的最大 size/对齐，也无法让后到的真实定义替换，故 D11 改为布局前统一分配 |
+| 把公共并入既有 `.bss` | `.bss` 可能不存在，且用户的 `.bss` 不一定在 DGROUP；隐式并入会改既有节语义 |
 | 运行时用 DOSBox 断言 | 引入外部依赖且 CI 不可控；结构 Golden 已能锁定字节 |
 
 ## 4. 后果与复审
@@ -191,8 +222,9 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
   MZ/COM；`SEG` 修正与 MZ 重定位表让多段程序可自行装载段寄存器；
   组使 DOS 程序能用 `mov ax, dgroup` 一次装载 DS/ES；符号与段模型与
   32/64 位共用。
-- **负面**：组自动重排会改变含组输入的最终段序（D10）；无
-  LIDATA/COMDEF/32 位 OMF；
+- **负面**：组自动重排会改变含组输入的最终段序（D10）；公共符号分配在
+  独立 `.common` 节，需要 `seg` 自行装载该段，`.COM` 无法包含公共；
+  无 LIDATA/32 位 OMF；
   COM 只支持单段且不能含段基址修正。
-- **复审触发**：需要组自动重排/拆分、库、COMDEF、LIDATA、32 位 OMF、
-  overlay，或 DOS 运行时自动回归。
+- **复审触发**：需要 far common、公共并入 DGROUP、库、LIDATA、32 位
+  OMF、overlay，或 DOS 运行时自动回归。

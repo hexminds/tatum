@@ -34,10 +34,10 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 
 | 指标 | 数值 |
 | --- | --- |
-| 诊断调用点总数 | 1300 |
-| 已打码调用点 | 1300 |
+| 诊断调用点总数 | 1312 |
+| 已打码调用点 | 1312 |
 | 覆盖率 | 100.0% |
-| 已登记码 | 554 |
+| 已登记码 | 555 |
 | 阶段前缀 | 12 / 12 |
 
 调用点按**实际决定诊断内容的点**计数：既包括 `diag_*` 直接调用，也包括带 `code` 参数并把它透传给 `diag_*_c` 的格式化辅助出口的调用点（当前是 `lang_parser.c` 的 `fail`、`lang_exec.c` 的 `exec_fail`、`expr.c` 的 `perr`）。后者的调用点握着码字面量却不是 `diag_*` 调用，漏计会让覆盖率严重失真（TC-075 补入，分母 496 → 586）。
@@ -580,6 +580,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `AS282` | error | MASM 子集不支持的语句或修饰词（ADR-0217 首批白名单之外） |
 | `AS283` | error | `-f omf` 只接受 bits 16 |
 | `AS284` | error | `group` 声明无效（非 nasm+omf、成员未知/重复、组重名） |
+| `AS285` | error | `common` 声明无效（非 nasm+omf、size/align 越界、与 global/extern 冲突） |
 
 ### SY — 符号表
 
@@ -653,7 +654,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `LK022` | error | Mach-O 可执行布局、dyld 绑定信息或 ad-hoc 代码签名构造失败 |
 | `LK023` | error | 同一次链接混用了 32 位与 64 位目标文件 |
 | `LK024` | error | OMF 记录损坏（长度、校验和或索引越界） |
-| `LK025` | error | 不支持的 OMF 记录或属性（GRPDEF、LIDATA、COMDEF、THREAD、32 位段等） |
+| `LK025` | error | 不支持的 OMF 记录或属性（LIDATA、far COMDEF、THREAD、32 位段等） |
 | `LK026` | error | 不支持的 FIXUPP 形态（外部/绝对 frame、thread、组目标配非段基址）或跨段近引用 |
 | `LK027` | error | MZ/COM 布局失败（段、入口、栈越界或组结构无效） |
 | `LK028` | error | `.COM` 约束不满足（多段或入口超过 64 KiB） |

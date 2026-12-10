@@ -1053,4 +1053,7 @@ bool asm_group(Asm *a, const LangIrStmt *s, size_t body);
 int  asm_group_find(const Asm *a, const char *name);
 int  asm_group_of_sec(const Asm *a, int sec);
 
+/* NASM `common name size[:align]`（ADR-0223 D11）：只在 nasm + OMF 下有效。 */
+bool asm_common(Asm *a, const LangIrStmt *s, size_t body);
+
 #endif /* TATUM_LANG_ASM_INTERNAL_H */

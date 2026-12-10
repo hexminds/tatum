@@ -1,10 +1,10 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.50
+version: 0.51
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
@@ -395,6 +395,13 @@ build/bin/Release/tatum -f omf --syntax nasm -o grp.obj \
 build/bin/Release/tatum -f omf --syntax nasm -o grp_lib.obj \
     tests/link/fixtures/omf16_group_lib.asm
 build/bin/Release/tatum-link -o grp.exe grp.obj grp_lib.obj
+
+# 公共符号（COMDEF，ADR-0223 D11）：链接进专用 .common 节
+build/bin/Release/tatum -f omf --syntax nasm -o common.obj \
+    tests/link/fixtures/omf16_common.asm
+build/bin/Release/tatum -f omf --syntax nasm -o common_lib.obj \
+    tests/link/fixtures/omf16_common_lib.asm
+build/bin/Release/tatum-link -e start -o common.exe common.obj common_lib.obj
 ```
 
 选项语义、stdout/stderr 分流与退出码属公开契约（INV-07），以 `keywords.md`、`reference/tatum-dbg.md` 与 CLI Golden 为准。`tatum-dbg` 的标准和输入管道等价于脚本模式：提示符只在标准输入与标准输出都是终端时输出。

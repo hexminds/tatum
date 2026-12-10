@@ -166,12 +166,14 @@ int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bi
                     s->off = off;
                     s->bind = bind;
                     s->strong = true;
+                    s->common = false;
                 }
             } else {
                 s->sec = sec;
                 s->off = off;
                 s->bind = bind;
                 s->strong = strong;
+                s->common = false; /* 真实定义取代先前的公共声明 */
             }
         }
         if (bind == 2 && s->bind != 2 && s->sec < 0) {
@@ -195,6 +197,39 @@ int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bi
     s->bind = bind;
     s->strong = strong;
     return (int)img->n_syms++;
+}
+
+/* OMF 公共符号（ADR-0223 D11）：多次声明取最大 size 与最严对齐；已有
+ * 真实定义时公共声明被忽略。解析阶段只登记，分配在布局前统一做。 */
+int link_sym_add_common(LinkImage *img, const char *name, uint32_t size,
+                        uint32_t align) {
+    int idx = link_sym_find(img, name);
+    if (idx < 0) {
+        idx = link_sym_add(img, name, -1, 0, 1, false);
+        if (idx < 0) {
+            return -1;
+        }
+    }
+    LinkSym *s = &img->syms[idx];
+    if (s->sec != -1) {
+        return idx; /* 真实定义优先 */
+    }
+    if (!s->common) {
+        s->common = true;
+        s->common_size = size;
+        s->common_align = align ? align : 1;
+    } else {
+        if (size > s->common_size) {
+            s->common_size = size;
+        }
+        if (align > s->common_align) {
+            s->common_align = align;
+        }
+    }
+    if (s->bind != 2) {
+        s->bind = 1;
+    }
+    return idx;
 }
 
 char *link_sym_local_name(unsigned obj_index, unsigned raw_index) {

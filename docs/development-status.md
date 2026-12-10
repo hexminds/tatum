@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.218
+version: 2.219
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -22,6 +22,7 @@ source_of_truth: true
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-11 | TC-315 / ADR-0223 | 16 位 OMF 公共符号批次 5：`--syntax nasm -f omf` 的 `common name size[:align]` 写 `COMDEF(0xB0)`（near `0x61`、length=size/align、alignment），外部索引先 EXTDEF 后 COMDEF；链接器合并公共取最大 size/最严对齐、真实定义优先、布局前分配 `.common` 并回填；`.COM` 报 `LK028`，新增 `AS285`；单元 79/343，e2e 含 NASM COMDEF 互操作 |
 | 2026-12-11 | TC-314 / ADR-0223 | 16 位 OMF 组批次 4：布局前按“组块 + 单节块”重排输出节，保证每个组成员在最终节序中连续；重排后同步符号 `sec`、重定位 `target_sec`/`frame_sec` 与组成员下标；非组输入与 `.COM` 字节不变；组结构无效仍报 `LK027`；单元 `test_link_omf` 301 检查 |
 | 2026-12-11 | TC-313 / ADR-0223 | 16 位 OMF 组批次 3：`--syntax nasm -f omf` 的 `group` 写 `GRPDEF(0x9A)` 与 `PUBDEF` 组索引；组名/组内 `SEG` 的 target 指向组（`FIXUPP 0x55`），组内 16 位偏移以组为 frame（`0x14`）；链接器按组名合并、frame=target/组/节回填，组员不连续报 `LK027`，`.COM` 含段修正仍 `LK028`；新增 `AS284`；单元 67/289 检查 |
 | 2026-12-11 | TC-312 / ADR-0223 | 16 位 OMF 链接批次 2：`--syntax nasm` 的 `SEG` 一元运算符（`LANG_R_SEG16`），字段写 0，`FIXUPP` 写 `LOC=2`（`0xC8` + `0x54/0x56`，与 NASM `-f obj` 实测同形）；链接器接受 `LOC=2` 并回填目标节 `rva/16`，MZ 头写 `e_crlc`/`e_lfarlc=0x1C` 重定位表项，表超出 `0x200` 时按 paragraph 扩展头；`.COM` 含段修正报 `LK028`；单元 50/245 检查 |
@@ -31,7 +32,6 @@ source_of_truth: true
 | 2026-12-10 | TC-306 / ADR-0217 | 新增 `--syntax masm` 独立 MASM 兼容方言首批：符号大小写不敏感（含 asm86）、`PUBLIC`/`EXTRN`、`ALIGN`/`EVEN`、`TITLE` 类、`COMMENT`、`n DUP(初值)`、`SEG`/`TYPE`/`LENGTH`/`SIZE`、16/32/64 位切换；白名单外 `AS282`；宏/条件汇编/`.MODEL`/对象格式留后续 |
 | 2026-12-10 | TC-305 / ADR-0216 | 最低 CMake 版本 3.16→3.23；六处对外文档同步，构建逻辑与产物零变化 |
 | 2026-12-10 | TC-308 / ADR-0219 | 引入 `tatum-link` 首批：COFF AMD64 → PE32+ 可执行文件；从 DLL 导出表解析导入，生成 IAT 与 `FF 25` 桩；固定基址、无 CRT、无 `.reloc`；新增 LK001–LK011；CTest 292 |
-| 2026-12-10 | TC-304 | 网页演示器无头冒烟接入 CTest（`web_demo_smoke`），10 个交互示例断言页内模拟器一致；依赖缺失 SKIP 77；CTest 288 |
 | 2026-12-10 | TC-303 / ADR-0215 | `push imm` 的操作数尺寸表达与反汇编往返：默认方言接受裸宽度、`strict word/qword` 放开；`66 6A/68` 反汇编输出尺寸词并可逐字节重编；矩阵 2277 |
 | 2026-12-10 | TC-302 / ADR-0214 | `push imm` 显式尺寸：补 `0x66`；`push dword`（64 位）/`push qword`（16/32 位）改报错；矩阵 2269 |
 | 2026-12-10 | TC-301 / ADR-0213 | NASM `-O0`/`-O1` 三档编码；`-O2`+ 零变化；矩阵 2244 |
@@ -55,13 +55,13 @@ source_of_truth: true
 2. **`bt` 族没有 EVEX/NF 形状**：APX 规范 Rev 7.0 §3.1.5 的提升清单不含该族；ADR-0189 已关闭留白，`bt` 族仅 REX2（ADR-0185）。
 3. **P20 剩余候选 10 条已定性**：TC-252 逐条判为有意偏离或超范围，登记在 ADR-0074 §4.2 并由矩阵 `tc252-*` 的 `gap:` 标签锁定；今后若要补码须另开 ADR/TC 并定逐字节判据。
 4. **维护性**：指令集侧无已知等长缺口；反汇编残余 4 条表达力边界（全为 rip-rel）不再作为待做项。`lang_asm.c`、`preproc.c`、`lang_obj.c`、`lang_disasm.c`、`lang_exec.c` 与 `cli.c` 已按职责拆分（TC-260～TC-265），`config`/`theme` 的重复扫描器已合并（TC-266）；分配器、UTF-8 编码器与两处大文件的本轮拆出已收口（TC-267～TC-270）。
-5. **16 位 DOS 链接（ADR-0219 D5 第 5 阶段）**：TC-312 已落地 `-f omf` 与 MZ EXE/`.COM` 链接（批次 1）；批次 2 完成 `SEG` 段基址修正与 MZ 重定位表（ADR-0223 D7/D8）；批次 3 完成 `group`/`GRPDEF`/DGROUP 与跨模块外部组引用（D9）；批次 4 完成组自动重排（D10）。仍不做 `LIDATA`/`COMDEF` 与 32 位 OMF。
+5. **16 位 DOS 链接（ADR-0219 D5 第 5 阶段）**：TC-312 已落地 `-f omf` 与 MZ EXE/`.COM` 链接（批次 1）；批次 2 完成 `SEG` 段基址修正与 MZ 重定位表（ADR-0223 D7/D8）；批次 3 完成 `group`/`GRPDEF`/DGROUP 与跨模块外部组引用（D9）；批次 4 完成组自动重排（D10）；批次 5 完成 `common`/`COMDEF` 与 `.common` 分配（D11）。仍不做 `LIDATA` 与 32 位 OMF。
 
 ## 未完成事项与遗留问题（仅未收口项）
 
 | 事项 | 现状 | 去向 |
 | --- | --- | --- |
-| 16 位 OMF 扩展 | `-f omf` 与 MZ/COM、`SEG` 段基址修正、MZ 重定位表已落地；`GRPDEF`/`DGROUP`、`LIDATA`/`COMDEF` 与 32 位 OMF 未做 | ADR-0223 复审触发 |
+| 16 位 OMF 扩展 | `-f omf` 与 MZ/COM、`SEG` 段基址修正、MZ 重定位表、`GRPDEF`/`DGROUP`、`COMDEF` 已落地；`LIDATA` 与 32 位 OMF 未做 | ADR-0223 复审触发 |
 | 清单（`-l`）可选增强 | 完整展开链、`%rep` 轮次与 `nobits` 的 `res*`/`align` 长度显示均已按 ADR-0063/0064/0106 落地 | `syntax-v0.1.md` §9.7 |
 | E2/E3 迁移（若重启） | 需放弃「诊断不变」前提并同步 6 处断言 | `design-insn-tables.md` §5 |
 | `vmovq` 的 EVEX 侧合并 GPR 与内存 | 长度无差（EVEX 前缀固定 4 字节），只差 W 位 | ADR-0042 D4 明确不做 |
@@ -82,7 +82,7 @@ source_of_truth: true
 | 操作数类型词 / 编码规格 | 101 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
 | CTest | **304**（Debug/Release 均 304/304；`elf64_e2e`、`elf32_e2e` 与 `macho64_e2e` 在 Windows 按 77 SKIP）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
 | 可执行产物 | 3 个：`tatum`、`tatum-dbg`、`tatum-link` |
-| 单元测试 | 30 个：`test_lang_asm` **14651**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_omf` 67、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 27、`test_link_merge` 19、`test_link_pe` 77、`test_link_elf` 66、`test_link_elf_dyn` 94、`test_link_macho` 107、`test_link_macho_dyn` 39、`test_link_omf` 301 等（逐项口径见 `testing.md`） |
+| 单元测试 | 30 个：`test_lang_asm` **14651**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_omf` 79、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 27、`test_link_merge` 19、`test_link_pe` 77、`test_link_elf` 66、`test_link_elf_dyn` 94、`test_link_macho` 107、`test_link_macho_dyn` 39、`test_link_omf` 343 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 455 条、`tatum-dbg` 70 条 |
 | 诊断错误码 | **554** 个；覆盖率 **1300/1300（100%）**，硬门禁；`error` 不可抑制 |
 | 受控文档 / ID 引用 / ADR | 296 份 / 5969 处 / 223 条（另有 1 份模板） |

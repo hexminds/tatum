@@ -70,6 +70,9 @@ size_t lang_obj_add_sym(LangObj *obj, const char *name, int section,
     s->bind = global ? LANG_BIND_GLOBAL : LANG_BIND_LOCAL;
     s->vis = LANG_VIS_DEFAULT;
     s->private_extern = false;
+    s->common = false;
+    s->common_size = 0;
+    s->common_align = 0;
     return obj->n_syms++;
 }
 

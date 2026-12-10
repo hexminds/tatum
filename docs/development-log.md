@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.404
+version: 0.405
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -7826,4 +7826,27 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **验证**：`test_link_omf` 301 检查（原“不连续报 LK027”改为“自动重排后
   节序 code/data/extra/bss、RVA 0/16/32/48、组成员 1/2”）；Debug/Release
   ctest 与文档门禁重跑；含组 e2e 期望不变（块序与原序一致）。
+- **提交**：仍未提交（未获授权）。
+
+## 2026-12-11T14:00:00+08:00 TC-315 16 位 OMF COMDEF 公共符号（ADR-0223 D11）
+
+- **目标**：`--syntax nasm -f omf` 支持 `common name size[:align]`，写出
+  `COMDEF(0xB0)`；链接器合并多个公共声明并把仍为公共的符号分配进
+  `.common`。
+- **编码**：COMDEF 体为 name + type index 0 + data type `0x61`（near）+
+  communal length `size/align` + segment alignment `align`，数值用
+  `0x81 + 16 位`变长编码；外部索引空间固定先 EXTDEF 后 COMDEF，`FIXUPP`
+  引用公共符号用外部目标（`0x56`）。NASM 3.02 实测 `common buf 16:2`
+  → `B0 03 62 75 66 00 61 08 02`。
+- **链接**：公共声明登记为“未定义 + common + size/align”，同名取最大
+  size/最严 align，真实 `PUBDEF` 优先并清除 common；布局前把仍为公共的
+  符号按对齐放进专用 BSS 节 `.common`（追加在输入节之后，符号值=节内
+  偏移），超过 64 KiB 报 `LK027`；`.COM` 因多出 `.common` 节报 `LK028`。
+- **取向**：不复刻 NASM 的非整除截断与 `:0` far 编码；`size % align != 0`
+  或非 2 的幂对齐报 `AS285`，far COMDEF（`0x62`）链接侧报 `LK025`。
+- **验证**：`test_lang_omf` 79 检查、`test_link_omf` 343 检查；新增
+  `omf16_common.asm` + `omf16_common_lib.asm` e2e（COMDEF 记录、段值/
+  偏移回填、`.common` 16 字节 BSS、`LK028`、`AS285`、NASM COMDEF 互操作）。
+- **限制**：不做 far common、`LIDATA` 与 32 位 OMF；公共不自动并入
+  DGROUP，访问需 `seg` 装载 `.common` 段。
 - **提交**：仍未提交（未获授权）。

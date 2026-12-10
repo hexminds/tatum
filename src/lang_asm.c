@@ -96,7 +96,7 @@ static bool times_body_forbidden(const char *t) {
            strcasecmp(t, "align") == 0 || strcasecmp(t, "bits") == 0 ||
            strcasecmp(t, "cpu") == 0 || strcasecmp(t, "global") == 0 ||
            strcasecmp(t, "extern") == 0 || strcasecmp(t, "type") == 0 ||
-           strcasecmp(t, "times") == 0;
+           strcasecmp(t, "common") == 0 || strcasecmp(t, "times") == 0;
 }
 
 
@@ -401,6 +401,11 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     }
     if (strcasecmp(head->text, "extern") == 0) {
         bool ok2 = asm_global_extern(a, s, body + 1, false);
+        a->seen_stmt = true;
+        return ok2;
+    }
+    if (strcasecmp(head->text, "common") == 0) {
+        bool ok2 = asm_common(a, s, body + 1);
         a->seen_stmt = true;
         return ok2;
     }

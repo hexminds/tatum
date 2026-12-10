@@ -71,7 +71,8 @@ typedef struct {
     size_t        cap_relocs;
 } LinkOutSection;
 
-/* sec：>=0 已定义；-1 未定义；-2 绝对符号（off 即值）。 */
+/* sec：>=0 已定义；-1 未定义；-2 绝对符号（off 即值）。common 为真时
+ * sec 仍为 -1，大小/对齐在布局前由 link_omf 分配（ADR-0223 D11）。 */
 typedef struct {
     char     *name;
     int       sec;
@@ -80,6 +81,9 @@ typedef struct {
     int       type;   /* 0 未知、1 OBJECT、2 FUNC（ELF 导入用） */
     bool      strong;
     bool      used;   /* 至少被一条重定位引用 */
+    bool      common;
+    uint32_t  common_size;
+    uint32_t  common_align;
 } LinkSym;
 
 typedef struct {
@@ -166,6 +170,9 @@ bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off,
                   int64_t addend, const char *sym, int target_sec);
 int  link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off,
                 int bind, bool strong);
+/* OMF 公共符号（ADR-0223 D11）：未定义状态合并 size/align；已定义则忽略。 */
+int  link_sym_add_common(LinkImage *img, const char *name, uint32_t size,
+                         uint32_t align);
 char *link_sym_local_name(unsigned obj_index, unsigned raw_index);
 
 /* OMF 组（link_merge.c，ADR-0223 D9）。 */

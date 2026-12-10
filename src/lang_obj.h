@@ -129,6 +129,12 @@ typedef struct {
     LangSymBind  bind;
     LangSymVis   vis;
     bool         private_extern;
+    /* OMF 公共符号（ADR-0223 D11）：`common name size[:align]` 声明。
+     * section 仍为 -1（像外部符号），writer 写 COMDEF 而不是 EXTDEF；
+     * 链接器在布局前把它分配进 `.common`。只有 16 位 OMF 会置位。 */
+    bool         common;
+    uint32_t     common_size;
+    uint32_t     common_align;
 } LangObjSym;
 
 /* OMF 组（ADR-0223 D9）：组名 + 成员节下标（LangObj.section 下标）。

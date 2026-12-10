@@ -396,12 +396,75 @@ static void test_group_records(void) {
     lang_obj_free(&obj);
 }
 
+static void test_common_records(void) {
+    /* ADR-0223 D11：common 写 COMDEF(0xB0)，外部索引先 EXTDEF 后 COMDEF。
+     * `common buf 16:2` → body `03 buf 00 61 08 02`。 */
+    LangObj obj;
+    lang_obj_init(&obj);
+    int t = lang_obj_add_section(&obj, ".text");
+    obj.secs[t].flags = ELF64_SHF_EXECINSTR;
+    obj.secs[t].size = 4;
+    static const uint8_t code[4] = {0, 0, 0, 0};
+    sbuf_putn(&obj.secs[t].bytes, (const char *)code, sizeof code);
+    (void)lang_obj_add_sym(&obj, ".text", t, 0, false, true);
+
+    /* 先声明公共、后声明外部：索引顺序仍应是 ext=1、buf=2。 */
+    size_t buf = lang_obj_add_sym(&obj, "buf", -1, 0, true, false);
+    obj.syms[buf].common = true;
+    obj.syms[buf].common_size = 16;
+    obj.syms[buf].common_align = 2;
+    obj.syms[buf].bind = LANG_BIND_GLOBAL;
+    size_t ext = lang_obj_add_sym(&obj, "ext", -1, 0, true, false);
+
+    lang_obj_add_reloc(&obj, t, 0, LANG_R_X86_64_16, 0, (uint32_t)buf);
+    lang_obj_add_reloc(&obj, t, 2, LANG_R_X86_64_16, 0, (uint32_t)ext);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_omf(&obj, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    size_t n = out.len;
+
+    CHECK_I64(count_type(p, n, 0xB0), 1); /* COMDEF */
+    CHECK_I64(count_type(p, n, 0x8C), 1); /* EXTDEF */
+
+    size_t plen = 0;
+    const uint8_t *r = find_type(p, n, 0x8C, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {0x03, 'e', 'x', 't', 0x00};
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    r = find_type(p, n, 0xB0, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {0x03, 'b', 'u', 'f',
+                                       0x00, 0x61, 0x08, 0x02};
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    r = find_type(p, n, 0x9C, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {
+            0xC4, 0x00, 0x56, 0x02, /* dw buf：外部索引 2 = COMDEF */
+            0xC4, 0x02, 0x56, 0x01  /* dw ext：外部索引 1 = EXTDEF */
+        };
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_records();
     test_chunking();
     test_local_branch();
     test_seg_fixup();
     test_group_records();
+    test_common_records();
 }
 
 TEST_MAIN()
