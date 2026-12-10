@@ -917,22 +917,23 @@ class TestDefaultFrontend(TatumTestCase):
 
 
 class TestOptimizeFlag(unittest.TestCase):
-    """`-O` 优化级别开关（TC-127 / ADR-0091）。
+    """`-O` 三档编码择优（TC-301 / ADR-0213）。
 
-    tatum 只有一档择优，字节上等价 NASM `-O2`/`-Ox`（取证见
-    `temp/opt/probe*.py`）。所以 `level >= 2` 接受且**不改变产物**；
-    `-O0`/`-O1` 会改变 NASM 的编码，静默接受就变成 `diff`，故显式拒收。
-
-    这里绕开 `TatumTestCase`（它会补 `-E`）直接起进程——要测的是 argv。
+    期望值来自 NASM 3.02 实测（ADR-0213 §2.1）：`-O0` 不缩符号扩展
+    imm8、`mov r64` 只走 movabs、`jmp` 恒近但 `jcc` 可短；`-O1` 缩 imm8、
+    分支全近；`-O2`+ 与不带 `-O` 相同。这里绕开 `TatumTestCase`
+    （它会补 `-E`）直接起进程——要测的是 argv 与产物字节。
     """
 
     SRC = "bits 32\nadd eax, 1\njmp l\nl:\n"
+    DEFAULT = bytes.fromhex("83 c0 01 eb 00")
+    O0 = bytes.fromhex("05 01 00 00 00 e9 00 00 00 00")
+    O1 = bytes.fromhex("83 c0 01 e9 00 00 00 00")
 
-    def _run(self, directory, *args):
+    def _run_src(self, directory, text, *args):
         assert BINARY is not None, "BINARY 未初始化"
         src = Path(directory) / "o.asm"
-        if not src.exists():
-            src.write_text(self.SRC, encoding="utf-8")
+        src.write_text(text, encoding="utf-8")
         out = Path(directory) / "o.bin"
         if out.exists():
             out.unlink()
@@ -942,6 +943,9 @@ class TestOptimizeFlag(unittest.TestCase):
             capture_output=True, text=True, encoding="utf-8", errors="replace")
         data = out.read_bytes() if proc.returncode == 0 and out.exists() else None
         return proc, data
+
+    def _run(self, directory, *args):
+        return self._run_src(directory, self.SRC, *args)
 
     def test_accepts_level2_and_above(self):
         """`-O2` 及以上（含 `-Ox`、前导零、`+` 号）接受且产物与不带 -O 相同。"""
@@ -958,14 +962,70 @@ class TestOptimizeFlag(unittest.TestCase):
                     self.assertEqual(data, base_data,
                                      "%s 改变了产物字节" % flag)
 
-    def test_rejects_level0_and_1(self):
-        """`-O0`/`-O1`（含前导零）报 CL022：这两档在 NASM 里编码不同。"""
+    def test_level0_and_level1_bytes(self):
+        """`-O0`/`-O1`（含前导零）接受并按各自档位产字节。"""
         with tempfile.TemporaryDirectory() as d:
-            for flag in ("-O0", "-O1", "-O00", "-O01"):
+            for flag, want in (("-O0", self.O0), ("-O00", self.O0),
+                               ("-O1", self.O1), ("-O01", self.O1)):
                 with self.subTest(flag=flag):
-                    proc, _ = self._run(d, flag)
-                    self.assertNotEqual(proc.returncode, 0)
-                    self.assertIn("CL022", proc.stderr)
+                    proc, data = self._run(d, flag)
+                    self.assertEqual(proc.returncode, 0,
+                                     "%s 退出码 %d\nstderr:\n%s" %
+                                     (flag, proc.returncode, proc.stderr))
+                    self.assertEqual(data, want,
+                                     "%s 字节 %r" % (flag, data))
+
+    def test_tiers_match_nasm_byte_table(self):
+        """立即数与 `mov r64` 的三档期望值（ADR-0213 §2.1）。"""
+        cases = [
+            ("bits 32\npush 1\n",
+             "68 01 00 00 00", "6a 01", "6a 01"),
+            ("bits 32\nimul eax, eax, 2\n",
+             "69 c0 02 00 00 00", "6b c0 02", "6b c0 02"),
+            ("bits 64\nmov rax, 1\n",
+             "48 b8 01 00 00 00 00 00 00 00",
+             "48 b8 01 00 00 00 00 00 00 00",
+             "b8 01 00 00 00"),
+            ("bits 64\nmov r8, 1\n",
+             "49 b8 01 00 00 00 00 00 00 00",
+             "49 b8 01 00 00 00 00 00 00 00",
+             "41 b8 01 00 00 00"),
+            ("bits 64\nmov rax, -1\n",
+             "48 b8 ff ff ff ff ff ff ff ff",
+             "48 b8 ff ff ff ff ff ff ff ff",
+             "48 c7 c0 ff ff ff ff"),
+            ("bits 32\njz l\nl:\n", "74 00", "0f 84 00 00 00 00", "74 00"),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            for src, o0, o1, o2 in cases:
+                for flag, want in (("-O0", o0), ("-O1", o1), ("-O2", o2)):
+                    with self.subTest(src=src, flag=flag):
+                        proc, data = self._run_src(d, src, flag)
+                        self.assertEqual(proc.returncode, 0,
+                                         "stderr:\n%s" % proc.stderr)
+                        self.assertEqual(data, bytes.fromhex(want),
+                                         "%s %s 字节 %r" % (src, flag, data))
+
+    def test_explicit_width_and_qualifier_not_overridden(self):
+        """显式 `byte`/`short`/`near` 在 `-O0` 不被档位改写。
+
+        这三条都是 NASM 方言的写法（`byte` 宽度声明、`short`/`near` 距离
+        限定），所以要显式给 `--syntax=nasm`；`-O` 与方言正交，档位本身
+        不依赖它。
+        """
+        cases = [
+            ("bits 32\nadd eax, byte 1\n", "83 c0 01"),
+            ("bits 32\njmp short l\nl:\n", "eb 00"),
+            ("bits 32\njz near l\nl:\n", "0f 84 00 00 00 00"),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            for src, want in cases:
+                with self.subTest(src=src):
+                    proc, data = self._run_src(d, src, "--syntax=nasm", "-O0")
+                    self.assertEqual(proc.returncode, 0,
+                                     "stderr:\n%s" % proc.stderr)
+                    self.assertEqual(data, bytes.fromhex(want),
+                                     "%s 字节 %r" % (src, data))
 
     def test_rejects_bad_value(self):
         """非数字、负数与缺参数都报 CL022，不退化成静默通过。"""
@@ -984,9 +1044,12 @@ class TestOptimizeFlag(unittest.TestCase):
             ok, data = self._run(d, "-O0", "-O2")
             self.assertEqual(ok.returncode, 0, "stderr:\n%s" % ok.stderr)
             self.assertEqual(data, base_data)
-            bad, _ = self._run(d, "-O2", "-O0")
-            self.assertNotEqual(bad.returncode, 0)
-            self.assertIn("CL022", bad.stderr)
+            o0, o0_data = self._run(d, "-O2", "-O0")
+            self.assertEqual(o0.returncode, 0, "stderr:\n%s" % o0.stderr)
+            self.assertEqual(o0_data, self.O0)
+            o1, o1_data = self._run(d, "-O0", "-O1")
+            self.assertEqual(o1.returncode, 0, "stderr:\n%s" % o1.stderr)
+            self.assertEqual(o1_data, self.O1)
 
 
 def _report_module():

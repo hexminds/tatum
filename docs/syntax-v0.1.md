@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.86
+version: 1.87
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
@@ -688,7 +688,7 @@ dq 0x1234
 - `-f, --format <bin|elf64|win64|macho64|elf32|win32|macho32>`：会汇编的前端（`lang` 与 `asm`）的输出格式，默认 bin。`bin` 之外的六个都产出可重定位目标文件（ELF64 `ET_REL` / COFF AMD64 / Mach-O x86-64 `MH_OBJECT`，以及 i386 的 ELF32 / COFF / Mach-O，分别见 ADR-0024、ADR-0045、ADR-0047、ADR-0048），都要求会汇编的前端（否则报 `tatum: --format=<格式名> requires --frontend=lang or --assemble`），且与 `--emit-asm` 互斥（报 `tatum: --format=<格式名> and --emit-asm
   are mutually exclusive`）；非法值报 `tatum: invalid format '<值>' (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32' or 'macho32')`。目标文件同样经
   `-o` 或标准输出写出（Windows 下为二进制模式）。
-- `-O<n>`：优化级别，**纯兼容开关，不改变产物**（ADR-0091）。本实现只有一档择优，字节上等价 NASM 的 `-O2` 及以上；`-O2`/`-O3`/`-O10`/`-Ox`（以及前导零、`+` 号与溢出的十进制值）接受，`-O0`/`-O1` 与非数字取值（含大写 `X`）报 `tatum: error[CL022]: ...` 并以退出码 2 结束。重复出现时最后生效；`-O` 只有短选项形式，没有长选项别名。
+- `-O<n>`：编码择优档位（ADR-0213 / ADR-0091），与 `--syntax` 正交。三档：`-O0` 不缩符号扩展 imm8（显式 `byte`/`strict` 除外）、`mov r64` 只走 movabs、`jmp` 恒近而 `jcc` 仍按 rel8 是否放得下选短/近；`-O1` 缩 imm8、`mov r64` 仍只走 movabs、`jmp` 与 `jcc` 都恒近；`-O2`/`-O3`/`-O10`/`-Ox`（以及前导零、`+` 号与溢出的十进制值）与不带 `-O` 逐字节相同。显式 `byte`/`short`/`near` 优先于档位；`--branch-relax none` 对三档都强制全近。仅「取值非法」（非数字、负数、空值、大写 `X`、`-Oz`）报 `tatum: error[CL022]: ...` 并以退出码 2 结束。重复出现时最后生效；`-O` 只有短选项形式，没有长选项别名，也不进配置文件。
 - `-g, --debug-info`：输出调试信息，对所有对象格式生效（ADR-0099 / ADR-0101）：
   - `-f elf32`/`-f elf64`：**DWARF 3**，追加 `.debug_info`、`.debug_abbrev`、`.debug_line`、`.debug_aranges` 四节与对应重定位节；`.debug_aranges` 的 `low_pc` 挂重定位、`high_pc` 写常量，表头之后补齐到 16 字节使首项落在 8 字节边界（32 位也一样，ADR-0102）；
   - `-f macho32`/`-f macho64`：**DWARF 2**（TC-138），`__DWARF` 段的 `__debug_abbrev`/`__debug_info`/`__debug_line`/`__debug_str` 四节，字符串用 `DW_FORM_strp`、地址写节内偏移不挂重定位、节 flags `0x02000000`（NASM 3.02 实测，无 `__debug_aranges`）；

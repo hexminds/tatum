@@ -40,6 +40,17 @@ extern "C" {
 #define TATUM_BRANCH_RELAX_AUTO 0
 #define TATUM_BRANCH_RELAX_NONE 1
 
+/* 编码择优档位（TatumOptions.opt_level / -O，ADR-0213）。零值是默认的全
+ * 择优档，与 NASM -O2 及以上逐字节等价：
+ *   FULL：imm8 符号扩展、mov r64 的 32 位立即数形态、jmp/jcc 松弛全开；
+ *   NONE（-O0）：不缩符号扩展 imm8，mov r64 只走 movabs，jmp 恒近，
+ *                jcc 仍按 rel8 是否放得下选短/近；
+ *   IMM （-O1）：缩 imm8，mov r64 仍只走 movabs，jmp 与 jcc 都恒近。
+ * 档位是编码选择的上限，与 syntax / compat 正交。 */
+#define TATUM_OPT_FULL 0
+#define TATUM_OPT_NONE 1
+#define TATUM_OPT_IMM  2
+
 /* 收窄点的越界策略（TatumOptions.number_overflow / 配置键 number-overflow，
  * ADR-0068）。只作用于 A 族收窄点（字段宽度固定、截断即语义）：
  * ERROR：报 AS023 并拒收（默认，与 ADR-0031 D2 一致）；
@@ -155,6 +166,10 @@ typedef struct TatumOptions {
                                       * -1 表示不限制（ADR-0039 D6） */
     int branch_relax;                /* TATUM_BRANCH_RELAX_AUTO（0，默认）或
                                       * TATUM_BRANCH_RELAX_NONE，仅 lang 前端 */
+    int opt_level;                   /* TATUM_OPT_FULL（0，默认，全择优）、
+                                      * TATUM_OPT_NONE（-O0）或
+                                      * TATUM_OPT_IMM（-O1），仅 lang 前端
+                                      * （ADR-0213） */
     int number_overflow;             /* TATUM_NUMBER_OVERFLOW_ERROR（0，默认）
                                       * 或 TATUM_NUMBER_OVERFLOW_WARN，仅
                                       * lang 前端（ADR-0068） */

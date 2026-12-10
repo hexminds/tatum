@@ -213,9 +213,9 @@ void usage(FILE *fp) {
         " elf32/win32/macho32\n"
         "                           are the i386 counterparts and require"
         " bits 32\n"
-        "  -O <n>                   optimization level: only one tier exists,\n"
-        "                           equivalent to NASM -O2 and above; -O0/-O1\n"
-        "                           are rejected (default: the -O2 tier)\n"
+        "  -O <n>                   optimization level: 0, 1 or 2 and above\n"
+        "                           (default: the -O2 tier; -O0/-O1 reproduce\n"
+        "                           NASM's stricter form choices)\n"
         "  -h, --help               show this help\n"
         "  -V, --version            show version\n"
         "  --                       stop option parsing\n"
@@ -892,9 +892,9 @@ int cli_parse_args(CliArgs *a, int argc, char **argv) {
         }
     }
 
-    /* -O<level>：本实现只有一档择优，字节上等价 NASM -O2 及以上（ADR-0091）。
-     * 因此 level >= 2 接受且不影响产物；level <= 1 会改变 NASM 的编码，静默
-     * 接受就变成字节不同的 `diff`，故显式拒收。 */
+    /* -O<level>：三档编码择优（ADR-0213）。0 = NASM -O0、1 = NASM -O1，
+     * 2 及以上 = 默认的全择优档（与不带 -O 逐字节相同）。只把「取值非法」
+     * 当 CL022；三档都接受，重复出现最后生效。 */
     if (a->opt_level_arg) {
         int level = parse_opt_level(a->opt_level_arg);
         if (level < 0) {
@@ -902,11 +902,9 @@ int cli_parse_args(CliArgs *a, int argc, char **argv) {
             usage(stderr);
             return 2;
         }
-        if (level < 2) {
-            diag_tool_error_c("CL022", "optimization level %d is not supported: this assembler implements only the -O2 tier, and NASM encodes -O0/-O1 differently", level);
-            usage(stderr);
-            return 2;
-        }
+        a->opt_level = level == 0 ? TATUM_OPT_NONE
+                     : level == 1 ? TATUM_OPT_IMM
+                                  : TATUM_OPT_FULL;
     }
 
     /* --disasm：把输入当二进制反汇编，不进前端、不写产物。与装配相关的

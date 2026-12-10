@@ -10,7 +10,8 @@
 void asm_init(Asm *a, const char *file, LangPool *pool,
                      int *branch_near, bool *failed_stmt,
                      LangAsmFormat format, int number_overflow, int max_rep,
-                     int nasm, int asm86, int compat_asm86, int bin_gap_fill,
+                     int nasm, int asm86, int compat_asm86, int opt_level,
+                     int bin_gap_fill,
                      const char *const *include_dirs, int n_include_dirs) {
     a->file = file;
     a->pool = pool;
@@ -44,6 +45,7 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
     a->pass = 1;
     a->format = format;
     a->number_overflow = number_overflow;
+    a->opt_level = opt_level;
     a->max_rep = max_rep > 0 ? max_rep : TATUM_DEFAULT_MAX_REP;
     a->nasm = nasm;
     a->asm86 = asm86;

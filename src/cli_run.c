@@ -263,6 +263,7 @@ int cli_run(CliArgs *a) {
     opt.debug_info = cfg->debug_info;
     opt.max_errors = a->max_errors;
     opt.branch_relax = cfg->branch_relax;
+    opt.opt_level = a->opt_level;
     opt.number_overflow = cfg->number_overflow;
     opt.frontend = a->frontend;
     opt.syntax = a->syntax;

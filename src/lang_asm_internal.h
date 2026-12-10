@@ -202,6 +202,9 @@ typedef struct {
     LangAsmFormat format;   /* 输出格式（elf64 下地址/求值行为不同） */
     int         number_overflow; /* 0 = A 族越界报 AS023 拒收（默认）；
                                   * 1 = 报 AS241 警告并截断（ADR-0068） */
+    int         opt_level;  /* 编码择优档位（ADR-0213）：TATUM_OPT_FULL（0，
+                             * 默认全择优）、TATUM_OPT_NONE（-O0）、
+                             * TATUM_OPT_IMM（-O1）。 */
     int         max_rep;    /* `times` 单条语句的重复上限（ADR-0073 D4）：
                              * 与 `%rep`/`#repeat` 共用 `--max-rep` 口径 */
     int         nasm;       /* 非 0：NASM 方言（ADR-0074 D3）。只影响
@@ -994,7 +997,8 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled);
 void asm_init(Asm *a, const char *file, LangPool *pool,
                      int *branch_near, bool *failed_stmt,
                      LangAsmFormat format, int number_overflow, int max_rep,
-                     int nasm, int asm86, int compat_asm86, int bin_gap_fill,
+                     int nasm, int asm86, int compat_asm86, int opt_level,
+                     int bin_gap_fill,
                      const char *const *include_dirs, int n_include_dirs);
 void asm_dispose(Asm *a);
 NameIdx *name_idx_build(const LangObjSym *syms, size_t n,

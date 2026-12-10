@@ -234,6 +234,10 @@
 - NASM 3.02 逐字节对拍是 P16 判据；剩余差异全是有意偏离。`%pragma macho`
   会改产物（头 flags `0x2000` 并关闭跳转短形择优），不能只当语法。出处：
   ADR-0074、0094、`docs/external-tools/nasm-bugs.md`。
+- `-O` 三档（ADR-0213）：改立即数选择前先看 `InsnForm.opt2` 与
+  `insn_imm_selectable()` 的档位判据，别在 C 里按助记符特判；`-O0` 的
+  `jcc` 比 `-O1` 短是 NASM 的已知非单调，不要当 bug「修」。出处：ADR-0213
+  §2/§3、`design-insn-tables.md`「优化模型」。
 
 ## 9. 本文件维护
 

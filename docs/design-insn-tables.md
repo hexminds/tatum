@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.127
+version: 0.128
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -54,7 +54,7 @@ NASM 数据驱动的关键机制（源码 `x86/insns.dat`、`x86/insns.pl`、`as
 NASM 占优：
 
 - **词汇封闭性**：操作数类少而通用，新指令几乎总能落进现有类；Tatum 70 个类型词的语义由描述符表驱动（B5），新词只需登记词汇表。`al/eax/dx`（in/out 隐式累加器）仍因 C 侧缺支持而未被模式引擎覆盖——阻断点不在类型词，而在 `/n` GPR 形式只接受 `void` 或单个 `imm`（见 §5「E」条的实测）。
-- **优化模型**：`push dword 33` 在 `-O1` 下编为 `66 6A 21`（3 字节），Tatum 恒为 6 字节；`mov rax, 0x8000000000000000` 在 NASM 自动选 movabs，Tatum 直接报值域错误。Tatum 的松弛只覆盖分支，无立即数缩短、无 `strict`。
+- **优化模型**：NASM 的 `-O` 分三档（ADR-0213）；Tatum 自 TC-301 起同样三档——`-O0` 不缩符号扩展 imm8、`mov r64` 只走 movabs、`jmp` 恒近而 `jcc` 仍可短；`-O1` 缩 imm8、`jmp`/`jcc` 都恒近；`-O2`+（默认）全择优。实现复用既有形式选择与分支松弛，只新增数据旗标 `O2` 与一个「`jmp` 恒近」分支，不做通用多趟优化器。`push dword 33` 的 `0x66` 缺口仍不修（ADR-0181），`mov rax, 0x8000000000000000` 仍报值域错误。
 - **数据密度**：组宏展开，维护成本低。
 - **查找性能**：完美哈希 vs Tatum 的 853 个助记符二分查找（每个指令语句一次；`reg_lookup` 同理，仍为线性）。
 - **前瞻性**：EVEX/APX 在 NASM 已是纯数据；Tatum 到 AVX-512 需要第 ③ 层改造（新 kind + `{k1}{z}` 装饰符解析 + EVEX disp8 压缩）。

@@ -46,6 +46,10 @@ typedef struct {
 typedef struct {
     /* 分支位移策略：0 = 自动松弛到最短形式（默认）；1 = 固定 near。 */
     int          branch_relax;
+    /* 编码择优档位（ADR-0213）：TATUM_OPT_FULL（0，默认全择优）、
+     * TATUM_OPT_NONE（-O0）或 TATUM_OPT_IMM（-O1）。档位是编码选择的
+     * 上限，与 branch_relax（显式全近开关）叠加：两者任一要求近形即近形。 */
+    int          opt_level;
     /* 收窄点越界策略（ADR-0068）：0 = 报错拒收（默认）；1 = 警告并截断。
      * 只影响 A 族（字段宽度固定）；B 族（值域参与形式选择）恒为错误。 */
     int          number_overflow;

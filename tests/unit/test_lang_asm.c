@@ -1757,6 +1757,122 @@ static void run_tests(void) {
         aopt.format = LANG_FMT_BIN;
         asm_ok_opt("je done\nret\ndone: ret\n", &aopt, w, sizeof w);
     }
+    /* 编码择优三档（TC-301 / ADR-0213）：opt_level = 1 为 -O0、2 为 -O1、
+     * 0（默认）为 -O2+。期望字节来自 NASM 3.02 实测（ADR-0213 §2.1）。 */
+    {
+        LangAsmOptions o0;
+        memset(&o0, 0, sizeof o0);
+        o0.opt_level = TATUM_OPT_NONE; /* -O0 */
+        o0.format = LANG_FMT_BIN;
+        {
+            const unsigned char w[] = {0x05, 0x01, 0x00, 0x00, 0x00};
+            asm_ok_opt("bits 32\nadd eax, 1\n", &o0, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x68, 0x01, 0x00, 0x00, 0x00};
+            asm_ok_opt("bits 32\npush 1\n", &o0, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x69, 0xC0, 0x02, 0x00, 0x00, 0x00};
+            asm_ok_opt("bits 32\nimul eax, eax, 2\n", &o0, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0xE9, 0x01, 0x00, 0x00,
+                                       0x00, 0xC3, 0xC3};
+            asm_ok_opt("bits 32\njmp done\nret\ndone: ret\n", &o0, w,
+                       sizeof w);
+        }
+        {
+            /* -O0 的 jcc 仍按 rel8 是否放得下选短形。 */
+            const unsigned char w[] = {0x74, 0x01, 0xC3, 0xC3};
+            asm_ok_opt("bits 32\nje done\nret\ndone: ret\n", &o0, w,
+                       sizeof w);
+        }
+        {
+            /* mov r64 在 -O0 只走 movabs。 */
+            const unsigned char w[] = {0x48, 0xB8, 0x01, 0x00, 0x00, 0x00,
+                                       0x00, 0x00, 0x00, 0x00};
+            asm_ok_opt("bits 64\nmov rax, 1\n", &o0, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x49, 0xB8, 0x01, 0x00, 0x00, 0x00,
+                                       0x00, 0x00, 0x00, 0x00};
+            asm_ok_opt("bits 64\nmov r8, 1\n", &o0, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x48, 0xB8, 0xFF, 0xFF, 0xFF, 0xFF,
+                                       0xFF, 0xFF, 0xFF, 0xFF};
+            asm_ok_opt("bits 64\nmov rax, -1\n", &o0, w, sizeof w);
+        }
+        {
+            /* 内存目的行不受档位影响。 */
+            const unsigned char w[] = {0x48, 0xC7, 0x00, 0x01, 0x00,
+                                       0x00, 0x00};
+            asm_ok_opt("bits 64\nmov qword [rax], 1\n", &o0, w, sizeof w);
+        }
+    }
+    {
+        LangAsmOptions o1;
+        memset(&o1, 0, sizeof o1);
+        o1.opt_level = TATUM_OPT_IMM; /* -O1 */
+        o1.format = LANG_FMT_BIN;
+        {
+            const unsigned char w[] = {0x83, 0xC0, 0x01};
+            asm_ok_opt("bits 32\nadd eax, 1\n", &o1, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x6A, 0x01};
+            asm_ok_opt("bits 32\npush 1\n", &o1, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x6B, 0xC0, 0x02};
+            asm_ok_opt("bits 32\nimul eax, eax, 2\n", &o1, w, sizeof w);
+        }
+        {
+            /* -O1 的 jmp/jcc 都恒近（非单调：比 -O0 的短 jcc 更长）。 */
+            const unsigned char w[] = {0xE9, 0x01, 0x00, 0x00,
+                                       0x00, 0xC3, 0xC3};
+            asm_ok_opt("bits 32\njmp done\nret\ndone: ret\n", &o1, w,
+                       sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x0F, 0x84, 0x01, 0x00, 0x00, 0x00,
+                                       0xC3, 0xC3};
+            asm_ok_opt("bits 32\nje done\nret\ndone: ret\n", &o1, w,
+                       sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x48, 0xB8, 0x01, 0x00, 0x00, 0x00,
+                                       0x00, 0x00, 0x00, 0x00};
+            asm_ok_opt("bits 64\nmov rax, 1\n", &o1, w, sizeof w);
+        }
+    }
+    {
+        /* 显式 byte / short / near 优先于档位（NASM 方言）。 */
+        LangAsmOptions o0n;
+        memset(&o0n, 0, sizeof o0n);
+        o0n.opt_level = TATUM_OPT_NONE;
+        o0n.nasm = 1;
+        o0n.format = LANG_FMT_BIN;
+        {
+            const unsigned char w[] = {0x83, 0xC0, 0x01};
+            asm_ok_opt("bits 32\nadd eax, byte 1\n", &o0n, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0xEB, 0x00};
+            asm_ok_opt("bits 32\njmp short l\nl:\n", &o0n, w, sizeof w);
+        }
+        {
+            const unsigned char w[] = {0x0F, 0x84, 0x00, 0x00, 0x00, 0x00};
+            asm_ok_opt("bits 32\njz near l\nl:\n", &o0n, w, sizeof w);
+        }
+    }
+    /* 默认档（opt_level = 0）仍是全择优，与不带 -O 一致。 */
+    {
+        const unsigned char w[] = {0x83, 0xC0, 0x01, 0xEB, 0x00};
+        asm_ok("bits 32\nadd eax, 1\njmp l\nl:\n", w, sizeof w);
+    }
+
     /* `$` 目标：松弛阶段必须按分支自身位置求值 `$` */
     {
         const unsigned char w[] = {0xE9, 0x7C, 0xFF, 0xFF, 0xFF};

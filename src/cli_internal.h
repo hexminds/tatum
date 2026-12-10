@@ -58,6 +58,9 @@ typedef struct {
     int n_suppress_cli;
     WarnCli warn_cli; /* -W/-w 提升层（ADR-0100） */
     int branch_relax;          /* -1 表示命令行未指定 */
+    int opt_level;             /* -O 档位：TATUM_OPT_FULL（0，默认）、
+                                * TATUM_OPT_NONE（-O0）或 TATUM_OPT_IMM
+                                * （-O1），ADR-0213 */
     int number_overflow;       /* -1 表示命令行未指定 */
     int syntax;                /* 语法方言（ADR-0074），默认 tatum */
     int compat;                /* 编码兼容（ADR-0162 D3），默认无 */

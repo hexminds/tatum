@@ -827,13 +827,14 @@ static LstRec *list_new(size_t nstmt) {
 static bool relax_step(const char *file, LangPool *pool, const LangIr *ir,
                        int *branch_near, bool *failed_stmt,
                        LangAsmFormat format, int number_overflow, int max_rep,
-                       int nasm, int asm86, int compat_asm86, int bin_gap_fill,
+                       int nasm, int asm86, int compat_asm86, int opt_level,
+                       int bin_gap_fill,
                        const char *const *include_dirs,
                        int n_include_dirs, bool want_list, bool *changed,
                        Asm *out) {
     asm_init(out, file, pool, branch_near, failed_stmt, format, number_overflow,
-             max_rep, nasm, asm86, compat_asm86, bin_gap_fill, include_dirs,
-             n_include_dirs);
+             max_rep, nasm, asm86, compat_asm86, opt_level, bin_gap_fill,
+             include_dirs, n_include_dirs);
     out->collect_branches = true;
     out->pass = 1;
     if (want_list) {
@@ -939,7 +940,10 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     bool  *failed_stmt = (bool *)xmalloc(nstmt * sizeof *failed_stmt);
     memset(failed_stmt, 0, nstmt * sizeof *failed_stmt);
 
-    bool          relax = !(opt && opt->branch_relax == 1);
+    /* -O1（档 2）与 `--branch-relax none` 一样固定近形：不建松弛表，
+     * `jmp`/`jcc` 都发近分支；显式 `short` 仍短（ADR-0213 D2/D4）。 */
+    bool          relax = !(opt && opt->branch_relax == 1) &&
+                          !(opt && opt->opt_level == TATUM_OPT_IMM);
     LangAsmFormat format = opt ? opt->format : LANG_FMT_BIN;
     int           overflow = opt ? opt->number_overflow : 0;
     /* `times` 的重复上限（ADR-0073 D4）：与 `%rep` 共用 `--max-rep`，
@@ -949,6 +953,8 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     int           nasm_opt = opt ? opt->nasm : 0;
     int           asm86_opt = opt ? opt->asm86 : 0;
     int           compat_opt = opt ? opt->compat_asm86 : 0;
+    /* 编码择优档位（ADR-0213）：0 = 全择优、1 = -O0、2 = -O1。 */
+    int           opt_level_opt = opt ? opt->opt_level : 0;
     /* `--compat asm86` 下段内 `org` 空洞的填充字节：原 ASM86 用 0xFF
      * 补 `ORG` 前跳留下的空隙（1982 BIOS 的 0xE05A 处）。取 `--rom-fill`，
      * 只给 `--rom-size` 时为 0xFF；都没有则为 0（维持默认行为）。 */
@@ -988,8 +994,8 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
             bool     changed = false;
             if (!relax_step(file, pool, ir, branch_near, failed_stmt, format,
                             overflow, max_rep_opt, nasm_opt, asm86_opt,
-                            compat_opt, gap_fill, incdirs, n_incdirs, want_list,
-                            &changed, &cur)) {
+                            compat_opt, opt_level_opt, gap_fill, incdirs,
+                            n_incdirs, want_list, &changed, &cur)) {
                 asm_dispose(&cur);
                 free(cur.list);
                 ok = false;
@@ -1017,7 +1023,8 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     if (ok && !have_layout) {
         asm_init(&a, file, pool, (relax || compat_opt) ? branch_near : NULL,
                  failed_stmt, format, overflow, max_rep_opt, nasm_opt,
-                 asm86_opt, compat_opt, gap_fill, incdirs, n_incdirs);
+                 asm86_opt, compat_opt, opt_level_opt, gap_fill, incdirs,
+                 n_incdirs);
         if (want_list) {
             a.want_list = true;
             a.list = list_new(nstmt);

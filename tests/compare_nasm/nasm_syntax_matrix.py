@@ -2565,6 +2565,35 @@ CASES = [
     ('bracket-map-all', '[map all]\ndb 1\n'),
 ]
 
+# TC-301 / ADR-0213：-O0/-O1 三档对拍。nasm 与 tatum 加同一个档位，判 same。
+# 第三元素是额外命令行参数（见 main 的 -O 处理）。
+for _opt_mn, _opt_src in (
+    ('add-eax-imm', 'bits 32\nadd eax, 1\n'),
+    ('or-eax-imm', 'bits 32\nor eax, 0x7f\n'),
+    ('and-eax-neg', 'bits 32\nand eax, -1\n'),
+    ('add-eax-127', 'bits 32\nadd eax, 127\n'),
+    ('add-eax-128', 'bits 32\nadd eax, 128\n'),
+    ('push-imm', 'bits 32\npush 1\n'),
+    ('imul-imm', 'bits 32\nimul eax, eax, 2\n'),
+    ('add-byte', 'bits 32\nadd eax, byte 1\n'),
+    ('add-dword', 'bits 32\nadd eax, dword 1\n'),
+    ('mov-rax-imm', 'bits 64\nmov rax, 1\n'),
+    ('mov-r8-imm', 'bits 64\nmov r8, 1\n'),
+    ('mov-rax-neg', 'bits 64\nmov rax, -1\n'),
+    ('mov-mem-imm', 'bits 64\nmov qword [rax], 1\n'),
+    ('jmp-fwd', 'bits 32\njmp l\nl:\n'),
+    ('jz-fwd', 'bits 32\njz l\nl:\n'),
+    ('jz-back', 'bits 32\nl:\njz l\n'),
+    ('jz-127', 'bits 32\njz l\ntimes 127 db 0\nl:\n'),
+    ('jz-128', 'bits 32\njz l\ntimes 128 db 0\nl:\n'),
+    ('jmp-short', 'bits 32\njmp short l\nl:\n'),
+    ('jz-near', 'bits 32\njz near l\nl:\n'),
+    ('bits16-jmp', 'bits 16\njmp l\nl:\n'),
+    ('bits16-jz', 'bits 16\njz l\nl:\n'),
+):
+    CASES.append(('opt-o0-' + _opt_mn, _opt_src, ['-O0']))
+    CASES.append(('opt-o1-' + _opt_mn, _opt_src, ['-O1']))
+
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
 EXPECT = {
     # TC-276 / ADR-0201：`jmpabs` 只存在于 64 位；16 位广播的非零位移
@@ -2862,7 +2891,9 @@ def main():
 
     rows = []
     bad = 0
-    for name, src in CASES:
+    for entry in CASES:
+        name, src = entry[0], entry[1]
+        extra = entry[2] if len(entry) > 2 else []
         if a.filter and a.filter not in name:
             continue
         d = os.path.join(work, name)
@@ -2873,9 +2904,10 @@ def main():
         # incbin 用例要读同目录的 payload.bin（nasm 的搜索路径是当前目录）
         with open(os.path.join(d, 'payload.bin'), 'wb') as f:
             f.write(bytes(range(4)))
-        rc_n, out_n = run([nasm, '-f', 'bin', '-o', 'n.bin', 'case.asm'], d)
+        rc_n, out_n = run([nasm, '-f', 'bin', *extra,
+                           '-o', 'n.bin', 'case.asm'], d)
         rc_t, out_t = run([a.tatum, '--no-config', '--frontend=asm',
-                           '--syntax', a.syntax,
+                           '--syntax', a.syntax, *extra,
                            '-f', 'bin', '-o', 't.bin', 'case.asm'], d)
         same = False
         if rc_n == 0 and rc_t == 0:

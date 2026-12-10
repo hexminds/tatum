@@ -916,6 +916,12 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
     bool short_only = f->br == 4 || (!is_call && ol->ops[0].br_dist == 1);
     /* `near` 是编码强制：锁定近分支形式，既不松弛也不记录。 */
     bool near_only = !is_call && (ol->ops[0].br_dist == 2);
+    /* -O0（ADR-0213 D4）：普通无条件 `jmp` 恒近形，且不进入松弛表——
+     * `jcc` 仍由 relax_check_branches() 按 rel8 是否放得下选短/近。显式
+     * `short`/`near` 由上面的 short_only/near_only 先行命中；ASM86 的相位
+     * 槽布局优先（compat_asm86 下不走本规则）。 */
+    bool jmp_force_near =
+        a->opt_level == TATUM_OPT_NONE && f->br == 1 && !a->compat_asm86;
     /* ia：指令级地址尺寸（ADR-0024 D5）。`E3` 数哪个计数寄存器由地址
      * 尺寸决定，与模式默认值不一致时要发 0x67（`bits 32` 的 `jcxz` =
      * `67 E3`）。这类形式没有内存操作数，语句级的 emit_addr_prefix
@@ -968,6 +974,8 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
         mode = 0; /* 不参与松弛，布局恒为 2 字节 */
     } else if (near_only) {
         mode = 1; /* `near` 强制近分支，跳过松弛表 */
+    } else if (jmp_force_near) {
+        mode = 1; /* -O0：jmp 恒近，不接受松弛缩短 */
     } else if (!is_call && a->branch_near) {
         mode = a->branch_near[a->cur_index];
         if (mode == 2 && (a->bits != 16 || f->br != 2)) {
@@ -1128,7 +1136,7 @@ static bool emit_branch_form(Asm *a, SBuf *b, const InsnForm *f,
     put_le(b, (uint64_t)disp, rel);
 
     if (a->pass == 1 && a->collect_branches && !is_call && !short_only &&
-        !near_only) {
+        !near_only && !jmp_force_near) {
         if (a->n_branches == a->cap_branches) {
             size_t ncap = a->cap_branches ? a->cap_branches * 2 : 8;
             a->branches = (BranchRec *)xrealloc(
@@ -2077,6 +2085,11 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
     if (iop->kind != OP_IMM) {
         return IMM_SEL_OK; /* 类型匹配已保证不会发生 */
     }
+    /* 档 0/1（-O0/-O1）只走 `movabs`（ADR-0213 D3）：标了 O2 的窄立即数
+     * 形式只属于全择优档，否则 `mov rax, 1` 会发出 5 字节的 B8。 */
+    if (f->opt2 && a->opt_level != TATUM_OPT_FULL) {
+        return IMM_SEL_BLOCKED;
+    }
     int w = imm == 8 ? gw : imm_code_width(imm);
     if (f->kind == 6 && imm == IMM_IZ) {
         /* APX 的 iz 随操作数宽度（ADR-0176 D5）：16 位操作数上是 2 字节，
@@ -2111,6 +2124,11 @@ static int insn_imm_selectable(Asm *a, const InsnForm *f,
         return v == 1 ? IMM_SEL_OK : IMM_SEL_BLOCKED;
     }
     if (imm == IMM_IBS) {
+        /* -O0（档 1）不缩符号扩展 imm8（ADR-0213 D2/D3）；显式 `byte`
+         * （decl_w == 1）与 `strict` 的既有分支已先行放行。 */
+        if (a->opt_level == TATUM_OPT_NONE && iop->decl_w != 1) {
+            return IMM_SEL_BLOCKED;
+        }
         /* ASM86 兼容偏好（ADR-0162 D3）：逻辑组（OR/AND/XOR）一律用全宽
          * `81 /x`，从不使用符号扩展的 `83 /x`（`AND DX,0EH`、`AND DI,30H`
          * 在原 5150 ROM 里都是 `81`）；算术/比较组（ADD/ADC/SBB/SUB/CMP）

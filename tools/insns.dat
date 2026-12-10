@@ -2024,8 +2024,11 @@ mov         gpr32,imm         GPR.R2OK.NONE:B8/o+id    -
 # 立即数码 idz 同时固定三件事：字段 4 字节、不做符号扩展、**不发 REX.W**
 # （REX.B 仍按寄存器号发，`mov r8, 1` = `41 B8 01 00 00 00`）。
 # 必须排在 C7/iz 之前：负数（`mov rax, -1`）由 idz 让位给符号扩展形式。
-mov         gpr64,imm         GPR.R2OK.NONE:B8/o+idz   -
-mov         gpr64,imm         GPR.R2OK.NONE:C7/0+iz    -
+# O2（ADR-0213）：该窄形式只在全择优档（-O2+）参与选择；-O0/-O1 只走
+# 下面的 movabs（B8/o+io）。内存目的行（2036 行附近）不标，否则两档下
+# 会无形式可用。
+mov         gpr64,imm         GPR.R2OK.O2.NONE:B8/o+idz   -
+mov         gpr64,imm         GPR.R2OK.O2.NONE:C7/0+iz    -
 # imm64（ADR-0031 D1）：`mov rax, 0x100000000` 这类放不进 32 位立即数的
 # 常量，以及反汇编文本/编译器产物里的同名写法。必须排在 C7/iz **之后**：
 # 同签名窄立即数在前是生成器的排序契约，能装进 32 位符号扩展的常量仍走

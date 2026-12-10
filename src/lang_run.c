@@ -239,6 +239,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         aopt.branch_relax = (opt && opt->branch_relax == TATUM_BRANCH_RELAX_NONE)
                                 ? 1
                                 : 0;
+        aopt.opt_level = opt ? opt->opt_level : 0;
         aopt.number_overflow =
             (opt && opt->number_overflow == TATUM_NUMBER_OVERFLOW_WARN) ? 1 : 0;
         /* `times` 的重复上限与 `%rep`/`#repeat` 同口径（ADR-0073 D4）；

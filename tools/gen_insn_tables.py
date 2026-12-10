@@ -614,8 +614,10 @@ ENC_REX2_IMM_RE = re.compile(r"^REX2\.([0-9A-Fa-f]{2})\+io$")
 # 它们在 64 位模式没有对应编码，ADR-0020 D3）。
 # R2OK 表示该传统 GPR 形式支持 APX REX2 前缀替换（ADR-0177 D2）；
 # 只有标了它的行能被 `{rex2}` 或 EGPR 操作数命中。
+# O2 表示该形式只在全择优档（-O2+）参与选择（ADR-0213）：-O0/-O1 下
+# insn_imm_selectable 直接挡掉，使 `mov r64, imm` 回落到 movabs。
 ENC_GPR_RE = re.compile(
-    r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B32\.|B64\.|N64\.|R2OK\.)*)"
+    r"^GPR\.((?:D64\.|D16\.|N66\.|B16\.|B32\.|B64\.|N64\.|R2OK\.|O2\.)*)"
     r"(NONE|0F38|0F3A|0F):([0-9A-Fa-f]{2})"
     r"(/r|/[0-7]|/n|/o|/s|/f)(\+(ib|ibu|ibs|iw|id|idz|is|iz|io|n1))?$"
 )
@@ -874,7 +876,7 @@ class Form:
                  ibw: int = 1, r0: int = 0, evexb: int = 0,
                  nfok: int = 0, sel: int = 0, noopt: int = 0,
                  r2ok: int = 0, scc: int = 0, imm_lead: int = 0,
-                 no_disasm: int = 0) -> None:
+                 no_disasm: int = 0, opt2: int = 0) -> None:
         self.mn = mn
         self.ops = ops
         self.role = role
@@ -912,6 +914,7 @@ class Form:
         self.noopt = noopt
         self.scc = scc
         self.r2ok = r2ok
+        self.opt2 = opt2
         self.op16 = op16
         self.op32 = op32
         self.only64 = only64
@@ -1160,6 +1163,7 @@ def parse() -> list[Form]:
         noopt = 0
         scc = 0
         r2ok = 0
+        opt2 = 0
         imm = 0
         suffix = 0
         is4 = 0
@@ -1510,7 +1514,7 @@ def parse() -> list[Form]:
                                     for flag in gflags:
                                         if flag not in ("D64", "D16", "N66", "B16",
                                                         "B32", "B64", "N64",
-                                                        "R2OK"):
+                                                        "R2OK", "O2"):
                                             fail(lineno,
                                                  "unknown GPR flag '%s' in '%s'"
                                                  % (flag, enc))
@@ -1527,6 +1531,8 @@ def parse() -> list[Form]:
                                     # R2OK（ADR-0177 D2）：该传统 GPR 形式
                                     # 支持 APX REX2 前缀（`{rex2}`/EGPR）。
                                     r2ok = 1 if "R2OK" in gflags else 0
+                                    # O2（ADR-0213）：只在全择优档参与选择。
+                                    opt2 = 1 if "O2" in gflags else 0
                                     map_ = MAP[m.group(2)]
                                     if map_ not in (0, 1):
                                         fail(lineno,
@@ -1869,7 +1875,7 @@ def parse() -> list[Form]:
                                      map_ == MAP["M4"]) else 0,
                           nfok=nfok, sel=sel, noopt=noopt, r2ok=r2ok,
                           scc=scc, imm_lead=imm_lead,
-                          no_disasm=no_disasm))
+                          no_disasm=no_disasm, opt2=opt2))
 
     # 同一助记符的形式必须连续，否则按区间索引会漏掉后面的形式。
     seen: set[str] = set()
@@ -2049,6 +2055,9 @@ typedef struct {
                               * 形式（操作数也兼容）。反汇编对这类长立即数
                               * 必须输出 `strict <w>`，否则重编会择优变短
                               * （TC-070 / ADR-0054 D8） */
+    unsigned char opt2;   /* kind=4：该形式只在全择优档（-O2+）参与选择；
+                           * -O0/-O1 下被 insn_imm_selectable 挡掉
+                           * （ADR-0213 D3） */
     unsigned short acc;   /* 每个操作数的访问类（ADR-0065）：3 位一档，
                            * 第 i 个操作数取 (acc >> (3*i)) & 7，
                            * 0=不适用 1=R 2=W 3=RW 4=A；
@@ -2128,6 +2137,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
         r2ok_init = ".r2ok = 1, " if f.r2ok else ""
         imm_lead_init = ".imm_lead = 1, " if f.imm_lead else ""
         no_disasm_init = ".no_disasm = 1, " if f.no_disasm else ""
+        opt2_init = ".opt2 = 1, " if f.opt2 else ""
         # C99 designated initializers：字段按名字绑定，新增/删除字段不会
         # 造成静默错位（2026-11-10 的 Form 构造错位事故即由位置绑定引起）。
         lines.append("    { .nops = %d, .ops = {%s}, .pp = %d, .map = %d, "
@@ -2165,7 +2175,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                         imm_short_flag(f, forms, mn_groups[f.mn]),
                         accs[fidx], imm_lead_init + no_disasm_init +
                         evexb_init + nfok_init + sel_init + noopt_init +
-                        scc_init + r2ok_init, feat_expr(f.feat),
+                        scc_init + r2ok_init + opt2_init, feat_expr(f.feat),
                         f.mn))
     lines.append("};\n\n")
 

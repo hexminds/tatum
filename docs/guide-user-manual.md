@@ -1,10 +1,10 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.30
+version: 0.31
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-10
 source_of_truth: false
 ---
 
@@ -140,7 +140,7 @@ tatum [options] <input>
 | `-o, --output <file>` | 输出文件；`-` 为标准输出 | 标准输出 |
 | `-f, --format <bin\|elf64\|win64\|macho64\|elf32\|win32\|macho32>` | lang 前端的输出格式 | `bin` |
 | `-g, --debug-info` | 对象格式写调试信息：ELF 用 DWARF 3、Mach-O 用 DWARF 2、win 用 CodeView 8（ADR-0099/0101）；`bin` 报 `CL006` | 关 |
-| `-O<n>` | 优化级别兼容开关：只有一档（等价 NASM `-O2` 及以上），`-O0`/`-O1` 报 `CL022`；只有短选项写法，不改变产物 | 内置择优档 |
+| `-O<n>` | 编码择优档位（ADR-0213）：`-O0`/`-O1`/`-O2`+ 三档，后两档以上与不带 `-O` 相同；非法取值报 `CL022`；只有短选项写法 | 全择优（`-O2`+ 档） |
 | `-l, --list <file>` | 写清单（listing）；`-` 为标准输出 | 不写 |
 | `--emit-asm` | 只转储规范化语句 IR 文本，不产二进制 | 关 |
 | `--dump-tokens` | 只转储词法记号流 | 关 |
@@ -1644,7 +1644,7 @@ warn.s:1:1: error[PP072]: hello
 | `elf32 has no 64-bit relocation` | 32 位格式下 `dq sym`（win32/macho32 同句式） |
 | `COFF (win32) has no 16-bit relocation` | win32 下 `db`/`dw` 引用符号 |
 | `--debug-info requires an object format (not bin)` | `-g` 配 `-f bin` 或非汇编前端（`CL006`） |
-| `optimization level 0 is not supported` | `-O0`/`-O1` 等非本实现档位（`CL022`） |
+| `invalid optimization level '...'` | `-O` 取值非法：非数字、负数、空值或 `-Oz`（`CL022`） |
 | `warning '...' is enabled by default; use -Wno-... to disable it` | `-W/-w` 纯 enable（`CL023`）；非法规格或只指向 error/note 的规格同码 |
 
 ## 9.2 已知限制

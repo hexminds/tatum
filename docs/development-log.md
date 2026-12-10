@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.389
+version: 0.390
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7392,4 +7392,31 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   SEC 0.14→0.15（T-11）、status 2.202→2.203、本文件 0.388→0.389；
   诊断码数量不变（521/924）；test-cases 生成器重写。
 - **验证**：Debug/Release 全量构建零告警；CTest 各 287/287；文档门禁全过。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T18:00:00+08:00 TC-301 `-O0`/`-O1` 三档编码
+
+- **决策**：ADR-0213（Accepted，用户批准「好的，执行吧」）；取代
+  ADR-0091 的 D2/D5/D6，并勘误其 §2.2「`mov rax, 1` 的 `-O1`」一列。
+- **实现**：`TatumOptions`/`CliArgs`/`LangAsmOptions`/`Asm` 增加
+  `opt_level`（0 全择优、1 `-O0`、2 `-O1`）；`insns.dat` 两行
+  `mov gpr64,imm` 加 `O2` 旗标（生成器解析为 `InsnForm.opt2`），
+  `insn_imm_selectable()` 在档 <2 挡 `opt2`、档 1 挡 `IMM_IBS`（显式
+  `byte`/`strict` 先行放行）；`lang_asm_assemble()` 在 `-O1` 关闭松弛，
+  `emit_branch_form()` 在 `-O0` 把普通 `jmp` 固定近形且不登记松弛表；
+  `CL022` 只保留非法取值。
+- **边界**：`-O` 与 `--syntax`/`--compat` 正交；`--branch-relax none`
+  对三档都强制全近；显式 `short`/`near`/`byte` 优先于档位；默认档与
+  `-O2`+ 字节零变化；`-Oz`/`-OX`/`-O-1`/空值仍拒收。
+- **测试**：`test_lang_asm` 14523→**14561** checks；矩阵 2200→**2244**
+  （44 条 `-O0`/`-O1` 两侧同档；NASM 通过 2133、逐字节相同 2085、
+  不符 0）；`unit_python` 的 `TestOptimizeFlag` 6 组用例全绿；红阶段
+  曾见 20 个 subTest 失败（`-O0`/`-O1` 仍报 `CL022`）。
+- **同步**：ADR-0213（新）、ADR-0091 0.3→0.4（勘误/取代）、ADR-0074
+  0.26→0.27、ADR README 1.140→1.141、syntax 1.86→1.87、guide
+  0.30→0.31、design-insn-tables 0.127→0.128、roadmap 0.163→0.164、
+  status 2.203→2.204、本文件 0.389→0.390；`src/diag_codes.def` 的
+  CL022 文案更新并重新生成 diagnostics（调用点 924→923）。
+- **验证**：Debug/Release 全量构建零告警；CTest 各 287/287；
+  `check_insn_tables.py` 通过；文档门禁全过。
 - **提交**：本轮改动尚未提交（未获授权）。

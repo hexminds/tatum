@@ -1,7 +1,7 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.26
+version: 0.27
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -150,7 +150,7 @@ Tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | `wrt ..gotpc` | ELF32 `R_386_GOTPC` / ELF64 `R_X86_64_GOTPC32`，PC 相对用 `R_X86_64_GOTPCREL` | 已按 ADR-0090 在 `--syntax=nasm` + `elf32`/`elf64` 下支持；默认方言仍 `PA006` | TC-126 完成，单测与 ELF32 结构对拍钉住字段/加数 |
 | `wrt ..gotoff`/`..got`/`..plt`/`..sym` | 其他 PIC 修饰 | 已按 ADR-0092 在 `--syntax=nasm` + `elf32`/`elf64` 下支持：类型/符号/字段口径与 NASM 对齐，不合法组合报 `AS256` | TC-128 完成；ELF32 `..plt` 局部与 `sym+4`、ELF32 `dq` 配本族修饰登记为 gap |
 | `wrt ..gotpc` 的窄字段 | NASM 也接受 `db`/`dw`/`mov r64`，把 32 位重定位写进 1/2/8 字节字段 | `AS256`（只接受 32 位字段） | 有意偏离：NASM 侧产出坏对象（ADR-0090 D6） |
-| `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 已按 ADR-0091 接受 `-O<level>`：`level >= 2`（含 `-Ox`、`-O3`…`-O10`）与不带 `-O` 的产物逐字节相同（Tatum 只有一档择优 ≡ NASM `-O2`+）；`-O0`/`-O1` 报 `CL022` | TC-127 完成；`-O0`/`-O1` 拒收登记为 gap（NASM 在此档产出不同字节） |
+| `-O` 择优级别 | `-O0`…`-Ox` 影响编码择优 | 已按 ADR-0091/ADR-0213 接受 `-O<level>` 并按三档编码：`-O2`+（含 `-Ox`、`-O3`…`-O10`）与不带 `-O` 的产物逐字节相同；`-O0` 不缩符号扩展 imm8、`mov r64` 只走 movabs、`jmp` 恒近而 `jcc` 可短；`-O1` 缩 imm8、`jmp`/`jcc` 都恒近 | TC-127 / TC-301 完成，矩阵 `opt-o0-*`/`opt-o1-*` 两侧同档逐字节相同 |
 | `%pragma` | 预处理层伪指令；`macho` 命名空间的 `subsections_via_symbols` 会改产物 | 已按 ADR-0078 D5 接受 `ignore`/`preproc`/`limit`（其余命名空间静默）；`macho` 的 `subsections_via_symbols` 按 ADR-0094 落头 flags `0x2000` 并**关闭跳转短形择优**（所有 `jmp`/`jcc` 走近形），与 `--syntax` 正交 | TC-130 完成；`no_dead_strip`（3.02 恒报错）与空 `%pragma macho`（3.02 崩溃）登记为 gap，见 ADR-0094 D5 |
 | `bswap ax` | 接受，编成 `86 C4`（`xchg al, ah` 的等价编码；SDM 的 16 位 BSWAP 结果未定义） | `AS105`（只收 `gpr32`/`gpr64`） | 有意偏离：不做 16 位等价编码择优（TC-252） |
 | `cvtsi2sd`/`cvtsi2ss`/`fiadd`/`ficom`/`vcvtsi2sd`/`vcvtsi2ss` 的裸内存 | 按操作数缺省宽度接受（`cvtsi2sd xmm0, [eax]`=`67 F2 0F 2A 00`） | `AS119`（要求显式 `dword`/`qword`/`word`） | 有意偏离：与「裸内存必须显式宽度」同口径（TC-252） |
@@ -167,7 +167,7 @@ Tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 `[error]` 是 NASM 的用户错误触发伪指令，本身就会让汇编失败（NASM 3.02
 实测 `rc=1`），因此不列入本表；它不属于「NASM 接受而 tatum 拒绝」的缺口。
 
-已从本表移出（本版完成）：`struc`/`endstruc`/`istruc`/`at`/`iend`（TC-109，D8，实现口径与偏离见 §4.4）、`default rel|abs`（TC-119，ADR-0083）、`[es:di]` 括号内段超越（TC-120，ADR-0084；64 位 `es:` 等前缀的拒绝仍在上表单列）、`incbin`（TC-121，ADR-0085；支持 1–3 参数，`-M` 依赖不含被嵌文件）、`-f bin` 无类型 `global`/`extern`（TC-122，ADR-0086；带类型在声明处即报 `AS253`）、`db`/`dw` 浮点（TC-123/TC-124，ADR-0087/0088；舍入为 round-half-even，上界中点 clamp 到 maxfinite，中点值与 NASM 逐字节相同）、`wrt ..gotpc`（TC-126，ADR-0090；非 PC 相对字段与 PC 相对 `GOTPCREL` 分别落地，窄字段偏离与同族修饰仍在表内单列）、`wrt ..gotoff`/`..got`/`..plt`/`..sym`（TC-128，ADR-0092；类型/符号/加数按 NASM 实测对齐，`..plt` 统一要求 PC 相对 32 位与 extern/`global`，ELF32 的局部/常量偏移形式登记 gap）、`-O` 择优级别（TC-127，ADR-0091；≥2 接受且不改变产物，`-O0`/`-O1` 按上表单列拒收）、`%pragma` 的格式设施（TC-130，ADR-0094；macho 的 `subsections_via_symbols` 落 `MH_SUBSECTIONS_VIA_SYMBOLS` 并关闭跳转短形择优，其余命名空间维持 ADR-0078 D5 的口径）、`vcmpeq_oq*` 的 k 目标形式（TC-254，ADR-0191；`eq_oq` 只接受掩码目的，VEX 形式继续 `AS121`）、`[list]`（TC-298，ADR-0210；只控制清单可见性，目标字节不变）、`[warning]` 与 `[map]`（TC-299/300，ADR-0211/0212；前者只调越界策略，后者只增映射产物）。
+已从本表移出（本版完成）：`struc`/`endstruc`/`istruc`/`at`/`iend`（TC-109，D8，实现口径与偏离见 §4.4）、`default rel|abs`（TC-119，ADR-0083）、`[es:di]` 括号内段超越（TC-120，ADR-0084；64 位 `es:` 等前缀的拒绝仍在上表单列）、`incbin`（TC-121，ADR-0085；支持 1–3 参数，`-M` 依赖不含被嵌文件）、`-f bin` 无类型 `global`/`extern`（TC-122，ADR-0086；带类型在声明处即报 `AS253`）、`db`/`dw` 浮点（TC-123/TC-124，ADR-0087/0088；舍入为 round-half-even，上界中点 clamp 到 maxfinite，中点值与 NASM 逐字节相同）、`wrt ..gotpc`（TC-126，ADR-0090；非 PC 相对字段与 PC 相对 `GOTPCREL` 分别落地，窄字段偏离与同族修饰仍在表内单列）、`wrt ..gotoff`/`..got`/`..plt`/`..sym`（TC-128，ADR-0092；类型/符号/加数按 NASM 实测对齐，`..plt` 统一要求 PC 相对 32 位与 extern/`global`，ELF32 的局部/常量偏移形式登记 gap）、`-O` 择优级别（TC-127，ADR-0091；≥2 接受且不改变产物；`-O0`/`-O1` 已由 TC-301 / ADR-0213 补齐三档编码）、`%pragma` 的格式设施（TC-130，ADR-0094；macho 的 `subsections_via_symbols` 落 `MH_SUBSECTIONS_VIA_SYMBOLS` 并关闭跳转短形择优，其余命名空间维持 ADR-0078 D5 的口径）、`vcmpeq_oq*` 的 k 目标形式（TC-254，ADR-0191；`eq_oq` 只接受掩码目的，VEX 形式继续 `AS121`）、`[list]`（TC-298，ADR-0210；只控制清单可见性，目标字节不变）、`[warning]` 与 `[map]`（TC-299/300，ADR-0211/0212；前者只调越界策略，后者只增映射产物）。
 
 ### 4.3 内存表达式的 NASM 口径（TC-109 顺带校准）
 
