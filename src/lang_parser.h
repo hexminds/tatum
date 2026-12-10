@@ -34,6 +34,11 @@ bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
 bool lang_parse_expr_tokens_asm86(const char *file, const LangTok *v, size_t n,
                                   LangExpr **out);
 
+/* MASM 方言的表达式切片解析（ADR-0217 D3）：在 ASM86 的基础上再把
+ * `SEG/TYPE/LENGTH/SIZE` 解析为一元运算。 */
+bool lang_parse_expr_tokens_masm(const char *file, const LangTok *v, size_t n,
+                                 LangExpr **out);
+
 /* 解析切片开头的**一个前缀表达式**，不要求吃完整个切片：成功时 *out 是
  * 表达式、*used 是消耗的记号数，剩余记号留给调用方。供 `times <count>
  * <statement>` 在一条语句内部找分界用（ADR-0073 D1）。空切片报错。 */

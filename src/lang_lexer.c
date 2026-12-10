@@ -14,6 +14,7 @@ typedef struct {
     int         depth;      /* () 与 [] 的嵌套深度 */
     bool        nasm;       /* 按 NASM 方言扫描（ADR-0074 D2） */
     bool        asm86;      /* 按 ASM86 方言扫描（ADR-0162） */
+    bool        masm;       /* 按 MASM 方言扫描（ADR-0217） */
     bool        quiet;      /* 静默试扫：不报 LX…（ADR-0097 D1） */
     const char *file;
     LangPool   *pool; /* 记号文本驻留于此（ADR-0037） */
@@ -62,6 +63,7 @@ void lang_lex_options_init(LangLexOptions *opt) {
     opt->meta_prefix = '#';
     opt->nasm = false;
     opt->asm86 = false;
+    opt->masm = false;
     opt->quiet = false;
 }
 
@@ -267,7 +269,8 @@ static bool scan_ident(Lexer *lx, LangTokVec *out) {
     int col = (int)(lx->p - lx->line_start) + 1;
     /* `..@N.name` 是预处理器产出的全局局部标号，tatum 方言也要整体吞掉；
      * 否则这里以零长度返回、外层指针不动，会原地死循环。 */
-    bool nasm_chars = lx->nasm || (s[0] == '.' && s[1] == '.');
+    bool nasm_chars = lx->nasm || lx->masm ||
+                      (s[0] == '.' && s[1] == '.');
 
     while (nasm_chars ? is_nasm_id_char((unsigned char)*lx->p)
                       : is_id_char((unsigned char)*lx->p)) {
@@ -614,6 +617,70 @@ static bool scan_block_comment(Lexer *lx) {
     return true;
 }
 
+/* 大小写不敏感地比较一个小写单词（MASM `COMMENT`）。 */
+static bool masm_word_ci(const char *p, const char *w) {
+    for (; *w; p++, w++) {
+        unsigned char c = (unsigned char)*p;
+        if (c >= 'A' && c <= 'Z') {
+            c = (unsigned char)(c - 'A' + 'a');
+        }
+        if (c != (unsigned char)*w) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* MASM `COMMENT <分隔符>`：从本行起吞到再次以该字符开头的行。
+ * 只在逻辑行首（允许前导空白）识别，避免把标识符 COMMENT 当伪指令。 */
+static bool scan_masm_comment(Lexer *lx) {
+    for (const char *q = lx->line_start; q < lx->p; q++) {
+        if (*q != ' ' && *q != '\t') {
+            return false;
+        }
+    }
+    if (!masm_word_ci(lx->p, "comment")) {
+        return false;
+    }
+    const int eline = lx->line;
+    const int ecol = (int)(lx->p - lx->line_start) + 1;
+    const char *p = lx->p + 7;
+    if (*p && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') {
+        return false;
+    }
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (!*p || *p == '\n' || *p == '\r') {
+        return false; /* 没有分隔符：留给普通标识符路径报错 */
+    }
+    const char delim = *p++;
+    for (;;) {
+        while (*p && *p != delim) {
+            if (*p == '\n' || *p == '\r') {
+                p = advance_newline(lx, p);
+            } else {
+                p++;
+            }
+        }
+        if (*p == delim) {
+            p++;
+            while (*p && *p != '\n' && *p != '\r') {
+                p++; /* 结束分隔符后的剩余内容忽略 */
+            }
+            break;
+        }
+        lx->p = p;
+        if (!lx->quiet) {
+            diag_error_c_at("LX002", lx->file, eline, ecol,
+                            "unterminated block comment");
+        }
+        return true;
+    }
+    lx->p = p;
+    return true;
+}
+
 static bool scan_source(const LangLexOptions *opt, LangPool *pool,
                         LangTokVec *out, const char *file, const char *text) {
     Lexer lx;
@@ -623,6 +690,7 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
     lx.depth = 0;
     lx.nasm = opt->nasm;
     lx.asm86 = opt->asm86;
+    lx.masm = opt->masm;
     lx.quiet = opt->quiet;
     lx.file = file;
     lx.pool = pool;
@@ -676,6 +744,23 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
 
         /* MASM 的 `$TITLE(text)`：整行标题伪指令，不产生记号与字节。 */
         if (lx.asm86 && c == '$' && scan_asm86_title(&lx)) {
+            continue;
+        }
+
+        /* MASM 的 `COMMENT <分隔符>` 块注释（ADR-0217 D3）：只在行首
+         * （允许前导空白）识别，吞到再次以该字符开头的行。 */
+        if (lx.masm && scan_masm_comment(&lx)) {
+            continue;
+        }
+
+        /* MASM 处理器伪指令 `.386` 等：让 `.` 后接字母/数字整体成为标识符，
+         * 由汇编层决定是切位宽还是报 AS282。 */
+        if (lx.masm && c == '.' &&
+            (is_id_start((unsigned char)lx.p[1]) ||
+             is_digit((unsigned char)lx.p[1]))) {
+            if (!scan_ident(&lx, out)) {
+                return false;
+            }
             continue;
         }
 

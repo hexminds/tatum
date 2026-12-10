@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.89
+version: 1.90
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -695,7 +695,7 @@ dq 0x1234
   - `-f win32`/`-f win64`：**CodeView 8**（TC-139 / TC-141），`.debug$S`（sig=4，子节 f3 STRTAB / f4 FILECHKSMS / f2 LINES / f1 SYMBOLS，每个子节后补 0–3 字节对齐到 4 字节边界）与 `.debug$T`（sig=4，`LF_ARGLIST` + `LF_PROCEDURE`，后者 12 字节数据、arglist 索引 `0x1000`），节 flags `0x42100040`；f2 用 C13 line block（`NameIndex` + `BlockSize`
     + 首项绝对地址、其余项段内增量），地址字段用 `SECREL`、段号字段用 `SECTION`；COFF 符号表首条在 `-g` 时为 `.file`（class 103）+ aux，无 `-g` 也**不再有全零首符号**（ADR-0102）。CU/compiland 记录源文件与代码地址范围，行表把每条产生字节的语句映射到源行（坐标来自 `LangAsmSpans` + `LangSrcMap`，无 `%line` 时直接用输入行）；验证是语义对拍而非逐字节（producer/绝对路径不同）。真实消费者已验证（ADR-0102 §6）：`llvm-symbolizer` 对 ELF32/ELF64 与 win32/win64 链接产物都能给出源码行，win 的链接由 MSVC `link.exe /DEBUG` rc=0 完成。无 `-g` 时对象字节零变化（win 只有「去全零首符号」这一处必要变化）；配置文件键同名为 `debug-info`（布尔，命令行覆盖配置）。与 `-f bin` 及 `-E`/`--emit-asm`/`--dump-tokens` 组合报 `tatum: error[CL006]: ...`。局部变量/类型 DIE、`.debug_frame` 不在范围内。
 - `-Werror` / `-w+error`：把所有 `warning` 提升为 `error`（退出码 1、不产出），`-Wno-error` / `-w-error` 取消提升（ADR-0100 / TC-137）。`-Werror=<码或前缀>` / `-w+error=<码或前缀>` 只提升指定规格，`-Wno-error=<码或前缀>` / `-w-error=<码或前缀>` 取消；精确码覆盖两位前缀，同级后写覆盖前写。`-Wno-<码或前缀>` / `-w-<码或前缀>` 是 `--suppress` 的别名，仍走三来源并集。只支持短选项拼写（无长别名）。Tatum 没有默认关闭的 warning，纯 enable（`-WPP072`、`-w+PP072`）报 `tatum: error[CL023]: ...` 并以退出码 2 结束；未登记规格、只指向 error/note 的规格同样报 `CL023`。与 NASM 的语义类（`user`、`pp-*` …）不同，规格只用 11 个两位前缀或五位码；提升层只有 CLI 与公共 `TatumOptions` 字段，没有配置键，也不作用于 `--disasm`（组合报 `CL006`）。
-- `--syntax <tatum|nasm>`：汇编语言**方言**，默认 `tatum`（ADR-0074）。与 `--frontend` 正交：`--syntax=nasm -E` 仍是取展开文本，`--syntax=nasm` 才是「宏替换 + NASM 语法汇编」。非法值报 `tatum: invalid syntax '<值>' (expected 'tatum' or 'nasm')`。取值差异见 §9.5.3。
+- `--syntax <tatum|nasm|asm86|masm>`：汇编语言**方言**，默认 `tatum`（ADR-0074、ADR-0162、ADR-0217）。与 `--frontend` 正交：`--syntax=nasm -E` 仍是取展开文本，`--syntax=nasm` 才是「宏替换 + NASM 语法汇编」。非法值报 `tatum: error[CL001]: invalid syntax '<值>' (expected 'tatum', 'nasm', 'asm86' or 'masm')`。取值差异见 §9.5.3、§9.5.4。
 - `--emit-asm` 仍是诊断转储：输出规范化语句 IR 文本，不生成二进制。
 - `-l, --list <file>`：把清单（listing）写入 `<file>`，`-` 表示标准输出。内容按前端分两类：会汇编的前端（`lang`/`asm`）是**汇编清单**（§9.5.1），`preproc`（默认）是**预处理清单**（§9.5.2）。与 `--emit-asm` / `--dump-tokens` / `-M` 互斥（分别报 `tatum: --list and --emit-asm are
   mutually exclusive` / `... --dump-tokens ...` / `... --dependencies ...`），
@@ -827,6 +827,34 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
 **尚未支持（按 NASM 语义报错）**：无。（`db`/`dw` 浮点、对象格式 `global sym:type`、`wrt ..gotpc`、`wrt ..gotoff/..got/..plt/..sym`、`-O`、ELF bind/visibility、Mach-O `private_extern` 与 `%pragma` 的格式设施均已完成，移出本列表。）
 
 覆盖（2026-11-24 TC-126 收口实测）：入库语料 libjpeg-turbo SIMD 的 71 个可独立汇编文件 **71 个全部与 NASM 逐字节相同**；117 条 NASM 写法对照里 NASM 有效 97 条，Tatum **95 条逐字节相同**，余 2 条登记为 `gap:`（嵌套 `struc`、64 位 `es:` 段前缀），无 `diff`。
+
+#### 9.5.4 方言开关 `--syntax=asm86|masm`
+
+`asm86` 是 ADR-0162 为 IBM 5150 BIOS 引入的**冻结子集**：只接受
+`SEGMENT AT` 绝对段、`PROC`/`LABEL`/数值 `EQU`/`ORG`/`ASSUME`/`DB`–`DQ`/
+`END`，强制 16 位并只允许 `-f bin`；白名单外构造按其既有诊断报错
+（`AS121`/`AS165`/`PA006` 等），不随 masm 扩展。
+
+`masm` 是 ADR-0217 的独立方言，沿用 asm86 的词法、表达式与绝对段语义，
+首批增加：
+
+| 项 | masm 行为 |
+| --- | --- |
+| 符号名 | 标签、`EQU`、段名按 ASCII 大小写不敏感（asm86 同样生效）；仅大小写不同的重复定义报 `SY001` |
+| 位宽 | `-f bin` 默认 16 位；`.8086`/`.186`/`.286` 切 16 位，`.386`/`.486`/`.586`/`.686` 切 32 位；`bits 16\|32\|64` 作为 Tatum 扩展可用。本批仍只允许 `-f bin`（`CL006`） |
+| 声明 | `PUBLIC name[, …]`、`EXTRN/EXTERN name[:type][, …]` 接受、不产生字节 |
+| 对齐 | `ALIGN n`（正的 2 的幂）、`EVEN`；bin 下补 `0x00` |
+| 列表/标题 | `TITLE`、`SUBTITLE`、`PAGE`、`ECHO`、`NAME` 接受、不产生字节 |
+| 块注释 | `COMMENT <分隔符>` 从该行起吞到下一次出现该分隔符 |
+| 数据 | `n DUP(?)`、`n DUP(初值列表)`；不支持嵌套 `DUP` |
+| 运算符 | `SEG sym`（仅绝对段，返回段落值）、`TYPE`（数据宽度 1/2/4/8；`NEAR` 代码标签 0xFFFE、`FAR` 0xFFFD）、`LENGTH`（首个初始化器的外层 `DUP` 计数，无 `DUP` 为 1）、`SIZE = TYPE × LENGTH` |
+| 位置 | `$` 为当前段内偏移 |
+| 结束 | `END [start]` 的 `start` 接受并忽略 |
+
+白名单外（宏、条件汇编、`INCLUDE`、`.MODEL` 与简化段、`STRUCT`/
+`RECORD`/`UNION`、`PROC` 形参、非 `AT` 的 `SEGMENT`、嵌套 `DUP`、
+浮点字面量）统一报 `AS282`，带源位置。`--compat=asm86|asm86-v2` 与
+`--rom-size/--rom-fill/--rom-checksum` 对 `masm` 同样可用。
 
 ### 9.6 指令编码
 

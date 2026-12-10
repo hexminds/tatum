@@ -356,7 +356,7 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
             *out = cv; /* `equ` 常量是纯数值，不记符号引用也不产生重定位 */
             return true;
         }
-        const LangSymbol *sym = lang_symtab_find(&a->syms, e->u.text);
+        const LangSymbol *sym = asm_sym_find(a, e->u.text);
         asm_note_ref(a, e->u.text, e->line, e->col, acc);
         if (!sym) {
             diag_error_c_at("AS012", a->file, e->line, e->col,
@@ -386,6 +386,60 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
             /* ASM86 的 `OFFSET sym`（ADR-0162 D2）：符号值已经是段内偏移，
              * 这里只求值、不再折算物理地址。 */
             return asm_eval(a, e->u.unary.operand, out, acc);
+        }
+        if (a->masm &&
+            (strcmp(e->u.unary.op, "seg") == 0 ||
+             strcmp(e->u.unary.op, "type") == 0 ||
+             strcmp(e->u.unary.op, "length") == 0 ||
+             strcmp(e->u.unary.op, "size") == 0)) {
+            const LangExpr *arg = e->u.unary.operand;
+            if (arg->kind != LANG_EXPR_IDENT) {
+                diag_error_c_at("AS282", a->file, e->line, e->col,
+                                "MASM operator '%s' requires a symbol",
+                                e->u.unary.op);
+                return false;
+            }
+            const char *name = arg->u.text;
+            const LangSymbol *sym = asm_sym_find(a, name);
+            if (strcmp(e->u.unary.op, "seg") == 0) {
+                int sec = sec_find(a, name);
+                if (sec < 0 && sym) {
+                    sec = sym->section;
+                }
+                if (sec < 0) {
+                    diag_error_c_at("AS012", a->file, arg->line, arg->col,
+                                    "undefined symbol '%s'", name);
+                    return false;
+                }
+                if (!a->secs[sec].absolute) {
+                    diag_error_c_at("AS282", a->file, e->line, e->col,
+                                    "MASM 'SEG' requires an absolute segment");
+                    return false;
+                }
+                *out = (int64_t)(a->secs[sec].abs_base >> 4);
+                return true;
+            }
+            int width = asm86_width_find(a, name);
+            bool known = width != 0 || sym != NULL;
+            if (!known) {
+                diag_error_c_at("AS012", a->file, arg->line, arg->col,
+                                "undefined symbol '%s'", name);
+                return false;
+            }
+            if (strcmp(e->u.unary.op, "type") == 0) {
+                *out = width ? width
+                             : (asm86_far_find(a, name) ? 0xFFFD : 0xFFFE);
+                return true;
+            }
+            int64_t length = asm86_length_find(a, name);
+            if (strcmp(e->u.unary.op, "length") == 0) {
+                *out = length;
+                return true;
+            }
+            int64_t type = width ? width
+                                 : (asm86_far_find(a, name) ? 0xFFFD : 0xFFFE);
+            *out = type * length;
+            return true;
         }
         if (!asm_eval(a, e->u.unary.operand, &v, acc)) {
             return false;
@@ -505,7 +559,7 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out,
          * `mov eax, [msg]` 一类全丢。去重键与 asm_eval 共用，两趟命中同一
          * 位置只留一条。 */
         asm_note_ref(a, e->u.text, e->line, e->col, acc);
-        if (!lang_symtab_find(&a->syms, e->u.text) &&
+        if (!asm_sym_find(a, e->u.text) &&
             !decl_find(a->extern_decls, a->n_externs, e->u.text)) {
             diag_error_c_at("AS012", a->file, e->line, e->col,
                             "undefined symbol '%s'",

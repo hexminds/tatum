@@ -147,7 +147,8 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     LangLexOptions lopt;
     lang_lex_options_init(&lopt);
     lopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
-    lopt.asm86 = (opt && opt->syntax == TATUM_SYNTAX_ASM86);
+    lopt.masm = (opt && opt->syntax == TATUM_SYNTAX_MASM);
+    lopt.asm86 = (opt && (opt->syntax == TATUM_SYNTAX_ASM86 || lopt.masm));
 
     /* 早表只活到正式 lex 结束（ADR-0097 D2）：试扫用的记号数组随即释放，
      * 表里的文件/链字符串仍借用 pool，因此 pool 留到最后释放。 */
@@ -246,7 +247,8 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
          * 0 让汇编器取 TATUM_DEFAULT_MAX_REP。 */
         aopt.max_rep = opt ? opt->max_rep : 0;
         aopt.nasm = (opt && opt->syntax == TATUM_SYNTAX_NASM);
-        aopt.asm86 = (opt && opt->syntax == TATUM_SYNTAX_ASM86);
+        aopt.masm = (opt && opt->syntax == TATUM_SYNTAX_MASM);
+        aopt.asm86 = (opt && (opt->syntax == TATUM_SYNTAX_ASM86 || aopt.masm));
         /* 兼容档级别：0 无、1 ASM86 V1.0、2 ASM86 V2.0（ADR-0163）。 */
         aopt.compat_asm86 = (opt && (opt->compat == TATUM_COMPAT_ASM86 ||
                                      opt->compat == TATUM_COMPAT_ASM86_V2))

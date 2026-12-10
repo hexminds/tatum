@@ -187,6 +187,10 @@
   DS 坐标用 `line` 承载字节偏移，空位置写 `-1` 不能写 `0`（偏移 0 合法）。
   `tatum-dbg` 的 `main()` 顶部就 `diag_init` + `diag_bind`，否则参数错误会被
   渲染成 `tatum:` 前缀。裸 `fprintf(stderr, ...)` 只允许在 `*_sink` 内。
+- 新增 AS 码先 `grep -n 'DIAG_CODE(AS' src/diag_codes.def` 找**实际最大号**，
+  不要按文档里最后出现的号推断：编号必须连续，重复码会让
+  `gen_diag_codes.py` 直接报「码重复」。本轮 `AS270` 已被 `{rex2}` 占用，
+  MASM 码实际取到 `AS282`。出处：`docs/diagnostics.md`、ADR-0217 D5。
 - 改诊断文本前查文本级消费者：`diff_lexer_dfa.py` 的 `C_ERR_RE` 与
   `tests/golden/run_fail.cmake` 的 `EXPECT_ERRORS` 都认特定格式，放宽等于
   关掉无码回归探测点。出处：`docs/testing.md` 与 ADR-0056/0057/0058。

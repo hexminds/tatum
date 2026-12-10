@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.394
+version: 0.395
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7525,4 +7525,33 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **验证**：`check_docs.py --selftest`、`gen_test_docs.py --check`、
   `doc_version.py --check`、`check_context_budget.py` 全过；
   `git diff --check` 无输出。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T14:30:00+08:00 TC-306 新增 `--syntax masm` 基础兼容批
+
+- **决策**：ADR-0217（Accepted，2026-12-10 用户确认开工）。新增第四个
+  方言取值 `masm`，与 `asm86` 共用词法/表达式/绝对段内核；`asm86` 的
+  16 位强制、`-f bin` 限制与白名单诊断保持不变。首批只做「基础兼容批」：
+  符号大小写不敏感（同时修复 ADR-0162 D1 的承诺）、`PUBLIC`/`EXTRN`、
+  `ALIGN`/`EVEN`、`TITLE`/`SUBTITLE`/`PAGE`/`ECHO`/`NAME`、`COMMENT`、
+  `n DUP(初值)`、`SEG`/`TYPE`/`LENGTH`/`SIZE`、`$`、`END [start]`。
+  位宽：`-f bin` 默认 16 位，`.8086/.186/.286` 切 16、
+  `.386/.486/.586/.686` 切 32、`bits 16|32|64` 作为扩展。宏、条件汇编、
+  `.MODEL`、简化段、`STRUCT`、`PROC` 形参与对象格式留后续批次。
+- **实现**：`TATUM_SYNTAX_MASM`、`LangAsmOptions.masm`、`Asm.masm`；
+  `asm_name_eq()`/`asm_sym_find()` 统一 asm86/masm 的符号折叠查找；
+  `asm86_stmt` 的 masm 分支、`masm_dup()`、`masm_processor()`、
+  `masm_even()`；词法层 `COMMENT` 块注释与 `.386` 标识符；表达式层
+  `SEG/TYPE/LENGTH/SIZE` 一元运算与数据长度表；`AS282` 诊断。
+- **兼容性**：默认方言与 `--syntax nasm` 零改动；`asm86` 仅增加大小写
+  不敏感查找，同拼写源字节不变。`--compat=asm86|asm86-v2` 与 `--rom-*`
+  对 `masm` 同样可用，`CL006` 文案随之更新。
+- **测试**：`test_lang_asm` 新增 masm 正/负例（含大小写、DUP 顺序、
+  运算符、位宽、`COMMENT`、`SY001`、AS282）；`unit_tests.py` 新增
+  `TestMasmSyntax`（CLI、CL006、compat、help）。Release CTest 288/288。
+- **同步**：ADR-0217（新）、ADR README 1.144→1.145、syntax-v0.1
+  （§9.5、§9.5.4）、keywords、guide-user-manual、diagnostics（重生成）、
+  status 2.208→2.209、本文件 0.394→0.395。
+- **未验证**：三份 5150 BIOS 的本地逐字节验收未在本轮复跑（材料不在
+  仓库）；`asm86` 语义路径未改，风险由既有 Golden 与本地验收兜底。
 - **提交**：本轮改动尚未提交（未获授权）。

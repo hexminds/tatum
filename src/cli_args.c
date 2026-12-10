@@ -155,27 +155,28 @@ void usage(FILE *fp) {
         "                           preproc = expand macros only, lang = only\n"
         "                           assemble already-expanded input, asm =\n"
         "                           preprocess then assemble in one run\n"
-        "      --syntax <tatum|nasm|asm86>\n"
+        "      --syntax <tatum|nasm|asm86|masm>\n"
         "                           assembly syntax dialect (default: tatum)\n"
         "                           nasm = NASM 3.02 compatible lexing plus\n"
         "                           equ / section align= / bare-memory width\n"
         "                           asm86 = Intel ASM86/MASM compatible subset\n"
+        "                           masm = extended MASM subset (ADR-0217)\n"
         "      --compat <none|asm86|asm86-v2>\n"
         "                           encoding compatibility (orthogonal to"
         " --syntax);\n"
-        "                           asm86 = reproduce ASM86 V1.0 form choices"
-        " (e.g. reg,reg direction)\n"
+        "                           applies to asm86 and masm; asm86 ="
+        " reproduce ASM86 V1.0 form choices (e.g. reg,reg direction)\n"
         "                           asm86-v2 = V1.0 plus ASM86 V2.0 disp8"
         " optimization\n"
-        "      --rom-size <n>       asm86 + -f bin: emit exactly n bytes (power"
-        " of two),\n"
+        "      --rom-size <n>       asm86|masm + -f bin: emit exactly n bytes"
+        " (power of two),\n"
         "                           window aligned down from the first"
         " initialised byte\n"
         "      --rom-fill <0..255>  fill byte for the ROM window (default: 0xFF"
         " with\n"
         "                           --rom-size, 0x00 otherwise)\n"
-        "      --rom-checksum       asm86 + -f bin: make the last byte the"
-        " two's-complement\n"
+        "      --rom-checksum       asm86|masm + -f bin: make the last byte"
+        " the two's-complement\n"
         "                           checksum of all preceding bytes\n"
         "  -a, --assemble           same as --frontend=asm, stated explicitly\n"
         "  -E, --preprocess         stop after macro expansion: write the\n"
@@ -769,9 +770,12 @@ int cli_parse_args(CliArgs *a, int argc, char **argv) {
                     a->syntax = TATUM_SYNTAX_NASM;
                 } else if (strcmp(r.arg, "asm86") == 0) {
                     a->syntax = TATUM_SYNTAX_ASM86;
+                } else if (strcmp(r.arg, "masm") == 0) {
+                    a->syntax = TATUM_SYNTAX_MASM;
                 } else {
                     diag_tool_error_c("CL001", "invalid syntax '%s' "
-                                      "(expected 'tatum', 'nasm' or 'asm86')", r.arg);
+                                      "(expected 'tatum', 'nasm', 'asm86' or "
+                                      "'masm')", r.arg);
                     usage(stderr);
                     return 2;
                 }

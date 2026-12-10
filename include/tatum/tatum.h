@@ -72,6 +72,11 @@ extern "C" {
  * 接受 `SEGMENT AT`/`PROC`/`ASSUME`/`LABEL`/`EQU`/`OFFSET`/`PTR` 等子集。
  * 只影响汇编前端（lang / asm），不影响预处理器。 */
 #define TATUM_SYNTAX_ASM86  2
+/* MASM：独立 MASM 兼容方言（ADR-0217）——沿用 ASM86 的词法/表达式/
+ * 绝对段内核，并增加 `PUBLIC`/`EXTRN`、`ALIGN`/`EVEN`、`DUP(初值)`、
+ * `SEG`/`TYPE`/`LENGTH`/`SIZE` 等基础构造；不强制 16 位。
+ * 只影响汇编前端（lang / asm），不影响预处理器。 */
+#define TATUM_SYNTAX_MASM   3
 
 /* 编码兼容性（TatumOptions.compat，ADR-0162 D3）。与 syntax 正交：
  * NONE  ：tatum 的规范编码，默认；

@@ -62,6 +62,9 @@ typedef struct {
     /* 非 0：按 ASM86/MASM 方言汇编（ADR-0162）。影响 `;` 之外的语法子集、
      * 裸数据符号的「内存」默认、`SEGMENT AT` 绝对段与 `OFFSET` 取值。 */
     int          asm86;
+    /* 非 0：按 MASM 方言汇编（ADR-0217）。asm86 同时为真，表示沿用
+     * ASM86 的词法/表达式/绝对段内核；本字段只打开 MASM 扩展构造。 */
+    int          masm;
     /* 非 0：后端编码按 ASM86 兼容习惯选择等价形式（ADR-0162 D3），
      * 与 asm86（词法/语法方言）正交。目前只影响 `op reg,reg` 的方向位。 */
     int          compat_asm86;

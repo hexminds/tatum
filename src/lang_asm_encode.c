@@ -3572,7 +3572,7 @@ bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b,
             const LangSymbol *sym =
                 asm_equ_find(a, tname, &dummy)
                     ? NULL
-                    : lang_symtab_find(&a->syms, tname);
+                    : asm_sym_find(a, tname);
             bool far_label = sym != NULL && asm86_far_find(a, tname);
             if (sym && sym->section >= 0 &&
                 (sym->section != a->cur || far_label) &&

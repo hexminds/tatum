@@ -60,7 +60,7 @@ const char *first_unresolved(const Asm *a, const LangExpr *e) {
         /* NASM 的 `equ` 常量存在独立表里，但同样是布局期可求值的纯数值
          * （ADR-0085 D3；`times` 也受益）。 */
         int64_t dummy = 0;
-        return lang_symtab_find(&a->syms, e->u.text) ||
+        return asm_sym_find(a, e->u.text) ||
                        asm_equ_find(a, e->u.text, &dummy)
                    ? NULL
                    : e->u.text;
@@ -723,7 +723,7 @@ static void assign_file_off(Asm *a) {
 bool expr_refs_extern(const Asm *a, const LangExpr *e) {
     switch (e->kind) {
     case LANG_EXPR_IDENT:
-        return lang_symtab_find(&a->syms, e->u.text) == NULL;
+        return asm_sym_find(a, e->u.text) == NULL;
     case LANG_EXPR_WRT:
         /* `call/jmp sym wrt ..gotpc` 的左侧仍是外部符号判定的对象；
          * 漏掉这一支会把带修饰的外部目标误判成本地标签（ADR-0090）。 */
@@ -827,14 +827,14 @@ static LstRec *list_new(size_t nstmt) {
 static bool relax_step(const char *file, LangPool *pool, const LangIr *ir,
                        int *branch_near, bool *failed_stmt,
                        LangAsmFormat format, int number_overflow, int max_rep,
-                       int nasm, int asm86, int compat_asm86, int opt_level,
-                       int bin_gap_fill,
+                       int nasm, int asm86, int masm, int compat_asm86,
+                       int opt_level, int bin_gap_fill,
                        const char *const *include_dirs,
                        int n_include_dirs, bool want_list, bool *changed,
                        Asm *out) {
     asm_init(out, file, pool, branch_near, failed_stmt, format, number_overflow,
-             max_rep, nasm, asm86, compat_asm86, opt_level, bin_gap_fill,
-             include_dirs, n_include_dirs);
+             max_rep, nasm, asm86 || masm, masm, compat_asm86, opt_level,
+             bin_gap_fill, include_dirs, n_include_dirs);
     out->collect_branches = true;
     out->pass = 1;
     if (want_list) {
@@ -952,6 +952,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     /* NASM 方言（ADR-0074 D3）：只改 equ/section/裸内存/align/d16 的语义。 */
     int           nasm_opt = opt ? opt->nasm : 0;
     int           asm86_opt = opt ? opt->asm86 : 0;
+    int           masm_opt = opt ? opt->masm : 0;
     int           compat_opt = opt ? opt->compat_asm86 : 0;
     /* 编码择优档位（ADR-0213）：0 = 全择优、1 = -O0、2 = -O1。 */
     int           opt_level_opt = opt ? opt->opt_level : 0;
@@ -994,8 +995,8 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
             bool     changed = false;
             if (!relax_step(file, pool, ir, branch_near, failed_stmt, format,
                             overflow, max_rep_opt, nasm_opt, asm86_opt,
-                            compat_opt, opt_level_opt, gap_fill, incdirs,
-                            n_incdirs, want_list, &changed, &cur)) {
+                            masm_opt, compat_opt, opt_level_opt, gap_fill,
+                            incdirs, n_incdirs, want_list, &changed, &cur)) {
                 asm_dispose(&cur);
                 free(cur.list);
                 ok = false;
@@ -1023,8 +1024,8 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     if (ok && !have_layout) {
         asm_init(&a, file, pool, (relax || compat_opt) ? branch_near : NULL,
                  failed_stmt, format, overflow, max_rep_opt, nasm_opt,
-                 asm86_opt, compat_opt, opt_level_opt, gap_fill, incdirs,
-                 n_incdirs);
+                 asm86_opt || masm_opt, masm_opt, compat_opt, opt_level_opt,
+                 gap_fill, incdirs, n_incdirs);
         if (want_list) {
             a.want_list = true;
             a.list = list_new(nstmt);
@@ -1122,7 +1123,7 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
     }
     /* ASM86 绝对段：把初始化区间合成 ROM 映像（ADR-0162 D4）。必须在
      * 清单渲染之后，因为它会清空各节缓冲。 */
-    if (ok && asm86_opt && format == LANG_FMT_BIN && !spans) {
+    if (ok && (asm86_opt || masm_opt) && format == LANG_FMT_BIN && !spans) {
         ok = asm86_build_rom(&a, opt);
     }
     if (ok) {

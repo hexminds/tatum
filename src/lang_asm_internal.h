@@ -210,8 +210,10 @@ typedef struct {
     int         nasm;       /* 非 0：NASM 方言（ADR-0074 D3）。只影响
                              * `equ`、section 空格属性、裸内存默认宽度、
                              * `align` 默认填充与 `d16` 的模式默认。 */
-    int         asm86;      /* 非 0：ASM86/MASM 方言（ADR-0162）。影响数字
-                             * 解码、裸数据符号的内存默认、绝对段与 OFFSET。 */
+    int         asm86;      /* 非 0：ASM86/MASM 方言族（ADR-0162/0217）。影响
+                             * 数字解码、裸数据符号的内存默认、绝对段与
+                             * OFFSET；asm86 与 masm 都为真。 */
+    int         masm;       /* 非 0：MASM 扩展构造（ADR-0217）。 */
     int         compat_asm86; /* 非 0：后端编码兼容（ADR-0162 D3），与
                                * asm86 正交；目前影响 reg,reg 方向位。 */
     int         bin_gap_fill; /* bin/ROM 输出里段内 `org` 空洞的填充字节：
@@ -230,6 +232,13 @@ typedef struct {
         int         width;
     } *sym_w;
     size_t      n_sym_w, cap_sym_w;
+    /* MASM `LENGTH`/`SIZE`（ADR-0217）：数据标签首个初始化器的外层
+     * `DUP` 计数；无 `DUP` 记 1。与 sym_w 同生命周期。 */
+    struct {
+        const char *name;
+        int64_t     length;
+    } *sym_len;
+    size_t      n_sym_len, cap_sym_len;
     /* `LABEL FAR/NEAR` 的远近属性（ADR-0163）：直接 `JMP/CALL` 到同段的
      * FAR 标签时发 `EA/9A` 绝对远分支。名字借用驻留池，线性查找。 */
     struct {
@@ -955,6 +964,10 @@ void asm86_extra_nop_add(Asm *a, size_t stmt);
 bool asm86_extra_nop_has(const Asm *a, size_t stmt);
 void asm86_width_set(Asm *a, const char *name, int width);
 int asm86_width_find(const Asm *a, const char *name);
+void asm86_length_set(Asm *a, const char *name, int64_t length);
+int64_t asm86_length_find(const Asm *a, const char *name);
+bool asm_name_eq(const Asm *a, const char *x, const char *y);
+const LangSymbol *asm_sym_find(const Asm *a, const char *name);
 void asm86_far_set(Asm *a, const char *name, int far);
 int asm86_far_find(const Asm *a, const char *name);
 int asm86_width_of_expr(const Asm *a, const LangExpr *e);
@@ -1001,8 +1014,8 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled);
 void asm_init(Asm *a, const char *file, LangPool *pool,
                      int *branch_near, bool *failed_stmt,
                      LangAsmFormat format, int number_overflow, int max_rep,
-                     int nasm, int asm86, int compat_asm86, int opt_level,
-                     int bin_gap_fill,
+                     int nasm, int asm86, int masm, int compat_asm86,
+                     int opt_level, int bin_gap_fill,
                      const char *const *include_dirs, int n_include_dirs);
 void asm_dispose(Asm *a);
 NameIdx *name_idx_build(const LangObjSym *syms, size_t n,

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.208
+version: 2.209
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -22,6 +22,7 @@ source_of_truth: true
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-10 | TC-306 / ADR-0217 | 新增 `--syntax masm` 独立 MASM 兼容方言首批：符号大小写不敏感（含 asm86）、`PUBLIC`/`EXTRN`、`ALIGN`/`EVEN`、`TITLE` 类、`COMMENT`、`n DUP(初值)`、`SEG`/`TYPE`/`LENGTH`/`SIZE`、16/32/64 位切换；白名单外 `AS282`；宏/条件汇编/`.MODEL`/对象格式留后续 |
 | 2026-12-10 | TC-305 / ADR-0216 | 最低 CMake 版本 3.16→3.23；六处对外文档同步，构建逻辑与产物零变化 |
 | 2026-12-10 | TC-304 | 网页演示器无头冒烟接入 CTest（`web_demo_smoke`），10 个交互示例断言页内模拟器一致；依赖缺失 SKIP 77；CTest 288 |
 | 2026-12-10 | TC-303 / ADR-0215 | `push imm` 的操作数尺寸表达与反汇编往返：默认方言接受裸宽度、`strict word/qword` 放开；`66 6A/68` 反汇编输出尺寸词并可逐字节重编；矩阵 2277 |

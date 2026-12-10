@@ -11,7 +11,7 @@
 
 int sec_find(const Asm *a, const char *name) {
     for (size_t i = 0; i < a->n_secs; i++) {
-        if (strcmp(a->secs[i].name, name) == 0) {
+        if (asm_name_eq(a, a->secs[i].name, name)) {
             return (int)i;
         }
     }
@@ -140,9 +140,38 @@ const char *local_full_name(Asm *a, const char *local) {
 /* NASM 方言 `equ` 常量表（ADR-0074 D3）：查找命中返回 true 并给出数值。
  * 放在符号表之前判——`equ` 名字不进 LangSymtab，二者的命名空间在 NASM
  * 里是同一个，这里按「先常量后标签」处理，重复定义由 NASM 侧报错。 */
+/* ASM86/MASM 方言的符号名比较（ADR-0217 D3）：ASCII 大小写不敏感。
+ * 其它方言保持逐字节比较，避免改变既有语言行为。 */
+bool asm_name_eq(const Asm *a, const char *x, const char *y) {
+    if (x == y) {
+        return true;
+    }
+    if (!x || !y) {
+        return false;
+    }
+    return a->asm86 ? strcasecmp(x, y) == 0 : strcmp(x, y) == 0;
+}
+
+/* 按方言查找符号：asm86/masm 先精确命中，未命中再做大小写折叠扫描；
+ * 其它方言只做精确查找。返回借用指针。 */
+const LangSymbol *asm_sym_find(const Asm *a, const char *name) {
+    const LangSymbol *hit = lang_symtab_find(&a->syms, name);
+    if (hit || !a->asm86) {
+        return hit;
+    }
+    for (size_t b = 0; b < a->syms.nbuckets; b++) {
+        for (const LangSymNode *n = a->syms.buckets[b]; n; n = n->next) {
+            if (asm_name_eq(a, n->sym.name, name)) {
+                return &n->sym;
+            }
+        }
+    }
+    return NULL;
+}
+
 bool asm_equ_find(const Asm *a, const char *name, int64_t *out) {
     for (size_t i = 0; i < a->n_equs; i++) {
-        if (strcmp(a->equs[i].name, name) == 0) {
+        if (asm_name_eq(a, a->equs[i].name, name)) {
             *out = a->equs[i].value;
             return true;
         }
@@ -155,7 +184,7 @@ bool asm_equ_find(const Asm *a, const char *name, int64_t *out) {
  * 覆盖（同一表达式，值必然相同；覆盖比「第二趟跳过」更省一次分支）。 */
 void asm_equ_set(Asm *a, const char *name, int64_t value) {
     for (size_t i = 0; i < a->n_equs; i++) {
-        if (strcmp(a->equs[i].name, name) == 0) {
+        if (asm_name_eq(a, a->equs[i].name, name)) {
             a->equs[i].value = value;
             return;
         }
@@ -176,7 +205,7 @@ void asm_equ_set(Asm *a, const char *name, int64_t value) {
 /* 记录标签定义时的 PROC/ENDP 序号（仅 ASM86 相位布局用）。 */
 static void asm86_epoch_set(Asm *a, const char *name, int epoch) {
     for (size_t i = 0; i < a->n_lbl_epoch; i++) {
-        if (strcmp(a->lbl_epoch[i].name, name) == 0) {
+        if (asm_name_eq(a, a->lbl_epoch[i].name, name)) {
             a->lbl_epoch[i].epoch = epoch;
             return;
         }
@@ -196,7 +225,7 @@ static void asm86_epoch_set(Asm *a, const char *name, int epoch) {
 /* -1 = 尚未定义（前向引用）。 */
 int asm86_epoch_find(const Asm *a, const char *name) {
     for (size_t i = 0; i < a->n_lbl_epoch; i++) {
-        if (strcmp(a->lbl_epoch[i].name, name) == 0) {
+        if (asm_name_eq(a, a->lbl_epoch[i].name, name)) {
             return a->lbl_epoch[i].epoch;
         }
     }
@@ -238,7 +267,7 @@ bool asm86_extra_nop_has(const Asm *a, size_t stmt) {
  * 驻留池。 */
 void asm86_width_set(Asm *a, const char *name, int width) {
     for (size_t i = 0; i < a->n_sym_w; i++) {
-        if (strcmp(a->sym_w[i].name, name) == 0) {
+        if (asm_name_eq(a, a->sym_w[i].name, name)) {
             a->sym_w[i].width = width;
             return;
         }
@@ -255,18 +284,46 @@ void asm86_width_set(Asm *a, const char *name, int width) {
 
 int asm86_width_find(const Asm *a, const char *name) {
     for (size_t i = 0; i < a->n_sym_w; i++) {
-        if (strcmp(a->sym_w[i].name, name) == 0) {
+        if (asm_name_eq(a, a->sym_w[i].name, name)) {
             return a->sym_w[i].width;
         }
     }
     return 0;
 }
 
+/* MASM `LENGTH`/`SIZE` 的外层 `DUP` 计数（ADR-0217 D3）。 */
+void asm86_length_set(Asm *a, const char *name, int64_t length) {
+    for (size_t i = 0; i < a->n_sym_len; i++) {
+        if (asm_name_eq(a, a->sym_len[i].name, name)) {
+            a->sym_len[i].length = length;
+            return;
+        }
+    }
+    if (a->n_sym_len == a->cap_sym_len) {
+        size_t ncap = a->cap_sym_len ? a->cap_sym_len * 2 : 8;
+        a->sym_len = xrealloc(a->sym_len, ncap * sizeof *a->sym_len);
+        a->cap_sym_len = ncap;
+    }
+    a->sym_len[a->n_sym_len].name =
+        lang_pool_intern(a->pool, name, strlen(name));
+    a->sym_len[a->n_sym_len].length = length;
+    a->n_sym_len++;
+}
+
+int64_t asm86_length_find(const Asm *a, const char *name) {
+    for (size_t i = 0; i < a->n_sym_len; i++) {
+        if (asm_name_eq(a, a->sym_len[i].name, name)) {
+            return a->sym_len[i].length;
+        }
+    }
+    return 1;
+}
+
 
 /* `LABEL FAR/NEAR` 属性（ADR-0163）：far 标签的直接分支发 `EA/9A`。 */
 void asm86_far_set(Asm *a, const char *name, int far) {
     for (size_t i = 0; i < a->n_sym_far; i++) {
-        if (strcmp(a->sym_far[i].name, name) == 0) {
+        if (asm_name_eq(a, a->sym_far[i].name, name)) {
             a->sym_far[i].far = far;
             return;
         }
@@ -284,7 +341,7 @@ void asm86_far_set(Asm *a, const char *name, int far) {
 
 int asm86_far_find(const Asm *a, const char *name) {
     for (size_t i = 0; i < a->n_sym_far; i++) {
-        if (strcmp(a->sym_far[i].name, name) == 0) {
+        if (asm_name_eq(a, a->sym_far[i].name, name)) {
             return a->sym_far[i].far;
         }
     }
@@ -301,6 +358,13 @@ int asm86_width_of_expr(const Asm *a, const LangExpr *e) {
     case LANG_EXPR_IDENT:
         return asm86_width_find(a, e->u.text);
     case LANG_EXPR_UNARY:
+        if (strcasecmp(e->u.unary.op, "offset") == 0 ||
+            strcasecmp(e->u.unary.op, "seg") == 0 ||
+            strcasecmp(e->u.unary.op, "type") == 0 ||
+            strcasecmp(e->u.unary.op, "length") == 0 ||
+            strcasecmp(e->u.unary.op, "size") == 0) {
+            return 0;
+        }
         return asm86_width_of_expr(a, e->u.unary.operand);
     case LANG_EXPR_BINARY: {
         int w = asm86_width_of_expr(a, e->u.binary.lhs);
@@ -326,7 +390,10 @@ bool asm86_expr_refs_data_label(const Asm *a, const LangExpr *e) {
     }
     case LANG_EXPR_UNARY:
         if (strcasecmp(e->u.unary.op, "offset") == 0 ||
-            strcasecmp(e->u.unary.op, "seg") == 0) {
+            strcasecmp(e->u.unary.op, "seg") == 0 ||
+            strcasecmp(e->u.unary.op, "type") == 0 ||
+            strcasecmp(e->u.unary.op, "length") == 0 ||
+            strcasecmp(e->u.unary.op, "size") == 0) {
             return false;
         }
         return asm86_expr_refs_data_label(a, e->u.unary.operand);
@@ -415,6 +482,17 @@ bool define_label(Asm *a, const char *name, int line, int col) {
         return true;
     }
     int sec = sec_current(a);
+    /* ASM86/MASM 的符号名大小写不敏感（ADR-0217 D3）：仅大小写不同的
+     * 重复定义按同一次定义处理，交给 lang_symtab_define 发既有 SY001
+     * 与首定义 note。 */
+    if (a->asm86) {
+        const LangSymbol *prev = asm_sym_find(a, name);
+        if (prev && strcmp(prev->name, name) != 0) {
+            return lang_symtab_define(&a->syms, a->file, prev->name, sec,
+                                      a->org_base, a->secs[sec].size, line,
+                                      col);
+        }
+    }
     if (!lang_symtab_define(&a->syms, a->file, name, sec, a->org_base,
                             a->secs[sec].size, line, col)) {
         return false;

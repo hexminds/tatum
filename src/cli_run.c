@@ -204,23 +204,31 @@ int cli_run(CliArgs *a) {
         usage(stderr);
         return 2;
     }
-    /* ASM86 的绝对段与 ROM 映像只定义在 bin 输出上（ADR-0162 D4）。 */
-    if (a->syntax == TATUM_SYNTAX_ASM86 && a->format != TATUM_FORMAT_BIN) {
-        diag_tool_error_c("CL006", "--syntax=asm86 requires -f bin");
+    /* ASM86/MASM 的绝对段与 ROM 映像只定义在 bin 输出上（ADR-0162 D4、
+     * ADR-0217 D1）。 */
+    if ((a->syntax == TATUM_SYNTAX_ASM86 ||
+         a->syntax == TATUM_SYNTAX_MASM) &&
+        a->format != TATUM_FORMAT_BIN) {
+        diag_tool_error_c("CL006", "--syntax=%s requires -f bin",
+                          a->syntax == TATUM_SYNTAX_MASM ? "masm" : "asm86");
         usage(stderr);
         return 2;
     }
     if (a->compat != TATUM_COMPAT_NONE &&
-        a->syntax != TATUM_SYNTAX_ASM86) {
-        diag_tool_error_c("CL006", "--compat=%s requires --syntax=asm86",
+        a->syntax != TATUM_SYNTAX_ASM86 &&
+        a->syntax != TATUM_SYNTAX_MASM) {
+        diag_tool_error_c("CL006", "--compat=%s requires --syntax=asm86|masm",
                           a->compat == TATUM_COMPAT_ASM86_V2 ? "asm86-v2"
                           : a->compat == TATUM_COMPAT_ASM86 ? "asm86" : "?");
         usage(stderr);
         return 2;
     }
     if ((a->rom_size != 0 || a->rom_fill >= 0 || a->rom_checksum) &&
-        (a->syntax != TATUM_SYNTAX_ASM86 || a->format != TATUM_FORMAT_BIN)) {
-        diag_tool_error_c("CL006", "--rom-* requires --syntax=asm86 and -f bin");
+        ((a->syntax != TATUM_SYNTAX_ASM86 &&
+          a->syntax != TATUM_SYNTAX_MASM) ||
+         a->format != TATUM_FORMAT_BIN)) {
+        diag_tool_error_c("CL006",
+                          "--rom-* requires --syntax=asm86|masm and -f bin");
         usage(stderr);
         return 2;
     }

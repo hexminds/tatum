@@ -68,7 +68,11 @@ static bool asm_src_opt(const char *src, const LangAsmOptions *aopt,
         opt.syntax = TATUM_SYNTAX_NASM;
         lex_opt.nasm = 1;
     }
-    if (aopt && aopt->asm86) {
+    if (aopt && aopt->masm) {
+        opt.syntax = TATUM_SYNTAX_MASM;
+        lex_opt.asm86 = 1;
+        lex_opt.masm = 1;
+    } else if (aopt && aopt->asm86) {
         opt.syntax = TATUM_SYNTAX_ASM86;
         lex_opt.asm86 = 1;
     }
@@ -21852,6 +21856,91 @@ static void run_tests(void) {
         /* SEGMENT 缺少 AT 报 AS261。 */
         asm_fail_msg_opt("C1 SEGMENT\nC1 ENDS\n", &ao,
                          "SEGMENT requires 'AT");
+    }
+
+    /* ---------------- TC-306 / ADR-0217：MASM 基础兼容批 ---------------- */
+    {
+        LangAsmOptions mo;
+        memset(&mo, 0, sizeof mo);
+        mo.asm86 = 1; /* 方言族：沿用 ASM86 词法/语义 */
+        mo.masm = 1;  /* 扩展构造 */
+
+        /* 基本指令与大小写不敏感（标签、EQU）。 */
+        asm_ok_opt("MOV AX,BX\n", &mo, (const unsigned char *)"\x89\xD8", 2);
+        asm_ok_opt("X EQU 7\nhere: JMP HERE\nMOV AX,x\n", &mo,
+                   (const unsigned char *)"\xEB\xFE\xB8\x07\x00", 5);
+
+        /* DUP(初值)：外层重复 × 内层列表。 */
+        asm_ok_opt("T DB 2 DUP(1,2)\n", &mo,
+                   (const unsigned char *)"\x01\x02\x01\x02", 4);
+        asm_ok_opt("T DB 2 DUP('AB')\n", &mo,
+                   (const unsigned char *)"\x41\x42\x41\x42", 4);
+
+        /* ALIGN/EVEN。 */
+        asm_ok_opt("DB 1\nALIGN 4\nDB 2\nEVEN\nDB 3\n", &mo,
+                   (const unsigned char *)"\x01\x00\x00\x00\x02\x00\x03", 7);
+
+        /* PUBLIC/EXTRN 与标题类伪指令不产生字节；END start 被忽略。 */
+        asm_ok_opt("TITLE Hi\nPUBLIC FOO\nEXTRN BAR:BYTE\n"
+                   "_T SEGMENT AT 0F000H\n"
+                   "FOO PROC\nRET\nFOO ENDP\n"
+                   "_T ENDS\nEND START\n",
+                   &mo, (const unsigned char *)"\xC3", 1);
+
+        /* SEG/TYPE/LENGTH/SIZE 与 `$`。 */
+        {
+            const unsigned char want[] = {
+                0x01, 0x02, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0xB8, 0x01, 0x00, /* TYPE T = 1 */
+                0xB8, 0x02, 0x00, /* LENGTH T = 2 */
+                0xB8, 0x02, 0x00, /* SIZE T = 2 */
+                0xB8, 0x02, 0x00, /* TYPE W = 2 */
+                0xB8, 0x03, 0x00, /* LENGTH W = 3 */
+                0xB8, 0x06, 0x00, /* SIZE W = 6 */
+                0xB8, 0x00, 0xF0  /* SEG _T = 0F000H */
+            };
+            asm_ok_opt("_T SEGMENT AT 0F000H\n"
+                       "T DB 2 DUP(1,2)\n"
+                       "W DW 3 DUP(?)\n"
+                       "MOV AX,TYPE T\n"
+                       "MOV AX,LENGTH T\n"
+                       "MOV AX,SIZE T\n"
+                       "MOV AX,TYPE W\n"
+                       "MOV AX,LENGTH W\n"
+                       "MOV AX,SIZE W\n"
+                       "MOV AX,SEG _T\n"
+                       "_T ENDS\n"
+                       "END\n",
+                       &mo, want, sizeof want);
+        }
+
+        /* 位宽切换：.8086 / .386 / bits 64。 */
+        asm_ok_opt(".8086\nMOV AX,1\n", &mo,
+                   (const unsigned char *)"\xB8\x01\x00", 3);
+        asm_ok_opt(".386\nMOV EAX,1\n", &mo,
+                   (const unsigned char *)"\xB8\x01\x00\x00\x00", 5);
+        asm_ok_opt("bits 64\nMOV RAX,1\n", &mo,
+                   (const unsigned char *)"\xB8\x01\x00\x00\x00", 5);
+
+        /* COMMENT 块注释。 */
+        asm_ok_opt("COMMENT ~\n MOV AX,BX\n ~\nMOV AX,BX\n", &mo,
+                   (const unsigned char *)"\x89\xD8", 2);
+
+        /* 仅大小写不同的重复定义：SY001。 */
+        asm_fail_msg_opt("foo: NOP\nFOO: NOP\n", &mo,
+                         "duplicate symbol 'foo'");
+
+        /* 首批白名单外：统一 AS270。 */
+        asm_fail_msg_opt("FOO MACRO\nNOP\nENDM\n", &mo,
+                         "unsupported MASM construct");
+        asm_fail_msg_opt(".MODEL SMALL\n", &mo,
+                         "unsupported MASM construct");
+        asm_fail_msg_opt("INCLUDE DOS.INC\n", &mo,
+                         "unsupported MASM construct");
+        asm_fail_msg_opt("S STRUCT\n", &mo, "unsupported MASM construct");
+        asm_fail_msg_opt("F PROC USES AX\n", &mo, "PROC parameters");
+        asm_fail_msg_opt("DB 2 DUP(1 DUP(2))\n", &mo, "nested DUP");
+        asm_fail_msg_opt("X SEGMENT\n", &mo, "SEGMENT without");
     }
 
     /* TC-228 / ADR-0168：空数据声明、空 org 与独立 o16/o32 前缀。

@@ -47,6 +47,7 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：单个可执行文件完�
 | 终端配色 | 诊断与 `--disasm` 可按 17 个角色着色；`./tatum-theme.jsonc`（JSONC）覆盖任意角色的 SGR；默认 `auto`，管道/重定向/`NO_COLOR` 下自动关闭、输出逐字节不变（ADR-0103） |
 | 交互行编辑 | `tatum-dbg` 在终端里自己做行编辑与**实时高亮**：方向键/Home/End/Ctrl-A-E-K-U-W、`↑` 历史、UTF-8 宽字符折行、括号粘贴；非终端时整条退回 `fgets`（ADR-0104） |
 | NASM 方言 | `--syntax nasm`：对齐 NASM 3.02 的词法与伪指令（`equ`、`section align=`、`[es:di]`、`default rel`、`wrt ..gotpc`、`struc`、`incbin` 等），少数刻意偏离登记在 ADR |
+| MASM 方言（首批） | `--syntax masm`：ASM86 内核 + 大小写不敏感符号、`PUBLIC`/`EXTRN`、`ALIGN`/`EVEN`、`n DUP(初值)`、`SEG`/`TYPE`/`LENGTH`/`SIZE`、16/32/64 位切换；宏/条件汇编/`.MODEL` 留后续（ADR-0217） |
 
 ## 快速开始
 
@@ -128,7 +129,7 @@ tatum-dbg                                 # 交互式逐行汇编（DEBUG 风格
 | --- | --- |
 | `-f, --format <fmt>` | `bin`（默认）/ `elf32` / `elf64` / `win32` / `win64` / `macho32` / `macho64` |
 | `--frontend <preproc\|lang\|asm>` | 选择前端；`-E` 是取展开文本的唯一入口 |
-| `--syntax <tatum\|nasm>` | 默认 `tatum`；`nasm` 切换为 NASM 3.02 对齐方言 |
+| `--syntax <tatum\|nasm\|asm86\|masm>` | 默认 `tatum`；`nasm` 切换为 NASM 3.02 对齐方言，`asm86` 为 ASM86/PCBIOS 子集，`masm` 为基础 MASM 兼容方言 |
 | `-g, --debug-info` | 生成 DWARF（ELF/Mach-O）或 CodeView（COFF）调试信息 |
 | `-l, --list <file>` | 写清单；`-` 表示 stdout |
 | `-I` / `-D` / `-p` | 包含目录 / 预定义宏 / 元语句前缀 |

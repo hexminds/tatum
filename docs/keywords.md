@@ -1,10 +1,10 @@
 ---
 title: Tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.24
+version: 0.25
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
@@ -712,9 +712,11 @@ tatum [options] <input>
       --number-overflow <error|warn>
                            lang 前端收窄点越界策略（默认 error：
                            拒收；warn：警告并按字段宽度截断）
-      --syntax <tatum|nasm>
+      --syntax <tatum|nasm|asm86|masm>
                            汇编语言方言（默认 tatum；nasm 是 NASM 兼容方言，
-                           与 --frontend 正交，详见 syntax-v0.1 §9.5.3）
+                           asm86 是 ASM86/PCBIOS 冻结子集，masm 是基础 MASM
+                           兼容方言；与 --frontend 正交，详见
+                           syntax-v0.1 §9.5.3、§9.5.4）
       --show-config <default|actual>
                            以 JSON 输出内置默认配置或实际生效配置
       --color <auto|always|never>

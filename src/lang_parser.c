@@ -22,6 +22,9 @@ typedef struct {
     /* true = ASM86 方言切片：把 `OFFSET expr` 解析成一元运算
      * op="offset"（ADR-0162）。模块解析恒为 false。 */
     bool           asm86;
+    /* true = MASM 方言切片：额外解析 `SEG/TYPE/LENGTH/SIZE` 一元运算
+     * （ADR-0217）。asm86 同时为 true。 */
+    bool           masm;
 } Parser;
 
 typedef struct {
@@ -297,6 +300,30 @@ static bool parse_atom(Parser *p, LangExpr **out) {
         }
         *out = e;
         return true;
+    }
+
+    if (p->masm && t->kind == LANG_TOK_IDENT) {
+        const char *op = NULL;
+        if (strcasecmp(t->text, "seg") == 0) {
+            op = "seg";
+        } else if (strcasecmp(t->text, "type") == 0) {
+            op = "type";
+        } else if (strcasecmp(t->text, "length") == 0) {
+            op = "length";
+        } else if (strcasecmp(t->text, "size") == 0) {
+            op = "size";
+        }
+        if (op) {
+            LangExpr *e = new_expr(LANG_EXPR_UNARY, t->line, t->col);
+            e->u.unary.op = op;
+            p->i++;
+            if (!parse_unary(p, &e->u.unary.operand)) {
+                lang_expr_free(e);
+                return false;
+            }
+            *out = e;
+            return true;
+        }
     }
 
     if (t->kind == LANG_TOK_IDENT) {
@@ -1230,10 +1257,11 @@ static void init_slice_parser(const char *file, const LangTok *v, size_t n,
     p->i = 0;
     p->borrow_raw = false; /* 切片缓冲是临时的，语句必须自己复制 */
     p->asm86 = false;
+    p->masm = false;
 }
 
 static bool parse_expr_slice(const char *file, const LangTok *v, size_t n,
-                             LangExpr **out, bool asm86) {
+                             LangExpr **out, bool asm86, bool masm) {
     LangTok *buf;
     Parser   p;
     LangExpr *e = NULL;
@@ -1249,6 +1277,7 @@ static bool parse_expr_slice(const char *file, const LangTok *v, size_t n,
     }
     init_slice_parser(file, v, n, buf, &p);
     p.asm86 = asm86;
+    p.masm = masm;
     if (!parse_expr(&p, &e)) {
         free(buf);
         return false;
@@ -1267,12 +1296,17 @@ static bool parse_expr_slice(const char *file, const LangTok *v, size_t n,
 
 bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
                             LangExpr **out) {
-    return parse_expr_slice(file, v, n, out, false);
+    return parse_expr_slice(file, v, n, out, false, false);
 }
 
 bool lang_parse_expr_tokens_asm86(const char *file, const LangTok *v, size_t n,
                                   LangExpr **out) {
-    return parse_expr_slice(file, v, n, out, true);
+    return parse_expr_slice(file, v, n, out, true, false);
+}
+
+bool lang_parse_expr_tokens_masm(const char *file, const LangTok *v, size_t n,
+                                 LangExpr **out) {
+    return parse_expr_slice(file, v, n, out, true, true);
 }
 
 /* 解析切片开头的**一个前缀表达式**，把「吃掉几个记号」写给 used，剩下的

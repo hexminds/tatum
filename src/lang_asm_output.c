@@ -10,8 +10,8 @@
 void asm_init(Asm *a, const char *file, LangPool *pool,
                      int *branch_near, bool *failed_stmt,
                      LangAsmFormat format, int number_overflow, int max_rep,
-                     int nasm, int asm86, int compat_asm86, int opt_level,
-                     int bin_gap_fill,
+                     int nasm, int asm86, int masm, int compat_asm86,
+                     int opt_level, int bin_gap_fill,
                      const char *const *include_dirs, int n_include_dirs) {
     a->file = file;
     a->pool = pool;
@@ -49,6 +49,7 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
     a->max_rep = max_rep > 0 ? max_rep : TATUM_DEFAULT_MAX_REP;
     a->nasm = nasm;
     a->asm86 = asm86;
+    a->masm = masm;
     a->compat_asm86 = compat_asm86;
     a->bin_gap_fill = bin_gap_fill;
     a->asm86_branch = 0;
@@ -56,6 +57,9 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
     a->sym_w = NULL;
     a->n_sym_w = 0;
     a->cap_sym_w = 0;
+    a->sym_len = NULL;
+    a->n_sym_len = 0;
+    a->cap_sym_len = 0;
     a->sym_far = NULL;
     a->n_sym_far = 0;
     a->cap_sym_far = 0;
@@ -74,9 +78,14 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
     a->default_mode = -1;
     a->include_dirs = include_dirs;
     a->n_include_dirs = n_include_dirs;
-    /* 默认位宽随格式：32 位格式缺省 bits 32（与 NASM 的 elf32/win32/
-     * macho32 一致），其余缺省 64。显式 `bits` 仍受上面的门控约束。 */
-    a->bits = asm86 ? 16 : (lang_fmt_is_obj32(format) ? 32 : 64);
+    /* 默认位宽随格式：ASM86 固定 16 位；MASM 的 bin 沿用 DOS 传统取 16 位，
+     * 其余格式与默认方言一致（32 位格式 32、64 位格式 64）。显式 `bits`
+     * 仍受上面的门控约束（ADR-0217 D2）。 */
+    a->bits = asm86 && !masm
+                  ? 16
+                  : (masm && format == LANG_FMT_BIN
+                         ? 16
+                         : (lang_fmt_is_obj32(format) ? 32 : 64));
     /* ADR-0082 D2：NASM bin 解析器一开始就有空 .text 节，且它是当前节。
      * 这样「先写 .data 再写 .text」的输出顺序与 NASM 一致；空节不占
      * 文件字节，单节源码的产物不变。 */
@@ -142,6 +151,9 @@ void asm_dispose(Asm *a) {
     free(a->sym_w); /* ASM86 宽度表：名字借用驻留池（ADR-0162） */
     a->sym_w = NULL;
     a->n_sym_w = a->cap_sym_w = 0;
+    free(a->sym_len); /* MASM 长度表（ADR-0217） */
+    a->sym_len = NULL;
+    a->n_sym_len = a->cap_sym_len = 0;
     free(a->sym_far); /* ASM86 远近表：名字借用驻留池（ADR-0163） */
     a->sym_far = NULL;
     a->n_sym_far = a->cap_sym_far = 0;

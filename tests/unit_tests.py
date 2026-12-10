@@ -3231,7 +3231,7 @@ class TestNasmSyntax(TatumTestCase):
             src = Path(d) / "t.asm"
             src.write_text("bits 16\ndb 1\n", encoding="utf-8")
             proc = subprocess.run(
-                [BINARY, "--no-config", "--syntax=masm", "-E", str(src)],
+                [BINARY, "--no-config", "--syntax=masmx", "-E", str(src)],
                 capture_output=True, text=True, encoding="utf-8",
                 errors="replace")
         self.assertEqual(proc.returncode, 2, proc.stderr)
@@ -3290,6 +3290,77 @@ class TestNasmSyntax(TatumTestCase):
         新指令形式在默认方言同样可用，且字节一致。"""
         self.assert_hex(self.EVEX_P + ["vpclmulqdq zmm1, zmm2, zmm3, 0x11"],
                         "62f36d4844cb11", args=self.TATUM)
+
+
+class TestMasmSyntax(TatumTestCase):
+    """`--syntax=masm` 独立方言（ADR-0217 / TC-306）。
+
+    只覆盖首批「基础兼容批」：大小写不敏感、DUP(初值)、位宽切换、
+    `--compat`/`--rom-*` 组合与 CL006 边界。逐字节期望值来自手工推导
+    与本机实测，不用 MASM 二进制作为判据。
+    """
+
+    MASM = ("--syntax=masm",)
+
+    @staticmethod
+    def _asm(lines, *args):
+        assert BINARY is not None, "BINARY 未初始化"
+        source = "".join(line + "\n" for line in lines)
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text(source, encoding="utf-8", newline="\n")
+            out = Path(d) / "t.bin"
+            proc = subprocess.run(
+                [BINARY, "--no-config", "-f", "bin", "-o", str(out), *args,
+                 str(src)],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+            data = out.read_bytes() if out.exists() else None
+        return proc, data
+
+    def test_basic_and_case_insensitive(self):
+        proc, data = self._asm(
+            ["_T SEGMENT AT 0F000H", "here: JMP HERE", "MOV AX,BX",
+             "_T ENDS", "END"], *self.MASM)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(data, bytes.fromhex("ebfe89d8"))
+
+    def test_dup_initializer(self):
+        proc, data = self._asm(["T DB 2 DUP(1,2)"], *self.MASM)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(data, bytes.fromhex("01020102"))
+
+    def test_processor_directive_switches_bits(self):
+        proc, data = self._asm([".386", "MOV EAX,1"], *self.MASM)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(data, bytes.fromhex("b801000000"))
+
+    def test_compat_is_orthogonal(self):
+        proc, data = self._asm(["bits 16", "MOV AX,BX"],
+                               "--syntax=masm", "--compat=asm86-v2")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        # V2 兼容档把 reg,reg 方向位翻成 8B C3（ADR-0163 / 0162 D3）。
+        self.assertEqual(data, bytes.fromhex("8bc3"))
+
+    def test_object_format_rejected(self):
+        assert BINARY is not None
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            src.write_text("MOV AX,BX\n", encoding="utf-8")
+            proc = subprocess.run(
+                [BINARY, "--no-config", "--syntax=masm", "-f", "elf64",
+                 "-o", str(Path(d) / "t.o"), str(src)],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn("requires -f bin", proc.stderr)
+
+    def test_help_lists_masm(self):
+        assert BINARY is not None
+        proc = subprocess.run([BINARY, "--help"], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("tatum|nasm|asm86|masm", proc.stdout)
 
 
 class TestDwarfDebugInfo(TatumTestCase):
@@ -4344,6 +4415,7 @@ INLINE_TEST_CLASSES = [
     TestReadBuffer,
     TestOptimizeFlag,
     TestNasmSyntax,
+    TestMasmSyntax,
     TestReportCommand,
     TestColorTheme,
 ]

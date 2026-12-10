@@ -12,6 +12,9 @@ bool is_punct(const LangTok *t, const char *text) {
  * `wrt` 不是语言级运算符，只是 NASM 给对象格式的重定位修饰。 */
 bool asm_parse_expr(Asm *a, const LangTok *v, size_t n, LangExpr **out) {
     *out = NULL;
+    if (a->masm) {
+        return lang_parse_expr_tokens_masm(a->file, v, n, out);
+    }
     if (a->asm86) {
         return lang_parse_expr_tokens_asm86(a->file, v, n, out);
     }
