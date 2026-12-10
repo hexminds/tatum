@@ -819,6 +819,131 @@ static void test_common_com_error(Capture *cap) {
     link_image_free(&img);
 }
 
+/* cg：唯一组 dgroup = {data,bss}，公共 buf 由 code 引用（ADR-0223 D12）。 */
+static void build_common_group(Buf *b) {
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_lnames_group(b); /* 1 空, 2 code, 3 CODE, 4 data, 5 DATA,
+                          * 6 bss, 7 BSS, 8 dgroup */
+    add_segdef(b, 4, 2, 3);
+    add_segdef(b, 2, 4, 5);
+    add_segdef(b, 2, 6, 7);
+    static const uint8_t members[] = {2, 3};
+    add_grpdef(b, 8, members, 2);
+    add_pubdef_group(b, 0, 1, "start", 0);
+    add_comdef(b, "buf", 2, 2); /* 4 字节、对齐 2 */
+    static const uint8_t code[4] = {0, 0, 0, 0};
+    add_ledata(b, 1, 0, code, sizeof code);
+    static const uint8_t fix[] = {
+        0xC4, 0x00, 0x56, 0x01, /* mov dx,buf：外部目标、frame 目标 */
+        0xC8, 0x02, 0x56, 0x01  /* mov ax,SEG buf */
+    };
+    add_fixupp(b, fix, sizeof fix);
+    add_modend(b);
+}
+
+static void test_common_group_join(Capture *cap) {
+    Buf g;
+    build_common_group(&g);
+    LinkImage img;
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("cg.obj", g.b, g.n, &img));
+    CHECK_I64(cap->errors, 0);
+    int buf = link_sym_find(&img, "buf");
+    CHECK(buf >= 0);
+    CHECK(link_omf_layout(&img, "start", false));
+    CHECK_I64(cap->errors, 0);
+    CHECK_I64(img.n_secs, 4);
+    CHECK_STR(img.secs[3].name, ".common");
+    CHECK_I64(img.secs[3].size, 4);
+    CHECK_I64(img.secs[3].rva, 48);
+    CHECK_I64(img.groups[0].n_secs, 3);
+    CHECK_I64(link_group_of_sec(&img, 3), 0);
+    CHECK_I64(link_group_base(&img, 0), 16);
+    if (buf >= 0) {
+        CHECK_I64(img.syms[buf].sec, 3);
+        CHECK_I64(img.syms[buf].off, 0);
+    }
+    CHECK(link_omf_relocs_apply(&img, false));
+    CHECK_I64(img.secs[0].data[0], 32); /* .common 相对组基址 */
+    CHECK_I64(img.secs[0].data[1], 0);
+    CHECK_I64(img.secs[0].data[2], 1); /* 组段落值 */
+    CHECK_I64(img.secs[0].data[3], 0);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_mz_build(&img, false, &out));
+    const uint8_t *h = (const uint8_t *)out.data;
+    CHECK_I64(link_rd16(h + 0x06), 1); /* SEG buf 产生 1 条表项 */
+    CHECK_I64(link_rd16(h + 0x1C), 2);
+    CHECK_I64(link_rd16(h + 0x1E), 0);
+    sbuf_free(&out);
+    link_image_free(&img);
+}
+
+/* cm：两个组 g1/g2；公共符号不应并入任何组（ADR-0223 D12 的反例）。 */
+static void build_common_multi_group(Buf *b) {
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    uint8_t names[64];
+    size_t nn = 0;
+    names[nn++] = 0;
+    nn += name8(names + nn, "code");
+    nn += name8(names + nn, "CODE");
+    nn += name8(names + nn, "data");
+    nn += name8(names + nn, "DATA");
+    nn += name8(names + nn, "bss");
+    nn += name8(names + nn, "BSS");
+    nn += name8(names + nn, "g1");
+    nn += name8(names + nn, "g2");
+    rec(b, 0x96, names, nn); /* 1 空 2 code 3 CODE 4 data 5 DATA
+                              * 6 bss 7 BSS 8 g1 9 g2 */
+    add_segdef(b, 4, 2, 3);
+    add_segdef(b, 2, 4, 5);
+    add_segdef(b, 2, 6, 7);
+    static const uint8_t m1[] = {2};
+    static const uint8_t m2[] = {3};
+    add_grpdef(b, 8, m1, 1);
+    add_grpdef(b, 9, m2, 1);
+    add_pubdef_group(b, 0, 1, "start", 0);
+    add_comdef(b, "buf", 2, 2);
+    static const uint8_t code[2] = {0, 0};
+    add_ledata(b, 1, 0, code, sizeof code);
+    static const uint8_t fix[] = {0xC4, 0x00, 0x56, 0x01};
+    add_fixupp(b, fix, sizeof fix);
+    add_modend(b);
+}
+
+static void test_common_multi_group(Capture *cap) {
+    Buf g;
+    build_common_multi_group(&g);
+    LinkImage img;
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("cm.obj", g.b, g.n, &img));
+    CHECK_I64(cap->errors, 0);
+    int buf = link_sym_find(&img, "buf");
+    CHECK(buf >= 0);
+    CHECK(link_omf_layout(&img, "start", false));
+    CHECK_I64(cap->errors, 0);
+    CHECK_I64(img.n_groups, 2);
+    CHECK_I64(img.n_secs, 4);
+    CHECK_STR(img.secs[3].name, ".common");
+    CHECK_I64(img.secs[3].rva, 48);
+    CHECK_I64(link_group_of_sec(&img, 3), -1);
+    CHECK_I64(img.groups[0].n_secs, 1);
+    CHECK_I64(img.groups[1].n_secs, 1);
+    if (buf >= 0) {
+        CHECK_I64(img.syms[buf].sec, 3);
+        CHECK_I64(img.syms[buf].off, 0);
+    }
+    CHECK(link_omf_relocs_apply(&img, false));
+    CHECK_I64(img.secs[0].data[0], 0); /* 独立 .common：节内偏移 0 */
+    CHECK_I64(img.secs[0].data[1], 0);
+    link_image_free(&img);
+}
+
 static void test_errors(Capture *cap) {
     Buf a;
     build_a(&a);
@@ -910,6 +1035,8 @@ static void run_tests(void) {
     test_common_merge(&cap);
     test_common_real_def(&cap);
     test_common_com_error(&cap);
+    test_common_group_join(&cap);
+    test_common_multi_group(&cap);
     test_mz_reloc_expand(&cap);
     test_com_seg_error(&cap);
     test_errors(&cap);

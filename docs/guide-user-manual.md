@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.42
+version: 0.43
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -265,7 +265,7 @@ tatum-link -o app.exe app.obj            # MZ EXE（默认）
 tatum-link -o app.com app.obj            # .COM（单段）
 ```
 
-`-f omf` 只接受 16 位，**缺省也是 16**；写 `bits 32`/`bits 64` 报 `AS283`。OMF 只支持 16 位绝对、近 `call`/`jmp` 与段基址三类重定位，`mov eax, sym`、`dq sym` 等报 `AS020`。`--syntax nasm` 下可用 `SEG sym` 取段值（`mov ax, seg data`、`dw seg data`），字段必须是 16 位，其他宽度报 `AS020`；MZ 头会写段基址重定位表，`.COM` 含段基址修正报 `LK028`。同一方言下可用 `group dgroup .data .bss` 声明组（ADR-0223 D9）：`mov ax, dgroup` 取组段落值，组内符号的 16 位偏移以组为基址，`seg sym` 指向组；链接器会自动把组员重排为连续块（非组节可能被整体前移或后移），无需手工保证节序。同一方言下还可用 `common name size[:align]` 声明公共符号（ADR-0223 D11）：链接器取多个声明的最大 size/最严对齐并放进专用 `.common` 段，真实定义优先；`size` 必须被 `align` 整除，否则报 `AS285`；含公共符号的 `.COM` 报 `LK028`。`tatum-link` 读 OMF 时按段名合并同名段，MZ 输出按段落（16 字节）对齐并在镜像后合成 4 KiB 栈；`.COM` 要求恰好一个段，文件即装入映像（DOS 装到 `0x100`），绝对 16 位地址自动加 `0x100`。OMF 不能与 32/64 位目标混链（`LK013`），也不接受 `--subsystem`/`--dynamic-linker`/`--image-base`/`-l`（`LK009`）。
+`-f omf` 只接受 16 位，**缺省也是 16**；写 `bits 32`/`bits 64` 报 `AS283`。OMF 只支持 16 位绝对、近 `call`/`jmp` 与段基址三类重定位，`mov eax, sym`、`dq sym` 等报 `AS020`。`--syntax nasm` 下可用 `SEG sym` 取段值（`mov ax, seg data`、`dw seg data`），字段必须是 16 位，其他宽度报 `AS020`；MZ 头会写段基址重定位表，`.COM` 含段基址修正报 `LK028`。同一方言下可用 `group dgroup .data .bss` 声明组（ADR-0223 D9）：`mov ax, dgroup` 取组段落值，组内符号的 16 位偏移以组为基址，`seg sym` 指向组；链接器会自动把组员重排为连续块（非组节可能被整体前移或后移），无需手工保证节序。同一方言下还可用 `common name size[:align]` 声明公共符号（ADR-0223 D11）：链接器取多个声明的最大 size/最严对齐并放进 `.common` 段（镜像只有一个组时并入该组，D12），真实定义优先；`size` 必须被 `align` 整除，否则报 `AS285`；含公共符号的 `.COM` 报 `LK028`。`tatum-link` 读 OMF 时按段名合并同名段，MZ 输出按段落（16 字节）对齐并在镜像后合成 4 KiB 栈；`.COM` 要求恰好一个段，文件即装入映像（DOS 装到 `0x100`），绝对 16 位地址自动加 `0x100`。OMF 不能与 32/64 位目标混链（`LK013`），也不接受 `--subsystem`/`--dynamic-linker`/`--image-base`/`-l`（`LK009`）。
 
 **看汇编器实际吃到了什么**
 
@@ -1156,10 +1156,7 @@ start:
   `size`（NASM 对非整除会静默截断，本汇编器报 `AS285`）。
 - `common` 隐含全局；再写同名 `global`/`extern` 报 `AS285`，与标签同名
   按重复定义报 `SY001`。
-- `tatum-link` 把多个模块的同名公共声明合并为最大 `size`、最严
-  `align`，真实定义优先；仍为公共的符号按对齐放进专用 BSS 输出节
-  `.common`（追加在输入节之后），符号值是节内偏移。访问时用
-  `mov ax, seg buf` 装载 `.common` 段，再取 16 位偏移。
+- `tatum-link` 把多个模块的同名公共声明合并为最大 `size`、最严 `align`，真实定义优先；仍为公共的符号按对齐放进 `.common` 节。镜像只有一个组时 `.common` 并入该组（典型 DGROUP），`mov ax, dgroup` 之后可直接用 16 位偏移访问公共变量；无组或多个组时 `.common` 独立，需用 `mov ax, seg buf` 装载该段。
 - 含公共符号的 `.COM` 因多出 `.common` 节不满足单节约束，报 `LK028`。
 
 ### `type name kind`

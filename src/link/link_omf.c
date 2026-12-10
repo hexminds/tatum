@@ -1027,6 +1027,13 @@ static bool omf_alloc_commons(LinkImage *img, const char *entry) {
     int c = link_section_find_or_add(img, ".common", 0, 16, true);
     LinkOutSection *cs = &img->secs[c];
     cs->bss = true;
+    /* 唯一组时把 .common 追加为组成员（ADR-0223 D12）：公共符号的 16 位
+     * 偏移与 SEG 随后以组基址为 frame；无组或多组保持独立 .common。 */
+    if (img->n_groups == 1 && !link_group_add_sec(img, 0, c)) {
+        diag_error_c("LK027", entry ? entry : "tatum-link", 0,
+                     "cannot add .common to the only group");
+        return false;
+    }
     if (cs->size > 0xFFFF) {
         diag_error_c("LK027", entry ? entry : "tatum-link", 0,
                      "OMF common symbols exceed 64 KiB in .common");

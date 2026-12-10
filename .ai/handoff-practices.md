@@ -65,6 +65,9 @@
 - `fuzz_smoke` 同时覆盖汇编与反汇编；判零发现前先看摘要里的 `assemble=` /
   `disasm=` 两档计数。determinism 口径是同一 seed **且同一版脚本**。出处：
   `docs/testing.md`、`docs/08-security-privacy.md` §2。
+- `test_link_omf` 的 `Capture.errors` 跨用例累计、不会自动清零；新用例若断言
+  “加载/布局无诊断”，开头必须 `cap->errors = 0`，否则会继承上一用例故意
+  触发的错误计数，看起来像新用例回归。出处：TC-316、`test_link_omf.c`。
 - 负例要真的会红：`nasm_err` 判据是「两侧都拒」，只看 NASM 返回码会把
   「NASM 拒、tatum 照编」判成通过（BUG-049）；补负例后要验证它能失败。
   出处：`docs/external-tools/nasm-bugs.md`、`docs/development-log.md` 搜 BUG-049。
@@ -407,6 +410,11 @@
   NASM `common buf 16:2` → `length=8, align=2`；`data type 0x61` 表示
   near，NASM `:0` 会写 `0x62`（far/无对齐），本仓链接侧报 `LK025`。
   不要按“length 就是 size”解码。出处：ADR-0223 D11、TC-315。
+- **唯一组时公共符号的 frame 由组成员身份自动决定**：`.common` 加入唯一组后，
+  公共符号引用仍是外部目标 + `FRAME=5`，链接器 frame=target 分支因
+  `target_sec` 在组内而取组基址；不要为此改 FIXUPP 或 writer。判据：组成员数
+  比 GRPDEF 多 1、16 位偏移 = `.common.rva + 节内偏移 - 组基址`、`SEG` =
+  组基址/16。出处：ADR-0223 D12、`link_omf.c`、TC-316。
 - **给 `LangObjSym` 加字段后必须在 `lang_obj_add_sym` 里显式清零**：它用
   realloc 扩容，新槽不归零；漏清零会让新字段是垃圾，例如把普通外部符号
   误判成 common。出处：`lang_obj.c`、TC-315。

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.405
+version: 0.406
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -7849,4 +7849,21 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   偏移回填、`.common` 16 字节 BSS、`LK028`、`AS285`、NASM COMDEF 互操作）。
 - **限制**：不做 far common、`LIDATA` 与 32 位 OMF；公共不自动并入
   DGROUP，访问需 `seg` 装载 `.common` 段。
+- **提交**：仍未提交（未获授权）。
+
+## 2026-12-11T16:00:00+08:00 TC-316 唯一组时公共符号并入组（ADR-0223 D12）
+
+- **目标**：修复 D11 的可用性缺口——DOS small 模型里 `common` 应位于
+  DGROUP，`mov ax, dgroup` 之后应能直接用 16 位偏移访问。
+- **决策**：镜像恰好只有一个组时，布局前把 `.common` 追加为该组最后
+  成员；无组或多组保持独立 `.common`。不按组名硬编码，不改 FIXUPP。
+- **实现**：`omf_alloc_commons` 创建 `.common` 后调用
+  `link_group_add_sec(img, 0, c)`；D10 块重排把 `.common` 排到组块末尾，
+  frame=target 自动取组基址，16 位偏移 = `.common.rva + off - 组基址`，
+  `SEG` = 组基址/16。
+- **验证**：`test_link_omf` 383 检查（新增唯一组 + 多组用例）；
+  `omf16_group_common.asm` e2e：MZ `crlc=2`、镜像代码
+  `B8 01 00 8E D8 BA 20 00 B8 01 00 B8 00 4C CD 21`；Debug/Release
+  ctest 与五项文档门禁见会话记录。
+- **限制**：多个组时无法判定公共归属；不做 far common、库与 32 位 OMF。
 - **提交**：仍未提交（未获授权）。

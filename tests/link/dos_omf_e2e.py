@@ -103,8 +103,9 @@ def main():
     group_lib_asm = here / "omf16_group_lib.asm"
     common_asm = here / "omf16_common.asm"
     common_lib_asm = here / "omf16_common_lib.asm"
+    group_common_asm = here / "omf16_group_common.asm"
     for p in (app_asm, lib_asm, com_asm, seg_asm, group_asm, group_lib_asm,
-              common_asm, common_lib_asm):
+              common_asm, common_lib_asm, group_common_asm):
         if not p.is_file():
             print("dos_omf_e2e: 找不到夹具 %s" % p)
             return 1
@@ -243,6 +244,32 @@ def main():
             assert cimage[:len(ccode)] == ccode, "公共符号段值/偏移回填不符"
             assert cimage[16] == 0xC3, "lib 的 .text 应在偏移 16（近返回 ret）"
             assert cimage[32:48] == b"\x00" * 16, ".common 应为 16 字节 BSS"
+
+            # 批次 6：唯一组时公共符号并入组（ADR-0223 D12）。.common
+            # 成为 dgroup 最后成员，偏移与 SEG 以组基址 16 为 frame。
+            gc_obj = tmp / "group_common.obj"
+            assemble(args.tatum, group_common_asm, gc_obj, syntax="nasm")
+            gctypes, _ = parse_omf(gc_obj.read_bytes())
+            assert 0x9A in gctypes and 0xB0 in gctypes, \
+                "组 + 公共夹具应同时产生 GRPDEF 与 COMDEF"
+            gcexe = tmp / "group_common.exe"
+            p = link(args.link, [gc_obj], gcexe)
+            assert p.returncode == 0, "组 + 公共链接失败：\n%s\n%s" % (
+                p.stdout, p.stderr)
+            gcdata = gcexe.read_bytes()
+            gch = parse_mz(gcdata)
+            assert gch["crlc"] == 2, "dgroup 与 SEG buf 各应产生 1 条重定位"
+            assert rd16(gcdata, 0x1C) == 1 and rd16(gcdata, 0x1E) == 0
+            assert rd16(gcdata, 0x20) == 9 and rd16(gcdata, 0x22) == 0
+            gcimage = gcdata[0x200:]
+            assert len(gcimage) == 64, "组 + 公共镜像长度应为 64"
+            gccode = bytes.fromhex(
+                "B8 01 00 8E D8 BA 20 00 B8 01 00 B8 00 4C CD 21")
+            assert gcimage[:len(gccode)] == gccode, \
+                "公共符号在组内的偏移/段值回填不符"
+            assert gcimage[16:18] == bytes.fromhex("34 12")
+            assert gcimage[32:64] == b"\x00" * 32, \
+                ".bss 与 .common 应为零填充"
 
             # AS285：common 只接受 nasm+omf；非法 size/align。
             bad_common = tmp / "common_bad.asm"

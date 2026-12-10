@@ -1,7 +1,7 @@
 ---
 title: 构建、发布与运维
 doc_id: OPS
-version: 0.51
+version: 0.52
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -396,7 +396,7 @@ build/bin/Release/tatum -f omf --syntax nasm -o grp_lib.obj \
     tests/link/fixtures/omf16_group_lib.asm
 build/bin/Release/tatum-link -o grp.exe grp.obj grp_lib.obj
 
-# 公共符号（COMDEF，ADR-0223 D11）：链接进专用 .common 节
+# 公共符号（COMDEF，ADR-0223 D11）：链接进 .common（唯一组时并入 DGROUP，D12）
 build/bin/Release/tatum -f omf --syntax nasm -o common.obj \
     tests/link/fixtures/omf16_common.asm
 build/bin/Release/tatum -f omf --syntax nasm -o common_lib.obj \

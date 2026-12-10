@@ -1,7 +1,7 @@
 ---
 title: 16 位 OMF 目标文件与 DOS MZ/COM 链接（L2）
 adr_id: ADR-0223
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -33,8 +33,9 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
   `GRPDEF(0x9A)`、`EXTDEF(0x8C)`、`PUBDEF(0x90)`、`LEDATA(0xA0)`、
   `FIXUPP(0x9C)`、`MODEND(0x8A)`；忽略 `COMENT(0x88)` 等非语义记录。
 - 批次 2 前不支持 `GRPDEF`；批次 3 支持（D9）；批次 5 支持 `COMDEF`
-  （D11）。仍不支持 `LIDATA`、`LINNUM`、库文件、覆盖层与 32 位段；
-  遇到即报 `LK025`（不支持）或 `LK024`（记录损坏）。
+  （D11）；批次 6 在唯一组时把公共符号并入该组（D12）。仍不支持
+  `LIDATA`、`LINNUM`、库文件、覆盖层与 32 位段；遇到即报 `LK025`
+  （不支持）或 `LK024`（记录损坏）。
 - 段对齐固定 paragraph(16)；`CODE`/`DATA`/`BSS` 由节属性决定 class；
   未命名节用序号生成名字。
 
@@ -194,13 +195,23 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
   公共的符号分配到专用 BSS 输出节 `.common`（paragraph 对齐，追加在
   输入节之后），按各自对齐依次占位；节内偏移即符号值，超过 64 KiB 报
   `LK027`。未引用的公共照常分配。
-- **取值与限制**：公共符号的 16 位偏移以 `.common` 节为 frame；`SEG`
-  取得 `.common` 的段号；跨段近引用仍报 `LK026`。`.COM` 因多出
-  `.common` 节不满足单节约束，报 `LK028`。不做 far common（data type
-  `0x62`，报 `LK025`）、库与 32 位 OMF；不自动并入 DGROUP。
+- **取值与限制**：无组或多个组时，公共符号的 16 位偏移以 `.common` 节
+  为 frame，`SEG` 取得 `.common` 的段号；唯一组时由 D12 并入该组。
+  跨段近引用仍报 `LK026`。`.COM` 因多出 `.common` 节不满足单节约束，
+  报 `LK028`。不做 far common（data type `0x62`，报 `LK025`）、库与
+  32 位 OMF。
 - **验证**：writer 单元核对 `COMDEF` 字节与外部索引顺序；linker 单元
   覆盖合并、真实定义优先、未引用分配与 `.COM` 约束；e2e 覆盖公共引用
   与 `nasm -f obj` 产物互操作。
+
+### D12 批次 6：唯一组时公共符号并入组（2026-12-11 增补）
+
+- **触发**：D11 把公共符号放在独立 `.common` 节，DOS 程序必须先 `SEG` 装载该段，不能在 `mov ax, dgroup` 之后直接用 16 位偏移访问公共变量；这与常见 small 模型（`common` 位于 DGROUP）不符。
+- **决策**：布局前分配公共符号时，若镜像**恰好只有一个组**（典型为 `dgroup`），把 `.common` 追加为该组最后一个成员；无组或多个组时保持 D11 的独立 `.common` 行为。
+- **实现取向**：`omf_alloc_commons` 创建 `.common` 后调用 `link_group_add_sec` 把它加入唯一组；随后 D10 的块重排把 `.common` 放在组块末尾。不改 FIXUPP：公共符号引用仍是外部目标 + `FRAME=5`（target），回填时目标在组内，D9 的 frame=target 规则自动取组基址，16 位偏移 = `.common.rva + 节内偏移 - 组基址`，`SEG` = `组基址 / 16`。
+- **兼容性**：不含 `common` 的输入字节零变化；无组或多组的含 `common` 输入字节也不变；只有“唯一组 + `common`”输入的段序与回填值改变，属预期。`.COM` 仍在分配之后做单节检查，因此唯一组 + `common` 照旧报 `LK028`。
+- **限制**：多个组时无法判定公共符号应归哪个组，保持独立 `.common`；不按组名硬编码 `dgroup`；不做 far common、库与 32 位 OMF。
+- **验证**：`test_link_omf` 覆盖唯一组（组员数、组基址、16 位偏移与 `SEG` 回填、MZ 表项）与多组（`.common` 不并入）；e2e 夹具 `omf16_group_common.asm` 断言 `mov ax, dgroup` 之后 `mov dx, buf` 为组内偏移、`SEG buf` 等于组段值。
 
 ## 3. 被否决的方案
 
@@ -222,9 +233,9 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
   MZ/COM；`SEG` 修正与 MZ 重定位表让多段程序可自行装载段寄存器；
   组使 DOS 程序能用 `mov ax, dgroup` 一次装载 DS/ES；符号与段模型与
   32/64 位共用。
-- **负面**：组自动重排会改变含组输入的最终段序（D10）；公共符号分配在
-  独立 `.common` 节，需要 `seg` 自行装载该段，`.COM` 无法包含公共；
-  无 LIDATA/32 位 OMF；
+- **负面**：组自动重排会改变含组输入的最终段序（D10）；公共符号在
+  唯一组时并入该组（D12），无组或多组时仍在独立 `.common` 节、需要
+  `seg` 自行装载，`.COM` 无法包含公共；无 LIDATA/32 位 OMF；
   COM 只支持单段且不能含段基址修正。
-- **复审触发**：需要 far common、公共并入 DGROUP、库、LIDATA、32 位
-  OMF、overlay，或 DOS 运行时自动回归。
+- **复审触发**：需要 far common、多个组的公共归属策略、库、LIDATA、
+  32 位 OMF、overlay，或 DOS 运行时自动回归。

@@ -1646,9 +1646,9 @@ source_of_truth: false
 
 ### test_link_omf
 
-- **测试目的**：验证 tatum-link 的 OMF 读取、合并与 MZ/COM 写出（TC-312）：内存构造两个 16 位 OMF 模块，校验变长索引与校验和、同名段按字节对齐合并、EXTDEF/PUBDEF 符号偏移、FIXUPP 转成 ABS16/PC16 并回填、MZ 头的 SS:SP/CS:IP 与 .COM 的装入偏移；负例覆盖 LK024/LK025/LK026/LK028/LK013
+- **测试目的**：验证 tatum-link 的 OMF 读取、合并与 MZ/COM 写出（TC-312）：内存构造两个 16 位 OMF 模块，校验变长索引与校验和、同名段按字节对齐合并、EXTDEF/PUBDEF 符号偏移、FIXUPP 转成 ABS16/PC16 并回填、MZ 头的 SS:SP/CS:IP 与 .COM 的装入偏移；组与公共符号覆盖 GRPDEF 重排、COMDEF 分配、唯一组时并入组（D12）；负例覆盖 LK024/LK025/LK026/LK028/LK013
 - **测试条件**：tests/unit/test_link_omf.c 直接编译 src/link 下的非 main 源文件，输入为手工构造的 OMF 字节，不依赖外部工具
-- **可能出现的测试结果**：通过：324 项检查全部通过；失败：合并偏移、回填值、MZ/COM 布局或诊断码与期望不符，多为 OMF 读写或布局回归
+- **可能出现的测试结果**：通过：383 项检查全部通过；失败：合并偏移、回填值、MZ/COM 布局或诊断码与期望不符，多为 OMF 读写或布局回归
 
 ### test_link_pe
 
@@ -1798,7 +1798,7 @@ source_of_truth: false
 
 ### dos_omf_e2e
 
-- **测试目的**：tatum-link 16 位 DOS OMF/MZ 端到端（TC-312 / ADR-0223）：用 tatum -f omf 汇编两个模块并链接为 MZ，校验 OMF 记录序列与校验和、MZ 头（MZ/页数/minalloc/SS:SP/CS:IP）与镜像中的 16 位偏移和近调用回填；.COM 校验文件即装入映像；负例覆盖 LK010/LK005/LK028/LK024；找到 NASM 时追加 nasm -f obj 互操作
+- **测试目的**：tatum-link 16 位 DOS OMF/MZ 端到端（TC-312 / ADR-0223）：用 tatum -f omf 汇编两个模块并链接为 MZ，校验 OMF 记录序列与校验和、MZ 头（MZ/页数/minalloc/SS:SP/CS:IP）与镜像中的 16 位偏移和近调用回填；.COM 校验文件即装入映像；组、公共符号与唯一组并入 DGROUP（D12）；负例覆盖 LK010/LK005/LK028/LK024；找到 NASM 时追加 nasm -f obj 互操作
 - **测试条件**：tests/link/dos_omf_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主只做结构 Golden（无 DOS 运行环境），NASM 缺失时只跳过互操作子项
 - **可能出现的测试结果**：通过：退出码 0，记录结构、MZ/COM 布局与回填值正确，负例诊断码相符；失败：记录校验、头字段、回填偏移或诊断码与期望不符
 

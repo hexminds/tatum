@@ -1,7 +1,7 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -394,8 +394,10 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   同名多个公共声明取最大 `size` 与最严 `align`；真实 `PUBDEF` 优先并
   清除 common 标记。布局前把仍为公共的符号按各自对齐分配进专用 BSS
   输出节 `.common`（paragraph 对齐，追加在输入节之后），符号值即节内
-  偏移；超过 64 KiB 报 `LK027`。far COMDEF（data type `0x62`）与非法
-  对齐报 `LK025`/`LK024`。`.COM` 因多出 `.common` 节报 `LK028`。
+  偏移；若镜像只有一个组，`.common` 追加为该组最后成员（D12），16 位
+  偏移与 `SEG` 以组基址为 frame；无组或多组保持独立节。超过 64 KiB 报
+  `LK027`。far COMDEF（data type `0x62`）与非法对齐报
+  `LK025`/`LK024`。`.COM` 因多出 `.common` 节报 `LK028`。
 - FIXUPP：接受 `LOC=1`（16 位偏移）与 `LOC=2`（段基址，ADR-0223 D7）；
   `THREAD` 子记录与 `LOC=0`（8 位）/`LOC=3`（远指针）报 `LK025`。`FRAME`
   接受 `TARGET`、`GRPDEF`（D9）与 `SEGDEF`；外部 frame、绝对 frame
@@ -423,5 +425,6 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   （`e_lfarlc=0x1C`）；`e_minalloc=0x100`、`e_maxalloc=0xFFFF`，
   `SS=(镜像末段+1)`、`SP=0x1000`，`CS:IP` 为入口，`e_ovno=0`。镜像从
   头之后开始，尾部补齐到段落边界。写文件失败报 `LK011`。
-- 批次 2/3/5 已完成 `SEG`、MZ 重定位表、`GRPDEF`/`DGROUP` 与
-  `COMDEF`；仍不做 `LIDATA` 与 32 位 OMF。
+- 批次 2/3/5/6 已完成 `SEG`、MZ 重定位表、`GRPDEF`/`DGROUP`、
+  `COMDEF` 与唯一组时公共符号并入组（D12）；仍不做 `LIDATA` 与
+  32 位 OMF。
