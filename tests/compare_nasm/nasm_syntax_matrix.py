@@ -2508,11 +2508,24 @@ CASES = [
     ('tc277-gap-lwp', 'bits 64\nlwpins eax, [rbx], 1\n'),
     ('tc277-gap-fred', 'bits 64\nerets\n'),
     ('tc277-gap-getsec', 'bits 64\ngetsec\n'),
-    # ---- TC-293：NASM 方括号伪指令未实现（ADR-0074 §4.2）----
-    ('bracket-bits', '[bits 64]\n'),
+    # ---- TC-294 / ADR-0208：NASM 方括号伪指令 ----
+    ('bracket-bits', '[bits 64]\nmov rax, rbx\n'),
     ('bracket-org', '[org 0x100]\ndb 1\n'),
     ('bracket-section', '[section .text]\ndb 1\n'),
-    ('bracket-default', '[default rel]\n'),
+    ('bracket-global', '[global f]\nf:\nret\n'),
+    ('bracket-extern', '[extern puts]\n'),
+    ('bracket-cpu', '[bits 16]\n[cpu 8086]\nmov ax, bx\n'),
+    ('bracket-default', '[default rel]\nbits 64\nmov rax, [x]\nx: dq 0\n'),
+    # 非法写法：两侧都必须拒绝。
+    ('bracket-trailing', '[bits 64] db 1\n'),
+    ('bracket-unknown', '[db 1]\n'),
+    ('bracket-unterminated', '[bits 64\n'),
+    ('bracket-empty', '[]\n'),
+    # 未纳入首批的方括号伪指令：NASM 接受、tatum 报 AS277。
+    ('bracket-gap-absolute', '[absolute 0]\nresb 1\n'),
+    ('bracket-gap-map', '[map all x.map]\n'),
+    ('bracket-gap-list', '[list -]\n'),
+    ('bracket-gap-warning', '[warning +all]\n'),
 ]
 
 # 期望标签：未登记者按 `same` 判。gap 的字符串写清原因，便于对照 ADR-0074 §4.2。
@@ -2532,11 +2545,15 @@ EXPECT = {
     'tc277-gap-lwp': 'gap:TC-277 非目标（AMD LWP）',
     'tc277-gap-fred': 'gap:TC-277 非目标（Intel FRED）',
     'tc277-gap-getsec': 'gap:TC-277 非目标（Intel TXT GETSEC）',
-    # TC-293：方括号伪指令未实现，tatum 报 AS165；ADR-0074 §4.2 登记。
-    'bracket-bits': 'gap:AS165（方括号伪指令未实现，ADR-0074 §4.2）',
-    'bracket-org': 'gap:AS165（方括号伪指令未实现，ADR-0074 §4.2）',
-    'bracket-section': 'gap:AS165（方括号伪指令未实现，ADR-0074 §4.2）',
-    'bracket-default': 'gap:AS165（方括号伪指令未实现，ADR-0074 §4.2）',
+    # TC-294 / ADR-0208：7 个映射型方括号伪指令转 same；其余项与非法写法登记。
+    'bracket-trailing': 'nasm_err',
+    'bracket-unknown': 'nasm_err',
+    'bracket-unterminated': 'nasm_err',
+    'bracket-empty': 'nasm_err',
+    'bracket-gap-absolute': 'gap:AS277（[absolute] 需绝对段语义，ADR-0208 D4）',
+    'bracket-gap-map': 'gap:AS277（[map] 需映射文件输出，ADR-0208 D4）',
+    'bracket-gap-list': 'gap:AS277（[list] 需清单开关，ADR-0208 D4）',
+    'bracket-gap-warning': 'gap:AS277（[warning] 需警告开关，ADR-0208 D4）',
     'colon-equals': 'nasm_err',
     # TC-234 / BUG-049：APX map4 的 EVEX.aaa 低两位必须为 0、bit2 是 NF 而非
     # 掩码，NASM 与 tatum 都拒 {k}/{z}。

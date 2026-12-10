@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.383
+version: 0.384
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -7284,4 +7284,25 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   ADR-0074 0.21→0.22、ADR-0202 0.1→0.2、ADR README 1.135→1.136、
   status 2.198→2.199、本文件 0.382→0.383；`docs/test-cases.md`
   由生成器重写。
+- **提交**：本轮改动尚未提交（未获授权）。
+
+## 2026-12-10T08:04:37+08:00 TC-294 NASM 方括号伪指令（7 个映射型）
+
+- **决策**：ADR-0208（Accepted，用户选定「7 个映射型」）。`[bits]`/
+  `[org]`/`[section]`/`[global]`/`[extern]`/`[cpu]`/`[default]` 在
+  `--syntax=nasm` 下递归交给既有处理器；默认方言不变。
+- **实现**：`src/lang_asm.c` 在 `asm_body` 取到 head 后、标识符检查前
+  识别 `[`，新增 `asm_bracket_directive()`：首个 `]` 结束、拒绝残留/
+  空括号/未识别名字；新增诊断 `AS277`（518 码 / 915 调用点）。
+  缺失 `]` 由语句分组层 `PA011` 先行拦截，不重复造码。
+- **边界**：`[absolute]`/`[map]`/`[list]`/`[warning]` 继续登记为缺口；
+  `[error]` 是 NASM 的用户错误触发伪指令，不列入。
+- **测试**：`test_lang_asm` **14419** checks（新增 7 组正例 + 4 组
+  负例；红阶段 10 条失败）；矩阵 2166→**2177**（NASM 通过 2074、
+  逐字节相同 2022、与 EXPECT 不符 0；7 条转 same、4 条 `gap:AS277`、
+  4 条 `nasm_err`）。
+- **同步**：ADR-0208、ADR-0074 0.22→0.23、ADR README 1.136→1.137、
+  status 2.199→2.200、本文件 0.383→0.384；`docs/diagnostics.md`
+  与 `docs/test-cases.md` 由生成器重写。
+- **验证**：Debug/Release 全量构建零告警；CTest 各 287/287。
 - **提交**：本轮改动尚未提交（未获授权）。

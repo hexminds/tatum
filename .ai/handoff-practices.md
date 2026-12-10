@@ -192,6 +192,10 @@
   `LangAsmSpans`，bytes 是副本；借 `LangObj` 节缓冲会拿到悬垂指针。
   提示符只在终端输出；诊断是 `<dbg>:<会话序号>:<列>`。出处：ADR-0052、
   `docs/reference/tatum-dbg.md`。
+- NASM 方括号伪指令的配对由 `lang_parser.c` 的 `parse_raw` 分组深度负责：
+  缺失 `]` 报 `PA011`，汇编层只处理已配对后的残留/空括号/未识别
+  （`AS277`）。加新括号语法先看这两层，别只在 `lang_asm.c` 里补。
+  出处：ADR-0208、TC-294。
 
 ## 8. 取证与外部参考
 

@@ -4929,6 +4929,40 @@ static void run_tests(void) {
         asm_fail_msg("default rel\n", "unsupported instruction 'default'");
     }
 
+    /* NASM 方括号伪指令（ADR-0208 / TC-294），逐字节判据同 NASM 3.02。 */
+    {
+        LangAsmOptions aopt;
+        memset(&aopt, 0, sizeof aopt);
+        aopt.nasm = 1;
+        asm_ok_opt("[bits 64]\nmov rax, rbx\n",
+                   &aopt, (const unsigned char *)"\x48\x89\xD8", 3);
+        asm_ok_opt("[org 0x100]\ndb 1\n",
+                   &aopt, (const unsigned char *)"\x01", 1);
+        asm_ok_opt("[section .text]\ndb 1\n",
+                   &aopt, (const unsigned char *)"\x01", 1);
+        asm_ok_opt("[global f]\nf:\nret\n",
+                   &aopt, (const unsigned char *)"\xC3", 1);
+        asm_ok_opt("[extern puts]\n", &aopt, NULL, 0);
+        asm_ok_opt("[bits 16]\n[cpu 8086]\nmov ax, bx\n",
+                   &aopt, (const unsigned char *)"\x89\xD8", 2);
+        const unsigned char bdr[] = {
+            0x48, 0x8B, 0x05, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0
+        };
+        asm_ok_opt("[default rel]\nbits 64\nmov rax, [x]\nx: dq 0\n",
+                   &aopt, bdr, sizeof bdr);
+        /* 非法写法与 NASM 同判：缺失 ']' 由语句分组层报 PA011；
+         * ']' 后残留与未识别名字由本层报 AS277。 */
+        asm_fail_msg_opt("[bits 64\n", &aopt, "unterminated");
+        asm_fail_msg_opt("[bits 64] db 1\n", &aopt,
+                         "garbage found after bracket directive");
+        asm_fail_msg_opt("[db 1]\n", &aopt,
+                         "unrecognized bracket directive 'db'");
+        /* 默认方言不认方括号伪指令，仍走 AS165。 */
+        asm_fail_msg("[bits 64]\n",
+                     "expected label, directive or instruction");
+    }
+
     /* NASM 方括号内段超越（ADR-0084 / TC-120），逐字节判据同 nasm 3.02。 */
     {
         LangAsmOptions aopt;

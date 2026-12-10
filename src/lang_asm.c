@@ -183,6 +183,59 @@ static bool asm_times(Asm *a, const LangIrStmt *s, size_t body) {
     return true;
 }
 
+/* NASM 方括号伪指令（ADR-0208 / TC-294）：`[bits 64]` 一类写法只在
+ * nasm 方言下识别。内层名字必须能映射到既有处理器；以首个 `]` 结束，
+ * 其后不得再有记号（与 NASM 的 directive-garbage-eol 同判）。 */
+static bool asm_bracket_directive(Asm *a, const LangIrStmt *s, size_t body) {
+    size_t close = body + 1;
+    while (close < s->n && strcmp(s->v[close].text, "]") != 0) {
+        close++;
+    }
+    if (close >= s->n) {
+        diag_error_c_at("AS277", a->file, s->v[body].line, s->v[body].col,
+                        "unterminated bracket directive");
+        return false;
+    }
+    if (close + 1 < s->n) {
+        diag_error_c_at("AS277", a->file, s->v[close + 1].line,
+                        s->v[close + 1].col,
+                        "garbage found after bracket directive");
+        return false;
+    }
+    if (close == body + 1) {
+        diag_error_c_at("AS277", a->file, s->v[body].line, s->v[body].col,
+                        "empty bracket directive");
+        return false;
+    }
+    const LangTok *name = &s->v[body + 1];
+    static const char *const allowed[] = {
+        "bits", "org", "section", "global", "extern", "cpu", "default",
+    };
+    bool known = false;
+    if (name->kind == LANG_TOK_IDENT) {
+        for (size_t i = 0; i < sizeof allowed / sizeof allowed[0]; i++) {
+            if (strcasecmp(name->text, allowed[i]) == 0) {
+                known = true;
+                break;
+            }
+        }
+    }
+    if (!known) {
+        diag_error_c_at("AS277", a->file, name->line, name->col,
+                        "unrecognized bracket directive '%s'", name->text);
+        return false;
+    }
+    /* 只把「名字 + 参数」交给既有处理器；数组是原语句的切片，不拥有。 */
+    LangIrStmt inner = {
+        .v = (LangTok *)(s->v + body + 1),
+        .n = close - body - 1,
+        .line = name->line,
+        .col = name->col,
+        .owned = false,
+    };
+    return asm_body(a, &inner, 0);
+}
+
 bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     const LangTok *head;
     const LangTok *vex_tok = NULL;    /* 首个选择前缀记号（三类共用） */
@@ -242,6 +295,12 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         return true;
     }
     head = &s->v[body];
+    /* NASM 方括号伪指令（ADR-0208 / TC-294）：只在 nasm 方言下识别，
+     * 默认方言仍按未知语句报 AS165。 */
+    if (a->nasm && head->kind == LANG_TOK_PUNCT &&
+        strcmp(head->text, "[") == 0) {
+        return asm_bracket_directive(a, s, body);
+    }
     if (head->kind != LANG_TOK_IDENT) {
         diag_error_c_at("AS165", a->file, head->line, head->col,
                         "expected label, directive or instruction, got '%s'",
