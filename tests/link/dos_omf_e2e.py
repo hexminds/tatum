@@ -104,8 +104,9 @@ def main():
     common_asm = here / "omf16_common.asm"
     common_lib_asm = here / "omf16_common_lib.asm"
     group_common_asm = here / "omf16_group_common.asm"
+    lidata_asm = here / "omf16_lidata.asm"
     for p in (app_asm, lib_asm, com_asm, seg_asm, group_asm, group_lib_asm,
-              common_asm, common_lib_asm, group_common_asm):
+              common_asm, common_lib_asm, group_common_asm, lidata_asm):
         if not p.is_file():
             print("dos_omf_e2e: 找不到夹具 %s" % p)
             return 1
@@ -270,6 +271,34 @@ def main():
             assert gcimage[16:18] == bytes.fromhex("34 12")
             assert gcimage[32:64] == b"\x00" * 32, \
                 ".bss 与 .common 应为零填充"
+
+            # 批次 7：LIDATA 读写（ADR-0223 D13）。重复串写 0xA2，
+            # 链接后段数据与逐字节 LEDATA 完全相同。
+            lid_obj = tmp / "lidata.obj"
+            assemble(args.tatum, lidata_asm, lid_obj)
+            ltypes, lpayloads = parse_omf(lid_obj.read_bytes())
+            assert ltypes.count(0xA2) == 2, "应有 2 条 LIDATA（单字节/双字节周期）"
+            l0 = lpayloads[ltypes.index(0xA2)]
+            assert l0 == bytes.fromhex("02 00 00 C8 00 00 00 01 AA"), \
+                "单字节周期 LIDATA 记录体不符"
+            l1 = lpayloads[ltypes.index(0xA2) + 1]
+            assert l1 == bytes.fromhex("02 C8 00 32 00 00 00 02 34 12"), \
+                "双字节周期 LIDATA 记录体不符"
+
+            lexe = tmp / "lidata.exe"
+            p = link(args.link, [lid_obj], lexe)
+            assert p.returncode == 0, "LIDATA 链接失败：\n%s\n%s" % (
+                p.stdout, p.stderr)
+            ldata = lexe.read_bytes()
+            lh = parse_mz(ldata)
+            assert lh["cparhdr"] == 0x20 and lh["crlc"] == 0
+            limage = ldata[0x200:]
+            assert len(limage) == 319, "LIDATA 镜像长度应为 319"
+            assert limage[:5] == bytes.fromhex("B8 00 4C CD 21")
+            assert limage[16:216] == b"\xAA" * 200, "单字节周期展开不符"
+            assert limage[216:316] == bytes.fromhex("34 12") * 50, \
+                "双字节周期展开不符"
+            assert limage[316:319] == b"\xAB" * 3, "尾部 LEDATA 不符"
 
             # AS285：common 只接受 nasm+omf；非法 size/align。
             bad_common = tmp / "common_bad.asm"

@@ -19,6 +19,7 @@
 #define OMF_GRPDEF 0x9A
 #define OMF_FIXUPP 0x9C
 #define OMF_LEDATA 0xA0
+#define OMF_LIDATA 0xA2
 #define OMF_COMDEF 0xB0
 
 #define OMF_LEDATA_MAX 1024
@@ -144,7 +145,7 @@ static const char *omf_seg_name(const LangObjSection *s, size_t idx, char *tmp,
 /* FIXUPP 目标是否是外部符号。 */
 static bool omf_reloc_target(const LangObj *obj, const LangObjReloc *r,
                              unsigned *seg_idx, unsigned *ext_idx,
-                             unsigned *ext_map, size_t n_ext) {
+                             const unsigned *ext_map, size_t n_ext) {
     if (r->sym >= obj->n_syms || !obj->syms[r->sym].name ||
         !obj->syms[r->sym].name[0]) {
         return omf_fail("OMF relocation has an invalid symbol index");
@@ -159,6 +160,173 @@ static bool omf_reloc_target(const LangObj *obj, const LangObjReloc *r,
     }
     *ext_idx = ext_map[r->sym];
     return true;
+}
+
+#define OMF_LIDATA_MIN_RUN 8
+#define OMF_LIDATA_MAX_PERIOD 4
+
+/* 在块内寻找以 start 起、周期 1–4 字节的最长重复串（ADR-0223 D13）。
+ * locked 标记重定位字段，重复串不得覆盖；展开长度必须达到阈值且为
+ * 周期的整数倍。 */
+static bool omf_find_repeat(const uint8_t *chunk, size_t n, size_t start,
+                            const bool *locked, unsigned *period,
+                            size_t *span) {
+    size_t best = 0;
+    unsigned best_p = 0;
+    for (unsigned p = 1; p <= OMF_LIDATA_MAX_PERIOD && start + p <= n; p++) {
+        bool overlap = false;
+        for (unsigned j = 0; j < p; j++) {
+            if (locked[start + j]) {
+                overlap = true;
+                break;
+            }
+        }
+        if (overlap) {
+            break; /* 更长的周期同样覆盖该锁定字节 */
+        }
+        size_t k = start + p;
+        while (k < n && !locked[k] &&
+               chunk[k] == chunk[start + (k - start) % p]) {
+            k++;
+        }
+        size_t s = k - start;
+        s -= s % p;
+        if (s > best) {
+            best = s;
+            best_p = p;
+        }
+    }
+    if (best < OMF_LIDATA_MIN_RUN) {
+        return false;
+    }
+    *period = best_p;
+    *span = best;
+    return true;
+}
+
+static bool omf_emit_ledata(SBuf *out, unsigned seg_idx, size_t off,
+                            const uint8_t *data, size_t len, SBuf *rec) {
+    sbuf_free(rec);
+    sbuf_init(rec);
+    if (!omf_put_index(rec, seg_idx)) {
+        return false;
+    }
+    put_u16(rec, (unsigned)off);
+    sbuf_putn(rec, (const char *)data, len);
+    return omf_record(out, OMF_LEDATA, rec);
+}
+
+/* 平铺字面块：Repeat Count + Block Count=0 + count + 周期字节。 */
+static bool omf_emit_lidata(SBuf *out, unsigned seg_idx, size_t off,
+                            unsigned repeat, const uint8_t *pat,
+                            unsigned period, SBuf *rec) {
+    sbuf_free(rec);
+    sbuf_init(rec);
+    if (!omf_put_index(rec, seg_idx)) {
+        return false;
+    }
+    put_u16(rec, (unsigned)off);
+    put_u16(rec, repeat);
+    put_u16(rec, 0);
+    put_u8(rec, period);
+    sbuf_putn(rec, (const char *)pat, period);
+    return omf_record(out, OMF_LIDATA, rec);
+}
+
+/* 写 [start, end) 内的重定位；FIXUPP 必须紧随其数据记录。 */
+static bool omf_emit_fixups(SBuf *out, const LangObj *obj,
+                            const LangObjSection *s, size_t start, size_t end,
+                            const unsigned *ext_map, const int *sec_group) {
+    SBuf fixes;
+    sbuf_init(&fixes);
+    bool ok = true;
+    for (size_t r = 0; ok && r < s->n_relocs; r++) {
+        const LangObjReloc *rel = &s->relocs[r];
+        if (rel->offset < start || rel->offset >= end) {
+            continue;
+        }
+        uint32_t d = rel->offset - (uint32_t)start;
+        const LangObjSym *rs = &obj->syms[rel->sym];
+        bool is_group_sym = rs->section == LANG_SEC_GROUP;
+        bool external = !rs->section_sym && rs->section == -1;
+        unsigned seg_idx = 0, ext_idx = 0;
+        if (!is_group_sym &&
+            !omf_reloc_target(obj, rel, &seg_idx, &ext_idx, ext_map,
+                              obj->n_syms)) {
+            ok = false;
+            break;
+        }
+        /* 目标节所属组（组内偏移以组为 frame，ADR-0223 D9）。 */
+        int sg = (!external && !is_group_sym && rs->section >= 0)
+                     ? sec_group[rs->section]
+                     : -1;
+        /* PLT32 的内部加数是 `字段值 − 2`；OMF 自相对修正自己会
+         * 减 2，所以目标位移要还原成 `符号偏移 + 字段值`。 */
+        int64_t tvalue = (rs->section_sym ? 0 : (int64_t)rs->offset) +
+                         rel->addend +
+                         (rel->type == LANG_R_X86_64_PLT32 ? 2 : 0);
+        unsigned m, locat;
+        if (rel->type == LANG_R_X86_64_16) {
+            m = 1; /* segment-relative 16-bit offset */
+            locat = 1;
+        } else if (rel->type == LANG_R_X86_64_PLT32) {
+            m = 0; /* self-relative 16-bit displacement */
+            locat = 1;
+        } else if (rel->type == LANG_R_SEG16) {
+            m = 1;     /* segment-relative */
+            locat = 2; /* 段基址修正（ADR-0223 D7/D9） */
+        } else {
+            ok = omf_fail("OMF relocation type is not supported");
+            break;
+        }
+        put_u8(&fixes, 0x80u | (m ? 0x40u : 0u) |
+                             (locat << 2) | ((d >> 8) & 3u));
+        put_u8(&fixes, d & 0xFFu);
+        if (rel->type == LANG_R_X86_64_PLT32 && !external) {
+            /* F=0，FRAME=5，T=0，P=0（带目标位移），TARGT=0 段。 */
+            put_u8(&fixes, 0x50);
+            if (!omf_put_index(&fixes, seg_idx)) {
+                ok = false;
+                break;
+            }
+            if (tvalue < 0 || tvalue > 0xFFFF) {
+                ok = omf_fail("OMF target offset exceeds 16 bits");
+                break;
+            }
+            put_u16(&fixes, (unsigned)tvalue);
+        } else if (rel->type == LANG_R_X86_64_16 && is_group_sym) {
+            /* 裸组名作 16 位值：target 为组（FRAME=5，TARGT=1）。 */
+            put_u8(&fixes, 0x55);
+            ok = omf_put_index(&fixes, (unsigned)rs->offset + 1);
+        } else if (rel->type == LANG_R_X86_64_16 && sg >= 0) {
+            /* 组内 16 位偏移：FRAME=1 组，target 仍为节。 */
+            put_u8(&fixes, 0x14);
+            ok = omf_put_index(&fixes, (unsigned)sg + 1) &&
+                 omf_put_index(&fixes, seg_idx);
+        } else if (rel->type == LANG_R_SEG16) {
+            /* 段基址：组名/组内符号的 target 改为组（0x55），
+             * 其余沿用段（0x54）或外部（0x56）。 */
+            if (is_group_sym) {
+                put_u8(&fixes, 0x55);
+                ok = omf_put_index(&fixes, (unsigned)rs->offset + 1);
+            } else if (sg >= 0) {
+                put_u8(&fixes, 0x55);
+                ok = omf_put_index(&fixes, (unsigned)sg + 1);
+            } else {
+                put_u8(&fixes, external ? 0x56u : 0x54u);
+                ok = omf_put_index(&fixes, external ? ext_idx : seg_idx);
+            }
+        } else {
+            /* 普通 16 位偏移（无组）：FRAME=5，TARGT=2 外部 / 0 段。 */
+            put_u8(&fixes, external ? 0x56u : 0x54u);
+            ok = omf_put_index(&fixes, external ? ext_idx : seg_idx);
+        }
+    }
+    if (ok && fixes.len > 0) {
+        ok = omf_record(out, OMF_FIXUPP, &fixes);
+    }
+    sbuf_free(&fixes);
+    return ok;
 }
 
 bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
@@ -430,6 +598,8 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
             }
 
             uint8_t chunk[OMF_LEDATA_MAX];
+            bool locked[OMF_LEDATA_MAX];
+            memset(locked, 0, end - pos);
 
             /* 本文件内定义的符号走段目标：绝对修正把“符号偏移 + 加数”
              * 写进字段（NASM 同形），PC 相对则清空字段、把目标偏移放进
@@ -445,6 +615,10 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                 if (rel->offset < pos || rel->offset >= end) {
                     continue;
                 }
+                uint32_t o = rel->offset - (uint32_t)pos;
+                /* 重定位字段固定 2 字节，不得进入 LIDATA 重复串。 */
+                locked[o] = true;
+                locked[o + 1] = true;
                 if (rel->sym >= obj->n_syms) {
                     continue;
                 }
@@ -452,7 +626,6 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                 if (!rs->name || !rs->name[0] || rs->section < 0) {
                     continue;
                 }
-                uint32_t o = rel->offset - (uint32_t)pos;
                 /* 只有绝对修正把目标偏移写进字段；PC 相对字段清零。 */
                 int64_t v = rel->addend +
                             (rs->section_sym ? 0 : (int64_t)rs->offset);
@@ -466,107 +639,42 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                 }
             }
 
-            sbuf_free(&rec);
-            sbuf_init(&rec);
-            if (!omf_put_index(&rec, (unsigned)si + 1)) {
-                sbuf_free(&rec);
-                ok = false;
-                break;
-            }
-            put_u16(&rec, (unsigned)pos);
-            sbuf_putn(&rec, (const char *)chunk, end - pos);
-            ok = omf_record(out, OMF_LEDATA, &rec);
-
-            /* 该块内的修正。 */
-            SBuf fixes;
-            sbuf_init(&fixes);
-            for (size_t r = 0; ok && r < s->n_relocs; r++) {
-                const LangObjReloc *rel = &s->relocs[r];
-                if (rel->offset < pos || rel->offset >= end) {
+            /* 块内按重复串切分（ADR-0223 D13）：无重复区的字节仍走
+             * LEDATA；重复串写 LIDATA，FIXUPP 紧随各自的数据记录。 */
+            size_t lit = pos;
+            size_t k = pos;
+            while (ok && k < end) {
+                if (locked[k - pos]) {
+                    k++;
                     continue;
                 }
-                uint32_t d = rel->offset - (uint32_t)pos;
-                const LangObjSym *rs = &obj->syms[rel->sym];
-                bool is_group_sym = rs->section == LANG_SEC_GROUP;
-                bool external = !rs->section_sym && rs->section == -1;
-                unsigned seg_idx = 0, ext_idx = 0;
-                if (!is_group_sym &&
-                    !omf_reloc_target(obj, rel, &seg_idx, &ext_idx, ext_map,
-                                      obj->n_syms)) {
-                    ok = false;
-                    break;
+                unsigned period = 0;
+                size_t span = 0;
+                if (!omf_find_repeat(chunk, end - pos, k - pos, locked,
+                                     &period, &span)) {
+                    k++;
+                    continue;
                 }
-                /* 目标节所属组（组内偏移以组为 frame，ADR-0223 D9）。 */
-                int sg = (!external && !is_group_sym && rs->section >= 0)
-                             ? sec_group[rs->section]
-                             : -1;
-                /* PLT32 的内部加数是 `字段值 − 2`；OMF 自相对修正自己会
-                 * 减 2，所以目标位移要还原成 `符号偏移 + 字段值`。 */
-                int64_t tvalue = (rs->section_sym ? 0 : (int64_t)rs->offset) +
-                                 rel->addend +
-                                 (rel->type == LANG_R_X86_64_PLT32 ? 2 : 0);
-                unsigned m, locat;
-                if (rel->type == LANG_R_X86_64_16) {
-                    m = 1; /* segment-relative 16-bit offset */
-                    locat = 1;
-                } else if (rel->type == LANG_R_X86_64_PLT32) {
-                    m = 0; /* self-relative 16-bit displacement */
-                    locat = 1;
-                } else if (rel->type == LANG_R_SEG16) {
-                    m = 1;     /* segment-relative */
-                    locat = 2; /* 段基址修正（ADR-0223 D7/D9） */
-                } else {
-                    ok = omf_fail("OMF relocation type is not supported");
-                    break;
+                if (k > lit) {
+                    ok = omf_emit_ledata(out, (unsigned)si + 1, lit,
+                                         chunk + (lit - pos), k - lit, &rec) &&
+                         omf_emit_fixups(out, obj, s, lit, k, ext_map,
+                                         sec_group);
                 }
-                put_u8(&fixes, 0x80u | (m ? 0x40u : 0u) |
-                                     (locat << 2) | ((d >> 8) & 3u));
-                put_u8(&fixes, d & 0xFFu);
-                if (rel->type == LANG_R_X86_64_PLT32 && !external) {
-                    /* F=0，FRAME=5，T=0，P=0（带目标位移），TARGT=0 段。 */
-                    put_u8(&fixes, 0x50);
-                    if (!omf_put_index(&fixes, seg_idx)) {
-                        ok = false;
-                        break;
-                    }
-                    if (tvalue < 0 || tvalue > 0xFFFF) {
-                        ok = omf_fail("OMF target offset exceeds 16 bits");
-                        break;
-                    }
-                    put_u16(&fixes, (unsigned)tvalue);
-                } else if (rel->type == LANG_R_X86_64_16 && is_group_sym) {
-                    /* 裸组名作 16 位值：target 为组（FRAME=5，TARGT=1）。 */
-                    put_u8(&fixes, 0x55);
-                    ok = omf_put_index(&fixes, (unsigned)rs->offset + 1);
-                } else if (rel->type == LANG_R_X86_64_16 && sg >= 0) {
-                    /* 组内 16 位偏移：FRAME=1 组，target 仍为节。 */
-                    put_u8(&fixes, 0x14);
-                    ok = omf_put_index(&fixes, (unsigned)sg + 1) &&
-                         omf_put_index(&fixes, seg_idx);
-                } else if (rel->type == LANG_R_SEG16) {
-                    /* 段基址：组名/组内符号的 target 改为组（0x55），
-                     * 其余沿用段（0x54）或外部（0x56）。 */
-                    if (is_group_sym) {
-                        put_u8(&fixes, 0x55);
-                        ok = omf_put_index(&fixes, (unsigned)rs->offset + 1);
-                    } else if (sg >= 0) {
-                        put_u8(&fixes, 0x55);
-                        ok = omf_put_index(&fixes, (unsigned)sg + 1);
-                    } else {
-                        put_u8(&fixes, external ? 0x56u : 0x54u);
-                        ok = omf_put_index(&fixes,
-                                           external ? ext_idx : seg_idx);
-                    }
-                } else {
-                    /* 普通 16 位偏移（无组）：FRAME=5，TARGT=2 外部 / 0 段。 */
-                    put_u8(&fixes, external ? 0x56u : 0x54u);
-                    ok = omf_put_index(&fixes, external ? ext_idx : seg_idx);
+                if (ok) {
+                    ok = omf_emit_lidata(out, (unsigned)si + 1, k,
+                                         (unsigned)(span / period),
+                                         chunk + (k - pos), period, &rec);
                 }
+                k += span;
+                lit = k;
             }
-            if (ok && fixes.len > 0) {
-                ok = omf_record(out, OMF_FIXUPP, &fixes);
+            if (ok && lit < end) {
+                ok = omf_emit_ledata(out, (unsigned)si + 1, lit,
+                                     chunk + (lit - pos), end - lit, &rec) &&
+                     omf_emit_fixups(out, obj, s, lit, end, ext_map,
+                                     sec_group);
             }
-            sbuf_free(&fixes);
             pos = end;
         }
     }

@@ -458,6 +458,148 @@ static void test_common_records(void) {
     lang_obj_free(&obj);
 }
 
+static void test_lidata_flat(void) {
+    /* ADR-0223 D13：32 字节 0xAA 重复串写 LIDATA；前后仍为 LEDATA。 */
+    LangObj obj;
+    lang_obj_init(&obj);
+    int d = lang_obj_add_section(&obj, ".data");
+    obj.secs[d].size = 35;
+    sbuf_putc(&obj.secs[d].bytes, 0x00);
+    sbuf_putc(&obj.secs[d].bytes, 0x11);
+    unsigned char fill = 0xAA;
+    for (int i = 0; i < 32; i++) {
+        sbuf_putc(&obj.secs[d].bytes, (char)fill);
+    }
+    sbuf_putc(&obj.secs[d].bytes, 0x7E);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_omf(&obj, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    size_t n = out.len;
+
+    CHECK_I64(count_type(p, n, 0xA0), 2); /* 前后两段 LEDATA */
+    CHECK_I64(count_type(p, n, 0xA2), 1); /* 中间一段 LIDATA */
+
+    size_t plen = 0;
+    const uint8_t *r = find_type(p, n, 0xA2, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {
+            0x01,             /* SEGDEF 1 */
+            0x02, 0x00,       /* 偏移 2 */
+            0x20, 0x00,       /* repeat 32 */
+            0x00, 0x00,       /* block count 0：字面块 */
+            0x01, 0xAA        /* count 1，数据 0xAA */
+        };
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    r = find_type(p, n, 0xA0, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {0x01, 0x00, 0x00, 0x00, 0x11};
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_lidata_period(void) {
+    /* 双字节周期：40 字节的 34 12 重复串只产一条 LIDATA。 */
+    LangObj obj;
+    lang_obj_init(&obj);
+    int d = lang_obj_add_section(&obj, ".data");
+    obj.secs[d].size = 40;
+    for (int i = 0; i < 20; i++) {
+        sbuf_putc(&obj.secs[d].bytes, 0x34);
+        sbuf_putc(&obj.secs[d].bytes, 0x12);
+    }
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_omf(&obj, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    size_t n = out.len;
+
+    CHECK_I64(count_type(p, n, 0xA0), 0);
+    CHECK_I64(count_type(p, n, 0xA2), 1);
+    size_t plen = 0;
+    const uint8_t *r = find_type(p, n, 0xA2, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {
+            0x01, 0x00, 0x00,       /* 段 1，偏移 0 */
+            0x14, 0x00,             /* repeat 20 */
+            0x00, 0x00,             /* block count 0 */
+            0x02, 0x34, 0x12        /* 周期 2：34 12 */
+        };
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+static void test_lidata_reloc_side(void) {
+    /* 重定位字段不进入重复串：0..4 与 6..32 分属 LEDATA/LIDATA。 */
+    LangObj obj;
+    lang_obj_init(&obj);
+    int t = lang_obj_add_section(&obj, ".text");
+    int d = lang_obj_add_section(&obj, ".data");
+    obj.secs[t].flags = ELF64_SHF_EXECINSTR;
+    obj.secs[t].size = 32;
+    unsigned char fill = 0xAA;
+    for (int i = 0; i < 32; i++) {
+        sbuf_putc(&obj.secs[t].bytes, (char)fill);
+    }
+    obj.secs[d].size = 2;
+    sbuf_putc(&obj.secs[d].bytes, 0x34);
+    sbuf_putc(&obj.secs[d].bytes, 0x12);
+    size_t sec_d = lang_obj_add_sym(&obj, ".data", d, 0, false, true);
+    lang_obj_add_reloc(&obj, t, 4, LANG_R_X86_64_16, 0, (uint32_t)sec_d);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_omf(&obj, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    size_t n = out.len;
+
+    CHECK_I64(count_type(p, n, 0xA2), 1);
+    size_t plen = 0;
+    const uint8_t *r = find_type(p, n, 0xA2, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {
+            0x01, 0x06, 0x00,       /* 段 1，偏移 6 */
+            0x1A, 0x00,             /* repeat 26 */
+            0x00, 0x00,             /* block count 0 */
+            0x01, 0xAA
+        };
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    r = find_type(p, n, 0xA0, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {
+            0x01, 0x00, 0x00, 0xAA, 0xAA, 0xAA, 0xAA, 0x00, 0x00
+        };
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    r = find_type(p, n, 0x9C, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {0xC4, 0x04, 0x54, 0x02};
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_records();
     test_chunking();
@@ -465,6 +607,9 @@ static void run_tests(void) {
     test_seg_fixup();
     test_group_records();
     test_common_records();
+    test_lidata_flat();
+    test_lidata_period();
+    test_lidata_reloc_side();
 }
 
 TEST_MAIN()

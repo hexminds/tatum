@@ -944,6 +944,171 @@ static void test_common_multi_group(Capture *cap) {
     link_image_free(&img);
 }
 
+static void add_lidata(Buf *b, uint8_t seg, uint16_t off,
+                       const uint8_t *block, size_t n) {
+    uint8_t p[1024];
+    p[0] = seg;
+    put16(p + 1, off);
+    memcpy(p + 3, block, n);
+    rec(b, 0xA2, p, n + 3);
+}
+
+static void build_lidata_mod(Buf *b, const uint8_t *blk, size_t n) {
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_lnames(b);
+    add_segdef(b, 16, 2, 3);
+    add_lidata(b, 1, 0, blk, n);
+    add_modend(b);
+}
+
+static void test_lidata(Capture *cap) {
+    /* ADR-0223 D13：两个顶层平铺块展开 8 字节，紧随 FIXUPP 按展开后的
+     * 偏移 2 定位，回填目标段（段 2，rva 16）的 16 位偏移。 */
+    static const uint8_t blk[] = {
+        0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00,
+        0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00
+    };
+    Buf b;
+    memset(&b, 0, sizeof b);
+    add_theader(&b);
+    add_lnames(&b);
+    add_segdef(&b, 16, 2, 3);
+    add_segdef(&b, 16, 4, 5);
+    add_pubdef(&b, 1, "start", 0);
+    add_lidata(&b, 1, 0, blk, sizeof blk);
+    static const uint8_t fix[] = {0xC4, 0x02, 0x50, 0x02, 0x04, 0x00};
+    add_fixupp(&b, fix, sizeof fix);
+    add_modend(&b);
+
+    LinkImage img;
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("lid.obj", b.b, b.n, &img));
+    CHECK_I64(cap->errors, 0);
+    CHECK_I64(img.secs[0].size, 16);
+    CHECK_I64(img.secs[0].n_relocs, 1);
+    if (img.secs[0].n_relocs == 1) {
+        CHECK_I64(img.secs[0].relocs[0].kind, LINK_R_ABS16);
+        CHECK_I64(img.secs[0].relocs[0].offset, 2);
+        CHECK_I64(img.secs[0].relocs[0].target_sec, 1);
+    }
+    CHECK(link_omf_layout(&img, "start", false));
+    CHECK(link_omf_relocs_apply(&img, false));
+    CHECK_I64(img.secs[0].data[0], 0);
+    CHECK_I64(img.secs[0].data[2], 0x04);
+    CHECK_I64(img.secs[0].data[3], 0x00);
+    CHECK_I64(img.secs[0].data[6], 0);
+    link_image_free(&img);
+}
+
+static void test_lidata_nested(Capture *cap) {
+    /* 嵌套块：顶层 repeat 2 + 2 个子块，各 repeat 3，展开 12 字节。 */
+    static const uint8_t blk[] = {
+        0x02, 0x00, 0x02, 0x00,
+        0x03, 0x00, 0x00, 0x00, 0x01, 0xAA,
+        0x03, 0x00, 0x00, 0x00, 0x01, 0xBB
+    };
+    Buf b;
+    build_lidata_mod(&b, blk, sizeof blk);
+    LinkImage img;
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("lidn.obj", b.b, b.n, &img));
+    CHECK_I64(cap->errors, 0);
+    static const uint8_t want[] = {
+        0xAA, 0xAA, 0xAA, 0xBB, 0xBB, 0xBB,
+        0xAA, 0xAA, 0xAA, 0xBB, 0xBB, 0xBB
+    };
+    CHECK_I64(img.secs[0].size, 16);
+    CHECK(memcmp(img.secs[0].data, want, sizeof want) == 0);
+    link_image_free(&img);
+}
+
+static void test_lidata_errors(Capture *cap) {
+    LinkImage img;
+    Buf b;
+
+    /* repeat 为 0 -> LK024。 */
+    static const uint8_t zero_repeat[] = {0x00, 0x00, 0x00, 0x00, 0x01, 0xAA};
+    build_lidata_mod(&b, zero_repeat, sizeof zero_repeat);
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("lid0.obj", b.b, b.n, &img));
+    CHECK_STR(cap->last_code, "LK024");
+    link_image_free(&img);
+
+    /* 字面块 count 为 0 -> LK024。 */
+    static const uint8_t zero_count[] = {0x01, 0x00, 0x00, 0x00, 0x00};
+    build_lidata_mod(&b, zero_count, sizeof zero_count);
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("lidc.obj", b.b, b.n, &img));
+    CHECK_STR(cap->last_code, "LK024");
+    link_image_free(&img);
+
+    /* 字面数据截断 -> LK024。 */
+    static const uint8_t trunc[] = {0x01, 0x00, 0x00, 0x00, 0x02, 0xAA};
+    build_lidata_mod(&b, trunc, sizeof trunc);
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("lidtr.obj", b.b, b.n, &img));
+    CHECK_STR(cap->last_code, "LK024");
+    link_image_free(&img);
+
+    /* 展开超过 64 KiB -> LK024。 */
+    static const uint8_t big[] = {0xFF, 0xFF, 0x00, 0x00, 0x02, 0xAA, 0xBB};
+    build_lidata_mod(&b, big, sizeof big);
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("lidbig.obj", b.b, b.n, &img));
+    CHECK_STR(cap->last_code, "LK024");
+    link_image_free(&img);
+
+    /* 目标为 BSS 段 -> LK024。 */
+    uint8_t names[64];
+    size_t nn = 0;
+    names[nn++] = 0;
+    nn += name8(names + nn, "bss");
+    nn += name8(names + nn, "BSS");
+    static const uint8_t blk[] = {0x01, 0x00, 0x00, 0x00, 0x01, 0xAA};
+    memset(&b, 0, sizeof b);
+    add_theader(&b);
+    rec(&b, 0x96, names, nn);
+    add_segdef(&b, 16, 2, 3);
+    add_lidata(&b, 1, 0, blk, sizeof blk);
+    add_modend(&b);
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("lidbss.obj", b.b, b.n, &img));
+    CHECK_STR(cap->last_code, "LK024");
+    link_image_free(&img);
+
+    /* 嵌套超过 32 层 -> LK024。 */
+    uint8_t deep[512];
+    size_t dn = 0;
+    deep[dn++] = 0x01;
+    deep[dn++] = 0x00;
+    deep[dn++] = 0x00;
+    deep[dn++] = 0x00;
+    deep[dn++] = 0x01;
+    deep[dn++] = 0xAA;
+    for (int i = 0; i < 34; i++) {
+        memmove(deep + 4, deep, dn);
+        deep[0] = 0x01;
+        deep[1] = 0x00;
+        deep[2] = 0x01;
+        deep[3] = 0x00;
+        dn += 4;
+    }
+    build_lidata_mod(&b, deep, dn);
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("lidd.obj", b.b, b.n, &img));
+    CHECK_STR(cap->last_code, "LK024");
+    link_image_free(&img);
+}
+
 static void test_errors(Capture *cap) {
     Buf a;
     build_a(&a);
@@ -1037,6 +1202,9 @@ static void run_tests(void) {
     test_common_com_error(&cap);
     test_common_group_join(&cap);
     test_common_multi_group(&cap);
+    test_lidata(&cap);
+    test_lidata_nested(&cap);
+    test_lidata_errors(&cap);
     test_mz_reloc_expand(&cap);
     test_com_seg_error(&cap);
     test_errors(&cap);

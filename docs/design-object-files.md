@@ -1,7 +1,7 @@
 ---
 title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.22
+version: 0.23
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -376,14 +376,14 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
 - 不比 `align`、节文件偏移、Mach-O 的 `addr` 与节 flags 的 `LOC/EXT_RELOC` 位、COFF 的节 flags（ALIGN 位 + `.rodata` 归类差异）。
 - win32 的 16/8 位用例要求两侧**都失败**（NASM 也不支持）。
 
-## 10. 16 位 DOS OMF（omf，ADR-0223 / TC-312、TC-313、TC-315）
+## 10. 16 位 DOS OMF（omf，ADR-0223 / TC-312、TC-313、TC-315、TC-317）
 
 - **范围**：`tatum -f omf` 产出 Intel OMF-51 的 16 位子集，供
   `tatum-link` 生成 MZ EXE 或 `.COM`。只接受 `bits 16`；其他位宽报
   `AS283`。
 - **记录**：`THEADR`（模块名 `tatum`）→ `LNAMES` → `SEGDEF*` →
-  `GRPDEF*` → `PUBDEF` → `EXTDEF` → `COMDEF*` → `LEDATA`/`FIXUPP`* →
-  `MODEND`；`COMENT` 不写，链接器读取时忽略。
+  `GRPDEF*` → `PUBDEF` → `EXTDEF` → `COMDEF*` → `LEDATA`/`LIDATA`/
+  `FIXUPP`* → `MODEND`；`COMENT` 不写，链接器读取时忽略。
 - **长度与校验**：每条记录 `type(1) + length(2, 含 checksum) + data +
   checksum(1)`；`length` 含 checksum，整条记录字节和 mod 256 为 0。
   `SEGDEF` 的段名/类名/overlay、`PUBDEF` 的 group/segment、
@@ -393,6 +393,11 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
   段长、名字与类名来自 `LangObjSection`；可执行段类名 `CODE`、
   `NOBITS` 段类名 `BSS`、其余 `DATA`。`LEDATA` 每 1 KiB 一条，
   被修正字段不跨块边界。
+- **重复数据**：1 KiB 块内周期为 1–4 字节、展开长度至少 8 字节且为
+  周期整数倍的重复串写 `LIDATA`（`0xA2`，ADR-0223 D13）：`Repeat
+  Count = 展开长度 / 周期`、`Block Count = 0`、字面 `count = 周期` 后跟
+  周期字节；重定位字段（2 字节）旁路为 `LEDATA`，`FIXUPP` 紧随其数据
+  记录。只写平铺字面块，不写嵌套块。
 - **组**：`--syntax nasm` 的 `group <name> <sec>...` 写 `GRPDEF`
   （`0x9A`）：组名 `LNAMES` 索引 + 每个成员 `0xFF + SEGDEF 索引`。
   组名同时登记为 `section == LANG_SEC_GROUP` 的符号，`mov ax, dgroup`
@@ -422,11 +427,12 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
   `OB004`（段长/符号偏移超过 16 位或名字超过 255 字节）。
 - **与 NASM 的差异**：不写 NASM 的 `COMENT` 与“The Netwide Assembler”
   注释；段默认 paragraph 对齐（NASM 默认 byte）；`THEADR` 模块名固定
-  `tatum`；`MODEND` 不带起始地址。记录布局、变长索引与 `FIXUPP`
+  `tatum`；`MODEND` 不带起始地址；重复串写 `LIDATA`（NASM 3.02 仍写
+  `LEDATA`）。除 `LIDATA` 压缩外，记录布局、变长索引与 `FIXUPP`
   位域与 NASM `-f obj` 一致。
-- **验证**：`tests/unit/test_lang_omf.c` 逐记录核对字节与校验和、
-  `tests/link/dos_omf_e2e.py` 做结构 Golden 并在有 NASM 时交叉读取
-  `nasm -f obj` 产物。
+- **验证**：`tests/unit/test_lang_omf.c` 逐记录核对字节与校验和（含
+  `LIDATA` 记录体与重定位旁路）、`tests/link/dos_omf_e2e.py` 做结构
+  Golden 并在有 NASM 时交叉读取 `nasm -f obj` 产物。
 
 ## 11. 未决事项
 

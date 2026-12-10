@@ -1,7 +1,7 @@
 ---
 title: 16 位 OMF 目标文件与 DOS MZ/COM 链接（L2）
 adr_id: ADR-0223
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -31,11 +31,13 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
   `bits 16` 源文件，32 位 OMF 与 32 位段属性报错。
 - 记录：`THEADR(0x80)`、`LNAMES(0x96)`、`SEGDEF(0x98)`、
   `GRPDEF(0x9A)`、`EXTDEF(0x8C)`、`PUBDEF(0x90)`、`LEDATA(0xA0)`、
-  `FIXUPP(0x9C)`、`MODEND(0x8A)`；忽略 `COMENT(0x88)` 等非语义记录。
+  `LIDATA(0xA2)`、`FIXUPP(0x9C)`、`MODEND(0x8A)`；忽略 `COMENT(0x88)`
+  等非语义记录。
 - 批次 2 前不支持 `GRPDEF`；批次 3 支持（D9）；批次 5 支持 `COMDEF`
-  （D11）；批次 6 在唯一组时把公共符号并入该组（D12）。仍不支持
-  `LIDATA`、`LINNUM`、库文件、覆盖层与 32 位段；遇到即报 `LK025`
-  （不支持）或 `LK024`（记录损坏）。
+  （D11）；批次 6 在唯一组时把公共符号并入该组（D12）；批次 7 支持
+  16 位 `LIDATA` 读写（D13）。仍不支持 `LIDATA` 的 32 位形式 `A3`、
+  `LINNUM`、库文件、覆盖层与 32 位段；遇到即报 `LK025`（不支持）或
+  `LK024`（记录损坏）。
 - 段对齐固定 paragraph(16)；`CODE`/`DATA`/`BSS` 由节属性决定 class；
   未命名节用序号生成名字。
 
@@ -49,7 +51,8 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
   局部符号不发布到 `PUBDEF`：被引用时 `FIXUPP` 直接指向其所属
   `SEGDEF`，符号偏移留在被修正字段里（与 NASM `-f obj` 实测一致，
   避免跨模块局部名冲突）。
-- 节数据按 1 KiB 分块输出 `LEDATA`；BSS 不输出数据。
+- 节数据按 1 KiB 分块输出 `LEDATA`，其中足够长的重复串改写为
+  `LIDATA`（D13）；BSS 不输出数据。
 - 重定位输出 `FIXUPP`：16 位段内偏移与自相对（PC 相对）修正见下；
   段基址（paragraph）修正见 D7。
 - `MODEND` 写入模块结束；暂不写入口地址（入口由链接器 `-e` 指定）。
@@ -96,8 +99,9 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
 ### D6 验证
 
 - 单元测试：OMF 记录读写、`LNAMES`/`SEGDEF`/`GRPDEF` 索引、
-  `PUBDEF`/`EXTDEF`、`LEDATA` 分块、`FIXUPP` 偏移/PC 相对/段基址/
-  组 frame、校验和、损坏记录错误码；
+  `PUBDEF`/`EXTDEF`、`LEDATA` 分块、`LIDATA` 展开（平铺/嵌套/多顶层
+  块/紧随 `FIXUPP`）、`FIXUPP` 偏移/PC 相对/段基址/组 frame、校验和、
+  损坏记录错误码；
   MZ 头字段、段布局、栈、入口、重定位表；COM 前缀与约束。
 - 端到端：`tatum -f omf` + `tatum-link` 产出 MZ/COM，Python 解析
   头与镜像并核对入口与字节；无 DOS 运行环境，所有宿主只做结构
@@ -213,6 +217,16 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
 - **限制**：多个组时无法判定公共符号应归哪个组，保持独立 `.common`；不按组名硬编码 `dgroup`；不做 far common、库与 32 位 OMF。
 - **验证**：`test_link_omf` 覆盖唯一组（组员数、组基址、16 位偏移与 `SEG` 回填、MZ 表项）与多组（`.common` 不并入）；e2e 夹具 `omf16_group_common.asm` 断言 `mov ax, dgroup` 之后 `mov dx, buf` 为组内偏移、`SEG buf` 等于组段值。
 
+### D13 批次 7：`LIDATA` 读写（2026-12-11 增补）
+
+- **触发**：`-f omf` 对 `times N db x` 这类重复数据逐字节写 `LEDATA`，目标文件体积随重复次数线性增长；同时 MASM 等 DOS 工具产出的 OMF 会使用 `LIDATA(0xA2)`，链接器此前直接报 `LK025` 无法读取。
+- **范围**：writer 对足够长的重复串写 `LIDATA(0xA2)`；linker 读取 `LIDATA(0xA2)`（含嵌套块与多顶层块），并让紧随的 `FIXUPP` 按展开后的偏移定位。32 位形式 `A3` 仍报 `LK025`。
+- **writer 取向**：外层仍是 1 KiB 分块：先把重定位字段值写入块内临时字节，再在不含重定位字段（2 字节）的区域识别重复串。周期取 1–4 字节中展开长度最长者；展开长度至少 8 字节且为周期的整数倍。一个重复串写一条 `LIDATA`：`Repeat Count = 展开长度 / 周期`、`Block Count = 0`（字面块）、字面 `count = 周期` 后跟周期字节。重定位字段所在位置不进入重复串；`FIXUPP` 仍紧跟在包含该字段的 `LEDATA` 之后。其余字节与记录顺序保持 `LEDATA`。
+- **linker 取向**：`LIDATA` 体为段索引 + 16 位偏移 + 一个或多个 iterated data block。每个块是 `Repeat Count(2) + Block Count(2)`；`Block Count == 0` 时后跟 `count(1) + count` 字节字面数据，整体按 `Repeat Count` 重复；`Block Count != 0` 时后跟该数量的嵌套块，整体再按 `Repeat Count` 重复。展开结果写入段偏移处；`Repeat Count == 0`、字面 `count == 0`、截断、嵌套超过 32 层、展开超过 16 位段长（`0xFFFF`）或目标为 BSS 报 `LK024`。`last`（最近数据记录）以展开后的起点与长度登记，`FIXUPP` 的 `data_off` 相对展开后的数据定位。
+- **兼容性**：不含 `LIDATA` 的输入字节零变化；writer 只在重复串达到阈值时改变记录类型，链接后的内存映像不变。NASM 3.02 `-f obj` 对 `db N dup(x)` 仍只写 `LEDATA`，writer 的 `LIDATA` 依 OMF 规范，不以 NASM 形态为准。
+- **限制**：不写 `Block Count != 0` 的嵌套块（只读）、不做 32 位 `A3`、库与 32 位 OMF。
+- **验证**：writer 单元断言单字节/双字节周期 `LIDATA` 字节与重定位旁路；linker 单元覆盖平铺、嵌套、多顶层块、紧随 `FIXUPP` 与错误码；e2e 用 `times` 夹具断言 `0xA2` 与链接后镜像。
+
 ## 3. 被否决的方案
 
 | 方案 | 理由 |
@@ -226,6 +240,8 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
 | 读到 `COMDEF` 就立即分配公共区 | 无法取多个声明的最大 size/对齐，也无法让后到的真实定义替换，故 D11 改为布局前统一分配 |
 | 把公共并入既有 `.bss` | `.bss` 可能不存在，且用户的 `.bss` 不一定在 DGROUP；隐式并入会改既有节语义 |
 | 运行时用 DOSBox 断言 | 引入外部依赖且 CI 不可控；结构 Golden 已能锁定字节 |
+| writer 只写 `LEDATA`、仅让 linker 读 `LIDATA` | 用户选定“读写”；`LIDATA` 可压缩重复数据并覆盖 MASM 产物，NASM 不产 `LIDATA` 不构成写入限制 |
+| writer 对任意重复串嵌套编码 | 嵌套只增加解码复杂度与错误面；平铺字面块已能表达 1–4 字节周期，嵌套读取足够互操作 |
 
 ## 4. 后果与复审
 
@@ -235,7 +251,7 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与
   32/64 位共用。
 - **负面**：组自动重排会改变含组输入的最终段序（D10）；公共符号在
   唯一组时并入该组（D12），无组或多组时仍在独立 `.common` 节、需要
-  `seg` 自行装载，`.COM` 无法包含公共；无 LIDATA/32 位 OMF；
-  COM 只支持单段且不能含段基址修正。
-- **复审触发**：需要 far common、多个组的公共归属策略、库、LIDATA、
-  32 位 OMF、overlay，或 DOS 运行时自动回归。
+  `seg` 自行装载，`.COM` 无法包含公共；writer 的 `LIDATA` 与 NASM
+  形态不同（D13）；无 32 位 OMF；COM 只支持单段且不能含段基址修正。
+- **复审触发**：需要 far common、多个组的公共归属策略、库、`LIDATA`
+  的 32 位形式或嵌套写入、32 位 OMF、overlay，或 DOS 运行时自动回归。

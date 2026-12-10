@@ -1,7 +1,7 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -45,8 +45,8 @@ source_of_truth: true
   与 ad-hoc 代码签名（`LC_CODE_SIGNATURE`）。
 - 不做：归档库、调试信息、异常/展开表、增量链接、ASLR、
   按序号导入、延迟加载、Mach-O 惰性绑定/`chained fixups`/arm64、
-  16 位的 `LIDATA`/`COMDEF` 与 32 位 OMF（`SEG`、MZ 重定位表与
-  `GRPDEF`/`DGROUP` 已落地，见 §16）。
+  16 位 far common 与 32 位 OMF（`COMDEF`、`LIDATA`、`SEG`、MZ 重定位
+  表与 `GRPDEF`/`DGROUP` 已落地，见 §16）。
 
 ## 2. 模块与数据流
 
@@ -359,7 +359,7 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 32 位与 64 位分支共享节合并、符号表、重定位应用与诊断；差异只在
   头/命令格式、槽宽与桩寻址方式。
 
-## 16. 16 位 OMF、MZ 与 .COM（TC-312、TC-313）
+## 16. 16 位 OMF、MZ 与 .COM（TC-312、TC-313、TC-317）
 
 - 输入判定：首字节 `0x80`（THEADR）走 OMF；OMF 只接受 16 位，段
   `use32` 或 32 位长度报 `LK025`。OMF 与 32/64 位格式混用报 `LK013`；
@@ -370,8 +370,8 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   未校验）报 `LK024`。首条必须是 `THEADR`，缺少 `MODEND` 报 `LK024`。
   识别 `THEADR(0x80)`、`LNAMES(0x96)`、`SEGDEF(0x98)`、`GRPDEF(0x9A)`、
   `EXTDEF(0x8C)`、`COMDEF(0xB0)`、`PUBDEF(0x90)`、`LEDATA(0xA0)`、
-  `FIXUPP(0x9C)`、`MODEND(0x8A)`；`COMENT(0x88/0x89)` 跳过，其余记录
-  类型报 `LK024`。
+  `LIDATA(0xA2)`、`FIXUPP(0x9C)`、`MODEND(0x8A)`；`COMENT(0x88/0x89)`
+  跳过，其余记录类型报 `LK025`。
 - 组：`GRPDEF` 的组名 + `0xFF <SEGDEF 索引>` 成员映射到输出节，按
   组名合并；一个节只能属于一个组。布局前按 D10 自动重排：每个组是一个
   块（成员按原下标升序），非组节为单节块，块按块内最小原下标排序，因此
@@ -380,6 +380,14 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 索引字段变长：`< 0x80` 一字节，否则 `0x80|高 7 位` + 低 8 位。适用于
   SEGDEF 的名字/类/overlay、PUBDEF 的 group/segment、EXTDEF/PUBDEF 的
   type、FIXUPP 的 frame/target datum。索引越界报 `LK024`。
+- 重复数据（ADR-0223 D13）：`LIDATA(0xA2)` 的体为段索引 + 16 位偏移 +
+  一个或多个 iterated data block。块是 `Repeat Count(2) + Block
+  Count(2)`；`Block Count == 0` 时后跟 `count(1) + count` 字节字面数据，
+  整体按 `Repeat Count` 重复；非 0 时后跟该数量的嵌套块，整体再重复。
+  展开长度上限 `0xFFFF`（16 位段长）；`Repeat Count == 0`、字面
+  `count == 0`、截断、嵌套超过 32 层、展开越界或目标为 BSS 报 `LK024`。最近数据记录
+  （`last`）以展开后的起点与长度登记，紧随的 `FIXUPP` 按展开后偏移
+  定位。32 位 `A3` 报 `LK025`。
 - 段合并：按 SEGDEF 名合并同名段，基址 `align_up(前一输出段末, 段对齐)`
   （16 位按 paragraph，即 16 字节）；`A/C/B/P` 组合都接受，长度累加。
   输出节同时记 16 位长度，超过 64 KiB 报 `LK027`。
@@ -425,6 +433,6 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   （`e_lfarlc=0x1C`）；`e_minalloc=0x100`、`e_maxalloc=0xFFFF`，
   `SS=(镜像末段+1)`、`SP=0x1000`，`CS:IP` 为入口，`e_ovno=0`。镜像从
   头之后开始，尾部补齐到段落边界。写文件失败报 `LK011`。
-- 批次 2/3/5/6 已完成 `SEG`、MZ 重定位表、`GRPDEF`/`DGROUP`、
-  `COMDEF` 与唯一组时公共符号并入组（D12）；仍不做 `LIDATA` 与
-  32 位 OMF。
+- 批次 2/3/5/6/7 已完成 `SEG`、MZ 重定位表、`GRPDEF`/`DGROUP`、
+  `COMDEF` 与唯一组时公共符号并入组（D12）、`LIDATA` 读写（D13）；
+  仍不做 32 位 OMF。

@@ -203,6 +203,13 @@
   （符号 `sec`、重定位 `target_sec`/`frame_sec`、组成员；入口在重排后
   解析）。只改 RVA 分配顺序会让 `link_mz_build` 的镜像顺序与段基址脱节。
   出处：TC-314、ADR-0223 D10、`link_omf.c`。
+- `LIDATA(0xA2)` 的 `Repeat Count`/`Block Count` 是**固定 2 字节**（不是
+  变长索引）；`Block Count == 0` 时再跟 1 字节 `count` 和 `count` 字节
+  字面数据。按变长索引解码会整条错位。出处：ADR-0223 D13、TC-317。
+- 一个 LEDATA/LIDATA 记录之后必须**立即**跟属于它的 FIXUPP；块内切出
+  多个数据记录时按子记录各自发修正，不能事后统一发。LIDATA 的 `last.len`
+  要登记**展开后**长度，否则紧随 FIXUPP 会误报越界。出处：TC-317、
+  `lang_obj_omf.c`、`link_omf.c`。
 
 ## 6. 诊断
 

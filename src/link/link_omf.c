@@ -25,6 +25,7 @@ enum {
     OMF_GRPDEF = 0x9A,
     OMF_FIXUPP = 0x9C,
     OMF_LEDATA = 0xA0,
+    OMF_LIDATA = 0xA2,
     OMF_COMDEF = 0xB0
 };
 
@@ -519,6 +520,136 @@ static bool omf_parse_ledata(const char *file, LinkImage *img, OmfMod *m,
     return true;
 }
 
+/* LIDATA 展开的临时字节缓冲（ADR-0223 D13）。 */
+typedef struct {
+    uint8_t *data;
+    size_t   len;
+    size_t   cap;
+} OmfData;
+
+static void omf_data_append(OmfData *d, const uint8_t *p, size_t n) {
+    if (n == 0) {
+        return;
+    }
+    if (d->len + n > d->cap) {
+        size_t cap = d->cap ? d->cap : 64;
+        while (cap < d->len + n) {
+            cap *= 2;
+        }
+        d->data = (uint8_t *)tatum_xrealloc(d->data, cap);
+        d->cap = cap;
+    }
+    memcpy(d->data + d->len, p, n);
+    d->len += n;
+}
+
+/* 读取一个 iterated data block 并展开到 dst：
+ *   Repeat Count(2) + Block Count(2)
+ *   Block Count == 0：count(1) + count 字节，按 Repeat Count 重复；
+ *   否则：Block Count 个嵌套块，整体再按 Repeat Count 重复。 */
+static bool omf_lidata_block(const char *file, const uint8_t *p, size_t n,
+                             size_t *pos, OmfData *dst, unsigned depth) {
+    if (depth > 32) {
+        return omf_bad(file, "LIDATA blocks are nested too deeply");
+    }
+    if (!omf_need(*pos, n, 4, file, "truncated LIDATA block")) {
+        return false;
+    }
+    unsigned repeat = link_rd16(p + *pos);
+    unsigned blocks = link_rd16(p + *pos + 2);
+    *pos += 4;
+    if (repeat == 0) {
+        return omf_bad(file, "LIDATA repeat count is zero");
+    }
+    if (blocks == 0) {
+        if (!omf_need(*pos, n, 1, file, "truncated LIDATA block")) {
+            return false;
+        }
+        unsigned cnt = p[(*pos)++];
+        if (cnt == 0) {
+            return omf_bad(file, "LIDATA block size is zero");
+        }
+        if (!omf_need(*pos, n, cnt, file, "truncated LIDATA data")) {
+            return false;
+        }
+        const uint8_t *pat = p + *pos;
+        *pos += cnt;
+        if ((size_t)repeat * cnt > 0xFFFFu - dst->len) {
+            return omf_bad(file,
+                           "LIDATA expansion exceeds the 16-bit segment");
+        }
+        for (unsigned r = 0; r < repeat; r++) {
+            omf_data_append(dst, pat, cnt);
+        }
+        return true;
+    }
+
+    OmfData content;
+    memset(&content, 0, sizeof content);
+    bool ok = true;
+    for (unsigned b = 0; ok && b < blocks; b++) {
+        ok = omf_lidata_block(file, p, n, pos, &content, depth + 1);
+    }
+    if (ok) {
+        if ((size_t)repeat * content.len > 0xFFFFu - dst->len) {
+            ok = omf_bad(file,
+                         "LIDATA expansion exceeds the 16-bit segment");
+        }
+        for (unsigned r = 0; ok && r < repeat; r++) {
+            omf_data_append(dst, content.data, content.len);
+        }
+    }
+    free(content.data);
+    return ok;
+}
+
+static bool omf_parse_lidata(const char *file, LinkImage *img, OmfMod *m,
+                             const uint8_t *p, size_t n, OmfLastData *last) {
+    size_t pos = 0;
+    unsigned seg_idx = 0;
+    if (!omf_get_index(p, n, &pos, &seg_idx, file)) {
+        return false;
+    }
+    if (pos + 2 > n) {
+        return omf_bad(file, "truncated LIDATA offset");
+    }
+    unsigned off = link_rd16(p + pos);
+    pos += 2;
+    if (seg_idx == 0 || seg_idx > m->n_segs) {
+        return omf_bad(file, "LIDATA references an unknown segment");
+    }
+    const OmfSeg *seg = &m->segs[seg_idx - 1];
+    if (seg->bss) {
+        return omf_bad(file, "LIDATA targets a BSS segment");
+    }
+    if (pos >= n) {
+        return omf_bad(file, "LIDATA has no data block");
+    }
+    uint32_t start = seg->base + off;
+
+    OmfData data;
+    memset(&data, 0, sizeof data);
+    bool ok = true;
+    while (ok && pos < n) {
+        ok = omf_lidata_block(file, p, n, &pos, &data, 0);
+    }
+    if (ok) {
+        if (start + data.len > 0xFFFFu) {
+            ok = omf_bad(file, "LIDATA exceeds the 16-bit segment");
+        } else if (!omf_put(img, seg->out_sec, start, data.data, data.len)) {
+            ok = omf_bad(file, "cannot place LIDATA");
+        }
+    }
+    if (ok) {
+        last->valid = true;
+        last->out_sec = seg->out_sec;
+        last->start = start;
+        last->len = (uint32_t)data.len;
+    }
+    free(data.data);
+    return ok;
+}
+
 static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
                              const uint8_t *p, size_t n, OmfLastData *last) {
     if (!last->valid) {
@@ -813,6 +944,9 @@ bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
         case OMF_LEDATA:
             ok = omf_parse_ledata(file, img, &m, p, n, &last);
             break;
+        case OMF_LIDATA:
+            ok = omf_parse_lidata(file, img, &m, p, n, &last);
+            break;
         case OMF_FIXUPP:
             ok = omf_parse_fixupp(file, img, &m, p, n, &last);
             break;
@@ -823,9 +957,8 @@ bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
         case 0x9B:
             ok = omf_unsupported(file, "32-bit GRPDEF is not supported");
             break;
-        case 0xA2:
         case 0xA3:
-            ok = omf_unsupported(file, "LIDATA is not supported");
+            ok = omf_unsupported(file, "32-bit LIDATA is not supported");
             break;
         default:
             if (type & 1) {

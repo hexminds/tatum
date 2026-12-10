@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.406
+version: 0.407
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -7866,4 +7866,20 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `B8 01 00 8E D8 BA 20 00 B8 01 00 B8 00 4C CD 21`；Debug/Release
   ctest 与五项文档门禁见会话记录。
 - **限制**：多个组时无法判定公共归属；不做 far common、库与 32 位 OMF。
+- **提交**：仍未提交（未获授权）。
+
+## 2026-12-11T18:00:00+08:00 TC-317 16 位 OMF LIDATA 读写（ADR-0223 D13）
+
+- **目标**：`-f omf` 对 `times` 产生的重复数据写 `LIDATA(0xA2)`；
+  链接器能读取平铺、嵌套与多顶层块，并让紧随 `FIXUPP` 按展开偏移定位。
+- **决策**：按 OMF 规范而非 NASM 形态写入（NASM 3.02 `-f obj` 对
+  `db N dup(x)` 仍只写 `LEDATA`）；writer 只写 `Block Count=0` 的平铺
+  字面块，linker 读嵌套；周期 1–4、展开 ≥8 字节、重定位字段旁路。
+- **实现**：`lang_obj_omf.c` 把 1 KiB 块切成 LEDATA/LIDATA 子记录，
+  `FIXUPP` 紧跟各自数据记录；`link_omf.c` 新增递归展开，`last` 登记
+  展开后的起点与长度；`A3` 仍报 `LK025`，损坏/越界报 `LK024`。
+- **验证**：`test_lang_omf` 105、`test_link_omf` 412 检查；e2e
+  `omf16_lidata.asm` 断言 2 条 `0xA2` 与 319 字节镜像；Debug/Release
+  ctest 与五项文档门禁见会话记录。
+- **限制**：不写嵌套块、不做 32 位 OMF/库；far common 仍未支持。
 - **提交**：仍未提交（未获授权）。
