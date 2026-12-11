@@ -21986,6 +21986,103 @@ static void run_tests(void) {
                    (const unsigned char *)"\xEB\x01\x90\x90", 4);
         asm_fail_msg_opt("JMP @F\n", &mo, "undefined symbol '@F'");
         asm_fail_msg_opt("JMP @B\n", &mo, "undefined symbol '@B'");
+
+        /* TC-330 / ADR-0231 B4：DF/DT/DO/DY/DZ 宽数据与浮点字面量。
+         * 宽整数按二补码语义写低位、正数高位补 0、负数高位补 0xFF。 */
+        asm_ok_opt("DF 0\n", &mo,
+                   (const unsigned char *)"\x00\x00\x00\x00\x00\x00", 6);
+        asm_ok_opt("DF 1\n", &mo,
+                   (const unsigned char *)"\x01\x00\x00\x00\x00\x00", 6);
+        asm_ok_opt("DT 1\n", &mo,
+                   (const unsigned char *)"\x01\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00",
+                   10);
+        asm_ok_opt("DT -1\n", &mo,
+                   (const unsigned char *)"\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF",
+                   10);
+        asm_ok_opt("DO 1\n", &mo,
+                   (const unsigned char *)"\x01\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00",
+                   16);
+        asm_ok_opt("DO -1\n", &mo,
+                   (const unsigned char *)"\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF",
+                   16);
+        asm_ok_opt("DY 1\n", &mo,
+                   (const unsigned char *)"\x01\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00",
+                   32);
+        asm_ok_opt("DY -1\n", &mo,
+                   (const unsigned char *)"\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF",
+                   32);
+        asm_ok_opt("DZ 1\n", &mo,
+                   (const unsigned char *)"\x01\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00",
+                   64);
+        asm_ok_opt("DZ -1\n", &mo,
+                   (const unsigned char *)"\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF\xFF\xFF"
+                                          "\xFF\xFF\xFF\xFF",
+                   64);
+
+        /* 浮点字面量：dd/dq 单双精度、dt/do 80/128 位（期望值复用 NASM
+         * 对拍字节）。 */
+        asm_ok_opt("DD 1.5\n", &mo,
+                   (const unsigned char *)"\x00\x00\xC0\x3F", 4);
+        asm_ok_opt("DQ 1.5\n", &mo,
+                   (const unsigned char *)"\x00\x00\x00\x00\x00\x00\xF8\x3F",
+                   8);
+        asm_ok_opt("DT 1.5\n", &mo,
+                   (const unsigned char *)"\x00\x00\x00\x00\x00\x00"
+                                          "\x00\xC0\xFF\x3F",
+                   10);
+        asm_ok_opt("DO 1.5\n", &mo,
+                   (const unsigned char *)"\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00\x00\x00"
+                                          "\x00\x80\xFF\x3F",
+                   16);
+        asm_ok_opt("DD -1.5\n", &mo,
+                   (const unsigned char *)"\x00\x00\xC0\xBF", 4);
+
+        /* 无对应浮点格式：回退整数路径报 AS011。 */
+        asm_fail_msg_opt("DF 1.5\n", &mo,
+                         "floating-point literal is only allowed in "
+                         "float/double");
+        asm_fail_msg_opt("DB 1.5\n", &mo,
+                         "floating-point literal is only allowed in "
+                         "float/double");
+        asm_fail_msg_opt("DY 1.5\n", &mo,
+                         "floating-point literal is only allowed in "
+                         "float/double");
     }
 
     /* ---------------- TC-307 / ADR-0218：MASM 简化段（tiny/small） ------- */

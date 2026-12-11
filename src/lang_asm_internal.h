@@ -952,6 +952,8 @@ bool is_data_directive(const char *head);
 bool is_wide_data_directive(const char *head);
 bool emit_value(Asm *a, int64_t v, int width, const char *dir,
                        int line, int col, bool wrap);
+/* MASM 浮点初值（ADR-0231 B4）：1 已写、0 回退整数路径、-1 已报诊断。 */
+int lang_masm_float_value(Asm *a, const LangExpr *e, int width);
 void sbuf_fill(SBuf *b, unsigned char v, uint64_t n);
 bool check_nobits_write(Asm *a, int line, int col);
 bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,

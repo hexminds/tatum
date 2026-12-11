@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.417
+version: 0.418
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -8134,4 +8134,35 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **偏离**：`masm_dup_inner()` 原设计带 `dir` 参数（本想用于文案），实现
   时用不到，删掉以免 `C4100`；`AS282 unsupported MASM data initializer`
   分支在实现后几乎不可达，负例改用 `2 DUP(1) 2` 覆盖。
+- **提交**：未提交（未获授权）。
+
+## 2026-12-11 TC-330 / ADR-0231 B4 之一：宽数据伪指令与浮点字面量
+
+- **背景**：MASM 数据伪指令里 `DF`（6 字节 fword）、`DT`（10）、`DO`（16）、
+  `DY`（32）、`DZ`（64）此前全部落到通用指令路径报 `AS282`；`DD 1.5`/
+  `DQ 1.5` 这类浮点初值被词法拆成 `1` + `.5`，在数据路径报 `PA006
+  unexpected token '.5'`。而 NASM 方言的 `dt/do` 浮点初值（TC-281）已
+  有单双精度与 80/128 位转换基础设施，可整体复用。
+- **决策**：B4 的宽数据项独立成卡推进，浮点接受面限定在 MASM 有对应浮点
+  格式的 `DD`/`DQ`/`DT`/`DO`；`DB`/`DW`/`DF`/`DY`/`DZ` 无浮点格式，浮点
+  字面量仍按整数表达式报 `AS011`。`DF` 只开 MASM，不进共享的
+  `is_data_directive()`，避免泄漏进 NASM 方言（NASM 无 `DF`）。
+- **实现**：词法层 `scan_number_asm86()` 内联浮点识别——小数点后必须紧跟
+  数字、或数字后紧跟 `E±数字`（`0E5H` 仍是十六进制整数不误判）；产生
+  `LANG_TOK_FLOAT`。数据路径新增 `lang_masm_float_value()`：`DD`/`DQ`
+  走 `eval_float_bits`（单/双精度小端位模式）、`DT`/`DO` 走
+  `lang_wide_float_bits`（80/128 位）。`data_width()` 加 `df → 6`；
+  `emit_value()` 对 `width > 8` 按 int64 符号位高位补 0xFF/0x00（二补码
+  符号扩展）；`masm_data_directive()` 新增并替换三处 `is_data_directive()`
+  调用，使 `DF` 仅在 MASM 路径被识别。
+- **验证**：`test_lang_asm` 14753 → **14789**（15 正例：`DF` 0/1、
+  `DT`/`DO`/`DY`/`DZ` 的 1/-1 逐字节、`DD 1.5`/`DD -1.5`/`DQ 1.5`/
+  `DT 1.5`/`DO 1.5` 位模式；3 负例：`DF 1.5`/`DB 1.5`/`DY 1.5` 报
+  `AS011`）；
+  `temp/b4probe/w1.asm` 端到端 294 字节逐字节核对；诊断调用点
+  1405 → **1407**（仍 568 码，`gen_diag_codes` 重新生成）；Debug/Release
+  ctest 309/309（3 项按平台 SKIP）与五项门禁见收口记录。
+- **偏离**：浮点负号按「负的字面量」在表达式中求值（`-1.5` → 负位模式），
+  与 NASM `dt/do` 的既有处理一致；`DT 1.5` 的 80 位位模式按 x87
+  （`00 00 00 00 00 00 00 C0 FF 3F`）与 NASM 对拍。
 - **提交**：未提交（未获授权）。

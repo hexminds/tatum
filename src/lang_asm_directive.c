@@ -1130,6 +1130,16 @@ static bool asm86_data(Asm *a, const LangIrStmt *s, size_t body, int width,
             ok = false;
             break;
         }
+        asm86_mark_init(sc, sc->bytes.len);
+        /* MASM 浮点初值（ADR-0231 B4）：dd/dq 单双精度、dt/do 80/128 位
+         * 按浮点格式写位模式；db/dw/df/dy/dz 返回 0 回退整数路径，由
+         * asm_eval 对浮点字面量报 AS011。 */
+        int fkind = lang_masm_float_value(a, e, width);
+        if (fkind != 0) {
+            lang_expr_free(e);
+            ok = fkind > 0;
+            break;
+        }
         int64_t v = 0;
         bool    eok = asm_eval(a, e, &v, REF_ACC_ADDR);
         lang_expr_free(e);
@@ -1137,11 +1147,18 @@ static bool asm86_data(Asm *a, const LangIrStmt *s, size_t body, int width,
             ok = false;
             break;
         }
-        asm86_mark_init(sc, sc->bytes.len);
         ok = emit_value(a, v, width, dir, first->line, first->col, false);
     }
     free(slices);
     return ok;
+}
+
+/* MASM 数据伪指令（ADR-0231 B4）：db/dw/dd/dq + df/dt/do/dy/dz。
+ * `df` 只开 MASM，不进共享 is_data_directive（那是 NASM 也走的判断），
+ * 避免 6 字节 `df` 泄漏进 NASM 方言；dt/do/dy/dz 复用共享宽数据判断。 */
+static bool masm_data_directive(const char *head) {
+    return is_data_directive(head) || is_wide_data_directive(head) ||
+           strcasecmp(head, "df") == 0;
 }
 
 /* MASM 首批白名单之外的语句/修饰词：统一报 AS282（ADR-0217 D4）。 */
@@ -1151,8 +1168,8 @@ static bool masm_reject_word(const char *w) {
         "if", "ife", "ifdef", "ifndef", "ifb", "ifnb", "ifidn", "ifidni",
         "else", "elseif", "endif", "include", "includelib", "model", "code",
         "data", "stack", "const", "fardata", "struc", "struct", "union",
-        "record", "typedef", "group", "invoke", "proto", "comm", "df", "dt",
-        "do", "dy", "dz", "ddq", "option", "externdef", "includelib",
+        "record", "typedef", "group", "invoke", "proto", "comm", "ddq",
+        "option", "externdef", "includelib",
         NULL
     };
     for (size_t i = 0; words[i]; i++) {
@@ -1489,7 +1506,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             a->seen_stmt = true;
             return true;
         }
-        if (is_data_directive(dir)) {
+        if (masm_data_directive(dir)) {
             char canon[3];
             canon[0] = 'd';
             canon[1] = (char)(dir[1] | 0x20);
@@ -1691,7 +1708,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         a->seen_stmt = true;
         return true;
     }
-    if (is_data_directive(h->text)) {
+    if (masm_data_directive(h->text)) {
         char canon[3];
         canon[0] = 'd';
         canon[1] = (char)(h->text[1] | 0x20);

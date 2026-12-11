@@ -17,6 +17,9 @@ int data_width(const char *head) {
     if (strcasecmp(head, "dd") == 0) {
         return 4;
     }
+    if (strcasecmp(head, "df") == 0) {
+        return 6;
+    }
     if (strcasecmp(head, "dt") == 0) {
         return 10;
     }
@@ -91,7 +94,15 @@ bool emit_value(Asm *a, int64_t v, int width, const char *dir,
     uint64_t u = (uint64_t)v;
     SBuf    *bytes = &a->secs[a->cur].bytes;
     for (int k = 0; k < width; k++) {
-        sbuf_putc(bytes, (char)((u >> (8 * k)) & 0xFF));
+        unsigned char b;
+        if (k < 8) {
+            b = (unsigned char)((u >> (8 * k)) & 0xFF);
+        } else {
+            /* width > 8（dt/do/dy/dz）：高位按符号位扩展（二补码语义，
+             * ADR-0231 B4），负数补 0xFF、非负补 0x00。 */
+            b = v < 0 ? 0xFF : 0x00;
+        }
+        sbuf_putc(bytes, (char)b);
     }
     return true;
 }
@@ -260,6 +271,54 @@ static bool emit_wide_data_value(Asm *a, const LangExpr *e, int width) {
     diag_error_c_at("AS275", a->file, e->line, e->col,
                     "integer supplied as %d-bit data", bits);
     return false;
+}
+
+
+/* MASM 浮点初值（ADR-0231 B4）：dd/dq 单/双精度、dt/do 80/128 位按
+ * 浮点格式写位模式；db/dw/df/dy/dz 无对应浮点格式，返回 0 让调用方
+ * 回退整数路径（由 asm_eval 对浮点报 AS011）。返回值 1 已写、0 非浮点
+ * 或非浮点宽度、-1 已报诊断失败。 */
+int lang_masm_float_value(Asm *a, const LangExpr *e, int width) {
+    if (!is_float_literal(e)) {
+        return 0;
+    }
+    if (width != 4 && width != 8 && width != 10 && width != 16) {
+        return 0;
+    }
+    if (width == 4 || width == 8) {
+        uint64_t bits = 0;
+        if (!eval_float_bits(a, e, width, &bits)) {
+            return -1;
+        }
+        SBuf *bytes = &a->secs[a->cur].bytes;
+        for (int k = 0; k < width; k++) {
+            sbuf_putc(bytes, (char)((bits >> (8 * k)) & 0xFF));
+        }
+        return 1;
+    }
+    /* dt/do：任意精度转换，不经过 strtod/long double。 */
+    const LangExpr *lit = e;
+    bool            neg = false;
+    if (lit->kind == LANG_EXPR_UNARY) {
+        neg = strcmp(lit->u.unary.op, "-") == 0;
+        lit = lit->u.unary.operand;
+    }
+    uint64_t lo = 0;
+    uint64_t hi = 0;
+    if (!lang_wide_float_bits(lit->u.text, width, neg, &lo, &hi)) {
+        diag_error_c_at("AS254", a->file, lit->line, lit->col,
+                        "floating-point constant '%s' cannot be parsed",
+                        lit->u.text);
+        return -1;
+    }
+    SBuf *bytes = &a->secs[a->cur].bytes;
+    for (int k = 0; k < 8; k++) {
+        sbuf_putc(bytes, (char)((lo >> (8 * k)) & 0xFF));
+    }
+    for (int k = 0; k < width - 8; k++) {
+        sbuf_putc(bytes, (char)((hi >> (8 * k)) & 0xFF));
+    }
+    return 1;
 }
 
 

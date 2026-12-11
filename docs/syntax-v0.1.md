@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.99
+version: 1.100
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -918,8 +918,17 @@ MASM 预处理构造的错误归三个码：`AS287`（`MACRO`/`ENDM`/`REPT`/`IF`
 第五批（ADR-0231 B4，逐项落地）扩展类型与结构。已支持**嵌套 `DUP`**
 （TC-329）：`db 2 DUP(3 DUP(4))` 展开为 6 个 `04`，`db 2 DUP(1, 2 DUP(2))`
 展开为 `01 02 02 01 02 02`；计数是布局期常量，`LENGTH`/`SIZE` 仍取最外层
-计数，层数上限 32（超限报 `AS282`）。其余 B4 项（`STRUCT`/`UNION`/
-`RECORD`/`TYPEDEF`、`DF`–`DZ`、浮点字面量、`COMM`）仍报 `AS282`。
+计数，层数上限 32（超限报 `AS282`）。
+
+**宽数据伪指令与浮点字面量**（TC-330）：`DF` 6 字节（fword）、`DT` 10、
+`DO` 16、`DY` 32、`DZ` 64，整数初值按 int64 值写 width 字节，正数高位补
+0、负数高位补 0xFF（二补码符号扩展，`DT -1` → `FF`×10）。`DD`/`DQ` 接受
+浮点字面量并按其 IEEE 单/双精度位模式小端写出（`DD 1.5` → `00 00 C0 3F`、
+`DQ 1.5` → `00 00 00 00 00 00 F8 3F`）；`DT`/`DO` 接受浮点字面量按 x87
+80 位 / 128 位位模式写出（`DT 1.5` → `00 00 00 00 00 00 00 C0 FF 3F`）。
+`DB`/`DW`/`DF`/`DY`/`DZ` 无对应浮点格式，浮点字面量仍按整数表达式报
+`AS011`。其余 B4 项（`STRUCT`/`UNION`/`RECORD`/`TYPEDEF`、`COMM`）仍报
+`AS282`。
 
 `-f bin` 的布局是确定的：段序固定 `_TEXT → _DATA → CONST → _BSS →
 STACK → FAR_DATA*`，同角色按出现序；每段从 16 字节边界开始、基址从 0
@@ -934,7 +943,7 @@ tiny 的 COM 前缀由用户显式 `ORG` 决定。`.DATA?`/`.STACK` 不产生初
 `@stack` = tiny 的 `_TEXT` / small 的 `STACK` 段落值；`@CodeSize` =
 `@DataSize` = 0。`ASSUME` 仍按 ADR-0217 忽略，用户需自行装载 `DS`。
 
-白名单外（`STRUCT`/`RECORD`/`UNION`/`TYPEDEF`、`DF`–`DZ` 与浮点字面量、
+白名单外（`STRUCT`/`RECORD`/`UNION`/`TYPEDEF`、
 `PROC` 形参/`LOCAL`/`USES`/`INVOKE`、非 `AT` 的 `SEGMENT`、
 `GROUP`/`DGROUP` 伪指令、far 模型与对象格式）统一报 `AS282`，带源位置。
 `--compat=asm86|asm86-v2` 与 `--rom-size/--rom-fill/--rom-checksum` 对

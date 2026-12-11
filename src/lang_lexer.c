@@ -366,17 +366,62 @@ static bool scan_number_nasm(Lexer *lx, LangTokVec *out) {
     return true;
 }
 
-/* MASM 数字：从首位数字起吃掉连续的字母数字，再按 H/Q/B/D/T/O 后缀
- * 校验（lang_parse_int_asm86）。非法时按既有恢复策略产出 0 值记号，
- * 避免次生诊断。 */
+/* MASM 数字：整数按 H/Q/B/D/T/O 后缀校验（lang_parse_int_asm86）；
+ * 带小数点的字面量（可再接指数）产出 LANG_TOK_FLOAT（ADR-0231 B4）。
+ * 指数仅在已有小数点时识别，避免把 `0E5H` 这类十六进制整数误判为
+ * 浮点。非法时按既有恢复策略产出 0 值记号，避免次生诊断。 */
 static bool scan_number_asm86(Lexer *lx, LangTokVec *out) {
     const char *s = lx->p;
     int line = lx->line;
     int col = (int)(lx->p - lx->line_start) + 1;
     const char *p = lx->p;
-    int64_t     v = 0;
-    char        buf[128];
-    size_t      n;
+    bool        is_float = false;
+
+    while (is_digit((unsigned char)*p)) {
+        p++;
+    }
+    if (*p == '.' && is_digit((unsigned char)p[1])) {
+        is_float = true;
+        p++;
+        while (is_digit((unsigned char)*p)) {
+            p++;
+        }
+    }
+    if (is_float && (*p == 'e' || *p == 'E')) {
+        const char *q = p + 1;
+        if (*q == '+' || *q == '-') {
+            q++;
+        }
+        if (is_digit((unsigned char)*q)) {
+            p = q;
+            while (is_digit((unsigned char)*p)) {
+                p++;
+            }
+        }
+    }
+    if (is_float) {
+        /* 数字后紧跟标识符字符：非法后缀（如 1.5x）。 */
+        if (is_id_char((unsigned char)*p)) {
+            if (!lx->quiet) {
+                diag_error_c_at("LX003", lx->file, line, col,
+                                "invalid numeric literal");
+            }
+            while (is_id_char((unsigned char)*p)) {
+                p++;
+            }
+            lx->p = p;
+            push_tok(lx, out, LANG_TOK_NUMBER, "0", 1, line, col);
+            return true;
+        }
+        lx->p = p;
+        push_tok(lx, out, LANG_TOK_FLOAT, s, (size_t)(p - s), line, col);
+        return true;
+    }
+
+    /* 整数：从首位数字起吃掉连续的字母数字，再按后缀校验。 */
+    int64_t v = 0;
+    char    buf[128];
+    size_t  n;
 
     while (is_id_char((unsigned char)*p)) {
         p++;
