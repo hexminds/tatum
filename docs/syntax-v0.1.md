@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.98
+version: 1.99
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -862,7 +862,7 @@ NASM 方言的 16 位 OMF 输出下，`group <name> <sec>...` 声明段组（TC-
 | 对齐 | `ALIGN n`（正的 2 的幂）、`EVEN`；bin 下补 `0x00` |
 | 列表/标题 | `TITLE`、`SUBTITLE`、`PAGE`、`ECHO`、`NAME` 接受、不产生字节 |
 | 块注释 | `COMMENT <分隔符>` 从该行起吞到下一次出现该分隔符 |
-| 数据 | `n DUP(?)`、`n DUP(初值列表)`；不支持嵌套 `DUP` |
+| 数据 | `n DUP(?)`、`n DUP(初值列表)`；支持嵌套 `n DUP(m DUP(...))`（TC-329），按「外层重复 × 内层列表」展开 |
 | 运算符 | `SEG sym`（仅绝对段，返回段落值）、`TYPE`（数据宽度 1/2/4/8；`NEAR` 代码标签 0xFFFE、`FAR` 0xFFFD）、`LENGTH`（首个初始化器的外层 `DUP` 计数，无 `DUP` 为 1）、`SIZE = TYPE × LENGTH` |
 | 位置 | `$` 为当前段内偏移 |
 | 结束 | `END [start]` 的 `start` 接受并忽略 |
@@ -915,6 +915,12 @@ MASM 预处理构造的错误归三个码：`AS287`（`MACRO`/`ENDM`/`REPT`/`IF`
 `.REPEAT` 高级语法糖）——后两类仍报 `AS282`，缺口清单登记在 ADR-0231 §4
 的复审触发里。
 
+第五批（ADR-0231 B4，逐项落地）扩展类型与结构。已支持**嵌套 `DUP`**
+（TC-329）：`db 2 DUP(3 DUP(4))` 展开为 6 个 `04`，`db 2 DUP(1, 2 DUP(2))`
+展开为 `01 02 02 01 02 02`；计数是布局期常量，`LENGTH`/`SIZE` 仍取最外层
+计数，层数上限 32（超限报 `AS282`）。其余 B4 项（`STRUCT`/`UNION`/
+`RECORD`/`TYPEDEF`、`DF`–`DZ`、浮点字面量、`COMM`）仍报 `AS282`。
+
 `-f bin` 的布局是确定的：段序固定 `_TEXT → _DATA → CONST → _BSS →
 STACK → FAR_DATA*`，同角色按出现序；每段从 16 字节边界开始、基址从 0
 递增（`base = align16(cursor)`）。简化段都按绝对段处理，符号值仍是段内
@@ -929,7 +935,7 @@ tiny 的 COM 前缀由用户显式 `ORG` 决定。`.DATA?`/`.STACK` 不产生初
 `@DataSize` = 0。`ASSUME` 仍按 ADR-0217 忽略，用户需自行装载 `DS`。
 
 白名单外（`STRUCT`/`RECORD`/`UNION`/`TYPEDEF`、`DF`–`DZ` 与浮点字面量、
-嵌套 `DUP`、`PROC` 形参/`LOCAL`/`USES`/`INVOKE`、非 `AT` 的 `SEGMENT`、
+`PROC` 形参/`LOCAL`/`USES`/`INVOKE`、非 `AT` 的 `SEGMENT`、
 `GROUP`/`DGROUP` 伪指令、far 模型与对象格式）统一报 `AS282`，带源位置。
 `--compat=asm86|asm86-v2` 与 `--rom-size/--rom-fill/--rom-checksum` 对
 `masm` 同样可用。

@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.231
+version: 2.232
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -17,11 +17,12 @@ source_of_truth: true
 
 ## 当前阶段：P22（可维护性）`lang_asm`/`preproc` 模块拆分已收口
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、链接器 `tatum-link` 首批 PE32+（TC-308 / ADR-0219）、ELF64 静态/glibc 动态（TC-309 / ADR-0220）与 Mach-O 64 静态/libSystem 动态（TC-310 / ADR-0221）、32 位三格式 PE32/ELF32/Mach-O 32（TC-311 / ADR-0222）、16 位 DOS OMF → MZ EXE/`.COM`（TC-312 / ADR-0223）与 Microsoft Library 按需拉取（TC-318）、32 位 OMF writer（TC-319 / ADR-0224）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 等模块的按职责拆分与内存原语收口（TC-260～TC-272，拆分清单见下表）、AMD FMA4 无数字名（TC-280）、宽数据伪指令与保留伪指令（TC-279）、`dt/do` 的 80/128 位浮点初值（TC-281）、AVX-512 通用族（TC-275）、FP16/AMX/`jmpabs`（TC-276）、系统/虚拟化范围决策（TC-277）、普查残余 VEX blend/3DNow/x87/AVX512BMM（TC-282）、形式级审计与承接补齐（TC-283…TC-288）、OMF 归档工具 `tatum-ar`（TC-321 / ADR-0226）与增量操作（TC-322 / ADR-0227）、宪章能力表现状校准（TC-323 / ADR-0228）、OMF 远指针 `LOC=11`/`LOC=3`（TC-324 / ADR-0229）、32 位段基址 `LOC=13`（TC-325 / ADR-0230）、MASM 完整化 B1/B2（TC-326/TC-327 / ADR-0231）。
+- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、链接器 `tatum-link` 首批 PE32+（TC-308 / ADR-0219）、ELF64 静态/glibc 动态（TC-309 / ADR-0220）与 Mach-O 64 静态/libSystem 动态（TC-310 / ADR-0221）、32 位三格式 PE32/ELF32/Mach-O 32（TC-311 / ADR-0222）、16 位 DOS OMF → MZ EXE/`.COM`（TC-312 / ADR-0223）与 Microsoft Library 按需拉取（TC-318）、32 位 OMF writer（TC-319 / ADR-0224）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 等模块的按职责拆分与内存原语收口（TC-260～TC-272，拆分清单见下表）、AMD FMA4 无数字名（TC-280）、宽数据伪指令与保留伪指令（TC-279）、`dt/do` 的 80/128 位浮点初值（TC-281）、AVX-512 通用族（TC-275）、FP16/AMX/`jmpabs`（TC-276）、系统/虚拟化范围决策（TC-277）、普查残余 VEX blend/3DNow/x87/AVX512BMM（TC-282）、形式级审计与承接补齐（TC-283…TC-288）、OMF 归档工具 `tatum-ar`（TC-321 / ADR-0226）与增量操作（TC-322 / ADR-0227）、宪章能力表现状校准（TC-323 / ADR-0228）、OMF 远指针 `LOC=11`/`LOC=3`（TC-324 / ADR-0229）、32 位段基址 `LOC=13`（TC-325 / ADR-0230）、MASM 完整化 B1/B2（TC-326/TC-327 / ADR-0231）与 B3（TC-328）、B4 的嵌套 `DUP`（TC-329）。
 - **未开工**：无；`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-11 | TC-329 / ADR-0231 | MASM 完整化 B4 之一：嵌套 `DUP`——`n DUP(m DUP(...))` 按「外层重复 × 内层列表」递归展开，`LENGTH`/`SIZE` 仍取最外层计数，层数上限 32；`masm_dup()` 拆成「第一趟算长度 / 第二趟写字节」的递归四函数；`test_lang_asm` 14737 → 14753 检查 |
 | 2026-12-11 | TC-328 / ADR-0231 | MASM 完整化 B3：MASM 预处理器（`src/preproc_masm.c`）——`MACRO`/`ENDM` 的命名形参、默认值、`:REQ`、`:VARARG`，`LOCAL` 唯一名、`&`/`!`/`<>`，`REPT`/`IRP`/`IRPC`/`WHILE`，`IF` 族、`INCLUDE`、`EQU <text>`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR` 与 `.ERR` 族；新增 `AS286`–`AS288`；`test_directives` 1564、新增 CTest `masm_pp_e2e` |
 | 2026-12-11 | TC-326/TC-327 / ADR-0231 | MASM 完整化 B1/B2：`name = expr` 可重定义数值等价（同语句处求值，前向引用 `AS012`）、`@@:` 与 `@F`/`@B` 匿名标号（源序改写为唯一名）、`.FARDATA?` 显式拒绝、`OPTION`/`EXTERNDEF`/`INCLUDELIB` 与孤立 `ENDM`/`ENDS`/`ENDIF` 归 `AS282`；解析器按方言分类赋值语句（记号向量带 `masm` 标记）；`test_lang_asm` 14737 检查 |
 | 2026-12-11 | TC-325 / ADR-0230 | OMF 32 位段基址重定位：`tatum -f omf` 的 32 位节 `SEG sym` 4 字节字段（`dd seg sym`、`mov eax, seg sym`）写单条 `LOC=13`（`FIXUPP32`、`M=1`、`P=1`、字段 0），段目标 `FIXDAT=0x54`、外部目标 `0x56`；16 位字段仍 `LOC=2`，组目标与 16 位节的 4 字节字段仍报 `AS020`；`tatum-link` 32 位模块接受 `LOC=13` → `LINK_R_BASE32`，PE32 平坦模型写 4 字节 0，NASM 的 `LOC=2` 零扩展形态继续可用；`test_lang_omf` 201 检查、`test_link_omf` 601 检查、`omf32_writer` / `omf32_link` 双侧 NASM 归一后对拍 |
@@ -73,10 +74,10 @@ source_of_truth: true
 | 操作数类型词 / 编码规格 | 101 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
 | CTest | **309**（Debug/Release 均 309/309；`elf64_e2e`、`elf32_e2e` 与 `macho64_e2e` 在 Windows 按 77 SKIP；`masm_pp_e2e` 为 TC-328 新增）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
 | 可执行产物 | 4 个：`tatum`、`tatum-dbg`、`tatum-link`、`tatum-ar` |
-| 单元测试 | 31 个：`test_lang_asm` **14737**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_omf` 201、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_directives` 1564、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 27、`test_link_merge` 19、`test_link_pe` 77、`test_link_elf` 66、`test_link_elf_dyn` 94、`test_link_macho` 107、`test_link_macho_dyn` 39、`test_link_omf` 601、`test_ar_lib` 107 等（逐项口径见 `testing.md`） |
+| 单元测试 | 31 个：`test_lang_asm` **14753**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_omf` 201、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_directives` 1564、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 27、`test_link_merge` 19、`test_link_pe` 77、`test_link_elf` 66、`test_link_elf_dyn` 94、`test_link_macho` 107、`test_link_macho_dyn` 39、`test_link_omf` 601、`test_ar_lib` 107 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 455 条、`tatum-dbg` 70 条 |
 | 诊断错误码 | **568** 个；覆盖率 **1405/1405（100%）**，硬门禁；`error` 不可抑制 |
-| 受控文档 / ID 引用 / ADR | 304 份 / 6175 处 / 231 条（另有 1 份模板） |
+| 受控文档 / ID 引用 / ADR | 304 份 / 6180 处 / 231 条（另有 1 份模板） |
 | 需求 / 风险 | 103 FR + 8 NFR（全部在 `07-traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |

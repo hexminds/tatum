@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.416
+version: 0.417
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -8114,4 +8114,24 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **偏离**：`LOCAL` 的唯一名用 `@@L<n>_<name>` 而非 MASM 的 `??0001`
   ——`?` 会被 tatum 词法当数字前缀报 `LX003`，与 B2 的 `@@~N` 同策略；
   `IFDEF` 看不见代码标签（预处理器先于汇编运行），登记为已知缺口。
+- **提交**：未提交（未获授权）。
+
+## 2026-12-11 TC-329 / ADR-0231 B4 之一：嵌套 `DUP`
+
+- **背景**：MASM 的 `n DUP(...)` 只做了单层（ADR-0217 D3），内层再写
+  `m DUP(...)` 报 `AS282 nested DUP is not supported`；而 MASM 6.11 允许
+  任意层嵌套，真实源里 `2 DUP(2 DUP(0))` 这种对齐填充写法很常见。
+- **决策**：按「外层重复 × 内层列表」递归展开，`LENGTH`/`SIZE` 仍取最
+  外层计数；B4 其余项（`STRUCT`/`UNION`/`RECORD`/`TYPEDEF`、`DF`–`DZ`、
+  浮点字面量、`COMM`）另卡推进，批次边界不变（ADR-0231 D2）。
+- **实现**：`masm_dup()` 重写为递归四函数——`masm_dup_inner()`（识别
+  `n DUP(...)`、解析计数）、`masm_item_size()`/`masm_list_size()`（第一趟
+  只累加长度）、`masm_item_emit()`/`masm_list_emit()`（第二趟写字节）；
+  层数上限 `MASM_DUP_MAX_DEPTH` = 32。
+- **验证**：`test_lang_asm` 14737 → **14753**（7 正例含零计数与 `.DATA?`、
+  2 负例：空列表与尾部多余记号）；`temp/b4probe/n1.asm` 端到端逐字节
+  核对 28 字节；Debug/Release ctest 与五项门禁见收口记录。
+- **偏离**：`masm_dup_inner()` 原设计带 `dir` 参数（本想用于文案），实现
+  时用不到，删掉以免 `C4100`；`AS282 unsupported MASM data initializer`
+  分支在实现后几乎不可达，负例改用 `2 DUP(1) 2` 覆盖。
 - **提交**：未提交（未获授权）。

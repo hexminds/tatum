@@ -744,16 +744,26 @@ static bool masm_slice_has_dup(const LangIrStmt *s, Slice sl) {
     return false;
 }
 
-/* MASM `n DUP(初值列表)`（ADR-0217 D3）：计数是布局期常量，初值可为
- * `?`、字符串或整数表达式；不支持嵌套 DUP。*count_out 返回外层计数。 */
-static bool masm_dup(Asm *a, const LangIrStmt *s, Slice sl, int width,
-                     const char *dir, int64_t *count_out) {
-    size_t start = sl.start;
-    size_t len = sl.len;
+/* MASM `n DUP(初值列表)`（ADR-0217 D3、ADR-0231 B4）：计数是布局期常量，
+ * 初值可为 `?`、字符串、整数表达式，或另一个 `m DUP(...)`（MASM 6.11
+ * 允许任意层嵌套）。第一趟只累加长度，第二趟才写字节。 */
+
+/* 嵌套层数上限：MASM 没有规定，这里只为拦住病态源（每层至少 4 个记号，
+ * 32 层已远超手写代码的深度）。 */
+#define MASM_DUP_MAX_DEPTH 32
+
+/* 判断切片是否形如 `n DUP(...)`。
+ * 返回 1 = 是（*count/*begin/*end 填好内层列表范围与重复次数），
+ *      0 = 不是，-1 = 形如 DUP 但结构非法（已报诊断）。 */
+static int masm_dup_inner(Asm *a, const LangIrStmt *s, Slice it,
+                          int64_t *count, size_t *begin, size_t *end,
+                          int depth) {
+    size_t start = it.start;
+    size_t stop = it.start + it.len;
     size_t dup = 0;
     bool   found = false;
     int    par = 0, brk = 0;
-    for (size_t i = start; i < start + len; i++) {
+    for (size_t i = start; i < stop; i++) {
         const LangTok *t = &s->v[i];
         if (is_punct(t, "(")) {
             par++;
@@ -770,146 +780,230 @@ static bool masm_dup(Asm *a, const LangIrStmt *s, Slice sl, int width,
             break;
         }
     }
-    if (!found || dup == start || dup + 1 >= start + len ||
-        !is_punct(&s->v[dup + 1], "(")) {
-        diag_error_c_at("AS282", a->file, s->v[start].line, s->v[start].col,
-                        "unsupported MASM data initializer");
-        return false;
+    if (!found) {
+        return 0;
     }
-    size_t close = start + len - 1;
-    if (!is_punct(&s->v[close], ")")) {
+    if (depth >= MASM_DUP_MAX_DEPTH) {
+        diag_error_c_at("AS282", a->file, s->v[start].line, s->v[start].col,
+                        "DUP nesting too deep");
+        return -1;
+    }
+    if (dup == start || dup + 1 >= stop || !is_punct(&s->v[dup + 1], "(") ||
+        !is_punct(&s->v[stop - 1], ")")) {
         diag_error_c_at("AS282", a->file, s->v[start].line, s->v[start].col,
                         "unsupported MASM data initializer");
-        return false;
+        return -1;
     }
     LangExpr *ce = NULL;
     if (!asm_parse_expr(a, s->v + start, dup - start, &ce)) {
-        return false;
+        return -1;
     }
     int64_t n = 0;
     bool    eok = asm_eval(a, ce, &n, REF_ACC_ADDR);
     lang_expr_free(ce);
     if (!eok) {
-        return false;
+        return -1;
     }
     if (n < 0) {
         diag_error_c_at("AS263", a->file, s->v[start].line, s->v[start].col,
                         "DUP count cannot be negative");
+        return -1;
+    }
+    *count = n;
+    *begin = dup + 2;
+    *end = stop - 1;
+    if (*begin >= *end) {
+        diag_error_c_at("AS282", a->file, s->v[start].line, s->v[start].col,
+                        "DUP requires at least one initializer");
+        return -1;
+    }
+    return 1;
+}
+
+static bool masm_list_size(Asm *a, const LangIrStmt *s, size_t begin, size_t end,
+                           int width, const char *dir, int depth,
+                           uint64_t *bytes);
+static bool masm_list_emit(Asm *a, const LangIrStmt *s, size_t begin, size_t end,
+                           int width, const char *dir, int64_t repeat,
+                           int depth);
+
+/* 一个初始化项的字节数（嵌套 DUP 按展开后计）。 */
+static bool masm_item_size(Asm *a, const LangIrStmt *s, Slice it, int width,
+                           const char *dir, int depth, uint64_t *bytes) {
+    int64_t cnt = 0;
+    size_t  begin = 0, end = 0;
+    int     is_dup = masm_dup_inner(a, s, it, &cnt, &begin, &end, depth);
+    if (is_dup < 0) {
         return false;
     }
-    if (count_out) {
-        *count_out = n;
-    }
-    if (n == 0) {
+    if (is_dup > 0) {
+        uint64_t inner = 0;
+        if (!masm_list_size(a, s, begin, end, width, dir, depth + 1, &inner)) {
+            return false;
+        }
+        *bytes = (uint64_t)cnt * inner;
         return true;
     }
+    const LangTok *first = &s->v[it.start];
+    if (it.len == 1 && is_punct(first, "?")) {
+        *bytes = (uint64_t)width;
+        return true;
+    }
+    if (it.len == 1 && first->kind == LANG_TOK_STRING) {
+        unsigned char *str = NULL;
+        size_t         nb = 0;
+        char           quote = 0;
+        if (!decode_quoted(a, first, &str, &nb, &quote)) {
+            return false;
+        }
+        free(str);
+        uint64_t pad = 0;
+        if (nb > 0 && width > 1) {
+            pad = ((nb + (size_t)width - 1) / (size_t)width) * (size_t)width -
+                  nb;
+        }
+        *bytes = (uint64_t)nb + pad;
+        return true;
+    }
+    *bytes = (uint64_t)width;
+    return true;
+}
+
+/* 初始化列表 [begin, end) 的总字节数。 */
+static bool masm_list_size(Asm *a, const LangIrStmt *s, size_t begin, size_t end,
+                           int width, const char *dir, int depth,
+                           uint64_t *bytes) {
     Slice *items = NULL;
     size_t n_items = 0;
-    if (!split_operands(a, s->v, close, dup + 2, s->line, s->col, &items,
+    if (!split_operands(a, s->v, end, begin, s->line, s->col, &items,
                         &n_items)) {
         return false;
     }
-    if (n_items == 0) {
-        diag_error_c_at("AS282", a->file, s->v[start].line, s->v[start].col,
-                        "DUP requires at least one initializer");
-        free(items);
+    bool     ok = true;
+    uint64_t total = 0;
+    for (size_t k = 0; ok && k < n_items; k++) {
+        uint64_t one = 0;
+        ok = masm_item_size(a, s, items[k], width, dir, depth, &one);
+        total += one;
+    }
+    free(items);
+    *bytes = total;
+    return ok;
+}
+
+/* 发射一个初始化项。 */
+static bool masm_item_emit(Asm *a, const LangIrStmt *s, Slice it, int width,
+                           const char *dir, int depth) {
+    int64_t cnt = 0;
+    size_t  begin = 0, end = 0;
+    int     is_dup = masm_dup_inner(a, s, it, &cnt, &begin, &end, depth);
+    if (is_dup < 0) {
         return false;
     }
-    int      sec = sec_current(a);
-    Section *sc = &a->secs[sec];
-    bool     ok = true;
-    /* 先逐项求值/解码，再按「外层重复 × 内层列表」发射：
-     * `2 DUP(1,2)` 必须是 1,2,1,2（ADR-0217 D3）。 */
-    typedef struct {
-        int            kind; /* 0 = ?, 1 = 字符串, 2 = 表达式 */
-        int64_t        v;
-        unsigned char *str;
-        size_t         nb, pad;
-    } DupItem;
-    DupItem *di = (DupItem *)xmalloc(n_items * sizeof *di);
-    for (size_t k = 0; ok && k < n_items; k++) {
-        Slice          it = items[k];
-        const LangTok *first = &s->v[it.start];
-        di[k].kind = 2;
-        di[k].v = 0;
-        di[k].str = NULL;
-        di[k].nb = di[k].pad = 0;
-        if (masm_slice_has_dup(s, it)) {
-            diag_error_c_at("AS282", a->file, first->line, first->col,
-                            "nested DUP is not supported");
-            ok = false;
-            break;
+    if (is_dup > 0) {
+        return masm_list_emit(a, s, begin, end, width, dir, cnt, depth + 1);
+    }
+    int            sec = sec_current(a);
+    Section       *sc = &a->secs[sec];
+    const LangTok *first = &s->v[it.start];
+    if (it.len == 1 && is_punct(first, "?")) {
+        sbuf_fill(&sc->bytes, 0x00, (uint64_t)width);
+        return true;
+    }
+    if (it.len == 1 && first->kind == LANG_TOK_STRING) {
+        unsigned char *str = NULL;
+        size_t         nb = 0;
+        char           quote = 0;
+        if (!decode_quoted(a, first, &str, &nb, &quote)) {
+            return false;
         }
-        size_t elem = (size_t)width;
-        if (it.len == 1 && is_punct(first, "?")) {
-            di[k].kind = 0;
-        } else if (it.len == 1 && first->kind == LANG_TOK_STRING) {
-            char quote = 0;
-            di[k].kind = 1;
-            if (!decode_quoted(a, first, &di[k].str, &di[k].nb, &quote)) {
-                ok = false;
-                break;
-            }
-            if (di[k].nb > 0 && width > 1) {
-                di[k].pad = ((di[k].nb + (size_t)width - 1) /
-                                 (size_t)width) *
-                                (size_t)width -
-                            di[k].nb;
-            }
-            elem = di[k].nb + di[k].pad;
-        } else if (a->pass == 2) {
-            LangExpr *e = NULL;
-            if (!asm_parse_expr(a, s->v + it.start, it.len, &e)) {
-                ok = false;
-                break;
-            }
-            ok = asm_eval(a, e, &di[k].v, REF_ACC_ADDR);
-            lang_expr_free(e);
-            if (!ok) {
-                break;
-            }
-        }
-        if (a->masm_bss && di[k].kind != 0) {
+        if (a->masm_bss && nb > 0) {
             diag_error_c_at("AS282", a->file, first->line, first->col,
                             "initialized data is not allowed in .DATA?");
-            ok = false;
-            break;
+            free(str);
+            return false;
         }
-        if (a->pass == 1) {
-            sc->size += (uint64_t)n * (uint64_t)elem;
-        }
-    }
-    if (ok && a->pass == 2) {
-        for (int64_t r = 0; r < n && ok; r++) {
-            for (size_t k = 0; k < n_items && ok; k++) {
-                if (di[k].kind == 0) {
-                    sbuf_fill(&sc->bytes, 0x00, (uint64_t)width);
-                } else if (di[k].kind == 1) {
-                    if (di[k].nb > 0) {
-                        asm86_mark_init(sc, sc->bytes.len);
-                        sbuf_putn(&sc->bytes, (const char *)di[k].str,
-                                  di[k].nb);
-                        if (di[k].pad) {
-                            sbuf_fill(&sc->bytes, 0, (uint64_t)di[k].pad);
-                        }
-                    }
-                } else {
-                    const LangTok *first = &s->v[items[k].start];
-                    asm86_mark_init(sc, sc->bytes.len);
-                    ok = emit_value(a, di[k].v, width, dir, first->line,
-                                    first->col, false);
+        if (nb > 0) {
+            asm86_mark_init(sc, sc->bytes.len);
+            sbuf_putn(&sc->bytes, (const char *)str, nb);
+            if (width > 1) {
+                size_t pad = ((nb + (size_t)width - 1) / (size_t)width) *
+                                 (size_t)width -
+                             nb;
+                if (pad) {
+                    sbuf_fill(&sc->bytes, 0, (uint64_t)pad);
                 }
             }
         }
+        free(str);
+        return true;
     }
-    for (size_t k = 0; k < n_items; k++) {
-        free(di[k].str);
+    if (a->masm_bss) {
+        diag_error_c_at("AS282", a->file, first->line, first->col,
+                        "initialized data is not allowed in .DATA?");
+        return false;
     }
-    free(di);
+    LangExpr *e = NULL;
+    if (!asm_parse_expr(a, s->v + it.start, it.len, &e)) {
+        return false;
+    }
+    int64_t v = 0;
+    bool    ok = asm_eval(a, e, &v, REF_ACC_ADDR);
+    lang_expr_free(e);
+    if (!ok) {
+        return false;
+    }
+    asm86_mark_init(sc, sc->bytes.len);
+    return emit_value(a, v, width, dir, first->line, first->col, false);
+}
+
+/* 发射整个初始化列表，重复 repeat 次（DUP 的外层计数）。 */
+static bool masm_list_emit(Asm *a, const LangIrStmt *s, size_t begin, size_t end,
+                           int width, const char *dir, int64_t repeat,
+                           int depth) {
+    Slice *items = NULL;
+    size_t n_items = 0;
+    if (!split_operands(a, s->v, end, begin, s->line, s->col, &items,
+                        &n_items)) {
+        return false;
+    }
+    bool ok = true;
+    for (int64_t r = 0; ok && r < repeat; r++) {
+        for (size_t k = 0; ok && k < n_items; k++) {
+            ok = masm_item_emit(a, s, items[k], width, dir, depth);
+        }
+    }
     free(items);
     return ok;
 }
 
+/* 顶层入口：sl 形如 `3 DUP(...)`。*count_out 返回外层计数。 */
+static bool masm_dup(Asm *a, const LangIrStmt *s, Slice sl, int width,
+                     const char *dir, int64_t *count_out) {
+    int64_t cnt = 0;
+    size_t  begin = 0, end = 0;
+    int     is_dup = masm_dup_inner(a, s, sl, &cnt, &begin, &end, 0);
+    if (is_dup <= 0) {
+        return false;
+    }
+    if (count_out) {
+        *count_out = cnt;
+    }
+    if (cnt == 0) {
+        return true;
+    }
+    if (a->pass == 1) {
+        int      sec = sec_current(a);
+        Section *sc = &a->secs[sec];
+        uint64_t inner = 0;
+        if (!masm_list_size(a, s, begin, end, width, dir, 1, &inner)) {
+            return false;
+        }
+        sc->size += (uint64_t)cnt * inner;
+        return true;
+    }
+    return masm_list_emit(a, s, begin, end, width, dir, cnt, 1);
+}
 
 /* 一段 ASM86 数据：`?`、`n DUP(?)`、字符串与整数表达式。
  * `?` 只占长度、不写真实字节，也不算初始化（ROM 映像不复制它）。

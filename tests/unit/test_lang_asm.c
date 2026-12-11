@@ -21876,6 +21876,26 @@ static void run_tests(void) {
         asm_ok_opt("T DB 2 DUP('AB')\n", &mo,
                    (const unsigned char *)"\x41\x42\x41\x42", 4);
 
+        /* TC-329 / ADR-0231 B4：嵌套 DUP（`n DUP(m DUP(...))`）。
+         * 期望值按「外层重复 × 内层列表」手工展开。 */
+        asm_ok_opt("T DB 2 DUP(3 DUP(4))\n", &mo,
+                   (const unsigned char *)"\x04\x04\x04\x04\x04\x04", 6);
+        asm_ok_opt("T DB 2 DUP(1,2 DUP(2))\n", &mo,
+                   (const unsigned char *)"\x01\x02\x02\x01\x02\x02", 6);
+        asm_ok_opt("T DW 2 DUP(2 DUP(0))\n", &mo,
+                   (const unsigned char *)"\x00\x00\x00\x00"
+                                          "\x00\x00\x00\x00",
+                   8);
+        asm_ok_opt("T DB 2 DUP(2 DUP('AB'))\n", &mo,
+                   (const unsigned char *)"\x41\x42\x41\x42"
+                                          "\x41\x42\x41\x42",
+                   8);
+        asm_ok_opt("T DB 2 DUP(2 DUP(1), 3)\n", &mo,
+                   (const unsigned char *)"\x01\x01\x03\x01\x01\x03", 6);
+        asm_ok_opt("T DB 0 DUP(2 DUP(1))\n", &mo, NULL, 0);
+        asm_ok_opt(".model small\n.data?\nT DB 2 DUP(2 DUP(?))\nEND\n", &mo,
+                   (const unsigned char *)"\x00\x00\x00\x00", 4);
+
         /* ALIGN/EVEN。 */
         asm_ok_opt("DB 1\nALIGN 4\nDB 2\nEVEN\nDB 3\n", &mo,
                    (const unsigned char *)"\x01\x00\x00\x00\x02\x00\x03", 7);
@@ -21937,7 +21957,10 @@ static void run_tests(void) {
                          "unsupported MASM construct");
         asm_fail_msg_opt("S STRUCT\n", &mo, "unsupported MASM construct");
         asm_fail_msg_opt("F PROC USES AX\n", &mo, "PROC parameters");
-        asm_fail_msg_opt("DB 2 DUP(1 DUP(2))\n", &mo, "nested DUP");
+        asm_fail_msg_opt("T DB 2 DUP()\n", &mo,
+                         "DUP requires at least one initializer");
+        asm_fail_msg_opt("T DB 2 DUP(1) 2\n", &mo,
+                         "unsupported MASM data initializer");
         asm_fail_msg_opt("X SEGMENT\n", &mo, "SEGMENT without");
 
         /* TC-326：`.FARDATA?` 与语句头保留字的诊断归口（ADR-0231 D2）。 */
