@@ -1531,6 +1531,30 @@ bool asm_equ(Asm *a, const LangIrStmt *s, size_t body) {
 }
 
 
+/* MASM 的 `name = expr`（ADR-0231 D2、TC-327）：可重定义的数值等价。
+ * 值必须在该语句处可求（与 `EQU` 同口径，前向引用报 AS012）；重复赋值
+ * 走 `asm_equ_set()` 的覆盖语义，因此同名可以反复出现。 */
+bool masm_assign(Asm *a, const LangIrStmt *s, size_t body) {
+    const char *name = s->v[body].text;
+    size_t      start = body + 2;
+    size_t      cnt = start < s->n ? s->n - start : 0;
+
+    LangExpr *e = NULL;
+    if (!asm_parse_expr(a, s->v + (start < s->n ? start : s->n), cnt, &e)) {
+        return false;
+    }
+    int64_t v = 0;
+    bool    ok = asm_eval(a, e, &v, REF_ACC_ADDR);
+    lang_expr_free(e);
+    if (!ok) {
+        return false;
+    }
+    asm_equ_set(a, name, v);
+    a->seen_stmt = true;
+    return true;
+}
+
+
 /* ---------------- NASM 的 struc 一族（ADR-0074 D8 / TC-109） ----------------
  *
  * NASM 把它当 macros/standard.mac 里的标准宏（`nasm -e` 实测展开）：

@@ -21939,6 +21939,30 @@ static void run_tests(void) {
         asm_fail_msg_opt("F PROC USES AX\n", &mo, "PROC parameters");
         asm_fail_msg_opt("DB 2 DUP(1 DUP(2))\n", &mo, "nested DUP");
         asm_fail_msg_opt("X SEGMENT\n", &mo, "SEGMENT without");
+
+        /* TC-326：`.FARDATA?` 与语句头保留字的诊断归口（ADR-0231 D2）。 */
+        asm_fail_msg_opt(".model small\n.fardata?\nbuf db 1\n", &mo,
+                         ".FARDATA?");
+        asm_fail_msg_opt("OPTION CASEMAP:NONE\n", &mo,
+                         "unsupported MASM construct");
+        asm_fail_msg_opt("EXTERNDEF FOO:WORD\n", &mo,
+                         "unsupported MASM construct");
+        asm_fail_msg_opt("ENDIF\n", &mo, "unsupported MASM construct");
+
+        /* TC-327：`name = expr` 可重定义数值等价（ADR-0231 D2）。 */
+        asm_ok_opt("X = 5\nMOV AX,X\nX = 7\nMOV AX,X\n", &mo,
+                   (const unsigned char *)"\xB8\x05\x00\xB8\x07\x00", 6);
+        asm_ok_opt("X = 2+3\nMOV AX,X\n", &mo,
+                   (const unsigned char *)"\xB8\x05\x00", 3);
+        asm_fail_msg_opt("X = Y\n", &mo, "undefined symbol 'Y'");
+
+        /* TC-327：`@@`/`@F`/`@B` 匿名标号（ADR-0231 D5）。 */
+        asm_ok_opt("@@: NOP\nJMP @F\n@@: NOP\nJMP @B\n", &mo,
+                   (const unsigned char *)"\x90\xEB\x00\x90\xEB\xFD", 6);
+        asm_ok_opt("JMP @F\nNOP\n@@: NOP\n", &mo,
+                   (const unsigned char *)"\xEB\x01\x90\x90", 4);
+        asm_fail_msg_opt("JMP @F\n", &mo, "undefined symbol '@F'");
+        asm_fail_msg_opt("JMP @B\n", &mo, "undefined symbol '@B'");
     }
 
     /* ---------------- TC-307 / ADR-0218：MASM 简化段（tiny/small） ------- */

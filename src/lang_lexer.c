@@ -26,6 +26,7 @@ void lang_tokvec_init(LangTokVec *tv) {
     tv->v = NULL;
     tv->n = 0;
     tv->cap = 0;
+    tv->masm = 0;
 }
 
 void lang_tokvec_free(LangTokVec *tv) {
@@ -944,6 +945,7 @@ bool lang_lex(const char *file, const char *text, const LangLexOptions *opt,
     /* 词法恢复（ADR-0039 D2/D1）：扫完全文后仍按「有没有错误」决定成败，
      * 让上层在词法出错时不去解析不可靠的记号流。 */
     int before = diag_error_count();
+    out->masm = opt->masm ? 1 : 0; /* 方言随记号流带给解析器（ADR-0231 D2） */
     (void)scan_source(opt, pool, out, file, text);
     return diag_error_count() == before;
 }

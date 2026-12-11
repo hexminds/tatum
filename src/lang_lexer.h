@@ -53,6 +53,9 @@ typedef struct {
 typedef struct {
     LangTok *v;
     size_t   n, cap;
+    /* 方言标记（ADR-0231 D2）：MASM 下 `name = expr` 是等价伪指令而不是
+     * tatum 语言的赋值语句，解析器据此分类语句。 */
+    int      masm;
 } LangTokVec;
 
 typedef struct {

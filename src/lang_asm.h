@@ -111,7 +111,7 @@ void lang_asm_spans_free(LangAsmSpans *spans);
  * opt 为 NULL 时按默认选项（bin、自动松弛）处理。
  * pool 提供局部引用合并（`主标.局部`）所需的驻留空间，必须与 ir 同寿。
  * flat binary 字节经 lang_obj_write_bin 得到，与既有输出逐字节一致。 */
-bool lang_asm_assemble(const char *file, const LangIr *ir,
+bool lang_asm_assemble(const char *file, LangIr *ir,
                        const LangAsmOptions *opt, LangPool *pool,
                        LangObj *obj);
 

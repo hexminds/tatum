@@ -1058,8 +1058,22 @@ static bool masm_reject_word(const char *w) {
         "else", "elseif", "endif", "include", "includelib", "model", "code",
         "data", "stack", "const", "fardata", "struc", "struct", "union",
         "record", "typedef", "group", "invoke", "proto", "comm", "df", "dt",
-        "do", "dy", "dz", "ddq", NULL
+        "do", "dy", "dz", "ddq", "option", "externdef", "includelib",
+        NULL
     };
+    for (size_t i = 0; words[i]; i++) {
+        if (strcasecmp(w, words[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* 孤立的块结束/分支伪指令：没有操作数，走不到上面的 `name <伪指令>`
+ * 分支，单独拦下以免落到通用指令路径报「未知指令」（ADR-0231 D2）。 */
+static bool masm_reject_orphan(const char *w) {
+    static const char *const words[] = {"endm",  "ends", "endif",
+                                        "else", "elseif", NULL};
     for (size_t i = 0; words[i]; i++) {
         if (strcasecmp(w, words[i]) == 0) {
             return true;
@@ -1236,6 +1250,13 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
     if (a->masm && h->kind == LANG_TOK_IDENT &&
         h->text[0] == '.' && masm_processor(a, h)) {
         return true;
+    }
+
+    /* MASM 的 `name = expr`（ADR-0231 D2、TC-327）：可重定义数值等价，
+     * 与 `name EQU expr` 共用 equ 常量表，但允许多次赋值。 */
+    if (a->masm && h->kind == LANG_TOK_IDENT && body + 1 < s->n &&
+        is_punct(&s->v[body + 1], "=")) {
+        return masm_assign(a, s, body);
     }
 
     if (h->kind != LANG_TOK_IDENT) {
@@ -1476,6 +1497,15 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
                                 ".FARDATA is not available in tiny model");
                 return false;
             }
+            /* `.FARDATA?`（未初始化 far 段）不在首批范围内（ADR-0218 D6）。
+             * 此前 `?` 被当成无名段名静默落成 `.FARDATA`，会把未初始化
+             * 数据写成初始化字节（ADR-0231 D2）。 */
+            if (body + 1 < s->n && is_punct(&s->v[body + 1], "?")) {
+                diag_error_c_at("AS282", a->file, s->v[body + 1].line,
+                                s->v[body + 1].col,
+                                "'.FARDATA?' is not supported");
+                return false;
+            }
             char namebuf[256];
             if (body + 1 < s->n && s->v[body + 1].kind == LANG_TOK_IDENT) {
                 snprintf(namebuf, sizeof namebuf, "FAR_DATA_%s",
@@ -1517,6 +1547,12 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
                             "unsupported MASM construct '%s'", w);
             return false;
         }
+    }
+
+    if (a->masm && masm_reject_orphan(h->text)) {
+        diag_error_c_at("AS282", a->file, h->line, h->col,
+                        "unsupported MASM construct '%s'", h->text);
+        return false;
     }
 
     if (strcasecmp(h->text, "assume") == 0 ||

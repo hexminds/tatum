@@ -933,7 +933,66 @@ static void collect_spans(const Asm *a, const LangObj *obj, const LangIr *ir,
     }
 }
 
-bool lang_asm_assemble(const char *file, const LangIr *ir,
+/* MASM 匿名标号（ADR-0231 D5、TC-327）：`@@:` 定义与 `@F`/`@B` 引用按
+ * 源序改写为唯一名 `@@00001`…。`@@` 依次编号 n，`@F` 指向 n+1、`@B`
+ * 指向 n；源序一趟即可确定，因此前向 `@F` 不需要相位机制。改写后源里
+ * 不再有 `@@`/`@F`/`@B` 记号，重复调用是空操作。
+ *
+ * 名字带 5 位十进制：用户自己写 `@@00001` 才会撞名，MASM 语义里 `@@`
+ * 是保留标号，这种写法本就没有定义。 */
+static bool anon_tok(const LangTok *t, const char *name) {
+    return t->kind == LANG_TOK_IDENT && strcasecmp(t->text, name) == 0;
+}
+
+static void anon_intern(LangPool *pool, unsigned n, const char **out) {
+    char buf[16];
+    int  len = snprintf(buf, sizeof buf, "@@%05u", n);
+    *out = lang_pool_intern(pool, buf, (size_t)len);
+}
+
+static bool masm_rewrite_anon(const char *file, LangIr *ir, LangPool *pool) {
+    unsigned total = 0;
+    for (size_t i = 0; i < ir->n; i++) {
+        for (size_t j = 0; j < ir->v[i].n; j++) {
+            if (anon_tok(&ir->v[i].v[j], "@@")) {
+                total++;
+            }
+        }
+    }
+    unsigned n = 0;
+    bool     ok = true;
+    for (size_t i = 0; i < ir->n; i++) {
+        LangTok *v = ir->v[i].v;
+        for (size_t j = 0; j < ir->v[i].n; j++) {
+            if (v[j].kind != LANG_TOK_IDENT) {
+                continue;
+            }
+            if (strcmp(v[j].text, "@@") == 0) {
+                n++;
+                anon_intern(pool, n, &v[j].text);
+            } else if (strcasecmp(v[j].text, "@f") == 0) {
+                if (n >= total) {
+                    diag_error_c_at("AS012", file, v[j].line, v[j].col,
+                                    "undefined symbol '@F'");
+                    ok = false;
+                } else {
+                    anon_intern(pool, n + 1, &v[j].text);
+                }
+            } else if (strcasecmp(v[j].text, "@b") == 0) {
+                if (n == 0) {
+                    diag_error_c_at("AS012", file, v[j].line, v[j].col,
+                                    "undefined symbol '@B'");
+                    ok = false;
+                } else {
+                    anon_intern(pool, n, &v[j].text);
+                }
+            }
+        }
+    }
+    return ok;
+}
+
+bool lang_asm_assemble(const char *file, LangIr *ir,
                        const LangAsmOptions *opt, LangPool *pool,
                        LangObj *obj) {
     size_t nstmt = ir->n ? ir->n : 1;
@@ -944,6 +1003,10 @@ bool lang_asm_assemble(const char *file, const LangIr *ir,
      * （`br_dist`）在 `emit_branch_form()` 里先于本表判定，`call` 与
      * `loop`/`jcxz` 一族不走本表，两者都不受影响（实测见 ADR-0094 §2.4）。 */
     bool   ssvs = opt && opt->macho_subsections_via_symbols != 0;
+    /* MASM 匿名标号在进入两趟之前改写一次（ADR-0231 D5、TC-327）。 */
+    if (opt && opt->masm && !masm_rewrite_anon(file, ir, pool)) {
+        return false;
+    }
     int   *branch_near = (int *)xmalloc(nstmt * sizeof *branch_near);
     for (size_t i = 0; i < nstmt; i++) {
         branch_near[i] = ssvs ? 1 : 0;

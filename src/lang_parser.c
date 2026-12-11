@@ -1107,7 +1107,9 @@ static bool parse_stmt(Parser *p, LangStmt **out) {
     if (t->kind == LANG_TOK_META) {
         return parse_meta_stmt(p, out);
     }
-    if (t->kind == LANG_TOK_IDENT && is_punct(peek(p, 1), "=")) {
+    /* MASM 的 `name = expr` 是等价伪指令，交给汇编层（ADR-0231 D2）；
+     * 其它方言仍是 tatum 语言的赋值语句。 */
+    if (!p->masm && t->kind == LANG_TOK_IDENT && is_punct(peek(p, 1), "=")) {
         LangStmt *s = parse_assign(p);
         if (!s) {
             return false;
@@ -1228,6 +1230,8 @@ bool lang_parse(const char *file, LangTokVec *toks, LangModule *out) {
     p.n = out->n_toks;
     p.i = 0;
     p.borrow_raw = true;
+    p.asm86 = false;
+    p.masm = toks->masm != 0;
 
     int before = diag_error_count();
     if (!parse_stmt_list(&p, &vec, false)) {

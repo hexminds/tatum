@@ -815,7 +815,7 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body);
 uint64_t stmt_pos(const Asm *a, int sec);
 bool expr_refs_extern(const Asm *a, const LangExpr *e);
 void lang_asm_spans_free(LangAsmSpans *spans);
-bool lang_asm_assemble(const char *file, const LangIr *ir,
+bool lang_asm_assemble(const char *file, LangIr *ir,
                        const LangAsmOptions *opt, LangPool *pool,
                        LangObj *obj);
 
@@ -1008,6 +1008,7 @@ bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
 bool asm_symbol_type(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_validate_decls(Asm *a);
 bool asm_equ(Asm *a, const LangIrStmt *s, size_t body);
+bool masm_assign(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_struc(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_endstruc(Asm *a, const LangIrStmt *s);
 bool asm_istruc(Asm *a, const LangIrStmt *s, size_t body);
