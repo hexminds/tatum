@@ -1,7 +1,7 @@
 ---
 title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.26
+version: 0.27
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -432,9 +432,13 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
   外部目标用 `0x56`）。`LANG_R_SEG16`（`SEG sym` 与裸组名）写段基址
   修正（`LOC=2`、M=1、无目标位移，字段写 0）：组名或组内符号的
   target 是组（`FIXDAT=0x55` + 组索引），其余为 `0x54` 段 / `0x56`
-  外部。32 位节（ADR-0224 D6）另有 `LANG_R_X86_64_32`/`32S`
-  （`LOC=9`、M=1）与 32 位 `PLT32`（`LOC=9`、M=0），记录用
-  `FIXUPP32(0x9D)`、目标位移 4 字节；16 位节仍用 `0x9C`/2 字节。
+  外部。32 位节的 4 字节段基址用 `LANG_R_SEG32` 写 `LOC=13`
+  （M=1、无目标位移、字段 4 字节 0，ADR-0230）：段目标 `0x54`、
+  外部目标 `0x56`，组目标在发射期报 `AS020`；2 字节字段仍走
+  `SEG16`/`LOC=2`。32 位节（ADR-0224 D6）另有
+  `LANG_R_X86_64_32`/`32S`（`LOC=9`、M=1）与 32 位 `PLT32`
+  （`LOC=9`、M=0），记录用 `FIXUPP32(0x9D)`、目标位移 4 字节；
+  16 位节仍用 `0x9C`/2 字节。
 - **远指针**（ADR-0229）：`jmp/call far <sym>` 只在 `-f omf` 的
   `bits 16/32` 接受，`sym` 是本文件标签、`extern` 或 `common` 符号
   （组名报 `AS282`，带宽度前缀报 `AS058`）。内部类型

@@ -986,6 +986,124 @@ static void test_far_chunk_boundary(void) {
     lang_obj_free(&obj);
 }
 
+/* 32 位段基址（ADR-0230）：4 字节字段写 LOC=13、M=1、P=1，字段 0；
+ * 内部目标 0x54、外部目标 0x56。 */
+static void test_bits32_seg32_loc13(void) {
+    LangObj obj;
+    lang_obj_init(&obj);
+    int t = lang_obj_add_section(&obj, ".text");
+    int d = lang_obj_add_section(&obj, ".data");
+    obj.secs[t].bits = 32;
+    obj.secs[t].flags = ELF64_SHF_EXECINSTR;
+    static const uint8_t code[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    obj.secs[t].size = sizeof code;
+    sbuf_putn(&obj.secs[t].bytes, (const char *)code, sizeof code);
+    obj.secs[d].bits = 32;
+    obj.secs[d].size = 4;
+    for (int i = 0; i < 4; i++) {
+        sbuf_putc(&obj.secs[d].bytes, 0);
+    }
+    (void)lang_obj_add_sym(&obj, ".text", t, 0, false, true);
+    (void)lang_obj_add_sym(&obj, ".data", d, 0, false, true);
+    size_t msg = lang_obj_add_sym(&obj, "msg", d, 0, true, false);
+    size_t ext = lang_obj_add_sym(&obj, "ext", -1, 0, true, false);
+    lang_obj_add_reloc(&obj, t, 0, LANG_R_SEG32, 0, (uint32_t)msg);
+    lang_obj_add_reloc(&obj, t, 4, LANG_R_SEG32, 0, (uint32_t)ext);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_omf(&obj, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    size_t n = out.len;
+
+    CHECK_I64(count_type(p, n, 0x9D), 1);
+    CHECK_I64(count_type(p, n, 0x9C), 0);
+
+    size_t plen = 0;
+    const uint8_t *r = find_type(p, n, 0x9D, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {
+            0xF4, 0x00, 0x54, 0x02, /* 内部 msg：LOC=13，M=1，P=1 */
+            0xF4, 0x04, 0x56, 0x01  /* 外部 ext：LOC=13，M=1，P=1 */
+        };
+        CHECK_I64(plen, sizeof want);
+        CHECK(r && memcmp(r, want, sizeof want) == 0);
+    }
+
+    r = find_type(p, n, 0xA0, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        static const uint8_t want[] = {0x01, 0x00, 0x00, 0, 0, 0, 0, 0, 0, 0, 0};
+        CHECK_I64(plen, sizeof want);
+        CHECK(memcmp(r, want, sizeof want) == 0);
+    }
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
+/* 4 字节段基址字段不得跨 1 KiB 块：分块点前移到字段起点。 */
+static void test_bits32_seg32_chunk(void) {
+    LangObj obj;
+    lang_obj_init(&obj);
+    int t = lang_obj_add_section(&obj, ".text");
+    int d = lang_obj_add_section(&obj, ".data");
+    obj.secs[t].bits = 32;
+    obj.secs[t].size = 1030;
+    for (size_t i = 0; i < 1030; i++) {
+        sbuf_putc(&obj.secs[t].bytes, (char)(0xA0 + i % 5));
+    }
+    obj.secs[d].bits = 32;
+    obj.secs[d].size = 4;
+    for (int i = 0; i < 4; i++) {
+        sbuf_putc(&obj.secs[d].bytes, 0);
+    }
+    (void)lang_obj_add_sym(&obj, ".text", t, 0, false, true);
+    (void)lang_obj_add_sym(&obj, ".data", d, 0, false, true);
+    size_t msg = lang_obj_add_sym(&obj, "msg", d, 0, false, false);
+    lang_obj_add_reloc(&obj, t, 1022, LANG_R_SEG32, 0, (uint32_t)msg);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(lang_obj_write_omf(&obj, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    size_t n = out.len;
+
+    size_t pos = 0;
+    uint8_t type;
+    const uint8_t *q;
+    size_t plen;
+    size_t offs[4] = {0};
+    size_t lens[4] = {0};
+    int ledata = 0;
+    while (next_record(p, n, &pos, &type, &q, &plen)) {
+        if (type != 0xA0 || q[0] != 1 || ledata >= 4) {
+            continue;
+        }
+        offs[ledata] = rd16(q + 1);
+        lens[ledata] = plen - 3;
+        ledata++;
+    }
+    CHECK_I64(ledata, 2);
+    if (ledata == 2) {
+        CHECK_I64(offs[0], 0);
+        CHECK_I64(lens[0], 1022);
+        CHECK_I64(offs[1], 1022);
+        CHECK_I64(lens[1], 8);
+    }
+
+    const uint8_t *r = find_type(p, n, 0x9D, &plen);
+    CHECK(r != NULL);
+    if (r) {
+        CHECK_I64(r[0], 0xF4);
+        CHECK_I64(r[1], 0); /* 字段起点即第二个 LEDATA 的块内偏移 0 */
+    }
+
+    sbuf_free(&out);
+    lang_obj_free(&obj);
+}
+
 static void run_tests(void) {
     test_records();
     test_chunking();
@@ -1002,6 +1120,8 @@ static void run_tests(void) {
     test_far_fixups();
     test_far16_fixup();
     test_far_chunk_boundary();
+    test_bits32_seg32_loc13();
+    test_bits32_seg32_chunk();
 }
 
 TEST_MAIN()

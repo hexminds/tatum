@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.414
+version: 0.415
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -8035,5 +8035,31 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `omf32_link` 与 `dos_omf_e2e` 双侧 NASM 夹具链接结果逐字节相同；
   Debug/Release ctest 308/308；`gen_diag_codes` 565 码 /
   1361 调用点。
+- **提交**：未提交（未获授权）。
+
+## 2026-12-11 TC-325 / ADR-0230：OMF 32 位段基址 `LOC=13`
+
+- **背景**：ADR-0224 D6 把 32 位节的 `SEG sym` 固定写成 `LOC=2`
+  （16 位基址）并只允许 2 字节字段，ADR-0229 §4 因此把 `LOC=13`
+  登记为不做；结果是 32 位节 `dd seg sym` 报 `AS020`，32 位 OMF 的
+  段基址没有 4 字节表达方式。实测 NASM 3.02 修正关键事实：NASM 对
+  4 字节字段仍写 `LOC=2` 并警告 `zext-reloc`，并不写 `LOC=13`。
+- **决策**（用户选定）：`tatum -f omf` 在 32 位节按规范写单条
+  `LOC=13`；`tatum-link` 32 位模块同时接受 `LOC=13` 与 NASM 已有的
+  `LOC=2` 零扩展形态；平坦 PE32 的基址字段写 0；16 位节 4 字节字段
+  与组目标仍报 `AS020`。
+- **实现**：新增 `LANG_R_SEG32`（writer）与 `LINK_R_BASE32`（linker）；
+  `eval_seg()` 仍返回「段基址」提示，由发射层按字段宽度与位宽升级
+  （宽度 2 保持 `SEG16`，宽度 4 且 `bits 32` 改 `SEG32`，组目标不
+  升级）；writer 写 `LOC=13`、`M=1`、`P=1`、字段 0、段目标 `0x54` /
+  外部目标 `0x56`，1 KiB 分块把 4 字节字段整体锁定；linker 对
+  `LOC=13` 校验 `M=1`、`P=1` 与 frame，PE32 写 4 字节 0。
+- **验证**：`test_lang_omf` 183 → **201**、`test_link_omf` 579 →
+  **601**；`omf32_writer` 新增 `dd seg sym` 结构 Golden 并把 NASM 的
+  `LOC=2` 归一后比较，`omf32_link` 把 tatum `LOC=13` 与 NASM `LOC=2`
+  对象分别链接为 PE32 并逐字节比较；Debug ctest 307/308（`check_docs`
+  待索引补齐后复跑）；`gen_diag_codes` 565 码 / 1363 调用点。
+- **偏离**：`LOC=13` 与 NASM 的 `LOC=2` 零扩展在对象层不一致，由
+  对拍脚本做语义归一（ADR-0230 D5）；组基址的 4 字节形式仍不支持。
 - **提交**：未提交（未获授权）。
 

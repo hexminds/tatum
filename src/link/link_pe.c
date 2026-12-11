@@ -281,6 +281,11 @@ bool link_relocs_apply(LinkImage *img) {
                 link_wr16(field, 0);
                 break;
             }
+            case LINK_R_BASE32: {
+                /* 32 位段基址（LOC=13）：平坦 PE32 没有基址语义。 */
+                link_wr32(field, 0);
+                break;
+            }
             }
         }
     }

@@ -1,7 +1,7 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -486,19 +486,23 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   公共的符号按各自对齐分配进 `.bss`，符号值即节内偏移；真实
   `PUBDEF` 优先，far COMDEF 仍报 `LK025`。
 - FIXUPP：32 位模块接受 `LOC=9`（32 位偏移）、`LOC=11`（48 位远
-  指针，ADR-0229）与 `LOC=2`（选择子半条，ADR-0229）；`M=1` 为
-  `LINK_R_ADDR32`（VA）/`LINK_R_FAR32`，`M=0` 为 `LINK_R_REL32`
+  指针，ADR-0229）、`LOC=2`（选择子半条，ADR-0229）与 `LOC=13`
+  （32 位段基址，ADR-0230）；`M=1` 为 `LINK_R_ADDR32`（VA）/
+  `LINK_R_FAR32`/`LINK_R_BASE32`，`M=0` 为 `LINK_R_REL32`
   （`S + A - (P + 4)`）。`M=1` 的段内目标只接受 `FRAME=TARGET`
   （显式组/节 frame 报 `LK026`）；外部目标的显式 frame 允许并忽略
-  （NASM 远调用的偏移半），`LOC=2` 的选择子半条同样不约束 frame。
-  `M=0` 与 frame 无关，允许 NASM 发出的显式节 frame。字段宽 4 字节，
-  `P=1` 无目标位移、`P=0` 目标位移 4 字节。`LOC=11` 占 6 字节
-  （4 偏移 + 2 选择子），`LOC=2` 占 2 字节。其余 LOC 报 `LK025`。
+  （NASM 远调用的偏移半），`LOC=2` 的选择子半条与 `LOC=13` 同样
+  不约束外部目标的 frame。`M=0` 与 frame 无关，允许 NASM 发出的
+  显式节 frame。字段宽 4 字节，`P=1` 无目标位移、`P=0` 目标位移
+  4 字节。`LOC=11` 占 6 字节（4 偏移 + 2 选择子），`LOC=2` 占
+  2 字节，`LOC=13` 占 4 字节。`LOC=13` 的 `M=0`、`P=0` 与组目标
+  报 `LK026`。其余 LOC 报 `LK025`。
 - 内部目标以 `target_sec + addend` 登记，外部目标按 `EXTDEF/COMDEF`
   名登记并标记 `used`；`link_relocs_apply()` 对 `sym == NULL` 且
   `target_sec >= 0` 的 `ADDR32/REL32/FAR32` 取目标节 RVA。
   `FAR32` 写 `S + A` 的 4 字节偏移、选择子字段写 0；`SEG32` 只校验
-  目标并把 2 字节选择子写 0（平坦 PE 无选择子语义）。
+  目标并把 2 字节选择子写 0（平坦 PE 无选择子语义）；`BASE32`
+  （`LOC=13`）同样只校验目标并把 4 字节基址字段写 0。
 - 阶段：读对象 → 按需拉取静态库 → 分配公共 → `link_imports_resolve`
   （建 `.idata` 与 `FF 25` 桩）→ `link_layout` → `link_import_fixup`
   → 重定位回填 → `link_pe_write_file`。
@@ -508,9 +512,9 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   当前目录）按需拉取，找不到报 `LK029`，成员位宽不一致报 `LK023`。
 - CLI：默认镜像基址 `0x400000`，接受 `--subsystem` 与 `--image-base`
   （必须落在 32 位内）；`--dynamic-linker` 与 `.com` 输出报 `LK009`。
-- 不做的：4 GByte 段、`LOC=13` 的加载器解析偏移、`LOC=1` 在 32 位
-  模块中的平坦映射、overlay、LE/LX/PharLap 输出、PE 的 `.reloc` 与
-  ASLR。
+- 不做的：4 GByte 段、16 位模块的 `LOC=13`、`LOC=5/6` 加载器解析、
+  `LOC=1` 在 32 位模块中的平坦映射、overlay、LE/LX/PharLap 输出、
+  PE 的 `.reloc` 与 ASLR。
 
 ## 18. 归档工具 tatum-ar（TC-321 / TC-322）
 

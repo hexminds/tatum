@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.164
+version: 1.165
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -278,6 +278,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0227](0227-ar-incremental.md) | `tatum-ar` 增量操作（TC-322，**2026-12-11 用户选定跳过 `u`、允许空归档、同名成员原位替换**，L2）：`r` 在归档存在时合并（同名成员原位替换、新成员追加到末尾），新增 `d` 删除成员（允许删空），符号字典整体重建；写归档改为同目录临时文件 + 原子替换；复用 `AR001`–`AR008`，`t`/`x`、归档布局与其它可执行目标不变 | Accepted | `src/ar/ar_main.c` / `tests/` / `docs/` |
 | [ADR-0228](0228-charter-capability-calibration.md) | 宪章能力表现状校准与反汇编非目标修正（TC-323，**2026-12-11 用户明确批准**，L3）：§2 表按实现重写并补齐目标文件/链接/归档/反汇编/执行/前端能力，运行数字只留在 `development-status.md`；§3 第 3 条由「不做反汇编器」改为「不做独立通用反汇编器产品」，与 ADR-0053/0058 对齐；其余非目标逐字不动 | Accepted | `docs/01-charter.md` |
 | [ADR-0229](0229-omf-far-pointers.md) | OMF 远指针重定位 `LOC=11` / `LOC=3`（TC-324，**2026-12-11 用户选定规范的 48 位指针、可重定位远调用触发、PE32 选择子写 0、兼容 NASM 拆条、含 16 位**，L2）：`tatum -f omf` 的 `jmp/call far sym` 在 32 位节写单条 `LOC=11`、16 位节写 `LOC=3`；`tatum-link` 同时接受单条与 NASM 的 `LOC=9/1 + LOC=2` 拆条，PE32 偏移写 VA、选择子写 0，MZ 按 frame 回填偏移与段落号，`.COM` 报 `LK028` | Accepted | `src/lang_asm_*.c` / `src/lang_obj_*.c` / `src/link/link_*.c` / `tests/` / `docs/` |
+| [ADR-0230](0230-omf-seg32-loc13.md) | OMF 32 位段基址重定位 `LOC=13`（TC-325，**2026-12-11 用户选定按规范写单条 `LOC=13`、链接器同时接受 NASM 的 `LOC=2` 零扩展**，L2）：`tatum -f omf` 的 32 位节 `SEG sym` 4 字节字段写 `LOC=13`（`M=1`、`P=1`、字段 0，段目标 `0x54` / 外部目标 `0x56`），16 位字段仍 `LOC=2`；组目标与 16 位节的 4 字节字段仍报 `AS020`；`tatum-link` 32 位模块接受 `LOC=13` → `LINK_R_BASE32`，PE32 写 4 字节 0 | Accepted | `src/lang_obj.h` / `src/lang_asm_*.c` / `src/lang_obj_omf.c` / `src/link/link_*.c` / `tests/` / `docs/` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

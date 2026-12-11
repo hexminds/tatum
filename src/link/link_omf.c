@@ -783,11 +783,12 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
         }
 
         if (m->bits == 32) {
-            if (locat != 9 && locat != 11 && locat != 2) {
+            if (locat != 9 && locat != 11 && locat != 2 && locat != 13) {
                 return omf_unsupported(
                     file, "only 32-bit offset (LOC=9), 48-bit pointer "
-                          "(LOC=11) and selector (LOC=2) fixups are "
-                          "supported in 32-bit OMF modules");
+                          "(LOC=11), selector (LOC=2) and 32-bit base "
+                          "(LOC=13) fixups are supported in 32-bit OMF "
+                          "modules");
             }
         } else if (locat != 1 && locat != 2 && locat != 3) {
             return omf_unsupported(file,
@@ -943,6 +944,46 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
                                    frame_sec, frame_grp, file)) {
                     return false;
                 }
+            }
+            continue;
+        }
+
+        if (locat == 13) {
+            /* 32 位段基址（ADR-0230）：LE 平坦 PE 没有基址语义，字段
+             * 写 0，只保留目标校验。M 必须为 1、P 必须为 1（无目标
+             * 位移）；组目标已在通用检查处报 LK026。 */
+            if (!mode) {
+                diag_error_c("LK026", file, 0,
+                             "32-bit segment-base fixup must be "
+                             "segment-relative");
+                return false;
+            }
+            if (has_disp) {
+                diag_error_c("LK026", file, 0,
+                             "32-bit segment-base fixups with a target "
+                             "displacement are not supported");
+                return false;
+            }
+            if (external) {
+                const char *name = omf_ext_name(m, targ);
+                if (!name) {
+                    return omf_bad(
+                        file, "FIXUP references an unknown external index");
+                }
+                if (!omf_reloc_add(img, last->out_sec, LINK_R_BASE32,
+                                   loc_off, 0, name, -1, fk, frame_sec,
+                                   frame_grp, file)) {
+                    return false;
+                }
+                continue;
+            }
+            if (targ == 0 || targ > m->n_segs) {
+                return omf_bad(file, "FIXUP references an unknown segment");
+            }
+            if (!omf_reloc_add(img, last->out_sec, LINK_R_BASE32, loc_off, 0,
+                               NULL, m->segs[targ - 1].out_sec, fk,
+                               frame_sec, frame_grp, file)) {
+                return false;
             }
             continue;
         }

@@ -2126,6 +2126,118 @@ static void test_omf32_far_split(Capture *cap) {
     link_image_free(&img);
 }
 
+/* 32 位段基址（ADR-0230）：单条 LOC=13 → LINK_R_BASE32，PE32 写 4
+ * 字节 0；与 NASM 的 LOC=2 零扩展形态并存。 */
+static void test_omf32_seg32_loc13(Capture *cap) {
+    Buf m;
+    memset(&m, 0, sizeof m);
+    add_theader(&m);
+    add_lnames32(&m);
+    add_segdef32(&m, 16, 1, 2, true);
+    add_segdef32(&m, 8, 2, 4, true);
+    add_extdef_one(&m, "other");
+    add_pubdef32(&m, 1, "start", 0, true);
+    add_pubdef32(&m, 1, "other", 8, true);
+    static const uint8_t code[8] = {0};
+    add_ledata32(&m, 1, 0, code, sizeof code, true);
+    static const uint8_t fix[] = {
+        0xF4, 0x00, 0x54, 0x02, /* LOC=13，段内目标 2 */
+        0xF4, 0x04, 0x56, 0x01  /* LOC=13，外部目标 1 */
+    };
+    add_fixupp32(&m, fix, sizeof fix);
+    add_modend32(&m);
+
+    LinkImage img;
+    link_image_init(&img, 0x400000);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("m.obj", m.b, m.n, &img));
+    CHECK_I64(cap->errors, 0);
+    CHECK_I64(img.secs[0].n_relocs, 2);
+    if (img.secs[0].n_relocs == 2) {
+        CHECK_I64(img.secs[0].relocs[0].kind, LINK_R_BASE32);
+        CHECK(img.secs[0].relocs[0].sym == NULL);
+        CHECK_I64(img.secs[0].relocs[0].target_sec, 1);
+        CHECK_I64(img.secs[0].relocs[0].addend, 0);
+        CHECK_I64(img.secs[0].relocs[1].kind, LINK_R_BASE32);
+        CHECK_STR(img.secs[0].relocs[1].sym, "other");
+        CHECK_I64(img.secs[0].relocs[1].addend, 0);
+    }
+    CHECK(link_layout(&img, "start"));
+    CHECK(link_relocs_apply(&img));
+    CHECK_I64(link_rd32(img.secs[0].data), 0);
+    CHECK_I64(link_rd32(img.secs[0].data + 4), 0);
+    link_image_free(&img);
+}
+
+/* LOC=13 的负例：M=0、P=0、显式段 frame、16 位模块。 */
+static void test_omf32_seg32_bad(Capture *cap) {
+    static const uint8_t code[8] = {0};
+    LinkImage img;
+
+    /* M=0：段基址必须段相对。 */
+    Buf m;
+    memset(&m, 0, sizeof m);
+    add_theader(&m);
+    add_lnames32(&m);
+    add_segdef32(&m, 8, 1, 2, true);
+    add_ledata32(&m, 1, 0, code, sizeof code, true);
+    static const uint8_t bad_m[] = {0xB4, 0x00, 0x54, 0x01};
+    add_fixupp32(&m, bad_m, sizeof bad_m);
+    add_modend32(&m);
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("m.obj", m.b, m.n, &img));
+    CHECK_STR(cap->last_code, "LK026");
+    link_image_free(&img);
+
+    /* P=0：不接受目标位移。 */
+    memset(&m, 0, sizeof m);
+    add_theader(&m);
+    add_lnames32(&m);
+    add_segdef32(&m, 8, 1, 2, true);
+    add_ledata32(&m, 1, 0, code, sizeof code, true);
+    static const uint8_t bad_p[] = {0xF4, 0x00, 0x50, 0x01, 0, 0, 0, 0};
+    add_fixupp32(&m, bad_p, sizeof bad_p);
+    add_modend32(&m);
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("m.obj", m.b, m.n, &img));
+    CHECK_STR(cap->last_code, "LK026");
+    link_image_free(&img);
+
+    /* 显式段 frame 对段内目标拒绝。 */
+    memset(&m, 0, sizeof m);
+    add_theader(&m);
+    add_lnames32(&m);
+    add_segdef32(&m, 8, 1, 2, true);
+    add_segdef32(&m, 8, 2, 4, true);
+    add_ledata32(&m, 1, 0, code, sizeof code, true);
+    static const uint8_t bad_frame[] = {0xF4, 0x00, 0x04, 0x01, 0x02};
+    add_fixupp32(&m, bad_frame, sizeof bad_frame);
+    add_modend32(&m);
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("m.obj", m.b, m.n, &img));
+    CHECK_STR(cap->last_code, "LK026");
+    link_image_free(&img);
+
+    /* 16 位模块不接受 LOC=13。 */
+    Buf w;
+    memset(&w, 0, sizeof w);
+    add_theader(&w);
+    add_lnames(&w);
+    add_segdef(&w, 8, 1, 2);
+    add_ledata(&w, 1, 0, code, 8);
+    static const uint8_t bad16[] = {0xF4, 0x00, 0x54, 0x01};
+    add_fixupp(&w, bad16, sizeof bad16);
+    add_modend(&w);
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(!link_omf_load_mem("m.obj", w.b, w.n, &img));
+    CHECK_STR(cap->last_code, "LK025");
+    link_image_free(&img);
+}
+
 static void test_omf32_commons_and_mapping(Capture *cap) {
     Buf m;
     memset(&m, 0, sizeof m);
@@ -2202,6 +2314,8 @@ static void run_tests(void) {
     test_omf32_bad_fixups(&cap);
     test_omf32_far_single(&cap);
     test_omf32_far_split(&cap);
+    test_omf32_seg32_loc13(&cap);
+    test_omf32_seg32_bad(&cap);
     test_omf32_commons_and_mapping(&cap);
     diag_unbind(prev);
 }

@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.96
+version: 1.97
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -819,10 +819,11 @@ NASM 方言的 ELF 对象格式下，表达式可带后缀修饰 `expr wrt ..got
 - 宽度不足/超出的组合一律报 `AS256`，不退化成「窄字段 + 宽重定位」的坏对象；纯常量左侧被接受且忽略修饰，不产生重定位。
 - 与 NASM 的有意偏离：ELF32 `dd sym+4 wrt ..sym` 本实现保留常量 4（NASM 的 REL 字段写 0，会丢常量）；ELF32 `..plt` 的普通局部与 `sym+4` 形式统一按 `AS256` 拒收（NASM 接受并落节符号，登记 gap）。
 
-NASM 方言的 16 位 OMF 输出（`-f omf`）下，`SEG sym` 取符号所在段的段落值（TC-312 / ADR-0223 D7）：
+NASM 方言的 OMF 输出（`-f omf`）下，`SEG sym` 取符号所在段的段落值（TC-312 / ADR-0223 D7、TC-325 / ADR-0230）：
 
 - 可重定位段或未定义外部符号产生段基址重定位：被修正字段写 0，`FIXUPP` 用 `LOC=2`（`M=1`、`FRAME=TARGET`、无 Target Displacement）；本文件定义的目标 `FIXDAT=0x54` 指向 `SEGDEF`，外部符号 `0x56` 指向 `EXTDEF`。链接器把它转成 `LINK_R_SEG16`，MZ 头写重定位表项。
-- 字段必须是 16 位（`dw`、`mov r16, ...`），其他宽度报 `AS020`。
+- 16 位字段（`dw`、`mov r16, ...`）总是写 `LOC=2`；32 位节的 4 字节字段（`dd seg sym`、`mov eax, seg sym`）写 `LOC=13`（`M=1`、`P=1`、字段 0），链接器转成 `LINK_R_BASE32`，PE32 平坦模型写 0。
+- 组名与 16 位节以外的 4 字节字段、8/64 位字段报 `AS020`。32 位 OMF 下 NASM 3.02 对 4 字节字段仍写 `LOC=2` 并警告零扩展，属已登记的差异。
 - 绝对段（`SEGMENT AT`）仍返回段落常量；非 OMF 输出只能对绝对段求值，否则报 `AS282`。
 - 只在 `--syntax nasm` 下解析；默认方言与 `masm` 方言的 `SEG` 行为不变。
 

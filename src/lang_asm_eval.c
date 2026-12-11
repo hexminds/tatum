@@ -787,7 +787,7 @@ static bool eval_seg(Asm *a, const LangExpr *e, int64_t *field,
     }
     if (!reloc_hint || a->format != LANG_FMT_OMF) {
         diag_error_c_at("AS282", a->file, e->line, e->col,
-                        "SEG requires an absolute segment or 16-bit OMF output");
+                        "SEG requires an absolute segment or OMF output");
         return false;
     }
     if (sym && sym->section >= 0) {
@@ -801,7 +801,11 @@ static bool eval_seg(Asm *a, const LangExpr *e, int64_t *field,
         *sec_idx = -1;
     }
     *has_reloc = true;
-    *reloc_hint = LANG_R_SEG16;
+    /* 组基址只有 16 位形式；普通段/外部符号在 32 位节走 LOC=13
+     * （ADR-0230）。字段宽度由发射层裁决。 */
+    bool is_group = sym && sym->section == LANG_SEC_GROUP;
+    *reloc_hint = (!is_group && a->bits == 32) ? LANG_R_SEG32
+                                               : LANG_R_SEG16;
     return true;
 }
 
@@ -1011,13 +1015,17 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
     bool narrow = type == LANG_R_X86_64_8 || type == LANG_R_X86_64_16;
     int  wbits = type == LANG_R_X86_64_8 ? 8 : 16;
 
-    /* 段基址修正只有 OMF 能表达（16 位值，ADR-0223 D7）。 */
-    if (type == LANG_R_SEG16) {
-        if (a->format == LANG_FMT_OMF) {
+    /* 段基址修正只有 OMF 能表达（ADR-0223 D7、ADR-0230）：16 位字段与
+     * 32 位字段各对应一种内部类型。 */
+    if (type == LANG_R_SEG16 || type == LANG_R_SEG32) {
+        /* 16 位基址在 16/32 位节都合法；32 位基址只属于 32 位节。 */
+        if (a->format == LANG_FMT_OMF &&
+            (type != LANG_R_SEG32 || a->bits == 32)) {
             return true;
         }
         diag_error_c_at("AS282", a->file, line, col,
-                        "'SEG' requires 16-bit OMF output");
+                        "'SEG' requires %d-bit OMF output",
+                        type == LANG_R_SEG32 ? 32 : 16);
         return false;
     }
 

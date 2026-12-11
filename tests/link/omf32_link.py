@@ -375,6 +375,63 @@ def main():
                 assert far_exe.read_bytes() == nfar.read_bytes(), \
                     "单条 LOC=11 与 NASM 拆条应链接出相同 PE32"
 
+            # 32 位段基址（ADR-0230）：tatum 的 LOC=13 与 NASM 的
+            # LOC=2 零扩展链接成同一平坦 PE32，字段全 0。
+            seg_app = tmp / "seg32_app.asm"
+            seg_app.write_text(
+                "bits 32\n\nsection .text\nglobal start\nextern extvar\n"
+                "extern ExitProcess\n\nstart:\n    dd seg segoff\n"
+                "    dd seg extvar\n    call ExitProcess\n"
+                "section .data\nsegoff:\n    dd 1234\n")
+            seg_def = tmp / "seg32_def.asm"
+            seg_def.write_text(
+                "bits 32\n\nsection .data\nglobal extvar\nextvar:\n"
+                "    dd 0x11223344\n")
+            seg_app_obj = tmp / "seg32_app.obj"
+            seg_def_obj = tmp / "seg32_def.obj"
+            for src, obj in ((seg_app, seg_app_obj), (seg_def, seg_def_obj)):
+                p = assemble(args.tatum, src, obj, syntax="nasm")
+                assert p.returncode == 0, \
+                    "段基址夹具汇编失败：\n%s\n%s" % (p.stdout, p.stderr)
+            seg_exe = tmp / "seg32.exe"
+            p = link(args.link, [seg_app_obj, seg_def_obj], seg_exe,
+                     libs=[str(fake)])
+            assert p.returncode == 0, "段基址链接失败：\n%s\n%s" % (
+                p.stdout, p.stderr)
+            spe = Pe32(seg_exe.read_bytes())
+            stext = spe.data[spe.sec("text")["raw"]:
+                             spe.sec("text")["raw"] +
+                             spe.sec("text")["rawsize"]]
+            assert stext[:8] == b"\x00" * 8, "段基址字段应写 0"
+
+            if nasm:
+                nseg_app = tmp / "nseg32_app.asm"
+                nseg_app.write_text(
+                    "bits 32\n"
+                    "section .text use32 class=CODE align=16\n"
+                    "global start\nextern extvar\nextern ExitProcess\n\n"
+                    "start:\n    dd seg segoff\n    dd seg extvar\n"
+                    "    call ExitProcess\n"
+                    "section .data use32 class=DATA align=16\n"
+                    "segoff:\n    dd 1234\n")
+                nseg_def = tmp / "nseg32_def.asm"
+                nseg_def.write_text(
+                    "bits 32\n"
+                    "section .data use32 class=DATA align=16\n"
+                    "global extvar\nextvar:\n    dd 0x11223344\n")
+                nsa = tmp / "nseg32_app.obj"
+                nsd = tmp / "nseg32_def.obj"
+                for src, obj in ((nseg_app, nsa), (nseg_def, nsd)):
+                    q = run([nasm, "-f", "obj", "-o", str(obj), str(src)])
+                    assert q.returncode == 0, \
+                        "NASM 段基址夹具失败：\n%s\n%s" % (q.stdout, q.stderr)
+                nseg_exe = tmp / "nseg32.exe"
+                p = link(args.link, [nsa, nsd], nseg_exe, libs=[str(fake)])
+                assert p.returncode == 0, \
+                    "NASM 段基址链接失败：\n%s\n%s" % (p.stdout, p.stderr)
+                assert seg_exe.read_bytes() == nseg_exe.read_bytes(), \
+                    "LOC=13 与 NASM 的 LOC=2 零扩展应链接出相同 PE32"
+
             # 静态库：-l 无 .dll 后缀走 Microsoft Library。
             lib_path = tmp / "omf32lib.lib"
             lib_path.write_bytes(build_ms_lib([

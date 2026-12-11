@@ -398,6 +398,75 @@ def check_far(model, nasm_model=None):
         assert far_canonical(nasm_model) == got, "远指针语义与 NASM 不同"
 
 
+SEG32_TATUM_SRC = """\
+bits 32
+section .text
+global start
+extern extvar
+start:
+    dd seg segoff
+    dd seg extvar
+section .data
+segoff:
+    dd 0
+"""
+
+SEG32_NASM_SRC = """\
+[bits 32]
+section .text use32 class=CODE
+global start
+extern extvar
+start:
+    dd seg segoff
+    dd seg extvar
+section .data use32 class=DATA
+segoff:
+    dd 0
+"""
+
+
+def seg32_canonical(m):
+    """把 32 位段基址归一成「字段位置 + base + 目标」（ADR-0230）。
+
+    tatum 写单条 `LOC=13`；NASM 3.02 对 4 字节字段仍写 `LOC=2` 零扩展
+    （警告 `zext-reloc`）。二者字段值都是 0，按位置与目标比较。
+    外部目标只比较位置：NASM 把 `seg extvar` 的 target 写成当前段，
+    tatum 写外部符号名（已登记差异，ADR-0230 D5）。
+    """
+    out = set()
+
+    def target_name(sec, method, targ):
+        if method == 2:
+            return "?"
+        assert method == 0, "只比较段目标与外部目标"
+        name = norm_sec(m.sections[targ - 1]["name"])
+        # NASM 把外部符号的 `seg` 零扩展成「当前段」目标，按不可比
+        # 处理；真正的段目标仍按名字比较。
+        return "?" if name == norm_sec(sec) else name
+
+    for sec, off, _mode, loc, _typ, method, targ in m.all_fixups:
+        assert loc in (2, 13), "段基址修正只认 LOC=2/13：%d" % loc
+        out.add((norm_sec(sec), off, "base",
+                 target_name(sec, method, targ)))
+    return out
+
+
+def check_seg32(model, nasm_model=None):
+    secs = {s["name"]: s for s in model.sections}
+    assert bytes(secs[".text"]["data"]) == b"\x00" * 8, \
+        "段基址字段应为 8 字节 0：%r" % bytes(secs[".text"]["data"])
+    want = {("text", 0, "base", "data"), ("text", 4, "base", "?")}
+    got = seg32_canonical(model)
+    assert got == want, "段基址 FIXUPP 不符：\n%r\n%r" % (got, want)
+    assert sorted(f[3] for f in model.all_fixups) == [13, 13], \
+        "32 位节应写单条 LOC=13：%r" % [f[3] for f in model.all_fixups]
+    assert all(f[4] == 0x9D for f in model.all_fixups), "应写 FIXUPP32"
+    if nasm_model is not None:
+        assert seg32_canonical(nasm_model) == got, "段基址语义与 NASM 不同"
+        assert sorted(f[3] for f in nasm_model.all_fixups) == [2, 2], \
+            "NASM 应写 LOC=2 零扩展：%r" % [f[3] for f in nasm_model.all_fixups]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tatum", required=True)
@@ -448,6 +517,26 @@ def main():
             print("远指针 NASM 语义对拍：通过")
         else:
             check_far(fmodel)
+
+        ssrc = tmp / "seg32.asm"
+        ssrc.write_text(SEG32_TATUM_SRC, encoding="ascii")
+        sobj = tmp / "seg32.obj"
+        sp = run([tatum, "--syntax", "nasm", "-f", "omf", "-o", str(sobj),
+                  str(ssrc)])
+        assert sp.returncode == 0, "段基址夹具汇编失败：\n%s\n%s" % (
+            sp.stdout, sp.stderr)
+        smodel = parse_omf(sobj.read_bytes())
+        if nasm:
+            sn = tmp / "segn32.asm"
+            sn.write_text(SEG32_NASM_SRC, encoding="ascii")
+            snobj = tmp / "segn32.obj"
+            sq = run([nasm, "-f", "obj", "-o", str(snobj), str(sn)])
+            assert sq.returncode == 0, "nasm 段基址夹具失败：\n%s\n%s" % (
+                sq.stdout, sq.stderr)
+            check_seg32(smodel, parse_omf(snobj.read_bytes()))
+            print("段基址 NASM 语义对拍：通过")
+        else:
+            check_seg32(smodel)
 
         bad = tmp / "bad64.asm"
         bad.write_text("bits 64\nsection .text\nret\n", encoding="ascii")

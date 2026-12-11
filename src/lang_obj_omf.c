@@ -148,6 +148,8 @@ static unsigned omf_reloc_width(const LangObjSection *s,
     case LANG_R_X86_64_16:
     case LANG_R_SEG16:
         return 2;
+    case LANG_R_SEG32:
+        return 4; /* 32 位段基址字段（ADR-0230） */
     case LANG_R_X86_64_32:
     case LANG_R_X86_64_32S:
         return 4;
@@ -342,9 +344,11 @@ static bool omf_emit_fixups(SBuf *out, const LangObj *obj,
         } else if (rel->type == LANG_R_X86_64_PLT32) {
             m = 0; /* self-relative displacement */
             locat = wide ? 9 : 1;
-        } else if (rel->type == LANG_R_SEG16) {
-            m = 1;     /* segment-relative */
-            locat = 2; /* 段基址修正（ADR-0223 D7/D9） */
+        } else if (rel->type == LANG_R_SEG16 || rel->type == LANG_R_SEG32) {
+            m = 1; /* segment-relative */
+            /* 16 位基址 LOC=2（ADR-0223 D7/D9）；32 位基址 LOC=13
+             * （ADR-0230）。 */
+            locat = rel->type == LANG_R_SEG32 ? 13 : 2;
         } else if (rel->type == LANG_R_FAR16 || rel->type == LANG_R_FAR32) {
             m = 1; /* 远指针：段相对偏移 + 选择子（ADR-0229） */
             locat = rel->type == LANG_R_FAR32 ? 11 : 3;
@@ -384,9 +388,15 @@ static bool omf_emit_fixups(SBuf *out, const LangObj *obj,
             put_u8(&fixes, 0x14);
             ok = omf_put_index(&fixes, (unsigned)sg + 1) &&
                  omf_put_index(&fixes, seg_idx);
-        } else if (rel->type == LANG_R_SEG16) {
+        } else if (rel->type == LANG_R_SEG16 || rel->type == LANG_R_SEG32) {
             /* 段基址：组名/组内符号的 target 改为组（0x55），
-             * 其余沿用段（0x54）或外部（0x56）。 */
+             * 其余沿用段（0x54）或外部（0x56）。32 位基址只有段/外部
+             * 形式（ADR-0230）。 */
+            if (rel->type == LANG_R_SEG32 && is_group_sym) {
+                ok = omf_fail(
+                    "OMF 32-bit segment-base target cannot be a group");
+                break;
+            }
             if (is_group_sym) {
                 put_u8(&fixes, 0x55);
                 ok = omf_put_index(&fixes, (unsigned)rs->offset + 1);

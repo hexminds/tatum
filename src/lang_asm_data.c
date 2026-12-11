@@ -174,16 +174,23 @@ static bool emit_data_value(Asm *a, const LangExpr *e, int width,
                 return false;
             }
             /* 格式对宽度的支持由 reloc_add 统一裁决（win64 无 8/16 位、
-             * macho64 连 32 位绝对都没有）。段基址修正只允许 16 位字段
-             * （ADR-0223 D7）。 */
-            if (hint == LANG_R_SEG16) {
-                if (width != 2) {
+             * macho64 连 32 位绝对都没有）。段基址修正：16 位字段用
+             * LOC=2，32 位节的 4 字节字段用 LOC=13（ADR-0223 D7、
+             * ADR-0230）；组目标的 4 字节形式仍拒绝。 */
+            if (hint == LANG_R_SEG16 || hint == LANG_R_SEG32) {
+                uint32_t seg_type;
+                if (width == 2) {
+                    seg_type = LANG_R_SEG16;
+                } else if (width == 4 && hint == LANG_R_SEG32) {
+                    seg_type = LANG_R_SEG32;
+                } else {
                     diag_error_c_at("AS020", a->file, e->line, e->col,
-                                    "'SEG' requires a 16-bit field");
+                                    "'SEG' requires a 16-bit field (or a "
+                                    "32-bit field in a 32-bit segment)");
                     return false;
                 }
-                if (!reloc_add(a, a->cur, (uint32_t)s->bytes.len, hint, name,
-                               sec_idx, 0, e->line, e->col)) {
+                if (!reloc_add(a, a->cur, (uint32_t)s->bytes.len, seg_type,
+                               name, sec_idx, 0, e->line, e->col)) {
                     return false;
                 }
             } else if (!reloc_add(a, a->cur, (uint32_t)s->bytes.len,
