@@ -75,8 +75,8 @@ static void cap_sink(void *user, int level, const char *code,
 }
 
 /* 以 "in.s" 为输入名处理内存源码；src 必须自带行尾 '\n' */
-static Run do_run(const char *src, char prefix, const char *const *dirs,
-                  int ndirs) {
+static Run do_run_ex(const char *src, char prefix, const char *const *dirs,
+                     int ndirs, int masm) {
     Run r;
     memset(&r, 0, sizeof r);
     FILE *in = tmpfile();
@@ -96,6 +96,9 @@ static Run do_run(const char *src, char prefix, const char *const *dirs,
     PP pp;
     pp_init(&pp, out);
     pp.prefix = prefix;
+    if (masm) {
+        pp_set_masm(&pp, 1);
+    }
     if (dirs && ndirs > 0) {
         pp_set_include_dirs(&pp, dirs, ndirs);
     }
@@ -116,6 +119,11 @@ static Run do_run(const char *src, char prefix, const char *const *dirs,
     fclose(in);
     fclose(out);
     return r;
+}
+
+static Run do_run(const char *src, char prefix, const char *const *dirs,
+                  int ndirs) {
+    return do_run_ex(src, prefix, dirs, ndirs, 0);
 }
 
 /* 期望：返回 true、无任何诊断、输出精确匹配 */
@@ -177,6 +185,31 @@ static void run_prefix(const char *src, char prefix, const char *want) {
     CHECK(r.ok);
     CHECK_I64(r.cap.errors, 0);
     CHECK_STR(r.out, want);
+}
+
+/* ================================================================
+ * MASM 方言（ADR-0231 D3，TC-328）：pp.masm = 1
+ * ================================================================ */
+
+/* 期望：返回 true、无诊断、输出精确匹配 */
+static void run_masm_ok(const char *src, const char *want) {
+    Run r = do_run_ex(src, '%', NULL, 0, 1);
+    CHECK(r.ok);
+    CHECK_I64(r.cap.errors, 0);
+    CHECK_I64(r.cap.warnings, 0);
+    if (strcmp(r.out, want) != 0) {
+        fprintf(stderr, "  source:\n%s", src);
+    }
+    CHECK_STR(r.out, want);
+}
+
+/* 期望：返回 false、错误数精确、最后一条诊断匹配 */
+static void run_masm_err(const char *src, const char *want_msg,
+                         int want_errors) {
+    Run r = do_run_ex(src, '%', NULL, 0, 1);
+    CHECK(!r.ok);
+    CHECK_I64(r.cap.errors, want_errors);
+    CHECK_STR(r.cap.last_msg, want_msg);
 }
 
 /* 测试辅助：写入临时文件（位于测试运行目录） */
@@ -2200,6 +2233,100 @@ static void run_tests(void) {
     run_ok("%use fp\ndb float8(1.5), float8(-2.0)\ndw float16(1.5)\n",
            "db 60, 192\ndw 15872\n");
     run_ok("%use ifunc\ndd ilog2(8), ilog2e(16)\n", "dd (3), (4)\n");
+
+    /* ================================================================
+     * MASM 方言预处理器（ADR-0231 D3，TC-328）
+     * ================================================================ */
+
+    /* 宏：形参按**名字**代入，与 NASM 的 %1 位置模型不同 */
+    run_masm_ok("m MACRO a, b\n    mov ax, a\n    add ax, b\nENDM\n"
+                "    m 1, 2\n",
+                "    mov ax, 1\n    add ax, 2\n");
+
+    /* `&` 只在紧邻形参时是连接符；`!` 转义让 `+` 原样留下 */
+    run_masm_ok("m MACRO r\n    mov &r&x, 0\nENDM\nm a\n", "    mov ax, 0\n");
+    run_masm_ok("m MACRO a\n    db a\nENDM\nm 1 !+ 2\n", "    db 1 + 2\n");
+
+    /* 默认值 `:=<...>` 与 `:VARARG`：缺实参取默认值，VARARG 吸收剩余 */
+    run_masm_ok("m MACRO a:=<7>, b:=<8>\n    db a, b\nENDM\nm\nm 1\nm 1, 2\n",
+                "    db 7, 8\n    db 1, 8\n    db 1, 2\n");
+
+    /* LOCAL：每次调用生成不同的唯一名（`@@L<序号>_<名>`） */
+    run_masm_ok("m MACRO\n    LOCAL skip\n    jmp skip\nskip:\n    nop\nENDM\n"
+                "m\nm\n",
+                "    jmp @@L1_skip\n@@L1_skip:\n    nop\n"
+                "    jmp @@L2_skip\n@@L2_skip:\n    nop\n");
+
+    /* 条件汇编：IF/ELSE/ELSEIF 与嵌套 */
+    run_masm_ok("IF 1\ndb 1\nELSE\ndb 2\nENDIF\n", "db 1\n");
+    run_masm_ok("IF 0\ndb 1\nELSEIF 1\ndb 2\nELSE\ndb 3\nENDIF\n", "db 2\n");
+    run_masm_ok("IF 0\nIF 1\ndb 1\nENDIF\nELSE\ndb 2\nENDIF\n", "db 2\n");
+    /* IFE 是「等于 0」；MASM 的关系运算符与进制后缀 */
+    run_masm_ok("IFE 0\ndb 1\nENDIF\nIF 10h EQ 16\ndb 2\nENDIF\n"
+                "IF 101b EQ 5\ndb 3\nENDIF\n",
+                "db 1\ndb 2\ndb 3\n");
+    /* IFDEF 认文本等价、宏与 `=` 数值等价；IFNDEF 反之 */
+    run_masm_ok("X EQU <7>\nIFDEF X\ndb 1\nENDIF\n"
+                "m MACRO\nENDM\nIFDEF m\ndb 2\nENDIF\n"
+                "n = 1\nIFDEF n\ndb 3\nENDIF\nIFNDEF zzz\ndb 4\nENDIF\n",
+                "db 1\ndb 2\nn = 1\ndb 3\ndb 4\n");
+    /* IFB/IFNB 看空实参；IFIDN/IFIDNI 比文本（后者忽略大小写） */
+    run_masm_ok("IFB <>\ndb 1\nENDIF\nIFNB <x>\ndb 2\nENDIF\n"
+                "IFIDN <ab>, <ab>\ndb 3\nENDIF\n"
+                "IFIDNI <Ab>, <aB>\ndb 4\nENDIF\n"
+                "IFIDN <ab>, <ac>\ndb 5\nENDIF\n",
+                "db 1\ndb 2\ndb 3\ndb 4\n");
+
+    /* 重复块：REPT/REPEAT、IRP（逐项）、IRPC（逐字符） */
+    run_masm_ok("REPT 2\n    nop\nENDM\n", "    nop\n    nop\n");
+    run_masm_ok("REPEAT 1\n    nop\nENDM\n", "    nop\n");
+    run_masm_ok("IRP r,<ax,bx>\n    inc r\nENDM\n", "    inc ax\n    inc bx\n");
+    run_masm_ok("IRPC c,<12>\n    db c\nENDM\n", "    db 1\n    db 2\n");
+    /* WHILE 每轮重求条件；`=` 行按 B2 的语义原样透传 */
+    run_masm_ok("n = 0\nWHILE n LT 2\n    db n\nn = n + 1\nENDM\n",
+                "n = 0\n    db n\nn = n + 1\n    db n\nn = n + 1\n");
+
+    /* 文本等价：EQU <text> / TEXTEQU / CATSTR / SUBSTR / SIZESTR / INSTR */
+    run_masm_ok("X EQU <5>\ndb X\n", "db 5\n");
+    run_masm_ok("X TEXTEQU <ab>\ndb X\n", "db ab\n");
+    run_masm_ok("a TEXTEQU <ab>\nb TEXTEQU <cd>\nc CATSTR a, b\ndb c\n",
+                "db abcd\n");
+    /* `<>` 是按字面取：`CATSTR <a>, <b>` 得到 "ab" 而不是 "abcd" */
+    run_masm_ok("a TEXTEQU <ab>\nb TEXTEQU <cd>\nc CATSTR <a>, <b>\ndb c\n",
+                "db ab\n");
+    run_masm_ok("s TEXTEQU <abcdef>\nt SUBSTR s, 2, 3\ndb t\n", "db bcd\n");
+    run_masm_ok("n SIZESTR <abcd>\ndb n\n", "db 4\n");
+    run_masm_ok("p INSTR <hello>, <ll>\ndb p\n", "db 3\n");
+    run_masm_ok("p INSTR 4, <hello>, <l>\ndb p\n", "db 4\n");
+
+    /* PURGE 之后不再是宏；EXITM 提前结束宏体 */
+    run_masm_ok("m MACRO\n    nop\nENDM\nPURGE m\nm\n", "m\n");
+    run_masm_ok("m MACRO\n    nop\nEXITM\n    ret\nENDM\nm\n", "    nop\n");
+
+    /* 宏体内可以再定义/调用宏，也可以带标签调用（标签先单独成行） */
+    run_masm_ok("in MACRO v\n    db v\nENDM\n"
+                "out MACRO v\n    in v\nENDM\nout 3\n",
+                "    db 3\n");
+    run_masm_ok("m MACRO v\n    db v\nENDM\nlbl: m 4\n", "lbl:\n    db 4\n");
+
+    /* 负例：`:REQ` 缺实参、实参过多、未闭合块、孤立 ENDM、未闭合 IF */
+    run_masm_err("m MACRO a:REQ\n    db a\nENDM\nm\n",
+                 ":REQ parameter 'a' of macro 'm' has no argument", 1);
+    run_masm_err("m MACRO a\n    db a\nENDM\nm 1, 2\n",
+                 "macro 'm' expects 1 argument(s), got 2", 1);
+    run_masm_err("m MACRO a\n    db a\n", "unterminated MACRO/REPT block "
+                                         "(missing ENDM)", 1);
+    run_masm_err("ENDM\n", "ENDM without a matching block", 1);
+    run_masm_err("IF 1\ndb 1\n",
+                 "unterminated conditional block (missing ENDIF)", 1);
+    run_masm_err("ENDIF\n", "ENDIF without IF", 1);
+    run_masm_err("IF zzz\ndb 1\nENDIF\n",
+                 "conditional expression is not a constant: zzz", 1);
+
+    /* `.ERR` 族按条件触发，消息由源提供 */
+    run_masm_err(".ERR boom\n", ".err: boom", 1);
+    run_masm_err(".ERRNZ 1\n", ".errnz: 1", 1);
+    run_masm_ok(".ERRNZ 0\ndb 1\n", "db 1\n");
 }
 
 TEST_MAIN()

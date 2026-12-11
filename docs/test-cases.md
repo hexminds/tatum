@@ -1808,6 +1808,12 @@ source_of_truth: false
 - **测试条件**：tests/link/macho32_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；现代 macOS 无 i386 运行时，所有宿主只做结构 Golden，不设运行断言
 - **可能出现的测试结果**：通过：退出码 0，头/段/节/LC_MAIN 与重定位结果正确、动态库缺失报 LK019；失败：结构、重定位、诊断码或可复现性与期望不符
 
+### masm_pp_e2e
+
+- **测试目的**：MASM 方言预处理器端到端（TC-328 / ADR-0231 B3）：用 --syntax masm 汇编夹具并逐字节比对手工推导的产物，覆盖宏的命名形参与默认值、VARARG、LOCAL 唯一名、`&` 连接、IF/ELSEIF/IFDEF/IFE、REPT/IRP/IRPC、TEXTEQU/CATSTR/SIZESTR/INSTR 与 INCLUDE；负例断言 AS286（.ERR 族）、AS287（:REQ 缺实参、实参过多、未闭合 MACRO/IF、孤立 ENDM）、AS288（条件表达式非常量）
+- **测试条件**：tests/masm/masm_pp_e2e.py --tatum <构建目录>/tatum；所有宿主同口径，无外部依赖
+- **可能出现的测试结果**：通过：退出码 0，8 个正例字节与推导值一致、8 个负例诊断码相符；失败：展开文本、字节序列或诊断码与期望不符
+
 ### dos_omf_e2e
 
 - **测试目的**：tatum-link 16 位 DOS OMF/MZ 端到端（TC-312 / TC-317 / TC-318 / ADR-0223）：用 tatum -f omf 汇编两个模块并链接为 MZ，校验 OMF 记录序列与校验和、MZ 头（MZ/页数/minalloc/SS:SP/CS:IP）与镜像中的 16 位偏移和近调用回填；.COM 校验文件即装入映像；组、公共符号与唯一组并入 DGROUP（D12）；LIDATA 夹具以 times 重复串断言 0xA2 记录与展开镜像（D13）；Python 打包 Microsoft Library 后用 -l/-L 链接，断言与直接传多个 .obj 逐字节相同、未引用成员不进入镜像（D14）；负例覆盖 LK010/LK005/LK028/LK024/LK029/LK030；找到 NASM 时追加 nasm -f obj 互操作

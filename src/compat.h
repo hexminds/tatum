@@ -8,6 +8,7 @@
 #  include <io.h>
 #  include <string.h>
 #  define strcasecmp _stricmp
+#  define strncasecmp _strnicmp
 #else
 #  include <strings.h>
 #  include <unistd.h>

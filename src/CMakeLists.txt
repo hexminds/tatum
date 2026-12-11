@@ -58,6 +58,7 @@ add_library(tatum_core STATIC
     preproc_render.c
     preproc_stdmac.c
     preproc_dep.c
+    preproc_masm.c
     exec.c
 )
 target_include_directories(tatum_core PUBLIC

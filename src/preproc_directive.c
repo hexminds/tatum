@@ -530,6 +530,12 @@ static char *find_include(PP *pp, const char *cur_file, const char *name) {
 }
 
 
+/* MASM 的 `INCLUDE` 复用同一套搜索顺序（ADR-0231 D3）。 */
+char *pp_find_include(PP *pp, const char *cur_file, const char *name) {
+    return find_include(pp, cur_file, name);
+}
+
+
 /* 解析文件类指令的单个字符串参数：字符串常量，或展开为单个字符串常量的
  * 宏。成功时 *name_out 为解码后的文件名（调用方负责 free）。 */
 static bool parse_file_arg(PP *pp, const char *file, TokVec *tv, int depth,

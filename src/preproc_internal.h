@@ -314,6 +314,11 @@ void tag_def_line(TokVec *tv, int def_line);
 
 /* ---- preproc_directive.c ---- */
 bool file_exists(const char *path);
+/* 按 `%include` 的搜索顺序定位文件；找到返回 malloc 的路径。
+ * MASM 的 `INCLUDE` 复用同一口径（ADR-0231 D3）。 */
+char *pp_find_include(PP *pp, const char *cur_file, const char *name);
+/* 带行标记写出一行（MASM 的「标签 + 宏调用」把标签先单独成行） */
+void pp_emit_line(PP *pp, const char *file, int line, const char *text);
 bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
                                int depth);
 bool pp_directive(PP *pp, const char *file, TokVec *tv);
@@ -371,6 +376,27 @@ bool pp_load_use_package(PP *pp, const UsePkg *pkg);
 void dep_add(PP *pp, const char *path);
 char *dep_default_target(const char *input);
 void build_dep_rule(const PP *pp, const char *target, SBuf *out);
+
+/* ---- preproc_masm.c（ADR-0231 D3，TC-328） ----
+ * 文本层 MASM 预处理器。`masm_line()` 的返回值决定 exec_line 的走向：
+ * HANDLED = 本行已被消费（宏定义/条件/重复块/包含/文本等价）；
+ * PASS = 未消费，*subst 非 NULL 表示行文本已被形参代入，调用方应以它
+ * 重新词法分析并继续通用路径。 */
+typedef enum {
+    MASM_PASS = 0,
+    MASM_HANDLED = 1
+} MasmResult;
+
+void masm_free(PP *pp);
+void masm_state_init(PP *pp);
+bool masm_active(const PP *pp);
+size_t masm_cond_depth(const PP *pp);
+void masm_cond_check_base(PP *pp, size_t base);
+bool masm_exiting(const PP *pp);
+MasmResult masm_line(PP *pp, Src *src, const char *file, int line,
+                     const char *text, int depth, char **subst);
+/* 非活动区：只跟踪条件指令的嵌套，其余行丢弃 */
+void masm_skip_line(PP *pp, const char *file, int line, const char *text);
 
 extern const UsePkg USE_PKGS[TATUM_USE_PKG_COUNT];
 extern const char *const PP_FLOATIZE_NAMES[];

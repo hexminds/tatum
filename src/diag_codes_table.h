@@ -514,6 +514,9 @@ static const DiagCodeEntry DIAG_CODE_TABLE[] = {
     {"AS283", DIAG_ERROR},
     {"AS284", DIAG_ERROR},
     {"AS285", DIAG_ERROR},
+    {"AS286", DIAG_ERROR},
+    {"AS287", DIAG_ERROR},
+    {"AS288", DIAG_ERROR},
     {"DS001", DIAG_WARNING},
     {"DS002", DIAG_WARNING},
     {"DS003", DIAG_WARNING},
@@ -572,6 +575,6 @@ static const DiagCodeEntry DIAG_CODE_TABLE[] = {
     {"AR008", DIAG_ERROR},
 };
 
-#define DIAG_CODE_TABLE_LEN 565
+#define DIAG_CODE_TABLE_LEN 568
 
 #endif /* TATUM_DIAG_CODES_TABLE_H */

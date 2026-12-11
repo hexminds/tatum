@@ -19,6 +19,7 @@ struct CondFrame;
 struct MacroFrame;
 struct RepFrame;
 struct TraceFrame;
+struct MasmState;
 
 /* 上下文栈的一层（ADR-0079 D1）。
  * number 是创建序号，`%$name` 未命中局部宏时降级为标识符
@@ -118,6 +119,10 @@ typedef struct {
     /* 依赖列表（主输入、%include 与 %depend），保持首次出现顺序并去重 */
     char  **deps;
     size_t  n_deps, cap_deps;
+    /* MASM 方言预处理器（ADR-0231 D3）：masm 非 0 时 exec_line 走
+     * preproc_masm.c 的文本层分支；状态惰性创建，NASM 路径不分配。 */
+    int     masm;
+    struct MasmState *masm_state;
 } PP;
 
 void pp_init(PP *pp, FILE *out);
@@ -129,6 +134,9 @@ void pp_set_output_format(PP *pp, const char *name);
 void pp_set_pass(PP *pp, int pass);
 /* 会改产物的 `%pragma` 接收者（ADR-0094 D6）：NULL = 不记状态。 */
 void pp_set_pragmas(PP *pp, TatumPragmas *pragmas);
+/* MASM 方言预处理器开关（ADR-0231 D3）：非 0 时按 MASM 的宏/条件/重复块
+ * 语法处理；0（默认）保持 NASM 语义。 */
+void pp_set_masm(PP *pp, int on);
 bool pp_define_cmdline(PP *pp, const char *def); /* "name" 或 "name=value" */
 bool pp_process_file(PP *pp, const char *path);
 /* 处理已打开的输入流；name 用于诊断与 %include 相对搜索。不关闭 fp。 */

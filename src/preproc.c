@@ -12,6 +12,15 @@ void pp_set_pass(PP *pp, int pass) {
     pp->pass = pass;
 }
 
+
+/* MASM 方言预处理器开关（ADR-0231 D3）：状态惰性创建，关闭时不分配。 */
+void pp_set_masm(PP *pp, int on) {
+    pp->masm = on ? 1 : 0;
+    if (pp->masm) {
+        masm_state_init(pp);
+    }
+}
+
 void pp_set_pragmas(PP *pp, TatumPragmas *pragmas) {
     pp->pragmas = pragmas;
 }
@@ -90,6 +99,9 @@ void pp_init(PP *pp, FILE *out) {
     memset(pp->use_loaded, 0, sizeof pp->use_loaded);
     pp->masm_loaded = false;
     pp->loading_package = false;
+    /* MASM 方言预处理器（ADR-0231 D3）：默认关闭，状态惰性创建 */
+    pp->masm = 0;
+    pp->masm_state = NULL;
     /* 预定义宏（C 传统风格）：可 %undef 删除、可重定义（走重定义警告） */
     (void)ms_put(pp->macros, pp_builtin_new("__FILE__", BUILTIN_FILE));
     (void)ms_put(pp->macros, pp_builtin_new("__LINE__", BUILTIN_LINE));
@@ -135,6 +147,7 @@ void pp_destroy(PP *pp) {
     pp->deps = NULL;
     pp->n_deps = 0;
     pp->cap_deps = 0;
+    masm_free(pp); /* MASM 方言预处理器状态（ADR-0231 D3） */
     free(pp->last_marker_file);
     pp->last_marker_file = NULL;
     free(pp->last_marker_chain);
@@ -226,6 +239,10 @@ bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
             break;
         }
         if (macro_exiting(pp)) {
+            break;
+        }
+        /* MASM 的 EXITM：结束所属宏/重复块（ADR-0231 D3） */
+        if (pp->masm && masm_exiting(pp)) {
             break;
         }
         int line_no = 0;
@@ -470,6 +487,17 @@ static void pp_write_line(PP *pp, const char *text) {
     fputc('\n', pp->out);
 }
 
+
+static void mark_output_line(PP *pp, const char *file, int line);
+
+
+/* 带行标记写出一行：MASM 的「标签 + 宏调用」（`lbl: name args`）要把标签
+ * 先单独成行输出，再展开宏（ADR-0231 D3）。 */
+void pp_emit_line(PP *pp, const char *file, int line, const char *text) {
+    mark_output_line(pp, file, line);
+    pp_write_line(pp, text ? text : "");
+}
+
 static void mark_output_line(PP *pp, const char *file, int line) {
     if (!pp->line_markers && !pp->listing) {
         return;
@@ -530,7 +558,13 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
     pp->cur_line = line_no;
 
     /* 非活动区：只识别条件指令以跟踪嵌套，其余内容一律忽略且不报错 */
-    if (!pp_active(pp)) {
+    if (!pp_active(pp) || (pp->masm && !masm_active(pp))) {
+        /* MASM 方言：只跟踪 IF/ELSE/ENDIF 的嵌套，其余行静默丢弃
+         * （ADR-0231 D3）。文本层不需要词法分析。 */
+        if (pp->masm) {
+            masm_skip_line(pp, file, line_no, text);
+            return true;
+        }
         if (!pp_lex(pp, file, line_no, text, true, &tv)) {
             return true;
         }
@@ -569,6 +603,29 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
 
     pp->line_changed = false;
 
+    /* MASM 方言预处理器（ADR-0231 D3）：先做文本层的形参代入与伪指令分派，
+     * 未消费的行以代入后的文本重新词法分析，继续走通用渲染路径。 */
+    if (pp->masm) {
+        char *subst = NULL;
+        MasmResult mr =
+            masm_line(pp, src, file, line_no, text, depth, &subst);
+        if (mr == MASM_HANDLED) {
+            free(subst);
+            tv_free(&tv);
+            return true;
+        }
+        if (subst) {
+            tv_free(&tv);
+            if (!pp_lex(pp, file, line_no, subst, false, &tv)) {
+                free(subst);
+                return true;
+            }
+            tag_def_line(&tv, def_line);
+            pp->line_changed = true;
+            free(subst);
+        }
+    }
+
     if (in_macro_body) {
         TokVec sub;
         bool ok = body_substitute(pp->mframe, &tv, file, line_no, &sub);
@@ -589,9 +646,10 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
     size_t sig = tv_first_significant(&tv);
 
     if (tv.n == 0) {
-        /* 空行/纯空白行：文件行原样输出；宏体行输出空行 */
+        /* 空行/纯空白行：文件行原样输出；宏体行输出空行。
+         * MASM 的代入可能把整行消掉，此时不能再写原文（ADR-0231 D3）。 */
         mark_output_line(pp, file, line_no);
-        if (!in_macro_body) {
+        if (!in_macro_body && !pp->line_changed) {
             fputs(text, pp->out);
         }
         fputc('\n', pp->out);
@@ -736,6 +794,7 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
 /* 执行一个已打开的输入流（文件或标准输入），不负责关闭 */
 static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
     size_t base = pp->n_cond;
+    size_t mbase = masm_cond_depth(pp);
     /* `%line` 的作用域是本文件：进来清零，出去把调用方的状态还回去
      * （`%include` 就是这样嵌套的，ADR-0078 D6） */
     int         save_off = pp->line_off;
@@ -762,6 +821,10 @@ static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
         pp->n_cond = base;
     } else {
         cond_check_base(pp, base);
+    }
+    /* MASM 的条件块同样不得跨文件（ADR-0231 D3） */
+    if (pp->masm) {
+        masm_cond_check_base(pp, mbase);
     }
 }
 
@@ -893,6 +956,9 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
      * `db __?PASS?__` 的字节与 NASM 的终趟一致。 */
     pp_set_output_format(&pp, opt ? tatum_format_name(opt->format) : "bin");
     pp_set_pass(&pp, pass);
+    /* MASM 方言：预处理层按 MASM 的宏/条件/重复块语法处理
+     * （ADR-0231 D3）。其它方言保持 NASM 语义。 */
+    pp_set_masm(&pp, opt && opt->syntax == TATUM_SYNTAX_MASM);
     /* 会改产物的 `%pragma` 状态（ADR-0094 D6）：两段流水线里由第一段写、
      * 第二段读；只预处理时调用方传 NULL。 */
     pp_set_pragmas(&pp, pragmas);

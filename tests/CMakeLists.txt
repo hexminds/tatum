@@ -189,6 +189,15 @@ if(Python3_Interpreter_FOUND)
                 --ar $<TARGET_FILE:tatum-ar>)
     set_tests_properties(ar_e2e PROPERTIES TIMEOUT 120)
 
+    # MASM 方言预处理器端到端（TC-328 / ADR-0231 B3）：8 个正例逐字节比对
+    # 手工推导的产物（宏/默认值/VARARG/LOCAL/`&`/条件/重复块/文本等价/
+    # INCLUDE），8 个负例断言 AS286–AS288。
+    add_test(NAME masm_pp_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/masm/masm_pp_e2e.py
+                --tatum $<TARGET_FILE:tatum>)
+    set_tests_properties(masm_pp_e2e PROPERTIES TIMEOUT 120)
+
     # 8086 形式级对拍：tatum 与 NASM 3.02 在 bits 16 + cpu 8086 下逐用例
     # 比字节，按脚本内的期望标签判定（same/bytes/len/tatum_err/...）。
     # 「已知缺口」就是脚本里 EXPECT 表的那些项；缺口修掉后要同步改标签，
