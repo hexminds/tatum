@@ -539,6 +539,29 @@
   2 字节，看起来像远指针回填错。出处：ADR-0224 D9 的登记偏离、
   `tests/link/omf32_link.py`、TC-324。
 
+- **MASM 的 `<...>` 字面量绝不能再做文本宏展开**：`a TEXTEQU <ab>` 后写
+  `CATSTR <a>, <b>` 期望 `ab`，若对 `<>` 内文本也展开会得到 `abcd`。判据：
+  切分实参时同时记「是否带 `<>`」，只展开裸实参。出处：ADR-0231 D3、
+  `src/preproc_masm.c` 的 `MasmArgs.quoted` / `args_expand()`、TC-328。
+
+- **tatum 词法把 `?` 当数字前缀**（`??1_x` → `LX003 invalid numeric literal`），
+  所以预处理器生成的唯一名不能用 MASM 原生的 `??0001` 形态；用 `@@L<n>_<名>`
+  一类不带 `?` 的名字。`masm_rewrite_anon()` 只改写裸 `@@`，不会误伤。出处：
+  ADR-0231 B2/B3、`src/preproc_masm.c` 的 `LOCAL` 分支、TC-327/TC-328。
+
+- **加方言分支要同时改 `exec_line` 的活动区与非活动区**：非活动区若只判
+  `pp_active()`，MASM 的 `ELSE`/`ENDIF` 会被当成普通行透传；两个条件必须是
+  `!pp_active() || (pp->masm && !masm_active())`。出处：ADR-0231 D3、
+  `src/preproc.c`、TC-328。
+
+- **代入把整行消成空时不能落回原文**：`exec_line` 的空行分支要加
+  `!pp->line_changed`，否则被宏展开吃掉的行走「空行」路径又把原文本写回去。
+  出处：ADR-0231 D3、`src/preproc.c`、TC-328。
+
+- **`word_end()` 不认 `.` 开头的伪指令**：`.ERR`/`.ERRNZ` 一类要在取语句头
+  前特判 `p[0] == '.'` 并从 `p + 1` 取词，否则整行落到汇编层报 `AS282`。
+  出处：ADR-0231 D3、`src/preproc_masm.c` 的 `masm_line()`、TC-328。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

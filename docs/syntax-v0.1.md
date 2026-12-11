@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.97
+version: 1.98
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -877,7 +877,43 @@ NASM 方言的 16 位 OMF 输出下，`group <name> <sec>...` 声明段组（TC-
 | `.DATA?` | tiny：`_TEXT`；small：`_BSS`；只允许未初始化数据（`?`/`n DUP(?)`），否则 `AS282` |
 | `.CONST` | tiny：`_TEXT`；small：`CONST` |
 | `.STACK [n]` | 默认 1024 字节；tiny 只记录大小，small 建 `STACK` 段；都不产生文件字节；负数报 `AS263` |
-| `.FARDATA [name]` | small：`FAR_DATA` / `FAR_DATA_<name>`；tiny 报 `AS282` |
+| `.FARDATA [name]` | small：`FAR_DATA` / `FAR_DATA_<name>`；tiny 报 `AS282`；`.FARDATA?` 未实现，报 `AS282` |
+
+第三批（ADR-0231 B1/B2）增加可重定义等价与匿名标号：
+
+| 项 | masm 行为 |
+| --- | --- |
+| `name = expr` | 可重定义的数值等价：同一名字可多次赋值，值在该语句处求值（前向引用报 `AS012`）；与 `name EQU expr` 共用常量表，但不要求唯一 |
+| `@@:` | 匿名标号，可按源序重复出现任意次 |
+| `@F` / `@B` | 分别指向**下一个**/**上一个** `@@`；没有对应标号时报 `AS012`（`undefined symbol '@F'`） |
+
+B1 同时把 MASM 保留伪指令的诊断归口：`OPTION`、`EXTERNDEF`、`INCLUDELIB`
+等语句头与孤立的 `ENDM`/`ENDS`/`ENDIF`/`ELSE`/`ELSEIF` 统一报 `AS282`，
+不再落到通用指令路径报 `AS067` 之类与原因无关的诊断。
+
+第四批（ADR-0231 B3）增加 **MASM 预处理器**：它在预处理层按 MASM 的文本
+替换语义处理，先于词法/语法分析，因此宏展开后的语句仍走同一套编码路径。
+
+| 项 | masm 行为 |
+| --- | --- |
+| 宏定义 | `name MACRO [p1[:REQ][:=<默认值]], …` … `ENDM`；`p:VARARG` 只能出现在最后一个形参 |
+| 形参代入 | 按**名字**代入（大小写不敏感）；`&` 在与形参相邻时是连接符（`mov &reg&x, v`）；`!` 转义下一个字符；`<>` 内的文本按字面取（其中的逗号不切分实参） |
+| `LOCAL` | 宏体内 `LOCAL a, b` 为每次调用生成唯一的 `@@L<序号>_<名>`（`?` 在 tatum 词法里是数字前缀，不能用作局部名） |
+| `EXITM` | 立即结束所属宏或重复块 |
+| 重复块 | `REPT n` / `REPEAT n`、`IRP var,<a,b>`、`IRPC var,<abc>`、`WHILE expr` … `ENDM`；`WHILE` 每轮重求条件，迭代上限同 `--max-rep` |
+| 条件汇编 | `IF`/`IFE`/`IFDEF`/`IFNDEF`/`IFB`/`IFNB`/`IFIDN`/`IFIDNI` 与 `ELSE`、`ELSEIF` 族、`ENDIF`，可任意嵌套 |
+| 条件表达式 | 常量表达式：`+ - * / MOD SHL SHR`、关系 `EQ NE LT LE GT GE`（真为 -1）、`NOT AND OR XOR`；字面量支持 `0FFh`/`1010b`/`777o`/`10d` 与 `0x` 前缀 |
+| 符号可见性 | `IFDEF` 认本层记录过的 `EQU`/`=`/文本等价与宏定义 |
+| 文本等价 | `name EQU <text>`、`name TEXTEQU <text>`、`CATSTR`、`SUBSTR`、`SIZESTR`、`INSTR`；裸实参先展开文本等价，`<>` 内的不展开 |
+| 包含 | `INCLUDE file`、`INCLUDE <file>`、`INCLUDE "file"`，搜索顺序与 `%include` 相同 |
+| 其他 | `PURGE name[, …]` 删除宏与等价；`.ERR`/`.ERRE`/`.ERRNZ`/`.ERRDEF`/`.ERRNDEF`/`.ERRB`/`.ERRNB`/`.ERRIDN`/`.ERRIDNI`/`.ERR1`/`.ERR2` 按条件报 `AS286` |
+
+MASM 预处理构造的错误归三个码：`AS287`（`MACRO`/`ENDM`/`REPT`/`IF` 的
+配对、签名与位置）、`AS288`（条件表达式不是常量）、`AS286`（`.ERR` 族
+触发，消息由源提供）。已知缺口：`%` 展开运算符、`IFDEF` 看不见代码标签
+（MASM 在汇编趟才认识标签）、`OPTION` 语义与 HLL 项（`.IF`/`.WHILE`/
+`.REPEAT` 高级语法糖）——后两类仍报 `AS282`，缺口清单登记在 ADR-0231 §4
+的复审触发里。
 
 `-f bin` 的布局是确定的：段序固定 `_TEXT → _DATA → CONST → _BSS →
 STACK → FAR_DATA*`，同角色按出现序；每段从 16 字节边界开始、基址从 0
@@ -892,10 +928,11 @@ tiny 的 COM 前缀由用户显式 `ORG` 决定。`.DATA?`/`.STACK` 不产生初
 `@stack` = tiny 的 `_TEXT` / small 的 `STACK` 段落值；`@CodeSize` =
 `@DataSize` = 0。`ASSUME` 仍按 ADR-0217 忽略，用户需自行装载 `DS`。
 
-白名单外（宏、条件汇编、`INCLUDE`、`STRUCT`/`RECORD`/`UNION`、`PROC`
-形参、非 `AT` 的 `SEGMENT`、嵌套 `DUP`、浮点字面量、far 模型与对象格式）
-统一报 `AS282`，带源位置。`--compat=asm86|asm86-v2` 与
-`--rom-size/--rom-fill/--rom-checksum` 对 `masm` 同样可用。
+白名单外（`STRUCT`/`RECORD`/`UNION`/`TYPEDEF`、`DF`–`DZ` 与浮点字面量、
+嵌套 `DUP`、`PROC` 形参/`LOCAL`/`USES`/`INVOKE`、非 `AT` 的 `SEGMENT`、
+`GROUP`/`DGROUP` 伪指令、far 模型与对象格式）统一报 `AS282`，带源位置。
+`--compat=asm86|asm86-v2` 与 `--rom-size/--rom-fill/--rom-checksum` 对
+`masm` 同样可用。
 
 ### 9.6 指令编码
 

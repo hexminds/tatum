@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.415
+version: 0.416
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -8063,3 +8063,55 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   对拍脚本做语义归一（ADR-0230 D5）；组基址的 4 字节形式仍不支持。
 - **提交**：未提交（未获授权）。
 
+## 2026-12-11 TC-326 / TC-327 / ADR-0231：MASM 完整化 B1/B2
+
+- **背景**：MASM 方言只有 TC-306/TC-307 两批；实测确认 `.FARDATA?` 被
+  静默当成 `.FARDATA`（写出初始化字节）、`OPTION`/`EXTERNDEF` 落到通用
+  指令路径报 `AS067`、`name = expr` 报 `EX046`（被当成 tatum 语言赋值）、
+  `@@`/`@F` 报 `AS012`。
+- **决策**（用户指示按计划实现 MASM 完整功能）：ADR-0231 把工作拆成
+  B1 诊断归口、B2 `=`/`@@`、B3 MASM 预处理器、B4 类型与结构、
+  B5 过程模型、B6 段模型与对象输出；以 MASM 6.11 的 16 位语义为基准，
+  B6 另立 ADR。本轮完成 B1/B2。
+- **实现**：`masm_reject_word()` 补 `option`/`externdef`/`includelib`，
+  新增 `masm_reject_orphan()` 拦孤立 `ENDM`/`ENDS`/`ENDIF`/`ELSE`/
+  `ELSEIF`；`.fardata` 分支识别 `?` 并报 `AS282`；新增 `masm_assign()`
+  复用 `asm_equ_set()` 的覆盖语义；新增 `masm_rewrite_anon()` 在进入
+  两趟前把 `@@` 编号、`@F`/`@B` 换成对应唯一名；`LangTokVec` 增加
+  `masm` 标记，解析器据此不再把 `name = expr` 当赋值语句。
+- **验证**：`test_lang_asm` 14651 → **14737**；Debug ctest 除
+  `check_docs`/`diag_codes_check`（文档待同步）外全通过；诊断调用点
+  1363 → **1367**。
+- **偏离**：`lang_asm_assemble()` 的 `ir` 参数由 `const LangIr *` 改为
+  `LangIr *`（匿名标号要在两趟前改写记号文本），调用方都持有非 const
+  对象，无需改动。
+- **提交**：未提交（未获授权）。
+
+## 2026-12-11 TC-328 / ADR-0231 B3：MASM 预处理器
+
+- **背景**：`--syntax masm` 此前完全复用 NASM 预处理器（`%` 前缀、
+  `%macro`/`%1`），MASM 的 `name MACRO`/`ENDM`、`IF`/`ENDIF`、`REPT`、
+  `TEXTEQU`、`INCLUDE` 全部落到通用指令路径报 `AS282`。ADR-0231 D3
+  已否决「把 MASM 宏改写成 `%macro`」——两者语义不同（MASM 是文本
+  替换、命名形参、`&` 连接、`!` 转义、`<>` 字面量），无法无损翻译。
+- **决策**：新建独立文本层 `src/preproc_masm.c`；`PP` 加 `masm` 标记与
+  惰性创建的 `MasmState`（宏表、常量表、条件栈、帧），仅文本等价条目
+  复用 `pp->macros` 的 `MK_LAZY`。`masm_line()` 以行文本为入口，代入
+  后交回 `exec_line` 的词法与渲染路径，不给 `Tok` 加方言位。
+- **实现**：宏定义与调用（命名形参、`:REQ`/`:=<d>`/`:VARARG`、`LOCAL`、
+  `EXITM`、`&`/`!`/`<>`）、重复块（`REPT`/`REPEAT`/`WHILE`/`IRP`/`IRPC`）、
+  条件汇编（`IF`/`IFE`/`IFDEF`/`IFNDEF`/`IFB`/`IFNB`/`IFIDN`/`IFIDNI`、
+  `ELSEIF` 族、`ELSE`、`ENDIF`）、条件表达式求值器（`EQ`–`GE`、
+  `AND`/`OR`/`XOR`/`NOT`/`MOD`/`SHL`/`SHR`、`h/o/q/b/d` 后缀、
+  `TRUE`/`FALSE` = -1/0）、文本等价（`EQU <text>`/`TEXTEQU`/`CATSTR`/
+  `SUBSTR`/`SIZESTR`/`INSTR`）、`INCLUDE`、`PURGE`、`.ERR` 族。
+  诊断归口：`AS286`（`.ERR` 族触发）、`AS287`（预处理构造非法）、
+  `AS288`（条件表达式非常量）。
+- **验证**：`test_directives` 1520 → **1564**；新增 `masm_pp_e2e`
+  （8 正例逐字节 + 8 负例断言诊断码）；`gen_diag_codes` 565 → **568** 码
+  / 1367 → **1405** 调用点；CTest 308 → **309**；Debug/Release ctest
+  309/309（3 项按平台 SKIP）。
+- **偏离**：`LOCAL` 的唯一名用 `@@L<n>_<name>` 而非 MASM 的 `??0001`
+  ——`?` 会被 tatum 词法当数字前缀报 `LX003`，与 B2 的 `@@~N` 同策略；
+  `IFDEF` 看不见代码标签（预处理器先于汇编运行），登记为已知缺口。
+- **提交**：未提交（未获授权）。
