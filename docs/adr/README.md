@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.162
+version: 1.163
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -276,6 +276,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0225](0225-omf32-linking.md) | 32 位 OMF 读入与 PE32 链接（TC-320，**2026-12-11 用户选定 PE32、`-l` 按后缀识别、拒绝混位宽节**，L2）：`tatum-link` 接受全 `use32` 的 OMF-386（`0x99/0x9B/0x91/0xA1/0xA3/0x9D/0x8B` 与 `LOC=9`），按类名映射 PE 节，公共符号分配进 `.bss`；`.dll` 走导入表、其余走 OMF 静态库；16 位 MZ/`.COM` 路径不变 | Accepted | `src/link/link_*.c` / `tests/` / `docs/` |
 | [ADR-0226](0226-ar-archive-writer.md) | OMF 归档工具 `tatum-ar`（TC-321，**2026-12-11 用户选定 `r`/`t`/`x`、从零重建、重复符号报错**，L2）：新增独立可执行目标，把 16/32 位 OMF 打成 Microsoft Library（两个链接成员、长名表、偶数填充、字段固定 `0` 可复现）；`PUBDEF`/`COMDEF` 入符号索引，`EXTDEF` 不入；跨成员重复符号与同名成员拒绝；新增 `AR001`–`AR008`；`tatum`/`tatum-dbg`/`tatum-link` 行为不变 | Accepted | `src/ar/*` / `src/diag_codes.def` / `tests/` / `docs/` |
 | [ADR-0227](0227-ar-incremental.md) | `tatum-ar` 增量操作（TC-322，**2026-12-11 用户选定跳过 `u`、允许空归档、同名成员原位替换**，L2）：`r` 在归档存在时合并（同名成员原位替换、新成员追加到末尾），新增 `d` 删除成员（允许删空），符号字典整体重建；写归档改为同目录临时文件 + 原子替换；复用 `AR001`–`AR008`，`t`/`x`、归档布局与其它可执行目标不变 | Accepted | `src/ar/ar_main.c` / `tests/` / `docs/` |
+| [ADR-0228](0228-charter-capability-calibration.md) | 宪章能力表现状校准与反汇编非目标修正（TC-323，**2026-12-11 用户明确批准**，L3）：§2 表按实现重写并补齐目标文件/链接/归档/反汇编/执行/前端能力，运行数字只留在 `development-status.md`；§3 第 3 条由「不做反汇编器」改为「不做独立通用反汇编器产品」，与 ADR-0053/0058 对齐；其余非目标逐字不动 | Accepted | `docs/01-charter.md` |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

@@ -1,10 +1,10 @@
 ---
 title: 项目宪章
 doc_id: CHARTER
-version: 1.0
+version: 1.1
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
@@ -22,13 +22,15 @@ source_of_truth: true
 | --- | --- | --- |
 | 预处理语言：宏、条件、包含、上下文栈 | 已实现 | [`keywords.md`](keywords.md)、[`macro-system.md`](macro-system.md) |
 | 词法分析与 DFA 文档化 | 已实现 | [`syntax-v0.1.md`](syntax-v0.1.md) §2.5 |
-| 指令表驱动的编码（853 助记符 / 1462 形式） | 已实现 | [`design-insn-tables.md`](design-insn-tables.md) |
+| 指令表驱动的编码（含 AVX-512、APX 与历史指令族；规模由 `tools/insns.dat` 实测，见 [`development-status.md`](development-status.md)） | 已实现 | [`design-insn-tables.md`](design-insn-tables.md)、[`syntax-v0.1.md`](syntax-v0.1.md) §9 |
 | AVX-512F 主体、掩码、元组类型 | 已实现 | [`syntax-v0.1.md`](syntax-v0.1.md) §9 |
-| ELF64 目标文件输出 | 已实现 | [`design-object-files.md`](design-object-files.md) |
-| PE32+ 可执行文件链接（`tatum-link`） | 进行中 | [`adr/0219-linker-introduction.md`](adr/0219-linker-introduction.md) |
-| COFF（win64）目标文件输出 | 已实现 | [`design-object-files.md`](design-object-files.md) §7 |
-| 统一配置系统与 `--show-config` | 已实现 | [`keywords.md`](keywords.md) |
-| AVX-512 门控补齐、gather/scatter、VEX 时代缺口 | 进行中 | [`plan/roadmap.md`](plan/roadmap.md) P8 |
+| 目标文件输出：ELF64/ELF32、COFF（win64/win32）、Mach-O 64/32、16/32 位 OMF | 已实现 | [`design-object-files.md`](design-object-files.md) |
+| 链接：PE32+/PE32、ELF64/ELF32（静态与 glibc 动态）、Mach-O 64/32（静态与 libSystem 动态） | 已实现 | [`design-linker.md`](design-linker.md)、[ADR-0219](adr/0219-linker-introduction.md) |
+| 链接：16 位 OMF → MZ/`.COM`、32 位 OMF → PE32、Microsoft Library 按需拉取 | 已实现 | [`design-linker.md`](design-linker.md)、[ADR-0223](adr/0223-omf-dos-linking.md)～[ADR-0225](adr/0225-omf32-linking.md) |
+| 归档工具 `tatum-ar`：创建/合并、删除、列成员、提取 | 已实现 | [`design-linker.md`](design-linker.md) §18、[ADR-0226](adr/0226-ar-archive-writer.md)、[ADR-0227](adr/0227-ar-incremental.md) |
+| 反汇编：`--disasm` 与 `tatum-dbg` 的 `U`，与汇编器共享 `insns.dat` | 已实现 | [`design-disassembler.md`](design-disassembler.md)、[ADR-0053](adr/0053-disassembler-shared-tables.md) |
+| 离线有限子集解释执行与交互式前端 `tatum-dbg` | 已实现 | [`design-execution-engine.md`](design-execution-engine.md)、[ADR-0052](adr/0052-interactive-assembler-frontend.md) |
+| 统一配置系统与 `--show-config` | 已实现 | [`keywords.md`](keywords.md) §7 |
 
 ## 3. 不做什么（Non-goals）
 
@@ -36,7 +38,7 @@ source_of_truth: true
 
 1. **不做 NASM 语法兼容层。** 可参考其设计，但不以其行为为本项目标准。
 2. **不做加载器。** 链接器由 [ADR-0219](adr/0219-linker-introduction.md) 授权的 `tatum-link` 提供，范围以该 ADR 为准；其余链接需求仍可交给系统链接器。
-3. **不做反汇编器。** 编码可逆性不是本项目要解决的问题。
+3. **不做独立的通用反汇编器产品。** 反汇编能力限定为与汇编器共享 `insns.dat` 的表逆用、`--disasm` 输出与 `tatum-dbg` 的 `U` 转储，范围以 [ADR-0053](adr/0053-disassembler-shared-tables.md) / [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md) 为准；编码可逆性不作为独立产品目标。
 4. **不做 JIT / 宿主原生代码生成。** 汇编器仍是离线工具；离线有限子集的解释执行由 ADR-0112 单独授权，范围见 [`design-execution-engine.md`](design-execution-engine.md)。
 5. **不做 IDE / 图形界面。** `docs/web/` 下的演示器只用于文档可视化，不是产品。
 6. **不引入第三方运行时依赖。** 见 INV-05。

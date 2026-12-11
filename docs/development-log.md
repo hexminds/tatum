@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.412
+version: 0.413
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -8001,5 +8001,18 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   按 77 SKIP），七项文档门禁通过。
 - **限制**：仍不做 `u`/`q`/`s` 与 COFF/ELF/Mach-O 成员；既有归档成员必须
   通过 `tatum-ar` 的 OMF 扫描（far `COMDEF` 会报 `AR002`）。
+- **提交**：仍未提交（未获授权）。
+
+## 2026-12-11 TC-323 / ADR-0228：宪章能力表现状校准（L3）
+
+- **目标**：`docs/01-charter.md` §2 能力表按实现重写；§3 第 3 条与
+  ADR-0053/0058 对齐；其余非目标与 §1/§4 及以后各节逐字不动。
+- **决策**：运行数字不写进宪章（只留在 `development-status.md`，AGENTS
+  §6）；能力表补齐 ELF64/ELF32、COFF win64/win32、Mach-O 64/32、16/32 位
+  OMF、五类链接、`tatum-ar`、反汇编、执行与交互式前端；「不做反汇编器」
+  改为「不做独立通用反汇编器产品」，限定为共享 `insns.dat` 的表逆用、
+  `--disasm` 与 `U` 转储。
+- **验证**：纯文档，按 `testing.md` §1.1「纯文档」行跑 `check_docs.py` 与
+  `doc_version.py --check`，不重跑构建与 ctest。
 - **提交**：仍未提交（未获授权）。
 
