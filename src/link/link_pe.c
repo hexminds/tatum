@@ -164,7 +164,9 @@ bool link_relocs_apply(LinkImage *img) {
             LinkReloc *rel = &s->relocs[r];
             size_t width = rel->kind == LINK_R_ADDR64
                                ? 8
-                               : rel->kind == LINK_R_SECTION ? 2 : 4;
+                               : rel->kind == LINK_R_SECTION ? 2
+                               : rel->kind == LINK_R_FAR32 ? 6
+                               : rel->kind == LINK_R_SEG32 ? 2 : 4;
             if (!s->data || (uint64_t)rel->offset + width > s->size) {
                 diag_error_c("LK008", "tatum-link", 0,
                              "relocation outside section '%s'", s->name);
@@ -258,6 +260,25 @@ bool link_relocs_apply(LinkImage *img) {
             }
             case LINK_R_SECREL: {
                 link_wr32(field, (uint32_t)(target_off + rel->addend));
+                break;
+            }
+            case LINK_R_FAR32: {
+                /* 48 位远指针（ADR-0229 D5）：偏移写 VA，选择子在平坦
+                 * PE32 中没有语义，固定写 0。 */
+                int64_t v = S + rel->addend;
+                if (v < 0 || v > 0xFFFFFFFFll) {
+                    diag_error_c("LK008", "tatum-link", 0,
+                                 "far pointer relocation overflows in '%s'",
+                                 s->name);
+                    return false;
+                }
+                link_wr32(field, (uint32_t)v);
+                link_wr16(field + 4, 0);
+                break;
+            }
+            case LINK_R_SEG32: {
+                /* NASM 远调用对象的选择子半条：目标只做校验。 */
+                link_wr16(field, 0);
                 break;
             }
             }

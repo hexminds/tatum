@@ -151,6 +151,10 @@ static unsigned omf_reloc_width(const LangObjSection *s,
     case LANG_R_X86_64_32:
     case LANG_R_X86_64_32S:
         return 4;
+    case LANG_R_FAR16:
+        return 4; /* 2 字节偏移 + 2 字节选择子（ADR-0229） */
+    case LANG_R_FAR32:
+        return 6; /* 4 字节偏移 + 2 字节选择子 */
     case LANG_R_X86_64_PLT32:
         return bits == 32 ? 4 : 2;
     default:
@@ -304,6 +308,11 @@ static bool omf_emit_fixups(SBuf *out, const LangObj *obj,
         uint32_t d = rel->offset - (uint32_t)start;
         const LangObjSym *rs = &obj->syms[rel->sym];
         bool is_group_sym = rs->section == LANG_SEC_GROUP;
+        bool is_far = rel->type == LANG_R_FAR16 || rel->type == LANG_R_FAR32;
+        if (is_far && is_group_sym) {
+            ok = omf_fail("OMF far pointer target cannot be a group");
+            break;
+        }
         bool external = !rs->section_sym && rs->section == -1;
         unsigned seg_idx = 0, ext_idx = 0;
         if (!is_group_sym &&
@@ -336,6 +345,9 @@ static bool omf_emit_fixups(SBuf *out, const LangObj *obj,
         } else if (rel->type == LANG_R_SEG16) {
             m = 1;     /* segment-relative */
             locat = 2; /* 段基址修正（ADR-0223 D7/D9） */
+        } else if (rel->type == LANG_R_FAR16 || rel->type == LANG_R_FAR32) {
+            m = 1; /* 远指针：段相对偏移 + 选择子（ADR-0229） */
+            locat = rel->type == LANG_R_FAR32 ? 11 : 3;
         } else {
             ok = omf_fail("OMF relocation type is not supported");
             break;
@@ -734,14 +746,17 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                 if (!rs->name || !rs->name[0] || rs->section < 0) {
                     continue;
                 }
-                /* 只有绝对修正把目标偏移写进字段；PC 相对字段清零。 */
+                /* 只有绝对修正把目标偏移写进字段；PC 相对字段清零。
+                 * 远指针写偏移半、选择子半保持 0（ADR-0229 D3）。 */
                 int64_t v = rel->addend +
                             (rs->section_sym ? 0 : (int64_t)rs->offset);
-                if (rel->type == LANG_R_X86_64_16) {
+                if (rel->type == LANG_R_X86_64_16 ||
+                    rel->type == LANG_R_FAR16) {
                     chunk[o] = (uint8_t)(v & 0xFF);
                     chunk[o + 1] = (uint8_t)((v >> 8) & 0xFF);
                 } else if (rel->type == LANG_R_X86_64_32 ||
-                           rel->type == LANG_R_X86_64_32S) {
+                           rel->type == LANG_R_X86_64_32S ||
+                           rel->type == LANG_R_FAR32) {
                     chunk[o] = (uint8_t)(v & 0xFF);
                     chunk[o + 1] = (uint8_t)((v >> 8) & 0xFF);
                     chunk[o + 2] = (uint8_t)((v >> 16) & 0xFF);

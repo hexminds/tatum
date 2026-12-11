@@ -61,6 +61,11 @@ enum {
     /* ADR-0223 D7：16 位 OMF 的段基址修正（`SEG sym`）；只有 OMF writer
      * 接受，字段宽度固定 16 位。 */
     LANG_R_SEG16           = 1012,
+    /* ADR-0229：OMF 远指针（`jmp/call far <sym>`）。FAR16 为 16:16
+     * 指针（2 字节偏移 + 2 字节选择子），FAR32 为 48 位指针（4+2）；
+     * 只有 OMF writer 接受，分别写成 LOC=3 / LOC=11 的单条修正。 */
+    LANG_R_FAR16           = 1013,
+    LANG_R_FAR32           = 1014,
 };
 
 /* 重定位项：offset 为被重定位字段在节内的起始偏移；sym 为 LangObj.syms

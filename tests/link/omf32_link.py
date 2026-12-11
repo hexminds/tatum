@@ -309,6 +309,72 @@ def main():
             assert p.returncode == 0 and exe.read_bytes() == exe2.read_bytes(), \
                 "两次链接应逐字节相同"
 
+            # 远指针（ADR-0229）：tatum 写单条 LOC=11，NASM 写
+            # LOC=9 + LOC=2；链接出的 PE32 应逐字节相同，偏移写 VA、
+            # 选择子写 0。
+            far_app = tmp / "far_app.asm"
+            far_app.write_text(
+                "bits 32\n\nsection .text\nglobal start\nextern extfn\n\n"
+                "start:\n    call far target\n    jmp far extfn\n\n"
+                "section .data\n    db 1,2,3,4\ntarget:\n    dd 0\n")
+            far_def = tmp / "far_def.asm"
+            far_def.write_text(
+                "bits 32\n\nsection .text\nglobal extfn\nextfn:\n    ret\n")
+            fa = tmp / "far_app.obj"
+            fd = tmp / "far_def.obj"
+            for src, obj in ((far_app, fa), (far_def, fd)):
+                p = assemble(args.tatum, src, obj)
+                assert p.returncode == 0, "远指针夹具汇编失败：\n%s\n%s" % (
+                    p.stdout, p.stderr)
+            far_exe = tmp / "far.exe"
+            p = link(args.link, [fa, fd], far_exe)
+            assert p.returncode == 0, "远指针链接失败：\n%s\n%s" % (
+                p.stdout, p.stderr)
+            fpe = Pe32(far_exe.read_bytes())
+            ftext = fpe.data[fpe.sec("text")["raw"]:
+                             fpe.sec("text")["raw"] +
+                             fpe.sec("text")["rawsize"]]
+            tsec = fpe.sec("text")
+            dsec = fpe.sec("data")
+            assert ftext[0] == 0x9A and ftext[7] == 0xEA, "远调用操作码不符"
+            assert struct.unpack_from("<I", ftext, 1)[0] == \
+                fpe.image_base + dsec["rva"] + 4, "远指针偏移应为目标 VA"
+            assert ftext[5:7] == b"\x00\x00", "远指针选择子应为 0"
+            ext_va = struct.unpack_from("<I", ftext, 8)[0]
+            assert tsec["rva"] + fpe.image_base <= ext_va < \
+                tsec["rva"] + fpe.image_base + tsec["vsize"], \
+                "外部远指针应落在 .text 内：0x%x" % ext_va
+            assert ftext[12:14] == b"\x00\x00", "外部远指针选择子应为 0"
+
+            if nasm:
+                # NASM 夹具显式 align=16，对齐 tatum 的 paragraph ACBP
+                # （已登记偏离），否则跨段合并的填充不同。
+                napp = tmp / "nfar_app.asm"
+                napp.write_text(
+                    "bits 32\n"
+                    "section .text use32 class=CODE align=16\n"
+                    "global start\nextern extfn\n\n"
+                    "start:\n    call far target\n    jmp far extfn\n"
+                    "section .data use32 class=DATA align=16\n"
+                    "    db 1,2,3,4\ntarget:\n    dd 0\n")
+                ndef = tmp / "nfar_def.asm"
+                ndef.write_text(
+                    "bits 32\n"
+                    "section .text use32 class=CODE align=16\n"
+                    "global extfn\nextfn:\n    ret\n")
+                na = tmp / "nfar_app.obj"
+                nd = tmp / "nfar_def.obj"
+                for src, obj in ((napp, na), (ndef, nd)):
+                    q = run([nasm, "-f", "obj", "-o", str(obj), str(src)])
+                    assert q.returncode == 0, "NASM 远指针夹具失败：\n%s\n%s" % (
+                        q.stdout, q.stderr)
+                nfar = tmp / "nfar.exe"
+                p = link(args.link, [na, nd], nfar)
+                assert p.returncode == 0, "NASM 远指针链接失败：\n%s\n%s" % (
+                    p.stdout, p.stderr)
+                assert far_exe.read_bytes() == nfar.read_bytes(), \
+                    "单条 LOC=11 与 NASM 拆条应链接出相同 PE32"
+
             # 静态库：-l 无 .dll 后缀走 Microsoft Library。
             lib_path = tmp / "omf32lib.lib"
             lib_path.write_bytes(build_ms_lib([

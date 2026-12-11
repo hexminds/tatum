@@ -45,7 +45,8 @@ static size_t mz_reloc_count(const LinkImage *img) {
     for (size_t i = 0; i < img->n_secs; i++) {
         const LinkOutSection *s = &img->secs[i];
         for (size_t r = 0; r < s->n_relocs; r++) {
-            if (s->relocs[r].kind == LINK_R_SEG16) {
+            if (s->relocs[r].kind == LINK_R_SEG16 ||
+                s->relocs[r].kind == LINK_R_FAR16) {
                 n++;
             }
         }
@@ -123,10 +124,15 @@ bool link_mz_build(const LinkImage *img, bool com, SBuf *out) {
     for (size_t i = 0; i < img->n_secs; i++) {
         const LinkOutSection *s = &img->secs[i];
         for (size_t r = 0; r < s->n_relocs; r++) {
-            if (s->relocs[r].kind != LINK_R_SEG16) {
+            /* 段基址修正：字段在 rel->offset；16:16 远指针的选择子半条
+             * 在偏移字段之后（ADR-0229 D5），装入段由 DOS 加到选择子。 */
+            if (s->relocs[r].kind != LINK_R_SEG16 &&
+                s->relocs[r].kind != LINK_R_FAR16) {
                 continue;
             }
-            link_wr16(hdr + at, (uint16_t)s->relocs[r].offset);
+            uint32_t at_off = s->relocs[r].offset +
+                              (s->relocs[r].kind == LINK_R_FAR16 ? 2u : 0u);
+            link_wr16(hdr + at, (uint16_t)at_off);
             link_wr16(hdr + at + 2, (uint16_t)(s->rva / 16u));
             at += 4;
         }

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.413
+version: 0.414
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -8015,4 +8015,25 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **验证**：纯文档，按 `testing.md` §1.1「纯文档」行跑 `check_docs.py` 与
   `doc_version.py --check`，不重跑构建与 ctest。
 - **提交**：仍未提交（未获授权）。
+
+## 2026-12-11 TC-324 / ADR-0229：OMF 远指针 `LOC=11` / `LOC=3`
+
+- **背景**：ADR-0224/0225 把 `LOC=11`（48 位指针）与 `LOC=3`（16:16
+  指针）登记为不做，因为仓库里没有能产生远指针重定位的源级构造。
+  实测 NASM 3.02 `-f obj` 后修正前提：NASM 对 `call far sym` 写的是
+  `LOC=9`/`LOC=1` + `LOC=2` 两条，不是 `LOC=3/11`。
+- **决策**（用户选定）：按规范做单条 `LOC=11`/`LOC=3`，由
+  `jmp/call far <sym>` 触发；`tatum-link` 同时接受单条与 NASM 拆条；
+  PE32 的偏移写 VA、选择子写 0；16 位一并做，MZ 按 frame 回填并把
+  选择子字段加入 MZ 重定位表；`.COM` 拒绝。
+- **实现**：新增 `LANG_R_FAR16/FAR32` 与 `LINK_R_FAR16/FAR32/SEG32`；
+  writer 的字段写「符号偏移 + 加数」、选择子 0、`P=1`、`M=1`，
+  1 KiB 分块把整个指针锁定；linker 放宽 32 位 M=1 的外部目标 frame
+  （NASM 远调用偏移半），`LOC=2` 只写选择子 0。
+- **验证**：`test_lang_omf` 157 → **183**、`test_link_omf` 532 →
+  **579**；`omf32_writer` 新增远指针对拍（单条与拆条归一）、
+  `omf32_link` 与 `dos_omf_e2e` 双侧 NASM 夹具链接结果逐字节相同；
+  Debug/Release ctest 308/308；`gen_diag_codes` 565 码 /
+  1361 调用点。
+- **提交**：未提交（未获授权）。
 

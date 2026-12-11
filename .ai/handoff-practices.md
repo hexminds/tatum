@@ -519,6 +519,26 @@
   `use16`/`use32` 节），不要依赖 tatum 源码夹具。出处：ADR-0225 D2、
   `tests/link/omf32_link.py`、TC-320。
 
+- **NASM 的可重定位远调用不写 `LOC=3/11`**：`call far sym` 在 NASM
+  3.02 里是 `LOC=9`/`LOC=1` + `LOC=2` 两条，偏移字段＝符号偏移 +
+  加数；对拍时把单条 `LOC=11/3` 归一成「偏移 + 选择子（位置 +
+  宽度）」再比。出处：ADR-0229 D7、`tests/link/omf32_writer.py`、TC-324。
+
+- **16 位 `LOC=3` 的选择子字段必须进 MZ 重定位表**：只回填
+  `frame/16` 而不加表项，DOS 装入后不会把装入段加到选择子上。
+  表项位置是远指针起点 + 2。出处：ADR-0229 D5、`src/link/link_mz.c`、
+  TC-324。
+
+- **32 位 `M=1` 的显式 frame 只对外部目标放宽**：NASM 远调用的偏移
+  半用显式段 frame，段内目标用显式 frame 仍应报 `LK026`；按
+  「是否外部」而不是按 LOC 一刀切。出处：ADR-0229 D4、
+  `src/link/link_omf.c`、TC-324。
+
+- **跨对象逐字节比较 OMF 夹具时需要 `align=16`**：tatum 段默认
+  paragraph 对齐、NASM 默认 byte，不写 `align=16` 时第二段起点差
+  2 字节，看起来像远指针回填错。出处：ADR-0224 D9 的登记偏离、
+  `tests/link/omf32_link.py`、TC-324。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

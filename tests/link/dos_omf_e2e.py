@@ -175,8 +175,10 @@ def main():
     common_lib_asm = here / "omf16_common_lib.asm"
     group_common_asm = here / "omf16_group_common.asm"
     lidata_asm = here / "omf16_lidata.asm"
+    far_asm = here / "omf16_far.asm"
     for p in (app_asm, lib_asm, com_asm, seg_asm, group_asm, group_lib_asm,
-              common_asm, common_lib_asm, group_common_asm, lidata_asm):
+              common_asm, common_lib_asm, group_common_asm, lidata_asm,
+              far_asm):
         if not p.is_file():
             print("dos_omf_e2e: 找不到夹具 %s" % p)
             return 1
@@ -254,6 +256,26 @@ def main():
             assert simage[1:3] == bytes.fromhex("03 00"), "本地段号回填不符"
             assert simage[6:8] == bytes.fromhex("00 00"), "外部段号回填不符"
             assert simage[8:11] == bytes.fromhex("E8 15 00"), "near 调用回填不符"
+
+            # 远指针（ADR-0229）：16 位 `call far target` 写单条 LOC=3，
+            # 链接后偏移/选择子由目标 frame 决定，选择子字段进入 MZ
+            # 重定位表；NASM 的 LOC=1 + LOC=2 拆条应得到相同映像。
+            far_obj = tmp / "far16.obj"
+            assemble(args.tatum, far_asm, far_obj, syntax="nasm")
+            ftypes, _ = parse_omf(far_obj.read_bytes())
+            assert 0x9C in ftypes, "远指针汇编未产生 FIXUPP"
+            fexe = tmp / "far16.exe"
+            p = link(args.link, [far_obj, lib_obj], fexe)
+            assert p.returncode == 0, "远指针链接失败：\n%s\n%s" % (
+                p.stdout, p.stderr)
+            fdata = fexe.read_bytes()
+            fh = parse_mz(fdata)
+            assert fh["crlc"] == 2, "两条选择子字段都应有 MZ 重定位"
+            assert (rd16(fdata, 0x1C), rd16(fdata, 0x1E)) == (3, 0)
+            assert (rd16(fdata, 0x20), rd16(fdata, 0x22)) == (8, 0)
+            fimage = fdata[0x200:]
+            assert fimage[:10] == bytes.fromhex(
+                "9A 04 00 02 00 EA 10 00 00 00"), "远指针偏移/选择子回填不符"
 
             # 批次 3：组（GRPDEF/DGROUP）。.data 非首个节，组基址 = .data
             # 的 rva；组内偏移以组为 frame（ADR-0223 D9）。
@@ -502,6 +524,34 @@ def main():
                 ncimage = ncex.read_bytes()[0x200:]
                 assert len(ncimage) == 48, "NASM COMDEF 镜像长度应为 48"
                 assert ncimage[:len(ccode)] == ccode, "NASM COMDEF 回填不符"
+
+                # 远指针：NASM 写 LOC=1 + LOC=2，链接结果应与 tatum 的
+                # 单条 LOC=3 逐字节相同（夹具显式 align=16 对齐 ACBP）。
+                nfa = tmp / "nfa.asm"
+                nfl = tmp / "nfl.asm"
+                nfa.write_text(
+                    "bits 16\nsection .text class=CODE align=16\n"
+                    "global start\nextern other\nstart:\n"
+                    "    call far target\n    jmp far other\n"
+                    "section .data class=DATA align=16\n"
+                    "    db 1,2,3,4\ntarget:\n    dw 0\n")
+                nfl.write_text(
+                    "bits 16\nsection .text class=CODE align=16\n"
+                    "global other\nother:\n    retf\n"
+                    "section .data class=DATA align=16\n"
+                    "global msg\nmsg: dw 0x5678\n")
+                nfao = tmp / "nfa.obj"
+                nflo = tmp / "nfl.obj"
+                for src, obj in ((nfa, nfao), (nfl, nflo)):
+                    q = run([nasm, "-f", "obj", "-o", str(obj), str(src)])
+                    assert q.returncode == 0, "NASM 远指针夹具失败：\n%s\n%s" % (
+                        q.stdout, q.stderr)
+                nfex = tmp / "nfar16.exe"
+                p = link(args.link, [nfao, nflo], nfex)
+                assert p.returncode == 0, "NASM 远指针链接失败：\n%s\n%s" % (
+                    p.stdout, p.stderr)
+                assert nfex.read_bytes() == fdata, \
+                    "单条 LOC=3 与 NASM 拆条应链接出相同 MZ"
     except AssertionError as exc:
         print("dos_omf_e2e: %s" % exc)
         return 1

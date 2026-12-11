@@ -60,6 +60,7 @@ class Model:
         self.globals = []
         self.externs = []
         self.fixups = []
+        self.all_fixups = []
         self.modend = None
         self.names = []
 
@@ -177,6 +178,9 @@ def parse_omf(data):
                 if has_disp:
                     p += 4 if wide else 2
                 assert p <= len(body), "FIXUPP 目标位移越过记录尾"
+                m.all_fixups.append((m.sections[last[0] - 1]["name"],
+                                     last[1] + doff, mode, loc, typ, method,
+                                     targ))
                 if method == 2:
                     m.fixups.append((m.sections[last[0] - 1]["name"],
                                      last[1] + doff, mode, loc, typ, targ))
@@ -299,11 +303,99 @@ def compare_with_nasm(t, n):
     assert te == ne, "外部 FIXUPP 与 NASM 不同：\n%r\n%r" % (te, ne)
 
 
-def expect_failure(tatum, src, out, code):
-    p = run([tatum, "--syntax", "nasm", "-f", "omf", "-o", str(out), str(src)])
+def expect_failure(tatum, src, out, code, fmt="omf"):
+    p = run([tatum, "--syntax", "nasm", "-f", fmt, "-o", str(out), str(src)])
     assert p.returncode != 0, "预期失败却成功：%s" % src
     text = p.stdout + p.stderr
     assert code in text, "预期诊断 %s，实际：\n%s" % (code, text)
+
+
+FAR_TATUM_SRC = """\
+bits 32
+section .text
+global start
+extern extfn
+start:
+    call far target
+    jmp far extfn
+section .data
+    db 1,2,3,4
+target:
+    dd 0
+"""
+
+FAR_NASM_SRC = """\
+[bits 32]
+section .text use32 class=CODE
+global start
+extern extfn
+start:
+    call far target
+    jmp far extfn
+section .data use32 class=DATA
+    db 1,2,3,4
+target:
+    dd 0
+"""
+
+
+def far_canonical(m):
+    """把 FIXUPP 归一成「字段位置 + 角色 + 目标」集合（ADR-0229 D7）。
+
+    `LOC=11` 单条等价于 NASM 的 `LOC=9`（同位置）+ `LOC=2`
+    （位置 + 4）；`LOC=3` 等价于 `LOC=1` + `LOC=2`（位置 + 2）。
+    选择子半条只比较位置：PE32 平坦模型固定写 0，NASM 对外部目标把
+    选择子指向当前代码段，二者在目标名上不可比。
+    """
+    out = set()
+
+    def target_name(method, targ):
+        if method == 2:
+            return m.externs[targ - 1]
+        assert method == 0, "只比较段目标与外部目标"
+        return norm_sec(m.sections[targ - 1]["name"])
+
+    for sec, off, _mode, loc, _typ, method, targ in m.all_fixups:
+        name = target_name(method, targ)
+        if loc == 11:
+            out.add((norm_sec(sec), off, "off32", name))
+            out.add((norm_sec(sec), off + 4, "sel"))
+        elif loc == 3:
+            out.add((norm_sec(sec), off, "off16", name))
+            out.add((norm_sec(sec), off + 2, "sel"))
+        elif loc == 9:
+            out.add((norm_sec(sec), off, "off32", name))
+        elif loc == 1:
+            out.add((norm_sec(sec), off, "off16", name))
+        elif loc == 2:
+            out.add((norm_sec(sec), off, "sel"))
+        else:
+            raise AssertionError("未登记的 LOC=%d" % loc)
+    return out
+
+
+def check_far(model, nasm_model=None):
+    secs = {s["name"]: s for s in model.sections}
+    want_code = bytes([0x9A, 4, 0, 0, 0, 0, 0,
+                       0xEA, 0, 0, 0, 0, 0, 0])
+    assert bytes(secs[".text"]["data"]) == want_code, \
+        "远调用字节不符：%r" % bytes(secs[".text"]["data"])
+    want = {
+        ("text", 1, "off32", "data"),
+        ("text", 5, "sel"),
+        ("text", 8, "off32", "extfn"),
+        ("text", 12, "sel"),
+    }
+    got = far_canonical(model)
+    assert got == want, "远指针 FIXUPP 不符：\n%r\n%r" % (got, want)
+    locs = sorted(f[3] for f in model.all_fixups)
+    assert locs == [11, 11], "32 位节应写单条 LOC=11：%r" % locs
+    assert all(f[4] == 0x9D for f in model.all_fixups), "应写 FIXUPP32"
+    if nasm_model is not None:
+        assert bytes(secs[".text"]["data"]) == bytes(
+            {s["name"]: s for s in nasm_model.sections}["text"]["data"]), \
+            "远调用字节与 NASM 不同"
+        assert far_canonical(nasm_model) == got, "远指针语义与 NASM 不同"
 
 
 def main():
@@ -337,6 +429,26 @@ def main():
         else:
             print("未找到 NASM，跳过语义对拍")
 
+        fsrc = tmp / "far32.asm"
+        fsrc.write_text(FAR_TATUM_SRC, encoding="ascii")
+        fobj = tmp / "far32.obj"
+        fp = run([tatum, "--syntax", "nasm", "-f", "omf", "-o", str(fobj),
+                  str(fsrc)])
+        assert fp.returncode == 0, "远指针夹具汇编失败：\n%s\n%s" % (
+            fp.stdout, fp.stderr)
+        fmodel = parse_omf(fobj.read_bytes())
+        if nasm:
+            fn = tmp / "farn32.asm"
+            fn.write_text(FAR_NASM_SRC, encoding="ascii")
+            fnobj = tmp / "farn32.obj"
+            fq = run([nasm, "-f", "obj", "-o", str(fnobj), str(fn)])
+            assert fq.returncode == 0, "nasm 远指针夹具汇编失败：\n%s\n%s" % (
+                fq.stdout, fq.stderr)
+            check_far(fmodel, parse_omf(fnobj.read_bytes()))
+            print("远指针 NASM 语义对拍：通过")
+        else:
+            check_far(fmodel)
+
         bad = tmp / "bad64.asm"
         bad.write_text("bits 64\nsection .text\nret\n", encoding="ascii")
         expect_failure(tatum, bad, tmp / "bad64.obj", "AS283")
@@ -355,6 +467,24 @@ def main():
         bad64r.write_text(
             "bits 32\nextern x\nsection .text\ndq x\n", encoding="ascii")
         expect_failure(tatum, bad64r, tmp / "bad64r.obj", "AS020")
+
+        badbin = tmp / "farbin.asm"
+        badbin.write_text(
+            "bits 32\nsection .text\nstart:\n    call far start\n",
+            encoding="ascii")
+        expect_failure(tatum, badbin, tmp / "farbin.bin", "AS058", fmt="bin")
+
+        badwidth = tmp / "farwidth.asm"
+        badwidth.write_text(
+            "bits 32\nsection .text\nstart:\n    call far dword start\n",
+            encoding="ascii")
+        expect_failure(tatum, badwidth, tmp / "farwidth.obj", "AS058")
+
+        badgroup = tmp / "fargroup.asm"
+        badgroup.write_text(
+            "bits 16\nsection .text\ngroup dgroup .text\n"
+            "    jmp far dgroup\n", encoding="ascii")
+        expect_failure(tatum, badgroup, tmp / "fargroup.obj", "AS282")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

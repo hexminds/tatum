@@ -1344,6 +1344,47 @@ static bool emit_trailing_imm(Asm *a, const InsnForm *f, OperandList *ol,
  * 第二操作数（BMI2 的 BZHI/SARX/SHLX/SHRX 形状）；否则 vvvv 为保留值。
  * kind=2 直接发射固定字节序列，kind=3 交由 emit_x87_form，kind=4 交由
  * emit_gpr_form，kind=7 交由 emit_far_form，kind=8 交由 emit_moffs_form。 */
+/* `jmp/call far <sym>`（ADR-0229）：OMF 的远指针重定位。偏移字段写
+ * 「符号偏移 + 加数」、选择子写 0，与 NASM 的偏移半同口径；writer 据此
+ * 写单条 LOC=3 / LOC=11。第一趟只占位，保证两趟定长。 */
+static bool emit_far_sym(Asm *a, SBuf *b, const Operand *op, int off_w,
+                         int line, int col) {
+    if (a->pass != 2) {
+        for (int k = 0; k < off_w + 2; k++) {
+            put8(b, 0);
+        }
+        return true;
+    }
+    int64_t     field = 0;
+    bool        has_reloc = false;
+    const char *name = NULL;
+    const char *wrt = NULL;
+    int         sec_idx = -1;
+    if (!eval_write(a, op->fp_off, &field, &has_reloc, &name, &sec_idx,
+                    REF_ACC_ADDR, false, &wrt, NULL)) {
+        return false;
+    }
+    if (wrt) {
+        diag_error_c_at("AS020", a->file, line, col,
+                        "'wrt' is not supported on a far pointer");
+        return false;
+    }
+    if (!has_reloc) {
+        diag_error_c_at("AS020", a->file, line, col,
+                        "far pointer target must be relocatable");
+        return false;
+    }
+    uint32_t type = off_w == 4 ? LANG_R_FAR32 : LANG_R_FAR16;
+    if (!reloc_add(a, a->cur,
+                   (uint32_t)(a->secs[a->cur].bytes.len + b->len), type,
+                   name, sec_idx, field, line, col)) {
+        return false;
+    }
+    put_le(b, (uint64_t)field, off_w);
+    put_le(b, 0, 2);
+    return true;
+}
+
 /* 远指针立即跳转（FAR.<opc>）：opcode + off + seg16。
  * 偏移宽度随模式（bits 16 两字节、bits 32 四字节），段恒两字节
  * （ADR-0024 §8.2）。段必须是常量（语法层已拒符号），偏移可以是含符号的
@@ -1351,12 +1392,14 @@ static bool emit_trailing_imm(Asm *a, const InsnForm *f, OperandList *ol,
 static bool emit_far_form(Asm *a, SBuf *b, const InsnForm *f,
                           const OperandList *ol) {
     const Operand *op = &ol->ops[0];
+    const int off_w = a->bits == 16 ? 2 : 4;
+    put8(b, f->opc);
+    if (!op->fp_seg) {
+        return emit_far_sym(a, b, op, off_w, op->line, op->col);
+    }
     /* 源码写法是 <segment>:<offset>，编码顺序是偏移在前、段在后。 */
     LangExpr      *exprs[2] = {op->fp_off, op->fp_seg};
     static const char *const what[2] = {"offset", "segment"};
-    const int off_w = a->bits == 16 ? 2 : 4;
-
-    put8(b, f->opc);
     for (int k = 0; k < 2; k++) {
         int64_t v = 0;
         if (!eval_maybe_symbol(a, exprs[k], &v, REF_ACC_ADDR)) {

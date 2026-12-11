@@ -783,15 +783,17 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
         }
 
         if (m->bits == 32) {
-            if (locat != 9) {
+            if (locat != 9 && locat != 11 && locat != 2) {
                 return omf_unsupported(
-                    file, "only 32-bit offset fixups (LOC=9) are supported "
-                          "in 32-bit OMF modules");
+                    file, "only 32-bit offset (LOC=9), 48-bit pointer "
+                          "(LOC=11) and selector (LOC=2) fixups are "
+                          "supported in 32-bit OMF modules");
             }
-        } else if (locat != 1 && locat != 2) {
+        } else if (locat != 1 && locat != 2 && locat != 3) {
             return omf_unsupported(file,
-                                   "only 16-bit offset and segment-base fixups "
-                                   "are supported");
+                                   "only 16-bit offset, segment-base and "
+                                   "far-pointer (LOC=1/2/3) fixups are "
+                                   "supported");
         }
 
         /* Frame datum（ADR-0223 D9）：1=组、0=节、5/4=目标。 */
@@ -832,13 +834,6 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
         } else {
             return omf_bad(file, "invalid FIXUP frame method");
         }
-        if (m->bits == 32 && mode && fk != LINK_FRAME_TARGET) {
-            diag_error_c("LK026", file, 0,
-                         "explicit FIXUP frames are not supported for "
-                         "segment-relative 32-bit OMF fixups");
-            return false;
-        }
-
         /* Target datum。 */
         unsigned targ = 0;
         uint32_t target_disp = 0;
@@ -863,6 +858,16 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
             pos += disp_width;
         }
         external = method == 2;
+        /* 32 位模块的 M=1 修正只接受目标 frame；例外是选择子半条
+         * （LOC=2，平坦 PE 写 0）与外部目标（NASM 远调用的偏移半用
+         * 显式段 frame，frame 不参与 VA 计算，ADR-0229 D4）。 */
+        if (m->bits == 32 && mode && fk != LINK_FRAME_TARGET && locat != 2 &&
+            !external) {
+            diag_error_c("LK026", file, 0,
+                         "explicit FIXUP frames are not supported for "
+                         "segment-relative 32-bit OMF fixups");
+            return false;
+        }
         int targ_grp = -1;
         if (method == 1) {
             if (targ == 0 || targ > m->n_groups) {
@@ -882,7 +887,10 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
             }
         }
 
-        unsigned field_width = m->bits == 32 ? 4u : 2u;
+        unsigned field_width = locat == 11 ? 6u
+                               : locat == 3 ? 4u
+                               : locat == 2 ? 2u
+                               : (m->bits == 32 ? 4u : 2u);
         if (data_off + field_width > last->len) {
             return omf_bad(file, "FIXUP location is outside the data record");
         }
@@ -893,8 +901,8 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
         }
 
         if (locat == 2) {
-            /* 段基址修正（ADR-0223 D7/D8）：字段值在布局后由链接器写入
-             * 目标节的段号；本文件只登记目标，不带目标位移。 */
+            /* 段基址/选择子修正（ADR-0223 D7/D8、ADR-0229 D4）：16 位
+             * 写段落号；32 位是平坦 PE，选择子写 0，只保留目标校验。 */
             if (!mode) {
                 diag_error_c("LK026", file, 0,
                              "segment-base fixup must be segment-relative");
@@ -906,8 +914,10 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
                              "are not supported");
                 return false;
             }
+            LinkRelocKind seg_kind =
+                m->bits == 32 ? LINK_R_SEG32 : LINK_R_SEG16;
             if (targ_grp >= 0) {
-                if (!omf_reloc_add(img, last->out_sec, LINK_R_SEG16, loc_off,
+                if (!omf_reloc_add(img, last->out_sec, seg_kind, loc_off,
                                    0, NULL, -1, fk, frame_sec, frame_grp,
                                    file)) {
                     return false;
@@ -918,7 +928,7 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
                     return omf_bad(
                         file, "FIXUP references an unknown external index");
                 }
-                if (!omf_reloc_add(img, last->out_sec, LINK_R_SEG16, loc_off,
+                if (!omf_reloc_add(img, last->out_sec, seg_kind, loc_off,
                                    0, name, -1, fk, frame_sec, frame_grp,
                                    file)) {
                     return false;
@@ -928,7 +938,7 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
                     return omf_bad(file,
                                    "FIXUP references an unknown segment");
                 }
-                if (!omf_reloc_add(img, last->out_sec, LINK_R_SEG16, loc_off,
+                if (!omf_reloc_add(img, last->out_sec, seg_kind, loc_off,
                                    0, NULL, m->segs[targ - 1].out_sec, fk,
                                    frame_sec, frame_grp, file)) {
                     return false;
@@ -937,12 +947,23 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
             continue;
         }
 
-        uint32_t field = m->bits == 32 ? link_rd32(ls->data + loc_off)
-                                       : link_rd16(ls->data + loc_off);
+        bool far = locat == 11 || locat == 3;
+        if (far && !mode) {
+            diag_error_c("LK026", file, 0,
+                         "far pointer fixups must be segment-relative");
+            return false;
+        }
+        unsigned off_w = locat == 11 ? 4u : locat == 3 ? 2u
+                        : (m->bits == 32 ? 4u : 2u);
+        uint32_t field = off_w == 4 ? link_rd32(ls->data + loc_off)
+                                    : link_rd16(ls->data + loc_off);
         int64_t addend = (int64_t)field + target_disp;
         LinkRelocKind abs_kind =
             m->bits == 32 ? LINK_R_ADDR32 : LINK_R_ABS16;
         LinkRelocKind pc_kind = m->bits == 32 ? LINK_R_REL32 : LINK_R_PC16;
+        LinkRelocKind kind = far ? (locat == 11 ? LINK_R_FAR32
+                                               : LINK_R_FAR16)
+                                 : (mode ? abs_kind : pc_kind);
 
         if (external) {
             const char *name = omf_ext_name(m, targ);
@@ -950,8 +971,7 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
                 return omf_bad(file,
                                "FIXUP references an unknown external index");
             }
-            if (!omf_reloc_add(img, last->out_sec,
-                               mode ? abs_kind : pc_kind, loc_off, addend,
+            if (!omf_reloc_add(img, last->out_sec, kind, loc_off, addend,
                                name, -1, fk, frame_sec, frame_grp, file)) {
                 return false;
             }
@@ -969,9 +989,8 @@ static bool omf_parse_fixupp(const char *file, LinkImage *img, OmfMod *m,
         }
         /* 段目标统一转成重定位，由布局后再回填：COM 需要把 0x100 装入
          * 偏移，MZ 需要跨节段落基址，二者都只能在布局后确定。 */
-        if (!omf_reloc_add(img, last->out_sec, mode ? abs_kind : pc_kind,
-                           loc_off, target, NULL, ts->out_sec, fk, frame_sec,
-                           frame_grp, file)) {
+        if (!omf_reloc_add(img, last->out_sec, kind, loc_off, target, NULL,
+                           ts->out_sec, fk, frame_sec, frame_grp, file)) {
             return false;
         }
     }
@@ -1546,7 +1565,7 @@ bool link_omf_relocs_apply(LinkImage *img, bool com) {
         for (size_t r = 0; r < s->n_relocs; r++) {
             LinkReloc *rel = &s->relocs[r];
             if (rel->kind != LINK_R_ABS16 && rel->kind != LINK_R_PC16 &&
-                rel->kind != LINK_R_SEG16) {
+                rel->kind != LINK_R_SEG16 && rel->kind != LINK_R_FAR16) {
                 diag_error_c("LK026", "tatum-link", 0,
                              "unsupported 16-bit relocation");
                 return false;
@@ -1573,7 +1592,8 @@ bool link_omf_relocs_apply(LinkImage *img, bool com) {
             /* frame 基址（ADR-0223 D9）：目标（组内目标取组基址，否则
              * 节基址）、组或显式节。 */
             uint32_t frame_base = 0;
-            if (rel->kind == LINK_R_SEG16 || rel->kind == LINK_R_ABS16) {
+            if (rel->kind == LINK_R_SEG16 || rel->kind == LINK_R_ABS16 ||
+                rel->kind == LINK_R_FAR16) {
                 if (rel->frame_kind == LINK_FRAME_GROUP) {
                     frame_base = link_group_base(img, rel->frame_grp);
                 } else if (rel->frame_kind == LINK_FRAME_SECTION) {
@@ -1613,6 +1633,34 @@ bool link_omf_relocs_apply(LinkImage *img, bool com) {
                 /* COM 的装入偏移是 0x100；MZ 的段内偏移不含镜像基址。 */
                 v = (int64_t)img->secs[target_sec].rva + target - frame_base +
                     (com ? 0x100 : 0);
+            } else if (rel->kind == LINK_R_FAR16) {
+                /* 16:16 远指针（ADR-0229 D5）：偏移相对 frame，选择子取
+                 * frame 的段落号。.COM 的装入段由 DOS 决定，不可解析。 */
+                if (com) {
+                    diag_error_c("LK028", "tatum-link", 0,
+                                 ".COM output cannot contain far pointers");
+                    return false;
+                }
+                if (target_sec < 0 || (size_t)target_sec >= img->n_secs) {
+                    diag_error_c("LK027", "tatum-link", 0,
+                                 "far pointer target is invalid");
+                    return false;
+                }
+                v = (int64_t)img->secs[target_sec].rva + target - frame_base;
+                if (v < 0 || v > 0xFFFF || frame_base / 16u > 0xFFFF) {
+                    diag_error_c("LK027", "tatum-link", 0,
+                                 "far pointer value is out of range");
+                    return false;
+                }
+                if ((size_t)rel->offset + 4 > s->size || !s->data) {
+                    diag_error_c("LK027", "tatum-link", 0,
+                                 "far pointer is outside the section");
+                    return false;
+                }
+                link_wr16(s->data + rel->offset, (uint16_t)v);
+                link_wr16(s->data + rel->offset + 2,
+                          (uint16_t)(frame_base / 16u));
+                continue;
             } else {
                 if (target_sec >= 0 && target_sec != (int)i) {
                     diag_error_c("LK026", "tatum-link", 0,

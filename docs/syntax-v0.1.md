@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.95
+version: 1.96
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -1034,13 +1034,14 @@ tiny 的 COM 前缀由用户显式 `ORG` 决定。`.DATA?`/`.STACK` 不产生初
 - **64 位模式下段寄存器的单字节 `push`/`pop` 已拒绝**（ADR-0014）：`push es`/`pop es`/`push cs`/`push ss`/`pop ss`/`push ds`/`pop ds` 七条报 `instruction 'push' is not available in 64-bit mode`——64 位只剩 `fs`/`gs` 的 `0F A0`/`0F A8`（ADR-0017 起这两个已支持）。`bits 16` 的七个单字节（`06`/`07`/`0E`/`16`/`17`/`1E`/ `1F`）零变化，`push`/`pop` 的 gpr/mem 形式不受影响。
 - **短编码在三个模式下都生效**（ADR-0025 D1，作废原「只在 `bits 16`」的取舍）：`bits 32`/`bits 64` 的 `inc ax` → `66 40`、`xchg ax, cx` → `66 91`、`add al, 1` → `04 01`、`test al, 1` → `A8 01`、`shl eax, 1` → `D1 E0`，与 NASM 逐字节一致；唯一例外是长模式的 `inc`/`dec`（`40` 是 REX 前缀，仍 `66 FF C0`）。`xchg` 的 8 位形式没有短编码，`xchg al, bl` 编 `86 D8`（NASM 编 `86 C3`），两条同语义、同为 2 字节。
 - 远指针的偏移可以写符号与表达式（ADR-0027）：求值是**绝对地址**（`org` 参与），不做段基折算——`bits 16` + `org 0x7C00` 的 `jmp 0x1000:target`（`target` 在 `0x7C05`）编 `EA 05 7C 00 10`、`target+4` 编 `EA 09 7C 00 10`，与 NASM 3.02 同字节；宽度只随模式（2/4 字节）、与值无关，越界按第二趟的真实值报 `far pointer offset out of 16-bit range`。要段内偏移就自己减段基（`jmp 0x1000:target-0x10000`）。
+- **可重定位远指针**（ADR-0229）：`-f omf` 的 `bits 16`/`bits 32` 还接受 `jmp far <sym>` / `call far <sym>`（单操作数、无冒号），段取自符号；`sym` 可以是本文件标签、`extern` 或 `common` 符号。编码仍是 `EA`/`9A` + 偏移（2/4 字节）+ 选择子（2 字节），偏移字段写「符号偏移 + 加数」、选择子写 0；对象层 16 位节写单条 `LOC=3`、32 位节写单条 `LOC=11`（ADR-0229 D3）。组名作目标报 `AS282`，带宽度前缀（`far dword sym`）报 `AS058`，非 OMF 格式仍按常量边界拒绝。
 - 段超越与远指针的**刻意偏离 NASM**（ADR-0009 §3 / ADR-0013 §2 / ADR-0027 D2 / ADR-0031 D5）：默认方言只接受方括号外的 `es:[bx]`（`[es:bx]` 报 `segment override must be written outside the brackets`）；nasm 方言按 ADR-0084 也接受方括号内写法，但段寄存器须在首位、整条指令最多一个；**64 位模式只认 `fs:`/`gs:`**（`mov rax, fs:[0x28]` → `64 48 8B 04 25
   28 00 00 00`），`cs:`/`ds:`/`es:`/`ss:` 报
   `segment override 'ds:' has no effect in 64-bit mode (only fs: and gs:
   are recognized)`——NASM 照编不误，但 SDM 明确这四个段在长模式被
   忽略，编出去的前缀看着有用实际无效；有显式操作数时不接受前缀语句 `es mov ax, [bx]`（报错指引写 `es:[bx]`）；远指针的**段侧写符号报错**（`far pointer segment must be a constant
   (0..0xFFFF); a label's value is an address, not a segment selector`），
-  而 NASM 直接拿标签的绝对地址当段基编出字节（`jmp start:0x10` → `EA 10 00 05 7C`）。`far` 只接受内存操作数与 `<seg>:<off>`，其余写法报 `'far' requires a memory operand or a <segment>:<offset> pointer`。段前缀词另有两处偏离：`cs stosb`/`cs scasb` **报错**（NASM 静默编 `2E AA`，但 ES 段不可超越、前缀被硬件忽略）；前缀词**不跨行**（NASM 把前缀当字节，`cs` 独占一行再接下一条指令可编；Tatum 报 `'cs' must be followed by an instruction`，且不会产出裸前缀字节）。
+  而 NASM 直接拿标签的绝对地址当段基编出字节（`jmp start:0x10` → `EA 10 00 05 7C`）。`far` 只接受内存操作数、`<seg>:<off>` 与 OMF 下的单个可重定位符号（ADR-0229），其余写法报 `'far' requires a memory operand or a <segment>:<offset> pointer`。段前缀词另有两处偏离：`cs stosb`/`cs scasb` **报错**（NASM 静默编 `2E AA`，但 ES 段不可超越、前缀被硬件忽略）；前缀词**不跨行**（NASM 把前缀当字节，`cs` 独占一行再接下一条指令可编；Tatum 报 `'cs' must be followed by an instruction`，且不会产出裸前缀字节）。
 - `xchg` 的**寄存器定向**刻意与 NASM 不同（ADR-0030 D3）：两个操作数都是寄存器时，本仓把**第二个**放进 ModRM.reg（`xchg al, bl` → `86 D8`，NASM 是 `86 C3`）。两者同长同义、iced 解码一致，按「简单优先」保留。同理 `rep`/`lock` 与 `0x66`/`0x67` 的位次也不同（见 §9.2 前缀组：`F3 66 A5` vs NASM 的 `66 F3 A5`），改它要重构前缀发射与重定位调整，收益只是字节序相同，故不做（ADR-0030 D4）。
 - 宽度前缀（`byte`/`word`/`dword`/`qword`）默认只接受内存操作数；立即数的宽度由形式与值域决定。唯一例外是 `push imm`：裸宽度是**操作数尺寸**，两个方言一致（ADR-0215）——`push word 0x1234` → `66 68 34 12`、`bits 16` 的 `push dword 1` → `66 6A 01`、`bits 64` 的 `push dword` 报 `AS281`；其他助记符的立即数带宽度前缀仍报 `size prefix requires a memory operand`，寄存器操作数同样拒绝。`strict byte/word/dword/qword` 仍是立即数的**字段宽度**；在 `push imm` 的 `68` 上用来钉住字段，值放得进 `int8` 时靠它才能还原字节（`push strict word 1` → `66 68 01 00`，而 `push word 1` 择优成 `66 6A 01`）。
 - 描述符类指令的**刻意偏离 NASM**（ADR-0011 §3；NASM 侧属编码缺陷，实测矩阵见 [`.ai/bug-log.md`](../.ai/bug-log.md) BUG-015）：`smsw ax` 发 `0x66`（`66 0F 01 E0`），而 NASM 3.02 漏发、编出的是 `smsw eax`（iced-x86 反汇编可证）；`sldt rax`/`smsw rax` 保留 REX.W（`48 0F 00 C0`/`48 0F 01 E0`），而 NASM 丢掉 REX.W、静默编成 32 位形式。取舍原则是「字节必须表达源码写的操作数宽度」，与 `far`/`word` 的等价性规则无关。

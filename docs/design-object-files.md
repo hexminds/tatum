@@ -1,7 +1,7 @@
 ---
 title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.25
+version: 0.26
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
@@ -435,7 +435,16 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
   外部。32 位节（ADR-0224 D6）另有 `LANG_R_X86_64_32`/`32S`
   （`LOC=9`、M=1）与 32 位 `PLT32`（`LOC=9`、M=0），记录用
   `FIXUPP32(0x9D)`、目标位移 4 字节；16 位节仍用 `0x9C`/2 字节。
-  8 位与 64 位重定位在发射期报 `AS020`。
+- **远指针**（ADR-0229）：`jmp/call far <sym>` 只在 `-f omf` 的
+  `bits 16/32` 接受，`sym` 是本文件标签、`extern` 或 `common` 符号
+  （组名报 `AS282`，带宽度前缀报 `AS058`）。内部类型
+  `LANG_R_FAR16` 写 16:16 指针（2 字节偏移 + 2 字节选择子），
+  `LANG_R_FAR32` 写 48 位指针（4 + 2）。字段口径与 NASM 的偏移半
+  一致：偏移字段写「符号偏移 + 加数」、选择子写 0；`FIXUP` 为
+  `M=1`、`P=1`、`FRAME=5`（目标 frame），段目标 `FIXDAT=0x54`、
+  外部目标 `0x56`。16 位节写单条 `LOC=3`（`0x9C`），32 位节写单条
+  `LOC=11`（`0x9D`）；整个指针在一个 `LEDATA` 块内，不跨 1 KiB 边界，
+  重复串旁路。8 位与 64 位重定位在发射期报 `AS020`。
 - **诊断**：`AS020`（OMF 无对应重定位）、`AS283`（OMF 只接受
   bits 16 或 bits 32）、`AS284`（`group` 声明无效）、`AS285`
   （`common` 声明无效）、`OB004`（段长/符号偏移超过对应位宽或名字
@@ -444,8 +453,10 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
   注释；段默认 paragraph 对齐（NASM 默认 byte）；`THEADR` 模块名固定
   `tatum`；`MODEND` 不带起始地址；重复串写 `LIDATA`（NASM 3.02 仍写
   `LEDATA`）；NASM 的 OMF 段名去掉前导点（`.text` → `text`），
-  `tatum` 保留源名。除这些登记差异外，记录布局、变长索引与 `FIXUPP`
-  位域与 NASM `-f obj` 一致。
+  `tatum` 保留源名。远指针（ADR-0229）NASM 写 `LOC=9`/`LOC=1` +
+  `LOC=2` 两条，`tatum` 写单条 `LOC=11`/`LOC=3`；偏移字段与加数口径
+  相同，链接结果按语义归一后一致。除这些登记差异外，记录布局、变长
+  索引与 `FIXUPP` 位域与 NASM `-f obj` 一致。
 - **验证**：`tests/unit/test_lang_omf.c` 逐记录核对字节与校验和（含
   16/32 位记录选择、`LIDATA` 记录体与重定位旁路）、
   `tests/link/dos_omf_e2e.py` 做 16 位结构 Golden 并在有 NASM 时交叉

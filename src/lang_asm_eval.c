@@ -1021,6 +1021,20 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
         return false;
     }
 
+    /* 远指针重定位（ADR-0229）：只有 OMF 能表达，且节位宽必须与
+     * FAR16/FAR32 对应。 */
+    if (type == LANG_R_FAR16 || type == LANG_R_FAR32) {
+        if (a->format == LANG_FMT_OMF &&
+            (type == LANG_R_FAR32) == (a->bits == 32)) {
+            return true;
+        }
+        diag_error_c_at("AS020", a->file, line, col,
+                        "far pointer relocation requires -f omf with a "
+                        "matching %d-bit segment",
+                        type == LANG_R_FAR32 ? 32 : 16);
+        return false;
+    }
+
     /* OMF 承载 16 位段内偏移、近 call/jmp 的 PC 相对修正（ADR-0223
      * D2/D3），32 位节另外承载 32 位绝对/自相对修正（ADR-0224 D6）。
      * 其余类型没有 OMF 表达方式，在发射期就拒收。 */

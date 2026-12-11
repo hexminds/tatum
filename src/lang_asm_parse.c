@@ -833,6 +833,27 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             return true;
         }
     }
+    /* `far <sym>`（ADR-0229）：只有 OMF 有远指针重定位，段取自符号。
+     * 带宽度前缀的写法没有额外语义，按 far 的既有诊断拒绝。 */
+    if (op->far && a->format == LANG_FMT_OMF && a->bits != 64 && i < n) {
+        if (op->width) {
+            diag_error_c_at("AS058", a->file, v[i].line, v[i].col,
+                            "'far' with a relocatable symbol cannot take a "
+                            "size prefix");
+            return false;
+        }
+        LangExpr *oe = NULL;
+        if (!asm_parse_expr(a, v + i, n - i, &oe)) {
+            return false;
+        }
+        if (expr_has_symbol(a, oe)) {
+            op->kind = OP_FARPTR;
+            op->fp_seg = NULL; /* 段取自 fp_off 指向的符号 */
+            op->fp_off = oe;
+            return true;
+        }
+        lang_expr_free(oe);
+    }
     if (op->far) {
         diag_error_c_at("AS058", a->file, v[0].line, v[0].col,
                         "'far' requires a memory operand or a "

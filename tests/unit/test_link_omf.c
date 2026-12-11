@@ -946,6 +946,83 @@ static void test_com_seg_error(Capture *cap) {
     link_image_free(&img);
 }
 
+/* 16 位远指针（ADR-0229）：单条 LOC=3 在 MZ 中回填偏移与段落号，
+ * 选择子字段进入 MZ 重定位表；.COM 拒绝。 */
+static void build_far16(Buf *b) {
+    memset(b, 0, sizeof *b);
+    add_theader(b);
+    add_lnames(b); /* 0, code, CODE, data, DATA -> 1..5 */
+    add_segdef(b, 4, 2, 3);
+    add_segdef(b, 8, 4, 5);
+    add_pubdef(b, 1, "start", 0);
+    static const uint8_t code[5] = {0x9A, 4, 0, 0, 0};
+    add_ledata(b, 1, 0, code, sizeof code);
+    /* LOC=3、M=1、FRAME=TARGET、P=1、段目标 2。 */
+    static const uint8_t fix[] = {0xCC, 0x01, 0x54, 0x02};
+    add_fixupp(b, fix, sizeof fix);
+    add_modend(b);
+}
+
+static void test_far16_link(Capture *cap) {
+    Buf a;
+    build_far16(&a);
+    LinkImage img;
+    link_image_init(&img, 0);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("a.obj", a.b, a.n, &img));
+    CHECK_I64(cap->errors, 0);
+    CHECK_I64(img.secs[0].n_relocs, 1);
+    if (img.secs[0].n_relocs == 1) {
+        CHECK_I64(img.secs[0].relocs[0].kind, LINK_R_FAR16);
+        CHECK_I64(img.secs[0].relocs[0].offset, 1);
+        CHECK(img.secs[0].relocs[0].sym == NULL);
+        CHECK_I64(img.secs[0].relocs[0].target_sec, 1);
+        CHECK_I64(img.secs[0].relocs[0].addend, 4);
+    }
+    CHECK(link_omf_layout(&img, "start", false));
+    CHECK_I64(img.secs[1].rva, 16);
+    CHECK(link_omf_relocs_apply(&img, false));
+    static const uint8_t want[] = {0x9A, 4, 0, 1, 0};
+    CHECK(memcmp(img.secs[0].data, want, sizeof want) == 0);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_mz_build(&img, false, &out));
+    const uint8_t *h = (const uint8_t *)out.data;
+    CHECK_I64(link_rd16(h + 0x06), 1); /* 选择子字段需要装入段修正 */
+    CHECK_I64(link_rd16(h + 0x1C), 3); /* 项在选择子字段：偏移 1 + 2 */
+    CHECK_I64(link_rd16(h + 0x1E), 0);
+    sbuf_free(&out);
+    link_image_free(&img);
+
+    /* .COM 拒绝远指针：装入段不可知。 */
+    Buf c;
+    memset(&c, 0, sizeof c);
+    add_theader(&c);
+    uint8_t names[32];
+    size_t nn = 0;
+    names[nn++] = 0;
+    nn += name8(names + nn, "code");
+    nn += name8(names + nn, "CODE");
+    rec(&c, 0x96, names, nn);
+    add_segdef(&c, 4, 2, 3);
+    add_pubdef(&c, 1, "start", 0);
+    static const uint8_t ccode[5] = {0x9A, 0, 0, 0, 0};
+    add_ledata(&c, 1, 0, ccode, sizeof ccode);
+    static const uint8_t cfix[] = {0xCC, 0x01, 0x54, 0x01};
+    add_fixupp(&c, cfix, sizeof cfix);
+    add_modend(&c);
+    LinkImage cimg;
+    link_image_init(&cimg, 0);
+    CHECK(link_omf_load_mem("c.obj", c.b, c.n, &cimg));
+    CHECK(link_omf_layout(&cimg, "start", true));
+    cap->errors = 0;
+    CHECK(!link_omf_relocs_apply(&cimg, true));
+    CHECK_STR(cap->last_code, "LK028");
+    link_image_free(&cimg);
+    cap->errors = 0;
+}
+
 static void add_comdef(Buf *b, const char *name, uint32_t count,
                        uint32_t align) {
     uint8_t p[64];
@@ -1941,19 +2018,111 @@ static void test_omf32_bad_fixups(Capture *cap) {
     CHECK_STR(cap->last_code, "LK025");
     link_image_free(&img);
 
-    /* 显式 frame 在 32 位模块中拒绝。 */
+    /* 显式 frame 在 32 位模块中对段内目标仍拒绝（外部目标例外，
+     * NASM 远调用的偏移半用显式段 frame，ADR-0229 D4）。 */
     memset(&m, 0, sizeof m);
     add_theader(&m);
     add_lnames32(&m);
     add_segdef32(&m, 8, 1, 2, true);
+    add_segdef32(&m, 8, 2, 4, true);
     add_ledata32(&m, 1, 0, code, sizeof code, true);
-    static const uint8_t bad_frame[] = {0xE4, 0x00, 0x06, 0x01, 0x01};
+    static const uint8_t bad_frame[] = {0xE4, 0x00, 0x04, 0x01, 0x02};
     add_fixupp32(&m, bad_frame, sizeof bad_frame);
     add_modend32(&m);
     link_image_init(&img, 0);
     cap->errors = 0;
     CHECK(!link_omf_load_mem("m.obj", m.b, m.n, &img));
     CHECK_STR(cap->last_code, "LK026");
+    link_image_free(&img);
+}
+
+/* 32 位远指针（ADR-0229）：单条 LOC=11 → LINK_R_FAR32，偏移写 VA、
+ * 选择子写 0。 */
+static void test_omf32_far_single(Capture *cap) {
+    Buf m;
+    memset(&m, 0, sizeof m);
+    add_theader(&m);
+    add_lnames32(&m);
+    add_segdef32(&m, 16, 1, 2, true);
+    add_segdef32(&m, 8, 2, 4, true);
+    add_pubdef32(&m, 1, "start", 0, true);
+    static const uint8_t code[7] = {0x9A, 4, 0, 0, 0, 0, 0};
+    add_ledata32(&m, 1, 0, code, sizeof code, true);
+    /* LOC=11、M=1、FRAME=TARGET、P=1、段目标 2。 */
+    static const uint8_t fix[] = {0xEC, 0x01, 0x54, 0x02};
+    add_fixupp32(&m, fix, sizeof fix);
+    add_modend32(&m);
+
+    LinkImage img;
+    link_image_init(&img, 0x400000);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("m.obj", m.b, m.n, &img));
+    CHECK_I64(cap->errors, 0);
+    CHECK_I64(img.secs[0].n_relocs, 1);
+    if (img.secs[0].n_relocs == 1) {
+        CHECK_I64(img.secs[0].relocs[0].kind, LINK_R_FAR32);
+        CHECK_I64(img.secs[0].relocs[0].offset, 1);
+        CHECK(img.secs[0].relocs[0].sym == NULL);
+        CHECK_I64(img.secs[0].relocs[0].target_sec, 1);
+        CHECK_I64(img.secs[0].relocs[0].addend, 4);
+    }
+    CHECK(link_layout(&img, "start"));
+    CHECK(link_relocs_apply(&img));
+    CHECK_I64(link_rd32(img.secs[0].data + 1),
+              (int64_t)0x400000 + (int64_t)img.secs[1].rva + 4);
+    CHECK_I64(link_rd16(img.secs[0].data + 5), 0);
+    link_image_free(&img);
+}
+
+/* NASM 拆条（ADR-0229 D4）：LOC=9 + LOC=2 与单条 LOC=11 等价；
+ * 外部目标的偏移半允许显式 frame。 */
+static void test_omf32_far_split(Capture *cap) {
+    Buf m;
+    memset(&m, 0, sizeof m);
+    add_theader(&m);
+    add_lnames32(&m);
+    add_segdef32(&m, 16, 1, 2, true);
+    add_segdef32(&m, 8, 2, 4, true);
+    add_extdef_one(&m, "other");
+    add_pubdef32(&m, 1, "start", 0, true);
+    add_pubdef32(&m, 1, "other", 8, true);
+    static const uint8_t code[16] = {
+        0x9A, 0, 0, 0, 0, 0, 0, /* call far other（外部） */
+        0x9A, 4, 0, 0, 0, 0, 0, /* call far target（段内，偏移 4） */
+        0
+    };
+    add_ledata32(&m, 1, 0, code, sizeof code, true);
+    static const uint8_t fix[] = {
+        0xE4, 0x01, 0x06, 0x01, 0x01, /* LOC=9，外部，frame=段 1 */
+        0xC8, 0x05, 0x54, 0x01,       /* LOC=2，选择子半条 */
+        0xE4, 0x08, 0x54, 0x02,       /* LOC=9，段内目标 2 */
+        0xC8, 0x0C, 0x54, 0x02        /* LOC=2，选择子半条 */
+    };
+    add_fixupp32(&m, fix, sizeof fix);
+    add_modend32(&m);
+
+    LinkImage img;
+    link_image_init(&img, 0x400000);
+    cap->errors = 0;
+    CHECK(link_omf_load_mem("m.obj", m.b, m.n, &img));
+    CHECK_I64(cap->errors, 0);
+    CHECK_I64(img.secs[0].n_relocs, 4);
+    if (img.secs[0].n_relocs == 4) {
+        CHECK_I64(img.secs[0].relocs[0].kind, LINK_R_ADDR32);
+        CHECK_STR(img.secs[0].relocs[0].sym, "other");
+        CHECK_I64(img.secs[0].relocs[1].kind, LINK_R_SEG32);
+        CHECK_I64(img.secs[0].relocs[2].kind, LINK_R_ADDR32);
+        CHECK(img.secs[0].relocs[2].sym == NULL);
+        CHECK_I64(img.secs[0].relocs[3].kind, LINK_R_SEG32);
+    }
+    CHECK(link_layout(&img, "start"));
+    CHECK(link_relocs_apply(&img));
+    CHECK_I64(link_rd32(img.secs[0].data + 1),
+              (int64_t)0x400000 + (int64_t)img.secs[0].rva + 8);
+    CHECK_I64(link_rd16(img.secs[0].data + 5), 0);
+    CHECK_I64(link_rd32(img.secs[0].data + 8),
+              (int64_t)0x400000 + (int64_t)img.secs[1].rva + 4);
+    CHECK_I64(link_rd16(img.secs[0].data + 12), 0);
     link_image_free(&img);
 }
 
@@ -2008,6 +2177,7 @@ static void run_tests(void) {
     test_com(&cap);
     test_com_reloc(&cap);
     test_seg_fixup(&cap);
+    test_far16_link(&cap);
     test_group(&cap);
     test_group_reorder(&cap);
     test_common_merge(&cap);
@@ -2030,6 +2200,8 @@ static void run_tests(void) {
     test_omf32_mixed_sections(&cap);
     test_omf32_mixed_links(&cap);
     test_omf32_bad_fixups(&cap);
+    test_omf32_far_single(&cap);
+    test_omf32_far_split(&cap);
     test_omf32_commons_and_mapping(&cap);
     diag_unbind(prev);
 }

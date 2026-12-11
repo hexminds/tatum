@@ -34,7 +34,10 @@ typedef enum {
     LINK_R_ABS16,
     LINK_R_ABS8,
     LINK_R_PC16, /* 16 位 PC 相对：S + A - (P + 2)（OMF，ADR-0223） */
-    LINK_R_SEG16 /* 16 位段基址：目标节 rva / 16 + A（OMF，ADR-0223 D7） */
+    LINK_R_SEG16, /* 16 位段基址：目标节 rva / 16 + A（OMF，ADR-0223 D7） */
+    LINK_R_FAR16, /* 16:16 远指针：偏移 + 段落号（OMF，ADR-0229） */
+    LINK_R_FAR32, /* 48 位远指针：偏移写 VA、选择子写 0（OMF，ADR-0229） */
+    LINK_R_SEG32  /* 32 位模块的选择子半条：只校验目标，字段写 0 */
 } LinkRelocKind;
 
 /* OMF FIXUPP 的 frame（ADR-0223 D9）：target 取目标自身的 frame（组内
