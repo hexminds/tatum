@@ -1,10 +1,10 @@
 ---
 title: 30 天入门到独立贡献
 doc_id: ONBOARDING-30D
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -120,14 +120,14 @@ source_of_truth: false
 
 ### Day 9 词法
 
-- **读**：[`syntax-v0.1.md`](../syntax-v0.1.md) §2–§4；`05` §2；`tests/lexer_diff/README`（如有）。
+- **读**：[`syntax-v0.1.md`](../syntax-v0.1.md) §2–§4；`high-level-design` §2；`tests/lexer_diff/README`（如有）。
 - **做**：跑 `ctest -R lexer_dfa_diff`；用 `-E` 看一段宏展开前后的文本。
 - **交付**：一段源文本 → 记号清单（自己列，不必完全精确）。
 - **检查**：能说清 `()`/`[]` 内外的换行规则差异。
 
 ### Day 10 语法与 AST
 
-- **读**：[`syntax-v0.1.md`](../syntax-v0.1.md) §5–§9；`05` 中 `lang_parser`/`lang_ast` 段。
+- **读**：[`syntax-v0.1.md`](../syntax-v0.1.md) §5–§9；`high-level-design` 中 `lang_parser`/`lang_ast` 段。
 - **做**：在 `tests/golden/cases/` 选一个正常用例，读输入与期望输出；跑 `ctest -R "<用例名>"`（或 `ctest -R golden`）。
 - **交付**：该用例的「输入 → AST/IR → 输出」三句话。
 - **检查**：能区分语句、表达式、操作数三类节点。
@@ -146,14 +146,14 @@ source_of_truth: false
 
 ### Day 12 编码器
 
-- **读**：`05` 中 `lang_asm` 段；[`design-insn-tables.md`](../design-insn-tables.md) 的匹配规则。
+- **读**：`high-level-design` 中 `lang_asm` 段；[`design-insn-tables.md`](../design-insn-tables.md) 的匹配规则。
 - **做**：用 `-l` 生成清单，核对 `mov eax, 60` 的 `B8 3C 00 00 00`；跑 `ctest -R "nasm_diff|iced_check"`。
 - **交付**：一条「形式匹配 → 选编码 → 写字节」的说明。
 - **检查**：能解释为什么不是 `C7 C0 3C 00 00 00`。
 
 ### Day 13 目标文件
 
-- **读**：[`design-object-files.md`](../design-object-files.md)；`05` 中 `lang_obj` 段。
+- **读**：[`design-object-files.md`](../design-object-files.md)；`high-level-design` 中 `lang_obj` 段。
 - **做**：分别生成 `bin`、`elf64`、`win64`，用 `-l` 对照；有 `llvm-readobj` 或 `objdump` 时看节头与符号。
 - **交付**：三种格式的文件头/节表差异各一句。
 - **检查**：知道 `-f` 决定 writer，`lang_asm` 只填中间表示。
@@ -168,7 +168,7 @@ source_of_truth: false
 
 ### Day 15 预处理与宏
 
-- **读**：[`macro-system.md`](../macro-system.md)；`05` §3。
+- **读**：[`macro-system.md`](../macro-system.md)；`high-level-design` §3。
 - **做**：写一个 `%define` + `%rep` 的小例子，跑 `-E`；对照宏展开结果。
 - **交付**：源文件、展开结果、你观察到的规则。
 - **检查**：能说清单行宏与多行宏的区别。
@@ -189,21 +189,21 @@ source_of_truth: false
 
 ### Day 18 反汇编与往返
 
-- **读**：[`design-disassembler.md`](../design-disassembler.md)；`05` 中 `lang_disasm` 段。
+- **读**：[`design-disassembler.md`](../design-disassembler.md)；`high-level-design` 中 `lang_disasm` 段。
 - **做**：用 `--disasm` 反汇编 `hi.bin`；把输出再汇编，核对字节。
 - **交付**：往返命令与结果。
 - **检查**：知道反汇编器与汇编器共用指令表；缺口不能靠改反汇编单边修。
 
 ### Day 19 诊断
 
-- **读**：[`diagnostics.md`](../diagnostics.md) 的码空间与分级；`05` 中 `diag` 段。
+- **读**：[`diagnostics.md`](../diagnostics.md) 的码空间与分级；`high-level-design` 中 `diag` 段。
 - **做**：故意写一个错误输入，记录文件/行/列/码/文案；跑相关 Golden。
 - **交付**：一条诊断的完整字段。
 - **检查**：知道诊断文案是用户可见契约，改动通常要 L2。
 
 ### Day 20 CLI 与配置
 
-- **读**：[`operations.md`](../operations.md) §4；`05` §1 的 `cli/opts/config`。
+- **读**：[`operations.md`](../operations.md) §4；`high-level-design` §1 的 `cli/opts/config`。
 - **做**：跑 `tatum --help`、`--show-config default`、`--show-config actual`；改一个配置文件副本，观察优先级。
 - **交付**：三份输出的差异。
 - **检查**：知道命令行 > 配置文件 > 默认值。
@@ -310,6 +310,6 @@ npm run docs:build
 - 接一张真实的 [`plan/roadmap.md`](../plan/roadmap.md) 任务卡；
 - 选一个模块做「源码 + 设计文档 + 测试」三对照阅读；
 - 尝试评审一个 ADR，写出影响面、被否决方案与验证缺口；
-- 若走架构路线，读 `05` 与 06 组设计文档，开始维护一张自己的模块图。
+- 若走架构路线，读 `high-level-design` 与 `design-*` 文档，开始维护一张自己的模块图。
 
 入门材料本身也要维护：发现命令过期、链接失效或术语不一致，按 [`02-workflow.md`](./02-workflow.md) 的 L0 流程修，不要只在聊天里说。

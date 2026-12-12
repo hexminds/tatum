@@ -1,10 +1,10 @@
 ---
 title: 代码地图
 doc_id: ONBOARDING-TOUR
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -93,15 +93,15 @@ build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
 | 你要改 | 先读 | 主要文件 | 必跑 |
 | --- | --- | --- | --- |
 | 新增/修正指令 | `guide-add-instruction.md`、`design-insn-tables.md` | `tools/insns.dat`、`src/lang_asm.c` | 重生成、`check_insn_tables`、`nasm_diff`/`iced_check` |
-| 新语言词法 | `syntax-v0.1.md` §2–§4、`05` §2 | `src/lang_lexer.c`、`tools/lexer-dfa.json` | `check_lexer_dfa`、`lexer_dfa_diff` |
-| 预处理/宏 | `macro-system.md`、`05` §3 | `src/preproc.c`、`src/macro.c`、`src/expr.c` | Golden、宏用例、全量 CTest |
-| 语法/语句 | `syntax-v0.1.md` §5–§9、`05` | `src/lang_parser.c`、`src/lang_ast.c` | Golden、负例、全量 CTest |
+| 新语言词法 | `syntax-v0.1.md` §2–§4、`high-level-design` §2 | `src/lang_lexer.c`、`tools/lexer-dfa.json` | `check_lexer_dfa`、`lexer_dfa_diff` |
+| 预处理/宏 | `macro-system.md`、`high-level-design` §3 | `src/preproc.c`、`src/macro.c`、`src/expr.c` | Golden、宏用例、全量 CTest |
+| 语法/语句 | `syntax-v0.1.md` §5–§9、`high-level-design` | `src/lang_parser.c`、`src/lang_ast.c` | Golden、负例、全量 CTest |
 | 编码/重定位 | `design-insn-tables.md`、`design-object-files.md` | `src/lang_asm.c`、`src/lang_obj.c` | 逐字节对拍、对象结构检查 |
 | 目标文件格式 | `design-object-files.md` | `src/lang_obj.c`、`src/dwarf.c`、`src/codeview.c` | 对象测试、外部工具核对 |
 | 反汇编 | `design-disassembler.md` | `src/lang_disasm.c` | 往返、`iced_check`、Golden |
 | 执行引擎 | `design-execution-engine.md` | `src/exec.c`、`src/lang_exec.c`、`src/lang_eval.c` | 单元测试、`tatum-dbg` 手工核对 |
-| 诊断 | `diagnostics.md`、`05` | `src/diag.c`、`src/diag_codes.def` | 重生成、Golden、stdout/stderr/rc |
-| CLI/配置 | `operations.md`、`05` §1 | `src/cli.c`、`src/opts.c`、`src/config.c` | `--show-config` Golden、优先级测试 |
+| 诊断 | `diagnostics.md`、`high-level-design` | `src/diag.c`、`src/diag_codes.def` | 重生成、Golden、stdout/stderr/rc |
+| CLI/配置 | `operations.md`、`high-level-design` §1 | `src/cli.c`、`src/opts.c`、`src/config.c` | `--show-config` Golden、优先级测试 |
 | 文档/索引 | `index.md`、`AGENTS.md` | `docs/`、`tests/check_docs.py` | 三条文档门禁 |
 | 测试/工具 | `testing.md`、`tools/README.md` | `tests/`、`tools/` | 对应 CTest/手动脚本 |
 
@@ -154,10 +154,10 @@ python tests/unit_tests.py -k <子串>
 
 | 角色 | 第一周读 | 第二周读 |
 | --- | --- | --- |
-| 开发者 | `README` → `01` → `05` §1 → `syntax-v0.1` §2–§9 | `lang_asm.c` → `design-insn-tables` → `design-object-files` |
+| 开发者 | `README` → `01` → `high-level-design` §1 → `syntax-v0.1` §2–§9 | `lang_asm.c` → `design-insn-tables` → `design-object-files` |
 | 测试 | `testing` → `tests/AGENTS.md` → `03` | `compare_nasm` → `golden` → `fuzz` |
-| 架构/评审 | `01-charter` → `05` → 06 组设计文档 | `adr/README` → 相关 ADR → `07` |
-| 文档/发布 | `00-index` → `02-glossary` → `document-versioning` | `09-operations` → `website/` |
+| 架构/评审 | `charter` → `high-level-design` → `design-*` 文档 | `adr/README` → 相关 ADR → `traceability` |
+| 文档/发布 | `index` → `glossary` → `document-versioning` | `operations` → `website/` |
 
 ## 8. 三条读代码原则
 

@@ -1,10 +1,10 @@
 ---
 title: 环境与首次构建
 doc_id: ONBOARDING-ENV
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -76,7 +76,7 @@ git config core.hooksPath .githooks
 git status
 ```
 
-预期：`git status` 显示 `On branch master` 且工作区干净。钩子只需配置一次；它会在提交前跑 `check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`。
+预期：`git status` 显示 `On branch master` 且工作区干净。钩子只需配置一次；它会在提交前跑 `check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`，并对暂存的 C/H 文件跑 `tools/format.py --check --staged`。
 
 ## 4. 第一次构建
 

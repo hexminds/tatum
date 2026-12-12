@@ -1,10 +1,10 @@
 ---
 title: 协作流程与外部贡献
 doc_id: ONBOARDING-WORKFLOW
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -239,7 +239,7 @@ docs(onboarding): TC-180 新增入门手册与 30 天 tutorial
 - 内部默认在 `master` 上工作，一批改动一个提交；批与批之间保持线性。
 - 需要对比实验才开分支（`exp/<主题>-<变体>`），合回后删除。
 - **提交/推送授权只来自用户当次明确要求或已批准计划**；未获授权不得提交或推送。`master` 永不 `push --force`。
-- 提交前钩子会跑文档门禁；失败必须修内容，不得 `--no-verify`。
+- 提交前钩子会跑文档门禁与暂存 C/H 文件的格式检查；失败必须修内容，不得 `--no-verify`。
 
 详见 [`../process/branching-strategy.md`](../process/branching-strategy.md)。
 

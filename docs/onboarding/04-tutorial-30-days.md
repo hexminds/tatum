@@ -1,79 +1,79 @@
 ---
-title: 30 天入门到独立贡献
+title: 30 Days from Onboarding to Independent Contribution
 doc_id: ONBOARDING-30D
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# 30 天入门到独立贡献
+# 30 Days from Onboarding to Independent Contribution
 
-> **前提**：每天 2–3 小时；已获书面授权可以克隆/构建/运行；未获授权只做阅读日，不执行构建与提交。30 天后目标是**能独立完成 L0/L1、参与 L2 评审、看懂主要流水线**，不是「精通所有模块」。真实精通要靠后续任务积累。
+> **Prerequisites**: 2–3 hours a day; you hold written authorization allowing you to clone/build/run; without authorization take only the reading days and do not build or commit. After 30 days the goal is **to complete L0/L1 unaided, take part in L2 reviews, and understand the main pipeline**, not "master every module". Real mastery comes from the tasks that follow.
 >
-> 学习记录放本地 `temp/onboarding-journal.md`（`temp/` 不入库），每天写三行：今天做了什么、看到什么结果、还有什么不懂。
+> Keep your learning log in `temp/onboarding-journal.md` (`temp/` is not tracked); write three lines a day: what you did, what result you saw, what is still unclear.
 
-## 0. 30 天路线图
+## 0. The 30-Day Roadmap
 
-| 周 | 主题 | 周末验收 |
+| Week | Theme | End-of-week acceptance |
 | --- | --- | --- |
-| 第 1 周 | 定位、环境、构建、测试、L0 | 能独立跑通构建 + 全量 CTest + 三条文档门禁；完成一次 L0 |
-| 第 2 周 | 流水线、词法、语法、指令表、编码、对象 | 能解释 `mov eax, 60` 的字节从哪来；能定位一个 Golden 用例 |
-| 第 3 周 | 宏、执行引擎、反汇编、诊断、CLI、质量 | 能按验证矩阵为一个改动选对测试；能读 `tatum-dbg` 会话 |
-| 第 4 周 | 分级、任务卡、TDD、评审、capstone | 独立完成一张 L1 卡并收尾；能评审别人的 diff |
+| Week 1 | Orientation, environment, build, tests, L0 | Run the build + full CTest + three documentation gates unaided; complete one L0 |
+| Week 2 | Pipeline, lexer, parser, instruction tables, encoding, objects | Explain where the bytes of `mov eax, 60` come from; locate a Golden case |
+| Week 3 | Macros, execution engine, disassembler, diagnostics, CLI, quality | Pick the right tests for a change from the verification matrix; read a `tatum-dbg` session |
+| Week 4 | Levels, task cards, TDD, review, capstone | Complete one L1 card unaided and close it out; review someone else's diff |
 
-每天的结构固定：**读（30–50 分钟）→ 做（60–90 分钟）→ 记（10 分钟）**。读不完就只读标题与结论，不要卡住；做不完把命令与报错记下来，第二天继续。
+The daily structure is fixed: **read (30–50 min) → do (60–90 min) → record (10 min)**. If you cannot finish the reading, read only the headings and conclusions rather than stalling; if you cannot finish the doing, write down the commands and errors and continue the next day.
 
-## 第 1 周：先跑起来
+## Week 1: Get It Running
 
-### Day 1 项目定位与许可
+### Day 1 Project Positioning and License
 
-- **读**：[`README.md`](README.md) 的「能力」「已知限制」「许可」；[`docs/charter.md`](../charter.md) §1–§3；`LICENSE` §1–§3。
-- **做**：用 10 行话写下：Tatum 做什么、不做什么、输入输出是什么、为什么是专有软件、外部贡献需要什么。
-- **交付**：`temp/onboarding-journal.md` 的「Day 1」段落。
-- **检查**：能说清「不生成可执行文件」「不提供链接器」两条 Non-goal。
+- **Read**: the "capabilities", "known limitations" and "license" sections of [`README.md`](README.md); [`docs/charter.md`](../charter.md) §1–§3; `LICENSE` §1–§3.
+- **Do**: write, in 10 lines, what Tatum does, what it does not do, what its input and output are, why it is proprietary software, and what external contribution requires.
+- **Deliver**: the "Day 1" section of `temp/onboarding-journal.md`.
+- **Check**: you can state the two non-goals "does not produce an executable" and "does not provide a linker".
 
-### Day 2 环境检查
+### Day 2 Environment Check
 
-- **读**：[`docs/onboarding/01-environment.md`](01-environment.md) §1–§3。
-- **做**：
+- **Read**: [`docs/onboarding/01-environment.md`](01-environment.md) §1–§3.
+- **Do**:
 
   ```sh
   git --version
   cmake --version
   python --version
-  cc --version        # Windows 用 cl
+  cc --version        # cl on Windows
   ```
 
-  缺 CMake 时按 §2 用 `vswhere` 找 VS 自带版本。
-- **交付**：把每条命令的版本贴进 journal；记下缺哪些可选工具。
-- **检查**：`git config core.hooksPath .githooks` 已执行。
+  If CMake is missing, use `vswhere` per §2 to find the version bundled with Visual Studio.
+- **Deliver**: paste each command's version into the journal; note which optional tools are missing.
+- **Check**: `git config core.hooksPath .githooks` has been run.
 
-### Day 3 第一次 Debug 构建
+### Day 3 First Debug Build
 
-- **读**：[`01-environment.md`](01-environment.md) §4；[`docs/operations.md`](../operations.md) §2。
-- **做**：
+- **Read**: [`01-environment.md`](01-environment.md) §4; [`docs/operations.md`](../operations.md) §2.
+- **Do**:
 
   ```sh
   tools/build.sh
   ```
 
-  Windows 没有 bash 时，用 Developer PowerShell + §4.2 的 CMake 命令。
-- **交付**：构建退出码、产物路径、耗时；遇到错误贴前 20 行。
-- **检查**：`build/bin/Debug/tatum --help` 能输出选项。
+  Without bash on Windows, use Developer PowerShell and the CMake commands in §4.2.
+- **Deliver**: the build exit code, the artifact paths, the elapsed time; if it fails, paste the first 20 lines.
+- **Check**: `build/bin/Debug/tatum --help` prints options.
 
-### Day 4 第一次运行
+### Day 4 First Run
 
-- **读**：[`README.md`](README.md) 的「第一个程序」「生成 64 位 ELF 目标文件」。
-- **做**：按 [`01-environment.md`](01-environment.md) §5 创建 `hi.asm`，运行并核对 `48 69`；再跑一次 `-E` 与 `-f elf64 -l`。
-- **交付**：`hi.bin` 的十六进制、`hello.lst` 的 `mov`/`ret` 两行。
-- **检查**：能解释 `B8 3C 00 00 00` 中哪部分是操作码、哪部分是立即数。
+- **Read**: the "first program" and "produce a 64-bit ELF object" sections of [`README.md`](README.md).
+- **Do**: create `hi.asm` per [`01-environment.md`](01-environment.md) §5, run it and verify `48 69`; then run `-E` and `-f elf64 -l` once each.
+- **Deliver**: the hex dump of `hi.bin`, and the `mov`/`ret` lines of `hello.lst`.
+- **Check**: you can explain which part of `B8 3C 00 00 00` is the opcode and which is the immediate.
 
-### Day 5 第一次测试
+### Day 5 First Test Run
 
-- **读**：[`docs/testing.md`](../testing.md) §1.1；[`tests/AGENTS.md`](../../tests/AGENTS.md) 的目录地图。
-- **做**：
+- **Read**: [`docs/testing.md`](../testing.md) §1.1; the directory map in [`tests/AGENTS.md`](../../tests/AGENTS.md).
+- **Do**:
 
   ```sh
   ctest --test-dir build -C Debug --output-on-failure
@@ -82,234 +82,234 @@ source_of_truth: false
   python tests/doc_version.py --check
   ```
 
-- **交付**：CTest 通过/失败/SKIP 数量；三条门禁输出。
-- **检查**：能解释 SKIP 77 是「缺外部工具」，不是失败。
+- **Deliver**: the CTest pass/fail/SKIP counts; the output of the three gates.
+- **Check**: you can explain that SKIP 77 means "external tool missing", not a failure.
 
-### Day 6 仓库地图与当前状态
+### Day 6 Repository Map and Current Status
 
-- **读**：[`docs/index.md`](../index.md) §1–§2；[`docs/roles.md`](../roles.md)；[`docs/development-status.md`](../development-status.md) 的「最近完成/下一步」；`.ai/sessions/` 最新一份。
-- **做**：画一张自己的目录地图：`src/`、`tests/`、`tools/`、`docs/`、`website/`、`.ai/` 各放什么。
-- **交付**：地图 + 你选择的角色（D/T/ARCH/DOC/REL）。
-- **检查**：能在 30 秒内说出「改文档先看哪、改数据行先看哪」。
+- **Read**: [`docs/index.md`](../index.md) §1–§2; [`docs/roles.md`](../roles.md); the "recently completed / next steps" sections of [`docs/development-status.md`](../development-status.md); the newest file in `.ai/sessions/`.
+- **Do**: draw your own directory map: what lives in `src/`, `tests/`, `tools/`, `docs/`, `website/`, `.ai/`.
+- **Deliver**: the map plus the role you choose (D/T/ARCH/DOC/REL).
+- **Check**: within 30 seconds you can say "where to look first for a documentation change, and where for a data row".
 
-### Day 7 第一次 L0：修一个真实小问题
+### Day 7 First L0: Fix a Real Small Problem
 
-- **读**：[`02-workflow.md`](02-workflow.md) §3.1、§8。
-- **做**：找一个错别字或失效链接，只改一个受控文档：
+- **Read**: [`02-workflow.md`](02-workflow.md) §3.1, §8.
+- **Do**: find a typo or a dead link and change one controlled document:
 
   ```sh
-  python tests/doc_version.py --bump docs/<文件>.md
+  python tests/doc_version.py --bump docs/<file>.md
   python tests/check_docs.py
   python tests/gen_test_docs.py --check
   python tests/doc_version.py --check
-  git diff -- docs/<文件>.md
+  git diff -- docs/<file>.md
   ```
 
-- **交付**：diff + 三条门禁输出；不要自行提交，等授权。
-- **周验收**：构建、全量 CTest、文档门禁、L0 四项都完成。
+- **Deliver**: the diff plus the three gate outputs; do not commit on your own, wait for authorization.
+- **Week acceptance**: the build, the full CTest, the documentation gates and the L0 are all done.
 
-## 第 2 周：看懂一条指令怎么变成字节
+## Week 2: See How an Instruction Becomes Bytes
 
-### Day 8 主流水线
+### Day 8 The Main Pipeline
 
-- **读**：[`docs/high-level-design.md`](../high-level-design.md) §1；[`03-codebase-tour.md`](03-codebase-tour.md) §2。
-- **做**：不看文档，凭记忆画 `preproc → lang_lexer → lang_parser →
-  lang_ast/IR → lang_exec 或 lang_asm → lang_obj`。
-- **交付**：手绘图拍照/文本版。
-- **检查**：能指出 `lang_exec` 与 `lang_asm` 是两条分派路径。
+- **Read**: [`docs/high-level-design.md`](../high-level-design.md) §1; [`03-codebase-tour.md`](03-codebase-tour.md) §2.
+- **Do**: without looking at the documents, draw from memory `preproc → lang_lexer → lang_parser →
+  lang_ast/IR → lang_exec or lang_asm → lang_obj`.
+- **Deliver**: a photo or text version of the hand-drawn diagram.
+- **Check**: you can point out that `lang_exec` and `lang_asm` are two dispatch paths.
 
-### Day 9 词法
+### Day 9 Lexing
 
-- **读**：[`syntax-v0.1.md`](../syntax-v0.1.md) §2–§4；`05` §2；`tests/lexer_diff/README`（如有）。
-- **做**：跑 `ctest -R lexer_dfa_diff`；用 `-E` 看一段宏展开前后的文本。
-- **交付**：一段源文本 → 记号清单（自己列，不必完全精确）。
-- **检查**：能说清 `()`/`[]` 内外的换行规则差异。
+- **Read**: [`syntax-v0.1.md`](../syntax-v0.1.md) §2–§4; `high-level-design` §2; `tests/lexer_diff/README` (if present).
+- **Do**: run `ctest -R lexer_dfa_diff`; use `-E` to look at a piece of text before and after macro expansion.
+- **Deliver**: a piece of source text → a token list (your own, need not be exact).
+- **Check**: you can explain how newline rules differ inside and outside `()`/`[]`.
 
-### Day 10 语法与 AST
+### Day 10 Syntax and AST
 
-- **读**：[`syntax-v0.1.md`](../syntax-v0.1.md) §5–§9；`05` 中 `lang_parser`/`lang_ast` 段。
-- **做**：在 `tests/golden/cases/` 选一个正常用例，读输入与期望输出；跑 `ctest -R "<用例名>"`（或 `ctest -R golden`）。
-- **交付**：该用例的「输入 → AST/IR → 输出」三句话。
-- **检查**：能区分语句、表达式、操作数三类节点。
+- **Read**: [`syntax-v0.1.md`](../syntax-v0.1.md) §5–§9; the `lang_parser`/`lang_ast` section of `high-level-design`.
+- **Do**: pick a normal case in `tests/golden/cases/`, read its input and expected output; run `ctest -R "<case name>"` (or `ctest -R golden`).
+- **Deliver**: three sentences on that case: "input → AST/IR → output".
+- **Check**: you can tell the three node kinds apart: statement, expression, operand.
 
-### Day 11 指令数据表
+### Day 11 Instruction Data Tables
 
-- **读**：[`docs/guide-add-instruction.md`](../guide-add-instruction.md) 的检查清单；[`design-insn-tables.md`](../design-insn-tables.md)。
-- **做**：在 `tools/insns.dat` 找一条你认识的指令，读它的形式、门控、编码字段；跑：
+- **Read**: the checklist in [`docs/guide-add-instruction.md`](../guide-add-instruction.md); [`design-insn-tables.md`](../design-insn-tables.md).
+- **Do**: find an instruction you know in `tools/insns.dat` and read its forms, gating and encoding fields; run:
 
   ```sh
   python tests/check_insn_tables.py
   ```
 
-- **交付**：该数据行的字段解释。
-- **检查**：知道生成物是 `src/lang_insn_tables.h`，不得手改。
+- **Deliver**: an explanation of that data row's fields.
+- **Check**: you know the generated output is `src/lang_insn_tables.h` and must never be edited by hand.
 
-### Day 12 编码器
+### Day 12 The Encoder
 
-- **读**：`05` 中 `lang_asm` 段；[`design-insn-tables.md`](../design-insn-tables.md) 的匹配规则。
-- **做**：用 `-l` 生成清单，核对 `mov eax, 60` 的 `B8 3C 00 00 00`；跑 `ctest -R "nasm_diff|iced_check"`。
-- **交付**：一条「形式匹配 → 选编码 → 写字节」的说明。
-- **检查**：能解释为什么不是 `C7 C0 3C 00 00 00`。
+- **Read**: the `lang_asm` section of `high-level-design`; the matching rules in [`design-insn-tables.md`](../design-insn-tables.md).
+- **Do**: produce a listing with `-l` and verify `B8 3C 00 00 00` for `mov eax, 60`; run `ctest -R "nasm_diff|iced_check"`.
+- **Deliver**: an account of "form matching → encoding selection → byte writing".
+- **Check**: you can explain why it is not `C7 C0 3C 00 00 00`.
 
-### Day 13 目标文件
+### Day 13 Object Files
 
-- **读**：[`design-object-files.md`](../design-object-files.md)；`05` 中 `lang_obj` 段。
-- **做**：分别生成 `bin`、`elf64`、`win64`，用 `-l` 对照；有 `llvm-readobj` 或 `objdump` 时看节头与符号。
-- **交付**：三种格式的文件头/节表差异各一句。
-- **检查**：知道 `-f` 决定 writer，`lang_asm` 只填中间表示。
+- **Read**: [`design-object-files.md`](../design-object-files.md); the `lang_obj` section of `high-level-design`.
+- **Do**: produce `bin`, `elf64` and `win64` separately and compare them with `-l`; if you have `llvm-readobj` or `objdump`, inspect the section headers and symbols.
+- **Deliver**: one sentence each on how the three formats differ in file header and section table.
+- **Check**: you know `-f` chooses the writer and `lang_asm` only fills in the intermediate representation.
 
-### Day 14 周验收：讲清一条指令
+### Day 14 Week Acceptance: Explain One Instruction
 
-- **做**：选一条简单指令，从源文件讲到目标字节，写 10 行说明；跑一次全量 Debug CTest。
-- **交付**：说明 + 测试结果。
-- **检查**：不依赖文档也能说清主链；遇到不确定的模块知道去哪查。
+- **Do**: pick a simple instruction, explain it from source file to object bytes in 10 lines; run a full Debug CTest.
+- **Deliver**: the explanation plus the test result.
+- **Check**: you can describe the main chain without the documents, and you know where to look up a module you are unsure about.
 
-## 第 3 周：宏、执行、反汇编与质量
+## Week 3: Macros, Execution, Disassembly and Quality
 
-### Day 15 预处理与宏
+### Day 15 Preprocessing and Macros
 
-- **读**：[`macro-system.md`](../macro-system.md)；`05` §3。
-- **做**：写一个 `%define` + `%rep` 的小例子，跑 `-E`；对照宏展开结果。
-- **交付**：源文件、展开结果、你观察到的规则。
-- **检查**：能说清单行宏与多行宏的区别。
+- **Read**: [`macro-system.md`](../macro-system.md); `high-level-design` §3.
+- **Do**: write a small `%define` + `%rep` example, run `-E`, and compare with the expansion result.
+- **Deliver**: the source file, the expansion, and the rules you observed.
+- **Check**: you can explain the difference between a single-line macro and a multi-line macro.
 
-### Day 16 宏边界与 Golden
+### Day 16 Macro Boundaries and Golden
 
-- **读**：`tests/golden/` 里 3 个宏相关用例；[`testing.md`](../testing.md) 的 Golden 规则。
-- **做**：跑 `ctest -R golden`；挑一个失败/边界用例，读期望输出。
-- **交付**：该用例覆盖的边界条件。
-- **检查**：知道新增 Golden 要改哪些文件（cases/expected/CMake/test-cases）。
+- **Read**: three macro-related cases in `tests/golden/`; the Golden rules in [`testing.md`](../testing.md).
+- **Do**: run `ctest -R golden`; pick a failing or boundary case and read its expected output.
+- **Deliver**: the boundary conditions that case covers.
+- **Check**: you know which files a new Golden requires (cases/expected/CMake/test-cases).
 
-### Day 17 执行引擎
+### Day 17 The Execution Engine
 
-- **读**：[`design-execution-engine.md`](../design-execution-engine.md) §1–§8；[`reference/tatum-dbg.md`](../reference/tatum-dbg.md)。
-- **做**：启动 `tatum-dbg`，用 `R`/`T`/`G` 或文档中的命令跑一小段；记录寄存器与内存变化。
-- **交付**：一段 10 行会话记录。
-- **检查**：知道执行引擎是离线模型，不是真实 CPU。
+- **Read**: [`design-execution-engine.md`](../design-execution-engine.md) §1–§8; [`reference/tatum-dbg.md`](../reference/tatum-dbg.md).
+- **Do**: start `tatum-dbg` and run a short session with `R`/`T`/`G` or the documented commands; record register and memory changes.
+- **Deliver**: a 10-line session transcript.
+- **Check**: you know the execution engine is an offline model, not a real CPU.
 
-### Day 18 反汇编与往返
+### Day 18 Disassembly and the Round Trip
 
-- **读**：[`design-disassembler.md`](../design-disassembler.md)；`05` 中 `lang_disasm` 段。
-- **做**：用 `--disasm` 反汇编 `hi.bin`；把输出再汇编，核对字节。
-- **交付**：往返命令与结果。
-- **检查**：知道反汇编器与汇编器共用指令表；缺口不能靠改反汇编单边修。
+- **Read**: [`design-disassembler.md`](../design-disassembler.md); the `lang_disasm` section of `high-level-design`.
+- **Do**: disassemble `hi.bin` with `--disasm`; reassemble the output and verify the bytes.
+- **Deliver**: the round-trip command and its result.
+- **Check**: you know the disassembler and the assembler share the instruction tables, and a gap cannot be fixed by changing only the disassembler.
 
-### Day 19 诊断
+### Day 19 Diagnostics
 
-- **读**：[`diagnostics.md`](../diagnostics.md) 的码空间与分级；`05` 中 `diag` 段。
-- **做**：故意写一个错误输入，记录文件/行/列/码/文案；跑相关 Golden。
-- **交付**：一条诊断的完整字段。
-- **检查**：知道诊断文案是用户可见契约，改动通常要 L2。
+- **Read**: the code space and severity levels in [`diagnostics.md`](../diagnostics.md); the `diag` section of `high-level-design`.
+- **Do**: deliberately write a bad input and record file/line/column/code/text; run the related Golden tests.
+- **Deliver**: the full set of fields for one diagnostic.
+- **Check**: you know diagnostic text is a user-visible contract and changing it usually needs L2.
 
-### Day 20 CLI 与配置
+### Day 20 CLI and Configuration
 
-- **读**：[`operations.md`](../operations.md) §4；`05` §1 的 `cli/opts/config`。
-- **做**：跑 `tatum --help`、`--show-config default`、`--show-config actual`；改一个配置文件副本，观察优先级。
-- **交付**：三份输出的差异。
-- **检查**：知道命令行 > 配置文件 > 默认值。
+- **Read**: [`operations.md`](../operations.md) §4; the `cli/opts/config` part of `high-level-design` §1.
+- **Do**: run `tatum --help`, `--show-config default`, `--show-config actual`; change a copy of the configuration file and observe the precedence.
+- **Deliver**: the differences between the three outputs.
+- **Check**: you know command line > configuration file > defaults.
 
-### Day 21 周验收：为一个改动选测试
+### Day 21 Week Acceptance: Pick the Tests for a Change
 
-- **做**：假设你要改「一条诊断文案」，按 [`testing.md`](../testing.md) §1.1 列出要跑的全部命令；再假设改「一条数据行」，列出另一套。
-- **交付**：两张验证清单。
-- **检查**：能说清为什么纯文档不跑 CTest、数据行为什么要双配置。
+- **Do**: suppose you are changing "one diagnostic's text"; list every command to run per [`testing.md`](../testing.md) §1.1; then suppose you are changing "one data row" and list the other set.
+- **Deliver**: two verification checklists.
+- **Check**: you can explain why documentation-only changes skip CTest, and why a data row needs both configurations.
 
-## 第 4 周：独立完成一张卡
+## Week 4: Complete One Card Independently
 
-### Day 22 变更分级与 DoR
+### Day 22 Change Levels and DoR
 
-- **读**：[`change-control.md`](../process/change-control.md) §1；[`definition-of-ready.md`](../process/definition-of-ready.md) §2。
-- **做**：拿 5 个假设改动（错别字、数据行、诊断文案、CLI 选项、架构 Non-goal）逐个定级，写需要 ADR/批准与否。
-- **交付**：5 行定级表。
-- **检查**：判断不清时知道按高一级。
+- **Read**: [`change-control.md`](../process/change-control.md) §1; [`definition-of-ready.md`](../process/definition-of-ready.md) §2.
+- **Do**: take five hypothetical changes (typo, data row, diagnostic text, CLI option, architectural non-goal), classify each, and note whether an ADR/approval is needed.
+- **Deliver**: a five-line classification table.
+- **Check**: when unsure, you know to take the higher level.
 
-### Day 23 写一张 L1 任务卡
+### Day 23 Write an L1 Task Card
 
-- **读**：[`task-card.md`](../process/task-card.md)；[`02-workflow.md`](02-workflow.md) §4。
-- **做**：选一个低风险 L1（补一条已核对的数据行、补一个 Golden 说明、改一个工具脚本的内部路径），写完整卡：目标、依据、级别、设计五要素、白名单、验证方式。
-- **交付**：`.ai/task-cards/TC-<三位>-<slug>.md` 草稿；先不要实现。
-- **检查**：请 `OWNER`/导师确认 `status: Confirmed` 后再写代码。
+- **Read**: [`task-card.md`](../process/task-card.md); [`02-workflow.md`](02-workflow.md) §4.
+- **Do**: pick a low-risk L1 (add a verified data row, add a Golden description, change an internal path in a tool script) and write a complete card: goal, basis, level, the five design elements, whitelist, verification method.
+- **Deliver**: a draft at `.ai/task-cards/TC-<three digits>-<slug>.md`; do not implement yet.
+- **Check**: ask `OWNER`/your mentor to confirm `status: Confirmed` before writing code.
 
-### Day 24 实现：红 → 绿
+### Day 24 Implementation: Red → Green
 
-- **做**：按卡实现；先让测试红，再改到绿：
+- **Do**: implement per the card; make the test red first, then green:
 
   ```sh
-  ctest --test-dir build -C Debug -R <用例> --output-on-failure
-  # 看到“实际 vs 期望”的失败
-  # 改实现（只改白名单）
-  ctest --test-dir build -C Debug -R <用例> --output-on-failure
+  ctest --test-dir build -C Debug -R <case> --output-on-failure
+  # see the "actual vs expected" failure
+  # change the implementation (whitelist only)
+  ctest --test-dir build -C Debug -R <case> --output-on-failure
   ```
 
-- **交付**：红/绿两次输出。
-- **检查**：红阶段不是环境失败；没有改 Golden 来“变绿”。
+- **Deliver**: both the red and the green output.
+- **Check**: the red phase is not an environment failure; you did not edit the Golden to "go green".
 
-### Day 25 验证矩阵
+### Day 25 Verification Matrix
 
-- **做**：按卡里的验证方式跑：相关 CTest、全量 Debug、必要时 Release、生成物 `--check`、文档门禁。
-- **交付**：命令 + 退出码 + 关键输出。
-- **检查**：失败项要么修掉，要么写进卡的「偏离项」，不能口头带过。
+- **Do**: run what the card says: the related CTest, full Debug, Release if needed, the generated-artifact `--check`, the documentation gates.
+- **Deliver**: commands + exit codes + key output.
+- **Check**: every failing item is either fixed or written into the card's "deviations", not waved away verbally.
 
-### Day 26 文档与收尾
+### Day 26 Documentation and Close-out
 
-- **做**：升版受控文档；更新 [`development-status.md`](../development-status.md)、[`development-log.md`](../development-log.md)、`.ai/sessions/`；勾 DoD。
-- **交付**：文档 diff 与交接记录。
-- **检查**：`git diff` 只含白名单；`doc_version.py --check` 通过。
+- **Do**: bump controlled documents; update [`development-status.md`](../development-status.md), [`development-log.md`](../development-log.md), `.ai/sessions/`; tick the DoD.
+- **Deliver**: the documentation diff and the handoff record.
+- **Check**: `git diff` contains only the whitelist; `doc_version.py --check` passes.
 
-### Day 27 自评审与提交
+### Day 27 Self-Review and Commit
 
-- **读**：[`02-workflow.md`](02-workflow.md) §8.4；[`definition-of-done.md`](../process/definition-of-done.md) §3。
-- **做**：按评审清单逐条自查；获授权后按提交格式提交。
-- **交付**：提交信息 + 验证摘要。
-- **检查**：提交信息含 TC/ADR 锚点；没有 `--no-verify`。
+- **Read**: [`02-workflow.md`](02-workflow.md) §8.4; [`definition-of-done.md`](../process/definition-of-done.md) §3.
+- **Do**: run through the review checklist item by item; once authorized, commit in the required format.
+- **Deliver**: the commit message plus a verification summary.
+- **Check**: the commit message carries the TC/ADR anchor; no `--no-verify`.
 
-### Day 28 Capstone（选一个）
+### Day 28 Capstone (pick one)
 
-- **A（测试）**：为一条已文档化的既有行为补 Golden/断言，含 `test-cases.cmake` 与 `gen_test_docs.py`。
-- **B（缺陷）**：复现一个已登记缺陷，补失败测试并修到绿（需卡）。
-- **C（文档）**：把一篇 onboarding 文档在你的机器上逐步执行一遍，修正命令、预期输出与排错项（L0）。
-- **D（工具）**：为 `tools/` 某个子目录补 README，说明入口、输入输出、是否门禁（L0/L1）。
-- **交付**：可运行的改动 + 验证记录 + 文档同步。
-- **检查**：改动在卡的白名单内；没有顺手重构。
+- **A (tests)**: add a Golden/assertion for an already-documented existing behaviour, including `test-cases.cmake` and `gen_test_docs.py`.
+- **B (defect)**: reproduce a logged defect, add the failing test and fix it to green (needs a card).
+- **C (documentation)**: execute one onboarding document step by step on your machine and correct the commands, expected output and troubleshooting items (L0).
+- **D (tooling)**: add a README to a `tools/` subdirectory covering the entry point, inputs/outputs and whether it is gated (L0/L1).
+- **Deliver**: a runnable change + verification record + documentation sync.
+- **Check**: the change stays inside the card's whitelist; no opportunistic refactoring.
 
-### Day 29 Capstone 验证与复盘
+### Day 29 Capstone Verification and Retrospective
 
-- **做**：跑完整验证矩阵；把失败与修正写进卡的「偏离项」；更新 [`development-status.md`](../development-status.md)/[`development-log.md`](../development-log.md)/交接。
-- **交付**：一页验证报告。
-- **检查**：任何“未跑”的项都写明原因，不用“应该没问题”代替。
+- **Do**: run the full verification matrix; write failures and corrections into the card's "deviations"; update [`development-status.md`](../development-status.md)/[`development-log.md`](../development-log.md)/the handoff.
+- **Deliver**: a one-page verification report.
+- **Check**: anything "not run" states its reason; "should be fine" is not an answer.
 
-### Day 30 演示与反馈
+### Day 30 Demo and Feedback
 
-- **做**：用 15 分钟讲：你改了什么、为什么这样改、怎么验证、还剩什么；把入门文档中误导你的地方提成 issue 或文档修正。
-- **交付**：演示提纲 + 3 条 onboarding 改进建议。
-- **检查**：能独立完成 L0/L1，能参与 L2 评审；不能解释的模块列入下一阶段学习清单。
+- **Do**: spend 15 minutes explaining what you changed, why that way, how you verified it, and what is left; raise the places where the onboarding documents misled you as an issue or a documentation fix.
+- **Deliver**: the demo outline plus 3 onboarding improvement suggestions.
+- **Check**: you can complete L0/L1 unaided and take part in L2 review; modules you cannot explain go on the next learning list.
 
-## 每周固定门禁
+## Fixed Weekly Gates
 
 ```sh
-# 代码相关（按需）
+# Code related (as needed)
 tools/build.sh -c both --test
 
-# 文档相关（每周至少一次）
+# Documentation related (at least once a week)
 python tests/check_docs.py
 python tests/gen_test_docs.py --check
 python tests/doc_version.py --check
 
-# 站点（改了 docs/website 时）
+# Site (when docs/ or website/ changed)
 cd website
 npm ci
 npm run docs:build
 ```
 
-## 只有 1 小时的替代路径
+## The 1-Hour-a-Day Alternative
 
-如果每天只有 1 小时，把 30 天拉成 6 周：第 1 周只做 Day 1–5，第 2 周 Day 6–10，依此类推；周末验收不能省。不要跳过 Day 7（L0）与 Day 24（红→绿），这两步是后续所有工作的最小闭环。
+If you only have an hour a day, stretch the 30 days into 6 weeks: week 1 covers Day 1–5 only, week 2 covers Day 6–10, and so on; the end-of-week acceptance cannot be skipped. Do not skip Day 7 (L0) or Day 24 (red→green); those two are the smallest loop for everything that follows.
 
-## 完成后的下一阶段
+## The Next Stage After Finishing
 
-- 接一张真实的 [`plan/roadmap.md`](../plan/roadmap.md) 任务卡；
-- 选一个模块做「源码 + 设计文档 + 测试」三对照阅读；
-- 尝试评审一个 ADR，写出影响面、被否决方案与验证缺口；
-- 若走架构路线，读 `05` 与 06 组设计文档，开始维护一张自己的模块图。
+- Take a real task card from [`plan/roadmap.md`](../plan/roadmap.md);
+- Pick one module and read it three ways: source + design document + tests;
+- Try reviewing an ADR, writing the impact surface, the rejected options and the verification gaps;
+- If you are on the architecture track, read `high-level-design` and the `design-*` documents and start maintaining your own module map.
 
-入门材料本身也要维护：发现命令过期、链接失效或术语不一致，按 [`02-workflow.md`](./02-workflow.md) 的 L0 流程修，不要只在聊天里说。
+The onboarding material itself needs maintenance too: when you find an outdated command, a dead link or inconsistent terminology, fix it through the L0 process in [`02-workflow.md`](./02-workflow.md), not just by mentioning it in chat.

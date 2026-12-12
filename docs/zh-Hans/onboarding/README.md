@@ -1,10 +1,10 @@
 ---
 title: 入门索引
 doc_id: ONBOARDING-INDEX
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -42,8 +42,8 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：**一个可执行文件**
 | --- | --- | --- | --- |
 | 开发者 `D` | 实现、修缺陷、补测试 | 本页 → `01` → `03` → `02` → `testing` | 跑通 Debug 构建与全量 CTest，做一次 L0 |
 | 测试人员 `T` | 用例、对拍、回归、报告 | 本页 → `01` → `testing` → `02` → `03` | 跑一次双配置 CTest，补一个负例断言 |
-| 架构/评审 `ARCH`/`REV` | 设计、ADR、评审 | 本页 → `03` → `02` → `01-charter` → `05` → `adr/` | 评审一个 ADR，写影响面与否决项 |
-| 文档/发布 `DOC`/`REL` | 文档、版本、发布 | 本页 → `01` → `02` → `09` → `00-index` | 跑一轮文档门禁，修一个索引缺口 |
+| 架构/评审 `ARCH`/`REV` | 设计、ADR、评审 | 本页 → `03` → `02` → `charter` → `high-level-design` → `adr/` | 评审一个 ADR，写影响面与否决项 |
+| 文档/发布 `DOC`/`REL` | 文档、版本、发布 | 本页 → `01` → `02` → `operations` → `index` | 跑一轮文档门禁，修一个索引缺口 |
 | 外部合作者 `CONTRIB` | 在书面授权范围内贡献 | 本页 → `02` 的「外部贡献」 → `01` | 先确认授权与范围，再按卡执行 |
 
 ## 3. 四份主文档

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.424
+version: 0.425
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -8306,3 +8306,29 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `format.py --check` 132/132 conform; `gen_ai_index.py --check` current; CTest
   309/309 Debug; ten document gates green (312 docs / 1548 links / 6431 id refs; context budget
   23.4 of 24 KB); `npm run docs:build` both locales OK.
+
+## 2026-12-13 Onboarding set translated to English (docs/onboarding, 5 files)
+
+- **Scope**: `README.md`, `01-environment.md`, `02-workflow.md`, `03-codebase-tour.md` and
+  `04-tutorial-30-days.md` were the last reading-path documents still Chinese in the English tree.
+  All five are now English; the `docs/zh-Hans/onboarding/` mirrors keep their Chinese text.
+- **Stale numbering removed**: the route and reading-order tables still pointed at pre-ADR-0233
+  labels (`01-charter`, `05`, `06 组设计文档`, `07`, `00-index`, `02-glossary`, `09-operations`).
+  They now name the files that exist (`charter`, `high-level-design`, `design-*`, `traceability`,
+  `index`, `glossary`, `operations`), in both locales, so a route row is clickable knowledge rather
+  than a decoder ring.
+- **Hook line corrected**: `01-environment.md` §3 and `02-workflow.md` §8.3 still described the
+  pre-commit hook as three documentation gates; it also runs `tools/format.py --check --staged`
+  since TC-338. Both locales updated.
+- **Parity**: line, heading, fence, bullet, table-row and blank-line counts are identical to the
+  mirrors for all five files; link, hex and numeric multisets are empty on both sides. The only
+  remaining differences are prose translated inside code fences and two placeholder names
+  (`TC-<三位>` to `TC-<three digits>`, `exp/<主题>-<变体>` to `exp/<topic>-<variant>`).
+- **Not translated, deliberately**: `docs/syntax-v0.1.md` is 100% inside the `AUTOGEN:lexer-dfa`
+  block, so English there needs a generator change rather than a translation;
+  `docs/superpowers/plans/` has no `docs/zh-Hans/` mirror and is a working archive like
+  `development-log.md`.
+- **Verification**: `check_docs` 315 docs / 1551 links / 6443 id refs; `doc_version --check`,
+  `gen_test_docs --check`, `check_doc_links` (1551) and `--site` (2833) all green; `docs:build`
+  renders both locales, `lang="zh-Hans"` intact (titles spot-checked: "Onboarding Index" against
+  "入门索引").

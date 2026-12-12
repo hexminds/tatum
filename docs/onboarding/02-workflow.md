@@ -1,124 +1,124 @@
 ---
-title: 协作流程与外部贡献
+title: Collaboration Workflow and External Contributions
 doc_id: ONBOARDING-WORKFLOW
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# 协作流程与外部贡献
+# Collaboration Workflow and External Contributions
 
-> 本文给新人一条可执行主线。变更分级、任务卡、DoR/DoD、TDD 与提交的权威分别在 `docs/process/*` 与 `AGENTS.md`；冲突时以它们为准。外部开发者先读 §9 的许可边界，再决定能不能执行本文命令。
+> This page gives newcomers one executable main line. The authority for change levels, task cards, DoR/DoD, TDD and commits lives in `docs/process/*` and `AGENTS.md`; where they conflict, those win. External developers should read the license boundary in §9 first, then decide whether they may run the commands here.
 
-## 1. 先选角色
+## 1. Choose a Role First
 
-| 角色 | 你负责 | 不负责 |
+| Role | You own | You do not own |
 | --- | --- | --- |
-| `OWNER` | 范围、L3 批准、发布、外部授权 | 日常实现细节 |
-| `A`（AI Agent） | 在授权范围内读、改、验证、报告 | 自行接受 L3、自行提交/推送 |
-| `ARCH` | 架构不变量、跨模块设计、ADR 评审 | 单独接受 L3 |
-| `D` | 实现、修缺陷、补测试、同步文档 | 越过任务卡白名单 |
-| `T` | 用例、对拍、回归、测试报告 | 改产品行为来让测试通过 |
-| `REV`/`SEC` | 代码/文档评审、安全边界 | 代替 OWNER 做范围决策 |
-| `DOC` | 文档框架、术语、版本、索引 | 改生成物源头之外的内容 |
-| `REL` | 构建、发布、回滚、部署 | 未经授权推送/发布 |
+| `OWNER` | Scope, L3 approval, releases, external authorization | Day-to-day implementation detail |
+| `A` (AI Agent) | Read, change, verify, report within the authorized scope | Accepting L3 on its own, committing/pushing on its own |
+| `ARCH` | Architectural invariants, cross-module design, ADR review | Accepting L3 alone |
+| `D` | Implementation, defect fixes, tests, documentation sync | Going outside the task-card whitelist |
+| `T` | Cases, differential runs, regression, test reports | Changing product behaviour to make a test pass |
+| `REV`/`SEC` | Code/document review, security boundary | Making scope decisions on behalf of `OWNER` |
+| `DOC` | Documentation framework, terminology, versions, indexes | Changing anything other than a generated artifact's source |
+| `REL` | Build, release, rollback, deployment | Pushing/releasing without authorization |
 
-完整职责与决策权见 [`../roles.md`](../roles.md)。
+Full responsibilities and decision rights are in [`../roles.md`](../roles.md).
 
-## 2. 一条主线
+## 2. One Main Line
 
 ```text
-读状态 → 复述目标 → 判 L0–L3 → L2/L3 先写 ADR → 写设计方案
-→ 建任务卡 → Confirmed 后实现（先失败测试）→ 按验证矩阵验证
-→ 同步文档 → 交接 → 提交（获授权后）
+read status → restate the goal → classify L0–L3 → L2/L3 need an ADR first → write the design
+→ open a task card → implement once Confirmed (failing test first) → verify against the matrix
+→ sync documentation → hand off → commit (once authorized)
 ```
 
-每一步的停止条件：
+Stop conditions at each step:
 
-- 目标说不清「改完后哪条命令的哪段输出会变」：停，向 `OWNER` 确认。
-- 级别判不清：按高一级处理。
-- 没有 `Confirmed` 卡（黄区及以上）：停，不写实现代码。
-- 发现两份文档冲突：按 `AGENTS.md` §10 停手记录，不自行统一。
+- The goal cannot say "after the change, which output of which command differs": stop, confirm with `OWNER`.
+- The level is unclear: treat it as one level higher.
+- No `Confirmed` card (yellow zone and above): stop, do not write implementation code.
+- Two documents conflict: stop and record per `AGENTS.md` §10; do not harmonise them yourself.
 
-## 3. 变更分级：用例子判断
+## 3. Change Levels: Decide by Example
 
-| 级别 | 典型改动 | 例子 | 需要什么 |
+| Level | Typical change | Example | What it needs |
 | --- | --- | --- | --- |
-| L0 | 文档措辞、注释、格式、补测试 | 修正 `glossary.md` 的错别字；补一条不改变行为的断言 | 任务卡可省略；升版 + 文档门禁 |
-| L1 | 内部实现细节、纯数据行、局部重构不改契约 | 在 `tools/insns.dat` 补一条已核对的数据行；把工具脚本移入子目录 | 任务卡；不需要 ADR |
-| L2 | 语言可见行为、公共 API/CLI、诊断文案、生成物契约、验证矩阵 | 改 `tatum --help` 的选项名；改一条诊断文案；改生成物格式 | **Accepted ADR + Confirmed 卡** |
-| L3 | `AGENTS.md` 红线、架构不变量、项目定位/Non-goals、文档框架本身 | 改「不生成可执行文件」的 Non-goal；改 00–09 编号规则 | **ADR + OWNER 明确批准** |
+| L0 | Documentation wording, comments, formatting, added tests | Fix a typo in `glossary.md`; add an assertion that does not change behaviour | Task card optional; version bump + documentation gates |
+| L1 | Internal implementation detail, pure data rows, local refactors that keep the contract | Add a verified data row to `tools/insns.dat`; move a tool script into a subdirectory | Task card; no ADR |
+| L2 | Language-visible behaviour, public API/CLI, diagnostic text, generated-artifact contract, verification matrix | Rename an option in `tatum --help`; change a diagnostic's text; change a generated artifact's format | **Accepted ADR + Confirmed card** |
+| L3 | `AGENTS.md` red lines, architectural invariants, project positioning/non-goals, the documentation framework itself | Change the "does not produce an executable" non-goal; change the document-numbering rule | **ADR + explicit `OWNER` approval** |
 
-判断不清按高一级。完整触发清单见 [`../process/change-control.md`](../process/change-control.md) §1。
+When unclear, take the higher level. The full trigger list is [`../process/change-control.md`](../process/change-control.md) §1.
 
-### 3.1 L0 例子：修正一个术语错别字
+### 3.1 L0 Example: Fix One Terminology Typo
 
 ```sh
-# 1. 定位
-rg -n "指令形式|变体" docs/glossary.md
+# 1. Locate
+rg -n "instruction form|variant" docs/glossary.md
 
-# 2. 只改一处，不顺手重构
-#    编辑 docs/glossary.md
+# 2. Change one place, no opportunistic refactoring
+#    edit docs/glossary.md
 
-# 3. 正文有改动必须升版
+# 3. Any body change requires a version bump
 python tests/doc_version.py --bump docs/glossary.md
 
-# 4. 跑门禁
+# 4. Run the gates
 python tests/check_docs.py
 python tests/gen_test_docs.py --check
 python tests/doc_version.py --check
 
-# 5. 自查 diff；不要自行提交，除非已获提交授权
+# 5. Review the diff yourself; do not commit unless you are authorized to
 git diff -- docs/glossary.md
 ```
 
-预期：三条门禁都 OK；diff 只有目标段落和 `version` 一行。
+Expected: all three gates OK; the diff contains only the target paragraph and the `version` line.
 
-### 3.2 L1 例子：补一条指令数据行
+### 3.2 L1 Example: Add One Instruction Data Row
 
-先读 [`../guide-add-instruction.md`](../guide-add-instruction.md)，确认编码来源（SDM 章节或 NASM/iced-x86 对照）、`isa` 门控与 Golden 期望，再开卡。典型命令：
+Read [`../guide-add-instruction.md`](../guide-add-instruction.md) first and confirm the encoding source (SDM section or NASM/iced-x86 cross-check), the `isa` gating and the Golden expectation, then open the card. Typical commands:
 
 ```sh
-# 1. 改数据源，不改生成物
+# 1. Change the data source, not the generated output
 #    tools/insns.dat
 
-# 2. 重新生成
+# 2. Regenerate
 python tools/gen_insn_tables.py
 
-# 3. 检查生成物与数据源一致
+# 3. Check the generated output matches the data source
 python tests/check_insn_tables.py
 
-# 4. 跑对拍与相关 Golden
+# 4. Run the differential checks and the related Golden tests
 ctest --test-dir build -C Debug -R "nasm_diff|iced_check|golden" --output-on-failure
 
-# 5. 文档/用例索引同步
+# 5. Sync the documentation/case index
 python tests/gen_test_docs.py --check
 ```
 
-失败时先判断是数据行错、生成器错还是对拍标签过期；不要手改 `src/lang_insn_tables.h` 或把已知差异留在 `EXPECT` 标签里。
+When it fails, first decide whether the data row, the generator or a stale differential tag is wrong; do not hand-edit `src/lang_insn_tables.h` or leave a known difference in an `EXPECT` tag.
 
-### 3.3 L2 例子：改一条用户可见诊断
+### 3.3 L2 Example: Change a User-Visible Diagnostic
 
-顺序不能反：
+The order cannot be reversed:
 
-1. 写 ADR（`docs/adr/NNNN-*.md`），说明现状、选项、取舍、影响面、迁移与验证；状态先 `Proposed`，获 `OWNER` 批准后改 `Accepted`。
-2. 开任务卡，白名单只列要改的文件。
-3. 先写失败测试（Golden 或断言），确认失败原因是「旧文案」而不是环境。
-4. 改实现与文档，重生成 Golden/诊断表，跑完整 Debug/Release CTest。
-5. 同步 `docs/diagnostics.md`、`guide-*`、`operations.md` 等受影响文档。
+1. Write the ADR (`docs/adr/NNNN-*.md`) covering the current state, options, trade-offs, impact surface, migration and verification; start at `Proposed` and move to `Accepted` only after `OWNER` approval.
+2. Open the task card with a whitelist naming only the files to change.
+3. Write the failing test first (Golden or assertion) and confirm the failure comes from "old text", not from the environment.
+4. Change the implementation and the documentation, regenerate the Golden/diagnostic tables, and run the full Debug/Release CTest.
+5. Sync the affected documents: `docs/diagnostics.md`, `guide-*`, `operations.md` and so on.
 
-没有 ADR 就改诊断文案，属于越级。
+Changing diagnostic text without an ADR is a level violation.
 
-## 4. 任务卡：授权边界
+## 4. Task Cards: The Authorization Boundary
 
-黄区及以上改动必须有一张 `.ai/task-cards/TC-<三位>-<slug>.md`，且 `status: Confirmed`。最小例子：
+A change in the yellow zone or above requires a `.ai/task-cards/TC-<three digits>-<slug>.md` with `status: Confirmed`. Minimal example:
 
 ```markdown
 ---
 card_id: TC-181
-title: 修正 glossary 的术语错别字
+title: Fix a terminology typo in glossary
 level: L0
 status: Confirmed
 owner: funnyddq
@@ -128,169 +128,169 @@ related_task: []
 related_inv: [INV-01]
 ---
 
-# TC-181 修正 glossary 的术语错别字
+# TC-181 Fix a terminology typo in glossary
 
-## 目标
-把 `glossary.md` §2 的「变体」改为「指令形式」，不改语义。
+## Goal
+Change "variant" to "instruction form" in `glossary.md` §2; semantics unchanged.
 
-## 依据
-- 用户指令（日期）
-- `AGENTS.md` §7 术语红线
+## Basis
+- User instruction (date)
+- `AGENTS.md` §7 terminology red line
 
-## 变更级别与理由
-L0：只改措辞，不改行为、契约或生成物。
+## Change level and rationale
+L0: wording only; no behaviour, contract or generated output changes.
 
-## 设计方案
-1. 改动点与文件：`docs/glossary.md` 一处措辞。
-2. 取向：采用术语表既有名称，不新增术语。
-3. 兼容性：无 API/CLI/生成物影响。
-4. 被否决方案：新增同义词条目（会造成第二套叫法）。
-5. 验证：`check_docs.py`、`doc_version.py --check`。
+## Design
+1. Change point and file: one phrase in `docs/glossary.md`.
+2. Approach: use the name already in the glossary; add no new term.
+3. Compatibility: no API/CLI/generated-artifact impact.
+4. Rejected option: add a synonym entry (it would create a second name).
+5. Verification: `check_docs.py`, `doc_version.py --check`.
 
-## 允许改动的文件（白名单）
+## Files allowed to change (whitelist)
 - `docs/glossary.md`
 
-## 测试计划
-纯文档；用三条文档门禁回归。
+## Test plan
+Documentation only; regress with the three documentation gates.
 
-## 验收
-- [ ] 措辞与术语表一致
+## Acceptance
+- [ ] wording matches the glossary
 - [ ] `check_docs.py` OK
 - [ ] `doc_version.py --check` OK
 ```
 
-模板与字段解释见 [`../process/task-card.md`](../process/task-card.md)。
+Templates and field explanations are in [`../process/task-card.md`](../process/task-card.md).
 
-## 5. DoR：开工前六问
+## 5. DoR: Six Questions Before Starting
 
-| # | 条件 | 自检问题 |
+| # | Condition | Self-check question |
 | --- | --- | --- |
-| 1 | 目标可判定 | 改完后哪条命令的哪段输出会变？ |
-| 2 | 范围有边界 | 这次**不做**什么？ |
-| 3 | 依据可查 | 规范章节 / ADR / 代码路径在哪？ |
-| 4 | 验证方式已定 | 哪个 CTest 用例、检查脚本或外部工具？ |
-| 5 | 授权级别已定 | L0/L1/L2/L3？L2/L3 的 ADR/批准在哪？ |
-| 6 | 上下文已加载 | 必读文档与最新交接读完了吗？ |
+| 1 | The goal is decidable | After the change, which output of which command differs? |
+| 2 | The scope is bounded | What are we **not** doing this time? |
+| 3 | The basis is traceable | Which specification section / ADR / code path? |
+| 4 | Verification is decided | Which CTest case, check script or external tool? |
+| 5 | The authorization level is decided | L0/L1/L2/L3? Where is the L2/L3 ADR/approval? |
+| 6 | Context is loaded | Have you read the required documents and the latest handoff? |
 
-六项任一不满足，先补齐或提问，不猜。详见 [`../process/definition-of-ready.md`](../process/definition-of-ready.md)。
+If any of the six is unmet, fill it in or ask; do not guess. See [`../process/definition-of-ready.md`](../process/definition-of-ready.md).
 
-## 6. TDD：红 → 绿 → 重构
+## 6. TDD: Red → Green → Refactor
 
-正确性相关改动（编码器、词法、解析器、执行器、数据行）必须先看到**预期失败**：
+Any change touching correctness (encoder, lexer, parser, executor, data rows) must first show an **expected failure**:
 
 ```sh
-# 1. 红：新增/修改用例，期望新行为
-ctest --test-dir build -C Debug -R <新用例名> --output-on-failure
+# 1. Red: add or modify the case, expecting the new behaviour
+ctest --test-dir build -C Debug -R <new case name> --output-on-failure
 
-# 预期：失败信息指出“实际旧行为 vs 期望新行为”，
-# 不是找不到文件、缺 NASM、路径错等环境失败。
+# Expected: the failure states "actual old behaviour vs expected new behaviour",
+# not a missing file, absent NASM, wrong path or other environment failure.
 
-# 2. 绿：改实现，只改任务卡白名单
-ctest --test-dir build -C Debug -R <新用例名> --output-on-failure
+# 2. Green: change the implementation, only inside the task-card whitelist
+ctest --test-dir build -C Debug -R <new case name> --output-on-failure
 
-# 3. 回归：相关模块 + 全量
+# 3. Regression: related modules, then the full suite
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
-若红阶段失败原因是环境（缺工具、路径、权限），先修环境；不得把环境失败当成红阶段。豁免与判定见 [`../process/tdd-policy.md`](../process/tdd-policy.md)。
+If the red phase fails for an environment reason (missing tool, path, permission), fix the environment first; an environment failure is not a red phase. Exemptions and judgement are in [`../process/tdd-policy.md`](../process/tdd-policy.md).
 
-## 7. 验证矩阵：改什么跑什么
+## 7. Verification Matrix: What to Run for What
 
-| 变更类型 | 除构建外的必做验证 |
+| Change type | Required verification beyond the build |
 | --- | --- |
-| 纯文档/注释 | 相关文档门禁；不重跑构建与 CTest |
-| 指令数据行/编码表 | 重新生成 + `check_insn_tables.py` + `nasm_diff`/`iced_check` + 完整 Debug/Release CTest |
-| 编码器/词法/解析器/执行器 | 失败测试 + 模块测试 + 完整 Debug/Release CTest |
-| 配置项/默认值/合并逻辑 | `--show-config` Golden + 优先级测试 + 文档同步 |
-| 词法 DFA/语料/生成器 | `check_lexer_dfa.py` + C/JS 差分 + `--dump-tokens` Golden |
-| 新增/修改 CTest | `tests/test-cases.cmake` + 重生成 `docs/test-cases.md` + `--check` |
-| CLI 选项/诊断/退出码 | 成功/失败路径 Golden + stdout/stderr/rc 契约 + 文档同步 |
+| Documentation/comments only | The relevant documentation gates; do not rerun the build or CTest |
+| Instruction data rows/encoding tables | Regenerate + `check_insn_tables.py` + `nasm_diff`/`iced_check` + full Debug/Release CTest |
+| Encoder/lexer/parser/executor | Failing test + module tests + full Debug/Release CTest |
+| Configuration keys/defaults/merge logic | `--show-config` Golden + precedence tests + documentation sync |
+| Lexer DFA/corpus/generators | `check_lexer_dfa.py` + C/JS diff + `--dump-tokens` Golden |
+| Adding/modifying a CTest | `tests/test-cases.cmake` + regenerate `docs/test-cases.md` + `--check` |
+| CLI options/diagnostics/exit codes | Success/failure-path Golden + stdout/stderr/rc contract + documentation sync |
 
-权威表在 [`../testing.md`](../testing.md) §1.1。
+The authoritative table is [`../testing.md`](../testing.md) §1.1.
 
-## 8. 收尾、提交与评审
+## 8. Closing Out, Committing, Reviewing
 
-### 8.1 收尾清单
+### 8.1 Close-out checklist
 
-- [ ] `git diff` 只含任务卡白名单内的文件；
-- [ ] 测试红→绿记录、失败输出与通过输出都在；
-- [ ] 生成物已重新生成并通过对应 `--check`；
-- [ ] 受控文档已升版，`doc_version.py --check` 通过；
-- [ ] `development-status.md`、`development-log.md`、交接记录已更新；
-- [ ] 缺陷已登记 `.ai/bug-log.md`（如有）。
+- [ ] `git diff` contains only files inside the task-card whitelist;
+- [ ] the red→green record exists, with both the failing and the passing output;
+- [ ] generated artifacts have been regenerated and pass their `--check`;
+- [ ] controlled documents are bumped and `doc_version.py --check` passes;
+- [ ] `development-status.md`, `development-log.md` and the handoff record are updated;
+- [ ] defects are logged in `.ai/bug-log.md` (if any).
 
-### 8.2 提交格式
-
-```text
-<type>(<scope>): <编号锚点> <描述>
-```
-
-例：
+### 8.2 Commit format
 
 ```text
-fix(lang-asm): TC-181 修正 mov 立即数编码
-docs(onboarding): TC-180 新增入门手册与 30 天 tutorial
+<type>(<scope>): <anchor> <description>
 ```
 
-正文空行后用 bullet 写：改了什么、验证结果、核对方式。`type` 取 `feat`/`fix`/`perf`/`refactor`/`test`/`docs`/`build`/`ci`/`chore` 等；编号锚点（TC/ADR）必填。
-
-### 8.3 分支与推送
-
-- 内部默认在 `master` 上工作，一批改动一个提交；批与批之间保持线性。
-- 需要对比实验才开分支（`exp/<主题>-<变体>`），合回后删除。
-- **提交/推送授权只来自用户当次明确要求或已批准计划**；未获授权不得提交或推送。`master` 永不 `push --force`。
-- 提交前钩子会跑文档门禁；失败必须修内容，不得 `--no-verify`。
-
-详见 [`../process/branching-strategy.md`](../process/branching-strategy.md)。
-
-### 8.4 评审看什么
-
-1. 目标与任务卡是否一致，白名单外有没有改动；
-2. 失败测试是否真的先红，判据是不是行为而不是环境；
-3. 生成物是否只从源头生成，`--check` 是否通过；
-4. 文档、Golden、诊断、CLI 契约是否同步；
-5. 有没有把 NASM 行为当设计标准、有没有放宽判据。
-
-## 9. 外部贡献：先许可，后流程
-
-Tatum 是**专有软件**，根目录 [`LICENSE`](../../LICENSE) 是唯一授权依据：
-
-1. **默认只读**：未获书面授权，只能阅读与备份，不得克隆后构建用于生产、复制代码到其它项目、分发或再许可。
-2. **贡献条款**：`LICENSE` §3 规定，主动提交的贡献按该文件条款处理，并授予版权持有人使用、修改、分发与再许可的权利；但**没有公开的 CLA/DCO/Issue 模板/PR 流程**。
-3. **先联系**：外部开发者若要提交代码或文档，先通过 Hexminds Corporation 公布的联系方式取得书面授权，约定范围、分支、评审与署名方式；不要直接向 `master` 推送。
-4. **不提交无权内容**：第三方代码、语料、二进制、生成物、客户数据、密钥与个人信息一律不要放进 PR/Issue。
-5. **安全问题**：不要公开披露未修复漏洞；先私下联系版权持有人。
-
-获授权后的最短路径：
+Examples:
 
 ```text
-读 CONTRIBUTING.md → 确认授权范围 → 按 02 的 L0/L1 流程开卡
-→ 在约定分支实现 → 跑验证矩阵 → 提交给约定评审人
+fix(lang-asm): TC-181 fix immediate encoding for mov
+docs(onboarding): TC-180 add onboarding manual and the 30-day tutorial
 ```
 
-未获授权时的合法路径：阅读文档、在授权范围内提问、报告文档错别字（不附代码）。不要因为「GitHub 能点 Fork」就认为许可允许贡献。
+After a blank line, the body uses bullets for: what changed, the verification result, how it was checked. `type` is one of `feat`/`fix`/`perf`/`refactor`/`test`/`docs`/`build`/`ci`/`chore`; the anchor (TC/ADR) is mandatory.
 
-## 10. 报告缺陷的最小信息
+### 8.3 Branches and pushing
+
+- Internally we work on `master` by default, one commit per batch, keeping batches linear.
+- Open a branch only for a comparison experiment (`exp/<topic>-<variant>`) and delete it after merging back.
+- **Commit/push authorization comes only from an explicit request in that turn or an approved plan**; without it, do not commit or push. `master` is never `push --force`d.
+- The pre-commit hook runs the documentation gates and the format check on staged C/H files; on failure fix the content, never `--no-verify`.
+
+See [`../process/branching-strategy.md`](../process/branching-strategy.md).
+
+### 8.4 What review looks at
+
+1. Whether the goal matches the task card, and whether anything outside the whitelist changed;
+2. Whether the failing test really went red first, and whether the criterion is behaviour rather than environment;
+3. Whether generated artifacts come only from their sources and whether `--check` passes;
+4. Whether documentation, Golden files, diagnostics and the CLI contract are in sync;
+5. Whether NASM behaviour was mistaken for the design standard, or a criterion was loosened.
+
+## 9. External Contributions: License First, Then Process
+
+Tatum is **proprietary software**; the root [`LICENSE`](../../LICENSE) is the only authorization basis:
+
+1. **Read-only by default**: without written authorization you may only read and back up; you may not clone and build for production, copy code into other projects, distribute or sublicense.
+2. **Contribution terms**: `LICENSE` §3 states that contributions submitted unsolicited are handled under those terms and grant the copyright holder the right to use, modify, distribute and sublicense them; but there is **no public CLA/DCO/issue template/PR process**.
+3. **Make contact first**: an external developer who wants to submit code or documentation should obtain written authorization through the contact route published by Hexminds Corporation, agreeing the scope, branch, review and attribution; do not push to `master` directly.
+4. **Do not submit what you cannot license**: third-party code, corpora, binaries, generated artifacts, customer data, keys and personal information never belong in a PR or issue.
+5. **Security issues**: do not publicly disclose an unfixed vulnerability; contact the copyright holder privately first.
+
+The shortest path once authorized:
 
 ```text
-版本 / 提交：
-平台：Windows 11 / Ubuntu 24.04 / macOS ...
-命令：
-输入（最小 .asm）：
-期望：
-实际：
-退出码 / stdout / stderr：
-是否稳定复现：
+read CONTRIBUTING.md → confirm the authorized scope → open a card via the L0/L1 process in 02
+→ implement on the agreed branch → run the verification matrix → submit to the agreed reviewer
 ```
 
-不要只写「汇编报错」；没有最小输入与期望输出，维护者无法判断是缺陷、用法问题还是环境问题。
+Without authorization the legitimate path is: read the documentation, ask questions within the authorized scope, report documentation typos (without attaching code). "GitHub lets me fork" does not mean the license permits contributing.
 
-## 11. 本页完成标准
+## 10. Minimum Information in a Defect Report
 
-- [ ] 能用自己的话解释 L0–L3，并给出一个例子；
-- [ ] 能写出一张含五要素的任务卡；
-- [ ] 能说清红阶段失败与环境失败的区别；
-- [ ] 能按验证矩阵选出自己改动要跑的命令；
-- [ ] 能说清内部提交授权与外部许可边界。
+```text
+version / commit:
+platform: Windows 11 / Ubuntu 24.04 / macOS ...
+command:
+input (minimal .asm):
+expected:
+actual:
+exit code / stdout / stderr:
+reliably reproducible:
+```
 
-下一步：[`03-codebase-tour.md`](./03-codebase-tour.md)。
+Do not just write "the assembler errors out"; without a minimal input and an expected output the maintainers cannot tell a defect from a usage problem or an environment problem.
+
+## 11. Completion Criteria for This Page
+
+- [ ] You can explain L0–L3 in your own words and give one example of each;
+- [ ] You can write a task card with all five elements;
+- [ ] You can explain the difference between a red-phase failure and an environment failure;
+- [ ] You can pick the commands your change needs from the verification matrix;
+- [ ] You can state the internal commit authorization and the external license boundary.
+
+Next: [`03-codebase-tour.md`](./03-codebase-tour.md).
