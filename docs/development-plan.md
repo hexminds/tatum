@@ -1,39 +1,43 @@
 ---
-title: Tatum 开发计划（已拆分）
+title: Tatum Development Plan (split up)
 doc_id: PLAN
-version: 0.6
+version: 0.7
 status: Deprecated
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 category: history
 source_of_truth: false
 ---
 
-# Tatum 开发计划（已拆分）
+# Tatum Development Plan (split up)
 
-> **本文件已废弃（2026-11-15）**，内容拆分为两份，请直接读拆分后的文档：
+> **This file is deprecated (2026-11-15)**. Its content was split into two documents; read those
+> instead:
 >
-> - **阶段、任务组、范围边界、执行顺序、展望** →
->   [`plan/roadmap.md`](./plan/roadmap.md)（唯一出处）
-> - **风险登记与复审规则** → [`plan/risks.md`](./plan/risks.md)
+> - **Phases, task groups, scope boundaries, execution order, outlook** →
+>   [`plan/roadmap.md`](./plan/roadmap.md) (sole location)
+> - **Risk register and review rules** → [`plan/risks.md`](./plan/risks.md)
 >
-> 保留本文件只为不打断既有引用（`AGENTS.md` §9.1、`docs/charter.md`、`.ai/task-cards/README.md` 等处仍按此路径引用计划）。**本文件不再维护内容**，也不要在此新增章节；新内容写进 `plan/` 下的两份文件。
+> This file is kept only so existing references keep working (`AGENTS.md` §9.1, `docs/charter.md`,
+> `.ai/task-cards/README.md`, and others still reference the plan at this path). **Content is no
+> longer maintained here** — do not add sections; put new content in the two files under `plan/`.
 >
-> 当前状态快照见 [`development-status.md`](./development-status.md)，完整编年见 [`development-log.md`](./development-log.md)。
+> For the current state snapshot see [`development-status.md`](./development-status.md); for the
+> full chronicle see [`development-log.md`](./development-log.md).
 
-## 拆分对照
+## Split Mapping
 
-| 原章节 | 现位置 |
+| Original section | Current location |
 | --- | --- |
-| §1 阶段回顾与现状 | `plan/roadmap.md` §1 |
-| §2 当前阶段（P8）目标与范围 | `plan/roadmap.md` §2 |
-| §3 任务组 A | `plan/roadmap.md` §3 |
-| §4 任务组 B（B1–B4） | `plan/roadmap.md` §4 |
-| §5 任务组 C（C1–C3） | `plan/roadmap.md` §5 |
-| §6 任务组 D（D1–D6） | `plan/roadmap.md` §6 |
-| §7 任务组 E | `plan/roadmap.md` §7 |
-| §8 任务组 F | `plan/roadmap.md` §8 |
-| §9 每批次通用执行规范 | `plan/roadmap.md` §9 |
-| §10 后续阶段展望 | `plan/roadmap.md` §10 |
-| §11 风险与注意事项 | `plan/risks.md`（并按 RISK-NN 编号登记） |
-| §12 实施记录 | 不再单列：编年见 `development-log.md`，技术细节见 `design-insn-tables.md` §5 |
+| §1 Phase review and current state | `plan/roadmap.md` §1 |
+| §2 Goals and scope of the current phase (P8) | `plan/roadmap.md` §2 |
+| §3 Task group A | `plan/roadmap.md` §3 |
+| §4 Task group B (B1–B4) | `plan/roadmap.md` §4 |
+| §5 Task group C (C1–C3) | `plan/roadmap.md` §5 |
+| §6 Task group D (D1–D6) | `plan/roadmap.md` §6 |
+| §7 Task group E | `plan/roadmap.md` §7 |
+| §8 Task group F | `plan/roadmap.md` §8 |
+| §9 Common execution rules per batch | `plan/roadmap.md` §9 |
+| §10 Outlook for later phases | `plan/roadmap.md` §10 |
+| §11 Risks and caveats | `plan/risks.md` (registered with RISK-NN numbers) |
+| §12 Implementation record | No longer separate: chronicle in `development-log.md`, technical details in `design-insn-tables.md` §5 |

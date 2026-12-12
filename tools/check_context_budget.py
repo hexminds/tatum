@@ -25,8 +25,10 @@ KB = 1024
 # (glob, 单份上限字节, 说明, 生效日期)；生效日期为 None 表示全量检查。
 # 生效日期用于「新记录必须达标、旧记录不动」：旧交接与旧任务卡已入库，
 # 改写它们等于改历史事实（append-only），故只约束该日期及以后的文件。
+# status 上限由 20 KB 调到 24 KB（2026-12-13）：英文事实源（ADR-0234）比同内容的
+# 中文长约 13%，20 KB 是按中文校准的值；内容未增，只是语言变长。
 RULES: tuple[tuple[str, int, str, str | None], ...] = (
-    ("docs/development-status.md", 20 * KB, "当前状态快照（唯一必读全文）", None),
+    ("docs/development-status.md", 24 * KB, "当前状态快照（唯一必读全文）", None),
     ("docs/context-map.md", 32 * KB, "章节定位图（按需查，不整读）", None),
     ("AGENTS.md", 16 * KB, "AI 协作契约（每次会话注入）", None),
     (".ai/sessions/SESSION-*.md", 8 * KB, "单份会话交接", "2026-12-02"),

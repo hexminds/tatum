@@ -1,10 +1,10 @@
 ---
 title: Tatum Documentation Index
 doc_id: INDEX
-version: 0.52
+version: 0.53
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 category: overview
 source_of_truth: true
 ---
@@ -49,7 +49,7 @@ Registered in three groups by responsibility. Grouping changes only presentation
 
 | File | Content | Status | Single source of truth |
 | --- | --- | --- | --- |
-| [`development-status.md`](./development-status.md) | Current-state snapshot: phase, key facts, latest 5 entries, next steps, open items, key numbers (≤ 20 KB, the only required full read) | Accepted | **Yes (current state)** |
+| [`development-status.md`](./development-status.md) | Current-state snapshot: phase, key facts, latest 5 entries, next steps, open items, key numbers (≤ 24 KB, the only required full read) | Accepted | **Yes (current state)** |
 | [`development-log.md`](./development-log.md) | Full development chronicle (append-only, incl. every batch's commits, verification results and open items) | Accepted | **Yes (historical facts)** |
 | [`development-plan.md`](./development-plan.md) | **Deprecated**: split guide and section mapping (content moved to `plan/`) | Deprecated | No (guide) |
 | [`superpowers/plans/*.md`](./superpowers/) | Steps, implementation records and deferred minors of independent plans | — | No (independent plans) |

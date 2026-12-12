@@ -1,7 +1,7 @@
 ---
-title: 新人上手
+title: Onboarding Guide
 doc_id: GUIDE-ONBOARDING
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -9,35 +9,44 @@ category: guide
 source_of_truth: false
 ---
 
-# 新人上手
+# Onboarding Guide
 
-> 这是入门材料的入口页；详细内容已归纳到 [`onboarding/`](./onboarding/README.md)。本页只回答「先读哪、怎么走」，不复制环境、流程与逐日计划。
+> This is the entry page for onboarding material; detailed content is collected
+> under [`onboarding/`](./onboarding/README.md). This page only answers "what to
+> read first and how to proceed"; it does not duplicate the environment setup,
+> workflow, or day-by-day plan.
 
-## 1. 五分钟：项目是什么
+## 1. Five minutes: what Tatum is
 
-Tatum 是一个用 C11 实现的 x86 汇编工具链：一个可执行文件完成宏预处理、汇编、目标文件生成与反汇编，不引入第三方运行时依赖，Windows / Linux / macOS 构建同一份字节。
+Tatum is an x86 assembly toolchain implemented in C11: a single executable
+performs macro preprocessing, assembly, object-file generation and
+disassembly, with no third-party runtime dependencies. Windows, Linux and macOS
+build the same bytes from the same source.
 
-先读三处，不要展开：
+Read these three places first, without expanding further:
 
-1. [`../README.md`](../README.md) 的「能力」「已知限制」。
-2. [`charter.md`](./charter.md) §1–§3：范围、原则、Non-goals。
-3. [`glossary.md`](./glossary.md)：术语的唯一出处。
+1. The "Capabilities" and "Known limitations" sections of
+   [`../README.md`](../README.md).
+2. [`charter.md`](./charter.md) §1–§3: scope, principles and non-goals.
+3. [`glossary.md`](./glossary.md): the single source for terminology.
 
-Tatum 是**专有软件**；外部开发者先读 [`../CONTRIBUTING.md`](../CONTRIBUTING.md) 与 [`onboarding/README.md`](./onboarding/README.md) §0 的许可边界。
+Tatum is **proprietary software**; external contributors should first read
+[`../CONTRIBUTING.md`](../CONTRIBUTING.md) and §0 of
+[`onboarding/README.md`](./onboarding/README.md) for the licensing boundary.
 
-## 2. 入门材料
+## 2. Onboarding material
 
-| 文档 | 回答什么问题 | 什么时候读 |
+| Document | Question it answers | When to read |
 | --- | --- | --- |
-| [`onboarding/README.md`](./onboarding/README.md) | 我能不能做、该走哪条路线 | 第一天 |
-| [`onboarding/01-environment.md`](./onboarding/01-environment.md) | 装什么、怎么构建、怎么跑第一个程序、报错怎么办 | 第一天 |
-| [`onboarding/02-workflow.md`](./onboarding/02-workflow.md) | 改动分几级、任务卡、TDD、验证、提交/评审、外部贡献 | 第一次改东西前 |
-| [`onboarding/03-codebase-tour.md`](./onboarding/03-codebase-tour.md) | 代码在哪、流水线怎么走、改动进哪个模块 | 第一次读代码 |
-| [`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md) | 30 天每天做什么、交付什么 | 想系统走一遍 |
+| [`onboarding/README.md`](./onboarding/README.md) | Whether I may contribute and which route to take | Day one |
+| [`onboarding/01-environment.md`](./onboarding/01-environment.md) | What to install, how to build, how to run the first program and handle errors | Day one |
+| [`onboarding/02-workflow.md`](./onboarding/02-workflow.md) | Change levels, task cards, TDD, verification, commit/review and external contribution | Before the first change |
+| [`onboarding/03-codebase-tour.md`](./onboarding/03-codebase-tour.md) | Where the code lives, how the pipeline flows and which module takes a change | First code read |
+| [`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md) | What to do and deliver each day for 30 days | For a systematic walkthrough |
 
-## 3. 最短闭环（约 60 分钟）
+## 3. Shortest closed loop (about 60 minutes)
 
-已获授权且环境已装好时：
+Once authorization is granted and the environment is installed:
 
 ```sh
 git config core.hooksPath .githooks
@@ -48,49 +57,73 @@ python tests/gen_test_docs.py --check
 python tests/doc_version.py --check
 ```
 
-任何一步失败，先看 [`onboarding/01-environment.md`](./onboarding/01-environment.md) §7，不要跳过或改编译器选项掩盖问题。
+If any step fails, consult §7 of
+[`onboarding/01-environment.md`](./onboarding/01-environment.md) first. Do not
+skip steps or hide the problem by changing compiler options.
 
-## 4. 选择路线
+## 4. Choose a route
 
-| 路线 | 阅读顺序 | 第一个练习 |
+| Route | Reading order | First exercise |
 | --- | --- | --- |
-| 开发者 `D` | 本页 → `onboarding/01` → `03` → `02` → `testing` | L0 文档修正，然后领一张 L1 卡 |
-| 测试 `T` | 本页 → `onboarding/01` → `testing` → `02` → `03` | 跑双配置 CTest，补一个负例断言 |
-| 架构/评审 `ARCH`/`REV` | 本页 → `onboarding/03` → `02` → `01-charter` → `05` → `adr/` | 评审一个 ADR，写影响面与否决项 |
-| 文档/发布 `DOC`/`REL` | 本页 → `onboarding/01` → `02` → `09` → `00-index` | 跑文档门禁，修一个索引缺口 |
-| 外部合作者 `CONTRIB` | 本页 → `CONTRIBUTING` → `onboarding/02` §9 → `01` | 先确认授权，再按卡执行 |
+| Developer `D` | This page → `onboarding/01` → `03` → `02` → `testing` | Make an L0 documentation fix, then pick up an L1 card |
+| Test `T` | This page → `onboarding/01` → `testing` → `02` → `03` | Run CTest in both configurations and add a negative-case assertion |
+| Architecture/review `ARCH`/`REV` | This page → `onboarding/03` → `02` → `01-charter` → `05` → `adr/` | Review an ADR and write its impact and rejection points |
+| Docs/release `DOC`/`REL` | This page → `onboarding/01` → `02` → `09` → `00-index` | Run the document gates and fix an index gap |
+| External collaborator `CONTRIB` | This page → `CONTRIBUTING` → `onboarding/02` §9 → `01` | Confirm authorization first, then execute the card |
 
-职责与决策权见 [`roles.md`](./roles.md)。
+Responsibilities and decision rights are in [`roles.md`](./roles.md).
 
-## 5. 必须记住的四件事
+## 5. Four things to remember
 
-1. **先定级**：L0 文档/补测试，L1 内部实现或纯数据行，L2 语言可见行为/ 公共契约/生成物契约，L3 红线与架构不变量；判断不清按高一级。
-2. **黄区及以上先有卡**：没有 `status: Confirmed` 的任务卡，不写实现代码。
-3. **正确性改动先写失败测试**；纯文档按文档门禁验证。
-4. **收尾不是说完就完**：勾 DoD、升版、更新 status/log、写交接记录。
+1. **Classify first**: L0 documentation/additional tests, L1 internal
+   implementation or pure data rows, L2 language-visible behavior/public
+   contracts/generated-artifact contracts, L3 red lines and architecture
+   invariants. If unsure, choose the higher level.
+2. **A card is required at yellow level and above**: do not write implementation
+   code without a task card in `status: Confirmed`.
+3. **Write the failing test first for correctness changes**; pure documentation
+   is verified by the document gates.
+4. **Finishing is not just saying it is done**: check the DoD, bump the version,
+   update status/log, and write a handoff record.
 
-详细步骤与例子见 [`onboarding/02-workflow.md`](./onboarding/02-workflow.md)。
+Detailed steps and examples are in
+[`onboarding/02-workflow.md`](./onboarding/02-workflow.md).
 
-## 6. 十条禁区
+## 6. Ten forbidden actions
 
-1. 不读代码/文档就断言功能存在或已完成。
-2. 不构建、不测试就声称完成；不伪造测试记录。
-3. 不为通过测试改 Golden、放宽判据、删用例或跳过测试。
-4. 不手改生成物；只改源头并重新生成，跑对应 `--check`。
-5. 不把 NASM 的行为当成设计标准；差异先按 SDM/iced-x86 判责。
-6. 不在没有任务卡（黄区及以上）或没有设计方案时写实现代码。
-7. 不覆盖用户未提交的修改，不做与任务无关的重构。
-8. 不在发现文档冲突时自行「顺手统一」；按 `AGENTS.md` §10 停手记录。
-9. 不把遗留问题留在对话里；写进 `development-status.md`、`development-log.md` 或 `.ai/bug-log.md`。
-10. 不未经授权提交、推送或执行破坏性 Git 操作。
+1. Do not assert that a feature exists or is complete without reading the
+   code/documents.
+2. Do not claim completion without building and testing; do not fabricate test
+   records.
+3. Do not modify goldens, relax criteria, delete cases or skip tests to pass.
+4. Do not hand-edit generated artifacts; change the source, regenerate, and run
+   the corresponding `--check`.
+5. Do not treat NASM behavior as the design standard; adjudicate differences by
+   SDM/iced-x86 first.
+6. Do not write implementation code without a task card (yellow level and
+   above) or without a design proposal.
+7. Do not overwrite uncommitted user changes or do unrelated refactoring.
+8. Do not "tidily unify" conflicting documents on your own; stop and record it
+   per `AGENTS.md` §10.
+9. Do not leave open issues in the conversation; write them into
+   `development-status.md`, `development-log.md` or `.ai/bug-log.md`.
+10. Do not commit, push or perform destructive Git operations without
+    authorization.
 
-## 7. 入门完成的标志
+## 7. Signs that onboarding is complete
 
-- [ ] 能完成 Debug/Release 构建与全量 CTest；
-- [ ] 能独立完成一次 L0（升版 + 三条文档门禁）；
-- [ ] 能说清 L0–L3 并给自己的改动定级；
-- [ ] 能画出主流水线并解释一条指令的字节从哪来；
-- [ ] 能独立开一张 L1 卡并按验证矩阵收尾；
-- [ ] 外部合作者能说清许可边界与被授权范围。
+- [ ] Can complete Debug/Release builds and the full CTest suite.
+- [ ] Can complete an L0 independently (bump the version plus three document
+      gates).
+- [ ] Can explain L0–L3 and classify their own change.
+- [ ] Can draw the main pipeline and explain where an instruction's bytes come
+      from.
+- [ ] Can open an L1 card independently and finish it against the verification
+      matrix.
+- [ ] External collaborators can state the licensing boundary and authorized
+      scope.
 
-选择一条路线后，直接进入 [`onboarding/01-environment.md`](./onboarding/01-environment.md)；想系统学习就按 [`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md) 执行。
+After choosing a route, go directly to
+[`onboarding/01-environment.md`](./onboarding/01-environment.md); for a
+systematic study, follow
+[`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md).

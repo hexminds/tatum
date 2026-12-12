@@ -1,397 +1,432 @@
 ---
-title: 上下文定位图
+title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-13
 category: overview
 source_of_truth: false
 ---
 
-# 上下文定位图
+# Context Map
 
-本文件回答一个问题：**这个任务该读哪几段**。它是导航，不是事实源；内容与行号以各文档为准。
+This file answers one question: **which sections should I read for this task**. It is navigation,
+not a source of truth; content and line numbers follow each document.
 
-- **唯一必读全文**：[`development-status.md`](./development-status.md)（≤ 20 KB）与 `.ai/sessions/` 最新一份交接。
-- **按章节读**：先用本表定位起始行，再用 `Read` 的 `offset`/`limit` 读 1–3 段，单次不超过 150 行。
-- **禁止整读**：`development-log.md`、`test-cases.md`、`tests/test-cases.cmake`、`tools/insns.dat`、`src/lang_*tables.h`、Golden 与任何生成物。
-- **收录粒度**：默认到二级标题；`design-insn-tables.md` 到三级（它最大且最常被按批次查阅）。更细的锚点用 `grep -n '^### ' <doc>` 定位。
-- **`development-log.md` 不在此表**：它近 200 节、按批次追加，回溯时用 `grep -nE '^## ' docs/development-log.md` 按日期或卡片号定位。
-- **行号会漂移**：本表按 2026-12-02 实测生成；文档改动后行号可能偏移，标题不变时用 `grep -n '^## ' <doc>` 重新定位。
+- **The only must-read-whole documents**: [`development-status.md`](./development-status.md) (≤ 24 KB)
+  and the latest handoff under `.ai/sessions/`.
+- **Read by section**: locate the start line in this table first, then read 1–3 sections with `Read`'s
+  `offset`/`limit`, never more than 150 lines at a time.
+- **Never read whole**: `development-log.md`, `test-cases.md`, `tests/test-cases.cmake`,
+  `tools/insns.dat`, `src/lang_*tables.h`, Golden files, and any generated artifact.
+- **Granularity**: level-two headings by default; `design-insn-tables.md` goes to level three (it is
+  the largest document and is most often consulted batch by batch). For finer anchors use
+  `grep -n '^### ' <doc>`.
+- **`development-log.md` is not listed here**: it has nearly 200 sections and is appended batch by
+  batch; locate by date or card number with `grep -nE '^## ' docs/development-log.md`.
+- **Line numbers drift**: this table was generated from measurements taken on 2026-12-13. Line
+  numbers may shift after documents change; when a heading is unchanged, relocate it with
+  `grep -n '^## ' <doc>`.
 
-## 1. 按任务类型的读法
+## 1. Reading Recipes by Task Type
 
-| 任务类型 | 必读 | 按需（读章节，不读全文） |
+| Task type | Must read | As needed (read sections, not whole files) |
 | --- | --- | --- |
-| 任何任务（起点） | `AGENTS.md`、`development-status.md` 全文、最新交接 | 本文件 §2 |
-| 新增指令（数据行） | `guide-add-instruction.md`、`design-insn-tables.md` §2 | `syntax-v0.1.md` §9 |
-| 新编码种类 | 上者 + `high-level-design.md` 相关模块 | 对应 ADR、`src/lang_asm.c` 匹配/发射路径 |
-| 词法 / 语法 / 宏 | `syntax-v0.1.md` 或 `macro-system.md` 对应章 | `high-level-design.md` §2–§3 |
-| 反汇编 | `design-disassembler.md` 对应章 | `design-insn-tables.md` 的数据行约定 |
-| 目标文件 | `design-object-files.md` | 对应 ADR |
-| 配置 / CLI | `keywords.md` §7、`testing.md` 的 Golden 说明 | `src/opts.c` |
-| 构建 / 跨平台 | `operations.md` §2–§3 | `CMakeLists.txt` |
-| 文档批次 | `index.md` §1.4、`testing.md` §1.1 | 相关受控文档 |
+| Any task (starting point) | `AGENTS.md`, all of `development-status.md`, latest handoff | §2 of this file |
+| Adding an instruction (data row) | `guide-add-instruction.md`, `design-insn-tables.md` §2 | `syntax-v0.1.md` §9 |
+| New encoding kind | The above + the relevant module in `high-level-design.md` | The corresponding ADR, match/emit paths in `src/lang_asm.c` |
+| Lexing / syntax / macros | The matching chapter in `syntax-v0.1.md` or `macro-system.md` | `high-level-design.md` §2–§3 |
+| Disassembly | The matching chapter in `design-disassembler.md` | Data-row conventions in `design-insn-tables.md` |
+| Object files | `design-object-files.md` | The corresponding ADR |
+| Config / CLI | `keywords.md` §7, the Golden notes in `testing.md` | `src/opts.c` |
+| Build / cross-platform | `operations.md` §2–§3 | `CMakeLists.txt` |
+| Documentation batch | `index.md` §1.4, `testing.md` §1.1 | The relevant controlled documents |
 
-## 1.1 按角色的阅读路径
+## 1.1 Reading Paths by Role
 
-编号移除后（ADR-0233），阅读顺序不再由文件名编号暗示，改由本节给出：
+Since the numbering was removed (ADR-0233), reading order is no longer implied by file-name prefixes;
+this section states it:
 
-| 角色 | 路径 |
+| Role | Path |
 | --- | --- |
-| 贡献者（实现变更） | `AGENTS.md` → `development-status.md` → `requirements.md` §对应 FR → `high-level-design.md` → 低层设计对应主题 → 相关 ADR → `testing.md` |
-| 使用者（查语法/CLI） | `guide-user-manual.md` → `syntax-v0.1.md` / `macro-system.md` → `keywords.md` → `operations.md` |
-| 审查者（决策与覆盖） | `index.md` §1.1 → `adr/` 索引 → `traceability.md` → `security-privacy.md` → `comparison/` 归档报告 |
+| Contributor (implementation changes) | `AGENTS.md` → `development-status.md` → the matching FR in `requirements.md` → `high-level-design.md` → the matching low-level design topic → the relevant ADR → `testing.md` |
+| User (looking up syntax/CLI) | `guide-user-manual.md` → `syntax-v0.1.md` / `macro-system.md` → `keywords.md` → `operations.md` |
+| Reviewer (decisions and coverage) | `index.md` §1.1 → the `adr/` index → `traceability.md` → `security-privacy.md` → archived reports in `comparison/` |
 
-按改动类型查表见 §1；按章节定位见 §2。
-## 2. 文档章节索引
+To look up by change type see §1; to locate by section see §2.
 
-### `docs/index.md` — 24 KB / 239 行
+## 2. Document Section Index
 
-| 章节 | 起始行 | 约 KB |
+### `docs/index.md` — 30 KB / 266 lines
+
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 文档地图` | 17 | 17.1 |
-| `## 2. 阅读顺序` | 175 | 2.7 |
-| `## 3. 文档状态` | 191 | 1.0 |
-| `## 4. Frontmatter 约定` | 205 | 0.9 |
-| `## 5. 维护规则` | 229 | 1.2 |
+| `## 1. Document map` | 20 | 20.8 |
+| `## 2. Reading order` | 200 | 2.7 |
+| `## 3. Document status` | 216 | 1.5 |
+| `## 4. Frontmatter conventions` | 231 | 1.3 |
+| `## 5. Maintenance rules` | 256 | 1.4 |
 
-### `docs/development-status.md` — 10 KB / 115 行
+### `docs/development-status.md` — 23 KB / 219 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 当前阶段：P21（APX）批次三已收口，批次四/五待开工` | 18 | 1.2 |
-| `## 现状要点（计划依据）` | 32 | 1.7 |
-| `## 下一步（建议顺序）` | 41 | 0.7 |
-| `## 未完成事项与遗留问题（仅未收口项）` | 48 | 1.9 |
-| `## 关键数字（2026-12-02，数值均由命令实测）` | 65 | 1.8 |
-| `## 构建与测试命令` | 84 | 1.2 |
-| `## 文档地图与维护规则` | 110 | 0.5 |
+| `## Current Phase: P22 (maintainability) — `lang_asm`/`preproc` module split has landed` | 30 | 6.0 |
+| `## Status Highlights (basis for planning)` | 70 | 2.2 |
+| `## Next Steps (recommended order)` | 99 | 2.8 |
+| `## Open Items and Known Issues (unclosed items only)` | 132 | 5.3 |
+| `## Key Numbers (2026-12-11, all values measured by command)` | 149 | 2.3 |
+| `## Build and Test Commands` | 168 | 1.9 |
+| `## Document Map and Maintenance Rules` | 210 | 0.6 |
 
-### `docs/high-level-design.md` — 45 KB / 257 行
+### `docs/high-level-design.md` — 61 KB / 263 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 模块划分` | 13 | 20.5 |
-| `## 2. 记号模型（lexer）` | 61 | 2.9 |
-| `## 3. 展开引擎（preproc）` | 88 | 14.3 |
-| `## 4. 表达式求值（expr）` | 194 | 0.7 |
-| `## 5. 存储（macro）` | 205 | 0.9 |
-| `## 6. 测试` | 215 | 1.7 |
-| `## 7. 跨平台约定` | 220 | 1.9 |
-| `## 8. 公共 API 与诊断` | 239 | 1.6 |
+| `## 1. Module layout` | 14 | 32.2 |
+| `## 2. Token model (lexer)` | 67 | 3.3 |
+| `## 3. Expansion engine (preproc)` | 94 | 17.2 |
+| `## 4. Expression evaluation (expr)` | 200 | 0.8 |
+| `## 5. Storage (macro)` | 211 | 1.1 |
+| `## 6. Testing` | 221 | 2.0 |
+| `## 7. Cross-platform conventions` | 226 | 2.1 |
+| `## 8. Public API and diagnostics` | 245 | 1.8 |
 
-### `docs/design-insn-tables.md` — 255 KB / 1782 行
+### `docs/design-insn-tables.md` — 319 KB / 2407 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 背景` | 20 | 0.4 |
-| `## 2. 当前架构与"三层边界"` | 24 | 3.1 |
-| `## 3. 与 NASM 的对比` | 40 | 4.9 |
-| `### 优劣对比` | 52 | 3.2 |
-| `## 4. 改进计划与状态` | 75 | 7.7 |
-| `### 4.1 C3 VSIB（gather/scatter）设计说明` | 100 | 4.6 |
-| `## 5. 实施记录` | 162 | 192.6 |
-| `### 2026-11-30：EVEX map 5/6 地基与 AVX10 FP16/BF16（TC-189 / ADR-0133）` | 164 | 2.8 |
-| `### 2026-11-30：AVX512-FP16 向量转换与 FMA（TC-190/TC-191 / ADR-0134）` | 182 | 3.1 |
-| `### 2026-11-30：AVX512-FP16 标量转换（TC-192 / ADR-0135）` | 204 | 1.8 |
-| `### 2026-11-30：AVX10.1/10.2 FP16/FP8 转换（TC-193 / ADR-0136）` | 216 | 2.0 |
-| `### 2026-11-30：AVX512-BF16 转换与 AVX-NE-CONVERT（TC-194 / ADR-0137）` | 229 | 1.9 |
-| `### 2026-11-30：AVX10.2 浮点非转换（TC-195 / ADR-0138）` | 242 | 2.3 |
-| `### 2026-11-30：AVX10.2 整数 VNNI 与媒体（TC-196 / ADR-0139）` | 253 | 2.1 |
-| `### 2026-11-30：VEX 修约与 EVEX 无符号转换（TC-188 / ADR-0132）` | 267 | 1.8 |
-| `### 2026-11-30：AVX-512 标量浮点补口（TC-187 / ADR-0131）` | 281 | 1.4 |
-| `### 2026-11-30：AVX-512 浮点补口（TC-186 / ADR-0130）` | 295 | 1.8 |
-| `### 2026-11-30：AVX-512 整数补口（TC-185 / ADR-0129）` | 309 | 1.9 |
-| `### 2026-11-30：操作数即地址的三条指令（TC-174 / ADR-0126）` | 323 | 2.9 |
-| `### 2026-11-30：CpuFeat 能力掩码扩容到 128 位（TC-173 / ADR-0125）` | 349 | 1.4 |
-| `### 2026-11-20：宽度冲突的文案族（TC-071）` | 359 | 2.1 |
-| `### 2026-11-20：宽度唯一的内存操作数放开显式标注（TC-069 / ADR-0054 D7）` | 374 | 2.7 |
-| `### 2026-11-20：段寄存器传送的 32/64 位形式（TC-067 / ADR-0018 D3/D4）` | 402 | 3.1 |
-| `### 2026-11-20：`8C` 的内存形式收回 `m16`（TC-068 / ADR-0018 补记）` | 427 | 2.2 |
-| `### 2026-11-19：3DNow! 的「后缀 imm8」编码种类（TC-049 / ADR-0043）` | 446 | 2.5 |
-| `### 2026-11-18：远指针的符号求值（TC-028 / ADR-0027）` | 470 | 1.3 |
-| `### 2026-11-18：80286 系统指令族的三条尾巴（TC-027 / ADR-0026）` | 483 | 2.5 |
-| `### 2026-11-19：编码长度择优（TC-033 / ADR-0032）` | 510 | 2.4 |
-| `### 2026-11-19：与 NASM 对拍的补口（TC-032 / ADR-0031）` | 524 | 3.2 |
-| `### 2026-11-19：既有小问题清理（TC-031 / ADR-0030）` | 544 | 1.9 |
-| `### 2026-11-18：短形式与立即数宽度择优（TC-026 / ADR-0025）` | 558 | 2.4 |
-| `### 2026-11-18：`bits 32` 模式地基（TC-024 / ADR-0024，S5a）` | 579 | 3.4 |
-| `### 2026-11-18：`bits 32` 的宽度随模式三处（TC-025 / ADR-0024 §8，S5b）` | 618 | 2.4 |
-| `### 2026-11-18：控制/调试/测试寄存器（TC-022 / ADR-0022）` | 643 | 3.1 |
-| `### 2026-11-18：386 新增指令（TC-021 / ADR-0021）` | 669 | 2.9 |
-| `### 2026-11-18：32 位操作数尺寸（TC-020 / ADR-0020）` | 704 | 5.9 |
-| `### 2026-11-18：`enter` 的双立即数形式（TC-019 / ADR-0019）` | 771 | 1.9 |
-| `### 2026-11-18：`8C`/`8E` 的操作数宽度语义（TC-018 / ADR-0018）` | 797 | 2.0 |
-| `### 2026-11-18：`moffs` 接受符号偏移（TC-016 / ADR-0016）` | 827 | 1.4 |
-| `### 2026-11-18：`fs`/`gs` 与寄存器级 CPU 层级（TC-017 / ADR-0017）` | 840 | 2.0 |
-| `### 2026-11-18：`FIXED.n64` 非 64 位限定（TC-014 / BUG-014）` | 859 | 2.1 |
-| `### 2026-11-18：G6 前置 `0F` 门控与长条件分支展开（TC-010 / ADR-0012 D2/D3）` | 880 | 3.1 |
-| `### 2026-11-18：G3 8086 短编码形式与别名（TC-009 / ADR-0012）` | 898 | 3.8 |
-| `### 2026-11-18：`bits 16` 下 `push`/`pop` 的裸内存（TC-007 / BUG-013）` | 920 | 1.8 |
-| `### 2026-11-18：G2 收尾 16 位近间接 `jmp`/`call`（TC-006）` | 939 | 2.0 |
-| `### 2026-11-18：G2 段超越前缀与远指针（TC-002 / ADR-0009）` | 960 | 3.7 |
-| `### 2026-11-18：G5 补齐 8086 缺失助记符与别名（TC-005）` | 986 | 1.7 |
-| `### 2026-11-18：G5 `i80186` 能力档与 186 专有形式门控（TC-003）` | 1001 | 2.1 |
-| `### 2026-11-18：G5 隐式 1 形式（`n1` 后缀 + `D0`/`D1`，TC-004）` | 1020 | 2.1 |
-| `### 2026-11-18：G1 16 位模式（`bits 16`）与 8086 基础指令` | 1039 | 2.8 |
-| `### 2026-11-18：E 手写编码器迁移评估（结论：三类都暂不迁移）` | 1064 | 6.5 |
-| `### 2026-11-17：D6 MMX（新寄存器类 `mm`，评估后实施）` | 1115 | 3.7 |
-| `### 2026-11-17：D5 SSE4a（新增 `+ib2` 双立即数）` | 1133 | 3.0 |
-| `### 2026-11-17：D4 BMI2（新增 NDS3 角色）` | 1151 | 2.7 |
-| `### 2026-11-17：D3 AES-NI 与 VAES（组合能力键、DAG 闭包）` | 1165 | 3.6 |
-| `### 2026-11-17：D2 F16C 的半精度↔单精度转换（VEX + EVEX）` | 1184 | 3.8 |
-| `### 2026-11-16：D1 FMA3 的 VEX 与 EVEX 形式（P8 后续，D 系列首片）` | 1200 | 4.2 |
-| `### 2026-11-16：B5 标量转换的 EVEX 形式（P8 后续，第六片）` | 1220 | 2.8 |
-| `### 2026-11-15：B5 标量比较 `vcomis*`/`vucomis*` 的 EVEX 形式（P8 后续）` | 1236 | 2.2 |
-| `### 2026-11-16：B5 k 目的的比较形态（P8 后续，第七片）` | 1249 | 3.0 |
-| `### 2026-11-15：B5 `vpmovsx/zx` 半宽源扩展传送（P8 后续）` | 1266 | 2.5 |
-| `### 2026-11-15：B5 洗牌/解包片的 EVEX 形式与 dword 变量移位（P8 后续）` | 1281 | 2.8 |
-| `### 2026-11-15：B5 打包整数片的 EVEX 形式（P8 后续）` | 1298 | 2.2 |
-| `### 2026-11-15：B5 数据移动与广播的 EVEX 形式（P8 后续）` | 1312 | 2.5 |
-| `### 2026-11-15：B4 嵌入式舍入/SAE、ER 族、PF 族、标量 range（P8）` | 1327 | 3.3 |
-| `### 2026-11-15：C3 gather/scatter（VSIB，P8）` | 1342 | 2.7 |
-| `### 2026-11-15：B2.5 下半 DQ 族与 vfpclass 广播（P8）` | 1357 | 1.8 |
-| `### 2026-11-15：B2.5 半宽收窄转换 + 广播数量参与匹配（P8）` | 1370 | 2.5 |
-| `### 2026-11-15：B3 AVX-512VL 门控（P8）` | 1381 | 2.0 |
-| `### 2026-11-11：B2.1–B2.4 AVX-512BW/DQ 数据批次（P8）` | 1393 | 2.3 |
-| `### 2026-11-11：B1.7 掩码↔向量传送（P8）` | 1404 | 1.7 |
-| `### 2026-11-11：C1 掩码寄存器指令（P8）` | 1414 | 1.8 |
-| `### 2026-11-11：C2 元组/内存目的类型词 + B1.1/B1.4（P8）` | 1423 | 2.4 |
-| `### 2026-11-10：B1.5/B1.6 AVX-512 算术扩展与 CD 计数/冲突检测（P8）` | 1433 | 1.3 |
-| `### 2026-11-10：B1.3 AVX-512 三目逻辑与洗牌（P8）` | 1439 | 1.5 |
-| `### 2026-11-10：B1.2 AVX-512 移位与旋转（P8）` | 1446 | 1.0 |
-| `### 2026-11-10：D9 `insns.dat` 头部"新增指令涉及改动范围"指引` | 1452 | 0.7 |
-| `### 2026-11-10：C8 第四批（标量 EVEX 与嵌入式舍入/SAE）` | 1458 | 1.1 |
-| `### 2026-11-10：C8 第三批（广播 {1toN}、W1 修正）` | 1465 | 1.2 |
-| `### 2026-11-10：C8 第二批（掩码目标、转换、TFV 元组）` | 1472 | 1.6 |
-| `### 2026-11-10：C8 首批 EVEX/AVX-512` | 1481 | 2.3 |
-| `### 2026-11-10：C7 短立即数形式 + 值域回退 + `strict`` | 1496 | 1.5 |
-| `### 2026-11-10：B5 类型词语义表驱动化 + B6 组宏展开` | 1506 | 1.9 |
-| `### 2026-11-10：审查发现修复 + 回归测试补强` | 1513 | 1.7 |
-| `### 2026-11-10：A1–A4` | 1526 | 1.9 |
-| `### 2026-11-30：AVX-512 FP16 遗留非转换（TC-197 / ADR-0140）` | 1536 | 1.2 |
-| `### 2026-11-30：HINT_NOP 保留 NOP 族（TC-198 / ADR-0141）` | 1545 | 1.1 |
-| `### 2026-11-30：XSAVE64 与 MOVRS/PREFETCH 访存小族（TC-199 / ADR-0142）` | 1551 | 1.5 |
-| `### 2026-12-01：NASM `{vex}` 语句前缀（TC-200 / ADR-0143）` | 1560 | 1.2 |
-| `## 2026-12-01：AVX-VNNI VEX 族（TC-201 / ADR-0144）` | 1567 | 1.2 |
-| `## 2026-12-01：零扩展部分向量拷贝（TC-202 / ADR-0145）` | 1574 | 1.3 |
-| `## 2026-12-01：AVX-512 FP16 遗留非转换（第二批）（TC-203 / ADR-0146）` | 1581 | 1.9 |
-| `## 2026-12-01：HINT_NOP 前半段（TC-206 / ADR-0149）` | 1590 | 1.1 |
-| `## 2026-12-01：掩码 VMOVW 加载（TC-207 / ADR-0150）` | 1596 | 0.9 |
-| `## 2026-12-01：x87 零操作数隐式形式（TC-208 / ADR-0151）` | 1603 | 1.2 |
-| `## 2026-12-01：XOP 编码种类地基与 TBM/LWP（TC-210 / ADR-0153）` | 1611 | 2.3 |
-| `## 2026-12-01：XOP 比较族（TC-213 / ADR-0155）` | 1620 | 1.7 |
-| `## 2026-12-01：XOP /is4 四操作数族（TC-214 / ADR-0156）` | 1629 | 2.3 |
-| `## 2026-12-01：XOP 向量族（TC-212 / ADR-0154）` | 1638 | 2.0 |
-| `## 2026-12-01：HINT_NOP 收尾（TC-209 / ADR-0152）` | 1648 | 1.1 |
-| `## 2026-12-01：TBM `bextr` 立即数形式（TC-215 / ADR-0157）` | 1655 | 2.1 |
-| `## 2026-12-01：Intel Key Locker（TC-216 / ADR-0158）` | 1664 | 2.4 |
-| `## 2026-12-01：Intel AMX（TC-217 / ADR-0159）` | 1674 | 2.3 |
-| `## 2026-12-01：Intel AMX-COMPLEX 与 AMX-TF32（TC-218 / ADR-0160）` | 1684 | 1.4 |
-| `## 2026-12-01：Intel AMX-AVX512（TC-219 / ADR-0161）` | 1691 | 1.6 |
-| `## 2026-12-01：SHA512 / SM3 / SM4（TC-225 / ADR-0165）` | 1700 | 1.7 |
-| `## 2026-12-01：Intel RAO-INT（TC-226 / ADR-0166）` | 1709 | 1.4 |
-| `## 2026-12-01：NASM 别名与 movsxd r32（TC-227 / ADR-0167）` | 1717 | 1.5 |
-| `## 2026-12-01：未来 ISA 三条 MSR 与位反转（TC-229 / ADR-0169）` | 1724 | 1.5 |
-| `## 2026-12-02：APX EVEX map4 四条（TC-230 / ADR-0170）` | 1732 | 1.4 |
-| `## 2026-12-02：APX REX2 两条（TC-231 / ADR-0171）` | 1739 | 1.6 |
-| `## 2026-12-02：APX EGPR R16–R31（TC-232 / ADR-0172）` | 1746 | 2.3 |
-| `## 2026-12-02：movsx / movzx 的 r16 目的形式（TC-233 / ADR-0173）` | 1755 | 2.3 |
-| `## 2026-12-02：APX 整数 `add` 的 EVEX 形式与 `{evex}`/`{nf}`（TC-235 / ADR-0174）` | 1764 | 2.9 |
-| `## 2026-12-02：APX 三操作数 ND 与 `NOOPT`（TC-236 / ADR-0175）` | 1774 | 2.2 |
+| `## 1. Background` | 21 | 0.6 |
+| `## 2. Current Architecture and the "Three-Layer Boundary"` | 25 | 3.6 |
+| `## 3. Comparison with NASM` | 41 | 6.1 |
+| `### Strengths and Weaknesses` | 53 | 4.1 |
+| `## 4. Improvement Plan and Status` | 76 | 8.3 |
+| `### 4.1 C3 VSIB (gather/scatter) Design Notes` | 101 | 5.0 |
+| `## 5. Implementation Record` | 163 | 210.9 |
+| `### 2026-11-30: EVEX map 5/6 Foundation and AVX10 FP16/BF16 (TC-189 / ADR-0133)` | 165 | 3.1 |
+| `### 2026-11-30: AVX512-FP16 Vector Conversions and FMA (TC-190/TC-191 / ADR-0134)` | 183 | 3.5 |
+| `### 2026-11-30: AVX512-FP16 Scalar Conversions (TC-192 / ADR-0135)` | 205 | 2.1 |
+| `### 2026-11-30: AVX10.1/10.2 FP16/FP8 Conversions (TC-193 / ADR-0136)` | 217 | 2.1 |
+| `### 2026-11-30: AVX512-BF16 Conversions and AVX-NE-CONVERT (TC-194 / ADR-0137)` | 230 | 2.1 |
+| `### 2026-11-30: AVX10.2 Floating-Point Non-Conversions (TC-195 / ADR-0138)` | 243 | 2.4 |
+| `### 2026-11-30: AVX10.2 Integer VNNI and Media (TC-196 / ADR-0139)` | 254 | 2.2 |
+| `### 2026-11-30: VEX Rounding and EVEX Unsigned Conversions (TC-188 / ADR-0132)` | 268 | 1.9 |
+| `### 2026-11-30: AVX-512 Scalar Floating-Point Gap Filling (TC-187 / ADR-0131)` | 282 | 1.5 |
+| `### 2026-11-30: AVX-512 Floating-Point Gap Filling (TC-186 / ADR-0130)` | 296 | 1.9 |
+| `### 2026-11-30: AVX-512 Integer Gap Filling (TC-185 / ADR-0129)` | 310 | 2.1 |
+| `### 2026-11-30: Three Instructions Where Operands Are Addresses (TC-174 / ADR-0126)` | 324 | 3.3 |
+| `### 2026-11-30: Expanding the CpuFeat Capability Mask to 128 Bits (TC-173 / ADR-0125)` | 350 | 1.7 |
+| `### 2026-11-20: The Message Family for Width Conflicts (TC-071)` | 360 | 2.4 |
+| `### 2026-11-20: Explicit Annotations Allowed for Memory Operands with Unique Width (TC-069 / ADR-0054 D7)` | 375 | 2.9 |
+| `### 2026-11-20: 32/64-bit Forms of Segment-Register Transfers (TC-067 / ADR-0018 D3/D4)` | 403 | 3.6 |
+| `### 2026-11-20: `8C`'s Memory Form Pulled Back to `m16` (TC-068 / ADR-0018 follow-up)` | 428 | 2.6 |
+| `### 2026-11-19: 3DNow!'s "Suffix imm8" Encoding Kind (TC-049 / ADR-0043)` | 447 | 2.7 |
+| `### 2026-11-18: Symbolic Evaluation of Far Pointers (TC-028 / ADR-0027)` | 471 | 1.5 |
+| `### 2026-11-18: Three Tails of the 80286 System-Instruction Family (TC-027 / ADR-0026)` | 484 | 2.9 |
+| `### 2026-11-19: Encoding-Length Optimization (TC-033 / ADR-0032)` | 511 | 2.7 |
+| `### 2026-11-19: Gap Filling for NASM Cross-Checking (TC-032 / ADR-0031)` | 525 | 3.5 |
+| `### 2026-11-19: Cleaning Up Existing Small Issues (TC-031 / ADR-0030)` | 545 | 2.2 |
+| `### 2026-11-18: Short Forms and Immediate-Width Optimization (TC-026 / ADR-0025)` | 559 | 2.6 |
+| `### 2026-11-18: `bits 32` Mode Foundation (TC-024 / ADR-0024, S5a)` | 580 | 3.7 |
+| `### 2026-11-18: Three Width-Follows-Mode Places in `bits 32` (TC-025 / ADR-0024 §8, S5b)` | 618 | 2.6 |
+| `### 2026-11-18: Control/Debug/Test Registers (TC-022 / ADR-0022)` | 643 | 3.5 |
+| `### 2026-11-18: 386-New Instructions (TC-021 / ADR-0021)` | 669 | 3.1 |
+| `### 2026-11-18: 32-bit Operand Size (TC-020 / ADR-0020)` | 704 | 6.5 |
+| `### 2026-11-18: `enter`'s Dual-Immediate Form (TC-019 / ADR-0019)` | 771 | 2.0 |
+| `### 2026-11-18: Operand-Width Semantics of `8C`/`8E` (TC-018 / ADR-0018)` | 797 | 2.2 |
+| `### 2026-11-18: `moffs` Accepts Symbolic Offsets (TC-016 / ADR-0016)` | 827 | 1.5 |
+| `### 2026-11-18: `fs`/`gs` and Register-Level CPU Tiers (TC-017 / ADR-0017)` | 840 | 2.1 |
+| `### 2026-11-18: `FIXED.n64` Non-64-bit Restriction (TC-014 / BUG-014)` | 858 | 2.3 |
+| `### 2026-11-18: Upfront `0F` Gating and Long Conditional-Branch Expansion (TC-010 / ADR-0012 D2/D3)` | 878 | 3.4 |
+| `### 2026-11-18: G3 8086 Short Encodings and Aliases (TC-009 / ADR-0012)` | 896 | 4.0 |
+| `### 2026-11-18: Bare Memory for `push`/`pop` under `bits 16` (TC-007 / BUG-013)` | 918 | 1.9 |
+| `### 2026-11-18: G2 Wrap-Up for 16-bit Near-Indirect `jmp`/`call` (TC-006)` | 937 | 2.2 |
+| `### 2026-11-18: G2 Segment Overrides and Far Pointers (TC-002 / ADR-0009)` | 958 | 4.0 |
+| `### 2026-11-18: G5 Filling in Missing 8086 Mnemonics and Aliases (TC-005)` | 984 | 2.0 |
+| `### 2026-11-18: G5 `i80186` Capability Tier and 186-Only Form Gating (TC-003)` | 999 | 2.3 |
+| `### 2026-11-18: G5 Implicit-1 Forms (`n1` Suffix + `D0`/`D1`, TC-004)` | 1018 | 2.2 |
+| `### 2026-11-18: G1 16-bit Mode (`bits 16`) and 8086 Base Instructions` | 1037 | 3.0 |
+| `### 2026-11-18: E Hand-Written Encoder Migration Assessment (Conclusion: Defer All Three Classes)` | 1062 | 7.2 |
+| `### 2026-11-17: D6 MMX (New Register Class `mm`, Implemented After Assessment)` | 1113 | 4.0 |
+| `### 2026-11-17: D5 SSE4a (New `+ib2` Dual Immediate)` | 1131 | 3.2 |
+| `### 2026-11-17: D4 BMI2 (New `NDS3` Role)` | 1149 | 3.0 |
+| `### 2026-11-17: D3 AES-NI and VAES (Combined Capability Keys, DAG Closure)` | 1163 | 3.9 |
+| `### 2026-11-17: D2 F16C Half-to-Single Precision Conversion (VEX + EVEX)` | 1182 | 4.3 |
+| `### 2026-11-16: D1 FMA3 VEX and EVEX Forms (P8 follow-up, first D slice)` | 1198 | 4.6 |
+| `### 2026-11-16: B5 EVEX Forms of Scalar Conversions (P8 follow-up, sixth slice)` | 1218 | 3.1 |
+| `### 2026-11-15: B5 EVEX Forms of Scalar Compares `vcomis*`/`vucomis*` (P8 follow-up)` | 1234 | 2.4 |
+| `### 2026-11-16: B5 k-Destination Compare Forms (P8 follow-up, seventh slice)` | 1247 | 3.3 |
+| `### 2026-11-15: B5 `vpmovsx/zx` Half-Width Source Extending Moves (P8 follow-up)` | 1262 | 2.9 |
+| `### 2026-11-15: B5 Shuffle/Unpack EVEX Forms and dword Variable Shifts (P8 follow-up)` | 1276 | 2.9 |
+| `### 2026-11-15: B5 Packed-Integer EVEX Forms (P8 follow-up)` | 1292 | 2.4 |
+| `### 2026-11-15: B5 EVEX Forms of Data Movement and Broadcast (P8 follow-up)` | 1306 | 2.5 |
+| `### 2026-11-15: B4 Embedded Rounding/SAE, ER Family, PF Family, Scalar Range (P8)` | 1321 | 3.6 |
+| `### 2026-11-15: C3 Gather/Scatter (VSIB, P8)` | 1336 | 2.8 |
+| `### 2026-11-15: B2.5 Lower-Half DQ Family and vfpclass Broadcast (P8)` | 1351 | 1.9 |
+| `### 2026-11-15: B2.5 Half-Width Narrowing Conversions + Broadcast Count in Matching (P8)` | 1364 | 2.8 |
+| `### 2026-11-15: B3 AVX-512VL Gating (P8)` | 1375 | 2.0 |
+| `### 2026-11-11: B2.1–B2.4 AVX-512BW/DQ Data Batches (P8)` | 1387 | 2.7 |
+| `### 2026-11-11: B1.7 Mask↔Vector Moves (P8)` | 1398 | 1.8 |
+| `### 2026-11-11: C1 Mask Register Instructions (P8)` | 1408 | 1.9 |
+| `### 2026-11-11: C2 Tuple/Memory-Destination Type Words + B1.1/B1.4 (P8)` | 1417 | 2.6 |
+| `### 2026-11-10: B1.5/B1.6 AVX-512 Arithmetic Extensions and CD Count/Conflict Detection (P8)` | 1427 | 1.4 |
+| `### 2026-11-10: B1.3 AVX-512 Ternary Logic and Shuffles (P8)` | 1433 | 1.6 |
+| `### 2026-11-10: B1.2 AVX-512 Shifts and Rotates (P8)` | 1440 | 1.0 |
+| `### 2026-11-10: D9 `insns.dat` Header Guide to "Scope of Changes for New Instructions"` | 1446 | 0.8 |
+| `### 2026-11-10: C8 Fourth Batch (Scalar EVEX and Embedded Rounding/SAE)` | 1452 | 1.2 |
+| `### 2026-11-10: C8 Third Batch (Broadcast `{1toN}`, W1 Fix)` | 1459 | 1.3 |
+| `### 2026-11-10: C8 Second Batch (Mask Destinations, Conversions, TFV Tuple)` | 1466 | 1.8 |
+| `### 2026-11-10: C8 First Batch of EVEX/AVX-512` | 1475 | 2.5 |
+| `### 2026-11-10: C7 Short-Immediate Forms + Range Fallback + `strict`` | 1490 | 1.7 |
+| `### 2026-11-10: B5 Type-Word Semantics Table-Driven + B6 Group-Macro Expansion` | 1500 | 2.3 |
+| `### 2026-11-10: Review-Found Fixes + Regression Test Reinforcement` | 1507 | 1.9 |
+| `### 2026-11-10: A1–A4` | 1520 | 2.1 |
+| `### 2026-11-30: AVX-512 FP16 Leftover Non-Conversions (TC-197 / ADR-0140)` | 1530 | 1.5 |
+| `### 2026-11-30: HINT_NOP Reserved NOP Family (TC-198 / ADR-0141)` | 1539 | 1.2 |
+| `### 2026-11-30: XSAVE64 and MOVRS/PREFETCH Memory-Access Mini-Family (TC-199 / ADR-0142)` | 1545 | 1.6 |
+| `### 2026-12-01: NASM `{vex}` Statement Prefix (TC-200 / ADR-0143)` | 1554 | 1.4 |
+| `## 2026-12-01: AVX-VNNI VEX Family (TC-201 / ADR-0144)` | 1561 | 1.4 |
+| `## 2026-12-01: Zero-Extending Partial Vector Copies (TC-202 / ADR-0145)` | 1568 | 1.5 |
+| `## 2026-12-01: AVX-512 FP16 Leftover Non-Conversions, Second Batch (TC-203 / ADR-0146)` | 1575 | 2.1 |
+| `## 2026-12-01: HINT_NOP First Half (TC-206 / ADR-0149)` | 1584 | 1.3 |
+| `## 2026-12-01: Masked VMOVW Load (TC-207 / ADR-0150)` | 1590 | 0.9 |
+| `## 2026-12-01: x87 Zero-Operand Implicit Forms (TC-208 / ADR-0151)` | 1597 | 1.4 |
+| `## 2026-12-01: XOP Encoding Kind Foundation and TBM/LWP (TC-210 / ADR-0153)` | 1605 | 2.6 |
+| `## 2026-12-01: XOP Compare Family (TC-213 / ADR-0155)` | 1614 | 1.8 |
+| `## 2026-12-01: XOP /is4 Four-Operand Family (TC-214 / ADR-0156)` | 1623 | 2.6 |
+| `## 2026-12-01: XOP Vector Family (TC-212 / ADR-0154)` | 1632 | 2.2 |
+| `## 2026-12-01: HINT_NOP Wrap-Up (TC-209 / ADR-0152)` | 1642 | 1.2 |
+| `## 2026-12-01: TBM `bextr` Immediate Form (TC-215 / ADR-0157)` | 1649 | 2.4 |
+| `## 2026-12-01: Intel Key Locker (TC-216 / ADR-0158)` | 1658 | 2.5 |
+| `## 2026-12-01: Intel AMX (TC-217 / ADR-0159)` | 1668 | 2.4 |
+| `## 2026-12-01: Intel AMX-COMPLEX and AMX-TF32 (TC-218 / ADR-0160)` | 1678 | 1.5 |
+| `## 2026-12-01: Intel AMX-AVX512 (TC-219 / ADR-0161)` | 1685 | 1.6 |
+| `## 2026-12-01: SHA512 / SM3 / SM4 (TC-225 / ADR-0165)` | 1694 | 1.9 |
+| `## 2026-12-01: Intel RAO-INT (TC-226 / ADR-0166)` | 1703 | 1.5 |
+| `## 2026-12-01: NASM Aliases and `movsxd r32` (TC-227 / ADR-0167)` | 1711 | 1.7 |
+| `## 2026-12-01: Three Future ISA Items: MSR Access and Bit Reverse (TC-229 / ADR-0169)` | 1718 | 1.7 |
+| `## 2026-12-02: Four APX EVEX map4 Forms (TC-230 / ADR-0170)` | 1726 | 1.6 |
+| `## 2026-12-02: Two APX REX2 Forms (TC-231 / ADR-0171)` | 1733 | 1.8 |
+| `## 2026-12-02: APX EGPR R16–R31 (TC-232 / ADR-0172)` | 1740 | 2.5 |
+| `## 2026-12-02: r16 Destination Forms of `movsx` / `movzx` (TC-233 / ADR-0173)` | 1748 | 2.8 |
+| `## 2026-12-02: EVEX Forms of APX Integer `add` and `{evex}`/`{nf}` (TC-235 / ADR-0174)` | 1789 | 3.4 |
+| `## 2026-12-02: APX Three-Operand ND and `NOOPT` (TC-236 / ADR-0175)` | 1837 | 2.6 |
+| `## 2026-12-02: Automatic REX2 and EGPR Selection (TC-239 / ADR-0177)` | 1874 | 2.8 |
+| `## 2026-12-02: EVEX and REX2 Expansion for the Remaining APX arith Members (TC-240 / ADR-0178)` | 1914 | 1.5 |
+| `## 2026-12-02: APX Unary and Shift EVEX Forms (TC-241 / ADR-0179)` | 1930 | 1.6 |
+| `## 2026-12-02: REX2 Expansion for APX `mov`/`jmp`/`call` (TC-242 / ADR-0180)` | 1947 | 1.6 |
+| `## 2026-12-02: REX2 Expansion for Legacy `push`/`pop` (TC-243 / ADR-0181)` | 1968 | 1.1 |
+| `## 2026-12-02: REX2 M0=1 0F Map and Same-Family Expansion (TC-244 / ADR-0182)` | 1984 | 1.5 |
+| `## 2026-12-02: REX2 Expansion for Legacy Unary and Shift Forms (TC-245 / ADR-0183)` | 2004 | 1.4 |
+| `## 2026-12-02: EGPR Memory Bases/Indices and Push Immediates (TC-246 / ADR-0184)` | 2022 | 2.1 |
+| `## 2026-12-02: REX2 Expansion for `lea` and the `shld`/`shrd`/`bt` Families (TC-247 / ADR-0185)` | 2043 | 1.4 |
+| `## 2026-12-02: REX2 for Segment-Register Push/Pop (TC-248 / ADR-0186)` | 2061 | 17.3 |
+| `### TC-249 / ADR-0187: 32-bit EGPR Addresses (`r16d`–`r31d` and `0x67`)` | 2081 | 1.6 |
+| `### TC-250 / ADR-0188: 8/16-bit EGPR Names (`r16w`–`r31w`, `r16b`–`r31b`)` | 2104 | 1.6 |
+| `### TC-251 / ADR-0189: The `bt` Family Has No EVEX/NF Form (Leftover Closed)` | 2129 | 1.2 |
+| `### TC-253 / ADR-0190: Closing the Conflict Diagnostic for `{rex2}` with `{vex}`/`{evex}`/`{nf}`` | 2148 | 1.7 |
+| `### TC-254 / ADR-0191: k-Destination Forms of `vcmpeq_oq*` (Acceptance Gap Closed)` | 2172 | 1.5 |
+| `### TC-255 / ADR-0192: Scalar `vgetexpss`/`vgetexpsd` Changed to Three-Operand NDS` | 2195 | 1.5 |
+| `### TC-256 / ADR-0193: Scalar `vreduce*`/`vrndscale*` Changed to Three-Operand NDS` | 2219 | 1.4 |
+| `### TC-257 / ADR-0194: EVEX 128/256-bit Forms of VPCLMULQDQ` | 2241 | 1.4 |
+| `### TC-259 / ADR-0196: map4 SCC for the APX Conditional Family `ccmp`/`ctest`` | 2263 | 1.9 |
+| `### TC-280 / ADR-0197: AMD FMA4 Unsuffixed Names (VEX `/is4` Four-Operand)` | 2293 | 2.0 |
+| `## 2026-12-03: APX REX2 Immediate and FP16/4FMAPS/AMX Coverage (TC-276 / ADR-0201)` | 2323 | 2.1 |
+| `## 2026-12-03: Scope Decision for System/Virtualization/Vendor Extensions (TC-277 / ADR-0202)` | 2354 | 1.7 |
+| `## 2026-12-10: Explicit Operand Size for `push imm` (TC-302 / ADR-0214)` | 2381 | 1.7 |
 
-### `docs/design-disassembler.md` — 48 KB / 539 行
+### `docs/design-disassembler.md` — 56 KB / 561 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 目标与非目标` | 17 | 0.7 |
-| `## 2. 单一数据源与索引` | 32 | 1.6 |
-| `## 3. 解码步骤` | 54 | 1.2 |
-| `## 4. 候选裁决：什么叫「自洽」` | 77 | 3.5 |
-| `## 5. 操作数渲染` | 98 | 2.2 |
-| `## 6. 分支：绝对地址` | 127 | 0.6 |
-| `## 7. 范围与分批` | 139 | 8.2 |
-| `## 8. 未知与截断` | 227 | 27.8 |
-| `## 9. 出口` | 523 | 0.6 |
-| `## 10. 验收` | 532 | 1.3 |
+| `## 1. Goals and non-goals` | 18 | 0.8 |
+| `## 2. Single data source and indexing` | 33 | 1.8 |
+| `## 3. Decode steps` | 55 | 1.2 |
+| `## 4. Candidate adjudication: what "self-consistent" means` | 78 | 3.9 |
+| `## 5. Operand rendering` | 99 | 2.4 |
+| `## 6. Branches: absolute addresses` | 128 | 0.7 |
+| `## 7. Scope and batches` | 140 | 10.9 |
+| `## 8. Unknown and truncated` | 246 | 31.7 |
+| `## 9. Exits` | 545 | 0.7 |
+| `## 10. Acceptance` | 554 | 1.4 |
 
-### `docs/design-object-files.md` — 30 KB / 382 行
+### `docs/design-object-files.md` — 41 KB / 400 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 范围与验收基准` | 18 | 0.6 |
-| `## 2. 已定设计决策（用户已确认）` | 27 | 2.2 |
-| `## 3. 语言语法与语义设计（已定稿）` | 42 | 6.0 |
-| `## 4. 输出生成架构（方案 D6 展开）` | 113 | 1.2 |
-| `## 5. ELF64 writer 细节` | 127 | 1.9 |
-| `## 6. 测试方案与 CLI` | 138 | 2.3 |
-| `## 7. COFF（win64）writer 细节` | 163 | 4.2 |
-| `## 8. Mach-O（macho64）writer 细节` | 223 | 5.2 |
-| `## 9. 32 位目标文件（elf32 / win32 / macho32）` | 292 | 5.4 |
-| `## 10. 未决事项` | 379 | 0.1 |
+| `## 1. Scope and acceptance baseline` | 19 | 0.7 |
+| `## 2. Finalized design decisions (user-confirmed)` | 28 | 2.6 |
+| `## 3. Language syntax and semantics design (finalized)` | 43 | 6.9 |
+| `## 4. Output generation architecture (option D6 expanded)` | 114 | 1.4 |
+| `## 5. ELF64 writer details` | 128 | 2.1 |
+| `## 6. Test plan and CLI` | 139 | 2.5 |
+| `## 7. COFF (win64) writer details` | 164 | 4.6 |
+| `## 8. Mach-O (macho64) writer details` | 224 | 5.8 |
+| `## 9. 32-bit object files (elf32 / win32 / macho32)` | 293 | 6.0 |
+| `## 10. OMF (16/32-bit, omf, ADR-0223 / ADR-0224)` | 380 | 7.5 |
+| `## 11. Open items` | 397 | 0.1 |
 
-### `docs/syntax-v0.1.md` — 193 KB / 993 行
+### `docs/syntax-v0.1.md` — 238 KB / 1091 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 设计目标` | 21 | 0.3 |
-| `## 2. 词法` | 28 | 20.1 |
-| `## 3. 语句与块` | 270 | 0.7 |
-| `## 4. 定义` | 278 | 6.8 |
-| `## 5. 控制流` | 434 | 1.8 |
-| `## 6. 名称解析与卫生` | 491 | 0.9 |
-| `## 7. 递归与上限` | 508 | 0.5 |
-| `## 8. 执行与输出` | 522 | 3.6 |
-| `## 9. 汇编语句与符号解析` | 557 | 155.8 |
-| `## 10. 与现有实现的差异` | 975 | 0.7 |
-| `## 11. 未决事项` | 990 | 0.5 |
+| `## 1. Design Goals` | 22 | 0.4 |
+| `## 2. Lexing` | 29 | 20.9 |
+| `## 3. Statements and Blocks` | 271 | 0.8 |
+| `## 4. Definitions` | 279 | 7.9 |
+| `## 5. Control Flow` | 434 | 2.0 |
+| `## 6. Name Resolution and Hygiene` | 491 | 1.2 |
+| `## 7. Recursion and Limits` | 508 | 0.6 |
+| `## 8. Execution and Output` | 522 | 4.3 |
+| `## 9. Assembly Statements and Symbol Resolution` | 557 | 197.4 |
+| `## 10. Differences from the Current Implementation` | 1073 | 0.8 |
+| `## 11. Open Questions` | 1088 | 0.6 |
 
-### `docs/macro-system.md` — 58 KB / 1060 行
+### `docs/macro-system.md` — 69 KB / 1057 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 范围` | 13 | 0.4 |
-| `## 2. 数据结构` | 19 | 3.5 |
-| `## 3. 单行宏` | 60 | 29.0 |
-| `## 4. 多行宏` | 483 | 5.8 |
-| `## 5. `%rep`` | 562 | 0.8 |
-| `## 6. 条件与上下文` | 571 | 0.3 |
-| `## 7. 诊断与错误处理` | 577 | 0.4 |
-| `## 8. 常量与上限` | 584 | 0.6 |
-| `## 9. 已知限制` | 595 | 0.5 |
-| `## 10. 新语言设计记录（exp/modern-macro 草案）` | 602 | 16.2 |
+| `## 1. Scope` | 14 | 0.4 |
+| `## 2. Data Structures` | 20 | 4.4 |
+| `## 3. Single-Line Macros` | 61 | 34.4 |
+| `## 4. Multi-Line Macros` | 482 | 7.1 |
+| `## 5. `%rep`` | 559 | 1.1 |
+| `## 6. Conditions and Contexts` | 568 | 0.4 |
+| `## 7. Diagnostics and Error Handling` | 574 | 0.5 |
+| `## 8. Constants and Limits` | 581 | 0.6 |
+| `## 9. Known Limitations` | 592 | 0.6 |
+| `## 10. New-Language Design Record (`exp/modern-macro` draft)` | 599 | 18.8 |
 
-### `docs/keywords.md` — 59 KB / 864 行
+### `docs/keywords.md` — 68 KB / 882 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 词法规则` | 15 | 4.5 |
-| `## 2. 表达式` | 86 | 1.1 |
-| `## 3. 单行宏指令` | 115 | 14.0 |
-| `## 4. 多行宏与循环` | 417 | 8.9 |
-| `## 5. 文件包含` | 581 | 1.8 |
-| `## 6. 条件指令` | 623 | 4.6 |
-| `## 7. 命令行` | 682 | 20.2 |
-| `## 8. 输出规则` | 837 | 2.0 |
-| `## 9. 递归保护` | 847 | 0.5 |
-| `## 10. 当前限制（M6）` | 853 | 1.0 |
+| `## 1. Lexical Rules` | 16 | 5.3 |
+| `## 2. Expressions` | 87 | 1.2 |
+| `## 3. Single-Line Macro Directives` | 116 | 16.3 |
+| `## 4. Multi-Line Macros and Loops` | 418 | 10.4 |
+| `## 5. File Inclusion` | 582 | 2.0 |
+| `## 6. Conditional Directives` | 624 | 5.3 |
+| `## 7. Command Line` | 683 | 22.8 |
+| `## 8. Output Rules` | 855 | 2.4 |
+| `## 9. Recursion Protection` | 865 | 0.6 |
+| `## 10. Current Limitations (M6)` | 871 | 1.2 |
 
-### `docs/testing.md` — 44 KB / 341 行
+### `docs/testing.md` — 51 KB / 634 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 目标与范围` | 15 | 0.5 |
-| `## 1.1 变更分级与验证矩阵` | 28 | 2.9 |
-| `## 2. 测试目录组织` | 47 | 4.9 |
-| `## 3. 单元测试` | 115 | 14.1 |
-| `## 4. Golden 测试` | 151 | 15.9 |
-| `## 5. 报告` | 259 | 1.5 |
-| `## 6. 执行方式` | 278 | 2.2 |
-| `## 7. 新增测试的要求` | 323 | 1.0 |
-| `## 8. 跨平台注意` | 335 | 0.7 |
+| `## 1. Goals and scope` | 17 | 0.6 |
+| `## 1.1 Change classification and verification matrix` | 33 | 4.2 |
+| `## 2. Test directory organization` | 64 | 5.3 |
+| `## 3. Unit tests` | 157 | 16.1 |
+| `## 4. Golden tests` | 198 | 18.4 |
+| `## 5. Reports` | 504 | 1.6 |
+| `## 6. Execution` | 539 | 2.3 |
+| `## 7. Requirements for new tests` | 597 | 1.1 |
+| `## 8. Cross-platform notes` | 620 | 0.8 |
 
-### `docs/guide-add-instruction.md` — 32 KB / 350 行
+### `docs/guide-add-instruction.md` — 36 KB / 680 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 读者与阅读路径` | 19 | 0.7 |
-| `## 1. 目的与范围` | 30 | 0.4 |
-| `## 2. 总策略` | 36 | 0.6 |
-| `## 3. 前置条件与基线` | 44 | 0.4 |
-| `## 4. 操作步骤` | 51 | 5.6 |
-| `## 5. 编码事实速查` | 192 | 1.9 |
-| `## 6. 常见陷阱（B2 实测）` | 235 | 19.9 |
-| `## 7. 手动开发检查清单〔人工〕` | 305 | 0.8 |
-| `## 8. AI 协作方式〔Agent〕` | 332 | 0.6 |
-| `## 9. 参考` | 344 | 0.3 |
+| `## Readers and reading paths` | 27 | 0.7 |
+| `## 1. Purpose and scope` | 41 | 0.5 |
+| `## 2. General strategy` | 52 | 0.8 |
+| `## 3. Prerequisites and baseline` | 68 | 0.5 |
+| `## 4. Operating steps` | 79 | 6.0 |
+| `## 5. Encoding fact quick reference` | 243 | 2.0 |
+| `## 6. Common traps (measured in B2)` | 291 | 22.9 |
+| `## 7. Manual development checklist [Human]` | 626 | 0.9 |
+| `## 8. AI collaboration [Agent]` | 655 | 0.7 |
+| `## 9. References` | 671 | 0.4 |
 
-### `docs/language-specification.md` — 6 KB / 71 行
+### `docs/language-specification.md` — 8 KB / 72 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 文档定位与实现状态` | 13 | 0.9 |
-| `## 2. 翻译单元` | 31 | 0.4 |
-| `## 3. 输出契约` | 38 | 3.1 |
-| `## 4. 诊断与退出码` | 53 | 1.1 |
-| `## 5. 与下游汇编器的边界` | 62 | 0.4 |
+| `## 1. Document positioning and implementation status` | 14 | 1.1 |
+| `## 2. Translation unit` | 32 | 0.6 |
+| `## 3. Output contract` | 39 | 3.8 |
+| `## 4. Diagnostics and exit codes` | 54 | 1.3 |
+| `## 5. Boundary with the downstream assembler` | 63 | 0.6 |
 
-### `docs/plan/roadmap.md` — 81 KB / 339 行
+### `docs/plan/roadmap.md` — 82 KB / 341 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. 阶段总览` | 19 | 1.2 |
-| `## 2. 已完成阶段（P8）` | 34 | 7.7 |
-| `## 3. 任务组 A：文档与数据一致性收尾（已完成）` | 71 | 0.6 |
-| `## 4. 任务组 B：AVX-512 纯数据批次` | 80 | 8.4 |
-| `## 5. 任务组 C：新编码能力（第②/③层改造）` | 136 | 3.5 |
-| `## 6. 任务组 D：VEX 时代缺口（D1–D6 全部完成）` | 170 | 8.6 |
-| `## 7. 任务组 E：手写编码器迁移评估（已完成，2026-11-18）` | 232 | 1.5 |
-| `## 8. 任务组 G：16 位模式与 8086 支持（G1、G2、G3、G5、G6 已完成）` | 246 | 2.8 |
-| `## 9. 任务组 H：开发工具输出（H1 已完成）` | 263 | 1.3 |
-| `## 10. 任务组 F：性能改进（已完成）` | 275 | 0.7 |
-| `## 11. 每批次通用执行规范` | 282 | 1.1 |
-| `## 12. 后续阶段展望与在办阶段` | 293 | 43.0 |
+| `## 2. 已完成阶段（P8）` | 34 | 8.0 |
+| `## 3. 任务组 A：文档与数据一致性收尾（已完成）` | 73 | 0.6 |
+| `## 4. 任务组 B：AVX-512 纯数据批次` | 82 | 8.4 |
+| `## 5. 任务组 C：新编码能力（第②/③层改造）` | 138 | 3.5 |
+| `## 6. 任务组 D：VEX 时代缺口（D1–D6 全部完成）` | 172 | 8.6 |
+| `## 7. 任务组 E：手写编码器迁移评估（已完成，2026-11-18）` | 234 | 1.5 |
+| `## 8. 任务组 G：16 位模式与 8086 支持（G1、G2、G3、G5、G6 已完成）` | 248 | 2.8 |
+| `## 9. 任务组 H：开发工具输出（H1 已完成）` | 265 | 1.3 |
+| `## 10. 任务组 F：性能改进（已完成）` | 277 | 0.7 |
+| `## 11. 每批次通用执行规范` | 284 | 1.1 |
+| `## 12. 后续阶段展望与在办阶段` | 295 | 43.3 |
 
-### `docs/plan/risks.md` — 6 KB / 51 行
+### `docs/plan/risks.md` — 6 KB / 51 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. 风险清单` | 17 | 3.6 |
 | `## 2. 技术要求（对缓解措施的展开）` | 32 | 0.9 |
 | `## 3. 复审规则` | 41 | 0.5 |
 | `## 4. 已关闭` | 48 | 0.4 |
 
-### `docs/requirements.md` — 46 KB / 198 行
+### `docs/requirements.md` — 53 KB / 205 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 编号与粒度` | 15 | 0.8 |
-| `## 2. 状态定义` | 24 | 0.5 |
-| `## 3. 角色与场景` | 35 | 0.3 |
-| `## 4. 功能需求` | 43 | 42.3 |
-| `## 5. 非功能需求` | 178 | 1.5 |
-| `## 6. 维护规则` | 191 | 0.5 |
+| `## 1. Numbering and granularity` | 19 | 0.4 |
+| `## 2. Status definitions` | 27 | 0.4 |
+| `## 3. Roles and scenarios` | 36 | 0.4 |
+| `## 4. Functional requirements` | 44 | 48.8 |
+| `## 5. Non-functional requirements` | 185 | 1.8 |
+| `## 6. Maintenance rules` | 198 | 0.6 |
 
-### `docs/traceability.md` — 48 KB / 159 行
+### `docs/traceability.md` — 53 KB / 161 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 功能需求矩阵` | 31 | 34.7 |
-| `## 2. 非功能需求矩阵` | 130 | 1.2 |
-| `## 3. 覆盖缺口` | 143 | 0.3 |
-| `## 4. 维护规则` | 151 | 0.6 |
+| `## 1. Functional requirements matrix` | 34 | 36.6 |
+| `## 2. Non-functional requirements matrix` | 132 | 1.4 |
+| `## 3. Coverage gaps` | 145 | 0.4 |
+| `## 4. Maintenance rules` | 153 | 0.7 |
 
-### `docs/security-privacy.md` — 18 KB / 172 行
+### `docs/security-privacy.md` — 20 KB / 174 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 安全目标与信任边界` | 15 | 1.2 |
-| `## 2. 威胁模型` | 35 | 9.0 |
-| `## 3. 资源约束与拒绝服务` | 83 | 0.7 |
-| `## 4. 文件系统边界` | 95 | 1.2 |
-| `## 5. 诊断输出与终端注入` | 116 | 0.6 |
-| `## 6. 数据与隐私` | 122 | 0.4 |
-| `## 7. 依赖供应链` | 129 | 0.6 |
-| `## 8. 安全测试清单` | 138 | 2.1 |
-| `## 9. 复审触发条件` | 153 | 1.5 |
-| `## 10. 关联` | 165 | 0.4 |
+| `## 1. Security goals and trust boundaries` | 16 | 1.4 |
+| `## 2. Threat model` | 36 | 10.2 |
+| `## 3. Resource constraints and denial of service` | 84 | 0.8 |
+| `## 4. Filesystem boundary` | 96 | 1.4 |
+| `## 5. Diagnostic output and terminal injection` | 118 | 0.7 |
+| `## 6. Data and privacy` | 124 | 0.4 |
+| `## 7. Dependency supply chain` | 131 | 0.7 |
+| `## 8. Security test checklist` | 140 | 2.2 |
+| `## 9. Review triggers` | 155 | 1.7 |
+| `## 10. Related` | 167 | 0.4 |
 
-### `docs/operations.md` — 28 KB / 318 行
+### `docs/operations.md` — 45 KB / 452 lines
 
-| 章节 | 起始行 | 约 KB |
+| Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 环境要求` | 15 | 0.3 |
-| `## 2. 构建` | 25 | 11.5 |
-| `## 3. 本机环境限制（实测）` | 186 | 8.9 |
-| `## 4. 运行` | 209 | 0.7 |
-| `## 5. 发布` | 227 | 2.4 |
-| `## 6. 回滚` | 291 | 0.3 |
-| `## 7. 监控与诊断` | 297 | 3.3 |
-| `## 8. 备份与容灾` | 313 | 0.6 |
+| `## 1. Environment requirements and per-platform configuration` | 16 | 9.7 |
+| `## 2. Build` | 127 | 13.5 |
+| `## 3. Local environment limits (measured)` | 289 | 12.0 |
+| `## 4. Running` | 318 | 2.3 |
+| `## 5. Release` | 363 | 2.6 |
+| `## 6. Rollback` | 427 | 0.3 |
+| `## 7. Monitoring and diagnostics` | 433 | 3.7 |
+| `## 8. Backup and disaster recovery` | 447 | 0.6 |
 
-## 3. 高频定位命令
+## 3. Frequently Used Locator Commands
 
 ```sh
 grep -nE '^## |^### ' docs/design-insn-tables.md
@@ -400,8 +435,10 @@ grep -n '^### ' .ai/sessions/INDEX.md
 grep -n 'avx512' tools/insns.dat | head
 ```
 
-## 4. 维护
+## 4. Maintenance
 
-重跑 `python tools/gen_context_map.py` 即可刷新行号与体量；`--check` 只比较内容不写盘。
-章节标题是唯一被引用的锚点，改标题等于改导航契约，须同批重新生成本文件。
-体积门禁见 `tools/check_context_budget.py`。
+Re-run `python tools/gen_context_map.py` to refresh line numbers and sizes; `--check` only compares
+content and writes nothing.
+Section headings are the only anchors that get referenced, so changing a heading changes the
+navigation contract and requires regenerating this file in the same batch.
+The size gate lives in `tools/check_context_budget.py`.

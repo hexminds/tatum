@@ -1,95 +1,173 @@
 ---
-title: 当前开发状态
+title: Current Development Status
 doc_id: STATUS
-version: 2.242
+version: 2.243
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 category: overview
 source_of_truth: true
 ---
 
-# 当前开发状态
+# Current Development Status
 
-> **快照日期：2026-12-11**。本文件是**当前状态快照**，只保留仍然有效的事实；每完成一个批次后整体重写。
-> 完整历史见 [`development-log.md`](./development-log.md)（append-only，**禁止整读**，用 `grep -n '^## '` 定位）；文档定位见 [`context-map.md`](./context-map.md)；文档地图仅由 [`index.md`](./index.md) 维护。
+> **Snapshot date: 2026-12-11**. This file is a **snapshot of current state** and keeps only facts
+> that are still valid; it is rewritten in full after each batch completes.
+> The complete history lives in [`development-log.md`](./development-log.md) (append-only, **never
+> read whole**; locate with `grep -n '^## '`); for document navigation see
+> [`context-map.md`](./context-map.md); the document map is maintained only by
+> [`index.md`](./index.md).
 >
-> **会话启动阅读（P0）**：**先跑** `python tools/check_context_budget.py --boot`（估算加载 token；>20,000 时退出码 1，超限先把数字报给用户）→ 本文件全文 → `.ai/sessions/` 最新一份（先看 [`INDEX.md`](../.ai/sessions/INDEX.md)）→ 用 `context-map.md` 定位任务相关章节 → 只读 1–3 段。禁止整读 `development-log.md`、`adr/README.md`、`test-cases.md`、`tools/insns.dat`、`src/lang_*tables.h` 与任何生成物（`adr/README.md` 只读 §3 主表定位，摘要进 `adr/digests/` 分卷）；单次 `Read` 不超过 150 行。
+> **Session-start reading (P0)**: **first run** `python tools/check_context_budget.py --boot`
+> (estimates loaded tokens; exit code 1 above 20,000 — if over the limit, report the number to the
+> user first) → all of this file → the latest record under `.ai/sessions/` (check
+> [`INDEX.md`](../.ai/sessions/INDEX.md) first) → use `context-map.md` to locate task-relevant
+> sections → read only 1–3 sections. Never read whole: `development-log.md`, `adr/README.md`,
+> `test-cases.md`, `tools/insns.dat`, `src/lang_*tables.h`, and any generated artifact (for
+> `adr/README.md`, read only the §3 master table to locate entries; digests live in
+> `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## 当前阶段：P22（可维护性）`lang_asm`/`preproc` 模块拆分已收口
+## Current Phase: P22 (maintainability) — `lang_asm`/`preproc` module split has landed
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、链接器 `tatum-link` 首批 PE32+（TC-308 / ADR-0219）、ELF64 静态/glibc 动态（TC-309 / ADR-0220）与 Mach-O 64 静态/libSystem 动态（TC-310 / ADR-0221）、32 位三格式 PE32/ELF32/Mach-O 32（TC-311 / ADR-0222）、16 位 DOS OMF → MZ EXE/`.COM`（TC-312 / ADR-0223）与 Microsoft Library 按需拉取（TC-318）、32 位 OMF writer（TC-319 / ADR-0224）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh` 的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259）、`lang_asm.c` 等模块的按职责拆分与内存原语收口（TC-260～TC-272，拆分清单见下表）、AMD FMA4 无数字名（TC-280）、宽数据伪指令与保留伪指令（TC-279）、`dt/do` 的 80/128 位浮点初值（TC-281）、AVX-512 通用族（TC-275）、FP16/AMX/`jmpabs`（TC-276）、系统/虚拟化范围决策（TC-277）、普查残余 VEX blend/3DNow/x87/AVX512BMM（TC-282）、形式级审计与承接补齐（TC-283…TC-288）、OMF 归档工具 `tatum-ar`（TC-321 / ADR-0226）与增量操作（TC-322 / ADR-0227）、宪章能力表现状校准（TC-323 / ADR-0228）、OMF 远指针 `LOC=11`/`LOC=3`（TC-324 / ADR-0229）、32 位段基址 `LOC=13`（TC-325 / ADR-0230）、MASM 完整化 B1/B2（TC-326/TC-327 / ADR-0231）与 B3（TC-328）、B4 的嵌套 `DUP`（TC-329）、宽数据伪指令/浮点字面量（TC-330）与结构/类型（TC-331）。
-- **未开工**：无；`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
+- **Completed**: P8 instruction-table infrastructure; P9/P10 object files (elf64 / win64 / macho64 /
+  elf32 / win32 / macho32); P12 disassembler (legacy / VEX / EVEX batches); P13 language alignment
+  decision batch; P15 interactive front end `tatum-dbg`; P18 execution and debugging commands; P19
+  instruction coverage audit; P20 instruction coverage (including AMX, Key Locker, SHA512/SM3/SM4,
+  RAO-INT, future ISA); linker `tatum-link` first PE32+ batch (TC-308 / ADR-0219), ELF64 static and
+  glibc dynamic (TC-309 / ADR-0220), Mach-O 64 static and libSystem dynamic (TC-310 / ADR-0221), the
+  three 32-bit formats PE32/ELF32/Mach-O 32 (TC-311 / ADR-0222), 16-bit DOS OMF → MZ EXE/`.COM`
+  (TC-312 / ADR-0223) plus Microsoft Library on-demand pulls (TC-318), the 32-bit OMF writer (TC-319 /
+  ADR-0224), the first seventeen P21 APX batches (TC-230…TC-237, TC-239…TC-251, TC-253), the k-destination
+  form of the NASM-dialect `vcmpeq_oq*` (TC-254), three-operand NDS for scalar `vgetexpss/sd` (TC-255),
+  three-operand NDS for scalar `vreduce*`/`vrndscale*` and `NOOPT` for scalar `vgetmant*`/`vgetexpsh`
+  (TC-256), EVEX 128/256-bit VPCLMULQDQ (TC-257), `{evex}` output for forced EVEX 128/256 forms in the
+  disassembler (TC-258), map4 SCC encoding for the APX conditional family `ccmp`/`ctest` (TC-259),
+  responsibility-based splitting of `lang_asm.c` and other modules plus memory-primitive cleanup
+  (TC-260–TC-272, split list in the table below), AMD FMA4 digitless names (TC-280), wide-data and
+  reserved pseudo-instructions (TC-279), 80/128-bit float initializers for `dt/do` (TC-281), the
+  AVX-512 general family (TC-275), FP16/AMX/`jmpabs` (TC-276), system/virtualization scope decision
+  (TC-277), the sweep for residual VEX blend/3DNow/x87/AVX512BMM (TC-282), form-level audit and
+  follow-up filling (TC-283…TC-288), the OMF archiver `tatum-ar` (TC-321 / ADR-0226) with incremental
+  operations (TC-322 / ADR-0227), charter capability-table calibration (TC-323 / ADR-0228), OMF far
+  pointers `LOC=11`/`LOC=3` (TC-324 / ADR-0229), 32-bit segment base `LOC=13` (TC-325 / ADR-0230),
+  MASM completion B1/B2 (TC-326/TC-327 / ADR-0231) and B3 (TC-328), B4 nested `DUP` (TC-329),
+  wide-data directives and float literals (TC-330), and structures/types (TC-331).
+- **Not started**: none; the EVEX/NF shapes of the `bt` family were confirmed not to exist
+  (ADR-0189).
 
-| 日期 | 卡片 | 内容 |
+| Date | Card | Content |
 | --- | --- | --- |
-| 2026-12-12 | TC-331 / ADR-0231 | MASM 完整化 B4 之一：`STRUCT`/`STRUC`/`UNION`/`RECORD`/`TYPEDEF` 与 `MASK`/`WIDTH` 一元运算符、`type.field`/`var.field` 成员访问——类型注册表按名记 `kind`/`size` 与字段表，`STRUC` 字段顺序布局、`UNION` 取最大、`RECORD` 从最高位打包、`TYPEDEF` 递归解析目标类型；词法层修正 `.field` 边界切分；`test_lang_asm` 14789 → 14809 检查 |
-| 2026-12-11 | TC-330 / ADR-0231 | MASM 完整化 B4 之一：宽数据 `DF`/`DT`/`DO`/`DY`/`DZ`（6/10/16/32/64 字节）与浮点字面量——宽整数按 int64 符号位高位补 0/0xFF；`DD`/`DQ`/`DT`/`DO` 浮点复用 `eval_float_bits`/`lang_wide_float_bits`；`DF` 只开 MASM；`test_lang_asm` 14753 → 14789 检查 |
-| 2026-12-11 | TC-328 / ADR-0231 | MASM 完整化 B3：MASM 预处理器（`src/preproc_masm.c`）——`MACRO`/`ENDM` 的命名形参、默认值、`:REQ`、`:VARARG`，`LOCAL` 唯一名、`&`/`!`/`<>`，`REPT`/`IRP`/`IRPC`/`WHILE`，`IF` 族、`INCLUDE`、`EQU <text>`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR` 与 `.ERR` 族；新增 `AS286`–`AS288`；`test_directives` 1564、新增 CTest `masm_pp_e2e` |
-| 2026-12-11 | TC-326/TC-327 / ADR-0231 | MASM 完整化 B1/B2：`name = expr` 可重定义数值等价（同语句处求值，前向引用 `AS012`）、`@@:` 与 `@F`/`@B` 匿名标号（源序改写为唯一名）、`.FARDATA?` 显式拒绝、`OPTION`/`EXTERNDEF`/`INCLUDELIB` 与孤立 `ENDM`/`ENDS`/`ENDIF` 归 `AS282`；解析器按方言分类赋值语句（记号向量带 `masm` 标记）；`test_lang_asm` 14737 检查 |
-| 2026-12-11 | TC-325 / ADR-0230 | OMF 32 位段基址重定位：`SEG sym` 4 字节字段写 `LOC=13`（`FIXUPP32`），`tatum-link` 接受 `LOC=13` → `LINK_R_BASE32`；组目标仍报 `AS020`；`test_lang_omf` 201、`test_link_omf` 601、双侧 NASM 归一后对拍 |
-| 2026-12-11 | TC-324 / ADR-0229 | OMF 远指针重定位：`jmp/call far <sym>` 32 位节写 `LOC=11`、16 位节写 `LOC=3`；`tatum-link` 接受 NASM 的 `LOC=9/1+LOC=2` 拆条，PE32/MZ/`.COM` 按 frame 回填；组目标报 `AS282`；`test_lang_omf` 183、`test_link_omf` 579、双侧 NASM 对拍 |
-| 2026-12-11 | TC-323 / ADR-0228 | 宪章能力表现状校准（L3）：§2 按实现重写并补齐目标文件（ELF64/ELF32、COFF win64/win32、Mach-O 64/32、16/32 位 OMF）、链接（PE32+/PE32、ELF、Mach-O、OMF→MZ/PE32、库）、`tatum-ar`、反汇编、执行与前端能力，运行数字只留在本文件；§3 第 3 条「不做反汇编器」改为「不做独立通用反汇编器产品」，与 ADR-0053/0058 对齐，其余非目标逐字未动 |
-| 2026-12-11 | TC-322 / ADR-0227 | `tatum-ar` 增量操作：`r` 在归档存在时合并（保留既有成员顺序、同名成员原位替换、新成员追加），新增 `d` 删除成员（允许删空为 140 字节的两个链接成员）；符号字典整体重建，写归档改为同目录临时文件 + 原子替换；复用 `AR001`–`AR008`；`test_ar_lib` 107 检查、`ar_e2e` 覆盖合并/替换/删除与失败不改写归档 |
+| 2026-12-12 | TC-331 / ADR-0231 | MASM completion, one of B4: `STRUCT`/`STRUC`/`UNION`/`RECORD`/`TYPEDEF` plus the `MASK`/`WIDTH` unary operators and `type.field`/`var.field` member access — the type registry records `kind`/`size` and a field table by name; `STRUC` lays fields out in order, `UNION` takes the maximum, `RECORD` packs from the most significant bit, and `TYPEDEF` resolves its target type recursively; the lexer now splits `.field` on the correct boundary; `test_lang_asm` 14789 → 14809 checks |
+| 2026-12-11 | TC-330 / ADR-0231 | MASM completion, one of B4: wide data `DF`/`DT`/`DO`/`DY`/`DZ` (6/10/16/32/64 bytes) and float literals — wide integers fill the high bits with 0/0xFF according to the int64 sign bit; `DD`/`DQ`/`DT`/`DO` floats reuse `eval_float_bits`/`lang_wide_float_bits`; `DF` is MASM-only; `test_lang_asm` 14753 → 14789 checks |
+| 2026-12-11 | TC-328 / ADR-0231 | MASM completion B3: the MASM preprocessor (`src/preproc_masm.c`) — named formal parameters for `MACRO`/`ENDM`, defaults, `:REQ`, `:VARARG`, `LOCAL` unique names, `&`/`!`/`<>`, `REPT`/`IRP`/`IRPC`/`WHILE`, the `IF` family, `INCLUDE`, `EQU <text>`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR`, and the `.ERR` family; new codes `AS286`–`AS288`; `test_directives` 1564, plus the new CTest `masm_pp_e2e` |
+| 2026-12-11 | TC-326/TC-327 / ADR-0231 | MASM completion B1/B2: `name = expr` becomes a redefinable numeric equivalent (evaluated at the statement, forward references report `AS012`), `@@:` with `@F`/`@B` anonymous labels (rewritten in source order to unique names), `.FARDATA?` explicitly rejected, `OPTION`/`EXTERNDEF`/`INCLUDELIB`, and orphan `ENDM`/`ENDS`/`ENDIF` mapped to `AS282`; the parser classifies assignment statements per dialect (token vectors carry a `masm` marker); `test_lang_asm` 14737 checks |
+| 2026-12-11 | TC-325 / ADR-0230 | OMF 32-bit segment base relocations: a 4-byte `SEG sym` field writes `LOC=13` (`FIXUPP32`), and `tatum-link` accepts `LOC=13` → `LINK_R_BASE32`; group targets still report `AS020`; `test_lang_omf` 201, `test_link_omf` 601, cross-checked against NASM on both sides after normalization |
+| 2026-12-11 | TC-324 / ADR-0229 | OMF far-pointer relocations: `jmp/call far <sym>` writes `LOC=11` in 32-bit sections and `LOC=3` in 16-bit sections; `tatum-link` accepts NASM's `LOC=9/1+LOC=2` split records and backfills PE32/MZ/`.COM` by frame; group targets report `AS282`; `test_lang_omf` 183, `test_link_omf` 579, cross-checked against NASM on both sides |
+| 2026-12-11 | TC-323 / ADR-0228 | Charter capability-table calibration (L3): §2 is rewritten against the implementation and now covers object files (ELF64/ELF32, COFF win64/win32, Mach-O 64/32, 16/32-bit OMF), linking (PE32+/PE32, ELF, Mach-O, OMF→MZ/PE32, libraries), `tatum-ar`, disassembly, execution, and front-end capabilities, with runtime numbers kept only in this file; §3 item 3 changes from "no disassembler" to "no standalone general-purpose disassembler product", aligning with ADR-0053/0058, and every other non-goal is untouched verbatim |
+| 2026-12-11 | TC-322 / ADR-0227 | `tatum-ar` incremental operations: `r` merges when the archive exists (preserving existing member order, replacing same-named members in place, appending new members) and the new `d` deletes members (allowed to leave the two 140-byte link members); the symbol dictionary is rebuilt wholesale and writes go through a same-directory temporary file with atomic replace; `AR001`–`AR008` are reused; `test_ar_lib` 107 checks, and `ar_e2e` covers merge/replace/delete plus not rewriting the archive on failure |
 
 
-## 现状要点（计划依据）
+## Status Highlights (basis for planning)
 
-- **指令数据**：`tools/insns.dat` 4940 行 / 4240 形式 / 1870 助记符；`cpus.dat` 的 `[isa]` 115 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
-- **仍由手写编码器处理**：`in`/`out`、描述符指令（sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
-- **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.7。
-- **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。反汇编器与传统映射、VEX、EVEX 已收口，残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
-- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）与 preproc（NASM 与 MASM 方言）双前端；诊断 **568 个码、1436/1436 调用点 100% 带码**，是硬门禁。
-- **产物**：`tatum`（批处理）、`tatum-dbg`（交互式前端：`A/D/O/B/W/Q/?`、`R/T/G/E/P/F/C/M/U`）、`tatum-link`（链接）与 `tatum-ar`（归档，`r` 创建/合并、`d` 删除、`t`/`x`）。
+- **Instruction data**: `tools/insns.dat` 4940 lines / 4240 forms / 1870 mnemonics; `cpus.dat` has 115
+  `[isa]` keys with a 128-bit capability mask (two words, 128-key ceiling, append-only at the end).
+  Only `x87` and `avx512vl` still lack a `feat` data row. **Coverage gaps must be checked against both
+  the data table and the hand-written dispatch table**: `insn_db_lookup()` consults the table before
+  the hand-written dispatch, so registering in both places shadows the hand-written implementation
+  (ADR-0026 §6).
+- **Still handled by the hand-written encoder**: `in`/`out`, descriptor instructions
+  (sgdt/sidt/lgdt/lidt/invlpg, sldt/str/lldt/ltr/verr/verw, smsw/lmsw), string instructions
+  (movs/stos/lods/cmps/scas in b/w/d/q), and the remaining 13 members of the 80286 family. The E-batch
+  assessment concluded that none of the three categories should migrate for now
+  (`design-insn-tables.md` §5).
+- **Modes and gating**: `bits 16`/`bits 32`/`bits 64` are all usable, and 8086 / 286 / 386 capability
+  gating is closed at mnemonic level; the 16/32-bit corners have no substantive gaps, and relocation
+  does not exist under the current output formats. A shift count of 1 encoded as `D0`/`D1` is not a
+  gap. Two **equivalent encodings** are deliberately not done (`xchg` register directions, `rep` with
+  the `0x66` bit order), see `syntax-v0.1.md` §9.7.
+- **Encoding coverage**: AVX-512 F/BW/DQ/CD/ER/PF and VL gating, and mask/broadcast/rounding
+  decorator permissions, are all verified against the SDM; 13 encoding specifications including
+  VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual
+  text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
+- **Language front ends**: the `lang` front end (lexer / parser / executor / assembler / disassembler)
+  and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **568 codes with
+  1436/1436 call sites (100%) carrying a code**, a hard gate.
+- **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`,
+  `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d`
+  delete, `t`/`x`).
 
-## 下一步（建议顺序）
+## Next Steps (recommended order)
 
-1. **形式级审计已正式收口（Accepted，2026-12-03）**：TC-283 起的形式级审计经 TC-284…TC-288、TC-290、TC-291 分批补齐后，337 条候选中的真实缺口全部清零；终测 same **10784** / reject **86** / diff 20 / nasm_fail 156。剩余 86 条**全部**为 NASM 宽松别名（含 AMX 32 位 21 条 / BUG-054、`pop cs`、r64/r8/r16 源宽度放宽），已逐族三方取证，结论冻结在 `docs/comparison/insn-form-gap-audit-2026-12.md` §1/§11（status: Accepted）与 ADR-0123/0204/0206。**无待办项，不要再对这 86 条重复复审或补码**；AMX 32 位若要补码须先立 ADR 改判 §4.2。
-2. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、`push`/`pop`（含 fs/gs 段寄存器）、`test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr`、一元/移位八族、`push imm`，以及 `lea` 与 `shld`/`shrd`/`bt` 族的行已标 `R2OK`；EGPR 内存基址/变址已放开（ADR-0184、ADR-0185、ADR-0186），32 位 EGPR 地址已放开（ADR-0187），8/16 位 EGPR 名字已放开（ADR-0188），`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突已统一为 `AS268`（ADR-0190）。REX2 接受面已收口。
-2. **`bt` 族没有 EVEX/NF 形状**：APX 规范 Rev 7.0 §3.1.5 的提升清单不含该族；ADR-0189 已关闭留白，`bt` 族仅 REX2（ADR-0185）。
-3. **P20 剩余候选 10 条已定性**：TC-252 逐条判为有意偏离或超范围，登记在 ADR-0074 §4.2 并由矩阵 `tc252-*` 的 `gap:` 标签锁定；今后若要补码须另开 ADR/TC 并定逐字节判据。
-4. **维护性**：指令集侧无已知等长缺口；反汇编残余 4 条表达力边界（全为 rip-rel）不再作为待做项。`lang_asm.c`、`preproc.c`、`lang_obj.c`、`lang_disasm.c`、`lang_exec.c` 与 `cli.c` 已按职责拆分（TC-260～TC-265），`config`/`theme` 的重复扫描器已合并（TC-266）；分配器、UTF-8 编码器与两处大文件的本轮拆出已收口（TC-267～TC-270）。
-5. **16 位 DOS 链接（ADR-0219 D5 第 5 阶段）**：`-f omf` 与 MZ EXE/`.COM` 链接批次 1–8 已收口（ADR-0223 D7–D14：段基址与 MZ 重定位、`group`/`GRPDEF`、组重排、`COMDEF`、唯一组公共并入、`LIDATA`、Microsoft Library 按需拉取）；32 位 OMF writer（ADR-0224）与链接器读入 → PE32（ADR-0225）均已落地；归档由独立工具 `tatum-ar` 产出（ADR-0226）。
+1. **The form-level audit is formally closed (Accepted, 2026-12-03)**: after TC-283's form-level
+   audit was filled in batch by batch through TC-284…TC-288, TC-290, and TC-291, every real gap among
+   the 337 candidates is gone; final measurement is same **10784** / reject **86** / diff 20 /
+   nasm_fail 156. All remaining 86 are NASM lenient aliases (including 21 AMX 32-bit cases / BUG-054,
+   `pop cs`, and relaxed r64/r8/r16 source widths); each family has three-way evidence and the
+   conclusion is frozen in `docs/comparison/insn-form-gap-audit-2026-12.md` §1/§11 (status: Accepted)
+   and ADR-0123/0204/0206. **No open items; do not re-review or fill codes for these 86 cases again**;
+   filling AMX 32-bit codes would first require a new ADR overturning §4.2.
+2. **REX2 expansion**: rows for `add`, the seven `arith` mnemonics, `mov`, `jmp`/`call`, `push`/`pop`
+   (including fs/gs segment registers), `test`/`imul`/`mul`/`div`/`idiv`, `mov cr/dr`, the eight
+   unary/shift families, `push imm`, plus `lea` and the `shld`/`shrd`/`bt` families are marked `R2OK`;
+   EGPR memory base/index is opened (ADR-0184, ADR-0185, ADR-0186), 32-bit EGPR addressing is opened
+   (ADR-0187), 8/16-bit EGPR names are opened (ADR-0188), and conflicts between `{rex2}` and
+   `{vex}`/`{evex}`/`{nf}` are unified as `AS268` (ADR-0190). REX2 acceptance surface has landed.
+2. **The `bt` family has no EVEX/NF shapes**: the APX specification Rev 7.0 §3.1.5 promotion list does
+   not include this family; ADR-0189 closes the blank, and the `bt` family is REX2-only (ADR-0185).
+3. **The 10 remaining P20 candidates are characterized**: TC-252 judged each one as either an
+   intentional deviation or out of scope, recorded in ADR-0074 §4.2 and locked by the `gap:` labels on
+   the `tc252-*` matrix rows; filling any of them later requires a new ADR/TC with byte-level criteria.
+4. **Maintainability**: there are no known equal-length gaps on the instruction-set side; the 4 residual
+   disassembler expressiveness boundaries (all rip-rel) are no longer treated as work items.
+   `lang_asm.c`, `preproc.c`, `lang_obj.c`, `lang_disasm.c`, `lang_exec.c`, and `cli.c` have been split
+   by responsibility (TC-260–TC-265), the duplicated scanners in `config`/`theme` are merged (TC-266),
+   and this round's extraction of the allocator, the UTF-8 encoder, and the two large files has landed
+   (TC-267–TC-270).
+5. **16-bit DOS linking (ADR-0219 D5 stage 5)**: `-f omf` and the MZ EXE/`.COM` linking batches 1–8 are
+   landed (ADR-0223 D7–D14: segment base and MZ relocation, `group`/`GRPDEF`, group reordering,
+   `COMDEF`, unique-group common folding, `LIDATA`, Microsoft Library on-demand pulls); the 32-bit OMF
+   writer (ADR-0224) and linker read-in → PE32 (ADR-0225) are both in place; archiving is produced by
+   the standalone tool `tatum-ar` (ADR-0226).
 
-## 未完成事项与遗留问题（仅未收口项）
+## Open Items and Known Issues (unclosed items only)
 
-| 事项 | 现状 | 去向 |
+| Item | Current state | Where it went |
 | --- | --- | --- |
-| 16 位 OMF 扩展 | `-f omf` 与 MZ/COM、`SEG`/组/`COMDEF`/`LIDATA`/库按需拉取已落地（ADR-0223）；32 位 OMF writer（ADR-0224）、链接器读入 → PE32（ADR-0225）、归档工具 `tatum-ar`（ADR-0226/0227）、远指针 `LOC=3/11`（ADR-0229）与 32 位段基址 `LOC=13`（ADR-0230）已落地；仍不做 4 GByte 段、组基址的 `LOC=13`、`LOC=5/6` 加载器解析、LE/LX/PharLap、`u`/`q`/`s` 与 COFF/ELF/Mach-O 成员 | ADR-0224/0225/0226/0227/0229/0230 复审触发 |
-| 清单（`-l`）可选增强 | 完整展开链、`%rep` 轮次与 `nobits` 的 `res*`/`align` 长度显示均已按 ADR-0063/0064/0106 落地 | `syntax-v0.1.md` §9.7 |
-| E2/E3 迁移（若重启） | 需放弃「诊断不变」前提并同步 6 处断言 | `design-insn-tables.md` §5 |
-| `vmovq` 的 EVEX 侧合并 GPR 与内存 | 长度无差（EVEX 前缀固定 4 字节），只差 W 位 | ADR-0042 D4 明确不做 |
-| 内存安全 | ASan / UBSan（陷阱 + 行定位）/ 覆盖率引导 fuzz（ADR-0105 / TC-145）/ 结构化变异（TC-148 的 `LLVMFuzzerCustomMutator`，TC-149 验证接管）/ 压力基线均已落地。**真实缺口**：fuzz 输入与 ASan 不能同树生效（本机 LLVM 只有动态 ASan，混链在 libFuzzer 内部假崩；语料需回 ASan 树回放，命令见 `operations.md`）；无泄漏检测（Windows ASan 无 LSan）；输入规模无上限（T-02） | `security-privacy.md` §2；ADR-0055 §6、ADR-0105 §7.2 |
-| 文件大小 / 行长无硬上限 | 压力基线只给数字不给上限；设上限会改配置项与 CLI 契约（红区） | `security-privacy.md` §2.1 |
-| `tatum-dbg` 终端覆盖 | Windows Terminal、老 conhost 主路径、Linux 真终端清单 1–13 与老 conhost 第二终端同序列均已回执（2026-12-05 用户回执「AB 都工作正常」：着色、行编辑、中文删除、粘贴排队、历史、退出恢复 6 项 + 清单 4/9/10/11–13 正常；终端名/版本未提供）；`auto` 降级 / `DB010` / `CL024` 真终端分支无测试环境（用户回执「C 没有测试环境」，确定性探针字节证据仍在） | `operations.md` §3；ADR-0108/0109 |
-| NASM 方言未支持项 | 均按 ADR-0074 §4.2 逐条登记：窄字段 `wrt`（`AS256`）、64 位 `[es:…]`（`AS056`）与 10 条审计候选、方括号伪指令 11 个全部支持（TC-294/297/298/299/300）；`-O0`/`-O1` 已按 ADR-0213 支持（TC-301）；`push imm` 的显式 `word`/`dword`/`qword` 尺寸已按 ADR-0214 支持（TC-302）；默认方言的表达、反汇编渲染与往返已由 ADR-0215 支持（TC-303）；`%pragma`、`wrt` 一族、ELF bind/visibility、Mach-O `private_extern`、`struc`、`vcmpeq_oq*` 的 k 目标形式已完成（TC-109/126/128/129/130/254） | ADR-0074 §4.2 |
-| 反汇编 4 条表达力边界 | 全部是 `rip-rel`；EVEX 128/256 的强制形式与 cpu 门控二义已由 `{evex}` 输出消除（ADR-0195） | `design-disassembler.md` §8/§8.1 |
-| 反汇编吞吐（判据已立） | NFR-08 已由 ADR-0066 立起，TC-098 已落地；四档现为 11.3 / 21.4 / 8.5 / 123.1 MB/s（改前 4.4 / 6.6 / 3.1 / 12.4）。判据只给口径、不设数值门槛；再往上须先说清「输出量本身就是成本」并立新需求 | `requirements.md` NFR-08；ADR-0066；`design-disassembler.md` §8.8；`plan/roadmap.md` |
-| 测试环境依赖 | **Linux（Ubuntu 26.04.1 / GCC 15.2.0，2026-12-05 实测）**：Debug/Release 全量构建零错误，CTest 各 **288/288**；9 项 NASM/iced 对拍曾因缺依赖 SKIP，补上 NASM 路径/源码与 iced-x86 后已全部 Passed；`lexer_dfa_diff` 因用户 PATH 无 Node 按 SKIP 77（带 Node 时 Passed），`unit_python` / `insn_tables_gen` 全 Passed。**Windows**：Node 已装 v22.23.4，`lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` 三项最近全 **Passed**（SKIP 77 仅是无 Node 时的兜底，本机未触发）；`lexer_diff/corpus.json` 不含 `\r` 是 `diff_lexer_dfa.py` 的有意口径（LF 由 `.gitattributes` 强制、比较前归一化 CRLF），非缺口。**网站演示器**的 10 个交互示例已由 CTest `web_demo_smoke` 自动回归（Node < 22 或无浏览器时 SKIP 77），不再有真人工项 | 全部自动化（依赖缺失 SKIP 77） |
-| 文件卫生 | 2026-12-03 已补 12 个文本跟踪文件的末尾换行（`script.js` 尾部 4 空格一并剥掉）；3 个有意保留：`tests/fuzz/corpus/disasm-evex.bin`（二进制语料按字节契约）、`docs/adr/0159-amx.md` 与 `.ai/sessions/archive/2026-11/SESSION-20261121-02.md`（冻结历史，补换行会触发无意义升版）。其它克隆若仍是 CRLF，重新签出一次即可 | 已收口 |
+| 16-bit OMF extensions | `-f omf` with MZ/COM, `SEG`/groups/`COMDEF`/`LIDATA`/library on-demand pulls are in place (ADR-0223); the 32-bit OMF writer (ADR-0224), linker read-in → PE32 (ADR-0225), the archiver `tatum-ar` (ADR-0226/0227), far pointers `LOC=3/11` (ADR-0229), and 32-bit segment base `LOC=13` (ADR-0230) are in place; still not done: 4 GByte segments, group-base `LOC=13`, `LOC=5/6` loader resolution, LE/LX/PharLap, `u`/`q`/`s`, and COFF/ELF/Mach-O members | ADR-0224/0225/0226/0227/0229/0230 review triggers |
+| Optional listing (`-l`) enhancements | Full expansion chains, `%rep` rounds, and `nobits` `res*`/`align` length display are all landed per ADR-0063/0064/0106 | `syntax-v0.1.md` §9.7 |
+| E2/E3 migration (if restarted) | Requires dropping the "diagnostics unchanged" premise and updating 6 assertions in step | `design-insn-tables.md` §5 |
+| Merging GPR and memory on the EVEX side of `vmovq` | No length difference (the EVEX prefix is a fixed 4 bytes); only the W bit differs | ADR-0042 D4 explicitly declines |
+| Memory safety | ASan / UBSan (traps + line attribution) / coverage-guided fuzz (ADR-0105 / TC-145) / structured mutation (TC-148's `LLVMFuzzerCustomMutator`, with TC-149 verifying takeover) / stress baselines are all in place. **Real gaps**: fuzz inputs and ASan cannot be active in the same tree (the local LLVM only has dynamic ASan, and mixing them makes libFuzzer crash spuriously; corpora must be replayed in the ASan tree, see `operations.md`); no leak detection (Windows ASan has no LSan); no input-size ceiling (T-02) | `security-privacy.md` §2; ADR-0055 §6, ADR-0105 §7.2 |
+| No hard ceiling on file size / line length | Stress baselines give numbers only, not ceilings; imposing a ceiling would change a config option and the CLI contract (red zone) | `security-privacy.md` §2.1 |
+| `tatum-dbg` terminal coverage | Windows Terminal, the legacy conhost main path, the Linux real-terminal checklist 1–13, and the legacy conhost second-terminal same-sequence runs all have receipts (2026-12-05 user receipt "AB both work normally": coloring, line editing, Chinese deletion, paste queuing, history, exit restoration, 6 items + checklist 4/9/10/11–13 normal; terminal name/version not provided); the `auto` fallback / `DB010` / `CL024` real-terminal branches have no test environment (user receipt "C has no test environment", deterministic probe byte evidence still stands) | `operations.md` §3; ADR-0108/0109 |
+| Unsupported NASM-dialect items | All recorded one by one per ADR-0074 §4.2: narrow-field `wrt` (`AS256`), 64-bit `[es:…]` (`AS056`), and 10 audit candidates; all 11 bracket pseudo-instructions are supported (TC-294/297/298/299/300); `-O0`/`-O1` are supported per ADR-0213 (TC-301); explicit `word`/`dword`/`qword` sizes for `push imm` are supported per ADR-0214 (TC-302); expressions, disassembly rendering, and round-trip in the default dialect are supported per ADR-0215 (TC-303); `%pragma`, the `wrt` family, ELF bind/visibility, Mach-O `private_extern`, `struc`, and the k-destination form of `vcmpeq_oq*` are done (TC-109/126/128/129/130/254) | ADR-0074 §4.2 |
+| 4 disassembler expressiveness boundaries | All are `rip-rel`; the forced EVEX 128/256 forms and the cpu-gating ambiguity are removed by `{evex}` output (ADR-0195) | `design-disassembler.md` §8/§8.1 |
+| Disassembler throughput (criteria established) | NFR-08 was established by ADR-0066 and landed in TC-098; the four tiers are now 11.3 / 21.4 / 8.5 / 123.1 MB/s (before: 4.4 / 6.6 / 3.1 / 12.4). The criterion defines the measurement, not a numeric threshold; going further first requires arguing that "output volume is itself the cost" and establishing a new requirement | `requirements.md` NFR-08; ADR-0066; `design-disassembler.md` §8.8; `plan/roadmap.md` |
+| Test-environment dependencies | **Linux (Ubuntu 26.04.1 / GCC 15.2.0, measured 2026-12-05)**: Debug/Release full builds have zero errors and CTest is **288/288** in each; 9 NASM/iced cross-checks previously SKIPped for missing dependencies and all Passed once the NASM path/source and iced-x86 were supplied; `lexer_dfa_diff` SKIPs 77 because the user's PATH has no Node (Passed with Node), while `unit_python` / `insn_tables_gen` all Passed. **Windows**: Node v22.23.4 is installed and `lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` all recently **Passed** (SKIP 77 is only the no-Node fallback and did not trigger here); `lexer_diff/corpus.json` containing no `\r` is the intended contract of `diff_lexer_dfa.py` (LF enforced by `.gitattributes`, CRLF normalized before comparison), not a gap. The website demo's 10 interactive examples are now auto-regressed by the CTest `web_demo_smoke` (SKIP 77 when Node < 22 or no browser), so there are no genuine manual items left | Fully automated (SKIP 77 when dependencies are missing) |
+| File hygiene | On 2026-12-03, trailing newlines were added to 12 tracked text files (the 4 trailing spaces at the end of `script.js` were stripped as well); 3 are intentionally left alone: `tests/fuzz/corpus/disasm-evex.bin` (binary corpus governed by a byte contract), `docs/adr/0159-amx.md`, and `.ai/sessions/archive/2026-11/SESSION-20261121-02.md` (frozen history; adding a newline would trigger a meaningless version bump). Other clones still on CRLF just need one fresh checkout | Closed |
 
-## 关键数字（2026-12-11，数值均由命令实测）
+## Key Numbers (2026-12-11, all values measured by command)
 
-| 指标 | 数值 |
+| Metric | Value |
 | --- | --- |
-| `insns.dat` | 4946 行；4240 形式；1870 助记符；115 能力键 |
-| 操作数类型词 / 编码规格 | 101 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
-| CTest | **309**（Debug/Release 均 309/309；`elf64_e2e`、`elf32_e2e` 与 `macho64_e2e` 在 Windows 按 77 SKIP；`masm_pp_e2e` 为 TC-328 新增）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
-| 可执行产物 | 4 个：`tatum`、`tatum-dbg`、`tatum-link`、`tatum-ar` |
-| 单元测试 | 31 个：`test_lang_asm` **14809**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_omf` 201、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_directives` 1564、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 27、`test_link_merge` 19、`test_link_pe` 77、`test_link_elf` 66、`test_link_elf_dyn` 94、`test_link_macho` 107、`test_link_macho_dyn` 39、`test_link_omf` 601、`test_ar_lib` 107 等（逐项口径见 `testing.md`） |
-| Python 黑盒 | `tatum` 455 条、`tatum-dbg` 70 条 |
-| 诊断错误码 | **568** 个；覆盖率 **1436/1436（100%）**，硬门禁；`error` 不可抑制 |
-| 受控文档 / ID 引用 / ADR | 312 份 / 6401 处 / 234 条（另有 1 份模板、5 份摘要分卷；`docs/zh-Hans/` 为译文镜像，不计入） |
-| 需求 / 风险 | 103 FR + 8 NFR（全部在 `traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
-| 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
-| 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |
-| 内存压力 | 地板 9.7 MB；源文本 ×19；`%rep` 上限内 9.9 MB；反汇编 ×2 |
-| 反汇编吞吐 | `roundtrip` 4.7 MB/s、`known-repeat` 7.2、`random` 3.4、`prefix-dense` 13.1（Release 5 次中位；只给基线不给目标） |
-| `AGENTS.md` 规模 | 174 行 / 12.9 KB（契约形态见 ADR-0008；`tools/check_context_budget.py` 上限 16 KB） |
+| `insns.dat` | 4946 lines; 4240 forms; 1870 mnemonics; 115 capability keys |
+| Operand type words / encoding specs | 101 / 13 kinds (VEX, EVEX, SSE, FIXED, X87, GPR, BR, FAR, MOFFS, ENTER, 3DNOW, XOP, REX2) |
+| CTest | **309** (309/309 in both Debug and Release; `elf64_e2e`, `elf32_e2e`, and `macho64_e2e` SKIP as 77 on Windows; `masm_pp_e2e` is new in TC-328); `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
+| Executables | 4: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar` |
+| Unit tests | 31: `test_lang_asm` **14809**, `test_lang_disasm` **11175**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 264, `test_lang_parser` 251, `test_directives` 1564, `test_lang_exec` 146, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 3, `test_exec` 164, `test_link_coff` 27, `test_link_merge` 19, `test_link_pe` 77, `test_link_elf` 66, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` 107, and others (per-item definitions in `testing.md`) |
+| Python black box | `tatum` 455 cases, `tatum-dbg` 70 cases |
+| Diagnostic error codes | **568**; coverage **1436/1436 (100%)**, a hard gate; `error` cannot be suppressed |
+| Controlled docs / ID references / ADRs | 312 / 6401 / 234 (plus 1 template and 5 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
+| Requirements / risks | 103 FR + 8 NFR (all have rows in `traceability.md`); 9 RISK (7 active, 2 mitigated) |
+| Lexer differential corpus | 100 cases (`tests/lexer_diff/corpus.json`) |
+| Memory safety | ASan 3000 rounds with zero findings (`assemble=1970 disasm=1030`); UBSan trap and line-attribution modes never triggered; libFuzzer 20,000 rounds all green; no leak detection (Windows ASan has no LSan) |
+| Memory stress | Floor 9.7 MB; source text ×19; 9.9 MB within the `%rep` ceiling; disassembly ×2 |
+| Disassembler throughput | `roundtrip` 4.7 MB/s, `known-repeat` 7.2, `random` 3.4, `prefix-dense` 13.1 (median of 5 Release runs; baselines only, no targets) |
+| `AGENTS.md` size | 174 lines / 12.9 KB (contract form in ADR-0008; `tools/check_context_budget.py` ceiling is 16 KB) |
 
-## 构建与测试命令
+## Build and Test Commands
 
-Windows：`cmake`/`ctest` 不在 PATH 中，使用 Visual Studio 18 自带版本：
+Windows: `cmake`/`ctest` are not on PATH, so use the versions bundled with Visual Studio 18:
 
 ```sh
 CMAKE="/c/Program Files/Microsoft Visual Studio/18/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
@@ -101,7 +179,7 @@ CTEST="/c/Program Files/Microsoft Visual Studio/18/Enterprise/Common7/IDE/Common
 python tests/check_insn_tables.py
 ```
 
-Linux / macOS（单配置生成器，Release 需独立树 `build-release/`）：
+Linux / macOS (single-config generators; Release needs its own tree `build-release/`):
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
@@ -112,20 +190,29 @@ cmake --build build-release --config Release
 ctest --test-dir build-release -C Release -j 8 --output-on-failure < /dev/null
 ```
 
-摘要模式（推荐；完整日志写入 `temp/`，成功只看尾部，失败只看对应日志末尾）：
+Summary mode (recommended; full logs go to `temp/`, look only at the tail on success and the end of
+the matching log on failure):
 
 ```sh
 mkdir -p temp
 "$CMAKE" --build build --config Debug > temp/build-debug.log 2>&1; echo "build-debug rc=$?"
-# 若 build rc 非 0，先 tail -40 temp/build-debug.log，不要继续 ctest
+# If build rc is non-zero, tail -40 temp/build-debug.log first; do not proceed to ctest
 "$CTEST" --test-dir build -C Debug --output-on-failure > temp/ctest-debug.log 2>&1; echo "ctest-debug rc=$?"
 tail -5 temp/ctest-debug.log
 ```
 
-构建目录统一是仓库根的 `build/`；构建前 `unset https_proxy http_proxy`，跑 Python 测试前 `unset PYTHONPATH`（`operations.md` §3）。AI 工具/非交互 shell 与登录终端的环境差异（PATH、Python 解释器、注入 shim）处理见 `operations.md` §1.4/§1.5；Linux 单配置生成器下 Release 用独立的 `build-release/` 树。
+The build directory is always `build/` at the repository root; `unset https_proxy http_proxy` before
+building and `unset PYTHONPATH` before running Python tests (`operations.md` §3). For environment
+differences between AI tools / non-interactive shells and login terminals (PATH, Python interpreter,
+injected shims), see `operations.md` §1.4/§1.5; with single-config generators on Linux, Release uses
+a separate `build-release/` tree.
 
-## 文档地图与维护规则
+## Document Map and Maintenance Rules
 
-- **文档地图**只在 [`index.md`](./index.md) §1 维护；**按需定位**用 [`context-map.md`](./context-map.md)（章节 → 行号区间 → 体量）。
-- 本文件每批完成后**整体重写**，只放当前有效事实；完整编年追加到 `development-log.md`；单轮细节写 `.ai/sessions/`；运行数字必须由命令实测后填写（`AGENTS.md` §6）。
-- 体积上限由 `tools/check_context_budget.py` 门禁：本文件 ≤ 20 KB、单份交接 ≤ 8 KB、单张任务卡 ≤ 24 KB。
+- The **document map** is maintained only in [`index.md`](./index.md) §1; for **on-demand location**
+  use [`context-map.md`](./context-map.md) (section → line range → size).
+- This file is **rewritten in full** after each batch and holds only currently valid facts; the full
+  chronicle is appended to `development-log.md`; per-round details go to `.ai/sessions/`; runtime
+  numbers must be measured by command before being written (`AGENTS.md` §6).
+- Size ceilings are gated by `tools/check_context_budget.py`: this file ≤ 24 KB, a single handoff ≤ 8 KB,
+  a single task card ≤ 24 KB.

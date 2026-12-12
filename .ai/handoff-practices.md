@@ -600,6 +600,24 @@
   "incomplete explicit mapping pair". Use `title: "Foo (bar: baz)"`.
   Source: `docs/design-linker.md`, `website/.vitepress/config.mts`.
 
+- **Generated documents must be translated in their generator**: `docs/context-map.md`
+  is fully emitted by `tools/gen_context_map.py`, and `--check` compares the
+  file byte-for-byte, so editing the `.md` is always reverted or rejected.
+  Translate `PREAMBLE`/`TRAILER`/table headers in the script, then regenerate.
+  Source: `tools/gen_context_map.py`, `tools/check_context_budget.py`.
+
+- **English source inflates byte ceilings calibrated on Chinese**: the same
+  content runs ~13% longer, so `docs/development-status.md` went from 20 KB to
+  24 KB. Raise the cap in `tools/check_context_budget.py` and update every
+  place quoting the number (`development-status.md` P0 block, `docs/index.md`,
+  `docs/process/ai-workflow.md`, the `gen_context_map.py` preamble).
+  Source: `tools/check_context_budget.py` `RULES`, ADR-0234.
+
+- **Generated pages still need a `category`**: the sidebar builder aborts the
+  whole site build when a mirrored document lacks a legal `category`, so any
+  new template in a generator must carry `category:` in its frontmatter.
+  Source: `website/.vitepress/config.mts`, `tools/gen_context_map.py`.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

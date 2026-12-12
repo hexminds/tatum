@@ -42,44 +42,67 @@ DOCS = [
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)$")
 
 PREAMBLE = """---
-title: 上下文定位图
+title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.1
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-13
+category: overview
 source_of_truth: false
 ---
 
-# 上下文定位图
+# Context Map
 
-本文件回答一个问题：**这个任务该读哪几段**。它是导航，不是事实源；内容与行号以各文档为准。
+This file answers one question: **which sections should I read for this task**. It is navigation,
+not a source of truth; content and line numbers follow each document.
 
-- **唯一必读全文**：[`development-status.md`](./development-status.md)（≤ 20 KB）与 `.ai/sessions/` 最新一份交接。
-- **按章节读**：先用本表定位起始行，再用 `Read` 的 `offset`/`limit` 读 1–3 段，单次不超过 150 行。
-- **禁止整读**：`development-log.md`、`test-cases.md`、`tests/test-cases.cmake`、`tools/insns.dat`、`src/lang_*tables.h`、Golden 与任何生成物。
-- **收录粒度**：默认到二级标题；`design-insn-tables.md` 到三级（它最大且最常被按批次查阅）。更细的锚点用 `grep -n '^### ' <doc>` 定位。
-- **`development-log.md` 不在此表**：它近 200 节、按批次追加，回溯时用 `grep -nE '^## ' docs/development-log.md` 按日期或卡片号定位。
-- **行号会漂移**：本表按 2026-12-02 实测生成；文档改动后行号可能偏移，标题不变时用 `grep -n '^## ' <doc>` 重新定位。
+- **The only must-read-whole documents**: [`development-status.md`](./development-status.md) (≤ 24 KB)
+  and the latest handoff under `.ai/sessions/`.
+- **Read by section**: locate the start line in this table first, then read 1–3 sections with `Read`'s
+  `offset`/`limit`, never more than 150 lines at a time.
+- **Never read whole**: `development-log.md`, `test-cases.md`, `tests/test-cases.cmake`,
+  `tools/insns.dat`, `src/lang_*tables.h`, Golden files, and any generated artifact.
+- **Granularity**: level-two headings by default; `design-insn-tables.md` goes to level three (it is
+  the largest document and is most often consulted batch by batch). For finer anchors use
+  `grep -n '^### ' <doc>`.
+- **`development-log.md` is not listed here**: it has nearly 200 sections and is appended batch by
+  batch; locate by date or card number with `grep -nE '^## ' docs/development-log.md`.
+- **Line numbers drift**: this table was generated from measurements taken on 2026-12-13. Line
+  numbers may shift after documents change; when a heading is unchanged, relocate it with
+  `grep -n '^## ' <doc>`.
 
-## 1. 按任务类型的读法
+## 1. Reading Recipes by Task Type
 
-| 任务类型 | 必读 | 按需（读章节，不读全文） |
+| Task type | Must read | As needed (read sections, not whole files) |
 | --- | --- | --- |
-| 任何任务（起点） | `AGENTS.md`、`development-status.md` 全文、最新交接 | 本文件 §2 |
-| 新增指令（数据行） | `guide-add-instruction.md`、`design-insn-tables.md` §2 | `syntax-v0.1.md` §9 |
-| 新编码种类 | 上者 + `high-level-design.md` 相关模块 | 对应 ADR、`src/lang_asm.c` 匹配/发射路径 |
-| 词法 / 语法 / 宏 | `syntax-v0.1.md` 或 `macro-system.md` 对应章 | `high-level-design.md` §2–§3 |
-| 反汇编 | `design-disassembler.md` 对应章 | `design-insn-tables.md` 的数据行约定 |
-| 目标文件 | `design-object-files.md` | 对应 ADR |
-| 配置 / CLI | `keywords.md` §7、`testing.md` 的 Golden 说明 | `src/opts.c` |
-| 构建 / 跨平台 | `operations.md` §2–§3 | `CMakeLists.txt` |
-| 文档批次 | `index.md` §1.4、`testing.md` §1.1 | 相关受控文档 |
+| Any task (starting point) | `AGENTS.md`, all of `development-status.md`, latest handoff | §2 of this file |
+| Adding an instruction (data row) | `guide-add-instruction.md`, `design-insn-tables.md` §2 | `syntax-v0.1.md` §9 |
+| New encoding kind | The above + the relevant module in `high-level-design.md` | The corresponding ADR, match/emit paths in `src/lang_asm.c` |
+| Lexing / syntax / macros | The matching chapter in `syntax-v0.1.md` or `macro-system.md` | `high-level-design.md` §2–§3 |
+| Disassembly | The matching chapter in `design-disassembler.md` | Data-row conventions in `design-insn-tables.md` |
+| Object files | `design-object-files.md` | The corresponding ADR |
+| Config / CLI | `keywords.md` §7, the Golden notes in `testing.md` | `src/opts.c` |
+| Build / cross-platform | `operations.md` §2–§3 | `CMakeLists.txt` |
+| Documentation batch | `index.md` §1.4, `testing.md` §1.1 | The relevant controlled documents |
 
-## 2. 文档章节索引
+## 1.1 Reading Paths by Role
+
+Since the numbering was removed (ADR-0233), reading order is no longer implied by file-name prefixes;
+this section states it:
+
+| Role | Path |
+| --- | --- |
+| Contributor (implementation changes) | `AGENTS.md` → `development-status.md` → the matching FR in `requirements.md` → `high-level-design.md` → the matching low-level design topic → the relevant ADR → `testing.md` |
+| User (looking up syntax/CLI) | `guide-user-manual.md` → `syntax-v0.1.md` / `macro-system.md` → `keywords.md` → `operations.md` |
+| Reviewer (decisions and coverage) | `index.md` §1.1 → the `adr/` index → `traceability.md` → `security-privacy.md` → archived reports in `comparison/` |
+
+To look up by change type see §1; to locate by section see §2.
+
+## 2. Document Section Index
 """
 
-TRAILER = """## 3. 高频定位命令
+TRAILER = """## 3. Frequently Used Locator Commands
 
 ```sh
 grep -nE '^## |^### ' docs/design-insn-tables.md
@@ -88,11 +111,13 @@ grep -n '^### ' .ai/sessions/INDEX.md
 grep -n 'avx512' tools/insns.dat | head
 ```
 
-## 4. 维护
+## 4. Maintenance
 
-重跑 `python tools/gen_context_map.py` 即可刷新行号与体量；`--check` 只比较内容不写盘。
-章节标题是唯一被引用的锚点，改标题等于改导航契约，须同批重新生成本文件。
-体积门禁见 `tools/check_context_budget.py`。
+Re-run `python tools/gen_context_map.py` to refresh line numbers and sizes; `--check` only compares
+content and writes nothing.
+Section headings are the only anchors that get referenced, so changing a heading changes the
+navigation contract and requires regenerating this file in the same batch.
+The size gate lives in `tools/check_context_budget.py`.
 """
 
 
@@ -110,8 +135,8 @@ def render() -> str:
         text = path.read_text(encoding="utf-8")
         lines = text.split("\n")
         size_kb = len(text.encode("utf-8")) / 1024
-        parts.append(f"### `{rel}` — {size_kb:,.0f} KB / {len(lines)} 行\n")
-        parts.append("| 章节 | 起始行 | 约 KB |")
+        parts.append(f"### `{rel}` — {size_kb:,.0f} KB / {len(lines)} lines\n")
+        parts.append("| Section | Start line | Approx. KB |")
         parts.append("| --- | --- | --- |")
         heads = []
         in_fence = False

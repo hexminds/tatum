@@ -1,10 +1,10 @@
 ---
 title: AI 协作流程
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -47,7 +47,7 @@ source_of_truth: true
 
 阅读分级：
 
-- **必读全文**：[`docs/development-status.md`](../development-status.md)（≤ 20 KB）、`.ai/sessions/` 最新一份（先从 [`INDEX.md`](../../.ai/sessions/INDEX.md) 找）。
+- **必读全文**：[`docs/development-status.md`](../development-status.md)（≤ 24 KB）、`.ai/sessions/` 最新一份（先从 [`INDEX.md`](../../.ai/sessions/INDEX.md) 找）。
 - **按需定位**：[`.ai/handoff-practices.md`](../../.ai/handoff-practices.md) 按主题给出实操陷阱的「症状 → 判据 → 权威出处」，动构建/测试/编码器/反汇编/对象格式/诊断/前端前只读对应节，不整读；[`docs/context-map.md`](../context-map.md) 给出每份文档的章节 → 起始行 → 约体量，用它定位后只读 1–3 段。当前任务组见 [`docs/plan/roadmap.md`](../plan/roadmap.md)；编码细节见 [`docs/design-insn-tables.md`](../design-insn-tables.md) 相关批次；语言行为见 [`docs/syntax-v0.1.md`](../syntax-v0.1.md) 相关章；测试策略见 [`docs/testing.md`](../testing.md) 相关小节。
 - **禁止整读**：[`docs/development-log.md`](../development-log.md)、[`docs/test-cases.md`](../test-cases.md)、`tests/test-cases.cmake`、`tools/insns.dat`、`src/lang_*_tables.h`、`docs/web/index.html`、Golden 文件、已归档计划，以及 `temp/`、`build/` 下的输出。用 `grep` 或检查脚本定位后按行号读取。
 - **读取方式**：先查 `context-map.md`，再用 `Read` 的 `offset`/`limit`；单次 `Read` 建议不超过 150 行，超过 300 行的文档不得整读。
