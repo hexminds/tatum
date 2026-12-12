@@ -2,10 +2,11 @@
 card_id: TC-331
 title: MASM STRUCT/STRUC/UNION/RECORD/TYPEDEF 类型与结构
 level: L2
-status: Confirmed
+status: Completed
 owner: funnyddq
 created: 2026-12-11
 confirmed: 2026-12-11
+completed: 2026-12-12
 related_adr: [ADR-0231]
 related_inv: [INV-01, INV-06, INV-08]
 ---
@@ -167,7 +168,7 @@ L2：`--syntax masm` 的语言可见行为变化（此前显式拒绝的源开�
       `gen_diag_codes.py` 重生成，`diag_codes_check` 通过）
 - [x] 受控文档已升版且本卡只做一轮 `+0.1`（STATUS 2.233→2.234、
       LOG 0.418→0.419、SYNTAX 1.100→1.101，`doc_version.py --check` 通过）
-- [ ] 提交信息含 type 前缀与编号锚点（未提交：未获授权）
+- [x] 提交信息含 type 前缀与编号锚点（已提交 `4e07666`）
 - [x] 无新增编译警告（Debug/Release 构建日志零 warning）
 
 ## 需要同步的文档
