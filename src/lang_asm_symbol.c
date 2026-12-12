@@ -139,6 +139,13 @@ const char *local_full_name(Asm *a, const char *local) {
 }
 
 
+/* MASM 结构/联合/记录字段的「类型.字段」完整名（ADR-0231 B4 / TC-331）。
+ * 与局部标签共用 dotted_name 的驻留池拼名。 */
+const char *masm_member_name(Asm *a, const char *type, const char *field) {
+    return dotted_name(a, type, field);
+}
+
+
 /* NASM 方言 `equ` 常量表（ADR-0074 D3）：查找命中返回 true 并给出数值。
  * 放在符号表之前判——`equ` 名字不进 LangSymtab，二者的命名空间在 NASM
  * 里是同一个，这里按「先常量后标签」处理，重复定义由 NASM 侧报错。 */
@@ -322,6 +329,97 @@ int64_t asm86_length_find(const Asm *a, const char *name) {
 }
 
 
+/* ---- MASM 类型注册表（ADR-0231 B4 / TC-331）---- */
+
+MasmType *masm_type_find(const Asm *a, const char *name) {
+    for (size_t i = 0; i < a->n_masm_types; i++) {
+        if (asm_name_eq(a, a->masm_types[i].name, name)) {
+            return &a->masm_types[i];
+        }
+    }
+    return NULL;
+}
+
+/* 注册（或复用）一个 MASM 类型名。返回借用指针；字段表与尺寸由调用方
+ * 继续填充。 */
+MasmType *masm_type_add(Asm *a, const char *name, MasmTypeKind kind) {
+    MasmType *t = masm_type_find(a, name);
+    if (t) {
+        t->kind = kind;
+        return t;
+    }
+    if (a->n_masm_types == a->cap_masm_types) {
+        size_t    ncap = a->cap_masm_types ? a->cap_masm_types * 2 : 8;
+        MasmType *nv =
+            (MasmType *)xrealloc(a->masm_types, ncap * sizeof *nv);
+        a->masm_types = nv;
+        a->cap_masm_types = ncap;
+    }
+    t = &a->masm_types[a->n_masm_types++];
+    memset(t, 0, sizeof *t);
+    t->name = lang_pool_intern(a->pool, name, strlen(name));
+    t->kind = kind;
+    return t;
+}
+
+/* 在指定类型里按名查字段（大小写不敏感）。 */
+const MasmField *masm_field_find(const Asm *a, const MasmType *t,
+                                 const char *name) {
+    for (size_t i = 0; i < t->n_fields; i++) {
+        if (asm_name_eq(a, t->fields[i].name, name)) {
+            return &t->fields[i];
+        }
+    }
+    return NULL;
+}
+
+/* 数据标签 -> 类型名 的关联（`p Point <…>` → p 的类型为 Point）。 */
+void masm_sym_ty_set(Asm *a, const char *sym, const char *type) {
+    for (size_t i = 0; i < a->n_sym_ty; i++) {
+        if (asm_name_eq(a, a->sym_ty[i].name, sym)) {
+            a->sym_ty[i].type =
+                lang_pool_intern(a->pool, type, strlen(type));
+            return;
+        }
+    }
+    if (a->n_sym_ty == a->cap_sym_ty) {
+        size_t ncap = a->cap_sym_ty ? a->cap_sym_ty * 2 : 8;
+        a->sym_ty = xrealloc(a->sym_ty, ncap * sizeof *a->sym_ty);
+        a->cap_sym_ty = ncap;
+    }
+    a->sym_ty[a->n_sym_ty].name =
+        lang_pool_intern(a->pool, sym, strlen(sym));
+    a->sym_ty[a->n_sym_ty].type =
+        lang_pool_intern(a->pool, type, strlen(type));
+    a->n_sym_ty++;
+}
+
+const char *masm_sym_ty_find(const Asm *a, const char *sym) {
+    for (size_t i = 0; i < a->n_sym_ty; i++) {
+        if (asm_name_eq(a, a->sym_ty[i].name, sym)) {
+            return a->sym_ty[i].type;
+        }
+    }
+    return NULL;
+}
+
+/* 类型尺寸：typedef 别名递归指向目标类型，其余取已登记的 size。 */
+int64_t masm_type_size(const Asm *a, const char *name) {
+    for (int depth = 0; depth < 32; depth++) {
+        const MasmType *t = masm_type_find(a, name);
+        if (!t) {
+            return 0;
+        }
+        if (t->kind == MASM_TY_TYPEDEF && t->target) {
+            name = t->target;
+            continue;
+        }
+        return t->size;
+    }
+    return 0;
+}
+
+
 /* `LABEL FAR/NEAR` 属性（ADR-0163）：far 标签的直接分支发 `EA/9A`。 */
 void asm86_far_set(Asm *a, const char *name, int far) {
     for (size_t i = 0; i < a->n_sym_far; i++) {
@@ -364,10 +462,38 @@ int asm86_width_of_expr(const Asm *a, const LangExpr *e) {
             strcasecmp(e->u.unary.op, "seg") == 0 ||
             strcasecmp(e->u.unary.op, "type") == 0 ||
             strcasecmp(e->u.unary.op, "length") == 0 ||
-            strcasecmp(e->u.unary.op, "size") == 0) {
+            strcasecmp(e->u.unary.op, "size") == 0 ||
+            strcasecmp(e->u.unary.op, "mask") == 0 ||
+            strcasecmp(e->u.unary.op, "width") == 0) {
             return 0;
         }
         return asm86_width_of_expr(a, e->u.unary.operand);
+    case LANG_EXPR_MEMBER: {
+        /* `type.field` 是常量偏移（无宽度）；`var.field` 取字段字节宽
+         * （ADR-0231 B4）。 */
+        const LangExpr *base = e->u.member.base;
+        const char     *type = NULL;
+        if (base && base->kind == LANG_EXPR_IDENT) {
+            if (masm_type_find(a, base->u.text)) {
+                return 0;
+            }
+            type = masm_sym_ty_find(a, base->u.text);
+        }
+        if (!type) {
+            return 0;
+        }
+        const MasmType *t = masm_type_find(a, type);
+        for (int depth = 0;
+             t && t->kind == MASM_TY_TYPEDEF && t->target && depth < 32;
+             depth++) {
+            t = masm_type_find(a, t->target);
+        }
+        if (!t) {
+            return 0;
+        }
+        const MasmField *f = masm_field_find(a, t, e->u.member.field);
+        return f ? (int)f->size : 0;
+    }
     case LANG_EXPR_BINARY: {
         int w = asm86_width_of_expr(a, e->u.binary.lhs);
         return w ? w : asm86_width_of_expr(a, e->u.binary.rhs);
@@ -395,10 +521,22 @@ bool asm86_expr_refs_data_label(const Asm *a, const LangExpr *e) {
             strcasecmp(e->u.unary.op, "seg") == 0 ||
             strcasecmp(e->u.unary.op, "type") == 0 ||
             strcasecmp(e->u.unary.op, "length") == 0 ||
-            strcasecmp(e->u.unary.op, "size") == 0) {
+            strcasecmp(e->u.unary.op, "size") == 0 ||
+            strcasecmp(e->u.unary.op, "mask") == 0 ||
+            strcasecmp(e->u.unary.op, "width") == 0) {
             return false;
         }
         return asm86_expr_refs_data_label(a, e->u.unary.operand);
+    case LANG_EXPR_MEMBER: {
+        /* `type.field` 求常量偏移（立即数）；`var.field` 是数据符号的
+         * 内存引用（ADR-0231 B4）。 */
+        const LangExpr *base = e->u.member.base;
+        if (base && base->kind == LANG_EXPR_IDENT &&
+            masm_type_find(a, base->u.text)) {
+            return false;
+        }
+        return true;
+    }
     case LANG_EXPR_BINARY:
         return asm86_expr_refs_data_label(a, e->u.binary.lhs) ||
                asm86_expr_refs_data_label(a, e->u.binary.rhs);

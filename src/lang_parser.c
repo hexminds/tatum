@@ -314,6 +314,10 @@ static bool parse_atom(Parser *p, LangExpr **out) {
             op = "length";
         } else if (p->masm && strcasecmp(t->text, "size") == 0) {
             op = "size";
+        } else if (p->masm && strcasecmp(t->text, "mask") == 0) {
+            op = "mask";
+        } else if (p->masm && strcasecmp(t->text, "width") == 0) {
+            op = "width";
         }
         if (op) {
             LangExpr *e = new_expr(LANG_EXPR_UNARY, t->line, t->col);
@@ -448,6 +452,25 @@ static bool parse_expr_prec(Parser *p, int min_prec, LangExpr **out) {
     if (!parse_unary(p, &lhs)) {
         return false;
     }
+
+    /* MASM 后缀成员访问 `base.field`（ADR-0231 B4）：绑定比一切二元运算
+     * 都紧。`.` 后必须紧跟标识符；单个 `.name` 是局部标号引用，不属于
+     * 这里（MASM 无此形式，见 merge_local_refs）。 */
+    if (p->masm) {
+        for (;;) {
+            const LangTok *t = cur(p);
+            if (!is_punct(t, ".") || peek(p, 1)->kind != LANG_TOK_IDENT) {
+                break;
+            }
+            p->i++; /* 跳过 '.' */
+            LangExpr *e = new_expr(LANG_EXPR_MEMBER, t->line, t->col);
+            e->u.member.base = lhs;
+            e->u.member.field = cur(p)->text;
+            p->i++; /* 跳过字段名 */
+            lhs = e;
+        }
+    }
+
     for (;;) {
         const LangTok *t = cur(p);
         int            prec;

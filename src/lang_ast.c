@@ -37,6 +37,9 @@ void lang_expr_free(LangExpr *e) {
         lang_expr_free(e->u.binary.lhs);
         lang_expr_free(e->u.binary.rhs);
         break;
+    case LANG_EXPR_MEMBER:
+        lang_expr_free(e->u.member.base);
+        break;
     }
     free(e);
 }

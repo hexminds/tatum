@@ -191,6 +191,35 @@ typedef struct {
     int64_t     value;
 } AsmEqu;
 
+/* MASM 类型注册表（ADR-0231 B4 / TC-331）：STRUCT/STRUC/UNION/RECORD/
+ * TYPEDEF 的类型名 -> 布局信息。名字借用驻留池；数量小，线性查找。 */
+typedef enum {
+    MASM_TY_STRUCT = 0, /* STRUCT / STRUC：字段按对齐顺序排列 */
+    MASM_TY_UNION,      /* UNION：字段全部落在 0 偏移、尺寸取最大 */
+    MASM_TY_RECORD,     /* RECORD：位字段，总位宽 <= 32 */
+    MASM_TY_TYPEDEF     /* TYPEDEF：别名（PTR/NEAR/FAR/已有类型） */
+} MasmTypeKind;
+
+typedef struct {
+    const char *name;   /* 字段名（借用驻留池） */
+    int64_t     offset; /* struct/union：字节偏移；record：位位移（自低位） */
+    int64_t     size;   /* struct/union：字节尺寸（record 恒 0） */
+    int64_t     elem;   /* struct/union：元素宽度（实例化逐项写出的字节数） */
+    int64_t     width;  /* record：位宽 */
+    int64_t     mask;   /* record：位掩码 */
+    int64_t     def;    /* record：字段默认初值（`=init`），缺省 0 */
+} MasmField;
+
+typedef struct {
+    const char  *name;   /* 类型名（借用驻留池） */
+    MasmTypeKind kind;
+    int64_t      size;   /* 总字节数（record 取 1/2/4） */
+    int64_t      align;  /* struct 对齐（缺省 2；union/record 记 1） */
+    MasmField   *fields;
+    size_t       n_fields, cap_fields;
+    const char  *target; /* typedef：目标类型名（借用驻留池） */
+} MasmType;
+
 /* OMF 组声明（ADR-0223 D9）：组名借用驻留池，成员是节下标。 */
 typedef struct {
     const char *name;
@@ -311,6 +340,31 @@ typedef struct {
         int         sec;   /* 进入前的段下标（-1 = 尚未进段），endstruc 恢复 */
     } struc[1];
     int         struc_depth;
+
+    /* MASM 类型注册表（ADR-0231 B4 / TC-331）：STRUCT/STRUC/UNION/RECORD/
+     * TYPEDEF 定义的类型。名字借用驻留池，线性查找。 */
+    MasmType   *masm_types;
+    size_t      n_masm_types, cap_masm_types;
+
+    /* MASM STRUCT/STRUC/UNION 定义上下文（可嵌套：联合可嵌在结构里）。
+     * kind 取 MASM_TY_STRUCT / MASM_TY_UNION。字段偏移为绝对偏移（相对
+     * 结构基址 0），嵌套时用父帧的 off 作 base。 */
+    struct {
+        const char *name;  /* 类型名（借用驻留池） */
+        int         kind;  /* MASM_TY_STRUCT / MASM_TY_UNION */
+        int64_t     base;  /* 进入时的父偏移（字段的绝对基址） */
+        int64_t     off;   /* struct：当前追加偏移；union：最大字段尺寸 */
+        int64_t     align; /* 对齐（STRUCT 缺省 2；UNION 记 1） */
+    } *masm_ty;
+    size_t      n_masm_ty, cap_masm_ty;
+
+    /* MASM 数据标签 -> 类型名（用于 `var.field` 成员访问与 `TYPE var`）。
+     * 名字借用驻留池，线性查找。 */
+    struct {
+        const char *name; /* 数据符号名 */
+        const char *type; /* MASM 类型名 */
+    } *sym_ty;
+    size_t      n_sym_ty, cap_sym_ty;
 
     /* NASM `[absolute N]` 绝对空间（ADR-0209 / TC-297）：深度只有 0/1，
      * 再次进入是重置基址而不是嵌套。空间内标签写成 equ 常量（值为
@@ -1016,6 +1070,24 @@ bool asm_endstruc(Asm *a, const LangIrStmt *s);
 bool asm_istruc(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_at(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_iend(Asm *a, const LangIrStmt *s);
+
+/* ---- MASM 类型系统（ADR-0231 B4 / TC-331）---- */
+MasmType *masm_type_find(const Asm *a, const char *name);
+MasmType *masm_type_add(Asm *a, const char *name, MasmTypeKind kind);
+const MasmField *masm_field_find(const Asm *a, const MasmType *t,
+                                 const char *name);
+void masm_sym_ty_set(Asm *a, const char *sym, const char *type);
+const char *masm_sym_ty_find(const Asm *a, const char *sym);
+int64_t masm_type_size(const Asm *a, const char *name);
+const char *masm_member_name(Asm *a, const char *type, const char *field);
+bool masm_struct_begin(Asm *a, const LangIrStmt *s, size_t body, int kind);
+bool masm_struct_field(Asm *a, const LangIrStmt *s, size_t body,
+                       const char *dir);
+bool masm_struct_end(Asm *a, const LangIrStmt *s, size_t body);
+bool masm_record(Asm *a, const LangIrStmt *s, size_t body);
+bool masm_typedef(Asm *a, const LangIrStmt *s, size_t body);
+bool masm_instance(Asm *a, const LangIrStmt *s, size_t body,
+                   const char *type);
 
 /* ---- lang_asm_directive.c ---- */
 bool cpu_has(const Asm *a, CpuFeat feat);

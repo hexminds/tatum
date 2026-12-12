@@ -56,6 +56,15 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
     a->masm_model = 0;
     a->masm_stack_size = 1024;
     a->masm_bss = false;
+    a->masm_types = NULL; /* TC-331：类型注册表，同上不 memset 需逐个置初值 */
+    a->n_masm_types = 0;
+    a->cap_masm_types = 0;
+    a->masm_ty = NULL;
+    a->n_masm_ty = 0;
+    a->cap_masm_ty = 0;
+    a->sym_ty = NULL;
+    a->n_sym_ty = 0;
+    a->cap_sym_ty = 0;
     a->compat_asm86 = compat_asm86;
     a->bin_gap_fill = bin_gap_fill;
     a->asm86_branch = 0;
@@ -222,6 +231,18 @@ void asm_dispose(Asm *a) {
     free(a->xref_slots); /* 名字归 xrefs[]，槽只存指针 */
     a->xref_slots = NULL;
     a->xref_nbuckets = 0;
+    for (size_t k = 0; k < a->n_masm_types; k++) {
+        free(a->masm_types[k].fields); /* 字段名借用驻留池（ADR-0231 B4） */
+    }
+    free(a->masm_types); /* 类型名借用驻留池 */
+    a->masm_types = NULL;
+    a->n_masm_types = a->cap_masm_types = 0;
+    free(a->masm_ty); /* 名字借用驻留池 */
+    a->masm_ty = NULL;
+    a->n_masm_ty = a->cap_masm_ty = 0;
+    free(a->sym_ty); /* 名字借用驻留池 */
+    a->sym_ty = NULL;
+    a->n_sym_ty = a->cap_sym_ty = 0;
     a->secs = NULL;
     a->n_secs = a->cap_secs = 0;
     a->last_label = NULL;

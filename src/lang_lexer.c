@@ -819,10 +819,14 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
         }
 
         /* MASM 处理器伪指令 `.386` 等：让 `.` 后接字母/数字整体成为标识符，
-         * 由汇编层决定是切位宽还是报 AS282。 */
+         * 由汇编层决定是切位宽还是报 AS282。但成员访问 `base.field` 的 `.`
+         * 紧跟在标识符字符之后，必须仍切成独立的点号记号（否则 `Point.y`
+         * 会被当成单个 `.y` 标识符，PA006）。 */
         if (lx.masm && c == '.' &&
             (is_id_start((unsigned char)lx.p[1]) ||
-             is_digit((unsigned char)lx.p[1]))) {
+             is_digit((unsigned char)lx.p[1])) &&
+            (lx.p == lx.line_start ||
+             !is_masm_id_char((unsigned char)lx.p[-1]))) {
             if (!scan_ident(&lx, out)) {
                 return false;
             }

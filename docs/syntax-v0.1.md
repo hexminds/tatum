@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.100
+version: 1.101
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-12
 source_of_truth: true
 ---
 
@@ -927,8 +927,16 @@ MASM 预处理构造的错误归三个码：`AS287`（`MACRO`/`ENDM`/`REPT`/`IF`
 `DQ 1.5` → `00 00 00 00 00 00 F8 3F`）；`DT`/`DO` 接受浮点字面量按 x87
 80 位 / 128 位位模式写出（`DT 1.5` → `00 00 00 00 00 00 00 C0 FF 3F`）。
 `DB`/`DW`/`DF`/`DY`/`DZ` 无对应浮点格式，浮点字面量仍按整数表达式报
-`AS011`。其余 B4 项（`STRUCT`/`UNION`/`RECORD`/`TYPEDEF`、`COMM`）仍报
-`AS282`。
+`AS011`。
+
+**结构与类型**（TC-331）：`name STRUCT [字段…] name ENDS` 按字段顺序
+布局，`STRUC` 是 `STRUCT` 的同义；`UNION` 字段同偏移、尺寸取最大；`RECORD`
+（`name RECORD f:w[=init], …`）从最高位起打包，总位宽 ≤ 32 时尺寸取
+1/2/4；`TYPEDEF`（`PTR BYTE/WORD/DWORD/FWORD/QWORD/TBYTE`、`NEAR`/
+`FAR` 或别名指向既有类型名）。实例化 `p Point <初值…>` 按字段布局写字节；
+字段名记 `type.field` 偏移常量，`var.field` 按变量名关联的类型取字段偏移
+加变量地址。新增一元运算符 `MASK`/`WIDTH`（仅 RECORD 字段）。其余 B4 项
+（`COMM`）仍报 `AS282`。
 
 `-f bin` 的布局是确定的：段序固定 `_TEXT → _DATA → CONST → _BSS →
 STACK → FAR_DATA*`，同角色按出现序；每段从 16 字节边界开始、基址从 0
@@ -943,7 +951,7 @@ tiny 的 COM 前缀由用户显式 `ORG` 决定。`.DATA?`/`.STACK` 不产生初
 `@stack` = tiny 的 `_TEXT` / small 的 `STACK` 段落值；`@CodeSize` =
 `@DataSize` = 0。`ASSUME` 仍按 ADR-0217 忽略，用户需自行装载 `DS`。
 
-白名单外（`STRUCT`/`RECORD`/`UNION`/`TYPEDEF`、
+白名单外（`COMM`、
 `PROC` 形参/`LOCAL`/`USES`/`INVOKE`、非 `AT` 的 `SEGMENT`、
 `GROUP`/`DGROUP` 伪指令、far 模型与对象格式）统一报 `AS282`，带源位置。
 `--compat=asm86|asm86-v2` 与 `--rom-size/--rom-fill/--rom-checksum` 对

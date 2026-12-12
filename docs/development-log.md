@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.418
+version: 0.419
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-12
 source_of_truth: true
 ---
 
@@ -8165,4 +8165,43 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **偏离**：浮点负号按「负的字面量」在表达式中求值（`-1.5` → 负位模式），
   与 NASM `dt/do` 的既有处理一致；`DT 1.5` 的 80 位位模式按 x87
   （`00 00 00 00 00 00 00 C0 FF 3F`）与 NASM 对拍。
+- **提交**：未提交（未获授权）。
+
+## 2026-12-12 TC-331 / ADR-0231 B4 之一：STRUCT/STRUC/UNION/RECORD/TYPEDEF
+
+- **背景**：`--syntax masm` 下 `STRUCT`/`STRUC`/`UNION`/`RECORD`/`TYPEDEF`
+  被 `masm_reject_word` 统一报 `AS282`，`MASK`/`WIDTH` 不是已认的一元
+  运算符，表达式里没有 `.` 成员访问；而 ADR-0231 D2 把 B4 的范围定为
+  「`STRUCT/STRUC/UNION/RECORD/TYPEDEF/MASK/WIDTH`、`DF/DT/DO/DY/DZ`、
+  浮点字面量、嵌套 `DUP`、`COMM`」，本卡做其中的类型/结构项（`COMM`
+  另卡 TC-332）。
+- **决策**：新增按名索引的 MASM 类型注册表（`kind`/`size`/字段表/别名
+  目标），类型名同时写进既有宽度表（`asm86_width_set`），使 `TYPE name`/
+  `SIZE name` 复用 `asm86_width_find` 零改动返回类型尺寸；字段名记
+  `type.field` 偏移常量（复用 `dotted_name`），`var.field` 按变量名关联的
+  类型查字段偏移加变量地址。布局栈泛化为可嵌套（STRUCT 顺序追加、UNION
+  固定基址取最大）；RECORD 从最高位打包、总位宽 ≤ 32；TYPEDEF 支持
+  `PTR BYTE/WORD/DWORD/FWORD/QWORD/TBYTE`、`NEAR`/`FAR` 与别名指向既有
+  类型名。
+- **实现**：`lang_asm_internal.h` 新增 `MasmType` 结构（`kind`/`size`/
+  `n_field`/字段表/别名目标）挂到 `Asm`；`lang_asm_directive.c` 从
+  `masm_reject_word` 移除五个关键词并新增定义/实例化分派，`ENDS` 区分段
+  结束与结构/联合结束；`lang_parser.c` 新增 `MASK`/`WIDTH` 一元运算符与
+  后缀 `.` 成员访问；`lang_asm_eval.c` 求值二者；`lang_asm_symbol.c` 在
+  `asm86_width_of_expr`/`asm86_expr_refs_data_label` 新增
+  `LANG_EXPR_MEMBER` 分支，区分 `type.field`（常量立即数）与 `var.field`
+  （内存引用）；词法层修正 `.` 边界——仅当 `.` 位于行首或前一字符非标识
+  符字符时才把 `.xxx` 整体识别为处理器伪指令，否则保留 `.` 为独立标点
+  记号（修复 `DW Point.y` 被误切为单个 `.y` 标识符）。
+- **验证**：`test_lang_asm` 14789 → **14809**（6 正例：STRUCT 字段顺序/
+  `TYPE`/`SIZE`/`Point.y`/`p.x`/`p.y`、STRUC 别名、UNION 取最大、RECORD
+  位模式 `A3`、`MASK`/`WIDTH`/`Color.fore`、TYPEDEF 四种目标；4 负例：
+  `ENDS` 名不匹配、RECORD 位宽超 32、字段重复、`MASK` 非记录字段）；
+  `temp/b4probe/` 端到端逐字节核对（STRUCT/UNION/RECORD/TYPEDEF/`var.field`
+  与负例）；诊断调用点 1407 → **1436**（仍 568 码，`gen_diag_codes`
+  重新生成）；Debug/Release ctest 与五项门禁见收口记录。
+- **偏离**：`lang_asm_data.c` 未单独新增，结构/联合/记录实例化的字节写出
+  复用 `lang_asm_directive.c` 内的既有 `emit_value`/`masm_dup` 路径；
+  `MASK`/`WIDTH` 的 `type.field` 偏移对 RECORD 字段求值为位移（`Color.fore`
+  = 0），与 MASM 的 `TYPE` 语义一致。
 - **提交**：未提交（未获授权）。

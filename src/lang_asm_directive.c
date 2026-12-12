@@ -1153,6 +1153,598 @@ static bool asm86_data(Asm *a, const LangIrStmt *s, size_t body, int width,
     return ok;
 }
 
+/* ================================================================
+ * MASM 类型与结构（ADR-0231 B4 / TC-331）
+ *
+ * STRUCT/STRUC/UNION 用可嵌套的绝对偏移上下文栈（a->masm_ty）：
+ * STRUCT 字段顺序追加偏移、UNION 字段固定基址取最大尺寸；`ENDS` 出栈
+ * 并把类型尺寸写进 asm86_width_set（复用既有 TYPE/SIZE 求值）。字段按
+ * `type.field` 注册为 equ 常量。RECORD 从最高位起打包位字段，MASK/WIDTH
+ * 两个一元运算符查字段掩码/位宽。TYPEDEF 是标量别名（PTR/NEAR/FAR/已有
+ * 类型）。实例化 `name <类型> <初值>` 复用 asm86_def_label + emit_value/
+ * masm_item_emit 写出字节。类型定义与字段注册只发生在第一趟。
+ * ================================================================ */
+
+/* 顶层类型上下文栈里「下一个字段」的绝对基址：STRUCT 用当前追加偏移
+ * off；UNION 所有字段都落在进入时的 base。 */
+static int64_t masm_ctx_field_base(const Asm *a) {
+    if (a->n_masm_ty == 0) {
+        return 0;
+    }
+    const int k = (int)a->n_masm_ty - 1;
+    return a->masm_ty[k].kind == MASM_TY_STRUCT ? a->masm_ty[k].off
+                                                 : a->masm_ty[k].base;
+}
+
+/* 把字段（含重复名检查）追加进类型 t；返回借用指针（重复时 NULL）。 */
+static MasmField *masm_field_add(Asm *a, MasmType *t, const char *name,
+                                 int64_t offset, int64_t size, int64_t elem,
+                                 int line, int col) {
+    if (masm_field_find(a, t, name)) {
+        diag_error_c_at("AS282", a->file, line, col,
+                        "duplicate field '%s' in type '%s'", name, t->name);
+        return NULL;
+    }
+    if (t->n_fields == t->cap_fields) {
+        size_t    ncap = t->cap_fields ? t->cap_fields * 2 : 4;
+        MasmField *nf = (MasmField *)xrealloc(t->fields, ncap * sizeof *nf);
+        t->fields = nf;
+        t->cap_fields = ncap;
+    }
+    MasmField *f = &t->fields[t->n_fields++];
+    memset(f, 0, sizeof *f);
+    f->name = lang_pool_intern(a->pool, name, strlen(name));
+    f->offset = offset;
+    f->size = size;
+    f->elem = elem;
+    return f;
+}
+
+/* 按元素宽度取回规范数据伪指令名（供 emit_value/masm_item_emit 报错用）。 */
+static const char *masm_width_dir(int w) {
+    switch (w) {
+    case 1:  return "db";
+    case 2:  return "dw";
+    case 4:  return "dd";
+    case 6:  return "df";
+    case 10: return "dt";
+    case 16: return "do";
+    case 32: return "dy";
+    case 64: return "dz";
+    default: return "dq";
+    }
+}
+
+/* `name STRUCT [align]` / `name STRUC [align]` / `name UNION`。 */
+bool masm_struct_begin(Asm *a, const LangIrStmt *s, size_t body, int kind) {
+    const char *name = s->v[body].text;
+    int64_t     align = kind == MASM_TY_STRUCT ? 2 : 1;
+
+    /* STRUCT 可选对齐值（`name STRUCT <align>`），必须是 2 的幂。 */
+    if (kind == MASM_TY_STRUCT && body + 2 < s->n) {
+        LangExpr *e = NULL;
+        if (!asm_parse_expr(a, s->v + body + 2, s->n - body - 2, &e)) {
+            return false;
+        }
+        if (expr_has_symbol(a, e)) {
+            diag_error_c_at("AS282", a->file, s->v[body + 2].line,
+                            s->v[body + 2].col,
+                            "structure alignment must be a constant");
+            lang_expr_free(e);
+            return false;
+        }
+        int64_t v = 0;
+        bool    ok = asm_eval(a, e, &v, REF_ACC_ADDR);
+        lang_expr_free(e);
+        if (!ok) {
+            return false;
+        }
+        if (v <= 0 || (v & (v - 1)) != 0) {
+            diag_error_c_at("AS282", a->file, s->v[body + 2].line,
+                            s->v[body + 2].col,
+                            "structure alignment must be a power of two");
+            return false;
+        }
+        align = v;
+    }
+
+    int64_t parent_base = masm_ctx_field_base(a);
+
+    if (a->pass == 1) {
+        MasmType *t = masm_type_add(a, name, kind);
+        t->align = align;
+        t->size = 0;
+        t->n_fields = 0;
+        t->target = NULL;
+    }
+
+    if (a->n_masm_ty == a->cap_masm_ty) {
+        size_t ncap = a->cap_masm_ty ? a->cap_masm_ty * 2 : 4;
+        a->masm_ty = xrealloc(a->masm_ty, ncap * sizeof *a->masm_ty);
+        a->cap_masm_ty = ncap;
+    }
+    int k = (int)a->n_masm_ty++;
+    a->masm_ty[k].name = lang_pool_intern(a->pool, name, strlen(name));
+    a->masm_ty[k].kind = kind;
+    a->masm_ty[k].base = parent_base;
+    a->masm_ty[k].off = kind == MASM_TY_STRUCT ? parent_base : 0;
+    a->masm_ty[k].align = align;
+    a->seen_stmt = true;
+    return true;
+}
+
+/* 结构体内的字段声明 `name DB/DW/DD/… <初值>`：只算尺寸，不写字节。 */
+bool masm_struct_field(Asm *a, const LangIrStmt *s, size_t body,
+                       const char *dir) {
+    const char *fname = s->v[body].text;
+    int         width = data_width(dir);
+
+    if (a->pass == 1) {
+        const int  k = (int)a->n_masm_ty - 1;
+        const char *tname = a->masm_ty[k].name;
+        MasmType   *t = masm_type_find(a, tname);
+        int64_t     offset = masm_ctx_field_base(a);
+        uint64_t    fsize = 0;
+        if (!masm_list_size(a, s, body + 2, s->n, width, dir, 0, &fsize)) {
+            return false;
+        }
+        MasmField *f = masm_field_add(a, t, fname, offset, (int64_t)fsize,
+                                      width, s->v[body].line, s->v[body].col);
+        if (!f) {
+            return false;
+        }
+        asm_equ_set(a, masm_member_name(a, tname, fname), offset);
+        if (a->masm_ty[k].kind == MASM_TY_STRUCT) {
+            a->masm_ty[k].off = offset + (int64_t)fsize;
+        } else if ((int64_t)fsize > a->masm_ty[k].off) {
+            a->masm_ty[k].off = (int64_t)fsize;
+        }
+    }
+    a->seen_stmt = true;
+    return true;
+}
+
+/* `name ENDS`：结束当前 STRUCT/UNION 定义，落类型尺寸并回并父帧。 */
+bool masm_struct_end(Asm *a, const LangIrStmt *s, size_t body) {
+    if (a->n_masm_ty == 0) {
+        diag_error_c_at("AS282", a->file, s->v[body].line, s->v[body].col,
+                        "ENDS without a matching STRUCT/UNION");
+        return false;
+    }
+    const int k = (int)a->n_masm_ty - 1;
+    if (!asm_name_eq(a, s->v[body].text, a->masm_ty[k].name)) {
+        diag_error_c_at("AS282", a->file, s->v[body].line, s->v[body].col,
+                        "ENDS '%s' does not match '%s'", s->v[body].text,
+                        a->masm_ty[k].name);
+        return false;
+    }
+    if (a->pass == 1) {
+        MasmType *t = masm_type_find(a, a->masm_ty[k].name);
+        int64_t   size = a->masm_ty[k].kind == MASM_TY_STRUCT
+                             ? a->masm_ty[k].off - a->masm_ty[k].base
+                             : a->masm_ty[k].off;
+        int64_t align = a->masm_ty[k].align;
+        if (align > 1 && (size % align) != 0) {
+            size += align - (size % align);
+        }
+        t->size = size;
+        t->align = align;
+        asm86_width_set(a, a->masm_ty[k].name, (int)size);
+        /* 把本层尺寸并进父帧：父层 struct 推进 off、union 更新最大尺寸。 */
+        if (k > 0) {
+            int pk = k - 1;
+            if (a->masm_ty[pk].kind == MASM_TY_STRUCT) {
+                a->masm_ty[pk].off += size;
+            } else if (size > a->masm_ty[pk].off) {
+                a->masm_ty[pk].off = size;
+            }
+        }
+    }
+    a->n_masm_ty--;
+    a->seen_stmt = true;
+    return true;
+}
+
+/* `name RECORD f:w[=init], …`：位字段从最高位起打包，总位宽 <= 32。 */
+bool masm_record(Asm *a, const LangIrStmt *s, size_t body) {
+    const char *name = s->v[body].text;
+
+    if (a->pass != 1) {
+        a->seen_stmt = true;
+        return true;
+    }
+    if (body + 2 >= s->n) {
+        diag_error_c_at("AS282", a->file, s->v[body + 1].line,
+                        s->v[body + 1].col,
+                        "RECORD requires at least one field");
+        return false;
+    }
+    Slice *slices = NULL;
+    size_t nf = 0;
+    if (!split_operands(a, s->v, s->n, body + 2, s->line, s->col, &slices,
+                        &nf)) {
+        return false;
+    }
+
+    const char **fnames = xmalloc(nf * sizeof *fnames);
+    int64_t     *widths = xmalloc(nf * sizeof *widths);
+    int64_t     *defs = xmalloc(nf * sizeof *defs);
+    int64_t      total = 0;
+    bool         ok = true;
+
+    for (size_t i = 0; ok && i < nf; i++) {
+        Slice sl = slices[i];
+        if (sl.len < 3 || s->v[sl.start].kind != LANG_TOK_IDENT ||
+            !is_punct(&s->v[sl.start + 1], ":")) {
+            diag_error_c_at("AS282", a->file, s->v[sl.start].line,
+                            s->v[sl.start].col, "invalid RECORD field");
+            ok = false;
+            break;
+        }
+        fnames[i] = s->v[sl.start].text;
+        /* 位宽：':' 之后到 '=' 或切片末尾。 */
+        size_t ws = sl.start + 2;
+        size_t eq = ws;
+        while (eq < sl.start + sl.len && !is_punct(&s->v[eq], "=")) {
+            eq++;
+        }
+        if (ws >= eq) {
+            diag_error_c_at("AS282", a->file, s->v[sl.start].line,
+                            s->v[sl.start].col,
+                            "RECORD field '%s' requires a width", fnames[i]);
+            ok = false;
+            break;
+        }
+        LangExpr *we = NULL;
+        if (!asm_parse_expr(a, s->v + ws, eq - ws, &we)) {
+            ok = false;
+            break;
+        }
+        if (expr_has_symbol(a, we)) {
+            diag_error_c_at("AS282", a->file, s->v[ws].line, s->v[ws].col,
+                            "RECORD field width must be a constant");
+            lang_expr_free(we);
+            ok = false;
+            break;
+        }
+        int64_t w = 0;
+        bool    weok = asm_eval(a, we, &w, REF_ACC_ADDR);
+        lang_expr_free(we);
+        if (!weok) {
+            ok = false;
+            break;
+        }
+        if (w <= 0 || w > 32) {
+            diag_error_c_at("AS282", a->file, s->v[ws].line, s->v[ws].col,
+                            "RECORD field width out of range");
+            ok = false;
+            break;
+        }
+        int64_t def = 0;
+        if (eq < sl.start + sl.len) {
+            size_t ds = eq + 1;
+            size_t dend = sl.start + sl.len;
+            if (ds >= dend) {
+                diag_error_c_at("AS282", a->file, s->v[eq].line, s->v[eq].col,
+                                "RECORD field '%s' has an empty default",
+                                fnames[i]);
+                ok = false;
+                break;
+            }
+            LangExpr *de = NULL;
+            if (!asm_parse_expr(a, s->v + ds, dend - ds, &de)) {
+                ok = false;
+                break;
+            }
+            if (expr_has_symbol(a, de)) {
+                diag_error_c_at("AS282", a->file, s->v[ds].line, s->v[ds].col,
+                                "RECORD field default must be a constant");
+                lang_expr_free(de);
+                ok = false;
+                break;
+            }
+            bool deok = asm_eval(a, de, &def, REF_ACC_ADDR);
+            lang_expr_free(de);
+            if (!deok) {
+                ok = false;
+                break;
+            }
+        }
+        widths[i] = w;
+        defs[i] = def;
+        total += w;
+    }
+    if (ok && total > 32) {
+        diag_error_c_at("AS282", a->file, s->v[body].line, s->v[body].col,
+                        "RECORD '%s' exceeds 32 bits", name);
+        ok = false;
+    }
+    if (ok) {
+        int64_t   size = total <= 8 ? 1 : (total <= 16 ? 2 : 4);
+        MasmType *t = masm_type_add(a, name, MASM_TY_RECORD);
+        t->size = size;
+        t->align = 1;
+        t->n_fields = 0;
+        t->target = NULL;
+
+        int64_t remaining = total;
+        for (size_t i = 0; ok && i < nf; i++) {
+            remaining -= widths[i];
+            int64_t   pos = remaining;
+            uint64_t  mask = ((1ULL << widths[i]) - 1) << pos;
+            MasmField *f = masm_field_add(a, t, fnames[i], pos, 0, 0,
+                                          s->v[slices[i].start].line,
+                                          s->v[slices[i].start].col);
+            if (!f) {
+                ok = false;
+                break;
+            }
+            f->width = widths[i];
+            f->mask = (int64_t)mask;
+            f->def = defs[i];
+            asm_equ_set(a, masm_member_name(a, name, fnames[i]), pos);
+        }
+    }
+    free(fnames);
+    free(widths);
+    free(defs);
+    free(slices);
+    if (ok) {
+        a->seen_stmt = true;
+    }
+    return ok;
+}
+
+/* `name TYPEDEF <类型表达式>`：PTR BYTE/WORD/DWORD/FWORD/QWORD/TBYTE、
+ * NEAR/FAR，或别名指向既有类型名。TYPE name 按目标尺寸返回。 */
+bool masm_typedef(Asm *a, const LangIrStmt *s, size_t body) {
+    const char *name = s->v[body].text;
+
+    if (a->pass != 1) {
+        a->seen_stmt = true;
+        return true;
+    }
+    if (body + 2 >= s->n) {
+        diag_error_c_at("AS282", a->file, s->v[body + 1].line,
+                        s->v[body + 1].col, "TYPEDEF requires a type");
+        return false;
+    }
+    const LangTok *t0 = &s->v[body + 2];
+    size_t         n = s->n - body - 2;
+    int64_t        size = 0;
+    const char    *target = NULL;
+
+    if (n >= 1 && t0->kind == LANG_TOK_IDENT &&
+        strcasecmp(t0->text, "near") == 0) {
+        size = 2;
+    } else if (n >= 1 && t0->kind == LANG_TOK_IDENT &&
+               strcasecmp(t0->text, "far") == 0) {
+        size = 4;
+    } else if (n >= 2 && t0->kind == LANG_TOK_IDENT &&
+               strcasecmp(t0->text, "ptr") == 0 &&
+               s->v[body + 3].kind == LANG_TOK_IDENT) {
+        const char *pointee = s->v[body + 3].text;
+        if (strcasecmp(pointee, "byte") == 0 ||
+            strcasecmp(pointee, "word") == 0 ||
+            strcasecmp(pointee, "dword") == 0) {
+            size = 2;
+        } else if (strcasecmp(pointee, "fword") == 0) {
+            size = 6;
+        } else if (strcasecmp(pointee, "qword") == 0) {
+            size = 8;
+        } else if (strcasecmp(pointee, "tbyte") == 0) {
+            size = 10;
+        } else {
+            diag_error_c_at("AS282", a->file, s->v[body + 3].line,
+                            s->v[body + 3].col,
+                            "unsupported TYPEDEF pointee '%s'", pointee);
+            return false;
+        }
+    } else if (n == 1 && t0->kind == LANG_TOK_IDENT) {
+        target = lang_pool_intern(a->pool, t0->text, strlen(t0->text));
+        size = masm_type_size(a, t0->text);
+        if (size == 0) {
+            diag_error_c_at("AS012", a->file, t0->line, t0->col,
+                            "undefined type '%s'", t0->text);
+            return false;
+        }
+    } else {
+        diag_error_c_at("AS282", a->file, t0->line, t0->col,
+                        "unsupported TYPEDEF type");
+        return false;
+    }
+
+    MasmType *t = masm_type_add(a, name, MASM_TY_TYPEDEF);
+    t->size = size;
+    t->target = target;
+    t->align = 1;
+    t->n_fields = 0;
+    asm86_width_set(a, name, (int)size);
+    a->seen_stmt = true;
+    return true;
+}
+
+/* `name <类型> <初值>` 实例化：定义数据标签、关联类型，并按类型写出字节。 */
+bool masm_instance(Asm *a, const LangIrStmt *s, size_t body,
+                   const char *type) {
+    const char *name = s->v[body].text;
+
+    if (body + 2 >= s->n || !is_punct(&s->v[body + 2], "<")) {
+        diag_error_c_at("AS282", a->file, s->v[body + 1].line,
+                        s->v[body + 1].col,
+                        "structure instance requires a '<...>' initializer");
+        return false;
+    }
+    int    depth = 0;
+    size_t close = s->n;
+    for (size_t j = body + 2; j < s->n; j++) {
+        if (is_punct(&s->v[j], "<")) {
+            depth++;
+        } else if (is_punct(&s->v[j], ">")) {
+            depth--;
+            if (depth == 0) {
+                close = j;
+                break;
+            }
+        }
+    }
+    if (close == s->n) {
+        diag_error_c_at("AS282", a->file, s->v[body + 2].line,
+                        s->v[body + 2].col, "unterminated '<...>' initializer");
+        return false;
+    }
+    if (close + 1 < s->n) {
+        diag_error_c_at("AS282", a->file, s->v[close + 1].line,
+                        s->v[close + 1].col,
+                        "unexpected token after initializer");
+        return false;
+    }
+    size_t init_begin = body + 3;
+    size_t init_end = close;
+
+    /* typedef 别名递归解析到最终目标类型。 */
+    const MasmType *t = masm_type_find(a, type);
+    for (int d = 0; t && t->kind == MASM_TY_TYPEDEF && t->target && d < 32;
+         d++) {
+        t = masm_type_find(a, t->target);
+    }
+    if (!t) {
+        diag_error_c_at("AS012", a->file, s->v[body + 1].line,
+                        s->v[body + 1].col, "undefined type '%s'", type);
+        return false;
+    }
+    int64_t size = masm_type_size(a, type);
+
+    if (!asm86_def_label(a, name, s->v[body].line, s->v[body].col,
+                         (int)size)) {
+        return false;
+    }
+    if (a->pass == 1) {
+        masm_sym_ty_set(a, name, type);
+    }
+
+    int      sec = sec_current(a);
+    Section *sc = &a->secs[sec];
+
+    Slice *items = NULL;
+    size_t n_items = 0;
+    if (init_begin < init_end) {
+        if (!split_operands(a, s->v, init_end, init_begin, s->line, s->col,
+                            &items, &n_items)) {
+            return false;
+        }
+    }
+    if (n_items > t->n_fields) {
+        diag_error_c_at("AS282", a->file, s->v[init_begin].line,
+                        s->v[init_begin].col,
+                        "too many initializers for type '%s'", type);
+        free(items);
+        return false;
+    }
+
+    if (t->kind == MASM_TY_RECORD) {
+        int64_t result = 0;
+        for (size_t i = 0; i < t->n_fields; i++) {
+            const MasmField *f = &t->fields[i];
+            int64_t          v = f->def;
+            if (i < n_items) {
+                Slice it = items[i];
+                if (it.len == 1 && is_punct(&s->v[it.start], "?")) {
+                    v = f->def;
+                } else {
+                    LangExpr *e = NULL;
+                    if (!asm_parse_expr(a, s->v + it.start, it.len, &e)) {
+                        free(items);
+                        return false;
+                    }
+                    bool eok = asm_eval(a, e, &v, REF_ACC_ADDR);
+                    lang_expr_free(e);
+                    if (!eok) {
+                        free(items);
+                        return false;
+                    }
+                }
+            }
+            uint64_t mask = ((1ULL << f->width) - 1) << f->offset;
+            result |= (int64_t)(((uint64_t)v << f->offset) & mask);
+        }
+        free(items);
+        if (a->pass == 1) {
+            sc->size += (uint64_t)size;
+        } else {
+            asm86_mark_init(sc, sc->bytes.len);
+            if (!emit_value(a, result, (int)size, masm_width_dir((int)size),
+                            s->v[body].line, s->v[body].col, false)) {
+                return false;
+            }
+        }
+        a->seen_stmt = true;
+        return true;
+    }
+
+    if (t->kind == MASM_TY_UNION) {
+        /* 联合是单块存储：`<?>`/`<>` 清零；显式初值按联合尺寸写首项。 */
+        if (a->pass == 1) {
+            sc->size += (uint64_t)size;
+        } else if (n_items == 0 ||
+                   (n_items == 1 && is_punct(&s->v[items[0].start], "?"))) {
+            sbuf_fill(&sc->bytes, 0x00, (uint64_t)size);
+        } else {
+            Slice     it = items[0];
+            LangExpr *e = NULL;
+            if (!asm_parse_expr(a, s->v + it.start, it.len, &e)) {
+                free(items);
+                return false;
+            }
+            int64_t v = 0;
+            bool    eok = asm_eval(a, e, &v, REF_ACC_ADDR);
+            lang_expr_free(e);
+            if (!eok) {
+                free(items);
+                return false;
+            }
+            asm86_mark_init(sc, sc->bytes.len);
+            if (!emit_value(a, v, (int)size, masm_width_dir((int)size),
+                            s->v[it.start].line, s->v[it.start].col, false)) {
+                free(items);
+                return false;
+            }
+        }
+        free(items);
+        a->seen_stmt = true;
+        return true;
+    }
+
+    /* STRUCT：按字段序写各字段初值，缺省/`?` 补零。 */
+    if (a->pass == 1) {
+        sc->size += (uint64_t)size;
+        free(items);
+        a->seen_stmt = true;
+        return true;
+    }
+    bool ok = true;
+    for (size_t i = 0; ok && i < t->n_fields; i++) {
+        const MasmField *f = &t->fields[i];
+        if (i < n_items) {
+            Slice it = items[i];
+            if (it.len == 1 && is_punct(&s->v[it.start], "?")) {
+                sbuf_fill(&sc->bytes, 0x00, (uint64_t)f->size);
+            } else if (!masm_item_emit(a, s, it, (int)f->elem,
+                                       masm_width_dir((int)f->elem), 0)) {
+                ok = false;
+            }
+        } else {
+            sbuf_fill(&sc->bytes, 0x00, (uint64_t)f->size);
+        }
+    }
+    free(items);
+    if (!ok) {
+        return false;
+    }
+    a->seen_stmt = true;
+    return true;
+}
+
 /* MASM 数据伪指令（ADR-0231 B4）：db/dw/dd/dq + df/dt/do/dy/dz。
  * `df` 只开 MASM，不进共享 is_data_directive（那是 NASM 也走的判断），
  * 避免 6 字节 `df` 泄漏进 NASM 方言；dt/do/dy/dz 复用共享宽数据判断。 */
@@ -1167,8 +1759,8 @@ static bool masm_reject_word(const char *w) {
         "macro", "endm", "local", "rept", "repeat", "irp", "irpc", "while",
         "if", "ife", "ifdef", "ifndef", "ifb", "ifnb", "ifidn", "ifidni",
         "else", "elseif", "endif", "include", "includelib", "model", "code",
-        "data", "stack", "const", "fardata", "struc", "struct", "union",
-        "record", "typedef", "group", "invoke", "proto", "comm", "ddq",
+        "data", "stack", "const", "fardata",
+        "group", "invoke", "proto", "comm", "ddq",
         "option", "externdef", "includelib",
         NULL
     };
@@ -1370,6 +1962,35 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         return masm_assign(a, s, body);
     }
 
+    /* STRUCT/STRUC/UNION 体内部（ADR-0231 B4）：字段声明、嵌套结构/联合
+     * 定义与 ENDS；此上下文中不产生字节，其余语句统一报 AS282。 */
+    if (a->masm && a->n_masm_ty > 0) {
+        if (h->kind != LANG_TOK_IDENT) {
+            diag_error_c_at("AS282", a->file, h->line, h->col,
+                            "unexpected token in STRUCT/UNION body");
+            return false;
+        }
+        if (body + 1 < s->n && s->v[body + 1].kind == LANG_TOK_IDENT) {
+            const char *dir = s->v[body + 1].text;
+            if (strcasecmp(dir, "struct") == 0 ||
+                strcasecmp(dir, "struc") == 0) {
+                return masm_struct_begin(a, s, body, MASM_TY_STRUCT);
+            }
+            if (strcasecmp(dir, "union") == 0) {
+                return masm_struct_begin(a, s, body, MASM_TY_UNION);
+            }
+            if (strcasecmp(dir, "ends") == 0) {
+                return masm_struct_end(a, s, body);
+            }
+            if (masm_data_directive(dir)) {
+                return masm_struct_field(a, s, body, dir);
+            }
+        }
+        diag_error_c_at("AS282", a->file, h->line, h->col,
+                        "unsupported statement in STRUCT/UNION body");
+        return false;
+    }
+
     if (h->kind != LANG_TOK_IDENT) {
         *handled = true;
         return asm_body(a, s, body);
@@ -1389,6 +2010,28 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         if (strcasecmp(dir, "equ") == 0) {
             a->seen_stmt = true;
             return asm_equ(a, s, body);
+        }
+        if (a->masm && strcasecmp(dir, "struct") == 0) {
+            return masm_struct_begin(a, s, body, MASM_TY_STRUCT);
+        }
+        if (a->masm && strcasecmp(dir, "struc") == 0) {
+            return masm_struct_begin(a, s, body, MASM_TY_STRUCT);
+        }
+        if (a->masm && strcasecmp(dir, "union") == 0) {
+            return masm_struct_begin(a, s, body, MASM_TY_UNION);
+        }
+        if (a->masm && strcasecmp(dir, "record") == 0) {
+            return masm_record(a, s, body);
+        }
+        if (a->masm && strcasecmp(dir, "typedef") == 0) {
+            return masm_typedef(a, s, body);
+        }
+        /* 实例 `name TYPE <...>` 与「数据伪指令 + 成员访问操作数」同名头
+         * 冲突（`DW Point.y`）：`h` 本身是数据伪指令时，`dir` 是类型名也
+         * 不能当实例标签处理，留给下面的 asm86_data 解析成员访问。 */
+        if (a->masm && masm_type_find(a, dir) &&
+            !masm_data_directive(h->text)) {
+            return masm_instance(a, s, body, dir);
         }
         if (strcasecmp(dir, "label") == 0) {
             int width = 0;

@@ -28,7 +28,8 @@ typedef enum {
     LANG_EXPR_CALL,   /* NAME(args)；零参调用写作 NAME() */
     LANG_EXPR_WRT,    /* NASM 后缀修饰 expr wrt ..gotpc（仅汇编层构造） */
     LANG_EXPR_UNARY,  /* 一元 + - ~ ! */
-    LANG_EXPR_BINARY  /* 二元运算，u.binary.op 保存运算符原文 */
+    LANG_EXPR_BINARY, /* 二元运算，u.binary.op 保存运算符原文 */
+    LANG_EXPR_MEMBER  /* MASM 后缀 base.field（ADR-0231 B4） */
 } LangExprKind;
 
 struct LangExpr {
@@ -55,6 +56,10 @@ struct LangExpr {
             LangExpr    *lhs;
             LangExpr    *rhs;
         } binary;
+        struct {
+            LangExpr   *base;  /* 成员归属：变量或类型名 */
+            const char *field; /* 字段名（借用池） */
+        } member;
     } u;
 };
 

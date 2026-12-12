@@ -386,12 +386,109 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
         }
         return asm_eval(a, e->u.wrt.expr, out, acc);
 
+    case LANG_EXPR_MEMBER: {
+        /* MASM `base.field`（ADR-0231 B4）：base 是类型名时按「类型.字段」
+         * 返回字段偏移；base 是数据变量时按变量关联的类型查字段偏移，
+         * 值为变量地址 + 偏移。 */
+        const LangExpr *base = e->u.member.base;
+        const char     *field = e->u.member.field;
+        const char     *type = NULL;
+        bool            is_type = false;
+
+        if (base->kind == LANG_EXPR_IDENT) {
+            if (masm_type_find(a, base->u.text)) {
+                type = base->u.text;
+                is_type = true;
+            } else {
+                type = masm_sym_ty_find(a, base->u.text);
+            }
+        }
+        if (!type) {
+            diag_error_c_at("AS282", a->file, e->line, e->col,
+                            "member access requires a typed base");
+            return false;
+        }
+        /* typedef 别名递归解析到最终目标类型。 */
+        const MasmType *t = masm_type_find(a, type);
+        for (int depth = 0;
+             t && t->kind == MASM_TY_TYPEDEF && t->target && depth < 32;
+             depth++) {
+            t = masm_type_find(a, t->target);
+        }
+        if (!t) {
+            diag_error_c_at("AS012", a->file, e->line, e->col,
+                            "undefined type '%s'", type);
+            return false;
+        }
+        const MasmField *f = masm_field_find(a, t, field);
+        if (!f) {
+            diag_error_c_at("AS282", a->file, e->line, e->col,
+                            "type '%s' has no field '%s'", type, field);
+            return false;
+        }
+        if (is_type) {
+            *out = f->offset;
+            return true;
+        }
+        int64_t base_val = 0;
+        if (!asm_eval(a, base, &base_val, acc)) {
+            return false;
+        }
+        *out = base_val + f->offset;
+        return true;
+    }
+
     case LANG_EXPR_UNARY: {
         int64_t v;
         if (strcmp(e->u.unary.op, "offset") == 0) {
             /* ASM86 的 `OFFSET sym`（ADR-0162 D2）：符号值已经是段内偏移，
              * 这里只求值、不再折算物理地址。 */
             return asm_eval(a, e->u.unary.operand, out, acc);
+        }
+        /* MASM `MASK f` / `WIDTH f`（ADR-0231 B4）：查询 RECORD 字段的
+         * 位掩码与位宽。字段名可为裸名（全局唯一）或 `record.field`。 */
+        if (a->masm && (strcmp(e->u.unary.op, "mask") == 0 ||
+                        strcmp(e->u.unary.op, "width") == 0)) {
+            const LangExpr *arg = e->u.unary.operand;
+            const char     *fname = NULL;
+            const char     *tname = NULL;
+            if (arg->kind == LANG_EXPR_IDENT) {
+                fname = arg->u.text;
+            } else if (arg->kind == LANG_EXPR_MEMBER &&
+                       arg->u.member.base->kind == LANG_EXPR_IDENT) {
+                tname = arg->u.member.base->u.text;
+                fname = arg->u.member.field;
+            } else {
+                diag_error_c_at("AS282", a->file, e->line, e->col,
+                                "MASM operator '%s' requires a record field",
+                                e->u.unary.op);
+                return false;
+            }
+            const MasmField *f = NULL;
+            if (tname) {
+                const MasmType *t = masm_type_find(a, tname);
+                if (t && t->kind == MASM_TY_RECORD) {
+                    f = masm_field_find(a, t, fname);
+                }
+            } else {
+                for (size_t i = 0; i < a->n_masm_types; i++) {
+                    const MasmType *t = &a->masm_types[i];
+                    if (t->kind != MASM_TY_RECORD) {
+                        continue;
+                    }
+                    f = masm_field_find(a, t, fname);
+                    if (f) {
+                        break;
+                    }
+                }
+            }
+            if (!f) {
+                diag_error_c_at("AS012", a->file, arg->line, arg->col,
+                                "undefined record field '%s'", fname);
+                return false;
+            }
+            *out = strcmp(e->u.unary.op, "mask") == 0 ? f->mask : f->width;
+            return true;
         }
         if ((a->masm &&
              (strcmp(e->u.unary.op, "seg") == 0 ||

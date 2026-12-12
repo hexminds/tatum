@@ -278,6 +278,16 @@ bool merge_local_refs(Asm *a, const LangTok *v, size_t n,
                              const LangTok **out, size_t *out_n, bool *owned) {
     bool has_local = false;
 
+    /* MASM 没有 `.name` 局部标号（局部标号是 `@@`/`@F`/`@B`）；MASM 里
+     * 的 `.` 是结构成员访问 `base.field`（ADR-0231 B4），交给表达式解析
+     * 的后缀 `.` 处理，不能在这里合并成局部标号名。 */
+    if (a->masm) {
+        *out = v;
+        *out_n = n;
+        *owned = false;
+        return true;
+    }
+
     for (size_t i = 0; i + 1 < n; i++) {
         if (is_punct(&v[i], ".") && v[i + 1].kind == LANG_TOK_IDENT) {
             has_local = true;

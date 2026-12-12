@@ -21955,7 +21955,8 @@ static void run_tests(void) {
                          "unsupported MASM construct");
         asm_fail_msg_opt("INCLUDE DOS.INC\n", &mo,
                          "unsupported MASM construct");
-        asm_fail_msg_opt("S STRUCT\n", &mo, "unsupported MASM construct");
+        asm_fail_msg_opt("X COMM DWORD:1\n", &mo,
+                         "unsupported MASM construct");
         asm_fail_msg_opt("F PROC USES AX\n", &mo, "PROC parameters");
         asm_fail_msg_opt("T DB 2 DUP()\n", &mo,
                          "DUP requires at least one initializer");
@@ -22083,6 +22084,103 @@ static void run_tests(void) {
         asm_fail_msg_opt("DY 1.5\n", &mo,
                          "floating-point literal is only allowed in "
                          "float/double");
+
+        /* TC-331 / ADR-0231 B4：STRUCT/STRUC/UNION/RECORD/TYPEDEF 与
+         * MASK/WIDTH 一元运算符、`type.field`/`var.field` 成员访问。
+         * 期望字节按 MASM 6.11 16 位语义手工推导。 */
+
+        /* STRUCT 字段顺序布局、实例化、TYPE/SIZE、成员访问偏移。 */
+        {
+            const unsigned char want[] = {
+                0x03, 0x00, 0x04, 0x00, /* p Point <3,4> */
+                0xB8, 0x04, 0x00, /* MOV AX, TYPE Point = 4 */
+                0xB8, 0x04, 0x00, /* MOV AX, SIZE Point = 4 */
+                0xB8, 0x02, 0x00, /* MOV AX, Point.y = 2 */
+                0xA1, 0x00, 0x00, /* MOV AX, p.x = [p+0] */
+                0xA1, 0x02, 0x00  /* MOV AX, p.y = [p+2] */
+            };
+            asm_ok_opt("Point STRUCT\n"
+                       "  x DW 1\n"
+                       "  y DW 2\n"
+                       "Point ENDS\n"
+                       "p Point <3, 4>\n"
+                       "MOV AX, TYPE Point\n"
+                       "MOV AX, SIZE Point\n"
+                       "MOV AX, Point.y\n"
+                       "MOV AX, p.x\n"
+                       "MOV AX, p.y\n",
+                       &mo, want, sizeof want);
+        }
+
+        /* STRUC 别名、UNION 字段同偏移取最大尺寸。 */
+        asm_ok_opt("Point STRUC\n"
+                   "  x DW 1\n"
+                   "Point ENDS\n"
+                   "p Point <5>\n",
+                   &mo, (const unsigned char *)"\x05\x00", 2);
+        asm_ok_opt("U UNION\n"
+                   "  b DB ?\n"
+                   "  w DD ?\n"
+                   "U ENDS\n"
+                   "u U <?>\n",
+                   &mo, (const unsigned char *)"\x00\x00\x00\x00", 4);
+
+        /* RECORD 位字段从最高位打包，实例化合成位模式。 */
+        asm_ok_opt("Color RECORD blink:1, back:3=0, fore:4=7\n"
+                   "c Color <1, 2, 3>\n",
+                   &mo, (const unsigned char *)"\xA3", 1);
+
+        /* MASK/WIDTH 一元运算符与 `record.field` 成员访问（常量偏移）。 */
+        {
+            const unsigned char want[] = {
+                0xB8, 0x0F, 0x00, /* MASK fore  = 0x0F */
+                0xB8, 0x70, 0x00, /* MASK back  = 0x70 */
+                0xB8, 0x80, 0x00, /* MASK blink = 0x80 */
+                0xB8, 0x04, 0x00, /* WIDTH fore = 4 */
+                0xB8, 0x00, 0x00  /* Color.fore = 0（位位移） */
+            };
+            asm_ok_opt("Color RECORD blink:1, back:3=0, fore:4=7\n"
+                       "MOV AX, MASK fore\n"
+                       "MOV AX, MASK back\n"
+                       "MOV AX, MASK blink\n"
+                       "MOV AX, WIDTH fore\n"
+                       "MOV AX, Color.fore\n",
+                       &mo, want, sizeof want);
+        }
+
+        /* TYPEDEF：PTR/NEAR/FAR 与别名指向既有类型名。 */
+        {
+            const unsigned char want[] = {
+                0xB8, 0x02, 0x00, /* TYPE PBYTE = 2（16 位 near 指针） */
+                0xB8, 0x02, 0x00, /* TYPE PNEAR = 2 */
+                0xB8, 0x04, 0x00, /* TYPE PFAR  = 4 */
+                0xB8, 0x04, 0x00  /* TYPE PALIAS = sizeof Point = 4 */
+            };
+            asm_ok_opt("Point STRUCT\n"
+                       "  x DW 1\n"
+                       "  y DW 2\n"
+                       "Point ENDS\n"
+                       "PBYTE TYPEDEF PTR BYTE\n"
+                       "PNEAR TYPEDEF NEAR\n"
+                       "PFAR  TYPEDEF FAR\n"
+                       "PALIAS TYPEDEF Point\n"
+                       "MOV AX, TYPE PBYTE\n"
+                       "MOV AX, TYPE PNEAR\n"
+                       "MOV AX, TYPE PFAR\n"
+                       "MOV AX, TYPE PALIAS\n",
+                       &mo, want, sizeof want);
+        }
+
+        /* 负例：ENDS 名不匹配、RECORD 总位宽超 32、字段重复、
+         * MASK/WIDTH 非记录字段。 */
+        asm_fail_msg_opt("P STRUCT\n  x DW 1\nQ ENDS\n", &mo,
+                         "ENDS 'Q' does not match 'P'");
+        asm_fail_msg_opt("R RECORD a:17, b:17\n", &mo,
+                         "RECORD 'R' exceeds 32 bits");
+        asm_fail_msg_opt("P STRUCT\n  x DW 1\n  x DW 2\nP ENDS\n", &mo,
+                         "duplicate field 'x' in type 'P'");
+        asm_fail_msg_opt("P STRUCT\n  x DW 1\nP ENDS\nMOV AX, MASK x\n", &mo,
+                         "undefined record field 'x'");
     }
 
     /* ---------------- TC-307 / ADR-0218：MASM 简化段（tiny/small） ------- */
