@@ -62,10 +62,10 @@ bits 16 / cpu 8086 / shl ax, cl → D3 E0（不受影响）
    - `tests/unit/test_lang_asm.c`：cpu 段落新增门控正/反例断言。
    - `tests/check_insn_tables.py`：`BAD_ROWS` 增一条「未知 feat 键」用例
      （`GPR.NONE:90/n i80186x` 之类），确认拼错键不会被静默接受。
-   - `docs/03-requirements.md`：修正 FR-65 的 ISA 归属；新增一条需求
+   - `docs/requirements.md`：修正 FR-65 的 ISA 归属；新增一条需求
      （编号取 FR-68，避开 TC-002 预留的 FR-67）。
    - `docs/syntax-v0.1.md`：§9.3 键表补 `i80186`，§9.7 缺口表改写。
-   - `docs/07-traceability.md`：新 FR 行 + FR-65 的「实现/测试」列补本卡。
+   - `docs/traceability.md`：新 FR 行 + FR-65 的「实现/测试」列补本卡。
    - `docs/plan/roadmap.md`：§8 增 G5（本卡与 TC-004 同属 G5）。
 2. **取向**
    - 门控**完全复用**既有逐形式路径 `enc_insn_db` 的
@@ -116,7 +116,7 @@ bits 16 / cpu 8086 / shl ax, cl → D3 E0（不受影响）
 - `tools/cpus.dat`、`tools/insns.dat`
 - `src/lang_cpu_tables.h`、`src/lang_insn_tables.h`（均为生成物）
 - `tests/unit/test_lang_asm.c`、`tests/check_insn_tables.py`
-- `docs/03-requirements.md`、`docs/07-traceability.md`、
+- `docs/requirements.md`、`docs/traceability.md`、
   `docs/syntax-v0.1.md`、`docs/plan/roadmap.md`
 - `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
 
@@ -161,8 +161,8 @@ bits 16 / cpu 8086 / shl ax, cl → D3 E0（不受影响）
 
 ## 需要同步的文档
 
-- [ ] `docs/03-requirements.md`：FR-65 修正 ISA 归属 + 新增一条需求
-- [ ] `docs/07-traceability.md`：新需求行（ADR-0010 → 数据行 → 单元断言）
+- [ ] `docs/requirements.md`：FR-65 修正 ISA 归属 + 新增一条需求
+- [ ] `docs/traceability.md`：新需求行（ADR-0010 → 数据行 → 单元断言）
 - [ ] `docs/syntax-v0.1.md`：§9.3 `[isa]` 键表、§9.7 缺口表
 - [ ] `docs/design-insn-tables.md`：§5 追加 G5 批次记录（门控清单）
 - [ ] `docs/plan/roadmap.md`：§8 新增 G5
@@ -176,13 +176,13 @@ bits 16 / cpu 8086 / shl ax, cl → D3 E0（不受影响）
   186 专有行末列改 `i80186`，展开 23 个形式）、两个生成头文件重生成、
   `tests/unit/test_lang_asm.c`（13 条断言：8 反例 + 4 正例 + 1 条
   「反越权」的 `movzx`）、`tests/check_insn_tables.py`（拼错扩展键负例）。
-  文档：`03-requirements.md`（FR-65 修正 ISA 归属 + 新增 FR-68）、
-  `07-traceability.md`、`syntax-v0.1.md` §9.3/§9.7、
+  文档：`requirements.md`（FR-65 修正 ISA 归属 + 新增 FR-68）、
+  `traceability.md`、`syntax-v0.1.md` §9.3/§9.7、
   `design-insn-tables.md` §5、`plan/roadmap.md` §8、`development-status.md`。
 - **偏离项**：
   1. `src/lang_asm.c` **零改动**（与方案一致，门控全走既有 `f->feat`
      路径）。
-  2. `docs/03-requirements.md` 与 `docs/design-insn-tables.md` 不在原
+  2. `docs/requirements.md` 与 `docs/design-insn-tables.md` 不在原
      白名单里，但卡内「需要同步的文档」明确要求改，按后者执行。
   3. `check_doc_cpu_names.py` 会把 §9.3 里所有反引号单词当作 cpu/isa
      名，因此 `i80186` 的说明文字改用「压入 8 位立即数、立即数移位」

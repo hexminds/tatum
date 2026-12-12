@@ -65,7 +65,7 @@ L2：改 `-l` 的生成物契约（三处行号口径 + 表头 + 行尾标注）
 - `stmts` 统计不因标记而变（`%line` 不算语句）；
 - 单测 + golden 重生成；Debug/Release ctest 各 262/262（或增后总数）；
   七道门禁全绿；`syntax` §9.7、`keywords.md` §`--line-markers`、
-  `05-high-level-design.md`、手册 md/tex、FR-93、traceability 同步。
+  `high-level-design.md`、手册 md/tex、FR-93、traceability 同步。
 
 ## 实际改动 / 偏离项（完成后填写）
 

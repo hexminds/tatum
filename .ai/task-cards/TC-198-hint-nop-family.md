@@ -27,7 +27,7 @@ Confirmed（2026-11-30，用户确认「按方案开工」：23 助记符 / 69 �
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01–INV-04、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01–INV-04、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（固定 `/reg` 描述符、
   操作数宽度前缀）
 - ADR：ADR-0141（本批）、ADR-0054、ADR-0065 D3、ADR-0115 D5、

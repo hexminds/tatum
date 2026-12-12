@@ -22,7 +22,7 @@ stdout/stderr 分流逐字节不变。
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §1（`cli` 职责）。
+- 规范：`docs/high-level-design.md` §1（`cli` 职责）。
 - 不变量：INV-01、INV-07（CLI 选项名/分流/退出码是公开契约）、INV-08。
 - 级别：L1（内部组织调整，不改 CLI 契约）。
 
@@ -41,7 +41,7 @@ stdout/stderr 分流逐字节不变。
   `tatum_run_file/stream` 分派与最终 `rc`。
 - `src/cli.c`：只保留 `cli_main` 的编排：控制台编码、解析、合并、运行、
   资源释放。
-- `src/CMakeLists.txt`、`docs/05-high-level-design.md` §1、
+- `src/CMakeLists.txt`、`docs/high-level-design.md` §1、
   `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`。
 
 ### 2. 取向
@@ -80,7 +80,7 @@ stdout/stderr 分流逐字节不变。
 - `src/cli_config.c`
 - `src/cli_run.c`
 - `src/CMakeLists.txt`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录

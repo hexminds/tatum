@@ -33,7 +33,7 @@ Confirmed（2026-12-01 用户确认「确认，开始实现」；ADR-0161 已置
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-03、INV-04）
+- 规范条款：`docs/charter.md` §5（INV-01、INV-03、INV-04）
 - 设计章节：`docs/design-insn-tables.md`（EVEX、`NDS3`、`NM`、`B64`、tmm）
 - ADR：ADR-0161（本批，**须 Accepted**）；ADR-0159（tmm/EVEX 基础设施）、
   ADR-0133（EVEX 口径）

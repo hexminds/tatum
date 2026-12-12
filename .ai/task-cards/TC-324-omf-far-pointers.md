@@ -81,7 +81,7 @@ L2：新增语言可见的 `far <sym>` 接受面与两条 OMF 重定位形态，
   `docs/adr/README.md`、`docs/design-object-files.md`、
   `docs/design-linker.md`、`docs/syntax-v0.1.md`、
   `docs/diagnostics.md`、`docs/development-status.md`、
-  `docs/development-log.md`、`docs/07-traceability.md`。
+  `docs/development-log.md`、`docs/traceability.md`。
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡。
 
 ### 2. 取向
@@ -163,7 +163,7 @@ L2：新增语言可见的 `far <sym>` 接受面与两条 OMF 重定位形态，
   `docs/design-object-files.md`、`docs/design-linker.md`、
   `docs/syntax-v0.1.md`、`docs/diagnostics.md`、
   `docs/development-status.md`、`docs/development-log.md`、
-  `docs/07-traceability.md`
+  `docs/traceability.md`
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡
 
 ## 风险

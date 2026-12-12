@@ -1,7 +1,7 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-05
@@ -15,11 +15,11 @@ source_of_truth: false
 ## 1. 优先级（冲突时从高到低）
 
 ```
-docs/01-charter.md（范围 / 原则 / 不变量）
+docs/charter.md（范围 / 原则 / 不变量）
   > docs/adr/ 中 Accepted 的 ADR（决策与理由）
-  > docs/03-requirements.md（需求与验收）
-  > docs/05-high-level-design.md 与 06 组设计文档（分层 / 契约 / 算法）
-  > docs/07-traceability.md（追踪关系）
+  > docs/requirements.md（需求与验收）
+  > docs/high-level-design.md 与 docs/design-*.md 等低层设计文档（分层 / 契约 / 算法）
+  > docs/traceability.md（追踪关系）
   > docs/plan/（进度与验收标准）
   > docs/process/（流程规则）
   > 代码与注释
@@ -70,7 +70,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 
 **对拍脚本必须入库、必须随编码改动运行。** 两路并列：`tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`，与 NASM 比字节，缺 NASM 时 SKIP 77）与 `tests/compare_nasm/iced_check.py`（CTest: `iced_check_8086`，用 iced-x86 反汇编自己的产物，缺包时 SKIP 77）；它按脚本内 `EXPECT` 表的标签判定每例该「逐字节相同」还是「已知缺口」。缺口修掉要同步改标签，否则用例失败——不许把已知差异留在标签里当既成事实。判责口径：字节差先按对应位宽用 iced-x86 解码，不默认 NASM 那侧对（NASM 自身有缺陷，见 [`docs/external-tools/nasm-bugs.md`](docs/external-tools/nasm-bugs.md) BUG-015）。
 
-## 3. 硬约束速查（完整版 [`docs/01-charter.md`](docs/01-charter.md) §5）
+## 3. 硬约束速查（完整版 [`docs/charter.md`](docs/charter.md) §5）
 
 | ID | 一句话 |
 | --- | --- |
@@ -85,7 +85,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 
 以下三条与 INV 同等效力，出处分散但不可协商：
 
-- **生成物**：清单与检查脚本见 [`docs/00-index.md`](docs/00-index.md) §1.4；只改源头，重新生成并跑 `--check`，不得手改产物。
+- **生成物**：清单与检查脚本见 [`docs/index.md`](docs/index.md) §1.4；只改源头，重新生成并跑 `--check`，不得手改产物。
 - **配置**：改任一配置项必须同四处一起改——内置默认值、合并逻辑（命令行 > 配置文件 > 默认）、文档（[`keywords.md`](docs/keywords.md) §7）、测试（`--show-config` Golden 与优先级用例）。
 - **诊断**：文案与格式是用户可见接口，改它必须同步 Golden 与文档。
 
@@ -114,20 +114,20 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 
 | 事实 | 唯一出处 |
 | --- | --- |
-| 范围 / 原则 / 不变量 | [`docs/01-charter.md`](docs/01-charter.md) |
-| 术语含义 | [`docs/02-glossary.md`](docs/02-glossary.md) |
-| 需求与验收 | [`docs/03-requirements.md`](docs/03-requirements.md) |
+| 范围 / 原则 / 不变量 | [`docs/charter.md`](docs/charter.md) |
+| 术语含义 | [`docs/glossary.md`](docs/glossary.md) |
+| 需求与验收 | [`docs/requirements.md`](docs/requirements.md) |
 | 决策理由 | `docs/adr/*`（仅 Accepted 具有约束力） |
-| 技术选型与暂不引入 | [`docs/04-tech-selection.md`](docs/04-tech-selection.md) |
-| 分层、模块职责、公共 API 与诊断 | [`docs/05-high-level-design.md`](docs/05-high-level-design.md) |
-| 语言行为 / 宏语义 / 关键字 / 指令表 / 目标文件 | [`docs/syntax-v0.1.md`](docs/syntax-v0.1.md)、[`macro-system.md`](docs/macro-system.md)、[`keywords.md`](docs/keywords.md)、[`design-insn-tables.md`](docs/design-insn-tables.md)、[`design-object-files.md`](docs/design-object-files.md)、[`language-spec.md`](docs/language-spec.md) |
-| 追踪关系 | [`docs/07-traceability.md`](docs/07-traceability.md) |
-| 安全边界与威胁模型 | [`docs/08-security-privacy.md`](docs/08-security-privacy.md) |
-| 构建命令、环境限制、跨平台约定 | [`docs/09-operations.md`](docs/09-operations.md)（跨平台另见 [`05-high-level-design.md`](docs/05-high-level-design.md) §7） |
+| 技术选型与暂不引入 | [`docs/technology-selection.md`](docs/technology-selection.md) |
+| 分层、模块职责、公共 API 与诊断 | [`docs/high-level-design.md`](docs/high-level-design.md) |
+| 语言行为 / 宏语义 / 关键字 / 指令表 / 目标文件 | [`docs/syntax-v0.1.md`](docs/syntax-v0.1.md)、[`macro-system.md`](docs/macro-system.md)、[`keywords.md`](docs/keywords.md)、[`design-insn-tables.md`](docs/design-insn-tables.md)、[`design-object-files.md`](docs/design-object-files.md)、[`language-specification.md`](docs/language-specification.md) |
+| 追踪关系 | [`docs/traceability.md`](docs/traceability.md) |
+| 安全边界与威胁模型 | [`docs/security-privacy.md`](docs/security-privacy.md) |
+| 构建命令、环境限制、跨平台约定 | [`docs/operations.md`](docs/operations.md)（跨平台另见 [`high-level-design.md`](docs/high-level-design.md) §7） |
 | 验证矩阵与测试策略 | [`docs/testing.md`](docs/testing.md) §1.1 |
-| 文档地图与阅读顺序 | [`docs/00-index.md`](docs/00-index.md) |
-| 文档写作约定（中文折行） | [`docs/00-index.md`](docs/00-index.md) §5 |
-| 生成物与生成器 | [`docs/00-index.md`](docs/00-index.md) §1.4 |
+| 文档地图与阅读顺序 | [`docs/index.md`](docs/index.md) |
+| 文档写作约定（中文折行） | [`docs/index.md`](docs/index.md) §5 |
+| 生成物与生成器 | [`docs/index.md`](docs/index.md) §1.4 |
 | 当前状态 | [`docs/development-status.md`](docs/development-status.md) |
 | 历史事实 | [`docs/development-log.md`](docs/development-log.md)（append-only） |
 | 任务授权与设计方案 | `.ai/task-cards/*` |
@@ -147,7 +147,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 
 ## 7. 术语红线
 
-只能用 [`docs/02-glossary.md`](docs/02-glossary.md) 里的名称。常见误用：把「指令形式」说成「变体」、把「门控」说成「CPU 检查」、把「记号」说成「符号」、把「Golden」说成「基准」、把「门禁」说成「校验」、把「生成物」说成「自动文件」、把「单一事实源」说成「主文档」。需要新术语 → 先加术语表（L2，需 ADR）。
+只能用 [`docs/glossary.md`](docs/glossary.md) 里的名称。常见误用：把「指令形式」说成「变体」、把「门控」说成「CPU 检查」、把「记号」说成「符号」、把「Golden」说成「基准」、把「门禁」说成「校验」、把「生成物」说成「自动文件」、把「单一事实源」说成「主文档」。需要新术语 → 先加术语表（L2，需 ADR）。
 
 ## 8. 绝对禁止
 
@@ -155,7 +155,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 - 不读代码 / 文档 / 测试就断言功能存在或已完成。
 - 为通过测试更新 Golden、放宽判据、删用例、跳过测试；伪造测试记录或结果。
 - 手改生成物而不重新生成并跑对应 `--check`。
-- 引入 [`04-tech-selection.md`](docs/04-tech-selection.md) §5 暂不引入清单里的依赖；把 NASM 等外部汇编器的行为当成本项目的设计标准。
+- 引入 [`technology-selection.md`](docs/technology-selection.md) §5 暂不引入清单里的依赖；把 NASM 等外部汇编器的行为当成本项目的设计标准。
 - 关闭警告、降低警告级别掩盖问题；为过测试绕过功能逻辑。
 - 覆盖用户未提交的修改；做与任务无关的改动或重构。
 - 未获 §9 授权就提交、推送，或执行破坏性 Git 操作（`reset --hard`、`push --force`）。

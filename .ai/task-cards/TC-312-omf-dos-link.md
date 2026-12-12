@@ -146,7 +146,7 @@ L2：新增 16 位目标文件格式、MZ/COM 输出契约与诊断码。按
 - `docs/adr/0223-omf-dos-linking.md`、`docs/adr/README.md`
 - `docs/design-object-files.md`、`docs/design-linker.md`、`docs/testing.md`
 - `docs/syntax-v0.1.md`（nasm 方言 `SEG` 运算符）
-- `docs/05-high-level-design.md`、`docs/09-operations.md`、
+- `docs/high-level-design.md`、`docs/operations.md`、
   `docs/guide-user-manual.md`
 - `docs/development-status.md`、`docs/development-log.md`、
   `docs/diagnostics.md`、`docs/test-cases.md`

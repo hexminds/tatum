@@ -41,8 +41,8 @@ L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1
      `VERSION 3.23`。
    - `docs/adr/0216-cmake-minimum-3.23.md`（新，Accepted）、
      `docs/adr/README.md`（索引行 + 版本）。
-   - `docs/04-tech-selection.md` §1 构建系统行。
-   - `docs/09-operations.md`：Windows / Linux / macOS 三节的最低版本与
+   - `docs/technology-selection.md` §1 构建系统行。
+   - `docs/operations.md`：Windows / Linux / macOS 三节的最低版本与
      配置步骤。
    - `docs/reference/sources.md` S-05。
    - `docs/onboarding/01-environment.md` §1 工具表。
@@ -71,7 +71,7 @@ L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1
 
 - `CMakeLists.txt`
 - `docs/adr/0216-cmake-minimum-3.23.md`（新）、`docs/adr/README.md`
-- `docs/04-tech-selection.md`、`docs/09-operations.md`、
+- `docs/technology-selection.md`、`docs/operations.md`、
   `docs/reference/sources.md`、`docs/onboarding/01-environment.md`
 - `README.md`
 - `docs/development-status.md`、`docs/development-log.md`
@@ -104,7 +104,7 @@ L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1
 ## 需要同步的文档
 
 - [ ] ADR-0216（新）与 ADR 索引
-- [ ] `04-tech-selection.md`、`09-operations.md`、`reference/sources.md`、
+- [ ] `technology-selection.md`、`operations.md`、`reference/sources.md`、
       `onboarding/01-environment.md`、`README.md`
 - [ ] `development-status.md`、`development-log.md`、交接记录
 
@@ -115,7 +115,7 @@ L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1
 - `CMakeLists.txt`：`cmake_minimum_required(VERSION 3.23)`。
 - `docs/adr/0216-cmake-minimum-3.23.md`（新，Accepted）：背景、决策、
   三条被否决方案与复审触发；`docs/adr/README.md` 索引新增 0216。
-- 文档统一为 ≥ 3.23：`04-tech-selection.md` §1、`09-operations.md`
+- 文档统一为 ≥ 3.23：`technology-selection.md` §1、`operations.md`
   三平台、`reference/sources.md` S-05、`onboarding/01-environment.md`
   §1、`README.md` 徽章与「快速开始」。
 - `development-status.md`、`development-log.md`、
@@ -124,8 +124,8 @@ L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1
 
 **偏离项**
 
-- 顺带修正 TC-304 留下的 Node 依赖表述：`09-operations.md` 三平台、
-  `04-tech-selection.md` §2、`reference/sources.md` S-06 原先只写
+- 顺带修正 TC-304 留下的 Node 依赖表述：`operations.md` 三平台、
+  `technology-selection.md` §2、`reference/sources.md` S-06 原先只写
   `lexer_dfa_diff`，补上 `web_demo_smoke` 与 Node 22+。
 - 关键数字随新 ADR 更新：文档 287→288 份、ID 引用 5803→5817 处、
   ADR 215→216 条。

@@ -21,7 +21,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §1（`lang_exec` 职责）。
+- 规范：`docs/high-level-design.md` §1（`lang_exec` 职责）。
 - 不变量：INV-01、INV-05（仅 C11 + CMake）、INV-08。
 - 级别：L1（内部组织调整，不改执行语义）。
 
@@ -38,7 +38,7 @@ related_inv: [INV-01, INV-05, INV-08]
   `subst_tokens`、展开帧与回溯。
 - `src/lang_exec_internal.h`（新增）：`Exec`、`Scope`、`Binding`、`LVal`、
   `MacroDef`、`Ctrl` 等共享类型与跨模块原型。
-- `src/CMakeLists.txt`、`docs/05-high-level-design.md` §1、
+- `src/CMakeLists.txt`、`docs/high-level-design.md` §1、
   `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`。
 
 ### 2. 取向
@@ -76,7 +76,7 @@ related_inv: [INV-01, INV-05, INV-08]
 - `src/lang_exec_expr.c`
 - `src/lang_exec_macro.c`
 - `src/CMakeLists.txt`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录

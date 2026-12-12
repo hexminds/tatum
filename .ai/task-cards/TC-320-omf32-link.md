@@ -61,7 +61,7 @@ L2：新增一种目标文件读入位宽与输出格式组合（OMF-386 → PE3
 - 文档：`docs/adr/0225-omf32-linking.md`（新增）、
   `docs/adr/README.md`、`docs/adr/0223-omf-dos-linking.md`、
   `docs/adr/0224-omf32-writer.md`、`docs/design-linker.md`、
-  `docs/05-high-level-design.md`、`docs/development-status.md`、
+  `docs/high-level-design.md`、`docs/development-status.md`、
   `docs/development-log.md`、`docs/test-cases.md`（生成）。
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡。
 
@@ -133,7 +133,7 @@ L2：新增一种目标文件读入位宽与输出格式组合（OMF-386 → PE3
 - `tests/test-cases.cmake`、`tests/CMakeLists.txt`
 - `docs/adr/0225-omf32-linking.md`（新增）、`docs/adr/README.md`、
   `docs/adr/0223-omf-dos-linking.md`、`docs/adr/0224-omf32-writer.md`
-- `docs/design-linker.md`、`docs/05-high-level-design.md`、
+- `docs/design-linker.md`、`docs/high-level-design.md`、
   `docs/development-status.md`、`docs/development-log.md`、
   `docs/test-cases.md`（生成）
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡

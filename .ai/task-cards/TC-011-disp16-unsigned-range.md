@@ -35,7 +35,7 @@ range for disp16`」变为编出 `2E 8A 84 76 E8`；边界值 `[si+0x8000]` 同�
 - 对拍基线：S-02 NASM 3.02 对同源码编出 `2E 8A 84 76 E8`，exit 0
   （`docs/reference/sources.md` S-02，仅作对拍不作标准）
 - 设计章节：`docs/design-insn-tables.md` §2（GPR 编码规格）、
-  `docs/05-high-level-design.md` 内存操作数分析
+  `docs/high-level-design.md` 内存操作数分析
 - ADR：ADR-0010（8086 编码正确性，Accepted）——本卡只改范围校验，不改
   编码选择策略
 

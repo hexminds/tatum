@@ -28,7 +28,7 @@ r16/r32/r64 用 `0F38:8B/r` 配 `66`/无/`REX.W`）。
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01–INV-04、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01–INV-04、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（固定 `/reg`、REX.W、
   访存分类）
 - ADR：ADR-0142（本批）、ADR-0054、ADR-0065 D3、ADR-0115 D5、

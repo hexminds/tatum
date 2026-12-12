@@ -24,7 +24,7 @@ ADR-0166 已置 Accepted，可以写实现代码）
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-03、INV-04）
+- 规范条款：`docs/charter.md` §5（INV-01、INV-03、INV-04）
 - 设计章节：`docs/design-insn-tables.md`（SSE、`/s`、`m32`/`m64`）、
   `docs/syntax-v0.1.md` §9（指令覆盖）
 - ADR：ADR-0166（本批，**须 Accepted**）；ADR-0115（审计）、ADR-0002（行序首匹配）、

@@ -14,7 +14,7 @@ related_inv: [INV-05]
 
 ## 目标
 
-把 `08-security-privacy.md` §2 的 **T-02「内存耗尽」**从「未做压力基线
+把 `security-privacy.md` §2 的 **T-02「内存耗尽」**从「未做压力基线
 （峰值内存未测量）」变成**有数字、可复现**的实测结论：给一份
 `tools/bench_memory.py`，跑出一张「输入规模 → 峰值工作集 / 退出码 / 诊断码」
 的表，写进 08 §2.1。
@@ -25,7 +25,7 @@ T-02 的三个触发面（超大文件、超长行、巨量宏展开）都要有
 
 ## 依据
 
-- `docs/08-security-privacy.md` §2 威胁表 T-02 行；§3 三项硬上限
+- `docs/security-privacy.md` §2 威胁表 T-02 行；§3 三项硬上限
   （`--max-depth` 256 / `--max-include` 64 / `--max-rep` 1000000）
 - `docs/development-status.md` 「下一步」第 5 条：压力基线可独立补，
   **口径是「峰值内存与超长行的实测数字」，不是计时**
@@ -48,8 +48,8 @@ L1：**不动 `src/` 一个字节**，只新增一个测量脚本（`tools/`）�
    | 文件 | 改什么 |
    | --- | --- |
    | `tools/bench_memory.py` | 新建：量峰值工作集 + 记退出码/诊断码，打印 markdown 表 |
-   | `docs/08-security-privacy.md` | §2 T-02 行的「现状/缺口」改写；新增 **§2.1 压力基线实测**（表 + 口径）；§2 结论段与 §8 汇总表同步 |
-   | `docs/09-operations.md` | §2 在 `bench_assemble.py` 旁边登记本脚本的用法与「不入 CTest」理由 |
+   | `docs/security-privacy.md` | §2 T-02 行的「现状/缺口」改写；新增 **§2.1 压力基线实测**（表 + 口径）；§2 结论段与 §8 汇总表同步 |
+   | `docs/operations.md` | §2 在 `bench_assemble.py` 旁边登记本脚本的用法与「不入 CTest」理由 |
    | `docs/development-status.md` / `development-log.md` | 本批记录；「下一步」第 5 条与「遗留问题」表更新 |
 
 2. **取向：峰值怎么量**
@@ -88,7 +88,7 @@ L1：**不动 `src/` 一个字节**，只新增一个测量脚本（`tools/`）�
 
    只报峰值不够——T-02 要区分「吃 300 MB 但成功」和「吃 300 MB 然后
    被上限拒绝」。所以每例都记 **rc** 与 **首条诊断码**（正则 `[A-Z]{2}\d{3}`，
-   取 stderr 第一行里的第一个）。这正是 `09-operations.md` §3 与诊断体系的
+   取 stderr 第一行里的第一个）。这正是 `operations.md` §3 与诊断体系的
    判据：拒绝要给码，不能静默截断。
 
 6. **被否决的方案**
@@ -128,9 +128,9 @@ L1：**不动 `src/` 一个字节**，只新增一个测量脚本（`tools/`）�
 - [ ] 七类用例（地板 / 3 个行数 / 2 个超长行 / 2 个 `%rep` / 反汇编）
       都有峰值、rc、首条诊断码
 - [ ] 200k 行峰值与 ADR-0038 的 74 MB 量级可比，线性关系写进文档
-- [ ] `08-security-privacy.md` §2.1 表 + T-02 行 + 结论段 + §8 表同步，
+- [ ] `security-privacy.md` §2.1 表 + T-02 行 + 结论段 + §8 表同步，
       并写明「已量化 ≠ 已设上限」
-- [ ] `09-operations.md` §2 登记脚本用法
+- [ ] `operations.md` §2 登记脚本用法
 - [ ] 非 Windows 上脚本给出明确拒绝而不是假数字
 - [ ] 门禁七道全绿；Debug/Release ctest 262/262
 - [ ] 提交信息含 type 前缀与编号锚点
@@ -138,8 +138,8 @@ L1：**不动 `src/` 一个字节**，只新增一个测量脚本（`tools/`）�
 ## 实际改动 / 偏离项（完成后填写）
 
 **落地与设计一致**：`tools/bench_memory.py`（Python 标准库 + ctypes）、九例
-全跑通、`08-security-privacy.md` 新增 §2.1 + T-02 行 + 结论段 + §8 表 + §9
-第 7 条、`09-operations.md` §2 登记用法、`src/` 与 `tests/` 零改动。
+全跑通、`security-privacy.md` 新增 §2.1 + T-02 行 + 结论段 + §8 表 + §9
+第 7 条、`operations.md` §2 登记用法、`src/` 与 `tests/` 零改动。
 
 **偏离 2 处**：
 

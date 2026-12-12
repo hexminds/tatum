@@ -25,7 +25,7 @@ Confirmed（2026-12-01T01:44:48+08:00，用户确认「按方案开工」：
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-02、INV-04、INV-06）
+- 规范条款：`docs/charter.md` §5（INV-02、INV-04、INV-06）
 - 设计章节：`docs/design-insn-tables.md`（EVEX MAP5 / pp / `/s` /
   `NM` / 生成物 `.kind`）
 - ADR：ADR-0145（本批，Proposed）、ADR-0002、ADR-0054、

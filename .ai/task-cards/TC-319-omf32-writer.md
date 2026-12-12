@@ -61,7 +61,7 @@ Proposed，批准后才写实现代码。
 - 文档：`docs/adr/0224-omf32-writer.md`、`docs/adr/README.md`、
   `docs/adr/0223-omf-dos-linking.md`（交叉引用）、
   `docs/design-object-files.md`、`docs/syntax-v0.1.md`、
-  `docs/keywords.md`、`docs/05-high-level-design.md`、
+  `docs/keywords.md`、`docs/high-level-design.md`、
   `docs/development-status.md`、`docs/development-log.md`。
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡。
 
@@ -144,7 +144,7 @@ Proposed，批准后才写实现代码。
 - `docs/adr/0224-omf32-writer.md`（新增）、`docs/adr/README.md`、
   `docs/adr/0223-omf-dos-linking.md`
 - `docs/design-object-files.md`、`docs/syntax-v0.1.md`、
-  `docs/keywords.md`、`docs/05-high-level-design.md`
+  `docs/keywords.md`、`docs/high-level-design.md`
 - `docs/development-status.md`、`docs/development-log.md`
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡
 

@@ -24,10 +24,10 @@ Confirmed（2026-11-30T15:20:00+08:00，用户在选项卡片上选定
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01/03/04/06/07）、
+- 规范条款：`docs/charter.md` §5（INV-01/03/04/06/07）、
   `docs/syntax-v0.1.md` §9.3（`cpu` 与 `[isa]` 键）
 - 设计章节：`docs/design-insn-tables.md` §3（数据行）、§4（特征键）、
-  `docs/05-high-level-design.md` §4（编码种类）
+  `docs/high-level-design.md` §4（编码种类）
 - ADR：ADR-0124（Accepted）
 - 上游计划项：`docs/plan/roadmap.md` P20
 

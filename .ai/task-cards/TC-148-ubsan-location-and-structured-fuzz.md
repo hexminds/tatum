@@ -24,12 +24,12 @@ related_inv: [INV-05, INV-01]
 2. `fuzz_tatum.c` 定义 `LLVMFuzzerCustomMutator`：按行/空白切 token 做
    结构保持变异，保留首字节出口选择器，随机由 libFuzzer 的 `seed` 决定，
    解析失败退回 `LLVMFuzzerMutate`。
-3. `08-security-privacy.md` §2 T-01 的两条「仍缺」改成「已补」，§8/§9
+3. `security-privacy.md` §2 T-01 的两条「仍缺」改成「已补」，§8/§9
    同步；`undefined`（trap）与 `address` 两条既有路径零变化。
 
 ## 依据
 
-- `08-security-privacy.md` §2 T-01 的「仍缺」栏明确列了 UBSan 无行定位、
+- `security-privacy.md` §2 T-01 的「仍缺」栏明确列了 UBSan 无行定位、
   无结构化变异；§9 第 6 条规定补齐后必须重审本章。
 - ADR-0067 §2.5 实测官方 ubsan 运行时不可用；D3 选 trap 的代价就是
   没有诊断文字。
@@ -43,7 +43,7 @@ related_inv: [INV-05, INV-01]
 
 **L2（需 ADR）**。触发条款是 `change-control.md` §1 的「验证矩阵调整」：
 虽然不碰发布产物，但要新增 sanitizer 构建模式与一个 fuzz 入口函数，
-并改动 `08-security-privacy.md` 的安全结论。ADR-0107 已起草，卡转
+并改动 `security-privacy.md` 的安全结论。ADR-0107 已起草，卡转
 `Confirmed` 后方可写实现代码。
 
 ## 设计方案
@@ -58,8 +58,8 @@ related_inv: [INV-05, INV-01]
 | `tests/ubsan/probe.c`（新建） | 故意触发一个已知 UB（有符号溢出）的最小程序，用于人工验证行号输出；不入 CTest。 |
 | `tests/CMakeLists.txt` | `undefined-report` 模式下给各目标链 handler 库；`TATUM_FUZZ=ON` 分支不动（继续与两个 undefined 模式互斥）。 |
 | `tests/fuzz/fuzz_tatum.c` | 增 `LLVMFuzzerCustomMutator`：token 切分 + 四种操作 + `LLVMFuzzerMutate` 兜底；首字节选择器不变。 |
-| `docs/08-security-privacy.md` | §2 T-01 与结论段、§8 清单、§9 第 6 条同步两条已补项；保留 ASan/LSan 的如实缺口。 |
-| `docs/testing.md` §1.1 / `docs/09-operations.md` §2/§3 | 新构建模式的命令与适用范围；fuzz 自定义变异的说明。 |
+| `docs/security-privacy.md` | §2 T-01 与结论段、§8 清单、§9 第 6 条同步两条已补项；保留 ASan/LSan 的如实缺口。 |
+| `docs/testing.md` §1.1 / `docs/operations.md` §2/§3 | 新构建模式的命令与适用范围；fuzz 自定义变异的说明。 |
 | `docs/development-status.md` / `docs/development-log.md` | 状态与编年同步；数字按命令实测填写。 |
 
 ### 取向
@@ -135,7 +135,7 @@ related_inv: [INV-05, INV-01]
 
 `CMakeLists.txt`、`src/CMakeLists.txt`、`tests/CMakeLists.txt`、
 `tests/ubsan/`、`tests/fuzz/fuzz_tatum.c`、`docs/adr/0107-*.md`、
-`docs/08-security-privacy.md`、`docs/testing.md`、`docs/09-operations.md`、
+`docs/security-privacy.md`、`docs/testing.md`、`docs/operations.md`、
 `docs/development-status.md`、`docs/development-log.md`、
 `.ai/task-cards/TC-148-*.md`、`.ai/sessions/`。
 

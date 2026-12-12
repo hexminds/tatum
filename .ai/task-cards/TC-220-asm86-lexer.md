@@ -24,7 +24,7 @@ Confirmed（2026-12-01 用户确认「确认，开始实现」；ADR-0162 已置
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-06、INV-07）
+- 规范条款：`docs/charter.md` §5（INV-01、INV-06、INV-07）
 - 设计章节：`docs/syntax-v0.1.md` §4（词法）、§9.3（`--syntax`）
 - ADR：ADR-0162（须 Accepted）、ADR-0074（方言隔离先例）
 - 上游计划项：无（用户指定的 BIOS 原生编译任务）

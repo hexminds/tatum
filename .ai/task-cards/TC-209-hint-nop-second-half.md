@@ -29,7 +29,7 @@ Confirmed（2026-12-01 用户确认「按方案开工」；ADR-0152 已置 Accep
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01～INV-04、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01～INV-04、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（传统 SSE 编码规格、访存分类）
 - ADR：ADR-0152（本批）、ADR-0141（族定义与 21～43）、ADR-0149（1～20 与范围预留）、ADR-0054、ADR-0065 D3、ADR-0115 D5
 - 上游计划项：`docs/plan/roadmap.md` §12 P20

@@ -132,7 +132,7 @@ bits 64            / shl rax, 1       → 48 C1 E0 01（不变，Non-goal）
 - `src/lang_asm.c`
 - `tests/unit/test_lang_asm.c`、`tests/check_insn_tables.py`
 - `docs/syntax-v0.1.md`、`docs/design-insn-tables.md`
-- `docs/plan/roadmap.md`（G3 定性改写）、`docs/07-traceability.md`
+- `docs/plan/roadmap.md`（G3 定性改写）、`docs/traceability.md`
 - `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
 
 ## 明确禁止
@@ -179,7 +179,7 @@ bits 64            / shl rax, 1       → 48 C1 E0 01（不变，Non-goal）
 - [ ] `docs/syntax-v0.1.md`：§9.6 立即数后缀与零字节语义、§9.7 定性改写
 - [ ] `docs/design-insn-tables.md`：§2 后缀表 +`n1`、§5 批次记录
 - [ ] `docs/plan/roadmap.md`：§8 G3 定性（含正确性，不再是「纯优化」）
-- [ ] `docs/07-traceability.md`：G3/G5 行补实现与测试
+- [ ] `docs/traceability.md`：G3/G5 行补实现与测试
 - [ ] `docs/development-status.md`：形式数重测、缺口表改写
 - [ ] `docs/development-log.md`、`.ai/sessions/`
 - [ ] ADR-0010 状态 `Proposed` → `Accepted`（开工前）

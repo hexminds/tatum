@@ -1,10 +1,11 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.47
+version: 0.48
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-12
+category: quality
 source_of_truth: true
 ---
 
@@ -41,7 +42,7 @@ source_of_truth: true
 | 链接器核心（读入/合并/布局/导入/写出） | 先写失败测试；`test_link_coff`、`test_link_merge`、`test_link_pe`、`test_link_elf`、`test_link_elf_dyn`、`test_link_macho`、`test_link_macho_dyn`（均含 32 位用例）与 `test_link_omf`（16/32 位 OMF 读取/合并/布局/回填，含 `LOC=2` 段基址、`LOC=3/11` 远指针、MZ 重定位表与 `LIDATA` 展开）；宿主平台端到端 `link_pe64_e2e`/`link_pe32_e2e`（运行仅 Windows）、`elf64_e2e`/`elf32_e2e`（运行仅 Linux，ELF32 动态另需 i386 glibc 与解释器）、`macho64_e2e`/`macho32_e2e`（结构检查所有宿主，Mach-O 64 运行仅 macOS，Mach-O 32 只做结构）与 `dos_omf_e2e`（OMF→MZ/.COM 结构 Golden，附可选 NASM 互操作），非宿主平台 SKIP 77，SKIP 不计通过；新增 LK 诊断码时 `gen_diag_codes.py --check`；完整 Debug/Release ctest 与文档门禁 |
 | sanitizer / fuzz 入口（`tests/fuzz/`、`-DTATUM_SANITIZE`、`-DTATUM_FUZZ`） | 常规树：完整 Debug/Release ctest（含 `fuzz_smoke` 短跑，两条出口都在内）；ASan 树：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` + `--target tatum` 后以 `fuzz_smoke --iterations 3000` 长跑；fuzz 树：`cmake -S . -B <dir> -G Ninja -DCMAKE_C_COMPILER=<clang-cl> -DTATUM_FUZZ=ON` 后 `--target fuzz_tatum`，CTest 里跑 `fuzz_short`（2 万轮）；另加 UBSan report 树：`-DTATUM_SANITIZE=undefined-report` 后构建 `ubsan_probe`，人工核对源码行号（ADR-0107 §8.1）；报告须写明本轮覆盖项与未覆盖项（ADR-0055 §2 D7/D8、ADR-0105 §7.2、ADR-0107 §8）。**本机注意**：MSVC 工具链升级后 `-DTATUM_FUZZ=ON` 树已不可链接，原版 harness 同样失败，修复归 TC-149（ADR-0107 §8.2） |
 
-纯文档指仅修改文档/注释文本，不改变程序逻辑、配置、测试或生成物。纯文档改动不要求新增测试，也**不要求重跑构建或 ctest**；但相关文档检查脚本必须通过。只要改动了测试、生成物、配置或代码，就必须按对应行执行完整验证；涉及生成物（含文档 AUTOGEN 区域、`docs/test-cases.md` 等，清单见 `00-index.md` §1.4）的改动不属于纯文档。
+纯文档指仅修改文档/注释文本，不改变程序逻辑、配置、测试或生成物。纯文档改动不要求新增测试，也**不要求重跑构建或 ctest**；但相关文档检查脚本必须通过。只要改动了测试、生成物、配置或代码，就必须按对应行执行完整验证；涉及生成物（含文档 AUTOGEN 区域、`docs/test-cases.md` 等，清单见 `index.md` §1.4）的改动不属于纯文档。
 
 验证矩阵是「跑哪些验证」的唯一出处；变更级别（L0–L3，决定要不要 ADR 与任务卡）见 `process/change-control.md` §1，两者独立，不要混用。
 
@@ -242,7 +243,7 @@ tests/
 
 - **只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树里注册**。默认 MSVC 树与 CI 没有 `clang_rt.fuzzer`，注册上去只会永远 SKIP，所以这条**不进默认 CTest 数字**。
 - 进程内调用：按输入首字节 `% 3` 分派到 `asm` 全前端、`lang` 前端、`lang_disasm_one()` 逐条解码（比例 2/3 + 1/3，与 `fuzz_smoke` 同口径）。汇编侧走公共 `tatum_run_stream()`，并校验「返回 0 就不允许出现 ERROR 诊断」。
-- **不带 ASan**：本机 LLVM 23 只有动态 ASan，与自带静态 CRT 的 libFuzzer 运行时混链会在 libFuzzer 内部假崩（ADR-0105 §7.2）。所以长出来的语料要拿回 ASan 树回放，命令见 `09-operations.md`。
+- **不带 ASan**：本机 LLVM 23 只有动态 ASan，与自带静态 CRT 的 libFuzzer 运行时混链会在 libFuzzer 内部假崩（ADR-0105 §7.2）。所以长出来的语料要拿回 ASan 树回放，命令见 `operations.md`。
 - 语料是只读输入：CTest 会把它复制到构建目录再跑，仓库里的 `tests/fuzz/corpus` 不会被 fuzz 写脏；崩溃产物 `crash-*` 落在构建目录。
 
 UBSan（陷阱与行定位两种模式）与 libFuzzer 现已纳入，但不带 ASan，且本机 Windows 版 ASan 无 LSan（ADR-0055 §2 D7、ADR-0105 §7.2、ADR-0107 §8）。另需如实说明：TC-148 的结构化变异器由 TC-149 恢复链接后已实测接管（2 万轮全绿、同 seed 两次 `cov`/`ft` 一致，ADR-0107 §8.2）。因此「fuzz 零发现」的准确含义是**那轮没有崩溃、没有越界读写、没有 UAF**，**不含内存泄漏**；Linux / macOS 的 fuzz 树未在本机验证。
@@ -277,7 +278,7 @@ python tests/gen_test_report.py -C Release               # 同一棵树的 Relea
 python tests/gen_test_report.py --no-run                 # 复用已有 junit.xml 重新渲染
 ```
 
-在客户端沙箱里直接跑时，先 `unset PYTHONPATH`：注入的 safe-delete shim 有一道批量删除闸（阈值 50，按被删路径整棵树计数），一轮全量测试要删 150~200 个临时产物，无人值守时会被判 `SystemExit(1)`。`tools/build.sh` 已固化该清理；**「把临时产物放进一个目录再删目录」绕不过**（闸会递归数目录内的文件）。要干净的全量结果，用普通终端或 CI 跑 `ctest`——那里不注入这两个环境变量。详见 `09-operations.md` §3。
+在客户端沙箱里直接跑时，先 `unset PYTHONPATH`：注入的 safe-delete shim 有一道批量删除闸（阈值 50，按被删路径整棵树计数），一轮全量测试要删 150~200 个临时产物，无人值守时会被判 `SystemExit(1)`。`tools/build.sh` 已固化该清理；**「把临时产物放进一个目录再删目录」绕不过**（闸会递归数目录内的文件）。要干净的全量结果，用普通终端或 CI 跑 `ctest`——那里不注入这两个环境变量。详见 `operations.md` §3。
 
 ## 6. 执行方式
 

@@ -30,7 +30,7 @@ Confirmed（2026-12-01 用户确认「确认，开始实现」；ADR-0162 已置
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-03、INV-04、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01、INV-03、INV-04、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（形式选择与首匹配）、
   `docs/syntax-v0.1.md` §9（`--compat`）
 - ADR：ADR-0162 D4/D6（须 Accepted）；ADR-0002（首匹配）、
@@ -137,7 +137,7 @@ L2：新增语言可见的编码偏好档与布局语义，改变 16 位传统�
 - `docs/plan/roadmap.md`（如列入计划）
 - `docs/development-status.md`
 - `docs/development-log.md`
-- `docs/07-traceability.md`（如涉及需求）
+- `docs/traceability.md`（如涉及需求）
 - `docs/adr/0162-asm86-rom-byte-identical.md`（状态置 Accepted、实现记录）
 - `docs/adr/README.md`（ADR-0162 状态与索引）
 - `.ai/task-cards/TC-220-asm86-lexer.md`

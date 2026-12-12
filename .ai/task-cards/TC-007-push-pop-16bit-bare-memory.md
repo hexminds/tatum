@@ -91,7 +91,7 @@ related_inv: [INV-01, INV-03, INV-04]
    - `tests/golden/cases/lang_push_pop_16.tasm` + `expected/.hex`：新 Golden；
      `tests/golden/CMakeLists.txt`、`tests/test-cases.cmake` 登记。
    - 文档：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、
-     `03-requirements.md`（新增 FR-70）、`07-traceability.md`、
+     `requirements.md`（新增 FR-70）、`traceability.md`、
      `development-status.md`、`development-log.md`、`.ai/bug-log.md`
      （BUG-013 修复补记、另登记 BUG-014）、`.ai/sessions/`。
 
@@ -210,7 +210,7 @@ related_inv: [INV-01, INV-03, INV-04]
 - `tests/golden/CMakeLists.txt`、`tests/test-cases.cmake`
 - `docs/test-cases.md`（生成）
 - `docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、
-  `docs/03-requirements.md`（新增 FR-70）、`docs/07-traceability.md`
+  `docs/requirements.md`（新增 FR-70）、`docs/traceability.md`
 - `docs/development-status.md`、`docs/development-log.md`
 - `.ai/bug-log.md`（BUG-013 → Fixed、新增 BUG-014）、`.ai/sessions/`
 
@@ -258,8 +258,8 @@ related_inv: [INV-01, INV-03, INV-04]
       64 位缺口）
 - [x] `docs/design-insn-tables.md` §2（行数/形式数）与 §5 批次记录
       （含「两行 `m16` 分模式域」的理由）
-- [x] `docs/03-requirements.md`：新增 FR-70
-- [x] `docs/07-traceability.md`：FR-70 行
+- [x] `docs/requirements.md`：新增 FR-70
+- [x] `docs/traceability.md`：FR-70 行
 - [x] `docs/development-status.md`（关键数字、缺口表、最近完成）、
       `docs/development-log.md`、`.ai/sessions/`
 
@@ -275,7 +275,7 @@ related_inv: [INV-01, INV-03, INV-04]
   - Golden `lang_push_pop_16`（30 字节）+ CMake 与用例描述登记；
     `docs/test-cases.md` 重生成（227）。
   - 文档：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、
-    `03-requirements.md`（FR-70）、`07-traceability.md`（FR-70）、
+    `requirements.md`（FR-70）、`traceability.md`（FR-70）、
     `development-status.md`、`development-log.md`、`.ai/bug-log.md`
     （BUG-013 修复补记、BUG-014）、`.ai/sessions/`。
 - **偏离项**

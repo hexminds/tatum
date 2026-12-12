@@ -92,8 +92,8 @@ related_inv: [INV-01, INV-03, INV-06]
   `EXPECT` 需要改，必须写明理由）。
 - 文档：`docs/syntax-v0.1.md`（§9.6 的短形式与立即数说明）、
   `docs/design-insn-tables.md`（`ibs`/`iz` 语义）、
-  `docs/03-requirements.md`（若有 FR 措辞受影响）、
-  `docs/07-traceability.md`、`docs/development-status.md`、
+  `docs/requirements.md`（若有 FR 措辞受影响）、
+  `docs/traceability.md`、`docs/development-status.md`、
   `docs/development-log.md`、`docs/plan/roadmap.md`（P8 收口段）。
 
 ## 验收
@@ -123,8 +123,8 @@ related_inv: [INV-01, INV-03, INV-06]
 | `docs/adr/README.md` | 索引加 ADR-0025 |
 | `docs/syntax-v0.1.md` | 立即数形式选择（符号扩展判据）、§9.6 短编码段开头、`D0`/`D1` 段、§9.7 的「只在 bits 16 生效」整条改写 |
 | `docs/design-insn-tables.md` | 数据流行数、`ibs`/`iz` 语义、原「对 NASM 的两处差异」第 1 条标注已修、新增 §5 实施记录小节 |
-| `docs/03-requirements.md` | FR-72 扩写（三模式 + 立即数择优）、FR-68/FR-75 的 `68 iz` 措辞 |
-| `docs/07-traceability.md` | FR-72 行重写、FR-75 行的形式数改 2263 |
+| `docs/requirements.md` | FR-72 扩写（三模式 + 立即数择优）、FR-68/FR-75 的 `68 iz` 措辞 |
+| `docs/traceability.md` | FR-72 行重写、FR-75 行的形式数改 2263 |
 | `docs/development-status.md` | 当前阶段、最近完成第 1 条（原 61 条重编号为 2–62）、下一步第 1–2 条、未完成表两处、工作区状态、关键数字 |
 | `docs/development-log.md` | 本任务组条目 |
 | `docs/plan/roadmap.md` | P8 收口段、G4 行 |

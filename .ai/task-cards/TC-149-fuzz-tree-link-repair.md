@@ -56,7 +56,7 @@ CLI、诊断或生成物契约；问题与四次失败尝试已在 Accepted 的 
 | `tests/fuzz/fuzz_tatum.c` | 仅当验证表明变异器本身有问题时才改；否则保持 TC-148 的版本。 |
 | `tests/ubsan/` 或 `tests/fuzz/` | 若采用「自补 sancov 边界符号」，在此新增最小定义文件。 |
 | `docs/adr/0107-*.md` | §8.2 的「未验证」改写为实测结论；§8.3 收口。 |
-| `docs/09-operations.md` | fuzz 树配置命令若变化则同步。 |
+| `docs/operations.md` | fuzz 树配置命令若变化则同步。 |
 | 状态与编年 | 数字按实测填写。 |
 
 ### 取向
@@ -110,7 +110,7 @@ ADR-0107 §8.2 的四条（排除 ubsan 库丢 sancov 边界、`fuzzer_no_main`
 ## 白名单
 
 `CMakeLists.txt`、`tests/fuzz/`、`tests/ubsan/`、`docs/adr/0107-*.md`、
-`docs/09-operations.md`、`docs/development-status.md`、
+`docs/operations.md`、`docs/development-status.md`、
 `docs/development-log.md`、`.ai/task-cards/TC-149-*.md`、`.ai/sessions/`。
 
 ## 实际改动 / 偏离项

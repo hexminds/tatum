@@ -1,16 +1,16 @@
 ---
 title: tatum-dbg 命令手册（交互式汇编前端）
 doc_id: REF-DBG
-version: 0.23
+version: 0.24
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
 # tatum-dbg 命令手册
 
-> 决策与理由见 [ADR-0052](../adr/0052-interactive-assembler-frontend.md)；构建与产物见 [`09-operations.md`](../09-operations.md) §2/§4；语言侧的语句写法见 [`syntax-v0.1.md`](../syntax-v0.1.md)（`tatum-dbg` 只吃 lang 前端的语句，不吃 `%` 前缀宏）。
+> 决策与理由见 [ADR-0052](../adr/0052-interactive-assembler-frontend.md)；构建与产物见 [`operations.md`](../operations.md) §2/§4；语言侧的语句写法见 [`syntax-v0.1.md`](../syntax-v0.1.md)（`tatum-dbg` 只吃 lang 前端的语句，不吃 `%` 前缀宏）。
 
 `tatum-dbg` 是 `tatum` 的交互式前端：进去敲 `A`，逐行输入汇编语句，每行立刻回显「地址 字节 源码」。它做**汇编、转储与反汇编**（`U`），但不执行代码。
 

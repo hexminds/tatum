@@ -1882,7 +1882,7 @@ source_of_truth: false
 
 ### check_docs
 
-- **测试目的**：校验文档框架一致性：AGENTS.md 与 docs 下受控文档的 frontmatter 字段完整且取值合法、doc_id 全局唯一、ADR 文件名与 adr_id 一致且编号从 0001 起连续、adr/README.md 索引覆盖全部 ADR、相对 Markdown 链接目标存在、docs/00-index.md 登记全部根级文档；并自检校验逻辑能检出注入的错误（缺字段、adr_id 不一致、坏链、ADR 编号缺号）
+- **测试目的**：校验文档框架一致性：AGENTS.md 与 docs 下受控文档的 frontmatter 字段完整且取值合法、doc_id 全局唯一、ADR 文件名与 adr_id 一致且编号从 0001 起连续、adr/README.md 索引覆盖全部 ADR、相对 Markdown 链接目标存在、docs/index.md 登记全部根级文档；并自检校验逻辑能检出注入的错误（缺字段、adr_id 不一致、坏链、ADR 编号缺号）
 - **测试条件**：tests/check_docs.py --selftest，只读检查仓库文档并在临时目录构造最小仓库做负例自检；CTest 在找到 Python 解释器时注册，未找到则跳过
 - **可能出现的测试结果**：通过：退出码 0，输出 check_docs OK 与 selftest 4/4；失败：存在 frontmatter、编号、索引或链接问题，或自检未能检出注入的错误（说明校验逻辑失效）
 

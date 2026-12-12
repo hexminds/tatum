@@ -28,7 +28,7 @@ related_inv: [INV-01]
 ## 依据
 
 - ADR-0232 D5：门禁覆盖全子目录 + 自述一致性断言，红阶段先有失败用例。
-- `docs/00-index.md` 开头「登记边界」段：根目录 / `adr/` / `comparison/` /
+- `docs/index.md` 开头「登记边界」段：根目录 / `adr/` / `comparison/` /
   其余子目录各自的清单与核对方式（2026-12-12 L0 新增）。
 - `tests/check_docs.py`：现有 `check_adr_index()`、`check_index_coverage()`、
   `check_links()`、`check_id_refs()`。
@@ -56,12 +56,12 @@ L2：验证矩阵调整（新增门禁检查项，改变哪些文档改动会红
 - **子目录覆盖**：对每个受控子目录定义「清单提供者」——`adr/` 读
   `adr/README.md` 的 `](/<file>.md)` 链接；`comparison/` 读
   `comparison/README.md`；其余子目录（`process/`、`plan/`、`reference/`、
-  `onboarding/`、`external-tools/`、`compatibility/`）读 `00-index.md`
+  `onboarding/`、`external-tools/`、`compatibility/`）读 `index.md`
   对应节。取「目录实际 `.md` 文件集 − 清单链接集」与反向差集，两边都须为空。
   `superpowers/` 按既有豁免跳过（§4 明确排除 frontmatter 要求）。
 - **自述一致性**：实现为可证伪的窄断言，不做泛化的 `§N` 文本解析（文中
   `§2.5`/`§6` 等是跨文档引用，泛化判定会误报）。首版只放一条：
-  `00-index.md` §1.1「06 为什么是 N 份文件」的中文数字 N = 06 表格行的
+  `index.md` §1.1「06 为什么是 N 份文件」的中文数字 N = 06 表格行的
   `.md` 链接数（当前「十」= 10）。跨文档章节引用的目标存在性由既有
   `check_links()` 覆盖，不重复实现。断言写在 `check_self_claims()`，
   新增断言须同步加自检用例。
@@ -85,7 +85,7 @@ L2：验证矩阵调整（新增门禁检查项，改变哪些文档改动会红
   违反 `AGENTS.md` §8「不得关闭警告/放宽判据」。
 - **通用 Markdown AST 解析自述**：需引入第三方包，违反 INV-05；且「七份/十份」
   这类数字矛盾用显式断言表即可判定，AST 收益不抵成本。
-- **把全子目录登记都搬进 `00-index.md` 一张大表**：会让本已 25 KB 的地图
+- **把全子目录登记都搬进 `index.md` 一张大表**：会让本已 25 KB 的地图
   继续膨胀，与 `check_context_budget.py` 的加载预算目标相反；分层下钻 + 双向
   差集已能发现漂移。
 

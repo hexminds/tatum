@@ -42,9 +42,9 @@ Ubuntu 26.04.1 / GCC 15.2.0 上按项目既定配置（`-std=c11`，
 ## 依据
 
 - 规范条款：INV-08（同一份源码在 Windows/Linux/macOS 产出相同字节）
-- 设计章节：`docs/05-high-level-design.md` §7 跨平台约定第 3、5 条
+- 设计章节：`docs/high-level-design.md` §7 跨平台约定第 3、5 条
   （`compat.h` 封装单点差异）
-- 构建规则：`docs/09-operations.md` §2 第 1 条（不得擅自修改编译器
+- 构建规则：`docs/operations.md` §2 第 1 条（不得擅自修改编译器
   选项、警告级别或降低语言标准）
 - ADR：无（L0，不触发 ADR）
 - 上游计划项：用户 2026-12-05「补上之前欠缺的 Linux 平台测试」
@@ -52,7 +52,7 @@ Ubuntu 26.04.1 / GCC 15.2.0 上按项目既定配置（`-std=c11`，
 ## 变更级别与理由
 
 **L0（修 bug，符合既有定义）**：项目文档明确声明支持 Linux
-（`09-operations.md` §1），但 Linux 上无法构建/链接，属于「实现不符合
+（`operations.md` §1），但 Linux 上无法构建/链接，属于「实现不符合
 既有定义」的缺陷。改动限于一个 feature test macro、两处调用点的显式
 类型转换与一条 CMake 库链接，不改公共 API、CLI 契约、诊断、生成物
 契约、语言可见行为，不引入新的运行时依赖（libm 是 C 标准数学库，
@@ -108,7 +108,7 @@ Ubuntu 26.04.1 / GCC 15.2.0 上按项目既定配置（`-std=c11`，
    - **只定义 `_POSIX_C_SOURCE=200809L`**：实测该宏只暴露 `fileno`，
      不暴露 XSI 的 `realpath`（rc=1），修不完 4 处错误。
    - **改 `CMAKE_C_EXTENSIONS` 为 ON（`-std=gnu11`）**：违反
-     `09-operations.md` §2 构建规则第 1 条「不得降低语言标准」，且与
+     `operations.md` §2 构建规则第 1 条「不得降低语言标准」，且与
      HLD §7 的严格 C11 约定冲突。
    - **改 `src_init_lines()` 签名为 `char **` 以消除转换**：`Src.lines`
      与 `UsePkg.lines` 均为 `const char *const *`，反向改会牵连更多
@@ -189,7 +189,7 @@ Ubuntu 26.04.1 / GCC 15.2.0 上按项目既定配置（`-std=c11`，
 
 ## 需要同步的文档
 
-- [x] `docs/09-operations.md`（§2 Linux Release 树、§3 Linux 严格 C11 构建说明）
+- [x] `docs/operations.md`（§2 Linux Release 树、§3 Linux 严格 C11 构建说明）
 - [x] `docs/development-status.md`（快照、表格新条目、构建命令、测试环境依赖）
 - [x] `docs/development-log.md`（2026-12-05 编年条目）
 - [x] `.ai/bug-log.md`（BUG-052）
@@ -232,7 +232,7 @@ Ubuntu 26.04.1 / GCC 15.2.0 上按项目既定配置（`-std=c11`，
   `src/CMakeLists.txt`（链 m）、`tests/unit/test_lang_asm.c`
   （补 unistd.h）、`tests/unit/test_directives.c`（2 处 `\?\?`）、
   `.gitignore`（build-release/）、TC-292 卡、BUG-052、
-  `docs/09-operations.md`、`docs/development-status.md`、
+  `docs/operations.md`、`docs/development-status.md`、
   `docs/development-log.md`、本会话交接。与白名单一致（含三次
   扩卡授权），无越界。
 - 绿证据：Linux Debug/Release 全量构建各 0 error；CTest 各

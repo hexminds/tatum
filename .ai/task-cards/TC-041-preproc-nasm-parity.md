@@ -34,7 +34,7 @@ $ tatum --no-config -o out.txt d.asm          # d.asm: %define X 1 两次
 
 ## 依据
 
-- 规范条款：`docs/keywords.md` §3（宏定义）、§4（`%undef`）；`docs/01-charter.md`
+- 规范条款：`docs/keywords.md` §3（宏定义）、§4（`%undef`）；`docs/charter.md`
   §3.1（NASM 是逐条对拍基线，不是设计标准——本次判据是「NASM 的默认行为」，
   且不改变任何输出字节）
 - 设计章节：`docs/macro-system.md`（宏定义与命名空间）
@@ -78,7 +78,7 @@ L2：改的是预处理器的**语言可见行为**（诊断与语法接受度�
 - `docs/keywords.md`
 - `docs/adr/0040-preproc-nasm-parity.md`
 - `docs/adr/README.md`
-- `docs/00-index.md`
+- `docs/index.md`
 - `docs/comparison/libjpeg-turbo-corpus-2026-11.md`
 - `docs/development-status.md`、`docs/development-log.md`
 - `.ai/memory` 以外的会话记录（`.ai/sessions/`）
@@ -132,7 +132,7 @@ L2：改的是预处理器的**语言可见行为**（诊断与语法接受度�
 | `docs/keywords.md` | §3.1 重定义改静默、§3.6 `%undef` 未定义静默、§4.1 语法加 `[.nolist]` 并说明接受即忽略 |
 | `docs/adr/0040-preproc-nasm-parity.md` | 新增（Accepted） |
 | `docs/adr/README.md` | 索引补 ADR-0039、ADR-0040 两行 |
-| `docs/00-index.md` | §1.3 登记语料实测报告 |
+| `docs/index.md` | §1.3 登记语料实测报告 |
 | `docs/comparison/libjpeg-turbo-corpus-2026-11.md` | 新增（Draft，`source_of_truth: false`） |
 | `docs/development-log.md` | 新增 TC-041 条目 |
 
@@ -152,7 +152,7 @@ L2：改的是预处理器的**语言可见行为**（诊断与语法接受度�
 **升版**
 
 `keywords.md` 0.3→0.4、`development-log.md` 0.89→0.90、`adr/README.md`
-0.33→0.34、`00-index.md` 0.15→0.16。五道门禁全绿
+0.33→0.34、`index.md` 0.15→0.16。五道门禁全绿
 （`check_docs`：86 docs / 40 ADRs / 1330 refs）。
 
 **偏离项**

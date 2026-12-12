@@ -132,6 +132,6 @@ related_inv: [INV-01, INV-05]
 - `node --check docs/web/js/lexer-sim.js` 与 `temp/node-label-check.js`
   纯函数探针通过；探针只留 `temp/`，不入库。
 - Debug 首轮全量 CTest 的 3 条 `IO004` 写盘失败判定为环境瞬态：
-  单跑 3/3、全量重跑 283/283，与 `09-operations.md` §3 同类现象，
+  单跑 3/3、全量重跑 283/283，与 `operations.md` §3 同类现象，
   未据此改代码或期望。
 - 浏览器视觉确认（EOF 一次、多标签分行）无自动化覆盖，留人工回执。

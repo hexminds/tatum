@@ -25,7 +25,7 @@ ADR-0168 已置 Accepted，可以写实现代码）
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-06）
+- 规范条款：`docs/charter.md` §5（INV-01、INV-06）
 - 设计章节：`docs/syntax-v0.1.md` §9.2（org 位置语义）、`docs/design-insn-tables.md`
 - ADR：ADR-0168（本批，须 Accepted）；ADR-0115（审计）、ADR-0074（NASM 方言）、
   ADR-0020 D1（`want_size_prefix`）

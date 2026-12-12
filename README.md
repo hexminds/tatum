@@ -156,7 +156,7 @@ tools/          insns.dat / regs.dat / cpus.dat 数据表与生成器、build.sh
                 基准脚本、语料与探针
 tests/          C 单元测试、Python 黑盒测试（unit_tests.py 等）、golden、
                 NASM 对拍矩阵、fuzz
-docs/           规范、设计、ADR、计划、流程与开发状态（入口 00-index.md）
+docs/           规范、设计、ADR、计划、流程与开发状态（入口 index.md）
 website/        VitePress 文档中心
 .ai/            任务卡、会话交接、Bug 台账（版本受控）
 ```
@@ -193,15 +193,15 @@ python tools/e2e/nasm_syntax_corpus.py
 
 CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档由 `docs-ci`
 做校验，文档中心统一发布到 <https://tatum.hexminds.com>（hexminds.com
-服务器，见 [`docs/09-operations.md`](docs/09-operations.md) §5.1），
+服务器，见 [`docs/operations.md`](docs/operations.md) §5.1），
 不依赖 GitHub Actions 发布。
 
 ## 文档
 
 | 文档 | 内容 |
 | --- | --- |
-| [`docs/00-index.md`](docs/00-index.md) | 文档地图与阅读顺序 |
-| [`docs/01-charter.md`](docs/01-charter.md) | 愿景、范围、Non-goals、不变量 |
+| [`docs/index.md`](docs/index.md) | 文档地图与阅读顺序 |
+| [`docs/charter.md`](docs/charter.md) | 愿景、范围、Non-goals、不变量 |
 | [`docs/guide-user-manual.md`](docs/guide-user-manual.md) | 用户手册：命令行、宏、伪指令、寻址、示例 |
 | [`docs/syntax-v0.1.md`](docs/syntax-v0.1.md) | 语法与语义规范（权威） |
 | [`docs/macro-system.md`](docs/macro-system.md) | 宏系统语义与展开算法 |
@@ -226,7 +226,7 @@ CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档由 `d
    编号锚点（TC / ADR）必须保留。
 
 本机环境相关的坑（代理变量、`PYTHONPATH`、CMake 路径、并行构建）见
-[`docs/09-operations.md`](docs/09-operations.md) §3。
+[`docs/operations.md`](docs/operations.md) §3。
 
 ## 已知限制
 

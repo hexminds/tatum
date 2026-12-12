@@ -29,7 +29,7 @@ Completed（2026-12-02T01:44:47+08:00 红→绿与全量验证完成，文档已
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-02、INV-03）
+- 规范条款：`docs/charter.md` §5（INV-01、INV-02、INV-03）
 - 设计章节：`docs/design-insn-tables.md`（编码种类、生成表契约）、
   `docs/syntax-v0.1.md` §9
 - ADR：ADR-0171（本批，须 Accepted）、ADR-0170（三批边界与 D5）、

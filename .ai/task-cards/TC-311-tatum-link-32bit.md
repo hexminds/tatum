@@ -69,8 +69,8 @@ L2：新增 32 位可执行文件输出契约、ELF32 动态链接布局、`LK02
   `tests/link/fixtures/*32*.asm`：结构端到端与宿主运行断言。
 - `tests/CMakeLists.txt`、`tests/test-cases.cmake`：注册三个 e2e。
 - 文档：`docs/adr/0222-32bit-linking.md`、`docs/adr/README.md`、
-  `docs/design-linker.md`、`docs/testing.md`、`docs/05-high-level-design.md`、
-  `docs/09-operations.md`、`docs/guide-user-manual.md`、
+  `docs/design-linker.md`、`docs/testing.md`、`docs/high-level-design.md`、
+  `docs/operations.md`、`docs/guide-user-manual.md`、
   `docs/development-status.md`、`docs/development-log.md`、
   `docs/diagnostics.md`、`docs/test-cases.md`。
 
@@ -128,8 +128,8 @@ L2：新增 32 位可执行文件输出契约、ELF32 动态链接布局、`LK02
   `macho32_system_exit.asm`
 - `tests/CMakeLists.txt`、`tests/test-cases.cmake`
 - `docs/adr/0222-32bit-linking.md`、`docs/adr/README.md`
-- `docs/design-linker.md`、`docs/testing.md`、`docs/05-high-level-design.md`、
-  `docs/09-operations.md`、`docs/guide-user-manual.md`
+- `docs/design-linker.md`、`docs/testing.md`、`docs/high-level-design.md`、
+  `docs/operations.md`、`docs/guide-user-manual.md`
 - `docs/development-status.md`、`docs/development-log.md`、
   `docs/diagnostics.md`、`docs/test-cases.md`
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡

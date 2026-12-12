@@ -81,7 +81,7 @@ L2：新增 ELF64 可执行文件输出契约、新增公共 CLI 选项
 - 文档：`docs/adr/0220-elf64-linking.md`（置 Accepted）、
   `docs/adr/README.md`（索引状态）、`docs/design-linker.md`（追加
   ELF64 章节）、`docs/testing.md`（链接器验证行覆盖 ELF64）、
-  `docs/09-operations.md`（产物说明）、`docs/05-high-level-design.md`
+  `docs/operations.md`（产物说明）、`docs/high-level-design.md`
   （`link` 模块补 ELF64）、`docs/guide-user-manual.md`
   （§11.4 增补 ELF64 用法）、`docs/development-status.md`、
   `docs/development-log.md`、`docs/diagnostics.md`（生成物）、
@@ -124,8 +124,8 @@ L2：新增 ELF64 可执行文件输出契约、新增公共 CLI 选项
   生成，`gen_diag_codes.py --check` 覆盖率须仍为 100%。
 - CTest 总数 292 → 295（`test_link_elf`、`test_link_elf_dyn`、
   `elf64_e2e`）；非 Linux 宿主上 `elf64_e2e` 返回 77，不计通过。
-- `03-requirements.md` 的 FR-104 状态保持「进行中」（本阶段是其一部分，
-  不新增 FR）；`07-traceability.md` 无需改行。
+- `requirements.md` 的 FR-104 状态保持「进行中」（本阶段是其一部分，
+  不新增 FR）；`traceability.md` 无需改行。
 
 ### 4. 被否决的方案与理由
 
@@ -172,8 +172,8 @@ L2：新增 ELF64 可执行文件输出契约、新增公共 CLI 选项
   `tests/link/fixtures/elf64_libc_exit.asm`
 - `tests/CMakeLists.txt`、`tests/test-cases.cmake`
 - `docs/adr/0220-elf64-linking.md`、`docs/adr/README.md`
-- `docs/design-linker.md`、`docs/testing.md`、`docs/09-operations.md`、
-  `docs/05-high-level-design.md`、`docs/guide-user-manual.md`、
+- `docs/design-linker.md`、`docs/testing.md`、`docs/operations.md`、
+  `docs/high-level-design.md`、`docs/guide-user-manual.md`、
   `docs/development-status.md`、`docs/development-log.md`
 - `docs/diagnostics.md`（生成物，重新生成）、`docs/test-cases.md`
   （生成物，重新生成）
@@ -224,8 +224,8 @@ L2：新增 ELF64 可执行文件输出契约、新增公共 CLI 选项
 - [ ] `docs/adr/0220-elf64-linking.md`（置 Accepted）、`docs/adr/README.md`
 - [ ] `docs/design-linker.md`（追加 ELF64 读入、布局、动态表、诊断）
 - [ ] `docs/testing.md`（链接器验证行覆盖 ELF64 与 `elf64_e2e`）
-- [ ] `docs/09-operations.md`（ELF64 产物与平台说明）、
-      `docs/05-high-level-design.md`（`link` 模块补 ELF64）、
+- [ ] `docs/operations.md`（ELF64 产物与平台说明）、
+      `docs/high-level-design.md`（`link` 模块补 ELF64）、
       `docs/guide-user-manual.md` §11.4（用法与限制）
 - [ ] `docs/development-status.md`（快照：CTest 数、产物、测试数）、
       `docs/development-log.md`（编年条目）

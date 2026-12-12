@@ -59,7 +59,7 @@ def _candidate_paths(exe: str) -> list[Path]:
     """枚举常见 CMake 输出位置，覆盖单/多配置生成器的目录布局。
 
     顺序即优先级：本项目约定的构建树是仓库根的 `build/`（见
-    `docs/09-operations.md` §2），排在最前；`temp/build*` 是 2026-11-20 之前
+    `docs/operations.md` §2），排在最前；`temp/build*` 是 2026-11-20 之前
     按配置分树时的历史开发树，放后面；`build*` 一并列出是为了兼容
     `build-dev` 这类临时树。顺序只影响候选的枚举次序，最终由
     `find_binary` 取**最近链接**的那个。
@@ -5551,7 +5551,7 @@ def main(argv=None) -> int:
             print(msg, file=sys.stderr)
             print(
                 "请用 --tatum PATH 或环境变量 TATUM_BIN 指定，或先按 "
-                "docs/09-operations.md §2 构建。",
+                "docs/operations.md §2 构建。",
                 file=sys.stderr,
             )
         return 2

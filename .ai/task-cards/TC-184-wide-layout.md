@@ -93,5 +93,5 @@ CLI、诊断、生成物与验证矩阵。
 `.VPDoc.has-aside .content-container[data-v-*]` 固定 688px，原选择器
 优先级不足，改用 `#app .VPDoc .content-container` 覆盖。表格横向滚动
 保留。status 2.82 / log 0.264 同步；未改文档正文与产品代码。生产站点
-已于 2026-11-30 按 `docs/09-operations.md` §5.1 发布（提交
+已于 2026-11-30 按 `docs/operations.md` §5.1 发布（提交
 `0dad905`，线上 `index.html` 哈希与本地一致）。

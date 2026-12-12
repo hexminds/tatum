@@ -83,8 +83,8 @@ L2：新增 Mach-O 64 可执行文件输出契约、dyld 绑定与代码签名�
 - `tests/unit/CMakeLists.txt`、`tests/CMakeLists.txt`、
   `tests/test-cases.cmake`：注册用例与说明。
 - 文档：ADR-0221、`design-linker.md`、`design-object-files.md`（如
-  Mach-O 输入口径需补）、`testing.md`、`05-high-level-design.md`、
-  `09-operations.md`、`guide-user-manual.md`、`development-status.md`、
+  Mach-O 输入口径需补）、`testing.md`、`high-level-design.md`、
+  `operations.md`、`guide-user-manual.md`、`development-status.md`、
   `development-log.md`、`docs/diagnostics.md`、`docs/test-cases.md`。
 
 ### 2. 取向
@@ -144,7 +144,7 @@ L2：新增 Mach-O 64 可执行文件输出契约、dyld 绑定与代码签名�
 - `tests/CMakeLists.txt`、`tests/test-cases.cmake`
 - `docs/adr/0221-macho64-linking.md`、`docs/adr/README.md`
 - `docs/design-linker.md`、`docs/design-object-files.md`、`docs/testing.md`
-- `docs/05-high-level-design.md`、`docs/09-operations.md`
+- `docs/high-level-design.md`、`docs/operations.md`
 - `docs/guide-user-manual.md`、`docs/development-status.md`
 - `docs/development-log.md`、`docs/diagnostics.md`、`docs/test-cases.md`
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡

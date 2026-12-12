@@ -29,7 +29,7 @@ Confirmed（2026-12-01 用户确认「按方案开工」；ADR-0153 已置 Accep
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01～INV-04、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01～INV-04、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（三层边界、编码种类、生成器规格语法）
 - ADR：ADR-0153（本批）、ADR-0043（新 kind 先例）、ADR-0053、ADR-0054、ADR-0065 D3、ADR-0125、ADR-0143（`{vex}` 语义边界）
 - 上游计划项：`docs/plan/roadmap.md` §12 P20

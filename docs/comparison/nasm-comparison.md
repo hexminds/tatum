@@ -1,10 +1,10 @@
 ---
 title: Tatum 与 NASM 架构对比报告
 doc_id: COMPARE-NASM
-version: 0.5
+version: 0.6
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: false
 
 > 本文件是**架构对比**（设计哲学、模块边界）；同一目录下的 [`nasm-gap-analysis-2026-11.md`](./nasm-gap-analysis-2026-11.md) 是**差距与改进落地报告**（功能/编码长度/性能的实测清单与修复进度），两者分工不重叠：想知道「为什么这样设计」看本文，想知道「还差什么、修到哪一步」看那一份。
 
-> 本文件是一份**对比分析报告**，不是任何行为事实的权威来源；与 [`../design-insn-tables.md`](../design-insn-tables.md)、[`../syntax-v0.1.md`](../syntax-v0.1.md) 冲突时以那两份为准。NASM 在本项目中的地位是「逐条字节对拍基线」，不是设计标准（见 [`../reference/sources.md`](../reference/sources.md) §1、S-02 与 [`../01-charter.md`](../01-charter.md) §3.1 的 Non-goal）。文中出现的运行数字（助记符数、形式数、用例数）一律以 [`../development-status.md`](../development-status.md) 为唯一出处，本文不重复、不另立数字。
+> 本文件是一份**对比分析报告**，不是任何行为事实的权威来源；与 [`../design-insn-tables.md`](../design-insn-tables.md)、[`../syntax-v0.1.md`](../syntax-v0.1.md) 冲突时以那两份为准。NASM 在本项目中的地位是「逐条字节对拍基线」，不是设计标准（见 [`../reference/sources.md`](../reference/sources.md) §1、S-02 与 [`../01-charter.md`](../charter.md) §3.1 的 Non-goal）。文中出现的运行数字（助记符数、形式数、用例数）一律以 [`../development-status.md`](../development-status.md) 为唯一出处，本文不重复、不另立数字。
 
 ## 1. 结论摘要
 
@@ -126,8 +126,8 @@ tools/insns.dat → gen_insn_tables.py → src/lang_insn_tables.h → lang_asm.c
 
 ## 7. 依据
 
-- [`../01-charter.md`](../01-charter.md) §2–§5（范围、Non-goals、不变量）
-- [`../05-high-level-design.md`](../05-high-level-design.md)（模块划分与管道）
+- [`../01-charter.md`](../charter.md) §2–§5（范围、Non-goals、不变量）
+- [`../05-high-level-design.md`](../high-level-design.md)（模块划分与管道）
 - [`../syntax-v0.1.md`](../syntax-v0.1.md)（词法 DFA、语句模型、ELF64 重定位）
 - [`../design-insn-tables.md`](../design-insn-tables.md)（三层边界、编码规格分类）
 - [`../reference/sources.md`](../reference/sources.md)（NASM 作为对拍基线的定位）

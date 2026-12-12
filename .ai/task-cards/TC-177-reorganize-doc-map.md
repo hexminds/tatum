@@ -14,7 +14,7 @@ related_inv: [INV-01]
 
 ## 目标
 
-把 `docs/00-index.md` 的 §1.3「决策、计划与流程」与 §1.4「协作运行时与
+把 `docs/index.md` 的 §1.3「决策、计划与流程」与 §1.4「协作运行时与
 工具」拆成六节，按「决策 / 计划与流程 / 对比取证 / 测试 / 工具 / 运行时」
 分开登记；用目录级映射覆盖真实的 `tests/` 与 `tools/` 结构，不再逐份罗列
 长报告清单。
@@ -22,7 +22,7 @@ related_inv: [INV-01]
 ## 依据
 
 - 用户指令（2026-11-30）：按已确认的 Phase 1 方案重写 §1.3–§1.8。
-- 规范条款：`AGENTS.md` §6（单一事实源）、`docs/00-index.md` §5
+- 规范条款：`AGENTS.md` §6（单一事实源）、`docs/index.md` §5
   （文档地图只在本文件维护）。
 - 现状问题：§1.3 混入对比报告与参考手册；§1.4 混入运行时、门禁、生成物
   与数据源，且未覆盖 `tests/`、`tools/` 的真实目录。
@@ -35,7 +35,7 @@ API/CLI、生成物契约或验证矩阵；不需要 ADR。
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**：
-   - `docs/00-index.md`：§1.3–§1.4 拆为 §1.3–§1.8，并新增 §1.9
+   - `docs/index.md`：§1.3–§1.4 拆为 §1.3–§1.8，并新增 §1.9
      文件归属速查；§1.2 移出两份测试生成物；开头补一句各节分工；
      版本 0.34→0.35。
    - `docs/development-status.md`：新增最近完成 #147。
@@ -58,7 +58,7 @@ API/CLI、生成物契约或验证矩阵；不需要 ADR。
 
 ## 允许改动的文件（白名单）
 
-- `docs/00-index.md`
+- `docs/index.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/task-cards/TC-177-reorganize-doc-map.md`
@@ -79,7 +79,7 @@ API/CLI、生成物契约或验证矩阵；不需要 ADR。
 
 ## 验收
 
-- [x] `docs/00-index.md` §1.3–§1.8 按六类重排，§1.9 归属速查可读
+- [x] `docs/index.md` §1.3–§1.8 按六类重排，§1.9 归属速查可读
 - [x] `docs/*.md` 全部仍被索引登记
 - [x] `python tests/check_docs.py` 全绿
 - [x] `python tests/gen_test_docs.py --check` 全绿
@@ -89,7 +89,7 @@ API/CLI、生成物契约或验证矩阵；不需要 ADR。
 
 ## 需要同步的文档
 
-- [x] `docs/00-index.md`
+- [x] `docs/index.md`
 - [x] `docs/development-status.md`
 - [x] `docs/development-log.md`
 - [x] `.ai/sessions/SESSION-20261130-17.md`

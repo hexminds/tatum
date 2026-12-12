@@ -23,7 +23,7 @@ Confirmed（2026-11-30，用户当次指令「先做 CpuFeat 掩码扩容」）
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-02 生成物、INV-05 C11 依赖）
+- 规范条款：`docs/charter.md` §5（INV-02 生成物、INV-05 C11 依赖）
 - 设计章节：`docs/design-insn-tables.md`（特征键与 `CpuFeat` 表示）、
   `docs/syntax-v0.1.md` §9.3（`cpu` 与 `[isa]` 键的数据来源）
 - ADR：ADR-0125（Accepted）；ADR-0124（负面后果与复审触发）

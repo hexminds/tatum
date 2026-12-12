@@ -27,7 +27,7 @@ related_inv: [INV-05]
 - 语料与词典进仓库（`tests/fuzz/corpus/`、`tests/fuzz/tatum.dict`），
   崩溃产物落 `temp/fuzz-failures/` 不进仓库。
 - 跑一轮短 fuzz（`-runs=20000`）留下覆盖率与执行速度数字，写进
-  `docs/08-security-privacy.md` §2，把「libFuzzer 未接 harness」这条改成
+  `docs/security-privacy.md` §2，把「libFuzzer 未接 harness」这条改成
   「已接，见 ADR-0105」。
 
 ## 依据
@@ -35,7 +35,7 @@ related_inv: [INV-05]
 - ADR-0105 D1–D8。
 - `include/tatum/tatum.h`：`tatum_run_stream()` 是唯一进程内汇编入口。
 - `src/lang_disasm.h`：`lang_disasm_one()` 不写 `FILE*`，只解一条指令。
-- `docs/08-security-privacy.md` §2 T-01 的「仍缺」清单。
+- `docs/security-privacy.md` §2 T-01 的「仍缺」清单。
 
 ## 变更级别与理由
 
@@ -51,8 +51,8 @@ related_inv: [INV-05]
 - `CMakeLists.txt`：新选项 `TATUM_FUZZ` 与编译器校验
 - `tests/CMakeLists.txt`：`fuzz_short` 目标（仅 `TATUM_FUZZ=ON` 时注册）
 - `docs/adr/0105-coverage-guided-fuzz.md`、`docs/adr/README.md`（索引）
-- `docs/08-security-privacy.md` §2/§8、`docs/testing.md` §1.1
-- `docs/09-operations.md`（新增「怎么跑长跑」一条，可选）
+- `docs/security-privacy.md` §2/§8、`docs/testing.md` §1.1
+- `docs/operations.md`（新增「怎么跑长跑」一条，可选）
 - `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
 
 ## 不做（白名单外）
@@ -87,14 +87,14 @@ related_inv: [INV-05]
       `cov 3452` / `ft 13280`、语料 11 → 1512 单元
 - [x] 三条路径都被执行过：语料里 `asm-*`（首字节 `c`）、`lang-*`（`a`）、
       `disasm-*`（`b`）各有种子，2 万轮内三条都吃到新覆盖
-- [x] 覆盖率与 `exec/s` 记入 `08-security-privacy.md` §2 与 `ADR-0105 §7.1`
+- [x] 覆盖率与 `exec/s` 记入 `security-privacy.md` §2 与 `ADR-0105 §7.1`
 - [x] `fuzz_smoke` 语义未变（未改脚本；ASan 树仍按原注入方式跑）
 - [x] 默认树 Debug CTest 282/282；七道门禁全绿
 - [x] 受控文档、状态、编年与 ADR 索引同步；诊断码不变（495）
 - [ ] ~~fuzz 输入与 ASan 同时生效~~：**做不到**，本机 LLVM 只有动态 ASan，
       与自带静态 CRT 的 libFuzzer 混链会在 libFuzzer 内部假崩
       （ADR-0105 §7.2）。替代流程是「fuzz 长语料 → 回 ASan 树回放」，
-      命令写在 `09-operations.md`
+      命令写在 `operations.md`
 
 ## 实际改动 / 偏离项
 
@@ -110,7 +110,7 @@ related_inv: [INV-05]
 | `tests/CMakeLists.txt` | 顶部 `TATUM_FUZZ=ON` 分支：`fuzz_tatum` 目标、语料复制到构建目录、`fuzz_short`（2 万轮）注册，随后 `return()` |
 | `tests/test-cases.cmake`、`docs/test-cases.md` | 新增 `fuzz_short` 的用例说明（283 条） |
 | `docs/adr/0105-coverage-guided-fuzz.md` | 转 `Accepted`（0.2），新增 §7 实施结论（四处偏离 + 实测数字） |
-| `docs/08-security-privacy.md`、`docs/testing.md`、`docs/09-operations.md` | §2/§8 结论、验证矩阵的一行、fuzz 树怎么建怎么跑怎么回放 |
+| `docs/security-privacy.md`、`docs/testing.md`、`docs/operations.md` | §2/§8 结论、验证矩阵的一行、fuzz 树怎么建怎么跑怎么回放 |
 
 ### 偏离项
 

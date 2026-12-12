@@ -24,7 +24,7 @@ related_inv: [INV-01]
 
 - 用户指令（2026-11-30）：执行 Phase 2 物理整理并提交推送。
 - 规范条款：`AGENTS.md` §6（单一事实源）、§8（不改历史记录）、
-  `docs/00-index.md` §1.7/§1.9。
+  `docs/index.md` §1.7/§1.9。
 - 现状问题：`tools/` 根目录混放基准、审计、文档工具与检视脚本；
   `tools/corpus/` 与 `tests/corpus/` 同名但用途不同。
 
@@ -49,11 +49,11 @@ L1。只移动开发工具与更新路径/用法，不改语言行为、公共 A
    bench 脚本同目录导入 `bench_assemble` 保持不变；`tools/e2e/` 深度
    不变，只改用法与注释。
 3. **引用同步**：更新 `tests/CMakeLists.txt`、`tests/test-cases.cmake`、
-   `README.md`、`docs/00-index.md`、现行需求/追踪/安全/运维/设计/计划/
+   `README.md`、`docs/index.md`、现行需求/追踪/安全/运维/设计/计划/
    对比报告、`tests/corpus` 说明与 `tools` 脚本用法；重新生成
    `docs/test-cases.md`。
 4. **历史记录**：`docs/development-log.md` 旧条目、旧交接、旧任务卡与
-   单份 Accepted ADR 保留原路径，不原地改写；在 `docs/00-index.md` §1.3
+   单份 Accepted ADR 保留原路径，不原地改写；在 `docs/index.md` §1.3
    加一句指向 `tools/README.md` 的迁移映射。
 5. **被否决的方案与理由**：
    - 只写文档不移动文件：无法解决同名 `corpus` 与根目录混放；
@@ -77,8 +77,8 @@ L1。只移动开发工具与更新路径/用法，不改语言行为、公共 A
 - `README.md`
 - `tests/CMakeLists.txt`、`tests/test-cases.cmake`、`tests/corpus/README.md`、
   `tests/corpus/libjpeg-turbo-simd/UPSTREAM.md`
-- `docs/00-index.md`、`docs/03-requirements.md`、`docs/07-traceability.md`、
-  `docs/08-security-privacy.md`、`docs/09-operations.md`、
+- `docs/index.md`、`docs/requirements.md`、`docs/traceability.md`、
+  `docs/security-privacy.md`、`docs/operations.md`、
   `docs/design-disassembler.md`、`docs/plan/roadmap.md`、
   `docs/development-status.md`、`docs/adr/README.md`
 - `docs/comparison/libjpeg-turbo-corpus-2026-11.md`、
@@ -116,7 +116,7 @@ L1。只移动开发工具与更新路径/用法，不改语言行为、公共 A
 
 ## 需要同步的文档
 
-- [x] `docs/00-index.md` 与现行工具路径
+- [x] `docs/index.md` 与现行工具路径
 - [x] `tests/CMakeLists.txt`、`tests/test-cases.cmake`、`docs/test-cases.md`
 - [x] `README.md`、`tests/corpus` 说明
 - [x] `tools/README.md` 与 `tools/probes/README.md`

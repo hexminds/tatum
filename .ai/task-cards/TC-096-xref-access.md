@@ -109,7 +109,7 @@ L2：改 `-l` 的生成物契约（`refs` 列的格式），并新增一张逐�
 - `tests/golden/expected/lang_listing.lst`：唯一动到的既有 golden，
   `msg 6:13` → `msg 6:13 A`。
 - 文档 9 份：`docs/adr/0065-xref-access.md`（新增）+ `adr/README.md`、
-  `syntax-v0.1.md` §9.5.1、`03-requirements.md`（FR-95）、`07-traceability.md`、
+  `syntax-v0.1.md` §9.5.1、`requirements.md`（FR-95）、`traceability.md`、
   `development-status.md`、`development-log.md`、`guide-user-manual.md`（+`.tex`）、
   `design-insn-tables.md`。
 

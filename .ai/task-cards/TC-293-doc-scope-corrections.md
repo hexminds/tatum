@@ -19,7 +19,7 @@ related_inv: INV-01, INV-04
 
 1. Key Locker 宽形式（`aesencwide128kl` / `aesdecwide128kl` /
    `aesencwide256kl` / `aesdecwide256kl`）早在 TC-216（ADR-0158，
-   2026-12-01）已实现，但 `01-charter.md` §3、ADR-0202 D2 与复审触发、
+   2026-12-01）已实现，但 `charter.md` §3、ADR-0202 D2 与复审触发、
    `design-insn-tables.md` 的 TC-277 记录仍写「不提供编码」。按
    ADR-0207 勘误这三处陈述。
 2. NASM 的方括号伪指令（`[bits]`、`[org]`、`[section]`、`[global]`、
@@ -33,7 +33,7 @@ related_inv: INV-01, INV-04
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §3 第 7 条、`docs/design-insn-tables.md`
+- 规范条款：`docs/charter.md` §3 第 7 条、`docs/design-insn-tables.md`
   §4 的 2026-12-03 记录
 - ADR：ADR-0207（本轮新增，Accepted）、ADR-0074 §4.2、ADR-0202 D2、
   ADR-0158（Key Locker 实现）
@@ -43,7 +43,7 @@ related_inv: INV-01, INV-04
 
 ## 变更级别与理由
 
-L3：`01-charter.md` §3 是项目非目标清单，属 `AGENTS.md` §5 的
+L3：`charter.md` §3 是项目非目标清单，属 `AGENTS.md` §5 的
 「项目定位与非目标」红线；按 `process/change-control.md` 需 ADR，
 且已由 funnyddq 于 2026-12-10 明确选择「修正文档不一致」。
 
@@ -51,7 +51,7 @@ L3：`01-charter.md` §3 是项目非目标清单，属 `AGENTS.md` §5 的
 
 1. **改动点与文件**：
    - `docs/adr/0207-key-locker-wide-scope.md`：新增，记录勘误决策。
-   - `docs/01-charter.md` §3：非目标清单删除「Key Locker 宽形式」。
+   - `docs/charter.md` §3：非目标清单删除「Key Locker 宽形式」。
    - `docs/adr/0202-system-vendor-scope.md`：D2 表行与复审触发加
      「由 ADR-0207 勘误」注记。
    - `docs/design-insn-tables.md`：2026-12-03 记录的非目标清单删除
@@ -95,7 +95,7 @@ L3：`01-charter.md` §3 是项目非目标清单，属 `AGENTS.md` §5 的
 - `docs/adr/0202-system-vendor-scope.md`
 - `docs/adr/0074-nasm-syntax-mode.md`
 - `docs/adr/README.md`
-- `docs/01-charter.md`
+- `docs/charter.md`
 - `docs/design-insn-tables.md`
 - `docs/development-status.md`
 - `docs/development-log.md`

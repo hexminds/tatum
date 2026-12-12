@@ -27,7 +27,7 @@ Accepted，可以写实现代码）
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-03、INV-04）
+- 规范条款：`docs/charter.md` §5（INV-01、INV-03、INV-04）
 - 设计章节：`docs/design-insn-tables.md`（EVEX、`NDS`、`TFV`、`T16`、`vzx/mvzx`）
 - ADR：ADR-0164（本批，**须 Accepted**）；ADR-0115（审计）、ADR-0002（行序首匹配）、
   ADR-0065 D3（访存分类）

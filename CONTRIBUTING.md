@@ -89,6 +89,6 @@ Tatum 是 **HexMinds Corporation 的专有软件**。本文件是外部读者与
 | 代码地图与流水线 | [`docs/onboarding/03-codebase-tour.md`](docs/onboarding/03-codebase-tour.md) |
 | 30 天计划 | [`docs/onboarding/04-tutorial-30-days.md`](docs/onboarding/04-tutorial-30-days.md) |
 | 角色与决策权 | [`docs/roles.md`](docs/roles.md) |
-| 术语 | [`docs/02-glossary.md`](docs/02-glossary.md) |
+| 术语 | [`docs/glossary.md`](docs/glossary.md) |
 | 测试与验证矩阵 | [`docs/testing.md`](docs/testing.md) |
-| 构建与发布 | [`docs/09-operations.md`](docs/09-operations.md) |
+| 构建与发布 | [`docs/operations.md`](docs/operations.md) |

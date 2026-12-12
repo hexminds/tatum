@@ -15,14 +15,14 @@ related_inv: []
 ## 目标
 
 把 **clang-cl 作为第二「验证」基线**（不是发布基线）引入，用它补掉
-`08-security-privacy.md` §2 T-01 的两个空格之一——**UBSan**；libFuzzer 视
+`security-privacy.md` §2 T-01 的两个空格之一——**UBSan**；libFuzzer 视
 实测结果（clang-cl 在 Windows 上的 libFuzzer 可用性）决定是否本卡落地。
 
 ## 依据
 
 - ADR-0055 §9 复审条件 1：「引入 clang 基线（跨平台验证立项）时，本 ADR 的
   D1/D4/D7 都要重审，UBSan 与覆盖率引导 fuzz 届时可一并补上」
-- `08-security-privacy.md` §2 T-01：「**UBSan 与 libFuzzer 未纳入**（本机无 clang）」
+- `security-privacy.md` §2 T-01：「**UBSan 与 libFuzzer 未纳入**（本机无 clang）」
 - ADR-0055 否决表：装 LLVM 只为 fuzz 被否——**理由是「换编译器会引入第二条
   未验证的构建基线」**，因此本卡的第一件事就是把这条基线验证到底（全量 ctest
   + golden 逐字节），而不是装了就用
@@ -57,9 +57,9 @@ related_inv: []
 
 - clang 树全量 ctest **全绿**（条数与 MSVC 树一致），golden 逐字节一致；
 - UBSan 树全量 ctest 全绿且**零 UBSan 报告**（`fuzz_smoke` 在 UBSan 树上跑）；
-- `08-security-privacy.md` §2 T-01 的「未覆盖项」按实测收窄；
+- `security-privacy.md` §2 T-01 的「未覆盖项」按实测收窄；
   §8 清单、§9 复审触发条件同步；
-- `testing.md` §5/§6 补 clang 树的命令；`09-operations.md` 若涉及构建树清单一并改；
+- `testing.md` §5/§6 补 clang 树的命令；`operations.md` 若涉及构建树清单一并改；
 - MSVC 侧 Debug/Release ctest 仍各 262/262（不许把发布基线带红）；
 - ADR-0067 Accepted + 索引行；七道门禁全绿。
 
@@ -107,7 +107,7 @@ related_inv: []
 发布树（MSVC）不带任何插桩；Linux/macOS 维度不在本卡。
 
 **验证**：MSVC 树 Debug/Release 各 262/262（`TATUM_SANITIZE=OFF` 复位后重配，
-未受影响）；七道门禁全绿；文档同步 `08-security-privacy.md` §2/§8/§9、
-`testing.md` §6/§8、`09-operations.md` §2/§3、`development-status.md`、
+未受影响）；七道门禁全绿；文档同步 `security-privacy.md` §2/§8/§9、
+`testing.md` §6/§8、`operations.md` §2/§3、`development-status.md`、
 `development-log.md`、ADR-0067 + 索引。
 

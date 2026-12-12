@@ -29,7 +29,7 @@ related_inv: [INV-07]
 
 ## 依据
 
-- `docs/08-security-privacy.md` §2 T-01（无 sanitizer、无 fuzz）与 §5（结论
+- `docs/security-privacy.md` §2 T-01（无 sanitizer、无 fuzz）与 §5（结论
   段「立项前不得声称内存安全已验证」）
 - `docs/plan/risks.md` RISK-08（无内存安全验证）
 - `docs/testing.md` §1.1（验证矩阵，本卡新增一行）
@@ -94,13 +94,13 @@ L2：新增构建选项（构建策略基线）+ 新增 CTest 用例（验证矩
 - `docs/adr/0055-memory-safety-sanitizer-fuzz.md`
 - `docs/adr/README.md`
 - `docs/testing.md`
-- `docs/08-security-privacy.md`
-- `docs/09-operations.md`
+- `docs/security-privacy.md`
+- `docs/operations.md`
 - `docs/plan/roadmap.md`
 - `docs/plan/risks.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
-- `docs/00-index.md`
+- `docs/index.md`
 - `.ai/task-cards/TC-072-sanitizer-fuzz.md`
 - `.ai/sessions/SESSION-20261121-*.md`
 
@@ -138,12 +138,12 @@ L2：新增构建选项（构建策略基线）+ 新增 CTest 用例（验证矩
 - [x] `docs/development-status.md`（快照，1.32 → 1.33）
 - [x] `docs/development-log.md`（编年条目，0.124 → 0.125）
 - [x] `docs/testing.md` §1.1 新行 + §4.4 脚本检查清单（0.23 → 0.24）
-- [x] `docs/08-security-privacy.md` §2 T-01 现状与缺口、§5 结论段（0.1 → 0.2）
-- [x] `docs/09-operations.md` §2 构建命令（0.13 → 0.14）
+- [x] `docs/security-privacy.md` §2 T-01 现状与缺口、§5 结论段（0.1 → 0.2）
+- [x] `docs/operations.md` §2 构建命令（0.13 → 0.14）
 - [x] `docs/plan/roadmap.md` §12 持续项（0.62 → 0.63）
 - [x] `docs/plan/risks.md` RISK-08 状态（0.8 → 0.9）
 - [x] `docs/adr/README.md` 索引行（0.59 → 0.60）
-- [x] `docs/00-index.md` 无需改动：ADR 由 `adr/README.md` 索引，`check_docs.py`
+- [x] `docs/index.md` 无需改动：ADR 由 `adr/README.md` 索引，`check_docs.py`
       的索引覆盖检查已通过（106 份文档 / 55 条 ADR）
 
 ## 实际改动 / 偏离项（完成后填写）
@@ -162,7 +162,7 @@ L2：新增构建选项（构建策略基线）+ 新增 CTest 用例（验证矩
   只跑 `-R fuzz_smoke`）。
 - `.gitignore`：`/build-asan/`。
 - 文档：ADR-0055、`adr/README.md` 0.59→0.60、`testing.md` 0.23→0.24、
-  `08-security-privacy.md` 0.1→0.2、`09-operations.md` 0.13→0.14、
+  `security-privacy.md` 0.1→0.2、`operations.md` 0.13→0.14、
   `plan/roadmap.md` 0.62→0.63、`plan/risks.md` 0.8→0.9、
   `development-status.md` 1.32→1.33、`development-log.md`、本卡。
 

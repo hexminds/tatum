@@ -5,6 +5,7 @@ version: 1.1
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
+category: overview
 source_of_truth: true
 ---
 
@@ -50,7 +51,7 @@ source_of_truth: true
 2. 简单优先于不必要的抽象。
 3. 明确的行为优先于隐式行为。
 4. 特性之间保持一致：同一概念在不同助记符下行为一致。
-5. 跨平台实现优先；平台差异必须显式隔离（见 [`05-high-level-design.md`](05-high-level-design.md) §7）。
+5. 跨平台实现优先；平台差异必须显式隔离（见 [`high-level-design.md`](high-level-design.md) §7）。
 6. 未经验证不得声称完成。
 
 原则 1–3 在 [`AGENTS.md`](../AGENTS.md) §8 的禁止项中有对应条款；宪章在此重申，是因为它们约束的是**取舍**（要不要为兼容性牺牲正确性），而不只是编码风格。
@@ -62,13 +63,13 @@ source_of_truth: true
 | 编号 | 不变量 | 由什么保证 |
 | --- | --- | --- |
 | INV-01 | 规范、实现、测试三者对同一行为的描述一致 | [`syntax-v0.1.md`](syntax-v0.1.md) §9 覆盖表 + CTest + `check_doc_cpu_names` |
-| INV-02 | 生成物不得手改，只能重新生成 | [`00-index.md`](00-index.md) §1.4 + 各 `--check` 脚本 |
+| INV-02 | 生成物不得手改，只能重新生成 | [`index.md`](index.md) §1.4 + 各 `--check` 脚本 |
 | INV-03 | 指令行为由数据表驱动，不硬编码在 C 代码里 | [`design-insn-tables.md`](design-insn-tables.md) 三层边界 + ADR-0001 |
 | INV-04 | 形式匹配按行序首匹配，行序属于语义 | ADR-0002 + Golden 用例 |
-| INV-05 | 构建只依赖 C11 标准库与 CMake；工具脚本只依赖 Python 3 标准库 | 依赖清单审查（[`04-tech-selection.md`](04-tech-selection.md)） |
+| INV-05 | 构建只依赖 C11 标准库与 CMake；工具脚本只依赖 Python 3 标准库 | 依赖清单审查（[`technology-selection.md`](technology-selection.md)） |
 | INV-06 | 每条诊断必须带源位置（文件、行、列） | [`testing.md`](testing.md) 的诊断契约 + Golden |
 | INV-07 | CLI 的选项名、stdout/stderr 分流与退出码属于公开契约 | [`keywords.md`](keywords.md) + CLI Golden |
-| INV-08 | 同一份源码在 Windows / Linux / macOS 产出相同字节 | 跨平台测试 + [`05-high-level-design.md`](05-high-level-design.md) §7 |
+| INV-08 | 同一份源码在 Windows / Linux / macOS 产出相同字节 | 跨平台测试 + [`high-level-design.md`](high-level-design.md) §7 |
 
 ## 6. 成功指标
 
@@ -94,11 +95,11 @@ source_of_truth: true
 
 安全现状的诚实结论：**没有系统化的内存安全验证**（无 sanitizer 构建、无 fuzz 目标、无压力基线），属已知缺口。
 
-完整威胁模型（T-01～T-10）、资源上限表、文件系统边界、诊断注入风险与安全测试清单见 [`08-security-privacy.md`](./08-security-privacy.md)——本文件只保留这三条边界，不重复细节。
+完整威胁模型（T-01～T-10）、资源上限表、文件系统边界、诊断注入风险与安全测试清单见 [`security-privacy.md`](./security-privacy.md)——本文件只保留这三条边界，不重复细节。
 
 ## 8. 与其它文档的关系
 
 - 范围变化 → 改本文件 §2/§3，并在 [`plan/roadmap.md`](plan/roadmap.md) 调整任务组。
 - 不变量变化 → 必须先有 `Accepted` ADR，再改本表。
 - 具体规则与验证命令 → [`AGENTS.md`](../AGENTS.md)。
-- 术语 → [`02-glossary.md`](02-glossary.md)；选型理由 → [`04-tech-selection.md`](04-tech-selection.md) 与 `adr/`。
+- 术语 → [`glossary.md`](glossary.md)；选型理由 → [`technology-selection.md`](technology-selection.md) 与 `adr/`。

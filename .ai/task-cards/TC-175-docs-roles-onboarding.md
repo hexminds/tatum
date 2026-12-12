@@ -21,15 +21,15 @@ related_inv: [INV-01]
 3. 自己属于哪类角色、该按什么顺序读、首个任务做什么；
 4. 架构、评审、文档、发布等职责由谁承担、谁有批准权。
 
-完成后，`docs/roles.md` 与 `docs/guide-onboarding.md` 可从 `00-index.md`
-§2、README 与文档中心导航到达；`02-glossary.md` §5 能查到流程术语；
-`00-index.md` §2 不再只有 A/D/T 三个读者缩写。
+完成后，`docs/roles.md` 与 `docs/guide-onboarding.md` 可从 `index.md`
+§2、README 与文档中心导航到达；`glossary.md` §5 能查到流程术语；
+`index.md` §2 不再只有 A/D/T 三个读者缩写。
 
 ## 依据
 
 - 规范条款：`AGENTS.md` §4（权限）、§6（单一事实源）、§7（术语红线）、
   §9（提交授权）
-- 设计章节：`docs/00-index.md` §1（文档地图）、§2（阅读顺序）；
+- 设计章节：`docs/index.md` §1（文档地图）、§2（阅读顺序）；
   `docs/process/ai-workflow.md` §1（角色与权限）
 - ADR：ADR-0128（Accepted，2026-11-30）
 - 上游计划项：本轮用户指令「按照建议的落地顺序全面落实」
@@ -48,28 +48,28 @@ L2。新增两份受控文档、一批流程术语与站点导航入口，属于
      角色的区别。
    - 新增 `docs/guide-onboarding.md`：项目速览、当前状态入口、工作流转、
      三条阅读线、两个练习、禁区与求助路径。
-   - `docs/02-glossary.md`：增设 §5「协作与流程」，每词一句定义并指向
+   - `docs/glossary.md`：增设 §5「协作与流程」，每词一句定义并指向
      权威章节。
-   - `docs/00-index.md`：§1.2 登记两份新文档；§2 扩充角色与阅读路径。
+   - `docs/index.md`：§1.2 登记两份新文档；§2 扩充角色与阅读路径。
    - `docs/process/ai-workflow.md` §1：增加指向 `roles.md` 的入口。
    - `docs/adr/README.md`：登记 ADR-0128。
-   - `docs/07-traceability.md` §4：注明流程/角色类 ADR 不进入 FR 矩阵。
+   - `docs/traceability.md` §4：注明流程/角色类 ADR 不进入 FR 矩阵。
    - `docs/development-status.md`：新增本轮最近完成条目，刷新文档与 ADR
      计数。
    - `docs/development-log.md`：追加本轮编年条目。
    - `website/.vitepress/config.mts`：顶部导航加入「新人上手」，侧栏
      「概览与章程」加入角色页、「指南」加入上手指南。
    - `README.md`：在文档中心链接旁增加参与开发入口。
-2. **取向**：`roles.md` 是角色模型的唯一出处；`02-glossary.md` 只做术语
+2. **取向**：`roles.md` 是角色模型的唯一出处；`glossary.md` 只做术语
    索引与禁用词约束，不复制流程规则；`guide-onboarding.md` 是
-   `source_of_truth: false` 的指南，只给路径与练习；`00-index.md` 继续
+   `source_of_truth: false` 的指南，只给路径与练习；`index.md` 继续
    只做地图，阅读路径指向上述文档。
 3. **兼容性与影响面**：不改 C 代码、CLI、诊断文案、指令表、Golden 与
    生成物；既有文档链接不删除，只新增。站点新增两个页面与导航项，不改
    现有页面 URL。
 4. **被否决的方案与理由**：
    - 另建 `process/glossary.md`：会形成第二份术语定义，违反单一事实源；
-   - 只把架构角色写进 `00-index.md` 的阅读路径：无法表达职责与批准权；
+   - 只把架构角色写进 `index.md` 的阅读路径：无法表达职责与批准权；
    - 把角色表塞进 `AGENTS.md`：会把 L2 改动抬成 L3，且违背契约摘要定位。
 5. **验证方式**：文档类改动，按 `AGENTS.md` §2.2「纯文档」行执行
    `tests/check_docs.py`、`tests/gen_test_docs.py --check`、
@@ -82,10 +82,10 @@ L2。新增两份受控文档、一批流程术语与站点导航入口，属于
 - `docs/adr/README.md`
 - `docs/roles.md`
 - `docs/guide-onboarding.md`
-- `docs/02-glossary.md`
-- `docs/00-index.md`
+- `docs/glossary.md`
+- `docs/index.md`
 - `docs/process/ai-workflow.md`
-- `docs/07-traceability.md`
+- `docs/traceability.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `website/.vitepress/config.mts`
@@ -95,7 +95,7 @@ L2。新增两份受控文档、一批流程术语与站点导航入口，属于
 
 ## 明确禁止
 
-- 不得改 `AGENTS.md` 红线、`01-charter.md` 的不变量、`03-requirements.md`
+- 不得改 `AGENTS.md` 红线、`charter.md` 的不变量、`requirements.md`
   的 FR/NFR 编号与状态。
 - 不得改 C 代码、诊断码、指令表、生成物、Golden、CTest 用例。
 - 不得删除或改指既有文档 URL；不得把外部用户角色写成项目贡献者角色。
@@ -122,10 +122,10 @@ L2。新增两份受控文档、一批流程术语与站点导航入口，属于
 
 ## 需要同步的文档
 
-- [x] `docs/00-index.md`（文档地图与阅读路径）
-- [x] `docs/02-glossary.md`（§5 流程术语）
+- [x] `docs/index.md`（文档地图与阅读路径）
+- [x] `docs/glossary.md`（§5 流程术语）
 - [x] `docs/process/ai-workflow.md`（角色入口）
-- [x] `docs/07-traceability.md`（流程类 ADR 不进入 FR 矩阵）
+- [x] `docs/traceability.md`（流程类 ADR 不进入 FR 矩阵）
 - [x] `docs/adr/README.md`（ADR-0128 索引）
 - [x] `docs/development-status.md`（快照）
 - [x] `docs/development-log.md`（编年）

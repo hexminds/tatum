@@ -84,7 +84,7 @@ related_inv: [INV-01, INV-03, INV-06]
 | `docs/adr/0024-bits-32.md` | 追加 §8（S5b 的实施决定与偏离） |
 | `docs/syntax-v0.1.md` | §9.6 的 `bits 32` 小节补 moffs/远指针/远间接；§9.7 缺口表收窄 |
 | `docs/design-insn-tables.md` | 类型词表 `ptr1616` → `ptrfar`、`mfar` 语义、§5 小节 |
-| `docs/03-requirements.md`、`07-traceability.md` | FR-67 的类型词语义、FR-75 补 S5b 覆盖面 |
+| `docs/requirements.md`、`traceability.md` | FR-67 的类型词语义、FR-75 补 S5b 覆盖面 |
 | `docs/plan/roadmap.md`、`development-{status,log}.md`、`.ai/sessions/` | G4 收口与批次记录 |
 
 ## 验收
@@ -143,8 +143,8 @@ related_inv: [INV-01, INV-03, INV-06]
   与「`n64` 落盘」。
 - 文档：ADR-0024 §8（新节，version 0.2 → 0.3）、`syntax-v0.1.md`
   §9.6/§9.7、`design-insn-tables.md`（类型词表、`want_size_prefix` 段、
-  §5 新小节、G4 行）、`03-requirements.md`（FR-67 / FR-75）、
-  `07-traceability.md`、`plan/roadmap.md`、`development-{status,log}.md`。
+  §5 新小节、G4 行）、`requirements.md`（FR-67 / FR-75）、
+  `traceability.md`、`plan/roadmap.md`、`development-{status,log}.md`。
 
 ### 实施偏离与发现
 

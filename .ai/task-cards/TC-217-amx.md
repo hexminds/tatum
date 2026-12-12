@@ -37,7 +37,7 @@ Confirmed（2026-12-01 用户确认「按方案全做」；ADR-0159 已置 Accep
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01～INV-05、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01～INV-05、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（寄存器类、类型词、VEX 旗标）
 - ADR：ADR-0159（本批）、ADR-0001、ADR-0002、ADR-0032、ADR-0044、ADR-0065 D3、ADR-0153
 - 上游计划项：`docs/plan/roadmap.md` §12 P20

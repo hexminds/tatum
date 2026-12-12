@@ -22,7 +22,7 @@ related_inv: [INV-04]
 
 - `design-disassembler.md` §8.3（四档基线）、§8.6（TC-090 后
   「没有第二个热点藏在后面」+ 那句未查的尾巴）
-- `08-security-privacy.md` §2.1（64 MiB 随机字节 45 秒那条数字的来源）
+- `security-privacy.md` §2.1（64 MiB 随机字节 45 秒那条数字的来源）
 - 基准脚本 `tools/bench_disasm.py`（不入 CTest，人工核对）
 
 ## 方法（先无侵入，再上探针）

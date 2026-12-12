@@ -24,7 +24,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §1（`preproc` 模块拆分口径，
+- 规范：`docs/high-level-design.md` §1（`preproc` 模块拆分口径，
   TC-261 同模式）；`docs/macro-system.md`（ADR-0077 预处理器函数）。
 - 不变量：INV-01、INV-05、INV-08。
 - 级别：L1（内部搬移，不改预处理输出）。
@@ -46,7 +46,7 @@ related_inv: [INV-01, INV-05, INV-08]
   `ppfunc_lookup`/`ppfunc_expand` 的既有声明移入
   「---- preproc_func.c ----」段；其余保持不动。
 - `src/CMakeLists.txt`：`tatum_core` 增 `preproc_func.c`。
-- `docs/05-high-level-design.md` §1、`docs/development-status.md`、
+- `docs/high-level-design.md` §1、`docs/development-status.md`、
   `docs/development-log.md`、`.ai/sessions/`。
 
 ### 2. 取向
@@ -90,7 +90,7 @@ related_inv: [INV-01, INV-05, INV-08]
 - `src/preproc_string.c`
 - `src/preproc_internal.h`
 - `src/CMakeLists.txt`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录

@@ -5,6 +5,7 @@ version: 0.45
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-11
+category: guide
 source_of_truth: false
 ---
 

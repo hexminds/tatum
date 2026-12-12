@@ -27,7 +27,7 @@ related_inv: [INV-01, INV-02]
 - 用户 2026-12-02 确认：范围 = P0 + P1；sessions 只归档不删除；209 条迁入 development-log；任务卡只建 INDEX、暂不动状态。
 - `AGENTS.md` §2（每次任务前必做）、§6（运行数字只在 status 维护）、§8（不手改生成物、不删文档）。
 - `docs/process/ai-workflow.md` §2.1（新会话启动）、`docs/process/session-handoff.md` §6（保留策略）。
-- `docs/00-index.md` §1.2（增补文档登记）与 §1.4（生成物清单）。
+- `docs/index.md` §1.2（增补文档登记）与 §1.4（生成物清单）。
 
 ## 变更级别与理由
 
@@ -41,7 +41,7 @@ related_inv: [INV-01, INV-02]
    - `docs/development-status.md`：重写为 ≤ 20 KB 的热区快照；升版 2.139 → 2.140。
    - `docs/development-log.md`：末尾追加「状态文档瘦身（TC-238）」一节，逐字迁入原「最近完成（倒序）」与「现状要点」下的 21 条编号条目；升版 0.321 → 0.322。
    - `docs/context-map.md`：新增，登记大文档的章节行号区间与体量，附按需读取示例；版本 0.1。
-   - `docs/00-index.md`：§1.2 登记 `context-map.md`，§2 阅读顺序改为「status（全文）→ 最新交接 → context-map 定位 → 相关章节」；升版一轮。
+   - `docs/index.md`：§1.2 登记 `context-map.md`，§2 阅读顺序改为「status（全文）→ 最新交接 → context-map 定位 → 相关章节」；升版一轮。
    - `docs/process/ai-workflow.md`：§2.1/§3 的阅读分级与加载矩阵改为引用 `context-map.md`，写明体积上限；升版一轮。
    - `docs/process/session-handoff.md`：§6 保留策略改为「按月归档到 `archive/<YYYY-MM>/`，不删除」，补归档后的定位方式；升版一轮。
    - `tests/check_docs.py`：SESSION 定义的扫描从 `glob` 改为 `rglob`，使归档后的交接记录仍能作为 ID 引用目标。
@@ -51,14 +51,14 @@ related_inv: [INV-01, INV-02]
 
 2. **取向**
    - status 是**快照**：只保留当前仍有效的事实；已完成批次的过程叙述以 log 为唯一出处，status 只留最近 5 条并链接 log。
-   - 关键数字**全量保留数值**（`AGENTS.md` §6 要求单一事实源在 status），只裁掉长串历史括注；口径细节回指 `testing.md` / `08-security-privacy.md`。
+   - 关键数字**全量保留数值**（`AGENTS.md` §6 要求单一事实源在 status），只裁掉长串历史括注；口径细节回指 `testing.md` / `security-privacy.md`。
    - 未完成表只保留**未收口**项；已收口行删除（其历史在 log 对应批次）。
    - 导航用真实行号区间，由脚本按标题实测生成后写入，不手工估算。
    - 归档是移动，不产生删除；`INDEX.md` 提供全量一行索引，按卡号/日期可查。
 
 3. **兼容性与影响面**
    - 不改任何源码、指令数据、生成物与 Golden；不需重跑构建与 ctest（纯文档 + 检查脚本）。
-   - 会改变 `development-status.md` 的章节结构，引用它的文档（`ai-workflow.md`、`session-handoff.md`、`00-index.md`）同批同步，保持 INV-01。
+   - 会改变 `development-status.md` 的章节结构，引用它的文档（`ai-workflow.md`、`session-handoff.md`、`index.md`）同批同步，保持 INV-01。
    - `docs/context-map.md` 的行号区间随文档增长会过期；`check_context_budget.py` 只校验体量与存在性，不校验行号（行号过期时按标题 grep 兜底）。
    - 归档会改变 `.ai/sessions/` 的文件位置；`check_docs.py` 改为递归扫描以避免既有 SESSION 引用变成「未定义」。
 
@@ -79,7 +79,7 @@ related_inv: [INV-01, INV-02]
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `docs/context-map.md`（新增）
-- `docs/00-index.md`
+- `docs/index.md`
 - `docs/process/ai-workflow.md`
 - `docs/process/session-handoff.md`
 - `tests/check_docs.py`

@@ -93,7 +93,7 @@ L2：改变链接器布局与公共符号回填语义，属链接行为可见变
 - `tests/test-cases.cmake`、`docs/test-cases.md`（生成）
 - `docs/diagnostics.md`（生成，新增一个 `LK027` 调用点）
 - `docs/adr/0223-omf-dos-linking.md`、`docs/adr/README.md`
-- `docs/design-linker.md`、`docs/guide-user-manual.md`、`docs/09-operations.md`
+- `docs/design-linker.md`、`docs/guide-user-manual.md`、`docs/operations.md`
 - `docs/development-status.md`、`docs/development-log.md`
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡
 

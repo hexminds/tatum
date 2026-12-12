@@ -5,6 +5,7 @@ version: 0.51
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
+category: overview
 source_of_truth: true
 ---
 
@@ -18,26 +19,27 @@ source_of_truth: true
 
 ## 1. 文档地图
 
-读者/贡献者角色缩写：**OWNER** = 项目负责人；**A** = AI Agent；**ARCH** = 架构设计师；**D** = 开发者；**T** = 测试人员；**REV** = 评审者；**SEC** = 安全评审者；**DOC** = 文档维护者；**REL** = 发布 / 维护负责人；**CONTRIB** = 新贡献者。职责、决策权与阅读路径见 [`roles.md`](./roles.md)；外部用户角色见 [`03-requirements.md`](./03-requirements.md) §3。
+读者/贡献者角色缩写：**OWNER** = 项目负责人；**A** = AI Agent；**ARCH** = 架构设计师；**D** = 开发者；**T** = 测试人员；**REV** = 评审者；**SEC** = 安全评审者；**DOC** = 文档维护者；**REL** = 发布 / 维护负责人；**CONTRIB** = 新贡献者。职责、决策权与阅读路径见 [`roles.md`](./roles.md)；外部用户角色见 [`requirements.md`](./requirements.md) §3。
 
-### 1.1 基线编号（00–09）
+### 1.1 基线文档
 
-| 编号 | 文件 | 内容 | 状态 | 单一事实源 |
-| --- | --- | --- | --- | --- |
-| — | [`AGENTS.md`](../AGENTS.md) | AI 协作契约：优先级、每次任务前必做、红线、权限与分级速查 | Accepted | 否（摘要，细则在 `process/`） |
-| 00 | 本文件 | 文档地图、阅读顺序、状态定义、frontmatter 约定、维护规则 | Accepted | **是（地图）** |
-| 01 | [`01-charter.md`](./01-charter.md) | 愿景、做什么、Non-goals、原则、不变量 INV-01～08、成功指标、安全边界摘要 | Accepted | **是（范围与不变量）** |
-| 02 | [`02-glossary.md`](./02-glossary.md) | 术语唯一定义与禁止用法 | Accepted | **是（术语）** |
-| 03 | [`03-requirements.md`](./03-requirements.md) | 104 条 FR + 8 条 NFR、编号与粒度规则、状态定义 | Accepted | **是（需求编号）** |
-| 04 | [`04-tech-selection.md`](./04-tech-selection.md) | 构建与语言选型、工具脚本、外部核对工具、依赖清单、暂不引入 | Accepted | **是（选型结论）** |
-| 05 | [`05-high-level-design.md`](./05-high-level-design.md) | 模块划分、记号模型、展开引擎、存储、公共 API 与诊断 | Accepted | **是（架构）** |
-| 06 | [`language-spec.md`](./language-spec.md)、[`syntax-v0.1.md`](./syntax-v0.1.md)、[`keywords.md`](./keywords.md)、[`macro-system.md`](./macro-system.md)、[`design-insn-tables.md`](./design-insn-tables.md)、[`design-object-files.md`](./design-object-files.md)、[`design-linker.md`](./design-linker.md)、[`design-assembler-passes.md`](./design-assembler-passes.md)、[`design-text-pool.md`](./design-text-pool.md)、[`design-disassembler.md`](./design-disassembler.md) | 低层设计：翻译单元与输出契约、语言行为、关键字、宏语义、指令表、目标文件、趟结构与松弛复用、文本所有权、反汇编（按主题拆分，不合并为单文件） | Accepted | **是（各主题契约）** |
-| 07 | [`07-traceability.md`](./07-traceability.md) | FR/NFR → 设计 → ADR → 实现 → 测试全链路矩阵；覆盖缺口 | Accepted | **是（需求覆盖）** |
-| 08 | [`08-security-privacy.md`](./08-security-privacy.md) | 信任边界、威胁模型 T-01～T-10、资源上限、文件系统边界、安全缺口 | Accepted | **是（安全与隐私）** |
-| 09 | [`09-operations.md`](./09-operations.md) | 环境要求、构建命令、本机限制、发布与回滚、备份风险 | Accepted | **是（构建与运维）** |
+| 文档 | 内容 | 状态 | 单一事实源 |
+| --- | --- | --- | --- |
+| [`AGENTS.md`](../AGENTS.md) | AI 协作契约：优先级、每次任务前必做、红线、权限与分级速查 | Accepted | 否（摘要，细则在 `process/`） |
+| [`index.md`](./index.md) | 本文件：文档地图、阅读顺序、状态定义、frontmatter 约定、维护规则 | Accepted | **是（地图）** |
+| [`charter.md`](./charter.md) | 愿景、做什么、Non-goals、原则、不变量 INV-01～08、成功指标、安全边界摘要 | Accepted | **是（范围与不变量）** |
+| [`glossary.md`](./glossary.md) | 术语唯一定义与禁止用法 | Accepted | **是（术语）** |
+| [`requirements.md`](./requirements.md) | 104 条 FR + 8 条 NFR、编号与粒度规则、状态定义 | Accepted | **是（需求编号）** |
+| [`technology-selection.md`](./technology-selection.md) | 构建与语言选型、工具脚本、外部核对工具、依赖清单、暂不引入 | Accepted | **是（选型结论）** |
+| [`high-level-design.md`](./high-level-design.md) | 模块划分、记号模型、展开引擎、存储、公共 API 与诊断 | Accepted | **是（架构）** |
+| 低层设计（11 份） | [`language-specification.md`](./language-specification.md)、[`syntax-v0.1.md`](./syntax-v0.1.md)、[`keywords.md`](./keywords.md)、[`macro-system.md`](./macro-system.md)、[`design-insn-tables.md`](./design-insn-tables.md)、[`design-object-files.md`](./design-object-files.md)、[`design-linker.md`](./design-linker.md)、[`design-assembler-passes.md`](./design-assembler-passes.md)、[`design-text-pool.md`](./design-text-pool.md)、[`design-disassembler.md`](./design-disassembler.md)、[`design-execution-engine.md`](./design-execution-engine.md) | 低层设计：翻译单元与输出契约、语言行为、关键字、宏语义、指令表、目标文件、趟结构与松弛复用、文本所有权、反汇编、离线执行引擎（按主题拆分，不合并为单文件） | Accepted / Draft（见各文件） | **是（各主题契约，Draft 者除外）** |
+| [`traceability.md`](./traceability.md) | FR/NFR → 设计 → ADR → 实现 → 测试全链路矩阵；覆盖缺口 | Accepted | **是（需求覆盖）** |
+| [`security-privacy.md`](./security-privacy.md) | 信任边界、威胁模型 T-01～T-10、资源上限、文件系统边界、安全缺口 | Accepted | **是（安全与隐私）** |
+| [`operations.md`](./operations.md) | 环境要求、构建命令、本机限制、发布与回滚、备份风险 | Accepted | **是（构建与运维）** |
 
-**06 为什么是十份文件**：本项目的低层契约分为语言行为、宏语义、指令表、目标文件四类互不重叠的事实，合成一份会到 5000 行以上，且每次改动都冲突。因此 `06` 是**角色编号**，由表中十份主题文档共同承担；索引在此登记，不另造空的 `06-*.md` 目录页。
+**低层设计为何拆成多份**：本项目的低层契约分为语言行为、宏语义、指令表、目标文件、执行引擎等互不重叠的主题，合成一份会到 5000 行以上，且每次改动都冲突。因此按主题拆成上表 11 份，文件名即主题名；成熟度由各文件 frontmatter 的 `status` 表达，不决定归属。
 
+**旧编号 → 新名映射**（冻结台账中仍见旧名，供查阅）：`00-index.md`→`index.md`、`01-charter.md`→`charter.md`、`02-glossary.md`→`glossary.md`、`03-requirements.md`→`requirements.md`、`04-tech-selection.md`→`technology-selection.md`、`05-high-level-design.md`→`high-level-design.md`、`07-traceability.md`→`traceability.md`、`08-security-privacy.md`→`security-privacy.md`、`09-operations.md`→`operations.md`；原 `06` 组无编号前缀，文件名不变。另有两处缩写改名：`language-spec.md`→`language-specification.md`、`tech-selection.md`→`technology-selection.md`（同上）。决策见 [`ADR-0233`](./adr/0233-doc-names-no-numbering.md)。
 ### 1.2 增补文档（本项目特有）
 
 按职责分三组登记。分组只改变呈现，不代表契约层级；事实权威仍看「单一事实源」列。
@@ -203,15 +205,15 @@ source_of_truth: true
 | --- | --- |
 | **AI 新会话（任何任务）** | [`AGENTS.md`](../AGENTS.md) → [`development-status.md`](./development-status.md) **全文** → `.ai/sessions/INDEX.md` 与最新一份 → [`context-map.md`](./context-map.md) 定位 → 任务相关章节（[`process/ai-workflow.md`](process/ai-workflow.md) §3） |
 | 新贡献者（首次参与） | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`development-status.md`](./development-status.md) → 第一张任务卡 |
-| 新加入的开发者 | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`01-charter.md`](./01-charter.md) → [`02-glossary.md`](./02-glossary.md) → [`03-requirements.md`](./03-requirements.md) → [`05-high-level-design.md`](./05-high-level-design.md) → [`process/ai-workflow.md`](process/ai-workflow.md) |
-| 测试人员 | [`roles.md`](./roles.md) → [`testing.md`](./testing.md) → [`test-cases.md`](./test-cases.md) → [`03-requirements.md`](./03-requirements.md) → [`07-traceability.md`](./07-traceability.md) → 涉及指令时读 [`guide-add-instruction.md`](./guide-add-instruction.md) |
-| 架构设计师 | [`roles.md`](./roles.md) → [`01-charter.md`](./01-charter.md) → [`05-high-level-design.md`](./05-high-level-design.md) → 06 组设计文档 → [`adr/README.md`](./adr/README.md) → [`07-traceability.md`](./07-traceability.md) |
-| 评审 / 审计 | [`AGENTS.md`](../AGENTS.md) §8（红线）→ 本文件 §1 → [`roles.md`](./roles.md) → [`07-traceability.md`](./07-traceability.md) → [`development-log.md`](./development-log.md) 对应批次 → [`adr/README.md`](./adr/README.md) |
-| 安全评审 | [`roles.md`](./roles.md) → [`08-security-privacy.md`](./08-security-privacy.md) §2 → §8 → [`09-operations.md`](./09-operations.md) → [`testing.md`](./testing.md) |
-| 文档维护者 | [`roles.md`](./roles.md) → 本文件 → [`02-glossary.md`](./02-glossary.md) → [`process/document-versioning.md`](process/document-versioning.md) → `tests/check_docs.py` |
-| 发布 / 维护 | [`roles.md`](./roles.md) → [`process/branching-strategy.md`](process/branching-strategy.md) → [`process/document-versioning.md`](process/document-versioning.md) → [`09-operations.md`](./09-operations.md) |
+| 新加入的开发者 | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`charter.md`](./charter.md) → [`glossary.md`](./glossary.md) → [`requirements.md`](./requirements.md) → [`high-level-design.md`](./high-level-design.md) → [`process/ai-workflow.md`](process/ai-workflow.md) |
+| 测试人员 | [`roles.md`](./roles.md) → [`testing.md`](./testing.md) → [`test-cases.md`](./test-cases.md) → [`requirements.md`](./requirements.md) → [`traceability.md`](./traceability.md) → 涉及指令时读 [`guide-add-instruction.md`](./guide-add-instruction.md) |
+| 架构设计师 | [`roles.md`](./roles.md) → [`charter.md`](./charter.md) → [`high-level-design.md`](./high-level-design.md) → 06 组设计文档 → [`adr/README.md`](./adr/README.md) → [`traceability.md`](./traceability.md) |
+| 评审 / 审计 | [`AGENTS.md`](../AGENTS.md) §8（红线）→ 本文件 §1 → [`roles.md`](./roles.md) → [`traceability.md`](./traceability.md) → [`development-log.md`](./development-log.md) 对应批次 → [`adr/README.md`](./adr/README.md) |
+| 安全评审 | [`roles.md`](./roles.md) → [`security-privacy.md`](./security-privacy.md) §2 → §8 → [`operations.md`](./operations.md) → [`testing.md`](./testing.md) |
+| 文档维护者 | [`roles.md`](./roles.md) → 本文件 → [`glossary.md`](./glossary.md) → [`process/document-versioning.md`](process/document-versioning.md) → `tests/check_docs.py` |
+| 发布 / 维护 | [`roles.md`](./roles.md) → [`process/branching-strategy.md`](process/branching-strategy.md) → [`process/document-versioning.md`](process/document-versioning.md) → [`operations.md`](./operations.md) |
 | 新增指令 / 编码批次 | [`AGENTS.md`](../AGENTS.md) §2–§3 → [`design-insn-tables.md`](./design-insn-tables.md) §2 → [`guide-add-instruction.md`](./guide-add-instruction.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) §9 |
-| 语言与宏行为 | [`language-spec.md`](./language-spec.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) → [`macro-system.md`](./macro-system.md) → [`keywords.md`](./keywords.md) |
+| 语言与宏行为 | [`language-specification.md`](./language-specification.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) → [`macro-system.md`](./macro-system.md) → [`keywords.md`](./keywords.md) |
 
 ## 3. 文档状态
 

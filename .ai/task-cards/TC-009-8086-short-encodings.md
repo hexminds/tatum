@@ -271,7 +271,7 @@ TC-010）。逐条目标（`bits 16`，字节取自 NASM 3.02 实测）：
   常量偏移」）、§9.7（短编码只在 `bits 16` 生效、`xchg al, bl` 的等价编码）
 - `docs/design-insn-tables.md` §2（9 类规格、73 个类型词）、§5（G3 记录）
 - `docs/plan/roadmap.md` §8（G3 → 已完成）
-- `docs/03-requirements.md` FR-72、`docs/07-traceability.md`（追踪行）
+- `docs/requirements.md` FR-72、`docs/traceability.md`（追踪行）
 - `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
 
 ## 实际改动 / 偏离项（完成后填写）

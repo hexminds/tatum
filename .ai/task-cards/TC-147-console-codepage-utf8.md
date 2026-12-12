@@ -26,7 +26,7 @@ related_inv: [INV-01, INV-08]
 
 - 现象（2026-11-28 用户真终端回执）：「`; 中文注释 abc` 显示乱码」「手动输入
   中文也是乱码」。
-- 根因：程序内部一切文本是 UTF-8 字节（`docs/05-high-level-design.md` §7.3
+- 根因：程序内部一切文本是 UTF-8 字节（`docs/high-level-design.md` §7.3
   「源文件按 UTF-8 读写」、清单「UTF-8」），而中文 Windows 控制台代码页
   默认 936（实测 `chcp` = 936、`ACP` = 936）。`中` 的 `E4 B8 AD` 被按 GBK
   解释即乱码。输入侧无问题：raw 模式走 `ReadConsoleInputW`，拿到的是
@@ -41,7 +41,7 @@ related_inv: [INV-01, INV-08]
 
 - **输出的字节不变**：仍是 UTF-8，`tests/` 的 417 条黑盒（stdout 全走管道）
   与全部 Golden 在改动后应逐字节相同——这是本卡的强验收项，不是口头保证。
-  `05-high-level-design.md` §7.3 管的是「我们写出去的编码」，它没有变。
+  `high-level-design.md` §7.3 管的是「我们写出去的编码」，它没有变。
 - 改的是**控制台的解释方式**，属于进程环境适配，与 `--color` 探测 `isatty`、
   开 VT 同层。
 - 仍按黄区流程建卡（用户回执即确认），因为它是**控制台全局状态**，
@@ -114,8 +114,8 @@ related_inv: [INV-01, INV-08]
 - `src/CMakeLists.txt`、`src/cli.c`、`src/dbg.c`
 - `tests/unit/test_console.c`（新建）、`tests/unit/CMakeLists.txt`
 - `tests/test-cases.cmake`、`docs/test-cases.md`（重生成）
-- `docs/09-operations.md`、`docs/05-high-level-design.md` §7
-- `docs/development-status.md`、`docs/development-log.md`、`docs/07-traceability.md`
+- `docs/operations.md`、`docs/high-level-design.md` §7
+- `docs/development-status.md`、`docs/development-log.md`、`docs/traceability.md`
 - `.ai/bug-log.md`、`.ai/sessions/SESSION-20261128-01.md`
 
 ## 验收

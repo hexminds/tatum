@@ -21,7 +21,7 @@ related_inv: [INV-01, INV-03, INV-08]
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §1、`docs/design-disassembler.md`。
+- 规范：`docs/high-level-design.md` §1、`docs/design-disassembler.md`。
 - 不变量：INV-01、INV-03（数据表驱动）、INV-08。
 - 级别：L1（内部组织调整，不改公共 API 与解码判据）。
 
@@ -38,7 +38,7 @@ related_inv: [INV-01, INV-03, INV-08]
   前缀（`寄存器名`、`各 kind 的渲染入口`、`VEX`、`{evex}` 小节）。
 - `src/lang_disasm_internal.h`（新增）：`Disasm`/解码上下文/输出缓冲等
   共享类型与跨模块原型。
-- `src/CMakeLists.txt`、`docs/05-high-level-design.md` §1、
+- `src/CMakeLists.txt`、`docs/high-level-design.md` §1、
   `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`。
 
 ### 2. 取向
@@ -75,7 +75,7 @@ related_inv: [INV-01, INV-03, INV-08]
 - `src/lang_disasm_decode.c`
 - `src/lang_disasm_render.c`
 - `src/CMakeLists.txt`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录

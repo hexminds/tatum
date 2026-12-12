@@ -48,7 +48,7 @@ bits 64 下的 cs xlatb → error: 段前缀只在 16 位模式可用
 
 - 规范条款：`docs/syntax-v0.1.md` §9.6「16 位模式」段超越条、
   §9.7「本期限制」的偏离清单
-- 设计章节：`docs/05-high-level-design.md` 前端分层（词法/语法/编码）
+- 设计章节：`docs/high-level-design.md` 前端分层（词法/语法/编码）
 - ADR：**ADR-0013**（修正 ADR-0009 §2(1)，须为 Accepted）
 - 缺陷：`.ai/bug-log.md` BUG-018（`cs: xlatb` 被当标签定义；本卡不修它，
   只消掉「合法写法无处表达」这半个问题）
@@ -72,8 +72,8 @@ bits 64 下的 cs xlatb → error: 段前缀只在 16 位模式可用
    - `tests/unit/test_lang_asm.c`：1 组正例（六条）+ 5 条负例。
    - `tests/compare_nasm/nasm_diff.py`：`cs xlatb`/`es xlatb`/`cs movsb`/
      `cs movsd` 四条 `EXPECT=same`，`cs stosb` 一条 `nasm_err`… 见测试计划。
-   - `docs/syntax-v0.1.md`、`docs/03-requirements.md`（FR-73）、
-     `docs/07-traceability.md`、`docs/development-status.md`、
+   - `docs/syntax-v0.1.md`、`docs/requirements.md`（FR-73）、
+     `docs/traceability.md`、`docs/development-status.md`、
      `docs/development-log.md`、`docs/adr/README.md`（索引）、
      `.ai/bug-log.md`（BUG-018 追记）。
 
@@ -125,8 +125,8 @@ bits 64 下的 cs xlatb → error: 段前缀只在 16 位模式可用
 - `tests/unit/test_lang_asm.c`
 - `tests/compare_nasm/nasm_diff.py`
 - `docs/syntax-v0.1.md`
-- `docs/03-requirements.md`
-- `docs/07-traceability.md`
+- `docs/requirements.md`
+- `docs/traceability.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `docs/adr/README.md`
@@ -206,8 +206,8 @@ ds cmpsb        → 3E A6
 ## 需要同步的文档
 
 - [x] `docs/syntax-v0.1.md` §9.6（段前缀词规则）+ §9.7（`cs stosb` 偏离）
-- [x] `docs/03-requirements.md` FR-73
-- [x] `docs/07-traceability.md` 对应行
+- [x] `docs/requirements.md` FR-73
+- [x] `docs/traceability.md` 对应行
 - [x] `docs/development-status.md`（快照）
 - [x] `docs/development-log.md`（编年条目）
 - [x] `docs/adr/README.md` 索引加 ADR-0013

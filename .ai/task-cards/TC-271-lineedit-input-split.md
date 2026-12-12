@@ -23,7 +23,7 @@ Windows/POSIX raw 模式）。把输入层 L842–1502（约 660 行）原样搬
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §7（平台特定行为收在各模块 `.c`
+- 规范：`docs/high-level-design.md` §7（平台特定行为收在各模块 `.c`
   的 `#if` 分支）、`src/lineedit.h` 的分层说明；ADR-0104、ADR-0108。
 - 不变量：INV-01、INV-05、INV-08。
 - 级别：L1（内部搬移，不改行为与接口契约）。
@@ -44,7 +44,7 @@ Windows/POSIX raw 模式）。把输入层 L842–1502（约 660 行）原样搬
   （`le_read_line` 在核心侧调用它取当前列宽）；文件头注释同步为
   「平台头只出现在 `lineedit_input.c`」。
 - `src/CMakeLists.txt`：`tatum_core` 增 `lineedit_input.c`。
-- `docs/05-high-level-design.md` §1/§7、`docs/development-status.md`、
+- `docs/high-level-design.md` §1/§7、`docs/development-status.md`、
   `docs/development-log.md`、`.ai/sessions/`。
 
 ### 2. 取向
@@ -84,7 +84,7 @@ Windows/POSIX raw 模式）。把输入层 L842–1502（约 660 行）原样搬
 - `src/lineedit.c`
 - `src/lineedit.h`
 - `src/CMakeLists.txt`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录

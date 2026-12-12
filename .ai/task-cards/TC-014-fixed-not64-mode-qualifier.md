@@ -139,8 +139,8 @@ related_inv: [INV-01, INV-03]
 - `src/lang_insn_tables.h`（生成）、`src/lang_asm.c`（`emit_insn_form`）
 - `tests/check_insn_tables.py`、`tests/unit/test_lang_asm.c`
 - `docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、
-  `docs/guide-add-instruction.md`、`docs/03-requirements.md`、
-  `docs/07-traceability.md`、`docs/development-status.md`、
+  `docs/guide-add-instruction.md`、`docs/requirements.md`、
+  `docs/traceability.md`、`docs/development-status.md`、
   `docs/development-log.md`、`.ai/sessions/`
 
 ## 明确禁止
@@ -180,7 +180,7 @@ related_inv: [INV-01, INV-03]
   与 §5（实施记录）
 - `docs/syntax-v0.1.md` §9.7（64 位模式不支持的写法清单加一行）
 - `docs/guide-add-instruction.md`（`FIXED.*` 的前缀说明）
-- `docs/03-requirements.md` / `07-traceability.md`（若需要新增 FR）
+- `docs/requirements.md` / `traceability.md`（若需要新增 FR）
 - `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
 - `.ai/bug-log.md`（BUG-014 状态）
 

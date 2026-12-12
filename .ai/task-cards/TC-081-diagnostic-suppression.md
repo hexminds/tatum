@@ -86,9 +86,9 @@ L2（新增用户可见选项与环境变量、配置文件新键、三个新码
      `--suppress PP071`（error）输出 `tatum: error[CL017]: …`。
    - `gen_diag_codes.py --self-test` 增加脏表用例（6 → 7）。
 
-7. **文档**：`09-operations.md` §7、`guide-user-manual.md` §2.2/§6、
+7. **文档**：`operations.md` §7、`guide-user-manual.md` §2.2/§6、
    `syntax-v0.1.md` §8.4、`diagnostics.md`（生成）、`adr/README.md` 登记
-   ADR-0057、`00-index.md` 若需要。
+   ADR-0057、`index.md` 若需要。
 
 ## 验收标准
 
@@ -129,7 +129,7 @@ L2（新增用户可见选项与环境变量、配置文件新键、三个新码
   的抑制表比较）；四个 golden 用例 + `tests/test-cases.cmake` 四条说明；
   `expected/show_config_*.json` 加 `"suppress": []`。
 - 文档：新增 `docs/adr/0057-diagnostic-suppression.md`；`adr/README.md`、
-  `09-operations.md` §7、`guide-user-manual.md` §2.2 + 诊断章、
+  `operations.md` §7、`guide-user-manual.md` §2.2 + 诊断章、
   `syntax-v0.1.md` §8.4、`diagnostics.md`（生成）、`development-status`、
   `development-log`。
 

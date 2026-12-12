@@ -23,7 +23,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §1（`lang_asm_*` 拆分口径）、
+- 规范：`docs/high-level-design.md` §1（`lang_asm_*` 拆分口径）、
   `docs/design-insn-tables.md`；ADR-0023（地址尺寸由操作数决定）。
 - 不变量：INV-01、INV-04、INV-08。
 - 级别：L1（内部搬移，不改语言可见行为）。
@@ -42,7 +42,7 @@ related_inv: [INV-01, INV-05, INV-08]
   声明 `mode_addr_bits`、`mem_addr_bits`、`resolve_rip_fixes`、
   `emit_addr_prefix`（原为 `static`，其余函数已在头中导出）。
 - `src/CMakeLists.txt`：`tatum_core` 增 `lang_asm_mem_encode.c`。
-- `docs/05-high-level-design.md` §1、`docs/development-status.md`、
+- `docs/high-level-design.md` §1、`docs/development-status.md`、
   `docs/development-log.md`、`.ai/sessions/`。
 
 ### 2. 取向
@@ -87,7 +87,7 @@ related_inv: [INV-01, INV-05, INV-08]
 - `src/lang_asm_encode.c`
 - `src/lang_asm_internal.h`
 - `src/CMakeLists.txt`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录

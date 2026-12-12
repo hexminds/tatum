@@ -23,7 +23,7 @@ L2 评审。
 
 - 用户指令（2026-11-30）：以新人视角检查项目，提供详细入门细则、
   外部社区开发者规则、逐步示例与 30 天 tutorial；必要时建文件夹归纳。
-- 权威出处：`README.md`、`docs/09-operations.md`、`docs/testing.md`、
+- 权威出处：`README.md`、`docs/operations.md`、`docs/testing.md`、
   `docs/process/*`、`docs/roles.md`、`LICENSE`、`.github/workflows/*`。
 - 现状：`guide-onboarding.md` 只有 1 页速览，缺环境排错、代码地图、
   外部贡献法律边界与逐日计划。
@@ -48,13 +48,13 @@ L1。新增指南与站点入口，不改语言行为、公共 API/CLI、诊断�
    - 新增根目录 `CONTRIBUTING.md`：外部贡献者最短路径与许可提示；
    - `docs/guide-onboarding.md` 改为入门索引（详细内容移入
      `onboarding/`）；
-   - `docs/00-index.md` §1.2 登记 5 份新文档；
+   - `docs/index.md` §1.2 登记 5 份新文档；
    - `README.md` 的「参与开发」增加 `CONTRIBUTING.md` 与
      `docs/onboarding/` 入口；
    - `website/.vitepress/config.mts`：导航指向 `/onboarding/`，侧栏新增
      「入门」组，补 `onboarding/README.md` 重写。
 2. **取向**：入门文档只给路径、命令、示例与交付物；策略/矩阵仍指向
-   `testing.md`、`process/*`、`09-operations.md`。外部开发者先讲许可
+   `testing.md`、`process/*`、`operations.md`。外部开发者先讲许可
    边界，再讲操作，避免暗示可直接贡献。
 3. **兼容性与影响面**：不改现有文档 URL（`guide-onboarding` 保留）；
    新增子目录页面；站点侧栏与导航调整；不改代码、测试与生成物。
@@ -76,7 +76,7 @@ L1。新增指南与站点入口，不改语言行为、公共 API/CLI、诊断�
 - `docs/onboarding/03-codebase-tour.md`
 - `docs/onboarding/04-tutorial-30-days.md`
 - `docs/guide-onboarding.md`
-- `docs/00-index.md`
+- `docs/index.md`
 - `README.md`
 - `CONTRIBUTING.md`
 - `website/.vitepress/config.mts`
@@ -109,7 +109,7 @@ L1。新增指南与站点入口，不改语言行为、公共 API/CLI、诊断�
 
 ## 需要同步的文档
 
-- [x] `docs/00-index.md`
+- [x] `docs/index.md`
 - [x] `docs/guide-onboarding.md`
 - [x] `README.md`、`CONTRIBUTING.md`
 - [x] `website/.vitepress/config.mts`

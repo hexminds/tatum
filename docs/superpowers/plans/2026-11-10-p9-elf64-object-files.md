@@ -34,7 +34,7 @@
 - 修改 `src/lang_asm.h` / `src/lang_asm.c`：签名改为产出 `LangObj`；`global`/`extern`/节属性解析；引用感知表达式求值；各写值处重定位收集；按格式区分地址计算。
 - 修改 `src/lang_run.c`、`src/cli.c`、`include/tatum/tatum.h`：`-f/--format` 选项与接线。
 - 修改 `src/CMakeLists.txt`、`tests/unit/CMakeLists.txt`、`tests/golden/CMakeLists.txt`。
-- 修改文档：`docs/design-object-files.md`（决策补充）、`docs/syntax-v0.1.md`（§9.3/9.4/9.5/9.6/9.7）、`docs/05-high-level-design.md`、`docs/development-plan.md`、`docs/testing.md`。
+- 修改文档：`docs/design-object-files.md`（决策补充）、`docs/syntax-v0.1.md`（§9.3/9.4/9.5/9.6/9.7）、`docs/high-level-design.md`、`docs/development-plan.md`、`docs/testing.md`。
 
 ---
 
@@ -3502,7 +3502,7 @@ git commit -m "P9: 新增 -f/--format CLI 选项与 ELF64 端到端 golden 用�
 ### Task 11: 文档同步、交叉核对与链接冒烟、全量回归
 
 **Files:**
-- Modify: `docs/syntax-v0.1.md`、`docs/05-high-level-design.md`、`docs/development-plan.md`、`docs/testing.md`
+- Modify: `docs/syntax-v0.1.md`、`docs/high-level-design.md`、`docs/development-plan.md`、`docs/testing.md`
 - Create: `tests/manual/check_elf64_cross.py`
 
 **Interfaces:** 无新增代码接口。
@@ -3620,7 +3620,7 @@ build/bin/Debug/tatum.exe --frontend=lang --format=elf64 -o /tmp/link_t.o \
 - §9.6 内存操作数段（第 759 行附近）补 `[abs expr]` 与 elf64 默认 RIP-relative 说明。
 - §9.7 追加本期限制：跨节差、extern 参与的差、sym1+sym2、非 mov 指令立即数引用符号（D7）、基址/变址 + 符号位移（D8）、nobits 节内数据（D10）、`float`/`double` 与 imm8 含符号引用、无 GOT/PLT 生成、st_size 恒 0、字符串表不去重。
 
-`docs/05-high-level-design.md`：模块列表追加 `lang_obj`（输出生成：目标对象中间表示与 bin/elf64 writer）；`lang_asm → {...}` 依赖行补 `lang_obj`；数据流描述补 `-f elf64` 路径。
+`docs/high-level-design.md`：模块列表追加 `lang_obj`（输出生成：目标对象中间表示与 bin/elf64 writer）；`lang_asm → {...}` 依赖行补 `lang_obj`；数据流描述补 `-f elf64` 路径。
 
 `docs/development-plan.md`：第 10 节 P9 条目从"展望"改写为"已实施（2026-11-10，exp/elf64 分支）：ELF64 ET_REL、global/extern、节属性、重定位；COFF/Mach-O 与符号 `type` 指令留待后续"。
 
@@ -3640,7 +3640,7 @@ ctest --test-dir build -C Release --output-on-failure
 - [ ] **Step 6: 提交**
 
 ```bash
-git add docs/syntax-v0.1.md docs/05-high-level-design.md docs/development-plan.md \
+git add docs/syntax-v0.1.md docs/high-level-design.md docs/development-plan.md \
     docs/testing.md tests/manual/check_elf64_cross.py
 git commit -m "P9: 文档同步与 NASM/readelf 交叉核对脚本"
 ```

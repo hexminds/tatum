@@ -28,7 +28,7 @@ Confirmed（2026-12-01 用户确认「按方案开工」；ADR-0157 已置 Accep
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01～INV-04、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01～INV-04、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（编码种类、生成器规格语法、操作数类型词）、`docs/insns.dat` 头部编码规格说明
 - ADR：ADR-0157（本批）、ADR-0153（kind=11 与 TBM 九条）、ADR-0156 D6（本批触发）、ADR-0074 D3（可省略操作数简写）、ADR-0065 D3（访存分类）、ADR-0025/ADR-0031（立即数宽度与值域诊断）
 - 上游计划项：`docs/plan/roadmap.md` §12 P20

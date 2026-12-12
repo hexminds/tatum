@@ -27,7 +27,7 @@ Completed（2026-12-02T03:05:00+08:00 红→绿与全量验证完成，文档已
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-02、INV-03）
+- 规范条款：`docs/charter.md` §5（INV-01、INV-02、INV-03）
 - 设计章节：`docs/design-insn-tables.md`（编码种类、寄存器门控）、
   `docs/syntax-v0.1.md` §9
 - ADR：ADR-0172（本批，须 Accepted）、ADR-0170（D6）、ADR-0171

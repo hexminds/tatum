@@ -49,7 +49,7 @@ related_inv: [INV-01, INV-05]
      Windows 增 VT 输入模式探测、`ReadFile` 读取与原 native 回退；
      保留模式保存/`atexit` 恢复与 `?2004h`/`?2004l` 协议。
    - `tests/unit/test_lineedit.c`：给共享解析器注入固定字节流的新用例。
-   - `docs/reference/tatum-dbg.md` §9、`docs/09-operations.md` §3：
+   - `docs/reference/tatum-dbg.md` §9、`docs/operations.md` §3：
      写清 VT 路径与 native 回退的能力分列，不改 CLI 契约。
    - `.ai/bug-log.md`（BUG-028 修复字段）、`docs/development-status.md`、
      `docs/development-log.md`、`.ai/sessions/` 新交接记录。
@@ -118,7 +118,7 @@ related_inv: [INV-01, INV-05]
 
 - [x] `docs/adr/0108-*.md`（Accepted + 实施结论 §9）
 - [x] `docs/adr/README.md`（索引状态）
-- [x] `docs/reference/tatum-dbg.md`、`docs/09-operations.md`
+- [x] `docs/reference/tatum-dbg.md`、`docs/operations.md`
 - [x] `.ai/bug-log.md`（BUG-028 修复/验证、新登记 BUG-029）、
       `docs/development-status.md`、`docs/development-log.md`、
       `.ai/sessions/SESSION-20261128-13.md`

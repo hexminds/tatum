@@ -30,7 +30,7 @@ build/bin/app.exe
 
 ## 依据
 
-- 宪章：`docs/01-charter.md` §3 第 2 条（本卡随 ADR-0219 一起修改）
+- 宪章：`docs/charter.md` §3 第 2 条（本卡随 ADR-0219 一起修改）
 - ADR：ADR-0219（L3，必须 `Accepted`）、ADR-0045（COFF AMD64 写出）、
   ADR-0056（诊断码）
 - 设计：`docs/design-object-files.md` §7（COFF 对象布局）；本卡新增
@@ -66,9 +66,9 @@ L3：修改宪章 §3 非目标（新增链接器），并新增独立可执行�
 - `tests/unit/CMakeLists.txt`、`tests/CMakeLists.txt`、`tests/test-cases.cmake`：
   注册新测试（运行测试非 Windows 时 SKIP 77）。
 - 文档：`docs/adr/0219-linker-introduction.md`、`docs/adr/README.md`、
-  `docs/design-linker.md`（新增）、`docs/00-index.md`、`docs/01-charter.md`、
-  `docs/03-requirements.md`、`docs/05-high-level-design.md`、
-  `docs/07-traceability.md`、`docs/09-operations.md`、
+  `docs/design-linker.md`（新增）、`docs/index.md`、`docs/charter.md`、
+  `docs/requirements.md`、`docs/high-level-design.md`、
+  `docs/traceability.md`、`docs/operations.md`、
   `docs/guide-user-manual.md`、`docs/keywords.md`、`docs/testing.md`、
   `docs/development-status.md`、`docs/development-log.md`、
   `docs/diagnostics.md`（生成物）、`docs/test-cases.md`（生成物）。
@@ -112,7 +112,7 @@ L3：修改宪章 §3 非目标（新增链接器），并新增独立可执行�
 - `diag_codes.def` 新增 `LK` 号段，诊断总数增加，`docs/diagnostics.md`
   需重新生成；既有 `AS/PA/CL/OB/DB` 码不变。
 - `CMakeLists.txt` / `tests/*` 新增目标与用例，既有 288 条 CTest 不变。
-- 宪章 §3 修改后，`03-requirements.md` 与 `07-traceability.md` 增加链接器
+- 宪章 §3 修改后，`requirements.md` 与 `traceability.md` 增加链接器
   相关 FR；不改变既有 FR 的验收口径。
 
 ### 4. 被否决的方案与理由
@@ -157,9 +157,9 @@ L3：修改宪章 §3 非目标（新增链接器），并新增独立可执行�
 - `tests/CMakeLists.txt`、`tests/test-cases.cmake`、`tests/gen_diag_codes.py`
   （源码诊断调用点扫描扩到 `src/**/*.c`）
 - `docs/adr/0219-linker-introduction.md`、`docs/adr/README.md`
-- `docs/design-linker.md`、`docs/00-index.md`、`docs/01-charter.md`、
-  `docs/03-requirements.md`、`docs/05-high-level-design.md`、
-  `docs/07-traceability.md`、`docs/09-operations.md`、
+- `docs/design-linker.md`、`docs/index.md`、`docs/charter.md`、
+  `docs/requirements.md`、`docs/high-level-design.md`、
+  `docs/traceability.md`、`docs/operations.md`、
   `docs/guide-user-manual.md`、`docs/keywords.md`、`docs/testing.md`
 - `docs/development-status.md`、`docs/development-log.md`
 - `docs/diagnostics.md`（生成物，重新生成）、`docs/test-cases.md`（生成物，
@@ -202,11 +202,11 @@ L3：修改宪章 §3 非目标（新增链接器），并新增独立可执行�
 
 ## 需要同步的文档
 
-- [ ] `docs/01-charter.md` §3 非目标修订、§2 能力表
+- [ ] `docs/charter.md` §3 非目标修订、§2 能力表
 - [ ] `docs/adr/0219-linker-introduction.md`（置 Accepted）、`docs/adr/README.md`
 - [ ] `docs/design-linker.md`（新增：模块、数据流、PE64 布局、导入机制）
-- [ ] `docs/00-index.md`、`docs/03-requirements.md`、`docs/05-high-level-design.md`、
-      `docs/07-traceability.md`、`docs/09-operations.md`
+- [ ] `docs/index.md`、`docs/requirements.md`、`docs/high-level-design.md`、
+      `docs/traceability.md`、`docs/operations.md`
 - [ ] `docs/guide-user-manual.md`、`docs/keywords.md`、`docs/testing.md`
 - [ ] `docs/development-status.md`（快照）、`docs/development-log.md`（编年）
 - [ ] `.ai/sessions/` 交接记录、`.ai/handoff-practices.md`

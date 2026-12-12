@@ -28,7 +28,7 @@ related_inv: [INV-01]
 ## 依据
 
 - ADR-0013（Accepted，2026-11-18）：`xlat`/`xlatb` 可用段前缀词
-- FR-73（`docs/03-requirements.md`）
+- FR-73（`docs/requirements.md`）
 - 原始 ROM：`.ai/bug-log.md` BUG-018 追记、`tools/bios-port/README.md`
 - `docs/comparison/bios-5150-port-report.md` §5.6（差异 D 类）
 

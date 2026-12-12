@@ -40,7 +40,7 @@ related_inv: [INV-05, INV-07]
 - ADR-0104 全文（键模型、重绘协议、宽字符、IME、历史、可测性）。
 - ADR-0103 D3/D6（角色表与显示级分类器）、D7（被本卡取代）。
 - ADR-0052 D1/D6（独立二进制、提示符只在 TTY 出现）。
-- INV-05（零第三方运行时依赖）、`docs/08-security-privacy.md` §5（T-07）。
+- INV-05（零第三方运行时依赖）、`docs/security-privacy.md` §5（T-07）。
 
 ## 变更级别与理由
 
@@ -67,7 +67,7 @@ related_inv: [INV-05, INV-07]
    - `tests/unit_tests_dbg.py`：管道降级（无 `ESC`）、`--color=always`
      回显、`Ctrl-C`/`Ctrl-D` 在管道下的等价行为；
    - 文档：`docs/reference/tatum-dbg.md`、`docs/guide-user-manual.md`
-     第 2 章、`docs/09-operations.md` §3（终端状态没恢复的排查）、
+     第 2 章、`docs/operations.md` §3（终端状态没恢复的排查）、
      `README.md` 一句。
 
 2. **取向**：
@@ -160,7 +160,7 @@ typedef struct {
 - `tests/unit/test_lineedit.c`（新增）、`tests/unit/CMakeLists.txt`
 - `tests/unit_tests_dbg.py`、`tests/test-cases.cmake`
 - `docs/reference/tatum-dbg.md`、`docs/guide-user-manual.md`、
-  `docs/09-operations.md`
+  `docs/operations.md`
 - `docs/development-status.md`、`docs/development-log.md`、
   `docs/adr/0103-*.md`（仅 D7 加取代指针与版本）、`docs/adr/README.md`
 - `README.md`

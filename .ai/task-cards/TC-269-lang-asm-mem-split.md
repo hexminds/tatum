@@ -23,7 +23,7 @@ related_inv: [INV-01, INV-04, INV-08]
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §1（`lang_asm` 模块拆分口径，
+- 规范：`docs/high-level-design.md` §1（`lang_asm` 模块拆分口径，
   TC-260～TC-266 同模式）；`docs/design-insn-tables.md`（ADR-0074 D3/D8
   的 NASM 地址表达式语义）。
 - 不变量：INV-01、INV-04（形式匹配按行序）、INV-08。
@@ -48,7 +48,7 @@ related_inv: [INV-01, INV-04, INV-08]
   `bool apply_seg_override(Asm *, Operand *, const RegDef *, int, int);`
   （原实现从 `static` 改为外部可见）。
 - `src/CMakeLists.txt`：`tatum_core` 增 `lang_asm_mem.c`。
-- `docs/05-high-level-design.md` §1、`docs/development-status.md`、
+- `docs/high-level-design.md` §1、`docs/development-status.md`、
   `docs/development-log.md`、`.ai/sessions/`。
 
 ### 2. 取向
@@ -94,7 +94,7 @@ related_inv: [INV-01, INV-04, INV-08]
 - `src/lang_asm_parse.c`
 - `src/lang_asm_internal.h`
 - `src/CMakeLists.txt`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录

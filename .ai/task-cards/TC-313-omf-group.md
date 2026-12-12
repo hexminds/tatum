@@ -129,8 +129,8 @@ L2：新增语言可见的 `group` 语句、OMF 记录与链接语义，按
 - `tests/CMakeLists.txt`、`tests/test-cases.cmake`
 - `docs/adr/0223-omf-dos-linking.md`、`docs/adr/README.md`
 - `docs/design-object-files.md`、`docs/design-linker.md`、`docs/testing.md`
-- `docs/syntax-v0.1.md`、`docs/05-high-level-design.md`、
-  `docs/09-operations.md`、`docs/guide-user-manual.md`
+- `docs/syntax-v0.1.md`、`docs/high-level-design.md`、
+  `docs/operations.md`、`docs/guide-user-manual.md`
 - `docs/development-status.md`、`docs/development-log.md`、
   `docs/diagnostics.md`、`docs/test-cases.md`
 - `docs/external-tools/nasm-bugs.md`

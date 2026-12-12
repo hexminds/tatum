@@ -5,6 +5,7 @@ version: 0.54
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
+category: quality
 source_of_truth: true
 ---
 
@@ -225,7 +226,7 @@ python tools/bench/bench_assemble.py --exe build/bin/Release/tatum \
     --lines 200000 --profile int --reps 7
 ```
 
-**压力基线（内存）**：T-02 的口径只按 `tools/bench/bench_memory.py` 判定——同一个 Release 二进制、同一份 `bench_assemble` 合成语料，峰值取内核维护的 `PeakWorkingSetSize`（`Popen` 后立刻 `OpenProcess`，`wait()` 再读，不轮询）。同样**不进 CTest**：峰值随 OS 版本、页大小与 CRT 变化，断言必然抖。数字写在 [`08-security-privacy.md`](./08-security-privacy.md) §2.1。
+**压力基线（内存）**：T-02 的口径只按 `tools/bench/bench_memory.py` 判定——同一个 Release 二进制、同一份 `bench_assemble` 合成语料，峰值取内核维护的 `PeakWorkingSetSize`（`Popen` 后立刻 `OpenProcess`，`wait()` 再读，不轮询）。同样**不进 CTest**：峰值随 OS 版本、页大小与 CRT 变化，断言必然抖。数字写在 [`security-privacy.md`](./security-privacy.md) §2.1。
 
 ```sh
 python tools/bench/bench_memory.py --exe build/bin/Release/tatum --reps 3
@@ -416,7 +417,7 @@ build/bin/Release/tatum-link -e start -o app.exe -l app.lib app.obj
 
 ## 5. 发布
 
-当前**无打包、无安装器、无 CI 发布流水线**（见 `04-tech-selection.md` §5）。发布即「在目标平台构建并通过完整 ctest 后分发可执行文件」：
+当前**无打包、无安装器、无 CI 发布流水线**（见 `technology-selection.md` §5）。发布即「在目标平台构建并通过完整 ctest 后分发可执行文件」：
 
 1. 确认 `master` 全绿（Debug + Release，全量 ctest）。
 2. 确认 `git status` 干净，生成物与 `--check` 一致。
@@ -424,7 +425,7 @@ build/bin/Release/tatum-link -e start -o app.exe -l app.lib app.obj
 4. 分发 `build/bin/Release/tatum`、`build/bin/Release/tatum-dbg`、
    `build/bin/Release/tatum-link` 与 `build/bin/Release/tatum-ar`。
 
-版本号变更按 `04-tech-selection.md` §6，属 L2 变更。
+版本号变更按 `technology-selection.md` §6，属 L2 变更。
 
 ### 5.1 文档中心发布（hexminds.com）
 

@@ -1,10 +1,10 @@
 ---
 title: AI 协作流程
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.12
+version: 0.13
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-12
 source_of_truth: true
 ---
 
@@ -66,7 +66,7 @@ python tools/check_context_budget.py
 2. **读计划范围**：[`plan/roadmap.md`](../plan/roadmap.md) 的对应任务组 —— 确认纳入范围、依赖与验收标准；风险见 [`plan/risks.md`](../plan/risks.md)。
 3. **读技术依据（只读相关章节）**：编码/类型词/元组 → [`design-insn-tables.md`](../design-insn-tables.md)；语言行为 → [`syntax-v0.1.md`](../syntax-v0.1.md)；独立计划 → `superpowers/plans/<plan>.md`；测试策略 → [`testing.md`](../testing.md)。
 4. **检查工作区**：`git status` 应干净；有未提交改动先确认归属，不得覆盖；`git log --oneline -10` 确认上一批提交。
-5. **建立基线**：按 [`09-operations.md`](../09-operations.md) §2 的命令构建 Debug 并跑完整 ctest；未全绿不得开始新功能。输出重定向到 `temp/`，只看摘要或失败尾部。
+5. **建立基线**：按 [`operations.md`](../operations.md) §2 的命令构建 Debug 并跑完整 ctest；未全绿不得开始新功能。输出重定向到 `temp/`，只看摘要或失败尾部。
 6. **明确范围**：需求不明确或涉及语言设计时先向用户确认；多步骤任务先写计划。
 7. **开发**：按 [`AGENTS.md`](../../AGENTS.md) §2.2 与 [`tdd-policy.md`](tdd-policy.md) 执行；指令数据必须经 NASM + iced-x86 双核对；新增配置必须同时更新默认值、合并逻辑、文档与测试。
 8. **收尾**：[`development-log.md`](../development-log.md) 追加本批记录，整体重写 [`development-status.md`](../development-status.md)，同步设计/规范文档；跑 Debug 与 Release 全套测试（纯文档除外，见 [`../testing.md`](../testing.md) §1.1），核对 [`definition-of-done.md`](definition-of-done.md)。
@@ -87,17 +87,17 @@ python tools/check_context_budget.py
 
 ## 3. 上下文加载矩阵
 
-按任务类型决定读什么，避免整读大文件（[`../00-index.md`](../00-index.md) §1.4 与 §2.1 禁止整读生成物与大型数据文件）。
+按任务类型决定读什么，避免整读大文件（[`../index.md`](../index.md) §1.4 与 §2.1 禁止整读生成物与大型数据文件）。
 
 | 任务类型 | 必读 | 按需 |
 | --- | --- | --- |
-| 任何任务（起点） | [`AGENTS.md`](../../AGENTS.md)、[`docs/development-status.md`](../development-status.md)、`.ai/sessions/` 最新 | [`docs/context-map.md`](../context-map.md)、[`docs/00-index.md`](../00-index.md) |
+| 任何任务（起点） | [`AGENTS.md`](../../AGENTS.md)、[`docs/development-status.md`](../development-status.md)、`.ai/sessions/` 最新 | [`docs/context-map.md`](../context-map.md)、[`docs/index.md`](../index.md) |
 | 新增指令（第一层） | [`AGENTS.md`](../../AGENTS.md) §2.2–§3、[`docs/guide-add-instruction.md`](../guide-add-instruction.md)、[`docs/design-insn-tables.md`](../design-insn-tables.md) §2 | [`docs/syntax-v0.1.md`](../syntax-v0.1.md) §9 |
-| 新编码种类（第三层） | 上者 + [`docs/05-high-level-design.md`](../05-high-level-design.md) 相关模块 + `src/lang_asm.c` 匹配/发射路径 | 相关 ADR |
-| 词法 / 语法 / 宏 | [`docs/macro-system.md`](../macro-system.md) 或 [`docs/syntax-v0.1.md`](../syntax-v0.1.md) 对应章节 | [`docs/05-high-level-design.md`](../05-high-level-design.md) §2–§3 |
-| 文档批次 | [`../00-index.md`](../00-index.md) §1.4、[`../testing.md`](../testing.md) §1.1、[`../00-index.md`](../00-index.md) §1 | [`docs/00-index.md`](../00-index.md)、相关文档 |
+| 新编码种类（第三层） | 上者 + [`docs/high-level-design.md`](../high-level-design.md) 相关模块 + `src/lang_asm.c` 匹配/发射路径 | 相关 ADR |
+| 词法 / 语法 / 宏 | [`docs/macro-system.md`](../macro-system.md) 或 [`docs/syntax-v0.1.md`](../syntax-v0.1.md) 对应章节 | [`docs/high-level-design.md`](../high-level-design.md) §2–§3 |
+| 文档批次 | [`../index.md`](../index.md) §1.4、[`../testing.md`](../testing.md) §1.1、[`../index.md`](../index.md) §1 | [`docs/index.md`](../index.md)、相关文档 |
 | 配置 / CLI | [`docs/keywords.md`](../keywords.md) 第 7 节、[`docs/testing.md`](../testing.md) 的 Golden 说明 | `src/opts.c` |
-| 构建 / 跨平台 | [`../09-operations.md`](../09-operations.md) §2、[`../05-high-level-design.md`](../05-high-level-design.md) §7、[`docs/09-operations.md`](../09-operations.md)、[`docs/testing.md`](../testing.md) | `.gitattributes`、`CMakeLists.txt` |
+| 构建 / 跨平台 | [`../operations.md`](../operations.md) §2、[`../high-level-design.md`](../high-level-design.md) §7、[`docs/operations.md`](../operations.md)、[`docs/testing.md`](../testing.md) | `.gitattributes`、`CMakeLists.txt` |
 
 读取上限：单轮任务开工前读的文档不超过 6 份；需要更多时先说明理由。
 

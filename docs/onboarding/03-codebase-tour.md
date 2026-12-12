@@ -1,16 +1,16 @@
 ---
 title: 代码地图
 doc_id: ONBOARDING-TOUR
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
 # 代码地图
 
-> 目标：知道一个改动该进哪个目录、哪条流水线、哪类测试；不要求背下所有函数。分层与模块职责的权威是 [`../05-high-level-design.md`](../05-high-level-design.md)；本文是新人视角的索引。
+> 目标：知道一个改动该进哪个目录、哪条流水线、哪类测试；不要求背下所有函数。分层与模块职责的权威是 [`../high-level-design.md`](../high-level-design.md)；本文是新人视角的索引。
 
 ## 1. 仓库顶层
 
@@ -18,7 +18,7 @@ source_of_truth: false
 src/            C 源码：CLI、配置、预处理、词法、语法、执行、汇编、对象、反汇编
 tests/          C 单元测试、Python 黑盒、Golden、NASM/iced 对拍、fuzz、语料
 tools/          数据源、生成器、构建入口、基准、诊断、文档工具、取证
-docs/           规范、设计、ADR、计划、流程、状态（入口 00-index.md）
+docs/           规范、设计、ADR、计划、流程、状态（入口 index.md）
 website/        VitePress 文档中心
 .ai/            任务卡、交接记录、Bug 台账
 .githooks/      pre-commit 文档门禁
@@ -101,8 +101,8 @@ build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
 | 反汇编 | `design-disassembler.md` | `src/lang_disasm.c` | 往返、`iced_check`、Golden |
 | 执行引擎 | `design-execution-engine.md` | `src/exec.c`、`src/lang_exec.c`、`src/lang_eval.c` | 单元测试、`tatum-dbg` 手工核对 |
 | 诊断 | `diagnostics.md`、`05` | `src/diag.c`、`src/diag_codes.def` | 重生成、Golden、stdout/stderr/rc |
-| CLI/配置 | `09-operations.md`、`05` §1 | `src/cli.c`、`src/opts.c`、`src/config.c` | `--show-config` Golden、优先级测试 |
-| 文档/索引 | `00-index.md`、`AGENTS.md` | `docs/`、`tests/check_docs.py` | 三条文档门禁 |
+| CLI/配置 | `operations.md`、`05` §1 | `src/cli.c`、`src/opts.c`、`src/config.c` | `--show-config` Golden、优先级测试 |
+| 文档/索引 | `index.md`、`AGENTS.md` | `docs/`、`tests/check_docs.py` | 三条文档门禁 |
 | 测试/工具 | `testing.md`、`tools/README.md` | `tests/`、`tools/` | 对应 CTest/手动脚本 |
 
 ## 5. 测试与工具的落点

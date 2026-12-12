@@ -1,16 +1,16 @@
 ---
 title: 环境与首次构建
 doc_id: ONBOARDING-ENV
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
 # 环境与首次构建
 
-> 适用：已获书面授权、可以克隆/构建/运行 Tatum 的人。外部读者先读 [`README.md`](./README.md) §0 的许可边界；未获授权只阅读，不执行构建。构建与环境的权威细节是 [`../09-operations.md`](../09-operations.md)；本文给新人最短路径与排错入口。
+> 适用：已获书面授权、可以克隆/构建/运行 Tatum 的人。外部读者先读 [`README.md`](./README.md) §0 的许可边界；未获授权只阅读，不执行构建。构建与环境的权威细节是 [`../operations.md`](../operations.md)；本文给新人最短路径与排错入口。
 
 ## 1. 你要准备什么
 
@@ -24,7 +24,7 @@ source_of_truth: false
 | iced-x86 | Python 包 | 反汇编核对 | 可选；缺失时相关用例 SKIP 77 |
 | Node.js | 22+ | 文档中心、词法差分、演示器无头冒烟 | 可选 |
 
-不要安装 `04-tech-selection.md` §5 的「暂不引入」依赖；不要为了跑通而关闭警告或改编译器选项。
+不要安装 `technology-selection.md` §5 的「暂不引入」依赖；不要为了跑通而关闭警告或改编译器选项。
 
 ## 2. 十分钟检查环境
 
@@ -126,7 +126,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --parallel 6
 ```
 
-**第一次构建会比较慢**：`lang_asm.c` 单次编译约数分钟，多个测试目标链接也会串行。判断是否在推进，看产物时间戳，不要因为几分钟没输出就杀进程。更多耗时解释见 [`../09-operations.md`](../09-operations.md) §3。
+**第一次构建会比较慢**：`lang_asm.c` 单次编译约数分钟，多个测试目标链接也会串行。判断是否在推进，看产物时间戳，不要因为几分钟没输出就杀进程。更多耗时解释见 [`../operations.md`](../operations.md) §3。
 
 ## 5. 第一次运行
 
@@ -234,7 +234,7 @@ python tests/doc_version.py --check
 | `nasm_diff` / `iced_check` 显示 SKIP | 本机缺 NASM 或 iced-x86 | 装上再跑；CI 会装 |
 | `LNK1209`、`C1090`、`MSB6003` | 杀软/索引器瞬时锁住 PDB/tlog | 重跑同一目标；`LNK1209` 先删该目标 `.pdb` 与 tlog，不要删整棵构建树 |
 
-完整排错表见 [`../09-operations.md`](../09-operations.md) §3。
+完整排错表见 [`../operations.md`](../operations.md) §3。
 
 ## 8. IDE 建议
 
@@ -249,6 +249,6 @@ python tests/doc_version.py --check
 - [ ] 全量 Debug CTest 跑过一次，知道 SKIP 77 的含义；
 - [ ] `hi.asm` 产出 `48 69`；
 - [ ] 三条文档门禁跑过；
-- [ ] 遇到构建错误时，能先查 §7 与 `09-operations.md` §3，而不是改编译器选项或跳过测试。
+- [ ] 遇到构建错误时，能先查 §7 与 `operations.md` §3，而不是改编译器选项或跳过测试。
 
 下一步：[`02-workflow.md`](./02-workflow.md)。

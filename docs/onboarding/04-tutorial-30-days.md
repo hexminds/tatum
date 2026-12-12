@@ -1,10 +1,10 @@
 ---
 title: 30 天入门到独立贡献
 doc_id: ONBOARDING-30D
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
@@ -29,7 +29,7 @@ source_of_truth: false
 
 ### Day 1 项目定位与许可
 
-- **读**：[`README.md`](README.md) 的「能力」「已知限制」「许可」；[`docs/01-charter.md`](../01-charter.md) §1–§3；`LICENSE` §1–§3。
+- **读**：[`README.md`](README.md) 的「能力」「已知限制」「许可」；[`docs/charter.md`](../charter.md) §1–§3；`LICENSE` §1–§3。
 - **做**：用 10 行话写下：Tatum 做什么、不做什么、输入输出是什么、为什么是专有软件、外部贡献需要什么。
 - **交付**：`temp/onboarding-journal.md` 的「Day 1」段落。
 - **检查**：能说清「不生成可执行文件」「不提供链接器」两条 Non-goal。
@@ -52,7 +52,7 @@ source_of_truth: false
 
 ### Day 3 第一次 Debug 构建
 
-- **读**：[`01-environment.md`](01-environment.md) §4；[`docs/09-operations.md`](../09-operations.md) §2。
+- **读**：[`01-environment.md`](01-environment.md) §4；[`docs/operations.md`](../operations.md) §2。
 - **做**：
 
   ```sh
@@ -87,7 +87,7 @@ source_of_truth: false
 
 ### Day 6 仓库地图与当前状态
 
-- **读**：[`docs/00-index.md`](../00-index.md) §1–§2；[`docs/roles.md`](../roles.md)；[`docs/development-status.md`](../development-status.md) 的「最近完成/下一步」；`.ai/sessions/` 最新一份。
+- **读**：[`docs/index.md`](../index.md) §1–§2；[`docs/roles.md`](../roles.md)；[`docs/development-status.md`](../development-status.md) 的「最近完成/下一步」；`.ai/sessions/` 最新一份。
 - **做**：画一张自己的目录地图：`src/`、`tests/`、`tools/`、`docs/`、`website/`、`.ai/` 各放什么。
 - **交付**：地图 + 你选择的角色（D/T/ARCH/DOC/REL）。
 - **检查**：能在 30 秒内说出「改文档先看哪、改数据行先看哪」。
@@ -112,7 +112,7 @@ source_of_truth: false
 
 ### Day 8 主流水线
 
-- **读**：[`docs/05-high-level-design.md`](../05-high-level-design.md) §1；[`03-codebase-tour.md`](03-codebase-tour.md) §2。
+- **读**：[`docs/high-level-design.md`](../high-level-design.md) §1；[`03-codebase-tour.md`](03-codebase-tour.md) §2。
 - **做**：不看文档，凭记忆画 `preproc → lang_lexer → lang_parser →
   lang_ast/IR → lang_exec 或 lang_asm → lang_obj`。
 - **交付**：手绘图拍照/文本版。
@@ -203,7 +203,7 @@ source_of_truth: false
 
 ### Day 20 CLI 与配置
 
-- **读**：[`09-operations.md`](../09-operations.md) §4；`05` §1 的 `cli/opts/config`。
+- **读**：[`operations.md`](../operations.md) §4；`05` §1 的 `cli/opts/config`。
 - **做**：跑 `tatum --help`、`--show-config default`、`--show-config actual`；改一个配置文件副本，观察优先级。
 - **交付**：三份输出的差异。
 - **检查**：知道命令行 > 配置文件 > 默认值。

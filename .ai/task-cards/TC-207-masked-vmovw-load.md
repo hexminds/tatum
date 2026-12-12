@@ -27,7 +27,7 @@ Confirmed（2026-12-01 用户确认「按方案开工」；ADR-0150 已置 Accep
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01～INV-04、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01～INV-04、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（EVEX MAP5、`NM` 语义、掩码与元组 `T2`）
 - ADR：ADR-0150（本批）、ADR-0145（范围预留）、ADR-0133、ADR-0074、ADR-0065 D3
 - 上游计划项：`docs/plan/roadmap.md` §12 P20

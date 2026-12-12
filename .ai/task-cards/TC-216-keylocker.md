@@ -32,7 +32,7 @@ Complete（2026-12-01 用户确认「按方案开工」；ADR-0158 Accepted；�
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01～INV-04、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01～INV-04、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（编码种类、类型词、能力键）、`docs/insns.dat` 头部规格
 - ADR：ADR-0158（本批）、ADR-0001、ADR-0002、ADR-0044、ADR-0065 D3、ADR-0144、ADR-0157
 - 上游计划项：`docs/plan/roadmap.md` §12 P20

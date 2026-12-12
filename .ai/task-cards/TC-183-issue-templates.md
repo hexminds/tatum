@@ -45,7 +45,7 @@ API/CLI、诊断、生成物契约或验证矩阵。
      用途；0.2→0.3；
    - `SECURITY.md`：补私密报告直达链接；
    - `SUPPORT.md`：注明两个 Issue 模板与分流规则；
-   - `docs/00-index.md`：§1.8 登记 `.github/ISSUE_TEMPLATE/`；
+   - `docs/index.md`：§1.8 登记 `.github/ISSUE_TEMPLATE/`；
    - status/log、任务卡与交接记录同步。
 2. **取向**：使用 GitHub Issue Forms（YAML）而不是 Markdown 模板，
    用 `required: true` 保证最小信息；`config.yml` 关闭空白 Issue，
@@ -69,7 +69,7 @@ API/CLI、诊断、生成物契约或验证矩阵。
 - `docs/community.md`
 - `SECURITY.md`
 - `SUPPORT.md`
-- `docs/00-index.md`
+- `docs/index.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/task-cards/TC-183-issue-templates.md`
@@ -102,7 +102,7 @@ API/CLI、诊断、生成物契约或验证矩阵。
 
 - [x] `.github/ISSUE_TEMPLATE/`
 - [x] `docs/community.md`、`SUPPORT.md`、`SECURITY.md`
-- [x] `docs/00-index.md`
+- [x] `docs/index.md`
 - [x] `development-status.md`、`development-log.md`
 - [x] 交接记录
 
@@ -114,6 +114,6 @@ API/CLI、诊断、生成物契约或验证矩阵。
 
 完成项：新增三份 `.github/ISSUE_TEMPLATE/` 文件；`docs/community.md`
 （0.2→0.3）、`SECURITY.md`、`SUPPORT.md`、`COMMUNITY.md`、
-`CODE_OF_CONDUCT.md`、`docs/00-index.md`（0.38→0.39）同步；status
+`CODE_OF_CONDUCT.md`、`docs/index.md`（0.38→0.39）同步；status
 2.81 / log 0.263 与交接记录更新。未改代码、测试、生成物与验证矩阵；
 模板待提交推送后生效。

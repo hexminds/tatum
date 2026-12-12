@@ -47,7 +47,7 @@ L2：`-l` 的输出是 CLI 契约（`syntax` §9.7 + 用户手册 + golden 用�
    | `tests/golden/` | `-l` 用例重新生成并逐行复核 |
    | `docs/syntax-v0.1.md` §9.7 | 改写「不含统计信息」那句 |
    | `docs/guide-user-manual.md` / `.tex` | `-l` 一节补 `; stats` |
-   | `docs/03-requirements.md` / `07-traceability.md` | 新增 FR |
+   | `docs/requirements.md` / `traceability.md` | 新增 FR |
    | `docs/development-{status,log}.md` | 本批记录 |
 
 2. **取向：类别在分派点标注，`LstRec.kind` 三值**

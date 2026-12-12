@@ -1,10 +1,11 @@
 ---
 title: 上下文定位图
 doc_id: DOC-CONTEXT-MAP
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
+category: overview
 source_of_truth: false
 ---
 
@@ -25,17 +26,28 @@ source_of_truth: false
 | --- | --- | --- |
 | 任何任务（起点） | `AGENTS.md`、`development-status.md` 全文、最新交接 | 本文件 §2 |
 | 新增指令（数据行） | `guide-add-instruction.md`、`design-insn-tables.md` §2 | `syntax-v0.1.md` §9 |
-| 新编码种类 | 上者 + `05-high-level-design.md` 相关模块 | 对应 ADR、`src/lang_asm.c` 匹配/发射路径 |
-| 词法 / 语法 / 宏 | `syntax-v0.1.md` 或 `macro-system.md` 对应章 | `05-high-level-design.md` §2–§3 |
+| 新编码种类 | 上者 + `high-level-design.md` 相关模块 | 对应 ADR、`src/lang_asm.c` 匹配/发射路径 |
+| 词法 / 语法 / 宏 | `syntax-v0.1.md` 或 `macro-system.md` 对应章 | `high-level-design.md` §2–§3 |
 | 反汇编 | `design-disassembler.md` 对应章 | `design-insn-tables.md` 的数据行约定 |
 | 目标文件 | `design-object-files.md` | 对应 ADR |
 | 配置 / CLI | `keywords.md` §7、`testing.md` 的 Golden 说明 | `src/opts.c` |
-| 构建 / 跨平台 | `09-operations.md` §2–§3 | `CMakeLists.txt` |
-| 文档批次 | `00-index.md` §1.4、`testing.md` §1.1 | 相关受控文档 |
+| 构建 / 跨平台 | `operations.md` §2–§3 | `CMakeLists.txt` |
+| 文档批次 | `index.md` §1.4、`testing.md` §1.1 | 相关受控文档 |
 
+## 1.1 按角色的阅读路径
+
+编号移除后（ADR-0233），阅读顺序不再由文件名编号暗示，改由本节给出：
+
+| 角色 | 路径 |
+| --- | --- |
+| 贡献者（实现变更） | `AGENTS.md` → `development-status.md` → `requirements.md` §对应 FR → `high-level-design.md` → 低层设计对应主题 → 相关 ADR → `testing.md` |
+| 使用者（查语法/CLI） | `guide-user-manual.md` → `syntax-v0.1.md` / `macro-system.md` → `keywords.md` → `operations.md` |
+| 审查者（决策与覆盖） | `index.md` §1.1 → `adr/` 索引 → `traceability.md` → `security-privacy.md` → `comparison/` 归档报告 |
+
+按改动类型查表见 §1；按章节定位见 §2。
 ## 2. 文档章节索引
 
-### `docs/00-index.md` — 24 KB / 239 行
+### `docs/index.md` — 24 KB / 239 行
 
 | 章节 | 起始行 | 约 KB |
 | --- | --- | --- |
@@ -57,7 +69,7 @@ source_of_truth: false
 | `## 构建与测试命令` | 84 | 1.2 |
 | `## 文档地图与维护规则` | 110 | 0.5 |
 
-### `docs/05-high-level-design.md` — 45 KB / 257 行
+### `docs/high-level-design.md` — 45 KB / 257 行
 
 | 章节 | 起始行 | 约 KB |
 | --- | --- | --- |
@@ -295,7 +307,7 @@ source_of_truth: false
 | `## 8. AI 协作方式〔Agent〕` | 332 | 0.6 |
 | `## 9. 参考` | 344 | 0.3 |
 
-### `docs/language-spec.md` — 6 KB / 71 行
+### `docs/language-specification.md` — 6 KB / 71 行
 
 | 章节 | 起始行 | 约 KB |
 | --- | --- | --- |
@@ -331,7 +343,7 @@ source_of_truth: false
 | `## 3. 复审规则` | 41 | 0.5 |
 | `## 4. 已关闭` | 48 | 0.4 |
 
-### `docs/03-requirements.md` — 46 KB / 198 行
+### `docs/requirements.md` — 46 KB / 198 行
 
 | 章节 | 起始行 | 约 KB |
 | --- | --- | --- |
@@ -342,7 +354,7 @@ source_of_truth: false
 | `## 5. 非功能需求` | 178 | 1.5 |
 | `## 6. 维护规则` | 191 | 0.5 |
 
-### `docs/07-traceability.md` — 48 KB / 159 行
+### `docs/traceability.md` — 48 KB / 159 行
 
 | 章节 | 起始行 | 约 KB |
 | --- | --- | --- |
@@ -351,7 +363,7 @@ source_of_truth: false
 | `## 3. 覆盖缺口` | 143 | 0.3 |
 | `## 4. 维护规则` | 151 | 0.6 |
 
-### `docs/08-security-privacy.md` — 18 KB / 172 行
+### `docs/security-privacy.md` — 18 KB / 172 行
 
 | 章节 | 起始行 | 约 KB |
 | --- | --- | --- |
@@ -366,7 +378,7 @@ source_of_truth: false
 | `## 9. 复审触发条件` | 153 | 1.5 |
 | `## 10. 关联` | 165 | 0.4 |
 
-### `docs/09-operations.md` — 28 KB / 318 行
+### `docs/operations.md` — 28 KB / 318 行
 
 | 章节 | 起始行 | 约 KB |
 | --- | --- | --- |

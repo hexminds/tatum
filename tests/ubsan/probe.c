@@ -3,7 +3,7 @@
  * 故意制造一个有符号溢出。接线正确时 stderr 应打印本文件里 `x = x + 1`
  * 那一行的确切行号与检查类型；退出码不属于 {0,1,2}。
  *
- * 用法见 docs/09-operations.md 的「UBSan report 模式」一节。 */
+ * 用法见 docs/operations.md 的「UBSan report 模式」一节。 */
 #include <limits.h>
 #include <stdio.h>
 

@@ -18,7 +18,7 @@ related_inv: [INV-01]
 
 ## 背景
 
-`docs/09-operations.md` §2 一直把 `build/` 写成规范构建目录（首次配置
+`docs/operations.md` §2 一直把 `build/` 写成规范构建目录（首次配置
 `cmake -S . -B build`，手工命令 `cmake --build build --config Debug`），
 但 `tools/build.sh`（TC-052 引入）当时按本机两棵开发树固化成了
 `temp/build-v2`（Debug）/ `temp/build-rel`（Release）。结果是**文档与脚本
@@ -50,7 +50,7 @@ related_inv: [INV-01]
 - `tests/unit_tests.py`（`_candidate_paths` 的优先级与注释）
 - `tests/gen_test_report.py`（`--build-dir` 默认值与用法示例）
 - `tools/bench_assemble.py`（用法示例）
-- `docs/09-operations.md` §2/§3、`docs/testing.md` §4、
+- `docs/operations.md` §2/§3、`docs/testing.md` §4、
   `docs/development-status.md` 维护者命令区
 - 本卡
 

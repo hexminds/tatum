@@ -22,7 +22,7 @@ related_inv: [INV-01]
 
 ## 依据
 
-- 规范条款：`docs/development-status.md`「已完成」段、`docs/01-charter.md` INV-01
+- 规范条款：`docs/development-status.md`「已完成」段、`docs/charter.md` INV-01
 - 设计/决策：ADR-0112（执行引擎授权）、ADR-0113（条件断点与观察点）
 - 上游：TC-160/TC-161/TC-162（status: Completed）
 

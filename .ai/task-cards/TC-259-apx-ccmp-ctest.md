@@ -107,7 +107,7 @@ L2：新增助记符、表面语法（`{dfv=...}`）与编码族，改变语言�
 - 文档：ADR-0196、`docs/adr/README.md`、`docs/design-insn-tables.md`、
   `docs/design-disassembler.md`、`docs/syntax-v0.1.md`、
   `docs/comparison/intelxed-crosscheck-2026-12.md`、
-  `docs/07-traceability.md`、`docs/development-status.md`、
+  `docs/traceability.md`、`docs/development-status.md`、
   `docs/development-log.md`、`docs/diagnostics.md`（生成）、本卡、
   `.ai/sessions/`。
 
@@ -185,7 +185,7 @@ L2：新增助记符、表面语法（`{dfv=...}`）与编码族，改变语言�
 - `docs/adr/0196-apx-ccmp-ctest-map4-scc.md`、`docs/adr/README.md`
 - `docs/design-insn-tables.md`、`docs/design-disassembler.md`
 - `docs/syntax-v0.1.md`、`docs/comparison/intelxed-crosscheck-2026-12.md`
-- `docs/07-traceability.md`、`docs/development-status.md`、
+- `docs/traceability.md`、`docs/development-status.md`、
   `docs/development-log.md`、`docs/diagnostics.md`（生成）
 - `docs/keywords.md`（若助记符清单由该文档维护）
 - `.ai/task-cards/TC-259-*.md`、`.ai/sessions/`
@@ -226,7 +226,7 @@ L2：新增助记符、表面语法（`{dfv=...}`）与编码族，改变语言�
   传统映射并复用 `nasm_diff` 的 CASES；本机 iced-x86 不解码 APX SCC
   字节，无法作为判据。本批以 `nasm_syntax_matrix.py` 与 NASM 3.02
   逐字节对拍为主，解码往返由 `test_lang_disasm` 覆盖。
-- 偏离 3：`docs/07-traceability.md` 未改。`03-requirements.md` 没有
+- 偏离 3：`docs/traceability.md` 未改。`requirements.md` 没有
   APX 专项 FR，既有 APX 批次（TC-230…TC-258）也均未新增 FR；
   不新造需求 ID，避免追踪表与需求表脱节。
 - 测试结果：`test_lang_asm` 14060→**14202**；`test_lang_disasm`

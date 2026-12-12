@@ -79,7 +79,7 @@ related_inv: [INV-01, INV-03, INV-04]
      新 Golden；`tests/golden/CMakeLists.txt`、`tests/test-cases.cmake`
      登记。
    - 文档：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、
-     `03-requirements.md`（新增 FR-69）、`07-traceability.md`、
+     `requirements.md`（新增 FR-69）、`traceability.md`、
      `plan/roadmap.md` §8、`development-status.md`、`development-log.md`、
      `.ai/bug-log.md`（BUG-013）、`.ai/sessions/`。
 
@@ -191,7 +191,7 @@ related_inv: [INV-01, INV-03, INV-04]
 - `tests/golden/CMakeLists.txt`、`tests/test-cases.cmake`
 - `docs/test-cases.md`（生成）
 - `docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、
-  `docs/03-requirements.md`（新增 FR-69）、`docs/07-traceability.md`、
+  `docs/requirements.md`（新增 FR-69）、`docs/traceability.md`、
   `docs/plan/roadmap.md`
 - `docs/development-status.md`、`docs/development-log.md`
 - `.ai/bug-log.md`（BUG-013）、`.ai/sessions/`
@@ -245,8 +245,8 @@ related_inv: [INV-01, INV-03, INV-04]
       BUG-013 与「`bits 16` 不支持 32 位近间接」）
 - [x] `docs/design-insn-tables.md` §2（行数/形式数/助记符不变）与 §5
       批次记录（含行序理由）
-- [x] `docs/03-requirements.md`：新增 FR-69
-- [x] `docs/07-traceability.md`：FR-69 行
+- [x] `docs/requirements.md`：新增 FR-69
+- [x] `docs/traceability.md`：FR-69 行
 - [x] `docs/plan/roadmap.md` §8：G2 行去掉「近间接仍缺」
 - [x] `docs/development-status.md`（关键数字、缺口表、最近完成）、
       `docs/development-log.md`、`.ai/sessions/`
@@ -265,7 +265,7 @@ related_inv: [INV-01, INV-03, INV-04]
   - Golden `lang_indirect_near`（28 字节）+ CMake 与用例描述登记；
     `docs/test-cases.md` 重生成（226）。
   - 文档：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、
-    `03-requirements.md`（FR-69）、`07-traceability.md`（FR-69）、
+    `requirements.md`（FR-69）、`traceability.md`（FR-69）、
     `plan/roadmap.md` §8、`development-status.md`、`development-log.md`、
     `.ai/bug-log.md`（BUG-013）、`.ai/sessions/`。
 - **偏离项**

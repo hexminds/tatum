@@ -29,7 +29,7 @@ Confirmed（2026-12-01 用户确认「按方案开工」；ADR-0155 已置 Accep
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01～INV-04、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01～INV-04、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（编码种类、生成器规格语法、操作数角色）
 - ADR：ADR-0155（本批）、ADR-0153（kind=11 地基）、ADR-0154（XOP 向量族与 `xop` 键）、ADR-0074 D3（可省略操作数简写）、ADR-0065 D3（访存分类）
 - 上游计划项：`docs/plan/roadmap.md` §12 P20

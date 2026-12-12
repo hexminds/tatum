@@ -23,7 +23,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §1（`quote` 是引号字面量解码的
+- 规范：`docs/high-level-design.md` §1（`quote` 是引号字面量解码的
   唯一实现，ADR-0069）；`src/lineedit.h`（D3 UTF-8 与显示宽度）。
 - 不变量：INV-01、INV-05、INV-08。
 - 级别：L1（内部去重，不改外部行为）。
@@ -39,7 +39,7 @@ related_inv: [INV-01, INV-05, INV-08]
   `quote_utf8_encode`；`quote_decode` 内部调用点同步改名。
 - `src/lineedit.c`：删除本地 `utf8_encode`，改用
   `quote_utf8_encode(cp, (unsigned char *)out)`；补 `#include "quote.h"`。
-- `docs/05-high-level-design.md` §1、`docs/development-status.md`、
+- `docs/high-level-design.md` §1、`docs/development-status.md`、
   `docs/development-log.md`、`.ai/sessions/`。
 
 ### 2. 取向
@@ -79,7 +79,7 @@ related_inv: [INV-01, INV-05, INV-08]
 - `src/quote.h`
 - `src/quote.c`
 - `src/lineedit.c`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录

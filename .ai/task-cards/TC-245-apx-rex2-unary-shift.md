@@ -35,7 +35,7 @@ Accepted，可以写实现代码）。
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01–INV-04）
+- 规范条款：`docs/charter.md` §5（INV-01–INV-04）
 - 设计章节：`docs/design-insn-tables.md`（`R2OK`、行序、生成物）、
   `docs/syntax-v0.1.md` §9.7
 - ADR：ADR-0183（本批，Accepted）、ADR-0182 D6（留白）、

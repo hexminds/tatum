@@ -26,7 +26,7 @@ PadLock、AMD LWP 做**范围决策**：哪些补编码，哪些登记为非目�
 - 现状：`serialize`/`encls`/`vmrun`/`xtest` 等被当标签静默吞掉；
   `bndcl` 等报 `AS121`。
 - 政策依据：Intel SDM（非弃用系统指令）、AMD APM、项目非目标
-  （[`docs/01-charter.md`](../../docs/01-charter.md) §3）。
+  （[`docs/charter.md`](../../docs/charter.md) §3）。
 
 ## 设计方案
 
@@ -62,7 +62,7 @@ PadLock、AMD LWP 做**范围决策**：哪些补编码，哪些登记为非目�
 - `tools/cpus.dat`：新增 9 个键 `invpcid`、`serialize`、`wbnoinvd`、
   `svm`、`sgx`、`sev`（父 `svm`）、`clzero`、`monitorx`、`rdpru`，
   106→115；只追加在 `[isa]` 末尾，不挂现有型号。
-- `docs/01-charter.md` §3：把上述非目标族写进「不做什么」。
+- `docs/charter.md` §3：把上述非目标族写进「不做什么」。
 - `docs/syntax-v0.1.md` §9：补 9 个能力键。
 - `docs/comparison/insn-coverage-census-2026-12.md` §11：登记承接结论。
 - `tests/unit_tests.py`、`tests/compare_nasm/nasm_syntax_matrix.py`。
@@ -115,7 +115,7 @@ PadLock、AMD LWP 做**范围决策**：哪些补编码，哪些登记为非目�
 - `tools/insns.dat`、`tools/cpus.dat`、`tools/xref_access.dat`
 - `tests/unit_tests.py`、`tests/compare_nasm/nasm_syntax_matrix.py`
 - `docs/adr/0202-*.md`、`docs/adr/README.md`
-- `docs/01-charter.md` §3、`docs/syntax-v0.1.md` §9
+- `docs/charter.md` §3、`docs/syntax-v0.1.md` §9
 - `docs/comparison/insn-coverage-census-2026-12.md` §11
 - `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
 - 生成物：`src/lang_insn_tables.h`、`src/lang_cpu_tables.h`、
@@ -145,7 +145,7 @@ PadLock、AMD LWP 做**范围决策**：哪些补编码，哪些登记为非目�
 | `tools/xref_access.dat` | `invpcid - r` |
 | `tests/unit_tests.py` | `test_system_virtualization`、`test_system_vendor_non_goals` |
 | `tests/compare_nasm/nasm_syntax_matrix.py` | 31 条 `tc277-*` |
-| `docs/01-charter.md` §3 | 非目标族清单（0.8） |
+| `docs/charter.md` §3 | 非目标族清单（0.8） |
 | `docs/syntax-v0.1.md` §9 | 9 个能力键（1.86） |
 | `docs/design-insn-tables.md` | 实现记录（0.125） |
 | `docs/adr/0202-*.md`、`docs/adr/README.md` | 新 ADR / 索引 1.132 |

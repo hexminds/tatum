@@ -1,10 +1,11 @@
 ---
 title: 宏系统设计规范
 doc_id: MACRO
-version: 0.21
+version: 0.22
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-12
+category: design
 source_of_truth: true
 ---
 
@@ -12,7 +13,7 @@ source_of_truth: true
 
 ## 1. 范围
 
-本文档描述宏系统的数据结构与展开语义，作为实现与测试的依据。用户可见的语法、示例与限制见 [`docs/keywords.md`](keywords.md)；模块分层与整体数据流见 [`docs/05-high-level-design.md`](05-high-level-design.md)。
+本文档描述宏系统的数据结构与展开语义，作为实现与测试的依据。用户可见的语法、示例与限制见 [`docs/keywords.md`](keywords.md)；模块分层与整体数据流见 [`docs/high-level-design.md`](high-level-design.md)。
 
 本文档描述的行为与 `src/macro.c`、`src/preproc.c` 的实现一致。
 

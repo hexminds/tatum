@@ -152,7 +152,7 @@ related_inv: [INV-01, INV-06]
 - `src/lang_asm.c`（`asm_labels` + 谓词）
 - `tests/unit/test_lang_asm.c`
 - `docs/syntax-v0.1.md` §9.1、`docs/keywords.md`
-- `docs/03-requirements.md`、`docs/07-traceability.md`、
+- `docs/requirements.md`、`docs/traceability.md`、
   `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
 - `.ai/bug-log.md`（BUG-018 状态）
 
@@ -198,7 +198,7 @@ related_inv: [INV-01, INV-06]
   不分大小写，符号本身区分大小写）
 - `docs/keywords.md`（注明「操作数位置被优先吃掉的名字不得用作标签名」，
   不要把整张保留字清单都标成不可用）
-- `docs/03-requirements.md` / `07-traceability.md`（若需要新增 FR）
+- `docs/requirements.md` / `traceability.md`（若需要新增 FR）
 - `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
 - `.ai/bug-log.md`（BUG-018 状态）
 
@@ -229,7 +229,7 @@ related_inv: [INV-01, INV-06]
   2. **正例 13 条而不是 11 条**：多出 `_cs:` 与 `st0:` 两条，用来锁住
      「保留词按整名匹配、不做前缀判定」——它们是这次判据的设计边界的
      直接证据，顺手补上。ADR-0015 §5 的计数已同步。
-  3. **没有新增 FR**：本条是缺陷修复（BUG-018a），`docs/03-requirements.md`
+  3. **没有新增 FR**：本条是缺陷修复（BUG-018a），`docs/requirements.md`
      里没有对应条目，也未把「标签名校验」提升为需求；追踪矩阵不动。
 - **口径修正记录（同日两轮，均写入 ADR-0015 与卡内状态说明）**
   1. 用户质疑「cs/ax 做标签为什么不允许，现在不冲突啊」→ 实测 30 余个

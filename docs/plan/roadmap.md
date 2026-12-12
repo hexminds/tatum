@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.164
+version: 0.165
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-12
 source_of_truth: true
 ---
 
@@ -288,7 +288,7 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/ `vscatterpf*`�
 1. **数据批次流程**：改 `insns.dat` → 重新生成 → 检查 diff 只含预期变化 → `check_insn_tables.py` → 先写失败用例 → 实现 → 全套测试。
 2. **交叉核对**：NASM 与 iced-x86 双核对；EVEX 行覆盖三种宽度与 disp8 边界。8086/16 位相关的改动跑入库对拍矩阵 `tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`），缺口修掉后同步改脚本里的期望标签。
 3. **测试覆盖**：正例、负例、交互（装饰符×宽度×前缀）、回归。
-4. **文档同步**：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` 实施记录、`05-high-level-design.md`（模块能力变化时）。
+4. **文档同步**：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` 实施记录、`high-level-design.md`（模块能力变化时）。
 5. **提交**：每批次一个独立提交，格式见 `AGENTS.md` §9。
 6. **报告**：按 `../process/definition-of-done.md` §7 输出。
 

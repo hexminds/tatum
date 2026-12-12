@@ -19,7 +19,7 @@ related_inv: [INV-01]
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5、`AGENTS.md` §2.2 验证矩阵
+- 规范条款：`docs/charter.md` §5、`AGENTS.md` §2.2 验证矩阵
 - 设计章节：`docs/design-disassembler.md` §7、§8.1
 - ADR：无（只读探针，L0）
 - 上游计划项：P8 / P12 既有判据
@@ -32,7 +32,7 @@ L0（补测试/文档措辞、只读探针）：不改产品代码、不改 CLI 
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**：新建 `docs/comparison/instruction-coverage-probe-2026-11.md`
-   记录实测；`docs/comparison/README.md` 与 `docs/00-index.md` 各加一行登记；
+   记录实测；`docs/comparison/README.md` 与 `docs/index.md` 各加一行登记；
    STATUS 同步文档数字。
 2. **取向**：只读运行既有判据脚本，不写新探针、不扩充用例表；报告只记原始
    输出与判读，数字以 `development-status.md` 为准。
@@ -46,7 +46,7 @@ L0（补测试/文档措辞、只读探针）：不改产品代码、不改 CLI 
 
 - `docs/comparison/instruction-coverage-probe-2026-11.md`（新建）
 - `docs/comparison/README.md`
-- `docs/00-index.md`
+- `docs/index.md`
 - `docs/development-status.md`（仅文档数字）
 
 ## 明确禁止

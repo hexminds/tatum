@@ -65,8 +65,8 @@ related_inv: [INV-01]
 6. **`src/lexer.c`**（preproc 词法器）：已符合新语义（只有反引号跳转义），
    不动；确认 `''` 仍产出空串记号。
 7. **文档**：`docs/syntax-v0.1.md` §2.4 重写「字符串字面量」段；
-   `docs/macro-system.md` §3.1 同步；`docs/03-requirements.md` 新增 FR-98；
-   `docs/07-traceability.md` 加行；`docs/adr/README.md` 加 0069 行；
+   `docs/macro-system.md` §3.1 同步；`docs/requirements.md` 新增 FR-98；
+   `docs/traceability.md` 加行；`docs/adr/README.md` 加 0069 行；
    ADR-0068 D9 段加「已被 ADR-0069 取代」注。
 
 ## 测试计划

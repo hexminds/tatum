@@ -22,7 +22,7 @@ related_inv: [INV-01, INV-03, INV-04, INV-08]
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §1（模块职责）、§8（公共 API）。
+- 规范：`docs/high-level-design.md` §1（模块职责）、§8（公共 API）。
 - 不变量：INV-01（描述一致）、INV-03（数据表驱动）、INV-04（行序即语义）、
   INV-08（跨平台同字节）。
 - 级别依据：`docs/process/change-control.md` §1——不改变契约的内部重构（L1）。
@@ -60,7 +60,7 @@ L1：只调整源文件组织与内部链接边界，不改 `lang_asm.h`、不�
 - `src/lang_asm_output.c`（新增）：清单渲染、`LangObj` 收尾、ROM 构建、
   `asm_dispose` 与资源释放。
 - `src/CMakeLists.txt`：把新增 `.c` 加入 `tatum_core`。
-- `docs/05-high-level-design.md` §1：更新 `lang_asm` 的模块说明与依赖方向。
+- `docs/high-level-design.md` §1：更新 `lang_asm` 的模块说明与依赖方向。
 - `docs/development-status.md`、`docs/development-log.md`、
   `.ai/sessions/`：记录本轮结构与验证数字。
 
@@ -117,7 +117,7 @@ L1：只调整源文件组织与内部链接边界，不改 `lang_asm.h`、不�
 - `src/lang_asm_directive.c`
 - `src/lang_asm_output.c`
 - `src/CMakeLists.txt`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录
@@ -149,7 +149,7 @@ L1：只调整源文件组织与内部链接边界，不改 `lang_asm.h`、不�
 
 ## 需要同步的文档
 
-- [x] `docs/05-high-level-design.md` §1
+- [x] `docs/high-level-design.md` §1
 - [x] `docs/development-status.md`
 - [x] `docs/development-log.md`
 - [x] `.ai/sessions/` 交接记录

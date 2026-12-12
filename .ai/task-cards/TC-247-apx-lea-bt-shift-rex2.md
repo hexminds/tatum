@@ -26,7 +26,7 @@ EGPR（r16–r31）作寄存器、内存基址/变址。不新增形式、不新
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01–INV-04）
+- 规范条款：`docs/charter.md` §5（INV-01–INV-04）
 - 设计章节：`docs/design-insn-tables.md`（`R2OK`、行序、生成物）、
   `docs/syntax-v0.1.md` §9.7
 - ADR：ADR-0185（本批，Accepted）、ADR-0184 D6、ADR-0182 D2/D3、

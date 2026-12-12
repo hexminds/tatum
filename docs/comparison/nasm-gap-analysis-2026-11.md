@@ -1,10 +1,10 @@
 ---
 title: Tatum vs NASM 差距分析与改进落地报告（2026-11）
 doc_id: COMPARE-NASM-GAPS
-version: 1.8
+version: 1.9
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: false
 
 > **本文件是对比分析报告，不是行为事实的权威来源。** 与 [`../syntax-v0.1.md`](../syntax-v0.1.md)、[`../design-insn-tables.md`](../design-insn-tables.md)、[`../development-status.md`](../development-status.md) 冲突时以那几份为准。文中的运行数字（形式数、用例数、门禁计数）一律以 [`../development-status.md`](../development-status.md) 为唯一出处，本文只记**对比实测**的中转数据，不另立数字。
 >
-> NASM 在本项目中的地位是「逐条字节对拍的基线」，不是设计标准（见 [`../reference/sources.md`](../reference/sources.md) §1、S-02 与 [`../01-charter.md`](../01-charter.md) §3.1 的 Non-goal）。凡与 NASM 不一致之处，判据都是「与 SDM 一致 + 解码能还原源码写法」，不是「NASM 怎么写」。
+> NASM 在本项目中的地位是「逐条字节对拍的基线」，不是设计标准（见 [`../reference/sources.md`](../reference/sources.md) §1、S-02 与 [`../01-charter.md`](../charter.md) §3.1 的 Non-goal）。凡与 NASM 不一致之处，判据都是「与 SDM 一致 + 解码能还原源码写法」，不是「NASM 怎么写」。
 
 ## 0. 怎么读这份报告
 

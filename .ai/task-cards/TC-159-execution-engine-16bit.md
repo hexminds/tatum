@@ -20,7 +20,7 @@ related_inv: [INV-01, INV-05, INV-06, INV-07, INV-08]
 
 ## 依据
 
-- 规范：`docs/01-charter.md` §3（Non-goal 第 4 条已由 ADR-0112 改写）
+- 规范：`docs/charter.md` §3（Non-goal 第 4 条已由 ADR-0112 改写）
 - ADR：ADR-0112（**Accepted，2026-11-29T19:26:47+08:00**）§2 前置 3–4；
   ADR-0052 D4 执行部分已标注被取代；ADR-0058 诊断码规则
 - 设计：`docs/design-execution-engine.md`（本批唯一事实源）
@@ -85,8 +85,8 @@ DB012 属用户可见诊断接口，按 `process/change-control.md` 同步文档
 - `tests/unit/test_exec.c`, `tests/unit/CMakeLists.txt`
 - `tests/unit_tests_dbg.py`, `tests/test-cases.cmake`, `docs/test-cases.md`
 - `docs/design-execution-engine.md`, `docs/development-status.md`,
-  `docs/development-log.md`, `docs/reference/tatum-dbg.md`, `docs/00-index.md`,
-  `docs/09-operations.md`（如涉及命令表）
+  `docs/development-log.md`, `docs/reference/tatum-dbg.md`, `docs/index.md`,
+  `docs/operations.md`（如涉及命令表）
 - `.ai/bug-log.md`, `.ai/sessions/`
 
 ## 明确禁止

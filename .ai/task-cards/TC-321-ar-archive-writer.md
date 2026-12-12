@@ -57,7 +57,7 @@ L2：新增可执行目标与公开 CLI 契约，新增归档生成物契约与�
 - `docs/test-cases.md`（生成）。
 - 文档：`docs/adr/0226-ar-archive-writer.md`（新增）、
   `docs/adr/README.md`、`docs/design-linker.md`（静态库产出一节）、
-  `docs/05-high-level-design.md`、`docs/09-operations.md`、`README.md`、
+  `docs/high-level-design.md`、`docs/operations.md`、`README.md`、
   `docs/development-status.md`、`docs/development-log.md`。
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡。
 
@@ -127,9 +127,9 @@ L2：新增可执行目标与公开 CLI 契约，新增归档生成物契约与�
 - `tests/link/ar_e2e.py`（新增）、`tests/CMakeLists.txt`、
   `tests/test-cases.cmake`
 - `docs/adr/0226-ar-archive-writer.md`（新增）、`docs/adr/README.md`
-- `docs/03-requirements.md`（FR-105）、`docs/07-traceability.md`
-- `docs/design-linker.md`、`docs/05-high-level-design.md`、
-  `docs/09-operations.md`、`README.md`
+- `docs/requirements.md`（FR-105）、`docs/traceability.md`
+- `docs/design-linker.md`、`docs/high-level-design.md`、
+  `docs/operations.md`、`README.md`
 - `docs/diagnostics.md`、`docs/test-cases.md`（生成）
 - `docs/development-status.md`、`docs/development-log.md`
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡
@@ -161,7 +161,7 @@ L2：新增可执行目标与公开 CLI 契约，新增归档生成物契约与�
 
 - 实现与方案一致：新增 `src/ar/*` 四个文件、`tatum-ar` 目标、
   `AR001`–`AR008`、`test_ar_lib`（85 检查）与 `ar_e2e`。
-- 偏离 1：白名单补 `docs/03-requirements.md` 与 `docs/07-traceability.md`
+- 偏离 1：白名单补 `docs/requirements.md` 与 `docs/traceability.md`
   ——新增工具属新需求，按“先立 FR”补 `FR-105` 与追踪行。
 - 偏离 2：首轮单测与 e2e 在 `str_dup` 处崩溃，根因是 `ar_main.c` 与
   单测未包含 `strutil.h`（隐式声明返回 `int` 截断指针）；改为显式

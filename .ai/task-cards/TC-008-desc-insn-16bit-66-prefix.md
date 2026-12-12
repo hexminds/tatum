@@ -89,8 +89,8 @@ related_inv: [INV-01, INV-06]
    - `tests/golden/CMakeLists.txt`、`tests/test-cases.cmake` 登记；
      `docs/test-cases.md` 重新生成。
    - 文档：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §5
-     （BUG-012 段改为「已修」）、`03-requirements.md`（新增 FR-71）、
-     `07-traceability.md`、`development-status.md`、`development-log.md`、
+     （BUG-012 段改为「已修」）、`requirements.md`（新增 FR-71）、
+     `traceability.md`、`development-status.md`、`development-log.md`、
      `.ai/bug-log.md`（BUG-012 → Fixed）、`adr/README.md`（索引行）、
      `.ai/sessions/`。
 
@@ -201,7 +201,7 @@ related_inv: [INV-01, INV-06]
 - `tests/golden/CMakeLists.txt`、`tests/test-cases.cmake`
 - `docs/test-cases.md`（生成）
 - `docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、
-  `docs/03-requirements.md`（FR-71）、`docs/07-traceability.md`
+  `docs/requirements.md`（FR-71）、`docs/traceability.md`
 - `docs/adr/0011-desc-insn-operand-size-prefix.md`、`docs/adr/README.md`
 - `docs/development-status.md`、`docs/development-log.md`
 - `.ai/bug-log.md`（BUG-012 → Fixed）、`.ai/sessions/`
@@ -247,8 +247,8 @@ related_inv: [INV-01, INV-06]
       §9.7（新增「`smsw ax` 发 `66`，与 NASM 不同」这条偏离）
 - [ ] `docs/design-insn-tables.md` §5（BUG-012 段改为已修，记录
       「寄存器发、内存不发」的理由）
-- [ ] `docs/03-requirements.md`：新增 FR-71
-- [ ] `docs/07-traceability.md`：FR-71 行
+- [ ] `docs/requirements.md`：新增 FR-71
+- [ ] `docs/traceability.md`：FR-71 行
 - [ ] `docs/development-status.md`（关键数字、缺口表、最近完成）、
       `docs/development-log.md`、`.ai/sessions/`
 

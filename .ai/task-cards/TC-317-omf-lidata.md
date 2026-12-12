@@ -106,7 +106,7 @@ L2：改变 `-f omf` 的记录序列（语言可见输出字节）并新增链�
 - `docs/diagnostics.md`（生成）
 - `docs/adr/0223-omf-dos-linking.md`、`docs/adr/README.md`
 - `docs/design-object-files.md`、`docs/design-linker.md`
-- `docs/05-high-level-design.md`、`docs/testing.md`
+- `docs/high-level-design.md`、`docs/testing.md`
 - `docs/development-status.md`、`docs/development-log.md`
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡
 

@@ -22,7 +22,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §1（`config`、`theme` 职责）。
+- 规范：`docs/high-level-design.md` §1（`config`、`theme` 职责）。
 - 不变量：INV-01、INV-05、INV-08。
 - 级别：L1（内部去重，不改配置/主题的公开接口与诊断契约）。
 
@@ -38,7 +38,7 @@ related_inv: [INV-01, INV-05, INV-08]
 - `src/config.c`：`Cursor` 改为持有 `JsoncCursor`；`skip_ws`/`parse_string`/
   `match_word` 等改为薄封装，保留原有错误消息、行号与返回值。
 - `src/theme.c`：`TCursor` 同上替换；删除重复的 `tskip/tstring` 实现。
-- `src/CMakeLists.txt`、`docs/05-high-level-design.md` §1、
+- `src/CMakeLists.txt`、`docs/high-level-design.md` §1、
   `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`。
 
 ### 2. 取向
@@ -75,7 +75,7 @@ related_inv: [INV-01, INV-05, INV-08]
 - `src/config.c`
 - `src/theme.c`
 - `src/CMakeLists.txt`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录

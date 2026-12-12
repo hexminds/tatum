@@ -93,8 +93,8 @@ related_inv: [INV-01]
   `golden_number_overflow_warn` / `golden_number_overflow_error` /
   `golden_cli_number_overflow_invalid`、两个 `show_config` 期望文件加一行
 - 文档：`syntax-v0.1.md` §2.4 / §9.7、`keywords.md`（选项 + 键）、
-  `macro-system.md` §3.1、`03-requirements.md`（FR-96/97）、
-  `07-traceability.md`、`plan/roadmap.md`、`development-status.md`、
+  `macro-system.md` §3.1、`requirements.md`（FR-96/97）、
+  `traceability.md`、`plan/roadmap.md`、`development-status.md`、
   `development-log.md`、`test-cases.md`（重生成 267）
 
 ### 偏离项

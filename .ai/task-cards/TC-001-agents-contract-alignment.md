@@ -48,17 +48,17 @@ ADR-0008 已记，用户本次指令即批准。
      文档升版栏。
    - `docs/testing.md`：新增 §1.1 验证矩阵（原 §6.1 整体迁入）。
    - `docs/process/definition-of-done.md`：新增 §7 报告格式（原 §6.6）。
-   - `docs/09-operations.md` §2：补构建规则 5 条（原 §7）。
-   - `docs/05-high-level-design.md` §7：补跨平台注意点 6 条（原 §8）。
+   - `docs/operations.md` §2：补构建规则 5 条（原 §7）。
+   - `docs/high-level-design.md` §7：补跨平台注意点 6 条（原 §8）。
    - `docs/adr/0008`（新增）、`docs/adr/0007`（标 Superseded）、
      `docs/adr/README.md`（索引）。
    - 约 20 份活文档的 `AGENTS.md §x` 引用同步。
 2. **取向**
    - `AGENTS.md` 只留「必须遵守什么」的速查与指针，一张表管一类事实；
      细则按单一事实源落到 `testing.md` / `definition-of-done.md` /
-     `09-operations.md` / `00-index.md`，不新建并行文档。
+     `operations.md` / `index.md`，不新建并行文档。
    - 验证矩阵迁入 `testing.md`：它本来就是「测试策略、验证矩阵」的
-     单一事实源（`00-index.md` §1.2 已如此登记），迁入是消除重复而非搬家。
+     单一事实源（`index.md` §1.2 已如此登记），迁入是消除重复而非搬家。
    - 任务卡机制用「文件名 `TC-xxx` + frontmatter `status` + 交接记录写
      卡号」三处约束，**不引入门禁脚本**（脚本绑定卡状态易误伤纯文档提交，
      见 ADR-0008 §3 方案 D）。
@@ -90,9 +90,9 @@ ADR-0008 已记，用户本次指令即批准。
 - `docs/adr/0007-agents-slimming.md`、`docs/adr/0008-*.md`、`docs/adr/README.md`
 - `docs/adr/0001`、`0002`、`0003`、`0005`（仅引用行）
 - `docs/process/*.md`
-- `docs/testing.md`、`docs/09-operations.md`、`docs/05-high-level-design.md`
-- `docs/00-index.md`、`docs/01-charter.md`、`docs/02-glossary.md`、
-  `docs/04-tech-selection.md`、`docs/07-traceability.md`、
+- `docs/testing.md`、`docs/operations.md`、`docs/high-level-design.md`
+- `docs/index.md`、`docs/charter.md`、`docs/glossary.md`、
+  `docs/technology-selection.md`、`docs/traceability.md`、
   `docs/guide-add-instruction.md`、`docs/plan/roadmap.md`、
   `docs/reference/sources.md`
 - `docs/development-log.md`、`docs/development-status.md`
@@ -131,7 +131,7 @@ ADR-0008 已记，用户本次指令即批准。
 
 ## 需要同步的文档
 
-- [x] `docs/00-index.md` §1.1：`AGENTS.md` 行描述改为「优先级、任务前
+- [x] `docs/index.md` §1.1：`AGENTS.md` 行描述改为「优先级、任务前
       必做、红线、权限与分级速查」，单一事实源列改为「否（摘要）」
 - [x] `docs/adr/README.md` §3：新增 ADR-0008，ADR-0007 标 Superseded
 - [x] `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`

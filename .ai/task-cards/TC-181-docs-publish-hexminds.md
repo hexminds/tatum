@@ -26,7 +26,7 @@ related_inv: [INV-07]
   Billing/限额在数秒内失败；站点实际已通过 SSH 发布到
   `hexminds.com:/var/www/tatum/`，由 nginx 以
   `https://tatum.hexminds.com` 提供。
-- 权威出处：`docs/09-operations.md` §5、`README.md` 文档中心段、
+- 权威出处：`docs/operations.md` §5、`README.md` 文档中心段、
   `.github/workflows/docs-deploy.yml`。
 
 ## 变更级别与理由
@@ -37,7 +37,7 @@ L1。改运维说明与 CI 触发方式，不改产品代码、语言行为、�
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**：
-   - `docs/09-operations.md`：新增 §5.1「文档中心发布（hexminds.com）」，
+   - `docs/operations.md`：新增 §5.1「文档中心发布（hexminds.com）」，
      写构建、校验、备份、上传、属主、验证与回滚；声明 Actions 不是
      发布依赖；
    - `.github/workflows/docs-deploy.yml`：改为仅 `workflow_dispatch`，
@@ -57,7 +57,7 @@ L1。改运维说明与 CI 触发方式，不改产品代码、语言行为、�
 
 ## 允许改动的文件（白名单）
 
-- `docs/09-operations.md`
+- `docs/operations.md`
 - `README.md`
 - `.github/workflows/docs-deploy.yml`
 - `.github/workflows/docs-ci.yml`
@@ -82,7 +82,7 @@ L1。改运维说明与 CI 触发方式，不改产品代码、语言行为、�
 
 ## 验收
 
-- [x] `09-operations.md` 有可执行的 hexminds.com 发布/回滚手册
+- [x] `operations.md` 有可执行的 hexminds.com 发布/回滚手册
 - [x] `docs-deploy` 只保留手动触发
 - [x] README 与工作流注释不再把 Actions 当发布依赖
 - [x] 文档门禁全绿
@@ -90,7 +90,7 @@ L1。改运维说明与 CI 触发方式，不改产品代码、语言行为、�
 
 ## 需要同步的文档
 
-- [x] `docs/09-operations.md`
+- [x] `docs/operations.md`
 - [x] `README.md`
 - [x] `.github/workflows/*`
 - [x] `development-status.md`、`development-log.md`
@@ -98,7 +98,7 @@ L1。改运维说明与 CI 触发方式，不改产品代码、语言行为、�
 
 ## 实际改动 / 偏离项（完成后填写）
 
-已新增 `09-operations.md` §5.1，`docs-deploy` 改为仅 `workflow_dispatch`，
+已新增 `operations.md` §5.1，`docs-deploy` 改为仅 `workflow_dispatch`，
 README 与三份 workflow 注释同步；status #151 与 log 条目已记录。YAML 解析
 通过，文档门禁全绿。未提交、未推送。细节见
 `.ai/sessions/SESSION-20261130-21.md`。

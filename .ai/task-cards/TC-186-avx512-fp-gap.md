@@ -35,7 +35,7 @@ Confirmed（2026-11-30，用户在方案确认卡片上选定「确认并开始�
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-02 生成物、INV-03 数据驱动、
+- 规范条款：`docs/charter.md` §5（INV-02 生成物、INV-03 数据驱动、
   INV-04 行序、INV-06 诊断带位置）
 - 设计章节：`docs/design-insn-tables.md`（EVEX 规格、元组、`/s`、
   `L1/L2`、广播）、`docs/syntax-v0.1.md` §9（无需新增语法）

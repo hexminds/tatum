@@ -1,10 +1,10 @@
 ---
 title: 协作流程与外部贡献
 doc_id: ONBOARDING-WORKFLOW
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
@@ -46,7 +46,7 @@ source_of_truth: false
 
 | 级别 | 典型改动 | 例子 | 需要什么 |
 | --- | --- | --- | --- |
-| L0 | 文档措辞、注释、格式、补测试 | 修正 `02-glossary.md` 的错别字；补一条不改变行为的断言 | 任务卡可省略；升版 + 文档门禁 |
+| L0 | 文档措辞、注释、格式、补测试 | 修正 `glossary.md` 的错别字；补一条不改变行为的断言 | 任务卡可省略；升版 + 文档门禁 |
 | L1 | 内部实现细节、纯数据行、局部重构不改契约 | 在 `tools/insns.dat` 补一条已核对的数据行；把工具脚本移入子目录 | 任务卡；不需要 ADR |
 | L2 | 语言可见行为、公共 API/CLI、诊断文案、生成物契约、验证矩阵 | 改 `tatum --help` 的选项名；改一条诊断文案；改生成物格式 | **Accepted ADR + Confirmed 卡** |
 | L3 | `AGENTS.md` 红线、架构不变量、项目定位/Non-goals、文档框架本身 | 改「不生成可执行文件」的 Non-goal；改 00–09 编号规则 | **ADR + OWNER 明确批准** |
@@ -57,13 +57,13 @@ source_of_truth: false
 
 ```sh
 # 1. 定位
-rg -n "指令形式|变体" docs/02-glossary.md
+rg -n "指令形式|变体" docs/glossary.md
 
 # 2. 只改一处，不顺手重构
-#    编辑 docs/02-glossary.md
+#    编辑 docs/glossary.md
 
 # 3. 正文有改动必须升版
-python tests/doc_version.py --bump docs/02-glossary.md
+python tests/doc_version.py --bump docs/glossary.md
 
 # 4. 跑门禁
 python tests/check_docs.py
@@ -71,7 +71,7 @@ python tests/gen_test_docs.py --check
 python tests/doc_version.py --check
 
 # 5. 自查 diff；不要自行提交，除非已获提交授权
-git diff -- docs/02-glossary.md
+git diff -- docs/glossary.md
 ```
 
 预期：三条门禁都 OK；diff 只有目标段落和 `version` 一行。
@@ -107,7 +107,7 @@ python tests/gen_test_docs.py --check
 2. 开任务卡，白名单只列要改的文件。
 3. 先写失败测试（Golden 或断言），确认失败原因是「旧文案」而不是环境。
 4. 改实现与文档，重生成 Golden/诊断表，跑完整 Debug/Release CTest。
-5. 同步 `docs/diagnostics.md`、`guide-*`、`09-operations.md` 等受影响文档。
+5. 同步 `docs/diagnostics.md`、`guide-*`、`operations.md` 等受影响文档。
 
 没有 ADR 就改诊断文案，属于越级。
 
@@ -131,7 +131,7 @@ related_inv: [INV-01]
 # TC-181 修正 glossary 的术语错别字
 
 ## 目标
-把 `02-glossary.md` §2 的「变体」改为「指令形式」，不改语义。
+把 `glossary.md` §2 的「变体」改为「指令形式」，不改语义。
 
 ## 依据
 - 用户指令（日期）
@@ -141,14 +141,14 @@ related_inv: [INV-01]
 L0：只改措辞，不改行为、契约或生成物。
 
 ## 设计方案
-1. 改动点与文件：`docs/02-glossary.md` 一处措辞。
+1. 改动点与文件：`docs/glossary.md` 一处措辞。
 2. 取向：采用术语表既有名称，不新增术语。
 3. 兼容性：无 API/CLI/生成物影响。
 4. 被否决方案：新增同义词条目（会造成第二套叫法）。
 5. 验证：`check_docs.py`、`doc_version.py --check`。
 
 ## 允许改动的文件（白名单）
-- `docs/02-glossary.md`
+- `docs/glossary.md`
 
 ## 测试计划
 纯文档；用三条文档门禁回归。

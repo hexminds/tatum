@@ -1,16 +1,16 @@
 ---
 title: 16/32/64 位指令覆盖与 tatum-dbg 执行能力探针报告（2026-11-29）
 doc_id: COMPARE-COVERAGE-PROBE
-version: 0.5
+version: 0.6
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
 # 16/32/64 位指令覆盖与 `tatum-dbg` 执行能力探针报告
 
-> **本文件是只读探针快照，不是行为事实的权威来源。** 与 [`../01-charter.md`](../01-charter.md)、[`../development-status.md`](../development-status.md)、[`../design-disassembler.md`](../design-disassembler.md) 冲突时以那几份为准；回归数字以 `development-status.md` 为唯一出处，本文只记本次实测结果。
+> **本文件是只读探针快照，不是行为事实的权威来源。** 与 [`../01-charter.md`](../charter.md)、[`../development-status.md`](../development-status.md)、[`../design-disassembler.md`](../design-disassembler.md) 冲突时以那几份为准；回归数字以 `development-status.md` 为唯一出处，本文只记本次实测结果。
 >
 > 取证时点：**2026-11-29T14:54:23+08:00**。被测：`build/bin/Debug/tatum.exe` 与 `build/tests/unit/Debug/test_lang_disasm.exe`。**未修改任何产品代码**，探针临时文件仅落系统临时目录与 `temp/`。
 

@@ -46,7 +46,7 @@ L2：新增 NASM 方言可见语法与一个用户可见产物（映射文件）
    - `tests/compare_nasm/nasm_syntax_matrix.py`：`[map]`/`[map all]`
      接受且字节相同；删除 `bracket-gap-map`。
    - `tests/test-cases.cmake`、`docs/test-cases.md`（生成物）。
-   - `docs/08-security-privacy.md`：源码写映射文件的边界说明。
+   - `docs/security-privacy.md`：源码写映射文件的边界说明。
    - `docs/adr/0212-bracket-map.md`、ADR-0074 §4.2、ADR README。
    - status/log/handoff/session/本卡。
 
@@ -78,7 +78,7 @@ L2：新增 NASM 方言可见语法与一个用户可见产物（映射文件）
 - `tests/unit/test_lang_asm.c`
 - `tests/compare_nasm/nasm_syntax_matrix.py`
 - `tests/test-cases.cmake`、`docs/test-cases.md`（仅重新生成）
-- `docs/08-security-privacy.md`（边界说明）
+- `docs/security-privacy.md`（边界说明）
 - `docs/adr/0212-bracket-map.md`（新增）
 - `docs/adr/0074-nasm-syntax-mode.md`、`docs/adr/README.md`
 - `docs/development-status.md`、`docs/development-log.md`
@@ -112,7 +112,7 @@ L2：新增 NASM 方言可见语法与一个用户可见产物（映射文件）
 
 - [x] `docs/development-status.md`
 - [x] `docs/development-log.md`
-- [x] `docs/08-security-privacy.md`
+- [x] `docs/security-privacy.md`
 - [x] `docs/adr/0074-nasm-syntax-mode.md` §4.2、`docs/adr/README.md`
 - [x] `.ai/handoff-practices.md`、交接记录
 

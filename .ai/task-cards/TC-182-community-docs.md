@@ -28,7 +28,7 @@ related_inv: [INV-01]
   授权后可提交」；仓库没有 `COMMUNITY.md`、`CODE_OF_CONDUCT.md`、
   `SUPPORT.md`、`SECURITY.md`。
 - 权威出处：`LICENSE`、`CONTRIBUTING.md`、`docs/roles.md`、
-  `docs/09-operations.md`。
+  `docs/operations.md`。
 
 ## 变更级别与理由
 
@@ -47,7 +47,7 @@ L1。新增社区说明与治理文件，不改产品代码、语言行为、公
    - `SUPPORT.md`：Q&A、Bug、文档、安全各自去哪，best-effort 无 SLA；
    - `CONTRIBUTING.md`：外部部分改为「欢迎反馈、暂不接收代码 PR」；
    - `README.md`：增加社区入口；
-   - `docs/00-index.md`：登记 `community.md`；
+   - `docs/index.md`：登记 `community.md`；
    - `website/.vitepress/config.mts`：导航与侧栏加入社区页。
 2. **取向**：`docs/community.md` 是规则正文；根目录四份文件只做各自
    职责，不复制平台表。所有文案避免「开源」表述，统一为「专有许可、
@@ -73,7 +73,7 @@ L1。新增社区说明与治理文件，不改产品代码、语言行为、公
 - `SUPPORT.md`
 - `CONTRIBUTING.md`
 - `README.md`
-- `docs/00-index.md`
+- `docs/index.md`
 - `website/.vitepress/config.mts`
 - `docs/development-status.md`
 - `docs/development-log.md`
@@ -107,7 +107,7 @@ L1。新增社区说明与治理文件，不改产品代码、语言行为、公
 
 - [x] `docs/community.md`、根目录四份社区文件
 - [x] `CONTRIBUTING.md`、`README.md`
-- [x] `docs/00-index.md`、站点导航
+- [x] `docs/index.md`、站点导航
 - [x] `development-status.md`、`development-log.md`
 - [x] 交接记录
 
@@ -115,7 +115,7 @@ L1。新增社区说明与治理文件，不改产品代码、语言行为、公
 
 无偏离。完成项：新增 `docs/community.md`、`COMMUNITY.md`、
 `CODE_OF_CONDUCT.md`、`SECURITY.md`、`SUPPORT.md`；重写 `CONTRIBUTING.md`
-的外部贡献表述；`README.md`、`docs/00-index.md`、站点导航与侧栏接入；
+的外部贡献表述；`README.md`、`docs/index.md`、站点导航与侧栏接入；
 status/log 与交接记录同步。提交 `dee3f64` 已推送；欢迎帖已发布并置顶到
 Announcements（[Discussion #2](https://github.com/hexminds/tatum/discussions/2)），
 并回写 `community.md` §9。验证证据见

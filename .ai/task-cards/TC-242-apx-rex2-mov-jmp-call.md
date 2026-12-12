@@ -31,7 +31,7 @@ Confirmed（2026-12-02 用户确认「确认开工」；ADR-0180 同时置 Accep
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01–INV-04）
+- 规范条款：`docs/charter.md` §5（INV-01–INV-04）
 - 设计章节：`docs/design-insn-tables.md`（`R2OK`、行序、生成物）、
   `docs/syntax-v0.1.md` §9.6/§9.7
 - ADR：ADR-0180（本批，须 Accepted）、ADR-0177（REX2 机制与留白）、

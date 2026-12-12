@@ -31,7 +31,7 @@ Confirmed（2026-12-02 用户确认「确认，开工」，ADR-0177 同时置 Ac
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01–INV-04）
+- 规范条款：`docs/charter.md` §5（INV-01–INV-04）
 - 设计章节：`docs/design-insn-tables.md`（编码种类、行序、寄存器门控）、
   `docs/syntax-v0.1.md` §9（装饰符与偏离清单）
 - ADR：ADR-0177（本批，须 Accepted）、ADR-0174 D7、ADR-0175 §6、

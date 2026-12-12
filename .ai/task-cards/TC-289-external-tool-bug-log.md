@@ -25,7 +25,7 @@ related_inv: INV-01
      （`doc_id: NASM-BUGS`、`version: 1.0`、`status: Accepted`、
      `source_of_truth: true`）。
    - `AGENTS.md`：§2.9、§2.2 判责说明、§6 的路径。
-   - `docs/00-index.md`：§1.2 登记新文档，§1.8 删除旧行。
+   - `docs/index.md`：§1.2 登记新文档，§1.8 删除旧行。
    - `docs/process/ai-workflow.md`、`session-handoff.md`、
      `tdd-policy.md`：链接。
    - `docs/reference/sources.md`、`docs/testing.md`、
@@ -48,7 +48,7 @@ related_inv: INV-01
 - `docs/external-tools/nasm-bugs.md`（新建，内容来自旧文件）
 - `.ai/nasm-bugs.md`（删除）
 - `AGENTS.md`
-- `docs/00-index.md`、`docs/adr/README.md`、`docs/adr/0203-*.md`
+- `docs/index.md`、`docs/adr/README.md`、`docs/adr/0203-*.md`
 - `docs/process/ai-workflow.md`、`docs/process/session-handoff.md`、
   `docs/process/tdd-policy.md`
 - `docs/reference/sources.md`、`docs/testing.md`、
@@ -69,7 +69,7 @@ related_inv: INV-01
 - `git mv .ai/nasm-bugs.md docs/external-tools/nasm-bugs.md`，加
   frontmatter（`doc_id: NASM-BUGS`、`version: 1.0`、`status: Accepted`、
   `source_of_truth: true`），条目内容原样保留。
-- 更新 `AGENTS.md`（3 处）、`docs/00-index.md`（§1.2 增行、§1.8 删行、
+- 更新 `AGENTS.md`（3 处）、`docs/index.md`（§1.2 增行、§1.8 删行、
   §1.9 归属速查）、`docs/process/ai-workflow.md`、
   `session-handoff.md`、`tdd-policy.md`、`docs/reference/sources.md`
   （5 处）、`docs/testing.md`、`docs/design-insn-tables.md`、

@@ -26,7 +26,7 @@ related_inv: [INV-01]
 ## 依据
 
 - ADR-0232 D3/D4：状态口径、Archived、ADR 状态对齐、索引分层。
-- `00-index.md` §3 状态表（Draft「不具最终约束力」）、§4 frontmatter 约定。
+- `index.md` §3 状态表（Draft「不具最终约束力」）、§4 frontmatter 约定。
 - `adr/README.md` §2 状态机（只有 Accepted 具有约束力）。
 - 2026-12-12 审计实测：159 份 true / 144 false；`design-disassembler.md`
   与 `design-execution-engine.md` 是 Draft+true；`comparison/` 15 份里
@@ -41,7 +41,7 @@ L3：改文档框架本身（状态机定义、权威标记语义、ADR 索引�
 
 ### 1. 改动点与文件
 
-- `docs/00-index.md`：§3 状态表增加 `Archived`；§4 增加 `source_of_truth`
+- `docs/index.md`：§3 状态表增加 `Archived`；§4 增加 `source_of_truth`
   判定口径一段。
 - `tests/check_docs.py`：`ALLOWED_STATUS` 增加 `Archived`；新增断言
   「`status: Draft` 且 `source_of_truth: true` 报错」（红阶段先写）。
@@ -63,7 +63,7 @@ L3：改文档框架本身（状态机定义、权威标记语义、ADR 索引�
 
 - **Archived 的定位**：位于 Accepted 之后、不具当前约束力，专用于「已冻结、
   不再随实现演进但仍作取证」的报告。ADR 不使用该状态（ADR 有自己的
-  Superseded/Deprecated），只在 `00-index.md` §3 定义、`check_docs.py` 认可。
+  Superseded/Deprecated），只在 `index.md` §3 定义、`check_docs.py` 认可。
 - **状态降级先于口径生效**：先把两份 Draft+true 降 false，再写口径断言；
   顺序反了会让门禁先红一批文档。
 - **ADR 状态只改 frontmatter**：`ADR-0054`/`0176` 正文中的「待确认」措辞
@@ -86,7 +86,7 @@ L3：改文档框架本身（状态机定义、权威标记语义、ADR 索引�
 - **删掉 Draft+true 文档的 true 标记而不写口径**：本次修好，下次还会有人
   再标；口径断言是防止复发的机制。
 - **把 comparison 报告全部转 Accepted**：它们是冻结快照而非当前契约，
-  转 Accepted 会与 `00-index.md` §3「Accepted 具有约束力」直接冲突。
+  转 Accepted 会与 `index.md` §3「Accepted 具有约束力」直接冲突。
 - **ADR 索引只删摘要不拆卷**：会丢失「一行看懂决策」的信息价值，读者需
   逐份打开文件；拆卷信息损失更小。
 - **把 0054/0176 标 Superseded 并新开 ADR**：两者是状态未更新，不是决策
@@ -103,7 +103,7 @@ L3：改文档框架本身（状态机定义、权威标记语义、ADR 索引�
 
 ## 允许改动的文件（白名单）
 
-- `docs/00-index.md`、`docs/development-status.md`、`docs/development-log.md`
+- `docs/index.md`、`docs/development-status.md`、`docs/development-log.md`
 - `tests/check_docs.py`、`tests/test_check_docs.py`
 - `docs/design-disassembler.md`、`docs/design-execution-engine.md`
 - `docs/comparison/*.md`（仅 frontmatter 状态与 version）
@@ -136,13 +136,13 @@ L3：改文档框架本身（状态机定义、权威标记语义、ADR 索引�
 
 ## 需要同步的文档
 
-- [ ] `docs/00-index.md` §3/§4
+- [ ] `docs/index.md` §3/§4
 - [ ] `docs/adr/README.md` §2/§3 + 分卷
 - [ ] `docs/development-status.md`、`docs/development-log.md`
 
 ## 实际改动 / 偏离项（完成后填写）
 
-- 改动：`00-index.md` §3 增 `Archived`、§4 增 `source_of_truth` 判定口径
+- 改动：`index.md` §3 增 `Archived`、§4 增 `source_of_truth` 判定口径
   （口径强调「Accepted/Deprecated 才可为 true」），§1.2 表中两份 Draft 设计
   文档的权威列由「是」改「否」；两份文档 frontmatter true→false 并升版。
   `check_docs.py` 的 `DOC_STATUS` 增 `Archived`、`check_fields()` 增

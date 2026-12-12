@@ -19,9 +19,9 @@ OUT = ROOT / "docs" / "context-map.md"
 
 # (路径, 收录的最大标题层级)
 DOCS = [
-    ("docs/00-index.md", 2),
+    ("docs/index.md", 2),
     ("docs/development-status.md", 2),
-    ("docs/05-high-level-design.md", 2),
+    ("docs/high-level-design.md", 2),
     ("docs/design-insn-tables.md", 3),
     ("docs/design-disassembler.md", 2),
     ("docs/design-object-files.md", 2),
@@ -30,13 +30,13 @@ DOCS = [
     ("docs/keywords.md", 2),
     ("docs/testing.md", 2),
     ("docs/guide-add-instruction.md", 2),
-    ("docs/language-spec.md", 2),
+    ("docs/language-specification.md", 2),
     ("docs/plan/roadmap.md", 2),
     ("docs/plan/risks.md", 2),
-    ("docs/03-requirements.md", 2),
-    ("docs/07-traceability.md", 2),
-    ("docs/08-security-privacy.md", 2),
-    ("docs/09-operations.md", 2),
+    ("docs/requirements.md", 2),
+    ("docs/traceability.md", 2),
+    ("docs/security-privacy.md", 2),
+    ("docs/operations.md", 2),
 ]
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)$")
@@ -68,13 +68,13 @@ source_of_truth: false
 | --- | --- | --- |
 | 任何任务（起点） | `AGENTS.md`、`development-status.md` 全文、最新交接 | 本文件 §2 |
 | 新增指令（数据行） | `guide-add-instruction.md`、`design-insn-tables.md` §2 | `syntax-v0.1.md` §9 |
-| 新编码种类 | 上者 + `05-high-level-design.md` 相关模块 | 对应 ADR、`src/lang_asm.c` 匹配/发射路径 |
-| 词法 / 语法 / 宏 | `syntax-v0.1.md` 或 `macro-system.md` 对应章 | `05-high-level-design.md` §2–§3 |
+| 新编码种类 | 上者 + `high-level-design.md` 相关模块 | 对应 ADR、`src/lang_asm.c` 匹配/发射路径 |
+| 词法 / 语法 / 宏 | `syntax-v0.1.md` 或 `macro-system.md` 对应章 | `high-level-design.md` §2–§3 |
 | 反汇编 | `design-disassembler.md` 对应章 | `design-insn-tables.md` 的数据行约定 |
 | 目标文件 | `design-object-files.md` | 对应 ADR |
 | 配置 / CLI | `keywords.md` §7、`testing.md` 的 Golden 说明 | `src/opts.c` |
-| 构建 / 跨平台 | `09-operations.md` §2–§3 | `CMakeLists.txt` |
-| 文档批次 | `00-index.md` §1.4、`testing.md` §1.1 | 相关受控文档 |
+| 构建 / 跨平台 | `operations.md` §2–§3 | `CMakeLists.txt` |
+| 文档批次 | `index.md` §1.4、`testing.md` §1.1 | 相关受控文档 |
 
 ## 2. 文档章节索引
 """

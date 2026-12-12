@@ -49,7 +49,7 @@ related_inv: [INV-04]
 - `bench_disasm.py` 四档 + `--shapes` 各 5 次中位，达 D2 的目标值；
 - `out` 周期/行由临时探针复测（提交前删除，验证方式同 TC-089/TC-097）；
 - Debug/Release ctest 各 262/262；七道门禁全绿；
-- 文档：`03-requirements.md` NFR-08、`07-traceability.md`、
+- 文档：`requirements.md` NFR-08、`traceability.md`、
   `design-disassembler.md` §8.8、`development-status.md`、`development-log.md`；
 - ADR-0066 Accepted + 索引行。
 

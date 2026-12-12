@@ -105,8 +105,8 @@ start:
 - `docs/keywords.md`：伪指令表加 `times`，表达式一节加 `$$`。
 - `docs/guide-user-manual.md` §9.3：把「`times` 不存在（用 `#repeat` 或 `resb`）」
   与「`$` 填充不支持，手算常量」两行改成「支持 `times 510-($-$$) db 0`」。
-- `docs/03-requirements.md`：FR-102（已在本轮先立，状态 `未实现`）；
-  `docs/07-traceability.md` 同步。
+- `docs/requirements.md`：FR-102（已在本轮先立，状态 `未实现`）；
+  `docs/traceability.md` 同步。
 - `docs/development-status.md` / `development-log.md` 按批次补条目。
 
 ## 测试计划

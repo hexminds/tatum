@@ -53,7 +53,7 @@ L2：只改测试基础设施（`tests/fuzz/fuzz_smoke.py`）与 ADR-0055 的覆
    | `docs/testing.md` | §1.1 矩阵的 sanitizer/fuzz 行 + 正文 fuzz 段：写明覆盖两个出口，以及「改脚本即改序列」 |
    | `docs/adr/0055-*.md` | 新增 **D8：fuzz 的覆盖面必须包含两个出口**，`§5 验证` 补 disasm 轮数；version 0.1 → 0.2 |
    | `docs/adr/README.md` | ADR-0055 行描述补「含反汇编出口」 |
-   | `docs/08-security-privacy.md` | §2 T-01 的「已覆盖」措辞从「汇编前端」改为「两个前端出口（汇编 + 反汇编）」 |
+   | `docs/security-privacy.md` | §2 T-01 的「已覆盖」措辞从「汇编前端」改为「两个前端出口（汇编 + 反汇编）」 |
    | `docs/development-status.md` / `development-log.md` | 本批记录 |
 
 2. **取向：mode 怎么分**
@@ -171,7 +171,7 @@ L2：只改测试基础设施（`tests/fuzz/fuzz_smoke.py`）与 ADR-0055 的覆
 1.0 验证完删掉」）。真正实现时发现「临时改常量」这种做法会诱使人把改动留在
 工作树里，而且没法在文档里写「怎么单独验一条出口」；给一个带默认值的参数
 既能让门禁吃默认值，也能让 §5 的覆盖级验证有稳定命令。已写进
-`09-operations.md` §2。
+`operations.md` §2。
 
 **两个实现细节值得记**：
 
@@ -195,5 +195,5 @@ L2：只改测试基础设施（`tests/fuzz/fuzz_smoke.py`）与 ADR-0055 的覆
 
 **未解决问题**：`tests/golden/_temp_*.tmp` 的滚雪球（起点有残留时
 `unit_python` 的批量清扫会被宿主闸拦住，残留越积越多）——属环境，已写进
-`09-operations.md` §3 与日志；根治要改 `unit_tests.py` 的清扫策略，未在本批
+`operations.md` §3 与日志；根治要改 `unit_tests.py` 的清扫策略，未在本批
 处理。

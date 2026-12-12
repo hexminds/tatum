@@ -33,7 +33,7 @@ Confirmed（2026-11-30，用户在方案确认卡片上选定
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-02 生成物、INV-03 数据驱动、
+- 规范条款：`docs/charter.md` §5（INV-02 生成物、INV-03 数据驱动、
   INV-04 行序、INV-06 诊断带位置）
 - 设计章节：`docs/design-insn-tables.md`（EVEX 规格、元组、`LIG`、`NDS`）
 - ADR：ADR-0131（本批，Proposed）、ADR-0130（上一批）、ADR-0115 D5

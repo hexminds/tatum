@@ -1,16 +1,16 @@
 ---
 title: libjpeg-turbo NASM 语料实测：32/64 位 3.7 万行的端到端验证
 doc_id: REPORT-LJT-CORPUS
-version: 0.6
+version: 0.7
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
 # libjpeg-turbo NASM 语料实测（2026-11）
 
-> **本文件是一次性实测报告，不是行为事实的权威来源。** 预处理语义以 [`../keywords.md`](../keywords.md)、[`../macro-system.md`](../macro-system.md)、[`../language-spec.md`](../language-spec.md) 为准；编码规则以 [`../syntax-v0.1.md`](../syntax-v0.1.md)、[`../design-insn-tables.md`](../design-insn-tables.md) 为准。回归数字以 [`../development-status.md`](../development-status.md) 为唯一出处，本文数字是**单次实测**，口径不同，不要互相覆盖。
+> **本文件是一次性实测报告，不是行为事实的权威来源。** 预处理语义以 [`../keywords.md`](../keywords.md)、[`../macro-system.md`](../macro-system.md)、[`../language-spec.md`](../language-specification.md) 为准；编码规则以 [`../syntax-v0.1.md`](../syntax-v0.1.md)、[`../design-insn-tables.md`](../design-insn-tables.md) 为准。回归数字以 [`../development-status.md`](../development-status.md) 为唯一出处，本文数字是**单次实测**，口径不同，不要互相覆盖。
 >
 > 语料在 [`../../tests/corpus/libjpeg-turbo-simd/`](../../tests/corpus/libjpeg-turbo-simd/UPSTREAM.md)（上游原样副本，zlib License，版本与内容树哈希见其 `UPSTREAM.md`），脚本在 [`../../tools/e2e/`](../../tools/e2e/)；两者都**不进 CTest**（判据依赖外部 NASM 与真实可执行文件）。
 
@@ -66,7 +66,7 @@ source_of_truth: false
 
 三个设计取舍：
 
-- **比字节，不比文本**。预处理输出允许空白与注释差异（[`../language-spec.md`](../language-spec.md) §3 明确「未修改的行按原文输出」，只有被宏改写的行才重新渲染）；文本比较会产生大量假阳性。改用同版本 NASM 把两边都编成目标文件，差异就只剩语义差异。
+- **比字节，不比文本**。预处理输出允许空白与注释差异（[`../language-spec.md`](../language-specification.md) §3 明确「未修改的行按原文输出」，只有被宏改写的行才重新渲染）；文本比较会产生大量假阳性。改用同版本 NASM 把两边都编成目标文件，差异就只剩语义差异。
 - **只比可分配节**。符号表、节头顺序、重定位条目由 NASM 生成，与预处理是否等价无关；拿整文件 `cmp` 会把 NASM 自己的时间戳类差异算成缺陷。
 - **分母只算 NASM 自己也编得过的文件**。基线就失败的片段不算 Tatum 的问题。
 
@@ -220,7 +220,7 @@ mode`），不是 Tatum 的问题。把「两边都能编」当分母：
 
 ## 7. 边界：这次没有证明什么
 
-- **没有验证 `lang` 前端的 NASM 兼容度**。按 [`../language-spec.md`](../language-spec.md) §1，`lang` 是与 NASM 无关的另一门语言；§6 的拒绝项大多是语法差异（括号分组、立即数宽度词、两操作数简写），不能读成「Tatum 编不出这些指令」。
+- **没有验证 `lang` 前端的 NASM 兼容度**。按 [`../language-spec.md`](../language-specification.md) §1，`lang` 是与 NASM 无关的另一门语言；§6 的拒绝项大多是语法差异（括号分组、立即数宽度词、两操作数简写），不能读成「Tatum 编不出这些指令」。
 - **§4 的 71/71 不能外推成「Tatum 能编 NASM 源码」**。这条链路上 NASM 仍是汇编器，Tatum 只做预处理；它证明的是**预处理语义等价**。
 - **没有覆盖 16 位与实模式**。语料里没有 16 位代码，`bits 16` 的正确性由 `tests/compare_nasm/` 的 306 例矩阵负责。
 - **没有做性能结论**。§4 的展开行数只用来标定规模；耗时未采集，不与 ADR-0038 的数字比较。

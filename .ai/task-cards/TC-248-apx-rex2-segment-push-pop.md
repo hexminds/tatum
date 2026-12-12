@@ -26,7 +26,7 @@ Confirmed（2026-12-02 用户要求「继续开发」；ADR-0186 同时置 Accep
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01–INV-04）
+- 规范条款：`docs/charter.md` §5（INV-01–INV-04）
 - 设计章节：`docs/design-insn-tables.md`（FIXED 规格、`R2OK`、生成物）、
   `docs/syntax-v0.1.md` §9.7
 - ADR：ADR-0186（本批，Accepted）、ADR-0185 D5、ADR-0182 D2/D3、

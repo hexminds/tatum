@@ -122,7 +122,7 @@ ADR。判定依据：改动前 `jmp 0x1234:0x5678` 是语法错误，改动后�
 - `tests/golden/CMakeLists.txt`、`tests/test-cases.cmake`
 - `tests/check_insn_tables.py`
 - `docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、
-  `docs/03-requirements.md`（新增 FR-67）、`docs/07-traceability.md`、
+  `docs/requirements.md`（新增 FR-67）、`docs/traceability.md`、
   `docs/plan/roadmap.md`、`docs/test-cases.md`（生成）
 - `docs/development-log.md`、`docs/development-status.md`、`.ai/sessions/`
 
@@ -167,8 +167,8 @@ ADR。判定依据：改动前 `jmp 0x1234:0x5678` 是语法错误，改动后�
 
 ## 需要同步的文档
 
-- [x] `docs/03-requirements.md`：新增 FR-67（本批范围与验收）
-- [x] `docs/07-traceability.md`：FR-67 行（设计 → ADR-0009 → 实现 → 测试）
+- [x] `docs/requirements.md`：新增 FR-67（本批范围与验收）
+- [x] `docs/traceability.md`：FR-67 行（设计 → ADR-0009 → 实现 → 测试）
 - [x] `docs/syntax-v0.1.md` §9 覆盖表、§9.6 新增说明、§9.7 缺口表
 - [x] `docs/design-insn-tables.md` §2（规格 8 类、类型词 +3）、§5 批次记录
 - [x] `docs/plan/roadmap.md` §8：G2 状态 → 已完成
@@ -199,7 +199,7 @@ ADR。判定依据：改动前 `jmp 0x1234:0x5678` 是语法错误，改动后�
     Golden `lang_seg_override`（21 字节）、`lang_far_ptr`（27 字节），
     期望值由 NASM 3.02 生成并用 iced-x86 16 位反汇编交叉验证
     （`len == code length`，无残留字节）。
-  - 文档：`03-requirements.md`（FR-67）、`07-traceability.md`（FR-67）、
+  - 文档：`requirements.md`（FR-67）、`traceability.md`（FR-67）、
     `syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` §2/§5、
     `plan/roadmap.md` §8、`development-status.md`、`adr/README.md`。
 - **偏离项 / 与卡内方案的出入**

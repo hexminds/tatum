@@ -104,7 +104,7 @@ L2：`--disasm` 的 stderr 从「恒空」变成「有内容」，属 CLI 契约
    - 配置文件非法时 `--disasm` 退 2（`CL012`/`CL013`），与其它路径一致；
      `--config`/`--no-config` 互斥校验（`CL006`）也开始对它生效。
    - `cli.c` 里「不进前端、不读配置、不写产物」的注释改成「不进前端、
-     不写产物」，`guide-user-manual.md`/`09-operations.md` 的对应说法同步。
+     不写产物」，`guide-user-manual.md`/`operations.md` 的对应说法同步。
    - 退出码不变：DS 全是 warning，`--disasm` 仍恒 0；打不开/读不出才 1。
    - 现有 golden 无 `--disasm` 用例，不需要改既有期望；但 `run_case.cmake`
      丢弃 stderr 且强制 rc==0，不能复用（见第 5 项）。
@@ -138,7 +138,7 @@ L2：`--disasm` 的 stderr 从「恒空」变成「有内容」，属 CLI 契约
      版式逐字节不变。
 
 6. **文档**：`design-disassembler.md` §8/§9/§10、`diagnostics.md`（生成）、
-   `09-operations.md` §7、`adr/README.md` 登记 ADR-0058、
+   `operations.md` §7、`adr/README.md` 登记 ADR-0058、
    `development-status.md`、`development-log.md`。
 
 ## 验收标准

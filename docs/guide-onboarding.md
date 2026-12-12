@@ -1,10 +1,11 @@
 ---
 title: 新人上手
 doc_id: GUIDE-ONBOARDING
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-12
+category: guide
 source_of_truth: false
 ---
 
@@ -19,8 +20,8 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：一个可执行文件完�
 先读三处，不要展开：
 
 1. [`../README.md`](../README.md) 的「能力」「已知限制」。
-2. [`01-charter.md`](./01-charter.md) §1–§3：范围、原则、Non-goals。
-3. [`02-glossary.md`](./02-glossary.md)：术语的唯一出处。
+2. [`charter.md`](./charter.md) §1–§3：范围、原则、Non-goals。
+3. [`glossary.md`](./glossary.md)：术语的唯一出处。
 
 Tatum 是**专有软件**；外部开发者先读 [`../CONTRIBUTING.md`](../CONTRIBUTING.md) 与 [`onboarding/README.md`](./onboarding/README.md) §0 的许可边界。
 

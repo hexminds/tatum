@@ -25,7 +25,7 @@ Confirmed（2026-11-30，用户确认「两张卡」方案）
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-02 生成物、INV-03 数据驱动、
+- 规范条款：`docs/charter.md` §5（INV-02 生成物、INV-03 数据驱动、
   INV-04 行序、INV-08 跨平台同字节）
 - 设计章节：`docs/design-insn-tables.md`（EVEX 元组、广播、ER/SAE、
   FMA3 批次记录）

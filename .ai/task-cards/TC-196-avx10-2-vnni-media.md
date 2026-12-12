@@ -41,7 +41,7 @@ VMPSADBW 的 VEX 行分别挂 `avx`、`avx2`。不新增 CPU 型号预设、类�
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-02、INV-03、INV-04、
+- 规范条款：`docs/charter.md` §5（INV-01、INV-02、INV-03、INV-04、
   INV-08）
 - 设计章节：`docs/design-insn-tables.md`（EVEX map、广播与元组）、
   `docs/syntax-v0.1.md` §9.7

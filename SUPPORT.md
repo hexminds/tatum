@@ -10,9 +10,9 @@ Telegram 群。所有渠道均为**尽力而为**，没有 SLA。
 | 安装、构建、首次运行、环境报错 | [`docs/onboarding/01-environment.md`](docs/onboarding/01-environment.md) |
 | 不知道改动级别、怎么开任务卡 | [`docs/onboarding/02-workflow.md`](docs/onboarding/02-workflow.md) |
 | 代码地图与调试入口 | [`docs/onboarding/03-codebase-tour.md`](docs/onboarding/03-codebase-tour.md) |
-| CLI、配置、退出码 | [`docs/09-operations.md`](docs/09-operations.md) |
+| CLI、配置、退出码 | [`docs/operations.md`](docs/operations.md) |
 | 诊断码 | [`docs/diagnostics.md`](docs/diagnostics.md) |
-| 术语 | [`docs/02-glossary.md`](docs/02-glossary.md) |
+| 术语 | [`docs/glossary.md`](docs/glossary.md) |
 
 ## 按问题类型选渠道
 

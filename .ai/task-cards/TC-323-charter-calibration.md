@@ -15,7 +15,7 @@ related_inv: [INV-01]
 
 ## 目标
 
-- 把 `docs/01-charter.md` §2 的能力表校准到当前实现：补齐目标文件、
+- 把 `docs/charter.md` §2 的能力表校准到当前实现：补齐目标文件、
   链接、归档、反汇编、执行引擎、交互式前端，删掉易漂移的运行数字。
 - 修正 §3 第 3 条「不做反汇编器」与 ADR-0053、`--disasm` 和
   `tatum-dbg` 的 `U` 之间的矛盾。
@@ -31,16 +31,16 @@ related_inv: [INV-01]
 
 ## 变更级别与理由
 
-L3：修改 `docs/01-charter.md`。宪章是范围与定位的唯一事实源，按
+L3：修改 `docs/charter.md`。宪章是范围与定位的唯一事实源，按
 `change-control.md` §1 属 L3，需 `Accepted` ADR 与 funnyddq 明确批准。
 
 ## 设计方案（编码前必填）
 
 ### 1. 改动点与文件
 
-- `docs/01-charter.md` §2：按能力域重写 9 行左右的表；状态只写
+- `docs/charter.md` §2：按能力域重写 9 行左右的表；状态只写
   「已实现」等定性词，权威文档指向 `design-*` / `adr/*`。
-- `docs/01-charter.md` §3 第 3 条：改为「不做独立的通用反汇编器产品」，
+- `docs/charter.md` §3 第 3 条：改为「不做独立的通用反汇编器产品」，
   并写明限定范围（ADR-0053/0058）。
 - `docs/adr/0228-charter-capability-calibration.md`（新增）与
   `docs/adr/README.md`（索引一行）。
@@ -58,7 +58,7 @@ L3：修改 `docs/01-charter.md`。宪章是范围与定位的唯一事实源，
 
 - 纯文档：不改代码、生成物、CLI、诊断与测试；不需要重跑构建与 ctest
   （`testing.md` §1.1「纯文档」行）。
-- `docs/07-traceability.md` 不涉及 FR/NFR，无需改动。
+- `docs/traceability.md` 不涉及 FR/NFR，无需改动。
 - 下游引用宪章 §2/§3 的行号会变化，`check_docs` 会校验链接与 ID。
 
 ### 4. 被否决的方案与理由
@@ -75,7 +75,7 @@ L3：修改 `docs/01-charter.md`。宪章是范围与定位的唯一事实源，
 
 ## 允许改动的文件（白名单）
 
-- `docs/01-charter.md`
+- `docs/charter.md`
 - `docs/adr/0228-charter-capability-calibration.md`（新增）
 - `docs/adr/README.md`
 - `docs/development-status.md`、`docs/development-log.md`

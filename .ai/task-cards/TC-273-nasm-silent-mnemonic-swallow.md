@@ -41,7 +41,7 @@ related_inv: INV-01, INV-06, INV-07
   时查保留表；命中则前一个裸词不再被当标签，语句进入 `asm_body()`，
   由既有 `do_insn` 路径报 `AS121`。
 - `tests/test-cases.cmake`、`docs/test-cases.md`（重生成）：新增用例。
-- `docs/00-index.md` §1.4：登记新的生成物与 `--check`。
+- `docs/index.md` §1.4：登记新的生成物与 `--check`。
 - `docs/keywords.md` 或 `docs/syntax-v0.1.md`：说明该诊断。
 
 ### 2. 取向
@@ -58,7 +58,7 @@ related_inv: INV-01, INV-06, INV-07
 - 不再接受「把 `fptan`/`encls` 当无冒号标签」的写法；NASM 本身也不接受，
   属于修正而非破坏。
 - 不改变任何已支持指令的字节、CLI 选项或退出码；`lang` 前端行为不变。
-- 生成物需登记到 `00-index.md` §1.4，否则违反 INV-02。
+- 生成物需登记到 `index.md` §1.4，否则违反 INV-02。
 
 ### 4. 被否决的方案
 
@@ -79,7 +79,7 @@ related_inv: INV-01, INV-06, INV-07
 - `tools/nasm_unimplemented.dat`、`tools/gen_nasm_unimplemented.py`
 - `src/lang_asm_reserved.h`（生成物）、`src/lang_asm_symbol.c`
 - `tests/test-cases.cmake`、`docs/test-cases.md`、`tests/` 下新增用例
-- `docs/00-index.md`、`docs/keywords.md` 或 `docs/syntax-v0.1.md`
+- `docs/index.md`、`docs/keywords.md` 或 `docs/syntax-v0.1.md`
 
 ## 明确禁止
 
@@ -112,13 +112,13 @@ related_inv: INV-01, INV-06, INV-07
 - CTest：`tests/CMakeLists.txt` 注册 `nasm_unimplemented_gen`
   （`--check`，缺 NASM 源 SKIP 77）；`tests/test-cases.cmake` 与
   `docs/test-cases.md` 同步（288 条）。
-- 文档：`docs/00-index.md` §1.6/§1.7 登记生成器与两个生成物；
+- 文档：`docs/index.md` §1.6/§1.7 登记生成器与两个生成物；
   `docs/syntax-v0.1.md` §9.5.3 说明该诊断（1.78→1.79）。
 - 验证：`gen_nasm_unimplemented.py --check` 612 一致；普查复查
   `diff 77→1`（仅剩 `SMSW ax` 的 `66` 前缀字节差，非静默 0 字节，与本次
   行为无关），静默 0 字节类别清零；完整 Release/Debug ctest 各 287/287；
   `check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、
   `git diff --check` 均通过。
-- 偏离：卡内「登记到 `docs/00-index.md` §1.4」按当前文档结构落到 §1.6
+- 偏离：卡内「登记到 `docs/index.md` §1.4」按当前文档结构落到 §1.6
   测试门禁与 §1.7 生成器两节（§1.4 现为计划与流程）；注册 CTest 需要改
   `tests/CMakeLists.txt`，按「tests/ 下新增用例」理解。

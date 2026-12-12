@@ -40,8 +40,8 @@ related_inv: [INV-05, INV-07]
 
 ## 依据
 
-- 约束：`docs/01-charter.md` INV-05（零第三方运行时依赖）、INV-07
-  （CLI 契约）、`docs/08-security-privacy.md` §5（T-07 终端注入）。
+- 约束：`docs/charter.md` INV-05（零第三方运行时依赖）、INV-07
+  （CLI 契约）、`docs/security-privacy.md` §5（T-07 终端注入）。
 - 既有决策：
   - ADR-0052 D1：`tatum-dbg` 独立二进制、独立选项表；D6：提示符只在
     stdin/stdout 都是终端时出现。
@@ -87,7 +87,7 @@ related_inv: [INV-05, INV-07]
    - `tests/`：新增 `test_theme`（C），扩展 `test_lang_disasm`、
      `unit_tests.py`、`unit_tests_dbg.py`；
    - 文档：`docs/reference/tatum-dbg.md`、`docs/keywords.md` §7、
-     `docs/guide-user-manual.md` 第 2 章、`docs/09-operations.md` §3、
+     `docs/guide-user-manual.md` 第 2 章、`docs/operations.md` §3、
      `docs/diagnostics.md`（重新生成）、`README.md`。
 
 2. **取向**：
@@ -388,7 +388,7 @@ void theme_diag_tag(FILE *out, const TatumTheme *t, bool enabled,
 - `test_lang_disasm` 增加分段/整行一致性断言。
 - 文档：`docs/reference/tatum-dbg.md` 新增「配色与配置」一节；
   `docs/keywords.md` §7 与 `docs/guide-user-manual.md` 第 2 章补 4 个
-  tatum 选项；`docs/09-operations.md` §3 补「颜色被环境变量关掉」的排查；
+  tatum 选项；`docs/operations.md` §3 补「颜色被环境变量关掉」的排查；
   `docs/diagnostics.md` 重新生成；`README.md` 补一句。
 
 ## 允许改动的文件（白名单）
@@ -405,7 +405,7 @@ void theme_diag_tag(FILE *out, const TatumTheme *t, bool enabled,
 - `tests/unit/test_theme.c`（新增）、`tests/unit/test_lang_disasm.c`
 - `tests/CMakeLists.txt`、`tests/test-cases.cmake`
 - `docs/reference/tatum-dbg.md`、`docs/keywords.md`、
-  `docs/guide-user-manual.md`、`docs/09-operations.md`、
+  `docs/guide-user-manual.md`、`docs/operations.md`、
   `docs/diagnostics.md`（生成物）
 - `docs/development-status.md`、`docs/development-log.md`、
   `docs/adr/0103-*.md`、`docs/adr/README.md`

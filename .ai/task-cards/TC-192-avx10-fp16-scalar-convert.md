@@ -25,7 +25,7 @@ Confirmed（2026-11-30，用户确认「全部 10 个」范围）
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-02 生成物、INV-03 数据驱动、
+- 规范条款：`docs/charter.md` §5（INV-02 生成物、INV-03 数据驱动、
   INV-04 行序、INV-08 跨平台同字节）
 - 设计章节：`docs/design-insn-tables.md`（EVEX 元组、`NM`、ER/SAE）
 - ADR：ADR-0135（本批，Proposed）、ADR-0134（FP16 向量转换与 FMA，

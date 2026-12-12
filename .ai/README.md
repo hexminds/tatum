@@ -39,7 +39,7 @@ AI 辅助开发最大的漂移来源不是代码，而是**上下文丢失**：�
 
 - 它按会话自动追加、按 30 天蒸馏重写，与「append-only + 可追溯」的评审
   要求相反；入库只会产生无锚点的提交噪声。
-- 它与 `docs/development-log.md`（编年）、`docs/09-operations.md` §3
+- 它与 `docs/development-log.md`（编年）、`docs/operations.md` §3
   （本机环境坑）内容重叠，入库即造成双事实源，而 `tests/check_docs.py`
   不读该目录，漂移无人能查。
 - 结论若确有跨会话价值，上移到本目录（流程/决策）或 `docs/`

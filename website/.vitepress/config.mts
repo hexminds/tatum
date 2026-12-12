@@ -36,9 +36,28 @@ function readAdrId(file: string): string | undefined {
   return matched?.[1]
 }
 
+/** 读取 frontmatter 的标量字段（category / status）。 */
+function readField(file: string, key: string): string | undefined {
+  const raw = fs.readFileSync(file, 'utf8')
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw)
+  if (!frontmatter) return undefined
+  const matched = new RegExp(`^${key}:\\s*(.+)$`, 'm').exec(frontmatter[1])
+  return matched?.[1].trim().replace(/^['"]|['"]$/g, '')
+}
+
+/** 文档状态徽标：Draft / Deprecated / Archived 与非权威文档的标记。 */
+function statusBadge(file: string, authoritative: boolean): string {
+  const status = readField(file, 'status') ?? ''
+  if (status === 'Draft') return '草稿'
+  if (status === 'Deprecated') return '废弃'
+  if (status === 'Archived') return '归档'
+  if (!authoritative) return '非权威'
+  return ''
+}
+
 function docLink(sub: string, name: string): string {
   if (name === 'README.md') return `/${sub}/`
-  if (sub === '' && name === '00-index.md') return '/'
+  if (sub === '' && name === 'index.md') return '/'
   return `/${sub ? `${sub}/` : ''}${name.replace(/\.md$/, '')}`
 }
 
@@ -46,8 +65,12 @@ function docTitle(sub: string, name: string): string {
   return readTitle(path.join(docsDir, sub, name))
 }
 
-function docItems(sub: string, names: string[]) {
-  return names.map((name) => ({ text: docTitle(sub, name), link: docLink(sub, name) }))
+function docItems(sub: string, names: string[], authoritative = true) {
+  return names.map((name) => {
+    const title = docTitle(sub, name)
+    const badge = statusBadge(path.join(docsDir, sub, name), authoritative)
+    return { text: badge ? `${title} · ${badge}` : title, link: docLink(sub, name) }
+  })
 }
 
 function allDocs(sub: string, exclude: string[] = []) {
@@ -60,20 +83,43 @@ function allDocs(sub: string, exclude: string[] = []) {
     .sort((a, b) => a.localeCompare(b, 'en'))
 }
 
-function adrItems() {
-  return allDocs('adr', ['0000-template.md', 'README.md']).map((name) => {
-    const abs = path.join(docsDir, 'adr', name)
-    const id = readAdrId(abs)
+const ADR_VOLUMES = [
+  { from: 1, to: 50 },
+  { from: 51, to: 100 },
+  { from: 101, to: 150 },
+  { from: 151, to: 200 },
+  { from: 201, to: 9999 }
+]
+
+/** ADR 侧栏按 digests/ 的编号区间折叠分组，与索引分层保持同源。 */
+function adrGroups() {
+  const files = allDocs('adr', ['0000-template.md', 'README.md'])
+  return ADR_VOLUMES.map((vol) => {
+    const items = files
+      .filter((name) => {
+        const id = readAdrId(path.join(docsDir, 'adr', name))
+        const n = id ? parseInt(id.slice(4), 10) : NaN
+        return n >= vol.from && n <= vol.to
+      })
+      .map((name) => {
+        const abs = path.join(docsDir, 'adr', name)
+        const id = readAdrId(abs)
+        return {
+          text: id ? `${id} ${readTitle(abs)}` : readTitle(abs),
+          link: docLink('adr', name)
+        }
+      })
     return {
-      text: id ? `${id} ${readTitle(abs)}` : readTitle(abs),
-      link: docLink('adr', name)
+      text: `ADR ${String(vol.from).padStart(4, '0')}–${vol.to === 9999 ? '…' : String(vol.to).padStart(4, '0')}`,
+      collapsed: true,
+      items
     }
-  })
+  }).filter((group) => group.items.length > 0)
 }
 
 const base = process.env.DOCS_BASE || '/'
 
-/** 站点同时展示软件版本（CMakeLists.txt）与文档版本（docs/00-index.md），二者随源码仓库同步。 */
+/** 站点同时展示软件版本（CMakeLists.txt）与文档版本（docs/index.md），二者随源码仓库同步。 */
 function readSoftwareVersion(): string {
   try {
     const cmake = fs.readFileSync(path.resolve(configDir, '../../CMakeLists.txt'), 'utf8')
@@ -85,7 +131,7 @@ function readSoftwareVersion(): string {
 
 function readDocsVersion(): string {
   try {
-    const raw = fs.readFileSync(path.join(sourceDocsDir, '00-index.md'), 'utf8')
+    const raw = fs.readFileSync(path.join(sourceDocsDir, 'index.md'), 'utf8')
     return /^version:\s*(.+)$/m.exec(raw)?.[1].trim().replace(/^['"]|['"]$/g, '') ?? 'unknown'
   } catch {
     return 'unknown'
@@ -95,6 +141,35 @@ function readDocsVersion(): string {
 const softwareVersion = readSoftwareVersion()
 const docsVersion = readDocsVersion()
 
+/**
+ * 根侧栏按源文档的 frontmatter.category 分组生成，缺省 category 视为漏登记：
+ * 构建期抛错，强制每份 docs/ 根文档都有归属。分类维度与 00-index.md §1.1 同源。
+ */
+const CATEGORY_GROUPS: Array<{ key: string; text: string }> = [
+  { key: 'overview', text: '概览与治理' },
+  { key: 'design', text: '架构与设计' },
+  { key: 'quality', text: '质量与运维' },
+  { key: 'guide', text: '指南' },
+  { key: 'history', text: '编年与计划' }
+]
+
+function rootSidebar() {
+  const names = allDocs('', ['AGENTS.md'])
+  const grouped = new Map<string, string[]>()
+  for (const name of names) {
+    const cat = readField(path.join(docsDir, name), 'category')
+    if (!cat || !CATEGORY_GROUPS.some((g) => g.key === cat)) {
+      throw new Error(`docs/${name} 缺少合法 category，请补 frontmatter（见 ADR-0233 D4）`)
+    }
+    if (!grouped.has(cat)) grouped.set(cat, [])
+    grouped.get(cat)!.push(name)
+  }
+  return CATEGORY_GROUPS.filter((g) => grouped.has(g.key)).map((g) => ({
+    text: g.text,
+    items: docItems('', grouped.get(g.key)!)
+  }))
+}
+
 export default defineConfig({
   lang: 'zh-CN',
   title: 'Tatum文档中心',
@@ -103,7 +178,6 @@ export default defineConfig({
   srcDir: docsDir,
   cleanUrls: false,
   rewrites: {
-    '00-index.md': 'index.md',
     'adr/README.md': 'adr/index.md',
     'comparison/README.md': 'comparison/index.md',
     'onboarding/README.md': 'onboarding/index.md'
@@ -134,18 +208,17 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: '首页', link: '/' },
-      { text: '新人上手', link: '/onboarding/' },
-      { text: '社区', link: '/community' },
-      { text: '用户手册', link: '/guide-user-manual' },
-      { text: '语言规范', link: '/syntax-v0.1' },
-      { text: '架构', link: '/05-high-level-design' },
+      { text: '上手', link: '/onboarding/' },
+      { text: '手册', link: '/guide-user-manual' },
       { text: 'ADR', link: '/adr/' },
-      { text: '路线图', link: '/plan/roadmap' },
-      { text: '开发状态', link: '/development-status' },
+      { text: '状态', link: '/development-status' },
       { text: `v${softwareVersion} · 文档 ${docsVersion}`, link: '/development-status' }
     ],
     sidebar: {
-      '/adr/': [{ text: '架构决策记录', items: [{ text: 'ADR 索引与规则', link: '/adr/' }, ...adrItems()] }],
+      '/adr/': [
+        { text: 'ADR 索引与规则', link: '/adr/' },
+        ...adrGroups()
+      ],
       '/plan/': [
         { text: '计划', items: docItems('plan', allDocs('plan')) }
       ],
@@ -157,80 +230,14 @@ export default defineConfig({
       ],
       '/comparison/': [
         {
-          text: '对比与分析报告（非权威）',
+          text: '对比与分析报告（归档快照）',
           items: [
             { text: '归档索引', link: '/comparison/' },
-            ...docItems('comparison', allDocs('comparison', ['README.md']))
+            ...docItems('comparison', allDocs('comparison', ['README.md']), false)
           ]
         }
       ],
-      '/compatibility/': [
-        { text: '兼容性说明（非权威）', items: docItems('compatibility', allDocs('compatibility')) }
-      ],
-      '/': [
-        {
-          text: '概览与章程',
-          items: docItems('', [
-            'AGENTS.md',
-            '00-index.md',
-            'roles.md',
-            '01-charter.md',
-            '02-glossary.md',
-            '03-requirements.md',
-            '04-tech-selection.md',
-            'development-status.md'
-          ])
-        },
-        {
-          text: '架构与设计',
-          items: docItems('', [
-            '05-high-level-design.md',
-            'design-insn-tables.md',
-            'design-object-files.md',
-            'design-assembler-passes.md',
-            'design-text-pool.md',
-            'design-disassembler.md'
-          ])
-        },
-        {
-          text: '语言规范',
-          items: docItems('', [
-            'language-spec.md',
-            'syntax-v0.1.md',
-            'macro-system.md',
-            'keywords.md'
-          ])
-        },
-        {
-          text: '入门',
-          items: docItems('onboarding', [
-            'README.md',
-            '01-environment.md',
-            '02-workflow.md',
-            '03-codebase-tour.md',
-            '04-tutorial-30-days.md'
-          ])
-        },
-        {
-          text: '指南',
-          items: docItems('', ['guide-onboarding.md', 'guide-user-manual.md', 'guide-add-instruction.md', 'c-coding-style.md', 'community.md'])
-        },
-        {
-          text: '质量与运维',
-          items: docItems('', [
-            'testing.md',
-            'test-cases.md',
-            'diagnostics.md',
-            '09-operations.md',
-            '08-security-privacy.md',
-            '07-traceability.md'
-          ])
-        },
-        {
-          text: '编年与计划',
-          items: docItems('', ['development-log.md', 'development-plan.md'])
-        }
-      ]
+      '/': rootSidebar()
     },
     search: {
       provider: 'local',

@@ -21,7 +21,7 @@ IR 构造与 flat binary、ELF、COFF、Mach-O 各自成文件。拆分后所有
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §1（`lang_obj` 模块职责）。
+- 规范：`docs/high-level-design.md` §1（`lang_obj` 模块职责）。
 - 不变量：INV-01、INV-02（生成物）、INV-08（跨平台同字节）。
 - 级别：`docs/process/change-control.md` §1——不改契约的内部重构（L1）。
 
@@ -40,7 +40,7 @@ IR 构造与 flat binary、ELF、COFF、Mach-O 各自成文件。拆分后所有
 - `src/lang_obj_internal.h`（新增）：跨模块原型；`put_u*` 等被三个
   writer 共用的字节原语声明。
 - `src/CMakeLists.txt`：加入 3 个新 `.c`。
-- `docs/05-high-level-design.md` §1、`docs/development-status.md`、
+- `docs/high-level-design.md` §1、`docs/development-status.md`、
   `docs/development-log.md`、`.ai/sessions/`：同步结构与验证数字。
 
 ### 2. 取向
@@ -80,7 +80,7 @@ IR 构造与 flat binary、ELF、COFF、Mach-O 各自成文件。拆分后所有
 - `src/lang_obj_coff.c`
 - `src/lang_obj_macho.c`
 - `src/CMakeLists.txt`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录

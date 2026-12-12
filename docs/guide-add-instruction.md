@@ -1,10 +1,11 @@
 ---
 title: 新增指令开发指南
 doc_id: GUIDE-INSN
-version: 0.26
+version: 0.27
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-12
+category: guide
 source_of_truth: false
 ---
 
@@ -25,7 +26,7 @@ source_of_truth: false
 | AI Agent | §2、§3、§4、§5、§6、§7、§8 | 强制约束仍以 [`AGENTS.md`](../AGENTS.md) 为准 |
 | 只想查编码 | §5、§6 | 数据行字段、元组换算、常见陷阱 |
 
-下文只在明显区分读者的章节标注 `〔人工〕` 或 `〔Agent〕`；未标注的章节对两者通用。项目级的“角色 → 文档”索引见 [`00-index.md`](00-index.md) §1 的“按角色速查”，本表只覆盖新增指令流程。
+下文只在明显区分读者的章节标注 `〔人工〕` 或 `〔Agent〕`；未标注的章节对两者通用。项目级的“角色 → 文档”索引见 [`index.md`](index.md) §1 的“按角色速查”，本表只覆盖新增指令流程。
 
 ## 1. 目的与范围
 

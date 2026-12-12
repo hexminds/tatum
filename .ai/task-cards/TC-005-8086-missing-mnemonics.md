@@ -182,7 +182,7 @@ bits 16 / repnz scasb      → F2 AE
      `rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz`（只在别处泛称），故改为
     在 §9.6 的算术/无操作数/前缀三处**补写**这些写法；§9.7 只加了
     收口结论。
-  3. `docs/plan/roadmap.md`、`docs/07-traceability.md`、
+  3. `docs/plan/roadmap.md`、`docs/traceability.md`、
      `docs/adr/0010-*.md` 不在白名单，但 G5/FR-65 的「TC-005 待办」
      状态会与实现矛盾，按「不留过期状态」同步（同 TC-003 的处理）。
 - **实测字节**：`rcl ax, 1`=`D1 D0`、`rcr byte [bx], 1`=`D0 1F`、

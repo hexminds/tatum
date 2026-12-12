@@ -27,7 +27,7 @@ ADR-0169 已置 Accepted，可以写实现代码。2026-12-02T00:01:24+08:00 实
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-02、INV-03）
+- 规范条款：`docs/charter.md` §5（INV-01、INV-02、INV-03）
 - 设计章节：`docs/design-insn-tables.md`（SSE/EVEX 形式、/s 方向、元组）、
   `docs/syntax-v0.1.md` §9
 - ADR：ADR-0169（本批，须 Accepted）；ADR-0115（审计）、ADR-0054（取证层级）、

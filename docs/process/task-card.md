@@ -1,10 +1,10 @@
 ---
 title: 任务卡模板与规则
 doc_id: PROCESS-TASK-CARD
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
@@ -51,8 +51,8 @@ related_inv: [INV-01]
 <能被不了解上下文的人看懂：改完后哪条命令的哪段输出会变。>
 
 ## 依据
-- 规范条款：`docs/syntax-v0.1.md` §x / `docs/01-charter.md` §x / INV-xx
-- 设计章节：`docs/05-high-level-design.md` §x / `docs/design-insn-tables.md` §x
+- 规范条款：`docs/syntax-v0.1.md` §x / `docs/charter.md` §x / INV-xx
+- 设计章节：`docs/high-level-design.md` §x / `docs/design-insn-tables.md` §x
 - ADR：<L2/L3 必须为 Accepted>
 - 上游计划项：`docs/plan/roadmap.md` <任务组>
 
@@ -93,7 +93,7 @@ related_inv: [INV-01]
 ## 需要同步的文档
 - [ ] `docs/development-status.md`（快照）
 - [ ] `docs/development-log.md`（编年条目）
-- [ ] <设计/规范章节、`07-traceability.md` 对应行、ADR 索引>
+- [ ] <设计/规范章节、`traceability.md` 对应行、ADR 索引>
 
 ## 实际改动 / 偏离项（完成后填写）
 <改动清单、红/绿证据、升版清单、与设计方案的差异及原因、未解决问题；

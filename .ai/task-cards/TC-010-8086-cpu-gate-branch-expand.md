@@ -122,7 +122,7 @@ related_inv: [INV-01, INV-06]
    - 文档：`syntax-v0.1.md` §9.6（8086 的分支形态与展开规则）、§9.7
      （`cpu 8086` 的能力边界）、`design-insn-tables.md` §5（门控与
      松弛三态）、`roadmap.md` §8（G6 前置完成）、`development-status.md`、
-     `development-log.md`、`docs/03-requirements.md`（实现时登记 FR）。
+     `development-log.md`、`docs/requirements.md`（实现时登记 FR）。
 
 2. **取向（为什么这样切）**
    - **用 `map == 1` 做通用门控**：`0F` 是 80286 引入的**整段操作码
@@ -246,7 +246,7 @@ related_inv: [INV-01, INV-06]
 - `docs/design-insn-tables.md` §5（松弛三态、映射级门控与行级 feature
   的分工）
 - `docs/plan/roadmap.md` §8（G6 前置：8086 侧 `0F` 门控已完成）
-- `docs/03-requirements.md`、`docs/07-traceability.md`（实现时登记 FR）
+- `docs/requirements.md`、`docs/traceability.md`（实现时登记 FR）
 - `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
 
 ## 实际改动 / 偏离项（完成后填写）

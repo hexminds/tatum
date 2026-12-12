@@ -23,7 +23,7 @@ Confirmed（2026-12-01 用户指定「先修复 bits 32 下 r64 的匹配问题�
 
 ## 依据
 
-- 规范：`docs/01-charter.md` INV-01、INV-06；`docs/syntax-v0.1.md`「`bits 32` 没有 REX」。
+- 规范：`docs/charter.md` INV-01、INV-06；`docs/syntax-v0.1.md`「`bits 32` 没有 REX」。
 - 既有实现：`emit_desc_*` 与 `enc_gpr_common` 已有 `AS185`（`lang_asm.c` 的 5209/6196 行）；VEX 路径缺同一判定。
 - 实测：`bits 32` + `andn rax, rbx, rcx` / `vcvtss2si rax, xmm0` / `blcfill rax, rbx` 被接受并编出 REX.W 形式；NASM 3.02 均拒绝（`instruction not supported in 32-bit mode`）。`bits 32` + `mov rax, rbx` 已正确报 `AS185`。
 

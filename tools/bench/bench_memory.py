@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""内存压力基线（`08-security-privacy.md` §2 的 T-02 测量脚本）。
+"""内存压力基线（`security-privacy.md` §2 的 T-02 测量脚本）。
 
 用法::
 
@@ -10,7 +10,7 @@
 ADR-0037/0038 的历史数字也不可比。
 
 输出一张 markdown 表：用例 / 输入规模 / 退出码 / 峰值工作集 / 首条诊断码。
-口径与判据见 `08-security-privacy.md` §2.1。
+口径与判据见 `security-privacy.md` §2.1。
 
 四条硬约束（改本脚本前先读）：
 

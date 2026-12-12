@@ -1,10 +1,11 @@
 ---
 title: Tatum 目标文件输出设计（ELF64 与 COFF）
 doc_id: DESIGN-OBJ
-version: 0.27
+version: 0.28
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-12
+category: design
 source_of_truth: true
 ---
 
@@ -13,7 +14,7 @@ source_of_truth: true
 > 本文档记录 P9"目标文件输出"阶段的设计决策与理由，供实现与审核对照。本阶段只实施 ELF64；COFF/Mach-O 沿用本文档的输出生成架构另行实施。语言行为以本文档与 [`docs/syntax-v0.1.md`](syntax-v0.1.md)（实施后同步更新）为准。状态：**已定稿**。
 
 - 更新日期：2026-11-10
-- 依据：[`docs/plan/roadmap.md`](plan/roadmap.md) §12（P9）、[`docs/05-high-level-design.md`](05-high-level-design.md)、[`docs/syntax-v0.1.md`](syntax-v0.1.md) 第 9 节、ELF64 System V ABI 规范。
+- 依据：[`docs/plan/roadmap.md`](plan/roadmap.md) §12（P9）、[`docs/high-level-design.md`](high-level-design.md)、[`docs/syntax-v0.1.md`](syntax-v0.1.md) 第 9 节、ELF64 System V ABI 规范。
 
 ## 1. 范围与验收基准
 
@@ -156,7 +157,7 @@ source_of_truth: true
 **文档同步清单**（AGENTS.md 第 9 节，实施时随代码更新）：
 
 - [`docs/syntax-v0.1.md`](syntax-v0.1.md)：§9.3 节属性语法与默认规则、§9.4 符号解析（global/extern、重定位）、§9.5 CLI（`-f`）、§9.7 限制（org 与 flat 的边界）。
-- [`docs/05-high-level-design.md`](05-high-level-design.md)：模块列表新增 `lang_obj`（输出生成）。
+- [`docs/high-level-design.md`](high-level-design.md)：模块列表新增 `lang_obj`（输出生成）。
 - [`docs/plan/roadmap.md`](plan/roadmap.md) §12：P9 从「展望」转为进行中/完成记录。
 - [`docs/testing.md`](testing.md)：测试规模数字同步。
 

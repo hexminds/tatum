@@ -4,7 +4,7 @@
 用法：
 
     python tests/doc_version.py --check                     # 提交锁（默认动作）
-    python tests/doc_version.py --bump docs/05-high-level-design.md # 版本 +0.1 并刷新日期
+    python tests/doc_version.py --bump docs/high-level-design.md # 版本 +0.1 并刷新日期
     python tests/doc_version.py --selftest                  # 在临时仓库验证锁有效
     python tests/doc_version.py --root <仓库根>             # 供测试注入临时目录
 

@@ -54,7 +54,7 @@ L2：新增一种输入容器格式（库文件）并改变 OMF 分支的 `-l` �
 - `tests/test-cases.cmake`、`docs/test-cases.md`、`docs/diagnostics.md`
   （后两者为生成物）：同步说明、检查数与诊断文案。
 - 文档：ADR-0223、`docs/adr/README.md`、`docs/design-linker.md`、
-  `docs/05-high-level-design.md`、`docs/development-status.md`、
+  `docs/high-level-design.md`、`docs/development-status.md`、
   `docs/development-log.md`。
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡。
 
@@ -126,7 +126,7 @@ L2：新增一种输入容器格式（库文件）并改变 OMF 分支的 `-l` �
 - `tests/test-cases.cmake`、`docs/test-cases.md`（生成）
 - `docs/diagnostics.md`（生成）
 - `docs/adr/0223-omf-dos-linking.md`、`docs/adr/README.md`
-- `docs/design-linker.md`、`docs/05-high-level-design.md`
+- `docs/design-linker.md`、`docs/high-level-design.md`
 - `docs/development-status.md`、`docs/development-log.md`
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡
 

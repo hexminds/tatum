@@ -17,20 +17,20 @@
   只有仓库根一棵 VS 多配置树，产物在 `build/bin/<Config>/`，单测在
   `build/tests/unit/<Config>/`（不是 `build/<Config>/`）。`ctest` 必须带
   `-C <Config>` 且 `< /dev/null`（否则 tatum 继承终端 stdin 永久等待）；
-  漏 `-C` 全报 `Not Run`，不是回归。出处：`docs/09-operations.md` §2。
+  漏 `-C` 全报 `Not Run`，不是回归。出处：`docs/operations.md` §2。
 - 宿主注入的大小写重复代理变量会让 MSBuild 复制环境块时报 `MSB6001`、
   全部 CL 调用失败。构建前用 Bash `env -u HTTPS_PROXY -u https_proxy -u
   HTTP_PROXY -u http_proxy -u ALL_PROXY -u all_proxy ...` 清除；只 unsets
-  小写不够。出处：`docs/09-operations.md` §1.4、§3。
+  小写不够。出处：`docs/operations.md` §1.4、§3。
 - 跑 Python 测试前 `unset PYTHONPATH`。症状不是断言失败，而是 `unit_python`
   日志混入 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]` 后提前退出、
   没有 `Ran N tests` 汇总；合并临时文件到一个目录再删无效（守卫按整棵树计数）。
-  这是环境限制，不改测试断言。出处：`docs/09-operations.md` §3、
+  这是环境限制，不改测试断言。出处：`docs/operations.md` §3、
   `docs/development-log.md` 搜 `safe-delete`、`.ai/bug-log.md` BUG-002。
 - 链接瞬态：`LNK1235`（`tatum_core.lib` COFF 符号表损坏）只定点删该 lib 与
   `build/src/tatum_core.dir/Debug/*.obj` 后重建；`LNK1209` 删该目标 `.pdb`
   与 `.tlog`；`LNK1168` 多半是活会话占着 `tatum-dbg.exe`。**别删整棵构建树。**
-  出处：`docs/09-operations.md` §3。
+  出处：`docs/operations.md` §3。
 - 判断构建是否卡死：看 `build` 下近三分钟有没有新 `.exe`；生成/配置阶段
   超过 30 秒或 MSBuild 长时间无输出，先怀疑跑在沙箱里而不是机器慢。
 - 外部工具走环境变量（`NASM_EXE`/`ML64_EXE`/`DUMPBIN_EXE`/`READELF`/
@@ -41,7 +41,7 @@
   `C:/`）、诊断串是 UTF-16LE、取字节读 COFF 的 `.text$mn` 而不是 `/Fl` 清单。
   出处：`docs/reference/sources.md`、`docs/comparison/`。
 - 改最低工具版本（如 CMake）时，`CMakeLists.txt` 只是源头，还要同步
-  `04-tech-selection.md`、`09-operations.md`（三平台各一处）、
+  `technology-selection.md`、`operations.md`（三平台各一处）、
   `reference/sources.md`、`onboarding/01-environment.md`、`README.md`
   徽章与正文；ADR 索引与 status 的关键数字（文档数/ADR 数）也要跟。
   出处：ADR-0216、TC-305。
@@ -64,7 +64,7 @@
   dump 测试实际源码再怀疑编码器。清单断言按节头定位，别写死「第 N 行」。
 - `fuzz_smoke` 同时覆盖汇编与反汇编；判零发现前先看摘要里的 `assemble=` /
   `disasm=` 两档计数。determinism 口径是同一 seed **且同一版脚本**。出处：
-  `docs/testing.md`、`docs/08-security-privacy.md` §2。
+  `docs/testing.md`、`docs/security-privacy.md` §2。
 - `test_link_omf` 的 `Capture.errors` 跨用例累计、不会自动清零；新用例若断言
   “加载/布局无诊断”，开头必须 `cap->errors = 0`，否则会继承上一用例故意
   触发的错误计数，看起来像新用例回归。出处：TC-316、`test_link_omf.c`。
@@ -464,7 +464,7 @@
   误判成 common。出处：`lang_obj.c`、TC-315。
 - **多配置树里 `build/bin/tatum.exe` 可能是旧 Release**：验证要用
   `build/bin/<Config>/tatum.exe`（单测在 `build/tests/unit/<Config>/`），
-  否则会看到已修好的解析错误（如 `PA006`）复现。出处：`09-operations.md`
+  否则会看到已修好的解析错误（如 `PA006`）复现。出处：`operations.md`
   §2、TC-315。
 
 - **16 位可运行夹具必须保证 call/ret 配对**：`call`（近）只压 IP，

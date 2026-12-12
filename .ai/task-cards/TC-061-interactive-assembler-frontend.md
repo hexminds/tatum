@@ -28,7 +28,7 @@ related_inv: [INV-06, INV-07]
 4. 为「逐语句字节」在汇编器里加可选收集 `LangAsmSpans`，并给 `lang_run`
    加内存装配入口 `lang_run_image`。
 
-不在范围内：反汇编（P12）、执行/单步/寄存器（无模拟器，`01-charter.md`
+不在范围内：反汇编（P12）、执行/单步/寄存器（无模拟器，`charter.md`
 Non-goals）、对象格式输出（交互器只按 flat binary 语义）、`cpu`/`section`
 的会话内切换。
 
@@ -74,7 +74,7 @@ Non-goals）、对象格式输出（交互器只按 flat binary 语义）、`cpu
 3. **兼容性与影响面**
    - `tatum` 与其产物**零变化**：`LangAsmOptions` 新增字段默认为 `NULL`，
      现有调用点与 Golden 不动；`lang_run_stream` 逻辑不变（新增函数与其并列）。
-   - 新增一个可执行目标 → `09-operations.md` §2/§4 与发布清单同步。
+   - 新增一个可执行目标 → `operations.md` §2/§4 与发布清单同步。
 4. **被否决的方案**（详见 ADR-0052 §3）：`tatum` 子命令；真增量汇编；
    解析 `-l` 清单取字节；preproc 前端；首版就做 `U`。
 5. **验证方式**
@@ -92,8 +92,8 @@ Non-goals）、对象格式输出（交互器只按 flat binary 语义）、`cpu
   `tests/unit/test_lang_asm.c`、`tests/test-cases.cmake`、
   `docs/test-cases.md`（重新生成）
 - `docs/adr/0052-interactive-assembler-frontend.md`（新）、`docs/adr/README.md`
-- `docs/reference/tatum-dbg.md`（新）、`docs/00-index.md`
-- `docs/09-operations.md`、`docs/testing.md`、`docs/plan/roadmap.md`、
+- `docs/reference/tatum-dbg.md`（新）、`docs/index.md`
+- `docs/operations.md`、`docs/testing.md`、`docs/plan/roadmap.md`、
   `docs/development-status.md`、`docs/development-log.md`
 - `.ai/task-cards/TC-061-interactive-assembler-frontend.md`（本卡）
 
@@ -102,7 +102,7 @@ Non-goals）、对象格式输出（交互器只按 flat binary 语义）、`cpu
 - 不得改 `tatum` 的选项表、退出码与既有诊断文案（INV-07）；
 - 不得改 `lang_asm_assemble` 在**未请求 spans** 时的任何行为或产物字节；
 - 不得为通过测试放宽既有 Golden 或删除用例；
-- 不得在交互器里引入模拟器/执行能力（`01-charter.md` Non-goals）；
+- 不得在交互器里引入模拟器/执行能力（`charter.md` Non-goals）；
 - 通用禁止项见 `AGENTS.md` §8。
 
 ## 测试计划（先于实现填写）

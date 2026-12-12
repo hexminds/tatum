@@ -52,7 +52,7 @@ related_inv: [INV-01, INV-06, INV-07]
      标志位读写、不影响 IP/其他寄存器）。
    - `tests/test-cases.cmake`：登记新增用例（CTest 数变化）。
    - 文档：`docs/reference/tatum-dbg.md` §2/§4 增三命令与执行内存说明；
-     `docs/design-execution-engine.md` §8 同步命令契约；`docs/00-index.md`、
+     `docs/design-execution-engine.md` §8 同步命令契约；`docs/index.md`、
      `docs/adr/README.md` 登记 ADR-0113；`docs/development-status.md`、
      `docs/development-log.md` 同步状态与编年。
    - 生成物：`docs/diagnostics.md`（`tools/gen_diag_codes.py`）、
@@ -104,7 +104,7 @@ related_inv: [INV-01, INV-06, INV-07]
 - `tests/unit/test_exec.c`、`tests/unit_tests_dbg.py`、`tests/test-cases.cmake`
 - `docs/adr/0113-db-debug-command-set.md`、`docs/adr/README.md`
 - `docs/reference/tatum-dbg.md`、`docs/design-execution-engine.md`
-- `docs/00-index.md`、`docs/development-status.md`、`docs/development-log.md`
+- `docs/index.md`、`docs/development-status.md`、`docs/development-log.md`
 - `docs/diagnostics.md`（仅由生成器重生成）、`docs/test-cases.md`（同上）
 - `.ai/task-cards/TC-161-*.md`、`.ai/sessions/`、`.workbuddy/memory/`
 

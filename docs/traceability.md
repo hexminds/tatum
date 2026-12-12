@@ -5,14 +5,15 @@ version: 0.76
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
+category: quality
 source_of_truth: true
 ---
 
 # 追踪矩阵
 
-> 需求（[`03-requirements.md`](./03-requirements.md)）→ 设计 → ADR → 实现 → 测试的全链路对照。
+> 需求（[`requirements.md`](./requirements.md)）→ 设计 → ADR → 实现 → 测试的全链路对照。
 >
-> **校验**：`tests/check_docs.py` 要求 `03-requirements.md` 中定义的每个 FR / NFR 在本文件有一行，缺行即失败。状态列必须与需求表一致。
+> **校验**：`tests/check_docs.py` 要求 `requirements.md` 中定义的每个 FR / NFR 在本文件有一行，缺行即失败。状态列必须与需求表一致。
 | FR-90 | `syntax` §9.7、`guide-user-manual` §8.3、ADR-0060 | ADR-0060（Accepted，2026-11-21；D1 默认追加不加开关、D2 一列字节三列「条」不混单位、D3 类别在分派点标注、D4 `nobits` 与空段照列、D5 位置与列宽、§4 清单哨兵改按节头定位） | `src/lang_asm.c`（`LST_KIND_*`、`LstRec.kind`、`Asm.cur_kind`、`asm_stmt_inner` 十二个分派点、`render_listing_stats`）、`tests/unit/test_lang_asm.c`（`list_find_section` + 5 处哨兵改造 + 统计断言）、`tests/golden/expected/lang_listing.lst`（追加一节） | `test_lang_asm`（8588 → **8611**）、`golden_lang_listing`、Debug/Release ctest 262/262 | 已实现 |
 | FR-91 | `syntax` §9.7、ADR-0061 | ADR-0061（Accepted，2026-11-21；D1 三条句法（必须占满）、D2 按元素宽度取低位、D3 六条边界、D4 新码 `AS239` 一类三文案、D5 与 `strict` 不交叉、D6 与 `& 0xFF` 同字节） | `src/lang_asm.c`（`asm_data` 的 `trunc(...)` 外壳剥离、`emit_data_value`/`emit_value` 的 `wrap`、`diag_codes.def` 的 `AS239`）、`tests/unit/test_lang_asm.c`（四宽度与算术写法并列 + 七条边界 + `db foo(1)` 回归） | `test_lang_asm`（8629 → **8657**）、Debug/Release ctest 262/262 | 已实现 |
 | FR-92 | `syntax` §9.7、`guide-user-manual` §8.3、ADR-0062 | ADR-0062（Accepted，2026-11-21；D1 `行:列` 格式、D2 列号取标识符起始列、D3 去重键扩到列（修订 ADR-0034 D1）、D4 两级排序同步、D5 槽位零增长、D6 不兼容范围、D7 仍不覆盖读写区分） | `src/lang_asm.c`（`XrefRec`/`XrefSlot`/`XrefOrder`/`XrefAgg` 加列、`xref_hash`、`asm_note_ref` 调用点、两个比较器、xref 渲染 `%d:%d`）、`tests/unit/test_lang_asm.c`（16 位 bin 的 `4:13` + ADR-0034 三条性质改写）、`tests/golden/expected/lang_listing.lst` | `test_lang_asm`（8657 → **8656**，删掉「\`7, 7\` 不存在」一条）、`golden_lang_listing`、Debug/Release ctest 262/262 | 已实现 |
@@ -32,7 +33,7 @@ source_of_truth: true
 
 ## 1. 功能需求矩阵
 
-缩写：`insn` = `design-insn-tables.md`，`syntax` = `syntax-v0.1.md`，`kw` = `keywords.md`，`macro` = `macro-system.md`，`asm` = `05-high-level-design.md`，`obj` = `design-object-files.md`，`roadmap` = `plan/roadmap.md`。
+缩写：`insn` = `design-insn-tables.md`，`syntax` = `syntax-v0.1.md`，`kw` = `keywords.md`，`macro` = `macro-system.md`，`asm` = `high-level-design.md`，`obj` = `design-object-files.md`，`roadmap` = `plan/roadmap.md`。
 
 | FR | 设计出处 | ADR | 实现 | 测试 | 状态 |
 | --- | --- | --- | --- | --- | --- |
@@ -125,7 +126,7 @@ source_of_truth: true
 | FR-42 | `kw` §7 | ADR-0006 | `src/cli.c`、`src/lang_run.c` | `golden_lang_cli_branch_auto`、`golden_lang_cli_branch_none`、`golden_lang_cli_invalid_frontend` | 已实现 |
 | FR-43 | `syntax` §9.5 | — | `src/cli.c`、`src/config.c` | `golden_cli_duplicate_output`、`golden_cli_empty_output`、`golden_cli_same_file`、`golden_cli_output_unwritable` | 已实现 |
 | FR-66 | `syntax` §9.5/§9.5.1；`kw` §7 | — | `src/lang_asm.c`（清单记录与渲染）、`src/lang_run.c`（写出清单）、`src/cli.c`（`-l/--list` 与选项校验）、`src/outfile.c`（`outfile_same_path` 同名校验）、`include/tatum/tatum.h`（`list_file`） | `test_lang_asm`（清单文本结构、地址/字节/续行/段标记、空源码与 align/多段 62 项检查）、`golden_lang_listing`、`golden_lang_list_preproc`、`golden_lang_list_emit_asm`、`golden_lang_list_stdout`、`golden_lang_list_same_output`、`golden_lang_list_dump_tokens`、`golden_lang_list_duplicate`、`golden_lang_list_empty_name` | 已实现 |
-| FR-44 | `insn` §6；`00-index.md` §1.4 | ADR-0003 | `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`、`tests/gen_test_docs.py` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync` | 已实现 |
+| FR-44 | `insn` §6；`index.md` §1.4 | ADR-0003 | `tools/gen_insn_tables.py`、`tools/gen_cpu_tables.py`、`tests/gen_test_docs.py` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync` | 已实现 |
 | FR-45 | `syntax` §2.5 | ADR-0003 | `tools/gen_lexer_dfa.py`、`docs/web/js/lexer-dfa.js`（生成） | `lexer_dfa_gen`、`lexer_dfa_diff`、`golden_lang_dump_tokens` | 已实现 |
 | FR-46 | `00-index`；`process/document-versioning.md` | ADR-0003 | `tests/check_docs.py`、`tests/doc_version.py`、`.githooks/pre-commit` | `check_docs`、`test_docs_sync` | 已实现 |
 
@@ -133,10 +134,10 @@ source_of_truth: true
 
 | NFR | 设计出处 | 实现/约束 | 验收 | 状态 |
 | --- | --- | --- | --- | --- |
-| NFR-01 | `05-high-level-design.md` §7 | `CMakeLists.txt` 平台分支 | 各平台构建 + 完整 ctest（当前仅 Windows 实测） | 部分 |
-| NFR-02 | `04-tech-selection.md` §4 | 无常量依赖；`compat.h` 隔离平台差异 | 依赖清单审查 | 已实现 |
+| NFR-01 | `high-level-design.md` §7 | `CMakeLists.txt` 平台分支 | 各平台构建 + 完整 ctest（当前仅 Windows 实测） | 部分 |
+| NFR-02 | `technology-selection.md` §4 | 无常量依赖；`compat.h` 隔离平台差异 | 依赖清单审查 | 已实现 |
 | NFR-03 | `c-coding-style.md` §2.2 | `/W4`、`-Wall -Wextra -Wpedantic` | 构建日志零 warning | 已实现 |
-| NFR-04 | `00-index.md` §1.4 | 各生成器 `--check` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync`、`lexer_dfa_gen` | 已实现 |
+| NFR-04 | `index.md` §1.4 | 各生成器 `--check` | `insn_tables_gen`、`doc_cpu_names`、`test_docs_sync`、`lexer_dfa_gen` | 已实现 |
 | NFR-05 | `testing.md` §7 | 用例注释记录 NASM / iced-x86 版本 | 抽查用例注释与 `development-log.md` | 已实现 |
 | NFR-06 | `syntax` §9.5 | `src/diag.c` | `golden_fail_location`、`test_diag` | 已实现 |
 | NFR-07 | `adr/0029` §4 | `tools/bench/bench_assemble.py`、`src/lang_asm.c`（`reg_lookup`） | 基线脚本人工核对（不入 CTest） | 已实现 |
@@ -152,9 +153,9 @@ source_of_truth: true
 
 ## 4. 维护规则
 
-1. `03-requirements.md` 新增 FR/NFR 后，必须在本文件加一行；`check_docs.py` 会检查覆盖。
+1. `requirements.md` 新增 FR/NFR 后，必须在本文件加一行；`check_docs.py` 会检查覆盖。
 2. 状态变更两处同时改；只改一处即视为文档不一致。
 3. 测试列写**用例名**，不写「已测试」。新增用例覆盖旧缺口时同步更新。
 4. 「未实现」条目的去向必须在 `plan/roadmap.md` 有对应任务组。
 5. 本文件不复制用例说明——用例语义在 `test-cases.md`（生成物）。
-6. 流程、角色与文档框架类 ADR（如 ADR-0128）不映射到 FR/NFR，登记在 `adr/README.md` 索引与 `00-index.md` 即可。
+6. 流程、角色与文档框架类 ADR（如 ADR-0128）不映射到 FR/NFR，登记在 `adr/README.md` 索引与 `index.md` 即可。

@@ -56,7 +56,7 @@ L2：新增语言可见行为（`--syntax masm` 的预处理语义），按
 - `tests/unit/test_directives.c`：新增 MASM 预处理用例块。
 - `tests/unit/test_lang_asm.c`：新增「MASM 源经完整管线」的端到端用例。
 - `docs/syntax-v0.1.md` §9.5.4、`docs/diagnostics.md`（重新生成）、
-  `docs/07-traceability.md`、`docs/development-status.md`、
+  `docs/traceability.md`、`docs/development-status.md`、
   `docs/development-log.md`、`docs/adr/README.md`。
 
 ### 2. 取向
@@ -118,7 +118,7 @@ L2：新增语言可见行为（`--syntax masm` 的预处理语义），按
   `src/preproc.c`、`src/preproc_cond.c`、`src/CMakeLists.txt`
 - `src/diag_codes.def`、`docs/diagnostics.md`（生成物，重新生成）
 - `tests/unit/test_directives.c`、`tests/unit/test_lang_asm.c`
-- `docs/syntax-v0.1.md`、`docs/07-traceability.md`、`docs/adr/README.md`、
+- `docs/syntax-v0.1.md`、`docs/traceability.md`、`docs/adr/README.md`、
   `docs/development-status.md`、`docs/development-log.md`
 - `.ai/sessions/`、本卡
 

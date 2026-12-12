@@ -1,10 +1,10 @@
 ---
 title: 入门索引
 doc_id: ONBOARDING-INDEX
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
@@ -29,8 +29,8 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：**一个可执行文件**
 先读三处，不要展开：
 
 1. [`README.md`](../../README.md) 的「能力」表：产品边界与已知限制。
-2. [`01-charter.md`](../01-charter.md) §1–§3：做什么、不做什么、Non-goals。
-3. [`02-glossary.md`](../02-glossary.md)：术语的唯一出处；遇到不认识的词先查这里，不要自造同义词。
+2. [`charter.md`](../charter.md) §1–§3：做什么、不做什么、Non-goals。
+3. [`glossary.md`](../glossary.md)：术语的唯一出处；遇到不认识的词先查这里，不要自造同义词。
 
 设计取向是**语法清晰、行为可解释、易于扩展**；不追求兼容既有汇编器语法，但提供 `--syntax nasm` 方言，以逐字节对拍为判据。
 
@@ -64,7 +64,7 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：**一个可执行文件**
 | 上一轮实际发生了什么、有哪些偏离项 | `.ai/sessions/` 最新一份 |
 | 为什么这样设计 | [`../adr/README.md`](../adr/README.md) 与对应 ADR |
 | 测试策略与验证矩阵 | [`../testing.md`](../testing.md) §1.1 |
-| 构建、发布、环境坑 | [`../09-operations.md`](../09-operations.md) |
+| 构建、发布、环境坑 | [`../operations.md`](../operations.md) |
 
 **不要**整读 `development-log.md`、`test-cases.md`、`tests/test-cases.cmake` 或任何生成物；用 `grep` 定位后按行读取。
 
@@ -99,11 +99,11 @@ python tests/doc_version.py --check
 | 问题 | 去处 |
 | --- | --- |
 | 不知道自己的职责/决策权 | [`../roles.md`](../roles.md) |
-| 不认识某个词 | [`../02-glossary.md`](../02-glossary.md) |
+| 不认识某个词 | [`../glossary.md`](../glossary.md) |
 | 不确定改动级别、要不要 ADR | [`../process/change-control.md`](../process/change-control.md) §1 |
 | 不知道怎么开卡、卡里写什么 | [`../process/task-card.md`](../process/task-card.md) |
 | 不知道跑哪些验证 | [`../testing.md`](../testing.md) §1.1 |
-| 构建/测试报错 | [`01-environment.md`](./01-environment.md) §7、[`../09-operations.md`](../09-operations.md) §3 |
+| 构建/测试报错 | [`01-environment.md`](./01-environment.md) §7、[`../operations.md`](../operations.md) §3 |
 | 文档之间冲突 | `AGENTS.md` §10：停止、记录、说明两个出处、等决策 |
 | 外部贡献/许可 | [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md)、[`../../LICENSE`](../../LICENSE) |
 

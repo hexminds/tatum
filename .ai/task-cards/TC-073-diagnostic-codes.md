@@ -40,7 +40,7 @@ related_inv: [INV-06, INV-07]
 - `docs/adr/0056-diagnostic-codes.md`（D1–D8）
 - `docs/syntax-v0.1.md` §8.4（诊断是多错误的、上限只约束错误）
 - `docs/keywords.md` §7（`-o` 重复、前缀字符等用法错误的口径）
-- `docs/09-operations.md` §7（退出码与 stderr 契约，INV-06/INV-07）
+- `docs/operations.md` §7（退出码与 stderr 契约，INV-06/INV-07）
 - 未完成事项：`docs/development-status.md` 的「诊断分级/错误码」待决项
 - 上游：用户 2026-11-21 选定「诊断分级与错误码」，并以卡片确认
   「机制 + CLI/IO 全量」「`error[AS014]:` 格式」「CLI 一并收敛」
@@ -110,10 +110,10 @@ L2：语言可见行为（诊断输出格式）+ 公共 API 契约（`TatumDiagS
 - `tests/unit/*.c`（仅 sink 签名同步，不改断言语义）
 - `docs/diagnostics.md`（新增生成物）
 - `docs/adr/0056-diagnostic-codes.md`、`docs/adr/README.md`
-- `docs/syntax-v0.1.md`、`docs/keywords.md`、`docs/09-operations.md`
+- `docs/syntax-v0.1.md`、`docs/keywords.md`、`docs/operations.md`
 - `docs/guide-user-manual.md`（示例输出）
-- `docs/testing.md`、`docs/08-security-privacy.md`（§7 诊断可追踪性）
-- `docs/00-index.md`、`docs/development-status.md`、`docs/development-log.md`
+- `docs/testing.md`、`docs/security-privacy.md`（§7 诊断可追踪性）
+- `docs/index.md`、`docs/development-status.md`、`docs/development-log.md`
 - `.ai/task-cards/TC-073-diagnostic-codes.md`
 - `.ai/sessions/SESSION-20261121-*.md`
 
@@ -153,13 +153,13 @@ L2：语言可见行为（诊断输出格式）+ 公共 API 契约（`TatumDiagS
 - [x] `docs/adr/0056-diagnostic-codes.md` + `docs/adr/README.md` 索引行
 - [x] `docs/syntax-v0.1.md` §8.4（码与分级）
 - [x] `docs/keywords.md` §7.3（用法错误的诊断形态，新增小节）
-- [x] `docs/09-operations.md` §7（退出码与 stderr 契约）
+- [x] `docs/operations.md` §7（退出码与 stderr 契约）
 - [x] `docs/guide-user-manual.md` §2.1（退出码与诊断形态）
 - [x] `docs/testing.md` §1.1 矩阵行 + §4.2 `NO_CASE` + §4.4 脚本说明
-- [x] `docs/00-index.md`（文档地图与生成物两处登记）
+- [x] `docs/index.md`（文档地图与生成物两处登记）
 - [x] `docs/development-status.md`、`docs/development-log.md`、`plan/roadmap.md` §12
 - [x] `.ai/sessions/SESSION-20261121-02.md`
-- [x] `docs/08-security-privacy.md` 无需改动：`diagnostics.md` §5 讲的是终端
+- [x] `docs/security-privacy.md` 无需改动：`diagnostics.md` §5 讲的是终端
       注入与 T-07 控制字符转义（不在本批范围），与错误码无关；白名单此条
       系设计时的误记
 
@@ -185,7 +185,7 @@ L2：语言可见行为（诊断输出格式）+ 公共 API 契约（`TatumDiagS
   正则兼容带码形态 + 新增 `NO_CASE`。
 - `tests/CMakeLists.txt`：注册 `diag_codes_check`；`tests/test-cases.cmake` 登记
   3 条新用例，`docs/test-cases.md` 重生成（249）。
-- `docs/diagnostics.md`（新增生成物）、`docs/00-index.md`（两处登记）。
+- `docs/diagnostics.md`（新增生成物）、`docs/index.md`（两处登记）。
 
 **红/绿证据**
 

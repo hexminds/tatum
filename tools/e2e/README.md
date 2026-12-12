@@ -66,7 +66,7 @@ python tools/e2e/nasm_compat_probe.py
 
 ## 判据为什么落在字节上
 
-预处理输出允许空白与注释差异（`docs/language-spec.md` §3「未修改的行按输入
+预处理输出允许空白与注释差异（`docs/language-specification.md` §3「未修改的行按输入
 原文输出」，被宏改写的行才重新渲染），比文本会产生大量假阳性；比整文件会把
 符号表、节头顺序这类与预处理无关的差异算成缺陷。所以只比**可分配节的字节**：
 

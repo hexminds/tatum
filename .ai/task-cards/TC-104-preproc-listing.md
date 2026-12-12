@@ -49,7 +49,7 @@ lang 侧的汇编清单**一个字节都不许变**。
   调用点；新增 `-l` 与 `-M` 的 `CL006` 互斥；改 `--help` 里 `-l` 的描述。
   `opt.list_file` 已经在线路上（`cli.c:964`），preproc 侧直接读。
 - `docs/keywords.md` §7、`docs/syntax-v0.1.md` §9.5.2（新增）、
-  `docs/03-requirements.md`（FR-99）、`docs/07-traceability.md`、
+  `docs/requirements.md`（FR-99）、`docs/traceability.md`、
   `docs/adr/README.md`（索引 0070 行）。
 
 ### 2. 取向

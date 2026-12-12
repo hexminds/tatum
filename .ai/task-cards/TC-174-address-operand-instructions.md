@@ -27,7 +27,7 @@ movdir64b / enqcmd(s)（推荐）」）
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-02 生成物、INV-03 数据驱动、
+- 规范条款：`docs/charter.md` §5（INV-02 生成物、INV-03 数据驱动、
   INV-04 行序、INV-06 诊断带位置、INV-07 CLI 契约）
 - 设计章节：`docs/design-insn-tables.md`（编码规格、类型词、`ia`）、
   `docs/syntax-v0.1.md` §9.3（扩展键）、§9.7（地址尺寸）

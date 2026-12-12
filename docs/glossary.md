@@ -5,6 +5,7 @@ version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
+category: overview
 source_of_truth: true
 ---
 
@@ -78,7 +79,7 @@ source_of_truth: true
 | **红阶段 / 绿阶段**（red / green phase） | TDD 的两个阶段：先让新用例按预期失败，再做最小实现让它通过。定义见 [`process/tdd-policy.md`](./process/tdd-policy.md) §3/§5。 | 「测试阶段」 |
 | **基线**（baseline） | 当前被接受的构建与测试状态（如双配置 CTest 全绿、用例数），用于判断改动是否引入回归。 | 「标准值」 |
 | **对拍**（differential comparison） | 同一输入交给两个实现，逐字节或逐行比较输出；判责口径见 `AGENTS.md` §2.2 与 [`tests/compare_nasm/`](../tests/compare_nasm/)。 | 「对拷」 |
-| **探针**（probe） | 为观察某一行为临时构造的最小输入或脚本；结论转正后按 [`00-index.md`](./00-index.md) §1.3 归档或删除。 | — |
+| **探针**（probe） | 为观察某一行为临时构造的最小输入或脚本；结论转正后按 [`index.md`](./index.md) §1.3 归档或删除。 | — |
 | **读者角色**（reader role） | 项目内部读者/贡献者代号：`OWNER`、`A`、`ARCH`、`D`、`T`、`REV`、`SEC`、`DOC`、`REL`、`CONTRIB`；职责与阅读路径见 [`roles.md`](./roles.md)。 | 「用户类型」 |
 | **权限区**（permission zone） | 绿区/黄区/红区三级自主与确认边界；定义见 `AGENTS.md` §4。 | 「权限等级」 |
 | **提交授权**（commit authorization） | 允许执行提交/推送的来源与范围；定义见 `AGENTS.md` §9。 | 「提交许可」 |

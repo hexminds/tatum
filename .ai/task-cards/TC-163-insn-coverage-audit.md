@@ -27,7 +27,7 @@ Appendix F 为候选全集，以双汇编试探法给出「NASM 接受而 tatum 
   分类与统计；支持 `--check` 比对既有报告。
 - 新增 `docs/comparison/nasm-insn-coverage-audit-2026-11.md`：记录判据、
   语料来源、脚本版本、候选三类清单与未定项。
-- 同步 `docs/00-index.md`、`docs/development-status.md`、
+- 同步 `docs/index.md`、`docs/development-status.md`、
   `docs/plan/roadmap.md`（新增 P19 条目）与 ADR 索引。
 
 ## 不在范围

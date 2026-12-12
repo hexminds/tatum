@@ -66,7 +66,7 @@ L2：32 位节 `dd seg sym` 从报 `AS020` 变为接受，新增 OMF 重定位
   32 位 `dd seg sym` 结构 Golden 与 NASM 语义归一后的链接对拍。
 - 文档：`docs/adr/0230-omf-seg32-loc13.md`、`docs/adr/README.md`、
   `docs/design-object-files.md` §10、`docs/design-linker.md` §17、
-  `docs/syntax-v0.1.md` §9.7、`docs/07-traceability.md`、
+  `docs/syntax-v0.1.md` §9.7、`docs/traceability.md`、
   `docs/development-status.md`、`docs/development-log.md`、
   `docs/test-cases.md`（生成物）。
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡。
@@ -134,7 +134,7 @@ L2：32 位节 `dd seg sym` 从报 `AS020` 变为接受，新增 OMF 重定位
 - `docs/adr/0230-omf-seg32-loc13.md`、`docs/adr/README.md`、
   `docs/design-object-files.md`、`docs/design-linker.md`、
   `docs/syntax-v0.1.md`、`docs/diagnostics.md`、
-  `docs/07-traceability.md`、`docs/development-status.md`、
+  `docs/traceability.md`、`docs/development-status.md`、
   `docs/development-log.md`、`docs/test-cases.md`
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡
 

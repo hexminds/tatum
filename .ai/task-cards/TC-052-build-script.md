@@ -12,7 +12,7 @@ related_inv: [INV-01]
 
 # TC-052 构建脚本固化并行度与环境清理
 
-> **L1**：新增 `tools/build.sh` 并同步 `docs/09-operations.md`，不碰编译器
+> **L1**：新增 `tools/build.sh` 并同步 `docs/operations.md`，不碰编译器
 > 选项、不改 CMake 配置、不改语言可见行为。用户 2026-11-19 指令：
 > 「把 `CMAKE_BUILD_PARALLEL_LEVEL=6` 放到编译脚本里」——此前靠人肉
 > `export`，漏一次就是 54 分 51 秒的全量构建。
@@ -45,7 +45,7 @@ related_inv: [INV-01]
 ## 改动清单（白名单）
 
 - 新增 `tools/build.sh`
-- `docs/09-operations.md` §2（构建入口）、§3（两处前置条件指向脚本）
+- `docs/operations.md` §2（构建入口）、§3（两处前置条件指向脚本）
 - `docs/development-log.md`、`.ai/sessions/`（按 §3 文档同步顺序）
 
 ## 验收

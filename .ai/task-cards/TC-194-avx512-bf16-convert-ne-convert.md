@@ -32,7 +32,7 @@ Confirmed（2026-11-30，用户确认「按方案开工」：8 助记符 / 18 �
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-02 生成物、INV-03 数据驱动、
+- 规范条款：`docs/charter.md` §5（INV-02 生成物、INV-03 数据驱动、
   INV-04 行序、INV-08 跨平台同字节）
 - 设计章节：`docs/design-insn-tables.md`（EVEX 广播与元组、VEX
   规格、能力键）、`docs/keywords.md` §7、`docs/syntax-v0.1.md` §9.7

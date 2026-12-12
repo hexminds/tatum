@@ -79,7 +79,7 @@ L2：在已 Accepted 的 L3 授权范围内扩展模块与交互命令，新增�
 - `tests/unit/test_exec.c`, `tests/unit_tests_dbg.py`, `tests/test-cases.cmake`,
   `docs/test-cases.md`（生成物）
 - `docs/design-execution-engine.md`, `docs/reference/tatum-dbg.md`,
-  `docs/development-status.md`, `docs/development-log.md`, `docs/00-index.md`
+  `docs/development-status.md`, `docs/development-log.md`, `docs/index.md`
 - `.ai/bug-log.md`, `.ai/sessions/`
 
 ## 明确禁止

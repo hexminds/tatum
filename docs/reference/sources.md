@@ -1,10 +1,10 @@
 ---
 title: Tatum 外部参考资料
 doc_id: REF-SOURCES
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
@@ -16,7 +16,7 @@ source_of_truth: false
 
 1. 引用外部资料前先查 §2 是否已登记；未登记的先补一行再引用。
 2. **外部工具是核对手段，不是设计标准**：NASM/iced-x86 的行为差异只在能解释清楚时接受（[`AGENTS.md`](../../AGENTS.md) §8 明令不得擅自把其他汇编器行为当标准）。
-3. 工具版本必须写进测试注释或 [`development-log.md`](../development-log.md)；只有版本号、没有校验和锁定的工具不得成为构建依赖（[`00-index.md`](../00-index.md) §1.4）。
+3. 工具版本必须写进测试注释或 [`development-log.md`](../development-log.md)；只有版本号、没有校验和锁定的工具不得成为构建依赖（[`index.md`](../index.md) §1.4）。
 4. 被否决的方案记在 §4，避免"翻案式复活"——重开讨论必须先读该条。
 5. **本机路径一律写 `~/...`**：文档与脚本里引用本机检出、工具或手册时，不写含用户名的绝对路径（`C:/Users/<name>/...`、`/home/<name>/...`）。文档用 `~/github/...` 这类相对家目录的写法；脚本用 `Path.home()` / `os.path.expanduser()` 或环境变量（如 `NASM_EXE`、`NASMDOC_PDF`）兜底，保证换机器可跑、随仓库发布不带出用户名。
 6. **两家厂商手册按"谁定义谁为准"取用**：Intel 起源的编码以 S-01 为准；AMD 起源的扩展（3DNow!、SSE4a、XOP/TBM/LWP、`clzero`、`monitorx`/`mwaitx`、`rdpru`、`prefetchw`）以 S-10 为准。同一编码两家形式表不一致时，先看硬件实测（ADR-0054 §9 的取证层级）；仍无法裁决则以 S-02 的字节为对拍基线，并在 ADR 里登记偏离。AMD 手册修订滞后于 Intel——AVX-512、APX、AVX10 只认 S-01。
@@ -65,8 +65,8 @@ source_of_truth: false
 
 | 方案 | 结论 | 理由 | 记录位置 |
 | --- | --- | --- | --- |
-| 做 NASM 语法兼容层 | 否决（Non-goal） | 兼容目标会锁死语法演进；只借鉴设计，不以其他汇编器行为为标准 | [`01-charter.md`](../01-charter.md) §3.1、[`AGENTS.md`](../../AGENTS.md) §8 |
-| 引入第三方运行时依赖（编码库 / ELF 库） | 否决（Non-goal） | 与"零运行时依赖 + 自持编码表"冲突，且无法逐字节解释产物 | [`01-charter.md`](../01-charter.md) §3.6、INV-05 |
+| 做 NASM 语法兼容层 | 否决（Non-goal） | 兼容目标会锁死语法演进；只借鉴设计，不以其他汇编器行为为标准 | [`charter.md`](../charter.md) §3.1、[`AGENTS.md`](../../AGENTS.md) §8 |
+| 引入第三方运行时依赖（编码库 / ELF 库） | 否决（Non-goal） | 与"零运行时依赖 + 自持编码表"冲突，且无法逐字节解释产物 | [`charter.md`](../charter.md) §3.6、INV-05 |
 | 手写编码器迁移到生成器（E1–E3 评估） | 暂不迁移 | E1 不可迁移、E2 可迁移但不做、E3 收益边际；重启条件已写入设计文档 | [`development-log.md`](../development-log.md)（2026-11-18 E 组条目）、[`design-insn-tables.md`](../design-insn-tables.md) §5 |
 | 指令表用完美哈希 | 否决 | 生成复杂、收益未验证，与"简单优先"冲突 | [`plan/roadmap.md`](../plan/roadmap.md) §10（F2） |
 | 目标文件同时支持 COFF / Mach-O | 暂缓 | 本阶段只做 ELF64 `ET_REL`，其余沿用同一架构待评估 | [`design-object-files.md`](../design-object-files.md) §1、[`plan/roadmap.md`](../plan/roadmap.md) §5 |
@@ -78,4 +78,4 @@ source_of_truth: false
 - **卷号待订正**：ADR-0043 §D6 写"3DNow! 权威是 AMD APM Vol 3"，但 3DNow! 的指令参考在 **Vol 5**（"64-Bit Media and x87 Floating-Point Instructions"）；Vol 3 是通用与系统指令，只覆盖同族的 `prefetch`（`0F 0D /0`）。ADR 是冻结文档，未径改，待下次修订 ADR-0043 时一并订正。
 - S-02/S-03 只记版本号，没有校验和；若将来进入 CI 固定环境，应补锁定方式。
 - **S-11 的版本号取自 `ml64` 横幅**（`14.52.37029.0`），与工具链目录名（`14.52.37025`）不同号；VS 更新会同时改两者，登记时以横幅为准。S-11 无公开源码、无校验和，只在本机可用（换机器须重新探测路径），因此**不得成为任何脚本或 CI 的硬依赖**——用 `ML64_EXE` 环境变量，缺失时跳过而不是失败。
-- 缺"Linux 平台上 NASM 与 Tatum 的差异抽样"记录（当前对拍在 Windows 完成，[`05-high-level-design.md`](../05-high-level-design.md) §7 要求声明未验证范围）。
+- 缺"Linux 平台上 NASM 与 Tatum 的差异抽样"记录（当前对拍在 Windows 完成，[`high-level-design.md`](../high-level-design.md) §7 要求声明未验证范围）。

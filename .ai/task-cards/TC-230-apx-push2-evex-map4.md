@@ -28,7 +28,7 @@ Completed（2026-12-02T01:27:37+08:00 用户授权提交推送，提交 `bfb642a
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-02、INV-03）
+- 规范条款：`docs/charter.md` §5（INV-01、INV-02、INV-03）
 - 设计章节：`docs/design-insn-tables.md`（VEX/EVEX 形式、NDD 角色、map 表）、
   `docs/syntax-v0.1.md` §9
 - ADR：ADR-0170（本批，须 Accepted）；ADR-0115（审计 D5）、ADR-0054

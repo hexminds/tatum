@@ -19,7 +19,7 @@ related_inv: [INV-01, INV-08]
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §3 Non-goals 第 4 条；AGENTS.md §4/§5
+- 规范条款：`docs/charter.md` §3 Non-goals 第 4 条；AGENTS.md §4/§5
 - 设计章节：`docs/adr/0052` §4 D4、`docs/plan/roadmap.md` §12 P17
 - ADR：ADR-0112（**Proposed，须 funnyddq 批准为 Accepted 后才可进入 Confirmed**）
 - 上游计划项：只读探针 `docs/comparison/instruction-coverage-probe-2026-11.md` §2

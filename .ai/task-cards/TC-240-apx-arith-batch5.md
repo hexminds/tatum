@@ -29,7 +29,7 @@ Confirmed（2026-12-02 用户确认开工；ADR-0178 已置 Accepted）。
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01–INV-04）
+- 规范条款：`docs/charter.md` §5（INV-01–INV-04）
 - 设计章节：`docs/design-insn-tables.md`（编码种类、行序、`R2OK`）、
   `docs/syntax-v0.1.md` §9（`{evex}`/`{nf}`/`{rex2}` 与偏离清单）
 - ADR：ADR-0178（本批，须 Accepted）、ADR-0174（`NFOK`/`SEL`）、

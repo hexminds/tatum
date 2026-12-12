@@ -20,10 +20,10 @@ related_inv: [INV-01]
 
 ## 依据
 
-- 用户指令（2026-11-30）：清理 `00-index.md` 及其它现行文档中的
+- 用户指令（2026-11-30）：清理 `index.md` 及其它现行文档中的
   lucia 内容，只按本项目需要组织文档。
 - 规范条款：`AGENTS.md` §6（单一事实源）、§7（术语红线）；
-  `docs/00-index.md` §1（文档地图）。
+  `docs/index.md` §1（文档地图）。
 - 范围决定：用户选择「只清理现行文档」，历史记录与 Accepted ADR
   保留原样。
 
@@ -35,10 +35,10 @@ L1。只改现行文档的说明文字与文档框架表述，不改 00–09 的
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**：
-   - `docs/00-index.md`：文档框架说明、06 拆分理由、§1.2 标题、
+   - `docs/index.md`：文档框架说明、06 拆分理由、§1.2 标题、
      2026-11-18 改名说明去掉外部模板对照。
-   - `docs/03-requirements.md`：需求编号说明去掉对照。
-   - `docs/07-traceability.md`：追踪矩阵说明去掉对照。
+   - `docs/requirements.md`：需求编号说明去掉对照。
+   - `docs/traceability.md`：追踪矩阵说明去掉对照。
    - `docs/plan/roadmap.md`：计划唯一出处说明去掉对照。
    - `docs/plan/risks.md`：风险登记说明去掉对照。
    - `docs/process/document-versioning.md`：版本规则理由改为本项目
@@ -60,9 +60,9 @@ L1。只改现行文档的说明文字与文档框架表述，不改 00–09 的
 
 ## 允许改动的文件（白名单）
 
-- `docs/00-index.md`
-- `docs/03-requirements.md`
-- `docs/07-traceability.md`
+- `docs/index.md`
+- `docs/requirements.md`
+- `docs/traceability.md`
 - `docs/plan/roadmap.md`
 - `docs/plan/risks.md`
 - `docs/process/document-versioning.md`
@@ -75,7 +75,7 @@ L1。只改现行文档的说明文字与文档框架表述，不改 00–09 的
 
 - 不得改写 `docs/development-log.md` 的旧条目、`.ai/sessions/` 旧交接、
   旧任务卡、`.ai/bug-log.md` 与 ADR-0007/0008 中的历史表述。
-- 不得改 `AGENTS.md`、`01-charter.md`、`03-requirements.md` 的 FR/NFR
+- 不得改 `AGENTS.md`、`charter.md`、`requirements.md` 的 FR/NFR
   编号与状态、语言行为、API/CLI、生成物与验证矩阵。
 - 不得提交或推送；提交需用户单独授权（`AGENTS.md` §9）。
 
@@ -97,9 +97,9 @@ L1。只改现行文档的说明文字与文档框架表述，不改 00–09 的
 
 ## 需要同步的文档
 
-- [x] `docs/00-index.md`
-- [x] `docs/03-requirements.md`
-- [x] `docs/07-traceability.md`
+- [x] `docs/index.md`
+- [x] `docs/requirements.md`
+- [x] `docs/traceability.md`
 - [x] `docs/plan/roadmap.md`
 - [x] `docs/plan/risks.md`
 - [x] `docs/process/document-versioning.md`

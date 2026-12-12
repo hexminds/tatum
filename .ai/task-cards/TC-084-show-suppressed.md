@@ -113,7 +113,7 @@ L2：新增 1 个 CLI 选项与 1 个码（`CL020`），`Diag` 与 `TatumOptions
      因为 `run_case.cmake` 丢弃 stderr。
    - **回归**：Debug + Release 完整 ctest；既有 260 项全绿且 golden 期望不变。
 
-6. **文档**：`09-operations.md` §7、`guide-user-manual.md` 选项表与排查节、
+6. **文档**：`operations.md` §7、`guide-user-manual.md` 选项表与排查节、
    `diagnostics.md`（生成）、`adr/README.md` 登记 ADR-0059 并把 ADR-0057 §6
    条件 2/3 标注为「已复审」、`development-status.md`、`development-log.md`。
 

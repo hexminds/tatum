@@ -28,7 +28,7 @@ Confirmed（2026-12-01 用户确认「按方案开工」；ADR-0147 已置 Accep
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01–INV-04、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01–INV-04、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（EVEX 前缀、广播与元组）
 - ADR：ADR-0147（本批）、ADR-0115 D5、ADR-0133、ADR-0140、ADR-0146
 - 上游计划项：`docs/plan/roadmap.md` §12 P20「下一步候选」

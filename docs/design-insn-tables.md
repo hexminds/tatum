@@ -1,10 +1,11 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.129
+version: 0.130
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-12
+category: design
 source_of_truth: true
 ---
 
@@ -15,7 +16,7 @@ source_of_truth: true
 > 本文档记录指令模式数据驱动架构的设计分析、与 NASM 实现的对比结论，以及改进计划的实施状态，为后续设计改进提供痕迹。只陈述事实与已明确的决策；未实施条目一律标注为"计划"，不得当作已实现功能引用。
 
 - 记录日期：2026-11-10
-- 参考：`docs/05-high-level-design.md`（模块说明）、`tools/insns.dat`（数据格式）、NASM 源码（`~/github/netwide-assembler/nasm`）与 NASM 用户手册（`~/技术资料/NASM/nasmdoc.pdf`）
+- 参考：`docs/high-level-design.md`（模块说明）、`tools/insns.dat`（数据格式）、NASM 源码（`~/github/netwide-assembler/nasm`）与 NASM 用户手册（`~/技术资料/NASM/nasmdoc.pdf`）
 
 ## 1. 背景
 
@@ -1408,7 +1409,7 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - **数据**：4 行——`vpmovm2d`/`vpmovm2q`（`vzx,k`，操作码 38）、`vpmovd2m`/`vpmovq2m`（`k,vzx`，操作码 39）；F3.0F38，D→W0、Q→W1；LL 随向量操作数宽度（xmm/ymm/zmm）；要求 avx512dq。形式 1358→1362、助记符 829→833、类型词仍 57。
 - **xmm/ymm 门控**：两族 xmm/ymm 形式在真实硬件上还需 avx512vl；本批按既有约定统一登记 avx512dq，VL 门控留给 B3。
 - **测试**：14 正例 + 11 负例（先确认失败再实现）；全部 14 个正向形式的期望字节经本机 NASM 3.02 与 iced-x86 1.22.0 双重核对（覆盖 xmm/ymm/zmm、zmm16/zmm31 与 k0..k7）；负例覆盖扩展门控、操作数种类/数量、无内存形式与装饰符拒绝。test_lang_asm 3246→3296 项检查；完整套件 Debug/Release 214/214。
-- **文档**：`syntax-v0.1.md` 9.6/9.7 与 `05-high-level-design.md` 同步。
+- **文档**：`syntax-v0.1.md` 9.6/9.7 与 `high-level-design.md` 同步。
 - **后续**：B2 补 `vpmovm2b/w` 与 `vpmovb2m/w2m`（avx512bw）。
 
 ### 2026-11-11：C1 掩码寄存器指令（P8）
@@ -1491,7 +1492,7 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - **数据**：首批 17 行 AVX-512 指令（`vaddps`/`vaddpd`/`vsubps`/ `vsubpd`/`vmulps`/`vmulpd`/`vpaddd`/`vpsubd`/`vpandd`/`vpord`/ `vpxord`/`vmovdqu32`/`vmovdqu8`/`vpslld`/`vpsrld`），形式总数 1015 → 1032；`avx512f`/`avx512bw` 键在 cpus.dat 中已存在。
 - **测试**：新增 26 个单元用例（编码字节全部经 NASM/iced 验证 + 错误路径），test_lang_asm 2514 → 2566 项检查；完整套件 199/199。
 - **后续扩展**（本阶段未含）：EVEX 广播 `{1toN}`、嵌入式舍入/SAE（b 位）、掩码目标形式（比较类指令的 k 目的）、`avx512vl` 等更多指令与元组类型（HV/QV/T1S…）——机制均已就位，逐批加数据行即可。
-- **文档**：syntax-v0.1.md（装饰符/寄存器/AVX-512 首批指令）、05-high-level-design.md（EVEX 形式说明）同步；本记录归档。
+- **文档**：syntax-v0.1.md（装饰符/寄存器/AVX-512 首批指令）、high-level-design.md（EVEX 形式说明）同步；本记录归档。
 
 ### 2026-11-10：C7 短立即数形式 + 值域回退 + `strict`
 
@@ -1531,7 +1532,7 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - **A4 寄存器表数据化**：新增 `tools/regs.dat`（名称/宽度/编码/标志，100 个寄存器，含 high8 与 force_rex 标志），`gen_cpu_tables.py` 读取并生成 `RegDef`/`REGS[]` 到 `lang_cpu_tables.h`；`lang_asm.c` 删除手写 `RegDef`/`REGS[]`（约 60 行），保留 `ST_REGS` 与 `reg_lookup`。寄存器语义与顺序完全不变（原有 100 个寄存器逐一对应）。
 - **测试基础设施**：`tests/check_insn_tables.py` 扩展为同时校验 `lang_insn_tables.h` 与 `lang_cpu_tables.h` 的重新生成一致性（临时目录执行、不修改源码树），非法数据行拒绝用例增至 7 个。
 - **验证**：Debug 构建零警告，完整 ctest 199/199 通过（含新增 `insn_tables_gen` 用例）。
-- **文档**：`docs/05-high-level-design.md` 同步更新（寄存器表来源、排序查找、生成物校验说明），并修正"SSE4.1 插入/提取仍由手写编码器处理"的过时描述（实际已由模式引擎编码）；`tools/insns.dat` 头部注释补充生成器对排序契约的校验说明。
+- **文档**：`docs/high-level-design.md` 同步更新（寄存器表来源、排序查找、生成物校验说明），并修正"SSE4.1 插入/提取仍由手写编码器处理"的过时描述（实际已由模式引擎编码）；`tools/insns.dat` 头部注释补充生成器对排序契约的校验说明。
 
 ### 2026-11-30：AVX-512 FP16 遗留非转换（TC-197 / ADR-0140）
 
@@ -2223,7 +2224,7 @@ iced-x86 1.22.0 以 16 位反汇编核对无残留字节，且近/远被正确�
 - 非目标：MPX、RTM/HLE、Cyrix EMMI/SMM、VIA PadLock、287/LOADALL、
   AMD LWP、Intel FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/
   WRMSRNS、TXT `getsec`、SMM `rsm`、`pcommit`、`udb/udw`。维持
-  `AS121`，写入 `01-charter.md` §3。Key Locker 宽形式已由 TC-216 /
+  `AS121`，写入 `charter.md` §3。Key Locker 宽形式已由 TC-216 /
   ADR-0158 实现，ADR-0207 将其移出本清单。
 - 能力键新增 `invpcid`、`serialize`、`wbnoinvd`、`svm`、`sgx`、
   `sev`（父 `svm`）、`clzero`、`monitorx`、`rdpru`，106→**115**。

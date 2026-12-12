@@ -26,9 +26,9 @@ Done（2026-12-01 完成；逐字节差异留 TC-222。见文末「实际改动�
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-03、INV-06、INV-07）
+- 规范条款：`docs/charter.md` §5（INV-01、INV-03、INV-06、INV-07）
 - 设计章节：`docs/syntax-v0.1.md` §9.3（segments/org）、§9.4（表达式）；
-  `docs/05-high-level-design.md` 汇编前端分层
+  `docs/high-level-design.md` 汇编前端分层
 - ADR：ADR-0162 D2/D3（须 Accepted）；ADR-0009（段超越与远指针）；ADR-0024（地址尺寸）
 - 取证：`temp/BIOS/PCBIOS.ASM` 的白名单构造计数；`temp/BIOS/PCBIOS.TXT`；
   `docs/comparison/bios-5150-port-report.md` §2.2（地址模型）
@@ -177,4 +177,4 @@ L2：新增语言可见的 ASM86/MASM 伪指令、操作数语义与 `-f bin` �
 - 文档升版统一在 TC-223 做一轮 `+0.1`；本卡只记待同步项：
   `docs/syntax-v0.1.md`（§9.3、ASM86/MASM 子集）、`docs/keywords.md`（`--rom-*`、
   `--syntax asm86`）、`docs/diagnostics.md`（新码）、`docs/guide-user-manual.md`、
-  `docs/development-status.md`、`docs/07-traceability.md`（如涉及需求）。
+  `docs/development-status.md`、`docs/traceability.md`（如涉及需求）。

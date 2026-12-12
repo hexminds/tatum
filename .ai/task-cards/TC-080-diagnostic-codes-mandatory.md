@@ -78,7 +78,7 @@ ADR-0056 升 **0.1 → 0.2**（修订 D2、新增 D9、条件 1 标记已触发�
    计数从 `: error(\[码\])?: ` 改为 `: error\[码\]: `——这是收紧后可验证的
    收益：任何退回无码形态的回归都会在 golden 层判红。
 
-7. **文档同步。** `09-operations.md` §7、`guide-user-manual.md`、
+7. **文档同步。** `operations.md` §7、`guide-user-manual.md`、
    `syntax-v0.1.md` §8.4、`testing.md` §1.1、`include/tatum/tatum.h` 注释；
    `docs/diagnostics.md` 与 `tests/report/cases/test_diag.html` 重新生成。
 
@@ -113,7 +113,7 @@ ADR-0056 升 **0.1 → 0.2**（修订 D2、新增 D9、条件 1 标记已触发�
 - `tests/golden/run_fail.cmake`：`EXPECT_ERRORS` 正则收紧为只认
   `: error[CODE]: `。
 - `docs/diagnostics.md`（生成物）、`docs/adr/0056-…`（0.1 → 0.2，D2 改写 +
-  新增 D9 + §6 条件 1 标记）、`docs/adr/README.md`、`docs/09-operations.md`、
+  新增 D9 + §6 条件 1 标记）、`docs/adr/README.md`、`docs/operations.md`、
   `docs/guide-user-manual.md`、`docs/syntax-v0.1.md`、`docs/testing.md`、
   `docs/development-status.md`、`docs/development-log.md`。
 - 记忆：`MEMORY.md` 拆分出 `diag-codes.md`/`env-build.md`/`frontend-rules.md`

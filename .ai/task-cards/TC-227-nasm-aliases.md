@@ -25,7 +25,7 @@ ADR-0167 已置 Accepted，可以写实现代码）
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01、INV-03、INV-04）
+- 规范条款：`docs/charter.md` §5（INV-01、INV-03、INV-04）
 - 设计章节：`docs/design-insn-tables.md`（GPR、`B64`、`rm8`/`rm16`）、
   `docs/syntax-v0.1.md` §9（指令覆盖与别名）
 - ADR：ADR-0167（本批，**须 Accepted**）；ADR-0115（审计）、

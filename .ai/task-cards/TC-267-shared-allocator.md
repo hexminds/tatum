@@ -23,7 +23,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §1（模块职责）、`src/diag.h`
+- 规范：`docs/high-level-design.md` §1（模块职责）、`src/diag.h`
   （`diag_oom` 契约）。
 - 不变量：INV-01、INV-05、INV-08。
 - 级别：L1（内部去重，不改公共头、诊断与输出）。
@@ -40,7 +40,7 @@ related_inv: [INV-01, INV-05, INV-08]
 - `src/lang_exec_value.c`：`exec_xmalloc/exec_xrealloc` 改为转发。
 - `src/lang_obj.c`：`obj_xmalloc/obj_xrealloc` 改为转发。
 - `src/CMakeLists.txt`：`tatum_core` 增 `alloc.c`。
-- `docs/05-high-level-design.md` §1、`docs/development-status.md`、
+- `docs/high-level-design.md` §1、`docs/development-status.md`、
   `docs/development-log.md`、`.ai/sessions/`。
 
 ### 2. 取向
@@ -80,7 +80,7 @@ related_inv: [INV-01, INV-05, INV-08]
 - `src/lang_exec_value.c`
 - `src/lang_obj.c`
 - `src/CMakeLists.txt`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录

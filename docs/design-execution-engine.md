@@ -5,6 +5,7 @@ version: 0.8
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-12
+category: design
 source_of_truth: false
 ---
 

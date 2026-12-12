@@ -35,7 +35,7 @@ AMX/KeyLocker/`movrs`。
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01–INV-04、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01–INV-04、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（EVEX map 3/5/6、广播与元组）
 - ADR：ADR-0140（本批）、ADR-0115 D5、ADR-0133、ADR-0134、
   ADR-0138（明确排除本族）、ADR-0139

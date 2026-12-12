@@ -45,9 +45,9 @@ L2：`r` 的语言可见行为改变（从覆盖重建改为合并），新增 `
 - `tests/test-cases.cmake`：更新 `ar_e2e` 的 PURPOSE 描述。
 - `docs/test-cases.md`：由 `tests/gen_test_docs.py` 重新生成。
 - 文档：`docs/adr/0227-ar-incremental.md`（新增）、`docs/adr/README.md`、
-  `docs/design-linker.md` §18、`docs/05-high-level-design.md`（`ar` 模块
-  一行）、`docs/09-operations.md` §4、`README.md`、
-  `docs/03-requirements.md`（FR-105）、`docs/07-traceability.md`、
+  `docs/design-linker.md` §18、`docs/high-level-design.md`（`ar` 模块
+  一行）、`docs/operations.md` §4、`README.md`、
+  `docs/requirements.md`（FR-105）、`docs/traceability.md`、
   `docs/development-status.md`、`docs/development-log.md`。
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡。
 
@@ -114,9 +114,9 @@ L2：`r` 的语言可见行为改变（从覆盖重建改为合并），新增 `
 - `tests/link/ar_e2e.py`
 - `tests/test-cases.cmake`、`docs/test-cases.md`（生成）
 - `docs/adr/0227-ar-incremental.md`（新增）、`docs/adr/README.md`
-- `docs/design-linker.md`、`docs/05-high-level-design.md`、
-  `docs/09-operations.md`、`README.md`
-- `docs/03-requirements.md`（FR-105）、`docs/07-traceability.md`
+- `docs/design-linker.md`、`docs/high-level-design.md`、
+  `docs/operations.md`、`README.md`
+- `docs/requirements.md`（FR-105）、`docs/traceability.md`
 - `docs/development-status.md`、`docs/development-log.md`
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡
 
@@ -156,8 +156,8 @@ L2：`r` 的语言可见行为改变（从覆盖重建改为合并），新增 `
 - [x] `docs/development-status.md`（快照）
 - [x] `docs/development-log.md`（编年条目）
 - [x] `docs/adr/README.md`、`docs/design-linker.md` §18、
-      `docs/05-high-level-design.md`、`docs/09-operations.md`、`README.md`
-- [x] `docs/03-requirements.md` FR-105、`docs/07-traceability.md`
+      `docs/high-level-design.md`、`docs/operations.md`、`README.md`
+- [x] `docs/requirements.md` FR-105、`docs/traceability.md`
 
 ## 实际改动 / 偏离项（完成后填写）
 

@@ -5,6 +5,7 @@ version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
+category: design
 source_of_truth: true
 ---
 
@@ -55,7 +56,7 @@ source_of_truth: true
 - 语法、宏、表达式与 I/O 错误均带源位置报告，默认格式为`文件:行: error|warning: 消息`；与文件无关时写 `tatum: error: 消息`。未闭合的字符串与块注释报告 `unterminated string` / `unterminated block comment`，位置为起始记号所在行。
 - 诊断错误默认不会中止后续行/文件的处理；错误计数决定最终结果。唯一例外是 `%fatal`：报告错误后立即终止全部处理（退出码 1）。输出到标准输出时，终止前已写出的内容保留；使用 `-o` 时临时文件被删除，目标文件保持原状。
 - 退出码：0 成功；1 处理错误；2 命令行用法错误或内存分配失败。
-- 内存分配失败为致命错误：报告 `out of memory` 后立即以退出码 2 终止（公共 API 行为见 [`docs/05-high-level-design.md`](05-high-level-design.md) 第 8 节）。
+- 内存分配失败为致命错误：报告 `out of memory` 后立即以退出码 2 终止（公共 API 行为见 [`docs/high-level-design.md`](high-level-design.md) 第 8 节）。
 - 指定输出文件时采用原子写入：先写 `<output>.tmp`，成功后才替换目标；失败时保留原有输出且不残留临时文件。
 - 输入与输出指向同一文件时直接报错（退出码 1），不截断源文件。
 

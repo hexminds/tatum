@@ -118,7 +118,7 @@ L2：`tatum-dbg` 的 stderr 文案变化（用户可见接口，AGENTS.md §3「
    - **回归**：Debug + Release 完整 ctest；`A`/`D`/`U`/`W` 的 stdout 不变。
 
 6. **文档**：`reference/tatum-dbg.md`（输出形态 + 退出码口径）、
-   `diagnostics.md`（生成）、`09-operations.md` §7、`adr/README.md`（ADR-0058）、
+   `diagnostics.md`（生成）、`operations.md` §7、`adr/README.md`（ADR-0058）、
    `development-status.md`、`development-log.md`。
 
 ## 验收标准

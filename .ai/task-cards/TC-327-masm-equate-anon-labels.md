@@ -89,7 +89,7 @@ L2：新增语言可见语法与语义（可重定义等价、匿名标号），
 - `src/lang_asm_internal.h`（新函数声明）
 - `tests/unit/test_lang_asm.c`
 - `docs/syntax-v0.1.md` §9.5.4、`docs/keywords.md`（若涉及保留字）、
-  `docs/adr/README.md`、`docs/07-traceability.md`、
+  `docs/adr/README.md`、`docs/traceability.md`、
   `docs/development-status.md`、`docs/development-log.md`
 - `.ai/sessions/`、本卡
 

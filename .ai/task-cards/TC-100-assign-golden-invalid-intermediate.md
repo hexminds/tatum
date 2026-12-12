@@ -32,7 +32,7 @@ related_inv: []
   warning + 截断——`%assign ch 'ab'` 求值为 `0x6261` 之后，`db ch` 是错误，
   不会静默写成 `0x61`」
 - `macro-system.md` §3.1：同上，并给出 NASM 的偏离说明
-- `03-requirements.md` FR-72（立即数不做静默截断）、FR-80 ⑥（字符常量按小端
+- `requirements.md` FR-72（立即数不做静默截断）、FR-80 ⑥（字符常量按小端
   打包、数据指令任意宽度）
 - ADR-0051 D1：`%assign` 只存数值；D2：折叠时在定义点告警 `PP027`
 

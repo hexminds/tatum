@@ -62,7 +62,7 @@ related_inv: [INV-01]
   `tests/lexer_diff/diff_lexer_dfa.py` 出错见证改比「出错前前缀」。
 - 文档：ADR-0039、`adr/README.md`、`syntax-v0.1.md` 诊断小节、
   `guide-user-manual.md` / `.tex` / `web/index.html` 的选项表、
-  `09-operations.md`（如列选项）、FR-88、`07-traceability.md`、
+  `operations.md`（如列选项）、FR-88、`traceability.md`、
   `development-{status,log}`、`test-cases.md`（生成）。
 
 ## 验收

@@ -22,7 +22,7 @@ related_inv: [INV-01, INV-05, INV-06, INV-08]
 
 ## 依据
 
-- 规范：`docs/05-high-level-design.md` §3（展开引擎）、§8（公共 API）。
+- 规范：`docs/high-level-design.md` §3（展开引擎）、§8（公共 API）。
 - 不变量：INV-01、INV-05（仅 C11 标准库与 CMake）、INV-06（诊断带位置）、
   INV-08（跨平台同字节）。
 - 级别依据：`docs/process/change-control.md` §1——不改变契约的内部重构（L1）。
@@ -54,7 +54,7 @@ L1：只调整源文件组织与内部链接边界，不改 `preproc.h`、不改
 - `src/preproc_stdmac.c`（新增）：内置标准宏与 `%use` 包。
 - `src/preproc_dep.c`（新增）：依赖收集与 `-M` 输出。
 - `src/CMakeLists.txt`：把新增 `.c` 加入 `tatum_core`。
-- `docs/05-high-level-design.md` §1：更新 `preproc` 的模块说明与依赖方向。
+- `docs/high-level-design.md` §1：更新 `preproc` 的模块说明与依赖方向。
 - `docs/development-status.md`、`docs/development-log.md`、
   `.ai/sessions/`：记录本轮结构与验证数字。
 
@@ -102,7 +102,7 @@ L1：只调整源文件组织与内部链接边界，不改 `preproc.h`、不改
 - `src/preproc_stdmac.c`
 - `src/preproc_dep.c`
 - `src/CMakeLists.txt`
-- `docs/05-high-level-design.md`
+- `docs/high-level-design.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
 - `.ai/sessions/` 本轮交接记录
@@ -134,7 +134,7 @@ L1：只调整源文件组织与内部链接边界，不改 `preproc.h`、不改
 
 ## 需要同步的文档
 
-- [x] `docs/05-high-level-design.md` §1
+- [x] `docs/high-level-design.md` §1
 - [x] `docs/development-status.md`
 - [x] `docs/development-log.md`
 - [x] `.ai/sessions/` 交接记录

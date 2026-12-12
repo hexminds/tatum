@@ -28,7 +28,7 @@ Draft（2026-12-01 起草；用户确认「按方案开工」后已置 Confirmed
 
 ## 依据
 
-- 规范条款：`docs/01-charter.md` §5（INV-01～INV-04、INV-08）
+- 规范条款：`docs/charter.md` §5（INV-01～INV-04、INV-08）
 - 设计章节：`docs/design-insn-tables.md`（`FIXED` 无操作数形式、`X87` 种类、三层边界）
 - ADR：ADR-0151（本批）、ADR-0122（x87 `FIXED` 先例）、ADR-0115（P20 流程）、ADR-0054（取证层级）
 - 上游计划项：`docs/plan/roadmap.md` §12 P20
