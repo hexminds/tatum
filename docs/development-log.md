@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.425
+version: 0.426
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -8332,3 +8332,24 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `gen_test_docs --check`, `check_doc_links` (1551) and `--site` (2833) all green; `docs:build`
   renders both locales, `lang="zh-Hans"` intact (titles spot-checked: "Onboarding Index" against
   "入门索引").
+
+## 2026-12-13 NASM external-tool defect log translated to English
+
+- **Scope**: `docs/external-tools/nasm-bugs.md` — 561 lines, 15 entries (BUG-015 … BUG-055) — is now
+  English. It was the last mirrored document in the English tree still Chinese; the
+  `docs/zh-Hans/external-tools/nasm-bugs.md` mirror keeps its text. Version 1.3→1.4.
+- **Structure preserved**: 17 headings, 136 bullets, the two reproduction blocks, the three evidence
+  tables and the append-only numbering are unchanged. A defect log is cited by number and by the
+  exact bytes it quotes, so entries were translated in place, never merged or summarised.
+- **Two span defects fixed while translating**: the BUG-038 heading had backticks around `{er}`/`{sae}`
+  that the Chinese original writes plain, and BUG-040 had the same around `+2`/`+4`; both were
+  dropped so the inline-span multiset matches. BUG-052's verification bullet had a command split
+  across a newline inside backticks, which silently shifts the pairing of every later span; it is
+  joined onto one line.
+- **Parity**: 563 against 561 lines (English prose wraps two lines longer in BUG-015); heading,
+  bullet, fence and blank-line counts identical; link and hex multisets empty; the nine remaining
+  inline-span differences are all translated content (`disp8 = displacement/2`,
+  `exp=all ones and zero mantissa`, and so on).
+- **Verification**: `check_docs` 315 docs / 1551 links / 6443 id refs; `doc_version --check`,
+  `gen_test_docs --check`, `check_doc_links` (1551), `check_context_budget` all green;
+  `docs:build` builds both locales.

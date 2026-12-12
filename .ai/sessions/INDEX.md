@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 326 份：当前 155 份，归档 171 份。
+> 收录 327 份：当前 156 份，归档 171 份。
 
-### 2026-12（155 份）
+### 2026-12（156 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-13 | `SESSION-20261213-06` | NASM external-tool defect log translated to English | [SESSION-20261213-06.md](SESSION-20261213-06.md) |
 | 2026-12-13 | `SESSION-20261213-05` | onboarding documents translated to English; stale document numbering swept out | [SESSION-20261213-05.md](SESSION-20261213-05.md) |
 | 2026-12-13 | `SESSION-20261213-04` | clang-format baseline in the commit gate; .ai indexes become generated artifacts | [SESSION-20261213-04.md](SESSION-20261213-04.md) |
 | 2026-12-13 | `SESSION-20261213-03` | English source of truth completed for docs/reference and docs/comparison | [SESSION-20261213-03.md](SESSION-20261213-03.md) |
