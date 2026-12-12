@@ -48,6 +48,7 @@ version: 0.1
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-11-15
+category: quality
 source_of_truth: false
 ---
 

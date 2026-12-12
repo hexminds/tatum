@@ -143,7 +143,7 @@ const docsVersion = readDocsVersion()
 
 /**
  * 根侧栏按源文档的 frontmatter.category 分组生成，缺省 category 视为漏登记：
- * 构建期抛错，强制每份 docs/ 根文档都有归属。分类维度与 00-index.md §1.1 同源。
+ * 构建期抛错，强制每份 docs/ 根文档都有归属。分类维度与 index.md §1.1 同源。
  */
 const CATEGORY_GROUPS: Array<{ key: string; text: string }> = [
   { key: 'overview', text: '概览与治理' },

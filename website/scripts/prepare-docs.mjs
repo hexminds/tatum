@@ -28,12 +28,7 @@ const BT = '`'
 // 已知缺陷行的定点修复；按文件路径 + 原文精确定位，找不到时跳过并告警。
 const repairs = [
   {
-    file: 'adr/README.md',
-    from: `（${BT}\\\\ \\' \\" \\${BT} \\?${BT}、`,
-    to: `（${BT}${BT}\\\\ \\' \\" \\${BT} \\?${BT}${BT}、`
-  },
-  {
-    file: '07-traceability.md',
+    file: 'traceability.md',
     from: `「\\${BT}7, 7\\${BT} 不存在」`,
     to: `「${BT}7, 7${BT} 不存在」`
   },
@@ -134,9 +129,9 @@ function rewriteOneLink(relPath, target) {
     .join('\n')
 }
 
-/** docs/ 下的 README/00-index 在镜像里的落地路由，与 config.mts 的 rewrites 一致。 */
+/** docs/ 下的 README/index 在镜像里的落地路由，与 config.mts 的 rewrites 一致。 */
 const docsRouteOverrides = {
-  '00-index.md': '/',
+  'index.md': '/',
   'adr/README.md': '/adr/',
   'comparison/README.md': '/comparison/',
   'onboarding/README.md': '/onboarding/'
@@ -148,7 +143,7 @@ function docsRoute(relInDocs, hash) {
 }
 
 /**
- * AGENTS.md 在仓库根，链接写法是仓库相对路径（如 docs/01-charter.md）。
+ * AGENTS.md 在仓库根，链接写法是仓库相对路径（如 docs/charter.md）。
  * 站点里它位于镜像根，docs/ 的内容也挂在根上，因此 docs 内文件要映射成
  * 站内路由；docs 之外的目标（源码、任务卡、缺陷记录）仍改 GitHub。
  */
