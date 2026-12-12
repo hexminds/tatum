@@ -1,36 +1,36 @@
 ---
-title: NASM 3.02 指令覆盖审计（2026-11-30）
+title: NASM 3.02 Instruction Coverage Audit (2026-11-30)
 doc_id: COMPARE-INSN-COVERAGE-AUDIT
-version: 1.3
+version: 1.4
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-03
 source_of_truth: false
 ---
 
-# NASM 3.02 指令覆盖审计
+# NASM 3.02 Instruction Coverage Audit
 
-> **后续更正（2026-12-03）**：本报告的 **599 条「未定」是模板未覆盖的未分类桶，不是「已支持」**。2026-12 的助记符级普查用扩展模板重跑后，在这批名字中判出 **363 条 NASM 能编而 tatum 不能**（其中 77 条曾静默输出 0 字节）。因此「候选缺口 10 条」只代表模板命中的部分，**不能作为覆盖完备的结论**。见 [insn-coverage-census-2026-12.md](./insn-coverage-census-2026-12.md)。
+> **Later correction (2026-12-03)**: this report's **599 "undetermined" rows are an unclassified bucket the templates did not reach, not "already supported"**. After the 2026-12 mnemonic-level census re-ran with extended templates, **363 of those names** turned out to be assemblable by NASM but not by tatum (77 of which once silently emitted 0 bytes). The "10 candidate gaps" therefore cover only the part the templates hit, and **must not be read as a conclusion that coverage is complete**. See [insn-coverage-census-2026-12.md](./insn-coverage-census-2026-12.md).
 
-## 判据与语料
+## Criteria and Corpus
 
-- 判据：ADR-0115 D1–D5；实施：TC-163。
-- 语料来源：nasmdoc.pdf（NASM version 3.02 compiled on Jun 28 2026）
-- 附录 F 机器指令条目：4404（唯一助记符 1877）
+- Criteria: ADR-0115 D1–D5; implementation: TC-163.
+- Corpus source: nasmdoc.pdf (NASM version 3.02 compiled on Jun 28 2026)
+- Appendix F machine-instruction entries: 4404 (1877 unique mnemonics)
 - TEMPLATE_VERSION=1
 - template-sha256=8c4b2b350a3d78f6
 
-## 统计
+## Statistics
 
-| 分类 | 条数 |
+| Category | Count |
 | --- | ---: |
-| 两侧都成功（非缺口） | 1268 |
-| 候选缺口 | 10 |
-| 未定（模板未覆盖） | 599 |
+| Succeeds on both sides (not a gap) | 1268 |
+| Candidate gaps | 10 |
+| Undetermined (not covered by templates) | 599 |
 
-## 候选缺口（NASM 接受、tatum 拒绝）
+## Candidate Gaps (NASM accepts, tatum rejects)
 
-| 源码（`bits 64`） | tatum 诊断 |
+| Source (`bits 64`) | tatum diagnostic |
 | --- | --- |
 | `bswap ax` | 2:7: error[AS105]: operand 1 of 'bswap' must be a 32-bit general register |
 | `cvtsi2sd xmm0, [eax]` | 2:16: error[AS119]: operand size required for 'cvtsi2sd' (add dword or qword) |
@@ -43,7 +43,7 @@ source_of_truth: false
 | `vcvtsi2sd xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2sd' (add dword or qword) |
 | `vcvtsi2ss xmm0, [eax]` | 2:17: error[AS119]: operand size required for 'vcvtsi2ss' (add dword or qword) |
 
-## 未定（两侧均失败，模板未覆盖该形态——**不等于已支持**）
+## Undetermined (both sides fail; the templates did not cover this shape — **this does not mean supported**)
 
 - `aaa`
 - `aad`
@@ -645,13 +645,13 @@ source_of_truth: false
 - `xorq`
 - `xorw`
 
-## 已支持（仅计数，不逐条列）
+## Supported (count only, not listed row by row)
 
-共 1268 条助记符在试探模板下两侧都成功，包括由 tatum 手写分派族支持的 `in`/`sgdt`/`lgdt` 一类名字差集假阳性。
+A total of 1268 mnemonics succeed on both sides under the probe templates, including name-difference false positives such as `in`/`sgdt`/`lgdt` that are supported by tatum's hand-written dispatch families.
 
-## 口径边界
+## Scope Boundaries
 
-- 候选只表示「手册列出、本机 NASM 接受、tatum 拒绝」，不是缺陷判定。
-- **模板未命中 = 未定，不是支持**。「未定」桶必须单独计数并跟进，不能并入已覆盖或忽略。
-- 已登记偏离需人工对照 ADR-0074 §4.2 后逐条标注；本脚本不自动定性。
-- 补登记须另开 ADR/TC 并定逐字节判据；本审计不改任何产物。
+- A candidate only means "listed in the manual, accepted by the local NASM, rejected by tatum"; it is not a defect judgment.
+- **No template match = undetermined, not supported.** The "undetermined" bucket must be counted and tracked separately, never merged into coverage or ignored.
+- Registered deviations must be annotated row by row after a manual comparison with ADR-0074 §4.2; this script classifies nothing automatically.
+- Registering new support requires a separate ADR/TC with a byte-for-byte criterion; this audit changes no artifact.

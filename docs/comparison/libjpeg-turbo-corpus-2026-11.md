@@ -1,86 +1,86 @@
 ---
-title: libjpeg-turbo NASM 语料实测：32/64 位 3.7 万行的端到端验证
+title: "libjpeg-turbo NASM Corpus Measurement: End-to-End Verification of 37k Lines in 32/64-bit Modes"
 doc_id: REPORT-LJT-CORPUS
-version: 0.7
+version: 0.8
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
-# libjpeg-turbo NASM 语料实测（2026-11）
+# libjpeg-turbo NASM Corpus Measurement (2026-11)
 
-> **本文件是一次性实测报告，不是行为事实的权威来源。** 预处理语义以 [`../keywords.md`](../keywords.md)、[`../macro-system.md`](../macro-system.md)、[`../language-spec.md`](../language-specification.md) 为准；编码规则以 [`../syntax-v0.1.md`](../syntax-v0.1.md)、[`../design-insn-tables.md`](../design-insn-tables.md) 为准。回归数字以 [`../development-status.md`](../development-status.md) 为唯一出处，本文数字是**单次实测**，口径不同，不要互相覆盖。
+> **This document is a one-off measurement report, not an authoritative source for behavior.** Preprocessor semantics follow [`../keywords.md`](../keywords.md), [`../macro-system.md`](../macro-system.md) and [`../language-specification.md`](../language-specification.md); encoding rules follow [`../syntax-v0.1.md`](../syntax-v0.1.md) and [`../design-insn-tables.md`](../design-insn-tables.md). Regression numbers have their single source in [`../development-status.md`](../development-status.md); the numbers here are **single measurements** on a different scope, and the two must not overwrite each other.
 >
-> 语料在 [`../../tests/corpus/libjpeg-turbo-simd/`](../../tests/corpus/libjpeg-turbo-simd/UPSTREAM.md)（上游原样副本，zlib License，版本与内容树哈希见其 `UPSTREAM.md`），脚本在 [`../../tools/e2e/`](../../tools/e2e/)；两者都**不进 CTest**（判据依赖外部 NASM 与真实可执行文件）。
+> The corpus is at [`../../tests/corpus/libjpeg-turbo-simd/`](../../tests/corpus/libjpeg-turbo-simd/UPSTREAM.md) (a verbatim upstream copy, zlib License; version and content-tree hash in its `UPSTREAM.md`), and the scripts are in [`../../tools/e2e/`](../../tools/e2e/); neither **enters CTest** (the criteria depend on an external NASM and real executables).
 
-## 1. 结论
+## 1. Conclusions
 
-用 libjpeg-turbo 的 SIMD 汇编（32 位 `simd/i386` 与 64 位 `simd/x86_64`，合计 91 个文件 / 36,881 行 NASM 源）做端到端验证：
+End-to-end verification with libjpeg-turbo's SIMD assembly (32-bit `simd/i386` and 64-bit `simd/x86_64`, 91 files / 36,881 lines of NASM source in total):
 
-| 判据 | 结果 |
+| Criterion | Result |
 | --- | --- |
-| 语料**原样**喂入（ADR-0040 落地后） | **71 / 71**，可分配节逐字节相同，累计 348,544 字节，零告警 |
-| 32 位（`elf32`） | 44 / 44，源码 16,747 行，展开后 57,348 行 |
-| 64 位（`elf64`） | 27 / 27，源码 9,494 行，展开后 36,939 行 |
-| 修复前（历史） | 0 / 71：71 个文件全部被同一个语法缺口阻断 |
+| Corpus fed **as-is** (after ADR-0040 landed) | **71 / 71**, allocatable sections byte-identical, 348,544 bytes cumulative, zero warnings |
+| 32-bit (`elf32`) | 44 / 44, 16,747 source lines, 57,348 lines after expansion |
+| 64-bit (`elf64`) | 27 / 27, 9,494 source lines, 36,939 lines after expansion |
+| Before the fix (historical) | 0 / 71: all 71 files blocked by the same syntax gap |
 
-即：**预处理链路在真实代码上没有语义错误**。首次实测时唯一的阻断项是一个 NASM 3.x 的表达法——`%macro` / `%imacro` 参数个数后的 `.nolist` 限定（`error: unexpected token after parameter count`），加上两类纯噪音告警。三项已由 ADR-0040 / TC-041 修掉，**语料一字未改**即可 71/71 逐字节对齐（94,287 行展开结果，`%if`/`%rep`/`times`/`equ`/嵌套 `%include` 全部走通）。
+That is: **the preprocessing chain has no semantic errors on real code**. In the first measurement the only blocker was one NASM 3.x spelling — the `.nolist` qualifier after a `%macro` / `%imacro` parameter count (`error: unexpected token after parameter count`) — plus two classes of pure-noise warnings. Those three items were fixed by ADR-0040 / TC-041, and with **not one character of the corpus changed** the result is 71/71 byte-aligned (94,287 expanded lines, with `%if`/`%rep`/`times`/`equ`/nested `%include` all exercised).
 
-另有一处**非规范编码形式**（`vmovq`，语义经实机执行验证相同，见 §6.3），已由 TC-044 / ADR-0042 修掉（§6.4）——现在逐条对拍的 `bytes_diff` 为 0。
+There was also one **non-canonical encoding** (`vmovq`; semantics proven identical by executing on real hardware, see §6.3), fixed by TC-044 / ADR-0042 (§6.4) — the per-instruction `bytes_diff` is now 0.
 
-## 2. 语料：为什么选它
+## 2. The Corpus: Why This One
 
-`libjpeg-turbo` 的 `simd/` 是少数同时满足全部条件的公开 NASM 项目：
+`libjpeg-turbo`'s `simd/` is one of the few public NASM projects meeting every condition at once:
 
-| 条件 | 该语料的情况 |
+| Condition | How this corpus satisfies it |
 | --- | --- |
-| 真是 NASM 写的 | 文件头注明 `should be assembled with NASM (Netwide Assembler) or Yasm`；不使用 cpp/自定义预处理器 |
-| 同时有 32/64 位 | `simd/i386/`（56 个 `.asm`，其中 44 个可独立汇编）与 `simd/x86_64/`（35 个，27 个可独立）各一套，同一算法两份实现、宏层共用 |
-| 规模过万行 | 36,881 行（32 位 22,989 / 64 位 13,892），展开后 94,287 行 |
-| 宏系统有压力 | `jsimdext.inc` 里 `%imacro`/`%define`/`%if`/`%ifdef`/`%include`/`times`/`equ`/`%undef` 全用上，还有嵌套包含与「同名宏按位宽二选一」的写法 |
-| 产物可对拍 | 汇编成 `elf32`/`elf64` 目标文件，可与 NASM 自己的产物逐节比较 |
+| Really written for NASM | The file headers state `should be assembled with NASM (Netwide Assembler) or Yasm`; no cpp or custom preprocessor |
+| Both 32- and 64-bit | One set each in `simd/i386/` (56 `.asm` files, 44 of them independently assemblable) and `simd/x86_64/` (35 files, 27 independently assemblable); the same algorithms in two implementations sharing the macro layer |
+| Over ten thousand lines | 36,881 lines (32-bit 22,989 / 64-bit 13,892), 94,287 lines after expansion |
+| The macro system is stressed | `jsimdext.inc` uses `%imacro`/`%define`/`%if`/`%ifdef`/`%include`/`times`/`equ`/`%undef` throughout, plus nested includes and "the same macro name choosing one of two definitions by bit width" |
+| Output is cross-checkable | Assembles to `elf32`/`elf64` object files, comparable section by section with NASM's own output |
 
-版本与出处：
+Version and provenance:
 
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| 仓库 | `https://github.com/libjpeg-turbo/libjpeg-turbo` |
-| 提交 | `ab2cb1a978682036a203e8d0745db39747e15eca`（2026-11-16） |
-| 许可 | SIMD 汇编写明适用 **zlib License**（`LICENSE.md` §Component Licenses），可原样分发 |
-| 入库位置 | `tests/corpus/libjpeg-turbo-simd/`（只取 `simd/{i386,x86_64,nasm,common}`，98 文件 / 1,449,400 字节） |
-| 位宽开关 | 64 位靠 `-D__x86_64__` 激活 `jsimdext.inc` 的 `%ifdef __x86_64__` 分支；32 位用 `-D__i386__` |
+| Repository | `https://github.com/libjpeg-turbo/libjpeg-turbo` |
+| Commit | `ab2cb1a978682036a203e8d0745db39747e15eca` (2026-11-16) |
+| License | The SIMD assembly is explicitly under the **zlib License** (`LICENSE.md` §Component Licenses), redistributable as-is |
+| Committed location | `tests/corpus/libjpeg-turbo-simd/` (only `simd/{i386,x86_64,nasm,common}`, 98 files / 1,449,400 bytes) |
+| Bit-width switch | 64-bit activates the `%ifdef __x86_64__` branch of `jsimdext.inc` via `-D__x86_64__`; 32-bit uses `-D__i386__` |
 
-**91 个文件里只有 71 个能独立汇编**：另外 20 个是 `jc*ext-*.asm` / `jd*ext-*.asm` 这类只作 `%include` 使用的片段，单独汇编会报 `symbol 'RGB_RED' not defined before use`（NASM 自己也报同样的错）。它们的内容在被父文件包含时**已经计入** 94,287 行展开结果，不是被跳过。
+**Only 71 of the 91 files assemble standalone**: the other 20 are fragments such as `jc*ext-*.asm` / `jd*ext-*.asm` that exist only to be `%include`d, and assembling them alone reports `symbol 'RGB_RED' not defined before use` (NASM reports the same error). Their content is **already counted** in the 94,287 expanded lines when included by their parent files; they are not skipped.
 
-## 3. 方法
+## 3. Method
 
-对每个文件走三步，判据落在**字节**上而不是文本上：
+Each file goes through three steps, with the criterion resting on **bytes** rather than text:
 
 ```
-基线  nasm -f elf32|elf64 -I simd/nasm -I simd/<位宽> -D__<位宽>__ src -o ref.o
-被测  tatum --frontend=preproc  同样的 -I/-D                    src -o pp.asm
-交叉  nasm -f elf32|elf64                                       pp.asm -o tat.o
-判据  ref.o 与 tat.o 的全部 SHF_ALLOC PROGBITS 节字节相同
+baseline  nasm -f elf32|elf64 -I simd/nasm -I simd/<bits> -D__<bits>__ src -o ref.o
+under test  tatum --frontend=preproc  the same -I/-D                   src -o pp.asm
+cross     nasm -f elf32|elf64                                         pp.asm -o tat.o
+criterion  ref.o and tat.o have identical bytes in every SHF_ALLOC PROGBITS section
 ```
 
-三个设计取舍：
+Three design choices:
 
-- **比字节，不比文本**。预处理输出允许空白与注释差异（[`../language-spec.md`](../language-specification.md) §3 明确「未修改的行按原文输出」，只有被宏改写的行才重新渲染）；文本比较会产生大量假阳性。改用同版本 NASM 把两边都编成目标文件，差异就只剩语义差异。
-- **只比可分配节**。符号表、节头顺序、重定位条目由 NASM 生成，与预处理是否等价无关；拿整文件 `cmp` 会把 NASM 自己的时间戳类差异算成缺陷。
-- **分母只算 NASM 自己也编得过的文件**。基线就失败的片段不算 Tatum 的问题。
+- **Compare bytes, not text.** Preprocessor output may differ in whitespace and comments ([`../language-specification.md`](../language-specification.md) §3 states "unmodified lines are output verbatim", and only macro-rewritten lines are re-rendered); textual comparison yields many false positives. Assembling both sides into object files with the same NASM version reduces the difference to semantic difference.
+- **Compare allocatable sections only.** Symbol tables, section-header order and relocation entries are produced by NASM and are irrelevant to whether preprocessing is equivalent; a whole-file `cmp` would count NASM's own timestamp-like differences as defects.
+- **Count only files NASM itself can assemble.** Fragments that fail at baseline are not Tatum's problem.
 
-## 4. 结果 A：端到端预处理
+## 4. Result A: End-to-End Preprocessing
 
-### 4.1 修复前：0 / 71（历史）
+### 4.1 Before the Fix: 0 / 71 (Historical)
 
-ADR-0040 之前，71 个文件**全部**停在同一条：
+Before ADR-0040, all 71 files stopped at the same line:
 
 ```
 simd/nasm/jsimdext.inc:342: error: unexpected token after parameter count in %imacro
 ```
 
-`jsimdext.inc` 有 9 处 `%macro` / `%imacro` 带 `.nolist` 限定：
+`jsimdext.inc` has 9 `%macro` / `%imacro` definitions carrying a `.nolist` qualifier:
 
 ```nasm
 %imacro ALIGNZ 1.nolist
@@ -88,39 +88,39 @@ simd/nasm/jsimdext.inc:342: error: unexpected token after parameter count in %im
 %endmacro
 ```
 
-`.nolist` 是 NASM 3.x 的「不要把本宏的展开写进清单」修饰，允许直接跟在参数个数后面（也可以跟在区间之后、默认值之前：`%imacro ALIGNX 1-2.nolist 0xFFFF`）。Tatum 解析到这里就停，所以整份语料一行都出不来——**0 / 71 不是 71 个不同的问题，是一个问题的 71 次复现**。
+`.nolist` is NASM 3.x's modifier meaning "do not write this macro's expansion into the listing", and it may follow the parameter count directly (it may also follow a range, before the default value: `%imacro ALIGNX 1-2.nolist 0xFFFF`). Tatum's parser stopped right there, so not one line of the whole corpus came out — **0 / 71 is not 71 distinct problems but one problem reproduced 71 times**.
 
-### 4.2 修掉缺口后：71 / 71
+### 4.2 After the Gap Was Fixed: 71 / 71
 
-ADR-0040 之前，要先把 `jsimdext.inc` 里 9 处 `.nolist` 删掉（其余字节不动，用 [`../../tools/e2e/patch_nolist.py`](../../tools/e2e/patch_nolist.py) 做）才能测出下表。ADR-0040 落地后**不再需要这个变体**，原样语料即得同一结果：
+Before ADR-0040, the 9 `.nolist` occurrences in `jsimdext.inc` had to be deleted first (leaving every other byte untouched, done with [`../../tools/e2e/patch_nolist.py`](../../tools/e2e/patch_nolist.py)) to measure the table below. After ADR-0040 landed **that variant is no longer needed**, and the as-is corpus gives the same result:
 
-| 位宽 | 文件 | 源码行 | 展开行 | 可分配节字节 | 结果 |
+| Bit width | Files | Source lines | Expanded lines | Allocatable section bytes | Result |
 | --- | --- | --- | --- | --- | --- |
-| 32 位 `elf32` | 44 | 16,747 | 57,348 | 171,360 | 44 / 44 相同 |
-| 64 位 `elf64` | 27 | 9,494 | 36,939 | 177,184 | 27 / 27 相同 |
-| 合计 | 71 | 26,241 | 94,287 | 348,544 | 71 / 71 相同 |
+| 32-bit `elf32` | 44 | 16,747 | 57,348 | 171,360 | 44 / 44 identical |
+| 64-bit `elf64` | 27 | 9,494 | 36,939 | 177,184 | 27 / 27 identical |
+| Total | 71 | 26,241 | 94,287 | 348,544 | 71 / 71 identical |
 
-覆盖到的写法（都是真实代码里出现的，不是构造用例）：
+Constructs covered (all from real code, not constructed cases):
 
-- `%imacro` 带默认值与区间：`%imacro ALIGNX 1-2 0xFFFF`
-- `%if` 里嵌 `%if`、按 `%1 > N` 逐参数分支（`COLLECT_ARGS`）
-- `%define` 带参数、同名宏反复 `%undef` + 重定义（`jccolor-sse2.asm` 里 6 次 `%undef RGB_RED` + 7 次重复 `%include` 同一个片段）
-- `times N dw ...` 数据展开、`equ` 常量参与移位与乘加表达式
-- `%include` 嵌套（主文件 → `jsimdext.inc` → `jdct.inc`/`jcolsamp.inc`）
+- `%imacro` with default values and ranges: `%imacro ALIGNX 1-2 0xFFFF`
+- `%if` nested inside `%if`, branching per parameter on `%1 > N` (`COLLECT_ARGS`)
+- `%define` with parameters, the same macro name repeatedly `%undef`'d and redefined (`jccolor-sse2.asm` has 6 `%undef RGB_RED` plus 7 repeated `%include`s of the same fragment)
+- `times N dw ...` data expansion, `equ` constants participating in shift and multiply-add expressions
+- Nested `%include` (main file → `jsimdext.inc` → `jdct.inc`/`jcolsamp.inc`)
 
-## 5. 结果 A 暴露的缺口
+## 5. Gaps Exposed by Result A
 
-### 5.1 P1（阻断，**已修**）：`%macro` / `%imacro` 参数个数后的 `.nolist`
+### 5.1 P1 (Blocking, **fixed**): `.nolist` After the `%macro` / `%imacro` Parameter Count
 
-| 项 | 内容 |
+| Item | Content |
 | --- | --- |
-| 现象 | `%macro foo 1.nolist` 与 `%imacro bar 1.nolist` 都报 `unexpected token after parameter count in %macro` / `… in %imacro` |
-| NASM 行为 | 允许；`.nolist` 只影响清单输出，不影响展开 |
-| 影响 | 只要某一层 include 用了它，整份翻译单元一行产物都没有 |
-| 判据 | 与本项目其它「清单/诊断修饰不改变语义」的处理一致，接受后**忽略**（Tatum 不出清单，`.nolist` 无对应语义） |
-| 状态 | **已修**（TC-041 / ADR-0040 D1）：紧跟参数个数或 `MIN-MAX` 区间的 `.nolist` 从记号流摘除，大小写不敏感；位置不对或拼错仍报错 |
+| Symptom | `%macro foo 1.nolist` and `%imacro bar 1.nolist` both report `unexpected token after parameter count in %macro` / `… in %imacro` |
+| NASM behavior | Allowed; `.nolist` only affects listing output, not expansion |
+| Impact | As soon as any include layer uses it, the whole translation unit produces not one line of output |
+| Criterion | Consistent with this project's other handling of "listing/diagnostic modifiers do not change semantics": accept and **ignore** (Tatum produces no listing, so `.nolist` has no corresponding semantics) |
+| Status | **Fixed** (TC-041 / ADR-0040 D1): a `.nolist` immediately after the parameter count or the `MIN-MAX` range is removed from the token stream, case-insensitively; a misplaced or misspelled one still errors |
 
-修复前的复现（两行即可，不需要语料；现在退出码 0）：
+Reproduction before the fix (two lines suffice, no corpus needed; it now exits 0):
 
 ```nasm
 %macro foo 1.nolist
@@ -130,143 +130,143 @@ foo 1
 ```
 
 `tatum --no-config -o out.txt q.asm` → `error: unexpected token after
-parameter count in %macro`。
+parameter count in %macro`.
 
-### 5.2 P3（噪音，**已修**）：两处 NASM 不告警、Tatum 告警的写法
+### 5.2 P3 (Noise, **fixed**): Two Spellings NASM Does Not Warn About but Tatum Did
 
-| 写法 | Tatum | NASM 3.02 | 出现次数 |
+| Spelling | Tatum | NASM 3.02 | Occurrences |
 | --- | --- | --- | --- |
-| `%undef PIC`（`PIC` 本来就没定义） | `warning: macro 'PIC' is not defined` | 静默 | 71 / 71 文件，每文件 1 次 |
-| `%define mmA xmm0` 重复定义同名宏 | `warning: macro 'mmA' redefined` | 静默 | 35 次 |
+| `%undef PIC` (`PIC` was never defined) | `warning: macro 'PIC' is not defined` | silent | 71 / 71 files, once per file |
+| `%define mmA xmm0` redefining a macro of the same name | `warning: macro 'mmA' redefined` | silent | 35 times |
 
-`jsimdext.inc:268` 的 `%undef PIC` 是标准写法（「先保证没定义，再 `%ifdef PIC`」），`jcolsamp.inc` 反复重定义 `mmA` 也是刻意的（每次换一组寄存器别名）。两处都不改变输出，但会让真实项目在「告警即失败」的构建里卡住，且 71×N 条噪音会把真错误埋掉。
+`%undef PIC` at `jsimdext.inc:268` is standard practice ("ensure it is undefined first, then `%ifdef PIC`"), and `jcolsamp.inc`'s repeated redefinition of `mmA` is deliberate too (a different register alias each time). Neither changes the output, but they would wedge a real project whose build treats warnings as failures, and 71×N noise lines bury the real errors.
 
-**已修**（TC-041 / ADR-0040 D2、D3）：单行宏重定义与 `%undef` 未定义改为静默，多行宏重定义仍告警（NASM 也告警）。修复后该语料告警数为 **0**。
+**Fixed** (TC-041 / ADR-0040 D2, D3): single-line macro redefinition and `%undef` of an undefined macro became silent, while multi-line macro redefinition still warns (as NASM does). After the fix this corpus produces **0** warnings.
 
-## 6. 结果 B：指令混合对拍（派生探针）
+## 6. Result B: Instruction-Mix Cross-Check (Derived Probe)
 
-§4 只验证「文本变换是否等价」。指令编码正确性另做一次探针：把 94,287 行展开结果按行抽出、去重，只留**不依赖外部符号**的行（操作数里除寄存器与宽度词外没有标识符），每条在 `bits 32` 与 `bits 64` 下各编一次。
+§4 only verifies "is the text transformation equivalent". Instruction-encoding correctness gets a separate probe: the 94,287 expanded lines are extracted line by line, deduplicated, and only lines **not depending on external symbols** are kept (operands contain no identifiers besides registers and width words); each is assembled once under `bits 32` and once under `bits 64`.
 
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| 抽出指令行 | 39,138 条 |
-| 去重后形态 | 5,551 种 |
-| 因依赖 `equ`/外部符号跳过 | 6,726 条（无法脱离上下文单独汇编） |
+| Instruction lines extracted | 39,138 |
+| Distinct forms after deduplication | 5,551 |
+| Skipped for depending on `equ`/external symbols | 6,726 (cannot be assembled outside their context) |
 
-### 6.1 分布
+### 6.1 Distribution
 
-| 判据 | bits 32 | bits 64 |
+| Criterion | bits 32 | bits 64 |
 | --- | --- | --- |
-| 逐字节相同 | 3,529（63.6%） | 4,386（79.0%） |
-| **字节不同** | 10（0.2%） | 20（0.4%） |
-| Tatum 拒绝 | 752（13.5%） | 1,128（20.3%） |
-| 该位宽下本就不合法（NASM 也拒） | 1,260（22.7%） | 17（0.3%） |
+| Byte-identical | 3,529 (63.6%) | 4,386 (79.0%) |
+| **Bytes differ** | 10 (0.2%) | 20 (0.4%) |
+| tatum rejects | 752 (13.5%) | 1,128 (20.3%) |
+| Illegal at this bit width anyway (NASM rejects too) | 1,260 (22.7%) | 17 (0.3%) |
 
-`bits 32` 的 `nasm_reject` 偏多，是因为探针把两套源码混在一起抽行，64 位独有的写法在 `bits 32` 下本来就编不过（NASM 报 `instruction not supported in 32-bit
-mode`），不是 Tatum 的问题。把「两边都能编」当分母：
+`bits 32` has more `nasm_reject` rows because the probe extracts lines from both source sets mixed together, and 64-bit-only spellings simply do not assemble under `bits 32` (NASM reports `instruction not supported in 32-bit
+mode`) — not a Tatum problem. Taking "both sides can assemble" as the denominator:
 
-| 判据 | bits 32 | bits 64 |
+| Criterion | bits 32 | bits 64 |
 | --- | --- | --- |
-| 可比较 | 4,291 | 5,534 |
-| 相同 | 3,529（**82.2%**） | 4,386（**79.3%**） |
-| 不同 | 10（0.2%） | 20（0.4%） |
+| Comparable | 4,291 | 5,534 |
+| Identical | 3,529 (**82.2%**) | 4,386 (**79.3%**) |
+| Different | 10 (0.2%) | 20 (0.4%) |
 
-**30 条差异全部是同一个助记符 `vmovq`**，其余 7,885 条可比较形态逐字节一致。
+**All 30 differences are the same mnemonic, `vmovq`**; the other 7,885 comparable forms are byte-identical.
 
-### 6.2 拒绝项的分类（占比 17–20%）
+### 6.2 Classification of Rejections (17–20%)
 
-| 类别 | 次数 | 典型 | 判定 |
+| Category | Count | Typical | Judgment |
 | --- | --- | --- | --- |
-| `unsupported register expression in memory operand` | 1,152 | `mov ecx, dword [(eax) + 8]` | **语法差异**：`lang` 不收 NASM 的括号分组表达式，不是编码缺陷 |
-| `size prefix requires a memory operand` | 382 | `sub esp, byte 4` | **语法差异**：`lang` 的宽度词只约束内存操作数，立即数不接受 `byte` 提示 |
-| 3DNow! | 140 | `pfadd mm6, mm2`、`pi2fd`、`femms`、`pfsubr` | 已知未做（`plan/roadmap.md` §12 P11） |
-| SSE/AVX 表缺 | 196 | `pinsrw xmm0, word [..], 2`、`pmovmskb edi, xmm2`、`vpalignr`、`prefetch` | **真实覆盖缺口**，见下 |
-| NASM 两操作数简写 | 10 | `vpor ymm0, ymm1`、`vpsrldq xmm0, imm` | NASM 独有简写（省略与目标相同的源），`lang` 要求写全 |
+| `unsupported register expression in memory operand` | 1,152 | `mov ecx, dword [(eax) + 8]` | **Syntax difference**: `lang` does not accept NASM's parenthesized group expressions; not an encoding defect |
+| `size prefix requires a memory operand` | 382 | `sub esp, byte 4` | **Syntax difference**: `lang`'s width words constrain memory operands only, and immediates do not accept a `byte` hint |
+| 3DNow! | 140 | `pfadd mm6, mm2`, `pi2fd`, `femms`, `pfsubr` | Known unimplemented (`plan/roadmap.md` §12 P11) |
+| Missing SSE/AVX table rows | 196 | `pinsrw xmm0, word [..], 2`, `pmovmskb edi, xmm2`, `vpalignr`, `prefetch` | **Real coverage gaps**, see below |
+| NASM two-operand shorthand | 10 | `vpor ymm0, ymm1`, `vpsrldq xmm0, imm` | NASM-only shorthand (omitting the source identical to the destination); `lang` requires the full form |
 
-两处值得单独立项的**数据表缺口**（都是 libjpeg-turbo 的真实用法，`insns.dat` 只登记了 MMX 形式）：
+Two **data-table gaps** deserve their own items (both are real libjpeg-turbo usage, where `insns.dat` registers only the MMX form):
 
-| 助记符 | 已登记 | 缺 | NASM 参考字节 |
+| Mnemonic | Registered | Missing | NASM reference bytes |
 | --- | --- | --- | --- |
-| `pinsrw` | `mm,r32/m16,imm8`（`0F C4`） | `xmm,r32/m16,imm8`（`66 0F C4`） | `66 0F C4 C0 02` |
-| `pmovmskb` | `r32,mm`（`0F D7`） | `r32,xmm`（`66 0F D7`） | `66 0F D7 C0` |
+| `pinsrw` | `mm,r32/m16,imm8` (`0F C4`) | `xmm,r32/m16,imm8` (`66 0F C4`) | `66 0F C4 C0 02` |
+| `pmovmskb` | `r32,mm` (`0F D7`) | `r32,xmm` (`66 0F D7`) | `66 0F D7 C0` |
 
-### 6.3 `vmovq`：30 条字节差异的判定
+### 6.3 `vmovq`: Judging the 30 Byte Differences
 
-| 写法 | NASM | Tatum |
+| Spelling | NASM | Tatum |
 | --- | --- | --- |
-| `vmovq xmm1, [esi+ecx]` | `C5 FA 7E 0C 0E`（VEX2，`F3.0F.WIG 7E`） | `C4 E1 F9 6E 0C 0E`（VEX3，`66.0F.W1 6E`） |
-| `vmovq [edi], xmm0` | `C5 F9 D6 07`（VEX2，`66.0F.WIG D6`） | `C4 E1 F9 7E 07`（VEX3，`66.0F.W1 7E`） |
+| `vmovq xmm1, [esi+ecx]` | `C5 FA 7E 0C 0E` (VEX2, `F3.0F.WIG 7E`) | `C4 E1 F9 6E 0C 0E` (VEX3, `66.0F.W1 6E`) |
+| `vmovq [edi], xmm0` | `C5 F9 D6 07` (VEX2, `66.0F.WIG D6`) | `C4 E1 F9 7E 07` (VEX3, `66.0F.W1 7E`) |
 
-两点判断依据，顺序不能反：
+Two grounds for the judgment, and the order matters:
 
-1. **先看是不是语义错**。SDM 里 `66.0F.W1 7E /r` 只登记给 `r64` 目的，内存目的的规定编码是 `66.0F.WIG D6`；Tatum 在内存目的上用了 `7E`。这类「越出登记表」的编码不能靠解码器推断——iced 对两种字节都解成 `vmovq qword ptr [rdi], xmm0`（store），但解码器宽容不等于硬件容忍。
-2. **再用真实 CPU 判**。把两种编码各自编成一段 `movq xmm0, rdx; vmovq [rax], xmm0; ret`，用 `VirtualAlloc` 申请可执行页直接调用（[`../../tools/e2e/vmovq_exec.py`](../../tools/e2e/vmovq_exec.py)）：两种编码都把 `0x1122334455667788` 写进了目标地址，**语义相同**。
+1. **First check whether it is a semantic error.** In the SDM, `66.0F.W1 7E /r` is registered only for `r64` destinations, and the specified encoding for a memory destination is `66.0F.WIG D6`; Tatum used `7E` for the memory destination. Such "outside the registry" encodings cannot be settled by decoder inference — iced decodes both byte sequences as `vmovq qword ptr [rdi], xmm0` (a store), but decoder tolerance is not hardware tolerance.
+2. **Then judge with a real CPU.** Assemble each encoding into `movq xmm0, rdx; vmovq [rax], xmm0; ret`, allocate an executable page with `VirtualAlloc` and call it directly ([`../../tools/e2e/vmovq_exec.py`](../../tools/e2e/vmovq_exec.py)): both encodings write `0x1122334455667788` to the target address, so **the semantics are identical**.
 
-所以这不是正确性缺陷，是**非规范形式 + 长 1~2 字节**：`7E/s` 应当改成 `D6`，`66.0F.W1 6E` 应当按 `F3.0F.WIG 7E` 走 2 字节 VEX。归到「编码长度未优化」一类，与 [`nasm-gap-analysis-2026-11.md`](./nasm-gap-analysis-2026-11.md) §2.3 的 T6 同类，不是新缺陷。
+So this is not a correctness defect but a **non-canonical form + 1–2 extra bytes**: `7E/s` should become `D6`, and `66.0F.W1 6E` should follow `F3.0F.WIG 7E` as a 2-byte VEX. It belongs to the "encoding length not optimized" class, the same class as T6 in [`nasm-gap-analysis-2026-11.md`](./nasm-gap-analysis-2026-11.md) §2.3, not a new defect.
 
-### 6.4 后续：`vmovq` 已收口（TC-044 / ADR-0042）
+### 6.4 Follow-up: `vmovq` Closed Out (TC-044 / ADR-0042)
 
-§6.1 的「30 条差异」与 §6.3 的判定记的是 **TC-044 之前**的状态。2026-11-19 把 `vmovq` 的 VEX 部分按 SDM 拆成五行（GPR 形式与内存形式分开，后者走 `WIG`），同一份入库语料逐条重跑：
+The "30 differences" of §6.1 and the judgment in §6.3 record the state **before TC-044**. On 2026-11-19 the VEX part of `vmovq` was split into five rows per the SDM (GPR forms separated from memory forms, the latter going through `WIG`), and the same committed corpus was re-run row by row:
 
-| 判据 | TC-044 之前（§6.1） | TC-044 之后 |
+| Criterion | Before TC-044 (§6.1) | After TC-044 |
 | --- | --- | --- |
 | `bytes_diff` | 30 | **0** |
 | `same` | 7,885 | **8,113** |
-| 可比较形态 | 7,915 | 8,113 |
+| Comparable forms | 7,915 | 8,113 |
 
-`same` 增加 228 条，其中 30 条是本节这批 `vmovq`，其余来自 P2（TC-042 补的 `pinsrw`/`pextrw`/`pmovmskb` 的 xmm 形式）。文件层判据不变（71/71）。
+`same` gained 228 rows: 30 from this section's `vmovq` batch, the rest from P2 (the xmm forms of `pinsrw`/`pextrw`/`pmovmskb` added by TC-042). The file-level criterion is unchanged (71/71).
 
-**判据现在是干净的「零字节差」**：`instr_mix.py` 的 `bytes_diff` 归零后，任何新的字节差都意味着编码真的出了问题，不必再人工排除 `vmovq` 噪声。
+**The criterion is now a clean "zero byte difference"**: with `instr_mix.py`'s `bytes_diff` at zero, any new byte difference means the encoding really went wrong, and `vmovq` noise no longer has to be excluded by hand.
 
-## 7. 边界：这次没有证明什么
+## 7. Boundaries: What This Did Not Prove
 
-- **没有验证 `lang` 前端的 NASM 兼容度**。按 [`../language-spec.md`](../language-specification.md) §1，`lang` 是与 NASM 无关的另一门语言；§6 的拒绝项大多是语法差异（括号分组、立即数宽度词、两操作数简写），不能读成「Tatum 编不出这些指令」。
-- **§4 的 71/71 不能外推成「Tatum 能编 NASM 源码」**。这条链路上 NASM 仍是汇编器，Tatum 只做预处理；它证明的是**预处理语义等价**。
-- **没有覆盖 16 位与实模式**。语料里没有 16 位代码，`bits 16` 的正确性由 `tests/compare_nasm/` 的 306 例矩阵负责。
-- **没有做性能结论**。§4 的展开行数只用来标定规模；耗时未采集，不与 ADR-0038 的数字比较。
+- **The `lang` front end's NASM compatibility was not verified.** Per [`../language-specification.md`](../language-specification.md) §1, `lang` is a separate language unrelated to NASM; most rejections in §6 are syntax differences (parenthesized groups, immediate width words, two-operand shorthand) and must not be read as "Tatum cannot assemble these instructions".
+- **The 71/71 in §4 cannot be extrapolated to "Tatum can assemble NASM source".** NASM is still the assembler on this chain and Tatum only preprocesses; what it proves is **preprocessor semantic equivalence**.
+- **16-bit and real mode were not covered.** The corpus has no 16-bit code; `bits 16` correctness is covered by the 306-case matrix in `tests/compare_nasm/`.
+- **No performance conclusions were drawn.** The expanded line counts in §4 serve only to size the work; timings were not collected and are not compared with ADR-0038's numbers.
 
-## 8. 复现
+## 8. Reproduction
 
-语料**随仓库携带**，不需要克隆：[`../../tests/corpus/libjpeg-turbo-simd/`](../../tests/corpus/libjpeg-turbo-simd/UPSTREAM.md) 是提交 `ab2cb1a9` 的 `simd/{i386,x86_64,nasm,common}` 原样副本（98 文件 / 1,449,400 字节，zlib License，内容树 sha256 记录在 `UPSTREAM.md`）。
+The corpus **ships with the repository**, so no clone is needed: [`../../tests/corpus/libjpeg-turbo-simd/`](../../tests/corpus/libjpeg-turbo-simd/UPSTREAM.md) is a verbatim copy of `simd/{i386,x86_64,nasm,common}` at commit `ab2cb1a9` (98 files / 1,449,400 bytes, zlib License, content-tree sha256 recorded in `UPSTREAM.md`).
 
 ```bash
 export PATH="$HOME/AppData/Local/Programs/NASM:$PATH"
 export TATUM_BIN=temp/build-v2/bin/Debug/tatum.exe
 
-# 1. 端到端（--corpus 省略即用入库语料；--work 是临时产物目录）
-python tools/e2e/corpus_diff.py --work temp/corpus/work --label "原样"
+# 1. End-to-end (omitting --corpus uses the committed corpus; --work is the scratch directory)
+python tools/e2e/corpus_diff.py --work temp/corpus/work --label "as-is"
 
-# 2. 指令混合对拍（复用第 1 步的展开结果）
+# 2. Instruction-mix cross-check (reuses step 1's expansion)
 python tools/e2e/instr_mix.py --work temp/corpus/work
 
-# 3. vmovq 两种编码的实机判定（可选，需 x86-64 与本机可执行栈）
+# 3. Real-hardware judgment of the two vmovq encodings (optional; needs x86-64 and an executable stack)
 python tools/e2e/vmovq_exec.py
 ```
 
-要复现「ADR-0040 之前的 0/71」，需两件事同时具备：把工作树退到 ADR-0040 之前，并让语料带 `.nolist`（原样语料已能直通，正是修复的结果）：
+To reproduce "0/71 before ADR-0040", two things are needed at once: roll the working tree back to before ADR-0040, and give the corpus its `.nolist` back (the as-is corpus passes straight through, which is exactly the fix's result):
 
 ```bash
 mkdir -p temp/corpus/ljt-nolist
 cp -r tests/corpus/libjpeg-turbo-simd/simd temp/corpus/ljt-nolist/simd
-python tools/e2e/patch_nolist.py temp/corpus/ljt-nolist   # 去掉 .nolist
-git stash                                                     # 退到 ADR-0040 之前
+python tools/e2e/patch_nolist.py temp/corpus/ljt-nolist   # strip .nolist
+git stash                                                     # roll back to before ADR-0040
 python tools/e2e/corpus_diff.py --corpus temp/corpus/ljt-nolist \
-    --work temp/corpus/w_old --label "修复前"                  # 预期 0/71
+    --work temp/corpus/w_old --label "before fix"              # expect 0/71
 git stash pop
 ```
 
-临时产物在 `temp/`（`.gitignore` 内），脚本在 `tools/e2e/`，**不进 CTest**：判据依赖外部 NASM 与真实可执行文件，验证的是「真实程序能走通」，与 `tests/compare_nasm/` 的逐条回归门禁是两条线。
+Scratch artifacts live in `temp/` (inside `.gitignore`), scripts in `tools/e2e/`, and they **do not enter CTest**: the criterion depends on an external NASM and real executables, verifying that "a real program runs through", which is a different line from the per-case regression gate in `tests/compare_nasm/`.
 
-语料入库带来的一个约束：改 `tests/corpus/libjpeg-turbo-simd/` 下任何字节，本报告 §4 的数字就失去可比性。要换版本按 `UPSTREAM.md` 的流程走，并同步更新 §2 与 §4。
+One constraint that committing the corpus introduces: changing any byte under `tests/corpus/libjpeg-turbo-simd/` makes the numbers in §4 incomparable. To change versions, follow the process in `UPSTREAM.md` and update §2 and §4 in the same batch.
 
-## 9. 建议的下一步
+## 9. Recommended Next Steps
 
-| 优先级 | 动作 | 状态 |
+| Priority | Action | Status |
 | --- | --- | --- |
-| P1 | 接受并忽略 `%macro`/`%imacro` 的 `.nolist` 限定 | **已落地**（TC-041 / ADR-0040 D1） |
-| P1 | `%undef` 未定义宏、`%define` 重定义改为静默（与 NASM 一致） | **已落地**（TC-041 / ADR-0040 D2、D3） |
-| P2 | 补 `pinsrw xmm,r32/m16,imm8` 与 `pmovmskb r32,xmm` | **已落地**（TC-042） |
-| P3 | `vmovq` 改用 `D6` / 2 字节 VEX 形式 | **已落地**（TC-044 / ADR-0042，见 §6.4） |
-| — | 把 `tools/e2e/` 接成可选的手工验收（不进 CTest） | 待定（现在按需手工跑） |
+| P1 | Accept and ignore the `.nolist` qualifier on `%macro`/`%imacro` | **Landed** (TC-041 / ADR-0040 D1) |
+| P1 | Make `%undef` of an undefined macro and `%define` redefinition silent (matching NASM) | **Landed** (TC-041 / ADR-0040 D2, D3) |
+| P2 | Add `pinsrw xmm,r32/m16,imm8` and `pmovmskb r32,xmm` | **Landed** (TC-042) |
+| P3 | Switch `vmovq` to `D6` / the 2-byte VEX form | **Landed** (TC-044 / ADR-0042, see §6.4) |
+| — | Wire `tools/e2e/` into an optional manual acceptance run (not into CTest) | Pending (currently run by hand when needed) |
 
-前两项已落地，这份语料现在是**可重复的验收基线**：原样喂入即 71/71，任何一项回退都会立刻在 §4 的数字上表现出来。剩余两项只影响「能编多少写法」与「产物长度」，不影响本报告的核心判据。
+The first two items have landed, and this corpus is now a **repeatable acceptance baseline**: fed as-is it gives 71/71, and any regression shows up immediately in §4's numbers. The remaining two items affect only "how many spellings can be assembled" and "output length", not this report's core criterion.

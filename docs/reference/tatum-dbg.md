@@ -1,110 +1,110 @@
 ---
-title: tatum-dbg 命令手册（交互式汇编前端）
+title: tatum-dbg Command Manual (Interactive Assembly Frontend)
 doc_id: REF-DBG
-version: 0.24
+version: 0.25
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
-# tatum-dbg 命令手册
+# tatum-dbg Command Manual
 
-> 决策与理由见 [ADR-0052](../adr/0052-interactive-assembler-frontend.md)；构建与产物见 [`operations.md`](../operations.md) §2/§4；语言侧的语句写法见 [`syntax-v0.1.md`](../syntax-v0.1.md)（`tatum-dbg` 只吃 lang 前端的语句，不吃 `%` 前缀宏）。
+> Decisions and rationale: [ADR-0052](../adr/0052-interactive-assembler-frontend.md); build and artifacts: [`operations.md`](../operations.md) §2/§4; language-side statement syntax: [`syntax-v0.1.md`](../syntax-v0.1.md) (`tatum-dbg` consumes only statements from the lang front end, not `%`-prefixed macros).
 
-`tatum-dbg` 是 `tatum` 的交互式前端：进去敲 `A`，逐行输入汇编语句，每行立刻回显「地址 字节 源码」。它做**汇编、转储与反汇编**（`U`），但不执行代码。
+`tatum-dbg` is the interactive front end of `tatum`: enter it, type `A`, feed assembly statements line by line, and each line immediately echoes "address bytes source". It performs **assembly, dumping and disassembly** (`U`), but does not execute code.
 
-## 1. 启动
+## 1. Startup
 
 ```sh
-tatum-dbg                      # 默认 bits 16、org 0x100（DOS DEBUG 风格）
-tatum-dbg -b 64                # 64 位
-tatum-dbg -b 32 --org 0x400    # 32 位、起点 0x400
+tatum-dbg                      # defaults to bits 16, org 0x100 (DOS DEBUG style)
+tatum-dbg -b 64                # 64-bit
+tatum-dbg -b 32 --org 0x400    # 32-bit, origin 0x400
 ```
 
-| 选项 | 含义 |
+| Option | Meaning |
 | --- | --- |
-| `-b, --bits <16\|32\|64>` | 初始位宽，十进制（默认 `16`） |
-| `-o, --org <addr>` | 初始起点，十六进制（默认 `0x100`） |
-| `--color <auto\|always\|never>` | 配色模式（默认 `auto`，见 §8） |
-| `--theme <file>` | 从指定文件读配色主题（默认 `./tatum-theme.jsonc`） |
-| `--no-theme` | 不读默认主题文件，用内置配色 |
-| `--show-colors` | 打印生效配色（JSONC，可当配置模板）并退出 |
-| `-h, --help` | 打印用法并退出 |
-| `-V, --version` | 打印版本并退出 |
+| `-b, --bits <16\|32\|64>` | Initial bit width, decimal (default `16`) |
+| `-o, --org <addr>` | Initial origin, hexadecimal (default `0x100`) |
+| `--color <auto\|always\|never>` | Color mode (default `auto`, see §8) |
+| `--theme <file>` | Read the color theme from the given file (default `./tatum-theme.jsonc`) |
+| `--no-theme` | Do not read the default theme file; use the built-in palette |
+| `--show-colors` | Print the effective colors (JSONC, usable as a config template) and exit |
+| `-h, --help` | Print usage and exit |
+| `-V, --version` | Print version and exit |
 
-启动后先打印一行状态：
+After startup it prints one status line:
 
 ```
 tatum-dbg 0.1.0 (bits 16, org 0x100)
 ```
 
-命令既可以从终端敲，也可以从标准输入管道喂入（用于脚本与测试）。**提示符只在标准输入与标准输出都是终端时出现**，管道输入时输出是纯结果。
+Commands can be typed at the terminal or piped in from standard input (for scripts and tests). **The prompt appears only when both standard input and standard output are terminals**; with piped input the output is pure results.
 
-## 2. 命令
+## 2. Commands
 
-| 命令 | 语义 |
+| Command | Semantics |
 | --- | --- |
-| `A` | 进入汇编模式；空行返回命令态 |
-| `D [addr [len]]` | 十六进制转储，16 字节一行，带 ASCII 列；默认从起点到镜像末尾 |
-| `O [addr]` | 无参数时回显起点；带参数时设置起点（十六进制） |
-| `B [16\|32\|64]` | 无参数时回显位宽；带参数时设置位宽 |
-| `W [file]` | 把当前镜像写成 flat binary，默认 `tatum-dbg.bin` |
-| `U [addr [n]]` | 反汇编，见 §4.1；默认从上次 `U`/`A` 的位置起 8 条 |
-| `R [reg[=value]]` | 查看寄存器组或读/写单个寄存器，见 §4.2 |
-| `T [n]` | 单步 1～1000 条指令（默认 1），见 §4.2 |
-| `E addr byte [byte ...]` | 按十六进制字节写执行内存，见 §4.2 |
-| `P [addr \| -addr \| *]` | 列出/添加/删除/清空持久断点，见 §4.2 |
-| `F [flag[=0\|1]]` | 符号列出 9 个标志位或置位/清零单个，见 §4.2 |
-| `G [addr [bp ...]]` | 连续执行到 HLT 或断点（含持久断点），见 §4.2 |
-| `C [addr expr \| -addr \| *]` | 列出/添加/删除/清空条件断点，见 §4.4 |
-| `M [addr \| -addr \| *]` | 列出/添加/删除/清空只写观察点，见 §4.4 |
-| `Q` | 退出（标准输入结束同样退出，退出码 0） |
-| `?` | 命令表 |
+| `A` | Enter assembly mode; an empty line returns to command mode |
+| `D [addr [len]]` | Hex dump, 16 bytes per line with an ASCII column; defaults to origin through end of image |
+| `O [addr]` | Echo the origin with no argument; set the origin (hexadecimal) with an argument |
+| `B [16\|32\|64]` | Echo the bit width with no argument; set the bit width with an argument |
+| `W [file]` | Write the current image as a flat binary, default `tatum-dbg.bin` |
+| `U [addr [n]]` | Disassemble, see §4.1; defaults to 8 instructions from the last `U`/`A` position |
+| `R [reg[=value]]` | Show the register set or read/write a single register, see §4.2 |
+| `T [n]` | Single-step 1–1000 instructions (default 1), see §4.2 |
+| `E addr byte [byte ...]` | Write execution memory from hexadecimal bytes, see §4.2 |
+| `P [addr \| -addr \| *]` | List/add/delete/clear persistent breakpoints, see §4.2 |
+| `F [flag[=0\|1]]` | List the 9 flags symbolically, or set/clear one, see §4.2 |
+| `G [addr [bp ...]]` | Run continuously until HLT or a breakpoint (including persistent ones), see §4.2 |
+| `C [addr expr \| -addr \| *]` | List/add/delete/clear conditional breakpoints, see §4.4 |
+| `M [addr \| -addr \| *]` | List/add/delete/clear write-only watchpoints, see §4.4 |
+| `Q` | Quit (end of standard input quits too, exit code 0) |
+| `?` | Command table |
 
-地址、长度与 `U` 的条数都按**十六进制**解析（可带 `0x` 前缀）；`B` 的位宽按十进制（`b 16` 是 16 位，不是 `0x16`）；`R` 的寄存器名不区分大小写，`R reg=value` 的数值按十六进制。
+Addresses, lengths and the count for `U` are parsed as **hexadecimal** (an `0x` prefix is allowed); `B`'s bit width is decimal (`b 16` is 16 bits, not `0x16`); register names for `R` are case-insensitive, and the value in `R reg=value` is hexadecimal.
 
-## 3. 汇编模式
+## 3. Assembly Mode
 
-在命令态敲 `a` 进入汇编模式，然后输入：
+Type `a` in command mode to enter assembly mode, then enter:
 
 ```
 mov ax, 0x1234
 int 0x21
 ```
 
-逐行回车、逐行回显（下面是实际输出）：
+Each line echoes on Enter (below is actual output):
 
 ```
 0100  B8 34 12                 mov ax, 0x1234
 0103  CD 21                    int 0x21
 ```
 
-汇编模式的提示符是**下一条语句的地址**（`0105` 之后是空行，返回命令态）；管道输入时提示符不输出。地址列宽 16 位模式为 4、32/64 位为 8；字节每行最多 8 个，十六进制列宽 23 字符后接两空格与源码。
+The assembly-mode prompt is **the address of the next statement** (`0105` is followed by a blank line, returning to command mode); with piped input the prompt is not printed. The address column is 4 wide in 16-bit mode and 8 in 32/64-bit mode; a line holds at most 8 bytes, the hex column is 23 characters wide followed by two spaces and the source.
 
-规则：
+Rules:
 
-- 一行可以写多条语句，用 `;` 分隔；字节逐条回显，源码列只出现在第一条。
-- **标签可以在后续行里被向后引用**（`l1: nop` 之后 `jmp l1` 会取最短形式）；同一行内的前向引用也成立（`jmp l1; l1: ret`）。**跨行的前向引用不行**：提交时目标还不存在，会报 `undefined symbol l1` 并回滚该行——与 DOS DEBUG 的行为一致。
-- 出错的行会被**撤回**（诊断走 stderr，如 `<dbg>:1:9: error[AS023]: value 74565
-  out of range for mov`），会话停在上一行成功的状态，可以继续输入。
-- `bits` / `org` / `section` 不能在汇编模式里写：前两者用 `B` / `O` 命令，`section` 不在本工具的范围里（只按 flat binary 语义装配）。
-- 会话源码上限 1 MiB，超过后拒绝新行。
+- One line may contain several statements separated by `;`; bytes echo statement by statement, and the source column appears only on the first one.
+- **A label can be referenced backwards from later lines** (`l1: nop` followed by `jmp l1` takes the shortest form); forward references within the same line also work (`jmp l1; l1: ret`). **Cross-line forward references do not**: at commit time the target does not exist yet, so it reports `undefined symbol l1` and rolls the line back — the same behavior as DOS DEBUG.
+- A failing line is **rolled back** (the diagnostic goes to stderr, e.g. `<dbg>:1:9: error[AS023]: value 74565
+  out of range for mov`), the session stays at the state of the last successful line, and you can keep typing.
+- `bits` / `org` / `section` cannot be written in assembly mode: the first two use the `B` / `O` commands, and `section` is outside this tool's scope (it assembles with flat-binary semantics only).
+- Session source is capped at 1 MiB; new lines are rejected beyond that.
 
-每次提交都会把整段会话重新汇编一遍，因此「后加的行不会改变前一行已回显的字节」这一点是刻意保证的——只有前向引用的行才有位移重算的问题，而它本来就会被拒。
+Every commit reassembles the whole session, so the guarantee that "a later line does not change the bytes already echoed for an earlier line" is deliberate — only forward-referencing lines have displacement recomputation issues, and those are rejected anyway.
 
-## 4. 转储、反汇编与落盘
+## 4. Dumping, Disassembly and Writing to Disk
 
 ```
 -d 100 10
 0100  B8 34 12 CD 21 90 90 90 90 90 90 90 90 90 90 90  .4.!............
 ```
 
-- `D` 默认从起点转储到镜像末尾；`D <addr>` 从该地址到末尾；`D <addr> <len>` 指定长度（超出镜像部分自动截断）。
-- 地址落在镜像外时报 `address 0x... is outside the image`，会话不退出。
-- `W out.bin` 写出 flat binary，回显 `wrote N bytes to out.bin`。
+- `D` dumps from the origin to the end of the image by default; `D <addr>` from that address to the end; `D <addr> <len>` specifies a length (anything past the image is truncated automatically).
+- An address outside the image reports `address 0x... is outside the image`; the session does not exit.
+- `W out.bin` writes a flat binary and echoes `wrote N bytes to out.bin`.
 
-### 4.1 反汇编（`U`）
+### 4.1 Disassembly (`U`)
 
 ```
 -u 103 2
@@ -112,16 +112,16 @@ int 0x21
 0105  90                       nop
 ```
 
-- 版式与 `A` 模式的回显完全一致：`地址  字节  文本`，字节多于 8 个时按 8 个一行续行。
-- 游标：`A` 结束后游标落在**这一块的开头**，所以 `A` 完直接 `U` 就能看到刚写进去的东西；裸 `U` 每次前进到本次最后一条的末尾，可以连续往下看。
-- `U <addr>` 指定起点，`U <addr> <n>` 再指定条数（十六进制）。
-- 地址落在镜像外时报 `address 0x... is outside the image`，会话不退出。
-- 认不出的字节按 `db 0xXX` 列出，不静默跳过；64 位 RIP 相对寻址的行尾带 `; rip-rel`——源语言里没有 `rip` 寄存器，这种编码只能由符号产生，**无法用会话再次汇编出同样的字节**（ADR-0053 D4）。
-- 反汇编器与 `tatum --disasm` 共用同一个渲染函数与同一份 [`insns.dat`](../design-insn-tables.md)，覆盖范围见 [`design-disassembler.md`](../design-disassembler.md) §7：传统映射、VEX（`C4`/`C5`）与 EVEX（`62`）三批均已实现；首批的 131 条缺陷由 TC-066 清口，全量往返仍不一致的 12 条是**文本表达力边界**（立即数择优、`rip-rel`、cpu 门控二义），逐类见同一文档 §8.1——它们看着像解码错误，实际是「同义编码里选了另一条」。
+- The layout matches `A`-mode echo exactly: `address  bytes  text`, with lines continued 8 bytes at a time when there are more than 8.
+- Cursor: after `A` the cursor sits at **the start of that block**, so running `U` right after `A` shows what was just written; a bare `U` advances to the end of its last instruction each time, so you can keep walking forward.
+- `U <addr>` sets the start; `U <addr> <n>` also sets the count (hexadecimal).
+- An address outside the image reports `address 0x... is outside the image`; the session does not exit.
+- Unrecognized bytes are listed as `db 0xXX` rather than silently skipped; 64-bit RIP-relative lines carry a trailing `; rip-rel` — the source language has no `rip` register, so such encodings can only arise from symbols and **cannot be reassembled into the same bytes in the session** (ADR-0053 D4).
+- The disassembler shares the same rendering function and the same [`insns.dat`](../design-insn-tables.md) as `tatum --disasm`; coverage is in [`design-disassembler.md`](../design-disassembler.md) §7: the legacy map, VEX (`C4`/`C5`) and EVEX (`62`) batches are all implemented; the first batch's 131 defects were cleared by TC-066, and the 12 rows still failing full round-trip are **limits of textual expressiveness** (immediate selection, `rip-rel`, cpu-gating ambiguity), itemized per class in §8.1 of the same document — they look like decoding errors but are in fact "a different one of several synonymous encodings was chosen".
 
-### 4.2 执行（`R` / `T`）
+### 4.2 Execution (`R` / `T`)
 
-ADR-0112 授权的离线解释执行，设计与白名单见 [`design-execution-engine.md`](../design-execution-engine.md)。本批只执行 **16 位整数子集**：`MOV`/`ADD`/`SUB`/`CMP`/`INC`/`DEC`/`JMP`/`Jcc`/ `CALL`/`RET`/`PUSH`/`POP`/`NOP`/`HLT`，16 位 ModRM 寻址（含 disp8/disp16，无 SIB/REX/前缀）。
+Offline interpreted execution authorized by ADR-0112; design and whitelist in [`design-execution-engine.md`](../design-execution-engine.md). This batch executes only the **16-bit integer subset**: `MOV`/`ADD`/`SUB`/`CMP`/`INC`/`DEC`/`JMP`/`Jcc`/ `CALL`/`RET`/`PUSH`/`POP`/`NOP`/`HLT`, with 16-bit ModRM addressing (disp8/disp16 included, no SIB/REX/prefixes).
 
 ```
 -r
@@ -134,14 +134,14 @@ AX=1234
 AX=1234 BX=0000 CX=0000 DX=0000 SP=FFFE BP=0000 SI=0000 DI=0000 IP=0103 FLAGS=0000
 ```
 
-- 每次 `A` 成功装配后镜像载入 64 KiB 扁平内存、CPU 回到初值（`IP=org`、`SP=FFFE`、段寄存器全 0）；`O`/`B` 切换同样重载。
-- `T` 先执行再按 `U` 的版式显示刚执行的那条指令与寄存器摘要；`HLT` 后 CPU 停机，后续 `T` 报 `DB012`。
-- 白名单外指令、指令超出镜像、非 16 位模式一律报 `DB012`，且 IP、寄存器、标志与内存**全部不变**（`U` 仍可正常显示该字节：它回答「这是什么」，`T` 回答「能不能执行」）。
-- `G [addr [bp ...]]` 从 `addr`（缺省当前 IP）连续执行，碰到断点地址就停在该指令**执行之前**，打印断点处反汇编、寄存器摘要与 `breakpoint at …`；到 HLT 打印停机前那条指令与 `halted`。超过 1,000,000 步报 `DB013` 并保留当前 CPU 状态，避免死循环挂住会话。
-- TC-160 起 `T`/`G` 也执行 32/64 位整数子集：REX.W、R8–R15、SIB/disp32、imm32 符号扩展、按宽度栈（64 位 `push`/`pop`/`call`/`ret` 恒 8 字节）。前缀 `67`/`LOCK`/`REP` 不支持，报 `DB012`；64 位模式的 `R` 额外显示 R8–R15。
-- 非法寄存器名、非法地址或非法数值报 `DB004`；向量、系统 I/O、JIT 与全地址空间不在授权范围（`design-execution-engine.md` §10）。
+- After every successful `A` the image is loaded into 64 KiB of flat memory and the CPU returns to its initial values (`IP=org`, `SP=FFFE`, all segment registers 0); switching with `O`/`B` reloads the same way.
+- `T` executes first, then shows the instruction just executed in `U` layout plus a register summary; after `HLT` the CPU halts and further `T` reports `DB012`.
+- Instructions outside the whitelist, an instruction past the image, and non-16-bit modes all report `DB012`, with IP, registers, flags and memory **all unchanged** (`U` still displays those bytes fine: it answers "what is this", while `T` answers "can it run").
+- `G [addr [bp ...]]` runs continuously from `addr` (default: current IP), stops at a breakpoint address **before executing** that instruction, printing the disassembly there, the register summary and `breakpoint at …`; on `HLT` it prints the instruction before the halt and `halted`. Beyond 1,000,000 steps it reports `DB013` and preserves the current CPU state, so an infinite loop cannot wedge the session.
+- Since TC-160 `T`/`G` also execute the 32/64-bit integer subset: REX.W, R8–R15, SIB/disp32, imm32 sign extension, width-correct stack (64-bit `push`/`pop`/`call`/`ret` are always 8 bytes). The prefixes `67`/`LOCK`/`REP` are unsupported and report `DB012`; in 64-bit mode `R` additionally shows R8–R15.
+- Invalid register names, invalid addresses or invalid values report `DB004`; vectors, system I/O, JIT and the full address space are outside the authorization (`design-execution-engine.md` §10).
 
-### 4.3 内存、断点与标志位（ADR-0113）
+### 4.3 Memory, Breakpoints and Flags (ADR-0113)
 
 ```
 -e 100 90 f4
@@ -155,13 +155,13 @@ ZF=1
 CF=0 PF=0 AF=0 ZF=1 SF=0 TF=0 IF=0 DF=0 OF=0
 ```
 
-- **`D` 现在转储执行内存**（`T`/`G` 读写的同一份 64 KiB 镜像），不再是汇编时的字节副本。未执行过时两者内容一致，既有输出不变；执行 `push`/ `pop`/内存写入后 `D` 能看到改写结果。`D` 无参仍从起点转到镜像末尾；显式 `addr` 放宽到整个 64 KiB（原来只允许 `org..org+image.len`），超出 0xFFFF 报 `DB005`。
-- **`E addr byte [byte ...]`** 按十六进制写执行内存（地址与字节都能带 `0x` 前缀）。所有字节先解析完再写入，任一非法则整条不改、报 `DB004`；地址超出 64 KiB 报 `DB005`。`E` 不写汇编镜像，因此下次 `A`/`B`/`O` 重汇编会覆盖它写的值。
-- **`P`** 管理持久断点：无参列出（空为 `breakpoints: (none)`），`P addr` 添加，`P -addr` 删除，`P *` 清空；上限 8 个，重复添加幂等。断点是会话属性，`A`/`B`/`O` 重装配后保留。`G` 无显式 bp 参数时自动使用持久断点；显式给出的 bp 只对本次运行生效，合并时去重，不写回持久表。
-- **`F`** 无参按 CF/PF/AF/ZF/SF/TF/IF/DF/OF 顺序符号列出；`F flag=0|1` 置位/清零单个标志位（值只允许 0/1），非法标志名或值报 `DB004`。`R FLAGS=xxxx` 仍可整体写标志寄存器。
-- `W` 仍写汇编镜像，不写执行后的内存快照。
+- **`D` now dumps execution memory** (the same 64 KiB image that `T`/`G` read and write), not the byte copy from assembly time. Before anything runs the two are identical, so existing output is unchanged; after `push`/ `pop`/memory writes, `D` shows the modifications. A bare `D` still dumps from the origin to the end of the image; an explicit `addr` is relaxed to the whole 64 KiB (previously only `org..org+image.len`), and anything above 0xFFFF reports `DB005`.
+- **`E addr byte [byte ...]`** writes execution memory from hexadecimal bytes (both address and bytes accept an `0x` prefix). All bytes are parsed before anything is written; if any is invalid the whole command is a no-op and reports `DB004`; an address beyond 64 KiB reports `DB005`. `E` does not write the assembly image, so the next `A`/`B`/`O` reassembly overwrites what it wrote.
+- **`P`** manages persistent breakpoints: no argument lists them (empty prints `breakpoints: (none)`), `P addr` adds, `P -addr` deletes, `P *` clears; the cap is 8 and duplicate adds are idempotent. Breakpoints are a session property and survive `A`/`B`/`O` reassembly. `G` uses the persistent breakpoints automatically when no explicit bp arguments are given; explicitly given bps apply only to that run, are deduplicated when merged, and are not written back to the persistent table.
+- **`F`** with no argument lists CF/PF/AF/ZF/SF/TF/IF/DF/OF symbolically; `F flag=0|1` sets/clears a single flag (only 0/1 allowed), and an invalid flag name or value reports `DB004`. `R FLAGS=xxxx` can still write the whole flags register.
+- `W` still writes the assembly image, not the post-execution memory snapshot.
 
-### 4.4 条件断点与只写观察点（ADR-0114）
+### 4.4 Conditional Breakpoints and Write-Only Watchpoints (ADR-0114)
 
 ```
 a
@@ -175,151 +175,151 @@ g
 breakpoint at 0103 (ax=1234)
 ```
 
-- `C <addr> <expr>` 在地址命中时求值，**为真才停**，输出 `breakpoint at XXXX (<expr 原文>)`。`<expr>` 是单个比较 `lhs op rhs`：两侧可以是寄存器名（`R` 的同一张名字表）、9 个标志名、`byte[<hex addr>]` 或十六进制立即数；`op` 支持 `=`、`!=`、`<`、`>`、`<=`、`>=`，按无符号 64 位比较。求值时该地址上的指令**尚未执行**，读到的是上一条指令执行后的状态。非法表达式报 `DB004`。
-- `C` 无参列出，`C -addr` 删除，`C *` 清空；上限 8，与 `P` 一样是会话属性，`A`/`B`/`O` 重装配后保留。同地址重复添加幂等（保留首次条件）。
-- `M [addr | -addr | *]` 管理**只写观察点**（上限 8）：`G` 每步在 `exec_step()` 前后对观察地址做字节快照，值发生变化即停，输出 `watchpoint at XXXX`（XXXX 是观察地址）。读内存不触发。
-- **固有限制**：一条指令内多次写同一地址只报净变化；写回原值（先写 A 再写回 A）检测不到。读观察点需要执行器暴露访问记录或回调钩子，属 ADR-0112 的授权边界，另案评估（ADR-0114 §2 D3）。
+- `C <addr> <expr>` is evaluated when the address is hit and **stops only if true**, printing `breakpoint at XXXX (<expr source text>)`. `<expr>` is a single comparison `lhs op rhs`: either side may be a register name (the same name table as `R`), one of the 9 flag names, `byte[<hex addr>]` or a hexadecimal immediate; `op` supports `=`, `!=`, `<`, `>`, `<=`, `>=`, compared as unsigned 64-bit. At evaluation time the instruction at that address **has not executed yet**, so what is read is the state after the previous instruction. An invalid expression reports `DB004`.
+- `C` with no argument lists, `C -addr` deletes, `C *` clears; the cap is 8, and like `P` it is a session property that survives `A`/`B`/`O` reassembly. Re-adding the same address is idempotent (the first condition is kept).
+- `M [addr | -addr | *]` manages **write-only watchpoints** (cap 8): each step of `G` takes a byte snapshot of the watched address before and after `exec_step()`, and stops as soon as the value changes, printing `watchpoint at XXXX` (XXXX is the watched address). Reading memory does not trigger it.
+- **Inherent limitations**: multiple writes to the same address within one instruction report only the net change; writing the original value back (write A, then write A again) is not detected. Read watchpoints would require the executor to expose access records or callback hooks, which lies within ADR-0112's authorization boundary and is evaluated separately (ADR-0114 §2 D3).
 
-## 5. 与 `tatum` 的关系
+## 5. Relationship to `tatum`
 
-| 场景 | 用什么 |
+| Scenario | What to use |
 | --- | --- |
-| 试探某条指令编出来是什么字节 | `tatum-dbg` 的 `A` 模式 |
-| 编译完整的源码文件 | `tatum`（`--frontend lang` 或默认的 `%` 前端） |
-| 需要清单、符号表、交叉引用 | `tatum -l` |
-| 需要 ELF/COFF/Mach-O 目标文件 | `tatum -f` |
+| Probe what bytes a given instruction assembles to | `tatum-dbg`'s `A` mode |
+| Compile a complete source file | `tatum` (`--frontend lang` or the default `%` front end) |
+| Need a listing, symbol table or cross-reference | `tatum -l` |
+| Need an ELF/COFF/Mach-O object file | `tatum -f` |
 
-`tatum-dbg` 只链接 `tatum_core`，不写任何临时文件；`W` 是唯一的写盘动作。
+`tatum-dbg` links only `tatum_core` and writes no temporary files; `W` is the only write-to-disk action.
 
-## 6. 退出码与诊断形态
+## 6. Exit Codes and Diagnostic Shapes
 
-| 退出码 | 含义 |
+| Exit code | Meaning |
 | --- | --- |
-| `0` | 正常结束（`Q` 或标准输入结束），包括会话内出现过被回滚的错误行 |
-| `2` | 命令行用法错误（非法选项、非法位宽、非法起点、多余的位置参数） |
+| `0` | Normal termination (`Q` or end of standard input), including sessions in which some lines were rolled back |
+| `2` | Command-line usage error (invalid option, invalid bit width, invalid origin, extra positional argument) |
 
-会话内的错误（汇编错误、命令参数错误、未知命令）不改变退出码——交互器不把「试探失败」当成程序失败。
+In-session errors (assembly errors, bad command arguments, unknown commands) do not change the exit code — the interactive tool does not treat "a failed probe" as a program failure.
 
-诊断分两种形态，都有码（`docs/diagnostics.md`）：
+Diagnostics come in two shapes, both carrying codes (`docs/diagnostics.md`):
 
-| 形态 | 例子 | 什么时候用 |
+| Shape | Example | When it is used |
 | --- | --- | --- |
-| 带会话坐标 | `<dbg>:1:9: error[AS023]: value 74565 out of range for mov` | 语句本身的错，坐标是**会话语句序号**（不是磁盘行号） |
-| 工具级 | `tatum-dbg: error[DB008]: unknown command 'x'; type ? for help` | 启动参数、命令参数、写文件失败——它们不对应任何语句 |
+| With session coordinates | `<dbg>:1:9: error[AS023]: value 74565 out of range for mov` | An error in the statement itself; the coordinate is the **session statement index** (not a disk line number) |
+| Tool level | `tatum-dbg: error[DB008]: unknown command 'x'; type ? for help` | Startup arguments, command arguments, write failures — none of which correspond to any statement |
 
-工具级的 `DB` 码：`DB001` 行过长、`DB002` 会话源码满、`DB003` 写了 `bits`/`org` 一类伪指令、`DB004` 命令参数非法、`DB005` 地址越界、`DB006` 写文件失败、`DB007` 启动选项非法、`DB008` 未知命令、`DB009` 主题文件非法——这九个是 `error`，因此不可抑制（交互会话也没有配置入口）。另有两个 `warning`：`DB010`（请求彩色但终端不支持 ANSI，退回单色）与 `DB011`（粘贴超过 256 行，超出的行已丢弃）。`warning` 的语义是「会话继续可用」，但 `tatum-dbg` 没有 `-w` 这类抑制入口，所以这两条总是输出。
+The tool-level `DB` codes: `DB001` line too long, `DB002` session source full, `DB003` wrote a pseudo-instruction such as `bits`/`org`, `DB004` invalid command argument, `DB005` address out of range, `DB006` file write failed, `DB007` invalid startup option, `DB008` unknown command, `DB009` invalid theme file — these nine are `error`s and therefore cannot be suppressed (the interactive session has no configuration entry point either). There are two more `warning`s: `DB010` (color requested but the terminal lacks ANSI support, falling back to monochrome) and `DB011` (paste exceeded 256 lines, the excess was dropped). A `warning` means "the session remains usable", but `tatum-dbg` has no suppression entry point such as `-w`, so both are always printed.
 
-工具级消息在 `parse_args` 阶段也可能出现（`-b 12`），那时还没有任何会话上下文——所以前缀固定是 `tatum-dbg:` 而不是批处理的 `tatum:`。
+Tool-level messages may also appear during `parse_args` (`-b 12`), when no session context exists yet — which is why the prefix is always `tatum-dbg:` rather than the batch tool's `tatum:`.
 
-## 7. 已知限制
+## 7. Known Limitations
 
-- 执行只有整数子集的 `R`/`T`/`G`（ADR-0112 / §4.2）：16 位完整，32/64 位为 REX/SIB 整数子集；向量、系统 I/O、JIT 与全地址空间不在授权范围。
-- `U` 覆盖传统映射、VEX 与 EVEX（P12 三批已全部落地）。仍退化成 `db` 的有三类：`WIG` 指令带 `W1`（数据表把 `W` 当形式的一部分严格比）、Tatum 自己产不出的合法编码（如 MOFFS-64）、以及「同一文本对应两种编码」时重编只能回到默认 cpu 会选的那一条（如 `vfmadd132ss` 的 EVEX 版），理由见 [`design-disassembler.md`](../design-disassembler.md) §8。
-- 跨行前向引用不可用（§3）。
-- 位宽只有 `16`/`32`/`64`；没有 `cpu` 之外的会话内能力切换（`cpu` 可以当普通语句写，它随会话源码一起重汇编）。
-- 只有 flat binary 语义；对象格式、重定位与 `section` 都不在范围里。
-- 单行编辑，没有多行编辑、语法补全与 vi 键位（ADR-0104 §5 的复审触发条件）。
-- 历史只在内存里（上限 100 条），不落盘：写文件会把敲过的路径留在磁盘上。
-- 超宽行折行后的续段按纯文本显示（不重新分类），长注释的尾巴会比首段暗。
-- Windows 侧的括号粘贴标记依赖终端把它们当字面 ESC 序列送进键流。Windows Terminal 与老 conhost 都已实测发出（后者也接受 `ENABLE_VIRTUAL_TERMINAL_INPUT`）；只有既拒绝该输入标志、又不发标记的终端才会退回逐行提交——与行模式下的行为一致，不倒退（ADR-0104 D4 已写明这是最坏情况）。
-- 实时高亮只在 `stdin`/`stdout` 都是终端、且颜色判定开启时生效；管道、重定向、`--color=never`、`NO_COLOR` 一律退回行模式，输出与上色前逐字节相同（§9）。
+- Execution covers only the integer subset of `R`/`T`/`G` (ADR-0112 / §4.2): 16-bit is complete, 32/64-bit is the REX/SIB integer subset; vectors, system I/O, JIT and the full address space are not authorized.
+- `U` covers the legacy map, VEX and EVEX (all three P12 batches have landed). Three categories still degrade to `db`: `WIG` instructions carrying `W1` (the data table compares `W` strictly as part of the form), legal encodings tatum itself cannot produce (such as MOFFS-64), and cases where "one text corresponds to two encodings" and reassembly can only reach the one the default cpu would pick (such as the EVEX form of `vfmadd132ss`); the reasons are in [`design-disassembler.md`](../design-disassembler.md) §8.
+- Cross-line forward references are unavailable (§3).
+- Bit width is limited to `16`/`32`/`64`; there is no in-session capability switching beyond `cpu` (`cpu` can be written as an ordinary statement, and it is reassembled with the session source).
+- Flat-binary semantics only; object formats, relocations and `section` are all out of scope.
+- Single-line editing: no multi-line editing, no syntax completion, no vi key bindings (the review trigger in ADR-0104 §5).
+- History lives only in memory (cap 100) and is not persisted: writing it to disk would leave the paths you typed on disk.
+- Continuation segments after soft-wrapping an over-wide line are shown as plain text (not re-classified), so the tail of a long comment is dimmer than its first segment.
+- On Windows, bracketed-paste markers depend on the terminal delivering them as literal ESC sequences into the key stream. Both Windows Terminal and the legacy conhost have been measured to emit them (the latter also honors `ENABLE_VIRTUAL_TERMINAL_INPUT`); only a terminal that both rejects that input flag and emits no markers falls back to per-line commit — the same behavior as line mode, with no regression (ADR-0104 D4 documents this as the worst case).
+- Live highlighting is active only when both `stdin`/`stdout` are terminals and color detection is on; pipes, redirection, `--color=never` and `NO_COLOR` all fall back to line mode, with output byte-for-byte identical to the pre-color version (§9).
 
-## 8. 配色与主题
+## 8. Coloring and Themes
 
-### 8.1 开关
+### 8.1 Switching
 
-`auto`（默认）按流分别判定：`stdout`/`stderr` 各自看 isatty、`TERM=dumb` 与 Windows 控制台的 VT 能力；任一条件不满足就退回纯文本。因此管道、重定向、CI 输出与今天**逐字节相同**，不会夹带 `ESC`。
+`auto` (the default) decides per stream: `stdout`/`stderr` each check isatty, `TERM=dumb` and the Windows console's VT capability; if any condition fails it falls back to plain text. Pipes, redirection and CI output are therefore **byte-for-byte identical** to before and never carry `ESC`.
 
-优先级（高到低）：`--color` 显式值 → 主题文件的 `"color"` → `NO_COLOR`（存在且非空即关闭）→ `CLICOLOR_FORCE`（非空且非 `"0"` 即开启）→ `TERM=dumb` → isatty + VT。
+Priority (high to low): the explicit `--color` value → the theme file's `"color"` → `NO_COLOR` (present and non-empty disables) → `CLICOLOR_FORCE` (non-empty and not `"0"` enables) → `TERM=dumb` → isatty + VT.
 
-`always` 供测试与重定向使用（非终端也输出 SGR）；若目标流是 Windows 控制台但 VT 启用失败，则退回单色并给一条 `DB010`。
+`always` is for tests and redirection (it emits SGR even when not a terminal); if the target stream is a Windows console but VT enabling fails, it falls back to monochrome and emits a `DB010`.
 
-### 8.2 角色与默认值
+### 8.2 Roles and Defaults
 
-| 角色 | 默认 SGR | 覆盖什么 |
+| Role | Default SGR | What it covers |
 | --- | --- | --- |
-| `prompt` | `1;32` | 状态行里的程序名、命令态 `- `、`A` 模式地址提示 |
-| `address` | `90` | `A`/`D`/`U` 的地址列 |
-| `bytes` | 空 | 十六进制字节列（默认不着色） |
-| `ascii` | `90` | `D` 的 ASCII 列 |
-| `mnemonic` | `1;94` | 指令助记符，含 `rep`/`lock` 前缀 |
-| `register` | `36` | 寄存器（含 `k1`/`zmm0`/`cr0`） |
-| `immediate` | `35` | 数字字面量与 `{1to16}` 的计数 |
-| `keyword` | `1;34` | `bits`/`org`/`section`/数据伪指令/宽度词/`#` 元前缀 |
-| `label` | `33` | 标签定义与引用、`.local` |
+| `prompt` | `1;32` | Program name in the status line, command-mode `- `, the `A`-mode address prompt |
+| `address` | `90` | Address column of `A`/`D`/`U` |
+| `bytes` | empty | Hex byte column (uncolored by default) |
+| `ascii` | `90` | ASCII column of `D` |
+| `mnemonic` | `1;94` | Instruction mnemonics, including `rep`/`lock` prefixes |
+| `register` | `36` | Registers (including `k1`/`zmm0`/`cr0`) |
+| `immediate` | `35` | Numeric literals and the `{1to16}` count |
+| `keyword` | `1;34` | `bits`/`org`/`section`/data pseudo-instructions/width words/`#` meta prefix |
+| `label` | `33` | Label definitions and references, `.local` |
 | `string` | `32` | `'...'` / `"..."` |
-| `comment` | `2` | `//`、`/* */`、`U` 行尾 `; rip-rel` |
-| `punct` | 空 | 标点与运算符（默认不着色） |
-| `command` | `1;36` | 命令表的命令词、`O`/`B`/`W` 回显 |
-| `error` | `1;31` | 诊断的 `error` 标签 |
-| `warning` | `1;33` | 诊断的 `warning` 标签 |
-| `note` | `1;36` | 诊断的 `note` 标签 |
-| `code` | `2` | 诊断码 `[DB009]` |
-| `hint` | `90` | 交互提示：粘贴排队行的行首 `1/3`（ADR-0110） |
+| `comment` | `2` | `//`, `/* */`, the trailing `; rip-rel` of `U` lines |
+| `punct` | empty | Punctuation and operators (uncolored by default) |
+| `command` | `1;36` | Command words in the command table, `O`/`B`/`W` echoes |
+| `error` | `1;31` | The `error` label of diagnostics |
+| `warning` | `1;33` | The `warning` label of diagnostics |
+| `note` | `1;36` | The `note` label of diagnostics |
+| `code` | `2` | Diagnostic codes `[DB009]` |
+| `hint` | `90` | Interactive hints: the leading `1/3` of a queued paste line (ADR-0110) |
 
-空字符串表示该角色不着色。值只接受 SGR 参数（`[0-9;]`，最长 31 字符，首尾不为 `;`、不出现 `;;`），因此可以写 `38;5;214` 或 `38;2;1;2;3`，但写不进 `ESC`——这是刻意的注入防线。
+An empty string means that role is uncolored. Values accept only SGR parameters (`[0-9;]`, at most 31 characters, not starting or ending with `;`, no `;;`), so `38;5;214` or `38;2;1;2;3` can be written but `ESC` cannot — a deliberate injection guard.
 
-`mnemonic` 的默认值是 `1;94`（加粗亮蓝）而不是只加粗：多数终端把「只加粗」渲染成同色加粗，在默认前景色上看不出区别，等于没上色（ADR-0103 §7）。它对 `keyword` 的 `1;34` 是同色系不同亮度，不依赖终端是否支持加粗。
+`mnemonic` defaults to `1;94` (bold bright blue) rather than bold alone: most terminals render "bold only" as bold in the same color, which is indistinguishable from the default foreground and therefore uncolored in effect (ADR-0103 §7). Against `keyword`'s `1;34` it is the same hue at a different brightness, and does not depend on the terminal supporting bold.
 
-### 8.3 主题文件
+### 8.3 Theme File
 
-`./tatum-theme.jsonc`（与 `tatum` 共用同一份，独立于 `tatum.jsonc`）：
+`./tatum-theme.jsonc` (shared with `tatum`, independent of `tatum.jsonc`):
 
 ```jsonc
 {
   // auto | always | never
   "color": "auto",
 
-  // Tab 制表位宽度（1..16，默认 4）；唯一的数值键，不加引号
+  // Tab stop width (1..16, default 4); the only numeric key, unquoted
   "tab": 4,
 
   "register": "36;1",
   "immediate": "38;5;214",
   "comment": "90",
-  "bytes": ""            // 显式不着色
+  "bytes": ""            // explicitly uncolored
 }
 ```
 
-只写要覆盖的键，其余用内置默认。除 `tab` 外所有值都是带引号的 SGR 串；`tab` 是唯一的数值键（`"tab": "4"` 会被拒收）。未知键、重复键、值类型不对、非法 `color`、非法 SGR、`tab` 越界都会报 `DB009` 并**退出码 2**（消息里带 `文件:行号`）。`--theme` 指向的文件不存在也是 `DB009`；默认文件不存在则静默用内置默认值。`--theme` 与 `--no-theme` 互斥。
+Write only the keys you want to override; the rest use built-in defaults. All values except `tab` are quoted SGR strings; `tab` is the only numeric key (`"tab": "4"` is rejected). Unknown keys, duplicate keys, wrong value types, an invalid `color`, an invalid SGR, or an out-of-range `tab` all report `DB009` and **exit code 2** (the message includes `file:line`). A `--theme` file that does not exist is also `DB009`; a missing default file silently falls back to the built-in defaults. `--theme` and `--no-theme` are mutually exclusive.
 
-`--show-colors` 打印**生效**配色（含命令行 `--color` 的结果），输出可直接存成主题文件再传回 `--theme`。
+`--show-colors` prints the **effective** colors (including the result of the command-line `--color`); the output can be saved directly as a theme file and passed back via `--theme`.
 
-## 9. 行编辑与实时高亮
+## 9. Line Editing and Live Highlighting
 
-`stdin` 与 `stdout` 都是终端、且该流的颜色判定为开启时，`tatum-dbg` 关掉终端的行规程（Windows 关 `ENABLE_LINE_INPUT`/`ENABLE_ECHO_INPUT`，POSIX 关 `ICANON`/`ECHO`），自己逐个读键、自己重绘整行——于是**正在敲的那半行**也能按角色着色（ADR-0104）。
+When both `stdin` and `stdout` are terminals and that stream's color detection is on, `tatum-dbg` turns off the terminal line discipline (on Windows `ENABLE_LINE_INPUT`/`ENABLE_ECHO_INPUT`, on POSIX `ICANON`/`ECHO`), reads keys one at a time and redraws the whole line itself — so **the half-typed line** is colored by role too (ADR-0104).
 
-Windows 侧有两条读取通道，进哪条由启动时的尝试结果决定（ADR-0108）：能成功设置 `ENABLE_VIRTUAL_TERMINAL_INPUT` 的终端走 **VT 字节路径**（`ReadFile` 读控制台字节流，与 POSIX 共用同一份 ESC/UTF-8/括号粘贴判据）；设置失败的终端退回原来的 `ReadConsoleInputW` **native 键事件路径**，单行编辑照常，但**收不到括号粘贴标记**（BUG-028 的平台限制，见下面「排版与粘贴」）。两条路径的按键表相同，只有粘贴一项有差别。
+Windows has two input channels, and which one is used is decided by the outcome of a startup attempt (ADR-0108): terminals where `ENABLE_VIRTUAL_TERMINAL_INPUT` can be set use the **VT byte path** (`ReadFile` reads the console byte stream, sharing the same ESC/UTF-8/bracketed-paste criteria as POSIX); terminals where it fails fall back to the original `ReadConsoleInputW` **native key-event path**, where single-line editing still works but **bracketed-paste markers are unavailable** (the platform limitation in BUG-028, see "Layout and paste" below). Both paths share the same key table; only paste differs.
 
-按键：
+Keys:
 
-| 键 | 行为 |
+| Key | Behavior |
 | --- | --- |
-| `←` `→` | 左右移一个**字符**（按 UTF-8 码点，不劈半）；`Ctrl-B` 等同 `←` |
-| `Home` `End` / `Ctrl-A` `Ctrl-E` | 跳到行首 / 行尾 |
-| `Backspace` / `Del` | 删光标前 / 处的一个字符 |
-| `Ctrl-K` / `Ctrl-U` | 删到行尾 / 删到行首 |
-| `Ctrl-W` | 删前一个词（跳过行尾空白，以空格为界） |
-| `Tab` | 推进到下一个制表位（默认 4 列，主题文件 `"tab"` 可改）；
-  落进缓冲区的是空格，不是 `\t` |
-| `Ctrl-L` | 清屏并按当前宽度重绘 |
-| `↑` `↓` | 在**命令态**与 `A` 模式各自独立的历史里翻（上限 100 条，内存内） |
-| `Ctrl-C` | 丢弃当前行并给新提示符，**不退出** |
-| `Ctrl-D` | 空行时结束会话（Windows 上 `Ctrl-Z` 也可以），非空时删光标处的字 |
+| `←` `→` | Move one **character** left/right (by UTF-8 code point, never splitting one); `Ctrl-B` behaves like `←` |
+| `Home` `End` / `Ctrl-A` `Ctrl-E` | Jump to start / end of line |
+| `Backspace` / `Del` | Delete the character before / at the cursor |
+| `Ctrl-K` / `Ctrl-U` | Delete to end / to start of line |
+| `Ctrl-W` | Delete the previous word (skipping trailing whitespace, whitespace-delimited) |
+| `Tab` | Advance to the next tab stop (4 columns by default, changeable via the theme's `"tab"`);
+  what lands in the buffer is spaces, not `\t` |
+| `Ctrl-L` | Clear the screen and redraw at the current width |
+| `↑` `↓` | Browse the separate histories of **command mode** and `A` mode (cap 100, in memory) |
+| `Ctrl-C` | Discard the current line and print a fresh prompt, **without exiting** |
+| `Ctrl-D` | End the session on an empty line (`Ctrl-Z` also works on Windows); on a non-empty line, delete the character at the cursor |
 
-排版与粘贴：
+Layout and paste:
 
-- 光标移动、删除与折行都按显示宽度算：CJK、假名、谚文与全角字符记 2 列，组合字符记 0 列；宽字符不会在列边界被劈成两半，宁可整字换行。
-- 终端宽度取不到时按 80 列。折行由程序自己插入换行，不依赖终端软换行，因此多行重绘能准确回到首行。
-- 制表位宽度来自主题文件的 `"tab"`（1..16，默认 4），按**显示列**计算：行首 `Tab` 落满 4 个空格，`ab` 之后补 2 个，`中`（2 列）之后也补 2 个。落进缓冲区的是空格而非 `\t`，所以粘贴、历史与 `trim_line` 都只有一种形态。
-- 括号粘贴（`ESC[?2004h`）开启后，粘贴内容里的换行不会当成提交，而是**行边界**（ADR-0109）：第一行进缓冲区，其余各行排队，按一次 `Enter` 提交一行，下一条随即自动填入，等你再按 `Enter`。粘三行汇编进 `A` 模式就是「粘一次、按三次回车」，三行原样逐条汇编；任何一行都不会自己执行。粘两行以上时，行首（地址提示符之后）会出现灰色的 `1/3` 这样的提示——「当前第几行 / 共几行」，每提交一行递增，最后一行提交后消失；这一行提交（或 `Ctrl-C` 取消）时提示会被擦掉，已提交的行里不留序号。颜色由主题里的 `hint` 键控制（默认 `90` 灰）。单行粘贴、自己敲的行、`↑` 回填的历史行都不显示；终端窄到前缀会把内容区挤光时也不显示。粘贴里的空行不排队——`A` 模式的一次空提交等于退出汇编。队列上限 256 行：超出的行**整行丢弃**，当前这一行不会退化成「按空格合并」（ADR-0111），第一行照常是粘贴的第 1 行、进缓冲区，顺序与粘贴一致；`tatum-dbg` 随即打一条 `warning[DB011]` 说明丢了多少行。`Ctrl-C` 丢弃当前行并清空队列，那时不再报丢弃行数。**Windows 上这条只对 VT 路径成立**：应用向终端请求了括号粘贴，但标记只能从 VT 字节流拿到（ADR-0108）。老 conhost 与 Windows Terminal 都已实测走通（conhost 也接受 `ENABLE_VIRTUAL_TERMINAL_INPUT`，3 行粘贴同样逐行排队）；只有设置失败、退回 native 路径的终端才会逐行提交，那时请逐行粘贴，或把代码写成文件用 `tatum -f <fmt> in.asm` 汇编。这里**没有**「粘贴模式」开关，也不靠按键计时或剪贴板猜测粘贴。
-- 退出时（`Q`、`Ctrl-D`、读错误）都会恢复终端原状态并关掉括号粘贴；`atexit` 再兜一层。**如果因为这个进程异常终止而留下「没有回显」的 shell，敲 `stty sane`（POSIX）或 `reset` 即可恢复**。
+- Cursor movement, deletion and wrapping all use display width: CJK, kana, hangul and full-width characters count as 2 columns, combining characters as 0; a wide character is never split across a column boundary — it wraps whole instead.
+- When the terminal width is unavailable, assume 80 columns. The program inserts its own line breaks rather than relying on terminal soft wrap, so multi-line redraws return to the first line accurately.
+- The tab width comes from the theme's `"tab"` (1..16, default 4) and is computed in **display columns**: a `Tab` at the start of a line fills 4 spaces, after `ab` it adds 2, and after `中` (2 columns) it also adds 2. What lands in the buffer is spaces rather than `\t`, so paste, history and `trim_line` all have exactly one form.
+- With bracketed paste (`ESC[?2004h`) enabled, newlines inside pasted content are not treated as commits but as **line boundaries** (ADR-0109): the first line enters the buffer, the rest queue up, one `Enter` commits one line, the next is filled in automatically, and you press `Enter` again. Pasting three assembly lines into `A` mode is "paste once, press Enter three times", assembling each line verbatim; no line ever executes on its own. When two or more lines are pasted, a gray hint such as `1/3` appears at the start of the line (after the address prompt) — "current line / total lines" — incrementing with each commit and disappearing after the last one; committing that line (or cancelling with `Ctrl-C`) erases the hint, and committed lines keep no ordinal. The color comes from the theme's `hint` key (default `90` gray). Single-line pastes, self-typed lines and history lines recalled with `↑` do not show it; neither does a terminal so narrow that the prefix would consume the content area. Blank lines inside a paste are not queued — a single empty commit in `A` mode means leaving assembly. The queue is capped at 256 lines: excess lines are **dropped whole**, and the current line does not degrade into "merging with spaces" (ADR-0111); the first line remains pasted line 1 and enters the buffer, in paste order, and `tatum-dbg` immediately prints a `warning[DB011]` stating how many lines were dropped. `Ctrl-C` discards the current line and empties the queue, at which point the dropped count is no longer reported. **On Windows this holds only for the VT path**: the application requests bracketed paste from the terminal, but markers can only be obtained from the VT byte stream (ADR-0108). Both the legacy conhost and Windows Terminal have been measured to work (conhost also honors `ENABLE_VIRTUAL_TERMINAL_INPUT`, and a 3-line paste queues line by line there too); only terminals where the setup fails and the native path is used commit line by line — in that case paste line by line, or put the code in a file and assemble with `tatum -f <fmt> in.asm`. There is **no** "paste mode" switch here, and no relying on key timing or clipboard guessing to detect a paste.
+- On exit (`Q`, `Ctrl-D`, read error) the terminal's original state is restored and bracketed paste is turned off; `atexit` adds another layer. **If this process terminates abnormally and leaves a shell with no echo, run `stty sane` (POSIX) or `reset` to recover**.
 
-不满足条件时（管道、重定向、`--color=never`、`NO_COLOR`、`TERM=dumb`、raw 启用失败）整条退回 `fgets` 行模式：没有提示符、没有任何 `ESC`、输出与上色前逐字节相同。这条降级没有开关，也不需要开关。
+When the conditions are not met (pipe, redirection, `--color=never`, `NO_COLOR`, `TERM=dumb`, raw mode setup failed) everything falls back to `fgets` line mode: no prompt, no `ESC` at all, output byte-for-byte identical to the pre-color version. This degradation has no switch and needs none.
 
-Windows 的 cooked 模式由 conhost（Windows Terminal 下是 OpenConsole）提供行编辑与 DOSKEY 历史，所以 `↑`/`↓` 可能翻出之前敲过的行；那是控制台替 `fgets` 做的输入预处理，不是本程序的历史，也不产生 `ESC`。POSIX 的 cooked 终端通常把方向键原文交给应用，`fgets` 下会看到 `^[[A`/`^[[D` 一类字节。两边行为不同，不能互相套用（TC-143 清单第 9 项澄清）。
+Windows cooked mode provides line editing and DOSKEY history via conhost (OpenConsole under Windows Terminal), so `↑`/`↓` may recall lines typed earlier; that is the console preprocessing input for `fgets`, not this program's history, and it emits no `ESC`. A POSIX cooked terminal usually hands arrow keys to the application verbatim, so under `fgets` you see bytes like `^[[A`/`^[[D`. The two sides behave differently and cannot be transposed onto each other (clarified in item 9 of the TC-143 list).
 
-### 9.1 中文与代码页
+### 9.1 Chinese Text and Code Pages
 
-缓冲区里一律是 UTF-8 字节：Windows 的 native 路径从 `ReadConsoleInputW` 拿 UTF-16 码元后转 UTF-8；VT 路径与 POSIX 一样收的是字节，按 UTF-8 解码（VT 模式按控制台的**输入**代码页交付字节，下一段那次切换把它定在 UTF-8）。**乱码只可能出在回显那一侧**：中文 Windows 的控制台代码页默认 936（GBK），UTF-8 字节按 GBK 解释就成`涓` 一类。所以启动时把控制台的输出（以及输入，若 `stdin` 是控制台）代码页切到 UTF-8，退出时恢复（TC-147）；重定向的流一个字节都不碰，所以写进文件的仍是 UTF-8，用 UTF-8 编辑器打开即可。
+The buffer always holds UTF-8 bytes: the Windows native path takes UTF-16 code units from `ReadConsoleInputW` and converts them to UTF-8; the VT path receives bytes like POSIX and decodes them as UTF-8 (VT mode delivers bytes in the console's **input** code page, and the switch in the next paragraph fixes it at UTF-8). **Mojibake can only arise on the echo side**: a Chinese Windows console defaults to code page 936 (GBK), and UTF-8 bytes interpreted as GBK turn into things like `涓`. So at startup the console's output code page (and input, when `stdin` is a console) is switched to UTF-8 and restored on exit (TC-147); redirected streams are not touched at all, so files still receive UTF-8 and open correctly in a UTF-8 editor.
 
-这一条也是「`; 中文注释 abc` 显示正确、宽度按 2 列算」的前提——代码页若不是 UTF-8，回显的是乱码，宽度表再准也无从体现。
+This is also the precondition for "`; 中文注释 abc` displays correctly and its width counts as 2 columns" — if the code page is not UTF-8, the echo is mojibake and even a perfect width table has nothing to show.

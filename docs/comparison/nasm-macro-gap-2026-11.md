@@ -1,306 +1,306 @@
 ---
-title: NASM 宏与预处理器能力差距（2026-11）
+title: NASM Macro and Preprocessor Capability Gaps (2026-11)
 doc_id: COMPARE-NASM-MACRO-GAP
-version: 0.13
+version: 0.14
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
-# NASM 宏与预处理器能力差距（2026-11）
+# NASM Macro and Preprocessor Capability Gaps (2026-11)
 
-> **非权威报告。** 本文件是某一时点的取证快照，回答「当时量到了什么、凭什么这么判」。当前行为以 `syntax-v0.1.md`、`macro-system.md`、代码与 `tests/` 为准；落地方案见 [`../plan/roadmap.md`](../plan/roadmap.md) §12 的 P16。数字会随实现漂移，正文不含回归计数。
+> **Non-authoritative report.** This file is a forensic snapshot at a point in time, answering "what was measured then, and on what basis was it judged so". Current behavior is governed by `syntax-v0.1.md`, `macro-system.md`, the code, and `tests/`; the landing plan is in [`../plan/roadmap.md`](../plan/roadmap.md) §12 P16. Numbers drift with the implementation; the body contains no regression counts.
 
-## 1. 一句话结论
+## 1. One-Sentence Conclusion
 
-按 NASM 3.02 手册第 5 章（预处理器）、第 6 章（标准宏）、第 7 章（标准宏包）逐条建了**探针**（2026-11-23 已转正为 CTest 用例 `nasm_macro_matrix`，见 §2），`--syntax=nasm` 下与 `nasm -f bin` 对比。下表是八个快照：**建档时**（130 条）、**TC-111 后**（136 条）、**TC-112 后**（142 条）、**TC-113 后**（155 条）、**TC-114 后**（161 条）、**TC-115 后**（172 条）、**TC-116 后**（176 条）、**TC-117 后**（186 条）：
+Working from NASM 3.02's manual chapter 5 (preprocessor), chapter 6 (standard macros), and chapter 7 (standard macro packages), I built a **probe** item by item (promoted to the CTest case `nasm_macro_matrix` on 2026-11-23, see §2) and compared against `nasm -f bin` under `--syntax=nasm`. The table below is eight snapshots: **at filing** (130 entries), **after TC-111** (136), **after TC-112** (142), **after TC-113** (155), **after TC-114** (161), **after TC-115** (172), **after TC-116** (176), and **after TC-117** (186):
 
-| 判定 | 建档时 | TC-111 | TC-112 | TC-113 | TC-114 后 | TC-115 后 | TC-116 后 | TC-117 后 | 含义 |
+| Verdict | At filing | TC-111 | TC-112 | TC-113 | After TC-114 | After TC-115 | After TC-116 | After TC-117 | Meaning |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `same` | 38 | 63 | 77 | 117 | 129 | 146 | 166 | **183** | 两侧都过且逐字节相同 |
-| `bytes_diff` | 18 | 13 | 13 | 13 | 13 | 13 | 0 | **0** | 两侧都过但**字节不同**（用户侧静默发生） |
-| `gap` | 73 | 59 | 51 | 24 | 17 | 11 | 8 | **0** | NASM 过、Tatum 拒收 |
-| `nasm_reject` | 1 | 1 | 1 | 1 | 2 | 2 | 2 | **3** | 两侧都拒（用例本身非法） |
+| `same` | 38 | 63 | 77 | 117 | 129 | 146 | 166 | **183** | Both sides pass and are byte-identical |
+| `bytes_diff` | 18 | 13 | 13 | 13 | 13 | 13 | 0 | **0** | Both sides pass but the **bytes differ** (happens silently on the user side) |
+| `gap` | 73 | 59 | 51 | 24 | 17 | 11 | 8 | **0** | NASM passes, Tatum rejects |
+| `nasm_reject` | 1 | 1 | 1 | 1 | 2 | 2 | 2 | **3** | Both sides reject (the case itself is illegal) |
 
-TC-111 把**单行宏机制**与**字符串指令**两块清零（5.3 节 31 条 29 same、5.4 节 7/7 same）。TC-113 把**预处理器函数**整块清零（5.5 节 39 条 39 same），并顺带清掉 5.3 最后一条 `gap`（`a+` 贪婪形参）与 5.14 的 `%!ENV`。TC-114 把**条件与杂项**清零（5.7 的 `%ifdirective`/`%iffile`、5.12 `%note`、5.13 三条 `%pragma`、5.14 `%line`），5.7 从 4 gap 降到 2（`%ifusable`/`%ifusing` 依赖 `%use`，随 TC-117）。TC-115 把**上下文栈与栈帧**清零（5.10 12/12、5.11 7/7）。TC-116 把 **6.x 标准宏整块清零**（17/17 same，13 条静默 `diff` 与 3 条 `gap` 全部转正，另新增 4 条钉值用例），**`bytes_diff` 归零**。TC-117 把最后 8 条 `gap` 全部转正：`%use`、六个内嵌宏包与能力谓词落地，并补了 10 条功能用例（只验「包能加载」的用例不算数）。`gap` 与 `bytes_diff` **双双归零**；新增的 1 条 `nasm_reject` 是未知包负例。
+TC-111 zeroed out two blocks, **single-line macro mechanics** and **string directives** (§5.3: 31 entries, 29 same; §5.4: 7/7 same). TC-113 zeroed out the **preprocessor functions** block entirely (§5.5: 39 entries, 39 same) and incidentally cleared §5.3's last `gap` (the `a+` greedy parameter) and §5.14's `%!ENV`. TC-114 zeroed out **conditionals and miscellany** (§5.7's `%ifdirective`/`%iffile`, §5.12 `%note`, §5.13's three `%pragma` items, §5.14 `%line`), with §5.7 dropping from 4 gaps to 2 (`%ifusable`/`%ifusing` depend on `%use`, deferred to TC-117). TC-115 zeroed out the **context stack and stack frame** block (§5.10 12/12, §5.11 7/7). TC-116 zeroed out the **whole 6.x standard macro block** (17/17 same; 13 silent `diff` and 3 `gap` all promoted, plus 4 new pinned-value cases), bringing **`bytes_diff` to zero**. TC-117 promoted the last 8 `gap` entries: `%use`, the six embedded macro packages, and the capability predicates landed, with 10 functional cases added (cases that only verify "the package loads" do not count). `gap` and `bytes_diff` are **both at zero**; the 1 new `nasm_reject` is a negative case for an unknown package.
 
-「文档与 NASM 不符」里的 **`struc NAME, base`** 已在 TC-116 修正（ADR-0080 D6 勘误 ADR-0074 D8），详见 §6.1。
+Among the "documentation disagrees with NASM" items, **`struc NAME, base`** was corrected in TC-116 (ADR-0080 D6 erratum to ADR-0074 D8); see §6.1.
 
-## 2. 取证环境与复跑
+## 2. Forensic Environment and Reruns
 
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| NASM | 3.02（`nasm -v`：compiled on Jun 28 2026） |
-| Tatum | 提交 `b77a94b`（TC-109 收口）的 Debug 二进制 |
-| 判据产物 | `-f bin`，逐字节比对；不涉及重定位 |
-| 取证探针 | [`tools/probes/nasm_macro_compat.py`](../../tools/probes/nasm_macro_compat.py) |
-| 门禁用例 | [`tests/compare_nasm/nasm_macro_matrix.py`](../../tests/compare_nasm/nasm_macro_matrix.py)（CTest：`nasm_macro_matrix`） |
+| NASM | 3.02 (`nasm -v`: compiled on Jun 28 2026) |
+| Tatum | Debug binary at commit `b77a94b` (TC-109 close-out) |
+| Criterion artifact | `-f bin`, compared byte by byte; no relocations involved |
+| Forensic probe | [`tools/probes/nasm_macro_compat.py`](../../tools/probes/nasm_macro_compat.py) |
+| Gate case | [`tests/compare_nasm/nasm_macro_matrix.py`](../../tests/compare_nasm/nasm_macro_matrix.py) (CTest: `nasm_macro_matrix`) |
 
 ```sh
-# 取证：报实际类别、不判定、恒退出 0
+# Forensics: report the actual category, make no judgment, always exit 0
 python tools/probes/nasm_macro_compat.py --tatum build/bin/Debug/tatum.exe
 python tools/probes/nasm_macro_compat.py --tatum build/bin/Debug/tatum.exe \
     --sections 5.5 --filter fn-
 
-# 门禁：与 EXPECT 表比对，不符即退出 1
+# Gate: compare against the EXPECT table, exit 1 on mismatch
 python tests/compare_nasm/nasm_macro_matrix.py --tatum build/bin/Debug/tatum.exe
 ```
 
-**用例表只有一份**：`nasm_macro_matrix.py` 的 `CASES`（186 条，按手册章节分组），探针 import 它、换个口径复跑同一张表。判定表 `EXPECT` 也在矩阵里——探针刻意不判定，这样缺口修好之后可以先看「实际变成什么」再决定改标签。
+**There is only one case table**: `CASES` in `nasm_macro_matrix.py` (186 entries, grouped by manual section). The probe imports it and reruns the same table under a different reporting convention. The `EXPECT` verdict table is in the matrix too — the probe deliberately makes no judgment, so that after a gap is fixed one can first see "what it actually became" and only then decide to change the label.
 
-每条用例独立目录、`-o` 落到临时目录；需要伴生文件（`%include`/`%incbin`）的用例由用例表自带，需要环境变量的两条由脚本固定 `PROBE_ENV=hi`。
+Each case gets its own directory and `-o` lands in a temp directory; cases needing companion files (`%include`/`%incbin`) carry them in the case table, and the two cases needing an environment variable have `PROBE_ENV=hi` fixed by the script.
 
-> 2026-11-23 已转正（TC-110）：门禁进 CTest，全部用例按实际类别登记，Debug 下 `nasm_macro_matrix` 用时约 4.3 s。后续每卡结束时把对应行从 `gap:`/`diff:` 删掉（变 `same`），忘了改标签门禁会红。TC-111 一次删掉了 19 条登记项（并新增 6 条用例）。
+> Promoted on 2026-11-23 (TC-110): the gate enters CTest, every case is registered under its actual category, and `nasm_macro_matrix` takes about 4.3 s under Debug. At the end of each subsequent card, delete the corresponding lines from `gap:`/`diff:` (they become `same`); forgetting to change the label turns the gate red. TC-111 deleted 19 registered items at once (and added 6 cases).
 
-## 3. 判定口径
+## 3. Verdict Conventions
 
-沿用 ADR-0074 D4 的「逐字节相同」，但探针多分出一档，因为**缺口有两种危险程度**：
+Following ADR-0074 D4's "byte-identical", the probe splits out one extra tier, because **gaps come in two degrees of danger**:
 
-- `gap`（Tatum 报错）是**响亮的失败**：用户立刻知道不支持，能换写法。
-- `bytes_diff`（两侧都过、字节不同）是**静默的错**：源码里 `%?` 原样落进产物，汇编器一声不响。本报告把 `bytes_diff` 全部列在 §7，它们优先修。
+- `gap` (Tatum errors) is a **loud failure**: the user knows immediately that it is unsupported and can change the spelling.
+- `bytes_diff` (both sides pass, bytes differ) is a **silent error**: `%?` falls into the output verbatim and the assembler says nothing. This report lists all `bytes_diff` cases in §7; they are fixed first.
 
-`nasm_reject` 表示用例写错或该写法本就非法——这类不算缺口，但要确认「Tatum 也拒」才算行为一致（本批 1 条：`%define F` 与 `%define F(x)` 同名混用，NASM 报 `pp-macro-def-param-single`，Tatum 报未定义符号，**报错时机不同**，见 §6.3）。
+`nasm_reject` means the case is written wrong or the spelling is inherently illegal — not a gap, but it only counts as behavioral agreement once "Tatum rejects too" is confirmed (1 such case in this batch: `%define F` and `%define F(x)` mixed under one name; NASM reports `pp-macro-def-param-single`, Tatum reports an undefined symbol, so **the error timing differs**, see §6.3).
 
-## 4. 总账（按手册章节）
+## 4. Ledger (by Manual Section)
 
-> 下表是**建档时**（130 条）的快照。TC-111 收口后 5.3 变 31 条 / 29 same / 0 diff / 1 gap、5.4 变 7 条 / 7 same、5.7 变 9 条 / 5 same。TC-112 后 5.6 变 25 条 / 25 same。TC-113 后 5.5 变 39 条 / 39 same、5.3 变 31 条 / 31 same、5.14 变 2 条 / 1 same / 1 gap。**TC-114 后 5.7 变 11 条 / 9 same / 2 gap、5.12 1 条 / 1 same、5.13 变 6 条 / 5 same / 1 nasm_err、5.14 变 3 条 / 3 same**（新增 6 条钉口径的用例、删 7 条登记项）。**TC-115 后 5.10 变 12 条 / 12 same、5.11 变 7 条 / 7 same**（新增 11 条钉口径的用例、删 6 条登记项）。**TC-116 后 6.x 变 21 条 / 21 same**（新增 4 条钉值用例、删 16 条登记项）；**TC-117 后 7.x 变 14 条 / 14 same**（六包加载 + 六包功能 + 包宏名 + 未知包负例），5.7 变 13 条 / 13 same，合计 **186 条 183 same / 0 diff / 0 gap / 3 nasm_err**，`diff` 与 `gap` 均归零。逐条现状以 `nasm_macro_matrix.py` 的 `CASES` + `EXPECT` 为准（本报告是快照，不当真相）。
+> The table below is the **at-filing** snapshot (130 entries). After TC-111 closed: §5.3 became 31 entries / 29 same / 0 diff / 1 gap, §5.4 became 7 entries / 7 same, §5.7 became 9 entries / 5 same. After TC-112: §5.6 became 25 entries / 25 same. After TC-113: §5.5 became 39 entries / 39 same, §5.3 became 31 entries / 31 same, §5.14 became 2 entries / 1 same / 1 gap. **After TC-114: §5.7 became 11 entries / 9 same / 2 gap, §5.12 1 entry / 1 same, §5.13 became 6 entries / 5 same / 1 nasm_err, §5.14 became 3 entries / 3 same** (6 new convention-pinning cases added, 7 registered items deleted). **After TC-115: §5.10 became 12 entries / 12 same, §5.11 became 7 entries / 7 same** (11 new convention-pinning cases added, 6 registered items deleted). **After TC-116: 6.x became 21 entries / 21 same** (4 new pinned-value cases added, 16 registered items deleted); **after TC-117: 7.x became 14 entries / 14 same** (six package loads + six package functions + package macro names + unknown-package negative case), §5.7 became 13 entries / 13 same, for a total of **186 entries, 183 same / 0 diff / 0 gap / 3 nasm_err**, with `diff` and `gap` both at zero. For the per-entry current state, `CASES` + `EXPECT` in `nasm_macro_matrix.py` are authoritative (this report is a snapshot and does not serve as truth).
 
-| 章节 | 主题 | 用例 | same | gap | diff | reject |
+| Section | Topic | Cases | same | gap | diff | reject |
 | --- | --- | --- | --- | --- | --- | --- |
-| 5.1 | 展开次序（续行、注释折叠） | 2 | 2 | 0 | 0 | 0 |
-| 5.3 | 单行宏 | 27 | 10 | 12 | 4 | 1 |
-| 5.4 | 字符串操作指令 | 7 | 3 | 3 | 1 | 0 |
-| 5.5 | 预处理器函数 | 26 | 1 | 25 | 0 | 0 |
-| 5.6 | 多行宏参数规格 | 19 | 11 | 8 | 0 | 0 |
-| 5.7 | 条件汇编 | 7 | 3 | 4 | 0 | 0 |
+| 5.1 | Expansion order (continuation lines, comment folding) | 2 | 2 | 0 | 0 | 0 |
+| 5.3 | Single-line macros | 27 | 10 | 12 | 4 | 1 |
+| 5.4 | String manipulation directives | 7 | 3 | 3 | 1 | 0 |
+| 5.5 | Preprocessor functions | 26 | 1 | 25 | 0 | 0 |
+| 5.6 | Multi-line macro parameter specs | 19 | 11 | 8 | 0 | 0 |
+| 5.7 | Conditional assembly | 7 | 3 | 4 | 0 | 0 |
 | 5.8 | `%rep` | 2 | 2 | 0 | 0 | 0 |
-| 5.9 | 文件与依赖 | 3 | 3 | 0 | 0 | 0 |
-| 5.10 | 上下文栈 | 6 | 2 | 4 | 0 | 0 |
-| 5.11 | 栈帧指令 | 2 | 0 | 2 | 0 | 0 |
-| 5.12 | 用户诊断 | 1 | 0 | 1 | 0 | 0 |
+| 5.9 | Files and dependencies | 3 | 3 | 0 | 0 | 0 |
+| 5.10 | Context stack | 6 | 2 | 4 | 0 | 0 |
+| 5.11 | Stack frame directives | 2 | 0 | 2 | 0 | 0 |
+| 5.12 | User diagnostics | 1 | 0 | 1 | 0 | 0 |
 | 5.13 | `%pragma` | 3 | 0 | 3 | 0 | 0 |
 | 5.14 | `%line` / `%!ENV` | 2 | 0 | 2 | 0 | 0 |
-| 6 | 标准宏（TC-116 后） | 21 | 21 | 0 | 0 | 0 |
-| 7 | 标准宏包 | 6 | 0 | 6 | 0 | 0 |
+| 6 | Standard macros (after TC-116) | 21 | 21 | 0 | 0 | 0 |
+| 7 | Standard macro packages | 6 | 0 | 6 | 0 | 0 |
 
-先说**已经稳的**（不必再动）：续行与注释折叠、`%define`/`%xdefine` 的基本形态与 `!`/`&` 修饰符、`%assign`/`%undef`、`%defstr`/`%deftok`、`%+` 连接、`%rep`（含嵌套与 `%exitrep`）、`%include`/`%pathsearch`/`%depend`、`%macro` 重载与 `%%label`、默认参数 `%macro d 1-2 9`、`%0`/`%00`、`%rotate`（含负值）、`%1%2` 参数连接、`.nolist`、`%unmacro`、`%exitmacro`、条件汇编全部既有变体（`%if`/`%ifdef`/`%ifidn(i)`/`%ifnum`/`%ifstr`/`%iftoken`/ `%ifempty`/`%ifctx`/`%ifenv`/`%ifmacro` 加 `%elif*`）、`%push`/`%pop`/`%repl`、`align N, db 0x90`、`%str()` 函数。
+First, the **already-stable** parts (no further action needed): continuation lines and comment folding; the basic forms of `%define`/`%xdefine` with the `!`/`&` modifiers; `%assign`/`%undef`; `%defstr`/`%deftok`; `%+` concatenation; `%rep` (including nesting and `%exitrep`); `%include`/`%pathsearch`/`%depend`; `%macro` overloading and `%%label`; default parameters `%macro d 1-2 9`; `%0`/`%00`; `%rotate` (including negative values); `%1%2` parameter concatenation; `.nolist`; `%unmacro`; `%exitmacro`; all existing variants of conditional assembly (`%if`/`%ifdef`/`%ifidn(i)`/`%ifnum`/`%ifstr`/`%iftoken`/ `%ifempty`/`%ifctx`/`%ifenv`/`%ifmacro` plus `%elif*`); `%push`/`%pop`/`%repl`; `align N, db 0x90`; the `%str()` function.
 
-## 5. 逐块缺口
+## 5. Gaps Block by Block
 
-### 5.1 单行宏机制（5.3，16 条）
+### 5.1 Single-Line Macro Mechanics (§5.3, 16 entries)
 
-> **2026-11-23 已收口（TC-111 / ADR-0075）**：本表 12 条 `gap` + 4 条 `diff` 全部转 `same`（`=expr` 由表达式层面的 `=` 比较解决，`a+` 仍缺，卡在 `%count`）。保留原表作为建档快照。
+> **Closed 2026-11-23 (TC-111 / ADR-0075)**: all 12 `gap` and 4 `diff` entries in this table became `same` (`=expr` was solved by an `=` comparison at the expression level; `a+` is still missing, blocked on `%count`). The original table is kept as the at-filing snapshot.
 
-| 特性 | NASM | Tatum 现状 | 判定 |
+| Feature | NASM | Tatum status | Verdict |
 | --- | --- | --- | --- |
-| 参数修饰符 `=expr`（展开后求值） | `%define V(a) a=1+2` → `3` | `AS…PA006 unexpected token '='` | gap |
-| 参数修饰符 `+`（贪婪） | `%define G(a+)` 收全部实参 | `PP018 expected ',' or ')'` | gap |
-| `%[...]` 宏间接引用 | 先展开再拼接，`%[foo_%[name]]` | 原样残留 → `PA002` | gap |
-| `%?`（调用时的宏名） | 单行/多行宏体内都展开 | 原样输出 `%?` | **diff** |
-| `%??`（声明时的名字） | 同上 | 原样输出 `%??` | **diff** |
-| `%*?` / `%*??` | 同上（2.15.04 起） | 原样输出 | **diff** |
-| `%defalias` / `%idefalias` / `%undefalias` / `%aliases off` / `%ifdefalias` | 宏别名（可指向已删宏） | `PP070 unknown directive` | gap |
-| `%,` 条件逗号 | 后随展开非空才出逗号 | `PA002` | gap |
-| `%clear`（含 `%clear defalias`） | 清空宏表 | `PP070` | gap |
-| `%idefstr` / `%ideftok` | `i` 变体 | `PP070` | gap |
+| Parameter modifier `=expr` (evaluate after expansion) | `%define V(a) a=1+2` → `3` | `AS…PA006 unexpected token '='` | gap |
+| Parameter modifier `+` (greedy) | `%define G(a+)` takes all actual arguments | `PP018 expected ',' or ')'` | gap |
+| `%[...]` macro indirect reference | Expand first, then concatenate, `%[foo_%[name]]` | Left verbatim → `PA002` | gap |
+| `%?` (the macro name at call time) | Expands inside both single-line and multi-line macro bodies | Emits `%?` verbatim | **diff** |
+| `%??` (the name at declaration time) | Same as above | Emits `%??` verbatim | **diff** |
+| `%*?` / `%*??` | Same as above (since 2.15.04) | Emits verbatim | **diff** |
+| `%defalias` / `%idefalias` / `%undefalias` / `%aliases off` / `%ifdefalias` | Macro aliases (may point at deleted macros) | `PP070 unknown directive` | gap |
+| `%,` conditional comma | Emits a comma only if the following expansion is non-empty | `PA002` | gap |
+| `%clear` (including `%clear defalias`) | Clears the macro table | `PP070` | gap |
+| `%idefstr` / `%ideftok` | The `i` variants | `PP070` | gap |
 
-`!`（不剥空白）与 `&`（转字符串）**已实现且逐字节相同**——`%define S(a) %str(a!)` 与 `%str(a&)` 两条实测一致。注意 `macro-system.md` §9 把「单行宏体内 `%?` 无特殊含义」写成设计限制，但 NASM 支持，且现状是**静默错字节**，见 §6.2。
+`!` (do not strip whitespace) and `&` (convert to string) **are already implemented and byte-identical** — both `%define S(a) %str(a!)` and `%str(a&)` were measured consistent. Note that `macro-system.md` §9 states as a design limitation that "`%?` has no special meaning inside a single-line macro body", but NASM supports it, and the current state is **silent wrong bytes**; see §6.2.
 
-### 5.2 字符串指令（5.4，4 条）
+### 5.2 String Directives (§5.4, 4 entries)
 
-> **2026-11-23 已收口（TC-111）**：逗号可选、缺省长度 1、负长度、`start ≤ 0` 当 1、越界空串全部对齐 NASM，5.4 现在 7/7 `same`。
+> **Closed 2026-11-23 (TC-111)**: optional comma, default length 1, negative length, `start ≤ 0` treated as 1, and out-of-range empty string are all aligned with NASM; §5.4 is now 7/7 `same`.
 
-| 特性 | NASM | Tatum 现状 | 判定 |
+| Feature | NASM | Tatum status | Verdict |
 | --- | --- | --- | --- |
-| `%strcat`/`%substr` 的逗号**可选** | `%strcat s "ab" "cd"` 合法 | `PP058`/`PP060` 要求逗号 | gap（严格） |
-| `%substr` 缺省长度 | 指令版缺省 **1**（`"abcdef", 3` → `"c"`） | 取「到末尾」→ `"cdef"` | **diff** |
-| `%substr` 负长度 | `-2` = 到倒数第二字符之前 | `PP065 negative length` | gap |
+| The comma in `%strcat`/`%substr` is **optional** | `%strcat s "ab" "cd"` is legal | `PP058`/`PP060` require a comma | gap (strict) |
+| `%substr` default length | Directive form defaults to **1** (`"abcdef", 3` → `"c"`) | Takes "to the end" → `"cdef"` | **diff** |
+| `%substr` negative length | `-2` = up to but not including the second-to-last character | `PP065 negative length` | gap |
 
-带逗号的写法（`%substr s "abcdef", 2, 3`）两侧一致，所以这不是「没实现」，是**参数切分口径**与 NASM 不同。
+The comma-bearing spelling (`%substr s "abcdef", 2, 3`) agrees on both sides, so this is not "unimplemented" but a difference in **argument splitting convention** from NASM.
 
-### 5.3 预处理器函数（5.5，25 条）
+### 5.3 Preprocessor Functions (§5.5, 25 entries)
 
-> **2026-11-23 已收口（TC-113 / ADR-0077）**：本表 25 条 `gap` 全部转 `same`，5.5 节现在 39 条 39 `same`。除了 25 个函数本身，本卡还量出并修掉三处**静默**偏差：`%map` 依赖的 `%define f(&x)` 形参修饰符（`&` 是「转引号字符串」不是「要求展开」）、`%ifnum` 不认 `+`/`-` 号、以及不实现 `%!NAME` 会让 `%strlen(%!X)` 把名字当文本数长度。保留原表作为建档快照。
+> **Closed 2026-11-23 (TC-113 / ADR-0077)**: all 25 `gap` entries in this table became `same`, and §5.5 now has 39 entries, 39 `same`. Beyond the 25 functions themselves, this card also measured and fixed three **silent** deviations: the `%define f(&x)` parameter modifier that `%map` depends on (`&` means "convert to a quoted string", not "require expansion"), `%ifnum` not recognizing `+`/`-` signs, and the absence of `%!NAME` making `%strlen(%!X)` count the name as text. The original table is kept as the at-filing snapshot.
 
-手册 5.5 列了 26 个函数（NASM 2.16 起）。建档时 Tatum **只实现了 `%str()`**，其余 25 个全部落在表达式解析器的 `PA002`：
+Manual §5.5 lists 26 functions (since NASM 2.16). At filing, Tatum had **only `%str()` implemented**, and the other 25 all landed in the expression parser's `PA002`:
 
-- **数值/转换**：`%abs` `%eval` `%hex` `%num` `%chr` `%ord`
-- **字符串**：`%strlen` `%substr` `%strcat` `%hs2b` `%b2hs` `%tok`
-- **列表**：`%count` `%sel` `%find` `%findi` `%map` `%cond` `%null` `%selbits`
-- **环境/文件**：`%env` `%pathsearch` `%realpath` `%depend` `%limit`
-- **谓词族 `%is*()`**：`%isdef` `%isid` `%isnum` `%isstr` `%istoken` `%isempty` `%isctx` `%isenv` `%ismacro` `%isidn` …（建档时报 `EX008 unexpected token`）
+- **Numeric/conversion**: `%abs` `%eval` `%hex` `%num` `%chr` `%ord`
+- **String**: `%strlen` `%substr` `%strcat` `%hs2b` `%b2hs` `%tok`
+- **List**: `%count` `%sel` `%find` `%findi` `%map` `%cond` `%null` `%selbits`
+- **Environment/file**: `%env` `%pathsearch` `%realpath` `%depend` `%limit`
+- **The `%is*()` predicate family**: `%isdef` `%isid` `%isnum` `%isstr` `%istoken` `%isempty` `%isctx` `%isenv` `%ismacro` `%isidn` … (reported `EX008 unexpected token` at filing)
 
-注意这是**两套东西**：`%strlen`/`%substr`/`%strcat` 既有**指令形式**（5.4，已实现），又有**函数形式**（5.5），两者的缺省参数不同（`%substr()` 缺省长度是 `-1`，指令版是 `1`）。
+Note that these are **two different things**: `%strlen`/`%substr`/`%strcat` have both a **directive form** (5.4, already implemented) and a **function form** (5.5), with different defaults (`%substr()` defaults to length `-1`, the directive form to `1`).
 
-### 5.4 多行宏参数规格（5.6，8 条）
+### 5.4 Multi-Line Macro Parameter Specifications (§5.6, 8 entries)
 
-> **2026-11-23 已收口（TC-112 / ADR-0076）**：本表 8 条 `gap` 全部转 `same`。另外量出一处矩阵没覆盖的偏差——带默认值时 `%0` 的口径是「补齐后个数」，Tatum 原先是「传入个数」——一并改掉，5.6 节现在 25 条 25 `same`。保留原表作为建档快照。
+> **Closed 2026-11-23 (TC-112 / ADR-0076)**: all 8 `gap` entries in this table became `same`. In addition, one deviation the matrix did not cover was measured — with default values, `%0` follows the "count after padding" convention, while Tatum previously used "count passed in" — and fixed along the way; §5.6 now has 25 entries, 25 `same`. The original table is kept as the at-filing snapshot.
 
-| 特性 | NASM | Tatum 现状 | 判定 |
+| Feature | NASM | Tatum status | Verdict |
 | --- | --- | --- | --- |
-| 贪婪参数 `%macro g 1+` | 多余实参连逗号并入末位 | `PP015` | gap |
-| 参数范围 `%{x:y}` | 支持反序 `%{3:2}`、负数 `%{-1:-1}` | `PA002` | gap |
-| 上限无穷 `%macro d 1-* 9` | `*` = 无上限 | `PP012`（只认 `MIN-MAX`） | gap |
-| 条件码参数 `%+1` / `%-1` | 校验 / 取反条件码 | `AS121 'j1'` / `PA002` | gap |
+| Greedy parameter `%macro g 1+` | Extra actual arguments merge into the last position, commas included | `PP015` | gap |
+| Parameter range `%{x:y}` | Supports reverse order `%{3:2}` and negatives `%{-1:-1}` | `PA002` | gap |
+| Unbounded upper limit `%macro d 1-* 9` | `*` = no upper limit | `PP012` (only accepts `MIN-MAX`) | gap |
+| Condition-code parameter `%+1` / `%-1` | Validate / negate the condition code | `AS121 'j1'` / `PA002` | gap |
 
-`.nolist`、默认参数、`%0`、`%00`、`%rotate`、`%unmacro`、`%exitmacro` 均已一致。
+`.nolist`, default parameters, `%0`, `%00`, `%rotate`, `%unmacro`, and `%exitmacro` already agree.
 
-### 5.5 条件与杂项指令（5.7 / 5.12 / 5.13 / 5.14，16 条）
+### 5.5 Conditionals and Miscellaneous Directives (§5.7 / §5.12 / §5.13 / §5.14, 16 entries)
 
-> **2026-11-23 已收口（TC-114 / ADR-0078）**：除 `%ifusable`/`%ifusing` 外全部转 `same`。TC-113 顺带落地过两项：`%!NAME`（5.14.2，本来会让 `%strlen(%!X)` 静默错字节）与 `%ifnum` 的正负号口径。
+> **Closed 2026-11-23 (TC-114 / ADR-0078)**: everything except `%ifusable`/`%ifusing` became `same`. TC-113 incidentally landed two of them: `%!NAME` (5.14.2, which would otherwise make `%strlen(%!X)` silently emit wrong bytes) and the sign convention for `%ifnum`.
 
-| 特性 | 建档时 | 现在 |
+| Feature | At filing | Now |
 | --- | --- | --- |
-| `%ifdirective`（测指令/伪指令是否存在） | `PP070` | `same`（回答 Tatum 自己的能力，见 ADR-0078 D2） |
-| `%iffile`（文件可读） | `PP070` | `same`（必须引号串、不搜 include 路径） |
-| `%ifusable` / `%ifusing`（宏包可用/已用） | `PP070` | `same`（TC-117：`usable` 看包表、`using` 看加载状态） |
-| `%note`（只进清单文件） | `PP070` | `same`（只进预处理清单，汇编清单不渲染） |
-| `%pragma`（`ignore`/`preproc`/`limit`/`asm`/`list`/`output`…） | `PP070` | `same`（未知命名空间静默；`limit` 生效） |
-| `%line n[+m] [file]` | `PP070` | `same`（只改报告） |
-| `%is*()` 的对应项（`%isdirective`/`%isfile`/…） | `PA002` | `same`（另加 4 条函数形态） |
-| `%!ENV`（读环境变量） | `PA002` | `same`，并支持引号串变量名（`%!"A.B"`） |
+| `%ifdirective` (test whether a directive/pseudo-instruction exists) | `PP070` | `same` (answers with Tatum's own capability, see ADR-0078 D2) |
+| `%iffile` (file is readable) | `PP070` | `same` (requires a quoted string, does not search include paths) |
+| `%ifusable` / `%ifusing` (macro package usable/already used) | `PP070` | `same` (TC-117: `usable` consults the package table, `using` consults load state) |
+| `%note` (goes only into the listing file) | `PP070` | `same` (only into the preprocessor listing; the assembly listing does not render it) |
+| `%pragma` (`ignore`/`preproc`/`limit`/`asm`/`list`/`output`…) | `PP070` | `same` (unknown namespaces are silent; `limit` takes effect) |
+| `%line n[+m] [file]` | `PP070` | `same` (only changes reporting) |
+| The corresponding `%is*()` entries (`%isdirective`/`%isfile`/…) | `PA002` | `same` (plus 4 function-form cases) |
+| `%!ENV` (read an environment variable) | `PA002` | `same`, and supports quoted-string variable names (`%!"A.B"`) |
 
-`%ifdirective` 与 NASM 的差异**不是缺口**：它回答的是「本实现支持什么」，所以 `align`/`struc` 族 Tatum 答 1（NASM 答 0，那边是 stdmac 宏）、`%use` 从 TC-117 起答 1（两边一致），`dt`/`incbin` 仍答 0（未实现）。完整对照表在 ADR-0078 D2（该表的 `%use` 行是当时快照）。
+The difference between `%ifdirective` and NASM is **not a gap**: it answers "what does this implementation support", so for the `align`/`struc` family Tatum answers 1 (NASM answers 0, where those are stdmac macros), for `%use` it answers 1 since TC-117 (both sides agree), and for `dt`/`incbin` it still answers 0 (unimplemented). The full comparison table is in ADR-0078 D2 (its `%use` row is a snapshot from that time).
 
-### 5.6 上下文栈与栈帧（5.10 / 5.11，6 条，TC-115 已清零）
+### 5.6 Context Stack and Stack Frames (§5.10 / §5.11, 6 entries, zeroed by TC-115)
 
-`%push`/`%pop`/`%repl`/`%ifctx` 早在 P4 就在，但**上下文局部名字**一直缺，于是这组指令只能当「给 `%ifctx` 打标签」用。TC-115 补齐后（ADR-0079）：
+`%push`/`%pop`/`%repl`/`%ifctx` have been present since P4, but **context-local names** were always missing, so this group of directives could only serve as "tagging for `%ifctx`". After TC-115 filled them in (ADR-0079):
 
-| 特性 | TC-115 前 | TC-115 后 |
+| Feature | Before TC-115 | After TC-115 |
 | --- | --- | --- |
-| `%$name` 上下文局部标签 | `PP070 unknown directive '%$val'` | 标识符 `..@<序号>.val`（12/12 `same`） |
-| `%$$name` 外层上下文名 | `PP070` | 按 `$` 个数上溯 N 层 |
-| `%define %$localmac` / `%assign %$x` | `PP008` | 落到本层命名空间，**大小写敏感** |
-| `%pop name`（名字不匹配报错） | `PP045 %pop takes no arguments` | 大小写不敏感比较，不匹配**不弹栈**（`PP092`） |
-| `%stacksize` / `%arg` / `%local NAME:SIZE` | `PP070` / `PP008` | 照抄 NASM 的 `case PP_STACKSIZE/PP_ARG/PP_LOCAL` |
+| `%$name` context-local labels | `PP070 unknown directive '%$val'` | Identifier `..@<index>.val` (12/12 `same`) |
+| `%$$name` outer-context name | `PP070` | Walks up N levels according to the number of `$` |
+| `%define %$localmac` / `%assign %$x` | `PP008` | Lands in this level's namespace, **case-sensitive** |
+| `%pop name` (error when the name does not match) | `PP045 %pop takes no arguments` | Case-insensitive comparison; on mismatch **does not pop** (`PP092`) |
+| `%stacksize` / `%arg` / `%local NAME:SIZE` | `PP070` / `PP008` | Copies NASM's `case PP_STACKSIZE/PP_ARG/PP_LOCAL` |
 
-保留一条**有意偏离**：`%local foo`（无冒号）在 NASM 3.02 是语法错（宏局部标签只认 `%%foo`），Tatum 仍按宏局部标签处理；带冒号的 `%local t:dword` 才是 TASM 局部变量。另外 `%local` 只认 `%assign` 形态的 `%$localsize`（NASM 会展开再求值，`%define %$localsize 8` 也能用），报 `PP097`。
+One **deliberate deviation** is retained: `%local foo` (no colon) is a syntax error in NASM 3.02 (macro-local labels accept only `%%foo`), whereas Tatum still treats it as a macro-local label; only the colon-bearing `%local t:dword` is a TASM local variable. Also, `%local` recognizes only the `%assign`-style `%$localsize` (NASM expands then evaluates, so `%define %$localsize 8` works there too) and reports `PP097`.
 
-### 5.7 标准宏（第 6 章，21 条；TC-116 已清零）
+### 5.7 Standard Macros (Chapter 6, 21 entries; zeroed by TC-116)
 
-建档时 13 个矩阵用例全部走 `%ifdef` 的假分支，**静默错字节**（不是报错）：Tatum 只有自有方言的 `__FILE__`、`__LINE__`、`__COUNTER__`，都不带 `__?…?__` 拼写。TC-116 实现了 27 个名字（13 个矩阵名 + 日期/UTC 变体、`PTR`、`LIST_OPTIONS_DEFAULT`、版本细分、`SECTALIGN_ALIGN_UPDATES_SECTION`），并新增 `__?FILE?__`/`OUTPUT_FORMAT`/`SECT`/数值族的钉值用例。
+At filing, all 13 matrix cases took `%ifdef`'s false branch, **silently emitting wrong bytes** (not errors): Tatum had only its own dialect's `__FILE__`, `__LINE__`, and `__COUNTER__`, none of which use the `__?…?__` spelling. TC-116 implemented 27 names (13 matrix names + date/UTC variants, `PTR`, `LIST_OPTIONS_DEFAULT`, version subdivisions, `SECTALIGN_ALIGN_UPDATES_SECTION`) and added pinned-value cases for `__?FILE?__`/`OUTPUT_FORMAT`/`SECT`/the numeric family.
 
-有意偏离（都记在 ADR-0080 §4）：`-E` 下 Tatum 的 `BITS`/`PTR` 反映 `[bits]` 而 NASM 恒 16；`FILE` 用反引号串（`db` 字节同，`%defstr` 文本不同）；版本族报**方言兼容级别 3.02**而非 Tatum 自身版本；`NASM_LIMITS` 与 `%limit` 同源报 Tatum 自己的极限名；不支持 `[default]`，`DEFAULT` 恒报默认串。
+Deliberate deviations (all recorded in ADR-0080 §4): under `-E`, Tatum's `BITS`/`PTR` reflect `[bits]` while NASM is always 16; `FILE` uses a backtick string (`db` bytes identical, `%defstr` text differs); the version family reports **dialect compatibility level 3.02** rather than Tatum's own version; `NASM_LIMITS` and `%limit` share a source and report Tatum's own limit names; `[default]` is unsupported, and `DEFAULT` always reports the default string.
 
-另三项也已转正：
+Three other items are also promoted:
 
-| 特性 | NASM 3.02 | Tatum（TC-116 后） |
+| Feature | NASM 3.02 | Tatum (after TC-116) |
 | --- | --- | --- |
-| `struc NAME, base` | 宏签名 `1-2`，第二参数必须带逗号 | 同；成员偏移 = base + 累加，`pt_size` = 4 |
-| `alignb N` | 等价 `resb` 补齐，填 0 | 同；struc 内只推进绝对偏移 |
-| `sectalign N`（含 `on`/`off`） | 单调改节对齐；`on/off` 是宏开关 | 同；非法值报 `AS248` |
+| `struc NAME, base` | Macro signature `1-2`, second argument must carry a comma | Same; member offset = base + accumulated, `pt_size` = 4 |
+| `alignb N` | Equivalent to padding with `resb`, filling 0 | Same; inside a struc it only advances the absolute offset |
+| `sectalign N` (including `on`/`off`) | Monotonically changes section alignment; `on/off` are macro switches | Same; an illegal value reports `AS248` |
 
-`align N, db 0x90` 仍一致。
+`align N, db 0x90` still agrees.
 
-### 5.8 标准宏包（第 7 章，TC-117 已清零）
+### 5.8 Standard Macro Packages (Chapter 7, zeroed by TC-117)
 
-建档时 `%use` 未实现（`PP070`），六个包全部不可用：`altreg`（别名寄存器）、`smartalign`（更聪明的 `ALIGN` + `ALIGNMODE`）、`fp`（`float8/16/32/64`、`Inf`/`NaN`/`bf16`）、`ifunc`（`ilog2*`）、`masm`（`PTR`/`SEGMENT`/`PROC`/ `TBYTE`/`FLAT`/`OFFSET`）、`vtern`（`VPTERNLOG` 立即数助手）。
+At filing `%use` was unimplemented (`PP070`) and all six packages were unavailable: `altreg` (register aliases), `smartalign` (a smarter `ALIGN` + `ALIGNMODE`), `fp` (`float8/16/32/64`, `Inf`/`NaN`/`bf16`), `ifunc` (`ilog2*`), `masm` (`PTR`/`SEGMENT`/`PROC`/ `TBYTE`/`FLAT`/`OFFSET`), and `vtern` (the `VPTERNLOG` immediate helper).
 
-**2026-11-23 已修（TC-117 / ADR-0081）**：六个包编进二进制，按 NASM 的包名查表加载；能力谓词按包表/加载状态判定。7.x 现有 14 条用例：6 条加载、6 条功能、1 条 `__?USE…?__` 宏名探测、1 条未知包负例，全部与 NASM 一致。落地时还顺带补了三处前置缺口——相邻 `%[...]` 粘贴、预处理器里的 `$`/`$$` 替换、`..@N.name` 局部标号在 Tatum 方言的整记号扫描（§2.4 / D9–D11）。
+**Fixed 2026-11-23 (TC-117 / ADR-0081)**: the six packages are compiled into the binary and loaded by looking up NASM's package names in a table; capability predicates decide by the package table/load state. 7.x now has 14 cases: 6 loads, 6 functions, 1 `__?USE…?__` macro-name probe, and 1 unknown-package negative case, all consistent with NASM. Landing also incidentally filled three prerequisite gaps — adjacent `%[...]` pasting, `$`/`$$` substitution inside the preprocessor, and whole-token scanning of `..@N.name` local labels in the Tatum dialect (§2.4 / D9–D11).
 
-## 6. 三处「文档与实现不符」
+## 6. Three Cases of "Documentation Disagrees with Implementation"
 
-### 6.1 `struc NAME, base`：手册与 ADR 冲突，ADR 错
+### 6.1 `struc NAME, base`: the Manual and the ADR Conflict, and the ADR Is Wrong
 
-- 手册 6.14.1：「`STRUC` 接受 1 或 2 个参数……第二个（可选）是结构的**基础偏移量**」，例子 `struc mytype, -40`。
-- NASM 3.02 实测：`struc pt, -40` + `.x resd 1` → `pt`/`pt.x` 都是 **-40**、`pt_size` = 4，`nasm -e` 展开是 `[absolute -40]` + `pt:`。
-- ADR-0074 D8 与 TC-109 卡写的是「`struc` 只收一个参数（`%imacro struc 1`，`%1` 贪婪）」。这个结论是从**无逗号写法** `struc p 4` 的失败推出来的，结论本身错。
+- Manual 6.14.1: "`STRUC` accepts 1 or 2 parameters... the second (optional) is the structure's **base offset**", with the example `struc mytype, -40`.
+- NASM 3.02 measured: `struc pt, -40` + `.x resd 1` → both `pt`/`pt.x` are **-40**, `pt_size` = 4, and `nasm -e` expands to `[absolute -40]` + `pt:`.
+- ADR-0074 D8 and the TC-109 card say "`struc` accepts only one parameter (`%imacro struc 1`, `%1` greedy)". That conclusion was inferred from the failure of the **comma-free spelling** `struc p 4`, and the conclusion itself is wrong.
 
-影响：矩阵用例 `struc-with-base` 用的是 `struc p 4`（无逗号），两侧都拒——**用例合法，但它掩盖了「有逗号形式也没实现」这一个缺口**。**2026-11-23 已修（TC-116 / ADR-0080 D6）**：`struc NAME, <expr>` 落地，无逗号形式仍拒；ADR-0074 D8 由 ADR-0080 勘误。
+Impact: the matrix case `struc-with-base` uses `struc p 4` (comma-free), which both sides reject — **the case is legal, but it masked the gap that "the comma-bearing form was also unimplemented"**. **Fixed 2026-11-23 (TC-116 / ADR-0080 D6)**: `struc NAME, <expr>` landed, and the comma-free form is still rejected; ADR-0074 D8 is corrected by an erratum in ADR-0080.
 
-### 6.2 `%?`/`%??` 在单行宏体里：设计限制与 NASM 行为相反（已勘误）
+### 6.2 `%?`/`%??` Inside a Single-Line Macro Body: the Design Limitation Contradicts NASM (Erratum Issued)
 
-`macro-system.md` §9 写「`%?`/`%??`/`%00` 只在多行宏体中有特殊含义」，但 NASM 5.3.5 明确它们在任何宏体内都有效（`%?` = 调用时宏名、`%??` = 声明时名字，大小写不敏感宏下两者可不同）。建档时现状是**原样输出**，属静默错字节。**2026-11-23 已修（TC-111）**：单行宏体里按「调用拼写 / 声明拼写」展开，`%*?`/`%*??` 同义；`macro-system.md` §9 那条限制已勘误为「仅 `%00` 仍限多行宏」。
+`macro-system.md` §9 says "`%?`/`%??`/`%00` have special meaning only inside multi-line macro bodies", but NASM 5.3.5 states explicitly that they are valid inside any macro body (`%?` = the macro name at call time, `%??` = the name at declaration time, and under case-insensitive macros the two can differ). At filing the state was **verbatim emission**, which is silent wrong bytes. **Fixed 2026-11-23 (TC-111)**: inside single-line macro bodies they expand per "call spelling / declaration spelling", with `%*?`/`%*??` synonymous; the `macro-system.md` §9 limitation has been corrected to "only `%00` is still restricted to multi-line macros".
 
-### 6.3 三处小口径差异
+### 6.3 Three Small Convention Differences
 
-- `%define F` 与 `%define F(x)` 同名混用：NASM 在**定义时**报 `pp-macro-def-param-single`，Tatum 在**使用时**报未定义符号。两者都失败，但诊断时机与码不同，登记为「已一致，不一致的只是报错位置」。
-- `%substr` 缺省长度：见 §5.2（指令版 1 / 函数版 -1，Tatum 曾统一取「到末尾」）。**已修（TC-111）**：指令版按 1；函数版仍属 TC-113。
-- `%strcat`/`%substr` 逗号：见 §5.2。**已修（TC-111）**。
+- `%define F` and `%define F(x)` mixed under one name: NASM reports `pp-macro-def-param-single` **at definition time**, while Tatum reports an undefined symbol **at use time**. Both fail, but the diagnostic timing and code differ; registered as "already consistent, only the error location differs".
+- `%substr` default length: see §5.2 (directive form 1 / function form -1; Tatum once took "to the end" uniformly). **Fixed (TC-111)**: the directive form uses 1; the function form still belongs to TC-113.
+- `%strcat`/`%substr` comma: see §5.2. **Fixed (TC-111)**.
 
-### 6.4 三处未进矩阵的对齐差异（TC-112 量出）
+### 6.4 Three Alignment Differences Not in the Matrix (Measured by TC-112)
 
-写 TC-112 的卡时对拍发现，另有三处差异**不在 142 条用例覆盖范围内**，按「登记而不假装没有」处理，暂不修：
+Cross-checking while writing the TC-112 card revealed three more differences **outside the 142 cases' coverage**, handled as "register it rather than pretend it is not there" and left unfixed for now:
 
-| 差异 | NASM 3.02 | Tatum | 影响面 |
+| Difference | NASM 3.02 | Tatum | Blast radius |
 | --- | --- | --- | --- |
-| 多行宏调用的**尾随空实参** | 丢弃并告警（`dropping trailing empty parameter`）：`r 1,` 是 **1** 个实参 | 保留空实参 → `%0` 差 1 | 只在写尾随逗号的调用上；会连带 `%{A:B}` 越界判定 |
-| `%unmacro`/`%unimacro` 的计数 | 按 `min-max` 定位具体重载，签名不匹配则什么都不删（静默） | 按名删**全部**重载，未命中告警 | 同名多重载时删多了 |
-| `%macro d 1 9`（精确形参后跟默认值） | 接受并告警 `too many default macro parameters`（默认值无效） | 报 `PP015` 拒绝 | 只在写错规格时；NASM 是告警、Tatum 是错误 |
+| **Trailing empty actual argument** in a multi-line macro call | Discarded with a warning (`dropping trailing empty parameter`): `r 1,` is **1** argument | Keeps the empty argument → `%0` differs by 1 | Only on calls written with a trailing comma; also affects `%{A:B}` out-of-range determination |
+| Counting in `%unmacro`/`%unimacro` | Locates the specific overload by `min-max`; deletes nothing if the signature does not match (silent) | Deletes **all** overloads by name; warns on a miss | Deletes too much when several overloads share a name |
+| `%macro d 1 9` (exact parameter followed by a default value) | Accepted with a `too many default macro parameters` warning (the default value is ineffective) | Reports `PP015` and rejects | Only when the spec is written wrong; NASM warns, Tatum errors |
 
-前两条属于「调用侧/删除侧」的语义，改动面比参数规格大（要动 `split_args` 与 `ms_remove` 的契约），留到后续卡；第三条若要改，得给 `PP015` 找到新的使用点（删码会破坏「前缀内无空洞」）。
+The first two concern call-side/delete-side semantics, and their blast radius is larger than parameter specs (they require changing the contracts of `split_args` and `ms_remove`), so they are left to later cards; if the third is to change, `PP015` needs a new use site (deleting the code would break "no gaps within the prefix").
 
-## 6.5 三处矩阵没覆盖的静默差异（TC-113 量出）
+## 6.5 Three Silent Differences the Matrix Did Not Cover (Measured by TC-113)
 
-写 TC-113 的对拍用例时撞出来的，都不在原 130 条探针里，且都是「两侧都过、结果不同」这一类：
+These turned up while writing TC-113's cross-check cases; none were in the original 130 probes, and all are of the "both sides pass, results differ" kind:
 
-| 差异 | NASM 3.02 | Tatum（修前） | 结论 |
+| Difference | NASM 3.02 | Tatum (before the fix) | Conclusion |
 | --- | --- | --- | --- |
-| `%define f(&x)` 的 `&` | 实参**展开后转引号字符串**（已是字符串则再引一次），`&&` 不重复引 | `PP017` 拒绝形参列表 | 修（ADR-0077 D9）：手册 5.5.14 的 `%map` 例子就靠它，按「只是要求展开」实现会静默出数值而不是字符串 |
-| `%ifnum -12` / `%isnum(-12)` | `1`（手册 5.7.7：可带 `+`/`-` 号的整数常量） | `0`（`-12` 是 `-` + `12` 两个记号，`CA_NUM` 要求恰好一个） | 修（ADR-0077 D11）：`%if`/`%elif`/`%isnum` 三条路径同时受益 |
-| `%strlen(%!PROBE_ENV)` | `2`（`%!NAME` 取环境变量值并切记号） | TC-113 前是 `PA002`（响亮），实现 `%strlen` 后变成把 `%!PROBE_ENV` 当文本数出 `11`（**静默**） | 修（ADR-0077 D12）：落地 `%!NAME` 基本形态，`%!{...}` 留给 TC-114 |
+| The `&` in `%define f(&x)` | **Expands the argument, then converts to a quoted string** (re-quoting if already a string); `&&` does not re-quote | `PP017` rejects the parameter list | Fixed (ADR-0077 D9): the `%map` example in manual 5.5.14 depends on it, and implementing it as "merely requires expansion" would silently produce a number instead of a string |
+| `%ifnum -12` / `%isnum(-12)` | `1` (manual 5.7.7: an integer constant may carry a `+`/`-` sign) | `0` (`-12` is `-` + `12`, two tokens; `CA_NUM` requires exactly one) | Fixed (ADR-0077 D11): all three paths `%if`/`%elif`/`%isnum` benefit |
+| `%strlen(%!PROBE_ENV)` | `2` (`%!NAME` takes the environment variable's value and remembers the sign) | Before TC-113 it was `PA002` (loud); after implementing `%strlen` it became counting `%!PROBE_ENV` as text, giving `11` (**silent**) | Fixed (ADR-0077 D12): the basic `%!NAME` form landed; `%!{...}` left to TC-114 |
 
-第二条尤其值得记：**它一直是对的假象**——矩阵里没有带符号的 `%ifnum` 用例，单测也没有，于是「`%ifnum` 已支持」这个结论在 2026-11-23 之前从未被验证过。
+The second is especially worth recording: **it was an illusion of being correct all along** — the matrix had no signed `%ifnum` case and the unit tests had none either, so the conclusion "`%ifnum` is supported" had never been verified before 2026-11-23.
 
-## 7. 为什么先修 `bytes_diff`
+## 7. Why Fix `bytes_diff` First
 
-18 条 `bytes_diff` 里 13 条是标准宏（TC-111 修掉 4 条 `%?` 族与 1 条 `%substr` 后，只剩这 13 条；**TC-116 已清零**）（`%ifdef __?LINE?__` 走到假分支——因为宏不存在，不报错，**静默换分支**），4 条是 `%?`/`%??`/`%*?`/`%*??`（拼进产物的字节是 `%?` 三个字符），1 条是 `%substr` 缺省长度。
+Of the 18 `bytes_diff` entries, 13 are standard macros (TC-111 fixed 4 `%?`-family entries and 1 `%substr` entry, leaving these 13; **TC-116 brought them to zero**) (`%ifdef __?LINE?__` takes the false branch — because the macro does not exist, no error, **silently switching branches**), 4 are `%?`/`%??`/`%*?`/`%*??` (the bytes pasted into the output are the three characters `%?`), and 1 is the `%substr` default length.
 
-这类问题的共同点：**用户拿不到任何信号**。而 `gap` 至少会红。所以批次顺序上把「先建矩阵把 91 条钉成登记项」放在最前（TC-110），单行宏机制紧随（TC-111），而不是从体量最大的预处理器函数开刀。
+The common thread: **the user gets no signal at all**. Whereas `gap` at least turns red. That is why the batch order puts "first build the matrix and pin 91 entries as registered items" at the very front (TC-110) with single-line macro mechanics right after (TC-111), rather than starting with the bulkiest block, preprocessor functions.
 
-## 8. 开发计划
+## 8. Development Plan
 
-八张卡，一张一提交，验收统一为「宏矩阵对应行由 `gap:`/`diff:` 转 `same`」。卡号连续、不复用；每卡开工前按 `process/definition-of-ready.md` 就绪。
+Eight cards, one commit each, with acceptance uniformly "the corresponding macro-matrix line goes from `gap:`/`diff:` to `same`". Card numbers are consecutive and never reused; each card must be ready per `process/definition-of-ready.md` before work starts.
 
-| 卡 | 范围 | 手册 | 依赖 | 主要落点 |
+| Card | Scope | Manual | Depends on | Main landing sites |
 | --- | --- | --- | --- | --- |
-| **TC-110** | **宏矩阵转正**（**已完成 2026-11-23**）：`tests/compare_nasm/nasm_macro_matrix.py` 带 `EXPECT` 表与 `--filter`/`--sections`，注册 CTest `nasm_macro_matrix`，91 条缺口逐条登记为 `gap:`/`diff:`；探针改为复用同一张用例表 | — | 无 | `tests/compare_nasm/`、`tests/test-cases.cmake` |
-| **TC-111** | 单行宏机制（**已完成 2026-11-23**）：`%[...]`、`%?`/`%??`/`%*?`/`%*??`、`%,`、`%clear`、`%defalias` 家族、`%idefstr`/`%ideftok`、`=`/`<>` 比较、`%strcat`/`%substr` 的逗号与缺省/负长度、`f()` 一空实参。`a+` 贪婪修饰符转 TC-112（其矩阵用例卡在 `%count`，属 TC-113） | 5.3、5.4 | 110 | `src/preproc.c`、`src/macro.c`、`src/expr.c`、`src/lang_parser.c` |
-| **TC-112** | 多行宏参数规格（**已完成 2026-11-23**）：`1+` 贪婪、`1-*` 无上界、`%{A:B}`/`%{A}` 范围、`%+N`/`%-N` 条件码、`%unimacro`，并修正默认值补齐下的 `%0` 口径（破坏性）。5.6 节 25 条 25 same | 5.6 | 111 | `src/preproc.c`、`src/preproc.h`、`src/macro.{h,c}` |
-| **TC-113** | 预处理器函数（**已完成 2026-11-23**）：25 个函数 + `%is*()` 谓词族（`%eval`/`%hex`/`%num`/`%str`/`%chr`/`%ord`/`%abs`/`%count`/`%sel`/`%find`/`%map`/`%cond`/`%null`/`%selbits`/`%substr()`/`%strlen()`/`%strcat()`/`%hs2b`/`%b2hs`/`%tok`/`%env`/`%pathsearch`/`%realpath`/`%depend`/`%limit`）。5.5 节 39 条 39 same | 5.5 | 111 | `src/preproc.c`（新函数分派表） |
-| **TC-114** | 条件与杂项（**已完成 2026-11-23**）：`%ifdirective`/`%iffile` 及 `%is*()` 对应项、`%note`、`%pragma`（含 `limit`）、`%line`、`%!` 引号形态。**`%ifusable`/`%ifusing` 移交 TC-117**（没有 `%use` 时答 1 是谎报能力、答 0 是静默 diff，ADR-0078 D1） | 5.7、5.12–5.14 | 110 | `src/preproc.c` |
-| **TC-115** | **已完成**（ADR-0079）：`%$`/`%$$` 标签与宏、`%pop name`、匿名上下文、`%stacksize`/`%arg`/`%local NAME:SIZE` | 5.10、5.11 | 111 | `src/preproc.c` |
-| **TC-116** | **已完成**（ADR-0080）：27 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign`；6.x 17/17 same，`diff` 清零 | 6.1–6.15 | 111 | `src/preproc.c`、`src/lang_asm.c`、`src/diag_codes.def` |
-| **TC-117** | **已完成（ADR-0081）**：标准宏包（第 7 章）——`%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`，以及**随 `%use` 一起才能成立的 `%ifusable`/`%ifusing`/`%isusable`/`%isusing`**；7.x 14/14、`gap` 归零 | 7.1–7.6 | 112、113、114 | `src/preproc.c`、`src/nasm_use_pkgs.h`、`src/lang_lexer.c` |
+| **TC-110** | **Macro matrix promotion** (**done 2026-11-23**): `tests/compare_nasm/nasm_macro_matrix.py` with the `EXPECT` table and `--filter`/`--sections`, registering CTest `nasm_macro_matrix`, with 91 gaps registered one by one as `gap:`/`diff:`; the probe changed to reuse the same case table | — | None | `tests/compare_nasm/`, `tests/test-cases.cmake` |
+| **TC-111** | Single-line macro mechanics (**done 2026-11-23**): `%[...]`, `%?`/`%??`/`%*?`/`%*??`, `%,`, `%clear`, the `%defalias` family, `%idefstr`/`%ideftok`, `=`/`<>` comparison, the comma and default/negative length of `%strcat`/`%substr`, `f()` with one empty argument. The `a+` greedy modifier moves to TC-112 (its matrix case is blocked on `%count`, which belongs to TC-113) | 5.3, 5.4 | 110 | `src/preproc.c`, `src/macro.c`, `src/expr.c`, `src/lang_parser.c` |
+| **TC-112** | Multi-line macro parameter specs (**done 2026-11-23**): `1+` greedy, `1-*` unbounded, `%{A:B}`/`%{A}` ranges, `%+N`/`%-N` condition codes, `%unimacro`, plus a fix to the `%0` convention under default-value padding (breaking). §5.6: 25 entries, 25 same | 5.6 | 111 | `src/preproc.c`, `src/preproc.h`, `src/macro.{h,c}` |
+| **TC-113** | Preprocessor functions (**done 2026-11-23**): the 25 functions + the `%is*()` predicate family (`%eval`/`%hex`/`%num`/`%str`/`%chr`/`%ord`/`%abs`/`%count`/`%sel`/`%find`/`%map`/`%cond`/`%null`/`%selbits`/`%substr()`/`%strlen()`/`%strcat()`/`%hs2b`/`%b2hs`/`%tok`/`%env`/`%pathsearch`/`%realpath`/`%depend`/`%limit`). §5.5: 39 entries, 39 same | 5.5 | 111 | `src/preproc.c` (new function dispatch table) |
+| **TC-114** | Conditionals and miscellany (**done 2026-11-23**): `%ifdirective`/`%iffile` and their `%is*()` counterparts, `%note`, `%pragma` (including `limit`), `%line`, the `%!` quoted forms. **`%ifusable`/`%ifusing` handed to TC-117** (without `%use`, answering 1 would be lying about capability and answering 0 would be a silent diff, ADR-0078 D1) | 5.7, 5.12–5.14 | 110 | `src/preproc.c` |
+| **TC-115** | **Done** (ADR-0079): `%$`/`%$$` labels and macros, `%pop name`, anonymous contexts, `%stacksize`/`%arg`/`%local NAME:SIZE` | 5.10, 5.11 | 111 | `src/preproc.c` |
+| **TC-116** | **Done** (ADR-0080): the 27 `__?…?__` + the date/time family + **the `struc NAME, base` fix**, `alignb`, `sectalign`; 6.x 17/17 same, `diff` at zero | 6.1–6.15 | 111 | `src/preproc.c`, `src/lang_asm.c`, `src/diag_codes.def` |
+| **TC-117** | **Done (ADR-0081)**: standard macro packages (chapter 7) — `%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`, plus **the `%ifusable`/`%ifusing`/`%isusable`/`%isusing` that can only hold together with `%use`**; 7.x 14/14, `gap` at zero | 7.1–7.6 | 112, 113, 114 | `src/preproc.c`, `src/nasm_use_pkgs.h`, `src/lang_lexer.c` |
 
-### 8.1 各卡的完成判据
+### 8.1 Completion Criteria for Each Card
 
-除「矩阵行转 `same`」外，每卡都要：
+Beyond "the matrix line becomes `same`", every card must:
 
-1. `unit_tests.py` 补正例 + 负例（新诊断码要能触发）；
-2. 新诊断码进 `diag_codes.def`（`PP…` 继续往后，本文档不预占号）并重生成 `diagnostics.md`；
-3. 默认方言（不带 `--syntax=nasm`）零回归——凡会影响通用路径的改动（如 `%substr` 缺省长度）必须在 Tatum 方言下保持原语义，或在 ADR 里写明是有意统一；
-4. `macro-system.md` 同步（§9 的「已知限制」会随着 `%?`、`%set` 等落地而缩小）；
-5. `syntax-v0.1.md` §9.5.3 的「尚未支持」清单逐项划掉。
+1. Add positive and negative cases to `unit_tests.py` (new diagnostic codes must be triggerable);
+2. Add new diagnostic codes to `diag_codes.def` (`PP…` continues onward; this document reserves no numbers) and regenerate `diagnostics.md`;
+3. Have zero regression in the default dialect (without `--syntax=nasm`) — any change affecting generic paths (e.g. the `%substr` default length) must keep the original semantics under the Tatum dialect, or state in the ADR that the unification is deliberate;
+4. Keep `macro-system.md` in sync (§9's "known limitations" shrink as `%?`, `%set`, etc. land);
+5. Strike items one by one from the "not yet supported" list in `syntax-v0.1.md` §9.5.3.
 
-### 8.2 建议的落地顺序与理由
+### 8.2 Recommended Landing Order and Rationale
 
 ```
-TC-110（判据） → TC-111（静默错字节） → TC-112（多行宏参数，已完成）
-      → TC-113（已完成） → TC-114（已完成） → TC-115（已完成） → TC-116（已完成） → TC-117（已完成）
+TC-110 (criterion) → TC-111 (silent wrong bytes) → TC-112 (multi-line macro params, done)
+      → TC-113 (done) → TC-114 (done) → TC-115 (done) → TC-116 (done) → TC-117 (done)
 ```
 
-- **110 必须最先**：没有 EXPECT 表，后续七卡每改一处都可能把别的行从 `same` 改成 `diff` 而无人察觉。
-- **111 第二**：18 条静默错字节里有 17 条在这一卡。
-- **113 可并行**：它只碰函数分派，与 111/112 的宏引擎改动互不重叠；若想缩短反馈周期，可与 112 互换。
-- **116 里的 `struc` 修正**要单独占一个提交并在 ADR-0074 补勘误——它是**已发布结论的否定**，不能混在「新增标准宏」里静默改掉。
-- **117 最后**：落地后确认 `fp` 依赖的是 `floatize` 内建 token（本卡随包补齐），不是 TC-116 的普通 `__?float32?__`；`smartalign` 依赖相邻 `%[...]` 与 `$`/`$$` 的预处理期求值；`masm` 里的 `default rel` 只在包加载时被吞掉，用户侧仍未实现（§4.2 的原判断保留为历史记录，结论由 ADR-0081 取代）。
+- **110 must come first**: without the EXPECT table, each of the later seven cards might turn another line from `same` into `diff` with nobody noticing.
+- **111 second**: 17 of the 18 silent wrong-byte entries are in this card.
+- **113 can run in parallel**: it touches only function dispatch and does not overlap the macro-engine changes of 111/112; to shorten the feedback loop it could swap places with 112.
+- **The `struc` fix inside 116** must occupy its own commit with an erratum added to ADR-0074 — it is **a negation of a published conclusion** and must not be quietly changed inside "new standard macros".
+- **117 last**: after landing, confirm that `fp` depends on the `floatize` built-in token (filled in with the package by this card), not TC-116's ordinary `__?float32?__`; that `smartalign` depends on adjacent `%[...]` and preprocessor-time evaluation of `$`/`$$`; and that `default rel` inside `masm` is only swallowed at package load time, remaining unimplemented on the user side (§4.2's original judgment is kept as a historical record; ADR-0081 supersedes its conclusion).
 
-## 9. 明确不做与延后
+## 9. Explicitly Not Done and Deferred
 
-| 项 | 处置 | 理由 |
+| Item | Disposition | Reason |
 | --- | --- | --- |
-| `%stacksize`/`%arg`/`%local` | **TC-115 已做**（ADR-0079），但只做名字与偏移、不生成代码 | MASM 时代栈帧辅助，真实 NASM 源码里罕见；NASM 自己也不生成 `enter`/`leave` |
-| `%map()` 的 `:group` 分组、`%num()` 的 base 2–64 全字符集、`%limit()` 的 `current/reset/default/maximum` | TC-113 先做默认参数，其余按需 | 长尾；先保证带默认参数的形态逐字节相同 |
-| `%pragma` 的 `output`/`debug`/其余格式名命名空间 | 只做「未知 pragma 不报错」+ `preproc`/`limit`/`list`/`asm`；Mach-O 的 `subsections_via_symbols` 由 **TC-130 / ADR-0094** 补齐（改头 flags 与跳转短形择优），其余会牵动后端的格式名 pragma（`gprefix` 等）仍不做 | 宏兼容性已与这些命名空间无关；只有确实改产物的 pragma 才值得单独排卡 |
-| `__?PASS?__` 的 0/3 取值 | 只做 1/2（预备遍/最终遍） | 手册自己写「尽可能避免使用」；`-M`/`-E` 语义另属前端问题 |
-| `masm` 包的 `SEGMENT`/`PROC` 全套 | 只做 `PTR`/`FLAT`/`OFFSET`/`TBYTE`/`END`/`ST(0)` | 段/过程语法是另一套汇编方言，`%use masm` 的定位是「吃机器生成代码」 |
+| `%stacksize`/`%arg`/`%local` | **Done in TC-115** (ADR-0079), but only names and offsets, no code generation | MASM-era stack frame helpers, rare in real NASM source; NASM itself does not generate `enter`/`leave` either |
+| `%map()`'s `:group` grouping, the full base 2–64 character set of `%num()`, `%limit()`'s `current/reset/default/maximum` | TC-113 does defaults first, the rest as needed | Long tail; ensure first that the default-parameter forms are byte-identical |
+| `%pragma`'s `output`/`debug`/other format-name namespaces | Only "unknown pragmas do not error" + `preproc`/`limit`/`list`/`asm`; Mach-O's `subsections_via_symbols` filled in by **TC-130 / ADR-0094** (changing header flags and jump short-form preference), while the rest of the format-name pragmas (`gprefix` etc.) would touch backends and are still not done | Macro compatibility is already independent of these namespaces; only pragmas that actually change output deserve their own card |
+| The 0/3 values of `__?PASS?__` | Only 1/2 (preliminary pass/final pass) | The manual itself says "avoid using it if at all possible"; `-M`/`-E` semantics are a separate frontend question |
+| The full `SEGMENT`/`PROC` set in the `masm` package | Only `PTR`/`FLAT`/`OFFSET`/`TBYTE`/`END`/`ST(0)` | Segment/procedure syntax is another assembly dialect; `%use masm` targets "consuming machine-generated code" |
 
-## 10. 失效条件
+## 10. Invalidation Conditions
 
-本报告的结论在下列任一情况发生时作废，需重跑探针重写：
+The conclusions of this report are void if any of the following happens, and the probe must be rerun and the report rewritten:
 
-- NASM 升级到 3.03+（`%limit()` 的取值集合、`%ifdirective` 的配平规则都在变）；
-- `src/preproc.c` 的函数分派或宏引擎被重构；
-- 上表任一张卡落地——那时对应行应已转 `same`，报告只留作历史取证。
+- NASM upgrades to 3.03+ (the value sets of `%limit()` and the balancing rules of `%ifdirective` are both changing);
+- The function dispatch or macro engine in `src/preproc.c` is refactored;
+- Any card in the table above lands — by then the corresponding line should already be `same`, and the report remains only as historical forensics.

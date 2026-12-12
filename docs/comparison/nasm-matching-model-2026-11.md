@@ -1,49 +1,49 @@
 ---
-title: NASM 指令匹配模型调研（2026-11）
+title: NASM Instruction Matching Model Investigation (2026-11)
 doc_id: COMPARE-NASM-MATCHING
-version: 0.4
+version: 0.5
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
-# NASM 的指令匹配模型：源码调研与「匹配 / 择优」分层的判据
+# NASM's Instruction Matching Model: Source Investigation and the Case for Splitting "Match / Choose"
 
-> **本文件是对比分析报告，不是行为事实的权威来源。** 与 [`../design-insn-tables.md`](../design-insn-tables.md)、[`../syntax-v0.1.md`](../syntax-v0.1.md)、[`../development-status.md`](../development-status.md) 冲突时以那几份为准。本文只回答「NASM 怎么做的、哪些值得抄」，**落地决策不在本文**（按 ADR-0008，需另立 ADR 与任务卡）。
+> **This file is a comparative analysis report, not an authoritative source of behavioral fact.** Where it conflicts with [`../design-insn-tables.md`](../design-insn-tables.md), [`../syntax-v0.1.md`](../syntax-v0.1.md), or [`../development-status.md`](../development-status.md), those documents prevail. This document only answers "how does NASM do it, and what is worth copying"; **landing decisions do not belong here** (per ADR-0008, they require a separate ADR and task card).
 >
-> **源码出处**：本地检出 `~/github/netwide-assembler/nasm`，`HEAD` = `fbdc88565`（`git describe` = `nasm-3.02-50-gfbdc88565`）。引用的两份文件为 `asm/assemble.c`（**4169 行**，sha256 `2e24b69b…f809d2a`）与 `x86/insns.dat`（**6005 行**，sha256 `33428b74…cff3d4`）。文中行号即该检出中的行号；上游改动后行号会漂移，§7 给了**可直接跑的 `git` 检索式**——按检索式复查比按行号可靠。
+> **Source provenance**: a local checkout at `~/github/netwide-assembler/nasm`, `HEAD` = `fbdc88565` (`git describe` = `nasm-3.02-50-gfbdc88565`). The two files cited are `asm/assemble.c` (**4169 lines**, sha256 `2e24b69b…f809d2a`) and `x86/insns.dat` (**6005 lines**, sha256 `33428b74…cff3d4`). Line numbers in the text are those of that checkout; they drift after upstream changes, so §7 gives **directly runnable `git` search expressions** — checking by search expression is more reliable than by line number.
 
-## 0. 这份报告回答什么
+## 0. What This Report Answers
 
-起因：有人建议把指令匹配拆成「硬性过滤 → 匹配评分 → 编码决策」三阶段，并加入一条规则「两个模板评分相同且无法证明等价时报歧义」。本文用源码回答三个问题：
+Origin: someone proposed splitting instruction matching into three stages — "hard filter → match scoring → encoding decision" — and adding a rule "if two templates score the same and equivalence cannot be proven, report ambiguity". This document uses the source to answer three questions:
 
-| 问题 | 结论落在 |
+| Question | Conclusion lands in |
 | --- | --- |
-| NASM 实际怎么选模板？有没有评分？ | §1、§2 |
-| NASM 的「顺序契约」靠什么维持？ | §3 |
-| 把「匹配正确性」与「编码偏好」分成两层，NASM 有无先例、有无反面教训？ | §2.5、§6 |
+| How does NASM actually pick a template? Is there scoring? | §1, §2 |
+| What keeps NASM's "ordering contract" in place? | §3 |
+| Does NASM have precedent — or a cautionary tale — for splitting "match correctness" from "encoding preference" into two layers? | §2.5, §6 |
 
-**不在范围**：逐条语法的对拍（见 [`../syntax-v0.1.md`](../syntax-v0.1.md)）、功能差距清单（见 [`nasm-gap-analysis-2026-11.md`](./nasm-gap-analysis-2026-11.md)）。
+**Out of scope**: per-syntax cross-checking (see [`../syntax-v0.1.md`](../syntax-v0.1.md)), the feature gap list (see [`nasm-gap-analysis-2026-11.md`](./nasm-gap-analysis-2026-11.md)).
 
-## 1. 结论（先给判断）
+## 1. Conclusions (Judgment First)
 
-1. **NASM 名义上有评分，实际是死代码，而且是「删掉了能用的、留下了没接上的」。**`MOK_FUZZY1`…`MOK_FUZZY8` 在 `assemble.c` 中只出现于枚举定义（第 56–66 行），全文件零处 `return MOK_FUZZY*`。`git log -S MOK_FUZZY` 显示这些名字只被一次提交碰过（`c9457d42a`，2024-08），那次提交删掉了原来那段**真在工作的**模糊回退（尺寸缺失时推断尺寸再重试），换上一套从未赋值的刻度（§2.3）。
-2. **实际行为 = 表里第一个完全匹配者胜出。** `matches()` 只返回 `MERR_*` 或 `MOK_GOOD`（全有或全无）；`find_match()`（第 2932 行起）的比较是 `if (m > merr)`——**严格大于**，先到的匹配不会被同分者替换，且一旦 `MOK_GOOD` 立即 `break`。
-3. **NASM 真正的强项不是评分，是「尺寸约束求交 + 唯一性判定」。**`smsize = msize_mask` 之后逐操作数 `smsize &= isize[i]`，收尾要求 `is_power2(smsize)`：交集为空报 `MERR_OPSIZEMISMATCH`，**不唯一**报 `MERR_OPSIZEMISSING`。这就是「同分不许悄悄取首匹配」的真身——只不过它作用在**操作数尺寸**维度，不在模板维度。
-4. **行序契约靠注释人工维护，没有任何生成器校验。** `insns.dat` 用「must」「must be the last」的口气写了至少六处行序规定（第 22、286、340、1011、1259、1577 行），而且**多数是为反汇编的表遍历服务**，不是为编码。
-5. **NASM 把编码决策塞进了匹配层，并自认是 hack。** `jmp_match()` 的原文注释是 `/* This is a real hack. The jcc8 or jmp8 byte code must come
-   first. */`；rel8 是否可用取决于 `delta` 与 `calcsize_speculative()`
-   （复制指令、压住错误栈试算长度），第一趟对未知符号「乐观地」直接 `return MOK_GOOD`。这是「匹配与编码不分开」的**成本实证**。
-6. **长度优化是文件级多趟，与模板选择解耦。** `-Ox` 的定义是「minimize branch offsets and signed immediate bytes, overriding size specification unless the `strict` keyword has been used」；单条指令级**没有**「试编所有候选取最短」。
+1. **NASM nominally has scoring, but it is dead code — and it is "deleted the working part, kept the disconnected part".** `MOK_FUZZY1`…`MOK_FUZZY8` appear in `assemble.c` only in the enum definition (lines 56–66), and there is not a single `return MOK_FUZZY*` in the whole file. `git log -S MOK_FUZZY` shows these names were touched by exactly one commit (`c9457d42a`, 2024-08), and that commit deleted the code that **actually worked** (infer a size when one was missing, then retry) and replaced it with a scale that is never assigned (§2.3).
+2. **Actual behavior = the first full match in the table wins.** `matches()` returns only `MERR_*` or `MOK_GOOD` (all or nothing); the comparison in `find_match()` (from line 2932) is `if (m > merr)` — **strictly greater**, so an earlier match is never displaced by a tied one, and it `break`s immediately on `MOK_GOOD`.
+3. **NASM's real strength is not scoring but "intersecting size constraints + uniqueness test".** After `smsize = msize_mask`, each operand does `smsize &= isize[i]`, and the conclusion requires `is_power2(smsize)`: an empty intersection reports `MERR_OPSIZEMISMATCH`, and a **non-unique** one reports `MERR_OPSIZEMISSING`. That is the true embodiment of "a tie must not quietly take the first match" — except it operates on the **operand size** dimension, not the template dimension.
+4. **The ordering contract is maintained by hand through comments, with no generator validation whatsoever.** `insns.dat` states line-order rules in "must"/"must be the last" language in at least six places (lines 22, 286, 340, 1011, 1259, 1577), and **most of them serve the disassembler's table walk**, not encoding.
+5. **NASM stuffs encoding decisions into the matching layer and admits it is a hack.** The comment above `jmp_match()` reads `/* This is a real hack. The jcc8 or jmp8 byte code must come
+   first. */`; whether rel8 is usable depends on `delta` and `calcsize_speculative()`
+   (copying the instruction and suppressing the error stack to trial-compute a length), and on the first pass it "optimistically" `return MOK_GOOD` for unknown symbols. This is the **empirical cost** of "not separating matching from encoding".
+6. **Length optimization is file-level multi-pass, decoupled from template selection.** `-Ox` is defined as "minimize branch offsets and signed immediate bytes, overriding size specification unless the `strict` keyword has been used"; at the single-instruction level there is **no** "trial-assemble all candidates and take the shortest".
 
-一句话：该抄的是**求交、唯一性判定、分级错误码、择优与匹配解耦**；不该抄的是**评分**——它在 NASM 里是一段没人验证的预留枚举，抄过来等于给本仓加一套没有参照实现的打分层。
+In one sentence: what is worth copying is **intersection, uniqueness testing, graded error codes, and decoupling choice from matching**; what is not worth copying is **scoring** — in NASM it is an unverified reserved enum, and copying it would add a scoring layer to this repo with no reference implementation.
 
-## 2. 源码证据
+## 2. Source Evidence
 
-### 2.1 `matches()`：返回分类错误码，不返回分数
+### 2.1 `matches()`: Returns a Classified Error Code, Not a Score
 
-`assemble.c` 第 2996 行起的定义是 `static enum match_result matches(...)`，返回值的枚举（第 24–67 行）自带排序语义：
+The definition from line 2996 of `assemble.c` is `static enum match_result matches(...)`, and the return-value enum (lines 24–67) carries ordering semantics:
 
 ```c
 enum match_result {
@@ -69,11 +69,11 @@ enum match_result {
 };
 ```
 
-两组注释各说明一件事：错误码**越具体越靠后**（可用于诊断优先级），成功码**从「什么都不是」到「完全匹配」递增**。另有一处痕迹：`/* Matching
-unconditionally OK */` 挂在 `MOK_FUZZY7` 上，而按语义它本该属于
-`MOK_GOOD`——这套刻度写到一半就没再动过（§2.3）。
+Each of the two comment groups states one thing: error codes are **more specific later** (usable for diagnostic priority), and success codes **increase from "nothing in particular" to "full match"**. There is one more trace: `/* Matching
+unconditionally OK */` hangs on `MOK_FUZZY7`, when semantically it should belong to
+`MOK_GOOD` — the scale was abandoned halfway through (§2.3).
 
-### 2.2 `find_match()`：首个 `MOK_GOOD` 立即胜出
+### 2.2 `find_match()`: The First `MOK_GOOD` Wins Immediately
 
 ```c
     merr = MERR_INVALOP;
@@ -101,15 +101,15 @@ unconditionally OK */` 挂在 `MOK_FUZZY7` 上，而按语义它本该属于
     }
 ```
 
-三点值得记：
+Three things worth noting:
 
-- 比较用 `>`（严格大于），因此**同分不替换**——先声明者胜；
-- 尾段把任何 `>= MOK_FIRST` 的结果**归一成 `MOK_GOOD`** 返回，模糊匹配的分数到这里就丢了；
-- 上层的调用点（第 1035、1307 行）只判 `m >= MOK_GOOD` / `m < MOK_GOOD`，没有任何地方消费分数。
+- The comparison uses `>` (strictly greater), so **a tie does not replace** — the earlier declaration wins;
+- The tail **normalizes any result `>= MOK_FIRST` to `MOK_GOOD`** on return, so a fuzzy match's score is lost right there;
+- The call sites above (lines 1035, 1307) only test `m >= MOK_GOOD` / `m < MOK_GOOD`, and nothing consumes the score.
 
-### 2.3 `MOK_FUZZY` 是死枚举（实证 + 历史）
+### 2.3 `MOK_FUZZY` Is a Dead Enum (Evidence + History)
 
-对 `fbdc88565` 的 `assemble.c` 全文检索 `MOK_`：
+Searching the whole of `assemble.c` at `fbdc88565` for `MOK_`:
 
 ```
 56:    MOK_FIRST,                  /* First successful anything */
@@ -117,30 +117,30 @@ unconditionally OK */` 挂在 `MOK_FUZZY7` 上，而按语义它本该属于
 59:    MOK_FUZZY7,                 /* Matching unconditionally OK */
 ...
 66:    MOK_GOOD
-707:        if (m < MOK_GOOD)       <- 诊断文案分支
+707:        if (m < MOK_GOOD)       <- diagnostic message branch
 741:        return MOK_GOOD;        <- jmp_match()
 775:    return MOK_GOOD;            <- jmp_match()
-1035:        if (m >= MOK_GOOD)      <- 发射主干
+1035:        if (m >= MOK_GOOD)      <- emission mainline
 1307:        if (m < MOK_GOOD)       <- calcsize
 2963:            if (merr == MOK_GOOD)
 2969:    if (merr >= MOK_FIRST)
 2971:        merr = MOK_GOOD;
-3401:    return MOK_GOOD;            <- matches() 的正常出口
+3401:    return MOK_GOOD;            <- matches()'s normal exit
 ```
 
-`MOK_FUZZY1`…`8` 只出现在第 58–65 行的枚举定义里，**没有任何赋值**。
+`MOK_FUZZY1`…`8` appear only in the enum definition at lines 58–65, **with no assignment anywhere**.
 
-再往上翻历史（`git log -S MOK_FUZZY -- asm/assemble.c`），全仓只有一次提交碰过这个名字：`c9457d42a`（2024-08-11，H. Peter Anvin，「WIP checkpoint: more matching changes, starting to work on patterns」）。该提交**做的是删减而非新增能力**：
+Digging back through history (`git log -S MOK_FUZZY -- asm/assemble.c`), only one commit in the whole repo ever touched that name: `c9457d42a` (2024-08-11, H. Peter Anvin, "WIP checkpoint: more matching changes, starting to work on patterns"). That commit **removed capability rather than adding it**:
 
-- 删掉了 `MOK_JUMP`（原注释 `/* Matching OK but needs jmp_match() */`）；
-- 删掉了一整段**真的在工作的**模糊回退——原文 `/* No match, but see if we can get a fuzzy operand size match... */`：尺寸缺失时，对每个非寄存器操作数要求「剩余尺寸位恰好一个」（`if ((xsizeflags[i] & (xsizeflags[i]-1))) goto done; /* No luck */`），把推断出的尺寸写回操作数，**再跑一遍匹配**；
-- 用 `MOK_FIRST` + `MOK_FUZZY8…1` 的递增刻度替代它，然后从未赋值。
+- It deleted `MOK_JUMP` (original comment `/* Matching OK but needs jmp_match() */`);
+- It deleted a whole block of fuzzy fallback that **really worked** — original text `/* No match, but see if we can get a fuzzy operand size match... */`: when a size was missing, it required each non-register operand to have "exactly one remaining size bit" (`if ((xsizeflags[i] & (xsizeflags[i]-1))) goto done; /* No luck */`), wrote the inferred size back to the operand, and **ran the match again**;
+- It replaced that with an increasing scale of `MOK_FIRST` + `MOK_FUZZY8…1`, which was then never assigned.
 
-所以准确的说法不是「NASM 的评分尚未实现」，而是：**NASM 曾有一段基于「尺寸约束推一推、再重试」的模糊匹配，2024-08 的重构把它删了，留下的刻度枚举没有接上任何生产者。** 那段被删的逻辑本身也不是评分——它是约束推断，与 §2.4 的求交是同一个思路。
+So the accurate statement is not "NASM's scoring is not yet implemented" but: **NASM once had a fuzzy match based on "push the size constraints a little, then retry"; the 2024-08 refactor deleted it, and the scale enum left behind is not connected to any producer.** That deleted logic was not scoring either — it was constraint inference, the same idea as the intersection in §2.4.
 
-### 2.4 「唯一性判定」确实存在，但在尺寸维度
+### 2.4 The "Uniqueness Test" Does Exist, but on the Size Dimension
 
-`matches()` 里，尺寸不是「先到先得」，而是收集全部约束求交（第 3239–3253 行）：
+Inside `matches()`, size is not first-come-first-served; all constraints are collected and intersected (lines 3239–3253):
 
 ```c
     smsize = msize_mask;
@@ -160,7 +160,7 @@ unconditionally OK */` 挂在 `MOK_FUZZY7` 上，而按语义它本该属于
     }
 ```
 
-收尾判定（第 3336–3341 行）：
+And the concluding test (lines 3336–3341):
 
 ```c
     if (smmask) {
@@ -171,11 +171,11 @@ unconditionally OK */` 挂在 `MOK_FUZZY7` 上，而按语义它本该属于
     }
 ```
 
-`is_power2` 的语义是「只剩下**恰好一个**尺寸位」：交集为空 → 尺寸冲突；**交集有两个以上可满足值 → 报「尺寸未指定」，拒绝自行挑选**。这条正是「同分不许悄悄取首匹配」的可执行版本，而且它不依赖任何主观分数——只依赖接受集的交集基数。
+`is_power2` here means "exactly **one** size bit remains": an empty intersection → size conflict; **more than one satisfiable value in the intersection → report "size not specified" and refuse to choose on its own**. This is the executable version of "a tie must not quietly take the first match", and it depends on no subjective score — only on the cardinality of the intersection of the accept sets.
 
-### 2.5 反面教训：松弛被塞进匹配层
+### 2.5 Cautionary Tale: Relaxation Stuffed into the Matching Layer
 
-`jmp_match()`（第 713 行起，注释就在函数上方）的原文与实现：
+`jmp_match()` (from line 713; the comment sits right above the function) — original text and implementation:
 
 ```c
 /* This is a real hack. The jcc8 or jmp8 byte code must come first. */
@@ -207,43 +207,43 @@ jmp_match(const insn *ins, const struct itemplate *temp)
 }
 ```
 
-函数名叫 `matches()` 的同族，做的事却是**布局相关的编码决策**：要知道这条指令自己的长度、要试算、要在第一趟对未知符号撒谎（乐观返回）。代价是连锁的：`calcsize_speculative()` 必须复制指令、压住错误栈；`-O0` 必须靠 `OPTIM_NO_JMP_RELAX` 把这条路堵掉；行序被注释钉死成「jcc8 必须在前」。
+Its name puts it in the same family as `matches()`, but what it does is **layout-dependent encoding decision**: it must know the instruction's own length, trial-compute, and lie to unknown symbols on the first pass (returning optimistically). The costs cascade: `calcsize_speculative()` must copy the instruction and suppress the error stack; `-O0` must block this path with `OPTIM_NO_JMP_RELAX`; and line order gets pinned by comment to "jcc8 must come first".
 
-这就是把「匹配」与「择优」混在一层之后，所有下游机制都要为它让路的实例。
+This is the concrete case of what happens once "matching" and "choosing" are mixed into one layer: every downstream mechanism has to make way for it.
 
-## 3. 数据层证据：顺序契约靠注释
+## 3. Data-Layer Evidence: The Ordering Contract Rests on Comments
 
-`x86/insns.dat` 里的行序规定（逐字摘录）：
+The line-order rules inside `x86/insns.dat` (verbatim excerpts):
 
-| 行 | 原文 | 服务对象 |
+| Line | Original text | Serves |
 | --- | --- | --- |
-| 21 | `; These MUST be first in this file and must maintain the pattern of / Dx by size, RESx by size, INCBIN, and EQU in that order.` | 伪指令分派 |
-| 286 | `; This is an entry for the disassembler and it must be the last of the JMP entries` | **反汇编** |
-| 340 | `; This is an entry for the disassembler and it must be the last of the CALL entries` | **反汇编** |
-| 1011 | `; CMPPS/CMPSS must come after the specific ops; that way the disassembler will find the / specific ops first and only disassemble illegal ones as cmpps/cmpss.` | **反汇编** |
-| 1577 | `; Specific aliases first, then the generic version, to keep the disassembler happy...` | **反汇编** |
+| 21 | `; These MUST be first in this file and must maintain the pattern of / Dx by size, RESx by size, INCBIN, and EQU in that order.` | Pseudo-instruction dispatch |
+| 286 | `; This is an entry for the disassembler and it must be the last of the JMP entries` | **Disassembler** |
+| 340 | `; This is an entry for the disassembler and it must be the last of the CALL entries` | **Disassembler** |
+| 1011 | `; CMPPS/CMPSS must come after the specific ops; that way the disassembler will find the / specific ops first and only disassemble illegal ones as cmpps/cmpss.` | **Disassembler** |
+| 1577 | `; Specific aliases first, then the generic version, to keep the disassembler happy...` | **Disassembler** |
 
-两件事值得注意：
+Two things worth noting:
 
-1. **多数行序是为反汇编服务的，不是为编码。** NASM 的汇编方向靠 §2.4 的尺寸求交兜底，行序主要在让反汇编的表遍历（同样是首匹配）优先命中更具体的助记符。
-2. **没有任何生成器校验。** 全是 `;` 注释，写错了不会报错，只会静默改变行为——这与 Tatum 的 A2 校验（同签名同立即数码硬报错、窄立即数必须在前）相比是弱一档的。
+1. **Most of the line ordering serves the disassembler, not encoding.** NASM's assembly direction is backstopped by the size intersection in §2.4; line order mainly makes the disassembler's table walk (also first-match) hit the more specific mnemonic first.
+2. **There is no generator validation at all.** They are all `;` comments: writing them wrong produces no error, only a silent behavior change — a notch weaker than Tatum's A2 validation (hard error on same signature + same immediate code, narrow immediates must come first).
 
-## 4. 与 Tatum 现状的逐条对照
+## 4. Item-by-Item Comparison with Tatum's Current State
 
-| 维度 | NASM | Tatum 现状 | 结论 |
+| Dimension | NASM | Tatum today | Conclusion |
 | --- | --- | --- | --- |
-| 硬过滤 | `matches()` 返回 `MERR_*` 分类码 | `lang_asm.c` 候选循环里 8 类布尔过滤（模式、装饰符、高位寄存器、类型/宽度、立即数值域、广播数、映射级 cpu、逐形式 `feat`） | 覆盖面已足，**诊断分级不如 NASM** |
-| 尺寸约束 | `smsize &= isize[i]` 求交 + 唯一性 | `vw`/`gw` 两个整数**回填不覆盖**（TC-067 刚改） | Tatum 是「先到先得」，语义上弱于求交 |
-| 优先级表达 | 纯注释 + 行序 | 行序 + `IMM_RANK`（生成器强制窄者在前，仅同签名） | **Tatum 强一档** |
-| 歧义判定 | 尺寸维度有（`is_power2`）；模板维度无 | 同签名同立即数码硬报错；**跨签名无检测** | 两边都有缺口，形态不同 |
-| 长度择优 | 文件级 `-Ox` 多趟 | 分支松弛 + 立即数秩 + `strict`；ADR-0032 D3 明确不做通用试编取最短 | 口径一致 |
-| 数据校验 | 无 | A2 重叠检测 + 角色约定 + 重生成一致性门禁 | Tatum 强 |
+| Hard filter | `matches()` returns `MERR_*` classification codes | 8 kinds of boolean filtering in the `lang_asm.c` candidate loop (mode, decorators, high registers, type/width, immediate range, broadcast count, mapping-level cpu, per-form `feat`) | Coverage is sufficient; **diagnostic grading is not as good as NASM** |
+| Size constraints | `smsize &= isize[i]` intersection + uniqueness | The two integers `vw`/`gw` **backfill without overwrite** (just changed in TC-067) | Tatum is first-come-first-served, weaker than intersection |
+| Priority expression | Pure comments + line order | Line order + `IMM_RANK` (generator enforces narrow-first, same signature only) | **Tatum is a notch stronger** |
+| Ambiguity detection | Exists on the size dimension (`is_power2`); absent on the template dimension | Hard error on same signature + same immediate code; **no cross-signature detection** | Both sides have gaps, of different shapes |
+| Length preference | File-level `-Ox` multi-pass | Branch relaxation + immediate rank + `strict`; ADR-0032 D3 explicitly rules out general trial-and-take-shortest | Same convention |
+| Data validation | None | A2 overlap detection + role conventions + regeneration consistency gate | Tatum is stronger |
 
-**一句话**：Tatum 的匹配层在「过滤」和「同签名定序」上已经比 NASM 强；缺的是 NASM 在**尺寸维度**做到的那件事——把约束收集起来求交、再判唯一。
+**In one sentence**: Tatum's matching layer is already stronger than NASM's on "filtering" and "ordering within a signature"; what is missing is the thing NASM achieves on the **size dimension** — collect the constraints, intersect them, then test uniqueness.
 
-## 5. 已知的真实缺口：跨签名可合一
+## 5. A Known Real Gap: Cross-Signature Unifiability
 
-`mov [rax], es` 这条输入，在 TC-067 之后同时满足三行：
+The input `mov [rax], es`, after TC-067, satisfies three rows at once:
 
 ```
 mov   r16/m16,sreg   GPR.NONE:8C/s    → 66 8C 00
@@ -251,104 +251,104 @@ mov   r32/m32,sreg   GPR.NONE:8C/s    → 8C 00
 mov   r64/m64,sreg   GPR.NONE:8C/s    → 48 8C 00
 ```
 
-宽度归属**完全靠行序**（`r16/m16` 在最先 → 发 `66`）。这条约定目前写在 `insns.dat` 的注释与 ADR-0018 里，生成器查不出来：A2 的 `sig` 是**操作数类型字符串相等**，`r16/m16` 与 `r32/m32` 不是同一个字符串，直接跳过。
+Width attribution rests **entirely on line order** (`r16/m16` first → emits `66`). That convention currently lives in `insns.dat` comments and ADR-0018, and the generator cannot detect it: A2's `sig` is **operand type string equality**, and `r16/m16` and `r32/m32` are not the same string, so it is skipped outright.
 
-形式化一下：两个形式（同助记符、同操作数个数）在输入集合上**可合一**（unifiable），当且仅当存在一组操作数使两者都通过 `match_insn_op`。可合一且字节不同，就是「无法证明等价却悄悄取首匹配」。`mov [rax], es` 正是此例：内存位未指定宽度，两边都接受，其余位完全相同。
+Formalizing: two forms (same mnemonic, same operand count) are **unifiable** over the input set if and only if there exists a set of operands that passes `match_insn_op` for both. Unifiable and byte-different is exactly "cannot prove equivalence yet quietly takes the first match". `mov [rax], es` is that case: the memory slot specifies no width, both accept it, and every other slot is identical.
 
-**注意不能用文本启发式代替可合一判定。** 本次试了一版「签名归一化后相等」的文本级启发式（把类型词里的数字替换成占位符再比），在本仓 2074 条功能数据行上得到 189 个「宽度族行对」、其中 22 个「宽在前」、涉及 18 个助记符。逐条看，绝大多数是**误报**：
+**Note that a textual heuristic cannot substitute for the unifiability test.** This round tried a text-level heuristic of "signature normalization then equality" (replacing the digits in type words with placeholders and comparing), which on this repo's 2074 functional data rows produced 189 "width-family row pairs", of which 22 were "wide first", spanning 18 mnemonics. Examined one by one, the vast majority are **false positives**:
 
-- `vcvtss2si r64,xmm/m32` 在 `r32,xmm/m32` 之前——宽度差在**寄存器位**，而真实输入的寄存器有确定尺寸，两位不可能同时匹配，不构成歧义；
-- `push m64` 在 `push m16` 之前——`push [rax]` 在长模式下**本来**就是 8 字节（模式默认宽度），这是语义而不是偏好。
+- `vcvtss2si r64,xmm/m32` before `r32,xmm/m32` — the width difference is in the **register slot**, and a real input's register has a determinate size, so the two cannot both match; no ambiguity arises;
+- `push m64` before `push m16` — `push [rax]` in long mode **already** means 8 bytes (the mode default width); that is semantics, not preference.
 
-真实疑点只有 `vpmovsx*`/`vpmovzx*` 一族（`xmm/m128` 排在 `xmm/m64` 之前，裸内存 `[rax]` 两边都接受）。所以这条判据必须建立在**类型词的接受集**上，而不是操作数文本上——这也是它不能「半小时写完」的原因。
+The only genuine suspicion is the `vpmovsx*`/`vpmovzx*` family (`xmm/m128` listed before `xmm/m64`, with bare memory `[rax]` accepted by both). So this criterion must rest on the **accept sets of the type words**, not on the operand text — which is also why it cannot be "written in half an hour".
 
-顺带一个反例，说明为什么**不能**给操作数宽度定一个全局秩：`push [rax]` 取最宽（模式默认），`mov [rax], es` 取最窄（`66 8C 00`）。两者都对，但取向相反——因为前者是「操作数宽度跟着模式走」，后者是「段选择子只有 16 位内容，写出宽度没有别的依据」。**立即数可以全局排序（窄=短，单调），操作数宽度不行。**
+One counter-example along the way, showing why a **global** rank for operand width is impossible: `push [rax]` takes the widest (the mode default), while `mov [rax], es` takes the narrowest (`66 8C 00`). Both are correct, but the direction is opposite — because the former is "operand width follows the mode", while the latter is "the segment selector only has 16 bits of content, so no other basis for a written width exists". **Immediates can be globally ranked (narrow = short, monotone); operand widths cannot.**
 
-## 6. 对 Tatum 的判据（建议，未落地）
+## 6. Criteria for Tatum (Recommendations, Not Landed)
 
-### 6.1 认下两层拆分，但第二层不是分数
+### 6.1 Accept the Two-Layer Split, but the Second Layer Is Not a Score
 
-「模板匹配」与「编码择优」分开是正确的，而且是**本仓已经在做的事**（`match_*` 只做可行性，`emit_*_form` 做发射，`insn_imm_selectable` 把值域判断挡在匹配期）。真正要做的是把这条线**划清并写死**：
+Separating "template matching" from "encoding preference" is correct, and it is **what this repo already does** (`match_*` only tests feasibility, `emit_*_form` emits, `insn_imm_selectable` pushes range checks into the match phase). What actually needs doing is to **draw that line clearly and write it down**:
 
-| 层 | 输入 | 输出 | 允许的决策依据 | 禁止 |
+| Layer | Input | Output | Permitted basis for decisions | Forbidden |
 | --- | --- | --- | --- | --- |
-| L1 匹配 | 操作数列表、模式、cpu | 可行形式集合 `S` + 尺寸约束交集 | 可行性（类型、宽度、值域、能力、装饰符） | 任何「顺序」与「偏好」 |
-| L2 选择 | `S` | 唯一形式 `f`，或「歧义」诊断 | 数据声明的优先级 → 等价性证明 | 数值评分、运行时开关 |
-| L3 编码 | `f` | 字节与长度 | 长度优化（松弛、`strict`、立即数回退） | 改变 `f`（ADR-0032 D3） |
+| L1 match | Operand list, mode, cpu | Feasible form set `S` + size constraint intersection | Feasibility (type, width, range, capability, decorators) | Any "ordering" or "preference" |
+| L2 choose | `S` | A unique form `f`, or an ambiguity diagnostic | Declared priority in data → proof of equivalence | Numeric scores, runtime switches |
+| L3 encode | `f` | Bytes and length | Length optimization (relaxation, `strict`, immediate fallback) | Changing `f` (ADR-0032 D3) |
 
-L1 现在已合规（`mode_skip`/`continue` 全是纯过滤）；L3 也已合规（ADR-0032 D3 否决了「收集前 K 个匹配各编一次取最短」）。**要动的只有 L2 的表达方式。**
+L1 is already compliant (`mode_skip`/`continue` are all pure filtering); L3 is compliant too (ADR-0032 D3 rejected "collect the first K matches, encode each, take the shortest"). **The only thing that needs changing is how L2 is expressed.**
 
-### 6.2 「可配置」只能是数据声明，不能是运行时开关
+### 6.2 "Configurable" Can Only Mean Data Declarations, Never Runtime Switches
 
-要区分两种「可配置」：
+Two kinds of "configurable" must be distinguished:
 
-| 形态 | 例子 | 判断 |
+| Shape | Example | Verdict |
 | --- | --- | --- |
-| 静态：写进数据/源码 | `insns.dat` 行尾 `prio=10`、代码里的秩表 | ✅ 可 diff、可评审、可门禁校验，字节确定 |
-| 动态：命令行/环境变量 | `-Opick-shortest`、`TATUM_STRICT_SIZES=1` | ❌ 同一份源码在不同配置下产出不同字节 |
+| Static: written into data/source | `prio=10` at the end of an `insns.dat` row; a rank table in code | ✅ Diffable, reviewable, gate-checkable, deterministic bytes |
+| Dynamic: command line/environment variable | `-Opick-shortest`, `TATUM_STRICT_SIZES=1` | ❌ The same source produces different bytes under different configurations |
 
-第二条是硬约束，来自本仓已确立的不变式：`assemble(disasm(bytes)) == bytes`（ADR-0053 D3）、与 NASM 的逐字节对拍基线、两趟长度一致。一旦编码选择依赖运行期配置，「同一输入同一输出」就不再成立，语料回归（`tests/corpus/`）的数字也就失去可比性。
+The second is a hard constraint, coming from invariants this repo has already established: `assemble(disasm(bytes)) == bytes` (ADR-0053 D3), the byte-for-byte baseline against NASM, and length consistency across two passes. Once encoding choice depends on runtime configuration, "same input, same output" no longer holds, and the corpus regression numbers (`tests/corpus/`) lose comparability.
 
-**结论**：把「编码偏好」表达成**数据里的一列**，不是运行期的旋钮。
+**Conclusion**: express "encoding preference" as **a column in the data**, not as a runtime knob.
 
-### 6.3 用「声明优先级 + 可合一检测」，不用评分
+### 6.3 Use "Declared Priority + Unifiability Detection", Not Scoring
 
-具体形状（**仅为建议，需 ADR 决策**）：
+Concrete shape (**recommendation only, requires an ADR decision**):
 
-1. `insns.dat` 行尾可选 `prio=<n>`，缺省 0；生成器按 `(prio, 声明序)` 校验全序，`InsnForm` 加一个字段。**成本低**——A3 已改成 designated initializers，加字段不会静默错位（对比 2026-11-10 那次 `Form()` 参数错位）。
-2. 生成器把**当前行序一次性固化成显式 `prio` 值**，此后任何重排都必须改 `prio`。这一步零字节变化，是纯「把隐式契约写成显式」。
-3. 新增行若与既有行**可合一**且未声明 `prio`，生成期报错（或按 `--ambiguity=error` 的策略）。可合一判定需要类型词的机器可读接受集——`TYPE_WORDS` 现在只有人读的描述文字与 `reg_w`/`mem_w`，**这才是主要成本**（估 1–2 天，不是二十行）。
-4. 等价性证明（可选，第二步）：两个候选各编一次比字节——相同即真等价（`mov es, eax` 与 `mov es, rax` 都是 `8E C0`），不同即歧义。需要一条 silent 发射路径（`emit_*_form` 会发诊断、会做 `cpu_allows` 报错），估 100–150 行。
+1. Optional `prio=<n>` at the end of an `insns.dat` row, defaulting to 0; the generator validates a total order by `(prio, declaration order)`, and `InsnForm` gains a field. **Low cost** — A3 has already moved to designated initializers, so adding a field cannot silently misalign (compare the `Form()` argument misalignment of 2026-11-10).
+2. The generator **freezes the current line order into explicit `prio` values** once and for all; any future reordering must then change `prio`. This step is zero byte change and purely "writing an implicit contract out explicitly".
+3. If a new row is **unifiable** with an existing row and declares no `prio`, error at generation time (or follow an `--ambiguity=error` policy). Unifiability detection needs a machine-readable accept set for type words — `TYPE_WORDS` currently has only human-readable descriptions plus `reg_w`/`mem_w`, and **that is the main cost** (estimated 1–2 days, not twenty lines).
+4. Proof of equivalence (optional, second step): encode each of the two candidates once and compare bytes — identical means genuinely equivalent (`mov es, eax` and `mov es, rax` are both `8E C0`), different means ambiguity. This needs a silent emission path (`emit_*_form` emits diagnostics and raises `cpu_allows` errors); estimated 100–150 lines.
 
-### 6.4 落地顺序
+### 6.4 Landing Order
 
-| 步 | 内容 | 风险 | 收益 |
+| Step | Content | Risk | Payoff |
 | --- | --- | --- | --- |
-| ① | `prio=` 字段 + 把现状固化 | 零运行时风险（字节不变） | 行序意图进数据、可 diff |
-| ② | 可合一检测（接受集模型）+ 生成期报错 | 中（要建类型词接受集，可能翻出既有违规） | 拦住 TC-067 那类新增隐患 |
-| ③ | 等价性字节探针 | 高（silent emit） | 把「可证明等价」与「歧义」分开 |
+| (1) | `prio=` field + freezing the status quo | Zero runtime risk (bytes unchanged) | Line-order intent enters the data, becomes diffable |
+| (2) | Unifiability detection (accept-set model) + generation-time error | Medium (must build type-word accept sets, may turn up existing violations) | Blocks new hazards like the TC-067 one |
+| (3) | Byte probe for equivalence | High (silent emit) | Separates "provably equivalent" from "ambiguous" |
 
-判据必须锁死：**golden 字节零变化 + 全量往返不回退**（现为 `ok=2701 / bad=12`）。否则就是借「防隐蔽错误」之名改了编码规则。
+The criterion must be locked down: **zero change in golden bytes + no regression in the full round-trip** (currently `ok=2701 / bad=12`). Otherwise this is changing the encoding rules under the pretext of "preventing hidden errors".
 
-### 6.5 不采纳清单
+### 6.5 What Is Not Adopted
 
-| 方案 | 否决理由 |
+| Proposal | Reason for rejection |
 | --- | --- |
-| 数值评分（操作数精确度、模板特异性…） | NASM 的 `MOK_FUZZY*` 从未被赋值，且它替换掉的那段旧逻辑也不是评分而是尺寸推断（§2.3）；**没有参照实现**。分数是主观量，跨形式不可比，任何一次数据改动都可能让别的助记符换形式且不可预测 |
-| 运行时 `-O` 级/环境变量 | 破坏「同源同字节」，语料回归与 NASM 对拍失去可比性（§6.2） |
-| 通用「收集候选取最短」 | ADR-0032 D3 已否决（发射要区分「试编失败」与「真写错」），本轮不重开 |
-| 给操作数宽度定全局秩（窄者在前） | 反例见 §5 末：`push [rax]` 取宽、`mov [rax], es` 取窄，取向相反 |
-| 继续靠注释维持行序 | 已有反例成本（TC-067 的宽度归属只能靠读注释发现），且生成器无法校验 |
+| Numeric scoring (operand exactness, template specificity…) | NASM's `MOK_FUZZY*` is never assigned, and the old logic it replaced was not scoring but size inference (§2.3); **there is no reference implementation**. A score is a subjective quantity, incomparable across forms, and any data change may make other mnemonics switch forms unpredictably |
+| Runtime `-O` levels / environment variables | Breaks "same source, same bytes"; corpus regression and the NASM cross-check lose comparability (§6.2) |
+| General "collect candidates, take the shortest" | Already rejected by ADR-0032 D3 (emission must distinguish "trial assembly failed" from "genuinely written wrong"); not reopened this round |
+| A global rank for operand width (narrow first) | Counter-example at the end of §5: `push [rax]` takes wide, `mov [rax], es` takes narrow — opposite directions |
+| Continuing to maintain line order via comments | The cost is already demonstrated (TC-067's width attribution could only be found by reading comments), and the generator cannot validate it |
 
-## 7. 复现方法
+## 7. Reproduction Method
 
-按本地检出查（推荐，不受网络与上游漂移影响）：
+Query the local checkout (recommended; immune to network and upstream drift):
 
 ```bash
 cd ~/github/netwide-assembler/nasm
-git log -1 --format='%h %ad' --date=short   # 应为 fbdc88565 2026-xx-xx
-wc -l asm/assemble.c x86/insns.dat          # 应为 4169 与 6005
+git log -1 --format='%h %ad' --date=short   # should be fbdc88565 2026-xx-xx
+wc -l asm/assemble.c x86/insns.dat          # should be 4169 and 6005
 
-# 评分是否落地（预期：9 行，全在枚举定义里，无一处 return）
+# Is scoring landed? (expect 9 lines, all inside the enum definition, none a return)
 grep -n "MOK_" asm/assemble.c
 
-# 评分的历史（预期：只有 c9457d42a 一次提交）
+# The history of scoring (expect: only commit c9457d42a)
 git log --oneline -S "MOK_FUZZY" -- asm/assemble.c
 
-# 被删掉的旧模糊回退（预期：见到 opsizemissing / xsizeflags 那段）
+# The deleted old fuzzy fallback (expect: the opsizemissing / xsizeflags block)
 git show c9457d42a -- asm/assemble.c | grep -n -B2 -A24 "fuzzy operand size match"
 
-# 首匹配判定（预期：if (m > merr)）
+# First-match determination (expect: if (m > merr))
 grep -n -A6 "m = matches(temp, instruction)" asm/assemble.c
 
-# 尺寸求交与唯一性（预期：smsize &= isize[i] / is_power2(smsize)）
+# Size intersection and uniqueness (expect: smsize &= isize[i] / is_power2(smsize))
 grep -n "smsize\|is_power2" asm/assemble.c
 
-# 行序契约（预期：6 处注释，其中 4 处提到 disassembler）
+# Ordering contract (expect: 6 comments, 4 of which mention disassembler)
 grep -n "must come\|must be the last\|first, then\|disassembler" x86/insns.dat
 ```
 
-无本地检出时按远端取（本机需走 socks 代理，与 `.git/config` 里的传输参数同源）：
+When there is no local checkout, fetch from the remote (this machine needs a socks proxy, sharing the transport settings in `.git/config`):
 
 ```bash
 unset http_proxy https_proxy HTTPS_PROXY
@@ -357,10 +357,10 @@ curl -sL --socks5-hostname 127.0.0.1:10808 \
   -o /tmp/assemble.c
 ```
 
-`-O` 的语义（`-O0`/`-O1`/`-Ox`/`-Ov` 与 `strict`）在 NASM 手册 2.1.24 节，原文：「`-Ox`: Multipass optimization. Minimize branch offsets and signed immediate bytes, overriding size specification unless the `strict` keyword has been used」。
+The semantics of `-O` (`-O0`/`-O1`/`-Ox`/`-Ov` and `strict`) are in section 2.1.24 of the NASM manual, quoted verbatim: "`-Ox`: Multipass optimization. Minimize branch offsets and signed immediate bytes, overriding size specification unless the `strict` keyword has been used".
 
-## 8. 更新规则
+## 8. Update Rules
 
-- 上游 `assemble.c` 若真的启用了 `MOK_FUZZY*`（`git log -S "return MOK_FUZZY"` 出现新提交），§1 第 1–2 条与 §6.5 的否决理由必须重写——那意味着评分模型真的被接上并验证过了。
-- 本文的数字只有两处是「本文自测」：类型词/行序的 dry-run（§5）与数据行计数。本仓的形式数、用例数一律以 [`../development-status.md`](../development-status.md) 为唯一出处。
-- 结论一旦被 ADR 采纳，本文该条标注「见 ADR-00xx」，但**不复制 ADR 正文**——避免两份不同步。
+- If upstream `assemble.c` ever really enables `MOK_FUZZY*` (`git log -S "return MOK_FUZZY"` shows a new commit), items 1–2 of §1 and the rejection reasons in §6.5 must be rewritten — that would mean the scoring model has actually been connected and validated.
+- Only two numbers in this document are "self-measured here": the type-word/line-order dry run (§5) and the data row counts. Form counts and case counts for this repo always take [`../development-status.md`](../development-status.md) as the single source.
+- Once an ADR adopts a conclusion, the corresponding item here should be annotated "see ADR-00xx", but the **ADR body must not be copied** — to avoid two copies drifting apart.

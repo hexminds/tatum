@@ -1,20 +1,20 @@
 ---
-title: x86 移位与循环移位指令：计数为 1 时的编码
+title: "x86 Shift and Rotate Instructions: Encoding When the Count Is 1"
 doc_id: COMPAT-SHIFT-ONE
-version: 0.4
+version: 0.5
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
-# x86 移位与循环移位指令：计数为 1 时的编码
+# x86 Shift and Rotate Instructions: Encoding When the Count Is 1
 
-## 1. 指令语义与机器码编码
+## 1. Instruction Semantics versus Machine-Code Encoding
 
-需要区分**指令语义**和**机器码编码**。
+A distinction is needed between **instruction semantics** and **machine-code encoding**.
 
-例如：
+For example:
 
 ``` asm
 bits 16
@@ -22,111 +22,111 @@ cpu 8086
 shl ax, 1
 ```
 
-与 32 位、64 位模式下的 `shl ax, 1`，其核心运算语义相同：将 `AX` 左移 1 位，最高位进入 CF，最低位补 0。
+has the same core arithmetic semantics as `shl ax, 1` in 32-bit and 64-bit mode: shift `AX` left by 1, the top bit goes into CF, and the low bit is filled with 0.
 
-区别在于机器码编码。8086 对移位指令的编码有特殊限制；后续 x86 处理器增加了立即数计数编码。
+The difference is the machine-code encoding. The 8086 places special restrictions on the encoding of shift instructions; later x86 processors added an immediate-count encoding.
 
-## 2. 8086 支持的移位编码
+## 2. Shift Encodings Supported by the 8086
 
-8086 的移位和循环移位指令有以下编码形式：
+The 8086's shift and rotate instructions have the following encoding forms:
 
-  Opcode       计数来源                  8086 是否支持
+  Opcode       Count source              8086 support
   ------------ ------------------------- ---------------
-  `D0 /r`      隐含常量 1，8 位操作数    支持 `D1 /r`      隐含常量 1，16 位操作数   支持 `D2 /r`      `CL`                      支持 `D3 /r`      `CL`                      支持 `C0 /r ib`   立即数                    不支持 `C1 /r ib`   立即数                    不支持
+  `D0 /r`      implicit constant 1, 8-bit operand    supported `D1 /r`      implicit constant 1, 16-bit operand   supported `D2 /r`      `CL`                      supported `D3 /r`      `CL`                      supported `C0 /r ib`   immediate                 not supported `C1 /r ib`   immediate                 not supported
 
-`C0`、`C1` 是后续处理器引入的立即数计数编码。因此，在 8086 目标下，计数为 1 时应使用 `D0` 或 `D1`，而不能使用 `C0` 或 `C1`。
+`C0` and `C1` are immediate-count encodings introduced by later processors. So with an 8086 target, a count of 1 must use `D0` or `D1`, never `C0` or `C1`.
 
-## 3. `SHL AX, 1` 的机器码对比
+## 3. Machine Code for `SHL AX, 1` Compared
 
-### 8086 兼容编码
+### 8086-compatible encoding
 
 ``` text
 D1 E0
 ```
 
--   `D1`：16 位操作数，移位计数隐含为 1。
--   `E0`：ModR/M 字节，指定 `SHL AX`。
+-   `D1`: 16-bit operand, shift count implicitly 1.
+-   `E0`: ModR/M byte, specifying `SHL AX`.
 
-### 后续处理器支持的立即数编码
+### Immediate encoding supported by later processors
 
 ``` text
 C1 E0 01
 ```
 
--   `C1`：16 位操作数，移位计数由后续立即数字节提供。
--   `E0`：ModR/M 字节，指定 `SHL AX`。
--   `01`：立即数 1。
+-   `C1`: 16-bit operand, shift count supplied by the following immediate byte.
+-   `E0`: ModR/M byte, specifying `SHL AX`.
+-   `01`: immediate 1.
 
-两种编码在支持它们的处理器上执行结果相同：
+Both encodings produce the same result on processors that support them:
 
-  编码             长度
+  Encoding         Length
   ------------ --------
-  `D1 E0`        2 字节 `C1 E0 01`     3 字节
+  `D1 E0`        2 bytes `C1 E0 01`     3 bytes
 
-`D1 E0` 不仅兼容 8086，还少一个字节。
+`D1 E0` is not only 8086-compatible, it is also one byte shorter.
 
-## 4. 32 位和 64 位模式
+## 4. 32-bit and 64-bit Modes
 
-现代 x86 处理器仍然支持 `D0`、`D1` 这种计数隐含为 1 的编码，也支持 `C0`、`C1` 这种立即数编码。并不是只有 8086 模式才能使用 `D1`。
+Modern x86 processors still support the `D0`, `D1` encodings whose count is implicitly 1, and also support the `C0`, `C1` immediate encodings. `D1` is not limited to 8086 mode.
 
-例如：
+For example:
 
-  汇编指令及模式            机器码示例      说明
+  Instruction and mode        Machine code example  Note
   ------------------------- --------------- -------------------------------
-  `BITS 32`：`shl eax, 1`   `D1 E0`         32 位操作数 `BITS 32`：`shl eax, 1`   `C1 E0 01`      另一种合法编码 `BITS 32`：`shl ax, 1`    `66 D1 E0`      `66` 将操作数大小覆盖为 16 位 `BITS 64`：`shl rax, 1`   `48 D1 E0`      `REX.W` 指定 64 位操作数 `BITS 64`：`shl rax, 1`   `48 C1 E0 01`   另一种合法编码
+  `BITS 32`: `shl eax, 1`   `D1 E0`         32-bit operand `BITS 32`: `shl eax, 1`   `C1 E0 01`      another legal encoding `BITS 32`: `shl ax, 1`    `66 D1 E0`      `66` overrides the operand size to 16 bits `BITS 64`: `shl rax, 1`   `48 D1 E0`      `REX.W` selects a 64-bit operand `BITS 64`: `shl rax, 1`   `48 C1 E0 01`   another legal encoding
 
-注意：
+Note:
 
--   `66` 是操作数大小覆盖前缀。
--   `48` 在这里是 `REX.W` 前缀，表示 64 位操作数。
--   `D1` 和 `C1` 的计数来源不同，但在计数为 1 时，运算结果相同。
--   在现代处理器上，`D1` 仍然是合法编码；它并非 8086 专属。
+-   `66` is the operand-size override prefix.
+-   `48` here is the `REX.W` prefix, indicating a 64-bit operand.
+-   `D1` and `C1` take the count from different sources, but with a count of 1 the result is the same.
+-   On modern processors `D1` is still a legal encoding; it is not 8086-only.
 
-## 5. `CL` 计数的历史行为差异
+## 5. Historical Differences in `CL` Count Handling
 
-`SHL AX, CL` 的机器码在 8086 和现代处理器上可以相同，但**计数值的处理规则**存在历史兼容性差异。
+The machine code for `SHL AX, CL` can be identical on the 8086 and on modern processors, but the **rules for handling the count value** differ for historical compatibility reasons.
 
-  处理器                         移位计数处理
+  Processor                      Shift count handling
   ------------------------------ ---------------------------------
-  8086 / 8088                    不对 `CL` 进行 5 位计数掩码处理 80286 及以后，16/32 位操作数   计数按 `1Fh` 掩码 64 位操作数                    计数按 `3Fh` 掩码
+  8086 / 8088                    does not mask `CL` to 5 bits 80286 and later, 16/32-bit operand   the count is masked with `1Fh` 64-bit operand                     the count is masked with `3Fh`
 
-例如：
+For example:
 
 ``` asm
 shl ax, cl
 ```
 
-当 `CL = 32` 时：
+With `CL = 32`:
 
--   8086：按 32 次移位处理。
--   80286 及以后的 16 位操作：有效计数为 `32 AND 31 = 0`，相当于不移位。
+-   8086: treated as 32 shifts.
+-   80286 and later, 16-bit operand: the effective count is `32 AND 31 = 0`, i.e. no shift at all.
 
-因此，除了编码形式之外，移位计数的实际处理规则也存在处理器代际差异。
+So beyond the encoding form, the actual rule for handling the shift count also differs across processor generations.
 
-## 6. 对汇编器实现的建议
+## 6. Recommendations for an Assembler Implementation
 
-实现 NASM 风格的汇编器时，建议明确区分以下概念：
+When implementing a NASM-style assembler, keep the following concepts clearly separate:
 
-1.  **BITS**：决定默认操作数大小和地址大小。
-2.  **CPU**：决定目标处理器支持哪些指令和编码。
-3.  **编码选择与优化**：在目标处理器允许的编码中选择合适形式。
+1.  **BITS**: determines the default operand size and address size.
+2.  **CPU**: determines which instructions and encodings the target processor supports.
+3.  **Encoding selection and optimization**: choose a suitable form among the encodings the target processor allows.
 
-对于计数为 1 的移位和循环移位指令，建议将 `D0`、`D1` 作为专门的编码形式处理，而不是把它们限定为仅在 `BITS 16 / CPU 8086` 下使用。
+For shift and rotate instructions with a count of 1, treat `D0`, `D1` as dedicated encoding forms rather than restricting them to `BITS 16 / CPU 8086`.
 
-> **Tatum 的现行取舍与上一句不同，这是有意的。** Tatum 只在 `bits 16` 下启用计数为 1 的专用形式（`n1` 后缀，ADR-0010），`bits 64` 的字节保持完全不变（`shl rax, 1` 仍编 `48 C1 E0 01`）；理由见 ADR-0012 D1——「64 位字节零变化」是可验证性要求，短形式只在 16 位/8086 目标收益明确。因此本节记的是「通用汇编器可以怎么做」，不是「Tatum 这里该改」；判断 Tatum 是否有缺口以 `development-status.md` 与 ADR-0012 为准。
+> **Tatum's current choice differs from the sentence above, deliberately.** Tatum enables the dedicated count-of-1 form (`n1` suffix, ADR-0010) only in `bits 16`, and keeps `bits 64` bytes completely unchanged (`shl rax, 1` still encodes as `48 C1 E0 01`); the reason is ADR-0012 D1 — "zero change to 64-bit bytes" is a verifiability requirement, and the short form only pays off clearly for 16-bit/8086 targets. This section therefore records "how a general assembler could do it", not "what Tatum should change here"; whether Tatum has a gap is decided by `development-status.md` and ADR-0012.
 
-### 建议的编码结果
+### Recommended Encodings
 
-  模式    CPU          指令                 机器码
+  Mode    CPU          Instruction          Machine code
   ------- ------------ -------------------- -----------------------------
-  16 位   8086         `shl ax, 1`          `D1 E0` 16 位   8086         `shl byte [bx], 1`   `D0 27` 16 位   8086         `rol ax, 1`          `D1 C0` 16 位   8086         `shl ax, cl`         `D3 E0` 16 位   386 及以后   `shl ax, 1`          `D1 E0` 32 位   386 及以后   `shl eax, 1`         `D1 E0` 64 位   x86-64       `shl rax, 1`         `48 D1 E0` 或 `48 C1 E0 01`
+  16-bit  8086         `shl ax, 1`          `D1 E0` 16-bit  8086         `shl byte [bx], 1`   `D0 27` 16-bit  8086         `rol ax, 1`          `D1 C0` 16-bit  8086         `shl ax, cl`         `D3 E0` 16-bit  386 and later   `shl ax, 1`          `D1 E0` 32-bit  386 and later   `shl eax, 1`         `D1 E0` 64-bit  x86-64       `shl rax, 1`         `48 D1 E0` or `48 C1 E0 01`
 
-> 注：上表中的 64 位 `shl rax, 1` 给出两种合法编码。若汇编器的编码策略选择立即数形式，则仍可能输出 `48 C1 E0 01`；若选择计数隐含为 1 的形式，则输出更短的 `48 D1 E0`。
+> Note: the 64-bit `shl rax, 1` row gives two legal encodings. If the assembler's encoding policy picks the immediate form it may still emit `48 C1 E0 01`; if it picks the implicit-count-of-1 form it emits the shorter `48 D1 E0`.
 
-### 结论
+### Conclusions
 
--   `shl ax, 1` 在 8086 与现代 x86 上的核心运算语义相同。
--   8086 不支持 `C0`、`C1` 立即数计数编码，因此计数为 1 时必须使用 `D0`、`D1`。
--   现代 x86 仍支持 `D0`、`D1`，并不要求计数为 1 时使用 `C0`、`C1`。
--   汇编器应根据目标 CPU 的指令编码支持情况进行选择，同时将编码优化策略与 CPU 兼容性检查分开。
--   Tatum 的落地口径：`n1` 专用形式只在 `bits 16` 生效（ADR-0010、ADR-0012 D1），64 位模式保守不动。
+-   `shl ax, 1` has the same core arithmetic semantics on the 8086 and on modern x86.
+-   The 8086 does not support the `C0`, `C1` immediate-count encodings, so a count of 1 must use `D0`, `D1`.
+-   Modern x86 still supports `D0`, `D1`, and does not require `C0`, `C1` for a count of 1.
+-   The assembler should choose based on the target CPU's encoding support, while keeping the encoding-optimization policy separate from the CPU compatibility check.
+-   Tatum's landed rule: the dedicated `n1` form applies only in `bits 16` (ADR-0010, ADR-0012 D1), and 64-bit mode is left untouched conservatively.

@@ -1,57 +1,57 @@
 ---
-title: MASM 指令匹配模型考察（VS 2026 / 14.51）
+title: MASM Instruction Matching Model Review (VS 2026 / 14.51)
 doc_id: COMPARE-MASM-MATCHING
-version: 0.6
+version: 0.7
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
-# MASM 的指令匹配模型：二进制取证与三方对拍
+# MASM's Instruction Matching Model: Binary Forensics and Three-Way Cross-Check
 
-> **本文件是对比分析报告，不是行为事实的权威来源。** 与 [`../design-insn-tables.md`](../design-insn-tables.md)、[`../syntax-v0.1.md`](../syntax-v0.1.md)、[`../development-status.md`](../development-status.md) 冲突时以那几份为准。本文只回答「MASM 怎么做的、哪些值得抄」，**落地决策不在本文**（按 ADR-0008，需另立 ADR 与任务卡）。
+> **This file is a comparative analysis report, not an authoritative source of behavioral fact.** Where it conflicts with [`../design-insn-tables.md`](../design-insn-tables.md), [`../syntax-v0.1.md`](../syntax-v0.1.md), or [`../development-status.md`](../development-status.md), those documents prevail. This document only answers "how does MASM do it, and what is worth copying"; **landing decisions do not belong here** (per ADR-0008, they require a separate ADR and task card).
 >
-> **取证条件与本仓前一份 NASM 报告不同**：MASM **没有公开源码**，VS 只发二进制。因此本文不引源码，只走三条可复现的证据路径：① 从 `ml64.exe` 里提取**诊断串表**（错误分类学 = 判据阶段的镜像）；② 逐条**行为探针**（真汇编、读 COFF `.text` 原始字节）；③ **三方对拍**（MASM / NASM 3.02 / Tatum 同一语句）。§8 给全部命令。
+> **The evidence conditions differ from the earlier NASM report in this repo**: MASM has **no public source code**; VS ships only binaries. So this document cites no source and instead follows three reproducible evidence paths: (1) extract the **diagnostic string table** from `ml64.exe` (the error taxonomy is a mirror of the predicate stages); (2) run **behavioral probes** one clause at a time (real assembly, reading the raw COFF `.text` bytes); (3) **three-way cross-check** (MASM / NASM 3.02 / Tatum on the same statement). §8 gives all commands.
 
-## 0. 这份报告回答什么
+## 0. What This Report Answers
 
-承接 [`nasm-matching-model-2026-11.md`](./nasm-matching-model-2026-11.md) 与 ADR-0054 的争论：指令匹配要不要拆「硬性过滤 → 匹配评分 → 编码决策」，以及「两个模板同分且不可证等价时该报歧义还是取首匹配」。前一份报告证明 NASM 是**首匹配**（评分是死枚举）；这一份看**第三家的答案**，重点三问：
+Following on from [`nasm-matching-model-2026-11.md`](./nasm-matching-model-2026-11.md) and the ADR-0054 debate: should instruction matching be split into "hard filter → match scoring → encoding decision", and when two templates score the same and equivalence cannot be proven, should the assembler report ambiguity or take the first match. The earlier report showed NASM does **first-match** (scoring is a dead enumeration); this one looks at **what the third player answers**, with three questions in focus:
 
-1. MASM 有没有候选评分 / 歧义裁决？
-2. 它怎么处理「操作数宽度没写」这一类必然歧义的输入？
-3. 它的错误分类学对 Tatum 的 `MATCH_KIND`/`MATCH_WIDTH` 有没有可借之处？
+1. Does MASM have candidate scoring / ambiguity adjudication?
+2. How does it handle inherently ambiguous input such as "operand width not written"?
+3. Does its error taxonomy have anything borrowable for Tatum's `MATCH_KIND`/`MATCH_WIDTH`?
 
-## 1. 结论（先给判断）
+## 1. Conclusions (Judgment First)
 
-1. **MASM 既不评分，也不报歧义——它把决定权推回源码。** 里面对应的诊断是 `A2023 instruction operand must have size`：宽度定不下来就拒绝汇编，而不是在候选里挑一个。**这是第三种消除歧义的手段**，与前两份报告里的「人工行序（Tatum）」「尺寸求交 + 唯一性（NASM）」并列。
+1. **MASM neither scores nor reports ambiguity — it pushes the decision back to the source text.** The corresponding diagnostic is `A2023 instruction operand must have size`: if the width cannot be determined, assembly is refused rather than one candidate being picked. **This is a third way of removing ambiguity**, standing alongside "human line order (Tatum)" and "size intersection + uniqueness (NASM)" from the previous two reports.
 
-2. **代价与收益都很清楚**：它只需要判「宽度定了没有」（一个布尔），不需要证明「两个候选等价」（那是 ADR-0054 里估 100–150 行的 silent 试编）。代价是**拒收大量今天 Tatum / NASM 能编的写法**（`call [rax]`、`inc [rax]`、`mov [rax], 1`、`fld [rax]`、`setz [rax]` 全部报错）。
+2. **The cost and the benefit are both clear**: it only has to decide "is the width determined" (a single boolean), not prove "are two candidates equivalent" (which ADR-0054 estimates at 100-150 lines of silent trial assembly). The cost is **rejecting a large amount of syntax that Tatum / NASM can assemble today** (`call [rax]`, `inc [rax]`, `mov [rax], 1`, `fld [rax]`, `setz [rax]` all error out).
 
-3. **三家对「裸内存」是三种不同答案**（§5）：`call [rax]` MASM 报错 / NASM `FF 10` / Tatum `FF 10`；`inc [rax]` MASM 报错 / NASM **`FE 00`（byte！）**/ Tatum 报错。**没有一家是对的或错的，这是口径差异**——所以任何「与外部汇编器逐字节对拍」的基线都必须**按家分开**，不能混用。
+3. **The three players give three different answers for "bare memory"** (§5): `call [rax]` errors in MASM / `FF 10` in NASM / `FF 10` in Tatum; `inc [rax]` errors in MASM / **`FE 00` (byte!) in NASM** / errors in Tatum. **None of them is right or wrong; this is a difference of convention** — so any "byte-for-byte cross-check against an external assembler" baseline must **be split per player** and never mixed.
 
-4. **等价编码真实存在，且三家各选各的**：`mov eax, ebx` MASM 发 `8B C3`、NASM / Tatum 发 `89 D8`（等长、同语义，方向位相反）；`mov rax, es` MASM 发 `48 8C C0`、NASM 发 `8C C0`（后者被 iced 解成 `mov eax, es`，但写寄存器时结果相同）。**这几个格子就是 ADR-0054 说的 `equivalent` 类别**——判据只能是语义（iced 代码名）或各家自己的基线，**不能是跨家字节**。
+4. **Equivalent encodings genuinely exist, and each of the three picks its own**: `mov eax, ebx` emits `8B C3` in MASM and `89 D8` in NASM / Tatum (same length, same semantics, opposite direction bit); `mov rax, es` emits `48 8C C0` in MASM and `8C C0` in NASM (the latter is decoded by iced as `mov eax, es`, but when writing a register the result is the same). **These few cells are exactly the `equivalent` category ADR-0054 talks about** — the criterion can only be semantics (the iced code name) or each player's own baseline, **never cross-player bytes**.
 
-5. **可借的是诊断分级，不是匹配算法**。MASM 的 34 条 `instruction/operand` 消息分成三层（类型门 → 尺寸门 → 编码门，§3），正好对上 Tatum 现在挤在四个布尔里的 `best_pos`/`feat_full`/`imm_blocked`/`bcst_mismatch`。把匹配结果升级成分级错误码，是**不动编码路径**的纯收益。
+5. **What is borrowable is the diagnostic grading, not the matching algorithm.** MASM's 34 `instruction/operand` messages fall into three layers (type gate → size gate → encoding gate, §3), which maps neatly onto the `best_pos`/`feat_full`/`imm_blocked`/`bcst_mismatch` currently crammed into four booleans in Tatum. Upgrading the match result into graded error codes is **pure benefit that leaves the encoding path untouched**.
 
-## 2. 取证条件
+## 2. Evidence Conditions
 
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| 工具 | `ml64.exe`，`Microsoft (R) Macro Assembler (x64) Version 14.51.36260.0` |
-| 路径 | `C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\ml64.exe` |
-| 大小 | 752,016 字节（单文件，指令表与诊断串都内嵌） |
-| 源码 | **无**。VS 2026 只发二进制，微软从未公开 MASM 源码 |
-| 对照物 | NASM 3.02（`~/AppData/Local/Programs/NASM/`）、Tatum `build/bin/Release`（`--frontend lang -f bin`） |
-| 解码裁定 | `iced-x86`（`~/AppData/Local/Programs/Python/Python315`） |
+| Tool | `ml64.exe`, `Microsoft (R) Macro Assembler (x64) Version 14.51.36260.0` |
+| Path | `C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\ml64.exe` |
+| Size | 752,016 bytes (single file; instruction tables and diagnostic strings are both embedded) |
+| Source | **None**. VS 2026 ships binaries only; Microsoft has never published MASM source |
+| Reference points | NASM 3.02 (`~/AppData/Local/Programs/NASM/`), Tatum `build/bin/Release` (`--frontend lang -f bin`) |
+| Decode adjudication | `iced-x86` (`~/AppData/Local/Programs/Python/Python315`) |
 
-**Git Bash 里跑 `ml64` 必须加 `MSYS2_ARG_CONV_EXCL='*'`**：MSYS 会把 `/c` 当成路径改写成 `C:/`，于是 `ml64 /c x.asm` 变成「打开文件 C:/」，报 `fatal error A1000:cannot open file : C:/`。这个坑会浪费半小时。
+**Running `ml64` under Git Bash requires `MSYS2_ARG_CONV_EXCL='*'`**: MSYS rewrites `/c` as the path `C:/`, so `ml64 /c x.asm` becomes "open file C:/" and fails with `fatal error A1000:cannot open file : C:/`. This trap will cost you half an hour.
 
-## 3. 诊断串表：MASM 的错误分类学
+## 3. Diagnostic String Table: MASM's Error Taxonomy
 
-`ml64.exe` 里的字符串是 UTF-16LE（ASCII 扫是空的）。提取后与 `instruction`/`operand` 相关的共 **34 条**，按语义可以整齐地分成三段：
+The strings inside `ml64.exe` are UTF-16LE (an ASCII scan finds nothing). After extraction, **34** of them relate to `instruction`/`operand`, and they divide cleanly into three semantic groups:
 
-**第一段 · 类型门**（谁不能出现在哪个位置）
+**Group 1 · Type gate** (who may not appear where)
 
 ```
 byte register cannot be first operand
@@ -65,18 +65,18 @@ operands must be in same segment
 operands have different frames
 ```
 
-**第二段 · 尺寸门**（这一层就是假说中的「第二阶段」）
+**Group 2 · Size gate** (this layer is the hypothesized "second stage")
 
 ```
-instruction operand must have size          <- A2023，歧义的主要出口
-instruction operands must be the same size  <- A2022，两个操作数互相矛盾
+instruction operand must have size          <- A2023, the main ambiguity exit
+instruction operands must be the same size  <- A2022, the two operands contradict each other
 invalid operand size for instruction
 ```
 
-**第三段 · 编码门 / 门控**
+**Group 3 · Encoding gate / gating**
 
 ```
-invalid instruction operands                <- A2070，前面都过了但组合不成一条
+invalid instruction operands                <- A2070, everything above passed but they do not combine into one instruction
 instruction prefix not allowed
 instruction or register not accepted in current CPU mode
 instruction form requires 80386/486
@@ -87,59 +87,59 @@ no operands allowed for this instruction
 EGPRs (r16-r31) are not supported for this instruction
 ```
 
-**关键事实**：整张表里**没有** `ambiguous`、`multiple matches`、`best match`、`score` 一类字样，也没有「请用 xxx 显式指定」之外的消歧提示。也就是说，MASM 的可观测行为里**不存在「多个候选都合法，选一个」这一步**——它在第二段就要求源码把尺寸说清楚。
+**Key fact**: across the whole table there is **no** wording like `ambiguous`, `multiple matches`, `best match`, or `score`, nor any disambiguation hint beyond "please specify explicitly with xxx". In other words, in MASM's observable behavior **there is no step of "several candidates are all legal, pick one"** — it demands that the source text state the size clearly, at group two.
 
-> 反过来，`A2022` 与 `A2023` 的分工也很说明问题：**缺信息**（尺寸没给）与**信息矛盾**（`dword ptr` 对 16 位的 `sreg`）用两条不同诊断，正是分层判定留下的痕迹。
+> Conversely, the division of labor between `A2022` and `A2023` is telling: **missing information** (size not given) and **contradictory information** (`dword ptr` against a 16-bit `sreg`) get two different diagnostics, which is precisely the trace left by layered adjudication.
 
-## 4. 行为探针（一）：什么时候它拒绝
+## 4. Behavioral Probe (1): When It Refuses
 
-`_TEXT SEGMENT` 包一条语句，`ml64 /c`，直接读 COFF `.text`（节名 `.text$mn`，**不是** `.text`；清单 `/Fl` 会把立即数按一个字段显示成 `000003E8`，不能逐字节读）。
+Wrap one statement in `_TEXT SEGMENT`, run `ml64 /c`, and read the COFF `.text` directly (section name is `.text$mn`, **not** `.text`; the listing `/Fl` shows immediates as a single field like `000003E8` and cannot be read byte by byte).
 
-| 语句 | MASM 14.51 | 说明 |
+| Statement | MASM 14.51 | Note |
 | --- | --- | --- |
-| `push [rax]` | `FF 30` | 唯一一类自带默认宽度的：模式尺寸 |
-| `pop [rax]` | `8F 00` | 同上 |
-| `call [rax]` | `A2023` | 间接调用不给默认 |
+| `push [rax]` | `FF 30` | The only family with a built-in default width: the mode size |
+| `pop [rax]` | `8F 00` | Same as above |
+| `call [rax]` | `A2023` | Indirect call gets no default |
 | `jmp [rax]` | `A2023` | |
-| `inc [rax]` / `neg [rax]` / `not [rax]` / `mul [rax]` | `A2023` | GPR 族裸内存一律不猜 |
-| `add [rax], 1` / `and [rax], 1` / `test [rax], 1` | `A2070` | 立即数也不提供宽度 |
+| `inc [rax]` / `neg [rax]` / `not [rax]` / `mul [rax]` | `A2023` | The GPR family never guesses at bare memory |
+| `add [rax], 1` / `and [rax], 1` / `test [rax], 1` | `A2070` | An immediate does not supply a width either |
 | `mov [rax], 1` | `A2070` | |
-| `shl [rax], 1` | `A2023` | 连 `1` 都不算宽度来源 |
-| `setz [rax]` | `A2023` | 明明只有 byte 一种，仍要求显式 |
-| `fld [rax]` / `fstp [rax]` / `fadd [rax]` / `fild [rax]` | `A2023` | x87 不猜 |
+| `shl [rax], 1` | `A2023` | Even `1` does not count as a width source |
+| `setz [rax]` | `A2023` | Only one byte form exists, yet explicitness is still required |
+| `fld [rax]` / `fstp [rax]` / `fadd [rax]` / `fild [rax]` | `A2023` | x87 does not guess |
 | `movq xmm0, [rax]` / `movd xmm0, [rax]` | `A2070` | |
 | `vpmovsxbw xmm0, [rax]` / `vmovdqu ymm0, [rax]` | `A2070` | |
-| `movsxd rax, [rbx]` | `A2070` | 要写 `dword ptr` |
-| `push dword ptr [rax]` | `A2070` | 64 位模式没有 32 位 push |
+| `movsxd rax, [rbx]` | `A2070` | Requires `dword ptr` |
+| `push dword ptr [rax]` | `A2070` | 64-bit mode has no 32-bit push |
 
-## 5. 行为探针（二）：什么时候它愿意推断
+## 5. Behavioral Probe (2): When It Is Willing to Infer
 
-| 语句 | MASM 14.51 | 依据 |
+| Statement | MASM 14.51 | Basis |
 | --- | --- | --- |
-| `mov [rax], eax` | `89 00` | 源寄存器给宽度 |
-| `mov [rax], ax` | `66 89 00` | 同上 |
-| `mov [rax], es` | `8C 00` | sreg 的固有宽度 |
-| `mov [rax], ds` / `mov [rax], fs` | `8C 18` / `8C 20` | 同上 |
-| `mov eax, dword ptr [rbx]` / `mov eax, [rbx]` | `8B 03` / `8B 03` | 目的寄存器给宽度 |
-| `mov al, [rbx]` | `8A 03` | 同上 |
-| `movups xmm0, [rax]` | `0F 10 00` | 该助记符只有一种内存宽度 |
-| `vaddps zmm0, zmm1, [rax]` | `62 F1 74 48 58 00` | EVEX 三操作数，宽度唯一 |
-| `cmpxchg [rax], eax` | `0F B1 00` | 第二操作数给宽度 |
-| `xchg [rax], eax` | `87 00` | 同上 |
-| `mov ax, es` / `mov eax, es` / `mov rax, es` | `66 8C C0` / `8C C0` / `48 8C C0` | 源 sreg + 目的宽度 |
-| `mov es, ax` / `mov es, eax` / `mov es, rax` | `66 8E C0` / `8E C0` / `48 8E C0` | 目的 sreg，源宽度可任意 |
+| `mov [rax], eax` | `89 00` | The source register supplies the width |
+| `mov [rax], ax` | `66 89 00` | Same as above |
+| `mov [rax], es` | `8C 00` | The intrinsic width of `sreg` |
+| `mov [rax], ds` / `mov [rax], fs` | `8C 18` / `8C 20` | Same as above |
+| `mov eax, dword ptr [rbx]` / `mov eax, [rbx]` | `8B 03` / `8B 03` | The destination register supplies the width |
+| `mov al, [rbx]` | `8A 03` | Same as above |
+| `movups xmm0, [rax]` | `0F 10 00` | That mnemonic has only one memory width |
+| `vaddps zmm0, zmm1, [rax]` | `62 F1 74 48 58 00` | EVEX three-operand, width is unique |
+| `cmpxchg [rax], eax` | `0F B1 00` | The second operand supplies the width |
+| `xchg [rax], eax` | `87 00` | Same as above |
+| `mov ax, es` / `mov eax, es` / `mov rax, es` | `66 8C C0` / `8C C0` / `48 8C C0` | Source `sreg` + destination width |
+| `mov es, ax` / `mov es, eax` / `mov es, rax` | `66 8E C0` / `8E C0` / `48 8E C0` | Destination `sreg`, source width is free |
 | `mov es, word ptr [rax]` | `8E 00` | |
-| `mov word ptr [rax], es` / `mov [rax], es` | `8C 00` / `8C 00` | 见 §7 的 iced 裁定 |
-| `mov dword ptr [rax], es` / `mov qword ptr [rax], es` | `A2022` / `A2022` | 与 sreg 的 16 位矛盾 |
-| `mov al, es` | `A2070` | 8 位目的装不下 sreg |
+| `mov word ptr [rax], es` / `mov [rax], es` | `8C 00` / `8C 00` | See the iced adjudication in §7 |
+| `mov dword ptr [rax], es` / `mov qword ptr [rax], es` | `A2022` / `A2022` | Contradicts the 16-bit nature of `sreg` |
+| `mov al, es` | `A2070` | An 8-bit destination cannot hold `sreg` |
 
-**规则归纳**：宽度**只能**来自「已定型的另一个操作数」或「该助记符唯一的内存形式」；`push`/`pop` 靠模式默认；其余一律 `A2023`。**「猜一个最像的」这件事在 MASM 里不存在。**
+**Rule induction**: the width may **only** come from "another operand that already has a fixed type" or "the unique memory form of that mnemonic"; `push`/`pop` rely on the mode default; everything else is `A2023`. **"Guess the closest one" does not exist in MASM.**
 
-## 6. 三方对拍（MASM / NASM 3.02 / Tatum）
+## 6. Three-Way Cross-Check (MASM / NASM 3.02 / Tatum)
 
-`←` 表示三家字节一致。
+`←` means all three agree byte for byte.
 
-| 用例 | MASM 14.51 | NASM 3.02 | Tatum |
+| Case | MASM 14.51 | NASM 3.02 | Tatum |
 | --- | --- | --- | --- |
 | `push [rax]` | `FF 30` | `FF 30` | `FF 30` ← |
 | `pop [rax]` | `8F 00` | `8F 00` | `8F 00` ← |
@@ -154,99 +154,99 @@ EGPRs (r16-r31) are not supported for this instruction
 | `mov es, eax` | `8E C0` | `8E C0` | `8E C0` ← |
 | `mov es, rax` | `48 8E C0` | `8E C0` | `8E C0` |
 | `add rax, 6` | `48 83 C0 06` | `48 83 C0 06` | `48 83 C0 06` ← |
-| `add rax, 1000` | `48 05 E8 03 00 00` | 同 | 同 ← |
-| `push 1000` | `68 E8 03 00 00` | 同 | 同 ← |
-| `push 128` | `68 80 00 00 00` | 同 | 同 ← |
-| `push 0FFFFFFFFh` | `6A FF` | `6A FF`（有 warning） | `6A FF` ← |
-| `and rax, 255` | `48 25 FF 00 00 00` | 同 | 同 ← |
-| `and eax, 0FFFFFFFFh` | `83 E0 FF` | 同 | 同 ← |
-| `imul rax, rbx, 1000` | `48 69 C3 E8 03 00 00` | 同 | 同 ← |
-| `mov eax, 1` | `B8 01 00 00 00` | 同 | 同 ← |
-| `test al, 1` | `A8 01` | 同 | 同 ← |
+| `add rax, 1000` | `48 05 E8 03 00 00` | same | same ← |
+| `push 1000` | `68 E8 03 00 00` | same | same ← |
+| `push 128` | `68 80 00 00 00` | same | same ← |
+| `push 0FFFFFFFFh` | `6A FF` | `6A FF` (with warning) | `6A FF` ← |
+| `and rax, 255` | `48 25 FF 00 00 00` | same | same ← |
+| `and eax, 0FFFFFFFFh` | `83 E0 FF` | same | same ← |
+| `imul rax, rbx, 1000` | `48 69 C3 E8 03 00 00` | same | same ← |
+| `mov eax, 1` | `B8 01 00 00 00` | same | same ← |
+| `test al, 1` | `A8 01` | same | same ← |
 | `xchg eax, ecx` | `91` | `91` | `91` ← |
 | `mov eax, ebx` | **`8B C3`** | `89 D8` | `89 D8` |
-| `movups xmm0, [rax]` | `0F 10 00` | 同 | 同 ← |
-| `vpmovsxbw xmm0, qword [rax]` | `C4 E2 79 20 00` | 同 | 同 ← |
+| `movups xmm0, [rax]` | `0F 10 00` | same | same ← |
+| `vpmovsxbw xmm0, qword [rax]` | `C4 E2 79 20 00` | same | same ← |
 | `vpmovsxbw xmm0, [rax]` | `A2070` | `C4 E2 79 20 00` | `C4 E2 79 20 00` |
-| `vaddps zmm0, zmm1, [rax]` | `62 F1 74 48 58 00` | 同 | 同 ← |
+| `vaddps zmm0, zmm1, [rax]` | `62 F1 74 48 58 00` | same | same ← |
 
-三条值得单独说的：
+Three of them deserve separate mention:
 
-- **`mov eax, ebx`**：MASM 选 `8B`（reg ← r/m，目的在 ModRM.reg），NASM / Tatum 选 `89`（r/m ← reg）。等长、同语义。**这是 MASM 唯一可观测到的「编码偏好」**，方向与 `xor eax, eax` → `33 C0`、`xchg eax, ecx` → `91` 一致：能省字节就省，省不了就选 reg 在 reg 侧。
-- **`inc [rax]`**：NASM 发 `FE 00`（`inc byte ptr [rax]`，iced 确认 `mem_size=1`）——**NASM 对裸内存的默认是 byte**，这是三家差异最大的一格。
-- **`push 0FFFFFFFFh`**：三家都折成 `6A FF`（按 -1 处理，取 imm8）。值域判据是「有符号可容纳」，不是「类型宽度」，三家一致。
+- **`mov eax, ebx`**: MASM picks `8B` (reg ← r/m, destination in ModRM.reg), NASM / Tatum pick `89` (r/m ← reg). Same length, same semantics. **This is the only observable "encoding preference" in MASM**, and its direction matches `xor eax, eax` → `33 C0` and `xchg eax, ecx` → `91`: save a byte when you can, and when you cannot, put reg on the reg side.
+- **`inc [rax]`**: NASM emits `FE 00` (`inc byte ptr [rax]`, iced confirms `mem_size=1`) — **NASM's default for bare memory is byte**, the cell where the three differ most.
+- **`push 0FFFFFFFFh`**: all three fold it to `6A FF` (treated as -1, taking imm8). The range criterion is "sign-extendable", not "type width", and all three agree.
 
-## 7. 8C/8E 的「等价编码」：一个活样本
+## 7. The "Equivalent Encodings" of 8C/8E: A Live Sample
 
-这一族正好同时命中三件事：ADR-0018 的老账、ADR-0054 的 `equivalent` 类别、以及「跨家字节对拍不可用」。用 iced 裁定：
+This family happens to hit three things at once: the old ADR-0018 debt, ADR-0054's `equivalent` category, and "cross-player byte cross-check is unusable". Adjudicate with iced:
 
-| 字节 | iced 代码名 | 语义 |
+| Bytes | iced code name | Semantics |
 | --- | --- | --- |
-| `8C 00` | `MOV_R32M16_SREG` | 内存侧 **16 位**访问（`M16`），若目的是寄存器则写 32 位（零扩展） |
-| `66 8C 00` | `MOV_RM16_SREG` | 内存侧 16 位、寄存器侧 16 位 |
-| `48 8C C0` | `MOV_R64M16_SREG` | 寄存器侧 64 位 |
+| `8C 00` | `MOV_R32M16_SREG` | Memory side is a **16-bit** access (`M16`); if the destination is a register it writes 32 bits (zero-extended) |
+| `66 8C 00` | `MOV_RM16_SREG` | Memory side 16-bit, register side 16-bit |
+| `48 8C C0` | `MOV_R64M16_SREG` | Register side 64-bit |
 | `8C C0` | `MOV_R32M16_SREG` | = `mov eax, es` |
-| `48 8E C0` / `8E C0` | `MOV_SREG_R64M16` / `_R32M16` | 只读源低 16 位，两种同语义 |
+| `48 8E C0` / `8E C0` | `MOV_SREG_R64M16` / `_R32M16` | Reads only the low 16 bits of the source; the two are semantically identical |
 
-结论：**`8C 00` 与 `66 8C 00` 写内存都是 2 字节**，差别只在「目的若是寄存器，写 16 位还是 32 位」。所以
+Conclusion: **`8C 00` and `66 8C 00` both write memory in 2 bytes**; the only difference is "if the destination is a register, write 16 bits or 32 bits". Therefore
 
-- Tatum 发 `66 8C 00`（`word` 形式）是**精确**的，只是比 MASM/NASM 多一字节；
-- Tatum 接受 `mov dword [rax], es` / `mov qword [rax], es` 并给 `8C 00` / `48 8C 00`，MASM/NASM 都拒收——**这不是「无歧义的放宽」，是谎报宽度**：三条编码的内存侧都是 2 字节（`memory_size = 2`），`dword` / `qword` 标注不生效。已登记 BUG-023（2026-11-20）；
-- `mov rax, es` 处 NASM 掉 `REX.W`（`8C C0`），因为对寄存器目的而言零扩展结果相同；MASM 与 Tatum 都保留。
+- Tatum emitting `66 8C 00` (the `word` form) is **precise**, just one byte longer than MASM/NASM;
+- Tatum accepts `mov dword [rax], es` / `mov qword [rax], es` and gives `8C 00` / `48 8C 00`, while MASM/NASM both reject them — **this is not an "unambiguous relaxation", it is misreporting the width**: all three encodings access the memory side as 2 bytes (`memory_size = 2`), and the `dword` / `qword` annotation has no effect. Logged as BUG-023 (2026-11-20);
+- At `mov rax, es`, NASM drops `REX.W` (`8C C0`), because for a register destination the zero-extended result is identical; MASM and Tatum both keep it.
 
-**这三个格子正好是 ADR-0054 `equivalent` 类的三个实例**：语义相同、字节不同、各家自选。反过来说：**任何「拿 MASM 当逐字节基线」的做法都会在这几格假红。**
+**These three cells are exactly three instances of ADR-0054's `equivalent` class**: same semantics, different bytes, each player chooses its own. Conversely: **any approach that "takes MASM as a byte-for-byte baseline" will show false failures on these cells.**
 
-## 8. 与 NASM / Tatum 的模型对照
+## 8. Model Comparison with NASM / Tatum
 
-| 维度 | Tatum（现状） | NASM 3.02 | MASM 14.51 |
+| Dimension | Tatum (current) | NASM 3.02 | MASM 14.51 |
 | --- | --- | --- | --- |
-| 候选表示 | 数据表 `insns.dat`，按行序 | 模板链，按行序 | 内部指令表（不可见） |
-| 消除歧义的手段 | **人工行序 + 注释契约** | 尺寸求交 `smsize &= isize[i]` + `is_power2` 唯一性 | **要求源码显式**（`A2023`） |
-| 多候选同分 | 取首匹配（隐式） | 取首匹配（`if (m > merr)`） | **不存在这一步**（定不下来就报错） |
-| 宽度默认来源 | 类型词 `mem_w`（0 共享 / -1 随 L / -2 不限） | `isize[]` 交出来的唯一尺寸 | 另一个操作数 / 助记符唯一性 / `push`·`pop` 模式默认 |
-| 等价编码偏好 | 未定义（跟 NASM 走） | `89` 方向、`8C C0` 掉 REX.W | `8B` 方向、保留 REX.W |
-| 诊断粒度 | 4 个布尔 → 一条消息 | 12 个 `MERR_*` 分类码 | 34 条消息、分三段 |
-| 歧义可观测性 | 静默（靠 golden 兜） | 静默（`merr` 严格大于） | **显式拒绝** |
+| Candidate representation | Data table `insns.dat`, by line order | Template chain, by line order | Internal instruction table (not visible) |
+| Disambiguation means | **Human line order + comment contract** | Size intersection `smsize &= isize[i]` + `is_power2` uniqueness | **Requires explicit source text** (`A2023`) |
+| Multiple candidates tied | Take first match (implicit) | Take first match (`if (m > merr)`) | **No such step** (report an error if undecidable) |
+| Width default source | Type word `mem_w` (0 shared / -1 follows L / -2 unrestricted) | The unique size produced by intersecting `isize[]` | Another operand / mnemonic uniqueness / `push`·`pop` mode default |
+| Equivalent encoding preference | Undefined (follows NASM) | `89` direction, `8C C0` drops REX.W | `8B` direction, keeps REX.W |
+| Diagnostic granularity | 4 booleans → one message | 12 `MERR_*` classification codes | 34 messages in three groups |
+| Ambiguity observability | Silent (covered by golden) | Silent (`merr` strictly greater) | **Explicit refusal** |
 
-一句话：**三者都在「不让机器猜」这条线上，但手段的成本不同**——Tatum 靠人守行序（便宜但会漏），NASM 靠尺寸求交（要数据带规格），MASM 靠拒收（最便宜，代价是表达能力）。
+In one sentence: **all three stay on the "do not let the machine guess" line, but the means cost differently** — Tatum relies on humans guarding line order (cheap but leaky), NASM relies on size intersection (requires data with specifications), MASM relies on refusal (cheapest, at the cost of expressiveness).
 
-## 9. 对 Tatum 的判据（状态：部分已落地）
+## 9. Verdict for Tatum (Status: Partially Landed)
 
-> **2026-11-20 更新**：本节五条建议已逐条处置，落地位置：
+> **2026-11-20 update**: the five recommendations in this section have been dispositioned one by one; where they landed:
 >
-> | 条 | 结论 | 落点 |
+> | Item | Conclusion | Landing site |
 > | --- | --- | --- |
-> | 1 真多解报错 / 宽度唯一不强制标注 | 采纳 | ADR-0054 **D7** |
-> | 2 诊断分级 | **最小版已落地**（宽度冲突优先），完整版另卡 | ADR-0054 §8、TC-068 |
-> | 3 `equivalent` 判据 | **原「同一 iced 码」已撤回**，改为语义级 + 手册形式表 | ADR-0054 §9 的 0.5 条 |
-> | 4 见证套件加三格 | 已落地 | `test_lang_asm.c`「宽度默认的见证套件」 |
-> | 5 跨家基线分家 | 维持现状（本文 §6 即 MASM 白名单起点） | `nasm_diff.py` 不变 |
+> | 1 Error on true multiplicity / do not force annotation when the width is unique | Adopted | ADR-0054 **D7** |
+> | 2 Diagnostic grading | **Minimal version landed** (width conflict first), full version on a separate card | ADR-0054 §8, TC-068 |
+> | 3 `equivalent` criterion | **The original "same iced code" has been withdrawn**, replaced by semantic level + manual form table | ADR-0054 §9, item 0.5 |
+> | 4 Add three cells to the witness suite | Landed | `test_lang_asm.c` "witness suite for width defaults" |
+> | 5 Split cross-player baselines per player | Keep as is (§6 of this document is the starting point for the MASM whitelist) | `nasm_diff.py` unchanged |
 >
-> 下文的建议正文保留原样（含已撤回的措辞），便于追溯当时的推理。
+> The recommendation text below is preserved as written (including the withdrawn wording), to keep the reasoning of that time traceable.
 
-1. **不采纳「MASM 式要求显式」作为默认口径，但理由要换掉**。原先写的是「与『宁宽勿窄』的既有口径矛盾」——那是 TC-067 开发日志里的一句措辞，**不是**本仓任何 ADR / 需求 / 流程文档定的原则（2026-11-20 全仓复查：仅三处出现，全是本轮自述），不能当判据。站得住的理由是这个拒收集合里混了两种东西：
-   - `inc [rax]` / `add [rax], 1` / `mov [rax], 1`：**真多解**（`FE 00` / `FF 00` / `48 FF 00` 都合法），拒收是对的，Tatum 今天也拒收——这一格三家里只有 NASM 悄悄选了最窄的 `FE 00`；
-   - `call [rax]` / `jmp [rax]` / `setz [rax]` / `fld [rax]`：长模式下宽度**唯一**（`FF /2` 只有 `r/m64`、`setz` 只有 `m8`），再要求显式标注不消除任何歧义，只是少一种写法；而 MASM 自己也不一致（`push [rax]` 同样由模式定宽，它却收）。
+1. **Do not adopt "MASM-style explicit requirement" as the default convention, but the reason must be replaced.** It previously said this "contradicts the existing 'better wide than narrow' convention" — that was a phrase in the TC-067 development log, and **not** a principle established by any ADR / requirement / process document in this repo (a full-repo review on 2026-11-20 found it in only three places, all self-descriptions from that round), so it cannot serve as a criterion. The defensible reason is that this rejection set mixes two different things:
+   - `inc [rax]` / `add [rax], 1` / `mov [rax], 1`: **true multiplicity** (`FE 00` / `FF 00` / `48 FF 00` are all legal), so refusing is correct, and Tatum refuses today too — in this cell only NASM quietly picks the narrowest, `FE 00`;
+   - `call [rax]` / `jmp [rax]` / `setz [rax]` / `fld [rax]`: in long mode the width is **unique** (`FF /2` is only `r/m64`, `setz` is only `m8`), so requiring explicit annotation removes no ambiguity, only one way of writing; and MASM is inconsistent with itself (`push [rax]` is likewise width-determined by the mode, yet it accepts that).
 
-   所以本条的正确表述是：**「真多解必须报错」采纳，「宽度唯一也强行要标注」不采纳**；后者属语法风格，不是正确性。
-2. **采纳「诊断分级」**。把 `match_insn_op` 的返回值从 `MATCH_OK / MATCH_KIND / MATCH_WIDTH` 扩成三段：类型不匹配、宽度不可定、宽度冲突、能力门控、立即数值域 —— 对应 MASM 的前两段。这是纯诊断收益，不动任何一个字节（ADR-0054 §6 的 S2 可以并进去）。
-3. ~~**ADR-0054 的 `equivalent` 类别有了现成的判定口径**：**看 iced 代码名**……真正的 `equivalent` 应当要求**同一 iced 码**。~~
+   So the correct statement of this item is: **adopt "true multiplicity must error", do not adopt "force annotation even when the width is unique"**; the latter is a syntax style, not a correctness matter.
+2. **Adopt "diagnostic grading".** Widen the return value of `match_insn_op` from `MATCH_OK / MATCH_KIND / MATCH_WIDTH` into three groups: type mismatch, width undeterminable, width conflict, capability gating, immediate range — corresponding to MASM's first two groups. This is a pure diagnostic benefit that touches no byte (S2 of ADR-0054 §6 can be folded in).
+3. ~~**ADR-0054's `equivalent` category now has a ready-made criterion**: **look at the iced code name**... a true `equivalent` should require **the same iced code**.~~
 
-   **已撤回（2026-11-20，ADR-0054 0.5）**，两处错：① `mov eax, ebx` 的 `8B C3` 是 `MOV_R32_RM32`、`89 D8` 是 `MOV_RM32_R32`，**不是同一 iced 码**——按原判据这对公认的等价编码会被判成不等价；② iced 是实现不是规范，其 `Code` 枚举粒度由 Decoder 分派决定（比手册形式行更细），`memory_size` 是注解字段。它在本仓还自相矛盾过一次（`8C 00` 的码名带 32、`memory_size` 却是 2，ADR-0018 §1.2）。现行判据是**语义级 + 手册形式表**，层级见 ADR-0054 §9 的 0.5 条；iced 只保留「交叉检查」位。
-4. **见证套件（ADR-0054 D2）要加三格**：`mov word [rax], es`、`mov dword [rax], es`、`mov eax, ebx` —— 前者锁住 `66` 的归属，后者锁住方向位。理由是这三格**三家各不相同**，一旦有人按 MASM/NASM 的字节去「修正」Tatum，只有 golden 能挡住。
-5. **跨家对拍基线必须按家分开**（本仓已有 `nasm_diff.py`）。本文 §6 的表可以直接作为「与 MASM 对拍时的已知差异白名单」的起点。
+   **Withdrawn (2026-11-20, ADR-0054 0.5)**, for two reasons: (1) `8B C3` for `mov eax, ebx` is `MOV_R32_RM32` and `89 D8` is `MOV_RM32_R32`, **not the same iced code** — under the original criterion this universally acknowledged equivalent pair would be judged non-equivalent; (2) iced is an implementation, not a specification, and its `Code` enum granularity is decided by Decoder dispatch (finer than manual form rows), with `memory_size` being an annotation field. It has also been self-contradictory once in this repo (`8C 00` has a code name containing 32, yet `memory_size` is 2, ADR-0018 §1.2). The current criterion is **semantic level + manual form table**, with the hierarchy in ADR-0054 §9 item 0.5; iced keeps only the "cross-check" slot.
+4. **The witness suite (ADR-0054 D2) needs three more cells**: `mov word [rax], es`, `mov dword [rax], es`, `mov eax, ebx` — the first locks down the ownership of `66`, the latter locks down the direction bit. The reason is that these three cells **differ across all three players**, so once someone "corrects" Tatum toward the MASM/NASM bytes, only golden can stop it.
+5. **Cross-player cross-check baselines must be split per player** (the repo already has `nasm_diff.py`). The table in §6 of this document can serve directly as the starting point for a "known-difference whitelist when cross-checking against MASM".
 
-## 10. 顺带发现的两件事（不在本轮范围）
+## 10. Two Incidental Findings (Out of Scope This Round)
 
-- **ml64 14.51 已经吃 APX**：`add r16, r17` = `D5 58 03 C1`、`push r16` = `D5 10 50`（`D5` 是 REX2 前缀）。诊断串里也有 `EGPRs (r16-r31) are not supported for this instruction`——说明它按指导偶支持，只是部分形式不支持。Tatum 侧尚无 APX，属路线图议题。
-- **MASM 对「哪些形式接受裸内存」是逐形式的**，且不一致：`movups xmm0, [rax]` 接受，`movq xmm0, [rax]` 不接受；`vaddps zmm0, zmm1, [rax]` 接受，`vpmovsxbw xmm0, [rax]` 不接受。这条正好印证 ADR-0054 否决「静态交集模型」的判断：**连厂商自己的实现都是逐形式手工决定，没有一条能自动推出的通用规则。**
+- **ml64 14.51 already consumes APX**: `add r16, r17` = `D5 58 03 C1`, `push r16` = `D5 10 50` (`D5` is the REX2 prefix). The diagnostic strings also include `EGPRs (r16-r31) are not supported for this instruction` — so it supports the feature on an as-guided basis, but not for every form. Tatum has no APX yet; that is a roadmap topic.
+- **Whether MASM accepts bare memory is decided per form**, and inconsistently: `movups xmm0, [rax]` is accepted, `movq xmm0, [rax]` is not; `vaddps zmm0, zmm1, [rax]` is accepted, `vpmovsxbw xmm0, [rax]` is not. This precisely confirms ADR-0054's rejection of the "static intersection model": **even the vendor's own implementation decides form by form by hand, and there is no general rule that can be derived automatically.**
 
-## 11. 复现方法
+## 11. Reproduction Method
 
 ```bash
 cd /c/Users/marcv/src/hexminds/tatum
 
-# 1) 诊断串表（UTF-16LE；ASCII 扫是空的）
+# 1) Diagnostic string table (UTF-16LE; an ASCII scan finds nothing)
 python - <<'PY'
 import re
 p = (r"C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC"
@@ -255,19 +255,19 @@ s = re.findall(rb'(?:[\x20-\x7e]\x00){6,}', open(p,'rb').read())
 for t in (x.decode('utf-16-le') for x in s):
     if 'operand' in t.lower() or 'instruction' in t.lower(): print(t)
 PY
-# 预期：34 条，无 ambiguous / score 字样
+# Expected: 34 entries, no ambiguous / score wording
 
-# 2) 行为探针：脚本已转正到 tools/probes/（masm_probe.py 覆盖裸内存/段寄存器/
-#    x87·SSE·movq 的推断边界，threeway_insn.py 做三方对拍），只写 temp/probes/，
-#    不进 CTest。结果见 §4/§5/§6；下面是等价的最小手工命令。
+# 2) Behavioral probes: the scripts have been promoted to tools/probes/ (masm_probe.py covers the
+#    inference boundary for bare memory / segment registers / x87·SSE·movq, threeway_insn.py does the
+#    three-way cross-check), writing only to temp/probes/. Results in §4/§5/§6; below the manual form.
 
-# 3) 手工跑一条（Git Bash 必须加 MSYS2_ARG_CONV_EXCL）
+# 3) Run one by hand (Git Bash must add MSYS2_ARG_CONV_EXCL)
 ML="/c/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/14.51.36231/bin/Hostx64/x64/ml64.exe"
 printf '_TEXT SEGMENT\n    inc [rax]\n_TEXT ENDS\nEND\n' > temp/masm/a.asm
 MSYS2_ARG_CONV_EXCL='*' "$ML" /c /nologo /Fotemp/masm/a.obj temp/masm/a.asm
-# 预期：error A2023:instruction operand must have size
+# Expected: error A2023:instruction operand must have size
 
-# 4) iced 裁定某条 8C/8E 的语义
+# 4) Adjudicate the semantics of a given 8C/8E with iced
 ~/AppData/Local/Programs/Python/Python315/python.exe -c "
 import iced_x86
 i=iced_x86.Decoder(64, bytes.fromhex('8C00')).decode()
@@ -275,8 +275,8 @@ codes={v:k for k,v in vars(iced_x86.Code).items() if isinstance(v,int)}
 print(codes[int(i.code)], i, i.memory_size)"
 ```
 
-## 12. 更新规则
+## 12. Update Rules
 
-- 上游换 MASM 大版本（14.51 → 更高）后，§3 的 34 条与 §4/§5 的探针结果必须重跑；诊断文案变动意味着判据层有改动。
-- 若 MASM 日后引入显式歧义诊断（出现 `ambiguous` 一类串），§1 第 1 条与 §9 的取舍必须重写。
-- 本文的数字只对 `14.51.36260.0` 成立，**不要**把 §6 的对照表当跨版本事实。
+- After the upstream MASM major version changes (14.51 → higher), the 34 entries in §3 and the probe results in §4/§5 must be re-run; a change in diagnostic wording means the predicate layer changed.
+- If MASM introduces an explicit ambiguity diagnostic in future (an `ambiguous`-type string appears), item 1 of §1 and the trade-off in §9 must be rewritten.
+- The numbers in this document hold only for `14.51.36260.0`; **do not** treat the comparison table in §6 as cross-version fact.

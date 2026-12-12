@@ -1,51 +1,51 @@
 ---
-title: 预处理器按行读入与环形流读入的对比
+title: Line-by-line versus Ring-Stream Read-In in the Preprocessor
 doc_id: COMPARE-PP-READ
-version: 0.4
+version: 0.5
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
-# 预处理器按行读入与环形流读入的对比（2026-11-25）
+# Line-by-Line versus Ring-Stream Read-In in the Preprocessor (2026-11-25)
 
-> 本报告是 TC-132 / ADR-0096 的一次性基准，**不进 CTest 门禁**：计时受机器、磁盘缓存与进程启动开销影响，绝对值不是契约。契约是「同一份源码在 `N=0` 与任意合法 `N>0` 下产物逐字节相同」，由 `tests/unit_tests.py` 的 `TestReadBuffer` 守住。
+> This report is a one-off benchmark for TC-132 / ADR-0096 and **is not part of the CTest gate**: timings depend on the machine, disk cache and process startup cost, so absolute values are not a contract. The contract is "the same source produces byte-identical output under `N=0` and any legal `N>0`", guarded by `TestReadBuffer` in `tests/unit_tests.py`.
 
-## 1. 目的与口径
+## 1. Purpose and Scope
 
-`--read-buffer <N>`（配置键 `read-buffer`）在 `N=0` 时走原 `fgets` 按行路径；`N>0` 时走环形缓冲路径，读块满且未遇换行时容量翻倍。基准回答两个问题：切换读入策略是否带来可观测的吞吐变化？块大小如何选？
+`--read-buffer <N>` (config key `read-buffer`) uses the original `fgets` line path when `N=0`, and the ring-buffer path when `N>0`, doubling capacity when a read block fills up without hitting a newline. The benchmark answers two questions: does switching read-in strategy produce an observable throughput change? How should the block size be chosen?
 
-- 二进制：`build/bin/Release/tatum.exe`（MSVC Release，Windows）。
-- 脚本：`python tools/bench/preproc_read.py --tatum <exe> --corpus <dir> --rounds 7`。
-- 每组先热身一轮，再计时 7 轮取中位数；每轮对同一批文件逐个执行 `tatum --no-config -E --read-buffer=<N> -o <tmp> <file>`。
-- 真实语料：`tests/corpus/libjpeg-turbo-simd`（91 个 `.asm`），按 `tools/e2e/corpus_diff.py` 的口径补 `-I simd/nasm`、`-I simd/i386|` `x86_64` 与 `-D__i386__|-D__x86_64__`；其中 71 个可独立预处理，20 个缺 `RGB_*` 等外部定义而跳过（与既有的 71/71 语料判据一致）。
+- Binary: `build/bin/Release/tatum.exe` (MSVC Release, Windows).
+- Script: `python tools/bench/preproc_read.py --tatum <exe> --corpus <dir> --rounds 7`.
+- Each group runs one warm-up round, then times 7 rounds and takes the median; each round runs `tatum --no-config -E --read-buffer=<N> -o <tmp> <file>` over the same file set.
+- Real corpus: `tests/corpus/libjpeg-turbo-simd` (91 `.asm` files), with `-I simd/nasm`, `-I simd/i386|` `x86_64` and `-D__i386__|-D__x86_64__` supplied per `tools/e2e/corpus_diff.py`; 71 of them preprocess standalone, while 20 are skipped for lacking external definitions such as `RGB_*` (consistent with the existing 71/71 corpus criterion).
 
-## 2. 结果
+## 2. Results
 
-| 语料 | 缓冲区 N | 中位(s) | 相对 N=0 |
+| Corpus | Buffer N | Median (s) | Relative to N=0 |
 | --- | ---: | ---: | ---: |
-| 合成：2 万短行 | 0 | 0.027 | 1.000 |
-| 合成：2 万短行 | 64 | 0.027 | 0.993 |
-| 合成：2 万短行 | 4096 | 0.027 | 0.972 |
-| 合成：2 万短行 | 65536 | 0.026 | 0.940 |
-| 合成：单行 10 KB | 0 | 0.016 | 1.000 |
-| 合成：单行 10 KB | 64 | 0.016 | 0.973 |
-| 合成：单行 10 KB | 4096 | 0.017 | 1.057 |
-| 合成：单行 10 KB | 65536 | 0.017 | 1.068 |
-| 真实语料：71 文件 | 0 | 1.542 | 1.000 |
-| 真实语料：71 文件 | 64 | 1.557 | 1.009 |
-| 真实语料：71 文件 | 4096 | 1.524 | 0.988 |
-| 真实语料：71 文件 | 65536 | 1.560 | 1.011 |
+| Synthetic: 20k short lines | 0 | 0.027 | 1.000 |
+| Synthetic: 20k short lines | 64 | 0.027 | 0.993 |
+| Synthetic: 20k short lines | 4096 | 0.027 | 0.972 |
+| Synthetic: 20k short lines | 65536 | 0.026 | 0.940 |
+| Synthetic: single 10 KB line | 0 | 0.016 | 1.000 |
+| Synthetic: single 10 KB line | 64 | 0.016 | 0.973 |
+| Synthetic: single 10 KB line | 4096 | 0.017 | 1.057 |
+| Synthetic: single 10 KB line | 65536 | 0.017 | 1.068 |
+| Real corpus: 71 files | 0 | 1.542 | 1.000 |
+| Real corpus: 71 files | 64 | 1.557 | 1.009 |
+| Real corpus: 71 files | 4096 | 1.524 | 0.988 |
+| Real corpus: 71 files | 65536 | 1.560 | 1.011 |
 
-## 3. 结论
+## 3. Conclusions
 
-1. **吞吐差异落在噪声范围内**。真实语料上三种块大小相对 `N=0` 在 `-1.2% … +1.1%` 之间；合成场景最大差约 `6%`（短行、`N=65536` 略快；长行、`N=65536` 略慢）。没有证据支持「流模式普遍更快」。
-2. **`N=0` 继续做默认值是合理的**：它零风险、零行为变化，且在本机与流模式基本持平。用户可按行长与文件规模自行选择 `N`。
-3. **收益是能力而不是速度**：块大小可配置、满时扩容行为显式、`%include` 递归各自持有独立缓冲。代价是读入层多一条路径，必须由双模式恒等测试长期守住。
-4. **内存形态不同**：按行路径是 4096 字节栈缓冲 + 可增长的 `SBuf`；环形路径是 `2 × max(N, 最长逻辑行)` 量级的堆块（扩容后线性化），且每个 `%include` 源文件各持一份。长行很多时优先用小 `N`。
+1. **Throughput differences fall within noise**. On the real corpus the three block sizes range from `-1.2% … +1.1%` relative to `N=0`; the largest spread in the synthetic cases is about `6%` (short lines: `N=65536` slightly faster; long lines: `N=65536` slightly slower). Nothing supports "stream mode is generally faster".
+2. **Keeping `N=0` as the default is reasonable**: zero risk, zero behavior change, and essentially on par with stream mode on this machine. Users can choose `N` themselves based on line length and file size.
+3. **The benefit is capability, not speed**: the block size is configurable, the grow-when-full behavior is explicit, and each recursive `%include` holds its own buffer. The cost is an extra path in the read-in layer, which must be guarded long term by the dual-mode identity test.
+4. **Memory shapes differ**: the line path is a 4096-byte stack buffer plus a growable `SBuf`; the ring path is a heap block on the order of `2 × max(N, longest logical line)` (linearized after growth), with one per `%include` source file. With many long lines, prefer a small `N`.
 
-## 4. 复现
+## 4. Reproduction
 
 ```sh
 python tools/bench/preproc_read.py \
@@ -54,4 +54,4 @@ python tools/bench/preproc_read.py \
   --rounds 7
 ```
 
-换机器后请重跑再引用数字；本报告的结论只针对上述环境与语料。
+Re-run before citing the numbers on another machine; this report's conclusions apply only to the environment and corpus above.
