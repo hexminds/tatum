@@ -1,553 +1,545 @@
 ---
-title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
+title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-12
 category: design
 source_of_truth: true
 ---
 
-# Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
+# Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)
 
-> 本文档记录 [ADR-0219](adr/0219-linker-introduction.md) 第 1 阶段
-> （TC-308）、[ADR-0220](adr/0220-elf64-linking.md) 第 2 阶段
-> （TC-309）、[ADR-0221](adr/0221-macho64-linking.md) 第 3 阶段
-> （TC-310）与 [ADR-0222](adr/0222-32bit-linking.md) 第 4 阶段
-> （TC-311）的实现契约：`tatum-link` 如何把 `tatum -f win64/win32`
-> 产出的 COFF 目标文件链接为 PE32+/PE32、把 `tatum -f elf64/elf32`
-> 产出的 ELF ET_REL 链接为 Linux x86-64/x86 ET_EXEC，以及把
-> `tatum -f macho64/macho32` 产出的 Mach-O MH_OBJECT 链接为
-> macOS MH_EXECUTE，以及把 `tatum -f omf` 产出的 16 位 OMF 链接为
-> DOS MZ EXE 或 `.COM`（[ADR-0223](adr/0223-omf-dos-linking.md)，
-> TC-312）。16 位阶段在本文件按批次追加，不另立同名设计文档。
+> This document records the implementation contract of [ADR-0219](adr/0219-linker-introduction.md) phase 1
+> (TC-308), [ADR-0220](adr/0220-elf64-linking.md) phase 2
+> (TC-309), [ADR-0221](adr/0221-macho64-linking.md) phase 3
+> (TC-310) and [ADR-0222](adr/0222-32bit-linking.md) phase 4
+> (TC-311): how `tatum-link` links COFF object files produced by `tatum -f win64/win32`
+> into PE32+/PE32, ELF ET_REL produced by `tatum -f elf64/elf32` into Linux x86-64/x86 ET_EXEC,
+> Mach-O MH_OBJECT produced by `tatum -f macho64/macho32` into
+> macOS MH_EXECUTE, and 16-bit OMF produced by `tatum -f omf` into
+> DOS MZ EXE or `.COM` ([ADR-0223](adr/0223-omf-dos-linking.md),
+> TC-312). The 16-bit phase is appended to this file batch by batch, with no separate design document of the same name.
 
-## 1. 范围
+## 1. Scope
 
-- 输入：COFF AMD64（`0x8664`）或 I386（`0x014C`）、ELF64/ELF32
-  小端 x86 ET_REL、Mach-O 64/32 小端 x86 MH_OBJECT，或 16/32 位 OMF
-  （32 位见 §17）；同一链接内不得混用这些格式（`LK013`），也不得混用
-  16/32/64 位（`LK023`）。
-- 输出：PE32+/PE32 控制台或窗口程序、固定基址的 ELF64/ELF32
-  ET_EXEC、固定基址的 Mach-O 64/32 MH_EXECUTE，或 DOS MZ EXE /
-  `.COM`（16 位 OMF 输入）、PE32（32 位 OMF 输入）。
-- PE 动态链接：从未定义符号名解析到 `-l <dll>` 指定 DLL 的导出表，
-  生成 ILT/IAT 与 `FF 25` 跳转桩；导出转发（`DLL.Function`）由系统
-  加载器解析，链接器只校验转发字符串存在。
-- ELF 动态链接：`-l <name>` 指定共享库，解析未定义函数符号为
-  `.plt` 桩 + `.got.plt` 槽 + `.rela.plt` 的 `R_X86_64_JUMP_SLOT`，
-  立即绑定；只导入函数（数据与 TLS 符号报 `LK017`）。
-- Mach-O 动态链接：`-l system`（或 `System`/`libSystem`）解析到
-  `/usr/lib/libSystem.B.dylib`；未定义函数生成 `__stubs` 的
-  `FF 25 disp32` 桩与 `__got` 槽，由 `LC_DYLD_INFO_ONLY` 的立即绑定
-  opcodes 在加载时回填；只导入函数（数据与 TLS 报 `LK017`）。
-- Mach-O 两种形态都写 `LC_LOAD_DYLINKER`、`LC_MAIN`、`LC_BUILD_VERSION`
-  与 ad-hoc 代码签名（`LC_CODE_SIGNATURE`）。
-- 不做：归档库、调试信息、异常/展开表、增量链接、ASLR、
-  按序号导入、延迟加载、Mach-O 惰性绑定/`chained fixups`/arm64、
-  16 位 far common；32 位 OMF 不做 4 GByte 段、`LOC=11` 48 位指针、
-  `LOC=1/2` 与 DOS 扩展器输出（§17）。归档库的**产出**由独立工具
-  `tatum-ar` 负责（ADR-0226/0227，§18）；链接器只读取。
+- Inputs: COFF AMD64 (`0x8664`) or I386 (`0x014C`), ELF64/ELF32
+  little-endian x86 ET_REL, Mach-O 64/32 little-endian x86 MH_OBJECT, or 16/32-bit OMF
+  (32-bit in §17); these formats must not be mixed within one link (`LK013`), nor may
+  16/32/64-bit objects be mixed (`LK023`).
+- Outputs: PE32+/PE32 console or GUI programs, fixed-base ELF64/ELF32
+  ET_EXEC, fixed-base Mach-O 64/32 MH_EXECUTE, or DOS MZ EXE /
+  `.COM` (from 16-bit OMF input), PE32 (from 32-bit OMF input).
+- PE dynamic linking: resolve undefined symbol names against the export table of the DLL
+  named by `-l <dll>`, generate ILT/IAT and `FF 25` jump stubs; forwarded exports
+  (`DLL.Function`) are resolved by the system loader — the linker only checks that the forward string exists.
+- ELF dynamic linking: `-l <name>` names a shared library; undefined function symbols resolve to
+  `.plt` stubs + `.got.plt` slots + `R_X86_64_JUMP_SLOT` in `.rela.plt`,
+  bound eagerly; only functions are imported (data and TLS symbols report `LK017`).
+- Mach-O dynamic linking: `-l system` (or `System`/`libSystem`) resolves to
+  `/usr/lib/libSystem.B.dylib`; undefined functions get `FF 25 disp32` stubs in
+  `__stubs` and slots in `__got`, back-patched at load time by eager-bind
+  opcodes in `LC_DYLD_INFO_ONLY`; only functions are imported (data and TLS report `LK017`).
+- Both Mach-O forms write `LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION`
+  and an ad-hoc code signature (`LC_CODE_SIGNATURE`).
+- Not doing: archive libraries, debug info, exception/unwind tables, incremental linking, ASLR,
+  ordinal imports, delay loading, Mach-O lazy binding/`chained fixups`/arm64,
+  16-bit far commons; 32-bit OMF does not do 4 GByte segments, `LOC=11` 48-bit pointers,
+  `LOC=1/2` or DOS-extender output (§17). Archive-library **production** is handled by the
+  separate tool `tatum-ar` (ADR-0226/0227, §18); the linker only reads.
 
-## 2. 模块与数据流
+## 2. Modules and data flow
 
-| 模块 | 职责 |
+| Module | Responsibility |
 | --- | --- |
-| `src/link/link_main.c` | CLI、DLL/共享库/静态库搜索、阶段编排、退出码 |
-| `src/link/link_coff.c` | COFF（AMD64/I386）头/节/符号/重定位读取，按节合并 |
-| `src/link/link_merge.c` | 输出节、符号表、重定位登记与查找 |
-| `src/link/link_import.c` | PE 导出表读取、导入表布局、IAT/桩修补 |
-| `src/link/link_pe.c` | 节布局、重定位应用、PE32+/PE32 头部与文件写出 |
-| `src/link/link_elf.c` | ELF64/ELF32 ET_REL 节/符号/RELA/REL 读取，按 flags 合并 |
-| `src/link/link_elf_dyn.c` | ELF64/ELF32 ET_DYN 导出表读取、PLT 导入与动态节建尺寸 |
-| `src/link/link_elf_out.c` | ELF64/ELF32 布局、重定位、程序头/节头与文件写出 |
-| `src/link/link_macho.c` | Mach-O 64/32 MH_OBJECT 节/符号/重定位读取与合并 |
-| `src/link/link_macho_dyn.c` | Mach-O MH_DYLIB 导出读取、`__stubs`/`__got` 导入 |
-| `src/link/link_macho_out.c` | MH_EXECUTE 布局、bind opcodes、ad-hoc 签名与写出 |
-| `src/link/link_lib.c` | Microsoft Library 归档读取与 16/32 位 OMF 成员按需拉取 |
-| `src/link/link_sha256.c` | CodeDirectory 页哈希用的 C11 SHA-256 |
-| `src/link/link_internal.h` | 内部数据模型与跨模块原型 |
+| `src/link/link_main.c` | CLI, DLL/shared/static library search, phase orchestration, exit codes |
+| `src/link/link_coff.c` | COFF (AMD64/I386) header/section/symbol/relocation reading, merge by section |
+| `src/link/link_merge.c` | Output sections, symbol table, relocation registration and lookup |
+| `src/link/link_import.c` | PE export-table reading, import-table layout, IAT/stub patching |
+| `src/link/link_pe.c` | Section layout, relocation application, PE32+/PE32 headers and file writing |
+| `src/link/link_elf.c` | ELF64/ELF32 ET_REL section/symbol/RELA/REL reading, merge by flags |
+| `src/link/link_elf_dyn.c` | ELF64/ELF32 ET_DYN export-table reading, PLT imports and dynamic-section sizing |
+| `src/link/link_elf_out.c` | ELF64/ELF32 layout, relocations, program/section headers and file writing |
+| `src/link/link_macho.c` | Mach-O 64/32 MH_OBJECT section/symbol/relocation reading and merging |
+| `src/link/link_macho_dyn.c` | Mach-O MH_DYLIB export reading, `__stubs`/`__got` imports |
+| `src/link/link_macho_out.c` | MH_EXECUTE layout, bind opcodes, ad-hoc signature and writing |
+| `src/link/link_lib.c` | Microsoft Library archive reading and on-demand pulling of 16/32-bit OMF members |
+| `src/link/link_sha256.c` | C11 SHA-256 for CodeDirectory page hashes |
+| `src/link/link_internal.h` | Internal data model and cross-module prototypes |
 
-流水线：
-
-```
-读入 COFF（可多个）
-  → 合并 .text/.rdata/.data/.bss 与全局/局部符号
-  → 解析未定义符号：先查对象，再查 DLL 导出；生成 .text 桩
-  → 布局：固定节序、RVA、文件偏移、入口 RVA
-  → 构造 .idata：导入描述符、ILT/IAT、hint/name、DLL 名
-  → 应用重定位（ADDR64/ADDR32/ADDR32NB/REL32/SECTION/SECREL）
-  → 写 PE32+（头部、节表、节数据、导入目录）
-```
-
-ELF64 路径（按输入首 4 字节分派）：
+Pipeline:
 
 ```
-读入 ET_REL（可多个；按 sh_flags 合并 .text/.rodata/.data/.bss）
-  → 解析未定义符号：查 -l 共享库导出，建 .plt 桩与 .got.plt 槽
-  → 布局：固定节序、vaddr = image_base + file_off、入口地址
-  → 构造 .interp/.dynsym/.dynstr/.rela.plt/.dynamic
-  → 应用重定位（64/PC32/PLT32/32/32S/16/8）
-  → 写 ET_EXEC（ELF 头、程序头、节数据、.shstrtab、节头表）
+read COFF (possibly multiple)
+  → merge .text/.rdata/.data/.bss and global/local symbols
+  → resolve undefined symbols: objects first, then DLL exports; generate .text stubs
+  → layout: fixed section order, RVA, file offsets, entry RVA
+  → build .idata: import descriptors, ILT/IAT, hint/name, DLL names
+  → apply relocations (ADDR64/ADDR32/ADDR32NB/REL32/SECTION/SECREL)
+  → write PE32+ (headers, section table, section data, import directory)
 ```
 
-Mach-O 64 路径（按输入首 4 字节分派）：
+ELF64 path (dispatched by the input's first 4 bytes):
 
 ```
-读入 MH_OBJECT（可多个；按 segname/sectname 与属性归并四类节）
-  → 解析未定义符号：查 -l dylib 的 nlist 导出，建 __stubs 桩与 __got 槽
-  → 布局：__PAGEZERO → __TEXT → __DATA → __LINKEDIT，入口文件偏移
-  → 生成 LC_LOAD_DYLIB/LC_DYLD_INFO_ONLY 立即绑定 opcodes
-  → 应用重定位（UNSIGNED/SIGNED/BRANCH）
-  → 生成 ad-hoc CodeDirectory，写 MH_EXECUTE 与 LC_CODE_SIGNATURE
+read ET_REL (possibly multiple; merge .text/.rodata/.data/.bss by sh_flags)
+  → resolve undefined symbols: look up -l shared-library exports, build .plt stubs and .got.plt slots
+  → layout: fixed section order, vaddr = image_base + file_off, entry address
+  → build .interp/.dynsym/.dynstr/.rela.plt/.dynamic
+  → apply relocations (64/PC32/PLT32/32/32S/16/8)
+  → write ET_EXEC (ELF header, program headers, section data, .shstrtab, section header table)
 ```
 
-## 3. COFF 读入与合并
+Mach-O 64 path (dispatched by the input's first 4 bytes):
 
-- 名字：短名（≤8 字节）、`<4 个零><偏移>` 与 `/偏移` 三种写法都接受；
-  后者是本仓 COFF writer 与 NASM 的写法。
-- 节分类：带 `CNT_CODE` 或名字以 `.text`/`.code` 开头 → `.text`；
-  未初始化 → `.bss`；`.rdata`/`.rodata`/`.const` → `.rdata`；
-  `.data` → `.data`；其余初始化节并入 `.data`。
-- 丢弃：`LNK_REMOVE`、`MEM_DISCARDABLE`、`.debug*`、`.llvm*`、
-  `.drectve` 不参与输出，其符号与重定位跳过。
-- 对齐：按节特征的高 4 位（1…8192），合并时取最大值；`COMMON`
-  符号分配到 `.bss` 并对齐 16。
-- 符号：全局/弱/局部；局部符号用 `@<对象序号>.<符号序号>` 生成
-  唯一内部名，避免跨对象冲突；强定义重复报 `LK004`。
-- 重定位：`ADDR64`、`ADDR32`、`ADDR32NB`、`REL32`、`SECTION`、
-  `SECREL`；其余类型报 `LK008`。加数从字段读回，符合 COFF 语义。
-- COMDAT 报 `LK008`，不做合并去重。
+```
+read MH_OBJECT (possibly multiple; merge four section kinds by segname/sectname and attributes)
+  → resolve undefined symbols: look up -l dylib nlist exports, build __stubs stubs and __got slots
+  → layout: __PAGEZERO → __TEXT → __DATA → __LINKEDIT, entry file offset
+  → generate LC_LOAD_DYLIB/LC_DYLD_INFO_ONLY eager-bind opcodes
+  → apply relocations (UNSIGNED/SIGNED/BRANCH)
+  → generate ad-hoc CodeDirectory, write MH_EXECUTE and LC_CODE_SIGNATURE
+```
 
-## 4. PE32+ 布局
+## 3. COFF reading and merging
 
-- 节序固定为 `.text → .rdata → .data → .bss → .idata`，空节不写进
-  文件（`.text` 例外）；自定义节追加在末尾。
-- 默认 ImageBase `0x140000000`，SectionAlignment `0x1000`，
-  FileAlignment `0x200`；头区按实际节数计算并对齐到 `FileAlignment`。
-- 每个节的文件偏移按 `FileAlignment` 对齐；`.bss` 不占文件字节。
-- `SizeOfImage` 取最后一个节结束地址按 `SectionAlignment` 向上对齐。
-- 入口：`-e <symbol>` 必须指向已定义符号，RVA = 节 RVA + 节内偏移。
-- 头部：PE32+ magic `0x20B`，可选头 `0xF0`，16 个数据目录；
-  导入目录索引 1，IAT 索引 12；时间戳与校验和写 0，保证可复现。
-- 特征：`EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE | RELOCS_STRIPPED`
-  （`0x0023`）；Subsystem 默认 console（3），可改 windows（2）。
+- Names: all three forms accepted — short names (≤8 bytes), `<4 zeros><offset>` and `/offset`;
+  the latter is the form used by this repo's COFF writer and NASM.
+- Section classification: `CNT_CODE` or a name starting with `.text`/`.code` → `.text`;
+  uninitialized → `.bss`; `.rdata`/`.rodata`/`.const` → `.rdata`;
+  `.data` → `.data`; other initialized sections merge into `.data`.
+- Discarded: `LNK_REMOVE`, `MEM_DISCARDABLE`, `.debug*`, `.llvm*`,
+  `.drectve` do not participate in output; their symbols and relocations are skipped.
+- Alignment: from the high 4 bits of section characteristics (1…8192), taking the maximum when merging; `COMMON`
+  symbols are allocated to `.bss` and aligned to 16.
+- Symbols: global/weak/local; local symbols get a unique internal name of `@<object index>.<symbol index>`
+  to avoid cross-object conflicts; duplicate strong definitions report `LK004`.
+- Relocations: `ADDR64`, `ADDR32`, `ADDR32NB`, `REL32`, `SECTION`,
+  `SECREL`; other types report `LK008`. Addends are read back from the field, per COFF semantics.
+- COMDAT reports `LK008`; no merge deduplication.
 
-## 5. 导入与跳转桩
+## 4. PE32+ layout
 
-- DLL 搜索：先 `-L` 目录，再 `%SystemRoot%/System32`，最后当前目录；
-  名字可带或不带 `.dll`。
-- 导出表：解析 PE32/PE32+ 的导出目录、名字表、序号表与函数表；
-  转发导出（函数 RVA 落在导出目录范围内）只校验字符串可读。
-- 每个未定义符号在 `.text` 末尾生成 6 字节桩
-  `FF 25 <RIP 相对位移>`，指向 `.idata` 中的 IAT 槽；调用点的
-  `REL32` 重定位指向桩。
-- `.idata` 顺序：导入描述符 → 每组 ILT → 每组 IAT → hint/name →
-  DLL 名。ILT/IAT 槽存 hint/name 的 **RVA**，描述符字段同样存 RVA。
-- 导入目录大小 = `(DLL 组数 + 1) * 20`；IAT 目录覆盖全部 IAT 数组。
+- Section order fixed as `.text → .rdata → .data → .bss → .idata`; empty sections are not written
+  to the file (except `.text`); custom sections are appended at the end.
+- Default ImageBase `0x140000000`, SectionAlignment `0x1000`,
+  FileAlignment `0x200`; the header area is computed from the actual section count and aligned to `FileAlignment`.
+- Each section's file offset is aligned to `FileAlignment`; `.bss` occupies no file bytes.
+- `SizeOfImage` is the end address of the last section rounded up to `SectionAlignment`.
+- Entry: `-e <symbol>` must point to a defined symbol, RVA = section RVA + offset within section.
+- Headers: PE32+ magic `0x20B`, optional header `0xF0`, 16 data directories;
+  import directory index 1, IAT index 12; timestamp and checksum written as 0 for reproducibility.
+- Characteristics: `EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE | RELOCS_STRIPPED`
+  (`0x0023`); Subsystem defaults to console (3), can be changed to windows (2).
 
-## 6. 重定位
+## 5. Imports and jump stubs
 
-- `ADDR64`：写 64 位 VA；`ADDR32`：写 32 位 VA 并检查溢出；
-  `ADDR32NB`：写 RVA；`REL32`：`S + A - (P + 4)`，检查 int32；
-  `SECTION`：写 1 起的节号；`SECREL`：写目标节内偏移。
-- 绝对符号（COFF 节号 -1）按常量处理；未定义且无法导入报 `LK005`。
-- 写入越界或位移溢出报 `LK008`，不静默截断。
+- DLL search: first `-L` directories, then `%SystemRoot%/System32`, finally the current directory;
+  names may include or omit `.dll`.
+- Export table: parse the PE32/PE32+ export directory, name table, ordinal table and function table;
+  forwarded exports (function RVA within the export directory range) only have their string validated as readable.
+- Each undefined symbol gets a 6-byte stub at the end of `.text`
+  `FF 25 <RIP-relative displacement>` pointing to an IAT slot in `.idata`; the call site's
+  `REL32` relocation points to the stub.
+- `.idata` order: import descriptor → ILT per group → IAT per group → hint/name →
+  DLL name. ILT/IAT slots store the **RVA** of hint/name; descriptor fields also store RVAs.
+- Import directory size = `(number of DLL groups + 1) * 20`; the IAT directory covers all IAT arrays.
 
-## 7. 诊断与退出码
+## 6. Relocations
 
-| 码 | 含义 |
+- `ADDR64`: write 64-bit VA; `ADDR32`: write 32-bit VA with overflow check;
+  `ADDR32NB`: write RVA; `REL32`: `S + A - (P + 4)`, checked as int32;
+  `SECTION`: write the 1-based section number; `SECREL`: write the offset within the target section.
+- Absolute symbols (COFF section number -1) are treated as constants; undefined and not importable reports `LK005`.
+- Out-of-bounds writes or displacement overflow report `LK008`, never silently truncated.
+
+## 7. Diagnostics and exit codes
+
+| Code | Meaning |
 | --- | --- |
-| LK001 | 没有输入目标文件 |
-| LK002 | 目标文件无法读取或不是合法 COFF |
-| LK003 | 机器类型既不是 AMD64 也不是 I386 |
-| LK004 | 符号重复定义 |
-| LK005 | 未定义符号（对象、导入 DLL 或静态库均未提供） |
-| LK006 | 导入 DLL 打不开或不是 PE |
-| LK007 | DLL 导出表损坏或转发无法解析 |
-| LK008 | 不支持的重定位/节特性或地址越界 |
-| LK009 | 命令行选项非法 |
-| LK010 | 入口符号未找到或未定义 |
-| LK011 | 输出文件打不开或写入失败 |
-| LK012 | 目标文件不是合法的 ELF64/ELF32 x86 ET_REL |
-| LK013 | 输入的 COFF、ELF 与 Mach-O 目标文件混用 |
-| LK014 | ELF 动态库打不开或不是合法的 ELF64 x86-64 ET_DYN |
-| LK015 | 已加载的 ELF 动态库里找不到所需的导出符号 |
-| LK016 | 不支持的 ELF 重定位类型（GOT 系列等） |
-| LK017 | 不支持数据或 TLS 符号导入 |
-| LK018 | 目标文件不是合法的 Mach-O 64/32 x86 MH_OBJECT |
-| LK019 | Mach-O 动态库打不开或不是合法的 Mach-O 64/32 x86 动态库 |
-| LK020 | 已加载的 Mach-O 动态库里找不到所需的导出符号 |
-| LK021 | 不支持的 Mach-O 重定位类型或重定位字段非法 |
-| LK022 | Mach-O 布局、dyld 绑定信息或 ad-hoc 签名构造失败 |
-| LK023 | 同一次链接混用了 32 位与 64 位目标文件 |
-| LK024 | OMF 记录损坏（长度、校验和或索引越界） |
-| LK025 | 不支持的 OMF 记录或属性 |
-| LK026 | 不支持的 FIXUPP 形态或跨段近引用 |
-| LK027 | MZ/COM/OMF 布局失败（段、入口、栈越界或组结构无效） |
-| LK028 | `.COM` 约束不满足（多段或入口超过 64 KiB） |
-| LK029 | 静态库打不开或不是合法 Microsoft Library |
-| LK030 | 静态库成员不是 OMF 目标文件 |
+| LK001 | No input object files |
+| LK002 | Object file unreadable or not valid COFF |
+| LK003 | Machine type neither AMD64 nor I386 |
+| LK004 | Duplicate symbol definition |
+| LK005 | Undefined symbol (not provided by objects, import DLLs or static libraries) |
+| LK006 | Import DLL cannot be opened or is not PE |
+| LK007 | DLL export table corrupt or forward cannot be resolved |
+| LK008 | Unsupported relocation/section characteristic or address out of range |
+| LK009 | Invalid command-line option |
+| LK010 | Entry symbol not found or undefined |
+| LK011 | Output file cannot be opened or write failed |
+| LK012 | Object file is not valid ELF64/ELF32 x86 ET_REL |
+| LK013 | COFF, ELF and Mach-O object files mixed in input |
+| LK014 | ELF shared library cannot be opened or is not valid ELF64 x86-64 ET_DYN |
+| LK015 | Required export symbol not found in loaded ELF shared library |
+| LK016 | Unsupported ELF relocation type (GOT family, etc.) |
+| LK017 | Importing data or TLS symbols is unsupported |
+| LK018 | Object file is not valid Mach-O 64/32 x86 MH_OBJECT |
+| LK019 | Mach-O shared library cannot be opened or is not valid Mach-O 64/32 x86 dylib |
+| LK020 | Required export symbol not found in loaded Mach-O shared library |
+| LK021 | Unsupported Mach-O relocation type or invalid relocation field |
+| LK022 | Mach-O layout, dyld bind info or ad-hoc signature construction failed |
+| LK023 | 32-bit and 64-bit object files mixed in one link |
+| LK024 | OMF record corrupt (length, checksum or index out of range) |
+| LK025 | Unsupported OMF record or attribute |
+| LK026 | Unsupported FIXUPP form or cross-segment near reference |
+| LK027 | MZ/COM/OMF layout failed (segment, entry, stack out of range or invalid group structure) |
+| LK028 | `.COM` constraints not met (multiple segments or entry beyond 64 KiB) |
+| LK029 | Static library cannot be opened or is not a valid Microsoft Library |
+| LK030 | Static-library member is not an OMF object file |
 
-退出码：`0` 成功、`1` 链接错误、`2` 用法错误；诊断一律 stderr，
-格式沿用 `file:line:col: error|warning|note:`，工具级错误用
-`tatum-link` 作为伪文件名。
+Exit codes: `0` success, `1` link error, `2` usage error; diagnostics always go to stderr,
+format follows `file:line:col: error|warning|note:`, with `tatum-link` as the pseudo-filename for tool-level errors.
 
-## 8. 已知限制
+## 8. Known limitations
 
-- 固定基址且不生成 `.reloc`，不启用 ASLR。
-- 不链接 CRT，入口由用户指定，不调用全局构造；需要 `ExitProcess`
-  一类系统 API 时显式 `-l kernel32`。
-- 不解析 PE 导入库（`.lib` 的 COFF 成员），PE 路径只读 DLL 导出表；
-  不按序号导入。32 位 OMF 的 `.lib` 是 Microsoft Library 静态库
-  （§17），不是 COFF 导入库。
-- 不做 COFF 归档库、32 位 OMF 归档库产出、调试信息、异常/展开表；
-  16 位 OMF 的 Microsoft Library 读取见 §16（D14），32 位见 §17。
-- 空节不写进 PE；`SECTION` 重定位引用空节时没有实际意义。
-- 支持 x86-64、i386、16 位 OMF（输出 MZ EXE 或 `.COM`）与 32 位
-  OMF（输出 PE32）；16 位批次范围见 §16，32 位见 §17。
-- 32 位不生成 `.reloc`/PIE，PE32 固定基址；ELF32 与 Mach-O 32 也只做
-  立即绑定，不支持 GOT 数据导入。
-- Mach-O 只导入函数且只做立即绑定；不写 lazy bind、weak bind、
-  export trie、`chained fixups`，不支持 arm64 与 PIE。
-- Mach-O 的 ad-hoc 签名只用于本机运行；不接证书、不写时间戳。
+- Fixed base address with no `.reloc` generated; ASLR not enabled.
+- No CRT linking; entry is user-specified and global constructors are not called; to use system APIs such as
+  `ExitProcess`, pass `-l kernel32` explicitly.
+- PE import libraries (`.lib` COFF members) are not parsed; the PE path only reads DLL export tables;
+  no ordinal imports. The 32-bit OMF `.lib` is a Microsoft Library static library
+  (§17), not a COFF import library.
+- No COFF archive libraries, no 32-bit OMF archive production, no debug info, no exception/unwind tables;
+  16-bit OMF Microsoft Library reading is in §16 (D14), 32-bit in §17.
+- Empty sections are not written to PE; `SECTION` relocations referencing an empty section have no practical meaning.
+- Supports x86-64, i386, 16-bit OMF (output MZ EXE or `.COM`) and 32-bit
+  OMF (output PE32); see §16 for the 16-bit batch scope, §17 for 32-bit.
+- 32-bit does not generate `.reloc`/PIE; PE32 has a fixed base; ELF32 and Mach-O 32 also use
+  eager binding only, with no GOT data imports.
+- Mach-O imports only functions with eager binding; no lazy bind, weak bind,
+  export trie or `chained fixups`; arm64 and PIE unsupported.
+- Mach-O ad-hoc signatures are only for local running; no certificates, no timestamps.
 
-## 9. 验证
+## 9. Verification
 
-- `test_link_coff`：COFF 读取、重定位、未定义符号与机器类型错误。
-- `test_link_merge`：节对齐合并、全局/局部符号、重复定义与未定义。
-- `test_link_pe`：PE32+ 头部/节表、可复现性、假 DLL 导入与桩。
-- `link_pe64_e2e`（仅 Windows）：汇编 → 链接 → 运行，断言退出码 42
-  与 `kernel32.dll`/`ExitProcess` 导入；非 Windows 以 77 跳过。
-- `test_link_elf`：ELF64 ET_REL 合并、局部符号唯一名、64/PC32/32/32S/16/8
-  重定位、ET_EXEC 头字段与可复现性；GOT 系列报 `LK016`，非 ET_REL 报
-  `LK012`。
-- `test_link_elf_dyn`：假 ET_DYN 的导出查询、PLT/GOT/`.rela.plt`/
-  `.dynamic` 内容、缺符号 `LK015`、数据符号 `LK017`、非法库 `LK014`。
-- `elf64_e2e`（仅 Linux）：汇编 → 静态链接 → 运行（退出码 42）；再以
-  `-l c` 动态链接 glibc，断言 `PT_INTERP`/`PT_DYNAMIC`、动态节与
-  `DT_NEEDED`，运行（退出码 42）；覆盖 `LK005/LK009/LK010/LK012/LK013/LK014`。
-- `test_link_macho`：MH_OBJECT 合并、符号偏移、pcrel 加数归一化、
-  `BRANCH`/`UNSIGNED` 重定位、MH_EXECUTE 布局、`LC_MAIN`、签名结构与
-  可复现性；`LK018/LK021/LK010`。
-- `test_link_macho_dyn`：假 MH_DYLIB 导出、`__stubs`/`__got`、立即绑定
-  opcodes、`LC_LOAD_DYLIB`/`LC_DYLD_INFO_ONLY`；`LK017/LK019/LK020`。
-- `macho64_e2e`：所有宿主做结构检查（段、入口、签名、首页哈希），
-  macOS 追加 `-l system` 动态检查与静态/动态运行（退出码 42）；
-  非 macOS 以 77 退出按跳过处理。
+- `test_link_coff`: COFF reading, relocations, undefined symbols and machine-type errors.
+- `test_link_merge`: section alignment merging, global/local symbols, duplicate definitions and undefineds.
+- `test_link_pe`: PE32+ header/section table, reproducibility, fake-DLL imports and stubs.
+- `link_pe64_e2e` (Windows only): assemble → link → run, asserting exit code 42
+  and `kernel32.dll`/`ExitProcess` import; skipped with 77 on non-Windows.
+- `test_link_elf`: ELF64 ET_REL merging, unique local-symbol names, 64/PC32/32/32S/16/8
+  relocations, ET_EXEC header fields and reproducibility; GOT family reports `LK016`, non-ET_REL reports
+  `LK012`.
+- `test_link_elf_dyn`: fake ET_DYN export lookup, PLT/GOT/`.rela.plt`/
+  `.dynamic` contents, missing symbol `LK015`, data symbol `LK017`, invalid library `LK014`.
+- `elf64_e2e` (Linux only): assemble → static link → run (exit code 42); then dynamically link glibc with
+  `-l c`, asserting `PT_INTERP`/`PT_DYNAMIC`, dynamic sections and
+  `DT_NEEDED`, and run (exit code 42); covers `LK005/LK009/LK010/LK012/LK013/LK014`.
+- `test_link_macho`: MH_OBJECT merging, symbol offsets, pcrel addend normalization,
+  `BRANCH`/`UNSIGNED` relocations, MH_EXECUTE layout, `LC_MAIN`, signature structure and
+  reproducibility; `LK018/LK021/LK010`.
+- `test_link_macho_dyn`: fake MH_DYLIB exports, `__stubs`/`__got`, eager-bind
+  opcodes, `LC_LOAD_DYLIB`/`LC_DYLD_INFO_ONLY`; `LK017/LK019/LK020`.
+- `macho64_e2e`: structural checks on all hosts (segments, entry, signature, first-page hash),
+  macOS adds `-l system` dynamic checks and static/dynamic runs (exit code 42);
+  on non-macOS exits 77 as skipped.
 - `test_link_coff`/`test_link_pe`/`test_link_elf`/`test_link_elf_dyn`/
-  `test_link_macho` 追加 32 位用例；`link_pe32_e2e`（Windows 运行退出码
-  42）、`elf32_e2e`（结构检查 + Linux 运行）、`macho32_e2e`（结构检查）。
-- 全量 Debug/Release CTest 与文档门禁按 `AGENTS.md` §2.2 执行。
+  `test_link_macho` gain 32-bit cases; `link_pe32_e2e` (Windows run exit code
+  42), `elf32_e2e` (structural check + Linux run), `macho32_e2e` (structural check).
+- Full Debug/Release CTest and documentation gates per `AGENTS.md` §2.2.
 
-## 10. ELF64 读入与合并
+## 10. ELF64 reading and merging
 
-- 输入判定：首 4 字节为 `7F 45 4C 46` 走 ELF64；其余按 COFF 处理。
-  要求 `ELFCLASS64`、`ELFDATA2LSB`、`ET_REL`、`EM_X86_64`，否则 `LK012`。
-- 节分类只依据 `sh_flags`：`SHF_EXECINSTR` → `.text`；`SHF_WRITE` →
-  `.data`；`SHT_NOBITS` → `.bss`；其余可分配节 → `.rodata`。非
-  `SHF_ALLOC` 节（调试、注释）丢弃。
-- 符号：`STT_SECTION` 不登记为独立符号，重定位时按“目标输出节基址 +
-  输入节基址 + 加数”换算；未定义全局/弱符号保留原名，局部符号用
-  `@<对象序号>.<符号序号>` 唯一化；`SHN_ABS` 按常量，`SHN_COMMON`
-  分配到 `.bss`。
-- 重定位：读 `SHT_RELA`（24 字节，`r_info = sym << 32 | type`）；映射
-  `R_X86_64_64/PC32/PLT32/32/32S/16/8`，GOT 系列与未知类型报 `LK016`。
-- 目标节未参与链接的 RELA 表整段跳过。
+- Input detection: first 4 bytes `7F 45 4C 46` → ELF64; otherwise treated as COFF.
+  Requires `ELFCLASS64`, `ELFDATA2LSB`, `ET_REL`, `EM_X86_64`, else `LK012`.
+- Section classification based only on `sh_flags`: `SHF_EXECINSTR` → `.text`; `SHF_WRITE` →
+  `.data`; `SHT_NOBITS` → `.bss`; other allocatable sections → `.rodata`. Non-
+  `SHF_ALLOC` sections (debug, comments) are discarded.
+- Symbols: `STT_SECTION` is not registered as a standalone symbol; during relocation it is converted by
+  "target output section base + input section base + addend"; undefined global/weak symbols keep their original names, local symbols are
+  uniquified with `@<object index>.<symbol index>`; `SHN_ABS` is treated as a constant, `SHN_COMMON`
+  is allocated to `.bss`.
+- Relocations: read `SHT_RELA` (24 bytes, `r_info = sym << 32 | type`); map
+  `R_X86_64_64/PC32/PLT32/32/32S/16/8`; GOT family and unknown types report `LK016`.
+- RELA tables whose target section does not participate in the link are skipped entirely.
 
-## 11. ELF64 布局与动态链接
+## 11. ELF64 layout and dynamic linking
 
-- 默认 ImageBase `0x400000`，`--image-base` 可改，但必须 4 KiB 对齐
-  （否则 `LK009`）；`vaddr = image_base + file_off`。节序：`.interp → .text → .plt → .rodata → .data →
-  .got.plt → .dynsym → .dynstr → .rela.plt → .dynamic → .bss`。
-- 两个 `PT_LOAD`：R+X 段从文件 0 开始，覆盖头、`.interp`、`.text`、
-  `.plt`、`.rodata`；R+W 段从下一个 0x1000 边界开始，覆盖 `.data`、
-  `.got.plt`、动态节与 `.bss`。`.bss` 只计 `p_memsz`。
-- 动态链接时另加 `PT_INTERP`、`PT_DYNAMIC` 与 `PT_GNU_STACK`；解释器
-  由 `--dynamic-linker` 指定，默认 `/lib64/ld-linux-x86-64.so.2`。
-- `.got.plt` 前 3 个槽保留，导入槽从第 4 个开始；每个导入的 `.plt`
-  桩为 `FF 25 <disp32>`，指向对应 GOT 槽。
-- `.dynamic` 写 `DT_NEEDED`、`DT_PLTGOT`、`DT_STRTAB`、`DT_SYMTAB`、
-  `DT_STRSZ`、`DT_SYMENT`、`DT_PLTRELSZ`、`DT_PLTREL`、`DT_JMPREL`、
-  `DT_BIND_NOW`、`DT_FLAGS(DF_BIND_NOW)` 与 `DT_NULL`；不写 `DT_RELA`
-  系列（没有 `.rela.dyn`）。
-- 共享库搜索：先 `-L` 目录，再 `/lib64`、`/usr/lib64`、
-  `/lib/x86_64-linux-gnu`、`/usr/lib/x86_64-linux-gnu`、`/lib`、`/usr/lib`；
-  候选名为原名、`lib<name>.so`、`lib<name>.so.6`、`lib<name>.so.1`，
-  跳过非 ELF 文件（如链接脚本）。`SONAME` 优先作为 `DT_NEEDED`。
-- 导出查询按名线性扫描 `SHT_DYNSYM`；无节头时用 `PT_DYNAMIC` +
-  `DT_HASH`/`DT_GNU_HASH` 求符号数量。只导入 `FUNC`/`NOTYPE`/`IFUNC`。
+- Default ImageBase `0x400000`, changeable with `--image-base` but must be 4 KiB aligned
+  (else `LK009`); `vaddr = image_base + file_off`. Section order: `.interp → .text → .plt → .rodata → .data →
+  .got.plt → .dynsym → .dynstr → .rela.plt → .dynamic → .bss`.
+- Two `PT_LOAD` segments: the R+X segment starts at file 0, covering headers, `.interp`, `.text`,
+  `.plt`, `.rodata`; the R+W segment starts at the next 0x1000 boundary, covering `.data`,
+  `.got.plt`, dynamic sections and `.bss`. `.bss` counts only toward `p_memsz`.
+- Dynamic linking additionally adds `PT_INTERP`, `PT_DYNAMIC` and `PT_GNU_STACK`; the interpreter
+  is specified by `--dynamic-linker`, default `/lib64/ld-linux-x86-64.so.2`.
+- The first 3 slots of `.got.plt` are reserved; import slots start from the 4th; each imported `.plt`
+  stub is `FF 25 <disp32>` pointing to the corresponding GOT slot.
+- `.dynamic` writes `DT_NEEDED`, `DT_PLTGOT`, `DT_STRTAB`, `DT_SYMTAB`,
+  `DT_STRSZ`, `DT_SYMENT`, `DT_PLTRELSZ`, `DT_PLTREL`, `DT_JMPREL`,
+  `DT_BIND_NOW`, `DT_FLAGS(DF_BIND_NOW)` and `DT_NULL`; no `DT_RELA`
+  family (no `.rela.dyn`).
+- Shared-library search: first `-L` directories, then `/lib64`, `/usr/lib64`,
+  `/lib/x86_64-linux-gnu`, `/usr/lib/x86_64-linux-gnu`, `/lib`, `/usr/lib`;
+  candidate names are the original name, `lib<name>.so`, `lib<name>.so.6`, `lib<name>.so.1`,
+  skipping non-ELF files (e.g. linker scripts). `SONAME` takes precedence for `DT_NEEDED`.
+- Export lookup linearly scans `SHT_DYNSYM` by name; when there is no section header, `PT_DYNAMIC` +
+  `DT_HASH`/`DT_GNU_HASH` determine the symbol count. Only `FUNC`/`NOTYPE`/`IFUNC` are imported.
 
-## 12. ELF64 重定位
+## 12. ELF64 relocations
 
-- `R_X86_64_64`：`S + A`；`R_X86_64_PC32`/`PLT32`：`S + A - P`；
-  `R_X86_64_32`：`S + A` 且必须落在 `[0, 2^32)`；`32S`：int32；
-  `16`/`8`：按无符号/有符号范围检查后截断。
-- 导入函数的 `PLT32` 在符号解析后指向 `.plt` 桩，因此与普通 PC32
-  使用同一公式；导出函数调用不经过 GOT。
-- 溢出与写入越界报 `LK008`；未定义符号在导入解析阶段报 `LK005`。
-- 不输出 `.symtab`；节头表与 `.shstrtab` 放文件末尾，不进入任何段。
+- `R_X86_64_64`: `S + A`; `R_X86_64_PC32`/`PLT32`: `S + A - P`;
+  `R_X86_64_32`: `S + A` and must fall in `[0, 2^32)`; `32S`: int32;
+  `16`/`8`: truncated after unsigned/signed range checks.
+- `PLT32` for imported functions points to the `.plt` stub after symbol resolution, so it uses
+  the same formula as ordinary PC32; calls to exported functions do not go through the GOT.
+- Overflow and out-of-bounds writes report `LK008`; undefined symbols report `LK005` during import resolution.
+- No `.symtab` is emitted; the section header table and `.shstrtab` are at the end of the file and not in any segment.
 
-## 13. Mach-O 64 读入与合并
+## 13. Mach-O 64 reading and merging
 
-- 输入判定：首 4 字节小端为 `CF FA ED FE`（`0xFEEDFACF`）走 Mach-O；
-  要求 `CPU_TYPE_X86_64`、`CPUSUBTYPE_X86_64_ALL`、`MH_OBJECT`，否则
-  `LK018`。32 位 Mach-O 也归入 Mach-O 分派，由读取器报 `LK018`。
-- 节归并：`__TEXT,__text` → `.text`；`__TEXT,__const` → `.rodata`；
-  `__DATA,__data` → `.data`；`__DATA,__bss`（`S_ZEROFILL`）→ `.bss`；
-  其余节按 `S_ATTR_PURE_INSTRUCTIONS`/`S_ATTR_SOME_INSTRUCTIONS` 与
-  `segname` 归入四类；`__DWARF` 与 `S_ATTR_DEBUG` 节丢弃。
-- 符号：`N_SECT|N_EXT` 为全局定义，`N_SECT` 为局部定义；`N_UNDF|N_EXT`
-  为未定义，`N_ABS` 为绝对；`N_WEAK_DEF`/`N_WEAK_REF` 映射弱定义/
-  弱引用；`N_UNDF` 且 `n_value != 0` 的公共符号按 `n_desc` 对齐放进
-  `.bss`；局部符号用 `@<对象序号>.<符号序号>` 唯一化。
-- 重定位：`LC_SEGMENT_64` 节的 8 字节项。`X86_64_RELOC_UNSIGNED`
-  （8 字节、非 pcrel）→ `S + A`；`SIGNED`/`BRANCH`（4 字节、pcrel）→
-  字段值归一化为 `A - 4` 后走 `S + A - P`。`r_extern=0` 时低 24 位是
-  1 基节号，目标为“输出节基址 + 输入节在输出节内基址 + 字段值”。
-  GOT/TLV/SUBTRACTOR 等类型报 `LK021`。
-- 目标节未参与链接的重定位引用报 `LK021`；重定位字段越界或落在
-  zerofill 节同样报 `LK021`。
+- Input detection: first 4 bytes little-endian `CF FA ED FE` (`0xFEEDFACF`) → Mach-O;
+  requires `CPU_TYPE_X86_64`, `CPUSUBTYPE_X86_64_ALL`, `MH_OBJECT`, else
+  `LK018`. 32-bit Mach-O is also dispatched to Mach-O and reported by the reader as `LK018`.
+- Section merging: `__TEXT,__text` → `.text`; `__TEXT,__const` → `.rodata`;
+  `__DATA,__data` → `.data`; `__DATA,__bss` (`S_ZEROFILL`) → `.bss`;
+  other sections are assigned to the four kinds by `S_ATTR_PURE_INSTRUCTIONS`/`S_ATTR_SOME_INSTRUCTIONS` and
+  `segname`; `__DWARF` and `S_ATTR_DEBUG` sections are discarded.
+- Symbols: `N_SECT|N_EXT` is a global definition, `N_SECT` a local definition; `N_UNDF|N_EXT`
+  is undefined, `N_ABS` absolute; `N_WEAK_DEF`/`N_WEAK_REF` map to weak definition/
+  weak reference; `N_UNDF` common symbols with `n_value != 0` are placed in
+  `.bss` aligned per `n_desc`; local symbols are uniquified with `@<object index>.<symbol index>`.
+- Relocations: 8-byte entries in `LC_SEGMENT_64` sections. `X86_64_RELOC_UNSIGNED`
+  (8 bytes, non-pcrel) → `S + A`; `SIGNED`/`BRANCH` (4 bytes, pcrel) →
+  field value normalized to `A - 4` then `S + A - P`. With `r_extern=0`, the low 24 bits are a
+  1-based section number and the target is "output section base + input section's base within output section + field value".
+  GOT/TLV/SUBTRACTOR and other types report `LK021`.
+- Relocation references to sections not participating in the link report `LK021`; relocation fields out of range or in a
+  zerofill section likewise report `LK021`.
 
-## 14. Mach-O 64 布局、绑定与签名
+## 14. Mach-O 64 layout, binding and signing
 
-- 默认固定基址 `0x100000000`，`--image-base` 可改且必须 4 KiB 对齐
-  （否则 `LK009`）；页大小 `0x1000`。段序固定为
-  `__PAGEZERO`（vmaddr 0、vmsize = image_base、不占文件）→ `__TEXT`
-  （头/加载命令、`__text`、`__const`、`__stubs`）→ `__DATA`
-  （`__data`、`__bss`、`__got`）→ `__LINKEDIT`（bind opcodes、签名）。
-- 两种形态都发 `LC_LOAD_DYLINKER(/usr/lib/dyld)`、`LC_MAIN`、
-  `LC_BUILD_VERSION(platform macOS, minos 11.0)`、`MH_NOUNDEFS` 与
-  `LC_CODE_SIGNATURE`；动态形态另发 `LC_LOAD_DYLIB` 与
-  `LC_DYLD_INFO_ONLY`，并置 `MH_DYLDLINK|MH_TWOLEVEL`。
-- 动态库搜索：`-l system`/`System`/`libSystem` 特判
-  `/usr/lib/libSystem.B.dylib`；其他名字先 `-L`，再 `/usr/lib`、
-  `/usr/local/lib`、`/System/Library/Frameworks`，候选名为原名、
-  `<name>.dylib`、`lib<name>.dylib`、`lib<name>.B.dylib`。
-- 导出查询按名线性扫描 `LC_SYMTAB` 的 `nlist_64`：`N_SECT` 按所在节
-  判定函数/数据；`N_INDR`（libSystem 一类 reexport 桩）按函数处理；
-  `N_ABS` 按数据。只导入函数，数据与 TLS 报 `LK017`。
-- 每个导入在 `__TEXT,__stubs` 生成 6 字节 `FF 25 <disp32>` 桩，指向
-  `__DATA,__got` 的 8 字节槽；立即绑定 opcodes 依次为
-  `SET_DYLIB_ORDINAL_IMM`、`SET_SYMBOL_TRAILING_FLAGS_IMM`、
-  `SET_TYPE_IMM(POINTER)`、`SET_SEGMENT_AND_OFFSET_ULEB`、`DO_BIND`、
-  `DONE`；不写 lazy/weak bind 与 export trie。
-- ad-hoc 签名：`LC_CODE_SIGNATURE` 指向 `__LINKEDIT` 末尾的 SuperBlob，
-  内含 CodeDirectory（SHA-256、`hashType=2`、页大小 4 KiB、
-  `codeLimit` = 签名起始、identifier `tatum-link`、5 个特殊槽）、
-  空 Requirements 与空 Entitlements；签名数据自身不计入页哈希。
-- 布局或签名构造失败报 `LK022`，不产出“看起来成功但无法运行”的文件。
+- Default fixed base `0x100000000`, changeable with `--image-base` and must be 4 KiB aligned
+  (else `LK009`); page size `0x1000`. Segment order fixed as
+  `__PAGEZERO` (vmaddr 0, vmsize = image_base, no file bytes) → `__TEXT`
+  (headers/load commands, `__text`, `__const`, `__stubs`) → `__DATA`
+  (`__data`, `__bss`, `__got`) → `__LINKEDIT` (bind opcodes, signature).
+- Both forms emit `LC_LOAD_DYLINKER(/usr/lib/dyld)`, `LC_MAIN`,
+  `LC_BUILD_VERSION(platform macOS, minos 11.0)`, `MH_NOUNDEFS` and
+  `LC_CODE_SIGNATURE`; the dynamic form additionally emits `LC_LOAD_DYLIB` and
+  `LC_DYLD_INFO_ONLY`, and sets `MH_DYLDLINK|MH_TWOLEVEL`.
+- Shared-library search: `-l system`/`System`/`libSystem` special-cased to
+  `/usr/lib/libSystem.B.dylib`; other names first `-L`, then `/usr/lib`,
+  `/usr/local/lib`, `/System/Library/Frameworks`, with candidate names of the original,
+  `<name>.dylib`, `lib<name>.dylib`, `lib<name>.B.dylib`.
+- Export lookup linearly scans `LC_SYMTAB`'s `nlist_64` by name: `N_SECT` classified as function/data by its
+  section; `N_INDR` (reexport stubs such as libSystem) treated as function;
+  `N_ABS` as data. Only functions are imported; data and TLS report `LK017`.
+- Each import gets a 6-byte `FF 25 <disp32>` stub in `__TEXT,__stubs`, pointing to an 8-byte slot in
+  `__DATA,__got`; eager-bind opcodes in order are
+  `SET_DYLIB_ORDINAL_IMM`, `SET_SYMBOL_TRAILING_FLAGS_IMM`,
+  `SET_TYPE_IMM(POINTER)`, `SET_SEGMENT_AND_OFFSET_ULEB`, `DO_BIND`,
+  `DONE`; no lazy/weak bind or export trie.
+- Ad-hoc signature: `LC_CODE_SIGNATURE` points to a SuperBlob at the end of `__LINKEDIT`,
+  containing a CodeDirectory (SHA-256, `hashType=2`, 4 KiB page size,
+  `codeLimit` = signature start, identifier `tatum-link`, 5 special slots),
+  empty Requirements and empty Entitlements; signature data itself is excluded from page hashes.
+- Layout or signature construction failure reports `LK022`, never producing a file that "looks successful but cannot run".
 
-## 15. 32 位三格式（TC-311）
+## 15. The three 32-bit formats (TC-311)
 
-- 位宽模型：`LinkImage.bits` 由首个输入决定（COFF 机器、ELF class、
-  Mach-O magic）；后续输入不一致报 `LK023`。一条链接命令只产出一个
-  位宽，不做零扩展或重新汇编。
-- 默认基址：PE32 `0x400000`、ELF32 `0x08048000`、Mach-O 32 `0x1000`；
-  `--image-base` 显式给出时仍按格式校验（PE32 必须落在 32 位内，
-  ELF/Mach-O 仍须 4 KiB 对齐）。
-- COFF I386：接受 `DIR32(0x0006)`、`DIR32NB(0x0007)`、`REL32(0x0014)`、
-  `SECTION`、`SECREL`；`REL32` 仍按 `S + A - (P + 4)`。
-- PE32：可选头 magic `0x10B`、大小 `0xE0`、`BaseOfData`、32 位
-  `ImageBase`，数据目录从 `+96` 开始；机器 `0x014C`，特性
-  `EXECUTABLE|32BIT_MACHINE|RELOCS_STRIPPED`。ILT/IAT 槽与终止项均为
-  4 字节，桩为 `FF 25 <IAT 绝对 VA>`。
-- ELF32 读取：`ELFCLASS32`、`ELFDATA2LSB`、`ET_REL`、`EM_386`；节头
-  40 字节、符号 16 字节；接受 `SHT_REL`（隐式加数从字段读）与
-  `SHT_RELA`；`R_386_32/PC32/PLT32/16/8`，GOT 系列报 `LK016`。
-- ELF32 输出：52 字节头、32 字节程序头、40 字节节头；默认解释器
-  `/lib/ld-linux.so.2`；动态节为 `.rel.plt`（`SHT_REL`，8 字节项）、
-  16 字节 `.dynsym`、8 字节 `.dynamic` 与 4 字节 GOT 槽（前 3 个保留），
-  `DT_PLTREL = DT_REL(17)`、`R_386_JMP_SLOT(7)`，桩为
-  `FF 25 <GOT 槽绝对 VA>`。库搜索追加 `i386-linux-gnu`、`lib32` 等
-  目录，并按 ELF class 过滤。
-- Mach-O 32：`MH_MAGIC(0xFEEDFACE)`、`CPU_TYPE_I386(7)`、
-  `LC_SEGMENT`（56 字节命令、68 字节节头）、12 字节 `nlist`；通用
-  `VANILLA(0)` 重定位按 `pcrel`/`length` 映射为绝对 32/16/8 与 PC32，
-  pcrel 加数仍归一化为 `A - 4`。输出 `__TEXT`/`__DATA`/`__LINKEDIT`
-  32 位布局，`__got` 槽 4 字节、`__stubs` 为 `FF 25 <绝对 VA>`；
-  `LC_BUILD_VERSION` 的 minos 取 10.13。现代 macOS 不运行 i386，
-  因此只做结构验证。
-- 32 位与 64 位分支共享节合并、符号表、重定位应用与诊断；差异只在
-  头/命令格式、槽宽与桩寻址方式。
+- Width model: `LinkImage.bits` is determined by the first input (COFF machine, ELF class,
+  Mach-O magic); inconsistent later inputs report `LK023`. One link command produces only one
+  width, with no zero-extension or reassembly.
+- Default bases: PE32 `0x400000`, ELF32 `0x08048000`, Mach-O 32 `0x1000`;
+  when `--image-base` is given explicitly it is still validated per format (PE32 must fit in 32 bits,
+  ELF/Mach-O still require 4 KiB alignment).
+- COFF I386: accepts `DIR32(0x0006)`, `DIR32NB(0x0007)`, `REL32(0x0014)`,
+  `SECTION`, `SECREL`; `REL32` still uses `S + A - (P + 4)`.
+- PE32: optional header magic `0x10B`, size `0xE0`, `BaseOfData`, 32-bit
+  `ImageBase`, data directories start at `+96`; machine `0x014C`, characteristics
+  `EXECUTABLE|32BIT_MACHINE|RELOCS_STRIPPED`. ILT/IAT slots and terminators are
+  4 bytes, stubs are `FF 25 <IAT absolute VA>`.
+- ELF32 reading: `ELFCLASS32`, `ELFDATA2LSB`, `ET_REL`, `EM_386`; section headers
+  40 bytes, symbols 16 bytes; accepts `SHT_REL` (implicit addend read from the field) and
+  `SHT_RELA`; `R_386_32/PC32/PLT32/16/8`, GOT family reports `LK016`.
+- ELF32 output: 52-byte header, 32-byte program headers, 40-byte section headers; default interpreter
+  `/lib/ld-linux.so.2`; dynamic sections are `.rel.plt` (`SHT_REL`, 8-byte entries),
+  16-byte `.dynsym`, 8-byte `.dynamic` and 4-byte GOT slots (first 3 reserved),
+  `DT_PLTREL = DT_REL(17)`, `R_386_JMP_SLOT(7)`, stubs are
+  `FF 25 <GOT slot absolute VA>`. Library search adds `i386-linux-gnu`, `lib32`, etc.
+  directories and filters by ELF class.
+- Mach-O 32: `MH_MAGIC(0xFEEDFACE)`, `CPU_TYPE_I386(7)`,
+  `LC_SEGMENT` (56-byte command, 68-byte section header), 12-byte `nlist`; generic
+  `VANILLA(0)` relocations map by `pcrel`/`length` to absolute 32/16/8 and PC32,
+  pcrel addends still normalized to `A - 4`. Outputs `__TEXT`/`__DATA`/`__LINKEDIT`
+  32-bit layout, `__got` slots 4 bytes, `__stubs` are `FF 25 <absolute VA>`;
+  `LC_BUILD_VERSION` minos is 10.13. Modern macOS does not run i386,
+  so only structural verification is done.
+- The 32-bit and 64-bit branches share section merging, symbol tables, relocation application and diagnostics; differences are only in
+  header/command formats, slot widths and stub addressing.
 
-## 16. 16 位 OMF、MZ 与 .COM（TC-312、TC-313、TC-317、TC-318）
+## 16. 16-bit OMF, MZ and `.COM` (TC-312, TC-313, TC-317, TC-318)
 
-- 输入判定：首字节 `0x80`（THEADR）走 OMF；本节只述 16 位路径，
-  32 位见 §17。32 位段（P=1）或 32 位长度在 16 位模块中报 `LK025`。
-  OMF 与 32/64 位格式混用报 `LK013`；16 位 OMF 下 `--subsystem`、
-  `--dynamic-linker`、`--image-base` 报 `LK009`，`-l` 用于静态库（D14）。
-- 记录读取：`type(1) + length(2 小端，含 checksum) + data + checksum(1)`；
-  长度与文件尾不符、整条记录字节和 mod 256 非零（checksum 为 0 视为
-  未校验）报 `LK024`。首条必须是 `THEADR`，缺少 `MODEND` 报 `LK024`。
-  识别 `THEADR(0x80)`、`LNAMES(0x96)`、`SEGDEF(0x98)`、`GRPDEF(0x9A)`、
-  `EXTDEF(0x8C)`、`COMDEF(0xB0)`、`PUBDEF(0x90)`、`LEDATA(0xA0)`、
-  `LIDATA(0xA2)`、`FIXUPP(0x9C)`、`MODEND(0x8A)`；`COMENT(0x88/0x89)`
-  跳过，其余记录类型报 `LK025`。
-- 组：`GRPDEF` 的组名 + `0xFF <SEGDEF 索引>` 成员映射到输出节，按
-  组名合并；一个节只能属于一个组。布局前按 D10 自动重排：每个组是一个
-  块（成员按原下标升序），非组节为单节块，块按块内最小原下标排序，因此
-  组员在最终节序中必然连续；重排后同步符号、重定位与组成员下标。组结构
-  无效（成员越界/重叠）报 `LK027`。
-- 索引字段变长：`< 0x80` 一字节，否则 `0x80|高 7 位` + 低 8 位。适用于
-  SEGDEF 的名字/类/overlay、PUBDEF 的 group/segment、EXTDEF/PUBDEF 的
-  type、FIXUPP 的 frame/target datum。索引越界报 `LK024`。
-- 重复数据（ADR-0223 D13）：`LIDATA(0xA2)` 的体为段索引 + 16 位偏移 +
-  一个或多个 iterated data block。块是 `Repeat Count(2) + Block
-  Count(2)`；`Block Count == 0` 时后跟 `count(1) + count` 字节字面数据，
-  整体按 `Repeat Count` 重复；非 0 时后跟该数量的嵌套块，整体再重复。
-  展开长度上限 `0xFFFF`（16 位段长）；`Repeat Count == 0`、字面
-  `count == 0`、截断、嵌套超过 32 层、展开越界或目标为 BSS 报 `LK024`。最近数据记录
-  （`last`）以展开后的起点与长度登记，紧随的 `FIXUPP` 按展开后偏移
-  定位。32 位 `A3` 报 `LK025`。
-- 段合并：按 SEGDEF 名合并同名段，基址 `align_up(前一输出段末, 段对齐)`
-  （16 位按 paragraph，即 16 字节）；`A/C/B/P` 组合都接受，长度累加。
-  输出节同时记 16 位长度，超过 64 KiB 报 `LK027`。
-- 符号：`EXTDEF` 登记外部名（重复定义由通用符号表报 `LK004`）；
-  `PUBDEF` 段必须给出，group 字段允许非 0（组索引）但只作校验，绝对
-  PUBDEF 报 `LK025`。局部符号本来就不发布，FIXUPP 直接指向其 SEGDEF，
-  目标偏移留在字段里。
-- 公共符号（ADR-0223 D11）：`COMDEF(0xB0)` 按 `name + type index +
-  data type 0x61(near) + communal length + alignment` 逐个读取，登记为
-  “未定义 + common + size/align”（`size = length × alignment`）。外部
-  索引空间先 `EXTDEF` 后 `COMDEF`，`FIXUPP` 的外部目标按合并序号查名。
-  同名多个公共声明取最大 `size` 与最严 `align`；真实 `PUBDEF` 优先并
-  清除 common 标记。布局前把仍为公共的符号按各自对齐分配进专用 BSS
-  输出节 `.common`（paragraph 对齐，追加在输入节之后），符号值即节内
-  偏移；若镜像只有一个组，`.common` 追加为该组最后成员（D12），16 位
-  偏移与 `SEG` 以组基址为 frame；无组或多组保持独立节。超过 64 KiB 报
-  `LK027`。far COMDEF（data type `0x62`）与非法对齐报
-  `LK025`/`LK024`。`.COM` 因多出 `.common` 节报 `LK028`。
-- FIXUPP：接受 `LOC=1`（16 位偏移）、`LOC=2`（段基址，ADR-0223 D7）
-  与 `LOC=3`（16:16 远指针，ADR-0229）；`THREAD` 子记录与 `LOC=0`
-  （8 位）/`LOC=9/11/13` 报 `LK025`。`FRAME`
-  接受 `TARGET`、`GRPDEF`（D9）与 `SEGDEF`；外部 frame、绝对 frame
-  （FRAME=2/3）报 `LK026`。`TARGET` 为段时转成内部 `LINK_R_ABS16`
-  （`M=1`）或 `LINK_R_PC16`（`M=0`，用于近 call/jmp），`sym=NULL`、
-  `target_sec` 与 `addend` 记录目标偏移；`TARGET` 为外部符号时按
-  EXTDEF 名建 `LINK_R_ABS16`/`LINK_R_PC16`；`TARGET` 为组（`0x55`）
-  只允许 `LOC=2`，登记 frame=组的 `LINK_R_SEG16`。`LOC=2` 要求 `M=1`
-  且无目标位移（P=1，否则 `LK026`），登记 `LINK_R_SEG16`（段目标记
-  `target_sec`，外部符号按名，组目标记 `frame_grp`），加数 0。
-  `LOC=3` 要求 `M=1`，字段为 2 字节偏移 + 2 字节选择子，登记
-  `LINK_R_FAR16`；frame 沿用 `LOC=1` 的组/节/目标三种模型。
-- 布局：MZ 输出段按 16 字节段落对齐，`size_of_image` 为末节尾部按
-  16 向上对齐；入口必须是已定义符号（`LK010`），未定义报 `LK005`。
-  `.COM` 输出要求恰好一个输出段（否则 `LK028`），文件即段数据（DOS
-  装入到 `PSP:0x100`，文件内不加前缀），入口 IP = `0x100 + 入口偏移`。
-- 重定位回填：frame=target 时取目标所在组的基址（目标在组内）或目标
-  节基址，frame=group/section 时取组/节基址。`LINK_R_ABS16` 写
-  `S + A - frame`，`.COM` 额外加 `0x100`；`LINK_R_PC16` 写
-  `S + A - (P + 2)`，目标与字段不在同一段报 `LK026`；`LINK_R_SEG16`
-  写 `frame / 16 + A`，`.COM` 报 `LK028`；`LINK_R_FAR16` 在偏移字段写
-  `S + A - frame`、选择子字段写 `frame / 16`，`.COM` 报 `LK028`。
-  16 位越界报 `LK027`。
-- MZ 重定位表项由 `LINK_R_SEG16` 与 `LINK_R_FAR16` 的选择子半条
-  （字段位置 `offset + 2`）产生；组 frame 不改变表项位置。
-- MZ 头（至少 512 字节、`e_cparhdr=0x20`；重定位表超出 `0x200` 字节时
-  按 paragraph 扩展，镜像随头后移）：`e_cblp`/`e_cp` 由文件长度算出，
-  `e_crlc` 为段基址表项数，表在 `0x1C`，每项 `{段内偏移, 所在节段号}`
-  （`e_lfarlc=0x1C`）；`e_minalloc=0x100`、`e_maxalloc=0xFFFF`，
-  `SS=(镜像末段+1)`、`SP=0x1000`，`CS:IP` 为入口，`e_ovno=0`。镜像从
-  头之后开始，尾部补齐到段落边界。写文件失败报 `LK011`。
-- 静态库（ADR-0223 D14）：`-l <name>` 读 Microsoft Library
-  （`!<arch>` 归档）；参数含路径分隔符或以 `.lib` 结尾按路径打开，否则
-  依次尝试 `<name>.lib`、`<name>`（先 `-L` 目录，后当前目录）。归档头
-  后是 60 字节成员头（名/日期/uid/gid/权限/十进制大小，以反引号加 LF
-  结束），数据
-  按偶数填充；名 `/` 为链接成员（第一个大端、第二个小端），`//` 为
-  长名表，`/<偏移>` 引用长名。字典优先第二链接成员，缺失时按结构探测
-  回退第一链接成员；都没有报 `LK029`。成员偏移指向成员头起点。读取
-  命令行的 `.obj` 后按 `-l` 顺序反复扫描，只拉“未定义且非 common”的
-  符号所在成员并只拉一次，直到一轮无新成员；成员首字节不是 `THEADR`
-  报 `LK030`，重复定义沿用 `LK004`。链接器不产 `.LIB`；归档由
-  `tatum-ar` 负责（ADR-0226/0227，§18），不做 COFF 成员、`u`/`q`/`s`
-  与整库拉取。
-- 批次 2/3/5/6/7 已完成 `SEG`、MZ 重定位表、`GRPDEF`/`DGROUP`、
-  `COMDEF` 与唯一组时公共符号并入组（D12）、`LIDATA` 读写（D13）；
-  批次 8 完成 Microsoft Library 按需拉取（D14）。32 位 OMF 见 §17。
+- Input detection: first byte `0x80` (`THEADR`) → OMF; this section covers only the 16-bit path,
+  32-bit is in §17. A 32-bit segment (P=1) or 32-bit length in a 16-bit module reports `LK025`.
+  Mixing OMF with 32/64-bit formats reports `LK013`; under 16-bit OMF, `--subsystem`,
+  `--dynamic-linker` and `--image-base` report `LK009`, and `-l` is for static libraries (D14).
+- Record reading: `type(1) + length(2 little-endian, including checksum) + data + checksum(1)`;
+  length not matching EOF, or the byte sum of the whole record mod 256 being nonzero (checksum of 0 means
+  unchecked) reports `LK024`. The first record must be `THEADR`, missing `MODEND` reports `LK024`.
+  Recognizes `THEADR(0x80)`, `LNAMES(0x96)`, `SEGDEF(0x98)`, `GRPDEF(0x9A)`,
+  `EXTDEF(0x8C)`, `COMDEF(0xB0)`, `PUBDEF(0x90)`, `LEDATA(0xA0)`,
+  `LIDATA(0xA2)`, `FIXUPP(0x9C)`, `MODEND(0x8A)`; `COMENT(0x88/0x89)` is
+  skipped, other record types report `LK025`.
+- Groups: `GRPDEF`'s group name + `0xFF <SEGDEF index>` members map to output sections, merged by
+  group name; a section may belong to only one group. Before layout, D10 auto-reorders: each group is a
+  block (members in ascending original-index order), non-group sections are single-section blocks, blocks are sorted by
+  the smallest original index within each block, so group members are necessarily contiguous in the final section order; symbols, relocations and member indices are updated after reordering. Invalid group structure
+  (member out of range/overlap) reports `LK027`.
+- Variable-length index fields: `< 0x80` is one byte, otherwise `0x80|high 7 bits` + low 8 bits. Applies to
+  SEGDEF's name/class/overlay, PUBDEF's group/segment, EXTDEF/PUBDEF's
+  type and FIXUPP's frame/target datum. An index out of range reports `LK024`.
+- Repeated data (ADR-0223 D13): the body of `LIDATA(0xA2)` is a segment index + 16-bit offset +
+  one or more iterated data blocks. A block is `Repeat Count(2) + Block
+  Count(2)`; when `Block Count == 0`, it is followed by `count(1) + count` bytes of literal data,
+  and the whole is repeated `Repeat Count` times; when non-zero, it is followed by that many nested blocks, and the whole is repeated again.
+  The expansion length cap is `0xFFFF` (16-bit segment length); `Repeat Count == 0`, literal
+  `count == 0`, truncation, nesting deeper than 32 levels, expansion out of range or a BSS target report `LK024`. The most recent data record
+  (`last`) is registered with the expanded start and length, and the immediately following `FIXUPP` locates by expanded offset.
+  The 32-bit `A3` reports `LK025`.
+- Segment merging: same-named segments merge by SEGDEF name, base `align_up(previous output section end, segment alignment)`
+  (16-bit by paragraph, i.e. 16 bytes); `A/C/B/P` combination types are all accepted, lengths accumulate.
+  The output section also records a 16-bit length; beyond 64 KiB reports `LK027`.
+- Symbols: `EXTDEF` registers external names (duplicate definitions reported by the common symbol table as `LK004`);
+  `PUBDEF` must give a segment, the group field may be non-zero (group index) but is only validated, and absolute
+  PUBDEF reports `LK025`. Local symbols are not published, so FIXUPP points directly to their SEGDEF,
+  with the target offset left in the field.
+- Common symbols (ADR-0223 D11): `COMDEF(0xB0)` is read as `name + type index +
+  data type 0x61(near) + communal length + alignment`, registered as
+  "undefined + common + size/align" (`size = length × alignment`). The external
+  index space is `EXTDEF` first then `COMDEF`; FIXUPP external targets look up names by combined index.
+  Multiple common declarations with the same name take the maximum `size` and strictest `align`; a real `PUBDEF` takes precedence and
+  clears the common flag. Before layout, still-common symbols are allocated into a dedicated BSS
+  output section `.common` per their alignment (paragraph-aligned, appended after input sections), with the symbol value being the
+  offset within the section; if the image has only one group, `.common` is appended as that group's last member (D12), with the 16-bit
+  offset and `SEG` using the group base as frame; with no group or multiple groups it remains a separate section. Beyond 64 KiB reports
+  `LK027`. Far COMDEF (data type `0x62`) and invalid alignment report
+  `LK025`/`LK024`. `.COM` reports `LK028` due to the extra `.common` section.
+- FIXUPP: accepts `LOC=1` (16-bit offset), `LOC=2` (segment base, ADR-0223 D7)
+  and `LOC=3` (16:16 far pointer, ADR-0229); `THREAD` subrecords and `LOC=0`
+  (8-bit) / `LOC=9/11/13` report `LK025`. `FRAME`
+  accepts `TARGET`, `GRPDEF` (D9) and `SEGDEF`; external frames and absolute frames
+  (FRAME=2/3) report `LK026`. A `TARGET` of a segment is converted to internal `LINK_R_ABS16`
+  (`M=1`) or `LINK_R_PC16` (`M=0`, for near call/jmp), with `sym=NULL`,
+  `target_sec` and `addend` recording the target offset; a `TARGET` of an external symbol builds
+  `LINK_R_ABS16`/`LINK_R_PC16` from the EXTDEF name; a `TARGET` of a group (`0x55`)
+  only allows `LOC=2`, registering a frame=group `LINK_R_SEG16`. `LOC=2` requires `M=1`
+  and no target displacement (P=1, else `LK026`), registering `LINK_R_SEG16` (segment target records
+  `target_sec`, external symbols by name, group target records `frame_grp`) with addend 0.
+  `LOC=3` requires `M=1`, with a 2-byte offset + 2-byte selector field, registering
+  `LINK_R_FAR16`; the frame follows the three models of `LOC=1` (group/section/target).
+- Layout: MZ output segments are paragraph-aligned, `size_of_image` is the end of the last section rounded up to
+  16; the entry must be a defined symbol (`LK010`), undefined reports `LK005`.
+  `.COM` output requires exactly one output section (else `LK028`), and the file is the section data (DOS
+  loads it at `PSP:0x100`, no prefix added to the file), with entry IP = `0x100 + entry offset`.
+- Relocation back-patching: frame=target takes the base of the group containing the target (when the target is in a group) or the target
+  section base; frame=group/section takes the group/section base. `LINK_R_ABS16` writes
+  `S + A - frame`, with an extra `0x100` for `.COM`; `LINK_R_PC16` writes
+  `S + A - (P + 2)`, reporting `LK026` if the target and field are in different segments; `LINK_R_SEG16`
+  writes `frame / 16 + A`, reporting `LK028` for `.COM`; `LINK_R_FAR16` writes
+  `S + A - frame` in the offset field and `frame / 16` in the selector field, reporting `LK028` for `.COM`.
+  A 16-bit out-of-range value reports `LK027`.
+- MZ relocation table entries come from the selector half of `LINK_R_SEG16` and `LINK_R_FAR16`
+  (field position `offset + 2`); a group frame does not change the entry position.
+- MZ header (at least 512 bytes, `e_cparhdr=0x20`; when the relocation table exceeds `0x200` bytes it is
+  extended by paragraphs and the image shifts after the header): `e_cblp`/`e_cp` are computed from the file length,
+  `e_crlc` is the number of segment-base entries, the table is at `0x1C`, each entry `{offset within segment, section number containing it}`
+  (`e_lfarlc=0x1C`); `e_minalloc=0x100`, `e_maxalloc=0xFFFF`,
+  `SS=(last image segment+1)`, `SP=0x1000`, `CS:IP` is the entry, `e_ovno=0`. The image starts
+  after the header, with the tail padded to a paragraph boundary. Write failure reports `LK011`.
+- Static libraries (ADR-0223 D14): `-l <name>` reads a Microsoft Library
+  (`!<arch>` archive); if the argument contains a path separator or ends with `.lib`, it is opened as a path; otherwise
+  `<name>.lib` and `<name>` are tried in order (`-L` directories first, then the current directory). After the archive header comes a 60-byte member header (name/date/uid/gid/mode/decimal size, terminated by backtick + LF), with data
+  padded to even length; a name of `/` is the linker member (first big-endian, second little-endian), `//` is the
+  long-name table, and `/<offset>` references a long name. The dictionary prefers the second linker member, falling back to the first by structure probing when absent;
+  if neither exists, `LK029` is reported. Member offsets point to the start of the member header. After reading command-line `.obj` files, `-l` entries are scanned repeatedly in order, pulling only members containing "undefined and non-common"
+  symbols, each pulled once, until a pass pulls nothing new; a member whose first byte is not `THEADR`
+  reports `LK030`, duplicate definitions still use `LK004`. The linker does not produce `.LIB`; archiving is handled by
+  `tatum-ar` (ADR-0226/0227, §18), with no COFF members, `u`/`q`/`s`
+  or whole-archive pulling.
+- Batches 2/3/5/6/7 completed `SEG`, MZ relocation tables, `GRPDEF`/`DGROUP`,
+  `COMDEF` and common-symbol merging into the group for a unique group (D12), `LIDATA` reading/writing (D13);
+  batch 8 completed on-demand Microsoft Library pulling (D14). 32-bit OMF is in §17.
 
-## 17. 32 位 OMF → PE32（TC-320）
+## 17. 32-bit OMF → PE32 (TC-320)
 
-- 位宽判定：预扫描 `SEGDEF` 的 P 位，任一 P=1 即 32 位模块；同一模块
-  同时出现 P=1 与 P=0 的段报 `LK025`。链接位宽由首个输入决定，16/32
-  位 OMF 混链报 `LK023`，与其他格式混用仍报 `LK013`。
-- 记录接受面：`SEGDEF(0x98/0x99)`、`GRPDEF(0x9A/0x9B)`、
-  `PUBDEF(0x90/0x91)`、`LEDATA(0xA0/0xA1)`、`LIDATA(0xA2/0xA3)`、
-  `FIXUPP(0x9C/0x9D)`、`MODEND(0x8A/0x8B)`。数值字段宽度由记录类型
-  决定（`0x99` 段长、`0x91` 符号偏移、`0xA1/0xA3` 块偏移与 Repeat
-  Count、`0x9D` 目标位移为 4 字节）；32 位模块允许窄记录零扩展。
-  `B` 位（big segment）报 `LK025`。
-- 节映射：按段类名 `CODE→.text`、`CONST→.rdata`、`BSS/STACK→.bss`、
-  `DATA→.data`，类名未知时按段名（含/不含前导点）回退，否则归
-  `.data`；同名段合并，对齐取 ACBP 的 A 字段。`GRPDEF` 只校验，
-  平坦 PE 不做组重排。
-- 公共符号：32 位模块的 `COMDEF` 上限 `0xFFFFFFFF`；布局前把仍为
-  公共的符号按各自对齐分配进 `.bss`，符号值即节内偏移；真实
-  `PUBDEF` 优先，far COMDEF 仍报 `LK025`。
-- FIXUPP：32 位模块接受 `LOC=9`（32 位偏移）、`LOC=11`（48 位远
-  指针，ADR-0229）、`LOC=2`（选择子半条，ADR-0229）与 `LOC=13`
-  （32 位段基址，ADR-0230）；`M=1` 为 `LINK_R_ADDR32`（VA）/
-  `LINK_R_FAR32`/`LINK_R_BASE32`，`M=0` 为 `LINK_R_REL32`
-  （`S + A - (P + 4)`）。`M=1` 的段内目标只接受 `FRAME=TARGET`
-  （显式组/节 frame 报 `LK026`）；外部目标的显式 frame 允许并忽略
-  （NASM 远调用的偏移半），`LOC=2` 的选择子半条与 `LOC=13` 同样
-  不约束外部目标的 frame。`M=0` 与 frame 无关，允许 NASM 发出的
-  显式节 frame。字段宽 4 字节，`P=1` 无目标位移、`P=0` 目标位移
-  4 字节。`LOC=11` 占 6 字节（4 偏移 + 2 选择子），`LOC=2` 占
-  2 字节，`LOC=13` 占 4 字节。`LOC=13` 的 `M=0`、`P=0` 与组目标
-  报 `LK026`。其余 LOC 报 `LK025`。
-- 内部目标以 `target_sec + addend` 登记，外部目标按 `EXTDEF/COMDEF`
-  名登记并标记 `used`；`link_relocs_apply()` 对 `sym == NULL` 且
-  `target_sec >= 0` 的 `ADDR32/REL32/FAR32` 取目标节 RVA。
-  `FAR32` 写 `S + A` 的 4 字节偏移、选择子字段写 0；`SEG32` 只校验
-  目标并把 2 字节选择子写 0（平坦 PE 无选择子语义）；`BASE32`
-  （`LOC=13`）同样只校验目标并把 4 字节基址字段写 0。
-- 阶段：读对象 → 按需拉取静态库 → 分配公共 → `link_imports_resolve`
-  （建 `.idata` 与 `FF 25` 桩）→ `link_layout` → `link_import_fixup`
-  → 重定位回填 → `link_pe_write_file`。
-- `-l`：名字以 `.dll` 结尾（大小写不敏感）走 PE 导出表导入，无路径时
-  去掉后缀按 `-L` → `SystemRoot/System32` → 当前目录搜索，找不到报
-  `LK006`；其余按 OMF 静态库（`<name>.lib` → `<name>`，先 `-L` 后
-  当前目录）按需拉取，找不到报 `LK029`，成员位宽不一致报 `LK023`。
-- CLI：默认镜像基址 `0x400000`，接受 `--subsystem` 与 `--image-base`
-  （必须落在 32 位内）；`--dynamic-linker` 与 `.com` 输出报 `LK009`。
-- 不做的：4 GByte 段、16 位模块的 `LOC=13`、`LOC=5/6` 加载器解析、
-  `LOC=1` 在 32 位模块中的平坦映射、overlay、LE/LX/PharLap 输出、
-  PE 的 `.reloc` 与 ASLR。
+- Bit-width detection: pre-scan the P bits of `SEGDEF`; any P=1 means a 32-bit module; a module containing
+  both P=1 and P=0 segments reports `LK025`. The link width is determined by the first input; mixing 16/32-bit
+  OMF reports `LK023`, and mixing with other formats still reports `LK013`.
+- Accepted record surface: `SEGDEF(0x98/0x99)`, `GRPDEF(0x9A/0x9B)`,
+  `PUBDEF(0x90/0x91)`, `LEDATA(0xA0/0xA1)`, `LIDATA(0xA2/0xA3)`,
+  `FIXUPP(0x9C/0x9D)`, `MODEND(0x8A/0x8B)`. Numeric field widths are determined by the record type
+  (`0x99` segment length, `0x91` symbol offset, `0xA1/0xA3` block offset and Repeat
+  Count, `0x9D` target displacement are 4 bytes); 32-bit modules allow narrow records to be zero-extended.
+  The `B` bit (big segment) reports `LK025`.
+- Section mapping: by segment class name `CODE→.text`, `CONST→.rdata`, `BSS/STACK→.bss`,
+  `DATA→.data`, with a fallback to the segment name (with/without leading dot) for unknown classes, otherwise
+  `.data`; same-named segments merge, alignment from the A field of ACBP. `GRPDEF` is validation-only;
+  flat PE does not reorder groups.
+- Common symbols: `COMDEF` in 32-bit modules caps at `0xFFFFFFFF`; before layout, still-common
+  symbols are allocated into `.bss` by their alignment, with the symbol value being the offset within the section; real
+  `PUBDEF` takes precedence, far COMDEF still reports `LK025`.
+- FIXUPP: 32-bit modules accept `LOC=9` (32-bit offset), `LOC=11` (48-bit far
+  pointer, ADR-0229), `LOC=2` (selector half, ADR-0229) and `LOC=13`
+  (32-bit segment base, ADR-0230); `M=1` maps to `LINK_R_ADDR32` (VA)/
+  `LINK_R_FAR32`/`LINK_R_BASE32`, `M=0` maps to `LINK_R_REL32`
+  (`S + A - (P + 4)`). For `M=1`, in-segment targets accept only `FRAME=TARGET`
+  (explicit group/section frames report `LK026`); explicit frames for external targets are allowed and ignored
+  (NASM's far-call offset half), and the selector half of `LOC=2` and `LOC=13` likewise do not constrain external-target frames. `M=0` is frame-independent, allowing NASM-emitted
+  explicit section frames. Field width is 4 bytes, with `P=1` no target displacement and `P=0` a 4-byte target
+  displacement. `LOC=11` occupies 6 bytes (4 offset + 2 selector), `LOC=2` occupies
+  2 bytes, `LOC=13` occupies 4 bytes. `LOC=13` with `M=0`, `P=0` or a group target
+  reports `LK026`. Other LOCs report `LK025`.
+- Internal targets are registered as `target_sec + addend`, external targets by `EXTDEF/COMDEF`
+  name and marked `used`; `link_relocs_apply()` for `sym == NULL` and
+  `target_sec >= 0` in `ADDR32/REL32/FAR32` takes the target section RVA.
+  `FAR32` writes the 4-byte `S + A` offset and 0 in the selector field; `SEG32` only validates
+  the target and writes 0 in the 2-byte selector (flat PE has no selector semantics); `BASE32`
+  (`LOC=13`) likewise only validates the target and writes 0 in the 4-byte base field.
+- Phases: read objects → pull static libraries on demand → allocate commons → `link_imports_resolve`
+  (build `.idata` and `FF 25` stubs) → `link_layout` → `link_import_fixup`
+  → back-patch relocations → `link_pe_write_file`.
+- `-l`: a name ending in `.dll` (case-insensitive) goes through PE export-table import; with no path, strip the suffix and search `-L` → `SystemRoot/System32` → current directory, not found reports
+  `LK006`; other names are pulled on demand as OMF static libraries (`<name>.lib` → `<name>`, first `-L` then
+  current directory), not found reports `LK029`, inconsistent member width reports `LK023`.
+- CLI: default image base `0x400000`, accepts `--subsystem` and `--image-base`
+  (must fit in 32 bits); `--dynamic-linker` and `.com` output report `LK009`.
+- Not doing: 4 GByte segments, `LOC=13` in 16-bit modules, `LOC=5/6` loader resolution,
+  flat mapping of `LOC=1` in 32-bit modules, overlays, LE/LX/PharLap output,
+  PE `.reloc` and ASLR.
 
-## 18. 归档工具 tatum-ar（TC-321 / TC-322）
+## 18. Archive tool tatum-ar (TC-321 / TC-322)
 
-- 独立可执行目标，只产出 Microsoft Library（`!<arch>` 归档），成员
-  必须是 16 或 32 位 OMF；同一归档允许混放（位宽由链接器拉取时判定）。
-- CLI：`tatum-ar r <archive> <object>...`（归档不存在则创建，存在则
-  合并）、`tatum-ar d <archive> <member>...`（删除指定成员）、
-  `tatum-ar t <archive>`（每行一个成员名）、
-  `tatum-ar x <archive> [member...]`（提取到当前目录）；退出码
-  0/1/2，诊断前缀 `AR001`–`AR008`。
-- 布局：全局头后依次是第一链接成员（大端：符号数、成员偏移、NUL
-  结尾符号名）、第二链接成员（小端：成员数、成员偏移、符号数、1 基
-  成员序号、符号名）、可选 `//` 长名表、普通成员。成员头 60 字节，
-  数据偶数补 `\n`；时间/uid/gid/权限固定 `0`，成员偏移指向成员头
-  起点，保证逐字节可复现。
-- 合并（`r`）：保留既有成员的原顺序，同名成员**原位替换**（数据与
-  符号取新文件），新成员按命令行顺序追加到末尾；字典整体重建；同一
-  命令行内 basename 重复报 `AR005`。归档不存在时从零创建，字节与
-  ADR-0226 一致。
-- 删除（`d`）：按名字精确匹配，剩余成员保持原顺序重建字典；任一成员
-  不存在报 `AR008` 且不写文件；允许删空（只有两个链接成员，140 字节）。
-- 写归档先写同目录 `<archive>.tmp` 再原子替换，校验失败不破坏既有
-  归档（`AR003` 报写入失败）。
-- 成员名取输入 basename；≤ 15 字节直接写，超过写 `//` 长名表并用
-  `/偏移` 引用；同名成员报 `AR005`。
-- 符号索引只收**定义**：`PUBDEF(0x90/0x91)` 与 near `COMDEF(0xB0)`；
-  `EXTDEF` 是引用，不入；同成员去重，跨成员同名报 `AR006`。
-- 输入校验：记录框架（类型最高位、长度、校验和）、首 `THEADR`、末
-  `MODEND`；其余记录只做框架校验后跳过，记录接受面仍由链接器在
-  拉取成员时判定。合并与删除时既有成员同样要过这道校验。
-- `x` 只写 basename，拒绝空名、`.`/`..` 与含路径分隔符的成员名
-  （`AR007`）；指定成员不存在报 `AR008`。
-- 不做：`u`/`q`/`s`（归档时间字段固定 `0`，没有 mtime 可比较）、
-  COFF/ELF/Mach-O 成员、跨成员重复公共符号。
-
+- Separate executable target, producing only Microsoft Libraries (`!<arch>` archives), whose members
+  must be 16- or 32-bit OMF; a single archive may mix them (width is determined by the linker when pulling).
+- CLI: `tatum-ar r <archive> <object>...` (create if absent, merge if present),
+  `tatum-ar d <archive> <member>...` (delete named members),
+  `tatum-ar t <archive>` (one member name per line),
+  `tatum-ar x <archive> [member...]` (extract to the current directory); exit codes
+  0/1/2, diagnostic prefix `AR001`–`AR008`.
+- Layout: after the global header come the first linker member (big-endian: symbol count, member offsets, NUL-
+  terminated symbol names), the second linker member (little-endian: member count, member offsets, symbol count, 1-based
+  member indices, symbol names), an optional `//` long-name table and regular members. Member headers are 60 bytes,
+  with data padded to even length using `\n`; time/uid/gid/mode are fixed at `0`, and member offsets point to the start of the member
+  header, ensuring byte-for-byte reproducibility.
+- Merge (`r`): preserves existing members' original order; same-named members are **replaced in place** (data and
+  symbols taken from the new file), new members are appended in command-line order; the dictionary is fully rebuilt; duplicate
+  basenames within one command line report `AR005`. If the archive does not exist it is created from scratch, byte-identical
+  to ADR-0226.
+- Delete (`d`): exact name matching, remaining members keep their original order with the dictionary rebuilt; any member
+  not found reports `AR008` and no file is written; deleting to empty is allowed (only the two linker members, 140 bytes).
+- Archive writes go to `<archive>.tmp` in the same directory followed by an atomic replace; a validation failure does not damage the existing
+  archive (`AR003` reports write failure).
+- Member names come from the input basename; names ≤ 15 bytes are written directly, longer names go into the `//` long-name table and are
+  referenced as `/<offset>`; duplicate member names report `AR005`.
+- The symbol index includes only **definitions**: `PUBDEF(0x90/0x91)` and near `COMDEF(0xB0)`;
+  `EXTDEF` is a reference and is excluded; deduplicated within a member, the same name across members reports `AR006`.
+- Input validation: record framing (type high bit, length, checksum), first `THEADR`, last
+  `MODEND`; other records only receive framing validation before being skipped; the accepted-record set is still determined by the linker when
+  pulling members. Existing members also go through this validation during merge and delete.
+- `x` writes only the basename, rejecting empty names, `.`/`..` and member names containing path separators
+  (`AR007`); a named member not found reports `AR008`.
+- Not doing: `u`/`q`/`s` (archive time fields are fixed at `0`, so there is no mtime to compare),
+  COFF/ELF/Mach-O members, cross-member duplicate common symbols.

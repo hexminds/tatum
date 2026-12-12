@@ -1,7 +1,7 @@
 ---
-title: Tatum 宏语言参考
+title: Tatum Macro Language Reference
 doc_id: KEYWORDS
-version: 0.27
+version: 0.28
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
@@ -9,141 +9,141 @@ category: design
 source_of_truth: true
 ---
 
-# Tatum 宏语言参考（M6）
+# Tatum Macro Language Reference (M6)
 
-Tatum 是面向汇编语言的宏预处理器，借鉴 m4 与 NASM 的宏语义，输出为纯文本，供下游汇编器消费。工具本身自带汇编阶段：默认一条命令走完「宏替换 + 汇编」并出产物（ADR-0072），本文描述的宏语言在 `-E` 下单独可见。
+Tatum is a macro preprocessor for assembly languages. It borrows macro semantics from m4 and NASM and emits plain text for consumption by a downstream assembler. The tool itself includes an assembly stage: by default a single command performs "macro expansion + assembly" and produces artifacts (ADR-0072). The macro language described here is visible on its own under `-E`.
 
-## 1. 词法规则
+## 1. Lexical Rules
 
-### 1.1 指令前缀
+### 1.1 Directive Prefix
 
-- `%` 是指令前缀。行首的 `%name` 是预处理指令。
-- 前缀可通过命令行 `-p/--prefix` 改为其他单字符标点（见第 7 节）；本文其余部分均以默认 `%` 描述。改动前缀只影响词法层的元记号，宏调用仍是裸标识符。
-- 行内的 `%name` 若不是指令位置，**原样透传**到输出（兼容 GAS 风格 `%eax` 等寄存器写法）。
-- `%%` 是转义序列，输出为字面量单个 `%`，且不触发任何宏展开。
-- `%+` 是记号拼接运算符（见 3.4）。
-- `%N`（N 为数字）在宏体内表示第 N 个参数引用（见 3.2）。
+- `%` is the directive prefix. `%name` at the start of a line is a preprocessor directive.
+- The prefix can be changed to another single punctuation character with `-p/--prefix` on the command line (see section 7); the rest of this document assumes the default `%`. Changing the prefix affects only meta-tokens at the lexical layer; macro calls remain bare identifiers.
+- An in-line `%name` that is not in a directive position is **passed through verbatim** to the output (supporting GAS-style register spellings such as `%eax`).
+- `%%` is an escape sequence that emits a single literal `%` and does not trigger any macro expansion.
+- `%+` is the token-concatenation operator (see 3.4).
+- `%N` (N a number) inside a macro body denotes a reference to the Nth argument (see 3.2).
 
-### 1.2 注释
+### 1.2 Comments
 
-注释按两个**互相独立**的维度划分：
+Comments are divided along two **independent** dimensions:
 
-| 维度 | 取值 | 含义 |
-|------|------|------|
-| 形态 | 行注释 / 块注释 | 行注释到行尾结束；块注释由起始符与结束符界定，可以跨行 |
-| 保留性 | 可保留 / 不可保留 | 可保留注释原样出现在输出中；不可保留注释被移除 |
+| Dimension | Values | Meaning |
+| --- | --- | --- |
+| Shape | line comment / block comment | A line comment runs to end of line; a block comment is delimited by start and end markers and may span lines |
+| Retention | keepable / discardable | A keepable comment appears verbatim in the output; a discardable comment is removed |
 
-两种划分互不蕴含：**行注释不等于可保留注释**，块注释也不等于不可保留注释。四种组合（可保留行注释、不可保留行注释、可保留块注释、不可保留块注释）均可通过注释规则表配置。
+The two divisions do not imply each other: **a line comment is not necessarily keepable**, nor is a block comment necessarily discardable. All four combinations (keepable line comment, discardable line comment, keepable block comment, discardable block comment) can be configured through the comment rule table.
 
-内置默认规则表（四种注释表示方式）：
+Built-in default rule table (four comment representations):
 
-| 形态 | 起始符 | 结束符 | 保留性 |
-|------|--------|--------|--------|
-| 行注释 | `;` | 行尾 | 可保留 |
-| 行注释 | `;;` | 行尾 | 不可保留 |
-| 块注释 | `/*` | `*/` | 可保留 |
-| 块注释 | `/**` | `**/` | 不可保留 |
+| Shape | Start marker | End marker | Retention |
+| --- | --- | --- | --- |
+| Line comment | `;` | end of line | keepable |
+| Line comment | `;;` | end of line | discardable |
+| Block comment | `/*` | `*/` | keepable |
+| Block comment | `/**` | `**/` | discardable |
 
-- 行注释不可跨行。块注释可以跨行，块注释内部的每个 `\n` 都计入源行号。
-- 同一位置可匹配多条规则时：先按**保留性优先级**筛选（默认不可保留优先，可用 `comment-priority`/`--comment-priority` 改为可保留优先），再在选定的保留性内按**最长起始符**匹配。
-- 块注释默认**不嵌套**：遇到匹配的结束符即终止。可通过配置键 `comment-nesting` 或命令行 `--comment-nesting on` 开启嵌套；开启后内层的块注释起始符会按最长匹配压入嵌套栈，并由对应结束符逐层关闭（最多 32 层），内层可换用另一条块注释规则（如 `/**` 与 `**/`）。
-- 字符串内部的注释起始符不开启注释（字符串优先），字符串本身仍不可跨行，未闭合时报错。
-- 注释对语义层完全透明：指令参数、宏定义体、宏调用实参与表达式中的注释都不参与语义；保留性只影响输出，不影响语义。
-- 不可保留的块注释被移除时**保留内部换行**，输出行数与输入行数一致；块注释内部没有换行时改为输出一个空格，避免相邻记号粘连。
-- 可保留注释按其原文输出（见第 8 节）。
-- 注释规则表通过配置文件 `comments` 数组配置（见 7.1）；命令行 `--comment` 只改写第一条行注释规则（见第 7 节）。
-- `%dnl` 删除自身直到行尾的全部内容；位于行首时整行（含换行）从输出中剥离。在 `%define` 体内出现时同样截断宏体。
+- Line comments cannot span lines. Block comments may span lines, and every `\n` inside a block comment counts toward the source line number.
+- When several rules match at the same position: filter first by **retention priority** (discardable by default; `comment-priority`/`--comment-priority` can switch to keepable first), then match by **longest start marker** within the chosen retention class.
+- Block comments are **not nested** by default: the first matching end marker terminates the comment. Nesting can be enabled with config key `comment-nesting` or `--comment-nesting on`. When enabled, inner block-comment start markers are pushed onto a nesting stack by longest match and closed by their corresponding end markers (up to 32 levels); an inner level may use a different block-comment rule (such as `/**` with `**/`).
+- A comment start marker inside a string does not start a comment (strings take priority). Strings still cannot span lines, and an unterminated string is an error.
+- Comments are completely transparent to semantics: comments in directive arguments, macro definition bodies, macro call arguments, and expressions do not participate in semantics; retention affects output only.
+- When a discardable block comment is removed, its **internal newlines are preserved** so output line count matches input; if the block comment contains no newline, one space is emitted instead to avoid gluing adjacent tokens.
+- Keepable comments are emitted verbatim (see section 8).
+- The comment rule table is configured through the `comments` array in the config file (see 7.1); `--comment` on the command line only rewrites the first line-comment rule (see section 7).
+- `%dnl` deletes everything from itself to end of line; at the start of a line, the whole line (including the newline) is stripped from output. Inside a `%define` body it likewise truncates the body.
 
-### 1.3 标识符
+### 1.3 Identifiers
 
-- 首字符：`A-Z a-z _ . @ # $`
-- 内部字符：首字符集 + `0-9 ? ~`
-- `$` 后紧跟十六进制数字时是 `$hex` 数字字面量（如 `$ff`），否则可作标识符开头。
-- 注意：`?`、`~`、`:` 作为表达式运算符使用时，若紧邻标识符需以空白分隔（`a?b` 是一个标识符，不是三目表达式的一部分）。
+- First character: `A-Z a-z _ . @ # $`
+- Subsequent characters: the first-character set plus `0-9 ? ~`
+- `$` followed immediately by hexadecimal digits is a `$hex` numeric literal (such as `$ff`); otherwise it may start an identifier.
+- Note: when `?`, `~`, and `:` are used as expression operators, whitespace is required if they are adjacent to an identifier (`a?b` is one identifier, not part of a ternary expression).
 
-### 1.4 数字字面量
+### 1.4 Numeric Literals
 
-| 形式 | 进制 | 示例 |
-|------|------|------|
-| 十进制 | 10 | `123` |
+| Form | Base | Example |
+| --- | --- | --- |
+| Decimal | 10 | `123` |
 | `0x`/`0X` | 16 | `0x1F` |
 | `0b`/`0B` | 2 | `0b101` |
 | `0o`/`0O` | 8 | `0o17` |
 | `$` | 16 | `$ff` |
 
-- 允许 `_` 作数字分隔符：`1_000_000`。
-- 词法层宽松收集数字字符（含字母与 `_`），合法性与溢出由表达式求值时校验：非法数字字符、超过 64 位均报错。
+- `_` is allowed as a digit separator: `1_000_000`.
+- The lexer collects numeric characters loosely (including letters and `_`); validity and overflow are checked during expression evaluation: invalid numeric characters and values wider than 64 bits are errors.
 
-### 1.5 字符串与字符常量
+### 1.5 Strings and Character Constants
 
-- `'...'` 与 `"..."`：**不做任何转义处理**，原文（含引号）保留；`'a\nb'` 是 4 个字节。三种引号都没有双写逃逸（ADR-0069）。
-- `` `...` ``：反引号串，支持反斜杠转义（`\` 后跟任意字符不终止字符串），集合见 3.7。
-- 在表达式中仅允许**单引号或反引号字符常量**：1–8 字节，多字节按小端打包（`'ab'` = `0x6261`）。双引号串与空字符常量报错（ADR-0069 D3）。
+- `'...'` and `"..."`: **no escape processing**; the raw text including quotes is preserved; `'a\nb'` is 4 bytes. All three quote forms lack doubling escapes (ADR-0069).
+- `` `...` ``: backquoted string, supporting backslash escapes (`\` followed by any character does not terminate the string); see 3.7 for the set.
+- In expressions only **single-quoted or backquoted character constants** are allowed: 1–8 bytes, multi-byte constants packed little-endian (`'ab'` = `0x6261`). Double-quoted strings and empty character constants are errors (ADR-0069 D3).
 
-### 1.6 行续接
+### 1.6 Line Continuation
 
-物理行以 `\`（行尾最后一个字符）结尾时与下一物理行拼接为一个逻辑行。`\` 之后有空白则不续行。
+When a physical line ends with `\` (as the last character on the line), it is joined with the next physical line into one logical line. Whitespace after `\` prevents continuation.
 
-## 2. 表达式
+## 2. Expressions
 
-int64 有符号算术（内部以 uint64 计算，回绕、无未定义行为）。
+Signed int64 arithmetic (computed internally as uint64, with wrapping and no undefined behavior).
 
-### 2.1 运算符（优先级从高到低）
+### 2.1 Operators (highest to lowest precedence)
 
-| 优先级 | 运算符 | 说明 |
-|--------|--------|------|
-| 1 | `+ - ~ !`（一元） | 取负按位回绕 |
-| 2 | `* / %` | C 截断语义 |
+| Precedence | Operators | Notes |
+| --- | --- | --- |
+| 1 | `+ - ~ !` (unary) | Negation wraps bitwise |
+| 2 | `* / %` | C truncation semantics |
 | 3 | `+ -` | |
-| 4 | `<< >>` | 算术右移 |
-| 5 | `< > <= >=` | 结果 0/1 |
-| 6 | `== !=` | 结果 0/1 |
+| 4 | `<< >>` | Arithmetic right shift |
+| 5 | `< > <= >=` | Result 0/1 |
+| 6 | `== !=` | Result 0/1 |
 | 7 | `&` | |
 | 8 | `^` | |
 | 9 | `|` | |
-| 10 | `&&` | 双侧求值，结果 0/1 |
-| 11 | `||` | 双侧求值，结果 0/1 |
-| 12 | `?:` | 双侧求值 |
+| 10 | `&&` | Both sides evaluated, result 0/1 |
+| 11 | `||` | Both sides evaluated, result 0/1 |
+| 12 | `?:` | Both sides evaluated |
 
-### 2.2 语义细则
+### 2.2 Semantic Details
 
-- 除法/取模：除零报错；`INT64_MIN / -1`（溢出）报错。
-- 移位：计数 `<0` 或 `>=64` 报错；`>>` 为算术右移。
-- `&&`、`||`、`?:` **双侧都求值**（对齐 NASM 的简单求值语义），因此表达式必须是纯的（本语言中表达式无副作用，总是成立）。
-- `%` 既是取模运算符又是指令前缀：表达式中孤立的 `%` 自动识别为取模。
-- 表达式中的裸标识符必须是已定义的宏（先展开后求值）；展开后仍残留的标识符报错 "undefined identifier"。
+- Division/modulo: division by zero is an error; `INT64_MIN / -1` (overflow) is an error.
+- Shifts: a count `<0` or `>=64` is an error; `>>` is an arithmetic right shift.
+- `&&`, `||`, and `?:` **evaluate both sides** (matching NASM's simple evaluation semantics), so expressions must be pure (they are in this language and have no side effects).
+- `%` is both the modulo operator and the directive prefix: an isolated `%` in an expression is recognized as modulo.
+- A bare identifier in an expression must be a defined macro (expanded before evaluation); identifiers still present after expansion report "undefined identifier".
 
-## 3. 单行宏指令
+## 3. Single-Line Macro Directives
 
 ### 3.1 `%define` / `%idefine`
 
 ```
-%define NAME[(p1,p2,...)] 宏体
-%idefine NAME[(p1,p2,...)] 宏体
+%define NAME[(p1,p2,...)] body
+%idefine NAME[(p1,p2,...)] body
 ```
 
-- **惰性展开**：调用时才展开宏体。
-- `i` 变体：宏名大小写不敏感（内部以小写键存储）。
-- **调用形态是裸标识符**（不带 `%`）：`db WIDTH` 即展开 `WIDTH`。
-- 宏名大小写敏感（除非 `i` 变体定义）；指令名大小写不敏感。
-- `%define` 系列与 `%macro` 系列使用**独立命名空间**：同名定义可以共存且互不覆盖。同名时按位置区分：行首名字命中多行宏则按多行宏调用，其余位置按单行宏展开。
-- 参数列表：可在宏体内以 `%1`..`%N` 引用参数（`%0` 为实参个数），也可直接使用**形参名**引用对应参数（见 3.2）。
-- 形参名大小写敏感，仅匹配若干裸标识符；同名形参重复声明时报错。
-- `%define NAME()`（空参数列表）定义**零参函数式宏**：调用必须写作 `NAME()`，括号被消费；单独的 `NAME` 不展开。这与 `%define NAME`（无括号）的普通无参宏不同。
-- 函数式宏（有参宏与零参函数式宏）调用要求宏名后**紧邻无空格**的 `(`：`AREA(2,3)` 是调用，`AREA (2,3)` 按字面量保留（不报错）。
-- 实参个数必须与定义一致，否则报错。
-- 实参先各自独立展开（m4 式预展开），再代入宏体。
-- 花括号 `{...}` 用于实参分组：内部逗号不作分隔符，花括号本身被剥离（`AREA({1,2}, 3)`）。
-- 宏体中的注释与 `%dnl` 之后的内容在定义时被丢弃。
-- 重定义同名宏：**静默替换**，后定义生效（无论大小写敏感形式是否一致，以存储键为准）。与 NASM 一致；多行宏的重定义仍告警（见 ADR-0040 D2）。
-- 空宏体合法（展开为空）。
+- **Lazy expansion**: the body is expanded at invocation time.
+- The `i` variant: macro name matching is case-insensitive (stored internally under a lowercase key).
+- **Invocation form is a bare identifier** (without `%`): `db WIDTH` expands `WIDTH`.
+- Macro names are case-sensitive (unless defined with an `i` variant); directive names are case-insensitive.
+- The `%define` family and `%macro` family use **separate namespaces**: same-name definitions coexist without overriding each other. At the same name, position disambiguates: a leading name matching a multi-line macro is a macro call; elsewhere it is a single-line expansion.
+- Parameter list: inside the body, arguments can be referenced as `%1`..`%N` (`%0` is the argument count), or directly by **formal parameter name** (see 3.2).
+- Formal parameter names are case-sensitive and match only bare identifiers; duplicate declarations of the same parameter name are an error.
+- `%define NAME()` (empty parameter list) defines a **zero-parameter function-like macro**: invocation must be written `NAME()` and the parentheses are consumed; a bare `NAME` does not expand. This differs from an ordinary parameterless `%define NAME` (no parentheses).
+- Function-like macros (with parameters and zero-parameter function-like macros) require an **immediately adjacent `(` with no whitespace**: `AREA(2,3)` is an invocation, while `AREA (2,3)` is kept literally (no error).
+- The number of actual arguments must match the definition, otherwise an error is reported.
+- Actual arguments are each expanded independently first (m4-style pre-expansion), then substituted into the body.
+- Braces `{...}` group arguments: internal commas are not separators and the braces themselves are stripped (`AREA({1,2}, 3)`).
+- Comments in the body and anything after `%dnl` are discarded at definition time.
+- Redefining a same-name macro: **silent replacement**, with the later definition taking effect (regardless of case-sensitivity form, the storage key decides). This matches NASM; multi-line macro redefinition still warns (see ADR-0040 D2).
+- An empty macro body is legal (expands to nothing).
 
-### 3.2 参数引用
+### 3.2 Parameter References
 
-- `%1`..`%N`：第 N 个实参的全部记号。N 超出形参个数时在**定义时**报错。
-- `%0`：实参个数（数字字面量）。
-- 形参名：宏体中的裸标识符若与某个形参名完全相同（大小写敏感），展开为对应实参，效果等价于 `%N`。定义时即完成该识别，因此可与 `%N` 混用，且不会被同名全局宏抢占。
-- 只有 `TK_IDENT` 记号参与形参名匹配：字符串/字符常量内的同名文本保持原样，`%name` 形式的记号也不匹配。
+- `%1`..`%N`: all tokens of the Nth actual argument. An N beyond the formal parameter count is an error **at definition time**.
+- `%0`: number of actual arguments (numeric literal).
+- Formal parameter name: a bare identifier in the body that exactly matches a formal parameter name (case-sensitive) expands to the corresponding argument, equivalent to `%N`. This recognition happens at definition time, so it can be mixed with `%N` and cannot be stolen by a same-name global macro.
+- Only `TK_IDENT` tokens participate in formal-name matching: identical text inside string/character constants is left alone, as are tokens in the `%name` form.
 
 ```
 %define add(a, b) (a + b)
@@ -154,7 +154,7 @@ db mix(3, 4)            ; → db 3 * 3
 
 ### 3.3 `%xdefine` / `%ixdefine`
 
-**定义时展开**：宏体在定义点即完成展开，存储展开结果；之后的宏重定义不影响已存储的内容。
+**Expansion at definition time**: the body is fully expanded at the definition point and the result is stored; later macro redefinitions do not affect the stored content.
 
 ```
 %define a 1
@@ -163,36 +163,36 @@ db mix(3, 4)            ; → db 3 * 3
 %define a 2
 ```
 
-### 3.4 `%+` 记号拼接
+### 3.4 `%+` Token Concatenation
 
-合并左右两个记号的文本（`%name` 还原 `%` 前缀），拼接结果重新词法分析并再次展开。行首/行尾（无左/右操作数）的 `%+` 静默丢弃。
+Merges the text of the tokens on the left and right (`%name` restores the `%` prefix); the concatenated text is re-lexed and expanded again. `%+` at the start or end of a line (missing left/right operand) is silently discarded.
 
 ```
 %define PRE 0x
-db PRE %+ ff        ; → db 0xff   （拼接后重词法为十六进制数）
+db PRE %+ ff        ; → db 0xff   (re-lexed as a hex number after concatenation)
 %define cat(a,b) %1 %+ %2
 db cat(12, 34)      ; → db 1234
 ```
 
 ### 3.5 `%assign` / `%iassign`
 
-**定义时求值**：宏体展开后按表达式求值为 int64 并存储数值；调用时展开为该数值的十进制字面量。
+**Evaluation at definition time**: the body is expanded and evaluated as an int64 expression, and the value is stored; at invocation it expands to the decimal literal of that value.
 
 ```
 %assign TOTAL 1 + 2 * 3   ; db TOTAL → 7
-%assign ch 'ab'           ; 数值 25185，并告警提示改用 %define
+%assign ch 'ab'           ; value 25185, with a warning suggesting %define
 ```
 
-**没有字符串宏**：`%assign` 只存数值，`%assign ch 'ab'` 存的就是 25185（字符常量按 1..8 字节小端打包），展开为 `db 25185`。折叠时在定义点发一条警告（ADR-0051）：
+**No string macros**: `%assign` stores only a value; `%assign ch 'ab'` stores 25185 (character constants are packed little-endian in 1..8 bytes) and expands to `db 25185`. At folding time one warning is emitted at the definition point (ADR-0051):
 
 ```
 test.tasm:1: warning: character constant 'ab' folded into 25185 in
              '%assign ch'; use %define for a string macro
 ```
 
-想按字符逐字节写出，用 `%define ch 'ab'`（`db ch` → `61 62`）或直接写 `db 'ab'`；`%assign` 路径下 `db ch` 会按值域报错（ADR-0031 D2），`dw`/`dd`/`dq ch` 则与 NASM 字节一致。参与运算的写法（`'ab' + 1` → 25186）属于求值意图，不告警。
+To emit characters byte by byte, use `%define ch 'ab'` (`db ch` → `61 62`) or write `db 'ab'` directly. Under `%assign`, `db ch` reports a value-range error (ADR-0031 D2), while `dw`/`dd`/`dq ch` produce NASM-identical bytes. Forms used in arithmetic (`'ab' + 1` → 25186) express evaluation intent and are not warned about.
 
-字符常量上限 8 字节（`dq` 的表达能力）：`'abcdefghi'` 报 `character constant too long (max 8 bytes)`；NASM 这里只告警并截取前 8 字节。
+Character constants are limited to 8 bytes (the capacity of `dq`): `'abcdefghi'` reports `character constant too long (max 8 bytes)`; NASM only warns and takes the first 8 bytes here.
 
 ### 3.6 `%undef`
 
@@ -200,30 +200,30 @@ test.tasm:1: warning: character constant 'ab' folded into 25185 in
 %undef NAME
 ```
 
-删除宏定义：单行宏与多行宏命名空间中的同名定义分别删除（每个命名空间内先精确匹配，再大小写不敏感匹配）。多行宏的同名**全部重载**一并删除。两个命名空间都没有该宏时**静默通过**（与 NASM 一致，见 ADR-0040 D3）——`%undef` 的常见写法是「先保证未定义，再 `%ifdef`」，未定义本就无事可做。
+Deletes a macro definition: same-name definitions are removed from the single-line and multi-line namespaces independently (each namespace first tries an exact match, then a case-insensitive match). All overloads of a multi-line macro with that name are deleted together. When neither namespace contains the macro, processing **continues silently** (matching NASM, see ADR-0040 D3) — a common idiom is "first ensure undefined, then `%ifdef`", where undefined means there is nothing to do.
 
-`%unmacro NAME` 只删除**多行宏**命名空间中的定义（含同名全部重载），不影响单行宏；未找到时给出警告（`multi-line macro 'NAME' is not defined`）。
+`%unmacro NAME` deletes only definitions in the **multi-line** namespace (including all overloads with that name) and leaves single-line macros alone; when nothing is found it warns (`multi-line macro 'NAME' is not defined`).
 
-### 3.7 字符串常量与字符串化
+### 3.7 String Constants and Stringification
 
-以下字符串指令产生的字符串常量统一写成**反引号串**：内容中的 `\` 写作 `\\`，`` ` `` 写作 `` \` ``。
+String constants produced by the following string directives are uniformly written as **backquoted strings**: `\` inside content is written as `\\`, and `` ` `` is written as `` \` ``.
 
-字符串常量求值（解码）规则：
+String constant evaluation (decoding) rules:
 
-- 单引号与双引号串按原文取内容，不做转义处理。
-- 反引号串处理反斜杠转义：`\\`、`\'`、`\"`、`\?` 与反斜杠+反引号各取对应字符；`\a`(07) `\b`(08) `\e`(1B) `\f`(0C) `\n`(0A) `\r`(0D) `\t`(09) `\v`(0B)；八进制 `\NNN`（1–3 位，取低 8 位，`\400` = 0）；`\xH`/`\xHH`（1–2 位）；`\uHHHH`（1–4 位）与 `\UHHHHHHHH`（1–8 位）按 UTF-8 编码。未知转义、零位数值转义、代理区与超范围码点报错（NASM 静默通过，这里有意严格）。
+- Single- and double-quoted strings take their content verbatim with no escape processing.
+- Backquoted strings process backslash escapes: `\\`, `\'`, `\"`, `\?`, and backslash+backquote each produce the corresponding character; `\a`(07) `\b`(08) `\e`(1B) `\f`(0C) `\n`(0A) `\r`(0D) `\t`(09) `\v`(0B); octal `\NNN` (1–3 digits, truncated to low 8 bits, `\400` = 0); `\xH`/`\xHH` (1–2 digits); `\uHHHH` (1–4 digits) and `\UHHHHHHHH` (1–8 digits) encoded as UTF-8. Unknown escapes, zero-digit numeric escapes, surrogate code points, and out-of-range code points are errors (NASM passes them silently; this is a deliberate tightening).
 
-记号的字符串化：按记号原文渲染，记号间原有空白归一化为单个空格，首尾空白不保留，注释及其后内容丢弃。`%name` 渲染为 `%` + 名字，`%%` 渲染为单个 `%`。
+Token stringification: render each token from its original text; normalize original whitespace between tokens to a single space, do not keep leading/trailing whitespace, and discard comments and anything after them. `%name` renders as `%` plus the name; `%%` renders as a single `%`.
 
-所有字符串宏都是无参、大小写敏感的单行宏。
+All string macros are parameterless, case-sensitive single-line macros.
 
 ### 3.8 `%defstr`
 
 ```
-%defstr NAME 记号...
+%defstr NAME tokens...
 ```
 
-定义展开为字符串常量的宏。定义时先把 `记号...` 宏展开，再按 3.7 规则字符串化；空记号序列得到空字符串。
+Defines a macro expanding to a string constant. At definition time `tokens...` is macro-expanded first, then stringified under the 3.7 rules; an empty token sequence yields the empty string.
 
 ```
 %define VER 3
@@ -234,10 +234,10 @@ test.tasm:1: warning: character constant 'ab' folded into 25185 in
 ### 3.9 `%deftok`
 
 ```
-%deftok NAME 字符串
+%deftok NAME string
 ```
 
-`字符串` 先展开并解码为文本，再重新按词法规则切分为记号序列，作为宏体。宏体按 `%define` 的惰性语义在调用时展开。空字符串得到空宏体；注释与 `%dnl` 之后的内容丢弃。
+`string` is expanded and decoded to text, then re-lexed into a token sequence as the macro body. The body follows `%define`'s lazy semantics and is expanded at invocation time. An empty string yields an empty body; comments and anything after `%dnl` are discarded.
 
 ```
 %deftok T `mov eax, 1`   ; db T → db mov eax, 1
@@ -247,29 +247,29 @@ test.tasm:1: warning: character constant 'ab' folded into 25185 in
 ### 3.10 `%strcat`
 
 ```
-%strcat NAME 字符串, 字符串, ...
+%strcat NAME string, string, ...
 ```
 
-至少一个实参；各实参先展开，必须恰好是一个字符串常量。解码后按顺序拼接，结果定义为字符串常量宏。
+At least one argument. Each argument is expanded first and must be exactly one string constant. The decoded contents are concatenated in order and defined as a string constant macro.
 
 ### 3.11 `%strlen`
 
 ```
-%strlen NAME 字符串
+%strlen NAME string
 ```
 
-实参先展开，必须恰好是一个字符串常量；解码后的**字节数**定义为数值宏（效果同 `%assign`）。
+The argument is expanded first and must be exactly one string constant; the decoded **byte count** is defined as a numeric macro (like `%assign`).
 
 ### 3.12 `%substr`
 
 ```
-%substr NAME 字符串, 起始, [长度]
+%substr NAME string, start, [length]
 ```
 
-实参均先展开；第一个必须是一个字符串常量，其余为表达式。索引按**字节**计，从 1 开始；负数表示从末尾计数（`-1` 是最后一个字节）。
+All arguments are expanded first; the first must be one string constant and the rest are expressions. Indices are in **bytes** and 1-based; a negative index counts from the end (`-1` is the last byte).
 
-- 起始为 0 或超出 `1..字节数` 时分别报错。
-- 长度缺省为“到末尾”；必须非负，超过剩余长度时截断到末尾。
+- A start of 0 or outside `1..byte-count` is an error.
+- Length defaults to "to the end"; it must be non-negative and is truncated to the remaining length when too large.
 
 ```
 %substr A "abcdef", 2      ; db A → db `bcdef`
@@ -279,14 +279,14 @@ test.tasm:1: warning: character constant 'ab' folded into 25185 in
 ### 3.13 `%str`
 
 ```
-%str(记号...)
+%str(tokens...)
 ```
 
-行内运算符：`%str` 必须紧邻 `(`（括号内可有空白）。括号内记号先宏展开，再按 3.7 规则字符串化为字符串常量。
+An in-line operator: `%str` must be immediately followed by `(` (whitespace may appear inside the parentheses). Tokens inside the parentheses are macro-expanded first, then stringified under the 3.7 rules.
 
-- 括号必须配对，否则报错 `unterminated %str argument list`。
-- `%str` 后不紧邻 `(` 时按普通行内 `%name` 原样透传。
-- `%str` 只能出现在行内；位于行首时按未知指令报错。
+- Parentheses must balance, otherwise `unterminated %str argument list` is reported.
+- Without an immediately adjacent `(`, `%str` is passed through as an ordinary in-line `%name`.
+- `%str` may only appear in-line; at the start of a line it is an unknown directive error.
 
 ```
 %define X foo
@@ -295,7 +295,7 @@ db %str(1, 2)    ; → db `1, 2`
 db %str()        ; → db ``
 ```
 
-### 3.14 预处理器函数 `%name(...)`
+### 3.14 Preprocessor Functions `%name(...)`
 
 ```
 %abs(expr)            %eval(expr, ...)      %hex(expr)      %count(args...)
@@ -305,172 +305,172 @@ db %str()        ; → db ``
 %tok(str)             %sel(n, args...)      %cond(x,y[,z])  %selbits(a16[,a32[,a64]])
 %null(args...)        %map(spec, args...)   %env(name[,def...])
 %realpath(str)        %pathsearch(str)      %depend(str)
-%is...(...)           %str(记号...)
+%is...(...)           %str(tokens...)
 ```
 
-手册 5.5 的这一族本质是**内建单行宏**：按实参展开为字符串，可用于任何会做单行宏展开的位置。完整口径（缺省值、惰性、`%num` 的位数与进制、`%limit` 的键名、`%is*()` 的子集）见 [`macro-system.md`](./macro-system.md) §3.10。
+This family from manual section 5.5 is essentially **built-in single-line macros**: they expand to strings from their arguments and can be used anywhere single-line expansion happens. The full convention (defaults, laziness, `%num` digits and base, `%limit` key names, the `%is*()` subset) is documented in [`macro-system.md`](./macro-system.md) §3.10.
 
-三条最容易踩的：
+Three easiest pitfalls:
 
-- **只认紧邻无空格的 `(`**；没有 `(` 时按字面量透传。函数名大小写不敏感。
-- `%substr()` 的缺省长度是 `-1`（到串尾），而**指令** `%substr` 是 `1`；`%ord()` 的缺省长度反过来是 `1`。
-- `%count` **不展开**实参（`%count(%count(1,2,3))` 是 `1`），只有 `%[...]` 间接引用会被先解决。
+- **Only an immediately adjacent `(` with no whitespace is recognized**; without `(` the form is passed through literally. Function names are case-insensitive.
+- `%substr()` has a default length of `-1` (to end of string), while the **directive** `%substr` has `1`; `%ord()` in turn defaults to `1`.
+- `%count` **does not expand** its arguments (`%count(%count(1,2,3))` is `1`); only `%[...]` indirect references are resolved first.
 
 ```
 db %eval(1+2*3)          ; → db 7
 db %strlen('abcd')       ; → db 4
 db %sel(2,10,20,30)      ; → db 20
-db %count(%[L])          ; → db 3（L = a,b,46）
+db %count(%[L])          ; → db 3 (L = a,b,46)
 ```
 
-另外 `%!NAME` 取环境变量值并按记号插入（`%!` 不是函数，但同属这一层）：
+Also `%!NAME` takes an environment variable value and inserts it as tokens (`%!` is not a function, but belongs to this layer):
 
 ```
-db %!PATH, 0             ; 变量不存在时告警 PP085 并展开为空
+db %!PATH, 0             ; missing variable warns PP085 and expands to nothing
 ```
 
-### 3.15 预定义宏 `__FILE__` / `__LINE__` / `__COUNTER__`
+### 3.15 Predefined Macros `__FILE__` / `__LINE__` / `__COUNTER__`
 
-预处理器内置三个单行宏，采用 C 传统命名：
-
-```
-__FILE__     ; 当前行源文件名，展开为反引号字符串常量
-__LINE__     ; 当前执行的逻辑行号，展开为十进制数值
-__COUNTER__  ; 每次展开递增的计数（0 起），展开为十进制数值
-```
-
-- 三者在**展开时**按当前位置动态求值，而不是定义时固定：经单行宏包装后 `__LINE__` 仍取调用点行号，`__COUNTER__` 每次调用各计一次。
-- 多行宏体内的 `__LINE__` 取调用点行号（宏体行以调用位置执行）；`%assign`/`%xdefine` 则在定义时冻结其值（见 3.3/3.5）。
-- `__COUNTER__` 的计数随函数式宏的实参预展开只发生一次：`%define P(x) x + x` 中 `P(__COUNTER__)` 的两处代入值相同。
-- `%include` 文件中 `__FILE__` 为实际打开的路径。
-- 宏名大小写敏感：`__file__` 不是预定义宏，按普通标识符处理。
-- 可被 `%undef` 删除，也可被重定义（走统一的重定义警告）；删除或覆盖后不再恢复。
+The preprocessor has three built-in single-line macros using traditional C names:
 
 ```
-db __LINE__          ; 第 1 行 → db 1
+__FILE__     ; current line-source file name, expands to a backquoted string constant
+__LINE__     ; current logical line being executed, expands to a decimal value
+__COUNTER__  ; counter incremented on each expansion (starting at 0), expands to a decimal value
+```
+
+- All three are evaluated dynamically **at expansion time** based on the current position rather than frozen at definition: wrapped in a single-line macro, `__LINE__` still reports the invocation line, and `__COUNTER__` counts once per invocation.
+- `__LINE__` inside a multi-line macro body reports the invocation line (body lines execute at the invocation site); `%assign`/`%xdefine` freeze their values at definition time (see 3.3/3.5).
+- `__COUNTER__` is incremented only once during pre-expansion of a function-like macro's arguments: in `%define P(x) x + x`, both substitutions of `P(__COUNTER__)` get the same value.
+- In a `%include`d file, `__FILE__` is the path actually opened.
+- Macro names are case-sensitive: `__file__` is not a predefined macro and is treated as an ordinary identifier.
+- They can be deleted with `%undef` or redefined (using the uniform redefinition warning); once deleted or overridden they are not restored.
+
+```
+db __LINE__          ; line 1 → db 1
 %define L __LINE__
-db L                 ; 第 3 行 → db 3（调用行，不是定义行）
+db L                 ; line 3 → db 3 (invocation line, not definition line)
 ```
 
-### 3.15a 标准宏 `__?…?__`（NASM 方言，ADR-0080）
+### 3.15a Standard Macros `__?…?__` (NASM dialect, ADR-0080)
 
 ```
-db __?FILE?__          ; 反引号串，内容与 __FILE__ 同源
-db __?LINE?__          ; 记号所在行（宏体内 = 定义处，与 __LINE__ 不同）
-db __?BITS?__, __?PASS?__   ; 当前位宽 / 趟号（汇编终趟 2、只预处理 3）
-db __?OUTPUT_FORMAT?__ ; 裸标识符 bin/elf64/…，不是字符串
-db __?SECT?__          ; [section .text] 等记号序列
-db __?NASM_VER?__      ; "3.02"（方言兼容级别，不是 tatum 自身版本）
+db __?FILE?__          ; backquoted string, same source as __FILE__
+db __?LINE?__          ; line of the token (in a macro body = definition site, unlike __LINE__)
+db __?BITS?__, __?PASS?__   ; current bit width / pass number (assembly final pass 2, preprocess-only 3)
+db __?OUTPUT_FORMAT?__ ; bare identifier bin/elf64/..., not a string
+db __?SECT?__          ; token sequence such as [section .text]
+db __?NASM_VER?__      ; "3.02" (dialect compatibility level, not tatum's own version)
 ```
 
-- 27 个名字都按**无参内置宏**实现，大小写敏感；`%ifdef`/`%undef` 与其它内置宏一致。完整清单与有意偏离见 `macro-system.md` §3.13。
-- `__?SECT?__` 只由裸 `section NAME` 更新，`[section NAME]` 不更新。
-- 另有汇编侧三个标准宏：`struc NAME, base`（第二参数可选但必须带逗号）、`alignb N`（填 0）、`sectalign N`（单调抬节对齐，`on/off` 只切标志）。
+- All 27 names are implemented as **parameterless built-in macros**, case-sensitive; `%ifdef`/`%undef` behave as with other built-ins. For the full list and deliberate deviations, see `macro-system.md` §3.13.
+- `__?SECT?__` is updated only by a bare `section NAME`, not by `[section NAME]`.
+- There are also three assembler-side standard macros: `struc NAME, base` (the second argument is optional but the comma is required), `alignb N` (pad with zeros), and `sectalign N` (monotonically raise section alignment; `on/off` only toggles a flag).
 
-### 3.16 杂项指令 `%ifdirective` / `%iffile` / `%note` / `%pragma` / `%line`
+### 3.16 Miscellaneous Directives `%ifdirective` / `%iffile` / `%note` / `%pragma` / `%line`
 
 ```
-%ifdirective %define        ; 名字是不是本实现的指令/伪指令（伪指令用裸名）
+%ifdirective %define        ; is the name a directive/pseudo-op of this implementation (pseudo-ops use the bare name)
 %ifndirective %use
-%iffile "inc/a.inc"         ; 路径存在且是普通文件（不搜 include 路径）
+%iffile "inc/a.inc"         ; path exists and is a regular file (does not search include paths)
 %ifnfile "nope.bin"
-%note 消息                  ; 只进预处理清单；消息里的单行宏会展开
-%pragma ignore anything     ; 无条件忽略
+%note message              ; preprocessor listing only; single-line macros in the message are expanded
+%pragma ignore anything     ; unconditionally ignored
 %pragma preproc sane_empty_expansion
-%pragma limit rep 100000    ; rep / macro-levels / include；0 = 不限制
-%line 100+1 "orig.s"        ; 只改报告用的行号与文件名，不影响字节
+%pragma limit rep 100000    ; rep / macro-levels / include; 0 = unlimited
+%line 100+1 "orig.s"        ; change only reported line number and file name, not bytes
 ```
 
-- `%ifdirective` / `%iffile` 都有 `%elif…` 变体与 `%is*()` 函数形态：`%isdirective(name)`、`%isndirective(name)`、`%isfile("p")`、`%isnfile("p")`。
-- 两者都只看**第一个记号**；引号串先解码再判（`%ifdirective "%ifndef"` 等价于 `%ifdirective %ifndef`）。
-- `%iffile` 的实参**必须**是引号串，多余实参告警 `PP089` 后忽略。
-- `%pragma` 的未知命名空间/未知键**一律静默**（手册明确「不是错误」）。
-- `%line n[+m] [文件]`：`n` 是本行的行号，其后每行加 `m`（缺省 1）；作用域是本文件，`%include` 进新文件时还原。
+- `%ifdirective` / `%iffile` both have `%elif…` variants and `%is*()` function forms: `%isdirective(name)`, `%isndirective(name)`, `%isfile("p")`, `%isnfile("p")`.
+- Both inspect only the **first token**; quoted strings are decoded before testing (`%ifdirective "%ifndef"` is equivalent to `%ifdirective %ifndef`).
+- The `%iffile` argument **must** be a quoted string; extra arguments warn `PP089` and are ignored.
+- Unknown namespaces/keys of `%pragma` are **always silent** (the manual explicitly says "not an error").
+- `%line n[+m] [file]`: `n` is the line number of this line, each following line adds `m` (default 1); scope is the current file and is restored when `%include` enters a new file.
 
-### 3.17 上下文局部名与栈帧 `%$` / `%stacksize` / `%arg` / `%local`
+### 3.17 Context-Local Names and Stack Frames `%$` / `%stacksize` / `%arg` / `%local`
 
 ```
 %push func
-%define %$counter 1      ; 本层局部宏（大小写敏感）
+%define %$counter 1      ; local macro on this level (case-sensitive)
 db %$counter            ; → db 1
-%$loop: dec ax          ; 局部标签 → ..@1.loop
+%$loop: dec ax          ; local label → ..@1.loop
 jmp %$loop              ; → jmp ..@1.loop
 %push inner
-db %$$counter           ; 上一层（%$ 的个数 = 层数）
+db %$$counter           ; one level up (number of $ = level count)
 %pop
-%pop func                ; 带名校验，大小写不敏感；不匹配不弹栈
+%pop func                ; name checked, case-insensitively; a mismatch does not pop
 ```
 
 ```
-%stacksize flat         ; 也可 flat64 / small / large
-%arg  a:dword, b:word   ; a ≡ (ebp+8)、b ≡ (ebp+12)
+%stacksize flat         ; also flat64 / small / large
+%arg  a:dword, b:word   ; a ≡ (ebp+8), b ≡ (ebp+12)
 %assign %$localsize 0
-%local t:dword          ; t ≡ (ebp-4)，并把 %$localsize 累加成 4
+%local t:dword          ; t ≡ (ebp-4), and accumulates %$localsize to 4
 mov eax, [a]            ; → mov eax, [(ebp+8)]
 ```
 
-- `%$name` 先查本层局部宏，未命中就当标识符 `..@<上下文序号>.<名字>`。
-- 局部宏名大小写**敏感**；`%pop` 的名字比较**不敏感**，不匹配只报错不弹栈。
-- `%push` / `%repl` / `%pop` 都可以省略名字（匿名上下文）。
-- `%local` 带冒号是 TASM 局部变量，不带冒号是宏局部标签（§4.9）。
-- 全部只影响名字，不生成 `enter`/`leave`/`sub esp` 一类的代码。
+- `%$name` first looks for a local macro on this level; on a miss it is treated as the identifier `..@<context-number>.<name>`.
+- Local macro names are case-**sensitive**; `%pop` name comparison is case-**insensitive**, and a mismatch only reports an error without popping.
+- `%push` / `%repl` / `%pop` may all omit the name (anonymous context).
+- `%local` with a colon is a TASM local variable; without one it is a macro-local label (§4.9).
+- All of these affect names only and emit no code such as `enter`/`leave`/`sub esp`.
 
-## 4. 多行宏与循环
+## 4. Multi-Line Macros and Loops
 
 ### 4.1 `%macro` / `%endmacro`
 
 ```
-%macro 名字 形参个数[.nolist]
-%macro 名字 最少-最多[.nolist] [默认值, ...]
-%imacro 名字 ...
-%rmacro 名字 ...
-%irmacro 名字 ...
-    宏体...
+%macro name param-count[.nolist]
+%macro name min-max[.nolist] [default, ...]
+%imacro name ...
+%rmacro name ...
+%irmacro name ...
+    body...
 %endmacro
 ```
 
-- 名字必须是标识符；`%macro`/`%rmacro` 定义大小写敏感，`%imacro`/`%irmacro` 定义大小写不敏感（内部以小写键存储）。四种形式都以 `%endmacro` 结束，按词法块配对时不区分具体形式。
-- 参数声明：
-  - `形参个数`：精确个数（非负十进制整数），调用必须恰好传入这么多个实参。
-  - `最少-最多`（如 `1-3`）：允许的实参个数范围（含两端），也允许`最少 == 最多`。
-  - `.nolist`：可选的清单修饰（NASM 3.x），跟在参数个数或`最少-最多` 之后、默认值列表之前，如 `%imacro ALIGNZ 1.nolist` 与 `%macro m 1-2.nolist 5`。Tatum 不产出清单，故**接受并忽略**；大小写不敏感。位置不正确（如 `1.nolist.nolist`）或拼错（`1.nolsti`）仍按 `unexpected token after parameter count` 报错（ADR-0040 D1）。
-  - 默认值列表：仅范围形式可用，`默认值` 以顶层逗号分隔。缺少的实参依次使用默认值（按参数位置对应，第 k 个缺省实参取列表中第 `k - 最少` 项）；超出默认值列表的缺省实参为空。默认值个数不能超过 `最多 - 最少`。
-  - 默认值中的 `%N`、`%0`、`%%`、`%00`、`%?`、`%??` 在代入时先按已就位的实参解析。因此默认值可以引用更早位置的实参或更早的默认值；引用尚未就位的参数位置报 `parameter %N out of range`。
-- 定义时按**词法块**捕获 `%macro`/`%imacro`/`%rmacro`/`%irmacro` 与匹配的 `%endmacro` 之间的全部逻辑行（同名嵌套按层数配对，四种形式都计入层数）；两端的指令行不属于宏体，也不产生输出。
-- 宏定义本身不产生输出。同名多行宏按**参数范围重载**：
-  - 参数范围完全相同：视为重定义，警告后替换旧定义（沿用旧行为）。
-  - 参数范围不重叠（如 `1` 与 `2-3`）：两个定义共存，调用时按实际实参个数选择唯一匹配的定义。
-  - 参数范围重叠但并非完全相同（如已有 `1`，再定义 `1-2`）：定义时报错 `overlaps existing definition`，新定义被丢弃；定义时即拒绝重叠，因此调用时不会出现歧义。
-  - 同一名字（忽略大小写）的重载必须使用相同的大小写敏感性：`%macro` 与 `%imacro` 混合定义同一名字时报错 `must agree on case sensitivity`。
-  - 与单行宏同名不构成重定义（独立命名空间）。
-- 调用时若没有任何重载接受实际实参个数：只有一个定义时沿用 `expects ... argument(s)` 的精确诊断；存在多个重载时报 `no overload of macro ... accepts ... argument(s)`。
-- 宏体在调用时逐行执行，因此宏体内可包含其他指令（`%if`、`%define`、`%include`、`%rotate`、`%rep` 等）、宏调用以及嵌套的 `%macro` 定义。
+- The name must be an identifier; `%macro`/`%rmacro` definitions are case-sensitive and `%imacro`/`%irmacro` definitions are case-insensitive (stored under lowercase keys). All four forms end with `%endmacro`, and lexical block pairing does not distinguish the specific form.
+- Parameter declarations:
+  - `param-count`: an exact count (non-negative decimal integer); invocations must pass exactly that many arguments.
+  - `min-max` (such as `1-3`): an inclusive range of allowed argument counts, also allowing `min == max`.
+  - `.nolist`: an optional listing modifier (NASM 3.x), placed after the parameter count or `min-max` and before the default list, as in `%imacro ALIGNZ 1.nolist` and `%macro m 1-2.nolist 5`. Tatum does not produce listings, so it **accepts and ignores** this modifier; matching is case-insensitive. Incorrect placement (such as `1.nolist.nolist`) or misspellings (`1.nolsti`) still report `unexpected token after parameter count` (ADR-0040 D1).
+  - Default list: available only with the range form, with `default` entries separated by top-level commas. Missing arguments use defaults in order (by argument position; the kth missing argument takes item `k - min` of the list); missing arguments beyond the list are empty. The number of defaults may not exceed `max - min`.
+  - `%N`, `%0`, `%%`, `%00`, `%?`, and `%??` in defaults are resolved against arguments already in place at substitution time. Defaults may therefore refer to earlier arguments or earlier defaults; referencing a not-yet-placed parameter position reports `parameter %N out of range`.
+- At definition time, all logical lines between the `%macro`/`%imacro`/`%rmacro`/`%irmacro` line and the matching `%endmacro` are captured as a **lexical block** (same-name nesting is paired by level; all four forms count toward the level). The directive lines at both ends are not part of the body and produce no output.
+- The macro definition itself produces no output. Same-name multi-line macros overload by **argument range**:
+  - Identical ranges count as redefinition: warn and replace the old definition (legacy behavior).
+  - Non-overlapping ranges (such as `1` and `2-3`): both definitions coexist and invocation selects the unique match by actual argument count.
+  - Overlapping but non-identical ranges (an existing `1` followed by a new `1-2`): definition reports `overlaps existing definition` and the new definition is discarded; overlap is rejected at definition time so invocation is never ambiguous.
+  - Overloads of the same name (ignoring case) must use the same case sensitivity: mixing `%macro` and `%imacro` for one name reports `must agree on case sensitivity`.
+  - A same name as a single-line macro does not constitute a redefinition (separate namespace).
+- If no overload accepts the actual argument count at invocation: with one definition, use the precise `expects ... argument(s)` diagnostic; with multiple overloads, report `no overload of macro ... accepts ... argument(s)`.
+- The body executes line by line at invocation time, so it may contain other directives (`%if`, `%define`, `%include`, `%rotate`, `%rep`, etc.), macro calls, and nested `%macro` definitions.
 
-调用形态（不带括号）：
+Invocation form (without parentheses):
 
 ```
-名字 实参1, 实参2, ...
+name arg1, arg2, ...
 ```
 
-- 调用必须位于行首：首个记号是宏名；或在行首**标签链**之后（连续多个 `label:`/`label::`，再跟宏名）。每个标签按调用点单独成行输出，宏体随后展开；标签链之后若不是多行宏，整行按普通行原样处理。
-- 实参以顶层逗号分隔；`()`、`[]` 内的逗号不切分；花括号 `{...}` 用于分组（内部逗号不切分，花括号本身被剥离），与单行宏调用一致。
-- 实参个数必须落在声明的范围内，否则报错；实参可以为空（`m 1,` 的第二个实参为空）。
-- 实参以**文本方式**代入宏体，在宏体行执行时才继续展开（与单行宏的 "实参预展开"不同）。
-- 调用行末尾的注释不属于实参。
+- An invocation must be at the start of a line: the first token is the macro name; it may follow a **label chain** at the start of a line (several consecutive `label:`/`label::` followed by the name). Each label is emitted on its own line at the invocation site, then the body expands; if a label chain is not followed by a multi-line macro, the whole line is processed verbatim as an ordinary line.
+- Actual arguments are separated by top-level commas; commas inside `()` and `[]` are not split; braces `{...}` group arguments (internal commas are not split and the braces are stripped), as with single-line macro calls.
+- The argument count must fall in the declared range, otherwise an error is reported; arguments may be empty (the second argument of `m 1,` is empty).
+- Arguments are substituted into the body as **text** and only expanded further when the body line executes (unlike "argument pre-expansion" for single-line macros).
+- A comment at the end of the invocation line is not part of the arguments.
 
-### 4.2 参数引用
+### 4.2 Parameter References
 
-- `%0`：调用时**实际传入**的实参个数（含空实参）。
-- `%1`..`%N`：第 N 个实参的全部记号；N 不超过声明的最大形参个数。未传入的位置使用默认值，没有默认值则为空。
-- N 超出最大形参个数时，在展开到该行时报告错误。
-- 参数引用在宏体**每一行**执行时替换，因此 `%rotate` 会影响其后的行。
+- `%0`: the number of arguments **actually passed** at invocation (including empty arguments).
+- `%1`..`%N`: all tokens of the Nth argument; N does not exceed the declared maximum parameter count. Unpassed positions use defaults, or are empty when no default exists.
+- An N beyond the maximum parameter count reports an error when expansion reaches that line.
+- Parameter references are substituted on **every line** of the body as it executes, so `%rotate` affects subsequent lines.
 
-### 4.3 `%%` 局部标签
+### 4.3 `%%` Local Labels
 
-- 宏体内紧邻标识符的 `%%name` 展开为唯一的局部标签 `..@<序号>.<name>`；序号按宏调用递增（从 1 开始）。
-- 同一次调用中的所有 `%%name` 指向同一标签，不同调用互不冲突。
-- `%rep` 的各次迭代共享同一序号，因此循环体内不要定义重复的 `%%` 标签。
-- 不紧跟标识符的 `%%` 仍按 1.1 的转义规则输出单个 `%`。
+- `%%name` immediately adjacent to an identifier inside a macro body expands to a unique local label `..@<number>.<name>`; the number increases per macro invocation starting from 1.
+- All `%%name` occurrences in one invocation refer to the same label; different invocations do not collide.
+- All iterations of a `%rep` share the same number, so avoid defining duplicate `%%` labels inside the loop body.
+- `%%` not followed by an identifier still emits a single `%` under the 1.1 escape rule.
 
 ### 4.4 `%rotate`
 
@@ -478,39 +478,39 @@ mov eax, [a]            ; → mov eax, [(ebp+8)]
 %rotate <expr>
 ```
 
-- 仅可在多行宏体内使用，否则报错。
-- 实参列表先**补齐**到声明的最大形参个数（使用默认值或空），再左移 expr 位；expr 为负等价右移，按补齐后的列表长度取模。
-- 影响同一宏上下文中后续行的 `%1`..`%N`；`%0` 不变。
-- `%rep` 的循环体不建立新的宏上下文，可在循环中配合 `%rotate` 遍历实参。
+- Usable only inside a multi-line macro body; otherwise an error is reported.
+- The argument list is first **padded** to the declared maximum parameter count (using defaults or empty values), then rotated left by expr positions; a negative expr is a right rotation, modulo the padded list length.
+- Affects `%1`..`%N` on subsequent lines in the same macro context; `%0` is unchanged.
+- A `%rep` loop body creates no new macro context, so it can iterate over arguments together with `%rotate`.
 
 ### 4.5 `%rep` / `%endrep` / `%exitrep`
 
 ```
 %rep <expr>
-    正文...
+    body...
 %endrep
 ```
 
-- expr 先宏展开，再按第 2 节求值为 int64；必须非负，否则报错。
-- 单次迭代次数上限为 1000000；超出时报错，避免误输入导致长时间挂起。
-- 正文按词法块捕获（同名嵌套按层数配对），执行 expr 次。
-- 正文各行保留其**原始行号**：循环体内诊断与 `--line-markers` 均指向正文实际所在行，而不是 `%rep` 指令行。
-- `%exitrep` 立即结束最内层 `%rep` 的当前迭代及后续迭代；出现在 `%rep` 之外时报错。若退出时循环体内仍有未闭合的 `%if`，这些条件帧被静默丢弃，不报未闭合错误。
-- 未闭合的 `%rep` 在其行源（文件或宏体）结束时报告 `unterminated %rep block (missing %endrep)`。
-- `%rep` 可出现在宏体内；此时循环体仍处于该宏的参数上下文中。
+- expr is macro-expanded first, then evaluated as int64 under section 2 rules; it must be non-negative, otherwise an error is reported.
+- The per-invocation limit is 1000000; exceeding it is an error, preventing long hangs from mistyped input.
+- The body is captured as a lexical block (same-name nesting is paired by level) and executed expr times.
+- Each body line retains its **original line number**: diagnostics and `--line-markers` inside the loop point to the actual body line, not the `%rep` directive line.
+- `%exitrep` immediately ends the current and all remaining iterations of the innermost `%rep`; used outside `%rep` it is an error. If an `%if` is still open inside the loop at exit, the conditional frames are silently discarded with no unterminated error.
+- An unclosed `%rep` reports `unterminated %rep block (missing %endrep)` at the end of its line source (file or macro body).
+- `%rep` may appear inside a macro body, in which case the loop body remains in that macro's parameter context.
 
 ### 4.6 `%rmacro` / `%irmacro`
 
 ```
-%rmacro 名字 形参个数
-%irmacro 名字 ...
-    宏体...
+%rmacro name param-count
+%irmacro name ...
+    body...
 %endmacro
 ```
 
-- 定义**递归宏**，语法与 `%macro`/`%imacro` 完全一致。
-- `%rmacro`/`%irmacro` 允许宏体直接或间接调用自身；普通 `%macro`/`%imacro` 在展开期间再次调用自身（含经其他宏间接调用）会报 `recursive invocation of macro '...' (declare with %rmacro)`。
-- 递归调用仍受统一展开深度上限（256 层）约束，超出报 `macro expansion depth exceeds 256`。
+- Define a **recursive macro**; syntax is identical to `%macro`/`%imacro`.
+- `%rmacro`/`%irmacro` allow the body to call itself directly or indirectly; an ordinary `%macro`/`%imacro` that calls itself again during expansion (including indirectly through another macro) reports `recursive invocation of macro '...' (declare with %rmacro)`.
+- Recursive calls are still bounded by the shared expansion depth limit (256 levels); exceeding it reports `macro expansion depth exceeds 256`.
 
 ```
 %rmacro nest 1
@@ -528,23 +528,23 @@ nest 1          ; → db 1 / db (1 + 1) / db ((1 + 1) + 1)
 %exitmacro
 ```
 
-- 立即结束**当前**多行宏的展开：跳过宏体内剩余的全部行，包括该宏内部尚未执行完的 `%rep` 迭代。返回调用者的上下文继续执行。
-- 只影响最内层的宏调用；内层宏中的 `%exitmacro` 不会终止外层宏。
-- 仅可在多行宏体内使用，否则报 `%exitmacro outside of a macro`。
-- 若 `%exitmacro` 位于尚未闭合的 `%if` 分支内，剩余行不再执行，该宏内打开的条件块被静默丢弃，不报未闭合错误。
-- `%exitmacro` 之后的同一行内容不再处理。
+- Immediately ends expansion of the **current** multi-line macro: all remaining body lines are skipped, including unfinished `%rep` iterations inside it. Execution continues in the caller's context.
+- Affects only the innermost macro invocation; `%exitmacro` in an inner macro does not terminate an outer one.
+- Usable only inside a multi-line macro body; otherwise `%exitmacro outside of a macro` is reported.
+- If `%exitmacro` is inside an unclosed `%if` branch, the remaining lines are not executed and open conditional blocks in that macro are silently discarded without an unterminated error.
+- Anything else on the same line after `%exitmacro` is not processed.
 
 ### 4.8 `%?` / `%??` / `%00`
 
-以下记号在多行宏体（含默认值）中有特殊含义：
+The following tokens have special meaning inside multi-line macro bodies (including defaults):
 
-| 记号 | 含义 |
+| Token | Meaning |
 | --- | --- |
-| `%?` | 宏被**调用**时的名字拼写 |
-| `%??` | 宏**声明**时的名字拼写 |
-| `%00` | 当前宏 `%%` 局部标签的前缀 `..@<序号>.` |
+| `%?` | Name spelling at macro **invocation** |
+| `%??` | Name spelling at macro **declaration** |
+| `%00` | Prefix `..@<number>.` for this macro's `%%` local labels |
 
-- `%?` 与 `%??` 对大小写敏感宏总是相同；对 `%imacro`/`%irmacro` 定义的不敏感宏，调用拼写可以不同：
+- `%?` and `%??` are always identical for case-sensitive macros; for insensitive macros defined by `%imacro`/`%irmacro`, the invocation spelling may differ:
 
 ```
 %imacro Show 0
@@ -554,328 +554,328 @@ Show            ; → db Show, Show
 show            ; → db show, Show
 ```
 
-- `%00` 展开为带尾点的前缀，因此 `%00 %+ 名字` 与 `%%名字` 等价（同一宏调用内序号相同）：
+- `%00` expands to the prefix including the trailing dot, so `%00 %+ name` is equivalent to `%%name` (the number is the same within one invocation):
 
 ```
 %macro pair 0
 %%here:
     db %00 %+ lo
 %endmacro
-; 第一次调用 → ..@1.here: / db ..@1.lo
+; first invocation → ..@1.here: / db ..@1.lo
 ```
 
-- `%00` 必须作为独立记号书写；`%00名字` 会被词法分析为一个记号 `%00名字`，不会展开，请使用 `%00 %+ 名字`。
-- 这些记号只在多行宏体内展开；出现在文件顶层时 `%?`/`%??`/`%00` 按普通行内 `%name` 原样输出（逻辑行未改动时逐字节透传）。
+- `%00` must be written as a standalone token; `%00name` is lexed as one token `%00name` and does not expand — use `%00 %+ name`.
+- These tokens expand only inside multi-line macro bodies; at file top level `%?`/`%??`/`%00` are emitted verbatim as ordinary in-line `%name` (byte-for-byte pass-through when the logical line is unchanged).
 
 ### 4.9 `%local`
 
 ```
-%local 名字1, 名字2, ...
+%local name1, name2, ...
 ```
 
-- 在多行宏体内声明本次调用独有的局部标识符。声明后，宏体内该名字作为独立标识符出现时展开为 `..@<序号>.<名字>`，与 `%%name` 使用同一命名空间，因此嵌套或递归调用不会重名。
-- 只在多行宏体内有效；出现在宏外报 `%local outside of a macro`。
-- 名字必须是标识符，多个名字以逗号分隔；缺少名字、出现非标识符或同一调用中重复声明都会报错。
-- 声明只影响**其后**执行的宏体行（含其后 `%rep` 迭代中的行）；默认值表达式与声明行自身不参与替换。
-- `%local` 指令行不产生输出。
+- Declares local identifiers unique to this invocation inside a multi-line macro body. After declaration, each occurrence of the name as a standalone identifier in the body expands to `..@<number>.<name>`, sharing the namespace with `%%name`, so nested or recursive calls cannot collide.
+- Valid only inside a multi-line macro body; outside a macro it reports `%local outside of a macro`.
+- Names must be identifiers, separated by commas; a missing name, a non-identifier, or a duplicate declaration in one invocation are all errors.
+- Declarations affect only body lines executed **after** them (including lines in later `%rep` iterations); default expressions and the declaration line itself do not participate in substitution.
+- The `%local` directive line produces no output.
 
-## 5. 文件包含
+## 5. File Inclusion
 
 ### 5.1 `%include`
 
 ```
-%include "文件名"
+%include "filename"
 ```
 
-- 参数可以是带引号的字符串常量，或展开后得到**单个字符串常量**的宏（该宏名单独占参数位置，其后内容忽略）。
-- 字符串常量按 3.7 的解码规则处理：单/双引号内容按原文，反引号串处理转义序列。
-- 搜索顺序：**绝对路径**直接使用；相对路径按**当前文件所在目录** → `-I` 指定的目录（按顺序）。Windows 下绝对路径包括盘符形式（`C:/...`、`C:\...`）与以 `\`/`/` 开头的路径。
-- 嵌套上限 64 层，超出报错。
-- 被包含文件的内容在 `%include` 指令位置展开输出（指令行本身无输出）。
+- The argument may be a quoted string constant or a macro expanding to a **single string constant** (the macro name alone occupies the argument position; anything after it is ignored).
+- String constants are decoded under the 3.7 rules: single/double-quoted content is verbatim, backquoted strings process escape sequences.
+- Search order: **absolute paths** are used directly; relative paths search **the current file's directory** first, then directories given with `-I` (in order). On Windows, absolute paths include drive-letter forms (`C:/...`, `C:\...`) and paths starting with `\`/`/`.
+- Nesting is limited to 64 levels; exceeding it is an error.
+- The included file's content is emitted at the `%include` directive position (the directive line itself produces no output).
 
 ### 5.2 `%pathsearch`
 
 ```
-%pathsearch 宏名 "文件名"
+%pathsearch macroname "filename"
 ```
 
-- 按 5.1 的搜索顺序查找文件，但**不包含**文件。
-- 找到后定义单行宏 `宏名`（无参数、大小写敏感），其展开结果为文件完整路径的字符串常量（以反引号编码）。找不到时报错 `pathsearch file '...' not found`。
-- 若同名单行宏已存在，按普通宏重定义规则警告后替换。
-- 典型用法：
+- Searches for the file under the 5.1 order but does **not** include it.
+- On success, defines a single-line macro `macroname` (parameterless, case-sensitive) whose expansion is a string constant holding the full path (backquote-encoded). On failure it reports `pathsearch file '...' not found`.
+- If a same-name single-line macro already exists, the ordinary redefinition warning is emitted and it is replaced.
+- Typical usage:
 
 ```
 %pathsearch LIB "libdir.inc"
-%include LIB            ; 展开为完整路径后包含
+%include LIB            ; include after expanding to the full path
 ```
 
 ### 5.3 `%depend`
 
 ```
-%depend "文件名"
+%depend "filename"
 ```
 
-- 按 5.1 的搜索顺序查找文件，并把它记录为依赖，但**不包含**其内容。
-- 参数规则与 `%include` 相同：字符串常量，或展开后得到单个字符串常量的宏。
-- 文件必须存在；找不到时报错 `depend file '...' not found`。
-- 依赖按首次出现顺序记录并去重；同一文件被 `%depend` 与 `%include` 同时引用时只记录一次。
-- 依赖列表只在 `-M` 时输出；普通运行下该指令行不产生任何输出，也不影响处理结果。
+- Searches for the file under the 5.1 order and records it as a dependency but does **not** include its content.
+- Argument rules match `%include`: a string constant or a macro expanding to a single string constant.
+- The file must exist; otherwise `depend file '...' not found` is reported.
+- Dependencies are recorded in first-appearance order with deduplication; a file referenced by both `%depend` and `%include` is recorded only once.
+- The dependency list is emitted only with `-M`; in ordinary runs the directive line produces no output and does not affect processing.
 
-## 6. 条件指令
+## 6. Conditional Directives
 
-条件指令控制哪些行参与输出。指令名大小写不敏感，可任意嵌套。
+Conditional directives control which lines participate in output. Directive names are case-insensitive and may be nested arbitrarily.
 
-| 指令 | 条件 |
+| Directive | Condition |
 | --- | --- |
-| `%if <expr>` | 表达式非零 |
-| `%ifdef <name>` | 宏已定义 |
-| `%ifndef <name>` | 宏未定义 |
-| `%ifidn <a>, <b>` | 两侧展开后的记号序列相同 |
-| `%ifnidn <a>, <b>` | 两侧展开后的记号序列不同 |
-| `%ifidni <a>, <b>` | 同 `%ifidn`，忽略大小写 |
-| `%ifnidni <a>, <b>` | 同 `%ifnidn`，忽略大小写 |
-| `%ifnum <arg>` | 展开后是单个数字字面量 |
-| `%ifnnum <arg>` | 展开后不是单个数字字面量 |
-| `%ifstr <arg>` | 展开后是单个字符串字面量 |
-| `%ifnstr <arg>` | 展开后不是单个字符串字面量 |
-| `%iftoken <arg>` | 展开后恰好一个记号 |
-| `%ifntoken <arg>` | 展开后不是恰好一个记号 |
-| `%ifempty <arg>` | 展开后为空 |
-| `%ifnempty <arg>` | 展开后非空 |
-| `%ifctx <name>` | 上下文栈顶名字相同 |
-| `%ifnctx <name>` | 上下文栈顶名字不同或无上下文 |
-| `%ifenv <name>` | 环境变量存在且值非空 |
-| `%ifnenv <name>` | 环境变量不存在或值为空 |
-| `%ifmacro <name>` | 多行宏已定义 |
-| `%ifnmacro <name>` | 多行宏未定义 |
+| `%if <expr>` | Expression is non-zero |
+| `%ifdef <name>` | Macro is defined |
+| `%ifndef <name>` | Macro is not defined |
+| `%ifidn <a>, <b>` | Expanded token sequences on both sides are identical |
+| `%ifnidn <a>, <b>` | Expanded token sequences on both sides differ |
+| `%ifidni <a>, <b>` | Same as `%ifidn`, ignoring case |
+| `%ifnidni <a>, <b>` | Same as `%ifnidn`, ignoring case |
+| `%ifnum <arg>` | Expands to a single numeric literal |
+| `%ifnnum <arg>` | Does not expand to a single numeric literal |
+| `%ifstr <arg>` | Expands to a single string literal |
+| `%ifnstr <arg>` | Does not expand to a single string literal |
+| `%iftoken <arg>` | Expands to exactly one token |
+| `%ifntoken <arg>` | Does not expand to exactly one token |
+| `%ifempty <arg>` | Expands to nothing |
+| `%ifnempty <arg>` | Expands to something |
+| `%ifctx <name>` | Top context name matches |
+| `%ifnctx <name>` | Top context name differs or there is no context |
+| `%ifenv <name>` | Environment variable exists and its value is non-empty |
+| `%ifnenv <name>` | Environment variable missing or its value is empty |
+| `%ifmacro <name>` | Multi-line macro is defined |
+| `%ifnmacro <name>` | Multi-line macro is not defined |
 
-- `%elif` 与对应 `%if` 形式一一对应（`%elif`、`%elifdef`、`%elifndef`、`%elifidn`、`%elifnidn`、`%elifidni`、`%elifnidni`、`%elifnum`、`%elifnnum`、`%elifstr`、`%elifnstr`、`%eliftoken`、`%elifntoken`、`%elifempty`、`%elifnempty`、`%elifctx`、`%elifnctx`、`%elifenv`、`%elifnenv`、`%elifmacro`、`%elifnmacro`），用于串联分支；`%else` 与 `%endif` 结束条件块。
-- 分支按书写顺序求值，第一个为真的分支活动，其余跳过。`%elif`/ `%else` 只在之前分支均未命中且外层活动时才参与求值。
-- `%if` 表达式先对整行做宏展开，再按第 2 节规则以 int64 求值；展开后残留的标识符报错。
-- `%ifdef`/`%ifndef` 的参数是宏名，不做展开；`%idefine` 等不敏感宏按不敏感方式匹配。`%ifctx`/`%ifnctx` 的参数是上下文名，不做展开，且大小写敏感。`%ifenv`/`%ifnenv` 的参数是环境变量名，不做展开；变量的存在性与大小写规则由平台 `getenv` 决定（Windows 不区分大小写，POSIX 区分）。`%ifmacro`/`%ifnmacro` 的参数是宏名，不做展开，只在多行宏命名空间中查询（含 `%imacro` 的不敏感定义）。其余条件的参数都会先宏展开。
-- `%ifidn`/`%ifnidn`/`%ifidni`/`%ifnidni` 的两个参数以顶层逗号分隔（括号、方括号、花括号内的逗号不切分），比较展开后的记号种类与文本，空白不参与比较；参数不合法或展开失败时一律按条件为假处理。
-- 假分支内的内容**不解析、不展开、不报错**，仅识别条件指令以跟踪嵌套。因此假分支中的语法错误、未知指令、未定义宏、`%error`、`%warning` 与 `%fatal` 都不会触发。条件指令本身仍有例外：在多行宏体内，`%elif` 等条件行会先做 `%N`/`%%` 参数代入与宏展开，否则其条件无法按本次调用实参求值。
-- 条件块不能跨文件、宏调用或 `%rep` 边界：相应的行源结束时仍未闭合的 `%if` 报 `unterminated conditional block (missing %endif)`，该错误定位到开启条件块的行。
-- 无匹配 `%if` 的 `%endif`/`%else`/`%elif` 报错；`%else` 之后再出现 `%elif` 或 `%else` 也报错。
-- `%ifdef`/`%ifndef`/`%ifctx`/`%ifnctx`/`%ifenv`/`%ifnenv`/ `%ifmacro`/`%ifnmacro` 的参数不合法时只报告该参数错误，不再压入条件帧，避免在行源末尾产生未闭合的级联错误。
-- 条件指令所在行不产生输出；被跳过的行不产生输出（包括其中的空行）。
+- `%elif` corresponds one-to-one with its `%if` form (`%elif`, `%elifdef`, `%elifndef`, `%elifidn`, `%elifnidn`, `%elifidni`, `%elifnidni`, `%elifnum`, `%elifnnum`, `%elifstr`, `%elifnstr`, `%eliftoken`, `%elifntoken`, `%elifempty`, `%elifnempty`, `%elifctx`, `%elifnctx`, `%elifenv`, `%elifnenv`, `%elifmacro`, `%elifnmacro`), chaining branches; `%else` and `%endif` close the block.
+- Branches are evaluated in written order; the first true branch is active and the rest are skipped. `%elif`/`%else` are evaluated only when no earlier branch matched and the outer context is active.
+- An `%if` expression is macro-expanded across the whole line first, then evaluated as int64 under section 2 rules; identifiers remaining after expansion are errors.
+- Arguments of `%ifdef`/`%ifndef` are macro names and are not expanded; insensitive macros such as `%idefine` are matched insensitively. Arguments of `%ifctx`/`%ifnctx` are context names, not expanded, and case-sensitive. Arguments of `%ifenv`/`%ifnenv` are environment variable names, not expanded; existence and case rules come from platform `getenv` (Windows case-insensitive, POSIX case-sensitive). Arguments of `%ifmacro`/`%ifnmacro` are macro names, not expanded, and query only the multi-line namespace (including insensitive `%imacro` definitions). All other conditional arguments are macro-expanded first.
+- The two arguments of `%ifidn`/`%ifnidn`/`%ifidni`/`%ifnidni` are separated by a top-level comma (commas inside parentheses, brackets, and braces are not split); expanded token kinds and text are compared, whitespace is ignored; invalid arguments or expansion failures are uniformly treated as false.
+- Content in a false branch is **not parsed, expanded, or checked for errors**; only conditional directives are recognized to track nesting. Syntax errors, unknown directives, undefined macros, `%error`, `%warning`, and `%fatal` in a false branch therefore do not fire. Conditional directives themselves are an exception: inside a multi-line macro body, conditional lines such as `%elif` first undergo `%N`/`%%` argument substitution and macro expansion, otherwise their conditions could not be evaluated against this invocation's arguments.
+- Conditional blocks may not cross file, macro call, or `%rep` boundaries: a line source ending with an open `%if` reports `unterminated conditional block (missing %endif)` located at the line that opened the block.
+- `%endif`/`%else`/`%elif` without a matching `%if` is an error; `%elif` or `%else` after `%else` is also an error.
+- For `%ifdef`/`%ifndef`/`%ifctx`/`%ifnctx`/`%ifenv`/`%ifnenv`/`%ifmacro`/`%ifnmacro` with invalid arguments, only that argument error is reported and no conditional frame is pushed, avoiding a cascade of unterminated errors at end of line source.
+- Lines carrying a conditional directive produce no output; skipped lines produce no output (including blank lines).
 
-### 6.1 用户诊断
+### 6.1 User Diagnostics
 
-- `%error <msg>`：计为错误（退出码 1）；`%warning <msg>`：只输出警告，不影响退出码。
-- `%fatal <msg>`：计为错误并**立即终止全部处理**：当前行之后的源码、嵌套文件与宏体都不再执行，未闭合条件块也不再报告。退出码 1。
-- 消息中的宏会先展开，再按单空格归一化渲染（不受 `whitespace` 模式影响）；消息为空时分别使用 `user error` / `user warning` / `user fatal`。
+- `%error <msg>`: counts as an error (exit code 1); `%warning <msg>`: emits a warning only and does not affect the exit code.
+- `%fatal <msg>`: counts as an error and **terminates all processing immediately**: source after the current line, nested files, and macro bodies are no longer executed, and open conditional blocks are no longer reported. Exit code 1.
+- Macros in the message are expanded first, then rendered with single-space normalization (regardless of `whitespace` mode); an empty message uses `user error` / `user warning` / `user fatal` respectively.
 
-### 6.2 上下文栈
+### 6.2 Context Stack
 
 ```
-%push [名字]
+%push [name]
 %pop
-%repl 名字
+%repl name
 ```
 
-- `%push`：压入一个新上下文；省略名字时使用空名。
-- `%pop`：弹出栈顶上下文；空栈时报错 "without matching %push"。
-- `%repl`：替换栈顶上下文的名称；空栈或缺少名字时报错。
-- 上下文名大小写敏感；指令名大小写不敏感。
-- 上下文栈在文件、`%include` 与宏调用之间共享；文件结束时未弹出的上下文不报错。
+- `%push`: push a new context; with no name, the empty name is used.
+- `%pop`: pop the top context; on an empty stack it reports "without matching %push".
+- `%repl`: replace the name of the top context; an empty stack or missing name is an error.
+- Context names are case-sensitive; directive names are case-insensitive.
+- The context stack is shared across files, `%include`, and macro calls; contexts left unpopped at end of file are not an error.
 
-## 7. 命令行
+## 7. Command Line
 
 ```
 tatum [options] <input>
 
-  -o, --output <file>      输出文件（默认按输入名派生，见下；"-" 表示 stdout）
-  -I, --include <dir>      %include 搜索目录（可多次）
-  -D, --define <name[=v]>  预定义宏（默认值为 1；按 %define 无参宏处理）
-  -p, --prefix <char>      指令前缀字符（默认 '%'；须为单个标点字符）
-      --config <file>      读取指定的 JSONC 配置文件
-      --no-config          不读取默认配置文件 ./tatum.jsonc
-      --comment <char>     首条行注释规则的起始符（默认 ';'）
+  -o, --output <file>      Output file (derived from input name by default, see below; "-" means stdout)
+  -I, --include <dir>      %include search directory (repeatable)
+  -D, --define <name[=v]>  Predefine a macro (default value 1; treated as a parameterless %define)
+  -p, --prefix <char>      Directive prefix character (default '%'; must be a single punctuation character)
+      --config <file>      Read the specified JSONC config file
+      --no-config          Do not read the default ./tatum.jsonc
+      --comment <char>     Start marker of the first line-comment rule (default ';')
       --comment-priority <keep|discard>
-                           起始符冲突时优先可保留或不可保留注释
-                           （默认 discard）
+                           Prefer keepable or discardable comments on marker conflicts
+                           (default discard)
       --comment-nesting <on|off>
-                           块注释是否支持嵌套（默认 off）
+                           Whether block comments support nesting (default off)
       --whitespace <normalize|preserve>
-                           记号间空白归一化为单空格，或保留原始数量
-                           （默认 preserve）
+                           Normalize whitespace between tokens to one space, or keep original amounts
+                           (default preserve)
       --empty-ws <keep|drop>
-                           空宏删除且前后均有空白时，保留或删除其后的
-                           1 个空格/TAB；两种方式都保留前导空白
-                           （默认 keep）
-      --max-depth <n>      宏展开递归上限（默认 256）
-      --max-include <n>    %include 嵌套上限（默认 64）
-      --max-rep <n>        %rep 单次迭代上限（默认 1000000）
-      --max-errors <n>     lang 前端：一次运行最多报多少条错误（默认 20，0 = 不限制）
+                           When deleting an empty macro with whitespace on both sides, keep or drop
+                           one following space/TAB; leading whitespace is always kept
+                           (default keep)
+      --max-depth <n>      Macro expansion recursion limit (default 256)
+      --max-include <n>    %include nesting limit (default 64)
+      --max-rep <n>        %rep per-invocation iteration limit (default 1000000)
+      --max-errors <n>     lang frontend: maximum errors per run (default 20, 0 = unlimited)
       --branch-relax <auto|none>
-                           lang 前端直接分支位移策略（默认 auto）
+                           lang frontend direct-branch displacement strategy (default auto)
       --number-overflow <error|warn>
-                           lang 前端收窄点越界策略（默认 error：
-                           拒收；warn：警告并按字段宽度截断）
+                           lang frontend narrowing-point overflow policy (default error:
+                           reject; warn: warn and truncate to field width)
       --syntax <tatum|nasm|asm86|masm>
-                           汇编语言方言（默认 tatum；nasm 是 NASM 兼容方言，
-                           asm86 是 ASM86/PCBIOS 冻结子集，masm 是基础 MASM
-                           兼容方言；与 --frontend 正交，详见
-                           syntax-v0.1 §9.5.3、§9.5.4）
+                           Assembly language dialect (default tatum; nasm is NASM-compatible,
+                           asm86 is the frozen ASM86/PCBIOS subset, masm is a basic MASM
+                           compatibility dialect; orthogonal to --frontend, see
+                           syntax-v0.1 §9.5.3 and §9.5.4)
       --show-config <default|actual>
-                           以 JSON 输出内置默认配置或实际生效配置
+                           Print built-in defaults or effective config as JSON
       --color <auto|always|never>
-                           诊断与 --disasm 的配色模式（默认 auto：按流判定
-                           isatty/TERM/Windows VT，管道恒为纯文本）
-      --theme <file>       从 <file> 读配色主题（默认读 ./tatum-theme.jsonc，
-                           存在时生效；独立于 tatum.jsonc）
-      --no-theme           不读默认主题文件，用内置配色
-      --show-colors        打印生效配色（JSONC，可当配置模板）并退出
-      --line-markers       输出行前写出 %line 源位置标记
-  -M, --dependencies       输出 Make 依赖规则，不输出产物（隐含 preproc）
+                           Color mode for diagnostics and --disasm (default auto: decide by
+                           isatty/TERM/Windows VT on the stream; pipes are always plain text)
+      --theme <file>       Read a color theme from <file> (default ./tatum-theme.jsonc when present,
+                           independent of tatum.jsonc)
+      --no-theme            Do not read the default theme file; use built-in colors
+      --show-colors         Print effective colors (JSONC, usable as a template) and exit
+      --line-markers        Emit %line source-position markers before output lines
+  -M, --dependencies        Emit Make dependency rules instead of artifacts (implies preproc)
       --frontend <preproc|lang|asm>
-                           选择前端（默认 asm：先宏替换再汇编）
-  -a, --assemble           显式选择默认流水线（等价 --frontend=asm）
-  -E, --preprocess         只做宏替换，输出展开文本（取展开文本的唯一入口）
-      --emit-asm           会汇编的前端：把语句 IR 转储为规范化汇编文本，
-                           而不是汇编
-      --dump-tokens        会汇编的前端：词法后转储记号流（调试）
-  -l, --list <file>        把清单（listing）写入 <file>，'-' 表示标准输出
-  -h, --help               帮助
-  -V, --version            版本
-  --                       结束选项解析
+                           Select frontend (default asm: expand macros, then assemble)
+  -a, --assemble            Explicitly select the default pipeline (equivalent to --frontend=asm)
+  -E, --preprocess          Only expand macros and emit expanded text (the sole entry point for expanded text)
+      --emit-asm            For assembling frontends: dump statement IR as normalized assembly text
+                           instead of assembling
+      --dump-tokens         For assembling frontends: dump the token stream after lexing (debug)
+  -l, --list <file>         Write the listing to <file>, '-' means stdout
+  -h, --help                Help
+  -V, --version             Version
+  --                        End option parsing
 ```
 
-- 默认前端是 `asm`（ADR-0072）：不给 `--frontend` 就是「先宏替换、再汇编」，一条命令出产物。要**只**拿宏替换结果必须显式 `-E`。
-- 不给 `-o` 时产物名由输入名派生，落在**当前目录**：去掉输入文件最后一个扩展名，再按格式补后缀——`-f bin` → `.bin`，`elf32`/`elf64`/`macho32`/ `macho64` → `.o`，`win32`/`win64`/`omf` → `.obj`。`tatum sub/a.tasm` 在 cwd 写 `a.bin`，不写 `sub/`；派生名与输入同名时按「输入与输出是同一个文件」拒绝。标准输入（`-`）没有名字可派生，必须显式 `-o`（`CL021`）；`-o -` 是显式的 stdout，不进派生规则。`-E`、`--emit-asm`、`--dump-tokens`、`--disasm`、`--show-config` 不派生（它们本来就该写 stdout 或不写文件）。
-- `-M` 只属于预处理阶段：未显式给前端时回落 `preproc`，依赖规则照旧写 stdout 或 `-o`；与 `-a`/`--frontend=asm|lang` 同时给按用法错误拒绝。
-- `--color` 只影响**人读的输出**：诊断（stderr）与 `--disasm` 的行（stdout）。数据类输出——`-o` 产物、`-l` 清单、`-E` 展开文本、`--emit-asm`、`--dump-tokens`、`-M` 依赖、`--show-config` 的 JSON——永远是纯文本，不会被 SGR 污染。关闭（管道、重定向、`NO_COLOR`、`TERM=dumb`、无 VT 的控制台）时输出与上色前逐字节相同。角色表、主题文件格式与优先级见 `adr/0103-terminal-color-theme.md` 与 `reference/tatum-dbg.md` §8。
-- `--syntax` 选的是**汇编语言方言**，与 `--frontend` 正交：`--syntax=nasm -E` 仍是取展开文本，`--syntax=nasm` 才是「宏替换 + NASM 语法汇编」。默认 `tatum` 不动既有语义；nasm 方言的词法差异与未支持项见 `syntax-v0.1.md` §9.5.3 与 ADR-0074。
-- 参数解析遵循 GNU 惯例：
-  - 短选项可聚簇：`-hV`；带参短选项的参数可粘连：`-Ifoo`、`-DFOO=1`，也可分离：`-I foo`。
-  - 长选项参数可用 `--name=value` 或 `--name value` 给出。
-  - 长选项支持无歧义的前缀缩写（如 `--def=FOO=1`）；前缀有多个候选时报错并列出所有匹配项。
-  - 选项与位置参数可交错出现（GNU 排列语义）；`--` 之后一律视为位置参数。
-  - 单独的 `-` 是位置参数，表示从标准输入读取源文件。
-- 无参长选项附带 `=` 参数（如 `--help=1`）视为用法错误。
-- `-o` 只能指定一次；重复指定视为用法错误（退出码 2）。
-- `-p/--prefix` 的参数必须是单个可打印 ASCII 标点字符；多字符、字母/数字、空白、注释符 `;`、引号/反引号、标识符字符（`_ . @ $ # ? ~`）都会按用法错误拒绝（退出码 2）。多个 `-p` 以最后一次为准。
-- 自定义前缀只改变源文件侧的指令/元记号识别与输出渲染；`-D` 预定义宏、`%include` 搜索等命令行语义不变，`--line-markers` 仍固定输出 `%line`。
-- `--comment` 的参数规则与 `--prefix` 相同：单个可打印 ASCII 标点，拒绝字母/数字、标识符字符（`_ . @ $ ? ~`）、引号/反引号与反斜杠；`#` 允许作为注释符。`--comment` 只改写**第一条行注释规则**的起始符（保留性不变）；配置中不存在行注释规则时追加一条可保留的行注释规则。最终每条规则的起始符首字符都不得等于指令前缀，否则按用法错误拒绝（退出码 2）。多个 `--comment` 以最后一次为准。
-- `--comment-priority` 只接受 `keep` 或 `discard`：`keep` 表示冲突时优先选择可保留注释规则，`discard` 表示优先选择不可保留规则（默认）。取值非法按用法错误拒绝（退出码 2）。多个 `--comment-priority` 以最后一次为准。
-- `--whitespace` 只接受 `normalize` 或 `preserve`：`preserve`（默认）表示原地替换，删除/替换宏文本时保留其余记号之间的原始空白字节（空格与制表符均原样输出）；`normalize` 表示被修改的行按记号重新渲染时把相邻记号之间的空白归一化为单个空格。取值非法按用法错误拒绝（退出码 2）。多个 `--whitespace` 以最后一次为准。
-- `--comment-nesting` 只接受 `on` 或 `off`：`on` 表示块注释支持嵌套，`off` 表示遇到首个结束符即终止（默认）。取值非法按用法错误拒绝（退出码 2）。多个 `--comment-nesting` 以最后一次为准。
-- `--max-depth`/`--max-include`/`--max-rep` 只接受十进制正整数（1–1000000000）：分别设置宏展开递归上限（默认 256）、`%include` 嵌套上限（默认 64）与 `%rep` 单次迭代上限（默认 1000000）。取值非法按用法错误拒绝（退出码 2）。多个同名选项以最后一次为准。达到上限的判定为“实际值 ≥ 上限”：例如 `--max-rep=5` 时 5 次迭代允许，6 次报错。
-- `--max-errors` 接受十进制数（0–1000000000），默认 20，`0` 表示不限制：`lang` 前端一次运行最多输出多少条 `error`，达到后补一条 `too many errors (limit N), stopping` 并停止继续收集（警告与附注不受限制）。只作用于 `lang` 前端——`%` 前端是逐行扫逐行报，不查上限（ADR-0039 §5 把「`%` 前端接入上限」列为复审触发条件）。它也没有对应的配置键，只能从命令行给出。取值非法按用法错误拒绝（退出码 2）。
-- `--show-config default` 输出当前版本的内置默认配置，`--show-config actual` 输出按“命令行 > 配置文件 > 内置默认”合并后的实际生效配置。两者均以 JSON 打印到标准输出并直接退出，不需要输入文件；输出格式与配置文件语法一致，可作为配置文件重新读取。取值非法按用法错误拒绝（退出码 2）。
-- `--branch-relax` 只接受 `auto` 或 `none`（默认 `auto`），仅作用于 `--frontend=lang`：`auto` 把直接 `jmp`/`jcc` 迭代松弛到可行的最短位移（rel8，必要时升级为 rel32）；`none` 不做松弛，固定使用 rel32。取值非法按用法错误拒绝（退出码 2）。
-- `--number-overflow` 只接受 `error` 或 `warn`（默认 `error`），仅作用于 `--frontend=lang`（ADR-0068）。`error` 下**收窄点**越界报 `AS023` 并拒收；`warn` 下 A 族（字段宽度固定、截断即语义：数据项、立即数字段、8 位立即数、8 位端口号）改报 `AS241` 警告、按字段宽度取低位、照常出产物、退出码 0，字节与 `trunc(...)`／`&` 掩码写法相同。B 族（值域参与形式选择：符号扩展 imm8 的可行域、`AS200`、`AS201`、`AS205`、`EX011`）不受该档影响，恒为错误。取值非法按用法错误拒绝（退出码 2）。
-- `--frontend` 接受 `preproc`、`lang` 或 `asm`（默认 `asm`），取值非法按用法错误拒绝（退出码 2）。三个取值对应三个**阶段**，没有隐式切换（ADR-0071 / ADR-0072）：
-  - `preproc`：只做宏替换，输出展开文本。`-E/--preprocess` 是同一件事的显式写法，也是取展开文本的**唯一**入口——默认值不会替你选它。
-  - `lang`：只汇编，输入**必须已经预处理**（喂未展开的 `%define` 会报 `AS165`）。
-  - `asm`：一条命令走完两段（preproc → lang）。它是**默认值**；`-a/--assemble` 是显式写法。两者同时给且取值一致不算冲突，与 `preproc`/`lang` 同时给按用法错误拒绝。
+- The default frontend is `asm` (ADR-0072): without `--frontend`, "expand macros, then assemble" runs in one command and produces artifacts. To get **only** macro-expanded text you must pass `-E` explicitly.
+- Without `-o`, the artifact name is derived from the input name and written to the **current directory**: strip the last extension of the input name and append the format suffix — `-f bin` → `.bin`, `elf32`/`elf64`/`macho32`/`macho64` → `.o`, `win32`/`win64`/`omf` → `.obj`. `tatum sub/a.tasm` writes `a.bin` in the cwd, not `sub/`. If the derived name equals the input name, "input and output are the same file" is rejected. Standard input (`-`) has no name to derive from and requires an explicit `-o` (`CL021`); `-o -` is an explicit stdout and bypasses derivation. `-E`, `--emit-asm`, `--dump-tokens`, `--disasm`, and `--show-config` do not derive names (they are meant to write to stdout or not write a file).
+- `-M` belongs to the preprocessing stage only: with no explicit frontend it falls back to `preproc` and dependency rules still go to stdout or `-o`; combining it with `-a`/`--frontend=asm|lang` is a usage error.
+- `--color` affects only **human-readable output**: diagnostics (stderr) and `--disasm` lines (stdout). Data outputs — `-o` artifacts, `-l` listings, `-E` expanded text, `--emit-asm`, `--dump-tokens`, `-M` dependencies, and `--show-config` JSON — are always plain text and never contain SGR sequences. When color is off (pipe, redirection, `NO_COLOR`, `TERM=dumb`, console without VT), output is byte-identical to the pre-color behavior. The role table, theme file format, and precedence are documented in `adr/0103-terminal-color-theme.md` and `reference/tatum-dbg.md` §8.
+- `--syntax` selects the **assembly language dialect**, orthogonal to `--frontend`: `--syntax=nasm -E` still yields expanded text, while `--syntax=nasm` means "macro expansion + NASM-syntax assembly". The default `tatum` preserves existing semantics; lexical differences and unsupported items of the nasm dialect are documented in `syntax-v0.1.md` §9.5.3 and ADR-0074.
+- Argument parsing follows GNU conventions:
+  - Short options may be clustered: `-hV`; an option with an argument may be attached: `-Ifoo`, `-DFOO=1`, or separated: `-I foo`.
+  - Long option arguments may be given as `--name=value` or `--name value`.
+  - Long options support unambiguous prefix abbreviations (such as `--def=FOO=1`); an ambiguous prefix is an error listing all matches.
+  - Options and positional arguments may be interleaved (GNU permutation semantics); after `--` everything is positional.
+  - A lone `-` is a positional argument meaning "read source from standard input".
+- Passing `=` arguments to a flag-like long option (such as `--help=1`) is a usage error.
+- `-o` may be given only once; repeating it is a usage error (exit code 2).
+- The `-p/--prefix` argument must be a single printable ASCII punctuation character; multiple characters, letters/digits, whitespace, the comment marker `;`, quotes/backquotes, and identifier characters (`_ . @ $ # ? ~`) are rejected as usage errors (exit code 2). Multiple `-p` options use the last one.
+- A custom prefix changes only recognition of directives/meta-tokens in source and output rendering; command-line semantics such as `-D` predefined macros and `%include` search are unchanged, and `--line-markers` still emits `%line`.
+- `--comment` follows the same character rules as `--prefix`: a single printable ASCII punctuation character; letters/digits, identifier characters (`_ . @ $ ? ~`), quotes/backquotes, and backslash are rejected; `#` is allowed as a comment marker. `--comment` rewrites only the **start marker of the first line-comment rule** (retention unchanged); if the config has no line-comment rule, a keepable line-comment rule is appended. The first character of every rule's start marker must not equal the directive prefix, otherwise a usage error is reported (exit code 2). Multiple `--comment` options use the last one.
+- `--comment-priority` accepts only `keep` or `discard`: `keep` prefers keepable comment rules on conflicts, `discard` prefers discardable ones (default). Invalid values are usage errors (exit code 2). Multiple `--comment-priority` options use the last one.
+- `--whitespace` accepts only `normalize` or `preserve`: `preserve` (default) means in-place replacement that keeps the original whitespace bytes (spaces and tabs) between all other tokens when macro text is deleted/replaced; `normalize` means modified lines are re-rendered from tokens with whitespace between adjacent tokens normalized to one space. Invalid values are usage errors (exit code 2). Multiple `--whitespace` options use the last one.
+- `--comment-nesting` accepts only `on` or `off`: `on` enables nested block comments; `off` stops at the first end marker (default). Invalid values are usage errors (exit code 2). Multiple `--comment-nesting` options use the last one.
+- `--max-depth`/`--max-include`/`--max-rep` accept only positive decimal integers (1–1000000000): macro expansion recursion limit (default 256), `%include` nesting limit (default 64), and `%rep` per-invocation iteration limit (default 1000000), respectively. Invalid values are usage errors (exit code 2). Multiple options of the same name use the last one. The limit is checked as "actual value ≥ limit": with `--max-rep=5`, 5 iterations are allowed and 6 report an error.
+- `--max-errors` accepts a decimal number (0–1000000000), default 20, with `0` meaning unlimited: the maximum number of `error` diagnostics emitted by the `lang` frontend in one run; once reached, `too many errors (limit N), stopping` is appended and further collection stops (warnings and notes are unlimited). It applies only to the `lang` frontend — the `%` frontend reports line by line without checking this limit (ADR-0039 §5 lists "`%` frontend limit integration" as a review trigger). There is no config key; it can only be passed on the command line. Invalid values are usage errors (exit code 2).
+- `--show-config default` prints the version's built-in default configuration; `--show-config actual` prints the effective configuration after merging "command line > config file > built-in defaults". Both are JSON on stdout and exit immediately without an input file; the format is identical to the config file syntax and can be fed back as a config. Invalid values are usage errors (exit code 2).
+- `--branch-relax` accepts only `auto` or `none` (default `auto`) and applies only to `--frontend=lang`: `auto` relaxes direct `jmp`/`jcc` displacements to the shortest feasible form (rel8, upgrading to rel32 if needed); `none` performs no relaxation and always uses rel32. Invalid values are usage errors (exit code 2).
+- `--number-overflow` accepts only `error` or `warn` (default `error`) and applies only to `--frontend=lang` (ADR-0068). Under `error`, an out-of-range value at a **narrowing point** reports `AS023` and is rejected; under `warn`, family A (fixed field width where truncation is the semantics: data items, immediate fields, 8-bit immediates, 8-bit port numbers) instead reports `AS241`, keeps the low bits of the field width, still emits the artifact, and exits 0, with bytes identical to `trunc(...)`/`&` masking. Family B (value range participates in form selection: feasible range of sign-extended imm8, `AS200`, `AS201`, `AS205`, `EX011`) is unaffected and always an error. Invalid values are usage errors (exit code 2).
+- `--frontend` accepts `preproc`, `lang`, or `asm` (default `asm`); invalid values are usage errors (exit code 2). The three values correspond to three **stages** with no implicit switching (ADR-0071 / ADR-0072):
+  - `preproc`: macro expansion only, emitting expanded text. `-E/--preprocess` is the explicit spelling of the same thing and the **sole** entry point for expanded text — defaults will not select it for you.
+  - `lang`: assembly only; input **must already be preprocessed** (feeding unexpanded `%define` reports `AS165`).
+  - `asm`: one command runs both stages (preproc → lang). It is the **default**; `-a/--assemble` is the explicit spelling. Giving both with the same value is not a conflict; combining them with `preproc`/`lang` is a usage error.
 
-  `lang` 与 `asm` 默认把程序汇编为 flat binary（数据伪指令 `db`/`dw`/`dd`/`dq`/`float`/`double`（`db` 接受双引号字符串，单引号与反引号为字符常量）、`resb`/`resw`/`resd`/ `resq` 预留空间、`align` 对齐、`times` 按次数重复一条语句、`$` 当前位置、`$$` 当前节起始地址、`org`/`section`/`cpu`/`bits` 伪指令（`bits 16` 产出 16 位代码）、标签与符号解析、x86-64 常用整数子集、常用 SSE/SSE2 标量打包浮点、打包整数、SSE3/SSSE3/SSE4 扩展指令、AVX/AVX2 的 VEX 浮点、转换、比较、洗牌、排列、掩码传送与打包整数子集、字符串指令与 rep/repe/repne 前缀、lock 与原子指令、系统信息指令、位计数/CRC/字节序、随机数、端口 I/O、系统寄存器与描述符指令及 x87 浮点指令编码，见 `docs/syntax-v0.1.md` 第 9 节），与 `-M/--dependencies` 互斥；给出 `--emit-asm` 时改为输出语句 IR 的规范化文本（一条语句一行，记号之间单空格），不生成二进制；`--emit-asm` 在 `preproc` 前端按用法错误拒绝（退出码 2），在 `asm` 下作用于流水线的汇编阶段。
-- `-l, --list <file>` 把清单写入 `<file>`，**内容按前端分两类**：会汇编的前端（`lang` 与 `asm`）是**汇编清单**——逐语句的行号、段内地址、机器码字节与规范化源码，另附符号、交叉引用与统计三节，格式见 `docs/syntax-v0.1.md` §9.5.1；`asm` 下的行号回指**源文件**并带宏展开链（流水线内部恒开行标记），`lang` 下则是输入文本自身的行号。`preproc` 前端（`-E` 或 `--frontend=preproc`）是**预处理清单**——行号、展开后语句、宏展开链与文件切换标记，**不含地址与字节**，格式见 §9.5.2。预处理阶段没有段布局与编码，给不出来就不假装给（ADR-0070）。与 `--emit-asm`、`--dump-tokens`、`-M/--dependencies` 互斥，且不能与 `-o` 指向同一文件；`-l -` 要独占 stdout，因此不能同时有产物写 stdout（默认派生到文件时不冲突，`-E` 或 `-o -` 时冲突）。
-- 诊断输出到 stderr，格式：`文件:行:列: error|warning|note: 消息`（列号未知时省略 `:列`）；命令行错误输出 `tatum: <消息>` 并附带用法。
-- 宏展开/执行体与 `%rep` 迭代中发生的错误/警告附带回溯链：紧随该诊断之后按由内向外顺序逐帧输出 note，note 不计入错误/警告数：
-  - 多行宏：`文件:行: note: in macro '名字' invoked from here`
-  - 单行宏展开：`文件:行: note: in macro '名字' expanded from here`
-  - `%rep` 体：`文件:行: note: in %rep body (iteration N) from here`
+  `lang` and `asm` assemble programs as flat binaries by default (data pseudo-ops `db`/`dw`/`dd`/`dq`/`float`/`double` (`db` accepts double-quoted strings, single quotes and backquotes are character constants), `resb`/`resw`/`resd`/`resq` reserving space, `align` alignment, `times` repeating a statement, `$` current position, `$$` current section start, `org`/`section`/`cpu`/`bits` pseudo-ops (`bits 16` emits 16-bit code), labels and symbol resolution, a common x86-64 integer subset, common SSE/SSE2 scalar packed floating point, packed integers, SSE3/SSSE3/SSE4 extensions, AVX/AVX2 VEX floating-point, conversion, comparison, shuffle, permute, masked move and packed integer subsets, string instructions with rep/repe/repne prefixes, lock and atomic instructions, system information instructions, bit count/CRC/byte order, random numbers, port I/O, system registers and descriptor instructions, and x87 floating-point encoding; see `docs/syntax-v0.1.md` section 9), are mutually exclusive with `-M/--dependencies`; with `--emit-asm`, they instead emit normalized statement IR text (one statement per line, single spaces between tokens) without generating a binary; `--emit-asm` is a usage error under the `preproc` frontend (exit code 2) and applies to the assembly stage under `asm`.
+- `-l, --list <file>` writes the listing to `<file>`, with **two content classes by frontend**: assembling frontends (`lang` and `asm`) produce an **assembly listing** — per-statement line number, address within section, machine-code bytes, and normalized source, plus sections for symbols, cross-references, and statistics, formatted as in `docs/syntax-v0.1.md` §9.5.1; under `asm`, line numbers point back to the **source file** and carry macro expansion chains (line markers are always enabled internally in the pipeline), while under `lang` they are line numbers of the input text itself. The `preproc` frontend (`-E` or `--frontend=preproc`) produces a **preprocessor listing** — line numbers, expanded statements, macro expansion chains, and file-switch markers, **without addresses or bytes**, formatted as in §9.5.2. Preprocessing has no section layout or encoding, so it does not pretend to provide them (ADR-0070). It is mutually exclusive with `--emit-asm`, `--dump-tokens`, and `-M/--dependencies`, and may not point at the same file as `-o`; `-l -` requires exclusive use of stdout, so no artifact may also write stdout (no conflict with default derivation to a file, but a conflict with `-E` or `-o -`).
+- Diagnostics go to stderr in the format `file:line:column: error|warning|note: message` (`:column` is omitted when unknown); command-line errors print `tatum: <message>` with a usage summary.
+- Errors/warnings occurring in macro expansion/execution bodies and `%rep` iterations carry a backtrace chain: immediately after the diagnostic, notes are emitted frame by frame from inner to outer; notes do not count toward error/warning totals:
+  - Multi-line macro: `file:line: note: in macro 'name' invoked from here`
+  - Single-line expansion: `file:line: note: in macro 'name' expanded from here`
+  - `%rep` body: `file:line: note: in %rep body (iteration N) from here`
 
-  位置为各帧的调用/执行点；宏体行沿用调用行号。
-- 退出码：0 成功；1 处理错误；2 命令行用法错误或配置文件错误。
-- 内存分配失败属致命错误：输出一条 `tatum: error: out of memory` 后立即以退出码 2 终止。
-- 输出先写入同目录临时文件 `<output>.tmp`，成功后才替换目标文件；出现任何错误时不会破坏已有的输出文件。
-- 输入与输出为同一文件时直接报错（退出码 1），不会截断源文件。
-- `-M`：只输出一条 Make 依赖规则 `目标: 依赖...`，展开文本不输出。
-  - 依赖来源：主输入文件、`%include` 成功打开的文件、`%depend` 引用的文件；按首次出现顺序去重。
-  - 依赖目标：给出 `-o` 时使用其值；否则取输入文件的 basename，去掉扩展名后追加 `.o`（如 `src/foo.tasm` → `foo.o`）。输入为标准输入（`-`）且未给 `-o` 时为用法错误（退出码 2）。
-  - 依赖写入：给出 `-o` 时同样先写 `<output>.tmp` 再原子替换；否则写 stdout。
-  - 处理过程中出现错误时不输出依赖规则，退出码 1。
-  - 路径中的反斜杠统一为 `/`；空格、`#`、非盘符冒号与 `$` 按 Make 规则转义（`$` → `$$`）。
+  The position is the invocation/execution point of each frame; macro body lines carry the invocation line number.
+- Exit codes: 0 success; 1 processing error; 2 command-line usage error or config file error.
+- Memory allocation failure is fatal: emit one `tatum: error: out of memory` and terminate immediately with exit code 2.
+- Output is first written to a temporary file `<output>.tmp` in the same directory and replaces the target only on success; any error leaves an existing output file intact.
+- Input and output being the same file is rejected directly (exit code 1); the source is never truncated.
+- `-M`: emits exactly one Make dependency rule `target: deps...` and no expanded text.
+  - Dependency sources: main input file, files successfully opened by `%include`, and files referenced by `%depend`; deduplicated in first-appearance order.
+  - Dependency target: with `-o`, its value; otherwise the input basename with its extension replaced by `.o` (such as `src/foo.tasm` → `foo.o`). Standard input (`-`) without `-o` is a usage error (exit code 2).
+  - Dependency writing: with `-o`, also write `<output>.tmp` first and replace atomically; otherwise write stdout.
+  - When an error occurs during processing, no dependency rule is emitted and exit code is 1.
+  - Backslashes in paths are normalized to `/`; spaces, `#`, non-drive colons, and `$` are escaped under Make rules (`$` → `$$`).
 
-### 7.1 配置文件
+### 7.1 Configuration File
 
-- `--config <file>` 读取指定配置文件；未指定时尝试读取当前目录的 `tatum.jsonc`，文件不存在则静默使用内置默认值；`--no-config` 明确跳过默认文件。`--config` 与 `--no-config` 互斥。
-- 指定 `--config` 的文件不存在属于用法错误（退出码 2）；默认文件存在但无法解析时同样报错，不退回内置配置。
-- 格式为扁平 JSONC 对象：支持 `//` 与 `/* */` 注释、尾逗号与可选 UTF-8 BOM；不支持 `\u` 转义。键与字符串值须用双引号，布尔值只接受 `true`/`false`。
-- 支持的键：
-  - `"comments"`：注释规则表，数组，元素为规则对象（见下）；
-  - `"comment"`：旧键，源文件行注释符，单个字符；等价于只配置一条行注释规则，与 `comments` 互斥；
-  - `"directive-prefix"`：指令前缀，单个字符，默认 `"%"`；
-  - `"line-markers"`：布尔，默认 `false`，等价于命令行 `--line-markers`；
-  - `"comment-priority"`：字符串 `"keep"` 或 `"discard"`，默认 `"discard"`；起始符冲突时优先选择对应保留性的规则，等价于命令行 `--comment-priority`；
-  - `"whitespace"`：字符串 `"normalize"` 或 `"preserve"`，默认 `"preserve"`；被修改行的记号间空白为单空格还是保留原始空白字节，等价于命令行 `--whitespace`；
-  - `"empty-ws"`：字符串 `"keep"` 或 `"drop"`，默认 `"keep"`；空宏删除且前后均为空格/TAB 时，保留或删除其后的空白，等价于命令行 `--empty-ws`；
-  - `"comment-nesting"`：布尔，默认 `false`；块注释是否支持嵌套，等价于命令行 `--comment-nesting on`；
-  - `"max-depth"`：正整数，默认 `256`；宏展开递归上限，等价于命令行 `--max-depth`；
-  - `"max-include"`：正整数，默认 `64`；`%include` 嵌套上限，等价于命令行 `--max-include`；
-  - `"max-rep"`：正整数，默认 `1000000`；`%rep` 单次迭代上限，等价于命令行 `--max-rep`。三者取值范围均为 1–1000000000。
-  - `"branch-relax"`：字符串 `"auto"` 或 `"none"`，默认 `"auto"`；lang 前端直接分支的位移策略，等价于命令行 `--branch-relax`。
-  - `"number-overflow"`：字符串 `"error"` 或 `"warn"`，默认 `"error"`；lang 前端收窄点越界策略，等价于命令行 `--number-overflow`（ADR-0068）。
-- `comments` 数组最多 8 条规则（允许空数组与尾逗号）。每条规则是一个对象，支持以下键：
-  - `"line"`：行注释起始符；块注释规则不得使用；
-  - `"start"`：块注释起始符；必须同时给出 `"end"`；
-  - `"end"`：块注释结束符；
-  - `"keep"`：布尔，保留性。行注释规则缺省为 `true`，块注释规则缺省为 `false`。
-  - 每条规则必须给出 `"line"` 或 `"start"`（二者互斥）；`"start"` 规则必须给出 `"end"`，`"line"` 规则不得给出 `"end"`。
-  - 起始符与结束符为 1–3 个可打印 ASCII 标点，字符限制与 `--comment` 相同（拒绝字母/数字、`_ . @ $ ? ~`、引号/反引号与反斜杠；`#` 允许）。
-  - 起始符不得重复（同一形态与跨形态均不允许），且任一规则的起始符首字符不得等于指令前缀。
-- `"comment"` 与 `"comments"` 互斥；前者把首条行注释规则的起始符改写为给定字符（无行注释规则时追加一条可保留的行注释）。
-- 未知键、重复键、类型错误、非法字符值、规则缺键/互斥键冲突、重复起始符、起始符与前缀相同均报错；错误格式为`文件:行: error: 消息`，命令行加 `tatum: ` 前缀，退出码 2。
-- 生效优先级：命令行 > 配置文件 > 内置默认。命令行 `-p` 覆盖配置文件中的指令前缀，`--comment` 按上条规则改写首条行注释规则，`--comment-priority` 覆盖配置文件中的 `comment-priority`，`--whitespace` 覆盖配置文件中的 `whitespace`，`--comment-nesting` 覆盖配置文件中的 `comment-nesting`，`--max-depth`/`--max-include`/`--max-rep` 分别覆盖配置文件中的 `max-depth`/`max-include`/`max-rep`，`--branch-relax` 覆盖配置文件中的 `branch-relax`；`--line-markers` 与配置文件中的 `line-markers` 取逻辑或（任一为真即启用）。
+- `--config <file>` reads a specified config file; without it, `tatum.jsonc` in the current directory is attempted, and a missing file silently falls back to built-in defaults; `--no-config` explicitly skips the default file. `--config` and `--no-config` are mutually exclusive.
+- A file named by `--config` that does not exist is a usage error (exit code 2); an existing default file that cannot be parsed is likewise an error and does not fall back to built-ins.
+- The format is a flat JSONC object: `//` and `/* */` comments, trailing commas, and an optional UTF-8 BOM are supported; `\u` escapes are not. Keys and string values must use double quotes, and booleans only `true`/`false`.
+- Supported keys:
+  - `"comments"`: comment rule table, an array of rule objects (see below);
+  - `"comment"`: legacy key, source-file line-comment marker, a single character; equivalent to configuring one line-comment rule and mutually exclusive with `comments`;
+  - `"directive-prefix"`: directive prefix, a single character, default `"%"`;
+  - `"line-markers"`: boolean, default `false`, equivalent to command-line `--line-markers`;
+  - `"comment-priority"`: string `"keep"` or `"discard"`, default `"discard"`; chooses which retention class wins on marker conflicts, equivalent to `--comment-priority`;
+  - `"whitespace"`: string `"normalize"` or `"preserve"`, default `"preserve"`; whether modified lines use single spaces or original whitespace bytes between tokens, equivalent to `--whitespace`;
+  - `"empty-ws"`: string `"keep"` or `"drop"`, default `"keep"`; when an empty macro is deleted with space/TAB on both sides, whether to keep or drop the following whitespace, equivalent to `--empty-ws`;
+  - `"comment-nesting"`: boolean, default `false`; whether block comments support nesting, equivalent to `--comment-nesting on`;
+  - `"max-depth"`: positive integer, default `256`; macro expansion recursion limit, equivalent to `--max-depth`;
+  - `"max-include"`: positive integer, default `64`; `%include` nesting limit, equivalent to `--max-include`;
+  - `"max-rep"`: positive integer, default `1000000`; `%rep` per-invocation iteration limit, equivalent to `--max-rep`. All three accept 1–1000000000.
+  - `"branch-relax"`: string `"auto"` or `"none"`, default `"auto"`; direct-branch displacement strategy for the lang frontend, equivalent to `--branch-relax`.
+  - `"number-overflow"`: string `"error"` or `"warn"`, default `"error"`; narrowing-point overflow policy for the lang frontend, equivalent to `--number-overflow` (ADR-0068).
+- The `comments` array holds at most 8 rules (empty arrays and trailing commas are allowed). Each rule is an object supporting these keys:
+  - `"line"`: line-comment start marker; must not be used by a block-comment rule;
+  - `"start"`: block-comment start marker; `"end"` must also be given;
+  - `"end"`: block-comment end marker;
+  - `"keep"`: boolean retention flag. Line-comment rules default to `true`, block-comment rules to `false`.
+  - Each rule must give either `"line"` or `"start"` (mutually exclusive); a `"start"` rule must give `"end"`, and a `"line"` rule must not give `"end"`.
+  - Start and end markers are 1–3 printable ASCII punctuation characters with the same restrictions as `--comment` (letters/digits, `_ . @ $ ? ~`, quotes/backquotes, and backslash are rejected; `#` is allowed).
+  - Start markers must be unique (within one shape and across shapes), and the first character of any rule's start marker must not equal the directive prefix.
+- `"comment"` and `"comments"` are mutually exclusive; the former rewrites the start marker of the first line-comment rule (appending a keepable line comment when none exists).
+- Unknown keys, duplicate keys, type errors, invalid character values, missing or mutually exclusive rule keys, duplicate start markers, and start markers equal to the prefix are all errors; the format is `file:line: error: message`, with a `tatum: ` prefix for command line errors, and exit code 2.
+- Effective precedence: command line > config file > built-in defaults. Command-line `-p` overrides the config's directive prefix, `--comment` rewrites the first line-comment rule as above, `--comment-priority` overrides `comment-priority`, `--whitespace` overrides `whitespace`, `--comment-nesting` overrides `comment-nesting`, `--max-depth`/`--max-include`/`--max-rep` override `max-depth`/`max-include`/`max-rep`, and `--branch-relax` overrides `branch-relax`; `--line-markers` and the config's `line-markers` combine with logical OR (either true enables markers).
 
-### 7.2 配置输出
+### 7.2 Configuration Output
 
-`tatum --show-config default` 输出内置默认配置，`--show-config actual` 输出实际生效配置（已合并命令行与配置文件）。输出为 JSON，字段与配置文件键一一对应：`comments`（注释规则表）、`directive-prefix`、`line-markers`、`comment-priority`、`whitespace`、`comment-nesting`、`max-depth`、`max-include`、`max-rep`、`branch-relax`；每条注释规则输出 `line`（行注释）或 `start`/`end`（块注释）以及 `keep`。该输出可被 `--config` 重新读取。修改任何配置项时，必须同步更新默认配置、实际配置的合并逻辑、本文档与测试。
+`tatum --show-config default` emits the built-in defaults and `--show-config actual` emits the effective configuration after merging command line and config file. The output is JSON with fields matching config keys one-to-one: `comments` (comment rule table), `directive-prefix`, `line-markers`, `comment-priority`, `whitespace`, `comment-nesting`, `max-depth`, `max-include`, `max-rep`, `branch-relax`; each comment rule emits `line` (line comment) or `start`/`end` (block comment) plus `keep`. This output can be read back with `--config`. Whenever any configuration item changes, the default config, the actual-config merge logic, this document, and tests must all be updated together.
 
-### 7.3 用法错误的诊断形态
+### 7.3 Usage Error Diagnostic Shapes
 
-命令行与配置文件的错误已收进统一诊断系统（ADR-0056 D5），都带稳定错误码（码表见 [`diagnostics.md`](./diagnostics.md)）：
+Command-line and configuration-file errors are folded into the unified diagnostic system (ADR-0056 D5) with stable error codes (see [`diagnostics.md`](./diagnostics.md)):
 
-- **无文件上下文**（选项与用法错误）：`tatum: error[CL005]: duplicate
-  output option`，随后打印用法摘要，退出码 2。
-- **有文件上下文**（配置文件内容非法）：`config.jsonc:3: error[CL013]:
-  unknown key 'bogus'`。**不再带 `tatum: ` 前缀**——它与源文件诊断同属
-  「某个文件里的问题」，位置已经指明了主体。
-- 退出码不变：用法错误与配置文件错误仍是 `2`，源文件诊断仍是 `1`。
+- **No file context** (option and usage errors): `tatum: error[CL005]: duplicate
+  output option`, followed by a usage summary, exit code 2.
+- **With file context** (invalid config file content): `config.jsonc:3: error[CL013]:
+  unknown key 'bogus'`. **No `tatum: ` prefix** — like source diagnostics, this is
+  "a problem in a particular file" and the location already identifies the subject.
+- Exit codes are unchanged: usage and config errors remain `2`, source diagnostics remain `1`.
 
-### 7.4 tatum-link 选项
+### 7.4 tatum-link Options
 
-链接器是独立可执行文件（ADR-0219），选项不改变 `tatum` 的 CLI：
+The linker is a separate executable (ADR-0219); its options do not change `tatum`'s CLI:
 
-| 选项 | 参数 | 说明 |
+| Option | Argument | Description |
 | --- | --- | --- |
-| `-o` | 文件 | 输出可执行文件，必需 |
-| `-e` | 符号 | 入口符号，必需 |
-| `-l` | DLL 名 | 导入 DLL，可重复 |
-| `-L` | 目录 | DLL 搜索目录，可重复 |
-| `--subsystem` | `console`/`windows` | 子系统，默认 `console` |
-| `--image-base` | 地址 | 镜像基址，默认 `0x140000000` |
-| `-h`/`--help` | — | 帮助 |
-| `--version` | — | 版本 |
+| `-o` | file | Output executable, required |
+| `-e` | symbol | Entry symbol, required |
+| `-l` | DLL name | Import DLL, repeatable |
+| `-L` | directory | DLL search directory, repeatable |
+| `--subsystem` | `console`/`windows` | Subsystem, default `console` |
+| `--image-base` | address | Image base, default `0x140000000` |
+| `-h`/`--help` | — | Help |
+| `--version` | — | Version |
 
-## 8. 输出规则
+## 8. Output Rules
 
-- 未被宏展开修改且不含不可保留注释的行**字节级原样输出**（含行首空白与注释）。
-- 被修改的行按记号重新渲染。`preserve` 模式（默认）下按每个记号前的原始空白字节输出（空格与制表符原样保留；原地替换：宏调用文本被删除/替换，其余空白不动）；`normalize` 模式下行首空白按原列号保留，其余记号间空白归一化为单个空格。空宏删除后其前导空白并入下一个记号；若空宏前后均有空白，`--empty-ws=keep`（默认）同时保留前导与后继空白，`--empty-ws=drop` 只保留前导空白。两种模式下 `%name` 均渲染为 `%` + 名字，`%%` 渲染为单个 `%`。
-- 可保留注释按原文输出（含其内部空白与换行）。
-- 不可保留的行注释从输出中删除。不可保留的块注释被删除但保留其内部换行，输出行数与输入行数一致；归一化模式下内部无换行时输出一个空格，避免相邻记号粘连；保留模式下不额外插入空格，两侧原有空白各自保留。
-- 指令行（`%define` 等）不产生输出。
-- `--line-markers`：每当输出行的源位置（文件、行号，或**展开链**）变化时，先输出一行 `%line <行号> "<文件>"`，来自宏体或 `%rep` 时追加**一个或多个**字段——`%line 7 "a.asm" "two"`、`%line 9 "a.asm" "m" "@2" "outer"`（ADR-0063 / ADR-0064）。字段**由内向外**排列：宏名照写、`%rep` 帧写 `"@<轮次>"`（`@` 不是标识符字符，与宏名不会撞）；行号取**最外层调用点**；链深超过 8 层时尾部写 `"..."`。`%rep` 正文行按正文实际行号定位；指令行不产生标记；从宏体、`%rep` 或 `%include` 返回原文件位置时会重新输出标记。去重键是「文件 + 行 + 整条链」，所以同一调用点展开出的不同宏、以及同一 `%rep` 的不同轮次各得一条标记。
-- Windows 下以文本模式读写，`\r\n` 与 `\n` 可能互相归一化。
+- Lines not modified by macro expansion and containing no discardable comments are emitted **byte-for-byte** (including leading whitespace and comments).
+- Modified lines are re-rendered from tokens. Under `preserve` (default), each token is emitted with its original whitespace bytes (spaces and tabs preserved verbatim; in-place replacement: invocation text is deleted/replaced while all other whitespace is untouched); under `normalize`, leading whitespace is kept by original column and whitespace between other tokens is normalized to one space. After an empty macro is deleted, its leading whitespace is merged into the next token; if whitespace exists on both sides, `--empty-ws=keep` (default) keeps both leading and following whitespace while `--empty-ws=drop` keeps only the leading whitespace. Under both modes `%name` renders as `%` plus the name and `%%` as a single `%`.
+- Keepable comments are emitted verbatim (including internal whitespace and newlines).
+- Discardable line comments are removed. Discardable block comments are removed but internal newlines are preserved so output line count matches input; under normalize mode, one space is emitted when the comment has no internal newline, to avoid gluing adjacent tokens; under preserve mode no extra space is inserted and the original whitespace on both sides is kept.
+- Directive lines (`%define`, etc.) produce no output.
+- `--line-markers`: whenever the source position of an output line changes (file, line number, or **expansion chain**), emit a leading `%line <line> "<file>"` line; when the source is a macro body or `%rep`, append **one or more** fields — `%line 7 "a.asm" "two"`, `%line 9 "a.asm" "m" "@2" "outer"` (ADR-0063 / ADR-0064). Fields are ordered **inner to outer**: macro names are written as-is and `%rep` frames as `"@<round>"` (`@` is not an identifier character and cannot collide with macro names); the line number comes from the **outermost invocation site**; chains deeper than 8 levels end with `"..."`. `%rep` body lines are located at their actual body line; directive lines emit no markers; returning from a macro body, `%rep`, or `%include` to the original file emits a marker again. The dedup key is "file + line + whole chain", so different macros expanded from one invocation site and different rounds of one `%rep` each get their own marker.
+- On Windows, files are read and written in text mode, so `\r\n` and `\n` may be normalized into each other.
 
-## 9. 递归保护
+## 9. Recursion Protection
 
-- 单行宏展开期间该宏处于"进行中"状态，其名在自身展开结果的重扫描中不再触发展开（`%define foo foo` 输出字面量 `foo` 而非死循环）。
-- 单行宏展开与多行宏/%rep 嵌套共用递归深度上限（默认 256，可用 `max-depth`/`--max-depth` 调整），超出报错。
-- 多行宏：普通 `%macro`/`%imacro` 在展开期间再次（直接或间接）调用自身时报 `recursive invocation of macro`；`%rmacro`/`%irmacro` 允许递归，受同一深度上限约束。
+- During single-line macro expansion the macro is marked "in progress"; its name in a rescan of its own expansion result does not trigger expansion again (`%define foo foo` emits literal `foo` instead of looping).
+- Single-line expansion and multi-line macro/%rep nesting share the recursion depth limit (default 256, adjustable with `max-depth`/`--max-depth`); exceeding it is an error.
+- Multi-line macros: an ordinary `%macro`/`%imacro` that calls itself again (directly or indirectly) during expansion reports `recursive invocation of macro`; `%rmacro`/`%irmacro` allow recursion under the same depth limit.
 
-## 10. 当前限制（M6）
+## 10. Current Limitations (M6)
 
-- 块注释默认不嵌套（可用 `comment-nesting`/`--comment-nesting on` 开启，最多 32 层）；行注释与字符串都不跨行，未闭合的字符串与块注释报 `unterminated` 错误。
-- 注释规则表最多 8 条规则。
-- `%include` 嵌套上限 64、`%rep` 单次迭代上限 1000000、宏展开递归上限 256 均为内置默认值，可用配置键 `max-include`/`max-rep`/ `max-depth` 或对应命令行选项调整。
-- 默认值仅支持与 `最少-最多` 形式配合。
-- `%?`/`%??` 只在多行宏体（含默认值）中展开，单行宏体内的 `%?`/`%??` 按普通行内 `%name` 原样输出。
-- `%if` 表达式中出现未定义标识符直接报错，不按 0 处理。
-- 字符串宏指令按字节处理字符串，不感知字符编码；`%substr` 的索引也按字节而非字符计数。
-- `%str` 只能出现在行内，行首的 `%str(...)` 按未知指令报错。
-- `%deftok` 产生的宏体不识别 `%N` 参数引用（宏本身无参数），`%N` 按普通 `%name` 原样透传。
+- Block comments are not nested by default (can be enabled with `comment-nesting`/`--comment-nesting on`, up to 32 levels); line comments and strings do not span lines, and unterminated strings and block comments report `unterminated`.
+- The comment rule table holds at most 8 rules.
+- `%include` nesting limit 64, `%rep` per-invocation limit 1000000, and macro recursion limit 256 are built-in defaults adjustable with `max-include`/`max-rep`/`max-depth` or the corresponding command-line options.
+- Defaults are supported only with the `min-max` form.
+- `%?`/`%??` expand only inside multi-line macro bodies (including defaults); in a single-line body they are emitted verbatim as ordinary in-line `%name`.
+- Undefined identifiers in `%if` expressions are errors, not treated as 0.
+- String macro directives process strings byte-wise and are not encoding-aware; `%substr` indices also count bytes rather than characters.
+- `%str` may appear only in-line; a line-leading `%str(...)` is an unknown directive error.
+- A macro body produced by `%deftok` does not recognize `%N` parameter references (the macro itself has no parameters); `%N` is passed through verbatim as an ordinary `%name`.

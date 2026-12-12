@@ -580,6 +580,26 @@
   前特判 `p[0] == '.'` 并从 `p + 1` 取词，否则整行落到汇编层报 `AS282`。
   出处：ADR-0231 D3、`src/preproc_masm.c` 的 `masm_line()`、TC-328。
 
+- **Translated tables must be checked for skipped sections, not just token
+  counts**: a section-level bullet/heading diff found five missing APX sections
+  and a duplicated three-bullet block at a part boundary in `design-insn-tables.md`
+  even when the token multiset could still be repaired. Compare heading lists
+  and per-section bullet counts before installing a large translation.
+  Source: `.ai/sessions/SESSION-20261212-06.md`.
+
+- **Do not translate AUTOGEN regions inside English source documents**:
+  `tests/check_lexer_dfa.py` regenerates the `AUTOGEN:lexer-dfa` block and
+  requires a byte-for-byte match. Translating it in `docs/syntax-v0.1.md`
+  breaks the gate; regenerate with `python tools/gen_lexer_dfa.py` instead.
+  Such generated blocks are exempt from translation, like `diagnostics.md`
+  and `test-cases.md`. Source: `tools/gen_lexer_dfa.py`,
+  `tests/check_lexer_dfa.py`.
+
+- **Quote frontmatter titles containing a colon**: VitePress parses YAML plain
+  scalars strictly, so `title: Foo (bar: baz)` fails the build with
+  "incomplete explicit mapping pair". Use `title: "Foo (bar: baz)"`.
+  Source: `docs/design-linker.md`, `website/.vitepress/config.mts`.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

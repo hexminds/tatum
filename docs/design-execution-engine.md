@@ -1,7 +1,7 @@
 ---
-title: 机器码执行引擎设计（离线解释执行）
+title: Machine-Code Execution Engine Design (Offline Interpretation)
 doc_id: DESIGN-EXEC
-version: 0.8
+version: 0.9
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -9,173 +9,173 @@ category: design
 source_of_truth: false
 ---
 
-# 机器码执行引擎设计（离线解释执行）
+# Machine-Code Execution Engine Design (Offline Interpretation)
 
-> 本设计由 ADR-0112 授权启动，对应实施卡 TC-159。本文是执行引擎的单一事实源；ADR-0112 记录范围决策与启动条件，本文定义模型、白名单与验收判据。
+> This design was authorized by ADR-0112 and corresponds to implementation card TC-159. This file is the single source of truth for the execution engine; ADR-0112 records the scope decision and launch conditions, while this file defines the model, whitelist and acceptance criteria.
 
-## 1. 范围与定位
+## 1. Scope and positioning
 
-### 1.1 本批做什么
+### 1.1 What this batch does
 
-给 `tatum-dbg` 增加**离线解释执行**：单步（`T`）、查看与设置寄存器（`R`）。执行引擎只解释本文件 §6 白名单内的整数指令；其余指令一律拒绝且不改变 CPU 状态。
+Adds **offline interpreted execution** to `tatum-dbg`: single-step (`T`), view and set registers (`R`). The execution engine interprets only the integer instructions on the whitelist in §6 of this file; all other instructions are rejected without changing CPU state.
 
-TC-159 已实现 16 位整数子集；TC-160 扩展 **32/64 位整数**与 `G` 连续执行。寄存器模型（§3）从 TC-159 起就定义到 64 位，未推翻状态布局。
+TC-159 implemented the 16-bit integer subset; TC-160 extends to **32/64-bit integers** and continuous execution with `G`. The register model (§3) has been defined up to 64 bits since TC-159, without overturning the state layout.
 
-### 1.2 明确不做
+### 1.2 Explicit non-goals
 
-| 不做 | 理由 |
+| Not doing | Reason |
 | --- | --- |
-| JIT / 调用宿主 CPU 执行 | ADR-0112 §3：跨平台确定性（INV-08）无法保证 |
-| 向量指令（MMX/SSE/AVX/VEX/EVEX） | ADR-0112 §2 第 4 条：分批，先整数 |
-| 系统 I/O、中断、保护模式、分页 | 离线调试不需要外部世界；端口指令一律拒收 |
-| 32/64 位全地址空间 | 离线镜像仍只有 64 KiB；访存用地址低 16 位（高位忽略），寄存器保留完整宽度 |
-| 段式地址翻译 | DOS DEBUG 式扁平模型：CS=DS=ES=SS=0，线性地址 = 偏移 |
-| 浮点 / x87 | 同上，整数子集外 |
+| JIT / calling host CPU execution | ADR-0112 §3: cross-platform determinism (INV-08) cannot be guaranteed |
+| Vector instructions (MMX/SSE/AVX/VEX/EVEX) | ADR-0112 §2 item 4: phased rollout, integers first |
+| System I/O, interrupts, protected mode, paging | Offline debugging needs no outside world; port instructions are always rejected |
+| Full 32/64-bit address space | Offline images are still only 64 KiB; memory access uses low 16 bits of address (high bits ignored), registers retain full width |
+| Segmented address translation | DOS DEBUG-style flat model: CS=DS=ES=SS=0, linear address = offset |
+| Floating point / x87 | Same as above, outside the integer subset |
 
-### 1.3 架构取向
+### 1.3 Architectural approach
 
-新增独立模块 `src/exec.{h,c}`：
+Add a separate module `src/exec.{h,c}`:
 
-- 所有可变状态集中在调用方持有的 `ExecCpu` 结构中，**没有文件级全局状态**，保持 `tatum_core` 的可重入性（ADR-0112 §3 否决「塞进 tatum_core 现有文件」）。
-- `src/CMakeLists.txt` 把 `exec.c` 加入 `tatum_core` 源列表；`tatum` 批处理路径不引用本模块，产物字节与 CLI 契约零变化（INV-07/INV-08）。
-- `tatum-dbg` 的 `Dbg` 结构持有 `ExecCpu`；`T`/`R` 命令是唯一入口。
-- 反汇编显示复用 `lang_disasm_one()` / `lang_disasm_print_row()`，不在执行模块里重写第二份文本渲染。
+- All mutable state is concentrated in a caller-held `ExecCpu` struct, with **no file-level global state**, preserving `tatum_core`'s reentrancy (ADR-0112 §3 rejects "putting it into existing tatum_core files").
+- `src/CMakeLists.txt` adds `exec.c` to the `tatum_core` source list; the `tatum` batch path does not reference this module, and artifact bytes and CLI contract are unchanged (INV-07/INV-08).
+- `tatum-dbg`'s `Dbg` struct holds an `ExecCpu`; the `T`/`R` commands are the only entry points.
+- Disassembly display reuses `lang_disasm_one()` / `lang_disasm_print_row()`; no second text renderer is written in the execution module.
 
-## 2. 地址与内存模型
+## 2. Address and memory model
 
-- 内存为 64 KiB 扁平数组（`uint8_t mem[0x10000]`），索引即线性地址。
-- `A` 模式成功装配出的 flat 镜像按当前 `org` 拷入内存；`O` / `B` 切换后重载。
-- 初始状态：`IP = org`；`SP = 0xFFFE`；段寄存器全 0；`mem` 其余字节为 0。
-- `R SP=...` 可改栈指针；越界写入（地址 ≥ 0x10000）拒绝，CPU 状态不变。
-- `T` 取指使用 `IP` 的 16 位截断值；内存访问一律 `addr & 0xFFFF` 回绕。
-- 栈向低地址增长：`PUSH` 先减 2 再写，`POP` 先读再增 2（SDM Vol.2 `PUSH`/`POP` 的 Operation 小节）。
+- Memory is a 64 KiB flat array (`uint8_t mem[0x10000]`), and the index is the linear address.
+- A flat image successfully assembled in `A` mode is copied into memory at the current `org`; reloaded after `O` / `B` switches.
+- Initial state: `IP = org`; `SP = 0xFFFE`; segment registers all 0; remaining `mem` bytes 0.
+- `R SP=...` can change the stack pointer; out-of-bounds writes (address ≥ 0x10000) are rejected with CPU state unchanged.
+- `T` fetches using the 16-bit truncated value of `IP`; memory accesses always wrap with `addr & 0xFFFF`.
+- The stack grows toward lower addresses: `PUSH` decrements by 2 then writes, `POP` reads then increments by 2 (SDM Vol.2 `PUSH`/`POP` Operation section).
 
-## 3. 寄存器模型
+## 3. Register model
 
-`ExecCpu` 内部按 64 位宽度保存通用寄存器，按 `bits` 决定读写宽度：
+`ExecCpu` stores general-purpose registers internally at 64-bit width, and read/write width is determined by `bits`:
 
-| bits | 通用寄存器 | 指令指针 | 可见宽度 |
+| bits | GPRs | Instruction pointer | Visible width |
 | --- | --- | --- | --- |
-| 16 | AX CX DX BX SP BP SI DI | IP | 16 位，高 16/32 位忽略 |
-| 32 | EAX ECX EDX EBX ESP EBP ESI EDI | EIP | 32 位 |
-| 64 | RAX RCX RDX RBX RSP RBP RSI RDI + R8–R15 | RIP | 64 位 |
+| 16 | AX CX DX BX SP BP SI DI | IP | 16 bits; high 16/32 bits ignored |
+| 32 | EAX ECX EDX EBX ESP EBP ESI EDI | EIP | 32 bits |
+| 64 | RAX RCX RDX RBX RSP RBP RSI RDI + R8–R15 | RIP | 64 bits |
 
-- 16 位模式额外可选高字节寄存器 AH/CH/DH/BH（ModRM 寄存器号 4–7 且操作数为 8 位）。
-- 段寄存器 `CS/DS/ES/SS` 各 16 位，仅用于 `R` 显示，不参与地址计算。
-- `FLAGS` 保存 CF/PF/AF/ZF/SF/TF/IF/DF/OF 九个标志；本批只有算术指令改 CF/PF/AF/ZF/SF/OF，控制标志 TF/IF/DF 只能由 `R FLAGS=` 直接设置。
-- `R` 在 32/64 位状态下查看/设置对应宽度的寄存器；TC-159 的 `T` 在这些位宽下报 `DB012`，TC-160 起可执行（见 §6.2）。
+- In 16-bit mode the high-byte registers AH/CH/DH/BH are additionally available (ModRM register number 4–7 with an 8-bit operand).
+- Segment registers `CS/DS/ES/SS` are 16 bits each, used only for `R` display, not in address computation.
+- `FLAGS` holds the nine flags CF/PF/AF/ZF/SF/TF/IF/DF/OF; in this batch only arithmetic instructions change CF/PF/AF/ZF/SF/OF, and control flags TF/IF/DF can only be set directly via `R FLAGS=`.
+- `R` views/sets registers of the corresponding width in 32/64-bit state; TC-159's `T` reports `DB012` at those widths, and execution is available from TC-160 onward (see §6.2).
 
-## 4. 标志位语义
+## 4. Flag semantics
 
-按 SDM Vol.1 §3.4.3 与各指令页的 Flags Affected 小节：
+Per SDM Vol.1 §3.4.3 and each instruction page's Flags Affected section:
 
-- `ADD` / `SUB` / `CMP`：按宽度计算 CF（无符号进位/借位）、OF（有符号溢出）、SF（结果最高位）、ZF（全零）、PF（低 8 位中 1 的个数为偶数）、AF（低半字节进位/借位）。
-- `INC` / `DEC`：改 OF/SF/ZF/AF/PF，**不改 CF**。
-- `MOV` / `PUSH` / `POP` / `JMP` / `Jcc` / `CALL` / `RET` / `NOP` / `HLT`：不改标志。
-- `Jcc` 按 SDM `Jcc` 页的条件表使用上述标志；`JCXZ` 不在本批。
+- `ADD` / `SUB` / `CMP`: compute CF (unsigned carry/borrow), OF (signed overflow), SF (result's top bit), ZF (all zero), PF (even number of 1 bits in the low 8 bits), AF (low-nibble carry/borrow) by width.
+- `INC` / `DEC`: change OF/SF/ZF/AF/PF, **not CF**.
+- `MOV` / `PUSH` / `POP` / `JMP` / `Jcc` / `CALL` / `RET` / `NOP` / `HLT`: no flag changes.
+- `Jcc` uses the above flags per the condition table on SDM's `Jcc` page; `JCXZ` is not in this batch.
 
-## 5. 单步语义
+## 5. Single-step semantics
 
-1. 从 `IP` 取指，调用 `lang_disasm_one()` 得到长度与文本（仅用于显示，不用于执行）；
-2. 执行模块独立译码指令：先查白名单，命中才修改状态；
-3. 成功：更新 `IP`（顺序或分支目标）、打印下一条反汇编与寄存器快照；
-4. 白名单外 / 译码失败 / 越界：报 `DB012`，`IP` 与所有寄存器、内存保持不变；
-5. `T n` 连续执行 n 步，任一步失败即停止并报错；`n` 限 1–1000。
-6. `HLT` 执行后 `IP` 停在 `HLT` 之后，打印 `halted` 提示；后续 `T` 不再取指。
+1. Fetch from `IP`, call `lang_disasm_one()` for length and text (display only, not used for execution);
+2. The execution module decodes the instruction independently: consult the whitelist first, modify state only on a hit;
+3. Success: update `IP` (sequential or branch target), print the next disassembly and register snapshot;
+4. Off-whitelist / decode failure / out-of-bounds: report `DB012`, with `IP`, all registers and memory unchanged;
+5. `T n` executes n steps continuously, stopping and reporting an error if any step fails; `n` limited to 1–1000.
+6. After `HLT` executes, `IP` stops just after the `HLT` and a `halted` message is printed; subsequent `T` does not fetch.
 
-## 6. 指令白名单（本批）
+## 6. Instruction whitelist (this batch)
 
-操作码列以 SDM Vol.2 指令页的 Opcode 表与 NASM 3.02 汇编产物双向核对；语义以同页 Operation / Flags Affected 小节为准。
+The opcode column is cross-checked bidirectionally against the Opcode tables of the SDM Vol.2 instruction pages and NASM 3.02 assembly output; semantics follow the Operation / Flags Affected sections on the same pages.
 
-| 指令 | 操作码 | 说明 | 标志 |
+| Instruction | Opcode | Notes | Flags |
 | --- | --- | --- | --- |
-| `NOP` | `90` | — | 不变 |
-| `HLT` | `F4` | 停机 | 不变 |
-| `MOV r8, imm8` | `B0+r` / `B4+r`（16 位 AH–BH） | — | 不变 |
-| `MOV r16, imm16` | `B8+r` | — | 不变 |
-| `MOV r/m8, r8` · `MOV r8, r/m8` | `88` / `8A` | ModRM 00/01/10 + 11 | 不变 |
-| `MOV r/m16, r16` · `MOV r16, r/m16` | `89` / `8B` | 同上 | 不变 |
-| `MOV r/m8, imm8` · `MOV r/m16, imm16` | `C6 /0` · `C7 /0` | 同上 | 不变 |
-| `ADD` / `SUB` / `CMP` | `00/02/04`, `01/03/05`；`28/2A/2C`, `29/2B/2D`；`38/3A/3C`, `39/3B/3D` | r/m↔r 与累加器立即数 | 按 §4 |
-| `INC` / `DEC` r16 | `40+r` / `48+r` | 仅 16 位短形 | 按 §4（CF 不变） |
-| `INC` / `DEC` r/m8,r/m16 | `FE /0` · `FE /1` · `FF /0` · `FF /1` | ModRM 内存形式 | 按 §4（CF 不变） |
-| `JMP rel8` / `rel16` | `EB cb` / `E9 cw` | 有符号相对位移 | 不变 |
-| `Jcc rel8` | `70..7F cb` | JO/NO/JB/JAE/JZ/JNZ/JBE/JA/JS/JNS/JP/JNP/JL/JGE/JLE/JG | 不变 |
-| `CALL rel16` / `RET` | `E8 cw` / `C3` | 16 位栈 | 不变 |
-| `PUSH` / `POP` r16 | `50+r` / `58+r` | 段寄存器形式不在本批 | 不变 |
+| `NOP` | `90` | — | unchanged |
+| `HLT` | `F4` | halt | unchanged |
+| `MOV r8, imm8` | `B0+r` / `B4+r` (AH–BH in 16-bit) | — | unchanged |
+| `MOV r16, imm16` | `B8+r` | — | unchanged |
+| `MOV r/m8, r8` · `MOV r8, r/m8` | `88` / `8A` | ModRM 00/01/10 + 11 | unchanged |
+| `MOV r/m16, r16` · `MOV r16, r/m16` | `89` / `8B` | same as above | unchanged |
+| `MOV r/m8, imm8` · `MOV r/m16, imm16` | `C6 /0` · `C7 /0` | same as above | unchanged |
+| `ADD` / `SUB` / `CMP` | `00/02/04`, `01/03/05`; `28/2A/2C`, `29/2B/2D`; `38/3A/3C`, `39/3B/3D` | r/m↔r and accumulator immediate | per §4 |
+| `INC` / `DEC` r16 | `40+r` / `48+r` | 16-bit short form only | per §4 (CF unchanged) |
+| `INC` / `DEC` r/m8,r/m16 | `FE /0` · `FE /1` · `FF /0` · `FF /1` | ModRM memory forms | per §4 (CF unchanged) |
+| `JMP rel8` / `rel16` | `EB cb` / `E9 cw` | signed relative displacement | unchanged |
+| `Jcc rel8` | `70..7F cb` | JO/NO/JB/JAE/JZ/JNZ/JBE/JA/JS/JNS/JP/JNP/JL/JGE/JLE/JG | unchanged |
+| `CALL rel16` / `RET` | `E8 cw` / `C3` | 16-bit stack | unchanged |
+| `PUSH` / `POP` r16 | `50+r` / `58+r` | segment-register forms not in this batch | unchanged |
 
-ModRM 内存形式仅支持 16 位寻址表（`[BX+SI]`、`[BX+DI]`、`[BP+SI]`、`[BP+DI]`、`[SI]`、`[DI]`、`[BP]`、`[BX]`），disp8/disp16 有符号扩展；mod=11 为寄存器直接寻址。不支持 SIB、REX、前缀、立即数扩展与 32/64 位寻址。**（TC-160 已扩展：见 §6.2；本段描述的是 TC-159 的 16 位子集，作为历史记录保留。）**
+ModRM memory forms support only the 16-bit addressing table (`[BX+SI]`, `[BX+DI]`, `[BP+SI]`, `[BP+DI]`, `[SI]`, `[DI]`, `[BP]`, `[BX]`), with disp8/disp16 sign-extended; mod=11 is direct register addressing. SIB, REX, prefixes, immediate extension and 32/64-bit addressing are not supported. **(Extended in TC-160: see §6.2; this paragraph describes TC-159's 16-bit subset, retained as a historical record.)**
 
-### 6.1 每条指令的验收来源
+### 6.1 Source of acceptance for each instruction
 
-测试代码里对每条指令标注来源：`MOV`/`ADD`/`SUB`/`CMP`/`INC`/`DEC`/`Jcc`/ `CALL`/`RET`/`PUSH`/`POP`/`NOP`/`HLT` 均取 SDM Vol.2 对应指令页的 Operation 与 Flags Affected；操作码字节另用 NASM 3.02 汇编同样语句比对。**不用「看起来对」的期望值**；测试里出现的每个立即数与期望标志都由上述语义手工推导，并在测试注释里写出推导式。
+The test code annotates the source for each instruction: `MOV`/`ADD`/`SUB`/`CMP`/`INC`/`DEC`/`Jcc`/`CALL`/`RET`/`PUSH`/`POP`/`NOP`/`HLT` all take Operation and Flags Affected from the corresponding SDM Vol.2 instruction page; opcode bytes are additionally compared against NASM 3.02 assembly of the same statements. **No "looks right" expected values**; every immediate and expected flag in the tests is derived by hand from the semantics above, with the derivation written in the test comments.
 
-### 6.2 32/64 位扩展（TC-160）
+### 6.2 32/64-bit extension (TC-160)
 
-- **寄存器**：`gpr[16]`（AX..DI + R8–R15），按 `bits` 与 REX.W 决定可见宽度（16/32/64 位）；`exec_reg_name` 给 R8D/R8W 等别名。
-- **前缀**：`66` 切换操作数宽度（16↔32），`REX 40..4F` 的 W/R/X/B 扩展操作数宽度与寄存器号。不支持 `67`、段超越、LOCK、REP。
-- **寻址**：mod=00 rm=100 → SIB（scale 1/2/4/8，index=100 表示无索引）；mod=00 rm=101 → 32 位绝对 disp32（64 位模式下为 RIP 相对 disp32）；disp8 符号扩展、disp32 按低 16 位访存。
-- **指令形式**：现有白名单操作码扩展到 32/64 位；`B8+r + REX.W` 是 `movabs r64,imm64`；`0F 80..8F` 为 `Jcc rel32`；`E8/E9` 在 32/64 位取 rel32；`FF /0 /1` 用于 32/64 位 INC/DEC（32 位短形 `40+r` 仍可用，64 位下同一字节是 REX 前缀）。
-- **立即数**：ADD/SUB/CMP 的 imm32 在 64 位模式按符号扩展到 64 位（SDM Vol.2 §2.2.1.6）；32 位直接截断。
-- **栈**：32 位 4 字节、64 位 8 字节；`CALL`/`RET` 返回地址同宽。初值按位宽取 `SP=0xFFFE`、`ESP=0xFFFFFFFC`、`RSP=0xFFFFFFFFFFFFFFF8`（低 16 位落在 64 KiB 镜像里）。
-- **判据**：仍取 SDM Vol.2 各指令页的 Operation / Flags Affected，REX 与 SIB 的位域取 SDM Vol.2 §2.1.5 / §2.1.7；每条测试注释写推导式。
+- **Registers**: `gpr[16]` (AX..DI + R8–R15), with visible width (16/32/64 bits) determined by `bits` and REX.W; `exec_reg_name` provides aliases such as R8D/R8W.
+- **Prefixes**: `66` switches operand width (16↔32); `REX 40..4F`'s W/R/X/B extend operand width and register number. `67`, segment overrides, LOCK and REP are not supported.
+- **Addressing**: mod=00 rm=100 → SIB (scale 1/2/4/8, index=100 means no index); mod=00 rm=101 → 32-bit absolute disp32 (RIP-relative disp32 in 64-bit mode); disp8 sign-extended, disp32 accessed at low 16 bits.
+- **Instruction forms**: existing whitelist opcodes extended to 32/64 bits; `B8+r + REX.W` is `movabs r64,imm64`; `0F 80..8F` are `Jcc rel32`; `E8/E9` take rel32 at 32/64 bits; `FF /0 /1` used for 32/64-bit INC/DEC (32-bit short form `40+r` still works; at 64 bits the same byte is a REX prefix).
+- **Immediates**: imm32 of ADD/SUB/CMP is sign-extended to 64 bits in 64-bit mode (SDM Vol.2 §2.2.1.6); truncated directly at 32 bits.
+- **Stack**: 4 bytes at 32 bits, 8 bytes at 64 bits; `CALL`/`RET` return addresses the same width. Initial values by width: `SP=0xFFFE`, `ESP=0xFFFFFFFC`, `RSP=0xFFFFFFFFFFFFFFF8` (low 16 bits land inside the 64 KiB image).
+- **Criteria**: still taken from each SDM Vol.2 instruction page's Operation / Flags Affected, with REX and SIB bit fields from SDM Vol.2 §2.1.5 / §2.1.7; each test comment writes the derivation.
 
-## 7. 未支持指令与诊断口径
+## 7. Unsupported instructions and diagnostic conventions
 
-- 新增 `DB012`（error）：`T` 遇到白名单外指令、截断指令、不支持的前缀或越界内存访问；TC-159 阶段也用于非 16 位位宽。文案区分原因。
-- 新增 `DB013`（error）：`G` 连续执行超过步数上限（1,000,000 条）——防止死循环把交互器挂住；停在断点或 HLT 不算失败。
-- 失败时 `IP` 不变、寄存器与内存不变；打印一条诊断后返回命令态。
-- `U` 对同一字节仍按反汇编器口径显示（可能是合法 x86），两者不矛盾：`U` 回答「这是什么指令」，`T` 回答「本引擎能不能执行」。
+- Add `DB012` (error): `T` encounters an off-whitelist instruction, truncated instruction, unsupported prefix or out-of-bounds memory access; during TC-159 it is also used for non-16-bit widths. The message distinguishes the cause.
+- Add `DB013` (error): `G` continuous execution exceeds the step cap (1,000,000 instructions) — prevents an infinite loop from hanging the interactive debugger; stopping at a breakpoint or HLT does not count as failure.
+- On failure `IP` is unchanged, registers and memory unchanged; one diagnostic is printed and control returns to command mode.
+- `U` still displays the same bytes per the disassembler's conventions (possibly a valid x86 instruction); the two are not contradictory: `U` answers "what instruction is this", `T` answers "can this engine execute it".
 
-## 8. tatum-dbg 命令契约
+## 8. tatum-dbg command contract
 
-| 命令 | 语义 |
+| Command | Semantics |
 | --- | --- |
-| `R` | 按当前 `bits` 打印 GPR / IP / 段寄存器 / FLAGS |
-| `R AX` | 打印单寄存器（名称大小写不敏感；16 位可用 AH/CH/DH/BH） |
-| `R AX=1234` | 设置寄存器（十六进制，允许 `0x`；越界值报 `DB004`） |
-| `T [n]` | 单步 1 或 n 条；每条后打印反汇编行（复用 `U` 版式）与固定字段摘要行 `AX=… BX=… CX=… DX=… SP=… BP=… SI=… DI=… IP=… FLAGS=…`（16 位四位大写十六进制） |
-| `G [addr [bp ...]]` | 连续执行：从 `addr`（缺省当前 IP）跑到 HLT 或断点；`bp` 是最多 8 个十六进制断点地址；停在断点或 HLT 时打印位置与寄存器摘要（ADR-0113 起并入 `P` 的持久断点） |
-| `E addr byte [byte ...]` | 按十六进制字节写执行内存（ADR-0113 / TC-161），见 §8.1 |
-| `P [addr \| -addr \| *]` | 持久断点的列出/添加/删除/清空（最多 8 个，重装配后保留） |
-| `F [flag[=0\|1]]` | 符号列出 9 个标志位或置位/清零单个（SDM Vol.1 §3.4.3 顺序） |
-| `D [addr [len]]` | ADR-0113 起转储执行内存 `d->mem`，显式 `addr` 放宽到整个 64 KiB |
-| `C [addr expr \| -addr \| *]` | 条件断点的列出/添加/删除/清空（ADR-0114 / TC-162），见 §8.2 |
-| `M [addr \| -addr \| *]` | 只写观察点的列出/添加/删除/清空（ADR-0114 / TC-162），见 §8.2 |
-| `U [addr [n]]` | 既有反汇编命令，不变 |
+| `R` | Print GPR / IP / segment registers / FLAGS per current `bits` |
+| `R AX` | Print a single register (case-insensitive names; AH/CH/DH/BH available in 16-bit) |
+| `R AX=1234` | Set a register (hexadecimal, `0x` allowed; out-of-range values report `DB004`) |
+| `T [n]` | Single-step 1 or n instructions; after each, print the disassembly line (reusing `U` layout) and a fixed-field summary line `AX=… BX=… CX=… DX=… SP=… BP=… SI=… DI=… IP=… FLAGS=…` (16-bit four-digit uppercase hex) |
+| `G [addr [bp ...]]` | Continuous execution: from `addr` (default current IP) to HLT or breakpoint; `bp` is up to 8 hexadecimal breakpoint addresses; on stopping, print location and register summary (from ADR-0113, merged with `P`'s persistent breakpoints) |
+| `E addr byte [byte ...]` | Write hexadecimal bytes to execution memory (ADR-0113 / TC-161), see §8.1 |
+| `P [addr \| -addr \| *]` | List/add/delete/clear persistent breakpoints (max 8, retained after reassembly) |
+| `F [flag[=0\|1]]` | Symbolically list the nine flags or set/clear one (SDM Vol.1 §3.4.3 order) |
+| `D [addr [len]]` | From ADR-0113, dump execution memory `d->mem`, with explicit `addr` relaxed to the whole 64 KiB |
+| `C [addr expr \| -addr \| *]` | List/add/delete/clear conditional breakpoints (ADR-0114 / TC-162), see §8.2 |
+| `M [addr \| -addr \| *]` | List/add/delete/clear write-only watchpoints (ADR-0114 / TC-162), see §8.2 |
+| `U [addr [n]]` | Existing disassembly command, unchanged |
 
-### 8.1 调试命令集（ADR-0113）
+### 8.1 Debug command set (ADR-0113)
 
-- `E` 先把全部字节解析到局部数组再写（失败零副作用）；地址/字节非法报 `DB004`，地址超出 `EXEC_MEM_SIZE` 报 `DB005`。不写 `d->image`，下次 `A`/`B`/`O` 重装配会覆盖。
-- `P` 断点是会话属性，存 `Dbg.bp[]`；`G` 的显式 bp 与持久 bp 合并去重后用于本次运行，不写回持久表。上限沿用 `DBG_MAX_BREAKPOINTS`。
-- `F` 的位号用 `exec.h` 的 `EXEC_F_*`，访问函数为 `exec_flag_get/set`；`D` 的数据源改为 `exec_mem_get` 背后的同一份 `d->mem`。
-- `exec_mem_get/set` 与 `exec_flag_get/set` 都是 `ExecCpu` 上的薄访问函数，不改 IP、其余寄存器或执行语义，保持 ADR-0112 的可重入约束。
+- `E` parses all bytes into a local array before writing (failures have zero side effects); invalid addresses/bytes report `DB004`, addresses beyond `EXEC_MEM_SIZE` report `DB005`. It does not write `d->image`; the next `A`/`B`/`O` reassembly overwrites it.
+- `P` breakpoints are session properties stored in `Dbg.bp[]`; `G`'s explicit breakpoints and persistent breakpoints are merged and deduplicated for the current run, without writing back to the persistent table. The cap follows `DBG_MAX_BREAKPOINTS`.
+- `F`'s bit numbers use `EXEC_F_*` from `exec.h`, accessed via `exec_flag_get/set`; `D`'s data source is the same `d->mem` behind `exec_mem_get`.
+- `exec_mem_get/set` and `exec_flag_get/set` are thin accessors over `ExecCpu`, changing neither IP, other registers nor execution semantics, preserving ADR-0112's reentrancy constraint.
 
-### 8.2 条件断点与只写观察点（ADR-0114 / TC-162）
+### 8.2 Conditional breakpoints and write-only watchpoints (ADR-0114 / TC-162)
 
-- `src/exec.{h,c}` **零改动**：条件求值与观察点检测全部落在 `src/dbg.c`，复用 `exec_reg_index/get`、`exec_flag_get`、`exec_mem_get`。
-- `C` 条目存 `{addr, expr[64]}`，上限 `DBG_MAX_BREAKPOINTS`；表达式在每次 `G` 的地址命中处现解析，不缓存求值结果。语法是单个比较 `lhs op rhs`（寄存器/标志/`byte[addr]`/立即数，无符号 64 位比较），解析失败只报 `DB004`、不写入断点表。
-- 命中输出为 `breakpoint at XXXX (<expr 原文>)`；求值发生在指令执行前，`print_reg_summary()` 显示的是上一条指令执行后的状态。
-- `M` 条目在 `exec_step()` 前后各做一次字节快照，变化即停并输出 `watchpoint at XXXX`（观察地址）。指令内多次写只报净变化，写回原值检测不到；读观察点不在本批（需执行器访问记录，另开 ADR）。
-- `C`/`M` 与 `P` 同为会话属性，重装配后保留；`G` 的三类停止条件按「地址断点 → 条件断点 → 执行 → 观察点」顺序判定。
+- `src/exec.{h,c}` has **zero changes**: condition evaluation and watchpoint detection all live in `src/dbg.c`, reusing `exec_reg_index/get`, `exec_flag_get`, `exec_mem_get`.
+- `C` entries store `{addr, expr[64]}`, capped at `DBG_MAX_BREAKPOINTS`; expressions are parsed fresh at each `G` address hit, with no cached evaluation result. The syntax is a single comparison `lhs op rhs` (register/flag/`byte[addr]`/immediate, unsigned 64-bit comparison); parse failure reports only `DB004` and does not write to the breakpoint table.
+- Hit output is `breakpoint at XXXX (<expr original text>)`; evaluation occurs before instruction execution, so `print_reg_summary()` shows the state after the previous instruction.
+- `M` entries take a byte snapshot before and after `exec_step()`, stopping on change and printing `watchpoint at XXXX` (the watched address). Multiple writes within one instruction report only the net change; writing back the original value is undetectable; read watchpoints are not in this batch (requires execution-side access logging, separate ADR).
+- `C`/`M` and `P` are all session properties, retained after reassembly; `G`'s three stop-condition categories are checked in the order "address breakpoint → conditional breakpoint → execution → watchpoint".
 
-- 管道输入仍不打印提示符（ADR-0052 D6），输出逐行可比对。
-- 颜色仍走既有主题体系；`T` 的反汇编行由 `lang_disasm_print_row()` 渲染，不另造版式（ADR-0053 D6）。
-- 既有 `A/D/O/B/W/Q/?/U` 的输出逐字节不变（新增命令只扩 `R`/`T`/`G`）。
+- Pipe input still prints no prompt (ADR-0052 D6), with line-by-line comparable output.
+- Colors still go through the existing theme system; `T`'s disassembly lines are rendered by `lang_disasm_print_row()` with no new layout (ADR-0053 D6).
+- Existing `A/D/O/B/W/Q/?/U` output is byte-for-byte unchanged (new commands only extend `R`/`T`/`G`).
 
-## 9. 验证矩阵
+## 9. Verification matrix
 
-| 层次 | 用例 | 判据 |
+| Level | Cases | Criteria |
 | --- | --- | --- |
-| C 单测 `test_exec` | 白名单逐类指令的寄存器、内存与标志语义（16/32/64）、ModRM/SIB 与符号扩展立即数 | SDM 指令页语义 + 手工推导 |
-| C 单测 `test_exec` | 未支持指令、截断、不支持前缀与失败路径零副作用 | CPU 快照逐字段不变 |
-| Python 黑盒 `unit_tests_dbg.py` | `R`/`T` 既有用例、`G` 到 HLT、断点与 DB013 步数上限 | 逐行 stdout + stderr 码 + rc |
-| 回归 | Debug/Release 全量 CTest、`tatum` 全部 Golden、诊断码门禁 | 零变化 |
+| C unit test `test_exec` | Register, memory and flag semantics of each whitelisted instruction class (16/32/64), ModRM/SIB and sign-extended immediates | SDM instruction-page semantics + manual derivation |
+| C unit test `test_exec` | Unsupported instructions, truncation, unsupported prefixes and zero side effects on failure paths | CPU snapshot unchanged field by field |
+| Python black-box `unit_tests_dbg.py` | Existing `R`/`T` cases, `G` to HLT, breakpoints and DB013 step cap | Line-by-line stdout + stderr code + rc |
+| Regression | Debug/Release full CTest, all `tatum` goldens, diagnostic-code gate | Zero change |
 
-新增测试必须先红后绿；`tests/test-cases.cmake` 与生成文档按新用例同步。
+New tests must go red first then green; `tests/test-cases.cmake` and generated docs are synchronized with the new cases.
 
-## 10. 分批计划
+## 10. Phased plan
 
-1. **TC-159（已落地）**：`src/exec.{h,c}`、16 位白名单、`R`/`T`、DB012。
-2. **TC-160（本批第二批）**：32/64 位整数子集（REX、SIB、disp32）、`G` 连续执行与断点、DB013 步数上限；卡 `.ai/task-cards/TC-160-...`。
-3. **不在计划**：向量、系统 I/O、JIT、全地址空间。启动需新 ADR。
+1. **TC-159 (landed)**: `src/exec.{h,c}`, 16-bit whitelist, `R`/`T`, DB012.
+2. **TC-160 (second batch of this phase)**: 32/64-bit integer subset (REX, SIB, disp32), `G` continuous execution and breakpoints, DB013 step cap; card `.ai/task-cards/TC-160-...`.
+3. **Not planned**: vectors, system I/O, JIT, full address space. Starting any requires a new ADR.

@@ -1,7 +1,7 @@
 ---
-title: Tatum 目标文件输出设计（ELF64 与 COFF）
+title: Tatum Object File Output Design (ELF64 and COFF)
 doc_id: DESIGN-OBJ
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -9,467 +9,391 @@ category: design
 source_of_truth: true
 ---
 
-# Tatum 目标文件输出设计（P9：ELF64 与 COFF）
+# Tatum Object File Output Design (P9: ELF64 and COFF)
 
-> 本文档记录 P9"目标文件输出"阶段的设计决策与理由，供实现与审核对照。本阶段只实施 ELF64；COFF/Mach-O 沿用本文档的输出生成架构另行实施。语言行为以本文档与 [`docs/syntax-v0.1.md`](syntax-v0.1.md)（实施后同步更新）为准。状态：**已定稿**。
+> This document records the design decisions and rationale of the P9 "object file output" phase, for implementation and review reference. Only ELF64 is implemented in this phase; COFF/Mach-O follow the output-generation architecture in this document and are implemented separately. Language behavior is governed by this document and [`docs/syntax-v0.1.md`](syntax-v0.1.md) (updated in sync after implementation). Status: **finalized**.
 
-- 更新日期：2026-11-10
-- 依据：[`docs/plan/roadmap.md`](plan/roadmap.md) §12（P9）、[`docs/high-level-design.md`](high-level-design.md)、[`docs/syntax-v0.1.md`](syntax-v0.1.md) 第 9 节、ELF64 System V ABI 规范。
+- Update date: 2026-11-10
+- Basis: [`docs/plan/roadmap.md`](plan/roadmap.md) §12 (P9), [`docs/high-level-design.md`](high-level-design.md), [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9, ELF64 System V ABI specification.
 
-## 1. 范围与验收基准
+## 1. Scope and acceptance baseline
 
-- **目标**：产出标准 ELF64 ET_REL 目标文件，可被 GNU ld / lld 链接成可执行文件或共享库。
-- **验收基准**：
-  1. 与 NASM `-f elf64` 输出做结构交叉核对（节/符号/重定位语义一致，文件布局不必逐字节相同）；
-  2. 实际链接冒烟测试（ld 或 lld 链接本汇编器产出的目标文件）；
-  3. 全部既有测试不回归（flat binary 字节行为不变）。
-- **不纳入本阶段**：ET_EXEC 可执行输出、Mach-O、elf32、16/32 位输出、common 符号、TLS。符号 `type` 指令已随 ADR-0046 于 2026-11-19 落地（见 §3.1），COFF 见 §7。
+- **Goal**: produce standard ELF64 ET_REL object files linkable into executables or shared libraries by GNU ld / lld.
+- **Acceptance baseline**:
+  1. Structural cross-check against NASM `-f elf64` output (section/symbol/relocation semantics consistent, file layout need not be byte-identical);
+  2. Real link smoke test (ld or lld linking object files produced by this assembler);
+  3. No regression in all existing tests (flat binary byte behavior unchanged).
+- **Out of scope for this phase**: ET_EXEC executable output, Mach-O, elf32, 16/32-bit output, common symbols, TLS. The symbol `type` directive landed with ADR-0046 on 2026-11-19 (see §3.1); COFF is in §7.
 
-## 2. 已定设计决策（用户已确认）
+## 2. Finalized design decisions (user-confirmed)
 
-| # | 决策 | 内容 | 理由 |
+| # | Decision | Content | Rationale |
 | --- | --- | --- | --- |
-| D1 | 验收基准 | 可被真实链接器（ld/lld）链接的 ET_REL | 用户选择 |
-| D2 | 语法方向 | 语义自研 + 普适关键词（保留 `global`/`extern` 与 `section` 名字） | 与 `#` 语言"明确优于隐式"原则一致；交叉核对双写成本小 |
-| D3 | 节属性语法 | 括号参数表：`section .text(exec, align=16)`，旗标裸词、键值 `name=value` | 与 `#macro`/`#expr` 参数表风格同构 |
-| D4 | `org` 与 elf64 | elf64 下报错 `org requires flat binary output`；flat binary 不变 | ET_REL 节偏移从 0 开始、地址由链接器决定；`$` 仍可用 |
-| D5 | 默认节属性 | `.text`→exec+alloc（对齐 16）、`.data`→write+alloc、`.bss`→nobits+write+alloc（对齐 8）、`.rodata`→alloc（对齐 8）；其余节名统一默认 alloc/progbits/noexec/nowrite/align=1；**内容抬升**：db/dw/dd/dq 与 float/double 把当前节对齐抬到 1/2/4/8（ADR-0031 D6）；显式属性独立覆盖 | 生态共识（GAS/LLVM 同款），防 segfault 与 bss 静默陷阱；`.data` 对齐不足会让 `dq`/`vmovdqa` 落不到自然边界 |
-| D6 | 实现架构 | 第二趟产出"节缓冲 + 符号表 + 重定位表"中间表示；`bin`/`elf64` 两个 writer 消费；表达式求值升级为 `(常量, 符号引用集)` | 职责边界清晰，flat binary 行为由既有测试锁定，后续格式只增 writer |
-| D7 | 非 mov 指令立即数引用符号 | elf64 下报错（初版只支持表 B 形态：db 系列、mov r64/r32、分支、内存操作数、`$`） | 范围最小、语义明确；后续阶段扩展 |
-| D8 | 基址/变址寄存器 + 符号位移 | elf64 下 `[rbx+sym]` 等报错（只支持纯符号地址 `[sym+off]` 与 `[abs sym]`） | 初版只覆盖表 B 形态 |
-| D9 | `常量 − sym` 语义 | 加数 = 常量部分，链接结果 = S + addend（符号恒以正号参与；`-sym`、`5 - sym` 均如此）。与 NASM 行为一致，便于交叉核对 | 重定位公式只有 S + A |
-| D10 | nobits 节内数据 | db/dw/dd/dq/float/double 与指令在 nobits 节中报错 `cannot emit data in nobits section '<name>'`（resb 与 align 填充除外） | NASM/GAS 同款行为，防静默丢失数据 |
+| D1 | Acceptance baseline | ET_REL linkable by a real linker (ld/lld) | User choice |
+| D2 | Syntax direction | Self-developed semantics + universal keywords (retain `global`/`extern` and `section` names) | Consistent with the `#` language's "explicit over implicit" principle; low dual-writing cost for cross-checking |
+| D3 | Section-attribute syntax | Parenthesized parameter list: `section .text(exec, align=16)`, bare words for flags, `name=value` for key-values | Isomorphic to `#macro`/`#expr` parameter-list style |
+| D4 | `org` and elf64 | Under elf64 report `org requires flat binary output`; flat binary unchanged | ET_REL section offsets start at 0, addresses determined by the linker; `$` still usable |
+| D5 | Default section attributes | `.text`→exec+alloc (align 16), `.data`→write+alloc, `.bss`→nobits+write+alloc (align 8), `.rodata`→alloc (align 8); all other section names default uniformly to alloc/progbits/noexec/nowrite/align=1; **content promotion**: db/dw/dd/dq and float/double raise the current section's alignment to 1/2/4/8 (ADR-0031 D6); explicit attributes override independently | Ecosystem consensus (GAS/LLVM same), prevents segfaults and silent bss traps; insufficient `.data` alignment would keep `dq`/`vmovdqa` off natural boundaries |
+| D6 | Implementation architecture | Second pass produces an intermediate representation of "section buffers + symbol table + relocation table"; consumed by `bin`/`elf64` writers; expression evaluator upgraded to `(constant, symbol-reference set)` | Clear responsibility boundary, flat binary behavior locked by existing tests, later formats only add writers |
+| D7 | Non-mov instruction immediates referencing symbols | Error under elf64 (initial version supports only table B forms: db family, mov r64/r32, branches, memory operands, `$`) | Minimal scope, clear semantics; extended in later phases |
+| D8 | Base/index registers + symbolic displacement | `[rbx+sym]` etc. error under elf64 (only pure symbolic addresses `[sym+off]` and `[abs sym]` supported) | Initial version covers only table B forms |
+| D9 | `constant − sym` semantics | addend = constant part, link result = S + addend (symbols always participate with a positive sign; both `-sym` and `5 - sym` behave this way). Consistent with NASM, facilitating cross-checks | Relocation formula is only S + A |
+| D10 | Data in nobits sections | db/dw/dd/dq/float/double and instructions in a nobits section report `cannot emit data in nobits section '<name>'` (except resb and align padding) | Same behavior as NASM/GAS, prevents silent data loss |
 
-## 3. 语言语法与语义设计（已定稿）
+## 3. Language syntax and semantics design (finalized)
 
 ### 3.1 `global` / `extern`
 
-- 语法：`global name[, name...]`、`extern name[, name...]`，逗号分隔标识符列表；`.name` 形式按 9.4 引用规则先归属到当前归属基。
-- **声明与引用的顺序**：
-  - `global x` 允许写在 `x:` 定义之前（前置声明）；第一趟末校验 `x` 在文件中有定义。
-  - `extern` 是文件作用域声明：对符号的引用可以出现在 `extern` 声明之前；声明顺序不影响输出（符号表与重定位与顺序无关）。
-  - 两趟架构下 `undefined symbol` 在第一趟末统一判定：符号既无定义、也无 extern 声明才报错（与现有标签前向引用规则一致）。
-- 校验规则（第一趟末统一执行）：
-  1. `global x` 且 `x` 未在文件中定义 → 报 `global symbol 'x' is not defined`。
-  2. `extern x` 且 `x` 在文件中有定义 → 报错（extern 与定义冲突）。
-  3. 同一符号同时 `global` 和 `extern` → 报错。
-  4. 重复 `extern x` / 重复 `global x` → 幂等，允许。
-  5. 无隐式 extern：未定义且未声明 extern 的符号引用维持现有 `undefined symbol` 报错。
-- 符号表：声明的 extern 即进符号表（`SHN_UNDEF`），即使从未被引用；被引用时按 3.3 规则生成重定位。
-- `global` 的符号在 ELF 中 binding=GLOBAL，其余标签 binding=LOCAL。符号 type 默认 `STT_NOTYPE`，由 `type name kind` 指令改写（ADR-0046）：`function` → `STT_FUNC`、COFF `Type = 0x0020`；`object` → `STT_OBJECT`、COFF `Type = 0`。可作用于任意符号（定义或 extern），不要求 `global`；`st_size` 仍恒 0。
-- flat binary 下 `global`/`extern` 一律报错（`'global' requires an object format (elf64 or win64)`，与 D4 的 org 报错一致）；COFF 侧对应 `StorageClass`：全局与 extern 为 `EXTERNAL`，本地为 `STATIC`（见 §7.4）。
+- Syntax: `global name[, name...]`, `extern name[, name...]`, comma-separated identifier lists; the `.name` form is first assigned to the current ownership base per §9.4 reference rules.
+- **Order of declarations and references**:
+  - `global x` may appear before the `x:` definition (forward declaration); end of first pass validates that `x` is defined in the file.
+  - `extern` is a file-scope declaration: references to a symbol may appear before the `extern` declaration; declaration order does not affect output (symbol table and relocations are order-independent).
+  - Under the two-pass architecture, `undefined symbol` is determined uniformly at the end of the first pass: a symbol with neither definition nor extern declaration reports an error (consistent with the existing forward-label-reference rule).
+- Validation rules (executed uniformly at end of first pass):
+  1. `global x` with `x` not defined in the file → report `global symbol 'x' is not defined`.
+  2. `extern x` with `x` defined in the file → error (extern conflicts with definition).
+  3. A symbol both `global` and `extern` → error.
+  4. Repeated `extern x` / repeated `global x` → idempotent, allowed.
+  5. No implicit extern: a reference to an undefined, undeclared-extern symbol retains the existing `undefined symbol` error.
+- Symbol table: declared externs enter the symbol table (`SHN_UNDEF`) even if never referenced; when referenced, relocations are generated per §3.3.
+- `global` symbols have binding=GLOBAL in ELF, other labels binding=LOCAL. Symbol type defaults to `STT_NOTYPE`, rewritten by the `type name kind` directive (ADR-0046): `function` → `STT_FUNC`, COFF `Type = 0x0020`; `object` → `STT_OBJECT`, COFF `Type = 0`. May apply to any symbol (defined or extern), no `global` required; `st_size` is always still 0.
+- Under flat binary `global`/`extern` always report an error (`'global' requires an object format (elf64 or win64)`, consistent with D4's org error); on the COFF side the corresponding `StorageClass`: global and extern are `EXTERNAL`, local is `STATIC` (see §7.4).
 
-### 3.2 节属性语义
+### 3.2 Section attribute semantics
 
-- 属性集（初版）：
-  - 类型：`progbits`（默认，有文件内容）| `nobits`（无文件内容，仅占大小）；互斥，同现报错。
-  - 旗标：`exec`、`write`、`alloc`；布尔，独立覆盖默认值。
-  - `align=N`：N 为正的 2 的幂，默认取该节的自然对齐（见规则 2）。
-- 规则：
-  1. 属性只在节首次出现时声明；重开已有节时再写属性报错 `section '.x' attributes already declared`（防静默覆盖）；重开时不写属性 = 纯切换（现状行为不变）。
-  2. 公认默认（D5）：精确拼写 `.text`→exec+alloc（自然对齐 16）、`.data`→write+alloc、`.bss`→nobits+write+alloc（自然对齐 8）、`.rodata`→alloc（自然对齐 8），均为 progbits 类型（`.bss` 除外）；其余节名（节名区分大小写，与现状一致）统一默认 alloc/ progbits/noexec/nowrite/align=1。**内容抬升**（ADR-0031 D6）：`db`/`dw`/`dd`/`dq` 与 `float`/`double` 把当前节的 `max_align` 抬到元素宽度 1/2/4/8，最终 `sh_addralign` 取三者最大值。显式属性独立覆盖。
-  3. 隐式默认节（从不写 `section`）即 `.text`，沿用其公认默认：零属性源文件用 `-f elf64` 汇编即得可链接、可运行的代码节。
-  4. `resb` 系列：`nobits` 节中不写文件字节、仅增大 `sh_size`；`progbits` 节中写零（与 flat binary 现状一致）；`align` 的填充字节在 `nobits` 节中同样不写文件字节。
-  5. 节内 `align n`：elf64 下 `sh_addralign` 取节内最大对齐值；文件内仍填 fill 字节。
-  6. flat binary 下写节属性报错 `section attributes require elf64 output`（与 D4 同风格）。
+- Attribute set (initial version):
+  - Type: `progbits` (default, has file content) | `nobits` (no file content, occupies size only); mutually exclusive, co-occurrence is an error.
+  - Flags: `exec`, `write`, `alloc`; boolean, independently override defaults.
+  - `align=N`: N is a positive power of two, defaulting to the section's natural alignment (see rule 2).
+- Rules:
+  1. Attributes are declared only on a section's first appearance; writing attributes when reopening an existing section reports `section '.x' attributes already declared` (prevents silent override); reopening without attributes = pure switch (existing behavior unchanged).
+  2. Known defaults (D5): exact spelling `.text`→exec+alloc (natural alignment 16), `.data`→write+alloc, `.bss`→nobits+write+alloc (natural alignment 8), `.rodata`→alloc (natural alignment 8), all progbits except `.bss`; all other section names (section names are case-sensitive, as currently) uniformly default to alloc/progbits/noexec/nowrite/align=1. **Content promotion** (ADR-0031 D6): `db`/`dw`/`dd`/`dq` and `float`/`double` raise the current section's `max_align` to element width 1/2/4/8, with final `sh_addralign` taking the maximum of the three values. Explicit attributes override independently.
+  3. The implicit default section (never writing `section`) is `.text`, using its known defaults: a zero-attribute source assembled with `-f elf64` yields a linkable, runnable code section.
+  4. `resb` family: in a `nobits` section writes no file bytes, only increases `sh_size`; in a `progbits` section writes zeros (consistent with current flat binary); `align` padding bytes likewise write no file bytes in a `nobits` section.
+  5. In-section `align n`: under elf64 `sh_addralign` takes the maximum in-section alignment value; fill bytes are still written in the file.
+  6. Under flat binary writing section attributes reports `section attributes require elf64 output` (same style as D4).
 
-### 3.3 寻址默认与重定位产生规则
+### 3.3 Addressing defaults and relocation generation rules
 
-表达式求值器升级为产出"常量值 + 符号引用集"。
+The expression evaluator is upgraded to produce "constant value + symbol reference set".
 
-**A. 表达式级规则**：
+**A. Expression-level rules**:
 
-| 表达式形态 | elf64 下的结果 |
+| Expression form | Result under elf64 |
 | --- | --- |
-| 纯常量（数字、同节标签差、`$` 与同节标签之差） | 常量，无重定位 |
-| `sym`、`sym±常量`、`常量±sym`（sym 为标签或 extern） | 重定位：对 sym，加数=常量部分 |
-| `$`、`$`±常量（作为写入值） | 对节符号的重定位，类型按写入宽度 |
-| `sym1 - sym2`（均定义且**同节**） | 常量（汇编期可算差），无重定位 |
-| `sym1 - sym2`（跨节） | 报错（初版不支持，ET_REL 无对应重定位语义） |
-| `sym1 + sym2`、`ext1 - ext2`、含符号的乘除等 | 报错（extern 只能 ± 纯常量） |
+| Pure constant (number, difference of labels in the same section, `$` minus a same-section label) | constant, no relocation |
+| `sym`, `sym±constant`, `constant±sym` (sym is a label or extern) | relocation: against sym, addend = constant part |
+| `$`, `$`±constant (as a written value) | relocation against the section symbol, type by write width |
+| `sym1 - sym2` (both defined and **in the same section**) | constant (difference computable at assembly time), no relocation |
+| `sym1 - sym2` (cross-section) | error (unsupported initially, ET_REL has no corresponding relocation semantics) |
+| `sym1 + sym2`, `ext1 - ext2`, multiplication/division involving symbols | error (extern may only be ± a pure constant) |
 
-**B. 写入形态 → 重定位类型表**：
+**B. Write form → relocation type table**:
 
-| 写入形态 | 重定位 | 加数 |
+| Write form | Relocation | Addend |
 | --- | --- | --- |
 | `db`/`dw`/`dd`/`dq sym+off` | `R_X86_64_8/16/32/64` | off |
-| `mov r64, sym`（64 位目标立即数） | `R_X86_64_64`（强制 movabs 形式，不用 C7 imm32sx） | 0 |
+| `mov r64, sym` (64-bit target immediate) | `R_X86_64_64` (forces movabs form, not C7 imm32sx) | 0 |
 | `mov r32, sym` | `R_X86_64_32` | 0 |
-| 直接 `call`/`jmp`/`jcc sym` | `R_X86_64_PLT32`（本地标签同样产生，不消解） | `disp字段值 − 4` |
-| 内存 `[sym+off]`（默认 RIP-relative） | `R_X86_64_PC32` | `off − 4` |
-| `[abs sym]`（显式绝对） | `R_X86_64_32S` | 0 |
-| `$` 写入数据/立即数 | 对节符号（SECTION 符号）重定位，类型按宽度 | 偏移值 |
+| Direct `call`/`jmp`/`jcc sym` | `R_X86_64_PLT32` (also generated for local labels, not resolved) | `disp field value − 4` |
+| Memory `[sym+off]` (default RIP-relative) | `R_X86_64_PC32` | `off − 4` |
+| `[abs sym]` (explicit absolute) | `R_X86_64_32S` | 0 |
+| `$` written to data/immediate | relocation against section symbol (SECTION symbol), type by width | offset value |
 
-- elf64 下**任何**符号引用（含本地标签）都产生重定位，不消解（本地标签同样产生重定位，不消解；与 NASM 的本地标签消解及 `call extern` 默认 PC32 不同，差异见第 6 节交叉核对）；唯一消解语境是"同节标签差"。
-- 带重定位的字段不做值域检查（链接期才知值）；纯常量保持现有值域检查。
-- `float`/`double`、指令 imm8 等含符号引用一律报错。
-- PC 相关公式：`addend = 字段值 − 4`（disp 字段写用户位移，addend 补偿 RIP 的 +4）。
-- rel8 短分支：本地标签松弛照旧（两趟后距离确定 → 直接编码，无重定位）；extern 目标固定 near。
+- Under elf64 **any** symbol reference (including local labels) generates a relocation and is not resolved (local labels likewise generate relocations without resolution; differs from NASM's local-label resolution and default PC32 for `call extern`, see §6 cross-check); the only resolving context is "same-section label difference".
+- Fields with relocations do not undergo range checks (value known only at link time); pure constants retain existing range checks.
+- `float`/`double`, instruction imm8, etc. containing symbol references always report an error.
+- PC-relative formula: `addend = field value − 4` (disp field holds the user displacement, addend compensates RIP's +4).
+- rel8 short branches: local-label relaxation as before (distance known after two passes → directly encoded, no relocation); extern targets fixed to near.
 
-**C. 寻址默认**：
+**C. Addressing defaults**:
 
-- elf64 下内存操作数默认 RIP-relative（`mov rax, [sym]` 即 `[rel sym]`），显式覆盖 `[rel ...]`/`[abs ...]`；flat binary 保持现有绝对寻址不变。
-- 与 NASM/GAS 默认 abs 不同：SysV x86-64 惯例（PIE 友好、代码更小）；交叉核对时 NASM 侧写 `default rel`。此差异写入规范。
+- Under elf64 memory operands default to RIP-relative (`mov rax, [sym]` is `[rel sym]`), explicitly overridable with `[rel ...]`/`[abs ...]`; flat binary retains existing absolute addressing.
+- Differs from NASM/GAS default abs: SysV x86-64 convention (PIE-friendly, smaller code); when cross-checking NASM writes `default rel`. This difference is recorded in the specification.
 
-## 4. 输出生成架构（方案 D6 展开）
+## 4. Output generation architecture (option D6 expanded)
 
-- `lang_asm_assemble` 增加格式参数（`opt->format`: `BIN`/`ELF64`）。两趟期间地址计算处区分格式：elf64 下符号值 = 节内偏移（`org_base=0`、`file_off=0`），bin 模式保持现状。
-- 第二趟产出中间表示：
-  - 节数组：`{名称, 字节, 属性, 重定位表}`；
-  - 符号表：`{名称, (节, 偏移) | UNDEF, 绑定}`；
-  - 每节的 SECTION 符号。
-- 新模块 `src/lang_obj.h/.c`（输出生成独立模块，符合 AGENTS.md 模块职责）：中间表示类型 + `bin` writer（节按首现顺序拼接，字节与现状一致）+ `elf64` writer。
-- 新语法的解析位置（不动 parser/IR）：
-  - `section name(...)` 属性在 `asm_section` 解析（lang_asm.c 内直接消费语句 IR token，与现状 `section`/`cpu` 分发一致）；
-  - `global`/`extern` 在语句分发处新增分支；
-  - `[rel]/[abs]` 前缀加在内存操作数解析处。
-- 重定位收集点：第二趟各"写值"处（数据伪指令、指令立即数、分支、内存操作数）检查表达式是否带符号引用并记录 `{节内偏移, 类型, 符号, 加数}`；侵入面全部在 lang_asm.c 内。
+- `lang_asm_assemble` gains a format parameter (`opt->format`: `BIN`/`ELF64`). Address computation during the two passes distinguishes formats: under elf64 symbol value = offset within section (`org_base=0`, `file_off=0`), bin mode unchanged.
+- The second pass produces an intermediate representation:
+  - Section array: `{name, bytes, attributes, relocation table}`;
+  - Symbol table: `{name, (section, offset) | UNDEF, binding}`;
+  - A SECTION symbol for each section.
+- New module `src/lang_obj.h/.c` (standalone output-generation module, per AGENTS.md module responsibilities): intermediate representation types + `bin` writer (sections concatenated in first-appearance order, bytes identical to current) + `elf64` writer.
+- Parsing locations for new syntax (parser/IR untouched):
+  - `section name(...)` attributes parsed in `asm_section` (lang_asm.c directly consumes statement IR tokens, consistent with current `section`/`cpu` dispatch);
+  - `global`/`extern` add branches at statement dispatch;
+  - `[rel]`/`[abs]` prefixes added at memory-operand parsing.
+- Relocation collection points: in the second pass at each "write value" site (data pseudo-ops, instruction immediates, branches, memory operands), check whether the expression carries a symbol reference and record `{offset within section, type, symbol, addend}`; all intrusiveness is confined to lang_asm.c.
 
-## 5. ELF64 writer 细节
+## 5. ELF64 writer details
 
-- ELF header：ET_REL、EM_X86_64、ELFCLASS64、LSB、无程序头。
-- 节布局（自定，与 NASM 不必逐字节一致）：NULL → 用户节按首现顺序（含空节与 nobits 节，全部输出）→ `.rela.<name>` 紧随对应节 → `.symtab` → `.strtab` → `.shstrtab`。
-- 属性映射：`progbits/nobits` → `SHT_PROGBITS/NOBITS`；`exec/write/alloc` → `SHF_EXECINSTR/WRITE/ALLOC`；`sh_addralign` = max(属性 `align=N`, 节内 `align` 指令值, 数据的自然对齐)；`.rela.*` 为 SHT_RELA（entsize 24）、`.symtab` SHT_SYMTAB（entsize 24）；sh_link/sh_info 按 ELF 规则。
-- 符号表顺序（NASM 风格）：NULL 符号 → 各节 SECTION 符号 → 用户符号按出现序（binding：global 标签=GLOBAL、其余=LOCAL、extern=GLOBAL+SHN_UNDEF）；`st_value`=节内偏移，`st_size=0`（不算标签距离，链接器不依赖；`type` 只改 `st_info` 的类型半字节，见 ADR-0046 D6）。节符号恒 `STT_SECTION`，用户符号取 `LANG_SYM_*`：`NOTYPE`(0)/`OBJECT`(1)/`FUNC`(2)/`IFUNC`(10)，与 `STT_*` 数值对齐。`st_info` 的绑定半字节取 `LANG_BIND_*`（LOCAL/GLOBAL/WEAK，对齐 `STB_*`），`st_other` 取 `LANG_VIS_*`（DEFAULT/INTERNAL/HIDDEN/ PROTECTED，对齐 `STV_*`）——二者由 NASM 的 `weak` 与 `hidden`/`protected`/`internal`/`default` 声明改写（TC-129 / ADR-0093），默认 GLOBAL/DEFAULT。
-- `nobits` 节字节不写入文件（resb 只增长 sh_size）。
-- 字符串表初版不去重，直接追加。
-- 符号表分组（对"用户符号按出现序"的澄清）：NULL → 各节 SECTION 符号 → 用户 LOCAL 符号按出现序 → 用户 GLOBAL 符号按出现序。sh_info = 首个 GLOBAL 符号下标（ELF 要求 LOCAL 符号连续在前，NASM 同款分组）。
-- `.rela.<name>` 仅在该节存在重定位项时输出（NASM 同款）；节布局序列中"紧随对应节"指相对顺序。
+- ELF header: ET_REL, EM_X86_64, ELFCLASS64, LSB, no program headers.
+- Section layout (self-defined, need not be byte-identical to NASM): NULL → user sections in first-appearance order (including empty and nobits sections, all emitted) → `.rela.<name>` immediately after its corresponding section → `.symtab` → `.strtab` → `.shstrtab`.
+- Attribute mapping: `progbits/nobits` → `SHT_PROGBITS/NOBITS`; `exec/write/alloc` → `SHF_EXECINSTR/WRITE/ALLOC`; `sh_addralign` = max(attribute `align=N`, in-section `align` directive value, data's natural alignment); `.rela.*` is SHT_RELA (entsize 24), `.symtab` SHT_SYMTAB (entsize 24); sh_link/sh_info per ELF rules.
+- Symbol table order (NASM style): NULL symbol → SECTION symbols for each section → user symbols in appearance order (binding: global labels=GLOBAL, others=LOCAL, extern=GLOBAL+SHN_UNDEF); `st_value`=offset within section, `st_size=0` (label distances not counted, linker does not rely on it; `type` only changes the type nibble of `st_info`, see ADR-0046 D6). Section symbols are always `STT_SECTION`; user symbols take `LANG_SYM_*`: `NOTYPE`(0)/`OBJECT`(1)/`FUNC`(2)/`IFUNC`(10), aligned with `STT_*` values. The binding nibble of `st_info` takes `LANG_BIND_*` (LOCAL/GLOBAL/WEAK, aligned with `STB_*`), `st_other` takes `LANG_VIS_*` (DEFAULT/INTERNAL/HIDDEN/PROTECTED, aligned with `STV_*`) — both rewritten by NASM's `weak` and `hidden`/`protected`/`internal`/`default` declarations (TC-129 / ADR-0093), defaulting to GLOBAL/DEFAULT.
+- `nobits` section bytes are not written to file (resb only grows sh_size).
+- String tables are not deduplicated in the initial version, simply appended.
+- Symbol table grouping (clarification of "user symbols in appearance order"): NULL → SECTION symbols for each section → user LOCAL symbols in appearance order → user GLOBAL symbols in appearance order. sh_info = index of the first GLOBAL symbol (ELF requires LOCAL symbols contiguous first, same as NASM).
+- `.rela.<name>` is emitted only when that section has relocation entries (same as NASM); "immediately after the corresponding section" in the section layout sequence means relative order.
 
-## 6. 测试方案与 CLI
+## 6. Test plan and CLI
 
-**CLI**：新增 `-f, --format <bin|elf64>`（默认 bin）；`--format=elf64` 要求会汇编的前端（`--frontend=lang`，或 `--assemble` 先预处理再汇编；纯 `preproc` 前端输出文本，不能产目标文件），与 `--emit-asm` 互斥报错。
+**CLI**: add `-f, --format <bin|elf64>` (default bin); `--format=elf64` requires an assembling front end (`--frontend=lang`, or `--assemble` to preprocess then assemble; pure `preproc` front-end output is text and cannot produce object files), and is mutually exclusive with `--emit-asm` (error).
 
-**测试组成**：
+**Test composition**:
 
-1. **单元测试**（新增 `test_lang_obj.c`）：elf64 writer 字节级 golden（布局确定，可精确断言）；错误路径负例全覆盖：`org` 在 elf64 下报错、节属性在 flat 下报错、跨节差、extern 与定义冲突、global 未定义、extern 参与算术、`float`/指令 imm8 带符号引用、rel8 遇 extern 强制 near 等。
-2. **交叉核对**：等价源码分别用 Tatum `-f elf64` 与 NASM `-f elf64` 汇编（NASM 侧写 `default rel`），用 MSYS2 `readelf -S/-s/-r` 输出对比节（名/类型/旗标/对齐）、符号（名/绑定/shndx/值）、重定位（偏移/类型/目标符号/加数）语义一致。
-3. **链接冒烟**：MSYS2 clang64 `ld.lld -m elf_x86_64` 链接 Tatum 产出的目标文件，验收 = 成功产出 ET_EXEC 且无错误（已用 NASM 对象验证本机工具链可用；Windows 无法运行 ELF 可执行，运行验证留 Linux 侧）。
-4. **CTest golden 用例** + 既有用例全量回归（flat binary 字节行为不变）。
-5. **符号类型**：单元测试直接断言 `st_info` 的类型半字节与 COFF `Type`；与 NASM 的语义核对走 `tests/manual/check_elf64_cross.py`（人工步骤），该类用例两侧源不同，用 `--nasm-src` 传入 NASM 侧源码。
+1. **Unit tests** (new `test_lang_obj.c`): byte-level golden for the elf64 writer (deterministic layout, precisely assertable); full coverage of error-path negatives: `org` error under elf64, section attributes error under flat, cross-section difference, extern vs definition conflict, undefined global, extern in arithmetic, `float`/instruction imm8 with symbol reference, rel8 with extern forced near, etc.
+2. **Cross-check**: assemble equivalent sources with Tatum `-f elf64` and NASM `-f elf64` respectively (NASM writes `default rel`), compare with MSYS2 `readelf -S/-s/-r` for semantic consistency of sections (name/type/flags/alignment), symbols (name/binding/shndx/value) and relocations (offset/type/target symbol/addend).
+3. **Link smoke**: MSYS2 clang64 `ld.lld -m elf_x86_64` links object files produced by Tatum, acceptance = successfully produces ET_EXEC with no errors (NASM objects already validated that the local toolchain works; Windows cannot run ELF executables, run verification left to Linux).
+4. **CTest golden cases** + full regression of existing cases (flat binary byte behavior unchanged).
+5. **Symbol types**: unit tests directly assert the type nibble of `st_info` and COFF `Type`; semantic cross-check with NASM goes through `tests/manual/check_elf64_cross.py` (manual step); such cases have different sources on the two sides, with the NASM-side source passed via `--nasm-src`.
 
-**工具路径**（本机已验证）：
+**Tool paths** (verified locally):
 
-- NASM：`~/github/netwide-assembler/nasm/build/Release/nasm.exe`
-- readelf/objdump：`~/Tools/msys64/usr/bin/readelf.exe` 等
-- 链接器：`~/Tools/msys64/clang64/bin/ld.lld.exe`（`-m elf_x86_64`）
+- NASM: `~/github/netwide-assembler/nasm/build/Release/nasm.exe`
+- readelf/objdump: `~/Tools/msys64/usr/bin/readelf.exe`, etc.
+- Linker: `~/Tools/msys64/clang64/bin/ld.lld.exe` (`-m elf_x86_64`)
 
-**文档同步清单**（AGENTS.md 第 9 节，实施时随代码更新）：
+**Documentation sync checklist** (AGENTS.md §9, updated with code at implementation time):
 
-- [`docs/syntax-v0.1.md`](syntax-v0.1.md)：§9.3 节属性语法与默认规则、§9.4 符号解析（global/extern、重定位）、§9.5 CLI（`-f`）、§9.7 限制（org 与 flat 的边界）。
-- [`docs/high-level-design.md`](high-level-design.md)：模块列表新增 `lang_obj`（输出生成）。
-- [`docs/plan/roadmap.md`](plan/roadmap.md) §12：P9 从「展望」转为进行中/完成记录。
-- [`docs/testing.md`](testing.md)：测试规模数字同步。
+- [`docs/syntax-v0.1.md`](syntax-v0.1.md): §9.3 section-attribute syntax and default rules, §9.4 symbol resolution (global/extern, relocations), §9.5 CLI (`-f`), §9.7 limitations (org vs flat boundary).
+- [`docs/high-level-design.md`](high-level-design.md): module list gains `lang_obj` (output generation).
+- [`docs/plan/roadmap.md`](plan/roadmap.md) §12: P9 changes from "outlook" to in-progress/completion record.
+- [`docs/testing.md`](testing.md): test-scale numbers synchronized.
 
-## 7. COFF（win64）writer 细节
+## 7. COFF (win64) writer details
 
-`-f win64` 产出 COFF AMD64（`Machine = 0x8664`），与 ELF64 共用同一份 `LangObj` 中间表示。决策依据见 ADR-0045，这里只记实现口径。
+`-f win64` produces COFF AMD64 (`Machine = 0x8664`), sharing the same `LangObj` intermediate representation with ELF64. Decision basis is in ADR-0045; only implementation conventions are recorded here.
 
-### 7.1 文件布局
+### 7.1 File layout
 
-| 段 | 大小 | 说明 |
+| Region | Size | Notes |
 | --- | --- | --- |
-| 文件头 | 20 | `TimeDateStamp = 0`（可复现）、`SizeOfOptionalHeader = 0`、`Characteristics = 0` |
-| 节头表 | 40 × N | 顺序即 IR 中节的首次出现顺序 |
-| 节数据 | 各节 `bytes.len` | 只写 `PROGBITS`；**首尾相接、不填充**（与 NASM 实测一致） |
-| 重定位 | 10 × 各节项数 | 每节连续，`PointerToRelocations` 指向首项 |
-| 符号表 | 18 × M | 空符号 → 每节 STATIC 节符号 + 1 个 aux → 其余符号 |
-| 字符串表 | 4 + Σ(名+1) | 首 4 字节为表长（含自身），长名字在这里 |
+| File header | 20 | `TimeDateStamp = 0` (reproducible), `SizeOfOptionalHeader = 0`, `Characteristics = 0` |
+| Section header table | 40 × N | Order is the first-appearance order of sections in IR |
+| Section data | each section's `bytes.len` | Only `PROGBITS`; **contiguous with no padding** (consistent with NASM measurements) |
+| Relocations | 10 × entries per section | Contiguous per section, `PointerToRelocations` points to the first entry |
+| Symbol table | 18 × M | Null symbol → one STATIC section symbol + 1 aux per section → remaining symbols |
+| String table | 4 + Σ(name+1) | First 4 bytes are the table length (including itself); long names here |
 
-节头字段：`VirtualSize` 恒 0（对象文件）；`SizeOfRawData` 对 `PROGBITS` 写实际字节数、对 `NOBITS` 写节大小且 `PointerToRawData = 0`（NASM 同）。
+Section header fields: `VirtualSize` always 0 (object file); `SizeOfRawData` writes actual byte count for `PROGBITS`, section size for `NOBITS` with `PointerToRawData = 0` (same as NASM).
 
-### 7.2 节特征
+### 7.2 Section characteristics
 
-`Characteristics = 对齐特征 | 内容特征 | 访问特征`：
+`Characteristics = alignment flags | content flags | access flags`:
 
-- 对齐：`align` 折算成 `IMAGE_SCN_ALIGN_*`（1…8192，越界按 8192）；
-- 内容：`.text`（IR 带 `SHF_EXECINSTR`）→ `CNT_CODE`；`NOBITS` → `CNT_UNINITIALIZED_DATA`；其余 → `CNT_INITIALIZED_DATA`；
-- 访问：代码节 `MEM_EXECUTE|MEM_READ`，可写节 `MEM_READ|MEM_WRITE`，只读数据 `MEM_READ`。
+- Alignment: `align` folded into `IMAGE_SCN_ALIGN_*` (1…8192, out of range clamped to 8192);
+- Content: `.text` (IR has `SHF_EXECINSTR`) → `CNT_CODE`; `NOBITS` → `CNT_UNINITIALIZED_DATA`; others → `CNT_INITIALIZED_DATA`;
+- Access: code section `MEM_EXECUTE|MEM_READ`, writable section `MEM_READ|MEM_WRITE`, read-only data `MEM_READ`.
 
-### 7.3 重定位与加数
+### 7.3 Relocations and addends
 
-COFF 没有显式加数，加数隐含在被重定位字段里。现有发射点写进字段的值恰好就是加数，因此 writer **只换类型、不改字段**：
+COFF has no explicit addend; the addend is implicit in the relocated field. The value currently emitted into the field is exactly the addend, so the writer **only changes the type, not the field**:
 
-| IR 类型（ELF 常量） | COFF 类型 | 说明 |
+| IR type (ELF constant) | COFF type | Notes |
 | --- | --- | --- |
-| `R_X86_64_64` | `ADDR64` (0x01) | `dq sym`、`mov rax, imm64` |
-| `R_X86_64_32` / `32S` | `ADDR32` (0x02) | `dd sym`、`[abs sym]` |
-| `R_X86_64_PC32` / `PLT32` | `REL32` (0x04) | `[sym]`（RIP 相对）、`call`/`jmp` 外部目标 |
-| `R_X86_64_8` / `16` | 无 | **发射阶段报错**：`COFF (win64) has no 8/16-bit relocation` |
+| `R_X86_64_64` | `ADDR64` (0x01) | `dq sym`, `mov rax, imm64` |
+| `R_X86_64_32` / `32S` | `ADDR32` (0x02) | `dd sym`, `[abs sym]` |
+| `R_X86_64_PC32` / `PLT32` | `REL32` (0x04) | `[sym]` (RIP-relative), `call`/`jmp` external targets |
+| `R_X86_64_8` / `16` | none | **error at emission**: `COFF (win64) has no 8/16-bit relocation` |
 
-PC 相对两条要注意：ELF 的加数是「字段 − 4」（公式 `S + A − P`），COFF 的 `REL32` 公式是 `S + A − (P + 4)`，字段里的常量直接就是 A，所以丢掉那个 −4 即可，最终位移一致。
+Two notes on PC-relative: ELF's addend is "field − 4" (formula `S + A − P`), while COFF's `REL32` formula is `S + A − (P + 4)`, so the constant in the field is directly A — simply drop that −4 and the final displacement is identical.
 
-### 7.4 符号表
+### 7.4 Symbol table
 
-- 空符号占下标 0（18 字节全 0）；
-- 每个节一个 `IMAGE_SYM_CLASS_STATIC` 符号（`SectionNumber = 节序 + 1`，`Value = 0`）+ 1 个 aux 节定义（`Length`、`RelocCount`、行号数 0、`CheckSum = 0`、`Number = 0`、`Selection = 0`）——链接器做 `SECTION`/ `SECREL` 与 `/Gy` 折叠要读它；
-- `section < 0`（extern）→ `EXTERNAL` + 节号 0；`global` → `EXTERNAL` + 节号；其余本地符号 → `STATIC` + 节号；
-- `Type` 字段：`function` 写 `0x0020`（`DTYPE_FUNCTION << 4`），其余写 0。NASM 的 win64 后端只认 `function`、拒收 `object`，本实现接受并把 `Type` 写 0（ADR-0046 D4）——`IMAGE_SYM_TYPE_*` 是调试符号的基本类型码，链接器不读，MSVC 对数据符号同样写 0；
-- 名字 ≤ 8 字节内联，超过写 `/偏移` 指向字符串表（节名同理）。
+- Null symbol occupies index 0 (18 bytes all zero);
+- One `IMAGE_SYM_CLASS_STATIC` symbol per section (`SectionNumber = section index + 1`, `Value = 0`) + 1 aux section definition (`Length`, `RelocCount`, 0 line numbers, `CheckSum = 0`, `Number = 0`, `Selection = 0`) — the linker reads it for `SECTION`/`SECREL` and `/Gy` folding;
+- `section < 0` (extern) → `EXTERNAL` + section number 0; `global` → `EXTERNAL` + section number; other local symbols → `STATIC` + section number;
+- `Type` field: `function` writes `0x0020` (`DTYPE_FUNCTION << 4`), others write 0. NASM's win64 backend only recognizes `function` and rejects `object`; this implementation accepts it and writes `Type` 0 (ADR-0046 D4) — `IMAGE_SYM_TYPE_*` are basic-type codes for debug symbols, not read by the linker, and MSVC likewise writes 0 for data symbols;
+- Names ≤ 8 bytes inline, longer names write `/offset` into the string table (same for section names).
 
-### 7.5 与 ELF64 的差异清单
+### 7.5 Difference list vs ELF64
 
-| 项 | ELF64 | COFF（win64） |
+| Item | ELF64 | COFF (win64) |
 | --- | --- | --- |
-| 位宽 | 16/32/64 都可（但 16/32 需 flat binary，见 §3.3） | 只有 64，其它位宽直接报错 |
-| 加数 | `.rela.*` 显式字段 | 折进被重定位字段 |
-| 8/16 位重定位 | 支持 | 无对应类型，报错 |
-| 时间戳 / `.file` | 无 | 无（NASM 有，Tatum 刻意不写） |
-| 长名字 | `.shstrtab` | 符号/节名共用字符串表，`/偏移` 表示 |
+| Width | 16/32/64 all possible (but 16/32 require flat binary, see §3.3) | 64 only, other widths error directly |
+| Addend | explicit field in `.rela.*` | folded into the relocated field |
+| 8/16-bit relocation | supported | no corresponding type, error |
+| Timestamp / `.file` | none | none (NASM has them, Tatum deliberately omits) |
+| Long names | `.shstrtab` | symbol/section names share the string table, expressed as `/offset` |
 
-### 7.6 验证口径
+### 7.6 Verification conventions
 
-**不做整文件逐字节对拍**：NASM 写 `TimeDateStamp`（每次不同）与记录源码绝对路径的 `.file` 符号，逐字节比较必然失败。改为结构对拍（`tests/compare_nasm/coff_struct.py`）：同名的节字节、重定位四元组 `(节名, offset, 类型, 目标符号名)`、全局符号集合 `(名字, 节名, 值, Type)` 三张表相等；`NOBITS` 比大小不比字节。符号 Type 一并比较，`type` 指令（ADR-0046）因此也被覆盖；该类用例两侧源不同（Tatum 写 `type f function`，NASM 只能写 `global f:function`），脚本对每个用例接受可选的第二份源。
+**No whole-file byte-for-byte comparison**: NASM writes `TimeDateStamp` (different each time) and a `.file` symbol recording the absolute source path, so byte comparison necessarily fails. Instead structural comparison (`tests/compare_nasm/coff_struct.py`): three tables must be equal — section bytes by name, relocation quadruples `(section name, offset, type, target symbol name)`, and global-symbol set `(name, section name, value, Type)`; `NOBITS` compares size not bytes. Symbol Type is compared too, so the `type` directive (ADR-0046) is also covered; such cases have different sources on the two sides (Tatum writes `type f function`, NASM can only write `global f:function`), so the script accepts an optional second source per case.
 
-## 8. Mach-O（macho64）writer 细节
+## 8. Mach-O (macho64) writer details
 
-`-f macho64` 产出 Mach-O x86-64 对象（`MH_OBJECT`），同样消费同一份 `LangObj`。决策依据见 ADR-0047，这里只记实现口径。
+`-f macho64` produces Mach-O x86-64 objects (`MH_OBJECT`), also consuming the same `LangObj`. Decision basis is in ADR-0047; only implementation conventions are recorded here.
 
-### 8.1 文件布局
+### 8.1 File layout
 
-| 段 | 大小 | 说明 |
+| Region | Size | Notes |
 | --- | --- | --- |
-| 头 | 32 | `magic 0xfeedfacf`、`cputype 0x01000007`、`cpusubtype 3`、`filetype 1`、`flags 0`（`%pragma macho subsections_via_symbols` 时为 `0x2000`）、`reserved 0` |
-| `LC_SEGMENT_64` | 72 + 80 × N | 单个无名段：`vmaddr 0`、`fileoff = 32 + sizeofcmds`、`maxprot = initprot = 7` |
-| `LC_SYMTAB` | 24 | **完全没有符号时不发**，`ncmds` 随之从 2 变 1 |
-| 节数据 | 各 progbits 节 | 按节 `align` 上抬后顺序写，空隙填 0；zerofill 节不占文件 |
-| 重定位 | 8 × 各节项数 | 每节连续，`reloff` 指向首项，按 `r_address` **升序** |
-| 符号表 | 16 × M | `nlist_64`，本地定义 → 全局定义 → 未定义 |
-| 字符串表 | 1 + Σ(名+1) | 首字节 `\0`，按符号表顺序追加，不去重 |
+| Header | 32 | `magic 0xfeedfacf`, `cputype 0x01000007`, `cpusubtype 3`, `filetype 1`, `flags 0` (`0x2000` for `%pragma macho subsections_via_symbols`), `reserved 0` |
+| `LC_SEGMENT_64` | 72 + 80 × N | Single unnamed segment: `vmaddr 0`, `fileoff = 32 + sizeofcmds`, `maxprot = initprot = 7` |
+| `LC_SYMTAB` | 24 | **not emitted when there are no symbols at all**, `ncmds` correspondingly changes from 2 to 1 |
+| Section data | each progbits section | Written in order after rounding each section up by `align`, gaps filled with 0; zerofill sections occupy no file |
+| Relocations | 8 × entries per section | Contiguous per section, `reloff` points to the first entry, in ascending `r_address` order |
+| Symbol table | 16 × M | `nlist_64`, local definitions → global definitions → undefined |
+| String table | 1 + Σ(name+1) | First byte `\0`, appended in symbol-table order, no deduplication |
 
-`vmsize = 末节 addr + 末节 size`；`filesize` 覆盖从 `fileoff` 到最后一个 progbits 节末尾的全部字节（含垫在首节前的对齐填充）。节头的 `align` 字段写 `log2(节 align)`；`zerofill` 节 `offset = 0`。
+`vmsize = last section addr + last section size`; `filesize` covers all bytes from `fileoff` to the end of the last progbits section (including alignment padding before the first section). The section header's `align` field holds `log2(section align)`; a `zerofill` section has `offset = 0`.
 
-头的 `flags` 只有一位会置：写了 `%pragma macho subsections_via_symbols`（ADR-0094）时写 `MH_SUBSECTIONS_VIA_SYMBOLS`（`0x2000`），其余情况恒 0。同一个 pragma 还按 NASM 语义关闭跳转短形择优（所有 `jmp`/`jcc` 走近形，见 [`syntax-v0.1.md`](syntax-v0.1.md) §9.5）；两者是同一开关的两半，writer 只看对象上的 `macho_subsections_via_symbols` 字段。macho32 同款。
+Only one bit of the header's `flags` is ever set: `MH_SUBSECTIONS_VIA_SYMBOLS` (`0x2000`) when `%pragma macho subsections_via_symbols` (ADR-0094) was written, otherwise always 0. The same pragma also disables short-branch selection per NASM semantics (all `jmp`/`jcc` use near forms, see [`syntax-v0.1.md`](syntax-v0.1.md) §9.5); the two are halves of the same switch, and the writer only looks at the object's `macho_subsections_via_symbols` field. Same for macho32.
 
-### 8.2 节名映射
+### 8.2 Section name mapping
 
-| IR 节名 | 段名 | 节名 | 节类型位 |
+| IR section name | Segment name | Section name | Section type bits |
 | --- | --- | --- | --- |
 | `.text` | `__TEXT` | `__text` | `S_REGULAR \| PURE_INSTRUCTIONS \| SOME_INSTRUCTIONS` |
 | `.data` | `__DATA` | `__data` | `S_REGULAR` |
 | `.bss` | `__DATA` | `__bss` | `S_ZEROFILL` |
 | `.rodata` | `__TEXT` | `__const` | `S_REGULAR` |
-| 其余 `.foo` | `__DATA`（IR 带 `SHF_EXECINSTR` 则 `__TEXT`） | `__foo` | 同上规则 |
+| other `.foo` | `__DATA` (`__TEXT` if IR has `SHF_EXECINSTR`) | `__foo` | same rule as above |
 
-节内有重定位时追加 `LOC_RELOC | EXT_RELOC`（NASM 同）。拼接后的节名（含 `__` 前缀）超过 15 字符时报 `section name '__…' is longer than 15 characters in Mach-O`，不截断。
+When a section has relocations, append `LOC_RELOC | EXT_RELOC` (same as NASM). When the concatenated section name (including the `__` prefix) exceeds 15 characters, report `section name '__…' is longer than 15 characters in Mach-O`, without truncation.
 
-### 8.3 重定位与加数
+### 8.3 Relocations and addends
 
-| IR 类型 | Mach-O 类型 | `pcrel` | `length` | 说明 |
+| IR type | Mach-O type | `pcrel` | `length` | Notes |
 | --- | --- | --- | --- | --- |
-| `R_X86_64_64` | `UNSIGNED` (0) | 0 | 3（8 字节） | `dq sym` |
-| `R_X86_64_PC32` | `SIGNED` (1) | 1 | 2（4 字节） | `[sym]`（RIP 相对） |
-| `R_X86_64_PLT32` | `BRANCH` (2) | 1 | 2（4 字节） | `call`/`jmp` 外部目标 |
-| `R_X86_64_32` / `32S` | 无 | — | — | **发射阶段报错**：`has no 32-bit absolute relocation` |
-| `R_X86_64_8` / `16` | 无 | — | — | **发射阶段报错**：`has no 8/16-bit relocation` |
+| `R_X86_64_64` | `UNSIGNED` (0) | 0 | 3 (8 bytes) | `dq sym` |
+| `R_X86_64_PC32` | `SIGNED` (1) | 1 | 2 (4 bytes) | `[sym]` (RIP-relative) |
+| `R_X86_64_PLT32` | `BRANCH` (2) | 1 | 2 (4 bytes) | `call`/`jmp` external targets |
+| `R_X86_64_32` / `32S` | none | — | — | **error at emission**: `has no 32-bit absolute relocation` |
+| `R_X86_64_8` / `16` | none | — | — | **error at emission**: `has no 8/16-bit relocation` |
 
-`info` 字的打包：`symnum` 低 24 位、`pcrel` bit24、`length` bit25–26、`extern` bit27、`type` bit28–31。`extern = 0` 时低 24 位放**节号**（1 基），那是「重定位目标是节符号」的本地形式。
+Packing of the `info` word: `symnum` in the low 24 bits, `pcrel` at bit24, `length` at bits25–26, `extern` at bit27, `type` at bits28–31. When `extern = 0`, the low 24 bits hold the **section number** (1-based), which is the local form of "relocation target is the section symbol".
 
-**加数不重写**：Mach-O 没有显式 addend，`SIGNED`/`BRANCH` 的语义是「从**指令末尾**起的 32 位位移」（`S + A − (P + 4)`，同 COFF `REL32`），字段里就是 A，因此 writer 不动节字节。
+**Addends are not rewritten**: Mach-O has no explicit addend; `SIGNED`/`BRANCH` semantics are "32-bit displacement from the **end of the instruction**" (`S + A − (P + 4)`, same as COFF `REL32`), and the field holds A, so the writer does not touch section bytes.
 
-32 位绝对寻址的诊断与其他格式共用 `reloc_add()` 这一个关口（`reloc_type_supported()`），所以 `dd sym`、`mov eax, sym`、`[abs sym]` 三条路径都会在发射期带行列号报错。
+The diagnostic for 32-bit absolute addressing shares the single gate `reloc_add()` (`reloc_type_supported()`) with other formats, so `dd sym`, `mov eax, sym` and `[abs sym]` all report at emission time with line and column numbers.
 
-### 8.4 符号表
+### 8.4 Symbol table
 
-`nlist_64`：`n_strx u32` + `n_type u8` + `n_sect u8` + `n_desc u16` + `n_value u64`。`n_type`：本地定义 `N_SECT`(0x0e)、全局定义 `N_SECT|N_EXT`(0x0f)、未定义 `N_UNDF|N_EXT`(0x01)；NASM `private_extern` 只给**已定义**符号再加 `N_PEXT`(0x10) → `0x1f`，未定义的 extern 仍是 `0x01`（TC-129 / ADR-0093）；`n_sect` 为 1 基节号，未定义写 0；`n_desc` 恒 0。节符号不进 Mach-O 符号表（那边没有这个概念），只写用户符号。
+`nlist_64`: `n_strx u32` + `n_type u8` + `n_sect u8` + `n_desc u16` + `n_value u64`. `n_type`: local definition `N_SECT`(0x0e), global definition `N_SECT|N_EXT`(0x0f), undefined `N_UNDF|N_EXT`(0x01); NASM `private_extern` adds `N_PEXT`(0x10) only to **defined** symbols → `0x1f`, undefined externs remain `0x01` (TC-129 / ADR-0093); `n_sect` is the 1-based section number, 0 for undefined; `n_desc` always 0. Section symbols do not enter the Mach-O symbol table (the concept does not exist there), only user symbols are written.
 
-`type` 指令（ADR-0046）在 macho64 下**接受但不产生任何字节**：`nlist_64` 没有 size 字段，也没有函数/对象类型位。
+The `type` directive (ADR-0046) is **accepted but produces no bytes** under macho64: `nlist_64` has no size field and no function/object type bits.
 
-### 8.5 与 NASM 的差异清单
+### 8.5 Difference list vs NASM
 
-| 项 | Tatum | NASM 3.02 |
+| Item | Tatum | NASM 3.02 |
 | --- | --- | --- |
-| 节 `align` / 节间缝隙 | 真实对齐（16/8），文件里填 0 | 一律 0，首尾相接 |
-| 节内重定位顺序 | `r_address` 升序 | 创建顺序（实测是降序） |
-| 纯 `.bss` 源的 `__text` | 不补 | 补一个 `size 0` 的 |
-| 未知节名 | 自动映射（`__foo`） | 报 `unknown section name`，要两段式 `section __DATA,mysec` |
+| Section `align` / inter-section gaps | real alignment (16/8), zeros in file | always 0, contiguous |
+| In-section relocation order | ascending `r_address` | creation order (measured descending) |
+| `__text` for pure `.bss` source | not added | adds one with `size 0` |
+| Unknown section name | auto-mapped (`__foo`) | reports `unknown section name`, requires two-part `section __DATA,mysec` |
 
-### 8.6 验证口径
+### 8.6 Verification conventions
 
-不做整文件逐字节对拍：上面第 1、2 两条使 `addr`/`offset`/`vmsize`/ `filesize` 全部错位。改为结构对拍（`tests/compare_nasm/macho_struct.py`），比五组事实：头字段（`magic` 到 `sizeofcmds`）、单个无名段的 `vmaddr`/`maxprot`/`initprot`、节的 `(sectname, segname, size, flags, 字节)`、重定位**集合** `(节名, 节内 offset, pcrel, length, extern, type, 目标符号名)`、符号**集合** `(名字, n_type, 节名, n_value − 节 addr)`。
+No whole-file byte-for-byte comparison: items 1 and 2 above misalign `addr`/`offset`/`vmsize`/`filesize` entirely. Instead structural comparison (`tests/compare_nasm/macho_struct.py`), comparing five groups of facts: header fields (`magic` through `sizeofcmds`), the single unnamed segment's `vmaddr`/`maxprot`/`initprot`, sections' `(sectname, segname, size, flags, bytes)`, relocation **set** `(section name, offset within section, pcrel, length, extern, type, target symbol name)`, and symbol **set** `(name, n_type, section name, n_value − section addr)`.
 
-`type` 用例两侧源不同：Tatum 写 `type f function`，NASM 的 macho64 没有符号类型语法，断言的是「加了 `type` 产物逐字节不变」。
+`type` cases have different sources on the two sides: Tatum writes `type f function`, NASM's macho64 has no symbol-type syntax, so the assertion is "adding `type` leaves the artifact byte-identical".
 
-## 9. 32 位目标文件（elf32 / win32 / macho32）
+## 9. 32-bit object files (elf32 / win32 / macho32)
 
-`-f elf32` / `-f win32` / `-f macho32` 产出 i386 对象，消费同一份 `LangObj`。决策依据见 ADR-0048，这里只记实现口径。
+`-f elf32` / `-f win32` / `-f macho32` produce i386 objects, consuming the same `LangObj`. Decision basis is in ADR-0048; only implementation conventions are recorded here.
 
-### 9.1 共同口径
+### 9.1 Common conventions
 
-| 项 | 规则 |
+| Item | Rule |
 | --- | --- |
-| `bits` | 三种格式**只接受 `bits 32`**，且缺省就是 32；`bits 16`/`bits 64` 报 `format 'elf32' requires bits 32` |
-| `[sym]` | 32 位没有 RIP-relative：无基址的符号位移是**绝对** `disp32`（`R_386_32`/`DIR32`/`VANILLA pcrel=0`），`[abs sym]` 与之等价 |
-| `mov eax, [g]` | 命中 `A0–A3`（moffs），偏移字段走重定位；与 `dd g` 同一套映射 |
-| `dq sym` | **发射期拒收**：`<fmt> has no 64-bit relocation; use 'dd' or a 64-bit output format` |
-| `db`/`dw` 的符号 | elf32（`R_386_8`/`R_386_16`）与 macho32（`VANILLA` len=0/1）支持；win32 报 `COFF (win32) has no N-bit relocation` |
-| 加数 | ELF32 的 REL 无显式加数 → writer 把 `addend` 回填进字段；COFF/Mach-O 仍「加数不重写」 |
-| 对齐与排序 | 沿用 64 位口径：节 `addr`/`offset` 按 `align` 上抬填零、节内重定位按 `addr` 升序 |
+| `bits` | All three formats **accept only `bits 32`**, and the default is 32; `bits 16`/`bits 64` report `format 'elf32' requires bits 32` |
+| `[sym]` | No RIP-relative at 32 bits: symbolic displacement without a base is **absolute** `disp32` (`R_386_32`/`DIR32`/`VANILLA pcrel=0`), and `[abs sym]` is equivalent |
+| `mov eax, [g]` | Hits `A0–A3` (moffs), offset field goes through relocation; same mapping as `dd g` |
+| `dq sym` | **rejected at emission**: `<fmt> has no 64-bit relocation; use 'dd' or a 64-bit output format` |
+| `db`/`dw` symbols | supported in elf32 (`R_386_8`/`R_386_16`) and macho32 (`VANILLA` len=0/1); win32 reports `COFF (win32) has no N-bit relocation` |
+| Addends | ELF32 REL has no explicit addend → writer back-patches `addend` into the field; COFF/Mach-O still "addends not rewritten" |
+| Alignment and ordering | Follow the 64-bit conventions: section `addr`/`offset` rounded up by `align` with zero fill, in-section relocations in ascending `addr` order |
 
-COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_write(obj, out, is64)` 的 `is64 = false` 分支——**同形结构只有一份代码**，差异只有几个常量和一张重定位映射表。
+The 32-bit COFF and Mach-O writers are the `is64 = false` branches of `coff_write(obj, out, is64)` / `macho_write(obj, out, is64)` — **one copy of code for the structurally identical form**, differing only in a few constants and one relocation mapping table.
 
-### 9.2 ELF32（elf32）
+### 9.2 ELF32 (elf32)
 
-| 段 | 大小 | 说明 |
+| Region | Size | Notes |
 | --- | --- | --- |
-| `Ehdr` | 52 | `ELFCLASS32`、`EM_386`(3)、`ET_REL`、`e_ehsize 52`、`e_shentsize 40` |
-| 节数据 | 各 progbits 节 | 按 `align` 上抬填零；NOBITS 不占文件 |
-| `.rel.<name>` | 8 × 项数 | 紧随用户节之后；`link` = `.symtab` 下标、`info` = 目标节下标、`entsize` 8、`sh_addralign` 4 |
-| `.symtab` | 16 × N | `Elf32_Sym`：`name/value/size u32` + `info/other u8` + `shndx u16` |
-| `.strtab` / `.shstrtab` | 1 + Σ | 与 64 位同构 |
+| `Ehdr` | 52 | `ELFCLASS32`, `EM_386`(3), `ET_REL`, `e_ehsize 52`, `e_shentsize 40` |
+| Section data | each progbits section | Rounded up by `align` with zero fill; NOBITS occupies no file |
+| `.rel.<name>` | 8 × entries | Immediately after user sections; `link` = `.symtab` index, `info` = target section index, `entsize` 8, `sh_addralign` 4 |
+| `.symtab` | 16 × N | `Elf32_Sym`: `name/value/size u32` + `info/other u8` + `shndx u16` |
+| `.strtab` / `.shstrtab` | 1 + Σ | Isomorphic to 64-bit |
 
-节顺序：NULL → 用户节（IR 首现顺序）→ `.rel.<name>` → `.symtab` → `.strtab` → `.shstrtab`（与 ELF64 writer 一致；NASM 的节序号不同，但序号无语义）。
+Section order: NULL → user sections (IR first-appearance order) → `.rel.<name>` → `.symtab` → `.strtab` → `.shstrtab` (consistent with the ELF64 writer; NASM's section numbering differs, but the numbers have no semantics).
 
-`r_info` 是 `sym << 8 | type`（**不是** ELF64 的 `sym << 32`）。
+`r_info` is `sym << 8 | type` (**not** ELF64's `sym << 32`).
 
-### 9.3 COFF i386（win32）
+### 9.3 COFF i386 (win32)
 
-结构与 win64 完全相同（文件头 20、节头 40、符号 18、重定位 10），只有两处不同：
+Structure is identical to win64 (file header 20, section header 40, symbol 18, relocation 10), differing only in two places:
 
-| 项 | win32 |
+| Item | win32 |
 | --- | --- |
 | `Machine` | `0x014C` |
-| 重定位类型 | `R_X86_64_32`/`32S` → `IMAGE_REL_I386_DIR32`(0x6)、`PC32`/`PLT32` → `IMAGE_REL_I386_REL32`(0x14)；8/16 位没有可用类型（发射期拒收） |
+| Relocation types | `R_X86_64_32`/`32S` → `IMAGE_REL_I386_DIR32`(0x6), `PC32`/`PLT32` → `IMAGE_REL_I386_REL32`(0x14); no usable 8/16-bit types (rejected at emission) |
 
-`TimeDateStamp = 0`、不写 `.file`（可复现）；空符号 + 每节 1 个 `STATIC` 节符号 + 1 aux 与 win64 共用同一段代码。
+`TimeDateStamp = 0`, no `.file` (reproducible); null symbol + one `STATIC` section symbol per section + 1 aux share the same code as win64.
 
-### 9.4 Mach-O i386（macho32）
+### 9.4 Mach-O i386 (macho32)
 
-| 段 | 大小 | 说明 |
+| Region | Size | Notes |
 | --- | --- | --- |
-| 头 | 28 | `magic 0xfeedface`、`cputype 7`、`cpusubtype 3`、`filetype 1`、`flags` 同上（`0` 或 `0x2000`）（无 `reserved`） |
-| `LC_SEGMENT` | 56 + 68 × N | 字段各窄一半；`vmaddr 0`、`prot 7/7` |
-| `LC_SYMTAB` | 24 | 无符号时不发 |
-| 节数据 | 各 progbits 节 | 按 `align` 上抬填零，zerofill 不占文件 |
-| 重定位 | 8 × 项数 | `r_address` 升序 |
-| 符号表 | 12 × M | `nlist`：`n_strx u32` + `n_type u8` + `n_sect u8` + `n_desc u16` + `n_value u32` |
+| Header | 28 | `magic 0xfeedface`, `cputype 7`, `cpusubtype 3`, `filetype 1`, `flags` as above (`0` or `0x2000`) (no `reserved`) |
+| `LC_SEGMENT` | 56 + 68 × N | Fields half as wide; `vmaddr 0`, `prot 7/7` |
+| `LC_SYMTAB` | 24 | Not emitted when there are no symbols |
+| Section data | each progbits section | Rounded up by `align` with zero fill, zerofill occupies no file |
+| Relocations | 8 × entries | Ascending `r_address` |
+| Symbol table | 12 × M | `nlist`: `n_strx u32` + `n_type u8` + `n_sect u8` + `n_desc u16` + `n_value u32` |
 
-重定位：i386 **只有 `GENERIC_RELOC_VANILLA`(0)**，语义全在 `pcrel`/`length` 里：
+Relocations: i386 has **only `GENERIC_RELOC_VANILLA`(0)**, with all semantics in `pcrel`/`length`:
 
-| IR 类型 | `pcrel` | `length` | 说明 |
+| IR type | `pcrel` | `length` | Notes |
 | --- | --- | --- | --- |
-| `R_X86_64_32`/`32S` | 0 | 2（4 字节） | **合法**——32 位镜像里绝对地址是常态（与 macho64 相反） |
+| `R_X86_64_32`/`32S` | 0 | 2 (4 bytes) | **legal** — absolute addresses are normal in 32-bit images (opposite of macho64) |
 | `R_X86_64_PC32`/`PLT32` | 1 | 2 | `call`/`jmp`/`[sym]` |
 | `R_X86_64_16` | 0 | 1 | `dw sym` |
 | `R_X86_64_8` | 0 | 0 | `db sym` |
-| `R_X86_64_64` | — | — | 发射期拒收 |
+| `R_X86_64_64` | — | — | rejected at emission |
 
-### 9.5 与 NASM 的差异清单
+### 9.5 Difference list vs NASM
 
-| 项 | Tatum | NASM 3.02 |
+| Item | Tatum | NASM 3.02 |
 | --- | --- | --- |
-| pc 相对字段的加数 | 写 0（与自家 macho64 一致，靠重定位） | macho32 写 `0 − 指令末尾偏移`（`call` → `fbffffff`） |
-| 本地符号重定位 | ELF32 指向真实符号、字段写 0 | 指向节符号、字段写节内偏移 |
-| macho32 本地目标的 `extern` 位 | `extern=1` + 符号下标 | `extern=0` + 节号 |
-| 节 `align` / 缝隙 | 真实对齐，填 0 | macho32 恒 0、elf32/win32 按元素宽度 |
-| ELF32 节序号 | 用户节 → `.rel.*` → `.symtab`… | `.text`/`.data`/`.shstrtab`/`.symtab`/`.strtab`/`.rel.*` |
-| COFF 的 `.rodata` 节 flags | 数据/可读 | 当代码节（`0x60500020`） |
-| COFF 空符号 | 写（`IMAGE_SYM_CLASS_NULL`） | 不写 |
+| Addend in pc-relative field | writes 0 (consistent with our own macho64, relies on relocation) | macho32 writes `0 − end-of-instruction offset` (`call` → `fbffffff`) |
+| Local-symbol relocation | points to the real symbol, field writes 0 | points to the section symbol, field writes offset within section |
+| `extern` bit for macho32 local targets | `extern=1` + symbol index | `extern=0` + section number |
+| Section `align` / gaps | real alignment, zeros filled | macho32 always 0, elf32/win32 by element width |
+| ELF32 section numbering | user sections → `.rel.*` → `.symtab`… | `.text`/`.data`/`.shstrtab`/`.symtab`/`.strtab`/`.rel.*` |
+| COFF `.rodata` section flags | data/readable | treated as a code section (`0x60500020`) |
+| COFF null symbol | written (`IMAGE_SYM_CLASS_NULL`) | not written |
 
-前三条都只影响字段里的加数/目标编码，**重定位语义等价**；有 ld 真机验证后按实际接受情况统一（ADR-0048 §5 第 3、4 条）。
+The first three only affect the addend/target encoding in fields, **relocation semantics are equivalent**; once ld is verified on real machines they will be unified per actual acceptance (ADR-0048 §5 items 3, 4).
 
-### 9.6 验证口径
+### 9.6 Verification conventions
 
-同一份源喂三种格式，与 NASM 同格式产物比结构（`tests/compare_nasm/obj32_struct.py`，4 个用例 × 3 格式）：格式标识与结构尺寸、节的 `(名字, 大小, 字节)`、重定位集合 `(节名, 字段偏移, 归一类型, 目标)`、符号集合 `(名字, 绑定, 所在节, 节内值[, COFF Type])`。
+The same source is fed to all three formats and compared structurally with NASM's output for the same format (`tests/compare_nasm/obj32_struct.py`, 4 cases × 3 formats): format identifiers and structural sizes, sections' `(name, size, bytes)`, relocation set `(section name, field offset, normalized type, target)`, and symbol set `(name, binding, containing section, value within section[, COFF Type])`.
 
-- **重定位字段先清零再比字节**：加数放哪儿是格式细节（9.5 前三条）。
-- 已定义目标折成「节 + 节内有效偏移（符号值 + 字段值）」，未定义目标比符号名。
-- 不比 `align`、节文件偏移、Mach-O 的 `addr` 与节 flags 的 `LOC/EXT_RELOC` 位、COFF 的节 flags（ALIGN 位 + `.rodata` 归类差异）。
-- win32 的 16/8 位用例要求两侧**都失败**（NASM 也不支持）。
+- **Relocation fields are zeroed before byte comparison**: where the addend lives is a format detail (first three items of §9.5).
+- Defined targets are folded into "section + effective offset within section (symbol value + field value)", undefined targets compare by symbol name.
+- Does not compare `align`, section file offsets, Mach-O `addr` and the `LOC/EXT_RELOC` bits of section flags, or COFF section flags (ALIGN bits + `.rodata` classification difference).
+- win32 16/8-bit cases require **both sides to fail** (NASM also does not support them).
 
-## 10. OMF（16/32 位，omf，ADR-0223 / ADR-0224）
+## 10. OMF (16/32-bit, omf, ADR-0223 / ADR-0224)
 
-- **范围**：`tatum -f omf` 产出 Intel OMF-51 子集：16 位节供
-  `tatum-link` 生成 MZ EXE 或 `.COM`；32 位节写 OMF-386 记录，
-  `tatum-link` 读入后生成 PE32（ADR-0225），也可供外部工具链消费。
-  接受 `bits 16` 与 `bits 32`，`bits 64` 报 `AS283`。
-- **记录**：`THEADR`（模块名 `tatum`）→ `LNAMES` → `SEGDEF*` →
-  `GRPDEF*` → `PUBDEF` → `EXTDEF` → `COMDEF*` → `LEDATA`/`LIDATA`/
-  `FIXUPP`* → `MODEND`；`COMENT` 不写，链接器读取时忽略。
-- **长度与校验**：每条记录 `type(1) + length(2, 含 checksum) + data +
-  checksum(1)`；`length` 含 checksum，整条记录字节和 mod 256 为 0。
-  `SEGDEF` 的段名/类名/overlay、`PUBDEF` 的 group/segment、
-  `EXTDEF`/`PUBDEF` 的 type index、`FIXUPP` 的 frame/target datum 均为
-  1 或 2 字节变长索引（`0x80 | 高 7 位` 加低 8 位）。
-- **段**：`SEGDEF` 的 ACBP 写 `0x68`（paragraph 对齐、public 组合，
-  16 位节）或 `0x69`（同一组合加 P=use32，32 位节）；段长、名字与
-  类名来自 `LangObjSection`；可执行段类名 `CODE`、`NOBITS` 段类名
-  `BSS`、其余 `DATA`。`LEDATA` 每 1 KiB 一条，被修正字段不跨块边界。
-- **位宽与记录宽度（ADR-0224）**：节级 `bits` 决定 SEGDEF 的 P 位；
-  段长 ≤ `0xFFFF` 用 `SEGDEF(0x98)` + 2 字节长度，超过用
-  `SEGDEF32(0x99)` + 4 字节长度；`PUBDEF` 同段偏移全 ≤ `0xFFFF` 用
-  `0x90`，否则整条用 `0x91` + 4 字节偏移；`LEDATA`/`LIDATA` 按块偏移
-  选 `0xA0`/`0xA2`（2 字节）或 `0xA1`/`0xA3`（4 字节），
-  `LIDATA32` 的 Repeat Count 为 4 字节、Block Count 仍 2 字节；
-  含 32 位节时 `MODEND` 写 `0x8B`。同一节内多次 `bits` 以最后一次
-  为准（OMF 的段属性只有一位）。
-- **重复数据**：1 KiB 块内周期为 1–4 字节、展开长度至少 8 字节且为
-  周期整数倍的重复串写 `LIDATA`（16 位节 `0xA2`、32 位节按偏移
-  `0xA2/0xA3`，ADR-0223 D13 / ADR-0224 D4）：`Repeat Count = 展开
-  长度 / 周期`、`Block Count = 0`、字面 `count = 周期` 后跟周期字节；
-  重定位字段（2 或 4 字节）旁路为 `LEDATA`，`FIXUPP` 紧随其数据
-  记录。只写平铺字面块，不写嵌套块。
-- **组**：`--syntax nasm` 的 `group <name> <sec>...` 写 `GRPDEF`
-  （`0x9A`）：组名 `LNAMES` 索引 + 每个成员 `0xFF + SEGDEF 索引`。
-  组名同时登记为 `section == LANG_SEC_GROUP` 的符号，`mov ax, dgroup`
-  产出 target 为组的段基址修正。组 frame 的组内偏移修正仍只按
-  16 位字段处理。
-- **符号**：全局已定义符号写 `PUBDEF`（group 字段为所属组索引，无组
-  写 0），未定义外部符号写 `EXTDEF`；局部符号不发布，引用本文件定义
-  的符号时 `FIXUPP` 直接指向其 `SEGDEF`，目标偏移留在字段（绝对）或
-  Target Displacement（PC 相对）里。
-- **公共符号**：`--syntax nasm` 的 `common name size[:align]` 写
-  `COMDEF`（`0xB0`，ADR-0223 D11）：`name` + type index `0` + data type
-  `0x61`（near）+ communal length `size/align` + segment alignment
-  `align`，数值用 `0x81/0x84/0x88` 变长编码。外部索引空间固定“先全部
-  `EXTDEF`、后全部 `COMDEF`”，`FIXUPP` 引用公共符号用外部目标（16 位
-  偏移 `0x56`、`SEG` 为 `0x56` + `LOC=2`）。纯 16 位模块的 `size`
-  必须是 `1..65535`；含 32 位节时放开到 `0xFFFFFFFF`（ADR-0224 D7）。
-  `align` 默认 1 且必须整除 `size`，否则 `AS285`。
-- **修正**：内部 `LANG_R_X86_64_16` 写 16 位段内偏移（M=1）；目标在
-  组内时 frame 写组（`FIXDAT=0x14` + 组索引 + 段索引），否则
-  `FIXDAT=0x54` 段目标 / `0x56` 外部目标。`LANG_R_X86_64_PLT32` 写近
-  call/jmp 的 PC 相对（M=0；段目标用 `FIXDAT=0x50` + 目标位移，
-  外部目标用 `0x56`）。`LANG_R_SEG16`（`SEG sym` 与裸组名）写段基址
-  修正（`LOC=2`、M=1、无目标位移，字段写 0）：组名或组内符号的
-  target 是组（`FIXDAT=0x55` + 组索引），其余为 `0x54` 段 / `0x56`
-  外部。32 位节的 4 字节段基址用 `LANG_R_SEG32` 写 `LOC=13`
-  （M=1、无目标位移、字段 4 字节 0，ADR-0230）：段目标 `0x54`、
-  外部目标 `0x56`，组目标在发射期报 `AS020`；2 字节字段仍走
-  `SEG16`/`LOC=2`。32 位节（ADR-0224 D6）另有
-  `LANG_R_X86_64_32`/`32S`（`LOC=9`、M=1）与 32 位 `PLT32`
-  （`LOC=9`、M=0），记录用 `FIXUPP32(0x9D)`、目标位移 4 字节；
-  16 位节仍用 `0x9C`/2 字节。
-- **远指针**（ADR-0229）：`jmp/call far <sym>` 只在 `-f omf` 的
-  `bits 16/32` 接受，`sym` 是本文件标签、`extern` 或 `common` 符号
-  （组名报 `AS282`，带宽度前缀报 `AS058`）。内部类型
-  `LANG_R_FAR16` 写 16:16 指针（2 字节偏移 + 2 字节选择子），
-  `LANG_R_FAR32` 写 48 位指针（4 + 2）。字段口径与 NASM 的偏移半
-  一致：偏移字段写「符号偏移 + 加数」、选择子写 0；`FIXUP` 为
-  `M=1`、`P=1`、`FRAME=5`（目标 frame），段目标 `FIXDAT=0x54`、
-  外部目标 `0x56`。16 位节写单条 `LOC=3`（`0x9C`），32 位节写单条
-  `LOC=11`（`0x9D`）；整个指针在一个 `LEDATA` 块内，不跨 1 KiB 边界，
-  重复串旁路。8 位与 64 位重定位在发射期报 `AS020`。
-- **诊断**：`AS020`（OMF 无对应重定位）、`AS283`（OMF 只接受
-  bits 16 或 bits 32）、`AS284`（`group` 声明无效）、`AS285`
-  （`common` 声明无效）、`OB004`（段长/符号偏移超过对应位宽或名字
-  超过 255 字节）。
-- **与 NASM 的差异**：不写 NASM 的 `COMENT` 与“The Netwide Assembler”
-  注释；段默认 paragraph 对齐（NASM 默认 byte）；`THEADR` 模块名固定
-  `tatum`；`MODEND` 不带起始地址；重复串写 `LIDATA`（NASM 3.02 仍写
-  `LEDATA`）；NASM 的 OMF 段名去掉前导点（`.text` → `text`），
-  `tatum` 保留源名。远指针（ADR-0229）NASM 写 `LOC=9`/`LOC=1` +
-  `LOC=2` 两条，`tatum` 写单条 `LOC=11`/`LOC=3`；偏移字段与加数口径
-  相同，链接结果按语义归一后一致。除这些登记差异外，记录布局、变长
-  索引与 `FIXUPP` 位域与 NASM `-f obj` 一致。
-- **验证**：`tests/unit/test_lang_omf.c` 逐记录核对字节与校验和（含
-  16/32 位记录选择、`LIDATA` 记录体与重定位旁路）、
-  `tests/link/dos_omf_e2e.py` 做 16 位结构 Golden 并在有 NASM 时交叉
-  读取 `nasm -f obj` 产物、`tests/link/omf32_writer.py` 对 32 位记录做
-  结构 Golden 并与 NASM 的 `use32` 产物比较语义模型，
-  `tests/link/omf32_link.py` 做 OMF-386 → PE32 的结构与运行 Golden
-  （含 NASM `use32` 互操作与负例）。
+- **Scope**: `tatum -f omf` produces the Intel OMF-51 subset: 16-bit sections for `tatum-link` to generate MZ EXE or `.COM`; 32-bit sections write OMF-386 records, which `tatum-link` reads to generate PE32 (ADR-0225) and can also be consumed by external toolchains. Accepts `bits 16` and `bits 32`, `bits 64` reports `AS283`.
+- **Records**: `THEADR` (module name `tatum`) → `LNAMES` → `SEGDEF*` → `GRPDEF*` → `PUBDEF` → `EXTDEF` → `COMDEF*` → `LEDATA`/`LIDATA`/`FIXUPP`* → `MODEND`; `COMENT` is not written and ignored when read by the linker.
+- **Length and checksum**: each record is `type(1) + length(2, including checksum) + data + checksum(1)`; `length` includes the checksum, and the byte sum of the whole record mod 256 is 0. SEGDEF's segment/class/overlay names, PUBDEF's group/segment, EXTDEF/PUBDEF's type index and FIXUPP's frame/target datum are all 1- or 2-byte variable-length indices (`0x80 | high 7 bits` plus low 8 bits).
+- **Segments**: SEGDEF's ACBP writes `0x68` (paragraph alignment, public combination, 16-bit section) or `0x69` (same combination plus P=use32, 32-bit section); segment length, name and class name come from `LangObjSection`; executable segment class name `CODE`, `NOBITS` segment class name `BSS`, others `DATA`. One `LEDATA` per 1 KiB, with corrected fields not crossing block boundaries.
+- **Width and record width (ADR-0224)**: section-level `bits` determines SEGDEF's P bit; segment length ≤ `0xFFFF` uses `SEGDEF(0x98)` + 2-byte length, above uses `SEGDEF32(0x99)` + 4-byte length; PUBDEF uses `0x90` if all symbol offsets in the segment are ≤ `0xFFFF`, otherwise the whole record uses `0x91` + 4-byte offsets; `LEDATA`/`LIDATA` choose `0xA0`/`0xA2` (2 bytes) or `0xA1`/`0xA3` (4 bytes) by block offset, `LIDATA32`'s Repeat Count is 4 bytes while Block Count remains 2 bytes; `MODEND` writes `0x8B` when the image contains 32-bit sections. Multiple `bits` within one section use the last value (OMF segment attributes have only one bit).
+- **Repeated data**: a repeated string within a 1 KiB block with period 1–4 bytes, expansion length at least 8 bytes and an integer multiple of the period is written as `LIDATA` (16-bit sections `0xA2`, 32-bit sections `0xA2/0xA3` by offset, ADR-0223 D13 / ADR-0224 D4): `Repeat Count = expansion length / period`, `Block Count = 0`, literal `count = period` followed by the period bytes; relocation fields (2 or 4 bytes) bypass as `LEDATA`, with `FIXUPP` immediately following their data record. Only flat literal blocks are written, no nested blocks.
+- **Groups**: `--syntax nasm`'s `group <name> <sec>...` writes `GRPDEF` (`0x9A`): group name `LNAMES` index + each member `0xFF + SEGDEF index`. The group name is also registered as a symbol with `section == LANG_SEC_GROUP`; `mov ax, dgroup` produces a segment-base fixup whose target is the group. In-group offset fixups for a group frame are still handled as 16-bit fields.
+- **Symbols**: globally defined symbols are written as `PUBDEF` (group field is the owning group index, 0 if none), undefined external symbols as `EXTDEF`; local symbols are not published, and references to symbols defined in this file have `FIXUPP` point directly to their `SEGDEF`, with the target offset left in the field (absolute) or Target Displacement (pc-relative).
+- **Common symbols**: `--syntax nasm`'s `common name size[:align]` writes `COMDEF` (`0xB0`, ADR-0223 D11): `name` + type index `0` + data type `0x61` (near) + communal length `size/align` + segment alignment `align`, with values encoded variably as `0x81/0x84/0x88`. The external index space is fixed as "all `EXTDEF` first, then all `COMDEF`", and `FIXUPP` references a common symbol with an external target (16-bit offset `0x56`, `SEG` as `0x56` + `LOC=2`). For a pure 16-bit module `size` must be `1..65535`; when 32-bit sections are present it is relaxed to `0xFFFFFFFF` (ADR-0224 D7). `align` defaults to 1 and must divide `size`, else `AS285`.
+- **Fixups**: internal `LANG_R_X86_64_16` writes a 16-bit in-segment offset (M=1); when the target is in a group the frame writes the group (`FIXDAT=0x14` + group index + segment index), otherwise `FIXDAT=0x54` segment target / `0x56` external target. `LANG_R_X86_64_PLT32` writes the pc-relative near call/jmp (M=0; segment target uses `FIXDAT=0x50` + target displacement, external target uses `0x56`). `LANG_R_SEG16` (`SEG sym` and bare group names) writes a segment-base fixup (`LOC=2`, M=1, no target displacement, field writes 0): the target for a group name or a symbol in a group is the group (`FIXDAT=0x55` + group index), otherwise `0x54` segment / `0x56` external. The 4-byte segment base of 32-bit sections uses `LANG_R_SEG32` to write `LOC=13` (M=1, no target displacement, 4-byte field of 0, ADR-0230): segment target `0x54`, external target `0x56`, group target reports `AS020` at emission; a 2-byte field still uses `SEG16`/`LOC=2`. 32-bit sections (ADR-0224 D6) additionally have `LANG_R_X86_64_32`/`32S` (`LOC=9`, M=1) and 32-bit `PLT32` (`LOC=9`, M=0), recorded with `FIXUPP32(0x9D)` and a 4-byte target displacement; 16-bit sections still use `0x9C`/2 bytes.
+- **Far pointers (ADR-0229)**: `jmp/call far <sym>` is accepted only under `-f omf` with `bits 16/32`, where `sym` is a label in this file, an `extern` or `common` symbol (a group name reports `AS282`, a width prefix reports `AS058`). The internal type `LANG_R_FAR16` writes a 16:16 pointer (2-byte offset + 2-byte selector), `LANG_R_FAR32` writes a 48-bit pointer (4 + 2). Field conventions match NASM's offset half: the offset field holds "symbol offset + addend" and the selector writes 0; `FIXUP` is `M=1`, `P=1`, `FRAME=5` (target frame), segment target `FIXDAT=0x54`, external target `0x56`. 16-bit sections write a single `LOC=3` (`0x9C`), 32-bit sections a single `LOC=11` (`0x9D`); the whole pointer is within one `LEDATA` block, does not cross a 1 KiB boundary, and repeated strings bypass. 8-bit and 64-bit relocations report `AS020` at emission.
+- **Diagnostics**: `AS020` (no corresponding OMF relocation), `AS283` (OMF accepts only bits 16 or bits 32), `AS284` (invalid `group` declaration), `AS285` (invalid `common` declaration), `OB004` (segment length/symbol offset exceeds the corresponding width or name exceeds 255 bytes).
+- **Differences from NASM**: does not write NASM's `COMENT` or the "The Netwide Assembler" comment; segments default to paragraph alignment (NASM defaults to byte); `THEADR` module name is fixed as `tatum`; `MODEND` has no start address; repeated strings use `LIDATA` (NASM 3.02 still writes `LEDATA`); NASM strips the leading dot from OMF section names (`.text` → `text`), while `tatum` retains the source name. Far pointers (ADR-0229): NASM writes two records `LOC=9`/`LOC=1` + `LOC=2`, while `tatum` writes a single `LOC=11`/`LOC=3`; the offset field and addend conventions are the same, and link results agree after semantic normalization. Apart from these registered differences, record layout, variable-length indices and FIXUPP bit fields match NASM `-f obj`.
+- **Verification**: `tests/unit/test_lang_omf.c` checks bytes and checksums record by record (including 16/32-bit record selection, `LIDATA` record bodies and relocation bypass), `tests/link/dos_omf_e2e.py` performs 16-bit structural Goldens and, when NASM is available, cross-reads `nasm -f obj` output, `tests/link/omf32_writer.py` performs structural Goldens for 32-bit records and compares semantic models with NASM's `use32` output, and `tests/link/omf32_link.py` performs structural and run Goldens for OMF-386 → PE32 (including NASM `use32` interoperability and negatives).
 
-## 11. 未决事项
+## 11. Open items
 
-- 无（CLI、测试方案已随第 6 节定稿；32 位三格式见第 9 节）
+- None (CLI and test plan finalized with §6; the three 32-bit formats are in §9).

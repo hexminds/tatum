@@ -1,7 +1,7 @@
 ---
-title: 反汇编器设计（P12）
+title: Disassembler Design (P12)
 doc_id: DESIGN-DISASM
-version: 0.27
+version: 0.28
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -9,559 +9,552 @@ category: design
 source_of_truth: false
 ---
 
-# 反汇编器设计（P12）
+# Disassembler Design (P12)
 
-> **读者**：实现与测试反汇编器的开发者。决策依据见 [`adr/0053-disassembler-shared-tables.md`](./adr/0053-disassembler-shared-tables.md)；文本语法的权威定义仍是 [`syntax-v0.1.md`](./syntax-v0.1.md)，本文只规定「从字节还原成该语法」的算法与取舍。
+> **Readers**: developers implementing and testing the disassembler. Decision basis is in [`adr/0053-disassembler-shared-tables.md`](./adr/0053-disassembler-shared-tables.md); the authoritative definition of text syntax remains [`syntax-v0.1.md`](./syntax-v0.1.md), and this document only specifies the algorithm and trade-offs for "restoring that syntax from bytes".
 >
-> **状态**：设计已定。首批、VEX/EVEX 两批均已落地（TC-063…066），未识别原因的上报见 §8.2（ADR-0058 / TC-082）。
+> **Status**: design finalized. The first batch and both VEX/EVEX batches have landed (TC-063…066); reporting of unrecognized causes is in §8.2 (ADR-0058 / TC-082).
 
-## 1. 目标与非目标
+## 1. Goals and non-goals
 
-**目标**：给定一段字节与一个模式（`bits 16/32/64`），逐条还原出**能被 Tatum 自己重新汇编出相同字节**的文本。这条叫**往返判据**，是本模块唯一的核心验收标准：
-
-```
-bytes --disasm--> text --assemble--> bytes'   要求 bytes' == bytes
-```
-
-**非目标**：
-
-- 不做符号化。反汇编器只看字节，不读符号表、不还原重定位——`jmp 0x107` 而不是 `jmp label`。
-- 不做控制流分析（不区分代码与数据），`U` 从给定地址起按长度切分。
-- 不支持 16 位目标文件（项目本身不支持），只作用于 flat binary 与交互会话镜像。
-- 不做 Intel/MASM 双语法，只出 Tatum 语法。
-
-## 2. 单一数据源与索引
-
-数据源与汇编器**同一份**：`tools/insns.dat` → `gen_insn_tables.py` → `lang_insn_tables.h` 的 `INSN_FORMS[]` / `INSN_DEFS[]`。反汇编器不新增数据文件、不新增生成产物，只在首次使用时建一张内存索引：
+**Goal**: given a byte sequence and a mode (`bits 16/32/64`), restore instruction by instruction into text that **Tatum itself can reassemble into the same bytes**. This is the **round-trip criterion**, the sole core acceptance standard of this module:
 
 ```
-桶键 = (class, map, opc)      class: 0=传统、1=VEX、2=EVEX、3=3DNow!
-桶值 = 边表里的一条链         边 = (form_idx, next)，桶内保持表序
+bytes --disasm--> text --assemble--> bytes'    requires bytes' == bytes
 ```
 
-**一个形式可以落在多个桶里**，所以索引不是「形式 → 下一个形式」而是「(形式, 桶) → 一条边」：
+**Non-goals**:
 
-| 情形 | 为什么多桶 |
+- No symbolication. The disassembler looks only at bytes, does not read symbol tables or restore relocations — `jmp 0x107` rather than `jmp label`.
+- No control-flow analysis (does not distinguish code from data); `U` splits by length from the given address.
+- No support for 16-bit object files (unsupported by the project itself); operates only on flat binaries and interactive session images.
+- No Intel/MASM dual syntax; emits only Tatum syntax.
+
+## 2. Single data source and indexing
+
+The data source is **the same as the assembler's**: `tools/insns.dat` → `gen_insn_tables.py` → `lang_insn_tables.h`'s `INSN_FORMS[]` / `INSN_DEFS[]`. The disassembler adds no data file and no generated artifact; it builds an in-memory index on first use:
+
+```
+bucket key = (class, map, opc)      class: 0=legacy, 1=VEX, 2=EVEX, 3=3DNow!
+bucket value = a chain in the edge table   edge = (form_idx, next), table order preserved within a bucket
+```
+
+**One form may land in multiple buckets**, so the index is not "form → next form" but "(form, bucket) → an edge":
+
+| Case | Why multiple buckets |
 | --- | --- |
-| `/o` 形式（`90+rd`、`B0+rb`、`B8+rd`） | 低 3 位是寄存器号，占 8 个连续操作码；只挂基址则 `93` 查不到桶 |
-| 分支的短形式（`EB`、`70+cc`） | 与长形式共用一行数据，短操作码在 `opc2`，桶在 `(map=0, opc2)` |
-| x87 | 操作码是转义字节 `D8–DF`，`opc` 字段存的是 ModRM 组号 |
-| 3DNow! | `0F 0F` 与传统映射在字节上重叠，靠 `class` 分开 |
+| `/o` forms (`90+rd`, `B0+rb`, `B8+rd`) | Low 3 bits are the register number, occupying 8 consecutive opcodes; hanging only on the base would leave `93` with no bucket |
+| Short branch forms (`EB`, `70+cc`) | Share a data row with the long form, short opcode in `opc2`, bucketed at `(map=0, opc2)` |
+| x87 | Opcode is escape bytes `D8–DF`, with the ModRM group number in the `opc` field |
+| 3DNow! | `0F 0F` overlaps the legacy map in bytes, separated by `class` |
 
-用「形式 → 链指针」时，一个形式进第二个桶的那次插入会把 `next` 改掉，前一个桶的整条链就被交给了另一个桶（`E9` 桶会跳到 `EB` 的链上）。边表让每个桶的链彻底独立，代价是几千条边、每条 8 字节。
+Using "form → chain pointer" would mean a form's insertion into a second bucket changes its `next`, handing the first bucket's entire chain to the other bucket (the `E9` bucket would jump onto `EB`'s chain). The edge table keeps each bucket's chain fully independent, at the cost of a few thousand edges at 8 bytes each.
 
-`INSN_FORMS` 只有 2458 条，建索引是一次 O(n) 扫描，没必要塞进生成文件（那会让「加一条指令要重新生成两份表」变成新的漂移源）。`InsnForm` 不带助记符，需同时建 `form_idx → InsnDef` 的反查（按 `first_form`/`n_forms` 填一遍即可）。
+`INSN_FORMS` has only 2458 entries, so index construction is a one-time O(n) scan; there is no need to put it in a generated file (that would make "adding one instruction requires regenerating two tables" a new drift source). `InsnForm` does not carry a mnemonic, so a reverse lookup `form_idx → InsnDef` must also be built (one pass filling by `first_form`/`n_forms`).
 
-## 3. 解码步骤
+## 3. Decode steps
 
 ```
 decode(buf, len, bits, base) -> {len, text}
 
-1  前缀循环（最多 15 字节）：
-     26/2E/36/3E/64/65 → 段前缀（记最后一个）
-     66 → opsz = 16（bits=16 时反过来表示 32）
-     67 → adsz 取反
-     F0 → lock；F2/F3 → rep/repne 候选（是否真是前缀见第 4 节）
-     40–4F → REX（仅 bits=64）
-2  操作码：先取 1 字节 opc；opc=0x0F 时 map=1 再取 1 字节；
-   map=1 且次字节 0x38/0x3A 时 map=2/3 再取 1 字节
-3  取候选：桶 (class, map, opc) 里按表序过滤：
-     传统 SSE 形式：要求 pp 与 66/F2/F3 的实际取值一致
-     GPR/FIXED/x87/BR/FAR/MOFFS/ENTER：pp 必须为空（66 已用于宽度）
-4  逐候选试解（见第 4 节），第一个「自洽」的候选即胜出
-5  渲染（见第 5、6 节）
-6  都不成 → 输出 `db 0xXX`，长度 1（见第 8 节）
+1  prefix loop (max 15 bytes):
+     26/2E/36/3E/64/65 → segment prefix (record the last)
+     66 → opsz = 16 (reversed to mean 32 when bits=16)
+     67 → adsz toggled
+     F0 → lock; F2/F3 → rep/repne candidates (whether truly prefixes see §4)
+     40–4F → REX (bits=64 only)
+2  opcode: fetch 1 byte opc first; when opc=0x0F set map=1 and fetch another byte;
+   when map=1 and second byte is 0x38/0x3A set map=2/3 and fetch another byte
+3  take candidates: filter in table order in bucket (class, map, opc):
+     legacy SSE forms: require pp to match the actual value of 66/F2/F3
+     GPR/FIXED/x87/BR/FAR/MOFFS/ENTER: pp must be empty (66 already used for width)
+4  try each candidate in turn (see §4), the first "self-consistent" candidate wins
+5  render (see §5, §6)
+6  all fail → output `db 0xXX`, length 1 (see §8)
 ```
 
-操作数宽度与地址宽度：`bits=16` 缺省 opsz=16、adsz=16；`bits=32` 缺省 opsz=32、adsz=32；`bits=64` 缺省 opsz=32、adsz=64（`67` 改为 32，`66` 改为 16，REX.W 改为 64）。这与汇编器的 `mem_addr_bits`/`want_size_prefix` 口径一致，区别只是方向。
+Operand width and address width: `bits=16` defaults opsz=16, adsz=16; `bits=32` defaults opsz=32, adsz=32; `bits=64` defaults opsz=32, adsz=64 (`67` changes to 32, `66` to 16, REX.W to 64). This is consistent with the assembler's `mem_addr_bits`/`want_size_prefix` conventions, differing only in direction.
 
-## 4. 候选裁决：什么叫「自洽」
+## 4. Candidate adjudication: what "self-consistent" means
 
-一个候选要同时满足四件事才算匹配，任一不满足就换下一个：
+A candidate matches only if it satisfies four conditions simultaneously; failure of any one moves to the next:
 
-1. **ModRM 是否存在且 group 对得上**：`modrm=0`（`/n`）要求 `ModRM.reg == ext`；`modrm=1`（`/r`）任意；`modrm=3`（`/s`）要求 `seg = reg & 7`（远指针）；`modrm=4`（`/o`）要求 `reg == 0`（`0F 01` 的 `mod` 组）；`modrm=5`（`/f`）是 x87 的双向组，低 3 位即操作码扩展。`kind=0` 的 VEX 形式另按 `role`/`vvvv` 校验（第二批）。
-2. **操作数字面长度可算**：立即数由 `imm` 决定（`ib`=1、`iw`=2、`id`=4、`is`=2/4/8 随 opsz、`io`=opsz/8、`iz`=2 或 4、`n1`=0）；`FAR` 追加 2/4 字节偏移 + 2 字节段；`MOFFS` 追加 adsz/8 字节；`ENTER` 追加 2+1；`3DNow!` 追加 1 字节后缀。算出来的总长必须 `<= len`（截断时按第 8 节处理）。
-3. **宽度与位宽自洽**：形式隐含的操作数宽度（`r16` 要 opsz=16、`r32` 要 opsz=32 或 64 下的零扩展……）与实际 opsz 一致；`d64`（默认 64 位）要求 REX.W 缺省，`b16`/`b32`/`b64`/`d16` 同义。
-4. **方向自洽**：`store` 与 `ModRM.mod` 的关系——`store` 形式要求 reg 字段是目的、rm 是源；非 store 反之。两者对 `mov`/`add` 这类「两个操作数都能当方向」的助记符必须靠这条分开（`88 /r` 与 `8A /r`）。
+1. **ModRM presence and group match**: `modrm=0` (`/n`) requires `ModRM.reg == ext`; `modrm=1` (`/r`) any; `modrm=3` (`/s`) requires `seg = reg & 7` (far pointer); `modrm=4` (`/o`) requires `reg == 0` (the `mod` group of `0F 01`); `modrm=5` (`/f`) is x87's bidirectional group, with the low 3 bits being the opcode extension. `kind=0` VEX forms additionally validate by `role`/`vvvv` (second batch).
+2. **Operand literal length computable**: immediate determined by `imm` (`ib`=1, `iw`=2, `id`=4, `is`=2/4/8 per opsz, `io`=opsz/8, `iz`=2 or 4, `n1`=0); `FAR` adds 2/4 bytes offset + 2 bytes segment; `MOFFS` adds adsz/8 bytes; `ENTER` adds 2+1; `3DNow!` adds 1-byte suffix. The computed total length must be `<= len` (truncation handled per §8).
+3. **Width and bit-width self-consistency**: the form's implied operand width (`r16` requires opsz=16, `r32` requires opsz=32 or zero-extension at 64, …) agrees with actual opsz; `d64` (default 64-bit) requires REX.W absent, with `b16`/`b32`/`b64`/`d16` synonymous.
+4. **Direction self-consistency**: the relationship between `store` and `ModRM.mod` — `store` forms require the reg field to be the destination and rm the source; non-store the reverse. For mnemonics like `mov`/`add` where "either operand could be the direction", this alone separates `88 /r` from `8A /r`.
 
-**歧义裁决**：多个候选取**表序第一个**（与汇编器「表序即优先级」一致）。表序本身已由生成器校验（同签名重复、窄值域在前），因此这条裁决是确定的、可复现的，不做启发式打分。
+**Ambiguity adjudication**: among multiple candidates take the **first in table order** (consistent with the assembler's "table order is priority"). Table order is itself validated by the generator (duplicate signatures, narrower ranges first), so this adjudication is deterministic and reproducible, with no heuristic scoring.
 
-**`66`/`F2`/`F3` 的双重身份**：先按「强制前缀」（SSE 形式）严格匹配；**只有第一趟一无所获**时才退一步把 `66` 当操作数宽度、`F2`/`F3` 当 `rep`/ `repne` 重试。反过来（先当宽度）会让 `66 0F 6F` 这类指令解析成不存在的形式；而无条件跑第二趟会把第一趟的正确答案换成丢掉 `66` 的同编码形式（`66 90` 曾被换成 `nop`，重编回 `90`）。`F2`/`F3` 若最终没被任何形式吃掉，就作为文本前缀输出（`rep movsb`），写法按族分：`movs`/`stos`/`lods` 只认 `rep`，`cmps`/`scas` 的重复前缀必须写成 `repe`/`repne`。
+**The dual identity of `66`/`F2`/`F3`**: first match strictly as "mandatory prefixes" (SSE forms); **only if the first pass finds nothing** step back and retry treating `66` as operand width and `F2`/`F3` as `rep`/`repne`. Reversing the order (width first) would parse `66 0F 6F` into a nonexistent form; unconditionally running the second pass would replace the correct first-pass answer with a same-encoding form that drops `66` (`66 90` used to become `nop`, reassembling to `90`). If `F2`/`F3` are ultimately not consumed by any form, they are output as text prefixes (`rep movsb`), written by family: `movs`/`stos`/`lods` only recognize `rep`, while `cmps`/`scas` repetition prefixes must be written `repe`/`repne`.
 
-**强制前缀按顺序比**：`decode` 记下 `66`/`F3`/`F2` 的**出现顺序**（`Ctx.pfx[]`），SSE 形式按数据行的 `pp` 逐位比对。数据表里同时存在 `F3+66`（`popcnt r16`）与 `66+F2`（`crc32 r32,r16`），只看「有没有这几个前缀」分不开，`F3 66 0F B8` 会被判给 `pp = 1` 的行、整条退成 `db`。
+**Mandatory prefixes compared in order**: `decode` records the **order of occurrence** of `66`/`F3`/`F2` (`Ctx.pfx[]`), and SSE forms compare bit by bit against the data row's `pp`. The data table contains both `F3+66` (`popcnt r16`) and `66+F2` (`crc32 r32,r16`), which cannot be distinguished by "whether these prefixes are present"; otherwise `F3 66 0F B8` would be assigned to the row with `pp = 1` and the whole thing would fall back to `db`.
 
-**`REX.W` 是形式的一部分**：`SSE.W` 行与同编码的不带 W 行靠 W 位分（`popcnt r64` vs `popcnt r32`、`movq xmm,r64` vs `movd xmm,r32`、`cmpxchg16b` vs `cmpxchg8b`），所以 `kind=1` 也严格比 `f->w`。传统 SSE 不像 VEX 那样有「WIG」的说法，数据表里 W 缺省即为「必须没有」。
+**`REX.W` is part of the form**: `SSE.W` rows and same-encoding rows without W are separated by the W bit (`popcnt r64` vs `popcnt r32`, `movq xmm,r64` vs `movd xmm,r32`, `cmpxchg16b` vs `cmpxchg8b`), so `kind=1` also strictly compares `f->w`. Legacy SSE has no "WIG" notion as VEX does; in the data table W absent means "must not be present".
 
-**模式限定标志逐个校验**：`kind=4` 的 `N64`/`B64`/`B16`/`B32` 与 `kind=2` 的同名标志一样是硬约束。漏掉时 `41 50` 会落到 `push r32`（N64 只约束了非 64 位模式，长模式里那行本不该可选）解成 `push r8d`。
+**Mode-limit flags validated one by one**: `kind=4`'s `N64`/`B64`/`B16`/`B32` and `kind=2`'s same-named flags are hard constraints. Missing them would let `41 50` fall to `push r32` (N64 only constrains non-64-bit modes, so that row should not be selectable in long mode) and decode as `push r8d`.
 
-**FIXED 行不接受未内嵌的前缀**：`FIXED` 是「精确字节串」，`66`/`F2`/`F3`/ `REX` 只有写在模式里才算这条指令的一部分（`pause` 的 `F390`、`cdqe` 的 `4898`）。其余前缀一律判不匹配——`41 90` 因此不会被 `nop` 抢走（它是 `xchg r8d, eax`）、`66 9C` 落到 `pushfw`、`F3 90` 落到 `pause`。
+**FIXED rows do not accept non-embedded prefixes**: `FIXED` is an "exact byte string", and `66`/`F2`/`F3`/`REX` are part of the instruction only when written into the pattern (`pause`'s `F390`, `cdqe`'s `4898`). All other prefixes make the form not match — so `41 90` is not stolen by `nop` (it is `xchg r8d, eax`), `66 9C` falls to `pushfw`, and `F3 90` falls to `pause`.
 
-## 5. 操作数渲染
+## 5. Operand rendering
 
-渲染按 `InsnForm.ops[]` 的类型词逐项出文本，**宽度词只在汇编器需要时才写**（写多了不影响正确性，但往返判据要求文本可重编，宁可少写：
+Rendering emits text item by item according to `InsnForm.ops[]` type words, with **width words written only when the assembler needs them** (extra words do not affect correctness, but the round-trip criterion requires re-assemblable text, so prefer fewer):
 
-| 形式 | 文本 |
+| Form | Text |
 | --- | --- |
-| `r8` / `r16` / `r32` / `r64` | `al` / `ax` / `eax` / `rax`（ModRM.reg 或 rm） |
-| `r16/m16` 且 `mod=3` | 直接出寄存器名 |
-| `r16/m16` 且 `mod<3` | `word [bx+si+0x4]`——`m16` 且汇编器要求宽度时必须写 `word` |
-| `m8`/`m16`/`m32`/`m64`/`m` | `byte`/`word`/`dword`/`qword [ … ]`；`m` 不写宽度 |
-| `imm8`/`imm16`/`imm32`/`imm64` | `0x…`（八进制/十进制一律不用，避免重编时歧义） |
-| `rel8`/`rel16`/`rel32` | **绝对地址** `0x…`（`base + 偏移`），见第 6 节 |
-| `moffs` | `[0x1234]`（绝对偏移，宽度由操作数决定） |
-| `far`（`m16:16`/`m16:32`） | `far word [bx]` / `far dword [bx]` |
-| 立即数远指针 | `jmp 0x1234:0x5678`（**文本里偏移在前、段在后**，汇编器同口径） |
-| `st`/`st0`/`st1`…`st7` | `st0`…`st7`（syntax-v0.1 已指定反汇编文本用这一档） |
-| `mm0`–`mm7` / `xmm0`–`xmm15` | 直出寄存器名 |
-| `enter` 的双立即数 | `enter 0x10, 0` |
+| `r8` / `r16` / `r32` / `r64` | `al` / `ax` / `eax` / `rax` (ModRM.reg or rm) |
+| `r16/m16` with `mod=3` | register name directly |
+| `r16/m16` with `mod<3` | `word [bx+si+0x4]` — for `m16` and when the assembler requires a width, `word` must be written |
+| `m8`/`m16`/`m32`/`m64`/`m` | `byte`/`word`/`dword`/`qword [ … ]`; `m` writes no width |
+| `imm8`/`imm16`/imm32`/`imm64` | `0x…` (never octal/decimal, to avoid reassembly ambiguity) |
+| `rel8`/`rel16`/`rel32` | **absolute address** `0x…` (`base + offset`), see §6 |
+| `moffs` | `[0x1234]` (absolute offset, width determined by the operand) |
+| `far` (`m16:16`/`m16:32`) | `far word [bx]` / `far dword [bx]` |
+| immediate far pointer | `jmp 0x1234:0x5678` (**offset first, segment second in text**, same as the assembler) |
+| `st`/`st0`/`st1`…`st7` | `st0`…`st7` (syntax-v0.1 specifies this form for disassembly text) |
+| `mm0`–`mm7` / `xmm0`–`xmm15` | register name directly |
+| `enter`'s double immediate | `enter 0x10, 0` |
 
-**宽度词从哪来**：优先级是「该类型词自己的宽度 → 调用方给的共享宽度」。`mem_w > 0` 直接用；**固定宽度源**（`rm8`/`rm16`/`rm32`，`OPF_FIXED_SRC`）在数据表里 `mem_w = 0`——`mem_w` 只服务向量族的「能不能是内存」判定，gpr 族的宽度记在 `reg_w` 上——必须退到 `reg_w`。漏了这一步就会跟着共享宽度走：`movzx rax, byte [rax]` 被写成 `qword`、`pextrb byte [rax], xmm0` 被写成 `dword`。
+**Where width words come from**: priority is "the type word's own width → shared width given by the caller". `mem_w > 0` is used directly; **fixed-width sources** (`rm8`/`rm16`/`rm32`, `OPF_FIXED_SRC`) have `mem_w = 0` in the data table — `mem_w` only serves the vector family's "can it be memory" decision, while the gpr family's width is recorded in `reg_w` — so they must fall back to `reg_w`. Missing this step would follow the shared width: `movzx rax, byte [rax]` would be written as `qword`, and `pextrb byte [rax], xmm0` as `dword`.
 
-内存操作数按 `mod`/`rm`/SIB 还原：
+Memory operands are restored from `mod`/`rm`/SIB:
 
-- `mod=0, rm=5`（16/32 位）→ 纯位移 `[0x1234]`；64 位且无 SIB 时同理。
-- `mod=0` 且 `rm=4`（SIB）：`base=5` 表示无基址，只出 `[index*scale+disp32]`；否则 `[base+index*scale+disp8]`。
-- `rm=6`/`rm=7`（16 位）→ `[bp+si]` 一类组合，`mod=0` 时是纯位移。
-- 位移为 0 且在 `mod=0` 时不写 `+0`；`mod=1/2` 的位移即使为 0 也写（否则重编会选更短的形式，破坏往返）。
-- 段前缀非默认时写入：`mov ax, fs:[bx]`。
+- `mod=0, rm=5` (16/32-bit) → pure displacement `[0x1234]`; likewise at 64 bits without SIB.
+- `mod=0` and `rm=4` (SIB): `base=5` means no base, emit only `[index*scale+disp32]`; otherwise `[base+index*scale+disp8]`.
+- `rm=6`/`rm=7` (16-bit) → combinations like `[bp+si]`, with `mod=0` being pure displacement.
+- Displacement 0 with `mod=0` does not write `+0`; `mod=1/2` displacement is written even when 0 (otherwise reassembly would choose a shorter form, breaking the round trip).
+- Non-default segment prefixes are written: `mov ax, fs:[bx]`.
 
-## 6. 分支：绝对地址
+## 6. Branches: absolute addresses
 
-`rel8`/`rel16`/`rel32` 一律渲染成**目标绝对地址**：
+`rel8`/`rel16`/`rel32` are always rendered as the **target absolute address**:
 
 ```
-target = base + (当前指令结束偏移) + rel
+target = base + (current instruction end offset) + rel
 ```
 
-理由是双向自洽：Tatum 的 `jmp 0x105` 在 `org 0x100` 下实测编码为 `EB 03`（把数值当绝对地址、自动选最短形式），因此「反汇编出绝对地址 → 重新汇编」能回到同一字节，前提是**目标落在同一个段基址里**。`base` 由调用方给：`tatum-dbg` 用会话的 `org`，`--disasm` 用 `--base`（缺省 0）。
+The reason is bidirectional self-consistency: Tatum's `jmp 0x105` under `org 0x100` is measured to encode as `EB 03` (treating the value as an absolute address and automatically choosing the shortest form), so "disassemble to absolute address → reassemble" returns to the same bytes, provided **the target falls within the same segment base**. `base` is given by the caller: `tatum-dbg` uses the session's `org`, `--disasm` uses `--base` (default 0).
 
-越界（目标超出 64 位地址空间或无符号回绕）时退化为 `db` 序列，不猜。
+On overflow (target beyond the 64-bit address space or unsigned wraparound), fall back to a `db` sequence without guessing.
 
-## 7. 范围与分批
+## 7. Scope and batches
 
-| 批 | 覆盖 | 依据 |
+| Batch | Coverage | Basis |
 | --- | --- | --- |
-| 首批 | `kind` 1 传统 SSE、2 FIXED、3 x87、4 GPR、5 BR、7 FAR、8 MOFFS、9 ENTER、10 3DNow! | 16 位 DOS 场景全部在此；约占数据表 47% |
-| 第二批之一 | `kind` 0 VEX（`C4`/`C5`，TC-064 已落地） | `role` 四种、`/s`、`L0`/`L1`/`L_AUTO`、`ib` |
-| 第二批之二 | `kind` 6 EVEX（`62`，TC-065 已落地） | 另需 disp8×N 压缩、掩码/广播/舍入装饰符的渲染 |
+| First batch | `kind` 1 legacy SSE, 2 FIXED, 3 x87, 4 GPR, 5 BR, 7 FAR, 8 MOFFS, 9 ENTER, 10 3DNow! | All 16-bit DOS scenarios are here; about 47% of the data table |
+| Second batch part 1 | `kind` 0 VEX (`C4`/`C5`, TC-064 landed) | Four `role`s, `/s`, `L0`/`L1`/`L_AUTO`, `ib` |
+| Second batch part 2 | `kind` 6 EVEX (`62`, TC-065 landed) | Additionally needs disp8×N compression, rendering of mask/broadcast/rounding decorators |
 
-三批已全部落地，串行扫描不再有「成片退化成 `db`」的编码族。残余的 `db` 只有两类：不在数据表里的（§8）与数据表明确不收的非法组合（如 `mm == 0`、`b` 位无权限）。
+All three batches have landed; serial scanning no longer has encoding families that "degrade into `db` in swathes". Residual `db` is only of two kinds: those not in the data table (§8) and illegal combinations the data table explicitly excludes (such as `mm == 0` or no permission for the `b` bit).
 
-> **首批清口（TC-066）**：首批落地时对全量语料做逐语句往返，4622 条语句里有 133 条不一致。逐条定性后发现其中 131 条是**真缺陷**（不是此前以为的「已知非缺陷」），全部落在传统映射：`REX.W` 没参与形式匹配、`F2`/`F3` 的双重身份、模式限定标志没校验、固定源宽度词取错、`n1` 立即数、x87 的 WAIT 变体、特殊寄存器操作数（`cr`/`dr`/`sreg`）没有渲染分支等**十二组**。TC-066 逐组修完后剩 12 条，属文本表达力边界，见 §8.1；其后 TC-070（ADR-0054 D8）把「立即数择优」那 7 条消掉，现行 **5 条**。
+> **First-batch clearance (TC-066)**: when the first batch landed, a full-corpus statement-by-statement round trip found 133 inconsistencies among 4622 statements. Categorizing one by one revealed 131 were **real defects** (not the previously assumed "known non-defects"), all in the legacy map: `REX.W` not participating in form matching, the dual identity of `F2`/`F3`, mode-limit flags not validated, wrong width word for fixed sources, `n1` immediates, x87 WAIT variants, missing render branches for special register operands (`cr`/`dr`/`sreg`), among **twelve groups**. After TC-066 fixed each group, 12 remained, belonging to text expressiveness boundaries, see §8.1; subsequently TC-070 (ADR-0054 D8) eliminated 7 of the "immediate-selection" cases, leaving **5** today.
 
-认不出的 `C4`/`C5`/`62` 仍按 `db` 序列输出（不静默跳过）。引擎只返回字节与 `known` 标记，**不往文本里塞注解**——要提示「这是 VEX/EVEX 不是坏字节」是上层的事，反汇编器的文本必须始终可重编。
+Unrecognized `C4`/`C5`/`62` are still output as `db` sequences (never silently skipped). The engine returns only bytes and a `known` flag, and **never inserts annotations into text** — hinting "this is VEX/EVEX, not bad bytes" is the upper layer's job; disassembler text must always be re-assemblable.
 
-### 7.1 不查表的三个族
+### 7.1 The three families that bypass the table
 
-有三族指令**不在 `insns.dat` 里**——汇编器走 `lang_asm.c` 的手写路径，`dispatch_insn` 在查表失败后才落到它们。反汇编器必须各镜像一份，否则这几族全部退化成 `db`：
+Three instruction families are **not in `insns.dat`** — the assembler uses hand-written paths in `lang_asm.c`, and `dispatch_insn` falls back to them only after table lookup fails. The disassembler must mirror each, otherwise all these families degrade to `db`:
 
-| 族 | 编码 | 汇编器侧 | 反汇编侧 |
+| Family | Encoding | Assembler side | Disassembler side |
 | --- | --- | --- | --- |
-| 字符串 | `A4`–`AF` 的 `movs/stos/lods/cmps/scas` × b/w/d/q | `STR_INSNS[]` | `try_string_insn()` |
-| `in`/`out` | `E4`–`E7`（立即数口）、`EC`–`EF`（`dx`） | `enc_in_out()` | `try_io_insn()` |
-| 描述符组 | `0F 00 /0–5`、`0F 01 /0–7`（`sldt`/`str`/`lldt`/`ltr`/`verr`/`verw`/`smsw`/`lmsw`/`sgdt`/`sidt`/`lgdt`/`lidt`/`invlpg`） | `enc_desc_rm()` / `enc_desc_mem()` | `try_desc_family()` + `DESC_FORMS[]` |
+| String | `A4`–`AF` `movs/stos/lods/cmps/scas` × b/w/d/q | `STR_INSNS[]` | `try_string_insn()` |
+| `in`/`out` | `E4`–`E7` (immediate port), `EC`–`EF` (`dx`) | `enc_in_out()` | `try_io_insn()` |
+| Descriptor group | `0F 00 /0–5`, `0F 01 /0–7` (`sldt`/`str`/`lldt`/`ltr`/`verr`/`verw`/`smsw`/`lmsw`/`sgdt`/`sidt`/`lgdt`/`lidt`/`invlpg`) | `enc_desc_rm()` / `enc_desc_mem()` | `try_desc_family()` + `DESC_FORMS[]` |
 
-这三族在候选循环**之前**试：描述符组的 32 位形式要靠 `0x66` 与模式共同判定，走两趟候选会被当成 SSE 强制前缀剥掉。改 `lang_asm.c` 的手写路径必须同步改镜像表——往返测试会红。
+These three families are tried **before** the candidate loop: the descriptor group's 32-bit form depends on `0x66` and mode together, and going through two candidate passes would have `0x66` stripped as an SSE mandatory prefix. Changing the hand-written path in `lang_asm.c` requires synchronously changing the mirror table — the round-trip test will go red.
 
-### 7.2 第二批：VEX 与 EVEX 的操作数角色
+### 7.2 Second batch: VEX and EVEX operand roles
 
-VEX/EVEX 的操作数不再全靠 ModRM 定位，`vvvv` 是第二个「隐藏操作数」。编码器侧的规则（`lang_asm.c` 的 `enc_vex_form` / `enc_evex_form`）反过来就是解码规则，逐字段对照如下：
+VEX/EVEX operands no longer rely entirely on ModRM for positioning; `vvvv` is a second "hidden operand". The encoder-side rules (`lang_asm.c`'s `enc_vex_form` / `enc_evex_form`) reversed are the decode rules, field by field:
 
-| 字段 | 编码侧含义 | 解码侧用法 |
+| Field | Encoder-side meaning | Decoder-side use |
 | --- | --- | --- |
-| `role` = 0 | 无 `vvvv`（保留值） | `reg = ops[0]`、`rm = 最后一个非立即数` |
-| `role` = 1（NDS） | `vvvv = ops[1]` | 第二源在 `vvvv`；`reg = ops[0]`、`rm = 末位` |
-| `role` = 2（NDD） | `vvvv = ops[0]`，`reg` 取固定 `ext` | 目的在 `vvvv`；`rm = 末位`，`reg` 是 `ext` 不入文本 |
-| `role` = 3（NDS3） | `vvvv = ops[2]`，`rm` 前移一位 | `reg = ops[0]`、`rm = ops[1]`、`vvvv = ops[2]` |
-| `store`（`/s`） | 目的在 `rm`，`reg` 取最后一个 | `rm = ops[0]`、`reg = 末位` |
-| `l` = `0xFF` | 宽度随向量操作数（`L_AUTO`） | 不校验 `L`，由 rm/reg 的向量宽度反推 |
-| `tuple` | `disp8 × N` 压缩元组；0 = 不压缩 | 位移按 `disp8 × N` 还原成真实字节数 |
-| `nomask`（`NM`） | 不接受任何装饰符 | `aaa` 与 `b` 必须为 0，否则本形式不匹配 |
-| `lig` | `L` 位被忽略 | 不校验 `LL` |
-| `bcst` / `er` / `sae` | 广播 / 舍入 / 裸 `sae` 的权限 | 决定 `b` 位该渲染成 `{1toN}` 还是 `{rn-sae}` |
+| `role` = 0 | no `vvvv` (reserved value) | `reg = ops[0]`, `rm = last non-immediate` |
+| `role` = 1 (NDS) | `vvvv = ops[1]` | second source is in `vvvv`; `reg = ops[0]`, `rm = last` |
+| `role` = 2 (NDD) | `vvvv = ops[0]`, `reg` takes fixed `ext` | destination is in `vvvv`; `rm = last`, `reg` is `ext` and not written to text |
+| `role` = 3 (NDS3) | `vvvv = ops[2]`, `rm` shifts forward one | `reg = ops[0]`, `rm = ops[1]`, `vvvv = ops[2]` |
+| `store` (`/s`) | destination in `rm`, `reg` takes the last | `rm = ops[0]`, `reg = last` |
+| `l` = `0xFF` | width follows the vector operand (`L_AUTO`) | do not validate `L`, infer from rm/reg vector width |
+| `tuple` | disp8 × N compression tuple; 0 = no compression | displacement restored to real byte count by `disp8 × N` |
+| `nomask` (`NM`) | accepts no decorators | `aaa` and `b` must be 0, else this form does not match |
+| `lig` | `L` bit ignored | do not validate `LL` |
+| `bcst` / `er` / `sae` | permissions for broadcast / rounding / bare `sae` | decides whether the `b` bit renders as `{1toN}` or `{rn-sae}` |
 
-VEX 前缀：
-
-```
-C5：       R̄ vvvv L pp                    （仅 map=1、W=0、无 X/B）
-C4：       R̄X̄B̄ mmmmm | W vvvv L pp
-```
-
-EVEX 前缀：
+VEX prefix:
 
 ```
-62： P0 = R̄X̄B̄R̄' 0 0 mm            mm 即 map（1..3）
+C5:       R̄ vvvv L pp                    (map=1 only, W=0, no X/B)
+C4:       R̄X̄B̄ mmmmm | W vvvv L pp
+```
+
+EVEX prefix:
+
+```
+62: P0 = R̄X̄B̄R̄' 0 0 mm            mm is map (1..3)
      P1 = W vvvv 1 pp
      P2 = z L'L b V' aaa
 ```
 
-`vvvv` 是**按位取反**后存的（`~vvvv & 0xF`），解码要再取反一次；EVEX 的第五位在 `P2.V'`，合起来是 `vvvv | (V' << 4)`。
+`vvvv` is stored **bitwise inverted** (`~vvvv & 0xF`), so decoding inverts again; EVEX's fifth bit is in `P2.V'`, combined as `vvvv | (V' << 4)`.
 
-EVEX 落地时踩到的六条语义（实现见 `parse_evex()` / `render_kind6()`）：
+Six semantics encountered during EVEX implementation (see `parse_evex()` / `render_kind6()`):
 
-- **`LL = 11` 不是「长度 512 以上」，而是被借走的舍入码**：`P2.b = 1` 且 rm 是寄存器时，`LL` 三位改编码舍入方式（`00`=rn、`01`=rd、`10`=ru、`11`=rz），向量宽度恒为 512。所以前缀解析阶段**不能**因为 `LL = 11` 判失败——那时还不知道 rm 是寄存器还是内存；判据在 `render_kind6()`：`b = 0` 时 `LL = 11` 非法，`b = 1` 但 rm 是内存（广播）时也非法。
-- **保留值校验看「取反后的低 4 位」**：不用 `vvvv` 的形式，SDM 要求原始字段全 1；编码器对 `role 0` 传 `vvvv = 0`、存进去的是 `0xF`，解码取反回来又是 `0`。VSIB（gather/scatter）的 `V'` 被借给变址寄存器的 bit4，因此只校验低 4 位。
-- **`disp8 × N` 的 `N` 来自 `tuple`，`255` 是 `.TFV`**：`0` = 不压缩，`255` = 随整条向量（`16 << LL`），其余就是字节数。`Ctx.disp8_scale` 必须在 `decode_modrm()` **之前**设，否则读出的位移不缩放；每个候选形式都要重设一次。
-- **`{1toN}` 的 `N` 以数据行的 `BC<N>` 为准**：半宽转换的 `zmm, m32bcst` 是 `{1to8}`，按「向量宽度 / 元素宽度」算会得 16。编码器把 `BC<N>` 记在 `f->bcst` 上，解码优先用它；数据行没标 `BC` 时才回退公式。
-- **寄存器形式与内存形式同编码，要按字节裁决**：数据表把 `vpmovdb xmm,zmm` 与 `vpmovdb m128,zmm`、`vmovsd xmm,xmm,xmm` 与 `vmovsd xmm,m64` 写成两行，操作数个数分不开。判据在 `form_rm_ok()`：`flags & 4`（仅内存）要求内存、有寄存器宽度且 `mem_w == 0`（仅寄存器）要求寄存器。判错的后果不是名字错，而是**元组取错**（`vpmovdb` 的寄存器行 `tuple = 0`，位移 `+0x10` 会解成 `+0x1`）。
-- **`role 0` 且只有固定组号的形式，目的是 rm 自己**：`vgatherpf0dps vsibz` 这类预取形式既没有 `reg` 目的也没有 `vvvv`，`dest_idx` 回退到 `rm_idx`（掩码才挂得对）。
+- **`LL = 11` is not "length 512 or above" but a borrowed rounding code**: when `P2.b = 1` and rm is a register, the three `LL` bits instead encode the rounding mode (`00`=rn, `01`=rd, `10`=ru, `11`=rz), and vector width is always 512. Therefore prefix parsing **must not** fail because `LL = 11` — at that point it is not yet known whether rm is a register or memory; the criterion is in `render_kind6()`: with `b = 0`, `LL = 11` is illegal, and with `b = 1` but rm is memory (broadcast) it is also illegal.
+- **Reserved-value validation looks at "the inverted low 4 bits"**: for forms not using `vvvv`, the SDM requires the raw field to be all 1s; the encoder passes `vvvv = 0` for `role 0`, stores `0xF`, and decoding inverts back to `0`. VSIB (gather/scatter)'s `V'` is borrowed for index register bit4, so only the low 4 bits are validated.
+- **`N` of `disp8 × N` comes from `tuple`, and `255` is `.TFV`**: `0` = no compression, `255` = whole vector (`16 << LL`), otherwise the byte count. `Ctx.disp8_scale` must be set **before** `decode_modrm()`, or the read displacement will not be scaled; it must be reset for each candidate form.
+- **`N` of `{1toN}` comes from the data row's `BC<N>`**: half-width conversion's `zmm, m32bcst` is `{1to8}`, while computing "vector width / element width" would give 16. The encoder records `BC<N>` on `f->bcst`, and decoding prefers it; the formula is used only when the data row has no `BC`.
+- **Register and memory forms with the same encoding must be adjudicated by bytes**: the data table writes `vpmovdb xmm,zmm` and `vpmovdb m128,zmm`, `vmovsd xmm,xmm,xmm` and `vmovsd xmm,m64` as two rows, and operand count cannot separate them. The criterion is in `form_rm_ok()`: `flags & 4` (memory only) requires memory, and having a register width with `mem_w == 0` (register only) requires a register. A wrong decision produces not a wrong name but a **wrong tuple** (`vpmovdb`'s register row has `tuple = 0`, so displacement `+0x10` would decode as `+0x1`).
+- **`role 0` with only a fixed group number has rm itself as destination**: prefetch forms like `vgatherpf0dps vsibz` have neither a `reg` destination nor `vvvv`, so `dest_idx` falls back to `rm_idx` (so the mask attaches correctly).
 
-VEX 落地时踩到的三条语义（实现见 `parse_vex()` / `render_kind0()`）：
+Three semantics encountered during VEX implementation (see `parse_vex()` / `render_kind0()`):
 
-- **`C5` 不总是 VEX**：16 位模式下 `C5` 是 `LDS`、`C4` 是 `LES`；32 位模式下只有紧随的字节高两位为 `11` 才是 VEX（Intel SDM）。这两条判据在 `parse_vex()` 入口，判失败就把游标退回 `C5` 交给传统映射。
-- **`W` 是形式的一部分，不能当 `WIG` 忽略**：`vpermq` 只有 `W1`、`vpshufb` 只有 `W0`、`vzeroupper`/`vzeroall` 靠 `W` 区分。所以 `f->w` 必须与 W 位严格相等；代价是别的汇编器给 `WIG` 指令发 `W1` 时我们会退化成 `db`（见 §8），换取「绝不把两条不同指令解成同一个名字」。
-- **`/s` 先于组号校验**：`/s` 的 `ext` 也是 0，若先判 `ModRM.reg == ext` 就会把 `vmovss m32, xmm` 挡掉（`reg` 字段放的是源寄存器，不是组号）。
-- **向量宽度随 `L`**：`vx` 一类类型词的 `reg_w` 是 0，宽度由 `VEX.L` 给（0→xmm、1→ymm），不能一律按 `xmm` 渲染。
+- **`C5` is not always VEX**: in 16-bit mode `C5` is `LDS` and `C4` is `LES`; in 32-bit mode only when the high two bits of the following byte are `11` is it VEX (Intel SDM). Both criteria sit at `parse_vex()`'s entry, and on failure the cursor is rewound to `C5` and handed to the legacy map.
+- **`W` is part of the form and cannot be ignored as `WIG`**: `vpermq` only has `W1`, `vpshufb` only `W0`, and `vzeroupper`/`vzeroall` are distinguished by `W`. So `f->w` must strictly equal the W bit; the cost is that when other assemblers emit `W1` for WIG instructions we degrade to `db` (see §8), in exchange for "never decoding two different instructions into the same name".
+- **`/s` before group-number validation**: `/s`'s `ext` is also 0, so checking `ModRM.reg == ext` first would reject `vmovss m32, xmm` (the `reg` field holds the source register, not a group number).
+- **Vector width follows `L`**: type words of the `vx` kind have `reg_w` = 0, and width is given by `VEX.L` (0→xmm, 1→ymm), so they cannot always be rendered as `xmm`.
 
-装饰符的渲染位置（与汇编器的接受位置一一对应，错了就编不回去）：
+Decorator rendering positions (one-to-one with the assembler's accepted positions; wrong positions cannot be reassembled):
 
-| 装饰符 | 来源 | 位置 |
+| Decorator | Source | Position |
 | --- | --- | --- |
-| `{k1}`–`{k7}` | `P2.aaa`（0 = 无掩码） | 紧贴**目的**操作数 |
-| `{z}` | `P2.z` | `{k1}` 之后，仍在目的操作数上 |
-| `{1toN}` | `P2.b` 且 rm 是内存、形式有 `bcst` | 紧贴**内存**操作数，`N` 取数据行的 `BC<N>` |
-| `{rn-sae}` 等 | `P2.b` 且 rm 是寄存器、`LL` 编码舍入方式 | 紧贴**被舍入**的操作数（`reg` 侧优先，否则目的） |
-| `{sae}` | `P2.b` 且形式只标 `sae` | 同上 |
+| `{k1}`–`{k7}` | `P2.aaa` (0 = no mask) | immediately after the **destination** operand |
+| `{z}` | `P2.z` | after `{k1}`, still on the destination operand |
+| `{1toN}` | `P2.b` with rm memory and the form having `bcst` | immediately after the **memory** operand, `N` from the data row's `BC<N>` |
+| `{rn-sae}` etc. | `P2.b` with rm register and `LL` encoding rounding | immediately after the **rounded** operand (`reg` side preferred, otherwise destination) |
+| `{sae}` | `P2.b` and the form marks only `sae` | same as above |
 
-`tatum` 的接受面有限：`{rn-sae}` 一类的**舍入**只允许出现在 512 位形式上，且 `{sae}` 与数据操作数分开写时要单独成组（`vcmpps k1, zmm2, zmm3, {sae}, 0`）。解码侧只按 `er`/`sae` 字段判权限，不猜。
+`tatum`'s accepted surface is limited: rounding like `{rn-sae}` is only allowed on 512-bit forms, and `{sae}` written separately from the data operand must be its own group (`vcmpps k1, zmm2, zmm3, {sae}, 0`). The decoder only judges permissions by the `er`/`sae` fields, without guessing.
 
-**`{evex}` 前缀（ADR-0195）**：EVEX 128/256 位且没有 `{k}`/`{z}`/`{1toN}`/`{sae}` 装饰符时，若同一助记符在数据表里**排在本行之前**存在签名兼容的 VEX 行，文本前写 `{evex} `。汇编器对无装饰符输入按行序首匹配（INV-04），不写就会回到 VEX、字节改变。签名兼容按 `INSN_OP_DESCS` 保守比较（类型族、向量/GPR 宽度、固定寄存器码、内存许可）：`vcmpps k0, …` 这类只有 EVEX 能编码的形状、`xmm16`–`zmm31` 高寄存器、512 位与带装饰符的文本都不写；EVEX 行排在 VEX 行之前时（如 `vpdpbssd`）默认已选 EVEX，也不写。
+**The `{evex}` prefix (ADR-0195)**: for EVEX 128/256-bit with no `{k}`/`{z}`/`{1toN}`/`{sae}` decorators, if the same mnemonic has a signature-compatible VEX row **preceding this row** in the data table, write `{evex} ` before the text. The assembler matches undecorated input by first row in order (INV-04), so omitting it would fall back to VEX and change bytes. Signature compatibility is compared conservatively by `INSN_OP_DESCS` (type family, vector/GPR width, fixed register code, memory permission): shapes only EVEX can encode such as `vcmpps k0, …`, high registers `xmm16`–`zmm31`, 512-bit and decorated text are not written; when the EVEX row precedes the VEX row (e.g. `vpdpbssd`), EVEX is already the default and nothing is written.
 
-### 7.3 APX SCC：`ccmp`/`ctest`（ADR-0196）
+### 7.3 APX SCC: `ccmp`/`ctest` (ADR-0196)
 
-`ccmp`/`ctest` 用 EVEX map4，但 P1/P2 被重新解释：P1 的
-`VEXDEST3/210` 是 4 位默认标志值（DFV，位序 OF,SF,ZF,CF，直接值不取补），
-P2 = `0b000 d ssss`，低 4 位是条件码 SCC。`parse_evex()` 记录
-`evex_dfv = (P1 >> 3) & 0xF`、`evex_scc = P2 & 0xF` 与
-`evex_scc_ok = (P2 & 0xF0) == 0`；`render_kind6()` 命中 `f->scc` 时
-跳过 vvvv / 掩码 / 广播 / NF / LL 的常规校验，输出
-`<基础助记符><规范后缀> {dfv=...} 操作数…`。
+`ccmp`/`ctest` use EVEX map4, but P1/P2 are reinterpreted: P1's
+`VEXDEST3/210` is a 4-bit default flag value (DFV, bit order OF,SF,ZF,CF, direct value not complemented),
+and P2 = `0b000 d ssss`, whose low 4 bits are the SCC condition code. `parse_evex()` records
+`evex_dfv = (P1 >> 3) & 0xF`, `evex_scc = P2 & 0xF` and
+`evex_scc_ok = (P2 & 0xF0) == 0`; when `render_kind6()` hits `f->scc` it
+skips the normal validation of vvvv / mask / broadcast / NF / LL and outputs
+`<base mnemonic><canonical suffix> {dfv=...} operands…`.
 
-- 16 个 SCC 的规范后缀：`o,no,c,nc,z,nz,na,a,s,ns,t,f,l,nl,ng,g`；
-  别名（`b/nae`、`e`、`ne`、`be/nbe`、`nge/ge`、`le/nle`）解码时归一。
-- DFV 按 `cf,zf,sf,of` 顺序输出；0 写 `{dfv=}`，非零如 `{dfv=cf,zf}`。
-  这与汇编器的 `{dfv=...}` 语法一一对应，保证可重编。
-- P2 高 4 位非零（ND / 保留位被占用）时本形式不匹配，整条退 `db`。
+- Canonical suffixes for the 16 SCCs: `o,no,c,nc,z,nz,na,a,s,ns,t,f,l,nl,ng,g`;
+  aliases (`b/nae`, `e`, `ne`, `be/nbe`, `nge/ge`, `le/nle`) are normalized on decode.
+- DFV is emitted in `cf,zf,sf,of` order; 0 writes `{dfv=}`, non-zero e.g. `{dfv=cf,zf}`.
+  This corresponds one-to-one with the assembler's `{dfv=...}` syntax, ensuring re-assemblability.
+- When P2's high 4 bits are nonzero (ND / reserved bits occupied), this form does not match and the whole instruction falls to `db`.
 
-## 8. 未知与截断
+## 8. Unknown and truncated
 
-- **未知操作码**：`db 0xXX`，长度 1。
-- **前缀后截断**（读不到操作码、立即数不够）：把已读字节全部按 `db` 逐字节输出，长度 = 已读字节数。不输出「半个指令」。
-- **永不失败**：反汇编器没有「错误」这个出口，只有「这段我认不出」。这与汇编器的方向相反，也是它敢直接用于 `U` 转储的原因。
-- **`db` 的字节范围**是「前缀 + 操作码」整体（`48 A1` → `db 0x48, 0xA1`），不逐字节展开：一次线性扫描不会在指令中间重新同步。
-- **Tatum 产不出的合法编码**也走 `db`：典型是 MOFFS-64（`REX.W` + `A1`/ `A2`/`A3`）——源语言要求 moffs 地址 ≤ 32 位，汇编器根本写不出这种字节，因此没有可重编的文本可给。这类缺口不影响往返判据（本来就不是 Tatum 的产物），但要在这里写明，免得被当成解码 bug。
-- **APX `ctest` 的 `/1` 立即数形式**（`F7 /1`）同样走 `db`：XED 未定义该形式、NASM 默认也选 `/0`，汇编器不产这种字节；重编只能落回 `/0`，不满足往返，故不伪造文本（ADR-0196）。
-- **`WIG` 指令带 `W1`**：数据表把 `W` 当形式的一部分严格比（§7.2），所以别的汇编器给「忽略 W」的 VEX 指令发 `W1` 时，这里认不出、退化成 `db`。Tatum 自己不发这种字节，往返判据不受影响。
-- **同一文本对应两种编码时，只认「默认 cpu 下会选中的那条」**：典型是 `vfmadd132ss xmm1, xmm2, xmm3`——VEX 形式要 `fma`、EVEX 形式要 `avx512vl`，源码在 `cpu avx512f` 下两条都走不通、只剩 EVEX 那条（数据表里 EVEX 行的 cpu 是 `avx512f` 而 VEX 行是 `fma`），于是产出 `62 F2 6D 08 99 CB`。反汇编出的文本与 VEX 版一字不差，重编只能回到 VEX（`C4 E2 69 99 CB`）。**装饰符与操作数都带不出「cpu 门控」这一层信息**，属文本表达力的边界，不是解码缺陷。全量扫描里这一类只有 1 条（[`plan/roadmap.md`](plan/roadmap.md) §12 有登记数）。
+- **Unknown opcode**: `db 0xXX`, length 1.
+- **Truncated after prefixes** (cannot read an opcode, insufficient immediate): output all bytes read so far byte by byte as `db`, length = number of bytes read. Never output "half an instruction".
+- **Never fails**: the disassembler has no "error" exit, only "I don't recognize this section". This is the opposite direction from the assembler, and is why it can be used directly for `U` dumps.
+- **`db`'s byte range** is the whole "prefix + opcode" (`48 A1` → `db 0x48, 0xA1`), not expanded byte by byte: a single linear scan does not resynchronize in the middle of an instruction.
+- **Legal encodings Tatum cannot produce** also go to `db`: typically MOFFS-64 (`REX.W` + `A1`/`A2`/`A3`) — the source language requires moffs addresses ≤ 32 bits, so the assembler cannot write such bytes at all, and there is no re-assemblable text to give. Such gaps do not affect the round-trip criterion (they are not Tatum artifacts in the first place), but are written here to avoid being mistaken for decode bugs.
+- **APX `ctest`'s `/1` immediate form** (`F7 /1`) likewise goes to `db`: XED does not define the form and NASM defaults to `/0`, so the assembler does not produce such bytes; reassembly could only fall back to `/0`, failing the round trip, so no text is fabricated (ADR-0196).
+- **`WIG` instructions with `W1`**: the data table strictly compares `W` as part of the form (§7.2), so when other assemblers emit `W1` for "W-ignored" VEX instructions, this side does not recognize them and degrades to `db`. Tatum itself does not emit such bytes, so the round-trip criterion is unaffected.
+- **When one text corresponds to two encodings, only the one "selected under the default cpu" is recognized**: typically `vfmadd132ss xmm1, xmm2, xmm3` — the VEX form requires `fma`, the EVEX form requires `avx512vl`; under `cpu avx512f` neither works and only the EVEX row remains (in the data table the EVEX row's cpu is `avx512f` while the VEX row's is `fma`), producing `62 F2 6D 08 99 CB`. The disassembled text is character-for-character identical to the VEX version, and reassembly can only return to VEX (`C4 E2 69 99 CB`). **Decorators and operands carry no "cpu gating" information** — a text expressiveness boundary, not a decode defect. In the full scan only 1 case of this kind exists ([`plan/roadmap.md`](plan/roadmap.md) §12 registers the count).
 
-### 8.1 文本表达力的边界（5 条）
+### 8.1 Text expressiveness boundaries (5 cases)
 
-TC-066 逐组修完后，全量往返（`test_lang_asm.c` 的 3116 条源码 = 4622 条语句，其中 1930 条是数据伪指令）剩 **12 条**不一致；**TC-070 修掉 7 条**，**TC-258 / ADR-0195 修掉 cpu 门控 1 条**，现行 **4 条**。它们的共同点是：**解码文本本身是对的**，只是「同义编码里选了另一条」或「字节里根本不带这层信息」，重编出来的字节合法但不相等。
+After TC-066 fixed each group, the full round trip (3116 sources in `test_lang_asm.c` = 4622 statements, of which 1930 are data pseudo-ops) left **12** inconsistencies; **TC-070 fixed 7**, **TC-258 / ADR-0195 fixed 1 cpu-gated case**, leaving **4** today. Their common feature is that **the decoded text itself is correct** — only "a different one among synonymous encodings was chosen" or "the bytes carry no such information at all", so reassembled bytes are legal but unequal.
 
-| 类 | 条数 | 现象 | 为什么不修 |
+| Class | Count | Symptom | Why not fixed |
 | --- | --- | --- | --- |
-| rip-rel | 4 | `48 8B 05 01 00 00 00`（`mov rax, [rel table]`）解成 `mov rax, [rip+1]` 一类，重编只能落到同一地址；`[rel]` 后面的符号信息不在字节里 | 反汇编不知道加载地址，也没有符号表；文本能表达的只有位移数值 |
+| rip-rel | 4 | `48 8B 05 01 00 00 00` (`mov rax, [rel table]`) decodes as `mov rax, [rip+1]`-like text, which reassembles only to the same address; the symbol information after `[rel]` is not in the bytes | The disassembler does not know the load address and has no symbol table; all text can express is the displacement value |
 
-> `push imm` 的 `0x66` 曾是另一类往返缺口：TC-302 让汇编器能产出
-> `66 6A/68` 之后，文本仍写不出操作数尺寸。TC-303 / ADR-0215 补上了
-> 默认方言的裸宽度前缀与 `strict word/qword`，反汇编对带 `0x66` 的
-> `6A/68` 输出尺寸词（值放得进 `int8` 时叠加 `strict`），因此上表
-> 仍是 4 条，没有扩大。
+> `push imm`'s `0x66` used to be another round-trip gap: after TC-302 let the assembler produce `66 6A/68`, the text still could not express operand size. TC-303 / ADR-0215 added bare width prefixes and `strict word/qword` for the default dialect, and the disassembler now emits a size word for `6A/68` with `0x66` (adding `strict` when the value fits `int8`), so the table above remains at 4 cases and has not grown.
 
-> **cpu 门控**那一类已由 ADR-0195 消除：`62 F2 6D 08 99 CB` 现在解成
-> `{evex} vfmadd132ss xmm1, xmm2, xmm3`，重编逐字节相同；`{evex}`
-> 让默认选择不再依赖「哪条形式在当前 cpu 下可用」。
+> **The cpu-gated class has been eliminated by ADR-0195**: `62 F2 6D 08 99 CB` now decodes as `{evex} vfmadd132ss xmm1, xmm2, xmm3`, and reassembly is byte-identical; `{evex}` makes the default choice no longer depend on "which form is available under the current cpu".
 
-> **原先记作「立即数择优 7 条」的那一格已被 TC-070 全部消掉**（ADR-0054 D8）。它实际是两类混记：**真·择优 3 条**（`add`/`push`/`imul` 的长立即数形式被择优改短，反汇编补 `strict dword` 即可还原）与**符号立即数 4 条**（`add rax, sym` 的符号名不在字节里）。后者本来被当成边界，但往返判据只看**字节**：`strict` 把宽度钉住之后，文本用数值代替符号名照样能重编回同一编码。判据是「字节数 > 1 + 值在 `int8` + 同族 `ibs` 形式的操作数兼容」，第三条由生成器算成 `InsnForm.imm_short`，运行期只判前两条。
+> **The cell previously recorded as "7 immediate-selection cases" has been entirely eliminated by TC-070** (ADR-0054 D8). It actually conflated two classes: **true selection 3 cases** (long immediate forms of `add`/`push`/`imul` were shortened by selection, and disassembly just adds `strict dword` to restore) and **symbolic immediate 4 cases** (the symbol name of `add rax, sym` is not in the bytes). The latter was treated as a boundary, but the round-trip criterion only looks at **bytes**: once `strict` pins the width, using a numeric value instead of the symbol name still reassembles to the same encoding. The criterion is "byte count > 1 + value fits in `int8` + operand compatibility with the same-family `ibs` form", with the third computed by the generator as `InsnForm.imm_short` and only the first two checked at runtime.
 >
-> 顺带纠正一处口径：**`mov eax, 5` 不能标 strict**——它的 `B8 05 00 00 00` 没有能接住它的 imm8 形式（`C6 /0 ib` 只收 `gprm8`），标了纯属噪音，还会让反汇编输出全面失真。
+> One convention is also corrected here: **`mov eax, 5` cannot be marked strict** — its `B8 05 00 00 00` has no imm8 form that could accept it (`C6 /0 ib` only takes `gprm8`), so marking it is pure noise and would distort disassembly output across the board.
 
-数据表里**根本没有的编码**（例如 MOFFS-64 那一族）走 `db`，不计入往返失败：判据只对「Tatum 能产出的字节」成立（§8 第 5 条）。`8C`/`8E` 的 32/64 位形式原先是这种缺口，TC-067 补齐后 `8C C0`/`48 8C C0` 已能正常还原。
+Encodings **not present at all in the data table** (such as the MOFFS-64 family) go to `db` and do not count as round-trip failures: the criterion only holds for "bytes Tatum can produce" (§8 item 5). The 32/64-bit forms of `8C`/`8E` used to be such a gap; after TC-067 filled them, `8C C0`/`48 8C C0` now restore normally.
 
-### 8.2 未识别原因的上报（ADR-0058 / TC-082）
+### 8.2 Reporting unrecognized causes (ADR-0058 / TC-082)
 
-「永不失败」说的是**引擎没有错误出口**，不是「不告诉用户为什么」。引擎把四条内部路径如实写进 `LangDisasmInsn.reason`（`OK` / `UNKNOWN` / `TRUNCATED` / `PREFIX_ONLY` / `UNENCODABLE`），返回长度与 `known` 的语义一律不变；**是否输出、输出几条、渲染成什么形态，全部由出口层决定**，引擎连 `diag.h` 都不 include。
+"Never fails" means **the engine has no error exit**, not "does not tell the user why". The engine writes four internal paths faithfully into `LangDisasmInsn.reason` (`OK` / `UNKNOWN` / `TRUNCATED` / `PREFIX_ONLY` / `UNENCODABLE`), with the semantics of returned length and `known` unchanged; **whether to output, how many, and in what form are all decided by the exit layer** — the engine does not even include `diag.h`.
 
-四类的判据与对应的码：
+The criteria and codes for the four classes:
 
-| `reason` | 触发路径 | 码 |
+| `reason` | Trigger path | Code |
 | --- | --- | --- |
-| `UNKNOWN` | 桶里没有任何形式匹配 | `DS001` |
-| `TRUNCATED` | 试解码时撞到输入末尾（`Ctx.oob` 或游标已到 `avail`） | `DS002` |
-| `PREFIX_ONLY` | `scan_prefixes()` 失败：有前缀没有操作码 | `DS003` |
-| `UNENCODABLE` | 解码成功但 `store_mem_width_differs()`，汇编器写不出同样字节 | `DS004` |
-| — | 运行末尾的汇总（字节数、百分比、各类计数） | `DS005` |
+| `UNKNOWN` | No form in the bucket matches | `DS001` |
+| `TRUNCATED` | Hit end of input while trial-decoding (`Ctx.oob` or cursor already at `avail`) | `DS002` |
+| `PREFIX_ONLY` | `scan_prefixes()` failed: prefixes but no opcode | `DS003` |
+| `UNENCODABLE` | Decode succeeded but `store_mem_width_differs()`, assembler cannot write the same bytes | `DS004` |
+| — | End-of-run summary (byte count, percentage, per-class counts) | `DS005` |
 
-`UNENCODABLE` 优先于 `TRUNCATED`：`unrep_len` 只在「字节够、但汇编不回」时被抬高。`TRUNCATED` 的判据不能只看 `goto trunc` 的那两处——`B8 01 00` 读 imm32 失败发生在 `render_form()` 内部，曾因此被报成「没有形式匹配 0xB8」，所以试解码时读不到的字节要在 `Ctx.oob` 上留痕（§4 第 2 条的落地细节）。
+`UNENCODABLE` takes precedence over `TRUNCATED`: `unrep_len` is raised only when "bytes are sufficient but assembly cannot reproduce them". The `TRUNCATED` criterion cannot look only at the two `goto trunc` sites — `B8 01 00` failing to read imm32 happens inside `render_form()`, and was once reported as "no form matched 0xB8", so bytes unreadable during trial decoding must leave a trace on `Ctx.oob` (implementation detail of §4 item 2).
 
-出口层的口径是**默认开、按类只报首条、末尾一行汇总**，被 `--suppress` 掉的类既不报也不计数（因此不出现在汇总里）。`tatum-dbg` 的 `U` 首版不发这些诊断：8 行转储里 `db` 与字节已可见，再叠聚合行会污染 §9 那个固定版式。
+The exit layer's convention is **on by default, report only the first of each class, one summary line at the end**; classes suppressed by `--suppress` are neither reported nor counted (so do not appear in the summary). The first version of `tatum-dbg`'s `U` does not emit these diagnostics: an 8-line dump already shows `db` and bytes, and adding aggregate lines would pollute the fixed layout in §9.
 
-### 8.3 吞吐基线（2026-11-21 实测，TC-087）
+### 8.3 Throughput baseline (measured 2026-11-21, TC-087)
 
-§8.1、§8.2 说的是「认不出时怎么呈现」；这一节记「认得出来有多快」。起因是 TC-086 在量内存时顺带看到「64 MB 全随机字节要 45 秒」，但那一档**不能代表典型输入**——本节的四类输入就是把这句含糊的观察拆开量。
+§8.1 and §8.2 discuss "how to present unrecognized cases"; this section records "how fast recognition is". The trigger was TC-086 noticing while measuring memory that "64 MB of fully random bytes takes 45 seconds", but that tier **cannot represent typical input** — the four input classes here break that vague observation into measurable pieces.
 
-脚本 `tools/bench/bench_disasm.py`（**不入 CTest**，Release，每类 5 次取中位，stdout 落文件以计入格式化与写盘）。四类输入的构造见脚本 docstring。
+The script `tools/bench/bench_disasm.py` (**not in CTest**, Release, 5 runs per class taking the median, stdout redirected to a file so formatting and disk writes are counted). Construction of the four inputs is in the script docstring.
 
-| 输入类 | 大小 | 中位耗时 | 吞吐 | 输出行 | `db` 行占比 |
+| Input class | Size | Median time | Throughput | Output lines | `db` line share |
 | --- | --- | --- | --- | --- | --- |
-| `roundtrip`（Tatum 自己汇编的 80 万行） | 2.2 MB | 0.92s | **2.4 MB/s**（81.5 万条/s） | 750 000 | **0.0%** |
-| `known-repeat`（重复 `endbr64`） | 16.0 MB | 2.36s | **6.8 MB/s**（178 万条/s） | 4 194 304 | 0.0% |
-| `random`（均匀随机字节） | 16.0 MB | 10.37s | **1.5 MB/s**（63.3 万条/s） | 6 564 863 | 13.4% |
-| `prefix-dense`（`66 67 F2 F3` 循环） | 16.0 MB | 1.29s | **12.4 MB/s** | 1（整段一个 `db`） | 100% |
+| `roundtrip` (800k lines assembled by Tatum) | 2.2 MB | 0.92s | **2.4 MB/s** (815k insns/s) | 750 000 | **0.0%** |
+| `known-repeat` (repeated `endbr64`) | 16.0 MB | 2.36s | **6.8 MB/s** (1.78M insns/s) | 4 194 304 | 0.0% |
+| `random` (uniform random bytes) | 16.0 MB | 10.37s | **1.5 MB/s** (633k insns/s) | 6 564 863 | 13.4% |
+| `prefix-dense` (`66 67 F2 F3` loop) | 16.0 MB | 1.29s | **12.4 MB/s** | 1 (one `db` for the whole span) | 100% |
 
-四条结论：
+Four conclusions:
 
-1. **成本是「每条指令」的固定开销，不是「这个字节认不认得」**。按字节算 `roundtrip` 比 `random` 只快 **1.6 倍**（2.4 vs 1.5 MB/s），按指令算只差 **1.3 倍**（81.5 万 vs 63.3 万条/s）。换句话说「认得出来的真实代码」相对「随机垃圾」并没有数量级优势——两者都在付形式匹配与渲染的钱。
-2. **形式搜索深度不是主变量**（TC-088 已更正本条：原先按「桶长」归因，隔离实验证明不成立，见 §8.4）。桶长只解释 `nop` 那一类（每指令 5 次尝试）；真实代码的典型形式每指令只试 **1 次**，慢的是**单次渲染**本身。要提速得看渲染，不是看桶。
-3. **随机字节不是「几乎全是 `UNKNOWN`」**（这条纠正了 TC-086 日志里的最初猜测）：实测只有 **13.4%** 的字节退化成 `db` 行，其余 86.6% 能解成合法指令，平均 **2.56 字节/条**——x86 的指令密度本来就高。所以 64 MB 那 45 秒的成因是**指令条数**（约 2600 万条 × 63 万条/s ≈ 41 秒，外推与实测一致），不是「逐字节重试」。
-4. **前缀垃圾是快的，但输出会爆**。16 MB 的 `66 67 F2 F3` 循环被整段当成一个前缀序列（§8 的口径：一次线性扫描不在指令中间重新同步），只产出**一行** `db`，12.4 MB/s。快是因为没有逐条渲染；代价是那一行里有 1600 万个 `0x..` 项，对前缀垃圾的输出去重能力为零。这是 §8 的形态问题，不是性能缺陷，但拿 `--disasm` 扫非代码文件时要预期到这一点。
+1. **Cost is a fixed per-instruction overhead, not "whether this byte is recognized"**. By bytes, `roundtrip` is only **1.6×** faster than `random` (2.4 vs 1.5 MB/s), and by instructions only **1.3×** (815k vs 633k insns/s). In other words "recognized real code" has no order-of-magnitude advantage over "random garbage" — both pay for form matching and rendering.
+2. **Form-search depth is not the main variable** (TC-088 corrected this item: it was originally attributed to "bucket length", and isolation experiments disproved it, see §8.4). Bucket length only explains the `nop` class (5 attempts per instruction); typical real-code forms try only **1** time per instruction, and what is slow is **the single render** itself. Speedups must look at rendering, not buckets.
+3. **Random bytes are not "almost all `UNKNOWN`"** (this corrected the initial guess in TC-086's log): measurements show only **13.4%** of bytes degrade to `db` lines, and the other 86.6% decode to legal instructions, at **2.56 bytes/insn** on average — x86 instruction density is inherently high. So the 45 seconds for 64 MB is caused by **instruction count** (about 26M instructions × 630k/s ≈ 41s, extrapolation consistent with measurement), not "byte-by-byte retry".
+4. **Prefix garbage is fast, but output explodes**. A 16 MB `66 67 F2 F3` loop is treated as one prefix sequence in its entirety (§8's convention: a single linear scan does not resynchronize mid-instruction), producing only **one line** of `db` at 12.4 MB/s. It is fast because there is no per-instruction rendering; the cost is that the line contains 16 million `0x..` items, with zero output deduplication for prefix garbage. This is a §8 shape issue, not a performance defect, but should be expected when scanning non-code files with `--disasm`.
 
-**本节只给基线，不给目标**：写这一节时 [`requirements.md`](requirements.md) 还没有反汇编的性能 NFR，所以「1.5 MB/s 算不算慢」当时没有判据。该状态已由 ADR-0066 的 **NFR-08** 改变：判据只给可复现的口径（四档 + `--shapes`、Release 中位、三个量并列、文本逐字节不变），**不设绝对数值门槛**（机器相关，换台机器就失效）。本节的四档数字是 **TC-087 的历史基线**，改造后的现测值见 §8.8；两者不可混用。
+**This section gives only a baseline, not a target**: when it was written [`requirements.md`](requirements.md) had no disassembly performance NFR, so "is 1.5 MB/s slow" had no criterion. That state was changed by ADR-0066's **NFR-08**: the criterion gives only a reproducible methodology (four tiers + `--shapes`, Release median, three quantities together, byte-identical text), with **no absolute numeric threshold** (machine-dependent, invalid on a different machine). The four-tier numbers in this section are **TC-087's historical baseline**; current measured values after the improvements are in §8.8; the two must not be mixed.
 
-### 8.4 成本拆到「单次渲染」：候选剪枝的实测与形式索引的否决（TC-088）
+### 8.4 Cost broken down to "single render": candidate-pruning measurements and rejection of a form index (TC-088)
 
-§8.3 只能说明「按指令条数付钱」。本节用**单形态探针**（`bench_disasm.py
---shapes`：同一类指令填满 8 MiB）把成本继续拆下去，并把 §8.3 结论 2 的
-归因推翻。
+§8.3 could only show "payment by instruction count". This section uses a **single-shape probe** (`bench_disasm.py
+--shapes`: fill 8 MiB with one instruction class) to break the cost down further, and to overturn the attribution in §8.3 conclusion 2.
 
-**基线（master，Release，3 次中位）**：
+**Baseline (master, Release, median of 3)**:
 
-| 形态 | 字节/条 | 桶长 | 条/秒 | 走桶 / 试渲染（剪枝版探针，1 MiB） |
+| Shape | Bytes/insn | Bucket length | Insns/sec | Bucket walk / trial renders (pruned probe, 1 MiB) |
 | --- | --- | --- | --- | --- |
-| `nop` | 1 | 8 | 34.2 万 | 走 8、试渲染 5 |
-| `push rbp` | 1 | 3 | 210.7 万 | 走 3、试渲染 3 |
-| `mov rax, rbx` | 3 | 1 | 173.4 万 | 1 |
-| `movzx ecx, byte [rax]` | 3 | 3 | 152.0 万 | 1 |
-| `endbr64` | 4 | 1（FIXED） | 171.5 万 | 1 |
-| `mov [rax+8], rbx` | 4 | 1 | 134.1 万 | 1 |
-| `mov rdx, [rbx+rcx*4]`（SIB） | 4 | 1 | 132.0 万 | 1 |
-| `lea rsi, [rdi+16]` | 4 | 1 | 134.6 万 | 1 |
-| `add rax, 1` | 4 | 8 | 35.9 万 | 走 8、**试渲染 1** |
+| `nop` | 1 | 8 | 342k | walk 8, trial render 5 |
+| `push rbp` | 1 | 3 | 2.107M | walk 3, trial render 3 |
+| `mov rax, rbx` | 3 | 1 | 1.734M | 1 |
+| `movzx ecx, byte [rax]` | 3 | 3 | 1.520M | 1 |
+| `endbr64` | 4 | 1 (FIXED) | 1.715M | 1 |
+| `mov [rax+8], rbx` | 4 | 1 | 1.341M | 1 |
+| `mov rdx, [rbx+rcx*4]` (SIB) | 4 | 1 | 1.320M | 1 |
+| `lea rsi, [rdi+16]` | 4 | 1 | 1.346M | 1 |
+| `add rax, 1` | 4 | 8 | 359k | walk 8, **trial render 1** |
 
-`add rax, 1` 与 `mov rax, rbx` 的**试渲染次数相同（都是 1）**，速度却差 **4.8 倍**——这一条就否掉了「候选数决定速度」。再按形态隔离（4 MiB 输入、3 次中位；「尝试/指令」由临时探针在剪枝版上实测，探针提交前已删）：
+`add rax, 1` and `mov rax, rbx` have the **same number of trial renders (both 1)** but differ **4.8×** in speed — this one case refutes "candidate count determines speed". Isolating by shape (4 MiB input, median of 3; "attempts/insn" measured on the pruned version by a temporary probe, deleted before commit):
 
-| 形态 | 尝试/指令 | 剪枝前 | 剪枝后 |
+| Shape | Attempts/insn | Before pruning | After pruning |
 | --- | --- | --- | --- |
-| `add rax, rbx`（`48 03 C3`，reg/reg） | 1 | 179.8 万 | 186.8 万 |
-| `add rax, rbx`（`48 01 D8`，存储形式） | 1 | 176.8 万 | 189.4 万 |
-| `add rax, 1`（`48 83 C0 01`，**组扩展 + imm8**） | 1 | 37.7 万 | 43.4 万 |
-| `add al, 1`（`80 C0 01`，**组扩展 + imm8**） | 1 | 33.8 万 | 42.4 万 |
-| `add rax, imm32`（`48 81 C0 …`，**组扩展 + imm32**） | 1 | 33.8 万 | 38.5 万 |
-| `add rax, imm32`（`48 05 …`，累加器） | 3 | 118.6 万 | 117.7 万 |
+| `add rax, rbx` (`48 03 C3`, reg/reg) | 1 | 1.798M | 1.868M |
+| `add rax, rbx` (`48 01 D8`, store form) | 1 | 1.768M | 1.894M |
+| `add rax, 1` (`48 83 C0 01`, **group extension + imm8**) | 1 | 377k | 434k |
+| `add al, 1` (`80 C0 01`, **group extension + imm8**) | 1 | 338k | 424k |
+| `add rax, imm32` (`48 81 C0 …`, **group extension + imm32**) | 1 | 338k | 385k |
+| `add rax, imm32` (`48 05 …`, accumulator) | 3 | 1.186M | 1.177M |
 
-结论：**贵的是「组扩展 + 立即数」这一类形式的单次渲染**（约 4 倍于 reg/reg），不是候选链；桶长只在 `nop` 那种「一条字节能被 8 个形式争抢」的形态上才是主因。跨形态比较时要留意**输出量**：1 字节指令的清单行数是 4 字节指令的 4 倍（8 MiB 输入 ≈ 420 MB vs 105 MB），所以本节只做**同形态 A/B**，不做「一条指令比另一条快」的跨形态结论。
+Conclusion: **what is expensive is the single render of the "group extension + immediate" form family** (about 4× reg/reg), not the candidate chain; bucket length is the main factor only in shapes like `nop` where "one byte is contested by 8 forms". When comparing across shapes, note **output volume**: a 1-byte instruction produces 4× as many listing lines as a 4-byte one (8 MiB input ≈ 420 MB vs 105 MB), so this section only does **same-shape A/B**, not cross-shape conclusions like "one instruction is faster than another".
 
-> **归因已被 §8.5 修正**：「立即数」只是伴随现象。真正的抓手是**「桶内落到了几个不同的 `InsnDef`」**——`83`/`80`/`81` 这类组扩展族一个桶里是 8 个不同助记符（add/or/adc/sbb/and/sub/xor/cmp），而 `48 05`（累加器形式）只有 1 个。`shl rax, 1`（`48 D1 E0`，**没有立即数**）同样慢 4 倍，就是反例。
+> **The attribution was corrected by §8.5**: "immediate" is only a concomitant. The real lever is **"how many different `InsnDef`s fall into the bucket"** — group-extension families like `83`/`80`/`81` have 8 different mnemonics in one bucket (add/or/adc/sbb/and/sub/xor/cmp), while `48 05` (accumulator form) has only 1. `shl rax, 1` (`48 D1 E0`, **no immediate**) is likewise 4× slower — a counterexample.
 
-**落地的改动只有一处等价剪枝**（`src/lang_disasm.c`）：找到 rank=1 的胜者后，跳过后续非 FIXED 候选的试渲染（`rank < best_rank` 对它们恒假，渲染必然白做；FIXED 仍可能以 rank 0 翻盘，所以放行）。语义上等于「渲染了但不会采纳」，`truncated`/`unrep_len` 只在「无胜者」时被读，两条路径不交叉。
+The only change landed was one equivalence-preserving pruning (`src/lang_disasm.c`): after finding a rank=1 winner, skip trial renders of subsequent non-FIXED candidates (`rank < best_rank` is always false for them, so rendering is certainly wasted; FIXED can still overturn with rank 0, so it is allowed through). Semantically this equals "rendered but not adopted", and `truncated`/`unrep_len` are read only when there is "no winner", so the two paths do not intersect.
 
-| 口径 | 剪枝前 | 剪枝后 | 变化 |
+| Metric | Before pruning | After pruning | Change |
 | --- | --- | --- | --- |
-| `roundtrip`（四档之一） | 2.4 MB/s | **2.6 MB/s** | +8% |
+| `roundtrip` (one of four tiers) | 2.4 MB/s | **2.6 MB/s** | +8% |
 | `known-repeat` | 6.8 MB/s | 7.1 MB/s | +4% |
 | `random` | 1.5 MB/s | **1.8 MB/s** | +20% |
 | `prefix-dense` | 12.4 MB/s | 13.3 MB/s | +7% |
-| `nop`（单形态） | 34.2 万条/s | 47.1 万条/s | 1.38x |
-| `fadd st0, st1`（x87，桶 35） | 54.5 万条/s | 66.7 万条/s | 1.22x |
-| `vaddps ymm0, ymm1, ymm2`（VEX） | 56.0 万条/s | 65.9 万条/s | 1.18x |
+| `nop` (single shape) | 342k insns/s | 471k insns/s | 1.38x |
+| `fadd st0, st1` (x87, bucket 35) | 545k insns/s | 667k insns/s | 1.22x |
+| `vaddps ymm0, ymm1, ymm2` (VEX) | 560k insns/s | 659k insns/s | 1.18x |
 
-收益是**小且真实**的：四档 4–20%，最坏形态 1.2–1.4 倍。语义不变由 `test_lang_disasm`（1602 项，含全量往返）与 Debug/Release 各 262 个用例双配置全绿证明。
+The gain is **small but real**: 4–20% across the four tiers, 1.2–1.4× in the worst shapes. Semantic invariance is proven by `test_lang_disasm` (1602 items, including full round trip) and 262 cases each in Debug and Release all green.
 
-**「形式索引」（按 `ModRM.reg` 再拆一级桶）因此否决**——理由是数据不是直觉：剪枝到「每指令 1 次尝试」之后，桶里已经没有可省的候选，再拆桶只会省下那 0 次到 1 次的差别，却要重做 `index_build()`/`bucket_head()` 的槽位与边表（`/o` 的多键插入、x87 的转义桶、VEX/EVEX 的 map 都要重算）。真正的 4 倍在不同形式的**单次渲染**里，要动的是 `render_kind4` 的「组扩展 + 立即数」路径（未做，留给下一个实验；做之前先立需求或至少先有本节这样的隔离数据）。
+**A "form index" (splitting buckets one more level by `ModRM.reg`) was therefore rejected** — because the data, not intuition, rules: after pruning to "1 attempt per instruction", there are no candidates left in the bucket to save; splitting further would save only the difference between 0 and 1 attempts, while requiring rework of `index_build()`/`bucket_head()`'s slots and edge table (`/o`'s multi-key insertion, x87's escape buckets, VEX/EVEX maps all recomputed). The real 4× is in the **single render** of different forms, and what should be changed is `render_kind4`'s "group extension + immediate" path (not done, left to the next experiment; before doing it, first establish a requirement or at least isolation data like this section).
 
-### 8.5 4 倍差距的真正来源：`def_of_form()` 的线性扫描（2026-11-21 实验）
+### 8.5 The real source of the 4× gap: `def_of_form()`'s linear scan (experiment 2026-11-21)
 
-§8.4 把 4 倍差距记在「组扩展 + 立即数的单次渲染」名下，并据此准备去拆 `render_kind4`。**拆之前的隔离实验推翻了这条归因**：慢的不是渲染，是候选循环里**每个边都要做一次的全表线性扫描**。
+§8.4 attributed the 4× gap to "single render of group extension + immediate" and prepared to split `render_kind4`. **An isolation experiment before splitting overturned that attribution**: what is slow is not rendering, but a **full-table linear scan done for every edge** in the candidate loop.
 
-**方法**：在 `lang_disasm.c` 里加临时探针（`TATUM_DISASM_PROBE` 环境变量打开，`atexit` 打印；**提交前已删**），三类量：
+**Method**: temporary probes added in `lang_disasm.c` (enabled by `TATUM_DISASM_PROBE` env var, printed at `atexit`, **deleted before commit**), three kinds of measurements:
 
-1. 计数：`insns` / `edge`（走桶步数）/ `try`（`render_form` 调用数）/ `ok`（渲染成功数）/ `fmt` / `str`；
-2. `__rdtsc()` 分段：`lang_disasm_one` 全程、候选循环（含渲染）、渲染；
-3. `def_of_form()` 的**缓存未命中数**与**扫描步数**。
+1. Counters: `insns` / `edge` (bucket walk steps) / `try` (`render_form` calls) / `ok` (successful renders) / `fmt` / `str`;
+2. `__rdtsc()` segments: whole `lang_disasm_one`, candidate loop (including rendering), rendering;
+3. `def_of_form()`'s **cache misses** and **scan steps**.
 
-输入是一类指令填满 1 MiB，Release 单次。
+Input is one instruction class filling 1 MiB, Release, single run.
 
-**周期分解**（周期/条；「循环外」= `all − loop`，含前缀扫描、宽度计算、三个手写族试探与 `apply_prefixes`）：
+**Cycle breakdown** (cycles/insn; "outside loop" = `all − loop`, including prefix scanning, width computation, the three hand-written family trials and `apply_prefixes`):
 
-| 形态 | 字节/条 | 走桶 | 试渲染 | 条/秒 | 循环外 | 候选循环 | 其中渲染 | **循环内非渲染** |
+| Shape | Bytes/insn | Bucket walk | Trial renders | Insns/sec | Outside loop | Candidate loop | Of which render | **Non-render in loop** |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `mov rax, rbx` | 3 | 1 | 1 | 164 万 | 79 | 221 | 134 | **87** |
-| `add rax, rbx` | 3 | 1 | 1 | 167 万 | 81 | 224 | 136 | **88** |
-| `add rax, 0x12345678`（`48 05`） | 6 | 3 | 3 | 113 万 | 87 | 472 | 329 | **143** |
-| `imul rdx, rbx, 5` | 4 | 1 | 1 | 139 万 | 88 | 385 | 295 | **90** |
-| `push rbp` | 1 | 3 | 3 | 216 万 | 73 | 278 | 142 | **136** |
-| `inc rax`（`48 FF C0`，`/0`） | 3 | 17 | 1 | 87 万 | 87 | 2042 | 94 | **1948** |
-| `add rax, 1`（`48 83 C0 01`） | 4 | 8 | 1 | 48 万 | 89 | 4767 | 259 | **4508** |
-| `shl rax, 3`（`48 C1 E0 03`） | 4 | 8 | 1 | 34 万 | 92 | 7487 | 263 | **7224** |
-| `shl rax, 1`（`48 D1 E0`，**无立即数**） | 3 | 8 | 1 | 35 万 | 88 | 7278 | 127 | **7151** |
+| `mov rax, rbx` | 3 | 1 | 1 | 1.64M | 79 | 221 | 134 | **87** |
+| `add rax, rbx` | 3 | 1 | 1 | 1.67M | 81 | 224 | 136 | **88** |
+| `add rax, 0x12345678` (`48 05`) | 6 | 3 | 3 | 1.13M | 87 | 472 | 329 | **143** |
+| `imul rdx, rbx, 5` | 4 | 1 | 1 | 1.39M | 88 | 385 | 295 | **90** |
+| `push rbp` | 1 | 3 | 3 | 2.16M | 73 | 278 | 142 | **136** |
+| `inc rax` (`48 FF C0`, `/0`) | 3 | 17 | 1 | 870k | 87 | 2042 | 94 | **1948** |
+| `add rax, 1` (`48 83 C0 01`) | 4 | 8 | 1 | 480k | 89 | 4767 | 259 | **4508** |
+| `shl rax, 3` (`48 C1 E0 03`) | 4 | 8 | 1 | 340k | 92 | 7487 | 263 | **7224** |
+| `shl rax, 1` (`48 D1 E0`, **no immediate**) | 3 | 8 | 1 | 350k | 88 | 7278 | 127 | **7151** |
 
-三条读法：
+Three readings:
 
-1. **渲染不是主因**。最贵的两个形态里渲染只有 127 / 263 周期，占 3%；`shl rax, 1` 的 `fmt/条 = 0.00`（连一次格式化都没有）却和最慢的 `shl rax, 3` 一样慢——「立即数/格式化」这条假设当场死掉。
-2. **循环外是常数**（73–92 周期），与形态无关；所以差异全部在候选循环内。
-3. **试渲染次数解释不了它**：`add rax, 1` 与 `mov rax, rbx` 都是 1 次试渲染，循环内非渲染开销却差 **52 倍**（4508 vs 87）。而走桶步数也不是单调主因：`inc rax` 走 17 步只要 1948，`shl` 走 8 步要 7224。
+1. **Rendering is not the main cause**. In the two most expensive shapes rendering is only 127 / 263 cycles, 3%; `shl rax, 1` has `fmt/insn = 0.00` (not a single formatting) yet is as slow as the slowest `shl rax, 3` — the "immediate/formatting" hypothesis dies on the spot.
+2. **Outside loop is constant** (73–92 cycles), independent of shape; so the difference is entirely inside the candidate loop.
+3. **Trial-render counts do not explain it**: `add rax, 1` and `mov rax, rbx` both have 1 trial render, yet non-render cost in the loop differs by **52×** (4508 vs 87). Nor is bucket-walk steps a monotonic main factor: `inc rax` walks 17 steps for only 1948, while `shl` walks 8 steps for 7224.
 
-**真正的变量是「桶里落到了几个不同的 `InsnDef`」**：
+**The real variable is "how many different `InsnDef`s fall into the bucket"**:
 
-| 形态 | 走桶 | 不同 def 数 | `def_of_form` 未命中 | 扫描步数 | 非渲染周期 | 周期/扫描步 |
+| Shape | Bucket walk | Distinct defs | `def_of_form` misses | Scan steps | Non-render cycles | Cycles/scan step |
 | --- | --- | --- | --- | --- | --- | --- |
-| `mov rax, rbx` / `add rax, rbx` | 1 | 1 | 0（缓存命中） | 0 | 87–88 | — |
-| `imul` / `push rbp` / `48 05` | 1–3 | 1–3 | 0（缓存命中） | 0 | 90–143 | — |
-| `inc rax`（`FF` 组 5） | 17 | 5 | 5 | 1268 | 1948 | 1.54 |
-| `add rax, 1`（`83` 组 1） | 8 | 8 | 8 | 3038 | 4508 | 1.48 |
-| `shl rax, {1,3}`（`C1`/`D1` 组 2） | 8 | 8 | 8 | 4986 | 7151–7224 | 1.43–1.45 |
+| `mov rax, rbx` / `add rax, rbx` | 1 | 1 | 0 (cache hit) | 0 | 87–88 | — |
+| `imul` / `push rbp` / `48 05` | 1–3 | 1–3 | 0 (cache hit) | 0 | 90–143 | — |
+| `inc rax` (`FF` group 5) | 17 | 5 | 5 | 1268 | 1948 | 1.54 |
+| `add rax, 1` (`83` group 1) | 8 | 8 | 8 | 3038 | 4508 | 1.48 |
+| `shl rax, {1,3}` (`C1`/`D1` group 2) | 8 | 8 | 8 | 4986 | 7151–7224 | 1.43–1.45 |
 
-**周期/扫描步稳定在 1.43–1.54**，与形态无关——这就是线性扫描本身的成本，不是别的什么。根因在 `def_of_form()`：
+**Cycles/scan step is stable at 1.43–1.54**, independent of shape — that is the cost of the linear scan itself, nothing else. The root cause is in `def_of_form()`:
 
 ```c
 static const InsnDef *def_of_form(int form) {
-    static const InsnDef *cache = NULL;          /* 单条缓存 */
+    static const InsnDef *cache = NULL;          /* single-entry cache */
     static int cache_lo = -1, cache_hi = -1;
     if (form >= cache_lo && form < cache_hi) return cache;
-    for (int i = 0; i < n; i++) {                /* 从 0 扫到命中 */
+    for (int i = 0; i < n; i++) {                /* scan from 0 to hit */
         if (form >= lo && form < hi) { ...; return ...; }
     }
 }
 ```
 
-两个叠加的问题：
+Two compounding problems:
 
-- **单条缓存**：组扩展族的 8 条边各属一个不同 def，缓存必然条条失效；
-- **调用位置太早**：`def_of_form()` 在边循环里**无条件**调用（`!d` 只是防御），连马上会被 `(c->reg & 7) != (f->ext & 7)` 拒掉的边也先扫一遍表。
+- **Single-entry cache**: the 8 edges of a group-extension family each belong to a different def, so the cache necessarily misses every time;
+- **Call too early**: `def_of_form()` is called **unconditionally** in the edge loop (`!d` is only defensive), so even edges about to be rejected by `(c->reg & 7) != (f->ext & 7)` first scan the whole table.
 
-`INSN_DEFS` 有 1204 条，按字母序排列——`cmp`/`shl`/`shr`/`sar` 这类靠后的助记符要扫近 1000 步才命中，所以「组 2（移位）」比「组 1（算术）」更贵（4986 vs 3038 步），而 `FF` 组里的 `inc`/`dec`/`push` 靠前，同样 8 个助记符只花 1268 步。
+`INSN_DEFS` has 1204 entries in alphabetical order — mnemonics toward the end like `cmp`/`shl`/`shr`/`sar` scan nearly 1000 steps to hit, so "group 2 (shifts)" is more expensive than "group 1 (arithmetic)" (4986 vs 3038 steps), while `inc`/`dec`/`push` early in the `FF` group spend only 1268 steps for the same 8 mnemonics.
 
-**修法候选**，按代价排序（**D1 已由 TC-090 落地，实测见 §8.6**）：
+**Fix candidates**, ordered by cost (**D1 landed via TC-090, measurements in §8.6**):
 
-| 方案 | 做法 | 预期 | 风险 |
+| Option | Approach | Expected | Risk |
 | --- | --- | --- | --- |
-| **D1 查表化（已落地）** | `index_build()` 里顺带建 `int32_t form→def` 平坦表（2462 项 ≈ 10 KB），`def_of_form` 退化成一次查表 | 上述 4508–7224 周期基本归零；组扩展族形态 2–4 倍 | 低：纯派生索引，零语义变化 |
-| D2 二分查找 | `first_form` 单调递增，二分到 def | 从 ~1000 步降到 ~11 步 | 低，但仍有分支预测负担 |
-| D3 推迟调用 | 把 `def_of_form()` 挪到 ext 检查之后，只给要渲染的边取 def | 省掉被拒边的扫描（`83` 只省 7 次里的…7 次） | 低，但与 D1 叠加后无意义 |
-| ~~加大缓存~~ | 多条目/LRU | **否决**：桶内 8 个 def 全不同，任何容量 <8 的缓存都要失效；容量 ≥8 又等于 D1 但更慢 | — |
+| **D1 table lookup (landed)** | Build an `int32_t form→def` flat table in `index_build()` alongside the edge table (2462 entries ≈ 10 KB), reducing `def_of_form` to one lookup | The 4508–7224 cycles above essentially vanish; 2–4× for group-extension shapes | Low: purely derived index, zero semantic change |
+| D2 binary search | `first_form` monotonically increasing, binary search to def | From ~1000 steps to ~11 | Low, but still branch-prediction burden |
+| D3 defer call | Move `def_of_form()` after the ext check, taking def only for edges to be rendered | Saves scans for rejected edges (`83` saves 7 of 7) | Low, but meaningless when combined with D1 |
+| ~~Larger cache~~ | Multi-entry / LRU | **Rejected**: all 8 defs in the bucket are distinct, so any cache with capacity <8 always misses; capacity ≥8 equals D1 but slower | — |
 
-**本轮（TC-089）不改代码**：实验只回答「钱在哪」。D1 属 L1（纯派生索引、零语义变化，按 [`change-control.md`](process/change-control.md) §1 需任务卡不需 ADR），已由 TC-090 落地，数字在 §8.6。**注意**：[`requirements.md`](requirements.md) 至今没有反汇编性能 NFR，所以这些提升是「免费拿到的」，不是「达标了」。
+**No code change this round (TC-089)**: the experiment only answers "where the money goes". D1 is L1 (pure derived index, zero semantic change, requiring a task card not an ADR per [`change-control.md`](process/change-control.md) §1) and was landed via TC-090, with numbers in §8.6. **Note**: [`requirements.md`](requirements.md) still has no disassembly performance NFR, so these gains were "obtained for free", not "achieved against a target".
 
-### 8.6 查表化落地（TC-090）
+### 8.6 Table lookup landed (TC-090)
 
-`InsnIndex` 加一张 `int32_t *form_def`（`[nforms]`，形式 → `INSN_DEFS` 下标，`-1` 为无归属），在 `index_build()` 里与边表同一趟建好：先把整张表置 `-1`，再按每个 def 的 `first_form`/`n_forms` 连续段回填。`def_of_form()` 因此退化成「一次 load + 一次间接」。
+`InsnIndex` gains an `int32_t *form_def` (`[nforms]`, form → `INSN_DEFS` index, `-1` for no owner), built in the same pass as the edge table in `index_build()`: initialize the whole table to `-1`, then fill each def's contiguous `first_form`/`n_forms` range. `def_of_form()` therefore degrades to "one load + one indirection".
 
-三个实现细节：
+Three implementation details:
 
-1. **不在 `def_of_form()` 里调 `index_build()`**。唯一调用点在候选边循环里，前面刚过 `bucket_head()`，索引必已建好；多这一次调用实测让 `known-repeat`（单 def、每指令只查一次）慢 **1–3%**。万一以后有调用点抢在建索引之前用，`form_def` 还是 NULL，会自然退到扫描——**慢，不会错**。
-2. **保留线性扫描作为回退**。`index_build()` 的既有约定是「分配失败置空指针、由各调用方降级」，`def_of_form()` 必须跟着走：`form_def == NULL` 时退回原实现。回退不是死代码，别删。
-3. **`int32_t` 而不是 `int16_t`**：与 `head`/`edge_form`/`edge_next` 同类型，省掉符号扩展；2462 × 4 B ≈ 10 KB，压不掉什么。（TC-089 预估写的是 `int16_t`，落地时按这条改了类型，属实现细节，不影响结论。）
+1. **Do not call `index_build()` inside `def_of_form()`**. Its only call site is in the candidate edge loop, right after `bucket_head()`, so the index must already be built; adding that call measured **1–3%** slower on `known-repeat` (single def, one lookup per instruction). If some future call site uses it before index construction, `form_def` will still be NULL and naturally fall back to scanning — **slow, not wrong**.
+2. **Keep the linear scan as fallback**. `index_build()`'s existing convention is "allocation failure sets a null pointer, each caller degrades", and `def_of_form()` must follow: when `form_def == NULL`, fall back to the original implementation. The fallback is not dead code; do not delete it.
+3. **`int32_t` rather than `int16_t`**: same type as `head`/`edge_form`/`edge_next`, avoiding sign extension; 2462 × 4 B ≈ 10 KB, nothing to squeeze. (TC-089's estimate wrote `int16_t`; implementation changed the type per this item, an implementation detail not affecting conclusions.)
 
-**同形态 A/B**（2 MiB/类、每类 3 次中位，旧/新二进制同一脚本）：
+**Same-shape A/B** (2 MiB per class, median of 3 per class, old/new binaries with the same script):
 
-| 形态 | 桶内不同 def | 前（条/秒） | 后（条/秒） | 倍数 |
+| Shape | Distinct defs in bucket | Before (insns/s) | After (insns/s) | Ratio |
 | --- | --- | --- | --- | --- |
-| `nop` | 3 | 60.8 万 | **226.1 万** | **3.72x** |
-| `add rax, 1`（`83`） | 8 | 41.9 万 | **153.2 万** | **3.66x** |
-| `add rax, 0x12345678`（`81`） | 8 | 39.6 万 | **122.4 万** | **3.09x** |
-| `shl rax, 3`（`C1`） | 8 | 29.1 万 | **152.8 万** | **5.25x** |
-| `shl rax, 1`（`D1`，无立即数） | 8 | 30.4 万 | **185.1 万** | **6.10x** |
-| `inc rax`（`FF`） | 5 | 81.0 万 | **183.1 万** | 2.26x |
-| `mov rax, rbx` | 1 | 180.7 万 | 183.6 万 | 1.02x |
-| `mov [rax+8], rbx` | 1 | 139.6 万 | 143.8 万 | 1.03x |
-| `mov rdx, [rbx+rcx*4]`（SIB） | 1 | 133.7 万 | 136.0 万 | 1.02x |
-| `lea rsi, [rdi+16]` | 1 | 139.0 万 | 143.1 万 | 1.03x |
-| `movzx ecx, byte [rax]` | 3 | 162.9 万 | 163.9 万 | 1.01x |
-| `push rbp` | 3 | 229.2 万 | 231.9 万 | 1.01x |
-| `endbr64`（FIXED） | 1 | 174.7 万 | 184.6 万 | 1.06x |
+| `nop` | 3 | 608k | **2.261M** | **3.72x** |
+| `add rax, 1` (`83`) | 8 | 419k | **1.532M** | **3.66x** |
+| `add rax, 0x12345678` (`81`) | 8 | 396k | **1.224M** | **3.09x** |
+| `shl rax, 3` (`C1`) | 8 | 291k | **1.528M** | **5.25x** |
+| `shl rax, 1` (`D1`, no immediate) | 8 | 304k | **1.851M** | **6.10x** |
+| `inc rax` (`FF`) | 5 | 810k | **1.831M** | 2.26x |
+| `mov rax, rbx` | 1 | 1.807M | 1.836M | 1.02x |
+| `mov [rax+8], rbx` | 1 | 1.396M | 1.438M | 1.03x |
+| `mov rdx, [rbx+rcx*4]` (SIB) | 1 | 1.337M | 1.360M | 1.02x |
+| `lea rsi, [rdi+16]` | 1 | 1.390M | 1.431M | 1.03x |
+| `movzx ecx, byte [rax]` | 3 | 1.629M | 1.639M | 1.01x |
+| `push rbp` | 3 | 2.292M | 2.319M | 1.01x |
+| `endbr64` (FIXED) | 1 | 1.747M | 1.846M | 1.06x |
 
-**组扩展族与单 def 形态的差距消失了**：改前 29–42 万 vs 133–180 万（4–6 倍），改后 122–185 万 vs 136–232 万（同档）。这说明 §8.4 里那条「4 倍」的成因只有一个，没有第二个热点藏在后面。
+**The gap between group-extension families and single-def shapes disappeared**: before, 290–420k vs 1.33–1.80M (4–6×); after, 1.22–1.85M vs 1.36–2.32M (same tier). This shows the "4×" in §8.4 had only one cause, with no second hotspot hiding behind it.
 
-**四档**（16 MiB 合成输入 / 2.2 MB roundtrip 语料，各 5 次中位）：
+**Four tiers** (16 MiB synthetic inputs / 2.2 MB roundtrip corpus, median of 5 each):
 
-| 口径 | 前 | 后 | 变化 |
+| Metric | Before | After | Change |
 | --- | --- | --- | --- |
 | `roundtrip` | 2.6 MB/s | **4.7 MB/s** | **+81%** |
 | `random` | 1.8 MB/s | **3.4 MB/s** | **+89%** |
 | `prefix-dense` | 12.5 MB/s | 13.1 MB/s | +5% |
-| `known-repeat` | 7.2 MB/s | 7.2 MB/s | 0（单 def，本就无扫描） |
+| `known-repeat` | 7.2 MB/s | 7.2 MB/s | 0 (single def, no scan to begin with) |
 
-`known-repeat` 是刻意的对照组：`endbr64` 一个桶里只有它自己，改前改后都不扫表——它不动才说明「快的部分是查表换来的，不是别的东西」。
+`known-repeat` is a deliberate control group: `endbr64` has only itself in its bucket and scans the table neither before nor after — that it does not move proves "the fast part came from table lookup, not something else".
 
-**语义证据**：`test_lang_disasm` 1602 项（含全量往返 `ok 2719 / bad 5`）、`test_lang_asm` 8588 项、golden 的 `disasm_*` 逐字节比对，Debug 与 Release 完整 ctest 各 **262/262**。
+**Semantic evidence**: `test_lang_disasm` 1602 items (including full round trip `ok 2719 / bad 5`), `test_lang_asm` 8588 items, golden `disasm_*` byte comparisons, and full ctest at **262/262** in both Debug and Release.
 
-**没查的**：`random` 到 3.4 MB/s 之后被什么限住——已由 TC-097 查清，见 §8.7。
+**Not investigated**: what limits `random` after reaching 3.4 MB/s — resolved by TC-097, see §8.7.
 
-### 8.7 `random` 档的限速点：输出文本，不是解码（TC-097）
+### 8.7 The `random` tier's bottleneck: output text, not decode (TC-097)
 
-§8.6 留的问题是「`random` 到 3.4 MB/s 之后被什么限住」。**答案：被每一条输出行的文本生成限住，与 `db` 路径无关，也与解码无关。**
+§8.6 left the question "what limits `random` after 3.4 MB/s". **Answer: limited by text generation of each output line, unrelated to the `db` path and to decoding.**
 
-**方法**（两步，第二步才上探针）：
+**Method** (two steps, probe only in the second):
 
-1. 不碰代码的四组对照：同一份 16 MiB 输入，`stdout` 分别重定向到文件与设备，量行数、输出字节数与耗时；
-2. 临时探针（`TATUM_DISASM_SEG` 开关 + `__rdtsc()` 分段 + 运行末尾打一行，**提交前已删**，与 TC-089 同一手法）：把 `lang_disasm_one()` 与 `lang_disasm_print_row()` 的周期分开计。
+1. Four code-untouched controls: same 16 MiB input, `stdout` redirected to a file vs to a device, measuring line count, output byte count and elapsed time;
+2. Temporary probe (`TATUM_DISASM_SEG` switch + `__rdtsc()` segments + one line printed at end of run, **deleted before commit**, same technique as TC-089): separating cycles of `lang_disasm_one()` and `lang_disasm_print_row()`.
 
-**分段结果**（16 MiB 一类，Release，单次；`dec` = 单条解码，`out` = 单行打印，含字节列与文本落盘）：
+**Segmented results** (one class of 16 MiB, Release, single run; `dec` = single-instruction decode, `out` = single-line print including byte columns and text writing to disk):
 
-| 输入 | 行数 | 输入字节/行 | `dec` 周期/行 | `out` 周期/行 | **`out` 占比** | 行/秒 |
+| Input | Lines | Input bytes/line | `dec` cycles/line | `out` cycles/line | **`out` share** | Lines/sec |
 | --- | --- | --- | --- | --- | --- | --- |
-| `random` | 6 669 324 | 2.5 | 640 | 1775 | **73.5%** | 122 万 |
-| `nop`（`90`） | 16 777 216 | 1.0 | 520 | 1512 | **74.4%** | 156 万 |
-| `00` 填满 | 8 388 608 | 2.0 | 298 | 1734 | **85.3%** | 180 万 |
-| `endbr64` | 4 194 304 | 4.0 | 160 | 1582 | **90.8%** | 174 万 |
-| `roundtrip` 语料 | 750 000 | 2.9 | — | — | — | 147 万 |
+| `random` | 6 669 324 | 2.5 | 640 | 1775 | **73.5%** | 1.22M |
+| `nop` (`90`) | 16 777 216 | 1.0 | 520 | 1512 | **74.4%** | 1.56M |
+| `00` filled | 8 388 608 | 2.0 | 298 | 1734 | **85.3%** | 1.80M |
+| `endbr64` | 4 194 304 | 4.0 | 160 | 1582 | **90.8%** | 1.74M |
+| `roundtrip` corpus | 750 000 | 2.9 | — | — | — | 1.47M |
 
-三条读法：
+Three readings:
 
-1. **成本按「行」付，不按「字节」付。** 四种输入的 `dec + out` 都落在 1.7–2.4 千周期/行，而它们的「字节/行」从 1.0 到 4.0 差四倍。所以**行/秒才是那个稳定的量（122–180 万）**；`MB/s` 的差异大半来自「这条输入一字节能摊到几行」，`random` 的 2.5 字节/行本身就在惩罚它。
-2. **`db` 路径不是瓶颈。** `random` 的 13.4% 行是 `db 0x..`，而 `db` 行占比为 0 的 `nop` / `00` 两档，`out` 周期/行（1512 / 1734）与它（1775）同档——`db` 只是文本短一点、略便宜。
-3. **解码只占 9–27%。** 最贵的 `random`（640 周期/行）也只是把 73.5% 留给了输出；`endbr64` 一桶只有一条 def，解码只要 160 周期，输出仍要 1582。**换句话说：再榨解码器，天花板也就 1.1–1.4 倍。**
+1. **Cost is paid per "line", not per "byte."** All four inputs' `dec + out` fall between 1.7–2.4k cycles/line, while their "bytes/line" differ fourfold from 1.0 to 4.0. So **lines/sec is the stable quantity (1.22–1.80M)**; differences in `MB/s` come mostly from "how many lines a byte buys for this input", and `random`'s 2.5 bytes/line is itself a penalty.
+2. **The `db` path is not the bottleneck.** 13.4% of `random`'s lines are `db 0x..`, while the `nop`/`00` tiers with 0% `db` lines have `out` cycles/line (1512 / 1734) in the same tier (1775) — `db` just has slightly shorter text and is marginally cheaper.
+3. **Decode is only 9–27%.** Even the most expensive `random` (640 cycles/line) leaves 73.5% to output; `endbr64`'s bucket has only one def, decode needs just 160 cycles, and output still needs 1582. **In other words: squeezing the decoder further has a ceiling of only 1.1–1.4×.**
 
-**输出成本的构成**：`lang_disasm_print_row()` 每行最多 15 次 `snprintf`（字节列逐字节一次）+ 3 次 `fprintf`。三点拟合（`nop` 1 字节 1512、`00` 2 字节 1734、`random` 2.5 字节 1775）给出的斜率是**每字节列约 150–180 周期**、截距**约 1300–1400 周期**（1 字节行的 3 次 `fprintf`）；`endbr64`（4 字节 1582）偏离该直线，说明 `%-*s` 的填充长度也在里面——**文本越短越便宜，字节列越长越贵**，不是单纯按字节线性。
+**Composition of output cost**: `lang_disasm_print_row()` does at most 15 `snprintf` calls per line (one per byte in the byte column) + 3 `fprintf` calls. A three-point fit (`nop` 1 byte 1512, `00` 2 bytes 1734, `random` 2.5 bytes 1775) gives a slope of **about 150–180 cycles per byte column** and an intercept of **about 1300–1400 cycles** (the 3 `fprintf`s of a 1-byte line); `endbr64` (4 bytes 1582) deviates from this line, showing `%-*s` padding length also matters — **shorter text is cheaper, longer byte columns more expensive**, not simply linear in bytes.
 
-**顺带查明的操作事实**：同样输入，`stdout` 重定向到**文件**比接到**字符设备**（`NUL` / 管道）快 **1.4 倍**（`random` 5.45 s vs 7.63 s，`nop` 10.74 s vs 16.79 s）。原因是 CRT 对非磁盘句柄走行缓冲，一条一行就是一次写。所以 **`bench_disasm.py` 落文件的口径是对的**（真实用法也是落文件），用 `/dev/null` 量的数字不可比。
+**An operational fact also clarified**: with the same input, redirecting `stdout` to a **file** is **1.4×** faster than to a **character device** (`NUL`/pipe) (`random` 5.45s vs 7.63s, `nop` 10.74s vs 16.79s). The reason is CRT line-buffering for non-disk handles, making one line one write. So **`bench_disasm.py`'s file-output convention is correct** (real usage also writes to files), and numbers measured with `/dev/null` are not comparable.
 
-**为什么本轮仍然不改代码**：可省项都在文本生成侧——把字节列的逐字节 `snprintf` 换成十六进制查表 + 一次 `fwrite`、或把三处 `fprintf` 合成一次 `snprintf` + `fwrite`，粗估能把 `out` 砍掉一半以上（对数/十六进制转换是纯 CPU，不涉及语义）。但 [`requirements.md`](requirements.md) 至今**没有反汇编性能 NFR**，而这些改动会碰到**用户看得到的输出路径**（虽然是同一份文本，改造面不小）。按 §8.6 的规矩：**先立需求，再动**；本卡只交付归因与上限估计。
+**Why no code change this round**: all saveable cost is on the text-generation side — replacing the byte-column's per-byte `snprintf` with a hex lookup table + one `fwrite`, or combining the three `fprintf`s into one `snprintf` + `fwrite`, could roughly cut `out` by more than half (log/hex conversion is pure CPU, with no semantic involvement). But [`requirements.md`](requirements.md) still has **no disassembly performance NFR**, and these changes would touch the **user-visible output path** (same text, but a substantial rework surface). Per §8.6's rule: **establish the requirement first, then change**; this card delivers only attribution and an upper-bound estimate.
 
-**后续（同一天）**：NFR-08 已由 ADR-0066 立起，改造已由 TC-098 落地，实测比这里「砍掉一半」的粗估更好（2.6–3.2 倍，`prefix-dense` 近 10 倍），见 §8.8。
+**Follow-up (same day)**: NFR-08 was established by ADR-0066, and the rework was landed via TC-098, with measurements better than the "cut in half" estimate here (2.6–3.2×, nearly 10× for `prefix-dense`), see §8.8.
 
-### 8.8 输出文本生成落地：手写拼接 + 单次 `fwrite`（TC-098）
+### 8.8 Output text generation landed: hand-written concatenation + single `fwrite` (TC-098)
 
-按 ADR-0066 D3 改造 `lang_disasm_print_row()`：地址列手写小写十六进制、字节列两字符查表（大写）、整行拼进栈缓冲后**一次 `fwrite`**。逐字节 `snprintf` 与三处 `fprintf` 全部消失。**版式一个字符都没动**。
+Per ADR-0066 D3, `lang_disasm_print_row()` was reworked: the address column is hand-written lowercase hex, the byte column uses a two-character lookup table (uppercase), and the whole line is assembled into a stack buffer followed by **one `fwrite`**. Per-byte `snprintf` and all three `fprintf`s disappeared. **Not one character of the layout changed.**
 
-**A/B（同一 Release 构建树，改前/改后，各 5 次中位，16 MiB 合成输入）：**
+**A/B (same Release build tree, before/after, median of 5 each, 16 MiB synthetic inputs):**
 
-| 档 | 改前 | 改后 | 倍数 |
+| Tier | Before | After | Ratio |
 | --- | --- | --- | --- |
 | `roundtrip` | 4.4 MB/s | **11.3 MB/s** | **2.57x** |
 | `known-repeat` | 6.6 MB/s | **21.4 MB/s** | **3.24x** |
 | `random` | 3.1 MB/s | **8.5 MB/s** | **2.74x** |
 | `prefix-dense` | 12.4 MB/s | **123.1 MB/s** | **9.93x** |
 
-行/秒：`roundtrip` **3.75 M**、`known-repeat` **5.59 M**、`random` **3.47 M**（改前 1.22–1.80 M）。单形态（`--shapes`）：`nop` 226 万 → **382 万** 条/秒、`add rax, 1` 153 万 → **372 万**、`shl rax, 1` 185 万 → **463 万**。
+Lines/sec: `roundtrip` **3.75 M**, `known-repeat` **5.59 M**, `random` **3.47 M** (before 1.22–1.80 M). Single shapes (`--shapes`): `nop` 2.26M → **3.82M** insns/s, `add rax, 1` 1.53M → **3.72M**, `shl rax, 1` 1.85M → **4.63M**.
 
-`out` 周期/行**推算**约 250（改前 1512–1775）：`nop` 现在 3.82 M 条/秒、TSC ≈ 2.95 GHz → 总 773 周期/行，减去未变的 `dec` 520。**这一项没再上探针**（推算是拿 rows/s 反推的，`dec` 未变由 §8.7 的同形态数据支撑），属本轮的验证偏离，记在 TC-098 卡里。
+`out` cycles/line are **estimated** at about 250 (before 1512–1775): `nop` is now 3.82M insns/s and TSC ≈ 2.95 GHz → 773 cycles/line total, minus the unchanged `dec` of 520. **No new probe was run for this item** (the estimate is derived backward from rows/s, with unchanged `dec` supported by §8.7's same-shape data), a verification deviation recorded in the TC-098 card.
 
-**踩到的坑（本轮最重要的一条）：行长度没有上限。**第一版按「x86 单条指令最多 15 字节」定长 320 字节缓冲，实机立刻崩：`prefix-dense` 那档 16 MiB 输入只有**一行**（`db` 退化把整段并成一条），`0xC0000409`（`STATUS_STACK_BUFFER_OVERRUN`，`/GS` 拦住）。**golden 全绿也没发现**——golden 里没有 >15 字节的行，是 `bench_disasm.py` 的四档先崩的。修法：字节列尾巴按块刷出（攒满就 `fwrite` 并复位），指令行（≤15 字节）仍是一次写出；**输出字节序列逐字节不变**。
+**The pitfall hit (the most important item this round): no upper bound on line length.** The first version used a fixed 320-byte buffer based on "x86 instructions are at most 15 bytes", and immediately crashed on real hardware: the `prefix-dense` tier's 16 MiB input has only **one line** (`db` degradation merges the whole span into one), producing `0xC0000409` (`STATUS_STACK_BUFFER_OVERRUN`, caught by `/GS`). **All goldens passing did not catch it** — no golden has a line longer than 15 bytes; it was the four tiers of `bench_disasm.py` that crashed first. Fix: flush the tail of the byte column in chunks (flush and reset when full), while instruction lines (≤15 bytes) remain a single write; **the output byte sequence is unchanged byte for byte**.
 
-**逐字节证据**（改前/改后同输入、比 SHA-256）：
+**Byte-for-byte evidence** (before/after with the same input, comparing SHA-256):
 
-| 输入 | 输出规模 | 结果 |
+| Input | Output size | Result |
 | --- | --- | --- |
-| `prefix-dense` 16 MiB | 单行 50 331 861 字节 | 哈希一致 |
-| `random` 16 MiB | 390 895 498 字节 / 6 664 863 行 | 哈希一致 |
-| `golden_disasm_*` | 全部用例 | 逐字节一致 |
+| `prefix-dense` 16 MiB | single line of 50 331 861 bytes | hash identical |
+| `random` 16 MiB | 390 895 498 bytes / 6 664 863 lines | hash identical |
+| `golden_disasm_*` | all cases | byte-for-byte identical |
 
-另补 5 条单测（`test_lang_disasm` 1602 → **1612**）：1 字节、15 字节 + `rip-rel`、10 字节（跨 8 字节列）、**300 字节跨缓冲边界**、191 字符文本。期望值由 `snprintf` 走「旧实现那条路径」独立重建，不拿被测实现自证（NFR-05）。
+Five additional unit tests were added (`test_lang_disasm` 1602 → **1612**): 1 byte, 15 bytes + `rip-rel`, 10 bytes (crossing the 8-byte column), **300 bytes crossing the buffer boundary**, and a 191-character text. Expected values are independently reconstructed via `snprintf` along "the old implementation's path", not self-certified by the implementation under test (NFR-05).
 
-## 9. 出口
+## 9. Exits
 
-| 出口 | 形态 | 用途 |
+| Exit | Form | Purpose |
 | --- | --- | --- |
-| `tatum-dbg` 的 `U` | `U [addr [n]]`，缺省从上次 `U`/`A` 的位置起 8 条；每行 `地址  字节  文本` | 交互查看 |
-| `tatum --disasm` | `tatum --disasm <file.bin> [--base 0x100] [--disasm-bits 16]`；逐行打印同格式文本，`--base` 影响 `org` 语义 | 批量对拍、脚本化 |
+| `tatum-dbg`'s `U` | `U [addr [n]]`, defaults to 8 entries from the last `U`/`A` position; each line `address  bytes  text` | Interactive viewing |
+| `tatum --disasm` | `tatum --disasm <file.bin> [--base 0x100] [--disasm-bits 16]`; prints text line by line in the same format, `--base` affects `org` semantics | Batch comparison, scripting |
 
-两者共用同一个渲染函数，格式只在「是否打印字节列」上有差别（`--disasm` 默认也打印）。**诊断只由 `--disasm` 发**：它在 stderr 报 §8.2 的 `DS` 码，坐标是「输入文件 + 字节偏移」（`s.bin:+0x1A:`，ADR-0058 D3）；`U` 不发。
+Both share the same rendering function, differing only in "whether to print the byte column" (`--disasm` prints it by default too). **Diagnostics are emitted only by `--disasm`**: it reports §8.2's `DS` codes on stderr, with coordinates "input file + byte offset" (`s.bin:+0x1A:`, ADR-0058 D3); `U` emits none.
 
-## 10. 验收
+## 10. Acceptance
 
-1. **往返**：`tests/golden` 里 `--frontend lang` 的用例（245 条）与语料里的 SIMD 片段，逐条 汇编 → 反汇编 → 再汇编，字节必须相同；任何一条不等即失败，并打印首差偏移。
-2. **单条覆盖**：每个 `kind` 至少两个代表形式（寄存器/内存、正向/反向存储），含 `B8+r`（`io`）、`A0-A3`（moffs）、`EA`（立即数远指针）、`FF /3`（远间接）、`D8-DF` 的 `/m` 与 `+st(i)` 两路、`0F 0F` 的 3DNow! 后缀、`C8`（enter）、`EB`/`E9`/`70+cc`（分支四档）。
-3. **边界**：截断输入（0 字节、只有前缀、立即数缺字节）、未知操作码、`66`/`F2`/`F3` 的双义裁决、默认段前缀不写入文本。
-4. **交叉核对**：与 `iced-x86`（仅本机 Python 环境）对比长度与助记符，不一致用例逐条定性；`iced` 只作旁证，不作判据（项目口径：判据以 SDM/厂商手册为准，NASM 与 iced 只作对拍基线）。
-5. **诊断（ADR-0058）**：四个 `reason` 各一例（`D6` / `B8 01 00` / `66 67` / `8C 00`），并断言 `known == 1` ⇔ `reason == OK`；golden 同时比较 stdout 与 stderr（`golden_disasm_*`，驱动 `tests/golden/run_disasm.cmake`），stdout 必须与加诊断前逐字节相同。
+1. **Round trip**: for `--frontend lang` cases in `tests/golden` (245 cases) and SIMD fragments in the corpus, assemble → disassemble → reassemble case by case, with bytes necessarily identical; any mismatch fails and prints the first differing offset.
+2. **Per-kind coverage**: at least two representative forms per `kind` (register/memory, forward/reverse store), including `B8+r` (`io`), `A0-A3` (moffs), `EA` (immediate far pointer), `FF /3` (far indirect), `D8-DF`'s `/m` and `+st(i)` paths, `0F 0F`'s 3DNow! suffix, `C8` (enter), `EB`/`E9`/`70+cc` (four branch tiers).
+3. **Boundaries**: truncated input (0 bytes, prefixes only, missing immediate bytes), unknown opcodes, `66`/`F2`/`F3` dual-meaning adjudication, default segment prefix not written to text.
+4. **Cross-check**: compare length and mnemonic with `iced-x86` (local Python environment only), categorizing inconsistent cases one by one; `iced` is corroboration only, not a criterion (project convention: criteria follow SDM/vendor manuals, NASM and iced serve only as comparison baselines).
+5. **Diagnostics (ADR-0058)**: one case for each of the four `reason`s (`D6` / `B8 01 00` / `66 67` / `8C 00`), and assert `known == 1` ⇔ `reason == OK`; goldens compare both stdout and stderr (`golden_disasm_*`, driven by `tests/golden/run_disasm.cmake`), with stdout byte-for-byte identical to before diagnostics were added.
