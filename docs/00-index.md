@@ -1,7 +1,7 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.49
+version: 0.51
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -12,9 +12,9 @@ source_of_truth: true
 
 > **本文件是文档地图，不是内容权威。** 每类事实的唯一出处见下表「单一事实源」列与 [`AGENTS.md`](../AGENTS.md) §6「单一事实源速查」。文档之间冲突时按 [`AGENTS.md`](../AGENTS.md) §1 的优先级处理：先停下来说明冲突的两个出处，不要自行「顺手统一」。
 
-文档框架按本项目需要组织：基线文档用 `00`–`09` 编号（编号即角色，改名不改号），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；不属于任何契约的分析类报告（架构对比、编码兼容性说明）进 `comparison/` 与 `compatibility/`，一律 `source_of_truth: false`，冲突时以被它引用的基线文档为准。本项目特有的文档单独成节登记，不占编号；测试与工具在 §1.6、§1.7 按真实目录登记，协作运行时在 §1.8。仓库根目录的 `CODE_OF_CONDUCT.md`、`COMMUNITY.md`、`CONTRIBUTING.md`、`SECURITY.md`、`SUPPORT.md` 是面向外部读者的门面文件，各有自身权威范围，不属于 `docs/` 受控文档集、不在本索引登记（社区平台/规则/决策路径的细项见 §1.2 的 `community.md`，入口导航见 `COMMUNITY.md`）；本索引与这些文件不互相覆盖。
+文档框架按本项目需要组织：基线文档用 `00`–`09` 编号（编号即角色，改名不改号），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；决策的输入证据（外部依据登记、架构对比、编码兼容性说明、取证脚本）统一归 §1.5「依据与取证」，一律 `source_of_truth: false`，冲突时以被它引用的基线文档为准。本项目特有的文档单独成节登记，不占编号；测试与工具在 §1.6、§1.7 按真实目录登记，协作运行时在 §1.8。仓库根目录的 `CODE_OF_CONDUCT.md`、`COMMUNITY.md`、`CONTRIBUTING.md`、`SECURITY.md`、`SUPPORT.md` 是面向外部读者的门面文件，各有自身权威范围，不属于 `docs/` 受控文档集、不在本索引登记（社区平台/规则/决策路径的细项见 §1.2 的 `community.md`，入口导航见 `COMMUNITY.md`）；本索引与这些文件不互相覆盖。
 
-本索引的登记边界：`docs/` 根目录的每份文档由 [`tests/check_docs.py`](../tests/check_docs.py) 强制登记到本索引 §1（含 §1.6 的两份生成物）；`adr/` 由 [`adr/README.md`](./adr/README.md) 逐份覆盖并由同一脚本校验；`comparison/` 由 [`comparison/README.md`](./comparison/README.md) 逐份覆盖并从本清单双向核对；`process/`、`plan/`、`reference/`、`onboarding/`、`external-tools/`、`compatibility/` 由本节表格逐份登记。子目录各自的清单是本索引的**下钻入口**，两份清单交叉核对即可发现漏登记；下钻清单缺失时该目录视为未纳入受控文档集。
+本索引的登记边界：`docs/` 根目录的每份文档由 [`tests/check_docs.py`](../tests/check_docs.py) 强制登记到本索引 §1（含 §1.6 的两份生成物）；`adr/` 由 [`adr/README.md`](./adr/README.md) 逐份覆盖并由同一脚本校验；`comparison/` 由 [`comparison/README.md`](./comparison/README.md) 逐份覆盖并从本清单双向核对；`process/`、`plan/`、`reference/`、`onboarding/`、`external-tools/` 由本节表格逐份登记（依据类载体统一在 §1.5）。子目录各自的清单是本索引的**下钻入口**，两份清单交叉核对即可发现漏登记；下钻清单缺失时该目录视为未纳入受控文档集。
 
 ## 1. 文档地图
 
@@ -40,13 +40,21 @@ source_of_truth: true
 
 ### 1.2 增补文档（本项目特有）
 
+按职责分三组登记。分组只改变呈现，不代表契约层级；事实权威仍看「单一事实源」列。
+
+**状态与历史**
+
 | 文件 | 内容 | 状态 | 单一事实源 |
 | --- | --- | --- | --- |
 | [`development-status.md`](./development-status.md) | 当前状态快照：阶段、现状要点、最近 5 条、下一步、未收口遗留、关键数字（≤ 20 KB，唯一必读全文） | Accepted | **是（当前状态）** |
 | [`development-log.md`](./development-log.md) | 完整开发编年（append-only，含每批提交、验证结果与遗留） | Accepted | **是（历史事实）** |
-| [`external-tools/nasm-bugs.md`](./external-tools/nasm-bugs.md) | NASM 等外部工具缺陷台账（append-only，编号沿用 BUG-NNN；ADR-0203） | Accepted | **是（外部工具缺陷）** |
-| [`context-map.md`](./context-map.md) | 上下文定位图：文档章节 → 起始行 → 约体量，用于按需读取（由 `tools/gen_context_map.py` 生成） | Accepted | 否（导航） |
-| [`testing.md`](./testing.md) | 测试策略、目录组织、验证矩阵、外部核对工具与报告格式 | Accepted | **是（测试策略）** |
+| [`development-plan.md`](./development-plan.md) | **已废弃**：拆分指引与章节对照（内容已移入 `plan/`） | Deprecated | 否（指引） |
+| [`superpowers/plans/*.md`](./superpowers/) | 独立计划的步骤、实施记录与 deferred minors | — | 否（独立计划） |
+
+**指南与入门**
+
+| 文件 | 内容 | 状态 | 单一事实源 |
+| --- | --- | --- | --- |
 | [`roles.md`](./roles.md) | 项目内部读者/贡献者角色：职责、决策权、阅读路径与角色代号 | Accepted | **是（角色与职责）** |
 | [`community.md`](./community.md) | 社区平台、讨论分类、参与规则、决策路径与官方渠道（GitHub only） | Accepted | **是（社区规则）** |
 | [`guide-onboarding.md`](./guide-onboarding.md) | 新人上手入口页：路线、最短闭环与十条禁区；详细内容见 `onboarding/` | Accepted | 否（指南） |
@@ -57,19 +65,24 @@ source_of_truth: true
 | [`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md) | 30 天逐日计划、每周验收与 capstone | Accepted | 否（指南） |
 | [`guide-add-instruction.md`](./guide-add-instruction.md) | 新增指令的流程、检查清单与陷阱库（1–50） | Accepted | 否（指南） |
 | [`guide-user-manual.md`](./guide-user-manual.md) | 用户手册：命令行、宏与元语句、伪指令、操作数与寻址、输出与限制，逐条带可复现示例 | Draft | 否（手册） |
-| [`c-coding-style.md`](./c-coding-style.md) | C 代码风格、命名、内存与函数设计约定 | Accepted | **是（代码风格）** |
-| [`design-execution-engine.md`](./design-execution-engine.md) | 离线执行引擎设计：16/32/64 寄存器模型、64 KiB 扁平内存、整数白名单、标志语义、单步与 `R`/`T`/`G` 命令契约、DB012/DB013 口径（ADR-0112 授权，TC-159/160 实施）；§8.1 增补 `E`/`P`/`F` 与 `D` 数据源统一（ADR-0113 / TC-161）；§8.2 增补 `C` 条件断点与 `M` 只写观察点（ADR-0114 / TC-162） | Draft | **是（执行引擎契约）** |
-| [`development-plan.md`](./development-plan.md) | **已废弃**：拆分指引与章节对照（内容已移入 `plan/`） | Deprecated | 否（指引） |
-| [`superpowers/plans/*.md`](./superpowers/) | 独立计划的步骤、实施记录与 deferred minors | — | 否（独立计划） |
 
-### 1.3 决策与依据
+**规范与工具**
+
+| 文件 | 内容 | 状态 | 单一事实源 |
+| --- | --- | --- | --- |
+| [`testing.md`](./testing.md) | 测试策略、目录组织、验证矩阵、外部核对工具与报告格式 | Accepted | **是（测试策略）** |
+| [`context-map.md`](./context-map.md) | 上下文定位图：文档章节 → 起始行 → 约体量，用于按需读取（由 `tools/gen_context_map.py` 生成） | Accepted | 否（导航） |
+| [`c-coding-style.md`](./c-coding-style.md) | C 代码风格、命名、内存与函数设计约定 | Accepted | **是（代码风格）** |
+| [`external-tools/nasm-bugs.md`](./external-tools/nasm-bugs.md) | NASM 等外部工具缺陷台账（append-only，编号沿用 BUG-NNN；ADR-0203） | Accepted | **是（外部工具缺陷）** |
+| [`design-execution-engine.md`](./design-execution-engine.md) | 离线执行引擎设计：16/32/64 寄存器模型、64 KiB 扁平内存、整数白名单、标志语义、单步与 `R`/`T`/`G` 命令契约、DB012/DB013 口径（ADR-0112 授权，TC-159/160 实施）；§8.1 增补 `E`/`P`/`F` 与 `D` 数据源统一（ADR-0113 / TC-161）；§8.2 增补 `C` 条件断点与 `M` 只写观察点（ADR-0114 / TC-162） | Draft | 否（Draft 无约束力） |
+
+### 1.3 决策
 
 | 路径 | 内容 | 状态 | 单一事实源 |
 | --- | --- | --- | --- |
 | [`adr/README.md`](./adr/README.md) | ADR 规则、状态机与全量索引 | Accepted | 否（索引） |
 | [`adr/0000-template.md`](./adr/0000-template.md) | ADR 模板 | Proposed | 否 |
 | `adr/0001` 起 | 全部决策记录；逐份标题、状态与替代关系见索引 | Accepted / Superseded | **是（决策理由）** |
-| [`reference/sources.md`](./reference/sources.md) | 外部依据登记（SDM、NASM、iced-x86…）、关键结论摘录、否决记录 | Accepted | 否（索引） |
 
 > ADR 不逐份抄进本表：新增 ADR 时只更新 [`adr/README.md`](adr/README.md)，本表保持一行。[`reference/tatum-dbg.md`](reference/tatum-dbg.md) 是工具手册，见 §1.7。历史 ADR 与编年中的工具路径是决策/记录时路径；工具目录迁移后的旧→新映射见 [`tools/README.md`](../tools/README.md)。
 
@@ -90,18 +103,23 @@ source_of_truth: true
 | [`process/change-control.md`](./process/change-control.md) | 变更分级 L0–L3、ADR 触发条件、同步顺序 | Accepted | **是（分级）** |
 | [`process/branching-strategy.md`](./process/branching-strategy.md) | 分支模型、提交粒度、推送授权、回滚 | Accepted | **是（分支）** |
 
-### 1.5 对比、取证与报告
+### 1.5 依据与取证
+
+决策的输入证据集中在本节，四种载体共用一套规则：**一律 `source_of_truth: false`**、
+冻结后不改结论（勘误除外）、落地靠新 ADR/TC 承接、数字为单次实测不与
+[`development-status.md`](./development-status.md) 的回归数字混口径。临时分析稿
+在结论形成后要么转正到 `comparison/`、要么删除（[`comparison/README.md`](./comparison/README.md) §2）。
 
 | 路径 | 类型 | 内容 | 权威性 | 重跑入口 |
 | --- | --- | --- | --- | --- |
+| [`reference/sources.md`](./reference/sources.md) | 依据登记 | 外部依据登记（SDM、NASM、iced-x86、MASM、AMD APM…）、关键结论摘录、否决记录 | 否（索引） | — |
 | [`comparison/README.md`](./comparison/README.md) | 索引 | 对比报告归档索引：结论、落盘时点、失效条件、承接处与探针位置 | 否（索引） | — |
-| `comparison/*.md` | 报告 | 全部外部对比、差距分析、架构分析与语料验收报告；逐份标题见索引 | 否（报告） | `tools/probes/` 对应脚本 |
-| [`compatibility/x86-shift-count-one-encoding.md`](./compatibility/x86-shift-count-one-encoding.md) | 报告 | 移位/循环移位「计数为 1」的编码说明与 `D0`/`D1` 建议；落地结论见 ADR-0010、ADR-0012 | 否（报告） | — |
+| `comparison/*.md` | 报告 | 全部外部对比、差距分析、架构分析、编码兼容性说明与语料验收报告；逐份标题见索引 | 否（报告） | `tools/probes/` 对应脚本 |
 | `tools/probes/` | 取证脚本 | 已发表结论背后的可重跑脚本（含 `audit_insn_coverage.py`、`insn_census.py`）；不是回归门禁 | 否（取证） | [`tools/probes/README.md`](../tools/probes/README.md) |
 | `tools/e2e/` | 手动对拍 / 门禁入口 | 真实 NASM 语料端到端；`nasm_syntax_corpus.py` 由 CTest `nasm_corpus_syntax` 调用，`corpus_diff.py` 手动运行 | 否（报告支撑） | [`tools/e2e/README.md`](../tools/e2e/README.md) |
 | `tools/bios-port/` | 手动验证 | IBM 5150 BIOS 移植验证与差异归因 | 否（报告支撑） | 目录内脚本 |
 
-**三级区分**：常规回归门禁在 `tests/compare_nasm/`（CTest）；真实语料的手动对拍在 `tools/e2e/`（其中 `nasm_syntax_corpus.py` 也已注册为 CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/` 或 `compatibility/`，`source_of_truth: false`；临时分析稿在结论形成后要么转正、要么删除。真实语料输入在 `tests/corpus/`。
+**三级区分**：常规回归门禁在 `tests/compare_nasm/`（CTest）；真实语料的手动对拍在 `tools/e2e/`（其中 `nasm_syntax_corpus.py` 也已注册为 CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/`，`source_of_truth: false`；真实语料输入在 `tests/corpus/`。
 
 ### 1.6 测试与质量门禁
 
@@ -199,11 +217,12 @@ source_of_truth: true
 
 | 状态 | 含义 |
 | --- | --- |
-| `Draft` | 内容已成型，待确认；不具最终约束力 |
+| `Draft` | 内容已成型，待确认；不具最终约束力，**不得**标 `source_of_truth: true` |
 | `Accepted` | 当前有效，具有约束力；实质修改须按 [`process/change-control.md`](process/change-control.md) 处理 |
+| `Archived` | 已冻结的取证快照（如 `comparison/` 报告）；保留作历史、不随实现改写、不具当前约束力；结论落地靠新 ADR/TC 承接 |
 | `Deprecated` | 不再适用，保留作历史，须在正文顶部指向替代者 |
 
-ADR 另有 `Proposed` / `Superseded` / `Rejected`，见 [`adr/README.md`](adr/README.md) §2。
+ADR 另有 `Proposed` / `Superseded` / `Rejected`，见 [`adr/README.md`](adr/README.md) §2；ADR 不使用 `Archived`（它有 `Superseded`/`Deprecated`）。
 
 **回溯说明**：本文件与 `process/`、`adr/` 中标注 `Accepted` 的文档，是 2026-11-15 按既有实现与既有规范回溯整理的结果，不是新决策；其内容均可在 [`AGENTS.md`](../AGENTS.md)、[`development-log.md`](development-log.md) 或设计文档中找到出处。
 
@@ -218,7 +237,7 @@ ADR 另有 `Proposed` / `Superseded` / `Rejected`，见 [`adr/README.md`](adr/RE
 title: ...
 doc_id: ...        # 全局唯一；ADR 用 adr_id
 version: 0.1       # 次版本 +0.1
-status: Draft | Accepted | Deprecated
+status: Draft | Accepted | Archived | Deprecated
 owner: funnyddq
 last_reviewed: YYYY-MM-DD
 source_of_truth: true | false
@@ -232,6 +251,7 @@ source_of_truth: true | false
 3. 生成物（[`test-cases.md`](test-cases.md)）的 frontmatter 由生成器输出，**不得手改**；改头部格式须改 `tests/gen_test_docs.py`。
 4. 模板文件（[`adr/0000-template.md`](adr/0000-template.md)）的占位 `doc_id` 跳过唯一性检查。
 5. 编号只用于基线文档；新增的增补文档不占编号，直接在 §1.2 登记。
+6. `source_of_truth: true` 的判定口径：该问题是**全仓唯一可裁决的出处**，且状态为 `Accepted` 或 `Deprecated`。`Draft` / `Archived` 一律标 `false`，转 `Accepted` 时再升 `true`。`tests/check_docs.py` 强制检查此约束。
 
 ## 5. 维护规则
 

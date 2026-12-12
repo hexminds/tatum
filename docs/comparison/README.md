@@ -1,7 +1,7 @@
 ---
 title: 对比与实测报告归档索引
 doc_id: COMPARE-INDEX
-version: 0.15
+version: 0.16
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -33,6 +33,7 @@ source_of_truth: false
 | [`intelxed-crosscheck-2026-12.md`](./intelxed-crosscheck-2026-12.md) | XED 交叉验证参考 | 登记 XED 本地检出（`v2026.11.29` / `65b44ab`）作为「旁证」来源：APX 字段重解释核对表 7 项，发现 map4 未禁掩码（真缺陷，`push2 {k5}` 被 NASM 拒/本项目接受）与 `evexb` 实为 ND 的命名偏差 | 2026-12-02 | XED 换大版本或本项目补 NDS/SCC/NF 形式后按检索式重核；报告结论不当时以新 ADR/TC 承接 |
 | [`insn-form-gap-audit-2026-12.md`](./insn-form-gap-audit-2026-12.md) | 形式级审计收口 | 4063 个签名 / 11374 变体逐字节审计；初测 337 条候选经 TC-284…TC-291 全部定性，终测 same 10784 / reject 86 / diff 20 / nasm_fail 156，86 条全为 NASM 宽松、无真实缺口（TC-283/291，ADR-0204/0206） | 2026-12-03 | 指令表或 NASM 版本变动后重跑 `insn_form_census.py --check`；补这 86 条须先立 ADR 改判 §4.2；本文 status: Accepted，是当前结论的承接处 |
 | [`preproc-read-buffer-2026-11.md`](./preproc-read-buffer-2026-11.md) | 读入策略基准 | `--read-buffer` 流模式与 `fgets` 按行路径在真实语料上差 −1.2%…+1.1%（噪声内），`N=0` 保持默认；收益是能力而非速度，双模式恒等由 `TestReadBuffer` 守住（TC-132 / ADR-0096） | 2026-11-25 | 换机器或语料后重跑 `tools/bench/preproc_read.py`；计时绝对值不是契约，双模式恒等才是 |
+| [`x86-shift-count-one-encoding.md`](./x86-shift-count-one-encoding.md) | 编码兼容性说明 | 移位/循环移位「计数为 1」的编码说明与 `D0`/`D1` 建议；落地结论见 ADR-0010、ADR-0012（原在 `compatibility/`，ADR-0232 D1 迁入） | 2026-11-18 | 指令表或编码选择策略变动后重核；落地结论以 ADR 为准，本文只留说明 |
 
 ## 2. 归档规则
 
