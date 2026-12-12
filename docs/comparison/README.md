@@ -1,10 +1,10 @@
 ---
 title: 对比与实测报告归档索引
 doc_id: COMPARE-INDEX
-version: 0.14
+version: 0.15
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
@@ -31,10 +31,12 @@ source_of_truth: false
 | [`nasm-insn-coverage-audit-2026-11.md`](./nasm-insn-coverage-audit-2026-11.md) | 指令覆盖审计 | 以 NASM 3.02 手册 Appendix F 为候选全集、固定模板黑盒双汇编，只给「NASM 接受而 tatum 拒绝」的候选清单与三类计数（当前快照：两侧成功 1268 / 候选 10 / 未定 599；10 条候选已由 TC-252 逐条定性为有意偏离或超范围，矩阵以 `gap:` 锁定）；字面差集含别名/手写族假阳性，不作缺口判据（ADR-0115 / TC-163） | 2026-11-30 | NASM 版本或 `TEMPLATE_VERSION` 变动后须重跑 `--check`；候选补码按新 ADR/TC 承接，不得把本文当当前行为权威 |
 | [`insn-coverage-census-2026-12.md`](./insn-coverage-census-2026-12.md) | 指令助记符普查 | 以 NASM 3.02 `insns.dat` 的 1996 个助记符为全集，bits 16/32/64 逐字节对拍：615 个 NASM 独有里 **363 个 tatum 编不出**（77 个静默输出 0 字节、286 个 `AS121`）；缺口按 AVX-512/VEX/x87/系统/厂商分类 | 2026-12-02 | NASM 版本、模板或 tatum 指令表变动后重跑 [`insn_census.py`](../../tools/probes/insn_census.py)；结论由 TC-273…TC-279 承接 |
 | [`intelxed-crosscheck-2026-12.md`](./intelxed-crosscheck-2026-12.md) | XED 交叉验证参考 | 登记 XED 本地检出（`v2026.11.29` / `65b44ab`）作为「旁证」来源：APX 字段重解释核对表 7 项，发现 map4 未禁掩码（真缺陷，`push2 {k5}` 被 NASM 拒/本项目接受）与 `evexb` 实为 ND 的命名偏差 | 2026-12-02 | XED 换大版本或本项目补 NDS/SCC/NF 形式后按检索式重核；报告结论不当时以新 ADR/TC 承接 |
+| [`insn-form-gap-audit-2026-12.md`](./insn-form-gap-audit-2026-12.md) | 形式级审计收口 | 4063 个签名 / 11374 变体逐字节审计；初测 337 条候选经 TC-284…TC-291 全部定性，终测 same 10784 / reject 86 / diff 20 / nasm_fail 156，86 条全为 NASM 宽松、无真实缺口（TC-283/291，ADR-0204/0206） | 2026-12-03 | 指令表或 NASM 版本变动后重跑 `insn_form_census.py --check`；补这 86 条须先立 ADR 改判 §4.2；本文 status: Accepted，是当前结论的承接处 |
+| [`preproc-read-buffer-2026-11.md`](./preproc-read-buffer-2026-11.md) | 读入策略基准 | `--read-buffer` 流模式与 `fgets` 按行路径在真实语料上差 −1.2%…+1.1%（噪声内），`N=0` 保持默认；收益是能力而非速度，双模式恒等由 `TestReadBuffer` 守住（TC-132 / ADR-0096） | 2026-11-25 | 换机器或语料后重跑 `tools/bench/preproc_read.py`；计时绝对值不是契约，双模式恒等才是 |
 
 ## 2. 归档规则
 
-1. **新报告先登记**：一律落到本目录并在 `../00-index.md` §1.3 增加一行，`source_of_truth: false`；结论需要落地时按 ADR-0008 开卡。
+1. **新报告先登记**：一律落到本目录并在本文件 §1 表格增加一行，`source_of_truth: false`；结论需要落地时按 ADR-0008 开卡。上级地图 `../00-index.md` §1.5 用 `comparison/*.md` 通配登记本目录，不逐份抄表，因此**不必**再改 `00-index.md`；无需修改上级地图也意味着本文件的清单必须覆盖本目录每一份报告。
 2. **不留半权威副本**：临时目录里的分析稿在结论形成后**要么转正到本目录、要么删除**。两份不同步比没有更糟。
 3. **数字口径分开**：报告里的数字是单次实测，与 `development-status.md` 的回归数字不是同一套口径，不得互相覆盖。
 4. **取证脚本转正**：能重跑的探针放 [`../../tools/probes/`](../../tools/probes/)，只写 `temp/probes/`，不进 CTest；要长期生效的判定必须落进 `tests/`。

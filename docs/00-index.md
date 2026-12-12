@@ -1,10 +1,10 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.48
+version: 0.49
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-12
 source_of_truth: true
 ---
 
@@ -12,7 +12,9 @@ source_of_truth: true
 
 > **本文件是文档地图，不是内容权威。** 每类事实的唯一出处见下表「单一事实源」列与 [`AGENTS.md`](../AGENTS.md) §6「单一事实源速查」。文档之间冲突时按 [`AGENTS.md`](../AGENTS.md) §1 的优先级处理：先停下来说明冲突的两个出处，不要自行「顺手统一」。
 
-文档框架按本项目需要组织：基线文档用 `00`–`09` 编号（编号即角色，改名不改号），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；不属于任何契约的分析类报告（架构对比、编码兼容性说明）进 `comparison/` 与 `compatibility/`，一律 `source_of_truth: false`，冲突时以被它引用的基线文档为准。本项目特有的文档单独成节登记，不占编号；测试与工具在 §1.6、§1.7 按真实目录登记，协作运行时在 §1.8。
+文档框架按本项目需要组织：基线文档用 `00`–`09` 编号（编号即角色，改名不改号），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；不属于任何契约的分析类报告（架构对比、编码兼容性说明）进 `comparison/` 与 `compatibility/`，一律 `source_of_truth: false`，冲突时以被它引用的基线文档为准。本项目特有的文档单独成节登记，不占编号；测试与工具在 §1.6、§1.7 按真实目录登记，协作运行时在 §1.8。仓库根目录的 `CODE_OF_CONDUCT.md`、`COMMUNITY.md`、`CONTRIBUTING.md`、`SECURITY.md`、`SUPPORT.md` 是面向外部读者的门面文件，各有自身权威范围，不属于 `docs/` 受控文档集、不在本索引登记（社区平台/规则/决策路径的细项见 §1.2 的 `community.md`，入口导航见 `COMMUNITY.md`）；本索引与这些文件不互相覆盖。
+
+本索引的登记边界：`docs/` 根目录的每份文档由 [`tests/check_docs.py`](../tests/check_docs.py) 强制登记到本索引 §1（含 §1.6 的两份生成物）；`adr/` 由 [`adr/README.md`](./adr/README.md) 逐份覆盖并由同一脚本校验；`comparison/` 由 [`comparison/README.md`](./comparison/README.md) 逐份覆盖并从本清单双向核对；`process/`、`plan/`、`reference/`、`onboarding/`、`external-tools/`、`compatibility/` 由本节表格逐份登记。子目录各自的清单是本索引的**下钻入口**，两份清单交叉核对即可发现漏登记；下钻清单缺失时该目录视为未纳入受控文档集。
 
 ## 1. 文档地图
 
@@ -34,7 +36,7 @@ source_of_truth: true
 | 08 | [`08-security-privacy.md`](./08-security-privacy.md) | 信任边界、威胁模型 T-01～T-10、资源上限、文件系统边界、安全缺口 | Accepted | **是（安全与隐私）** |
 | 09 | [`09-operations.md`](./09-operations.md) | 环境要求、构建命令、本机限制、发布与回滚、备份风险 | Accepted | **是（构建与运维）** |
 
-**06 为什么是七份文件**：本项目的低层契约分为语言行为、宏语义、指令表、目标文件四类互不重叠的事实，合成一份会到 5000 行以上，且每次改动都冲突。因此 `06` 是**角色编号**，由七份主题文档共同承担；索引在此登记，不另造空的 `06-*.md` 目录页。
+**06 为什么是十份文件**：本项目的低层契约分为语言行为、宏语义、指令表、目标文件四类互不重叠的事实，合成一份会到 5000 行以上，且每次改动都冲突。因此 `06` 是**角色编号**，由表中十份主题文档共同承担；索引在此登记，不另造空的 `06-*.md` 目录页。
 
 ### 1.2 增补文档（本项目特有）
 
@@ -123,7 +125,6 @@ source_of_truth: true
 | `tests/doc_version.py` | 门禁脚本 | `--check` / `--bump <文件>` | 否 | 文档版本提交锁；由 pre-commit 调用 |
 | `tests/gen_test_docs.py` | 生成器 | `--check` | 是 | 生成 [`test-cases.md`](test-cases.md)；`test_docs_sync` 校验 |
 | `tests/gen_diag_codes.py` | 生成器 | `--check` | 是 | 生成 [`diagnostics.md`](diagnostics.md)；`diag_codes_check` 校验 |
-| `tools/gen_nasm_unimplemented.py` | 生成器 | `--check` | 是 | 生成 NASM 未实现助记符保留表；`nasm_unimplemented_gen` 校验（缺 NASM 源 SKIP 77） |
 | `tests/gen_test_report.py` | 报告工具 | `cmake --build ... --target test-report` | 否 | 运行 CTest 并生成 HTML 报告 |
 | `tests/unit_tests.py`、`unit_tests_dbg.py`、`unit_tests_disasm.py` | 黑盒测试 | `ctest -R unit_python`、`unit_dbg`、`unit_disasm` | 是 | CLI、`tatum-dbg` 与反汇编出口的断言式测试 |
 | [`test-cases.md`](./test-cases.md) | 生成物 | `gen_test_docs.py --check` | 是 | 用例索引；不得手改 |
@@ -138,7 +139,7 @@ source_of_truth: true
 | `tools/gen_insn_tables.py` | 生成器 | `insns.dat` → `src/lang_insn_tables.h` | `tests/check_insn_tables.py` |
 | `tools/gen_cpu_tables.py` | 生成器 | `cpus.dat` → `src/lang_cpu_tables.h` | `tests/check_insn_tables.py` |
 | `tools/gen_lexer_dfa.py` | 生成器 | `lexer-dfa.json` → `docs/web/js/lexer-dfa.js`、`tests/lexer_diff/corpus.json`、`docs/img/lexer-dfa.svg`、[`syntax-v0.1.md`](syntax-v0.1.md) §2.5 | `tests/check_lexer_dfa.py` |
-| `tools/gen_nasm_unimplemented.py` | 生成器 | NASM `x86/insns.dat` + `insns.dat` → `tools/nasm_unimplemented.dat`、`src/lang_asm_reserved.h` | CTest `nasm_unimplemented_gen`（缺 NASM 源 SKIP 77） |
+| `tools/gen_nasm_unimplemented.py` | 生成器 | NASM `x86/insns.dat` + `insns.dat` → `tools/nasm_unimplemented.dat`、`src/lang_asm_reserved.h` | `--check` 自检 + CTest `nasm_unimplemented_gen`（缺 NASM 源 SKIP 77）；§1.6 不重复登记，此处是唯一入口 |
 | `tools/nasm_unimplemented.dat` | 数据源（生成物） | NASM 认识而 tatum 指令表没有的助记符，一行一个 | 由 `gen_nasm_unimplemented.py` 生成，不得手改 |
 | `src/lang_asm_reserved.h` | 生成物 | 保留表的 C 名字数组（排序、大小写不敏感二分查找） | `gen_nasm_unimplemented.py --check`；不得手改 |
 | `tools/gen_nasm_use_pkgs.py` | 生成器 | NASM `macros/*.mac` → `src/nasm_use_pkgs.h` | 重新生成后比对；暂无专用 `--check` |
