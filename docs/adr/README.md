@@ -1,10 +1,10 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.174
+version: 1.175
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -66,16 +66,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0017](0017-fs-gs-segment-registers.md) | The `fs`/`gs` segment registers and "register-level CPU tiers" | Accepted | [摘要](digests/0001-0050.md#adr-0017) |
 | [ADR-0018](0018-mov-sreg-operand-width.md) | Operand-width semantics of `mov` with segment registers (`8C`/`8E`) | Accepted | [摘要](digests/0001-0050.md#adr-0018) |
 | [ADR-0019](0019-enter-double-immediate.md) | The double-immediate form of `enter` (`imm16` + `imm8`) | Accepted | [摘要](digests/0001-0050.md#adr-0019) |
-| [ADR-0020](0020-386-32bit-operand-size.md) | 80386 指令集补完（阶段一：32 位操作数尺寸） | Accepted | [摘要](digests/0001-0050.md#adr-0020) |
-| [ADR-0021](0021-386-new-instructions.md) | 80386 指令集补完（阶段二：386 新增指令） | Accepted | [摘要](digests/0001-0050.md#adr-0021) |
-| [ADR-0022](0022-control-debug-test-registers.md) | 80386 指令集补完（阶段三：控制/调试/测试寄存器） | Accepted | [摘要](digests/0001-0050.md#adr-0022) |
-| [ADR-0023](0023-32bit-addressing.md) | 80386 指令集补完（阶段四：32 位地址） | Accepted | [摘要](digests/0001-0050.md#adr-0023) |
-| [ADR-0024](0024-bits-32.md) | 80386 指令集补完（阶段五：bits 32） | Accepted | [摘要](digests/0001-0050.md#adr-0024) |
-| [ADR-0025](0025-short-form-selection.md) | 短形式与立即数宽度择优 | Accepted | [摘要](digests/0001-0050.md#adr-0025) |
-| [ADR-0026](0026-sys-286-family.md) | 80286 系统指令族：LAR / LSL / ARP… | Accepted | [摘要](digests/0001-0050.md#adr-0026) |
-| [ADR-0027](0027-far-pointer-symbol.md) | 远指针的符号求值（bin）与「不做重定位」的边界 | Accepted | [摘要](digests/0001-0050.md#adr-0027) |
-| [ADR-0028](0028-listing-symbols-xref.md) | 清单的符号表与交叉引用附录 | Accepted | [摘要](digests/0001-0050.md#adr-0028) |
-| [ADR-0029](0029-perf-reg-lookup.md) | 性能：寄存器查找改为生成期排序索引 + 二分 | Accepted | [摘要](digests/0001-0050.md#adr-0029) |
+| [ADR-0020](0020-386-32bit-operand-size.md) | 80386 instruction-set completion (stage one: 32-bit operand size) | Accepted | [摘要](digests/0001-0050.md#adr-0020) |
+| [ADR-0021](0021-386-new-instructions.md) | 80386 instruction-set completion (stage two: 386 additions) | Accepted | [摘要](digests/0001-0050.md#adr-0021) |
+| [ADR-0022](0022-control-debug-test-registers.md) | 80386 instruction-set completion (stage three: control/debug/test registers) | Accepted | [摘要](digests/0001-0050.md#adr-0022) |
+| [ADR-0023](0023-32bit-addressing.md) | 80386 instruction-set completion (stage four: 32-bit addressing) | Accepted | [摘要](digests/0001-0050.md#adr-0023) |
+| [ADR-0024](0024-bits-32.md) | 80386 instruction-set completion (stage five: `bits 32`) | Accepted | [摘要](digests/0001-0050.md#adr-0024) |
+| [ADR-0025](0025-short-form-selection.md) | Short forms and immediate-width selection | Accepted | [摘要](digests/0001-0050.md#adr-0025) |
+| [ADR-0026](0026-sys-286-family.md) | The 80286 system-instruction family: LAR / LSL / ARPL… | Accepted | [摘要](digests/0001-0050.md#adr-0026) |
+| [ADR-0027](0027-far-pointer-symbol.md) | Symbol evaluation in far pointers (bin) and the boundary of "no relocations" | Accepted | [摘要](digests/0001-0050.md#adr-0027) |
+| [ADR-0028](0028-listing-symbols-xref.md) | The listing's symbol table and cross-reference appendix | Accepted | [摘要](digests/0001-0050.md#adr-0028) |
+| [ADR-0029](0029-perf-reg-lookup.md) | Performance: register lookup as a generated sorted index + binary search | Accepted | [摘要](digests/0001-0050.md#adr-0029) |
 | [ADR-0030](0030-small-fixes.md) | 既有编码/清单小问题清理（xchg 短形式、les 显… | Accepted | [摘要](digests/0001-0050.md#adr-0030) |
 | [ADR-0031](0031-correctness-gaps.md) | 正确性补口（imm64、rax 累加器、别名、64 位… | Accepted | [摘要](digests/0001-0050.md#adr-0031) |
 | [ADR-0032](0032-length-optimization.md) | 编码长度择优（mov imm32 零扩展短形式、[re… | Accepted | [摘要](digests/0001-0050.md#adr-0032) |

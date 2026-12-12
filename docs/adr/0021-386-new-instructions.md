@@ -1,67 +1,67 @@
 ---
-title: 80386 指令集补完（阶段二：386 新增指令）
+title: "80386 instruction-set completion (stage two: 386 additions)"
 adr_id: ADR-0021
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0021 80386 指令集补完（阶段二：386 新增指令）
+# ADR-0021 80386 instruction-set completion (stage two: 386 additions)
 
-- **状态**：Accepted（2026-11-18 用户「继续」指令后批准，TC-021 已按本 ADR 落地；实施偏离见 §7）
-- **日期**：2026-11-18
-- **影响范围**：`tools/insns.dat`（`shld`/`shrd`、`lfs`/`lgs`/`lss`、`pushad`/`popad`/`pushfd`/`popfd`/`pushfw`/`popfw`/`insd`/`outsd`、`pusha`/`popa`/`pushf`/`popf` 四行修正）、`tools/gen_insn_tables.py`（`FIXED` 组合模式前缀）、`src/lang_insn_tables.h`（生成物）、`src/lang_asm.c`（`emit_gpr_form` 的 `cl` 尾操作数）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/development-{status,log}.md`
-- **前置**：ADR-0020（S1 32 位操作数）已 Accepted 并落地
+- **Status**: Accepted (approved by the user's "continue" directive 2026-11-18; TC-021 landed this ADR, with the implementation deviations listed in §7)
+- **Date**: 2026-11-18
+- **Impact**: `tools/insns.dat` (`shld`/`shrd`, `lfs`/`lgs`/`lss`, `pushad`/`popad`/`pushfd`/`popfd`/`pushfw`/`popfw`/`insd`/`outsd`, corrections to the four `pusha`/`popa`/`pushf`/`popf` rows), `tools/gen_insn_tables.py` (combined mode prefixes on `FIXED`), `src/lang_insn_tables.h` (generated), `src/lang_asm.c` (the trailing `cl` operand of `emit_gpr_form`), `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md`, `docs/design-insn-tables.md`, `docs/development-{status,log}.md`
+- **Prerequisite**: ADR-0020 (S1, 32-bit operands) is Accepted and landed
 
-## 1. 背景与问题
+## 1. Context and problem
 
-ADR-0020 §1.1 把「80386 的全部指令」分成五段，S1 已完成。本段是 **S2：386 新增指令**，即 8086/80186/286 完全没有、由 386 引入的那批助记符。它们与前缀机制无关，缺的纯粹是数据行与两处小的机制空白。
+ADR-0020 §1.1 split "all 80386 instructions" into five stages and S1 is done. This stage is **S2: the 386 additions**, the mnemonics that the 8086/80186/286 lack entirely and the 386 introduced. They have nothing to do with the prefix machinery; what is missing is purely data rows plus two small mechanism gaps.
 
-### 1.1 当前实测（`temp/build-v2`，2026-11-18，`bits 16` + `cpu 386`）
+### 1.1 Measured today (`temp/build-v2`, 2026-11-18, `bits 16` + `cpu 386`)
 
-| 源码 | Tatum（现在） | NASM 3.02 |
+| Source | Tatum (now) | NASM 3.02 |
 | --- | --- | --- |
 | `shld ax, bx, 4` | `unsupported instruction 'shld'` | `0F A4 D8 04` |
-| `shld ax, bx, cl` | 同上 | `0F A5 D8` |
-| `shld eax, ebx, 4` | 同上 | `66 0F A4 D8 04` |
-| `shld eax, ebx, cl` | 同上 | `66 0F A5 D8` |
-| `shld word [bx], ax, 4` | 同上 | `0F A4 07 04` |
-| `shld dword [bx], eax, cl` | 同上 | `66 0F A5 07` |
-| `shrd ax, bx, 4` / `shrd eax, ebx, cl` | 同上 | `0F AC D8 04` / `66 0F AD D8` |
-| `pushad` / `popad` | 同上 | `66 60` / `66 61` |
-| `pushfd` / `popfd` | 同上 | `66 9C` / `66 9D` |
-| `lfs ax, [bx]` / `lfs eax, [bx]` | 同上 | `0F B4 07` / `66 0F B4 07` |
-| `lgs ax, [bx]` / `lgs eax, [bx]` | 同上 | `0F B5 07` / `66 0F B5 07` |
-| `lss ax, [bx]` / `lss eax, [bx]` | 同上 | `0F B2 07` / `66 0F B2 07` |
-| `insd` / `outsd` | 同上 | `66 6D` / `66 6F` |
-| `smsw eax` / `lmsw ax` | `66 0F 01 E0` / `0F 01 F0` ✅ | 同 |
-| `pusha` / `pushf`（`bits 16`） | `60` / `9C` ✅ | 同 |
+| `shld ax, bx, cl` | same | `0F A5 D8` |
+| `shld eax, ebx, 4` | same | `66 0F A4 D8 04` |
+| `shld eax, ebx, cl` | same | `66 0F A5 D8` |
+| `shld word [bx], ax, 4` | same | `0F A4 07 04` |
+| `shld dword [bx], eax, cl` | same | `66 0F A5 07` |
+| `shrd ax, bx, 4` / `shrd eax, ebx, cl` | same | `0F AC D8 04` / `66 0F AD D8` |
+| `pushad` / `popad` | same | `66 60` / `66 61` |
+| `pushfd` / `popfd` | same | `66 9C` / `66 9D` |
+| `lfs ax, [bx]` / `lfs eax, [bx]` | same | `0F B4 07` / `66 0F B4 07` |
+| `lgs ax, [bx]` / `lgs eax, [bx]` | same | `0F B5 07` / `66 0F B5 07` |
+| `lss ax, [bx]` / `lss eax, [bx]` | same | `0F B2 07` / `66 0F B2 07` |
+| `insd` / `outsd` | same | `66 6D` / `66 6F` |
+| `smsw eax` / `lmsw ax` | `66 0F 01 E0` / `0F 01 F0` ✅ | same |
+| `pusha` / `pushf` (`bits 16`) | `60` / `9C` ✅ | same |
 
-### 1.2 顺带查出的两个既有缺陷（同一批行，必须一起改）
+### 1.2 Two existing defects found along the way (same rows, must be fixed together)
 
-改 `pushad`/`pushfd` 要动 `FIXED.o16`/`FIXED.o32` 那四行，实测期间发现它们在 `bits 64` 下本来就错：
+Changing `pushad`/`pushfd` means touching the four `FIXED.o16`/`FIXED.o32` rows, which turned out to be wrong under `bits 64` already:
 
-| `bits 64` 源码 | Tatum（现在） | NASM 3.02 |
+| `bits 64` source | Tatum (now) | NASM 3.02 |
 | --- | --- | --- |
 | `pusha` / `popa` | `66 60` / `66 61` | `error: instruction not supported in 64-bit mode` |
 | `pushf` / `popf` | `66 9C` / `66 9D` | `9C` / `9D` |
 | `pushfw` / `popfw` | `unsupported instruction` | `66 9C` / `66 9D` |
 
-- `pusha`/`popa` 在 64 位模式根本不存在，Tatum 却发出 `66 60`（错码）。
-- `pushf`/`popf` 在 64 位模式压的是 64 位 RFLAGS（`9C`），Tatum 当成 16 位形式发了 `66`——**这是 `FIXED.o16` 在 `bits 64` 下的系统性误解**：`o16` 的含义是「本形式的操作数宽度是 16」，而 `pushf` 的宽度其实是**模式默认宽度**（16 位模式 16、32 位模式 32、64 位模式 64）。`cbw`/`cwd`（`98`/`99`）同样受影响，但它们在 `bits 64` 下的 `66 98`/`66 99` **恰好与 NASM 一致**（NASM 把 `cbw` 定义成「16 位累加器」而非模式默认），故只有 `pushf`/`popf` 是错的。
+- `pusha`/`popa` do not exist in 64-bit mode at all, yet Tatum emits `66 60` (a wrong encoding).
+- `pushf`/`popf` push the 64-bit RFLAGS in 64-bit mode (`9C`), but Tatum treats them as the 16-bit form and emits `66` - **a systematic misreading of `FIXED.o16` under `bits 64`**: `o16` means "this form's operand width is 16", whereas `pushf`'s width is really the **mode default width** (16 in 16-bit mode, 32 in 32-bit mode, 64 in 64-bit mode). `cbw`/`cwd` (`98`/`99`) are affected too, but their `66 98`/`66 99` under `bits 64` **happens to match NASM** (NASM defines `cbw` as "16-bit accumulator" rather than the mode default), so only `pushf`/`popf` are wrong.
 
-### 1.3 为什么这一段值得单独做
+### 1.3 Why this stage deserves its own card
 
-- 规模小、收益直接：`shld`/`shrd` 与 `lfs`/`lgs`/`lss` 是 16 位保护模式代码里最常用的 386 特有指令，`pushad`/`popad` 是中断/过程序言的标准写法。
-- 机制空白只有两处，且都在「形式的表达力」而非「编码计算」上：①`FIXED` 无法表达「同时是 32 位操作数、又只属于非 64 位模式」；②`/s` 形式无法把 `cl` 放在末尾（`shld` 的 `0F A5` 是「rm ← rm+reg 移位 cl 位」，寄存器源在中间、`cl` 在末尾）。
+- Small and directly valuable: `shld`/`shrd` and `lfs`/`lgs`/`lss` are the 386-specific instructions 16-bit protected-mode code uses most, and `pushad`/`popad` are the standard interrupt/procedure prologue.
+- Only two mechanism gaps exist, and both concern a form's expressiveness rather than encoding arithmetic: ①`FIXED` cannot express "a 32-bit operand that also belongs only to non-64-bit modes"; ②the `/s` form cannot put `cl` at the end (`shld`'s `0F A5` is "rm ← rm shifted left by reg bits, count in cl", with the register source in the middle and `cl` at the end).
 
-## 2. 决定
+## 2. Decision
 
-### D1 `shld`/`shrd` 用既有的 `/s` 形式，补一条 `cl` 尾部规则
+### D1 `shld`/`shrd` use the existing `/s` form plus one trailing-`cl` rule
 
-数据行（与 `bt`/`bts` 同一形状，`/s` 即「rm = 第一操作数、reg = 最后一个非立即数操作数」）：
+Data rows (same shape as `bt`/`bts`, where `/s` means "rm = the first operand, reg = the last non-immediate operand"):
 
 ```
 shld        gprmW,gprW,cl     GPR.0F:A5/s          i386
@@ -70,38 +70,38 @@ shrd        gprmW,gprW,cl     GPR.0F:AD/s          i386
 shrd        gprmW,gprW,imm    GPR.0F:AC/s+ib       i386
 ```
 
-生成器早就算对了 `last`（`gen_insn_tables.py` 的 `/s` 校验里已有 `while last >= 0 and ops[last] in ("imm", "cl")`），但**发射端没有**：`emit_gpr_form` 只跳过 `f->imm`，`cl` 会被当成 reg 字段取 `cl->code`（=1），编出错误的 ModRM。修法是在 `emit_gpr_form` 里补同样的一句：
+The generator already computed `last` correctly (the `/s` check in `gen_insn_tables.py` already has `while last >= 0 and ops[last] in ("imm", "cl")`), but **the emitter did not**: `emit_gpr_form` only skips `f->imm`, so `cl` was taken as the reg field's `cl->code` (=1) and produced a wrong ModRM. The fix is the same line in `emit_gpr_form`:
 
 ```c
     if (last >= 0 && f->ops[last] == INSN_OP_CL) { last--; }
 ```
 
-**为什么改发射端而不是给 `shld` 造新形式**：`cl` 的「不进 ModRM、只是寄存器源」语义与移位指令的 `D2/D3` 完全一样（那边靠 `/N` 把 reg 字段写死，掩盖了这个空白）。补齐后 `/s` + `cl` 是通用能力，`rcl`/`rcr` 将来若要走 `/s` 也不用再动。
+**Why fix the emitter instead of inventing a new form for `shld`**: the semantics of `cl` - "not part of ModRM, merely a register source" - are exactly those of the shift instructions' `D2/D3` (which hard-wire the reg field via `/N` and thereby hide the gap). Once filled, `/s` + `cl` is a general capability, and `rcl`/`rcr` will need no further work should they ever move to `/s`.
 
-`gprmW`/`gprW` 让它自动覆盖 16/32/64 三种宽度：`shld rax, rbx, 4` = `48 0F A4 D8 04`（REX.W 由 `build_rex` 给出），`0x66` 由 `want_size_prefix`（ADR-0020 D1）给出。
+`gprmW`/`gprW` covers all three widths automatically: `shld rax, rbx, 4` = `48 0F A4 D8 04` (REX.W comes from `build_rex`) and `0x66` from `want_size_prefix` (ADR-0020 D1).
 
-### D2 `FIXED` 支持组合模式前缀（`o32.n64`）
+### D2 `FIXED` supports combined mode prefixes (`o32.n64`)
 
-`pushad`/`popad`/`pushfd`/`popfd` 既要「32 位操作数」（`bits 16` 下发 `0x66`）又要「64 位模式不可编码」，而 `ENC_FIXED_RE` 的前缀组只允许**一个**前缀。改为「零个或多个」：
+`pushad`/`popad`/`pushfd`/`popfd` need both "32-bit operand" (`0x66` in `bits 16`) and "not encodable in 64-bit mode", while the prefix group of `ENC_FIXED_RE` allows **one** prefix only. Make it "zero or more":
 
 ```python
 r"^FIXED\.((?:(?:o16|o32|m64|n64)\.)*)((?:[0-9A-Fa-f]{2}){1,4})"
 r"(?:\.(rep|repc))?$"
 ```
 
-解析改为在集合里查（`pfx = m.group(1).split(".")`）。`o16`/`o32`/`m64`/`n64` 彼此正交，组合语义无需新定义：`o32` 管 `0x66`、`n64` 管模式拒绝，判定仍在原有两处（`o32` 在 `emit_fixed_form`，`n64` 在 `emit_insn_form` 入口，见 TC-014）。
+Parsing becomes a set lookup (`pfx = m.group(1).split(".")`). `o16`/`o32`/`m64`/`n64` are mutually orthogonal, so the combined semantics need no new definition: `o32` governs `0x66`, `n64` governs the mode rejection, and the decisions stay in their two existing spots (`o32` in `emit_fixed_form`, `n64` at the `emit_insn_form` entry, see TC-014).
 
-**否决的替代方案**：给 `FIXED` 加一个 `m32`（「只在 32 位模式」）前缀去和 `n64` 二选一——不成立，因为 `bits 16` 也要能编 `pushad`。
+**Rejected alternative**: give `FIXED` an `m32` prefix ("32-bit mode only") to choose instead of `n64` - it does not work, because `bits 16` must be able to encode `pushad` too.
 
-### D3 `pushf`/`popf` 改为模式默认宽度，新增 `pushfw`/`popfw`
+### D3 `pushf`/`popf` become mode-default width; `pushfw`/`popfw` are added
 
-`pushf`/`popf` 去掉 `o16`（`FIXED.9C`/`FIXED.9D`），语义变为「压本模式默认宽度的标志」：`bits 16` → `9C`、`bits 32` → `9C`、`bits 64` → `9C`。原本想要的 16 位形式由新增的 `pushfw`/`popfw`（`FIXED.o16.9C`）承担，`pushfd`/`popfd`（`FIXED.o32.n64.9C`）承担 32 位形式。三者与 NASM 在 `bits 16`/`bits 32`/`bits 64` 三档逐一对齐（`pushfw` 在 64 位模式 = `66 9C`，NASM 同样接受）。
+`pushf`/`popf` drop `o16` (`FIXED.9C`/`FIXED.9D`) and mean "push the flags at this mode's default width": `bits 16` → `9C`, `bits 32` → `9C`, `bits 64` → `9C`. The 16-bit form originally intended moves to the new `pushfw`/`popfw` (`FIXED.o16.9C`), and the 32-bit form to `pushfd`/`popfd` (`FIXED.o32.n64.9C`). The three line up with NASM one by one across `bits 16`/`bits 32`/`bits 64` (`pushfw` in 64-bit mode = `66 9C`, which NASM accepts too).
 
-`pusha`/`popa` 加 `n64`（`FIXED.o16.n64.60`/`.61`）：16 位模式 `60`、32 位模式 `66 60`、64 位模式拒绝。`pushad`/`popad` 同理（`FIXED.o32.n64.60`/`.61`）。
+`pusha`/`popa` gain `n64` (`FIXED.o16.n64.60`/`.61`): `60` in 16-bit mode, `66 60` in 32-bit mode, rejected in 64-bit mode. Likewise `pushad`/`popad` (`FIXED.o32.n64.60`/`.61`).
 
-**代价**：`pushf` 在 `bits 64` 的字节从 `66 9C` 变 `9C`——这是**修 bug**，不是破坏兼容；受影响的旧断言为零（`test_lang_asm` 里没有 `bits 64` 的 `pushf` 断言，已核对）。
+**Cost**: `pushf`'s bytes under `bits 64` change from `66 9C` to `9C` - this is **a bug fix**, not a compatibility break; no old assertion is affected (there is no `bits 64` `pushf` assertion in `test_lang_asm`, verified).
 
-### D4 `lfs`/`lgs`/`lss` 两个宽度各一行，不限模式
+### D4 `lfs`/`lgs`/`lss`: one row per width, mode-unrestricted
 
 ```
 lfs         gpr16,mfarld      GPR.0F:B4/r              i386
@@ -112,59 +112,59 @@ lss         gpr16,mfarld      GPR.0F:B2/r              i386
 lss         gpr32,mfarld      GPR.0F:B2/r              i386
 ```
 
-- 复用 `les`/`lds` 已有的 `mfarld` 操作数类型（`far` 可省略、写了也算冗余修饰符，`F_FAR_OK` 见 ADR-0020 §7）。
-- **不加 `B16`**：`0F B4/B5/B2` 在 64 位模式是合法指令（`lfs rax, [rbx]` = `48 0F B4 03`），与 `les`/`lds` 不同（后两者的 `C4`/`C5` 在 64 位模式是 VEX 前缀，必须 `B16`）。
-- 宽度完全由寄存器操作数给出（`mfarld` 带 `F_NOSHARE`），`0x66`/REX.W 照旧由 S1 的判据负责。
-- **实施时改为每个助记符一行 `gprW,mfarld`**（`gprW` 带 `F_NO_BYTE`，本身就是 16/32/64 且排除 `al`），原因见 §7 第 1 条。
+- Reuses the `mfarld` operand type that `les`/`lds` already use (`far` may be omitted; writing it counts as a redundant qualifier, `F_FAR_OK` per ADR-0020 §7).
+- **No `B16`**: `0F B4/B5/B2` are valid instructions in 64-bit mode (`lfs rax, [rbx]` = `48 0F B4 03`), unlike `les`/`lds` (whose `C4`/`C5` are VEX prefixes in 64-bit mode and therefore need `B16`).
+- The width comes entirely from the register operand (`mfarld` carries `F_NOSHARE`); `0x66`/REX.W remain S1's business.
+- **Changed during implementation to one `gprW,mfarld` row per mnemonic** (`gprW` carries `F_NO_BYTE`, is itself 16/32/64 and excludes `al`), see §7 item 1.
 
-### D5 `insd`/`outsd` 只是 `FIXED.o32`
+### D5 `insd`/`outsd` are just `FIXED.o32`
 
-`6D`/`6F` 在 `bits 16` 下要 `66`、在 `bits 64` 下不要（`insd`/`outsd` 在 64 位模式仍是 32 位操作数）——正是 `o32` 的语义，**不加 `n64`**。与既有的 `insw`/`outsw`（`FIXED.o16`）成对。
+`6D`/`6F` need `66` in `bits 16` and none in `bits 64` (`insd`/`outsd` still take a 32-bit operand in 64-bit mode) - exactly `o32`'s semantics, so **no `n64`**. They pair up with the existing `insw`/`outsw` (`FIXED.o16`).
 
-### D6 `smsw`/`lmsw`/`str`/`sldt` 的 32 位形式已可用，只补测试
+### D6 The 32-bit forms of `smsw`/`lmsw`/`str`/`sldt` already work; tests only
 
-实测 `smsw eax` = `66 0F 01 E0`、`lmsw ax` = `0F 01 F0`，与 NASM 一致（S1 的 `allow_wide` + `want_size_prefix` 已覆盖）。本段**不改代码**，只在 `test_lang_asm` 补断言把这个契约钉住。
+Measured `smsw eax` = `66 0F 01 E0` and `lmsw ax` = `0F 01 F0`, both matching NASM (S1's `allow_wide` + `want_size_prefix` already cover them). This stage **changes no code**, only adds assertions in `test_lang_asm` to pin the contract down.
 
-## 3. 不做的事
+## 3. Out of scope
 
-1. **不加 `push imm32`**：仍卡在「立即数宽度择优」（ADR-0020 §7 已记），与 S2 无关。
-2. **不做 `shld`/`shrd` 的 `bts` 式宽内存形式**：不需要——`gprmW` 已覆盖寄存器与内存两种目的操作数。
-3. **不改 `cbw`/`cwd` 在 `bits 64` 的 `66`**：与 NASM 一致，不动。
-4. **不做 `bits 32`**（S5/G4）：`pusha` 在 32 位模式的 `66 60` 无人验证，S5 落地时再一起看。
-5. **不补 `386` 的其余边角**：`mov cr/dr/tr`（S3）、32 位地址（S4）不在本段。
+1. **No `push imm32`**: still blocked on "immediate width selection" (recorded in ADR-0020 §7) and unrelated to S2.
+2. **No `bts`-style wide memory forms for `shld`/`shrd`**: unnecessary - `gprmW` already covers register and memory destinations alike.
+3. **No change to `cbw`/`cwd`'s `66` under `bits 64`**: it matches NASM, leave it.
+4. **No `bits 32`** (S5/G4): nobody verifies `pusha`'s `66 60` in 32-bit mode, so look at it together when S5 lands.
+5. **No remaining `386` corners**: `mov cr/dr/tr` (S3) and 32-bit addressing (S4) are not in this stage.
 
-## 4. 替代方案与否决
+## 4. Alternatives rejected
 
-| 方案 | 否决理由 |
+| Alternative | Why rejected |
 | --- | --- |
-| `shld`/`shrd` 用专门的新 `kind`（像 `enter` 那样） | 运算数结构是标准「rm, reg, cl/imm」，`/s` 加一条 `cl` 规则即可；新 kind 要多写匹配 + 发射 + 门控三套代码，且 `enter` 之所以新 kind 是因为**两个立即数的宽度不同**，这里不存在 |
-| 给 `cl` 造一个「隐式操作数」类型词 | 生成器的 `/s` 校验已经认 `cl`，缺的只是发射端一句跳过；造新词会让 `D2/D3` 的既有行也要跟着改 |
-| `FIXED` 用 `m32`（只在 32 位模式）代替 `o32.n64` | `bits 16` 也要能编 `pushad`，`m32` 表达不了 |
-| `pushf` 保持 `FIXED.o16`，另加 `pushfq` | 那 `bits 64` 的 `pushf` 仍是 `66 9C`（错），且 NASM 的 `pushf` 就是模式默认；让 `pushf` 正确、`pushfw`/`pushfd` 显式更符合「默认宽度」这条既有不变量 |
-| `lfs`/`lgs`/`lss` 只做 `bits 16`（加 `B16`） | `0F B4` 在 64 位模式合法且 NASM 支持，人为限制反而制造新的「与 NASM 不一致」缺口 |
-| `insd`/`outsd` 加 `n64` | 它们在 64 位模式**是**合法的，而 `o32` 恰好不发 `66`，加 `n64` 会错拒 |
+| A dedicated new `kind` for `shld`/`shrd` (as with `enter`) | the operand structure is the standard "rm, reg, cl/imm", so `/s` plus one `cl` rule suffices; a new kind means three more code sets (match, emit, gate), and `enter` needed one only because its **two immediates have different widths**, which is not the case here |
+| A new "implicit operand" type word for `cl` | the generator's `/s` check already recognises `cl`; only one skip line is missing in the emitter; a new word would force the existing `D2/D3` rows to change as well |
+| `m32` ("32-bit mode only") on `FIXED` instead of `o32.n64` | `bits 16` must encode `pushad` too, and `m32` cannot express that |
+| Keep `pushf` as `FIXED.o16` and add `pushfq` | that leaves `bits 64` `pushf` at `66 9C` (wrong), and NASM's `pushf` is the mode default anyway; making `pushf` correct and `pushfw`/`pushfd` explicit better matches the existing "default width" invariant |
+| `lfs`/`lgs`/`lss` only for `bits 16` (adding `B16`) | `0F B4` is valid in 64-bit mode and NASM supports it, so an artificial restriction only creates a new "differs from NASM" gap |
+| `n64` on `insd`/`outsd` | they **are** valid in 64-bit mode and `o32` emits no `66` there, so `n64` would reject them wrongly |
 
-## 5. 验证计划
+## 5. Verification plan
 
-1. **逐例对拍**（每例独立目录，规避 BUG-019 的「失败时残留前例字节」）：§1.1 与 §1.2 的**全部** 30 条写法 × `bits 16`/`bits 32`/`bits 64` 三档与 NASM 3.02 逐字节核对（`bits 32` 只有 NASM 侧有值，用于确认 `pushad`/`pushfd`/`pusha` 的多档语义没写反）。
-2. **单测**：`test_lang_asm` 新增正例（`shld`/`shrd` 四形式 × 三宽度、`lfs`/`lgs`/`lss` × 两宽度、`pushad`/`popad`/`pushfd`/`popfd`/ `pushfw`/`popfw`/`insd`/`outsd`、`smsw`/`lmsw` 32 位）、负例（`bits 64` 的 `pusha`/`popa`/`pushad`/`popad`/`pushfd`/`popfd`；`cpu 8086` 的 `shld`/`lfs`；`shld` 缺第三操作数）、不变式（`pushf` 在 `bits 16`/`bits 64` 都是 `9C`）。
-3. **回归**：`nasm_diff_8086`（303 例）与 `iced_check_8086`（276 例）必须零变化——S2 的指令全部要 `cpu 386`，进不了固定 `cpu 8086` 的矩阵。
-4. **完整 ctest**：Debug 与 Release 各 232 用例全通过。
-5. **四道文档门禁** + `doc_version --bump`。
+1. **Case-by-case comparison** (one directory per case, avoiding BUG-019's "leftover bytes from the previous case on failure"): **all** 30 spellings of §1.1 and §1.2 × the three modes `bits 16`/`bits 32`/`bits 64`, compared byte by byte against NASM 3.02 (only NASM has values for `bits 32`, used to confirm the multi-mode semantics of `pushad`/`pushfd`/`pusha` were not inverted).
+2. **Unit tests**: `test_lang_asm` gains positive cases (`shld`/`shrd` four forms × three widths, `lfs`/`lgs`/`lss` × two widths, `pushad`/`popad`/`pushfd`/`popfd`/ `pushfw`/`popfw`/`insd`/`outsd`, 32-bit `smsw`/`lmsw`), negative cases (`pusha`/`popa`/`pushad`/`popad`/`pushfd`/`popfd` under `bits 64`; `shld`/`lfs` under `cpu 8086`; `shld` missing its third operand) and invariants (`pushf` is `9C` in both `bits 16` and `bits 64`).
+3. **Regression**: `nasm_diff_8086` (303 cases) and `iced_check_8086` (276 cases) must change not at all - every S2 instruction needs `cpu 386` and cannot enter the fixed `cpu 8086` matrix.
+4. **Full ctest**: 232 cases each in Debug and Release, all passing.
+5. **The four documentation gates** plus `doc_version --bump`.
 
-## 6. 落地顺序
+## 6. Landing order
 
-1. `gen_insn_tables.py`：`ENC_FIXED_RE` 多前缀 + 文档注释；`src/lang_asm.c`：`emit_gpr_form` 跳过 `cl`。
-2. `insns.dat`：`shld`/`shrd` 四行（插在 `bt` 族之后）、`lfs`/`lgs`/`lss` 六行（插在 `les`/`lds` 之后）、`pushad` 族八行（替换 `pusha`/`pushf` 四行）、`insd`/`outsd` 两行（`insw`/`outsw` 之后）。
-3. 重生成 `src/lang_insn_tables.h`，跑 `check_insn_tables.py`。
-4. 补单测 → 逐例对拍 → 四面验证 → 文档同步 → 提交。
+1. `gen_insn_tables.py`: multi-prefix `ENC_FIXED_RE` plus a doc comment; `src/lang_asm.c`: `emit_gpr_form` skips `cl`.
+2. `insns.dat`: the four `shld`/`shrd` rows (after the `bt` family), the six `lfs`/`lgs`/`lss` rows (after `les`/`lds`), the eight `pushad`-family rows (replacing the four `pusha`/`pushf` rows), the two `insd`/`outsd` rows (after `insw`/`outsw`).
+3. Regenerate `src/lang_insn_tables.h` and run `check_insn_tables.py`.
+4. Add unit tests → case-by-case comparison → four-way verification → docs sync → commit.
 
-## 7. 实施偏离与新增（2026-11-18，TC-021）
+## 7. Implementation deviations and additions (2026-11-18, TC-021)
 
-| # | 项 | ADR 原计划 | 实际做法 | 原因 |
+| # | Item | ADR plan | What was done | Reason |
 | --- | --- | --- | --- | --- |
-| 1 | `lfs`/`lgs`/`lss` 的形式数 | D4 写「两个宽度各一行」（6 行） | 每个助记符**一行** `gprW,mfarld`（3 行） | `gprW` 带 `F_NO_BYTE`，本身就把 16/32/64 全覆盖且排除 `al`。先按 6 行写完实测 `lfs rax, [rbx]` 报「must be a 16-bit general register」（缺 64 位那一段），改用 `gprW` 后一行即够：形式数 2255 → **2252** |
-| 2 | `bits 64` 的负例怎么写 | 计划「`bits 64` + `cpu 386`」 | 去掉 `cpu 386` | `bits 64` 与 `cpu 386` 本身冲突，会先报「386 不能执行 64 位代码」，盖住 `n64` 那条判定 |
-| 3 | `TC-020` 引入的告警 | 未列 | `emit_insn_form` 的 `far` 循环改 `i < (unsigned)ol->n` | 编译告警 C4018（有符号/无符号比较），是上一卡留下的 |
-| 4 | `bits 64` 的 6 条拒绝文案 | 未约定 | 保留 `instruction 'pusha' is not available in 64-bit mode` | NASM 分别是 `not supported in 64-bit mode`（`pusha`/`pushad` 族）与 `not valid with 32-bit operand size`（`pushfd`/`popfd`）。两侧都拒、不该发字节，文案沿用项目既有的 `n64` 口径（TC-014 冻结） |
-| 5 | `check_insn_tables` 用例 | 未列 | 新增 1 条合法（`o32.n64` 同时落盘）与 1 条非法（`o32.m32` 拼错） | 组合前缀是新的表达力，需要门禁钉住 |
+| 1 | number of forms for `lfs`/`lgs`/`lss` | D4 said "one row per width" (6 rows) | **one row** `gprW,mfarld` per mnemonic (3 rows) | `gprW` carries `F_NO_BYTE` and already covers 16/32/64 while excluding `al`. Written as 6 rows first, the measurement showed `lfs rax, [rbx]` reporting "must be a 16-bit general register" (the 64-bit slot was missing); with `gprW` one row suffices: forms 2255 → **2252** |
+| 2 | how to write `bits 64` negative cases | planned "`bits 64` + `cpu 386`" | dropped `cpu 386` | `bits 64` and `cpu 386` conflict on their own and report "386 cannot execute 64-bit code" first, masking the `n64` decision |
+| 3 | warning introduced by `TC-020` | not listed | the `far` loop in `emit_insn_form` became `i < (unsigned)ol->n` | compiler warning C4018 (signed/unsigned comparison), left over from the previous card |
+| 4 | the wording of the six `bits 64` rejections | unspecified | kept `instruction 'pusha' is not available in 64-bit mode` | NASM says `not supported in 64-bit mode` (`pusha`/`pushad` family) and `not valid with 32-bit operand size` (`pushfd`/`popfd`) respectively. Both sides reject and no bytes should be emitted, so the wording follows the project's existing `n64` line (frozen by TC-014) |
+| 5 | `check_insn_tables` cases | not listed | one new valid case (`o32.n64` persists together) and one invalid case (a misspelt `o32.m32`) | combined prefixes are new expressiveness and need a gate to pin them down |

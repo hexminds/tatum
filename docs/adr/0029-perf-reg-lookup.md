@@ -1,111 +1,111 @@
 ---
-title: 性能：寄存器查找改为生成期排序索引 + 二分
+title: "Performance: register lookup becomes a generated sorted index + binary search"
 adr_id: ADR-0029
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0029 性能：寄存器查找改为生成期排序索引 + 二分
+# ADR-0029 Performance: register lookup becomes a generated sorted index + binary search
 
-- **状态**：Accepted（用户 2026-11-19 在「下一步」卡片中选「F：性能（先建基线）」）
-- **日期**：2026-11-19
-- **影响范围**：`tools/gen_cpu_tables.py`（新增 `REG_NAME_ORDER[]`）、`src/lang_cpu_tables.h`（生成物）、`src/lang_asm.c`（`reg_lookup`）、`tools/bench_assemble.py`（新建测量脚本）、`docs/09-operations.md`（测量口径）、`docs/03-requirements.md`（NFR-07）、`docs/07-traceability.md`、`docs/development-{status,log}.md`、`docs/plan/roadmap.md`（F 组收口）
-- **前置**：`docs/plan/roadmap.md` §10（F1/F2 的定义与「未测量不优化」）、ADR-0003（生成物契约）、`docs/testing.md` §1.1
+- **Status**: Accepted (the user chose "F: performance (baseline first)" from the "next step" card on 2026-11-19)
+- **Date**: 2026-11-19
+- **Impact**: `tools/gen_cpu_tables.py` (new `REG_NAME_ORDER[]`), `src/lang_cpu_tables.h` (generated), `src/lang_asm.c` (`reg_lookup`), `tools/bench_assemble.py` (new measurement script), `docs/09-operations.md` (measurement method), `docs/03-requirements.md` (NFR-07), `docs/07-traceability.md`, `docs/development-{status,log}.md`, `docs/plan/roadmap.md` (closing group F)
+- **Prerequisite**: `docs/plan/roadmap.md` §10 (the definition of F1/F2 and "no optimisation without measurement"), ADR-0003 (the generated-artifact contract), `docs/testing.md` §1.1
 
-## 1. 背景与问题
+## 1. Context and problem
 
-F 组是 P8 最后一个可选阶段，路线图 §10 把它写成两条：F1 把 `reg_lookup` 的线性查找改成排序表 + 二分；F2 先测量 `dispatch_insn` 的形式匹配热点，**未测量不优化**。因此本次的第一件事不是改代码，而是建立可复现的基线。
+Group F is the last optional phase of P8, and roadmap §10 states it as two items: F1 turns `reg_lookup`'s linear search into a sorted table + binary search; F2 first measures the form-matching hot spot in `dispatch_insn`, because **there is no optimisation without measurement**. So the first task here is not to change code but to establish a reproducible baseline.
 
-`reg_lookup` 是唯一一个对寄存器表做名字查找的函数（全仓只有一处 `REGS[]` 引用），表由 `tools/regs.dat` 生成，当前 **204 条**，且表序是声明序（通用寄存器在前、向量寄存器在后），于是 `xmm12` 这类名字要走完约 90 次 `strcasecmp` 才命中。
+`reg_lookup` is the only function that looks a register up by name (the single `REGS[]` reference in the repository); the table is generated from `tools/regs.dat`, currently **204 entries**, and is in declaration order (general registers first, vector registers last), so a name like `xmm12` needs about 90 `strcasecmp` calls before it hits.
 
-## 2. 基线（改动前，Release，Windows/MSVC 本机）
+## 2. Baseline (before the change, Release, local Windows/MSVC)
 
-口径见 §4.1：合成源、预热一次、7 次取最小与中位、外部（Python）`perf_counter` 计时。脚本 `tools/bench_assemble.py` 随本次改动入库。
+The method is §4.1: a synthetic source, one warm-up, 7 timed runs reporting min and median, timed externally (Python `perf_counter`). The script `tools/bench_assemble.py` enters the repository with this change.
 
-| 负载 | 行数 | 产物 | min / med |
+| Load | Lines | Artifact | min / med |
 | --- | --- | --- | --- |
-| `int` 画像（通用寄存器 + 内存寻址） | 200003 | 600000 B | **0.744s / 0.752s** |
-| `vec` 画像（xmm/ymm 为主，名字落在表尾） | 200008 | 723095 B | **0.888s / 0.894s** |
-| `int` 画像 | 20003 | 60000 B | 0.086s / 0.087s |
-| `int` 画像（Debug 构建） | 200003 | 600000 B | 2.547s / 2.580s |
+| `int` profile (general registers + memory addressing) | 200003 | 600000 B | **0.744s / 0.752s** |
+| `vec` profile (mostly xmm/ymm, names at the end of the table) | 200008 | 723095 B | **0.888s / 0.894s** |
+| `int` profile | 20003 | 60000 B | 0.086s / 0.087s |
+| `int` profile (Debug build) | 200003 | 600000 B | 2.547s / 2.580s |
 
-插桩计数（临时补丁，测完已还原）给出两条硬数据：
+Instrumented counts (a temporary patch, reverted after measuring) give two hard numbers:
 
-- `reg_lookup` 调用 **1,462,503** 次（200k 行两趟布局 + 松弛），累计扫过 **134,250,612** 个表项，平均每次 **91.8** 个；
-- 形式匹配每个语句只检查 **4.67** 个 form（最热的 `mov` 是 13 个）。
+- `reg_lookup` is called **1,462,503** times (two-pass layout plus relaxation over 200k lines), scanning **134,250,612** table entries in total, **91.8** per call on average;
+- form matching examines **4.67** forms per statement (the hottest, `mov`, has 13).
 
-第二条直接回答了 F2：形式匹配不是热点，**改动收益上限远小于它承载的守卫语义风险**（ADR-0019/0020/0024 的模式判定全挂在这条链上）。
+The second number answers F2 directly: form matching is not a hot spot, and **the upside of changing it is far smaller than the risk to the guard semantics it carries** (the mode decisions of ADR-0019/0020/0024 all hang off that chain).
 
-## 3. 决策
+## 3. Decision
 
-### D1 排序在生成期完成，运行期只做二分
+### D1 Sorting happens at generation time; the runtime only binary-searches
 
-`tools/gen_cpu_tables.py` 额外生成一张下标索引：
+`tools/gen_cpu_tables.py` additionally generates an index of subscripts:
 
 ```c
-/* 寄存器名索引：按名字升序的下标，供二分查找。 */
+/* register-name index: subscripts in ascending name order, for binary search. */
 static const uint16_t REG_NAME_ORDER[] = { ... };
 ```
 
-`reg_lookup` 在 `REG_NAME_ORDER` 上二分，命中后返回 `&REGS[idx]`。**不在运行期 `qsort` 一次再缓存**：那需要可变全局状态与一次性初始化分支（本仓的 `Asm` 是逐实例结构，加隐式全局状态会让「无状态表」的性质退化），而数据本来就在生成期全知，排序放在生成期零成本。
+`reg_lookup` binary-searches `REG_NAME_ORDER` and returns `&REGS[idx]` on a hit. **No runtime `qsort` once and cache**: that would need mutable global state and a one-shot initialisation branch (this repository's `Asm` is a per-instance structure, and adding implicit global state would degrade the "stateless tables" property), whereas the data is fully known at generation time, making the sort free there.
 
-`REGS[]` 的声明序**保持不变**：它是数据文件的顺序，读者按 `regs.dat` 对照时需要这个顺序；二分走索引，不依赖也不改变 `REGS[]` 的序。
+`REGS[]`'s declaration order **stays unchanged**: it mirrors the data file's order, which readers need when comparing against `regs.dat`; the binary search walks the index and neither depends on nor alters `REGS[]`'s order.
 
-### D2 比较器语义自己给，不用 `strcasecmp`
+### D2 The comparator semantics are defined here, not delegated to `strcasecmp`
 
-二分要求**严格弱序**。`strcasecmp` 在当前实现里映射到 `_stricmp`，其大小写折叠跟随 locale 的 `LC_CTYPE`；本仓不调 `setlocale`，默认「C」locale 下等价于 ASCII 折叠，但把正确性寄托在「没人设 locale」上不合适。因此：
+Binary search requires a **strict weak order**. In the current implementation `strcasecmp` maps to `_stricmp`, whose case folding follows the locale's `LC_CTYPE`; this repository never calls `setlocale`, so under the default "C" locale it is equivalent to ASCII folding, but resting correctness on "nobody sets a locale" is unwise. Hence:
 
-- `reg_name_cmp` 在 `lang_asm.c` 里显式做 ASCII 折叠（`A`–`Z` → `a`–`z`）；
-- 生成器按同一规则（`name` 已校验为**小写字母数字**，Python 默认字符串序即字节序）排序并写出索引；
-- 生成器现有的名字校验（小写字母数字、无重名）就是这条序的前提，数据一违反直接生成失败，不会静默出一张乱序索引。
+- `reg_name_cmp` performs ASCII folding explicitly in `lang_asm.c` (`A`–`Z` → `a`–`z`);
+- the generator sorts by the same rule (`name` is already validated as **lowercase alphanumeric**, and Python's default string order is byte order) and writes the index;
+- the generator's existing name validation (lowercase alphanumeric, no duplicates) is the premise of that order: data violating it fails generation outright instead of silently producing an out-of-order index.
 
-### D3 F2 不实施
+### D3 F2 is not implemented
 
-形式匹配 avg 4.67 forms/语句，属噪声级。**不改**，并在路线图 F 组写明「已测量、结论是不动」，避免后人重新起念再测一遍。
+Form matching averages 4.67 forms/statement, which is noise level. It is **not changed**, and roadmap group F records "measured; conclusion is to leave it" so that later readers do not get the same idea and measure it again.
 
-### D4 不引入完美哈希
+### D4 No perfect hashing
 
-路线图 §10 已经排除（生成复杂、收益未验证）。本次数据也不支持：二分后 `reg_iters` 从 1.34 亿降到 975 万（平均 6.7 次/调用），剩下的查找成本已在噪声量级。
+Roadmap §10 already excluded it (complex to generate, unproven payoff). This round's data does not support it either: after the change `reg_iters` drops from 134 million to 9.75 million (6.7 per call on average), and the remaining lookup cost is at noise level.
 
-### D5 判据：改善幅度 + 产物零变化
+### D5 Criteria: improvement plus zero artefact change
 
-- 量化门槛：`int` 200k 负载的中位耗时**改善 ≥ 15%**（实测 −23% 至 −26%，见 §4.2），`vec` 负载同幅或更好（它是线性查找的最坏区）。
-- 硬约束：`-f bin` / `-f elf64` 产物**逐字节不变**（`nasm_diff_8086` 306 例、`iced_check_8086` 276 例零 mismatch，`golden_lang_listing` 不变），全部单测与 Debug/Release ctest 全绿。
+- Quantitative bar: the median time of the `int` 200k load **improves by ≥ 15%** (measured −23% to −26%, see §4.2), and the `vec` load improves by at least as much (it is the worst case for linear search).
+- Hard constraint: `-f bin` / `-f elf64` artifacts are **byte-for-byte unchanged** (`nasm_diff_8086` 306 cases and `iced_check_8086` 276 cases with zero mismatches, `golden_lang_listing` unchanged), with all unit tests and both Debug/Release ctest runs green.
 
-## 4. 测量口径与结果
+## 4. Measurement method and results
 
-### 4.1 口径
+### 4.1 Method
 
-- **二进制**：`Release`（性能结论只看 Release；Debug 只作参考，优化器未开时函数调用开销被放大，改善幅度虚高）。
-- **负载**：`tools/bench_assemble.py` 生成，`bits 64` + `org 0x1000`，固定块循环展开；两种画像（`int` 通用寄存器、`vec` 向量寄存器）。
-- **次数**：预热 1 次（文件缓存与进程启动不入账）+ 7 次计时，报 **min 与 med**；单次计时含进程启动与文件读写，因为使用者感受到的就是端到端时间。
-- **不进 CI**：计时断言在共享机器上必然抖动，`tools/bench_assemble.py` **不注册 CTest**，判据由人工核对并记录在本文件与本卡。
+- **Binary**: `Release` (performance conclusions come only from Release; Debug is reference only, since without the optimiser function-call overhead is inflated and the improvement looks better than it is).
+- **Load**: generated by `tools/bench_assemble.py`, `bits 64` + `org 0x1000`, a fixed block loop unrolled; two profiles (`int` general registers, `vec` vector registers).
+- **Runs**: 1 warm-up (file cache and process start not counted) + 7 timed runs, reporting **min and med**; each timing includes process start and file I/O, because that is the end-to-end time users feel.
+- **Not in CI**: timing assertions inevitably jitter on shared machines, so `tools/bench_assemble.py` is **not registered with CTest**, and the criteria are checked by hand and recorded in this document and on the card.
 
-### 4.2 结果（改动后同机同负载）
+### 4.2 Results (same machine, same loads, after the change)
 
-| 负载 | 基线 min / med | 改动后 min / med | 改善（med） |
+| Load | Baseline min / med | After min / med | Improvement (med) |
 | --- | --- | --- | --- |
 | `int` 200k | 0.744s / 0.752s | 0.569s / 0.574s | **−23.7%** |
 | `vec` 200k | 0.888s / 0.894s | 0.594s / 0.595s | **−33.4%** |
 | `int` 20k | 0.086s / 0.087s | 0.067s / 0.067s | −23.0% |
 
-插桩对照（临时补丁）：`reg_iters` 134,250,612 → 9,750,024（−92.7%），每调用平均 91.8 → 6.7 个表项。
+Instrumented comparison (temporary patch): `reg_iters` 134,250,612 → 9,750,024 (−92.7%), averaging 91.8 → 6.7 table entries per call.
 
-## 5. 不覆盖
+## 5. Not covered
 
-- 词法/解析层与 `SBuf` 追加的分配策略（未测量，无数据支持）。
-- 助记符查找（`INSN_DEFS` 已是生成期排序 + 二分，ADR-0003 的先例）。
-- 多线程/并行两趟布局。
-- 完美哈希。
-- 段内符号查找（`lang_symtab_find`）——它是按段内偏移/名字的既有结构，本次未纳入测量，不做无据改动。
+- The lexer/parser layers and `SBuf`'s append allocation strategy (not measured, no data to support it).
+- Mnemonic lookup (`INSN_DEFS` is already a generated sorted table + binary search, the precedent in ADR-0003).
+- Multi-threaded/parallel two-pass layout.
+- Perfect hashing.
+- In-section symbol lookup (`lang_symtab_find`) - it is an existing structure keyed by in-section offset/name, not measured this round, and not changed without evidence.
 
-## 6. 依据
+## 6. Evidence
 
-- `src/lang_asm.c`：`reg_lookup()`（唯一 `REGS[]` 使用者）、`dispatch_insn()` 的形式匹配循环（`for k < d->n_forms`）。
-- `src/lang_cpu_tables.h`：`REGS[]`（204 条，声明序）。
-- `tools/gen_cpu_tables.py`：`load_regs()`（名字校验：小写字母数字、无重名）、`generate()`（`REGS[]` 的写出点）。
-- `docs/plan/roadmap.md` §10：F1/F2 的定义与「未测量不优化」。
-- 用户 2026-11-19 在「下一步」卡片中选「F：性能（先建基线）」。
+- `src/lang_asm.c`: `reg_lookup()` (the only `REGS[]` user), the form-matching loop of `dispatch_insn()` (`for k < d->n_forms`).
+- `src/lang_cpu_tables.h`: `REGS[]` (204 entries, declaration order).
+- `tools/gen_cpu_tables.py`: `load_regs()` (name validation: lowercase alphanumeric, no duplicates), `generate()` (where `REGS[]` is written).
+- `docs/plan/roadmap.md` §10: the definition of F1/F2 and "no optimisation without measurement".
+- The user chose "F: performance (baseline first)" from the "next step" card on 2026-11-19.

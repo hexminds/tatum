@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.428
+version: 0.429
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 category: history
 source_of_truth: true
 ---
@@ -8402,3 +8402,30 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   stay Chinese.
 - **Verification**: `check_docs`, `doc_version --check`, `gen_test_docs --check` and
   `check_doc_links` green; 21 of 236 ADRs now translated.
+
+## 2026-12-13 ADR batch 0020–0029 translated to English (TC-340)
+
+- **Scope**: ten ADRs, `0020-386-32bit-operand-size` through `0029-perf-reg-lookup` — the 80386
+  completion series and its aftermath (32-bit operands in 16-bit mode, the 386 additions, CR/DR/TR,
+  32-bit addressing, `bits 32`, short-form and immediate-width selection, the 286 system family,
+  far-pointer symbols, the listing xref appendix, `reg_lookup`'s sorted index). `docs/zh-Hans/adr/`
+  untouched; no mirror typo turned up this batch, so nothing rides along as a defect fix.
+- **Parity**: all ten match their mirrors on line, heading, fence, bullet, table-row and blank-line
+  counts. The wrap points needed planning in three files — `0020` §D7/D8 and `0024` §7.3 have inline
+  spans that straddle a line break, and `0026`'s §1 paragraph breaks mid-sentence. `0024`'s mirror
+  ends with a trailing blank line, reproduced so the counts stay equal (263 both).
+- **Digits are the content.** `0020`, `0023`, `0024` and `0029` are measurement records: byte pairs
+  (`66 89 D8`), form counts (2214→2237), assertion counts (7664) and iteration counts
+  (134,250,612 → 9,750,024). Those stay as digits; only the prose around them changes language.
+  `0029` also keeps its own prose rounding ("134 million to 9.75 million") beside the exact figures,
+  because that is how it was written.
+- **The wrong conclusions stay on the record**: `0026` §6 keeps version 0.1's "only `clts` out of 16
+  is supported" next to the 0.2 correction that the gap list was compiled without checking the
+  hand-written dispatch table. Append-only means a reader can see both.
+- **Indexes**: the master table in `docs/adr/README.md` (1.174 → 1.175) and `digests/0001-0050.md`
+  (0.3 → 0.4) carry the English titles for these ten rows; untranslated rows stay Chinese. 31 of 236
+  ADRs are now English.
+- **Verification**: `check_docs`, `doc_version --check`, `gen_test_docs --check`,
+  `gen_diag_codes --check`, `check_doc_cpu_names`, `check_insn_tables`, `check_lexer_dfa`,
+  `check_doc_links`, `check_context_budget`, `gen_context_map --check`, `gen_ai_index --check`,
+  `format.py --check` — all green.

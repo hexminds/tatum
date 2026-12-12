@@ -1,38 +1,38 @@
 ---
-title: 清单的符号表与交叉引用附录
+title: The listing's symbol table and cross-reference appendix
 adr_id: ADR-0028
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0028 清单的符号表与交叉引用附录
+# ADR-0028 The listing's symbol table and cross-reference appendix
 
-- **状态**：Accepted（用户 2026-11-18 在「下一步」卡片中选「清单符号表与交叉引用」）
-- **日期**：2026-11-18
-- **影响范围**：`src/lang_asm.c`（`render_listing` 与符号求值入口的引用收集）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`（§9.7 清单段）、`docs/03-requirements.md`（新 FR）、`docs/07-traceability.md`、`docs/guide-user-manual.md`（及 `.tex` 的 `-l` 一节）、`docs/development-{status,log}.md`、`docs/plan/roadmap.md`
-- **前置**：ADR-0008（H1 清单输出的边界，清单只含语句级记录）、ADR-0003（生成物契约）、`docs/syntax-v0.1.md` §9.7
+- **Status**: Accepted (the user chose "listing symbol table and cross-references" from the "next step" card on 2026-11-18)
+- **Date**: 2026-11-18
+- **Impact**: `src/lang_asm.c` (`render_listing` and reference collection at the symbol-evaluation entry point), `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` (§9.7, the listing subsection), `docs/03-requirements.md` (new FR), `docs/07-traceability.md`, `docs/guide-user-manual.md` (and the `-l` section of the `.tex`), `docs/development-{status,log}.md`, `docs/plan/roadmap.md`
+- **Prerequisite**: ADR-0008 (the boundary of H1 listing output: the listing contains statement-level records only), ADR-0003 (the generated-artifact contract), `docs/syntax-v0.1.md` §9.7
 
-## 1. 背景与问题
+## 1. Context and problem
 
-`-l` 的清单目前只有语句级记录（行号、地址、字节、源码），文档里明确写着「不附符号表、交叉引用表与统计信息」。实际使用时的痛点很具体：
+The `-l` listing currently holds statement-level records only (line number, address, bytes, source), and the documentation states explicitly that it carries "no symbol table, cross-reference table or statistics". The practical pain points are concrete:
 
-- 想知道「某个标签最后落在哪个地址」得回到源码里找定义行，再在清单里数偏移；
-- 想知道「某个标签被哪些行引用」只能全文搜索——而清单本身就是逐行对照的产物，缺的恰恰是这张索引。
+- To find "which address a label finally landed at" you must go back to the source for the definition and then count offsets in the listing;
+- To find "which lines reference a label" you can only search the whole text - and the listing is itself the line-by-line artefact, so the very index that is missing is this one.
 
-所需数据其实都已经在手里：`Asm.sym_order` 在第一趟按定义/声明顺序收集了符号（`LangObjSym`：名字、段、段内偏移），`Asm.secs[]` 有每段的 `file_off`，语句行的地址就是这么算出来的。缺的只有**引用关系**。
+The data needed is already in hand: `Asm.sym_order` collects symbols in definition/declaration order on the first pass (`LangObjSym`: name, section, in-section offset), and `Asm.secs[]` has each section's `file_off`, which is exactly how a statement line's address is computed. Only the **reference relation** is missing.
 
-## 2. 决策
+## 2. Decision
 
-### D1 默认追加，不加新开关
+### D1 Appended by default, no new switch
 
-`-l` 的产物在语句行之后追加两节 `; symbols (N)` 与 `; xref (M)`。**不引入 `--list-symbols` 一类开关**：清单的用途是给人逐行核对，符号表是同一份产物的一部分；加开关会让「同一份清单有两种布局」，测试与文档都要覆盖两遍，而收益只是省几行输出。
+The `-l` output gains two sections after the statement lines: `; symbols (N)` and `; xref (M)`. **No switch such as `--list-symbols`**: the listing exists for humans to check line by line, and a symbol table is part of the same artefact; a switch would give "one listing, two layouts", forcing tests and documentation to cover both, for the sole benefit of saving a few lines of output.
 
-代价是既有的「清单结束于最后一条语句」这条断言要改（单元测试里 `list_nth_line(t, N) == NULL` 的哨兵），以及 `syntax` §9.7 那句「不附符号表、交叉引用表」要改写——这本来就是本次要改的句子。
+The cost is that the existing assertion "the listing ends at the last statement" must change (the unit tests' `list_nth_line(t, N) == NULL` sentinel), and that the sentence in `syntax` §9.7 "no symbol table, cross-reference table" must be rewritten - which is the sentence this change exists to rewrite.
 
-### D2 符号表：定义顺序、地址与语句行同口径
+### D2 Symbol table: definition order, address computed like statement lines
 
 ```
 ; symbols (3)
@@ -42,13 +42,13 @@ msg                  0010   .data  12
 main.loop            0005   .text  7
 ```
 
-- **顺序** = 定义顺序（`a->sym_order`），不排序：与 elf64 的符号表顺序一致，读者可以按源码顺序对照。
-- **value** = `org + 该段 file_off + 段内偏移`，与语句行的地址列**同一算法、同一宽度**（`bits 16` 4 位、其余 8 位）。
-- **sec** = 段名；**line** = 定义行号。
-- 名字列左对齐，宽度取「最长名」与 16 的较大者（避免短名浪费横向空间，长名自然变宽）。
-- elf64 下跳过 NULL 符号与节符号（它们是产物结构，不是用户符号）。
+- **Order** = definition order (`a->sym_order`), unsorted: consistent with elf64's symbol table order, so readers can follow along with the source.
+- **value** = `org + that section's file_off + in-section offset`, using the **same algorithm and the same width** as the statement lines' address column (4 digits under `bits 16`, 8 otherwise).
+- **sec** = section name; **line** = the defining line number.
+- The name column is left-aligned, with width = the larger of the longest name and 16 (short names waste no horizontal space, long ones simply widen it).
+- Under elf64, NULL symbols and section symbols are skipped (they are artefact structure, not user symbols).
 
-### D3 交叉引用：每符号一行，只列有引用的
+### D3 Cross-references: one line per symbol, only those with references
 
 ```
 ; xref (2)
@@ -57,61 +57,61 @@ msg                  14, 18
 start                9
 ```
 
-- 行号**升序去重**；定义行不算引用。
-- 只列「至少被引用一次」的符号，按**首次引用行**排序（阅读顺序 = 清单从上往下读的顺序）。
-- 与符号表分成两块而不是并成一列：引用可能很多，塞进同一行会破坏对齐（符号表的 value/sec/line 列宽固定，refs 列不定长）。
+- Line numbers are **ascending and deduplicated**; the defining line does not count as a reference.
+- Only symbols "referenced at least once" are listed, sorted by **first referencing line** (reading order = the order in which the listing is read top to bottom).
+- Two blocks rather than one merged table: references can be numerous and cramming them into the same line would break the alignment (the symbol table's value/sec/line columns have fixed widths, while refs is unbounded).
 
-### D4 引用在符号求值的唯一入口收集
+### D4 References are collected at the single symbol-evaluation entry point
 
-在符号解析的**唯一入口**（`lang_symtab_find` 命中的那一层）记录 `(完整名, 语句行号)`，仅在 `want_list` 时分配。理由：
+Record `(fully qualified name, statement line number)` at the **single entry point** of symbol resolution (the layer where `lang_symtab_find` hits), allocated only when `want_list`. Reasons:
 
-- 分支松弛、立即数、位移、`moffs`、远指针——所有引用最终都走这一层，在入口记录一次即可覆盖全部形态，不必在每种操作数里各写一遍；
-- 记录去重后与趟序无关，第一趟的 0 占位求值与第二趟的真实求值重复记录不会产生重复行。
+- Branch relaxation, immediates, displacements, `moffs`, far pointers - every reference ultimately goes through this layer, so recording once at the entry covers all forms without writing it into each operand type;
+- Deduplicated records are pass-order independent, so the first pass's 0-placeholder evaluation and the second pass's real evaluation do not produce duplicate lines.
 
-### D5 输出到清单文件，不影响 `-f bin` 产物
+### D5 Written to the listing file, never affecting `-f bin` output
 
-两节只写进 `-l` 的目标（`opt->listing`），与输出文件完全分离；不开 `-l` 时零成本（`want_list` 为假即不收集）。
+The two sections go only into the `-l` target (`opt->listing`) and are fully separate from the output file; without `-l` the cost is zero (`want_list` false means nothing is collected).
 
-### D6 布局细节
+### D6 Layout details
 
-- 两节都以 `;` 开头的表头行起始（与既有的 `; section x` 同风格），数据行不带 `;`，与语句行一致；节与节之间空一行。
-- 符号表为空时仍打印 `; symbols (0)`——读者要能区分「没有符号」与「这一段没输出」。
-- 数据行的名字列宽 = `max(最长名, 16)`，value 列宽 = 地址列宽，其余列按两空格分隔、左对齐。
+- Both sections begin with a header line starting `;` (the same style as the existing `; section x`); data lines carry no `;`, matching statement lines; one blank line separates the sections.
+- An empty symbol table still prints `; symbols (0)` - readers must be able to tell "no symbols" from "this part was not emitted".
+- Data lines: name column width = `max(longest name, 16)`, value column width = the address column width, and the remaining columns separated by two spaces, left-aligned.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Alternative | Why rejected |
 | --- | --- |
-| 加 `--list-symbols` 开关，默认关闭 | 两份布局要两套测试与两段文档；清单本来就是给人看的，附录是一部分 |
-| 符号表按名字排序 | 与 elf64 符号表顺序（定义序）不一致，两处对照时要重新映射 |
-| refs 并进符号表同一行 | 引用多时行会失控变长，破坏固定列宽的对齐 |
-| 从第一趟的记录里推引用 | 第一趟符号值取 0 占位，且分支松弛尚未定形，引用集合不完整 |
-| 顺带输出统计信息（各段字节数、指令条数） | 与本次目标无关，且「统计」需要新的口径定义（条数按语句还是按展开行） |
+| Add a `--list-symbols` switch, off by default | two layouts mean two test suites and two documentation sections; the listing is for humans anyway and the appendix is part of it |
+| Sort the symbol table by name | inconsistent with elf64's symbol table order (definition order), so comparing the two requires remapping |
+| Merge refs into the symbol table's row | with many references the row grows without bound and destroys the fixed-column alignment |
+| Derive references from the first pass's records | the first pass uses 0 as a placeholder value and branch relaxation is not yet settled, so the reference set would be incomplete |
+| Also emit statistics (bytes per section, instruction count) | unrelated to this goal, and "statistics" needs a new definition (count statements or expanded rows?) |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 清单自带索引：定位符号、查引用都不必回源码；
-- 数据全部来自已有结构（`sym_order` + `secs[]`），不新增解析或布局逻辑；
-- 引用收集在唯一入口，后续新增操作数类型自动覆盖。
+- The listing carries its own index: locating a symbol or checking references needs no trip back to the source;
+- All data comes from existing structures (`sym_order` + `secs[]`), with no new parsing or layout logic;
+- References are collected at the single entry point, so any operand type added later is covered automatically.
 
-**负面**
+**Negative**
 
-- 既有「清单结束于最后一条语句」的单元测试断言要改（约 10 处）；
-- `syntax` §9.7 的清单边界句子、用户手册 `-l` 一节、`testing` 的相关描述都要改；
-- 引用表会让清单变长（大文件里引用条数约为语句数），但不影响产物。
+- The existing unit-test assertions "the listing ends at the last statement" must change (about 10 spots);
+- The listing-boundary sentence in `syntax` §9.7, the `-l` section of the user manual and the related descriptions in `testing` all change;
+- The reference table lengthens the listing (in large files there are roughly as many references as statements), without affecting the artefact.
 
-## 5. 不覆盖
+## 5. Not covered
 
-- 统计信息（段大小、指令条数、字节总数）。
-- 引用位置精确到列（只到行）。
-- 宏展开的「来自宏」标注（既有缺口，`development-status` 未完成表里单列）。
-- 交叉引用里区分「读」与「写」（本语言没有可写的符号概念，`#const` 在执行期就换成了字面量）。
+- Statistics (section sizes, instruction counts, total bytes).
+- Reference positions down to the column (lines only).
+- "came from macro M" annotations on macro expansions (an existing gap, listed separately in `development-status`'s unfinished table).
+- Distinguishing "read" from "write" in cross-references (this language has no writable symbol concept; `#const` becomes a literal at execution time).
 
-## 6. 依据
+## 6. Evidence
 
-- `src/lang_asm.c`：`render_listing()`（清单渲染，`; section` 风格与地址算法）、`LstRec`（每语句的位置记录）、`Asm.sym_order`（`asm_sym_order_append` 在两处调用：`global`/`extern` 声明与标签定义）、`Asm.secs[]`（`file_off`）。
-- `src/lang_symbol.h`：`LangSymbol`（完整名、段、org 基址、段内偏移、定义行列），符号在解析期按完整名存储（局部标签已展开为 `main.loop`）。
-- `docs/syntax-v0.1.md` §9.7「清单（`-l`）只含语句级记录：不附符号表、交叉引用表与统计信息」——本次改写这句话。
-- 用户 2026-11-18 在「下一步」卡片中选「清单符号表与交叉引用」。
+- `src/lang_asm.c`: `render_listing()` (listing rendering, the `; section` style and the address algorithm), `LstRec` (the per-statement position record), `Asm.sym_order` (`asm_sym_order_append`, called in two places: `global`/`extern` declarations and label definitions), `Asm.secs[]` (`file_off`).
+- `src/lang_symbol.h`: `LangSymbol` (fully qualified name, section, org base, in-section offset, defining line and column); symbols are stored by fully qualified name during parsing (local labels are already expanded to `main.loop`).
+- `docs/syntax-v0.1.md` §9.7, "the listing (`-l`) contains statement-level records only: no symbol table, cross-reference table or statistics" - the sentence this change rewrites.
+- The user chose "listing symbol table and cross-references" from the "next step" card on 2026-11-18.
