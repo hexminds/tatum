@@ -23,6 +23,11 @@
      任务卡尚未积累，等 `.ai/task-cards/` 有实体后开启。
   7. 追踪覆盖：`docs/03-requirements.md` 定义的每个 FR / NFR 必须在
      `docs/07-traceability.md` 里出现（即矩阵有对应行）。
+  8. 子目录清单覆盖：受控子目录的实际 `.md` 文件集必须被其清单登记
+     （`adr/`→`adr/README.md`、`comparison/`→`comparison/README.md`、
+     其余→`00-index.md`），双向差集为空。
+  9. 索引自述一致性：`00-index.md` 中「06 为什么是 N 份文件」的中文数字
+     必须与 §1.1 表格 06 行的 `.md` 链接数一致。
 
 退出码：0 = 全部通过；1 = 存在问题（逐条打印）。
 """
@@ -44,7 +49,7 @@ REQUIRED_FIELDS = (
     "last_reviewed",
     "source_of_truth",
 )
-DOC_STATUS = {"Draft", "Accepted", "Deprecated"}
+DOC_STATUS = {"Draft", "Accepted", "Archived", "Deprecated"}
 ADR_STATUS = {"Proposed", "Accepted", "Superseded", "Deprecated", "Rejected"}
 VERSION_RE = re.compile(r"^\d+\.\d+$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -139,6 +144,14 @@ def check_fields(
         errors.append(
             f"{rel}: source_of_truth 应为 true/false，实际 "
             f"{fields['source_of_truth']!r}"
+        )
+    if (
+        fields.get("status") == "Draft"
+        and fields.get("source_of_truth") == "true"
+    ):
+        errors.append(
+            f"{rel}: status=Draft 不得标 source_of_truth: true"
+            "（Draft 不具约束力，见 00-index.md §3/§4）"
         )
     return errors
 
@@ -331,6 +344,83 @@ def check_index(root: Path) -> tuple[int, list[str]]:
     return listed, errors
 
 
+CN_DIGITS = {"零": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5,
+             "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+# 受控子目录 → 其清单文件（相对 docs/）。清单为 None 表示由 00-index.md 登记。
+SUBDIR_MANIFESTS: dict[str, str | None] = {
+    "adr": "adr/README.md",
+    "comparison": "comparison/README.md",
+    "process": None,
+    "plan": None,
+    "reference": None,
+    "onboarding": None,
+    "external-tools": None,
+}
+SELF_CLAIM_RE = re.compile(r"\*\*06 为什么是([零一二三四五六七八九十]+)份文件\*\*")
+
+
+def check_subdir_coverage(
+    root: Path, docs: dict[Path, dict[str, str]]
+) -> tuple[int, list[str]]:
+    """子目录实际文件集与其清单登记集双向差集必须为空。"""
+    errors: list[str] = []
+    index = root / "docs" / "00-index.md"
+    index_text = index.read_text(encoding="utf-8") if index.is_file() else ""
+    checked = 0
+    for subdir, manifest_rel in SUBDIR_MANIFESTS.items():
+        directory = root / "docs" / subdir
+        if not directory.is_dir():
+            continue
+        if manifest_rel is None:
+            manifest_text = index_text
+            manifest_label = "00-index.md"
+        else:
+            manifest = root / "docs" / manifest_rel
+            manifest_text = (
+                manifest.read_text(encoding="utf-8") if manifest.is_file() else ""
+            )
+            manifest_label = manifest_rel
+        for path in sorted(directory.glob("*.md")):
+            if path.name == "README.md":
+                continue
+            adr_match = ADR_FILE_RE.match(path.name) if subdir == "adr" else None
+            if subdir == "adr":
+                if not adr_match or int(adr_match.group(1)) == 0:
+                    continue  # 非 ADR 文件或模板不要求登记
+            checked += 1
+            # ADR 索引用 ADR-NNNN 文本登记；其余清单用文件名。
+            token = (
+                f"ADR-{int(adr_match.group(1)):04d}"
+                if adr_match
+                else path.name
+            )
+            if token not in manifest_text:
+                errors.append(
+                    f"{manifest_label}: 未登记 {subdir}/{path.name}"
+                )
+    return checked, errors
+
+
+def check_self_claims(root: Path) -> tuple[int, list[str]]:
+    """索引里可证伪的自述断言。返回 (检查项数, 错误列表)。"""
+    index = root / "docs" / "00-index.md"
+    if not index.is_file():
+        return 0, []
+    text = index.read_text(encoding="utf-8")
+    match = SELF_CLAIM_RE.search(text)
+    if not match:
+        return 0, []
+    claimed = CN_DIGITS.get(match.group(1), -1)
+    row = next((line for line in text.splitlines() if line.startswith("| 06 |")), "")
+    actual = len(LINK_RE.findall(row))
+    if claimed != actual:
+        return 1, [
+            f"docs/00-index.md: 自述份数不一致——声明「{match.group(1)}」"
+            f"（{claimed}），表格 06 行实际 {actual} 份"
+        ]
+    return 1, []
+
+
 def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
     files = controlled_files(root)
     errors: list[str] = []
@@ -383,6 +473,10 @@ def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
     errors.extend(adr_errors)
     indexed, index_errors = check_index(root)
     errors.extend(index_errors)
+    subdir_count, subdir_errors = check_subdir_coverage(root, docs)
+    errors.extend(subdir_errors)
+    claims, claim_errors = check_self_claims(root)
+    errors.extend(claim_errors)
 
     stats = {
         "docs": len(files),
@@ -392,6 +486,8 @@ def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
         "traced": traced,
         "adrs": adr_count,
         "indexed": indexed,
+        "subdir": subdir_count,
+        "claims": claims,
     }
     return (not errors), errors, stats
 
@@ -427,12 +523,23 @@ def _build_fixture(root: Path) -> None:
         _fm("charter", "CHARTER") + "| INV-01 | 不变量样例 |\n", encoding="utf-8"
     )
     (root / "docs" / "00-index.md").write_text(
-        _fm("index", "INDEX") + "见 a.md、01-charter.md、03-requirements.md、07-traceability.md。\n",
+        _fm("index", "INDEX")
+        + "见 a.md、01-charter.md、03-requirements.md、07-traceability.md、"
+        "plan/risks.md。\n**06 为什么是一份文件**。\n| 06 | [a.md](a.md) |\n",
         encoding="utf-8",
     )
     (root / "docs" / "plan").mkdir(parents=True)
     (root / "docs" / "plan" / "risks.md").write_text(
         _fm("risks", "PLAN-RISKS") + "| RISK-01 | 样例风险 |\n", encoding="utf-8"
+    )
+    (root / "docs" / "comparison").mkdir(parents=True)
+    (root / "docs" / "comparison" / "README.md").write_text(
+        _fm("comparison index", "COMPARE-INDEX")
+        + "归档 [old-report.md](old-report.md)。\n",
+        encoding="utf-8",
+    )
+    (root / "docs" / "comparison" / "old-report.md").write_text(
+        _fm("old report", "COMPARE-OLD"), encoding="utf-8"
     )
     (root / "docs" / "03-requirements.md").write_text(
         _fm("req", "REQ") + "| FR-01 | 样例需求 |\n",
@@ -520,6 +627,24 @@ def _selftest() -> list[str]:
             "矩阵缺少 FR-02",
             lambda t: t + "| FR-02 | 新需求 |\n",
         ),
+        (
+            "子目录报告未登记",
+            "docs/comparison/README.md",
+            "未登记 comparison/old-report.md",
+            lambda t: t.replace("[old-report.md](old-report.md)", "（无登记）"),
+        ),
+        (
+            "索引自述份数与表格不符",
+            "docs/00-index.md",
+            "自述份数不一致",
+            lambda t: t.replace("**06 为什么是一份文件**", "**06 为什么是七份文件**"),
+        ),
+        (
+            "Draft 标 source_of_truth true",
+            "docs/a.md",
+            "status=Draft 不得标",
+            lambda t: t.replace("status: Accepted", "status: Draft"),
+        ),
     ]
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -591,7 +716,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  - {item}")
             rc = 1
         else:
-            print("check_docs selftest: OK (10 类错误均被检出)")
+            print("check_docs selftest: OK (12 类错误均被检出)")
     return rc
 
 
