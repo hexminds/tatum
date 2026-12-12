@@ -1,115 +1,115 @@
 ---
-title: 隐含内存访问指令的段前缀词
+title: Segment prefix words for instructions with implicit memory access
 adr_id: ADR-0013
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0013 隐含内存访问指令的段前缀词
+# ADR-0013 Segment prefix words for instructions with implicit memory access
 
-- **状态**：Accepted（2026-11-18 经 funnyddq 确认，随 TC-012 落地；范围取「`xlat`/`xlatb` + `lods*`/`movs*`/`cmps*`」）
-- **日期**：2026-11-18
-- **修正**：ADR-0009 §2(1)「没有内存操作数一律报错」的适用范围
-- **影响范围**：`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_diff.py`、`docs/syntax-v0.1.md`、`docs/03-requirements.md`、`docs/07-traceability.md`
-- **相关**：FR-65（`bits 16` 与 8086 支持）、ADR-0009（段超越与远指针）、ADR-0012（8086 完整性）、`.ai/bug-log.md` BUG-018
+- **Status**: Accepted (confirmed by funnyddq on 2026-11-18, landed with TC-012; scope is `xlat`/`xlatb` + `lods*`/`movs*`/`cmps*`)
+- **Date**: 2026-11-18
+- **Amends**: the scope of ADR-0009 §2(1) "always error when there is no memory operand"
+- **Scope**: `src/lang_asm.c`, `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_diff.py`, `docs/syntax-v0.1.md`, `docs/requirements.md`, `docs/traceability.md`
+- **Related**: FR-65 (`bits 16` and 8086 support), ADR-0009 (segment override and far pointers), ADR-0012 (8086 completeness), BUG-018 in `.ai/bug-log.md`
 
-## 1. 背景与问题
+## 1. Context and problem
 
-ADR-0009 §2(1) 定的规则是：段超越必须写成 `es:[bx]`，**必须紧跟一个内存操作数**，没有内存操作数（`es mov ax, bx`）一律报错，不按 NASM 的「前缀语句」语义处理。
+The rule ADR-0009 §2(1) established is: a segment override must be written `es:[bx]` and **must be attached to a memory operand**; with no memory operand (`es mov ax, bx`) it always errors, rather than following NASM's "prefix statement" semantics.
 
-这条规则在 `xlat` 与串指令上有个洞：**它们的内存操作数由指令隐含**。
+That rule has a hole on `xlat` and the string instructions: **their memory operand is implicit**.
 
-| 指令 | 隐含访问 | 段可超越 |
+| Instruction | Implicit access | Overridable |
 | --- | --- | --- |
-| `xlat` / `xlatb` | `AL ← DS:[BX+AL]` | 是（DS 可换） |
-| `lodsb`/`lodsw`/`lodsd`/`lodsq` | `AL/AX/EAX/RAX ← DS:[SI]` | 是 |
-| `movsb`/`movsw`/`movsd`/`movsq` | 源 `DS:[SI]` → 目的 `ES:[DI]` | 源可、目的不可 |
-| `cmpsb`/`cmpsw`/`cmpsd`/`cmpsq` | `DS:[SI]` 与 `ES:[DI]` 比较 | 源可、目的不可 |
-| `stosb`/…、`scasb`/… | 只有 `ES:[DI]` | **不可** |
+| `xlat` / `xlatb` | `AL ← DS:[BX+AL]` | Yes (DS is replaceable) |
+| `lodsb`/`lodsw`/`lodsd`/`lodsq` | `AL/AX/EAX/RAX ← DS:[SI]` | Yes |
+| `movsb`/`movsw`/`movsd`/`movsq` | source `DS:[SI]` → destination `ES:[DI]` | source yes, destination no |
+| `cmpsb`/`cmpsw`/`cmpsd`/`cmpsq` | compare `DS:[SI]` with `ES:[DI]` | source yes, destination no |
+| `stosb`/…, `scasb`/… | only `ES:[DI]` | **No** |
 
-源码里既然没有方括号可挂，段超越在语法上就无处安放——这是**表达力缺口**，不是编码缺口（`2E` 前缀字节的发射路径 ADR-0009 已建好）。
+Since the source has no bracket to hang it on, a segment override has nowhere to go syntactically — this is an **expressiveness gap**, not an encoding gap (ADR-0009 already built the path that emits the `2E` prefix byte).
 
-缺口的现实代价：`XLAT CS:表` 是 MASM 的合法写法，IBM 5150 BIOS 用的正是它（原始 ROM 里两个 `2E D7` 可证），Tatum 无法表达，只能写成语义等价的 `mov al, cs:[bx]`（`2E 8A 07`，每处多 1 字节）。
+The real cost of the gap: `XLAT CS:table` is legal MASM spelling, and the IBM 5150 BIOS uses exactly that (two `2E D7` in the original ROM prove it); Tatum cannot express it, so one writes the semantically equivalent `mov al, cs:[bx]` (`2E 8A 07`, one byte more per site).
 
-另一个促成因素：`cs: xlatb`（带冒号）在 Tatum 里被**静默当成标签定义**（BUG-018），说明「前缀 vs 标签」的边界本来就要重划一次；与其让使用者在两种猜测之间试，不如把合法形态定死。
+Another contributing factor: `cs: xlatb` (with the colon) is **silently treated as a label definition** in Tatum (BUG-018), which shows the prefix-versus-label boundary needs redrawing anyway; rather than making users guess between two interpretations, it is better to nail down the legal shape.
 
-## 2. 决策
+## 2. Decision
 
-**（1）新增「段前缀词」：`es` / `cs` / `ss` / `ds` 可作为语句的第一个词，作用于同一语句内的那条指令**，与既有 `rep` / `lock` 同层（`PrefixKind` / `prefix_kind` / `prefix_byte` / 发射点），**不是**跨语句语义。`cs xlatb` 编 `2E D7`，`cs movsd` 编 `2E 66 A5`（段前缀在 `0x66` 之前，与 NASM 3.02 实测一致）。
+**(1) Add a "segment prefix word": `es` / `cs` / `ss` / `ds` may be the first word of a statement and apply to the instruction in the same statement**, on the same layer as the existing `rep` / `lock` (`PrefixKind` / `prefix_kind` / `prefix_byte` / the emission point), and **not** a cross-statement semantic. `cs xlatb` assembles to `2E D7` and `cs movsd` to `2E 66 A5` (the segment prefix precedes `0x66`, matching measurement against NASM 3.02).
 
-**（2）口子只对「无显式操作数 + 段可超越」的指令开放**：
+**(2) The opening is limited to instructions with "no explicit operand + an overridable segment"**:
 
 - `xlat` / `xlatb`
 - `lodsb` / `lodsw` / `lodsd` / `lodsq`
-- `movsb` / `movsw` / `movsd` / `movsq`（源操作数）
-- `cmpsb` / `cmpsw` / `cmpsd` / `cmpsq`（源操作数）
+- `movsb` / `movsw` / `movsd` / `movsq` (source operand)
+- `cmpsb` / `cmpsw` / `cmpsd` / `cmpsq` (source operand)
 
-不满足条件的组合一律报错，诊断区分三种情形：
+Every combination outside that set errors, and the diagnostic distinguishes three cases:
 
-| 写法 | 结果 |
+| Spelling | Result |
 | --- | --- |
-| `cs xlatb` / `cs lodsb` / `cs movsb` / `cs cmpsb` | 合法，发 `2E` |
-| `cs stosb` / `cs scasb` | **报错**：目的 `ES:[DI]` 的段不可超越 |
-| `cs add ax, bx` | 报错：该指令没有隐含内存访问 |
-| `cs mov ax, [bx]` | 报错：有显式内存操作数时仍写 `cs:[bx]` |
+| `cs xlatb` / `cs lodsb` / `cs movsb` / `cs cmpsb` | Legal, emits `2E` |
+| `cs stosb` / `cs scasb` | **Error**: the destination `ES:[DI]` segment cannot be overridden |
+| `cs add ax, bx` | Error: the instruction has no implicit memory access |
+| `cs mov ax, [bx]` | Error: with an explicit memory operand, write `cs:[bx]` |
 
-**（3）`stos*` / `scas*` 明确拒绝，刻意偏离 NASM**：它们唯一的内存访问是 `ES:[DI]`，而 ES 段不可超越（SDM Vol.1 §3.7.1.1），前缀会被硬件忽略。NASM 3.02 静默编出 `2E AA`；Tatum 报错，因为「接受一个字节层面存在、语义上无作用的写法」会把拼写错误变成静默产物差异。记入 `syntax-v0.1.md` §9.7 的偏离清单。
+**(3) `stos*` / `scas*` are rejected outright, deliberately diverging from NASM**: their only memory access is `ES:[DI]`, and the ES segment cannot be overridden (SDM Vol.1 §3.7.1.1), so the hardware ignores the prefix. NASM 3.02 silently assembles `2E AA`; Tatum errors, because "accepting a spelling that exists at the byte level but does nothing semantically" turns typos into silent output differences. Recorded in the deviation list in `syntax-v0.1.md` §9.7.
 
-**（4）有显式操作数的指令仍然否决**（保留 ADR-0009 §2(1) 的结论），但**理由改写**：原记录给的理由是「前缀是作用于下一条指令的跨语句语义，宏展开后『下一条』不可判定」——这条理由在 `rep`/`lock` 落地后就已不成立（它们同样是同语句前缀词）。**真实理由**是「同一件事不给两种写法」：`es:[bx]` 已经能表达，再允许 `es mov ax, [bx]` 只会让语言有两套等价拼法，且段前缀在两种位置上的作用域（操作数级 vs 指令级）不同，容易写出 `es mov es:[bx], ds:[si]` 这类自相矛盾的句子。
+**(4) Instructions with explicit operands are still rejected** (keeping ADR-0009 §2(1)'s conclusion), but **the reason is rewritten**: the original record's reason was "a prefix is a cross-statement semantic acting on the next instruction, and after macro expansion 'the next instruction' is undecidable" — that reason stopped holding once `rep`/`lock` landed (they are same-statement prefix words too). **The real reason** is "do not give one thing two spellings": `es:[bx]` already expresses it, and allowing `es mov ax, [bx]` as well would give the language two equivalent spellings, with the prefix scoping differently in the two positions (operand level versus instruction level), which makes it easy to write self-contradictory sentences such as `es mov es:[bx], ds:[si]`.
 
-**（5）只在 `bits 16` 生效**（与 ADR-0009 §2(1) 一致）。`bits 64` 报错：64 位模式只有 `fs`/`gs` 有意义，而它们尚未在 `tools/regs.dat` 定义。
+**(5) Effective only under `bits 16`** (consistent with ADR-0009 §2(1)). `bits 64` errors: in 64-bit mode only `fs`/`gs` are meaningful, and they are not yet defined in `tools/regs.dat`.
 
-**（6）前缀词不组合**：一条语句最多一个前缀词，`rep cs movsb` 报错（沿用既有「前缀不能叠加」的规则）。属**显式 Non-goal**——需要给前缀排定序、为每条前缀定组合矩阵，而材料里零用例。
+**(6) Prefix words do not combine**: at most one prefix word per statement, `rep cs movsb` errors (following the existing "prefixes do not stack" rule). This is an **explicit non-goal** — ordering prefixes and defining a combination matrix for each would be needed, and the material contains zero cases.
 
-**（7）前缀词不跨行**，沿用 `rep`/`lock` 的既有语义：`cs` 单独一行报 `'cs' must be followed by an instruction`，**不**把前缀留到下一行。
+**(7) Prefix words do not span lines**, following the existing `rep`/`lock` semantics: `cs` alone on a line reports `'cs' must be followed by an instruction` and does **not** carry the prefix to the next line.
 
-这一条是**刻意偏离 NASM**：NASM 把前缀当字节，`cs` 换行 `xlatb` 编 `2E D7`，`rep` 换行 `db 0x90` 甚至粘成 `F3 90`，单独一个 `rep` 到文件尾会输出裸 `F3`。Tatum 的模型是「前缀词 + 指令」共处一条语句：
+This is a deliberate divergence from NASM: NASM treats prefixes as bytes, so `cs` on one line and `xlatb` on the next assembles to `2E D7`, `rep` followed by `db 0x90` even glues into `F3 90`, and a lone `rep` at end of file emits a bare `F3`. Tatum's model is "prefix word + instruction" sharing one statement:
 
-- 语句切分在 `lang_exec.c`（`lang_ir_push`），一行或一个 `;` 段就是一条语句，没有跨行延续机制；`encode_insn` 只在**同一条语句的 token 序列**里找跟随的指令，前端没有「待定前缀」状态。
-- `#repeat`/`#macro` 展开的是整条语句，同语句内的前缀天然不会被切断；这是 ADR-0009 §3 否掉「跨语句前缀」的真正理由（「下一条」不可判定），而该理由对同语句不成立——`rep movsb` 早已如此。
-- 顺带避免「裸前缀字节」这类无主产物：NASM 允许一条语句只产出前缀字节，Tatum 不允许。
+- Statement splitting happens in `lang_exec.c` (`lang_ir_push`): a line or a `;` segment is one statement, with no cross-line continuation; `encode_insn` only looks for a following instruction in the **token sequence of the same statement**, and the front end has no "pending prefix" state.
+- `#repeat`/`#macro` expand whole statements, so a same-statement prefix can never be cut off; this is the real reason ADR-0009 §3 rejected "cross-statement prefixes" ("the next instruction" is undecidable), and that reason does not hold for same-statement prefixes — `rep movsb` has always worked that way.
+- It also avoids ownerless output such as a bare prefix byte: NASM allows a statement that produces only prefix bytes, Tatum does not.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 用方括号形式 `xlatb cs:[bx]` / `xlat cs:[bx]` | `xlat` 的 `[bx]` 不是可寻址操作数，只是语义占位；接受它就得为「形式上是内存操作数、实际不参与编码」开特例，`cs:[si]`、`cs:[di]` 写什么也没了依据。NASM 3.02 对 `xlatb cs:[bx]` 同样不接受 |
-| 只给 `xlat` 开口，串指令不管 | 同一机制、同一类指令，只覆盖一个会留下「`cs xlatb` 行、`cs movsb` 不行」的无理由不一致。串指令的源操作数天生可超越，是这类指令的常用写法 |
-| 完全照 NASM：任何指令都可加前缀，包括 `cs stosb` | 会静默接受语义上无作用的字节，与「明确优先于隐式」冲突；且与第 (4) 条对 `es mov ax, [bx]` 的否决自相矛盾 |
-| 支持前缀组合（`rep cs movsb`） | 需给前缀字节排定序 + 定组合合法性矩阵，属无需求扩张（BIOS 材料零用例） |
-| 按 NASM 的字节级模型做前缀（可跨行、可粘数据、可单独成句） | 前缀一旦脱离指令就没有作用域，`#repeat`/`#macro` 展开后「下一条指令」不可判定（ADR-0009 §3 的原始否决理由）；且允许只产出前缀字节的无主产物。Tatum 用「前缀词 + 指令」同语句模型，代价是两处写法差异（跨行、`cs stosb`），收益是前缀永远有明确作用对象 |
-| 把 `cs:`（带冒号）也当段超越 | 与语句标签定义语法正面冲突，NASM 也拒绝。这是 BUG-018（标签名不校验）该修的地方，不是这里开口子 |
+| Use bracket form `xlatb cs:[bx]` / `xlat cs:[bx]` | `xlat`'s `[bx]` is not an addressable operand, only a semantic placeholder; accepting it would require a special case for "formally a memory operand, but does not participate in encoding", and there would be no basis for what `cs:[si]` or `cs:[di]` mean. NASM 3.02 does not accept `xlatb cs:[bx]` either |
+| Open it for `xlat` only and ignore the string instructions | Same mechanism, same family; covering only one would leave a reasonless inconsistency ("`cs xlatb` works, `cs movsb` does not"). The string instructions' source operand is inherently overridable, which is the common spelling for this family |
+| Follow NASM completely: any instruction may take a prefix, including `cs stosb` | Silently accepts bytes with no semantic effect, conflicting with "explicit over implicit"; it also contradicts item (4)'s rejection of `es mov ax, [bx]` |
+| Support prefix combinations (`rep cs movsb`) | Requires ordering the prefix bytes plus a legality matrix for combinations — an expansion with no demand (zero cases in the BIOS material) |
+| Adopt NASM's byte-level prefix model (cross-line, glue with data, stand alone) | Once a prefix is detached from its instruction it has no scope, and after `#repeat`/`#macro` expansion "the next instruction" is undecidable (ADR-0009 §3's original rejection reason); it also permits ownerless output consisting only of prefix bytes. Tatum uses the same-statement "prefix word + instruction" model, at the cost of two spelling differences (cross-line, `cs stosb`) and the benefit that a prefix always has an explicit target |
+| Treat `cs:` (with the colon) as a segment override too | Directly conflicts with statement-label syntax, and NASM rejects it as well. That is what BUG-018 (label names unchecked) should fix, not a reason to open the hole here |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- `cs xlatb` → `2E D7`，与 MASM `XLAT CS:表`、NASM `cs xlatb` 三方一致。IBM 5150 移植侧可去掉 `mov al, cs:[bx]` 兜底，产物中该两点与原始 ROM 逐字节对齐（原兜底每处多 1 字节，去掉后长度差从 31 增到 33，即 `-27 - 6`）。
-- 复用既有前缀层，新增代码约 40 行 + 两个静态集合；`resolve_rip_fixes` 的「前缀 1 字节」假设仍成立（段前缀也是 1 字节）。
-- 错误路径全部可判定：无操作数要求不满足、ES 固定段、非 16 位模式、前缀叠加，各有一条负例。
+- `cs xlatb` → `2E D7`, matching MASM's `XLAT CS:table` and NASM's `cs xlatb` three ways. The IBM 5150 port can drop the `mov al, cs:[bx]` fallback, and at those two sites the output aligns byte for byte with the original ROM (the fallback cost one extra byte per site, so removing it moves the length difference from 31 to 33, that is `-27 - 6`).
+- Reuses the existing prefix layer: about 40 lines of new code plus two static sets; `resolve_rip_fixes`' "prefix is 1 byte" assumption still holds (a segment prefix is 1 byte too).
+- Every error path is decidable: unmet no-operand requirement, fixed ES segment, non-16-bit mode, prefix stacking — each has a negative case.
 
-**负面与代价**
+**Negative and costs**
 
-- `PrefixKind` 从 5 值扩到 9 值。`prefix_name()` 现有的 `default: return "lock"` 必须改成穷举——否则段前缀在诊断里会被叫成 `lock`（这是本 ADR 点名的一处必改点）。
-- 与 NASM 两处新的刻意偏离（`cs stosb` 拒绝、前缀不跨行），都要写进 `syntax` §9.7。跨行这条尤其要让使用者知道：从 NASM 抄来的「前缀独占一行」写法在 Tatum 会报错，而且报的是「前缀后面没有指令」，不是「不支持段前缀」，容易误判成段前缀没实现。
-- `stos`/`scas` 的拒绝依赖「ES 不可超越」这条 SDM 事实；若将来支持 `bits 32` 的 `fs`/`gs`，可超越集合要按模式重列。
+- `PrefixKind` grows from 5 values to 9. The existing `default: return "lock"` in `prefix_name()` must become exhaustive — otherwise a segment prefix gets called `lock` in diagnostics (a must-fix point this ADR calls out by name).
+- Two new deliberate divergences from NASM (rejecting `cs stosb`, prefixes not spanning lines), both to be written into `syntax` §9.7. The cross-line one especially must be made known: a "prefix on its own line" spelling copied from NASM errors in Tatum, and the error says "no instruction after the prefix" rather than "segment prefixes unsupported", which is easy to misread as the feature being missing.
+- The rejection of `stos`/`scas` rests on the SDM fact that ES cannot be overridden; if `fs`/`gs` under `bits 32` are supported later, the overridable set must be re-listed per mode.
 
-## 5. 复审触发条件
+## 5. Re-review triggers
 
-- 要支持 `fs`/`gs` 段前缀（需先在 `tools/regs.dat` 定义，且只在 `bits 64` 有意义）。
-- 要支持前缀组合（`rep cs movsb`）。
-- 要支持跨行前缀（`cs` 独占一行再接下一条指令）——那是 `rep`/`lock` 层面的模型变更，与本 ADR 无关，需单独决策。
-- `bits 32` 实现（G4）——届时 `cs lodsd` 的宽度前缀组合要重新验证。
-- 若发现实际代码依赖「`cs stosb` 可编」，则第 (3) 条降级为警告。
+- `fs`/`gs` segment prefixes are to be supported (they must first be defined in `tools/regs.dat`, and are meaningful only under `bits 64`).
+- Prefix combinations (`rep cs movsb`) are to be supported.
+- Cross-line prefixes (`cs` alone on a line, then the next instruction) are to be supported — that is a model change at the `rep`/`lock` layer, unrelated to this ADR, and needs its own decision.
+- `bits 32` is implemented (G4) — at that point the width-prefix combination of `cs lodsd` must be re-verified.
+- If real code turns out to depend on "`cs stosb` assembles", item (3) degrades to a warning.
 
-## 6. 依据
+## 6. Evidence
 
-- SDM Vol.2 `XLAT`/`XLATB`：`AL ← DS:[(E)BX + AL]`，段可超越（`docs/reference/sources.md` S-01）。
-- SDM Vol.1 §3.7.1.1：`stos`/`scas` 的目的操作数固定 `ES:[DI]`，ES 不可超越。
-- NASM 3.02 实测（`docs/reference/sources.md` S-02）：`cs xlatb` → `2E D7`、`es xlatb` → `26 D7`、`ss xlatb` → `36 D7`、`ds xlatb` → `3E D7`、`cs movsd` → `2E 66 A5`、`cs stosb` → `2E AA`（静默接受，语义无作用）。
-- Tatum 现状实测：`cs xlatb` 报 `unsupported instruction 'cs'`；`cs: xlatb` 被解析成标签定义（BUG-018）；`rep` 换行 `movsb` 报 `'rep' must be followed by an instruction`（前缀不跨行，是既有语义）。
-- NASM 的前缀是**字节级**：`rep` 换行 `movsb` → `F3 A4`、`rep` 换行 `db 0x90` → `F3 90`、单独一个 `rep` 到文件尾 → 裸 `F3`、`cs` 换行 `xlatb` → `2E D7`。
-- MASM 侧：`XLAT [[段:]表]`，段超越挂在可选表操作数上，表名不参与编码（IBM 5150 BIOS `PCBIOS.ASM` 第 2161、2224 行 `XLAT CS:K11` / `CS:K9`）。
+- SDM Vol.2 `XLAT`/`XLATB`: `AL ← DS:[(E)BX + AL]`, segment overridable (`docs/reference/sources.md` S-01).
+- SDM Vol.1 §3.7.1.1: the destination operand of `stos`/`scas` is fixed at `ES:[DI]`, and ES cannot be overridden.
+- Measured with NASM 3.02 (`docs/reference/sources.md` S-02): `cs xlatb` → `2E D7`, `es xlatb` → `26 D7`, `ss xlatb` → `36 D7`, `ds xlatb` → `3E D7`, `cs movsd` → `2E 66 A5`, `cs stosb` → `2E AA` (silently accepted, no semantic effect).
+- Measured current Tatum behaviour: `cs xlatb` reports `unsupported instruction 'cs'`; `cs: xlatb` parses as a label definition (BUG-018); `rep` then a newline then `movsb` reports `'rep' must be followed by an instruction` (prefixes do not span lines, existing semantics).
+- NASM's prefix is **byte level**: `rep` then newline then `movsb` → `F3 A4`; `rep` then newline then `db 0x90` → `F3 90`; a lone `rep` at end of file → bare `F3`; `cs` then newline then `xlatb` → `2E D7`.
+- MASM side: `XLAT [[segment:]table]`, where the segment override hangs on the optional table operand and the table name does not participate in encoding (IBM 5150 BIOS `PCBIOS.ASM` lines 2161 and 2224: `XLAT CS:K11` / `CS:K9`).

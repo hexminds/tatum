@@ -1,109 +1,109 @@
 ---
-title: 8086 目标的功能全集：短编码、0F 门控与长条件分支展开
+title: "8086 target completeness: short encodings, 0F gating and long-branch expansion"
 adr_id: ADR-0012
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0012 8086 目标的功能全集：短编码、0F 门控与长条件分支展开
+# ADR-0012 8086 target completeness: short encodings, 0F gating and long-branch expansion
 
-- **状态**：Accepted（2026-11-18 批准；TC-009 与 TC-010 均已实施并于同日完成）
-- **日期**：2026-11-18
-- **影响范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、`src/lang_asm.c`、`src/lang_insn_tables.h`（生成物）、`tests/unit/test_lang_asm.c`、`tests/golden/`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md` §8
-- **相关**：ADR-0001（三层边界）、ADR-0002（行序首匹配）、ADR-0003（生成物）、ADR-0010（186 门控先例）、`docs/plan/roadmap.md` §8 的 G3 与 G6
+- **Status**: Accepted (approved 2026-11-18; TC-009 and TC-010 both implemented and completed the same day)
+- **Date**: 2026-11-18
+- **Scope**: `tools/insns.dat`, `tools/gen_insn_tables.py`, `src/lang_asm.c`, `src/lang_insn_tables.h` (generated), `tests/unit/test_lang_asm.c`, `tests/golden/`, `docs/syntax-v0.1.md`, `docs/design-insn-tables.md`, `docs/plan/roadmap.md` §8
+- **Related**: ADR-0001 (three-layer boundary), ADR-0002 (row-order first match), ADR-0003 (generated artifacts), ADR-0010 (186 gating precedent), G3 and G6 in `docs/plan/roadmap.md` §8
 
-## 1. 背景与问题
+## 1. Context and problem
 
-「8086 助记符清单已收口」（只剩 `esc`，NASM 也不接受 `esc <imm>`）之后，本轮做了**形式级**对拍：286 个代表写法，`bits 16` + `cpu 8086`，Tatum 与 NASM 3.02 逐字节比较（`temp/bios8086/matrix.py`）。结果：
+After the "8086 mnemonic list is closed" (only `esc` remained, and NASM does not accept `esc <imm>` either), this round ran a **form-level** cross-check: 286 representative spellings, `bits 16` + `cpu 8086`, compared byte for byte between Tatum and NASM 3.02 (`temp/bios8086/matrix.py`). Result:
 
-| 分类 | 数量 | 含义 |
+| Category | Count | Meaning |
 | --- | --- | --- |
-| 完全相同 | 210 | — |
-| 长度不同 | 53 | Tatum 用了更长但语义等价的编码（缺短形式） |
-| 同长不同字节 | 1 | `xchg al, bl` 的 `86 D8` vs `86 C3`，两串都合法且等价 |
-| Tatum 报错 | 7 | 5 条是 `loop` 一族目标本身超出 rel8（NASM 静默截断，Tatum 报错正确）；1 条 `jmp short`（刻意不支持）；1 条 `loopz`/`loopnz` 缺别名 |
-| NASM 报错 | 2 | `cpu 8086` 下 `movzx`/`lgdt` 被 Tatum 放行 |
+| Identical | 210 | — |
+| Different length | 53 | Tatum used a longer but semantically equivalent encoding (missing short form) |
+| Same length, different bytes | 1 | `xchg al, bl` as `86 D8` vs `86 C3`; both are legal and equivalent |
+| Tatum errors | 7 | 5 are `loop` family targets that genuinely exceed rel8 (NASM truncates silently, Tatum is right to error); 1 is `jmp short` (deliberately unsupported); 1 is `loopz`/`loopnz` missing their aliases |
+| NASM errors | 2 | `movzx`/`lgdt` allowed by Tatum under `cpu 8086` |
 
-53 条长度差里藏着四类问题，其中一类不是「长短」而是**正确性**：
+The 53 length differences hide four classes of problem, and one of them is not "long vs short" but **correctness**:
 
-**（1）8086 短编码形式全部缺失（长度差 25 条）。**
+**(1) All 8086 short encodings are missing (25 length differences).**
 
-| 源码 | Tatum 现产物 | NASM / 8086 原生 |
+| Source | Tatum output | NASM / native 8086 |
 | --- | --- | --- |
 | `inc ax` / `dec ax` | `FF C0` / `FF C8` | `40` / `48` |
-| `xchg ax, bx`（含反向、`xchg ax, ax`） | `87 D8` / `87 C3` / `87 C0` | `93` / `93` / `90` |
-| `mov al/ax, [disp16]` 与反向、含段超越 | `8A/8B/88/89 modrm disp16` | `A0`–`A3` + `disp16` |
+| `xchg ax, bx` (including reversed and `xchg ax, ax`) | `87 D8` / `87 C3` / `87 C0` | `93` / `93` / `90` |
+| `mov al/ax, [disp16]` and the reverse, with segment override | `8A/8B/88/89 modrm disp16` | `A0`–`A3` + `disp16` |
 | `add/adc/sub/sbb/cmp/and/or/xor al, imm8` | `80 /digit ib` | `04/0C/14/1C/24/2C/34/3C ib` |
-| 同上 `ax, imm16` | `81 /digit iw` | `05/0D/15/1D/25/2D/35/3D iw` |
+| The same `ax, imm16` | `81 /digit iw` | `05/0D/15/1D/25/2D/35/3D iw` |
 | `test al/ax, imm` | `F6/F7 /0 ib/iz` | `A8/A9 ib/iw` |
 
-**（2）`cpu 8086` 下仍能编出 386 指令（正确性）。** `0F` 映射是 80286 引入的，8086 上根本没有这类编码；但 `insns.dat` 里 42 条 `0F` 行的 feature 列是 `-`，于是 `cpu 8086` 下 `movzx ax, al`（`0F B6 C0`）、`lgdt [bx]`（`0F 01 17`）、`cpuid`（`0F A2`）全部照编。前两条 NASM 在 `cpu 8086` 下报 `no instruction for this cpu level`。
+**(2) 386 instructions still assemble under `cpu 8086` (correctness).** The `0F` map was introduced by the 80286 and no such encoding exists on an 8086; but the feature column of the 42 `0F` rows in `insns.dat` is `-`, so under `cpu 8086` `movzx ax, al` (`0F B6 C0`), `lgdt [bx]` (`0F 01 17`) and `cpuid` (`0F A2`) all assemble. NASM reports `no instruction for this cpu level` for the first two under `cpu 8086`.
 
-**（3）长条件分支用了 386 编码（正确性，且会被第 2 条连带暴露）。8086/286 没有 `Jcc rel16`（`0F 8x`）。目标超出 rel8 时，Tatum 现在直接发 `0F 8x`；`cpu 8086` 下这串字节在真机上不是条件跳转。NASM 的做法是展开成「反条件短跳 + `jmp rel16`」：`je far_l` 在 +200 处 → `75 03 E9 C8 00`（5 字节）。**
+**(3) Long conditional branches use a 386 encoding (correctness, and exposed by item 2 as well). The 8086/286 have no `Jcc rel16` (`0F 8x`). When a target exceeds rel8, Tatum currently emits `0F 8x` directly; under `cpu 8086` those bytes are not a conditional jump on real hardware. NASM instead expands to "inverted short branch + `jmp rel16`": `je far_l` at +200 becomes `75 03 E9 C8 00` (5 bytes).**
 
-**（4）别名缺口 3 个**：`loopz`、`loopnz`（= `loope`/`loopne`）、`retn`（= `ret`）。NASM 全接受；`salc`（`D6`）是未公开编码，不补；`int 3` 的 `CD 03` 与 `int3` 的 `CC` 是两种合法选择，`int3` 已支持，不改 `int 3`。
+**(4) Three alias gaps**: `loopz`, `loopnz` (= `loope`/`loopne`) and `retn` (= `ret`). NASM accepts all of them; `salc` (`D6`) is an undocumented encoding and is not added; `int 3` as `CD 03` versus `int3` as `CC` are two legal choices, `int3` is already supported, and `int 3` is left alone.
 
-本 ADR 只决定「8086 目标怎么算完整、按什么顺序补」，具体改动面在 TC-009（短编码 + 别名）与 TC-010（0F 门控 + 长分支展开）。
+This ADR decides only "what counts as complete for the 8086 target, and in what order to fill it in"; the concrete changes live in TC-009 (short encodings + aliases) and TC-010 (0F gating + long-branch expansion).
 
-## 2. 决策
+## 2. Decision
 
-**D1（短编码优先，仅限 16 位模式）**：16 位模式下，凡 8086 有专门短编码的形式，一律优先选短形式；实现上是把短形式数据行排在长形式之前（ADR-0002 行序首匹配），全部带 `B16` 模式限定，**`bits 64` 的字节零变化**。理由有三：
+**D1 (short encodings take precedence, 16-bit mode only)**: in 16-bit mode, wherever the 8086 has a dedicated short encoding, the short form is always preferred; the implementation puts the short-form data rows before the long-form ones (ADR-0002 row-order first match), all of them carrying the `B16` mode restriction, so **`bits 64` bytes do not change**. Three reasons:
 
-- 8086 短形式不只是「更短」：`40+r`/`90+r`/`A0`–`A3`/累加器立即数形式是 8086 时代的规范写法，实模式代码（BIOS、引导扇区）依赖它们控制体积；每处省 1–3 字节，在 512 字节的引导扇区里是实质差异。
-- `bits 64` 里 `40`–`4F` 是 REX 前缀，`90+r` 与 `A0`–`A3` 的语义也随位宽变化（moffs 变 8 字节偏移）。限定 `B16` 使本决策与 G 组既有边界（「64 位字节零变化」）一致，也避免把「16 位优化」变成 64 位的行为变更。
-- 行序首匹配是既有语义（ADR-0002），不加选择算法、不加优先级字段。
+- The 8086 short forms are not merely "shorter": `40+r`/`90+r`/`A0`–`A3`/accumulator-immediate forms are the canonical spellings of the 8086 era, and real-mode code (BIOS, boot sectors) depends on them for size; saving 1–3 bytes per site is a real difference inside a 512-byte boot sector.
+- In `bits 64`, `40`–`4F` are REX prefixes, and the semantics of `90+r` and `A0`–`A3` also change with the bit width (moffs becomes an 8-byte offset). Restricting to `B16` keeps this decision consistent with the existing G-group boundary ("zero byte change in 64-bit mode") and avoids turning "a 16-bit optimisation" into a 64-bit behaviour change.
+- Row-order first match is existing semantics (ADR-0002); no selection algorithm and no priority field are added.
 
-**D2（`0F` 映射按 80286 统一门控）**：`cpu` 不支持 `i286` 时，任何 `map == 1` 的形式一律不可选，诊断文案指明「0F 前缀指令需要 80286」。这是**通用规则**，不逐行标注；`insns.dat` 里 42 条 `0F` 行的 feature 列另按引入层级补标（386/486/P6 等），供 `cpu 286`/`cpu 386` 目标精确门控（G6 的正题，本 ADR 只把 8086 侧必须的那部分先做对）。
+**D2 (`0F` map gated uniformly as 80286)**: when `cpu` does not include `i286`, no form with `map == 1` is selectable, and the diagnostic says "0F-prefix instructions require an 80286". This is a **general rule**, not a per-row annotation; the feature column of the 42 `0F` rows in `insns.dat` is separately annotated by introduction tier (386/486/P6 and so on) to let `cpu 286`/`cpu 386` targets gate precisely (that is G6's proper subject; this ADR only gets the 8086 side right first).
 
-理由：`0F` 映射整体不存在于 8086，用「按操作码映射门控」表达比在每条数据行上重复写 feature 更省、更难漏；而 `0F` 之外没有 8086 非法的 386 指令（`bound`/`enter`/`pusha` 等 186 专有形式已在 TC-003 门控）。
+Reason: the `0F` map as a whole does not exist on the 8086, so expressing it as "gate by opcode map" is cheaper and harder to get wrong than repeating a feature on every data row; and outside `0F` there are no 8086-illegal 386 instructions (186-only forms such as `bound`/`enter`/`pusha` were gated in TC-003).
 
-**D3（长条件分支展开，不报错）**：`cpu` 不支持 `i386` 时，`jcc` 目标超出 rel8 一律展开为 `7x 03 E9 <rel16>`（5 字节，位移按 `jmp` 自身位置计算），与 NASM 3.02 一致。理由：
+**D3 (expand long conditional branches, do not error)**: when `cpu` does not include `i386`, a `jcc` target beyond rel8 is always expanded to `7x 03 E9 <rel16>` (5 bytes, displacement computed from `jmp`'s own position), matching NASM 3.02. Reasons:
 
-- 报错会让「条件分支跨过 127 字节」在 8086 目标上变成硬失败，而这是实模式代码里常见的形态（NASM 也展开，说明这是既定工程做法）。
-- 展开后的两条指令语义与 `Jcc rel16` 等价（条件不满足时跳过 `jmp`），不需要新增操作数类型或语法。
-- `jmp rel16`（`E9`）在 8086 上合法，是展开的可用基础。
+- Erroring would turn "a conditional branch crossing 127 bytes" into a hard failure on the 8086 target, yet that shape is common in real-mode code (NASM expands it too, which shows it is established engineering practice).
+- The two expanded instructions are semantically equivalent to `Jcc rel16` (skip the `jmp` when the condition is not met), and no new operand type or syntax is needed.
+- `jmp rel16` (`E9`) is legal on the 8086 and is the available basis for the expansion.
 
-**D4（别名按 NASM 补，未公开编码不补）**：补 `loopz`、`loopnz`、`retn`（含 `retn imm16`）；`salc`（`D6`）不补（SDM 未收录）；`int 3` 保持 `CD 03`（`int3` 已是 `CC`，两种写法都可用）。
+**D4 (aliases follow NASM, undocumented encodings do not)**: add `loopz`, `loopnz`, `retn` (including `retn imm16`); `salc` (`D6`) is not added (the SDM does not list it); `int 3` stays `CD 03` (`int3` is already `CC`, so both spellings remain available).
 
-**D5（`moffs` 只接受常量偏移）**：`A0`–`A3` 的偏移字段是 16 位常量。当 `[disp]` 含符号（`mov al, [msg]`）时，**不匹配** `moffs` 形式，回退到 ModRM 形式（保留既有的重定位能力）。理由：给 16 位偏移新增重定位类型是另一件事（`R_X86_64_16` 之类），超出「补齐 8086 编码」的范围，而回退不会让任何现有源码失效，只损失一个字节。
+**D5 (`moffs` accepts constant offsets only)**: the offset field of `A0`–`A3` is a 16-bit constant. When `[disp]` contains a symbol (`mov al, [msg]`), the `moffs` form does **not** match and the assembler falls back to the ModRM form (keeping the existing relocation capability). Reason: adding a new relocation type for a 16-bit offset is a separate matter (`R_X86_64_16` and the like) beyond "completing the 8086 encodings", and the fallback invalidates no existing source — it only costs one byte.
 
-> **已由 ADR-0016 修订（2026-11-18，TC-016）**：`bits 16` 强制 `-f bin`，没有重定位段可写，符号在第二趟即有确定值；`moffs` 的偏移宽度恒为 16 位，两趟长度一致。因此本条的「需要新增 16 位重定位类型」前提在 16 位目标下不成立，`A0`–`A3` 现已接受符号偏移，每处省 1 字节。
+> **Revised by ADR-0016 (2026-11-18, TC-016)**: `bits 16` forces `-f bin`, so there is no relocation section to write and symbols have definite values on the second pass; `moffs`' offset width is always 16 bits, so both passes agree on length. Hence this item's premise of "needing a new 16-bit relocation type" does not hold for a 16-bit target, and `A0`–`A3` now accept symbolic offsets, saving one byte per site.
 
-## 3. 被否决的方案
+## 3. Rejected alternatives
 
-| 方案 | 结论 | 理由 |
+| Alternative | Verdict | Reason |
 | --- | --- | --- |
-| (A) 不补短形式，保持现状 | 否决 | 8086 目标的产物比 NASM 长 1–3 字节/处，引导扇区与 ROM 代码直接受影响；且 `A0`–`A3` 是 SDM 的规范形式，缺它等于形式级不完整 |
-| (B) 8086 下长条件分支报错而非展开 | 否决 | 把合法代码变成硬失败；NASM/其他汇编器都展开，展开是既定工程做法 |
-| (C) 给 `jcc` 数据行加 `i386` feature 来禁止近形式 | 否决 | 同一行同时承担 rel8 与 rel16 两种形态（`BR.jcc:8x:7x`），feature 是整行属性，标了连 rel8 也没了 |
-| (D) 只逐行给 386 指令标 feature，不做通用 `0F` 门控 | 否决 | 42 行 + 13 条 `FIXED` 行都要标，漏一行就漏一条 386 指令；通用规则一行代码覆盖整个映射，行级 feature 仍可保留做更细的门控 |
-| (E) `int 3` 改成 `CC` / 支持 `salc` | 否决 | `CD 03` 与 `CC` 都是合法写法，改它只会打破既有断言与 Golden；`salc` 未公开、SDM 未收录，不在「8086 全集」的定义内 |
-| (F) 短形式在 64 位模式也启用 | 否决 | `40`–`4F` 在 64 位是 REX，moffs 宽度随模式变化；启用会改动 64 位字节，超出 G 组边界 |
-| (G) 为 `moffs` 新增 16 位重定位 | 暂缓 | 需要新增 ELF 重定位类型与链接侧约定；先按 D5 回退，待「远指针符号/重定位」立项时一起做 |
+| (A) Add no short forms and keep the status quo | Rejected | The 8086 target's output is 1–3 bytes longer per site than NASM, which hits boot-sector and ROM code directly; and `A0`–`A3` are the SDM's canonical forms, so missing them means the form set is incomplete |
+| (B) Error on long conditional branches under 8086 instead of expanding | Rejected | Turns legal code into a hard failure; NASM and other assemblers all expand, and expansion is established engineering practice |
+| (C) Give the `jcc` data row an `i386` feature to ban the near form | Rejected | The same row carries both rel8 and rel16 shapes (`BR.jcc:8x:7x`), and a feature is a whole-row attribute — tagging it would remove rel8 as well |
+| (D) Annotate 386 instructions row by row only, without general `0F` gating | Rejected | 42 rows plus 13 `FIXED` rows would all need tagging, and one missed row means one leaked 386 instruction; the general rule covers the whole map in one line of code, while row-level features can still be kept for finer gating |
+| (E) Change `int 3` to `CC` / support `salc` | Rejected | `CD 03` and `CC` are both legal spellings, so changing it only breaks existing assertions and Goldens; `salc` is undocumented and absent from the SDM, so it is outside the definition of "the 8086 set" |
+| (F) Enable the short forms in 64-bit mode too | Rejected | `40`–`4F` are REX in 64-bit mode and the moffs width changes with the mode; enabling them would change 64-bit bytes, beyond the G-group boundary |
+| (G) Add a 16-bit relocation for `moffs` | Deferred | It needs a new ELF relocation type and a linker-side convention; fall back per D5 for now and do it together with the "far-pointer symbols/relocations" item |
 
-## 4. 影响面与兼容性
+## 4. Impact and compatibility
 
-- **`bits 16` + 默认 cpu（x86-64）**：短形式生效（25 条写法变短）；长条件分支仍用 `0F 8x`（`cpu` 支持 i386），**字节不变**。
-- **`bits 16` + `cpu 8086`/`cpu 286`**：短形式生效；长条件分支展开（5 字节）；`0F` 指令由「照编」改为报错。
-- **`bits 64`**：全部字节零变化（D1 的 `B16`、D2 只影响 `cpu 8086`、D3 只在 cpu < 386 触发）。
-- **数据层**：新增 2 个类型词（`moffs8`/`moffs16`）、1 个固定寄存器类型词（`al`）、1 个编码规格类（`MOFFS`）、约 30 条数据行、约 55 行 feature 补标；生成器与生成物同步再生。
-- **诊断面**：新增 3 类文案——`moffs` 只在 `bits 16` 可用、`0F` 需要 80286、`jcc` 展开后的越界（rel16 也放不下时）仍报 `branch target out of range`。
-- **已知不覆盖**：`bits 32`（G4）。286/386 全量门控已由 G6 完成（TC-010）；`fs`/`gs` 已由 ADR-0017 / TC-017 补上；`moffs` 的符号偏移已由 ADR-0016 / TC-016 补上（D5 见下方修订标注）；`enter` 已由 ADR-0019 / TC-019 补上（`C8 iw ib` 的双立即数形式，`i80186`）。
+- **`bits 16` + default cpu (x86-64)**: the short forms take effect (25 spellings get shorter); long conditional branches still use `0F 8x` (`cpu` includes i386), so **bytes are unchanged**.
+- **`bits 16` + `cpu 8086`/`cpu 286`**: the short forms take effect; long conditional branches expand (5 bytes); `0F` instructions change from "assembled as usual" to an error.
+- **`bits 64`**: every byte unchanged (D1 is `B16`-scoped, D2 affects only `cpu 8086`, D3 triggers only for cpu < 386).
+- **Data layer**: two new type words (`moffs8`/`moffs16`), one fixed register type word (`al`), one encoding-spec class (`MOFFS`), about 30 data rows and about 55 feature annotations; generator and generated artifacts are regenerated in sync.
+- **Diagnostics**: three new messages — `moffs` available only under `bits 16`, `0F` requires an 80286, and post-expansion `jcc` overflow (when even rel16 does not fit) still reports `branch target out of range`.
+- **Known gaps**: `bits 32` (G4). Full 286/386 gating was completed by G6 (TC-010); `fs`/`gs` were added by ADR-0017 / TC-017; symbolic `moffs` offsets were added by ADR-0016 / TC-016 (see the revision note under D5); `enter` was added by ADR-0019 / TC-019 (the `C8 iw ib` double-immediate form, `i80186`).
 
-## 5. 验证口径
+## 5. Verification criteria
 
-1. **判据来源**：SDM Vol.2 的 8086 编码表；NASM 3.02 逐字节作对照；iced-x86 1.22.0 按 16 位反汇编回读，确认「解码能还原源码写法」。
-2. **对拍矩阵（入库）**：`tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`）的 286 例在改动后重跑，并把改好的项从 `len`/`tatum_err`/`nasm_err` 改成 `same`/`both_err`；`len` 应从 53 降到只剩 `jmp short` 一类，`tatum_err` 只剩 loop 越界，`nasm_err` 归零。脚本里的 `EXPECT` 表就是「已登记差异」的唯一清单。**实测（2026-11-18，TC-010 完成后）**：299 例、`same` 275、`bytes` 1、`tatum_err` 8、`both_err` 15、`mismatch` 0——`len` 与 `nasm_err` 均已归零，`tatum_err` 剩 `jmp short`、越界 `loop` 与 `cs stosb` 三类刻意更严格的写法。
-3. **解码回读**：`tests/compare_nasm/iced_check.py`（CTest: `iced_check_8086`）对同一套用例用 iced-x86 反汇编 Tatum 的产物，核对长度、指令条数、助记符与寄存器宽度——短编码改动后这条必须全绿，它能抓住「字节变了但语义也变了」的错误。
-3. **回归**：`bits 64` 的全部 Golden 与单元断言字节不变；`bits 16` 既有断言按目标字节表更新（每处都在卡里列出旧值/新值）。
-4. **门控矩阵**：`cpu 8086` / `cpu 286` / `cpu 386` ×（`movzx`、`lgdt`、`cpuid`、`jcc` 长跳、`inc ax`）逐格有断言。
-5. 完整 ctest Debug/Release、四道文档门禁、`check_insn_tables.py`。
+1. **Basis for judgement**: the 8086 encoding tables in SDM Vol.2; NASM 3.02 for byte-by-byte comparison; iced-x86 1.22.0 disassembling in 16-bit mode to confirm "decoding recovers the spelling the source used".
+2. **Cross-check matrix (tracked)**: the 286 cases in `tests/compare_nasm/nasm_diff.py` (CTest: `nasm_diff_8086`) are re-run after the change, and the fixed entries move from `len`/`tatum_err`/`nasm_err` to `same`/`both_err`; `len` should drop from 53 to just the `jmp short` class, `tatum_err` should keep only loop overflows, and `nasm_err` should reach zero. The `EXPECT` table in the script is the single list of "registered differences". **Measured (2026-11-18, after TC-010)**: 299 cases, `same` 275, `bytes` 1, `tatum_err` 8, `both_err` 15, `mismatch` 0 — `len` and `nasm_err` are both at zero, and `tatum_err` retains three deliberately stricter classes: `jmp short`, out-of-range `loop`, and `cs stosb`.
+3. **Decode read-back**: `tests/compare_nasm/iced_check.py` (CTest: `iced_check_8086`) disassembles Tatum's output for the same case set with iced-x86, checking length, instruction count, mnemonic and register width — after a short-encoding change this must be fully green, and it catches "the bytes changed but so did the semantics".
+3. **Regression**: every `bits 64` Golden and unit assertion keeps its bytes; existing `bits 16` assertions are updated against the target byte table (old and new values listed per site in the card).
+4. **Gating matrix**: `cpu 8086` / `cpu 286` / `cpu 386` × (`movzx`, `lgdt`, `cpuid`, long `jcc`, `inc ax`) has an assertion in every cell.
+5. The full ctest in Debug/Release, the four documentation gates, and `check_insn_tables.py`.
 
-## 6. 实施顺序
+## 6. Implementation order
 
-1. **TC-009（L2）**：短编码 + 别名。数据层为主，新增 `MOFFS` 规格与 `al`/`moffs*` 类型词，改 `emit_gpr_form` 的 `/o` 取号规则。✅ 已完成（2026-11-18，提交 `8201076`）。
-2. **TC-010（L2）**：`0F` 通用门控 + feature 补标 + 长条件分支展开。依赖 TC-009 不深，但排在后面是为了让「字节变化」与「行为变化」各自独立成一次提交。✅ 已完成（2026-11-18）。
-3. 两项都完成后更新 `development-status.md`、`roadmap.md` §8（G3 完成、G6 部分前置）、`syntax-v0.1.md` §9.6/§9.7。✅ 已完成：§8 的 G3/G6 两行均标为已完成，G6 从「部分前置」升级为独立条目。
+1. **TC-009 (L2)**: short encodings + aliases. Mostly data-layer work: the new `MOFFS` spec and the `al`/`moffs*` type words, plus a change to the `/o` opcode-number rule in `emit_gpr_form`. ✅ Done (2026-11-18, commit `8201076`).
+2. **TC-010 (L2)**: general `0F` gating + feature annotations + long conditional branch expansion. The dependency on TC-009 is shallow, but it is sequenced after so that "byte changes" and "behaviour changes" each get their own commit. ✅ Done (2026-11-18).
+3. After both, update `development-status.md`, `roadmap.md` §8 (G3 complete, G6 partly front-loaded) and `syntax-v0.1.md` §9.6/§9.7. ✅ Done: both the G3 and G6 rows in §8 are marked complete, and G6 was upgraded from "partly front-loaded" to a standalone item.

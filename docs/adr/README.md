@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.173
+version: 1.174
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -56,16 +56,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0007](0007-agents-slimming.md) | Contract slimming assumes section numbers stay unchanged | Superseded | [摘要](digests/0001-0050.md#adr-0007) |
 | [ADR-0008](0008-agents-contract-form-and-task-cards.md) | AGENTS.md becomes a contract summary, and task cards become a gate | Accepted | [摘要](digests/0001-0050.md#adr-0008) |
 | [ADR-0009](0009-seg-override-and-far-pointer.md) | Syntax and encoding boundaries for 16-bit segment overrides and far pointers | Accepted | [摘要](digests/0001-0050.md#adr-0009) |
-| [ADR-0010](0010-8086-encoding-correctness.md) | 8086 目标的编码正确性：能力边界与隐式 1 形式 | Accepted | [摘要](digests/0001-0050.md#adr-0010) |
-| [ADR-0011](0011-desc-insn-operand-size-prefix.md) | 描述符类指令的 16 位操作数必须发射 0x66 | Accepted | [摘要](digests/0001-0050.md#adr-0011) |
-| [ADR-0012](0012-8086-completeness.md) | 8086 目标的功能全集：短编码、0F 门控与长条件分… | Accepted | [摘要](digests/0001-0050.md#adr-0012) |
-| [ADR-0013](0013-seg-prefix-word-implicit-memory.md) | 隐含内存访问指令的段前缀词 | Accepted | [摘要](digests/0001-0050.md#adr-0013) |
-| [ADR-0014](0014-fixed-non-64-mode-qualifier.md) | FIXED 规格补「非 64 位」模式限定，收口段寄存… | Accepted | [摘要](digests/0001-0050.md#adr-0014) |
-| [ADR-0015](0015-label-name-reserved-words.md) | 标签定义处拒绝「操作数位置被优先吃掉」的名字 | Accepted | [摘要](digests/0001-0050.md#adr-0015) |
-| [ADR-0016](0016-moffs-symbol-offset.md) | `moffs` 绝对地址接受符号偏移（修订 ADR-0… | Accepted | [摘要](digests/0001-0050.md#adr-0016) |
-| [ADR-0017](0017-fs-gs-segment-registers.md) | `fs`/`gs` 段寄存器与「寄存器级 CPU 层级」 | Accepted | [摘要](digests/0001-0050.md#adr-0017) |
-| [ADR-0018](0018-mov-sreg-operand-width.md) | `mov` 与段寄存器（`8C`/`8E`）的操作数宽… | Accepted | [摘要](digests/0001-0050.md#adr-0018) |
-| [ADR-0019](0019-enter-double-immediate.md) | `enter` 指令的双立即数形式（`imm16` +… | Accepted | [摘要](digests/0001-0050.md#adr-0019) |
+| [ADR-0010](0010-8086-encoding-correctness.md) | Encoding correctness for the 8086 target: capability boundary and the implicit-1 form | Accepted | [摘要](digests/0001-0050.md#adr-0010) |
+| [ADR-0011](0011-desc-insn-operand-size-prefix.md) | 16-bit operands of descriptor-table instructions must emit 0x66 | Accepted | [摘要](digests/0001-0050.md#adr-0011) |
+| [ADR-0012](0012-8086-completeness.md) | 8086 target completeness: short encodings, 0F gating and long-branch expansion | Accepted | [摘要](digests/0001-0050.md#adr-0012) |
+| [ADR-0013](0013-seg-prefix-word-implicit-memory.md) | Segment prefix words for instructions with implicit memory access | Accepted | [摘要](digests/0001-0050.md#adr-0013) |
+| [ADR-0014](0014-fixed-non-64-mode-qualifier.md) | The FIXED spec gains a "non-64-bit" mode qualifier, closing the silent acceptance of segment-register push/pop | Accepted | [摘要](digests/0001-0050.md#adr-0014) |
+| [ADR-0015](0015-label-name-reserved-words.md) | Reject label-definition names that the operand position would claim first | Accepted | [摘要](digests/0001-0050.md#adr-0015) |
+| [ADR-0016](0016-moffs-symbol-offset.md) | `moffs` absolute addresses accept symbolic offsets (amending ADR-0012 D5) | Accepted | [摘要](digests/0001-0050.md#adr-0016) |
+| [ADR-0017](0017-fs-gs-segment-registers.md) | The `fs`/`gs` segment registers and "register-level CPU tiers" | Accepted | [摘要](digests/0001-0050.md#adr-0017) |
+| [ADR-0018](0018-mov-sreg-operand-width.md) | Operand-width semantics of `mov` with segment registers (`8C`/`8E`) | Accepted | [摘要](digests/0001-0050.md#adr-0018) |
+| [ADR-0019](0019-enter-double-immediate.md) | The double-immediate form of `enter` (`imm16` + `imm8`) | Accepted | [摘要](digests/0001-0050.md#adr-0019) |
 | [ADR-0020](0020-386-32bit-operand-size.md) | 80386 指令集补完（阶段一：32 位操作数尺寸） | Accepted | [摘要](digests/0001-0050.md#adr-0020) |
 | [ADR-0021](0021-386-new-instructions.md) | 80386 指令集补完（阶段二：386 新增指令） | Accepted | [摘要](digests/0001-0050.md#adr-0021) |
 | [ADR-0022](0022-control-debug-test-registers.md) | 80386 指令集补完（阶段三：控制/调试/测试寄存器） | Accepted | [摘要](digests/0001-0050.md#adr-0022) |

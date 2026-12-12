@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 328 份：当前 157 份，归档 171 份。
+> 收录 329 份：当前 158 份，归档 171 份。
 
-### 2026-12（157 份）
+### 2026-12（158 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-13 | `SESSION-20261213-08` | ADR English translation batch 2 (0010-0019) | [SESSION-20261213-08.md](SESSION-20261213-08.md) |
 | 2026-12-13 | `SESSION-20261213-07` | ADR-0235 accepted; ADR English translation batch 1 (0000-0009) | [SESSION-20261213-07.md](SESSION-20261213-07.md) |
 | 2026-12-13 | `SESSION-20261213-06` | NASM external-tool defect log translated to English | [SESSION-20261213-06.md](SESSION-20261213-06.md) |
 | 2026-12-13 | `SESSION-20261213-05` | onboarding documents translated to English; stale document numbering swept out | [SESSION-20261213-05.md](SESSION-20261213-05.md) |

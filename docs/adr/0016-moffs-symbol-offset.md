@@ -1,79 +1,79 @@
 ---
-title: `moffs` 绝对地址接受符号偏移（修订 ADR-0012 D5）
+title: "`moffs` absolute addresses accept symbolic offsets (amending ADR-0012 D5)"
 adr_id: ADR-0016
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0016 `moffs` 绝对地址接受符号偏移
+# ADR-0016 `moffs` absolute addresses accept symbolic offsets
 
-- **状态**：Accepted（2026-11-18 用户批准；同日按卡 TC-016 实施）
-- **日期**：2026-11-18
-- **影响范围**：`src/lang_asm.c`（`match_moffs_desc` 与 `emit_moffs_form`）、`tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_diff.py`、`docs/syntax-v0.1.md` §9.6
-- **相关**：ADR-0012 D5（本 ADR 修订该条）、ADR-0012 否决表 (G)、BUG-016（disp16 同类问题）、INV-06
+- **Status**: Accepted (approved by the user on 2026-11-18; implemented the same day under card TC-016)
+- **Date**: 2026-11-18
+- **Scope**: `src/lang_asm.c` (`match_moffs_desc` and `emit_moffs_form`), `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_diff.py`, `docs/syntax-v0.1.md` §9.6
+- **Related**: ADR-0012 D5 (amended here), ADR-0012 rejected alternative (G), BUG-016 (the same class of problem for disp16), INV-06
 
-## 1. 背景与问题
+## 1. Context and problem
 
-ADR-0012 D5 规定：`A0`–`A3` 的绝对地址形式**只接受常量偏移**，`[disp]` 含符号时不匹配 `moffs`，回退 ModRM。理由原文是「给 16 位偏移新增重定位类型是另一件事（`R_X86_64_16` 之类），超出补齐 8086 编码的范围」。
+ADR-0012 D5 rules that the absolute-address forms `A0`–`A3` **accept constant offsets only**: when `[disp]` contains a symbol, `moffs` does not match and the assembler falls back to ModRM. The stated reason was "adding a new relocation type for a 16-bit offset is a separate matter (`R_X86_64_16` and the like), beyond completing the 8086 encodings".
 
-实测（2026-11-18，`temp/build-v2`，`bits 16` + `org 0x100`）：
+Measured (2026-11-18, `temp/build-v2`, `bits 16` + `org 0x100`):
 
-| 源码 | Tatum | NASM 3.02 | 差 |
+| Source | Tatum | NASM 3.02 | Difference |
 | --- | --- | --- | --- |
-| `mov al, [msg]` | `8A 06 00 01`（4B） | `A0 00 01`（3B） | 1 字节 |
-| `mov ax, [msg]` | `8B 06 00 01`（4B） | `A1 00 01`（3B） | 1 字节 |
-| `mov [msg], al` | `88 06 00 01`（4B） | `A2 00 01`（3B） | 1 字节 |
-| `mov [msg], ax` | `89 06 00 01`（4B） | `A3 00 01`（3B） | 1 字节 |
-| `mov ax, [0x1234]` | `A1 34 12`（3B） | `A1 34 12`（3B） | 一致 |
+| `mov al, [msg]` | `8A 06 00 01` (4B) | `A0 00 01` (3B) | 1 byte |
+| `mov ax, [msg]` | `8B 06 00 01` (4B) | `A1 00 01` (3B) | 1 byte |
+| `mov [msg], al` | `88 06 00 01` (4B) | `A2 00 01` (3B) | 1 byte |
+| `mov [msg], ax` | `89 06 00 01` (4B) | `A3 00 01` (3B) | 1 byte |
+| `mov ax, [0x1234]` | `A1 34 12` (3B) | `A1 34 12` (3B) | same |
 
-常量地址走 `moffs`，符号地址不走——**每处绝对寻址多花 1 字节**。IBM 5150 BIOS 这类全量移植里这种写法极多，ROM 体积直接受损。
+A constant address takes `moffs`, a symbolic one does not — **every absolute-address site pays one extra byte**. Full ports such as the IBM 5150 BIOS are full of this spelling, and ROM size suffers directly.
 
-D5 的理由在 16 位场景下**不成立**，有三条实测依据：
+D5's reason **does not hold** in the 16-bit case, on three measured grounds:
 
-1. **`bits 16` 强制 `-f bin`**（`bits 16 requires flat binary output`）。bin 输出没有重定位段，符号在第二趟就是确定值，不需要任何重定位类型。D5 担心的 `R_X86_64_16` 在 16 位目标下无处可落。
-2. **`moffs` 的偏移宽度固定**：16 位模式下恒为 2 字节，与符号值无关，两趟长度必然一致（对比分支松弛那种「第一趟短、第二趟长」的不稳定）。
-3. **`MOFFS` 只有 16 位四条数据行**（`MOFFS.B16.A0`–`A3`），行级 `B16` 限定让它们在 `bits 64` 下根本不参与匹配。64 位的 `mov al, [sym]` 实测走 ModRM + `R_X86_64_32S`（`8A 04 25 <disp32>`），本次改动碰不到。
+1. **`bits 16` forces `-f bin`** (`bits 16 requires flat binary output`). Binary output has no relocation section, and symbols have definite values on the second pass, so no relocation type is needed at all. The `R_X86_64_16` D5 worried about has nowhere to land on a 16-bit target.
+2. **`moffs`' offset width is fixed**: always 2 bytes in 16-bit mode, independent of the symbol's value, so both passes necessarily agree on length (unlike branch relaxation, which is "short on the first pass, long on the second" and unstable).
+3. **`MOFFS` has only the four 16-bit data rows** (`MOFFS.B16.A0`–`A3`), and the row-level `B16` restriction keeps them out of matching entirely under `bits 64`. A 64-bit `mov al, [sym]` measured as ModRM + `R_X86_64_32S` (`8A 04 25 <disp32>`), which this change cannot reach.
 
-## 2. 决策
+## 2. Decision
 
-**D1（放开符号，靠数据行的 `B16` 限定守住模式边界）**：`match_moffs_desc` 去掉 `op->disp_has_symbol` 这个排除条件，其余条件（无 base / 无 index / 无 vsib / 无 rip 相对 / 有 disp）保持不变。模式隔离不新写判据，直接由 `MOFFS.B16` 行的 `b16` 字段承担——`bits != 16` 时该行在匹配阶段已被跳过，`moffs` 形式不可能被选中。
+**D1 (allow symbols, with the mode boundary held by the data rows' `B16` restriction)**: `match_moffs_desc` drops the `op->disp_has_symbol` exclusion; every other condition (no base / no index / no vsib / no rip-relative / has disp) stays. Mode isolation needs no new predicate — it is carried by the `b16` field of the `MOFFS.B16` rows, which are already skipped at match time when `bits != 16`, so the `moffs` form cannot be selected.
 
-**D2（发射侧沿用「第一趟按 0、第二趟求真值并检查范围」）**：`emit_moffs_form` 已经用 `eval_maybe_symbol()`，它在 `pass == 1` 且表达式含符号时返回 0 表示成功，长度随即定为 3 字节；第二趟 `asm_eval` 求真值，`v < -0x8000 || v > 0xFFFF` 时报既有文案 `offset N out of range for the 16-bit absolute address form`。不新增分支。
+**D2 (emission keeps "0 on the first pass, true value and range check on the second")**: `emit_moffs_form` already uses `eval_maybe_symbol()`, which returns 0 for success on `pass == 1` when the expression contains a symbol, fixing the length at 3 bytes; the second pass calls `asm_eval` for the true value and reports the existing text `offset N out of range for the 16-bit absolute address form` when `v < -0x8000 || v > 0xFFFF`. No new branch.
 
-**D3（失败语义的变化要接受）**：此前「符号超 16 位」会静默回退到 ModRM（多 1 字节也能编）；改动后同一写法在第二趟报错。这是**朝向正确方向**的变化：8086 的绝对地址本来就只能是 16 位偏移，超出说明源码写错，报错比悄悄换一种编码更有用。与 BUG-016 的处置口径一致（当年拒绝 `disp16` 负值才是缺陷，这里是放行合法写法）。
+**D3 (the changed failure semantics must be accepted)**: previously "symbol larger than 16 bits" silently fell back to ModRM (one extra byte, but it still assembled); after the change the same spelling errors on the second pass. This is a change **in the right direction**: an 8086 absolute address can only be a 16-bit offset, so exceeding it means the source is wrong, and an error is more useful than quietly switching encodings. This matches how BUG-016 was handled (rejecting negative `disp16` values was the defect then; here a legal spelling is being allowed).
 
-**D4（不动 ELF 侧）**：16 位模式不允许 ELF 输出，所以本次改动不涉及 `LANG_FMT_ELF64` 的任何分支，64 位模式的既有重定位路径零改动。
+**D4 (the ELF side is untouched)**: 16-bit mode forbids ELF output, so this change touches no `LANG_FMT_ELF64` branch, and the existing 64-bit relocation path is unchanged.
 
-## 3. 被否决的方案
+## 3. Rejected alternatives
 
-| 方案 | 结论 | 理由 |
+| Alternative | Verdict | Reason |
 | --- | --- | --- |
-| (A) 维持 D5，继续回退 ModRM | 否决 | 每处多 1 字节，且 `A0`–`A3` 是 SDM 的规范形式；ROM 体积是 8086 目标的核心指标 |
-| (B) 为 16 位偏移新增 ELF 重定位类型 | 否决 | 16 位模式强制 `-f bin`，没有 ELF 输出可写；这是为不存在的问题造机制 |
-| (C) 第一趟按常量选 ModRM、第二趟发现符号后再升级为 moffs | 否决 | 两趟长度不一致会让后续所有标签地址漂移，属结构性问题；必须第一趟就定长 |
-| (D) 只在「表达式恰好是单个符号」时放开，`[sym+2]` 仍回退 | 否决 | 判据无依据：`expr_has_symbol` 已覆盖两种情形，且加法不改变「值在第二趟确定」这一事实 |
+| (A) Keep D5 and continue falling back to ModRM | Rejected | One extra byte per site, and `A0`–`A3` are the SDM's canonical forms; ROM size is the core metric for an 8086 target |
+| (B) Add an ELF relocation type for 16-bit offsets | Rejected | 16-bit mode forces `-f bin`, so there is no ELF output to write; this builds machinery for a problem that does not exist |
+| (C) Pick ModRM by constant on the first pass, then upgrade to moffs on the second when a symbol appears | Rejected | Differing lengths between the passes would shift the addresses of every later label — a structural problem; the length must be fixed on the first pass |
+| (D) Allow it only when the expression is exactly one symbol, and keep falling back for `[sym+2]` | Rejected | The predicate has no basis: `expr_has_symbol` already covers both shapes, and addition does not change the fact that "the value is determined on the second pass" |
 
-## 4. 影响面与兼容性
+## 4. Impact and compatibility
 
-- **`bits 16`**：`mov al/ax, [sym]` 与 `mov [sym], al/ax` 四种写法由 4 字节降到 3 字节；常量写法不变。
-- **`bits 64`**：零变化（`MOFFS` 无 64 位行；实测走 `8A 04 25 disp32` + 重定位）。
-- **诊断面**：新增一条**仅第二趟**的路径——符号值超 16 位时由静默回退变为报 `out of range for the 16-bit absolute address form`。
-- **数据层与生成器**：零改动（不动 `insns.dat`、不动生成器）。
-- **对拍矩阵**：`nasm_diff_8086` 的 299 例里若有「符号地址 + `mov al/ax`」写法，`same` 判定会从「字节不同」变为一致；需要核对并补样例。
+- **`bits 16`**: the four spellings `mov al/ax, [sym]` and `mov [sym], al/ax` drop from 4 bytes to 3; constant spellings are unchanged.
+- **`bits 64`**: zero change (`MOFFS` has no 64-bit rows; measurement goes through `8A 04 25 disp32` + relocation).
+- **Diagnostics**: one new **second-pass-only** path — a symbol value beyond 16 bits changes from a silent fallback to `out of range for the 16-bit absolute address form`.
+- **Data layer and generator**: zero change (`insns.dat` and the generator are untouched).
+- **Cross-check matrix**: if any of the 299 `nasm_diff_8086` cases use "symbolic address + `mov al/ax`", their `same` verdict changes from "bytes differ" to matching; this must be checked and samples added.
 
-## 5. 验证口径
+## 5. Verification criteria
 
-1. **正向**：`bits 16` + `org 0x100`，`msg: db 1` 后的四种写法逐字节断言 `A0 00 01` / `A1 00 01` / `A2 00 01` / `A3 00 01`；与 NASM 3.02 一致。
-2. **段超越组合**：`mov al, es:[msg]` → `26 A0 00 01`（前缀在 `moffs` 前）。
-3. **范围**：`bits 16` + `org 0xFFFF` 附近越界写法报既有文案；`cpu 8086` 下同样生效（`A0`–`A3` 是 8086 原生形式，无能力门控）。
-4. **回归**：`bits 64` 的 `mov al, [sym]` 字节零变化（现为 `8A 04 25 <disp32>` + 重定位）；既有 Golden 全绿。
-5. **对拍**：`nasm_diff_8086` 全绿，`len` 类缺口保持为 0；`iced_check_8086` 回读 `A0`–`A3` 能还原源码写法。
+1. **Positive**: `bits 16` + `org 0x100`, asserting byte for byte the four spellings after `msg: db 1` — `A0 00 01` / `A1 00 01` / `A2 00 01` / `A3 00 01`; matching NASM 3.02.
+2. **Segment override combination**: `mov al, es:[msg]` → `26 A0 00 01` (the prefix precedes `moffs`).
+3. **Range**: an out-of-range spelling near `bits 16` + `org 0xFFFF` reports the existing text; it works the same under `cpu 8086` (`A0`–`A3` are native 8086 forms, with no capability gating).
+4. **Regression**: 64-bit `mov al, [sym]` bytes are unchanged (currently `8A 04 25 <disp32>` + relocation); existing Goldens stay green.
+5. **Cross-check**: `nasm_diff_8086` fully green with the `len` class held at 0; `iced_check_8086` read-back of `A0`–`A3` recovers the spelling the source used.
 
-## 6. 实施顺序
+## 6. Implementation order
 
-1. `lang_asm.c`：`match_moffs_desc` 删一处条件；`emit_moffs_form` 的注释改成「符号在第一趟取 0、第二趟求真值」。
-2. 单测：四种写法的字节断言 + 段超越组合 + 越界 + 64 位零变化。
-3. 对拍与文档：`nasm_diff.py` 补样例，`syntax-v0.1.md` §9.6 的 `moffs` 条目改写（去掉「含符号回退」的说法）。
+1. `lang_asm.c`: delete one condition in `match_moffs_desc`; reword the `emit_moffs_form` comment to "symbols read as 0 on the first pass and take their true value on the second".
+2. Unit tests: byte assertions for the four spellings + the segment override combination + out of range + zero change in 64-bit.
+3. Cross-check and documents: add samples to `nasm_diff.py`, and rewrite the `moffs` entry in `syntax-v0.1.md` §9.6 (removing the "falls back when symbolic" wording).

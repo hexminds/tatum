@@ -1,56 +1,56 @@
 ---
-title: `mov` 与段寄存器（`8C`/`8E`）的操作数宽度语义
+title: Operand-width semantics of `mov` with segment registers (`8C`/`8E`)
 adr_id: ADR-0018
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0018 `mov` 与段寄存器（`8C`/`8E`）的操作数宽度语义
+# ADR-0018 Operand-width semantics of `mov` with segment registers (`8C`/`8E`)
 
-- **状态**：Accepted（2026-11-18 用户批准；同日按卡 TC-018 实施 **D1 部分**，D3/D4 的补形式部分当日推迟、**2026-11-20 按卡 TC-067 全部落地**，**同日 TC-068 订正 D3 的内存侧宽度（`m16`）与 §1 的「写 4 字节」判断**，见 §2 末尾「批准范围」、两段「补记」与 §1.4）
-- **日期**：2026-11-18
-- **影响范围**：`tools/insns.dat`（`8C`/`8E` 四条数据行）、`tools/gen_insn_tables.py`（新增类型词 `r64/m16`）、`src/lang_insn_tables.h`（生成物）、`tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_diff.py`、`tests/check_insn_tables.py`（类型词计数）、`docs/design-insn-tables.md` §5、`docs/syntax-v0.1.md` §9.6、`.ai/bug-log.md`（BUG-019 现象表订正）
-- **相关**：BUG-019（本 ADR 的触发缺陷）、ADR-0012 D1/D2、ADR-0014（`FIXED.n64`）、ADR-0017（`fs`/`gs`，本缺陷是在其验证中连带发现的）、BUG-015（NASM 3.02 漏 `REX.W` 家族）
+- **Status**: Accepted (approved by the user 2026-11-18; the **D1 part** implemented the same day under card TC-018, the added-form part of D3/D4 deferred that day and **fully landed 2026-11-20 under card TC-067**, and the **memory-side width of D3 (`m16`) and the "writes 4 bytes" judgement in §1 were corrected the same day under TC-068**; see "Approved scope" at the end of §2, the two "Addendum" sections, and §1.4)
+- **Date**: 2026-11-18
+- **Scope**: `tools/insns.dat` (the four `8C`/`8E` data rows), `tools/gen_insn_tables.py` (new type word `r64/m16`), `src/lang_insn_tables.h` (generated), `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_diff.py`, `tests/check_insn_tables.py` (type-word count), `docs/design-insn-tables.md` §5, `docs/syntax-v0.1.md` §9.6, `.ai/bug-log.md` (corrections to the BUG-019 symptom table)
+- **Related**: BUG-019 (the defect that triggered this ADR), ADR-0012 D1/D2, ADR-0014 (`FIXED.n64`), ADR-0017 (`fs`/`gs`, in whose verification this defect was found), BUG-015 (the family of NASM 3.02 dropping `REX.W`)
 
-## 1. 背景与问题
+## 1. Context and problem
 
-BUG-019 记录于 TC-017 的验证过程中：`bits 64` 下 `mov ax, fs` 与 NASM 不一致。本次重新实测（`bits 64`，NASM 3.02 对照，每例独立目录避免输出文件残留），发现台账原表**有两处需要订正，且缺陷范围比原记录更大**。
+BUG-019 was recorded during TC-017's verification: under `bits 64`, `mov ax, fs` disagrees with NASM. Re-measuring this time (`bits 64`, against NASM 3.02, with a separate directory per case to avoid stale output files) showed the ledger's original table **needs two corrections, and the defect is wider than recorded**.
 
-### 1.1 实测事实（`bits 64`）
+### 1.1 Measured facts (`bits 64`)
 
-| 源码 | Tatum | NASM 3.02 | iced-x86 解码 `8C C0` | 判定 |
+| Source | Tatum | NASM 3.02 | iced-x86 decoding `8C C0` | Verdict |
 | --- | --- | --- | --- | --- |
-| `mov ax, es` | `8C C0` | `66 8C C0` | `mov eax, es` | **静默错宽**：写 4 字节而非 2 字节 |
-| `mov ax, fs` | `8C E0` | `66 8C E0` | `mov eax, fs` | 同上 |
-| `mov ax, cs` | `8C C8` | `66 8C C8` | `mov eax, cs` | 同上 |
-| `mov word [rax], es` | `8C 00` | `8C 00` | `mov dword [rax], es` | 标注缺 `66`；**写入宽度仍是 2 字节**（§1.4 订正） |
-| `mov [rax], es` | `8C 00` | `8C 00` | `mov dword [rax], es` | 修复后变 `66 8C 00`（见 D1 注） |
-| `mov eax, es` | 报错 | `8C C0` | `MOV_rm32_Sreg` | 缺形式（非静默） |
-| `mov rax, es` | 报错 | `8C C0` | `48 8C C0`（`MOV_rm64_Sreg`） | 缺形式；NASM 漏 `REX.W`（BUG-015 家族） |
-| `mov es, ax` | `8E C0` | `8E C0` | — | 正确 |
-| `mov es, eax` | 报错 | `8E C0` | — | 缺形式（非静默） |
-| `mov es, rax` | 报错 | `8E C0` | — | 缺形式（非静默） |
+| `mov ax, es` | `8C C0` | `66 8C C0` | `mov eax, es` | **silently wrong width**: writes 4 bytes instead of 2 |
+| `mov ax, fs` | `8C E0` | `66 8C E0` | `mov eax, fs` | as above |
+| `mov ax, cs` | `8C C8` | `66 8C C8` | `mov eax, cs` | as above |
+| `mov word [rax], es` | `8C 00` | `8C 00` | `mov dword [rax], es` | missing `66` in the annotation; **the write width is still 2 bytes** (§1.4 correction) |
+| `mov [rax], es` | `8C 00` | `8C 00` | `mov dword [rax], es` | becomes `66 8C 00` after the fix (see the D1 note) |
+| `mov eax, es` | error | `8C C0` | `MOV_rm32_Sreg` | missing form (not silent) |
+| `mov rax, es` | error | `8C C0` | `48 8C C0` (`MOV_rm64_Sreg`) | missing form; NASM drops `REX.W` (BUG-015 family) |
+| `mov es, ax` | `8E C0` | `8E C0` | — | correct |
+| `mov es, eax` | error | `8E C0` | — | missing form (not silent) |
+| `mov es, rax` | error | `8E C0` | — | missing form (not silent) |
 
-### 1.2 台账原表的两处订正
+### 1.2 Two corrections to the ledger's original table
 
-1. **「`mov eax, es` → `8E C0`（编成写段寄存器）」是测量假象**。复现时复用同一个输出文件，编译失败（`rc != 0`）时 `t.bin` 保留上一例的 `8E C0`，看起来像「编出了写段寄存器的字节」。逐例独立目录重测后，`mov eax, es` 实际是**报错** `operand 2 of 'mov' must be a 16/32/64-bit general register`。同一陷阱在 2026-11-18 的 `--frontend lang` 漏写事件里也出现过（把源码原样抄进输出）。**该订正必须回写台账**，否则后续会有人去找一条不存在的「静默方向错」路径。
-2. **`mov word [rax], es` 的漏 `66` 是新发现**，且 NASM 3.02 同样漏。iced 对 `8C 00` 判 `MOV_rm32_Sreg`、对 `66 8C 00` 判 `MOV_rm16_Sreg`（`Code` 值 288 / 287 不同），当初据此判「不带 `66` 的 `8C` 内存形式写 4 字节」。
+1. **"`mov eax, es` → `8E C0` (assembled as a write to the segment register)" was a measurement artefact.** The reproduction reused one output file, so when assembly failed (`rc != 0`) `t.bin` retained the previous case's `8E C0`, which looked like "bytes that write the segment register". Re-tested with a separate directory per case, `mov eax, es` actually **errors** with `operand 2 of 'mov' must be a 16/32/64-bit general register`. The same trap appeared in the 2026-11-18 `--frontend lang` omission incident (copying the source verbatim into the output). **That correction must be written back to the ledger**, or someone will later go looking for a non-existent "silently wrong direction" path.
+2. **The missing `66` for `mov word [rax], es` is a new finding**, and NASM 3.02 misses it as well. iced classifies `8C 00` as `MOV_rm32_Sreg` and `66 8C 00` as `MOV_rm16_Sreg` (different `Code` values, 288 vs 287), and that was originally taken to mean "the memory form of `8C` without `66` writes 4 bytes".
 
-   > **订正（2026-11-20，TC-068，硬件实测）**：这条推论**错了**。同一次取证 > 里 iced 的 `memory_size` 其实一直是 **2**，`Code` 名里的 `32` 指的是 > 寄存器侧的宽度；当年只读了 `Code` 名，把「实现给这条编码起的名字」> 当成了「硬件写几个字节」。实测（`temp/masm/hwprobe/`，见 §1.4）：> `8C 00` / `66 8C 00` / `48 8C 00` 三者都只写 2 字节。所以「漏 `66`」> 是**标注**问题，不是错宽；D1 仍然成立（让字节与操作数尺寸自描述），> 但理由要换成「标注与形式声明一致」，不是「修静默错宽」。
+   > **Correction (2026-11-20, TC-068, hardware measurement)**: that inference was **wrong**. In the same evidence run iced's `memory_size` was in fact always **2**; the `32` in the `Code` name refers to the register-side width. Only the `Code` name was read back then, mistaking "the name the implementation gave this encoding" for "how many bytes the hardware writes". Measurement (`temp/masm/hwprobe/`, see §1.4): `8C 00`, `66 8C 00` and `48 8C 00` all write only 2 bytes. So the "missing `66`" is an **annotation** problem, not a wrong width; D1 still stands (bytes should describe the operand size themselves), but the reason must become "the annotation agrees with the form declaration" rather than "fixing a silent wrong width".
 
-### 1.3 根因
+### 1.3 Root cause
 
-`tools/insns.dat` 只有两行（第 1644–1645 行）：
+`tools/insns.dat` has only two rows (lines 1644–1645):
 
 ```
 mov  r16/m16,sreg  GPR.N66.NONE:8C/s  -
 mov  sreg,r16/m16  GPR.N66.NONE:8E/r  -
 ```
 
-`N66` 的语义是「宽度为 2 时也不发 `0x66`」。而 `emit_gpr_form` 的 `0x66` 判据本身已经是模式感知的：
+`N66` means "emit no `0x66` even when the width is 2". Yet the `0x66` predicate in `emit_gpr_form` is already mode-aware:
 
 ```c
 if (width == 2 && !f->no66 && a->bits != 16) {
@@ -58,91 +58,91 @@ if (width == 2 && !f->no66 && a->bits != 16) {
 }
 ```
 
-即「`bits 16` 不发 `66`」已由 `a->bits != 16` 承担。对 `8C` 方向而言，`N66` 是**重复抑制**：在 `bits 16` 下多余（守卫已覆盖），在 `bits 64` 下有害（默认操作数尺寸是 32，宽度 2 必须发 `66`）。缺陷就出在这一处「同一标志在两种模式下含义相反」。
+That is, "no `66` under `bits 16`" is already carried by `a->bits != 16`. For the `8C` direction, `N66` is **redundant suppression**: superfluous under `bits 16` (the guard already covers it) and harmful under `bits 64` (the default operand size is 32, so a width of 2 must emit `66`). The defect lives in this one place where "the same flag means opposite things in two modes".
 
-对 `8E` 方向而言，`N66` 却是**正确且必要**的：`8E` 只把源操作数的低 16 位写进段寄存器，源操作数的**位宽不改变编码**，64 位模式的正确编码就是不带 `66` 的 `8E /r`（iced 对 `8E E0` 与 `66 8E E0` 给出同一 `Code`，取短者为正；NASM 亦如此）。
+For the `8E` direction, `N66` is **correct and necessary**: `8E` writes only the low 16 bits of the source into the segment register, the source's **bit width does not change the encoding**, and the correct 64-bit encoding is `8E /r` without `66` (iced gives the same `Code` for `8E E0` and `66 8E E0`, so the shorter one is right; NASM agrees).
 
-### 1.4 硬件实测：`8C` 的内存目的恒写 2 字节（2026-11-20，TC-068）
+### 1.4 Hardware measurement: the memory destination of `8C` always writes 2 bytes (2026-11-20, TC-068)
 
-§1.1/§1.2 关于「写 4 字节」的判断来自第三方解码器的 `Code` 名，没有实测。补测方式是最直接的那种：`ml64` 发原始字节，C 驱动把目的缓冲区填满 `0xFF`，执行后读回（探针在 `temp/masm/hwprobe/`，不进 CTest）。
+The "writes 4 bytes" judgement in §1.1/§1.2 came from a third-party decoder's `Code` name, with no measurement. The follow-up measurement was the most direct kind: `ml64` emits the raw bytes, a C driver fills the destination buffer with `0xFF`, and the result is read back after execution (the probe is in `temp/masm/hwprobe/` and does not enter CTest).
 
-| 字节 | 目的 | 执行后前 8 字节 |
+| Bytes | Destination | First 8 bytes after execution |
 | --- | --- | --- |
 | `8C 00` | `[rcx]` | `2B 00 FF FF FF FF FF FF` |
 | `66 8C 00` | `[rcx]` | `2B 00 FF FF FF FF FF FF` |
 | `48 8C 00` | `[rcx]` | `2B 00 FF FF FF FF FF FF` |
-| `8C C0` | `eax`（RAX 预置全 F） | `00 00 00 00 00 00 00 2B` |
+| `8C C0` | `eax` (RAX pre-filled with all F) | `00 00 00 00 00 00 00 2B` |
 | `66 8C C0` | `ax` | `FF FF FF FF FF FF 00 2B` |
 | `48 8C C0` | `rax` | `00 00 00 00 00 00 00 2B` |
 
-三行内存目的**都只写 2 字节**，`66` 与 `REX.W` 只改寄存器侧位宽。即 AMD APM 的 `r16/m16` / `r32/m16` / `r64/m16` 记法才是准确的，Intel SDM 只列 `r/m16` 与 `REX.W + r/m64` 两行、中间的 32 位档由 AMD 补上，与 `8E` 侧（§2 D4）**同构**。系统的口径修订见 ADR-0054 §9 与卡 TC-068。
+All three memory-destination rows **write only 2 bytes**; `66` and `REX.W` change only the register-side width. In other words the AMD APM notation `r16/m16` / `r32/m16` / `r64/m16` is the accurate one: the Intel SDM lists only `r/m16` and `REX.W + r/m64`, and AMD supplies the middle 32-bit tier, which is **isomorphic** to the `8E` side (§2 D4). The systemic revision is recorded in ADR-0054 §9 and card TC-068.
 
-**两条数据行共用一个标志、该标志在两条行上的正确取值相反**——这是本 ADR 要解决的核心问题。
+**Two data rows share one flag, and that flag's correct value differs between the two rows** — that is the core problem this ADR solves.
 
-## 2. 决策
+## 2. Decision
 
-### D1 `8C` 行删去 `N66`（必修）
+### D1 Delete `N66` from the `8C` row (mandatory)
 
 ```
 mov  r16/m16,sreg  GPR.NONE:8C/s  -
 ```
 
-- `bits 16`：`width == 2` 且 `a->bits == 16` → 不发 `66`，`mov ax, es` 仍为 `8C C0`（**零变化**）。
-- `bits 64`：`width == 2` → 发 `66`，`mov ax, es` 变 `66 8C C0`；`mov word [rax], es` 变 `66 8C 00`（两条路径都修好——寄存器目的与内存目的共用同一行的宽度推导，不存在第二处需同步改动）。
-- 这也是 `8C` 的语义要求：`8C` 是「把段选择子**写出**到 r/m」，写出的宽度就是操作数尺寸，16/32/64 三种宽度是三个不同语义，必须区分。
+- `bits 16`: `width == 2` and `a->bits == 16` → no `66`, so `mov ax, es` stays `8C C0` (**zero change**).
+- `bits 64`: `width == 2` → emit `66`, so `mov ax, es` becomes `66 8C C0` and `mov word [rax], es` becomes `66 8C 00` (both paths fixed — the register destination and the memory destination share the same row's width derivation, so there is no second place to change).
+- This is also what `8C`'s semantics demand: `8C` is "write the segment selector **out** to r/m", and the width written is the operand size; 16/32/64 are three different semantics and must be distinguished.
 
-> **实施时发现的连带变化（2026-11-18，已实测并接受）**：**裸内存** `mov [rax], es` 由 `8C 00` 变为 `66 8C 00`。原因：裸内存没有宽度操作数，宽度只能取数据行声明的 `m16`；`N66` 在时这个宽度被掩盖，去掉后 `66` 就出现了。新行为与全仓惯例一致——`mov [rax], ax` 同样是 `66 89 00`（裸内存宽度取操作数或类型词的宽度，再按模式发前缀）。
+> **Knock-on change found during implementation (2026-11-18, measured and accepted)**: **bare memory** `mov [rax], es` goes from `8C 00` to `66 8C 00`. Reason: bare memory has no width operand, so the width can only come from the row's declared `m16`; with `N66` present that width was masked, and removing it lets the `66` appear. The new behaviour matches the repository-wide convention — `mov [rax], ax` is likewise `66 89 00` (bare memory takes its width from the operand or the type word, then emits the prefix by mode).
 >
-> **订正（2026-11-20，TC-068）**：末两句「旧 `8C 00` 写 4 字节反而是巧合」与「想写 32 位只能等 D3」都不成立——硬件实测 `8C 00` 只写 2 字节（§1.4），32 位内存写出这件事**不存在**。D1 的实际收益是让字节与「操作数尺寸 16」自描述，不是修正写入宽度。
+> **Correction (2026-11-20, TC-068)**: the closing two sentences, "the old `8C 00` writing 4 bytes was a coincidence" and "to write 32-bit you must wait for D3", both fail — hardware measurement shows `8C 00` writes only 2 bytes (§1.4), and a 32-bit memory write **does not exist**. D1's actual benefit is making the bytes describe "operand size 16" themselves, not correcting the write width.
 
-### D2 `8E` 行保留 `N66`
+### D2 Keep `N66` on the `8E` row
 
-`8E` 的源操作数位宽不改变编码，`bits 16` 与 `bits 64` 的正解都是不带 `66`。保留 `N66` 并**在数据行注释里写明「本标志在 `8C`/`8E` 两行的含义不同，改动前先读 ADR-0018」**，避免后人「统一清理」时把它一起删掉。
+The source width of `8E` does not change the encoding, and the correct answer under both `bits 16` and `bits 64` is without `66`. Keep `N66` and **write in the data-row comment that "this flag means different things on the `8C` and `8E` rows; read ADR-0018 before changing it"**, so a later "uniform cleanup" does not delete it along with the rest.
 
-### D3 补齐 `8C` 在 `bits 64` 的大宽度形式
+### D3 Add the wide forms of `8C` in `bits 64`
 
-> **已被 TC-068 取代（2026-11-20）**：本节把内存形式写成 `r32/m32` / `r64/m64`，等于声明「内存写 4/8 字节」，与硬件不符（§1.4）。现行数据行是 `r32/m16` / `r64/m16`，与 D4 的 `8E` 侧同构；`dword` / `qword` 内存标注改为报错。下文保留原决策原文，作历史记录。
+> **Superseded by TC-068 (2026-11-20)**: this section writes the memory form as `r32/m32` / `r64/m64`, which declares "memory writes 4/8 bytes" and contradicts the hardware (§1.4). The current rows are `r32/m16` / `r64/m16`, isomorphic to the `8E` side of D4; `dword` / `qword` memory annotations now error. The original decision text is kept below as a historical record.
 
 ```
 mov  r32/m32,sreg  GPR.NONE:8C/s  -
 mov  r64/m64,sreg  GPR.NONE:8C/s  -
 ```
 
-`r32/m32` 与 `r64/m64` 是既有类型词，无需扩生成器。宽度 4 不发病缀（`8C C0` / `8C 00`），宽度 8 由 `build_rex` 自动发 `REX.W`（`48 8C C0` / `48 8C 00`）。`bits 16` 下这两行会走到既有的 `%d-bit operand is not available in 16-bit mode` 检查，报错文案比现状（`operand 2 of 'mov' must be a 16/32/64-bit general register`）更准确。
+`r32/m32` and `r64/m64` are existing type words, so the generator needs no extension. Width 4 emits no prefix (`8C C0` / `8C 00`), and width 8 gets `REX.W` automatically from `build_rex` (`48 8C C0` / `48 8C 00`). Under `bits 16` these two rows reach the existing `%d-bit operand is not available in 16-bit mode` check, which is a more accurate message than today's `operand 2 of 'mov' must be a 16/32/64-bit general register`.
 
-### D4 补齐 `8E` 的 32/64 位源操作数
+### D4 Add the 32/64-bit source operands of `8E`
 
 ```
 mov  sreg,r32/m16     GPR.N66.NONE:8E/r  -
 mov  sreg,r64/m16     GPR.D64.N66.NONE:8E/r  -
 ```
 
-- `r32/m16` 已存在（「32 位通用寄存器或 16 位内存」），正好是 `8E` 需要的形状：源是 32 位寄存器或 16 位内存。
-- `r64/m16` 是**新增类型词**（仿 `r32/m16`，宽度 8、内存宽度 2）。
-- `r64/m16` 上加 `D64`：`8E` 的 64 位形式（`REX.W + 8E /r`，iced `MOV_Sreg_rm64`）与 16 位形式语义完全相同（都只写低 16 位），取**更短**的不带 `REX.W` 编码，与 NASM 一致。`D64` 的作用正是「默认 64 位、不发射 `REX.W`」，与 `push`/`pop` 的既有用法同源。
+- `r32/m16` already exists ("32-bit general register or 16-bit memory") and is exactly the shape `8E` needs: the source is a 32-bit register or 16-bit memory.
+- `r64/m16` is a **new type word** (modelled on `r32/m16`: width 8, memory width 2).
+- `D64` on `r64/m16`: the 64-bit form of `8E` (`REX.W + 8E /r`, iced `MOV_Sreg_rm64`) is semantically identical to the 16-bit form (both write only the low 16 bits), so take the **shorter** encoding without `REX.W`, matching NASM. `D64`'s purpose is precisely "default to 64-bit, emit no `REX.W`", the same origin as its existing use in `push`/`pop`.
 
-### D5 判据：SDM/iced 优先，不照抄 NASM
+### D5 Criterion: SDM/iced first, do not copy NASM
 
-`8C` 的内存目的形式在 NASM 3.02 上漏 `66`（`mov word [rax], es` → `8C 00`），与 SDM「`16` 位操作数尺寸需 `66`」冲突。按既有口径（ADR-0012 §5、BUG-015 处置）：
+The memory-destination form of `8C` misses `66` in NASM 3.02 (`mov word [rax], es` → `8C 00`), which conflicts with the SDM's "a 16-bit operand size needs `66`". Following the existing policy (ADR-0012 §5, how BUG-015 was handled):
 
-- Tatum 产出 `66 8C 00`；
-- `nasm_diff` 该用例标 `bytes`（**双方都能编，字节不同**），注释写明 NASM 缺陷与 iced 的判据；
-- `iced_check` 用 iced 回读 Tatum 的产物，`Code` 必须是 `MOV_rm16_Sreg`（287），能还原源码写法。
+- Tatum emits `66 8C 00`;
+- that case is marked `bytes` in `nasm_diff` (**both assemble, bytes differ**), with a comment recording the NASM defect and the iced-based judgement;
+- `iced_check` reads Tatum's output back with iced and the `Code` must be `MOV_rm16_Sreg` (287), recovering the spelling the source used.
 
-### D6 台账订正与「测量假象」的记录
+### D6 Ledger corrections and recording the "measurement artefact"
 
-`.ai/bug-log.md` 的 BUG-019 现象表按 §1.1/§1.2 重写：删掉「`mov eax, es` 编成 `8E C0`」这一行，改成「报错（原记录为复用输出文件造成的假象）」，并补上 `mov word [rax], es` 漏 `66` 与 `mov rax, es` 漏 `REX.W`（NASM 侧）两条。同时在「根因」段写明输出文件残留是本缺陷被误判为「静默方向错」的原因。
+Rewrite BUG-019's symptom table in `.ai/bug-log.md` per §1.1/§1.2: delete the "`mov eax, es` assembles to `8E C0`" row and replace it with "errors (the original record was an artefact of reusing the output file)", and add two entries — the missing `66` on `mov word [rax], es` and the missing `REX.W` on `mov rax, es` (on the NASM side). Also state in the "root cause" paragraph that the stale output file is why this defect was misjudged as "silently wrong direction".
 
-### 批准范围（2026-11-18）
+### Approved scope (2026-11-18)
 
-用户批准的实施范围是 **D1 + D6**（修静默错码 + 台账订正），**D2 是 D1 的伴随约束**（`8E` 行保留 `N66`，不单独改）。**D3/D4 的补形式部分推迟**：
+The implementation scope the user approved is **D1 + D6** (fix the silent miscompilation + correct the ledger), with **D2 as a companion constraint of D1** (`8E` keeps `N66`, no separate change). **The added-form part of D3/D4 was deferred**:
 
-- 理由：`mov eax, es` / `mov es, rax` 现状是**报错**，不是静默错码，用户可见后果只是「写法不支持」；而 D1 是**无声错码**（`bits 64` 下 `mov ax, es` 实际写 4 字节），优先级完全不同。
-- 推迟部分的方案与判据已在本 ADR §2 D3/D4 与 TC-018 的「推迟项」中冻结，后续开卡可直接取用，不必重新调研。
+- Reason: `mov eax, es` / `mov es, rax` currently **error** rather than miscompile silently, so the user-visible consequence is only "that spelling is unsupported"; D1 is a **silent miscompilation** (`mov ax, es` actually writes 4 bytes under `bits 64`), a completely different priority.
+- The design and criteria for the deferred part are frozen in §2 D3/D4 of this ADR and in TC-018's "deferred items", so a later card can pick them up directly without re-investigating.
 
-### 补记：D3/D4 已落地（2026-11-20，TC-067）
+### Addendum: D3/D4 landed (2026-11-20, TC-067)
 
-用户 2026-11-20 决定补上推迟的补形式部分，按卡 TC-067 实施，**方案与 §2 D3/D4 冻结时完全一致**，未重新调研。四条数据行：
+On 2026-11-20 the user decided to add the deferred added-form part, implemented under card TC-067, **exactly as frozen in §2 D3/D4**, with no re-investigation. Four data rows:
 
 ```
 mov         r32/m32,sreg      GPR.NONE:8C/s         i386
@@ -151,81 +151,81 @@ mov         sreg,r32/m16      GPR.N66.NONE:8E/r     i386
 mov         sreg,r64/m16      GPR.D64.N66.NONE:8E/r x86-64
 ```
 
-实测字节（`bits 64`，NASM 3.02 对拍，iced 回读判 `Code`）：
+Measured bytes (`bits 64`, cross-checked against NASM 3.02, read back with iced for the `Code`):
 
-| 源码 | 字节 | iced `Code` | NASM 3.02 |
+| Source | Bytes | iced `Code` | NASM 3.02 |
 | --- | --- | --- | --- |
-| `mov eax, es` | `8C C0` | 288 `MOV_rm32_Sreg` | 一致 |
-| `mov rax, es` | `48 8C C0` | 289 `MOV_rm64_Sreg` | `8C C0`（漏 `REX.W`，BUG-015 家族） |
-| `mov dword [rax], es` | `8C 00` | 288 | **拒收**（`invalid operand sizes`） |
-| `mov qword [rax], es` | `48 8C 00` | 289 | **拒收**（同上） |
-| `mov es, eax` | `8E C0` | 294 | 一致 |
-| `mov es, rax` | `8E C0` | 294（`D64` 抑制 `REX.W`） | 一致 |
+| `mov eax, es` | `8C C0` | 288 `MOV_rm32_Sreg` | agrees |
+| `mov rax, es` | `48 8C C0` | 289 `MOV_rm64_Sreg` | `8C C0` (drops `REX.W`, BUG-015 family) |
+| `mov dword [rax], es` | `8C 00` | 288 | **rejected** (`invalid operand sizes`) |
+| `mov qword [rax], es` | `48 8C 00` | 289 | **rejected** (as above) |
+| `mov es, eax` | `8E C0` | 294 | agrees |
+| `mov es, rax` | `8E C0` | 294 (`D64` suppresses `REX.W`) | agrees |
 
-零变化项逐条复核通过：`bits 16` 全族（`8C C0`/`8C 07`/`8E C0`）、`bits 64` 的 16 位写出（`66 8C C0`/`66 8C 00`）、`8E` 的 16 位源（`mov es, ax` = `8E C0`、`mov es, word [rax]` = `8E 00`）、裸内存 `mov [rax], es` 仍为 `66 8C 00`（宽度归属靠 `r16/m16` 排在前面定，行序不能动）。
+The zero-change items were re-checked one by one: the whole `bits 16` family (`8C C0`/`8C 07`/`8E C0`), the 16-bit writes under `bits 64` (`66 8C C0`/`66 8C 00`), the 16-bit sources of `8E` (`mov es, ax` = `8E C0`, `mov es, word [rax]` = `8E 00`), and bare memory `mov [rax], es` still `66 8C 00` (its width belongs to `r16/m16` because that row comes first; the row order must not move).
 
-**实施中发现的三个判据缺项**（原冻结方案未覆盖，属解码侧连带缺陷）：
+**Three criteria gaps found during implementation** (not covered by the frozen design; they are knock-on defects on the decoding side):
 
-1. **匹配侧共享宽度是「回填」不是「强制」**。`OPK_SREG` 原来写 `if (*gw && *gw != 2) return MATCH_WIDTH;`，把段寄存器的 16 位固有宽度当成硬约束——`8C` 方向的写出宽度其实由 r/m 决定（`mov dword [rax], es` 该是 4、`mov qword [rax], es` 该是 8），出现「宽度冲突」误判。改为 `if (!*gw) *gw = 2;`（回填不覆盖）。
-2. **`emit_gpr_form` 的宽度推导要看 r/m 侧类型词**。共享宽度由段寄存器给出 2 时，`/s` 形式要把 `width` 改成 rm 侧 `reg_w`（4 或 8），否则 `mov eax, es` 仍按 2 编成 `66 8C C0`。判据取「ModRM.reg 侧是段寄存器且 rm 侧类型词自带宽度」，不做助记符特判。
-3. **`0x66` 与 64 位操作数互斥**。`8E` 的 `r64/m16` 行配 `D64` 不发 `REX.W`，于是 `66 8E C0` 一度被解成 `mov es, rax`、重编却吐 `8E C0`（`assemble(disasm(x)) != x`）。两处修：`width_ok()` 的 `w == 8` 分支加 `if (c->has66) return false;`；全局扫描第二趟加 `if (pass == 1 && c.has66 && f->no66) continue;`（摘掉 `66` 后与 `N66` 形式匹配是假匹配）。现在 `66 8E C0` 退成 `db 0x66, 0x8E`。
+1. **The shared width on the matching side is "backfill", not "enforce"**. `OPK_SREG` used to say `if (*gw && *gw != 2) return MATCH_WIDTH;`, treating the segment register's inherent 16-bit width as a hard constraint — but the write width of the `8C` direction is actually decided by r/m (`mov dword [rax], es` should be 4, `mov qword [rax], es` should be 8), producing false "width conflict" verdicts. Changed to `if (!*gw) *gw = 2;` (backfill, do not override).
+2. **`emit_gpr_form`'s width derivation must look at the r/m-side type word**. When the shared width is 2 from the segment register, the `/s` form must set `width` to the rm side's `reg_w` (4 or 8); otherwise `mov eax, es` is still assembled at width 2 as `66 8C C0`. The criterion is "ModRM.reg is a segment register and the rm-side type word carries its own width", with no mnemonic special-casing.
+3. **`0x66` and a 64-bit operand are mutually exclusive**. The `r64/m16` row of `8E` pairs with `D64` and emits no `REX.W`, so `66 8E C0` was briefly decoded as `mov es, rax` while reassembly emitted `8E C0` (`assemble(disasm(x)) != x`). Fixed in two places: add `if (c->has66) return false;` to the `w == 8` branch of `width_ok()`; and in the global scan's second pass add `if (pass == 1 && c.has66 && f->no66) continue;` (matching an `N66` form after stripping the `66` is a false match). `66 8E C0` now degrades to `db 0x66, 0x8E`.
 
-### 补记：D3 的内存侧宽度已订正（2026-11-20，TC-068）
+### Addendum: D3's memory-side width corrected (2026-11-20, TC-068)
 
-TC-067 落地的 D3 把内存形式写成 `r32/m32` / `r64/m64`，等于声明「内存写 4/8 字节」。硬件实测（§1.4）证明三种前缀都只写 2 字节，这正是 AMD APM `r32/m16` / `r64/m16` 的记法，与 D4 的 `8E` 侧同构。按卡 TC-068 改为：
+The D3 that TC-067 landed wrote the memory form as `r32/m32` / `r64/m64`, declaring "memory writes 4/8 bytes". Hardware measurement (§1.4) proves all three prefixes write only 2 bytes, which is exactly the AMD APM notation `r32/m16` / `r64/m16` and isomorphic to the `8E` side of D4. Changed under card TC-068 to:
 
 ```
 mov         r32/m16,sreg      GPR.NONE:8C/s         i386
 mov         r64/m16,sreg      GPR.NONE:8C/s         x86-64
 ```
 
-- `mov dword [rax], es` / `mov qword [rax], es` 由「接受并产出 `8C 00` / `48 8C 00`」改为**报错**（`operand 1 of 'mov' must be a 2-byte memory
-  operand (explicit size is 4 bytes)`）——接受它等于让标注落空（BUG-023）；
-- 寄存器目的三条（`8C C0` / `48 8C C0` / `66 8C C0`）字节零变化；
-- 裸内存 `mov [rax], es` 与显式 `mov word [rax], es` 都仍是 `66 8C 00`；
-- 解码侧：`8C 00` / `48 8C 00` 成为 Tatum 汇编不出的编码，反汇编整条退 `db`。判据是「`/s` + 内存目的 + 类型词两侧宽度不等」，不特判助记符。
+- `mov dword [rax], es` / `mov qword [rax], es` go from "accepted, producing `8C 00` / `48 8C 00`" to an **error** (`operand 1 of 'mov' must be a 2-byte memory
+  operand (explicit size is 4 bytes)`) — accepting them would leave the annotation unfulfilled (BUG-023);
+- the three register-destination cases (`8C C0` / `48 8C C0` / `66 8C C0`) show zero byte change;
+- bare memory `mov [rax], es` and explicit `mov word [rax], es` both remain `66 8C 00`;
+- decoding side: `8C 00` / `48 8C 00` become encodings Tatum cannot assemble, and disassembly degrades the whole instruction to `db`. The criterion is "`/s` + memory destination + type words whose two widths differ", with no mnemonic special-casing.
 
-顺带补上 TC-066 遗漏的判据：`8C` 的 `r32/m32` 行让 `bits 64` 的 `mov [rax], es` 有了明确的 4 字节形式，但**裸内存仍归 `r16/m16`**（行序在前），要写 32 位必须显式 `dword`——这与 `mov [rax], ax` 的既有惯例一致，不是缺陷。
+This also fills in a criterion TC-066 missed: the `r32/m32` row of `8C` gave `mov [rax], es` a definite 4-byte form under `bits 64`, but **bare memory still belongs to `r16/m16`** (that row comes first), so writing 32-bit requires an explicit `dword` — consistent with the existing convention for `mov [rax], ax`, and not a defect.
 
-> **订正（2026-11-20，TC-068）**：这段的前提（存在「4 字节内存写出」）被硬件推翻：`8C 00` 也只写 2 字节（§1.4）。现行形式是 `r32/m16`，`dword` 标注报错；裸内存仍归 `r16/m16`（`66 8C 00`）这一条不变。
+> **Correction (2026-11-20, TC-068)**: this passage's premise (that a "4-byte memory write" exists) was overturned by hardware: `8C 00` also writes only 2 bytes (§1.4). The current form is `r32/m16`, a `dword` annotation errors, and the one point that stands is that bare memory still belongs to `r16/m16` (`66 8C 00`).
 
-## 3. 不做的事
+## 3. What is not done
 
-- **不放开 `bits 16` 下的 32 位操作数**。`mov eax, es` 在 `bits 16` + 386 下应为 `66 8C E0`，但 `emit_gpr_form` 有全局策略 `bits == 16 && (width == 4 || width == 8)` 一律报错（8086 无 32 位寄存器）。放开它属于 G1/`bits 32` 的议题，不在本 ADR 范围。
+- **32-bit operands under `bits 16` are not opened up**. `mov eax, es` under `bits 16` + 386 should be `66 8C E0`, but `emit_gpr_form` has a global policy that `bits == 16 && (width == 4 || width == 8)` always errors (the 8086 has no 32-bit registers). Opening it belongs to G1/`bits 32` and is outside this ADR's scope.
 
-  > **订正（2026-11-20，TC-067 实施时实测）**：本条描述的是 TC-020 之前 > 的状态。TC-020（ADR-0020）之后 `bits 16` 的 32 位操作数本来就合法 > （`mov eax, ebx` = `66 89 D8`），上面的「全局策略」已不存在。于是 > `bits 16` 下 `mov eax, es` 实测为 `66 8C C0`（不报错，与 SDM 一致），> 只有 64 位仍被拒（`64-bit operand is not available in 16-bit mode`）。> 本 ADR 的其余部分不受影响。
-- **不动 `8E` 的 CS 写入限制**（`mov cs, ax` 现状可用、NASM 也可用，硬件行为是 #GP，属既有行为，与位宽无关）。
-- **不改 `N66` 的语法与语义**，只改 `8C` 行的使用（D1/D2）。删除该标志会牵动生成器正则、`InsnForm.no66` 字段与 `check_insn_tables.py` 的标志白名单，收益不抵风险。
-- **不动 `mem_w`/`moffs`/段前缀等相邻机制**。
+  > **Correction (2026-11-20, measured while implementing TC-067)**: this item describes the state before TC-020. After TC-020 (ADR-0020) 32-bit operands under `bits 16` are legal anyway (`mov eax, ebx` = `66 89 D8`), and the "global policy" above no longer exists. So `bits 16` + `mov eax, es` now measures as `66 8C C0` (no error, consistent with the SDM), and only 64-bit is still rejected (`64-bit operand is not available in 16-bit mode`). The rest of this ADR is unaffected.
+- **The CS write restriction on `8E` is untouched** (`mov cs, ax` works today and in NASM, the hardware behaviour is #GP, which is existing behaviour unrelated to bit width).
+- **`N66`'s syntax and semantics are unchanged**; only its use on the `8C` row changes (D1/D2). Deleting the flag would drag in the generator regex, the `InsnForm.no66` field and the flag whitelist in `check_insn_tables.py`; the benefit does not justify the risk.
+- **Adjacent mechanisms such as `mem_w`/`moffs`/segment prefixes are untouched**.
 
-## 4. 影响与验证
+## 4. Impact and verification
 
-| 面 | 判据 |
+| Surface | Criterion |
 | --- | --- |
-| 单元测试 | `bits 16` 既有 `8C`/`8E` 断言**零变化**（`8C C0`/`8C 07`/`8E C0`）；`bits 64` 新增读方向断言（`66 8C C0`/`66 8C C8`/`66 8C D0`/`66 8C D8`/`66 8C E0`/`66 8C E8`、`66 8C 00`/`66 8C 20`/`66 8C 63 01`）+ 写方向不变式（`8E C0`/`8E C8`/`8E 00`/`8E 20`）+ `mov eax, es` 仍报错的负例 |
-| `nasm_diff_8086` | 现有 303 例零变化（全部 `bits 16`）；该脚本只跑 `bits 16` + `cpu 8086`，不覆盖本缺陷 |
-| `iced_check_8086` | 零变化（同上，只覆盖 `bits 16`） |
-| `check_insn_tables.py` | **D1 数量不变**（只删一个标志：类型词 75、形式 2213、助记符 1042）——这正是「只改标志」的好处；D3/D4 则**必然变**：加四行 + 一个类型词（82 → 83、形式 2458 → 2462） |
-| 文档 | `design-insn-tables.md` §5 一条实施记录；`syntax-v0.1.md` §9.6 的 `mov` 段寄存器条目补宽度语义；ADR-0012 §4 无需改动 |
+| Unit tests | existing `8C`/`8E` assertions under `bits 16` show **zero change** (`8C C0`/`8C 07`/`8E C0`); `bits 64` gains read-direction assertions (`66 8C C0`/`66 8C C8`/`66 8C D0`/`66 8C D8`/`66 8C E0`/`66 8C E8`, `66 8C 00`/`66 8C 20`/`66 8C 63 01`) plus write-direction invariants (`8E C0`/`8E C8`/`8E 00`/`8E 20`) plus a negative case that `mov eax, es` still errors |
+| `nasm_diff_8086` | the existing 303 cases show zero change (all `bits 16`); the script runs only `bits 16` + `cpu 8086` and does not cover this defect |
+| `iced_check_8086` | zero change (as above, `bits 16` only) |
+| `check_insn_tables.py` | **D1 keeps the counts** (it only deletes a flag: 75 type words, 2213 forms, 1042 mnemonics) — exactly the benefit of "changing only the flag"; D3/D4 **must** change them: four rows plus one type word (82 → 83, forms 2458 → 2462) |
+| Documents | one implementation record in `design-insn-tables.md` §5; the `mov` segment-register entry in `syntax-v0.1.md` §9.6 gains the width semantics; ADR-0012 §4 needs no change |
 
-## 5. 备选方案与否决理由
+## 5. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 把 `N66` 语义改成「仅 `bits 16` 生效」 | 等价于 D1，但要改发射代码与文档语义，风险大于收益；`8E` 行仍需无条件抑制 |
-| `8C` 按模式拆成 `B16` / `B64` 两行 | 生成器的重复行检查只看「操作数签名 + 立即数码」，`B16`/`B64`/`D16`/`D64` 不参与去重，同签名两行会被判重复行而拒绝（`push`/`pop` 就是这样被逼成 `m64+B64` / `m16+D16` 的异构写法）。而本行的 `bits 16` 行为已由守卫覆盖，**根本不需要拆行** |
-| 用 `gprmW` 一行覆盖 `8E` 的全部源宽度 | `gprmW` 会连带接受任意宽度的内存（`mov es, dword [rax]`），而 NASM 只收 `m16`；收窄到 `r32/m16` + `r64/m16` 两行更贴近既有口径 |
-| `mov sreg, r64` 只收寄存器、内存仍走 `r16/m16` | 会造成「`mov es, rax` 可以、`mov es, qword [rax]` 不行」的不对称，且 `r/m` 形式在 SDM 里是同一个操作数位置 |
-| 跟随 NASM 的 `8C` 内存形式（不发 `66`） | ~~与 SDM 冲突，且导致 `mov word [rax], es` 实际写 4 字节~~ ——**后一句已订正**：硬件上都写 2 字节（§1.4），NASM 并不错。仍不跟随的理由只剩「与 SDM 的操作数尺寸文本一致、字节自描述」，属风格取舍（TC-068 之后 `66` 形式保持不变） |
+| Change `N66`'s semantics to "effective only under `bits 16`" | Equivalent to D1 but requires changing the emission code and the documented semantics; risk outweighs benefit, and the `8E` row still needs unconditional suppression |
+| Split `8C` into `B16` / `B64` rows by mode | The generator's duplicate-row check only looks at "operand signature + immediate code"; `B16`/`B64`/`D16`/`D64` do not participate in de-duplication, so two rows with the same signature are rejected as duplicates (`push`/`pop` were forced into the heterogeneous `m64+B64` / `m16+D16` spellings this way). And this row's `bits 16` behaviour is already covered by the guard, so **no split is needed at all** |
+| Cover every source width of `8E` with one `gprmW` row | `gprmW` would also accept memory of any width (`mov es, dword [rax]`), while NASM accepts only `m16`; narrowing to `r32/m16` + `r64/m16` is closer to the existing policy |
+| `mov sreg, r64` accepts registers only, memory stays on `r16/m16` | Creates the asymmetry "`mov es, rax` works but `mov es, qword [rax]` does not", and `r/m` forms are the same operand position in the SDM |
+| Follow NASM's memory form for `8C` (emit no `66`) | ~~Conflicts with the SDM and makes `mov word [rax], es` actually write 4 bytes~~ — **the second clause is corrected**: the hardware writes 2 bytes either way (§1.4), so NASM is not wrong. The only remaining reason not to follow it is "consistency with the SDM's operand-size text, and self-describing bytes", a style trade-off (the `66` form stays unchanged after TC-068) |
 
-## 6. 落地顺序（仅 D1 + D6）
+## 6. Landing order (D1 + D6 only)
 
-1. `tools/insns.dat`：`8C` 行删 `N66`，注释写清「本标志在 `8C`/`8E` 两行含义不同」；`8E` 行不动；
-2. 重新生成 `src/lang_insn_tables.h`（标志位变化，形式数与类型词数不变）；
-3. 单元测试：`bits 16` 零变化 + `bits 64` 读方向新断言；
-4. 台账订正（D6）与文档同步；
-5. 四面验证（`test_lang_asm` / `nasm_diff` / `iced_check` / ctest）后提交。
+1. `tools/insns.dat`: delete `N66` from the `8C` row and comment that "this flag means different things on the `8C` and `8E` rows"; leave the `8E` row alone;
+2. regenerate `src/lang_insn_tables.h` (flag bits change; form and type-word counts unchanged);
+3. unit tests: zero change under `bits 16` + new read-direction assertions under `bits 64`;
+4. ledger corrections (D6) and document sync;
+5. four-surface verification (`test_lang_asm` / `nasm_diff` / `iced_check` / ctest), then commit.
 
-D3/D4 若日后开卡，从本节第 1 步的「加四行」接续，生成器改动只在 `TYPE_WORDS` 加 `r64/m16`。
+If D3/D4 are opened later, continue from step 1's "add four rows"; the generator change is only adding `r64/m16` to `TYPE_WORDS`.
 
-> **补记（2026-11-20）**：D3/D4 已按卡 TC-067 落地，路径与原判一致——`insns.dat` 加四行、生成器只加一个类型词 `r64/m16`（类型词 82 → **83**、形式 2458 → **2462**、助记符 1204 不变）。C 侧改动见 §2「补记」的三条判据缺项。
+> **Addendum (2026-11-20)**: D3/D4 landed under card TC-067 along the predicted path — four rows added to `insns.dat`, the generator gained only the one type word `r64/m16` (type words 82 → **83**, forms 2458 → **2462**, mnemonics unchanged at 1204). The C-side changes are the three criteria gaps in §2's "Addendum".

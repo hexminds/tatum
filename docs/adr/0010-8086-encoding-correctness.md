@@ -1,132 +1,132 @@
 ---
-title: 8086 目标的编码正确性：能力边界与隐式 1 形式
+title: "Encoding correctness for the 8086 target: capability boundary and the implicit-1 form"
 adr_id: ADR-0010
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0010 8086 目标的编码正确性：能力边界与隐式 1 形式
+# ADR-0010 Encoding correctness for the 8086 target: capability boundary and the implicit-1 form
 
-- **状态**：Accepted（2026-11-18 由 funnyddq 确认；实施顺序见 TC-003/004/005）
-- **日期**：2026-11-18
-- **影响范围**：`tools/cpus.dat`、`tools/insns.dat`、`src/lang_cpu_tables.h`（生成物）、`src/lang_insn_tables.h`（生成物）、`src/lang_asm.c`、`tools/gen_insn_tables.py`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/03-requirements.md`
-- **相关**：FR-65（`bits 16` 与 8086 支持）、`docs/plan/roadmap.md` §8 G3、ADR-0001（三层边界）、ADR-0002（首匹配顺序）、ADR-0003（生成物）
+- **Status**: Accepted (confirmed by funnyddq on 2026-11-18; implementation order in TC-003/004/005)
+- **Date**: 2026-11-18
+- **Scope**: `tools/cpus.dat`, `tools/insns.dat`, `src/lang_cpu_tables.h` (generated), `src/lang_insn_tables.h` (generated), `src/lang_asm.c`, `tools/gen_insn_tables.py`, `docs/syntax-v0.1.md`, `docs/design-insn-tables.md`, `docs/requirements.md`
+- **Related**: FR-65 (`bits 16` and 8086 support), `docs/plan/roadmap.md` §8 G3, ADR-0001 (three-layer boundary), ADR-0002 (first-match ordering), ADR-0003 (generated artifacts)
 
-## 1. 背景与问题
+## 1. Context and problem
 
-`bits 16` 与 8086 基础指令（G1，2026-11-18）已交付，但**「`cpu 8086` 下产出的字节真能在 8086 上执行」这件事目前不成立**，原因有三层：
+`bits 16` and the base 8086 instruction set (G1, 2026-11-18) have shipped, but **the claim that "bytes produced under `cpu 8086` really execute on an 8086" does not currently hold**, for three reasons:
 
-**（1）186 专有编码在 `cpu 8086` 下照样发出。** 实测（本仓库二进制）：
+**(1) 186-only encodings are still emitted under `cpu 8086`.** Measured (this repository's binary):
 
-| 源码 | Tatum 现产物 | 8086 是否合法 |
+| Source | Tatum output | Legal on 8086 |
 | --- | --- | --- |
-| `shl ax, 1` | `C1 E0 01` | 否（`C0`/`C1` 是 80186 新增） |
-| `rol ax, 1` | `C1 C0 01` | 否 |
-| `push 0x10` | `6A 10` | 否 |
-| `imul bx, 3` | `69 DB 03 00` | 否 |
-| `pusha` / `popa` | `60` / `61` | 否 |
-| `insb` / `insw` / `outsb` / `outsw` | `6C` / `6D` / `6E` / `6F` | 否 |
-| `leave` | `C9` | 否 |
+| `shl ax, 1` | `C1 E0 01` | No (`C0`/`C1` were added by the 80186) |
+| `rol ax, 1` | `C1 C0 01` | No |
+| `push 0x10` | `6A 10` | No |
+| `imul bx, 3` | `69 DB 03 00` | No |
+| `pusha` / `popa` | `60` / `61` | No |
+| `insb` / `insw` / `outsb` / `outsw` | `6C` / `6D` / `6E` / `6F` | No |
+| `leave` | `C9` | No |
 
-这不是「代码短一点」的问题：`C0`/`C1`、`60`/`61`、`6C`–`6F`、`C9`、`6A`、`69`、`6B` 在 8086/8088 上都属未定义编码，不产生异常而是按未定义行为执行（例如 8086 把 `60`–`6F` 当作 `70`–`7F` 的条件跳转别名），`C1` 则完全不是移位——**静默产出跑飞的代码**。
+This is not a "the code is a bit shorter" problem: `C0`/`C1`, `60`/`61`, `6C`–`6F`, `C9`, `6A`, `69`, `6B` are undefined encodings on the 8086/8088, and they do not raise an exception — they execute as undefined behaviour (for example, the 8086 aliases `60`–`6F` onto the `70`–`7F` conditional jumps), while `C1` is not a shift at all — **silently emitting code that runs off the rails**.
 
-NASM 3.02 在同样条件下给出相反行为（§6 实测表）：`cpu 8086` 下 `shl ax, 1` 编 `D1 E0`，而 `shl ax, 3`、`pusha`、`push 0x10`、`imul bx, 3`、`leave`、`ins*`/`outs*` 一律 `error: no instruction for this cpu level`。
+NASM 3.02 behaves the opposite way under the same conditions (§6 measurement table): `cpu 8086` assembles `shl ax, 1` to `D1 E0`, while `shl ax, 3`, `pusha`, `push 0x10`, `imul bx, 3`, `leave` and `ins*`/`outs*` all produce `error: no instruction for this cpu level`.
 
-**（2）能力模型里没有「80186」这一档。** `tools/cpus.dat` 的 `[isa]` 只有 `i8086`/`i286`/`i386`/…，没有 186 键；`80186`/`80188` 型号行与 `8086` 一样列 `i8086`，而 `i286` 的 `parent` 直接是 `i8086`。于是「186 有、8086 没有」这件事**无法在数据层表达**，只能二选一：要么所有形式都不门控（现状），要么把 186 形式误判成 8086 形式。
+**(2) The capability model has no "80186" tier.** `[isa]` in `tools/cpus.dat` has only `i8086`/`i286`/`i386`/…, with no 186 key; the `80186`/`80188` model rows list `i8086` just like `8086`, and `i286` names `i8086` directly as its `parent`. So "the 186 has it, the 8086 does not" **cannot be expressed at the data layer**, leaving only two choices: gate no form at all (the status quo), or misclassify 186 forms as 8086 forms.
 
-**（3）文档与需求把这件事记反了。** `docs/syntax-v0.1.md` §9.7 与 `docs/development-status.md` 的缺口表把上述差异写成「语义均等价，只影响代码长度」；`docs/development-log.md` 的 G1 对拍记录把 `shl ax, 1`=`C1 E0 01`、`rol ax, 1`=`C1 C0 01` 归入「7 例 Tatum 统一采用通用形式」；FR-65 更把 `pusha`/`popa`/`insb`/`insw`/`outsb`/ `outsw` 列为「8086 无操作数指令」。三处都是 ISA 归属错误：这些是 80186 新增，不是 8086 指令。
+**(3) The documents and requirements recorded this backwards.** `docs/syntax-v0.1.md` §9.7 and the gap table in `docs/development-status.md` describe the difference above as "semantically equivalent, only affects code length"; the G1 cross-check entry in `docs/development-log.md` files `shl ax, 1`=`C1 E0 01` and `rol ax, 1`=`C1 C0 01` under "7 cases where Tatum uniformly uses the generic form"; and FR-65 goes further, listing `pusha`/`popa`/`insb`/`insw`/`outsb`/`outsw` as "8086 no-operand instructions". All three are ISA attribution errors: these were added by the 80186, not by the 8086.
 
-**为什么现在必须处理**：BIOS 类代码（真实 IBM PC BIOS 源码实测）有 **65 处** `SHL/SAL ...,1` 写法。按现状逐条都会被编成 `C1`，整份 ROM 在 8086/8088 上不可执行；而 `cpu 8086` 又拦不住——伪指令给了错误的安全感。
+**Why this must be handled now**: BIOS-class code (measured against real IBM PC BIOS sources) contains **65 occurrences** of the `SHL/SAL ...,1` spelling. Under the status quo every one of them is assembled to `C1`, rendering the whole ROM non-executable on an 8086/8088 — and `cpu 8086` cannot stop it; the directive merely provides false assurance.
 
-## 2. 决策
+## 2. Decision
 
-**（1）能力模型追加 `i80186` 一档。**`tools/cpus.dat` 的 `[isa]` **末尾追加**（位序即声明顺序，只能追加）：
+**(1) Add the `i80186` tier to the capability model.** Append to the **end** of `[isa]` in `tools/cpus.dat` (bit order is declaration order; append only):
 
 ```text
 i80186        80186       i8086       base    16
 ```
 
-并同步两处数据：`i286` 的 `parent` 由 `i8086` 改为 `i80186`（286 兼容 186）；`80186`/`80188` 型号行的 isa 叶子由 `i8086` 改为 `i80186`。`8086`/`8088` 保持 `i8086`。生成物 `src/lang_cpu_tables.h` 重新生成。
+Sync two other data points: `i286`'s `parent` moves from `i8086` to `i80186` (the 286 is 186-compatible); the isa leaf of the `80186`/`80188` model rows moves from `i8086` to `i80186`. `8086`/`8088` stay on `i8086`. Regenerate `src/lang_cpu_tables.h`.
 
-**（2）186 专有形式登记 `feat = i80186`。** 共 8 组 17 条数据行（组宏展开为 23 个形式）：
+**(2) Register 186-only forms as `feat = i80186`.** Eight groups, 17 data rows (the group macros expand to 23 forms):
 
-| 组 | 数据行 |
+| Group | Data rows |
 | --- | --- |
 | `pusha`/`popa` | `FIXED.o16.60` / `.61` |
 | `insb`/`insw`/`outsb`/`outsw` | `FIXED.6C` / `o16.6D` / `6E` / `o16.6F` |
 | `leave` | `FIXED.C9` |
-| `push imm` ×3 | `6A/n+ibs`、`B16 68/n+iw`、`B64 68/n+is` |
-| `imul` 立即数 ×3 | `6B/r+ibs`、`69/r+iz`（三操作数）、`imul gprW,imm` 的 `69/r+iz` |
-| 移位立即数 ×2（模板行） | `C0`/`C1`，`$group shift4` 展开为 6 个形式 |
-| 循环移位立即数 ×2（模板行） | `C0`/`C1`，`$group rot` 展开为 4 个形式 |
+| `push imm` ×3 | `6A/n+ibs`, `B16 68/n+iw`, `B64 68/n+is` |
+| `imul` immediate ×3 | `6B/r+ibs`, `69/r+iz` (three-operand), `69/r+iz` of `imul gprW,imm` |
+| shift-by-immediate ×2 (template rows) | `C0`/`C1`, whose `$group shift4` expands to 6 forms |
+| rotate-by-immediate ×2 (template rows) | `C0`/`C1`, whose `$group rot` expands to 4 forms |
 
-语义：**未出现 `cpu` 时不受限**（与现状、与 NASM 默认一致）；`cpu 8086` 下命中这些形式报既有诊断 `instruction 'pusha' requires 80186, which is not enabled by cpu '8086'`，不新增诊断文案。`imul gprm8/gprmW`（`F6 /5`、`F7 /5`）与 `shl/shr/sar/rol/ror ...,cl`（`D2`/`D3`）是 8086 指令，**不门控**。
+Semantics: **unrestricted when no `cpu` appears** (matching the status quo and NASM's default); under `cpu 8086` these forms report the existing diagnostic `instruction 'pusha' requires 80186, which is not enabled by cpu '8086'`, with no new diagnostic text. `imul gprm8/gprmW` (`F6 /5`, `F7 /5`) and `shl/shr/sar/rol/ror ...,cl` (`D2`/`D3`) are 8086 instructions and are **not gated**.
 
-**（3）新增第 9 个 GPR 立即数后缀 `n1`：隐式 1 的移位/循环移位。**`D0`/`D1` 的操作数个数是 1（无立即数字节），而源码写 `shl ax, 1` 是两个操作数，既有形式模型表达不了。为此新增后缀 `n1`，语义固定为**末尾操作数必须是常量 1，且不发射任何字节**：
+**(3) Add a ninth GPR immediate suffix `n1`: shift/rotate by an implicit 1.** `D0`/`D1` take one operand (no immediate byte), while the source spells `shl ax, 1` with two, which the existing form model cannot express. Hence the new suffix `n1`, whose semantics are fixed: **the trailing operand must be the constant 1, and it emits no bytes**:
 
-- 数据行（`shl`/`shr`/`sar`/`rol`/`ror` × `gprm8`/`gprmW`，共 10 行）写作 `GPR.B16.NONE:D0/{p:X}+n1` 与 `D1/{p:X}+n1`；
-- `B16` 限定：只在 `bits 16` 生效。`bits 64` 继续用 `C1`，保证「64 位模式字节零变化」；
-- 行序：`n1` 值与同签名的 `ib` 行相比更窄，必须**声明在 `ib` 行之前**（ADR-0002 首匹配）；生成器的排序校验改用秩表比较，**不改 `IMM_CODES` 既有数值**（否则生成头文件全表 `imm` 字段位移，牵动 `emit` 侧全部字面量）；
-- 无法证明为 1 的计数（符号、其他常量）：跳过 `n1` 行落回 `C1`，两趟长度稳定（与 `ibs` 的既有处理一致）；`cpu 8086` 下此时报能力缺口——这条诊断虽不如 NASM 的 `no instruction for this cpu
-  level` 直白，但指向正确的原因；
-- `strict byte/word` 出现在计数上时跳过 `n1` 行（`strict` 约束的是编码宽度，`n1` 无宽度）。
+- Data rows (`shl`/`shr`/`sar`/`rol`/`ror` × `gprm8`/`gprmW`, 10 rows in total) are written `GPR.B16.NONE:D0/{p:X}+n1` and `D1/{p:X}+n1`;
+- `B16` restriction: effective only under `bits 16`. `bits 64` keeps `C1`, preserving "zero byte change in 64-bit mode";
+- Row order: the `n1` value carrier is narrower than the same-signature `ib` row, so `n1` rows must be **declared before the `ib` rows** (ADR-0002, first match); the generator's ordering check switches to rank-table comparison and **does not change the existing `IMM_CODES` values** (otherwise the `imm` field of every row in the generated header shifts, dragging every literal on the `emit` side with it);
+- Counts that cannot be proven to be 1 (symbols, other constants): skip the `n1` row and fall back to `C1`, with stable two-pass length (same handling as the existing `ibs`); under `cpu 8086` this then reports the capability gap — the diagnostic is less blunt than NASM's `no instruction for this cpu
+  level` but points at the correct cause;
+- `strict byte/word` on the count skips the `n1` row (`strict` constrains encoding width, and `n1` has no width).
 
-**（4）修正三处文档口径。** §9.7 与状态表的「只影响代码长度」改为「`C0`/`C1` 属 80186，8086 下只能用 `D0`/`D1`」；FR-65 中 `pusha`/`popa`/`ins*`/`outs*` 的「8086」归属改为 80186；roadmap §8 G3 的定性由「纯优化」改为「含正确性（`D0`/`D1` 是 8086 唯一合法形式）」，`inc ax`/`xchg ax, bx`/`moffs`/累加器短形式仍属纯优化。
+**(4) Correct three documentation statements.** §9.7 and the status table change from "only affects code length" to "`C0`/`C1` belong to the 80186; under 8086 only `D0`/`D1` are available"; FR-65's "8086" attribution for `pusha`/`popa`/`ins*`/`outs*` becomes 80186; roadmap §8 G3's classification changes from "pure optimisation" to "includes correctness (`D0`/`D1` are the only legal 8086 forms)", while `inc ax`/`xchg ax, bx`/`moffs`/accumulator short forms remain pure optimisation.
 
-**（5）本批 Non-goals（写进 §9.7，不静默）：**
+**(5) Non-goals for this batch (written into §9.7, not left silent):**
 
-- **286/386/586 边界**：`movzx`/`movsx`/`cmovcc`/`setcc`/`bt*`/ `bswap`/`cpuid`/`rdtsc` 等仍不受 `cpu` 限制。本批只让 `cpu 8086` 在**186 边界**上可信；386 边界涉及数百条数据行逐条定级，另立任务组（G6），不塞进本批。
-- `moffs`（`A0`–`A3`）、累加器短形式、`inc/dec` 短形式、`xchg ax` 短形式：字节等价、只影响长度，仍归 G3。
-- `rcl`/`rcr` 与别名（`sal`/`xlatb`/`repz`/`repnz`）：纯数据补行，不需要 ADR，另开 L1 卡（**已完成**：TC-005，2026-11-18）。
-- `enter`：186 指令，当前完全缺失，不在本批补。
-- `shl ax, 3` 在 8086 下的专用诊断：沿用能力缺口消息。
+- **286/386/586 boundaries**: `movzx`/`movsx`/`cmovcc`/`setcc`/`bt*`/`bswap`/`cpuid`/`rdtsc` and friends remain unconstrained by `cpu`. This batch only makes `cpu 8086` trustworthy at the **186 boundary**; the 386 boundary involves grading hundreds of data rows one by one, which gets its own task group (G6) rather than being stuffed into this batch.
+- `moffs` (`A0`–`A3`), accumulator short forms, `inc/dec` short forms, `xchg ax` short form: byte-equivalent, length only, still G3.
+- `rcl`/`rcr` and aliases (`sal`/`xlatb`/`repz`/`repnz`): pure data rows, no ADR needed, separate L1 card (**done**: TC-005, 2026-11-18).
+- `enter`: an 186 instruction, currently entirely missing, not added by this batch.
+- A dedicated diagnostic for `shl ax, 3` under 8086: keep the capability-gap message.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 不新增 186 键，把 186 形式直接标 `i286` | 语义错误：286 兼容 186，`cpu 286` 应能编 `pusha`；标成 `i286` 会让 286 用户编不出 186 指令，同时把「186 有」这件事从模型里抹掉 |
-| 新增独立 `i186` 键，`i286` 仍挂 `i8086` | 286 的能力闭包不含 186，`cpu 286` 编不出 `pusha`——与硬件事实相反。要修就得改 `i286` 的 parent，等于本方案 |
-| 把 `i80186` 插在 `[isa]` 中间（紧跟 `i8086`） | 违反 `cpus.dat` 的硬约束「扩展只允许追加到 `[isa]` 末尾：位序即声明顺序」，会改变既有全部能力掩码，也破坏既有 `CPU_FEAT_*` 宏值 |
-| 在 `lang_asm.c` 里维护 186 助记符黑名单 | 违反 INV-03（指令行为由数据表驱动）；且与 `cpu` 的既有逐形式门控路径平行出第二套判定，两处会漂移 |
-| `shl ax, 1` 继续编 `C1`，只在 `cpu 8086` 下对 **`C1` 行**报错 | 等于「8086 上不能移位 1 位」，把一个高频写法判死；NASM 与 SDM 都表明 8086 有 `D0`/`D1`，正确做法是补形式而不是禁用写法 |
-| `n1` 复用为「立即数取值 1 的 `ibs` 变体」，仍发 1 个字节 | `D0`/`D1` 没有立即数字节，发字节会得到 `D1 E0 01` 这种非法长度 |
-| 一次性重排 `IMM_CODES` 数值，把 `n1` 排在 `ib` 前 | 生成头文件全表 `imm` 字段位移，`emit_gpr_form`/`insn_imm_selectable` 里全部字面量要跟着改，风险与收益不成比例；秩表只需三行 |
-| `n1` 在 `bits 64` 也启用（与 NASM 一致，`shl rax,1`→`48 D1 E0`） | 违反「64 位模式字节零变化」的批次纪律，会让既有 Golden 与逐字节基线全部要重核；64 位短编码属 G3 范围 |
-| 顺便把 386 边界一起做完 | 数百条数据行需要逐条 ISA 定级（`0F` 系大部分是 386/586），一次性引入的评审面远超本批，且与 BIOS 目标无关 |
+| Add no 186 key and tag 186 forms as `i286` | Semantically wrong: the 286 is 186-compatible, so `cpu 286` must be able to assemble `pusha`; tagging them `i286` would stop 286 users from assembling 186 instructions and would also erase "the 186 has it" from the model |
+| Add a separate `i186` key and keep `i286` on `i8086` | The 286's capability closure would not include the 186, so `cpu 286` could not assemble `pusha` — the opposite of the hardware. Fixing that requires changing `i286`'s parent, which is this proposal |
+| Insert `i80186` in the middle of `[isa]` (right after `i8086`) | Violates `cpus.dat`'s hard constraint "extensions may only be appended to the end of `[isa]`: bit order is declaration order", changes every existing capability mask, and breaks the existing `CPU_FEAT_*` macro values |
+| Maintain a blacklist of 186 mnemonics inside `lang_asm.c` | Violates INV-03 (instruction behaviour is driven by the data tables); it would also run a second decision path parallel to the existing per-form `cpu` gating, and the two would drift |
+| Keep assembling `shl ax, 1` to `C1` and only error on the **`C1` row** under `cpu 8086` | Equivalent to "you cannot shift by 1 on an 8086", condemning a high-frequency spelling; NASM and the SDM both show the 8086 has `D0`/`D1`, so the correct fix is to add the form rather than ban the spelling |
+| Reuse `n1` as an "`ibs` variant whose immediate equals 1" that still emits one byte | `D0`/`D1` have no immediate byte; emitting one yields an illegal length such as `D1 E0 01` |
+| Renumber `IMM_CODES` once so `n1` sorts before `ib` | Shifts the `imm` field of every row in the generated header, forcing every literal in `emit_gpr_form`/`insn_imm_selectable` to follow; risk far outweighs benefit, while the rank table costs three lines |
+| Enable `n1` under `bits 64` too (matching NASM, `shl rax,1`→`48 D1 E0`) | Violates this batch's "zero byte change in 64-bit mode" discipline and would require re-verifying every existing Golden and byte-level baseline; 64-bit short encodings belong to G3 |
+| Do the 386 boundary in the same pass | Hundreds of data rows would need per-row ISA grading (most of the `0F` family is 386/586); the review surface far exceeds this batch and is irrelevant to the BIOS target |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- `cpu 8086` 在 186 边界上变成可信断言：BIOS 类代码只要不触发能力缺口，产物就在 8086 上可执行。
-- `shl ax, 1` 与 NASM 字节一致（`D1 E0`），真实 BIOS 源码的 65 处写法不再被编成 186 编码。
-- 门控仍走既有逐形式路径（`enc_insn_db` 的 `cpu_has(f->feat)`），`lang_asm.c` 只有 `n1` 的两处小改（可选性判定与「不发字节」分支），符合 INV-03。
-- 能力模型补上 186 这一档后，后续 286/386 边界可以按同一条链追加，不需要再动结构。
+- `cpu 8086` becomes a trustworthy assertion at the 186 boundary: BIOS-class code whose capability gaps are not triggered produces output that executes on an 8086.
+- `shl ax, 1` matches NASM byte for byte (`D1 E0`), and the 65 occurrences in real BIOS sources stop being assembled to 186 encodings.
+- Gating still runs through the existing per-form path (`cpu_has(f->feat)` in `enc_insn_db`); `lang_asm.c` gets only two small `n1` changes (selectability test and the "emit no bytes" branch), in line with INV-03.
+- With the 186 tier in the model, the later 286/386 boundaries can be appended along the same chain without touching the structure again.
 
-**负面与代价**
+**Negative and costs**
 
-- `cpu 8086` 下**原本能编过**的源码（如 `push 0x10`、`shl ax, 3`）会变成错误。这是刻意的行为变化（L2），需在 §9.7 与状态表写清；未出现 `cpu` 的源码不受影响。
-- `i80186` 追加在 `[isa]` 末尾，`CPU_FEAT_NAMES` 的显示顺序与硬件年代顺序不再一致（仅影响阅读，不影响判定）。
-- `n1` 是第 9 个立即数后缀，`design-insn-tables.md` 的后缀表、生成器注释与 `check_insn_tables.py` 的合法规则要同步；后缀数量增长会让「立即数后缀 + 值域排序」这条契约继续变复杂。
-- 已知未消除的偏差：`imul bx, 3` 仍编 `69 DB 03 00`，NASM 编 `6B DB 03`（Tatum 的 `imul gprW,imm` 只登记 `iz` 形式）。两者都是 186 编码，不影响 8086 判定，本批不动，记入状态表。
+- Source that **used to assemble** under `cpu 8086` (such as `push 0x10`, `shl ax, 3`) now errors. This is a deliberate behaviour change (L2) and must be spelled out in §9.7 and the status table; source that does not name a `cpu` is unaffected.
+- Because `i80186` is appended at the end of `[isa]`, `CPU_FEAT_NAMES`' display order no longer follows hardware chronology (readability only, not decision-making).
+- `n1` is the ninth immediate suffix, so the suffix table in `design-insn-tables.md`, the generator comments and the validity rules in `check_insn_tables.py` must be updated in step; each new suffix makes the "immediate suffix + value-range ordering" contract more complex.
+- Known residual divergence: `imul bx, 3` still assembles to `69 DB 03 00` while NASM emits `6B DB 03` (Tatum's `imul gprW,imm` registers only the `iz` form). Both are 186 encodings and neither affects 8086 gating, so this batch leaves it alone and records it in the status table.
 
-## 5. 复审触发条件
+## 5. Re-review triggers
 
-- 需要 286/386/586 边界（G6 启动）：`i80186` 之后要依次追加 `i386`/`i486`/`i586` 的形式级门控，届时复审 `[isa]` 追加策略。
-- `bits 32`（G4）落地：`n1` 的 `B16` 限定要放宽为「16/32 位」，需重新核对 32 位下的字节（`shl eax,1`→`D1 E0`）。
-- G3 实施短编码形式（`moffs`、累加器、`inc`/`xchg` 短形式）：与 `n1` 同属「值域敏感的形式选择」，需统一排序契约。
-- 出现第二种「零字节立即数」语义（例如 `aam`/`aad` 的隐式 10）：说明 `n1` 应泛化为「隐式立即数」类别而不是单值后缀。
-- 若 `cpu` 的默认语义改为「默认 8086」：本批的「不设 `cpu` 不受限」前提失效，全量 Golden 需重估。
+- A 286/386/586 boundary is needed (G6 starts): `i386`/`i486`/`i586` form-level gating must then be appended after `i80186`, at which point the `[isa]` append strategy is re-reviewed.
+- `bits 32` (G4) lands: `n1`'s `B16` restriction must widen to "16/32-bit", and the 32-bit bytes (`shl eax,1`→`D1 E0`) must be re-checked.
+- G3 implements the short forms (`moffs`, accumulator, `inc`/`xchg` short forms): they are the same kind of "value-range-sensitive form selection" as `n1` and need a unified ordering contract.
+- A second "zero-byte immediate" semantic appears (for example `aam`/`aad`'s implicit 10): that means `n1` should generalise into an "implicit immediate" category rather than a single-value suffix.
+- If `cpu`'s default semantics change to "8086 by default": this batch's premise of "no `cpu` means unrestricted" no longer holds, and every Golden must be re-evaluated.
 
-## 6. 依据
+## 6. Evidence
 
-NASM 3.02（`nasm -v` → `NASM version 3.02 compiled on Jun 28 2026`）实测，`bits 16`、`-f bin`、`xxd` 核对；`cpu 186` 是 NASM 的型号名，`80186` 会被判 `unknown CPU type`：
+Measured with NASM 3.02 (`nasm -v` → `NASM version 3.02 compiled on Jun 28 2026`), `bits 16`, `-f bin`, verified with `xxd`; `cpu 186` is NASM's model name, `80186` is rejected as `unknown CPU type`:
 
-| 源码 | `cpu 8086` | `cpu 186` |
+| Source | `cpu 8086` | `cpu 186` |
 | --- | --- | --- |
 | `shl ax, 1` | `D1 E0` | `D1 E0` |
 | `shl byte [bx], 1` | `D0 27` | `D0 27` |
@@ -134,19 +134,19 @@ NASM 3.02（`nasm -v` → `NASM version 3.02 compiled on Jun 28 2026`）实测�
 | `rol byte [bx], 1` | `D0 07` | `D0 07` |
 | `shl ax, cl` | `D3 E0` | `D3 E0` |
 | `shl ax, 3` | `no instruction for this cpu level` | `C1 E0 03` |
-| `pusha` | 同上拒绝 | `60` |
-| `insb` | 同上拒绝 | `6C` |
-| `leave` | 同上拒绝 | `C9` |
-| `push 0x10` | 同上拒绝 | `6A 10` |
-| `imul bx, cx, 3` | 同上拒绝 | `6B D9 03` |
-| `imul bx, 3` | 同上拒绝 | `6B DB 03` |
+| `pusha` | rejected as above | `60` |
+| `insb` | rejected as above | `6C` |
+| `leave` | rejected as above | `C9` |
+| `push 0x10` | rejected as above | `6A 10` |
+| `imul bx, cx, 3` | rejected as above | `6B D9 03` |
+| `imul bx, 3` | rejected as above | `6B DB 03` |
 
-不带 `cpu` 指令时，NASM 对 `shl ax, 3`（`C1 E0 03`）与 `pusha`（`60`）均接受——与本项目「未出现 `cpu` 即不限制」的既有语义一致，故本 ADR 不改默认行为。
+Without a `cpu` directive NASM accepts both `shl ax, 3` (`C1 E0 03`) and `pusha` (`60`) — consistent with this project's existing "no `cpu` means no restriction" semantics, which is why this ADR does not change the default behaviour.
 
-其他依据：
+Other evidence:
 
-- 现有代码：`src/lang_asm.c` 的 `cpu_has`/`cpu_allows`（`feat == 0` 即不限制）、`enc_insn_db` 的逐形式 `f->feat` 检查、`insn_imm_selectable` 的 `ibs` 值域判定（`n1` 按同一模式扩展）、`emit_gpr_form` 的立即数分支。
-- 数据：`tools/cpus.dat` `[isa]` 的「只允许追加」约束与 `tools/gen_cpu_tables.py` 的闭包校验（parent 必须已定义、型号闭包必须含基线键、闭包键 `min_bits` ≤ 型号 `max_bits`）——追加 `i80186`（min_bits 16）并把 `i286.parent` 指向它，三条校验均满足。
-- 文档：`docs/syntax-v0.1.md` §9.3（`cpu` 与 `[isa]` 键表）、§9.6（编码规格、立即数形式选择）、§9.7（缺口表）；FR-65 正文；`docs/development-log.md` 的 G1 对拍记录；`docs/plan/roadmap.md` §8 G3。
-- 实测复现材料（不入库，`temp/` 已 gitignore）：`temp/bios8086/` 下的 `coverage.py`（8086 清单 128 项）、`probe2.py`（186 编码与门控）、`nasm/`（NASM 对拍）、`bios_mnem2.py`（真实 BIOS 源码助记符统计）。
-- 用户 2026-11-18 选择「先做 P0：186 门控 + `D0`/`D1` + cpu 门控，先出方案与卡」。
+- Existing code: `cpu_has`/`cpu_allows` in `src/lang_asm.c` (`feat == 0` means unrestricted), the per-form `f->feat` check in `enc_insn_db`, the `ibs` value-range test in `insn_imm_selectable` (`n1` extends the same pattern), and the immediate branch of `emit_gpr_form`.
+- Data: the "append only" constraint on `[isa]` in `tools/cpus.dat` and the closure checks in `tools/gen_cpu_tables.py` (parent must already be defined, a model's closure must contain the base key, a closure key's `min_bits` must be ≤ the model's `max_bits`) — appending `i80186` (min_bits 16) and pointing `i286.parent` at it satisfies all three.
+- Documents: `docs/syntax-v0.1.md` §9.3 (`cpu` and the `[isa]` key table), §9.6 (encoding spec, immediate form selection), §9.7 (gap table); the FR-65 text; the G1 cross-check entry in `docs/development-log.md`; `docs/plan/roadmap.md` §8 G3.
+- Measurement material (not tracked; `temp/` is gitignored): `coverage.py` under `temp/bios8086/` (128-item 8086 checklist), `probe2.py` (186 encodings and gating), `nasm/` (NASM cross-check), `bios_mnem2.py` (mnemonic census over real BIOS sources).
+- On 2026-11-18 the user chose "do P0 first: 186 gating + `D0`/`D1` + cpu gating, deliver the design and the card first".

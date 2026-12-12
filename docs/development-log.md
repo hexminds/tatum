@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.427
+version: 0.428
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -8379,3 +8379,26 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   because the 2026-11-20 addendum paragraph wraps further in English.
 - **Verification**: `check_docs` 315 docs / 1551 links / 6443 id refs; `doc_version --check`;
   `check_doc_links` 1551 — all green.
+
+
+## 2026-12-13 ADR batch 0010–0019 translated to English (TC-339)
+
+- **Scope**: ten ADRs, `0010-8086-encoding-correctness` through `0019-enter-double-immediate` —
+  the 8086 encoding-correctness and ISA-boundary cluster (implicit-1 shift form, descriptor-table
+  `66`, short encodings, `0F` gating, `n64`, label-name rejection, `moffs` symbols, `fs`/`gs`,
+  `mov sreg` widths, `enter`). `docs/zh-Hans/adr/` untouched.
+- **Parity**: all ten match their mirrors on line, heading, fence, bullet, table-row and blank-line
+  counts exactly — no file needed re-wrapping, including `0018`'s five blockquote corrections and
+  `0015`'s three-line implementation item. Link, hex and identifier multisets are empty apart from
+  translated placeholders (`XLAT CS:表` → `XLAT CS:table`) and the version/date tokens.
+- **Stale paths fixed in two files**: `docs/03-requirements.md` → `docs/requirements.md` (0010,
+  0013) and `docs/07-traceability.md` → `docs/traceability.md` (0013), both renamed by ADR-0233 and
+  nonexistent since. The Chinese mirrors keep the old paths; they are corrected as each mirror's
+  document is revisited.
+- **Mirror typo fixed**: ADR-0017 opened with "`fs`/`gs`（82386 引入…）" — no such part number. Both
+  locales now read 80386.
+- **Indexes**: the master table in `docs/adr/README.md` (1.173 → 1.174) and the digest volume
+  `digests/0001-0050.md` (0.2 → 0.3) carry the English titles for these ten rows; untranslated rows
+  stay Chinese.
+- **Verification**: `check_docs`, `doc_version --check`, `gen_test_docs --check` and
+  `check_doc_links` green; 21 of 236 ADRs now translated.

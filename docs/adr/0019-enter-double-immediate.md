@@ -1,164 +1,164 @@
 ---
-title: `enter` 指令的双立即数形式（`imm16` + `imm8`）
+title: The double-immediate form of `enter` (`imm16` + `imm8`)
 adr_id: ADR-0019
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0019 `enter` 指令的双立即数形式（`imm16` + `imm8`）
+# ADR-0019 The double-immediate form of `enter` (`imm16` + `imm8`)
 
-- **状态**：Accepted（2026-11-18 用户批准，同日按卡 TC-019 全量实施 D1–D6）
-- **日期**：2026-11-18
-- **影响范围**：`tools/insns.dat`（新增 1 行）、`tools/gen_insn_tables.py`（新增 `ENTER.` 编码正则与 `kind=9`）、`src/lang_insn_tables.h`（生成物：形式 2213 → 2214、助记符 1042 → 1043）、`src/lang_asm.c`（`emit_enter_form` 与 `emit_insn_form` 分发）、`tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_diff.py`、`docs/syntax-v0.1.md` §9.6/§9.7、`docs/design-insn-tables.md` §5
-- **相关**：ADR-0012（8086 完整性，§4 把 `enter` 列为未覆盖）、ADR-0010（`FIXED` 与 `o16`/`o32`）、ADR-0016（`moffs` 的两趟定长，本 ADR 复用同一口径）
+- **Status**: Accepted (approved by the user 2026-11-18, with D1–D6 all implemented the same day under card TC-019)
+- **Date**: 2026-11-18
+- **Scope**: `tools/insns.dat` (1 new row), `tools/gen_insn_tables.py` (new `ENTER.` encoding regex and `kind=9`), `src/lang_insn_tables.h` (generated: forms 2213 → 2214, mnemonics 1042 → 1043), `src/lang_asm.c` (`emit_enter_form` and the `emit_insn_form` dispatch), `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_diff.py`, `docs/syntax-v0.1.md` §9.6/§9.7, `docs/design-insn-tables.md` §5
+- **Related**: ADR-0012 (8086 completeness, whose §4 lists `enter` as uncovered), ADR-0010 (`FIXED` and `o16`/`o32`), ADR-0016 (fixed-length across both passes for `moffs`, the same policy reused here)
 
-## 1. 背景与问题
+## 1. Context and problem
 
-ADR-0012 §4「已知不覆盖」在本轮收尾时只剩两项：`bits 32`（大规模，单独排期）与 `enter`。`esc`（8087 转义）也缺，但 NASM 同样不接受裸 `esc` 写法，价值最低，不在本 ADR 范围。
+At the close of this round, ADR-0012 §4's "known gaps" was down to two items: `bits 32` (large, scheduled separately) and `enter`. `esc` (the 8087 escape) is also missing, but NASM does not accept a bare `esc` spelling either, so its value is lowest and it is out of scope here.
 
-当前行为（实测 `temp/build-v2`，2026-11-18）：
+Current behaviour (measured in `temp/build-v2`, 2026-11-18):
 
 ```
 $ tatum --no-config --frontend lang -f bin -o t.bin t.asm
 t.asm:2:1: error: unsupported instruction 'enter'
 ```
 
-`enter` 是 80186 引入的过程帧建立指令，编码为 `C8 iw ib`——**一个 16 位立即数（帧大小）加一个 8 位立即数（嵌套层数）**。这与本项目已有的立即数形式都不同：
+`enter` is the procedure-frame setup instruction introduced by the 80186, encoded `C8 iw ib` — **a 16-bit immediate (frame size) plus an 8-bit immediate (nesting level)**. That differs from every immediate form the project already has:
 
-| 现有形式 | 立即数形态 |
+| Existing form | Immediate shape |
 | --- | --- |
-| `GPR...:+ib` | 末尾一个 imm8（`ib2` 是两个 imm8，SSE4a 的 EXTRQ/INSERTQ） |
-| `FIXED.C9`（`leave`） | 无操作数，纯固定字节 |
-| `FAR.<opc>` | 一个 `ptr1616` 操作数的两段拆分 |
-| `MOFFS.<opc>` | 一个 `moffs` 操作数的 16 位偏移 |
+| `GPR...:+ib` | one trailing imm8 (`ib2` is two imm8s, SSE4a's EXTRQ/INSERTQ) |
+| `FIXED.C9` (`leave`) | no operands, pure fixed bytes |
+| `FAR.<opc>` | the two-part split of one `ptr1616` operand |
+| `MOFFS.<opc>` | the 16-bit offset of one `moffs` operand |
 
-### 1.1 NASM 3.02 实测（每例独立目录）
+### 1.1 Measured with NASM 3.02 (separate directory per case)
 
-| 源码 | `bits 16` | `bits 64` |
+| Source | `bits 16` | `bits 64` |
 | --- | --- | --- |
 | `enter 16, 0` | `C8 10 00 00` | `C8 10 00 00` |
-| `enter 0, 0` | `C8 00 00 00` | 同 |
-| `enter 16, 4` | `C8 10 00 04` | 同 |
-| `enter 0x1000, 1` | `C8 00 10 01` | 同 |
+| `enter 0, 0` | `C8 00 00 00` | same |
+| `enter 16, 4` | `C8 10 00 04` | same |
+| `enter 0x1000, 1` | `C8 00 10 01` | same |
 | `enter -16, 0` | `C8 F0 FF 00` | — |
-| `enter 16`（单操作数） | `C8 10 00 00`（默认第二操作数为 0） | 同 |
+| `enter 16` (one operand) | `C8 10 00 00` (second operand defaults to 0) | same |
 | `enter 16, 256` | `C8 10 00 00` + `warning: unsigned byte exceeds bounds` | — |
-| `enter ax, 0` | 报错 | — |
+| `enter ax, 0` | error | — |
 
-两条事实决定了本 ADR 的形状：
+Two facts determine this ADR's shape:
 
-1. **编码与模式无关**：`bits 16` 与 `bits 64` 产出完全相同，`C8` 后面恒为 2 + 1 字节，不受 `0x66` 影响。因此不需要 `B16`/`B64` 之类的模式限定，也不需要 `o16`/`o32`。
-2. **越界 NASM 只 warning 并截断**。本项目既有口径是**报错**（`moffs` 的 disp16、`FAR.` 的 off16/seg16 都报错），本 ADR 沿用报错。
+1. **The encoding is mode-independent**: `bits 16` and `bits 64` produce identical bytes, `C8` is always followed by 2 + 1 bytes, and `0x66` has no effect. So no mode qualifier such as `B16`/`B64` is needed, and neither is `o16`/`o32`.
+2. **Out of range, NASM only warns and truncates**. This project's existing policy is to **error** (`moffs`' disp16 and `FAR.`'s off16/seg16 all error), and this ADR follows the error.
 
-### 1.2 `leave` 的既有处置可作参照
+### 1.2 The existing treatment of `leave` is the reference
 
 ```text
 leave       void              FIXED.C9                 i80186
 ```
 
-- `FIXED` 是纯固定字节，`void` 操作数——**它无法表达 `enter` 的两个立即数**：生成器对 `FIXED` 行显式校验「操作数最多一个，且只能是 `ax`/`es`/`cs`/`ss`/`ds`/`fs`/`gs`」（`gen_insn_tables.py` 的 `fail(lineno, "FIXED forms accept only ...")`）。
-- `i80186` 的 CPU 门控已被验证有效：`cpu 8086` 下 `leave` 报 `instruction 'leave' requires 80186, which is not enabled`。`enter` 同属 80186 引入，必须同口径。
+- `FIXED` is pure fixed bytes with a `void` operand — **it cannot express `enter`'s two immediates**: the generator explicitly validates that a `FIXED` row has "at most one operand, and it must be `ax`/`es`/`cs`/`ss`/`ds`/`fs`/`gs`" (`fail(lineno, "FIXED forms accept only ...")` in `gen_insn_tables.py`).
+- The `i80186` CPU gating is proven to work: under `cpu 8086`, `leave` reports `instruction 'leave' requires 80186, which is not enabled`. `enter` is likewise an 80186 introduction and must follow the same policy.
 
-## 2. 决策
+## 2. Decision
 
-### D1 新增编码 kind=9：`ENTER.<opc>`
+### D1 Add encoding kind=9: `ENTER.<opc>`
 
-数据行：
+The data row:
 
 ```text
 enter       imm,imm8          ENTER.C8                 i80186
 ```
 
-- `ENTER.<opc>` 的语义：发射 `<opc>` + 第一操作数（16 位小端）+ 第二操作数（8 位），共 3 字节。
-- 为什么新增 kind 而不是复用：
-  - **不能走 `FIXED`**：`FIXED` 按定义不接受立即数操作数（见 §1.2）。
-  - **不能走 GPR 立即数路径**：GPR 形式的立即数是「**末尾一个**」，由 `InsnForm.imm` 单个码描述，`insn_imm_selectable()` 也只检查 `ol->ops[f->nops - 1]`；`enter` 是两个立即数、且第一个是 16 位宽，无法用单个码表达。要复用就得重写立即数选择与同签名排序两处，代价大于新增一个 kind。
-  - `kind` 的分发点是 `emit_insn_form()`，新增一支与 `FAR.`（kind=7）/`MOFFS.`（kind=8）同级，改动局部。
-- **与 INV-03 的关系**：INV-03 要求「指令行为由数据表驱动，不硬编码在 C 代码里」。`kind` 是**编码形状的类别**（「操作码 + 两个立即数」），不是逐指令硬编码——选哪个 shape 仍由数据行的编码字段决定，C 只实现 shape 本身。`FAR.`/`MOFFS.` 已是同一处置并被接受（ADR-0012/ADR-0016）。
+- `ENTER.<opc>` means: emit `<opc>` + the first operand (16-bit little-endian) + the second operand (8 bits), 3 bytes in total.
+- Why a new kind rather than reuse:
+  - **Not through `FIXED`**: by definition `FIXED` accepts no immediate operand (see §1.2).
+  - **Not through the GPR immediate path**: a GPR form's immediate is "**one at the end**", described by a single `InsnForm.imm` code, and `insn_imm_selectable()` only checks `ol->ops[f->nops - 1]`; `enter` has two immediates, the first 16 bits wide, which a single code cannot express. Reusing it would mean rewriting both immediate selection and same-signature ordering, costing more than adding a kind.
+  - The dispatch point for `kind` is `emit_insn_form()`, and a new branch sits alongside `FAR.` (kind=7) / `MOFFS.` (kind=8), so the change stays local.
+- **Relationship to INV-03**: INV-03 requires "instruction behaviour is driven by the data tables, not hard-coded in C". `kind` is a **class of encoding shape** ("opcode + two immediates"), not per-instruction hard-coding — which shape to use is still decided by the row's encoding field, and C implements only the shape itself. `FAR.`/`MOFFS.` are already treated this way and accepted (ADR-0012/ADR-0016).
 
-### D2 操作数顺序与宽度固定
+### D2 Operand order and widths are fixed
 
-- 第一操作数：帧大小，16 位（`imm` 类型词，宽度由 kind 决定）。
-- 第二操作数：嵌套层数，8 位（`imm8` 类型词）。
-- 发射顺序：`opc` → `le16(v1)` → `u8(v2)`。这与源码书写顺序一致，不像 `FAR.` 那样需要「源码 `seg:off`、编码 `off` 在前」的倒装。
+- First operand: frame size, 16 bits (the `imm` type word; the width is decided by the kind).
+- Second operand: nesting level, 8 bits (the `imm8` type word).
+- Emission order: `opc` → `le16(v1)` → `u8(v2)`. This matches the source order, unlike `FAR.`, which needs the inversion "source `seg:off`, encoding `off` first".
 
-### D3 值域：越界报错，不静默截断
+### D3 Value ranges: out of range errors, no silent truncation
 
-| 操作数 | 值域 | 依据 |
+| Operand | Range | Basis |
 | --- | --- | --- |
-| 帧大小（imm16） | `-0x8000 .. 0xFFFF` | 与 `emit_moffs_form` 的 disp16 同口径 |
-| 层数（imm8） | `-0x80 .. 0xFF` | 复用 `sse_imm8_operand` → `value_fits(v, 8, false)`，即 `-128..255` |
+| Frame size (imm16) | `-0x8000 .. 0xFFFF` | The same policy as disp16 in `emit_moffs_form` |
+| Level (imm8) | `-0x80 .. 0xFF` | Reusing `sse_imm8_operand` → `value_fits(v, 8, false)`, that is `-128..255` |
 
-理由：`C8` 后的 imm16 是 16 位位模式，负数写法（`enter -16, 0`）在 NASM 上产出 `F0 FF`，语义上等价于 `0xFFF0`；允许 `-0x8000..0xFFFF` 既覆盖两种写法，又不放过真正越界的值。越界时**报错**而不是像 NASM 那样 warning + 截断——本项目所有位移/立即数字段都是这个口径。
+Reason: the imm16 after `C8` is a 16-bit bit pattern, and the negative spelling (`enter -16, 0`) produces `F0 FF` in NASM, semantically equivalent to `0xFFF0`; allowing `-0x8000..0xFFFF` covers both spellings without letting genuinely out-of-range values through. Out of range **errors** rather than warning and truncating as NASM does — the policy for every displacement and immediate field in this project.
 
-### D4 符号引用：imm16 允许，imm8 沿用既有 imm8 判据
+### D4 Symbol references: imm16 allows them, imm8 keeps the existing imm8 criterion
 
-- **imm16 允许符号**：两趟长度恒为 3 字节（第一趟 `eval_maybe_symbol` 取 0 定长，第二趟求真值并检查值域），与 ADR-0016 的 `moffs` 完全同构。
-- **imm8 沿用 `sse_imm8_operand()` 的既有判据**：该函数在 ELF64 下拒绝符号引用（`symbol reference is not allowed in an 8-bit immediate`），在 `-f bin` 下第二趟求值并走 8 位值域检查。本 ADR **不新增口径**，与所有既有 imm8 形式完全一致。实测（实施时）：`bits 16` + `enter 16, lbl`（`lbl` 是偏移 4 的标签）= `C8 10 00 04`；同一源码在 `-f elf64` 下报上述符号错。
+- **imm16 allows symbols**: the length is always 3 bytes across both passes (`eval_maybe_symbol` takes 0 on the first pass to fix the length, and the second pass takes the true value and checks the range), exactly isomorphic to `moffs` in ADR-0016.
+- **imm8 keeps `sse_imm8_operand()`'s existing criterion**: that function rejects symbol references under ELF64 (`symbol reference is not allowed in an 8-bit immediate`), and under `-f bin` evaluates on the second pass and applies the 8-bit range check. This ADR **adds no new policy**, matching every existing imm8 form. Measured (during implementation): `bits 16` + `enter 16, lbl` (with `lbl` a label at offset 4) = `C8 10 00 04`; the same source under `-f elf64` reports the symbol error above.
 
-### D5 CPU 门控 `i80186`
+### D5 CPU gating `i80186`
 
-数据行第 4 列写 `i80186`，与 `leave` 一致。`cpu 8086` 下报 `instruction 'enter' requires 80186, which is not enabled`，由 `d->feat` 的既有机制产生，不需要新代码。
+The fourth column of the data row is `i80186`, matching `leave`. Under `cpu 8086` it reports `instruction 'enter' requires 80186, which is not enabled`, produced by the existing `d->feat` mechanism with no new code.
 
-### D6 必须写两个操作数
+### D6 Both operands must be written
 
-不支持 NASM 的单操作数简写（`enter 16` 等价于 `enter 16, 0`）。lang 前端是自有语言、优先明确性，SDM 也定义两个操作数；匹配失败时走既有的操作数个数诊断，用户能立刻看到该写两个。
+NASM's single-operand shorthand (`enter 16` equivalent to `enter 16, 0`) is not supported. The lang front end is our own language and prefers explicitness, and the SDM defines two operands; when matching fails the existing operand-count diagnostic tells the user immediately that two are expected.
 
-## 3. 不做的事
+## 3. What is not done
 
-- **不做单操作数简写**：见 D6。
-- **不做 `esc`**：NASM 也不接受裸 `esc`（`esc` 是 8087 转义前缀，在 lang 前端没有自然写法），留待将来若要支持完整 8087 指令集时统一评估。
-- **不动 `leave`**：已正确（`C9` + `i80186`）。
-- **不做 `bits 32`**：独立议题，规模同 G1，另排期。
-- **不给 `FIXED` 增加立即数能力**：`FIXED` 的价值就在于「最简、纯字节」，加立即数会把它变成第二个 GPR 路径。
+- **No single-operand shorthand**: see D6.
+- **No `esc`**: NASM does not accept a bare `esc` either (`esc` is the 8087 escape prefix, with no natural spelling in the lang front end), left for a future unified evaluation if the full 8087 instruction set is ever supported.
+- **`leave` is untouched**: it is already correct (`C9` + `i80186`).
+- **No `bits 32`**: a separate subject, the same size as G1, scheduled separately.
+- **`FIXED` gains no immediate capability**: `FIXED`'s value is precisely "minimal, pure bytes", and adding immediates would turn it into a second GPR path.
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- ADR-0012 §4 的「已知不覆盖」从两项收窄到一项（只剩 `bits 32`），8086/80186 侧指令集基本补完。
-- `enter`/`leave` 这对过程帧指令在同一个 CPU 门控（`i80186`）下成套。
+- ADR-0012 §4's "known gaps" narrows from two items to one (only `bits 32` remains), and the 8086/80186 instruction set is essentially complete.
+- `enter`/`leave`, the pair of procedure-frame instructions, now come as a set under one CPU gate (`i80186`).
 
-**代价**
+**Costs**
 
-- 多一个 kind 分支与一条编码正则；`InsnForm.kind` 的语义注释加一项。
-- 形式 2213 → 2214、助记符 1042 → 1043（`check_insn_tables.py` 与 `docs/development-status.md` 的关键数字要同步）。
+- One more kind branch and one more encoding regex; one more item in `InsnForm.kind`'s semantic comment.
+- Forms 2213 → 2214, mnemonics 1042 → 1043 (the key numbers in `check_insn_tables.py` and `docs/development-status.md` must be synced).
 
-**风险**
+**Risks**
 
-- **误配风险低**：`enter` 是唯一助记符，没有同签名竞争形式，不存在「落到别的行」的路径（这正是 BUG-019 的成因，此处不适用）。
-- **`imm, imm8` 的签名可读性**：两个都是立即数，签名不带宽度信息，宽度由 kind 隐含。已在数据行注释与语法文档里写明，避免后来者按签名误判宽度。
+- **Low mis-match risk**: `enter` is the only mnemonic of its shape, with no competing same-signature form, so there is no path that "falls through to another row" (that was BUG-019's cause, and it does not apply here).
+- **Readability of the `imm, imm8` signature**: both are immediates, and the signature carries no width information — the width is implied by the kind. This is stated in the data-row comment and the syntax document so later readers do not misjudge the width from the signature.
 
-## 5. 验证口径
+## 5. Verification criteria
 
-| 面 | 判据 |
+| Surface | Criterion |
 | --- | --- |
-| 单元测试 | `enter 16, 0` = `C8 10 00 00`、`enter 0, 0` = `C8 00 00 00`、`enter 16, 4` = `C8 10 00 04`、`enter 0x1000, 1` = `C8 00 10 01`、`enter -16, 0` = `C8 F0 FF 00`；`bits 64` 同样 4 条字节不变 |
-| 负例 | `enter 16` 报操作数个数错；`enter ax, 0` 报类型错；`enter 0x10000, 0`（帧大小越界）、`enter 16, 256` 与 `enter 16, -129`（层数越界）报值域错；`enter frame, 4`（`frame` 是已定义标签）可编且两趟一致；`cpu 8086` + `enter 16, 0` 报 80186 门控 |
-| `nasm_diff_8086` | **不新增正例**：矩阵的 HEADER 固定 `bits 16` + `cpu 8086`，而 NASM 的 CPU 名是 `186`（不认 `80186`），同一份源码无法让两侧都进 80186 模式。既有 `enter 4, 0` 仍为 `both_err`，验证的是 8086 门控两侧一致（`leave` 同此处置） |
-| `iced_check_8086` | **不新增用例**（复用 `nasm_diff.CASES`，无产物可解）。一次性核对（实施时）：`C8 10 00 00` → `enter 10h,0`（`Code` 408/410）、`C8 00 10 01` → `enter 1000h,1`、`C8 F0 FF 00` → `enter 0FFF0h,0` |
-| `check_insn_tables.py` | 过；形式 2214、助记符 1043 |
-| ctest | Debug 与 Release 全通过 |
-| 文档 | `syntax-v0.1.md` §9.6 补 `enter` 条目、§9.7 缺口删 `enter`；`design-insn-tables.md` §5 一条实施记录；ADR-0012 §4 收窄；`development-status.md` 关键数字与未完成表 |
+| Unit tests | `enter 16, 0` = `C8 10 00 00`, `enter 0, 0` = `C8 00 00 00`, `enter 16, 4` = `C8 10 00 04`, `enter 0x1000, 1` = `C8 00 10 01`, `enter -16, 0` = `C8 F0 FF 00`; the same four bytes hold under `bits 64` |
+| Negative cases | `enter 16` reports an operand-count error; `enter ax, 0` reports a type error; `enter 0x10000, 0` (frame size out of range), `enter 16, 256` and `enter 16, -129` (level out of range) report range errors; `enter frame, 4` (with `frame` a defined label) assembles and agrees across both passes; `cpu 8086` + `enter 16, 0` reports 80186 gating |
+| `nasm_diff_8086` | **no new positive cases**: the matrix's HEADER fixes `bits 16` + `cpu 8086`, and NASM's CPU name is `186` (it does not recognise `80186`), so one source cannot put both sides into 80186 mode. The existing `enter 4, 0` stays `both_err`, verifying that the 8086 gating agrees on both sides (the same treatment as `leave`) |
+| `iced_check_8086` | **no new cases** (it reuses `nasm_diff.CASES`, so there is no output to decode). One-off check (during implementation): `C8 10 00 00` → `enter 10h,0` (`Code` 408/410), `C8 00 10 01` → `enter 1000h,1`, `C8 F0 FF 00` → `enter 0FFF0h,0` |
+| `check_insn_tables.py` | passes; 2214 forms, 1043 mnemonics |
+| ctest | fully passing in Debug and Release |
+| Documents | `syntax-v0.1.md` §9.6 gains the `enter` entry and §9.7 drops `enter` from the gap table; one implementation record in `design-insn-tables.md` §5; ADR-0012 §4 narrows; the key numbers and the unfinished table in `development-status.md` |
 
-## 6. 落地顺序
+## 6. Landing order
 
-1. `tools/insns.dat`：加 `enter imm,imm8 ENTER.C8 i80186` 与注释；
-2. `tools/gen_insn_tables.py`：`ENC_ENTER_RE` + `kind=9` + 操作数校验（`ops == ["imm", "imm8"]`）+ `InsnForm.kind` 注释；
-3. 重新生成 `src/lang_insn_tables.h`；
-4. `src/lang_asm.c`：`emit_enter_form()` + `emit_insn_form()` 分发；
-5. 单元测试（正例 10 条 + 负例 6 条）；
-6. 文档同步与四面验证后提交。
+1. `tools/insns.dat`: add `enter imm,imm8 ENTER.C8 i80186` with a comment;
+2. `tools/gen_insn_tables.py`: `ENC_ENTER_RE` + `kind=9` + operand validation (`ops == ["imm", "imm8"]`) + the `InsnForm.kind` comment;
+3. regenerate `src/lang_insn_tables.h`;
+4. `src/lang_asm.c`: `emit_enter_form()` + the `emit_insn_form()` dispatch;
+5. unit tests (10 positive + 6 negative);
+6. document sync and four-surface verification, then commit.
 
-## 否决方案
+## Rejected alternatives
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 扩展 `FIXED` 支持立即数 | `FIXED` 的语义是「按序发射固定字节序列」，加立即数会让它长出第二套操作数语义；且 `FIXED` 行数众多（`pushf`/`cbw`/`pause` 等），改动面被无谓放大 |
-| 新增 `imm16`/`imm8` 两个类型词并复用 GPR 路径 | GPR 的立即数是末尾单个、由 `InsnForm.imm` 单码描述；两个立即数要重写 `insn_imm_selectable` 与同签名排序，代价大于新增一个 kind，且会让所有 GPR 形式都背上「可能有两个立即数」的分支 |
-| 用两条 `FIXED` 行覆盖常见常量 | `enter` 的两个操作数由用户给，常量穷举不可能覆盖 |
-| 支持单操作数简写 | 与 SDM 不一致，且引入隐式默认值；lang 前端优先明确性 |
-| 越界按 NASM 口径 warning + 截断 | 与全仓所有字段的既有口径冲突（`moffs`/`FAR.` 都报错），截断属静默错码 |
+| Extend `FIXED` to support immediates | `FIXED` means "emit a fixed byte sequence in order", and adding immediates would grow a second operand semantic on it; `FIXED` also has many rows (`pushf`/`cbw`/`pause` and others), so the change surface would be unnecessarily enlarged |
+| Add two type words `imm16`/`imm8` and reuse the GPR path | A GPR immediate is a single trailing one described by one `InsnForm.imm` code; two immediates would require rewriting `insn_imm_selectable` and same-signature ordering, costing more than a new kind, and would saddle every GPR form with a "maybe two immediates" branch |
+| Cover the common constants with two `FIXED` rows | `enter`'s two operands are supplied by the user; enumerating constants cannot cover them |
+| Support the single-operand shorthand | Inconsistent with the SDM and introduces an implicit default value; the lang front end prefers explicitness |
+| Warn and truncate out of range, as NASM does | Conflicts with the existing policy for every field in the repository (`moffs`/`FAR.` both error), and truncation is a silent miscompilation |
