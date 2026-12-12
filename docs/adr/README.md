@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.175
+version: 1.176
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -76,16 +76,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0027](0027-far-pointer-symbol.md) | Symbol evaluation in far pointers (bin) and the boundary of "no relocations" | Accepted | [摘要](digests/0001-0050.md#adr-0027) |
 | [ADR-0028](0028-listing-symbols-xref.md) | The listing's symbol table and cross-reference appendix | Accepted | [摘要](digests/0001-0050.md#adr-0028) |
 | [ADR-0029](0029-perf-reg-lookup.md) | Performance: register lookup as a generated sorted index + binary search | Accepted | [摘要](digests/0001-0050.md#adr-0029) |
-| [ADR-0030](0030-small-fixes.md) | 既有编码/清单小问题清理（xchg 短形式、les 显… | Accepted | [摘要](digests/0001-0050.md#adr-0030) |
-| [ADR-0031](0031-correctness-gaps.md) | 正确性补口（imm64、rax 累加器、别名、64 位… | Accepted | [摘要](digests/0001-0050.md#adr-0031) |
-| [ADR-0032](0032-length-optimization.md) | 编码长度择优（mov imm32 零扩展短形式、[re… | Accepted | [摘要](digests/0001-0050.md#adr-0032) |
-| [ADR-0033](0033-name-lookup-scaling.md) | 按名查表的规模化（符号表扩容、global 与重定位的… | Accepted | [摘要](digests/0001-0050.md#adr-0033) |
-| [ADR-0034](0034-listing-xref-scaling.md) | 清单交叉引用的规模化（(名字,行) 哈希集 + 排序分… | Accepted | [摘要](digests/0001-0050.md#adr-0034) |
-| [ADR-0035](0035-const-scope-lookup.md) | `#const` 作用域查找的规模化（小作用域线性、大… | Accepted | [摘要](digests/0001-0050.md#adr-0035) |
-| [ADR-0036](0036-relax-pass-merge.md) | 末轮松弛结果复用为第一趟 | Accepted | [摘要](digests/0001-0050.md#adr-0036) |
-| [ADR-0037](0037-text-interning.md) | 文本驻留池（记号文本改为借用） | Accepted | [摘要](digests/0001-0050.md#adr-0037) |
-| [ADR-0038](0038-slice-aliasing.md) | 记号数组改为切片别名（AST 别名词法向量、IR 别名… | Accepted | [摘要](digests/0001-0050.md#adr-0038) |
-| [ADR-0039](0039-multi-error-recovery.md) | 多错误恢复：层内继续、层间不级联，并引入 --max-… | Accepted | [摘要](digests/0001-0050.md#adr-0039) |
+| [ADR-0030](0030-small-fixes.md) | Pre-existing encoding/listing cleanups (xchg short form, les explicit width, listing seg:off) | Accepted | [摘要](digests/0001-0050.md#adr-0030) |
+| [ADR-0031](0031-correctness-gaps.md) | Correctness gaps closed (imm64, rax accumulator, aliases, 64-bit segment override, ELF alignment, character constants) | Accepted | [摘要](digests/0001-0050.md#adr-0031) |
+| [ADR-0032](0032-length-optimization.md) | Encoding-length selection (zero-extended mov imm32 short form, [reg*s] address compression) | Accepted | [摘要](digests/0001-0050.md#adr-0032) |
+| [ADR-0033](0033-name-lookup-scaling.md) | Name lookup at scale (symbol-table growth, sorted binary search for global and relocations) | Accepted | [摘要](digests/0001-0050.md#adr-0033) |
+| [ADR-0034](0034-listing-xref-scaling.md) | Listing cross-references at scale ((name,line) hash set plus sorted grouping) | Accepted | [摘要](digests/0001-0050.md#adr-0034) |
+| [ADR-0035](0035-const-scope-lookup.md) | `#const` scope lookup at scale (linear for small scopes, hashing for large ones) | Accepted | [摘要](digests/0001-0050.md#adr-0035) |
+| [ADR-0036](0036-relax-pass-merge.md) | Reuse the final relaxation round as the first pass | Accepted | [摘要](digests/0001-0050.md#adr-0036) |
+| [ADR-0037](0037-text-interning.md) | Text interning pool (token text becomes borrowed) | Accepted | [摘要](digests/0001-0050.md#adr-0037) |
+| [ADR-0038](0038-slice-aliasing.md) | Token arrays become slice aliases (AST aliases the lexer vector, IR aliases the AST) | Accepted | [摘要](digests/0001-0050.md#adr-0038) |
+| [ADR-0039](0039-multi-error-recovery.md) | Multi-error recovery: continue within a layer, do not cascade across layers, and introduce --max-errors | Accepted | [摘要](digests/0001-0050.md#adr-0039) |
 | [ADR-0040](0040-preproc-nasm-parity.md) | 接受 .nolist 修饰，并把单行宏重定义与 %un… | Accepted | [摘要](digests/0001-0050.md#adr-0040) |
 | [ADR-0041](0041-32bit-register-availability-check.md) | 把 16/32 位模式的寄存器可用性校验收到形式发射统… | Accepted | [摘要](digests/0001-0050.md#adr-0041) |
 | [ADR-0042](0042-vmovq-wig-encoding.md) | vmovq 的内存形式改用 WIG 编码，拆开 GPR… | Accepted | [摘要](digests/0001-0050.md#adr-0042) |

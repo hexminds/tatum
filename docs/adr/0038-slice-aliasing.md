@@ -1,88 +1,88 @@
 ---
-title: 记号数组改为切片别名（AST 别名词法向量、IR 别名 AST）
+title: "Token arrays become slice aliases (AST aliases the lexer vector, IR aliases the AST)"
 adr_id: ADR-0038
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0038 记号数组改为切片别名
+# ADR-0038 Token arrays become slice aliases
 
-- **状态**：Accepted（用户 2026-11-19 选「P14 前端内存地板」）
-- **日期**：2026-11-19
-- **影响范围**：`lang_ast`、`lang_parser`、`lang_ir`、`lang_exec`、`lang_run` 的记号数组所有权；契约文档 [`design-text-pool.md`](../design-text-pool.md)（并入 §2 所有权表）
+- **Status**: Accepted (the user picked "P14 front-end memory floor" on 2026-11-19)
+- **Date**: 2026-11-19
+- **Scope**: token-array ownership in `lang_ast`, `lang_parser`, `lang_ir`, `lang_exec`, `lang_run`; the contract doc [`design-text-pool.md`](../design-text-pool.md) (merged into the §2 ownership table)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-ADR-0037 把**文本**收成一份之后，20 万行的峰值内存仍有 131 MB。分阶段采样（Release，`-f bin`，工作集 / 峰值）：
+After ADR-0037 collapsed the **text** into one copy, 200,000 lines still peaks at 131 MB. Staged sampling (Release, `-f bin`, working set / peak):
 
-| 阶段 | 工作集 | 峰值 | 增量说明 |
+| Stage | Working set | Peak | Delta note |
 | --- | --- | --- | --- |
-| 读完源码 | 9 MB | 9 MB | 源文本 3.3 MB |
-| 词法后 | 40 MB | 61 MB | 115 万 `LangTok` × 24 B = 27.6 MB 有效，`realloc` 倍增把容量推到 2.09 M 槽 |
-| 源文本释放 | 37 MB | 61 MB | |
-| **解析后** | **102 MB** | **102 MB** | +65 MB：AST 把每条语句的记号**再复制一份**（27.6 MB）+ 每语句一个数组（≈22 MB）+ 语句节点（≈21 MB） |
-| 词法向量释放 | 75 MB | 102 MB | |
-| **执行后** | **123 MB** | **123 MB** | +48 MB：IR 再复制一遍（同样是「副本 + 每语句数组」） |
-| 汇编后 | 129 MB | 130 MB | 符号表与节字节只多 6 MB |
+| Source read | 9 MB | 9 MB | source text 3.3 MB |
+| After lexing | 40 MB | 61 MB | 1.15M `LangTok` × 24 B = 27.6 MB live, `realloc` doubling pushes capacity to 2.09 M slots |
+| Source text freed | 37 MB | 61 MB | |
+| **After parsing** | **102 MB** | **102 MB** | +65 MB: the AST copies each statement's tokens **again** (27.6 MB) + one array per statement (≈22 MB) + statement nodes (≈21 MB) |
+| Lexer vector freed | 75 MB | 102 MB | |
+| **After execution** | **123 MB** | **123 MB** | +48 MB: the IR copies them again (same "copy + per-statement array") |
+| After assembly | 129 MB | 130 MB | symbol table and section bytes add only 6 MB |
 
-结论：**131 MB 里约 100 MB 是同一批记号被存了三份**（词法向量、AST 的 `raw.v`、IR 的 `raw.v`），每份还各自带「每语句一次 `malloc`」的数组头。文本已经共享，剩下的浪费全在**记号结构本身**。
+Conclusion: **about 100 MB of the 131 MB is the same tokens stored three times** (lexer vector, AST's `raw.v`, IR's `raw.v`), each also carrying a "one `malloc` per statement" array header. Text is already shared; the remaining waste is all in **the token structure itself**.
 
-## 2. 决策
+## 2. Decision
 
-### D1 AST 的普通语句别名词法向量
+### D1 AST's plain statements alias the lexer vector
 
-`lang_parse` 产出的 `LANG_STMT_RAW` 语句，其记号就是词法向量里一段**连续切片**（语句边界记号已被消费，标签链在切片之前）。因此不再逐条复制，而是记录 `(起始下标, 长度)`；词法向量本身的所有权移交给 `LangModule`。
+The `LANG_STMT_RAW` statements produced by `lang_parse` hold a **contiguous slice** of the lexer vector (statement-boundary tokens are already consumed; label chains sit before the slice). So instead of copying per statement, record `(start index, length)`; ownership of the lexer vector itself transfers to `LangModule`.
 
-- 省掉 27.6 MB 副本 + ≈22 MB 每语句数组；
-- 代价：词法向量要活到模块销毁（`design-text-pool.md` §2.3 的生命周期图随之调整：池与词法向量同寿）。
+- Saves the 27.6 MB copy + ≈22 MB of per-statement arrays;
+- Cost: the lexer vector must live until module destruction (the §2.3 lifetime diagram in `design-text-pool.md` is adjusted accordingly: pool and lexer vector share a lifetime).
 
-### D2 词法向量**不做**精确容量收缩（实测否决）
+### D2 The lexer vector does **not** get exact-capacity shrink (measured and rejected)
 
-原计划在词法结束时把向量 `realloc` 到精确长度（115 万记号会占 2.09 M 槽，空转约 22 MB）。实测**零收益**：工作集只统计**实际触碰过**的页，容量空转部分从未写入、不进 WSS（它只体现在提交量上）。加上收缩反而引入「容量不再单调」这个可观察差异，故不做——这条记在这里是为了避免下一个会话重新提出它。
+The original plan was to `realloc` the vector to its exact length at the end of lexing (1.15M tokens would occupy 2.09 M slots, ~22 MB idle). Measured **zero benefit**: the working set only counts pages **actually touched**, and the idle capacity is never written and does not enter WSS (it shows only in commit). Shrinking would instead introduce the observable difference "capacity is no longer monotonic", so it is not done — this note exists so the next session does not re-propose it.
 
-### D3 IR 别名 AST 切片
+### D3 IR aliases the AST slice
 
-`exec_raw` 用 `subst_tokens` 把记号重写一遍（`#const` 替换、宏参数替换）。绝大多数语句**一个标识符都不会被替换**，此时结果与输入逐记号相同——那就直接沿用 AST 的切片，不复制。
+`exec_raw` rewrites tokens via `subst_tokens` (`#const` substitution, macro-parameter substitution). For the vast majority of statements **not a single identifier is replaced**, and the result is token-for-token identical to the input — so just reuse the AST slice without copying.
 
-判定沿用「内容等价」而不是「扫一遍找标识符」：`subst_tokens` 已经逐个看过每个记号，只需在替换真正发生处置位 `changed`。`changed == false` 时释放临时缓冲、返回 AST 切片。
+The test stays "content equivalence" rather than "scan for identifiers": `subst_tokens` already looks at every token, so just set `changed` when a replacement actually happens. When `changed == false`, free the temporary buffer and return the AST slice.
 
-### D4 用 `owned` 标志表达「数组归谁」
+### D4 An `owned` flag expresses "who owns the array"
 
-别名与拥有必须能在运行期区分，否则双重释放。两个结构各加一个布尔的 `owned`：
+Aliasing versus owning must be distinguishable at run time, otherwise double free. Each struct gets a boolean `owned`:
 
-| 结构 | 字段 | 何时为真 |
+| Struct | Field | When true |
 | --- | --- | --- |
-| `LangStmt.u.raw` | `owned` | 只有 `lang_parse_stmt_tokens`（宏的语句实参）产出的节点，因为它的切片指向**调用方的临时缓冲**，必须自己复制一份 |
-| `LangIrStmt` | `owned` | 只有 IR 真正重写过记号的语句（`changed == true`） |
+| `LangStmt.u.raw` | `owned` | Only nodes produced by `lang_parse_stmt_tokens` (macro statement arguments), because their slice points at **the caller's temporary buffer** and must be copied into its own |
+| `LangIrStmt` | `owned` | Only statements whose tokens the IR actually rewrote (`changed == true`) |
 
-模块级 RAW 语句（D1）与未重写的 IR 语句（D3）都为假——它们的数组归 `LangModule.toks`。
+Module-level RAW statements (D1) and non-rewritten IR statements (D3) are false — their arrays belong to `LangModule.toks`.
 
-### D5 释放顺序成为硬约束
+### D5 Free order becomes a hard constraint
 
-`LangModule.toks` 必须晚于 AST 与 IR 释放。`lang_run_stream` 现有的顺序（IR → 模块 → 池）已满足；`LangIrStmt.owned == false` 的语句在 `lang_ir_free` 里**不得** `free` 数组。这条写进契约文档 §2.4 的清单。
+`LangModule.toks` must be freed after AST and IR. The existing `lang_run_stream` order (IR → module → pool) already satisfies this; `LangIrStmt.owned == false` statements must **not** `free` the array in `lang_ir_free`. This is written into the §2.4 checklist of the contract doc.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 给语句记号数组做 arena（不别名） | 只省掉 `malloc` 头（每语句 16 B × 两份 ≈ 6 MB），副本与容量空转照旧；收益不到 D1 的十分之一 |
-| AST 直接指向源码缓冲区（切片 + 长度） | 词法要重新按长度扫描，且 `\0` 结尾的假设遍布解析器与编码器；ADR-0037 §3 已否决过同类方案 |
-| 解析期就把记号转成 IR（省一层结构） | 宏展开需要完整的 AST（`#macro` 体要在定义处保存、可多次调用），两层结构是语义要求 |
-| 靠 `malloc_trim`/arena 回收器压 WSS | 治不了「同一数据存三份」这个根因 |
+| Arena the per-statement token arrays (no aliasing) | Saves only the `malloc` header (16 B × 2 per statement ≈ 6 MB); the copies and idle capacity remain; less than a tenth of D1's gain |
+| Point the AST directly at the source buffer (slice + length) | Lexing must rescan by length, and the `\0`-terminated assumption is spread across the parser and encoder; ADR-0037 §3 already rejected a same-kind option |
+| Convert tokens to IR during parsing (drop one layer) | Macro expansion needs a full AST (a `#macro` body is saved at its definition and can be called repeatedly), so two layers are a semantic requirement |
+| Squeeze WSS via `malloc_trim`/arena reclaimers | Does not fix the root cause "the same data stored three times" |
 
-## 4. 后果
+## 4. Consequences
 
-- **产物零变化**：切片与副本的记号内容、顺序、`line`/`col` 全同；golden 与既有断言一条未改。
-- 内存（实测，20 万行 Release）：解析期 102 → **60 MB**、执行期 123 → **67 MB**、峰值 130 → **74.3 MB**（`--emit-asm` 128 → 71.0 MB）。分阶段曲线见 [`development-log.md`](../development-log.md) 的 TC-039 条目。
-- 代码：`parse_raw` 从「逐记号复制」变成「记两个下标」；`exec_raw` 多一条 `changed` 快路径；释放路径多两处 `owned` 判断。
-- 风险集中在**生命周期**：别名指针活过 `LangModule` 就是悬垂。D5 是硬约束，单测与 `lang_run_stream` 的释放顺序是唯一防线。
-- 速度：解析与执行各少一次逐记号复制 + 每语句一次 `malloc`，预计同向改善。
+- **Zero output change**: slices and copies have identical token content, order, and `line`/`col`; not a single golden or existing assertion changes.
+- Memory (measured, 200,000-line Release): parse 102 → **60 MB**, execute 123 → **67 MB**, peak 130 → **74.3 MB** (`--emit-asm` 128 → 71.0 MB). The staged curve is in the TC-039 entry of [`development-log.md`](../development-log.md).
+- Code: `parse_raw` changes from "copy per token" to "record two indexes"; `exec_raw` gains a `changed` fast path; the free paths gain two `owned` checks.
+- The risk is concentrated in **lifetime**: an alias pointer that outlives `LangModule` is dangling. D5 is a hard constraint; unit tests and `lang_run_stream`'s free order are the only line of defense.
+- Speed: parsing and execution each drop one per-token copy + one `malloc` per statement, expected to improve in the same direction.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 若将来支持**增量解析**（只重解析改动的语句），`LangModule.toks` 的粒度要重定；
-- 若 IR 需要「跨语句重排」（例如将来做指令调度或窥孔优化），别名会失效——那时要给 IR 加「复制并拥有」的显式路径；
-- 若把前端拆成库调用且允许调用方保留 `LangModule`，D5 的释放顺序要写进公共契约。
+- If **incremental parsing** is ever supported (re-parsing only changed statements), the granularity of `LangModule.toks` must be redefined;
+- If the IR needs "cross-statement reordering" (e.g. future instruction scheduling or peephole optimization), aliasing breaks — at that point the IR needs an explicit "copy and own" path;
+- If the front end is split into library calls and callers may keep a `LangModule`, D5's free order must be written into the public contract.

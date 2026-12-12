@@ -1,149 +1,149 @@
 ---
-title: 正确性补口（imm64、rax 累加器、别名、64 位段超越、ELF 对齐、字符常量）
+title: "Correctness gaps closed (imm64, rax accumulator, aliases, 64-bit segment override, ELF alignment, character constants)"
 adr_id: ADR-0031
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0031 正确性补口
+# ADR-0031 Correctness gaps closed
 
-- **状态**：Accepted（用户 2026-11-19 指令「根据建议进行修复，先完成正确性的修复」）
-- **日期**：2026-11-19
-- **影响范围**：`tools/insns.dat`（`mov` 一行、算术/`test` 各一行、`movsxd`、`pushfq`/`popfq`）、`src/lang_insn_tables.h`（生成物）、`src/lang_asm.c`（立即数可选性、`st0`–`st7`、64 位段超越、节对齐、字符串/字符常量）、`src/preproc.c`（`%assign` 告警）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_obj.c`、`docs/syntax-v0.1.md`、`docs/design-object-files.md`、`docs/03-*`、`docs/07-*`、`development-{status,log}`
-- **前置**：`temp/analysis/2026-11-19-nasm-gap-analysis.md`（一次性分析稿，非受控文档）、ADR-0025（短形式择优先例）、ADR-0030（`rax` 类型词）
+- **Status**: Accepted (the user's 2026-11-19 instruction: "fix per the recommendations, correctness fixes first")
+- **Date**: 2026-11-19
+- **Scope**: `tools/insns.dat` (one `mov` row, one each for the arithmetic/`test` groups, `movsxd`, `pushfq`/`popfq`), `src/lang_insn_tables.h` (generated), `src/lang_asm.c` (immediate selectability, `st0`–`st7`, 64-bit segment overrides, section alignment, string/character constants), `src/preproc.c` (`%assign` warning), `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_obj.c`, `docs/syntax-v0.1.md`, `docs/design-object-files.md`, `docs/requirements.md`, `docs/traceability.md`, `development-{status,log}`
+- **Prerequisites**: `temp/analysis/2026-11-19-nasm-gap-analysis.md` (a one-off analysis note, not a controlled document), ADR-0025 (short-form selection precedent), ADR-0030 (`rax` type word)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-对 240 余条指令逐条与 NASM 3.02 对拍、并对 5 万–80 万行合成语料做规模测试后，确认一批**不是「缺优化」而是「编不出或编错」**的问题。本 ADR 只处理这一类，性能与择优另立批次。
+After cross-checking more than 240 instructions one by one against NASM 3.02, and scale-testing synthetic corpora of 50,000 to 800,000 lines, we confirmed a set of problems that are **not "missing optimization" but "cannot encode, or encodes wrongly"**. This ADR deals only with that class; performance and size selection go in separate batches.
 
-| 编号 | 现象 | 实测 |
+| Id | Symptom | Measured |
 | --- | --- | --- |
-| P1 | `mov rax, 0x100000000` 报 `value out of range` | NASM `48 B8 00 00 00 00 01 00 00 00`；64 位立即数只挂在 `movabs` 上 |
-| P2 | `mov rax, 0xFFFFFFFF` **静默编成 `mov rax, -1`** | Tatum `48 C7 C0 FF FF FF FF`；NASM `B8 FF FF FF FF`（零扩展）——两者语义不同，Tatum 错 |
-| P3 | `add rax, 0x1234` 比 NASM 长 1 字节、`test rax, 0x1234` 长 1 字节 | 累加器短形式只做到 `al/ax/eax`，没有 `rax` 行 |
-| P4 | 64 位模式**任何**段超越都被拒 | `mov rax, fs:[0x28]` 是 TLS/栈保护的唯一写法，两条语法都堵死 |
-| P5 | `movsxd`、`pushfq`/`popfq`、`st0`–`st7` 不认识 | 反汇编文本与编译器产物直接汇编失败 |
-| P6 | ELF64 的 `sh_addralign` 恒为 1（除非写 `align`） | `.data` 里 `dq` 之后仍是 1，链接后可能落在奇地址，`vmovdqa` 会 #GP |
-| P7 | `db 'hello'` 报 `character constant must contain exactly one byte` | NASM 单双引号等价；`%` 前端反而**已经**支持多字节（`'ab'` = 0x6261） |
-| P8 | `%assign i i+1` 在 `%rep` 里每轮告警 | NASM 的 `%assign` 语义就是可重复赋值，噪声随循环次数线性放大 |
+| P1 | `mov rax, 0x100000000` reports `value out of range` | NASM `48 B8 00 00 00 00 01 00 00 00`; a 64-bit immediate is only wired to `movabs` |
+| P2 | `mov rax, 0xFFFFFFFF` **silently encodes `mov rax, -1`** | Tatum `48 C7 C0 FF FF FF FF`; NASM `B8 FF FF FF FF` (zero-extends) — different meanings, and Tatum is wrong |
+| P3 | `add rax, 0x1234` is 1 byte longer than NASM, `test rax, 0x1234` 1 byte longer | The accumulator short form stops at `al/ax/eax`; there is no `rax` row |
+| P4 | **Every** segment override is rejected in 64-bit mode | `mov rax, fs:[0x28]` is the only way to write TLS / stack-protector access, and both spellings are blocked |
+| P5 | `movsxd`, `pushfq`/`popfq`, `st0`–`st7` are unknown | Disassembler text and compiler output fail to assemble as-is |
+| P6 | ELF64 `sh_addralign` is always 1 (unless `align` is written) | After a `dq` in `.data` it is still 1; the linker may then place things at odd addresses and `vmovdqa` takes #GP |
+| P7 | `db 'hello'` reports `character constant must contain exactly one byte` | NASM treats single and double quotes alike; the `%` frontend **already** supports multi-byte (`'ab'` = 0x6261) |
+| P8 | `%assign i i+1` warns on every `%rep` iteration | NASM's `%assign` is built to be reassigned; the noise grows linearly with the loop count |
 
-P2 是本轮**新发现**、且比 P1 更严重：它不报错，产物语义与源码不同。
+P2 was **newly found** this round and is worse than P1: it reports nothing, and the output means something other than the source.
 
-## 2. 决策
+## 2. Decision
 
-### D1 `mov gpr64, imm` 增 `B8/o+io`（imm64）
+### D1 `mov gpr64, imm` gains `B8/o+io` (imm64)
 
-在 `C7/0+iz` 行之后追加一行 `mov gpr64,imm GPR.NONE:B8/o+io`。排序由生成器的「同签名窄立即数在前」契约保证：`iz`（秩 7）先于 `io`（秩 8），能装进 32 位符号扩展的常量仍走 `C7`，装不下的落到 `B8`。
+One row `mov gpr64,imm GPR.NONE:B8/o+io` is appended after the `C7/0+iz` row. Ordering is guaranteed by the generator's "narrower immediate first for the same signature" contract: `iz` (rank 7) precedes `io` (rank 8), so constants that fit a sign-extended 32-bit field still take `C7` and the rest fall through to `B8`.
 
-只修**能不能编**，不改长度：`mov rax, 0x1234` 仍是 7 字节（NASM 5 字节），长度差属 D2 之外的择优问题，留给后续「多匹配取最短」批次。
+This fixes **whether it encodes**, not the length: `mov rax, 0x1234` is still 7 bytes (NASM 5), a size gap outside D2's scope that belongs to the later "shortest of multiple matches" batch.
 
-### D2 64 位操作数的 32 位立即数必须能往返
+### D2 A 32-bit immediate for a 64-bit operand must round-trip
 
-`id`/`is`/`iz` 写入 64 位操作数时，硬件把 4 字节字段**符号扩展**到 64 位。因此值必须满足 `(int64_t)(int32_t)v == v`；否则编出来的值与源码不同（P2）。判据加在**匹配阶段**（`insn_imm_selectable`）与**发射阶段**两处，同源同判：
+When `id`/`is`/`iz` write into a 64-bit operand, the hardware **sign-extends** the 4-byte field to 64 bits. The value must therefore satisfy `(int64_t)(int32_t)v == v`; otherwise the encoded value differs from the source (P2). The predicate goes in two places — the **match phase** (`insn_imm_selectable`) and the **emit phase** — from one source:
 
-- 匹配阶段排除该形式，使 D1 的 `B8/io` 行可达；
-- 全部形式落空时报值域错误，文案点明「64 位操作数只接受符号扩展的 32 位立即数」，而不是含混的「no matching form」。
+- the match phase drops that form, which makes D1's `B8/io` row reachable;
+- when every form falls through, report a range error that names "a 64-bit operand takes only a sign-extended 32-bit immediate", not a vague "no matching form".
 
-含符号引用的立即数在匹配阶段不判（值未知，两趟长度一致），仍由发射阶段的值域检查兜底——与既有的 `ibs`/`iz` 分工一致。
+Immediates containing symbolic references are not judged in the match phase (the value is unknown and both passes agree on length); the emit-phase range check still catches them, matching the existing `ibs`/`iz` division of labour.
 
-**刻意偏离 NASM**：`and rax, 0xFFFFFFFF` 在 NASM 里**告警后照编**（`48 83 E0 FF`，即与 -1 做与，不是零扩展；`add rax, 0xFFFFFFFF` 同理得 `48 83 C0 FF`），本仓改为报错。判据是「产物语义必须等于源码语义」，静默错码不可接受。
+**Deliberate deviation from NASM**: `and rax, 0xFFFFFFFF` **warns and then encodes anyway** in NASM (`48 83 E0 FF`, i.e. an AND with -1, not a zero extension; `add rax, 0xFFFFFFFF` likewise yields `48 83 C0 FF`). Here it is an error. The rule is "the output must mean what the source says"; silently wrong code is not acceptable.
 
-### D3 `rax` 累加器短形式（P3）
+### D3 The `rax` accumulator short form (P3)
 
-新增 `$arith rax,imm GPR.NONE:{p+5}/f+id` 与 `test rax,imm
-GPR.NONE:A9/f+id`。位置与 `eax` 行相同：`83`（符号扩展 imm8）之后、
-`81`（通用 iz）之前。`/f` 形式的操作数宽度取自固定寄存器操作数（`OPK_FIXREG` 的 `reg_w = 8`），`REX.W` 由既有的 `width == 8 && !f->d64` 判定发出，无需新编码种类。
+New rows `$arith rax,imm GPR.NONE:{p+5}/f+id` and `test rax,imm
+GPR.NONE:A9/f+id`. Their position matches the `eax` rows: after `83` (sign-extended imm8) and
+before `81` (generic iz). The `/f` form takes its operand width from the fixed register operand (`OPK_FIXREG`'s `reg_w = 8`), and `REX.W` is emitted by the existing `width == 8 && !f->d64` test, so no new encoding kind is needed.
 
-效果：`add rax, 0x1234` 7 → 6 字节、`test rax, 0x1234` 7 → 6 字节，与 NASM 逐字节相同；`add rax, 1` 仍是 `48 83 C0 01`（`83` 在前）。
+Effect: `add rax, 0x1234` 7 → 6 bytes, `test rax, 0x1234` 7 → 6 bytes, byte-identical to NASM; `add rax, 1` is still `48 83 C0 01` (the `83` form comes first).
 
-### D4 三个别名（P5）
+### D4 Three aliases (P5)
 
-| 别名 | 数据行 | 说明 |
+| Alias | Data row | Note |
 | --- | --- | --- |
-| `movsxd` | `movsxd gpr64,rm32 GPR.NONE:63/r` | 与 `movsx rax, ebx` 同编码；反汇编文本用这个名字 |
-| `pushfq` | `pushfq void FIXED.m64.9C` | 只在 64 位模式可用（`pushf` 仍是模式默认宽度） |
-| `popfq` | `popfq void FIXED.m64.9D` | 同上 |
-| `st0`–`st7` | 代码（`x87_name_index`） | 与 `st(0)`–`st(7)`、裸 `st` 并存；`ST_REGS[8]` 之外不再新增表 |
+| `movsxd` | `movsxd gpr64,rm32 GPR.NONE:63/r` | Same encoding as `movsx rax, ebx`; disassembler text uses this name |
+| `pushfq` | `pushfq void FIXED.m64.9C` | Available only in 64-bit mode (`pushf` still takes the mode's default width) |
+| `popfq` | `popfq void FIXED.m64.9D` | Same |
+| `st0`–`st7` | Code (`x87_name_index`) | Coexist with `st(0)`–`st(7)` and bare `st`; no new table beyond `ST_REGS[8]` |
 
-`st0`–`st7` 走的是与 `st(i)` 同一个 `OP_ST` 分支，`fadd st0, st1`、`fadd st1`（隐式 `st0`）、`ffree st0`、`fld st2` 因此全部可用。标签名判定同步扩展（这两个名字在操作数位置会被优先吃掉，与 ADR-0015 同理）。
+`st0`–`st7` take the same `OP_ST` branch as `st(i)`, so `fadd st0, st1`, `fadd st1` (implicit `st0`), `ffree st0` and `fld st2` all work. The label-name test is extended to match (these names are consumed first in operand position, for the same reason as ADR-0015).
 
-**不扩**：`movsxd rax, [rbx]`（省略内存宽度）仍报错，与既有 `movsx rax, [rbx]` 一致（`rm32` 要求显式宽度词）。
+**Not extended**: `movsxd rax, [rbx]` (memory width omitted) still errors, consistent with the existing `movsx rax, [rbx]` (`rm32` requires an explicit width word).
 
-### D5 64 位模式开放 `fs:`/`gs:` 段超越（P4）
+### D5 `fs:`/`gs:` segment overrides open up in 64-bit mode (P4)
 
-长模式只认 `FS`/`GS` 两个段超越（`64`/`65`），这是 TLS 与 per-CPU 访问的唯一表达方式。语法仍是既有的「方括号外」写法（`fs:[0x28]`），`[fs:rbx]` 继续报错并指引改写——不动 `parse_mem` 的段超越模型。
+Long mode recognises only two overrides, `FS`/`GS` (`64`/`65`), and they are the only way to express TLS and per-CPU access. The syntax stays the existing "outside the brackets" form (`fs:[0x28]`); `[fs:rbx]` keeps erroring with a pointer to the rewrite — `parse_mem`'s override model is untouched.
 
-`cs:`/`ds:`/`es:`/`ss:` 在 64 位模式报错：`segment override 'ds:' has no effect in 64-bit mode (only fs: and gs: are
-recognized)`。**偏离 NASM**（它照编不误），理由是 SDM 明确这四个段在长
-模式被忽略，编出去的前缀只会让读者误以为有效。
+`cs:`/`ds:`/`es:`/`ss:` are errors in 64-bit mode: `segment override 'ds:' has no effect in 64-bit mode (only fs: and gs: are
+recognized)`. **Deviation from NASM**, which encodes them happily, because the SDM is explicit that these four segments are ignored in long
+mode and the emitted prefix only makes the reader believe it has an effect.
 
-### D6 ELF64 节对齐跟内容走（P6）
+### D6 ELF64 section alignment follows the content (P6)
 
-两条一起改：
+Two changes together:
 
-1. **内容抬升**：`db`/`dw`/`dd`/`dq` 与 `float`/`double` 发射时把当前节的 `max_align` 抬到元素宽度（1/2/4/8），与既有的 `align n` 同一条通路。
-2. **默认下限**：`section` 未显式给 `align=` 时，`.text` 取 16、`.data`/`.rodata`/`.bss` 取 8；其余节名仍是 1。
+1. **Content raising**: when `db`/`dw`/`dd`/`dq` and `float`/`double` are emitted, raise the current section's `max_align` to the element width (1/2/4/8), down the same path `align n` already uses.
+2. **Default floor**: when `section` gives no explicit `align=`, `.text` gets 16 and `.data`/`.rodata`/`.bss` get 8; other section names stay at 1.
 
-`sh_addralign` 取 `max(attr_align, max_align)`，两处改动都走这个式子。**偏离 NASM**：NASM 3.02 的 `.data` 给 4，`dq` 之后仍是 4——本仓取 8，理由是对齐不足会让要求对齐的访存 #GP，宁可比 NASM 保守。
+`sh_addralign` is `max(attr_align, max_align)`, and both changes feed that one expression. **Deviation from NASM**: NASM 3.02 gives `.data` 4, and still 4 after a `dq`; here it is 8, because under-alignment sends an aligned access to #GP, so we would rather be more conservative than NASM.
 
-### D7 单引号多字节按字符串/打包常量处理（P7）
+### D7 Multi-byte single quotes become strings / packed constants (P7)
 
-两条语义，与 `%` 前端（`src/expr.c` 的 `parse_charconst`）对齐：
+Two semantics, aligned with the `%` frontend (`parse_charconst` in `src/expr.c`):
 
-1. **数据伪指令**：`db`/`dw`/`dd`/`dq` 里的引号记号（单双引号等价）按字节串写出。宽度 > 1 时**零填充到元素宽度的整数倍**（`dw 'abc'` → `61 62 63 00`），与 NASM 一致。原先「字符串只允许在 `db`」的限制随之取消。
-2. **表达式**：多字节字符常量按小端打包为整数（`'ab'` = 0x6261），上限 8 字节，超长报 `character constant too long (max 8 bytes)`。
+1. **Data directives**: a quoted token (single and double quotes alike) inside `db`/`dw`/`dd`/`dq` is written out as a byte string. Above width 1 it is **zero-padded to a multiple of the element width** (`dw 'abc'` → `61 62 63 00`), as NASM does. The old "strings only in `db`" restriction goes with it.
+2. **Expressions**: a multi-byte character constant packs little-endian into an integer (`'ab'` = 0x6261), up to 8 bytes; anything longer reports `character constant too long (max 8 bytes)`.
 
-这使 `db 'hello'`、`dw 'hi'`、`mov eax, 'abcd'` 三个写法与 NASM 同字节，且与 `%assign ch 'ab'`（既有 golden 用例期望 25185）终于一致。
+That makes `db 'hello'`, `dw 'hi'` and `mov eax, 'abcd'` byte-identical to NASM, and finally consistent with `%assign ch 'ab'` (an existing golden case expecting 25185).
 
-### D8 `%assign` 重定义不再告警（P8）
+### D8 Redefinition by `%assign` no longer warns (P8)
 
-`ms_put()` 的返回值语义是「替换了已有定义」，`%assign` 的**正常用法**就是反复赋值。改为：新定义是 `MK_NUM`（`%assign`）时不告警；其余（`%define`/`%xdefine`/`%macro`）保持既有告警。
+`ms_put()`'s return value means "replaced an existing definition", and **repeated assignment is the normal use** of `%assign`. The change: no warning when the new definition is `MK_NUM` (`%assign`); everything else (`%define`/`%xdefine`/`%macro`) keeps the existing warning.
 
-`%assign` 覆盖一个 `%define` 也因此静默——可接受，因为名字的所有权在 `%assign` 一侧是显式声明的。
+`%assign` overwriting a `%define` is silent too — acceptable, because the ownership of the name is declared explicitly on the `%assign` side.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 只加 `B8/io` 行、不加 D2 的往返判据 | `mov rax, 0xFFFFFFFF` 继续走 `C7`，静默编成 -1；新行永远不可达（首匹配 + 值域检查只在发射阶段） |
-| 为 `mov r64, imm32` 加 `B8+id` + `D64`（零扩展、5 字节） | 需要一个「只收非负 32 位」的新立即数码，属择优层（多匹配取最短）的活；本批只保证语义正确，长度留给后续批次 |
-| 64 位模式放行全部六个段超越 | SDM 里 cs/ds/es/ss 在长模式被忽略，编出去是「看着有用实际无效」的字节 |
-| `st0`–`st7` 进 `regs.dat` + 新寄存器类 | 要新增 `RegDef` 布尔、`regs.dat` 标志列、`OPK_*` 分支三处；现有 `OP_ST` 分支已覆盖全部 x87 语义，只需放宽名字 |
-| `[fs:rbx]` 一并接受 | 要改 `parse_mem` 的段超越模型（`OP_MEM` 内部再挂段），与「段超越在语句级发射」的既有权衡冲突，收益只是省一次改写 |
-| 节对齐只按内容抬升、不设默认下限 | `.text` 仍会是 1，链接器可把函数放在奇地址；两行代码的差距，没有理由留着 |
-| `db 'hello'` 继续报错、只改诊断文案 | 移植 NASM 代码时是高频绊脚石，且 `%` 前端已经支持，双前端语义不一致 |
+| Add the `B8/io` row without D2's round-trip predicate | `mov rax, 0xFFFFFFFF` keeps taking `C7` and silently encodes -1; the new row is never reachable (first match, plus a range check only at emit time) |
+| Add `B8+id` + `D64` for `mov r64, imm32` (zero-extended, 5 bytes) | Needs a new immediate code that accepts only non-negative 32-bit values; that is size-selection work (shortest of multiple matches). This batch guarantees semantics only and leaves length to a later one |
+| Let all six segment overrides through in 64-bit mode | The SDM ignores cs/ds/es/ss in long mode; the bytes would look useful while doing nothing |
+| Put `st0`–`st7` in `regs.dat` with a new register class | Three new places: a `RegDef` boolean, a `regs.dat` flag column, an `OPK_*` branch; the existing `OP_ST` branch already covers all x87 semantics, only the names need loosening |
+| Accept `[fs:rbx]` as well | Would mean changing `parse_mem`'s override model (hanging a segment inside `OP_MEM`), which conflicts with the existing trade-off of emitting overrides at statement level, all to save one rewrite |
+| Raise alignment by content only, with no default floor | `.text` would still be 1 and the linker could place functions at odd addresses; two lines of code, and no reason to leave them out |
+| Keep `db 'hello'` an error and only reword the diagnostic | It is a frequent stumble when porting NASM code, and the `%` frontend already supports it; the two frontends would disagree |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 四类「写不出来」消失：imm64、64 位段超越、`movsxd`/`pushfq`/`st0`、多字节字符常量；
-- 一类**静默错码**（P2）改为显式报错或正确编码；
-- 两条长度差（`add/test rax, imm32` 各 1 字节）归零；
-- ELF64 产物不再有对齐不足的隐患；
-- 诊断噪声（`%assign`）消失。
+- Four "cannot write it" classes gone: imm64, 64-bit segment overrides, `movsxd`/`pushfq`/`st0`, multi-byte character constants;
+- One class of **silently wrong code** (P2) becomes an explicit error or a correct encoding;
+- Two length gaps (`add/test rax, imm32`, 1 byte each) go to zero;
+- ELF64 output no longer carries an under-alignment hazard;
+- The diagnostic noise (`%assign`) is gone.
 
-**负面**
+**Negative**
 
-- `and rax, 0xFFFFFFFF` 一类**从静默错码变为报错**，依赖 NASM 行为的源码需要改写（`mov eax, eax`）；
-- `mov rax, 0x80000000..0xFFFFFFFF` 从 7 字节变成 10 字节（值由错变对），长度优化留给后续批次——这是**明确接受的尺寸回归**；
-- `insns.dat` 形式数 +12（1 + 8 + 1 + 1 + 2 - 1，`movabs` 保留），生成物与对拍矩阵全部重跑；
-- ELF64 的 `sh_addralign` 变化会影响既有对象文件用例的期望值；
-- `db 'AB'` 从报错变为写出两字节，属语言可见行为变化（需升版）。
+- `and rax, 0xFFFFFFFF` and its kind **go from silently wrong to an error**, so sources relying on NASM's behaviour need rewriting (`mov eax, eax`);
+- `mov rax, 0x80000000..0xFFFFFFFF` goes from 7 bytes to 10 (the value goes from wrong to right), and the length optimization is left to a later batch — an **explicitly accepted size regression**;
+- `insns.dat` form count +12 (1 + 8 + 1 + 1 + 2 - 1, keeping `movabs`), with full regeneration and cross-check rerun;
+- The ELF64 `sh_addralign` change affects the expected values of existing object-file cases;
+- `db 'AB'` goes from an error to writing two bytes — a language-visible behaviour change, so the syntax doc needs a version bump.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 出现「多匹配取最短」的择优层（届时 D1 的 7/10 字节代价应重新评估，`mov r64, imm32` 应能编成 5 字节）；
-- NASM 改变 `.data` 的默认对齐或 `mov r64, imm32` 的选路；
-- 有人要求用 `cs:`/`ds:` 等段超越写长模式代码（届时重新评估 D5）。
+- A "shortest of multiple matches" size-selection layer appears (then D1's 7/10-byte cost should be re-evaluated, and `mov r64, imm32` should encode in 5 bytes);
+- NASM changes `.data`'s default alignment, or how `mov r64, imm32` is routed;
+- Someone asks to use `cs:`/`ds:` and similar overrides in long-mode code (then re-evaluate D5).
 
-## 6. 依据
+## 6. References
 
-- `temp/analysis/2026-11-19-nasm-gap-analysis.md` §2.1、§2.3、§3.5、§5；
-- `tools/insns.dat`：`mov gpr64,imm`（C7/iz）、`$arith` 组、`test` 组、`pushf` 组；`tools/gen_insn_tables.py` 的同签名排序契约（§「歧义」段）；
-- `src/lang_asm.c`：`insn_imm_selectable`、`emit_gpr_form` 的 `case 5/6/7`、`parse_operand` 的 `st` 分支、`sec_default_attrs`、`asm_data`；
-- `src/expr.c` 的 `parse_charconst`（多字节字符常量的既有语义）；
-- 本机实测：NASM 3.02 与 iced-x86 回读（命令见分析稿 §7）。
+- `temp/analysis/2026-11-19-nasm-gap-analysis.md` §2.1, §2.3, §3.5, §5;
+- `tools/insns.dat`: `mov gpr64,imm` (C7/iz), the `$arith` group, the `test` group, the `pushf` group; `tools/gen_insn_tables.py`'s same-signature ordering contract (the "ambiguity" section);
+- `src/lang_asm.c`: `insn_imm_selectable`, `case 5/6/7` in `emit_gpr_form`, the `st` branch of `parse_operand`, `sec_default_attrs`, `asm_data`;
+- `parse_charconst` in `src/expr.c` (the existing semantics of multi-byte character constants);
+- Local measurements: NASM 3.02 and iced-x86 read-back (commands in §7 of the analysis note).

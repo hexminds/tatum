@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 339 张：Confirmed 183、Done 121、Completed 34、Complete 1。
+> 收录 340 张：Confirmed 183、Done 122、Completed 34、Complete 1。
 
 ## By Status
 
@@ -194,7 +194,7 @@
 | TC-329 | MASM 嵌套 DUP（`n DUP(m DUP(...))`） | L2 | 2026-12-11 | [TC-329-masm-nested-dup.md](TC-329-masm-nested-dup.md) |
 | TC-332 | MASM COMM 公共变量（未初始化存储） | L2 | 2026-12-12 | [TC-332-masm-common.md](TC-332-masm-common.md) |
 
-### Done（121）
+### Done（122）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -319,6 +319,7 @@
 | TC-337 | 文档中心侧栏与导航重构 | L2 | 2026-12-12 | [TC-337-docs-center-refactor.md](TC-337-docs-center-refactor.md) |
 | TC-338 | Track clang-format baseline and generate the .ai indexes | L2 | 2026-12-13 | [TC-338-format-gate-and-ai-indexes.md](TC-338-format-gate-and-ai-indexes.md) |
 | TC-340 | Translate ADR 0020-0029 to English | L1 | 2026-12-13 | [TC-340-adr-batch-3.md](TC-340-adr-batch-3.md) |
+| TC-341 | Translate ADR 0030-0039 to English | L1 | 2026-12-13 | [TC-341-adr-batch-4.md](TC-341-adr-batch-4.md) |
 
 ### Completed（34）
 

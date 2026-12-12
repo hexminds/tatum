@@ -1,91 +1,91 @@
 ---
-title: 末轮松弛结果复用为第一趟
+title: Reuse the final relaxation round as the first pass
 adr_id: ADR-0036
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0036 末轮松弛结果复用为第一趟
+# ADR-0036 Reuse the final relaxation round as the first pass
 
-- **状态**：Accepted（用户 2026-11-19 选「做松弛轮与第一趟合并」）
-- **日期**：2026-11-19
-- **影响范围**：`src/lang_asm.c` 的 `relax_step` 与 `lang_asm_assemble`；新增 [`design-assembler-passes.md`](../design-assembler-passes.md)
+- **Status**: Accepted (the user picked "merge the relaxation round with the first pass" on 2026-11-19)
+- **Date**: 2026-11-19
+- **Scope**: `relax_step` and `lang_asm_assemble` in `src/lang_asm.c`; new [`design-assembler-passes.md`](../design-assembler-passes.md)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-当前流程是「松弛轮 × N + 第一趟 + 第二趟」，每一轮都是一次完整的 pass 1：重建符号表、重新解析全部操作数、重新累计节大小。松弛轮退出条件是 `changed == false`——也就是**本轮布局与下一轮会算出的完全相同**。于是：退出时手里那份 `Asm` 的符号表、`sec.size`、`branch_near` 恰好就是第一趟要算的东西，却把它 dispose 掉再从头算一遍。
+The current flow is "relaxation round × N + first pass + second pass", and every round is a full pass 1: rebuild the symbol table, re-parse every operand, re-accumulate section sizes. The relaxation round's exit condition is `changed == false` — that is, **this round's layout is exactly what the next round would compute**. So at exit, the `Asm` in hand already holds the symbol table, `sec.size`, and `branch_near` that the first pass would compute — and we dispose it and recompute everything from scratch.
 
-实测（Release，20 万行）：
+Measured (Release, 200,000 lines):
 
-| 语料 | 默认 | `--branch-relax none` | 差 |
+| Corpus | Default | `--branch-relax none` | Delta |
 | --- | --- | --- | --- |
-| 无分支（`mov rax, rbx` × 20 万） | 0.475s | 0.374s | **21%** |
-| 有分支（`int` 骨架） | 0.585s | — | 其中约 0.13s |
+| No branches (`mov rax, rbx` × 200,000) | 0.475s | 0.374s | **21%** |
+| With branches (`int` skeleton) | 0.585s | — | ≈ 0.13s of it |
 
-无分支文件的那 21% 是**纯粹的白跑**：松弛轮什么都不会改变，却仍然跑了一整趟。
+That 21% on branch-free files is **pure wasted work**: the relaxation round changes nothing, yet it still runs a full pass.
 
-## 2. 决策
+## 2. Decision
 
-**把末轮的 `Asm` 留下来当第一趟用**，不再单独跑一趟。松弛循环从「每轮建、每轮销毁」改成「每轮建；`changed` 为真则销毁重建，为假则留下」：
+**Keep the final round's `Asm` and use it as the first pass**, instead of running a separate one. The relaxation loop changes from "build every round, destroy every round" to "build every round; destroy and rebuild when `changed` is true, keep when it is false":
 
 ```
 for (;;) {
-    建 Asm（want_list/list 在入轮前就绪）
+    build Asm (want_list/list are ready before entering the round)
     pass 1
     assign_file_off
-    判定分支位移 → changed?
-    若失败：销毁 + 返回失败
-    若 changed：销毁，下一轮
-    否则：留下，跳出
+    judge branch displacement → changed?
+    on failure: destroy + return failure
+    if changed: destroy, next round
+    else: keep, break out
 }
 ```
 
-### 2.1 复用的前提清单
+### 2.1 Preconditions for reuse
 
-复用不是「省一个函数调用」，它有六条硬前提（逐条写在 `design-assembler-passes.md` §3）：
+Reuse is not "one function call saved"; it has six hard preconditions (each written up in `design-assembler-passes.md` §3):
 
-1. `want_list` 与 `list` 在**松弛轮内**就已就绪（清单的语句地址只由第一趟产生）。做法是入轮前就设 `want_list`，每轮各自分配 `list`。
-2. 判定循环结束后清 `has_cur_override`/`cur_override`——否则第二趟的 `$` 会被钉在最后一个分支的位置。
-3. 第二趟前重置 `cur`、`last_label`、`cpu_restricted`/`cpu_feat`/`cpu_name`（`cpu`/`bits` 按语句顺序生效，第二趟必须从头再走）。
-4. `collect_branches` 只在 `pass == 1` 生效，第二趟不会重复追加 `BranchRec`。
-5. `global` 应用与声明校验在复用之后、第二趟之前（只改 `sym_order[].global` 与报错，不改布局）。
-6. `assign_file_off` 幂等，所以「松弛轮里先定偏移、再校验」与原来的顺序等价。
+1. `want_list` and `list` are already ready **inside the relaxation round** (listing statement addresses are produced only by the first pass). The approach is to set `want_list` before entering the round and allocate `list` per round.
+2. Clear `has_cur_override`/`cur_override` after the judgement loop — otherwise pass 2's `$` would be pinned to the last branch's position.
+3. Reset `cur`, `last_label`, `cpu_restricted`/`cpu_feat`/`cpu_name` before pass 2 (`cpu`/`bits` take effect in statement order, so pass 2 must walk from the start again).
+4. `collect_branches` takes effect only when `pass == 1`, so pass 2 does not append duplicate `BranchRec` entries.
+5. `global` application and declaration validation happen after reuse and before pass 2 (they only change `sym_order[].global` and report errors, not the layout).
+6. `assign_file_off` is idempotent, so "fix offsets first, then validate, inside the relaxation round" is equivalent to the original order.
 
-### 2.2 `--branch-relax none` 走原路径
+### 2.2 `--branch-relax none` keeps the original path
 
-关掉松弛时没有可复用的轮次，第一趟照旧单独跑。两条路径共用后半段（校验 → global → 定偏移 → 第二趟），不复制代码。
+With relaxation disabled there is no round to reuse, so the first pass runs separately as before. Both paths share the second half (validate → global → fix offsets → pass 2) without duplicating code.
 
-### 2.3 松弛轮内收集清单与 xref 的代价
+### 2.3 Cost of collecting the listing and xref inside the relaxation round
 
-每轮多一次 `memset(list)` 与每语句一次结构赋值；xref 靠 `(名字,行)` 去重（ADR-0034）收敛，多求值一次的代价是一次哈希查找。相对整趟可忽略。
+Each round adds one `memset(list)` and one struct assignment per statement; xref converges via `(name,line)` deduplication (ADR-0034), and one extra evaluation costs one hash lookup. Negligible relative to the whole pass.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 只在「输入没有任何分支」时跳过松弛轮 | 判据要扫全 IR 找分支，还得覆盖「有分支但都在 rel8 内」这种最常见的形态；末轮复用对两类都有效，且不需要新判据 |
-| 把松弛轮改成「只算大小、不建符号表」的轻量趟 | 两套语义并存，`$`、`org`、`cpu`、`align` 都要各写一遍；错一处就是静默错址 |
-| 让第一趟直接迭代到收敛（去掉独立的松弛轮） | 就是本方案，只是描述角度不同；实现上仍需要「布局后再判定」的循环，所以保留轮次结构 |
-| 松弛轮复用 + 同时缓存解析后的操作数（省掉两趟的重复解析） | 属「记号驻留 + arena」那一批（ADR-0033 D4），改动面覆盖 IR 与解析层，另立卡 |
+| Skip the relaxation round only when "the input has no branches" | The predicate must scan the whole IR for branches, and must still cover the most common shape "has branches but all within rel8"; final-round reuse works for both without a new predicate |
+| Turn the relaxation round into a lightweight pass that "only computes sizes, no symbol table" | Two semantics coexisting means `$`, `org`, `cpu`, `align` each written twice; one mistake is a silent wrong address |
+| Let the first pass iterate to convergence directly (drop the separate relaxation round) | This is the same decision, just described from a different angle; the implementation still needs a "layout then judge" loop, so the round structure stays |
+| Relaxation-round reuse + caching parsed operands (saving the duplicate parsing of both passes) | Belongs to the "token interning + arena" batch (ADR-0033 D4); the change surface spans the IR and parsing layers, a card of its own |
 
-## 4. 后果
+## 4. Consequences
 
-- **产物零变化**：布局、字节、符号序、重定位、清单、交叉引用全部不变；golden 与单测期望一条不改。这也是本批唯一的验收硬指标。
-- 时间：无分支文件 −21%，一般文件 −15%～−20%（省掉的正是那一次重复第一趟）。
-- 代码：`relax_step` 拆成「建 + 跑 + 判定」，由 `lang_asm_assemble` 持有末轮的 `Asm`；失败路径要保证每轮销毁干净（`Asm` 与 `list` 两处）。
-- 复杂度风险集中在一个地方：**第二趟前必须重置的状态清单**。漏一项不是崩溃，而是静默错值（尤其 `has_cur_override` 与 `cpu_*`），所以那四条写进了设计文档并在本 ADR 里点名。
+- **Zero output change**: layout, bytes, symbol order, relocations, listing, and cross-references are all unchanged; not a single golden or unit-test expectation changes. This is also the batch's only acceptance hard metric.
+- Time: −21% on branch-free files, −15% to −20% on typical files (saving exactly that one duplicated first pass).
+- Code: `relax_step` is split into "build + run + judge", and `lang_asm_assemble` holds the final round's `Asm`; the failure path must destroy each round cleanly (both the `Asm` and `list`).
+- The complexity risk is concentrated in one place: **the list of state that must be reset before pass 2**. Missing one item is not a crash but a silent wrong value (especially `has_cur_override` and `cpu_*`), so those four are written into the design doc and called out in this ADR.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 若引入「按目标地址回退到短形式」的多轮优化（现在松弛只单调升级），末轮复用的前提要重新论证；
-- 若 `--list` 改成流式输出（不再整份渲染），`list` 的分配时机要跟着改；
-- 若将来支持并行汇编多节，`assign_file_off` 与全局 `Asm` 的独占假设要重估。
+- If a multi-round "fall back to the short form by target address" optimization is introduced (relaxation is currently monotonic, upgrade-only), the preconditions for final-round reuse must be re-argued;
+- If `--list` becomes streaming (no longer rendering the whole thing at once), the timing of `list` allocation must change with it;
+- If parallel assembly of multiple sections is ever supported, the exclusive-ownership assumptions of `assign_file_off` and the global `Asm` must be re-estimated.
 
-## 6. 依据
+## 6. References
 
-- [`design-assembler-passes.md`](../design-assembler-passes.md) §2–§4。
-- 实测与验证：`docs/development-log.md` 的 TC-037 条目。
-- 分析：`comparison/nasm-gap-analysis-2026-11.md` §3.2。
+- [`design-assembler-passes.md`](../design-assembler-passes.md) §2–§4.
+- Measurement and verification: the TC-037 entry in `docs/development-log.md`.
+- Analysis: `comparison/nasm-gap-analysis-2026-11.md` §3.2.

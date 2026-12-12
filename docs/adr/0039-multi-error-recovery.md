@@ -1,153 +1,153 @@
 ---
-title: 多错误恢复：层内继续、层间不级联，并引入 --max-errors
+title: "Multi-error recovery: continue within a layer, do not cascade across layers, and introduce --max-errors"
 adr_id: ADR-0039
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0039 多错误恢复
+# ADR-0039 Multi-error recovery
 
-- **状态**：Accepted（用户 2026-11-19 选「T3 多错误恢复」）
-- **修订**：0.2 —— D5 的终止点改为「跳过松弛轮、**仍跑第二趟**」（否则最常见的未定义符号类错误要等到第一趟错误全部改完才看得到），并补 D2/D5 对清单与词法对拍装置的后果（2026-11-19 实现期）
-- **日期**：2026-11-19
-- **影响范围**：`lang_lexer`、`lang_parser`、`lang_exec`、`lang_asm`、`diag`、`TatumOptions`/CLI；契约文档 [`syntax-v0.1.md`](../syntax-v0.1.md) 与 [`guide-user-manual.md`](../guide-user-manual.md) 的诊断小节
+- **Status**: Accepted (the user picked "T3 multi-error recovery" on 2026-11-19)
+- **Revision**: 0.2 — D5's termination point changed to "skip the relaxation round, **still run pass 2**" (otherwise the most common undefined-symbol errors would only be visible after all pass-1 errors are fixed), and the D2/D5 consequences for the listing and the lexer diff harness were added (2026-11-19 implementation period)
+- **Date**: 2026-11-19
+- **Scope**: `lang_lexer`, `lang_parser`, `lang_exec`, `lang_asm`, `diag`, `TatumOptions`/CLI; the diagnostics sections of the contract docs [`syntax-v0.1.md`](../syntax-v0.1.md) and [`guide-user-manual.md`](../guide-user-manual.md)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`%` 前缀预处理器**已经**逐行报错：一个含三处 `%bogus` 的文件会报三条 `unknown directive`。但 `lang` 前端相反——四层（词法 / 语法 / 执行 / 汇编）每一层都在**第一条**错误处直接返回，用户改一条、重编一次：
+The `%` prefix preprocessor **already** reports per line: a file with three `%bogus` sites reports three `unknown directive` errors. But the `lang` front end is the opposite — each of the four layers (lexer / parser / execution / assembly) returns at the **first** error, so the user fixes one and recompiles:
 
 ```
-$ tatum --frontend lang multi.asm     # 第 6/8/11/13 行各有错
+$ tatum --frontend lang multi.asm     # lines 6/8/11/13 each have an error
 multi.asm:6:1: error: unsupported instruction 'bogusinsn'
-                                      # ← 其余三处一个都不报
+                                      # ← the other three are not reported
 ```
 
-实测四类错误各一次即止：
+Measured, one of each of the four error kinds stops immediately:
 
-| 错误层 | 探针 | 现在报几条 |
+| Error layer | Probe | Reported today |
 | --- | --- | --- |
-| 词法 | 两处未结束字符串 + 一处 `#if` 缺括号 | 1 |
-| 语法 | `#if 1`（缺括号）+ `local x 5` | 1 |
-| 执行 | `#if (B)` 未定义 + 宏形参 `\1` 非法 | 1 |
-| 汇编 | 四个坏助记符 / 未定义符号 | 1 |
+| Lexer | two unterminated strings + one `#if` missing a paren | 1 |
+| Parser | `#if 1` (missing paren) + `local x 5` | 1 |
+| Execution | `#if (B)` undefined + illegal macro parameter `\1` | 1 |
+| Assembly | four bad mnemonics / undefined symbols | 1 |
 
-同样的语料 NASM 3.02 报 5 条。日常效率的损失是乘法级的：10 处笔误要编译 10 次。
+NASM 3.02 reports 5 for the same corpus. The daily-efficiency loss is multiplicative: 10 typos means 10 compiles.
 
-## 2. 决策
+## 2. Decision
 
-### D1 层内继续，层间不级联
+### D1 Continue within a layer, do not cascade across layers
 
-恢复只在**一层内部**发生：这一层把能看的都看完、把错误都报出来，然后整体失败。层与层之间仍是「上一层有错就不往下走」。
+Recovery happens only **inside one layer**: that layer reads everything it can, reports every error, then fails as a whole. Between layers it is still "an error upstream means no downstream run".
 
-| 层 | 恢复 | 下一层是否仍执行 |
+| Layer | Recovers | Does the next layer still run |
 | --- | --- | --- |
-| 词法 | 是 | 有错则不解析 |
-| 语法 | 是 | 有错则不执行 |
-| 执行 | 是 | 有错则不汇编 |
-| 汇编 | 是（仅第一趟） | — |
+| Lexer | Yes | No parse when there are errors |
+| Parser | Yes | No execution when there are errors |
+| Execution | Yes | No assembly when there are errors |
+| Assembly | Yes (pass 1 only) | — |
 
-理由：语法/执行失败后 AST 与 IR 的**结构**不可靠（缺语句、缺宏展开、缺定义），拿它继续跑下一层只会产生伪错误。而「层内继续」收集到的每一条都是真的。
+Rationale: after a parser/execution failure the **structure** of the AST and IR is unreliable (missing statements, missing macro expansions, missing definitions), and running the next layer on it only produces false errors. Every error collected by "continue within a layer" is real.
 
-这条决策顺带消掉了分析稿 §5.1-4 的开放问题（「出错语句按最大可能长度还是 0 字节推进 `sec.size`」）：**跨层不再级联，地址漂移根本不发生**。汇编内部的推进语义维持现状——指令编码进临时 `SBuf`、失败即 0 字节；`db 1,2,bad` 已提交的前两个元素保留（这是「已经确定的字节」的自然语义）。
+This decision also closes the analysis draft's open question in §5.1-4 ("does a failed statement advance `sec.size` by its maximum possible length or by 0 bytes"): **across layers nothing cascades, so address drift never happens**. Assembly's internal advance semantics stay as-is — an instruction encodes into a temporary `SBuf`, failure means 0 bytes; `db 1,2,bad` keeps the two already-committed elements (the natural meaning of "bytes already determined").
 
-### D2 词法恢复
+### D2 Lexer recovery
 
-| 错误 | 恢复动作 |
+| Error | Recovery action |
 | --- | --- |
-| 未知字符（`unexpected character`） | 报错，跳过 1 个字符，继续扫描 |
-| 未结束字符串 | 报错，到行尾截断，**产出该记号**，继续 |
-| 未结束块注释 | 报错，到 EOF 截断，结束词法 |
-| 非法数字字面量 | 报错，产出值为 0 的记号，继续 |
+| Unknown character (`unexpected character`) | report, skip 1 character, keep scanning |
+| Unterminated string | report, truncate at end of line, **emit the token**, continue |
+| Unterminated block comment | report, truncate at EOF, end lexing |
+| Invalid numeric literal | report, emit a token with value 0, continue |
 
-关键约束：**恢复后必须前进**。未知字符与非法字面量都消耗了输入；未结束字符串截断到行尾（至少吃掉换行前的部分）；块注释直接到 EOF。
+Key constraint: **recovery must make progress**. Unknown characters and invalid literals both consume input; an unterminated string truncates to end of line (at least eating everything before the newline); a block comment goes straight to EOF.
 
-### D3 语法恢复：语句级同步
+### D3 Parser recovery: statement-level synchronization
 
-`parse_stmt_list` 在 `parse_stmt` 失败后调用同步例程，跳到「下一条语句的起点」再继续：
+`parse_stmt_list` calls a sync routine after `parse_stmt` fails, jumping to "the start of the next statement" and continuing:
 
 ```
-sync_stmt: 若当前记号是 ';' / '}' / EOF → 直接返回（交给循环处理）
-           否则逐个跳过记号，直到遇见 ';' / '}' / EOF
-           若 diag_over_limit() → 返回失败
+sync_stmt: if the current token is ';' / '}' / EOF → return directly (leave it to the loop)
+           else skip tokens one by one until ';' / '}' / EOF is met
+           if diag_over_limit() → return failure
 ```
 
-- **`}` 不消耗**：块的配对仍由上层 `parse_block` 判断，同步例程只停在它前面。
-- **失败语句整条丢弃**，不进 AST：这样 AST 结构始终自洽，`lang_parse` 的返回值语义不变（有任何错误就返回 false）。
-- **一条失败语句只报一条错误**。同步过程不再产生「missing `;`」这类次生错误——那是 NASM 式的噪声，不是我们要的。
-- 失败语句之前的错误已经由内层（`parse_block` → `parse_stmt_list`）报告，外层同步不会重复报。
+- **`}` is not consumed**: block pairing is still judged by the enclosing `parse_block`, and the sync routine only stops in front of it.
+- **The failed statement is dropped whole** and does not enter the AST: this keeps the AST structure always consistent, and `lang_parse`'s return-value semantics are unchanged (any error returns false).
+- **One failed statement reports exactly one error**. The sync process no longer produces secondary errors like "missing `;`" — that is NASM-style noise, not what we want.
+- Errors before the failed statement are already reported by the inner layers (`parse_block` → `parse_stmt_list`); the outer sync does not report them again.
 
-### D4 执行恢复
+### D4 Execution recovery
 
-`exec_list` 里 `exec_stmt` 失败时跳过该语句、继续下一条。
+In `exec_list`, when `exec_stmt` fails, skip that statement and continue to the next.
 
-可行性的前提是**失败路径已经把状态解退干净**：`call_macro` 的三条失败返回（参数收集、元数校验、参数绑定）都在返回前 `scope_free` + `pop_frame`；`exec_block` 的嵌套失败沿调用栈逐层返回，宏帧在 `call_macro` 末尾统一弹出。因此不存在「半开宏帧」——后续语句在一致的 `mctx` / `loop_depth` 上求值。
+The feasibility precondition is that **the failure paths have already unwound state cleanly**: `call_macro`'s three failure returns (parameter collection, arity check, parameter binding) all `scope_free` + `pop_frame` before returning; `exec_block`'s nested failures return up the call stack layer by layer, and the macro frame is popped uniformly at the end of `call_macro`. So there is no "half-open macro frame" — subsequent statements evaluate on a consistent `mctx` / `loop_depth`.
 
-`#repeat` / `#while` / `#for` 的体出错时整条语句失败（不继续跑剩余迭代），由外层列表跳过。
+When a `#repeat` / `#while` / `#for` body errors, the whole statement fails (remaining iterations are not run) and the outer list skips it.
 
-### D5 汇编恢复：第一趟收全，随后整体终止
+### D5 Assembly recovery: collect the whole first pass, then terminate
 
-`asm_pass` 在第一趟内继续到列表末尾。这里有一个**必须成对做的约束**：
+`asm_pass` continues to the end of the list inside pass 1. There is a constraint that **must be done in pairs**:
 
-> 松弛轮会反复重跑第一趟。若「继续」而不终止，同一批错误会被报 N 次（N = 松弛轮数）。
+> The relaxation round reruns pass 1 repeatedly. If it "continues" without terminating, the same batch of errors would be reported N times (N = number of relaxation rounds).
 
-因此终止点放在**松弛循环之后**：第一趟（松弛第一轮）收集完 → 若 `diag_error_count()` 增加，立即跳出松弛循环，**但仍用本轮布局跑一次第二趟**，把「值 / 未定义符号」类错误也收进来；第二趟之后跳过 `asm_validate_decls`、global 应用与写出，直接失败返回。
+So the termination point goes **after the relaxation loop**: once pass 1 (the first relaxation round) has collected everything, if `diag_error_count()` increased, break out of the relaxation loop immediately, **but still run pass 2 once with this round's layout** to also collect "value / undefined symbol" errors; after pass 2, skip `asm_validate_decls`, global application, and writing, and fail directly.
 
-第二趟必须跑的理由是信息量：未定义符号是最高频的错误，它只在第二趟求值时才暴露。若第一趟一出错就整体终止，用户得先把所有编码类错误改完才能看见「符号没定义」——那就退回了「改一条、编一次」的老问题。
+Pass 2 must still run for information's sake: undefined symbols are the most frequent error, and they only surface during pass-2 evaluation. If everything terminated at the first pass-1 error, the user would have to fix all encoding errors before seeing "symbol undefined" — back to the "fix one, compile once" problem.
 
-不跑 `asm_validate_decls` 的理由是可靠性：它依据 `global`/`extern` 声明与符号表的一致性，而第一趟失败语句没有进入符号表，此时校验报的是伪错误。同理，失败语句不推进 `sec.size`（指令走临时 `SBuf`，失败即 0 字节），第二趟靠 `failed_stmt[]` 跳过第一趟已报错的语句，避免同一条错误输出两次。
+`asm_validate_decls` is not run for reliability's sake: it relies on the consistency of `global`/`extern` declarations with the symbol table, but pass-1-failed statements did not enter the symbol table, so validation would report false errors. Likewise, a failed statement does not advance `sec.size` (instructions go through a temporary `SBuf`, failure means 0 bytes), and pass 2 uses `failed_stmt[]` to skip the statements pass 1 already reported, avoiding printing the same error twice.
 
-清单（`--list`）仍会渲染：成功语句的地址与字节是可信的，失败语句的记录停在初值（`sec = -1`，不渲染段名与地址）。**`LstRec.sec` 的初值必须是 -1 而不是 0**——0 是合法段号，第一趟连第一段都没建出来时按 0 取段名会解引用空的段表。
+The listing (`--list`) still renders: successful statements' addresses and bytes are trustworthy, and failed statements' records stay at their initial value (`sec = -1`, no section name or address rendered). **`LstRec.sec`'s initial value must be -1, not 0** — 0 is a legal section number, and taking a section name by 0 when pass 1 has not even built the first section would dereference an empty section table.
 
-配套把 `asm_validate_decls` 的两个循环改成累计错误而非首错返回——它在零错误路径上跑，改成累计不改变任何既有行为，但能让「声明与定义冲突」这类问题一次报全。
+Alongside, `asm_validate_decls`'s two loops are changed to accumulate errors rather than return on the first — it runs on the zero-error path, so accumulating changes no existing behavior, but lets "declaration vs definition conflict" report fully in one go.
 
 ### D6 `--max-errors`
 
-`Diag` 增加 `max_errors` 与 `over_limit`：错误数达到上限后**仍然计数但不再输出**，并补一条
+`Diag` gains `max_errors` and `over_limit`: once the error count reaches the limit, **it still counts but no longer prints**, and appends
 
 ```
 <input>: error: too many errors (limit 20), stopping
 ```
 
-各恢复循环见 `diag_over_limit()` 即停。
+Each recovery loop stops when it sees `diag_over_limit()`.
 
-| 位置 | 语义 |
+| Location | Meaning |
 | --- | --- |
-| `TatumOptions.max_errors` | `0` = 用内置默认；`-1` = 不限制；`N > 0` = 上限 |
-| 命令行 | `--max-errors <n>`；`--max-errors 0` 映射为 `-1`（不限制） |
-| 内置默认 | `TATUM_DEFAULT_MAX_ERRORS` = **20** |
+| `TatumOptions.max_errors` | `0` = built-in default; `-1` = unlimited; `N > 0` = the limit |
+| Command line | `--max-errors <n>`; `--max-errors 0` maps to `-1` (unlimited) |
+| Built-in default | `TATUM_DEFAULT_MAX_ERRORS` = **20** |
 
-默认上限的理由：恢复能力把「一个文件只报一条」变成「可能报上千条」，无上限会把有效信息淹掉。20 是 GCC/Clang 一类工具的常规量级；要全量看就显式给 `--max-errors 0`。
+Rationale for the default limit: recovery turns "one error per file" into "possibly thousands", and no limit would drown the useful information. 20 is the usual order of magnitude for GCC/Clang-class tools; pass `--max-errors 0` explicitly to see everything.
 
-上限只挂在 **lang 前端**（`bind_diag` 按 `TatumOptions.frontend` 判定）。`%` 前端是逐行扫、逐行报，行循环不查 `diag_over_limit()`；在那里设上限只会「不再打印但继续处理」，与终止说明的 `stopping` 不符。把它接进来需要动 `pp_*` 的逐行循环，见 §5 的复审触发条件。
+The limit is only wired into the **lang front end** (`bind_diag` checks `TatumOptions.frontend`). The `%` front end scans and reports line by line, and its line loop does not consult `diag_over_limit()`; a limit there would only "stop printing but keep processing", contradicting the `stopping` wording. Wiring it in needs changes to the `pp_*` line loop, see §5's review triggers.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 跨层级联（语法有错也继续执行与汇编） | 出错语句被丢弃后 AST 缺内容，后续层报的是「因为它缺了所以找不到」的伪错误；信噪比反向恶化 |
-| 出错语句按「最大可能长度」推进 `sec.size` | 需要为每条指令估算上界（最长 15 字节），地址与最终产物不一致；且 D1 之后这条根本不必要 |
-| 只做汇编层恢复（收益最大、改动最小） | 词法一条非法字符就把整份文件废掉，是最刺眼的单点；四层各十几行，一起做才自洽 |
-| 恢复时对失败语句补一条「已忽略本条」的 note | 噪声：错误行本身已经说明了位置，多一条 note 只增加输出 |
-| 用 `setjmp`/`longjmp` 做错误恢复 | 与现有「返回 bool 沿栈解退」的风格冲突，且绕过 `scope_free`/`pop_frame` 的确定性清理 |
+| Cascade across layers (keep executing and assembling even when parsing errors) | After the failed statement is dropped, the AST is missing content, and downstream layers report "not found because it's missing" false errors; the signal-to-noise ratio worsens |
+| Advance `sec.size` by the "maximum possible length" of the failed statement | Needs an upper bound per instruction (15 bytes max), addresses disagree with the final output; and after D1 this is simply unnecessary |
+| Assembly-layer recovery only (biggest win, smallest change) | One illegal character in the lexer trashes the whole file, the most glaring single point; four layers are a dozen lines each, doing them together is what makes it coherent |
+| Append a "this statement ignored" note for failed statements during recovery | Noise: the error line already states the location, an extra note only adds output |
+| `setjmp`/`longjmp` for error recovery | Clashes with the existing "return bool and unwind up the stack" style, and bypasses the deterministic cleanup of `scope_free`/`pop_frame` |
 
-## 4. 后果
+## 4. Consequences
 
-- **诊断输出变化是本次的目的**，因此「产物零变化」这条验收改为：
-  - 合法输入的字节、清单、`--emit-asm`、`--dump-tokens` 渲染**零变化**；
-  - 只有**含两条以上错误**的输入，输出从 1 条变多条。既有的失败用例（`tests/golden/fail_cases/`）都是单错误，`PASS_REGULAR_EXPRESSION` 仍匹配第一条，无需改动。
-- **落到具体装置的三个后果**（0.2 补）：
-  - `--dump-tokens`：词法出错时不再「扫到第一处就停」，转储里会出现出错位置及其之后的记号（`tests/golden/expected/lang_dump_tokens_err.dump` 已按新行为更新）。合法输入的转储不变。
-  - `tests/lexer_diff/diff_lexer_dfa.py`：δ 解释器模拟的是纯 DFA、遇错即停，没有恢复层。出错见证改为只比「出错位置之前」的记号前缀 + 首条诊断；同时把提取诊断的正则加上 `re.MULTILINE`——否则 `.*$` 会跳到最后一条错误。
-  - 清单（`--list`）：失败语句的记录停在 `sec = -1`，不渲染段名与地址。
-- 新增可选参数 `EXPECT_ERRORS`（`run_fail.cmake`）用于按条数断言，配套四个 lang 前端多错误用例（词法 / 语法 / 执行 / 汇编各一）与两个 `--max-errors` 用例（`2` 与 `0`）。
-- 退出码语义不变：有任何错误即非零，输出文件不写（`outfile` 的临时文件机制照旧）。
-- 风险集中在 D5：若终止点写错（例如放在松弛循环里），错误会被重复报 N 次或被吞掉。判据是「3 处错误的文件恰好 3 条」，集成用例直接钉住。
+- **Diagnostic output change is the point of this decision**, so the "zero output change" acceptance becomes:
+  - Bytes, listing, `--emit-asm`, and `--dump-tokens` rendering are **unchanged** for valid input;
+  - Only input with **two or more errors** changes from 1 to multiple. Existing failure cases (`tests/golden/fail_cases/`) are all single-error, and `PASS_REGULAR_EXPRESSION` still matches the first, no change needed.
+- **Three consequences for concrete harnesses** (added in 0.2):
+  - `--dump-tokens`: on a lexing error it no longer "stops at the first site", and the dump shows tokens at and after the error site (`tests/golden/expected/lang_dump_tokens_err.dump` was updated to the new behavior). Valid input's dump is unchanged.
+  - `tests/lexer_diff/diff_lexer_dfa.py`: the δ interpreter simulates a pure DFA that stops at the first error, with no recovery layer. Error witnesses now compare only the token prefix "before the error site" + the first diagnostic; the diagnostic-extraction regex also gains `re.MULTILINE` — otherwise `.*$` would jump to the last error.
+  - Listing (`--list`): failed statements' records stop at `sec = -1`, no section name or address rendered.
+- New optional parameter `EXPECT_ERRORS` (`run_fail.cmake`) asserts by count, paired with four lang front-end multi-error cases (one each of lexer / parser / execution / assembly) and two `--max-errors` cases (`2` and `0`).
+- Exit-code semantics are unchanged: any error is non-zero, and the output file is not written (the `outfile` temp-file mechanism is unchanged).
+- The risk is concentrated in D5: if the termination point is wrong (e.g. placed inside the relaxation loop), errors are reported N times or swallowed. The criterion is "a file with 3 errors yields exactly 3", pinned by an integration case.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 若将来做 **IDE/LSP 集成**，需要「部分成功」的 AST/IR（用于补全与跳转），那时 D1 的「层间不级联」要重新评估，可能要引入「带错误标记的 AST」；
-- 若引入 `--keep-going` 一类的「尽管有错也写出产物」选项，D5 的终止点与地址推进语义都要重新设计；
-- 若 `%` 前端也要接入 `--max-errors`，`Diag` 的上限语义必须同时覆盖 `pp_*` 的逐行循环（它现在不带上限）。
+- If **IDE/LSP integration** is ever done, a "partially successful" AST/IR is needed (for completion and navigation), at which point D1's "no cascade across layers" must be re-evaluated and possibly an "error-tagged AST" introduced;
+- If a `--keep-going`-style "write output despite errors" option is introduced, D5's termination point and address-advance semantics must be redesigned;
+- If the `%` front end also needs `--max-errors`, `Diag`'s limit semantics must also cover the `pp_*` line loop (which currently has no limit).

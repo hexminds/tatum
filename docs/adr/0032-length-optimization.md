@@ -1,43 +1,43 @@
 ---
-title: 编码长度择优（mov imm32 零扩展短形式、[reg*s] 地址压缩）
+title: "Encoding-length selection (zero-extended mov imm32 short form, [reg*s] address compression)"
 adr_id: ADR-0032
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0032 编码长度择优
+# ADR-0032 Encoding-length selection
 
-- **状态**：Accepted（用户 2026-11-19 选「做第二档：长度择优」）
-- **日期**：2026-11-19
-- **影响范围**：`tools/insns.dat`（`mov gpr64,imm` 一行）、`tools/gen_insn_tables.py`（新立即数码 `idz` + 秩表）、`src/lang_insn_tables.h`（生成物）、`src/lang_asm.c`（立即数可选性、REX.W 抑制、地址比例改写）、`tests/unit/test_lang_asm.c`、`tests/golden/expected/*`（字节变化的 golden）
+- **Status**: Accepted (the user picked "second tier: length selection" on 2026-11-19)
+- **Date**: 2026-11-19
+- **Scope**: `tools/insns.dat` (one `mov gpr64,imm` row), `tools/gen_insn_tables.py` (new immediate code `idz` + rank table), `src/lang_insn_tables.h` (generated), `src/lang_asm.c` (immediate selectability, REX.W suppression, address-scale rewrite), `tests/unit/test_lang_asm.c`, `tests/golden/expected/*` (goldens whose bytes change)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-2026-11-19 的 NASM 对拍把「同义但更长」的写法列成一张表，其中两条在 TC-032 之后仍然存在：
+The 2026-11-19 NASM cross-check listed the "same meaning but longer" spellings in one table; two of them were still standing after TC-032:
 
-| 写法 | Tatum（改前） | NASM | 差 |
+| Spelling | Tatum (before) | NASM | Delta |
 | --- | --- | --- | --- |
-| `mov rax, 0x1234` | `48 C7 C0 34 12 00 00`（7） | `B8 34 12 00 00`（5） | +2 |
-| `mov r8, 0x1234` | `49 C7 C0 34 12 00 00`（7） | `41 B8 34 12 00 00`（6） | +1 |
-| `mov rax, 0xFFFFFFFF` | `48 B8 FF FF FF FF 00 00 00 00`（10，TC-032 的兜底） | `B8 FF FF FF FF`（5） | +5 |
-| `mov rax, [rax*2]` | `48 8B 04 45 00 00 00 00`（8） | `48 8B 04 00`（4） | +4 |
-| `mov rax, [rax*3]` | 报「address scale must be 1, 2, 4 or 8」 | `48 8B 04 40`（4） | 编不出 |
+| `mov rax, 0x1234` | `48 C7 C0 34 12 00 00` (7) | `B8 34 12 00 00` (5) | +2 |
+| `mov r8, 0x1234` | `49 C7 C0 34 12 00 00` (7) | `41 B8 34 12 00 00` (6) | +1 |
+| `mov rax, 0xFFFFFFFF` | `48 B8 FF FF FF FF 00 00 00 00` (10, TC-032's fallback) | `B8 FF FF FF FF` (5) | +5 |
+| `mov rax, [rax*2]` | `48 8B 04 45 00 00 00 00` (8) | `48 8B 04 00` (4) | +4 |
+| `mov rax, [rax*3]` | errors with "address scale must be 1, 2, 4 or 8" | `48 8B 04 40` (4) | cannot encode |
 
-200k 行合成语料上 Tatum 比 NASM 大 2.1%（600000B vs 587500B）——对引导扇区、ROM 这类尺寸敏感场景是实质差异，本项目自己就有 8086 目标。
+On a 200k-line synthetic corpus Tatum came out 2.1% larger than NASM (600000 B vs 587500 B) — a real difference for size-sensitive targets like boot sectors and ROMs, and this project itself targets 8086.
 
-根因有两条，互相独立：
+There are two independent root causes:
 
-1. `mov gpr64, imm32` 只有「符号扩展」一条路。x86 的 `B8+r id` 在 64 位模式下写的是**32 位目的寄存器**，硬件把结果零扩展进 r64，因此非负的 32 位常量走这条能省 1–5 字节且值完全正确。当前模型里「写宽度」与「操作数宽度」是同一个量（`width`），表达不了这种情况。
-2. 地址的 `[reg*s]`（无基址）落在「SIB base=101 + disp32」的绝对地址路径上，白拖 4 字节 disp32。`s ∈ {2,3,5,9}` 都可以改写成 `[reg + reg*(s-1)]`（base 与 index 同寄存器），`s-1 ∈ {1,2,4,8}` 正好是合法比例。
+1. `mov gpr64, imm32` has only the sign-extended path. In 64-bit mode x86's `B8+r id` writes a **32-bit destination register** and the hardware zero-extends the result into r64, so a non-negative 32-bit constant takes that route, saving 1–5 bytes with a perfectly correct value. In the current model "written width" and "operand width" are the same quantity (`width`), which cannot express this.
+2. A base-less address `[reg*s]` lands on the "SIB base=101 + disp32" absolute path and drags 4 useless disp32 bytes along. Every `s ∈ {2,3,5,9}` can be rewritten as `[reg + reg*(s-1)]` (base and index being the same register), and `s-1 ∈ {1,2,4,8}` happens to be a legal scale.
 
-## 2. 决策
+## 2. Decision
 
-### D1 新增立即数码 `idz`：`mov gpr64, imm` 的零扩展短形式
+### D1 A new immediate code `idz`: the zero-extended short form of `mov gpr64, imm`
 
-数据侧加一行，排在 `C7/0+iz` **之前**：
+One row is added on the data side, placed **before** `C7/0+iz`:
 
 ```
 mov         gpr64,imm         GPR.NONE:B8/o+idz        -
@@ -45,80 +45,80 @@ mov         gpr64,imm         GPR.NONE:C7/0+iz         -
 mov         gpr64,imm         GPR.NONE:B8/o+io         -
 ```
 
-`idz` 的语义（一个码同时固定三件事，避免给 `GPR.` 旗标组再加成员）：
+The semantics of `idz` (one code fixing three things at once, so the `GPR.` flag group needs no new member):
 
-- **字段 4 字节、不做符号扩展**，值域 `0..0xFFFFFFFF`（无符号 32 位）；
-- **不发 REX.W**——`B8+r id` 写的是 32 位寄存器，零扩展由硬件完成；`REX.B` 仍按寄存器号发（`r8` → `41 B8`），这与「不写 REX.W」不冲突；
-- **不发 `0x66`**（`width == 8` 本来就不发，`want_size_prefix` 无需改）。
+- **the field is 4 bytes, with no sign extension**, range `0..0xFFFFFFFF` (unsigned 32-bit);
+- **no REX.W is emitted** — `B8+r id` writes a 32-bit register and the hardware does the zero extension; `REX.B` is still emitted from the register number (`r8` → `41 B8`), which does not conflict with omitting REX.W;
+- **no `0x66` is emitted** (`width == 8` already suppresses it, so `want_size_prefix` needs no change).
 
-匹配阶段（`insn_imm_selectable`）：值必须落在 `0..0xFFFFFFFF`，含符号引用一律 `BLOCKED`（两趟长度一致）。`BLOCKED` 而不是 `RANGE`：值域不符时应当安静地让位给 `C7`（负数）或 `io`（超界），不该报错。
+Match phase (`insn_imm_selectable`): the value must fall in `0..0xFFFFFFFF`, and any symbolic reference is `BLOCKED` (both passes agree on length). `BLOCKED` rather than `RANGE`: an out-of-range value should quietly step aside for `C7` (negatives) or `io` (too large), not raise an error.
 
-排序：`idz` 的秩插在 `id` 与 `is` 之间（`IMM_RANK` 是独立秩表，改它不影响 `InsnDef`/`InsnForm` 的既有数值），于是「窄立即数在前」的生成器契约自动满足，且 `idz` 优先于 `iz` 被尝试。
+Ordering: `idz`'s rank sits between `id` and `is` (`IMM_RANK` is a separate rank table, so changing it leaves the existing `InsnDef`/`InsnForm` values alone), which satisfies the "narrower immediate first" generator contract automatically and gets `idz` tried before `iz`.
 
-`mov rax, sym`（elf64）不受影响：`idz` 对符号立即数 `BLOCKED`，仍旧落到 `C7/iz` 的 movabs 特殊路径（10 字节 + 绝对重定位）。
+`mov rax, sym` (elf64) is unaffected: `idz` is `BLOCKED` for symbolic immediates, so it still falls to `C7/iz`'s movabs special path (10 bytes plus an absolute relocation).
 
-### D2 `[reg*s]`（s ∈ {2,3,5,9}）改写成 `[reg + reg*(s-1)]`
+### D2 `[reg*s]` (s ∈ {2,3,5,9}) becomes `[reg + reg*(s-1)]`
 
-改在**解析期**（`parse_operand` 的地址项处理），与既有的 `[reg*1] ≡ [reg]` 紧邻：
+The change happens in the **parse phase** (`parse_operand`'s address-term handling), right next to the existing `[reg*1] ≡ [reg]`:
 
-- 无基址、比例 ∈ {2,3,5,9} → `base = index = reg`、`scale = s-1`；
-- 有基址时比例只允许 1/2/4/8：`[rax + rbx*3]` 无法用「一个 base + 一个带比例 index」表达，报错（NASM 同样拒绝）；
-- `rsp`/`esp` 不能作变址的既有判据（`code == 4`）在改写**之前**生效，故 `[rsp*2]` 仍报错（与 NASM 一致）；`r12` 合法（REX.X 补齐第 4 位）；
-- `eval_scale` 的白名单由 {1,2,4,8} 放宽到 {1,2,3,4,5,8,9}，文案随之改。
+- no base and scale ∈ {2,3,5,9} → `base = index = reg`, `scale = s-1`;
+- with a base, only scales 1/2/4/8 are allowed: `[rax + rbx*3]` cannot be expressed as "one base plus one scaled index", so it errors (NASM refuses it too);
+- the existing rule that `rsp`/`esp` cannot serve as an index (`code == 4`) applies **before** the rewrite, so `[rsp*2]` still errors (same as NASM); `r12` is legal (REX.X supplies bit 4);
+- `eval_scale`'s whitelist widens from {1,2,4,8} to {1,2,3,4,5,8,9}, and the message follows.
 
-不做 `[reg*4]`/`[reg*8]` 的改写：它们本身就是合法的单变址编码（SIB + disp32），没有更短的等价写法。
+No rewrite for `[reg*4]`/`[reg*8]`: they are already legal single-index encodings (SIB + disp32) with no shorter equivalent.
 
-### D3 不引入通用「多匹配取最短」层
+### D3 No general "shortest of multiple matches" layer
 
-分析稿 §3.1 建议把首匹配改成「收集前 K 个匹配形式、各编码到临时缓冲、取最短」。本批**不做**，理由：
+The analysis note's §3.1 suggests replacing first-match with "collect the first K matching forms, encode each into a scratch buffer, keep the shortest". This batch **does not**, because:
 
-- 本批两条缺口都能用「加一行数据 + 一个索引判据」「解析期一次改写」解决，代价各在十行内；
-- 通用层要把「发射」从 `enc_insn_db` 的 `return emit_*_form()` 改成「先收集再发射」，而 `emit_*_form` 内部会发诊断（`check_value`、符号引用拒绝、前缀门控）。一旦试编多个形式，就必须区分「试编失败」与「真的写错」，这正是 E 批拒绝迁移手写编码器的同一个风险；
-- `strict` 语义、诊断文案、两趟长度一致性三条不变式都要重新论证，收益却只覆盖本批这两类。
+- both gaps here are solved by "one data row plus one index predicate" and "one parse-phase rewrite", each under ten lines;
+- the general layer would change emission from `enc_insn_db`'s `return emit_*_form()` to "collect, then emit", while `emit_*_form` raises diagnostics internally (`check_value`, refusing symbolic references, prefix gating). Trial-encoding several forms forces you to tell "the trial failed" from "genuinely wrong", the same risk that made batch E keep the hand-written encoder;
+- three invariants — `strict` semantics, diagnostic wording, two-pass length agreement — would all need re-arguing, for a payoff that covers only these two classes.
 
-保留首匹配，把「按值选路」表达成**行序 + 立即数码的秩**，是本仓既有的做法（`ibs`/`n1`/`iz` 都是这么做的），一致且可解释。
+Keeping first-match and expressing "route by value" as **row order plus immediate-code rank** is what this repo already does (`ibs`/`n1`/`iz` all work that way): consistent and explainable.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 给 `GPR.` 旗标组加 `Z32`（32 位写宽度） | 「4 字节 + 不扩展 + 不写 REX.W」三件事必须同时成立，拆成旗标后仍有 `io`/`iz`/`id` 各自与它的组合，秩表会退化；立即数码本来就是「字段宽度 + 扩展方式」的归属地 |
-| 用 `io` 行按值放宽到 32 位 | `io` 在别处代表「8 字节立即数」，放宽会破坏 `mov rax, imm64` 的语义边界 |
-| 把 `mov rax, imm32` 统一改成 `B8+r id`（不写 REX.W） | 负数（`mov rax, -1`）会被写成 `0x00000000FFFFFFFF`，值错——`C7/iz` 必须留着 |
-| `[reg*s]` 改在 `mem_analyze` 里做 | 解析期改写后 `mem_addr_bits`、`rex_x`/`rex_b`、disp 判定全部沿用既有路径，零新增分支；放 `mem_analyze` 要在「无基址」分支里再造一遍 base/index/scale 计算 |
-| 顺带做 `[rax*4]` 的改写 | 无更短等价编码，改了只会变错 |
+| Give the `GPR.` flag group a `Z32` (32-bit written width) | The three facts — 4 bytes, no extension, no REX.W — must hold together; split into a flag, there are still `io`/`iz`/`id` combinations with it, and the rank table degrades. An immediate code is where "field width plus extension mode" belongs |
+| Loosen the `io` row to 32 bits by value | `io` means "8-byte immediate" elsewhere; loosening it breaks the semantics of `mov rax, imm64` |
+| Route every `mov rax, imm32` to `B8+r id` (no REX.W) | A negative (`mov rax, -1`) would be written as `0x00000000FFFFFFFF` — wrong value, so `C7/iz` has to stay |
+| Do the `[reg*s]` rewrite inside `mem_analyze` | After a parse-phase rewrite, `mem_addr_bits`, `rex_x`/`rex_b` and the disp decision all reuse the existing path with no new branch; doing it in `mem_analyze` means rebuilding the base/index/scale computation inside the "no base" branch |
+| Rewrite `[rax*4]` while we are here | No shorter equivalent exists; rewriting only makes it wrong |
 
-## 4. 后果
+## 4. Consequences
 
-- **字节变化**：`mov r64, <0..0xFFFFFFFF>` 一律变短（`mov rax, 0xFFFFFFFF` 10 → 5、`mov r8, 0x1234` 7 → 6）；`[reg*s]`（s∈{2,3,5,9}）一律变短 4 字节。**语义不变**，且 TC-032 遗留的「10 字节兜底」在常见值域上消失。
-- **`[reg*3/5/9]` 从报错变为可编**，属语言可见行为变化，`syntax` 需登记。
-- **`mov rax, 0x80000000`** 由 10 字节变 5 字节（`B8 00 00 00 80`），零扩展后等于源值——这条正是 ADR-0031 D2「后果」里登记的待办。
-- 依赖「`mov r64, imm32` 恒为 7/10 字节」的外部假设会失效（目前只有本仓的 golden 与单测），`development-log` 的语料总量对比数字需重测。
-- 诊断：`[reg*6]`/`[reg*7]` 的文案改为「address scale must be 1, 2, 3, 4, 5, 8 or 9」。
+- **Byte changes**: `mov r64, <0..0xFFFFFFFF>` always gets shorter (`mov rax, 0xFFFFFFFF` 10 → 5, `mov r8, 0x1234` 7 → 6); `[reg*s]` (s∈{2,3,5,9}) always loses 4 bytes. **Semantics are unchanged**, and TC-032's leftover "10-byte fallback" disappears over the common value range.
+- **`[reg*3/5/9]` goes from an error to encodable** — a language-visible behaviour change that `syntax` must record.
+- **`mov rax, 0x80000000`** goes from 10 bytes to 5 (`B8 00 00 00 80`), zero-extended to the source value — exactly the TODO logged in ADR-0031 D2's "Consequences".
+- External assumptions that `mov r64, imm32` is always 7/10 bytes break (today only this repo's goldens and unit tests rest on that), and `development-log`'s corpus-size comparison needs re-measuring.
+- Diagnostics: the message for `[reg*6]`/`[reg*7]` becomes "address scale must be 1, 2, 3, 4, 5, 8 or 9".
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- NASM 改变 `B8+r id` 的选路（例如对负数也用零扩展形式）；
-- 出现「要求 `mov r64, imm32` 恒为定长」的外部契约（补丁式代码生成）；
-- 决定引入 `--opt=none|size` 开关（届时 `idz` 需受开关控制）；
-- 决定做分析稿 §3.1 的通用择优层（`idz` 的秩要并入统一代价模型）。
+- NASM changes how `B8+r id` is routed (for instance, using the zero-extended form for negatives too);
+- an external contract demands that `mov r64, imm32` be fixed-length (patch-style code generation);
+- an `--opt=none|size` switch is introduced (then `idz` must follow it);
+- the analysis note's §3.1 general size-selection layer gets built (`idz`'s rank would join a unified cost model).
 
-## 6. 依据
+## 6. References
 
-- 对拍命令：`nasm -f bin`（NASM 3.02）与 `tatum --no-config --frontend lang -f bin` 逐例比对。
-- 实测字节（本机 2026-11-19）：
+- Cross-check command: `nasm -f bin` (NASM 3.02) against `tatum --no-config --frontend lang -f bin`, case by case.
+- Measured bytes (local, 2026-11-19):
 
-  | 写法 | NASM | Tatum（本 ADR 后） |
+  | Spelling | NASM | Tatum (after this ADR) |
   | --- | --- | --- |
-  | `mov rax, 0x1234` | `B8 34 12 00 00` | 同 |
-  | `mov rax, 0xFFFFFFFF` | `B8 FF FF FF FF` | 同 |
-  | `mov rax, -1` | `48 C7 C0 FF FF FF FF` | 同 |
-  | `mov r8, 0x1234` | `41 B8 34 12 00 00` | 同 |
-  | `mov rax, 0x100000000` | `48 B8 00 00 00 00 01 00 00 00` | 同 |
-  | `mov rax, [rax*2]` | `48 8B 04 00` | 同 |
-  | `mov rax, [rax*3]` | `48 8B 04 40` | 同 |
-  | `mov rax, [r13*2]` | `4B 8B 44 2D 00` | 同 |
-  | `mov rax, [rsp*2]` | 报错 | 报错（`rsp/r12 cannot be an index register`） |
-  | `mov rax, [rax*4]` | `48 8B 04 85 00 00 00 00` | 同 |
+  | `mov rax, 0x1234` | `B8 34 12 00 00` | same |
+  | `mov rax, 0xFFFFFFFF` | `B8 FF FF FF FF` | same |
+  | `mov rax, -1` | `48 C7 C0 FF FF FF FF` | same |
+  | `mov r8, 0x1234` | `41 B8 34 12 00 00` | same |
+  | `mov rax, 0x100000000` | `48 B8 00 00 00 00 01 00 00 00` | same |
+  | `mov rax, [rax*2]` | `48 8B 04 00` | same |
+  | `mov rax, [rax*3]` | `48 8B 04 40` | same |
+  | `mov rax, [r13*2]` | `4B 8B 44 2D 00` | same |
+  | `mov rax, [rsp*2]` | error | error (`rsp/r12 cannot be an index register`) |
+  | `mov rax, [rax*4]` | `48 8B 04 85 00 00 00 00` | same |
 
-- 分析稿：`temp/analysis/2026-11-19-nasm-gap-analysis.md` §2.2、§3.1（临时报告，不入库）。
+- Analysis note: `temp/analysis/2026-11-19-nasm-gap-analysis.md` §2.2, §3.1 (a temporary report, not committed).

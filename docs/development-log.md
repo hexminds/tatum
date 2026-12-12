@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.429
+version: 0.430
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -8424,6 +8424,32 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   hand-written dispatch table. Append-only means a reader can see both.
 - **Indexes**: the master table in `docs/adr/README.md` (1.174 → 1.175) and `digests/0001-0050.md`
   (0.3 → 0.4) carry the English titles for these ten rows; untranslated rows stay Chinese. 31 of 236
+  ADRs are now English.
+- **Verification**: `check_docs`, `doc_version --check`, `gen_test_docs --check`,
+  `gen_diag_codes --check`, `check_doc_cpu_names`, `check_insn_tables`, `check_lexer_dfa`,
+  `check_doc_links`, `check_context_budget`, `gen_context_map --check`, `gen_ai_index --check`,
+  `format.py --check` — all green.
+
+## 2026-12-13 ADR batch 0030–0039 translated to English (TC-341)
+
+- **Scope**: ten ADRs, `0030-small-fixes` through `0039-multi-error-recovery` — the
+  performance/memory scaling series that follows the 80386 work (pre-existing encoding/listing
+  cleanups, the correctness-gap closures, encoding-length selection, name-lookup scaling,
+  listing-xref scaling, `#const` scope lookup, relaxation pass merge, text interning, slice
+  aliasing, multi-error recovery). `docs/zh-Hans/adr/` untouched; no mirror typo turned up this
+  batch, so nothing rides along as a defect fix.
+- **Parity**: all ten match their mirrors on line, heading, fence, bullet, table-row and blank-line
+  counts, and none of the mirrors end with a trailing blank line this time.
+- **Digits are the content.** `0033`, `0034` and `0035` are measurement records in the same shape
+  as `0029`: `0033` keeps `20,000 labels 0.089s → 160,000 labels 1.22s (5.4× between rounds)` and
+  `16k symbols + 16k globals 1.22s (0.39s without globals)`, `0035` keeps `80 million strcmp calls`
+  and the `SCOPE_MAX_LINEAR = 16` cutoff table. Those stay as digits; only the prose around them
+  changes language.
+- **Eight titles are double-quoted**: only `0030` (`seg:off`) and `0039` carry a colon (an unquoted
+  `title: …: …` fails `docs:build`); the other six are quoted for safety because they hold
+  parentheses, brackets or commas. `0035` and `0036` stay unquoted.
+- **Indexes**: the master table in `docs/adr/README.md` (1.175 → 1.176) and `digests/0001-0050.md`
+  (0.4 → 0.5) carry the English titles for these ten rows; untranslated rows stay Chinese. 41 of 236
   ADRs are now English.
 - **Verification**: `check_docs`, `doc_version --check`, `gen_test_docs --check`,
   `gen_diag_codes --check`, `check_doc_cpu_names`, `check_insn_tables`, `check_lexer_dfa`,

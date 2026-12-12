@@ -1,92 +1,92 @@
 ---
-title: 既有编码/清单小问题清理（xchg 短形式、les 显式宽度、清单 seg:off）
+title: "Pre-existing encoding/listing cleanups (xchg short form, les explicit width, listing seg:off)"
 adr_id: ADR-0030
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0030 既有编码/清单小问题清理
+# ADR-0030 Pre-existing encoding/listing cleanups
 
-- **状态**：Accepted（用户 2026-11-19 在「下一步」卡片中选「零散小问题清理」）
-- **日期**：2026-11-19
-- **影响范围**：`tools/insns.dat`（`xchg` 两行）、`src/lang_insn_tables.h`（生成物）、`src/lang_asm.c`（`mfarld` 宽度校验）、清单渲染（`seg:off` 格式）、`tests/unit/test_lang_asm.c`、`tests/golden/expected/*`、`docs/syntax-v0.1.md` §9.7、`docs/03-requirements.md`（FR-79）、`docs/07-traceability.md`、`docs/design-insn-tables.md`、`development-{status,log}`、`plan/roadmap`
-- **前置**：`docs/plan/roadmap.md` §11（批次流程）、`docs/syntax-v0.1.md` §9.7（刻意偏离清单）、ADR-0025（短形式择优先例）
+- **Status**: Accepted (the user picked "miscellaneous small cleanups" from the "next steps" card on 2026-11-19)
+- **Date**: 2026-11-19
+- **Scope**: `tools/insns.dat` (the two `xchg` rows), `src/lang_insn_tables.h` (generated), `src/lang_asm.c` (`mfarld` width check), listing rendering (`seg:off` format), `tests/unit/test_lang_asm.c`, `tests/golden/expected/*`, `docs/syntax-v0.1.md` §9.7, `docs/requirements.md` (FR-79), `docs/traceability.md`, `docs/design-insn-tables.md`, `development-{status,log}`, `plan/roadmap`
+- **Prerequisites**: `docs/plan/roadmap.md` §11 (batch process), `docs/syntax-v0.1.md` §9.7 (deliberate-deviation list), ADR-0025 (short-form selection precedent)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`development-status.md` 的「未完成事项」里长期挂着一批**已登记、未排期**的小问题。用户 2026-11-19 选择清理它们。逐条实测（Release 构建 + NASM 3.02 对照）后，四条的真实性质差别很大：
+`development-status.md` had long carried a batch of **logged but unscheduled** small issues in its "open items" list. The user chose to clear them on 2026-11-19. After measuring each one against a Release build and NASM 3.02, the four turned out to be quite different in kind:
 
-| 现象 | 实测 | 性质 |
+| Symptom | Measured | Nature |
 | --- | --- | --- |
-| `xchg rax, rbx` | Tatum `48 87 D8`，NASM `48 93` | **真实长度差**（3 字节 vs 2 字节） |
-| `les eax, dword [eax]` | Tatum 报 `operand size mismatch`，NASM 编 `C4 00` | **缺写法**（显式宽度被拒） |
-| `xchg al, bl` | Tatum `86 D8`，NASM `86 C3` | 等价编码、**同长** |
-| `rep movsw`（`bits 32`） | Tatum `F3 66 A5`，NASM `66 F3 A5` | 等价前缀序、**同长** |
-| 清单 `seg:off` | `0x1234: 0x5678`（冒号后多一个空格） | 纯排版 |
+| `xchg rax, rbx` | Tatum `48 87 D8`, NASM `48 93` | **Real length difference** (3 bytes vs 2 bytes) |
+| `les eax, dword [eax]` | Tatum reports `operand size mismatch`, NASM encodes `C4 00` | **Missing spelling** (explicit width rejected) |
+| `xchg al, bl` | Tatum `86 D8`, NASM `86 C3` | Equivalent encoding, **same length** |
+| `rep movsw` (`bits 32`) | Tatum `F3 66 A5`, NASM `66 F3 A5` | Equivalent prefix order, **same length** |
+| Listing `seg:off` | `0x1234: 0x5678` (one extra space after the colon) | Purely cosmetic |
 
-## 2. 决策
+## 2. Decision
 
-### D1 做：`xchg r64, rN` 的短形式（`REX.W + 90+r`）
+### D1 Do: the short form of `xchg r64, rN` (`REX.W + 90+r`)
 
-`90+r` 是 `xchg eAX, rN`，在长模式加 `REX.W` 即为 64 位形式（`xchg rax, rbx` = `48 93`）。数据表原来只有 `gpr16,ax`/`ax,gpr16` 与 `gpr32,eax`/`eax,gpr32` 四行，64 位没有短形式，于是回落到 `87 /r`（3 字节）。补两行 `gpr64,rax` / `rax,gpr64`，判据不变（仍是「一个操作数必须是累加器」）。**这是真实的 1 字节收益**，与 ADR-0025 的短形式择优同一条线。
+`90+r` is `xchg eAX, rN`; adding `REX.W` in long mode gives the 64-bit form (`xchg rax, rbx` = `48 93`). The data table only had four rows — `gpr16,ax`/`ax,gpr16` and `gpr32,eax`/`eax,gpr32` — with no 64-bit short form, so it fell back to `87 /r` (3 bytes). Adding the two rows `gpr64,rax` / `rax,gpr64` leaves the predicate untouched (still "one operand must be the accumulator"). **This is a real 1-byte saving**, on the same line as ADR-0025's short-form selection.
 
-### D2 做：`les`/`lds` 接受显式宽度词
+### D2 Do: `les`/`lds` accept an explicit width word
 
-`mfarld`（`les`/`lds` 的源）现在**固定**按 2 记宽度、且拒绝显式宽度词，而 NASM 接受 `les eax, dword [eax]`。本仓的既有取向是「明确优先于隐式」（写宽度词是推荐写法），却在这里拒收，属自相矛盾。
+`mfarld` (the source of `les`/`lds`) currently records the width as **fixed** 2 and rejects an explicit width word, while NASM accepts `les eax, dword [eax]`. This repo's stated preference is "explicit over implicit" (writing the width word is the recommended style), so rejecting it here is self-contradictory.
 
-判据：显式宽度词**必须与目的寄存器宽度一致**（二者都表示远指针的偏移尺寸）——`les eax, dword [eax]` 合法、`les ax, dword [eax]` 报 `operand size mismatch`。校验放在发射端（那里同时拿到目的宽度与源操作数，匹配阶段只看单个操作数，判不了一致性）。
+The rule: an explicit width word **must agree with the destination register's width** (both denote the far pointer's offset size) — `les eax, dword [eax]` is valid, `les ax, dword [eax]` reports `operand size mismatch`. The check lives at the emit site, which sees both the destination width and the source operand; the match phase looks at one operand at a time and cannot judge agreement.
 
-### D3 不做：`xchg` 的寄存器定向（`86 D8` vs `86 C3`）
+### D3 Don't: the register direction of `xchg` (`86 D8` vs `86 C3`)
 
-两者都是 `xchg al, bl` 的合法编码，**同长、同义**，iced 解码结果相同。改成 NASM 的定向要动**全部** `xchg reg, reg` 的字段分配（行序或发射端交换），而收益只有一个比特位的相同。按「简单优先」保留偏离，已在 `syntax` §9.7 登记。
+Both are legal encodings of `xchg al, bl`, **the same length and the same meaning**, and iced decodes them identically. Switching to NASM's direction would touch the field assignment of **every** `xchg reg, reg` (row order or an emit-site swap) for nothing but a matching bit. Keeping the deviation on "simplicity first" grounds; it is already logged in `syntax` §9.7.
 
-### D4 不做：`rep` 与 `66`/`67` 的前缀顺序
+### D4 Don't: the prefix order of `rep` versus `66`/`67`
 
-`F3 66 A5` 与 `66 F3 A5` 都是合法编码，语义完全相同。要让 `66` 出现在 `F3` 之前，必须把尺寸前缀的判定从各发射点（`emit_gpr_form`、`enc_desc_rm`、`enc_in_out`…）**整体提到语句级**，与 `body_shift` 的重定位调整纠缠在一起——动的是前缀骨架，收益只是字节序相同。不做。
+`F3 66 A5` and `66 F3 A5` are both legal encodings with identical meaning. Making `66` precede `F3` would require hoisting the size-prefix decision out of the individual emit sites (`emit_gpr_form`, `enc_desc_rm`, `enc_in_out`, …) **up to statement level**, tangled with `body_shift`'s relocation adjustment — surgery on the prefix skeleton for a byte order that is just as valid. Not doing it.
 
-### D5 做：清单 `seg:off` 去掉冒号后的空格
+### D5 Do: drop the space after the colon in the listing's `seg:off`
 
-`0x1234: 0x5678` → `0x1234:0x5678`。纯排版，但它是清单里唯一一处与通行写法（`seg:off`）不一致的地方。
+`0x1234: 0x5678` → `0x1234:0x5678`. Purely cosmetic, but it is the only place in the listing that disagrees with the usual spelling (`seg:off`).
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| `xchg reg, reg` 全部改成「第一操作数进 reg 字段」 | 等价编码，动全部定向只为字节相同 |
-| `rep` 前缀重排 | 要重构前缀发射与 `body_shift`，零语义收益 |
-| `mfarld` 改成 `F_MEM_MODE`（宽随模式） | `les`/`lds` 的宽度由**目的寄存器**定，不是由模式定（`bits 32` 的 `les ax, [eax]` 仍是 m16:16），模式化会判错 |
-| 顺带把 `xchg` 的 64 位短形式也用于 `bits 32` | `bits 32` 没有 `r64`，由 `gpr64` 类型词自身的模式校验挡掉，无需额外门控 |
+| Make every `xchg reg, reg` put the first operand in the reg field | Equivalent encodings; touching every direction bit for identical bytes |
+| Reorder the `rep` prefix | Would mean restructuring prefix emission and `body_shift` for zero semantic gain |
+| Change `mfarld` to `F_MEM_MODE` (width follows the mode) | The width of `les`/`lds` is set by the **destination register**, not by the mode (`les ax, [eax]` in `bits 32` is still m16:16), so making it mode-driven would judge wrongly |
+| Also use `xchg`'s 64-bit short form in `bits 32` | `bits 32` has no `r64`; the mode check inside the `gpr64` type word already blocks it, so no extra gating is needed |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 去掉一处真实的长度差（`xchg rax, rbx` 3 → 2 字节）；
-- 显式宽度在 `les`/`lds` 上恢复可用，与「明确优先于隐式」一致；
-- 清单排版统一；
-- 偏离清单缩短两条（一条修掉、两条写明理由）。
+- One real length difference gone (`xchg rax, rbx` 3 → 2 bytes);
+- Explicit width works again on `les`/`lds`, consistent with "explicit over implicit";
+- Listing formatting is uniform;
+- The deviation list shrinks by two entries (one fixed, two now state their reason).
 
-**负面**
+**Negative**
 
-- `insns.dat` 改动触发重新生成与全量对拍（形式数 +2）；
-- 清单 golden 期望文件要改一处（`seg:off` 行）；
-- `rep`/`xchg` 定向两条从此是**有理由的保留**，不再是「待办」。
+- The `insns.dat` change triggers regeneration and a full cross-check (form count +2);
+- One listing golden file needs editing (the `seg:off` line);
+- The `rep` and `xchg` direction entries are now **justified deviations** rather than TODOs.
 
-## 5. 不覆盖
+## 5. Not covered
 
-- `rep` 前缀顺序（D4）。
-- `xchg` reg-reg 定向（D3）。
-- 清单统计信息（各段字节数、指令条数）——仍是可选增强，未排期。
-- 宏展开语句标注「来自宏」。
+- `rep` prefix order (D4).
+- `xchg` reg-reg direction (D3).
+- Listing statistics (per-section byte counts, instruction counts) — still an optional enhancement, unscheduled.
+- Marking macro-expanded statements as "from a macro".
 
-## 6. 依据
+## 6. References
 
-- `tools/insns.dat`：`xchg` 四行（`90/o` 短形式与 `86`/`87` 的 `/s`、`/r`）、`les gprW,mfarld`。
-- `tools/gen_insn_tables.py`：`mfarld` 类型词（`F_MEM_ONLY | F_NOSHARE |
-  F_FAR_OK`，`mem_w = 2`）。
-- `src/lang_asm.c`：`encode_insn` 的前缀组（`rep/lock` → 段超越 → `0x67` → 指令体里的 `0x66`/REX）与 `body_shift`。
-- `docs/syntax-v0.1.md` §9.7 的偏离条目。
-- 用户 2026-11-19 在「下一步」卡片中选「零散小问题清理」。
+- `tools/insns.dat`: the four `xchg` rows (the `90/o` short form and `/s`, `/r` on `86`/`87`), `les gprW,mfarld`.
+- `tools/gen_insn_tables.py`: the `mfarld` type word (`F_MEM_ONLY | F_NOSHARE |
+  F_FAR_OK`, `mem_w = 2`).
+- `src/lang_asm.c`: `encode_insn`'s prefix group (`rep/lock` → segment override → `0x67` → `0x66`/REX inside the instruction body) and `body_shift`.
+- The deviation entries in `docs/syntax-v0.1.md` §9.7.
+- The user picking "miscellaneous small cleanups" from the "next steps" card on 2026-11-19.

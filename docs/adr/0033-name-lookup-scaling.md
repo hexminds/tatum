@@ -1,85 +1,85 @@
 ---
-title: 按名查表的规模化（符号表扩容、global 与重定位的排序二分）
+title: "Name lookup at scale (symbol-table growth, sorted binary search for global and relocations)"
 adr_id: ADR-0033
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0033 按名查表的规模化
+# ADR-0033 Name lookup at scale
 
-- **状态**：Accepted（用户 2026-11-19 选「做第三档：架构与性能」）
-- **日期**：2026-11-19
-- **影响范围**：`src/lang_symbol.h`/`src/lang_symbol.c`（桶数动态化）、`src/lang_asm.c`（global 应用与重定位符号下标）
+- **Status**: Accepted (the user picked "third tier: architecture and performance" on 2026-11-19)
+- **Date**: 2026-11-19
+- **Scope**: `src/lang_symbol.h`/`src/lang_symbol.c` (dynamic bucket count), `src/lang_asm.c` (global application and relocation symbol indexes)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-分析稿 §4.2 实测出四条随规模超线性的路径，本文处理其中两条纯「按名查表」的，外加符号表本身的固定桶数：
+§4.2 of the analysis note measured four paths that go superlinear with size. This document handles two of them, both purely "look something up by name", plus the symbol table's own fixed bucket count:
 
-| 路径 | 代码 | 实测 |
+| Path | Code | Measured |
 | --- | --- | --- |
-| 符号表桶数固定 1024、永不扩容 | `lang_symbol.c` | 2 万标签 0.089s → 16 万标签 **1.22s**（5.4× 轮次间） |
-| `global` 应用：每个声明线性扫符号序 | `lang_asm.c` `lang_asm_assemble` | 16k 符号 + 16k global **1.22s**（无 global 0.39s） |
-| 重定位符号下标：每个重定位线性扫全符号表 | `lang_asm.c` `asm_reloc_sym_index` | 8k → 16k 符号 0.12s → 0.39s（2× 规模 ≈ 3.2× 时间） |
+| Symbol table fixed at 1024 buckets, never grows | `lang_symbol.c` | 20,000 labels 0.089s → 160,000 labels **1.22s** (5.4× between rounds) |
+| `global` application: linear scan of the symbol order per declaration | `lang_asm.c` `lang_asm_assemble` | 16k symbols + 16k globals **1.22s** (0.39s without globals) |
+| Relocation symbol index: linear scan of the whole symbol table per relocation | `lang_asm.c` `asm_reloc_sym_index` | 8k → 16k symbols, 0.12s → 0.39s (2× the size, ≈ 3.2× the time) |
 
-三条都是「每项扫一遍全表」，规模一上来就是二次。修法不需要新抽象：桶数指数扩容、两处先排序再二分——后者与本仓既有的「生成期排序 + 二分」（`reg_lookup`，ADR-0029）同一套路。
+All three are "scan the whole table per item", which is quadratic as soon as the input grows. The fix needs no new abstraction: grow the bucket count exponentially, and sort once then binary search in the other two places — the latter being the same trick this repo already uses for "sort at generation time, then binary search" (`reg_lookup`, ADR-0029).
 
-## 2. 决策
+## 2. Decision
 
-### D1 符号表桶数动态扩容
+### D1 Symbol-table buckets grow dynamically
 
-`LangSymtab` 由 `LangSymNode *buckets[1024]` 改成 `LangSymNode **buckets; size_t nbuckets;`，初始 1024；`define` 后若 `n > nbuckets`（装载因子 1）则翻倍 rehash。
+`LangSymtab` goes from `LangSymNode *buckets[1024]` to `LangSymNode **buckets; size_t nbuckets;`, starting at 1024; after a `define`, if `n > nbuckets` (load factor 1) the table doubles and rehashes.
 
-- 选「装载因子 1 + 翻倍」而非固定 4096：桶是独立 `malloc` 的节点，翻倍只需重挂链、不复制名字；空表仍是 1024（99% 的输入用不到更大）。
-- `lang_symtab_init` 失败路径：`calloc` 失败走 `diag_oom()`，与本文件既有的节点分配一致。
-- 对外接口不变（`init`/`free`/`define`/`find`），只有结构体字段变了，调用方零改动。
+- "Load factor 1 plus doubling" rather than a fixed 4096: buckets are separately `malloc`ed nodes, so doubling only re-links the chains and copies no names; an empty table is still 1024 (99% of inputs never need more).
+- `lang_symtab_init` failure path: a failed `calloc` calls `diag_oom()`, like the node allocation already in this file.
+- The public interface is unchanged (`init`/`free`/`define`/`find`); only struct fields moved, so callers need no edits.
 
-### D2 `global` 应用改成「排序 + 二分」
+### D2 `global` application becomes "sort, then binary search"
 
-原先是对每个 `global_decls[i]` 线性扫 `sym_order`（O(G·S)）。改为：把 `sym_order` 的下标按名排序一次（O(S log S)），每个声明二分查找（O(G log S)）。
+It used to scan `sym_order` linearly for every `global_decls[i]` (O(G·S)). Now the indexes in `sym_order` are sorted by name once (O(S log S)), and each declaration is a binary search (O(G log S)).
 
-排序只发生在**临时下标数组**上，`sym_order` 本身的顺序不动——它决定对象文件里符号的出现序（ADR-0028），必须保持。
+The sort happens on a **temporary index array** only; the order of `sym_order` itself is untouched — it decides the order symbols appear in the object file (ADR-0028) and must be preserved.
 
-### D3 重定位符号下标改成「排序 + 二分」
+### D3 Relocation symbol indexes become "sort, then binary search"
 
-`asm_reloc_sym_index` 原先对每个重定位线性扫 `obj->syms`。改为在 `asm_finalize_obj` 的重定位循环之前，构造一张「名字 → 下标」的排序表（跳过 `section_sym`，语义与原先的 `continue` 一致），循环内二分。
+`asm_reloc_sym_index` used to scan `obj->syms` linearly per relocation. Now, before the relocation loop in `asm_finalize_obj`, a sorted "name → index" table is built (skipping `section_sym`, the same meaning as the old `continue`), and the loop binary-searches it.
 
-`section_sym` 跳过规则必须保留：节名可能与用户符号同名，节符号只经 `sec_idx` 引用；按名解析必须命中用户/extern 符号。
+The `section_sym` skip must stay: a section name can collide with a user symbol, section symbols are only referenced through `sec_idx`, and name resolution must hit the user/extern symbol.
 
-### D4 本批不做，另立卡
+### D4 Not in this batch; separate cards
 
-| 项 | 为什么不在本批 |
+| Item | Why not this batch |
 | --- | --- |
-| `--list` 的 xref 去重（`asm_note_ref`） | 需要 `(名字, 行)` 哈希集，key 是二元组；且只在 `-l` 时生效，收益面窄于上面三条。分析稿实测 80 万行 13.6s → 值得做，但要单独测（`--list` 的 golden 也得跟着核） |
-| 松弛轮与第一趟合并 | 要把 relax 轮建的 `Asm` 提升为最终布局：listing 记录、`asm_validate_decls`、global 应用、pass 2 的尺寸重置四处的语义都要重新确认。收益最高（无分支文件 −21%），风险也最高，单独立卡 |
-| `#const` 作用域线性查找 | 在 `lang_exec.c`（`%` 前端），与汇编器的符号表不是一套 |
-| 记号驻留 + arena | 改动面覆盖词法与 IR 两层，需全量回归；分析稿单列 T5 |
+| `--list` xref deduplication (`asm_note_ref`) | Needs a `(name, line)` hash set whose key is a pair, and only applies with `-l`, so the payoff is narrower than the three above. The analysis note measured 800,000 lines at 13.6s — worth doing, but it needs its own measurement (and the `--list` goldens have to be checked with it) |
+| Merge the relax round with the first pass | Would promote the `Asm` built by the relax round to the final layout: listing records, `asm_validate_decls`, global application and pass 2's size reset all need their semantics re-confirmed. Highest payoff (−21% on branch-free files), highest risk; a card of its own |
+| Linear `#const` scope lookup | Lives in `lang_exec.c` (the `%` frontend), a different symbol table from the assembler's |
+| Token interning + arena | Touches both the lexer and the IR, needing a full regression; T5 in the analysis note |
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 三处都改用哈希表 | 与本仓既有风格不一致（`reg_lookup`、`string_lookup` 都是排序 + 二分）；排序+二分无需管理桶与装载因子，代码量更小，`strcmp` 比较次数也更可预测 |
-| symtab 一次给到 65536 桶 | 空表就是 512KB，而 99% 的输入只有几十个符号；动态扩容的代价只在超大文件上出现 |
-| 只扩容 symtab，不动另两处 | `global` 那条的 1.22s 与符号表扩容无关（是 O(G·S) 的嵌套扫），不修就仍在 |
+| Switch all three to hash tables | Inconsistent with this repo's existing style (`reg_lookup` and `string_lookup` are both sort + binary search); sort + binary search needs no bucket or load-factor management, is less code, and its `strcmp` count is more predictable |
+| Give symtab 65536 buckets up front | An empty table would be 512KB, while 99% of inputs have a few dozen symbols; dynamic growth only costs anything on very large files |
+| Grow symtab only, leave the other two | The 1.22s on the `global` path has nothing to do with bucket count (it is an O(G·S) nested scan), so it stays |
 
-## 4. 后果
+## 4. Consequences
 
-- **输出零变化**：字节、符号顺序、重定位内容都不变；golden 与单测的期望值一条都不用改（本批唯一的测试增量是超大输入的**性能护栏**与 symtab 扩容后的查找正确性）。
-- 时间复杂度：`global` 应用 O(G·S) → O((S+G) log S)；重定位下标 O(R·S) → O((S+R) log S)；符号定义/查找在装载因子 1 下保持 O(1) 摊销。
-- 内存：symtab 多一个指针数组（`1024 × 8B` 起），大文件按需翻倍；另两处的临时排序表在函数结束时释放。
-- 顺带把 `LangSymtab` 从「值类型含大数组」变成「含指针」，任何 `memcpy`/`memset` 该结构的地方都必须改成 `init`/`free`——本仓只有 `asm_init`/`asm_dispose` 一处，已随之调整。
+- **Zero output change**: bytes, symbol order and relocation contents are all identical; not one golden or unit-test expectation needs editing (the only test additions here are a **performance guard** for very large inputs and a correctness test for lookups after symtab growth).
+- Time complexity: `global` application O(G·S) → O((S+G) log S); relocation indexes O(R·S) → O((S+R) log S); symbol definition and lookup stay O(1) amortized at load factor 1.
+- Memory: symtab gains one pointer array (from `1024 × 8B`), doubling on demand for large files; the temporary sorted tables in the other two places are freed when the function returns.
+- As a side effect, `LangSymtab` goes from "a value type containing a big array" to "containing a pointer", so anywhere that `memcpy`/`memset`s the struct must switch to `init`/`free` — this repo has exactly one such place, `asm_init`/`asm_dispose`, adjusted along with it.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 输入规模稳定超过百万级符号时，二分表的 `qsort` 常数会变成瓶颈（届时再考虑哈希）；
-- 若引入并行汇编，`LangSymtab` 的可变桶数组需要重新设计并发模型；
-- 若 `--list` 的 xref 改成哈希，D2/D3 的排序表可共用同一套小结构。
+- When inputs routinely exceed a million symbols, `qsort`'s constant on the binary-search tables becomes the bottleneck (then reconsider hashing);
+- if parallel assembly is introduced, `LangSymtab`'s mutable bucket array needs a concurrency model;
+- if `--list` xrefs move to a hash, D2/D3's sorted tables could share the same small structure.
 
-## 6. 依据
+## 6. References
 
-- 分析稿 `temp/analysis/2026-11-19-nasm-gap-analysis.md` §4.2（临时报告）。
-- 基线脚本：`tools/bench_assemble.py`（不入 CTest，计时判据人工核对）。
-- 实测见 `docs/development-log.md` 的 TC-034 条目。
+- Analysis note `temp/analysis/2026-11-19-nasm-gap-analysis.md` §4.2 (a temporary report).
+- Baseline script: `tools/bench_assemble.py` (not in CTest; timing verdicts are checked by hand).
+- Measurements in the TC-034 entry of `docs/development-log.md`.

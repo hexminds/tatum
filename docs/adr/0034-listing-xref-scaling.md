@@ -1,88 +1,88 @@
 ---
-title: 清单交叉引用的规模化（(名字,行) 哈希集 + 排序分组）
+title: "Listing cross-references at scale ((name,line) hash set plus sorted grouping)"
 adr_id: ADR-0034
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0034 清单交叉引用的规模化
+# ADR-0034 Listing cross-references at scale
 
-- **状态**：Accepted（用户 2026-11-19 选「做 `--list` 的 xref 去重」）
-- **日期**：2026-11-19
-- **影响范围**：`src/lang_asm.c` 的 `asm_note_ref` 与 `render_listing_symbols` 的交叉引用段
+- **Status**: Accepted (the user picked "deduplicate `--list` xrefs" on 2026-11-19)
+- **Date**: 2026-11-19
+- **Scope**: `asm_note_ref` in `src/lang_asm.c`, and the cross-reference part of `render_listing_symbols`
 
-## 1. 背景与问题
+## 1. Background and problem
 
-ADR-0028 引入清单的 `; symbols` 与 `; xref` 两节时，只考虑了正确性：引用在求值入口（`asm_eval` 的 `LANG_EXPR_IDENT`）逐条追加，同一 `(名字, 行)` 靠**线性扫已收集表**去重；渲染时再按符号**线性扫聚合表**，聚合内行号再**线性扫**一遍查重。三处都是「每项扫一遍已有的项」，规模一上来就是二次。
+When ADR-0028 introduced the listing's `; symbols` and `; xref` sections, only correctness was considered: references were appended one at a time at the evaluation entry point (`LANG_EXPR_IDENT` in `asm_eval`), and duplicates of the same `(name, line)` were suppressed by a **linear scan of the collected table**; rendering then did a **linear scan of the aggregate table** per symbol, and a **linear scan** of the line numbers inside each aggregate to deduplicate. All three are "scan the existing items per item", which is quadratic as soon as the input grows.
 
-实测（Release，`L_i: nop` + `jmp L_i` 各 N 条，引用能就地解析、全部进 `asm_note_ref`；对照组是同一语料不开 `-l`）：
+Measured (Release, N each of `L_i: nop` + `jmp L_i`, references resolved in place and all reaching `asm_note_ref`; the control group is the same corpus without `-l`):
 
-| N（引用数） | 纯汇编 | 开 `-l` | xref 开销 |
+| N (references) | Assemble only | With `-l` | xref cost |
 | --- | --- | --- | --- |
-| 25 000 | 0.122s | 0.856s | 0.733s |
-| 50 000 | 0.233s | 2.999s | 2.766s（3.8×） |
-| 100 000 | 0.470s | 11.128s | 10.658s（3.9×） |
+| 25,000 | 0.122s | 0.856s | 0.733s |
+| 50,000 | 0.233s | 2.999s | 2.766s (3.8×) |
+| 100,000 | 0.470s | 11.128s | 10.658s (3.9×) |
 
-规模翻倍、开销近 4 倍——典型二次。分析稿另测得 80 万行 13.6s（对照纯汇编 2.5s，5.4×），与之一致。
+Double the size, nearly 4× the cost — textbook quadratic. The analysis note separately measured 800,000 lines at 13.6s (against 2.5s for plain assembly, 5.4×), consistent with this.
 
-这条路径的输入只受**文件行数**影响，不受指令复杂度影响，所以它比 TC-034 修的那三条更容易被踩到：任何几百 KB 以上、开了 `-l` 的源码都会撞上。
+This path's input depends only on the **number of file lines**, not on instruction complexity, so it is easier to hit than the three fixed in TC-034: any source of a few hundred KB or more with `-l` will run into it.
 
-## 2. 决策
+## 2. Decision
 
-### D1 插入期去重改成 `(名字, 行)` 开放寻址哈希集
+### D1 Deduplication at insertion becomes a `(name, line)` open-addressing hash set
 
-`asm_note_ref` 的线性扫换成 FNV-1a 开放寻址表（初始 256 槽、装载因子 0.7 时翻倍），键是 `(名字, 行号)`。表项只存**名字指针**（名字的副本仍由 `xrefs[]` 独占持有，不重复分配），比较时先比行号再 `strcmp`。
+`asm_note_ref`'s linear scan is replaced by an FNV-1a open-addressing table (starting at 256 slots, doubling at load factor 0.7), keyed by `(name, line number)`. Entries store only a **name pointer** (the copy of the name is still owned solely by `xrefs[]`, not allocated twice), and comparison checks the line number before `strcmp`.
 
-- 选开放寻址而非链式：表项是三字的小结构、无删除，开放寻址省掉每项的 `next` 指针与 malloc。
-- 为什么插入期就要去重、而不是「全部追加、渲染时统一排序去重」：引用观测次数 = 引用数 × 求值趟数（两趟 + 松弛轮），全追加会让 `xrefs` 膨胀 2–3 倍，排序也要多排 2–3 倍。插入期去重后 `xrefs` 只留 distinct，内存与后段开销都最小。
+- Open addressing rather than chaining: entries are small three-word structs with no deletion, so open addressing saves the per-entry `next` pointer and malloc.
+- Why deduplicate at insertion rather than "append everything, sort and deduplicate at render time": the number of reference observations is references × evaluation passes (two passes plus relax rounds), so appending everything inflates `xrefs` 2–3× and makes sorting 2–3× bigger too. Deduplicating at insertion keeps `xrefs` down to distinct entries, minimizing both memory and the later stages.
 
-### D2 渲染期的聚合改成「排序 + 一次分组」
+### D2 Aggregation at render time becomes "sort once, group once"
 
-`render_listing_symbols` 原先对每条引用线性扫 `n_aggs` 找所属符号。改为：把 `xrefs` 的下标数组按 `(名字, 行)` 排序一次（O(R log R)），再顺序扫一遍分组——同名必然相邻，组内行号已升序（D1 保证组内无重复行）。
+`render_listing_symbols` used to linear-scan `n_aggs` per reference to find the owning symbol. Now the index array of `xrefs` is sorted by `(name, line)` once (O(R log R)) and then a single sequential pass groups it — entries with the same name are necessarily adjacent, and line numbers within a group are already ascending (D1 guarantees no duplicate lines in a group).
 
-顺带去掉「聚合内行号线性查重」与「每个聚合 `qsort` 行号」两步：D1 的去重已经保证组内 `(名字,行)` 唯一，D2 的排序键含行号，组内天然升序。
+This also drops "linear duplicate check of line numbers within an aggregate" and "`qsort` the line numbers of each aggregate": D1's deduplication already makes `(name,line)` unique within a group, and D2's sort key includes the line number, so each group comes out ascending for free.
 
-### D3 聚合排序由插入排序改 `qsort`，比较键 `(最小行, 首次引用序)`
+### D3 Aggregate ordering moves from insertion sort to `qsort`, keyed by `(min line, first-reference order)`
 
-聚合之间原先用插入排序按「最小引用行」升序（O(U²)，U 为被引用符号数）。改为 `qsort`，键是 `(最小引用行, 首次引用序)`。
+Aggregates used insertion sort by "smallest referencing line" ascending (O(U²), U being the number of referenced symbols). Now `qsort` keys on `(min line, first-reference order)`.
 
-**两个键缺一不可**：原插入排序只在 `aggs[j-1].min > cur.min` 时交换，相同最小值保持创建序（稳定）——而创建序就是「首次被引用的先后」。只按最小行排序会让**同一行引用两个不同符号**（如 `dw A-B`）的输出顺序变成未定义，与既有清单不再逐字节一致。
+**Both keys are required**: the old insertion sort only swapped when `aggs[j-1].min > cur.min`, so equal minima kept their creation order (stable) — and creation order is "the order in which they were first referenced". Sorting on the minimum line alone makes the output order undefined when **two different symbols are referenced on the same line** (e.g. `dw A-B`), so the listing would no longer be byte-identical to the existing one.
 
-### D4 本批不做
+### D4 Not in this batch
 
-| 项 | 为什么不在本批 |
+| Item | Why not this batch |
 | --- | --- |
-| 名字驻留（intern）让比较退化成指针相等 | 属 ADR-0033 D4 的「记号驻留 + arena」那一批，改动覆盖词法与 IR 两层；本批的 `strcmp` 只在排序与哈希冲突时发生，已不是瓶颈 |
-| `; symbols` 段的渲染开销 | 那一段是「每符号一行文本」，O(S) 无法再降；`--list` 的产物大小由它决定，不是复杂度问题 |
-| 清单的字节列渲染 | 同上，O(字节数)，与 xref 无关 |
+| Name interning, so comparisons reduce to pointer equality | Belongs to the "token interning + arena" batch of ADR-0033 D4, and touches both the lexer and the IR; this batch's `strcmp` only runs during sorting and hash collisions, so it is no longer the bottleneck |
+| Rendering cost of the `; symbols` section | That section is "one line of text per symbol", O(S), which cannot go lower; the output size of `--list` is what it is, not a complexity problem |
+| The listing's byte-column rendering | Same: O(bytes), unrelated to xrefs |
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 三处全换哈希（含聚合） | 聚合是**批处理**，一遍排序分组即可，比维护第二张表更少代码；本仓既有风格也是「排序 + 二分/分组」（ADR-0029、ADR-0033） |
-| 只在渲染期排序去重，插入期完全不做 | `xrefs` 会膨胀 2–3 倍（求值趟数），排序成本也跟着涨；而且 `asm_note_ref` 的调用点在求值热路径上，留一个 O(R) 追加虽便宜，但内存代价换不回来 |
-| 用 `(名字, 行)` 排序替代哈希做插入期去重 | 插入是**在线**的，排序只能批处理；要靠二分就得每插一条维护有序数组（O(R) 搬移），等于没优化 |
-| `-l` 时给个「xref 上限」开关 | 治不了根：用户要的就是完整 xref；而且多一个开关就多一套语义与测试面 |
+| Replace all three with hashes, aggregation included | Aggregation is **batch** work: one sort plus one grouping pass beats maintaining a second table, in less code; this repo's existing style is "sort, then binary search or group" (ADR-0029, ADR-0033) |
+| Sort and deduplicate only at render time, nothing at insertion | `xrefs` would inflate 2–3× (evaluation passes) and the sorting cost would grow with it; besides, `asm_note_ref` is called from the evaluation hot path, and an O(R) append is cheap in time but its memory cost cannot be recovered |
+| Use a `(name, line)` sort instead of a hash for insertion-time deduplication | Insertion is **online** while sorting is batch; binary search would mean keeping a sorted array across every insert (O(R) shifting), which is no optimization at all |
+| Add an "xref cap" switch when `-l` is on | It does not treat the cause: the user wants the complete xref, and every new switch adds a semantics surface and a test surface |
 
-## 4. 后果
+## 4. Consequences
 
-- **清单产物逐字节不变**：`golden_lang_listing` 与单测里的行号断言一条都不改；顺序语义（按最小引用行升序、同最小行按首次引用序、组内行号升序）由 D2/D3 显式保住。
-- 不开 `-l` 时零成本：`asm_note_ref` 仍以 `want_list` 早退。
-- 复杂度：插入 O(1) 摊销（表按装载因子翻倍），聚合 O(R log R)，聚合排序 O(U log U)。总计从 O(R²) 降到 O(R log R)。
-- 内存：多一张哈希表（`256 × 24B` 起，按 distinct 引用数翻倍），但 `xrefs` 因为插入期去重而**变小**（原先是 distinct 项，现在还是 distinct，不多不少——节省来自聚合阶段的临时结构）。
+- **Listing output is byte-identical**: not one line-number assertion in `golden_lang_listing` or the unit tests changes; the ordering semantics (ascending smallest referencing line, ties broken by first-reference order, ascending line numbers within a group) are preserved explicitly by D2/D3.
+- Zero cost without `-l`: `asm_note_ref` still returns early on `want_list`.
+- Complexity: insertion O(1) amortized (the table doubles by load factor), aggregation O(R log R), aggregate sorting O(U log U). Overall O(R²) → O(R log R).
+- Memory: one extra hash table (from `256 × 24B`, doubling with the distinct reference count), but `xrefs` **shrinks** thanks to insertion-time deduplication (distinct before, distinct after, no more and no less — the saving comes from the temporary structures in the aggregation phase).
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 若 `--list` 的产物本身成为瓶颈（而不只是耗时），再考虑给 xref 分页或只输出到文件尾部；
-- 若引入名字驻留，D1 的比较可以先比指针、冲突时才 `strcmp`；
-- 若将来要支持「引用次数」而非「引用行号」，D1 的键要加维度。
+- If `--list`'s output itself becomes the bottleneck (not just the time), consider paginating xrefs or emitting them only at the end of the file;
+- if name interning arrives, D1's comparison can try pointer equality first and fall back to `strcmp` on collision;
+- if "reference counts" rather than "reference line numbers" are wanted later, D1's key needs another dimension.
 
-## 6. 依据
+## 6. References
 
-- 分析稿 `temp/analysis/2026-11-19-nasm-gap-analysis.md` §4.2（临时报告）。
-- 实测口径与脚本：`temp/bench_list.py`（临时脚本，不入库；同 `tools/bench_assemble.py` 一样不进 CTest）。
-- 实测见 `docs/development-log.md` 的 TC-035 条目。
+- Analysis note `temp/analysis/2026-11-19-nasm-gap-analysis.md` §4.2 (a temporary report).
+- Measurement setup and script: `temp/bench_list.py` (a temporary script, not committed; like `tools/bench_assemble.py` it is not in CTest).
+- Measurements in the TC-035 entry of `docs/development-log.md`.
