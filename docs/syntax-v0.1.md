@@ -1,7 +1,7 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.101
+version: 1.102
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -935,8 +935,15 @@ MASM 预处理构造的错误归三个码：`AS287`（`MACRO`/`ENDM`/`REPT`/`IF`
 1/2/4；`TYPEDEF`（`PTR BYTE/WORD/DWORD/FWORD/QWORD/TBYTE`、`NEAR`/
 `FAR` 或别名指向既有类型名）。实例化 `p Point <初值…>` 按字段布局写字节；
 字段名记 `type.field` 偏移常量，`var.field` 按变量名关联的类型取字段偏移
-加变量地址。新增一元运算符 `MASK`/`WIDTH`（仅 RECORD 字段）。其余 B4 项
-（`COMM`）仍报 `AS282`。
+加变量地址。新增一元运算符 `MASK`/`WIDTH`（仅 RECORD 字段）。
+
+**公共变量**（TC-332）：`COMM [[NEAR|FAR]] [langtype] label:type[:count]
+[, …]` 保留未初始化空间；`type` 为内建标量或结构/`TYPEDEF` 名，`count`
+为常量表达式（缺省 1）。`NEAR` 是缺省距离，语言类型前缀（`C`/`BASIC`/
+`FORTRAN`/`PASCAL`/`SYSCALL`/`STDCALL`）接受并忽略，`FAR` 仍报 `AS282`。
+tiny 模型落入 `_TEXT`（未初始化字节按 `0x00` 写出），small 模型落入
+`_BSS`（不进文件字节）；`TYPE`/`LENGTH`/`SIZE` 与结构成员访问
+`p.field` 可用。
 
 `-f bin` 的布局是确定的：段序固定 `_TEXT → _DATA → CONST → _BSS →
 STACK → FAR_DATA*`，同角色按出现序；每段从 16 字节边界开始、基址从 0
@@ -951,7 +958,7 @@ tiny 的 COM 前缀由用户显式 `ORG` 决定。`.DATA?`/`.STACK` 不产生初
 `@stack` = tiny 的 `_TEXT` / small 的 `STACK` 段落值；`@CodeSize` =
 `@DataSize` = 0。`ASSUME` 仍按 ADR-0217 忽略，用户需自行装载 `DS`。
 
-白名单外（`COMM`、
+白名单外（
 `PROC` 形参/`LOCAL`/`USES`/`INVOKE`、非 `AT` 的 `SEGMENT`、
 `GROUP`/`DGROUP` 伪指令、far 模型与对象格式）统一报 `AS282`，带源位置。
 `--compat=asm86|asm86-v2` 与 `--rom-size/--rom-fill/--rom-checksum` 对

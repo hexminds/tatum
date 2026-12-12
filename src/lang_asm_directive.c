@@ -1760,7 +1760,7 @@ static bool masm_reject_word(const char *w) {
         "if", "ife", "ifdef", "ifndef", "ifb", "ifnb", "ifidn", "ifidni",
         "else", "elseif", "endif", "include", "includelib", "model", "code",
         "data", "stack", "const", "fardata",
-        "group", "invoke", "proto", "comm", "ddq",
+        "group", "invoke", "proto", "ddq",
         "option", "externdef", "includelib",
         NULL
     };
@@ -1933,6 +1933,200 @@ static bool masm_stack_stmt(Asm *a, const LangIrStmt *s, size_t body) {
     }
     a->seen_stmt = true;
     return true;
+}
+
+/* MASM 语言类型关键字（COMM/PROC 等声明的前缀）：对 bin 字节无影响，
+ * 接受并忽略（ADR-0231 B4）。 */
+static bool masm_langtype(const char *w) {
+    return strcasecmp(w, "c") == 0 || strcasecmp(w, "basic") == 0 ||
+           strcasecmp(w, "fortran") == 0 || strcasecmp(w, "pascal") == 0 ||
+           strcasecmp(w, "syscall") == 0 || strcasecmp(w, "stdcall") == 0;
+}
+
+/* 内建标量类型名 → 元素尺寸（MASM 6.11）；非内建返回 0。 */
+static int64_t masm_builtin_size(const char *w) {
+    if (strcasecmp(w, "byte") == 0 || strcasecmp(w, "sbyte") == 0) {
+        return 1;
+    }
+    if (strcasecmp(w, "word") == 0 || strcasecmp(w, "sword") == 0) {
+        return 2;
+    }
+    if (strcasecmp(w, "dword") == 0 || strcasecmp(w, "sdword") == 0) {
+        return 4;
+    }
+    if (strcasecmp(w, "fword") == 0) {
+        return 6;
+    }
+    if (strcasecmp(w, "qword") == 0) {
+        return 8;
+    }
+    if (strcasecmp(w, "tbyte") == 0) {
+        return 10;
+    }
+    return 0;
+}
+
+/* `COMM [[NEAR|FAR]] [langtype] label:type[:count] [, …]`：公共未初始化
+ * 变量（ADR-0231 B4 最后一项）。距离/语言类型前缀「粘性」——对同一语句
+ * 后续逗号分隔的声明生效直到显式改回；FAR 属 B6 报 AS282。存储复用 `?`
+ * 的保留路径：第一趟推进段尺寸并登记符号，第二趟填 0x00 但不 mark_init
+ * （未初始化数据不进 ROM 映像的初值前缀）。 */
+static bool masm_comm(Asm *a, const LangIrStmt *s, size_t body) {
+    if (a->masm_model == 0) {
+        diag_error_c_at("AS282", a->file, s->line, s->col,
+                        "COMM requires .MODEL");
+        return false;
+    }
+    const char *segname = a->masm_model == 1 ? "_TEXT" : "_BSS";
+    int         role = a->masm_model == 1 ? 1 : 4;
+    int         saved_cur = a->cur;
+    int         idx = masm_open_seg(a, segname, role);
+    if (idx < 0) {
+        diag_error_c_at("AS282", a->file, s->line, s->col,
+                        "cannot mix explicit SEGMENT with simplified segments");
+        return false;
+    }
+    Section *sc = &a->secs[idx];
+
+    Slice *slices = NULL;
+    size_t nslice = 0;
+    if (!split_operands(a, s->v, s->n, body + 1, s->line, s->col, &slices,
+                        &nslice)) {
+        a->cur = saved_cur;
+        return false;
+    }
+
+    bool far = false;
+    bool ok = true;
+    for (size_t i = 0; ok && i < nslice; i++) {
+        size_t k = slices[i].start;
+        size_t end = slices[i].start + slices[i].len;
+
+        while (k < end && s->v[k].kind == LANG_TOK_IDENT) {
+            const char *w = s->v[k].text;
+            if (strcasecmp(w, "far") == 0) {
+                far = true;
+                k++;
+            } else if (strcasecmp(w, "near") == 0) {
+                far = false;
+                k++;
+            } else if (masm_langtype(w)) {
+                k++;
+            } else {
+                break;
+            }
+        }
+        if (far) {
+            const LangTok *at = (k < end) ? &s->v[k] : &s->v[end - 1];
+            diag_error_c_at("AS282", a->file, at->line, at->col,
+                            "COMM FAR is not supported");
+            ok = false;
+            break;
+        }
+        if (k >= end || s->v[k].kind != LANG_TOK_IDENT) {
+            diag_error_c_at("AS282", a->file, s->v[slices[i].start].line,
+                            s->v[slices[i].start].col,
+                            "COMM requires label:type[:count]");
+            ok = false;
+            break;
+        }
+        const char *label = s->v[k].text;
+        int         lab_line = s->v[k].line;
+        int         lab_col = s->v[k].col;
+        k++;
+        if (k >= end || !is_punct(&s->v[k], ":")) {
+            diag_error_c_at("AS282", a->file, lab_line, lab_col,
+                            "COMM requires label:type[:count]");
+            ok = false;
+            break;
+        }
+        k++;
+        if (k >= end || s->v[k].kind != LANG_TOK_IDENT) {
+            diag_error_c_at("AS282", a->file, lab_line, lab_col,
+                            "COMM requires a type for '%s'", label);
+            ok = false;
+            break;
+        }
+        const char *type = s->v[k].text;
+        int         ty_line = s->v[k].line;
+        int         ty_col = s->v[k].col;
+        k++;
+
+        int64_t esize = masm_builtin_size(type);
+        bool    is_ty = false;
+        if (esize == 0) {
+            esize = masm_type_size(a, type);
+            is_ty = esize != 0;
+        }
+        if (esize == 0) {
+            diag_error_c_at("AS012", a->file, ty_line, ty_col,
+                            "undefined type '%s'", type);
+            ok = false;
+            break;
+        }
+
+        int64_t count = 1;
+        if (k < end) {
+            if (!is_punct(&s->v[k], ":")) {
+                diag_error_c_at("AS282", a->file, s->v[k].line, s->v[k].col,
+                                "unexpected token in COMM declaration");
+                ok = false;
+                break;
+            }
+            k++;
+            if (k >= end) {
+                diag_error_c_at("AS282", a->file, s->v[end - 1].line,
+                                s->v[end - 1].col,
+                                "COMM count requires an expression");
+                ok = false;
+                break;
+            }
+            LangExpr *ce = NULL;
+            if (!asm_parse_expr(a, s->v + k, end - k, &ce)) {
+                ok = false;
+                break;
+            }
+            if (expr_has_symbol(a, ce)) {
+                diag_error_c_at("AS282", a->file, s->v[k].line, s->v[k].col,
+                                "COMM count requires a constant");
+                lang_expr_free(ce);
+                ok = false;
+                break;
+            }
+            bool cok = asm_eval(a, ce, &count, REF_ACC_ADDR);
+            lang_expr_free(ce);
+            if (!cok) {
+                ok = false;
+                break;
+            }
+            if (count < 0) {
+                diag_error_c_at("AS282", a->file, s->v[k].line, s->v[k].col,
+                                "COMM count cannot be negative");
+                ok = false;
+                break;
+            }
+        }
+
+        uint64_t total = (uint64_t)esize * (uint64_t)count;
+        if (a->pass == 1) {
+            if (!asm86_def_label(a, label, lab_line, lab_col, (int)esize)) {
+                ok = false;
+                break;
+            }
+            asm86_length_set(a, label, count);
+            if (is_ty) {
+                masm_sym_ty_set(a, label, type);
+            }
+            sc->size += total;
+        } else {
+            sbuf_fill(&sc->bytes, 0x00, total);
+        }
+    }
+
+    a->cur = saved_cur;
+    a->seen_stmt = true;
+    free(slices);
+    return ok;
 }
 
 bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
@@ -2275,6 +2469,9 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             }
             a->masm_bss = false;
             return true;
+        }
+        if (strcasecmp(w, "comm") == 0) {
+            return masm_comm(a, s, body);
         }
         if (strcasecmp(w, "public") == 0 || strcasecmp(w, "extrn") == 0 ||
             strcasecmp(w, "extern") == 0 || strcasecmp(w, "title") == 0 ||

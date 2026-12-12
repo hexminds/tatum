@@ -21955,8 +21955,6 @@ static void run_tests(void) {
                          "unsupported MASM construct");
         asm_fail_msg_opt("INCLUDE DOS.INC\n", &mo,
                          "unsupported MASM construct");
-        asm_fail_msg_opt("X COMM DWORD:1\n", &mo,
-                         "unsupported MASM construct");
         asm_fail_msg_opt("F PROC USES AX\n", &mo, "PROC parameters");
         asm_fail_msg_opt("T DB 2 DUP()\n", &mo,
                          "DUP requires at least one initializer");
@@ -22181,6 +22179,74 @@ static void run_tests(void) {
                          "duplicate field 'x' in type 'P'");
         asm_fail_msg_opt("P STRUCT\n  x DW 1\nP ENDS\nMOV AX, MASK x\n", &mo,
                          "undefined record field 'x'");
+
+        /* TC-332 / ADR-0231 B4：COMM 公共变量（未初始化存储）。期望字节
+         * 按 MASM 6.11 16 位语义手工推导：落段 tiny→_TEXT、small→_BSS，
+         * 未初始化字节走 `?` 路径（不 mark_init，ROM 映像不复制初值前
+         * 的空洞）。 */
+
+        /* tiny：COMM 在代码前保留 3 字节，不产出字节；TYPE/LENGTH/SIZE
+         * 由元素尺寸与计数派生。 */
+        {
+            const unsigned char want[] = {
+                0xB8, 0x01, 0x00, /* MOV AX, TYPE buf = 1 */
+                0xB8, 0x03, 0x00, /* MOV AX, LENGTH buf = 3 */
+                0xB8, 0x03, 0x00  /* MOV AX, SIZE buf = 3 */
+            };
+            asm_ok_opt(".model tiny\n"
+                       "COMM buf:BYTE:3\n"
+                       ".code\n"
+                       "MOV AX, TYPE buf\n"
+                       "MOV AX, LENGTH buf\n"
+                       "MOV AX, SIZE buf\n",
+                       &mo, want, sizeof want);
+        }
+
+        /* tiny：COMM 在代码后，未初始化字节按 0x00 填入同一 _TEXT 段。 */
+        asm_ok_opt(".model tiny\n.code\nnop\nCOMM buf:BYTE:3\n", &mo,
+                   (const unsigned char *)"\x90\x00\x00\x00", 4);
+
+        /* NEAR 前缀与逗号分隔的多声明：一条语句保留多个未初始化块。 */
+        asm_ok_opt(".model tiny\n.code\nnop\nCOMM NEAR a:WORD, b:BYTE:2\n",
+                   &mo, (const unsigned char *)"\x90\x00\x00\x00\x00", 5);
+
+        /* 语言类型前缀（C）接受并忽略，不影响字节输出。 */
+        asm_ok_opt(".model tiny\n.code\nnop\nCOMM C a:BYTE\n", &mo,
+                   (const unsigned char *)"\x90\x00", 2);
+
+        /* 结构类型：TYPE/SIZE 取结构尺寸，`p.field` 成员访问可解析。 */
+        {
+            const unsigned char want[] = {
+                0xB8, 0x04, 0x00, /* MOV AX, TYPE p = 4 */
+                0xB8, 0x04, 0x00, /* MOV AX, SIZE p = 4 */
+                0xA1, 0x00, 0x00, /* MOV AX, p.x = [p+0] */
+                0xA1, 0x02, 0x00  /* MOV AX, p.y = [p+2] */
+            };
+            asm_ok_opt(".model tiny\n"
+                       "Point STRUCT\n"
+                       "  x DW 1\n"
+                       "  y DW 2\n"
+                       "Point ENDS\n"
+                       "COMM p:Point\n"
+                       ".code\n"
+                       "MOV AX, TYPE p\n"
+                       "MOV AX, SIZE p\n"
+                       "MOV AX, p.x\n"
+                       "MOV AX, p.y\n",
+                       &mo, want, sizeof want);
+        }
+
+        /* small：COMM 落入 _BSS（未初始化段），不进文件输出。 */
+        asm_ok_opt(".model small\nCOMM total:WORD\n.code\nnop\n", &mo,
+                   (const unsigned char *)"\x90", 1);
+
+        /* 负例：FAR、未知类型、重复声明、无 .MODEL、缺类型。 */
+        asm_fail_msg_opt(".model tiny\nCOMM FAR x:BYTE\n", &mo, "COMM FAR");
+        asm_fail_msg_opt(".model tiny\nCOMM x:FOO\n", &mo, "undefined type");
+        asm_fail_msg_opt(".model tiny\nCOMM x:BYTE\nCOMM x:WORD\n", &mo,
+                         "duplicate symbol 'x'");
+        asm_fail_msg_opt("COMM x:BYTE\n", &mo, "COMM requires .MODEL");
+        asm_fail_msg_opt(".model tiny\nCOMM x\n", &mo, "requires");
     }
 
     /* ---------------- TC-307 / ADR-0218：MASM 简化段（tiny/small） ------- */
