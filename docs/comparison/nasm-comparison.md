@@ -1,8 +1,8 @@
 ---
 title: Tatum 与 NASM 架构对比报告
 doc_id: COMPARE-NASM
-version: 0.4
-status: Draft
+version: 0.5
+status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false

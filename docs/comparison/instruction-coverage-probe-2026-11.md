@@ -1,8 +1,8 @@
 ---
 title: 16/32/64 位指令覆盖与 tatum-dbg 执行能力探针报告（2026-11-29）
 doc_id: COMPARE-COVERAGE-PROBE
-version: 0.4
-status: Draft
+version: 0.5
+status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-03
 source_of_truth: false

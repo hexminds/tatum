@@ -2,10 +2,10 @@
 title: 匹配 / 选择 / 编码三层职责与宽度默认的取证方式
 doc_id: ADR-0054
 adr_id: ADR-0054
-version: 0.9
-status: Proposed
+version: 0.10
+status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-12
 source_of_truth: true
 ---
 

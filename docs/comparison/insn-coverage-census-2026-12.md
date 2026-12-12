@@ -1,8 +1,8 @@
 ---
 title: 指令助记符普查（2026-12-02）
 doc_id: COMPARE-INSN-CENSUS
-version: 0.6
-status: Draft
+version: 0.7
+status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-03
 source_of_truth: false

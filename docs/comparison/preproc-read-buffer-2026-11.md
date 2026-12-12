@@ -1,8 +1,8 @@
 ---
 title: 预处理器按行读入与环形流读入的对比
 doc_id: COMPARE-PP-READ
-version: 0.3
-status: Draft
+version: 0.4
+status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false

@@ -1,10 +1,10 @@
 ---
 title: APX 批次三：`add` 的立即数形状（EVEX map4 的 `ibs`/`iz` 尾随立即数）
 adr_id: ADR-0176
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 

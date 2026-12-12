@@ -1,8 +1,8 @@
 ---
 title: libjpeg-turbo NASM 语料实测：32/64 位 3.7 万行的端到端验证
 doc_id: REPORT-LJT-CORPUS
-version: 0.5
-status: Draft
+version: 0.6
+status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false

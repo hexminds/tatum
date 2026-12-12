@@ -1,8 +1,8 @@
 ---
 title: IBM 5150 BIOS 移植报告：8KB ROM 的语义等价验证
 doc_id: REPORT-BIOS-5150
-version: 0.8
-status: Draft
+version: 0.9
+status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false

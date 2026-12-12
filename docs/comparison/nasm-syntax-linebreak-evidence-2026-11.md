@@ -1,8 +1,8 @@
 ---
 title: 换行处理与 NASM 兼容剩余缺口取证报告（2026-11-29）
 doc_id: COMPARE-LB-NASM
-version: 0.2
-status: Draft
+version: 0.3
+status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false

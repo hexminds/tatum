@@ -1,8 +1,8 @@
 ---
 title: Intel XED 作为交叉验证来源（2026-12）
 doc_id: COMPARE-INTELXED
-version: 0.2
-status: Draft
+version: 0.3
+status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-02
 source_of_truth: false

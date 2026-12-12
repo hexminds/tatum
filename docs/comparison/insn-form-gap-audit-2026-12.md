@@ -1,8 +1,8 @@
 ---
 title: 形式级缺口审计（2026-12-03）
 doc_id: COMPARE-INSN-FORM-GAP
-version: 0.9
-status: Accepted
+version: 0.10
+status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-03
 source_of_truth: false

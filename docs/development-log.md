@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.419
+version: 0.420
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -8205,3 +8205,32 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `MASK`/`WIDTH` 的 `type.field` 偏移对 RECORD 字段求值为位移（`Color.fore`
   = 0），与 MASM 的 `TYPE` 语义一致。
 - **提交**：未提交（未获授权）。
+
+## 2026-12-12 文档索引架构治理（ADR-0232 / TC-333–335，L0+L3）
+
+- **背景**：提交 `da1f544`（L0）修补四处索引漂移后，对 `docs/` 305 份文档
+  做结构审计，发现依据层分散、§1.2 杂物抽屉、Draft+true 状态冲突、
+  ADR 文件与索引状态不一致、门禁不覆盖子目录五类系统性问题。
+  funnyddq 2026-12-12 明确批准 ADR-0232 的 D1–D5 全部。
+- **决策**：ADR-0232（Accepted）定五项子决策：依据层归一、§1.2 三组拆分、
+  状态语义（`Archived` + `source_of_truth` 口径 + ADR 状态对齐）、
+  ADR 索引分层（主表 + `adr/digests/` 五卷）、门禁扩展全子目录。
+- **TC-333**：`check_docs.py` 新增 `check_subdir_coverage()` 与
+  `check_self_claims()`，红阶段 2 条失败、绿阶段 12 类自检全过；
+  全仓 `check_docs` OK（305 docs / 232 ADR）。
+- **TC-334**：`compatibility/` 单份报告 `git mv` 进 `comparison/`（正文不动）；
+  `00-index.md` §1.3→决策、§1.5→依据与取证，§1.2 拆三组；报告落盘
+  2026-11-18 由 git 查得并登记。
+- **TC-335**：16 份 comparison 报告状态迁 `Archived`；两份 Draft+true
+  设计文档降 false；ADR-0054/0176 状态对齐索引（均 Accepted）；
+  `adr/README.md` 主表由 141 KB 压到 41 KB，完整摘要下沉 5 份分卷；
+  `development-status` 受控文档 304→310、ID 引用 6182→6381、ADR 231→232。
+- **验证**：`check_docs` OK（310 docs / 309 ids / 1537 links / 6381 refs /
+  232 ADR）；`check_docs --selftest` 12 类全过；`doc_version --check` OK
+  （23 份已升版）；`check_context_budget --boot` OK（8641 tokens）。
+  未跑 ctest/构建（纯文档与门禁脚本，按验证矩阵豁免）。
+- **偏离**：① TC-333 复用脚本内建 `_selftest()` 而非新建测试文件；
+  ② 自述断言只实现「06 份数」窄断言（`§N` 跨文档引用会误报，目标
+  存在性由既有 `check_links` 覆盖）；③ TC-334 报告迁移只改路径；
+  ④ ADR-0054/0176 只改 frontmatter 状态，正文「待确认」措辞留待复审。
+- **提交**：未提交（用户选择草稿先不提交，待本轮完成后另定）。

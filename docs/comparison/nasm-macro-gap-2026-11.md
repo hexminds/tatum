@@ -1,8 +1,8 @@
 ---
 title: NASM 宏与预处理器能力差距（2026-11）
 doc_id: COMPARE-NASM-MACRO-GAP
-version: 0.12
-status: Draft
+version: 0.13
+status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false

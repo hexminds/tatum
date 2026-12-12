@@ -1,11 +1,11 @@
 ---
 title: 机器码执行引擎设计（离线解释执行）
 doc_id: DESIGN-EXEC
-version: 0.7
+version: 0.8
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-01
-source_of_truth: true
+last_reviewed: 2026-12-12
+source_of_truth: false
 ---
 
 # 机器码执行引擎设计（离线解释执行）

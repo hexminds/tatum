@@ -1,8 +1,8 @@
 ---
 title: Tatum vs NASM 差距分析与改进落地报告（2026-11）
 doc_id: COMPARE-NASM-GAPS
-version: 1.7
-status: Draft
+version: 1.8
+status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-02
 source_of_truth: false
