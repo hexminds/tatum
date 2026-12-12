@@ -103,13 +103,21 @@ def has_site_entry(directory: Path) -> bool:
     return (directory / "index.md").is_file() or (directory / "README.md").is_file()
 
 
-def check(docs: Path, site: bool, strict: bool) -> tuple[int, list[Finding], list[Finding]]:
-    """返回 (检查的链接数, 错误, outside 提示)。"""
+def check(
+    docs: Path, site: bool, strict: bool, include_translations: bool = False
+) -> tuple[int, list[Finding], list[Finding]]:
+    """返回 (检查的链接数, 错误, outside 提示)。
+
+    默认跳过 zh-Hans 译文目录：其中的相对链接按英文源布局书写，从译文位置
+    解析必然越界；译文完整性由站点镜像（--site）单独校验。
+    """
     errors: list[Finding] = []
     outside: list[Finding] = []
     checked = 0
 
     for file in sorted(docs.rglob("*.md")):
+        if not include_translations and "zh-Hans" in file.parts:
+            continue
         for _, raw in iter_targets(file):
             if raw.startswith(SKIP_PREFIXES) or raw.startswith("/"):
                 continue
@@ -191,6 +199,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="把 docs/ 之外的链接也判错（默认只提示）",
     )
+    parser.add_argument(
+        "--include-translations",
+        action="store_true",
+        help="连同 zh-Hans 译文目录一起检查（默认跳过，译文由站点镜像校验）",
+    )
     parser.add_argument("--max-details", type=int, default=50, help="最多打印多少条明细")
     args = parser.parse_args(argv)
 
@@ -201,7 +214,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"doc_links: 文档目录不存在：{docs}", file=sys.stderr)
         return 2
 
-    checked, errors, outside = check(docs, args.site, args.strict)
+    # 站点镜像里的译文链接已由 prepare-docs 改写正确，--site 时一并校验；
+    # 源文档默认跳过译文目录（其相对链接按英文源布局书写，在译文位置解析会误报）。
+    include_zh = args.include_translations or args.site
+    checked, errors, outside = check(docs, args.site, args.strict, include_translations=include_zh)
     report(docs, root, checked, errors, outside, max(1, args.max_details))
     return 1 if errors else 0
 

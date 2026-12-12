@@ -359,6 +359,7 @@ def render(entries, stats, usages):
         "status: Accepted",
         "owner: funnyddq",
         "last_reviewed: 2026-11-21",
+        "category: quality",
         "source_of_truth: false",
         "---",
         "",

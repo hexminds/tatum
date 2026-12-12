@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 EXEMPT_NAMES = {"test-cases.md", "diagnostics.md", "0000-template.md"}
-EXEMPT_DIRS = {"superpowers"}
+EXEMPT_DIRS = {"superpowers", "zh-Hans"}
 VERSION_RE = re.compile(r"^version:\s*(\d+)\.(\d+)\s*$", re.MULTILINE)
 DATE_LINE_RE = re.compile(r"^last_reviewed:\s*.*$", re.MULTILINE)
 

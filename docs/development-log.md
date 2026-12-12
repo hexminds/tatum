@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.422
+version: 0.423
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -8249,3 +8249,22 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `archive/2026-11/`，并未删除；原判断有误。本条把历史链接改指归档路径，
   并移除 `website/.vitepress/config.mts` 的 `ignoreDeadLinks` 特例，
   死链从 1 降为 0。改历史行属纠错（目标仍在，只是路径过期），留此记录。
+
+## 2026-12-12 ADR-0234 bilingual docs framework (English as source of truth)
+
+- **Context**: preparing the project for open source; docs must become bilingual
+  with English authoritative. funnyddq approved three decisions: scaffold the
+  framework first (translate body text in batches), English at the root + Chinese
+  under zh-Hans, English becomes the source of truth.
+- **Structure**: `docs/` root is the English source (site `/`); new `docs/zh-Hans/`
+  is the Chinese translation mirror (site `/zh-Hans/`). Root `README.md` is English,
+  `README.zh-Hans.md` Chinese, with reciprocal language-switch links. `prepare-docs.mjs`
+  runs two mirror passes resolving links against the English source layout; VitePress
+  `locales` parameterizes nav/sidebar/search/badges, Chinese uses `lang="zh-Hans"`.
+- **Gate adaptation**: `check_docs.py`/`doc_version.py` exclude the `zh-Hans/` derived
+  directory; `check_doc_links.py` skips source translations and covers them in the
+  mirror via `--site`. `AGENTS.md` 0.14→0.16 records the bilingual and English-default
+  policy; new ADR-0234, ADRs 233→234.
+- **Verification**: `npm run docs:build` 624 English / 310 Chinese pages with both
+  `lang` values and the switcher correct; `check_doc_links --site` 2829 links pass;
+  all seven gates and `context-boot` green (312 docs / 6401 refs / 234 ADR).

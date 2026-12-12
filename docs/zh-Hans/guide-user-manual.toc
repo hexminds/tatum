@@ -1,0 +1,90 @@
+\contentsline {chapter}{关于本手册}{2}{chapter*.1}%
+\contentsline {section}{怎么读这本书}{2}{section*.2}%
+\contentsline {chapter}{\numberline {第1章\hspace {.3em}}概览}{6}{chapter.1}%
+\contentsline {section}{\numberline {1.1}tatum 是什么}{6}{section.1.1}%
+\contentsline {section}{\numberline {1.2}第一个程序}{6}{section.1.2}%
+\contentsline {section}{\numberline {1.3}一个完整的 16 位引导扇区}{6}{section.1.3}%
+\contentsline {section}{\numberline {1.4}设计取向：明确优先于隐式}{7}{section.1.4}%
+\contentsline {chapter}{\numberline {第2章\hspace {.3em}}命令行}{8}{chapter.2}%
+\contentsline {section}{\numberline {2.1}调用形式}{8}{section.2.1}%
+\contentsline {section}{\numberline {2.2}选项全表}{8}{section.2.2}%
+\contentsline {section}{\numberline {2.3}常用组合}{9}{section.2.3}%
+\contentsline {section}{\numberline {2.4}配置文件}{10}{section.2.4}%
+\contentsline {chapter}{\numberline {第3章\hspace {.3em}}源文件与语句规则}{11}{chapter.3}%
+\contentsline {section}{\numberline {3.1}语句边界}{11}{section.3.1}%
+\contentsline {section}{\numberline {3.2}注释}{11}{section.3.2}%
+\contentsline {section}{\numberline {3.3}续行}{11}{section.3.3}%
+\contentsline {section}{\numberline {3.4}大小写}{11}{section.3.4}%
+\contentsline {section}{\numberline {3.5}标识符与字面量}{11}{section.3.5}%
+\contentsline {section}{\numberline {3.6}元语句前缀}{12}{section.3.6}%
+\contentsline {chapter}{\numberline {第4章\hspace {.3em}}宏与元语句}{13}{chapter.4}%
+\contentsline {section}{\numberline {4.1}全景}{13}{section.4.1}%
+\contentsline {section}{\numberline {4.2}\texttt {\#const}}{13}{section.4.2}%
+\contentsline {section}{\numberline {4.3}\texttt {\#var} 与赋值}{14}{section.4.3}%
+\contentsline {section}{\numberline {4.4}\texttt {\#expr}}{14}{section.4.4}%
+\contentsline {section}{\numberline {4.5}\texttt {\#macro}}{14}{section.4.5}%
+\contentsline {subsection}{\numberline {4.5.1}参数类别}{15}{subsection.4.5.1}%
+\contentsline {subsection}{\numberline {4.5.2}默认值与变参}{16}{subsection.4.5.2}%
+\contentsline {section}{\numberline {4.6}\texttt {\#local}}{16}{section.4.6}%
+\contentsline {section}{\numberline {4.7}条件}{17}{section.4.7}%
+\contentsline {section}{\numberline {4.8}循环}{18}{section.4.8}%
+\contentsline {subsection}{\numberline {4.8.1}\texttt {\#while}}{18}{subsection.4.8.1}%
+\contentsline {subsection}{\numberline {4.8.2}\texttt {\#repeat}}{18}{subsection.4.8.2}%
+\contentsline {subsection}{\numberline {4.8.3}\texttt {\#for}}{18}{subsection.4.8.3}%
+\contentsline {section}{\numberline {4.9}跳转}{18}{section.4.9}%
+\contentsline {section}{\numberline {4.10}作用域与卫生}{19}{section.4.10}%
+\contentsline {section}{\numberline {4.11}表达式}{19}{section.4.11}%
+\contentsline {section}{\numberline {4.12}递归与上限}{20}{section.4.12}%
+\contentsline {chapter}{\numberline {第5章\hspace {.3em}}汇编语句}{21}{chapter.5}%
+\contentsline {section}{\numberline {5.1}标签}{21}{section.5.1}%
+\contentsline {section}{\numberline {5.2}数据：\texttt {db} / \texttt {dw} / \texttt {dd} / \texttt {dq}}{21}{section.5.2}%
+\contentsline {section}{\numberline {5.3}浮点：\texttt {float} / \texttt {double}}{22}{section.5.3}%
+\contentsline {section}{\numberline {5.4}保留空间：\texttt {resb} / \texttt {resw} / \texttt {resd} / \texttt {resq}}{22}{section.5.4}%
+\contentsline {section}{\numberline {5.5}对齐：\texttt {align n[, fill]}}{22}{section.5.5}%
+\contentsline {section}{\numberline {5.6}\texttt {org}}{23}{section.5.6}%
+\contentsline {section}{\numberline {5.7}\texttt {section}}{23}{section.5.7}%
+\contentsline {section}{\numberline {5.8}\texttt {bits}}{24}{section.5.8}%
+\contentsline {section}{\numberline {5.9}\texttt {cpu}}{24}{section.5.9}%
+\contentsline {section}{\numberline {5.10}\texttt {global} / \texttt {extern}}{25}{section.5.10}%
+\contentsline {section}{\numberline {5.11}符号解析与 \texttt {\$}}{25}{section.5.11}%
+\contentsline {chapter}{\numberline {第6章\hspace {.3em}}操作数与寻址}{27}{chapter.6}%
+\contentsline {section}{\numberline {6.1}寄存器}{27}{section.6.1}%
+\contentsline {section}{\numberline {6.2}内存操作数}{27}{section.6.2}%
+\contentsline {section}{\numberline {6.3}宽度前缀}{28}{section.6.3}%
+\contentsline {section}{\numberline {6.4}立即数与 \texttt {strict}}{28}{section.6.4}%
+\contentsline {section}{\numberline {6.5}分支与松弛}{28}{section.6.5}%
+\contentsline {section}{\numberline {6.6}前缀词：\texttt {rep} / \texttt {lock} / 段前缀}{28}{section.6.6}%
+\contentsline {subsection}{\numberline {6.6.1}段超越}{29}{subsection.6.6.1}%
+\contentsline {subsection}{\numberline {6.6.2}段前缀词（隐含内存访问）}{29}{subsection.6.6.2}%
+\contentsline {section}{\numberline {6.7}远指针与近间接分支（\texttt {bits 16}）}{29}{section.6.7}%
+\contentsline {section}{\numberline {6.8}EVEX 装饰符}{30}{section.6.8}%
+\contentsline {section}{\numberline {6.9}VSIB：gather / scatter}{31}{section.6.9}%
+\contentsline {chapter}{\numberline {第7章\hspace {.3em}}指令清单}{32}{chapter.7}%
+\contentsline {section}{\numberline {7.1}覆盖规模}{32}{section.7.1}%
+\contentsline {section}{\numberline {7.2}条件码}{32}{section.7.2}%
+\contentsline {section}{\numberline {7.3}按族的索引}{32}{section.7.3}%
+\contentsline {chapter}{\numberline {第8章\hspace {.3em}}输出}{34}{chapter.8}%
+\contentsline {section}{\numberline {8.1}flat binary（默认）}{34}{section.8.1}%
+\contentsline {section}{\numberline {8.2}ELF64 目标文件}{34}{section.8.2}%
+\contentsline {section}{\numberline {8.3}清单（listing）}{34}{section.8.3}%
+\contentsline {section}{\numberline {8.4}诊断转储}{35}{section.8.4}%
+\contentsline {chapter}{\numberline {第9章\hspace {.3em}}诊断与限制}{36}{chapter.9}%
+\contentsline {section}{\numberline {9.1}诊断格式}{36}{section.9.1}%
+\contentsline {section}{\numberline {9.2}已知限制}{36}{section.9.2}%
+\contentsline {section}{\numberline {9.3}与 NASM 的差异速查}{37}{section.9.3}%
+\contentsline {chapter}{\numberline {第10章\hspace {.3em}}另一条前端：preproc}{38}{chapter.10}%
+\contentsline {section}{\numberline {10.1}何时用它}{38}{section.10.1}%
+\contentsline {section}{\numberline {10.2}最小示例}{38}{section.10.2}%
+\contentsline {section}{\numberline {10.3}指令总览}{38}{section.10.3}%
+\contentsline {chapter}{\numberline {第11章\hspace {.3em}}配套工具}{40}{chapter.11}%
+\contentsline {section}{\numberline {11.1}BIOS 移植器}{40}{section.11.1}%
+\contentsline {section}{\numberline {11.2}ROM 校验}{40}{section.11.2}%
+\contentsline {section}{\numberline {11.3}外部核对}{40}{section.11.3}%
+\contentsline {chapter}{\numberline {附录 A\hspace {.3em}}关键字与宏清单}{41}{appendix.A}%
+\contentsline {section}{\numberline {A.1}lang 元语句（14 条）}{41}{appendix.A.1}%
+\contentsline {section}{\numberline {A.2}lang 伪指令}{41}{appendix.A.2}%
+\contentsline {section}{\numberline {A.3}修饰符与前缀词}{41}{appendix.A.3}%
+\contentsline {section}{\numberline {A.4}保留的寄存器名}{41}{appendix.A.4}%
+\contentsline {section}{\numberline {A.5}当前\textbf {不支持}的关键字}{42}{appendix.A.5}%
+\contentsline {section}{\numberline {A.6}preproc 指令}{42}{appendix.A.6}%
+\contentsline {chapter}{\numberline {附录 B\hspace {.3em}}示例索引}{43}{appendix.B}%

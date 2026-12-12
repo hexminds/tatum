@@ -4,16 +4,131 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 
 const configDir = path.dirname(fileURLToPath(import.meta.url))
-// 构建用的文档镜像由 scripts/prepare-docs.mjs 生成；源文档始终在 docs/
+// 构建用的双语文档镜像由 scripts/prepare-docs.mjs 生成；源文档始终在 docs/
+// 与 docs/zh-Hans/。root locale = 英文（事实源），zh-Hans locale = 中文译文。
 const docsDir = path.resolve(configDir, '../.docs')
 const sourceDocsDir = path.resolve(configDir, '../../docs')
 const repoUrl = 'https://github.com/hexminds/tatum'
 const repoBranch = 'master'
 
-/**
- * 从文档镜像的 frontmatter 读取标题；缺失时回退到首个一级标题。
- * 镜像内容来自 docs/，站点不改写任何受控文档。
- */
+type LocaleKey = 'root' | 'zh-Hans'
+
+/** 每种语言的界面文案。文档正文标题仍取自 frontmatter.title（逐批翻译中）。 */
+interface Strings {
+  category: Record<string, string>
+  nav: { home: string; start: string; manual: string; adr: string; status: string; versionPrefix: string }
+  badges: { draft: string; deprecated: string; archived: string; nonAuthoritative: string }
+  sidebar: {
+    adrIndex: string
+    plan: string
+    process: string
+    reference: string
+    comparison: string
+    archiveIndex: string
+  }
+  search: {
+    buttonText: string
+    buttonAriaLabel: string
+    displayDetails: string
+    resetButtonTitle: string
+    backButtonTitle: string
+    noResultsText: string
+    selectText: string
+    selectKeyAriaLabel: string
+    navigateText: string
+    navigateUpKeyAriaLabel: string
+    navigateDownKeyAriaLabel: string
+    closeText: string
+    closeKeyAriaLabel: string
+  }
+  outline: string
+  prev: string
+  next: string
+  sidebarMenu: string
+  returnToTop: string
+  darkMode: string
+  lightMode: string
+  editLink: string
+  footerMessage: (software: string, docs: string) => string
+  copyright: string
+}
+
+const EN: Strings = {
+  category: {
+    overview: 'Overview & Governance',
+    design: 'Architecture & Design',
+    quality: 'Quality & Operations',
+    guide: 'Guides',
+    history: 'History & Plans'
+  },
+  nav: {
+    home: 'Home', start: 'Get Started', manual: 'User Manual', adr: 'ADR',
+    status: 'Status', versionPrefix: 'Docs'
+  },
+  badges: {
+    draft: 'Draft', deprecated: 'Deprecated', archived: 'Archived',
+    nonAuthoritative: 'Non-authoritative'
+  },
+  sidebar: {
+    adrIndex: 'ADR Index & Rules', plan: 'Plans', process: 'Processes',
+    reference: 'Reference', comparison: 'Comparison & Analysis (Archived)',
+    archiveIndex: 'Archive Index'
+  },
+  search: {
+    buttonText: 'Search docs', buttonAriaLabel: 'Search docs',
+    displayDetails: 'Display details', resetButtonTitle: 'Clear the query',
+    backButtonTitle: 'Cancel', noResultsText: 'No results for',
+    selectText: 'Select', selectKeyAriaLabel: 'Enter',
+    navigateText: 'Navigate', navigateUpKeyAriaLabel: 'Up',
+    navigateDownKeyAriaLabel: 'Down', closeText: 'Close', closeKeyAriaLabel: 'Esc'
+  },
+  outline: 'On this page', prev: 'Previous', next: 'Next',
+  sidebarMenu: 'Menu', returnToTop: 'Back to top',
+  darkMode: 'Appearance', lightMode: 'Light mode',
+  editLink: 'Edit this page on GitHub',
+  footerMessage: (s, d) => `Software v${s} · Docs v${d}; the authoritative source is docs/ in the repository`,
+  copyright: 'tatum · Assembler & macro preprocessor'
+}
+
+const ZH: Strings = {
+  category: {
+    overview: '概览与治理',
+    design: '架构与设计',
+    quality: '质量与运维',
+    guide: '指南',
+    history: '编年与计划'
+  },
+  nav: {
+    home: '首页', start: '上手', manual: '手册', adr: 'ADR',
+    status: '状态', versionPrefix: '文档'
+  },
+  badges: { draft: '草稿', deprecated: '废弃', archived: '归档', nonAuthoritative: '非权威' },
+  sidebar: {
+    adrIndex: 'ADR 索引与规则', plan: '计划', process: '流程',
+    reference: '参考', comparison: '对比与分析报告（归档快照）',
+    archiveIndex: '归档索引'
+  },
+  search: {
+    buttonText: '搜索文档', buttonAriaLabel: '搜索文档',
+    displayDetails: '显示详情', resetButtonTitle: '清除查询条件',
+    backButtonTitle: '返回', noResultsText: '没有找到结果',
+    selectText: '选择', selectKeyAriaLabel: '回车',
+    navigateText: '切换', navigateUpKeyAriaLabel: '向上',
+    navigateDownKeyAriaLabel: '向下', closeText: '关闭', closeKeyAriaLabel: 'Esc'
+  },
+  outline: '本页目录', prev: '上一页', next: '下一页',
+  sidebarMenu: '目录', returnToTop: '回到顶部',
+  darkMode: '外观', lightMode: '浅色模式',
+  editLink: '在 GitHub 上编辑此页',
+  footerMessage: (s, d) => `软件版本 ${s} · 文档版本 ${d}；文档内容以仓库内 docs/ 受控文档为准`,
+  copyright: 'tatum · 汇编器与宏预处理器'
+}
+
+const STRINGS: Record<LocaleKey, Strings> = { root: EN, 'zh-Hans': ZH }
+// 每个语言在镜像里的路径前缀：英文为空，中文为 zh-Hans/。
+const PREFIX: Record<LocaleKey, string> = { root: '', 'zh-Hans': 'zh-Hans/' }
+
+/** 从文档镜像的 frontmatter 读取标题；缺失时回退到首个一级标题。 */
 function readTitle(file: string): string {
   const raw = fs.readFileSync(file, 'utf8')
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw)
@@ -26,7 +141,6 @@ function readTitle(file: string): string {
     const heading = /^#\s+(.+)$/m.exec(raw)
     title = heading ? heading[1].trim() : path.basename(file, '.md')
   }
-  // 侧栏是纯文本渲染，去掉行内代码反引号，避免标题里露出 `fs` 这种写法。
   return title.replace(/`/g, '')
 }
 
@@ -45,36 +159,38 @@ function readField(file: string, key: string): string | undefined {
   return matched?.[1].trim().replace(/^['"]|['"]$/g, '')
 }
 
-/** 文档状态徽标：Draft / Deprecated / Archived 与非权威文档的标记。 */
-function statusBadge(file: string, authoritative: boolean): string {
+function statusBadge(file: string, authoritative: boolean, s: Strings): string {
   const status = readField(file, 'status') ?? ''
-  if (status === 'Draft') return '草稿'
-  if (status === 'Deprecated') return '废弃'
-  if (status === 'Archived') return '归档'
-  if (!authoritative) return '非权威'
+  if (status === 'Draft') return s.badges.draft
+  if (status === 'Deprecated') return s.badges.deprecated
+  if (status === 'Archived') return s.badges.archived
+  if (!authoritative) return s.badges.nonAuthoritative
   return ''
 }
 
-function docLink(sub: string, name: string): string {
-  if (name === 'README.md') return `/${sub}/`
-  if (sub === '' && name === 'index.md') return '/'
-  return `/${sub ? `${sub}/` : ''}${name.replace(/\.md$/, '')}`
+function docLink(locale: LocaleKey, sub: string, name: string): string {
+  const prefix = PREFIX[locale]
+  if (name === 'README.md') return `/${prefix}${sub}/`
+  if (sub === '' && name === 'index.md') return prefix ? `/${prefix}` : '/'
+  return `/${prefix}${sub ? `${sub}/` : ''}${name.replace(/\.md$/, '')}`
 }
 
-function docTitle(sub: string, name: string): string {
-  return readTitle(path.join(docsDir, sub, name))
+function docTitle(locale: LocaleKey, sub: string, name: string): string {
+  return readTitle(path.join(docsDir, PREFIX[locale], sub, name))
 }
 
-function docItems(sub: string, names: string[], authoritative = true) {
+function docItems(locale: LocaleKey, sub: string, names: string[], authoritative = true) {
+  const s = STRINGS[locale]
   return names.map((name) => {
-    const title = docTitle(sub, name)
-    const badge = statusBadge(path.join(docsDir, sub, name), authoritative)
-    return { text: badge ? `${title} · ${badge}` : title, link: docLink(sub, name) }
+    const file = path.join(docsDir, PREFIX[locale], sub, name)
+    const badge = statusBadge(file, authoritative, s)
+    const title = docTitle(locale, sub, name)
+    return { text: badge ? `${title} · ${badge}` : title, link: docLink(locale, sub, name) }
   })
 }
 
-function allDocs(sub: string, exclude: string[] = []) {
-  const abs = path.join(docsDir, sub)
+function allDocs(locale: LocaleKey, sub: string, exclude: string[] = []) {
+  const abs = path.join(docsDir, PREFIX[locale], sub)
   return fs
     .readdirSync(abs, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
@@ -92,21 +208,21 @@ const ADR_VOLUMES = [
 ]
 
 /** ADR 侧栏按 digests/ 的编号区间折叠分组，与索引分层保持同源。 */
-function adrGroups() {
-  const files = allDocs('adr', ['0000-template.md', 'README.md'])
+function adrGroups(locale: LocaleKey) {
+  const files = allDocs(locale, 'adr', ['0000-template.md', 'README.md'])
   return ADR_VOLUMES.map((vol) => {
     const items = files
       .filter((name) => {
-        const id = readAdrId(path.join(docsDir, 'adr', name))
+        const id = readAdrId(path.join(docsDir, PREFIX[locale], 'adr', name))
         const n = id ? parseInt(id.slice(4), 10) : NaN
         return n >= vol.from && n <= vol.to
       })
       .map((name) => {
-        const abs = path.join(docsDir, 'adr', name)
+        const abs = path.join(docsDir, PREFIX[locale], 'adr', name)
         const id = readAdrId(abs)
         return {
           text: id ? `${id} ${readTitle(abs)}` : readTitle(abs),
-          link: docLink('adr', name)
+          link: docLink(locale, 'adr', name)
         }
       })
     return {
@@ -141,46 +257,138 @@ function readDocsVersion(): string {
 const softwareVersion = readSoftwareVersion()
 const docsVersion = readDocsVersion()
 
+const CATEGORY_KEYS = ['overview', 'design', 'quality', 'guide', 'history']
+
 /**
  * 根侧栏按源文档的 frontmatter.category 分组生成，缺省 category 视为漏登记：
  * 构建期抛错，强制每份 docs/ 根文档都有归属。分类维度与 index.md §1.1 同源。
  */
-const CATEGORY_GROUPS: Array<{ key: string; text: string }> = [
-  { key: 'overview', text: '概览与治理' },
-  { key: 'design', text: '架构与设计' },
-  { key: 'quality', text: '质量与运维' },
-  { key: 'guide', text: '指南' },
-  { key: 'history', text: '编年与计划' }
-]
-
-function rootSidebar() {
-  const names = allDocs('', ['AGENTS.md'])
+function rootSidebar(locale: LocaleKey) {
+  const s = STRINGS[locale]
+  const names = allDocs(locale, '', ['AGENTS.md'])
   const grouped = new Map<string, string[]>()
   for (const name of names) {
-    const cat = readField(path.join(docsDir, name), 'category')
-    if (!cat || !CATEGORY_GROUPS.some((g) => g.key === cat)) {
-      throw new Error(`docs/${name} 缺少合法 category，请补 frontmatter（见 ADR-0233 D4）`)
+    const cat = readField(path.join(docsDir, PREFIX[locale], name), 'category')
+    if (!cat || !CATEGORY_KEYS.includes(cat)) {
+      throw new Error(`docs/${PREFIX[locale]}${name} 缺少合法 category，请补 frontmatter（见 ADR-0233 D4）`)
     }
     if (!grouped.has(cat)) grouped.set(cat, [])
     grouped.get(cat)!.push(name)
   }
-  return CATEGORY_GROUPS.filter((g) => grouped.has(g.key)).map((g) => ({
-    text: g.text,
-    items: docItems('', grouped.get(g.key)!)
+  return CATEGORY_KEYS.filter((key) => grouped.has(key)).map((key) => ({
+    text: s.category[key],
+    items: docItems(locale, '', grouped.get(key)!)
   }))
 }
 
+function nav(locale: LocaleKey) {
+  const s = STRINGS[locale]
+  const p = PREFIX[locale]
+  return [
+    { text: s.nav.home, link: `/${p}` },
+    { text: s.nav.start, link: `/${p}onboarding/` },
+    { text: s.nav.manual, link: `/${p}guide-user-manual` },
+    { text: s.nav.adr, link: `/${p}adr/` },
+    { text: s.nav.status, link: `/${p}development-status` },
+    { text: `v${softwareVersion} · ${s.nav.versionPrefix} ${docsVersion}`, link: `/${p}development-status` }
+  ]
+}
+
+function sidebar(locale: LocaleKey) {
+  const s = STRINGS[locale]
+  const p = PREFIX[locale]
+  return {
+    [`/${p}adr/`]: [
+      { text: s.sidebar.adrIndex, link: `/${p}adr/` },
+      ...adrGroups(locale)
+    ],
+    [`/${p}plan/`]: [
+      { text: s.sidebar.plan, items: docItems(locale, 'plan', allDocs(locale, 'plan')) }
+    ],
+    [`/${p}process/`]: [
+      { text: s.sidebar.process, items: docItems(locale, 'process', allDocs(locale, 'process')) }
+    ],
+    [`/${p}reference/`]: [
+      { text: s.sidebar.reference, items: docItems(locale, 'reference', allDocs(locale, 'reference')) }
+    ],
+    [`/${p}comparison/`]: [
+      {
+        text: s.sidebar.comparison,
+        items: [
+          { text: s.sidebar.archiveIndex, link: `/${p}comparison/` },
+          ...docItems(locale, 'comparison', allDocs(locale, 'comparison', ['README.md']), false)
+        ]
+      }
+    ],
+    [`/${p}`]: rootSidebar(locale)
+  }
+}
+
+function localeTheme(locale: LocaleKey) {
+  const s = STRINGS[locale]
+  return {
+    nav: nav(locale),
+    sidebar: sidebar(locale),
+    search: {
+      provider: 'local' as const,
+      options: {
+        detailedView: true,
+        translations: {
+          button: { buttonText: s.search.buttonText, buttonAriaLabel: s.search.buttonAriaLabel },
+          modal: {
+            displayDetails: s.search.displayDetails,
+            resetButtonTitle: s.search.resetButtonTitle,
+            backButtonTitle: s.search.backButtonTitle,
+            noResultsText: s.search.noResultsText,
+            footer: {
+              selectText: s.search.selectText,
+              selectKeyAriaLabel: s.search.selectKeyAriaLabel,
+              navigateText: s.search.navigateText,
+              navigateUpKeyAriaLabel: s.search.navigateUpKeyAriaLabel,
+              navigateDownKeyAriaLabel: s.search.navigateDownKeyAriaLabel,
+              closeText: s.search.closeText,
+              closeKeyAriaLabel: s.search.closeKeyAriaLabel
+            }
+          }
+        }
+      }
+    },
+    outline: { level: [2, 3] as [number, number], label: s.outline },
+    docFooter: { prev: s.prev, next: s.next },
+    sidebarMenuLabel: s.sidebarMenu,
+    returnToTopLabel: s.returnToTop,
+    darkModeSwitchLabel: s.darkMode,
+    lightModeSwitchLabel: s.lightMode,
+    editLink: {
+      // 镜像根的 AGENTS.md 来自仓库根，其余页面来自 docs/（含 zh-Hans/ 子目录）；
+      // pattern 会被序列化后在渲染端执行，不能引用外层变量，URL 必须内联。
+      pattern: ({ filePath }: { filePath: string }) =>
+        filePath === 'AGENTS.md'
+          ? 'https://github.com/hexminds/tatum/edit/master/AGENTS.md'
+          : `https://github.com/hexminds/tatum/edit/master/docs/${filePath}`,
+      text: s.editLink
+    },
+    footer: {
+      message: s.footerMessage(softwareVersion, docsVersion),
+      copyright: s.copyright
+    }
+  }
+}
+
 export default defineConfig({
-  lang: 'zh-CN',
-  title: 'Tatum文档中心',
-  description: 'Tatum：面向 x86 的汇编器与宏预处理器 — 文档中心',
+  lang: 'en',
+  title: 'Tatum Documentation',
+  description: 'Tatum: an x86 assembler and macro preprocessor — documentation',
   base,
   srcDir: docsDir,
   cleanUrls: false,
   rewrites: {
     'adr/README.md': 'adr/index.md',
     'comparison/README.md': 'comparison/index.md',
-    'onboarding/README.md': 'onboarding/index.md'
+    'onboarding/README.md': 'onboarding/index.md',
+    'zh-Hans/adr/README.md': 'zh-Hans/adr/index.md',
+    'zh-Hans/comparison/README.md': 'zh-Hans/comparison/index.md',
+    'zh-Hans/onboarding/README.md': 'zh-Hans/onboarding/index.md'
   },
   // 站外链接已由 scripts/prepare-docs.mjs 在镜像里改写为 GitHub 链接，
   // 其余相对链接交给 VitePress 做死链检查。
@@ -191,7 +399,6 @@ export default defineConfig({
     html: false,
     // 本站不使用 markdown-it-attrs 的属性语法；而它的 curlyAttrs 会把行内代码里的
     // `{vex}`/`{rex2}` 等占位符误判为属性块，导致 inferTitle 阶段崩溃（构建失败）。
-    // 关掉该插件即可，不影响任何现有页面。
     attrs: { disable: true },
     // 文档里的 ```nasm 代码块沿用 x86 汇编语法高亮
     languageAlias: { nasm: 'asm', tasm: 'asm' },
@@ -205,86 +412,23 @@ export default defineConfig({
       }
     }
   },
-  themeConfig: {
-    nav: [
-      { text: '首页', link: '/' },
-      { text: '上手', link: '/onboarding/' },
-      { text: '手册', link: '/guide-user-manual' },
-      { text: 'ADR', link: '/adr/' },
-      { text: '状态', link: '/development-status' },
-      { text: `v${softwareVersion} · 文档 ${docsVersion}`, link: '/development-status' }
-    ],
-    sidebar: {
-      '/adr/': [
-        { text: 'ADR 索引与规则', link: '/adr/' },
-        ...adrGroups()
-      ],
-      '/plan/': [
-        { text: '计划', items: docItems('plan', allDocs('plan')) }
-      ],
-      '/process/': [
-        { text: '流程', items: docItems('process', allDocs('process')) }
-      ],
-      '/reference/': [
-        { text: '参考', items: docItems('reference', allDocs('reference')) }
-      ],
-      '/comparison/': [
-        {
-          text: '对比与分析报告（归档快照）',
-          items: [
-            { text: '归档索引', link: '/comparison/' },
-            ...docItems('comparison', allDocs('comparison', ['README.md']), false)
-          ]
-        }
-      ],
-      '/': rootSidebar()
+  locales: {
+    root: {
+      lang: 'en',
+      label: 'English',
+      title: 'Tatum Documentation',
+      description: 'Tatum: an x86 assembler and macro preprocessor — documentation',
+      themeConfig: localeTheme('root')
     },
-    search: {
-      provider: 'local',
-      options: {
-        detailedView: true,
-        translations: {
-          button: {
-            buttonText: '搜索文档',
-            buttonAriaLabel: '搜索文档'
-          },
-          modal: {
-            displayDetails: '显示详情',
-            resetButtonTitle: '清除查询条件',
-            backButtonTitle: '返回',
-            noResultsText: '没有找到结果',
-            footer: {
-              selectText: '选择',
-              selectKeyAriaLabel: '回车',
-              navigateText: '切换',
-              navigateUpKeyAriaLabel: '向上',
-              navigateDownKeyAriaLabel: '向下',
-              closeText: '关闭',
-              closeKeyAriaLabel: 'Esc'
-            }
-          }
-        }
-      }
-    },
-    outline: { level: [2, 3], label: '本页目录' },
-    docFooter: { prev: '上一页', next: '下一页' },
-    sidebarMenuLabel: '目录',
-    returnToTopLabel: '回到顶部',
-    darkModeSwitchLabel: '外观',
-    lightModeSwitchLabel: '浅色模式',
-    socialLinks: [{ icon: 'github', link: repoUrl }],
-    editLink: {
-      // 镜像根的 AGENTS.md 来自仓库根，其余页面来自 docs/；编辑链接要分别指回去。
-      // 注意：pattern 会被序列化后在渲染端执行，不能引用外层变量，URL 必须内联。
-      pattern: ({ filePath }: { filePath: string }) =>
-        filePath === 'AGENTS.md'
-          ? 'https://github.com/hexminds/tatum/edit/master/AGENTS.md'
-          : `https://github.com/hexminds/tatum/edit/master/docs/${filePath}`,
-      text: '在 GitHub 上编辑此页'
-    },
-    footer: {
-      message: `软件版本 ${softwareVersion} · 文档版本 ${docsVersion}；文档内容以仓库内 docs/ 受控文档为准`,
-      copyright: 'tatum · 汇编器与宏预处理器'
+    'zh-Hans': {
+      lang: 'zh-Hans',
+      label: '简体中文',
+      title: 'Tatum 文档中心',
+      description: 'Tatum：面向 x86 的汇编器与宏预处理器 — 文档中心',
+      themeConfig: localeTheme('zh-Hans')
     }
+  },
+  themeConfig: {
+    socialLinks: [{ icon: 'github', link: repoUrl }]
   }
 })

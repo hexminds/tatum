@@ -1,10 +1,10 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.14
+version: 0.16
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
@@ -27,6 +27,10 @@ docs/charter.md（范围 / 原则 / 不变量）
 ```
 
 发现任何层级不一致时，按 §10 处理，**不要自行「顺手统一」**。修改上述任一受控文档需走 [`docs/process/change-control.md`](docs/process/change-control.md)。
+
+**文档双语口径**：`docs/` 根是英文事实源（root locale，站点 `/`），`docs/zh-Hans/` 是其中文译文镜像（站点 `/zh-Hans/`），由 `website/scripts/prepare-docs.mjs` 构建期生成、不手工编辑。上述优先级链的所有路径均指英文事实源；译文只供阅读，不参与事实源门禁（doc_id / ADR 编号唯一性、索引登记）。当前处于框架阶段——译文正文与事实源同为初始内容，英文正文逐批翻译替换；冲突时以英文事实源为准。仓库根 `README.md`（英文）与 `README.zh-Hans.md` 同为双语入口，英文为准。
+
+**默认开发语言为英文**（funnyddq 2026-12-12 指令）：新增的代码与注释、开发文档、ADR、任务卡、交接记录、git 提交信息一律用英文书写。存量中文内容按 `docs/zh-Hans/` 作为译文保留，不追改；被翻译替换的英文文档取而代之成为事实源。本节与既有中文条款是规则说明，不是新内容语言选择的反例。
 
 ## 2. 每次任务前必做
 
@@ -170,7 +174,7 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 <type>(<scope>): <编号锚点> <描述>
 ```
 
-`type`：feat | fix | perf | refactor | test | docs | build | ci | chore | style | revert。`scope`：lang-asm | lexer | parser | expr | macro | cli | obj | diag | docs | build | tests。正文空行后用 bullet 展开改了什么、验证结果与核对方式；编号锚点（TC-x / ADR-x / INV-xx / 版本变化）必填。
+`type`：feat | fix | perf | refactor | test | docs | build | ci | chore | style | revert。`scope`：lang-asm | lexer | parser | expr | macro | cli | obj | diag | docs | build | tests。正文空行后用 bullet 展开改了什么、验证结果与核对方式；编号锚点（TC-x / ADR-x / INV-xx / 版本变化）必填。提交信息的描述与正文默认用英文（见 §1「默认开发语言为英文」）。
 
 **提交授权**（原 §11.4）仅来自：用户当次明确要求，或用户已批准的计划中明确写有「每批一个提交 / 每批次以独立提交结束」。未获授权不得提交，授权仅限该计划范围。
 

@@ -74,12 +74,18 @@ REQ_ROW_RE = re.compile(r"^\|\s*((?:N?FR)-\d{2,})\s*\|", re.MULTILINE)
 RISK_ROW_RE = re.compile(r"^\|\s*(RISK-\d{2})\s*\|", re.MULTILINE)
 
 
+# zh-Hans 是 docs/ 受控文档的中文译文镜像，属派生品：不参与 doc_id/ADR
+# 编号唯一性、索引登记等事实源校验（否则与根英文版全部重复）。译文的
+# 完整性由 prepare-docs + check_doc_links 在镜像层单独保证。
+EXEMPT_DIR_NAMES = {"superpowers", "zh-Hans"}
+
+
 def controlled_files(root: Path) -> list[Path]:
     files = [root / "AGENTS.md"]
     docs = root / "docs"
     if docs.is_dir():
         for path in sorted(docs.rglob("*.md")):
-            if "superpowers" in path.parts:
+            if EXEMPT_DIR_NAMES & set(path.parts):
                 continue
             files.append(path)
     return [p for p in files if p.is_file()]
