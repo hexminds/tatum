@@ -1,93 +1,93 @@
 ---
-title: AGENTS.md 改为契约摘要形态，并引入任务卡门禁
+title: AGENTS.md becomes a contract summary, and task cards become a gate
 adr_id: ADR-0008
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0008 AGENTS.md 改为契约摘要形态，并引入任务卡门禁
+# ADR-0008 AGENTS.md becomes a contract summary, and task cards become a gate
 
-- **状态**：Accepted
-- **日期**：2026-11-18
-- **决策者**：funnyddq
-- **影响范围**：`AGENTS.md`、`docs/process/task-card.md`、`docs/testing.md`、`docs/09-operations.md`、`docs/00-index.md`、全仓章节号引用
-- **取代**：ADR-0007 的「章节编号不变」约束与「不缩到 130 行」结论
+- **Status**: Accepted
+- **Date**: 2026-11-18
+- **Decision owner**: funnyddq
+- **Scope**: `AGENTS.md`, `docs/process/task-card.md`, `docs/testing.md`, `docs/operations.md`, `docs/index.md`, section-number citations repository-wide
+- **Supersedes**: the "section numbers stay unchanged" constraint and the "do not shrink to 130 lines" conclusion of ADR-0007
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`AGENTS.md` 从 606 行（ADR-0007 记录）压到 492 行，形态仍是**手册**：规范、流程、代码风格、阅读纪律混在一份文件里，读者要读完全文才知道「这次任务该做什么」。对照 lucia：`AGENTS.md` 127 行，只放优先级链、每次任务前必做、硬约束速查、权限与分级、单一事实源、绝对禁止；细节全部下沉到 `docs/`。
+`AGENTS.md` had been cut from 606 lines (per ADR-0007) to 492, but its form was still a **manual**: rules, process, code style and reading discipline mixed in one file, so a reader had to finish it to learn "what this task should do". Compare lucia: 127 lines of `AGENTS.md` holding only the precedence chain, the pre-task checklist, a quick reference of hard constraints, permissions and levels, single sources of truth and absolute prohibitions, with every detail pushed into `docs/`.
 
-更实际的缺口是**任务卡机制从未启用**：
+The more concrete gap was that **the task-card mechanism had never been switched on**:
 
-- 现行 `AGENTS.md` 全文没有出现「任务卡」「TC」；`.ai/task-cards/` 只有一份 README，至今 0 张卡；`docs/process/task-card.md` 写好了模板，但没有任何一节契约把它接进开工流程。
-- 结果是「编码前先定设计方案」靠自觉：`definition-of-ready.md` 有六项就绪条件，却没有任何一处强制「方案写在卡里、卡在白名单内」。
-- 2026-11-18 的文档架构改造（7 份改名 + 2 份新增）就是反例：影响 21 份文档、一次改 28 个文件，全程没有一张卡留下「为什么这样改、改哪些、怎么验证」。
+- The current `AGENTS.md` never mentions "task card" or "TC"; `.ai/task-cards/` holds only a README and zero cards to date; `docs/process/task-card.md` had a template, but no section of the contract wired it into the workflow.
+- The result was that "decide the design before coding" relied on goodwill: `definition-of-ready.md` had six readiness conditions, yet nothing enforced "the design lives in the card, the card bounds the whitelist".
+- The 2026-11-18 documentation restructure (7 renames plus 2 additions) is the counterexample: 21 documents affected, 28 files changed in one go, with no card recording why, what changed and how it was verified.
 
-ADR-0007 当时的判断是「引用网太密，重排编号代价大于收益」。本次实测该代价：全仓 115 处 `AGENTS.md §x` 引用，分布在 40 份文件；剔除历史记录（`development-log.md` 旧条目、`.ai/sessions/` 旧交接、`docs/superpowers/plans/`、已废弃的 `development-plan.md`、`temp/`）后，需要同步的活文档约 20 份、约 60 处，一次提交可完成。
+ADR-0007's judgement at the time was "the citation web is too dense; renumbering costs more than it gains". This round measured that cost: 115 `AGENTS.md §x` citations repository-wide across 40 files; after excluding historical records (old entries in `development-log.md`, old handoffs in `.ai/sessions/`, `docs/superpowers/plans/`, the retired `development-plan.md`, `temp/`), roughly 20 live documents and about 60 citations needed syncing, doable in one commit.
 
-## 2. 决策
+## 2. Decision
 
-**（1）`AGENTS.md` 改为与 lucia 同构的契约摘要形态**，10 节：优先级 / 每次任务前必做 / 硬约束速查 / 权限三级 / 变更分级 / 单一事实源 / 术语红线 / 绝对禁止 / 提交规范 / 发现不一致时；规模目标 150–180 行，`source_of_truth` 改为 `false`（它是摘要）。
+**(1) `AGENTS.md` becomes a contract summary shaped like lucia's**, in 10 sections: precedence / pre-task checklist / quick reference of hard constraints / three permission levels / change levels / single sources of truth / terminology red lines / absolute prohibitions / commit rules / what to do on inconsistency; target size 150–180 lines, with `source_of_truth` set to `false` (it is a summary).
 
-（2）细节按单一事实源下沉，`AGENTS.md` 只留速查与指针：
+(2) Detail moves down to its single source, leaving only quick references and pointers in `AGENTS.md`:
 
-| 原位置 | 新出处 |
+| Old location | New home |
 | --- | --- |
-| §6.1 验证矩阵 | `docs/testing.md` §1.1（本文件即测试策略的单一事实源） |
-| §6.2 强制流程 / §6.4 失败处理 | `docs/process/ai-workflow.md` §2、`docs/process/tdd-policy.md` §8 |
-| §6.3 测试要求与期望值来源 | `docs/testing.md` §7、`docs/process/tdd-policy.md` §6 |
-| §6.5 完成定义 / §6.6 报告格式 | `docs/process/definition-of-done.md` |
-| §5.1 生成物清单 | `docs/00-index.md` §1.4（已有同一张表） |
-| §7 构建规范 / §8 跨平台 | `docs/09-operations.md` §2、`docs/05-high-level-design.md` §7 |
-| §9.1 文档分工 / §9.2 文档框架 | `docs/00-index.md` §1、§2 |
-| §10 配置管理 | `docs/keywords.md` 第 7 节 + `docs/testing.md` Golden 行 |
-| §11.4 提交授权 | 新 `AGENTS.md` §9 |
+| §6.1 verification matrix | `docs/testing.md` §1.1 (that file is the single source for test strategy) |
+| §6.2 mandatory flow / §6.4 failure handling | `docs/process/ai-workflow.md` §2, `docs/process/tdd-policy.md` §8 |
+| §6.3 test requirements and source of expectations | `docs/testing.md` §7, `docs/process/tdd-policy.md` §6 |
+| §6.5 definition of done / §6.6 report format | `docs/process/definition-of-done.md` |
+| §5.1 generated-artifact list | `docs/index.md` §1.4 (which already holds the same table) |
+| §7 build rules / §8 cross-platform | `docs/operations.md` §2, `docs/high-level-design.md` §7 |
+| §9.1 documentation ownership / §9.2 documentation framework | `docs/index.md` §1, §2 |
+| §10 configuration management | `docs/keywords.md` section 7 plus the Golden row in `docs/testing.md` |
+| §11.4 commit authorization | §9 of the new `AGENTS.md` |
 
-**（3）引入任务卡门禁（TC 机制）**：
+**(3) Introduce the task-card gate (TC mechanism)**:
 
-- 黄区及以上任务**无 `status: Confirmed` 的卡不得写实现代码**；绿区（只读、补测试、措辞、格式）免卡。
-- 卡内新增**「设计方案（编码前必填）」**小节，至少写清：改动点与文件、数据结构 / 接口 / 编码路径的取向、兼容性与影响面、被否决的方案及理由、验证方式（用例名 + 期望值来源）。填不出该节即视为 DoR 未通过。
-- L2/L3 除卡之外仍需 `Accepted` 的 ADR；L0/L1 卡内方案即可。
-- 实现与方案不符时，先改方案并在卡末「偏离项」记录，不得按实现回填。
+- A yellow-zone or higher task **may not write implementation code without a card carrying `status: Confirmed`**; the green zone (read-only, added tests, wording, formatting) needs no card.
+- Cards gain a **"design (mandatory before coding)"** section stating at least: change points and files; the approach for data structures / interfaces / encoding paths; compatibility and impact surface; rejected options and why; verification method (case names plus source of expectations). Failure to fill that section means DoR is not met.
+- L2/L3 still need an `Accepted` ADR on top of the card; for L0/L1 the card's design section suffices.
+- When implementation diverges from the design, change the design first and record it under "deviations" at the end of the card; never backfill the design from the code.
 
-**（4）旧章节号引用一次性同步**；历史记录按 append-only 保留旧号（与 2026-11-18 文档改名同一处理原则）。
+**(4) Old section-number citations are synced once**; historical records keep the old numbers per append-only (the same principle as the 2026-11-18 document renames).
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and reasons for rejection
 
-| 方案 | 否决理由 |
+| Option | Reason for rejection |
 | --- | --- |
-| A. 沿用 ADR-0007：编号不变，只做局部瘦身 | 与新骨架冲突。既想有 lucia 的 10 节速查，又要保住旧编号，只能得到两套编号语义并存，读者更迷惑；且本次实测需同步的活文档引用只有约 60 处，代价已不构成理由 |
-| B. 维持手册形态，只补任务卡章节 | 没有解决根因。手册形态导致「读不完 → 凭印象 → 违反规则」，这正是 2026-11-18 漏卡改 28 个文件的成因 |
-| C. 完全照抄 lucia，连术语与门禁命令一起换 | 项目事实不同：Tatum 的验证是 CTest + 6 个 Python 检查脚本，没有 `pnpm check`；术语（段 / 编址 / 三层边界）也不同。只对齐**结构与约束强度**，不搬内容 |
-| D. 用门禁脚本强制「有卡才能提交」 | 卡号与提交的绑定需要 `git` 钩子读卡状态，规则复杂且易误伤纯文档提交；本轮先用契约 + 交接记录约束，观察 5 个任务后再决定是否上脚本 |
+| A. Follow ADR-0007: keep numbers, only slim locally | Conflicts with the new skeleton. Wanting both lucia's 10-section quick reference and the old numbers yields two coexisting numbering schemes, which confuses readers more; and this round measured only about 60 live citations needing sync, so the cost no longer justifies it |
+| B. Keep the manual form, just add a task-card section | Does not address the root cause. The manual form produces "never finish reading → go by impression → break the rules", which is exactly what produced the 28-file change without a card on 2026-11-18 |
+| C. Copy lucia wholesale, terminology and gate commands included | The facts differ: Tatum verifies with CTest plus six Python check scripts, not `pnpm check`; and the terminology (segment / addressing / three-layer boundary) differs too. Align **structure and constraint strength** only, not content |
+| D. Add a gate script requiring "a card to commit" | Binding card numbers to commits needs a `git` hook reading card state, a complex rule that would misfire on documentation-only commits; this round constrains by contract and handoff record, and decides on a script after observing five tasks |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 新会话读 180 行即可拿到全部「必须遵守什么」，细节按需跳转，与「上下文加载分级」自洽。
-- 「编码前定设计方案」从口头约定变成可勾选、可审计的卡内小节；交接记录只需写卡号，审计链完整。
-- 速查表把「同一事实只有一个出处」显式化，减少文档间漂移。
+- A new session reads 180 lines and gets everything "that must be obeyed", jumping to detail as needed, consistent with tiered context loading.
+- "Decide the design before coding" turns from a verbal agreement into a tickable, auditable card section; the handoff record need only cite the card number, and the audit chain is complete.
+- The quick reference makes "one source per fact" explicit and reduces drift between documents.
 
-**负面与代价**
+**Negative and costs**
 
-- 历史记录（`development-log.md` 旧条目、旧交接、旧计划）里的章节号永久失效。已知且接受：它们是历史事实，不因规则变化而改写。
-- 读者多点一次跳转才能看到矩阵细则。缓解：§2.2 保留 8 行速查表，常见任务不必跳转。
-- 任务卡靠人工执行，门禁不校验，存在漏卡风险。缓解：交接记录必须写明卡号；连续 5 个任务无卡即触发复审。
+- Section numbers in historical records (old `development-log.md` entries, old handoffs, old plans) are permanently dead. Known and accepted: they are historical facts and are not rewritten when rules change.
+- Readers take one extra hop to see matrix detail. Mitigation: §2.2 keeps an 8-line quick table, so common tasks need no jump.
+- Task cards depend on human compliance; no gate validates them, so cards can be skipped. Mitigation: the handoff record must cite the card number, and five consecutive cardless tasks trigger a review.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- `AGENTS.md` 再次超过 250 行（说明细节又在回流）。
-- 出现 3 次「任务卡与实现不符」，且都因方案小节写得不可判定。
-- 连续 5 个实现任务未建卡（机制名存实亡）。
-- 引入第二个 AI 协作者，需要比契约更硬的机器门禁。
+- `AGENTS.md` again exceeds 250 lines (detail is flowing back in).
+- Three occurrences of "task card disagrees with the implementation", all caused by an undecidable design section.
+- Five consecutive implementation tasks with no card (the mechanism exists in name only).
+- A second AI collaborator joins, needing machine gates harder than a contract.
 
-## 6. 依据
+## 6. Basis
 
-- lucia 仓 `AGENTS.md`（127 行）、`docs/process/task-card.md`、`docs/process/ai-workflow.md` §2 的现行形态（2026-11-18 只读核对）。
-- `docs/process/definition-of-ready.md` §5：六项条件即任务卡「依据」与「验证」两栏的填写要求。
-- 本仓 `AGENTS.md` 0.4（492 行）与 `.ai/task-cards/`（仅 README）。
-- 用户 2026-11-18 指令：「按照 lucia 的约束改造 AGENTS.md，全面对齐，要求编码之前必须定好设计方案，引入 TC 等开发模式。」
+- The current form of lucia's `AGENTS.md` (127 lines), `docs/process/task-card.md` and `docs/process/ai-workflow.md` §2 (read-only check on 2026-11-18).
+- `docs/process/definition-of-ready.md` §5: the six conditions are the filling requirements for the card's "basis" and "verification" columns.
+- This repository's `AGENTS.md` 0.4 (492 lines) and `.ai/task-cards/` (README only).
+- The user's 2026-11-18 instruction: "rework AGENTS.md along lucia's constraints, align fully, require the design to be settled before coding, and introduce the TC development model."

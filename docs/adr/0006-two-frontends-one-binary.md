@@ -1,61 +1,61 @@
 ---
-title: 预处理器与汇编器共用一个可执行程序、两个前端
+title: Preprocessor and assembler share one executable with two front ends
 adr_id: ADR-0006
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0006 预处理器与汇编器共用一个可执行程序、两个前端
+# ADR-0006 Preprocessor and assembler share one executable with two front ends
 
-- **状态**：Accepted
-- **日期**：2026-11-15（回溯记录）
-- **影响范围**：`src/main.c`、`src/opts.c`、`include/tatum/tatum.h`、CLI 契约
-- **相关**：`docs/05-high-level-design.md` §1、`docs/syntax-v0.1.md` §1
+- **Status**: Accepted
+- **Date**: 2026-11-15 (recorded retrospectively)
+- **Scope**: `src/main.c`, `src/opts.c`, `include/tatum/tatum.h`, the CLI contract
+- **Related**: `docs/high-level-design.md` §1, `docs/syntax-v0.1.md` §1
 
-## 1. 背景与问题
+## 1. Background and problem
 
-项目前身是一个宏预处理器（读汇编源、展开宏、输出文本给下游汇编器）。之后在同一仓库里长出了新语言前端（自带词法、语法、IR、执行与编码，直接产出二进制或 ELF64）。两者共享同一个诊断设施、参数解析与输出文件管理。
+The project began as a macro preprocessor (read assembly source, expand macros, emit text for a downstream assembler). Later a new language front end grew in the same repository (its own lexer, parser, IR, execution and encoding, emitting binaries or ELF64 directly). The two share one diagnostics facility, argument parsing and output-file management.
 
-问题是：继续共用一个可执行程序，还是拆成两个程序。
+The question was whether to keep one executable or split into two programs.
 
-## 2. 决策
+## 2. Decision
 
-**一个可执行程序、两个前端**，由 `--frontend <preproc|lang>` 选择；默认 `preproc` 保持既有行为不变。库层面通过 `TatumOptions.frontend`（`TATUM_FRONTEND_PREPROC` / `TATUM_FRONTEND_LANG`）表达同一选择。
+**One executable, two front ends**, selected by `--frontend <preproc|lang>`; the default stays `preproc`, so existing behaviour is unchanged. At the library level the choice is `TatumOptions.frontend` (`TATUM_FRONTEND_PREPROC` / `TATUM_FRONTEND_LANG`).
 
-两个前端共享 `opts`（GNU 风格参数解析）、`diag`（诊断上下文与格式）、`outfile`（输出文件与安全写入）、`strutil`；词法与语法模块彼此独立（`lexer` vs `lang_lexer`，`preproc` vs `lang_parser`）。
+Both front ends share `opts` (GNU-style argument parsing), `diag` (diagnostic context and formatting), `outfile` (output files and safe writing) and `strutil`; the lexical and syntactic modules stay independent (`lexer` vs `lang_lexer`, `preproc` vs `lang_parser`).
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and reasons for rejection
 
-| 方案 | 否决理由 |
+| Option | Reason for rejection |
 | --- | --- |
-| 拆成两个可执行文件 | 诊断格式、参数解析、输出安全逻辑要重复实现或抽成库；使用与文档成本翻倍，且两者共享的语义（注释、换行、诊断位置）容易分叉 |
-| 只保留新前端，废弃预处理模式 | 既有用户工作流与全部测试基线依赖 `preproc` 行为；默认前端切换属于破坏性变更 |
-| 用编译期开关分别构建两个变体 | 同一份源码产出两个二进制，测试与发布矩阵翻倍，收益不抵成本 |
+| Split into two executables | Diagnostic formatting, argument parsing and safe-output logic would be duplicated or extracted into a library; usage and documentation cost doubles, and the semantics the two share (comments, newlines, diagnostic positions) would drift |
+| Keep only the new front end and drop preprocessor mode | Existing user workflows and the whole test baseline depend on `preproc` behaviour; switching the default front end is a breaking change |
+| Build two variants with a compile-time switch | One source producing two binaries doubles the test and release matrix for no proportionate gain |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 诊断、参数、输出安全逻辑只有一份实现，两个前端行为天然一致。
-- 默认前端不变，既有脚本与测试不受影响。
+- Diagnostics, arguments and safe-output logic exist once, so the two front ends behave consistently by construction.
+- The default front end does not change, so existing scripts and tests are unaffected.
 
-**负面**
+**Negative**
 
-- CLI 选项表同时服务两个前端，共享选项与专用选项的归属需要文档明确（例如 `--emit-asm`、`--dump-tokens`、`-f elf64` 只对 `lang` 有效）。
-- 两个前端共享 `diag`/`opts`，改共享层时回归面覆盖两者，测试必须同时跑 preproc 与 lang 两组用例。
-- `main.c` 的分支会随前端增加而变复杂。
+- One CLI option table serves both front ends, so the ownership of shared versus front-end-specific options must be documented (for example `--emit-asm`, `--dump-tokens` and `-f elf64` only apply to `lang`).
+- The shared `diag`/`opts` layer means changes there regress both, so tests must run the preproc and lang groups together.
+- The branching in `main.c` grows with each front end.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 第三个前端出现，或某个前端需要独立的依赖/构建配置。
-- 共享层改动反复只对其中一个前端生效（说明耦合点没找准）。
-- 需要单独发布其中之一（例如把预处理器作为独立工具分发）。
+- A third front end appears, or one front end needs its own dependencies/build configuration.
+- Changes to the shared layer repeatedly take effect in only one front end (a sign the coupling points are wrong).
+- One of them needs a separate release (for example shipping the preprocessor as a standalone tool).
 
-## 6. 依据
+## 6. Basis
 
-- `docs/05-high-level-design.md` §1 模块划分（`TatumOptions.frontend` 与 `tatum_run_file` / `tatum_run_stream`）。
-- `tatum --help` 的 `--frontend <preproc|lang>` 与 `-f, --format <bin|elf64>`。
-- `docs/syntax-v0.1.md` §1 文档定位。
+- `docs/high-level-design.md` §1 module breakdown (`TatumOptions.frontend` with `tatum_run_file` / `tatum_run_stream`).
+- `--frontend <preproc|lang>` and `-f, --format <bin|elf64>` in `tatum --help`.
+- `docs/syntax-v0.1.md` §1 document positioning.

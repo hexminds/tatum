@@ -1,64 +1,69 @@
 ---
-title: 指令匹配采用首匹配，用数据行序表达优先级
+title: Instruction matching uses first-match, with data row order expressing precedence
 adr_id: ADR-0002
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0002 指令匹配采用首匹配，用数据行序表达优先级
+# ADR-0002 Instruction matching uses first-match, with data row order expressing precedence
 
-- **状态**：Accepted
-- **日期**：2026-11-15（回溯记录）
-- **影响范围**：`src/lang_asm.c` 匹配逻辑、`tools/insns.dat` 行序
-- **相关**：`docs/design-insn-tables.md` §3、`docs/plan/risks.md`
+- **Status**: Accepted
+- **Date**: 2026-11-15 (recorded retrospectively)
+- **Scope**: `src/lang_asm.c` matching logic, `tools/insns.dat` row order
+- **Related**: `docs/design-insn-tables.md` §3, `docs/plan/risks.md`
 
-## 1. 背景与问题
+## 1. Background and problem
 
-同一条助记符常有多个重叠形式（`83 /N ib` 与 `81 /N iz`、rel8 与 rel32、VEX 与 EVEX 同签名）。必须有一种确定性的规则决定「用哪一行」。
+One mnemonic often has several overlapping forms (`83 /N ib` and `81 /N iz`, rel8 and rel32, VEX and EVEX with the same signature). Something deterministic has to decide "which row is used".
 
-NASM 的做法是对全部模板打分（`MOK_GOOD` / `MOK_FUZZYn`），配合 `OPT`、`SM`、`ND`、`SDWORD` 等旗标选择。这需要一套评分体系与旗标语义。
+NASM scores every template (`MOK_GOOD` / `MOK_FUZZYn`) and picks with flags such as `OPT`, `SM`, `ND` and `SDWORD`. That requires a scoring system and flag semantics.
 
-问题是：本项目要不要引入评分匹配。
+The question was whether this project should adopt scored matching.
 
-## 2. 决策
+## 2. Decision
 
-采用**首匹配**：按 `insns.dat` 的行序逐行尝试，第一条匹配成功的形式胜出。优先级完全由数据行序表达——值域更窄、更具体的形式排在前面，宽形式在后。
+Use **first-match**: try rows in `insns.dat` order and let the first form that matches win. Precedence is expressed entirely by data row order — narrower, more specific forms come first, broader forms later.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and reasons for rejection
 
-| 方案 | 否决理由 |
+| Option | Reason for rejection |
 | --- | --- |
-| 移植 NASM 的评分匹配 | 需引入分数常量、旗标语义与冲突裁决规则，行为难被使用者预测；本项目的形式集合远小于 NASM，收益不足 |
-| 在数据结构里加显式 `priority` 字段 | 行序已经能表达优先级，再加字段会产生两处真相，排序与字段不一致时无人能判断哪个对 |
-| 按形式「具体程度」自动排序 | 具体程度难以定义（立即数宽度、前缀、修饰符互相交叉），自动排序会把不确定性藏进生成器 |
+| Port NASM's scored matching | Requires score constants, flag semantics and conflict-resolution rules, making behaviour hard for users to predict; this project's form set is far smaller than NASM's, so the gain does not pay for it |
+| Add an explicit `priority` field to the data structure | Row order already expresses precedence; a second field would create two sources of truth, and when order and field disagree nobody can say which is right |
+| Sort automatically by how "specific" a form is | Specificity is hard to define (immediate width, prefixes and modifiers interleave), and automatic ordering hides the uncertainty inside the generator |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 规则简单、可预测：读 `insns.dat` 的行序就知道会选哪一行。
-- 生成器与编码器都不需要分数表，实现与调试成本低。
+- The rule is simple and predictable: read `insns.dat` row order and you know which row wins.
+- Neither the generator nor the encoder needs a score table, so implementation and debugging are cheap.
 
-**负面**
+**Negative**
 
-- **行序敏感**：插错位置会造成静默的错误编码，测试若只覆盖正向用例不会暴露。这是本项目最高发的错误来源之一。
-- 每批新增形式都要人工确认插入位置，并在复核中覆盖装饰符与无装饰符两条路径（`docs/plan/risks.md` 的行序风险）。
-- VEX/EVEX 同签名并存时，kind 例外（A2）需要额外记录。
+- **Row-order sensitive**: inserting a row in the wrong place silently produces a wrong encoding, which tests covering only positive cases will not reveal. This is one of the most frequent sources of error in this project.
+- Every batch of new forms needs its insertion point confirmed by hand, and review must cover both the decorated and undecorated paths (the row-order risk in `docs/plan/risks.md`).
+- When VEX and EVEX share a signature, the kind exception (A2) has to be recorded separately.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 出现无法用行序表达的重叠形式（同样的行序对不同操作数组合需要不同优先级）。
-- 复核中连续出现因行序导致的静默错误编码（≥2 次）。
-- 形式数量增长到人工核对行序不再可靠（例如单助记符超过 30 条形式）。
+- An overlapping form appears that row order cannot express (the same order needs different precedence for different operand combinations).
+- Silent mis-encodings caused by row order recur in review (≥2 times).
+- The number of forms grows past reliable manual checking of row order (for example more than 30 forms for a single mnemonic).
 
-> **补充（2026-11-20，ADR-0054 Proposed）**：上面第一条触发条件已被实际触发过两次——TC-018（`8C` 在 `bits 64` 下漏发 `66`，静默错码）与 TC-067（`mov
-> [rax], es` 的写出宽度只能靠行序与注释确定）。ADR-0054 **不推翻本 ADR 的
-> 结论**（行序仍是唯一真相、仍拒绝 `priority` 字段），只补两件事：把「匹配 / 选择 / 编码」的职责边界写成判据；对**宽度自由的操作数形状**（裸内存、立即数）建一组见证用例，断言实际字节——改行序若动了这些默认就会红。它试过、并否决了更重的方案（逐对可合一裁决表：实测 632 → 379 对、误报为主；运行期尺寸求交：数据缺一列「本形式允许哪些尺寸」）。若见证套件仍漏掉真实回归，则回到本 ADR §3 的评分方案重新评估。
+> **Addendum (2026-11-20, ADR-0054 Proposed)**: the first trigger above has in fact fired twice — TC-018 (`8C` omitting `66` under `bits 64`, a silent bad encoding) and TC-067 (the store width of `mov
+> [rax], es` can only be determined from row order and comments). ADR-0054 **does not overturn this ADR's
+> conclusion** (row order remains the only truth, a `priority` field is still refused); it only adds two things: it writes the
+> match / select / encode responsibility boundary as an explicit criterion, and it builds a witness suite for
+> **width-free operand shapes** (bare memory, immediates) asserting the actual bytes — so a row-order change that moves
+> these defaults goes red. It tried and rejected heavier options (a pairwise combinability table: measured 632 → 379 pairs,
+> mostly false positives; run-time size intersection: the data lacks a "which sizes this form allows" column). If the witness
+> suite still misses a real regression, the scoring option in §3 of this ADR is to be re-evaluated.
 
-## 6. 依据
+## 6. Basis
 
-- `docs/design-insn-tables.md` §3 第 4 点（NASM 评分匹配对比）、第 97 行（Tatum 用数据排序表达优先级）。
-- `docs/plan/risks.md` 的行序风险条目。
+- `docs/design-insn-tables.md` §3 point 4 (comparison with NASM's scored matching), line 97 (Tatum expresses precedence through data ordering).
+- The row-order risk entry in `docs/plan/risks.md`.

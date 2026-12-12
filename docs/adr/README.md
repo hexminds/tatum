@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.172
+version: 1.173
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -47,15 +47,15 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 
 | 编号 | 标题 | 状态 | 全文摘要 |
 | --- | --- | --- | --- |
-| [ADR-0001](0001-instruction-table-three-layers.md) | 指令表采用三层数据驱动边界 | Accepted | [摘要](digests/0001-0050.md#adr-0001) |
-| [ADR-0002](0002-first-match-ordering.md) | 指令匹配采用首匹配，用数据行序表达优先级 | Accepted | [摘要](digests/0001-0050.md#adr-0002) |
-| [ADR-0003](0003-generated-artifacts.md) | 生成物必须由生成器产出且逐字节一致 | Accepted | [摘要](digests/0001-0050.md#adr-0003) |
-| [ADR-0004](0004-macro-arg-splitting.md) | 宏实参按 depth/brace 规则分解，在语法层之… | Accepted | [摘要](digests/0001-0050.md#adr-0004) |
-| [ADR-0005](0005-docs-only-verification.md) | 纯文档改动免于重跑构建，仅跑文档检查 | Accepted | [摘要](digests/0001-0050.md#adr-0005) |
-| [ADR-0006](0006-two-frontends-one-binary.md) | 预处理器与汇编器共用一个可执行程序、两个前端 | Accepted | [摘要](digests/0001-0050.md#adr-0006) |
-| [ADR-0007](0007-agents-slimming.md) | ADR-0007 契约瘦身以章节编号不变为前提 | Superseded | [摘要](digests/0001-0050.md#adr-0007) |
-| [ADR-0008](0008-agents-contract-form-and-task-cards.md) | AGENTS.md 改为契约摘要形态，并引入任务卡门禁 | Accepted | [摘要](digests/0001-0050.md#adr-0008) |
-| [ADR-0009](0009-seg-override-and-far-pointer.md) | 16 位段超越与远指针的语法与编码边界 | Accepted | [摘要](digests/0001-0050.md#adr-0009) |
+| [ADR-0001](0001-instruction-table-three-layers.md) | Instruction tables use a three-layer data-driven boundary | Accepted | [摘要](digests/0001-0050.md#adr-0001) |
+| [ADR-0002](0002-first-match-ordering.md) | Instruction matching uses first-match, with data row order expressing precedence | Accepted | [摘要](digests/0001-0050.md#adr-0002) |
+| [ADR-0003](0003-generated-artifacts.md) | Generated artifacts must come from their generator, byte for byte | Accepted | [摘要](digests/0001-0050.md#adr-0003) |
+| [ADR-0004](0004-macro-arg-splitting.md) | Macro arguments split by depth/brace rules, done before the syntax layer | Accepted | [摘要](digests/0001-0050.md#adr-0004) |
+| [ADR-0005](0005-docs-only-verification.md) | Documentation-only changes skip the rebuild and run only the documentation checks | Accepted | [摘要](digests/0001-0050.md#adr-0005) |
+| [ADR-0006](0006-two-frontends-one-binary.md) | Preprocessor and assembler share one executable with two front ends | Accepted | [摘要](digests/0001-0050.md#adr-0006) |
+| [ADR-0007](0007-agents-slimming.md) | Contract slimming assumes section numbers stay unchanged | Superseded | [摘要](digests/0001-0050.md#adr-0007) |
+| [ADR-0008](0008-agents-contract-form-and-task-cards.md) | AGENTS.md becomes a contract summary, and task cards become a gate | Accepted | [摘要](digests/0001-0050.md#adr-0008) |
+| [ADR-0009](0009-seg-override-and-far-pointer.md) | Syntax and encoding boundaries for 16-bit segment overrides and far pointers | Accepted | [摘要](digests/0001-0050.md#adr-0009) |
 | [ADR-0010](0010-8086-encoding-correctness.md) | 8086 目标的编码正确性：能力边界与隐式 1 形式 | Accepted | [摘要](digests/0001-0050.md#adr-0010) |
 | [ADR-0011](0011-desc-insn-operand-size-prefix.md) | 描述符类指令的 16 位操作数必须发射 0x66 | Accepted | [摘要](digests/0001-0050.md#adr-0011) |
 | [ADR-0012](0012-8086-completeness.md) | 8086 目标的功能全集：短编码、0F 门控与长条件分… | Accepted | [摘要](digests/0001-0050.md#adr-0012) |
@@ -285,7 +285,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0232](0232-docs-index-architecture.md) | 文档索引架构治理（L3 结构改进） | Accepted | [摘要](digests/0201-0232.md#adr-0232) |
 | [ADR-0233](0233-doc-names-no-numbering.md) | 移除基线文档数字编号，改用语义化文档名 | Accepted | [摘要](digests/0233-0282.md#adr-0233) |
 | [ADR-0234](0234-bilingual-docs-english-source.md) | Bilingual documentation site with English as the source of truth | Accepted | [摘要](digests/0233-0282.md#adr-0234) |
-| [ADR-0235](0235-format-gate-and-generated-ai-indexes.md) | Enforce clang-format in the commit gate and generate the .ai indexes | Proposed | [摘要](digests/0233-0282.md#adr-0235) |
+| [ADR-0235](0235-format-gate-and-generated-ai-indexes.md) | Enforce clang-format in the commit gate and generate the .ai indexes | Accepted | [摘要](digests/0233-0282.md#adr-0235) |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

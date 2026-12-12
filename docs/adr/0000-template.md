@@ -1,52 +1,52 @@
 ---
-title: ADR 模板
+title: ADR Template
 adr_id: ADR-XXXX
-version: 0.1
+version: 0.2
 status: Proposed
 owner: funnyddq
 last_reviewed: YYYY-MM-DD
 source_of_truth: false
 ---
 
-# ADR-XXXX <决策标题（一句话，动词开头）>
+# ADR-XXXX <decision title (one line, starting with a verb)>
 
-- **状态**：Proposed
-- **日期**：YYYY-MM-DD
-- **影响范围**：<模块 / 文档 / 契约>
-- **相关**：<design 文档章节 / AGENTS 条款 / 提交哈希>
+- **Status**: Proposed
+- **Date**: YYYY-MM-DD
+- **Scope**: <module / document / contract>
+- **Related**: <design document section / AGENTS clause / commit hash>
 
-## 1. 背景与问题
+## 1. Background and problem
 
-<是什么问题逼出了这个决策？写清约束条件与现有实现的局限。读者应能
-在没有上下文的情况下理解问题。>
+<What problem forced this decision? State the constraints and the limits of the current
+implementation. A reader without context should be able to understand the problem.>
 
-## 2. 决策
+## 2. Decision
 
-<选了什么。一段话讲清，随后列关键要点。>
+<What was chosen. One paragraph to state it, then the key points.>
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and reasons for rejection
 
-| 方案 | 否决理由 |
+| Option | Reason for rejection |
 | --- | --- |
-| <方案 A> | <为什么不用；不要写「不够优雅」这类不可证伪的话> |
-| <方案 B> | <...> |
+| <Option A> | <Why it is not used; do not write unfalsifiable phrases such as "not elegant enough"> |
+| <Option B> | <...> |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- <收益，尽量可观测>
+- <Benefit, as observable as possible>
 
-**负面**
+**Negative**
 
-- <代价、限制、需要长期维护的负担。只写好处等于没写。>
+- <Cost, limitation, maintenance burden. Listing only benefits is not writing anything.>
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-满足任一条件时重新评估本决策：
+Re-evaluate this decision when any of the following holds:
 
-- <可观测、可判定的信号，如「某文件超过 N 行」「某类错误重复出现 2 次」>
+- <An observable, decidable signal, such as "a file exceeds N lines" or "a class of error recurs twice">
 
-## 6. 依据
+## 6. Basis
 
-- <文档章节 / 代码位置 / 提交哈希>
+- <Document section / code location / commit hash>

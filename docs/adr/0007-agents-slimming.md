@@ -1,57 +1,57 @@
 ---
-title: ADR-0007 契约瘦身以章节编号不变为前提
+title: ADR-0007 Contract slimming assumes section numbers stay unchanged
 adr_id: ADR-0007
-version: 0.4
+version: 0.5
 status: Superseded
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0007 契约瘦身以章节编号不变为前提
+# ADR-0007 Contract slimming assumes section numbers stay unchanged
 
-> **已被 ADR-0008 取代（2026-11-18）**：其中「保持全部章节编号不变」的约束与「不缩到 130 行」的结论作废，`AGENTS.md` 改为契约摘要形态，细节下沉、旧章节号一次性同步。本文件保留作决策历史，不再具有约束力；其余判断（瘦身方向、操作步骤下沉到 `process/`）仍成立。
+> **Superseded by ADR-0008 (2026-11-18)**: the constraint "keep every section number unchanged" and the conclusion "do not shrink below 130 lines" are void; `AGENTS.md` became a contract summary with details pushed down and old section numbers renumbered once. This file is kept as decision history and is no longer binding; the rest of the reasoning (the direction of slimming, operational steps moving to `process/`) still holds.
 
-- 状态：Superseded（由 ADR-0008 取代）
-- 日期：2026-11-15
-- 决策者：funnyddq
-- 相关：ADR-0003（生成物）、`AGENTS.md` §9.2、`docs/process/ai-workflow.md`
+- Status: Superseded (by ADR-0008)
+- Date: 2026-11-15
+- Decision owner: funnyddq
+- Related: ADR-0003 (generated artifacts), `AGENTS.md` §9.2, `docs/process/ai-workflow.md`
 
-## 背景
+## Background
 
-`AGENTS.md` 在 2026-11-15 达到 606 行 / 27 KB：既放强制规则，也放操作步骤、代码风格清单与阅读纪律。lucia 项目的 `AGENTS.md` 只有 127 行，规则细节都在 `docs/` 下，可读性明显更好。
+On 2026-11-15 `AGENTS.md` reached 606 lines / 27 KB: it held mandatory rules as well as operational steps, a code-style checklist and reading discipline. The lucia project's `AGENTS.md` was only 127 lines, with rule detail under `docs/`, which read noticeably better.
 
-问题在于：`AGENTS.md` 的章节号已经被大量引用——`§5.1`（生成物）、`§6.1`（验证矩阵）、`§6.3`（期望值来源）、`§6.5`（完成定义）、`§6.6`（报告格式）、`§9.1`（文档分工）、`§11.4`（提交授权）。这些引用散布在 40 份受控文档、门禁脚本注释与历史交接记录里。
+The problem was that section numbers in `AGENTS.md` were already widely cited — `§5.1` (generated artifacts), `§6.1` (verification matrix), `§6.3` (source of expectations), `§6.5` (definition of done), `§6.6` (report format), `§9.1` (documentation ownership), `§11.4` (commit authorization). Those citations are spread across 40 controlled documents, comments in gate scripts and historical handoff records.
 
-## 决策
+## Decision
 
-**瘦身，但保持全部章节编号不变。** 具体做法：
+**Slim it down, but keep every section number unchanged.** Concretely:
 
-1. 把**操作步骤**（原 §12 的十步与阶段一–五）移入 `docs/process/ai-workflow.md` §2，`§12` 只留六阶段速查表与阅读纪律摘要。
-2. 把**代码风格清单**（原 §5 的十四条）交由 `docs/c-coding-style.md`（已有 457 行同类内容），`§5` 只留 6 条不可协商项。
-3. 把**测试流程细则**（原 §6.2）与**失败处理**（原 §6.4）压成要点，完整版并入 `docs/process/tdd-policy.md` §8–§9。
-4. 把**宏系统要求**（原 §4.1）压成一段，细则指向 `macro-system.md`。
-5. `§6.1` 验证矩阵、`§6.5` 完成定义、`§6.6` 报告格式、`§9.1` 分工表、`§11.4` 提交授权**原样保留**——它们是高频引用锚点，且本身就是契约。
+1. Move the **operational steps** (the old §12 ten steps and phases one to five) into `docs/process/ai-workflow.md` §2; `§12` keeps only the six-phase quick table and a reading-discipline summary.
+2. Hand the **code-style checklist** (the old §5 fourteen items) to `docs/c-coding-style.md` (which already held 457 lines of the same kind); `§5` keeps only six non-negotiable items.
+3. Compress the **test-flow detail** (old §6.2) and **failure handling** (old §6.4) into bullet points, with the full version merged into `docs/process/tdd-policy.md` §8–§9.
+4. Compress the **macro-system requirements** (old §4.1) into one paragraph, pointing at `macro-system.md` for detail.
+5. Keep `§6.1` verification matrix, `§6.5` definition of done, `§6.6` report format, `§9.1` ownership table and `§11.4` commit authorization **verbatim** — they are high-frequency anchors and are themselves contract.
 
-## 备选方案与否决理由
+## Alternatives and reasons for rejection
 
-- **A. 重排章节号，按主题重新组织**：可读性最好，但会打断 7 类引用（几十处文档 + 脚本注释 + 历史会话），且历史交接记录无法回改，等于制造永久性失效引用。**否决**。
-- **B. 不瘦身，保持单体**：零风险，但每轮会话都要读 600 行才能取到规则，与「上下文加载要分级」自相矛盾。**否决**。
-- **C. 把 `AGENTS.md` 缩到 130 行（对齐 lucia）**：lucia 是全新项目，引用网是同时建立的；Tatum 有 40 份文档的既有引用，且验证矩阵与生成物清单必须留在契约层。缩到 130 行必然要拆分 §6.1，代价大于收益。**否决**。
+- **A. Renumber sections and reorganise by topic**: best readability, but it breaks seven classes of citation (dozens of documents plus script comments plus historical sessions), and handoff records cannot be edited retroactively, so it would create permanently dead references. **Rejected.**
+- **B. Do not slim, keep the monolith**: zero risk, but every session would have to read 600 lines to reach the rules, contradicting "context loading should be tiered". **Rejected.**
+- **C. Cut `AGENTS.md` to 130 lines (matching lucia)**: lucia was a brand-new project whose citation web was built at the same time; Tatum has existing citations in 40 documents, and the verification matrix and generated-artifact list must stay at contract level. Cutting to 130 lines would necessarily split §6.1, at a cost above the benefit. **Rejected.**
 
-## 后果
+## Consequences
 
-正面：
+Positive:
 
-- 606 → 484 行，且减少的是「怎么做的步骤」，保留的是「必须遵守什么」。
-- 流程文档成为唯一出处后，改流程不必动契约，改契约也不必重写流程。
+- 606 → 484 lines, and what was removed is "how to do it", while what remains is "what must be obeyed".
+- Once process documents are the single source, changing a process need not touch the contract, and changing the contract need not rewrite the process.
 
-负面与代价：
+Negative and costs:
 
-- 多了一层间接：读 `AGENTS.md` 看到「见 `ai-workflow.md` §2.1」需要多点一次。缓解办法是 §12 保留六阶段速查表，常见任务不必跳转。
-- 章节号不变意味着 `§12` 现在是「速查表」而非「完整流程」，标题虽仍叫「AI Agent 工作流程」，实际内容变薄。这属于已知的可接受偏差，正文已显式声明「完整步骤见 ai-workflow.md」。
+- One more level of indirection: reading `AGENTS.md` and seeing "see `ai-workflow.md` §2.1" takes one extra hop. The mitigation is the six-phase quick table kept in §12, so common tasks need no jump.
+- Unchanged section numbers mean `§12` is now a "quick table" rather than "the full flow"; the heading still says "AI Agent workflow", but the content is thinner. This is a known, accepted deviation, and the body explicitly states "full steps in ai-workflow.md".
 
-## 复审触发
+## Review triggers
 
-- `AGENTS.md` 再次超过 500 行；或
-- 出现第三次「规则在 AGENTS、步骤在 process、两处说法不一致」的事故。
+- `AGENTS.md` again exceeds 500 lines; or
+- A third incident of "rules in AGENTS, steps in process, the two disagree".

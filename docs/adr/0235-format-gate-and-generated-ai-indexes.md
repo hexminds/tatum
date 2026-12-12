@@ -1,8 +1,8 @@
 ---
 title: Enforce clang-format in the commit gate and generate the .ai indexes
 adr_id: ADR-0235
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: false
@@ -10,8 +10,9 @@ source_of_truth: false
 
 # ADR-0235 Enforce clang-format in the commit gate and generate the .ai indexes
 
-- **状态**：Proposed
+- **状态**：Accepted
 - **日期**：2026-12-13
+- **批准**：2026-12-13 funnyddq（用户当次批准；L2 变更，批准后由本轮提交）
 - **影响范围**：构建/工具链（`.clang-format`、`.clang-tidy`、`tools/format.py`）、提交门禁
   （`.githooks/pre-commit`）、CI（`ci.yml`）、生成物契约（`.ai/sessions/INDEX.md`、
   `.ai/task-cards/INDEX.md`）、`docs/c-coding-style.md` §5/§9

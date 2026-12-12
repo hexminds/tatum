@@ -1,68 +1,68 @@
 ---
-title: 纯文档改动免于重跑构建，仅跑文档检查
+title: Documentation-only changes skip the rebuild and run only the documentation checks
 adr_id: ADR-0005
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0005 纯文档改动免于重跑构建，仅跑文档检查
+# ADR-0005 Documentation-only changes skip the rebuild and run only the documentation checks
 
-- **状态**：Accepted
-- **日期**：2026-11-15（回溯记录）
-- **影响范围**：`docs/testing.md` §1.1 验证矩阵、每批验证流程
-- **相关**：`docs/testing.md` §1.1、`docs/process/ai-workflow.md` §2、`docs/process/definition-of-done.md`
+- **Status**: Accepted
+- **Date**: 2026-11-15 (recorded retrospectively)
+- **Scope**: the verification matrix in `docs/testing.md` §1.1, the per-batch verification flow
+- **Related**: `docs/testing.md` §1.1, `docs/process/ai-workflow.md` §2, `docs/process/definition-of-done.md`
 
-## 1. 背景与问题
+## 1. Background and problem
 
-规范要求「每次修改代码之后都必须执行测试」。但文档批次（例如补一节说明、改读者区分、调整术语）不改任何 C 源码，若也要求 Debug/Release 完整 ctest，每批要多花数分钟且不产生任何额外信息。
+The rules say "tests must be run after every change to the code". But a documentation batch (adding a section, clarifying the reader split, adjusting terminology) changes no C source, and demanding a full Debug/Release ctest would cost several minutes per batch and produce no information.
 
-反过来，完全不验证也不行：文档改动可能破坏生成物一致性、引用失效或运行数字失真。
+At the other extreme, skipping verification entirely is not acceptable either: a documentation change can break generated-artifact consistency, leave dead references, or make run numbers wrong.
 
-问题是：如何在不放松门禁的前提下，让文档批次有合理的验证成本。
+The question was how to give documentation batches a reasonable verification cost without loosening the gates.
 
-## 2. 决策
+## 2. Decision
 
-按**变更类型**分级验证。纯文档改动（仅改文档/注释文本，不改变程序逻辑、配置、测试或生成物）不要求重跑构建与 ctest，但必须通过相关文档检查脚本：
+Verify by **change type**. A documentation-only change (documentation or comment text only, with no change to program logic, configuration, tests or generated artifacts) does not require a rebuild or ctest, but must pass the relevant documentation check scripts:
 
-| 变更类型 | 除构建外的必做验证 |
+| Change type | Required verification beyond the build |
 | --- | --- |
-| 纯文档/注释 | 相关文档检查（`gen_test_docs.py --check`、`check_doc_cpu_names.py`、`check_docs.py`） |
-| 指令数据行 | 重新生成 + `check_insn_tables.py` + NASM/iced 核对 + 完整 ctest |
-| 核心代码 | 先写失败测试 + 模块测试 + 完整 ctest |
-| 生成物/生成器 | 对应检查脚本 + `git diff` |
+| Documentation/comments only | The relevant documentation checks (`gen_test_docs.py --check`, `check_doc_cpu_names.py`, `check_docs.py`) |
+| Instruction data rows | Regenerate + `check_insn_tables.py` + NASM/iced cross-check + full ctest |
+| Core code | Failing test first + module tests + full ctest |
+| Generated artifacts/generators | The corresponding check script + `git diff` |
 
-并给出「纯文档」的边界：涉及 `docs/00-index.md` §1.4 任何生成物（含文档 AUTOGEN 区域、`docs/test-cases.md`）的改动**不属于**纯文档。
+It also states the boundary of "documentation only": a change touching any generated artifact listed in `docs/index.md` §1.4 (including AUTOGEN regions in documents and `docs/test-cases.md`) is **not** documentation only.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and reasons for rejection
 
-| 方案 | 否决理由 |
+| Option | Reason for rejection |
 | --- | --- |
-| 所有改动一律跑完整构建与 ctest | 文档批次多花数分钟且信息量为零；成本高到会被实际跳过，反而更糟 |
-| 文档改动完全不验证 | 生成物会漂移（`test-cases.md`、AUTOGEN 区域），引用会失效 |
-| 用提交信息前缀自动判定是否跑测试 | 判定依赖人为声明，可被误标；且无法覆盖「声明不足」的方向 |
+| Run a full build and ctest for every change | Documentation batches would cost minutes for zero information; the cost is high enough to be skipped in practice, which is worse |
+| No verification at all for documentation | Generated artifacts drift (`test-cases.md`, AUTOGEN regions) and references die |
+| Decide by a commit-message prefix | Depends on a human declaration that can be misapplied, and cannot cover the direction of "under-declared" |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 文档批次的验证成本与其风险匹配，门禁不会因为过重而被绕过。
-- 检查脚本仍是强制项，生成物与引用漂移仍会暴露。
+- A documentation batch's verification cost matches its risk, so the gates are not bypassed for being too heavy.
+- The check scripts stay mandatory, so artifact and reference drift still surfaces.
 
-**负面**
+**Negative**
 
-- 需要准确判定「纯文档」。判错（把生成物改动当成纯文档）会漏跑构建，属于真实风险；因此 §6.1 明确列出边界情形。
-- 文档检查脚本的覆盖面成为唯一防线，脚本本身缺失校验项时会漏。这也是本批新增 `tests/check_docs.py` 的原因。
+- "Documentation only" must be judged accurately. A wrong call (treating a generated-artifact change as documentation) skips the build, a real risk; hence §6.1 lists the boundary cases explicitly.
+- The documentation checks become the only line of defence; a missing check item in those scripts lets things through. That is why this batch adds `tests/check_docs.py`.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 出现「被判为纯文档但实际影响了行为」的案例。
-- 文档检查脚本连续两次未能发现实际的文档不一致。
-- 构建时间下降到可忽略，届时统一跑全量的成本变得合理。
+- A case appears that was judged documentation only but actually changed behaviour.
+- The documentation checks twice fail to catch a real documentation inconsistency.
+- Build times fall to negligible, at which point running everything uniformly becomes affordable.
 
-## 6. 依据
+## 6. Basis
 
-- `docs/testing.md` §1.1 变更分级与验证矩阵、`docs/process/ai-workflow.md` §2 强制测试流程开头例外、§6.5 完成定义第 2 条。
-- 提交 `8a0c09d`（规范：纯文档改动免于重跑构建与 ctest）。
+- `docs/testing.md` §1.1 change levels and verification matrix; `docs/process/ai-workflow.md` §2 (the exception at the head of the mandatory test flow); §6.5 definition of done, item 2.
+- Commit `8a0c09d` (rule: documentation-only changes skip the rebuild and ctest).

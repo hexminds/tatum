@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.426
+version: 0.427
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -8353,3 +8353,29 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `check_docs` 315 docs / 1551 links / 6443 id refs; `doc_version --check`,
   `gen_test_docs --check`, `check_doc_links` (1551), `check_context_budget` all green;
   `docs:build` builds both locales.
+
+## 2026-12-13 ADR-0235 accepted; ADR translation batch 1 (0000–0009)
+
+- **ADR-0235 is Accepted.** It was Proposed because it touches the generated-artifact contract and
+  the gate policy (both L2) and the rules forbid self-approval. The user approved it this round; the
+  frontmatter and the status line now read `Accepted` with an approval line dated 2026-12-13, and
+  both the master table in `docs/adr/README.md` and the `0233-0282` digest volume follow.
+- **ADR translation starts, batch 1**: `docs/adr/` is the last Chinese block in the English tree —
+  236 ADRs, 31,418 lines, 337,898 CJK characters. Batch 1 translates `0000-template` and
+  `0001`–`0009`: the template plus the seven foundational decisions (three-layer tables,
+  first-match ordering, generated artifacts, macro argument splitting, documentation-only
+  verification, two front ends, contract slimming and its replacement) and the 16-bit
+  segment-override/far-pointer boundary.
+- **Index kept in step**: the master table rows and the `0001-0050` digest rows for the translated
+  ADRs now carry the English titles, so the table never names a decision differently from its file.
+  Rows for untranslated ADRs stay Chinese until their batch lands.
+- **Stale paths corrected while translating**: `00-index.md` → `index.md`,
+  `05-high-level-design.md` → `high-level-design.md`, `09-operations.md` → `operations.md`,
+  since ADR-0233 renamed those files and a decision record that points at a file nobody can open is
+  a dead end. Everything else is translated verbatim, including the historical dates and the
+  recorded byte tables.
+- **Parity**: all ten files match their `docs/zh-Hans/adr/` mirrors on heading, fence, bullet,
+  table-row and blank-line counts with empty link multisets; `0002` is five lines longer only
+  because the 2026-11-20 addendum paragraph wraps further in English.
+- **Verification**: `check_docs` 315 docs / 1551 links / 6443 id refs; `doc_version --check`;
+  `check_doc_links` 1551 — all green.
