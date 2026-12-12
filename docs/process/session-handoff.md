@@ -1,57 +1,68 @@
 ---
-title: 会话交接协议
+title: Session Handoff Protocol
 doc_id: PROCESS-SESSION-HANDOFF
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# 会话交接协议
+# Session Handoff Protocol
 
-## 1. 为什么必须有
+## 1. Why It Is Mandatory
 
-AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没有交接记录，下一轮只剩代码可读，于是被否决的方案会被重新提出、临时决定被当成架构约束、已完成与未完成被混淆。
+An AI's context does not carry over between sessions. **Code stays; reasons do not.** Without a handoff
+record the next session can only read the code, so rejected proposals get raised again, temporary
+decisions get mistaken for architectural constraints, and finished work gets confused with unfinished
+work.
 
-本项目此前用 [`docs/development-log.md`](../development-log.md)（批级编年）与 [`docs/development-status.md`](../development-status.md)（快照）承担了部分职责，但两者都不记录**单轮会话内的临时决定与偏离项**。交接记录补这一层。
+This project previously delegated part of that job to [`docs/development-log.md`](../development-log.md)
+(batch-level chronicle) and [`docs/development-status.md`](../development-status.md) (snapshot), but
+neither records **the temporary decisions and deviations inside a single session**. The handoff record
+covers that layer.
 
-## 2. 与既有文档的分工
+## 2. Division of Labour with Existing Documents
 
-| 文档 | 回答什么 | 粒度 | 维护 |
+| Document | Answers | Granularity | Maintenance |
 | --- | --- | --- | --- |
-| `.ai/sessions/SESSION-*.md` | 这一轮做了什么、为什么、哪里偏离了 | 每轮会话 | 新增，append-only |
-| [`docs/development-status.md`](../development-status.md) | 现在在哪儿、下一步做什么 | 每批 | 整体重写 |
-| [`docs/development-log.md`](../development-log.md) | 整个项目怎么走到今天的 | 每批 | 追加 |
-| [`.ai/bug-log.md`](../../.ai/bug-log.md) | 缺陷的现象/根因/修复/教训（本仓代码） | 每个 Bug | 追加 |
-| [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md) | 其它 AI 接手要用的实操陷阱索引（症状 → 判据 → 权威出处，**非事实源**） | 每轮增量 | 交接时同步 |
-| [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md) | NASM 等外部工具缺陷 | 每个外部工具 Bug | 追加 |
+| `.ai/sessions/SESSION-*.md` | What this session did, why, and where it deviated | One session | New file, append-only |
+| [`docs/development-status.md`](../development-status.md) | Where we are now, what comes next | One batch | Rewritten in full |
+| [`docs/development-log.md`](../development-log.md) | How the whole project got here | One batch | Appended |
+| [`.ai/bug-log.md`](../../.ai/bug-log.md) | Defect symptoms/root causes/fixes/lessons (code in this repo) | One bug | Appended |
+| [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md) | Practical-pitfall index for the next AI (symptom → criterion → authoritative source, **not a source of truth**) | Per-session deltas | Synced at handoff |
+| [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md) | Defects in external tools such as NASM | One external-tool bug | Appended |
 
-同一事实只写一处：交接记录写「本轮」的细节，log 只引用交接记录编号，不重复叙述。
+Each fact is written in one place only: the handoff record holds this session's detail, and the log only
+cites the handoff's id rather than repeating it.
 
-## 3. 何时写
+## 3. When to Write
 
-| 时机 | 要求 |
+| Moment | Requirement |
 | --- | --- |
-| 每轮 AI 协作结束 | 必须 |
-| 上下文即将切换或压缩 | 必须 |
-| 出现偏离、临时决定、未解决问题 | 必须，当场写 |
-| 停下等待用户决策 | 必须，写明「等谁决定什么」 |
-| 仅提问、未改动任何文件 | 可免 |
+| End of every AI collaboration session | Mandatory |
+| Context about to switch or be compacted | Mandatory |
+| A deviation, temporary decision, or unresolved problem appears | Mandatory, written on the spot |
+| Stopping to wait for a user decision | Mandatory; state who decides what |
+| Question only, no file changed | May be skipped |
 
-命名 `SESSION-<YYYYMMDD>-<两位序号>.md`，存 `.ai/sessions/`，入库不忽略。
+Name it `SESSION-<YYYYMMDD>-<two-digit index>.md`, keep it in `.ai/sessions/`, and commit it rather than
+ignoring it.
 
-**时间戳格式（强制）**：凡记录「时刻」一律用 ISO 8601 含秒与时区 `YYYY-MM-DDTHH:MM:SS+08:00`，区间写 `<起> ~ <止>`。仅表示日期的字段（frontmatter `date`、任务卡 `created`）保持 `YYYY-MM-DD`。历史记录不改写，规范只约束新增记录。
+**Timestamp format (mandatory)**: any recorded "moment" uses ISO 8601 with seconds and offset
+`YYYY-MM-DDTHH:MM:SS+08:00`, and ranges are written `<start> ~ <end>`. Date-only fields (frontmatter
+`date`, task-card `created`) stay `YYYY-MM-DD`. Historical records are not rewritten; the rule only
+binds new records.
 
-状态取值：
+Status values:
 
-| 状态 | 含义 | 必填 |
+| Status | Meaning | Required |
 | --- | --- | --- |
-| `Complete` | 本轮目标全部完成，验证与文档同步已做 | 测试证据、文档同步勾选 |
-| `Partial` | 有明确未完成项或偏离项，但可继续 | 「未解决 / 被阻塞」与「下一轮第一件事」 |
-| `Blocked` | 需用户决策或环境阻塞，无法继续 | 阻塞原因、等谁决定什么 |
+| `Complete` | All goals for this session are done, verification and document sync included | Test evidence, document-sync checkboxes |
+| `Partial` | There are definite unfinished items or deviations, but work can continue | "Unresolved / blocked" and "first thing next session" |
+| `Blocked` | Needs a user decision or is blocked by the environment; cannot continue | Blocking reason, who decides what |
 
-## 4. 模板
+## 4. Template
 
 ```markdown
 ---
@@ -66,65 +77,72 @@ status: Complete | Partial | Blocked
 
 # SESSION-20261115-01
 
-## 时间
+## Time
 <YYYY-MM-DDTHH:MM:SS+08:00> ~ <YYYY-MM-DDTHH:MM:SS+08:00>
 
-## 本轮目标
-<一句话>
+## Goal of This Session
+<one sentence>
 
-## 实际改动
-| 文件 | 改动 | 关联 |
+## Actual Changes
+| File | Change | Related |
 | --- | --- | --- |
-| <path> | <做了什么> | ADR-xxxx / B2.5 |
+| <path> | <what was done> | ADR-xxxx / B2.5 |
 
-## 做出的决定
-- <决定>：理由 <...>；是否已固化到 ADR <...>
+## Decisions Made
+- <decision>: reason <...>; codified in an ADR <...> or not
 
-## 临时决定与偏离项
-- <与文档不符或未经 ADR 的临时处理；无则写「无」>
+## Temporary Decisions and Deviations
+- <temporary handling that contradicts the docs or has no ADR; write "none" if there are none>
 
-## 未解决 / 被阻塞
-- <问题、需要谁决策、下一步建议>
+## Unresolved / Blocked
+- <problem, who needs to decide, recommended next step>
 
-## Bug 记录
-- <只写 BUG-NNN + 一句话；细节在 .ai/bug-log.md。无则写「无」>
+## Bug Records
+- <BUG-NNN plus one sentence only; details live in .ai/bug-log.md. Write "none" if there are none>
 
-## 测试证据
-- 命令：<实际执行的命令>
-- 结果：<通过数 / 失败数 / SKIP 及原因>
-- 未执行的验证：<原因，不得静默省略>
+## Test Evidence
+- Commands: <the commands actually executed>
+- Results: <pass count / fail count / SKIPs and why>
+- Verification not run: <reason; never omit silently>
 
-## 文档同步情况
+## Document Sync
 - [ ] development-status.md
 - [ ] development-log.md
-- [ ] 设计/规范文档
-- [ ] 生成物重新生成
-- [ ] `.ai/handoff-practices.md`（本轮新增可复用陷阱已同步；无则写「无」）
+- [ ] Design/specification documents
+- [ ] Generated artifacts regenerated
+- [ ] `.ai/handoff-practices.md` (this session's new reusable pitfalls synced; write "none" if there are none)
 
-## 下一轮开场必读
+## Must Read at the Start of the Next Session
 1. `AGENTS.md`
-2. `.ai/sessions/<本文件>`
-3. <本轮涉及的文档>
+2. `.ai/sessions/<this file>`
+3. <documents touched this session>
 
-## 下一轮第一件事
-<具体、可执行，不要写「继续开发」。>
+## First Thing Next Session
+<concrete and actionable; do not write "continue development".>
 ```
 
-## 5. 开场协议（新会话）
+## 5. Opening Protocol (New Session)
 
-1. 读 [`AGENTS.md`](../../AGENTS.md)（红线与验证矩阵）。
-2. 读 [`docs/development-status.md`](../development-status.md)（当前状态）。
-3. 读 `.ai/sessions/` 中最新一份交接记录。
-4. 复核上轮「测试证据」「文档同步」是否齐全。
-5. 复述：当前阶段、进行中的任务、未决问题、已知偏离项。
-6. 等确认后再动手。
+1. Read [`AGENTS.md`](../../AGENTS.md) (red lines and the verification matrix).
+2. Read [`docs/development-status.md`](../development-status.md) (current state).
+3. Read the latest handoff record in `.ai/sessions/`.
+4. Re-check that the previous session's "test evidence" and "document sync" are complete.
+5. Restate: current phase, in-flight tasks, open questions, known deviations.
+6. Wait for confirmation before acting.
 
-**禁止**：跳过交接记录直接开工；把上轮的临时决定当成既定架构。
+**Forbidden**: starting work without reading the handoff record; treating the previous session's
+temporary decisions as settled architecture.
 
-## 6. 保留策略
+## 6. Retention Policy
 
-- **只归档，不删除**：`git rm` / 物理删除任何交接记录都属违规（`AGENTS.md` §8「删除文档」）。
-- **按月归档**：跨月后把上月记录移到 `.ai/sessions/archive/<YYYY-MM>/`。2026-11 及更早已在 `archive/2026-11/`。
-- **索引**：`.ai/sessions/INDEX.md` 是唯一检索入口（日期 / 会话 / 主体 / 位置），新记录写完后补一行。
-- **含「偏离项」或「临时决定」的记录永久保留**，归档也不改变其可被引用性（`tests/check_docs.py` 递归校验 SESSION 引用）。
-- **单份体积**：≤ 8 KB（`tools/check_context_budget.py` 门禁，2026-12-02 起生效）。超出说明该把细节写进 `development-log.md`，交接只留结论与指针。
+- **Archive only, never delete**: `git rm` or physically deleting any handoff record is a violation
+  (`AGENTS.md` §8, "deleting documents").
+- **Archive by month**: after a month rolls over, move the previous month's records into
+  `.ai/sessions/archive/<YYYY-MM>/`. 2026-11 and earlier already live in `archive/2026-11/`.
+- **Index**: `.ai/sessions/INDEX.md` is the sole search entry point (date / session / subject /
+  location); add a line after finishing a new record.
+- **Records containing "deviations" or "temporary decisions" are kept forever**, and archiving does not
+  change their citability (`tests/check_docs.py` validates SESSION references recursively).
+- **Per-file size**: ≤ 8 KB (gated by `tools/check_context_budget.py`, effective 2026-12-02). Going over
+  means the detail belongs in `development-log.md` and the handoff should keep only conclusions and
+  pointers.

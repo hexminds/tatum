@@ -1,95 +1,118 @@
 ---
-title: TDD 政策
+title: TDD Policy
 doc_id: PROC-TDD
-version: 0.9
+version: 1.0
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# TDD 政策
+# TDD Policy
 
-> 本文说明测试先行的**具体形态**。规则权威是 [`AGENTS.md`](../../AGENTS.md) §2.2 与 [`../testing.md`](../testing.md) §1.1；本文件补充"在这个项目里红阶段长什么样"，§8 是失败处理的完整版。
+> This file describes the **concrete form** of test-first work here. The authoritative rules are
+> [`AGENTS.md`](../../AGENTS.md) §2.2 and [`../testing.md`](../testing.md) §1.1; this file adds "what a
+> red phase looks like in this project", and §8 is the full treatment of failures.
 
-## 1. 为什么需要单独一份
+## 1. Why a Separate Document
 
-教科书的 red-green-refactor 假设被测对象是随时可调用的函数。Tatum 的大部分工作是**数据驱动的编码表**：要测的行为由 `tools/insns.dat` 的行、`tools/cpus.dat` 的门控和编码器的匹配顺序共同决定。直接套用教科书形式，会得到"先写一个必然通过的空测试"这种假红阶段。
+The textbook red-green-refactor cycle assumes the thing under test is a function you can call at will.
+Most of Tatum's work is a **data-driven encoding table**: the behavior to test is decided jointly by the
+rows in `tools/insns.dat`, the gating in `tools/cpus.dat`, and the encoder's match order. Applying the
+textbook form directly yields a fake red phase such as "write an empty test that is bound to pass".
 
-## 2. 适用范围
+## 2. Scope
 
-| 改动类型 | TDD 要求 | 说明 |
+| Change type | TDD requirement | Notes |
 | --- | --- | --- |
-| 编码器 / 词法 / 解析器 / 执行器 | **强制** | 必须先有失败测试，且失败原因必须是"未实现/实现错"，不是"测试写错" |
-| 指令数据行 | **强制**，红阶段用 Golden | 先加 Golden 期望（来源为 NASM 或 iced-x86），此时汇编器输出与之不符即红 |
-| 形式模型 / 数据结构 | **强制** | 先写能表达新需求的用例（如半宽转换的 xmm 目的形式），确认当前模型无法通过 |
-| 生成器（`tools/gen_*.py`） | 用 `--check` 代替红阶段 | 生成物 diff 即证据；改变生成逻辑时先跑 `--check` 确认当前一致 |
-| 检查脚本（`tests/check_*.py`） | **强制**，且要自检 | 新规则必须能被"注入错误"证明会报错，见 §4 |
-| 纯文档 | 不适用 | 按 [`../testing.md`](../testing.md) §1.1 跑文档门禁即可 |
+| Encoder / lexer / parser / executor | **Mandatory** | A failing test must exist first, and the failure must be "not implemented / implemented wrong", not "test written wrong" |
+| Instruction data rows | **Mandatory**, red phase via Golden | Add the Golden expectation first (sourced from NASM or iced-x86); the assembler's output disagreeing with it is the red state |
+| Form model / data structures | **Mandatory** | Write the case that expresses the new requirement first (e.g. the xmm-destination form of a half-width conversion) and confirm the current model cannot pass |
+| Generators (`tools/gen_*.py`) | Use `--check` instead of a red phase | The artifact diff is the evidence; when changing generation logic, run `--check` first to confirm the current output matches |
+| Check scripts (`tests/check_*.py`) | **Mandatory**, and self-tested | A new rule must be provably able to fail by injecting an error, see §4 |
+| Documentation only | Not applicable | Just run the documentation gates per [`../testing.md`](../testing.md) §1.1 |
 
-## 3. 红阶段的三个要求
+## 3. Three Requirements of the Red Phase
 
-1. **能指名失败的用例。** 报告里要写清用例名（如 `unit_lang_asm/vex_vl_gating`）与断言差异，不写"测试失败了"。
-2. **失败原因可归因。** 如果红是因为测试自身写错（期望值抄错、用例注册漏了），属于流程噪音，修正后再进入绿阶段；不得把噪音当进展。
-3. **不新增被跳过的用例。** 先写 `SKIP` 再把功能补上，等于没有红阶段。
+1. **Name the failing case.** The report must state the case name (e.g. `unit_lang_asm/vex_vl_gating`)
+   and the assertion difference; never just "the test failed".
+2. **The failure must be attributable.** If it is red because the test itself is wrong (copied expected
+   value, missing registration), that is process noise: fix it and then enter the green phase; never
+   count noise as progress.
+3. **Do not add skipped cases.** Writing `SKIP` first and filling in the feature later means there was no
+   red phase.
 
-## 4. 检查脚本也必须被测试
+## 4. Check Scripts Must Be Tested Too
 
-`tests/check_*.py` 是门禁，门禁本身失效比没有门禁更危险——它会给人 "已经校验过"的错觉。因此：
+`tests/check_*.py` are gates, and a broken gate is more dangerous than no gate — it creates the illusion
+of "already verified". Therefore:
 
-- `check_docs.py` 带 `--selftest`：在临时目录构造最小仓库，逐类注入错误（缺 `doc_id`、`adr_id` 与文件名不符、坏链、ADR 缺号、引用未定义 ID），确认每类都被检出。
-- 新增门禁规则时必须同时新增自检用例，否则规则等于没上线。
-- 自检失败即视为门禁失效，按缺陷登记 [`.ai/bug-log.md`](../../.ai/bug-log.md)；NASM 等外部工具自身的缺陷登记 [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md)。
+- `check_docs.py` has `--selftest`: it builds a minimal repository in a temporary directory and injects
+  each class of error (missing `doc_id`, `adr_id` not matching the filename, broken link, ADR number gap,
+  reference to an undefined ID) to confirm each is detected.
+- Adding a gate rule requires adding a self-test case at the same time, otherwise the rule is not
+  effectively live.
+- A failing self-test means the gate is broken: log it as a defect in [`.ai/bug-log.md`](../../.ai/bug-log.md);
+  defects in external tools such as NASM go to [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md).
 
-## 5. 绿阶段与重构
+## 5. Green Phase and Refactoring
 
-- 绿阶段只做**让失败用例通过**的最小改动，不顺手重构无关代码（[`AGENTS.md`](../../AGENTS.md) §8：不得做与任务无关的改动）。
-- 重构阶段 Golden 与用例**不得变化**。Golden 变了说明行为变了，那就不是重构，要按 [`change-control.md`](change-control.md) 判定是否需要 ADR。
-- 每完成一步跑一次相关测试；全部完成后才跑完整 Debug/Release ctest。
+- The green phase makes the **minimal change that passes the failing case** and does not refactor
+  unrelated code along the way ([`AGENTS.md`](../../AGENTS.md) §8: no changes unrelated to the task).
+- During refactoring, Golden files and cases **must not change**. A changed Golden means changed
+  behavior, which is not refactoring, and [`change-control.md`](change-control.md) decides whether an ADR
+  is needed.
+- Run the relevant tests after each step; only run the full Debug/Release ctest once everything is done.
 
-## 6. 期望值的合法来源
+## 6. Legitimate Sources of Expected Values
 
-按可信度从高到低：
+From most to least trustworthy:
 
-1. Intel SDM 的编码表（人工推导，注释里注明表号与页码）。
-2. NASM 与 iced-x86 的实测输出（两者不一致时以 SDM 为准并记录差异）。
-3. 已提交的 Golden（只对**未改动**的行为有效）。
-4. 被测实现自身的输出——**不可作为期望值**（[`../testing.md`](../testing.md) §7）。
+1. Encoding tables in the Intel SDM (derived by hand, with the table number and page cited in a comment).
+2. Measured output from NASM and iced-x86 (when the two disagree, follow the SDM and record the
+   difference).
+3. Already-committed Golden files (valid only for **unchanged** behavior).
+4. The implementation's own output — **never usable as an expected value**
+   ([`../testing.md`](../testing.md) §7).
 
-外部核对所用工具与版本必须记录在测试注释或 [`development-log.md`](../development-log.md) 中，否则半年后无法判断 Golden 是否还成立。
+The tools and versions used for external cross-checks must be recorded in the test comments or
+[`development-log.md`](../development-log.md); otherwise nobody can tell six months later whether the
+Golden still holds.
 
-## 7. 常见偏离
+## 7. Common Deviations
 
-| 偏离 | 后果 | 处理 |
+| Deviation | Consequence | Handling |
 | --- | --- | --- |
-| 先写实现再补测试 | 测试从"规格"退化为"现状快照"，只能防回归不能防错 | 补一条来自 SDM/NASM 的对照用例 |
-| Golden 用本实现生成 | 同上，且更隐蔽 | 换外部来源；无法换则登记为已知风险 |
-| 失败后放宽断言 | 掩盖真实缺陷 | 禁止（§8）；改为修实现或记 ADR |
-| 只加用例不登记 | `gen_test_docs.py --check` 会红 | 更新 `tests/test-cases.cmake` 并重生成 [`docs/test-cases.md`](../test-cases.md) |
+| Implementation first, tests after | Tests degrade from a "specification" to a "snapshot of the status quo": they catch regressions but not mistakes | Add a reference case derived from the SDM/NASM |
+| Golden generated from this implementation | Same as above, and harder to notice | Switch to an external source; if impossible, register it as a known risk |
+| Loosening an assertion after a failure | Hides a real defect | Forbidden (§8); fix the implementation or write an ADR |
+| Adding a case without registering it | `gen_test_docs.py --check` turns red | Update `tests/test-cases.cmake` and regenerate [`docs/test-cases.md`](../test-cases.md) |
 
-## 8. 失败处理（红线）
+## 8. Failure Handling (Red Line)
 
-测试失败时（[`AGENTS.md`](../../AGENTS.md) §8 明令禁止掩盖失败）：
+When a test fails ([`AGENTS.md`](../../AGENTS.md) §8 forbids hiding failures):
 
-1. 不得忽略失败结果。
-2. 不得删除用例来规避问题。
-3. 不得修改预期值让测试变绿。
-4. 必须分析失败原因；由本次修改引起的，修复后重跑。
-5. 与本次修改无关的，也必须记录并说明。
-6. 环境原因无法执行的，明确报告，不得声称已验证。
+1. Do not ignore the failure.
+2. Do not delete cases to dodge the problem.
+3. Do not change expected values to make tests green.
+4. Analyze the cause; if this change caused it, fix it and rerun.
+5. If it is unrelated to this change, still record it and explain.
+6. If it cannot run for environmental reasons, report that explicitly; never claim it was verified.
 
-**相关测试未通过之前，不得把改动标记为完成。**
+**Do not mark a change complete before the relevant tests pass.**
 
-## 9. 覆盖维度
+## 9. Coverage Dimensions
 
-新增或修改行为时，以下维度必须至少各有一条用例：
+When behavior is added or changed, each of the following dimensions needs at least one case:
 
-| 维度 | 具体要求 |
+| Dimension | Specific requirement |
 | --- | --- |
-| 正常路径 | 合法输入产生期望输出（字节、诊断、退出码） |
-| 错误路径 | 非法输入被拒绝，消息与位置正确 |
-| 边界 | 值域两端、`disp8` 的 ±127/N 边界、空输入、超长输入 |
-| 交互 | 装饰符×宽度×前缀等组合；宏与条件的嵌套 |
-| 回归 | 既有行为不变（由既有用例覆盖，不得因新改动而放宽） |
+| Normal path | Valid input yields the expected output (bytes, diagnostics, exit code) |
+| Error path | Invalid input is rejected with the right message and position |
+| Boundaries | Both ends of the value range, `disp8` ±127/N boundaries, empty input, over-long input |
+| Interaction | Combinations such as decorator × width × prefix; nesting of macros and conditionals |
+| Regression | Existing behavior unchanged (covered by existing cases, which must not be loosened because of a new change) |
 
-汇编器专项（[`../testing.md`](../testing.md) §7）：记号识别、语法解析、表达式求值、符号定义与引用、宏展开、指令编码、输出格式、错误位置。
+Assembler-specific dimensions ([`../testing.md`](../testing.md) §7): token recognition, parsing,
+expression evaluation, symbol definition and reference, macro expansion, instruction encoding, output
+format, error positions.

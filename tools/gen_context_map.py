@@ -44,7 +44,7 @@ HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)$")
 PREAMBLE = """---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

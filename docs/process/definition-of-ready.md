@@ -1,59 +1,79 @@
 ---
-title: 任务就绪定义（DoR）
+title: Definition of Ready (DoR)
 doc_id: PROC-DOR
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# 任务就绪定义（DoR）
+# Definition of Ready (DoR)
 
-> 本文件回答一个问题：**一个任务什么时候可以开始改代码。**与 [`definition-of-done.md`](definition-of-done.md)（完成定义）配对：DoR 防止在信息不足时开工，DoD 防止在验证不足时收工。
+> This file answers one question: **when may a task start changing code.** It pairs with
+> [`definition-of-done.md`](definition-of-done.md) (definition of done): DoR prevents starting with
+> insufficient information, DoD prevents closing with insufficient verification.
 
-## 1. 为什么需要 DoR
+## 1. Why DoR Is Needed
 
-Tatum 的返工多数不是写错代码，而是**开工时对"完成的样子"没有共识**。典型例子：「支持 AVX-512」可以指补数据行、可以指加 `avx512vl` 门控、也可以指更新 [`syntax-v0.1.md`](../syntax-v0.1.md) §9 的覆盖表——三种理解的工作量与验证方式差一个量级。等写完再对齐，成本已经付出去了。
+Most of Tatum's rework comes not from writing wrong code but from **having no shared picture of "what
+done looks like" when work starts**. A typical example: "support AVX-512" can mean adding data rows,
+adding `avx512vl` gating, or updating the coverage table in [`syntax-v0.1.md`](../syntax-v0.1.md) §9 —
+three readings whose effort and verification differ by an order of magnitude. Aligning after the code
+is written means the cost is already paid.
 
-P8 的 B2.5 与 B3 就是这一类：两者都卡在「形式模型无法表达同一助记符按 L 区分 xmm/ymm 宽度」，而这是开工前就该识别出的模型缺口，不是补数据行能解决的。
+P8's B2.5 and B3 are exactly this class: both were stuck on "the form model cannot express the same
+mnemonic selecting xmm/ymm width by L", which is a model gap that should have been identified before
+starting and that adding data rows cannot fix.
 
-## 2. 六项就绪条件
+## 2. Six Ready Conditions
 
-全部满足才开工；任一项不满足，先补齐或向用户说明。
+Start only when all are satisfied; if any is not, close the gap or explain it to the user first.
 
-| # | 条件 | 判定方式 | 不满足时 |
+| # | Condition | How to judge | When unmet |
 | --- | --- | --- | --- |
-| 1 | 目标可判定 | 能用一句话说清"改完后哪条命令的哪段输出会变" | 向用户确认，不猜 |
-| 2 | 范围有边界 | 能列出本次**不做**什么 | 缩范围或拆卡 |
-| 3 | 依据可查 | 能指出规范章节、ADR 编号或既有实现文件路径 | 先读再问，不靠印象 |
-| 4 | 验证方式已定 | 能指明 CTest 用例名、检查脚本名或外部核对工具（NASM / iced-x86） | 补测试方案再开工 |
-| 5 | 授权级别已定 | 按 [`change-control.md`](change-control.md) §1 判为 L0–L3 | L2/L3 先取授权 |
-| 6 | 上下文已加载 | 已按 [`ai-workflow.md`](ai-workflow.md) §3 的矩阵读完必读项 | 继续读，不靠推断 |
+| 1 | Goal is decidable | Can state in one sentence which command's which output changes once done | Ask the user; do not guess |
+| 2 | Scope has boundaries | Can list what this task will **not** do | Narrow the scope or split the card |
+| 3 | Basis is traceable | Can point at a specification section, an ADR number, or an existing implementation file path | Read first, then ask; do not rely on impressions |
+| 4 | Verification method is fixed | Can name the CTest case, the check script, or the external cross-check tool (NASM / iced-x86) | Design the test approach before starting |
+| 5 | Authorization level is fixed | Classified L0–L3 per [`change-control.md`](change-control.md) §1 | Obtain authorization first for L2/L3 |
+| 6 | Context is loaded | The required items were read per the matrix in [`ai-workflow.md`](ai-workflow.md) §3 | Keep reading; do not infer |
 
-第 1 项是最常被跳过、也最贵的一项。「让 `vcvttpd2udq` 能编出来」是可判定的；「完善 AVX-512 支持」不是。
+Condition 1 is the one most often skipped and the most expensive. "Make `vcvttpd2udq` assemble" is
+decidable; "improve AVX-512 support" is not.
 
-## 3. 按任务类型的附加判据
+## 3. Additional Criteria by Task Type
 
-| 任务类型 | 除六项外还必须具备 |
+| Task type | Also required beyond the six |
 | --- | --- |
-| 指令数据行 | 编码来源（SDM 章节或既有实现的对照条目）、门控 `isa` key、Golden 期望（NASM 或 iced-x86 的逐字节输出） |
-| 编码器 / 解析器 / 词法 / 执行器改动 | 一条**当前失败**的测试用例（实际输出 vs 期望输出），否则不构成 TDD 的红阶段 |
-| 形式模型 / 数据结构改动 | 改动前后的表达力对比说明，以及受影响的既有数据行清单（模型改了，旧行可能静默失效） |
-| 生成器 / 检查脚本 | 目标文件的当前 diff（应非空，否则不确定改了没生效）与检查脚本的退出码约定 |
-| 纯文档 | 由哪个门禁判定（`check_docs.py` / `gen_test_docs.py --check` / `check_doc_cpu_names.py`） |
+| Instruction data rows | Encoding source (SDM section or a matching entry in an existing implementation), the gating `isa` key, and the Golden expectation (byte-for-byte output from NASM or iced-x86) |
+| Encoder / parser / lexer / executor changes | A test case that **currently fails** (actual vs expected output); otherwise there is no TDD red phase |
+| Form model / data structure changes | A before/after expressiveness comparison and a list of affected existing data rows (a changed model can silently invalidate old rows) |
+| Generators / check scripts | The current diff of the target file (should be non-empty, otherwise there is no proof the change took effect) and the check script's exit-code contract |
+| Documentation only | Which gate decides it (`check_docs.py` / `gen_test_docs.py --check` / `check_doc_cpu_names.py`) |
 
-## 4. 看起来就绪、其实没就绪的四种情况
+## 4. Four Things That Look Ready but Are Not
 
-1. **只有助记符，没有形式。** 知道要支持 `vcvtqq2ps`，但没列出它的 operand form 组合——无法写数据行，也无法判断是否"支持完了"。
-2. **有形式，没有门控。** 实现了编码但不给 `isa` key，结果是 `cpu avx512f` 下 `vaddps xmm1, xmm2, xmm3` 也被接受（见 [`syntax-v0.1.md`](../syntax-v0.1.md) §9.7 的 B3 缺口）。这类"假覆盖"上线后比没实现更难查。
-3. **有实现，没有 Golden。** 用被测实现自己的输出当期望值，等于没有验证（[`../testing.md`](../testing.md) §7 明确禁止）。
-4. **范围写着"顺便"。** 「顺便把元组词统一一下」这类表述意味着范围不可判定，必须在开工前拆出去或写进 Non-goals。
+1. **A mnemonic without forms.** You know `vcvtqq2ps` should be supported but have not listed its
+   operand-form combinations — so you cannot write data rows or judge whether it is "fully supported".
+2. **Forms without gating.** The encoding is implemented but no `isa` key is attached, so
+   `vaddps xmm1, xmm2, xmm3` is also accepted under `cpu avx512f` (see the B3 gap in
+   [`syntax-v0.1.md`](../syntax-v0.1.md) §9.7). This kind of "fake coverage" is harder to find in
+   production than a missing implementation.
+3. **An implementation without a Golden.** Using the implementation under test as its own expected value
+   is no verification at all (explicitly forbidden by [`../testing.md`](../testing.md) §7).
+4. **A scope that says "while we're at it".** Phrasing like "while we're here, unify the tuple words"
+   makes the scope undecidable; split it out or write it into Non-goals before starting.
 
-## 5. 与任务卡的关系
+## 5. Relation to the Task Card
 
-六项条件正是 [`task-card.md`](task-card.md) 模板中「依据」与「验证」两栏的填写要求：填不出这两栏，就等于 DoR 未通过。任务卡在 `.ai/task-cards/` 下建，实现前写好，完成后归档，不删。
+The six conditions are exactly what the "Basis" and "Verification" fields of the
+[`task-card.md`](task-card.md) template require: if you cannot fill those two fields, DoR has not
+passed. Task cards are created under `.ai/task-cards/`, written before implementation, archived when
+complete, and never deleted.
 
-## 6. 例外
+## 6. Exceptions
 
-用户明确要求「先试一下看效果」的探索性改动可跳过第 2、4 项，但必须在交接记录里注明「探索性、无验证」，且**不得**直接提交到 `master`（按 [`branching-strategy.md`](branching-strategy.md) §3 走 `exp/` 分支）。
+Exploratory changes where the user explicitly asks to "try it and see" may skip conditions 2 and 4, but
+the handoff record must state "exploratory, no verification", and the work **must not** be committed
+directly to `master` (use an `exp/` branch per [`branching-strategy.md`](branching-strategy.md) §3).

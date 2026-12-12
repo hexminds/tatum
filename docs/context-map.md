@@ -1,7 +1,7 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -352,31 +352,31 @@ To look up by change type see §1; to locate by section see §2.
 | `## 4. Diagnostics and exit codes` | 54 | 1.3 |
 | `## 5. Boundary with the downstream assembler` | 63 | 0.6 |
 
-### `docs/plan/roadmap.md` — 82 KB / 341 lines
+### `docs/plan/roadmap.md` — 94 KB / 1062 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 阶段总览` | 19 | 1.2 |
-| `## 2. 已完成阶段（P8）` | 34 | 8.0 |
-| `## 3. 任务组 A：文档与数据一致性收尾（已完成）` | 73 | 0.6 |
-| `## 4. 任务组 B：AVX-512 纯数据批次` | 82 | 8.4 |
-| `## 5. 任务组 C：新编码能力（第②/③层改造）` | 138 | 3.5 |
-| `## 6. 任务组 D：VEX 时代缺口（D1–D6 全部完成）` | 172 | 8.6 |
-| `## 7. 任务组 E：手写编码器迁移评估（已完成，2026-11-18）` | 234 | 1.5 |
-| `## 8. 任务组 G：16 位模式与 8086 支持（G1、G2、G3、G5、G6 已完成）` | 248 | 2.8 |
-| `## 9. 任务组 H：开发工具输出（H1 已完成）` | 265 | 1.3 |
-| `## 10. 任务组 F：性能改进（已完成）` | 277 | 0.7 |
-| `## 11. 每批次通用执行规范` | 284 | 1.1 |
-| `## 12. 后续阶段展望与在办阶段` | 295 | 43.3 |
+| `## 1. Phase Overview` | 24 | 1.4 |
+| `## 2. Completed Phase (P8)` | 39 | 9.2 |
+| `## 3. Task Group A: Documentation and Data Consistency Close-out (Complete)` | 149 | 0.7 |
+| `## 4. Task Group B: AVX-512 Pure-Data Batches` | 161 | 9.6 |
+| `## 5. Task Group C: New Encoding Capabilities (Layer ②/③ changes)` | 295 | 3.9 |
+| `## 6. Task Group D: VEX-Era Gaps (D1–D6 all complete)` | 357 | 9.9 |
+| `## 7. Task Group E: Hand-Written Encoder Migration Assessment (Complete, 2026-11-18)` | 484 | 1.9 |
+| `## 8. Task Group G: 16-Bit Mode and 8086 Support (G1, G2, G3, G5, G6 complete)` | 504 | 3.0 |
+| `## 9. Task Group H: Development Tool Output (H1 complete)` | 523 | 1.6 |
+| `## 10. Task Group F: Performance Improvements (Complete)` | 544 | 0.8 |
+| `## 11. Common Execution Rules per Batch` | 556 | 1.2 |
+| `## 12. Outlook for Later Phases and Phases in Progress` | 574 | 50.0 |
 
-### `docs/plan/risks.md` — 6 KB / 51 lines
+### `docs/plan/risks.md` — 7 KB / 70 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. 风险清单` | 17 | 3.6 |
-| `## 2. 技术要求（对缓解措施的展开）` | 32 | 0.9 |
-| `## 3. 复审规则` | 41 | 0.5 |
-| `## 4. 已关闭` | 48 | 0.4 |
+| `## 1. Risk List` | 21 | 4.4 |
+| `## 2. Technical Requirements (Expanding the Mitigations)` | 36 | 1.1 |
+| `## 3. Review Rules` | 52 | 0.6 |
+| `## 4. Closed` | 64 | 0.4 |
 
 ### `docs/requirements.md` — 53 KB / 205 lines
 

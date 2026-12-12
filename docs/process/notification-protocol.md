@@ -1,65 +1,84 @@
 ---
-title: 通知与交互协议
+title: Notification and Interaction Protocol
 doc_id: PROC-NOTIFY
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# 通知与交互协议
+# Notification and Interaction Protocol
 
-> 本文件规定 AI 在开发过程中**何时打断用户、何时自行推进、如何汇报**。目标是两件事：决策点不遗漏，过程噪音不干扰。
+> This file defines **when the AI interrupts the user, when it proceeds on its own, and how it
+> reports**, during development. The goal is twofold: never miss a decision point, never drown the work
+> in process noise.
 
-## 1. 三档通知
+## 1. Three Notification Tiers
 
-| 档位 | 触发条件 | 处理方式 |
+| Tier | Trigger | Handling |
 | --- | --- | --- |
-| **阻塞（A 档）** | 信息不足无法判定目标；发现两条规范冲突；验证环境不可用且无法绕过；需要 L3 授权 | 立即提出，给出 2–4 个可点选选项，附各自后果；不继续猜 |
-| **需确认（B 档）** | 开工前的方向选择；提交/推送/删除等不可逆动作；改动会触及任务范围外的文件；放宽测试或跳过验证 | 在动作**之前**提出；未获确认即不动手 |
-| **仅告知（C 档）** | 完成了一个阶段；发现与任务无关但不影响交付的问题；执行了可预期的常规命令 | 收在阶段报告里，逐条列出，不逐条打断 |
+| **Blocking (tier A)** | Insufficient information to determine the goal; two specifications found to conflict; verification environment unusable with no workaround; L3 authorization needed | Raise it immediately with 2–4 clickable options and the consequence of each; do not keep guessing |
+| **Needs confirmation (tier B)** | Direction choices before starting; irreversible actions such as commit/push/delete; a change that would touch files outside the task scope; loosening a test or skipping verification | Raise it **before** acting; do not act without confirmation |
+| **Informational only (tier C)** | A stage completed; a problem found that is unrelated to the task but does not affect delivery; a predictable routine command was run | Collect it in the stage report, listed item by item, without interrupting for each one |
 
-判定顺序：先问"如果我现在猜错，代价是否不可逆？"是 → A 档；否 → 看是否越界 → B 档；都不是 → C 档。
+Order of judgement: first ask "if I guess wrong right now, is the cost irreversible?" Yes → tier A. No →
+check whether it exceeds scope → tier B. Neither → tier C.
 
-## 2. 硬性禁止
+## 2. Hard Prohibitions
 
-1. **默认动作不等于授权。** 说了「我准备默认走 X」然后直接执行，属于未经授权的破坏性/越界动作。必须等到用户明确选择或明确说「按默认来」。卡片弹出未获回应时，正确做法是停下等待或在正文重新列出选项，**不是**当作默许。
-2. **不得用"稍后再说"吞掉决策。** 发现需要用户判断的事，要么当轮问，要么写进 [`development-status.md`](../development-status.md) 的未完成事项，不能只留在对话里。
-3. **不得在长任务中反复报告进度。** 中段不刷屏；只在阶段边界与异常处出现。
-4. **不得虚构执行结果。** 未跑的命令不写"应该通过"，跑失败的不写"基本通过"。
+1. **A default action is not authorization.** Saying "I'll go with X by default" and then executing is an
+   unauthorized destructive/out-of-scope action. Wait until the user explicitly chooses or explicitly
+   says "go with the default". When a card is raised and no answer comes, the correct move is to stop
+   and wait, or re-list the options in the message body — **not** to treat silence as consent.
+2. **Never swallow a decision with "we'll discuss it later".** Anything that needs the user's judgement
+   is either asked in the current round or written into the open items of
+   [`development-status.md`](../development-status.md); it cannot live only in the conversation.
+3. **Never report progress repeatedly during a long task.** No status spam mid-flight; surface only at
+   stage boundaries and on exceptions.
+4. **Never fabricate execution results.** Do not write "should pass" for a command that was not run, and
+   do not write "basically passing" for one that failed.
 
-## 3. 提问的格式
+## 3. Question Format
 
-- 选项**可点选**，不用「1./2./3.，回复数字」这种需要打字的形式。
-- 每项写清**做什么**与**后果**，不写「推荐方案 A」这类无信息量的标签。
-- 推荐项放第一位并注明推荐理由，但不得因此诱导跳过真实取舍。
-- 需要多选时明确说明可多选；互斥方案不放进同一多选题。
-- 提问前先把已知信息说够：让用户只需要判断，不需要重新调研。
+- Options must be **clickable**, not "1./2./3., reply with a number" text that requires typing.
+- Each option states **what it does** and **what follows**, not a vacuous label like "recommended
+  option A".
+- Put the recommended option first and say why, but do not use that to steer the user past a real
+  trade-off.
+- When multiple selections are allowed, say so explicitly; mutually exclusive options never share one
+  multi-select question.
+- Give enough known information before asking so the user only has to judge, not re-research.
 
-## 4. 汇报的格式
+## 4. Report Format
 
-按 [`definition-of-done.md`](definition-of-done.md) §7：修改内容 / 修改范围 / 新增测试 / 执行命令 / 测试结果 / 遗留问题。补充要求：
+Per [`definition-of-done.md`](definition-of-done.md) §7: what changed / scope / new tests / commands run
+/ test results / open items. Additional requirements:
 
-- **测试结果写实测数字**（如 `215/215`、`3726 checks`），不写「已通过」。
-- **遗留问题必须给出归属**：写进哪个文件、还是留给下一轮。
-- **偏离项单独成段**：与计划不一致的地方说明原因（如「P3 编号化未做，因为会让 169 处引用失效」），不藏在正文里。
-- 涉及未执行的动作（未提交、未推送）要明说状态，避免用户以为已完成。
+- **Test results carry measured numbers** (e.g. `215/215`, `3726 checks`), not "passed".
+- **Every open item must have an owner destination**: which file it goes into, or that it is left for
+  the next round.
+- **Deviations get their own paragraph**: explain where the work differs from the plan (e.g. "P3
+  numbering was not done because it would invalidate 169 references") instead of hiding it in the body.
+- Actions not performed (not committed, not pushed) must be stated explicitly so the user does not
+  assume they are done.
 
-## 5. 静默执行区间
+## 5. Silent Execution Zone
 
-以下动作属于 C 档，不需要逐次确认，但要在报告里列明：
+The following are tier C: no per-action confirmation, but they must be listed in the report:
 
-- 读文件、跑只读检查、生成临时构建目录。
-- 运行测试与门禁脚本。
-- 在 `temp/` 下写临时脚本与日志。
-- 更新 [`development-status.md`](../development-status.md) / [`development-log.md`](../development-log.md) / `.ai/sessions/*`——这些是 [`AGENTS.md`](../../AGENTS.md) 强制要求的收尾动作，不属于范围外改动。
+- Reading files, running read-only checks, creating temporary build directories.
+- Running tests and gate scripts.
+- Writing temporary scripts and logs under `temp/`.
+- Updating [`development-status.md`](../development-status.md) /
+  [`development-log.md`](../development-log.md) / `.ai/sessions/*` — these are the wrap-up actions
+  required by [`AGENTS.md`](../../AGENTS.md) and are not out-of-scope changes.
 
-## 6. 异常处理
+## 6. Exception Handling
 
-| 情形 | 做法 |
+| Situation | Action |
 | --- | --- |
-| 门禁脚本自身报错（非内容问题） | 先判定是环境问题还是脚本缺陷；环境问题记录到 [`.ai/bug-log.md`](../../.ai/bug-log.md) 并以 `unset` 绕开；脚本缺陷按缺陷修 |
-| 构建环境不可用 | 报告实际报错原文 + 已尝试的绕法；不把"环境问题"当"测试通过" |
-| 发现更大的设计问题 | A 档提出；不在本批顺手改（红线第 9 条） |
-| 用户指令与规范冲突 | 指出冲突的两个出处，请用户裁决；不自行"顺手统一" |
+| A gate script itself errors (not a content problem) | First decide whether it is an environment problem or a script defect; log environment problems to [`.ai/bug-log.md`](../../.ai/bug-log.md) and work around them with `unset`; fix script defects as defects |
+| Build environment unusable | Report the actual error text plus the workarounds already tried; never present "environment problem" as "tests passed" |
+| A larger design problem discovered | Raise it as tier A; do not fix it on the side in this batch (red line 9) |
+| A user instruction conflicts with a specification | Point out the two conflicting sources and ask the user to decide; never "unify them" on your own |

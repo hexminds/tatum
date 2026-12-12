@@ -1,340 +1,1061 @@
 ---
-title: 开发路线图
+title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.165
+version: 0.166
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# 开发路线图
+# Development Roadmap
 
-> 本文件是**阶段与任务组安排的唯一出处**。风险登记见 [`risks.md`](./risks.md)；当前快照见 [`../development-status.md`](../development-status.md)；完整编年见 [`../development-log.md`](../development-log.md)。
+> This file is the **sole source for phase and task-group arrangements**. The risk register is in
+> [`risks.md`](./risks.md); the current snapshot is in [`../development-status.md`](../development-status.md);
+> the full chronicle is in [`../development-log.md`](../development-log.md).
 >
-> 本文件不复制运行数字（用例数、形式数会漂移），也不写实施记录。
+> This file does not copy runtime numbers (case counts and form counts drift) and keeps no
+> implementation record.
 
-约定：一个任务组是一个独立会话单元；组内批次按顺序推进，每批次以独立提交结束。本文件是工作安排，不构成语言规范——语言行为以 `../syntax-v0.1.md` 等设计文档为准。
+Convention: a task group is an independent session unit; batches inside a group proceed in order and
+each batch ends with its own commit. This file is a work arrangement, not a language specification —
+language behavior is governed by design documents such as `../syntax-v0.1.md`.
 
-## 1. 阶段总览
+## 1. Phase Overview
 
-| 阶段 | 内容 | 状态 |
+| Phase | Content | Status |
 | --- | --- | --- |
-| P1 | `%` 宏预处理器：词法/表达式/宏系统/条件/include/上下文栈/字符串指令、诊断与展开回溯、CLI 与原子输出 | 已稳定 |
-| P2 | 配置管理：JSONC 配置、`--show-config`、注释规则、空白模式、上限键 | 已稳定 |
-| P3 | 新语言前端：词法/语法分析/执行器/语句 IR | 已稳定 |
-| P4 | 新语言汇编器：flat binary、符号表、两趟布局与分支松弛、`org`/`section`/`cpu` | 已稳定 |
-| P5 | 指令编码逐族推进：x86-64 整数、SSE/x87、SSE2、整数扩展、字符串/系统指令、CPU 能力表 | 已稳定 |
-| P6 | 统一指令模式数据库：`insns.dat` → `lang_insn_tables.h`，七类编码规格、类型词表驱动、组宏、短立即数 | 已稳定 |
-| P7 | AVX-512（EVEX）四批：编码、`{k}{z}`、disp8×N、广播、舍入/SAE、掩码目标、转换 | 已稳定 |
-| P8 | 指令集覆盖扩展与指令表基础设施收尾 | 已稳定 |
-| P9 | 目标文件输出 | 已完成（`-f elf64` / `-f win64` / `-f macho64` 与符号 `type` 全部落地） |
-| P10 | 32 位目标文件输出 | 已完成（`-f elf32` / `-f win32` / `-f macho32`，格式强制对应位宽） |
+| P1 | `%` macro preprocessor: lexing/expressions/macro system/conditionals/include/context stack/string instructions, diagnostics and expansion backtrace, CLI and atomic output | Stable |
+| P2 | Configuration management: JSONC config, `--show-config`, comment rules, whitespace modes, limit keys | Stable |
+| P3 | New-language front end: lexer/parser/executor/statement IR | Stable |
+| P4 | New-language assembler: flat binary, symbol table, two-pass layout with branch relaxation, `org`/`section`/`cpu` | Stable |
+| P5 | Instruction encoding, family by family: x86-64 integers, SSE/x87, SSE2, integer extensions, string/system instructions, CPU capability tables | Stable |
+| P6 | Unified instruction form database: `insns.dat` → `lang_insn_tables.h`, seven encoding specifications, type-word-driven tables, group macros, short immediates | Stable |
+| P7 | AVX-512 (EVEX) in four batches: encoding, `{k}{z}`, disp8×N, broadcast, rounding/SAE, mask destinations, conversions | Stable |
+| P8 | Instruction-set coverage expansion and instruction-table infrastructure close-out | Stable |
+| P9 | Object file output | Complete (`-f elf64` / `-f win64` / `-f macho64` and symbol `type` all landed) |
+| P10 | 32-bit object file output | Complete (`-f elf32` / `-f win32` / `-f macho32`, each format forcing the matching bit width) |
 
-## 2. 已完成阶段（P8）
+## 2. Completed Phase (P8)
 
-> P8 于 2026-11-19 由 TC-049 收尾（3DNow! 是计划外的覆盖补口）。本章保留原计划与范围边界供追溯；**当前唯一在办阶段是 P17**（交互式调试器体验，见 §12 首条），其余候选在 §12 展望里，启动前各自先补设计文档与 ADR。
+> P8 was closed on 2026-11-19 by TC-049 (3DNow! was an unplanned coverage fill). This chapter keeps the
+> original plan and scope boundaries for traceability; **the only phase currently in progress is P17**
+> (interactive debugger experience, see the first item of §12), and the remaining candidates live in the
+> §12 outlook, each needing its own design document and ADR before it starts.
 
-### 2.1 目标
+### 2.1 Goals
 
-在已就位的 EVEX/VEX 编码能力上扩大指令覆盖：补全 AVX-512 主要指令族（F 全集、BW/DQ/CD、VL 形式），补齐 VEX 时代缺口（FMA3、F16C、AES-NI、BMI2、SSE4a），完成两项新编码能力（掩码寄存器指令、gather/scatter 的 VSIB 寻址），并收尾指令表文档欠账。
+On the EVEX/VEX encoding capability already in place, widen instruction coverage: complete the main
+AVX-512 instruction families (the full F set, BW/DQ/CD, VL forms), fill the VEX-era gaps (FMA3, F16C,
+AES-NI, BMI2, SSE4a), finish two new encoding capabilities (mask-register instructions, VSIB addressing
+for gather/scatter), and clear the instruction-table documentation debt.
 
-> **覆盖轴补记（2026-12-03）**：D1–D6 的「VEX 时代缺口」只列了 FMA3/F16C/AES-NI/BMI2/SSE4a/MMX 六个新族，**不含已支持 SSE 指令的 VEX 形式**（如 `vblendps`、`vpextrb`、`vpmovmskb`）。后者是独立编码轴，由普查批次 TC-273…TC-279 承接；D 组完成不等于 VEX 编码全覆盖。
+> **Coverage-axis addendum (2026-12-03)**: D1–D6's "VEX-era gaps" listed only six new families
+> (FMA3/F16C/AES-NI/BMI2/SSE4a/MMX) and **did not include the VEX forms of already-supported SSE
+> instructions** (such as `vblendps`, `vpextrb`, `vpmovmskb`). That is a separate encoding axis, taken up
+> by the census batches TC-273…TC-279; finishing group D does not mean complete VEX encoding coverage.
 
-### 2.2 范围边界
+### 2.2 Scope Boundaries
 
-纳入：任务组 A（文档一致性）、B（AVX-512 数据批次）、C（新编码能力）、D（VEX 时代缺口）、E（手写编码器迁移评估）、F（性能改进，可选）。
+In scope: task groups A (documentation consistency), B (AVX-512 data batches), C (new encoding
+capabilities), D (VEX-era gaps), E (hand-written encoder migration assessment), F (performance
+improvements, optional).
 
-不纳入（防范围蔓延，见 §5 展望）：目标文件输出的其它格式（COFF/Mach-O）与重定位、16/32 位输出、反汇编器、新语言语法特性、3DNow!（MMX 已按 D6 的「可低成本实施」结论于 2026-11-17 落地）。
+Out of scope (to prevent scope creep, see the §5 outlook): other object-file formats (COFF/Mach-O) and
+relocations, 16/32-bit output, the disassembler, new language syntax features, and 3DNow! (MMX landed on
+2026-11-17 per D6's "cheap to implement" conclusion).
 
-### 2.3 任务组总览
+### 2.3 Task Group Overview
 
-| 组 | 内容 | 依赖 | 性质 |
+| Group | Content | Depends on | Nature |
 | --- | --- | --- | --- |
-| A | 文档一致性收尾、D9、临时文件清理 | 无 | 文档 |
-| B1 | AVX-512F 补全 | A | 数据为主（部分依赖 C2） |
-| B2 | AVX-512BW/DQ | C1、C2 | 数据为主 |
-| B3 | AVX-512VL 形式与门控 | B1/B2 | 数据 + 门控 |
-| B4 | AVX-512ER/PF 与舍入/SAE 权限（已完成） | C3 | 数据 + 校验 |
-| B5 | VEX-only 助记符的 EVEX 形式（七片全部完成：传送/广播、打包整数、洗牌/解包、vpmovsx/zx、标量比较、标量转换、k 目的比较） | B3 | 数据 |
-| C1 | 掩码寄存器指令（kand/kmov 等） | 无 | 第②层 |
-| C2 | 新元组（QV/T1S/EW）与内存目的类型词 | 无 | 第②层 |
-| C3 | gather/scatter（VSIB） | 无 | 第③层 |
-| D1–D6 | FMA3/F16C/AES-NI/BMI2/SSE4a/MMX（六片全部完成） | A | 数据为主（D3–D6 各有一个评估点） |
-| E | 手写编码器迁移评估（已完成：三类均暂不迁移） | 无 | 评估 |
-| G1–G6 | 16 位模式与 8086（G1/G2/G3/G4/G5/G6 均已完成） | ADR-0009（G2）、ADR-0010（G5）、ADR-0012（G3/G6）、ADR-0024（G4） | 第①/②/③层 + 语法扩展 |
-| H1 | 清单（listing）输出（已完成） | 无 | 工具链输出 |
-| F | 性能改进（已完成：F1 二分落地、F2 测量后不做） | 无 | 重构 |
+| A | Documentation consistency close-out, D9, temporary-file cleanup | None | Documentation |
+| B1 | AVX-512F completion | A | Mostly data (partly depends on C2) |
+| B2 | AVX-512BW/DQ | C1, C2 | Mostly data |
+| B3 | AVX-512VL forms and gating | B1/B2 | Data + gating |
+| B4 | AVX-512ER/PF and rounding/SAE permissions (done) | C3 | Data + validation |
+| B5 | EVEX forms of VEX-only mnemonics (all seven slices done: moves/broadcast, packed integers, shuffles/unpack, vpmovsx/zx, scalar compares, scalar conversions, k-destination compares) | B3 | Data |
+| C1 | Mask-register instructions (kand/kmov and friends) | None | Layer ② |
+| C2 | New tuples (QV/T1S/EW) and memory-destination type words | None | Layer ② |
+| C3 | gather/scatter (VSIB) | None | Layer ③ |
+| D1–D6 | FMA3/F16C/AES-NI/BMI2/SSE4a/MMX (all six slices done) | A | Mostly data (D3–D6 each carry one assessment point) |
+| E | Hand-written encoder migration assessment (done: none of the three categories migrates) | None | Assessment |
+| G1–G6 | 16-bit mode and 8086 (G1/G2/G3/G4/G5/G6 all done) | ADR-0009 (G2), ADR-0010 (G5), ADR-0012 (G3/G6), ADR-0024 (G4) | Layers ①/②/③ + syntax extensions |
+| H1 | Listing output (done) | None | Toolchain output |
+| F | Performance improvements (done: F1 binary search landed, F2 measured and not done) | None | Refactoring |
 
-执行顺序：A →（B1 与 C1/C2 并行）→ B2/B3 → C3 → B4 → D1–D6 → E → G1 →（G5 → G2 → G3 → G6 按需）→ F。D1 于 2026-11-16，D2/D3/D4/D5/D6 于 2026-11-17 完成，D 组收口；E 于 2026-11-18 评估完毕（结论：三类均暂不迁移）；G1（16 位模式地基与 8086 基础指令）于 2026-11-18 完成；H1（清单输出）于 2026-11-18 完成。G5（8086 编码正确性，ADR-0010）于 2026-11-18 完成：TC-004（`D0`/`D1`）、TC-003（`i80186` 门控）与 TC-005（缺失助记符）均已落地；G2（段超越前缀与远指针，ADR-0009 / TC-002）同日完成；G3（8086 短编码与别名，ADR-0012 / TC-009）同日完成——IBM 5150 BIOS 全量移植据此从 8364 字节降到 8123 字节、8KB ROM 一次产出；G6（`0F` 映射门控与长条件分支展开，ADR-0012 D2/D3 / TC-010）同日完成，8086 对拍矩阵的 `len` 与 `nasm_err` 两类缺口归零；同日的 TC-016（`moffs` 接受符号偏移，ADR-0016）与 TC-017（`fs`/`gs` 段寄存器与寄存器级 CPU 层级，ADR-0017）把 ADR-0012 §4「已知不覆盖」里的 `fs`/`gs`、`moffs` 符号重定位一并清掉；TC-018（ADR-0018）修正 `8C` 在 `bits 64` 下的操作数宽度（当时推迟的 32/64 位补形式由 **TC-067** 于 2026-11-20 落地：`mov eax, es`=`8C C0`、`mov rax, es`=`48 8C C0`、`mov es, rax`=`8E C0`），TC-019（ADR-0019）补上 `enter` 的双立即数形式（`C8 iw ib`）；TC-024（ADR-0024）落地 `bits 32` 的模式地基（G4 的 S5a），TC-025（ADR-0024 §8）补齐 S5b 的三处边角（`moffs` 的 32 位偏移、远指针 `seg:off32`、`jmp`/`call far
-[mem]` 的 m16:32/m16:64），该清单的 `bits 32` 一项已清零；TC-026
-（ADR-0025）把「短形式与立即数宽度择优」一并做完（13 条数据行去 `B16`、`ibs` 改用符号扩展判据、`push imm` 的 `68` 合并为 `iz`），ADR-0020 §7 回滚的 `push imm32` 随之落地。TC-027（ADR-0026）补上 80286 系统指令族最后三条（`lar`/`lsl`/`arpl`，新增类型词 `rm16s`），并修掉 `invlpg` 的 80386 门控（BUG-022）——**286 族 16 条全部可编**，其中 13 条仍由手写编码器承担（迁移属独立任务）。TC-028（ADR-0027）补上远指针的符号求值（偏移侧收符号、求值为绝对地址，段侧仍须常量）——ADR-0009 §2(5) 的「符号」一项落地，「重定位」一项作废（`elf64` 恒为 `bits 64`，长模式无 `ptr16:16`/`ptr16:32`，没有可重定位的字段）。**指令集与语言侧均已无已知缺口**。TC-029（ADR-0028）给 `-l` 的清单补上符号表与交叉引用附录，H1 的可选后续只剩统计信息与「来自宏」标注。TC-030（ADR-0029）收口 F 组：先建可复现基线（`tools/bench/bench_assemble.py`），据此把 `reg_lookup` 从线性扫描改为生成期排序索引 + 二分（Release 200k 行合成负载中位耗时 −23.7%），并按实测数据判定 F2 **不做**（形式匹配每语句只扫 4.67 个 form）。TC-031（ADR-0030）随后清掉三条挂账的小问题：`xchg r64` 的短形式（3 → 2 字节）、`les`/`lds` 的显式宽度词、清单 `seg:off` 的排版；另两条等价编码（`xchg` 定向、`rep` 位次）明确不做。TC-032（ADR-0031）是按 NASM 3.02 对拍做的一批**正确性**补口（不在原计划内，用户插入）：`mov rax, imm64`、64 位操作数的 32 位立即数往返判据（含 `imm8_ext_fits` 的宽度口径修正）、64 位累加器短形式、`movsxd`/`pushfq`/`popfq`/`st0`–`st7` 别名、长模式 `fs:`/`gs:` 段超越、多字节字符常量与各宽度字符串、ELF64 节对齐、`%assign` 误告警。TC-033（ADR-0032）随后补上「同义更短」的两类：`mov reg64, imm32` 的零扩展短形式（`B8+r id`，5/6 字节）与无基址 `[reg*s]` 的地址压缩（省 4 字节），编码长度与 NASM 3.02 对齐；通用「多匹配取最短」层明确不做。TC-034（ADR-0033）开始第三档（架构与性能）：符号表桶数动态扩容、`global` 应用与重定位下标的排序二分（三档大输入 −36%～−47%，产物零变化）。TC-035（ADR-0034）收掉同批的最后一条纯按名查表路径——`--list` 的 xref 去重（10 万引用 10.658s → 0.212s，清单产物逐字节不变），并把该轮的分析稿转正为受控报告 [`../comparison/nasm-gap-analysis-2026-11.md`](../comparison/nasm-gap-analysis-2026-11.md)，确立「对比/对拍类文档一律进 `comparison/`」的登记规则。TC-036（ADR-0035）收掉同批最后一条局部路径——`#const` 作用域查找改混合策略（> 16 项建开放寻址索引、宏帧保持线性），16k 常量 0.713s → 0.042s，解析结果零变化。TC-037（ADR-0036）收掉收益最高的一条：松弛轮收敛时的 `Asm` 直接作为第一趟结果，不再销毁重算（20 万行无分支 0.498s → 0.382s、有分支 0.470s → 0.361s，−23%），复用前提写进新增的 [`../design-assembler-passes.md`](../design-assembler-passes.md)。第三档只剩「记号驻留 + arena」（内存 597MB → 120–180MB，覆盖词法与 IR 两层），按 ADR-0033 D4 另立卡。**P8 计划内各项已全部收口**。纯数据批次（B1/B3/D1/D2/D5）风险低产出高；C3 风险最高，最后做且先写设计说明（见 `risks.md` RISK-04）。
+Execution order: A → (B1 in parallel with C1/C2) → B2/B3 → C3 → B4 → D1–D6 → E → G1 → (G5 → G2 → G3 →
+G6 as needed) → F. D1 on 2026-11-16, D2/D3/D4/D5/D6 on 2026-11-17, closing group D; E finished its
+assessment on 2026-11-18 (conclusion: none of the three categories migrates for now); G1 (16-bit mode
+foundation and basic 8086 instructions) finished on 2026-11-18; H1 (listing output) finished on
+2026-11-18. G5 (8086 encoding correctness, ADR-0010) finished on 2026-11-18: TC-004 (`D0`/`D1`), TC-003
+(`i80186` gating), and TC-005 (missing mnemonics) all landed; G2 (segment-override prefixes and far
+pointers, ADR-0009 / TC-002) finished the same day; G3 (8086 short encodings and aliases, ADR-0012 /
+TC-009) finished the same day — the full IBM 5150 BIOS port thereby dropped from 8364 bytes to 8123
+bytes and produced an 8 KB ROM in one pass; G6 (`0F` map gating and long conditional branch expansion,
+ADR-0012 D2/D3 / TC-010) finished the same day, zeroing the `len` and `nasm_err` gap classes in the 8086
+cross-check matrix; the same day's TC-016 (`moffs` accepting symbol offsets, ADR-0016) and TC-017
+(`fs`/`gs` segment registers and register-level CPU tiers, ADR-0017) cleared the `fs`/`gs` and `moffs`
+symbol-relocation items from ADR-0012 §4's "known not covered" list; TC-018 (ADR-0018) corrected the
+`8C` operand width under `bits 64` (the deferred 32/64-bit supplementary forms landed via **TC-067** on
+2026-11-20: `mov eax, es`=`8C C0`, `mov rax, es`=`48 8C C0`, `mov es, rax`=`8E C0`), and TC-019
+(ADR-0019) added `enter`'s double-immediate form (`C8 iw ib`); TC-024 (ADR-0024) landed the `bits 32`
+mode foundation (G4's S5a), and TC-025 (ADR-0024 §8) filled S5b's three corners (the 32-bit `moffs`
+offset, far pointer `seg:off32`, and m16:32/m16:64 for `jmp`/`call far
+[mem]`), zeroing the `bits 32` item on that list; TC-026
+(ADR-0025) finished "short forms and immediate-width selection" as well (13 data rows dropping `B16`,
+`ibs` switching to a sign-extension criterion, `push imm`'s `68` merged into `iz`), and ADR-0020 §7's
+rolled-back `push imm32` landed with it. TC-027 (ADR-0026) added the last three members of the 80286
+system instruction family (`lar`/`lsl`/`arpl`, with the new type word `rm16s`) and fixed `invlpg`'s
+80386 gating (BUG-022) — **all 16 members of the 286 family assemble**, 13 of which are still handled by
+the hand-written encoder (migration is a separate task). TC-028 (ADR-0027) added symbol evaluation for
+far pointers (the offset side takes a symbol and evaluates to an absolute address, the segment side still
+requires a constant) — ADR-0009 §2(5)'s "symbol" item landed and the "relocation" item was voided
+(`elf64` is always `bits 64`, long mode has no `ptr16:16`/`ptr16:32`, and there is no field to relocate).
+**There are no known gaps left on the instruction-set or language side.** TC-029 (ADR-0028) added a
+symbol table and cross-reference appendix to the `-l` listing, leaving only statistics and "from macro"
+annotations as the optional follow-ups to H1. TC-030 (ADR-0029) closed group F: first a reproducible
+baseline (`tools/bench/bench_assemble.py`), then on that basis `reg_lookup` changed from a linear scan to
+a generation-time sorted index plus binary search (median −23.7% on a 200k-line synthetic Release load),
+and the measurements decided F2 is **not done** (form matching scans only 4.67 forms per statement).
+TC-031 (ADR-0030) then cleared three small carried-over problems: `xchg r64`'s short form (3 → 2 bytes),
+the explicit width words for `les`/`lds`, and the listing's `seg:off` layout; the other two equivalent
+encodings (`xchg` directions, `rep` bit order) are explicitly not done. TC-032 (ADR-0031) was a batch of
+**correctness** fills from cross-checking NASM 3.02 (outside the original plan, inserted by the user):
+`mov rax, imm64`, the 32-bit immediate round-trip criterion for 64-bit operands (including a width
+definition fix for `imm8_ext_fits`), the 64-bit accumulator short form,
+`movsxd`/`pushfq`/`popfq`/`st0`–`st7` aliases, long-mode `fs:`/`gs:` segment overrides, multi-byte
+character constants and strings of every width, ELF64 section alignment, and a false `%assign` warning.
+TC-033 (ADR-0032) then added the two "same meaning, shorter" classes: the zero-extended short form of
+`mov reg64, imm32` (`B8+r id`, 5/6 bytes) and address compression for base-less `[reg*s]` (4 bytes
+saved), aligning encoded lengths with NASM 3.02; a general "pick the shortest of multiple matches" layer
+is explicitly not done. TC-034 (ADR-0033) started the third tier (architecture and performance): dynamic
+growth of symbol-table bucket counts, and sorting plus binary search for `global` application and
+relocation indices (three large inputs −36% to −47%, zero artifact change). TC-035 (ADR-0034) removed
+the last pure name-lookup path in that batch — xref deduplication for `--list` (100k references 10.658s →
+0.212s, listing artifacts byte-identical) — and promoted that round's analysis draft into the controlled
+report [`../comparison/nasm-gap-analysis-2026-11.md`](../comparison/nasm-gap-analysis-2026-11.md),
+establishing the registration rule that "comparison/differential documents always go into
+`comparison/`". TC-036 (ADR-0035) removed that batch's last local path — `#const` scope lookup switched
+to a hybrid strategy (open-addressing index above 16 entries, macro frames staying linear) — cutting 16k
+constants from 0.713s to 0.042s with zero parse-result change. TC-037 (ADR-0036) removed the
+highest-yield item: when relaxation converges, the `Asm` is used directly as the first-pass result
+instead of being destroyed and recomputed (200k lines without branches 0.498s → 0.382s, with branches
+0.470s → 0.361s, −23%), and the reuse precondition was written into the new
+[`../design-assembler-passes.md`](../design-assembler-passes.md). The third tier has only "token
+residency + arena" left (memory 597MB → 120–180MB, covering the lexer and IR layers), carded separately
+per ADR-0033 D4. **Every in-plan P8 item is closed.** The pure-data batches (B1/B3/D1/D2/D5) are low
+risk and high yield; C3 is the riskiest, done last and with a design note first (see `risks.md` RISK-04).
+## 3. Task Group A: Documentation and Data Consistency Close-out (Complete)
 
-## 3. 任务组 A：文档与数据一致性收尾（已完成）
+- **A1**: complete the EVEX specification in the `insns.dat` header (NDS/NDD/W/L0-L2, `+ib`, the
+  `.T4…TFV` tuples, decorators and encoding bits) and the AVX-512 type words; "six kinds" becomes
+  "seven kinds".
+- **A2**: implement D9, "the scope of changes a new instruction involves": ① pure data ② new type word
+  ③ new encoding kind; the register table is independent of the three layers (only `regs.dat` changes).
+- **A3**: fix stale wording in `syntax-v0.1.md` §9.7.
+- **A4**: clean up leftover golden temporary files and check the driver scripts' failure-path cleanup.
 
-- **A1**：`insns.dat` 头部补全 EVEX 规格（NDS/NDD/W/L0-L2、`+ib`、`.T4…TFV` 元组、装饰符与编码位）与 AVX-512 类型词；「六类」改「七类」。
-- **A2**：落实 D9「新增指令涉及改动范围」：①纯数据 ②新类型词 ③新编码种类；寄存器表独立于三层（只改 `regs.dat`）。
-- **A3**：修正 `syntax-v0.1.md` §9.7 的过时表述。
-- **A4**：清理 golden 遗留临时文件，核对驱动脚本的失败路径清理。
+All four are done; details are in the group A entries of `../development-log.md`.
 
-四项均已完成，细节见 `../development-log.md` 的 A 组条目。
+## 4. Task Group B: AVX-512 Pure-Data Batches
 
-## 4. 任务组 B：AVX-512 纯数据批次
+**Common acceptance** (every B1–B4 batch): at least one positive case per new form (`test_lang_asm`),
+with bytes cross-checked against both NASM and iced-x86; decorator combinations and disp8 boundaries at
+all three widths (xmm/ymm/zmm) must be covered; negative cases cover wrong decorator positions, width
+mismatches, `cpu` not enabled, and broadcast N mismatches; after finishing, sync `syntax-v0.1.md` §9.6
+and the implementation record.
 
-**通用验收**（B1–B4 每批）：每个新形式至少一个正例（`test_lang_asm`），字节经 NASM 与 iced-x86 双核对；装饰符组合与 xmm/ymm/zmm 三宽度的 disp8 边界必须覆盖；负例覆盖装饰符位置错误、宽度不匹配、`cpu` 未启用、广播 N 不符；完成后同步 `syntax-v0.1.md` §9.6 与实施记录。
+### B1 AVX-512F Completion (B1.1–B1.7 done)
 
-### B1 AVX-512F 补全（已完成 B1.1–B1.7）
+Moves and broadcast, shifts and rotates, three-operand logic and shuffles (`vpternlog*`, `vperm*`),
+compress/expand/truncating stores, arithmetic extensions (`vscalef*`, `vgetexp*`, `vgetmant*`,
+`vrcp14*`, `vrsqrt14*`, `valign*`), AVX-512CD (`vplzcnt*`, `vpconflict*`), and mask↔vector moves
+(`vpmovm2*`/`vpmov*2m`).
 
-传送与广播、移位与旋转、三目逻辑与洗牌（`vpternlog*`、`vperm*`）、压缩/扩展/截断存储、算术扩展（`vscalef*`、`vgetexp*`、`vgetmant*`、`vrcp14*`、`vrsqrt14*`、`valign*`）、AVX-512CD（`vplzcnt*`、`vpconflict*`）、掩码↔向量传送（`vpmovm2*`/`vpmov*2m`）。
+### B2 AVX-512BW/DQ (B2.1–B2.4 done)
 
-### B2 AVX-512BW/DQ（已完成 B2.1–B2.4）
+BW: add/subtract with saturation, `vpavg*`, compares, `vpmin/max*`, `vpunpck*`, `vpack*`, `vpmaddubsw`,
+`vpmulhrsw`, `vpshufb`, shifts (NDD and variable), `vmovdqu8/16` stores, and the BW mask↔vector variants.
+DQ: `vpmullq`, 512-bit W1 bitwise logic, `vfpclass*` (imm8), W1 conversions, `vextractf64x2`/
+`vinsertf64x2`, and `vrange*`.
 
-BW：加减与饱和、`vpavg*`、比较、`vpmin/max*`、`vpunpck*`、`vpack*`、`vpmaddubsw`、`vpmulhrsw`、`vpshufb`、移位（NDD 与变量）、`vmovdqu8/16` 存储、掩码↔向量 BW 变体。DQ：`vpmullq`、512 位 W1 位逻辑、`vfpclass*`（imm8）、W1 转换、`vextractf64x2`/`vinsertf64x2`、`vrange*`。
+### B2.5 Half-Width Conversions and `vfpclass` Broadcast (Complete)
 
-### B2.5 半宽转换与 `vfpclass` 广播（已完成）
+**The form model changed**: broadcast count was promoted to a match condition (data rows
+`BC2/BC4/BC8/BC16`, `InsnForm.bcst`). The cause is that narrowing conversions and `vfpclass` have the
+same destination width spanning two LLs, and the L0 and L1 rows of `xmm,m64bcst` have identical operand
+signatures, so row order could only hit one of them; `BC<N>` makes "N matches" part of matching while LL
+is still declared explicitly per row.
 
-**形式模型已改**：广播数量升级为匹配条件（数据行 `BC2/BC4/BC8/BC16`，`InsnForm.bcst`）。起因是收窄转换与 `vfpclass` 的同一目的宽度跨两个 LL，`xmm,m64bcst` 的 L0 与 L1 行操作数签名完全相同，靠行序只能命中一行；`BC<N>` 让「N 相符」成为匹配的一部分，LL 仍由每行显式声明。
+Done:
+- F-family narrowing: the EVEX forms of `vcvttpd2udq`/`vcvtpd2udq`/`vcvttpd2dq`/`vcvtpd2dq`/`vcvtpd2ps`
+  at three widths plus memory and broadcast; along the way, fixing the VEX narrowing rows
+  (`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq`), which silently mis-encoded width-less memory as 256-bit
+  (NASM uses 128-bit).
+- DQ family: `vcvttps2qq`/`vcvtps2qq`/`vcvttps2uqq`/`vcvtps2uqq` (half-width source widened) and
+  `vcvtqq2ps`/`vcvtuqq2ps` (narrowing), each at three widths plus memory and three broadcast tiers.
+- F-family widening: `vcvtudq2pd`/`vcvtdq2pd` EVEX at three widths plus memory and broadcast.
+- The `{1toN}` broadcast rows of `vfpclassps`/`vfpclasspd` (BC4/8/16 and BC2/4/8).
 
-已完成：
-- F 族收窄：`vcvttpd2udq`/`vcvtpd2udq`/`vcvttpd2dq`/`vcvtpd2dq`/ `vcvtpd2ps` 的 EVEX 三宽度 + 内存 + 广播；顺带修正 VEX 收窄行（`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq`）把无宽度前缀内存默认成 256 位的静默错编码（NASM 为 128 位）。
-- DQ 族：`vcvttps2qq`/`vcvtps2qq`/`vcvttps2uqq`/`vcvtps2uqq`（源半宽加宽）与 `vcvtqq2ps`/`vcvtuqq2ps`（收窄）各三宽度 + 内存 + 三档广播。
-- F 族加宽：`vcvtudq2pd`/`vcvtdq2pd` 的 EVEX 三宽度 + 内存 + 广播。
-- `vfpclassps`/`vfpclasspd` 的 `{1toN}` 广播行（BC4/8/16 与 BC2/4/8）。
+**Implementation point**: the broadcast count of a half-width conversion equals "source width ÷ element"
+and does not match the vector width, so `enc_insn_db`'s derived check "N × element == 16<<LL" does not
+hold for these rows; the count is instead determined at match time by the row's `BC<N>`, and the derived
+check is skipped when `f->bcst` is non-zero.
 
-**实现要点**：半宽转换的广播数量等于「源宽度 ÷ 元素」，与向量宽度不等，所以 `enc_insn_db` 里「N × 元素 == 16<<LL」的派生校验对这批行不成立，改由数据行的 `BC<N>` 在匹配期确定数量，`f->bcst` 非 0 时跳过派生校验。
+### B3 AVX-512VL Gating (Complete)
 
-### B3 AVX-512VL 门控（已完成）
+- **Data**: xmm/ymm forms need no new rows — the `vzx` type word used by B1/B2 already matches
+  xmm/ymm/zmm, with L decided by operand width. The planned item "add xmm/ymm forms" was in fact already
+  delivered by B1/B2, so B3 was left with gating only.
+- **Gating**: EVEX forms whose effective vector length is below 512 bits require `avx512vl`; scalar forms
+  where LL is ignored (10 rows, marked with the new `.LIG.` flag) are exempt — they belong only to
+  `avx512f`, and gating them uniformly would wrongly reject valid input.
+- Row-order rule: for the same mnemonic the VEX form is declared first and EVEX after; without a
+  decorator VEX matches, with a decorator only EVEX is allowed. Verification must cover both paths.
 
-- **数据**：xmm/ymm 形式无需新增行——B1/B2 用的 `vzx` 类型词本身就能匹配 xmm/ymm/zmm，L 由操作数宽度决定。计划中「补 xmm/ymm 形式」一项实际已由 B1/B2 完成，B3 只剩门控。
-- **门控**：EVEX 形式的有效向量长度小于 512 位时要求 `avx512vl`；LL 被忽略的标量形式（数据行新增 `.LIG.` 标记，10 行）豁免——它们只属 `avx512f`，一律门控会误拒合法输入。
-- 行序规则：同助记符 VEX 形式声明在前、EVEX 在后；无装饰符优先命中 VEX，有装饰符只允许 EVEX。核对须同时覆盖两条路径。
+### B4 AVX-512ER/PF and Rounding/SAE (Complete)
 
-### B4 AVX-512ER/PF 与舍入/SAE（已完成）
+ER: `vexp2ps/pd`, `vrcp28*`, `vrsqrt28*`. PF: `vgatherpf*`/`vscatterpf*`, which depend on C3.
 
-ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/ `vscatterpf*`，依赖 C3。
+**Outcome** (2026-11-15):
 
-**完成情况**（2026-11-15）：
+- **Permission classes**: `ER` (accepts only `{rn,rd,ru,rz}-sae`) and `SAE` (accepts only bare `{sae}`)
+  are two different permissions, determined family by family by probing NASM before the data rows are
+  marked; `vaddps/
+  vdivps/vsqrtps/vscalefps/vcvtps2dq` are ER while `vmaxps/vminps/ vgetexpps/vcvttps2dq/vcvtps2pd` are
+  SAE, and `vrangess/sd` accept neither.
+- **Encoding constraints**: packed rounding exists only at 512 bits and requires a register source
+  (EVEX.b is taken); `.LIG.` scalars are unrestricted. Data rows are marked only `ER`/`SAE`; rows are not
+  split for narrow widths.
+- **Syntax**: NASM's trailing standalone decorator form was added (`vaddss xmm1, xmm2, xmm3, {rn-sae}`) —
+  NASM does not accept the form attached to a register; both positions normalize to the destination
+  operand in the implementation. A decorator in the wrong position is now an error (BUG-008).
+- **Data**: 27 rows (completing the EVEX rows for `vdivps/pd`, `vsqrtps/pd`, `vminps/pd`, `vmaxps/pd`
+  and scalar min/max, plus the EVEX rows for `vcvtps2dq/vcvttps2dq`; 10 ER rows, 16 PF rows, 2
+  `vrangess/sd` rows).
+- **Verification**: 80 new cases; all 105 NASM 3.02 cross-checks agree; `test_lang_asm` 3966→4046,
+  Debug/Release 215/215.
 
-- **权限分类**：`ER`（只收 `{rn,rd,ru,rz}-sae`）与 `SAE`（只收裸 `{sae}`）是两种权限，逐族用 NASM 探测确定后再标数据行；`vaddps/
-  vdivps/vsqrtps/vscalefps/vcvtps2dq` 属 ER，`vmaxps/vminps/ vgetexpps/vcvttps2dq/vcvtps2pd` 属 SAE，`vrangess/sd` 两者都不收。
-- **编码约束**：打包舍入只在 512 位、源须为寄存器（EVEX.b 被占用）、`.LIG.` 标量不受限。数据行只标 `ER`/`SAE`，不为窄宽度拆行。
-- **语法**：新增 NASM 的尾部独立装饰符写法（`vaddss xmm1, xmm2, xmm3, {rn-sae}`）——NASM 不接受挂在寄存器上的写法；两种位置在实现里归一到目的操作数。装饰符挂错位置改为报错（BUG-008）。
-- **数据**：27 行（补齐 `vdivps/pd`、`vsqrtps/pd`、`vminps/pd`、`vmaxps/pd` 与标量 min/max 的 EVEX 行，`vcvtps2dq/vcvttps2dq` 的 EVEX 行；ER 族 10 行、PF 族 16 行、`vrangess/sd` 2 行）。
-- **验证**：新增 80 例；NASM 3.02 对拍 105 例全一致；`test_lang_asm` 3966→4046，Debug/Release 215/215。
+### B5 EVEX Forms of VEX-Only Mnemonics (all seven slices done)
 
-### B5 VEX-only 助记符的 EVEX 形式（七片全部完成）
+Background: mnemonics that only have VEX data rows, such as `vmovaps`, report `requires an EVEX form`
+when used with xmm16-31/ymm16-31. This batch filled them in stages by "asking NASM one at a time":
 
-背景：`vmovaps` 等只有 VEX 数据行的助记符，用 xmm16-31/ymm16-31 时报 `requires an EVEX form`。本批按"逐个问 NASM"的方法分批补：
+- **Done (2026-11-15)**: moves and broadcast slice, 28 rows — `vmovaps/apd/ups/upd`,
+  `vmovddup/sldup/shdup`, `vmovss/sd`, `vmovd/q`, `vmovntps/pd/dq`, `vbroadcastss/sd`. Three measured
+  conclusions are in `design-insn-tables.md` §5: moves have no EVEX broadcast, `vmovd/q`/`vmovnt*` accept
+  no decorators, and `vmovq xmm,xmm`'s EVEX form is W1 (VEX is W0).
+- **Done (2026-11-15)**: packed-integer slice, 24 rows — `vpabsb/w/d`, `vpmaddwd`, `vpmullw/hw/huw`,
+  `vpsadbw`, `vpsubq`, `vpmuldq`, `vpmuludq`, `vpmulld`, `vpmaxsd/ud`, `vpminsd/ud`. Three measured
+  conclusions: `vpsadbw`'s EVEX form has **no mask** (needs `NM`); the BW family has no broadcast and
+  memory operands must be full width; qword broadcast goes W1 + T8 (disp8×8) while dword uses T4
+  (disp8×4).
+- **Done (2026-11-15)**: shuffle/unpack slice, 46 rows — `vpshufd/hw/lw`, `vpslldq/rldq`, `vpsrad`
+  (imm8), `vpermilps/pd` (both imm8 and register-control forms), `vshufps/pd`,
+  `vunpcklps/hps/lpd/hpd`, plus newly registered `vpsllvd`/`vpsrlvd`/`vpsravd` (dword variable shifts,
+  VEX 128/256 + EVEX + broadcast). Four measured conclusions are in `design-insn-tables.md` §5:
+  `vpslldq/rldq` have no mask; `vpshufhw/lw` have no broadcast while `vpshufd` does; "broadcast not
+  permitted" may simply mean the operand count is wrong; immediate-shift forms do allow memory and
+  broadcast.
+- **Done (2026-11-15)**: `vpmovsx/zx` slice, 36 rows — `bw`/`bd`/`bq`/`wd`/`wq`/`dq`, each with an s and
+  a z mnemonic at three widths. Three measured conclusions in `design-insn-tables.md` §5: the source is
+  half width (bw/wd/dq take xmm/xmm/ymm respectively, bd/bq/wq take xmm/xmm/xmm respectively, and
+  writing a full-width source is always rejected); **no broadcast**; the tuple is chosen by **source
+  element width** (T8/T16/T32, T4/T8/T16, T2/T4/T8), and only `VPMOVSXBW`/`VPMOVZXBW` need `avx512bw`
+  under the ISA.
+- **Done (2026-11-15)**: scalar-compare slice, 4 rows — `vcomiss`/`vucomiss`/`vcomisd`/`vucomisd`. Four
+  measured conclusions: results go to EFLAGS so there is **no mask**, but `{sae}` was added and these
+  belong to the SAE family (`{rn-sae}` is rejected); `{sae}` requires a register source; scalar `.LIG.`
+  exempts the xmm tier from `avx512vl`; memory width follows the mnemonic's element width. Along the way
+  the `NM` flag semantics were narrowed from "accepts no decorators" to "accepts no mask or broadcast",
+  since otherwise a "no mask but allows `{sae}`" combination had nowhere to be expressed.
+- **Done (2026-11-16)**: scalar-conversion slice, 18 rows — `vcvtss2sd`, `vcvtsd2ss`,
+  `vcvt{t,}ss2si`/`vcvt{t,}sd2si` (one each for r32/r64), `vcvtsi2ss`/`vcvtsi2sd` (two each for
+  register and memory sources). Five measured conclusions: rounding permissions **differ row by row**
+  (precision-preserving and pure-truncating forms take only `{sae}`, precision-losing ones take only
+  `{rn,rd,ru,rz}-sae`, the criterion being "can this conversion step lose precision"); rounding/SAE
+  requires a register source; a mask only holds on ss2sd/sd2ss destinations and the rest are marked `NM`;
+  scalar `.LIG.` exempts `avx512vl`; memory width follows the **source** element width and the tuple is
+  `T4`/`T8` by source width, independent of the W bit.
+- **Done (2026-11-16)**: k-destination compare slice, 6 rows — `vcmpps`/`vcmppd` (two rows each: full
+  vector + broadcast), `vcmpss`/`vcmpsd` (one row each, `LIG`). Six measured conclusions: they are
+  distinguished from VEX forms by destination type (k vs xmm) and coexist unambiguously; `{k2}` is a
+  merge mask so `{z}` is always rejected; the predicate is still `imm8` (bits 5-7 reserved but not
+  validated); packed forms have broadcast (`T4`/`T8`) while scalar ones do not; `{sae}` holds only on
+  512-bit packed and `LIG` scalars and requires a register source; NASM writes `{sae}` **before the
+  imm8**, so the standalone decorator group was relaxed from "only the final position" to "after any
+  operand". **B5 is now fully complete** with nothing left over.
+- **Not to be added**: `vaddsubps/pd`, `vhadd/hsub`, `vphadd/phsub`, `vpsign*`, `vaddsub*` (no EVEX
+  form); `vpand/vpor/vpxor/vpandn`, `vmovdqa/dqu` (renamed in EVEX to `vpandd/q`, `vmovdqa32/64`,
+  `vmovdqu8/16/32/64`, registered separately); `vmaskmov*`/`vpmaskmov*`/`vmovmskps/pd`/`vptest`/
+  `vtestps/pd` (EVEX replaced them with masked moves and k destinations);
+  `vextractf128`/`vinsertf128`/`vperm2f128`/`...i128` (EVEX replaced them with `...f32x4/i32x4`);
+  `vzeroall`/`vzeroupper` (VEX only); `k*` mask instructions (VEX encoding).
+## 5. Task Group C: New Encoding Capabilities (Layer ②/③ changes)
 
-- **已完成（2026-11-15）**：传送与广播片 28 行——`vmovaps/apd/ups/upd`、`vmovddup/sldup/shdup`、`vmovss/sd`、`vmovd/q`、`vmovntps/pd/dq`、`vbroadcastss/sd`。三条实测结论见 `design-insn-tables.md` §5：传送类 EVEX 无广播、`vmovd/q`/`vmovnt*` 不接受装饰符、`vmovq xmm,xmm` 的 EVEX 是 W1（VEX 是 W0）。
-- **已完成（2026-11-15）**：打包整数片 24 行——`vpabsb/w/d`、`vpmaddwd`、`vpmullw/hw/huw`、`vpsadbw`、`vpsubq`、`vpmuldq`、`vpmuludq`、`vpmulld`、`vpmaxsd/ud`、`vpminsd/ud`。三条实测结论：`vpsadbw` 的 EVEX **无掩码**（须 `NM`）；BW 类无广播且内存操作数必须整宽；qword 广播走 W1 + T8（disp8×8），dword 走 T4（disp8×4）。
-- **已完成（2026-11-15）**：洗牌/解包片 46 行——`vpshufd/hw/lw`、`vpslldq/rldq`、`vpsrad`（imm8）、`vpermilps/pd`（imm8 与寄存器控制两形态）、`vshufps/pd`、`vunpcklps/hps/lpd/hpd`，并新登记 `vpsllvd`/`vpsrlvd`/`vpsravd`（dword 变量移位，VEX 128/256 + EVEX + 广播）。四条实测结论见 `design-insn-tables.md` §5：`vpslldq/rldq` 无掩码；`vpshufhw/lw` 无广播而 `vpshufd` 有；「broadcast not permitted」可能只是参数个数不对；立即数移位形式本身允许内存与广播。
-- **已完成（2026-11-15）**：`vpmovsx/zx` 片 36 行——`bw`/`bd`/`bq`/`wd`/ `wq`/`dq` 各有 s、z 两个助记符，各三种宽度。三条实测结论见 `design-insn-tables.md` §5：半宽源（bw/wd/dq 系依次接 xmm/xmm/ymm，bd/bq/wq 系依次接 xmm/xmm/xmm，写全宽源一律拒绝）；**无广播**；元组按**源元素宽度**选（T8/T16/T32、T4/T8/T16、T2/T4/T8），且 ISA 归属只有 `VPMOVSXBW`/`VPMOVZXBW` 要 `avx512bw`。
-- **已完成（2026-11-15）**：标量比较片 4 行——`vcomiss`/`vucomiss`/ `vcomisd`/`vucomisd`。四条实测结论：结果写 EFLAGS 故**无掩码**，但新增 `{sae}` 且属 SAE 族（`{rn-sae}` 拒绝）；`{sae}` 要求寄存器源；标量 `.LIG.` 使 xmm 档次豁免 `avx512vl`；内存宽度随助记符元素宽度。顺带把 `NM` 旗标语义从「不接受任何装饰符」收窄为「不接受掩码与广播」，否则「无掩码但可 `{sae}`」的组合无处表达。
-- **已完成（2026-11-16）**：标量转换片 18 行——`vcvtss2sd`、`vcvtsd2ss`、`vcvt{t,}ss2si`/`vcvt{t,}sd2si`（r32/r64 各一）、`vcvtsi2ss`/`vcvtsi2sd`（寄存器与内存源各二）。五条实测结论：舍入权限**逐条不同**（精度保持与纯截断的形式只收 `{sae}`，会丢精度的只收 `{rn,rd,ru,rz}-sae`，判据是「这一步转换是否可能丢精度」）；舍入/SAE 要求寄存器源；掩码只在 ss2sd/sd2ss 目的上成立，其余标 `NM`；标量 `.LIG.` 豁免 `avx512vl`；内存宽度随**源**元素宽度、元组按源宽取 `T4`/`T8`，与 W 位无关。
-- **已完成（2026-11-16）**：k 目的比较片 6 行——`vcmpps`/`vcmppd`（各两行：full 向量 + 广播）、`vcmpss`/`vcmpsd`（各一行，`LIG`）。六条实测结论：与 VEX 形式靠目的类型区分（k vs xmm），共存不歧义；`{k2}` 是合并掩码故 `{z}` 一律拒绝；谓词仍是 `imm8`（位 5-7 保留但不校验）；打包有广播（`T4`/`T8`）而标量没有；`{sae}` 只在 512 位打包与 `LIG` 标量上成立且要求寄存器源；NASM 把 `{sae}` 写在 **imm8 之前**，因此把独立装饰符组的位置从「只能最后一段」放宽到「任意操作数之后」。**B5 至此全部完成**，无待续项。
-- **不该补的**：`vaddsubps/pd`、`vhadd/hsub`、`vphadd/phsub`、`vpsign*`、`vaddsub*`（无 EVEX 形式）；`vpand/vpor/vpxor/vpandn`、`vmovdqa/dqu`（EVEX 改名 `vpandd/q`、`vmovdqa32/64`、`vmovdqu8/16/32/64`，已单独登记）；`vmaskmov*`/`vpmaskmov*`/`vmovmskps/pd`/`vptest`/`vtestps/pd`（EVEX 换成掩码传送与 k 目的形态）；`vextractf128`/`vinsertf128`/ `vperm2f128`/`...i128`（EVEX 换成 `...f32x4/i32x4`）；`vzeroall`/ `vzeroupper`（仅 VEX）；`k*` 掩码指令（VEX 编码）。
+### C1 Mask-Register Instructions (Complete)
 
-## 5. 任务组 C：新编码能力（第②/③层改造）
+`kand`/`kandn`/`kor`/`kxor`/`kxnor`/`knot`/`kadd`/`kshiftl`/`kshiftr`/`kunpck`/`ktest`/`kortest`/`kmov`
+(k↔k, k↔m, k↔GPR). **Found during implementation**: mask instructions use **VEX encoding**, not EVEX, so
+the k position was opened up in the VEX emission path and the EVEX path was left untouched.
 
-### C1 掩码寄存器指令（已完成）
+### C2 New Tuples and Memory-Destination Type Words (Complete)
 
-`kand`/`kandn`/`kor`/`kxor`/`kxnor`/`knot`/`kadd`/`kshiftl`/`kshiftr`/ `kunpck`/`ktest`/`kortest`/`kmov`（k↔k、k↔m、k↔GPR）。**实施发现**：掩码指令是 **VEX 编码**而非 EVEX，因此在 VEX 发射路径放开 k 的位置，未改 EVEX 路径。
+Tuples: `QV`, `T1S`, `T1S4`/`T1S8`, `EW`. Memory destinations: `vcompress`/`vexpand`/`vpmov*` need a type
+word meaning "memory only, width decided by the form".
 
-### C2 新元组与内存目的类型词（已完成）
+### C3 gather/scatter (Complete)
 
-元组：`QV`、`T1S`、`T1S4`/`T1S8`、`EW`。内存目的：`vcompress`/`vexpand`/ `vpmov*` 需要「仅内存、宽度由形式决定」的类型词。
+**Write the design note in `design-insn-tables.md` before starting**: the EVEX VSIB bit layout (P2 bit3
+holds the index register's high 4 bits V'), disp8×N compression by index element width, no base plus a
+vector index = VSIB, base and vector index together being illegal, and scatter using a `/s` memory
+destination. Instructions: `vgather{dps,dpd,qps,qpd}`, `vpgather{dd,dq,qd,qq}`, `vscatter*`, `vpscatter*`.
+Change points: `parse_mem` accepting a vector index, `mem_analyze` compressing by index width,
+`emit_evex_modrm` emitting V', and generator validation.
 
-### C3 gather/scatter（已完成）
+**Design note complete** (2026-11-15): see `design-insn-tables.md` §4.1, with the bit layout reverse-
+engineered from NASM 3.02 measurements. Two conclusions differ from the older description in this
+section; §4.1 wins:
 
-**动手前先在 `design-insn-tables.md` 补设计说明**：EVEX VSIB 位布局（P2 bit3 为索引寄存器高 4 位 V'）、disp8×N 按索引元素宽度压缩、无基址 + 向量索引 = VSIB、基址与向量索引同现非法、scatter 用 `/s` 内存目的。指令：`vgather{dps,dpd,qps,qpd}`、`vpgather{dd,dq,qd,qq}`、`vscatter*`、`vpscatter*`。改动点：`parse_mem` 允许向量索引、`mem_analyze` 按索引宽度压缩、`emit_evex_modrm` 发射 V'、生成器校验。
+- The N in disp8×N is the **data element** byte count (4/8), not the index element width — `vgatherdpd`
+  uses a dword index but N=8. Registering `T4`/`T8` on the data row is enough.
+- Index bit4 lands in `EVEX.V'` (P2 bit3), while `EVEX.P1` bit2 is a fixed bit that is always 1. The
+  existing `emit_evex_modrm` writes index bit4 into P1 bit2, a **latent defect** (a GPR index's bit4 is
+  always 0, so it is unreachable today).
 
-**设计说明已完成**（2026-11-15）：见 `design-insn-tables.md` §4.1，位布局由 NASM 3.02 实测反推。两处结论与本节旧描述不同，以 §4.1 为准：
+**Batch split**: C3a gather (destination is still a vector register, 8 mnemonics / 24 rows, usable with
+the existing emission path); C3b scatter (memory destination, `reg_field` taken from ops[1], a structural
+change, 8 mnemonics / 24 rows).
 
-- disp8×N 的 N 是**数据元素**字节数（4/8），不是索引元素宽度——`vgatherdpd` 用 dword 索引但 N=8。数据行直接登记 `T4`/`T8` 即可。
-- 索引 bit4 落在 `EVEX.V'`（P2 bit3），而 `EVEX.P1` bit2 是恒为 1 的固定位。现有 `emit_evex_modrm` 把索引 bit4 写进 P1 bit2，是**潜伏缺陷**（GPR 索引 bit4 恒 0，今天不可达）。
+**Outcome** (2026-11-15, C3a and C3b done in one go):
 
-**批次切分**：C3a gather（目的仍是向量寄存器，8 助记符 / 24 行，现有发射路径可用）；C3b scatter（内存目的，`reg_field` 取自 ops[1]，属结构性改动，8 助记符 / 24 行）。
+- **Data**: 16 mnemonics / 48 forms (mnemonics 862→878, forms 1547→1595). Eight mnemonics each for
+  gather and scatter, three rows each (LL follows the **index** width).
+- **Scatter needed no structural change**: `/s` store forms already supported "ModRM.reg = last
+  non-immediate operand, rm = first operand", with `reg_field` taken automatically from ops[1], so the
+  planned C3b split was unnecessary and both landed in the same batch.
+- **Model**: `Operand.vsib` + `InsnOpDesc.idx_w` + new type words `vsibx/vsiby/vsibz` (VSIB memory
+  requiring an xmm/ymm/zmm index respectively); `parse_mem` accepts a vector index
+  (`slice_index_reg`), and a vector register may only be an index; `emit_evex_modrm` moved index bit4 to
+  `EVEX.V'` and dropped the logic that wrongly wrote that bit into `EVEX.P1` bit2.
+- **Existing defects fixed along the way** (all only reachable once VSIB existed):
+  1. `regs.dat` lacked `xmm16..31`/`ymm16..31` — only 16 of AVX-512's 32 128/256-bit registers were
+     registered.
+  2. `match_gpr_desc` did not reject VSIB memory, so `mov rax, [ymm0]` silently assembled as
+     `[xmm0+disp32]` (wrong bytes, no diagnostic).
+  3. `emit_vex_modrm`/`emit_legacy_modrm` did not validate the rm vector register number, so
+     `vaddps xmm0, xmm1, xmm16` dropped bit4.
+  4. High registers had no EVEX fallback: `vaddps xmm16, xmm1, xmm2` used to hard-error with "invalid
+     VEX register encoding", whereas NASM selects EVEX by register number. Matching now skips VEX/legacy
+     forms so the same-named EVEX form catches them.
+- **Verification**: Debug/Release 215/215, zero warnings; `test_lang_asm` 3862 → 3966 checks;
+  byte-for-byte cross-check against NASM 3.02 on all 73 cases (including 1 rejected by both); the 76
+  regression cases from B2.5 show zero difference.
 
-**完成情况**（2026-11-15，一次做完 C3a + C3b）：
 
-- **数据**：16 个助记符 / 48 个形式（助记符 862→878，形式 1547→1595）。gather 与 scatter 各 8 个助记符，每个三行（LL 随**变址**宽度）。
-- **scatter 无需结构性改动**：`/s` 存储形式早已支持"ModRM.reg = 最后一个非立即数操作数、rm = 第一操作数"，`reg_field` 自动取自 ops[1]；原计划的 C3b 拆分因此没必要，同批完成。
-- **模型**：`Operand.vsib` + `InsnOpDesc.idx_w` + 新类型词 `vsibx/vsiby/vsibz`（VSIB 内存，变址分别要求 xmm/ymm/zmm）；`parse_mem` 接受向量变址（`slice_index_reg`），向量寄存器只能作变址；`emit_evex_modrm` 的索引 bit4 改走 `EVEX.V'`，并去掉原先误把该位写进 `EVEX.P1` bit2 的逻辑。
-- **顺带修掉的既有缺陷**（都是 VSIB 把它们变成可达路径后才暴露）：
-  1. `regs.dat` 缺 `xmm16..31`/`ymm16..31` —— AVX-512 的 32 个 128/256 位寄存器只登记了 16 个。
-  2. `match_gpr_desc` 不拒绝 VSIB 内存，`mov rax, [ymm0]` 会静默编成 `[xmm0+disp32]`（错误字节，无诊断）。
-  3. `emit_vex_modrm`/`emit_legacy_modrm` 不校验 rm 向量寄存器号，`vaddps xmm0, xmm1, xmm16` 会把 bit4 丢掉。
-  4. 高位寄存器没有 EVEX 回退：`vaddps xmm16, xmm1, xmm2` 原先硬报 "invalid VEX register encoding"，NASM 是按寄存器号自动选 EVEX。现在匹配期跳过 VEX/legacy 形式，让同名 EVEX 形式接住。
-- **校验**：Debug/Release 215/215、零告警；`test_lang_asm` 3862 → 3966 项；与 NASM 3.02 逐字节对拍 73 例全一致（含 1 例双方都拒绝）；B2.5 批次的 76 例回归 0 差异。
+## 6. Task Group D: VEX-Era Gaps (D1–D6 all complete)
 
+Basis: the `fma`/`f16c`/`aes`/`bmi2`/`sse4a` keys already exist in `cpus.dat` and no instruction uses
+them.
 
-## 6. 任务组 D：VEX 时代缺口（D1–D6 全部完成）
-
-依据：`cpus.dat` 中 `fma`/`f16c`/`aes`/`bmi2`/`sse4a` 键已存在且无指令使用。
-
-| 批次 | 范围 | 备注 |
+| Batch | Scope | Notes |
 | --- | --- | --- |
-| D1 FMA3 | `vfmadd/vfmsub/vfnmadd/vfnmsub` + `vfmaddsub/vfmsubadd` × 132/213/231 × ps/pd/ss/sd（60 助记符，**已完成**） | 纯数据，可用 `$group` 组宏 |
-| D2 F16C | `vcvtph2ps`、`vcvtps2ph`（含 imm8 舍入，**已完成**） | 数据为主（顺带修了一处存储形式的舍入缺陷） |
-| D3 AES-NI 与 VAES | `aesenc` 等 SSE 类；`vaes*` VEX 类（**已完成**） | 评估点已落地：`feat` 现支持 `a+b` 组合、`cpus.dat` 的 `parent` 支持逗号（`vaes` = `avx,aes`） |
-| D4 BMI2 | `pdep`/`pext`/`mulx`/`rorx`；`bzhi`/`sarx`/`shlx`/`shrx`（**已完成**） | 评估点已落地：新增 `NDS3` 角色（vvvv=第三操作数、rm 前移） |
-| D5 SSE4a | `movntss`/`movntsd`；`extrq`/`insertq`（**已完成**） | 评估点已落地：新增 `+ib2` 双立即数（`InsnForm.ib` 由布尔改为计数） |
-| D6 MMX | `mm0`–`mm7` 寄存器类、`mm`/`mm/m64` 类型词、70 个助记符（**已完成**） | 评估点落地：编码侧零成本（NP 已支持、REX.B 可用、emms 走 FIXED），真正成本是「宽度 0」编码域与 k 冲突——`RegDef` 加 `mmx` 标志区分 |
+| D1 FMA3 | `vfmadd/vfmsub/vfnmadd/vfnmsub` + `vfmaddsub/vfmsubadd` × 132/213/231 × ps/pd/ss/sd (60 mnemonics, **done**) | Pure data, can use `$group` group macros |
+| D2 F16C | `vcvtph2ps`, `vcvtps2ph` (with imm8 rounding, **done**) | Mostly data (also fixed a rounding defect in a store form) |
+| D3 AES-NI and VAES | SSE-class `aesenc` and friends; VEX-class `vaes*` (**done**) | Assessment point landed: `feat` now supports `a+b` combinations and `cpus.dat`'s `parent` accepts commas (`vaes` = `avx,aes`) |
+| D4 BMI2 | `pdep`/`pext`/`mulx`/`rorx`; `bzhi`/`sarx`/`shlx`/`shrx` (**done**) | Assessment point landed: new `NDS3` role (vvvv = third operand, rm shifts forward) |
+| D5 SSE4a | `movntss`/`movntsd`; `extrq`/`insertq` (**done**) | Assessment point landed: new `+ib2` double immediate (`InsnForm.ib` changed from a boolean to a count) |
+| D6 MMX | `mm0`–`mm7` register class, `mm`/`mm/m64` type words, 70 mnemonics (**done**) | Assessment point landed: zero encoding cost (NP already supported, REX.B usable, `emms` goes through FIXED); the real cost is the "width 0" encoding domain colliding with k — `RegDef` gained an `mmx` flag to tell them apart |
 
-**D1 完成情况**（2026-11-16）：
+**D1 outcome** (2026-11-16):
 
-- **范围修正**：原计划写「48 助记符」，漏了 `vfmaddsub`/`vfmsubadd` 两族。按 SDM 实为 60 个（打包 6 族 × 3 序 × 2 元素 = 36，标量 4 族 × 3 序 × 2 元素 = 24）——`addsub`/`subadd` 没有标量形式。
-- **数据**：62 行（12 个 `$group` + 30 行模板）展开 156 个形式（助记符 909→969，形式 1818→1974）。压缩率是本表最高的一处。
-- **顺带修掉一个跨片门控缺陷**：混合 VEX/EVEX 的助记符此前按首个形式做助记符级扩展拦截，且形式匹配遇能力不足即返回，导致 `cpu avx512f` 编不出任何 EVEX FMA（`avx512f` 的闭包父级是 `avx2`、不含 `fma`）。改为逐形式检查、记缺口继续试。属 FR-57。
-- **验证**：NASM 3.02 对拍 461 例 0 差异；`test_lang_asm` 4858→5776；10 个历史对拍套件全 0 差异。细节见 `design-insn-tables.md` §5。
+- **Scope correction**: the plan said "48 mnemonics" and missed the `vfmaddsub`/`vfmsubadd` families.
+  Per the SDM there are actually 60 (packed 6 families × 3 orders × 2 elements = 36, scalar 4 families ×
+  3 orders × 2 elements = 24) — `addsub`/`subadd` have no scalar form.
+- **Data**: 62 rows (12 `$group` + 30 template rows) expanding to 156 forms (mnemonics 909→969, forms
+  1818→1974). The highest compression ratio in the table.
+- **A cross-slice gating defect fixed along the way**: mnemonics mixing VEX and EVEX did mnemonic-level
+  extended-gate rejection based on the first form, and form matching returned as soon as a capability was
+  missing, so `cpu avx512f` could not assemble any EVEX FMA (`avx512f`'s closure parent is `avx2`, which
+  does not contain `fma`). Changed to per-form checks that record the gap and keep trying. This is FR-57.
+- **Verification**: 461 NASM 3.02 cross-checks with zero differences; `test_lang_asm` 4858→5776; all 10
+  historical cross-check suites show zero differences. Details in `design-insn-tables.md` §5.
 
-**D2 完成情况**（2026-11-17）：
+**D2 outcome** (2026-11-17):
 
-- **范围确认**：两个助记符 × 三档宽度，VEX 与 EVEX 并存，10 行数据（形式 1974→1984，助记符 969→971）。仍是纯数据片，无新类型词。
-- **数据侧的三个坑**：源/目的宽度恒差一档（同宽写法两侧都拒）；`hvm` 元组按**窄的一侧**取（载入看源、存储看目的），`[rax+8]` 与 `[rax+16]` 会在不同宽度下落在同一个 disp8；两族强制前缀是 **66 而非 F3**。
-- **装饰符不对称**：载入无广播、`{sae}` 只属 512 位且要求寄存器源；存储的 512 位 `{sae}` 只支持寄存器目的（可与掩码并存），内存目的配舍入被明确拒绝（NASM 的字节来自 `disp8.h` 的未处理分支、iced 判非法，两侧都不可信）。`vcvtps2ph` 的舍入由 imm8 低 2 位承担，不是 `{rn-sae}`。
-- **顺带修掉一个潜伏缺陷**：`/s` 形式的舍入装饰符落在目的位、取值却在 reg 位，导致 b 位被静默丢弃（本批之前没有「存储 + 舍入」的指令，故一直未暴露）。属 FR-59 / BUG-010。
-- **验证**：NASM 3.02 对拍 76 例 0 差异；`test_lang_asm` 5776→5888；10 个历史对拍套件全 0 差异。细节见 `design-insn-tables.md` §5。
+- **Scope confirmation**: two mnemonics × three widths, VEX and EVEX coexisting, 10 data rows (forms
+  1974→1984, mnemonics 969→971). Still a pure-data slice with no new type words.
+- **Three data-side traps**: source and destination widths are always one tier apart (writing them at the
+  same width is rejected on both sides); the `hvm` tuple is taken from the **narrower** side (source for
+  loads, destination for stores), and `[rax+8]` versus `[rax+16]` land on the same disp8 at different
+  widths; the mandatory prefix for both families is **66, not F3**.
+- **Asymmetric decorators**: loads have no broadcast, and `{sae}` belongs only to 512-bit and requires a
+  register source; a 512-bit store `{sae}` supports only a register destination (it may coexist with a
+  mask), and rounding with a memory destination is explicitly rejected (NASM's bytes come from an
+  unhandled branch in `disp8.h` and iced judges it illegal, so neither side is trustworthy).
+  `vcvtps2ph`'s rounding is carried by the low 2 bits of imm8, not by `{rn-sae}`.
+- **A latent defect fixed along the way**: for `/s` forms the rounding decorator was placed at the
+  destination but its value read from the reg field, so the b bit was silently dropped (no
+  "store + rounding" instruction existed before this batch, so it had never surfaced). This is FR-59 /
+  BUG-010.
+- **Verification**: 76 NASM 3.02 cross-checks with zero differences; `test_lang_asm` 5776→5888; all 10
+  historical cross-check suites show zero differences. Details in `design-insn-tables.md` §5.
+**D3 outcome** (2026-11-17):
 
-**D3 完成情况**（2026-11-17）：
+- **Assessment point landed**: VAES needs "AVX ∧ AES". With user confirmation it went through a
+  **data-side combination**: `cpus.dat`'s `parent` column allows commas (DAG closure) and `insns.dat`'s
+  `feat` column allows `a+b` (bitwise AND); the `cpu` directive syntax is unchanged and the language
+  surface only gains one `[isa]` key, `vaes`. The alternatives (a single parent `vaes`, a `cpu a + b`
+  concatenation syntax) were rejected: the first would make `cpu vaes` unable to assemble legacy AES-NI,
+  the second would push combination semantics into the language surface.
+- **Data**: 16 rows / 12 mnemonics (forms 1984→2000, mnemonics 971→983). The six legacy entries are pure
+  data; the four VAES entries each cover VEX 128/256 and EVEX at three widths with one `vx`/`vzx` row,
+  while `vaesimc`/`vaeskeygenassist` are VEX.128 only.
+- **Three error-prone facts**: EVEX VAES **accepts no decorators at all** (marked `NM`; missing the mark
+  silently accepts `{k1}` and produces an illegal encoding); 512-bit memory compresses disp8 per TFV (a
+  64-byte scale); EVEX 128/256 can only be triggered by high-numbered registers.
+- **Gating does not copy NASM**: NASM marks VEX.128 VAES as needing only `AVX`, while Tatum always
+  requires `vaes` (aligning bytes, not gating).
+- **Two things fixed along the way**: ① when the shape matches fully and only the extension is missing,
+  report a capability gap instead (it used to say "operand must be xmm/ymm", which misleads); ② Intel
+  model rows lacked `aes` from Westmere onward and VAES models lacked `vaes` (BUG-011), now added to 17 +
+  7 models.
+- **Verification**: 75 NASM 3.02 cross-checks with zero differences; `test_lang_asm` 5888→6042;
+  Debug/Release ctest 215/215 both. Details in `design-insn-tables.md` §5.
 
-- **评估点落地**：VAES 要「AVX ∧ AES」。经用户确认走**数据侧组合**：`cpus.dat` 的 `parent` 列允许逗号（DAG 闭包），`insns.dat` 的 `feat` 列允许 `a+b`（位与）；`cpu` 指令语法不变，语言面只多一个 `[isa]` 键 `vaes`。备选方案（单父 `vaes`、`cpu a + b` 拼接语法）被否：前者让 `cpu vaes` 编不出传统 AES-NI，后者把组合语义塞进语言面。
-- **数据**：16 行 / 12 个助记符（形式 1984→2000、助记符 971→983）。传统六条是纯数据；VAES 四条各用一行 `vx`/`vzx` 覆盖 VEX 128/256 与 EVEX 三宽度，`vaesimc`/`vaeskeygenassist` 只有 VEX.128。
-- **三条易错事实**：EVEX VAES **不接受任何装饰符**（标 `NM`，漏标会静默接受 `{k1}` 并编出非法编码）；512 位内存按 TFV 压缩 disp8（64 字节刻度）；EVEX 128/256 只能由高编号寄存器触发。
-- **门控不抄 NASM**：NASM 把 VEX.128 VAES 标成只要 `AVX`，Tatum 一律要求 `vaes`（只对齐字节，不对齐门控）。
-- **顺带修两处**：① 形状全中、只缺扩展时改报能力缺口（原先给「操作数必须是 xmm/ymm」，误导）；② Intel 型号行自 Westmere 起全缺 `aes`、VAES 型号缺 `vaes`（BUG-011），已补齐 17 + 7 个型号。
-- **验证**：NASM 3.02 对拍 75 例 0 差异；`test_lang_asm` 5888→6042；Debug/Release ctest 均 215/215。细节见 `design-insn-tables.md` §5。
+The assessment conclusion is recorded in `design-insn-tables.md` §5.
 
-评估结论记录到 `design-insn-tables.md` §5。
+**D4 outcome** (2026-11-17):
 
-**D4 完成情况**（2026-11-17）：
+- **Assessment point landed**: for `bzhi`/`sarx`/`shlx`/`shrx` the vvvv takes the **third** operand and
+  ModRM.rm drops back to the second, which the existing NDS/NDD could not express. A new encoding role
+  `NDS3` (`role=3`) was added, with generator constraints "exactly three operands, no `/s` and no `+ib`"
+  plus validation that op1 can be rm and op2 is a register type; match logic needed no change.
+- **The knock-on change was bigger than expected**: the emitter used to take rm as "the last
+  non-immediate operand", and NDS3 must shift it forward as well. Changing only vvvv produces
+  `c4 e2 78 f5 c1` (vvvv preserved, rm = third operand) — no error, and semantically wrong.
+- **Data**: 16 rows / 8 mnemonics (forms 2000→2016, mnemonics 983→991). Two rows per entry for W0/W1,
+  with rm written uniformly as memory-capable type words such as `r32,r32/m32,r32`.
+- **Four error-prone facts**: two operand orders coexist (PDEP/PEXT/MULX are NDS, the BZHI family is
+  NDS3); NASM marks MULX as `vex.ndd` but the `*` sits in the second operand, so on Tatum's side it is
+  NDS; RORX has no vvvv and its imm8 is the real value (`-1`→0xFF, `256` errors); the pp of all four NDS3
+  entries differ (NP/F3/66/F2).
+- **Verification**: 91 NASM 3.02 cross-checks with zero differences (including 4 one-sided assertions
+  where "Tatum is stricter"); 24 iced-x86 1.22.0 decodes all agree; all 10 historical suites show zero
+  differences; `test_lang_asm` 6042→6204; Debug/Release ctest 215/215 both. Details in
+  `design-insn-tables.md` §5.
 
-- **评估点落地**：`bzhi`/`sarx`/`shlx`/`shrx` 的 vvvv 取**第三**操作数，ModRM.rm 退到第二操作数，既有 NDS/NDD 表达不了。新增编码角色 `NDS3`（`role=3`），生成器约束「恰三操作数、无 `/s` 与 `+ib`」并校验 op1 可作 rm、op2 为寄存器类型；匹配逻辑零改动。
-- **连带改动比预想大**：发射器里 rm 原取「最后一个非立即数操作数」，NDS3 必须同步前移。只改 vvvv 会编出 `c4 e2 78 f5 c1`（vvvv 保留、rm=第三操作数）——不报错、语义全错。
-- **数据**：16 行 / 8 个助记符（形式 2000→2016、助记符 983→991）。每条两行 W0/W1，rm 统一写 `r32,r32/m32,r32` 这类含内存的类型词。
-- **四条易错事实**：两种操作数顺序并存（PDEP/PEXT/MULX 是 NDS，BZHI 一族是 NDS3）；NASM 给 MULX 标 `vex.ndd` 但 `*` 在第二操作数，故 Tatum 侧是 NDS；RORX 无 vvvv 且 imm8 是真值（`-1`→0xFF、`256` 报错）；四条 NDS3 的 pp 全不相同（NP/F3/66/F2）。
-- **验证**：NASM 3.02 对拍 91 例 0 差异（含 4 条「Tatum 更严」单侧断言）；iced-x86 1.22.0 解码 24 例全一致；10 个历史套件全 0 差异；`test_lang_asm` 6042→6204；Debug/Release ctest 均 215/215。细节见 `design-insn-tables.md` §5。
+**D5 outcome** (2026-11-17):
 
-**D5 完成情况**（2026-11-17）：
+- **Assessment point landed**: the double-immediate forms of `extrq`/`insertq` carry two consecutive
+  imm8 after the ModRM, while `InsnForm.ib` was only a boolean. The fix: `ib` became a count (0/1/2), the
+  `+ib2` suffix was added, emission goes through an `emit_trailing_imm8` loop, and the "last non-imm8
+  operand" index is written uniformly as `nops-1-ib`.
+- **Data**: 6 forms / 4 mnemonics (forms 2016→2022, mnemonics 991→995). All four are legacy SSE
+  encodings, with no VEX/EVEX and no 16-bit or memory-source forms.
+- **Two structural facts**: for `extrq`'s double-immediate form ModRM.reg is a **fixed `/0`** (the only
+  xmm is in rm), while `insertq`'s same position is the destination register (`/r`);
+  `movntss`/`movntsd` are `F3`/`F2 0F 2B /s` with only the m32/m64 width.
+- **Gating**: `sse4a` hangs off `sse3` alongside `sse4.1`/`sse4.2` as a sibling rather than a child, so
+  `cpu sse4.1` cannot assemble these four.
+- **Verification**: 74 NASM 3.02 cross-checks with zero differences (including 11 gating checks); 20
+  iced-x86 1.22.0 decodes all agree; 12 historical suites, 1426 cases, zero differences;
+  `test_lang_asm` 6204→6292; Debug/Release ctest 215/215 both. Details in `design-insn-tables.md` §5.
 
-- **评估点落地**：`extrq`/`insertq` 的双立即数形式在 ModRM 之后连续两个 imm8，而 `InsnForm.ib` 此前只是布尔。改法：`ib` 改为计数（0/1/2）、新增后缀 `+ib2`，发射走 `emit_trailing_imm8` 循环，「最后一个非 imm8 操作数」的索引统一写成 `nops-1-ib`。
-- **数据**：6 个形式 / 4 个助记符（形式 2016→2022、助记符 991→995）。四条都是传统 SSE 编码，没有 VEX/EVEX、没有 16 位与内存源形式。
-- **两条结构事实**：`extrq` 的双立即数形式 ModRM.reg 是**固定 `/0`**（唯一 xmm 在 rm），`insertq` 的同位置是目的寄存器（`/r`）；`movntss`/`movntsd` 是 `F3`/`F2 0F 2B /s`，只有 m32/m64 一种宽度。
-- **门控**：`sse4a` 与 `sse4.1`/`sse4.2` 同挂 `sse3`，是兄弟而非父子，`cpu sse4.1` 编不出这四条。
-- **验证**：NASM 3.02 对拍 74 例 0 差异（含 11 条门控）；iced-x86 1.22.0 解码 20 例全一致；12 个历史套件 1426 例全 0 差异；`test_lang_asm` 6204→6292；Debug/Release ctest 均 215/215。细节见 `design-insn-tables.md` §5。
+**D6 outcome** (2026-11-17):
 
-**D6 完成情况**（2026-11-17）：
+- **Assessment conclusion**: the encoding cost is zero — the NP prefix path of `SSE.NP.0F` already existed
+  (the comiss family uses it), REX is emitted by `build_rex` from the base address (`paddb mm7, [r8]` →
+  `41 0F FC 38`), and `emms` goes through `FIXED.0F77`. The only cost is the register class: `mm0`–`mm7`
+  share "width 0 / codes 0..7" with `k0`–`k7`, and "width 0" was exactly the old criterion for k, so
+  without distinguishing them `kmovb k1, mm0` silently assembles as k0. Hence the conclusion "cheap to
+  implement" rather than deferring by default.
+- **The change**: `RegDef` gained an `mmx` field (the `m` flag in `regs.dat`), three k decisions gained a
+  `!mmx` condition, `K_MMX` and the `mm`/`mm/m64` type words were added, and `emit_legacy_modrm` gained an
+  `mmx_rm` branch.
+- **Data**: 82 forms / 70 mnemonics (forms 2022→2104, mnemonics 995→1010). The original MMX set uses
+  `mmx`, forms added by SSE use `sse`, and those added by SSE2 use `sse2`.
+- **Verification**: 188 NASM 3.02 cross-checks with zero differences (including 3 "Tatum is stricter" and
+  16 gating checks); 25 iced-x86 1.22.0 decodes all agree; 13 historical suites, 1500 cases, zero
+  regressions; `test_lang_asm` 6292→6410; Debug/Release ctest 215/215 both. Details in
+  `design-insn-tables.md` §5.
 
-- **评估结论**：编码成本为零——`SSE.NP.0F` 的 NP 前缀路径早已存在（comiss 一族在用），REX 由 `build_rex` 按基址发出（`paddb mm7, [r8]` → `41 0F FC 38`），`emms` 走 `FIXED.0F77`。唯一成本是寄存器类：`mm0`–`mm7` 与 `k0`–`k7` 同处「宽度 0 / 编码 0..7」，而「宽度 0」正是原先 k 的判据，不加区分会让 `kmovb k1, mm0` 静默编成 k0。故结论为「可低成本实施」，未按默认延后。
-- **改法**：`RegDef` 新增 `mmx` 字段（`regs.dat` 的 `m` 标志），k 的三处判定补 `!mmx`；新增 `K_MMX` 与类型词 `mm`/`mm/m64`；`emit_legacy_modrm` 增加 `mmx_rm` 分支。
-- **数据**：82 个形式 / 70 个助记符（形式 2022→2104、助记符 995→1010）。MMX 原始集用 `mmx`、SSE 追加的形式用 `sse`、SSE2 追加的用 `sse2`。
-- **验证**：NASM 3.02 对拍 188 例 0 差异（含 3 条「Tatum 更严」与 16 条门控）；iced-x86 1.22.0 解码 25 例全一致；13 个历史套件 1500 例零回归；`test_lang_asm` 6292→6410；Debug/Release ctest 均 215/215。细节见 `design-insn-tables.md` §5。
+## 7. Task Group E: Hand-Written Encoder Migration Assessment (Complete, 2026-11-18)
 
-## 7. 任务组 E：手写编码器迁移评估（已完成，2026-11-18）
+**Never migrate for migration's sake**: a migration must leave diagnostic messages and encoded bytes
+unchanged.
 
-**不得为迁移而迁移**：迁移必须保证诊断消息与编码字节不变。
-
-| 项 | 内容 | 评估结论 |
+| Item | Content | Assessment |
 | --- | --- | --- |
-| E1 | `in`/`out` | **不可迁移**。生成器的 `/n` GPR 形式只接受 `void` 或单个 `imm`；`out` 的端口立即数在第一位（引擎硬编 `imm_idx = nops-1`）；`al`/`dx`/`eax` 三个固定寄存器词不存在；`in ax, dx` 需**强制**发 `66`，而规格只有抑制开关 `N66` |
-| E2 | 描述符指令（`sgdt`/`sldt`/`smsw` 等） | **可迁移但不做**。`r16/m16` + `GPR.N66` 能复现字节，`smsw` 需拆两行，`sgdt` 用 `m` 会放宽显式宽度；诊断文案必然退化为通用措辞，与「诊断不变」前提冲突 |
-| E3 | 字符串指令（`movs`/`stos`/`lods`/`cmps`/`scas` 的 b/w/d/q） | **可迁移但收益边际**。20 个 `FIXED` 行即可，字节与个数诊断都能不变（空表行须排在同名 SSE 形式之后）；但 `rep` 的 `mn→cond` 表仍须保留，净删代码有限 |
+| E1 | `in`/`out` | **Cannot migrate.** The generator's `/n` GPR form accepts only `void` or a single `imm`; `out`'s port immediate is in the first position (the engine hardcodes `imm_idx = nops-1`); the three fixed-register words `al`/`dx`/`eax` do not exist; `in ax, dx` requires **forcing** a `66`, while the spec only has a suppression switch `N66` |
+| E2 | Descriptor instructions (`sgdt`/`sldt`/`smsw` and friends) | **Can migrate but won't.** `r16/m16` + `GPR.N66` reproduces the bytes, `smsw` needs two rows, and `sgdt` using `m` would relax explicit widths; diagnostic wording would necessarily degrade to generic phrasing, conflicting with the "diagnostics unchanged" premise |
+| E3 | String instructions (`movs`/`stos`/`lods`/`cmps`/`scas` in b/w/d/q) | **Can migrate but marginal.** 20 `FIXED` rows suffice, and both bytes and count diagnostics stay unchanged (empty-table rows must be ordered after same-named SSE forms); but the `rep` `mn→cond` table must stay, so the net code removal is limited |
 
-三项共同的成本是**诊断质量**：手写路径的定制文案比通用引擎的「operand N of 'x' must be …」更贴近用户错误，逐条对齐需给数据行加文案钩子。若将来重启，前置条件是「允许文案变更并同步 Golden」或「先加数据驱动文案钩子」。评估中顺带发现 SLDT/STR/SMSW 的 16 位形式缺 `66`（BUG-012，字节与 NASM/iced 不一致），待决策修复。
+The shared cost of all three is **diagnostic quality**: the hand-written path's tailored wording is closer
+to the user's mistake than the generic engine's "operand N of 'x' must be …", and aligning them row by row
+requires adding wording hooks to the data rows. If this is ever restarted, the precondition is either
+"allow wording changes and sync the Golden files" or "add data-driven wording hooks first". The assessment
+also found that SLDT/STR/SMSW's 16-bit forms lack the `66` (BUG-012, bytes disagreeing with NASM/iced),
+awaiting a decision to fix.
 
-技术细节与实测证据见 `design-insn-tables.md` §5「E」条。
+Technical details and measured evidence are in the "E" entry of `design-insn-tables.md` §5.
 
-## 8. 任务组 G：16 位模式与 8086 支持（G1、G2、G3、G5、G6 已完成）
+## 8. Task Group G: 16-Bit Mode and 8086 Support (G1, G2, G3, G5, G6 complete)
 
-**目标**：让 `lang` 前端能产出 16 位代码（8086 系），服务 `.COM`/引导扇区一类实模式程序；64 位模式的字节零变化。
+**Goal**: let the `lang` front end emit 16-bit code (8086 family) to serve real-mode programs such as
+`.COM` files and boot sectors; 64-bit-mode bytes change by zero.
 
-| 项 | 内容 | 状态 |
+| Item | Content | Status |
 | --- | --- | --- |
-| G1 | 位宽基础设施与 8086 基础指令：`bits 16|64` 伪指令、16 位寻址（SDM 表 2-2）、操作数大小前缀随位宽、rel16 分支、段寄存器（`mov`/`push`/`pop`）、8086 无操作数指令、`loop`/`jcxz`、`cpu` 按位宽门控 | ✅ 已完成（2026-11-18；`fs`/`gs` 与
-寄存器级 `cpu` 层级由 TC-017 / ADR-0017 同日补上） |
-| G2 | 段超越前缀（`es:[bx]`）与远指针（`jmp 0x1234:0x5678`、`call far`、`les`/`lds`） | ✅ 已完成（TC-002 / ADR-0009 + TC-006，2026-11-18：段前缀、远指针与近间接 `FF /4`/`FF /2` 全部落地） |
-| G3 | 8086 短编码形式（`inc ax` 用 `40`、`xchg ax, bx` 用 `93`、`A0`–`A3` moffs、累加器短形式 `04/05/0C/0D/...`）与别名（`retn`/`loopz`/`loopnz`） | ✅ 已完成（TC-009 / ADR-0012，2026-11-18：只在 `bits 16` 生效，`bits 64` 字节零变化；对拍矩阵 `same` 210→240、`len` 53→26；
-`moffs` 的符号偏移由 TC-016 / ADR-0016 同日补上，每处省 1 字节） |
-| G4 | 32 位模式（`bits 32`）：默认操作数 32、默认地址 32、无 REX、`67`/`66` 前缀、`push imm` 的 `68 id`、`pusha`/`popa` 的模式默认宽度、jcxz 一族的地址尺寸、`moffs`/远指针/远间接的宽度随模式 | ✅ 已完成（S5a = TC-024，S5b = TC-025 / ADR-0024，2026-11-18：S5a 22 例目标表与 NASM 3.02 逐字节一致、S5b 13 例同样一致；`test_lang_asm` 7664 → 7806；`bits 16`/`bits 64` 既有字节零变化。仍留 `bits 64` 的 moffs 一件明确不做的事；短形式择优已由 TC-026 / ADR-0025 落地，见 ADR-0024 §8.4） |
-| G5 | 8086 目标的编码正确性（ADR-0010）：`i80186` 能力档与 186 专有形式门控、`D0`/`D1` 隐式 1 形式（`n1` 后缀）、缺失助记符与别名（`rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz`） | 已完成（TC-003 门控、TC-004 `D0`/`D1`、TC-005 助记符，2026-11-18；186 专有形式里的最后一条 `enter` 由 TC-019 / ADR-0019 补上，同为 `i80186`） |
-| G6 | 8086 侧的能力边界与长分支：`0F`/`0F38`/`0F3A` 映射级门控（整段 80286 空间在 `cpu 8086` 下不存在）、286 以上助记符的行级 feature 标注、长条件分支在无 386 时展开为「取反短跳 + `jmp rel16`」 | ✅ 已完成（TC-010 / ADR-0012 D2/D3，2026-11-18：`len` 与 `nasm_err` 两类缺口归零；对拍矩阵 `same` 240→275、`len` 26→0） |
+| G1 | Bit-width infrastructure and basic 8086 instructions: `bits 16|64` directives, 16-bit addressing (SDM table 2-2), operand-size prefixes following the bit width, rel16 branches, segment registers (`mov`/`push`/`pop`), 8086 no-operand instructions, `loop`/`jcxz`, `cpu` gating by bit width | ✅ Complete (2026-11-18; `fs`/`gs` and
+register-level `cpu` tiers added the same day by TC-017 / ADR-0017) |
+| G2 | Segment-override prefixes (`es:[bx]`) and far pointers (`jmp 0x1234:0x5678`, `call far`, `les`/`lds`) | ✅ Complete (TC-002 / ADR-0009 + TC-006, 2026-11-18: segment prefixes, far pointers, and near indirect `FF /4`/`FF /2` all landed) |
+| G3 | 8086 short encodings (`inc ax` via `40`, `xchg ax, bx` via `93`, `A0`–`A3` moffs, accumulator short forms `04/05/0C/0D/...`) and aliases (`retn`/`loopz`/`loopnz`) | ✅ Complete (TC-009 / ADR-0012, 2026-11-18: effective only under `bits 16`, `bits 64` bytes unchanged; cross-check matrix `same` 210→240, `len` 53→26;
+`moffs` symbol offsets were added the same day by TC-016 / ADR-0016, saving one byte each) |
+| G4 | 32-bit mode (`bits 32`): default operand 32, default address 32, no REX, `67`/`66` prefixes, `push imm`'s `68 id`, mode-default widths for `pusha`/`popa`, address size for the jcxz family, and widths of `moffs`/far pointers/far indirects following the mode | ✅ Complete (S5a = TC-024, S5b = TC-025 / ADR-0024, 2026-11-18: S5a's 22-case target table is byte-identical to NASM 3.02 and S5b's 13 cases likewise; `test_lang_asm` 7664 → 7806; `bits 16`/`bits 64` existing bytes unchanged. One explicit non-goal remains for `bits 64` moffs; short-form selection landed via TC-026 / ADR-0025, see ADR-0024 §8.4) |
+| G5 | Encoding correctness for the 8086 target (ADR-0010): `i80186` capability tier and gating of 186-only forms, `D0`/`D1` implicit-1 forms (the `n1` suffix), missing mnemonics and aliases (`rcl`/`rcr`/`sal`/`xlatb`/`repz`/`repnz`) | Complete (TC-003 gating, TC-004 `D0`/`D1`, TC-005 mnemonics, 2026-11-18; the last 186-only form, `enter`, was added by TC-019 / ADR-0019, also `i80186`) |
+| G6 | Capability boundaries and long branches on the 8086 side: map-level gating for `0F`/`0F38`/`0F3A` (the entire 80286 space does not exist under `cpu 8086`), row-level feature marks for 286-and-later mnemonics, and long conditional branches expanding to "inverted short jump + `jmp rel16`" without a 386 | ✅ Complete (TC-010 / ADR-0012 D2/D3, 2026-11-18: the `len` and `nasm_err` gap classes are zero; cross-check matrix `same` 240→275, `len` 26→0) |
 
-**边界**：G 组只做「能正确产码」，不改语法里的既有语义；`bits` 是新增伪指令，默认值保持 64，因此现有源码与全部 Golden 不受影响。
+**Boundary**: group G only makes code *generate correctly* and does not change existing syntax semantics;
+`bits` is a new directive whose default stays 64, so existing sources and all Golden files are unaffected.
 
-## 9. 任务组 H：开发工具输出（H1 已完成）
+## 9. Task Group H: Development Tool Output (H1 complete)
 
-**目标**：让汇编结果可被人核对——把每条语句与它产出的字节、地址对上。清单只读汇编器的既有布局信息，不改变任何输出字节。
+**Goal**: let assembly results be checked by a human — line up each statement with the bytes and address
+it produced. The listing only reads the assembler's existing layout information and changes no output
+byte.
 
-| 项 | 内容 | 状态 |
+| Item | Content | Status |
 | --- | --- | --- |
-| H1 | 清单（listing）：`-l/--list <file>` 写清单文件（`-` 为标准输出），逐语句列出行号、段内地址、机器码字节与规范化源码；含表头与段切换标记，超 8 字节续行；地址列宽随位宽；仅限 `--frontend=lang`，与 `--emit-asm`/`--dump-tokens` 互斥，不得与 `-o` 同文件或同为 stdout | ✅ 已完成（2026-11-18） |
+| H1 | Listing: `-l/--list <file>` writes a listing file (`-` for standard output), showing per statement the line number, section offset, machine-code bytes, and normalized source; with a header and section-switch markers, continuation beyond 8 bytes; address column width follows the bit width; `--frontend=lang` only, mutually exclusive with `--emit-asm`/`--dump-tokens`, and must not share a file with `-o` or both be stdout | ✅ Complete (2026-11-18) |
 
-**边界**：清单是派生输出，不参与布局决策；`LangAsmOptions.listing` 为 NULL 时零额外开销（不分配记录数组）。格式定义见 `../syntax-v0.1.md` §9.5.1。未做项：符号表/交叉引用附录。
+**Boundary**: the listing is derived output and takes no part in layout decisions;
+`LangAsmOptions.listing` being NULL costs nothing extra (no record array is allocated). The format is
+defined in `../syntax-v0.1.md` §9.5.1. Not done: the symbol-table/cross-reference appendix.
 
-**补测记录（同日）**：H1 落地后补测时发现同文件保护对「尚未创建的目标文件」无效（`outfile_same` 依赖两侧 stat 成功），`-o a.bin -l a.bin` 会让清单覆盖二进制；新增 `outfile_same_path` 修正，并以 golden `golden_lang_list_same_output` 钉住。CLI 诊断现有 7 条失败用例覆盖：缺 lang 前端、`--emit-asm`/`--dump-tokens` 互斥、同 stdout、同文件、重复 `-l`、空文件名。
+**Follow-up test record (same day)**: testing after H1 landed found that same-file protection did not
+work for "a target file not yet created" (`outfile_same` depends on both stat calls succeeding), so
+`-o a.bin -l a.bin` let the listing overwrite the binary; `outfile_same_path` was added and pinned by the
+golden `golden_lang_list_same_output`. The CLI diagnostics now have 7 failing-case covers: missing lang
+front end, `--emit-asm`/`--dump-tokens` exclusivity, same stdout, same file, duplicate `-l`, and empty
+file name.
 
-## 10. 任务组 F：性能改进（已完成）
+## 10. Task Group F: Performance Improvements (Complete)
 
-- **F1**：`reg_lookup` 线性查找 → 生成期排序索引 + 二分（ADR-0029）。实测 Release 200k 行合成负载：`int` 画像 0.752s → 0.574s（−23.7%），`vec` 画像 0.894s → 0.595s（−33.4%）。
-- **F2**：**已测量，结论是不改**。插桩计数显示形式匹配每语句只检查 4.67 个 form（最热的 `mov` 13 个），属噪声级；而这条链承载 ADR-0019/0020/0024 的模式判定，改动风险远大于收益。后人不必重测。
-- 基线脚本 `tools/bench/bench_assemble.py`（不入 CTest，口径见 ADR-0029 §4）。
-- 不引入完美哈希（生成复杂、收益未验证，与「简单优先」冲突）。
+- **F1**: `reg_lookup` linear search → generation-time sorted index + binary search (ADR-0029). Measured
+  on a 200k-line synthetic Release load: the `int` profile 0.752s → 0.574s (−23.7%), the `vec` profile
+  0.894s → 0.595s (−33.4%).
+- **F2**: **measured, and the conclusion is not to change it.** Instrumentation shows form matching checks
+  only 4.67 forms per statement (13 for the hottest, `mov`), which is noise level; the chain also carries
+  the mode decisions of ADR-0019/0020/0024, so the risk far outweighs the gain. Nobody needs to re-measure
+  it.
+- Baseline script `tools/bench/bench_assemble.py` (not in CTest; methodology in ADR-0029 §4).
+- No perfect hashing (complex to generate, unproven gain, conflicts with "simplicity first").
 
-## 11. 每批次通用执行规范
+## 11. Common Execution Rules per Batch
 
-操作步骤与核对命令见 [`../guide-add-instruction.md`](../guide-add-instruction.md)；强制要求见 [`../testing.md`](../testing.md) §1.1 与 [`../process/definition-of-done.md`](../process/definition-of-done.md)。
+Operating steps and verification commands are in [`../guide-add-instruction.md`](../guide-add-instruction.md);
+mandatory requirements are in [`../testing.md`](../testing.md) §1.1 and
+[`../process/definition-of-done.md`](../process/definition-of-done.md).
 
-1. **数据批次流程**：改 `insns.dat` → 重新生成 → 检查 diff 只含预期变化 → `check_insn_tables.py` → 先写失败用例 → 实现 → 全套测试。
-2. **交叉核对**：NASM 与 iced-x86 双核对；EVEX 行覆盖三种宽度与 disp8 边界。8086/16 位相关的改动跑入库对拍矩阵 `tests/compare_nasm/nasm_diff.py`（CTest: `nasm_diff_8086`），缺口修掉后同步改脚本里的期望标签。
-3. **测试覆盖**：正例、负例、交互（装饰符×宽度×前缀）、回归。
-4. **文档同步**：`syntax-v0.1.md` §9.6/§9.7、`design-insn-tables.md` 实施记录、`high-level-design.md`（模块能力变化时）。
-5. **提交**：每批次一个独立提交，格式见 `AGENTS.md` §9。
-6. **报告**：按 `../process/definition-of-done.md` §7 输出。
+1. **Data batch flow**: edit `insns.dat` → regenerate → check the diff contains only the expected changes
+   → `check_insn_tables.py` → write the failing case first → implement → full test suite.
+2. **Cross-checking**: cross-check against both NASM and iced-x86; EVEX rows cover all three widths and
+   the disp8 boundaries. 8086/16-bit-related changes run the checked-in matrix
+   `tests/compare_nasm/nasm_diff.py` (CTest: `nasm_diff_8086`), and the expected labels in the script are
+   updated once a gap is fixed.
+3. **Test coverage**: positive cases, negative cases, interactions (decorator × width × prefix), and
+   regressions.
+4. **Document sync**: `syntax-v0.1.md` §9.6/§9.7, the implementation record in
+   `design-insn-tables.md`, and `high-level-design.md` (when module capabilities change).
+5. **Commit**: one independent commit per batch, in the format of `AGENTS.md` §9.
+6. **Report**: output per `../process/definition-of-done.md` §7.
+## 12. Outlook for Later Phases and Phases in Progress
 
-## 12. 后续阶段展望与在办阶段
+**P17 has entered implementation** (first item of this section, three cards landed); the rest is outlook,
+with no schedule promised, each needing its own design document before it starts.
 
-**P17 已进入实施**（本节第一条，三张卡已落地）；其余为展望，不承诺时间，启动前需各自先补设计文档。
+- **P17 interactive debugger experience (in progress since 2026-11-28)**: the scope is `tatum-dbg`'s
+  **input and display** — line editing, pasting, redrawing, and coloring in a real terminal. It does not
+  change command-set semantics (`A/D/O/B/W/Q/?`), does not change any artifact byte, and does not change
+  `LeReadLine`'s external signature; execution (`G`/`T`/`R`) was originally outside the project's
+  positioning; after ADR-0112 was approved by the user on 2026-11-29, the 16-bit integer subset of
+  `T`/`R` moved into P18 (TC-159), and P17 itself still covers only input and display.
+  - **Landed**: TC-150 / ADR-0104 fixed BUG-027 (residual trails when redrawing wrapped lines — clear the
+    old screen using the previous line count first, and re-fetch the column width each round); TC-152 /
+    ADR-0108 moved Windows raw input onto a VT byte stream (`ENABLE_VIRTUAL_TERMINAL_INPUT` +
+    `ReadFile(CONIN$)`) sharing the single byte parser `le_read_key_stream()` with POSIX, falling back to
+    native when setup fails, and fixed BUG-029 (the UTF-8 first byte shifting width by one) in the same
+    batch; TC-153 / ADR-0109 turned newlines inside a paste into **line boundaries** (an in-session FIFO
+    cap of 256 lines, a paste still not triggering submission, the buffer containing no `\n`); TC-154 /
+    ADR-0110 shows a grey `n/total` at the head of queued lines, with the width folded into the start
+    column shared by `layout()`/`seg_end()`, and §D7 requires redrawing into the hint-free form before
+    switching lines on commit/cancel/EOF; TC-156 / ADR-0111 changed the queue-saturation ending from
+    "merge into spaces on a new line" to **dropping the whole line + preserving order + `warning[DB011]`**
+    (the old behavior merged everything after the 257th line into one line and even submitted ahead of the
+    256 already queued, see BUG-030). Real-terminal receipts: `BUG-028`, three-line pastes, and the hint
+    all pass on Windows Terminal and legacy conhost (conhost also accepts that VT flag, voiding the
+    earlier judgment that "conhost can only submit line by line").
+  - **Not done (recorded, no separate card)**: the `auto` fallback / `DB010` / `CL024` real-terminal
+    branches have no test environment (2026-12-05 user receipt "C has no test environment"; the
+    deterministic probe byte evidence still stands, and no real-terminal receipt is claimed). The Linux
+    real-terminal checklist 1–13 and the legacy-conhost second-terminal same-sequence run received the
+    2026-12-05 receipt "AB both work normally", including the two boundaries of pasting blank lines and
+    `Ctrl-C` discarding remaining lines; terminal name/version were not provided.
+  - **Boundary**: the hint is the theme role `hint` (default `90`), not a CLI switch; coloring goes through
+    the existing theme system with no new config key; every change must hold the two hard acceptance
+    criteria "zero `ESC` on piped input" and "redirected streams byte-identical".
+- **P18 offline execution engine (complete, from 2026-11-29)**: authorized by ADR-0112, designed in
+  `docs/design-execution-engine.md`. TC-159 delivered 16-bit integer whitelist single-stepping `T` and
+  register view/set `R` (DB012); TC-160 extended to 32/64-bit integers and implemented `G` continuous
+  execution (DB013); TC-161 completed the `E`/`P`/`F` commands and unified `D`'s data source; TC-162
+  delivered conditional breakpoints and memory watchpoints (ADR-0113). Vectors, system I/O, and JIT are
+  outside the authorization.
+- **P19 instruction coverage audit (complete, from 2026-11-30)**: authorized by ADR-0115 and implemented by
+  TC-163. The existing three criteria only cover the chosen corpora, so this phase uses NASM 3.02 manual
+  Appendix F as the manual-level candidate universe and does black-box double assembly (both `nasm` and
+  `tatum --syntax nasm`) with a fixed operand template, producing a candidate list of "NASM accepts, tatum
+  rejects" plus counts in three classes; `tools/probes/audit_insn_coverage.py` supports `--check`
+  re-verification, and the report lands in `comparison/`. Read-only output: no instructions are added and
+  the three criteria are unchanged; filling codes requires a separate ADR/TC with per-item criteria.
+  **The first fill batch TC-164 / ADR-0116 has landed**: 20 SSE predicate compare aliases
+  (`cmp<cc>{ps,pd,ss,sd}`) inject an imm8 at the source level and reuse the base instruction encoding, the
+  criterion being byte-for-byte equality with NASM 3.02.
+- **P20 code filling (complete, from 2026-11-30)**: handles audit candidates batch by batch per ADR-0115
+  D5, "a candidate is not a defect; filling requires a separate card". First batch TC-165 / ADR-0117 added
+  8 approximate-reciprocal and reciprocal-square-root forms (the SSE and VEX shapes of `0F 52/53`), adding
+  only `insns.dat` data rows and memory classification, with disassembly gaining decoding automatically
+  from the single source; second batch TC-166 / ADR-0118 extended the SSE predicate aliases to the whole
+  family (8 legacy short names ×4 + 45 VEX tokens ×4, including k-destination forms), switching the
+  implementation from a static table to "prefix parsing + predicate table"; third batch TC-167 / ADR-0119
+  added the whole `pcmpgtq` family (SSE4.2 two-operand and VEX three-operand, 2 data rows + 1 memory
+  classification); a diagnostic defect found by the same batch's probe was closed by TC-168 / ADR-0120 /
+  BUG-031 (memory missing an explicit size now reports `AS119`, matching the VEX shape); fourth batch
+  TC-169 / ADR-0121 added 8 PCLMULQDQ aliases (4 legacy names + 4 `v` names), purely injecting a fixed
+  imm8 at the source level with zero changes to `insns.dat`/generator/disassembler; fifth batch TC-170 /
+  ADR-0122 added x87's `fstcw`/`ficom`/`ficomp`/`fbld`/`fbstp` (7 rows + the new type word `m80`) and
+  fixed the WAIT prefix-order defect where `0x9B` was ordered after `0x67` (BUG-032). Sixth batch TC-171 /
+  ADR-0123 added VEX legacy moves and the MXCSR status family (`vmovhlps`/`vmovlhps`/`vmovhpd`/`vmovhps`/
+  `vmovlpd`/`vmovlps`/`vmovntdqa`/`vmaskmovdqu`/`vldmxcsr`/`vstmxcsr`, 14 data rows, all VEX.128 gated by
+  `avx`; two-operand abbreviations follow the middle-omission rule of `--syntax nasm`). Seventh batch
+  TC-172 / ADR-0124 added the small family of new system instructions (`rdpid`/`cldemote`/`movdiri`/
+  `ptwrite`/`senduipi`/`umwait`/`tpause`/`lkgs`, 13 data rows, all legacy prefixes; 7 new CPUID-granular
+  extension keys, `[isa]` reaching 64/64; then TC-173 / ADR-0125 widened `CpuFeat` to 128 bits, lifting
+  the 64-key ceiling). Eighth batch TC-174 / ADR-0126 added the three "operand is the address"
+  instructions (`umonitor` plus `movdir64b`/`enqcmd`/`enqcmds`, each r16/r32/r64 + `m512`, 12 rows): the
+  legacy SSE encoding specification gained the `A16/A32/A64` address-size qualifiers (reusing
+  `InsnForm.ia`), the type words gained `m512`, the assembler gained address-size consistency validation
+  (`AS258`) and `0x67` for pure-register forms, and the disassembler selects rows by `ia`; the 65th
+  extension key `enqcmd` was added). Ninth batch TC-185 / ADR-0129 added five AVX-512 integer families (29
+  mnemonics / 37 rows: DQ bitwise logic `vpandq/vpandnq/vporq/vpxorq`, `vpermw`, VBMI2's
+  `vpcompressb/w`/`vpexpandb/w` and two-register shifts `vpshld*`/`vpshrd*`, BITALG/VPOPCNTDQ
+  `vpopcntb/w/d/q`, VNNI `vpdpbusd/ds/vpdpwssd/ds`). EVEX tuples gained `T1` (byte family `disp8×1`),
+  `mem_analyze()`'s "no compression" sentinel changed from 1 to 0 (semantically equivalent for existing
+  rows); 4 extension keys were added (`avx512vbmi2`/`avx512bitalg`/`avx512vpopcntdq`/`avx512vnni`, `[isa]`
+  69) and attached to `icelake`/`sapphirerapids`/`zen4`; the W bit of `0F38 8D` distinguishes `vpermb`/
+  `vpermw`, `vpexpand*` has no store form (SDM, NASM, and iced agree); audit candidates 301 → 272. Tenth
+  batch TC-186 / ADR-0130 added four AVX-512 floating-point groups (20 mnemonics / 24 rows: insert/extract
+  lanes `vinsert{f32x4,f32x8,f64x4,i32x4,i32x8,i64x2,i64x4}` and the matching `vextract*`, fixup
+  `vfixupimmps/pd` (with broadcast), and scalar `vrcp14ss/sd` with `vrsqrt14ss/sd`): 128-bit lane source
+  `T16`, 256-bit `T32`, `i64x2` has both an L1 and an L2 tier, and scalars use element bytes `T4/T8`; the
+  existing `EVEX.L1/L2`, `NDS`, `/s`, `+ib`, and all type words are reused, with zero changes to the
+  generator/encoder/disassembler; audit candidates 272 → 259 (the 7 extract mnemonics are outside template
+  coverage, see also ADR-0130 §3). Eleventh batch TC-187 / ADR-0131 added the scalar counterparts of three
+  packed families (6 mnemonics / 6 rows: `vfixupimmss/sd`, `vfpclassss/sd`, `vgetmantss/sd`): scalar
+  `vgetmant`'s opcode is `0F3A:27` (not the packed `26`), `ss`/`sd` use W0/W1 with element bytes
+  `T4/T8`, and `vfpclass` has no `NDS` (k destination, three operands); the same batch fixed BUG-037
+  (`vrcp28sd`/`vrsqrt28sd`'s sd tuple `T4`→`T8`). Zero changes to the generator/encoder/disassembler; the
+  audit counts are unchanged (the template does not cover k destinations or scalar imm8 shapes). Twelfth
+  batch TC-188 / ADR-0132 added VEX fixup and EVEX unsigned conversions (8 mnemonics / 12 rows):
+  `vroundss/sd` (`VEX.NDS.66.0F3A:0A/0B` four operands + `imm8`), `vroundps/pd` (`VEX.66.0F3A:08/09`, `vx`
+  covering 128/256, no EVEX shape), `vcvt{s,d}2usi` (`EVEX.LIG.NM.ER.F{3,2}.0F:79`) and
+  `vcvtt{s,d}2usi` (same prefix `78` + `SAE`), with W0/W1 distinguishing destination `r32`/`r64` and
+  tuples `T4`/`T8`; AVX10.2's 4 saturating conversions need EVEX map 5 and were left for the AVX10 batch;
+  the same batch recorded BUG-038 (NASM 3.02 fails to register `{er}`/`{sae}` for these two families).
+  Audit candidates 259 → **255**. Thirteenth batch TC-189 / ADR-0133 opened **EVEX map 5/6** and added
+  AVX10 FP16/BF16 basic arithmetic (15 mnemonics / 23 rows): the specification/generator gained the `M5`/`M6`
+  maps, the disassembler's `parse_evex()` switched to reading the low three bits of P0 and rejecting only
+  `0/4/7` and bit3, and `BUCKET_MAPS` went 4→7; a 2-byte broadcast type word `m16bcst` was added (`T2`,
+  `[rax+2]`→`01`, `[rax+4]`→`02`) along with two CPUID keys `avx512fp16`/`avx512bf16` (`[isa]` 69→71,
+  `sapphirerapids` with both keys and `zen4` with BF16 only); the data covers FP16 `vadd/sub/mul/div/max/
+  min/sqrt`'s `ph`/`sh` (packed NP, scalar F3, `ER` and bare `SAE` kept separate) and `vdpbf16ps` (`0F38`+
+  F3, with `m32bcst`); the same batch recorded BUG-040 (NASM 3.02 computes disp8 for FP16 scalar/16-bit
+  broadcast as a 4-byte tuple). Audit success on both sides 1023 → 1028, candidates 255 → **250**.
+  Fourteenth batch TC-190/TC-191 / ADR-0134 added **AVX512-FP16 vector conversions and FMA** (52 mnemonics /
+  180 forms): 22 conversions expand into 3 non-broadcast + 3 broadcast rows each across five width shapes
+  A–E, with tuples taken from the memory side and broadcast distinguished by `BC2/4/8/16/32`; 30 FMAs are
+  compressed by 6 `$group`s into 48 forms (map 6, 66, W0, `ph` with `m16bcst`/`T2` broadcast and `ER`,
+  `sh` as `LIG`/`m16`); the generator only gained `BC32`, with zero changes to the encoder/disassembler; the
+  same batch recorded BUG-041 (NASM 3.02's 5 128-bit broadcasts, all broadcasts of `vcvtuqq2ph`, and two
+  unsigned ER gaps). Forms 2623 → **2803**, mnemonics 1319 → **1371**; audit candidates 250 → **213**
+  (success 1028 → 1065 on both sides, undecided 599 unchanged: the template covers only 37 of the new
+  forms). Fifteenth batch TC-192 / ADR-0135 added **AVX512-FP16 scalar conversions** (10 mnemonics / 20
+  forms): the four float-to-float conversions `vcvtsh2ss`/`vcvtss2sh`/`vcvtsh2sd`/`vcvtsd2sh` are `NDS`
+  three-operand (map 6 NP / map 5 NP, F3, F2, W1 only for `vcvtsd2sh`), and the six integer conversions
+  `vcvtsh2si/usi`, `vcvttsh2si/usi`, `vcvtsi2sh`/`vcvtusi2sh` are marked `NM`, with integer sources split
+  into rows by `m32!`/`m64!` and `r32`/`r64`; all are `EVEX.LIG` with the W bit selecting 32/64-bit; no new
+  type words, CPUID keys, or diagnostic codes. Forms 2803 → **2823**, mnemonics 1371 → **1381**; audit
+  1065/213/599 unchanged (the template does not cover three-operand forms or GPR destinations). Sixteenth
+  batch TC-193 / ADR-0136 added **AVX10.1/10.2 FP16/FP8 conversions** (26 mnemonics / 78 forms):
+  `vcvt2ps2phx` (AVX10.1 dual source), AVX10.2's 13 FP8 conversions (including dual source, bias, and
+  `vcvthf82ph`) and 12 saturating integer conversions (PH/PS/BF16 → int8); versioned capability keys
+  `avx10-1` (parent `avx512f,avx512vl`) and `avx10-2` (parent `avx10-1`) were added, `[isa]` 71 → **73**,
+  with no new model presets; FP8 accepts masks only, and saturating conversions mark `ER`/`SAE` only on the
+  L2 register row (BF16 has none). Forms 2823 → **2901**, mnemonics 1381 → **1407**; audit success on both
+  sides 1065 → **1082**, candidates 213 → **196**, undecided 599. `iced-x86` 1.22 cannot decode this
+  batch's bytes, so bytes follow NASM 3.02 plus the SDM field tables. Seventeenth batch TC-194 / ADR-0137
+  added **AVX512-BF16 conversions and AVX-NE-CONVERT** (8 mnemonics / 18 forms): `vcvtne2ps2bf16` and
+  `vcvtneps2bf16` go through EVEX (mask + `m32bcst` broadcast, no ER/SAE); `vcvtne{e,o}bf162ps`,
+  `vcvtne{e,o}ph2ps`, `vbcstnebf162ps`, and `vbcstnesh2ps` are VEX 128/256 with memory-only sources. A new
+  capability key `avxneconvert` (parent `avx`) was added, `[isa]` 73 → **74**, attached only to
+  `sapphirerapids`; NASM's proprietary spelling `vbcstnebf16ps` is not registered. Forms 2901 → **2919**,
+  mnemonics 1407 → **1415**; audit success 1082 → **1090**, candidates 196 → **188**, undecided 599. This
+  batch's bytes are decodable by iced-x86 1.22, restoring the NASM + iced double criterion. Eighteenth
+  batch TC-195 / ADR-0138 added **AVX10.2 non-conversion floating point** (42 mnemonics / 76 forms): 30
+  BF16 arithmetic and compare entries (including `vminmaxbf16` and 12 BF16 FMAs), 6
+  `vminmaxps/pd/ph/ss/sd/sh`, and 6 `vcomxss/sd/sh` with `vucomxss/sd/sh`; all reuse `avx10-2` with no new
+  capability key. BF16 accepts masks and `m16bcst` broadcast but not ER/SAE; VMINMAX accepts only bare
+  `{sae}` (packed only at 512 bits); VCOMX is `NM.SAE` two-operand. Forms 2919 → **2995**, mnemonics 1415 →
+  **1457**; matrix 724 → **774** (750 `same`); audit success 1090 → **1104**, candidates 188 → **174**,
+  undecided 599. iced 1.22 reports `(bad)` for this whole batch, so the criterion is NASM 3.02 plus the SDM
+  tuple rules; NASM's 16-bit disp8 scale defect is recorded separately as BUG-042. Nineteenth batch TC-196 /
+  ADR-0139 added **AVX10.2 integer VNNI and media** (14 mnemonics / 29 forms): six VNNI-INT8, six
+  VNNI-INT16, and three rows each for `vdpphps` and `vmpsadbw` (VEX 128/256 + EVEX); two keys
+  `avx10vnniint8`/`avx10vnniint16` (parent `avx10-2`) were added, `[isa]` 74 → **76**. Forms 2995 → **3024**,
+  mnemonics 1457 → **1471**; matrix 774 → **803** (779 `same`); audit 1104 / 174 / 599 unchanged. The
+  remaining candidates (the rest of the x87 family, TBM, XOP, KeyLocker, `movrs`, `prefetchit0/1`, AMX, the
+  VEX family of AVX-VNNI-INT8/16, and zero-extending moves) get separate ADRs/TCs by family. Twentieth batch
+  TC-197 / ADR-0140 added **leftover AVX-512 FP16 non-conversions** (10 mnemonics / 14 forms):
+  `vcomish`/`vucomish`, `vreduce(ph/sh)`, `vrndscale(ph/sh)`, and `vfcmulc/vfmulc(ph/sh)`, all reusing
+  `avx512fp16`; forms 3024 → **3038**, mnemonics 1471 → **1481**; matrix 803 → **822** (798 `same`); audit
+  candidates 174 → **169**, success 1109 on both sides. The rest of the FP16 leftovers (`vgetexpph` and
+  friends), complex FMA, TBM/XOP, KeyLocker, and AMX get separate ADRs/TCs by family. Twenty-first batch
+  TC-198 / ADR-0141 added the **HINT_NOP reserved NOP family** (23 mnemonics / 69 forms): `hint_nop21`～
+  `hint_nop43` at three widths each, empty capability key, xref `a`; forms 3038 → **3107**, mnemonics 1481 →
+  **1504**; matrix 822 → **835** (811 `same`); audit candidates 169 → **146**, success 1132. The generator
+  now allows `_` in mnemonics. Twenty-second batch TC-199 / ADR-0142 added the **XSAVE64 leftovers and the
+  MOVRS/PREFETCH family** (8 mnemonics / 11 forms): the four XSAVE64 entries attach to `xsave`, while
+  `prefetchit0/1`/`prefetchrst2`/`movrs` attach to the new `prefetchi`/`movrs` keys; forms 3107 → **3118**,
+  mnemonics 1504 → **1512**, keys 76 → **78**; matrix 835 → **847** (823 `same`); audit candidates 146 →
+  **138**, success 1140. The remaining candidates (the AVX-VNNI VEX family, zero-extending moves, TBM/XOP,
+  KeyLocker, AMX) get separate ADRs/TCs by family. As P20 groundwork, TC-200 / ADR-0143 first added the NASM
+  `{vex}` statement prefix: the NASM dialect force-selects the VEX form (`.kind == 0`), `AS259` was added,
+  the instruction table and capability keys are unchanged, and audit candidates stay 138; matrix 847 → **851**
+  (827 `same`). Twenty-third batch TC-201 / ADR-0144 added the **AVX-VNNI VEX family**: 16 mnemonics / 16
+  forms (the manual's 32 xmm/ymm shapes are covered by `vx` + VEX.L), three keys
+  `avxvnni`/`avxvnniint8`/`avxvnniint16` were added and `avxvnni` was attached to four model presets; VEX
+  rows sit after EVEX rows, so default bytes are unchanged and `{vex}` selects VEX. Forms 3118 → **3134**,
+  mnemonics still 1512, keys 78 → **81**; matrix 851 → **887** (863 `same`); the audit's candidates stay 138
+  and undecided 599 because the template lacks three-vector-operand shapes. Twenty-fourth batch TC-202 /
+  ADR-0145 added **zero-extending partial vector moves**: four rows (`vmovd xmm,xmm`, `vmovw xmm,xmm`,
+  `vmovw xmm,r16/m16`, `vmovw r16/m16,xmm`), all on the existing `avx10-2`, with the new xref `vmovw w r`
+  and no changes to capability keys/models/sources; F3 distinguishes the vector source from the r/m source
+  of the existing EVEX(66) form. Forms 3134 → **3138**, mnemonics 1512 → **1513**, keys still 81; matrix
+  887 → **900** (876 `same`, 2 already-registered `diff`, 4 `gap`, 0 mismatch); audit success 1140 → **1142**,
+  candidates 138 → **136**, undecided 599. Masked VMOVW (F.1.103) gets a separate ADR/TC. Twenty-fifth batch
+  TC-203 / ADR-0146 added **leftover AVX-512 FP16 non-conversions, second batch**: 11 mnemonics / 20 forms
+  (`vgetexpph`/`vgetexpsh`/`vscalefph`/`vscalefsh`/`vrcpph`/`vrcpsh`/`vrsqrtph`/`vrsqrtsh`/`vfpclassph`/
+  `vfpclasssh`/`vmovsh`), all on the existing `avx512fp16`; this batch lives in **MAP6** (`P0=F6`), with
+  `vfpclassph/sh` using the NP prefix. `vgetexpsh` is registered with three operands per the SDM; the old
+  `vgetexpss/sd` two-operand reading is registered as an existing deviation and evaluated separately.
+  `vrcp*`/`vrsqrt*` do not accept the extra `{sae}` NASM gives, per the SDM. Forms 3138 → **3158**, mnemonics
+  1513 → **1524**, keys still 81; matrix 900 → **921** (897 `same`, 0 mismatch); audit 1142 / 136 / 599 all
+  unchanged (the template does not cover these shapes). Twenty-sixth batch TC-204 / ADR-0147 added the last
+  4 AVX-512 FP16 mnemonics / 6 forms (`vgetmantph` two rows, `vgetmantsh` with three operands per the SDM,
+  `vcmpph` two rows, and `vcmpsh`; `vgetmant*`/`vcmpph` use NP, `vcmpsh` uses F3, `{sae}` only at 512/scalar,
+  broadcast T2). Forms 3158 → **3164**, mnemonics 1524 → **1528**, keys still 81; matrix 921 → **942**
+  (918 `same`, 0 mismatch); audit 1142 / 136 / 599 all unchanged. Twenty-seventh batch TC-205 / ADR-0148
+  added **AVX10.2 saturating conversions and AVX-512F unsigned conversions** (14 mnemonics / 44 forms):
+  `vcvttpd2{dqs,qqs,udqs,uqqs}`, `vcvttps2{dqs,qqs,udqs,uqqs}`, and scalar `vcvttss/sd2{sis,usis}` go on
+  the existing `avx10-2`, while `vcvtps2udq`/`vcvttps2udq` go on the existing `avx512f`; narrowing/widening
+  declare `L0/L1/L2` explicitly, same-width reuses `TFV`, broadcast uses `BC2/4/8`, and 512-bit rows are
+  marked `SAE`/`ER` per the SDM; forms 3164 → **3208**, mnemonics 1528 → **1542**, keys still 81; matrix
+  942 → **979** (955 `same`, 0 mismatch); audit success 1142 → **1156**, candidates 136 → **122**, undecided
+  599. Twenty-eighth batch TC-206 / ADR-0149 added the **first half of HINT_NOP** (20 mnemonics / 60 forms):
+  `hint_nop1`～`7` land on `0F18 /1`～`/7`, `hint_nop8`～`15` on `0F19 /0`～`/7`, and `hint_nop16`～`20` on
+  `0F1A /0`～`/4`, one row per width, empty capability key, xref `a`; row order arbitrates against the
+  existing prefetch rows with unchanged round-trip bytes; forms 3208 → **3268**, mnemonics 1542 → **1562**,
+  keys still 81; matrix 979 → **1010** (986 `same`, 0 mismatch); audit 1156 / 122 / 599 all unchanged.
+  Twenty-ninth batch TC-207 / ADR-0150 added the **masked VMOVW load direction**: removing `NM` from the
+  existing `vmovw xmm,r16/m16` row to support `{k}{z}` (the generator forbids duplicate same-signature rows,
+  hence a single-row rewrite); stores and the vector-vector direction keep `NM`; forms still 3268, mnemonics
+  still 1562; matrix 1010 → **1016** (992 `same`, 0 mismatch); audit 1156 / 122 / 599 unchanged. Thirtieth
+  batch TC-208 / ADR-0151 added **x87 zero-operand implicit forms**: 22 mnemonics with one `void FIXED.<bytes>
+  -` row each (all bytes measured from NASM 3.02), with the xref keys of `fld`/`fst`/`fstp` rewritten to
+  `:1`; forms 3268 → **3290**, matrix 1016 → **1038** (1014 `same`, 0 mismatch), audit candidates 122 →
+  **102**. Thirty-first batch TC-209 / ADR-0152 added the **rest of HINT_NOP** (21 mnemonics / 63 forms):
+  `hint_nop0` lands on `0F18 /0`, `hint_nop44`～`47` on `0F1D /4`～`/7`, `hint_nop48`～`55` on `0F1E /0`～`/7`,
+  and `hint_nop56`～`63` on `0F1F /0`～`/7`, one row per width, empty capability key, xref `a`; the acceptance
+  criterion was upgraded to NASM 3.02's actual accepted set 0～63 (measurement rejects `hint_nop64`); forms
+  3290 → **3353**, mnemonics 1562 → **1583**; matrix 1038 → **1070** (1046 `same`, 0 mismatch); audit 102 /
+  599 unchanged. Thirty-second batch TC-210 / ADR-0153 added the **XOP encoding-kind groundwork plus
+  TBM/LWP** (11 mnemonics / 22 forms): a new `kind=11` (`8F` + map 8/9/10) and the generator specification
+  `XOP.<flags>.<pp>.M9:<opc>/<ext>`, with the disassembler recognizing XOP by the low 5 bits of the second
+  byte being ≥ 8, reusing `render_kind0`, and `BUCKET_MAPS` 7→11; TBM's 9 entries (`blcfill`/`blci`/`blcic`/
+  `blcmsk`/`blcs`/`blsfill`/`blsic`/`t1mskc`/`tzmsk`) and LWP's 2 (`llwpcb`/`slwpcb`), with the new
+  `tbm`/`lwp` keys; forms 3353 → **3375**, mnemonics 1583 → **1594**, keys 81 → **83**; matrix 1070 → **1091**
+  (1067 `same`, 0 mismatch); audit success 1176 → **1187**, candidates 102 → **91**, undecided 599. TC-211 /
+  BUG-043 closed the leftover r64 match gap under `bits 32`/`16` from the XOP batch: at the unified
+  `dispatch_insn` entry a mode gate was added for `OP_REG` general registers of `kind=0/6/11` (width 8 in
+  non-64-bit mode reports `AS185`), with `m64` memory forms and SSE-specific diagnostics unchanged;
+  `test_lang_asm` 12032 → **12050**, matrix and audit unchanged. Thirty-third batch TC-212 / ADR-0154 added
+  the **XOP vector family** (31 mnemonics / 47 forms): `vfrczps/pd` (`vx,vx/mvx`, map 9 `80/81`),
+  `vfrczss/sd` (`m32`/`m64`, `82/83`), 12 `vphadd*` and 3 `vphsub*` (`xmm,xmm/m128`,
+  `C1-C3/C6-C7/CB/D1-D3/D6-D7/DB/E1-E3`), three rows each for `vprotb/w/d/q` (rmv=`NDS3` W0, rvm=`NDS.W`,
+  imm8=map 8 `C0-C3+ib`), and two rows each for `vpsha*`/`vpshl*` (rmv/rvm, no immediate form); the `xop`
+  key was added (`CPUID 8000_0001H:ECX[11]`) and attached to 4 F15h models, `[isa]` 83→**84**; two-operand
+  shorthand takes effect automatically per ADR-0074 D3, and the disassembler reuses `kind=11` unchanged;
+  forms 3375→**3422**, mnemonics 1594→**1625**; matrix 1091→**1118** (1094 `same`, 0 mismatch); audit
+  success 1187→**1218**, candidates 91→**60**, undecided 599. Thirty-fourth batch TC-213 / ADR-0155 added
+  the **XOP compare family** (8 mnemonics / 8 forms): `vpcomb/w/d/q` (map 8 `CC`–`CF`) and `vpcomub/uw/ud/uq`
+  (`EC`–`EF`), uniformly `xmm,xmm,xmm/m128,imm8`, `XOP.NDS.NP.M8:<opc>/r+ib`, on the existing `xop` key;
+  omitting the second source takes effect automatically per ADR-0074 D3, and the disassembler reuses
+  `kind=11` unchanged; forms 3422→**3430**, mnemonics 1625→**1633**; matrix 1118→**1131** (1107 `same`, 0
+  mismatch); audit counts 1218/60/599 unchanged (the probe template has no four-operand shapes). Thirty-fifth
+  batch TC-214 / ADR-0156 added the **XOP `/is4` four-operand family** (14 mnemonics / 16 forms): `vpcmov`
+  (map 8 `A2`, `vx` sharing 128/256) and `vpperm` (`A3`, 128-bit) with two rows each for W0/W1, and 12
+  `vpmac*` entries (`85/86/87/8E/8F/95/96/97/9E/9F/A6/B6`) at W0 only, with the fourth register in
+  `imm8[7:4]` (new `IS4` flag and `InsnForm.is4`, encoder/disassembler locating it by W); forms 3430→**3446**,
+  mnemonics 1633→**1647**; matrix 1131→**1143** (1119 `same`, 0 mismatch); audit 1218/60/599 unchanged.
+  Thirty-sixth batch TC-215 / ADR-0157 added **TBM `bextr`'s immediate form** (2 forms,
+  `XOP.L0[.W].NP.M10:10/r+id`, with the generator gaining a `+id` suffix and the `imm32` type word); forms
+  3446→**3448**, matrix 1143→**1150** (1126 `same`, 0 mismatch), audit 1218/60/599 unchanged. Thirty-seventh
+  batch TC-216 / ADR-0158 added **Intel Key Locker** (11 mnemonics / 11 forms, `F3 0F 38` legacy mapping; new
+  type word `m384` and capability keys `kl`/`aeskle`/`widekl`, attached to `tigerlake`/`alderlake`/
+  `raptorlake`; zero C code changes); forms 3448→**3459**, matrix 1150→**1166** (1142 `same`, 0 mismatch),
+  audit 1218/60/599→**1229/49/599**. Thirty-eighth batch TC-217 / ADR-0159 added **Intel AMX** (25 mnemonics /
+  25 forms, with a new `tmm` register class, `tmm`/`m512sib` type words, VEX `B64`/`MAP5`, and a fixed
+  ModRM `R0`; capability keys 87→**94**, with `sapphirerapids` carrying only `amx-tile`/`amx-int8`/`amx-bf16`);
+  forms 3459→**3484**, matrix 1166→**1197** (1173 byte-identical, 0 mismatch), audit
+  1229/49/599→**1231/47/599**. Thirty-ninth batch TC-218 / ADR-0160 added 3 AMX-COMPLEX/AMX-TF32 entries
+  (`tcmmimfp16ps`/`tcmmrlfp16ps`/`tmmultf32ps`; measurement shows NASM 3.02 can assemble them, correcting this
+  batch's earlier premise that "NASM does not recognize them"; keys 94→**96**, attached to no model), forms
+  3484→**3487**, matrix 1197→**1203** (1179 byte-identical, 0 mismatch), audit counts unchanged (the probe
+  template has no `tmm` operands). Fortieth batch TC-219 / ADR-0161 added 6 mnemonics / 12 forms of
+  AMX-AVX512 (`tcvtrowd2ps`/`tcvtrowps2bf16h/l`/`tcvtrowps2phh/phl`/`tilemovrow`; each with `zmm,tmm,r32` and
+  `zmm,tmm,imm8`; the first time EVEX allows a GPR `vvvv`, tmm `rm`, and `B64`; keys 96→**97**, attached to no
+  model), forms 3487→**3499**, matrix 1203→**1219** (1195 byte-identical, 0 mismatch), audit counts unchanged
+  (the probe template has no `zmm`+`tmm`).; Forty-first batch TC-224 / ADR-0164 closed the AVX-512 EVEX tail
+  differences (6 moves opening register sources, vpalignr EVEX, variable-count shifts on xmm/m128, audit
+  candidates 47→44); Forty-second batch TC-225 / ADR-0165 added the SHA512 / SM3 / SM4 instruction families
+  (8 forms, with three new keys `sha512`/`sm3`/`sm4` attached to no model, audit candidates 44→**43**, success
+  1234→**1235** on both sides); Forty-third batch TC-226 / ADR-0166 added the Intel RAO-INT instruction family
+  (`aadd`/`aand`/`aor`/`axor`, 8 forms, with the new `rao-int` key attached to no model, audit candidates
+  43→**39**, success 1235→**1239**); Forty-fourth batch TC-227 / ADR-0167 added NASM aliases (`movsxb`/
+  `movsxw`/`movzxb`/`movzxw` fixed-width aliases, `salx`→`shlx`, `vbcstnebf16ps`→`vbcstnebf162ps` pure
+  renames) and `movsxd r32`, forms 3519→**3520**, matrix 1263→**1278** (byte-identical 1254, 0 mismatch),
+  audit candidates 39→**34**, success 1239→**1244**. Forty-fifth batch TC-228 / ADR-0168 closed 11 front-end
+  candidates: 8 empty `d*` declarations, 1 empty `org`, and 2 standalone `o16`/`o32` prefix rows; three changes
+  in `src/lang_asm.c` with zero changes to the encoding table or generated artifacts; matrix 1278→**1296**
+  (1272 byte-identical, 0 mismatch), audit candidates 34→**23**, success 1244→**1255**, diagnostic call sites
+  883→**881** (codes still 504). Forty-sixth batch TC-229 / ADR-0169 added three future-ISA entries:
+  `urdmsr`/`uwrmsr` (SSE 0F38 F8, distinguished by F2/F3, `/s` and `/r` in opposite directions) and `vbitrev`
+  (EVEX.M6:81/r.TFV, `vzx` at three widths + mask), with the new `avx512bmm` key (parents
+  `avx512f,avx512vl`, attached to no model); forms 3520→**3523**, mnemonics 1704→**1707**, keys 101→**102**,
+  matrix 1296→**1307** (1283 `same`, 0 mismatch), audit success 1255→**1258**, candidates 23→**20**,
+  undecided 599. Forty-seventh batch, first entry TC-230 / ADR-0170 added the four APX
+  `push2`/`push2p`/`pop2`/`pop2p` entries (EVEX map4, `NDD` + fixed `/6`/`/0`, `B1` fixing EVEX.b, `LIG`
+  exempt from VL gating), with the new `apx` key and the generator/`parse_evex()` opened for map4; forms
+  3523→**3527**, mnemonics 1707→**1711**, keys 102→**103**, matrix 1307→**1313** (1289 `same`, 0 mismatch),
+  audit success 1258→**1262**, candidates 20→**16**. Correction: these six APX entries need only EVEX map4 +
+  REX2, not map12. Forty-seventh batch, second entry TC-231 / ADR-0171 added `pushp`/`popp` under REX2 (new
+  kind=12, payload=`08|reg[3]`, opcode `50|58+reg[2:0]`, with the disassembler opening class 4 to recognize
+  `D5`), for R0–R15 only; mnemonics 1711→**1713**, forms 3527→**3529**, keys unchanged at 103, matrix
+  1313→**1319** (1295 `same`, 0 mismatch), audit success 1262→**1264**, candidates 16→**14**. Forty-seventh
+  batch, third entry TC-232 / ADR-0172 brought in EGPR `r16`–`r31`: `regs.dat` gained sixteen r64 names
+  (`REGS[]` 212→**228**), map4's rm bit4 lands in P0 bit3 (not complemented), X3 is always 1, the REX2 payload
+  extends to `18/19`, the disassembler allows `code > 15` only in an APX context, and the new `AS264` blocks
+  "EGPR as memory base/index" (otherwise `emit_modrm()` emits only `code & 7` and silently mis-encodes);
+  mnemonics/forms/keys unchanged, matrix 1319→**1330** (1306 `same`, 0 mismatch), audit 1264/14/599 unchanged
+  (the template uses only R0–R15). Forty-eighth batch TC-233 / ADR-0173 added r16 destination forms of
+  `movsx`/`movzx` (one `gpr16,rm16` row each for `0F BF`/`0F B7`) and removed the hardcoded rejection in
+  `lang_asm.c` saying "the SDM has no r16,r/m16 form" (that assertion does not hold; the SDM, NASM, and the
+  bytes agree), while also fixing the broken round-trip where `66 0F BF C3` decoded as `movsx eax, bx`; forms
+  3529→**3531**, matrix 1330→**1340** (1316 `same`, 0 mismatch), audit 1268/10/599. The remaining 10
+  candidates: default widths for `cvtsi2s*`/`vcvsi2s*` (4 entries, a decision tied to ADR-0122 D6's
+  definition), x87 `fiadd`/`ficom` (2 entries, already registered as intended deviations), `bswap ax` /
+  `lea eax,1` / `movabs eax,1` (3 entries where NASM relaxes or rewrites), and `jmpe` (1 real instruction
+  `0F 00 /6`, unsupported by any CPU).
+- **P9 object file output**: **fully complete**. ELF64 ET_REL, COFF AMD64 (`-f win64`, TC-053 / ADR-0045),
+  and Mach-O x86-64 (`-f macho64`, TC-055 / ADR-0047) share one `LangObj` IR; the symbol `type` directive
+  (TC-054 / ADR-0046) also landed.
+- **P10 32-bit object file output**: **landed** (TC-056 / ADR-0048, 2026-11-19). `-f elf32` (ELF32 ET_REL,
+  `Elf32_Sym` 16 bytes, `Rel` 8 bytes with a separate `.rel.*` section), `-f win32` (COFF i386, `DIR32`/
+  `REL32`, no 8/16-bit relocations), and `-f macho32` (Mach-O i386, 28-byte header, `LC_SEGMENT` 56+68×N,
+  addend written as 0). All three formats share one implementation with the ELF64/win64/macho64 writers
+  (`coff_write(is64)` / `macho_write(is64)`). **The format forces the matching bit width**: the three 32-bit
+  formats default to `bits 32` and error on `bits 64`. `[sym]` uses an absolute `disp32` at 32 bits
+  (`mov eax,[g]` hits the `A1` moffs). 16-bit mode and 16-bit object files are still unsupported.
+- **P11 3DNow!**: **landed** (TC-049 / ADR-0043, 2026-11-19). MMX landed with D6 (2026-11-17); 3DNow! uses a
+  separate encoding kind `kind=10` (`0F 0F /r` followed by an AMD opcode suffix imm8), with `femms` and
+  `prefetch` registered in the same batch, 26 mnemonics and 28 data rows. `pmulhrw` is verified against iced
+  only (NASM 3.02 has dropped that entry).
+- **P12 disassembler**: shares the single `insns.dat` source with the assembler (ADR-0053). **The first batch
+  has landed** (TC-063, 2026-11-20): the legacy mappings (kind 1/2/3/4/5/7/8/9/10)
+  plus the hand-written dispatch families (string instructions, `in`/`out`, the `0F 00`/`0F 01` descriptor
+  group) all decode, and the two exits `tatum --disasm` and `tatum-dbg`'s `U` share one render function. The
+  criterion is "the disassembly text reassembles to the same bytes with Tatum" — 522 unit-test assertions plus
+  per-statement round-trip of 67 golden entries all green. **The first part of batch two, VEX, has landed**
+  (TC-064, 2026-11-20): `C5`/`C4` prefixes, four `role` kinds (NDS/NDD/NDS3/no vvvv), `/s`, `L0`/`L1`/`L_AUTO`,
+  `ib`, and strict `W` comparison; unit tests grew to 737, and a full scan of `test_lang_asm`'s 3116 sources
+  raised round-trip successes from 959 to **1494**. **The second part, EVEX, has landed** (TC-065, 2026-11-20):
+  the `62` four-byte prefix, 32 vector registers (the fifth bit from `R̄'`/`X̄`/`V'`), `disp8 × N` tuple
+  compression (including `.TFV`), VSIB indices, five decorator classes
+  (`{kN}`/`{z}`/`{1toN}`/`{rn-sae}`..`{rz-sae}`/`{sae}`), and arbitration for "register form and memory form
+  share one encoding" (`form_rm_ok()`); unit tests **1019**, and the same scan script raised round-trip
+  successes from 1494 to **2574** with the denominator unchanged at 2806, leaving only 1 non-round-trippable
+  entry starting with `62` (`vfmadd132ss`'s cpu-gating ambiguity, see `design-disassembler.md` §8). **P12's
+  three batches are closed here**; then **TC-066** (2026-11-20) did the first defect sweep: after
+  characterizing all 133 round-trip mismatches one by one, **131 were real defects** (twelve legacy-mapping
+  groups: `REX.W` not participating in form matching, `F2`/`F3` dual identity, mode-restriction flags not
+  validated, fixed source-width words, `n1` immediates, x87 WAIT variants, no render branch for `cr`/`dr`/
+  `sreg`, …), and after fixing them group by group **12** remained, all text-expressiveness boundaries
+  (7 immediate selection, 4 `rip-rel`, 1 cpu gating, see the same document §8.1). Unit tests 1019 → **1455**.
+  The scan methodology was corrected at the same time: the old script split byte fields on single spaces, so
+  instructions longer than 8 bytes were truncated (`vgatherdps` and friends were misjudged as decode
+  failures); the new script merges listing continuations, splits in groups of "≤8 bytes", and refuses to
+  reconstruct bytes via `db` decomposition (which equals "not recognized"). Under the new methodology, of
+  4622 statements: **2692** succeed, 12 fail, 1918 are data directives, and 3 fail source assembly. Numbers
+  from the two methodologies are not comparable.
+- **P13 language-side alignment items**: **settled** (TC-057 / ADR-0049, 2026-11-20). `%rotate`, `%00`, `%?`
+  and string macro directives are **not included** in the lang front end: `#for` already covers `%rotate`'s
+  main use (the `tokens` parameter splits on top-level commas and binds item by item), `#local` covers `%00`,
+  and `%?` under a case-sensitive macro name always equals the declared name, while all three depend on
+  `%+` token concatenation and `%imacro` matching, neither of which exists in lang. `syntax-v0.1.md` §10
+  therefore has no TBD left; the same keywords in the preproc front end are unaffected, and reopening requires
+  a new proposal + a new ADR.
+- **P14 front-end memory**: **landed** (TC-038 / ADR-0037 text residency + TC-039 / ADR-0038 slice aliases).
+  200k-line peak memory 159 MB → **74.3 MB** (−53%), now under 100 MB. The three `LangTok` copies and
+  capacity doubling estimated at the time turned out to yield no benefit — the gain was entirely in
+  "aliases", not "exact capacity" (the latter measured zero gain, ADR-0038 D2); the remaining floor is the
+  statement nodes and the IR structures themselves, and compressing further needs a build-order rework, so
+  it is deferred.
+- **P15 interactive assembly front end**: **landed** (TC-061 / ADR-0052, 2026-11-20). A new executable target
+  `tatum-dbg` (DOS DEBUG-style `A` mode): command set `A/D/O/B/W/Q/?`, default `bits 16` + `org 0x100`; each
+  submitted line reassembles the whole buffer and echoes only the new statement's address and bytes, with
+  error lines rolled back; per-statement bytes are exported by the assembler's new `LangAsmSpans` (not by
+  parsing listing text). `U` (disassembly) landed with P12's first batch, and execution (`G`/`T`/`R`) is
+  outside the project's positioning. The command reference is `../reference/tatum-dbg.md`.
+- **P16 NASM compatibility (closed, 2026-11-25)**: the criterion is **artifacts byte-identical to
+  `nasm -f bin|elf32|elf64`**, via the switch `--syntax=nasm` (the default dialect is unchanged character for
+  character), with the decision in ADR-0074.
+  - **Landed**: TC-108 lexing + basic directives (corpus 0 → 69/71); TC-109 the `struc` family (**71/71**,
+    `KNOWN_GAP` cleared), matrix 67 entries / 58 valid in NASM / 52 byte-identical.
+  - **Macro and preprocessor layer (TC-110–TC-117 done)**: on 2026-11-23, 130 probes were built from chapters
+    5/6/7 of the NASM 3.02 manual (evidence in
+    [`../comparison/nasm-macro-gap-2026-11.md`](../comparison/nasm-macro-gap-2026-11.md)), giving at
+    registration time `same` 38 / silent `bytes_diff` 18 / `gap` 73. **TC-110 promoted it into a gate**
+    (CTest `nasm_macro_matrix`, every case registered by actual class, Debug about 4.3 s); **after TC-111,
+    136 entries: 63 `same` / 59 `gap` / 13 `diff`** (6 new entries pinning the new definitions, 19 registered
+    items turning `same`); **after TC-112, 142 entries: 77 `same` / 51 `gap` / 13 `diff`**; **after TC-113,
+    155 entries: 117 `same` / 24 `gap` / 13 `diff`** (sections 5.5 26→39 all `same`, 5.3 to 31/31, 5.14's
+    `%!ENV` turning `same`); **after TC-114, 161 entries: 129 `same` / 17 `gap` / 13 `diff` / 2 `nasm_err`**
+    (5.7's `%ifdirective`/`%iffile`, 5.12 `%note`, 5.13's three `%pragma`, and 5.14 `%line` all turning
+    `same`); **after TC-115, 172 entries: 146 `same` / 11 `gap` / 13 `diff` / 2 `nasm_err`** (5.10 12/12,
+    5.11 7/7);    **after TC-116, 176 entries: 166 `same` / 8 `gap` / 0 `diff` / 2 `nasm_err`** (6.x 21/21,
+    `diff` to zero); **after TC-117, 186 entries: 183 `same` / 0 `gap` / 0 `diff` / 3 `nasm_err`** (7.x
+    14/14, `gap` to zero). The batches are as follows, with **the acceptance of every card uniformly "the
+    matching row in the macro matrix turns from `gap:`/`diff:` to `same`"**:
 
-- **P17 交互式调试器体验（在办，2026-11-28 起）**：范围是 `tatum-dbg` 的**输入与显示**——真终端里的行编辑、粘贴、重绘与配色。不改命令集语义（`A/D/O/B/W/Q/?`）、不改任何产物字节、不改 `LeReadLine` 对外签名；执行（`G`/`T`/`R`）原不在项目定位内；2026-11-29 ADR-0112 获用户批准后，`T`/`R` 的 16 位整数子集转入 P18（TC-159），P17 自身仍只管输入与显示。
-  - **已落地**：TC-150 / ADR-0104 系修 BUG-027（折行重绘残影——先按上次行数清旧画面再画，每轮重取列宽）；TC-152 / ADR-0108 把 Windows raw 输入改走 VT 字节流（`ENABLE_VIRTUAL_TERMINAL_INPUT` + `ReadFile(CONIN$)`），与 POSIX 共用唯一字节解析器 `le_read_key_stream()`，设置失败回退 native，同批修 BUG-029（UTF-8 首字节多移一位宽）；TC-153 / ADR-0109 把粘贴内的换行变成**行边界**（会话内 FIFO 上限 256 行，粘贴仍不触发提交，缓冲区不含 `\n`）；TC-154 / ADR-0110 在排队行行首显示灰色 `n/total`，宽度并入 `layout()`/`seg_end()` 共用的起点列，§D7 规定提交/取消/EOF 时先重绘成无提示的样子再换行；TC-156 / ADR-0111 把队列饱和的收尾从「换行落空格合并」改成**整行丢弃 + 顺序不变 + `warning[DB011]`**（旧行为会把第 257 行之后并成一行、还抢在已排队的 256 行之前提交，见 BUG-030）。真终端回执：Windows Terminal 与老 conhost 的 `BUG-028`、三行粘贴与提示均通过（conhost 也接受该 VT 标志，原「conhost 只能逐行提交」的判断作废）。
-  - **未完成（已登记，不单独排卡）**：`auto` 降级 / `DB010` / `CL024` 真终端分支无测试环境（2026-12-05 用户回执「C 没有测试环境」，确定性探针字节证据仍在，不宣称真终端回执）。Linux 真终端清单 1–13 与老 conhost 第二终端同序列已于 2026-12-05 回执「AB 都工作正常」，含粘贴空行与 `Ctrl-C` 丢弃剩余行两个边界；终端名/版本未提供。
-  - **边界**：提示是主题角色 `hint`（默认 `90`），不是 CLI 开关；配色走既有主题体系，不新增配置键；所有改动必须守住「管道输入零 `ESC`」与「重定向流逐字节不变」两条硬验收。
-- **P18 离线执行引擎（已完成，2026-11-29 起）**：由 ADR-0112 授权，设计见 `docs/design-execution-engine.md`。TC-159 交付 16 位整数白名单的单步 `T` 与寄存器查看/设置 `R`（DB012）；TC-160 扩展到 32/64 位整数并实现 `G` 连续执行（DB013）；TC-161 补齐 `E`/`P`/`F` 命令并统一 `D` 的数据源；TC-162 交付条件断点与内存观察点（ADR-0113）。向量、系统 I/O、JIT 不在授权范围。
-- **P19 指令覆盖审计（已完成，2026-11-30 起）**：由 ADR-0115 授权、TC-163 实施。现行三判据只覆盖已选语料，本阶段以 NASM 3.02 手册 Appendix F 为手册层级候选全集，用固定操作数模板做黑盒双汇编（`nasm` 与 `tatum --syntax nasm`），产出「NASM 接受而 tatum 拒绝」的候选清单与三类计数；`tools/probes/audit_insn_coverage.py` 可 `--check` 复核，报告落 `comparison/`。只读产出，不补指令、不改三判据；补码须另开 ADR/TC 并逐条定判据。**首批补码 TC-164 / ADR-0116 已落地**：20 个 SSE 谓词比较别名（`cmp<cc>{ps,pd,ss,sd}`）在源码层注入 imm8 后复用基础指令编码，判据是与 NASM 3.02 逐字节相同。
-- **P20 补码（已完成，2026-11-30 起）**：按 ADR-0115 D5「候选不等于缺陷，补码须另开卡」逐批处理审计候选。首批 TC-165 / ADR-0117 补 8 个近似倒数与倒数平方根形式（`0F 52/53` 的 SSE 与 VEX 形态），只加 `insns.dat` 数据行与访存分类，反汇编随唯一源自动获得解码；第二批 TC-166 / ADR-0118 把 SSE 谓词别名扩到全族（传统 8 短名 ×4 + VEX 45 token ×4，含 k 目标形式），实现从静态表改成「前缀解析 + 谓词表」；第三批 TC-167 / ADR-0119 补 `pcmpgtq` 全族（SSE4.2 两操作数与 VEX 三操作数，2 行数据 + 1 条访存分类）；同批探针发现的诊断缺陷由 TC-168 / ADR-0120 / BUG-031 收口（内存缺显式尺寸改报 `AS119`，与 VEX 形态同口径）；第四批 TC-169 / ADR-0121 补 PCLMULQDQ 的 8 个别名（4 个传统名 + 4 个 `v` 名），纯源码层注入固定 imm8，`insns.dat`/生成器/反汇编零改动；第五批 TC-170 / ADR-0122 补 x87 的 `fstcw`/`ficom`/`ficomp`/`fbld`/`fbstp`（7 行 + 新类型词 `m80`），并修 WAIT 的 `0x9B` 排在 `0x67` 之后的前缀序缺陷（BUG-032）。第六批 TC-171 / ADR-0123 补 VEX 遗留移动与 MXCSR 状态族（`vmovhlps`/`vmovlhps`/`vmovhpd`/`vmovhps`/`vmovlpd`/`vmovlps`/ `vmovntdqa`/`vmaskmovdqu`/`vldmxcsr`/`vstmxcsr`，14 行数据，全部 VEX.128、门控 `avx`；两操作数缩写沿用 `--syntax nasm` 的省略中位规则）。第七批 TC-172 / ADR-0124 补系统新指令小族（`rdpid`/`cldemote`/ `movdiri`/`ptwrite`/`senduipi`/`umwait`/`tpause`/`lkgs`，13 行数据，全部传统前缀；新增 7 个 CPUID 粒度扩展键，`[isa]` 达 64/64；随后 TC-173 / ADR-0125 把 `CpuFeat` 扩到 128 位，解除 64 键上限）。第八批 TC-174 / ADR-0126 补「操作数即地址」的三条（`umonitor` 与 `movdir64b`/`enqcmd`/`enqcmds`，各 r16/r32/r64 + `m512`，共 12 行）：传统 SSE 编码规格新增 `A16/A32/A64` 地址尺寸限定符（复用 `InsnForm.ia`），类型词新增 `m512`，汇编器补地址尺寸一致性校验（`AS258`）与纯寄存器形式的 `0x67`，反汇编按 `ia` 选行；新增第 65 个扩展键 `enqcmd`）。第九批 TC-185 / ADR-0129 补 AVX-512 整数五族（29 个助记符 / 37 行：DQ 位逻辑 `vpandq/vpandnq/vporq/vpxorq`、`vpermw`、VBMI2 的 `vpcompressb/w`/`vpexpandb/w` 与双寄存器移位 `vpshld*`/`vpshrd*`、BITALG/VPOPCNTDQ `vpopcntb/w/d/q`、VNNI `vpdpbusd/ds/vpdpwssd/ds`）。EVEX 元组新增 `T1`（字节族 `disp8×1`），`mem_analyze()` 的「不压缩」哨兵由 1 改为 0（对既有行语义等价）；新增 4 个扩展键（`avx512vbmi2`/`avx512bitalg`/`avx512vpopcntdq`/`avx512vnni`，`[isa]` 69）并挂到 `icelake`/`sapphirerapids`/`zen4`；`0F38 8D` 的 W 位区分 `vpermb`/`vpermw`，`vpexpand*` 无存储形式（SDM、NASM 与 iced 三方一致）；审计候选 301 → 272。第十批 TC-186 / ADR-0130 补 AVX-512 浮点四组（20 个助记符 / 24 行：插入/抽取通道 `vinsert{f32x4,f32x8,f64x4,i32x4,i32x8,i64x2,i64x4}` 与对应 `vextract*`、修约 `vfixupimmps/pd`（含广播）、标量 `vrcp14ss/sd` 与 `vrsqrt14ss/sd`）：128 位通道源 `T16`、256 位 `T32`，`i64x2` 有 L1/L2 两档，标量按元素字节 `T4/T8`；复用既有 `EVEX.L1/L2`、`NDS`、`/s`、`+ib` 与全部类型词，生成器/编码器/ 反汇编器零改动；审计候选 272 → 259（7 个抽取助记符不在模板覆盖内，另见 ADR-0130 §3）。第十一批 TC-187 / ADR-0131 补三组打包族的标量对应形式（6 个助记符 / 6 行：`vfixupimmss/sd`、`vfpclassss/sd`、`vgetmantss/sd`）：标量 `vgetmant` 的操作码是 `0F3A:27`（不是打包的 `26`），`ss`/`sd` 用 W0/W1 与元素字节 `T4/T8`，`vfpclass` 无 `NDS`（`k` 目的三操作数）；同批修 BUG-037（`vrcp28sd`/`vrsqrt28sd` 的 sd 元组 `T4`→`T8`）。生成器/编码器/反汇编器零改动；审计计数不变（模板未覆盖 `k` 目的与标量 imm8 形态）。第十二批 TC-188 / ADR-0132 补 VEX 修约与 EVEX 无符号转换（8 个助记符 / 12 行）：`vroundss/sd`（`VEX.NDS.66.0F3A:0A/0B` 四操作数 + `imm8`）、`vroundps/pd`（`VEX.66.0F3A:08/09`，`vx` 覆盖 128/256，无 EVEX 形态）、`vcvt{s,d}2usi`（`EVEX.LIG.NM.ER.F{3,2}.0F:79`）与 `vcvtt{s,d}2usi`（同前缀 `78` + `SAE`），W0/W1 区分目的 `r32`/`r64`、元组 `T4`/`T8`；AVX10.2 的 4 条饱和转换需 EVEX map 5，留待 AVX10 批次；同批记 BUG-038（NASM 3.02 漏登记这两族的 `{er}`/`{sae}` 装饰符）。审计候选 259 → **255**。第十三批 TC-189 / ADR-0133 打通 **EVEX map 5/6** 并补 AVX10 FP16/BF16 基础算术（15 个助记符 / 23 行）：规格/生成器新增 `M5`/`M6` 映射，反汇编 `parse_evex()` 改读 P0 低三位、只拒 `0/4/7` 与 bit3，`BUCKET_MAPS` 4→7；新增 2 字节广播类型词 `m16bcst`（`T2`，`[rax+2]`→`01`、`[rax+4]`→`02`）与两个 CPUID 键 `avx512fp16`/`avx512bf16`（`[isa]` 69→71，`sapphirerapids` 双键、`zen4` 仅 BF16）；数据为 FP16 的 `vadd/sub/mul/div/max/min/sqrt` 的 `ph`/`sh`（packed NP、标量 F3，`ER` 与裸 `SAE` 分开）与 `vdpbf16ps`（`0F38`+F3，含 `m32bcst`）；同批记 BUG-040（NASM 3.02 把 FP16 标量/16 位广播按 4 字节元组算 disp8）。审计两侧成功 1023 → 1028、候选 255 → **250**。第十四批 TC-190/TC-191 / ADR-0134 补 **AVX512-FP16 向量转换与 FMA**（52 个助记符 / 180 个形式）：22 个转换按 A–E 五种宽度形状各展开 3 条非广播 + 3 条广播，元组按内存一侧取，广播用 `BC2/4/8/16/32` 区分；30 个 FMA 用 6 个 `$group` 压成 48 个形式（map 6、66、W0，`ph` 带 `m16bcst`/`T2` 广播与 `ER`，`sh` 为 `LIG`/`m16`）；生成器只新增 `BC32`，编码器/反汇编器零改动；同批记 BUG-041（NASM 3.02 的 5 条 128 位广播、`vcvtuqq2ph` 全部广播与两条无符号 ER 缺口）。形式 2623 → **2803**、助记符 1319 → **1371**；审计候选 250 → **213**（两侧成功 1028 → 1065，未定 599 不变：模板只覆盖 37 个新形式）。第十五批 TC-192 / ADR-0135 补 **AVX512-FP16 标量转换**（10 个助记符 / 20 个形式）：四个浮点互转 `vcvtsh2ss`/`vcvtss2sh`/`vcvtsh2sd`/ `vcvtsd2sh` 为 `NDS` 三操作数（map 6 NP / map 5 NP、F3、F2，W1 仅 `vcvtsd2sh`），六个整数互转 `vcvtsh2si/usi`、`vcvttsh2si/usi`、`vcvtsi2sh`/`vcvtusi2sh` 写 `NM`，整数源再按 `m32!`/`m64!` 与 `r32`/`r64` 拆行；全部 `EVEX.LIG`，W 位选 32/64 位；不新增类型词、CPUID 键与诊断码。形式 2803 → **2823**、助记符 1371 → **1381**；审计 1065/213/599 不变（模板未覆盖三操作数与 GPR 目的形态）。第十六批 TC-193 / ADR-0136 补 **AVX10.1/10.2 FP16/FP8 转换**（26 个助记符 / 78 个形式）：`vcvt2ps2phx`（AVX10.1 双源），AVX10.2 的 13 个 FP8 转换（含双源、偏置与 `vcvthf82ph`）与 12 个饱和整数转换（PH/PS/BF16 → int8）；新增版本化能力键 `avx10-1`（父 `avx512f,avx512vl`）与 `avx10-2`（父 `avx10-1`），`[isa]` 71 → **73**，不新增型号预设；FP8 只收掩码，饱和转换仅 L2 寄存器行带 `ER`/`SAE`（BF16 无）。形式 2823 → **2901**、助记符 1381 → **1407**；审计两侧成功 1065 → **1082**、候选 213 → **196**、未定 599。`iced-x86` 1.22 不能解码本批字节，逐字节以 NASM 3.02 + SDM 字段表为准。第十七批 TC-194 / ADR-0137 补 **AVX512-BF16 转换与 AVX-NE-CONVERT**（8 个助记符 / 18 个形式）：`vcvtne2ps2bf16`、`vcvtneps2bf16` 走 EVEX（掩码 + `m32bcst` 广播，无 ER/SAE）；`vcvtne{e,o}bf162ps`、`vcvtne{e,o}ph2ps`、`vbcstnebf162ps`、`vbcstnesh2ps` 是 VEX 128/256、源仅内存。新增能力键 `avxneconvert`（父 `avx`），`[isa]` 73 → **74**，只挂 `sapphirerapids`；NASM 专有拼写 `vbcstnebf16ps` 不登记。形式 2901 → **2919**、助记符 1407 → **1415**；审计两侧成功 1082 → **1090**、候选 196 → **188**、未定 599。本批字节 iced-x86 1.22 可解码，恢复 NASM + iced 双判据。第十八批 TC-195 / ADR-0138 补 **AVX10.2 浮点非转换**（42 个助记符 / 76 个形式）：BF16 算术与比较 30 条（含 `vminmaxbf16` 与 12 条 BF16 FMA）、`vminmaxps/pd/ph/ss/sd/sh` 6 条、`vcomxss/sd/sh` 与 `vucomxss/sd/sh` 6 条；全部复用 `avx10-2`，不新增能力键。BF16 收掩码与 `m16bcst` 广播但不收 ER/SAE；VMINMAX 只收裸 `{sae}`（打包仅 512 位）；VCOMX 为 `NM.SAE` 两操作数。形式 2919 → **2995**、助记符 1415 → **1457**；矩阵 724 → **774**（750 条 `same`）；审计两侧成功 1090 → **1104**、候选 188 → **174**、未定 599。iced 1.22 对本批全部 `(bad)`，判据为 NASM 3.02 + SDM 元组规则；NASM 的 16 位 disp8 刻度缺陷另记 BUG-042。第十九批 TC-196 / ADR-0139 补 **AVX10.2 整数 VNNI 与媒体**（14 个助记符 / 29 个形式）：VNNI-INT8 六条、VNNI-INT16 六条、`vdpphps` 与 `vmpsadbw` 的 VEX 128/256 + EVEX 三行；新增 `avx10vnniint8`/`avx10vnniint16` 两键（父 `avx10-2`），`[isa]` 74 → **76**。形式 2995 → **3024**、助记符 1457 → **1471**；矩阵 774 → **803**（779 条 `same`）；审计 1104 / 174 / 599 不变。其余候选（x87 剩余族、TBM、XOP、KeyLocker、`movrs`、`prefetchit0/1`、AMX、AVX-VNNI-INT8/16 的 VEX 族与零扩展拷贝等）按族另开 ADR/TC。第二十批 TC-197 / ADR-0140 补 **AVX-512 FP16 遗留非转换**（10 个助记符 / 14 个形式）：`vcomish`/`vucomish`、`vreduce(ph/sh)`、`vrndscale(ph/sh)` 与 `vfcmulc/vfmulc(ph/sh)`，全部复用 `avx512fp16`；形式 3024 → **3038**、助记符 1471 → **1481**；矩阵 803 → **822**（798 条 `same`）；审计候选 174 → **169**、两侧成功 1109。其余 FP16 遗留（`vgetexpph` 等）、复数 FMA、TBM/XOP、KeyLocker、AMX 按族另开 ADR/TC。第二十一批 TC-198 / ADR-0141 补 **HINT_NOP 保留 NOP 族**（23 个助记符 / 69 个形式）：`hint_nop21`～`hint_nop43` 各 3 宽度，空能力键、xref `a`；形式 3038 → **3107**、助记符 1481 → **1504**；矩阵 822 → **835**（811 条 `same`）；审计候选 169 → **146**、两侧成功 1132。生成器放行助记符中的 `_`。第二十二批 TC-199 / ADR-0142 补 **XSAVE64 遗留与 MOVRS/PREFETCH 小族**（8 个助记符 / 11 个形式）：XSAVE64 四条挂 `xsave`，`prefetchit0/1`/`prefetchrst2`/`movrs` 挂新增的 `prefetchi`/ `movrs` 键；形式 3107 → **3118**、助记符 1504 → **1512**、键 76 → **78**；矩阵 835 → **847**（823 条 `same`）；审计候选 146 → **138**、两侧成功 1140。其余候选（AVX-VNNI VEX 族、零扩展拷贝、TBM/XOP、KeyLocker、AMX）按族另开 ADR/TC。P20 前置 TC-200 / ADR-0143 先补 NASM `{vex}` 语句前缀：NASM 方言强制选 VEX（`.kind == 0`）形式，新增 `AS259`，不改指令表/能力键，审计候选仍 138；矩阵 847 → **851**（827 条 `same`）。第二十三批 TC-201 / ADR-0144 补 **AVX-VNNI VEX 族**：16 助记符 / 16 形式（手册 32 个 xmm/ymm 形态由 `vx` + VEX.L 覆盖），新增 `avxvnni`/`avxvnniint8`/`avxvnniint16` 三键并给四个型号预设加 `avxvnni`；VEX 行置于 EVEX 之后，默认字节不变，`{vex}` 取 VEX。形式 3118 → **3134**、助记符仍 1512、键 78 → **81**；矩阵 851 → **887**（863 条 `same`）；审计因模板缺三向量操作数而候选 138 / 未定 599 不变。第二十四批 TC-202 / ADR-0145 补 **零扩展部分向量拷贝**：四行（`vmovd xmm,xmm`、`vmovw xmm,xmm`、`vmovw xmm,r16/m16`、`vmovw r16/m16,xmm`），全部挂现有 `avx10-2`，xref 新增 `vmovw w r`，不改能力键/型号/源码；F3 区分向量源与既有 EVEX(66) 的 r/m 源。形式 3134 → **3138**、助记符 1512 → **1513**、键仍 81；矩阵 887 → **900**（876 条 `same`、2 条既有登记 `diff`、4 条 `gap`、不符 0）；审计两侧成功 1140 → **1142**、候选 138 → **136**、未定 599。掩码 VMOVW（F.1.103）另开 ADR/TC。第二十五批 TC-203 / ADR-0146 补 **AVX-512 FP16 遗留非转换（第二批）**：11 助记符 / 20 形式（`vgetexpph`/`vgetexpsh`/ `vscalefph`/`vscalefsh`/`vrcpph`/`vrcpsh`/`vrsqrtph`/ `vrsqrtsh`/`vfpclassph`/`vfpclasssh`/`vmovsh`），全挂既有 `avx512fp16`；这批在 **MAP6**（`P0=F6`），`vfpclassph/sh` 用 NP 前缀。`vgetexpsh` 按 SDM 三操作数登记；旧 `vgetexpss/sd` 的两操作数口径登记为既有已注册偏离、另案评估。`vrcp*`/`vrsqrt*` 按 SDM 不收 NASM 多给的 `{sae}`。形式 3138 → **3158**、助记符 1513 → **1524**、键仍 81；矩阵 900 → **921**（897 条 `same`、不符 0）；审计 1142 / 136 / 599 均不变（模板未覆盖这批形态）。第二十六批 TC-204 / ADR-0147 补 AVX-512 FP16 收尾的 4 个助记符 / 6 个形式（`vgetmantph` 两行、`vgetmantsh` 按 SDM 三操作数、`vcmpph` 两行与 `vcmpsh`；`vgetmant*`/`vcmpph` 用 NP、`vcmpsh` 用 F3，`{sae}` 只在 512/标量，广播 T2）。形式 3158 → **3164**、助记符 1524 → **1528**、键仍 81；矩阵 921 → **942**（918 条 `same`、不符 0）；审计 1142 / 136 / 599 均不变。第二十七批 TC-205 / ADR-0148 补 **AVX10.2 饱和转换与 AVX-512F 无符号转换**（14 个助记符 / 44 个形式）：`vcvttpd2{dqs,qqs,udqs,uqqs}`、`vcvttps2{dqs,qqs,udqs,uqqs}` 与标量 `vcvttss/sd2{sis,usis}` 挂既有 `avx10-2`，`vcvtps2udq`/`vcvttps2udq` 挂既有 `avx512f`；收窄/加宽显式 `L0/L1/L2`、同宽复用 `TFV`、广播 `BC2/4/8`，512 行按 SDM 标 `SAE`/`ER`；形式 3164 → **3208**、助记符 1528 → **1542**、键仍 81；矩阵 942 → **979**（955 条 `same`、不符 0）；审计两侧成功 1142 → **1156**、候选 136 → **122**、未定 599。第二十八批 TC-206 / ADR-0149 补 **HINT_NOP 前半段**（20 个助记符 / 60 个形式）：`hint_nop1`～`7` 落 `0F18 /1`～`/7`、`hint_nop8`～`15` 落 `0F19 /0`～`/7`、`hint_nop16`～`20` 落 `0F1A /0`～`/4`，三宽度各一行，空能力键、xref 记 `a`；与既有 prefetch 行按行序裁决，往返字节不变；形式 3208 → **3268**、助记符 1542 → **1562**、键仍 81；矩阵 979 → **1010**（986 条 `same`、不符 0）；审计 1156 / 122 / 599 均不变。第二十九批 TC-207 / ADR-0150 补 **掩码 VMOVW 加载方向**：把既有 `vmovw xmm,r16/m16` 的 `NM` 去掉，支持 `{k}{z}`（生成器禁止同签名重复行，故单行改写）；存储与向量-向量方向保持 `NM`；形式仍 3268、助记符仍 1562；矩阵 1010 → **1016**（992 条 `same`、不符 0）；审计 1156 / 122 / 599 不变。第三十批 TC-208 / ADR-0151 补 **x87 零操作数隐式形式**：22 个助记符各 1 条 `void FIXED.<bytes> -`（字节全部按 NASM 3.02 实测），`fld`/`fst`/`fstp` 的 xref 键改写为 `:1`；形式 3268 → **3290**，矩阵 1016 → **1038**（1014 条 `same`、不符 0），审计候选 122 → **102**。第三十一批 TC-209 / ADR-0152 补 **HINT_NOP 收尾**（21 个助记符 / 63 个形式）：`hint_nop0` 落 `0F18 /0`、`hint_nop44`～`47` 落 `0F1D /4`～`/7`、`hint_nop48`～`55` 落 `0F1E /0`～`/7`、`hint_nop56`～`63` 落 `0F1F /0`～`/7`，三宽度各一行，空能力键、xref 记 `a`；接受范围判据升格为 NASM 3.02 实际接受集 0～63（实测拒绝 `hint_nop64`）；形式 3290 → **3353**、助记符 1562 → **1583**；矩阵 1038 → **1070**（1046 条 `same`、不符 0）；审计 102 / 599 不变。第三十二批 TC-210 / ADR-0153 补 **XOP 编码种类地基与 TBM/LWP**（11 个助记符 / 22 个形式）：新增 `kind=11`（`8F` + map 8/9/10）与生成器 `XOP.<flags>.<pp>.M9:<opc>/<ext>` 规格，反汇编按第二字节低 5 位 ≥ 8 识别 XOP、复用 `render_kind0`、`BUCKET_MAPS` 7→11；TBM 9 条（`blcfill`/`blci`/`blcic`/`blcmsk`/`blcs`/`blsfill`/`blsic`/`t1mskc`/`tzmsk`）与 LWP 2 条（`llwpcb`/`slwpcb`），新增 `tbm`/`lwp` 两键；形式 3353 → **3375**、助记符 1583 → **1594**、键 81 → **83**；矩阵 1070 → **1091**（1067 条 `same`、不符 0）；审计两侧成功 1176 → **1187**、候选 102 → **91**、未定 599。TC-211 / BUG-043 收口 XOP 批遗留的 `bits 32`/`16` 下 r64 匹配缺口：在 `dispatch_insn` 统一入口对 `kind=0/6/11` 的 `OP_REG` 通用寄存器补模式门（非 64 位模式宽度 8 报 `AS185`），`m64` 内存形式与 SSE 的具体诊断不变；`test_lang_asm` 12032 → **12050**，矩阵与审计不变。第三十三批 TC-212 / ADR-0154 补 **XOP 向量族**（31 个助记符 / 47 个形式）：`vfrczps/pd`（`vx,vx/mvx`，map 9 `80/81`）、`vfrczss/sd`（`m32`/`m64`，`82/83`）、`vphadd*` 12 条与 `vphsub*` 3 条（`xmm,xmm/m128`，`C1-C3/C6-C7/CB/D1-D3/D6-D7/DB/E1-E3`）、`vprotb/w/d/q` 各 3 行（rmv=`NDS3` W0、rvm=`NDS.W`、imm8=map 8 `C0-C3+ib`）、`vpsha*`/`vpshl*` 各 2 行（rmv/rvm，无立即数形式）；新增 `xop` 键（`CPUID 8000_0001H:ECX[11]`）并挂 4 个 F15h 型号，`[isa]` 83→**84**；两操作数简写由 ADR-0074 D3 自动生效，反汇编复用 `kind=11` 零改动；形式 3375→**3422**、助记符 1594→**1625**；矩阵 1091→**1118**（1094 条 `same`、不符 0）；审计两侧成功 1187→**1218**、候选 91→**60**、未定 599。第三十四批 TC-213 / ADR-0155 补 **XOP 比较族**（8 个助记符 / 8 个形式）：`vpcomb/w/d/q`（map 8 `CC`–`CF`）与 `vpcomub/uw/ud/uq`（`EC`–`EF`），统一 `xmm,xmm,xmm/m128,imm8`、`XOP.NDS.NP.M8:<opc>/r+ib`，挂既有 `xop` 键；省略第二源由 ADR-0074 D3 自动生效，反汇编复用 `kind=11` 零改动；形式 3422→**3430**、助记符 1625→**1633**；矩阵 1118→**1131**（1107 条 `same`、不符 0）；审计计数 1218/60/599 不变（试探模板集无四操作数形态）。第三十五批 TC-214 / ADR-0156 补 **XOP `/is4` 四操作数族**（14 个助记符 / 16 个形式）：`vpcmov`（map 8 `A2`，`vx` 共享 128/256）与 `vpperm`（`A3`，128 位）各 W0/W1 两行、12 条 `vpmac*`（`85/86/87/8E/8F/95/96/97/9E/9F/A6/B6`）仅 W0，第四寄存器在 `imm8[7:4]`（新增 `IS4` 旗标与 `InsnForm.is4`，编码器/反汇编按 W 定位）；形式 3430→**3446**、助记符 1633→**1647**；矩阵 1131→**1143**（1119 条 `same`、不符 0）；审计 1218/60/599 不变。第三十六批 TC-215 / ADR-0157 补 **TBM `bextr` 立即数形式**（2 个形式，`XOP.L0[.W].NP.M10:10/r+id`，生成器新增 `+id` 后缀与 `imm32` 类型词）；形式 3446→**3448**，矩阵 1143→**1150**（1126 条 `same`、不符 0），审计 1218/60/599 不变。第三十七批 TC-216 / ADR-0158 补 **Intel Key Locker**（11 个助记符 / 11 个形式，`F3 0F 38` 传统映射；新增类型词 `m384` 与能力键 `kl`/`aeskle`/`widekl`，挂 `tigerlake`/`alderlake`/`raptorlake`；C 代码零改动）；形式 3448→**3459**，矩阵 1150→**1166**（1142 条 `same`、不符 0），审计 1218/60/599→**1229/49/599**。第三十八批 TC-217 / ADR-0159 补 **Intel AMX**（25 个助记符 / 25 个形式，新增 `tmm` 寄存器类、`tmm`/`m512sib` 类型词、VEX `B64`/`MAP5` 与 `R0` 固定 ModRM；能力键 87→**94**，`sapphirerapids` 只挂 `amx-tile`/`amx-int8`/`amx-bf16`）；形式 3459→**3484**，矩阵 1166→**1197**（1173 条逐字节相同、不符 0），审计 1229/49/599→**1231/47/599**。第三十九批 TC-218 / ADR-0160 补 3 条 AMX-COMPLEX/AMX-TF32（`tcmmimfp16ps`/`tcmmrlfp16ps`/`tmmultf32ps`；实测 NASM 3.02 可汇编，更正本批前的「NASM 不认」前提；键 94→**96**，不挂型号），形式 3484→**3487**，矩阵 1197→**1203**（1179 条逐字节相同、不符 0），审计计数不变（试探模板不含 `tmm` 操作数）。第四十批 TC-219 / ADR-0161 补 6 助记符 / 12 形式 AMX-AVX512（`tcvtrowd2ps`/`tcvtrowps2bf16h/l`/`tcvtrowps2phh/phl`/`tilemovrow`；每个含 `zmm,tmm,r32` 与 `zmm,tmm,imm8`；首次在 EVEX 放行 GPR `vvvv`、tmm `rm` 与 `B64`；键 96→**97**，不挂型号），形式 3487→**3499**，矩阵 1203→**1219**（1195 条逐字节相同、不符 0），审计计数不变（试探模板不含 `zmm`+`tmm`）。；第四十一批 TC-224 / ADR-0164 收口 AVX-512 EVEX 尾差（6 个 move 放开寄存器源、vpalignr EVEX、可变计数移位 xmm/m128，审计候选 47→44）；第四十二批 TC-225 / ADR-0165 补 SHA512 / SM3 / SM4 指令族（8 个形式，新增 `sha512`/`sm3`/`sm4` 三键且不挂型号，审计候选 44→**43**、两侧成功 1234→**1235**）；第四十三批 TC-226 / ADR-0166 补 Intel RAO-INT 指令族（`aadd`/`aand`/`aor`/`axor`，8 个形式，新增 `rao-int` 键且不挂型号，审计候选 43→**39**、两侧成功 1235→**1239**）；第四十四批 TC-227 / ADR-0167 补 NASM 别名（`movsxb`/`movsxw`/`movzxb`/`movzxw` 宽度固定别名、`salx`→`shlx`、`vbcstnebf16ps`→`vbcstnebf162ps` 纯改名）与 `movsxd r32`，形式 3519→**3520**，矩阵 1263→**1278**（逐字节相同 1254、不符 0），审计候选 39→**34**、两侧成功 1239→**1244**。第四十五批 TC-228 / ADR-0168 收口 11 条前端候选：8 条空 `d*` 声明、1 条空 `org`、2 条独立 `o16`/`o32` 前缀行；`src/lang_asm.c` 三处改动、编码表与生成物零改动；矩阵 1278→**1296**（1272 条逐字节相同、不符 0），审计候选 34→**23**、两侧成功 1244→**1255**，诊断调用点 883→**881**（码仍 504）。第四十六批 TC-229 / ADR-0169 补未来 ISA 三条：`urdmsr`/`uwrmsr`（SSE 0F38 F8，F2/F3 区分，`/s` 与 `/r` 方向相反）与 `vbitrev`（EVEX.M6:81/r.TFV，`vzx` 三档 + 掩码），新增 `avx512bmm` 键（双父级 `avx512f,avx512vl`，不挂型号）；形式 3520→**3523**、助记符 1704→**1707**、键 101→**102**，矩阵 1296→**1307**（1283 条 `same`、不符 0），审计两侧成功 1255→**1258**、候选 23→**20**、未定 599。第四十七批首批 TC-230 / ADR-0170 补 APX `push2`/`push2p`/`pop2`/`pop2p` 四条（EVEX map4，`NDD` + 固定 `/6`/`/0`，`B1` 固定 EVEX.b、`LIG` 免 VL 门控），新增 `apx` 键并放行生成器/`parse_evex()` 的 map4；形式 3523→**3527**、助记符 1707→**1711**、键 102→**103**，矩阵 1307→**1313**（1289 条 `same`、不符 0），审计两侧成功 1258→**1262**、候选 20→**16**。更正：这六条 APX 只需 EVEX map4 + REX2，不需 map12。第四十七批批次二 TC-231 / ADR-0171 补 `pushp`/`popp` 两条 REX2（新 kind=12，payload=`08|reg[3]`、操作码 `50|58+reg[2:0]`，反汇编单开 class 4 识别 `D5`），只做 R0–R15；助记符 1711→**1713**、形式 3527→**3529**，键 103 不变，矩阵 1313→**1319**（1295 条 `same`、不符 0），审计两侧成功 1262→**1264**、候选 16→**14**。第四十七批批次三 TC-232 / ADR-0172 接 EGPR `r16`–`r31`：`regs.dat` 加十六个 r64 名字（`REGS[]` 212→**228**），map4 的 rm bit4 落 P0 bit3（非补码）、X3 恒 1，REX2 payload 扩到 `18/19`，反汇编只在 APX 上下文放行 `code > 15`，新增 `AS264` 拦下「EGPR 作内存基址/变址」（否则 `emit_modrm()` 只发 `code & 7` 会静默编错）；助记符/形式/键不变，矩阵 1319→**1330**（1306 条 `same`、不符 0），审计 1264/14/599 不变（模板只用 R0–R15）。第四十八批 TC-233 / ADR-0173 补 `movsx`/`movzx` 的 r16 目的形式（`0F BF`/`0F B7` 各一行 `gpr16,rm16`），并删掉 `lang_asm.c` 里「SDM 无 r16,r/m16 形式」的硬编码拒绝（该断言不成立，SDM/NASM/字节三方一致），顺带修掉 `66 0F BF C3` 解成 `movsx eax, bx` 的往返断裂；形式 3529→**3531**，矩阵 1330→**1340**（1316 条 `same`、不符 0），审计 1268/10/599。剩余 10 条候选：`cvtsi2s*`/`vcvtsi2s*` 的缺省宽度（4 条，与 ADR-0122 D6 的口径绑定决策）、x87 `fiadd`/`ficom`（2 条，已登记意向偏离）、`bswap ax` / `lea eax,1` / `movabs eax,1`（3 条 NASM 放宽或改写）、`jmpe`（1 条真指令 `0F 00 /6`，无 CPU 支持）。
-- **P9 目标文件输出**：**全部完成**。ELF64 ET_REL、COFF AMD64（`-f win64`，TC-053 / ADR-0045）、Mach-O x86-64（`-f macho64`，TC-055 / ADR-0047）三个 writer 共用同一份 `LangObj` IR；符号 `type` 指令（TC-054 / ADR-0046）也一并落地。
-- **P10 32 位目标文件输出**：**已落地**（TC-056 / ADR-0048，2026-11-19）。`-f elf32`（ELF32 ET_REL，`Elf32_Sym` 16 字节、`Rel` 8 字节独立 `.rel.*` 节）、`-f win32`（COFF i386，`DIR32`/`REL32`，无 8/16 位重定位）、`-f macho32`（Mach-O i386，28 字节头、`LC_SEGMENT` 56+68×N、加数写 0）。三格式与 ELF64/win64/macho64 的 writer 共用同一份实现（`coff_write(is64)` / `macho_write(is64)`）。**格式强制对应位宽**：32 位三格式缺省 `bits 32`，写 `bits 64` 报错。`[sym]` 在 32 位下走绝对 `disp32`（`mov eax,[g]` 命中 `A1` moffs）。仍不支持 16 位与 16 位目标文件。
-- **P11 3DNow!**：**已落地**（TC-049 / ADR-0043，2026-11-19）。MMX 已随 D6 落地（2026-11-17）；3DNow! 采用独立编码种类 `kind=10`（`0F 0F /r` 之后接 AMD opcode suffix imm8），`femms` 与 `prefetch` 同批登记，共 26 个助记符、28 条数据行。`pmulhrw` 只有 iced 验证（NASM 3.02 已删该词条）。
-- **P12 反汇编器**：与汇编器共享 `insns.dat` 单一数据源（ADR-0053）。**第一批已落地**（TC-063，2026-11-20）：传统映射（kind 1/2/3/4/5/7/8/9/10）
-  + 手写分派族（字符串、`in`/`out`、`0F 00`/`0F 01` 描述符组）全部可解，两个出口 `tatum --disasm` 与 `tatum-dbg` 的 `U` 共用同一渲染函数。判据是「反汇编文本能被 Tatum 重新汇编出相同字节」——单测 522 项断言 + golden 逐语句往返 67 条全绿。**第二批之一 VEX 已落地**（TC-064，2026-11-20）：`C5`/`C4` 前缀、`role` 四种（NDS/NDD/NDS3/无 vvvv）、`/s`、`L0`/`L1`/ `L_AUTO`、`ib`、`W` 严格比对；单测增至 737 项，全量扫描 `test_lang_asm` 的 3116 条源码往返成功数 959 → **1494**。**第二批之二 EVEX 已落地**（TC-065，2026-11-20）：`62` 四字节前缀、32 个向量寄存器（第五位来自 `R̄'`/`X̄`/`V'`）、`disp8 × N` 元组压缩（含 `.TFV`）、VSIB 变址、五类装饰符（`{kN}`/`{z}`/`{1toN}`/`{rn-sae}`..`{rz-sae}`/`{sae}`）与「寄存器形式/内存形式同编码」的裁决（`form_rm_ok()`）；单测 **1019** 项，同一支扫描脚本的往返成功数 1494 → **2574**（分母 2806 不变），`62` 开头只剩 1 条不可往返（`vfmadd132ss` 的 cpu 门控二义，见 `design-disassembler.md` §8）。**P12 三批到此收口**；随后 **TC-066**（2026-11-20）做首批缺陷清口：全量往返的 133 条不一致逐条定性后，**131 条是真缺陷**（传统映射十二组：`REX.W` 未参与形式匹配、`F2`/`F3` 双重身份、模式限定标志未校验、固定源宽度词、`n1` 立即数、x87 WAIT 变体、`cr`/`dr`/`sreg` 无渲染分支……），逐组修完后剩 **12 条**，全部属文本表达力边界（立即数择优 7、`rip-rel` 4、cpu 门控 1，见同一文档 §8.1）。单测 1019 → **1455** 项。扫描口径同时纠正：旧脚本按单空格切字节字段，长于 8 字节的指令会被截断（`vgatherdps` 一类被误判成解码失败）；新脚本合并清单续行、按「≤8 字节一组」切分、并拒绝用 `db` 分解凑回字节（那等于「没认出来」）。新口径下 4622 条语句：成功 **2692**、失败 12、数据伪指令 1918、源码汇编失败 3。两套口径的数字不可混比。
-- **P13 语言侧对齐项**：**已定案**（TC-057 / ADR-0049，2026-11-20）。`%rotate`、`%00`、`%?` 与字符串宏指令在 lang 前端**不纳入**：`#for` 已覆盖 `%rotate` 的主用法（`tokens` 参数按顶层逗号切分逐项绑定），`#local` 覆盖 `%00`，`%?` 在大小写敏感的宏名下恒等于声明名，而三者共同依赖的 `%+` 记号拼接与 `%imacro` 匹配在 lang 里都不存在。`syntax-v0.1.md` §10 因此不再有 TBD；preproc 前端的同一批关键字不受影响，重开须新提案 + 新 ADR。
-- **P14 前端内存**：**已落地**（TC-038 / ADR-0037 文本驻留 + TC-039 / ADR-0038 切片别名）。20 万行峰值 159 MB → **74.3 MB**（−53%），已进 100 MB 以内。当时估的三份 `LangTok` 与倍增容量，实际收益全在「别名」而不在「精确容量」（后者实测零收益，ADR-0038 D2）；剩余地板是语句节点与 IR 自身的结构体，再压需重排构建顺序，暂不做。
-- **P15 交互式汇编前端**：**已落地**（TC-061 / ADR-0052，2026-11-20）。新增可执行目标 `tatum-dbg`（DOS DEBUG 式 `A` 模式）：命令集 `A/D/O/B/W/Q/?`，默认 `bits 16` + `org 0x100`；每提交一行就整段重汇编，只回显新增语句的地址与字节，错误行回滚；逐语句字节由汇编器新增的 `LangAsmSpans` 导出（不解析清单文本）。`U`（反汇编）已随 P12 第一批落地，执行（`G`/`T`/`R`）不在项目定位内。命令参考见 `../reference/tatum-dbg.md`。
-- **P16 NASM 兼容（已收口，2026-11-25）**：判据是**产物与 `nasm -f bin|elf32|elf64` 逐字节相同**，开关 `--syntax=nasm`（默认方言一字不改），决策见 ADR-0074。
-  - **已落地**：TC-108 词法 + 基础伪指令（语料 0 → 69/71）；TC-109 `struc` 一族（**71/71**，`KNOWN_GAP` 清空），矩阵 67 条 / NASM 有效 58 / 逐字节相同 52。
-  - **宏与预处理器层（TC-110～TC-117 已完成）**：2026-11-23 按 NASM 3.02 手册第 5/6/7 章建 130 条探针（取证见 [`../comparison/nasm-macro-gap-2026-11.md`](../comparison/nasm-macro-gap-2026-11.md)），建档时 `same` 38 / 静默 `bytes_diff` 18 / `gap` 73。**TC-110 已转正为门禁**（CTest `nasm_macro_matrix`，全部用例按实际类别登记，Debug 约 4.3 s）；**TC-111 后 136 条 63 `same` / 59 `gap` / 13 `diff`**（新增 6 条钉住新口径，19 条登记项转 `same`）；**TC-112 后 142 条 77 `same` / 51 `gap` / 13 `diff`**；**TC-113 后 155 条 117 `same` / 24 `gap` / 13 `diff`**（5.5 节 26→39 条全 `same`、5.3 转 31/31、5.14 的 `%!ENV` 转 `same`）；**TC-114 后 161 条 129 `same` / 17 `gap` / 13 `diff` / 2 `nasm_err`**（5.7 的 `%ifdirective`/ `%iffile`、5.12 `%note`、5.13 三条 `%pragma`、5.14 `%line` 全部转 `same`）；**TC-115 后 172 条 146 `same` / 11 `gap` / 13 `diff` / 2 `nasm_err`**（5.10 12/12、5.11 7/7）；    **TC-116 后 176 条 166 `same` / 8 `gap` / 0 `diff` / 2 `nasm_err`**（6.x 21/21，`diff` 归零）；**TC-117 后 186 条 183 `same` / 0 `gap` / 0 `diff` / 3 `nasm_err`**（7.x 14/14，`gap` 归零）。分批如下，**每卡验收统一为「宏矩阵对应行由 `gap:`/`diff:` 转 `same`」**：
-
-    | 卡 | 范围 | 依赖 |
+    | Card | Scope | Depends on |
     | --- | --- | --- |
-    | TC-110 | **已完成**：宏矩阵转正（`tests/compare_nasm/nasm_macro_matrix.py` + `EXPECT` + CTest），91 条缺口逐条登记 | — |
-    | TC-111 | **已完成**（ADR-0075）：单行宏机制 `%[...]`、`%?` 族、`%,`、`%clear`、`%defalias` 家族、`%idefstr`/`%ideftok`、`=`/`<>` 比较、`%strcat`/`%substr` 的逗号与缺省/负长度、`f()` 一空实参；5.3 29/31 `same`、5.4 7/7。`a+` 贪婪转 112（用例卡在 `%count`） | 110 |
-    | TC-112 | **已完成**（ADR-0076）：`1+` 贪婪、`1-*` 无上界、`%{A:B}`/`%{A}` 范围、`%+N`/`%-N` 条件码、`%unimacro`，并修正默认值补齐下的 `%0` 口径（破坏性）；5.6 节 25/25 `same` | 111 |
-    | TC-113 | **已完成**（ADR-0077）：26 个预处理器函数 + `%is*()` 谓词族 26 个；顺带落地 `%define` 的形参声明修饰符（`&`/`&&`/`!`）与贪婪 `a+`、`%!NAME`、`%ifnum` 正负号口径；5.5 节 39/39 `same`、5.3 转 31/31 | 111 |
-    | TC-114 | **已完成**（ADR-0078）：`%ifdirective`/`%ifndirective` 与 `%iffile`/`%ifnfile` 各成一个条件种类，`%is*()` 四个对应项、`%note`（只进预处理清单）、`%pragma`（`ignore`/`preproc`/`limit`，其余静默）、`%line`（只改报告）、`%!` 引号形态；`%limit` 的 current/reset 分开、maximum 改 4294967295。5.7 9/11、5.12 1/1、5.13 5/6（1 条 `nasm_err`）、5.14 3/3。**`%ifusable`/`%ifusing` 移交 TC-117**（没有 `%use` 时答 1 是谎报能力、答 0 是静默 `diff`） | 110、113 |
-    | TC-115 | **已完成**（ADR-0079）：`%$`/`%$$` 局部名（未命中降级为 `..@<序号>.` 标识符）、`%pop name` 大小写不敏感且不匹配不弹栈、匿名 `%push`/`%repl`、`%stacksize`/`%arg`/`%local NAME:SIZE`（照抄 NASM 的内建实现，只定义 `(寄存器±偏移)` 宏、不生成代码） | 111 |
-    | TC-116 | **已完成**（ADR-0080）：27 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign`；6.x 21/21 same、`diff` 清零，新增 `AS248` | 111 |
-    | TC-117 | **已完成**（ADR-0081）：`%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`，以及随 `%use` 一起才成立的 `%ifusable`/`%ifusing`/`%isusable`/`%isusing`；7.x 14/14，`gap` 归零 | 112、113、114 |
+    | TC-110 | **Done**: the macro matrix promoted into a gate (`tests/compare_nasm/nasm_macro_matrix.py` + `EXPECT` + CTest), with 91 gaps registered one by one | — |
+    | TC-111 | **Done** (ADR-0075): single-line macro machinery `%[...]`, the `%?` family, `%,`, `%clear`, the `%defalias` family, `%idefstr`/`%ideftok`, `=`/`<>` comparison, commas and defaults/negative lengths in `%strcat`/`%substr`, and `f()` with one empty argument; 5.3 29/31 `same`, 5.4 7/7. Greedy `a+` turned 112 (the case is stuck on `%count`) | 110 |
+    | TC-112 | **Done** (ADR-0076): `1+` greediness, unbounded `1-*`, `%{A:B}`/`%{A}` ranges, `%+N`/`%-N` condition codes, `%unimacro`, plus a fix to the `%0` definition under default filling (breaking); section 5.6 25/25 `same` | 111 |
+    | TC-113 | **Done** (ADR-0077): the 26 preprocessor functions + the 26 `%is*()` predicates; along the way, `%define` formal-parameter declaration modifiers (`&`/`&&`/`!`) and greedy `a+`, `%!NAME`, and the sign definition of `%ifnum`; section 5.5 39/39 `same`, 5.3 to 31/31 | 111 |
+    | TC-114 | **Done** (ADR-0078): `%ifdirective`/`%ifndirective` and `%iffile`/`%ifnfile` each as their own conditional kind, four matching `%is*()` entries, `%note` (preprocessor listing only), `%pragma` (`ignore`/`preproc`/`limit`, the rest silent), `%line` (reporting only), and the `%!` quoting form; `%limit`'s current/reset separated and maximum changed to 4294967295. 5.7 9/11, 5.12 1/1, 5.13 5/6 (1 `nasm_err`), 5.14 3/3. **`%ifusable`/`%ifusing` handed to TC-117** (answering 1 without `%use` would misreport capability, answering 0 would be a silent `diff`) | 110, 113 |
+    | TC-115 | **Done** (ADR-0079): `%$`/`%$$` local names (falling back to a `..@<n>.` identifier when unmatched), `%pop name` case-insensitive and not popping on no match, anonymous `%push`/`%repl`, `%stacksize`/`%arg`/`%local NAME:SIZE` (copying NASM's built-in implementation, defining only `(register±offset)` macros and generating no code) | 111 |
+    | TC-116 | **Done** (ADR-0080): the 27 `__?…?__` entries plus the date/time family plus a **`struc NAME, base` fix**, `alignb`, and `sectalign`; 6.x 21/21 same, `diff` cleared, new `AS248` | 111 |
+    | TC-117 | **Done** (ADR-0081): `%use` plus `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`, and the `%ifusable`/`%ifusing`/`%isusable`/`%isusing` that only hold once `%use` is in place; 7.x 14/14, `gap` to zero | 112, 113, 114 |
 
-    顺序理由：**110 必须最先**（没有 EXPECT 表，后续每卡都可能把别的行从 `same` 改成 `diff` 而无人察觉）；**111 第二**（18 条静默错字节里 17 条在这一卡）；113 只碰函数分派，与 111/112 的宏引擎改动不重叠，可与之互换；117 最后（实际落地时确认 `fp` 依赖本卡新增的 `floatize` 内建 token；`masm` 包里的 `default rel` 仅在加载时吞掉，用户侧仍未实现，§4.2 的缺口表不变）。
-  - **已补的兼容缺口**：TC-118 / ADR-0082 补 `-f bin` 多节对齐填充，`diff:bin-section-align` 已消除；TC-119 / ADR-0083 补 `default rel|abs`，矩阵保留回切、显式覆盖与 32 位接受正例；TC-120 / ADR-0084 补 `[es:di]` 括号内段超越（默认方言仍 AS029），矩阵保留 disp/32 位/远间接/`les` 正例与错位、冲突反例；TC-121 / ADR-0085 补 `incbin "file"[, skip[, count]]`，汇编层读文件、`-I` 回退搜索，skip/count 布局期求值且非负，`%ifdirective incbin` 转 1；`-M` 不含被嵌文件是登记偏离；    TC-122 / ADR-0086 补 `-f bin` 无类型 `global`/`extern`（默认方言仍 `AS155`，带类型报 `AS253`）；TC-123 / ADR-0087 补 `db`/`dw` 的 8/16 位浮点；TC-124 / ADR-0088 把舍入改为 round-half-even（上界中点 clamp 到 maxfinite），中点值与 NASM 逐字节相同、矩阵 diff 归零；TC-125 / ADR-0089 补对象格式的 `global sym:type`（ELF 四类型词、COFF 仅 function、Mach-O 拒收），复用 ADR-0046 的 TypeDecl 路径并新增 `AS255`；TC-126 / ADR-0090 补 ELF 的 `wrt ..gotpc`（非 PC 相对发 `R_386_GOTPC` / `R_X86_64_GOTPC32`，PC 相对发 `R_X86_64_GOTPCREL`），窄字段与同族修饰显式拒收并登记，新增 `AS256`；TC-127 / ADR-0091 补 `-O<level>`（≥2 接受且不改变产物，纯短选项）；**TC-301 / ADR-0213 补齐 `-O0`/`-O1` 三档编码**（`-O0` 不缩符号扩展 imm8、`mov r64` 只走 movabs、`jmp` 恒近而 `jcc` 可短；`-O1` 缩 imm8、分支全近；矩阵 44 条两侧同档）；TC-128 / ADR-0092 补 `wrt ..gotoff/..got/..plt/..sym`（重定位类型、符号与字段/加数按 NASM 3.02 实测对齐；不合法格式/宽度/上下文/符号报 `AS256`，ELF32 局部 `..plt` 与 `dq` 配本族修饰登记为 gap）；TC-129 / ADR-0093 补 ELF `weak`/`hidden`/`protected`/`internal`/ `default`/`gnu_ifunc` 与 Mach-O `private_extern`（一个符号一个特殊词，异词报 `AS257`；COFF 与跨格式词仍 `AS255`）；TC-130 / ADR-0094 补 Mach-O `%pragma macho subsections_via_symbols`（头 flags `0x2000` + 关闭跳转短形择优，多余实参报 `PP104`）。
-  - **剩余项均为登记的有意偏离（ADR-0074 §4.2 表内单列，不再排卡）**：64 位 `es:`/`cs:`/`ss:`/`ds:` 前缀维持拒绝（ADR-0031 D5，矩阵登记 `gap`）；`-f bin` 带类型 `global` 的早拒（ADR-0086 D3）；`wrt ..gotpc` 窄字段拒收（ADR-0090 D6）；`%pragma macho no_dead_strip`（3.02 恒报错）与空 `%pragma macho`（3.02 崩溃）不造语义（ADR-0094 D5）。
-- **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。
-  - **跨平台验证**：**编译器维度**已覆盖（TC-099 / ADR-0067——clang-cl 作为验证基线，全量测试与 golden 逐字节一致）；**操作系统维度**（Linux/macOS）仍未做，是持续项里唯一没动过的那一半。2026-11-25 复核：本机做不了（`wsl.exe` 在安全策略黑名单里、无 docker、无远程 Linux 主机），要动得先有环境，届时按「CMake 补 POSIX 分支 + golden 逐字节相同」立卡。
-  - **诊断质量已收口**（TC-073…084，ADR-0056 `0.2` + 0057 / 0058 / 0059）：码空间 `<两字母前缀><三位序号>` 全量落地，**442 个码 / 641 个调用点全部带码**、11 个前缀都有实例、无码输出路径已删除；`warning`/`note` 可按码或前缀抑制（`error` 不可抑制，`--show-suppressed` 按命中的码末尾统计），`--disasm` 与 `tatum-dbg` 各自有前缀与 sink。诊断体系**无已知待办**；按文件抑制**维持不做**——Tatum 一次只编一个文件，抑制本来就是单文件粒度。2026-11-22 补了两条（ADR-0068）：收窄点的 `--number-overflow` 两档（新码 `AS241`，warning 级、可抑制）与字符常量转义口径统一（新码 `EX055`），码空间 440 → 442、调用点 635 → 641。
-  - **内存安全部分落地**（TC-072 / ADR-0055 + **TC-099 / ADR-0067**）：`-DTATUM_SANITIZE=address` 的 ASan 构建 + CTest 用例 `fuzz_smoke` 的确定性变异 fuzz（TC-085 起**两条出口都打**：汇编 2/3、反汇编 1/3），实测 ASan 与本机静态 CRT 可共存；**压力基线已补**（TC-086，源文本 ×19 + 9.7 MB 地板、反汇编 ×2，`%rep` 上限内 9.9 MB）；**UBSan 已补**（clang-cl 验证树 + `-fsanitize-trap=undefined` 陷阱模式，全量 262 用例零触发，代价是无源码行定位）。**仍缺**：libFuzzer 的覆盖率引导（**运行时是有的**——clang 与 MSVC 都带 `clang_rt.fuzzer*`，缺的是进程内 harness；2026-11-25 复核：`~/tools/llvm/c` 里 `clang_rt.fuzzer{,_no_main}-x86_64.lib` 齐备，harness 用 `tmpfile()` 喂 `run_pipeline` 即可）、泄漏检测（Windows 版 ASan 无 LSan）。
-  - **诊断位置（TC-131 / ADR-0095，TC-133 / ADR-0097，TC-134 / ADR-0098，2026-11-25）**：默认前端的 lang 阶段诊断从此报源坐标（`AS…`/`PA…`/ `EX…` 全部），`%include` 内的错误报被包含文件；TC-133 又把 `LX001`–`LX004` 接进同一口径（lex 前静默试扫建早表，lex 后换回 ADR-0095 的正式表）。TC-134 补齐 NASM 那条「`… from macro 'x' defined
-    here`」附注（新码 `PP105`，按外层→内层指向各层宏体中实际产生/转交
-    诊断的行；`#def` 后缀走 `%line`，不改链串），ADR-0095 D5 的 gap 到此收口。带 `%line` 输入的双扫开销已量化（ADR-0097 §7）；超长输入若成为热点，另开卡改增量建表。
-  - **预处理读入（TC-132 / ADR-0096，2026-11-25）**：`--read-buffer <N>`（配置键 `read-buffer`）在 `N=0` 时保持原 `fgets` 按行路径，`N>0` 走环形流读入，满且未遇换行时翻倍扩容。两条路径长期并存，后续任何读入语义变更都必须同时守住「双模式逐字节恒等」。基准 `tools/bench/preproc_read.py`（不入 CTest）在 Release / 71 文件语料上相对 `N=0` 仅 ±1%，合成语料 ±7% 内，没有普遍提速证据，默认不改。含 NUL 的源码不在支持范围（ADR-0096 D5）。
-  - **性能**：反汇编四档经 TC-087…090（定位）→ TC-097（归因）→ **TC-098 / ADR-0066 收口**：roundtrip **11.3 MB/s** / known-repeat **21.4** / random **8.5** / prefix-dense **123.1**，行/秒 3.47–5.59 M（改前 4.4 / 6.6 / 3.1 / 12.4、1.22–1.80 M）。判据是新增的 **NFR-08**（`bench_disasm.py` 四档 + `--shapes`，Release 中位、**无 CI 门槛**、文本逐字节不变）。组扩展族那条 4–6 倍差距已由 TC-090 的 `form_def` 平坦查表吃掉，**没有第二个热点藏在后面**（`design-disassembler.md` §8.5/§8.6；§8.4 把差距记在 `render_kind4` 名下，已被隔离实验推翻）。再往上走要先说清「输出量本身就是成本」，**先立需求再动**。
+    Ordering rationale: **110 must come first** (without the EXPECT table, every later card could flip another
+    row from `same` to `diff` unnoticed); **111 second** (17 of the 18 silent wrong-byte entries are in this
+    card); 113 touches only function dispatch and does not overlap the macro-engine changes of 111/112, so it
+    can swap with them; 117 last (when actually landing it, `fp` was confirmed to depend on this card's new
+    `floatize` built-in token; the `masm` package's `default rel` is only swallowed at load time and remains
+    unimplemented on the user side, with the §4.2 gap table unchanged).
+  - **Compatibility gaps filled**: TC-118 / ADR-0082 added `-f bin` multi-section alignment padding, clearing
+    `diff:bin-section-align`; TC-119 / ADR-0083 added `default rel|abs`, with the matrix keeping the switch-
+    back, explicit-override, and 32-bit positive cases; TC-120 / ADR-0084 added bracket-internal segment
+    override `[es:di]` (the default dialect still reports AS029), with the matrix keeping disp/32-bit/far-
+    indirect/`les` positives and the misplaced and conflicting negatives; TC-121 / ADR-0085 added
+    `incbin "file"[, skip[, count]]`, reading the file in the assembly layer with `-I` fallback search, skip/
+    count evaluated at layout time and non-negative, and `%ifdirective incbin` turning 1; `-M` not listing
+    embedded files is a registered deviation;    TC-122 / ADR-0086 added type-less `global`/`extern` for
+    `-f bin` (the default dialect still reports `AS155`, and a typed one reports `AS253`); TC-123 / ADR-0087
+    added 8/16-bit floats for `db`/`dw`; TC-124 / ADR-0088 changed rounding to round-half-even (upper-bound
+    midpoints clamped to maxfinite), with midpoint values byte-identical to NASM and the matrix `diff` cleared;
+    TC-125 / ADR-0089 added object-format `global sym:type` (four ELF type words, COFF function only, Mach-O
+    rejected), reusing ADR-0046's TypeDecl path and adding `AS255`; TC-126 / ADR-0090 added ELF's
+    `wrt ..gotpc` (emitting `R_386_GOTPC` / `R_X86_64_GOTPC32` for non-PC-relative and `R_X86_64_GOTPCREL` for
+    PC-relative), explicitly rejecting and registering narrow fields and same-family modifiers, and adding
+    `AS256`; TC-127 / ADR-0091 added `-O<level>` (≥2 accepted without changing artifacts, a pure short
+    option); **TC-301 / ADR-0213 completed the three `-O0`/`-O1` levels** (`-O0` does not shrink
+    sign-extended imm8, `mov r64` goes movabs only, and `jmp` is always near while `jcc` may be short; `-O1`
+    shrinks imm8 and makes all branches near; all 44 matrix entries use the same level on both sides);
+    TC-128 / ADR-0092 added `wrt ..gotoff/..got/..plt/..sym` (relocation types, symbols, fields, and addends
+    aligned with measured NASM 3.02 behavior; illegal format/width/context/symbol report `AS256`, and ELF32
+    local `..plt` with `dq` and this family's modifiers are registered as a gap); TC-129 / ADR-0093 added ELF
+    `weak`/`hidden`/`protected`/`internal`/`default`/`gnu_ifunc` and Mach-O `private_extern` (one special word
+    per symbol, a different word reporting `AS257`; COFF and cross-format words still `AS255`); TC-130 /
+    ADR-0094 added Mach-O `%pragma macho subsections_via_symbols` (header flags `0x2000` plus disabling
+    short-jump selection, with extra arguments reporting `PP104`).
+  - **The remaining items are all registered intended deviations (listed separately in ADR-0074 §4.2, no
+    further cards)**: 64-bit `es:`/`cs:`/`ss:`/`ds:` prefixes stay rejected (ADR-0031 D5, registered as
+    `gap` in the matrix); `-f bin` early rejection of typed `global` (ADR-0086 D3); `wrt ..gotpc` narrow
+    field rejection (ADR-0090 D6); `%pragma macho no_dead_strip` (3.02 always errors) and empty
+    `%pragma macho` (3.02 crashes) get no semantics (ADR-0094 D5).
+- **Ongoing items**: performance (group F leftovers), diagnostic quality, cross-platform verification.
+  - **Cross-platform verification**: the **compiler dimension** is covered (TC-099 / ADR-0067 — clang-cl as
+    the verification baseline, full tests and golden files byte-identical); the **operating-system dimension**
+    (Linux/macOS) is still missing, the only half of the ongoing items never touched. Re-checked on
+    2026-11-25: it cannot be done on this machine (`wsl.exe` is on the security policy blacklist, no docker,
+    no remote Linux host), so it needs an environment first, and then a card per "add POSIX branches to CMake
+    + byte-identical golden files".
+  - **Diagnostic quality closed** (TC-073…084, ADR-0056 `0.2` + 0057 / 0058 / 0059): the code space
+    `<two-letter prefix><three-digit number>` landed in full, **442 codes / 641 call sites all carrying a
+    code**, all 11 prefixes have instances, and code-less output paths are deleted; `warning`/`note` can be
+    suppressed by code or prefix (`error` cannot be suppressed, `--show-suppressed` tallies by matched code at
+    the end), and `--disasm` and `tatum-dbg` each have their own prefixes and sinks. The diagnostic system
+    **has no known to-dos**; per-file suppression **stays undone** — Tatum compiles one file at a time, so
+    suppression is already per-file granularity. Two entries were added on 2026-11-22 (ADR-0068): the two
+    `--number-overflow` tiers at the narrowing point (new code `AS241`, warning level, suppressible) and a
+    unified character-constant escape definition (new code `EX055`), with the code space going 440 → 442 and
+    call sites 635 → 641.
+  - **Memory safety partly landed** (TC-072 / ADR-0055 + **TC-099 / ADR-0067**): an ASan build via
+    `-DTATUM_SANITIZE=address` plus the deterministic mutation fuzz in the CTest case `fuzz_smoke` (from
+    TC-085 on, **both exits are hit**: 2/3 assembly, 1/3 disassembly), and measurement shows ASan coexists
+    with this machine's static CRT; **stress baselines added** (TC-086, source text ×19 + a 9.7 MB floor,
+    disassembly ×2, 9.9 MB within the `%rep` ceiling); **UBSan added** (clang-cl verification tree +
+    `-fsanitize-trap=undefined` trap mode, all 262 cases never triggering, at the cost of no source line
+    attribution). **Still missing**: libFuzzer's coverage guidance (**the runtime is there** — both clang and
+    MSVC ship `clang_rt.fuzzer*`, what is missing is an in-process harness; re-checked 2026-11-25:
+    `~/tools/llvm/c` has `clang_rt.fuzzer{,_no_main}-x86_64.lib`, and a harness can feed `run_pipeline` via
+    `tmpfile()`), and leak detection (Windows ASan has no LSan).
+  - **Diagnostic positions (TC-131 / ADR-0095, TC-133 / ADR-0097, TC-134 / ADR-0098, 2026-11-25)**: the
+    default front end's lang-stage diagnostics now report source coordinates (all of `AS…`/`PA…`/`EX…`), and
+    errors inside `%include` report the included file; TC-133 brought `LX001`–`LX004` into the same scheme
+    (a silent pre-scan builds an early table before lexing, then the official table from ADR-0095 is restored
+    after). TC-134 completed NASM's "`… from macro 'x' defined
+    here`" annotation (new code `PP105`, pointing from outer to inner at the line in each macro body that
+    actually produced or forwarded the
+    diagnostic; the `#def` suffix goes through `%line` without changing the chain), closing ADR-0095 D5's gap.
+    The double-scan cost for `%line` inputs has been quantified (ADR-0097 §7); if over-long input becomes a
+    hotspot, build the table incrementally under a new card.
+  - **Preprocessor input (TC-132 / ADR-0096, 2026-11-25)**: `--read-buffer <N>` (config key `read-buffer`)
+    keeps the original line-based `fgets` path at `N=0` and uses a ring-stream reader at `N>0`, doubling
+    capacity when full without hitting a newline. The two paths coexist long-term, and any future change to
+    input semantics must hold "byte-identical in both modes". The benchmark
+    `tools/bench/preproc_read.py` (not in CTest) shows only ±1% versus `N=0` on the Release / 71-file corpus
+    and within ±7% on synthetic corpora, with no evidence of general speedup, so the default is unchanged.
+    Sources containing NUL are out of scope (ADR-0096 D5).
+  - **Performance**: the disassembler's four tiers went through TC-087…090 (locating) → TC-097 (attribution)
+    → **TC-098 / ADR-0066 close-out**: roundtrip **11.3 MB/s** / known-repeat **21.4** / random **8.5** /
+    prefix-dense **123.1**, at 3.47–5.59 M lines/s (before: 4.4 / 6.6 / 3.1 / 12.4 and 1.22–1.80 M). The
+    criterion is the new **NFR-08** (`bench_disasm.py` four tiers + `--shapes`, Release median, **no CI
+    threshold**, text byte-identical). The 4–6× gap in the group-extension family was absorbed by TC-090's
+    flat `form_def` lookup, and **no second hotspot hides behind it** (`design-disassembler.md` §8.5/§8.6;
+    §8.4 attributed the gap to `render_kind4`, which the isolation experiment overturned). Going further
+    first requires arguing that "output volume is itself the cost" — **establish the requirement before
+    touching it**.

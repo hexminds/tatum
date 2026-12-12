@@ -1,98 +1,119 @@
 ---
-title: 任务完成定义（DoD）
+title: Definition of Done (DoD)
 doc_id: PROC-DOD
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# 任务完成定义（DoD）
+# Definition of Done (DoD)
 
-> 本文件是完成判据的**唯一出处**；[`AGENTS.md`](../../AGENTS.md) §2 只保留速查。它把"全部满足" 拆成能逐条勾选、能指向具体命令的清单，并列出最常见的假完成形态。
+> This file is the **sole source** for completion criteria; [`AGENTS.md`](../../AGENTS.md) §2 keeps
+> only a quick reference. It breaks "all satisfied" into a checklist that can be ticked one item at a
+> time and pointed at a concrete command, and lists the most common forms of fake completion.
 
-## 1. 三层 DoD
+## 1. Three DoD Levels
 
-| 层级 | 适用范围 | 谁判定 |
+| Level | Applies to | Who judges |
 | --- | --- | --- |
-| 任务级 | 单张任务卡 / 单个指令批次 | 执行者自检 |
-| 批次级 | 一次提交对应的完整改动 | 执行者自检 + 门禁脚本 |
-| 阶段级 | [`docs/plan/roadmap.md`](../plan/roadmap.md) 中的一个任务组（如 B2.5、C3） | 用户验收 + [`development-status.md`](../development-status.md) 重写 |
+| Task level | A single task card / a single instruction batch | The executor self-checks |
+| Batch level | The complete change behind one commit | The executor self-checks + gate scripts |
+| Stage level | One task group in [`docs/plan/roadmap.md`](../plan/roadmap.md) (e.g. B2.5, C3) | User acceptance + rewrite of [`development-status.md`](../development-status.md) |
 
-## 2. 任务级清单
+## 2. Task-level Checklist
 
-- [ ] 改动完成，`git diff` 无与任务无关的文件
-- [ ] 按 [`../testing.md`](../testing.md) §1.1 对应行执行了必做验证（不是"跑了 ctest"就够）
-- [ ] 新增/修改行为有测试；Bug 修复有能复现原问题的用例
-- [ ] 无新增编译警告（`grep -ci warning <构建日志>` 与基线一致）
-- [ ] 触及生成物时已重新生成，并跑过对应 `--check`
-- [ ] 文档已同步：规范/设计/[`development-status.md`](../development-status.md)/[`development-log.md`](../development-log.md)
-- [ ] 本轮新增的可复用实操陷阱已同步到 [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md)（无则写「无」）
-- [ ] 遗留问题写进 status 的「未完成事项」表，不只留在对话里
+- [ ] Change is complete and `git diff` contains no files unrelated to the task
+- [ ] The mandatory verification for the matching row of [`../testing.md`](../testing.md) §1.1 was run
+      (not just "ran ctest")
+- [ ] New or changed behavior has tests; bug fixes have a case that reproduces the original problem
+- [ ] No new compiler warnings (`grep -ci warning <build log>` matches the baseline)
+- [ ] Generated artifacts were regenerated when touched, and the matching `--check` was run
+- [ ] Documents are in sync: specification / design / [`development-status.md`](../development-status.md)
+      / [`development-log.md`](../development-log.md)
+- [ ] This round's new reusable practical pitfalls were synced to
+      [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md)(write "none" if there are none)
+- [ ] Open items are written into the status "open items" table, not left only in the conversation
 
-## 3. 批次级清单（提交前）
+## 3. Batch-level Checklist (Before Committing)
 
 ```sh
-# 1. 文档与生成物门禁（钩子会自动跑这三条）
+# 1. Document and generated-artifact gates (the hook runs these three automatically)
 python tests/check_docs.py --selftest
 python tests/gen_test_docs.py --check
 python tests/doc_version.py --check
 
-# 2. 生成物一致性
+# 2. Generated-artifact consistency
 python tests/check_doc_cpu_names.py
 python tests/check_insn_tables.py
 python tests/check_lexer_dfa.py
 
-# 3. 空白与行尾
+# 3. Whitespace and line endings
 git diff --check
 ```
 
-构建与测试（改动代码或数据时）：
+Build and test (when code or data changed):
 
 ```sh
-unset https_proxy http_proxy      # 宿主注入的大小写重复代理会击穿 MSBuild
+unset https_proxy http_proxy      # duplicated-in-case proxy vars injected by the host break MSBuild
 cmake --build build --config Debug
 ctest --test-dir build -C Debug --output-on-failure
 
-unset PYTHONPATH                  # 宿主的 safe-delete shim 会让 unit_python 假失败
+unset PYTHONPATH                  # the host's safe-delete shim makes unit_python fail spuriously
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-- [ ] Debug 与 Release 均全绿，且用例数与 [`development-status.md`](../development-status.md) 记录的当前基线一致
-- [ ] 构建日志零 warning
-- [ ] 提交信息带 `type(scope):` 前缀与编号锚点
+- [ ] Debug and Release are both fully green, and the case count matches the current baseline recorded
+      in [`development-status.md`](../development-status.md)
+- [ ] Build logs have zero warnings
+- [ ] The commit message carries a `type(scope):` prefix and a number anchor
 
-## 4. 阶段级清单
+## 4. Stage-level Checklist
 
-- [ ] [`docs/plan/roadmap.md`](../plan/roadmap.md) 中该任务组的验收标准逐条有实测证据
-- [ ] [`development-status.md`](../development-status.md) 整体重写（不是追加），关键数字由命令实测
-- [ ] [`syntax-v0.1.md`](../syntax-v0.1.md) §9.7 已知缺口表对应条目已删或已更新
-- [ ] 用户验收通过；未通过项回到「未完成事项」而非直接标完成
+- [ ] Every acceptance criterion for that task group in [`docs/plan/roadmap.md`](../plan/roadmap.md) has
+      measured evidence
+- [ ] [`development-status.md`](../development-status.md) was rewritten in full (not appended to), with
+      key numbers measured by command
+- [ ] The matching entries in the known-gap table of [`syntax-v0.1.md`](../syntax-v0.1.md) §9.7 are
+      deleted or updated
+- [ ] User acceptance passed; failed items return to "open items" rather than being marked complete
 
-## 5. 六种假完成
+## 5. Six Kinds of Fake Completion
 
-1. **只跑了相关测试。** [`../testing.md`](../testing.md) §1.1 要求的是完整 Debug/Release ctest，除非确属纯文档。
-2. **只跑了一个配置。** Release 有独立的 `NDEBUG` 路径，Debug 全绿不代表 Release 全绿。
-3. **改了生成物没重生成。** 下次生成就冲掉，且 `--check` 会红。
-4. **改了测试预期值让测试变绿。** [`tdd-policy.md`](tdd-policy.md) §8 明令禁止；正确做法是修实现或记录为已知偏差。
-5. **文档写了"已实现"，但没有对应门控或 Golden。** 这类最容易混过评审，因为测试也确实全绿。
-6. **遗留问题留在对话里。** 下一轮会话读不到，等于消失（[`AGENTS.md`](../../AGENTS.md) §8「把遗留问题留在对话里，不写进 status / log」）。
+1. **Running only the relevant tests.** [`../testing.md`](../testing.md) §1.1 requires the full
+   Debug/Release ctest unless the change is genuinely documentation-only.
+2. **Running only one configuration.** Release has its own `NDEBUG` path, so green Debug does not imply
+   green Release.
+3. **Editing a generated artifact without regenerating.** The next generation overwrites it and
+   `--check` turns red.
+4. **Changing expected values to make tests green.** Explicitly forbidden by
+   [`tdd-policy.md`](tdd-policy.md) §8; fix the implementation or record it as a known deviation.
+5. **Documenting "implemented" with no matching gate or Golden.** These slip through review most easily
+   because the tests really are green.
+6. **Leaving open items in the conversation.** The next session cannot read them, so they vanish
+   ([`AGENTS.md`](../../AGENTS.md) §8, "leaving open items in the chat instead of writing them into
+   status / log").
 
-## 6. 与 DoR 的闭环
+## 6. Closing the Loop with DoR
 
-DoR 第 4 项要求开工前定好验证方式，DoD 第 2 节按同一验证方式收工。两者指向同一组命令，避免"开工时想的验证"和"收工时跑的验证"不是一回事。
+DoR item 4 requires the verification method to be fixed before starting, and DoD §2 closes the work
+with the same method. Both point at the same commands so that "the verification planned at the start"
+and "the verification run at the end" are not different things.
 
-## 7. 测试结果报告格式
+## 7. Test Result Report Format
 
-每次代码修改完成后按下列字段报告（纯文档改动同样按此格式，其中「测试结果」为相关文档检查的结果）。这是报告格式的唯一出处。
+Report with the following fields after every code change (documentation-only changes use the same
+format, with "test results" meaning the relevant document checks). This is the sole source for the
+report format.
 
-- 修改内容：本次修改解决的问题或实现的功能。
-- 修改范围：涉及的模块和文件。
-- 新增测试：新增或修改的测试用例。
-- 执行命令：实际执行的构建和测试命令。
-- 测试结果：通过数量、失败数量及相关信息。
-- 遗留问题：尚未解决的问题或未执行的测试。
+- What changed: the problem solved or the feature implemented.
+- Scope: the modules and files involved.
+- New tests: the test cases added or modified.
+- Commands run: the build and test commands actually executed.
+- Test results: pass count, fail count, and related information.
+- Open items: unresolved problems or tests not run.
 
-不得虚构测试执行记录或测试结果。报告与任务卡「实际改动 / 偏离项」、`.ai/sessions/` 交接记录三处数字必须一致。
+Never fabricate test records or test results. The numbers in the report, in the task card's "actual
+changes / deviations", and in the `.ai/sessions/` handoff record must agree.
