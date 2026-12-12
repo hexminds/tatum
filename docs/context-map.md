@@ -1,7 +1,7 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -68,17 +68,17 @@ To look up by change type see §1; to locate by section see §2.
 | `## 4. Frontmatter conventions` | 231 | 1.3 |
 | `## 5. Maintenance rules` | 256 | 1.4 |
 
-### `docs/development-status.md` — 23 KB / 219 lines
+### `docs/development-status.md` — 23 KB / 226 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## Current Phase: P22 (maintainability) — `lang_asm`/`preproc` module split has landed` | 30 | 6.0 |
 | `## Status Highlights (basis for planning)` | 70 | 2.2 |
-| `## Next Steps (recommended order)` | 99 | 2.8 |
-| `## Open Items and Known Issues (unclosed items only)` | 132 | 5.3 |
-| `## Key Numbers (2026-12-11, all values measured by command)` | 149 | 2.3 |
-| `## Build and Test Commands` | 168 | 1.9 |
-| `## Document Map and Maintenance Rules` | 210 | 0.6 |
+| `## Next Steps (recommended order)` | 99 | 3.4 |
+| `## Open Items and Known Issues (unclosed items only)` | 138 | 5.3 |
+| `## Key Numbers (2026-12-11, all values measured by command)` | 155 | 2.6 |
+| `## Build and Test Commands` | 175 | 1.9 |
+| `## Document Map and Maintenance Rules` | 217 | 0.6 |
 
 ### `docs/high-level-design.md` — 61 KB / 263 lines
 

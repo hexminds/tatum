@@ -1,7 +1,7 @@
 ---
 title: Session Handoff Protocol
 doc_id: PROCESS-SESSION-HANDOFF
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -140,7 +140,8 @@ temporary decisions as settled architecture.
 - **Archive by month**: after a month rolls over, move the previous month's records into
   `.ai/sessions/archive/<YYYY-MM>/`. 2026-11 and earlier already live in `archive/2026-11/`.
 - **Index**: `.ai/sessions/INDEX.md` is the sole search entry point (date / session / subject /
-  location); add a line after finishing a new record.
+  location). It is **generated** — re-run `python tools/gen_ai_index.py` after writing a new record
+  and never hand-edit the file; the pre-commit hook fails on a stale index.
 - **Records containing "deviations" or "temporary decisions" are kept forever**, and archiving does not
   change their citability (`tests/check_docs.py` validates SESSION references recursively).
 - **Per-file size**: ≤ 8 KB (gated by `tools/check_context_budget.py`, effective 2026-12-02). Going over

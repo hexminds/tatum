@@ -7,6 +7,7 @@ on:
     paths:
       - 'docs/**'
       - 'website/**'
+      - '.ai/**'
       - 'AGENTS.md'
       - 'CMakeLists.txt'
       - '.github/workflows/docs-ci.yml'
@@ -15,6 +16,7 @@ on:
     paths:
       - 'docs/**'
       - 'website/**'
+      - '.ai/**'
       - 'AGENTS.md'
       - 'CMakeLists.txt'
       - '.github/workflows/docs-ci.yml'
@@ -41,6 +43,13 @@ jobs:
 
       - name: Check document version bump
         run: python3 tests/doc_version.py --check
+
+      - name: Check AI indexes
+        # 两份 INDEX 是生成物；会话或卡片增删后必须重跑 tools/gen_ai_index.py。
+        run: python3 tools/gen_ai_index.py --check
+
+      - name: Check context budget
+        run: python3 tools/check_context_budget.py
 
   site-build:
     runs-on: ubuntu-latest

@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.243
+version: 2.244
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -128,6 +128,12 @@ source_of_truth: true
    `COMDEF`, unique-group common folding, `LIDATA`, Microsoft Library on-demand pulls); the 32-bit OMF
    writer (ADR-0224) and linker read-in → PE32 (ADR-0225) are both in place; archiving is produced by
    the standalone tool `tatum-ar` (ADR-0226).
+6. **Source formatting is now enforced**: `.clang-format` and `.clang-tidy` live in the repo,
+   `tools/format.py` is the single entry point (`--check`, `--check --staged`, `--tidy`), the
+   pre-commit hook checks only staged C/H files, and `ci.yml` runs the full sweep on a pinned
+   clang-format 23.1.4. Five files are excluded by design: the four generated headers
+   (`diag_codes_table.h`, `lang_cpu_tables.h`, `lang_insn_tables.h`, `lang_asm_reserved.h`) and
+   `nasm_use_pkgs.h`, which embeds NASM `macros/*.mac` verbatim. Rules: `c-coding-style.md` §5, §9.
 
 ## Open Items and Known Issues (unclosed items only)
 
@@ -164,6 +170,7 @@ source_of_truth: true
 | Memory stress | Floor 9.7 MB; source text ×19; 9.9 MB within the `%rep` ceiling; disassembly ×2 |
 | Disassembler throughput | `roundtrip` 4.7 MB/s, `known-repeat` 7.2, `random` 3.4, `prefix-dense` 13.1 (median of 5 Release runs; baselines only, no targets) |
 | `AGENTS.md` size | 174 lines / 12.9 KB (contract form in ADR-0008; `tools/check_context_budget.py` ceiling is 16 KB) |
+| Source formatting | `.clang-format` (LLVM + 4 spaces, `ColumnLimit: 100`, `Attach`) and `.clang-tidy` are tracked; `tools/format.py` manages **132** files, excluding 5 generated/verbatim headers; the first full sweep (2026-12-13) rewrote 122 files (7,281+/9,827−, net −2,546 lines) and CTest stayed 309/309; clang-format pinned at **23.1.4** |
 
 ## Build and Test Commands
 

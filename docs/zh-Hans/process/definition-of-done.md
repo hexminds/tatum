@@ -34,17 +34,23 @@ source_of_truth: true
 ## 3. 批次级清单（提交前）
 
 ```sh
-# 1. 文档与生成物门禁（钩子会自动跑这三条）
+# 1. 文档、索引与上下文预算门禁（钩子会自动跑全部这些）
 python tests/check_docs.py --selftest
 python tests/gen_test_docs.py --check
 python tests/doc_version.py --check
+python tools/gen_ai_index.py --check
+python tools/check_context_budget.py
+python tools/check_context_budget.py --boot
 
 # 2. 生成物一致性
 python tests/check_doc_cpu_names.py
 python tests/check_insn_tables.py
 python tests/check_lexer_dfa.py
 
-# 3. 空白与行尾
+# 3. 源码格式（钩子只查暂存文件；大范围改动后跑全量）
+python tools/format.py --check
+
+# 4. 空白与行尾
 git diff --check
 ```
 

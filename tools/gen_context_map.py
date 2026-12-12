@@ -166,12 +166,35 @@ def render() -> str:
     return "\n".join(parts)
 
 
+def keep_current_version(rendered: str) -> str:
+    """沿用现有文件里的 version。
+
+    文档门禁要求正文改动必须升版，而 PREAMBLE 里的 version 是编写时的基线常量。
+    若生成器每次都写回该常量，`--check` 与 `doc_version --check` 会互相拉扯：
+    升版后重跑生成器就被打回旧版，再被门禁判为「改了正文却没升版」。所以版本号
+    归文档门禁管，生成器只沿用现值。
+    """
+    if not OUT.is_file():
+        return rendered
+    current = OUT.read_text(encoding="utf-8")
+    match = re.search(r"^version:\s*(\S+)\s*$", current, re.MULTILINE)
+    if not match:
+        return rendered
+    return re.sub(
+        r"^version:\s*\S+\s*$",
+        f"version: {match.group(1)}",
+        rendered,
+        count=1,
+        flags=re.MULTILINE,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="生成 docs/context-map.md")
     parser.add_argument("--check", action="store_true", help="只检查是否与生成结果一致")
     args = parser.parse_args(argv)
 
-    rendered = render()
+    rendered = keep_current_version(render())
     if args.check:
         current = OUT.read_text(encoding="utf-8") if OUT.is_file() else ""
         if current != rendered:

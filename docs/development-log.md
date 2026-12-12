@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.423
+version: 0.424
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -8268,3 +8268,41 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `npm run docs:build` 624 English / 310 Chinese pages with both
   `lang` values and the switcher correct; `check_doc_links --site` 2829 links pass;
   all seven gates and `context-boot` green (312 docs / 6401 refs / 234 ADR).
+
+## 2026-12-13 clang-format baseline, format gate, generated .ai indexes (TC-338 / ADR-0235)
+
+- **Context**: two conventions were enforced by discipline only and had silently failed.
+  `docs/c-coding-style.md` §5 described formatting in prose and contradicted itself (§5.2 Attach vs
+  §5.3 Allman); running LLVM clang-format over the tree flagged 120 of 137 files, every difference
+  being a line-break choice. TC-238 created `.ai/sessions/INDEX.md` and
+  `.ai/task-cards/INDEX.md` as claims of "214 records, one line each" and "238 cards by status", but
+  `git log --follow` shows both blobs are `e69de29` (Git's empty file) since creation — the search
+  entry point every session-start reading chain points at did not exist.
+- **Formatting**: `.clang-format` (LLVM, 4 spaces, `ColumnLimit: 100`, `Attach`,
+  `PointerAlignment: Right`) and `.clang-tidy` (analyzer + bugprone + selected cppcoreguidelines /
+  google / modernize / performance / readability, `WarningsAsErrors` empty) are now tracked.
+  `tools/format.py` is the entry point (`--check`, `--check --staged`, `--tidy`) and excludes five
+  files whose bytes are the contract: the four generated headers plus `src/nasm_use_pkgs.h`, which
+  embeds NASM 3.02 `macros/*.mac` verbatim.
+- **One-off reformat**: 122 of 132 managed files rewritten in a formatting-only change
+  (7,281+/9,827−, net −2,546 lines). `tools/build.sh` Debug builds clean and CTest is 309/309, so
+  the sweep changed no semantics.
+- **Gates**: the pre-commit hook checks staged C/H files only (a missing clang-format degrades to a
+  warning, never a rejection); `ci.yml` adds a `format-check` job pinned to `clang-format==23.1.4`;
+  `docs-ci.yml` adds `gen_ai_index.py --check` and `check_context_budget.py` and watches `.ai/**`.
+- **Indexes**: `tools/gen_ai_index.py` generates both `INDEX.md` files (324 session records grouped
+  by month, 337 cards grouped by status; the card index reads `status` but never writes it). Topic
+  falls back `topic` → `title` → `H1` → the first paragraph of a `本轮*` section, because 2026-11
+  records use `session_id` and keep the subject in the body. `session-handoff.md` §6 and
+  `.ai/sessions/README.md` now say "re-run the generator" instead of "add a line".
+- **Docs**: `c-coding-style.md` §5 rewritten against the config, with a new §9 documenting the
+  config table, command table, exclusions, clang-tidy and the gate; both locales updated (root
+  0.3→0.4, mirror 0.2→0.3). `definition-of-done.md` §3 gate block extended (0.8→0.9),
+  `session-handoff.md` §6 updated (0.9→0.10 / mirror 0.8→0.9), `development-status.md` 2.243→2.244
+  (mirror 2.240→2.241). The truncated `c-coding-style.md` §8.3 line was completed in both locales.
+- **ADR**: ADR-0235 (Proposed — it touches the generated-artifact contract and the gate policy, both
+  L2 triggers). The old `digests/0201-0232.md` volume carried ADR-0233/0234, outside its own range;
+  they moved to a new `0233-0282.md` volume and the master table was repointed.
+- **Verification**: `format.py --check` 132/132 conform; `gen_ai_index.py --check` current; CTest
+  309/309 Debug; ten document gates green (312 docs / 1548 links / 6431 id refs; context budget
+  23.4 of 24 KB); `npm run docs:build` both locales OK.

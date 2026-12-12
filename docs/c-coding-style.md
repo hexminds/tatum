@@ -1,7 +1,7 @@
 ---
 title: C Coding Style
 doc_id: STYLE
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -197,16 +197,27 @@ Avoid defining function-like macros that easily produce side effects. For comple
 
 ## 5. Code Formatting
 
+The normative source for every rule below is the repository root `.clang-format`. This section
+explains what those settings mean and why they were chosen; it does not override them. When this
+section and the config file disagree, **the config file wins and this document is the bug**. The
+gate is `python tools/format.py --check`; usage and the excluded files are in §9.
+
 ### 5.1 Indentation
 
-- Indent with 4 spaces.
-- Do not indent code with tabs.
+- Indent with 4 spaces (`IndentWidth: 4`, `TabWidth: 4`).
+- Do not indent code with tabs (`UseTab: Never`).
 - Keep indentation consistent within a code block.
 - Do not mix different indentation styles.
 
+Continuation lines are indented by the formatter, not by hand: `AlignAfterOpenBracket: Align`
+aligns arguments after an open parenthesis, and a continuation that cannot be aligned gets a
+4-space hanging indent. Never pad with spaces to line something up — the next `format.py` run will
+move it.
+
 ### 5.2 Braces
 
-The uniform style is:
+Opening braces stay on the same line as the statement or the function signature
+(`BreakBeforeBraces: Attach`). The uniform style is:
 
 ```c
 if (condition) {
@@ -216,7 +227,8 @@ if (condition) {
 }
 ```
 
-Single-statement `if` bodies also use braces:
+Single-statement bodies also use braces (`readability-braces-around-statements`, with
+`ShortStatementLines: 1` so a one-line body still gets them):
 
 ```c
 if (condition) {
@@ -232,32 +244,43 @@ int parse_token(void) {
 }
 ```
 
+A brace on its own line (Allman style) is not used anywhere in this project.
+
 ### 5.3 Spacing
 
-- Put spaces on both sides of operators.
-- Put one space after a comma.
-- Put one space between a keyword and its opening parenthesis.
-- Put no space between a function name and its parameter list.
-- Keep cast expressions clear.
+- Put spaces on both sides of binary operators and assignment operators.
+- Put one space after a comma and after a semicolon inside a `for` header.
+- Put one space between a keyword and its opening parenthesis (`if (`, `while (`, `return (`).
+- Put no space between a function name and its parameter list (`parse_token(`).
+- Bind the asterisk to the name, not the type (`PointerAlignment: Right`): `TokVec *tv`, not
+  `TokVec* tv`.
+- Keep cast expressions clear: `(Tok *)realloc(...)`, with one space after the cast.
 
 For example:
 
 ```c
 int result = left + right;
 
-if (result > 0)
-{
+if (result > 0) {
     process_result(result);
 }
 ```
 
 ### 5.4 Line Length
 
-Keep a single line within 100–120 characters where practical.
+Keep a single line within 100 characters (`ColumnLimit: 100`).
 
-Wrap long complex expressions, parameter lists, and conditions appropriately.
+Anything longer is wrapped by the formatter: argument lists break at commas, boolean chains break
+before the operator, and long ternaries break after the condition. Do not hand-wrap and do not
+insert padding to force an alignment — both are undone by the next run.
 
-Do not break readability merely to satisfy the line-length limit.
+Two things the formatter cannot break, and which are therefore allowed to exceed the limit:
+string literals (its contents are never rewritten, so a long format string stays on one line) and
+a single unbreakable token. Prefer splitting such a string into adjacent literals over leaving an
+exceptionally long line.
+
+Do not break readability merely to satisfy the line-length limit; if a construct is genuinely
+clearer on one long line, keep it and the gate will agree as long as it is inside the limit.
 
 ### 5.5 Comments
 
@@ -454,4 +477,118 @@ For large structures, pass by pointer as appropriate to avoid unnecessary copyin
 Functions must have clear return-value semantics.
 
 - Success and failure states must be distinguishable.
-- Do not ignore important ...
+- Do not ignore important return values. If a function returns a status, the caller either checks it
+  or states why it cannot fail at this call site.
+- Keep one error-representation scheme per module: either a status code returned directly, or an
+  out-parameter plus a status, never both for the same function.
+- A function returning a pointer signals failure with `NULL` and documents what `NULL` means,
+  including whether the caller owns the result.
+- Do not encode failure in a value that is also a legal result (for example returning `-1` for both
+  "error" and "the answer was -1"); use an out-parameter or a status code.
+
+## 9. Automated Formatting and Static Analysis
+
+Formatting is not a matter of taste in this repository: one config file decides, one command applies
+it, and the commit gate enforces it. This section is the operating manual for that chain.
+
+### 9.1 Configuration
+
+The only normative formatting file is `.clang-format` at the repository root. Its contents:
+
+```yaml
+Language: Cpp
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+AlignAfterOpenBracket: Align
+AccessModifierOffset: -4
+ColumnLimit: 100
+BreakBeforeBraces: Attach
+PointerAlignment: Right
+```
+
+Each setting maps to a rule in §5:
+
+| Setting | Value | Rule |
+| --- | --- | --- |
+| `IndentWidth` / `TabWidth` / `UseTab` | 4 / 4 / Never | §5.1 — spaces only, 4 per level |
+| `AlignAfterOpenBracket` | `Align` | §5.1 — arguments line up after `(` |
+| `AccessModifierOffset` | `-4` | §5.1 — `public:`/`private:` outdent by one level |
+| `BreakBeforeBraces` | `Attach` | §5.2 — opening brace on the same line |
+| `PointerAlignment` | `Right` | §5.3 — `TokVec *tv` |
+| `ColumnLimit` | 100 | §5.4 — line length |
+
+`BasedOnStyle: LLVM` supplies everything not listed; do not add settings "just to be safe" without
+adding the corresponding rule in §5, and do not change a value here without changing §5 in the same
+commit.
+
+**Version matters.** Different LLVM releases wrap differently even with an identical config. The
+baseline is clang-format 23.1.4, which is what `.github/workflows/ci.yml` pins. Upgrading the
+binary means re-running `python tools/format.py` and reviewing the resulting diff as a formatting
+change of its own, never mixed into a feature commit.
+
+### 9.2 Running the formatter
+
+`tools/format.py` is the entry point; it locates clang-format, applies `--style=file` so the
+repository config is always used, and skips the files in §9.3.
+
+| Command | Effect |
+| --- | --- |
+| `python tools/format.py` | Rewrite every managed file in place. |
+| `python tools/format.py --check` | Report non-conforming files and exit 1; write nothing. |
+| `python tools/format.py --check --staged` | Same, restricted to files staged for commit. This is what the hook runs. |
+| `python tools/format.py <paths>` | Same as above but limited to the given files. |
+| `python tools/format.py --tidy` | Run clang-tidy instead of clang-format (§9.4). |
+
+Managed files are the git-tracked C sources and headers under `src/` and `include/tatum/`, minus
+§9.3.
+
+### 9.3 Excluded files
+
+Five files are outside the formatter's reach on purpose:
+
+| File | Why |
+| --- | --- |
+| `src/diag_codes_table.h` | Generated by `tests/gen_diag_codes.py`; reformatting breaks `--check`. |
+| `src/lang_cpu_tables.h` | Generated by `tools/gen_cpu_tables.py`; same reason. |
+| `src/lang_insn_tables.h` | Generated by `tools/gen_insn_tables.py`; same reason. |
+| `src/lang_asm_reserved.h` | Generated by `tools/gen_nasm_unimplemented.py`; same reason. |
+| `src/nasm_use_pkgs.h` | NASM 3.02 `macros/*.mac` copied verbatim; the bytes are the point. |
+
+Generated files are edited by changing their generator's output and regenerating, never by hand and
+never by the formatter. If a new generated header is added, add it to `EXCLUDE` in
+`tools/format.py` in the same commit that adds the generator.
+
+### 9.4 Static analysis
+
+`.clang-tidy` carries the analysis baseline: `clang-analyzer-*`, `bugprone-*`, a selected set of
+`cppcoreguidelines-*` (goto, uninitialised variables, narrowing conversions, C-style casts,
+reinterpret/const cast, member init, slicing), `google-*` (using-namespace in headers, explicit
+constructors, readability casting), and `modernize-*` / `performance-*` / `readability-*` checks
+that push toward C11 idioms. `WarningsAsErrors` is deliberately empty: the findings are advisory,
+because a few of them (notably `modernize-avoid-c-arrays` on fixed-size instruction tables) would be
+wrong to "fix" mechanically.
+
+Run it with:
+
+```sh
+cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON   # once, to produce the database
+python tools/format.py --tidy
+```
+
+clang-tidy is **not** part of the commit hook: it needs the compilation database, and a cold run
+over the tree is minutes, not milliseconds. It is a review aid — run it on the files you touched
+before asking for review, and treat every finding as a question to answer, not a command to obey.
+
+### 9.5 Commit gate and CI
+
+- `.githooks/pre-commit` runs `python tools/format.py --check --staged`. Only the files in the
+  commit are checked, so the hook stays fast and an untouched file cannot block unrelated work.
+- If clang-format is missing on the machine, the script exits 2 and the hook downgrades that to a
+  warning instead of rejecting the commit. Install LLVM and run the formatter afterwards; the CI
+  job will still catch it.
+- `.github/workflows/ci.yml` runs the full `--check` over every managed file on a pinned
+  clang-format, so a bypassed local hook cannot land non-conforming code.
+- Bypassing the hook with `--no-verify` is a violation (`AGENTS.md` §8). If the gate is red, run
+  `python tools/format.py` and re-stage; do not hand-edit to satisfy it and do not disable it.

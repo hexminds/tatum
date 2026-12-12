@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.240
+version: 2.241
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -50,6 +50,7 @@ source_of_truth: true
 3. **P20 剩余候选 10 条已定性**：TC-252 逐条判为有意偏离或超范围，登记在 ADR-0074 §4.2 并由矩阵 `tc252-*` 的 `gap:` 标签锁定；今后若要补码须另开 ADR/TC 并定逐字节判据。
 4. **维护性**：指令集侧无已知等长缺口；反汇编残余 4 条表达力边界（全为 rip-rel）不再作为待做项。`lang_asm.c`、`preproc.c`、`lang_obj.c`、`lang_disasm.c`、`lang_exec.c` 与 `cli.c` 已按职责拆分（TC-260～TC-265），`config`/`theme` 的重复扫描器已合并（TC-266）；分配器、UTF-8 编码器与两处大文件的本轮拆出已收口（TC-267～TC-270）。
 5. **16 位 DOS 链接（ADR-0219 D5 第 5 阶段）**：`-f omf` 与 MZ EXE/`.COM` 链接批次 1–8 已收口（ADR-0223 D7–D14：段基址与 MZ 重定位、`group`/`GRPDEF`、组重排、`COMDEF`、唯一组公共并入、`LIDATA`、Microsoft Library 按需拉取）；32 位 OMF writer（ADR-0224）与链接器读入 → PE32（ADR-0225）均已落地；归档由独立工具 `tatum-ar` 产出（ADR-0226）。
+6. **源码格式已进门禁**：`.clang-format` 与 `.clang-tidy` 已入库，`tools/format.py` 是唯一入口（`--check`、`--check --staged`、`--tidy`），提交钩子只查暂存的 C/H 文件，`ci.yml` 用钉版 clang-format 23.1.4 跑全量。五个文件按设计排除：四个生成头（`diag_codes_table.h`、`lang_cpu_tables.h`、`lang_insn_tables.h`、`lang_asm_reserved.h`）与逐字内嵌 NASM `macros/*.mac` 的 `nasm_use_pkgs.h`。规则见 `c-coding-style.md` §5、§9。
 
 ## 未完成事项与遗留问题（仅未收口项）
 
@@ -86,6 +87,7 @@ source_of_truth: true
 | 内存压力 | 地板 9.7 MB；源文本 ×19；`%rep` 上限内 9.9 MB；反汇编 ×2 |
 | 反汇编吞吐 | `roundtrip` 4.7 MB/s、`known-repeat` 7.2、`random` 3.4、`prefix-dense` 13.1（Release 5 次中位；只给基线不给目标） |
 | `AGENTS.md` 规模 | 174 行 / 12.9 KB（契约形态见 ADR-0008；`tools/check_context_budget.py` 上限 16 KB） |
+| 源码格式 | `.clang-format`（LLVM + 4 空格、`ColumnLimit: 100`、`Attach`）与 `.clang-tidy` 已入库；`tools/format.py` 受管 **132** 个文件，排除 5 个生成/逐字头；首次全量重排（2026-12-13）改写 122 个文件（7,281+/9,827−，净减 2,546 行），CTest 仍为 309/309；clang-format 钉在 **23.1.4** |
 
 ## 构建与测试命令
 

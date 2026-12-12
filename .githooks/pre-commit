@@ -1,6 +1,7 @@
 #!/bin/sh
-# 提交前文档门禁。规则见 docs/process/document-versioning.md §6、
-# docs/process/definition-of-done.md §3。
+# 提交前门禁：文档校验 + 两份 .ai 索引生成物 + clang-format。
+# 规则见 docs/process/document-versioning.md §6、docs/process/definition-of-done.md §3、
+# docs/c-coding-style.md §9。
 #
 # 启用方式（每个克隆执行一次）：
 #   git config core.hooksPath .githooks
@@ -55,12 +56,27 @@ run_check() {
 run_check "check_docs" tests/check_docs.py
 run_check "gen_test_docs --check" tests/gen_test_docs.py --check
 run_check "doc_version --check" tests/doc_version.py --check
+run_check "gen_ai_index --check" tools/gen_ai_index.py --check
 run_check "check_context_budget" tools/check_context_budget.py
 run_check "check_context_budget --boot" tools/check_context_budget.py --boot
 
+# clang-format 只查本次提交暂存的 C/H 文件，避免历史文件一次性拖慢提交。
+# 退出码 2 表示本机没装 clang-format：降级为警告，不拦提交（理由见 DoD §3）。
+fmt_out=$("$PY" tools/format.py --check --staged 2>&1)
+fmt_status=$?
+if [ "$fmt_status" -eq 2 ]; then
+    echo "⚠ clang-format 未安装，跳过格式检查（先装 LLVM，再跑 python tools/format.py）"
+elif [ "$fmt_status" -ne 0 ]; then
+    echo "✗ clang-format --check --staged" >&2
+    echo "$fmt_out" >&2
+    fail=1
+else
+    echo "✓ clang-format --check --staged"
+fi
+
 if [ "$fail" -ne 0 ]; then
     echo "" >&2
-    echo "提交被拒绝：文档门禁未通过。修复后重新提交；不要用 --no-verify 绕过。" >&2
+    echo "提交被拒绝：门禁未通过。修复后重新提交；不要用 --no-verify 绕过。" >&2
 fi
 
 exit "$fail"
