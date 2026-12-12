@@ -8,12 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-uint16_t link_rd16(const uint8_t *p) {
-    return (uint16_t)(p[0] | (uint16_t)(p[1] << 8));
-}
+uint16_t link_rd16(const uint8_t *p) { return (uint16_t)(p[0] | (uint16_t)(p[1] << 8)); }
 uint32_t link_rd32(const uint8_t *p) {
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
-           ((uint32_t)p[3] << 24);
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 uint64_t link_rd64(const uint8_t *p) {
     return (uint64_t)link_rd32(p) | ((uint64_t)link_rd32(p + 4) << 32);
@@ -35,16 +32,14 @@ void link_wr64(uint8_t *p, uint64_t v) {
 
 static size_t build_order(const LinkImage *img, size_t *order) {
     static const char *fixed[] = {".text", ".rdata", ".data", ".bss", ".idata"};
-    bool *used = (bool *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) *
-                                       sizeof *used);
+    bool *used = (bool *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *used);
     memset(used, 0, (img->n_secs ? img->n_secs : 1) * sizeof *used);
     size_t n = 0;
     for (size_t f = 0; f < sizeof fixed / sizeof fixed[0]; f++) {
         for (size_t i = 0; i < img->n_secs; i++) {
             if (!used[i] && strcmp(img->secs[i].name, fixed[f]) == 0) {
                 /* 空节不写进 PE；.text 例外，保留以保证 BaseOfCode 有效。 */
-                if (img->secs[i].size > 0 ||
-                    strcmp(img->secs[i].name, ".text") == 0) {
+                if (img->secs[i].size > 0 || strcmp(img->secs[i].name, ".text") == 0) {
                     order[n++] = i;
                 }
                 used[i] = true;
@@ -78,8 +73,8 @@ static uint32_t fixed_flags(const char *name, bool bss) {
 static void ensure_sections(LinkImage *img) {
     static const struct {
         const char *name;
-        uint32_t    align;
-        bool        bss;
+        uint32_t align;
+        bool bss;
     } fixed[] = {
         {".text", 16, false},
         {".rdata", 8, false},
@@ -95,8 +90,7 @@ static void ensure_sections(LinkImage *img) {
             }
         }
         if (idx < 0) {
-            link_section_find_or_add(img, fixed[i].name,
-                                     fixed_flags(fixed[i].name, fixed[i].bss),
+            link_section_find_or_add(img, fixed[i].name, fixed_flags(fixed[i].name, fixed[i].bss),
                                      fixed[i].align, fixed[i].bss);
         }
     }
@@ -105,12 +99,11 @@ static void ensure_sections(LinkImage *img) {
 bool link_layout(LinkImage *img, const char *entry) {
     ensure_sections(img);
     if (img->n_secs > 96) {
-        diag_error_c("LK008", "tatum-link", 0,
-                     "too many sections for PE (%u)", (unsigned)img->n_secs);
+        diag_error_c("LK008", "tatum-link", 0, "too many sections for PE (%u)",
+                     (unsigned)img->n_secs);
         return false;
     }
-    size_t *order = (size_t *)tatum_xmalloc(
-        (img->n_secs ? img->n_secs : 1) * sizeof *order);
+    size_t *order = (size_t *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *order);
     size_t n = build_order(img, order);
     uint32_t optsz = img->bits == 32 ? 0xE0 : 0xF0;
     uint32_t headers = 0x40 + 4 + 20 + optsz + 40 * (uint32_t)n;
@@ -133,15 +126,13 @@ bool link_layout(LinkImage *img, const char *entry) {
     }
     img->size_of_image = link_align_up(rva_cursor, 0x1000);
     if (img->size_of_image < rva_cursor) {
-        diag_error_c("LK008", "tatum-link", 0,
-                     "image layout overflows 32 bits");
+        diag_error_c("LK008", "tatum-link", 0, "image layout overflows 32 bits");
         free(order);
         return false;
     }
     int si = link_sym_find(img, entry);
     if (si < 0 || img->syms[si].sec < 0) {
-        diag_error_c("LK010", "tatum-link", 0,
-                     "entry symbol '%s' is not defined", entry);
+        diag_error_c("LK010", "tatum-link", 0, "entry symbol '%s' is not defined", entry);
         free(order);
         return false;
     }
@@ -162,18 +153,17 @@ bool link_relocs_apply(LinkImage *img) {
         LinkOutSection *s = &img->secs[i];
         for (size_t r = 0; r < s->n_relocs; r++) {
             LinkReloc *rel = &s->relocs[r];
-            size_t width = rel->kind == LINK_R_ADDR64
-                               ? 8
-                               : rel->kind == LINK_R_SECTION ? 2
-                               : rel->kind == LINK_R_FAR32 ? 6
-                               : rel->kind == LINK_R_SEG32 ? 2 : 4;
+            size_t width = rel->kind == LINK_R_ADDR64    ? 8
+                           : rel->kind == LINK_R_SECTION ? 2
+                           : rel->kind == LINK_R_FAR32   ? 6
+                           : rel->kind == LINK_R_SEG32   ? 2
+                                                         : 4;
             if (!s->data || (uint64_t)rel->offset + width > s->size) {
-                diag_error_c("LK008", "tatum-link", 0,
-                             "relocation outside section '%s'", s->name);
+                diag_error_c("LK008", "tatum-link", 0, "relocation outside section '%s'", s->name);
                 return false;
             }
-            int64_t  base = (int64_t)img->image_base;
-            int64_t  S = 0;
+            int64_t base = (int64_t)img->image_base;
+            int64_t S = 0;
             uint64_t target_off = 0;
             if (rel->kind == LINK_R_SECTION || rel->kind == LINK_R_SECREL) {
                 int ts = rel->target_sec;
@@ -182,8 +172,7 @@ bool link_relocs_apply(LinkImage *img) {
                 } else {
                     int si = link_sym_find(img, rel->sym);
                     if (si < 0 || img->syms[si].sec < 0) {
-                        diag_error_c("LK005", "tatum-link", 0,
-                                     "undefined symbol '%s'",
+                        diag_error_c("LK005", "tatum-link", 0, "undefined symbol '%s'",
                                      rel->sym ? rel->sym : "?");
                         return false;
                     }
@@ -191,23 +180,20 @@ bool link_relocs_apply(LinkImage *img) {
                     target_off = sym->off;
                     S = base + img->secs[sym->sec].rva + sym->off;
                 }
-            } else if (!rel->sym && rel->target_sec >= 0 &&
-                       (size_t)rel->target_sec < img->n_secs) {
+            } else if (!rel->sym && rel->target_sec >= 0 && (size_t)rel->target_sec < img->n_secs) {
                 /* OMF 段内目标：addend 已含目标节内偏移（ADR-0225 D5）。 */
                 S = base + img->secs[rel->target_sec].rva;
             } else {
                 int si = link_sym_find(img, rel->sym);
                 if (si < 0 || img->syms[si].sec == -1) {
-                    diag_error_c("LK005", "tatum-link", 0,
-                                 "undefined symbol '%s'",
+                    diag_error_c("LK005", "tatum-link", 0, "undefined symbol '%s'",
                                  rel->sym ? rel->sym : "?");
                     return false;
                 }
                 const LinkSym *sym = &img->syms[si];
                 target_off = sym->off;
                 S = sym->sec == -2 ? (int64_t)sym->off
-                                   : base + img->secs[sym->sec].rva +
-                                         (int64_t)sym->off;
+                                   : base + img->secs[sym->sec].rva + (int64_t)sym->off;
             }
             int64_t P = base + s->rva + rel->offset;
             uint8_t *field = s->data + rel->offset;
@@ -219,8 +205,7 @@ bool link_relocs_apply(LinkImage *img) {
             case LINK_R_ADDR32: {
                 int64_t v = S + rel->addend;
                 if (v < 0 || v > 0xFFFFFFFFll) {
-                    diag_error_c("LK008", "tatum-link", 0,
-                                 "ADDR32 relocation overflows in '%s'",
+                    diag_error_c("LK008", "tatum-link", 0, "ADDR32 relocation overflows in '%s'",
                                  s->name);
                     return false;
                 }
@@ -230,8 +215,7 @@ bool link_relocs_apply(LinkImage *img) {
             case LINK_R_ADDR32NB: {
                 int64_t v = (S - base) + rel->addend;
                 if (v < 0 || v > 0xFFFFFFFFll) {
-                    diag_error_c("LK008", "tatum-link", 0,
-                                 "ADDR32NB relocation overflows in '%s'",
+                    diag_error_c("LK008", "tatum-link", 0, "ADDR32NB relocation overflows in '%s'",
                                  s->name);
                     return false;
                 }
@@ -241,8 +225,7 @@ bool link_relocs_apply(LinkImage *img) {
             case LINK_R_REL32: {
                 int64_t v = S + rel->addend - (P + 4);
                 if (v < INT32_MIN || v > INT32_MAX) {
-                    diag_error_c("LK008", "tatum-link", 0,
-                                 "REL32 relocation overflows in '%s'",
+                    diag_error_c("LK008", "tatum-link", 0, "REL32 relocation overflows in '%s'",
                                  s->name);
                     return false;
                 }
@@ -251,8 +234,7 @@ bool link_relocs_apply(LinkImage *img) {
             }
             case LINK_R_SECTION: {
                 if (rel->target_sec < 0 || rel->target_sec > 0xFFFF) {
-                    diag_error_c("LK008", "tatum-link", 0,
-                                 "SECTION relocation is invalid");
+                    diag_error_c("LK008", "tatum-link", 0, "SECTION relocation is invalid");
                     return false;
                 }
                 link_wr16(field, (uint16_t)(rel->target_sec + 1));
@@ -268,8 +250,7 @@ bool link_relocs_apply(LinkImage *img) {
                 int64_t v = S + rel->addend;
                 if (v < 0 || v > 0xFFFFFFFFll) {
                     diag_error_c("LK008", "tatum-link", 0,
-                                 "far pointer relocation overflows in '%s'",
-                                 s->name);
+                                 "far pointer relocation overflows in '%s'", s->name);
                     return false;
                 }
                 link_wr32(field, (uint32_t)v);
@@ -302,8 +283,7 @@ static void put_zero(SBuf *b, size_t n) {
 }
 
 bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
-    size_t *order = (size_t *)tatum_xmalloc(
-        (img->n_secs ? img->n_secs : 1) * sizeof *order);
+    size_t *order = (size_t *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *order);
     size_t n = build_order(img, order);
     if (n > 96) {
         free(order);
@@ -351,11 +331,11 @@ bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
     memset(coff, 0, sizeof coff);
     link_wr16(coff + 0, is32 ? 0x014C : 0x8664);
     link_wr16(coff + 2, (uint16_t)n);
-    link_wr32(coff + 4, 0);  /* TimeDateStamp：可复现 */
+    link_wr32(coff + 4, 0); /* TimeDateStamp：可复现 */
     link_wr32(coff + 8, 0);
     link_wr32(coff + 12, 0);
     link_wr16(coff + 16, is32 ? 0xE0 : 0xF0);
-    link_wr16(coff + 18, is32 ? 0x0103  /* EXECUTABLE | 32BIT | RELOCS_STRIPPED */
+    link_wr16(coff + 18, is32 ? 0x0103 /* EXECUTABLE | 32BIT | RELOCS_STRIPPED */
                               : 0x0023);
     sbuf_putn(out, (const char *)coff, sizeof coff);
 
@@ -454,21 +434,18 @@ bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
     return true;
 }
 
-bool link_pe_write_file(const LinkImage *img, uint16_t subsystem,
-                        const char *path) {
+bool link_pe_write_file(const LinkImage *img, uint16_t subsystem, const char *path) {
     SBuf out;
     sbuf_init(&out);
     if (!link_pe_build(img, subsystem, &out)) {
         sbuf_free(&out);
-        diag_error_c("LK011", path ? path : "tatum-link", 0,
-                     "cannot build PE image");
+        diag_error_c("LK011", path ? path : "tatum-link", 0, "cannot build PE image");
         return false;
     }
     FILE *f = fopen(path, "wb");
     if (!f) {
         sbuf_free(&out);
-        diag_error_c("LK011", path ? path : "tatum-link", 0,
-                     "cannot open output file");
+        diag_error_c("LK011", path ? path : "tatum-link", 0, "cannot open output file");
         return false;
     }
     size_t written = fwrite(out.data, 1, out.len, f);
@@ -478,8 +455,7 @@ bool link_pe_write_file(const LinkImage *img, uint16_t subsystem,
     }
     sbuf_free(&out);
     if (!ok) {
-        diag_error_c("LK011", path ? path : "tatum-link", 0,
-                     "cannot write output file");
+        diag_error_c("LK011", path ? path : "tatum-link", 0, "cannot write output file");
         return false;
     }
     return true;

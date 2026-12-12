@@ -14,33 +14,24 @@
 
 typedef struct {
     char buf[8];
-    int  n;
+    int n;
     bool active;
 } EscMatcher;
 
-typedef enum {
-    ESC_PENDING = 0,
-    ESC_KEY,
-    ESC_PASTE_ON,
-    ESC_PASTE_OFF,
-    ESC_BAD
-} EscResult;
+typedef enum { ESC_PENDING = 0, ESC_KEY, ESC_PASTE_ON, ESC_PASTE_OFF, ESC_BAD } EscResult;
 
 static const struct {
     const char *seq;
-    LeKeyKind   kind;
-    int         paste; /* 0 无 / 1 开 / 2 关 */
+    LeKeyKind kind;
+    int paste; /* 0 无 / 1 开 / 2 关 */
 } ESC_TABLE[] = {
-    {"[A", LE_KEY_UP, 0},     {"[B", LE_KEY_DOWN, 0},
-    {"[C", LE_KEY_RIGHT, 0},  {"[D", LE_KEY_LEFT, 0},
-    {"[H", LE_KEY_HOME, 0},   {"[F", LE_KEY_END, 0},
-    {"[1~", LE_KEY_HOME, 0},  {"[7~", LE_KEY_HOME, 0},
-    {"[4~", LE_KEY_END, 0},   {"[8~", LE_KEY_END, 0},
-    {"[3~", LE_KEY_DELETE, 0},
-    {"OA", LE_KEY_UP, 0},     {"OB", LE_KEY_DOWN, 0},
-    {"OC", LE_KEY_RIGHT, 0},  {"OD", LE_KEY_LEFT, 0},
-    {"OH", LE_KEY_HOME, 0},   {"OF", LE_KEY_END, 0},
-    {"[200~", LE_KEY_NONE, 1}, {"[201~", LE_KEY_NONE, 2},
+    {"[A", LE_KEY_UP, 0},      {"[B", LE_KEY_DOWN, 0},    {"[C", LE_KEY_RIGHT, 0},
+    {"[D", LE_KEY_LEFT, 0},    {"[H", LE_KEY_HOME, 0},    {"[F", LE_KEY_END, 0},
+    {"[1~", LE_KEY_HOME, 0},   {"[7~", LE_KEY_HOME, 0},   {"[4~", LE_KEY_END, 0},
+    {"[8~", LE_KEY_END, 0},    {"[3~", LE_KEY_DELETE, 0}, {"OA", LE_KEY_UP, 0},
+    {"OB", LE_KEY_DOWN, 0},    {"OC", LE_KEY_RIGHT, 0},   {"OD", LE_KEY_LEFT, 0},
+    {"OH", LE_KEY_HOME, 0},    {"OF", LE_KEY_END, 0},     {"[200~", LE_KEY_NONE, 1},
+    {"[201~", LE_KEY_NONE, 2},
 };
 
 static void esc_start(EscMatcher *m) {
@@ -86,8 +77,8 @@ static EscResult esc_feed(EscMatcher *m, char c, LeKey *key) {
 
 typedef struct {
     LeKey q[LE_PENDING_MAX];
-    int   head;
-    int   count;
+    int head;
+    int count;
 } Pending;
 
 static void pending_push(Pending *p, LeKey k) {
@@ -115,19 +106,19 @@ static LeKey char_key(uint32_t cp) {
     return k;
 }
 
-static bool          g_raw;
-static bool          g_atexit_done;
-static EscMatcher    g_esc;
-static bool          g_paste;
+static bool g_raw;
+static bool g_atexit_done;
+static EscMatcher g_esc;
+static bool g_paste;
 static unsigned char g_paste_nl; /* 上一个粘贴内换行字节（CRLF/LFCR 配对用） */
-static Pending       g_pend;
+static Pending g_pend;
 
 /* UTF-8 多字节半成品。放在共享区（ADR-0108）：POSIX 的 `read()` 与
  * Windows 的 VT `ReadFile()` 走同一份解码，Windows 的 native 代理对
  * 路径另有自己的 `g_high_surrogate`。 */
 static unsigned char g_u8[4];
-static int            g_u8n;
-static int            g_u8need;
+static int g_u8n;
+static int g_u8need;
 
 void le_input_reset(void) {
     g_esc.active = false;
@@ -150,7 +141,7 @@ int le_read_key_stream(LeKey *key, LeByteReader reader, void *ctx) {
             return 1;
         }
         unsigned char c = 0;
-        int           r = reader(ctx, &c);
+        int r = reader(ctx, &c);
         if (r == 0) {
             return 0;
         }
@@ -158,7 +149,7 @@ int le_read_key_stream(LeKey *key, LeByteReader reader, void *ctx) {
             return -1;
         }
         if (g_esc.active) {
-            LeKey     m;
+            LeKey m;
             EscResult er = esc_feed(&g_esc, (char)c, &m);
             if (er == ESC_PENDING) {
                 continue;
@@ -323,8 +314,8 @@ int le_read_key_stream(LeKey *key, LeByteReader reader, void *ctx) {
 #endif
 
 static HANDLE g_in;
-static DWORD  g_saved_mode;
-static WCHAR  g_high_surrogate;
+static DWORD g_saved_mode;
+static WCHAR g_high_surrogate;
 /* VT 字节路径是否启用（ADR-0108 D1）：`le_term_init()` 设置成功才为真，
  * 为假时退回 native `ReadConsoleInputW`，两条路径不同时读同一个句柄。 */
 static bool g_vt_input;
@@ -332,8 +323,7 @@ static bool g_vt_input;
 int term_cols_now(void) {
     CONSOLE_SCREEN_BUFFER_INFO bi;
     HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
-    if (h != INVALID_HANDLE_VALUE && h != NULL &&
-        GetConsoleScreenBufferInfo(h, &bi)) {
+    if (h != INVALID_HANDLE_VALUE && h != NULL && GetConsoleScreenBufferInfo(h, &bi)) {
         int w = (int)(bi.srWindow.Right - bi.srWindow.Left) + 1;
         if (w > 0) {
             return w;
@@ -355,9 +345,7 @@ bool le_term_init(void) {
     }
     /* 关行输入、回显与 Ctrl-C 的预处理：Ctrl-C 要以键事件的形式到达，
      * 由编辑器决定「丢弃当前行」而不是让系统杀掉进程（D8）。 */
-    DWORD mode = g_saved_mode &
-                 ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT |
-                   ENABLE_PROCESSED_INPUT);
+    DWORD mode = g_saved_mode & ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT);
     /* 括号粘贴只在 VT 输入模式下成立（ADR-0108 §2.3/§2.4）：标记走
      * 字节流、native 键事件里看不到。能开就开，开不了保持原行为。 */
     g_vt_input = false;
@@ -405,7 +393,7 @@ static int vt_byte_reader(void *ctx, unsigned char *out) {
  * 这条路径拿不到括号粘贴标记，BUG-028 的多行粘贴现象在此如实保留。 */
 static int read_key_native(LeKey *key) {
     INPUT_RECORD rec;
-    DWORD        got = 0;
+    DWORD got = 0;
 
     for (;;) {
         if (pending_pop(&g_pend, key)) {
@@ -424,15 +412,15 @@ static int read_key_native(LeKey *key) {
         if (!e.bKeyDown) {
             continue;
         }
-        WORD  vk = e.wVirtualKeyCode;
+        WORD vk = e.wVirtualKeyCode;
         DWORD cs = e.dwControlKeyState;
-        bool  ctrl = (cs & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) != 0;
+        bool ctrl = (cs & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) != 0;
         WCHAR ch = e.uChar.UnicodeChar;
 
         /* 粘贴标记以字面 ESC 序列的形式出现在键流里，与 POSIX 共用匹配器。 */
         if (g_esc.active) {
             if (ch != 0) {
-                LeKey    m;
+                LeKey m;
                 EscResult r = esc_feed(&g_esc, (char)ch, &m);
                 if (r == ESC_PENDING) {
                     continue;
@@ -566,8 +554,7 @@ static int read_key_native(LeKey *key) {
         }
         if (ch >= 0xDC00 && ch <= 0xDFFF) {
             if (g_high_surrogate != 0) {
-                uint32_t cp = 0x10000u +
-                              (((uint32_t)g_high_surrogate - 0xD800u) << 10) +
+                uint32_t cp = 0x10000u + (((uint32_t)g_high_surrogate - 0xD800u) << 10) +
                               ((uint32_t)ch - 0xDC00u);
                 g_high_surrogate = 0;
                 *key = char_key(cp);
@@ -664,8 +651,6 @@ static int stdin_byte_reader(void *ctx, unsigned char *out) {
     }
 }
 
-int le_read_key(LeKey *key) {
-    return le_read_key_stream(key, stdin_byte_reader, NULL);
-}
+int le_read_key(LeKey *key) { return le_read_key_stream(key, stdin_byte_reader, NULL); }
 
 #endif

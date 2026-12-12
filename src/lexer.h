@@ -8,41 +8,41 @@
 
 /* 记号种类 */
 typedef enum {
-    TK_IDENT,     /* 标识符（单行宏的调用形态） */
-    TK_NUMBER,    /* 数字字面量（原文保留） */
-    TK_STRING,    /* 字符串/字符常量（含引号原文） */
-    TK_MREF,      /* %name —— 指令候选 / 行内元记号 */
-    TK_CONCAT,    /* %+ 记号拼接 */
-    TK_LITPCT,    /* %% 转义或孤立 % 字面量（text 以 % 开头，不参与展开） */
-    TK_PUNCT,     /* 标点/运算符 */
-    TK_COMMENT,   /* 行注释：起始符到行尾 */
-    TK_BCOMMENT,  /* 块注释：起始符到结束符（可跨行） */
-    TK_PARAM      /* 宏体中的参数引用（由预处理器生成，index：0=%0 计数，1..N=%N） */
+    TK_IDENT,    /* 标识符（单行宏的调用形态） */
+    TK_NUMBER,   /* 数字字面量（原文保留） */
+    TK_STRING,   /* 字符串/字符常量（含引号原文） */
+    TK_MREF,     /* %name —— 指令候选 / 行内元记号 */
+    TK_CONCAT,   /* %+ 记号拼接 */
+    TK_LITPCT,   /* %% 转义或孤立 % 字面量（text 以 % 开头，不参与展开） */
+    TK_PUNCT,    /* 标点/运算符 */
+    TK_COMMENT,  /* 行注释：起始符到行尾 */
+    TK_BCOMMENT, /* 块注释：起始符到结束符（可跨行） */
+    TK_PARAM     /* 宏体中的参数引用（由预处理器生成，index：0=%0 计数，1..N=%N） */
 } TokKind;
 
 typedef struct {
     TokKind kind;
-    char   *text;      /* 拥有所有权的原文 */
-    int     line;
-    int     def_line;  /* 定义处行号：__?LINE?__ 用，普通诊断仍看 line */
-    int     col;
-    int     sp_before; /* 前面是否有空白 */
-    int     sp_count;  /* 前面原始空白字符数（preserve 渲染模式使用） */
-    char   *ws;        /* 前面的原始空白文本（preserve 渲染模式使用；可为 NULL） */
-    int     index;     /* 仅 TK_PARAM 使用 */
-    int     keep;      /* 仅行/块注释：非 0 表示原文透传到输出 */
-    bool    no_expand; /* 非 0：本记号不得再作为宏名展开（`%?` 自名用） */
+    char *text; /* 拥有所有权的原文 */
+    int line;
+    int def_line; /* 定义处行号：__?LINE?__ 用，普通诊断仍看 line */
+    int col;
+    int sp_before;  /* 前面是否有空白 */
+    int sp_count;   /* 前面原始空白字符数（preserve 渲染模式使用） */
+    char *ws;       /* 前面的原始空白文本（preserve 渲染模式使用；可为 NULL） */
+    int index;      /* 仅 TK_PARAM 使用 */
+    int keep;       /* 仅行/块注释：非 0 表示原文透传到输出 */
+    bool no_expand; /* 非 0：本记号不得再作为宏名展开（`%?` 自名用） */
 } Tok;
 
 typedef struct {
-    Tok   *v;
+    Tok *v;
     size_t n, cap;
 } TokVec;
 
 void tv_init(TokVec *tv);
 void tv_free(TokVec *tv);
 void tv_push(TokVec *tv, Tok t);
-Tok  tok_clone(const Tok *t);
+Tok tok_clone(const Tok *t);
 void tv_clone(TokVec *dst, const TokVec *src);
 /* 移除 [pos, pos+count) 区间 */
 void tv_remove(TokVec *tv, size_t pos, size_t count);
@@ -76,10 +76,10 @@ typedef struct {
 
 /* 增量词法状态：记录当前块注释的嵌套层与各层规则下标 */
 typedef struct {
-    bool   in_block;
-    size_t rule;                 /* 最外层块注释规则下标 */
-    int    depth;                /* 当前嵌套深度；0 表示不在块注释中 */
-    size_t stack[LEX_MAX_NEST];  /* 各层块注释规则下标 */
+    bool in_block;
+    size_t rule;                /* 最外层块注释规则下标 */
+    int depth;                  /* 当前嵌套深度；0 表示不在块注释中 */
+    size_t stack[LEX_MAX_NEST]; /* 各层块注释规则下标 */
 } LexState;
 
 /* 内置默认注释表（4 条）：
@@ -97,21 +97,21 @@ size_t lexer_default_comments(TatumComment *out);
  * 返回 false 表示结尾仍在块注释内部（此时末尾记号为 TK_BCOMMENT）。
  * 非 quiet 模式下未闭合字符串报错并返回 false；
  * quiet 模式下未闭合字符串按到行尾处理。 */
-bool lexer_feed(LexState *st, const LexRules *rules, const char *file,
-                int line_no, const char *text, bool quiet, TokVec *out);
+bool lexer_feed(LexState *st, const LexRules *rules, const char *file, int line_no,
+                const char *text, bool quiet, TokVec *out);
 
 /* 一次扫描完整文本。open_block 非 NULL 时返回结尾是否仍在块注释内部。
  * 非 quiet 模式下未闭合块注释报 "unterminated block comment"；
  * quiet 模式下不产生诊断（open_block 仍如实返回）。 */
-bool lex_text(const LexRules *rules, const char *file, int line_no,
-              const char *text, bool quiet, TokVec *out, bool *open_block);
+bool lex_text(const LexRules *rules, const char *file, int line_no, const char *text, bool quiet,
+              TokVec *out, bool *open_block);
 
 /* 兼容入口：单个行注释符（keep = 1）的整行词法分析。
  * prefix 为指令前缀字符，comment 为行注释符。 */
-bool lex_line(const char *file, int line_no, const char *text,
-              char prefix, char comment, TokVec *out);
+bool lex_line(const char *file, int line_no, const char *text, char prefix, char comment,
+              TokVec *out);
 /* 静默词法：不产生任何诊断。 */
-bool lex_line_quiet(const char *file, int line_no, const char *text,
-                    char prefix, char comment, TokVec *out);
+bool lex_line_quiet(const char *file, int line_no, const char *text, char prefix, char comment,
+                    TokVec *out);
 
 #endif /* TATUM_LEXER_H */

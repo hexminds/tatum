@@ -19,8 +19,7 @@ static uint64_t hash_name(const char *s) {
 
 void lang_symtab_init(LangSymtab *tab) {
     tab->nbuckets = SYMTAB_MIN_BUCKETS;
-    tab->buckets = (LangSymNode **)calloc(tab->nbuckets,
-                                          sizeof *tab->buckets);
+    tab->buckets = (LangSymNode **)calloc(tab->nbuckets, sizeof *tab->buckets);
     if (!tab->buckets) {
         diag_oom();
     }
@@ -56,7 +55,7 @@ const LangSymbol *lang_symtab_find(const LangSymtab *tab, const char *name) {
 
 /* 桶数翻倍并重挂链。节点不复制——只按名字重算桶位。 */
 static void rehash(LangSymtab *tab) {
-    size_t        nb = tab->nbuckets * 2;
+    size_t nb = tab->nbuckets * 2;
     LangSymNode **nbuckets = (LangSymNode **)calloc(nb, sizeof *nbuckets);
     if (!nbuckets) {
         diag_oom();
@@ -65,7 +64,7 @@ static void rehash(LangSymtab *tab) {
         LangSymNode *node = tab->buckets[i];
         while (node) {
             LangSymNode *next = node->next;
-            uint64_t     h = hash_name(node->sym.name) % nb;
+            uint64_t h = hash_name(node->sym.name) % nb;
             node->next = nbuckets[h];
             nbuckets[h] = node;
             node = next;
@@ -76,15 +75,13 @@ static void rehash(LangSymtab *tab) {
     tab->nbuckets = nb;
 }
 
-bool lang_symtab_define(LangSymtab *tab, const char *file, const char *name,
-                        int section, uint64_t base, uint64_t offset,
-                        int line, int col) {
+bool lang_symtab_define(LangSymtab *tab, const char *file, const char *name, int section,
+                        uint64_t base, uint64_t offset, int line, int col) {
     const LangSymbol *old = lang_symtab_find(tab, name);
     if (old) {
-        diag_error_c_at("SY001", file, line, col, "duplicate symbol '%s'",
-                        name);
-        diag_note_c_at("SY002", file, old->line, old->col,
-                       "previous definition of '%s' was here", name);
+        diag_error_c_at("SY001", file, line, col, "duplicate symbol '%s'", name);
+        diag_note_c_at("SY002", file, old->line, old->col, "previous definition of '%s' was here",
+                       name);
         return false;
     }
 

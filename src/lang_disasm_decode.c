@@ -2,7 +2,6 @@
 
 /* lang_disasm_decode.c: 候选索引、前缀/ModRM/SIB 解码、宽度与立即数长度。 */
 
-
 /* ================================================================
  * 候选索引：按 (class, map, opc) 分桶，桶内保持表序（ADR-0053 D1）
  * ================================================================ */
@@ -19,8 +18,7 @@ int fixed_pfx_count(const InsnForm *f) {
     int k = 0;
     while (k < (int)f->nfix && k < 2) {
         unsigned char b = f->fix[k];
-        if (b == 0x66 || b == 0xF2 || b == 0xF3 ||
-            (b >= 0x40 && b <= 0x4F)) {
+        if (b == 0x66 || b == 0xF2 || b == 0xF3 || (b >= 0x40 && b <= 0x4F)) {
             k++;
             continue;
         }
@@ -28,7 +26,6 @@ int fixed_pfx_count(const InsnForm *f) {
     }
     return k;
 }
-
 
 /* 返回的字节数**含**被跳过的前缀字节，调用方据此继续校验剩余固定字节。 */
 int fixed_split(const InsnForm *f, int *map, int *opc) {
@@ -39,7 +36,7 @@ int fixed_split(const InsnForm *f, int *map, int *opc) {
         return k;
     }
     const unsigned char *p = &f->fix[k];
-    int                 n = (int)f->nfix - k;
+    int n = (int)f->nfix - k;
     if (p[0] == 0x0F && n >= 2) {
         if (n >= 3 && (p[1] == 0x38 || p[1] == 0x3A)) {
             *map = p[1] == 0x38 ? 2 : 3;
@@ -89,20 +86,26 @@ static int form_keys(const InsnForm *f, int *maps, int *opcs) {
     return n;
 }
 
-
 /* kind → 索引分类：0 传统、1 VEX/XOP、2 EVEX、3 3DNow!、4 APX REX2。
  * 3DNow! 单独一类是因为它的 (map=1, opc=0x0F) 与传统映射的 `0F 0F`
  * 在字节上重叠，靠 class 区分而不是靠 opc。XOP 与 VEX 同类：两者的
  * map 值域（1–3 与 8–10）不重叠，桶本身就能分开。 */
 static int kind_class(unsigned kind) {
     switch (kind) {
-    case 0: return 1;
-    case 6: return 2;
-    case 10: return 3;
-    case 11: return 1;
-    case 12: return 4;
-    case 13: return 5;
-    default: return 0;
+    case 0:
+        return 1;
+    case 6:
+        return 2;
+    case 10:
+        return 3;
+    case 11:
+        return 1;
+    case 12:
+        return 4;
+    case 13:
+        return 5;
+    default:
+        return 0;
     }
 }
 
@@ -121,8 +124,7 @@ static void index_build(void) {
         }
         int nk = form_keys(&INSN_FORMS[i], maps, opcs);
         for (int k = 0; k < nk; k++) {
-            if (maps[k] >= 0 && maps[k] < BUCKET_MAPS && opcs[k] >= 0 &&
-                opcs[k] < 256) {
+            if (maps[k] >= 0 && maps[k] < BUCKET_MAPS && opcs[k] >= 0 && opcs[k] < 256) {
                 nedges++;
             }
         }
@@ -161,8 +163,7 @@ static void index_build(void) {
         int cls = kind_class(f->kind);
         int nk = form_keys(f, maps, opcs);
         for (int k = 0; k < nk; k++) {
-            if (maps[k] < 0 || maps[k] >= BUCKET_MAPS || opcs[k] < 0 ||
-                opcs[k] >= 256) {
+            if (maps[k] < 0 || maps[k] >= BUCKET_MAPS || opcs[k] < 0 || opcs[k] >= 256) {
                 continue;
             }
             int slot = ((cls * BUCKET_MAPS + maps[k]) * 256) + opcs[k];
@@ -200,12 +201,11 @@ static void index_build(void) {
     g_idx.built = true;
 }
 
-
 /* 取桶首边；沿 edge_next 走。 */
 int bucket_head(int cls, int map, int opc) {
     index_build();
-    if (!g_idx.head || cls < 0 || cls >= BUCKET_CLASSES || map < 0 ||
-        map >= BUCKET_MAPS || opc < 0 || opc >= 256) {
+    if (!g_idx.head || cls < 0 || cls >= BUCKET_CLASSES || map < 0 || map >= BUCKET_MAPS ||
+        opc < 0 || opc >= 256) {
         return -1;
     }
     return g_idx.head[((cls * BUCKET_MAPS + map) * 256) + opc];
@@ -224,7 +224,6 @@ int edge_form_at(int edge) {
     }
     return g_idx.edge_form[edge];
 }
-
 
 /* form 下标 → 助记符（InsnForm 自身不带 mn）。
  *
@@ -270,7 +269,6 @@ int rd8(Ctx *c) {
     return -1;
 }
 
-
 /* 读小端 n 字节（n ≤ 8）；不足时返回 false 且不推进游标。 */
 bool rd_le(Ctx *c, int n, uint64_t *v) {
     if (c->i + (size_t)n > c->avail) {
@@ -286,24 +284,14 @@ bool rd_le(Ctx *c, int n, uint64_t *v) {
     return true;
 }
 
-bool rex_w(const Ctx *c) {
-    return c->rex >= 0 && (c->rex & 8) != 0;
-}
-
+bool rex_w(const Ctx *c) { return c->rex >= 0 && (c->rex & 8) != 0; }
 
 /* REX 扩展位：B 影响 rm/opcode 寄存器，X 影响 SIB.index，R 影响 reg。 */
-int rex_b(const Ctx *c) {
-    return (c->rex >= 0 && (c->rex & 1)) ? 8 : 0;
-}
+int rex_b(const Ctx *c) { return (c->rex >= 0 && (c->rex & 1)) ? 8 : 0; }
 
-static int rex_x(const Ctx *c) {
-    return (c->rex >= 0 && (c->rex & 2)) ? 8 : 0;
-}
+static int rex_x(const Ctx *c) { return (c->rex >= 0 && (c->rex & 2)) ? 8 : 0; }
 
-static int rex_r(const Ctx *c) {
-    return (c->rex >= 0 && (c->rex & 4)) ? 8 : 0;
-}
-
+static int rex_r(const Ctx *c) { return (c->rex >= 0 && (c->rex & 4)) ? 8 : 0; }
 
 /* ================================================================
  * ModRM / SIB / 内存操作数
@@ -435,7 +423,6 @@ bool decode_modrm(Ctx *c) {
     return true;
 }
 
-
 /* 形式隐含的操作数宽度（字节）。gprW 一类「随宽度」的返回 0，由调用方
  * 用 opsz 补。 */
 int form_width(const InsnForm *f) {
@@ -466,7 +453,6 @@ int form_width(const InsnForm *f) {
     }
     return 0;
 }
-
 
 /* 0x66 与 REX.W 是否与形式宽度自洽。宽度 1 的形式不吃 0x66。 */
 bool width_ok(const Ctx *c, const InsnForm *f, int w) {
@@ -500,27 +486,33 @@ bool width_ok(const Ctx *c, const InsnForm *f, int w) {
     return false;
 }
 
-
 /* 立即数字节数；-1 表示未识别。 */
 int imm_len(const Ctx *c, const InsnForm *f, int w) {
     (void)w;
     switch (f->imm) {
-    case 0: return 0;
+    case 0:
+        return 0;
     case 1: /* ib */
     case 2: /* ibu */
     case 3: /* ibs */
     case 9: /* n1 */
         return f->imm == 9 ? 0 : 1;
-    case 4: return 2;  /* iw */
-    case 5: return 4;  /* id */
-    case 6: return 4;  /* is：16 位 2 字节、32/64 位 4 字节 */
-    case 7: return c->opsz == 16 ? 2 : 4; /* iz */
-    case 8: return c->opsz / 8;           /* io */
-    case 10: return 4;                    /* idz（ADR-0180 D3） */
-    default: return -1;
+    case 4:
+        return 2; /* iw */
+    case 5:
+        return 4; /* id */
+    case 6:
+        return 4; /* is：16 位 2 字节、32/64 位 4 字节 */
+    case 7:
+        return c->opsz == 16 ? 2 : 4; /* iz */
+    case 8:
+        return c->opsz / 8; /* io */
+    case 10:
+        return 4; /* idz（ADR-0180 D3） */
+    default:
+        return -1;
     }
 }
-
 
 /* 传统 SSE（kind 1）：ModRM 恒存在，pp 已由外层匹配。 */
 /* ================================================================
@@ -532,7 +524,7 @@ int imm_len(const Ctx *c, const InsnForm *f, int w) {
  * （Intel SDM 的判别规则，汇编器侧 `emit_vex_prefix` 保证合法 VEX 满足它）。 */
 bool parse_vex(Ctx *c, int lead) {
     size_t start = c->i;
-    int    b2 = rd8(c);
+    int b2 = rd8(c);
     if (b2 < 0) {
         return false;
     }
@@ -590,14 +582,13 @@ bool parse_vex(Ctx *c, int lead) {
     return true;
 }
 
-
 /* XOP 前缀（3 字节：8F R̄X̄B̄|map | W vvvv L pp）。判别规则：0x8F 的第二
  * 字节低 5 位（map）为 8/9/10 时按 XOP 解析；`pop r/m` 的 ModRM.reg 恒为
  * 0（唯一合法组号），低 5 位因而恒在 0–7，不会误判（ADR-0153）。NASM
  * 实测 XOP 在 16/32/64 位模式都可用，故不做模式门控。 */
 bool parse_xop(Ctx *c) {
     size_t start = c->i;
-    int    b2 = rd8(c);
+    int b2 = rd8(c);
     if (b2 < 0) {
         c->i = start;
         return false;
@@ -631,7 +622,6 @@ bool parse_xop(Ctx *c) {
     return true;
 }
 
-
 /* EVEX 前缀（4 字节：62 P0 P1 P2）。位域紧贴编码器 emit_evex_prefix()：
  *   P0 = R̄X̄B̄R̄' 0 mmm    mmm 3 位（1=0F、2=0F38、3=0F3A、5=MAP5、6=MAP6、
  *                        7=MAP7（MSR imm32，ADR-0205）；0/4 非法，
@@ -656,8 +646,7 @@ bool parse_evex(Ctx *c) {
     /* APX map4（ADR-0172 D2）把 P0 bit3 借作 rm 的 bit4（B4 补码），
      * 其它映射下它仍是必须为 0 的保留位。 */
     bool apx_m4 = mm == 4;
-    if (mm == 0 || mm == 7 || (!apx_m4 && (p0 & 0x08) != 0) ||
-        (p1 & 0x04) == 0) {
+    if (mm == 0 || mm == 7 || (!apx_m4 && (p0 & 0x08) != 0) || (p1 & 0x04) == 0) {
         /* 不是合法 EVEX（mm=0/7 / P0 保留位 / P1 固定位）。mm=4 是 APX
          * EVEX map4（PUSH2/POP2，ADR-0170），不是保留值。游标留在
          * 前缀+操作码之后，让上层把「62 + 前缀 + 操作码」整体按 db 输出。 */
@@ -670,12 +659,11 @@ bool parse_evex(Ctx *c) {
     /* 四个补码位：R̄/X̄/B̄ 是常规的 bit3 扩展，R̄' 补 reg 的 bit4；
      * 寄存器直连时 X̄ 改去补 rm 的 bit4（见 decode_modrm）；APX map4
      * 改由 P0 bit3 补 rm 的 bit4（ADR-0172 D2）。 */
-    int r3 = (p0 & 0x80) ? 0 : 4;  /* REX.R */
-    int x3 = (p0 & 0x40) ? 0 : 2;  /* REX.X */
-    int b3 = (p0 & 0x20) ? 0 : 1;  /* REX.B */
-    int x5 = apx_m4 ? ((p0 & 0x08) ? 16 : 0)
-                    : ((p0 & 0x40) ? 0 : 16); /* 寄存器直连 rm 的 bit4 */
-    int r5 = (p0 & 0x10) ? 0 : 16; /* reg 的 bit4 */
+    int r3 = (p0 & 0x80) ? 0 : 4;                                      /* REX.R */
+    int x3 = (p0 & 0x40) ? 0 : 2;                                      /* REX.X */
+    int b3 = (p0 & 0x20) ? 0 : 1;                                      /* REX.B */
+    int x5 = apx_m4 ? ((p0 & 0x08) ? 16 : 0) : ((p0 & 0x40) ? 0 : 16); /* 寄存器直连 rm 的 bit4 */
+    int r5 = (p0 & 0x10) ? 0 : 16;                                     /* reg 的 bit4 */
     int w = (p1 >> 7) & 1;
     int vvvv = (~p1 >> 3) & 0xF;
     int v4 = (p2 & 0x08) ? 0 : 16;
@@ -700,7 +688,6 @@ bool parse_evex(Ctx *c) {
     return true;
 }
 
-
 /* 形式要求的 L / LL。编码器（`form_ll`）的口径：形式写了 L0/L1/L2
  * 就用它；否则看**被记宽度的那个操作数**（存储形式看最后一个，其余看
  * 第一个）的寄存器宽度——`vpermd ymm,ymm,ymm/m256` 这类行没有 L 标志，
@@ -724,7 +711,6 @@ int form_l_expected(const InsnForm *f) {
     return d->reg_w == 64 ? 2 : (d->reg_w == 32 ? 1 : 0);
 }
 
-
 /* 形式的任何操作数是不是 VSIB 变址（gather/scatter）。 */
 bool form_has_vsib(const InsnForm *f) {
     for (unsigned i = 0; i < f->nops; i++) {
@@ -734,7 +720,6 @@ bool form_has_vsib(const InsnForm *f) {
     }
     return false;
 }
-
 
 /* 该类型词是否接受内存操作数。与汇编器侧 match_gpr_desc / match_vpath_desc
  * 同口径：**gpr 族的 mem_w 只当宽度**（`rm8` 的 mem_w = 0 仍可以是内存），
@@ -749,7 +734,6 @@ static bool op_allows_mem(const InsnOpDesc *d) {
     }
     return d->mem_w != 0;
 }
-
 
 /* rm 位置的操作数是寄存器还是内存。数据表把两种情况写成**两行同编码的
  * 形式**（`vpmovdb xmm,zmm` 与 `vpmovdb m128,zmm`；`vmovsd xmm,xmm,xmm`
@@ -770,7 +754,6 @@ bool form_rm_ok(const InsnForm *f, int rm_idx, bool mem) {
     return true;
 }
 
-
 /* ================================================================
  * 入口
  * ================================================================ */
@@ -778,16 +761,22 @@ bool form_rm_ok(const InsnForm *f, int rm_idx, bool mem) {
 /* 段前缀字节 → 下标；非段前缀返回 -1。 */
 static int seg_prefix_index(int b) {
     switch (b) {
-    case 0x26: return 0;
-    case 0x2E: return 1;
-    case 0x36: return 2;
-    case 0x3E: return 3;
-    case 0x64: return 4;
-    case 0x65: return 5;
-    default: return -1;
+    case 0x26:
+        return 0;
+    case 0x2E:
+        return 1;
+    case 0x36:
+        return 2;
+    case 0x3E:
+        return 3;
+    case 0x64:
+        return 4;
+    case 0x65:
+        return 5;
+    default:
+        return -1;
     }
 }
-
 
 /* APX REX2（ADR-0171 D4 / ADR-0172 D3）：D5 之后还有 payload 与
  * base|reg3 两个字节。payload 只认 08/09（R0–15）与 18/19（R16–31）：
@@ -813,8 +802,7 @@ bool parse_rex2(Ctx *c) {
     c->rex2_reg = (opc & 7) | ((payload & 1) << 3) | (payload & 0x10);
     /* kind 12（pushp/popp）形状：W=1，只有 B3/B4 可动，操作码 50–5F。
      * 形状不符时按通用 REX2 走传统桶（ADR-0177 D6）。 */
-    c->rex2_kind12 = (payload & 0x08) != 0 &&
-                     (payload & ~(0x08 | 0x01 | 0x10)) == 0 &&
+    c->rex2_kind12 = (payload & 0x08) != 0 && (payload & ~(0x08 | 0x01 | 0x10)) == 0 &&
                      ((opc & 0xF8) == 0x50 || (opc & 0xF8) == 0x58);
     /* kind 13（ADR-0201）：payload 为 0（无寄存器、W=0）且操作码 A1，
      * 后面固定跟 8 字节绝对地址。只用于 `jmpabs`。 */
@@ -831,7 +819,6 @@ bool parse_rex2(Ctx *c) {
     c->mem_index4 = (payload & 0x20) ? 16 : 0;
     return true;
 }
-
 
 /* 前缀扫描。返回 false 表示字节不足以构成指令。 */
 bool scan_prefixes(Ctx *c) {
@@ -857,8 +844,14 @@ bool scan_prefixes(Ctx *c) {
             }
             c->i++;
             continue;
-        case 0x67: c->has67 = true; c->i++; continue;
-        case 0xF0: c->lock = true; c->i++; continue;
+        case 0x67:
+            c->has67 = true;
+            c->i++;
+            continue;
+        case 0xF0:
+            c->lock = true;
+            c->i++;
+            continue;
         case 0xF2:
             c->repne = true;
             if (c->npfx < 2) {
@@ -873,7 +866,8 @@ bool scan_prefixes(Ctx *c) {
             }
             c->i++;
             continue;
-        default: break;
+        default:
+            break;
         }
         if (c->bits == 64 && b >= 0x40 && b <= 0x4F) {
             c->rex = b;
@@ -884,7 +878,6 @@ bool scan_prefixes(Ctx *c) {
     }
     return c->i < c->avail;
 }
-
 
 /* 按前缀算出生效的操作数/地址宽度。 */
 void compute_widths(Ctx *c) {
@@ -906,7 +899,6 @@ void compute_widths(Ctx *c) {
     c->adsz = adsz;
 }
 
-
 /* 形式能解码 ≠ tatum 语法能重编。`/s`（存储到 r/m）的内存目的若类型词
  * 的寄存器宽度与内存宽度不同，源码只能二选一：写寄存器宽度会把共享宽度
  * 带到那一边（`mov dword [rax], es` 被 `mem_w` 拒收），写内存宽度又编码
@@ -923,6 +915,6 @@ bool store_mem_width_differs(const Ctx *c, const InsnForm *f) {
     const InsnOpDesc *rd = &INSN_OP_DESCS[f->ops[0]];
     /* flags 的 bit0 / bit6 = OPF_VEC / OPF_VEC_ANY（与 lang_asm.c 的枚举
      * 同值；本文件按既有写法用字面量）。 */
-    return rd->kind == 0 && rd->reg_w > 0 && rd->mem_w > 0 &&
-           !(rd->flags & (1 | 64)) && rd->reg_w != rd->mem_w;
+    return rd->kind == 0 && rd->reg_w > 0 && rd->mem_w > 0 && !(rd->flags & (1 | 64)) &&
+           rd->reg_w != rd->mem_w;
 }

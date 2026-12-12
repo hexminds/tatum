@@ -6,9 +6,7 @@
 /* 地址尺寸（bit）由操作数决定，模式只提供默认值（ADR-0023 D1）：
  * 有基址取基址宽度、无基址取变址宽度（VSIB 的向量变址不参与）、
  * 都没有则取模式默认（bits 16 → 16，bits 32 → 32，bits 64 → 64）。 */
-int mode_addr_bits(const Asm *a) {
-    return a->bits == 16 ? 16 : (a->bits == 32 ? 32 : 64);
-}
+int mode_addr_bits(const Asm *a) { return a->bits == 16 ? 16 : (a->bits == 32 ? 32 : 64); }
 
 int mem_addr_bits(const Asm *a, const Operand *m) {
     if (m->base) {
@@ -20,22 +18,17 @@ int mem_addr_bits(const Asm *a, const Operand *m) {
     return mode_addr_bits(a);
 }
 
-
 /* 地址尺寸前缀（0x67）的判据与 want_size_prefix 同构：地址尺寸不等于
  * 本模式的默认地址尺寸。注意两者默认值不同——操作数尺寸在 64 位模式
  * 默认 32，地址尺寸在 64 位模式默认 64，故 0x67 只由 32 位地址触发。 */
-static bool want_addr_prefix(const Asm *a, int abits) {
-    return abits != mode_addr_bits(a);
-}
-
+static bool want_addr_prefix(const Asm *a, int abits) { return abits != mode_addr_bits(a); }
 
 /* 解析 [base + index*scale + disp]，确定 ModRM/SIB 形态与位移长度。
  * 含符号引用的位移固定使用 32 位，保证两趟长度一致。 */
 /* disp8_scale：disp8 的缩放系数（EVEX disp8×N 压缩元组；0 表示该形式
  * 不做压缩，传统/VEX 路径与无元组的 EVEX 行都传 0）。选择 disp8 时
  * 位移值必须能被 N 整除且商落在有符号 8 位。 */
-bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
-                        int disp8_scale, RefAccess acc) {
+bool mem_analyze(Asm *a, const Operand *m, MemEnc *me, int disp8_scale, RefAccess acc) {
     memset(me, 0, sizeof *me);
     bool pass2 = a->pass == 2;
     bool has_sym = m->disp && m->disp_has_symbol;
@@ -46,13 +39,12 @@ bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
 
     if (m->disp) {
         if (lang_fmt_is_obj(a->format) && pass2 && has_sym) {
-            int64_t     field = 0;
-            bool        has_reloc = false;
+            int64_t field = 0;
+            bool has_reloc = false;
             const char *name = NULL;
-            int         sec_idx = -1;
-            if (!eval_write(a, m->disp, &field, &has_reloc, &name,
-                            &sec_idx, acc, m->rip_rel, &me->reloc_wrt,
-                            NULL)) {
+            int sec_idx = -1;
+            if (!eval_write(a, m->disp, &field, &has_reloc, &name, &sec_idx, acc, m->rip_rel,
+                            &me->reloc_wrt, NULL)) {
                 return false;
             }
             v = field;
@@ -113,8 +105,7 @@ bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
             me->mod = 0;
             me->disp_len = 2;
             me->disp = (uint64_t)v;
-            if (!me->has_reloc && (pass2 || !has_sym) &&
-                !value_fits(v, 16, false)) {
+            if (!me->has_reloc && (pass2 || !has_sym) && !value_fits(v, 16, false)) {
                 diag_error_c_at("AS076", a->file, m->line, m->col,
                                 "address %" PRId64 " is not 16-bit", v);
                 return false;
@@ -125,8 +116,7 @@ bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
         /* 含符号位移：仅 ASM86 V2.0 + bin 且值已知时才允许 disp8；
          * 其余情况（含 V1.0 与对象格式）仍固定 disp16（ADR-0163）。 */
         if (has_sym &&
-            !(a->compat_asm86 >= 2 && !lang_fmt_is_obj(a->format) &&
-              (pass2 || v2_sym_known))) {
+            !(a->compat_asm86 >= 2 && !lang_fmt_is_obj(a->format) && (pass2 || v2_sym_known))) {
             dl = 2;
         } else if (v == 0 && !bp_based) {
             dl = 0;
@@ -135,11 +125,9 @@ bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
         } else {
             dl = 2;
         }
-        if (dl == 2 && !me->has_reloc && (!has_sym || pass2) &&
-            !disp_fits(v, 16)) {
+        if (dl == 2 && !me->has_reloc && (!has_sym || pass2) && !disp_fits(v, 16)) {
             diag_error_c_at("AS077", a->file, m->line, m->col,
-                            "displacement %" PRId64 " out of range for disp16",
-                            v);
+                            "displacement %" PRId64 " out of range for disp16", v);
             return false;
         }
         me->disp_len = dl;
@@ -159,8 +147,7 @@ bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
             me->has_sib = false;
             me->disp_len = 4;
             me->disp = (uint64_t)v;
-            if (!me->has_reloc && (pass2 || !has_sym) &&
-                !value_fits(v, 32, true)) {
+            if (!me->has_reloc && (pass2 || !has_sym) && !value_fits(v, 32, true)) {
                 diag_error_c_at("AS078", a->file, m->line, m->col,
                                 "address %" PRId64 " is not 32-bit", v);
                 return false;
@@ -190,9 +177,8 @@ bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
     int dl;
     bool compress = disp8_scale > 0;
     int64_t q = compress ? v / disp8_scale : v;
-    bool fits8 = compress
-                     ? (v % disp8_scale == 0 && value_fits(q, 8, true))
-                     : value_fits(v, 8, true);
+    bool fits8 =
+        compress ? (v % disp8_scale == 0 && value_fits(q, 8, true)) : value_fits(v, 8, true);
     if (has_sym || m->addr_force32) {
         dl = 4;
     } else if (b3 == 5) {
@@ -211,8 +197,7 @@ bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
                         "displacement %" PRId64 " out of range for disp8", v);
         return false;
     }
-    if (dl == 4 && !me->has_reloc && (!has_sym || pass2) &&
-        !value_fits(v, 32, true)) {
+    if (dl == 4 && !me->has_reloc && (!has_sym || pass2) && !value_fits(v, 32, true)) {
         diag_error_c_at("AS080", a->file, m->line, m->col,
                         "displacement %" PRId64 " out of range for disp32", v);
         return false;
@@ -234,14 +219,11 @@ bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
     return true;
 }
 
-
 /* ================================================================
  * 基础编码工具
  * ================================================================ */
 
-void put8(SBuf *b, unsigned v) {
-    sbuf_putc(b, (char)(v & 0xFF));
-}
+void put8(SBuf *b, unsigned v) { sbuf_putc(b, (char)(v & 0xFF)); }
 
 void put_le(SBuf *b, uint64_t v, int n) {
     for (int i = 0; i < n; i++) {
@@ -249,22 +231,18 @@ void put_le(SBuf *b, uint64_t v, int n) {
     }
 }
 
-bool expect_nops(Asm *a, const char *mn, int got, int want, int line,
-                        int col) {
+bool expect_nops(Asm *a, const char *mn, int got, int want, int line, int col) {
     if (got == want) {
         return true;
     }
-    diag_error_c_at("AS081", a->file, line, col,
-                    "instruction '%s' expects %d operand%s, got %d", mn, want,
-                    want == 1 ? "" : "s", got);
+    diag_error_c_at("AS081", a->file, line, col, "instruction '%s' expects %d operand%s, got %d",
+                    mn, want, want == 1 ? "" : "s", got);
     return false;
 }
 
-
 /* 计算 REX 字节并判断是否需要写出。 */
-bool build_rex(Asm *a, bool w, int reg_field, const Operand *rmop,
-                      const MemEnc *me, const Operand *ops, int nops, int line,
-                      int col, int *rex_out, bool *need_out) {
+bool build_rex(Asm *a, bool w, int reg_field, const Operand *rmop, const MemEnc *me,
+               const Operand *ops, int nops, int line, int col, int *rex_out, bool *need_out) {
     if (a->bits != 64) {
         /* 16/32 位模式都没有 REX。寄存器可用性（编号 ≥ 8 与 spl/dil 一类）
          * 已在 `emit_insn_form` 入口统一校验（ADR-0041）——本函数是唯一
@@ -283,8 +261,8 @@ bool build_rex(Asm *a, bool w, int reg_field, const Operand *rmop,
     if (rmop && rmop->kind == OP_REG && rmop->reg->code >= 8) {
         b = true;
     }
-    bool        need = w || r || x || b;
-    bool        high8 = false;
+    bool need = w || r || x || b;
+    bool high8 = false;
     const char *high_name = NULL;
 
     for (int i = 0; i < nops; i++) {
@@ -315,7 +293,6 @@ bool build_rex(Asm *a, bool w, int reg_field, const Operand *rmop,
     return true;
 }
 
-
 /* 该操作数宽度在本模式下是否需要 0x66（ADR-0020 D1）。
  *
  * 判据只有一句：宽度不等于本模式的默认操作数尺寸。默认尺寸是
@@ -332,10 +309,9 @@ bool want_size_prefix(const Asm *a, int width) {
     return (a->bits == 16) ? (width == 4) : (width == 2);
 }
 
-
 /* 写出 ModRM/SIB/位移。me 为 NULL 表示操作数是寄存器或 RIP 相对。 */
-bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
-                       const MemEnc *me, int line, int col) {
+bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field, const MemEnc *me, int line,
+                int col) {
     if (rmop->kind == OP_REG) {
         put8(b, 0xC0 | ((reg_field & 7) << 3) | (rmop->reg->code & 7));
         return true;
@@ -347,16 +323,15 @@ bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
              * 都尚未写入），记录回填项，由 resolve_rip_fixes 在指令
              * 完整拼装后统一求值并写入 disp32。 */
             if (a->n_rip_fixes == a->cap_rip_fixes) {
-                size_t  ncap = a->cap_rip_fixes ? a->cap_rip_fixes * 2 : 4;
-                RipFix *nv =
-                    (RipFix *)xrealloc(a->rip_fixes, ncap * sizeof *nv);
+                size_t ncap = a->cap_rip_fixes ? a->cap_rip_fixes * 2 : 4;
+                RipFix *nv = (RipFix *)xrealloc(a->rip_fixes, ncap * sizeof *nv);
                 a->rip_fixes = nv;
                 a->cap_rip_fixes = ncap;
             }
             RipFix *fx = &a->rip_fixes[a->n_rip_fixes++];
             fx->expr = rmop->disp;
             ((Operand *)rmop)->disp = NULL; /* 所有权转移给回填项 */
-            fx->off = b->len; /* disp32 在指令体内的起始偏移 */
+            fx->off = b->len;               /* disp32 在指令体内的起始偏移 */
             fx->line = rmop->line;
             fx->col = rmop->col;
             fx->acc = op_access(a, rmop);
@@ -366,12 +341,8 @@ bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
     }
     put8(b, (me->mod << 6) | ((reg_field & 7) << 3) | (me->rm & 7));
     if (me->has_sib) {
-        int ss = me->sib_scale == 1   ? 0
-                 : me->sib_scale == 2 ? 1
-                 : me->sib_scale == 4 ? 2
-                                      : 3;
-        put8(b, (ss << 6) | ((me->sib_index & 7) << 3) |
-                    (me->sib_base & 7));
+        int ss = me->sib_scale == 1 ? 0 : me->sib_scale == 2 ? 1 : me->sib_scale == 4 ? 2 : 3;
+        put8(b, (ss << 6) | ((me->sib_index & 7) << 3) | (me->sib_base & 7));
     }
     /* disp 字段在节内的起点：此刻 b 里还没有位移字节。 */
     uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + b->len);
@@ -379,30 +350,29 @@ bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
     if (me->has_reloc && me->reloc_wrt) {
         /* `wrt` 的绝对位移（ADR-0090 D3、ADR-0092 D2–D6）：字段值与加数
          * 都先按公式改写，再写字节。 */
-        uint32_t type   = 0;
-        int64_t  addend = 0;
-        int64_t  field  = (int64_t)me->disp;
-        if (!wrt_field(a, me->reloc_wrt, false, me->disp_len, true, field, off,
-                       &type, &field, &addend, line, col)) {
+        uint32_t type = 0;
+        int64_t addend = 0;
+        int64_t field = (int64_t)me->disp;
+        if (!wrt_field(a, me->reloc_wrt, false, me->disp_len, true, field, off, &type, &field,
+                       &addend, line, col)) {
             return false;
         }
         dispv = (uint64_t)field;
-        if (!reloc_add(a, a->cur, off, type, me->reloc_name,
-                       me->reloc_sec_idx, addend, line, col)) {
+        if (!reloc_add(a, a->cur, off, type, me->reloc_name, me->reloc_sec_idx, addend, line,
+                       col)) {
             return false;
         }
     }
     put_le(b, dispv, me->disp_len);
     if (me->has_reloc && !me->reloc_wrt) {
         /* [abs sym]：disp32 绝对 → R_X86_64_32S，加数 = 字段值 */
-        if (!reloc_add(a, a->cur, off, LANG_R_X86_64_32S, me->reloc_name,
-                       me->reloc_sec_idx, (int64_t)me->disp, line, col)) {
+        if (!reloc_add(a, a->cur, off, LANG_R_X86_64_32S, me->reloc_name, me->reloc_sec_idx,
+                       (int64_t)me->disp, line, col)) {
             return false;
         }
     }
     return true;
 }
-
 
 /* 指令完整拼装后求值 RIP 相对位移并回填。b 为包含前缀与全部指令
  * 字节的最终缓冲，pfx_len 为指令体外的前缀字节数（lock/rep）。 */
@@ -410,44 +380,41 @@ bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
     for (size_t i = 0; i < a->n_rip_fixes; i++) {
         RipFix *fx = &a->rip_fixes[i];
         int64_t disp;
-        uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len +
-                                  (size_t)pfx_len + fx->off);
+        uint32_t off = (uint32_t)(a->secs[a->cur].bytes.len + (size_t)pfx_len + fx->off);
         if (lang_fmt_is_obj(a->format) && expr_has_symbol(a, fx->expr)) {
-            int64_t     field = 0;
-            bool        has_reloc = false;
+            int64_t field = 0;
+            bool has_reloc = false;
             const char *name = NULL;
             const char *wrt = NULL;
-            int         sec_idx = -1;
-            if (!eval_write(a, fx->expr, &field, &has_reloc, &name,
-                            &sec_idx, fx->acc, true, &wrt, NULL)) {
+            int sec_idx = -1;
+            if (!eval_write(a, fx->expr, &field, &has_reloc, &name, &sec_idx, fx->acc, true, &wrt,
+                            NULL)) {
                 return false;
             }
             if (has_reloc && wrt) {
                 /* PC 相对形态（ADR-0090 D3、ADR-0092 D3–D4）：rip-relative
                  * 内存与 `call`/`jmp` 共用一套口径，加数 = 字段值 − 4。 */
-                uint32_t type   = 0;
-                int64_t  addend = 0;
-                if (!wrt_field(a, wrt, true, 4, false, field, 0, &type, &field,
-                               &addend, fx->line, fx->col)) {
+                uint32_t type = 0;
+                int64_t addend = 0;
+                if (!wrt_field(a, wrt, true, 4, false, field, 0, &type, &field, &addend, fx->line,
+                               fx->col)) {
                     return false;
                 }
-                if (!reloc_add(a, a->cur, off, type, name, sec_idx, addend,
-                               fx->line, fx->col)) {
+                if (!reloc_add(a, a->cur, off, type, name, sec_idx, addend, fx->line, fx->col)) {
                     return false;
                 }
                 disp = field;
             } else if (has_reloc) {
                 /* 字段写用户位移；加数 = 字段值 − 4。 */
-                if (!reloc_add(a, a->cur, off, LANG_R_X86_64_PC32, name,
-                               sec_idx, field - 4, fx->line, fx->col)) {
+                if (!reloc_add(a, a->cur, off, LANG_R_X86_64_PC32, name, sec_idx, field - 4,
+                               fx->line, fx->col)) {
                     return false;
                 }
                 disp = field;
             } else {
                 /* 纯常量 / 同节差消解：与旧路径一致按位移写出。 */
-                uint64_t insn_addr = a->org_base +
-                                     a->secs[a->cur].file_off +
-                                     a->secs[a->cur].bytes.len;
+                uint64_t insn_addr =
+                    a->org_base + a->secs[a->cur].file_off + a->secs[a->cur].bytes.len;
                 int64_t next = (int64_t)insn_addr + (int64_t)b->len;
                 disp = field - next;
                 if (!value_fits(disp, 32, true)) {
@@ -461,8 +428,7 @@ bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
             if (!asm_eval(a, fx->expr, &target, fx->acc)) {
                 return false;
             }
-            uint64_t insn_addr = a->org_base + a->secs[a->cur].file_off +
-                                 a->secs[a->cur].bytes.len;
+            uint64_t insn_addr = a->org_base + a->secs[a->cur].file_off + a->secs[a->cur].bytes.len;
             int64_t next = (int64_t)insn_addr + (int64_t)b->len;
             disp = target - next;
             if (!value_fits(disp, 32, true)) {
@@ -473,8 +439,7 @@ bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
         }
         size_t off2 = (size_t)pfx_len + fx->off;
         for (int k = 0; k < 4; k++) {
-            b->data[off2 + (size_t)k] =
-                (char)(((uint32_t)disp >> (8 * k)) & 0xFF);
+            b->data[off2 + (size_t)k] = (char)(((uint32_t)disp >> (8 * k)) & 0xFF);
         }
     }
     /* 已回填完毕，释放表达式并复位，避免下一条语句重复处理。 */
@@ -516,4 +481,3 @@ bool emit_addr_prefix(Asm *a, const OperandList *ol, SBuf *b) {
     put8(b, 0x67);
     return true;
 }
-

@@ -27,9 +27,7 @@ static bool ar_bad_build(const char *what) {
 
 /* ---- 写出 ---------------------------------------------------------- */
 
-static size_t ar_pad(size_t n) {
-    return n & 1u;
-}
+static size_t ar_pad(size_t n) { return n & 1u; }
 
 static bool ar_put_decimal10(char *dst, size_t size) {
     char tmp[24];
@@ -85,17 +83,15 @@ static void ar_put_u16le(SBuf *out, uint16_t v) {
 
 typedef struct {
     const char *name;
-    size_t      member;
+    size_t member;
 } ArSymRef;
 
-bool ar_lib_build(ArMember *members, size_t n_members, uint8_t **out_buf,
-                  size_t *out_len) {
+bool ar_lib_build(ArMember *members, size_t n_members, uint8_t **out_buf, size_t *out_len) {
     /* 跨成员同名与重复符号：先判，后写。 */
     for (size_t i = 0; i < n_members; i++) {
         for (size_t j = i + 1; j < n_members; j++) {
             if (strcmp(members[i].name, members[j].name) == 0) {
-                diag_error_c("AR005", "tatum-ar", 0,
-                             "duplicate archive member name '%s'",
+                diag_error_c("AR005", "tatum-ar", 0, "duplicate archive member name '%s'",
                              members[i].name);
                 return false;
             }
@@ -110,11 +106,9 @@ bool ar_lib_build(ArMember *members, size_t n_members, uint8_t **out_buf,
             for (size_t k = 0; k < i; k++) {
                 for (size_t l = 0; l < members[k].n_syms; l++) {
                     if (strcmp(members[i].syms[j], members[k].syms[l]) == 0) {
-                        diag_error_c(
-                            "AR006", "tatum-ar", 0,
-                            "public symbol '%s' is defined by both '%s' and '%s'",
-                            members[i].syms[j], members[k].name,
-                            members[i].name);
+                        diag_error_c("AR006", "tatum-ar", 0,
+                                     "public symbol '%s' is defined by both '%s' and '%s'",
+                                     members[i].syms[j], members[k].name, members[i].name);
                         return false;
                     }
                 }
@@ -125,8 +119,7 @@ bool ar_lib_build(ArMember *members, size_t n_members, uint8_t **out_buf,
         return ar_bad_build("too many archive members");
     }
 
-    ArSymRef *refs = (ArSymRef *)tatum_xmalloc(
-        (n_syms ? n_syms : 1) * sizeof *refs);
+    ArSymRef *refs = (ArSymRef *)tatum_xmalloc((n_syms ? n_syms : 1) * sizeof *refs);
     size_t ri = 0;
     for (size_t i = 0; i < n_members; i++) {
         for (size_t j = 0; j < members[i].n_syms; j++) {
@@ -139,8 +132,7 @@ bool ar_lib_build(ArMember *members, size_t n_members, uint8_t **out_buf,
     size_t first_len = 4 + 4 * n_syms + name_bytes;
     size_t second_len = 4 + 4 * n_members + 4 + 2 * n_syms + name_bytes;
 
-    size_t *long_off = (size_t *)tatum_xmalloc(
-        (n_members ? n_members : 1) * sizeof *long_off);
+    size_t *long_off = (size_t *)tatum_xmalloc((n_members ? n_members : 1) * sizeof *long_off);
     size_t long_len = 0;
     for (size_t i = 0; i < n_members; i++) {
         if (strlen(members[i].name) > 15) {
@@ -152,8 +144,7 @@ bool ar_lib_build(ArMember *members, size_t n_members, uint8_t **out_buf,
     }
 
     size_t member_hdr_off_size = n_members ? n_members : 1;
-    size_t *member_off = (size_t *)tatum_xmalloc(
-        member_hdr_off_size * sizeof *member_off);
+    size_t *member_off = (size_t *)tatum_xmalloc(member_hdr_off_size * sizeof *member_off);
 
     size_t pos = 8;
     pos += AR_HDR_SIZE + first_len + ar_pad(first_len);
@@ -266,12 +257,10 @@ bool ar_lib_build(ArMember *members, size_t n_members, uint8_t **out_buf,
 
 /* ---- 读取 ---------------------------------------------------------- */
 
-static bool ar_add_entry(ArArchive *a, char *name, const uint8_t *data,
-                         size_t len) {
+static bool ar_add_entry(ArArchive *a, char *name, const uint8_t *data, size_t len) {
     if (a->n_entries == a->cap_entries) {
         size_t cap = a->cap_entries ? a->cap_entries * 2 : 8;
-        a->entries = (ArEntry *)tatum_xrealloc(
-            a->entries, cap * sizeof *a->entries);
+        a->entries = (ArEntry *)tatum_xrealloc(a->entries, cap * sizeof *a->entries);
         a->cap_entries = cap;
     }
     ArEntry *e = &a->entries[a->n_entries++];
@@ -339,8 +328,8 @@ static char *ar_field_name(const uint8_t *h, const char *file) {
     return str_dup(raw);
 }
 
-static bool ar_resolve_long_names(ArArchive *a, const uint8_t *longdata,
-                                  size_t longlen, const char *file) {
+static bool ar_resolve_long_names(ArArchive *a, const uint8_t *longdata, size_t longlen,
+                                  const char *file) {
     for (size_t i = 0; i < a->n_entries; i++) {
         ArEntry *e = &a->entries[i];
         if (e->name[0] != '/' || e->name[1] < '0' || e->name[1] > '9') {
@@ -375,8 +364,7 @@ static bool ar_resolve_long_names(ArArchive *a, const uint8_t *longdata,
     return true;
 }
 
-bool ar_lib_parse_mem(const char *name, const uint8_t *data, size_t len,
-                      ArArchive *out) {
+bool ar_lib_parse_mem(const char *name, const uint8_t *data, size_t len, ArArchive *out) {
     const char *file = name ? name : "tatum-ar";
     memset(out, 0, sizeof *out);
     if (len < 8 || memcmp(data, "!<arch>\n", 8) != 0) {

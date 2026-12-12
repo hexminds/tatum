@@ -3,15 +3,12 @@
 /* lang_asm_names.c: 助记符/别名/前缀/段超越名字表与只读名字判定。 */
 
 static const StrInsnDef STR_INSNS[] = {
-    {"movsb", 1, 0xA4, false}, {"movsw", 2, 0xA5, false},
-    {"movsd", 4, 0xA5, false}, {"movsq", 8, 0xA5, false},
-    {"stosb", 1, 0xAA, false}, {"stosw", 2, 0xAB, false},
-    {"stosd", 4, 0xAB, false}, {"stosq", 8, 0xAB, false},
-    {"lodsb", 1, 0xAC, false}, {"lodsw", 2, 0xAD, false},
-    {"lodsd", 4, 0xAD, false}, {"lodsq", 8, 0xAD, false},
-    {"cmpsb", 1, 0xA6, true},  {"cmpsw", 2, 0xA7, true},
-    {"cmpsd", 4, 0xA7, true},  {"cmpsq", 8, 0xA7, true},
-    {"scasb", 1, 0xAE, true},  {"scasw", 2, 0xAF, true},
+    {"movsb", 1, 0xA4, false}, {"movsw", 2, 0xA5, false}, {"movsd", 4, 0xA5, false},
+    {"movsq", 8, 0xA5, false}, {"stosb", 1, 0xAA, false}, {"stosw", 2, 0xAB, false},
+    {"stosd", 4, 0xAB, false}, {"stosq", 8, 0xAB, false}, {"lodsb", 1, 0xAC, false},
+    {"lodsw", 2, 0xAD, false}, {"lodsd", 4, 0xAD, false}, {"lodsq", 8, 0xAD, false},
+    {"cmpsb", 1, 0xA6, true},  {"cmpsw", 2, 0xA7, true},  {"cmpsd", 4, 0xA7, true},
+    {"cmpsq", 8, 0xA7, true},  {"scasb", 1, 0xAE, true},  {"scasw", 2, 0xAF, true},
     {"scasd", 4, 0xAF, true},  {"scasq", 8, 0xAF, true},
 };
 
@@ -24,7 +21,6 @@ const StrInsnDef *string_lookup(const char *mn) {
     return NULL;
 }
 
-
 /* TC-166 / ADR-0118：SSE/VEX 谓词比较别名。名字形状是
  * `[v]cmp<token><type>`，imm8 取 SDM 的谓词编号（EQ_OQ=0 … TRUE_US=31）。
  * 短名是规范名的别名（eq≡EQ_OQ、lt≡LT_OS…）。传统 SSE 的立即数只有
@@ -33,11 +29,11 @@ const StrInsnDef *string_lookup(const char *mn) {
  * 复用基础指令，不在 insns.dat 增加隐含立即数规格。 */
 #define CMP_TOK_LEGACY 0x1u
 
-#define CMP_TOK_VEX    0x2u
+#define CMP_TOK_VEX 0x2u
 
 /* 只接受 k 目标（EVEX）形式：NASM 3.02 拒绝 `eq_oq` 的 VEX 形式，只接受
  * `vcmpeq_oqps k1, xmm0, xmm1` 这类掩码目的写法（ADR-0191 D1）。 */
-#define CMP_TOK_KONLY  0x4u
+#define CMP_TOK_KONLY 0x4u
 
 static const CmpPredToken CMP_PRED_TOKENS[] = {
     /* 传统 SSE 可用的 8 个短名（imm 0–7）。 */
@@ -94,19 +90,15 @@ static const CmpPredToken CMP_PRED_TOKENS[] = {
 
 static const char *const CMP_BASE_NAMES[4] = {"cmpps", "cmppd", "cmpss", "cmpsd"};
 
-static const char *const VCMP_BASE_NAMES[4] = {"vcmpps", "vcmppd", "vcmpss",
-                                               "vcmpsd"};
+static const char *const VCMP_BASE_NAMES[4] = {"vcmpps", "vcmppd", "vcmpss", "vcmpsd"};
 
 static const char *const CMP_TYPE_NAMES[4] = {"ps", "pd", "ss", "sd"};
 
 static const char *const CMP_IMM_TEXT[32] = {
-    "0",  "1",  "2",  "3",  "4",  "5",  "6",  "7",  "8",  "9",  "10",
-    "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21",
-    "22", "23", "24", "25", "26", "27", "28", "29", "30", "31"};
+    "0",  "1",  "2",  "3",  "4",  "5",  "6",  "7",  "8",  "9",  "10", "11", "12", "13", "14", "15",
+    "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31"};
 
-static char ascii_lower(char c) {
-    return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
-}
+static char ascii_lower(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c; }
 
 static bool ci_prefix(const char *s, const char *prefix) {
     while (*prefix) {
@@ -128,13 +120,12 @@ static bool ci_equal_n(const char *a, const char *b, size_t n) {
     return true;
 }
 
-
 /* 解析 `[v]cmp<token><type>`；成功时填 out 并返回 true。 */
 bool cmp_alias_parse(const char *mn, InsnAlias *out) {
     if (mn == NULL || mn[0] == '\0') {
         return false;
     }
-    bool        vex = false;
+    bool vex = false;
     const char *p = mn;
     if (ci_prefix(p, "vcmp")) {
         vex = true;
@@ -150,7 +141,7 @@ bool cmp_alias_parse(const char *mn, InsnAlias *out) {
         return false;
     }
     const char *tok = p;
-    size_t      tok_len = len - 2;
+    size_t tok_len = len - 2;
     const char *typ = p + tok_len;
 
     int type_idx = -1;
@@ -165,8 +156,7 @@ bool cmp_alias_parse(const char *mn, InsnAlias *out) {
     }
 
     unsigned want = vex ? CMP_TOK_VEX : CMP_TOK_LEGACY;
-    for (size_t i = 0; i < sizeof CMP_PRED_TOKENS / sizeof CMP_PRED_TOKENS[0];
-         i++) {
+    for (size_t i = 0; i < sizeof CMP_PRED_TOKENS / sizeof CMP_PRED_TOKENS[0]; i++) {
         const CmpPredToken *t = &CMP_PRED_TOKENS[i];
         if (!(t->flags & want)) {
             continue;
@@ -189,35 +179,30 @@ bool cmp_alias_parse(const char *mn, InsnAlias *out) {
  * 调用点**必须**在数据表查找失败之后：`vpcmpeqb`/`vpcmpgt*` 既是
  * 基础指令又能被本解析器匹配，先解析会遮蔽它们。 */
 static const CmpPredToken INT_CMP_TOKENS[] = {
-    {"eq", 0, 0},  {"lt", 1, 0},  {"le", 2, 0},  {"neq", 4, 0},
-    {"nlt", 5, 0}, {"nle", 6, 0}, {"ngt", 2, 0}, {"ge", 5, 0},
-    {"gt", 6, 0},
+    {"eq", 0, 0},  {"lt", 1, 0},  {"le", 2, 0}, {"neq", 4, 0}, {"nlt", 5, 0},
+    {"nle", 6, 0}, {"ngt", 2, 0}, {"ge", 5, 0}, {"gt", 6, 0},
 };
 
 /* 与 INT_CMP_TYPES 一一对应；两字符后缀排在前，便于先匹配无符号。 */
-static const char *const INT_CMP_TYPES[8] = {"ub", "uw", "ud", "uq",
-                                             "b",  "w",  "d",  "q"};
-static const char *const INT_CMP_BASES[8] = {
-    "vpcmpub", "vpcmpuw", "vpcmpud", "vpcmpuq",
-    "vpcmpb",  "vpcmpw",  "vpcmpd",  "vpcmpq"};
+static const char *const INT_CMP_TYPES[8] = {"ub", "uw", "ud", "uq", "b", "w", "d", "q"};
+static const char *const INT_CMP_BASES[8] = {"vpcmpub", "vpcmpuw", "vpcmpud", "vpcmpuq",
+                                             "vpcmpb",  "vpcmpw",  "vpcmpd",  "vpcmpq"};
 
 bool int_cmp_alias_parse(const char *mn, InsnAlias *out) {
     if (mn == NULL || mn[0] == '\0' || !ci_prefix(mn, "vpcmp")) {
         return false;
     }
     const char *p = mn + 5;
-    size_t      len = strlen(p);
+    size_t len = strlen(p);
     for (size_t ti = 0; ti < 8; ti++) {
         size_t tl = strlen(INT_CMP_TYPES[ti]);
         if (len <= tl || !ci_equal_n(p + len - tl, INT_CMP_TYPES[ti], tl)) {
             continue;
         }
         size_t tok_len = len - tl;
-        for (size_t k = 0;
-             k < sizeof INT_CMP_TOKENS / sizeof INT_CMP_TOKENS[0]; k++) {
+        for (size_t k = 0; k < sizeof INT_CMP_TOKENS / sizeof INT_CMP_TOKENS[0]; k++) {
             const CmpPredToken *t = &INT_CMP_TOKENS[k];
-            if (strlen(t->tok) == tok_len &&
-                ci_equal_n(t->tok, p, tok_len)) {
+            if (strlen(t->tok) == tok_len && ci_equal_n(t->tok, p, tok_len)) {
                 out->base = INT_CMP_BASES[ti];
                 out->imm = CMP_IMM_TEXT[t->imm];
                 out->vex = false;
@@ -230,24 +215,18 @@ bool int_cmp_alias_parse(const char *mn, InsnAlias *out) {
 }
 
 static const PclmulAlias PCLMUL_ALIASES[] = {
-    {"pclmullqlqdq", "pclmulqdq", "0", false},
-    {"pclmulhqlqdq", "pclmulqdq", "1", false},
-    {"pclmullqhqdq", "pclmulqdq", "16", false},
-    {"pclmulhqhqdq", "pclmulqdq", "17", false},
-    {"vpclmullqlqdq", "vpclmulqdq", "0", true},
-    {"vpclmulhqlqdq", "vpclmulqdq", "1", true},
-    {"vpclmullqhqdq", "vpclmulqdq", "16", true},
-    {"vpclmulhqhqdq", "vpclmulqdq", "17", true},
+    {"pclmullqlqdq", "pclmulqdq", "0", false},   {"pclmulhqlqdq", "pclmulqdq", "1", false},
+    {"pclmullqhqdq", "pclmulqdq", "16", false},  {"pclmulhqhqdq", "pclmulqdq", "17", false},
+    {"vpclmullqlqdq", "vpclmulqdq", "0", true},  {"vpclmulhqlqdq", "vpclmulqdq", "1", true},
+    {"vpclmullqhqdq", "vpclmulqdq", "16", true}, {"vpclmulhqhqdq", "vpclmulqdq", "17", true},
 };
-
 
 /* 命中 `[v]pclmul{lq,hq}{lq,hq}dq` 时填 out 并返回 true。 */
 bool pclmul_alias_parse(const char *mn, InsnAlias *out) {
     if (mn == NULL || mn[0] == '\0') {
         return false;
     }
-    for (size_t i = 0; i < sizeof PCLMUL_ALIASES / sizeof PCLMUL_ALIASES[0];
-         i++) {
+    for (size_t i = 0; i < sizeof PCLMUL_ALIASES / sizeof PCLMUL_ALIASES[0]; i++) {
         const PclmulAlias *t = &PCLMUL_ALIASES[i];
         if (strcasecmp(mn, t->mn) == 0) {
             out->base = t->base;
@@ -349,8 +328,7 @@ const RenameAlias *rename_alias_lookup(const char *mn) {
     if (mn == NULL || mn[0] == '\0') {
         return NULL;
     }
-    for (size_t i = 0; i < sizeof RENAME_ALIASES / sizeof RENAME_ALIASES[0];
-         i++) {
+    for (size_t i = 0; i < sizeof RENAME_ALIASES / sizeof RENAME_ALIASES[0]; i++) {
         if (strcasecmp(mn, RENAME_ALIASES[i].alias) == 0) {
             return &RENAME_ALIASES[i];
         }
@@ -359,21 +337,11 @@ const RenameAlias *rename_alias_lookup(const char *mn) {
 }
 
 static const SccSuffix SCC_SUFFIXES[] = {
-    {"o", 0},   {"no", 1},
-    {"b", 2},   {"c", 2},   {"nae", 2},
-    {"ae", 3},  {"nb", 3},  {"nc", 3},
-    {"e", 4},   {"z", 4},
-    {"ne", 5},  {"nz", 5},
-    {"be", 6},  {"na", 6},
-    {"a", 7},   {"nbe", 7},
-    {"s", 8},   {"ns", 9},
-    {"t", 10},  {"f", 11},
-    {"l", 12},  {"nge", 12},
-    {"ge", 13}, {"nl", 13},
-    {"le", 14}, {"ng", 14},
-    {"g", 15},  {"nle", 15},
+    {"o", 0},    {"no", 1},  {"b", 2},   {"c", 2},   {"nae", 2}, {"ae", 3}, {"nb", 3},
+    {"nc", 3},   {"e", 4},   {"z", 4},   {"ne", 5},  {"nz", 5},  {"be", 6}, {"na", 6},
+    {"a", 7},    {"nbe", 7}, {"s", 8},   {"ns", 9},  {"t", 10},  {"f", 11}, {"l", 12},
+    {"nge", 12}, {"ge", 13}, {"nl", 13}, {"le", 14}, {"ng", 14}, {"g", 15}, {"nle", 15},
 };
-
 
 /* 返回 SCC 值 0..15；不是 ccmp/ctest 或后缀非法时返回 -1。 */
 int ccmp_alias_scc(const char *mn) {
@@ -392,8 +360,7 @@ int ccmp_alias_scc(const char *mn) {
     if (*suf == '\0') {
         return 11; /* 裸 ccmp/ctest == f */
     }
-    for (size_t i = 0; i < sizeof SCC_SUFFIXES / sizeof SCC_SUFFIXES[0];
-         i++) {
+    for (size_t i = 0; i < sizeof SCC_SUFFIXES / sizeof SCC_SUFFIXES[0]; i++) {
         if (strcasecmp(suf, SCC_SUFFIXES[i].suf) == 0) {
             return SCC_SUFFIXES[i].scc;
         }
@@ -401,10 +368,7 @@ int ccmp_alias_scc(const char *mn) {
     return -1;
 }
 
-const char *ccmp_base_mnemonic(const char *mn) {
-    return ci_prefix(mn, "ctest") ? "ctest" : "ccmp";
-}
-
+const char *ccmp_base_mnemonic(const char *mn) { return ci_prefix(mn, "ctest") ? "ctest" : "ccmp"; }
 
 /* 只读名字判定（ADR-0103 D6）：显示层（配色分类器）复用这里的表，
  * 不再维护第二份寄存器/助记符名单。两个查找都忽略大小写，与汇编器
@@ -420,10 +384,9 @@ bool lang_is_mnemonic(const char *name) {
     InsnAlias alias;
     return insn_db_lookup(name) != NULL || string_lookup(name) != NULL ||
            cmp_alias_parse(name, &alias) || int_cmp_alias_parse(name, &alias) ||
-           pclmul_alias_parse(name, &alias) ||
-           rename_alias_lookup(name) != NULL || ccmp_alias_scc(name) >= 0;
+           pclmul_alias_parse(name, &alias) || rename_alias_lookup(name) != NULL ||
+           ccmp_alias_scc(name) >= 0;
 }
-
 
 /* repz/repnz 是 repe/repne 的 MASM 写法（8086 手册即用 repz/repnz），
  * 与后者同字节（F3/F2）。诊断文案仍用规范名 repe/repne。
@@ -432,11 +395,9 @@ bool lang_is_mnemonic(const char *name) {
 bool prefix_kind(const char *mn, PrefixKind *out) {
     if (strcasecmp(mn, "rep") == 0) {
         *out = PFX_REP;
-    } else if (strcasecmp(mn, "repe") == 0 ||
-               strcasecmp(mn, "repz") == 0) {
+    } else if (strcasecmp(mn, "repe") == 0 || strcasecmp(mn, "repz") == 0) {
         *out = PFX_REPE;
-    } else if (strcasecmp(mn, "repne") == 0 ||
-               strcasecmp(mn, "repnz") == 0) {
+    } else if (strcasecmp(mn, "repne") == 0 || strcasecmp(mn, "repnz") == 0) {
         *out = PFX_REPNE;
     } else if (strcasecmp(mn, "lock") == 0) {
         *out = PFX_LOCK;
@@ -472,10 +433,7 @@ bool prefix_kind(const char *mn, PrefixKind *out) {
     return true;
 }
 
-bool is_seg_prefix(PrefixKind pfx) {
-    return pfx >= PFX_ES;
-}
-
+bool is_seg_prefix(PrefixKind pfx) { return pfx >= PFX_ES; }
 
 /* 必须穷举：原先的 `default: return "lock"` 会把段前缀在诊断里叫成 lock。 */
 const char *prefix_name(PrefixKind pfx) {
@@ -505,7 +463,6 @@ const char *prefix_name(PrefixKind pfx) {
     }
 }
 
-
 /* 段前缀可作用的指令：内存操作数由指令**隐含**，源码里没有方括号可挂
  * `es:[...]`（ADR-0013 §2(2)）。
  *   xlat / xlatb      AL ← DS:[BX+AL]
@@ -514,9 +471,8 @@ const char *prefix_name(PrefixKind pfx) {
  */
 static bool seg_overridable(const char *mn) {
     static const char *const ALLOWED[] = {
-        "xlat",  "xlatb", "lodsb", "lodsw", "lodsd", "lodsq",
-        "movsb", "movsw", "movsd", "movsq", "cmpsb", "cmpsw",
-        "cmpsd", "cmpsq",
+        "xlat",  "xlatb", "lodsb", "lodsw", "lodsd", "lodsq", "movsb",
+        "movsw", "movsd", "movsq", "cmpsb", "cmpsw", "cmpsd", "cmpsq",
     };
 
     for (size_t i = 0; i < sizeof ALLOWED / sizeof ALLOWED[0]; i++) {
@@ -527,14 +483,12 @@ static bool seg_overridable(const char *mn) {
     return false;
 }
 
-
 /* 有隐含内存访问但段**不可超越**的指令：stos/scas 的唯一访问是
  * ES:[DI]，而 ES 段不能改（SDM Vol.1 3.7.1.1）。前缀会被硬件忽略，
  * 所以拒绝而不是静默编出 `2E AA`（ADR-0013 §2(3)）。 */
 static bool seg_fixed_es(const char *mn) {
     static const char *const FIXED[] = {
-        "stosb", "stosw", "stosd", "stosq",
-        "scasb", "scasw", "scasd", "scasq",
+        "stosb", "stosw", "stosd", "stosq", "scasb", "scasw", "scasd", "scasq",
     };
 
     for (size_t i = 0; i < sizeof FIXED / sizeof FIXED[0]; i++) {
@@ -545,14 +499,11 @@ static bool seg_fixed_es(const char *mn) {
     return false;
 }
 
-
 /* lock 允许的指令集合。 */
 static bool lock_allowed_mnemonic(const char *mn) {
     static const char *const ALLOWED[] = {
-        "add",  "adc",  "and",        "btc",        "btr",
-        "bts",  "cmpxchg", "cmpxchg8b", "cmpxchg16b", "dec",
-        "inc",  "neg",  "not",        "or",         "sbb",
-        "sub",  "xadd", "xchg",       "xor",
+        "add", "adc", "and", "btc", "btr", "bts", "cmpxchg", "cmpxchg8b", "cmpxchg16b", "dec",
+        "inc", "neg", "not", "or",  "sbb", "sub", "xadd",    "xchg",      "xor",
     };
 
     for (size_t i = 0; i < sizeof ALLOWED / sizeof ALLOWED[0]; i++) {
@@ -563,15 +514,13 @@ static bool lock_allowed_mnemonic(const char *mn) {
     return false;
 }
 
-
 /* 前缀与指令组合的合法性检查。operands 已完成解析。 */
-bool validate_prefix(Asm *a, PrefixKind pfx, const LangTok *mn,
-                            const OperandList *ol, int line, int col) {
+bool validate_prefix(Asm *a, PrefixKind pfx, const LangTok *mn, const OperandList *ol, int line,
+                     int col) {
     if (pfx == PFX_LOCK) {
         if (!lock_allowed_mnemonic(mn->text)) {
             diag_error_c_at("AS169", a->file, line, col,
-                            "instruction '%s' cannot be used with 'lock'",
-                            mn->text);
+                            "instruction '%s' cannot be used with 'lock'", mn->text);
             return false;
         }
         if (ol->n < 1 || ol->ops[0].kind != OP_MEM) {
@@ -629,19 +578,16 @@ bool validate_prefix(Asm *a, PrefixKind pfx, const LangTok *mn,
     const StrInsnDef *d = string_lookup(mn->text);
     if (ol->n != 0) {
         diag_error_c_at("AS175", a->file, line, col,
-                        "'%s' requires a string instruction without operands",
-                        prefix_name(pfx));
+                        "'%s' requires a string instruction without operands", prefix_name(pfx));
         return false;
     }
     if (!d || (pfx == PFX_REP) == d->cond) {
-        diag_error_c_at("AS176", a->file, line, col,
-                        "'%s' cannot be used with instruction '%s'",
+        diag_error_c_at("AS176", a->file, line, col, "'%s' cannot be used with instruction '%s'",
                         prefix_name(pfx), mn->text);
         return false;
     }
     return true;
 }
-
 
 /* 写出发射顺序中的前缀字节：rep/repe 均编码为 F3；段前缀按 SDM 的
  * 26/2E/36/3E/64/65（与 es/cs/ss/ds/fs/gs 的编码域 0..5 同序）。 */

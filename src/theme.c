@@ -18,15 +18,15 @@
 #include <string.h>
 
 #ifdef _WIN32
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 
-#  include <io.h>
+#include <io.h>
 #endif
 
 /* ================================================================
@@ -35,9 +35,9 @@
 
 /* 顺序必须与 TatumRole 一致；名字即配置键。 */
 static const char *const ROLE_NAMES[TATUM_ROLE_COUNT] = {
-    "prompt",  "address", "bytes",   "ascii",    "mnemonic", "register",
-    "immediate", "keyword", "label", "string",   "comment",  "punct",
-    "command", "error",   "warning", "note",     "code",     "hint",
+    "prompt",    "address", "bytes",   "ascii",  "mnemonic", "register",
+    "immediate", "keyword", "label",   "string", "comment",  "punct",
+    "command",   "error",   "warning", "note",   "code",     "hint",
 };
 
 /* 默认值优先保证深色与浅色背景都可读：主色只用加粗、青、品红、绿、灰；
@@ -151,9 +151,9 @@ static bool sgr_valid(const char *s) {
  * ================================================================ */
 
 typedef struct {
-    const char  *p;
-    int          line;
-    ThemeError  *err;
+    const char *p;
+    int line;
+    ThemeError *err;
 } TCursor;
 
 static bool tfail(TCursor *c, int line, const char *fmt, ...) {
@@ -179,7 +179,7 @@ static bool tskip(TCursor *c) {
 /* 读一个双引号字符串。主题里只有键名与 SGR/模式值，不支持转义：
  * 出现反斜杠直接拒收，避免「看着像转义其实写进 SGR」的歧义。 */
 static bool tstring(TCursor *c, char *buf, size_t cap) {
-    int    start = c->line;
+    int start = c->line;
     size_t n = 0;
 
     if (*c->p != '"') {
@@ -192,8 +192,7 @@ static bool tstring(TCursor *c, char *buf, size_t cap) {
             return tfail(c, start, "unterminated string");
         }
         if (ch == '\\') {
-            return tfail(c, c->line,
-                         "escape sequences are not supported in theme files");
+            return tfail(c, c->line, "escape sequences are not supported in theme files");
         }
         if (ch == '"') {
             c->p++;
@@ -210,11 +209,10 @@ static bool tstring(TCursor *c, char *buf, size_t cap) {
 }
 
 /* 应用一个键值对；重复键单独报错（后写覆盖前写会让配置难以推理）。 */
-static bool tapply(TCursor *c, int key_line, TatumTheme *t, const char *key,
-                   const char *val, unsigned *seen) {
+static bool tapply(TCursor *c, int key_line, TatumTheme *t, const char *key, const char *val,
+                   unsigned *seen) {
     if (strcmp(key, "tab") == 0) {
-        return tfail(c, key_line,
-                     "theme key 'tab' expects a number, e.g. \"tab\": 4");
+        return tfail(c, key_line, "theme key 'tab' expects a number, e.g. \"tab\": 4");
     }
     if (strcmp(key, "color") == 0) {
         int m = theme_mode_from_name(val);
@@ -255,21 +253,18 @@ static bool tapply(TCursor *c, int key_line, TatumTheme *t, const char *key,
 /* 数值键（ADR-0103 §7）。目前只有 `tab`：它的值是裸整数，不是字符串。
  * 单独一路是为了不把数字塞进 `val` 再二次解析——那样 `"tab": 4x` 这种
  * 半截数字会先过字符串再在转换时失败，错误行号会指错地方。 */
-static bool tapply_int(TCursor *c, int key_line, TatumTheme *t, const char *key,
-                       long num, unsigned *seen) {
+static bool tapply_int(TCursor *c, int key_line, TatumTheme *t, const char *key, long num,
+                       unsigned *seen) {
     const unsigned tab_bit = 1u << 19;
 
     if (strcmp(key, "tab") != 0) {
-        return tfail(c, key_line,
-                     "theme key '%s' expects a quoted string, not a number",
-                     key);
+        return tfail(c, key_line, "theme key '%s' expects a quoted string, not a number", key);
     }
     if (*seen & tab_bit) {
         return tfail(c, key_line, "duplicate theme key 'tab'");
     }
     if (num < 1 || num > THEME_TAB_MAX) {
-        return tfail(c, key_line, "tab width %ld is out of range (1..%d)", num,
-                     THEME_TAB_MAX);
+        return tfail(c, key_line, "tab width %ld is out of range (1..%d)", num, THEME_TAB_MAX);
     }
     *seen |= tab_bit;
     t->tab_width = (int)num;
@@ -280,8 +275,8 @@ static bool tapply_int(TCursor *c, int key_line, TatumTheme *t, const char *key,
 ThemeStatus theme_parse_text(const char *text, TatumTheme *t, ThemeError *err) {
     TCursor c;
     unsigned seen = 0;
-    char     key[64];
-    char     val[64];
+    char key[64];
+    char val[64];
 
     theme_defaults(t);
     if (err) {
@@ -341,8 +336,7 @@ ThemeStatus theme_parse_text(const char *text, TatumTheme *t, ThemeError *err) {
                 while (*c.p >= '0' && *c.p <= '9') {
                     num = num * 10 + (long)(*c.p - '0');
                     if (num > 1000000) {
-                        (void)tfail(&c, key_line, "number too large for '%s'",
-                                    key);
+                        (void)tfail(&c, key_line, "number too large for '%s'", key);
                         return THEME_ERROR;
                     }
                     c.p++;
@@ -351,8 +345,7 @@ ThemeStatus theme_parse_text(const char *text, TatumTheme *t, ThemeError *err) {
                     return THEME_ERROR;
                 }
             } else {
-                (void)tfail(&c, c.line,
-                            "expected a string or a number after '%s'", key);
+                (void)tfail(&c, c.line, "expected a string or a number after '%s'", key);
                 return THEME_ERROR;
             }
             if (!tskip(&c)) {
@@ -399,7 +392,7 @@ ThemeStatus theme_load_file(const char *path, TatumTheme *t, ThemeError *err) {
     }
     size_t cap = 1u << 12;
     size_t n = 0;
-    char  *buf = (char *)malloc(cap);
+    char *buf = (char *)malloc(cap);
     if (!buf) {
         fclose(f);
         if (err) {
@@ -411,14 +404,13 @@ ThemeStatus theme_load_file(const char *path, TatumTheme *t, ThemeError *err) {
     for (;;) {
         if (n + 1 >= cap) {
             size_t ncap = cap * 2;
-            char  *nb = (char *)realloc(buf, ncap);
+            char *nb = (char *)realloc(buf, ncap);
             if (!nb) {
                 free(buf);
                 fclose(f);
                 if (err) {
                     err->line = 0;
-                    (void)snprintf(err->message, sizeof err->message,
-                                   "out of memory");
+                    (void)snprintf(err->message, sizeof err->message, "out of memory");
                 }
                 return THEME_ERROR;
             }
@@ -437,8 +429,7 @@ ThemeStatus theme_load_file(const char *path, TatumTheme *t, ThemeError *err) {
         free(buf);
         if (err) {
             err->line = 0;
-            (void)snprintf(err->message, sizeof err->message,
-                           "read error on '%s'", path);
+            (void)snprintf(err->message, sizeof err->message, "read error on '%s'", path);
         }
         return THEME_ERROR;
     }
@@ -466,8 +457,7 @@ void theme_print(FILE *out, const TatumTheme *t) {
  * 模式判定与终端能力（ADR-0103 D2）
  * ================================================================ */
 
-TatumColorMode theme_resolve_mode(TatumColorMode cli, bool cli_given,
-                                  const TatumTheme *t) {
+TatumColorMode theme_resolve_mode(TatumColorMode cli, bool cli_given, const TatumTheme *t) {
     if (cli_given) {
         return cli;
     }
@@ -495,7 +485,7 @@ static int vt_status(FILE *f) {
         return 0;
     }
     HANDLE h = (HANDLE)raw;
-    DWORD  mode = 0;
+    DWORD mode = 0;
     if (!GetConsoleMode(h, &mode)) {
         return 0;
     }
@@ -565,12 +555,10 @@ bool theme_stream_enabled(FILE *stream, TatumColorMode mode, bool *vt_failed) {
  * ================================================================ */
 
 static bool role_active(const TatumTheme *t, TatumRole role, bool enabled) {
-    return enabled && t && role >= 0 && role < TATUM_ROLE_COUNT &&
-           t->style[role][0] != '\0';
+    return enabled && t && role >= 0 && role < TATUM_ROLE_COUNT && t->style[role][0] != '\0';
 }
 
-void theme_begin(FILE *out, const TatumTheme *t, TatumRole role,
-                 bool enabled) {
+void theme_begin(FILE *out, const TatumTheme *t, TatumRole role, bool enabled) {
     if (!role_active(t, role, enabled)) {
         return;
     }
@@ -586,8 +574,8 @@ void theme_end(FILE *out, const TatumTheme *t, TatumRole role, bool enabled) {
     fputs("\x1b[0m", out);
 }
 
-void theme_putn(FILE *out, const TatumTheme *t, TatumRole role, bool enabled,
-                const char *text, size_t n) {
+void theme_putn(FILE *out, const TatumTheme *t, TatumRole role, bool enabled, const char *text,
+                size_t n) {
     if (!role_active(t, role, enabled)) {
         (void)fwrite(text, 1, n, out);
         return;
@@ -597,8 +585,7 @@ void theme_putn(FILE *out, const TatumTheme *t, TatumRole role, bool enabled,
     theme_end(out, t, role, enabled);
 }
 
-void theme_put(FILE *out, const TatumTheme *t, TatumRole role, bool enabled,
-               const char *text) {
+void theme_put(FILE *out, const TatumTheme *t, TatumRole role, bool enabled, const char *text) {
     theme_putn(out, t, role, enabled, text, strlen(text));
 }
 
@@ -609,16 +596,11 @@ void theme_put(FILE *out, const TatumTheme *t, TatumRole role, bool enabled,
 /* 显示级关键字表：只列结构性词，不参与语义。语言新增伪指令时同步
  * 本表（TC-142 的 Python 用例覆盖代表性行；分类错了只影响颜色）。 */
 static const char *const KEYWORDS[] = {
-    "bits",   "org",    "section", "global", "extern",  "cpu",
-    "align",  "default", "times",  "equ",    "incbin",
-    "db",     "dw",     "dd",      "dq",     "dt",      "do",
-    "dy",     "dz",     "float",   "double",
-    "resb",   "resw",   "resd",    "resq",   "rest",    "reso",
-    "resy",   "resz",
-    "byte",   "word",   "dword",   "qword",  "tword",   "oword",
-    "yword",  "zword",
-    "rel",    "abs",    "far",     "near",   "short",   "strict",
-    "use16",  "use32",  "use64",
+    "bits",   "org",   "section", "global", "extern", "cpu",   "align", "default", "times", "equ",
+    "incbin", "db",    "dw",      "dd",     "dq",     "dt",    "do",    "dy",      "dz",    "float",
+    "double", "resb",  "resw",    "resd",   "resq",   "rest",  "reso",  "resy",    "resz",  "byte",
+    "word",   "dword", "qword",   "tword",  "oword",  "yword", "zword", "rel",     "abs",   "far",
+    "near",   "short", "strict",  "use16",  "use32",  "use64",
 };
 
 bool theme_is_keyword(const char *word) {
@@ -633,26 +615,21 @@ bool theme_is_keyword(const char *word) {
 /* 指令前缀：它们出现在语句首，但真正的助记符在后面，所以碰到它们
  * 不清「语句首」标志。 */
 static bool is_prefix_word(const char *w) {
-    return strcasecmp(w, "rep") == 0 || strcasecmp(w, "repe") == 0 ||
-           strcasecmp(w, "repz") == 0 || strcasecmp(w, "repne") == 0 ||
-           strcasecmp(w, "repnz") == 0 || strcasecmp(w, "lock") == 0;
+    return strcasecmp(w, "rep") == 0 || strcasecmp(w, "repe") == 0 || strcasecmp(w, "repz") == 0 ||
+           strcasecmp(w, "repne") == 0 || strcasecmp(w, "repnz") == 0 || strcasecmp(w, "lock") == 0;
 }
 
-static bool ident_start(unsigned char c) {
-    return isalpha((int)c) != 0 || c == '_';
-}
+static bool ident_start(unsigned char c) { return isalpha((int)c) != 0 || c == '_'; }
 
-static bool ident_char(unsigned char c) {
-    return isalnum((int)c) != 0 || c == '_' || c == '.';
-}
+static bool ident_char(unsigned char c) { return isalnum((int)c) != 0 || c == '_' || c == '.'; }
 
-static void put_span(FILE *out, const TatumTheme *t, bool enabled,
-                     TatumRole role, const char *s, size_t n) {
+static void put_span(FILE *out, const TatumTheme *t, bool enabled, TatumRole role, const char *s,
+                     size_t n) {
     theme_putn(out, t, role, enabled, s, n);
 }
 
-void theme_text(FILE *out, const TatumTheme *t, bool enabled,
-                TatumTextMode mode, const char *text) {
+void theme_text(FILE *out, const TatumTheme *t, bool enabled, TatumTextMode mode,
+                const char *text) {
     if (!text) {
         return;
     }
@@ -662,7 +639,7 @@ void theme_text(FILE *out, const TatumTheme *t, bool enabled,
     }
 
     const char *p = text;
-    bool        stmt_start = true;
+    bool stmt_start = true;
 
     while (*p) {
         unsigned char c = (unsigned char)*p;
@@ -729,15 +706,13 @@ void theme_text(FILE *out, const TatumTheme *t, bool enabled,
 
         /* 数字：0x/0b/0o、十进制、浮点，以及 `1to16` 这类「数字+字母」
          * 整体按立即数处理（D6 第 3 条）。 */
-        if (isdigit((int)c) ||
-            (c == '.' && isdigit((int)(unsigned char)p[1]))) {
+        if (isdigit((int)c) || (c == '.' && isdigit((int)(unsigned char)p[1]))) {
             const char *q = p;
-            if (q[0] == '0' && (q[1] == 'x' || q[1] == 'X' || q[1] == 'b' ||
-                                q[1] == 'B' || q[1] == 'o' || q[1] == 'O')) {
+            if (q[0] == '0' && (q[1] == 'x' || q[1] == 'X' || q[1] == 'b' || q[1] == 'B' ||
+                                q[1] == 'o' || q[1] == 'O')) {
                 q += 2;
             }
-            while (*q && (isalnum((int)(unsigned char)*q) || *q == '.' ||
-                          *q == '_')) {
+            while (*q && (isalnum((int)(unsigned char)*q) || *q == '.' || *q == '_')) {
                 q++;
             }
             put_span(out, t, enabled, TATUM_ROLE_IMMEDIATE, p, (size_t)(q - p));
@@ -748,15 +723,13 @@ void theme_text(FILE *out, const TatumTheme *t, bool enabled,
 
         /* 标识符与 `.local` 形态的局部标签（D6 第 4 条）。 */
         {
-            size_t dot = (c == '.' && (ident_start((unsigned char)p[1]) != 0))
-                             ? 1u
-                             : 0u;
+            size_t dot = (c == '.' && (ident_start((unsigned char)p[1]) != 0)) ? 1u : 0u;
             if (ident_start(c) || dot) {
                 const char *q = p + dot;
                 while (*q && ident_char((unsigned char)*q)) {
                     q++;
                 }
-                char   word[48];
+                char word[48];
                 size_t n = 0;
                 for (const char *r = p; r < q && n + 1 < sizeof word; r++) {
                     word[n++] = *r;
@@ -770,7 +743,7 @@ void theme_text(FILE *out, const TatumTheme *t, bool enabled,
                 bool is_def = (*e == ':');
 
                 TatumRole role;
-                bool      keep_start = false;
+                bool keep_start = false;
                 if (lang_is_register(word)) {
                     /* `es:`/`fs:` 先按寄存器命中，不当标签定义。 */
                     role = TATUM_ROLE_REGISTER;

@@ -2,7 +2,6 @@
 
 /* lang_obj_elf.c: ELF64/ELF32 writer：节布局、符号/重定位表与小端写出原语。 */
 
-
 /* ADR-0093 D4：ELF 的 st_info 绑定位读 `bind`（weak/global/local），类型位
  * 读 `sym_type`；节符号恒为 LOCAL + STT_SECTION。st_other 只有可见性低两位。 */
 static unsigned elf_sym_info(const LangObjSym *s) {
@@ -15,12 +14,9 @@ static unsigned elf_sym_other(const LangObjSym *s) {
     return s->section_sym ? 0u : (unsigned)s->vis;
 }
 
-
 /* ---------------- 小端写出 ---------------- */
 
-void put_u8(SBuf *b, unsigned v) {
-    sbuf_putc(b, (char)(v & 0xFF));
-}
+void put_u8(SBuf *b, unsigned v) { sbuf_putc(b, (char)(v & 0xFF)); }
 
 void put_u16(SBuf *b, unsigned v) {
     put_u8(b, v);
@@ -38,7 +34,6 @@ void put_u64(SBuf *b, uint64_t v) {
         put_u8(b, (unsigned)(v >> (8 * i)));
     }
 }
-
 
 /* ---------------- ELF64 writer ---------------- */
 
@@ -60,7 +55,7 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
     /* 1. 节名在 shstrtab 中的偏移：按节下标顺序（用户节 → .rela.* →
      *    .symtab → .strtab → .shstrtab）；NULL 节名为空，不占字节。 */
     uint32_t *name_off = (uint32_t *)obj_xmalloc(n_sh * sizeof *name_off);
-    uint32_t  name_cur = 1;
+    uint32_t name_cur = 1;
     name_off[0] = 0;
     for (i = 0; i < n_secs; i++) {
         name_off[1 + i] = name_cur;
@@ -86,8 +81,7 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
     uint64_t shstrtab_len = name_cur;
 
     /* 2. 布局：节数据 / .rela.* / .symtab / .strtab / .shstrtab 偏移 */
-    uint64_t *data_off =
-        (uint64_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *data_off);
+    uint64_t *data_off = (uint64_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *data_off);
     uint64_t off = 64; /* ELF header 之后 */
     for (i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
@@ -102,8 +96,7 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
             off += s->bytes.len;
         }
     }
-    uint64_t *rela_off =
-        (uint64_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *rela_off);
+    uint64_t *rela_off = (uint64_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *rela_off);
     for (i = 0; i < n_secs; i++) {
         if (obj->secs[i].n_relocs == 0) {
             rela_off[i] = 0;
@@ -143,10 +136,10 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
     put_u64(out, 0); /* e_entry */
     put_u64(out, 0); /* e_phoff */
     put_u64(out, shoff);
-    put_u32(out, 0); /* e_flags */
+    put_u32(out, 0);  /* e_flags */
     put_u16(out, 64); /* e_ehsize */
-    put_u16(out, 0); /* e_phentsize */
-    put_u16(out, 0); /* e_phnum */
+    put_u16(out, 0);  /* e_phentsize */
+    put_u16(out, 0);  /* e_phnum */
     put_u16(out, 64); /* e_shentsize */
     put_u16(out, (unsigned)n_sh);
     put_u16(out, (unsigned)shstrtab_idx);
@@ -235,9 +228,8 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
     for (i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
         put_u32(out, name_off[1 + i]);
-        put_u32(out, (uint32_t)(s->type == LANG_SEC_NOBITS
-                                      ? ELF64_SHT_NOBITS
-                                      : ELF64_SHT_PROGBITS));
+        put_u32(out,
+                (uint32_t)(s->type == LANG_SEC_NOBITS ? ELF64_SHT_NOBITS : ELF64_SHT_PROGBITS));
         put_u64(out, s->flags);
         put_u64(out, 0); /* sh_addr */
         put_u64(out, data_off[i]);
@@ -321,7 +313,6 @@ bool lang_obj_write_elf64(const LangObj *obj, SBuf *out) {
     return true;
 }
 
-
 /* ---------------- ELF32 (i386) writer，ADR-0048 ---------------- */
 
 /* 内部重定位类型（ELF64 编号）-> i386。`64` 无法表达（ELF32 没有 64 位
@@ -353,7 +344,6 @@ static uint32_t elf32_reloc_type(uint32_t type) {
     }
 }
 
-
 /* REL 的加数宽度：8/16 位字段各 1/2 字节，其余 4 字节。 */
 static uint32_t elf32_addend_width(uint32_t elf_type) {
     if (elf_type == LANG_R_386_8) {
@@ -365,10 +355,9 @@ static uint32_t elf32_addend_width(uint32_t elf_type) {
     return 4;
 }
 
-
 /* 把加数写进被重定位字段（ELF32 的 REL 没有显式加数）。 */
-static bool elf32_patch_addend(unsigned char *buf, size_t len, uint32_t off,
-                               uint32_t width, int64_t addend) {
+static bool elf32_patch_addend(unsigned char *buf, size_t len, uint32_t off, uint32_t width,
+                               int64_t addend) {
     if ((size_t)off + width > len) {
         return false;
     }
@@ -381,8 +370,8 @@ static bool elf32_patch_addend(unsigned char *buf, size_t len, uint32_t off,
 
 bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
     const size_t n_secs = obj->n_secs;
-    size_t       n_rel = 0;
-    size_t       i;
+    size_t n_rel = 0;
+    size_t i;
 
     for (i = 0; i < n_secs; i++) {
         if (obj->secs[i].n_relocs > 0) {
@@ -396,7 +385,7 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
 
     /* 1. 节名偏移（与 shstrtab 同序：用户节 → .rel.* → .symtab 等） */
     uint32_t *name_off = (uint32_t *)obj_xmalloc(n_sh * sizeof *name_off);
-    uint32_t  name_cur = 1;
+    uint32_t name_cur = 1;
     name_off[0] = 0;
     for (i = 0; i < n_secs; i++) {
         name_off[1 + i] = name_cur;
@@ -422,8 +411,7 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
     uint64_t shstrtab_len = name_cur;
 
     /* 2. 节字节副本：REL 的加数要回填进字段 */
-    unsigned char **body =
-        (unsigned char **)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *body);
+    unsigned char **body = (unsigned char **)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *body);
     for (i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
         body[i] = NULL;
@@ -434,15 +422,14 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
         memcpy(body[i], s->bytes.data, s->bytes.len);
         for (size_t r = 0; r < s->n_relocs; r++) {
             const LangObjReloc *rel = &s->relocs[r];
-            uint32_t            et = elf32_reloc_type(rel->type);
+            uint32_t et = elf32_reloc_type(rel->type);
             if (et == 0) {
-                diag_error_c("OB001", NULL, 0,
-                             "ELF32 has no relocation for internal type %u",
+                diag_error_c("OB001", NULL, 0, "ELF32 has no relocation for internal type %u",
                              rel->type);
                 goto fail;
             }
-            if (!elf32_patch_addend(body[i], s->bytes.len, rel->offset,
-                                    elf32_addend_width(et), rel->addend)) {
+            if (!elf32_patch_addend(body[i], s->bytes.len, rel->offset, elf32_addend_width(et),
+                                    rel->addend)) {
                 diag_error_c("OB002", NULL, 0,
                              "relocation offset %u is past the end of section "
                              "'%s'",
@@ -453,12 +440,11 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
     }
 
     /* 3. 布局（ELF32 头 52 字节） */
-    uint32_t *data_off = (uint32_t *)obj_xmalloc((n_secs ? n_secs : 1) *
-                                             sizeof *data_off);
-    uint32_t  off = (uint32_t)sizeof(Elf32Ehdr);
+    uint32_t *data_off = (uint32_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *data_off);
+    uint32_t off = (uint32_t)sizeof(Elf32Ehdr);
     for (i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
-        uint64_t              a = s->align >= 1 ? s->align : 1;
+        uint64_t a = s->align >= 1 ? s->align : 1;
         if (s->size > 0) {
             off = (uint32_t)align_up(off, a);
             data_off[i] = off;
@@ -469,8 +455,7 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
             off += (uint32_t)s->bytes.len;
         }
     }
-    uint32_t *rel_off = (uint32_t *)obj_xmalloc((n_secs ? n_secs : 1) *
-                                            sizeof *rel_off);
+    uint32_t *rel_off = (uint32_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *rel_off);
     for (i = 0; i < n_secs; i++) {
         if (obj->secs[i].n_relocs == 0) {
             rel_off[i] = 0;
@@ -540,7 +525,7 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
         }
         for (size_t r = 0; r < s->n_relocs; r++) {
             const LangObjReloc *rel = &s->relocs[r];
-            uint32_t            et = elf32_reloc_type(rel->type);
+            uint32_t et = elf32_reloc_type(rel->type);
             put_u32(out, rel->offset);
             put_u32(out, ((uint32_t)rel->sym << 8) | et);
         }
@@ -598,9 +583,8 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
     for (i = 0; i < n_secs; i++) {
         const LangObjSection *s = &obj->secs[i];
         put_u32(out, name_off[1 + i]);
-        put_u32(out, (uint32_t)(s->type == LANG_SEC_NOBITS
-                                    ? ELF64_SHT_NOBITS
-                                    : ELF64_SHT_PROGBITS));
+        put_u32(out,
+                (uint32_t)(s->type == LANG_SEC_NOBITS ? ELF64_SHT_NOBITS : ELF64_SHT_PROGBITS));
         put_u32(out, s->flags);
         put_u32(out, 0); /* sh_addr */
         put_u32(out, data_off[i]);
@@ -621,8 +605,7 @@ bool lang_obj_write_elf32(const LangObj *obj, SBuf *out) {
             put_u32(out, 0); /* sh_flags */
             put_u32(out, 0); /* sh_addr */
             put_u32(out, rel_off[i]);
-            put_u32(out, (uint32_t)obj->secs[i].n_relocs *
-                             (uint32_t)sizeof(Elf32Rel));
+            put_u32(out, (uint32_t)obj->secs[i].n_relocs * (uint32_t)sizeof(Elf32Rel));
             put_u32(out, (uint32_t)symtab_idx);
             put_u32(out, (uint32_t)(1 + i)); /* 目标节下标 */
             put_u32(out, 4);

@@ -12,9 +12,9 @@
 
 typedef struct {
     const uint8_t *data;
-    size_t         len;
-    uint32_t       nsec;
-    size_t         shoff;
+    size_t len;
+    uint32_t nsec;
+    size_t shoff;
 } PeView;
 
 static bool in_range_safe(size_t off, size_t len, size_t total);
@@ -56,16 +56,14 @@ static bool pe_cstr(const PeView *pe, size_t off, const char **out) {
 static bool dll_add_export(LinkDll *dll, const char *name) {
     if (dll->n_exports == dll->cap_exports) {
         size_t cap = dll->cap_exports ? dll->cap_exports * 2 : 64;
-        dll->exports = (char **)tatum_xrealloc(
-            dll->exports, cap * sizeof *dll->exports);
+        dll->exports = (char **)tatum_xrealloc(dll->exports, cap * sizeof *dll->exports);
         dll->cap_exports = cap;
     }
     dll->exports[dll->n_exports++] = str_dup(name);
     return true;
 }
 
-bool link_dll_load_mem(const char *name, const uint8_t *data, size_t len,
-                     LinkDll *out) {
+bool link_dll_load_mem(const char *name, const uint8_t *data, size_t len, LinkDll *out) {
     memset(out, 0, sizeof *out);
     out->name = str_dup(name ? name : "");
     if (!data || len < 0x40) {
@@ -90,8 +88,7 @@ bool link_dll_load_mem(const char *name, const uint8_t *data, size_t len,
     uint16_t optsz = link_rd16(coff + 16);
     size_t opt = (size_t)pe_off + 24;
     if (!in_range_safe(opt, optsz, len) || optsz < 32) {
-        diag_error_c("LK006", out->name, 0,
-                     "optional header is out of range");
+        diag_error_c("LK006", out->name, 0, "optional header is out of range");
         return false;
     }
     uint16_t magic = link_rd16(data + opt);
@@ -104,14 +101,12 @@ bool link_dll_load_mem(const char *name, const uint8_t *data, size_t len,
         dd = opt + 96;
         ndirs_off = opt + 92;
     } else {
-        diag_error_c("LK006", out->name, 0,
-                     "unsupported optional header magic 0x%04x",
+        diag_error_c("LK006", out->name, 0, "unsupported optional header magic 0x%04x",
                      (unsigned)magic);
         return false;
     }
     if (dd + 16 > opt + optsz) {
-        diag_error_c("LK006", out->name, 0,
-                     "data directory is out of range");
+        diag_error_c("LK006", out->name, 0, "data directory is out of range");
         return false;
     }
     uint32_t ndirs = link_rd32(data + ndirs_off);
@@ -129,8 +124,7 @@ bool link_dll_load_mem(const char *name, const uint8_t *data, size_t len,
         return false;
     }
     size_t exp_off;
-    if (!pe_rva_to_off(&pe, exp_rva, &exp_off) ||
-        !in_range_safe(exp_off, 40, len)) {
+    if (!pe_rva_to_off(&pe, exp_rva, &exp_off) || !in_range_safe(exp_off, 40, len)) {
         diag_error_c("LK007", out->name, 0, "export directory is invalid");
         return false;
     }
@@ -145,10 +139,8 @@ bool link_dll_load_mem(const char *name, const uint8_t *data, size_t len,
         return false;
     }
     size_t f_off, n_off, o_off;
-    if (!pe_rva_to_off(&pe, a_funcs, &f_off) ||
-        !pe_rva_to_off(&pe, a_names, &n_off) ||
-        !pe_rva_to_off(&pe, a_ords, &o_off) ||
-        !in_range_safe(f_off, (size_t)nfuncs * 4, len) ||
+    if (!pe_rva_to_off(&pe, a_funcs, &f_off) || !pe_rva_to_off(&pe, a_names, &n_off) ||
+        !pe_rva_to_off(&pe, a_ords, &o_off) || !in_range_safe(f_off, (size_t)nfuncs * 4, len) ||
         !in_range_safe(n_off, (size_t)nnames * 4, len) ||
         !in_range_safe(o_off, (size_t)nnames * 2, len)) {
         diag_error_c("LK007", out->name, 0, "export table is out of range");
@@ -156,18 +148,15 @@ bool link_dll_load_mem(const char *name, const uint8_t *data, size_t len,
     }
     for (uint32_t i = 0; i < nnames; i++) {
         uint32_t name_rva = link_rd32(data + n_off + (size_t)i * 4);
-        size_t   name_off;
+        size_t name_off;
         const char *sym;
-        if (!pe_rva_to_off(&pe, name_rva, &name_off) ||
-            !pe_cstr(&pe, name_off, &sym)) {
-            diag_error_c("LK007", out->name, 0,
-                         "export name %u is invalid", (unsigned)i);
+        if (!pe_rva_to_off(&pe, name_rva, &name_off) || !pe_cstr(&pe, name_off, &sym)) {
+            diag_error_c("LK007", out->name, 0, "export name %u is invalid", (unsigned)i);
             return false;
         }
         uint16_t ord = link_rd16(data + o_off + (size_t)i * 2);
         if (ord >= nfuncs) {
-            diag_error_c("LK007", out->name, 0,
-                         "export ordinal %u is out of range", (unsigned)ord);
+            diag_error_c("LK007", out->name, 0, "export ordinal %u is out of range", (unsigned)ord);
             return false;
         }
         uint32_t fn_rva = link_rd32(data + f_off + (size_t)ord * 4);
@@ -178,10 +167,8 @@ bool link_dll_load_mem(const char *name, const uint8_t *data, size_t len,
             /* 转发导出：加载器会自行解析，这里只校验字符串存在。 */
             size_t fwd_off;
             const char *fwd;
-            if (!pe_rva_to_off(&pe, fn_rva, &fwd_off) ||
-                !pe_cstr(&pe, fwd_off, &fwd)) {
-                diag_error_c("LK007", out->name, 0,
-                             "forwarder for '%s' is invalid", sym);
+            if (!pe_rva_to_off(&pe, fn_rva, &fwd_off) || !pe_cstr(&pe, fwd_off, &fwd)) {
+                diag_error_c("LK007", out->name, 0, "forwarder for '%s' is invalid", sym);
                 return false;
             }
         }
@@ -369,13 +356,11 @@ bool link_imports_resolve(LinkImage *img, LinkDll *dlls, size_t n_dlls) {
             }
         }
         if (!hit) {
-            diag_error_c("LK005", "tatum-link", 0,
-                         "undefined symbol '%s'", s->name);
+            diag_error_c("LK005", "tatum-link", 0, "undefined symbol '%s'", s->name);
             return false;
         }
         if (text < 0) {
-            text = link_section_find_or_add(img, ".text", 0x60000020u, 16,
-                                          false);
+            text = link_section_find_or_add(img, ".text", 0x60000020u, 16, false);
         }
         uint32_t thunk = link_align_up((uint32_t)img->secs[text].size, 16);
         const uint8_t stub[6] = {0xFF, 0x25, 0, 0, 0, 0};
@@ -385,8 +370,7 @@ bool link_imports_resolve(LinkImage *img, LinkDll *dlls, size_t n_dlls) {
         }
         if (img->n_imports == img->cap_imports) {
             size_t cap = img->cap_imports ? img->cap_imports * 2 : 16;
-            img->imports = (LinkImport *)tatum_xrealloc(
-                img->imports, cap * sizeof *img->imports);
+            img->imports = (LinkImport *)tatum_xrealloc(img->imports, cap * sizeof *img->imports);
             memset(img->imports + img->cap_imports, 0,
                    (cap - img->cap_imports) * sizeof *img->imports);
             img->cap_imports = cap;
@@ -423,8 +407,7 @@ bool link_import_fixup(LinkImage *img) {
     LinkOutSection *ids = &img->secs[idata];
     for (size_t i = 0; i < img->n_imports; i++) {
         LinkImport *imp = &img->imports[i];
-        if ((size_t)imp->hintname_off + 2 + strlen(imp->name) + 1 >
-            ids->size) {
+        if ((size_t)imp->hintname_off + 2 + strlen(imp->name) + 1 > ids->size) {
             diag_error_c("LK008", "tatum-link", 0, "import name is out of range");
             return false;
         }
@@ -449,24 +432,21 @@ bool link_import_fixup(LinkImage *img) {
 
         uint64_t iat_va = img->image_base + ids->rva + imp->iat_off;
         if ((size_t)imp->thunk_off + 6 > ts->size) {
-            diag_error_c("LK008", "tatum-link", 0,
-                         "import thunk is out of range");
+            diag_error_c("LK008", "tatum-link", 0, "import thunk is out of range");
             return false;
         }
         if (img->bits == 32) {
             /* PE32：FF 25 后跟 IAT 的绝对 VA。 */
             if (iat_va > 0xFFFFFFFFull) {
-                diag_error_c("LK008", "tatum-link", 0,
-                             "import address is out of range");
+                diag_error_c("LK008", "tatum-link", 0, "import address is out of range");
                 return false;
             }
             link_wr32(ts->data + imp->thunk_off + 2, (uint32_t)iat_va);
         } else {
             uint64_t thunk_va = img->image_base + ts->rva + imp->thunk_off;
-            int64_t  disp = (int64_t)iat_va - (int64_t)(thunk_va + 6);
+            int64_t disp = (int64_t)iat_va - (int64_t)(thunk_va + 6);
             if (disp < INT32_MIN || disp > INT32_MAX) {
-                diag_error_c("LK008", "tatum-link", 0,
-                             "import thunk is out of range");
+                diag_error_c("LK008", "tatum-link", 0, "import thunk is out of range");
                 return false;
             }
             link_wr32(ts->data + imp->thunk_off + 2, (uint32_t)(int32_t)disp);

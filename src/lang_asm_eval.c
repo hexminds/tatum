@@ -38,43 +38,39 @@ static int wrt_kind(const char *special) {
 
 static bool nasm_wrt_check(Asm *a, const char *special, int line, int col) {
     if (wrt_kind(special) == WRT_KIND_NONE) {
-        diag_error_c_at("AS256", a->file, line, col,
-                        "unsupported 'wrt' special symbol '%s'", special);
+        diag_error_c_at("AS256", a->file, line, col, "unsupported 'wrt' special symbol '%s'",
+                        special);
         return false;
     }
     if (a->format != LANG_FMT_ELF32 && a->format != LANG_FMT_ELF64) {
-        diag_error_c_at("AS256", a->file, line, col,
-                        "'wrt %s' requires elf32 or elf64 output", special);
+        diag_error_c_at("AS256", a->file, line, col, "'wrt %s' requires elf32 or elf64 output",
+                        special);
         return false;
     }
     return true;
 }
 
-
 /* `wrt` 的字段/加数口径（ADR-0090 D3、ADR-0092 D2–D6，判据来自 NASM 3.02
  * 实测）。`width` 是目标字段宽度（字节），`pc` 是 PC 相对上下文，
  * `signed_disp` 标记 ELF64 的 32 位有符号位移（`[abs]`/`lea`）。
  * 成功时写 `*type`/`*field`/`*addend`；不合法的组合报 AS256 并返回 false。 */
-bool wrt_field(Asm *a, const char *special, bool pc, int width,
-                      bool signed_disp, int64_t value, uint32_t off,
-                      uint32_t *type, int64_t *field, int64_t *addend,
-                      int line, int col) {
+bool wrt_field(Asm *a, const char *special, bool pc, int width, bool signed_disp, int64_t value,
+               uint32_t off, uint32_t *type, int64_t *field, int64_t *addend, int line, int col) {
     bool elf32 = a->format == LANG_FMT_ELF32;
-    *field  = value;
+    *field = value;
     *addend = value;
     switch (wrt_kind(special)) {
     case WRT_KIND_GOTPC:
         if (width != 4) {
-            diag_error_c_at("AS256", a->file, line, col,
-                            "'wrt ..gotpc' requires a 32-bit field");
+            diag_error_c_at("AS256", a->file, line, col, "'wrt ..gotpc' requires a 32-bit field");
             return false;
         }
         if (pc) {
-            *type   = LANG_R_X86_64_GOTPCREL;
+            *type = LANG_R_X86_64_GOTPCREL;
             *addend = value - 4;
             return true;
         }
-        *type   = LANG_R_X86_64_GOTPC32;
+        *type = LANG_R_X86_64_GOTPC32;
         *addend = value + (int64_t)off;
         if (elf32) {
             *field = value + (int64_t)off; /* REL：加数就在字段里 */
@@ -96,7 +92,7 @@ bool wrt_field(Asm *a, const char *special, bool pc, int width,
                                 "in elf32");
                 return false;
             }
-            *type   = LANG_R_ELF32_GOTOFF;
+            *type = LANG_R_ELF32_GOTOFF;
             *addend = value;
             return true;
         }
@@ -105,8 +101,8 @@ bool wrt_field(Asm *a, const char *special, bool pc, int width,
                             "'wrt ..gotoff' requires a 64-bit field in elf64");
             return false;
         }
-        *type   = LANG_R_X86_64_GOTOFF64;
-        *field  = 0;
+        *type = LANG_R_X86_64_GOTOFF64;
+        *field = 0;
         *addend = value;
         return true;
     case WRT_KIND_GOT:
@@ -122,7 +118,7 @@ bool wrt_field(Asm *a, const char *special, bool pc, int width,
                                 "'wrt ..got' requires a 32-bit field here");
                 return false;
             }
-            *type   = LANG_R_X86_64_GOTPCREL;
+            *type = LANG_R_X86_64_GOTPCREL;
             *addend = value - 4;
             return true;
         }
@@ -131,8 +127,7 @@ bool wrt_field(Asm *a, const char *special, bool pc, int width,
         } else if (width == 8 && !elf32) {
             *type = LANG_R_X86_64_GOT64;
         } else {
-            diag_error_c_at("AS256", a->file, line, col,
-                            "'wrt ..got' requires a 32-bit field%s",
+            diag_error_c_at("AS256", a->file, line, col, "'wrt ..got' requires a 32-bit field%s",
                             elf32 ? "" : " or a 64-bit field");
             return false;
         }
@@ -148,11 +143,10 @@ bool wrt_field(Asm *a, const char *special, bool pc, int width,
             return false;
         }
         if (width != 4) {
-            diag_error_c_at("AS256", a->file, line, col,
-                            "'wrt ..plt' requires a 32-bit field");
+            diag_error_c_at("AS256", a->file, line, col, "'wrt ..plt' requires a 32-bit field");
             return false;
         }
-        *type   = elf32 ? LANG_R_ELF32_PLT32 : LANG_R_X86_64_PLT32;
+        *type = elf32 ? LANG_R_ELF32_PLT32 : LANG_R_X86_64_PLT32;
         *addend = value - 4;
         if (elf32) {
             *field = value - 4; /* REL */
@@ -177,20 +171,18 @@ bool wrt_field(Asm *a, const char *special, bool pc, int width,
                             "'wrt ..sym' requires a 1/2/4/8-byte field");
             return false;
         }
-        *type = (width == 4 && signed_disp && !elf32)
-                    ? LANG_R_X86_64_32S
-                    : reloc_type_for_width(width);
+        *type =
+            (width == 4 && signed_disp && !elf32) ? LANG_R_X86_64_32S : reloc_type_for_width(width);
         if (!elf32) {
             *field = 0; /* RELA */
         }
         return true;
     default:
-        diag_error_c_at("AS256", a->file, line, col,
-                        "unsupported 'wrt' special symbol '%s'", special);
+        diag_error_c_at("AS256", a->file, line, col, "unsupported 'wrt' special symbol '%s'",
+                        special);
         return false;
     }
 }
-
 
 /* ================================================================
  * 汇编期表达式求值（原子只允许数字与符号引用）
@@ -218,7 +210,6 @@ static uint64_t xref_hash(const char *name, int line, int col) {
     return h;
 }
 
-
 /* 重建为 ns 个槽（2 的幂）并把现有表项重挂进去。 */
 static void xref_slots_grow(Asm *a, size_t ns) {
     XrefSlot *slots = (XrefSlot *)calloc(ns, sizeof *slots);
@@ -241,8 +232,7 @@ static void xref_slots_grow(Asm *a, size_t ns) {
     a->xref_nbuckets = ns;
 }
 
-static void asm_note_ref(Asm *a, const char *name, int line, int col,
-                         RefAccess acc) {
+static void asm_note_ref(Asm *a, const char *name, int line, int col, RefAccess acc) {
     if (!a->want_list) {
         return;
     }
@@ -253,12 +243,11 @@ static void asm_note_ref(Asm *a, const char *name, int line, int col,
         xref_slots_grow(a, XREF_MIN_SLOTS);
     }
     uint64_t h = xref_hash(name, line, col);
-    size_t   mask = a->xref_nbuckets - 1;
-    size_t   j = (size_t)(h & (uint64_t)mask);
+    size_t mask = a->xref_nbuckets - 1;
+    size_t j = (size_t)(h & (uint64_t)mask);
     while (a->xref_slots[j].name) {
         if (a->xref_slots[j].hash == h && a->xref_slots[j].line == line &&
-            a->xref_slots[j].col == col &&
-            strcmp(a->xref_slots[j].name, name) == 0) {
+            a->xref_slots[j].col == col && strcmp(a->xref_slots[j].name, name) == 0) {
             return;
         }
         j = (j + 1) & mask;
@@ -295,8 +284,8 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
         if (!asm_parse_int(a, e->u.text, out)) {
-            diag_error_c_at("AS010", a->file, e->line, e->col,
-                            "invalid integer literal '%s'", e->u.text);
+            diag_error_c_at("AS010", a->file, e->line, e->col, "invalid integer literal '%s'",
+                            e->u.text);
             return false;
         }
         return true;
@@ -329,9 +318,8 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
             *out = a->cur_override;
             return true;
         }
-        int      sec = sec_current(a);
-        uint64_t off =
-            (a->pass == 1) ? a->secs[sec].size : a->secs[sec].bytes.len;
+        int sec = sec_current(a);
+        uint64_t off = (a->pass == 1) ? a->secs[sec].size : a->secs[sec].bytes.len;
         *out = (int64_t)(a->org_base + a->secs[sec].file_off + off);
         return true;
     }
@@ -359,9 +347,7 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
         const LangSymbol *sym = asm_sym_find(a, e->u.text);
         asm_note_ref(a, e->u.text, e->line, e->col, acc);
         if (!sym) {
-            diag_error_c_at("AS012", a->file, e->line, e->col,
-                            "undefined symbol '%s'",
-                            e->u.text);
+            diag_error_c_at("AS012", a->file, e->line, e->col, "undefined symbol '%s'", e->u.text);
             return false;
         }
         if (sym->section < 0) {
@@ -370,8 +356,7 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
             *out = 0;
             return true;
         }
-        *out = (int64_t)(sym->base + a->secs[sym->section].file_off +
-                         sym->offset);
+        *out = (int64_t)(sym->base + a->secs[sym->section].file_off + sym->offset);
         return true;
     }
 
@@ -391,9 +376,9 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
          * 返回字段偏移；base 是数据变量时按变量关联的类型查字段偏移，
          * 值为变量地址 + 偏移。 */
         const LangExpr *base = e->u.member.base;
-        const char     *field = e->u.member.field;
-        const char     *type = NULL;
-        bool            is_type = false;
+        const char *field = e->u.member.field;
+        const char *type = NULL;
+        bool is_type = false;
 
         if (base->kind == LANG_EXPR_IDENT) {
             if (masm_type_find(a, base->u.text)) {
@@ -410,20 +395,17 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
         }
         /* typedef 别名递归解析到最终目标类型。 */
         const MasmType *t = masm_type_find(a, type);
-        for (int depth = 0;
-             t && t->kind == MASM_TY_TYPEDEF && t->target && depth < 32;
-             depth++) {
+        for (int depth = 0; t && t->kind == MASM_TY_TYPEDEF && t->target && depth < 32; depth++) {
             t = masm_type_find(a, t->target);
         }
         if (!t) {
-            diag_error_c_at("AS012", a->file, e->line, e->col,
-                            "undefined type '%s'", type);
+            diag_error_c_at("AS012", a->file, e->line, e->col, "undefined type '%s'", type);
             return false;
         }
         const MasmField *f = masm_field_find(a, t, field);
         if (!f) {
-            diag_error_c_at("AS282", a->file, e->line, e->col,
-                            "type '%s' has no field '%s'", type, field);
+            diag_error_c_at("AS282", a->file, e->line, e->col, "type '%s' has no field '%s'", type,
+                            field);
             return false;
         }
         if (is_type) {
@@ -447,11 +429,11 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
         }
         /* MASM `MASK f` / `WIDTH f`（ADR-0231 B4）：查询 RECORD 字段的
          * 位掩码与位宽。字段名可为裸名（全局唯一）或 `record.field`。 */
-        if (a->masm && (strcmp(e->u.unary.op, "mask") == 0 ||
-                        strcmp(e->u.unary.op, "width") == 0)) {
+        if (a->masm &&
+            (strcmp(e->u.unary.op, "mask") == 0 || strcmp(e->u.unary.op, "width") == 0)) {
             const LangExpr *arg = e->u.unary.operand;
-            const char     *fname = NULL;
-            const char     *tname = NULL;
+            const char *fname = NULL;
+            const char *tname = NULL;
             if (arg->kind == LANG_EXPR_IDENT) {
                 fname = arg->u.text;
             } else if (arg->kind == LANG_EXPR_MEMBER &&
@@ -460,8 +442,7 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
                 fname = arg->u.member.field;
             } else {
                 diag_error_c_at("AS282", a->file, e->line, e->col,
-                                "MASM operator '%s' requires a record field",
-                                e->u.unary.op);
+                                "MASM operator '%s' requires a record field", e->u.unary.op);
                 return false;
             }
             const MasmField *f = NULL;
@@ -491,16 +472,13 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
             return true;
         }
         if ((a->masm &&
-             (strcmp(e->u.unary.op, "seg") == 0 ||
-              strcmp(e->u.unary.op, "type") == 0 ||
-              strcmp(e->u.unary.op, "length") == 0 ||
-              strcmp(e->u.unary.op, "size") == 0)) ||
+             (strcmp(e->u.unary.op, "seg") == 0 || strcmp(e->u.unary.op, "type") == 0 ||
+              strcmp(e->u.unary.op, "length") == 0 || strcmp(e->u.unary.op, "size") == 0)) ||
             (a->nasm && strcmp(e->u.unary.op, "seg") == 0)) {
             const LangExpr *arg = e->u.unary.operand;
             if (arg->kind != LANG_EXPR_IDENT) {
                 diag_error_c_at("AS282", a->file, e->line, e->col,
-                                "MASM operator '%s' requires a symbol",
-                                e->u.unary.op);
+                                "MASM operator '%s' requires a symbol", e->u.unary.op);
                 return false;
             }
             const char *name = arg->u.text;
@@ -511,17 +489,16 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
                     sec = sym->section;
                 }
                 if (sec < 0) {
-                    diag_error_c_at("AS012", a->file, arg->line, arg->col,
-                                    "undefined symbol '%s'", name);
+                    diag_error_c_at("AS012", a->file, arg->line, arg->col, "undefined symbol '%s'",
+                                    name);
                     return false;
                 }
                 if (!a->secs[sec].absolute) {
                     diag_error_c_at("AS282", a->file, e->line, e->col,
-                                    a->nasm
-                                        ? "NASM 'SEG' requires an absolute "
-                                          "segment or 16-bit OMF output"
-                                        : "MASM 'SEG' requires an absolute "
-                                          "segment");
+                                    a->nasm ? "NASM 'SEG' requires an absolute "
+                                              "segment or 16-bit OMF output"
+                                            : "MASM 'SEG' requires an absolute "
+                                              "segment");
                     return false;
                 }
                 *out = (int64_t)(a->secs[sec].abs_base >> 4);
@@ -530,13 +507,12 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
             int width = asm86_width_find(a, name);
             bool known = width != 0 || sym != NULL;
             if (!known) {
-                diag_error_c_at("AS012", a->file, arg->line, arg->col,
-                                "undefined symbol '%s'", name);
+                diag_error_c_at("AS012", a->file, arg->line, arg->col, "undefined symbol '%s'",
+                                name);
                 return false;
             }
             if (strcmp(e->u.unary.op, "type") == 0) {
-                *out = width ? width
-                             : (asm86_far_find(a, name) ? 0xFFFD : 0xFFFE);
+                *out = width ? width : (asm86_far_find(a, name) ? 0xFFFD : 0xFFFE);
                 return true;
             }
             int64_t length = asm86_length_find(a, name);
@@ -544,8 +520,7 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
                 *out = length;
                 return true;
             }
-            int64_t type = width ? width
-                                 : (asm86_far_find(a, name) ? 0xFFFD : 0xFFFE);
+            int64_t type = width ? width : (asm86_far_find(a, name) ? 0xFFFD : 0xFFFE);
             *out = type * length;
             return true;
         }
@@ -554,8 +529,7 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
         }
         /* ASM86 的 `NOT 常数` 用于 8 位掩码（`NOT 80H` → 7FH）：按常量的
          * 自然字节宽度取反，避免负值把形式选择推到 16 位（ADR-0162 D2）。 */
-        if (a->asm86 && strcmp(e->u.unary.op, "~") == 0 && v >= 0 &&
-            v <= 0xFF) {
+        if (a->asm86 && strcmp(e->u.unary.op, "~") == 0 && v >= 0 && v <= 0xFF) {
             *out = (int64_t)((~v) & 0xFF);
             return true;
         }
@@ -564,7 +538,7 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
 
     case LANG_EXPR_BINARY: {
         const char *op = e->u.binary.op;
-        int64_t     l, r;
+        int64_t l, r;
 
         if (!asm_eval(a, e->u.binary.lhs, &l, acc)) {
             return false;
@@ -602,18 +576,16 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
     return false;
 }
 
-
 /* 引用感知表达式求值（仅 elf64 使用；eval_write 的底层）。
  * 符号按 0 参与整数运算，由 coef/contrib 记录；合并与重定位决策由
  * eval_write 完成。 */
-static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out,
-                          RefAccess acc) {
+static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out, RefAccess acc) {
     memset(out, 0, sizeof *out);
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
         if (!lang_parse_int(e->u.text, &out->value)) {
-            diag_error_c_at("AS010", a->file, e->line, e->col,
-                            "invalid integer literal '%s'", e->u.text);
+            diag_error_c_at("AS010", a->file, e->line, e->col, "invalid integer literal '%s'",
+                            e->u.text);
             return false;
         }
         return true;
@@ -634,13 +606,11 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out,
     }
 
     case LANG_EXPR_CURRENT: {
-        int      sec = sec_current(a);
-        uint64_t off =
-            (a->pass == 1) ? a->secs[sec].size : a->secs[sec].bytes.len;
+        int sec = sec_current(a);
+        uint64_t off = (a->pass == 1) ? a->secs[sec].size : a->secs[sec].bytes.len;
         out->refs[0].is_section = true;
         out->refs[0].coef = 1;
-        out->refs[0].contrib =
-            (int64_t)(a->org_base + a->secs[sec].file_off + off);
+        out->refs[0].contrib = (int64_t)(a->org_base + a->secs[sec].file_off + off);
         out->n_refs = 1;
         return true;
     }
@@ -654,24 +624,20 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out,
         return true;
     }
 
-    case LANG_EXPR_IDENT:
-        {
-            int64_t cv;
-            if (asm_equ_find(a, e->u.text, &cv)) {
-                out->value = cv; /* 常量：纯数值，不贡献 refs */
-                return true;
-            }
+    case LANG_EXPR_IDENT: {
+        int64_t cv;
+        if (asm_equ_find(a, e->u.text, &cv)) {
+            out->value = cv; /* 常量：纯数值，不贡献 refs */
+            return true;
         }
+    }
         /* ADR-0065 D1：obj 格式的符号操作数只走这条路（第二趟 eval_write），
          * 原先这里不记引用，于是清单里只剩分支目标——`-f elf64` 下
          * `mov eax, [msg]` 一类全丢。去重键与 asm_eval 共用，两趟命中同一
          * 位置只留一条。 */
         asm_note_ref(a, e->u.text, e->line, e->col, acc);
-        if (!asm_sym_find(a, e->u.text) &&
-            !decl_find(a->extern_decls, a->n_externs, e->u.text)) {
-            diag_error_c_at("AS012", a->file, e->line, e->col,
-                            "undefined symbol '%s'",
-                            e->u.text);
+        if (!asm_sym_find(a, e->u.text) && !decl_find(a->extern_decls, a->n_externs, e->u.text)) {
+            diag_error_c_at("AS012", a->file, e->line, e->col, "undefined symbol '%s'", e->u.text);
             return false;
         }
         out->refs[0].name = e->u.text; /* 借用表达式原文 */
@@ -689,8 +655,7 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out,
             return false;
         }
         if (out->wrt && strcmp(out->wrt, e->u.wrt.special) != 0) {
-            diag_error_c_at("AS256", a->file, e->line, e->col,
-                            "conflicting 'wrt' modifiers");
+            diag_error_c_at("AS256", a->file, e->line, e->col, "conflicting 'wrt' modifiers");
             return false;
         }
         out->wrt = e->u.wrt.special;
@@ -723,7 +688,7 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out,
 
     case LANG_EXPR_BINARY: {
         const char *op = e->u.binary.op;
-        SymRefs     l, r;
+        SymRefs l, r;
 
         if (strcmp(op, "&&") == 0 || strcmp(op, "||") == 0) {
             if (!asm_eval_refs(a, e->u.binary.lhs, &l, acc)) {
@@ -776,8 +741,7 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out,
             }
             out->value = (int64_t)((uint64_t)l.value + (uint64_t)rv);
             memcpy(out->refs, l.refs, (size_t)l.n_refs * sizeof l.refs[0]);
-            memcpy(out->refs + l.n_refs, r.refs,
-                   (size_t)r.n_refs * sizeof r.refs[0]);
+            memcpy(out->refs + l.n_refs, r.refs, (size_t)r.n_refs * sizeof r.refs[0]);
             out->n_refs = l.n_refs + r.n_refs;
             return true;
         }
@@ -788,14 +752,12 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out,
                             op);
             return false;
         }
-        return lang_eval_binary(a->file, e->line, e->col, op, l.value,
-                                r.value, &out->value);
+        return lang_eval_binary(a->file, e->line, e->col, op, l.value, r.value, &out->value);
     }
     }
     diag_error_c_at("AS014", a->file, e->line, e->col, "unsupported expression");
     return false;
 }
-
 
 /* 合并同名引用（coef 求和），返回独立符号数。合并后 refs[0..*n-1]
  * 为各独立符号的累计 coef。 */
@@ -803,13 +765,12 @@ static int refs_merge(SymRefs *r) {
     int n = 0;
     for (int i = 0; i < r->n_refs; i++) {
         SymRef *x = &r->refs[i];
-        bool    found = false;
+        bool found = false;
         for (int k = 0; k < n; k++) {
             SymRef *y = &r->refs[k];
-            bool    same = x->is_section == y->is_section &&
-                        ((x->is_section) ||
-                         strcmp(x->name ? x->name : "",
-                                y->name ? y->name : "") == 0);
+            bool same =
+                x->is_section == y->is_section &&
+                ((x->is_section) || strcmp(x->name ? x->name : "", y->name ? y->name : "") == 0);
             if (same) {
                 y->coef += x->coef;
                 y->contrib += x->contrib;
@@ -833,7 +794,6 @@ static int refs_merge(SymRefs *r) {
     return m;
 }
 
-
 /* 符号是否在本文件里声明过 `global`（ADR-0092 D3/D4/D5：`..got`/`..plt`/
  * `..sym` 只接受 extern 或声明为 global 的符号，普通局部拒）。 */
 static bool sym_is_global_decl(const Asm *a, const char *name) {
@@ -845,21 +805,18 @@ static bool sym_is_global_decl(const Asm *a, const char *name) {
     return false;
 }
 
-
 /* `SEG sym`（ADR-0223 D7）：绝对段返回段落常量；可重定位段/外部符号在
  * OMF 下产生段基址重定位（LANG_R_SEG16），被修正字段写 0。其它格式
  * 只能对绝对段求值，否则报 AS282。 */
-static bool eval_seg(Asm *a, const LangExpr *e, int64_t *field,
-                     bool *has_reloc, const char **name, int *sec_idx,
-                     RefAccess acc, uint32_t *reloc_hint) {
+static bool eval_seg(Asm *a, const LangExpr *e, int64_t *field, bool *has_reloc, const char **name,
+                     int *sec_idx, RefAccess acc, uint32_t *reloc_hint) {
     const LangExpr *arg = e->u.unary.operand;
     *field = 0;
     *has_reloc = false;
     *name = NULL;
     *sec_idx = -1;
     if (arg->kind != LANG_EXPR_IDENT) {
-        diag_error_c_at("AS282", a->file, e->line, e->col,
-                        "SEG requires a symbol");
+        diag_error_c_at("AS282", a->file, e->line, e->col, "SEG requires a symbol");
         return false;
     }
     const char *sname = arg->u.text;
@@ -878,8 +835,7 @@ static bool eval_seg(Asm *a, const LangExpr *e, int64_t *field,
     }
     bool ext = decl_find(a->extern_decls, a->n_externs, sname);
     if (sec < 0 && !sym && !ext) {
-        diag_error_c_at("AS012", a->file, arg->line, arg->col,
-                        "undefined symbol '%s'", sname);
+        diag_error_c_at("AS012", a->file, arg->line, arg->col, "undefined symbol '%s'", sname);
         return false;
     }
     if (!reloc_hint || a->format != LANG_FMT_OMF) {
@@ -901,19 +857,15 @@ static bool eval_seg(Asm *a, const LangExpr *e, int64_t *field,
     /* 组基址只有 16 位形式；普通段/外部符号在 32 位节走 LOC=13
      * （ADR-0230）。字段宽度由发射层裁决。 */
     bool is_group = sym && sym->section == LANG_SEC_GROUP;
-    *reloc_hint = (!is_group && a->bits == 32) ? LANG_R_SEG32
-                                               : LANG_R_SEG16;
+    *reloc_hint = (!is_group && a->bits == 32) ? LANG_R_SEG32 : LANG_R_SEG16;
     return true;
 }
-
 
 /* 求值写入表达式（elf64 第二趟）：产出字段常量值与至多一个重定位
  * 目标。*name 指向表达式原文或节名（调用方复制）；*sec_idx == -1 为
  * 普通/外部符号，>= 0 为 SECTION 符号。 */
-bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
-                       bool *has_reloc, const char **name, int *sec_idx,
-                       RefAccess acc, bool pc_rel, const char **wrt,
-                       uint32_t *reloc_hint) {
+bool eval_write(Asm *a, const LangExpr *e, int64_t *field, bool *has_reloc, const char **name,
+                int *sec_idx, RefAccess acc, bool pc_rel, const char **wrt, uint32_t *reloc_hint) {
     if (reloc_hint) {
         *reloc_hint = 0;
     }
@@ -921,8 +873,7 @@ bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
         *wrt = NULL;
     }
     if (e->kind == LANG_EXPR_UNARY && strcmp(e->u.unary.op, "seg") == 0) {
-        return eval_seg(a, e, field, has_reloc, name, sec_idx, acc,
-                        reloc_hint);
+        return eval_seg(a, e, field, has_reloc, name, sec_idx, acc, reloc_hint);
     }
     SymRefs r;
     if (!asm_eval_refs(a, e, &r, acc)) {
@@ -948,11 +899,10 @@ bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
                             "references in elf32");
             return false;
         }
-        const LangSymbol *ls = (n == 1 && !r.refs[0].is_section)
-                                   ? lang_symtab_find(&a->syms, r.refs[0].name)
-                                   : NULL;
-        if (n != 1 || r.refs[0].coef != 1 || r.value != 0 ||
-            r.refs[0].is_section || (ls && ls->section >= 0)) {
+        const LangSymbol *ls =
+            (n == 1 && !r.refs[0].is_section) ? lang_symtab_find(&a->syms, r.refs[0].name) : NULL;
+        if (n != 1 || r.refs[0].coef != 1 || r.value != 0 || r.refs[0].is_section ||
+            (ls && ls->section >= 0)) {
             diag_error_c_at("AS256", a->file, e->line, e->col,
                             "'wrt ..gotpc' in a PC-relative operand requires "
                             "a plain external symbol");
@@ -973,18 +923,12 @@ bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
         int64_t c0 = r.refs[0].coef, c1 = r.refs[1].coef;
         if ((c0 == 1 && c1 == -1) || (c0 == -1 && c1 == 1)) {
             /* 唯一消解语境：同节标签差（含 `$` 与同节标签之差） */
-            const LangSymbol *s0 = r.refs[0].is_section
-                                       ? NULL
-                                       : lang_symtab_find(&a->syms,
-                                                          r.refs[0].name);
-            const LangSymbol *s1 = r.refs[1].is_section
-                                       ? NULL
-                                       : lang_symtab_find(&a->syms,
-                                                          r.refs[1].name);
-            int sec0 = r.refs[0].is_section ? sec_current(a)
-                                            : (s0 ? s0->section : -1);
-            int sec1 = r.refs[1].is_section ? sec_current(a)
-                                            : (s1 ? s1->section : -1);
+            const LangSymbol *s0 =
+                r.refs[0].is_section ? NULL : lang_symtab_find(&a->syms, r.refs[0].name);
+            const LangSymbol *s1 =
+                r.refs[1].is_section ? NULL : lang_symtab_find(&a->syms, r.refs[1].name);
+            int sec0 = r.refs[0].is_section ? sec_current(a) : (s0 ? s0->section : -1);
+            int sec1 = r.refs[1].is_section ? sec_current(a) : (s1 ? s1->section : -1);
             if (sec0 < 0 || sec1 < 0 || sec0 != sec1) {
                 diag_error_c_at("AS017", a->file, e->line, e->col,
                                 "symbol difference requires both symbols to "
@@ -1019,7 +963,8 @@ bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
             if (a->format != LANG_FMT_OMF || !reloc_hint) {
                 diag_error_c_at("AS282", a->file, e->line, e->col,
                                 "group '%s' can only be used as a 16-bit "
-                                "segment value", x->name);
+                                "segment value",
+                                x->name);
                 return false;
             }
             *field = 0;
@@ -1034,22 +979,22 @@ bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
     if (wk == WRT_KIND_GOT || wk == WRT_KIND_PLT || wk == WRT_KIND_SYM) {
         /* ADR-0092 D3–D5：三者都要求符号级重定位，普通局部没有全局符号
          * 条目（NASM 报 “unable to find a suitable global symbol”）。 */
-        const LangSymbol *ls = x->is_section
-                                   ? NULL
-                                   : lang_symtab_find(&a->syms, x->name);
-        bool ext  = !x->is_section && (!ls || ls->section < 0) &&
-                    decl_find(a->extern_decls, a->n_externs, x->name);
+        const LangSymbol *ls = x->is_section ? NULL : lang_symtab_find(&a->syms, x->name);
+        bool ext = !x->is_section && (!ls || ls->section < 0) &&
+                   decl_find(a->extern_decls, a->n_externs, x->name);
         bool glob = !x->is_section && sym_is_global_decl(a, x->name);
         if (x->coef != 1 || (!ext && !glob)) {
             diag_error_c_at("AS256", a->file, e->line, e->col,
                             "'wrt %s' requires a plain external or global "
-                            "symbol", r.wrt);
+                            "symbol",
+                            r.wrt);
             return false;
         }
         if (wk != WRT_KIND_SYM && r.value != 0) {
             diag_error_c_at("AS256", a->file, e->line, e->col,
                             "'wrt %s' requires a symbol without a constant "
-                            "offset", r.wrt);
+                            "offset",
+                            r.wrt);
             return false;
         }
     }
@@ -1065,8 +1010,8 @@ bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
      * 只要在本文件里定义过就落到节符号 + 节内偏移，只有 extern 才打符号
      * 本身。用 global 声明当判据会让 `global tbl` 的引用差 4 字节
      * （jchuff-sse2 的 `_jpeg_nbits_table` 实测）。 */
-    if (a->nasm && !pc_rel && x->coef == 1 && !x->is_section &&
-        wk != WRT_KIND_GOT && wk != WRT_KIND_PLT && wk != WRT_KIND_SYM) {
+    if (a->nasm && !pc_rel && x->coef == 1 && !x->is_section && wk != WRT_KIND_GOT &&
+        wk != WRT_KIND_PLT && wk != WRT_KIND_SYM) {
         const LangSymbol *ls = lang_symtab_find(&a->syms, x->name);
         if (ls && ls->section >= 0) {
             *field = r.value + (int64_t)ls->offset;
@@ -1086,7 +1031,6 @@ bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
     return true;
 }
 
-
 /* 数据宽度 -> 绝对重定位类型（db/dw/dd/dq）。 */
 uint32_t reloc_type_for_width(int w) {
     switch (w) {
@@ -1101,7 +1045,6 @@ uint32_t reloc_type_for_width(int w) {
     }
 }
 
-
 /* 该格式是否支持这种内部重定位类型（ADR-0045 D4 / ADR-0047 D5）。
  *
  * 这里是**唯一关口**：所有重定位都经 reloc_add，格式不支持的类型必须
@@ -1110,18 +1053,16 @@ uint32_t reloc_type_for_width(int w) {
  * 返回 false 时已报错。 */
 static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
     bool narrow = type == LANG_R_X86_64_8 || type == LANG_R_X86_64_16;
-    int  wbits = type == LANG_R_X86_64_8 ? 8 : 16;
+    int wbits = type == LANG_R_X86_64_8 ? 8 : 16;
 
     /* 段基址修正只有 OMF 能表达（ADR-0223 D7、ADR-0230）：16 位字段与
      * 32 位字段各对应一种内部类型。 */
     if (type == LANG_R_SEG16 || type == LANG_R_SEG32) {
         /* 16 位基址在 16/32 位节都合法；32 位基址只属于 32 位节。 */
-        if (a->format == LANG_FMT_OMF &&
-            (type != LANG_R_SEG32 || a->bits == 32)) {
+        if (a->format == LANG_FMT_OMF && (type != LANG_R_SEG32 || a->bits == 32)) {
             return true;
         }
-        diag_error_c_at("AS282", a->file, line, col,
-                        "'SEG' requires %d-bit OMF output",
+        diag_error_c_at("AS282", a->file, line, col, "'SEG' requires %d-bit OMF output",
                         type == LANG_R_SEG32 ? 32 : 16);
         return false;
     }
@@ -1129,8 +1070,7 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
     /* 远指针重定位（ADR-0229）：只有 OMF 能表达，且节位宽必须与
      * FAR16/FAR32 对应。 */
     if (type == LANG_R_FAR16 || type == LANG_R_FAR32) {
-        if (a->format == LANG_FMT_OMF &&
-            (type == LANG_R_FAR32) == (a->bits == 32)) {
+        if (a->format == LANG_FMT_OMF && (type == LANG_R_FAR32) == (a->bits == 32)) {
             return true;
         }
         diag_error_c_at("AS020", a->file, line, col,
@@ -1146,17 +1086,14 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
     if (a->format == LANG_FMT_OMF) {
         bool ok16 = type == LANG_R_X86_64_16 || type == LANG_R_X86_64_PLT32;
         bool ok32 = type == LANG_R_X86_64_32 || type == LANG_R_X86_64_32S ||
-                    type == LANG_R_X86_64_16 ||
-                    type == LANG_R_X86_64_PLT32;
+                    type == LANG_R_X86_64_16 || type == LANG_R_X86_64_PLT32;
         if (a->bits == 32 ? ok32 : ok16) {
             return true;
         }
-        int w = type == LANG_R_X86_64_8    ? 8
-                : type == LANG_R_X86_64_16 ? 16
-                : (type == LANG_R_X86_64_32 ||
-                   type == LANG_R_X86_64_32S)
-                       ? 32
-                       : 64;
+        int w = type == LANG_R_X86_64_8                                   ? 8
+                : type == LANG_R_X86_64_16                                ? 16
+                : (type == LANG_R_X86_64_32 || type == LANG_R_X86_64_32S) ? 32
+                                                                          : 64;
         diag_error_c_at("AS020", a->file, line, col,
                         "OMF (omf) has no %d-bit relocation in %d-bit mode; "
                         "use 16-bit fields, 32-bit fields or near call/jmp",
@@ -1184,20 +1121,16 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
         type == LANG_R_ELF32_GOTOFF) {
         /* `wrt ..got`/`..plt`/`..gotoff` 的新增类型（ADR-0092 D7）。格式
          * 白名单在这里兜底；具体上下文与宽度已由 wrt_field 裁决。 */
-        bool ok = (a->format == LANG_FMT_ELF64 &&
-                   type != LANG_R_ELF32_PLT32 &&
+        bool ok = (a->format == LANG_FMT_ELF64 && type != LANG_R_ELF32_PLT32 &&
                    type != LANG_R_ELF32_GOTOFF) ||
-                  (a->format == LANG_FMT_ELF32 &&
-                   type != LANG_R_X86_64_GOT64 &&
+                  (a->format == LANG_FMT_ELF32 && type != LANG_R_X86_64_GOT64 &&
                    type != LANG_R_X86_64_GOTOFF64);
         if (ok) {
             return true;
         }
-        diag_error_c_at("AS256", a->file, line, col,
-                        "this 'wrt' relocation is only available in %s",
-                        (type == LANG_R_X86_64_GOT64 ||
-                         type == LANG_R_X86_64_GOTOFF64) ? "elf64"
-                                                         : "elf32");
+        diag_error_c_at(
+            "AS256", a->file, line, col, "this 'wrt' relocation is only available in %s",
+            (type == LANG_R_X86_64_GOT64 || type == LANG_R_X86_64_GOTOFF64) ? "elf64" : "elf32");
         return false;
     }
 
@@ -1249,12 +1182,10 @@ static bool reloc_type_supported(Asm *a, uint32_t type, int line, int col) {
     return true;
 }
 
-
 /* 记录重定位（仅对象格式第二趟）。offset 为字段在节内的起始偏移。
  * line/col 只用于「该格式不支持此类型」的诊断。 */
-bool reloc_add(Asm *a, int sec, uint32_t off, uint32_t type,
-                      const char *name, int sec_idx, int64_t addend,
-                      int line, int col) {
+bool reloc_add(Asm *a, int sec, uint32_t off, uint32_t type, const char *name, int sec_idx,
+               int64_t addend, int line, int col) {
     if (!reloc_type_supported(a, type, line, col)) {
         return false;
     }
@@ -1273,7 +1204,6 @@ bool reloc_add(Asm *a, int sec, uint32_t off, uint32_t type,
     r->sec_idx = sec_idx;
     return true;
 }
-
 
 /* 判断表达式是否引用符号：引用时第一趟无法求值，只能按最宽形式估计。
  * `equ` 常量是纯数值（ADR-0074 D3），不算符号——否则 `dq SIZE` 一类会
@@ -1295,13 +1225,11 @@ bool expr_has_symbol(const Asm *a, const LangExpr *e) {
     case LANG_EXPR_UNARY:
         return expr_has_symbol(a, e->u.unary.operand);
     case LANG_EXPR_BINARY:
-        return expr_has_symbol(a, e->u.binary.lhs) ||
-               expr_has_symbol(a, e->u.binary.rhs);
+        return expr_has_symbol(a, e->u.binary.lhs) || expr_has_symbol(a, e->u.binary.rhs);
     default:
         return false;
     }
 }
-
 
 /* 值域判断：signed_only 为真时要求可表示为有符号 bits 位。 */
 bool value_fits(int64_t v, int bits, bool signed_only) {
@@ -1322,7 +1250,6 @@ bool value_fits(int64_t v, int bits, bool signed_only) {
     return (uint64_t)v <= hi;
 }
 
-
 /* 位移字段（disp16）是按**位宽**解释的无符号量：`0xE876` 与 `-0x178A`
    是同一串字节 `76 E8`，两种写法都该接受。只用于「整个字段被原样写入」
    的位置；disp8 与立即数仍走 value_fits(..., true) —— 它们要么按符号
@@ -1330,7 +1257,6 @@ bool value_fits(int64_t v, int bits, bool signed_only) {
 bool disp_fits(int64_t v, int bits) {
     return value_fits(v, bits, true) || value_fits(v, bits, false);
 }
-
 
 /* imm8 符号扩展可达（ADR-0025 D2）。`6A`/`83`/`6B` 的 imm8 会被**符号
    扩展**到操作数宽度，所以按补码写的立即数（`0xFFFF` = -1、`0xFF80`
@@ -1349,16 +1275,15 @@ bool imm8_ext_fits(int64_t v, int width) {
     if (width <= 0) {
         return value_fits(v, 8, true);
     }
-    int      wb = width > 8 ? 8 : width;
+    int wb = width > 8 ? 8 : width;
     uint64_t mask = (wb >= 8) ? ~(uint64_t)0 : ((1ULL << (wb * 8)) - 1);
     if (wb < 8 && !disp_fits(v, wb * 8)) {
         return false;
     }
     uint64_t t = (uint64_t)v & mask;
-    int64_t  ext = (int64_t)(((t & 0xFF) ^ 0x80) - 0x80);
+    int64_t ext = (int64_t)(((t & 0xFF) ^ 0x80) - 0x80);
     return t == ((uint64_t)ext & mask);
 }
-
 
 /* imm8/iz 类立即数的目标操作数宽度（字节）。优先用匹配阶段推导出的
    操作数宽度；没有寄存器或内存操作数可供推导时（`push imm` 的
@@ -1371,10 +1296,8 @@ int imm_target_width(const Asm *a, int gw) {
     return a->bits == 16 ? 2 : 4;
 }
 
-
 /* 第一趟遇到符号引用时以 0 占位，第二趟才真正求值。 */
-bool eval_maybe_symbol(Asm *a, const LangExpr *e, int64_t *out,
-                              RefAccess acc) {
+bool eval_maybe_symbol(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
     if (a->pass == 1 && e && expr_has_symbol(a, e)) {
         *out = 0;
         return true;
@@ -1386,7 +1309,6 @@ bool eval_maybe_symbol(Asm *a, const LangExpr *e, int64_t *out,
     return asm_eval(a, e, out, acc);
 }
 
-
 /* 第二趟做值域检查；第一趟只确定编码长度。
  *
  * 越界策略分两档（ADR-0068 D2/D3）：这里是 **A 族**（字段宽度固定、
@@ -1394,18 +1316,15 @@ bool eval_maybe_symbol(Asm *a, const LangExpr *e, int64_t *out,
  * 字段宽度截断（`put_le`/`put8` 只取低位），写出的确实是同一个数的
  * 低位；默认档仍报 AS023 拒收。**B 族**（值域参与形式选择）不经过
  * 这里，恒为错误。 */
-bool check_value(Asm *a, int64_t v, int bits, bool signed_only,
-                        int line, int col, const char *what) {
+bool check_value(Asm *a, int64_t v, int bits, bool signed_only, int line, int col,
+                 const char *what) {
     if (a->pass != 2) {
         return true;
     }
     if (!value_fits(v, bits, signed_only)) {
-        int mode = a->warn_overflow >= 0
-                       ? a->warn_overflow
-                       : (a->number_overflow ? 1 : 2);
+        int mode = a->warn_overflow >= 0 ? a->warn_overflow : (a->number_overflow ? 1 : 2);
         if (mode == 2) {
-            diag_error_c_at("AS023", a->file, line, col,
-                            "value %" PRId64 " out of range for %s", v,
+            diag_error_c_at("AS023", a->file, line, col, "value %" PRId64 " out of range for %s", v,
                             what);
             return false;
         }

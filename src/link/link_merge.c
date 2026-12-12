@@ -68,16 +68,15 @@ bool link_image_add_needed(LinkImage *img, const char *name) {
     }
     if (img->n_needed == img->cap_needed) {
         size_t cap = img->cap_needed ? img->cap_needed * 2 : 8;
-        img->needed = (char **)tatum_xrealloc(img->needed,
-                                            cap * sizeof *img->needed);
+        img->needed = (char **)tatum_xrealloc(img->needed, cap * sizeof *img->needed);
         img->cap_needed = cap;
     }
     img->needed[img->n_needed++] = link_dup(name);
     return true;
 }
 
-int link_section_find_or_add(LinkImage *img, const char *name, uint32_t flags,
-                           uint32_t align, bool bss) {
+int link_section_find_or_add(LinkImage *img, const char *name, uint32_t flags, uint32_t align,
+                             bool bss) {
     for (size_t i = 0; i < img->n_secs; i++) {
         if (strcmp(img->secs[i].name, name) == 0) {
             if (align > img->secs[i].align) {
@@ -89,10 +88,8 @@ int link_section_find_or_add(LinkImage *img, const char *name, uint32_t flags,
     }
     if (img->n_secs == img->cap_secs) {
         size_t cap = img->cap_secs ? img->cap_secs * 2 : 8;
-        img->secs = (LinkOutSection *)tatum_xrealloc(
-            img->secs, cap * sizeof *img->secs);
-        memset(img->secs + img->cap_secs, 0,
-               (cap - img->cap_secs) * sizeof *img->secs);
+        img->secs = (LinkOutSection *)tatum_xrealloc(img->secs, cap * sizeof *img->secs);
+        memset(img->secs + img->cap_secs, 0, (cap - img->cap_secs) * sizeof *img->secs);
         img->cap_secs = cap;
     }
     LinkOutSection *s = &img->secs[img->n_secs];
@@ -104,14 +101,12 @@ int link_section_find_or_add(LinkImage *img, const char *name, uint32_t flags,
     return (int)img->n_secs++;
 }
 
-bool link_section_append(LinkImage *img, int sec, const void *data, size_t len,
-                       size_t align) {
+bool link_section_append(LinkImage *img, int sec, const void *data, size_t len, size_t align) {
     if (sec < 0 || (size_t)sec >= img->n_secs) {
         return false;
     }
     LinkOutSection *s = &img->secs[sec];
-    size_t base = (size_t)link_align_up((uint32_t)s->size,
-                                      align ? (uint32_t)align : 1u);
+    size_t base = (size_t)link_align_up((uint32_t)s->size, align ? (uint32_t)align : 1u);
     if (s->bss) {
         s->size = base + len;
         return true;
@@ -148,16 +143,14 @@ int link_sym_find(const LinkImage *img, const char *name) {
     return -1;
 }
 
-int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bind,
-               bool strong) {
+int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bind, bool strong) {
     int idx = link_sym_find(img, name);
     if (idx >= 0) {
         LinkSym *s = &img->syms[idx];
         if (sec >= 0 || sec == -2) {
             if (s->sec != -1) {
                 if (s->strong && strong) {
-                    diag_error_c("LK004", "tatum-link", 0,
-                                 "symbol '%s' is defined more than once",
+                    diag_error_c("LK004", "tatum-link", 0, "symbol '%s' is defined more than once",
                                  name);
                     return -1;
                 }
@@ -183,10 +176,8 @@ int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bi
     }
     if (img->n_syms == img->cap_syms) {
         size_t cap = img->cap_syms ? img->cap_syms * 2 : 32;
-        img->syms = (LinkSym *)tatum_xrealloc(img->syms,
-                                            cap * sizeof *img->syms);
-        memset(img->syms + img->cap_syms, 0,
-               (cap - img->cap_syms) * sizeof *img->syms);
+        img->syms = (LinkSym *)tatum_xrealloc(img->syms, cap * sizeof *img->syms);
+        memset(img->syms + img->cap_syms, 0, (cap - img->cap_syms) * sizeof *img->syms);
         img->cap_syms = cap;
     }
     LinkSym *s = &img->syms[img->n_syms];
@@ -201,8 +192,7 @@ int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bi
 
 /* OMF 公共符号（ADR-0223 D11）：多次声明取最大 size 与最严对齐；已有
  * 真实定义时公共声明被忽略。解析阶段只登记，分配在布局前统一做。 */
-int link_sym_add_common(LinkImage *img, const char *name, uint32_t size,
-                        uint32_t align) {
+int link_sym_add_common(LinkImage *img, const char *name, uint32_t size, uint32_t align) {
     int idx = link_sym_find(img, name);
     if (idx < 0) {
         idx = link_sym_add(img, name, -1, 0, 1, false);
@@ -238,16 +228,15 @@ char *link_sym_local_name(unsigned obj_index, unsigned raw_index) {
     return link_dup(tmp);
 }
 
-bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off,
-                  int64_t addend, const char *sym, int target_sec) {
+bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off, int64_t addend,
+                    const char *sym, int target_sec) {
     if (sec < 0 || (size_t)sec >= img->n_secs) {
         return false;
     }
     LinkOutSection *s = &img->secs[sec];
     if (s->n_relocs == s->cap_relocs) {
         size_t cap = s->cap_relocs ? s->cap_relocs * 2 : 8;
-        s->relocs = (LinkReloc *)tatum_xrealloc(
-            s->relocs, cap * sizeof *s->relocs);
+        s->relocs = (LinkReloc *)tatum_xrealloc(s->relocs, cap * sizeof *s->relocs);
         s->cap_relocs = cap;
     }
     LinkReloc *r = &s->relocs[s->n_relocs++];
@@ -271,10 +260,8 @@ int link_group_find_or_add(LinkImage *img, const char *name) {
     }
     if (img->n_groups == img->cap_groups) {
         size_t cap = img->cap_groups ? img->cap_groups * 2 : 4;
-        img->groups = (LinkGroup *)tatum_xrealloc(
-            img->groups, cap * sizeof *img->groups);
-        memset(img->groups + img->cap_groups, 0,
-               (cap - img->cap_groups) * sizeof *img->groups);
+        img->groups = (LinkGroup *)tatum_xrealloc(img->groups, cap * sizeof *img->groups);
+        memset(img->groups + img->cap_groups, 0, (cap - img->cap_groups) * sizeof *img->groups);
         img->cap_groups = cap;
     }
     LinkGroup *g = &img->groups[img->n_groups];
@@ -284,8 +271,7 @@ int link_group_find_or_add(LinkImage *img, const char *name) {
 }
 
 bool link_group_add_sec(LinkImage *img, int grp, int sec) {
-    if (grp < 0 || (size_t)grp >= img->n_groups ||
-        sec < 0 || (size_t)sec >= img->n_secs) {
+    if (grp < 0 || (size_t)grp >= img->n_groups || sec < 0 || (size_t)sec >= img->n_secs) {
         return false;
     }
     LinkGroup *g = &img->groups[grp];
@@ -325,8 +311,7 @@ uint32_t link_group_base(const LinkImage *img, int grp) {
     uint32_t base = 0xFFFFFFFFu;
     for (size_t i = 0; i < g->n_secs; i++) {
         int si = g->secs[i];
-        if (si >= 0 && (size_t)si < img->n_secs &&
-            img->secs[si].rva < base) {
+        if (si >= 0 && (size_t)si < img->n_secs && img->secs[si].rva < base) {
             base = img->secs[si].rva;
         }
     }

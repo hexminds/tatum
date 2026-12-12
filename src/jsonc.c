@@ -3,8 +3,7 @@
 #include <string.h>
 
 bool jsonc_is_alnum(char c) {
-    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
-           (c >= 'a' && c <= 'z');
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
 
 JsoncStatus jsonc_skip_ws(const char **pp, int *line, int *err_line) {

@@ -6,11 +6,11 @@
 #include <string.h>
 
 /* CodeView 子节 kind（NASM 3.02 实测） */
-#define CV_SS_STRTAB   0xf3
+#define CV_SS_STRTAB 0xf3
 #define CV_SS_FILECHKS 0xf4
-#define CV_SS_LINES    0xf2
-#define CV_SS_SYMBOLS  0xf1
-#define CV_SIGNATURE   4
+#define CV_SS_LINES 0xf2
+#define CV_SS_SYMBOLS 0xf1
+#define CV_SIGNATURE 4
 
 /* 符号记录 kind */
 #define S_OBJNAME 0x1101
@@ -18,24 +18,22 @@
 #define S_LABEL32 0x1105
 
 /* 类型记录 kind */
-#define LF_ARGLIST   0x1201
+#define LF_ARGLIST 0x1201
 #define LF_PROCEDURE 0x1008
 
 typedef struct {
     uint32_t offset;
     uint32_t type;
     uint32_t sym;
-    int64_t  addend;
+    int64_t addend;
 } CvReloc;
 
 typedef struct {
     CvReloc *v;
-    size_t   n, cap;
+    size_t n, cap;
 } CvRelocs;
 
-static void put_u8(SBuf *b, unsigned v) {
-    sbuf_putc(b, (char)(unsigned char)v);
-}
+static void put_u8(SBuf *b, unsigned v) { sbuf_putc(b, (char)(unsigned char)v); }
 static void put_u16(SBuf *b, unsigned v) {
     put_u8(b, v & 0xffu);
     put_u8(b, (v >> 8) & 0xffu);
@@ -52,8 +50,7 @@ static void put_cstr(SBuf *b, const char *s) {
 }
 
 /* 记录一个重定位：offset 为写入前的缓冲长度。 */
-static void reloc_at(CvRelocs *rs, size_t offset, uint32_t type,
-                     uint32_t sym, int64_t addend) {
+static void reloc_at(CvRelocs *rs, size_t offset, uint32_t type, uint32_t sym, int64_t addend) {
     if (rs->n == rs->cap) {
         size_t ncap = rs->cap ? rs->cap * 2 : 16;
         CvReloc *nv = (CvReloc *)realloc(rs->v, ncap * sizeof *nv);
@@ -90,15 +87,15 @@ static uint32_t section_symbol(const LangObj *obj, int sec) {
 
 /* 写一个可重定位字段：地址字段 32 位 SECREL，段号字段 16 位 SECTION
  * （ADR-0102 D3；NASM 3.02 的 S_LABEL32 段号只有 2 字节）。 */
-static void put_addr_field(SBuf *b, CvRelocs *rs, uint32_t value,
-                           uint32_t sym, uint32_t reloc_type) {
+static void put_addr_field(SBuf *b, CvRelocs *rs, uint32_t value, uint32_t sym,
+                           uint32_t reloc_type) {
     size_t at = b->len;
     put_u32(b, 0);
     reloc_at(rs, at, reloc_type, sym, (int64_t)value);
 }
 
-static void put_u16_field(SBuf *b, CvRelocs *rs, uint32_t value,
-                          uint32_t sym, uint32_t reloc_type) {
+static void put_u16_field(SBuf *b, CvRelocs *rs, uint32_t value, uint32_t sym,
+                          uint32_t reloc_type) {
     size_t at = b->len;
     put_u16(b, 0);
     reloc_at(rs, at, reloc_type, sym, (int64_t)value);
@@ -139,12 +136,12 @@ static SBuf make_strtab(const char *name) {
 static SBuf make_filechk(void) {
     SBuf b;
     sbuf_init(&b);
-    put_u32(&b, 1);        /* one file */
-    put_u16(&b, 0x0110);   /* checksum kind + length: NASM 写 10 01 = 0x0110 */
+    put_u32(&b, 1);      /* one file */
+    put_u16(&b, 0x0110); /* checksum kind + length: NASM 写 10 01 = 0x0110 */
     for (int i = 0; i < 16; i++) {
         put_u8(&b, 0);
     }
-    put_u16(&b, 0);        /* padding */
+    put_u16(&b, 0); /* padding */
     return b;
 }
 
@@ -159,8 +156,7 @@ static void sym_record_end(SBuf *b, size_t start) {
 }
 
 /* 类型记录：len(u16) + kind(u16) + data。 */
-static void type_record(SBuf *b, uint16_t kind, const unsigned char *data,
-                        size_t n) {
+static void type_record(SBuf *b, uint16_t kind, const unsigned char *data, size_t n) {
     put_u16(b, (unsigned)(n + 2));
     put_u16(b, kind);
     if (n) {
@@ -168,8 +164,7 @@ static void type_record(SBuf *b, uint16_t kind, const unsigned char *data,
     }
 }
 
-static bool commit_section(LangObj *obj, const char *name, const SBuf *data,
-                           const CvRelocs *rs) {
+static bool commit_section(LangObj *obj, const char *name, const SBuf *data, const CvRelocs *rs) {
     int idx = lang_obj_add_section(obj, name);
     if (idx < 0) {
         return false;
@@ -181,14 +176,13 @@ static bool commit_section(LangObj *obj, const char *name, const SBuf *data,
     s->size = data->len;
     sbuf_putn(&s->bytes, data->data ? data->data : "", data->len);
     for (size_t i = 0; i < rs->n; i++) {
-        lang_obj_add_reloc(obj, idx, rs->v[i].offset, rs->v[i].type,
-                           rs->v[i].addend, rs->v[i].sym);
+        lang_obj_add_reloc(obj, idx, rs->v[i].offset, rs->v[i].type, rs->v[i].addend, rs->v[i].sym);
     }
     return true;
 }
 
-bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
-                       const LangSrcMap *srcmap, const char *name, bool is64) {
+bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans, const LangSrcMap *srcmap,
+                       const char *name, bool is64) {
     static const CvRelocs empty = {0};
     (void)is64;
     (void)srcmap;
@@ -246,12 +240,11 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
                 }
             }
         }
-        size_t block_size = 16 + 4 * n_lines +
-                            (n_lines ? 4 * (n_lines - 1) : 0);
-        put_u32(&s, 0);                  /* line block header word0 */
-        put_u32(&s, 2);                  /* NameIndex: f3 中的源文件 */
+        size_t block_size = 16 + 4 * n_lines + (n_lines ? 4 * (n_lines - 1) : 0);
+        put_u32(&s, 0);                    /* line block header word0 */
+        put_u32(&s, 2);                    /* NameIndex: f3 中的源文件 */
         put_u32(&s, (uint32_t)block_size); /* BlockSize */
-        put_u32(&s, 0);                  /* flags */
+        put_u32(&s, 0);                    /* flags */
 
         bool first = true;
         if (spans) {
@@ -297,7 +290,9 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
         put_u32(&s, 0x4e);
         put_u32(&s, 0x00d0);
         put_u32(&s, 0);
-        put_u16(&s, 3); put_u16(&s, 2); put_u32(&s, 0);
+        put_u16(&s, 3);
+        put_u16(&s, 2);
+        put_u32(&s, 0);
         put_cstr(&s, "Tatum");
         sym_record_end(&s, rec);
 
@@ -310,8 +305,7 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
             rec = s.len;
             sym_record_begin(&s, S_LABEL32);
             put_u32(&s, 0);
-            put_addr_field(&s, &rs, (uint32_t)sym->offset, text_sym,
-                           CV_REL_SECREL);
+            put_addr_field(&s, &rs, (uint32_t)sym->offset, text_sym, CV_REL_SECREL);
             put_u16_field(&s, &rs, 0, text_sym, CV_REL_SECTION);
             put_cstr(&s, sym->name);
             sym_record_end(&s, rec);
@@ -329,17 +323,17 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
         static const unsigned char arglist[] = {0, 0, 0, 0};
         type_record(&t, LF_ARGLIST, arglist, sizeof arglist);
         static const unsigned char proc[] = {
-            3, 0, 0, 0,     /* return type: T_VOID */
-            0,              /* calling convention: near C */
-            0,              /* options */
-            0, 0,           /* parameter count */
-            0x00, 0x10, 0, 0 /* arg list index: 0x1000 (LF_ARGLIST) */
+            3,    0,    0, 0, /* return type: T_VOID */
+            0,                /* calling convention: near C */
+            0,                /* options */
+            0,    0,          /* parameter count */
+            0x00, 0x10, 0, 0  /* arg list index: 0x1000 (LF_ARGLIST) */
         };
         type_record(&t, LF_PROCEDURE, proc, sizeof proc);
     }
 
-    bool ok = commit_section(obj, ".debug$S", &s, &rs) &&
-              commit_section(obj, ".debug$T", &t, &empty);
+    bool ok =
+        commit_section(obj, ".debug$S", &s, &rs) && commit_section(obj, ".debug$T", &t, &empty);
 
     sbuf_free(&s);
     sbuf_free(&t);

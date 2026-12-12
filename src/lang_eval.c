@@ -6,9 +6,9 @@
 #include <string.h>
 
 bool lang_parse_int(const char *s, int64_t *out) {
-    int         base = 10;
+    int base = 10;
     const char *p = s;
-    uint64_t    acc = 0;
+    uint64_t acc = 0;
 
     if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
         base = 16;
@@ -49,23 +49,42 @@ bool lang_parse_int(const char *s, int64_t *out) {
 /* ASM86/MASM 数字：默认十进制；末位字母是进制后缀（H/Q/B/D/T/O）。与 NASM 不同，
  * 前导 0 不切换八进制，也没有 `_` 分隔符或 `0x`/`0b` 前缀。 */
 bool lang_parse_int_asm86(const char *s, int64_t *out) {
-    int         base = 10;
+    int base = 10;
     const char *p = s;
-    size_t      len;
-    uint64_t    acc = 0;
+    size_t len;
+    uint64_t acc = 0;
 
     if (!s || !*s) {
         return false;
     }
     len = strlen(s);
     switch (s[len - 1]) {
-    case 'h': case 'H': base = 16; len--; break;
-    case 'q': case 'Q':
-    case 'o': case 'O': base = 8;  len--; break;
-    case 'b': case 'B': base = 2;  len--; break;
-    case 'd': case 'D':
-    case 't': case 'T': base = 10; len--; break;
-    default: break;
+    case 'h':
+    case 'H':
+        base = 16;
+        len--;
+        break;
+    case 'q':
+    case 'Q':
+    case 'o':
+    case 'O':
+        base = 8;
+        len--;
+        break;
+    case 'b':
+    case 'B':
+        base = 2;
+        len--;
+        break;
+    case 'd':
+    case 'D':
+    case 't':
+    case 'T':
+        base = 10;
+        len--;
+        break;
+    default:
+        break;
     }
     if (len == 0) {
         return false;
@@ -108,8 +127,8 @@ bool lang_eval_unary(const char *op, int64_t v, int64_t *out) {
     return true;
 }
 
-bool lang_eval_binary(const char *file, int line, int col, const char *op,
-                      int64_t l, int64_t r, int64_t *out) {
+bool lang_eval_binary(const char *file, int line, int col, const char *op, int64_t l, int64_t r,
+                      int64_t *out) {
     if (strcmp(op, "+") == 0) {
         *out = (int64_t)((uint64_t)l + (uint64_t)r);
         return true;
@@ -161,9 +180,8 @@ bool lang_eval_binary(const char *file, int line, int col, const char *op,
         *out = l ^ r;
         return true;
     }
-    if (strcmp(op, "==") == 0 || strcmp(op, "=") == 0 ||
-        strcmp(op, "!=") == 0 || strcmp(op, "<>") == 0 ||
-        strcmp(op, "<") == 0 || strcmp(op, "<=") == 0 ||
+    if (strcmp(op, "==") == 0 || strcmp(op, "=") == 0 || strcmp(op, "!=") == 0 ||
+        strcmp(op, "<>") == 0 || strcmp(op, "<") == 0 || strcmp(op, "<=") == 0 ||
         strcmp(op, ">") == 0 || strcmp(op, ">=") == 0) {
         bool res;
         if (strcmp(op, "==") == 0 || strcmp(op, "=") == 0) {

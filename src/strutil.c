@@ -51,9 +51,7 @@ void sbuf_putn(SBuf *b, const char *s, size_t n) {
     b->data[b->len] = '\0';
 }
 
-void sbuf_puts(SBuf *b, const char *s) {
-    sbuf_putn(b, s, strlen(s));
-}
+void sbuf_puts(SBuf *b, const char *s) { sbuf_putn(b, s, strlen(s)); }
 
 void sbuf_printf(SBuf *b, const char *fmt, ...) {
     va_list ap, ap2;
@@ -88,9 +86,7 @@ char *sbuf_steal(SBuf *b) {
     return s;
 }
 
-char *str_dup(const char *s) {
-    return str_dup_n(s, strlen(s));
-}
+char *str_dup(const char *s) { return str_dup_n(s, strlen(s)); }
 
 char *str_dup_n(const char *s, size_t n) {
     char *d = (char *)malloc(n + 1);

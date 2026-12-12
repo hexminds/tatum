@@ -34,7 +34,6 @@ void out_fmt(Out *o, const char *fmt, ...) {
     }
 }
 
-
 /* ================================================================
  * `{evex}` 前缀：EVEX 128/256 位与 VEX 同签名时的往返（ADR-0195）
  *
@@ -46,8 +45,7 @@ void out_fmt(Out *o, const char *fmt, ...) {
  * `InsnDef.first_form/n_forms` 已能枚举同组形式，不需要新增数据字段。
  * ================================================================ */
 
-static bool evex_vex_op_ok(const InsnForm *vf, int i, const InsnForm *ef,
-                           bool is_mem, int vec_w) {
+static bool evex_vex_op_ok(const InsnForm *vf, int i, const InsnForm *ef, bool is_mem, int vec_w) {
     const InsnOpDesc *v = &INSN_OP_DESCS[vf->ops[i]];
     const InsnOpDesc *e = &INSN_OP_DESCS[ef->ops[i]];
     if (v->kind != e->kind) {
@@ -72,13 +70,11 @@ static bool evex_vex_op_ok(const InsnForm *vf, int i, const InsnForm *ef,
     return true; /* 立即数等不带寄存器的位置 */
 }
 
-
 /* 同一助记符里有没有一条**排在 EVEX 行之前**的 VEX 行能接住这些操作数
  * 文本。行序就是汇编器的首匹配次序（INV-04）：VEX 行在前时无装饰符的
  * 文本会先命中它，必须写 `{evex}`；EVEX 行在前（如 `vpdpbssd`）时默认
  * 已经选 EVEX，不写装饰符也能往返。 */
-bool evex_vex_shadow(const InsnDef *d, const InsnForm *ef, int vl,
-                            int rm_idx, bool rm_mem) {
+bool evex_vex_shadow(const InsnDef *d, const InsnForm *ef, int vl, int rm_idx, bool rm_mem) {
     int vec_w = 16 << vl;
     int ef_idx = (int)(ef - INSN_FORMS);
     for (unsigned k = 0; k < d->n_forms; k++) {
@@ -87,8 +83,7 @@ bool evex_vex_shadow(const InsnDef *d, const InsnForm *ef, int vl,
             break; /* 同组形式按表序连续存放 */
         }
         const InsnForm *vf = &INSN_FORMS[vi];
-        if (vf->kind != 0 || vf->nops != ef->nops || vf->ib != ef->ib ||
-            vf->ibw != ef->ibw) {
+        if (vf->kind != 0 || vf->nops != ef->nops || vf->ib != ef->ib || vf->ibw != ef->ibw) {
             continue;
         }
         bool ok = true;
@@ -102,8 +97,8 @@ bool evex_vex_shadow(const InsnDef *d, const InsnForm *ef, int vl,
     return false;
 }
 
-int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
-                    uint64_t base, LangDisasmInsn *out) {
+int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t base,
+                    LangDisasmInsn *out) {
     if (!buf || !out || avail == 0) {
         return 0;
     }
@@ -214,11 +209,11 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
             out->rip_rel = 0;
             return out->len;
         }
-        char   best[sizeof out->text];
-        int    best_len = 0;
-        int    best_rip = 0;
-        int    best_rank = 99;
-        int    best_kind = -1;
+        char best[sizeof out->text];
+        int best_len = 0;
+        int best_rip = 0;
+        int best_rank = 99;
+        int best_kind = -1;
         unrep_len = 0;
 
         /* 两趟：先按强制前缀（SSE）匹配；**第一趟一无所获**时才把 66 当
@@ -227,9 +222,8 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
          * 再跑第二趟会把它们换成丢掉 66 的同编码形式（`66 90` 曾经在
          * 第二趟变成 `nop`，重编回 `90`）。 */
         for (int pass = 0; pass < 2; pass++) {
-            Ctx  t = c;
-            if (pass == 1 && (best_rank != 99 ||
-                              !(c.has66 || c.rep || c.repne))) {
+            Ctx t = c;
+            if (pass == 1 && (best_rank != 99 || !(c.has66 || c.rep || c.repne))) {
                 break;
             }
             if (pass == 1) {
@@ -262,19 +256,18 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
             } else {
                 cls = 0;
             }
-            for (int e = bucket_head(cls, t.map, t.opc); e >= 0;
-                 e = bucket_next(e)) {
-                int             form = edge_form_at(e);
+            for (int e = bucket_head(cls, t.map, t.opc); e >= 0; e = bucket_next(e)) {
+                int form = edge_form_at(e);
                 const InsnForm *f = (form >= 0) ? &INSN_FORMS[form] : NULL;
-                const InsnDef  *d = (form >= 0) ? def_of_form(form) : NULL;
+                const InsnDef *d = (form >= 0) ? def_of_form(form) : NULL;
                 if (!f || !d) {
                     continue;
                 }
                 /* 通用 REX2 只允许 R2OK 传统形式参与；kind 12 走独立形状
                  * （ADR-0177 D6）。否则 `D5 00 50`（REX2 push rax）会被
                  * 传统 push 形式误认并渲染成无法重编的文本。 */
-                if (t.rex2 && !t.rex2_kind12 && !t.rex2_kind13 &&
-                    f->kind != 12 && f->kind != 13 && !f->r2ok) {
+                if (t.rex2 && !t.rex2_kind12 && !t.rex2_kind13 && f->kind != 12 && f->kind != 13 &&
+                    !f->r2ok) {
                     continue;
                 }
                 /* 等价剪枝（TC-088）：一旦已经有 rank=1 的胜者，后续 rank=1
@@ -294,25 +287,25 @@ int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
                         continue;
                     }
                 } else
-                /* 传统 SSE 形式的强制前缀必须与实际前缀一致（含顺序）。 */
-                if (f->kind == 1) {
-                    if (pass == 1 || !pp_matches(&c, f)) {
+                    /* 传统 SSE 形式的强制前缀必须与实际前缀一致（含顺序）。 */
+                    if (f->kind == 1) {
+                        if (pass == 1 || !pp_matches(&c, f)) {
+                            continue;
+                        }
+                    } else if (pass == 1 && f->kind != 1) {
+                        /* 第二趟只给传统形式（SSE 已经在第一趟试过）。 */
+                    } else if (f->pp != 0) {
                         continue;
                     }
-                } else if (pass == 1 && f->kind != 1) {
-                    /* 第二趟只给传统形式（SSE 已经在第一趟试过）。 */
-                } else if (f->pp != 0) {
-                    continue;
-                }
                 /* 第二趟把 66 摘掉当「纯前缀」——但 `N66` 形式（`8E`/`arpl`）
                  * 的位宽不随 66 变，摘掉之后匹配是假匹配：`66 8E C0` 会解成
                  * `mov es, ax`，重编却吐出 `8E C0`。此时让 66 走 `db`。 */
                 if (pass == 1 && c.has66 && f->no66) {
                     continue;
                 }
-                Ctx  trial = t;
+                Ctx trial = t;
                 char tb[sizeof out->text];
-                Out  o;
+                Out o;
                 out_init(&o, tb, sizeof tb);
                 if (!render_form(&trial, f, d, &o)) {
                     /* 渲染失败时游标停在第一个读不到的字节上，或直接标了
@@ -395,18 +388,14 @@ trunc:
     }
 }
 
-
 /* ================================================================
  * 输出行（两个出口共用）
  * ================================================================ */
 
-int lang_disasm_addr_digits(int bits) {
-    return bits == 16 ? 4 : (bits == 32 ? 8 : 16);
-}
+int lang_disasm_addr_digits(int bits) { return bits == 16 ? 4 : (bits == 32 ? 8 : 16); }
 
-void lang_disasm_print_row(FILE *out, int digits, uint64_t addr,
-                           const unsigned char *bytes, int len,
-                           const LangDisasmInsn *ins) {
+void lang_disasm_print_row(FILE *out, int digits, uint64_t addr, const unsigned char *bytes,
+                           int len, const LangDisasmInsn *ins) {
     /* 版式（ADR-0066 D3）：地址（小写、左补零到 `digits` 位）两空格、
      * 字节列（大写、空格分隔，前 8 字节补齐到 23 列）两空格、文本；
      * 更长的（MOFFS 的 10 字节）溢出到列宽之外：字节一个不少，只是文本
@@ -421,17 +410,16 @@ void lang_disasm_print_row(FILE *out, int digits, uint64_t addr,
      * 不能假设 `len <= 15`——真按 15 字节定长会直接踩栈（TC-098 实测
      * `0xC0000409`）。指令行（≤15 字节）仍是一次 `fwrite`。 */
     enum {
-        HEX_COLS  = 8,
+        HEX_COLS = 8,
         HEX_WIDTH = HEX_COLS * 3 - 1,
         /* 快速路径上界：地址 16 + 2 + 字节列 23 + 尾巴（15-8）×3 + 2 +
          * 文本 192 + 后缀 12 + 换行。 */
-        LINE_CAP  = 16 + 2 + (HEX_COLS * 3 - 1) + 2 + (15 - HEX_COLS) * 3 +
-                    2 + 192 + 16
+        LINE_CAP = 16 + 2 + (HEX_COLS * 3 - 1) + 2 + (15 - HEX_COLS) * 3 + 2 + 192 + 16
     };
     static const char HEX_LO[] = "0123456789abcdef";
     static const char HEX_UP[] = "0123456789ABCDEF";
     static const char SUFFIX[] = "  ; rip-rel";
-    char   line[LINE_CAP];
+    char line[LINE_CAP];
     size_t p = 0;
 
     /* 地址列：`%0*PRIx64` 的等价物。地址不超过位宽，列宽不会溢出。 */
@@ -494,25 +482,19 @@ void lang_disasm_print_row(FILE *out, int digits, uint64_t addr,
     (void)fwrite(line, 1, p, out);
 }
 
-
 /* 带角色的同一版式（ADR-0103 D5）。版式常量必须与 print_row 完全一致；
  * `test_lang_disasm` 用「同一批行分别走两条路径、逐字节比对」把这件事
  * 变成可执行的断言，而不是两处实现靠人眼对齐。 */
-void lang_disasm_print_row_themed(FILE *out, const TatumTheme *theme,
-                                  int enabled, int digits, uint64_t addr,
-                                  const unsigned char *bytes, int len,
+void lang_disasm_print_row_themed(FILE *out, const TatumTheme *theme, int enabled, int digits,
+                                  uint64_t addr, const unsigned char *bytes, int len,
                                   const LangDisasmInsn *ins) {
-    enum {
-        HEX_COLS  = 8,
-        HEX_WIDTH = HEX_COLS * 3 - 1,
-        TEXT_CAP  = 192
-    };
+    enum { HEX_COLS = 8, HEX_WIDTH = HEX_COLS * 3 - 1, TEXT_CAP = 192 };
     static const char HEX_LO[] = "0123456789abcdef";
     static const char HEX_UP[] = "0123456789ABCDEF";
     static const char SUFFIX[] = "  ; rip-rel";
-    char   addr_buf[17];
-    char   hex_buf[HEX_WIDTH + 1];
-    char   text[TEXT_CAP];
+    char addr_buf[17];
+    char hex_buf[HEX_WIDTH + 1];
+    char text[TEXT_CAP];
     size_t p = 0;
 
     if (digits > 16) {
@@ -545,7 +527,7 @@ void lang_disasm_print_row_themed(FILE *out, const TatumTheme *theme,
     if (len > HEX_COLS) {
         /* 尾巴长度没有上限（`db` 退化行可以是整段输入）：分块写出，
          * 整段只包一次 begin/end，ESC 不会随块数增长。 */
-        char   chunk[256];
+        char chunk[256];
         size_t cp = 0;
         fputc(' ', out);
         theme_begin(out, theme, TATUM_ROLE_BYTES, enabled != 0);

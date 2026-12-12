@@ -19,45 +19,45 @@
 typedef struct LangExpr LangExpr;
 
 typedef enum {
-    LANG_EXPR_NUMBER, /* 整数字面量（原文） */
-    LANG_EXPR_FLOAT,  /* 浮点字面量（原文；仅数据伪指令接受） */
-    LANG_EXPR_STRING, /* 字符串字面量（含引号原文） */
-    LANG_EXPR_IDENT,  /* 标识符 */
+    LANG_EXPR_NUMBER,  /* 整数字面量（原文） */
+    LANG_EXPR_FLOAT,   /* 浮点字面量（原文；仅数据伪指令接受） */
+    LANG_EXPR_STRING,  /* 字符串字面量（含引号原文） */
+    LANG_EXPR_IDENT,   /* 标识符 */
     LANG_EXPR_CURRENT, /* $：当前地址（仅在汇编期求值） */
     LANG_EXPR_SECBASE, /* $$：当前节的起始地址（仅在汇编期求值） */
-    LANG_EXPR_CALL,   /* NAME(args)；零参调用写作 NAME() */
-    LANG_EXPR_WRT,    /* NASM 后缀修饰 expr wrt ..gotpc（仅汇编层构造） */
-    LANG_EXPR_UNARY,  /* 一元 + - ~ ! */
-    LANG_EXPR_BINARY, /* 二元运算，u.binary.op 保存运算符原文 */
-    LANG_EXPR_MEMBER  /* MASM 后缀 base.field（ADR-0231 B4） */
+    LANG_EXPR_CALL,    /* NAME(args)；零参调用写作 NAME() */
+    LANG_EXPR_WRT,     /* NASM 后缀修饰 expr wrt ..gotpc（仅汇编层构造） */
+    LANG_EXPR_UNARY,   /* 一元 + - ~ ! */
+    LANG_EXPR_BINARY,  /* 二元运算，u.binary.op 保存运算符原文 */
+    LANG_EXPR_MEMBER   /* MASM 后缀 base.field（ADR-0231 B4） */
 } LangExprKind;
 
 struct LangExpr {
     LangExprKind kind;
-    int          line;
-    int          col;
+    int line;
+    int col;
     union {
         const char *text; /* NUMBER / FLOAT / STRING / IDENT（借用池） */
         struct {
             const char *name;
             LangExpr **args;
-            size_t     n_args;
+            size_t n_args;
         } call;
         struct {
             const char *special; /* 特殊符号名（借用记号池） */
-            LangExpr   *expr;
+            LangExpr *expr;
         } wrt;
         struct {
             const char *op;
-            LangExpr    *operand;
+            LangExpr *operand;
         } unary;
         struct {
             const char *op;
-            LangExpr    *lhs;
-            LangExpr    *rhs;
+            LangExpr *lhs;
+            LangExpr *rhs;
         } binary;
         struct {
-            LangExpr   *base;  /* 成员归属：变量或类型名 */
+            LangExpr *base;    /* 成员归属：变量或类型名 */
             const char *field; /* 字段名（借用池） */
         } member;
     } u;
@@ -93,18 +93,18 @@ typedef enum {
 } LangParamClass;
 
 typedef struct {
-    const char    *name;
+    const char *name;
     LangParamClass cls;
-    bool           variadic;
-    LangTok       *defaults; /* 默认值记号序列；无默认值时为 NULL */
-    size_t         n_defaults;
-    int            line;
-    int            col;
+    bool variadic;
+    LangTok *defaults; /* 默认值记号序列；无默认值时为 NULL */
+    size_t n_defaults;
+    int line;
+    int col;
 } LangParam;
 
 typedef struct {
     LangStmt **v;
-    size_t     n;
+    size_t n;
 } LangStmtList;
 
 /* #for 的序列来源。 */
@@ -116,14 +116,14 @@ typedef enum {
 
 typedef struct {
     LangTok *v;
-    size_t   n;
+    size_t n;
 } LangTokSeq;
 
 typedef struct {
     LangSeqKind kind;
     /* LANG_SEQ_LIST */
     LangTokSeq *elems;
-    size_t      n_elems;
+    size_t n_elems;
     /* LANG_SEQ_RANGE */
     LangExpr *start;
     LangExpr *stop;
@@ -134,64 +134,64 @@ typedef struct {
 
 struct LangStmt {
     LangStmtKind kind;
-    int          line;
-    int          col;
+    int line;
+    int col;
     union {
         struct { /* CONST / VAR / ASSIGN */
             const char *name;
-            LangExpr   *value;
+            LangExpr *value;
         } binding;
         struct { /* EXPR_DEF */
             const char *name;
-            LangParam  *params;
-            size_t      n_params;
-            LangExpr   *value;
+            LangParam *params;
+            size_t n_params;
+            LangExpr *value;
         } expr_def;
         struct { /* MACRO_DEF */
             const char *name;
             LangParam *params;
-            size_t     n_params;
+            size_t n_params;
             LangStmtList body;
         } macro_def;
         struct { /* LOCAL */
             const char **names;
-            size_t        n_names;
+            size_t n_names;
         } local;
         struct { /* IF */
-            LangExpr     *cond;
-            LangStmtList  then_body;
-            LangStmtList  else_body; /* #elseif 是 else_body 中的嵌套 IF */
+            LangExpr *cond;
+            LangStmtList then_body;
+            LangStmtList else_body; /* #elseif 是 else_body 中的嵌套 IF */
         } if_stmt;
         struct { /* WHILE */
-            LangExpr     *cond;
-            LangStmtList  body;
+            LangExpr *cond;
+            LangStmtList body;
         } while_stmt;
         struct { /* REPEAT */
-            LangExpr     *count;
-            LangStmtList  body;
+            LangExpr *count;
+            LangStmtList body;
         } repeat_stmt;
         struct { /* FOR */
-            const char   *var;
-            LangSeq       seq;
-            LangStmtList  body;
+            const char *var;
+            LangSeq seq;
+            LangStmtList body;
         } for_stmt;
         struct { /* RAW */
             LangTok *v;
-            size_t   n;
+            size_t n;
             /* true = 数组归本条语句（heap，来自 lang_parse_stmt_tokens）；
              * false = 别名模块词法向量的连续切片（ADR-0038 D1/D4）。 */
-            bool     owned;
+            bool owned;
         } raw;
     } u;
 };
 
 typedef struct {
     LangStmt **v;
-    size_t     n;
+    size_t n;
     /* 词法向量：由模块接管，AST 的普通语句是它的连续切片（ADR-0038）。
      * 必须晚于所有语句与 IR 释放。 */
-    LangTok   *toks;
-    size_t     n_toks;
+    LangTok *toks;
+    size_t n_toks;
 } LangModule;
 
 /* ---------------- 生命周期 ---------------- */

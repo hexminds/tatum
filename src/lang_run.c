@@ -1,14 +1,14 @@
 #include "lang_run.h"
 
+#include "codeview.h"
 #include "diag.h"
 #include "dwarf.h"
-#include "codeview.h"
 #include "lang_asm.h"
 #include "lang_exec.h"
 #include "lang_lexer.h"
 #include "lang_obj.h"
-#include "lang_pool.h"
 #include "lang_parser.h"
+#include "lang_pool.h"
 #include "outfile.h"
 #include "strutil.h"
 
@@ -56,9 +56,7 @@ static void lang_macro_defs_trace(void *user) {
 /* ADR-0097 D1：`LX…` 在 lex 内发出，正式位置表要等 lex 结束才建。带
  * `%line` 的输入先用 quiet 试扫一遍建早表，让词法诊断也能查到源坐标；
  * 没有标记的输入完全跳过这一步。 */
-static char lang_ascii_lower(char c) {
-    return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
-}
+static char lang_ascii_lower(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c; }
 
 static bool lang_ci_prefix(const char *p, const char *lit) {
     while (*lit) {
@@ -81,11 +79,10 @@ static bool src_has_line_marker(const char *src) {
     return false;
 }
 
-static bool lang_srcmap_build_early(const char *name, const char *text,
-                                    const LangLexOptions *lopt, LangPool *pool,
-                                    LangSrcMap *early) {
+static bool lang_srcmap_build_early(const char *name, const char *text, const LangLexOptions *lopt,
+                                    LangPool *pool, LangSrcMap *early) {
     LangLexOptions qopt = *lopt;
-    LangTokVec     probe;
+    LangTokVec probe;
 
     qopt.quiet = true;
     lang_tokvec_init(&probe);
@@ -96,7 +93,7 @@ static bool lang_srcmap_build_early(const char *name, const char *text,
 }
 
 static bool read_all(FILE *in, const char *name, SBuf *out) {
-    char   buf[4096];
+    char buf[4096];
     size_t n;
 
     while ((n = fread(buf, 1, sizeof buf, in)) > 0) {
@@ -109,8 +106,8 @@ static bool read_all(FILE *in, const char *name, SBuf *out) {
     return true;
 }
 
-int lang_run_stream(FILE *in, const char *input_name, const char *output,
-                    const TatumOptions *opt, const TatumPragmas *pragmas) {
+int lang_run_stream(FILE *in, const char *input_name, const char *output, const TatumOptions *opt,
+                    const TatumPragmas *pragmas) {
     const char *name = input_name ? input_name : "<stdin>";
 
     diag_reset();
@@ -119,8 +116,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
 
     if (opt && opt->emit_dependencies) {
         lang_trace_clear();
-        diag_error_c("CL007", NULL, 0,
-                     "--dependencies is not supported by the lang frontend");
+        diag_error_c("CL007", NULL, 0, "--dependencies is not supported by the lang frontend");
         return 1;
     }
     if (opt && opt->list_file && (opt->emit_asm || opt->dump_tokens)) {
@@ -153,10 +149,9 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
     /* 早表只活到正式 lex 结束（ADR-0097 D2）：试扫用的记号数组随即释放，
      * 表里的文件/链字符串仍借用 pool，因此 pool 留到最后释放。 */
     LangSrcMap early = {0};
-    bool       have_early = false;
+    bool have_early = false;
     if (src_has_line_marker(src.data)) {
-        have_early = lang_srcmap_build_early(name, src.data ? src.data : "",
-                                             &lopt, pool, &early);
+        have_early = lang_srcmap_build_early(name, src.data ? src.data : "", &lopt, pool, &early);
         if (have_early) {
             diag_set_remap(lang_diag_remap, &early);
         }
@@ -215,34 +210,29 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         SBuf rendered;
         sbuf_init(&rendered);
         lang_ir_render(&ir, &rendered);
-        ok = outfile_write_text(output, rendered.data ? rendered.data : "",
-                                rendered.len);
+        ok = outfile_write_text(output, rendered.data ? rendered.data : "", rendered.len);
         sbuf_free(&rendered);
     } else if (ok) {
         /* 默认：汇编为目标对象，按格式写出（bin / elf64 / win64 / macho64） */
         LangObj obj;
         lang_obj_init(&obj);
         LangAsmOptions aopt;
-        SBuf           listing;
-        SBuf           map;
-        const char    *map_path = NULL;
-        LangAsmSpans   spans;
-        const char    *list_file = opt ? opt->list_file : NULL;
+        SBuf listing;
+        SBuf map;
+        const char *map_path = NULL;
+        LangAsmSpans spans;
+        const char *list_file = opt ? opt->list_file : NULL;
         /* ADR-0099/0101：-g 对六种对象格式生效，bin 在 CLI 已拒（CL006）。 */
-        bool           want_debug = opt && opt->debug_info &&
-                                    opt->format != TATUM_FORMAT_BIN;
+        bool want_debug = opt && opt->debug_info && opt->format != TATUM_FORMAT_BIN;
         sbuf_init(&listing);
         sbuf_init(&map);
         memset(&spans, 0, sizeof spans);
         /* 必须整体零初始化：结构体会长出新字段（如 spans），逐个赋值
          * 会让没写到的字段带着栈垃圾走进汇编器。 */
         memset(&aopt, 0, sizeof aopt);
-        aopt.branch_relax = (opt && opt->branch_relax == TATUM_BRANCH_RELAX_NONE)
-                                ? 1
-                                : 0;
+        aopt.branch_relax = (opt && opt->branch_relax == TATUM_BRANCH_RELAX_NONE) ? 1 : 0;
         aopt.opt_level = opt ? opt->opt_level : 0;
-        aopt.number_overflow =
-            (opt && opt->number_overflow == TATUM_NUMBER_OVERFLOW_WARN) ? 1 : 0;
+        aopt.number_overflow = (opt && opt->number_overflow == TATUM_NUMBER_OVERFLOW_WARN) ? 1 : 0;
         /* `times` 的重复上限与 `%rep`/`#repeat` 同口径（ADR-0073 D4）；
          * 0 让汇编器取 TATUM_DEFAULT_MAX_REP。 */
         aopt.max_rep = opt ? opt->max_rep : 0;
@@ -250,18 +240,17 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         aopt.masm = (opt && opt->syntax == TATUM_SYNTAX_MASM);
         aopt.asm86 = (opt && (opt->syntax == TATUM_SYNTAX_ASM86 || aopt.masm));
         /* 兼容档级别：0 无、1 ASM86 V1.0、2 ASM86 V2.0（ADR-0163）。 */
-        aopt.compat_asm86 = (opt && (opt->compat == TATUM_COMPAT_ASM86 ||
-                                     opt->compat == TATUM_COMPAT_ASM86_V2))
-                                ? opt->compat
-                                : 0;
+        aopt.compat_asm86 =
+            (opt && (opt->compat == TATUM_COMPAT_ASM86 || opt->compat == TATUM_COMPAT_ASM86_V2))
+                ? opt->compat
+                : 0;
         aopt.rom_size = opt ? (uint64_t)opt->rom_size : 0;
         aopt.rom_fill = opt ? opt->rom_fill : -1;
         aopt.rom_fill_set = opt ? opt->rom_fill_set : 0;
         aopt.rom_checksum = opt ? opt->rom_checksum : 0;
         /* `%pragma macho subsections_via_symbols`（ADR-0094）：头 flags 与
          * 跳转短形择优都由这一个开关控制。 */
-        aopt.macho_subsections_via_symbols =
-            pragmas && pragmas->macho_subsections_via_symbols;
+        aopt.macho_subsections_via_symbols = pragmas && pragmas->macho_subsections_via_symbols;
         /* `incbin` 与 `%include` 共用 -I 搜索目录（ADR-0085 D4）。 */
         aopt.include_dirs = opt ? opt->include_dirs : NULL;
         aopt.n_include_dirs = opt ? opt->n_include_dirs : 0;
@@ -302,8 +291,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
         aopt.spans = want_debug ? &spans : NULL;
         ok = lang_asm_assemble(name, &ir, &aopt, pool, &obj);
         if (ok && want_debug) {
-            bool dbg64 = (aopt.format == LANG_FMT_ELF64 ||
-                          aopt.format == LANG_FMT_WIN64 ||
+            bool dbg64 = (aopt.format == LANG_FMT_ELF64 || aopt.format == LANG_FMT_WIN64 ||
                           aopt.format == LANG_FMT_MACHO64);
             switch (aopt.format) {
             case LANG_FMT_ELF32:
@@ -353,16 +341,14 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output,
                 break;
             }
             if (ok) {
-                ok = outfile_write_binary(output, out.data ? out.data : "",
-                                          out.len);
+                ok = outfile_write_binary(output, out.data ? out.data : "", out.len);
             }
             sbuf_free(&out);
         }
         if (ok && list_file) {
             /* "-" 表示标准输出（outfile_write_text 的 NULL 约定） */
             const char *dst = strcmp(list_file, "-") == 0 ? NULL : list_file;
-            ok = outfile_write_text(dst, listing.data ? listing.data : "",
-                                    listing.len);
+            ok = outfile_write_text(dst, listing.data ? listing.data : "", listing.len);
         }
         if (ok && map.len > 0) {
             /* 无文件名时 map_path == NULL，写到 stdout；目标也是 stdout 时
@@ -411,10 +397,9 @@ bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
     lang_lex_options_init(&lopt);
 
     LangSrcMap early = {0};
-    bool       have_early = false;
+    bool have_early = false;
     if (src_has_line_marker(src)) {
-        have_early = lang_srcmap_build_early(name, src ? src : "", &lopt,
-                                             pool, &early);
+        have_early = lang_srcmap_build_early(name, src ? src : "", &lopt, pool, &early);
         if (have_early) {
             diag_set_remap(lang_diag_remap, &early);
         }

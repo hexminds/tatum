@@ -64,8 +64,7 @@ void tv_remove(TokVec *tv, size_t pos, size_t count) {
         free(tv->v[i].text);
         free(tv->v[i].ws);
     }
-    memmove(tv->v + pos, tv->v + pos + count,
-            (tv->n - pos - count) * sizeof(Tok));
+    memmove(tv->v + pos, tv->v + pos + count, (tv->n - pos - count) * sizeof(Tok));
     tv->n -= count;
 }
 
@@ -89,8 +88,7 @@ void tv_insert(TokVec *tv, size_t pos, TokVec *src) {
         tv->v = nv;
         tv->cap = ncap;
     }
-    memmove(tv->v + pos + src->n, tv->v + pos,
-            (tv->n - pos) * sizeof(Tok));
+    memmove(tv->v + pos + src->n, tv->v + pos, (tv->n - pos) * sizeof(Tok));
     memcpy(tv->v + pos, src->v, src->n * sizeof(Tok));
     tv->n = need;
     /* src 记号所有权已转移，仅释放数组 */
@@ -100,9 +98,7 @@ void tv_insert(TokVec *tv, size_t pos, TokVec *src) {
     src->cap = 0;
 }
 
-bool tok_is_comment(const Tok *t) {
-    return t->kind == TK_COMMENT || t->kind == TK_BCOMMENT;
-}
+bool tok_is_comment(const Tok *t) { return t->kind == TK_COMMENT || t->kind == TK_BCOMMENT; }
 
 /* 移除 [pos, pos+count) 并把后续记号前的空白标记补齐 */
 static void strip_range(TokVec *tv, size_t pos, size_t count) {
@@ -165,25 +161,21 @@ static bool is_hexdig(int c) {
 
 static bool is_id_start(int c) {
     /* ? 与 ~ 不作开头字符：避免与三目/取反运算符歧义（可作内部字符） */
-    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-           c == '_' || c == '.' || c == '@' || c == '$' || c == '#';
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == '.' || c == '@' ||
+           c == '$' || c == '#';
 }
 
-static bool is_id_char(int c) {
-    return is_id_start(c) || is_digit(c) || c == '?' || c == '~';
-}
+static bool is_id_char(int c) { return is_id_start(c) || is_digit(c) || c == '?' || c == '~'; }
 
 /* 数字字面量后续字符（宽松收集，合法性由表达式层校验） */
 static bool is_num_char(int c) {
-    return is_digit(c) || (c >= 'a' && c <= 'z') ||
-           (c >= 'A' && c <= 'Z') || c == '_';
+    return is_digit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 }
 
 /* ---------------- 词法分析 ---------------- */
 
-static void push_tok(TokVec *out, TokKind kind, const char *s, size_t n,
-                     int line, int col, int sp, const char *ws, size_t wslen,
-                     int keep) {
+static void push_tok(TokVec *out, TokKind kind, const char *s, size_t n, int line, int col, int sp,
+                     const char *ws, size_t wslen, int keep) {
     Tok t;
     t.kind = kind;
     t.text = str_dup_n(s, n);
@@ -205,8 +197,7 @@ static void push_tok(TokVec *out, TokKind kind, const char *s, size_t n,
                 pend = pt->col + (int)strlen(pt->text);
             }
         }
-        t.sp_count = pend > 0 && col > pend ? col - pend
-                                            : (col > 1 ? col - 1 : 1);
+        t.sp_count = pend > 0 && col > pend ? col - pend : (col > 1 ? col - 1 : 1);
     }
     t.index = 0;
     t.keep = keep;
@@ -231,15 +222,14 @@ static bool is_two_char_op(const char *p) {
     return (p[0] == '<' && p[1] == '<') || (p[0] == '>' && p[1] == '>') ||
            (p[0] == '<' && p[1] == '=') || (p[0] == '>' && p[1] == '=') ||
            /* `<>` 是「不等」，与 `!=` 同义（NASM 语义） */
-           (p[0] == '<' && p[1] == '>') ||
-           (p[0] == '=' && p[1] == '=') || (p[0] == '!' && p[1] == '=') ||
-           (p[0] == '&' && p[1] == '&') || (p[0] == '|' && p[1] == '|') ||
-           (p[0] == '+' && p[1] == '+') || (p[0] == '-' && p[1] == '-');
+           (p[0] == '<' && p[1] == '>') || (p[0] == '=' && p[1] == '=') ||
+           (p[0] == '!' && p[1] == '=') || (p[0] == '&' && p[1] == '&') ||
+           (p[0] == '|' && p[1] == '|') || (p[0] == '+' && p[1] == '+') ||
+           (p[0] == '-' && p[1] == '-');
 }
 
 /* 在 p 处按最长匹配选择注释规则；无匹配返回 SIZE_MAX */
-static size_t match_comment_rule(const LexRules *rules, const char *p,
-                                 size_t *len) {
+static size_t match_comment_rule(const LexRules *rules, const char *p, size_t *len) {
     /* 先只在优先保留性内按最长匹配选择；该优先级无匹配时再放宽到全部规则 */
     for (int pass = 0; pass < 2; pass++) {
         size_t best = (size_t)-1;
@@ -270,8 +260,7 @@ static size_t match_comment_rule(const LexRules *rules, const char *p,
 
 /* 块注释内部探测嵌套起始符：只考虑块注释规则，按最长匹配选择。
  * 无匹配返回 SIZE_MAX。 */
-static size_t match_block_start(const LexRules *rules, const char *p,
-                                size_t *len) {
+static size_t match_block_start(const LexRules *rules, const char *p, size_t *len) {
     size_t best = (size_t)-1;
     size_t best_len = 0;
     for (size_t i = 0; i < rules->n_comments; i++) {
@@ -292,12 +281,12 @@ static size_t match_block_start(const LexRules *rules, const char *p,
     return best;
 }
 
-bool lexer_feed(LexState *st, const LexRules *rules, const char *file,
-                int line_no, const char *text, bool quiet, TokVec *out) {
+bool lexer_feed(LexState *st, const LexRules *rules, const char *file, int line_no,
+                const char *text, bool quiet, TokVec *out) {
     const char *p = text;
     const char *line_start = text;
     int ln = line_no;
-    int sp = 0; /* 当前位置前是否有空白 */
+    int sp = 0;                  /* 当前位置前是否有空白 */
     const char *ws_start = NULL; /* 当前记号前的原始空白文本 */
     size_t ws_len = 0;
 
@@ -401,8 +390,8 @@ bool lexer_feed(LexState *st, const LexRules *rules, const char *file,
                 while (*q && *q != '\n') {
                     q++;
                 }
-                push_tok(out, TK_COMMENT, p, (size_t)(q - p), ln, col, sp,
-                         ws_start, ws_len, rule->keep);
+                push_tok(out, TK_COMMENT, p, (size_t)(q - p), ln, col, sp, ws_start, ws_len,
+                         rule->keep);
                 ws_start = NULL;
                 ws_len = 0;
                 p = q;
@@ -441,8 +430,7 @@ bool lexer_feed(LexState *st, const LexRules *rules, const char *file,
                 q++;
             }
             if (!found) {
-                push_tok(out, TK_BCOMMENT, p, strlen(p), ln, col, sp,
-                         ws_start, ws_len, rule->keep);
+                push_tok(out, TK_BCOMMENT, p, strlen(p), ln, col, sp, ws_start, ws_len, rule->keep);
                 ws_start = NULL;
                 ws_len = 0;
                 st->in_block = true;
@@ -453,8 +441,8 @@ bool lexer_feed(LexState *st, const LexRules *rules, const char *file,
                 st->rule = ri;
                 return false;
             }
-            push_tok(out, TK_BCOMMENT, p, (size_t)(q - p), ln, col, sp,
-                     ws_start, ws_len, rule->keep);
+            push_tok(out, TK_BCOMMENT, p, (size_t)(q - p), ln, col, sp, ws_start, ws_len,
+                     rule->keep);
             ws_start = NULL;
             ws_len = 0;
             for (const char *t = p; t < q; t++) {
@@ -489,15 +477,18 @@ bool lexer_feed(LexState *st, const LexRules *rules, const char *file,
             if (!closed) {
                 if (quiet) {
                     /* 跳过区：不报错，未闭合串吞到行尾 */
-                    push_tok(out, TK_STRING, start, (size_t)(p - start),
-                              ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
+                    push_tok(out, TK_STRING, start, (size_t)(p - start), ln, col, sp, ws_start,
+                             ws_len, 0);
+                    ws_start = NULL;
+                    ws_len = 0;
                     continue;
                 }
                 diag_error_c_at("LX001", file, ln, col, "unterminated string");
                 return false;
             }
-            push_tok(out, TK_STRING, start, (size_t)(p - start),
-                     ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
+            push_tok(out, TK_STRING, start, (size_t)(p - start), ln, col, sp, ws_start, ws_len, 0);
+            ws_start = NULL;
+            ws_len = 0;
             sp = 0;
             continue;
         }
@@ -507,15 +498,21 @@ bool lexer_feed(LexState *st, const LexRules *rules, const char *file,
             char n = p[1];
             if (n == rules->prefix) {
                 /* %% 转义：原文保留为 "%%"，渲染时输出单个 % */
-                push_tok(out, TK_LITPCT, p, 2, ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
+                push_tok(out, TK_LITPCT, p, 2, ln, col, sp, ws_start, ws_len, 0);
+                ws_start = NULL;
+                ws_len = 0;
                 p += 2;
             } else if (n == '+') {
-                push_tok(out, TK_CONCAT, p, 2, ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
+                push_tok(out, TK_CONCAT, p, 2, ln, col, sp, ws_start, ws_len, 0);
+                ws_start = NULL;
+                ws_len = 0;
                 p += 2;
             } else if (n == '?') {
                 /* %? 宏调用名 / %?? 宏声明名（仅多行宏体内有语义） */
                 size_t len = p[2] == '?' ? 2 : 1;
-                push_tok(out, TK_MREF, p + 1, len, ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
+                push_tok(out, TK_MREF, p + 1, len, ln, col, sp, ws_start, ws_len, 0);
+                ws_start = NULL;
+                ws_len = 0;
                 p += 1 + len;
             } else if (is_id_start((unsigned char)n) || is_digit(n)) {
                 const char *start = p + 1;
@@ -523,12 +520,16 @@ bool lexer_feed(LexState *st, const LexRules *rules, const char *file,
                 while (is_id_char((unsigned char)*q)) {
                     q++;
                 }
-                push_tok(out, TK_MREF, start, (size_t)(q - start),
-                         ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
+                push_tok(out, TK_MREF, start, (size_t)(q - start), ln, col, sp, ws_start, ws_len,
+                         0);
+                ws_start = NULL;
+                ws_len = 0;
                 p = q;
             } else {
                 /* 孤立 %（如取模运算符） */
-                push_tok(out, TK_LITPCT, p, 1, ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
+                push_tok(out, TK_LITPCT, p, 1, ln, col, sp, ws_start, ws_len, 0);
+                ws_start = NULL;
+                ws_len = 0;
                 p++;
             }
             sp = 0;
@@ -542,8 +543,9 @@ bool lexer_feed(LexState *st, const LexRules *rules, const char *file,
             while (is_num_char((unsigned char)*p)) {
                 p++;
             }
-            push_tok(out, TK_NUMBER, start, (size_t)(p - start),
-                     ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
+            push_tok(out, TK_NUMBER, start, (size_t)(p - start), ln, col, sp, ws_start, ws_len, 0);
+            ws_start = NULL;
+            ws_len = 0;
             sp = 0;
             continue;
         }
@@ -554,8 +556,9 @@ bool lexer_feed(LexState *st, const LexRules *rules, const char *file,
             while (is_num_char((unsigned char)*p)) {
                 p++;
             }
-            push_tok(out, TK_NUMBER, start, (size_t)(p - start),
-                     ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
+            push_tok(out, TK_NUMBER, start, (size_t)(p - start), ln, col, sp, ws_start, ws_len, 0);
+            ws_start = NULL;
+            ws_len = 0;
             sp = 0;
             continue;
         }
@@ -566,30 +569,35 @@ bool lexer_feed(LexState *st, const LexRules *rules, const char *file,
             while (is_id_char((unsigned char)*p)) {
                 p++;
             }
-            push_tok(out, TK_IDENT, start, (size_t)(p - start),
-                     ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
+            push_tok(out, TK_IDENT, start, (size_t)(p - start), ln, col, sp, ws_start, ws_len, 0);
+            ws_start = NULL;
+            ws_len = 0;
             sp = 0;
             continue;
         }
 
         /* 两字符运算符 */
         if (is_two_char_op(p)) {
-            push_tok(out, TK_PUNCT, p, 2, ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
+            push_tok(out, TK_PUNCT, p, 2, ln, col, sp, ws_start, ws_len, 0);
+            ws_start = NULL;
+            ws_len = 0;
             p += 2;
             sp = 0;
             continue;
         }
 
         /* 单字符标点 */
-        push_tok(out, TK_PUNCT, p, 1, ln, col, sp, ws_start, ws_len, 0); ws_start = NULL; ws_len = 0;
+        push_tok(out, TK_PUNCT, p, 1, ln, col, sp, ws_start, ws_len, 0);
+        ws_start = NULL;
+        ws_len = 0;
         p++;
         sp = 0;
     }
     return true;
 }
 
-bool lex_text(const LexRules *rules, const char *file, int line_no,
-              const char *text, bool quiet, TokVec *out, bool *open_block) {
+bool lex_text(const LexRules *rules, const char *file, int line_no, const char *text, bool quiet,
+              TokVec *out, bool *open_block) {
     tv_init(out);
     LexState st;
     memset(&st, 0, sizeof st);
@@ -648,8 +656,8 @@ size_t lexer_default_comments(TatumComment *out) {
 
 /* ---------------- 兼容入口 ---------------- */
 
-static bool lex_one_line(const char *file, int line_no, const char *text,
-                         char prefix, char comment, bool quiet, TokVec *out) {
+static bool lex_one_line(const char *file, int line_no, const char *text, char prefix, char comment,
+                         bool quiet, TokVec *out) {
     TatumComment rule;
     memset(&rule, 0, sizeof rule);
     rule.is_block = 0;
@@ -669,12 +677,12 @@ static bool lex_one_line(const char *file, int line_no, const char *text,
     return lexer_feed(&st, &rules, file, line_no, text, quiet, out);
 }
 
-bool lex_line(const char *file, int line_no, const char *text,
-              char prefix, char comment, TokVec *out) {
+bool lex_line(const char *file, int line_no, const char *text, char prefix, char comment,
+              TokVec *out) {
     return lex_one_line(file, line_no, text, prefix, comment, false, out);
 }
 
-bool lex_line_quiet(const char *file, int line_no, const char *text,
-                    char prefix, char comment, TokVec *out) {
+bool lex_line_quiet(const char *file, int line_no, const char *text, char prefix, char comment,
+                    TokVec *out) {
     return lex_one_line(file, line_no, text, prefix, comment, true, out);
 }

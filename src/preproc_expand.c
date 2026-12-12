@@ -2,21 +2,16 @@
 
 /* preproc_expand.c: 宏实参解析与代入、展开引擎、宏解析与回溯帧。 */
 
-
 /* 包依赖的 NASM 内建 token（ADR-0081 D4）。名字仍按标准宏的
  * `__?…?__` 拼写，大小写敏感；`stdmac` 存函数种类/特殊值种类。 */
-const char *const PP_FLOATIZE_NAMES[] = {
-    "float8", "float16", "bfloat16", "float32", "float64",
-    "float80m", "float80e", "float128l", "float128h", NULL
-};
+const char *const PP_FLOATIZE_NAMES[] = {"float8",    "float16",  "bfloat16", "float32",
+                                         "float64",   "float80m", "float80e", "float128l",
+                                         "float128h", NULL};
 
-const char *const PP_FLOAT_SPECIAL_NAMES[] = {
-    "Infinity", "infinity", "NaN", "nan", "QNaN", "qnan", "SNaN", "snan", NULL
-};
+const char *const PP_FLOAT_SPECIAL_NAMES[] = {"Infinity", "infinity", "NaN",  "nan", "QNaN",
+                                              "qnan",     "SNaN",     "snan", NULL};
 
-const char *const PP_ILOG2_NAMES[] = {
-    "ilog2e", "ilog2w", "ilog2f", "ilog2c", NULL
-};
+const char *const PP_ILOG2_NAMES[] = {"ilog2e", "ilog2w", "ilog2f", "ilog2c", NULL};
 
 static bool exp_in_progress(const PP *pp, const Macro *m) {
     for (size_t i = 0; i < pp->n_exp; i++) {
@@ -30,8 +25,7 @@ static bool exp_in_progress(const PP *pp, const Macro *m) {
 static void exp_push(PP *pp, const Macro *m) {
     if (pp->n_exp == pp->cap_exp) {
         size_t ncap = pp->cap_exp ? pp->cap_exp * 2 : 16;
-        const Macro **ns =
-            (const Macro **)realloc(pp->exp_stack, ncap * sizeof(Macro *));
+        const Macro **ns = (const Macro **)realloc(pp->exp_stack, ncap * sizeof(Macro *));
         if (!ns) {
             diag_oom();
         }
@@ -95,13 +89,12 @@ void strvec_free(StrVec *sv) {
     sv->cap = 0;
 }
 
-
 /* 从 tv[lparen]（"(" 记号）解析实参列表。
  * 逗号在顶层（圆括号深度 1 且不在花括号内）切分；
  * 花括号用于分组，自身被剥离。
  * 成功时 *end_out 置为闭括号之后的位置。 */
-bool parse_args(PP *pp, const char *file, TokVec *tv, size_t lparen,
-                       bool empty_as_one, size_t *end_out, ArgList *out) {
+bool parse_args(PP *pp, const char *file, TokVec *tv, size_t lparen, bool empty_as_one,
+                size_t *end_out, ArgList *out) {
     (void)pp;
     out->v = NULL;
     out->n = 0;
@@ -140,8 +133,7 @@ bool parse_args(PP *pp, const char *file, TokVec *tv, size_t lparen,
             have_any = true;
             continue; /* 花括号剥离 */
         }
-        if (t->kind == TK_PUNCT && strcmp(t->text, ",") == 0 &&
-            depth == 1 && brace == 0) {
+        if (t->kind == TK_PUNCT && strcmp(t->text, ",") == 0 && depth == 1 && brace == 0) {
             /* 顶层逗号：切分 */
             if (out->n == cap) {
                 size_t ncap = cap ? cap * 2 : 4;
@@ -193,18 +185,15 @@ bool parse_args(PP *pp, const char *file, TokVec *tv, size_t lparen,
     return true;
 }
 
-
 /* 将形参代入宏体：%0 → 实参计数，%k → 第 k 个实参的记号克隆 */
 /* %?/%??/%*?/%*??：宏自名。`%?`/`%*?` 取调用拼写，`%??`/`%*??` 取声明
  * 拼写（NASM 5.3.3）。单行宏与多行宏共用这套口径。 */
 static bool self_name_ref(const Tok *t) {
-    return t->kind == TK_MREF &&
-           (strcmp(t->text, "?") == 0 || strcmp(t->text, "??") == 0 ||
-            strcmp(t->text, "*?") == 0 || strcmp(t->text, "*??") == 0);
+    return t->kind == TK_MREF && (strcmp(t->text, "?") == 0 || strcmp(t->text, "??") == 0 ||
+                                  strcmp(t->text, "*?") == 0 || strcmp(t->text, "*??") == 0);
 }
 
-static void push_ident_at(TokVec *out, const char *text, const Tok *pos,
-                          int line) {
+static void push_ident_at(TokVec *out, const char *text, const Tok *pos, int line) {
     Tok c = {0};
     c.kind = TK_IDENT;
     c.text = str_dup(text);
@@ -216,23 +205,20 @@ static void push_ident_at(TokVec *out, const char *text, const Tok *pos,
     tv_push(out, c);
 }
 
-
 /* `%?`/`%??` 产生的自名不能再被当作宏调用：`vtern` 包就靠它调用
  * 与宏同名的真实指令（NASM 的记号带「不展开」标记）。 */
-static void push_ident_noexpand(TokVec *out, const char *text, const Tok *pos,
-                                int line) {
+static void push_ident_noexpand(TokVec *out, const char *text, const Tok *pos, int line) {
     push_ident_at(out, text, pos, line);
     out->v[out->n - 1].no_expand = true;
 }
 
-static void substitute_args(PP *pp, const Macro *m, const ArgList *args,
-                            const Tok *calltok, TokVec *out) {
+static void substitute_args(PP *pp, const Macro *m, const ArgList *args, const Tok *calltok,
+                            TokVec *out) {
     tv_init(out);
     for (size_t i = 0; i < m->body.n; i++) {
         const Tok *bt = &m->body.v[i];
         if (self_name_ref(bt)) {
-            const char *nm = strstr(bt->text, "??") ? m->decl_name
-                                                    : calltok->text;
+            const char *nm = strstr(bt->text, "??") ? m->decl_name : calltok->text;
             push_ident_noexpand(out, nm, bt, calltok->line);
             continue;
         }
@@ -265,8 +251,7 @@ static void substitute_args(PP *pp, const Macro *m, const ArgList *args,
                 Tok t = {0};
                 t.kind = TK_NUMBER;
                 char buf[24];
-                snprintf(buf, sizeof buf, "%llu",
-                         (unsigned long long)args->n);
+                snprintf(buf, sizeof buf, "%llu", (unsigned long long)args->n);
                 t.text = str_dup(buf);
                 t.line = calltok->line;
                 t.col = bt->col;
@@ -278,9 +263,7 @@ static void substitute_args(PP *pp, const Macro *m, const ArgList *args,
             } else {
                 const TokVec *a = &args->v[bt->index - 1];
                 unsigned char mod =
-                    (m->param_mod && bt->index - 1 < m->nparams)
-                        ? m->param_mod[bt->index - 1]
-                        : 0;
+                    (m->param_mod && bt->index - 1 < m->nparams) ? m->param_mod[bt->index - 1] : 0;
                 bool already_str = a->n == 1 && a->v[0].kind == TK_STRING;
                 if ((mod & PM_AMP) && !((mod & PM_AMP2) && already_str)) {
                     /* `&x`：展开后转引号字符串（已是字符串则再引一次） */
@@ -318,19 +301,16 @@ static void substitute_args(PP *pp, const Macro *m, const ArgList *args,
     }
 }
 
-
 /* ================================================================
  * 展开引擎
  * ================================================================ */
 
-static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
-                            const Macro *m, int depth, size_t *next_i);
-
+static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos, const Macro *m,
+                            int depth, size_t *next_i);
 
 /* 处理 tv[i] 处的 %+ 拼接：合并左右记号文本、重新词法分析并展开，
  * 替换 [i-1, i+2) 区间。边缘的 %+ 静默丢弃。 */
-static bool handle_concat(PP *pp, const char *file, TokVec *tv,
-                          size_t *pi, int depth) {
+static bool handle_concat(PP *pp, const char *file, TokVec *tv, size_t *pi, int depth) {
     size_t i = *pi;
     if (i == 0 || i + 1 >= tv->n) {
         tv_remove(tv, i, 1);
@@ -374,11 +354,9 @@ static bool handle_concat(PP *pp, const char *file, TokVec *tv,
     return true;
 }
 
-
 /* %str(tokens)：括号内记号先展开，再字符串化为字符串常量。
  * 非紧邻 "(" 时按普通行内 %name 透传。 */
-bool expand_str_op(PP *pp, const char *file, TokVec *tv, size_t *pi,
-                          int depth) {
+bool expand_str_op(PP *pp, const char *file, TokVec *tv, size_t *pi, int depth) {
     size_t i = *pi;
     if (i + 1 >= tv->n) {
         (*pi)++;
@@ -447,7 +425,6 @@ bool expand_str_op(PP *pp, const char *file, TokVec *tv, size_t *pi,
     return true;
 }
 
-
 /* ---------------- 上下文局部名 `%$name` / `%$$name`（ADR-0079） ------------- */
 
 /* 记号是否为「`%` + 若干净美元 + 名字」形态。只有 `$` 没有名字
@@ -460,11 +437,9 @@ bool mref_is_ctx_name(const char *s) {
     return k > 0 && s[k] != '\0';
 }
 
-
 /* 解析上下文名：k 个 `$` = 从栈顶往下数第 k 层。
  * 返回目标下标；出错返回 -1（已报码）。*bare 给出不含 `$` 的名字。 */
-long ctx_resolve(PP *pp, const char *file, const Tok *t,
-                        const char **bare) {
+long ctx_resolve(PP *pp, const char *file, const Tok *t, const char **bare) {
     const char *s = t->text;
     size_t k = 0;
     while (s[k] == '$') {
@@ -472,23 +447,20 @@ long ctx_resolve(PP *pp, const char *file, const Tok *t,
     }
     *bare = s + k;
     if (pp->n_ctx == 0) {
-        diag_error_c_at("PP090", file, t->line, t->col,
-                        "'%%%s': context stack is empty", s);
+        diag_error_c_at("PP090", file, t->line, t->col, "'%%%s': context stack is empty", s);
         return -1;
     }
     if (k > pp->n_ctx) {
         diag_error_c_at("PP091", file, t->line, t->col,
-                        "'%s': context stack is only %zu level%s deep",
-                        *bare, pp->n_ctx, pp->n_ctx == 1 ? "" : "s");
+                        "'%s': context stack is only %zu level%s deep", *bare, pp->n_ctx,
+                        pp->n_ctx == 1 ? "" : "s");
         return -1;
     }
     return (long)pp->n_ctx - (long)k;
 }
 
-
 /* 命中本上下文的局部宏就展开，否则降级成标识符 `..@<序号>.<名字>`。 */
-static bool ctx_name_expand(PP *pp, const char *file, TokVec *tv, size_t *pi,
-                            int depth) {
+static bool ctx_name_expand(PP *pp, const char *file, TokVec *tv, size_t *pi, int depth) {
     Tok *t = &tv->v[*pi];
     const char *bare = NULL;
     long idx = ctx_resolve(pp, file, t, &bare);
@@ -522,8 +494,7 @@ static bool ctx_name_expand(PP *pp, const char *file, TokVec *tv, size_t *pi,
 bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
     if (depth >= pp->max_depth) {
         diag_error_c_at("PP033", file, tv->n > 0 ? tv->v[0].line : 0, tv_col(tv, 0),
-                        "macro expansion depth exceeds %d (recursive macro?)",
-                        pp->max_depth);
+                        "macro expansion depth exceeds %d (recursive macro?)", pp->max_depth);
         return false;
     }
 
@@ -534,15 +505,15 @@ bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
         /* `%!NAME`：把环境变量的值当记号插入（手册 5.14.2）。词法上是
          * 孤立 `%` + `!` + 名字三个记号。TC-113 顺带落地：不实现的话
          * `%strlen(%!X)` 会静默把 `%!X` 当文本数长度（比报错更糟）。 */
-        if (t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 &&
-            i + 2 < tv->n && tv->v[i + 1].kind == TK_PUNCT &&
-            strcmp(tv->v[i + 1].text, "!") == 0 && !tv->v[i + 1].sp_before &&
+        if (t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 && i + 2 < tv->n &&
+            tv->v[i + 1].kind == TK_PUNCT && strcmp(tv->v[i + 1].text, "!") == 0 &&
+            !tv->v[i + 1].sp_before &&
             (tv->v[i + 2].kind == TK_IDENT || tv->v[i + 2].kind == TK_MREF ||
              tv->v[i + 2].kind == TK_STRING)) {
             /* 变量名含非标识符字符时写成引号串（手册 5.7.13 指向 5.14.2；
              * 实测 `%!"A.B"` 与 `%!'A.B'` 都被当名字解析。手册与实测都**没有**
              * `%!{...}` 花括号形态——3.02 把它原样输出后在表达式层报错。 */
-            char  *namebuf = NULL;
+            char *namebuf = NULL;
             const char *vname = tv->v[i + 2].text;
             if (tv->v[i + 2].kind == TK_STRING) {
                 size_t nlen = 0;
@@ -586,9 +557,9 @@ bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
             continue;
         }
 
-        if (t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 &&
-            i + 1 < tv->n && tv->v[i + 1].kind == TK_PUNCT &&
-            strcmp(tv->v[i + 1].text, "[") == 0 && !tv->v[i + 1].sp_before) {
+        if (t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 && i + 1 < tv->n &&
+            tv->v[i + 1].kind == TK_PUNCT && strcmp(tv->v[i + 1].text, "[") == 0 &&
+            !tv->v[i + 1].sp_before) {
             if (!handle_mref_bracket(pp, file, tv, &i, depth)) {
                 return false;
             }
@@ -648,7 +619,6 @@ bool pp_expand(PP *pp, const char *file, TokVec *tv, int depth) {
     return true;
 }
 
-
 /* 生成 MK_NUM 宏的数值替换记号 */
 void push_num_repl(TokVec *repl, const Tok *calltok, int64_t v) {
     Tok t = {0};
@@ -677,7 +647,6 @@ static F64Parts f64_parts(double d) {
     return p;
 }
 
-
 /* 从 double 的 (sign, raw_exp, frac) 打包成 IEEE binary interchange 格式。
  * eb/mb 是指数位与尾数位；mb <= 52，舍入为 round-to-nearest-even。 */
 static uint64_t pack_ieee(const F64Parts *p, int eb, int mb) {
@@ -687,8 +656,7 @@ static uint64_t pack_ieee(const F64Parts *p, int eb, int mb) {
     int special = p->special;
 
     if (special) {
-        uint64_t mant = special == 2 ? (1ULL << (mb - 1))
-                                     : (special == 3 ? 1ULL : 0);
+        uint64_t mant = special == 2 ? (1ULL << (mb - 1)) : (special == 3 ? 1ULL : 0);
         return signbit | (expmax << mb) | mant;
     }
     if (p->raw_exp == 0 && p->frac == 0) {
@@ -751,7 +719,6 @@ static uint64_t pack_ieee(const F64Parts *p, int eb, int mb) {
     return signbit | ((uint64_t)biased << mb) | (mant & mantmask);
 }
 
-
 /* 80/128 位格式只能给出低或高 8 字节（NASM 的 floatize 也只取 8 字节）。
  * 源精度以 double 为上限，见 ADR-0081 D5 的已知偏离。 */
 static uint64_t pack_ext(const F64Parts *p, const char *fmt) {
@@ -797,8 +764,7 @@ static uint64_t pack_ext(const F64Parts *p, const char *fmt) {
     }
     int biased = e + 16383;
     if (is80) {
-        return high ? (signbit | (uint64_t)biased)
-                    : (sig ? sig << 11 : 0);
+        return high ? (signbit | (uint64_t)biased) : (sig ? sig << 11 : 0);
     }
     uint64_t low = sig << 59;
     if (!high) {
@@ -807,10 +773,9 @@ static uint64_t pack_ext(const F64Parts *p, const char *fmt) {
     return signbit | ((uint64_t)biased << 48) | ((sig >> 5) & 0xffffffffffffULL);
 }
 
-
 /* 参数记号渲染成紧凑文本；只接受 NASM 的浮点字面量或特殊值标记。 */
-static bool builtin_float_value(PP *pp, const char *file, const Macro *m,
-                                const ArgList *args, int64_t *out) {
+static bool builtin_float_value(PP *pp, const char *file, const Macro *m, const ArgList *args,
+                                int64_t *out) {
     TokVec text;
     tv_clone(&text, &args->v[0]);
     SBuf sb;
@@ -827,18 +792,14 @@ static bool builtin_float_value(PP *pp, const char *file, const Macro *m,
         p++;
     }
     F64Parts parts = {0};
-    if (strcasecmp(p, "__?Infinity?__") == 0 ||
-        strcasecmp(p, "__?infinity?__") == 0) {
+    if (strcasecmp(p, "__?Infinity?__") == 0 || strcasecmp(p, "__?infinity?__") == 0) {
         parts.special = 1;
         parts.sign = neg;
-    } else if (strcasecmp(p, "__?QNaN?__") == 0 ||
-               strcasecmp(p, "__?qnan?__") == 0 ||
-               strcasecmp(p, "__?NaN?__") == 0 ||
-               strcasecmp(p, "__?nan?__") == 0) {
+    } else if (strcasecmp(p, "__?QNaN?__") == 0 || strcasecmp(p, "__?qnan?__") == 0 ||
+               strcasecmp(p, "__?NaN?__") == 0 || strcasecmp(p, "__?nan?__") == 0) {
         parts.special = 2;
         parts.sign = neg;
-    } else if (strcasecmp(p, "__?SNaN?__") == 0 ||
-               strcasecmp(p, "__?snan?__") == 0) {
+    } else if (strcasecmp(p, "__?SNaN?__") == 0 || strcasecmp(p, "__?snan?__") == 0) {
         parts.special = 3;
         parts.sign = neg;
     } else {
@@ -846,8 +807,7 @@ static bool builtin_float_value(PP *pp, const char *file, const Macro *m,
         double d = strtod(raw, &end);
         if (end == raw || *end != '\0') {
             free(raw);
-            diag_error_c("PP101", file, 0,
-                         "floatize argument is not a floating-point constant");
+            diag_error_c("PP101", file, 0, "floatize argument is not a floating-point constant");
             return false;
         }
         parts = f64_parts(d);
@@ -874,9 +834,7 @@ static bool builtin_float_value(PP *pp, const char *file, const Macro *m,
     return true;
 }
 
-static bool power_of_two(uint64_t v) {
-    return v && !(v & (v - 1));
-}
+static bool power_of_two(uint64_t v) { return v && !(v & (v - 1)); }
 
 static int floor_log2(uint64_t v) {
     int n = -1;
@@ -887,9 +845,8 @@ static int floor_log2(uint64_t v) {
     return n < 0 ? 0 : n;
 }
 
-static bool builtin_ilog2_value(const char *file, const Tok *call,
-                                const Macro *m, const ArgList *args,
-                                int64_t *out) {
+static bool builtin_ilog2_value(const char *file, const Tok *call, const Macro *m,
+                                const ArgList *args, int64_t *out) {
     const char *fmt = m->stdmac ? m->stdmac : "ilog2e";
     int64_t input = 0;
     if (!expr_eval(&args->v[0], 0, args->v[0].n, &input, file)) {
@@ -916,11 +873,9 @@ static bool builtin_ilog2_value(const char *file, const Tok *call,
     return true;
 }
 
-
 /* 带参内建：在实参预展开之后转成专用值，不走通用宏体代入。 */
-static bool builtin_fn_value(PP *pp, const char *file, const Macro *m,
-                             const ArgList *args, const Tok *call,
-                             int64_t *out) {
+static bool builtin_fn_value(PP *pp, const char *file, const Macro *m, const ArgList *args,
+                             const Tok *call, int64_t *out) {
     if (m->builtin == BUILTIN_FLOATIZE) {
         return builtin_float_value(pp, file, m, args, out);
     }
@@ -930,10 +885,9 @@ static bool builtin_fn_value(PP *pp, const char *file, const Macro *m,
     return false;
 }
 
-
 /* 展开 tv[pos] 处的宏调用。成功时 *next_i 为重扫描位置。 */
-static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
-                            const Macro *m, int depth, size_t *next_i) {
+static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos, const Macro *m,
+                            int depth, size_t *next_i) {
     const Tok *calltok = &tv->v[pos];
     size_t end = pos + 1; /* 调用占用的记号区间 [pos, end) */
     TokVec repl;
@@ -972,10 +926,8 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
                 push_num_repl(&repl, calltok, pp->counter++);
             } else if (m->builtin == BUILTIN_STDMAC) {
                 /* `__?…?__` 标准宏族（ADR-0080 D1） */
-                stdmac_expand(pp, file, m->stdmac ? m->stdmac : "", calltok,
-                              &repl);
-            } else if (m->builtin == BUILTIN_FLOAT_SPECIAL ||
-                       m->builtin == BUILTIN_MASM_PTR ||
+                stdmac_expand(pp, file, m->stdmac ? m->stdmac : "", calltok, &repl);
+            } else if (m->builtin == BUILTIN_FLOAT_SPECIAL || m->builtin == BUILTIN_MASM_PTR ||
                        m->builtin == BUILTIN_MASM_FLAT) {
                 /* 不透明标记：只给 floatize / MASM 记号改写识别。
                  * 同名记号再遇自身时 exp_in_progress() 会挡住递归。 */
@@ -1007,8 +959,7 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
             for (size_t k = 0; k < m->body.n; k++) {
                 const Tok *bt = &m->body.v[k];
                 if (self_name_ref(bt)) {
-                    const char *nm =
-                        strstr(bt->text, "??") ? m->decl_name : calltok->text;
+                    const char *nm = strstr(bt->text, "??") ? m->decl_name : calltok->text;
                     push_ident_noexpand(&repl, nm, bt, calltok->line);
                 } else {
                     tv_push(&repl, tok_clone(bt));
@@ -1018,8 +969,7 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
     } else {
         /* 要求紧邻无空格的 "("，否则按字面量保留 */
         if (pos + 1 >= tv->n || tv->v[pos + 1].kind != TK_PUNCT ||
-            strcmp(tv->v[pos + 1].text, "(") != 0 ||
-            tv->v[pos + 1].sp_before) {
+            strcmp(tv->v[pos + 1].text, "(") != 0 || tv->v[pos + 1].sp_before) {
             *next_i = pos + 1;
             return true;
         }
@@ -1027,8 +977,7 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
         if (!parse_args(pp, file, tv, pos + 1, m->nparams > 0, &end, &args)) {
             return false;
         }
-        if (m->nparams > 0 && m->param_mod &&
-            (m->param_mod[m->nparams - 1] & PM_GREEDY) &&
+        if (m->nparams > 0 && m->param_mod && (m->param_mod[m->nparams - 1] & PM_GREEDY) &&
             args.n >= (size_t)m->nparams) {
             /* 贪婪形参：末位形参吸收剩余实参，逗号连接（实测
              * `%define H(a+) a` 调 `H(4,5,6)` 得 `4,5,6`） */
@@ -1054,8 +1003,8 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
         }
         if (args.n != (size_t)m->nparams) {
             diag_error_c_at("PP029", file, calltok->line, calltok->col,
-                            "macro '%s' expects %d argument(s), got %lu",
-                            m->name, m->nparams, (unsigned long)args.n);
+                            "macro '%s' expects %d argument(s), got %lu", m->name, m->nparams,
+                            (unsigned long)args.n);
             args_free(&args);
             return false;
         }
@@ -1102,7 +1051,7 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
     tf.file = file;
     tf.line = calltok->line;
     tf.col = calltok->col;
-    tf.def_file = NULL;  /* 单行宏不附注（NASM 3.02 实测） */
+    tf.def_file = NULL; /* 单行宏不附注（NASM 3.02 实测） */
     tf.def_off = 0;
     tf.def_line = 0;
     tf.iteration = 0;
@@ -1151,10 +1100,8 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
                 tm = ms_find_icase(pp->macros, tail->text);
             }
             const Tok *lp = &tv->v[pos + repl_n];
-            if (tm && (tm->nparams > 0 || tm->paren_decl) &&
-                !exp_in_progress(pp, tm) &&
-                lp->kind == TK_PUNCT && strcmp(lp->text, "(") == 0 &&
-                !lp->sp_before) {
+            if (tm && (tm->nparams > 0 || tm->paren_decl) && !exp_in_progress(pp, tm) &&
+                lp->kind == TK_PUNCT && strcmp(lp->text, "(") == 0 && !lp->sp_before) {
                 *next_i = pos;
                 return true;
             }
@@ -1163,7 +1110,6 @@ static bool expand_macro_at(PP *pp, const char *file, TokVec *tv, size_t pos,
     *next_i = pos + repl_n;
     return true;
 }
-
 
 /* ================================================================
  * 指令处理
@@ -1181,7 +1127,6 @@ bool all_digits_str(const char *s) {
     return true;
 }
 
-
 /* `$` / `$$` 只在 smartalign 的 `%assign` 里需要（ADR-0081 D7）。
  * 不把求值器改成依赖 PP：直接把这两个记号替换成当前记账位置。 */
 void pp_resolve_here(PP *pp, TokVec *tv) {
@@ -1197,8 +1142,7 @@ void pp_resolve_here(PP *pp, TokVec *tv) {
         Tok rep = {0};
         rep.kind = TK_NUMBER;
         char buf[24];
-        snprintf(buf, sizeof buf, "%lld",
-                 (long long)(dbl ? 0 : pp->loc));
+        snprintf(buf, sizeof buf, "%lld", (long long)(dbl ? 0 : pp->loc));
         rep.text = str_dup(buf);
         rep.line = t->line;
         rep.col = t->col;
@@ -1212,7 +1156,6 @@ void pp_resolve_here(PP *pp, TokVec *tv) {
         tv_insert(tv, i, &one);
     }
 }
-
 
 /* 解析别名链，拿到真正承载宏体的那一项（成环或目标缺失返回 NULL）。 */
 const Macro *macro_resolve(const PP *pp, const char *name) {
@@ -1231,15 +1174,13 @@ const Macro *macro_resolve(const PP *pp, const char *name) {
     return m;
 }
 
-
 /* 找与 tv[open]（`[`）配对的 `]`：只把嵌套的 `%[` 计入深度。 */
 static bool find_bracket(const TokVec *tv, size_t open, size_t *close) {
     int nest = 0;
     for (size_t k = open + 1; k < tv->n; k++) {
         const Tok *t = &tv->v[k];
-        if (t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 &&
-            k + 1 < tv->n && tv->v[k + 1].kind == TK_PUNCT &&
-            strcmp(tv->v[k + 1].text, "[") == 0) {
+        if (t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 && k + 1 < tv->n &&
+            tv->v[k + 1].kind == TK_PUNCT && strcmp(tv->v[k + 1].text, "[") == 0) {
             nest++;
             k++;
             continue;
@@ -1256,15 +1197,13 @@ static bool find_bracket(const TokVec *tv, size_t open, size_t *close) {
     return false;
 }
 
-
 /* `%[...]`：宏间接引用。括号内**完整展开**后取渲染文本当名字，名字若指向
  * 宏再展开一层；否则把展开结果本身当内容接上去。
  *
  * 判据是 NASM 实测（不是「看起来该单层」）：`%define n bar` + `%define
  * bar 7` 下 `%[n]` 出 7、`%[foo_%[name]]`（name→bar、bar→7）出 `foo_7`
  * 而不是 `foo_bar`——括号内是被完整展开的。 */
-bool handle_mref_bracket(PP *pp, const char *file, TokVec *tv,
-                                size_t *pi, int depth) {
+bool handle_mref_bracket(PP *pp, const char *file, TokVec *tv, size_t *pi, int depth) {
     size_t i = *pi;
     size_t close = 0;
     if (!find_bracket(tv, i + 1, &close)) {
@@ -1338,10 +1277,8 @@ bool handle_mref_bracket(PP *pp, const char *file, TokVec *tv,
             return false;
         }
         if (mt.n > 0) {
-            mt.v[0].sp_before = has_left ? tv->v[left].sp_before
-                                         : pct->sp_before;
-            mt.v[0].sp_count = has_left ? tv->v[left].sp_count
-                                        : pct->sp_count;
+            mt.v[0].sp_before = has_left ? tv->v[left].sp_before : pct->sp_before;
+            mt.v[0].sp_count = has_left ? tv->v[left].sp_count : pct->sp_count;
             mt.v[0].col = col;
             const char *ws = has_left ? tv->v[left].ws : pct->ws;
             tok_set_ws(&mt.v[0], ws);
@@ -1409,8 +1346,7 @@ bool tokvs_equal(const TokVec *a, const TokVec *b, bool icase) {
         if (a->v[i].kind != b->v[i].kind) {
             return false;
         }
-        int c = icase ? strcasecmp(a->v[i].text, b->v[i].text)
-                      : strcmp(a->v[i].text, b->v[i].text);
+        int c = icase ? strcasecmp(a->v[i].text, b->v[i].text) : strcmp(a->v[i].text, b->v[i].text);
         if (c != 0) {
             return false;
         }

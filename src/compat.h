@@ -5,13 +5,13 @@
 #include <stdio.h>
 
 #ifdef _WIN32
-#  include <io.h>
-#  include <string.h>
-#  define strcasecmp _stricmp
-#  define strncasecmp _strnicmp
+#include <io.h>
+#include <string.h>
+#define strcasecmp _stricmp
+#define strncasecmp _strnicmp
 #else
-#  include <strings.h>
-#  include <unistd.h>
+#include <strings.h>
+#include <unistd.h>
 #endif
 
 /* 流是否连终端。交互式前端（`tatum-dbg`）只用它决定要不要打印提示符：

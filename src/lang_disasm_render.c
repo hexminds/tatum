@@ -2,7 +2,6 @@
 
 /* lang_disasm_render.c: 寄存器名、各 kind 渲染、VEX/EVEX 装饰符与文本输出。 */
 
-
 /* ================================================================
  * 寄存器名
  *
@@ -10,32 +9,24 @@
  * 名字与 tools/regs.dat 一致，单测里有一条比对（见 test_lang_disasm.c）。
  * ================================================================ */
 
-static const char *const GPR8_LEGACY[8] = {"al", "cl", "dl",  "bl",
-                                           "ah", "ch", "dh",  "bh"};
+static const char *const GPR8_LEGACY[8] = {"al", "cl", "dl", "bl", "ah", "ch", "dh", "bh"};
 
-static const char *const GPR8_REX[8] = {"al", "cl", "dl", "bl",
-                                        "spl", "bpl", "sil", "dil"};
+static const char *const GPR8_REX[8] = {"al", "cl", "dl", "bl", "spl", "bpl", "sil", "dil"};
 
-static const char *const GPR16[8] = {"ax", "cx", "dx",  "bx",
-                                     "sp", "bp", "si",  "di"};
+static const char *const GPR16[8] = {"ax", "cx", "dx", "bx", "sp", "bp", "si", "di"};
 
-static const char *const GPR32[8] = {"eax", "ecx", "edx",  "ebx",
-                                     "esp", "ebp", "esi",  "edi"};
+static const char *const GPR32[8] = {"eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"};
 
-static const char *const GPR64[8] = {"rax", "rcx", "rdx",  "rbx",
-                                     "rsp", "rbp", "rsi",  "rdi"};
+static const char *const GPR64[8] = {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"};
 
 static const char *const SREG[8] = {"es", "cs", "ss", "ds", "fs", "gs", "?", "?"};
-
 
 /* 段前缀字节 → 段寄存器名（默认段不写进文本）。 */
 static const char *const SEG_PREFIX_NAME[6] = {"es", "cs", "ss", "ds", "fs", "gs"};
 
-
 /* 把寄存器渲染成名字。返回 false 表示编码非法（如 32 位模式下的 code>=8）。 */
 static bool render_reg(Out *o, const RegRef *r, int bits) {
-    if (r->code >= 8 && bits != 64 && r->cls != 6 && r->cls != 7 &&
-        r->cls != 10) {
+    if (r->code >= 8 && bits != 64 && r->cls != 6 && r->cls != 7 && r->cls != 10) {
         return false; /* 16/32 位模式没有扩展寄存器（SSE 只有 xmm0-7） */
     }
     switch (r->cls) {
@@ -77,30 +68,46 @@ static bool render_reg(Out *o, const RegRef *r, int bits) {
         }
         out_str(o, SREG[r->code]);
         return true;
-    case 2: out_fmt(o, "cr%d", r->code); return true;
-    case 3: out_fmt(o, "dr%d", r->code); return true;
+    case 2:
+        out_fmt(o, "cr%d", r->code);
+        return true;
+    case 3:
+        out_fmt(o, "dr%d", r->code);
+        return true;
     case 4:
         if (r->code < 3) {
             return false; /* 只有 tr3–tr7 存在；tr0 不是可重编的文本 */
         }
         out_fmt(o, "tr%d", r->code);
         return true;
-    case 5: out_fmt(o, "mm%d", r->code); return true;
-    case 6: out_fmt(o, "xmm%d", r->code); return true;
-    case 7: out_fmt(o, "ymm%d", r->code); return true;
-    case 8: out_fmt(o, "st%d", r->code); return true;
-    case 9: out_fmt(o, "k%d", r->code); return true;
-    case 10: out_fmt(o, "zmm%d", r->code); return true;
+    case 5:
+        out_fmt(o, "mm%d", r->code);
+        return true;
+    case 6:
+        out_fmt(o, "xmm%d", r->code);
+        return true;
+    case 7:
+        out_fmt(o, "ymm%d", r->code);
+        return true;
+    case 8:
+        out_fmt(o, "st%d", r->code);
+        return true;
+    case 9:
+        out_fmt(o, "k%d", r->code);
+        return true;
+    case 10:
+        out_fmt(o, "zmm%d", r->code);
+        return true;
     case 11:
         if (r->code >= 8) {
             return false; /* tmm0–tmm7：只到 7 */
         }
         out_fmt(o, "tmm%d", r->code);
         return true;
-    default: return false;
+    default:
+        return false;
     }
 }
-
 
 /* APX 上下文的 GPR 渲染（ADR-0172 D4 / ADR-0187 D3 / ADR-0188 D3）：
  * R16–R31 是 EGPR，只在 apx 相关编码里合法，其它路径仍按 render_reg()
@@ -133,7 +140,6 @@ static bool render_reg_apx(Out *o, const RegRef *r, int bits) {
     return false;
 }
 
-
 /* 渲染内存操作数（不含宽度词）。返回 false 表示当前模式/组合不可表达。 */
 static bool render_mem(Ctx *c, Out *o) {
     /* 段前缀原样写回：汇编器对显式 `ds:` 也会发 3E（实测），所以照抄
@@ -146,8 +152,7 @@ static bool render_mem(Ctx *c, Out *o) {
     if (c->mem_has_base) {
         RegRef r = {c->mem_base, c->adsz / 8, 0, c->rex >= 0};
         /* REX2 的 EGPR 基址（r16–r31）走 APX 渲染（ADR-0184 D5）。 */
-        if (!(c->rex2 ? render_reg_apx(o, &r, c->bits)
-                      : render_reg(o, &r, c->bits))) {
+        if (!(c->rex2 ? render_reg_apx(o, &r, c->bits) : render_reg(o, &r, c->bits))) {
             return false;
         }
         need_plus = true;
@@ -158,16 +163,14 @@ static bool render_mem(Ctx *c, Out *o) {
         }
         /* VSIB（gather/scatter）的变址是向量寄存器，宽度由类型词给。
          * REX2 的 GPR 变址同样可以是 EGPR。 */
-        RegRef r = {c->mem_index, c->vsib ? c->vsib_w : c->adsz / 8, 0,
-                    c->rex >= 0};
+        RegRef r = {c->mem_index, c->vsib ? c->vsib_w : c->adsz / 8, 0, c->rex >= 0};
         if (c->vsib) {
             r.cls = (c->vsib_w == 64) ? 10 : (c->vsib_w == 32 ? 7 : 6);
             r.width = c->vsib_w;
             if (!render_reg(o, &r, c->bits)) {
                 return false;
             }
-        } else if (!(c->rex2 ? render_reg_apx(o, &r, c->bits)
-                             : render_reg(o, &r, c->bits))) {
+        } else if (!(c->rex2 ? render_reg_apx(o, &r, c->bits) : render_reg(o, &r, c->bits))) {
             return false;
         }
         if (c->mem_scale != 1) {
@@ -191,7 +194,6 @@ static bool render_mem(Ctx *c, Out *o) {
     return true;
 }
 
-
 /* ================================================================
  * 宽度与立即数
  * ================================================================ */
@@ -201,10 +203,8 @@ static bool render_mem(Ctx *c, Out *o) {
  * `cl`（移位计数）与段寄存器不是（`shl eax, cl` 的宽度来自目的、
  * `push es` 与操作数尺寸无关），算进去会让它们被宽度校验挡掉。 */
 bool is_acc_fixreg(unsigned op) {
-    return op == INSN_OP_AL || op == INSN_OP_AX || op == INSN_OP_EAX ||
-           op == INSN_OP_RAX;
+    return op == INSN_OP_AL || op == INSN_OP_AX || op == INSN_OP_EAX || op == INSN_OP_RAX;
 }
-
 
 /* 渲染立即数：按字节数读出并按有符号打印（与汇编器的值域判定一致）。
  *
@@ -219,7 +219,7 @@ static bool render_imm(Ctx *c, Out *o, int n, const InsnForm *f) {
         return false;
     }
     uint64_t v = 0;
-    size_t   start = c->i;
+    size_t start = c->i;
     if (!rd_le(c, n, &v)) {
         c->i = start;
         return false;
@@ -230,10 +230,7 @@ static bool render_imm(Ctx *c, Out *o, int n, const InsnForm *f) {
         out_fmt(o, "0x%" PRIx64, (uint64_t)(uint32_t)v);
         return true;
     }
-    int64_t sv = (n == 1)   ? (int8_t)v
-                 : (n == 2) ? (int16_t)v
-                 : (n == 4) ? (int32_t)v
-                            : (int64_t)v;
+    int64_t sv = (n == 1) ? (int8_t)v : (n == 2) ? (int16_t)v : (n == 4) ? (int32_t)v : (int64_t)v;
     bool need_strict = f->imm_short && n > 1 && sv >= -128 && sv <= 127;
     if (f->stk && c->has66) {
         /* ADR-0215 D3：`0x66` 表示非模式默认的操作数尺寸，必须写出尺寸词，
@@ -247,9 +244,7 @@ static bool render_imm(Ctx *c, Out *o, int n, const InsnForm *f) {
             out_str(o, word ? "word " : "dword ");
         }
     } else if (need_strict) {
-        out_str(o, n == 2   ? "strict word "
-                    : n == 4 ? "strict dword "
-                             : "strict qword ");
+        out_str(o, n == 2 ? "strict word " : n == 4 ? "strict dword " : "strict qword ");
     }
     if (sv < 0) {
         out_fmt(o, "-0x%" PRIx64, (uint64_t)(-sv));
@@ -258,7 +253,6 @@ static bool render_imm(Ctx *c, Out *o, int n, const InsnForm *f) {
     }
     return true;
 }
-
 
 /* ================================================================
  * 各 kind 的渲染入口
@@ -291,10 +285,20 @@ static Roles roles_of(const InsnForm *f) {
         r.last--;
     }
     switch (f->modrm) {
-    case 1: r.reg = 0; r.rm = r.last; break;
-    case 3: r.rm = 0; r.reg = r.last; break;
-    case 2: r.rm = 0; break;
-    case 0: r.rm = 0; break;
+    case 1:
+        r.reg = 0;
+        r.rm = r.last;
+        break;
+    case 3:
+        r.rm = 0;
+        r.reg = r.last;
+        break;
+    case 2:
+        r.rm = 0;
+        break;
+    case 0:
+        r.rm = 0;
+        break;
     case 4:
         for (unsigned i = 0; i < f->nops; i++) {
             if (INSN_OP_DESCS[f->ops[i]].kind == 1 /* OPK_GPATH */) {
@@ -303,26 +307,25 @@ static Roles roles_of(const InsnForm *f) {
             }
         }
         break;
-    default: break;
+    default:
+        break;
     }
     return r;
 }
 
-
 /* 单个操作数（寄存器或内存）的渲染。width 为 0 时按 mem_w/reg_w 推。 */
-static bool render_reg_or_mem(Ctx *c, Out *o, const InsnForm *f, int idx,
-                              int rm_code, int width_hint, bool is_rm) {
+static bool render_reg_or_mem(Ctx *c, Out *o, const InsnForm *f, int idx, int rm_code,
+                              int width_hint, bool is_rm) {
     const InsnOpDesc *d = &INSN_OP_DESCS[f->ops[idx]];
-    bool              is_mem = is_rm && c->mem;
+    bool is_mem = is_rm && c->mem;
 
     if (is_mem) {
         /* 宽度优先取该类型词自己的 mem_w；gpr 族的固定宽度源（`rm8`/`rm16`/
          * `rm32`）在表里 mem_w = 0（mem_w 只服务向量族），宽度记在 reg_w 上
          * ——不看它就会拿调用方给的共享宽度：`movzx rax, byte [rax]` 会被写
          * 成 `qword`（G6），`pextrb byte [rax], xmm0` 会写成 `dword`（G10）。 */
-        int w = d->mem_w > 0 ? d->mem_w
-                             : (d->reg_w > 0 ? d->reg_w
-                                             : (width_hint > 0 ? width_hint : 0));
+        int w =
+            d->mem_w > 0 ? d->mem_w : (d->reg_w > 0 ? d->reg_w : (width_hint > 0 ? width_hint : 0));
         /* 汇编器只对 m8/m16/m32/m64/m 一类要求宽度词；带 far 的另说。 */
         if (d->kind == 11 /* OPK_MOFFS 由调用方处理 */) {
             return false;
@@ -424,10 +427,8 @@ static bool render_reg_or_mem(Ctx *c, Out *o, const InsnForm *f, int idx,
     }
     /* APX EVEX map4 的 GPR 可以是 EGPR（r16–r31，ADR-0172 D4）；
      * 通用 REX2 同样可用 bit4 扩展（ADR-0177 D6）。 */
-    return (c->map == 4 || c->rex2) ? render_reg_apx(o, &r, c->bits)
-                                    : render_reg(o, &r, c->bits);
+    return (c->map == 4 || c->rex2) ? render_reg_apx(o, &r, c->bits) : render_reg(o, &r, c->bits);
 }
-
 
 /* GPR 族（kind 4）：/r、/s、/N、/n、/o、/f 六路。 */
 static bool render_kind4(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
@@ -457,8 +458,8 @@ static bool render_kind4(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         return false;
     }
     Roles r = roles_of(f);
-    int   w = form_width(f);
-    bool  width_free = (w == 0);
+    int w = form_width(f);
+    bool width_free = (w == 0);
     if (width_free) {
         w = c->opsz / 8;
         /* 远指针装载源（`lfs`/`lss`/`lgs`/`les`/`lds` 的 mfarld，
@@ -492,21 +493,18 @@ static bool render_kind4(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
             return false;
         }
         /* bit4 来自 REX2 payload.B4（EGPR 在操作码里）；REX 只有 bit3。 */
-        opcreg = (c->opc & 7) | rex_b(c) |
-                 (c->rex2 ? (c->rex2_payload & 0x10) : 0);
+        opcreg = (c->opc & 7) | rex_b(c) | (c->rex2 ? (c->rex2_payload & 0x10) : 0);
     }
     /* ModRM 存在时解析：/r、/N、/s 恒有；/n 只有在 rm 位置真放了一个
      * 非立即数操作数时才有（`int imm` 的 `/n` 是操作码固定、无 ModRM）。 */
     bool need_modrm = (f->modrm >= 1 && f->modrm <= 3) ||
-                      (f->modrm == 0 && r.rm >= 0 &&
-                       !op_is_imm_like(f->ops[r.rm]));
+                      (f->modrm == 0 && r.rm >= 0 && !op_is_imm_like(f->ops[r.rm]));
     if (need_modrm) {
         if (!decode_modrm(c)) {
             return false;
         }
         /* /n 与 /N 的 reg 字段是组号，必须与形式声明一致。 */
-        if ((f->modrm == 0 || f->modrm == 2) &&
-            (c->reg & 7) != (f->ext & 7)) {
+        if ((f->modrm == 0 || f->modrm == 2) && (c->reg & 7) != (f->ext & 7)) {
             return false;
         }
         /* /s 的 reg 字段是最后操作数，编号 ≥8 在非 64 位模式非法，
@@ -571,7 +569,6 @@ static bool render_kind4(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     return true;
 }
 
-
 /* FIXED（kind 2）：固定字节序列，无 ModRM。 */
 static bool render_kind2(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     /* ADR-0186：REX2 只替换前缀，候选过滤之外的兜底——非 R2OK 的 FIXED
@@ -593,7 +590,7 @@ static bool render_kind2(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     bool p66 = false, pf2 = false, pf3 = false, prex = false;
     for (int k = 0; k < fixed_pfx_count(f); k++) {
         unsigned char b = f->fix[k];
-        bool          ok;
+        bool ok;
         if (b == 0x66) {
             p66 = true;
             ok = c->has66;
@@ -679,7 +676,6 @@ static bool render_kind2(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     return true;
 }
 
-
 /* 分支（kind 5）：EB/E9/E8/70+cc，目标渲染成绝对地址。 */
 static bool render_kind5(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     /* 计数寄存器（jcxz 一族）的地址尺寸：与实际不同则本形式不匹配。 */
@@ -707,14 +703,11 @@ static bool render_kind5(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (!rd_le(c, wlen, &raw)) {
         return false;
     }
-    int64_t rel = (wlen == 1)   ? (int8_t)raw
-                  : (wlen == 2) ? (int16_t)raw
-                                : (int32_t)raw;
+    int64_t rel = (wlen == 1) ? (int8_t)raw : (wlen == 2) ? (int16_t)raw : (int32_t)raw;
     int64_t target = (int64_t)c->base + (int64_t)c->i + rel;
     out_fmt(o, "%s 0x%" PRIx64, d->mn, (uint64_t)target);
     return true;
 }
-
 
 /* MOFFS（kind 8）：A0–A3，后跟 addr-size 宽的绝对地址。 */
 static bool render_kind8(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
@@ -741,7 +734,7 @@ static bool render_kind8(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     }
     out_str(o, d->mn);
     out_str(o, " ");
-    RegRef      r = {0, rw, 0, false};
+    RegRef r = {0, rw, 0, false};
     const char *seg = (c->seg >= 0) ? SEG_PREFIX_NAME[c->seg] : NULL;
     if (mem_idx == 0) {
         if (seg) {
@@ -762,7 +755,6 @@ static bool render_kind8(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     return true;
 }
 
-
 /* ENTER（kind 9）：opcode + imm16 + imm8。 */
 static bool render_kind9(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     (void)f;
@@ -773,7 +765,6 @@ static bool render_kind9(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     out_fmt(o, "%s 0x%" PRIx64 ", 0x%" PRIx64, d->mn, a, b);
     return true;
 }
-
 
 /* VEX / XOP 形式（kind 0 / 11）：前缀已解析，操作数按 role/store 定位。
  * XOP 的字段语义与 VEX 相同（只换前缀字节与 map 值域），故共用本函数。
@@ -834,8 +825,7 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     }
 
     int n_imm = (int)f->ib;
-    int last = f->imm_lead ? (int)f->nops - 1
-                           : (int)f->nops - 1 - n_imm;
+    int last = f->imm_lead ? (int)f->nops - 1 : (int)f->nops - 1 - n_imm;
     if (last < 0) {
         return false;
     }
@@ -907,11 +897,11 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     out_str(o, d->mn);
     for (int i = 0; i <= last; i++) {
         out_str(o, i == 0 ? " " : ", ");
-        int code = (i == reg_idx) ? c->reg
-                 : (i == rm_idx)  ? c->rm
-                 : (i == vvvv_idx) ? c->vvvv
-                 : (i == is4_idx)  ? (is4_val >> 4)
-                                   : c->reg;
+        int code = (i == reg_idx)    ? c->reg
+                   : (i == rm_idx)   ? c->rm
+                   : (i == vvvv_idx) ? c->vvvv
+                   : (i == is4_idx)  ? (is4_val >> 4)
+                                     : c->reg;
         if (!render_reg_or_mem(c, o, f, i, code, 0, i == rm_idx)) {
             return false;
         }
@@ -928,7 +918,6 @@ static bool render_kind0(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
 
 static const char *const RC_NAME[4] = {"rn", "rd", "ru", "rz"};
 
-
 /* EVEX 形式（kind 6）：role/store 定位与 VEX 相同，另加四件事——
  * 第五位寄存器、`disp8 × N`（在 decode_modrm 前设 scale）、装饰符、
  * 以及「舍入把 LL 借走」后的宽度还原。
@@ -944,10 +933,8 @@ static const char *const RC_NAME[4] = {"rn", "rd", "ru", "rz"};
 /* APX SCC 的规范后缀（ADR-0196）：值与 NASM scc 表一致；p/np/pe/po
  * 不在 SCC 集合里，0xA/0xB 是 t/f。反汇编选这些基础名，别名收在汇编器。 */
 static const char *const SCC_NAME[16] = {
-    "o", "no", "c", "nc", "z", "nz", "na", "a",
-    "s", "ns", "t", "f", "l", "nl", "ng", "g",
+    "o", "no", "c", "nc", "z", "nz", "na", "a", "s", "ns", "t", "f", "l", "nl", "ng", "g",
 };
-
 
 /* `{dfv=...}`：位序 OF,SF,ZF,CF；0 输出 `{dfv=}`。 */
 static void out_scc_dfv(Out *o, int dfv) {
@@ -988,8 +975,7 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
             return false;
         }
         /* 无操作数的 EVEX 短形式同样可能被同助记符的 VEX 行抢走。 */
-        if (c->vl <= 1 && c->map != 4 &&
-            evex_vex_shadow(d, f, c->vl, -1, false)) {
+        if (c->vl <= 1 && c->map != 4 && evex_vex_shadow(d, f, c->vl, -1, false)) {
             out_str(o, "{evex} ");
         }
         out_str(o, d->mn);
@@ -1041,19 +1027,17 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         reg_idx = (f->role == 4) ? 1 : (f->role == 5 ? last : 0);
         rm_idx = (f->role == 3 || f->role == 5) ? last - 1 : rm_last;
     }
-    int vvvv_idx = (f->role == 1) ? 1
+    int vvvv_idx = (f->role == 1)                                   ? 1
                    : (f->role == 2 || f->role == 4 || f->role == 5) ? 0
-                   : (f->role == 3) ? 2
-                                    : -1;
+                   : (f->role == 3)                                 ? 2
+                                                                    : -1;
     if (rm_idx < 0 || rm_idx > last || reg_idx > last) {
         return false;
     }
 
     /* `disp8 × N`：0 = 不压缩；255 是 `.TFV`（元组随整条向量），其余就是
      * 字节数。VSIB 的变址宽度也在这里交给 render_mem。 */
-    c->disp8_scale = (f->tuple == 0)   ? 1
-                     : (f->tuple == 255) ? (16 << c->vl)
-                                         : (int)f->tuple;
+    c->disp8_scale = (f->tuple == 0) ? 1 : (f->tuple == 255) ? (16 << c->vl) : (int)f->tuple;
     if (form_has_vsib(f)) {
         c->vsib = true;
         c->vsib_w = INSN_OP_DESCS[f->ops[rm_idx]].idx_w;
@@ -1114,12 +1098,11 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
 
     /* 目的操作数：`/s` 在 rm；否则 reg 位；NDD 在 vvvv；role 0 + 固定组号
      * （`vgatherpf0dps vsibz` 这类单操作数形式）就是 rm 自己。 */
-    int dest_idx = f->store ? rm_idx
-                   : (f->role == 2 || f->role == 4 || f->role == 5)
-                       ? vvvv_idx
-                   : (reg_idx >= 0)  ? reg_idx
-                   : (vvvv_idx >= 0) ? vvvv_idx
-                                     : rm_idx;
+    int dest_idx = f->store                                         ? rm_idx
+                   : (f->role == 2 || f->role == 4 || f->role == 5) ? vvvv_idx
+                   : (reg_idx >= 0)                                 ? reg_idx
+                   : (vvvv_idx >= 0)                                ? vvvv_idx
+                                                                    : rm_idx;
     int rnd_idx = (f->store && reg_idx >= 0) ? reg_idx : dest_idx;
     if (dest_idx < 0 || dest_idx > last) {
         return false;
@@ -1142,8 +1125,7 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
      * （`push2` / `add rax, rbx, rcx`）。 */
     /* 高寄存器的 `xmm16`–`zmm31` 只能由 EVEX 编码，默认重编已经落 EVEX，
      * 不必再写装饰符（ADR-0195 D1 第 5 条）。 */
-    bool high_reg = (reg_idx >= 0 && c->reg > 15) ||
-                    (vvvv_idx >= 0 && c->vvvv > 15) ||
+    bool high_reg = (reg_idx >= 0 && c->reg > 15) || (vvvv_idx >= 0 && c->vvvv > 15) ||
                     (!rm_mem && rm_idx >= 0 && c->rm > 15);
     if (is_scc) {
         /* SCC 形式不写 `{evex}`/`{nf}`：助记符本身只可能是 EVEX，且
@@ -1158,9 +1140,8 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
             out_str(o, "{nf} ");
         } else if (c->map == 4 && !f->evexb && f->nops <= 2) {
             out_str(o, "{evex} ");
-        } else if (!c->evex_aaa && !c->evex_z && !c->evex_b && c->vl <= 1 &&
-                   c->map != 4 && !high_reg &&
-                   evex_vex_shadow(d, f, c->vl, rm_idx, rm_mem)) {
+        } else if (!c->evex_aaa && !c->evex_z && !c->evex_b && c->vl <= 1 && c->map != 4 &&
+                   !high_reg && evex_vex_shadow(d, f, c->vl, rm_idx, rm_mem)) {
             /* EVEX 128/256 与同助记符的 VEX 行签名兼容时，不写 `{evex}` 会
              * 被汇编器首匹配到 VEX 行，字节改变（ADR-0195 D1）。 */
             out_str(o, "{evex} ");
@@ -1176,8 +1157,7 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
         if (!render_reg_or_mem(c, o, f, i, code, 0, i == rm_idx)) {
             return false;
         }
-        if (!is_scc && i == dest_idx &&
-            (c->evex_aaa & (nf ? 3 : 7))) {
+        if (!is_scc && i == dest_idx && (c->evex_aaa & (nf ? 3 : 7))) {
             out_fmt(o, "{k%d}", c->evex_aaa & (nf ? 3 : 7));
             if (c->evex_z) {
                 out_str(o, "{z}");
@@ -1227,7 +1207,6 @@ static bool render_kind6(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     }
     return true;
 }
-
 
 /* 传统 SSE 形式的强制前缀：按**出现顺序与身份**逐位比对。表里
  * `F3+66`（popcnt r16）与 `66+F2`（crc32 r32,r16）的字节顺序不同，
@@ -1314,7 +1293,6 @@ static bool render_kind1(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     return true;
 }
 
-
 /* x87（kind 3）：D8–DF 转义后跟 ModRM。 */
 static bool render_kind3(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     /* WAIT 变体（`fstenv`/`fstsw m16`）的 0x9B 不在本形式的字节里——它已经
@@ -1359,7 +1337,6 @@ static bool render_kind3(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     return true;
 }
 
-
 /* 3DNow!（kind 10）：0F 0F /r，ModRM 之后是决定身份的 suffix 字节。 */
 static bool render_kind10(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (!decode_modrm(c)) {
@@ -1380,7 +1357,6 @@ static bool render_kind10(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     return true;
 }
 
-
 /* 立即数远指针（kind 7）：opcode + offset(opsz/8) + segment(2)。 */
 static bool render_kind7(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     (void)f;
@@ -1393,10 +1369,8 @@ static bool render_kind7(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     return true;
 }
 
-
 /* 把 lock/rep/repne 前缀包到指令文本外层。 */
-void apply_prefixes(const Ctx *c, const char *body, char *dst,
-                           size_t cap) {
+void apply_prefixes(const Ctx *c, const char *body, char *dst, size_t cap) {
     Out p;
     out_init(&p, dst, cap);
     if (c->lock) {
@@ -1411,7 +1385,6 @@ void apply_prefixes(const Ctx *c, const char *body, char *dst,
     out_str(&p, body);
 }
 
-
 /* 字符串指令（movs/stos/lods/cmps/scas）不在 insns.dat 里——汇编器用的是
  * lang_asm.c 的手写表 STR_INSNS。这里镜像同一组操作码与宽度规则；
  * 改一处必须改另一处，往返测试会红（design-disassembler.md §7 记了这笔）。 */
@@ -1420,19 +1393,45 @@ bool try_string_insn(Ctx *c, char *dst, size_t cap) {
         return false;
     }
     const char *base = NULL;
-    bool        byte_op = false;
+    bool byte_op = false;
     switch (c->opc) {
-    case 0xA4: base = "movs"; byte_op = true; break;
-    case 0xA5: base = "movs"; break;
-    case 0xA6: base = "cmps"; byte_op = true; break;
-    case 0xA7: base = "cmps"; break;
-    case 0xAA: base = "stos"; byte_op = true; break;
-    case 0xAB: base = "stos"; break;
-    case 0xAC: base = "lods"; byte_op = true; break;
-    case 0xAD: base = "lods"; break;
-    case 0xAE: base = "scas"; byte_op = true; break;
-    case 0xAF: base = "scas"; break;
-    default: return false;
+    case 0xA4:
+        base = "movs";
+        byte_op = true;
+        break;
+    case 0xA5:
+        base = "movs";
+        break;
+    case 0xA6:
+        base = "cmps";
+        byte_op = true;
+        break;
+    case 0xA7:
+        base = "cmps";
+        break;
+    case 0xAA:
+        base = "stos";
+        byte_op = true;
+        break;
+    case 0xAB:
+        base = "stos";
+        break;
+    case 0xAC:
+        base = "lods";
+        byte_op = true;
+        break;
+    case 0xAD:
+        base = "lods";
+        break;
+    case 0xAE:
+        base = "scas";
+        byte_op = true;
+        break;
+    case 0xAF:
+        base = "scas";
+        break;
+    default:
+        return false;
     }
     int w;
     if (byte_op) {
@@ -1448,13 +1447,12 @@ bool try_string_insn(Ctx *c, char *dst, size_t cap) {
         w = c->opsz / 8;
     }
     const char *suffix = w == 1 ? "b" : (w == 2 ? "w" : (w == 4 ? "d" : "q"));
-    char        body[32];
+    char body[32];
     snprintf(body, sizeof body, "%s%s", base, suffix);
     /* 重复前缀的**写法按族分**：movs/stos/lods 只接受 `rep`，cmps/scas 的
      * 重复前缀在汇编器里是 `repe`/`repne`（`rep cmpsb` 会被拒收）。两种
      * 写法不能通用，否则重编就对不上字节（G3）。 */
-    bool cmp_like = (c->opc == 0xA6 || c->opc == 0xA7 || c->opc == 0xAE ||
-                     c->opc == 0xAF);
+    bool cmp_like = (c->opc == 0xA6 || c->opc == 0xA7 || c->opc == 0xAE || c->opc == 0xAF);
     if (!cmp_like && c->repne) {
         return false; /* `repne movsb` 不存在 */
     }
@@ -1473,25 +1471,47 @@ bool try_string_insn(Ctx *c, char *dst, size_t cap) {
     return true;
 }
 
-
 /* in/out（EC–EF、E4–E7）：同样是手写族（enc_in_out）。累加器只能是
  * al/ax/eax——rax 不存在，所以 REX.W 在这里一律视为不匹配。 */
 bool try_io_insn(Ctx *c, char *dst, size_t cap) {
     if (c->map != 0 || rex_w(c)) {
         return false;
     }
-    bool is_in = (c->opc == 0xEC || c->opc == 0xED || c->opc == 0xE4 ||
-                  c->opc == 0xE5);
+    bool is_in = (c->opc == 0xEC || c->opc == 0xED || c->opc == 0xE4 || c->opc == 0xE5);
     bool from_reg;
     bool byte_op;
     bool has_imm;
     switch (c->opc) {
-    case 0xEC: from_reg = true; byte_op = true; has_imm = false; break;
-    case 0xED: from_reg = true; byte_op = false; has_imm = false; break;
-    case 0xEE: from_reg = true; byte_op = true; has_imm = false; break;
-    case 0xEF: from_reg = true; byte_op = false; has_imm = false; break;
-    case 0xE4: from_reg = false; byte_op = true; has_imm = true; break;
-    case 0xE5: from_reg = false; byte_op = false; has_imm = true; break;
+    case 0xEC:
+        from_reg = true;
+        byte_op = true;
+        has_imm = false;
+        break;
+    case 0xED:
+        from_reg = true;
+        byte_op = false;
+        has_imm = false;
+        break;
+    case 0xEE:
+        from_reg = true;
+        byte_op = true;
+        has_imm = false;
+        break;
+    case 0xEF:
+        from_reg = true;
+        byte_op = false;
+        has_imm = false;
+        break;
+    case 0xE4:
+        from_reg = false;
+        byte_op = true;
+        has_imm = true;
+        break;
+    case 0xE5:
+        from_reg = false;
+        byte_op = false;
+        has_imm = true;
+        break;
     case 0xE6:
         is_in = false;
         from_reg = false;
@@ -1504,7 +1524,8 @@ bool try_io_insn(Ctx *c, char *dst, size_t cap) {
         byte_op = false;
         has_imm = true;
         break;
-    default: return false;
+    default:
+        return false;
     }
     if (byte_op && c->has66) {
         return false;
@@ -1521,7 +1542,7 @@ bool try_io_insn(Ctx *c, char *dst, size_t cap) {
     const char *areg = w == 1 ? "al" : (w == 2 ? "ax" : "eax");
     snprintf(acc, sizeof acc, "%s", areg);
     char body[64];
-    Out  o;
+    Out o;
     out_init(&o, body, sizeof body);
     if (is_in) {
         out_fmt(&o, "in %s, ", acc);
@@ -1544,18 +1565,10 @@ bool try_io_insn(Ctx *c, char *dst, size_t cap) {
 }
 
 static const DescForm DESC_FORMS[] = {
-    {0x00, 0, "sldt", DREG_WIDE},
-    {0x00, 1, "str", DREG_WIDE},
-    {0x00, 2, "lldt", DREG_16},
-    {0x00, 3, "ltr", DREG_16},
-    {0x00, 4, "verr", DREG_16},
-    {0x00, 5, "verw", DREG_16},
-    {0x01, 0, "sgdt", DMEM_ONLY},
-    {0x01, 1, "sidt", DMEM_ONLY},
-    {0x01, 2, "lgdt", DMEM_ONLY},
-    {0x01, 3, "lidt", DMEM_ONLY},
-    {0x01, 4, "smsw", DREG_WIDE},
-    {0x01, 6, "lmsw", DREG_16},
+    {0x00, 0, "sldt", DREG_WIDE},   {0x00, 1, "str", DREG_WIDE},  {0x00, 2, "lldt", DREG_16},
+    {0x00, 3, "ltr", DREG_16},      {0x00, 4, "verr", DREG_16},   {0x00, 5, "verw", DREG_16},
+    {0x01, 0, "sgdt", DMEM_ONLY},   {0x01, 1, "sidt", DMEM_ONLY}, {0x01, 2, "lgdt", DMEM_ONLY},
+    {0x01, 3, "lidt", DMEM_ONLY},   {0x01, 4, "smsw", DREG_WIDE}, {0x01, 6, "lmsw", DREG_16},
     {0x01, 7, "invlpg", DMEM_ONLY},
 };
 
@@ -1567,7 +1580,7 @@ bool try_desc_family(Ctx *c, char *dst, size_t cap) {
     if (!decode_modrm(&t)) {
         return false;
     }
-    int             ext = t.reg & 7;
+    int ext = t.reg & 7;
     const DescForm *df = NULL;
     for (size_t i = 0; i < sizeof DESC_FORMS / sizeof DESC_FORMS[0]; i++) {
         if (DESC_FORMS[i].map == c->opc && DESC_FORMS[i].ext == ext) {
@@ -1582,7 +1595,7 @@ bool try_desc_family(Ctx *c, char *dst, size_t cap) {
         return false;
     }
     char body[192];
-    Out  o;
+    Out o;
     out_init(&o, body, sizeof body);
     out_str(&o, df->mn);
     out_str(&o, " ");
@@ -1622,7 +1635,6 @@ bool try_desc_family(Ctx *c, char *dst, size_t cap) {
     return true;
 }
 
-
 /* APX REX2（kind 12）：寄存器在 payload.R + 操作码低 3 位，没有 ModRM。 */
 static bool render_kind12(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (!c->rex2 || !c->rex2_kind12 || c->bits != 64 || c->opc != f->opc) {
@@ -1633,7 +1645,6 @@ static bool render_kind12(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     out_str(o, " ");
     return render_reg_apx(o, &r, c->bits);
 }
-
 
 /* APX REX2 立即数（kind 13，ADR-0201）：`D5 00 A1 <imm64>`，无 ModRM。 */
 static bool render_kind13(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
@@ -1650,24 +1661,38 @@ static bool render_kind13(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     return true;
 }
 
-
 /* 命中后的渲染分派。 */
 bool render_form(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     switch (f->kind) {
-    case 0: return render_kind0(c, f, d, o);
-    case 1: return render_kind1(c, f, d, o);
-    case 2: return render_kind2(c, f, d, o);
-    case 3: return render_kind3(c, f, d, o);
-    case 4: return render_kind4(c, f, d, o);
-    case 5: return render_kind5(c, f, d, o);
-    case 6: return render_kind6(c, f, d, o);
-    case 7: return render_kind7(c, f, d, o);
-    case 8: return render_kind8(c, f, d, o);
-    case 9: return render_kind9(c, f, d, o);
-    case 10: return render_kind10(c, f, d, o);
-    case 11: return render_kind0(c, f, d, o);
-    case 12: return render_kind12(c, f, d, o);
-    case 13: return render_kind13(c, f, d, o);
-    default: return false;
+    case 0:
+        return render_kind0(c, f, d, o);
+    case 1:
+        return render_kind1(c, f, d, o);
+    case 2:
+        return render_kind2(c, f, d, o);
+    case 3:
+        return render_kind3(c, f, d, o);
+    case 4:
+        return render_kind4(c, f, d, o);
+    case 5:
+        return render_kind5(c, f, d, o);
+    case 6:
+        return render_kind6(c, f, d, o);
+    case 7:
+        return render_kind7(c, f, d, o);
+    case 8:
+        return render_kind8(c, f, d, o);
+    case 9:
+        return render_kind9(c, f, d, o);
+    case 10:
+        return render_kind10(c, f, d, o);
+    case 11:
+        return render_kind0(c, f, d, o);
+    case 12:
+        return render_kind12(c, f, d, o);
+    case 13:
+        return render_kind13(c, f, d, o);
+    default:
+        return false;
     }
 }

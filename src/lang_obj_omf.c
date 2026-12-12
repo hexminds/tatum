@@ -33,8 +33,8 @@
 #define OMF_LEDATA_MAX 1024
 
 typedef struct {
-    char  **v;
-    size_t  n, cap;
+    char **v;
+    size_t n, cap;
 } OmfNames;
 
 static bool omf_fail(const char *what) {
@@ -141,8 +141,7 @@ static bool omf_put_communal(SBuf *b, unsigned v) {
 
 /* 被修正字段的字节数（ADR-0224 D6）：16 位偏移/段基址 2 字节，
  * 32 位绝对/自相对 4 字节；16 位节的近 call/jmp 仍是 2 字节。 */
-static unsigned omf_reloc_width(const LangObjSection *s,
-                                const LangObjReloc *r) {
+static unsigned omf_reloc_width(const LangObjSection *s, const LangObjReloc *r) {
     unsigned bits = s->bits ? s->bits : 16;
     switch (r->type) {
     case LANG_R_X86_64_16:
@@ -174,8 +173,7 @@ static const char *omf_class(const LangObjSection *s) {
     return "DATA";
 }
 
-static const char *omf_seg_name(const LangObjSection *s, size_t idx, char *tmp,
-                                size_t cap) {
+static const char *omf_seg_name(const LangObjSection *s, size_t idx, char *tmp, size_t cap) {
     if (s->name && s->name[0]) {
         return s->name;
     }
@@ -184,11 +182,9 @@ static const char *omf_seg_name(const LangObjSection *s, size_t idx, char *tmp,
 }
 
 /* FIXUPP 目标是否是外部符号。 */
-static bool omf_reloc_target(const LangObj *obj, const LangObjReloc *r,
-                             unsigned *seg_idx, unsigned *ext_idx,
-                             const unsigned *ext_map, size_t n_ext) {
-    if (r->sym >= obj->n_syms || !obj->syms[r->sym].name ||
-        !obj->syms[r->sym].name[0]) {
+static bool omf_reloc_target(const LangObj *obj, const LangObjReloc *r, unsigned *seg_idx,
+                             unsigned *ext_idx, const unsigned *ext_map, size_t n_ext) {
+    if (r->sym >= obj->n_syms || !obj->syms[r->sym].name || !obj->syms[r->sym].name[0]) {
         return omf_fail("OMF relocation has an invalid symbol index");
     }
     const LangObjSym *sym = &obj->syms[r->sym];
@@ -209,9 +205,8 @@ static bool omf_reloc_target(const LangObj *obj, const LangObjReloc *r,
 /* 在块内寻找以 start 起、周期 1–4 字节的最长重复串（ADR-0223 D13）。
  * locked 标记重定位字段，重复串不得覆盖；展开长度必须达到阈值且为
  * 周期的整数倍。 */
-static bool omf_find_repeat(const uint8_t *chunk, size_t n, size_t start,
-                            const bool *locked, unsigned *period,
-                            size_t *span) {
+static bool omf_find_repeat(const uint8_t *chunk, size_t n, size_t start, const bool *locked,
+                            unsigned *period, size_t *span) {
     size_t best = 0;
     unsigned best_p = 0;
     for (unsigned p = 1; p <= OMF_LIDATA_MAX_PERIOD && start + p <= n; p++) {
@@ -226,8 +221,7 @@ static bool omf_find_repeat(const uint8_t *chunk, size_t n, size_t start,
             break; /* 更长的周期同样覆盖该锁定字节 */
         }
         size_t k = start + p;
-        while (k < n && !locked[k] &&
-               chunk[k] == chunk[start + (k - start) % p]) {
+        while (k < n && !locked[k] && chunk[k] == chunk[start + (k - start) % p]) {
             k++;
         }
         size_t s = k - start;
@@ -245,9 +239,8 @@ static bool omf_find_repeat(const uint8_t *chunk, size_t n, size_t start,
     return true;
 }
 
-static bool omf_emit_ledata(SBuf *out, unsigned seg_idx, size_t off,
-                            unsigned bits, const uint8_t *data, size_t len,
-                            SBuf *rec) {
+static bool omf_emit_ledata(SBuf *out, unsigned seg_idx, size_t off, unsigned bits,
+                            const uint8_t *data, size_t len, SBuf *rec) {
     sbuf_free(rec);
     sbuf_init(rec);
     if (!omf_put_index(rec, seg_idx)) {
@@ -268,9 +261,8 @@ static bool omf_emit_ledata(SBuf *out, unsigned seg_idx, size_t off,
 
 /* 平铺字面块：Repeat Count + Block Count=0 + count + 周期字节。
  * 32 位记录的 Repeat Count 为 4 字节（ADR-0224 D4）。 */
-static bool omf_emit_lidata(SBuf *out, unsigned seg_idx, size_t off,
-                            unsigned bits, unsigned repeat, const uint8_t *pat,
-                            unsigned period, SBuf *rec) {
+static bool omf_emit_lidata(SBuf *out, unsigned seg_idx, size_t off, unsigned bits, unsigned repeat,
+                            const uint8_t *pat, unsigned period, SBuf *rec) {
     sbuf_free(rec);
     sbuf_init(rec);
     if (!omf_put_index(rec, seg_idx)) {
@@ -294,9 +286,8 @@ static bool omf_emit_lidata(SBuf *out, unsigned seg_idx, size_t off,
 }
 
 /* 写 [start, end) 内的重定位；FIXUPP 必须紧随其数据记录。 */
-static bool omf_emit_fixups(SBuf *out, const LangObj *obj,
-                            const LangObjSection *s, size_t start, size_t end,
-                            const unsigned *ext_map, const int *sec_group) {
+static bool omf_emit_fixups(SBuf *out, const LangObj *obj, const LangObjSection *s, size_t start,
+                            size_t end, const unsigned *ext_map, const int *sec_group) {
     SBuf fixes;
     sbuf_init(&fixes);
     unsigned bits = s->bits ? s->bits : 16;
@@ -318,27 +309,21 @@ static bool omf_emit_fixups(SBuf *out, const LangObj *obj,
         bool external = !rs->section_sym && rs->section == -1;
         unsigned seg_idx = 0, ext_idx = 0;
         if (!is_group_sym &&
-            !omf_reloc_target(obj, rel, &seg_idx, &ext_idx, ext_map,
-                              obj->n_syms)) {
+            !omf_reloc_target(obj, rel, &seg_idx, &ext_idx, ext_map, obj->n_syms)) {
             ok = false;
             break;
         }
         /* 目标节所属组（组内偏移以组为 frame，ADR-0223 D9）。 */
-        int sg = (!external && !is_group_sym && rs->section >= 0)
-                     ? sec_group[rs->section]
-                     : -1;
+        int sg = (!external && !is_group_sym && rs->section >= 0) ? sec_group[rs->section] : -1;
         /* PLT32 的内部加数是 `字段值 − 字段宽度`；OMF 自相对修正自己会
          * 减同一宽度，所以目标位移要还原成 `符号偏移 + 字段值`。 */
-        int64_t tvalue = (rs->section_sym ? 0 : (int64_t)rs->offset) +
-                         rel->addend +
-                         (rel->type == LANG_R_X86_64_PLT32 ? (wide ? 4 : 2)
-                                                           : 0);
+        int64_t tvalue = (rs->section_sym ? 0 : (int64_t)rs->offset) + rel->addend +
+                         (rel->type == LANG_R_X86_64_PLT32 ? (wide ? 4 : 2) : 0);
         unsigned m, locat;
         if (rel->type == LANG_R_X86_64_16) {
             m = 1; /* segment-relative 16-bit offset */
             locat = 1;
-        } else if (rel->type == LANG_R_X86_64_32 ||
-                   rel->type == LANG_R_X86_64_32S) {
+        } else if (rel->type == LANG_R_X86_64_32 || rel->type == LANG_R_X86_64_32S) {
             m = 1;     /* segment-relative 32-bit offset */
             locat = 9; /* ADR-0224 D6 */
         } else if (rel->type == LANG_R_X86_64_PLT32) {
@@ -356,8 +341,7 @@ static bool omf_emit_fixups(SBuf *out, const LangObj *obj,
             ok = omf_fail("OMF relocation type is not supported");
             break;
         }
-        put_u8(&fixes, 0x80u | (m ? 0x40u : 0u) |
-                             (locat << 2) | ((d >> 8) & 3u));
+        put_u8(&fixes, 0x80u | (m ? 0x40u : 0u) | (locat << 2) | ((d >> 8) & 3u));
         put_u8(&fixes, d & 0xFFu);
         if (rel->type == LANG_R_X86_64_PLT32 && !external) {
             /* F=0，FRAME=5，T=0，P=0（带目标位移），TARGT=0 段。 */
@@ -386,15 +370,13 @@ static bool omf_emit_fixups(SBuf *out, const LangObj *obj,
         } else if (rel->type == LANG_R_X86_64_16 && sg >= 0) {
             /* 组内 16 位偏移：FRAME=1 组，target 仍为节。 */
             put_u8(&fixes, 0x14);
-            ok = omf_put_index(&fixes, (unsigned)sg + 1) &&
-                 omf_put_index(&fixes, seg_idx);
+            ok = omf_put_index(&fixes, (unsigned)sg + 1) && omf_put_index(&fixes, seg_idx);
         } else if (rel->type == LANG_R_SEG16 || rel->type == LANG_R_SEG32) {
             /* 段基址：组名/组内符号的 target 改为组（0x55），
              * 其余沿用段（0x54）或外部（0x56）。32 位基址只有段/外部
              * 形式（ADR-0230）。 */
             if (rel->type == LANG_R_SEG32 && is_group_sym) {
-                ok = omf_fail(
-                    "OMF 32-bit segment-base target cannot be a group");
+                ok = omf_fail("OMF 32-bit segment-base target cannot be a group");
                 break;
             }
             if (is_group_sym) {
@@ -431,13 +413,10 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
     }
 
     size_t n_secs = obj->n_secs;
-    unsigned *seg_name = (unsigned *)obj_xmalloc((n_secs ? n_secs : 1) *
-                                                 sizeof *seg_name);
-    unsigned *seg_class = (unsigned *)obj_xmalloc((n_secs ? n_secs : 1) *
-                                                  sizeof *seg_class);
+    unsigned *seg_name = (unsigned *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *seg_name);
+    unsigned *seg_class = (unsigned *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *seg_class);
     size_t n_groups = obj->n_groups;
-    unsigned *grp_name = (unsigned *)obj_xmalloc((n_groups ? n_groups : 1) *
-                                                 sizeof *grp_name);
+    unsigned *grp_name = (unsigned *)obj_xmalloc((n_groups ? n_groups : 1) * sizeof *grp_name);
     bool ok = true;
     bool any32 = false;
     for (size_t i = 0; ok && i < n_secs; i++) {
@@ -467,8 +446,7 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
         }
     }
     /* 节 → 组下标（0 基）；-1 表示不属于任何组。 */
-    int *sec_group = (int *)obj_xmalloc((n_secs ? n_secs : 1) *
-                                        sizeof *sec_group);
+    int *sec_group = (int *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *sec_group);
     for (size_t i = 0; i < n_secs; i++) {
         sec_group[i] = -1;
     }
@@ -483,16 +461,14 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
 
     /* 外部索引空间（ADR-0223 D11）：先全部 EXTDEF、后全部 COMDEF，
      * 与声明顺序无关；FIXUPP 的 target 使用合并后的序号。 */
-    unsigned *ext_map = (unsigned *)obj_xmalloc((obj->n_syms ? obj->n_syms : 1) *
-                                                sizeof *ext_map);
+    unsigned *ext_map = (unsigned *)obj_xmalloc((obj->n_syms ? obj->n_syms : 1) * sizeof *ext_map);
     memset(ext_map, 0, obj->n_syms * sizeof *ext_map);
     unsigned n_ext = 0;
     unsigned n_common = 0;
     for (int pass = 0; ok && pass < 2; pass++) {
         for (size_t i = 0; i < obj->n_syms; i++) {
             const LangObjSym *sym = &obj->syms[i];
-            if (sym->section_sym || sym->section != -1 || !sym->name ||
-                !sym->name[0]) {
+            if (sym->section_sym || sym->section != -1 || !sym->name || !sym->name[0]) {
                 continue;
             }
             if ((pass == 1) != sym->common) {
@@ -545,8 +521,7 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
         } else {
             put_u16(&rec, (unsigned)size);
         }
-        ok = omf_put_index(&rec, seg_name[i]) &&
-             omf_put_index(&rec, seg_class[i]) &&
+        ok = omf_put_index(&rec, seg_name[i]) && omf_put_index(&rec, seg_class[i]) &&
              omf_put_index(&rec, 1); /* overlay：空名 */
         if (ok) {
             ok = omf_record(out, wide ? OMF_SEGDEF32 : OMF_SEGDEF, &rec);
@@ -621,9 +596,8 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                 continue;
             }
             if (sym->offset > (wide ? 0xFFFFFFFFu : 0xFFFFu)) {
-                ok = omf_fail(wide
-                                  ? "OMF public symbol offset exceeds 32 bits"
-                                  : "OMF public symbol offset exceeds 16 bits");
+                ok = omf_fail(wide ? "OMF public symbol offset exceeds 32 bits"
+                                   : "OMF public symbol offset exceeds 16 bits");
                 break;
             }
             ok = omf_put_name(&rec, sym->name);
@@ -666,15 +640,15 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
         sbuf_init(&rec);
         for (size_t i = 0; ok && i < obj->n_syms; i++) {
             const LangObjSym *sym = &obj->syms[i];
-            if (!sym->common || sym->section_sym || sym->section != -1 ||
-                !sym->name || !sym->name[0]) {
+            if (!sym->common || sym->section_sym || sym->section != -1 || !sym->name ||
+                !sym->name[0]) {
                 continue;
             }
             uint32_t align = sym->common_align ? sym->common_align : 1;
             uint32_t size = sym->common_size;
             uint32_t size_limit = any32 ? 0xFFFFFFFFu : 0xFFFFu;
-            if (size == 0 || size > size_limit || align > 0xFFFF ||
-                (align & (align - 1)) != 0 || size % align != 0) {
+            if (size == 0 || size > size_limit || align > 0xFFFF || (align & (align - 1)) != 0 ||
+                size % align != 0) {
                 ok = omf_fail("OMF common symbol size/alignment is invalid");
                 break;
             }
@@ -734,9 +708,7 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
              * FIXUPP 的 Target Displacement。外部符号保持字段加数，
              * 由链接期按符号偏移求解。 */
             for (size_t k = pos; k < end; k++) {
-                chunk[k - pos] = k < s->bytes.len
-                                     ? (unsigned char)s->bytes.data[k]
-                                     : 0;
+                chunk[k - pos] = k < s->bytes.len ? (unsigned char)s->bytes.data[k] : 0;
             }
             for (size_t r = 0; r < s->n_relocs; r++) {
                 const LangObjReloc *rel = &s->relocs[r];
@@ -758,14 +730,11 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                 }
                 /* 只有绝对修正把目标偏移写进字段；PC 相对字段清零。
                  * 远指针写偏移半、选择子半保持 0（ADR-0229 D3）。 */
-                int64_t v = rel->addend +
-                            (rs->section_sym ? 0 : (int64_t)rs->offset);
-                if (rel->type == LANG_R_X86_64_16 ||
-                    rel->type == LANG_R_FAR16) {
+                int64_t v = rel->addend + (rs->section_sym ? 0 : (int64_t)rs->offset);
+                if (rel->type == LANG_R_X86_64_16 || rel->type == LANG_R_FAR16) {
                     chunk[o] = (uint8_t)(v & 0xFF);
                     chunk[o + 1] = (uint8_t)((v >> 8) & 0xFF);
-                } else if (rel->type == LANG_R_X86_64_32 ||
-                           rel->type == LANG_R_X86_64_32S ||
+                } else if (rel->type == LANG_R_X86_64_32 || rel->type == LANG_R_X86_64_32S ||
                            rel->type == LANG_R_FAR32) {
                     chunk[o] = (uint8_t)(v & 0xFF);
                     chunk[o + 1] = (uint8_t)((v >> 8) & 0xFF);
@@ -789,30 +758,26 @@ bool lang_obj_write_omf(const LangObj *obj, SBuf *out) {
                 }
                 unsigned period = 0;
                 size_t span = 0;
-                if (!omf_find_repeat(chunk, end - pos, k - pos, locked,
-                                     &period, &span)) {
+                if (!omf_find_repeat(chunk, end - pos, k - pos, locked, &period, &span)) {
                     k++;
                     continue;
                 }
                 if (k > lit) {
-                    ok = omf_emit_ledata(out, (unsigned)si + 1, lit, sbits,
-                                         chunk + (lit - pos), k - lit, &rec) &&
-                         omf_emit_fixups(out, obj, s, lit, k, ext_map,
-                                         sec_group);
+                    ok = omf_emit_ledata(out, (unsigned)si + 1, lit, sbits, chunk + (lit - pos),
+                                         k - lit, &rec) &&
+                         omf_emit_fixups(out, obj, s, lit, k, ext_map, sec_group);
                 }
                 if (ok) {
-                    ok = omf_emit_lidata(out, (unsigned)si + 1, k, sbits,
-                                         (unsigned)(span / period),
+                    ok = omf_emit_lidata(out, (unsigned)si + 1, k, sbits, (unsigned)(span / period),
                                          chunk + (k - pos), period, &rec);
                 }
                 k += span;
                 lit = k;
             }
             if (ok && lit < end) {
-                ok = omf_emit_ledata(out, (unsigned)si + 1, lit, sbits,
-                                     chunk + (lit - pos), end - lit, &rec) &&
-                     omf_emit_fixups(out, obj, s, lit, end, ext_map,
-                                     sec_group);
+                ok = omf_emit_ledata(out, (unsigned)si + 1, lit, sbits, chunk + (lit - pos),
+                                     end - lit, &rec) &&
+                     omf_emit_fixups(out, obj, s, lit, end, ext_map, sec_group);
             }
             pos = end;
         }

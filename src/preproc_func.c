@@ -19,8 +19,7 @@ static void pf_take(TokVec *out, TokKind kind, char *text, const Tok *at) {
     tv_push(out, t);
 }
 
-static void pf_push(TokVec *out, TokKind kind, const char *text,
-                    const Tok *at) {
+static void pf_push(TokVec *out, TokKind kind, const char *text, const Tok *at) {
     pf_take(out, kind, str_dup(text), at);
 }
 
@@ -40,10 +39,7 @@ static void pf_str(TokVec *out, const char *data, size_t len, const Tok *at) {
     pf_take(out, TK_STRING, string_encode(data, len), at);
 }
 
-static void pf_comma(TokVec *out, const Tok *at) {
-    pf_push(out, TK_PUNCT, ",", at);
-}
-
+static void pf_comma(TokVec *out, const Tok *at) { pf_push(out, TK_PUNCT, ",", at); }
 
 /* 把自 `from` 起追加的**第一个**记号的空白改回被替换的 `%name` 的空白。
  * 选中的实参自带 `sp_before = 0`（紧跟逗号），直接拼上去会得到 `db20`。 */
@@ -57,7 +53,6 @@ void pf_fix_lead(TokVec *out, size_t from, const Tok *at) {
     free(t->ws);
     t->ws = at->ws ? str_dup(at->ws) : NULL;
 }
-
 
 /* 空展开：把被替换的 `%name(...)` 的前导空白转交给紧随其后的记号。
  * 否则 `db %sel(0,x), 3` 会渲染成 `db, 3` —— nasm 3.02 给的是 `db , 3`
@@ -73,10 +68,8 @@ void pf_fix_lead_empty(TokVec *tv, size_t pos, int sp_before) {
     t->ws = NULL;
 }
 
-
 /* 求值一个实参：先展开再按 int64 求值 */
-static bool pf_arg_value(PP *pp, const char *file, TokVec *arg, int depth,
-                         int64_t *out) {
+static bool pf_arg_value(PP *pp, const char *file, TokVec *arg, int depth, int64_t *out) {
     TokVec sub;
     tv_clone(&sub, arg);
     tv_strip_comments(&sub);
@@ -88,12 +81,10 @@ static bool pf_arg_value(PP *pp, const char *file, TokVec *arg, int depth,
     return ok;
 }
 
-
 /* 取实参的字节序列。带引号的串按 ADR-0069 解码；其它记号串按文本
  * 字符串化（实测 `%strlen(12)`=2、`%ord(65)`=54 都是这个口径）。 */
-static char *pf_arg_text(PP *pp, const char *file, TokVec *arg, int depth,
-                         size_t *len, const char *fname, int line,
-                         bool must_be_string) {
+static char *pf_arg_text(PP *pp, const char *file, TokVec *arg, int depth, size_t *len,
+                         const char *fname, int line, bool must_be_string) {
     TokVec sub;
     tv_clone(&sub, arg);
     tv_strip_comments(&sub);
@@ -119,31 +110,27 @@ static char *pf_arg_text(PP *pp, const char *file, TokVec *arg, int depth,
     return data;
 }
 
-
 /* 实参个数校验 */
-static bool pf_arity(PP *pp, const char *file, const Tok *call, size_t got,
-                     size_t lo, size_t hi) {
+static bool pf_arity(PP *pp, const char *file, const Tok *call, size_t got, size_t lo, size_t hi) {
     (void)pp;
     if (got >= lo && got <= hi) {
         return true;
     }
     if (lo == hi) {
         diag_error_c_at("PP079", file, call->line, call->col,
-                        "%%%s expects %lu argument(s), got %lu", call->text,
-                        (unsigned long)lo, (unsigned long)got);
+                        "%%%s expects %lu argument(s), got %lu", call->text, (unsigned long)lo,
+                        (unsigned long)got);
     } else {
         diag_error_c_at("PP079", file, call->line, call->col,
-                        "%%%s expects %lu-%lu argument(s), got %lu",
-                        call->text, (unsigned long)lo, (unsigned long)hi,
-                        (unsigned long)got);
+                        "%%%s expects %lu-%lu argument(s), got %lu", call->text, (unsigned long)lo,
+                        (unsigned long)hi, (unsigned long)got);
     }
     return false;
 }
 
-
 /* 把一个实参见展开后追加到 out（%sel/%cond/%selbits 的公共尾巴） */
-static bool pf_pick(PP *pp, const char *file, TokVec *arg, int depth,
-                    const Tok *call, TokVec *out) {
+static bool pf_pick(PP *pp, const char *file, TokVec *arg, int depth, const Tok *call,
+                    TokVec *out) {
     TokVec sub;
     tv_clone(&sub, arg);
     if (!pp_expand(pp, file, &sub, depth + 1)) {
@@ -159,11 +146,10 @@ static bool pf_pick(PP *pp, const char *file, TokVec *arg, int depth,
     return true;
 }
 
-
 /* ---------------- 数值族 ---------------- */
 
-static bool pf_abs(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
-                   const Tok *call, ArgList *args, int depth, TokVec *out) {
+static bool pf_abs(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                   ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -180,9 +166,8 @@ static bool pf_abs(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
     return true;
 }
 
-static bool pf_eval(PP *pp, const char *file, TokVec *tv, size_t pos,
-                    size_t end, const Tok *call, ArgList *args, int depth,
-                    TokVec *out) {
+static bool pf_eval(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                    ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -202,8 +187,8 @@ static bool pf_eval(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-static bool pf_hex(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
-                   const Tok *call, ArgList *args, int depth, TokVec *out) {
+static bool pf_hex(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                   ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -220,13 +205,11 @@ static bool pf_hex(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
     return true;
 }
 
-
 /* %count()：实参**不展开**，只有 `%[...]` 间接引用先解决（实测：
  * %count(%count(1,2,3)) 是 1，%count(%[L]) 是 3）。故这里吃原始记号跨度，
  * 不走 parse_args。 */
-static bool pf_count(PP *pp, const char *file, TokVec *tv, size_t pos,
-                     size_t end, const Tok *call, ArgList *args, int depth,
-                     TokVec *out) {
+static bool pf_count(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                     ArgList *args, int depth, TokVec *out) {
     (void)args;
     TokVec span;
     tv_init(&span);
@@ -234,9 +217,8 @@ static bool pf_count(PP *pp, const char *file, TokVec *tv, size_t pos,
         tv_push(&span, tok_clone(&tv->v[k]));
     }
     for (size_t k = 0; k < span.n;) {
-        if (span.v[k].kind == TK_LITPCT && strcmp(span.v[k].text, "%") == 0 &&
-            k + 1 < span.n && span.v[k + 1].kind == TK_PUNCT &&
-            strcmp(span.v[k + 1].text, "[") == 0 &&
+        if (span.v[k].kind == TK_LITPCT && strcmp(span.v[k].text, "%") == 0 && k + 1 < span.n &&
+            span.v[k + 1].kind == TK_PUNCT && strcmp(span.v[k + 1].text, "[") == 0 &&
             !span.v[k + 1].sp_before) {
             if (!handle_mref_bracket(pp, file, &span, &k, depth + 1)) {
                 tv_free(&span);
@@ -275,11 +257,9 @@ static bool pf_count(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-
 /* %find()/%findi()：0 或 1 基位置（不计被查找的第一个实参），命中即停 */
-static bool pf_find(PP *pp, const char *file, TokVec *tv, size_t pos,
-                    size_t end, const Tok *call, ArgList *args, int depth,
-                    TokVec *out, bool icase) {
+static bool pf_find(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                    ArgList *args, int depth, TokVec *out, bool icase) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -313,21 +293,18 @@ static bool pf_find(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-static bool pf_find_cs(PP *pp, const char *file, TokVec *tv, size_t pos,
-                       size_t end, const Tok *call, ArgList *args, int depth,
-                       TokVec *out) {
+static bool pf_find_cs(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
+                       const Tok *call, ArgList *args, int depth, TokVec *out) {
     return pf_find(pp, file, tv, pos, end, call, args, depth, out, false);
 }
 
-static bool pf_findi(PP *pp, const char *file, TokVec *tv, size_t pos,
-                     size_t end, const Tok *call, ArgList *args, int depth,
-                     TokVec *out) {
+static bool pf_findi(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                     ArgList *args, int depth, TokVec *out) {
     return pf_find(pp, file, tv, pos, end, call, args, depth, out, true);
 }
 
-static bool pf_strlen(PP *pp, const char *file, TokVec *tv, size_t pos,
-                      size_t end, const Tok *call, ArgList *args, int depth,
-                      TokVec *out) {
+static bool pf_strlen(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                      ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -335,8 +312,7 @@ static bool pf_strlen(PP *pp, const char *file, TokVec *tv, size_t pos,
         return false;
     }
     size_t len = 0;
-    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text,
-                             call->line, false);
+    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text, call->line, false);
     if (!data) {
         return false;
     }
@@ -345,11 +321,10 @@ static bool pf_strlen(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-
 /* %ord(str[, index[, length]])：1 基索引，**缺省长度 1**（与 %substr 相反）。
  * 负长度口径与 %substr 同一份：末位下标 = len + n。 */
-static bool pf_ord(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
-                   const Tok *call, ArgList *args, int depth, TokVec *out) {
+static bool pf_ord(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                   ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -357,8 +332,7 @@ static bool pf_ord(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
         return false;
     }
     size_t len = 0;
-    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text,
-                             call->line, false);
+    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text, call->line, false);
     if (!data) {
         return false;
     }
@@ -400,12 +374,10 @@ static bool pf_ord(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
     return true;
 }
 
-
 /* ---------------- 字符串族 ---------------- */
 
-static bool pf_substr(PP *pp, const char *file, TokVec *tv, size_t pos,
-                      size_t end, const Tok *call, ArgList *args, int depth,
-                      TokVec *out) {
+static bool pf_substr(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                      ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -414,8 +386,7 @@ static bool pf_substr(PP *pp, const char *file, TokVec *tv, size_t pos,
         return false;
     }
     size_t len = 0;
-    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text,
-                             call->line, false);
+    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text, call->line, false);
     if (!data) {
         return false;
     }
@@ -448,9 +419,8 @@ static bool pf_substr(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-static bool pf_strcat(PP *pp, const char *file, TokVec *tv, size_t pos,
-                      size_t end, const Tok *call, ArgList *args, int depth,
-                      TokVec *out) {
+static bool pf_strcat(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                      ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -458,8 +428,7 @@ static bool pf_strcat(PP *pp, const char *file, TokVec *tv, size_t pos,
     sbuf_init(&b);
     for (size_t k = 0; k < args->n; k++) {
         size_t n = 0;
-        char *d = pf_arg_text(pp, file, &args->v[k], depth, &n, call->text,
-                              call->line, false);
+        char *d = pf_arg_text(pp, file, &args->v[k], depth, &n, call->text, call->line, false);
         if (!d) {
             sbuf_free(&b);
             return false;
@@ -487,12 +456,10 @@ static int pf_hexval(char c) {
     return -1;
 }
 
-
 /* %hs2b()：实参依次拼接后解码；非十六进制字符终止当前字节，
  * 单个 nibble 也成字节（实测 `"4 05"` → 04 05）。 */
-static bool pf_hs2b(PP *pp, const char *file, TokVec *tv, size_t pos,
-                    size_t end, const Tok *call, ArgList *args, int depth,
-                    TokVec *out) {
+static bool pf_hs2b(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                    ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -503,8 +470,7 @@ static bool pf_hs2b(PP *pp, const char *file, TokVec *tv, size_t pos,
     int nib = 0;
     for (size_t k = 0; k < args->n; k++) {
         size_t len = 0;
-        char *d = pf_arg_text(pp, file, &args->v[k], depth, &len, call->text,
-                              call->line, false);
+        char *d = pf_arg_text(pp, file, &args->v[k], depth, &len, call->text, call->line, false);
         if (!d) {
             free(bytes);
             return false;
@@ -515,8 +481,7 @@ static bool pf_hs2b(PP *pp, const char *file, TokVec *tv, size_t pos,
                 if (nib > 0) {
                     if (n == cap) {
                         cap = cap ? cap * 2 : 16;
-                        unsigned char *nb =
-                            (unsigned char *)realloc(bytes, cap);
+                        unsigned char *nb = (unsigned char *)realloc(bytes, cap);
                         if (!nb) {
                             diag_oom();
                         }
@@ -562,11 +527,9 @@ static bool pf_hs2b(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-
 /* %b2hs(str[, sep])：每字节两位小写十六进制，分隔符插在字节之间 */
-static bool pf_b2hs(PP *pp, const char *file, TokVec *tv, size_t pos,
-                    size_t end, const Tok *call, ArgList *args, int depth,
-                    TokVec *out) {
+static bool pf_b2hs(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                    ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -574,16 +537,14 @@ static bool pf_b2hs(PP *pp, const char *file, TokVec *tv, size_t pos,
         return false;
     }
     size_t len = 0;
-    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text,
-                             call->line, false);
+    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text, call->line, false);
     if (!data) {
         return false;
     }
     char *sep = NULL;
     size_t seplen = 0;
     if (args->n >= 2) {
-        sep = pf_arg_text(pp, file, &args->v[1], depth, &seplen, call->text,
-                          call->line, true);
+        sep = pf_arg_text(pp, file, &args->v[1], depth, &seplen, call->text, call->line, true);
         if (!sep) {
             free(data);
             return false;
@@ -607,8 +568,8 @@ static bool pf_b2hs(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-static bool pf_chr(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
-                   const Tok *call, ArgList *args, int depth, TokVec *out) {
+static bool pf_chr(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                   ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -636,12 +597,10 @@ static bool pf_chr(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
     return true;
 }
 
-
 /* %num(value[, digits[, base]])：无符号 64 位编码，位数可补齐/截尾，
  * 进制 2..64（负进制前置 0b/0q/0d/0x）。 */
-static bool pf_num_fn(PP *pp, const char *file, TokVec *tv, size_t pos,
-                      size_t end, const Tok *call, ArgList *args, int depth,
-                      TokVec *out) {
+static bool pf_num_fn(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                      ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -691,8 +650,8 @@ static bool pf_num_fn(PP *pp, const char *file, TokVec *tv, size_t pos,
         return false;
     }
     if (digits > 255) {
-        diag_error_c_at("PP081", file, call->line, call->col,
-                        "%%num digit count %lld exceeds 255", (long long)digits);
+        diag_error_c_at("PP081", file, call->line, call->col, "%%num digit count %lld exceeds 255",
+                        (long long)digits);
         return false;
     }
     if (digits == 0) {
@@ -736,9 +695,8 @@ static bool pf_num_fn(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-static bool pf_tok_fn(PP *pp, const char *file, TokVec *tv, size_t pos,
-                      size_t end, const Tok *call, ArgList *args, int depth,
-                      TokVec *out) {
+static bool pf_tok_fn(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                      ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -746,8 +704,7 @@ static bool pf_tok_fn(PP *pp, const char *file, TokVec *tv, size_t pos,
         return false;
     }
     size_t len = 0;
-    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text,
-                             call->line, true);
+    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text, call->line, true);
     if (!data) {
         return false;
     }
@@ -767,11 +724,10 @@ static bool pf_tok_fn(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-
 /* ---------------- 选择族 ---------------- */
 
-static bool pf_sel(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
-                   const Tok *call, ArgList *args, int depth, TokVec *out) {
+static bool pf_sel(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                   ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -792,9 +748,8 @@ static bool pf_sel(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
     return pf_pick(pp, file, &args->v[n], depth, call, out);
 }
 
-static bool pf_cond(PP *pp, const char *file, TokVec *tv, size_t pos,
-                    size_t end, const Tok *call, ArgList *args, int depth,
-                    TokVec *out) {
+static bool pf_cond(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                    ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -812,9 +767,8 @@ static bool pf_cond(PP *pp, const char *file, TokVec *tv, size_t pos,
     return pf_pick(pp, file, &args->v[pick], depth, call, out);
 }
 
-static bool pf_selbits(PP *pp, const char *file, TokVec *tv, size_t pos,
-                       size_t end, const Tok *call, ArgList *args, int depth,
-                       TokVec *out) {
+static bool pf_selbits(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
+                       const Tok *call, ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -828,9 +782,8 @@ static bool pf_selbits(PP *pp, const char *file, TokVec *tv, size_t pos,
     return pf_pick(pp, file, &args->v[idx], depth, call, out);
 }
 
-static bool pf_null(PP *pp, const char *file, TokVec *tv, size_t pos,
-                    size_t end, const Tok *call, ArgList *args, int depth,
-                    TokVec *out) {
+static bool pf_null(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                    ArgList *args, int depth, TokVec *out) {
     (void)pp;
     (void)file;
     (void)tv;
@@ -843,11 +796,10 @@ static bool pf_null(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true; /* 实参既不展开也不输出 */
 }
 
-
 /* ---------------- 环境/文件族 ---------------- */
 
-static bool pf_env(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
-                   const Tok *call, ArgList *args, int depth, TokVec *out) {
+static bool pf_env(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                   ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -890,7 +842,6 @@ static bool pf_env(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
     return true;
 }
 
-
 /* 存在则给出绝对路径，否则原样（不搜索 include 路径） */
 static char *pf_abs_if_exists(const char *path) {
     if (!file_exists(path)) {
@@ -903,9 +854,8 @@ static char *pf_abs_if_exists(const char *path) {
 #endif
 }
 
-static bool pf_realpath(PP *pp, const char *file, TokVec *tv, size_t pos,
-                        size_t end, const Tok *call, ArgList *args, int depth,
-                        TokVec *out) {
+static bool pf_realpath(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
+                        const Tok *call, ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -913,8 +863,7 @@ static bool pf_realpath(PP *pp, const char *file, TokVec *tv, size_t pos,
         return false;
     }
     size_t len = 0;
-    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text,
-                             call->line, true);
+    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text, call->line, true);
     if (!data) {
         return false;
     }
@@ -930,11 +879,9 @@ static bool pf_realpath(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-
 /* 只在 include 路径里找（实测不查源文件目录，也不查 CWD） */
-static bool pf_pathsearch(PP *pp, const char *file, TokVec *tv, size_t pos,
-                          size_t end, const Tok *call, ArgList *args,
-                          int depth, TokVec *out) {
+static bool pf_pathsearch(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
+                          const Tok *call, ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -942,8 +889,7 @@ static bool pf_pathsearch(PP *pp, const char *file, TokVec *tv, size_t pos,
         return false;
     }
     size_t len = 0;
-    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text,
-                             call->line, true);
+    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text, call->line, true);
     if (!data) {
         return false;
     }
@@ -965,9 +911,8 @@ static bool pf_pathsearch(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-static bool pf_depend(PP *pp, const char *file, TokVec *tv, size_t pos,
-                      size_t end, const Tok *call, ArgList *args, int depth,
-                      TokVec *out) {
+static bool pf_depend(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                      ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -975,8 +920,7 @@ static bool pf_depend(PP *pp, const char *file, TokVec *tv, size_t pos,
         return false;
     }
     size_t len = 0;
-    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text,
-                             call->line, true);
+    char *data = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text, call->line, true);
     if (!data) {
         return false;
     }
@@ -986,9 +930,8 @@ static bool pf_depend(PP *pp, const char *file, TokVec *tv, size_t pos,
     return true;
 }
 
-static bool pf_limit(PP *pp, const char *file, TokVec *tv, size_t pos,
-                     size_t end, const Tok *call, ArgList *args, int depth,
-                     TokVec *out) {
+static bool pf_limit(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                     ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -1016,8 +959,7 @@ static bool pf_limit(PP *pp, const char *file, TokVec *tv, size_t pos,
         }
         tv_free(&a);
         if (!whichbuf) {
-            diag_error_c_at("PP083", file, call->line, call->col,
-                            "%%limit expects a limit name");
+            diag_error_c_at("PP083", file, call->line, call->col, "%%limit expects a limit name");
             return false;
         }
     }
@@ -1035,8 +977,7 @@ static bool pf_limit(PP *pp, const char *file, TokVec *tv, size_t pos,
     }
 
     size_t len = 0;
-    char *name = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text,
-                             call->line, false);
+    char *name = pf_arg_text(pp, file, &args->v[0], depth, &len, call->text, call->line, false);
     if (!name) {
         free(whichbuf);
         return false;
@@ -1062,7 +1003,6 @@ static bool pf_limit(PP *pp, const char *file, TokVec *tv, size_t pos,
     pf_num(out, result, call);
     return true;
 }
-
 
 /* ---------------- %map ---------------- */
 
@@ -1100,8 +1040,8 @@ static void pf_split_colon(const TokVec *src, TokVec parts[3], int *nparts) {
     }
 }
 
-static bool pf_map(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
-                   const Tok *call, ArgList *args, int depth, TokVec *out) {
+static bool pf_map(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                   ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -1114,9 +1054,7 @@ static bool pf_map(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
 
     bool ok = false;
     do {
-        if (parts[0].n != 1 ||
-            (parts[0].v[0].kind != TK_IDENT &&
-             parts[0].v[0].kind != TK_MREF)) {
+        if (parts[0].n != 1 || (parts[0].v[0].kind != TK_IDENT && parts[0].v[0].kind != TK_MREF)) {
             diag_error_c_at("PP082", file, call->line, call->col,
                             "%%map expects a macro name as its first argument");
             break;
@@ -1168,8 +1106,7 @@ static bool pf_map(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
             bool have_params = false;
             if (nparts >= 2 && parts[1].n > 0) {
                 if (parts[1].n == 2 && parts[1].v[0].kind == TK_PUNCT &&
-                    strcmp(parts[1].v[0].text, "(") == 0 &&
-                    parts[1].v[1].kind == TK_PUNCT &&
+                    strcmp(parts[1].v[0].text, "(") == 0 && parts[1].v[1].kind == TK_PUNCT &&
                     strcmp(parts[1].v[1].text, ")") == 0) {
                     have_params = true; /* 只留逗号 → 一个空参数 */
                 } else {
@@ -1229,11 +1166,10 @@ static bool pf_map(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
     return ok;
 }
 
-
 /* ---------------- %is*() 族 ---------------- */
 
-static bool pf_is(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
-                  const Tok *call, ArgList *args, int depth, TokVec *out) {
+static bool pf_is(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end, const Tok *call,
+                  ArgList *args, int depth, TokVec *out) {
     (void)tv;
     (void)pos;
     (void)end;
@@ -1274,7 +1210,6 @@ static bool pf_is(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,
     pf_num(out, r ? 1 : 0, call);
     return true;
 }
-
 
 /* ---------------- 分派表 ---------------- */
 
@@ -1353,8 +1288,7 @@ const struct PpFuncEntry *ppfunc_lookup(const char *name) {
     return NULL;
 }
 
-bool ppfunc_expand(PP *pp, const char *file, TokVec *tv, size_t *pi,
-                          int depth) {
+bool ppfunc_expand(PP *pp, const char *file, TokVec *tv, size_t *pi, int depth) {
     size_t pos = *pi;
     const Tok *call = &tv->v[pos];
     const struct PpFuncEntry *f = ppfunc_lookup(call->text);

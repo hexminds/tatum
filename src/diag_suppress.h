@@ -32,8 +32,8 @@ static inline DiagSuppressStatus diag_suppress_check(const char *spec) {
     }
     for (size_t i = 0; i < DIAG_CODE_TABLE_LEN; i++) {
         if (strcmp(DIAG_CODE_TABLE[i].code, spec) == 0) {
-            return DIAG_CODE_TABLE[i].level == DIAG_ERROR
-                 ? DIAG_SUPPRESS_IS_ERROR : DIAG_SUPPRESS_OK;
+            return DIAG_CODE_TABLE[i].level == DIAG_ERROR ? DIAG_SUPPRESS_IS_ERROR
+                                                          : DIAG_SUPPRESS_OK;
         }
     }
     return DIAG_SUPPRESS_BAD_SPEC;
@@ -49,8 +49,7 @@ static inline int diag_warn_spec_valid(const char *spec) {
     if (n == 2) {
         for (size_t i = 0; i < DIAG_CODE_TABLE_LEN; i++) {
             const char *c = DIAG_CODE_TABLE[i].code;
-            if (c[0] == spec[0] && c[1] == spec[1] &&
-                DIAG_CODE_TABLE[i].level == DIAG_WARNING) {
+            if (c[0] == spec[0] && c[1] == spec[1] && DIAG_CODE_TABLE[i].level == DIAG_WARNING) {
                 return 1;
             }
         }

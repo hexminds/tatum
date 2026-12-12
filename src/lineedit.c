@@ -18,9 +18,7 @@
  * 历史（D5）
  * ================================================================ */
 
-void le_history_init(LeHistory *h) {
-    memset(h, 0, sizeof *h);
-}
+void le_history_init(LeHistory *h) { memset(h, 0, sizeof *h); }
 
 void le_history_free(LeHistory *h) {
     for (int i = 0; i < LE_HISTORY_MAX; i++) {
@@ -72,8 +70,8 @@ const char *le_history_get(const LeHistory *h, int idx) {
  * 这样 `le_apply` 的码点边界永远成立（不劈半）。 */
 static size_t utf8_decode(const char *s, size_t n, size_t i, uint32_t *cp) {
     unsigned char c = (unsigned char)s[i];
-    int           need;
-    uint32_t      v;
+    int need;
+    uint32_t v;
 
     if (c < 0x80) {
         *cp = c;
@@ -165,7 +163,7 @@ int le_char_width(uint32_t cp) {
 }
 
 int le_text_width(const char *s, size_t n) {
-    int    w = 0;
+    int w = 0;
     size_t i = 0;
 
     if (s == NULL) {
@@ -205,7 +203,7 @@ static bool pend_push(LeState *st, const char *s, size_t n) {
         return false;
     }
     if (st->pend_n == st->pend_cap) {
-        int    ncap = st->pend_cap > 0 ? st->pend_cap * 2 : 8;
+        int ncap = st->pend_cap > 0 ? st->pend_cap * 2 : 8;
         char **np;
 
         if (ncap > LE_PEND_MAX) {
@@ -239,8 +237,7 @@ static char *pend_pop(LeState *st) {
     }
     line = st->pend[0];
     if (st->pend_n > 1) {
-        memmove(st->pend, st->pend + 1,
-                (size_t)(st->pend_n - 1) * sizeof *st->pend);
+        memmove(st->pend, st->pend + 1, (size_t)(st->pend_n - 1) * sizeof *st->pend);
     }
     st->pend_n--;
     return line;
@@ -371,8 +368,7 @@ static void insert_cp(LeState *st, uint32_t cp) {
     size_t old = st->buf.len;
     sbuf_putn(&st->buf, tmp, (size_t)n);
     if (st->cursor < old) {
-        memmove(st->buf.data + st->cursor + (size_t)n, st->buf.data + st->cursor,
-                old - st->cursor);
+        memmove(st->buf.data + st->cursor + (size_t)n, st->buf.data + st->cursor, old - st->cursor);
         memcpy(st->buf.data + st->cursor, tmp, (size_t)n);
     }
     st->cursor += (size_t)n;
@@ -458,9 +454,7 @@ bool le_pending_prefill(LeState *st) {
     return true;
 }
 
-int le_pending_count(const LeState *st) {
-    return st != NULL ? st->pend_n : 0;
-}
+int le_pending_count(const LeState *st) { return st != NULL ? st->pend_n : 0; }
 
 int le_pending_take_dropped(LeState *st) {
     int n;
@@ -500,8 +494,7 @@ LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist) {
         break;
     case LE_KEY_DELETE:
         if (st->cursor < st->buf.len) {
-            delete_range(st, st->cursor,
-                         next_cp(st->buf.data, st->buf.len, st->cursor));
+            delete_range(st, st->cursor, next_cp(st->buf.data, st->buf.len, st->cursor));
         }
         break;
     case LE_KEY_LEFT:
@@ -555,8 +548,7 @@ LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist) {
             return LE_EVENT_EOF;
         }
         if (st->cursor < st->buf.len) {
-            delete_range(st, st->cursor,
-                         next_cp(st->buf.data, st->buf.len, st->cursor));
+            delete_range(st, st->cursor, next_cp(st->buf.data, st->buf.len, st->cursor));
         }
         break;
     case LE_KEY_EOF:
@@ -615,15 +607,14 @@ LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist) {
 
 /* 从 `start` 起、在列 `*col` 开始的一行能装到哪：返回视觉行结束偏移。
  * 宽字符宁可整字换行，不在列边界劈开（终端的做法）。 */
-static size_t seg_end(const char *s, size_t n, size_t start, int cols,
-                      int *col) {
+static size_t seg_end(const char *s, size_t n, size_t start, int cols, int *col) {
     size_t i = start;
-    int    c = *col;
+    int c = *col;
 
     while (i < n) {
         uint32_t cp;
-        size_t   j = utf8_decode(s, n, i, &cp);
-        int      w = le_char_width(cp);
+        size_t j = utf8_decode(s, n, i, &cp);
+        int w = le_char_width(cp);
         if (w > 0 && c + w > cols) {
             break;
         }
@@ -639,14 +630,13 @@ static size_t seg_end(const char *s, size_t n, size_t start, int cols,
  *
  * `prefix_cols` 是行首前缀（提示符 + 行号提示，见 ADR-0110）的显示宽度，
  * 也是内容的起始列——排版与 emit 共用它，折行点才不会两处算错。 */
-static void layout(const LeState *st, int cols, int prefix_cols, int *rows,
-                   int *crow, int *ccol) {
+static void layout(const LeState *st, int cols, int prefix_cols, int *rows, int *crow, int *ccol) {
     const char *s = st->buf.data != NULL ? st->buf.data : "";
-    size_t      n = st->buf.len;
-    size_t      i = 0;
-    int         row = 0, col = prefix_cols;
-    int         cr = 0, cc = 0;
-    bool        done = false;
+    size_t n = st->buf.len;
+    size_t i = 0;
+    int row = 0, col = prefix_cols;
+    int cr = 0, cc = 0;
+    bool done = false;
 
     for (;;) {
         if (i >= n) {
@@ -661,8 +651,8 @@ static void layout(const LeState *st, int cols, int prefix_cols, int *rows,
             break;
         }
         uint32_t cp;
-        size_t   j = utf8_decode(s, n, i, &cp);
-        int      w = le_char_width(cp);
+        size_t j = utf8_decode(s, n, i, &cp);
+        int w = le_char_width(cp);
         if (w > 0 && col + w > cols) {
             row++;
             col = 0;
@@ -682,8 +672,8 @@ static void layout(const LeState *st, int cols, int prefix_cols, int *rows,
 
 /* 写一段文本。只有第一段（`start == 0`）着色：折行后的续段重新分类
  * 会把长注释的尾巴染成代码色，宁可保持纯文本（见任务卡偏离项）。 */
-static void emit_text(FILE *out, const TatumTheme *theme, int color,
-                      int command_line, char *s, size_t start, size_t end) {
+static void emit_text(FILE *out, const TatumTheme *theme, int color, int command_line, char *s,
+                      size_t start, size_t end) {
     if (!color || start > 0) {
         fwrite(s + start, 1, end - start, out);
         return;
@@ -697,11 +687,8 @@ static void emit_text(FILE *out, const TatumTheme *theme, int color,
             k++;
         }
         size_t w = k;
-        while (w < end &&
-               (s[w] == '_' || s[w] == '.' ||
-                (s[w] >= '0' && s[w] <= '9') ||
-                (s[w] >= 'a' && s[w] <= 'z') ||
-                (s[w] >= 'A' && s[w] <= 'Z'))) {
+        while (w < end && (s[w] == '_' || s[w] == '.' || (s[w] >= '0' && s[w] <= '9') ||
+                           (s[w] >= 'a' && s[w] <= 'z') || (s[w] >= 'A' && s[w] <= 'Z'))) {
             w++;
         }
         if (w > k) {
@@ -718,15 +705,15 @@ static void emit_text(FILE *out, const TatumTheme *theme, int color,
 
 void le_render(FILE *out, LeState *st, const char *prompt, int command_line,
                const TatumTheme *theme, int color) {
-    int         cols = st->term_cols > 0 ? st->term_cols : 80;
+    int cols = st->term_cols > 0 ? st->term_cols : 80;
     const char *s = st->buf.data != NULL ? st->buf.data : "";
-    size_t      n = st->buf.len;
+    size_t n = st->buf.len;
     const char *pr = prompt != NULL ? prompt : "";
-    int         prompt_cols = le_text_width(pr, strlen(pr));
-    char        hint[24];
-    int         hint_cols = 0;
-    int         prefix_cols;
-    int         rows = 1, crow = 0, ccol = 0;
+    int prompt_cols = le_text_width(pr, strlen(pr));
+    char hint[24];
+    int hint_cols = 0;
+    int prefix_cols;
+    int rows = 1, crow = 0, ccol = 0;
 
     /* 行首位置提示（ADR-0110）：只在「当前行来自粘贴队列」且总数 >= 2 时
      * 出现。窄终端上前缀会把内容区挤光时就干脆不显示——`seg_end()` 在
@@ -773,9 +760,9 @@ void le_render(FILE *out, LeState *st, const char *prompt, int command_line,
     }
 
     size_t pos = 0;
-    int    col = prefix_cols;
-    int    row = 0;
-    bool   first = true;
+    int col = prefix_cols;
+    int row = 0;
+    bool first = true;
 
     for (;;) {
         size_t e = seg_end(s, n, pos, cols, &col);
@@ -827,9 +814,8 @@ void le_render(FILE *out, LeState *st, const char *prompt, int command_line,
  * 不重画它就会跟着这一行留在屏幕上，被当成内容的一部分。普通行
  * （`pend_shown <= 0`）零额外输出；取消路径下 `pend_total` 已被
  * `pend_flush()` 清零，所以这里重绘出来本来就没有提示。 */
-static void render_without_hint(LeState *st, const char *prompt,
-                                int command_line, const TatumTheme *theme,
-                                int color) {
+static void render_without_hint(LeState *st, const char *prompt, int command_line,
+                                const TatumTheme *theme, int color) {
     int shown = st->pend_shown;
 
     if (shown <= 0) {
@@ -840,14 +826,12 @@ static void render_without_hint(LeState *st, const char *prompt,
     st->pend_shown = shown;
 }
 
-
 /* ================================================================
  * 一次完整的行读取
  * ================================================================ */
 
-LeLineStatus le_read_line(LeState *st, LeHistory *hist, const char *prompt,
-                          int command_line, const TatumTheme *theme, int color,
-                          char *out, size_t outcap) {
+LeLineStatus le_read_line(LeState *st, LeHistory *hist, const char *prompt, int command_line,
+                          const TatumTheme *theme, int color, char *out, size_t outcap) {
     /* 粘贴排队（ADR-0109）：上一条提交后，待提交行的队首在这里就位——
      * 用户眼前就是「下一条」，按 Enter 即可提交。 */
     (void)le_pending_prefill(st);
@@ -861,7 +845,7 @@ LeLineStatus le_read_line(LeState *st, LeHistory *hist, const char *prompt,
         le_render(stdout, st, prompt, command_line, theme, color);
 
         LeKey k;
-        int   r = le_read_key(&k);
+        int r = le_read_key(&k);
         if (r == 0) {
             fputc('\n', stdout);
             fflush(stdout);

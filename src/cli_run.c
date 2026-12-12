@@ -1,25 +1,22 @@
 #include "cli_internal.h"
 
-#include "disasm_cmd.h"
 #include "diag.h"
+#include "disasm_cmd.h"
 #include "outfile.h"
-#include "theme.h"
 #include "tatum/tatum.h"
+#include "theme.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-
 /* cli_run.c：反汇编执行、前端归一化、输出名派生与运行分派（TC-265）。 */
 
-static void cli_diag_sink(void *user, int level, const char *code,
-                          const char *file, int line, int col,
-                          const char *message) {
+static void cli_diag_sink(void *user, int level, const char *code, const char *file, int line,
+                          int col, const char *message) {
     CliDiagCtx *ctx = (CliDiagCtx *)user;
-    diag_render_default(stderr, ctx ? ctx->theme : NULL,
-                        ctx ? ctx->enabled : 0, level, code, file, line, col,
-                        message);
+    diag_render_default(stderr, ctx ? ctx->theme : NULL, ctx ? ctx->enabled : 0, level, code, file,
+                        line, col, message);
 }
 
 /* 格式名回写：诊断里复用，避免各处三目表达式漏掉新格式 */
@@ -72,9 +69,8 @@ int cli_run(CliArgs *a) {
         for (int i = 0; i < cfg->n_suppress; i++) {
             sup[i] = cfg->suppress[i];
         }
-        return disasm_run_file(a->input, a->disasm_bits, a->disasm_base,
-                               stdout, sup, cfg->n_suppress,
-                               a->show_suppressed ? 1 : 0, &a->theme,
+        return disasm_run_file(a->input, a->disasm_bits, a->disasm_base, stdout, sup,
+                               cfg->n_suppress, a->show_suppressed ? 1 : 0, &a->theme,
                                a->color_out ? 1 : 0, a->color_err ? 1 : 0);
     }
 
@@ -83,10 +79,8 @@ int cli_run(CliArgs *a) {
      * 归一化放在所有「会不会汇编」的判定之前，后面的校验只看 frontend。 */
     if (a->assemble) {
         if (a->frontend_given && a->frontend != TATUM_FRONTEND_ASM) {
-            diag_tool_error_c("CL006",
-                              "--assemble and --frontend=%s are mutually exclusive",
-                              a->frontend == TATUM_FRONTEND_PREPROC ? "preproc"
-                                                                     : "lang");
+            diag_tool_error_c("CL006", "--assemble and --frontend=%s are mutually exclusive",
+                              a->frontend == TATUM_FRONTEND_PREPROC ? "preproc" : "lang");
             usage(stderr);
             return 2;
         }
@@ -96,12 +90,10 @@ int cli_run(CliArgs *a) {
      * preproc，与显式要求汇编的写法冲突（--assemble 或 --frontend=asm|lang）；
      * 与默认值不冲突——默认虽是 asm，-E 是显式点名的另一个模式。 */
     if (a->preprocess_only) {
-        if (a->assemble ||
-            (a->frontend_given && a->frontend != TATUM_FRONTEND_PREPROC)) {
-            diag_tool_error_c("CL006",
-                              "--preprocess (-E) cannot be combined with an "
-                              "assembling frontend (--assemble or "
-                              "--frontend=asm|lang)");
+        if (a->assemble || (a->frontend_given && a->frontend != TATUM_FRONTEND_PREPROC)) {
+            diag_tool_error_c("CL006", "--preprocess (-E) cannot be combined with an "
+                                       "assembling frontend (--assemble or "
+                                       "--frontend=asm|lang)");
             usage(stderr);
             return 2;
         }
@@ -118,21 +110,17 @@ int cli_run(CliArgs *a) {
      * （-E）、替代汇编（--emit-asm / --dump-tokens）、与前端无关
      * （--disasm / --show-config）：它们本来就该写 stdout 或不写文件。
      * 派生放在所有 -o/-l 冲突判定之前，下游只看见最终产物路径。 */
-    if (!a->output && !a->output_stdout && !a->disasm && !a->emit_asm &&
-        !a->dump_tokens && !a->show_config &&
-        a->frontend != TATUM_FRONTEND_PREPROC) {
+    if (!a->output && !a->output_stdout && !a->disasm && !a->emit_asm && !a->dump_tokens &&
+        !a->show_config && a->frontend != TATUM_FRONTEND_PREPROC) {
         if (!a->input || strcmp(a->input, "-") == 0) {
-            diag_tool_error_c("CL021",
-                              "cannot derive an output file name from standard "
-                              "input; use -o");
+            diag_tool_error_c("CL021", "cannot derive an output file name from standard "
+                                       "input; use -o");
             usage(stderr);
             return 2;
         }
         a->derived_output = derive_output_name(a->input, a->format);
         if (!a->derived_output) {
-            diag_tool_error_c("CL014",
-                              "cannot derive an output file name from '%s'",
-                              a->input);
+            diag_tool_error_c("CL014", "cannot derive an output file name from '%s'", a->input);
             return 2;
         }
         a->output = a->derived_output;
@@ -176,8 +164,7 @@ int cli_run(CliArgs *a) {
         usage(stderr);
         return 2;
     }
-    if (a->list_file && a->output &&
-        outfile_same_path(a->list_file, a->output)) {
+    if (a->list_file && a->output && outfile_same_path(a->list_file, a->output)) {
         diag_tool_error_c("CL010", "--list and --output must be different files");
         usage(stderr);
         return 2;
@@ -186,8 +173,7 @@ int cli_run(CliArgs *a) {
      * 复用 CL006 而非新增诊断码：这些都是「选项组合无意义」的用法错误。
      * bin 恒拒；六种对象格式均可（ADR-0101：ELF/Mach-O=DWARF，win=CodeView）。 */
     if (cfg->debug_info) {
-        if (a->frontend == TATUM_FRONTEND_PREPROC || a->emit_asm ||
-            a->dump_tokens) {
+        if (a->frontend == TATUM_FRONTEND_PREPROC || a->emit_asm || a->dump_tokens) {
             diag_tool_error_c("CL006", "--debug-info requires an assembling frontend");
             usage(stderr);
             return 2;
@@ -198,42 +184,40 @@ int cli_run(CliArgs *a) {
             return 2;
         }
     }
-    if (a->format != TATUM_FORMAT_BIN &&
-        a->frontend == TATUM_FRONTEND_PREPROC) {
-        diag_tool_error_c("CL007", "--format=%s requires --frontend=lang or --assemble", tatum_format_name(a->format));
+    if (a->format != TATUM_FORMAT_BIN && a->frontend == TATUM_FRONTEND_PREPROC) {
+        diag_tool_error_c("CL007", "--format=%s requires --frontend=lang or --assemble",
+                          tatum_format_name(a->format));
         usage(stderr);
         return 2;
     }
     /* ASM86/MASM 的绝对段与 ROM 映像只定义在 bin 输出上（ADR-0162 D4、
      * ADR-0217 D1）。 */
-    if ((a->syntax == TATUM_SYNTAX_ASM86 ||
-         a->syntax == TATUM_SYNTAX_MASM) &&
+    if ((a->syntax == TATUM_SYNTAX_ASM86 || a->syntax == TATUM_SYNTAX_MASM) &&
         a->format != TATUM_FORMAT_BIN) {
         diag_tool_error_c("CL006", "--syntax=%s requires -f bin",
                           a->syntax == TATUM_SYNTAX_MASM ? "masm" : "asm86");
         usage(stderr);
         return 2;
     }
-    if (a->compat != TATUM_COMPAT_NONE &&
-        a->syntax != TATUM_SYNTAX_ASM86 &&
+    if (a->compat != TATUM_COMPAT_NONE && a->syntax != TATUM_SYNTAX_ASM86 &&
         a->syntax != TATUM_SYNTAX_MASM) {
         diag_tool_error_c("CL006", "--compat=%s requires --syntax=asm86|masm",
                           a->compat == TATUM_COMPAT_ASM86_V2 ? "asm86-v2"
-                          : a->compat == TATUM_COMPAT_ASM86 ? "asm86" : "?");
+                          : a->compat == TATUM_COMPAT_ASM86  ? "asm86"
+                                                             : "?");
         usage(stderr);
         return 2;
     }
     if ((a->rom_size != 0 || a->rom_fill >= 0 || a->rom_checksum) &&
-        ((a->syntax != TATUM_SYNTAX_ASM86 &&
-          a->syntax != TATUM_SYNTAX_MASM) ||
+        ((a->syntax != TATUM_SYNTAX_ASM86 && a->syntax != TATUM_SYNTAX_MASM) ||
          a->format != TATUM_FORMAT_BIN)) {
-        diag_tool_error_c("CL006",
-                          "--rom-* requires --syntax=asm86|masm and -f bin");
+        diag_tool_error_c("CL006", "--rom-* requires --syntax=asm86|masm and -f bin");
         usage(stderr);
         return 2;
     }
     if (a->format != TATUM_FORMAT_BIN && a->emit_asm) {
-        diag_tool_error_c("CL006", "--format=%s and --emit-asm are mutually exclusive", tatum_format_name(a->format));
+        diag_tool_error_c("CL006", "--format=%s and --emit-asm are mutually exclusive",
+                          tatum_format_name(a->format));
         usage(stderr);
         return 2;
     }

@@ -94,15 +94,14 @@ static uint64_t parse_number(Parser *p, const Tok *t) {
         }
         int d;
         if (!digit_value(*s, base, &d)) {
-            diag_error_c("EX001", p->file, t->line,
-                       "invalid digit '%c' in numeric literal '%s'",
-                       *s, t->text);
+            diag_error_c("EX001", p->file, t->line, "invalid digit '%c' in numeric literal '%s'",
+                         *s, t->text);
             p->ok = false;
             return 0;
         }
         if (v > (UINT64_MAX - (uint64_t)d) / (uint64_t)base) {
-            diag_error_c("EX002", p->file, t->line,
-                       "numeric literal '%s' overflows 64 bits", t->text);
+            diag_error_c("EX002", p->file, t->line, "numeric literal '%s' overflows 64 bits",
+                         t->text);
             p->ok = false;
             return 0;
         }
@@ -110,8 +109,7 @@ static uint64_t parse_number(Parser *p, const Tok *t) {
         ndigits++;
     }
     if (ndigits == 0) {
-        diag_error_c("EX003", p->file, t->line,
-                   "numeric literal '%s' has no digits", t->text);
+        diag_error_c("EX003", p->file, t->line, "numeric literal '%s' has no digits", t->text);
         p->ok = false;
         return 0;
     }
@@ -123,16 +121,15 @@ static uint64_t parse_number(Parser *p, const Tok *t) {
  * 转义语义由 src/quote.c 统一实现（ADR-0069）：单引号不处理转义、
  * 反引号处理 NASM 全集。两个前端不再各写一份转义表。`p` 为 NULL 时
  * 只数字节不报错（供 PP027 的判据使用）。 */
-static bool decode_charconst(const char *s, size_t len, unsigned char out[8],
-                             size_t *n, Parser *p, int line) {
+static bool decode_charconst(const char *s, size_t len, unsigned char out[8], size_t *n, Parser *p,
+                             int line) {
     unsigned char tmp[256];
-    size_t        got = 0;
-    QuoteErr      qe = {QUOTE_OK, 0, 0};
+    size_t got = 0;
+    QuoteErr qe = {QUOTE_OK, 0, 0};
 
     if (len > sizeof tmp) {
         if (p) {
-            perr(p, line, "EX006",
-                 "character constant too long (max 8 bytes)");
+            perr(p, line, "EX006", "character constant too long (max 8 bytes)");
         }
         return false;
     }
@@ -141,16 +138,13 @@ static bool decode_charconst(const char *s, size_t len, unsigned char out[8],
         if (p) {
             switch (st) {
             case QUOTE_ERR_ESCAPE_EOL:
-                perr(p, line, "EX055",
-                     "unterminated escape sequence in character constant");
+                perr(p, line, "EX055", "unterminated escape sequence in character constant");
                 break;
             case QUOTE_ERR_BAD_HEX:
-                perr(p, line, "EX055",
-                     "invalid \\x escape in character constant");
+                perr(p, line, "EX055", "invalid \\x escape in character constant");
                 break;
             case QUOTE_ERR_BAD_UNICODE:
-                perr(p, line, "EX055",
-                     "invalid \\u or \\U escape in character constant");
+                perr(p, line, "EX055", "invalid \\u or \\U escape in character constant");
                 break;
             case QUOTE_ERR_UNKNOWN_ESCAPE: {
                 char msg[80];
@@ -186,8 +180,8 @@ static uint64_t parse_charconst(Parser *p, const Tok *t) {
     size_t len = strlen(s);
     if (s[0] != '\'' && s[0] != '`') {
         diag_error_c("EX004", p->file, t->line,
-                   "only single-quoted or backquoted character constants are "
-                   "allowed in expressions");
+                     "only single-quoted or backquoted character constants are "
+                     "allowed in expressions");
         p->ok = false;
         return 0;
     }
@@ -250,13 +244,11 @@ static uint64_t parse_primary(Parser *p) {
         return v;
     }
     if (t->kind == TK_IDENT) {
-        diag_error_c("EX007", p->file, t->line,
-                   "undefined identifier '%s' in expression", t->text);
+        diag_error_c("EX007", p->file, t->line, "undefined identifier '%s' in expression", t->text);
         p->ok = false;
         return 0;
     }
-    diag_error_c("EX008", p->file, t->line, "unexpected token '%s' in expression",
-               t->text);
+    diag_error_c("EX008", p->file, t->line, "unexpected token '%s' in expression", t->text);
     p->ok = false;
     return 0;
 }
@@ -298,8 +290,7 @@ static uint64_t arith_shr(uint64_t a, unsigned n) {
 static bool check_shift(Parser *p, uint64_t count, int line) {
     int64_t sc = (int64_t)count;
     if (sc < 0 || sc >= 64) {
-        diag_error_c("EX011", p->file, line,
-                   "shift count out of range (0..63)");
+        diag_error_c("EX011", p->file, line, "shift count out of range (0..63)");
         p->ok = false;
         return false;
     }
@@ -322,8 +313,7 @@ static uint64_t parse_mul(Parser *p) {
                 return 0;
             }
             if (a == (uint64_t)INT64_MIN && b == (uint64_t)-1) {
-                perr(p, t ? t->line : 0, "EX013",
-                     "division overflow (INT64_MIN / -1)");
+                perr(p, t ? t->line : 0, "EX013", "division overflow (INT64_MIN / -1)");
                 return 0;
             }
             a = (uint64_t)((int64_t)a / (int64_t)b);
@@ -337,8 +327,7 @@ static uint64_t parse_mul(Parser *p) {
                 return 0;
             }
             if (a == (uint64_t)INT64_MIN && b == (uint64_t)-1) {
-                perr(p, t ? t->line : 0, "EX013",
-                     "division overflow (INT64_MIN %% -1)");
+                perr(p, t ? t->line : 0, "EX013", "division overflow (INT64_MIN %% -1)");
                 return 0;
             }
             a = (uint64_t)((int64_t)a % (int64_t)b);
@@ -477,8 +466,7 @@ static uint64_t parse_ternary(Parser *p) {
         uint64_t tv = parse_ternary(p);
         if (p->ok && !accept_op(p, ":")) {
             const Tok *t = peek(p);
-            perr(p, t ? t->line : 0, "EX054",
-                 "expected ':' in conditional expression");
+            perr(p, t ? t->line : 0, "EX054", "expected ':' in conditional expression");
             return 0;
         }
         uint64_t fv = parse_ternary(p); /* 双侧求值 */
@@ -506,8 +494,7 @@ static bool all_digits(const char *s) {
  * - TK_LITPCT("%")  → TK_PUNCT "%"（取模运算符）
  * - TK_MREF(纯数字) → TK_PUNCT "%" + TK_NUMBER（残留形参记号的明确语义）
  */
-static void build_work_copy(const TokVec *tv, size_t begin, size_t end,
-                            TokVec *out) {
+static void build_work_copy(const TokVec *tv, size_t begin, size_t end, TokVec *out) {
     tv_init(out);
     for (size_t i = begin; i < end; i++) {
         const Tok *t = &tv->v[i];
@@ -534,8 +521,7 @@ static void build_work_copy(const TokVec *tv, size_t begin, size_t end,
     }
 }
 
-bool expr_eval(const TokVec *tv, size_t begin, size_t end,
-               int64_t *out, const char *file) {
+bool expr_eval(const TokVec *tv, size_t begin, size_t end, int64_t *out, const char *file) {
     TokVec work;
     build_work_copy(tv, begin, end, &work);
 
@@ -548,7 +534,7 @@ bool expr_eval(const TokVec *tv, size_t begin, size_t end,
 
     if (work.n == 0) {
         diag_error_c("EX010", file, tv->n > 0 ? tv->v[begin ? begin - 1 : 0].line : 0,
-                   "empty expression");
+                     "empty expression");
         tv_free(&work);
         return false;
     }
@@ -556,8 +542,8 @@ bool expr_eval(const TokVec *tv, size_t begin, size_t end,
     uint64_t v = parse_ternary(&p);
     if (p.ok && p.pos != p.end) {
         const Tok *t = &work.v[p.pos];
-        diag_error_c("EX009", file, t->line,
-                   "unexpected trailing token '%s' in expression", t->text);
+        diag_error_c("EX009", file, t->line, "unexpected trailing token '%s' in expression",
+                     t->text);
         p.ok = false;
     }
     tv_free(&work);

@@ -31,7 +31,7 @@
 /* 键模型（D2）。平台层只产出这几种事件，编辑器核心不做终端解析。 */
 typedef enum {
     LE_KEY_NONE = 0,
-    LE_KEY_CHAR,      /* `cp` 是 UTF-32 码点 */
+    LE_KEY_CHAR, /* `cp` 是 UTF-32 码点 */
     LE_KEY_ENTER,
     LE_KEY_TAB,
     LE_KEY_BACKSPACE,
@@ -59,61 +59,52 @@ typedef enum {
 
 typedef struct {
     LeKeyKind kind;
-    uint32_t  cp;
+    uint32_t cp;
 } LeKey;
 
 /* `le_apply` 的结果：继续编辑，或一件「行结束了」的事。 */
-typedef enum {
-    LE_EVENT_NEXT = 0,
-    LE_EVENT_SUBMIT,
-    LE_EVENT_EOF,
-    LE_EVENT_CANCEL
-} LeEvent;
+typedef enum { LE_EVENT_NEXT = 0, LE_EVENT_SUBMIT, LE_EVENT_EOF, LE_EVENT_CANCEL } LeEvent;
 
 /* `le_read_line` 的结果。 */
-typedef enum {
-    LE_LINE_OK = 0,
-    LE_LINE_EOF,
-    LE_LINE_CANCEL
-} LeLineStatus;
+typedef enum { LE_LINE_OK = 0, LE_LINE_EOF, LE_LINE_CANCEL } LeLineStatus;
 
 /* 会话内历史环形缓冲：`le_history_get(0)` 是最近一条。 */
 typedef struct {
     char *item[LE_HISTORY_MAX];
-    int   count;
-    int   next; /* 下一次写入的槽位 */
+    int count;
+    int next; /* 下一次写入的槽位 */
 } LeHistory;
 
-void        le_history_init(LeHistory *h);
-void        le_history_free(LeHistory *h);
-void        le_history_add(LeHistory *h, const char *line);
-int         le_history_len(const LeHistory *h);
+void le_history_init(LeHistory *h);
+void le_history_free(LeHistory *h);
+void le_history_add(LeHistory *h, const char *line);
+int le_history_len(const LeHistory *h);
 const char *le_history_get(const LeHistory *h, int idx);
 
 typedef struct {
-    SBuf   buf;       /* UTF-8，无结尾 NUL 依赖（SBuf 自己维护） */
+    SBuf buf;         /* UTF-8，无结尾 NUL 依赖（SBuf 自己维护） */
     size_t cursor;    /* 字节偏移，恒在码点边界 */
     size_t cap;       /* 插入上限（字节数，含 0 终止位的口径同 DBG_LINE_MAX） */
-    bool   truncated; /* 撞过上限（提交时按 DB001 上报） */
-    SBuf   draft;     /* 翻历史前的草稿 */
-    int    hist_idx;  /* -1 = 当前草稿；>=0 = 历史下标 */
-    bool   full_redraw; /* Ctrl-L 请求清屏重绘 */
-    int    term_cols; /* 终端宽度，<=0 按 80 列 */
-    int    tab_width; /* Tab 制表位宽度（列），来自主题文件的 "tab"，默认 4 */
-    int    rows;      /* 上次渲染占用行数（含折行），用于擦除 */
-    int    cur_row;   /* 上次渲染后光标所在行 */
-    int    cur_col;   /* 上次渲染后光标所在列 */
+    bool truncated;   /* 撞过上限（提交时按 DB001 上报） */
+    SBuf draft;       /* 翻历史前的草稿 */
+    int hist_idx;     /* -1 = 当前草稿；>=0 = 历史下标 */
+    bool full_redraw; /* Ctrl-L 请求清屏重绘 */
+    int term_cols;    /* 终端宽度，<=0 按 80 列 */
+    int tab_width;    /* Tab 制表位宽度（列），来自主题文件的 "tab"，默认 4 */
+    int rows;         /* 上次渲染占用行数（含折行），用于擦除 */
+    int cur_row;      /* 上次渲染后光标所在行 */
+    int cur_col;      /* 上次渲染后光标所在列 */
     /* 待提交队列（ADR-0109）：粘贴切出来的后续行。缓冲区永远只放当前行，
      * 队列只放「已确定、还没轮到编辑」的行；两者都不含 `\n`。 */
-    char **pend;      /* 每行一份 NUL 结尾的副本，队首在 [0] */
-    int    pend_n;
-    int    pend_cap;
-    int    pend_dropped; /* 本次粘贴因队满被整行丢弃的行数（ADR-0111） */
+    char **pend; /* 每行一份 NUL 结尾的副本，队首在 [0] */
+    int pend_n;
+    int pend_cap;
+    int pend_dropped; /* 本次粘贴因队满被整行丢弃的行数（ADR-0111） */
     /* 行首位置提示（ADR-0110）：只在「当前行来自粘贴队列」且总数 >= 2 时
      * 显示。`pend_total` 是本次粘贴**已入队**的行数（含队首），`pend_shown`
      * 是当前缓冲行在其中的序号（1 起；0 = 不是排队来的行）。 */
-    int    pend_total;
-    int    pend_shown;
+    int pend_total;
+    int pend_shown;
 } LeState;
 
 void le_init(LeState *st, size_t cap);
@@ -135,10 +126,10 @@ LeEvent le_apply(LeState *st, LeKey key, LeHistory *hist);
  * 行尾，与翻历史回填同一视觉），返回是否真的填入；`le_pending_count`
  * 只读队列长度，供调试与单测断言。 */
 bool le_pending_prefill(LeState *st);
-int  le_pending_count(const LeState *st);
+int le_pending_count(const LeState *st);
 /* 取出并清零「本次粘贴被丢弃的行数」（ADR-0111 D3）。队满之后的行整行
  * 丢弃，前端据此发一条 `DB011`；`Ctrl-C` / EOF 已把计数清掉，读回 0。 */
-int  le_pending_take_dropped(LeState *st);
+int le_pending_take_dropped(LeState *st);
 
 /* 显示宽度（D3）：东亚 W/F 记 2 列，组合字符与控制符记 0 列。
  * 不调 `wcwidth`（Windows 上没有，且各平台表不一致）。 */
@@ -185,8 +176,7 @@ int le_read_key(LeKey *key);
 /* 一次完整的行读取：循环「重绘 → 读键 → 处理」，直到提交/取消/EOF。
  * `out` 收下 UTF-8 文本（未去尾部空白，去留由调用方定，与 `fgets`
  * 口径一致）。缓冲满时拒绝再插入并置 `truncated`。 */
-LeLineStatus le_read_line(LeState *st, LeHistory *hist, const char *prompt,
-                          int command_line, const TatumTheme *theme, int color,
-                          char *out, size_t outcap);
+LeLineStatus le_read_line(LeState *st, LeHistory *hist, const char *prompt, int command_line,
+                          const TatumTheme *theme, int color, char *out, size_t outcap);
 
 #endif /* TATUM_LINEEDIT_H */

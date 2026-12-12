@@ -12,10 +12,7 @@
 
 #include <stdbool.h>
 
-typedef enum {
-    JSONC_OK = 0,
-    JSONC_ERR_UNTERMINATED_COMMENT
-} JsoncStatus;
+typedef enum { JSONC_OK = 0, JSONC_ERR_UNTERMINATED_COMMENT } JsoncStatus;
 
 /* 跳过空白、`//` 行注释与块注释（斜杠星号 ... 星号斜杠），并推进 `*line`。
  * 块注释未闭合时返回 JSONC_ERR_UNTERMINATED_COMMENT，并把注释起始行

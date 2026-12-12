@@ -10,15 +10,15 @@
 #include <sys/stat.h>
 
 #ifdef _WIN32
-#  include <fcntl.h>
-#  include <io.h>
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #endif
 
 bool outfile_same(const char *a, const char *b) {
@@ -70,7 +70,7 @@ bool outfile_same_path(const char *a, const char *b) {
 #ifdef _WIN32
     char *fa = _fullpath(NULL, a, 0);
     char *fb = _fullpath(NULL, b, 0);
-    bool  same = fa && fb && _stricmp(fa, fb) == 0;
+    bool same = fa && fb && _stricmp(fa, fb) == 0;
     free(fa);
     free(fb);
     return same;
@@ -124,8 +124,7 @@ bool outfile_commit(const char *temp, const char *output) {
 
 bool outfile_write_text(const char *output, const char *data, size_t len) {
     if (!output) {
-        if ((len > 0 && fwrite(data, 1, len, stdout) != len) ||
-            fflush(stdout) != 0) {
+        if ((len > 0 && fwrite(data, 1, len, stdout) != len) || fflush(stdout) != 0) {
             diag_error_c("IO002", NULL, 0, "cannot write to standard output");
             return false;
         }
@@ -160,8 +159,7 @@ bool outfile_write_binary(const char *output, const void *data, size_t len) {
         /* 标准输出默认为文本模式，会把 \n 转换为 \r\n */
         _setmode(_fileno(stdout), _O_BINARY);
 #endif
-        if ((len > 0 && fwrite(data, 1, len, stdout) != len) ||
-            fflush(stdout) != 0) {
+        if ((len > 0 && fwrite(data, 1, len, stdout) != len) || fflush(stdout) != 0) {
             diag_error_c("IO002", NULL, 0, "cannot write to standard output");
             return false;
         }

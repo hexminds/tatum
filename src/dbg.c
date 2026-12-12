@@ -30,52 +30,55 @@
 
 /* 前导行数：bits 与 org 各一行，诊断行号按此回折成会话语句序号 */
 #define DBG_PREAMBLE_LINES 2
-#define DBG_DEFAULT_BITS   16
-#define DBG_DEFAULT_ORG    0x100u
-#define DBG_MAX_SRC        (1024u * 1024u) /* 会话源码上限（ADR-0052 D7） */
-#define DBG_LINE_MAX       1024
-#define DBG_BYTES_PER_ROW  8
-#define DBG_DUMP_PER_ROW   16
-#define DBG_HEX_WIDTH      (DBG_BYTES_PER_ROW * 3 - 1)
+#define DBG_DEFAULT_BITS 16
+#define DBG_DEFAULT_ORG 0x100u
+#define DBG_MAX_SRC (1024u * 1024u) /* 会话源码上限（ADR-0052 D7） */
+#define DBG_LINE_MAX 1024
+#define DBG_BYTES_PER_ROW 8
+#define DBG_DUMP_PER_ROW 16
+#define DBG_HEX_WIDTH (DBG_BYTES_PER_ROW * 3 - 1)
 #define DBG_DUMP_HEX_WIDTH (DBG_DUMP_PER_ROW * 3 - 1)
-#define DBG_DEFAULT_FILE   "tatum-dbg.bin"
-#define DBG_MAX_GO_STEPS   1000000u /* G 连续执行步数上限（ADR-0112 / TC-160） */
+#define DBG_DEFAULT_FILE "tatum-dbg.bin"
+#define DBG_MAX_GO_STEPS 1000000u /* G 连续执行步数上限（ADR-0112 / TC-160） */
 #define DBG_MAX_BREAKPOINTS 8
 
 #ifndef TATUM_VERSION
-#  define TATUM_VERSION "0.1.0"
+#define TATUM_VERSION "0.1.0"
 #endif
 
 typedef struct {
-    int      bits;  /* 16 / 32 / 64 */
-    uint64_t org;   /* 起始地址 */
-    SBuf     body;  /* 会话语句文本（每行以 '\n' 结尾） */
-    size_t   nstmt; /* body 里的语句行数 */
-    SBuf     image; /* 最近一次成功装配的 flat binary 字节 */
-    uint64_t upos;  /* `U` 的起点游标：缺省从上次 `U`/`A` 的位置继续 */
-    bool     tty;   /* stdin 与 stdout 都连终端：只有这时才打印提示符 */
+    int bits;      /* 16 / 32 / 64 */
+    uint64_t org;  /* 起始地址 */
+    SBuf body;     /* 会话语句文本（每行以 '\n' 结尾） */
+    size_t nstmt;  /* body 里的语句行数 */
+    SBuf image;    /* 最近一次成功装配的 flat binary 字节 */
+    uint64_t upos; /* `U` 的起点游标：缺省从上次 `U`/`A` 的位置继续 */
+    bool tty;      /* stdin 与 stdout 都连终端：只有这时才打印提示符 */
     /* 配色（ADR-0103 D5）：两个流各自判定，诊断走 stderr、其余走 stdout。 */
     TatumTheme theme;
-    bool       color_out;
-    bool       color_err;
+    bool color_out;
+    bool color_err;
     /* 实时高亮（ADR-0104）：只有 tty + 颜色开启 + raw 模式启用成功时才为真。
      * 为假时整条走 `fgets`，输出与上色前逐字节相同。 */
-    bool       raw;
-    LeState    le;
-    LeHistory  hist_cmd;
-    LeHistory  hist_src;
+    bool raw;
+    LeState le;
+    LeHistory hist_cmd;
+    LeHistory hist_src;
     /* 离线执行状态（ADR-0112 / TC-159）：镜像采纳时重置，R/T 命令访问。 */
-    ExecCpu    cpu;
-    uint8_t    mem[EXEC_MEM_SIZE];
+    ExecCpu cpu;
+    uint8_t mem[EXEC_MEM_SIZE];
     /* 持久断点（ADR-0113 / TC-161）：会话属性，A/B/O 重装配时保留。 */
-    uint64_t   bp[DBG_MAX_BREAKPOINTS];
-    int        nbp;
+    uint64_t bp[DBG_MAX_BREAKPOINTS];
+    int nbp;
     /* 条件断点与只写观察点（ADR-0114 / TC-162）：同为会话属性。
      * 条件表达式按用户原文保存，求值在每次地址命中时现解析。 */
-    struct { uint64_t addr; char expr[64]; } cbp[DBG_MAX_BREAKPOINTS];
-    int        ncbp;
-    uint64_t   wp[DBG_MAX_BREAKPOINTS];
-    int        nwp;
+    struct {
+        uint64_t addr;
+        char expr[64];
+    } cbp[DBG_MAX_BREAKPOINTS];
+    int ncbp;
+    uint64_t wp[DBG_MAX_BREAKPOINTS];
+    int nwp;
 } Dbg;
 
 /* ================================================================
@@ -85,21 +88,18 @@ typedef struct {
 /* 会话源码是合成的，行号是「前导行 + 语句序号」。这里回折成会话语句
  * 序号（ADR-0052 D6）：INV-06 要的是可定位的坐标，会话内坐标比一个假
  * 的磁盘行号更接近用户看到的东西。 */
-static void dbg_sink(void *user, int level, const char *code,
-                     const char *file, int line,
-                     int col, const char *message) {
+static void dbg_sink(void *user, int level, const char *code, const char *file, int line, int col,
+                     const char *message) {
     /* 启动参数的错误发生在 Dbg 存在之前（user == NULL）：那时没有主题，
      * 按纯文本渲染。会话内的诊断走 user 指向的 Dbg（ADR-0103 D5）。 */
     const Dbg *d = (const Dbg *)user;
     const TatumTheme *theme = d ? &d->theme : NULL;
-    int         enabled = d ? (d->color_err ? 1 : 0) : 0;
-    const char *label = level == DIAG_ERROR     ? "error"
-                        : level == DIAG_WARNING ? "warning"
-                                                : "note";
-    TatumRole   role = level == DIAG_ERROR     ? TATUM_ROLE_ERROR
-                       : level == DIAG_WARNING ? TATUM_ROLE_WARNING
-                                               : TATUM_ROLE_NOTE;
-    int         n = line - DBG_PREAMBLE_LINES;
+    int enabled = d ? (d->color_err ? 1 : 0) : 0;
+    const char *label = level == DIAG_ERROR ? "error" : level == DIAG_WARNING ? "warning" : "note";
+    TatumRole role = level == DIAG_ERROR     ? TATUM_ROLE_ERROR
+                     : level == DIAG_WARNING ? TATUM_ROLE_WARNING
+                                             : TATUM_ROLE_NOTE;
+    int n = line - DBG_PREAMBLE_LINES;
 
     /* 工具级诊断（ADR-0058 D6）：`-b 12` 这类启动参数的错发生在任何会话
      * 语句之前，`read_line` 的「行太长」也一样。它们**没有**会话坐标，
@@ -171,8 +171,8 @@ static bool parse_hex(const char *s, uint64_t *out) {
  * 超长行被截断丢弃：宁可让用户重敲，也不拿半行去汇编。 */
 static void trim_line(char *buf) {
     size_t n = strlen(buf);
-    while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r' ||
-                     buf[n - 1] == '\t' || buf[n - 1] == ' ')) {
+    while (n > 0 &&
+           (buf[n - 1] == '\n' || buf[n - 1] == '\r' || buf[n - 1] == '\t' || buf[n - 1] == ' ')) {
         buf[--n] = '\0';
     }
 }
@@ -182,7 +182,7 @@ static bool read_line(char *buf, size_t cap) {
         return false;
     }
     size_t n = strlen(buf);
-    bool   too_long = false;
+    bool too_long = false;
     if (n > 0 && buf[n - 1] != '\n' && !feof(stdin)) {
         int c;
         while ((c = getchar()) != '\n' && c != EOF) {
@@ -192,8 +192,7 @@ static bool read_line(char *buf, size_t cap) {
     }
     trim_line(buf);
     if (too_long) {
-        diag_error_c("DB001", NULL, 0,
-                     "input line too long (max %d bytes)", DBG_LINE_MAX - 1);
+        diag_error_c("DB001", NULL, 0, "input line too long (max %d bytes)", DBG_LINE_MAX - 1);
         buf[0] = '\0';
     }
     return true;
@@ -204,16 +203,13 @@ typedef enum { DBG_LINE_OK = 0, DBG_LINE_EOF, DBG_LINE_CANCEL } DbgLineResult;
 
 /* 两条输入路径的唯一入口：raw 成功时提示符与高亮由 `le_render` 输出，
  * 否则在这里打印提示符再 `fgets`——与上色前逐字节相同。 */
-static DbgLineResult dbg_read_line(Dbg *d, char *buf, size_t cap,
-                                   const char *prompt, int command_line,
-                                   LeHistory *hist) {
+static DbgLineResult dbg_read_line(Dbg *d, char *buf, size_t cap, const char *prompt,
+                                   int command_line, LeHistory *hist) {
     if (d->raw) {
-        LeLineStatus st = le_read_line(&d->le, hist, prompt, command_line,
-                                       &d->theme, d->color_out, buf, cap);
+        LeLineStatus st =
+            le_read_line(&d->le, hist, prompt, command_line, &d->theme, d->color_out, buf, cap);
         if (le_take_truncated(&d->le)) {
-            diag_error_c("DB001", NULL, 0,
-                         "input line too long (max %d bytes)",
-                         DBG_LINE_MAX - 1);
+            diag_error_c("DB001", NULL, 0, "input line too long (max %d bytes)", DBG_LINE_MAX - 1);
             buf[0] = '\0';
         }
         if (st == LE_LINE_EOF) {
@@ -253,19 +249,18 @@ static DbgLineResult dbg_read_line(Dbg *d, char *buf, size_t cap,
 static bool dbg_build(Dbg *d, LangRunImage *img) {
     SBuf src;
     sbuf_init(&src);
-    sbuf_printf(&src, "bits %d\norg 0x%llX\n", d->bits,
-                (unsigned long long)d->org);
+    sbuf_printf(&src, "bits %d\norg 0x%llX\n", d->bits, (unsigned long long)d->org);
     if (d->body.len > 0) {
         sbuf_putn(&src, d->body.data, d->body.len);
     }
 
     lang_run_image_init(img);
 
-    Diag  diag;
+    Diag diag;
     diag_init(&diag, dbg_sink, d);
     diag_set_max_errors(&diag, TATUM_DEFAULT_MAX_ERRORS);
     Diag *prev = diag_bind(&diag);
-    bool  ok = lang_run_image("<dbg>", src.data ? src.data : "", img);
+    bool ok = lang_run_image("<dbg>", src.data ? src.data : "", img);
     diag_unbind(prev);
 
     sbuf_free(&src);
@@ -303,9 +298,7 @@ static bool dbg_reload(Dbg *d) {
 /* 一行语句的回显：地址 + 最多 8 字节 + （首行）源码。 */
 static void print_span(const Dbg *d, const LangAsmSpan *sp, const char *src) {
     const int w = addr_width(d);
-    size_t    rows = sp->len > 0
-                         ? (sp->len + DBG_BYTES_PER_ROW - 1) / DBG_BYTES_PER_ROW
-                         : 1;
+    size_t rows = sp->len > 0 ? (sp->len + DBG_BYTES_PER_ROW - 1) / DBG_BYTES_PER_ROW : 1;
 
     for (size_t r = 0; r < rows; r++) {
         size_t base = r * DBG_BYTES_PER_ROW;
@@ -315,8 +308,7 @@ static void print_span(const Dbg *d, const LangAsmSpan *sp, const char *src) {
         }
 
         char addr[24];
-        snprintf(addr, sizeof addr, "%0*llX", w,
-                 (unsigned long long)(sp->addr + base));
+        snprintf(addr, sizeof addr, "%0*llX", w, (unsigned long long)(sp->addr + base));
         theme_put(stdout, &d->theme, TATUM_ROLE_ADDRESS, d->color_out, addr);
         fputs("  ", stdout);
 
@@ -326,8 +318,7 @@ static void print_span(const Dbg *d, const LangAsmSpan *sp, const char *src) {
             if (i > 0) {
                 sbuf_putc(&hex, ' ');
             }
-            sbuf_printf(&hex, "%02X",
-                        (unsigned)(sp->bytes ? sp->bytes[base + i] : 0));
+            sbuf_printf(&hex, "%02X", (unsigned)(sp->bytes ? sp->bytes[base + i] : 0));
         }
         const char *hx = hex.data ? hex.data : "";
         theme_put(stdout, &d->theme, TATUM_ROLE_BYTES, d->color_out, hx);
@@ -356,7 +347,7 @@ static void cmd_assemble(Dbg *d);
 static bool forbid_directive(const char *line) {
     static const struct {
         const char *name;
-        char        hint; /* 0 表示没有对应命令 */
+        char hint; /* 0 表示没有对应命令 */
     } banned[] = {{"bits", 'B'}, {"org", 'O'}, {"section", 0}};
     char word[16];
     size_t i = 0;
@@ -365,8 +356,7 @@ static bool forbid_directive(const char *line) {
         i++;
     }
     size_t n = 0;
-    while (line[i] != '\0' &&
-           (isalnum((unsigned char)line[i]) || line[i] == '_')) {
+    while (line[i] != '\0' && (isalnum((unsigned char)line[i]) || line[i] == '_')) {
         if (n + 1 < sizeof word) {
             word[n++] = line[i];
         }
@@ -376,12 +366,10 @@ static bool forbid_directive(const char *line) {
     for (size_t k = 0; k < sizeof banned / sizeof banned[0]; k++) {
         if (strcasecmp(word, banned[k].name) == 0) {
             if (banned[k].hint) {
-                diag_error_c("DB003", NULL, 0,
-                             "'%s' is not allowed here; use the %c command",
+                diag_error_c("DB003", NULL, 0, "'%s' is not allowed here; use the %c command",
                              banned[k].name, banned[k].hint);
             } else {
-                diag_error_c("DB003", NULL, 0, "'%s' is not allowed here",
-                             banned[k].name);
+                diag_error_c("DB003", NULL, 0, "'%s' is not allowed here", banned[k].name);
             }
             return true;
         }
@@ -399,8 +387,7 @@ static void cmd_assemble(Dbg *d) {
         char prompt[32];
         snprintf(prompt, sizeof prompt, "%0*llX  ", addr_width(d),
                  (unsigned long long)(d->org + d->image.len));
-        DbgLineResult r =
-            dbg_read_line(d, line, sizeof line, prompt, 0, &d->hist_src);
+        DbgLineResult r = dbg_read_line(d, line, sizeof line, prompt, 0, &d->hist_src);
         if (r == DBG_LINE_EOF) {
             break;
         }
@@ -414,8 +401,7 @@ static void cmd_assemble(Dbg *d) {
             continue;
         }
         if (d->body.len + strlen(line) + 1 > DBG_MAX_SRC) {
-            diag_error_c("DB002", NULL, 0,
-                         "session source limit (%u bytes) reached", DBG_MAX_SRC);
+            diag_error_c("DB002", NULL, 0, "session source limit (%u bytes) reached", DBG_MAX_SRC);
             break;
         }
 
@@ -453,26 +439,24 @@ static void cmd_assemble(Dbg *d) {
 }
 
 static void cmd_dump(Dbg *d, const char *args) {
-    char     first[64];
-    char     second[64];
+    char first[64];
+    char second[64];
     uint64_t start = d->org;
     uint64_t len = (uint64_t)d->image.len;
-    bool     explicit_addr = 0;
+    bool explicit_addr = 0;
 
     first[0] = '\0';
     second[0] = '\0';
     if (sscanf(args, "%63s %63s", first, second) >= 1) {
         if (!parse_hex(first, &start)) {
-            diag_error_c("DB004", NULL, 0,
-                         "invalid address '%s' (hexadecimal expected)", first);
+            diag_error_c("DB004", NULL, 0, "invalid address '%s' (hexadecimal expected)", first);
             return;
         }
         explicit_addr = 1;
     }
     if (second[0] != '\0') {
         if (!parse_hex(second, &len)) {
-            diag_error_c("DB004", NULL, 0,
-                         "invalid length '%s' (hexadecimal expected)", second);
+            diag_error_c("DB004", NULL, 0, "invalid length '%s' (hexadecimal expected)", second);
             return;
         }
     }
@@ -494,8 +478,8 @@ static void cmd_dump(Dbg *d, const char *args) {
         }
     }
     size_t off = (size_t)start;
-    uint64_t avail = explicit_addr ? (uint64_t)EXEC_MEM_SIZE - off
-                                   : (uint64_t)d->image.len - (start - d->org);
+    uint64_t avail =
+        explicit_addr ? (uint64_t)EXEC_MEM_SIZE - off : (uint64_t)d->image.len - (start - d->org);
     if (len > avail) {
         len = avail;
     }
@@ -507,8 +491,7 @@ static void cmd_dump(Dbg *d, const char *args) {
             n = DBG_DUMP_PER_ROW;
         }
         char addr[24];
-        snprintf(addr, sizeof addr, "%0*llX", addr_width(d),
-                 (unsigned long long)(start + at));
+        snprintf(addr, sizeof addr, "%0*llX", addr_width(d), (unsigned long long)(start + at));
         theme_put(stdout, &d->theme, TATUM_ROLE_ADDRESS, d->color_out, addr);
         fputs("  ", stdout);
         SBuf hex;
@@ -523,14 +506,12 @@ static void cmd_dump(Dbg *d, const char *args) {
             sbuf_printf(&hex, "%02X", (unsigned)b);
             sbuf_putc(&txt, (b >= 32 && b < 127) ? (char)b : '.');
         }
-        theme_put(stdout, &d->theme, TATUM_ROLE_BYTES, d->color_out,
-                  hex.data ? hex.data : "");
+        theme_put(stdout, &d->theme, TATUM_ROLE_BYTES, d->color_out, hex.data ? hex.data : "");
         for (int pad = (int)hex.len; pad < DBG_DUMP_HEX_WIDTH; pad++) {
             fputc(' ', stdout);
         }
         fputs("  ", stdout);
-        theme_put(stdout, &d->theme, TATUM_ROLE_ASCII, d->color_out,
-                  txt.data ? txt.data : "");
+        theme_put(stdout, &d->theme, TATUM_ROLE_ASCII, d->color_out, txt.data ? txt.data : "");
         fputc('\n', stdout);
         sbuf_free(&hex);
         sbuf_free(&txt);
@@ -540,8 +521,8 @@ static void cmd_dump(Dbg *d, const char *args) {
 /* U [addr [n]]：反汇编。缺省从上次 `U`/`A` 的位置起 8 条（ADR-0053 D6）。
  * 地址与条数都按十六进制读，与 `D` 的第二参数同口径。 */
 static void cmd_unassemble(Dbg *d, const char *args) {
-    char     first[64];
-    char     second[64];
+    char first[64];
+    char second[64];
     uint64_t start = d->upos;
     uint64_t count = 8;
 
@@ -549,15 +530,13 @@ static void cmd_unassemble(Dbg *d, const char *args) {
     second[0] = '\0';
     if (sscanf(args, "%63s %63s", first, second) >= 1) {
         if (!parse_hex(first, &start)) {
-            diag_error_c("DB004", NULL, 0,
-                         "invalid address '%s' (hexadecimal expected)", first);
+            diag_error_c("DB004", NULL, 0, "invalid address '%s' (hexadecimal expected)", first);
             return;
         }
     }
     if (second[0] != '\0') {
         if (!parse_hex(second, &count)) {
-            diag_error_c("DB004", NULL, 0,
-                         "invalid count '%s' (hexadecimal expected)", second);
+            diag_error_c("DB004", NULL, 0, "invalid count '%s' (hexadecimal expected)", second);
             return;
         }
     }
@@ -568,20 +547,18 @@ static void cmd_unassemble(Dbg *d, const char *args) {
     }
 
     const unsigned char *data = (const unsigned char *)d->image.data;
-    const int            digits = addr_width(d);
-    size_t               off = (size_t)(start - d->org);
-    uint64_t             addr = start;
+    const int digits = addr_width(d);
+    size_t off = (size_t)(start - d->org);
+    uint64_t addr = start;
 
     for (uint64_t k = 0; k < count && off < d->image.len; k++) {
         LangDisasmInsn ins;
-        int len = lang_disasm_one(data + off, d->image.len - off, d->bits,
-                                 addr, &ins);
+        int len = lang_disasm_one(data + off, d->image.len - off, d->bits, addr, &ins);
         if (len <= 0) {
             break;
         }
         if (d->color_out) {
-            lang_disasm_print_row_themed(stdout, &d->theme, 1, digits, addr,
-                                         data + off, len, &ins);
+            lang_disasm_print_row_themed(stdout, &d->theme, 1, digits, addr, data + off, len, &ins);
         } else {
             lang_disasm_print_row(stdout, digits, addr, data + off, len, &ins);
         }
@@ -599,8 +576,7 @@ static void cmd_org(Dbg *d, const char *args) {
     }
     uint64_t value;
     if (!parse_hex(args, &value)) {
-        diag_error_c("DB004", NULL, 0,
-                     "invalid origin '%s' (hexadecimal expected)", args);
+        diag_error_c("DB004", NULL, 0, "invalid origin '%s' (hexadecimal expected)", args);
         return;
     }
     uint64_t old = d->org;
@@ -624,13 +600,11 @@ static void cmd_bits(Dbg *d, const char *args) {
     }
     /* 位宽按十进制读：`b 16` 是 16 位，不是 0x16 —— 与地址的十六进制约定
      * 刻意不同，否则 `b 32` 会读成 50。 */
-    if (strcmp(args, "16") != 0 && strcmp(args, "32") != 0 &&
-        strcmp(args, "64") != 0) {
-        diag_error_c("DB004", NULL, 0,
-                     "invalid bit width '%s' (use 16, 32 or 64)", args);
+    if (strcmp(args, "16") != 0 && strcmp(args, "32") != 0 && strcmp(args, "64") != 0) {
+        diag_error_c("DB004", NULL, 0, "invalid bit width '%s' (use 16, 32 or 64)", args);
         return;
     }
-    int  old = d->bits;
+    int old = d->bits;
     d->bits = atoi(args);
     if (!dbg_reload(d)) {
         d->bits = old;
@@ -646,16 +620,16 @@ static void cmd_bits(Dbg *d, const char *args) {
 
 static void print_reg(const Dbg *d, const char *name, int index, int high) {
     uint64_t v = exec_reg_get(&d->cpu, index, high);
-    int      w = high ? 2 : (d->bits == 64 ? 16 : d->bits == 32 ? 8 : 4);
+    int w = high ? 2 : (d->bits == 64 ? 16 : d->bits == 32 ? 8 : 4);
 
     printf("%s=%0*llX", name, w, (unsigned long long)v);
 }
 
 static void cmd_reg(Dbg *d, const char *args) {
-    char     name[16];
-    char    *eq;
-    size_t   n = 0;
-    int      index, high;
+    char name[16];
+    char *eq;
+    size_t n = 0;
+    int index, high;
     uint64_t value = 0;
 
     if (*args == '\0') {
@@ -707,8 +681,7 @@ static void cmd_reg(Dbg *d, const char *args) {
     }
     if (eq) {
         if (!parse_hex(eq + 1, &value) || value > 0xFFFFu) {
-            diag_error_c("DB004", NULL, 0,
-                         "invalid register value '%s'", eq + 1);
+            diag_error_c("DB004", NULL, 0, "invalid register value '%s'", eq + 1);
             return;
         }
         exec_reg_set(&d->cpu, index, high, value);
@@ -736,9 +709,9 @@ static void print_reg_summary(const Dbg *d) {
 /* 反汇编当前 IP 处的一条指令，版式与 U 完全一致（ADR-0053 D6）。 */
 static void print_exec_row(const Dbg *d, uint64_t ip) {
     unsigned char bytes[16];
-    size_t        avail = 0;
+    size_t avail = 0;
     LangDisasmInsn ins;
-    int            len;
+    int len;
 
     if (ip >= d->org && ip - d->org < d->image.len) {
         size_t off = (size_t)(ip - d->org);
@@ -755,8 +728,7 @@ static void print_exec_row(const Dbg *d, uint64_t ip) {
     if (len <= 0) {
         len = 1;
     }
-    lang_disasm_print_row(stdout, lang_disasm_addr_digits(d->bits), ip,
-                          bytes, len, &ins);
+    lang_disasm_print_row(stdout, lang_disasm_addr_digits(d->bits), ip, bytes, len, &ins);
 }
 
 static void cmd_step(Dbg *d, const char *args) {
@@ -766,20 +738,18 @@ static void cmd_step(Dbg *d, const char *args) {
         char *end = NULL;
         long v = strtol(args, &end, 10);
         if (end == args || *end != '\0' || v < 1 || v > 1000) {
-            diag_error_c("DB004", NULL, 0,
-                         "invalid step count '%s' (1..1000)", args);
+            diag_error_c("DB004", NULL, 0, "invalid step count '%s' (1..1000)", args);
             return;
         }
         n = (int)v;
     }
 
     for (int k = 0; k < n; k++) {
-        uint64_t   ip = d->cpu.ip;
+        uint64_t ip = d->cpu.ip;
         ExecResult r = exec_step(&d->cpu);
 
         if (r != EXEC_OK) {
-            diag_error_c("DB012", NULL, 0, "step failed: %s",
-                         exec_result_message(r));
+            diag_error_c("DB012", NULL, 0, "step failed: %s", exec_result_message(r));
             return;
         }
         print_exec_row(d, ip);
@@ -791,7 +761,10 @@ static void cmd_step(Dbg *d, const char *args) {
 
 /* 标志位名字到 EXEC_F_* 位号；只认 9 个 architectural 标志。 */
 static int flag_bit(const char *name) {
-    static const struct { const char *name; int bit; } table[] = {
+    static const struct {
+        const char *name;
+        int bit;
+    } table[] = {
         {"CF", EXEC_F_CF}, {"PF", EXEC_F_PF}, {"AF", EXEC_F_AF},
         {"ZF", EXEC_F_ZF}, {"SF", EXEC_F_SF}, {"TF", EXEC_F_TF},
         {"IF", EXEC_F_IF}, {"DF", EXEC_F_DF}, {"OF", EXEC_F_OF},
@@ -814,10 +787,10 @@ static int flag_bit(const char *name) {
 /* E addr byte [byte ...]：写执行内存（十六进制）；非法输入报 DB004。 */
 static void cmd_mem_edit(Dbg *d, const char *args) {
     uint64_t addr = 0;
-    uint8_t  values[64];
-    size_t   nv = 0;
+    uint8_t values[64];
+    size_t nv = 0;
     const char *p = args;
-    char     tok[32];
+    char tok[32];
 
     if (sscanf(p, "%31s", tok) != 1 || !parse_hex(tok, &addr)) {
         diag_error_c("DB004", NULL, 0, "invalid address '%s'", tok);
@@ -908,8 +881,7 @@ static void cmd_breakpoint(Dbg *d, const char *args) {
             }
         }
         if (found < 0) {
-            diag_error_c("DB004", NULL, 0,
-                         "breakpoint 0x%llX is not set",
+            diag_error_c("DB004", NULL, 0, "breakpoint 0x%llX is not set",
                          (unsigned long long)addr);
             return;
         }
@@ -927,8 +899,7 @@ static void cmd_breakpoint(Dbg *d, const char *args) {
         }
     }
     if (d->nbp >= DBG_MAX_BREAKPOINTS) {
-        diag_error_c("DB004", NULL, 0, "too many breakpoints (max %d)",
-                     DBG_MAX_BREAKPOINTS);
+        diag_error_c("DB004", NULL, 0, "too many breakpoints (max %d)", DBG_MAX_BREAKPOINTS);
         return;
     }
     d->bp[d->nbp++] = addr;
@@ -940,15 +911,15 @@ enum { CO_REG, CO_FLAG, CO_MEM, CO_IMM };
 enum { CO_EQ, CO_NE, CO_LT, CO_GT, CO_LE, CO_GE };
 
 typedef struct {
-    int      kind;
-    int      index; /* 寄存器索引 / 标志位号 / 内存地址 */
+    int kind;
+    int index; /* 寄存器索引 / 标志位号 / 内存地址 */
     uint64_t imm;
 } CondOperand;
 
 typedef struct {
     CondOperand lhs;
     CondOperand rhs;
-    int         op;
+    int op;
 } CondExpr;
 
 static int cond_operand(const char *s, size_t n, CondOperand *out) {
@@ -1012,17 +983,41 @@ static int cond_parse(const char *text, CondExpr *out) {
 
     while (*p) {
         if (*p == '!' && p[1] == '=') {
-            op = CO_NE; op_at = p; op_len = 2; break;
+            op = CO_NE;
+            op_at = p;
+            op_len = 2;
+            break;
         }
         if (*p == '<' && p[1] == '=') {
-            op = CO_LE; op_at = p; op_len = 2; break;
+            op = CO_LE;
+            op_at = p;
+            op_len = 2;
+            break;
         }
         if (*p == '>' && p[1] == '=') {
-            op = CO_GE; op_at = p; op_len = 2; break;
+            op = CO_GE;
+            op_at = p;
+            op_len = 2;
+            break;
         }
-        if (*p == '=') { op = CO_EQ; op_at = p; op_len = 1; break; }
-        if (*p == '<') { op = CO_LT; op_at = p; op_len = 1; break; }
-        if (*p == '>') { op = CO_GT; op_at = p; op_len = 1; break; }
+        if (*p == '=') {
+            op = CO_EQ;
+            op_at = p;
+            op_len = 1;
+            break;
+        }
+        if (*p == '<') {
+            op = CO_LT;
+            op_at = p;
+            op_len = 1;
+            break;
+        }
+        if (*p == '>') {
+            op = CO_GT;
+            op_at = p;
+            op_len = 1;
+            break;
+        }
         p++;
     }
     if (!op_at) {
@@ -1047,13 +1042,20 @@ static int cond_eval(const Dbg *d, const CondExpr *e) {
     uint64_t b = cond_value(d, &e->rhs);
 
     switch (e->op) {
-    case CO_EQ: return a == b;
-    case CO_NE: return a != b;
-    case CO_LT: return a < b;
-    case CO_GT: return a > b;
-    case CO_LE: return a <= b;
-    case CO_GE: return a >= b;
-    default:    return 0;
+    case CO_EQ:
+        return a == b;
+    case CO_NE:
+        return a != b;
+    case CO_LT:
+        return a < b;
+    case CO_GT:
+        return a > b;
+    case CO_LE:
+        return a <= b;
+    case CO_GE:
+        return a >= b;
+    default:
+        return 0;
     }
 }
 
@@ -1077,15 +1079,13 @@ static void cmd_cond_bp(Dbg *d, const char *args) {
         }
         fputs("conditional breakpoints:", stdout);
         for (int i = 0; i < d->ncbp; i++) {
-            printf(" %04llX %s", (unsigned long long)d->cbp[i].addr,
-                   d->cbp[i].expr);
+            printf(" %04llX %s", (unsigned long long)d->cbp[i].addr, d->cbp[i].expr);
         }
         fputc('\n', stdout);
         return;
     }
     if (sscanf(args, "%31s %63s", tok, expr) != 2) {
-        diag_error_c("DB004", NULL, 0,
-                     "conditional breakpoint needs an address and an expression");
+        diag_error_c("DB004", NULL, 0, "conditional breakpoint needs an address and an expression");
         return;
     }
     if (strcmp(tok, "*") == 0) {
@@ -1110,8 +1110,7 @@ static void cmd_cond_bp(Dbg *d, const char *args) {
             }
         }
         if (found < 0) {
-            diag_error_c("DB004", NULL, 0,
-                         "conditional breakpoint 0x%llX is not set",
+            diag_error_c("DB004", NULL, 0, "conditional breakpoint 0x%llX is not set",
                          (unsigned long long)addr);
             return;
         }
@@ -1119,8 +1118,7 @@ static void cmd_cond_bp(Dbg *d, const char *args) {
             d->cbp[i] = d->cbp[i + 1];
         }
         d->ncbp--;
-        printf("conditional breakpoint removed: %04llX\n",
-               (unsigned long long)addr);
+        printf("conditional breakpoint removed: %04llX\n", (unsigned long long)addr);
         return;
     }
     if (!cond_parse(expr, &ce)) {
@@ -1129,8 +1127,7 @@ static void cmd_cond_bp(Dbg *d, const char *args) {
     }
     for (int i = 0; i < d->ncbp; i++) {
         if (d->cbp[i].addr == addr) {
-            printf("conditional breakpoint added: %04llX (%s)\n",
-                   (unsigned long long)addr, expr);
+            printf("conditional breakpoint added: %04llX (%s)\n", (unsigned long long)addr, expr);
             return; /* 同地址幂等：保留首次条件 */
         }
     }
@@ -1142,8 +1139,7 @@ static void cmd_cond_bp(Dbg *d, const char *args) {
     d->cbp[d->ncbp].addr = addr;
     strcpy(d->cbp[d->ncbp].expr, expr);
     d->ncbp++;
-    printf("conditional breakpoint added: %04llX (%s)\n",
-           (unsigned long long)addr, expr);
+    printf("conditional breakpoint added: %04llX (%s)\n", (unsigned long long)addr, expr);
 }
 
 /* M [addr | -addr | *]：只写观察点的列出/添加/删除/清空。 */
@@ -1213,8 +1209,7 @@ static void cmd_watch(Dbg *d, const char *args) {
         }
     }
     if (d->nwp >= DBG_MAX_BREAKPOINTS) {
-        diag_error_c("DB004", NULL, 0, "too many watchpoints (max %d)",
-                     DBG_MAX_BREAKPOINTS);
+        diag_error_c("DB004", NULL, 0, "too many watchpoints (max %d)", DBG_MAX_BREAKPOINTS);
         return;
     }
     d->wp[d->nwp++] = addr;
@@ -1223,11 +1218,9 @@ static void cmd_watch(Dbg *d, const char *args) {
 
 /* F [flag[=0|1]]：符号列出或置位/清零单个标志位。 */
 static void cmd_flags(Dbg *d, const char *args) {
-    static const int order[] = {EXEC_F_CF, EXEC_F_PF, EXEC_F_AF, EXEC_F_ZF,
-                                EXEC_F_SF, EXEC_F_TF, EXEC_F_IF, EXEC_F_DF,
-                                EXEC_F_OF};
-    static const char *const names[] = {"CF", "PF", "AF", "ZF", "SF",
-                                        "TF", "IF", "DF", "OF"};
+    static const int order[] = {EXEC_F_CF, EXEC_F_PF, EXEC_F_AF, EXEC_F_ZF, EXEC_F_SF,
+                                EXEC_F_TF, EXEC_F_IF, EXEC_F_DF, EXEC_F_OF};
+    static const char *const names[] = {"CF", "PF", "AF", "ZF", "SF", "TF", "IF", "DF", "OF"};
     char name[16];
     char *eq;
     size_t n = 0;
@@ -1280,14 +1273,14 @@ static void cmd_flags(Dbg *d, const char *args) {
 /* G [addr [bp ...]]：连续执行到 HLT / 断点 / 步数上限。 */
 static void cmd_go(Dbg *d, const char *args) {
     uint64_t bp[DBG_MAX_BREAKPOINTS];
-    int      nbp = 0;
+    int nbp = 0;
     uint64_t start = d->cpu.ip;
-    int      have_start = 0;
+    int have_start = 0;
     const char *p = args;
 
     while (*p) {
-        char     tok[32];
-        size_t   n = 0;
+        char tok[32];
+        size_t n = 0;
         uint64_t v = 0;
 
         while (*p == ' ' || *p == '\t') {
@@ -1301,8 +1294,7 @@ static void cmd_go(Dbg *d, const char *args) {
         }
         tok[n] = '\0';
         if (!parse_hex(tok, &v)) {
-            diag_error_c("DB004", NULL, 0,
-                         "invalid address or breakpoint '%s'", tok);
+            diag_error_c("DB004", NULL, 0, "invalid address or breakpoint '%s'", tok);
             return;
         }
         if (!have_start) {
@@ -1310,8 +1302,8 @@ static void cmd_go(Dbg *d, const char *args) {
             have_start = 1;
         } else {
             if (nbp >= DBG_MAX_BREAKPOINTS) {
-                diag_error_c("DB004", NULL, 0,
-                             "too many breakpoints (max %d)", DBG_MAX_BREAKPOINTS);
+                diag_error_c("DB004", NULL, 0, "too many breakpoints (max %d)",
+                             DBG_MAX_BREAKPOINTS);
                 return;
             }
             bp[nbp++] = v;
@@ -1329,8 +1321,7 @@ static void cmd_go(Dbg *d, const char *args) {
         }
         if (!dup) {
             if (nbp >= DBG_MAX_BREAKPOINTS) {
-                diag_error_c("DB004", NULL, 0,
-                             "too many breakpoints (max %d)",
+                diag_error_c("DB004", NULL, 0, "too many breakpoints (max %d)",
                              DBG_MAX_BREAKPOINTS);
                 return;
             }
@@ -1363,8 +1354,7 @@ static void cmd_go(Dbg *d, const char *args) {
         /* ADR-0114：条件断点在地址命中、指令尚未执行时求值。 */
         for (int i = 0; i < d->ncbp; i++) {
             CondExpr ce;
-            if (d->cbp[i].addr == ip && cond_parse(d->cbp[i].expr, &ce) &&
-                cond_eval(d, &ce)) {
+            if (d->cbp[i].addr == ip && cond_parse(d->cbp[i].expr, &ce) && cond_eval(d, &ce)) {
                 ci = i;
                 break;
             }
@@ -1372,9 +1362,8 @@ static void cmd_go(Dbg *d, const char *args) {
         if (ci >= 0) {
             print_exec_row(d, ip);
             print_reg_summary(d);
-            printf("breakpoint at %0*llX (%s)\n",
-                   lang_disasm_addr_digits(d->bits), (unsigned long long)ip,
-                   d->cbp[ci].expr);
+            printf("breakpoint at %0*llX (%s)\n", lang_disasm_addr_digits(d->bits),
+                   (unsigned long long)ip, d->cbp[ci].expr);
             return;
         }
 
@@ -1392,8 +1381,7 @@ static void cmd_go(Dbg *d, const char *args) {
             return;
         }
         if (r != EXEC_OK) {
-            diag_error_c("DB012", NULL, 0, "run failed: %s",
-                         exec_result_message(r));
+            diag_error_c("DB012", NULL, 0, "run failed: %s", exec_result_message(r));
             return;
         }
         if (d->cpu.halted) {
@@ -1411,14 +1399,13 @@ static void cmd_go(Dbg *d, const char *args) {
             }
         }
     }
-    diag_error_c("DB013", NULL, 0,
-                 "step limit reached (%u instructions); CPU left at 0x%llX",
+    diag_error_c("DB013", NULL, 0, "step limit reached (%u instructions); CPU left at 0x%llX",
                  DBG_MAX_GO_STEPS, (unsigned long long)d->cpu.ip);
 }
 
 static void cmd_write(Dbg *d, const char *args) {
     const char *path = *args ? args : DBG_DEFAULT_FILE;
-    FILE       *f = fopen(path, "wb");
+    FILE *f = fopen(path, "wb");
 
     if (!f) {
         diag_error_c("DB006", NULL, 0, "cannot open '%s' for writing", path);
@@ -1443,7 +1430,7 @@ static void cmd_write(Dbg *d, const char *args) {
  * d 为 NULL（`--help` 与用法错误）时没有主题，按纯文本输出。 */
 static void put_cmd_row(const Dbg *d, const char *label, const char *text) {
     const TatumTheme *theme = d ? &d->theme : NULL;
-    int               enabled = d ? (d->color_out ? 1 : 0) : 0;
+    int enabled = d ? (d->color_out ? 1 : 0) : 0;
 
     fputs("  ", stdout);
     theme_put(stdout, theme, TATUM_ROLE_COMMAND, enabled != 0, label);
@@ -1456,34 +1443,27 @@ static void put_cmd_row(const Dbg *d, const char *label, const char *text) {
 
 static void print_commands(const Dbg *d) {
     put_cmd_row(d, "A", "enter assemble mode (empty line returns)");
-    put_cmd_row(d, "D [addr [len]]",
-                "hex dump (default: from origin to end of image)");
+    put_cmd_row(d, "D [addr [len]]", "hex dump (default: from origin to end of image)");
     put_cmd_row(d, "O [addr]", "show or set origin (hexadecimal)");
     put_cmd_row(d, "B [16|32|64]", "show or set bit width");
-    put_cmd_row(d, "W [file]",
-                "write flat binary (default: " DBG_DEFAULT_FILE ")");
+    put_cmd_row(d, "W [file]", "write flat binary (default: " DBG_DEFAULT_FILE ")");
     put_cmd_row(d, "U [addr [n]]",
                 "unassemble (default: 8 instructions from the last U/A "
                 "position)");
-    put_cmd_row(d, "R [reg[=value]]",
-                "show registers or read/write one (hexadecimal)");
+    put_cmd_row(d, "R [reg[=value]]", "show registers or read/write one (hexadecimal)");
     put_cmd_row(d, "T [n]", "single-step n instructions (default: 1)");
-    put_cmd_row(d, "E addr byte [byte ...]",
-                "write bytes to execution memory (hexadecimal)");
-    put_cmd_row(d, "P [addr | -addr | *]",
-                "list / add / remove / clear persistent breakpoints");
-    put_cmd_row(d, "F [flag[=0|1]]",
-                "show flags or set one flag (0/1)");
-    put_cmd_row(d, "G [addr [bp ...]]",
-                "run until HLT or breakpoint (includes persistent ones)");
+    put_cmd_row(d, "E addr byte [byte ...]", "write bytes to execution memory (hexadecimal)");
+    put_cmd_row(d, "P [addr | -addr | *]", "list / add / remove / clear persistent breakpoints");
+    put_cmd_row(d, "F [flag[=0|1]]", "show flags or set one flag (0/1)");
+    put_cmd_row(d, "G [addr [bp ...]]", "run until HLT or breakpoint (includes persistent ones)");
     put_cmd_row(d, "C [addr expr | -addr | *]",
                 "list / add / remove / clear conditional breakpoints");
-    put_cmd_row(d, "M [addr | -addr | *]",
-                "list / add / remove / clear write watchpoints");
+    put_cmd_row(d, "M [addr | -addr | *]", "list / add / remove / clear write watchpoints");
     put_cmd_row(d, "Q", "quit");
     put_cmd_row(d, "?", "this help");
     fputs("\nNote: in A mode use // or /* */ for comments; ';' ends a statement "
-          "on the same line.\n", stdout);
+          "on the same line.\n",
+          stdout);
 }
 
 static void print_help(const Dbg *d) {
@@ -1517,24 +1497,19 @@ static void print_usage(FILE *out) {
 }
 
 static struct {
-    int      bits;
+    int bits;
     uint64_t org;
-    int      color_mode;   /* TATUM_COLOR_AUTO / ALWAYS / NEVER */
-    bool     color_given;  /* 用户显式给过 --color（压过主题文件） */
+    int color_mode;   /* TATUM_COLOR_AUTO / ALWAYS / NEVER */
+    bool color_given; /* 用户显式给过 --color（压过主题文件） */
     const char *theme_path;
-    bool     no_theme;
-    bool     show_colors;
+    bool no_theme;
+    bool show_colors;
 } g_opts;
 
 static const OptSpec DBG_OPTIONS[] = {
-    {"bits", 'b', true},
-    {"org", 'o', true},
-    {"color", 0, true},
-    {"theme", 0, true},
-    {"no-theme", 0, false},
-    {"show-colors", 0, false},
-    {"help", 'h', false},
-    {"version", 'V', false},
+    {"bits", 'b', true},  {"org", 'o', true},      {"color", 0, true},
+    {"theme", 0, true},   {"no-theme", 0, false},  {"show-colors", 0, false},
+    {"help", 'h', false}, {"version", 'V', false},
 };
 
 /* 命令行：与 tatum 共用同一套 GNU 风格解析（opts.c），语义一致。 */
@@ -1565,18 +1540,14 @@ static int parse_args(int argc, char **argv, bool *want_help, bool *want_version
             return 2;
         }
         if (ev == OPT_OPERAND) {
-            diag_error_c("DB007", NULL, 0, "unexpected argument '%s'",
-                         r.operand);
+            diag_error_c("DB007", NULL, 0, "unexpected argument '%s'", r.operand);
             print_usage(stderr);
             return 2;
         }
         switch (r.opt) {
         case 'b':
-            if (strcmp(r.arg, "16") != 0 && strcmp(r.arg, "32") != 0 &&
-                strcmp(r.arg, "64") != 0) {
-                diag_error_c("DB007", NULL, 0,
-                             "invalid bit width '%s' (use 16, 32 or 64)",
-                             r.arg);
+            if (strcmp(r.arg, "16") != 0 && strcmp(r.arg, "32") != 0 && strcmp(r.arg, "64") != 0) {
+                diag_error_c("DB007", NULL, 0, "invalid bit width '%s' (use 16, 32 or 64)", r.arg);
                 print_usage(stderr);
                 return 2;
             }
@@ -1584,9 +1555,7 @@ static int parse_args(int argc, char **argv, bool *want_help, bool *want_version
             break;
         case 'o':
             if (!parse_hex(r.arg, &g_opts.org)) {
-                diag_error_c("DB007", NULL, 0,
-                             "invalid origin '%s' (hexadecimal expected)",
-                             r.arg);
+                diag_error_c("DB007", NULL, 0, "invalid origin '%s' (hexadecimal expected)", r.arg);
                 print_usage(stderr);
                 return 2;
             }
@@ -1624,8 +1593,7 @@ static int parse_args(int argc, char **argv, bool *want_help, bool *want_version
                 g_opts.show_colors = true;
                 break;
             }
-            diag_error_c("DB007", NULL, 0, "unknown option '%s'",
-                         r.name ? r.name : "");
+            diag_error_c("DB007", NULL, 0, "unknown option '%s'", r.name ? r.name : "");
             print_usage(stderr);
             return 2;
         default:
@@ -1640,8 +1608,7 @@ static void cmd_loop(Dbg *d) {
     char line[DBG_LINE_MAX];
 
     for (;;) {
-        DbgLineResult r =
-            dbg_read_line(d, line, sizeof line, "- ", 1, &d->hist_cmd);
+        DbgLineResult r = dbg_read_line(d, line, sizeof line, "- ", 1, &d->hist_cmd);
         if (r == DBG_LINE_EOF) {
             return;
         }
@@ -1711,8 +1678,7 @@ static void cmd_loop(Dbg *d) {
             cmd_go(d, args);
             break;
         default:
-            diag_error_c("DB008", NULL, 0,
-                         "unknown command '%c'; type ? for help", cmd);
+            diag_error_c("DB008", NULL, 0, "unknown command '%c'; type ? for help", cmd);
             break;
         }
     }
@@ -1758,8 +1724,7 @@ int main(int argc, char **argv) {
      * 同一份 tatum-theme.jsonc。--theme 打不开/内容非法用 DB009
      * （ADR-0103 D8）；默认文件不存在则静默用内置默认。 */
     if (g_opts.no_theme && g_opts.theme_path) {
-        diag_error_c("DB007", NULL, 0,
-                     "--theme and --no-theme are mutually exclusive");
+        diag_error_c("DB007", NULL, 0, "--theme and --no-theme are mutually exclusive");
         return 2;
     }
 
@@ -1769,15 +1734,13 @@ int main(int argc, char **argv) {
         ThemeError terr;
         terr.line = 0;
         terr.message[0] = '\0';
-        const char *active = g_opts.theme_path
-                                 ? g_opts.theme_path
-                                 : (g_opts.no_theme ? NULL : THEME_DEFAULT_FILE);
+        const char *active =
+            g_opts.theme_path ? g_opts.theme_path : (g_opts.no_theme ? NULL : THEME_DEFAULT_FILE);
         if (active) {
             ThemeStatus ts = theme_load_file(active, &theme, &terr);
             if (ts == THEME_NOT_FOUND) {
                 if (g_opts.theme_path) {
-                    diag_error_c("DB009", NULL, 0,
-                                 "cannot open theme file '%s'",
+                    diag_error_c("DB009", NULL, 0, "cannot open theme file '%s'",
                                  g_opts.theme_path);
                     return 2;
                 }
@@ -1786,8 +1749,7 @@ int main(int argc, char **argv) {
                  * 回折（那会减掉前导行数），直接把 file:line 写进消息。 */
                 char msg[320];
                 if (terr.line > 0) {
-                    snprintf(msg, sizeof msg, "%s:%d: %s", active, terr.line,
-                             terr.message);
+                    snprintf(msg, sizeof msg, "%s:%d: %s", active, terr.line, terr.message);
                 } else {
                     snprintf(msg, sizeof msg, "%s: %s", active, terr.message);
                 }
@@ -1814,8 +1776,8 @@ int main(int argc, char **argv) {
     d.tty = tatum_isatty(stdin) && tatum_isatty(stdout);
     d.theme = theme;
     {
-        TatumColorMode mode = theme_resolve_mode(
-            (TatumColorMode)g_opts.color_mode, g_opts.color_given, &theme);
+        TatumColorMode mode =
+            theme_resolve_mode((TatumColorMode)g_opts.color_mode, g_opts.color_given, &theme);
         bool vt_out = false;
         bool vt_err = false;
         d.color_out = theme_stream_enabled(stdout, mode, &vt_out);
@@ -1846,8 +1808,7 @@ int main(int argc, char **argv) {
     /* banner 的版本串按 prompt 角色着色（ADR-0103 D5 的 8 个输出点之一：
      * 它是会话的第一行，与提示符同一视觉层级）。 */
     theme_put(stdout, &d.theme, TATUM_ROLE_PROMPT, d.color_out, "tatum-dbg");
-    printf(" %s (bits %d, org 0x%llX)\n", TATUM_VERSION, d.bits,
-           (unsigned long long)d.org);
+    printf(" %s (bits %d, org 0x%llX)\n", TATUM_VERSION, d.bits, (unsigned long long)d.org);
     fflush(stdout);
 
     cmd_loop(&d);

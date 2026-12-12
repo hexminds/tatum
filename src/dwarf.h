@@ -18,12 +18,12 @@
 
 /* ELF：成功返回 true 且 obj 追加 4 个 .debug_* 节；失败不修改 obj。
  * spans 可为 NULL（此时只生成 CU 与空行表）。 */
-bool dwarf_emit_elf(LangObj *obj, const LangAsmSpans *spans,
-                    const LangSrcMap *srcmap, const char *name, bool is64);
+bool dwarf_emit_elf(LangObj *obj, const LangAsmSpans *spans, const LangSrcMap *srcmap,
+                    const char *name, bool is64);
 
 /* Mach-O：成功返回 true 且 obj 追加 4 个 __debug_* 节（无重定位）。
  * spans 可为 NULL。 */
-bool dwarf_emit_macho(LangObj *obj, const LangAsmSpans *spans,
-                      const LangSrcMap *srcmap, const char *name, bool is64);
+bool dwarf_emit_macho(LangObj *obj, const LangAsmSpans *spans, const LangSrcMap *srcmap,
+                      const char *name, bool is64);
 
 #endif /* TATUM_DWARF_H */

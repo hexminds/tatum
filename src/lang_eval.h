@@ -24,7 +24,7 @@ bool lang_eval_unary(const char *op, int64_t v, int64_t *out);
 /* 二元运算（不含 && 与 ||：二者的短路求值由调用方在求值前控制）。
  * 除零、INT64_MIN / -1、移位位数不在 0..63 内或未知运算符时经 diag
  * 上报并返回 false。 */
-bool lang_eval_binary(const char *file, int line, int col, const char *op,
-                      int64_t l, int64_t r, int64_t *out);
+bool lang_eval_binary(const char *file, int line, int col, const char *op, int64_t l, int64_t r,
+                      int64_t *out);
 
 #endif /* TATUM_LANG_EVAL_H */

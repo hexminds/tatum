@@ -57,10 +57,10 @@ size_t quote_utf8_encode(unsigned cp, unsigned char *o) {
 
 bool quote_is_backtick(const char *lit) { return lit && lit[0] == '`'; }
 
-QuoteStatus quote_decode(const char *lit, size_t len, unsigned char *out,
-                         size_t cap, size_t *n, QuoteErr *err) {
+QuoteStatus quote_decode(const char *lit, size_t len, unsigned char *out, size_t cap, size_t *n,
+                         QuoteErr *err) {
     QuoteErr e = {QUOTE_OK, 0, 0};
-    size_t   k = 0;
+    size_t k = 0;
 
     if (n) {
         *n = 0;
@@ -89,7 +89,7 @@ QuoteStatus quote_decode(const char *lit, size_t len, unsigned char *out,
     }
 
     const bool esc = (open == '`');
-    size_t     i = 1;
+    size_t i = 1;
 
     while (i < len - 1) {
         unsigned char c = (unsigned char)lit[i];
@@ -122,7 +122,7 @@ QuoteStatus quote_decode(const char *lit, size_t len, unsigned char *out,
         const char x = lit[i++];
 
         unsigned char tmp[4];
-        size_t        tn = 0;
+        size_t tn = 0;
 
         switch (x) {
         case '\\':
@@ -167,7 +167,7 @@ QuoteStatus quote_decode(const char *lit, size_t len, unsigned char *out,
             break;
         case 'x': {
             unsigned v = 0;
-            int      cnt = 0;
+            int cnt = 0;
             while (cnt < 2 && i < len - 1 && hex_val((unsigned char)lit[i]) >= 0) {
                 v = v * 16 + (unsigned)(hex_val((unsigned char)lit[i]));
                 i++;
@@ -189,9 +189,8 @@ QuoteStatus quote_decode(const char *lit, size_t len, unsigned char *out,
         case 'U': {
             size_t maxd = (x == 'u') ? 4 : 8;
             unsigned v = 0;
-            int      cnt = 0;
-            while ((size_t)cnt < maxd && i < len - 1 &&
-                   hex_val((unsigned char)lit[i]) >= 0) {
+            int cnt = 0;
+            while ((size_t)cnt < maxd && i < len - 1 && hex_val((unsigned char)lit[i]) >= 0) {
                 v = v * 16 + (unsigned)(hex_val((unsigned char)lit[i]));
                 i++;
                 cnt++;
@@ -210,9 +209,8 @@ QuoteStatus quote_decode(const char *lit, size_t len, unsigned char *out,
         default:
             if (x >= '0' && x <= '7') {
                 unsigned v = (unsigned)(x - '0');
-                int      cnt = 1;
-                while (cnt < 3 && i < len - 1 && lit[i] >= '0' &&
-                       lit[i] <= '7') {
+                int cnt = 1;
+                while (cnt < 3 && i < len - 1 && lit[i] >= '0' && lit[i] <= '7') {
                     v = v * 8 + (unsigned)(lit[i] - '0');
                     i++;
                     cnt++;

@@ -16,9 +16,8 @@ enum {
  * code 为稳定错误码（如 "CL005"）——**恒不为 NULL**（ADR-0056 D9）；
  * file 可为 NULL；line/col 为源位置（col 为 0 表示未知）；message
  * 不含换行。 */
-typedef void (*DiagSink)(void *user, int level, const char *code,
-                         const char *file, int line, int col,
-                         const char *message);
+typedef void (*DiagSink)(void *user, int level, const char *code, const char *file, int line,
+                         int col, const char *message);
 
 /* 抑制规格上限（ADR-0057 D2/D3）：三来源并集后不得超过此数。 */
 #define DIAG_MAX_SUPPRESS TATUM_MAX_SUPPRESS
@@ -30,15 +29,15 @@ typedef void (*DiagSink)(void *user, int level, const char *code,
 /* 抑制统计的一格：命中的码与次数（ADR-0059 D4：按命中的码，不按规格）。 */
 typedef struct {
     char code[6]; /* 码最长 5 字符 + 结束符 */
-    int  n;
+    int n;
 } DiagSuppSlot;
 
 /* 抑制规格的校验结果（ADR-0057 D1/D2）。 */
 typedef enum {
     DIAG_SUPPRESS_OK = 0,
-    DIAG_SUPPRESS_BAD_SPEC = -1,    /* 长度不是 2/5、大小写不符、未登记 */
-    DIAG_SUPPRESS_IS_ERROR = -2,    /* 码级别是 error，不可抑制（CL017） */
-    DIAG_SUPPRESS_FULL = -3         /* 表满（CL019） */
+    DIAG_SUPPRESS_BAD_SPEC = -1, /* 长度不是 2/5、大小写不符、未登记 */
+    DIAG_SUPPRESS_IS_ERROR = -2, /* 码级别是 error，不可抑制（CL017） */
+    DIAG_SUPPRESS_FULL = -3      /* 表满（CL019） */
 } DiagSuppressStatus;
 
 /* 警告提升规格上限（ADR-0100 D4）：与抑制表共用一个容量常量。 */
@@ -47,7 +46,7 @@ typedef enum {
 /* 一条提升/取消提升操作；spec 为两位前缀或五位码。 */
 typedef struct {
     char spec[6];
-    int  promote; /* 1：-Werror=<spec>；0：-Wno-error=<spec> */
+    int promote; /* 1：-Werror=<spec>；0：-Wno-error=<spec> */
 } DiagWarnOp;
 
 typedef enum {
@@ -59,7 +58,7 @@ typedef enum {
 /* 码 → 级别的表项：由 src/diag_codes_table.h（生成物）实例化。 */
 typedef struct {
     const char *code;
-    int         level;
+    int level;
 } DiagCodeEntry;
 
 /* 默认诊断渲染（ADR-0103 D5）：格式只此一处。
@@ -67,13 +66,13 @@ typedef struct {
  * `enabled == false`（或 theme 为 NULL）时输出与上色前逐字节相同——
  * `tatum` 的 golden、管道输出都靠这一条。开启时只包裹 `error` 标签与
  * `[CODE]` 里的码，位置前缀与消息正文保持原样。 */
-void diag_render_default(FILE *out, const TatumTheme *theme, int enabled,
-                         int level, const char *code, const char *file,
-                         int line, int col, const char *message);
+void diag_render_default(FILE *out, const TatumTheme *theme, int enabled, int level,
+                         const char *code, const char *file, int line, int col,
+                         const char *message);
 
 /* 诊断上下文。每次 tatum_run_* 调用使用独立实例，避免全局状态。 */
 typedef struct Diag {
-    DiagSink sink;  /* NULL：输出到 stderr */
+    DiagSink sink; /* NULL：输出到 stderr */
     void *user;
     int errors;
     int warnings;
@@ -85,18 +84,18 @@ typedef struct Diag {
     /* 抑制表（ADR-0057）：每项为 "AS014"（精确码）或 "AS"（前缀）。
      * 只作用于 warning/note；被抑制的诊断完全丢弃，只在此计数。 */
     char suppress[DIAG_MAX_SUPPRESS][6];
-    int  n_suppress;
-    int  suppressed;
+    int n_suppress;
+    int suppressed;
     /* 被丢弃的诊断按码分档（ADR-0059 D4）。按值嵌入、不动态分配：
      * Diag 有栈上实例（preproc.c:bind_diag）与文件级实例（dbg.c:g_diag）。 */
     DiagSuppSlot supp_slot[DIAG_SUPPRESS_SLOTS];
-    int          n_supp_slot;
-    int          supp_overflow; /* 槽满后无法分档的条数 */
+    int n_supp_slot;
+    int supp_overflow; /* 槽满后无法分档的条数 */
     /* 警告提升（ADR-0100 D4）：全局布尔 + 有序规格覆盖表。
      * 抑制判定先于提升，note 永不提升。 */
-    int        warn_error_all;
+    int warn_error_all;
     DiagWarnOp warn_ops[DIAG_MAX_WARN_ERROR];
-    int        n_warn_ops;
+    int n_warn_ops;
 } Diag;
 
 void diag_init(Diag *d, DiagSink sink, void *user);
@@ -117,7 +116,7 @@ void diag_set_warn_error_all(Diag *d, int on);
 DiagWarnStatus diag_add_warn_op(Diag *d, const char *spec, int promote);
 
 /* 是否已达错误上限：恢复循环据此提前结束（ADR-0039 D6）。 */
-int  diag_over_limit(void);
+int diag_over_limit(void);
 
 /* 绑定/恢复当前线程的诊断上下文；diag_bind 返回之前绑定的上下文。 */
 Diag *diag_bind(Diag *d);
@@ -126,26 +125,20 @@ void diag_unbind(Diag *prev);
 /* 诊断输出：file:line:col: error[CODE]: message（col 为 0 时省略列号；
  * note 不计数）。码是必需契约（ADR-0056 D9），带码形式是唯一形态；
  * 内部调用点一律走下面的 `_c` 系列。 */
-void diag_error_c(const char *code, const char *file, int line,
-                  const char *fmt, ...);
-void diag_warn_c(const char *code, const char *file, int line,
-                 const char *fmt, ...);
-void diag_note_c(const char *code, const char *file, int line,
-                 const char *fmt, ...);
-void diag_error_c_at(const char *code, const char *file, int line, int col,
-                     const char *fmt, ...);
-void diag_warn_c_at(const char *code, const char *file, int line, int col,
-                    const char *fmt, ...);
-void diag_note_c_at(const char *code, const char *file, int line, int col,
-                    const char *fmt, ...);
+void diag_error_c(const char *code, const char *file, int line, const char *fmt, ...);
+void diag_warn_c(const char *code, const char *file, int line, const char *fmt, ...);
+void diag_note_c(const char *code, const char *file, int line, const char *fmt, ...);
+void diag_error_c_at(const char *code, const char *file, int line, int col, const char *fmt, ...);
+void diag_warn_c_at(const char *code, const char *file, int line, int col, const char *fmt, ...);
+void diag_note_c_at(const char *code, const char *file, int line, int col, const char *fmt, ...);
 
 /* 无文件上下文的工具级诊断（CLI 用法错误）：渲染为 tatum: error[CL005]: msg */
 void diag_tool_error_c(const char *code, const char *fmt, ...);
 
-int  diag_error_count(void);
+int diag_error_count(void);
 /* 已输出的 warning 条数（不含被抑制的）：反汇编的按类聚合用它判断
  * 「首条是否真的发出去了」（ADR-0058 D4）。 */
-int  diag_warning_count(void);
+int diag_warning_count(void);
 /* 输出抑制统计汇总（ADR-0059 D2/D3）：一行 note（CL020），只在确实丢弃过
  * 诊断时输出。**绕过抑制表**——否则 `--suppress CL` 会把自查本身关掉。
  * 由各出口在自己解绑 Diag 之前调用：批处理在 tatum_run_*、反汇编在

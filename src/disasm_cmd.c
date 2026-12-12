@@ -37,21 +37,18 @@
  * 上色（ADR-0103 D5）：只包裹标签与码；`enabled == 0` 时逐字节等同旧输出。 */
 typedef struct {
     const TatumTheme *theme;
-    int               enabled;
+    int enabled;
 } DisasmSinkCtx;
 
-static void disasm_sink(void *user, int level, const char *code,
-                        const char *file, int line, int col,
-                        const char *message) {
-    const char    *label = level == DIAG_ERROR     ? "error"
-                           : level == DIAG_WARNING ? "warning"
-                                                   : "note";
-    TatumRole      role = level == DIAG_ERROR     ? TATUM_ROLE_ERROR
-                          : level == DIAG_WARNING ? TATUM_ROLE_WARNING
-                                                  : TATUM_ROLE_NOTE;
+static void disasm_sink(void *user, int level, const char *code, const char *file, int line,
+                        int col, const char *message) {
+    const char *label = level == DIAG_ERROR ? "error" : level == DIAG_WARNING ? "warning" : "note";
+    TatumRole role = level == DIAG_ERROR     ? TATUM_ROLE_ERROR
+                     : level == DIAG_WARNING ? TATUM_ROLE_WARNING
+                                             : TATUM_ROLE_NOTE;
     DisasmSinkCtx *ctx = (DisasmSinkCtx *)user;
     const TatumTheme *theme = ctx ? ctx->theme : NULL;
-    int            enabled = ctx ? ctx->enabled : 0;
+    int enabled = ctx ? ctx->enabled : 0;
     (void)col;
     if (!file) {
         fputs("tatum: ", stderr);
@@ -75,7 +72,7 @@ static void disasm_sink(void *user, int level, const char *code,
 /* 整读一个文件；path 为 "-" 读标准输入。返回 0 成功。 */
 static int read_all(const char *path, unsigned char **out, size_t *out_n) {
     FILE *fp = NULL;
-    bool  close_it = false;
+    bool close_it = false;
 
     if (strcmp(path, "-") == 0) {
         fp = stdin;
@@ -88,8 +85,8 @@ static int read_all(const char *path, unsigned char **out, size_t *out_n) {
         return 1;
     }
 
-    size_t         cap = 1u << 16;
-    size_t         n = 0;
+    size_t cap = 1u << 16;
+    size_t n = 0;
     unsigned char *buf = (unsigned char *)malloc(cap);
     if (!buf) {
         diag_error_c("IO001", NULL, 0, "out of memory");
@@ -100,7 +97,7 @@ static int read_all(const char *path, unsigned char **out, size_t *out_n) {
     }
     for (;;) {
         if (n == cap) {
-            size_t         ncap = cap * 2;
+            size_t ncap = cap * 2;
             unsigned char *nbuf = (unsigned char *)realloc(buf, ncap);
             if (!nbuf) {
                 free(buf);
@@ -136,9 +133,7 @@ static int read_all(const char *path, unsigned char **out, size_t *out_n) {
 }
 
 /* 地址列宽（十六进制位数）。 */
-static int addr_digits(int bits) {
-    return lang_disasm_addr_digits(bits);
-}
+static int addr_digits(int bits) { return lang_disasm_addr_digits(bits); }
 
 /* ================================================================
  * 未识别的聚合（ADR-0058 D4）
@@ -147,15 +142,14 @@ static int addr_digits(int bits) {
 /* 四类原因各一档，下标 = reason - 1（`LANG_DISASM_OK` 不参与）。 */
 enum { DS_KINDS = 4 };
 
-static const char *const DS_CODE[DS_KINDS] = {"DS001", "DS002", "DS003",
-                                              "DS004"};
+static const char *const DS_CODE[DS_KINDS] = {"DS001", "DS002", "DS003", "DS004"};
 
 typedef struct {
-    const char        *path;   /* 坐标里的「文件」一栏 */
-    unsigned long long total;  /* 输入总字节数（汇总的百分比分母） */
+    const char *path;                   /* 坐标里的「文件」一栏 */
+    unsigned long long total;           /* 输入总字节数（汇总的百分比分母） */
     unsigned long long bytes[DS_KINDS]; /* 各类留作数据的字节数（只算未抑制的） */
-    unsigned           hits[DS_KINDS];  /* 各类命中次数（同上） */
-    int                reported[DS_KINDS]; /* 该类是否已发过首条 */
+    unsigned hits[DS_KINDS];            /* 各类命中次数（同上） */
+    int reported[DS_KINDS];             /* 该类是否已发过首条 */
 } DsStats;
 
 /* 把 len 个字节渲染成 `0x66 0x8E` 形态（最多 15 字节，96 字节够）。 */
@@ -163,8 +157,7 @@ static void fmt_bytes(const unsigned char *b, int len, char *out, size_t cap) {
     size_t h = 0;
     out[0] = '\0';
     for (int k = 0; k < len; k++) {
-        int w = snprintf(out + h, cap - h, k ? " 0x%02X" : "0x%02X",
-                         (unsigned)b[k]);
+        int w = snprintf(out + h, cap - h, k ? " 0x%02X" : "0x%02X", (unsigned)b[k]);
         if (w < 0 || (size_t)w >= cap - h) {
             break;
         }
@@ -177,36 +170,36 @@ static void fmt_bytes(const unsigned char *b, int len, char *out, size_t cap) {
  * 「首次」的判据是「真的发出去了」：被抑制的 warning 在 report() 里就被
  * 丢弃，`diag_warning_count()` 因此不增——此时既不标记已报，也不计数，
  * 汇总里就不会出现这一类（ADR-0058 D4）。 */
-static void ds_count(DsStats *st, int reason, uint64_t off,
-                     const unsigned char *bytes, int len) {
+static void ds_count(DsStats *st, int reason, uint64_t off, const unsigned char *bytes, int len) {
     int k = reason - 1;
     if (k < 0 || k >= DS_KINDS) {
         return;
     }
     if (!st->reported[k]) {
         char hex[96];
-        int  before = diag_warning_count();
+        int before = diag_warning_count();
         /* 偏移 0 也是合法坐标；只有超过 INT_MAX 才退化成无位置形态。 */
-        int  line = off > (uint64_t)INT_MAX ? -1 : (int)off;
+        int line = off > (uint64_t)INT_MAX ? -1 : (int)off;
         fmt_bytes(bytes, len, hex, sizeof hex);
         switch (reason) {
         case LANG_DISASM_UNKNOWN:
-            diag_warn_c(DS_CODE[k], st->path, line,
-                        "no instruction matches %s", hex);
+            diag_warn_c(DS_CODE[k], st->path, line, "no instruction matches %s", hex);
             break;
         case LANG_DISASM_TRUNCATED:
             diag_warn_c(DS_CODE[k], st->path, line,
                         "instruction truncated: input ends inside an "
-                        "instruction (%s)", hex);
+                        "instruction (%s)",
+                        hex);
             break;
         case LANG_DISASM_PREFIX_ONLY:
-            diag_warn_c(DS_CODE[k], st->path, line,
-                        "prefix bytes %s with no following opcode", hex);
+            diag_warn_c(DS_CODE[k], st->path, line, "prefix bytes %s with no following opcode",
+                        hex);
             break;
         default:
             diag_warn_c(DS_CODE[k], st->path, line,
                         "bytes %s are valid x86 but not expressible in tatum "
-                        "syntax", hex);
+                        "syntax",
+                        hex);
             break;
         }
         if (diag_warning_count() == before) {
@@ -221,8 +214,8 @@ static void ds_count(DsStats *st, int reason, uint64_t off,
 /* 运行末尾的汇总：只在确实有字节留作数据时发一条。 */
 static void ds_summary(const DsStats *st) {
     unsigned long long db = 0;
-    char               detail[128];
-    size_t             h = 0;
+    char detail[128];
+    size_t h = 0;
 
     for (int k = 0; k < DS_KINDS; k++) {
         db += st->bytes[k];
@@ -235,18 +228,16 @@ static void ds_summary(const DsStats *st) {
         if (st->hits[k] == 0) {
             continue;
         }
-        int w = snprintf(detail + h, sizeof detail - h, "%s%s x%u",
-                         h ? ", " : "", DS_CODE[k], st->hits[k]);
+        int w = snprintf(detail + h, sizeof detail - h, "%s%s x%u", h ? ", " : "", DS_CODE[k],
+                         st->hits[k]);
         if (w < 0 || (size_t)w >= sizeof detail - h) {
             break;
         }
         h += (size_t)w;
     }
     /* 千分比四舍五入到 0.1%：3/7 要显示 42.9% 而不是 42.8%。 */
-    unsigned long long permille =
-        st->total ? (db * 1000ull + st->total / 2) / st->total : 0;
-    diag_warn_c("DS005", st->path, -1,
-                "%llu of %llu bytes (%llu.%llu%%) left as data: %s", db,
+    unsigned long long permille = st->total ? (db * 1000ull + st->total / 2) / st->total : 0;
+    diag_warn_c("DS005", st->path, -1, "%llu of %llu bytes (%llu.%llu%%) left as data: %s", db,
                 st->total, permille / 10, permille % 10, detail);
 }
 
@@ -255,14 +246,13 @@ static void ds_summary(const DsStats *st) {
  * ================================================================ */
 
 int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
-                    const char *const *suppress, int n_suppress,
-                    int show_suppressed, const TatumTheme *theme,
-                    int color_out, int color_err) {
+                    const char *const *suppress, int n_suppress, int show_suppressed,
+                    const TatumTheme *theme, int color_out, int color_err) {
     unsigned char *buf = NULL;
-    size_t         n = 0;
-    Diag           diag;
-    DisasmSinkCtx  sink_ctx;
-    int            rc = 0;
+    size_t n = 0;
+    Diag diag;
+    DisasmSinkCtx sink_ctx;
+    int rc = 0;
 
     sink_ctx.theme = theme;
     sink_ctx.enabled = color_err;
@@ -289,10 +279,10 @@ int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
         return 0;
     }
 
-    int      digits = addr_digits(bits);
-    size_t   off = 0;
+    int digits = addr_digits(bits);
+    size_t off = 0;
     uint64_t addr = base;
-    DsStats  st;
+    DsStats st;
 
     memset(&st, 0, sizeof st);
     st.path = strcmp(path, "-") == 0 ? "<stdin>" : path;
@@ -300,14 +290,12 @@ int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
 
     while (off < n) {
         LangDisasmInsn ins;
-        int            len = lang_disasm_one(buf + off, n - off, bits, addr,
-                                             &ins);
+        int len = lang_disasm_one(buf + off, n - off, bits, addr, &ins);
         if (len <= 0) {
             break;
         }
         if (color_out) {
-            lang_disasm_print_row_themed(out, theme, color_out, digits, addr,
-                                         buf + off, len, &ins);
+            lang_disasm_print_row_themed(out, theme, color_out, digits, addr, buf + off, len, &ins);
         } else {
             /* 颜色关闭（含所有管道/基准）走快路径：ADR-0066 的吞吐基线
              * 就是量这条路径，ADR-0103 D5 明确不为着色改它。 */

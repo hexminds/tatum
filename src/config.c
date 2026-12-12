@@ -139,8 +139,7 @@ static void set_error(ConfigError *err, int line, const char *message) {
 bool config_comments_valid(const TatumConfig *cfg, ConfigError *err) {
     for (int i = 0; i < cfg->n_comments; i++) {
         if (cfg->comments[i].start[0] == cfg->directive_prefix) {
-            set_error(err, 0,
-                      "comment delimiter and directive prefix must differ");
+            set_error(err, 0, "comment delimiter and directive prefix must differ");
             return false;
         }
         for (int j = 0; j < i; j++) {
@@ -183,8 +182,7 @@ static bool skip_ws(Cursor *c) {
 
 /* 解析一个 JSON 字符串，内容写入 buf（cap 含结尾 NUL）。
  * *overflow 表示内容超长（buf 仍以 NUL 结束）。 */
-static bool parse_string(Cursor *c, char *buf, size_t cap, size_t *len_out,
-                         bool *overflow) {
+static bool parse_string(Cursor *c, char *buf, size_t cap, size_t *len_out, bool *overflow) {
     int start_line = c->line;
     if (*c->p != '"') {
         return fail(c, c->line, "expected a string");
@@ -211,8 +209,7 @@ static bool parse_string(Cursor *c, char *buf, size_t cap, size_t *len_out,
             } else if (!esc) {
                 return fail(c, start_line, "unterminated string");
             } else {
-                return fail(c, c->line, "invalid escape sequence '\\%c'",
-                            esc);
+                return fail(c, c->line, "invalid escape sequence '\\%c'", esc);
             }
             c->p += 2;
         } else {
@@ -246,8 +243,7 @@ static bool parse_positive_int(Cursor *c, const char *key, int *out) {
     while (*c->p >= '0' && *c->p <= '9') {
         value = value * 10 + (*c->p - '0');
         if (value > CONFIG_INT_MAX) {
-            return fail(c, value_line,
-                        "value of '%s' must be between 1 and %d", key,
+            return fail(c, value_line, "value of '%s' must be between 1 and %d", key,
                         CONFIG_INT_MAX);
         }
         c->p++;
@@ -257,8 +253,7 @@ static bool parse_positive_int(Cursor *c, const char *key, int *out) {
         return fail(c, value_line, "value of '%s' must be an integer", key);
     }
     if (value < 1) {
-        return fail(c, value_line, "value of '%s' must be between 1 and %d",
-                    key, CONFIG_INT_MAX);
+        return fail(c, value_line, "value of '%s' must be between 1 and %d", key, CONFIG_INT_MAX);
     }
     *out = (int)value;
     return true;
@@ -274,8 +269,7 @@ static bool parse_read_buffer(Cursor *c, int *out) {
     while (*c->p >= '0' && *c->p <= '9') {
         value = value * 10 + (*c->p - '0');
         if (value > TATUM_MAX_READ_BUFFER) {
-            return fail(c, value_line,
-                        "value of 'read-buffer' must be between 0 and %u",
+            return fail(c, value_line, "value of 'read-buffer' must be between 0 and %u",
                         TATUM_MAX_READ_BUFFER);
         }
         c->p++;
@@ -303,8 +297,7 @@ static bool parse_bool(Cursor *c, bool *out) {
 }
 
 /* 解析注释起始/结束符字符串值 */
-static bool parse_delim(Cursor *c, const char *key,
-                        char out[TATUM_COMMENT_DELIM_MAX]) {
+static bool parse_delim(Cursor *c, const char *key, char out[TATUM_COMMENT_DELIM_MAX]) {
     int value_line = c->line;
     char value[CONFIG_KEY_MAX];
     size_t vlen = 0;
@@ -316,8 +309,7 @@ static bool parse_delim(Cursor *c, const char *key,
         return false;
     }
     if (vovf || !delim_ok(value)) {
-        return fail(c, value_line,
-                    "value of '%s' must be 1-3 comment characters", key);
+        return fail(c, value_line, "value of '%s' must be 1-3 comment characters", key);
     }
     (void)snprintf(out, TATUM_COMMENT_DELIM_MAX, "%s", value);
     return true;
@@ -345,8 +337,7 @@ static bool parse_comment_entry(Cursor *c, TatumConfig *cfg) {
     }
     if (*c->p == '}') {
         c->p++;
-        return fail(c, entry_line,
-                    "comment entry requires 'line' or 'start' and 'end'");
+        return fail(c, entry_line, "comment entry requires 'line' or 'start' and 'end'");
     }
 
     for (;;) {
@@ -370,13 +361,11 @@ static bool parse_comment_entry(Cursor *c, TatumConfig *cfg) {
         bool is_end_key = strcmp(key, "end") == 0;
         bool is_keep_key = strcmp(key, "keep") == 0;
         if (!is_line_key && !is_start_key && !is_end_key && !is_keep_key) {
-            return fail(c, key_line, "unknown key '%s' in comment entry",
-                        key);
+            return fail(c, key_line, "unknown key '%s' in comment entry", key);
         }
         if ((is_line_key && have_line) || (is_start_key && have_start) ||
             (is_end_key && have_end) || (is_keep_key && have_keep)) {
-            return fail(c, key_line, "duplicate key '%s' in comment entry",
-                        key);
+            return fail(c, key_line, "duplicate key '%s' in comment entry", key);
         }
 
         if (!skip_ws(c)) {
@@ -394,8 +383,7 @@ static bool parse_comment_entry(Cursor *c, TatumConfig *cfg) {
             bool value = false;
             int value_line = c->line;
             if (!parse_bool(c, &value)) {
-                return fail(c, value_line,
-                            "value of 'keep' must be a boolean");
+                return fail(c, value_line, "value of 'keep' must be a boolean");
             }
             keep = value;
             have_keep = true;
@@ -437,41 +425,34 @@ static bool parse_comment_entry(Cursor *c, TatumConfig *cfg) {
     TatumComment rule;
     memset(&rule, 0, sizeof rule);
     if (have_line && have_start) {
-        return fail(c, entry_line,
-                    "comment entry must use either 'line' or 'start'");
+        return fail(c, entry_line, "comment entry must use either 'line' or 'start'");
     }
     if (have_line) {
         if (have_end) {
-            return fail(c, entry_line,
-                        "line comment entry must not have 'end'");
+            return fail(c, entry_line, "line comment entry must not have 'end'");
         }
         rule.is_block = 0;
         rule.keep = have_keep ? (keep ? 1 : 0) : 1;
         memcpy(rule.start, linech, sizeof rule.start);
     } else if (have_start) {
         if (!have_end) {
-            return fail(c, entry_line,
-                        "block comment entry requires 'end'");
+            return fail(c, entry_line, "block comment entry requires 'end'");
         }
         rule.is_block = 1;
         rule.keep = have_keep ? (keep ? 1 : 0) : 0;
         memcpy(rule.start, start, sizeof rule.start);
         memcpy(rule.end, end, sizeof rule.end);
     } else {
-        return fail(c, entry_line,
-                    "comment entry requires 'line' or 'start' and 'end'");
+        return fail(c, entry_line, "comment entry requires 'line' or 'start' and 'end'");
     }
 
     for (int i = 0; i < cfg->n_comments; i++) {
         if (strcmp(cfg->comments[i].start, rule.start) == 0) {
-            return fail(c, entry_line, "duplicate comment delimiter '%s'",
-                        rule.start);
+            return fail(c, entry_line, "duplicate comment delimiter '%s'", rule.start);
         }
     }
     if (cfg->n_comments >= TATUM_MAX_COMMENTS) {
-        return fail(c, entry_line,
-                    "too many comment entries (at most %d)",
-                    TATUM_MAX_COMMENTS);
+        return fail(c, entry_line, "too many comment entries (at most %d)", TATUM_MAX_COMMENTS);
     }
     cfg->comments[cfg->n_comments++] = rule;
     return true;
@@ -510,9 +491,7 @@ static bool parse_suppress_array(Cursor *c, TatumConfig *cfg, int key_line) {
         }
         DiagSuppressStatus st = diag_suppress_check(value);
         if (st == DIAG_SUPPRESS_IS_ERROR) {
-            return fail(c, value_line,
-                        "suppress '%s': error codes cannot be suppressed",
-                        value);
+            return fail(c, value_line, "suppress '%s': error codes cannot be suppressed", value);
         }
         if (st != DIAG_SUPPRESS_OK) {
             return fail(c, value_line, "invalid suppress spec '%s'", value);
@@ -526,9 +505,7 @@ static bool parse_suppress_array(Cursor *c, TatumConfig *cfg, int key_line) {
         }
         if (!dup) {
             if (cfg->n_suppress >= TATUM_MAX_SUPPRESS) {
-                return fail(c, key_line,
-                            "too many suppress specs (limit %d)",
-                            TATUM_MAX_SUPPRESS);
+                return fail(c, key_line, "too many suppress specs (limit %d)", TATUM_MAX_SUPPRESS);
             }
             memcpy(cfg->suppress[cfg->n_suppress], value, strlen(value) + 1);
             cfg->n_suppress++;
@@ -669,8 +646,7 @@ static KeyKind key_kind(const char *key) {
 }
 
 /* 旧键 "comment"：改写首条行注释规则（不存在时追加一条保留的行注释） */
-static bool apply_comment_char(Cursor *c, TatumConfig *cfg, int value_line,
-                               char ch) {
+static bool apply_comment_char(Cursor *c, TatumConfig *cfg, int value_line, char ch) {
     if (!config_comment_char_ok(ch)) {
         return fail(c, value_line, "invalid comment character '%c'", ch);
     }
@@ -682,9 +658,7 @@ static bool apply_comment_char(Cursor *c, TatumConfig *cfg, int value_line,
         }
     }
     if (cfg->n_comments >= TATUM_MAX_COMMENTS) {
-        return fail(c, value_line,
-                    "too many comment entries (at most %d)",
-                    TATUM_MAX_COMMENTS);
+        return fail(c, value_line, "too many comment entries (at most %d)", TATUM_MAX_COMMENTS);
     }
     TatumComment *r = &cfg->comments[cfg->n_comments++];
     memset(r, 0, sizeof *r);
@@ -797,10 +771,8 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
         if (kind == KEY_SUPPRESS && seen_suppress) {
             return fail(c, key_line, "duplicate key 'suppress'");
         }
-        if ((kind == KEY_COMMENT && seen_comments) ||
-            (kind == KEY_COMMENTS && seen_comment)) {
-            return fail(c, key_line,
-                        "'comment' and 'comments' are mutually exclusive");
+        if ((kind == KEY_COMMENT && seen_comments) || (kind == KEY_COMMENTS && seen_comment)) {
+            return fail(c, key_line, "'comment' and 'comments' are mutually exclusive");
         }
 
         if (!skip_ws(c)) {
@@ -818,16 +790,14 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
         if (kind == KEY_LINE_MARKERS) {
             bool value = false;
             if (!parse_bool(c, &value)) {
-                return fail(c, value_line,
-                            "value of 'line-markers' must be a boolean");
+                return fail(c, value_line, "value of 'line-markers' must be a boolean");
             }
             cfg->line_markers = value ? 1 : 0;
             seen_markers = true;
         } else if (kind == KEY_DEBUG_INFO) {
             bool value = false;
             if (!parse_bool(c, &value)) {
-                return fail(c, value_line,
-                            "value of 'debug-info' must be a boolean");
+                return fail(c, value_line, "value of 'debug-info' must be a boolean");
             }
             cfg->debug_info = value ? 1 : 0;
             seen_debug_info = true;
@@ -842,15 +812,13 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
             size_t vlen = 0;
             bool vovf = false;
             if (*c->p != '"') {
-                return fail(c, value_line,
-                            "value of '%s' must be a string", key);
+                return fail(c, value_line, "value of '%s' must be a string", key);
             }
             if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
                 return false;
             }
             if (vovf || vlen != 1) {
-                return fail(c, value_line,
-                            "value of '%s' must be a single character", key);
+                return fail(c, value_line, "value of '%s' must be a single character", key);
             }
             if (!apply_comment_char(c, cfg, value_line, value[0])) {
                 return false;
@@ -862,14 +830,12 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
             size_t vlen = 0;
             bool vovf = false;
             if (*c->p != '"') {
-                return fail(c, value_line,
-                            "value of '%s' must be a string", key);
+                return fail(c, value_line, "value of '%s' must be a string", key);
             }
             if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
                 return false;
             }
-            if (vovf || (strcmp(value, "keep") != 0 &&
-                         strcmp(value, "discard") != 0)) {
+            if (vovf || (strcmp(value, "keep") != 0 && strcmp(value, "discard") != 0)) {
                 return fail(c, value_line,
                             "invalid value of 'comment-priority' "
                             "(expected 'keep' or 'discard')");
@@ -881,14 +847,12 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
             size_t vlen = 0;
             bool vovf = false;
             if (*c->p != '"') {
-                return fail(c, value_line,
-                            "value of '%s' must be a string", key);
+                return fail(c, value_line, "value of '%s' must be a string", key);
             }
             if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
                 return false;
             }
-            if (vovf || (strcmp(value, "normalize") != 0 &&
-                         strcmp(value, "preserve") != 0)) {
+            if (vovf || (strcmp(value, "normalize") != 0 && strcmp(value, "preserve") != 0)) {
                 return fail(c, value_line,
                             "invalid value of 'whitespace' "
                             "(expected 'normalize' or 'preserve')");
@@ -900,14 +864,12 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
             size_t vlen = 0;
             bool vovf = false;
             if (*c->p != '"') {
-                return fail(c, value_line,
-                            "value of '%s' must be a string", key);
+                return fail(c, value_line, "value of '%s' must be a string", key);
             }
             if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
                 return false;
             }
-            if (vovf || (strcmp(value, "keep") != 0 &&
-                         strcmp(value, "drop") != 0)) {
+            if (vovf || (strcmp(value, "keep") != 0 && strcmp(value, "drop") != 0)) {
                 return fail(c, value_line,
                             "invalid value of 'empty-ws' "
                             "(expected 'keep' or 'drop')");
@@ -917,8 +879,7 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
         } else if (kind == KEY_COMMENT_NESTING) {
             bool value = false;
             if (!parse_bool(c, &value)) {
-                return fail(c, value_line,
-                            "value of 'comment-nesting' must be a boolean");
+                return fail(c, value_line, "value of 'comment-nesting' must be a boolean");
             }
             cfg->comment_nesting = value ? 1 : 0;
             seen_nesting = true;
@@ -947,42 +908,36 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
             size_t vlen = 0;
             bool vovf = false;
             if (*c->p != '"') {
-                return fail(c, value_line,
-                            "value of '%s' must be a string", key);
+                return fail(c, value_line, "value of '%s' must be a string", key);
             }
             if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
                 return false;
             }
-            if (vovf || (strcmp(value, "auto") != 0 &&
-                         strcmp(value, "none") != 0)) {
+            if (vovf || (strcmp(value, "auto") != 0 && strcmp(value, "none") != 0)) {
                 return fail(c, value_line,
                             "invalid value of 'branch-relax' "
                             "(expected 'auto' or 'none')");
             }
             cfg->branch_relax =
-                strcmp(value, "none") == 0 ? TATUM_BRANCH_RELAX_NONE
-                                           : TATUM_BRANCH_RELAX_AUTO;
+                strcmp(value, "none") == 0 ? TATUM_BRANCH_RELAX_NONE : TATUM_BRANCH_RELAX_AUTO;
             seen_branch_relax = true;
         } else if (kind == KEY_NUMBER_OVERFLOW) {
             char value[CONFIG_KEY_MAX];
             size_t vlen = 0;
             bool vovf = false;
             if (*c->p != '"') {
-                return fail(c, value_line,
-                            "value of '%s' must be a string", key);
+                return fail(c, value_line, "value of '%s' must be a string", key);
             }
             if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
                 return false;
             }
-            if (vovf || (strcmp(value, "error") != 0 &&
-                         strcmp(value, "warn") != 0)) {
+            if (vovf || (strcmp(value, "error") != 0 && strcmp(value, "warn") != 0)) {
                 return fail(c, value_line,
                             "invalid value of 'number-overflow' "
                             "(expected 'error' or 'warn')");
             }
-            cfg->number_overflow =
-                strcmp(value, "warn") == 0 ? TATUM_NUMBER_OVERFLOW_WARN
-                                           : TATUM_NUMBER_OVERFLOW_ERROR;
+            cfg->number_overflow = strcmp(value, "warn") == 0 ? TATUM_NUMBER_OVERFLOW_WARN
+                                                              : TATUM_NUMBER_OVERFLOW_ERROR;
             seen_number_overflow = true;
         } else if (kind == KEY_SUPPRESS) {
             if (!parse_suppress_array(c, cfg, key_line)) {
@@ -994,20 +949,16 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
             size_t vlen = 0;
             bool vovf = false;
             if (*c->p != '"') {
-                return fail(c, value_line,
-                            "value of '%s' must be a string", key);
+                return fail(c, value_line, "value of '%s' must be a string", key);
             }
             if (!parse_string(c, value, sizeof value, &vlen, &vovf)) {
                 return false;
             }
             if (vovf || vlen != 1) {
-                return fail(c, value_line,
-                            "value of '%s' must be a single character", key);
+                return fail(c, value_line, "value of '%s' must be a single character", key);
             }
             if (!config_prefix_char_ok(value[0])) {
-                return fail(c, value_line,
-                            "invalid directive prefix character '%c'",
-                            value[0]);
+                return fail(c, value_line, "invalid directive prefix character '%c'", value[0]);
             }
             cfg->directive_prefix = value[0];
             seen_prefix = true;
@@ -1037,8 +988,7 @@ static bool parse_object(Cursor *c, TatumConfig *cfg) {
 finish:
     for (int i = 0; i < cfg->n_comments; i++) {
         if (cfg->comments[i].start[0] == cfg->directive_prefix) {
-            return fail(c, comment_line,
-                        "comment delimiter and directive prefix must differ");
+            return fail(c, comment_line, "comment delimiter and directive prefix must differ");
         }
     }
 
@@ -1051,8 +1001,7 @@ finish:
     return true;
 }
 
-ConfigStatus config_parse_text(const char *text, TatumConfig *cfg,
-                               ConfigError *err) {
+ConfigStatus config_parse_text(const char *text, TatumConfig *cfg, ConfigError *err) {
     if (err) {
         err->line = 0;
         err->message[0] = '\0';
@@ -1076,8 +1025,7 @@ ConfigStatus config_parse_text(const char *text, TatumConfig *cfg,
     return CONFIG_OK;
 }
 
-ConfigStatus config_load_file(const char *path, TatumConfig *cfg,
-                              ConfigError *err) {
+ConfigStatus config_load_file(const char *path, TatumConfig *cfg, ConfigError *err) {
     if (err) {
         err->line = 0;
         err->message[0] = '\0';
@@ -1189,15 +1137,13 @@ void config_print(FILE *fp, const TatumConfig *cfg) {
     fputs(cfg->empty_ws_drop ? "\"drop\"" : "\"keep\"", fp);
     fputs(",\n  \"comment-nesting\": ", fp);
     fputs(cfg->comment_nesting ? "true" : "false", fp);
-    fprintf(fp, ",\n  \"max-depth\": %d,\n  \"max-include\": %d", cfg->max_depth,
-            cfg->max_include);
+    fprintf(fp, ",\n  \"max-depth\": %d,\n  \"max-include\": %d", cfg->max_depth, cfg->max_include);
     fprintf(fp, ",\n  \"max-rep\": %d", cfg->max_rep);
     fprintf(fp, ",\n  \"read-buffer\": %d", cfg->read_buffer);
     fprintf(fp, ",\n  \"branch-relax\": \"%s\"",
             cfg->branch_relax == TATUM_BRANCH_RELAX_NONE ? "none" : "auto");
     fprintf(fp, ",\n  \"number-overflow\": \"%s\"",
-            cfg->number_overflow == TATUM_NUMBER_OVERFLOW_WARN ? "warn"
-                                                              : "error");
+            cfg->number_overflow == TATUM_NUMBER_OVERFLOW_WARN ? "warn" : "error");
     fputs(",\n  \"suppress\": [", fp);
     for (int i = 0; i < cfg->n_suppress; i++) {
         if (i > 0) {

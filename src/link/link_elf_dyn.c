@@ -68,8 +68,7 @@ typedef struct {
     uint64_t memsz;
 } ElfSeg;
 
-static bool vaddr_to_off(const ElfSeg *segs, size_t n, uint64_t va,
-                         uint64_t *out) {
+static bool vaddr_to_off(const ElfSeg *segs, size_t n, uint64_t va, uint64_t *out) {
     for (size_t i = 0; i < n; i++) {
         if (va >= segs[i].vaddr && va < segs[i].vaddr + segs[i].filesz) {
             *out = segs[i].offset + (va - segs[i].vaddr);
@@ -82,8 +81,7 @@ static bool vaddr_to_off(const ElfSeg *segs, size_t n, uint64_t va,
 static bool lib_add_export(LinkElfLib *lib, const char *name, int type) {
     if (lib->n_exports == lib->cap_exports) {
         size_t cap = lib->cap_exports ? lib->cap_exports * 2 : 64;
-        lib->exports = (char **)tatum_xrealloc(
-            lib->exports, cap * sizeof *lib->exports);
+        lib->exports = (char **)tatum_xrealloc(lib->exports, cap * sizeof *lib->exports);
         lib->types = (int *)tatum_xrealloc(lib->types, cap * sizeof *lib->types);
         lib->cap_exports = cap;
     }
@@ -93,8 +91,7 @@ static bool lib_add_export(LinkElfLib *lib, const char *name, int type) {
     return true;
 }
 
-static void lib_add_syms(LinkElfLib *lib, const uint8_t *data,
-                         uint64_t sym_off, uint64_t count,
+static void lib_add_syms(LinkElfLib *lib, const uint8_t *data, uint64_t sym_off, uint64_t count,
                          const uint8_t *dynstr, size_t str_size) {
     for (uint64_t i = 1; i < count; i++) {
         const uint8_t *se = data + sym_off + (size_t)i * 24;
@@ -102,25 +99,21 @@ static void lib_add_syms(LinkElfLib *lib, const uint8_t *data,
         unsigned bind = info >> 4;
         unsigned type = info & 0xF;
         uint16_t shndx = link_rd16(se + 6);
-        if ((bind != ELF_STB_GLOBAL && bind != ELF_STB_WEAK) ||
-            shndx == ELF_SHN_UNDEF || type == ELF_STT_SECTION ||
-            type == ELF_STT_FILE) {
+        if ((bind != ELF_STB_GLOBAL && bind != ELF_STB_WEAK) || shndx == ELF_SHN_UNDEF ||
+            type == ELF_STT_SECTION || type == ELF_STT_FILE) {
             continue;
         }
         const char *nm = elf_str(dynstr, link_rd32(se + 0), str_size);
         if (!nm || !nm[0]) {
             continue;
         }
-        lib_add_export(lib, nm, type == ELF_STT_OBJECT
-                                    ? 1
-                                    : type == ELF_STT_TLS ? 3 : 2);
+        lib_add_export(lib, nm, type == ELF_STT_OBJECT ? 1 : type == ELF_STT_TLS ? 3 : 2);
     }
 }
 
 /* 从 PT_DYNAMIC 的标签里取 SONAME；dyn_off 是 .dynamic 的文件偏移。 */
-static const char *dyn_soname(const uint8_t *data, uint64_t dyn_off,
-                              uint64_t dyn_size, const uint8_t *dynstr,
-                              size_t str_size) {
+static const char *dyn_soname(const uint8_t *data, uint64_t dyn_off, uint64_t dyn_size,
+                              const uint8_t *dynstr, size_t str_size) {
     for (uint64_t p = 0; p + 16 <= dyn_size; p += 16) {
         uint64_t tag = link_rd64(data + dyn_off + p);
         uint64_t val = link_rd64(data + dyn_off + p + 8);
@@ -134,8 +127,7 @@ static const char *dyn_soname(const uint8_t *data, uint64_t dyn_off,
     return NULL;
 }
 
-static bool gnu_hash_count(const uint8_t *data, size_t len, uint64_t off,
-                           uint32_t *out) {
+static bool gnu_hash_count(const uint8_t *data, size_t len, uint64_t off, uint32_t *out) {
     if (!in_range((size_t)off, 16, len)) {
         return false;
     }
@@ -182,8 +174,7 @@ static bool gnu_hash_count(const uint8_t *data, size_t len, uint64_t off,
 
 /* ---------------- ELF32 ET_DYN 导出读取（ADR-0222 D3） ---------------- */
 
-static void lib_add_syms32(LinkElfLib *lib, const uint8_t *data,
-                           uint32_t sym_off, uint32_t count,
+static void lib_add_syms32(LinkElfLib *lib, const uint8_t *data, uint32_t sym_off, uint32_t count,
                            const uint8_t *dynstr, size_t str_size) {
     for (uint32_t i = 1; i < count; i++) {
         const uint8_t *se = data + sym_off + (size_t)i * 16;
@@ -191,31 +182,26 @@ static void lib_add_syms32(LinkElfLib *lib, const uint8_t *data,
         unsigned bind = info >> 4;
         unsigned type = info & 0xF;
         uint16_t shndx = link_rd16(se + 14);
-        if ((bind != ELF_STB_GLOBAL && bind != ELF_STB_WEAK) ||
-            shndx == ELF_SHN_UNDEF || type == ELF_STT_SECTION ||
-            type == ELF_STT_FILE) {
+        if ((bind != ELF_STB_GLOBAL && bind != ELF_STB_WEAK) || shndx == ELF_SHN_UNDEF ||
+            type == ELF_STT_SECTION || type == ELF_STT_FILE) {
             continue;
         }
         const char *nm = elf_str(dynstr, link_rd32(se + 0), str_size);
         if (!nm || !nm[0]) {
             continue;
         }
-        lib_add_export(lib, nm, type == ELF_STT_OBJECT
-                                    ? 1
-                                    : type == ELF_STT_TLS ? 3 : 2);
+        lib_add_export(lib, nm, type == ELF_STT_OBJECT ? 1 : type == ELF_STT_TLS ? 3 : 2);
     }
 }
 
-static bool elf32_lib_load(const char *src, const uint8_t *data, size_t len,
-                           LinkElfLib *out) {
+static bool elf32_lib_load(const char *src, const uint8_t *data, size_t len, LinkElfLib *out) {
     memset(out, 0, sizeof *out);
     out->name = str_dup(src ? src : "tatum-link");
     if (!data || len < 52) {
         diag_error_c("LK014", out->name, 0, "file is too small to be an ELF");
         return false;
     }
-    if (data[4] != 1 || data[5] != 1 || link_rd16(data + 16) != 3 ||
-        link_rd16(data + 18) != 3) {
+    if (data[4] != 1 || data[5] != 1 || link_rd16(data + 16) != 3 || link_rd16(data + 18) != 3) {
         diag_error_c("LK014", out->name, 0,
                      "unsupported shared object (need ELF32 LE ET_DYN i386)");
         return false;
@@ -229,8 +215,7 @@ static bool elf32_lib_load(const char *src, const uint8_t *data, size_t len,
     if (have_sh) {
         int dynsym = -1;
         for (uint16_t i = 1; i < shnum; i++) {
-            if (link_rd32(data + shoff + (size_t)i * shentsize + 4) ==
-                ELF_SHT_DYNSYM) {
+            if (link_rd32(data + shoff + (size_t)i * shentsize + 4) == ELF_SHT_DYNSYM) {
                 dynsym = i;
                 break;
             }
@@ -244,22 +229,18 @@ static bool elf32_lib_load(const char *src, const uint8_t *data, size_t len,
             }
             uint32_t sym_off = link_rd32(sh + 16);
             uint32_t sym_size = link_rd32(sh + 20);
-            if (strndx == 0 || strndx >= shnum ||
-                !in_range(sym_off, sym_size, len)) {
-                diag_error_c("LK014", out->name, 0,
-                             "dynamic symbol table is invalid");
+            if (strndx == 0 || strndx >= shnum || !in_range(sym_off, sym_size, len)) {
+                diag_error_c("LK014", out->name, 0, "dynamic symbol table is invalid");
                 return false;
             }
             const uint8_t *strsh = data + shoff + (size_t)strndx * shentsize;
             uint32_t str_off = link_rd32(strsh + 16);
             uint32_t str_size = link_rd32(strsh + 20);
             if (!in_range(str_off, str_size, len)) {
-                diag_error_c("LK014", out->name, 0,
-                             "dynamic string table is out of range");
+                diag_error_c("LK014", out->name, 0, "dynamic string table is out of range");
                 return false;
             }
-            lib_add_syms32(out, data, sym_off, sym_size / entsize,
-                           data + str_off, str_size);
+            lib_add_syms32(out, data, sym_off, sym_size / entsize, data + str_off, str_size);
             for (uint16_t i = 1; i < shnum; i++) {
                 const uint8_t *dsh = data + shoff + (size_t)i * shentsize;
                 if (link_rd32(dsh + 4) != 6 /* SHT_DYNAMIC */) {
@@ -292,8 +273,7 @@ static bool elf32_lib_load(const char *src, const uint8_t *data, size_t len,
     uint32_t phoff = link_rd32(data + 28);
     uint16_t phentsize = link_rd16(data + 42);
     uint16_t phnum = link_rd16(data + 44);
-    if (phentsize < 32 || phnum == 0 ||
-        !in_range(phoff, (size_t)phnum * phentsize, len)) {
+    if (phentsize < 32 || phnum == 0 || !in_range(phoff, (size_t)phnum * phentsize, len)) {
         diag_error_c("LK014", out->name, 0, "program headers are invalid");
         return false;
     }
@@ -331,17 +311,29 @@ static bool elf32_lib_load(const char *src, const uint8_t *data, size_t len,
             break;
         }
         switch (tag) {
-        case ELF_DT_STRTAB: strtab_va = val; break;
-        case ELF_DT_SYMTAB: symtab_va = val; break;
-        case ELF_DT_STRSZ: str_size = val; break;
-        case ELF_DT_HASH: hash_va = val; have_hash = true; break;
-        case ELF_DT_GNU_HASH: gnu_va = val; have_gnu = true; break;
-        default: break;
+        case ELF_DT_STRTAB:
+            strtab_va = val;
+            break;
+        case ELF_DT_SYMTAB:
+            symtab_va = val;
+            break;
+        case ELF_DT_STRSZ:
+            str_size = val;
+            break;
+        case ELF_DT_HASH:
+            hash_va = val;
+            have_hash = true;
+            break;
+        case ELF_DT_GNU_HASH:
+            gnu_va = val;
+            have_gnu = true;
+            break;
+        default:
+            break;
         }
     }
     uint64_t sym_off = 0, str_off = 0;
-    if (!strtab_va || !symtab_va || !str_size ||
-        !vaddr_to_off(segs, nseg, strtab_va, &str_off) ||
+    if (!strtab_va || !symtab_va || !str_size || !vaddr_to_off(segs, nseg, strtab_va, &str_off) ||
         !vaddr_to_off(segs, nseg, symtab_va, &sym_off) ||
         !in_range((size_t)str_off, (size_t)str_size, len)) {
         free(segs);
@@ -351,8 +343,7 @@ static bool elf32_lib_load(const char *src, const uint8_t *data, size_t len,
     uint32_t count = 0;
     if (have_hash) {
         uint64_t hash_off;
-        if (!vaddr_to_off(segs, nseg, hash_va, &hash_off) ||
-            !in_range((size_t)hash_off, 8, len)) {
+        if (!vaddr_to_off(segs, nseg, hash_va, &hash_off) || !in_range((size_t)hash_off, 8, len)) {
             free(segs);
             diag_error_c("LK014", out->name, 0, "DT_HASH is invalid");
             return false;
@@ -360,8 +351,7 @@ static bool elf32_lib_load(const char *src, const uint8_t *data, size_t len,
         count = link_rd32(data + hash_off + 4);
     } else if (have_gnu) {
         uint64_t gnu_off;
-        if (!vaddr_to_off(segs, nseg, gnu_va, &gnu_off) ||
-            !in_range((size_t)gnu_off, 16, len)) {
+        if (!vaddr_to_off(segs, nseg, gnu_va, &gnu_off) || !in_range((size_t)gnu_off, 16, len)) {
             free(segs);
             diag_error_c("LK014", out->name, 0, "DT_GNU_HASH is invalid");
             return false;
@@ -392,8 +382,7 @@ static bool elf32_lib_load(const char *src, const uint8_t *data, size_t len,
                 uint64_t at = chains + (idx - symoffset) * 4;
                 if (!in_range((size_t)at, 4, len)) {
                     free(segs);
-                    diag_error_c("LK014", out->name, 0,
-                                 "DT_GNU_HASH is invalid");
+                    diag_error_c("LK014", out->name, 0, "DT_GNU_HASH is invalid");
                     return false;
                 }
                 uint32_t h = link_rd32(data + at);
@@ -412,25 +401,31 @@ static bool elf32_lib_load(const char *src, const uint8_t *data, size_t len,
         diag_error_c("LK014", out->name, 0, "cannot determine symbol count");
         return false;
     }
-    lib_add_syms32(out, data, (uint32_t)sym_off, count, data + str_off,
-                   (size_t)str_size);
+    lib_add_syms32(out, data, (uint32_t)sym_off, count, data + str_off, (size_t)str_size);
     free(segs);
     return true;
 }
 
-bool link_elf_lib_load_mem(const char *name, const uint8_t *data, size_t len,
-                          LinkElfLib *out) {
-    if (data && len >= 5 && memcmp(data, "\x7f" "ELF", 4) == 0 && data[4] == 1) {
+bool link_elf_lib_load_mem(const char *name, const uint8_t *data, size_t len, LinkElfLib *out) {
+    if (data && len >= 5 &&
+        memcmp(data,
+               "\x7f"
+               "ELF",
+               4) == 0 &&
+        data[4] == 1) {
         return elf32_lib_load(name, data, len, out);
     }
     memset(out, 0, sizeof *out);
     out->name = str_dup(name ? name : "");
-    if (!data || len < 64 || memcmp(data, "\x7f" "ELF", 4) != 0) {
+    if (!data || len < 64 ||
+        memcmp(data,
+               "\x7f"
+               "ELF",
+               4) != 0) {
         diag_error_c("LK014", out->name, 0, "not an ELF64 shared object");
         return false;
     }
-    if (data[4] != 2 || data[5] != 1 || link_rd16(data + 16) != 3 ||
-        link_rd16(data + 18) != 62) {
+    if (data[4] != 2 || data[5] != 1 || link_rd16(data + 16) != 3 || link_rd16(data + 18) != 62) {
         diag_error_c("LK014", out->name, 0,
                      "unsupported shared object (need ELF64 LE ET_DYN x86-64)");
         return false;
@@ -461,30 +456,26 @@ bool link_elf_lib_load_mem(const char *name, const uint8_t *data, size_t len,
             uint64_t sym_size = link_rd64(sh + 32);
             if (strndx == 0 || strndx >= shnum ||
                 !in_range((size_t)sym_off, (size_t)sym_size, len)) {
-                diag_error_c("LK014", out->name, 0,
-                             "dynamic symbol table is invalid");
+                diag_error_c("LK014", out->name, 0, "dynamic symbol table is invalid");
                 return false;
             }
             const uint8_t *strsh = data + shoff + (size_t)strndx * shentsize;
             uint64_t str_off = link_rd64(strsh + 24);
             uint64_t str_size = link_rd64(strsh + 32);
             if (!in_range((size_t)str_off, (size_t)str_size, len)) {
-                diag_error_c("LK014", out->name, 0,
-                             "dynamic string table is out of range");
+                diag_error_c("LK014", out->name, 0, "dynamic string table is out of range");
                 return false;
             }
             uint64_t count = sym_size / entsize;
-            lib_add_syms(out, data, sym_off, count, data + str_off,
-                         (size_t)str_size);
+            lib_add_syms(out, data, sym_off, count, data + str_off, (size_t)str_size);
             /* SONAME 仍从 .dynamic 取；没有节头时也无所谓。 */
             for (uint16_t i = 1; i < shnum; i++) {
                 const uint8_t *dsh = data + shoff + (size_t)i * shentsize;
                 if (link_rd32(dsh + 4) != 6 /* SHT_DYNAMIC */) {
                     continue;
                 }
-                const char *soname =
-                    dyn_soname(data, link_rd64(dsh + 24), link_rd64(dsh + 32),
-                               data + str_off, (size_t)str_size);
+                const char *soname = dyn_soname(data, link_rd64(dsh + 24), link_rd64(dsh + 32),
+                                                data + str_off, (size_t)str_size);
                 if (soname && soname[0]) {
                     free(out->name);
                     out->name = str_dup(soname);
@@ -499,8 +490,7 @@ bool link_elf_lib_load_mem(const char *name, const uint8_t *data, size_t len,
     uint64_t phoff = link_rd64(data + 32);
     uint16_t phentsize = link_rd16(data + 54);
     uint16_t phnum = link_rd16(data + 56);
-    if (phentsize < 56 || phnum == 0 ||
-        !in_range((size_t)phoff, (size_t)phnum * phentsize, len)) {
+    if (phentsize < 56 || phnum == 0 || !in_range((size_t)phoff, (size_t)phnum * phentsize, len)) {
         diag_error_c("LK014", out->name, 0, "program headers are invalid");
         return false;
     }
@@ -539,21 +529,33 @@ bool link_elf_lib_load_mem(const char *name, const uint8_t *data, size_t len,
             break;
         }
         switch (tag) {
-        case ELF_DT_STRTAB: strtab_va = val; break;
-        case ELF_DT_SYMTAB: symtab_va = val; break;
-        case ELF_DT_STRSZ: str_size = val; break;
-        case ELF_DT_HASH: hash_va = val; have_hash = true; break;
-        case ELF_DT_GNU_HASH: gnu_va = val; have_gnu = true; break;
+        case ELF_DT_STRTAB:
+            strtab_va = val;
+            break;
+        case ELF_DT_SYMTAB:
+            symtab_va = val;
+            break;
+        case ELF_DT_STRSZ:
+            str_size = val;
+            break;
+        case ELF_DT_HASH:
+            hash_va = val;
+            have_hash = true;
+            break;
+        case ELF_DT_GNU_HASH:
+            gnu_va = val;
+            have_gnu = true;
+            break;
         case ELF_DT_SONAME:
             soname_off = val;
             have_soname = true;
             break;
-        default: break;
+        default:
+            break;
         }
     }
     uint64_t sym_off = 0, str_off = 0;
-    if (!strtab_va || !symtab_va || !str_size ||
-        !vaddr_to_off(segs, nseg, strtab_va, &str_off) ||
+    if (!strtab_va || !symtab_va || !str_size || !vaddr_to_off(segs, nseg, strtab_va, &str_off) ||
         !vaddr_to_off(segs, nseg, symtab_va, &sym_off) ||
         !in_range((size_t)str_off, (size_t)str_size, len)) {
         free(segs);
@@ -563,8 +565,7 @@ bool link_elf_lib_load_mem(const char *name, const uint8_t *data, size_t len,
     uint32_t count = 0;
     if (have_hash) {
         uint64_t hash_off;
-        if (!vaddr_to_off(segs, nseg, hash_va, &hash_off) ||
-            !in_range((size_t)hash_off, 8, len)) {
+        if (!vaddr_to_off(segs, nseg, hash_va, &hash_off) || !in_range((size_t)hash_off, 8, len)) {
             free(segs);
             diag_error_c("LK014", out->name, 0, "DT_HASH is invalid");
             return false;
@@ -587,8 +588,7 @@ bool link_elf_lib_load_mem(const char *name, const uint8_t *data, size_t len,
         return false;
     }
     if (have_soname) {
-        const char *soname = elf_str(data + str_off, (size_t)soname_off,
-                                     (size_t)str_size);
+        const char *soname = elf_str(data + str_off, (size_t)soname_off, (size_t)str_size);
         if (soname && soname[0]) {
             free(out->name);
             out->name = str_dup(soname);
@@ -599,8 +599,7 @@ bool link_elf_lib_load_mem(const char *name, const uint8_t *data, size_t len,
     return true;
 }
 
-bool link_elf_lib_load_file(const char *path, const char *name,
-                            LinkElfLib *out) {
+bool link_elf_lib_load_file(const char *path, const char *name, LinkElfLib *out) {
     FILE *f = fopen(path, "rb");
     if (!f) {
         memset(out, 0, sizeof *out);
@@ -699,19 +698,18 @@ bool link_elf_imports_resolve(LinkImage *img, LinkElfLib *libs, size_t n_libs) {
             }
         }
         if (!found) {
-            diag_error_c(n_libs > 0 ? "LK015" : "LK005", "tatum-link", 0,
-                         "undefined symbol '%s'", s->name);
+            diag_error_c(n_libs > 0 ? "LK015" : "LK005", "tatum-link", 0, "undefined symbol '%s'",
+                         s->name);
             return false;
         }
         if (type == 1 || type == 3) {
-            diag_error_c("LK017", libs[hit].name, 0,
-                         "data or TLS symbol '%s' cannot be imported",
+            diag_error_c("LK017", libs[hit].name, 0, "data or TLS symbol '%s' cannot be imported",
                          s->name);
             return false;
         }
         if (plt < 0) {
-            plt = link_section_find_or_add(
-                img, ".plt", ELF_SHF_ALLOC | ELF_SHF_EXECINSTR, 16, false);
+            plt =
+                link_section_find_or_add(img, ".plt", ELF_SHF_ALLOC | ELF_SHF_EXECINSTR, 16, false);
             if (plt < 0) {
                 return false;
             }
@@ -724,8 +722,7 @@ bool link_elf_imports_resolve(LinkImage *img, LinkElfLib *libs, size_t n_libs) {
         }
         if (img->n_imports == img->cap_imports) {
             size_t cap = img->cap_imports ? img->cap_imports * 2 : 16;
-            img->imports = (LinkImport *)tatum_xrealloc(
-                img->imports, cap * sizeof *img->imports);
+            img->imports = (LinkImport *)tatum_xrealloc(img->imports, cap * sizeof *img->imports);
             memset(img->imports + img->cap_imports, 0,
                    (cap - img->cap_imports) * sizeof *img->imports);
             img->cap_imports = cap;
@@ -762,26 +759,20 @@ bool link_elf_imports_resolve(LinkImage *img, LinkElfLib *libs, size_t n_libs) {
     size_t dynsz = is32 ? 8 : 16;
     struct {
         const char *name;
-        size_t      size;
-        uint32_t    flags;
-        uint32_t    align;
+        size_t size;
+        uint32_t flags;
+        uint32_t align;
     } secs[] = {
-        {".got.plt", (n + 3) * slot, ELF_SHF_ALLOC | ELF_SHF_WRITE,
-         (uint32_t)slot},
+        {".got.plt", (n + 3) * slot, ELF_SHF_ALLOC | ELF_SHF_WRITE, (uint32_t)slot},
         {".dynsym", (n + 1) * symsz, ELF_SHF_ALLOC, (uint32_t)slot},
         {".dynstr", dynstr_size, ELF_SHF_ALLOC, 1},
-        {is32 ? ".rel.plt" : ".rela.plt", n * relsz, ELF_SHF_ALLOC,
-         (uint32_t)slot},
-        {".dynamic", (img->n_needed + 11) * dynsz,
-         ELF_SHF_ALLOC | ELF_SHF_WRITE, (uint32_t)slot},
+        {is32 ? ".rel.plt" : ".rela.plt", n * relsz, ELF_SHF_ALLOC, (uint32_t)slot},
+        {".dynamic", (img->n_needed + 11) * dynsz, ELF_SHF_ALLOC | ELF_SHF_WRITE, (uint32_t)slot},
     };
     for (size_t i = 0; i < sizeof secs / sizeof secs[0]; i++) {
-        int idx = link_section_find_or_add(img, secs[i].name, secs[i].flags,
-                                           secs[i].align, false);
-        if (idx < 0 || !link_section_append(img, idx, NULL, secs[i].size,
-                                            secs[i].align)) {
-            diag_error_c("LK008", "tatum-link", 0, "cannot create %s",
-                         secs[i].name);
+        int idx = link_section_find_or_add(img, secs[i].name, secs[i].flags, secs[i].align, false);
+        if (idx < 0 || !link_section_append(img, idx, NULL, secs[i].size, secs[i].align)) {
+            diag_error_c("LK008", "tatum-link", 0, "cannot create %s", secs[i].name);
             return false;
         }
     }

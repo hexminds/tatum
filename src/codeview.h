@@ -16,7 +16,7 @@
 
 /* 成功返回 true 且 obj 追加 .debug$S / .debug$T；失败不改 obj。
  * spans 可为 NULL。 */
-bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans,
-                       const LangSrcMap *srcmap, const char *name, bool is64);
+bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans, const LangSrcMap *srcmap,
+                       const char *name, bool is64);
 
 #endif /* TATUM_CODEVIEW_H */

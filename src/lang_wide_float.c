@@ -16,14 +16,14 @@
  * 目标格式的 1 ulp，只在恰好半单位（2R == den）时参与判等。
  */
 
-#define WF_MAX_SIG 8192     /* 保留的有效数字位数（十进制位） */
+#define WF_MAX_SIG 8192      /* 保留的有效数字位数（十进制位） */
 #define WF_EXP_LIMIT 2000000 /* 指数字面量的饱和上限 */
 
 /* uint32 limb 的无符号大整数，小端；n 为有效 limb 数（无前导零）。 */
 typedef struct {
     uint32_t *v;
-    size_t    n;
-    size_t    cap;
+    size_t n;
+    size_t cap;
 } Big;
 
 static bool big_reserve(Big *b, size_t need) {
@@ -50,13 +50,9 @@ static void big_free(Big *b) {
     b->cap = 0;
 }
 
-static bool big_is_zero(const Big *b) {
-    return b->n == 0;
-}
+static bool big_is_zero(const Big *b) { return b->n == 0; }
 
-static bool big_is_odd(const Big *b) {
-    return b->n > 0 && (b->v[0] & 1u) != 0;
-}
+static bool big_is_odd(const Big *b) { return b->n > 0 && (b->v[0] & 1u) != 0; }
 
 static bool big_set_u64(Big *b, uint64_t x) {
     if (!big_reserve(b, x == 0 ? 1 : 2)) {
@@ -148,11 +144,9 @@ static bool big_mul_small(Big *b, uint32_t m) {
 
 /* b *= 5^e；按 5^13（< 2^31）分批，减少乘法次数。 */
 static bool big_mul_pow5(Big *b, uint64_t e) {
-    static const uint32_t pow5[13] = {
-        5u,       25u,       125u,       625u,       3125u,
-        15625u,   78125u,    390625u,    1953125u,   9765625u,
-        48828125u, 244140625u, 1220703125u
-    };
+    static const uint32_t pow5[13] = {5u,        25u,        125u,       625u,     3125u,
+                                      15625u,    78125u,     390625u,    1953125u, 9765625u,
+                                      48828125u, 244140625u, 1220703125u};
     while (e >= 13) {
         if (!big_mul_small(b, pow5[12])) {
             return false;
@@ -212,7 +206,7 @@ static size_t big_bitlen(const Big *b) {
         return 0;
     }
     uint32_t top = b->v[b->n - 1];
-    size_t   bits = 0;
+    size_t bits = 0;
     while (top) {
         bits++;
         top >>= 1;
@@ -236,8 +230,7 @@ static int big_cmp(const Big *x, const Big *y) {
 static void big_sub(Big *x, const Big *y) {
     int64_t borrow = 0;
     for (size_t i = 0; i < x->n; i++) {
-        int64_t t = (int64_t)x->v[i] -
-                    (i < y->n ? (int64_t)y->v[i] : 0) - borrow;
+        int64_t t = (int64_t)x->v[i] - (i < y->n ? (int64_t)y->v[i] : 0) - borrow;
         if (t < 0) {
             t += (int64_t)1 << 32;
             borrow = 1;
@@ -292,7 +285,7 @@ static bool big_div(const Big *num, const Big *den, Big *q, Big *r) {
         return true;
     }
     size_t shift = nb - db;
-    Big    t;
+    Big t;
     memset(&t, 0, sizeof t);
     if (!big_copy(&t, den) || !big_shl(&t, shift)) {
         big_free(&t);
@@ -323,7 +316,7 @@ static bool big_div(const Big *num, const Big *den, Big *q, Big *r) {
 
 /* 解析饱和的十进制指数字符串（可带符号），空串按 0。 */
 static int64_t parse_exp(const char *s, size_t n) {
-    size_t  i = 0;
+    size_t i = 0;
     int64_t sign = 1;
     int64_t v = 0;
     if (i < n && (s[i] == '+' || s[i] == '-')) {
@@ -355,23 +348,21 @@ static void wf_set_inf(uint64_t *lo, uint64_t *hi, int width, bool neg) {
 
 static void wf_set_zero(uint64_t *lo, uint64_t *hi, int width, bool neg) {
     *lo = 0;
-    *hi = width == 10 ? (neg ? 0x8000ULL : 0)
-                      : (neg ? 1ULL << 63 : 0);
+    *hi = width == 10 ? (neg ? 0x8000ULL : 0) : (neg ? 1ULL << 63 : 0);
 }
 
-bool lang_wide_float_bits(const char *text, int width, bool neg,
-                          uint64_t *lo, uint64_t *hi) {
+bool lang_wide_float_bits(const char *text, int width, bool neg, uint64_t *lo, uint64_t *hi) {
     if (!text || !lo || !hi || (width != 10 && width != 16)) {
         return false;
     }
-    const int     p = width == 10 ? 64 : 113;
+    const int p = width == 10 ? 64 : 113;
     const int64_t emin = -16382;
     const int64_t emax = 16383;
     const int64_t bias = 16383;
 
-    bool  ok = false;
+    bool ok = false;
     char *clean = NULL;
-    Big   m, N, D, num, den, q, r, tmp, r2;
+    Big m, N, D, num, den, q, r, tmp, r2;
     memset(&m, 0, sizeof m);
     memset(&N, 0, sizeof N);
     memset(&D, 0, sizeof D);
@@ -396,9 +387,9 @@ bool lang_wide_float_bits(const char *text, int width, bool neg,
     clean[cn] = '\0';
 
     const char *s = clean;
-    size_t      n = cn;
-    size_t      i = 0;
-    bool        is_hex = false;
+    size_t n = cn;
+    size_t i = 0;
+    bool is_hex = false;
     if (n >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
         is_hex = true;
         i = 2;
@@ -407,13 +398,13 @@ bool lang_wide_float_bits(const char *text, int width, bool neg,
         i = 1;
     }
 
-    size_t   frac = 0;
-    size_t   kept = 0;
-    size_t   dropped = 0;
-    bool     dot = false;
-    bool     any = false;
-    bool     started = false;
-    bool     sticky = false;
+    size_t frac = 0;
+    size_t kept = 0;
+    size_t dropped = 0;
+    bool dot = false;
+    bool any = false;
+    bool started = false;
+    bool sticky = false;
     uint32_t base = is_hex ? 16u : 10u;
 
     for (; i < n; i++) {
@@ -470,8 +461,7 @@ bool lang_wide_float_bits(const char *text, int width, bool neg,
 
     int64_t expv = 0;
     if (i < n) {
-        bool is_e = is_hex ? (s[i] == 'p' || s[i] == 'P')
-                           : (s[i] == 'e' || s[i] == 'E');
+        bool is_e = is_hex ? (s[i] == 'p' || s[i] == 'P') : (s[i] == 'e' || s[i] == 'E');
         if (!is_e) {
             goto done;
         }
@@ -544,8 +534,8 @@ bool lang_wide_float_bits(const char *text, int width, bool neg,
         }
     }
 
-    size_t  blN = big_bitlen(&N);
-    size_t  blD = big_bitlen(&D);
+    size_t blN = big_bitlen(&N);
+    size_t blD = big_bitlen(&D);
     int64_t delta = (int64_t)blN - (int64_t)blD;
     int64_t fl;
     if (delta >= 0) {
@@ -592,7 +582,7 @@ bool lang_wide_float_bits(const char *text, int width, bool neg,
     if (!big_copy(&r2, &r) || !big_shl(&r2, 1)) {
         goto done;
     }
-    int  rc = big_cmp(&r2, &den);
+    int rc = big_cmp(&r2, &den);
     bool up = rc > 0 || (rc == 0 && (sticky || big_is_odd(&q)));
     if (up && !big_add_one(&q)) {
         goto done;

@@ -8,7 +8,6 @@ void *exec_xmalloc(size_t n) { return tatum_xmalloc(n); }
 
 void *exec_xrealloc(void *p, size_t n) { return tatum_xrealloc(p, n); }
 
-
 /* ================================================================
  * 值生命周期
  * ================================================================ */
@@ -48,7 +47,6 @@ static uint64_t scope_hash(const char *s) {
     return h;
 }
 
-
 /* 探测：命中返回该槽，未命中返回可用的空槽。 */
 static ScopeSlot *scope_tab_probe(Scope *s, const char *name, uint64_t h) {
     size_t mask = s->nbuckets - 1;
@@ -64,8 +62,8 @@ static ScopeSlot *scope_tab_probe(Scope *s, const char *name, uint64_t h) {
 
 static const ScopeSlot *scope_tab_find(const Scope *s, const char *name) {
     uint64_t h = scope_hash(name);
-    size_t   mask = s->nbuckets - 1;
-    size_t   j = (size_t)(h & (uint64_t)mask);
+    size_t mask = s->nbuckets - 1;
+    size_t j = (size_t)(h & (uint64_t)mask);
     while (s->tab[j].name) {
         if (s->tab[j].hash == h && strcmp(s->tab[j].name, name) == 0) {
             return &s->tab[j];
@@ -96,14 +94,13 @@ static void scope_tab_grow(Scope *s, size_t ns) {
     s->nbuckets = ns;
 }
 
-
 /* 建表并把已有绑定全部登记进去（从第 17 项起走这条路）。 */
 static void scope_tab_build(Scope *s) {
     s->tab = NULL;
     s->nbuckets = 0;
     scope_tab_grow(s, SCOPE_MIN_BUCKETS);
     for (size_t i = 0; i < s->n; i++) {
-        uint64_t   h = scope_hash(s->v[i].name);
+        uint64_t h = scope_hash(s->v[i].name);
         ScopeSlot *p = scope_tab_probe(s, s->v[i].name, h);
         p->name = s->v[i].name;
         p->slot = (uint32_t)i;
@@ -112,7 +109,7 @@ static void scope_tab_build(Scope *s) {
 }
 
 static void scope_tab_put(Scope *s, size_t idx) {
-    uint64_t   h = scope_hash(s->v[idx].name);
+    uint64_t h = scope_hash(s->v[idx].name);
     ScopeSlot *p = scope_tab_probe(s, s->v[idx].name, h);
     p->name = s->v[idx].name;
     p->slot = (uint32_t)idx;
@@ -180,7 +177,6 @@ Binding *scope_find(Scope *s, const char *name) {
     return NULL;
 }
 
-
 /* 仅在本作用域内查找，用于重复定义检测。 */
 static bool scope_has_local(const Scope *s, const char *name) {
     if (s->tab) {
@@ -215,8 +211,8 @@ bool scope_define(Scope *s, const char *name, bool is_const, LVal val) {
     return true;
 }
 
-bool define_value(Exec *ex, Scope *scope, const char *name,
-                         bool is_const, LVal val, int line, int col) {
+bool define_value(Exec *ex, Scope *scope, const char *name, bool is_const, LVal val, int line,
+                  int col) {
     if (!scope_define(scope, name, is_const, val)) {
         lval_free(&val);
         return exec_fail(ex, line, col, "EX016", "redefinition of '%s'", name);
@@ -224,13 +220,11 @@ bool define_value(Exec *ex, Scope *scope, const char *name,
     return true;
 }
 
-
 /* ================================================================
  * 记号缓冲区
  * ================================================================ */
 
-void tb_push(TokBuf *b, LangTokKind kind, const char *text, int line,
-                    int col) {
+void tb_push(TokBuf *b, LangTokKind kind, const char *text, int line, int col) {
     if (b->n == b->cap) {
         size_t ncap = b->cap ? b->cap * 2 : 8;
         b->v = (LangTok *)exec_xrealloc(b->v, ncap * sizeof *b->v);
@@ -254,7 +248,6 @@ void tb_free(TokBuf *b) {
     b->cap = 0;
 }
 
-
 /* ================================================================
  * 定义查找
  * ================================================================ */
@@ -277,13 +270,11 @@ const ExprDef *find_expr(const Exec *ex, const char *name) {
     return NULL;
 }
 
-
 /* ================================================================
  * 表达式求值（运算语义见 lang_eval.c，与汇编器共享）
  * ================================================================ */
 
-bool binding_as_value(Exec *ex, const Binding *b, int line, int col,
-                             int64_t *out) {
+bool binding_as_value(Exec *ex, const Binding *b, int line, int col, int64_t *out) {
     switch (b->val.kind) {
     case LVAL_INT:
         *out = b->val.i;
@@ -291,22 +282,19 @@ bool binding_as_value(Exec *ex, const Binding *b, int line, int col,
     case LVAL_EXPR:
         return eval_expr(ex, b->val.expr, b->val.env, out);
     case LVAL_NAME: {
-        const Binding *t = b->val.env ? scope_lookup(b->val.env, b->val.text)
-                                      : NULL;
+        const Binding *t = b->val.env ? scope_lookup(b->val.env, b->val.text) : NULL;
         if (!t) {
-            return exec_fail(ex, line, col, "EX007", "undefined identifier '%s'",
-                             b->val.text);
+            return exec_fail(ex, line, col, "EX007", "undefined identifier '%s'", b->val.text);
         }
         if (t->val.kind != LVAL_INT) {
-            return exec_fail(ex, line, col, "EX017",
-                             "'%s' is not a compile-time value", b->val.text);
+            return exec_fail(ex, line, col, "EX017", "'%s' is not a compile-time value",
+                             b->val.text);
         }
         *out = t->val.i;
         return true;
     }
     default:
-        return exec_fail(ex, line, col, "EX017", "'%s' is not a compile-time value",
-                         b->name);
+        return exec_fail(ex, line, col, "EX017", "'%s' is not a compile-time value", b->name);
     }
 }
 

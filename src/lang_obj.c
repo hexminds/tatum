@@ -8,9 +8,7 @@ void *obj_xmalloc(size_t n) { return tatum_xmalloc(n); }
 
 static void *obj_xrealloc(void *p, size_t n) { return tatum_xrealloc(p, n); }
 
-void lang_obj_init(LangObj *obj) {
-    memset(obj, 0, sizeof *obj);
-}
+void lang_obj_init(LangObj *obj) { memset(obj, 0, sizeof *obj); }
 
 void lang_obj_free(LangObj *obj) {
     for (size_t i = 0; i < obj->n_secs; i++) {
@@ -36,8 +34,7 @@ void lang_obj_free(LangObj *obj) {
 int lang_obj_add_section(LangObj *obj, const char *name) {
     if (obj->n_secs == obj->cap_secs) {
         size_t ncap = obj->cap_secs ? obj->cap_secs * 2 : 8;
-        obj->secs = (LangObjSection *)obj_xrealloc(obj->secs,
-                                               ncap * sizeof *obj->secs);
+        obj->secs = (LangObjSection *)obj_xrealloc(obj->secs, ncap * sizeof *obj->secs);
         obj->cap_secs = ncap;
     }
     LangObjSection *s = &obj->secs[obj->n_secs];
@@ -51,8 +48,8 @@ int lang_obj_add_section(LangObj *obj, const char *name) {
     return (int)obj->n_secs++;
 }
 
-size_t lang_obj_add_sym(LangObj *obj, const char *name, int section,
-                        uint64_t offset, bool global, bool section_sym) {
+size_t lang_obj_add_sym(LangObj *obj, const char *name, int section, uint64_t offset, bool global,
+                        bool section_sym) {
     if (obj->n_syms == obj->cap_syms) {
         size_t ncap = obj->cap_syms ? obj->cap_syms * 2 : 8;
         obj->syms = (LangObjSym *)obj_xrealloc(obj->syms, ncap * sizeof *obj->syms);
@@ -79,8 +76,7 @@ size_t lang_obj_add_sym(LangObj *obj, const char *name, int section,
 int lang_obj_add_group(LangObj *obj, const char *name) {
     if (obj->n_groups == obj->cap_groups) {
         size_t ncap = obj->cap_groups ? obj->cap_groups * 2 : 4;
-        obj->groups = (LangObjGroup *)obj_xrealloc(
-            obj->groups, ncap * sizeof *obj->groups);
+        obj->groups = (LangObjGroup *)obj_xrealloc(obj->groups, ncap * sizeof *obj->groups);
         obj->cap_groups = ncap;
     }
     LangObjGroup *g = &obj->groups[obj->n_groups];
@@ -114,8 +110,8 @@ void lang_obj_set_debug_file(LangObj *obj, const char *name) {
     }
 }
 
-void lang_obj_add_reloc(LangObj *obj, int sec, uint32_t offset, uint32_t type,
-                        int64_t addend, uint32_t sym) {
+void lang_obj_add_reloc(LangObj *obj, int sec, uint32_t offset, uint32_t type, int64_t addend,
+                        uint32_t sym) {
     LangObjSection *s = &obj->secs[sec];
     if (s->n_relocs == s->cap_relocs) {
         size_t ncap = s->cap_relocs ? s->cap_relocs * 2 : 4;
@@ -129,9 +125,7 @@ void lang_obj_add_reloc(LangObj *obj, int sec, uint32_t offset, uint32_t type,
     r->sym = sym;
 }
 
-uint64_t align_up(uint64_t v, uint64_t a) {
-    return (v + a - 1) / a * a;
-}
+uint64_t align_up(uint64_t v, uint64_t a) { return (v + a - 1) / a * a; }
 
 void lang_obj_write_bin(const LangObj *obj, SBuf *out) {
     if (!obj->bin_section_align) {
@@ -157,8 +151,7 @@ void lang_obj_write_bin(const LangObj *obj, SBuf *out) {
             continue;
         }
         uint64_t a = s->align ? s->align : 1;
-        uint64_t start = (first && !s->align_declared) ? pend
-                                                      : align_up(pend, a);
+        uint64_t start = (first && !s->align_declared) ? pend : align_up(pend, a);
         if (s->size == 0) {
             /* 零长节推进布局游标但不写字节：pad 留给后面第一个非空节。 */
             pend = start;

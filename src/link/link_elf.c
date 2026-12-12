@@ -14,45 +14,45 @@
  * 符号表与 RELA 表复用 link_merge.c 的 link_sym_add / link_reloc_add。 */
 
 enum {
-    ELF_SHT_NULL     = 0,
+    ELF_SHT_NULL = 0,
     ELF_SHT_PROGBITS = 1,
-    ELF_SHT_SYMTAB   = 2,
-    ELF_SHT_STRTAB   = 3,
-    ELF_SHT_RELA     = 4,
-    ELF_SHT_NOBITS   = 8,
-    ELF_SHF_WRITE    = 0x1,
-    ELF_SHF_ALLOC    = 0x2,
+    ELF_SHT_SYMTAB = 2,
+    ELF_SHT_STRTAB = 3,
+    ELF_SHT_RELA = 4,
+    ELF_SHT_NOBITS = 8,
+    ELF_SHF_WRITE = 0x1,
+    ELF_SHF_ALLOC = 0x2,
     ELF_SHF_EXECINSTR = 0x4,
-    ELF_STB_LOCAL    = 0,
-    ELF_STB_GLOBAL   = 1,
-    ELF_STB_WEAK     = 2,
-    ELF_STT_OBJECT   = 1,
-    ELF_STT_FUNC     = 2,
-    ELF_STT_SECTION  = 3,
-    ELF_SHN_UNDEF    = 0,
-    ELF_SHN_ABS      = 0xFFF1,
-    ELF_SHN_COMMON   = 0xFFF2
+    ELF_STB_LOCAL = 0,
+    ELF_STB_GLOBAL = 1,
+    ELF_STB_WEAK = 2,
+    ELF_STT_OBJECT = 1,
+    ELF_STT_FUNC = 2,
+    ELF_STT_SECTION = 3,
+    ELF_SHN_UNDEF = 0,
+    ELF_SHN_ABS = 0xFFF1,
+    ELF_SHN_COMMON = 0xFFF2
 };
 
 enum {
-    ELF_R_X86_64_64     = 1,
-    ELF_R_X86_64_PC32   = 2,
-    ELF_R_X86_64_GOT32  = 3,
-    ELF_R_X86_64_PLT32  = 4,
+    ELF_R_X86_64_64 = 1,
+    ELF_R_X86_64_PC32 = 2,
+    ELF_R_X86_64_GOT32 = 3,
+    ELF_R_X86_64_PLT32 = 4,
     ELF_R_X86_64_GOTPCREL = 9,
-    ELF_R_X86_64_32     = 10,
-    ELF_R_X86_64_32S    = 11,
-    ELF_R_X86_64_16     = 12,
-    ELF_R_X86_64_8      = 14,
+    ELF_R_X86_64_32 = 10,
+    ELF_R_X86_64_32S = 11,
+    ELF_R_X86_64_16 = 12,
+    ELF_R_X86_64_8 = 14,
     ELF_R_X86_64_GOTOFF64 = 25,
     ELF_R_X86_64_GOTPC32 = 26,
-    ELF_R_X86_64_GOT64  = 27
+    ELF_R_X86_64_GOT64 = 27
 };
 
 typedef struct {
-    int      out;    /* 合并到的输出节；-1 表示未映射 */
-    uint64_t base;   /* 该输入节在输出节中的起始偏移 */
-    uint64_t size;   /* 输入节大小 */
+    int out;       /* 合并到的输出节；-1 表示未映射 */
+    uint64_t base; /* 该输入节在输出节中的起始偏移 */
+    uint64_t size; /* 输入节大小 */
 } ElfSecMap;
 
 static bool in_range(size_t off, size_t len, size_t total) {
@@ -146,15 +146,15 @@ static bool reloc_kind(uint32_t type, LinkRelocKind *kind, size_t *width) {
 /* ---------------- ELF32 (i386) reader，ADR-0222 D3 ---------------- */
 
 enum {
-    ELF_R_386_32   = 1,
+    ELF_R_386_32 = 1,
     ELF_R_386_PC32 = 2,
     ELF_R_386_GOT32 = 3,
     ELF_R_386_PLT32 = 4,
     ELF_R_386_GOTOFF = 9,
     ELF_R_386_GOTPC = 10,
-    ELF_R_386_16   = 20,
-    ELF_R_386_8    = 22,
-    ELF_SHT_REL    = 9
+    ELF_R_386_16 = 20,
+    ELF_R_386_8 = 22,
+    ELF_SHT_REL = 9
 };
 
 static unsigned sh32_type(const uint8_t *sh) { return link_rd32(sh + 4); }
@@ -193,27 +193,23 @@ static bool reloc_kind32(uint32_t type, LinkRelocKind *kind, size_t *width) {
     }
 }
 
-static bool elf32_load(const char *src, const uint8_t *data, size_t len,
-                       LinkImage *img) {
+static bool elf32_load(const char *src, const uint8_t *data, size_t len, LinkImage *img) {
     if (len < 52) {
         diag_error_c("LK012", src, 0, "file is too small to be an ELF32 object");
         return false;
     }
     if (data[4] != 1 || data[5] != 1) {
-        diag_error_c("LK012", src, 0,
-                     "unsupported ELF class or byte order (need ELF32 LE)");
+        diag_error_c("LK012", src, 0, "unsupported ELF class or byte order (need ELF32 LE)");
         return false;
     }
     if (link_rd16(data + 16) != 1 || link_rd16(data + 18) != 3) {
-        diag_error_c("LK012", src, 0,
-                     "unsupported ELF type or machine (need ET_REL i386)");
+        diag_error_c("LK012", src, 0, "unsupported ELF type or machine (need ET_REL i386)");
         return false;
     }
     uint32_t shoff = link_rd32(data + 32);
     uint16_t shentsize = link_rd16(data + 46);
     uint16_t shnum = link_rd16(data + 48);
-    if (shentsize < 40 || shnum == 0 ||
-        !in_range(shoff, (size_t)shnum * shentsize, len)) {
+    if (shentsize < 40 || shnum == 0 || !in_range(shoff, (size_t)shnum * shentsize, len)) {
         diag_error_c("LK012", src, 0, "section header table is out of range");
         return false;
     }
@@ -235,10 +231,8 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len,
             continue;
         }
         uint32_t size = sh32_size(sh);
-        if (type == ELF_SHT_PROGBITS &&
-            !in_range(sh32_off(sh), size, len)) {
-            diag_error_c("LK012", src, 0, "section %u is out of range",
-                         (unsigned)i);
+        if (type == ELF_SHT_PROGBITS && !in_range(sh32_off(sh), size, len)) {
+            diag_error_c("LK012", src, 0, "section %u is out of range", (unsigned)i);
             free(map);
             return false;
         }
@@ -248,17 +242,14 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len,
             align = 1;
         }
         bool bss = type == ELF_SHT_NOBITS;
-        int out = link_section_find_or_add(img, canon, sh32_flags(sh), align,
-                                           bss);
+        int out = link_section_find_or_add(img, canon, sh32_flags(sh), align, bss);
         if (out < 0) {
             free(map);
             return false;
         }
         uint64_t base = link_align_up((uint32_t)img->secs[out].size, align);
-        if (!link_section_append(img, out, bss ? NULL : data + sh32_off(sh),
-                                 size, align)) {
-            diag_error_c("LK012", src, 0, "cannot merge section %u",
-                         (unsigned)i);
+        if (!link_section_append(img, out, bss ? NULL : data + sh32_off(sh), size, align)) {
+            diag_error_c("LK012", src, 0, "cannot merge section %u", (unsigned)i);
             free(map);
             return false;
         }
@@ -287,8 +278,7 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len,
         sym_entsize = 16;
     }
     if (strndx == 0 || strndx >= shnum ||
-        sh32_type(data + shoff + (size_t)strndx * shentsize) !=
-            ELF_SHT_STRTAB) {
+        sh32_type(data + shoff + (size_t)strndx * shentsize) != ELF_SHT_STRTAB) {
         diag_error_c("LK012", src, 0, "symbol string table is invalid");
         free(map);
         return false;
@@ -296,8 +286,7 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len,
     const uint8_t *strsh = data + shoff + (size_t)strndx * shentsize;
     uint32_t str_off = sh32_off(strsh);
     uint32_t str_size = sh32_size(strsh);
-    if (!in_range(str_off, str_size, len) ||
-        !in_range(sh32_off(symsh), sh32_size(symsh), len)) {
+    if (!in_range(str_off, str_size, len) || !in_range(sh32_off(symsh), sh32_size(symsh), len)) {
         diag_error_c("LK012", src, 0, "symbol table is out of range");
         free(map);
         return false;
@@ -309,8 +298,7 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len,
         return false;
     }
     const uint8_t *strtab = data + str_off;
-    char **sym_names = (char **)tatum_xmalloc(
-        (nsyms ? nsyms : 1) * sizeof *sym_names);
+    char **sym_names = (char **)tatum_xmalloc((nsyms ? nsyms : 1) * sizeof *sym_names);
     memset(sym_names, 0, (nsyms ? nsyms : 1) * sizeof *sym_names);
     unsigned obj_index = img->n_inputs;
 
@@ -329,44 +317,32 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len,
         if (type == ELF_STT_SECTION) {
             continue;
         }
-        int linkbind = bind == ELF_STB_WEAK ? 2
-                       : bind == ELF_STB_GLOBAL ? 1
-                                                : 0;
+        int linkbind = bind == ELF_STB_WEAK ? 2 : bind == ELF_STB_GLOBAL ? 1 : 0;
         char *key = NULL;
         int idx = -1;
         if (shndx == ELF_SHN_UNDEF) {
             if (!sname[0]) {
                 continue;
             }
-            key = linkbind == 0 ? link_sym_local_name(obj_index, i)
-                                : str_dup(sname);
+            key = linkbind == 0 ? link_sym_local_name(obj_index, i) : str_dup(sname);
             idx = link_sym_add(img, key, -1, 0, linkbind, false);
         } else if (shndx == ELF_SHN_ABS) {
-            key = linkbind == 0 ? link_sym_local_name(obj_index, i)
-                                : str_dup(sname);
-            idx = link_sym_add(img, key, -2, value, linkbind,
-                               linkbind != 2);
+            key = linkbind == 0 ? link_sym_local_name(obj_index, i) : str_dup(sname);
+            idx = link_sym_add(img, key, -2, value, linkbind, linkbind != 2);
         } else if (shndx == ELF_SHN_COMMON) {
             uint32_t align = value ? value : 1;
-            int bss = link_section_find_or_add(img, ".bss",
-                                               ELF_SHF_ALLOC | ELF_SHF_WRITE,
-                                               align, true);
-            uint64_t base = link_align_up((uint32_t)img->secs[bss].size,
-                                          align);
+            int bss =
+                link_section_find_or_add(img, ".bss", ELF_SHF_ALLOC | ELF_SHF_WRITE, align, true);
+            uint64_t base = link_align_up((uint32_t)img->secs[bss].size, align);
             if (!link_section_append(img, bss, NULL, size, align)) {
-                diag_error_c("LK012", src, 0, "common symbol '%s' is too large",
-                             sname);
+                diag_error_c("LK012", src, 0, "common symbol '%s' is too large", sname);
                 goto fail;
             }
-            key = linkbind == 0 ? link_sym_local_name(obj_index, i)
-                                : str_dup(sname);
-            idx = link_sym_add(img, key, bss, base, linkbind != 2 ? 1 : 2,
-                               linkbind != 2);
+            key = linkbind == 0 ? link_sym_local_name(obj_index, i) : str_dup(sname);
+            idx = link_sym_add(img, key, bss, base, linkbind != 2 ? 1 : 2, linkbind != 2);
         } else if (shndx < shnum && map[shndx].out >= 0) {
-            key = linkbind == 0 ? link_sym_local_name(obj_index, i)
-                                : str_dup(sname);
-            idx = link_sym_add(img, key, map[shndx].out,
-                               map[shndx].base + value, linkbind,
+            key = linkbind == 0 ? link_sym_local_name(obj_index, i) : str_dup(sname);
+            idx = link_sym_add(img, key, map[shndx].out, map[shndx].base + value, linkbind,
                                linkbind != 2);
         } else {
             continue;
@@ -410,14 +386,12 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len,
             LinkRelocKind kind;
             size_t width = 0;
             if (!reloc_kind32(rtype, &kind, &width)) {
-                diag_error_c("LK016", src, 0,
-                             "unsupported ELF relocation type %u",
+                diag_error_c("LK016", src, 0, "unsupported ELF relocation type %u",
                              (unsigned)rtype);
                 goto fail;
             }
             if ((uint64_t)r_off + width > map[target].size) {
-                diag_error_c("LK012", src, 0,
-                             "relocation offset is past section end");
+                diag_error_c("LK012", src, 0, "relocation offset is past section end");
                 goto fail;
             }
             int64_t addend;
@@ -427,31 +401,33 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len,
                 LinkOutSection *os = &img->secs[map[target].out];
                 uint64_t at = map[target].base + r_off;
                 if (os->bss || !os->data || at + width > os->size) {
-                    diag_error_c("LK012", src, 0,
-                                 "relocation field is not writable");
+                    diag_error_c("LK012", src, 0, "relocation field is not writable");
                     goto fail;
                 }
                 switch (width) {
-                case 1: addend = (int8_t)os->data[at]; break;
-                case 2: addend = (int16_t)link_rd16(os->data + at); break;
-                default: addend = (int32_t)link_rd32(os->data + at); break;
+                case 1:
+                    addend = (int8_t)os->data[at];
+                    break;
+                case 2:
+                    addend = (int16_t)link_rd16(os->data + at);
+                    break;
+                default:
+                    addend = (int32_t)link_rd32(os->data + at);
+                    break;
                 }
             }
             char *sym = NULL;
             int target_sec = -1;
             if (symidx == 0 || symidx >= nsyms) {
-                diag_error_c("LK012", src, 0,
-                             "relocation references an invalid symbol");
+                diag_error_c("LK012", src, 0, "relocation references an invalid symbol");
                 goto fail;
             }
-            const uint8_t *se =
-                data + sh32_off(symsh) + (size_t)symidx * sym_entsize;
+            const uint8_t *se = data + sh32_off(symsh) + (size_t)symidx * sym_entsize;
             unsigned stype = se[12] & 0xF;
             uint16_t shndx = link_rd16(se + 14);
             if (stype == ELF_STT_SECTION) {
                 if (shndx >= shnum || map[shndx].out < 0) {
-                    diag_error_c("LK012", src, 0,
-                                 "relocation references an unmapped section");
+                    diag_error_c("LK012", src, 0, "relocation references an unmapped section");
                     goto fail;
                 }
                 target_sec = map[shndx].out;
@@ -459,16 +435,13 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len,
             } else {
                 sym = sym_names[symidx];
                 if (!sym) {
-                    diag_error_c("LK012", src, 0,
-                                 "relocation references an invalid symbol");
+                    diag_error_c("LK012", src, 0, "relocation references an invalid symbol");
                     goto fail;
                 }
             }
-            if (!link_reloc_add(img, map[target].out, kind,
-                                (uint32_t)(map[target].base + r_off), addend,
-                                sym, target_sec)) {
-                diag_error_c("LK012", src, 0,
-                             "cannot record relocation in section '%s'",
+            if (!link_reloc_add(img, map[target].out, kind, (uint32_t)(map[target].base + r_off),
+                                addend, sym, target_sec)) {
+                diag_error_c("LK012", src, 0, "cannot record relocation in section '%s'",
                              img->secs[map[target].out].name);
                 goto fail;
             }
@@ -498,10 +471,13 @@ fail:
     return false;
 }
 
-bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len,
-                      LinkImage *img) {
+bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len, LinkImage *img) {
     const char *src = name ? name : "tatum-link";
-    if (!data || len < 52 || memcmp(data, "\x7f" "ELF", 4) != 0) {
+    if (!data || len < 52 ||
+        memcmp(data,
+               "\x7f"
+               "ELF",
+               4) != 0) {
         diag_error_c("LK012", src, 0, "not an ELF object");
         return false;
     }
@@ -515,8 +491,7 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len,
         return elf32_load(src, data, len, img);
     }
     if (data[4] != 2 || data[5] != 1) {
-        diag_error_c("LK012", src, 0,
-                     "unsupported ELF class or byte order (need ELF32/ELF64 LE)");
+        diag_error_c("LK012", src, 0, "unsupported ELF class or byte order (need ELF32/ELF64 LE)");
         return false;
     }
     if (img->bits == 0) {
@@ -526,15 +501,13 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len,
         return false;
     }
     if (link_rd16(data + 16) != 1 || link_rd16(data + 18) != 62) {
-        diag_error_c("LK012", src, 0,
-                     "unsupported ELF type or machine (need ET_REL x86-64)");
+        diag_error_c("LK012", src, 0, "unsupported ELF type or machine (need ET_REL x86-64)");
         return false;
     }
     uint64_t shoff = link_rd64(data + 40);
     uint16_t shentsize = link_rd16(data + 58);
     uint16_t shnum = link_rd16(data + 60);
-    if (shentsize < 64 || shnum == 0 ||
-        !in_range((size_t)shoff, (size_t)shnum * shentsize, len)) {
+    if (shentsize < 64 || shnum == 0 || !in_range((size_t)shoff, (size_t)shnum * shentsize, len)) {
         diag_error_c("LK012", src, 0, "section header table is out of range");
         return false;
     }
@@ -557,15 +530,12 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len,
         }
         uint64_t size = sh_size(sh);
         if (size > 0xFFFFFFFFull) {
-            diag_error_c("LK012", src, 0, "section %u is too large",
-                         (unsigned)i);
+            diag_error_c("LK012", src, 0, "section %u is too large", (unsigned)i);
             free(map);
             return false;
         }
-        if (type == ELF_SHT_PROGBITS &&
-            !in_range((size_t)sh_off(sh), (size_t)size, len)) {
-            diag_error_c("LK012", src, 0, "section %u is out of range",
-                         (unsigned)i);
+        if (type == ELF_SHT_PROGBITS && !in_range((size_t)sh_off(sh), (size_t)size, len)) {
+            diag_error_c("LK012", src, 0, "section %u is out of range", (unsigned)i);
             free(map);
             return false;
         }
@@ -575,18 +545,14 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len,
             align = 1;
         }
         bool bss = type == ELF_SHT_NOBITS;
-        int out = link_section_find_or_add(img, canon,
-                                         (uint32_t)sh_flags(sh), align, bss);
+        int out = link_section_find_or_add(img, canon, (uint32_t)sh_flags(sh), align, bss);
         if (out < 0) {
             free(map);
             return false;
         }
         uint64_t base = link_align_up((uint32_t)img->secs[out].size, align);
-        if (!link_section_append(img, out,
-                                 bss ? NULL : data + sh_off(sh),
-                                 (size_t)size, align)) {
-            diag_error_c("LK012", src, 0, "cannot merge section %u",
-                         (unsigned)i);
+        if (!link_section_append(img, out, bss ? NULL : data + sh_off(sh), (size_t)size, align)) {
+            diag_error_c("LK012", src, 0, "cannot merge section %u", (unsigned)i);
             free(map);
             return false;
         }
@@ -616,8 +582,7 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len,
         sym_entsize = 24;
     }
     if (strndx == 0 || strndx >= shnum ||
-        sh_type(data + shoff + (size_t)strndx * shentsize) !=
-            ELF_SHT_STRTAB) {
+        sh_type(data + shoff + (size_t)strndx * shentsize) != ELF_SHT_STRTAB) {
         diag_error_c("LK012", src, 0, "symbol string table is invalid");
         free(map);
         return false;
@@ -643,8 +608,7 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len,
         return false;
     }
     const uint8_t *strtab = data + str_off;
-    char **sym_names = (char **)tatum_xmalloc(
-        (size_t)(nsyms ? nsyms : 1) * sizeof *sym_names);
+    char **sym_names = (char **)tatum_xmalloc((size_t)(nsyms ? nsyms : 1) * sizeof *sym_names);
     memset(sym_names, 0, (size_t)(nsyms ? nsyms : 1) * sizeof *sym_names);
     unsigned obj_index = img->n_inputs;
 
@@ -656,53 +620,39 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len,
         uint16_t shndx = link_rd16(se + 6);
         uint64_t value = link_rd64(se + 8);
         uint64_t size = link_rd64(se + 16);
-        const char *sname = elf_str(strtab, link_rd32(se + 0),
-                                    (size_t)str_size);
+        const char *sname = elf_str(strtab, link_rd32(se + 0), (size_t)str_size);
         if (!sname) {
             sname = "";
         }
         if (type == ELF_STT_SECTION) {
             continue; /* 节符号在重定位里直接换算 */
         }
-        int linkbind = bind == ELF_STB_WEAK ? 2
-                       : bind == ELF_STB_GLOBAL ? 1
-                                                : 0;
+        int linkbind = bind == ELF_STB_WEAK ? 2 : bind == ELF_STB_GLOBAL ? 1 : 0;
         char *key = NULL;
         int idx = -1;
         if (shndx == ELF_SHN_UNDEF) {
             if (!sname[0]) {
                 continue;
             }
-            key = linkbind == 0 ? link_sym_local_name(obj_index, (unsigned)i)
-                                : str_dup(sname);
+            key = linkbind == 0 ? link_sym_local_name(obj_index, (unsigned)i) : str_dup(sname);
             idx = link_sym_add(img, key, -1, 0, linkbind, false);
         } else if (shndx == ELF_SHN_ABS) {
-            key = linkbind == 0 ? link_sym_local_name(obj_index, (unsigned)i)
-                                : str_dup(sname);
-            idx = link_sym_add(img, key, -2, value, linkbind,
-                               linkbind != 2);
+            key = linkbind == 0 ? link_sym_local_name(obj_index, (unsigned)i) : str_dup(sname);
+            idx = link_sym_add(img, key, -2, value, linkbind, linkbind != 2);
         } else if (shndx == ELF_SHN_COMMON) {
             uint32_t align = (uint32_t)(value ? value : 1);
-            int bss = link_section_find_or_add(img, ".bss", ELF_SHF_ALLOC |
-                                                         ELF_SHF_WRITE,
-                                             align, true);
-            uint64_t base = link_align_up((uint32_t)img->secs[bss].size,
-                                          align);
-            if (size > 0xFFFFFFFFull ||
-                !link_section_append(img, bss, NULL, (size_t)size, align)) {
-                diag_error_c("LK012", src, 0, "common symbol '%s' is too large",
-                             sname);
+            int bss =
+                link_section_find_or_add(img, ".bss", ELF_SHF_ALLOC | ELF_SHF_WRITE, align, true);
+            uint64_t base = link_align_up((uint32_t)img->secs[bss].size, align);
+            if (size > 0xFFFFFFFFull || !link_section_append(img, bss, NULL, (size_t)size, align)) {
+                diag_error_c("LK012", src, 0, "common symbol '%s' is too large", sname);
                 goto fail;
             }
-            key = linkbind == 0 ? link_sym_local_name(obj_index, (unsigned)i)
-                                : str_dup(sname);
-            idx = link_sym_add(img, key, bss, base, linkbind != 2 ? 1 : 2,
-                               linkbind != 2);
+            key = linkbind == 0 ? link_sym_local_name(obj_index, (unsigned)i) : str_dup(sname);
+            idx = link_sym_add(img, key, bss, base, linkbind != 2 ? 1 : 2, linkbind != 2);
         } else if (shndx < shnum && map[shndx].out >= 0) {
-            key = linkbind == 0 ? link_sym_local_name(obj_index, (unsigned)i)
-                                : str_dup(sname);
-            idx = link_sym_add(img, key, map[shndx].out,
-                               map[shndx].base + value, linkbind,
+            key = linkbind == 0 ? link_sym_local_name(obj_index, (unsigned)i) : str_dup(sname);
+            idx = link_sym_add(img, key, map[shndx].out, map[shndx].base + value, linkbind,
                                linkbind != 2);
         } else {
             continue; /* 非可分配节里的符号不参与链接 */
@@ -744,31 +694,26 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len,
             LinkRelocKind kind;
             size_t width = 0;
             if (!reloc_kind(rtype, &kind, &width)) {
-                diag_error_c("LK016", src, 0,
-                             "unsupported ELF relocation type %u",
+                diag_error_c("LK016", src, 0, "unsupported ELF relocation type %u",
                              (unsigned)rtype);
                 goto fail;
             }
             if (r_off + width > map[target].size) {
-                diag_error_c("LK012", src, 0,
-                             "relocation offset is past section end");
+                diag_error_c("LK012", src, 0, "relocation offset is past section end");
                 goto fail;
             }
             char *sym = NULL;
             int target_sec = -1;
             if (symidx == 0 || symidx >= nsyms) {
-                diag_error_c("LK012", src, 0,
-                             "relocation references an invalid symbol");
+                diag_error_c("LK012", src, 0, "relocation references an invalid symbol");
                 goto fail;
             }
-            const uint8_t *se =
-                data + sh_off(symsh) + (size_t)symidx * sym_entsize;
+            const uint8_t *se = data + sh_off(symsh) + (size_t)symidx * sym_entsize;
             unsigned stype = se[4] & 0xF;
             uint16_t shndx = link_rd16(se + 6);
             if (stype == ELF_STT_SECTION) {
                 if (shndx >= shnum || map[shndx].out < 0) {
-                    diag_error_c("LK012", src, 0,
-                                 "relocation references an unmapped section");
+                    diag_error_c("LK012", src, 0, "relocation references an unmapped section");
                     goto fail;
                 }
                 target_sec = map[shndx].out;
@@ -776,16 +721,13 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len,
             } else {
                 sym = sym_names[symidx];
                 if (!sym) {
-                    diag_error_c("LK012", src, 0,
-                                 "relocation references an invalid symbol");
+                    diag_error_c("LK012", src, 0, "relocation references an invalid symbol");
                     goto fail;
                 }
             }
-            if (!link_reloc_add(img, map[target].out, kind,
-                                (uint32_t)(map[target].base + r_off), addend,
-                                sym, target_sec)) {
-                diag_error_c("LK012", src, 0,
-                             "cannot record relocation in section '%s'",
+            if (!link_reloc_add(img, map[target].out, kind, (uint32_t)(map[target].base + r_off),
+                                addend, sym, target_sec)) {
+                diag_error_c("LK012", src, 0, "cannot record relocation in section '%s'",
                              img->secs[map[target].out].name);
                 goto fail;
             }

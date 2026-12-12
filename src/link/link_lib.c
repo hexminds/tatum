@@ -22,13 +22,11 @@ static bool lib_bad(const char *file, const char *what) {
 }
 
 static uint32_t lib_be32(const uint8_t *p) {
-    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 |
-           (uint32_t)p[2] << 8 | (uint32_t)p[3];
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | (uint32_t)p[3];
 }
 
 static uint32_t lib_le32(const uint8_t *p) {
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 |
-           (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
 static void lib_grow_members(LinkLib *lib) {
@@ -36,15 +34,13 @@ static void lib_grow_members(LinkLib *lib) {
         return;
     }
     size_t cap = lib->cap_members ? lib->cap_members * 2 : 8;
-    lib->members = (LinkLibMember *)tatum_xrealloc(
-        lib->members, cap * sizeof *lib->members);
-    memset(lib->members + lib->cap_members, 0,
-           (cap - lib->cap_members) * sizeof *lib->members);
+    lib->members = (LinkLibMember *)tatum_xrealloc(lib->members, cap * sizeof *lib->members);
+    memset(lib->members + lib->cap_members, 0, (cap - lib->cap_members) * sizeof *lib->members);
     lib->cap_members = cap;
 }
 
-static bool lib_add_member(LinkLib *lib, const uint8_t *data, size_t len,
-                           size_t hdr_off, const char *name) {
+static bool lib_add_member(LinkLib *lib, const uint8_t *data, size_t len, size_t hdr_off,
+                           const char *name) {
     lib_grow_members(lib);
     LinkLibMember *m = &lib->members[lib->n_members++];
     memset(m, 0, sizeof *m);
@@ -57,8 +53,7 @@ static bool lib_add_member(LinkLib *lib, const uint8_t *data, size_t len,
 
 /* 归档成员头：名 16、日期 12、uid 6、gid 6、权限 8、十进制大小 10、
  * "`\n" 结束。 */
-static bool lib_parse_header(const uint8_t *h, const char *file,
-                             unsigned *size) {
+static bool lib_parse_header(const uint8_t *h, const char *file, unsigned *size) {
     unsigned v = 0;
     int nd = 0;
     if (h[58] != '`' || h[59] != '\n') {
@@ -93,8 +88,7 @@ static int lib_member_by_off(const LinkLib *lib, uint32_t off) {
     return -1;
 }
 
-static bool lib_map_symbol(const char *file, LinkLib *lib, const char *name,
-                           uint32_t off) {
+static bool lib_map_symbol(const char *file, LinkLib *lib, const char *name, uint32_t off) {
     int mi = lib_member_by_off(lib, off);
     if (mi < 0) {
         return lib_bad(file, "library dictionary references an unknown member");
@@ -107,10 +101,8 @@ static bool lib_map_symbol(const char *file, LinkLib *lib, const char *name,
     }
     if (lib->n_syms == lib->cap_syms) {
         size_t cap = lib->cap_syms ? lib->cap_syms * 2 : 16;
-        lib->syms = (char **)tatum_xrealloc(lib->syms,
-                                            cap * sizeof *lib->syms);
-        lib->sym_member = (int *)tatum_xrealloc(
-            lib->sym_member, cap * sizeof *lib->sym_member);
+        lib->syms = (char **)tatum_xrealloc(lib->syms, cap * sizeof *lib->syms);
+        lib->sym_member = (int *)tatum_xrealloc(lib->sym_member, cap * sizeof *lib->sym_member);
         lib->cap_syms = cap;
     }
     lib->syms[lib->n_syms] = str_dup(name);
@@ -120,8 +112,8 @@ static bool lib_map_symbol(const char *file, LinkLib *lib, const char *name,
 }
 
 /* 读取以 NUL 结尾的符号名；越界报 LK029。 */
-static bool lib_next_name(const char *file, const uint8_t *p, size_t n,
-                          size_t *pos, const char **out) {
+static bool lib_next_name(const char *file, const uint8_t *p, size_t n, size_t *pos,
+                          const char **out) {
     if (*pos >= n) {
         return lib_bad(file, "truncated library symbol name");
     }
@@ -139,8 +131,7 @@ static bool lib_next_name(const char *file, const uint8_t *p, size_t n,
     return true;
 }
 
-static bool lib_parse_first_linker(const char *file, LinkLib *lib,
-                                   const uint8_t *p, size_t n) {
+static bool lib_parse_first_linker(const char *file, LinkLib *lib, const uint8_t *p, size_t n) {
     if (n < 4) {
         return lib_bad(file, "truncated first linker member");
     }
@@ -162,8 +153,7 @@ static bool lib_parse_first_linker(const char *file, LinkLib *lib,
     return true;
 }
 
-static bool lib_parse_second_linker(const char *file, LinkLib *lib,
-                                    const uint8_t *p, size_t n) {
+static bool lib_parse_second_linker(const char *file, LinkLib *lib, const uint8_t *p, size_t n) {
     if (n < 8) {
         return lib_bad(file, "truncated second linker member");
     }
@@ -224,8 +214,7 @@ static bool lib_second_ok(const LinkLib *lib, const uint8_t *p, size_t n) {
         if (mi == 0 || mi > nmemb) {
             return false;
         }
-        if (lib_member_by_off(lib, lib_le32(p + 4 + 4 * (size_t)(mi - 1))) <
-            0) {
+        if (lib_member_by_off(lib, lib_le32(p + 4 + 4 * (size_t)(mi - 1))) < 0) {
             return false;
         }
     }
@@ -262,8 +251,7 @@ void link_lib_free(LinkLib *lib) {
     memset(lib, 0, sizeof *lib);
 }
 
-bool link_lib_load_mem(const char *name, const uint8_t *data, size_t len,
-                       LinkLib *out) {
+bool link_lib_load_mem(const char *name, const uint8_t *data, size_t len, LinkLib *out) {
     const char *file = name ? name : "tatum-link";
     memset(out, 0, sizeof *out);
     if (len < 8 || memcmp(data, "!<arch>\n", 8) != 0) {
@@ -354,18 +342,15 @@ bool link_lib_load_mem(const char *name, const uint8_t *data, size_t len,
         return lib_bad(file, "library has no linker member");
     }
     if (n_slash >= 2) {
-        if (!lib_parse_second_linker(file, out, out->buf + second_off,
-                                     second_len)) {
+        if (!lib_parse_second_linker(file, out, out->buf + second_off, second_len)) {
             return false;
         }
     } else if (lib_second_ok(out, out->buf + first_off, first_len)) {
-        if (!lib_parse_second_linker(file, out, out->buf + first_off,
-                                     first_len)) {
+        if (!lib_parse_second_linker(file, out, out->buf + first_off, first_len)) {
             return false;
         }
     } else {
-        if (!lib_parse_first_linker(file, out, out->buf + first_off,
-                                    first_len)) {
+        if (!lib_parse_first_linker(file, out, out->buf + first_off, first_len)) {
             return false;
         }
     }
@@ -425,8 +410,7 @@ bool link_lib_resolve_omf(LinkImage *img, LinkLib *libs, size_t n_libs) {
                     continue;
                 }
                 int si = link_sym_find(img, lib->syms[s]);
-                if (si < 0 || img->syms[si].sec != -1 ||
-                    img->syms[si].common) {
+                if (si < 0 || img->syms[si].sec != -1 || img->syms[si].common) {
                     continue;
                 }
                 m->loaded = true;

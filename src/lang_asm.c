@@ -8,23 +8,17 @@ void *xmalloc(size_t n) { return tatum_xmalloc(n); }
 
 void *xrealloc(void *p, size_t n) { return tatum_xrealloc(p, n); }
 
-
 /* 是否对象模式（elf64 / win64）。对象模式的共同点是：允许未定义符号，
  * 未解析的引用要转成重定位，`org` 与 `global`/`extern` 之外的 flat-binary
  * 语义不适用。判据挂「是不是对象格式」而不是具体格式，新增格式（ADR-0045）
  * 才不会漏掉某一处。 */
-bool lang_fmt_is_obj(LangAsmFormat f) {
-    return f != LANG_FMT_BIN;
-}
-
+bool lang_fmt_is_obj(LangAsmFormat f) { return f != LANG_FMT_BIN; }
 
 /* 32 位对象格式（ADR-0048）：位宽、`[sym]` 语义与重定位表都与 64 位一套
  * 不同，凡是要按位宽分派的判断都走这里。 */
 bool lang_fmt_is_obj32(LangAsmFormat f) {
-    return f == LANG_FMT_ELF32 || f == LANG_FMT_WIN32 ||
-           f == LANG_FMT_MACHO32;
+    return f == LANG_FMT_ELF32 || f == LANG_FMT_WIN32 || f == LANG_FMT_MACHO32;
 }
-
 
 /* 供清单与诊断使用的格式名。 */
 const char *lang_fmt_name(LangAsmFormat f) {
@@ -48,7 +42,6 @@ const char *lang_fmt_name(LangAsmFormat f) {
     }
 }
 
-
 /* 递归找表达式里第一个「布局期查不到」的符号名（ADR-0073 D3）。
  *
  * `times` 的计数必须在放置这条语句时就确定，所以只能依赖 `$`、`$$` 与
@@ -62,10 +55,7 @@ const char *first_unresolved(const Asm *a, const LangExpr *e) {
         /* NASM 的 `equ` 常量存在独立表里，但同样是布局期可求值的纯数值
          * （ADR-0085 D3；`times` 也受益）。 */
         int64_t dummy = 0;
-        return asm_sym_find(a, e->u.text) ||
-                       asm_equ_find(a, e->u.text, &dummy)
-                   ? NULL
-                   : e->u.text;
+        return asm_sym_find(a, e->u.text) || asm_equ_find(a, e->u.text, &dummy) ? NULL : e->u.text;
     }
     case LANG_EXPR_UNARY:
         return first_unresolved(a, e->u.unary.operand);
@@ -88,17 +78,15 @@ const char *first_unresolved(const Asm *a, const LangExpr *e) {
     }
 }
 
-
 /* body 不许是位置类伪指令或嵌套 times（ADR-0073 D5）：重复它们要么让
  * 节被切 N 次、要么让 `org` 被执行 N 次，语义都不成立。 */
 static bool times_body_forbidden(const char *t) {
     return strcasecmp(t, "org") == 0 || strcasecmp(t, "section") == 0 ||
-           strcasecmp(t, "align") == 0 || strcasecmp(t, "bits") == 0 ||
-           strcasecmp(t, "cpu") == 0 || strcasecmp(t, "global") == 0 ||
-           strcasecmp(t, "extern") == 0 || strcasecmp(t, "type") == 0 ||
-           strcasecmp(t, "common") == 0 || strcasecmp(t, "times") == 0;
+           strcasecmp(t, "align") == 0 || strcasecmp(t, "bits") == 0 || strcasecmp(t, "cpu") == 0 ||
+           strcasecmp(t, "global") == 0 || strcasecmp(t, "extern") == 0 ||
+           strcasecmp(t, "type") == 0 || strcasecmp(t, "common") == 0 ||
+           strcasecmp(t, "times") == 0;
 }
-
 
 /* `times <count> <statement>`（ADR-0073 D1 / D3 / D4 / D5）。
  *
@@ -109,9 +97,8 @@ static bool times_body_forbidden(const char *t) {
  * insns/data，`stmts − insns − data` 的口径保持自洽。 */
 static bool asm_times(Asm *a, const LangIrStmt *s, size_t body) {
     LangExpr *ce = NULL;
-    size_t    used = 0;
-    if (!lang_parse_expr_prefix(a->file, s->v + body + 1, s->n - body - 1, &ce,
-                                &used)) {
+    size_t used = 0;
+    if (!lang_parse_expr_prefix(a->file, s->v + body + 1, s->n - body - 1, &ce, &used)) {
         return false;
     }
     size_t b = body + 1 + used;
@@ -139,10 +126,8 @@ static bool asm_times(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
     /* body 不得带标签：`times 2 lbl: nop` 会重复定义 lbl。 */
-    if (b + 1 < s->n && s->v[b + 1].kind == LANG_TOK_PUNCT &&
-        strcmp(s->v[b + 1].text, ":") == 0) {
-        diag_error_c_at("AS242", a->file, bh->line, bh->col,
-                        "times body must not carry a label");
+    if (b + 1 < s->n && s->v[b + 1].kind == LANG_TOK_PUNCT && strcmp(s->v[b + 1].text, ":") == 0) {
+        diag_error_c_at("AS242", a->file, bh->line, bh->col, "times body must not carry a label");
         lang_expr_free(ce);
         return false;
     }
@@ -156,15 +141,14 @@ static bool asm_times(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
     int64_t n = 0;
-    bool    ok = asm_eval(a, ce, &n, REF_ACC_ADDR);
+    bool ok = asm_eval(a, ce, &n, REF_ACC_ADDR);
     lang_expr_free(ce);
     if (!ok) {
         return false;
     }
     if (n < 0) {
         diag_error_c_at("AS243", a->file, s->line, s->col,
-                        "repeat count of times cannot be negative (%lld)",
-                        (long long)n);
+                        "repeat count of times cannot be negative (%lld)", (long long)n);
         return false;
     }
     a->seen_stmt = true;
@@ -172,9 +156,8 @@ static bool asm_times(Asm *a, const LangIrStmt *s, size_t body) {
         return true;
     }
     if (n > (int64_t)a->max_rep) {
-        diag_error_c_at("AS243", a->file, s->line, s->col,
-                        "repeat count %lld exceeds limit %d", (long long)n,
-                        a->max_rep);
+        diag_error_c_at("AS243", a->file, s->line, s->col, "repeat count %lld exceeds limit %d",
+                        (long long)n, a->max_rep);
         return false;
     }
     for (int64_t k = 0; k < n; k++) {
@@ -199,8 +182,7 @@ static bool asm_bracket_directive(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
     if (close + 1 < s->n) {
-        diag_error_c_at("AS277", a->file, s->v[close + 1].line,
-                        s->v[close + 1].col,
+        diag_error_c_at("AS277", a->file, s->v[close + 1].line, s->v[close + 1].col,
                         "garbage found after bracket directive");
         return false;
     }
@@ -211,8 +193,8 @@ static bool asm_bracket_directive(Asm *a, const LangIrStmt *s, size_t body) {
     }
     const LangTok *name = &s->v[body + 1];
     static const char *const allowed[] = {
-        "bits", "org", "section", "global", "extern", "cpu", "default",
-        "absolute", "list", "warning", "map",
+        "bits",    "org",      "section", "global",  "extern", "cpu",
+        "default", "absolute", "list",    "warning", "map",
     };
     bool known = false;
     if (name->kind == LANG_TOK_IDENT) {
@@ -241,11 +223,11 @@ static bool asm_bracket_directive(Asm *a, const LangIrStmt *s, size_t body) {
 
 bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     const LangTok *head;
-    const LangTok *vex_tok = NULL;    /* 首个选择前缀记号（三类共用） */
-    const char    *sel_name = "{vex}"; /* 诊断里点名用 */
-    bool           sel_vex = false;    /* 真 = 出现过 `{vex}`（只它能置
-                                        * force_vex；`{evex}`/`{nf}` 走
-                                        * a->enc_evex，两者互斥） */
+    const LangTok *vex_tok = NULL;  /* 首个选择前缀记号（三类共用） */
+    const char *sel_name = "{vex}"; /* 诊断里点名用 */
+    bool sel_vex = false;           /* 真 = 出现过 `{vex}`（只它能置
+                                     * force_vex；`{evex}`/`{nf}` 走
+                                     * a->enc_evex，两者互斥） */
 
     /* 语句级编码选择前缀（ADR-0143 的 `{vex}`、ADR-0174 的 `{evex}`/`{nf}`）。
      * 重复写与大小写均按 NASM 接受，故循环剥除；只记首个位置用于诊断。 */
@@ -267,7 +249,7 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
             }
             if (!vex_tok) {
                 vex_tok = &s->v[body];
-                sel_name = (sel & 8u) ? "{rex2}"
+                sel_name = (sel & 8u)   ? "{rex2}"
                            : (sel & 4u) ? "{nf}"
                            : (sel & 2u) ? "{evex}"
                                         : "{vex}";
@@ -291,8 +273,7 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     if (body >= s->n) {
         if (vex_tok) {
             diag_error_c_at("AS259", a->file, vex_tok->line, vex_tok->col,
-                            "'%s' must directly precede an instruction",
-                            sel_name);
+                            "'%s' must directly precede an instruction", sel_name);
             return false;
         }
         return true;
@@ -300,14 +281,12 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     head = &s->v[body];
     /* NASM 方括号伪指令（ADR-0208 / TC-294）：只在 nasm 方言下识别，
      * 默认方言仍按未知语句报 AS165。 */
-    if (a->nasm && head->kind == LANG_TOK_PUNCT &&
-        strcmp(head->text, "[") == 0) {
+    if (a->nasm && head->kind == LANG_TOK_PUNCT && strcmp(head->text, "[") == 0) {
         return asm_bracket_directive(a, s, body);
     }
     if (head->kind != LANG_TOK_IDENT) {
         diag_error_c_at("AS165", a->file, head->line, head->col,
-                        "expected label, directive or instruction, got '%s'",
-                        head->text);
+                        "expected label, directive or instruction, got '%s'", head->text);
         return false;
     }
     /* 带 `{vex}` 的语句不走伪指令分派：NASM 只允许它修饰可编出
@@ -324,8 +303,7 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
      * 前缀字节。判据与指令体的 want_size_prefix 同源——请求宽度不等于模式
      * 默认宽度才发 0x66；这是逐行行为，不把宽度状态带到下一句。 */
     if (body + 1 >= s->n &&
-        (strcasecmp(head->text, "o16") == 0 ||
-         strcasecmp(head->text, "o32") == 0)) {
+        (strcasecmp(head->text, "o16") == 0 || strcasecmp(head->text, "o32") == 0)) {
         int want = (strcasecmp(head->text, "o16") == 0) ? 2 : 4;
         int sec = sec_current(a);
         if (!check_nobits_write(a, s->line, s->col)) {
@@ -334,8 +312,7 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         if (want_size_prefix(a, want)) {
             if (a->abs_depth > 0) {
                 diag_error_c_at("AS279", a->file, s->line, s->col,
-                                "'%s' cannot emit bytes in absolute space",
-                                head->text);
+                                "'%s' cannot emit bytes in absolute space", head->text);
                 return false;
             }
             if (a->pass == 1) {
@@ -349,23 +326,18 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         return true;
     }
     /* NASM 方言的 `name equ expr`（无冒号，ADR-0074 D3）。 */
-    if (a->nasm && body + 1 < s->n &&
-        s->v[body + 1].kind == LANG_TOK_IDENT &&
+    if (a->nasm && body + 1 < s->n && s->v[body + 1].kind == LANG_TOK_IDENT &&
         strcasecmp(s->v[body + 1].text, "equ") == 0) {
         return asm_equ(a, s, body);
     }
     /* struc 是绝对偏移上下文，没有位置可写（NASM 同样拒绝：绝对段不能
      * 发射数据）。`res*`、`equ`、标签与 struc 自己的伪指令不受影响。 */
     if (a->struc_depth > 0 &&
-        (is_data_directive(head->text) ||
-         (is_wide_data_directive(head->text) && body + 1 < s->n) ||
-         strcasecmp(head->text, "float") == 0 ||
-         strcasecmp(head->text, "double") == 0 ||
-         strcasecmp(head->text, "incbin") == 0 ||
-         strcasecmp(head->text, "align") == 0)) {
+        (is_data_directive(head->text) || (is_wide_data_directive(head->text) && body + 1 < s->n) ||
+         strcasecmp(head->text, "float") == 0 || strcasecmp(head->text, "double") == 0 ||
+         strcasecmp(head->text, "incbin") == 0 || strcasecmp(head->text, "align") == 0)) {
         diag_error_c_at("AS247", a->file, s->line, s->col,
-                        "'%s' cannot emit bytes inside a struc definition",
-                        head->text);
+                        "'%s' cannot emit bytes inside a struc definition", head->text);
         return false;
     }
     /* NASM 绝对空间不能发射字节（ADR-0209 D3）。空数据声明不产字节，故
@@ -374,18 +346,15 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     if (a->abs_depth > 0) {
         bool emits = false;
         if (body + 1 < s->n) {
-            emits = is_data_directive(head->text) ||
-                    is_wide_data_directive(head->text) ||
-                    strcasecmp(head->text, "float") == 0 ||
-                    strcasecmp(head->text, "double") == 0;
+            emits = is_data_directive(head->text) || is_wide_data_directive(head->text) ||
+                    strcasecmp(head->text, "float") == 0 || strcasecmp(head->text, "double") == 0;
         }
         if (a->nasm && strcasecmp(head->text, "incbin") == 0) {
             emits = true;
         }
         if (emits) {
             diag_error_c_at("AS279", a->file, s->line, s->col,
-                            "'%s' cannot emit bytes in absolute space",
-                            head->text);
+                            "'%s' cannot emit bytes in absolute space", head->text);
             return false;
         }
     }
@@ -552,8 +521,7 @@ do_insn:
     if (vex_tok) {
         if (nasm_directive_or_prefix_word(head->text)) {
             diag_error_c_at("AS259", a->file, vex_tok->line, vex_tok->col,
-                            "'%s' must directly precede an instruction",
-                            sel_name);
+                            "'%s' must directly precede an instruction", sel_name);
             return false;
         }
     }
@@ -565,8 +533,7 @@ do_insn:
     }
     if (a->abs_depth > 0) {
         diag_error_c_at("AS279", a->file, s->line, s->col,
-                        "'%s' cannot emit bytes in absolute space",
-                        head->text);
+                        "'%s' cannot emit bytes in absolute space", head->text);
         return false;
     }
     int sec = sec_current(a);
@@ -577,8 +544,7 @@ do_insn:
     SBuf tmp;
     sbuf_init(&tmp);
     a->nop_after = 0;
-    bool ok2 = encode_insn(a, s, body, &tmp, sel_vex,
-                           vex_tok ? vex_tok->line : 0,
+    bool ok2 = encode_insn(a, s, body, &tmp, sel_vex, vex_tok ? vex_tok->line : 0,
                            vex_tok ? vex_tok->col : 0);
     if (ok2) {
         bool extra_nop = false;
@@ -606,7 +572,6 @@ do_insn:
     a->seen_stmt = true;
     return ok2;
 }
-
 
 /* 一条语句的入口：剥掉标签前缀后交给 asm_body。
  *
@@ -638,7 +603,6 @@ static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
     return asm_body(a, s, body);
 }
 
-
 /* 段内当前位置：第一趟看累计长度，第二趟看已写出的字节数。
  * 两者对同一语句应一致（布局已在前一趟定好），nobits 段第二趟不写出
  * 字节，位置信息只由第一趟提供。 */
@@ -649,25 +613,24 @@ uint64_t stmt_pos(const Asm *a, int sec) {
     return (a->pass == 1) ? a->secs[sec].size : a->secs[sec].bytes.len;
 }
 
-
 /* 记录一条语句的清单信息（want_list 为假时不做任何事）。 */
 static bool asm_stmt(Asm *a, const LangIrStmt *s) {
     if (!a->want_list) {
         return asm_stmt_inner(a, s);
     }
 
-    int      sec0 = a->cur;
+    int sec0 = a->cur;
     uint64_t pos0 = stmt_pos(a, sec0);
     /* 可见性按语句开始时的 `[list]` 状态采样（ADR-0210 D3）：`[list -]`
      * 自己仍列出，`[list +]` 自己仍隐藏。 */
-    bool     listed0 = a->list_on;
-    bool     ok = asm_stmt_inner(a, s);
+    bool listed0 = a->list_on;
+    bool ok = asm_stmt_inner(a, s);
     if (!ok) {
         return false;
     }
 
-    LstRec  *r = &a->list[a->cur_index];
-    int      sec1 = a->cur;
+    LstRec *r = &a->list[a->cur_index];
+    int sec1 = a->cur;
     uint64_t pos1 = stmt_pos(a, sec1);
     /* 语句开始时还没有段（第一条产生输出的语句会建默认段）：从新段起点算，
      * 否则会把本语句自己写出的字节算成本语句的起始偏移。 */
@@ -714,7 +677,6 @@ static bool asm_pass(Asm *a, const LangIr *ir) {
     return true;
 }
 
-
 /* 分配段输出偏移：bin 按首次出现顺序拼接；elf64 节偏移从 0 开始
  * （地址由链接器决定，符号值 = 节内偏移）。 */
 static void assign_file_off(Asm *a) {
@@ -722,14 +684,12 @@ static void assign_file_off(Asm *a) {
     for (size_t k = 0; k < a->n_secs; k++) {
         /* ASM86 绝对段各自独立编址：符号值与 `$` 都是段内偏移，
          * 因此文件拼接偏移保持 0（ADR-0162 D2）。 */
-        a->secs[k].file_off = a->asm86 ? 0
-                                      : (lang_fmt_is_obj(a->format) ? 0 : off);
+        a->secs[k].file_off = a->asm86 ? 0 : (lang_fmt_is_obj(a->format) ? 0 : off);
         if (!a->asm86) {
             off += a->secs[k].size;
         }
     }
 }
-
 
 /* 表达式是否引用 extern（符号不在定义表；非法符号由正式趟报错）。 */
 bool expr_refs_extern(const Asm *a, const LangExpr *e) {
@@ -743,13 +703,11 @@ bool expr_refs_extern(const Asm *a, const LangExpr *e) {
     case LANG_EXPR_UNARY:
         return expr_refs_extern(a, e->u.unary.operand);
     case LANG_EXPR_BINARY:
-        return expr_refs_extern(a, e->u.binary.lhs) ||
-               expr_refs_extern(a, e->u.binary.rhs);
+        return expr_refs_extern(a, e->u.binary.lhs) || expr_refs_extern(a, e->u.binary.rhs);
     default:
         return false;
     }
 }
-
 
 /* 判定分支位移：逐个检查 short 分支的目标是否落在 rel8 内，放不下就升级
  * 布局（单调增长，保证收敛）：cpu 有 386 时升级为近分支（1），没有时升级
@@ -772,8 +730,7 @@ static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
             *changed = true;
             continue;
         }
-        a->cur_override =
-            (int64_t)(a->org_base + a->secs[rec->sec].file_off + rec->off);
+        a->cur_override = (int64_t)(a->org_base + a->secs[rec->sec].file_off + rec->off);
         int64_t target;
         if (!asm_eval(a, rec->target, &target, REF_ACC_ADDR)) {
             /* 恢复（ADR-0039 D5）：累计而不是首错返回，让同一轮里的
@@ -781,8 +738,7 @@ static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
             ok = false;
             continue;
         }
-        uint64_t insn_addr =
-            a->org_base + a->secs[rec->sec].file_off + rec->off;
+        uint64_t insn_addr = a->org_base + a->secs[rec->sec].file_off + rec->off;
         int64_t next = (int64_t)insn_addr + (int64_t)rec->size;
         int64_t disp = target - next;
         if (!value_fits(disp, 8, true)) {
@@ -793,7 +749,6 @@ static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
     }
     return ok;
 }
-
 
 /* ASM86 相位决策（ADR-0162 D3）：第一趟把所有前向 `JMP` 记成 3 字节相位槽，
  * 这里按「目标标签与分支语句是否同一 PROC/ENDP 段」决定第二趟的定形：
@@ -806,15 +761,13 @@ static void asm86_phase_check(Asm *a, int *branch_near, bool *changed) {
     }
     for (size_t k = 0; k < a->n_phase; k++) {
         size_t stmt = a->phase[k].stmt;
-        int    want =
-            (asm86_epoch_find(a, a->phase[k].name) == a->phase[k].epoch) ? 3 : 1;
+        int want = (asm86_epoch_find(a, a->phase[k].name) == a->phase[k].epoch) ? 3 : 1;
         if (branch_near[stmt] != want) {
             branch_near[stmt] = want;
             *changed = true;
         }
     }
 }
-
 
 /* 分配并初始化清单记录表。`sec` 一律置 -1（尚未进入任何段）而不是 memset
  * 的 0：0 是个合法段号，而第一趟失败的语句（ADR-0039 D5 继续收错之后可能
@@ -830,23 +783,19 @@ static LstRec *list_new(size_t nstmt) {
     return list;
 }
 
-
 /* 松弛一轮：建 Asm、跑一次完整的第一趟、定节偏移，再判定分支位移。
  *
  * 这一轮产出的布局**可能是最终布局**（`*changed` 为假时），所以 Asm 交给
  * 调用方而不是就地销毁：末轮直接当第一趟用（ADR-0036）。清单与 xref 也
  * 必须在这一轮内就绪，否则复用时清单没有语句地址。 */
-static bool relax_step(const char *file, LangPool *pool, const LangIr *ir,
-                       int *branch_near, bool *failed_stmt,
-                       LangAsmFormat format, int number_overflow, int max_rep,
-                       int nasm, int asm86, int masm, int compat_asm86,
-                       int opt_level, int bin_gap_fill,
-                       const char *const *include_dirs,
-                       int n_include_dirs, bool want_list, bool *changed,
-                       Asm *out) {
-    asm_init(out, file, pool, branch_near, failed_stmt, format, number_overflow,
-             max_rep, nasm, asm86 || masm, masm, compat_asm86, opt_level,
-             bin_gap_fill, include_dirs, n_include_dirs);
+static bool relax_step(const char *file, LangPool *pool, const LangIr *ir, int *branch_near,
+                       bool *failed_stmt, LangAsmFormat format, int number_overflow, int max_rep,
+                       int nasm, int asm86, int masm, int compat_asm86, int opt_level,
+                       int bin_gap_fill, const char *const *include_dirs, int n_include_dirs,
+                       bool want_list, bool *changed, Asm *out) {
+    asm_init(out, file, pool, branch_near, failed_stmt, format, number_overflow, max_rep, nasm,
+             asm86 || masm, masm, compat_asm86, opt_level, bin_gap_fill, include_dirs,
+             n_include_dirs);
     out->collect_branches = true;
     out->pass = 1;
     if (want_list) {
@@ -885,7 +834,7 @@ void lang_asm_spans_free(LangAsmSpans *spans) {
 
 static void spans_push(LangAsmSpans *spans, const LangAsmSpan *sp) {
     if (spans->n == spans->cap) {
-        size_t       ncap = spans->cap ? spans->cap * 2 : 64;
+        size_t ncap = spans->cap ? spans->cap * 2 : 64;
         LangAsmSpan *nv = (LangAsmSpan *)realloc(spans->v, ncap * sizeof *nv);
         if (!nv) {
             diag_oom();
@@ -896,7 +845,6 @@ static void spans_push(LangAsmSpans *spans, const LangAsmSpan *sp) {
     spans->v[spans->n++] = *sp;
 }
 
-
 /* 逐语句导出地址与字节（ADR-0052 D5）。
  *
  * 数据源是与 `-l` 清单同一份 LstRec，所以 addr 与清单地址列同算法，
@@ -904,11 +852,10 @@ static void spans_push(LangAsmSpans *spans, const LangAsmSpan *sp) {
  * 缓冲所有权移交 obj，节下标在两侧一致——reloc 转换同样依赖这一点），
  * 但**复制一份**给调用方：上层往往马上 lang_obj_free，指针不能借用。
  * 语句不产出字节时只填 line/sec，addr 留 0、len 取 0。 */
-static void collect_spans(const Asm *a, const LangObj *obj, const LangIr *ir,
-                          LangAsmSpans *spans) {
+static void collect_spans(const Asm *a, const LangObj *obj, const LangIr *ir, LangAsmSpans *spans) {
     for (size_t i = 0; i < ir->n; i++) {
         const LstRec *r = &a->list[i];
-        LangAsmSpan   sp;
+        LangAsmSpan sp;
 
         sp.line = ir->v[i].line;
         sp.sec = r->sec;
@@ -922,9 +869,7 @@ static void collect_spans(const Asm *a, const LangObj *obj, const LangIr *ir,
                 if (!copy) {
                     diag_oom();
                 }
-                memcpy(copy,
-                       obj->secs[r->sec].bytes.data + r->b_off,
-                       r->b_len);
+                memcpy(copy, obj->secs[r->sec].bytes.data + r->b_off, r->b_len);
                 sp.len = r->b_len;
                 sp.bytes = copy;
             }
@@ -946,7 +891,7 @@ static bool anon_tok(const LangTok *t, const char *name) {
 
 static void anon_intern(LangPool *pool, unsigned n, const char **out) {
     char buf[16];
-    int  len = snprintf(buf, sizeof buf, "@@%05u", n);
+    int len = snprintf(buf, sizeof buf, "@@%05u", n);
     *out = lang_pool_intern(pool, buf, (size_t)len);
 }
 
@@ -960,7 +905,7 @@ static bool masm_rewrite_anon(const char *file, LangIr *ir, LangPool *pool) {
         }
     }
     unsigned n = 0;
-    bool     ok = true;
+    bool ok = true;
     for (size_t i = 0; i < ir->n; i++) {
         LangTok *v = ir->v[i].v;
         for (size_t j = 0; j < ir->v[i].n; j++) {
@@ -972,16 +917,14 @@ static bool masm_rewrite_anon(const char *file, LangIr *ir, LangPool *pool) {
                 anon_intern(pool, n, &v[j].text);
             } else if (strcasecmp(v[j].text, "@f") == 0) {
                 if (n >= total) {
-                    diag_error_c_at("AS012", file, v[j].line, v[j].col,
-                                    "undefined symbol '@F'");
+                    diag_error_c_at("AS012", file, v[j].line, v[j].col, "undefined symbol '@F'");
                     ok = false;
                 } else {
                     anon_intern(pool, n + 1, &v[j].text);
                 }
             } else if (strcasecmp(v[j].text, "@b") == 0) {
                 if (n == 0) {
-                    diag_error_c_at("AS012", file, v[j].line, v[j].col,
-                                    "undefined symbol '@B'");
+                    diag_error_c_at("AS012", file, v[j].line, v[j].col, "undefined symbol '@B'");
                     ok = false;
                 } else {
                     anon_intern(pool, n, &v[j].text);
@@ -992,8 +935,7 @@ static bool masm_rewrite_anon(const char *file, LangIr *ir, LangPool *pool) {
     return ok;
 }
 
-bool lang_asm_assemble(const char *file, LangIr *ir,
-                       const LangAsmOptions *opt, LangPool *pool,
+bool lang_asm_assemble(const char *file, LangIr *ir, const LangAsmOptions *opt, LangPool *pool,
                        LangObj *obj) {
     size_t nstmt = ir->n ? ir->n : 1;
     /* `%pragma macho subsections_via_symbols`（ADR-0094 D2）：NASM 在这个
@@ -1002,39 +944,38 @@ bool lang_asm_assemble(const char *file, LangIr *ir,
      * 非 0 就整条跳过，于是既不升级也不降级。显式 `short`/`near`
      * （`br_dist`）在 `emit_branch_form()` 里先于本表判定，`call` 与
      * `loop`/`jcxz` 一族不走本表，两者都不受影响（实测见 ADR-0094 §2.4）。 */
-    bool   ssvs = opt && opt->macho_subsections_via_symbols != 0;
+    bool ssvs = opt && opt->macho_subsections_via_symbols != 0;
     /* MASM 匿名标号在进入两趟之前改写一次（ADR-0231 D5、TC-327）。 */
     if (opt && opt->masm && !masm_rewrite_anon(file, ir, pool)) {
         return false;
     }
-    int   *branch_near = (int *)xmalloc(nstmt * sizeof *branch_near);
+    int *branch_near = (int *)xmalloc(nstmt * sizeof *branch_near);
     for (size_t i = 0; i < nstmt; i++) {
         branch_near[i] = ssvs ? 1 : 0;
     }
     /* 第一趟报过错的语句：第二趟跳过，避免重复诊断（ADR-0039 D5）。 */
-    bool  *failed_stmt = (bool *)xmalloc(nstmt * sizeof *failed_stmt);
+    bool *failed_stmt = (bool *)xmalloc(nstmt * sizeof *failed_stmt);
     memset(failed_stmt, 0, nstmt * sizeof *failed_stmt);
 
     /* -O1（档 2）与 `--branch-relax none` 一样固定近形：不建松弛表，
      * `jmp`/`jcc` 都发近分支；显式 `short` 仍短（ADR-0213 D2/D4）。 */
-    bool          relax = !(opt && opt->branch_relax == 1) &&
-                          !(opt && opt->opt_level == TATUM_OPT_IMM);
+    bool relax = !(opt && opt->branch_relax == 1) && !(opt && opt->opt_level == TATUM_OPT_IMM);
     LangAsmFormat format = opt ? opt->format : LANG_FMT_BIN;
-    int           overflow = opt ? opt->number_overflow : 0;
+    int overflow = opt ? opt->number_overflow : 0;
     /* `times` 的重复上限（ADR-0073 D4）：与 `%rep` 共用 `--max-rep`，
      * 0 表示调用方没给，用公共默认（TATUM_DEFAULT_MAX_REP）。 */
-    int           max_rep_opt = opt ? opt->max_rep : 0;
+    int max_rep_opt = opt ? opt->max_rep : 0;
     /* NASM 方言（ADR-0074 D3）：只改 equ/section/裸内存/align/d16 的语义。 */
-    int           nasm_opt = opt ? opt->nasm : 0;
-    int           asm86_opt = opt ? opt->asm86 : 0;
-    int           masm_opt = opt ? opt->masm : 0;
-    int           compat_opt = opt ? opt->compat_asm86 : 0;
+    int nasm_opt = opt ? opt->nasm : 0;
+    int asm86_opt = opt ? opt->asm86 : 0;
+    int masm_opt = opt ? opt->masm : 0;
+    int compat_opt = opt ? opt->compat_asm86 : 0;
     /* 编码择优档位（ADR-0213）：0 = 全择优、1 = -O0、2 = -O1。 */
-    int           opt_level_opt = opt ? opt->opt_level : 0;
+    int opt_level_opt = opt ? opt->opt_level : 0;
     /* `--compat asm86` 下段内 `org` 空洞的填充字节：原 ASM86 用 0xFF
      * 补 `ORG` 前跳留下的空隙（1982 BIOS 的 0xE05A 处）。取 `--rom-fill`，
      * 只给 `--rom-size` 时为 0xFF；都没有则为 0（维持默认行为）。 */
-    int           gap_fill = 0;
+    int gap_fill = 0;
     if (opt && opt->rom_fill_set) {
         gap_fill = opt->rom_fill & 0xFF;
     } else if (opt && opt->rom_size) {
@@ -1042,18 +983,18 @@ bool lang_asm_assemble(const char *file, LangIr *ir,
     }
     /* `incbin` 的搜索目录（ADR-0085 D4），借用调用方数组。 */
     const char *const *incdirs = opt ? opt->include_dirs : NULL;
-    int           n_incdirs = opt ? opt->n_include_dirs : 0;
-    SBuf         *listing = opt ? opt->listing : NULL;
+    int n_incdirs = opt ? opt->n_include_dirs : 0;
+    SBuf *listing = opt ? opt->listing : NULL;
     LangAsmSpans *spans = opt ? opt->spans : NULL;
     /* 清单与逐语句字节共用同一份布局记录：任一方需要就打开收集。 */
-    bool          want_list = listing != NULL || spans != NULL;
-    bool          ok = true;
-    bool          have_layout = false; /* 松弛末轮的 Asm 已在 a 里 */
+    bool want_list = listing != NULL || spans != NULL;
+    bool ok = true;
+    bool have_layout = false; /* 松弛末轮的 Asm 已在 a 里 */
     /* 错误基线：第一趟恢复后据此判断「本轮是否新增错误」（ADR-0039 D5）。 */
-    int           errs0 = diag_error_count();
+    int errs0 = diag_error_count();
     /* 全零的 Asm 可以安全 dispose（指针全 NULL、计数全 0）：失败路径上
      * 可能一轮都没跑完，最后仍要统一收尾。 */
-    Asm           a = {0};
+    Asm a = {0};
 
     /* 松弛轮：收敛时末轮布局就是最终布局，直接留下当第一趟用（ADR-0036）。
      * 未收敛则销毁本轮重建；失败则整体失败。 */
@@ -1061,16 +1002,14 @@ bool lang_asm_assemble(const char *file, LangIr *ir,
         int rounds = 0;
         for (;;) {
             if (rounds++ >= 1000) {
-                diag_error_c("AS238", file, 0,
-                             "branch relaxation did not converge");
+                diag_error_c("AS238", file, 0, "branch relaxation did not converge");
                 ok = false;
                 break;
             }
-            Asm      cur;
-            bool     changed = false;
-            if (!relax_step(file, pool, ir, branch_near, failed_stmt, format,
-                            overflow, max_rep_opt, nasm_opt, asm86_opt,
-                            masm_opt, compat_opt, opt_level_opt, gap_fill,
+            Asm cur;
+            bool changed = false;
+            if (!relax_step(file, pool, ir, branch_near, failed_stmt, format, overflow, max_rep_opt,
+                            nasm_opt, asm86_opt, masm_opt, compat_opt, opt_level_opt, gap_fill,
                             incdirs, n_incdirs, want_list, &changed, &cur)) {
                 asm_dispose(&cur);
                 free(cur.list);
@@ -1097,10 +1036,9 @@ bool lang_asm_assemble(const char *file, LangIr *ir,
 
     /* 没有可用布局（关掉松弛，或松弛没跑起来）：单独跑一次第一趟。 */
     if (ok && !have_layout) {
-        asm_init(&a, file, pool, (relax || compat_opt) ? branch_near : NULL,
-                 failed_stmt, format, overflow, max_rep_opt, nasm_opt,
-                 asm86_opt || masm_opt, masm_opt, compat_opt, opt_level_opt,
-                 gap_fill, incdirs, n_incdirs);
+        asm_init(&a, file, pool, (relax || compat_opt) ? branch_near : NULL, failed_stmt, format,
+                 overflow, max_rep_opt, nasm_opt, asm86_opt || masm_opt, masm_opt, compat_opt,
+                 opt_level_opt, gap_fill, incdirs, n_incdirs);
         if (want_list) {
             a.want_list = true;
             a.list = list_new(nstmt);
@@ -1126,12 +1064,10 @@ bool lang_asm_assemble(const char *file, LangIr *ir,
          * （ADR-0033 D2）。排序只发生在临时下标表上，sym_order 的
          * 出现序不动——它决定对象文件里的符号顺序（ADR-0028）。 */
         if (a.n_globals > 0 && a.n_sym_order > 0) {
-            size_t   gmap_n = 0;
-            NameIdx *gmap = name_idx_build(a.sym_order, a.n_sym_order, false,
-                                           &gmap_n);
+            size_t gmap_n = 0;
+            NameIdx *gmap = name_idx_build(a.sym_order, a.n_sym_order, false, &gmap_n);
             for (size_t i = 0; i < a.n_globals; i++) {
-                const NameIdx *hit = name_idx_find(gmap, gmap_n,
-                                                  a.global_decls[i].name);
+                const NameIdx *hit = name_idx_find(gmap, gmap_n, a.global_decls[i].name);
                 if (hit) {
                     a.sym_order[hit->idx].global = true;
                 }
@@ -1142,22 +1078,28 @@ bool lang_asm_assemble(const char *file, LangIr *ir,
          * 同一套「排一次序 + 每项二分」，但不共用 gmap——两者的声明表
          * 相互独立，共用只会让「零 global 但有 type」的白跑一趟排序。 */
         if (a.n_types > 0 && a.n_sym_order > 0) {
-            size_t   tmap_n = 0;
-            NameIdx *tmap = name_idx_build(a.sym_order, a.n_sym_order, false,
-                                           &tmap_n);
+            size_t tmap_n = 0;
+            NameIdx *tmap = name_idx_build(a.sym_order, a.n_sym_order, false, &tmap_n);
             for (size_t i = 0; i < a.n_types; i++) {
-                const NameIdx *hit = name_idx_find(tmap, tmap_n,
-                                                  a.type_decls[i].name);
+                const NameIdx *hit = name_idx_find(tmap, tmap_n, a.type_decls[i].name);
                 if (!hit) {
                     continue;
                 }
                 const TypeDecl *td = &a.type_decls[i];
-                LangObjSym     *rec = &a.sym_order[hit->idx];
+                LangObjSym *rec = &a.sym_order[hit->idx];
                 switch (td->kind) {
-                case SYM_ATTR_TYPE:   rec->sym_type = td->type; break;
-                case SYM_ATTR_BIND:   rec->bind = td->bind; break;
-                case SYM_ATTR_VIS:    rec->vis = td->vis; break;
-                default:              rec->private_extern = true; break;
+                case SYM_ATTR_TYPE:
+                    rec->sym_type = td->type;
+                    break;
+                case SYM_ATTR_BIND:
+                    rec->bind = td->bind;
+                    break;
+                case SYM_ATTR_VIS:
+                    rec->vis = td->vis;
+                    break;
+                default:
+                    rec->private_extern = true;
+                    break;
                 }
             }
             free(tmap);
@@ -1183,7 +1125,7 @@ bool lang_asm_assemble(const char *file, LangIr *ir,
         a.abs_depth = 0;     /* 绝对空间随位置类状态重置（ADR-0209 D7） */
         a.abs_base = 0;
         a.abs_off = 0;
-        a.list_on = true;    /* `[list]` 状态每趟从头开始（ADR-0210 D5） */
+        a.list_on = true;     /* `[list]` 状态每趟从头开始（ADR-0210 D5） */
         a.warn_overflow = -1; /* `[warning]` 覆盖每趟重置（ADR-0211 D4） */
         a.collect_branches = false;
         a.cpu_restricted = false;

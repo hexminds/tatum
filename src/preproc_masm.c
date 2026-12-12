@@ -22,22 +22,22 @@
  * ================================================================ */
 
 typedef struct MasmParam {
-    char *name;   /* 形参名（声明拼写） */
-    char *def;    /* 默认值文本（已剥 `<>`）；NULL = 无默认值 */
-    bool  req;    /* `:REQ` */
-    bool  vararg; /* `:VARARG`：吸收剩余实参 */
+    char *name;  /* 形参名（声明拼写） */
+    char *def;   /* 默认值文本（已剥 `<>`）；NULL = 无默认值 */
+    bool req;    /* `:REQ` */
+    bool vararg; /* `:VARARG`：吸收剩余实参 */
 } MasmParam;
 
 typedef struct MasmDef {
-    char  *name;      /* 存储键（小写） */
-    char  *decl;      /* 声明拼写 */
+    char *name; /* 存储键（小写） */
+    char *decl; /* 声明拼写 */
     MasmParam *params;
     size_t n_params;
-    char **lines;     /* 宏体原文（拥有） */
-    int   *ln;        /* 宏体逐行行号 */
+    char **lines; /* 宏体原文（拥有） */
+    int *ln;      /* 宏体逐行行号 */
     size_t n_lines;
-    char  *def_file;
-    int    def_line;
+    char *def_file;
+    int def_line;
 } MasmDef;
 
 /* 形参 / 循环变量 / 局部量的绑定：名字 → 代入文本 */
@@ -46,19 +46,16 @@ typedef struct {
     char *val;
 } MasmBind;
 
-typedef enum {
-    MF_MACRO,
-    MF_LOOP
-} MasmFrameKind;
+typedef enum { MF_MACRO, MF_LOOP } MasmFrameKind;
 
 typedef struct MasmFrame {
     struct MasmFrame *prev;
     MasmFrameKind kind;
-    const char *name;   /* 诊断用 */
+    const char *name; /* 诊断用 */
     MasmBind *binds;
     size_t n_binds, cap_binds;
     unsigned long id;
-    bool exiting;       /* EXITM 置位 */
+    bool exiting; /* EXITM 置位 */
 } MasmFrame;
 
 /* 数值常量（`EQU`/`=`/`SIZESTR`/`INSTR`）：known = 表达式在本层可求值 */
@@ -73,7 +70,7 @@ struct MasmState {
     size_t n_defs, cap_defs;
     MasmNum *nums;
     size_t n_nums, cap_nums;
-    CondFrame *conds;   /* 与 NASM 条件栈同形状，但独立存放 */
+    CondFrame *conds; /* 与 NASM 条件栈同形状，但独立存放 */
     size_t n_conds, cap_conds;
     MasmFrame *frame;
     unsigned long serial; /* LOCAL 唯一名序号 */
@@ -85,13 +82,11 @@ typedef struct MasmState MasmState;
  * ================================================================ */
 
 static bool masm_ident_start(char c) {
-    return isalpha((unsigned char)c) || c == '_' || c == '@' || c == '$' ||
-           c == '?';
+    return isalpha((unsigned char)c) || c == '_' || c == '@' || c == '$' || c == '?';
 }
 
 static bool masm_ident_char(char c) {
-    return isalnum((unsigned char)c) || c == '_' || c == '@' || c == '$' ||
-           c == '?';
+    return isalnum((unsigned char)c) || c == '_' || c == '@' || c == '$' || c == '?';
 }
 
 static const char *skip_ws(const char *p) {
@@ -198,8 +193,7 @@ static void args_push(MasmArgs *a, char *s, int quoted) {
             diag_oom();
         }
         a->v = nv;
-        unsigned char *nq =
-            (unsigned char *)realloc(a->quoted, cap * sizeof *nq);
+        unsigned char *nq = (unsigned char *)realloc(a->quoted, cap * sizeof *nq);
         if (!nq) {
             diag_oom();
         }
@@ -357,16 +351,14 @@ static void def_remove(MasmState *st, const char *name) {
     for (size_t i = 0; i < st->n_defs; i++) {
         if (strcasecmp(st->defs[i]->name, name) == 0) {
             def_free(st->defs[i]);
-            memmove(&st->defs[i], &st->defs[i + 1],
-                    (st->n_defs - i - 1) * sizeof *st->defs);
+            memmove(&st->defs[i], &st->defs[i + 1], (st->n_defs - i - 1) * sizeof *st->defs);
             st->n_defs--;
             return;
         }
     }
 }
 
-static const MasmNum *num_find(const MasmState *st, const char *name,
-                               size_t len) {
+static const MasmNum *num_find(const MasmState *st, const char *name, size_t len) {
     if (!st) {
         return NULL;
     }
@@ -379,11 +371,9 @@ static const MasmNum *num_find(const MasmState *st, const char *name,
     return NULL;
 }
 
-static void num_set(MasmState *st, const char *name, size_t len, int64_t v,
-                    bool known) {
+static void num_set(MasmState *st, const char *name, size_t len, int64_t v, bool known) {
     for (size_t i = 0; i < st->n_nums; i++) {
-        if (strlen(st->nums[i].name) == len &&
-            strncasecmp(st->nums[i].name, name, len) == 0) {
+        if (strlen(st->nums[i].name) == len && strncasecmp(st->nums[i].name, name, len) == 0) {
             st->nums[i].v = v;
             st->nums[i].known = known;
             return;
@@ -408,8 +398,7 @@ static void num_remove(MasmState *st, const char *name) {
     for (size_t i = 0; i < st->n_nums; i++) {
         if (strcasecmp(st->nums[i].name, name) == 0) {
             free(st->nums[i].name);
-            memmove(&st->nums[i], &st->nums[i + 1],
-                    (st->n_nums - i - 1) * sizeof *st->nums);
+            memmove(&st->nums[i], &st->nums[i + 1], (st->n_nums - i - 1) * sizeof *st->nums);
             st->n_nums--;
             return;
         }
@@ -483,9 +472,9 @@ static int64_t me_number(MExpr *e) {
     int radix = 10;
     size_t ndig = n;
     char suf = (char)tolower((unsigned char)d[n - 1]);
-    if (n > 1 && (suf == 'h' || suf == 'o' || suf == 'q' || suf == 'b' ||
-                  suf == 'y' || suf == 'd' || suf == 't')) {
-        radix = suf == 'h' ? 16
+    if (n > 1 && (suf == 'h' || suf == 'o' || suf == 'q' || suf == 'b' || suf == 'y' ||
+                  suf == 'd' || suf == 't')) {
+        radix = suf == 'h'                   ? 16
                 : (suf == 'o' || suf == 'q') ? 8
                 : (suf == 'b' || suf == 'y') ? 2
                                              : 10;
@@ -694,8 +683,7 @@ static int64_t me_or(MExpr *e) {
 }
 
 /* 先把文本宏展开（MASM 的条件里可以直接写文本等价的名字），再求值 */
-static char *expand_single(PP *pp, const char *file, int line,
-                           const char *text) {
+static char *expand_single(PP *pp, const char *file, int line, const char *text) {
     TokVec tv;
     if (!pp_lex(pp, file, line, text, true, &tv)) {
         tv_free(&tv);
@@ -727,8 +715,8 @@ static void args_expand(PP *pp, const char *file, int line, MasmArgs *a) {
     }
 }
 
-static bool masm_eval(PP *pp, const char *file, int line, const char *text,
-                      int64_t *out) {    char *exp = expand_single(pp, file, line, text);
+static bool masm_eval(PP *pp, const char *file, int line, const char *text, int64_t *out) {
+    char *exp = expand_single(pp, file, line, text);
     const char *use = exp ? exp : text;
     MExpr e;
     e.pp = pp;
@@ -776,13 +764,11 @@ static void frame_free(MasmFrame *f) {
     f->cap_binds = 0;
 }
 
-static const char *bind_lookup(const MasmState *st, const char *name,
-                               size_t len) {
+static const char *bind_lookup(const MasmState *st, const char *name, size_t len) {
     for (const MasmFrame *f = st->frame; f; f = f->prev) {
         for (size_t i = f->n_binds; i > 0; i--) {
             const MasmBind *b = &f->binds[i - 1];
-            if (strlen(b->name) == len &&
-                strncasecmp(b->name, name, len) == 0) {
+            if (strlen(b->name) == len && strncasecmp(b->name, name, len) == 0) {
                 return b->val;
             }
         }
@@ -879,8 +865,8 @@ static void params_free(MasmParam *p, size_t n) {
 }
 
 /* `p1, p2:REQ, p3:=<d>, p4:VARARG` */
-static bool parse_params(const char *s, MasmParam **out, size_t *n_out,
-                         const char *file, int line) {
+static bool parse_params(const char *s, MasmParam **out, size_t *n_out, const char *file,
+                         int line) {
     MasmArgs a;
     args_split(s, &a);
     MasmParam *ps = (MasmParam *)calloc(a.n ? a.n : 1, sizeof *ps);
@@ -893,8 +879,8 @@ static bool parse_params(const char *s, MasmParam **out, size_t *n_out,
         const char *t = skip_ws(a.v[i] ? a.v[i] : "");
         const char *e = word_end(t);
         if (e == t) {
-            diag_error_c("AS287", file, line,
-                         "macro parameter %lu has no name", (unsigned long)i + 1);
+            diag_error_c("AS287", file, line, "macro parameter %lu has no name",
+                         (unsigned long)i + 1);
             ok = false;
             break;
         }
@@ -914,8 +900,7 @@ static bool parse_params(const char *s, MasmParam **out, size_t *n_out,
                 } else if (word_is(r, re, "vararg")) {
                     ps[n].vararg = true;
                 } else {
-                    diag_error_c("AS287", file, line,
-                                 "unknown modifier in macro parameter '%s'",
+                    diag_error_c("AS287", file, line, "unknown modifier in macro parameter '%s'",
                                  ps[n].name);
                     ok = false;
                     break;
@@ -924,8 +909,7 @@ static bool parse_params(const char *s, MasmParam **out, size_t *n_out,
             }
         }
         if (ok && *r != '\0') {
-            diag_error_c("AS287", file, line,
-                         "unexpected text after macro parameter '%s'",
+            diag_error_c("AS287", file, line, "unexpected text after macro parameter '%s'",
                          ps[n].name);
             ok = false;
             break;
@@ -943,23 +927,20 @@ static bool parse_params(const char *s, MasmParam **out, size_t *n_out,
 }
 
 /* 捕获到匹配的 ENDM（不含结束行）。`name MACRO` 也算开启一层。 */
-static bool masm_capture(PP *pp, Src *src, const char *file, int line,
-                         StrVec *out) {
+static bool masm_capture(PP *pp, Src *src, const char *file, int line, StrVec *out) {
     int depth = 1;
     for (;;) {
         int ln = 0;
         char *t = NULL;
         if (!src_next(src, &ln, &t)) {
-            diag_error_c("AS287", file, line,
-                         "unterminated MACRO/REPT block (missing ENDM)");
+            diag_error_c("AS287", file, line, "unterminated MACRO/REPT block (missing ENDM)");
             return false;
         }
         const char *p = skip_ws(t);
         const char *e = word_end(p);
         bool close = word_is(p, e, "endm");
-        bool open = word_is(p, e, "rept") || word_is(p, e, "repeat") ||
-                    word_is(p, e, "irp") || word_is(p, e, "irpc") ||
-                    word_is(p, e, "while") || word_is(p, e, "macro");
+        bool open = word_is(p, e, "rept") || word_is(p, e, "repeat") || word_is(p, e, "irp") ||
+                    word_is(p, e, "irpc") || word_is(p, e, "while") || word_is(p, e, "macro");
         if (!open && e > p) {
             /* `name MACRO` / `name ENDM` 形态 */
             const char *w = skip_ws(e);
@@ -983,9 +964,8 @@ static bool masm_capture(PP *pp, Src *src, const char *file, int line,
     }
 }
 
-static void masm_define(PP *pp, Src *src, const char *file, int line,
-                        const char *name, size_t name_len,
-                        const char *param_text) {
+static void masm_define(PP *pp, Src *src, const char *file, int line, const char *name,
+                        size_t name_len, const char *param_text) {
     MasmState *st = pp->masm_state;
     MasmParam *params = NULL;
     size_t n_params = 0;
@@ -1005,8 +985,7 @@ static void masm_define(PP *pp, Src *src, const char *file, int line,
     }
     for (size_t i = 0; i + 1 < n_params; i++) {
         if (params[i].vararg) {
-            diag_error_c("AS287", file, line,
-                         "only the last macro parameter may be :VARARG");
+            diag_error_c("AS287", file, line, "only the last macro parameter may be :VARARG");
             params_free(params, n_params);
             strvec_free(&body);
             return;
@@ -1034,8 +1013,8 @@ static void masm_define(PP *pp, Src *src, const char *file, int line,
 
 /* 文本等价：把 `<>` 里的文本词法化为 MK_LAZY 宏体，普通行的 pp_expand
  * 会自动展开它（ADR-0231 D4）。 */
-static void define_text(PP *pp, const char *file, int line, const char *name,
-                        size_t len, const char *text) {
+static void define_text(PP *pp, const char *file, int line, const char *name, size_t len,
+                        const char *text) {
     char *key = str_dup_n(name, len);
     Macro *m = macro_new(key, MK_LAZY, true, 0);
     free(key);
@@ -1046,19 +1025,17 @@ static void define_text(PP *pp, const char *file, int line, const char *name,
     ms_put(pp->macros, m);
 }
 
-static void masm_invoke(PP *pp, const char *file, int line, MasmDef *def,
-                        const char *args_text, int depth) {
+static void masm_invoke(PP *pp, const char *file, int line, MasmDef *def, const char *args_text,
+                        int depth) {
     MasmState *st = pp->masm_state;
     if (depth >= pp->max_depth) {
-        diag_error_c("PP033", file, line,
-                     "macro expansion depth exceeds %d (recursive macro?)",
+        diag_error_c("PP033", file, line, "macro expansion depth exceeds %d (recursive macro?)",
                      pp->max_depth);
         return;
     }
     for (const MasmFrame *f = st->frame; f; f = f->prev) {
         if (f->kind == MF_MACRO && f->name && strcmp(f->name, def->name) == 0) {
-            diag_error_c("PP032", file, line,
-                         "recursive invocation of macro '%s'", def->decl);
+            diag_error_c("PP032", file, line, "recursive invocation of macro '%s'", def->decl);
             return;
         }
     }
@@ -1071,8 +1048,7 @@ static void masm_invoke(PP *pp, const char *file, int line, MasmDef *def,
     bool vararg = fixed > 0 && def->params[fixed - 1].vararg;
     size_t fixed_n = vararg ? fixed - 1 : fixed;
     if (a.n > fixed_n && !vararg) {
-        diag_error_c("AS287", file, line,
-                     "macro '%s' expects %lu argument(s), got %lu", def->decl,
+        diag_error_c("AS287", file, line, "macro '%s' expects %lu argument(s), got %lu", def->decl,
                      (unsigned long)fixed_n, (unsigned long)a.n);
         args_free_all(&a);
         return;
@@ -1093,8 +1069,7 @@ static void masm_invoke(PP *pp, const char *file, int line, MasmDef *def,
         } else if (def->params[i].def) {
             val = def->params[i].def;
         } else if (def->params[i].req) {
-            diag_error_c("AS287", file, line,
-                         ":REQ parameter '%s' of macro '%s' has no argument",
+            diag_error_c("AS287", file, line, ":REQ parameter '%s' of macro '%s' has no argument",
                          def->params[i].name, def->decl);
             ok = false;
             break;
@@ -1135,8 +1110,7 @@ static void masm_invoke(PP *pp, const char *file, int line, MasmDef *def,
     pp->trace = &tf;
 
     Src bs;
-    src_init_lines(&bs, (const char *const *)def->lines, def->ln, def->n_lines,
-                   line, file);
+    src_init_lines(&bs, (const char *const *)def->lines, def->ln, def->n_lines, line, file);
     exec_source(pp, &bs, false, depth + 1);
     src_destroy(&bs);
 
@@ -1155,8 +1129,7 @@ static bool masm_defined(PP *pp, const char *name, size_t len) {
         return true;
     }
     char *tmp = str_dup_n(name, len);
-    bool found = ms_find(pp->macros, tmp) != NULL ||
-                 ms_find_icase(pp->macros, tmp) != NULL;
+    bool found = ms_find(pp->macros, tmp) != NULL || ms_find_icase(pp->macros, tmp) != NULL;
     free(tmp);
     return found;
 }
@@ -1171,14 +1144,13 @@ static bool is_blank(const char *s) {
 }
 
 /* 条件指令的基名求值。base ∈ if/ife/ifdef/ifndef/ifb/ifnb/ifidn/ifidni */
-static bool cond_value(PP *pp, const char *file, int line, const char *base,
-                       const char *rest, bool *out) {
+static bool cond_value(PP *pp, const char *file, int line, const char *base, const char *rest,
+                       bool *out) {
     if (strcmp(base, "ifdef") == 0 || strcmp(base, "ifndef") == 0) {
         const char *p = skip_ws(rest);
         const char *e = word_end(p);
         if (e == p) {
-            diag_error_c("AS288", file, line,
-                         "IFDEF/IFNDEF requires a symbol name");
+            diag_error_c("AS288", file, line, "IFDEF/IFNDEF requires a symbol name");
             return false;
         }
         bool def = masm_defined(pp, p, (size_t)(e - p));
@@ -1197,8 +1169,7 @@ static bool cond_value(PP *pp, const char *file, int line, const char *base,
         args_split(rest, &a);
         args_expand(pp, file, line, &a);
         if (a.n != 2) {
-            diag_error_c("AS288", file, line,
-                         "IFIDN/IFIDNI requires two <text> arguments");
+            diag_error_c("AS288", file, line, "IFIDN/IFIDNI requires two <text> arguments");
             args_free_all(&a);
             return false;
         }
@@ -1210,16 +1181,14 @@ static bool cond_value(PP *pp, const char *file, int line, const char *base,
     }
     int64_t v = 0;
     if (!masm_eval(pp, file, line, rest, &v)) {
-        diag_error_c("AS288", file, line,
-                     "conditional expression is not a constant: %s", rest);
+        diag_error_c("AS288", file, line, "conditional expression is not a constant: %s", rest);
         return false;
     }
     *out = strcmp(base, "ife") == 0 ? (v == 0) : (v != 0);
     return true;
 }
 
-static void cond_push(PP *pp, const char *file, int line, bool parent,
-                      bool active) {
+static void cond_push(PP *pp, const char *file, int line, bool parent, bool active) {
     MasmState *st = pp->masm_state;
     if (st->n_conds == st->cap_conds) {
         size_t cap = st->cap_conds ? st->cap_conds * 2 : 8;
@@ -1242,9 +1211,9 @@ static void cond_push(PP *pp, const char *file, int line, bool parent,
 /* 条件指令名 → 基名（elseifdef → ifdef 等）；不是条件指令返回 false。 */
 static bool is_cond_word(const char *p, const char *e) {
     static const char *const heads[] = {
-        "if",    "ife",   "ifdef", "ifndef", "ifb",   "ifnb",  "ifidn",
-        "ifidni", "else", "elseif", "elseife", "elseifdef", "elseifndef",
-        "elseifb", "elseifnb", "elseifidn", "elseifidni", "endif"};
+        "if",         "ife",     "ifdef",    "ifndef",    "ifb",        "ifnb",
+        "ifidn",      "ifidni",  "else",     "elseif",    "elseife",    "elseifdef",
+        "elseifndef", "elseifb", "elseifnb", "elseifidn", "elseifidni", "endif"};
     for (size_t i = 0; i < sizeof heads / sizeof heads[0]; i++) {
         if (word_is(p, e, heads[i])) {
             return true;
@@ -1254,8 +1223,7 @@ static bool is_cond_word(const char *p, const char *e) {
 }
 
 /* 处理一条条件指令。head 已确定为 is_cond_word() 命中。 */
-static void masm_cond(PP *pp, const char *file, int line, const char *head,
-                      const char *rest) {
+static void masm_cond(PP *pp, const char *file, int line, const char *head, const char *rest) {
     MasmState *st = pp->masm_state;
     if (strcmp(head, "endif") == 0) {
         if (st->n_conds == 0) {
@@ -1307,9 +1275,8 @@ static void masm_cond(PP *pp, const char *file, int line, const char *head,
         }
     }
 
-    bool parent = elseif ? (st->n_conds > 0 ? st->conds[st->n_conds - 1].active
-                                            : true)
-                         : masm_active(pp);
+    bool parent =
+        elseif ? (st->n_conds > 0 ? st->conds[st->n_conds - 1].active : true) : masm_active(pp);
     if (elseif) {
         if (st->n_conds == 0) {
             diag_error_c("AS287", file, line, "ELSEIF without IF");
@@ -1345,9 +1312,7 @@ bool masm_active(const PP *pp) {
     return !st || st->n_conds == 0 || st->conds[st->n_conds - 1].active;
 }
 
-size_t masm_cond_depth(const PP *pp) {
-    return pp->masm_state ? pp->masm_state->n_conds : 0;
-}
+size_t masm_cond_depth(const PP *pp) { return pp->masm_state ? pp->masm_state->n_conds : 0; }
 
 /* 文件结束：本文件未闭合的 IF 报错并弹出（条件块不得跨文件）。 */
 void masm_cond_check_base(PP *pp, size_t base) {
@@ -1357,8 +1322,7 @@ void masm_cond_check_base(PP *pp, size_t base) {
     }
     while (st->n_conds > base) {
         CondFrame *f = &st->conds[st->n_conds - 1];
-        diag_error_c("AS287", f->file, f->line,
-                     "unterminated conditional block (missing ENDIF)");
+        diag_error_c("AS287", f->file, f->line, "unterminated conditional block (missing ENDIF)");
         st->n_conds--;
     }
 }
@@ -1386,17 +1350,15 @@ void masm_skip_line(PP *pp, const char *file, int line, const char *text) {
  * 重复块
  * ================================================================ */
 
-static void run_body(PP *pp, const StrVec *body, const char *file, int line,
-                     int depth) {
+static void run_body(PP *pp, const StrVec *body, const char *file, int line, int depth) {
     Src bs;
-    src_init_lines(&bs, (const char *const *)body->v, body->ln, body->n, line,
-                   file);
+    src_init_lines(&bs, (const char *const *)body->v, body->ln, body->n, line, file);
     exec_source(pp, &bs, false, depth + 1);
     src_destroy(&bs);
 }
 
-static void masm_loop(PP *pp, Src *src, const char *file, int line,
-                      const char *head, const char *rest, int depth) {
+static void masm_loop(PP *pp, Src *src, const char *file, int line, const char *head,
+                      const char *rest, int depth) {
     MasmState *st = pp->masm_state;
     StrVec body;
     strvec_init(&body);
@@ -1405,8 +1367,7 @@ static void masm_loop(PP *pp, Src *src, const char *file, int line,
         return;
     }
     if (depth >= pp->max_depth) {
-        diag_error_c("PP033", file, line,
-                     "macro expansion depth exceeds %d (recursive macro?)",
+        diag_error_c("PP033", file, line, "macro expansion depth exceeds %d (recursive macro?)",
                      pp->max_depth);
         strvec_free(&body);
         return;
@@ -1422,8 +1383,7 @@ static void masm_loop(PP *pp, Src *src, const char *file, int line,
     if (strcmp(head, "rept") == 0 || strcmp(head, "repeat") == 0) {
         int64_t n = 0;
         if (!masm_eval(pp, file, line, rest, &n)) {
-            diag_error_c("AS288", file, line,
-                         "REPT count is not a constant: %s", rest);
+            diag_error_c("AS288", file, line, "REPT count is not a constant: %s", rest);
             frame_free(&mf);
             strvec_free(&body);
             return;
@@ -1435,8 +1395,7 @@ static void masm_loop(PP *pp, Src *src, const char *file, int line,
             return;
         }
         if (pp->max_rep > 0 && n > pp->max_rep) {
-            diag_error_c("AS287", file, line,
-                         "REPT iteration count %lld exceeds limit %d",
+            diag_error_c("AS287", file, line, "REPT iteration count %lld exceeds limit %d",
                          (long long)n, pp->max_rep);
             frame_free(&mf);
             strvec_free(&body);
@@ -1453,16 +1412,14 @@ static void masm_loop(PP *pp, Src *src, const char *file, int line,
         for (;;) {
             int64_t v = 0;
             if (!masm_eval(pp, file, line, rest, &v)) {
-                diag_error_c("AS288", file, line,
-                             "WHILE condition is not a constant: %s", rest);
+                diag_error_c("AS288", file, line, "WHILE condition is not a constant: %s", rest);
                 break;
             }
             if (v == 0) {
                 break;
             }
             if (pp->max_rep > 0 && ++guard > pp->max_rep) {
-                diag_error_c("AS287", file, line,
-                             "WHILE exceeds %d iterations", pp->max_rep);
+                diag_error_c("AS287", file, line, "WHILE exceeds %d iterations", pp->max_rep);
                 break;
             }
             run_body(pp, &body, file, line, depth);
@@ -1476,8 +1433,7 @@ static void masm_loop(PP *pp, Src *src, const char *file, int line,
         const char *p = skip_ws(rest);
         const char *e = word_end(p);
         if (e == p) {
-            diag_error_c("AS287", file, line,
-                         "%s requires a parameter name", head);
+            diag_error_c("AS287", file, line, "%s requires a parameter name", head);
             frame_free(&mf);
             strvec_free(&body);
             return;
@@ -1530,9 +1486,8 @@ static void masm_loop(PP *pp, Src *src, const char *file, int line,
  * 文本等价与包含
  * ================================================================ */
 
-static void masm_text_directive(PP *pp, const char *file, int line,
-                                const char *name, size_t name_len,
-                                const char *dir, const char *rest) {
+static void masm_text_directive(PP *pp, const char *file, int line, const char *name,
+                                size_t name_len, const char *dir, const char *rest) {
     MasmState *st = pp->masm_state;
     if (strcmp(dir, "textequ") == 0) {
         char *t = angle_text(rest, NULL);
@@ -1560,8 +1515,7 @@ static void masm_text_directive(PP *pp, const char *file, int line,
         args_split(rest, &a);
         args_expand(pp, file, line, &a);
         if (a.n < 2) {
-            diag_error_c("AS287", file, line,
-                         "SUBSTR requires <text>, start [, length]");
+            diag_error_c("AS287", file, line, "SUBSTR requires <text>, start [, length]");
             args_free_all(&a);
             return;
         }
@@ -1623,8 +1577,7 @@ static void masm_text_directive(PP *pp, const char *file, int line,
             ok = false;
         }
         if (!ok) {
-            diag_error_c("AS287", file, line,
-                         "INSTR requires [start,] <text>, <substring>");
+            diag_error_c("AS287", file, line, "INSTR requires [start,] <text>, <substring>");
             args_free_all(&a);
             return;
         }
@@ -1660,8 +1613,7 @@ static void masm_include(PP *pp, const char *file, int line, const char *rest) {
         return;
     }
     if (pp->include_depth >= pp->max_include) {
-        diag_error_c("PP051", file, line,
-                     "%%include nesting exceeds %d levels", pp->max_include);
+        diag_error_c("PP051", file, line, "%%include nesting exceeds %d levels", pp->max_include);
         free(name);
         return;
     }
@@ -1682,8 +1634,8 @@ static void masm_include(PP *pp, const char *file, int line, const char *rest) {
  * .ERR 族
  * ================================================================ */
 
-static void masm_err_directive(PP *pp, const char *file, int line,
-                               const char *head, const char *rest) {
+static void masm_err_directive(PP *pp, const char *file, int line, const char *head,
+                               const char *rest) {
     const char *msg = skip_ws(rest);
     bool fire = false;
     bool checked = true;
@@ -1692,8 +1644,7 @@ static void masm_err_directive(PP *pp, const char *file, int line,
     } else if (strcmp(head, ".erre") == 0 || strcmp(head, ".errnz") == 0) {
         int64_t v = 0;
         if (!masm_eval(pp, file, line, rest, &v)) {
-            diag_error_c("AS288", file, line,
-                         "%s expression is not a constant", head);
+            diag_error_c("AS288", file, line, "%s expression is not a constant", head);
             return;
         }
         fire = strcmp(head, ".erre") == 0 ? (v == 0) : (v != 0);
@@ -1711,13 +1662,11 @@ static void masm_err_directive(PP *pp, const char *file, int line,
         bool blank = is_blank(t ? t : "");
         fire = strcmp(head, ".errb") == 0 ? blank : !blank;
         free(t);
-    } else if (strcmp(head, ".erridn") == 0 ||
-               strcmp(head, ".erridni") == 0) {
+    } else if (strcmp(head, ".erridn") == 0 || strcmp(head, ".erridni") == 0) {
         MasmArgs a;
         args_split(rest, &a);
         if (a.n != 2) {
-            diag_error_c("AS287", file, line,
-                         "%s requires two <text> arguments", head);
+            diag_error_c("AS287", file, line, "%s requires two <text> arguments", head);
             args_free_all(&a);
             return;
         }
@@ -1734,8 +1683,7 @@ static void masm_err_directive(PP *pp, const char *file, int line,
         return;
     }
     if (fire) {
-        diag_error_c("AS286", file, line, "%s: %s", head,
-                     *msg ? msg : "error directive triggered");
+        diag_error_c("AS286", file, line, "%s: %s", head, *msg ? msg : "error directive triggered");
     }
 }
 
@@ -1745,8 +1693,7 @@ static void masm_err_directive(PP *pp, const char *file, int line,
 
 /* 判断 `name EQU <text>` 这类「名字 + 文本伪指令」的形态 */
 static bool text_dir_name(const char *p, const char *e, const char **dir) {
-    static const char *const names[] = {"textequ", "catstr", "substr",
-                                        "sizestr", "instr"};
+    static const char *const names[] = {"textequ", "catstr", "substr", "sizestr", "instr"};
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
         if (word_is(p, e, names[i])) {
             *dir = names[i];
@@ -1756,8 +1703,8 @@ static bool text_dir_name(const char *p, const char *e, const char **dir) {
     return false;
 }
 
-MasmResult masm_line(PP *pp, Src *src, const char *file, int line,
-                     const char *text, int depth, char **subst) {
+MasmResult masm_line(PP *pp, Src *src, const char *file, int line, const char *text, int depth,
+                     char **subst) {
     MasmState *st = pp->masm_state;
     *subst = NULL;
 
@@ -1815,9 +1762,8 @@ MasmResult masm_line(PP *pp, Src *src, const char *file, int line,
     }
 
     /* 2. 重复块 */
-    if (strcmp(head, "rept") == 0 || strcmp(head, "repeat") == 0 ||
-        strcmp(head, "irp") == 0 || strcmp(head, "irpc") == 0 ||
-        strcmp(head, "while") == 0) {
+    if (strcmp(head, "rept") == 0 || strcmp(head, "repeat") == 0 || strcmp(head, "irp") == 0 ||
+        strcmp(head, "irpc") == 0 || strcmp(head, "while") == 0) {
         masm_loop(pp, src, file, line, head, rest, depth);
         free(head);
         return MASM_HANDLED;

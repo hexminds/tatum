@@ -17,9 +17,7 @@ static bool slice_single_reg(const LangTok *v, size_t n, const RegDef **out) {
 
 static bool slice_has_reg(const LangTok *v, size_t n) {
     for (size_t i = 0; i < n; i++) {
-        const RegDef *r = v[i].kind == LANG_TOK_IDENT
-                              ? reg_lookup(v[i].text)
-                              : NULL;
+        const RegDef *r = v[i].kind == LANG_TOK_IDENT ? reg_lookup(v[i].text) : NULL;
         /* 段寄存器也要识别为寄存器：否则 `[es]` 会被当成符号表达式，
          * 报「undefined symbol」而不是「地址寄存器非法」。 */
         if (reg_is_gpr(r) || (r && r->sreg)) {
@@ -29,17 +27,16 @@ static bool slice_has_reg(const LangTok *v, size_t n) {
     return false;
 }
 
-
 /* 去掉包住整段的最外层括号：`(eax)`、`((edx))` 与 `eax`、`edx` 同义。
  * NASM 里括号只是分组，地址项里的括号会被求值器直接消掉（ADR-0074 D3）。
  * 只剥「配对且吃掉整个区间」的层，`(a + b) * 2` 这种不动。 */
 static void strip_outer_parens(const LangTok **pv, size_t *pn) {
     const LangTok *v = *pv;
-    size_t         n = *pn;
+    size_t n = *pn;
 
     while (n >= 3 && is_punct(&v[0], "(")) {
         size_t close = n;
-        int    d = 0;
+        int d = 0;
         for (size_t k = 0; k < n; k++) {
             if (is_punct(&v[k], "(")) {
                 d++;
@@ -61,15 +58,13 @@ static void strip_outer_parens(const LangTok **pv, size_t *pn) {
     *pn = n;
 }
 
-
 /* 变址候选：GPR 或向量寄存器。VSIB（gather/scatter）的变址是向量
  * 寄存器；基址仍只允许 GPR。 */
 static bool slice_index_reg(const LangTok *v, size_t n, const RegDef **out) {
     strip_outer_parens(&v, &n);
     if (n == 1 && v[0].kind == LANG_TOK_IDENT) {
         const RegDef *r = reg_lookup(v[0].text);
-        if (r && (reg_is_gpr(r) || r->sreg || r->width == 16 ||
-                  r->width == 32 || r->width == 64)) {
+        if (r && (reg_is_gpr(r) || r->sreg || r->width == 16 || r->width == 32 || r->width == 64)) {
             if (out) {
                 *out = r;
             }
@@ -79,16 +74,13 @@ static bool slice_index_reg(const LangTok *v, size_t n, const RegDef **out) {
     return false;
 }
 
-
 /* NASM 允许把地址寄存器括起来写：`[(eax) + 8]` 与 `[eax + 8]` 同义
  * （NASM 的表达式解析里括号只是分组，寄存器项照样落到 RExpression）。
  * 只认「( 单个 GPR )」这一种，别的一律留给常量表达式路径。ADR-0074 D3 */
 static bool nasm_paren_reg(const LangTok *v, size_t n, const RegDef **out) {
-    if (n == 3 && is_punct(&v[0], "(") && is_punct(&v[2], ")") &&
-        v[1].kind == LANG_TOK_IDENT) {
+    if (n == 3 && is_punct(&v[0], "(") && is_punct(&v[2], ")") && v[1].kind == LANG_TOK_IDENT) {
         const RegDef *r = reg_lookup(v[1].text);
-        if (r && (reg_is_gpr(r) || r->width == 16 || r->width == 32 ||
-                  r->width == 64)) {
+        if (r && (reg_is_gpr(r) || r->width == 16 || r->width == 32 || r->width == 64)) {
             if (out) {
                 *out = r;
             }
@@ -104,21 +96,19 @@ static bool eval_scale(Asm *a, const LangTok *v, size_t n, int *scale) {
         return false;
     }
     if (expr_has_symbol(a, e)) {
-        diag_error_c_at("AS026", a->file, v[0].line, v[0].col,
-                        "address scale must be a constant");
+        diag_error_c_at("AS026", a->file, v[0].line, v[0].col, "address scale must be a constant");
         lang_expr_free(e);
         return false;
     }
     int64_t val;
-    bool    ok = asm_eval(a, e, &val, REF_ACC_ADDR);
+    bool ok = asm_eval(a, e, &val, REF_ACC_ADDR);
     lang_expr_free(e);
     if (!ok) {
         return false;
     }
     /* 1/2/4/8 是 SIB 的直接比例；3/5/9 靠 `[reg + reg*(s-1)]` 改写表达
      * （ADR-0032 D2，只有在没有基址时才成立），6/7 无法表达。 */
-    if (val != 1 && val != 2 && val != 3 && val != 4 && val != 5 &&
-        val != 8 && val != 9) {
+    if (val != 1 && val != 2 && val != 3 && val != 4 && val != 5 && val != 8 && val != 9) {
         diag_error_c_at("AS027", a->file, v[0].line, v[0].col,
                         "address scale must be 1, 2, 3, 4, 5, 8 or 9");
         return false;
@@ -127,8 +117,7 @@ static bool eval_scale(Asm *a, const LangTok *v, size_t n, int *scale) {
     return true;
 }
 
-static void push_punct(LangTok *v, size_t *n, const char *text, int line,
-                       int col) {
+static void push_punct(LangTok *v, size_t *n, const char *text, int line, int col) {
     v[*n].kind = LANG_TOK_PUNCT;
     v[*n].text = (char *)text;
     v[*n].line = line;
@@ -151,12 +140,10 @@ static void fb_push_number(FlatBuf *b, int64_t val, int line, int col) {
         return;
     }
     char buf[32];
-    int  k = snprintf(buf, sizeof buf, "%" PRId64, val);
-    LangTok t = {LANG_TOK_NUMBER,
-                 lang_pool_intern(b->pool, buf, (size_t)k), line, col};
+    int k = snprintf(buf, sizeof buf, "%" PRId64, val);
+    LangTok t = {LANG_TOK_NUMBER, lang_pool_intern(b->pool, buf, (size_t)k), line, col};
     b->v[b->n++] = t;
 }
-
 
 /* 一段记号在顶层（相对深度 0）是否含 + 或 -。 */
 static bool flat_has_top_add(const LangTok *v, size_t n) {
@@ -168,20 +155,17 @@ static bool flat_has_top_add(const LangTok *v, size_t n) {
             if (d > 0) {
                 d--;
             }
-        } else if (d == 0 &&
-                   (is_punct(&v[k], "+") || is_punct(&v[k], "-")) && k > 0) {
+        } else if (d == 0 && (is_punct(&v[k], "+") || is_punct(&v[k], "-")) && k > 0) {
             return true;
         }
     }
     return false;
 }
 
-
 /* 按顶层 + / - 切项（与 parse_mem 的项切片同口径，只是不含 `*`）。 */
-static size_t flat_split_add(const LangTok *v, size_t n, FlatTerm *out,
-                             size_t cap) {
+static size_t flat_split_add(const LangTok *v, size_t n, FlatTerm *out, size_t cap) {
     size_t nt = 0, ts = 0;
-    int    sign = 1, d = 0;
+    int sign = 1, d = 0;
 
     for (size_t k = 0; k < n; k++) {
         if (is_punct(&v[k], "(") || is_punct(&v[k], "[")) {
@@ -190,8 +174,7 @@ static size_t flat_split_add(const LangTok *v, size_t n, FlatTerm *out,
             if (d > 0) {
                 d--;
             }
-        } else if (d == 0 && k > ts &&
-                   (is_punct(&v[k], "+") || is_punct(&v[k], "-"))) {
+        } else if (d == 0 && k > ts && (is_punct(&v[k], "+") || is_punct(&v[k], "-"))) {
             if (nt < cap) {
                 out[nt].start = ts;
                 out[nt].len = k - ts;
@@ -211,12 +194,10 @@ static size_t flat_split_add(const LangTok *v, size_t n, FlatTerm *out,
     return nt;
 }
 
-
 /* 按顶层 * 切因子（符号不管，乘以常数的分配只关心因子集合）。 */
-static size_t flat_split_mul(const LangTok *v, size_t n, FlatTerm *out,
-                             size_t cap) {
+static size_t flat_split_mul(const LangTok *v, size_t n, FlatTerm *out, size_t cap) {
     size_t nt = 0, ts = 0;
-    int    d = 0;
+    int d = 0;
 
     for (size_t k = 0; k < n; k++) {
         if (is_punct(&v[k], "(") || is_punct(&v[k], "[")) {
@@ -244,7 +225,6 @@ static size_t flat_split_mul(const LangTok *v, size_t n, FlatTerm *out,
     return nt;
 }
 
-
 /* 纯常量因子：单个整数字面量（括号已剥）。 */
 static bool flat_const_value(Asm *a, const LangTok *v, size_t n, int64_t *out) {
     if (n != 1 || v[0].kind != LANG_TOK_NUMBER) {
@@ -253,31 +233,30 @@ static bool flat_const_value(Asm *a, const LangTok *v, size_t n, int64_t *out) {
     return asm_parse_int(a, v[0].text, out);
 }
 
-static bool nasm_dist_emit(Asm *a, FlatBuf *b, const LangTok *v, size_t n,
-                           int64_t mul, int sign, bool scaled, bool *first);
-
+static bool nasm_dist_emit(Asm *a, FlatBuf *b, const LangTok *v, size_t n, int64_t mul, int sign,
+                           bool scaled, bool *first);
 
 /* 展开一个乘法项。mul 是外层已经分配下来的常数因子，sign 是整项的符号。 */
-static bool nasm_dist_term(Asm *a, FlatBuf *b, const LangTok *v, size_t n,
-                           int64_t mul, int sign, bool scaled, bool *first) {
+static bool nasm_dist_term(Asm *a, FlatBuf *b, const LangTok *v, size_t n, int64_t mul, int sign,
+                           bool scaled, bool *first) {
     FlatTerm f[16];
-    size_t   nf = flat_split_mul(v, n, f, 16);
+    size_t nf = flat_split_mul(v, n, f, 16);
     if (nf == 0 || nf > 16) {
         return false;
     }
 
-    int64_t        prod = 1;    /* 常量因子之积 */
-    const LangTok *reg = NULL;  /* 唯一的寄存器因子 */
-    const LangTok *sym = NULL;  /* 唯一的符号因子（乘数为 1 时原样搬走） */
-    const LangTok *grp = NULL;  /* 唯一的「括号加减组」因子 */
-    size_t         grp_len = 0, ngrp = 0;
-    bool           other = false;
-    int            line = v[0].line, col = v[0].col;
+    int64_t prod = 1;          /* 常量因子之积 */
+    const LangTok *reg = NULL; /* 唯一的寄存器因子 */
+    const LangTok *sym = NULL; /* 唯一的符号因子（乘数为 1 时原样搬走） */
+    const LangTok *grp = NULL; /* 唯一的「括号加减组」因子 */
+    size_t grp_len = 0, ngrp = 0;
+    bool other = false;
+    int line = v[0].line, col = v[0].col;
 
     for (size_t i = 0; i < nf; i++) {
         const LangTok *fv = v + f[i].start;
-        size_t         fn = f[i].len;
-        int64_t        cv;
+        size_t fn = f[i].len;
+        int64_t cv;
         strip_outer_parens(&fv, &fn);
         if (fn == 0) {
             return false;
@@ -321,11 +300,9 @@ static bool nasm_dist_term(Asm *a, FlatBuf *b, const LangTok *v, size_t n,
             /* 括号组单独成项（`[eax - (128 + 4)]`）：括号只是分组，递归
              * 展开并把外层符号带进去——直接删括号会把 `a - (b + 4)` 变成
              * `a - b + 4`。 */
-            return nasm_dist_emit(a, b, grp, grp_len, prod * mul, sign,
-                                  scaled, first);
+            return nasm_dist_emit(a, b, grp, grp_len, prod * mul, sign, scaled, first);
         }
-        return nasm_dist_emit(a, b, grp, grp_len, prod * mul, sign, true,
-                              first);
+        return nasm_dist_emit(a, b, grp, grp_len, prod * mul, sign, true, first);
     }
 
     int64_t p = prod * mul;
@@ -371,10 +348,9 @@ static bool nasm_dist_term(Asm *a, FlatBuf *b, const LangTok *v, size_t n,
     return true;
 }
 
-
 /* 把整段地址展开成顶层加减项的平铺序列。 */
-static bool nasm_dist_emit(Asm *a, FlatBuf *b, const LangTok *v, size_t n,
-                           int64_t mul, int sign, bool scaled, bool *first) {
+static bool nasm_dist_emit(Asm *a, FlatBuf *b, const LangTok *v, size_t n, int64_t mul, int sign,
+                           bool scaled, bool *first) {
     FlatTerm t[16];
     strip_outer_parens(&v, &n);
     size_t nt = flat_split_add(v, n, t, 16);
@@ -382,14 +358,12 @@ static bool nasm_dist_emit(Asm *a, FlatBuf *b, const LangTok *v, size_t n,
         return false;
     }
     for (size_t i = 0; i < nt; i++) {
-        if (!nasm_dist_term(a, b, v + t[i].start, t[i].len, mul,
-                            sign * t[i].sign, scaled, first)) {
+        if (!nasm_dist_term(a, b, v + t[i].start, t[i].len, mul, sign * t[i].sign, scaled, first)) {
             return false;
         }
     }
     return true;
 }
-
 
 /* 地址里是否存在「括号内含加减、且括号紧邻 * 」的形状——只有这种形状
  * 需要分配，其余一律不碰，既有可编的写法不受影响。 */
@@ -398,9 +372,9 @@ static bool nasm_needs_distribute(const LangTok *v, size_t n) {
         if (!is_punct(&v[i], "(")) {
             continue;
         }
-        int    d = 0;
+        int d = 0;
         size_t close = n;
-        bool   inner_add = false;
+        bool inner_add = false;
         for (size_t j = i; j < n; j++) {
             if (is_punct(&v[j], "(")) {
                 d++;
@@ -409,9 +383,7 @@ static bool nasm_needs_distribute(const LangTok *v, size_t n) {
                     close = j;
                     break;
                 }
-            } else if (d == 1 &&
-                       (is_punct(&v[j], "+") || is_punct(&v[j], "-")) &&
-                       j > i + 1) {
+            } else if (d == 1 && (is_punct(&v[j], "+") || is_punct(&v[j], "-")) && j > i + 1) {
                 inner_add = true;
             }
         }
@@ -422,8 +394,7 @@ static bool nasm_needs_distribute(const LangTok *v, size_t n) {
          * `- (...)`——减号后面直接删括号会把组内各项的符号弄反
          * （`a - (b + 4)` ≠ `a - b + 4`）。 */
         if ((close + 1 < n && is_punct(&v[close + 1], "*")) ||
-            (i > 0 && is_punct(&v[i - 1], "*")) ||
-            (i > 0 && is_punct(&v[i - 1], "-"))) {
+            (i > 0 && is_punct(&v[i - 1], "*")) || (i > 0 && is_punct(&v[i - 1], "-"))) {
             return true;
         }
     }
@@ -432,12 +403,10 @@ static bool nasm_needs_distribute(const LangTok *v, size_t n) {
 
 static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op);
 
-
 /* 记下段超越（ADR-0084）：方括号外的 `es:[bx]` 与 nasm 方言方括号内的
  * `[es:bx]` 共用这一处校验，保证两种写法的门控完全一致——cpu 能力、
  * 长模式只认 fs/gs、整条指令最多一个。 */
-bool apply_seg_override(Asm *a, Operand *op, const RegDef *sr,
-                               int line, int col) {
+bool apply_seg_override(Asm *a, Operand *op, const RegDef *sr, int line, int col) {
     if (op->seg) {
         diag_error_c_at("AS228", a->file, line, col,
                         "at most one segment override is allowed per "
@@ -462,7 +431,6 @@ bool apply_seg_override(Asm *a, Operand *op, const RegDef *sr,
     return true;
 }
 
-
 /* 地址项解析入口：nasm 方言下先试着把「括号加减组 × 常数」分配开。
  * 展开失败就按原记号走旧路径（该报什么错就还报什么错）。 */
 bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
@@ -471,7 +439,7 @@ bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
      * （`SYMBOL[SI]`、`CS:[DI]+1`，ADR-0162 D2）。 */
     if (a->asm86) {
         LangTok *blk = (LangTok *)xmalloc((n ? n : 1) * sizeof *blk);
-        size_t   m = 0;
+        size_t m = 0;
         for (size_t i = 0; i < n; i++) {
             if (is_punct(&v[i], "[") || is_punct(&v[i], "]")) {
                 continue;
@@ -500,8 +468,7 @@ bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
     /* 括号内的地址尺寸强制：`lea rdi, [dword rdi - 2]` 在 NASM 里强制
      * disp32（哪怕 -2 装得进 disp8）。只认 `dword`——`qword` 是 64 位
      * 绝对地址（moffs），语料不用，仍按未知标识符报错（ADR-0074 D8）。 */
-    if (v[0].kind == LANG_TOK_IDENT && strcasecmp(v[0].text, "dword") == 0 &&
-        n > 1) {
+    if (v[0].kind == LANG_TOK_IDENT && strcasecmp(v[0].text, "dword") == 0 && n > 1) {
         op->addr_force32 = true;
         v++;
         n--;
@@ -521,7 +488,7 @@ bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
             return parse_mem_flat(a, v, n, op);
         }
         LangTok *blk = (LangTok *)xmalloc(n * sizeof *blk);
-        size_t   m = 0;
+        size_t m = 0;
         for (size_t i = 0; i < n; i++) {
             if (!is_punct(&v[i], "(") && !is_punct(&v[i], ")")) {
                 blk[m++] = v[i];
@@ -531,12 +498,11 @@ bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
         free(blk);
         return ok;
     }
-    size_t    cap = 2 * n + 8;
-    LangTok  *blk = (LangTok *)xmalloc(cap * sizeof *blk);
-    FlatBuf   b = {blk, 0, cap, a->pool, false};
-    bool      first = true;
-    if (!nasm_dist_emit(a, &b, v, n, 1, 1, false, &first) || b.n == 0 ||
-        b.ovf) {
+    size_t cap = 2 * n + 8;
+    LangTok *blk = (LangTok *)xmalloc(cap * sizeof *blk);
+    FlatBuf b = {blk, 0, cap, a->pool, false};
+    bool first = true;
+    if (!nasm_dist_emit(a, &b, v, n, 1, 1, false, &first) || b.n == 0 || b.ovf) {
         /* 展开不了：原记号原样走旧路径（该报什么错还报什么错）。 */
         free(blk);
         return parse_mem_flat(a, v, n, op);
@@ -548,8 +514,7 @@ bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op) {
 
 static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
     if (n == 0) {
-        diag_error_c_at("AS028", a->file, op->line, op->col,
-                        "empty memory operand");
+        diag_error_c_at("AS028", a->file, op->line, op->col, "empty memory operand");
         return false;
     }
     /* 段超越只接受方括号外的写法（`es:[bx]`）。写成 Intel/MASM 风格的
@@ -636,7 +601,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
 
     Term *terms = (Term *)xmalloc((n + 1) * sizeof *terms);
     size_t nt = 0, ts = 0;
-    int    sign = 1, depth = 0;
+    int sign = 1, depth = 0;
 
     for (size_t k = 0; k <= n; k++) {
         if (k == n) {
@@ -646,8 +611,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 terms[nt].sign = sign;
                 nt++;
             } else {
-                diag_error_c_at("AS035", a->file, v[0].line, v[0].col,
-                                "incomplete memory operand");
+                diag_error_c_at("AS035", a->file, v[0].line, v[0].col, "incomplete memory operand");
                 free(terms);
                 return false;
             }
@@ -663,8 +627,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
             }
             continue;
         }
-        if (depth == 0 && k > ts &&
-            (is_punct(&v[k], "+") || is_punct(&v[k], "-"))) {
+        if (depth == 0 && k > ts && (is_punct(&v[k], "+") || is_punct(&v[k], "-"))) {
             terms[nt].start = ts;
             terms[nt].len = k - ts;
             terms[nt].sign = sign;
@@ -675,13 +638,13 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
     }
 
     LangTok *dt = (LangTok *)xmalloc((2 * n + 2) * sizeof *dt);
-    size_t   dn = 0;
-    bool     first_const = true;
-    int      nconst = 0; /* 纯常量项个数（判 NASM 的 EAH_SUMMED，见收尾处） */
+    size_t dn = 0;
+    bool first_const = true;
+    int nconst = 0; /* 纯常量项个数（判 NASM 的 EAH_SUMMED，见收尾处） */
 
     for (size_t t = 0; t < nt; t++) {
         const LangTok *tv = v + terms[t].start;
-        size_t         tn = terms[t].len;
+        size_t tn = terms[t].len;
 
         /* 项内的冗余括号先剥掉：`((edx))` → `edx`、`(rcx) * 4` 的左侧
          * 取到的是 `(rcx)`。只在本方言内剥，默认方言维持原判。 */
@@ -690,8 +653,8 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
         }
 
         size_t star = SIZE_MAX;
-        int    d = 0;
-        bool   multi_star = false;
+        int d = 0;
+        bool multi_star = false;
         for (size_t k = 0; k < tn; k++) {
             if (is_punct(&tv[k], "(") || is_punct(&tv[k], "[")) {
                 d++;
@@ -709,9 +672,9 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
         }
 
         const RegDef *r = NULL;
-        int           scale = 1;
-        bool          is_reg = false;
-        bool          has_scale = false;
+        int scale = 1;
+        bool is_reg = false;
+        bool has_scale = false;
 
         if (a->nasm && nasm_paren_reg(tv, tn, &r)) {
             /* [(eax)]：括号里的寄存器，等价 [eax]。 */
@@ -727,8 +690,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 r = rl;
                 is_reg = true;
                 has_scale = true;
-            } else if (slice_index_reg(tv + star + 1, tn - star - 1, &rr) &&
-                       star > 0) {
+            } else if (slice_index_reg(tv + star + 1, tn - star - 1, &rr) && star > 0) {
                 if (!eval_scale(a, tv, star, &scale)) {
                     free(dt);
                     free(terms);
@@ -890,8 +852,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
                     if (a->nasm) {
                         scaled_base = r;
                     }
-                } else if (!op->base && (scale == 2 || scale == 3 ||
-                                         scale == 5 || scale == 9)) {
+                } else if (!op->base && (scale == 2 || scale == 3 || scale == 5 || scale == 9)) {
                     /* [reg*s]（s∈{2,3,5,9}）≡ [reg + reg*(s-1)]：base 与
                      * index 取同一寄存器、比例降到 s-1（1/2/4/8，正是 SIB
                      * 能直接表达的四个值），于是省掉「无基址 + disp32」的
@@ -901,8 +862,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
                     op->base = r;
                     op->index = r;
                     op->scale = scale - 1;
-                } else if (op->base &&
-                           (scale == 3 || scale == 5 || scale == 9)) {
+                } else if (op->base && (scale == 3 || scale == 5 || scale == 9)) {
                     /* 有基址时 3/5/9 表达不了（一个 base + 一个带比例
                      * index 加起来最多是「base + 2/4/8×index」）。 */
                     diag_error_c_at("AS048", a->file, tv[0].line, tv[0].col,
@@ -931,14 +891,13 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
             /* 纯常量项（项内没有标识符）：NASM 的 add_vectors 合并两个同类
              * 项时把 hint 置成 EAH_SUMMED（asm/eval.c 开头），此后 base 不再
              * 按源序取首个寄存器。数量在收尾处用。 */
-            bool    has_sym = false;
+            bool has_sym = false;
             int64_t cv0 = 0;
             for (size_t k = 0; k < tn; k++) {
                 /* equ 常量与 struc 成员在 NASM 里是**绝对符号**，求值时
                  * 落成 EXPR_SIMPLE，与普通数字同类型——它们也算「常量项」，
                  * 两个常量项同样会触发 EAH_SUMMED。 */
-                if (tv[k].kind == LANG_TOK_IDENT &&
-                    !asm_equ_find(a, tv[k].text, &cv0)) {
+                if (tv[k].kind == LANG_TOK_IDENT && !asm_equ_find(a, tv[k].text, &cv0)) {
                     has_sym = true;
                     break;
                 }
@@ -947,8 +906,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
                 nconst++;
             }
             if (!first_const) {
-                push_punct(dt, &dn, terms[t].sign < 0 ? "-" : "+",
-                           tv[0].line, tv[0].col);
+                push_punct(dt, &dn, terms[t].sign < 0 ? "-" : "+", tv[0].line, tv[0].col);
             } else if (terms[t].sign < 0) {
                 push_punct(dt, &dn, "-", tv[0].line, tv[0].col);
             }
@@ -963,9 +921,8 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
      * 显式乘过 1 的寄存器不作基址，两个寄存器都在、比例是 1 时把它换到
      * 变址位。`[eax*1 + esi]` 因此编成 base=esi、index=eax（`8A 14 06`），
      * 与 NASM 逐字节相同。语义等价，但不换就与 NASM 差两字节。 */
-    if (a->nasm && scaled_base && op->index && op->base == scaled_base &&
-        !op->vsib && op->scale == 1 &&
-        op->index->width == scaled_base->width) {
+    if (a->nasm && scaled_base && op->index && op->base == scaled_base && !op->vsib &&
+        op->scale == 1 && op->index->width == scaled_base->width) {
         const RegDef *sw = op->base;
         op->base = op->index;
         op->index = sw;
@@ -982,9 +939,8 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
      * 与编码号、与 regs.dat 的枚举顺序都不一致——regs.dat 本身是字母序，
      * 所以 64 位下「按枚举序」看起来也对，换到 32 位就错。esp/rsp 例外：
      * 它作不了变址，恒当基址（下面的专用分支）。 */
-    if (a->nasm && nconst >= 2 && op->base && op->index && !op->vsib &&
-        op->scale == 1 && !scaled_base &&
-        op->base->width == op->index->width &&
+    if (a->nasm && nconst >= 2 && op->base && op->index && !op->vsib && op->scale == 1 &&
+        !scaled_base && op->base->width == op->index->width &&
         strcmp(op->base->name, op->index->name) > 0) {
         const RegDef *sw = op->base;
         op->base = op->index;
@@ -993,8 +949,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
 
     /* 一条 ModRM 只有一种地址尺寸：16 位与 32 位地址寄存器不能混用
      * （[bx+eax] 在 NASM 是 impossible combination of address sizes）。 */
-    if (op->base && op->index && !op->vsib &&
-        op->base->width != op->index->width) {
+    if (op->base && op->index && !op->vsib && op->base->width != op->index->width) {
         diag_error_c_at("AS049", a->file, op->line, op->col,
                         "address registers in a memory operand must have the "
                         "same size");
@@ -1032,8 +987,7 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
             c0 = c1;
             c1 = t;
         }
-        bool ok_pair = (c0 == 3 && (c1 == 6 || c1 == 7)) ||
-                       (c0 == 5 && (c1 == 6 || c1 == 7));
+        bool ok_pair = (c0 == 3 && (c1 == 6 || c1 == 7)) || (c0 == 5 && (c1 == 6 || c1 == 7));
         if (!ok_pair) {
             diag_error_c_at("AS051", a->file, op->line, op->col,
                             "invalid 16-bit address combination; use one of bx, "
@@ -1068,11 +1022,11 @@ static bool parse_mem_flat(Asm *a, const LangTok *v, size_t n, Operand *op) {
      * rip-relative。带修饰的裸 `[sym]` 必须与 NASM 同形，否则连操作码都
      * 不同；显式 `default rel` 仍尊重用户的相对意图（走 GOTPCREL）。 */
     bool wrt_abs = op->disp && expr_has_wrt(op->disp) && !nasm_rel;
-    if (!op->base && !op->index && op->disp_has_symbol &&
-        !wrt_abs && (nasm_rel || (obj_rel && !nasm_abs))) {
+    if (!op->base && !op->index && op->disp_has_symbol && !wrt_abs &&
+        (nasm_rel || (obj_rel && !nasm_abs))) {
         op->rip_rel = true;
-    } else if (!a->nasm && lang_fmt_is_obj(a->format) &&
-               (op->base || op->index) && op->disp_has_symbol) {
+    } else if (!a->nasm && lang_fmt_is_obj(a->format) && (op->base || op->index) &&
+               op->disp_has_symbol) {
         /* D8：带寄存器的符号位移不支持。nasm 方言下这条路放开——NASM 在
          * 这里发绝对 disp32 + R_X86_64_32S（32 位格式映射成 R_386_32），
          * 与 `[reg + sym + idx*scale]` 的编码一致（ADR-0074 D8）。 */

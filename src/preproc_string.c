@@ -2,7 +2,6 @@
 
 /* preproc_string.c: 字符串工具、%defstr/%deftok/%strcat/%strlen/%substr。 */
 
-
 /* ================================================================
  * 字符串工具（%defstr/%deftok/%strcat/%strlen/%substr/%str 共用）
  * ================================================================ */
@@ -14,12 +13,12 @@
  * 解码失败时报 PP075 并返回 NULL——调用方必须中止当前指令，否则后续的
  * 长度/下标检查会派生第二条诊断（ADR-0039 D3）。 */
 char *string_decode(const char *file, const Tok *t, size_t *len_out) {
-    const char    *s = t->text;
-    size_t         n = strlen(s);
+    const char *s = t->text;
+    size_t n = strlen(s);
     unsigned char *tmp = NULL;
-    size_t         got = 0;
-    QuoteErr       qe = {QUOTE_OK, 0, 0};
-    SBuf           b;
+    size_t got = 0;
+    QuoteErr qe = {QUOTE_OK, 0, 0};
+    SBuf b;
 
     *len_out = 0;
     if (n < 2) {
@@ -32,7 +31,7 @@ char *string_decode(const char *file, const Tok *t, size_t *len_out) {
     }
     QuoteStatus st = quote_decode(s, n, tmp, n, &got, &qe);
     if (st != QUOTE_OK) {
-        char        msg[96];
+        char msg[96];
         const char *text = "invalid escape sequence in string argument";
         switch (st) {
         case QUOTE_ERR_ESCAPE_EOL:
@@ -45,9 +44,7 @@ char *string_decode(const char *file, const Tok *t, size_t *len_out) {
             text = "invalid \\u or \\U escape in string argument";
             break;
         case QUOTE_ERR_UNKNOWN_ESCAPE:
-            snprintf(msg, sizeof msg,
-                     "unknown escape sequence '\\%c' in string argument",
-                     qe.esc);
+            snprintf(msg, sizeof msg, "unknown escape sequence '\\%c' in string argument", qe.esc);
             text = msg;
             break;
         default:
@@ -63,7 +60,6 @@ char *string_decode(const char *file, const Tok *t, size_t *len_out) {
     *len_out = b.len;
     return sbuf_steal(&b);
 }
-
 
 /* 把字节序列编码为反引号字符串字面量。反引号串是唯一处理转义的引号
  * （ADR-0069），因此控制字符必须回写成转义序列——否则真换行会进到中间
@@ -105,7 +101,6 @@ char *string_encode(const char *data, size_t len) {
     return sbuf_steal(&b);
 }
 
-
 /* 把记号序列渲染为字符串内容：行注释及其后内容丢弃，块注释按空白处理，
  * 记号间空白归一化为单个空格，首尾空白不保留。 */
 void stringize_tokens(const TokVec *tv, char prefix, SBuf *out) {
@@ -129,11 +124,9 @@ void stringize_tokens(const TokVec *tv, char prefix, SBuf *out) {
     }
 }
 
-
 /* 定义展开为字符串常量的单行宏（无参、大小写敏感） */
-void define_str_macro(PP *pp, const char *file, int line,
-                             const char *name, const char *data, size_t len,
-                             bool icase) {
+void define_str_macro(PP *pp, const char *file, int line, const char *name, const char *data,
+                      size_t len, bool icase) {
     (void)file; /* 重定义已改为静默（ADR-0040 D2），此函数不再报诊断 */
     Macro *m = macro_new(name, MK_LAZY, icase, 0);
     Tok t = {0};
@@ -160,12 +153,11 @@ const struct PpLimit PP_LIMITS[3] = {
     {"include", pf_lim_include, TATUM_DEFAULT_MAX_INCLUDE},
 };
 
-
 /* ---------------- 字符串宏指令 ---------------- */
 
 /* 取指令的宏名参数；失败时报错并返回 false */
-static bool str_cmd_name(const char *dname, TokVec *tv, const char *file,
-                         const char **name, int *line) {
+static bool str_cmd_name(const char *dname, TokVec *tv, const char *file, const char **name,
+                         int *line) {
     *line = tv->v[0].line;
     if (tv->n < 2 || tv->v[1].kind != TK_IDENT) {
         diag_error_c("PP008", file, *line, "%%%s requires a macro name", dname);
@@ -175,11 +167,9 @@ static bool str_cmd_name(const char *dname, TokVec *tv, const char *file,
     return true;
 }
 
-
 /* 展开 [begin,end) 后要求恰好一个字符串常量，并解码其内容 */
-static bool str_arg_content(PP *pp, const char *file, TokVec *tv, size_t begin,
-                            size_t end, const char *dname, char **data,
-                            size_t *len) {
+static bool str_arg_content(PP *pp, const char *file, TokVec *tv, size_t begin, size_t end,
+                            const char *dname, char **data, size_t *len) {
     TokVec sub;
     tv_slice(tv, begin, end, &sub);
     tv_strip_comments(&sub);
@@ -199,7 +189,6 @@ static bool str_arg_content(PP *pp, const char *file, TokVec *tv, size_t begin,
     return ok;
 }
 
-
 /* %defstr / %idefstr NAME tokens...：定义展开为字符串常量的宏 */
 void handle_defstr(PP *pp, const char *file, TokVec *tv, bool icase) {
     const char *name = NULL;
@@ -211,8 +200,7 @@ void handle_defstr(PP *pp, const char *file, TokVec *tv, bool icase) {
     TokVec sub;
     tv_slice(tv, 2, end, &sub);
     for (size_t i = 0; i < sub.n; i++) {
-        if (sub.v[i].kind == TK_MREF &&
-            strcasecmp(sub.v[i].text, "dnl") == 0) {
+        if (sub.v[i].kind == TK_MREF && strcasecmp(sub.v[i].text, "dnl") == 0) {
             tv_remove(&sub, i, sub.n - i);
             break;
         }
@@ -225,11 +213,9 @@ void handle_defstr(PP *pp, const char *file, TokVec *tv, bool icase) {
     sbuf_init(&content);
     stringize_tokens(&sub, pp->prefix, &content);
     tv_free(&sub);
-    define_str_macro(pp, file, line, name,
-                     content.data ? content.data : "", content.len, icase);
+    define_str_macro(pp, file, line, name, content.data ? content.data : "", content.len, icase);
     sbuf_free(&content);
 }
-
 
 /* %deftok / %ideftok NAME string：定义展开为记号序列的宏 */
 void handle_deftok(PP *pp, const char *file, TokVec *tv, bool icase) {
@@ -254,8 +240,7 @@ void handle_deftok(PP *pp, const char *file, TokVec *tv, bool icase) {
     /* 注释不进入记号流；%dnl 截断其后内容 */
     tv_strip_comments(&body);
     for (size_t i = 0; i < body.n; i++) {
-        if (body.v[i].kind == TK_MREF &&
-            strcasecmp(body.v[i].text, "dnl") == 0) {
+        if (body.v[i].kind == TK_MREF && strcasecmp(body.v[i].text, "dnl") == 0) {
             tv_remove(&body, i, body.n - i);
             break;
         }
@@ -266,7 +251,6 @@ void handle_deftok(PP *pp, const char *file, TokVec *tv, bool icase) {
     /* 单行宏重定义静默替换：与 NASM 一致（ADR-0040 D2）。 */
     ms_put(pp->macros, m);
 }
-
 
 /* %strcat NAME str1[, str2...]：连接字符串常量。
  * 逗号可选——NASM 的写法里 `%strcat s "ab" "cd"` 与 `... "ab", "cd"`
@@ -281,8 +265,7 @@ void handle_strcat(PP *pp, const char *file, TokVec *tv) {
     ArgList args;
     split_args(tv, 2, end, &args);
     if (args.n == 0) {
-        diag_error_c("PP057", file, line,
-                     "%%strcat expects at least one string constant");
+        diag_error_c("PP057", file, line, "%%strcat expects at least one string constant");
         args_free(&args);
         return;
     }
@@ -299,8 +282,7 @@ void handle_strcat(PP *pp, const char *file, TokVec *tv) {
         for (size_t j = 0; j < args.v[k].n; j++) {
             narg++;
             if (args.v[k].v[j].kind != TK_STRING) {
-                diag_error_c("PP058", file, line,
-                             "%%strcat argument %lu is not a string constant",
+                diag_error_c("PP058", file, line, "%%strcat argument %lu is not a string constant",
                              (unsigned long)narg);
                 ok = false;
                 break;
@@ -316,18 +298,15 @@ void handle_strcat(PP *pp, const char *file, TokVec *tv) {
         }
     }
     if (ok && narg == 0) {
-        diag_error_c("PP057", file, line,
-                     "%%strcat expects at least one string constant");
+        diag_error_c("PP057", file, line, "%%strcat expects at least one string constant");
         ok = false;
     }
     if (ok) {
-        define_str_macro(pp, file, line, name,
-                         cat.data ? cat.data : "", cat.len, false);
+        define_str_macro(pp, file, line, name, cat.data ? cat.data : "", cat.len, false);
     }
     sbuf_free(&cat);
     args_free(&args);
 }
-
 
 /* %strlen NAME string：定义展开为字符串字节长度的宏 */
 void handle_strlen(PP *pp, const char *file, TokVec *tv) {
@@ -348,7 +327,6 @@ void handle_strlen(PP *pp, const char *file, TokVec *tv) {
     /* 单行宏重定义静默替换：与 NASM 一致（ADR-0040 D2）。 */
     ms_put(pp->macros, m);
 }
-
 
 /* 取 [begin, end) 前段的「一个表达式」：原子与运算符交替，遇到相邻的第二个
  * 原子就停。NASM 的 evaluate() 同样在拿不出下一个运算符时停下，所以
@@ -374,18 +352,15 @@ static size_t expr_field_end(const TokVec *tv, size_t begin, size_t end) {
     return k;
 }
 
-
 /* 单个记号展开成字符串常量并解码（%substr 的第一个参数只占一个记号） */
-static bool str_tok_content(PP *pp, const char *file, const Tok *tok,
-                            char **data, size_t *len, const char *dname,
-                            int line) {
+static bool str_tok_content(PP *pp, const char *file, const Tok *tok, char **data, size_t *len,
+                            const char *dname, int line) {
     TokVec one;
     tv_init(&one);
     tv_push(&one, tok_clone(tok));
     bool ok = pp_expand(pp, file, &one, 0);
     if (ok && (one.n != 1 || one.v[0].kind != TK_STRING)) {
-        diag_error_c("PP060", file, line, "%%%s expects a string constant",
-                     dname);
+        diag_error_c("PP060", file, line, "%%%s expects a string constant", dname);
         ok = false;
     }
     if (ok) {
@@ -397,7 +372,6 @@ static bool str_tok_content(PP *pp, const char *file, const Tok *tok,
     tv_free(&one);
     return ok;
 }
-
 
 /* %substr NAME string, start[, length]：1 起始。
  *
@@ -416,8 +390,7 @@ void handle_substr(PP *pp, const char *file, TokVec *tv) {
     }
     size_t end = arg_end(tv);
     if (end <= 2) {
-        diag_error_c("PP059", file, line,
-                     "%%substr requires a string and a start index");
+        diag_error_c("PP059", file, line, "%%substr requires a string and a start index");
         return;
     }
 
@@ -430,28 +403,24 @@ void handle_substr(PP *pp, const char *file, TokVec *tv) {
     bool ok = str_tok_content(pp, file, &tv->v[i], &data, &len, "substr", line);
     i++;
 
-    if (ok && i < end && tv->v[i].kind == TK_PUNCT &&
-        strcmp(tv->v[i].text, ",") == 0) {
+    if (ok && i < end && tv->v[i].kind == TK_PUNCT && strcmp(tv->v[i].text, ",") == 0) {
         i++;
     }
     if (ok) {
         size_t se = expr_field_end(tv, i, end);
         if (se == i) {
-            diag_error_c("PP061", file, line,
-                         "%%substr expects a start expression");
+            diag_error_c("PP061", file, line, "%%substr expects a start expression");
             ok = false;
         } else if (!expr_eval(tv, i, se, &start, file)) {
             ok = false;
         }
         i = se;
     }
-    if (ok && i < end && tv->v[i].kind == TK_PUNCT &&
-        strcmp(tv->v[i].text, ",") == 0) {
+    if (ok && i < end && tv->v[i].kind == TK_PUNCT && strcmp(tv->v[i].text, ",") == 0) {
         i++;
         size_t le = expr_field_end(tv, i, end);
         if (le == i) {
-            diag_error_c("PP062", file, line,
-                         "%%substr expects a length expression");
+            diag_error_c("PP062", file, line, "%%substr expects a length expression");
             ok = false;
         } else if (!expr_eval(tv, i, le, &count, file)) {
             ok = false;
@@ -465,8 +434,7 @@ void handle_substr(PP *pp, const char *file, TokVec *tv) {
         if (start > 0) {
             idx = start - 1;
         } else if (start == 0) {
-            diag_warn_c("PP063", file, line,
-                        "%%substr start index 0 is treated as 1");
+            diag_warn_c("PP063", file, line, "%%substr start index 0 is treated as 1");
         }
         if (idx >= (int64_t)len) {
             if (start > 0) {
@@ -497,10 +465,8 @@ void handle_substr(PP *pp, const char *file, TokVec *tv) {
             } else {
                 cnt = 1;
             }
-            define_str_macro(pp, file, line, name, data + idx, (size_t)cnt,
-                             false);
+            define_str_macro(pp, file, line, name, data + idx, (size_t)cnt, false);
         }
     }
     free(data);
 }
-

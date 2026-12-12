@@ -1,0 +1,14 @@
+# Tatum C 源码格式化基线。规则正文见 docs/c-coding-style.md §5 与 §9。
+# 改这份文件必须同步改该文档，并重跑 python tools/format.py。
+---
+Language: Cpp
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+AlignAfterOpenBracket: Align
+AccessModifierOffset: -4
+ColumnLimit: 100
+BreakBeforeBraces: Attach
+PointerAlignment: Right
+...

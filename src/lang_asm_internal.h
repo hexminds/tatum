@@ -25,7 +25,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-
 /* ================================================================
  * 数据结构与工具
  * ================================================================ */
@@ -36,82 +35,77 @@
 typedef struct {
     uint32_t offset;
     uint32_t type; /* LANG_R_X86_64_* */
-    int64_t  addend;
-    char    *name;
-    int      sec_idx;
+    int64_t addend;
+    char *name;
+    int sec_idx;
 } AsmReloc;
 
 typedef struct {
-    char    *name;     /* 段名，拥有所有权 */
-    uint64_t size;     /* 第一趟累计的字节数 */
-    uint64_t file_off; /* 输出拼接偏移（第二趟开始前分配） */
-    SBuf     bytes;    /* 第二趟写出的字节 */
-    LangSecType type;            /* 节类型（sh_type 映射） */
-    uint32_t    flags;           /* SHF_* 位 */
-    int         bits;            /* 节位宽 16/32（ADR-0224）：OMF 用 P 位逐节表达 */
-    uint64_t    attr_align;      /* align 伪指令声明的对齐（2 的幂） */
-    uint64_t    max_align;       /* 节内最大数据/指令对齐 */
-    bool        attrs_declared;  /* 是否显式声明过节属性 */
-    bool        align_declared;  /* 是否显式声明过 `align=`（ADR-0082 D4） */
+    char *name;          /* 段名，拥有所有权 */
+    uint64_t size;       /* 第一趟累计的字节数 */
+    uint64_t file_off;   /* 输出拼接偏移（第二趟开始前分配） */
+    SBuf bytes;          /* 第二趟写出的字节 */
+    LangSecType type;    /* 节类型（sh_type 映射） */
+    uint32_t flags;      /* SHF_* 位 */
+    int bits;            /* 节位宽 16/32（ADR-0224）：OMF 用 P 位逐节表达 */
+    uint64_t attr_align; /* align 伪指令声明的对齐（2 的幂） */
+    uint64_t max_align;  /* 节内最大数据/指令对齐 */
+    bool attrs_declared; /* 是否显式声明过节属性 */
+    bool align_declared; /* 是否显式声明过 `align=`（ADR-0082 D4） */
     /* ASM86 绝对段（ADR-0162 D2/D4）：abs_base 为物理基址（段落值 << 4），
      * absolute 表示该节来自 `SEGMENT AT`。has_init/first_init 记录节内
      * 第一处真实数据/指令的偏移，ROM 映像只复制这一区间。 */
-    bool        absolute;
-    uint64_t    abs_base;
-    bool        has_init;
-    uint64_t    first_init;
+    bool absolute;
+    uint64_t abs_base;
+    bool has_init;
+    uint64_t first_init;
     /* MASM 简化段（ADR-0218）：0=非简化段，1=_TEXT，2=_DATA，3=CONST，
      * 4=_BSS，5=STACK，6=FAR_DATA*。基址在第一趟后统一分配。 */
-    int         masm_role;
-    AsmReloc   *relocs;          /* 重定位表 */
-    size_t      n_relocs, cap_relocs;
+    int masm_role;
+    AsmReloc *relocs; /* 重定位表 */
+    size_t n_relocs, cap_relocs;
 } Section;
-
 
 /* CPU 能力位、CPU 型号表与指令 -> 扩展映射由 lang_cpu_tables.h 提供，
  * 该文件由 tools/gen_cpu_tables.py 生成。 */
 
 /* 直接分支记录：用于第一趟布局后的松弛判定。 */
 typedef struct {
-    size_t    stmt;   /* 语句下标，对应 branch_near 数组 */
-    int       cc;     /* -1：jmp；0..15：jcc 条件码 */
+    size_t stmt;      /* 语句下标，对应 branch_near 数组 */
+    int cc;           /* -1：jmp；0..15：jcc 条件码 */
     LangExpr *target; /* 目标表达式，拥有所有权 */
-    int       sec;    /* 段下标 */
-    uint64_t  off;    /* 段内起始偏移 */
-    uint32_t  size;   /* 当前编码长度 */
-    bool      expand; /* 目标 cpu 无 i386：放不下时展开成「短跳 + rel16」 */
+    int sec;          /* 段下标 */
+    uint64_t off;     /* 段内起始偏移 */
+    uint32_t size;    /* 当前编码长度 */
+    bool expand;      /* 目标 cpu 无 i386：放不下时展开成「短跳 + rel16」 */
 } BranchRec;
-
 
 /* 一次引用的访问类（ADR-0065 D2）。数值只用于显示排序与 3 位打包
  * （`InsnForm.acc`），大小关系 R < W < RW < A 是显示次序的一部分。 */
 typedef enum {
-    REF_ACC_NONE  = 0, /* 该位置不参与（`acc` 里的 0，或操作数不可能是内存） */
-    REF_ACC_READ  = 1, /* R：读该内存 */
+    REF_ACC_NONE = 0,  /* 该位置不参与（`acc` 里的 0，或操作数不可能是内存） */
+    REF_ACC_READ = 1,  /* R：读该内存 */
     REF_ACC_WRITE = 2, /* W：写该内存，且指令不读它 */
-    REF_ACC_RW    = 3, /* RW：先读后写 */
-    REF_ACC_ADDR  = 4  /* A：只取地址/取值，不访存（lea/立即数/数据/跳转目标） */
+    REF_ACC_RW = 3,    /* RW：先读后写 */
+    REF_ACC_ADDR = 4   /* A：只取地址/取值，不访存（lea/立即数/数据/跳转目标） */
 } RefAccess;
-
 
 /* RIP 相对位移回填：编码 ModRM 时指令总长尚未确定（尾随立即数在
  * ModRM 之后写入，lock/rep 前缀在指令体之外），先记下 disp32 在指令
  * 体内的偏移，指令完整拼装后由 resolve_rip_fixes 统一求值回填。 */
 typedef struct {
     LangExpr *expr; /* 目标表达式，拥有所有权 */
-    size_t    off;  /* 指令体内 disp32 起始偏移 */
-    int       line, col;
-    RefAccess acc;  /* 该内存操作数的访问类（ADR-0065）：记录的时刻才知道
-                     * 它是第几个操作数，回填时刻 `cur_ol` 已经清掉了 */
+    size_t off;     /* 指令体内 disp32 起始偏移 */
+    int line, col;
+    RefAccess acc; /* 该内存操作数的访问类（ADR-0065）：记录的时刻才知道
+                    * 它是第几个操作数，回填时刻 `cur_ol` 已经清掉了 */
 } RipFix;
-
 
 /* global/extern 声明项：符号名（拥有所有权）与声明位置（诊断用）。 */
 typedef struct {
     char *name;
-    int   line, col;
+    int line, col;
 } DeclEntry;
-
 
 /* 符号特殊属性的种类（ADR-0093 D3）：一个 `TypeDecl` 只承载一种属性，
  * 同一符号出现两个不同属性时报 AS257（类型词之间沿用 AS160）。 */
@@ -122,18 +116,16 @@ typedef enum {
     SYM_ATTR_PRIVEXT   /* Mach-O private_extern */
 } SymAttrKind;
 
-
 /* `type` 指令与 NASM `global sym:特殊词` 声明项（ADR-0046 / ADR-0089 /
  * ADR-0093）：符号名（拥有所有权）、声明位置与一种特殊属性。 */
 typedef struct {
-    char        *name;
-    int          line, col;
-    SymAttrKind  kind;
-    LangSymType  type;
-    LangSymBind  bind;
-    LangSymVis   vis;
+    char *name;
+    int line, col;
+    SymAttrKind kind;
+    LangSymType type;
+    LangSymBind bind;
+    LangSymVis vis;
 } TypeDecl;
-
 
 /* 语句类别（ADR-0060 D3 / TC-091）：统计附录要区分「指令条数」与
  * 「数据声明条数」，而 `b_len` 只知道「有没有字节」——`align` 会写填充
@@ -142,53 +134,48 @@ typedef struct {
  * 伪指令漂移）。 */
 enum { LST_KIND_OTHER = 0, LST_KIND_INSN = 1, LST_KIND_DATA = 2 };
 
-
 /* 清单（listing）记录：一条语句在输出中的位置与字节。
  * sec/off/size 来自第一趟布局（权威偏移），b_off/b_len 来自第二趟实际
  * 写入的字节区间（nobits 段没有字节，两者为 0）。 */
 typedef struct {
-    int      sec;   /* 语句处理完时的当前段；-1 表示尚未进入任何段 */
+    int sec;        /* 语句处理完时的当前段；-1 表示尚未进入任何段 */
     uint64_t off;   /* 段内起始偏移 */
     uint64_t size;  /* 该语句在第一趟计入的长度 */
     uint64_t base;  /* 该语句生效的 org 基址 */
     uint64_t b_off; /* 第二趟字节在段缓冲中的起点 */
     uint32_t b_len; /* 第二趟实际写出的字节数 */
-    int      kind;  /* LST_KIND_*；清单统计用（ADR-0060 D2） */
-    bool     listed; /* 语句开始时 `[list]` 是否打开（ADR-0210 / TC-298） */
+    int kind;       /* LST_KIND_*；清单统计用（ADR-0060 D2） */
+    bool listed;    /* 语句开始时 `[list]` 是否打开（ADR-0210 / TC-298） */
 } LstRec;
-
 
 /* 清单交叉引用记录（ADR-0028）：符号完整名 + 引用该符号的语句行号与列号
  * （列号 ADR-0062：取标识符记号的起始列，1 起）+ 访问类（ADR-0065）。
  * 只在 want_list 为真时收集，去重后与趟序无关。 */
 typedef struct {
-    char     *name; /* 拥有所有权 */
-    int       line;
-    int       col;
+    char *name; /* 拥有所有权 */
+    int line;
+    int col;
     RefAccess acc; /* ADR-0065 */
 } XrefRec;
-
 
 /* 前向声明：Asm 保存「当前正在发射的指令操作数表」的指针，用于把
  * 访问类按操作数序号摊开（ADR-0065 D4）；完整定义在 parse 一侧。 */
 typedef struct OperandList OperandList;
 
-
 /* 交叉引用去重表的槽（ADR-0034 D1）：开放寻址，键 = (名字指针, 行号)。
  * 名字的副本归 xrefs[] 所有，这里只记指针，不重复分配。 */
 typedef struct {
     const char *name; /* NULL = 空槽 */
-    uint64_t    hash;
-    int         line;
-    int         col; /* 填进原来的填充位，槽仍是 24 字节（ADR-0062 D5） */
+    uint64_t hash;
+    int line;
+    int col; /* 填进原来的填充位，槽仍是 24 字节（ADR-0062 D5） */
 } XrefSlot;
-
 
 /* NASM 方言的 `equ` 常量（ADR-0074 D3）：布局期定义，表达式里按纯数值
  * 参与，不产生重定位。名字借用驻留池；数量小，线性查找。 */
 typedef struct {
     const char *name;
-    int64_t     value;
+    int64_t value;
 } AsmEqu;
 
 /* MASM 类型注册表（ADR-0231 B4 / TC-331）：STRUCT/STRUC/UNION/RECORD/
@@ -201,162 +188,162 @@ typedef enum {
 } MasmTypeKind;
 
 typedef struct {
-    const char *name;   /* 字段名（借用驻留池） */
-    int64_t     offset; /* struct/union：字节偏移；record：位位移（自低位） */
-    int64_t     size;   /* struct/union：字节尺寸（record 恒 0） */
-    int64_t     elem;   /* struct/union：元素宽度（实例化逐项写出的字节数） */
-    int64_t     width;  /* record：位宽 */
-    int64_t     mask;   /* record：位掩码 */
-    int64_t     def;    /* record：字段默认初值（`=init`），缺省 0 */
+    const char *name; /* 字段名（借用驻留池） */
+    int64_t offset;   /* struct/union：字节偏移；record：位位移（自低位） */
+    int64_t size;     /* struct/union：字节尺寸（record 恒 0） */
+    int64_t elem;     /* struct/union：元素宽度（实例化逐项写出的字节数） */
+    int64_t width;    /* record：位宽 */
+    int64_t mask;     /* record：位掩码 */
+    int64_t def;      /* record：字段默认初值（`=init`），缺省 0 */
 } MasmField;
 
 typedef struct {
-    const char  *name;   /* 类型名（借用驻留池） */
+    const char *name; /* 类型名（借用驻留池） */
     MasmTypeKind kind;
-    int64_t      size;   /* 总字节数（record 取 1/2/4） */
-    int64_t      align;  /* struct 对齐（缺省 2；union/record 记 1） */
-    MasmField   *fields;
-    size_t       n_fields, cap_fields;
-    const char  *target; /* typedef：目标类型名（借用驻留池） */
+    int64_t size;  /* 总字节数（record 取 1/2/4） */
+    int64_t align; /* struct 对齐（缺省 2；union/record 记 1） */
+    MasmField *fields;
+    size_t n_fields, cap_fields;
+    const char *target; /* typedef：目标类型名（借用驻留池） */
 } MasmType;
 
 /* OMF 组声明（ADR-0223 D9）：组名借用驻留池，成员是节下标。 */
 typedef struct {
     const char *name;
-    int        *secs;
-    size_t      n_secs, cap_secs;
+    int *secs;
+    size_t n_secs, cap_secs;
 } AsmGroup;
 
 typedef struct {
     const char *file;
-    Section    *secs;
-    size_t      n_secs, cap_secs;
-    int         cur;        /* 当前段下标；-1 表示尚未进入任何段 */
-    uint64_t    org_base;   /* org 设置的起始地址，默认 0 */
+    Section *secs;
+    size_t n_secs, cap_secs;
+    int cur;                /* 当前段下标；-1 表示尚未进入任何段 */
+    uint64_t org_base;      /* org 设置的起始地址，默认 0 */
     const char *last_label; /* 局部标签归属基，借用驻留池 */
-    LangPool   *pool;       /* 文本驻留池（ADR-0037） */
-    LangSymtab  syms;
-    AsmEqu     *equs;       /* NASM 方言的 `equ` 常量（ADR-0074 D3） */
-    size_t      n_equs, cap_equs;
-    int         pass;       /* 1 或 2 */
-    LangAsmFormat format;   /* 输出格式（elf64 下地址/求值行为不同） */
-    int         number_overflow; /* 0 = A 族越界报 AS023 拒收（默认）；
-                                  * 1 = 报 AS241 警告并截断（ADR-0068） */
-    int         opt_level;  /* 编码择优档位（ADR-0213）：TATUM_OPT_FULL（0，
-                             * 默认全择优）、TATUM_OPT_NONE（-O0）、
-                             * TATUM_OPT_IMM（-O1）。 */
-    int         max_rep;    /* `times` 单条语句的重复上限（ADR-0073 D4）：
-                             * 与 `%rep`/`#repeat` 共用 `--max-rep` 口径 */
-    int         nasm;       /* 非 0：NASM 方言（ADR-0074 D3）。只影响
-                             * `equ`、section 空格属性、裸内存默认宽度、
-                             * `align` 默认填充与 `d16` 的模式默认。 */
-    int         asm86;      /* 非 0：ASM86/MASM 方言族（ADR-0162/0217）。影响
-                             * 数字解码、裸数据符号的内存默认、绝对段与
-                             * OFFSET；asm86 与 masm 都为真。 */
-    int         masm;       /* 非 0：MASM 扩展构造（ADR-0217）。 */
-    int         masm_model; /* MASM 简化段模型（ADR-0218）：0=未声明，
-                             * 1=tiny，2=small。 */
-    uint64_t    masm_stack_size; /* tiny 只记录、small 用作 STACK 段大小。 */
-    bool        masm_bss;   /* 当前处于 `.DATA?`：只允许未初始化数据。
-                             * tiny 下 .DATA? 复用 _TEXT，无法靠 masm_role
-                             * 区分，故单记一个上下文标志。 */
-    int         compat_asm86; /* 非 0：后端编码兼容（ADR-0162 D3），与
+    LangPool *pool;         /* 文本驻留池（ADR-0037） */
+    LangSymtab syms;
+    AsmEqu *equs; /* NASM 方言的 `equ` 常量（ADR-0074 D3） */
+    size_t n_equs, cap_equs;
+    int pass;                 /* 1 或 2 */
+    LangAsmFormat format;     /* 输出格式（elf64 下地址/求值行为不同） */
+    int number_overflow;      /* 0 = A 族越界报 AS023 拒收（默认）；
+                               * 1 = 报 AS241 警告并截断（ADR-0068） */
+    int opt_level;            /* 编码择优档位（ADR-0213）：TATUM_OPT_FULL（0，
+                               * 默认全择优）、TATUM_OPT_NONE（-O0）、
+                               * TATUM_OPT_IMM（-O1）。 */
+    int max_rep;              /* `times` 单条语句的重复上限（ADR-0073 D4）：
+                               * 与 `%rep`/`#repeat` 共用 `--max-rep` 口径 */
+    int nasm;                 /* 非 0：NASM 方言（ADR-0074 D3）。只影响
+                               * `equ`、section 空格属性、裸内存默认宽度、
+                               * `align` 默认填充与 `d16` 的模式默认。 */
+    int asm86;                /* 非 0：ASM86/MASM 方言族（ADR-0162/0217）。影响
+                               * 数字解码、裸数据符号的内存默认、绝对段与
+                               * OFFSET；asm86 与 masm 都为真。 */
+    int masm;                 /* 非 0：MASM 扩展构造（ADR-0217）。 */
+    int masm_model;           /* MASM 简化段模型（ADR-0218）：0=未声明，
+                               * 1=tiny，2=small。 */
+    uint64_t masm_stack_size; /* tiny 只记录、small 用作 STACK 段大小。 */
+    bool masm_bss;            /* 当前处于 `.DATA?`：只允许未初始化数据。
+                               * tiny 下 .DATA? 复用 _TEXT，无法靠 masm_role
+                               * 区分，故单记一个上下文标志。 */
+    int compat_asm86;         /* 非 0：后端编码兼容（ADR-0162 D3），与
                                * asm86 正交；目前影响 reg,reg 方向位。 */
-    int         bin_gap_fill; /* bin/ROM 输出里段内 `org` 空洞的填充字节：
+    int bin_gap_fill;         /* bin/ROM 输出里段内 `org` 空洞的填充字节：
                                * 取 `--rom-fill`，只给 `--rom-size` 时为 0xFF。
                                * 仅 `--compat asm86` 使用（原 ASM86 用 0xFF
                                * 填充 `ORG` 前跳留下的空隙，见 1982 BIOS）。 */
-    int         asm86_branch; /* 当前指令是直接分支/调用：裸标识符按立即数
+    int asm86_branch;         /* 当前指令是直接分支/调用：裸标识符按立即数
                                * 而不是内存操作数解析（ADR-0162 D2）。 */
-    int         asm86_no_width; /* 当前指令（lds/les）不从符号推导内存宽度：
-                                 * 远指针宽度由目的寄存器决定。 */
+    int asm86_no_width;       /* 当前指令（lds/les）不从符号推导内存宽度：
+                               * 远指针宽度由目的寄存器决定。 */
     /* ASM86 符号宽度（DB=1/DW=2/DD=4、LABEL BYTE/WORD/DWORD）：裸符号
      * 作内存操作数时用它选择 8/16 位形式（`CMP MFG_TST,1`）。名字借用
      * 驻留池，数量小，线性查找。 */
     struct {
         const char *name;
-        int         width;
+        int width;
     } *sym_w;
-    size_t      n_sym_w, cap_sym_w;
+    size_t n_sym_w, cap_sym_w;
     /* MASM `LENGTH`/`SIZE`（ADR-0217）：数据标签首个初始化器的外层
      * `DUP` 计数；无 `DUP` 记 1。与 sym_w 同生命周期。 */
     struct {
         const char *name;
-        int64_t     length;
+        int64_t length;
     } *sym_len;
-    size_t      n_sym_len, cap_sym_len;
+    size_t n_sym_len, cap_sym_len;
     /* `LABEL FAR/NEAR` 的远近属性（ADR-0163）：直接 `JMP/CALL` 到同段的
      * FAR 标签时发 `EA/9A` 绝对远分支。名字借用驻留池，线性查找。 */
     struct {
         const char *name;
-        int         far;
+        int far;
     } *sym_far;
-    size_t      n_sym_far, cap_sym_far;
+    size_t n_sym_far, cap_sym_far;
     /* PROC/ENDP 远近栈：`RET` 在 FAR 过程里编成 RETF（ADR-0162 D2）。
      * ASM86 允许 NEAR 过程嵌套在另一个过程里。 */
     struct {
         const char *name;
-        int         far;
+        int far;
     } proc[32];
-    int         proc_depth;
+    int proc_depth;
     /* ASM86 相位布局（ADR-0162 D3，仅 --compat asm86）：标签定义时的
      * PROC/ENDP 序号；前向 `JMP` 只有在不跨 PROC/ENDP 时才用
      * `EB rel8 + NOP` 填充到近分支长度。名字借用驻留池。 */
-    int         proc_epoch;
+    int proc_epoch;
     struct {
         const char *name;
-        int         epoch;
+        int epoch;
     } *lbl_epoch;
-    size_t      n_lbl_epoch, cap_lbl_epoch;
+    size_t n_lbl_epoch, cap_lbl_epoch;
     /* 前向 `JMP` 的相位候选：语句下标、目标标签、语句处的 PROC 序号。 */
     struct {
-        size_t      stmt;
+        size_t stmt;
         const char *name;
-        int         epoch;
+        int epoch;
     } *phase;
-    size_t      n_phase, cap_phase;
+    size_t n_phase, cap_phase;
     /* 前向 `OFFSET` 的相位补偿（原 ASM86 行为，TC-222 后续）：
      * `MOV <非 AX 寄存器>, OFFSET <前向标签>` 之后多写一个 `nop`。
      * 依据是 1981/1982 两版 BIOS 的逐字节对照：`MOV SI/DI/BP/SP,OFFSET`
      * 都有该 `nop`，唯一例外是 `MOV AX,OFFSET D11`（无）；内存目的
      * （`MOV var,OFFSET …`）也没有。第一趟登记语句，第二趟据此补字节。 */
-    int         nop_after;     /* 当前指令要求尾随 0x90（第一趟判定） */
-    size_t     *extra_nop;
-    size_t      n_extra_nop, cap_extra_nop;
-    int         default_mode; /* NASM `default rel|abs`：-1 未声明、
-                               * 0 abs、1 rel（ADR-0083 D2） */
+    int nop_after; /* 当前指令要求尾随 0x90（第一趟判定） */
+    size_t *extra_nop;
+    size_t n_extra_nop, cap_extra_nop;
+    int default_mode; /* NASM `default rel|abs`：-1 未声明、
+                       * 0 abs、1 rel（ADR-0083 D2） */
     /* `incbin` 的文件搜索目录（ADR-0085 D4），借用调用方数组。 */
     const char *const *include_dirs;
-    int         n_include_dirs;
+    int n_include_dirs;
 
     /* NASM `struc` 一族（TC-109 / ADR-0074 D8）：绝对偏移定义上下文。
      * NASM 用 `[absolute N]` 实现，tatum 没有绝对段，改用已有的 equ 常量表
      * ——成员值是纯数值，表达式求值不用改。不嵌套（详见 asm_struc 上方
      * 注释），数组只留一位；留成数组是为了让 `struc_depth` 的读法统一。 */
     struct {
-        const char *name;  /* 结构名（同时是 equ 名），借用驻留池 */
-        int64_t     base;  /* 起始偏移（struc NAME, base，缺省 0） */
-        int64_t     off;   /* 当前绝对偏移 */
-        int         sec;   /* 进入前的段下标（-1 = 尚未进段），endstruc 恢复 */
+        const char *name; /* 结构名（同时是 equ 名），借用驻留池 */
+        int64_t base;     /* 起始偏移（struc NAME, base，缺省 0） */
+        int64_t off;      /* 当前绝对偏移 */
+        int sec;          /* 进入前的段下标（-1 = 尚未进段），endstruc 恢复 */
     } struc[1];
-    int         struc_depth;
+    int struc_depth;
 
     /* MASM 类型注册表（ADR-0231 B4 / TC-331）：STRUCT/STRUC/UNION/RECORD/
      * TYPEDEF 定义的类型。名字借用驻留池，线性查找。 */
-    MasmType   *masm_types;
-    size_t      n_masm_types, cap_masm_types;
+    MasmType *masm_types;
+    size_t n_masm_types, cap_masm_types;
 
     /* MASM STRUCT/STRUC/UNION 定义上下文（可嵌套：联合可嵌在结构里）。
      * kind 取 MASM_TY_STRUCT / MASM_TY_UNION。字段偏移为绝对偏移（相对
      * 结构基址 0），嵌套时用父帧的 off 作 base。 */
     struct {
-        const char *name;  /* 类型名（借用驻留池） */
-        int         kind;  /* MASM_TY_STRUCT / MASM_TY_UNION */
-        int64_t     base;  /* 进入时的父偏移（字段的绝对基址） */
-        int64_t     off;   /* struct：当前追加偏移；union：最大字段尺寸 */
-        int64_t     align; /* 对齐（STRUCT 缺省 2；UNION 记 1） */
+        const char *name; /* 类型名（借用驻留池） */
+        int kind;         /* MASM_TY_STRUCT / MASM_TY_UNION */
+        int64_t base;     /* 进入时的父偏移（字段的绝对基址） */
+        int64_t off;      /* struct：当前追加偏移；union：最大字段尺寸 */
+        int64_t align;    /* 对齐（STRUCT 缺省 2；UNION 记 1） */
     } *masm_ty;
-    size_t      n_masm_ty, cap_masm_ty;
+    size_t n_masm_ty, cap_masm_ty;
 
     /* MASM 数据标签 -> 类型名（用于 `var.field` 成员访问与 `TYPE var`）。
      * 名字借用驻留池，线性查找。 */
@@ -364,102 +351,102 @@ typedef struct {
         const char *name; /* 数据符号名 */
         const char *type; /* MASM 类型名 */
     } *sym_ty;
-    size_t      n_sym_ty, cap_sym_ty;
+    size_t n_sym_ty, cap_sym_ty;
 
     /* NASM `[absolute N]` 绝对空间（ADR-0209 / TC-297）：深度只有 0/1，
      * 再次进入是重置基址而不是嵌套。空间内标签写成 equ 常量（值为
      * abs_base + abs_off），`res*`/`alignb` 只推进 abs_off，不碰当前节。 */
-    int         abs_depth;
-    int64_t     abs_base;
-    int64_t     abs_off;
+    int abs_depth;
+    int64_t abs_base;
+    int64_t abs_off;
 
     /* NASM `[list ±]`（ADR-0210 / TC-298）：后续语句是否进入清单。只影响
      * `render_listing`，不影响布局与目标字节；每趟开头重置为真。 */
-    bool        list_on;
+    bool list_on;
 
     /* NASM `[warning]` 的越界策略覆盖（ADR-0211 / TC-299）：-1 跟随
      * `number_overflow`，0 静默截断，1 警告截断，2 报错；每趟重置。 */
-    int         warn_overflow;
+    int warn_overflow;
 
     /* NASM `[map]`（ADR-0212 / TC-300）：第一条生效；path 为 NULL 时
      * 写 stdout。只收集文本，实际写文件由调用方完成。 */
-    bool        map_seen;
-    bool        map_all;
+    bool map_seen;
+    bool map_all;
     const char *map_path;
 
     /* `istruc`/`at`/`iend`：正在实例化的结构与起点（段内偏移）。 */
-    bool        in_istruc;
-    const char *istruc_name;   /* 结构名（借用驻留池） */
-    int64_t     istruc_base;   /* 结构名对应的绝对基值 */
-    int64_t     istruc_size;   /* `NAME_size` 的值 */
-    uint64_t    istruc_start;  /* 实例化起点（段内偏移） */
-    int         bits;       /* 代码位宽：16 或 64，由 bits 伪指令设置
-                             * （默认 64）。16 位模式下默认操作数为 16、
-                             * 地址按 16 位组合寄存器编码。 */
+    bool in_istruc;
+    const char *istruc_name; /* 结构名（借用驻留池） */
+    int64_t istruc_base;     /* 结构名对应的绝对基值 */
+    int64_t istruc_size;     /* `NAME_size` 的值 */
+    uint64_t istruc_start;   /* 实例化起点（段内偏移） */
+    int bits;                /* 代码位宽：16 或 64，由 bits 伪指令设置
+                              * （默认 64）。16 位模式下默认操作数为 16、
+                              * 地址按 16 位组合寄存器编码。 */
 
     /* 第一趟按定义/声明顺序收集的符号（finalize 时映射为 LangObj.syms） */
-    LangObjSym   *sym_order;
-    size_t        n_sym_order, cap_sym_order;
+    LangObjSym *sym_order;
+    size_t n_sym_order, cap_sym_order;
 
     /* OMF `group` 声明（ADR-0223 D9）；非 OMF 恒为空。 */
-    AsmGroup     *groups;
-    size_t        n_groups, cap_groups;
+    AsmGroup *groups;
+    size_t n_groups, cap_groups;
 
     /* global/extern 声明（第一趟收集；校验在第一趟末） */
-    DeclEntry   *global_decls, *extern_decls;
-    size_t       n_globals, cap_globals;
-    size_t       n_externs, cap_externs;
+    DeclEntry *global_decls, *extern_decls;
+    size_t n_globals, cap_globals;
+    size_t n_externs, cap_externs;
 
     /* `type` 指令声明（ADR-0046；同一时机收集与校验） */
-    TypeDecl    *type_decls;
-    size_t       n_types, cap_types;
+    TypeDecl *type_decls;
+    size_t n_types, cap_types;
 
-    bool        seen_org;
-    bool        seen_stmt;  /* 已处理过汇编语句（org 位置检查用） */
+    bool seen_org;
+    bool seen_stmt; /* 已处理过汇编语句（org 位置检查用） */
 
-    bool        cpu_restricted; /* 是否由 cpu 伪指令限制能力 */
-    CpuFeat     cpu_feat;       /* 当前允许的指令集扩展位 */
-    const char *cpu_name;       /* 当前 cpu 名（静态表项或 "all"） */
+    bool cpu_restricted;  /* 是否由 cpu 伪指令限制能力 */
+    CpuFeat cpu_feat;     /* 当前允许的指令集扩展位 */
+    const char *cpu_name; /* 当前 cpu 名（静态表项或 "all"） */
 
-    int        *branch_near; /* 每条语句的分支布局：0 = rel8，1 = 近分支
-                              * （rel16/rel32），2 = 展开（短跳 + rel16，
-                              * 仅无 i386 的 cpu） */
+    int *branch_near; /* 每条语句的分支布局：0 = rel8，1 = 近分支
+                       * （rel16/rel32），2 = 展开（短跳 + rel16，
+                       * 仅无 i386 的 cpu） */
     /* 每条语句第一趟是否已报过错（nstmt 项，与 branch_near 同批分配）。
      * 第二趟据此跳过已报错的语句，避免同一条错误重复输出（ADR-0039 D5）。 */
-    bool       *failed_stmt;
-    size_t      cur_index;   /* 当前语句下标（编码分支时使用） */
-    bool        collect_branches; /* 第一趟布局时收集 BranchRec */
-    BranchRec  *branches;
-    size_t      n_branches, cap_branches;
+    bool *failed_stmt;
+    size_t cur_index;      /* 当前语句下标（编码分支时使用） */
+    bool collect_branches; /* 第一趟布局时收集 BranchRec */
+    BranchRec *branches;
+    size_t n_branches, cap_branches;
 
     /* 松弛阶段求值分支目标时覆盖 `$` 的当前位置（BranchRec 偏移） */
-    int64_t     cur_override;
-    bool        has_cur_override;
+    int64_t cur_override;
+    bool has_cur_override;
 
     /* 第二趟编码期间积累的 RIP 相对位移回填项 */
-    RipFix     *rip_fixes;
-    size_t      n_rip_fixes, cap_rip_fixes;
+    RipFix *rip_fixes;
+    size_t n_rip_fixes, cap_rip_fixes;
 
     /* 清单记录：want_list 为真时按语句下标一一对应（ir->n 项） */
-    bool        want_list;
-    LstRec     *list;
+    bool want_list;
+    LstRec *list;
     /* 当前语句的类别（ADR-0060 D3）：`asm_stmt_inner()` 的分派点写，
      * `asm_stmt()` 读完存进 `LstRec.kind`。 */
-    int         cur_kind;
+    int cur_kind;
 
     /* 清单的交叉引用（ADR-0028）：符号求值入口在 want_list 时追加，
      * (名字, 行号) 去重；渲染时按符号聚合（符号表另走 sym_order）。
      * 去重走开放寻址表（ADR-0034 D1），不开 -l 时不分配。 */
-    XrefRec   *xrefs;
-    size_t     n_xrefs, cap_xrefs;
-    XrefSlot  *xref_slots;    /* 长度 xref_nbuckets（2 的幂），空槽 name == NULL */
-    size_t     xref_nbuckets;
+    XrefRec *xrefs;
+    size_t n_xrefs, cap_xrefs;
+    XrefSlot *xref_slots; /* 长度 xref_nbuckets（2 的幂），空槽 name == NULL */
+    size_t xref_nbuckets;
     /* 当前正在发射的指令（ADR-0065 D4）：操作数表指针 + 形式的访问串，
      * `op_access()` 靠指针差把操作数序号还原出来。`emit_insn_form()`
      * 入口设置，`asm_stmt_inner()` 每条语句清空——离开指令发射后一律
      * 按 `A`（取地址/取值）记，数据伪指令与分支目标都用这个默认。 */
     const OperandList *cur_ol;
-    unsigned short     cur_acc;
+    unsigned short cur_acc;
 
     /* 语句级编码选择装饰符（ADR-0174）：`{evex}` 只允许 EVEX 形式命中，
      * `{nf}` 在此之上还要求形式声明 NFOK 并把 EVEX.aaa 的 bit2 置 1。
@@ -478,12 +465,11 @@ typedef struct {
     /* APX SCC（ADR-0196）：`ccmp`/`ctest` 的条件码来自助记符后缀，
      * DFV 来自第一个 `{dfv=...}` 或常量 spec4。三者都是语句级编码
      * 字段，不进入操作数表；`asm_body()` 每句开头重置。 */
-    int           enc_scc;      /* 0..15；-1 表示该助记符不是 ccmp/ctest */
-    unsigned char enc_dfv;      /* 0..15，位序 OF,SF,ZF,CF */
+    int enc_scc;           /* 0..15；-1 表示该助记符不是 ccmp/ctest */
+    unsigned char enc_dfv; /* 0..15，位序 OF,SF,ZF,CF */
     unsigned char enc_dfv_set;
-    const char   *enc_mn;       /* 诊断用助记符原文（别名不退回基础名） */
+    const char *enc_mn; /* 诊断用助记符原文（别名不退回基础名） */
 } Asm;
-
 
 /* `wrt` 修饰的语义判据（ADR-0090 D1/D2、ADR-0092 D1）：只在 nasm 方言 +
  * ELF 对象格式下有效，认 `..gotpc`/`..gotoff`/`..got`/`..plt`/`..sym`。
@@ -498,7 +484,6 @@ enum {
     WRT_KIND_NONE = -1,
 };
 
-
 /* ---------------- 引用感知求值（elf64 重定位产生） ---------------- */
 
 /* 表达式中的一个符号引用：coef 为累计系数，contrib 为 `$` 的位置
@@ -507,18 +492,16 @@ typedef struct {
     const char *name; /* 借用表达式原文（IDENT）；`$` 为 NULL */
     int64_t coef;
     int64_t contrib;
-    bool    is_section;
+    bool is_section;
 } SymRef;
-
 
 /* 表达式求值结果：value 为常量部分，refs 为符号引用集合。 */
 typedef struct {
     int64_t value;
-    SymRef  refs[8];
-    int     n_refs;
+    SymRef refs[8];
+    int n_refs;
     const char *wrt; /* ADR-0090：nasm 后缀修饰名（借用表达式原文） */
 } SymRefs;
-
 
 /* ================================================================
  * 操作数切分
@@ -529,7 +512,6 @@ typedef struct {
     size_t len;
 } Slice;
 
-
 /* ================================================================
  * 操作数模型与解析
  * ================================================================ */
@@ -537,53 +519,51 @@ typedef struct {
 typedef enum { OP_REG, OP_MEM, OP_IMM, OP_ST, OP_FARPTR } OpKind;
 
 typedef struct {
-    OpKind        kind;
-    int           width;   /* 显式宽度前缀（字节），0 表示未给 */
-    int           decl_w;  /* NASM 方言：byte/word/dword/qword 声明的**立即数**
-                            * 宽度（非 strict，只约束形式选择、不禁止优化，
-                            * `add eax, dword 1` 仍落 83 C0 01）。ADR-0074 D3 */
-    bool          strict;  /* strict <width>：强制指定编码宽度 */
-    bool          far;     /* `far` 操作数修饰符（仅内存操作数与远指针） */
-    int           br_dist; /* NASM 方言的分支距离修饰：0=未给、1=short（强制
-                            * rel8）、2=near（强制 rel16/32，不参与松弛）。
-                            * 只对直接分支的操作数有意义，ADR-0074 D3 */
-    const RegDef *seg;     /* 段超越前缀（es/cs/ss/ds）；NULL 表示未写 */
-    int           mask;    /* {k1}..{k7} 装饰符；0 表示无 */
-    bool          zeroing; /* {z} 零合并装饰符 */
-    int           bcst;    /* {1toN} 广播装饰符；0 表示无 */
-    int           rc;      /* {rn-sae}..{rz-sae}/{sae}：1..4=RC 值，
-                            * 5=sae；0 表示无 */
-    const RegDef *reg;     /* OP_REG */
-    int           st;      /* OP_ST：x87 栈寄存器下标 0..7 */
-    bool          rip_rel; /* [rel ...] */
-    bool          addr_force32; /* NASM 方言：括号内写 `dword` 强制 disp32
-                                 * （`lea rdi, [dword rdi - 2]`）。ADR-0074 D8 */
-    bool          vsib;    /* OP_MEM：变址是向量寄存器（VSIB，gather/scatter） */
+    OpKind kind;
+    int width;         /* 显式宽度前缀（字节），0 表示未给 */
+    int decl_w;        /* NASM 方言：byte/word/dword/qword 声明的**立即数**
+                        * 宽度（非 strict，只约束形式选择、不禁止优化，
+                        * `add eax, dword 1` 仍落 83 C0 01）。ADR-0074 D3 */
+    bool strict;       /* strict <width>：强制指定编码宽度 */
+    bool far;          /* `far` 操作数修饰符（仅内存操作数与远指针） */
+    int br_dist;       /* NASM 方言的分支距离修饰：0=未给、1=short（强制
+                        * rel8）、2=near（强制 rel16/32，不参与松弛）。
+                        * 只对直接分支的操作数有意义，ADR-0074 D3 */
+    const RegDef *seg; /* 段超越前缀（es/cs/ss/ds）；NULL 表示未写 */
+    int mask;          /* {k1}..{k7} 装饰符；0 表示无 */
+    bool zeroing;      /* {z} 零合并装饰符 */
+    int bcst;          /* {1toN} 广播装饰符；0 表示无 */
+    int rc;            /* {rn-sae}..{rz-sae}/{sae}：1..4=RC 值，
+                        * 5=sae；0 表示无 */
+    const RegDef *reg; /* OP_REG */
+    int st;            /* OP_ST：x87 栈寄存器下标 0..7 */
+    bool rip_rel;      /* [rel ...] */
+    bool addr_force32; /* NASM 方言：括号内写 `dword` 强制 disp32
+                        * （`lea rdi, [dword rdi - 2]`）。ADR-0074 D8 */
+    bool vsib;         /* OP_MEM：变址是向量寄存器（VSIB，gather/scatter） */
     const RegDef *base;
     const RegDef *index;
-    int           scale;
-    LangExpr     *disp;    /* OP_MEM 位移表达式，拥有所有权 */
-    bool          disp_has_symbol;
-    LangExpr     *imm;     /* OP_IMM，拥有所有权 */
-    LangExpr     *fp_seg;  /* OP_FARPTR：段选择子表达式，拥有所有权 */
-    LangExpr     *fp_off;  /* OP_FARPTR：偏移表达式，拥有所有权 */
-    int           line, col;
+    int scale;
+    LangExpr *disp; /* OP_MEM 位移表达式，拥有所有权 */
+    bool disp_has_symbol;
+    LangExpr *imm;    /* OP_IMM，拥有所有权 */
+    LangExpr *fp_seg; /* OP_FARPTR：段选择子表达式，拥有所有权 */
+    LangExpr *fp_off; /* OP_FARPTR：偏移表达式，拥有所有权 */
+    int line, col;
 } Operand;
-
 
 /* 一条指令的操作数列表；最多四个（vinsertf128/vextractf128 等 AVX
  * 形式需要“目标、源、源、imm8”）。 */
 typedef struct OperandList {
     Operand ops[4];
-    int     n;
+    int n;
 } OperandList;
 
 typedef struct {
     size_t start;
     size_t len;
-    int    sign;
+    int sign;
 } Term;
-
 
 /* ---------------- NASM 地址表达式的乘法分配（ADR-0074 D3） ----------------
 
@@ -600,37 +580,35 @@ typedef struct {
    求值器。生成器只在 nasm 方言下、且地址里真的出现这种形状时才跑。 */
 
 typedef struct {
-    LangTok  *v;
-    size_t    n;
-    size_t    cap;
+    LangTok *v;
+    size_t n;
+    size_t cap;
     LangPool *pool;
-    bool      ovf; /* 目标缓冲不够（估计不足）：整体放弃展开，交回旧路径 */
+    bool ovf; /* 目标缓冲不够（估计不足）：整体放弃展开，交回旧路径 */
 } FlatBuf;
 
 typedef struct {
     size_t start;
     size_t len;
-    int    sign;
+    int sign;
 } FlatTerm;
-
 
 /* ================================================================
  * 内存操作数编码分析
  * ================================================================ */
 
 typedef struct {
-    int      mod, rm;
-    bool     has_sib;
-    int      sib_scale, sib_index, sib_base;
-    int      disp_len;
+    int mod, rm;
+    bool has_sib;
+    int sib_scale, sib_index, sib_base;
+    int disp_len;
     uint64_t disp;
-    bool     rex_x, rex_b;
-    bool        has_reloc;    /* elf64：disp 含符号引用（绝对 disp32） */
-    const char *reloc_name;   /* 目标符号名（借用表达式原文） */
-    int         reloc_sec_idx; /* -1 或节下标（SECTION 符号） */
-    const char *reloc_wrt;    /* `wrt ..gotpc` 修饰名（ADR-0090） */
+    bool rex_x, rex_b;
+    bool has_reloc;         /* elf64：disp 含符号引用（绝对 disp32） */
+    const char *reloc_name; /* 目标符号名（借用表达式原文） */
+    int reloc_sec_idx;      /* -1 或节下标（SECTION 符号） */
+    const char *reloc_wrt;  /* `wrt ..gotpc` 修饰名（ADR-0090） */
 } MemEnc;
-
 
 /* ================================================================
  * 指令编码
@@ -645,25 +623,24 @@ typedef struct {
 /* cond 表示该指令与 repe/repne（F3/F2）搭配，否则只与 rep（F3）搭配。
  * movsd/cmpsd 与 SSE 指令同名：仅无操作数形式按字符串指令处理。 */
 typedef struct {
-    const char   *mn;
-    int           width;
+    const char *mn;
+    int width;
     unsigned char opc;
-    bool          cond;
+    bool cond;
 } StrInsnDef;
 
 typedef struct {
     const char *tok;
-    int         imm;
-    unsigned    flags;
+    int imm;
+    unsigned flags;
 } CmpPredToken;
 
 typedef struct {
-    const char *base;   /* 基础助记符，如 "vcmpps" */
-    const char *imm;    /* 静态 imm8 十进制串 */
-    bool        vex;    /* VEX 族：3 操作数，也接受省略中位的 2 操作数 */
-    bool        k_only; /* 只接受 k 目标（EVEX）形式（ADR-0191） */
+    const char *base; /* 基础助记符，如 "vcmpps" */
+    const char *imm;  /* 静态 imm8 十进制串 */
+    bool vex;         /* VEX 族：3 操作数，也接受省略中位的 2 操作数 */
+    bool k_only;      /* 只接受 k 目标（EVEX）形式（ADR-0191） */
 } InsnAlias;
-
 
 /* PCLMULQDQ 的等价别名（ADR-0121）：SDM 把它们定义成基础指令加一个
  * 固定 imm8——首段 `lq`/`hq` 选 bit0、次段选 bit4，因此
@@ -673,9 +650,8 @@ typedef struct {
     const char *mn;   /* 别名原文，如 "pclmulhqhqdq" */
     const char *base; /* 基础助记符 */
     const char *imm;  /* 固定 imm8 十进制串 */
-    bool        vex;
+    bool vex;
 } PclmulAlias;
-
 
 /* TC-227 / ADR-0167：NASM 的源码层别名。
  *   宽度固定：movsxb/movsxw/movzxb/movzxw —— 改写为基础指令，并把**源**
@@ -692,19 +668,17 @@ typedef struct {
 typedef struct {
     const char *alias;
     const char *base;
-    int         src_w; /* 0=纯改名；1/2=固定源操作数宽度（字节） */
-    int         vec_w; /* 0=不限宽度；16/32=向量操作数必须为该字节宽度 */
+    int src_w; /* 0=纯改名；1/2=固定源操作数宽度（字节） */
+    int vec_w; /* 0=不限宽度；16/32=向量操作数必须为该字节宽度 */
 } RenameAlias;
-
 
 /* APX SCC 条件后缀（ADR-0196）：ccmp/ctest 的助记符把条件码写在
  * 后缀里，SCC 值按 NASM `x86/insns.pl` 的 scc 表。`p/np/pe/po` 不在
  * SCC 集合内；t/f 分别占 0xA/0xB（与 Jcc 的 p/np 不同）。裸名等同 f。 */
 typedef struct {
     const char *suf;
-    int         scc;
+    int scc;
 } SccSuffix;
-
 
 /* 语句级前缀：rep/lock 一族，以及段前缀（ADR-0013）。
  * 段前缀只对「无显式操作数 + 段可超越」的指令开放，见 validate_prefix。 */
@@ -722,19 +696,18 @@ typedef enum {
     PFX_GS
 } PrefixKind;
 
-
 /* InsnOpDesc.kind 取值（与生成器 TYPE_WORDS 的 K_* 一致）。 */
 enum {
-    OPK_VPATH = 0, /* 寄存器/内存，语义由 reg_w/mem_w 决定 */
-    OPK_GPATH = 1, /* gpr 族：共享宽度语义 */
+    OPK_VPATH = 0,  /* 寄存器/内存，语义由 reg_w/mem_w 决定 */
+    OPK_GPATH = 1,  /* gpr 族：共享宽度语义 */
     OPK_FIXREG = 2, /* 固定寄存器（cl/ax） */
     OPK_ST = 3,
     OPK_ST0 = 4,
     OPK_IMM = 5,
-    OPK_KREG = 6, /* 掩码寄存器 k0..k7（宽度 0 的特殊寄存器） */
-    OPK_MMX = 7,  /* MMX 寄存器 mm0..mm7（宽度 0、mmx 标志为真） */
-    OPK_SREG = 8, /* 段寄存器 es/cs/ss/ds（宽度 2、sreg 标志为真） */
-    OPK_SFIX = 9, /* 固定段寄存器（push es 等操作码内置的 FIXED 形式） */
+    OPK_KREG = 6,    /* 掩码寄存器 k0..k7（宽度 0 的特殊寄存器） */
+    OPK_MMX = 7,     /* MMX 寄存器 mm0..mm7（宽度 0、mmx 标志为真） */
+    OPK_SREG = 8,    /* 段寄存器 es/cs/ss/ds（宽度 2、sreg 标志为真） */
+    OPK_SFIX = 9,    /* 固定段寄存器（push es 等操作码内置的 FIXED 形式） */
     OPK_FARPTR = 10, /* 远指针立即数 seg:off（两个 16 位常量） */
     OPK_MOFFS = 11,  /* 绝对地址内存（A0–A3：常量 16 位偏移、无 ModRM） */
     OPK_CREG = 12,   /* 控制寄存器 cr0/cr2-cr4/cr8：宽度 0、编码在 ModRM.reg */
@@ -744,27 +717,25 @@ enum {
     OPK_FIXVEC = 16  /* 固定向量寄存器 xmm0（ADR-0206，只匹配不编码） */
 };
 
-
 /* InsnOpDesc.flags 位（与生成器 TYPE_WORDS 的 F_* 一致）。 */
 enum {
-    OPF_VEC = 1,       /* 寄存器必须是向量寄存器 */
-    OPF_REG_ONLY = 2,  /* 不允许内存 */
-    OPF_MEM_ONLY = 4,  /* 不允许寄存器 */
-    OPF_FIXED_SRC = 8, /* 内存必须显式宽度且不参与共享 */
-    OPF_NO_BYTE = 16,  /* 拒绝 8 位 */
-    OPF_MEM_REQ = 32,  /* 内存缺显式宽度报 MATCH_NEED_SIZE */
-    OPF_VEC_ANY = 64,  /* 寄存器必须是向量寄存器（含 zmm） */
-    OPF_BCST = 128,    /* 内存必须是 {1toN} 广播形式（EVEX.b） */
-    OPF_VSIB = 256,    /* VSIB 内存：变址必须是向量寄存器 */
-    OPF_FAR = 512,     /* 必须写 far 操作数修饰符（远间接 m16:N） */
-    OPF_NOSHARE = 1024, /* mem_w 只做宽度校验，不参与共享操作数宽度 */
-    OPF_FAR_OK = 2048, /* far 可写可不写（mfarld：les/lds/lfs 的内存操作数） */
+    OPF_VEC = 1,         /* 寄存器必须是向量寄存器 */
+    OPF_REG_ONLY = 2,    /* 不允许内存 */
+    OPF_MEM_ONLY = 4,    /* 不允许寄存器 */
+    OPF_FIXED_SRC = 8,   /* 内存必须显式宽度且不参与共享 */
+    OPF_NO_BYTE = 16,    /* 拒绝 8 位 */
+    OPF_MEM_REQ = 32,    /* 内存缺显式宽度报 MATCH_NEED_SIZE */
+    OPF_VEC_ANY = 64,    /* 寄存器必须是向量寄存器（含 zmm） */
+    OPF_BCST = 128,      /* 内存必须是 {1toN} 广播形式（EVEX.b） */
+    OPF_VSIB = 256,      /* VSIB 内存：变址必须是向量寄存器 */
+    OPF_FAR = 512,       /* 必须写 far 操作数修饰符（远间接 m16:N） */
+    OPF_NOSHARE = 1024,  /* mem_w 只做宽度校验，不参与共享操作数宽度 */
+    OPF_FAR_OK = 2048,   /* far 可写可不写（mfarld：les/lds/lfs 的内存操作数） */
     OPF_MEM_MODE = 4096, /* 远内存宽度随模式（m16:16 / m16:32 / m16:64）：
                           * 显式宽度优先、缺省取模式默认（ADR-0024 §8.3） */
     OPF_SIB = 8192       /* 强制 SIB：无变址也保留 SIB（index=4，
                           * AMX 的 m512sib，ADR-0159 D2） */
 };
-
 
 /* 诊断类别（与生成器 TYPE_WORDS 的 E_* 一致）。 */
 enum {
@@ -794,15 +765,13 @@ enum {
     OPE_CREG,
     OPE_DREG,
     OPE_TREG,
-    OPE_FIXVEC,      /* 固定向量寄存器（xmm0）写错，ADR-0206 */
-    OPE_FIXECX,      /* 固定 ecx 写错 */
-    OPE_FIXEDX       /* 固定 edx 写错 */
+    OPE_FIXVEC, /* 固定向量寄存器（xmm0）写错，ADR-0206 */
+    OPE_FIXECX, /* 固定 ecx 写错 */
+    OPE_FIXEDX  /* 固定 edx 写错 */
 };
-
 
 /* MATCH_NEED_SIZE 的宽度提示（与生成器的 H_* 一致）。 */
 enum { OPH_WORD, OPH_TWORD, OPH_BYTE, OPH_DWORD, OPH_DWQ };
-
 
 /* 「名字 -> 下标」的排序表（ADR-0033 D2/D3）。
  *
@@ -812,18 +781,16 @@ enum { OPH_WORD, OPH_TWORD, OPH_BYTE, OPH_DWORD, OPH_DWQ };
  * 名字指针借用，不复制；只排临时表，被索引的数组本身顺序不动。 */
 typedef struct {
     const char *name;
-    uint32_t    idx;
+    uint32_t idx;
 } NameIdx;
-
 
 /* 一个引用位置（ADR-0062）：行 + 列 + 访问类（ADR-0065）。
  * 列号取标识符记号的起始列（1 起）。 */
 typedef struct {
-    int       line;
-    int       col;
+    int line;
+    int col;
     RefAccess acc;
 } XrefPos;
-
 
 /* 清单的符号表与交叉引用附录（ADR-0028）。数据全部来自第一趟的
  * sym_order 与求值入口记录的 xrefs，不重新求值：
@@ -836,26 +803,25 @@ typedef struct {
  * 访问类（ADR-0065 D5）参与排序：同一映射位置可能有两处不同类的引用
  * （宏体里的读与写共用一个调用点行），次序要确定。 */
 typedef struct {
-    int       line;
-    int       col;
+    int line;
+    int col;
     RefAccess acc;
 } SrcRef;
 
 typedef struct {
     const char *name;
-    XrefPos    *refs; /* (行, 列) 升序，无重复（由 xrefs 的去重 + 排序键保证） */
-    size_t      n;
-    size_t      first_seen; /* 该符号首条引用在 xrefs 里的下标（并列时的次序） */
+    XrefPos *refs; /* (行, 列) 升序，无重复（由 xrefs 的去重 + 排序键保证） */
+    size_t n;
+    size_t first_seen; /* 该符号首条引用在 xrefs 里的下标（并列时的次序） */
 } XrefAgg;
-
 
 /* 分组用的排序键：(名字, 行号, 列号)。分组后同名相邻、组内 (行,列) 已升序，
  * 于是「组内去重」与「逐组 qsort」都可以省掉（ADR-0034 D2 / ADR-0062 D4）。 */
 typedef struct {
     const char *name;
-    int         line;
-    int         col;
-    size_t      rec; /* xrefs 下标，用于求聚合的 first_seen */
+    int line;
+    int col;
+    size_t rec; /* xrefs 下标，用于求聚合的 first_seen */
 } XrefOrder;
 
 /* ---- lang_asm.c ---- */
@@ -869,75 +835,62 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body);
 uint64_t stmt_pos(const Asm *a, int sec);
 bool expr_refs_extern(const Asm *a, const LangExpr *e);
 void lang_asm_spans_free(LangAsmSpans *spans);
-bool lang_asm_assemble(const char *file, LangIr *ir,
-                       const LangAsmOptions *opt, LangPool *pool,
+bool lang_asm_assemble(const char *file, LangIr *ir, const LangAsmOptions *opt, LangPool *pool,
                        LangObj *obj);
 
 /* ---- lang_asm_parse.c ---- */
 bool is_punct(const LangTok *t, const char *text);
 bool expr_has_wrt(const LangExpr *e);
 bool asm_parse_expr(Asm *a, const LangTok *v, size_t n, LangExpr **out);
-bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes,
-                          size_t *n, char *quote);
+bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes, size_t *n, char *quote);
 bool decode_char_const(Asm *a, const LangTok *t, int64_t *out);
-bool split_operands(Asm *a, const LangTok *v, size_t n, size_t start,
-                           int line, int col, Slice **out, size_t *out_n);
-bool merge_local_refs(Asm *a, const LangTok *v, size_t n,
-                             const LangTok **out, size_t *out_n, bool *owned);
+bool split_operands(Asm *a, const LangTok *v, size_t n, size_t start, int line, int col,
+                    Slice **out, size_t *out_n);
+bool merge_local_refs(Asm *a, const LangTok *v, size_t n, const LangTok **out, size_t *out_n,
+                      bool *owned);
 const RegDef *reg_lookup(const char *name);
 bool reg_is_gpr(const RegDef *r);
 RefAccess op_access(const Asm *a, const Operand *op);
 void operand_free(Operand *op);
 int label_name_operand_word(const char *name);
-bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
-                           OperandList *out);
+bool parse_operands(Asm *a, const LangIrStmt *s, size_t body, OperandList *out);
 
 /* ---- lang_asm_mem.c ---- */
 bool parse_mem(Asm *a, const LangTok *v, size_t n, Operand *op);
-bool apply_seg_override(Asm *a, Operand *op, const RegDef *sr, int line,
-                               int col);
+bool apply_seg_override(Asm *a, Operand *op, const RegDef *sr, int line, int col);
 
 /* ---- lang_asm_eval.c ---- */
 const char *ref_access_text(RefAccess acc);
-bool wrt_field(Asm *a, const char *special, bool pc, int width,
-                      bool signed_disp, int64_t value, uint32_t off,
-                      uint32_t *type, int64_t *field, int64_t *addend,
-                      int line, int col);
+bool wrt_field(Asm *a, const char *special, bool pc, int width, bool signed_disp, int64_t value,
+               uint32_t off, uint32_t *type, int64_t *field, int64_t *addend, int line, int col);
 bool asm_parse_int(const Asm *a, const char *s, int64_t *out);
 bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc);
-bool eval_write(Asm *a, const LangExpr *e, int64_t *field,
-                       bool *has_reloc, const char **name, int *sec_idx,
-                       RefAccess acc, bool pc_rel, const char **wrt,
-                       uint32_t *reloc_hint);
+bool eval_write(Asm *a, const LangExpr *e, int64_t *field, bool *has_reloc, const char **name,
+                int *sec_idx, RefAccess acc, bool pc_rel, const char **wrt, uint32_t *reloc_hint);
 uint32_t reloc_type_for_width(int w);
-bool reloc_add(Asm *a, int sec, uint32_t off, uint32_t type,
-                      const char *name, int sec_idx, int64_t addend,
-                      int line, int col);
+bool reloc_add(Asm *a, int sec, uint32_t off, uint32_t type, const char *name, int sec_idx,
+               int64_t addend, int line, int col);
 bool expr_has_symbol(const Asm *a, const LangExpr *e);
 bool value_fits(int64_t v, int bits, bool signed_only);
 bool disp_fits(int64_t v, int bits);
 bool imm8_ext_fits(int64_t v, int width);
 int imm_target_width(const Asm *a, int gw);
-bool eval_maybe_symbol(Asm *a, const LangExpr *e, int64_t *out,
-                              RefAccess acc);
-bool check_value(Asm *a, int64_t v, int bits, bool signed_only,
-                        int line, int col, const char *what);
+bool eval_maybe_symbol(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc);
+bool check_value(Asm *a, int64_t v, int bits, bool signed_only, int line, int col,
+                 const char *what);
 
 /* ---- lang_asm_encode.c ---- */
-bool mem_analyze(Asm *a, const Operand *m, MemEnc *me,
-                        int disp8_scale, RefAccess acc);
+bool mem_analyze(Asm *a, const Operand *m, MemEnc *me, int disp8_scale, RefAccess acc);
 void put8(SBuf *b, unsigned v);
 void put_le(SBuf *b, uint64_t v, int n);
-bool expect_nops(Asm *a, const char *mn, int got, int want, int line,
-                        int col);
-bool build_rex(Asm *a, bool w, int reg_field, const Operand *rmop,
-                      const MemEnc *me, const Operand *ops, int nops, int line,
-                      int col, int *rex_out, bool *need_out);
+bool expect_nops(Asm *a, const char *mn, int got, int want, int line, int col);
+bool build_rex(Asm *a, bool w, int reg_field, const Operand *rmop, const MemEnc *me,
+               const Operand *ops, int nops, int line, int col, int *rex_out, bool *need_out);
 bool want_size_prefix(const Asm *a, int width);
-bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field,
-                       const MemEnc *me, int line, int col);
-bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b,
-                        bool force_vex, int vex_line, int vex_col);
+bool emit_modrm(Asm *a, SBuf *b, const Operand *rmop, int reg_field, const MemEnc *me, int line,
+                int col);
+bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b, bool force_vex, int vex_line,
+                 int vex_col);
 
 /* ---- lang_asm_mem_encode.c ---- */
 int mode_addr_bits(const Asm *a);
@@ -946,42 +899,29 @@ bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len);
 bool emit_addr_prefix(Asm *a, const OperandList *ol, SBuf *b);
 
 /* ---- lang_asm_encode_legacy.c ---- */
-bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b,
-                       int line, int col);
-bool sse_imm8_operand(Asm *a, const Operand *imm, int line, int col,
-                             int64_t *v);
-bool xop_imm32_operand(Asm *a, const Operand *imm, const char *mn,
-                              int line, int col, int64_t *v);
-bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b,
-                       int line, int col);
-bool enc_desc_mem(Asm *a, OperandList *ol, const char *mn, int ext,
-                         CpuFeat feat, int want_width, SBuf *b, int line,
-                         int col);
-bool enc_desc_rm(Asm *a, OperandList *ol, const char *mn, bool map01,
-                        int ext, bool allow_wide, SBuf *b, int line, int col);
+bool enc_string(Asm *a, OperandList *ol, const StrInsnDef *d, SBuf *b, int line, int col);
+bool sse_imm8_operand(Asm *a, const Operand *imm, int line, int col, int64_t *v);
+bool xop_imm32_operand(Asm *a, const Operand *imm, const char *mn, int line, int col, int64_t *v);
+bool enc_in_out(Asm *a, OperandList *ol, const char *mn, SBuf *b, int line, int col);
+bool enc_desc_mem(Asm *a, OperandList *ol, const char *mn, int ext, CpuFeat feat, int want_width,
+                  SBuf *b, int line, int col);
+bool enc_desc_rm(Asm *a, OperandList *ol, const char *mn, bool map01, int ext, bool allow_wide,
+                 SBuf *b, int line, int col);
 bool is_vec_reg_any(const Operand *op);
 bool is_vec_reg(const Operand *op);
-void emit_vex_prefix(SBuf *b, int map, int pp, bool w, int l,
-                            int vvvv, bool r, bool x, bool bl);
-void emit_xop_prefix(SBuf *b, int map, int pp, bool w, int l,
-                            int vvvv, bool r, bool x, bool bl);
-bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l,
-                           int vvvv, int reg_field, const unsigned char *opc,
-                           int nopc, const Operand *rm, bool vec_rm,
-                           bool kreg_rm, bool tmm_rm, int rm_vec_w, int mem_w,
-                           bool xop, bool force_sib,
-                           const char *mn, int line, int col);
-bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll,
-                            int vvvv, int reg_field, const unsigned char *opc,
-                            int nopc, const Operand *rm, bool vec_rm,
-                            bool kreg_rm, int rm_vec_w, int mem_w, int tuple_n,
-                            bool z, int aaa, bool br, const char *mn, int line,
-                            int col, int scc, int dfv);
-bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w,
-                              int reg_field, unsigned char opc,
-                              const Operand *rm, bool vec_rm, bool mmx_rm,
-                              int rm_vec_w, int mem_w, const char *mn,
-                              int line, int col);
+void emit_vex_prefix(SBuf *b, int map, int pp, bool w, int l, int vvvv, bool r, bool x, bool bl);
+void emit_xop_prefix(SBuf *b, int map, int pp, bool w, int l, int vvvv, bool r, bool x, bool bl);
+bool emit_vex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int l, int vvvv, int reg_field,
+                    const unsigned char *opc, int nopc, const Operand *rm, bool vec_rm,
+                    bool kreg_rm, bool tmm_rm, int rm_vec_w, int mem_w, bool xop, bool force_sib,
+                    const char *mn, int line, int col);
+bool emit_evex_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int ll, int vvvv, int reg_field,
+                     const unsigned char *opc, int nopc, const Operand *rm, bool vec_rm,
+                     bool kreg_rm, int rm_vec_w, int mem_w, int tuple_n, bool z, int aaa, bool br,
+                     const char *mn, int line, int col, int scc, int dfv);
+bool emit_legacy_modrm(Asm *a, SBuf *b, int map, int pp, bool w, int reg_field, unsigned char opc,
+                       const Operand *rm, bool vec_rm, bool mmx_rm, int rm_vec_w, int mem_w,
+                       const char *mn, int line, int col);
 
 /* ---- lang_asm_names.c ---- */
 const StrInsnDef *string_lookup(const char *mn);
@@ -996,42 +936,36 @@ bool lang_is_mnemonic(const char *name);
 bool prefix_kind(const char *mn, PrefixKind *out);
 bool is_seg_prefix(PrefixKind pfx);
 const char *prefix_name(PrefixKind pfx);
-bool validate_prefix(Asm *a, PrefixKind pfx, const LangTok *mn,
-                            const OperandList *ol, int line, int col);
+bool validate_prefix(Asm *a, PrefixKind pfx, const LangTok *mn, const OperandList *ol, int line,
+                     int col);
 unsigned prefix_byte(PrefixKind pfx);
 
 /* ---- lang_asm_data.c ---- */
 int data_width(const char *head);
 bool is_data_directive(const char *head);
 bool is_wide_data_directive(const char *head);
-bool emit_value(Asm *a, int64_t v, int width, const char *dir,
-                       int line, int col, bool wrap);
+bool emit_value(Asm *a, int64_t v, int width, const char *dir, int line, int col, bool wrap);
 /* MASM 浮点初值（ADR-0231 B4）：1 已写、0 回退整数路径、-1 已报诊断。 */
 int lang_masm_float_value(Asm *a, const LangExpr *e, int width);
 void sbuf_fill(SBuf *b, unsigned char v, uint64_t n);
 bool check_nobits_write(Asm *a, int line, int col);
-bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
-                     int width);
+bool asm_data(Asm *a, const LangIrStmt *s, size_t body, const char *dir, int width);
 bool asm_incbin(Asm *a, const LangIrStmt *s, size_t body);
 int res_width(const char *head);
 bool is_res_directive(const char *head);
-bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir,
-                    int width);
+bool asm_res(Asm *a, const LangIrStmt *s, size_t body, const char *dir, int width);
 bool asm_align(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_alignb(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_sectalign(Asm *a, const LangIrStmt *s, size_t body);
-bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width,
-                           const char *dir);
+bool asm_float_data(Asm *a, const LangIrStmt *s, size_t body, int width, const char *dir);
 
 /* ---- lang_wide_float.c ---- */
 /* 浮点字面量 -> 80/128 位 IEEE 位模式（ADR-0199）；解析失败返回 false。 */
-bool lang_wide_float_bits(const char *text, int width, bool neg,
-                          uint64_t *lo, uint64_t *hi);
+bool lang_wide_float_bits(const char *text, int width, bool neg, uint64_t *lo, uint64_t *hi);
 
 /* ---- lang_asm_symbol.c ---- */
 int sec_find(const Asm *a, const char *name);
-void sec_default_attrs(const char *name, LangSecType *type,
-                              uint32_t *flags, uint64_t *align);
+void sec_default_attrs(const char *name, LangSecType *type, uint32_t *flags, uint64_t *align);
 int sec_ensure(Asm *a, const char *name);
 int sec_current(Asm *a);
 const char *local_full_name(Asm *a, const char *local);
@@ -1059,8 +993,7 @@ bool nasm_directive_or_prefix_word(const char *w);
 unsigned head_prefix_at(const LangTok *v, size_t n, size_t i);
 size_t asm_labels(Asm *a, const LangIrStmt *s, bool *ok);
 bool decl_find(const DeclEntry *decls, size_t n, const char *name);
-bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body,
-                              bool is_global);
+bool asm_global_extern(Asm *a, const LangIrStmt *s, size_t body, bool is_global);
 bool asm_symbol_type(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_validate_decls(Asm *a);
 bool asm_equ(Asm *a, const LangIrStmt *s, size_t body);
@@ -1074,26 +1007,22 @@ bool asm_iend(Asm *a, const LangIrStmt *s);
 /* ---- MASM 类型系统（ADR-0231 B4 / TC-331）---- */
 MasmType *masm_type_find(const Asm *a, const char *name);
 MasmType *masm_type_add(Asm *a, const char *name, MasmTypeKind kind);
-const MasmField *masm_field_find(const Asm *a, const MasmType *t,
-                                 const char *name);
+const MasmField *masm_field_find(const Asm *a, const MasmType *t, const char *name);
 void masm_sym_ty_set(Asm *a, const char *sym, const char *type);
 const char *masm_sym_ty_find(const Asm *a, const char *sym);
 int64_t masm_type_size(const Asm *a, const char *name);
 const char *masm_member_name(Asm *a, const char *type, const char *field);
 bool masm_struct_begin(Asm *a, const LangIrStmt *s, size_t body, int kind);
-bool masm_struct_field(Asm *a, const LangIrStmt *s, size_t body,
-                       const char *dir);
+bool masm_struct_field(Asm *a, const LangIrStmt *s, size_t body, const char *dir);
 bool masm_struct_end(Asm *a, const LangIrStmt *s, size_t body);
 bool masm_record(Asm *a, const LangIrStmt *s, size_t body);
 bool masm_typedef(Asm *a, const LangIrStmt *s, size_t body);
-bool masm_instance(Asm *a, const LangIrStmt *s, size_t body,
-                   const char *type);
+bool masm_instance(Asm *a, const LangIrStmt *s, size_t body, const char *type);
 
 /* ---- lang_asm_directive.c ---- */
 bool cpu_has(const Asm *a, CpuFeat feat);
 bool width_needs_i386(const Asm *a, int width);
-bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
-                       int col);
+bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line, int col);
 bool reg_cpu_allows(const Asm *a, const RegDef *r, int line, int col);
 bool asm_bits(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_default(Asm *a, const LangIrStmt *s, size_t body);
@@ -1109,25 +1038,21 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body);
 bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled);
 
 /* ---- lang_asm_output.c ---- */
-void asm_init(Asm *a, const char *file, LangPool *pool,
-                     int *branch_near, bool *failed_stmt,
-                     LangAsmFormat format, int number_overflow, int max_rep,
-                     int nasm, int asm86, int masm, int compat_asm86,
-                     int opt_level, int bin_gap_fill,
-                     const char *const *include_dirs, int n_include_dirs);
+void asm_init(Asm *a, const char *file, LangPool *pool, int *branch_near, bool *failed_stmt,
+              LangAsmFormat format, int number_overflow, int max_rep, int nasm, int asm86, int masm,
+              int compat_asm86, int opt_level, int bin_gap_fill, const char *const *include_dirs,
+              int n_include_dirs);
 void asm_dispose(Asm *a);
-NameIdx *name_idx_build(const LangObjSym *syms, size_t n,
-                               bool skip_section, size_t *out_n);
-const NameIdx *name_idx_find(const NameIdx *map, size_t n,
-                                    const char *name);
+NameIdx *name_idx_build(const LangObjSym *syms, size_t n, bool skip_section, size_t *out_n);
+const NameIdx *name_idx_find(const NameIdx *map, size_t n, const char *name);
 void render_listing(const Asm *a, const LangIr *ir, SBuf *out);
 bool asm86_build_rom(Asm *a, const LangAsmOptions *opt);
 void asm_finalize_obj(Asm *a, LangObj *obj);
 
 /* NASM `group` 声明（ADR-0223 D9）：只在 nasm + OMF 下有效。 */
 bool asm_group(Asm *a, const LangIrStmt *s, size_t body);
-int  asm_group_find(const Asm *a, const char *name);
-int  asm_group_of_sec(const Asm *a, int sec);
+int asm_group_find(const Asm *a, const char *name);
+int asm_group_of_sec(const Asm *a, int sec);
 
 /* NASM `common name size[:align]`（ADR-0223 D11）：只在 nasm + OMF 下有效。 */
 bool asm_common(Asm *a, const LangIrStmt *s, size_t body);

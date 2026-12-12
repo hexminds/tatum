@@ -45,8 +45,7 @@ static size_t mz_reloc_count(const LinkImage *img) {
     for (size_t i = 0; i < img->n_secs; i++) {
         const LinkOutSection *s = &img->secs[i];
         for (size_t r = 0; r < s->n_relocs; r++) {
-            if (s->relocs[r].kind == LINK_R_SEG16 ||
-                s->relocs[r].kind == LINK_R_FAR16) {
+            if (s->relocs[r].kind == LINK_R_SEG16 || s->relocs[r].kind == LINK_R_FAR16) {
                 n++;
             }
         }
@@ -60,13 +59,11 @@ bool link_mz_build(const LinkImage *img, bool com, SBuf *out) {
     }
     if (com) {
         if (img->n_secs != 1) {
-            diag_error_c("LK028", "tatum-link", 0,
-                         ".COM output requires exactly one section");
+            diag_error_c("LK028", "tatum-link", 0, ".COM output requires exactly one section");
             return false;
         }
         if (img->size_of_image > 0xFF00u) {
-            diag_error_c("LK028", "tatum-link", 0,
-                         ".COM image exceeds 64 KiB");
+            diag_error_c("LK028", "tatum-link", 0, ".COM image exceeds 64 KiB");
             return false;
         }
         /* .COM 文件本身就是装入映像：DOS 把它装到 PSP:0x100，文件里
@@ -91,8 +88,7 @@ bool link_mz_build(const LinkImage *img, bool com, SBuf *out) {
     if (table_end > (size_t)hdr_paras * 16u) {
         hdr_paras = (uint32_t)((table_end + 15u) / 16u);
         if (hdr_paras > 0xFFFFu) {
-            diag_error_c("LK027", "tatum-link", 0,
-                         "MZ relocation table is too large");
+            diag_error_c("LK027", "tatum-link", 0, "MZ relocation table is too large");
             return false;
         }
     }
@@ -126,12 +122,10 @@ bool link_mz_build(const LinkImage *img, bool com, SBuf *out) {
         for (size_t r = 0; r < s->n_relocs; r++) {
             /* 段基址修正：字段在 rel->offset；16:16 远指针的选择子半条
              * 在偏移字段之后（ADR-0229 D5），装入段由 DOS 加到选择子。 */
-            if (s->relocs[r].kind != LINK_R_SEG16 &&
-                s->relocs[r].kind != LINK_R_FAR16) {
+            if (s->relocs[r].kind != LINK_R_SEG16 && s->relocs[r].kind != LINK_R_FAR16) {
                 continue;
             }
-            uint32_t at_off = s->relocs[r].offset +
-                              (s->relocs[r].kind == LINK_R_FAR16 ? 2u : 0u);
+            uint32_t at_off = s->relocs[r].offset + (s->relocs[r].kind == LINK_R_FAR16 ? 2u : 0u);
             link_wr16(hdr + at, (uint16_t)at_off);
             link_wr16(hdr + at + 2, (uint16_t)(s->rva / 16u));
             at += 4;
@@ -160,15 +154,13 @@ bool link_mz_write_file(const LinkImage *img, bool com, const char *path) {
     sbuf_init(&out);
     if (!link_mz_build(img, com, &out)) {
         sbuf_free(&out);
-        diag_error_c("LK011", path ? path : "tatum-link", 0,
-                     "cannot build MZ image");
+        diag_error_c("LK011", path ? path : "tatum-link", 0, "cannot build MZ image");
         return false;
     }
     FILE *f = fopen(path, "wb");
     if (!f) {
         sbuf_free(&out);
-        diag_error_c("LK011", path ? path : "tatum-link", 0,
-                     "cannot open output file");
+        diag_error_c("LK011", path ? path : "tatum-link", 0, "cannot open output file");
         return false;
     }
     size_t written = fwrite(out.data, 1, out.len, f);
@@ -178,8 +170,7 @@ bool link_mz_write_file(const LinkImage *img, bool com, const char *path) {
     }
     sbuf_free(&out);
     if (!ok) {
-        diag_error_c("LK011", path ? path : "tatum-link", 0,
-                     "cannot write output file");
+        diag_error_c("LK011", path ? path : "tatum-link", 0, "cannot write output file");
         return false;
     }
     return true;

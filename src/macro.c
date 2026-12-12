@@ -23,8 +23,7 @@ struct MacroStore {
 /* 把 name 的 ASCII 大写字母转为小写。
  * 名字长度小于 cap 时写入 buf，否则分配堆空间；*is_heap 标识返回值
  * 是否需要调用方释放。 */
-static char *lower_name(const char *name, char *buf, size_t cap,
-                        bool *is_heap) {
+static char *lower_name(const char *name, char *buf, size_t cap, bool *is_heap) {
     size_t n = strlen(name);
     char *out;
     if (n < cap) {
@@ -124,8 +123,7 @@ static bool same_lower_name(const char *a, const char *b) {
     return same;
 }
 
-MsPutMultiResult ms_put_multi(MacroStore *ms, Macro *m, int *conflict_min,
-                              int *conflict_max) {
+MsPutMultiResult ms_put_multi(MacroStore *ms, Macro *m, int *conflict_min, int *conflict_max) {
     if (conflict_min) {
         *conflict_min = 0;
     }
@@ -139,8 +137,7 @@ MsPutMultiResult ms_put_multi(MacroStore *ms, Macro *m, int *conflict_min,
         if (strcmp(n->m->name, m->name) != 0) {
             continue;
         }
-        if (n->m->min_params == m->min_params &&
-            n->m->max_params == m->max_params) {
+        if (n->m->min_params == m->min_params && n->m->max_params == m->max_params) {
             if (n->m->icase && !m->icase) {
                 ms->n_icase--;
             } else if (!n->m->icase && m->icase) {
@@ -150,8 +147,7 @@ MsPutMultiResult ms_put_multi(MacroStore *ms, Macro *m, int *conflict_min,
             n->m = m;
             return MS_PUT_REPLACED;
         }
-        if (n->m->min_params <= m->max_params &&
-            m->min_params <= n->m->max_params) {
+        if (n->m->min_params <= m->max_params && m->min_params <= n->m->max_params) {
             if (conflict_min) {
                 *conflict_min = n->m->min_params;
             }
@@ -166,8 +162,7 @@ MsPutMultiResult ms_put_multi(MacroStore *ms, Macro *m, int *conflict_min,
      * 多个大小写规则不同的定义。 */
     for (int i = 0; i < MS_BUCKETS; i++) {
         for (MNode *n = ms->buckets[i]; n; n = n->next) {
-            if (n->m->icase != m->icase &&
-                same_lower_name(n->m->name, m->name)) {
+            if (n->m->icase != m->icase && same_lower_name(n->m->name, m->name)) {
                 return MS_PUT_CASE_CONFLICT;
             }
         }
@@ -187,8 +182,7 @@ MsPutMultiResult ms_put_multi(MacroStore *ms, Macro *m, int *conflict_min,
 }
 
 /* 在指定存储键下按实参个数选择定义；*count 返回该键的定义数量 */
-static const Macro *find_by_arity(const MacroStore *ms, const char *key,
-                                  int nargs, int *count) {
+static const Macro *find_by_arity(const MacroStore *ms, const char *key, int nargs, int *count) {
     unsigned b = hash_name(key);
     const Macro *found = NULL;
     int n = 0;
@@ -205,8 +199,7 @@ static const Macro *find_by_arity(const MacroStore *ms, const char *key,
     return found;
 }
 
-const Macro *ms_find_multi_args(const MacroStore *ms, const char *name,
-                                int nargs, int *n_defs) {
+const Macro *ms_find_multi_args(const MacroStore *ms, const char *name, int nargs, int *n_defs) {
     int n = 0;
     const Macro *m = find_by_arity(ms, name, nargs, &n);
     if (n > 0) {

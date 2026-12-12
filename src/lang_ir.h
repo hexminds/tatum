@@ -15,11 +15,11 @@
 #include <stddef.h>
 
 typedef struct {
-    LangTok *v;   /* 元素文本借用驻留池（ADR-0037） */
-    size_t   n;
-    int      line;
-    int      col;
-    bool     owned; /* true = 数组归本语句；false = 别名 AST 切片（ADR-0038） */
+    LangTok *v; /* 元素文本借用驻留池（ADR-0037） */
+    size_t n;
+    int line;
+    int col;
+    bool owned; /* true = 数组归本语句；false = 别名 AST 切片（ADR-0038） */
 } LangIrStmt;
 
 /* 源位置标记（ADR-0063）：preproc 的 `%line <行> "<文件>" ["<宏名>"]` 在
@@ -33,54 +33,53 @@ typedef struct {
 typedef struct {
     const char *name;
     const char *file;
-    int         line;
+    int line;
 } LangMacroDef;
 
 typedef struct {
     LangMacroDef *v;
-    size_t        n, cap;
+    size_t n, cap;
 } LangMacroDefs;
 
 /* ADR-0106 D1：`%line` 的 `#at` 三元组，指向某一层宏的**调用点**。
  * 数组按宏帧顺序（inner→outer）排，与链里的宏名一一对应（`@n` 不占位）。 */
 typedef struct {
     const char *file;
-    int         line;
+    int line;
 } LangMacroAt;
 
 typedef struct {
     LangMacroAt *v;
-    size_t       n, cap;
+    size_t n, cap;
 } LangMacroAts;
 
 typedef struct {
-    int         pp_line;
-    int         src_line;
+    int pp_line;
+    int src_line;
     const char *file;
-    const char *chain;    /* 显示串 `%m (a.asm:12) <- @2/5`；NULL = 顶层（ADR-0106） */
-    bool        in_macro; /* 链里有宏帧；顶层 %rep 的链只有 @n，为 false */
-    LangMacroDefs defs;   /* 宏体定义坐标，inner→outer（ADR-0098） */
-    LangMacroAts  ats;    /* 每层宏的调用点，inner→outer（ADR-0106） */
+    const char *chain;  /* 显示串 `%m (a.asm:12) <- @2/5`；NULL = 顶层（ADR-0106） */
+    bool in_macro;      /* 链里有宏帧；顶层 %rep 的链只有 @n，为 false */
+    LangMacroDefs defs; /* 宏体定义坐标，inner→outer（ADR-0098） */
+    LangMacroAts ats;   /* 每层宏的调用点，inner→outer（ADR-0106） */
 } LangSrcMark;
 
 typedef struct {
     LangSrcMark *v;
-    size_t       n, cap;
+    size_t n, cap;
 } LangSrcMap;
 
 typedef struct {
     LangIrStmt *v;
-    size_t      n, cap;
-    LangSrcMap  srcmap; /* 位置标记（ADR-0063 D4）；空表示输入没带标记 */
+    size_t n, cap;
+    LangSrcMap srcmap; /* 位置标记（ADR-0063 D4）；空表示输入没带标记 */
 } LangIr;
 
 void lang_ir_init(LangIr *ir);
 void lang_ir_free(LangIr *ir);
 
 /* 位置标记表（只在带 `%line` 的输入上非空）。 */
-void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line,
-                      const char *file, const char *chain, bool in_macro,
-                      const LangMacroDef *defs, size_t n_defs,
+void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line, const char *file, const char *chain,
+                      bool in_macro, const LangMacroDef *defs, size_t n_defs,
                       const LangMacroAt *ats, size_t n_ats);
 
 /* 清空位置表（连 `defs`/`ats` 数组一起释放；字符串借用 LangPool，不单独
@@ -108,8 +107,7 @@ void lang_ir_push(LangIr *ir, LangTok *toks, size_t n, int line, int col);
 
 /* 追加一条**别名**语句：数组归调用方（通常是 LangModule.toks），IR 不释放
  * 它。要求该数组晚于 ir 释放（ADR-0038 D5）。 */
-void lang_ir_push_slice(LangIr *ir, const LangTok *toks, size_t n, int line,
-                        int col);
+void lang_ir_push_slice(LangIr *ir, const LangTok *toks, size_t n, int line, int col);
 
 /* 标记（`%line`）语句的解析状态（ADR-0095 D3）。判据只有这一份：建表
  * 阶段（`lang_run`）与执行器（`lang_exec`）都走 `lang_srcmark_parse()`，
@@ -129,8 +127,7 @@ bool lang_srcmark_looks_like(const LangTok *v, size_t n);
  * `out->pp_line` 由调用方填）。失败（`LANG_SRCMARK_BAD`）时把
  * `malformed source marker: …` 的**完整文案**写进 err、出错记号的下标写进
  * `bad_idx`；两个出参都可为 NULL（只关心成败的调用方传 NULL）。 */
-LangSrcMarkStatus lang_srcmark_parse(const LangTok *v, size_t n,
-                                     LangPool *pool, LangSrcMark *out,
+LangSrcMarkStatus lang_srcmark_parse(const LangTok *v, size_t n, LangPool *pool, LangSrcMark *out,
                                      size_t *bad_idx, SBuf *err);
 
 /* 渲染为规范化汇编文本：每条语句一行，记号之间以单个空格分隔。 */

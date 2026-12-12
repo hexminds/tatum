@@ -21,16 +21,16 @@ typedef enum {
 
 typedef struct {
     QuoteStatus status;
-    size_t      off; /* 出错位置在 lit 内的字节偏移（供调用方换算列号） */
-    char        esc; /* 触发 QUOTE_ERR_UNKNOWN_ESCAPE 的字符 */
+    size_t off; /* 出错位置在 lit 内的字节偏移（供调用方换算列号） */
+    char esc;   /* 触发 QUOTE_ERR_UNKNOWN_ESCAPE 的字符 */
 } QuoteErr;
 
 /* 解码 lit[0, len) 这个含首尾引号的字面量。out 至少需要 len 字节容量：
  * 最短的转义序列是 2 字符出 1 字节，\uHHHH 是 6 字符最多出 3 字节，
  * \UHHHHHHHH 是 10 字符最多出 4 字节，均不膨胀。*n 返回解码后字节数。
  * 失败时 *n 无意义，err（可为 NULL）带状态与偏移。 */
-QuoteStatus quote_decode(const char *lit, size_t len, unsigned char *out,
-                         size_t cap, size_t *n, QuoteErr *err);
+QuoteStatus quote_decode(const char *lit, size_t len, unsigned char *out, size_t cap, size_t *n,
+                         QuoteErr *err);
 
 /* lit 是否以反引号开头（即是否走转义语义）。 */
 bool quote_is_backtick(const char *lit);

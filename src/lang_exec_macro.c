@@ -2,13 +2,11 @@
 
 /* lang_exec_macro.c: 宏定义校验/注册、实参绑定、展开帧与回溯。 */
 
-
 /* ================================================================
  * 展开栈
  * ================================================================ */
 
-bool push_frame(Exec *ex, const char *name, bool is_expr, int line,
-                       int col) {
+bool push_frame(Exec *ex, const char *name, bool is_expr, int line, int col) {
     if (ex->n_stack >= (size_t)ex->max_depth) {
         SBuf chain;
         sbuf_init(&chain);
@@ -22,8 +20,7 @@ bool push_frame(Exec *ex, const char *name, bool is_expr, int line,
             sbuf_puts(&chain, " -> ");
         }
         sbuf_puts(&chain, name);
-        bool ok = exec_fail(ex, line, col, "EX023",
-                            "%s expansion depth exceeds limit %d: %s",
+        bool ok = exec_fail(ex, line, col, "EX023", "%s expansion depth exceeds limit %d: %s",
                             is_expr ? "expression" : "macro", ex->max_depth,
                             chain.data ? chain.data : "");
         sbuf_free(&chain);
@@ -54,12 +51,11 @@ void exec_trace(void *user) {
     for (size_t i = ex->n_stack; i > 0; i--) {
         const CallFrame *f = &ex->stack[i - 1];
         diag_note_c_at("EX015", f->file, f->line, f->col, "in expansion of %s '%s'",
-                     f->is_expr ? "#expr" : "#macro", f->name);
+                       f->is_expr ? "#expr" : "#macro", f->name);
     }
     /* ADR-0098：exec 借用 trace 槽期间也要输出 `%line` 的 `#def` 附注。 */
     lang_srdefs_trace();
 }
-
 
 /* ================================================================
  * 记号替换
@@ -67,8 +63,8 @@ void exec_trace(void *user) {
 
 /* 把记号流按当前作用域重写一遍。changed 非 NULL 时置位「确实发生过
  * 替换」——exec_raw 用它在零改动时直接别名 AST 切片（ADR-0038 D3）。 */
-bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n,
-                         LangTok **out, size_t *out_n, bool *changed) {
+bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n, LangTok **out, size_t *out_n,
+                  bool *changed) {
     TokBuf b;
 
     memset(&b, 0, sizeof b);
@@ -117,8 +113,8 @@ bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n,
                              t->text);
         default:
             tb_free(&b);
-            return exec_fail(ex, t->line, t->col, "EX032",
-                             "'%s' cannot be substituted as tokens", t->text);
+            return exec_fail(ex, t->line, t->col, "EX032", "'%s' cannot be substituted as tokens",
+                             t->text);
         }
     }
     *out = b.v;
@@ -144,8 +140,7 @@ static bool is_macro_param(const LangStmt *def, const char *name) {
     return false;
 }
 
-static bool collect_decls(Exec *ex, const LangStmt *def,
-                          const LangStmtList *list, DeclVec *dv) {
+static bool collect_decls(Exec *ex, const LangStmt *def, const LangStmtList *list, DeclVec *dv) {
     for (size_t i = 0; i < list->n; i++) {
         const LangStmt *st = list->v[i];
         switch (st->kind) {
@@ -154,17 +149,14 @@ static bool collect_decls(Exec *ex, const LangStmt *def,
                 const char *name = st->u.local.names[j];
                 if (is_macro_param(def, name)) {
                     return exec_fail(ex, st->line, st->col, "EX033",
-                                     "local '%s' conflicts with a parameter",
-                                     name);
+                                     "local '%s' conflicts with a parameter", name);
                 }
                 if (exec_decl_find(dv->v, dv->n, name)) {
-                    return exec_fail(ex, st->line, st->col, "EX034",
-                                     "duplicate local '%s'", name);
+                    return exec_fail(ex, st->line, st->col, "EX034", "duplicate local '%s'", name);
                 }
                 if (dv->n == dv->cap) {
                     size_t ncap = dv->cap ? dv->cap * 2 : 8;
-                    dv->v = (LocalDecl *)exec_xrealloc(dv->v,
-                                                  ncap * sizeof *dv->v);
+                    dv->v = (LocalDecl *)exec_xrealloc(dv->v, ncap * sizeof *dv->v);
                     dv->cap = ncap;
                 }
                 dv->v[dv->n].name = name;
@@ -213,12 +205,10 @@ static bool active_contains(const int *v, size_t n, int id) {
     return false;
 }
 
-static bool check_occurrences(Exec *ex, const LangStmtList *list,
-                              LocalDecl *dv, size_t n_dv, bool *seen,
-                              int **active, size_t *n_active,
-                              size_t *cap_active) {
+static bool check_occurrences(Exec *ex, const LangStmtList *list, LocalDecl *dv, size_t n_dv,
+                              bool *seen, int **active, size_t *n_active, size_t *cap_active) {
     size_t base = *n_active;
-    bool   ok = true;
+    bool ok = true;
 
     for (size_t i = 0; i < list->n && ok; i++) {
         const LangStmt *st = list->v[i];
@@ -239,22 +229,22 @@ static bool check_occurrences(Exec *ex, const LangStmtList *list,
             }
             break;
         case LANG_STMT_IF:
-            ok = check_occurrences(ex, &st->u.if_stmt.then_body, dv, n_dv,
-                                   seen, active, n_active, cap_active) &&
-                 check_occurrences(ex, &st->u.if_stmt.else_body, dv, n_dv,
-                                   seen, active, n_active, cap_active);
+            ok = check_occurrences(ex, &st->u.if_stmt.then_body, dv, n_dv, seen, active, n_active,
+                                   cap_active) &&
+                 check_occurrences(ex, &st->u.if_stmt.else_body, dv, n_dv, seen, active, n_active,
+                                   cap_active);
             break;
         case LANG_STMT_WHILE:
-            ok = check_occurrences(ex, &st->u.while_stmt.body, dv, n_dv, seen,
-                                   active, n_active, cap_active);
+            ok = check_occurrences(ex, &st->u.while_stmt.body, dv, n_dv, seen, active, n_active,
+                                   cap_active);
             break;
         case LANG_STMT_REPEAT:
-            ok = check_occurrences(ex, &st->u.repeat_stmt.body, dv, n_dv, seen,
-                                   active, n_active, cap_active);
+            ok = check_occurrences(ex, &st->u.repeat_stmt.body, dv, n_dv, seen, active, n_active,
+                                   cap_active);
             break;
         case LANG_STMT_FOR:
-            ok = check_occurrences(ex, &st->u.for_stmt.body, dv, n_dv, seen,
-                                   active, n_active, cap_active);
+            ok = check_occurrences(ex, &st->u.for_stmt.body, dv, n_dv, seen, active, n_active,
+                                   cap_active);
             break;
         case LANG_STMT_RAW:
             for (size_t j = 0; j < st->u.raw.n && ok; j++) {
@@ -268,11 +258,10 @@ static bool check_occurrences(Exec *ex, const LangStmtList *list,
                 }
                 if (!seen[d->id]) {
                     ok = exec_fail(ex, t->line, t->col, "EX035",
-                                   "local '%s' is used before its declaration",
-                                   t->text);
+                                   "local '%s' is used before its declaration", t->text);
                 } else if (!active_contains(*active, *n_active, d->id)) {
-                    ok = exec_fail(ex, t->line, t->col, "EX036",
-                                   "local '%s' escapes its block", t->text);
+                    ok = exec_fail(ex, t->line, t->col, "EX036", "local '%s' escapes its block",
+                                   t->text);
                 }
             }
             break;
@@ -293,7 +282,7 @@ static void declvec_free(DeclVec *dv) {
 
 static bool validate_macro(Exec *ex, const LangStmt *def, MacroDef *out) {
     DeclVec dv = {NULL, 0, 0};
-    bool    ok;
+    bool ok;
 
     ok = collect_decls(ex, def, &def->u.macro_def.body, &dv);
     if (!ok) {
@@ -308,10 +297,10 @@ static bool validate_macro(Exec *ex, const LangStmt *def, MacroDef *out) {
             seen[i] = false;
         }
     }
-    int   *active = NULL;
+    int *active = NULL;
     size_t n_active = 0, cap_active = 0;
-    ok = check_occurrences(ex, &def->u.macro_def.body, dv.v, dv.n, seen,
-                           &active, &n_active, &cap_active);
+    ok = check_occurrences(ex, &def->u.macro_def.body, dv.v, dv.n, seen, &active, &n_active,
+                           &cap_active);
     free(active);
     free(seen);
 
@@ -349,7 +338,6 @@ void register_expr(Exec *ex, const LangStmt *def) {
     ex->exprs = n;
 }
 
-
 /* ================================================================
  * 宏调用
  * ================================================================ */
@@ -383,14 +371,12 @@ bool macro_call_span(const LangTok *v, size_t n, size_t *close) {
     return false;
 }
 
-
 /* 按顶层逗号切分 [v, v+n)。trailing 表示末尾存在多余逗号。 */
-TokSlice *exec_split_args(const LangTok *v, size_t n, size_t *out_n,
-                            bool *trailing) {
+TokSlice *exec_split_args(const LangTok *v, size_t n, size_t *out_n, bool *trailing) {
     TokSlice *out = NULL;
-    size_t    n_out = 0, cap = 0;
-    size_t    start = 0;
-    int       depth = 0;
+    size_t n_out = 0, cap = 0;
+    size_t start = 0;
+    int depth = 0;
 
     *trailing = false;
     if (n == 0) {
@@ -402,12 +388,10 @@ TokSlice *exec_split_args(const LangTok *v, size_t n, size_t *out_n,
         bool at_comma = false;
         if (!at_end) {
             if (v[i].kind == LANG_TOK_PUNCT) {
-                if (strcmp(v[i].text, "(") == 0 ||
-                    strcmp(v[i].text, "[") == 0 ||
+                if (strcmp(v[i].text, "(") == 0 || strcmp(v[i].text, "[") == 0 ||
                     strcmp(v[i].text, "{") == 0) {
                     depth++;
-                } else if (strcmp(v[i].text, ")") == 0 ||
-                           strcmp(v[i].text, "]") == 0 ||
+                } else if (strcmp(v[i].text, ")") == 0 || strcmp(v[i].text, "]") == 0 ||
                            strcmp(v[i].text, "}") == 0) {
                     if (depth > 0) {
                         depth--;
@@ -435,20 +419,16 @@ TokSlice *exec_split_args(const LangTok *v, size_t n, size_t *out_n,
     return out;
 }
 
-
 /* 收集宏调用的实参切片。
  *
  * 一般情况下按顶层逗号切分；但当最后一个形参是 stmt 时，它需要吃掉
  * 剩余全部记号（语句本身可以包含逗号，例如 emit(mov rax, 1)）。 */
-static bool collect_macro_args(Exec *ex, const LangParam *params,
-                               size_t n_fixed, bool variadic,
-                               const LangTok *toks, size_t open, size_t close,
-                               TokSlice **out_args, size_t *out_n, int line,
-                               int col) {
-    size_t         region = close - open - 1;
+static bool collect_macro_args(Exec *ex, const LangParam *params, size_t n_fixed, bool variadic,
+                               const LangTok *toks, size_t open, size_t close, TokSlice **out_args,
+                               size_t *out_n, int line, int col) {
+    size_t region = close - open - 1;
     const LangTok *v = toks + open + 1;
-    bool           last_stmt = !variadic && n_fixed > 0 &&
-                     params[n_fixed - 1].cls == LANG_PARAM_STMT;
+    bool last_stmt = !variadic && n_fixed > 0 && params[n_fixed - 1].cls == LANG_PARAM_STMT;
 
     *out_args = NULL;
     *out_n = 0;
@@ -456,21 +436,19 @@ static bool collect_macro_args(Exec *ex, const LangParam *params,
     if (last_stmt) {
         size_t k = n_fixed - 1;
         size_t boundary = 0;
-        bool   found = (k == 0 && region > 0);
+        bool found = (k == 0 && region > 0);
 
         if (k > 0) {
-            int    depth = 0;
+            int depth = 0;
             size_t seen = 0;
             for (size_t i = 0; i < region; i++) {
                 if (v[i].kind != LANG_TOK_PUNCT) {
                     continue;
                 }
-                if (strcmp(v[i].text, "(") == 0 ||
-                    strcmp(v[i].text, "[") == 0 ||
+                if (strcmp(v[i].text, "(") == 0 || strcmp(v[i].text, "[") == 0 ||
                     strcmp(v[i].text, "{") == 0) {
                     depth++;
-                } else if (strcmp(v[i].text, ")") == 0 ||
-                           strcmp(v[i].text, "]") == 0 ||
+                } else if (strcmp(v[i].text, ")") == 0 || strcmp(v[i].text, "]") == 0 ||
                            strcmp(v[i].text, "}") == 0) {
                     if (depth > 0) {
                         depth--;
@@ -487,14 +465,13 @@ static bool collect_macro_args(Exec *ex, const LangParam *params,
         }
         if (found) {
             TokSlice *prefix = NULL;
-            size_t    n_prefix = 0;
+            size_t n_prefix = 0;
             if (k > 0) {
                 bool trailing = false;
                 prefix = exec_split_args(v, boundary, &n_prefix, &trailing);
                 if (trailing || n_prefix != k) {
                     free(prefix);
-                    return exec_fail(ex, line, col, "EX037",
-                                     "malformed argument list");
+                    return exec_fail(ex, line, col, "EX037", "malformed argument list");
                 }
             }
             TokSlice *args = (TokSlice *)exec_xmalloc((k + 1) * sizeof *args);
@@ -510,7 +487,7 @@ static bool collect_macro_args(Exec *ex, const LangParam *params,
         }
     }
 
-    bool      trailing = false;
+    bool trailing = false;
     TokSlice *args = exec_split_args(v, region, out_n, &trailing);
     if (trailing) {
         free(args);
@@ -520,13 +497,12 @@ static bool collect_macro_args(Exec *ex, const LangParam *params,
     return true;
 }
 
-static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
-                           const LangParam *p, const LangTok *v, size_t n,
-                           bool has_arg, int line, int col) {
+static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller, const LangParam *p,
+                           const LangTok *v, size_t n, bool has_arg, int line, int col) {
     if (!has_arg) {
         if (p->n_defaults == 0) {
-            return exec_fail(ex, line, col, "EX025",
-                             "missing argument for parameter '%s'", p->name);
+            return exec_fail(ex, line, col, "EX025", "missing argument for parameter '%s'",
+                             p->name);
         }
         v = p->defaults;
         n = p->n_defaults;
@@ -535,8 +511,8 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
     switch (p->cls) {
     case LANG_PARAM_TOKENS: {
         LangTok *sub = NULL;
-        size_t   sn = 0;
-        LVal     val;
+        size_t sn = 0;
+        LVal val;
 
         if (!subst_tokens(ex, caller, v, n, &sub, &sn, NULL)) {
             return false;
@@ -551,16 +527,16 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
 
     case LANG_PARAM_IDENT: {
         LangTok *sub = NULL;
-        size_t   sn = 0;
-        LVal     val;
+        size_t sn = 0;
+        LVal val;
 
         if (!subst_tokens(ex, caller, v, n, &sub, &sn, NULL)) {
             return false;
         }
         if (sn != 1 || sub[0].kind != LANG_TOK_IDENT) {
             lang_toklist_free(sub, sn);
-            return exec_fail(ex, line, col, "EX026",
-                             "parameter '%s' expects an identifier", p->name);
+            return exec_fail(ex, line, col, "EX026", "parameter '%s' expects an identifier",
+                             p->name);
         }
         memset(&val, 0, sizeof val);
         val.kind = LVAL_NAME;
@@ -571,11 +547,11 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
     }
 
     case LANG_PARAM_VALUE: {
-        LangTok  *sub = NULL;
-        size_t    sn = 0;
+        LangTok *sub = NULL;
+        size_t sn = 0;
         LangExpr *e = NULL;
-        int64_t   iv = 0;
-        LVal      val;
+        int64_t iv = 0;
+        LVal val;
 
         if (!subst_tokens(ex, caller, v, n, &sub, &sn, NULL)) {
             return false;
@@ -609,10 +585,10 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
                 return define_value(ex, frame, p->name, true, val, line, col);
             }
         }
-        LangTok  *sub = NULL;
-        size_t    sn = 0;
+        LangTok *sub = NULL;
+        size_t sn = 0;
         LangStmt *st = NULL;
-        LVal      val;
+        LVal val;
 
         if (!subst_tokens(ex, caller, v, n, &sub, &sn, NULL)) {
             return false;
@@ -633,11 +609,10 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller,
     return exec_fail(ex, line, col, "EX022", "unsupported parameter class");
 }
 
-static bool bind_variadic(Exec *ex, Scope *frame, Scope *caller,
-                          const LangParam *p, const TokSlice *args,
-                          size_t n_args, size_t first, int line, int col) {
+static bool bind_variadic(Exec *ex, Scope *frame, Scope *caller, const LangParam *p,
+                          const TokSlice *args, size_t n_args, size_t first, int line, int col) {
     TokBuf b;
-    LVal   val;
+    LVal val;
 
     memset(&b, 0, sizeof b);
     b.pool = ex->pool;
@@ -646,9 +621,8 @@ static bool bind_variadic(Exec *ex, Scope *frame, Scope *caller,
             tb_push(&b, LANG_TOK_PUNCT, ",", line, col);
         }
         LangTok *sub = NULL;
-        size_t   sn = 0;
-        if (!subst_tokens(ex, caller, args[i].v, args[i].n, &sub, &sn,
-                              NULL)) {
+        size_t sn = 0;
+        if (!subst_tokens(ex, caller, args[i].v, args[i].n, &sub, &sn, NULL)) {
             tb_free(&b);
             return false;
         }
@@ -665,11 +639,10 @@ static bool bind_variadic(Exec *ex, Scope *frame, Scope *caller,
     return define_value(ex, frame, p->name, true, val, line, col);
 }
 
-static bool macro_arity(Exec *ex, const MacroDef *m,
-                        const LangParam *params, size_t n_params, size_t n_args,
-                        int line, int col, size_t *n_fixed) {
+static bool macro_arity(Exec *ex, const MacroDef *m, const LangParam *params, size_t n_params,
+                        size_t n_args, int line, int col, size_t *n_fixed) {
     size_t n_required = 0;
-    bool   variadic = false;
+    bool variadic = false;
 
     *n_fixed = n_params;
     for (size_t i = 0; i < n_params; i++) {
@@ -688,29 +661,25 @@ static bool macro_arity(Exec *ex, const MacroDef *m,
                              m->name, n_required, n_args);
         }
     } else if (n_args < n_required || n_args > *n_fixed) {
-        return exec_fail(ex, line, col, "EX039",
-                         "macro '%s' expects %zu..%zu argument(s), got %zu",
+        return exec_fail(ex, line, col, "EX039", "macro '%s' expects %zu..%zu argument(s), got %zu",
                          m->name, n_required, *n_fixed, n_args);
     }
     return true;
 }
 
-bool call_macro(Exec *ex, const MacroDef *m, Scope *caller,
-                       const LangTok *toks, size_t open, size_t close,
-                       int line, int col) {
-    const LangStmt  *def = m->def;
+bool call_macro(Exec *ex, const MacroDef *m, Scope *caller, const LangTok *toks, size_t open,
+                size_t close, int line, int col) {
+    const LangStmt *def = m->def;
     const LangParam *params = def->u.macro_def.params;
-    size_t           n_params = def->u.macro_def.n_params;
-    size_t           n_fixed = 0;
-    size_t           n_args = 0;
-    TokSlice        *args = NULL;
+    size_t n_params = def->u.macro_def.n_params;
+    size_t n_fixed = 0;
+    size_t n_args = 0;
+    TokSlice *args = NULL;
     /* 变参存在时，最后一个形参不参与 stmt 的“吃掉剩余记号”规则 */
     bool has_variadic = n_params > 0 && params[n_params - 1].variadic;
 
-    if (!collect_macro_args(ex, params,
-                            has_variadic ? n_params - 1 : n_params,
-                            has_variadic, toks, open, close, &args, &n_args,
-                            line, col)) {
+    if (!collect_macro_args(ex, params, has_variadic ? n_params - 1 : n_params, has_variadic, toks,
+                            open, close, &args, &n_args, line, col)) {
         return false;
     }
     if (!macro_arity(ex, m, params, n_params, n_args, line, col, &n_fixed)) {
@@ -726,13 +695,11 @@ bool call_macro(Exec *ex, const MacroDef *m, Scope *caller,
     scope_init(&frame, &ex->global);
     bool ok = true;
     for (size_t i = 0; i < n_fixed && ok; i++) {
-        ok = bind_macro_arg(ex, &frame, caller, &params[i],
-                            i < n_args ? args[i].v : NULL,
+        ok = bind_macro_arg(ex, &frame, caller, &params[i], i < n_args ? args[i].v : NULL,
                             i < n_args ? args[i].n : 0, i < n_args, line, col);
     }
     if (ok && n_params > n_fixed) {
-        ok = bind_variadic(ex, &frame, caller, &params[n_fixed], args, n_args,
-                           n_fixed, line, col);
+        ok = bind_variadic(ex, &frame, caller, &params[n_fixed], args, n_args, n_fixed, line, col);
     }
     free(args);
     if (!ok) {
@@ -752,15 +719,14 @@ bool call_macro(Exec *ex, const MacroDef *m, Scope *caller,
             sbuf_init(&b);
             sbuf_printf(&b, "..@%lu.%s", ex->serial, m->locals[i].name);
             /* 新鲜名唯一，但仍从池里取：省掉逐串 malloc 头与随后的 free */
-            ctx.fresh[i] = lang_pool_intern(ex->pool, b.data ? b.data : "",
-                                            b.len);
+            ctx.fresh[i] = lang_pool_intern(ex->pool, b.data ? b.data : "", b.len);
             sbuf_free(&b);
         }
     }
     ex->serial++;
     ex->mctx = &ctx;
 
-    int  saved_loop = ex->loop_depth;
+    int saved_loop = ex->loop_depth;
     Ctrl ctrl = CTRL_NORMAL;
     ex->loop_depth = 0;
     ok = exec_block(ex, &def->u.macro_def.body, &frame, &ctrl);

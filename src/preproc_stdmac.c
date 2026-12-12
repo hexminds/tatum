@@ -2,7 +2,6 @@
 
 /* preproc_stdmac.c: 内置标准宏与 %use 包。 */
 
-
 /* ================================================================
  * PP 生命周期
  * ================================================================ */
@@ -14,21 +13,39 @@ Macro *pp_builtin_new(const char *name, MacroBuiltin which) {
     return m;
 }
 
-
 /* ---------------- 标准宏族 `__?…?__`（ADR-0080） ---------------- */
 
 /* NASM 3.02 实际定义的 27 个名字（逐个 `%ifdef` 量过，ADR-0080 §2.1）。
  * 不列 `__?DEBUG_FORMAT?__` / `__?NASM_SNAPSHOT?__` / `__?ENDIAN?__`——
  * 3.02 自身也没定义，补上反而是另一种谎报。 */
-static const char *const PP_STDMAC_NAMES[] = {
-    "FILE", "LINE", "BITS", "PTR", "PASS", "OUTPUT_FORMAT", "SECT",
-    "DEFAULT", "LIST_OPTIONS", "LIST_OPTIONS_DEFAULT", "NASM_LIMITS",
-    "NASM_VER", "NASM_MAJOR", "NASM_MINOR", "NASM_SUBMINOR",
-    "NASM_PATCHLEVEL", "NASM_VERSION_ID",
-    "DATE", "DATE_NUM", "TIME", "TIME_NUM", "POSIX_TIME",
-    "UTC_DATE", "UTC_DATE_NUM", "UTC_TIME", "UTC_TIME_NUM",
-    "SECTALIGN_ALIGN_UPDATES_SECTION", NULL
-};
+static const char *const PP_STDMAC_NAMES[] = {"FILE",
+                                              "LINE",
+                                              "BITS",
+                                              "PTR",
+                                              "PASS",
+                                              "OUTPUT_FORMAT",
+                                              "SECT",
+                                              "DEFAULT",
+                                              "LIST_OPTIONS",
+                                              "LIST_OPTIONS_DEFAULT",
+                                              "NASM_LIMITS",
+                                              "NASM_VER",
+                                              "NASM_MAJOR",
+                                              "NASM_MINOR",
+                                              "NASM_SUBMINOR",
+                                              "NASM_PATCHLEVEL",
+                                              "NASM_VERSION_ID",
+                                              "DATE",
+                                              "DATE_NUM",
+                                              "TIME",
+                                              "TIME_NUM",
+                                              "POSIX_TIME",
+                                              "UTC_DATE",
+                                              "UTC_DATE_NUM",
+                                              "UTC_TIME",
+                                              "UTC_TIME_NUM",
+                                              "SECTALIGN_ALIGN_UPDATES_SECTION",
+                                              NULL};
 
 void pp_register_stdmacs(PP *pp) {
     for (size_t i = 0; PP_STDMAC_NAMES[i]; i++) {
@@ -46,13 +63,9 @@ void pp_register_stdmacs(PP *pp) {
 }
 
 const UsePkg USE_PKGS[TATUM_USE_PKG_COUNT] = {
-    { "altreg",     TATUM_USEMAC_ALTREG     },
-    { "smartalign", TATUM_USEMAC_SMARTALIGN },
-    { "fp",         TATUM_USEMAC_FP         },
-    { "ifunc",      TATUM_USEMAC_IFUNC      },
-    { "masm",       TATUM_USEMAC_MASM       },
-    { "vtern",      TATUM_USEMAC_VTERN      }
-};
+    {"altreg", TATUM_USEMAC_ALTREG}, {"smartalign", TATUM_USEMAC_SMARTALIGN},
+    {"fp", TATUM_USEMAC_FP},         {"ifunc", TATUM_USEMAC_IFUNC},
+    {"masm", TATUM_USEMAC_MASM},     {"vtern", TATUM_USEMAC_VTERN}};
 
 const UsePkg *use_pkg_find(const char *name) {
     if (!name) {
@@ -69,30 +82,30 @@ const UsePkg *use_pkg_find(const char *name) {
 void pp_register_pkg_builtins(PP *pp) {
     SBuf full;
     sbuf_init(&full);
-#define REG_PKG_BUILTIN(name, which, npar, kind)                         \
-    do {                                                                \
-        full.len = 0;                                                   \
-        if (full.data) { full.data[0] = '\0'; }                         \
-        sbuf_puts(&full, "__?");                                        \
-        sbuf_puts(&full, (name));                                       \
-        sbuf_puts(&full, "?__");                                        \
-        Macro *m = pp_builtin_new(full.data, (which));                   \
-        m->nparams = (npar);                                            \
-        m->stdmac = (kind);                                             \
-        (void)ms_put(pp->macros, m);                                    \
+#define REG_PKG_BUILTIN(name, which, npar, kind)                                                   \
+    do {                                                                                           \
+        full.len = 0;                                                                              \
+        if (full.data) {                                                                           \
+            full.data[0] = '\0';                                                                   \
+        }                                                                                          \
+        sbuf_puts(&full, "__?");                                                                   \
+        sbuf_puts(&full, (name));                                                                  \
+        sbuf_puts(&full, "?__");                                                                   \
+        Macro *m = pp_builtin_new(full.data, (which));                                             \
+        m->nparams = (npar);                                                                       \
+        m->stdmac = (kind);                                                                        \
+        (void)ms_put(pp->macros, m);                                                               \
     } while (0)
 
     for (size_t i = 0; PP_FLOATIZE_NAMES[i]; i++) {
-        REG_PKG_BUILTIN(PP_FLOATIZE_NAMES[i], BUILTIN_FLOATIZE, 1,
-                        PP_FLOATIZE_NAMES[i]);
+        REG_PKG_BUILTIN(PP_FLOATIZE_NAMES[i], BUILTIN_FLOATIZE, 1, PP_FLOATIZE_NAMES[i]);
     }
     for (size_t i = 0; PP_FLOAT_SPECIAL_NAMES[i]; i++) {
         REG_PKG_BUILTIN(PP_FLOAT_SPECIAL_NAMES[i], BUILTIN_FLOAT_SPECIAL, 0,
                         PP_FLOAT_SPECIAL_NAMES[i]);
     }
     for (size_t i = 0; PP_ILOG2_NAMES[i]; i++) {
-        REG_PKG_BUILTIN(PP_ILOG2_NAMES[i], BUILTIN_ILOG2, 1,
-                        PP_ILOG2_NAMES[i]);
+        REG_PKG_BUILTIN(PP_ILOG2_NAMES[i], BUILTIN_ILOG2, 1, PP_ILOG2_NAMES[i]);
     }
     REG_PKG_BUILTIN("masm_ptr", BUILTIN_MASM_PTR, 0, "masm_ptr");
     REG_PKG_BUILTIN("masm_flat", BUILTIN_MASM_FLAT, 0, "masm_flat");
@@ -100,8 +113,8 @@ void pp_register_pkg_builtins(PP *pp) {
     sbuf_free(&full);
 }
 
-static void push_std_tok(TokVec *out, TokKind kind, const char *text,
-                         const Tok *at, int sp_before) {
+static void push_std_tok(TokVec *out, TokKind kind, const char *text, const Tok *at,
+                         int sp_before) {
     Tok t = {0};
     t.kind = kind;
     t.text = str_dup(text);
@@ -112,8 +125,7 @@ static void push_std_tok(TokVec *out, TokKind kind, const char *text,
     tv_push(out, t);
 }
 
-static void push_std_str(TokVec *out, const char *s, char quote,
-                         const Tok *at) {
+static void push_std_str(TokVec *out, const char *s, char quote, const Tok *at) {
     SBuf b;
     sbuf_init(&b);
     sbuf_putc(&b, quote);
@@ -123,10 +135,9 @@ static void push_std_str(TokVec *out, const char *s, char quote,
     sbuf_free(&b);
 }
 
-
 /* 取本地时间或 UTC（`__?DATE?__` 族）。拿不到时退化为 1970-01-01。 */
 static void stdmac_now(int utc, struct tm *out) {
-    time_t     t = time(NULL);
+    time_t t = time(NULL);
     struct tm *p = utc ? gmtime(&t) : localtime(&t);
     if (p) {
         *out = *p;
@@ -137,10 +148,9 @@ static void stdmac_now(int utc, struct tm *out) {
     }
 }
 
-void stdmac_expand(PP *pp, const char *file, const char *name,
-                          const Tok *at, TokVec *out) {
+void stdmac_expand(PP *pp, const char *file, const char *name, const Tok *at, TokVec *out) {
     struct tm tm;
-    char      buf[64];
+    char buf[64];
 
     if (strcmp(name, "FILE") == 0) {
         /* NASM 给的是单引号串；tatum 统一走 string_encode（反引号），
@@ -167,9 +177,7 @@ void stdmac_expand(PP *pp, const char *file, const char *name,
         return;
     }
     if (strcmp(name, "PTR") == 0) {
-        push_std_tok(out, TK_IDENT,
-                     pp->bits >= 64 ? "qword"
-                                    : (pp->bits >= 32 ? "dword" : "word"),
+        push_std_tok(out, TK_IDENT, pp->bits >= 64 ? "qword" : (pp->bits >= 32 ? "dword" : "word"),
                      at, at->sp_before);
         return;
     }
@@ -180,8 +188,7 @@ void stdmac_expand(PP *pp, const char *file, const char *name,
     if (strcmp(name, "OUTPUT_FORMAT") == 0) {
         /* 裸标识符，不是引号串——实测 `db __?OUTPUT_FORMAT?__` 报
          * `symbol 'bin' not defined`。 */
-        push_std_tok(out, TK_IDENT, pp->ofmt ? pp->ofmt : "bin", at,
-                     at->sp_before);
+        push_std_tok(out, TK_IDENT, pp->ofmt ? pp->ofmt : "bin", at, at->sp_before);
         return;
     }
     if (strcmp(name, "SECT") == 0) {
@@ -211,11 +218,10 @@ void stdmac_expand(PP *pp, const char *file, const char *name,
         /* tatum 不支持 `[default]`，恒报默认状态（ADR-0080 §4）。 */
         static const struct {
             const char *text;
-            int         space;
+            int space;
         } toks[] = {
-            { "abs", 0 },  { ",", 0 }, { "fs", 0 }, { ":", 0 }, { "abs", 0 },
-            { ",", 0 },    { "gs", 0 }, { ":", 0 }, { "abs", 0 }, { ",", 0 },
-            { "nobnd", 0 },
+            {"abs", 0}, {",", 0}, {"fs", 0},  {":", 0}, {"abs", 0},   {",", 0},
+            {"gs", 0},  {":", 0}, {"abs", 0}, {",", 0}, {"nobnd", 0},
         };
         for (size_t k = 0; k < sizeof toks / sizeof toks[0]; k++) {
             const char *w = toks[k].text;
@@ -225,8 +231,7 @@ void stdmac_expand(PP *pp, const char *file, const char *name,
         }
         return;
     }
-    if (strcmp(name, "LIST_OPTIONS") == 0 ||
-        strcmp(name, "LIST_OPTIONS_DEFAULT") == 0) {
+    if (strcmp(name, "LIST_OPTIONS") == 0 || strcmp(name, "LIST_OPTIONS_DEFAULT") == 0) {
         /* tatum 没有 `-l` 子选项，永远是空串（NASM 无选项时同为 `''`）。 */
         push_std_str(out, "", '\'', at);
         return;
@@ -292,9 +297,7 @@ void stdmac_expand(PP *pp, const char *file, const char *name,
     if (strcmp(name, "TIME_NUM") == 0 || strcmp(name, "UTC_TIME_NUM") == 0) {
         /* `HHMMSS`，不是秒数——实测 17:12:38 → 171238（ADR-0080 §2.1）。 */
         stdmac_now(name[0] == 'U', &tm);
-        push_num_repl(out, at,
-                      (int64_t)tm.tm_hour * 10000 + (int64_t)tm.tm_min * 100 +
-                          tm.tm_sec);
+        push_num_repl(out, at, (int64_t)tm.tm_hour * 10000 + (int64_t)tm.tm_min * 100 + tm.tm_sec);
         return;
     }
     if (strcmp(name, "POSIX_TIME") == 0) {
@@ -305,7 +308,6 @@ void stdmac_expand(PP *pp, const char *file, const char *name,
     push_std_tok(out, TK_IDENT, at->text, at, at->sp_before);
 }
 
-
 /* 执行一次内嵌包源码（ADR-0081 D2）。NASM 把 stdmac 当虚拟 include，
  * 包里的非定义行不进 -E 输出；这里临时换掉出口，宏定义副作用保留。 */
 bool pp_load_use_package(PP *pp, const UsePkg *pkg) {
@@ -315,8 +317,7 @@ bool pp_load_use_package(PP *pp, const UsePkg *pkg) {
     }
     FILE *sink = tmpfile();
     if (!sink) {
-        diag_error_c("IO007", NULL, 0,
-                     "cannot create temporary file for macro package");
+        diag_error_c("IO007", NULL, 0, "cannot create temporary file for macro package");
         return false;
     }
     SBuf fname;
@@ -325,12 +326,12 @@ bool pp_load_use_package(PP *pp, const UsePkg *pkg) {
     sbuf_puts(&fname, pkg->name);
     sbuf_puts(&fname, ">");
 
-    FILE  *save_out = pp->out;
-    SBuf  *save_listing = pp->listing;
-    bool   save_markers = pp->line_markers;
-    bool   save_changed = pp->line_changed;
-    bool   save_loading = pp->loading_package;
-    int    save_line = pp->cur_line;
+    FILE *save_out = pp->out;
+    SBuf *save_listing = pp->listing;
+    bool save_markers = pp->line_markers;
+    bool save_changed = pp->line_changed;
+    bool save_loading = pp->loading_package;
+    int save_line = pp->cur_line;
     const char *save_path = pp->cur_path;
 
     pp->out = sink;

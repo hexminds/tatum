@@ -9,12 +9,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-
 /* cli_config.c：主题/配色与配置文件合并（TC-265）。 */
 
 /* 把一批规格并入配置：去重 + 容量检查（并集语义，ADR-0057 D3）。 */
-DiagSuppressStatus merge_suppress(TatumConfig *cfg,
-                                         char (*src)[6], int n) {
+DiagSuppressStatus merge_suppress(TatumConfig *cfg, char (*src)[6], int n) {
     for (int i = 0; i < n; i++) {
         bool dup = false;
         for (int j = 0; j < cfg->n_suppress; j++) {
@@ -42,20 +40,17 @@ int cli_resolve_config(CliArgs *a) {
         terr.line = 0;
         terr.message[0] = '\0';
         const char *active_theme =
-            a->theme_path ? a->theme_path
-                          : (a->no_theme ? NULL : THEME_DEFAULT_FILE);
+            a->theme_path ? a->theme_path : (a->no_theme ? NULL : THEME_DEFAULT_FILE);
         if (active_theme) {
             ThemeStatus ts = theme_load_file(active_theme, &a->theme, &terr);
             if (ts == THEME_NOT_FOUND) {
                 if (a->theme_path) {
-                    diag_tool_error_c("CL012", "cannot open theme file '%s'",
-                                      a->theme_path);
+                    diag_tool_error_c("CL012", "cannot open theme file '%s'", a->theme_path);
                     return 2;
                 }
             } else if (ts == THEME_ERROR) {
                 if (terr.line > 0) {
-                    diag_error_c("CL013", active_theme, terr.line, "%s",
-                                 terr.message);
+                    diag_error_c("CL013", active_theme, terr.line, "%s", terr.message);
                 } else {
                     diag_error_c("CL013", active_theme, 0, "%s", terr.message);
                 }
@@ -76,8 +71,7 @@ int cli_resolve_config(CliArgs *a) {
     }
 
     TatumColorMode active_mode =
-        theme_resolve_mode((TatumColorMode)a->color_mode, a->color_given,
-                           &a->theme);
+        theme_resolve_mode((TatumColorMode)a->color_mode, a->color_given, &a->theme);
     bool vt_out_failed = false;
     bool vt_err_failed = false;
     a->color_out = theme_stream_enabled(stdout, active_mode, &vt_out_failed);
@@ -88,8 +82,7 @@ int cli_resolve_config(CliArgs *a) {
     if (vt_out_failed || vt_err_failed) {
         /* 请求了彩色、但该流是控制台且 VT 启用失败：退回单色并告知一次。
          * 此处 stderr 已判定为无色，警告本身就是纯文本。 */
-        diag_warn_c("CL024", NULL, 0,
-                    "terminal does not support ANSI colours; output stays plain");
+        diag_warn_c("CL024", NULL, 0, "terminal does not support ANSI colours; output stays plain");
     }
 
     /* --show-config default：输出内置默认配置，不读取配置文件/输入文件 */
@@ -119,9 +112,9 @@ int cli_resolve_config(CliArgs *a) {
     }
 
     /* -M 且无 -o 时依赖目标由输入文件名推导；标准输入没有文件名 */
-    if (a->dependencies && !a->output && a->input &&
-        strcmp(a->input, "-") == 0) {
-        diag_tool_error_c("CL008", "dependency output requires an output file when reading from standard input");
+    if (a->dependencies && !a->output && a->input && strcmp(a->input, "-") == 0) {
+        diag_tool_error_c(
+            "CL008", "dependency output requires an output file when reading from standard input");
         usage(stderr);
         return 2;
     }
@@ -136,8 +129,7 @@ int cli_resolve_config(CliArgs *a) {
         active_config = a->config_path;
         cfg_status = config_load_file(a->config_path, cfg, &cfg_err);
         if (cfg_status == CONFIG_NOT_FOUND) {
-            diag_tool_error_c("CL012", "cannot open configuration file '%s'",
-                              a->config_path);
+            diag_tool_error_c("CL012", "cannot open configuration file '%s'", a->config_path);
             return 2;
         }
     } else if (!a->no_config) {
@@ -146,8 +138,7 @@ int cli_resolve_config(CliArgs *a) {
     }
     if (cfg_status == CONFIG_ERROR) {
         if (cfg_err.line > 0) {
-            diag_error_c("CL013", active_config, cfg_err.line, "%s",
-                         cfg_err.message);
+            diag_error_c("CL013", active_config, cfg_err.line, "%s", cfg_err.message);
         } else {
             diag_error_c("CL013", active_config, 0, "%s", cfg_err.message);
         }
@@ -168,7 +159,8 @@ int cli_resolve_config(CliArgs *a) {
         }
         if (idx < 0) {
             if (cfg->n_comments >= TATUM_MAX_COMMENTS) {
-                diag_tool_error_c("CL015", "too many comment entries (at most %d)", TATUM_MAX_COMMENTS);
+                diag_tool_error_c("CL015", "too many comment entries (at most %d)",
+                                  TATUM_MAX_COMMENTS);
                 return 2;
             }
             idx = cfg->n_comments++;
@@ -217,7 +209,7 @@ int cli_resolve_config(CliArgs *a) {
     {
         char bad[16] = "";
         char env_specs[TATUM_MAX_SUPPRESS][6];
-        int  n_env = 0;
+        int n_env = 0;
         const char *env = getenv("TATUM_SUPPRESS");
         DiagSuppressStatus st = DIAG_SUPPRESS_OK;
 

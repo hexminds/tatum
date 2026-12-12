@@ -12,8 +12,7 @@ static void set_error(OptParser *p, const char *fmt, ...) {
     va_end(ap);
 }
 
-void opt_parser_init(OptParser *p, int argc, char **argv,
-                     const OptSpec *specs, int n_specs) {
+void opt_parser_init(OptParser *p, int argc, char **argv, const OptSpec *specs, int n_specs) {
     memset(p, 0, sizeof *p);
     p->argc = argc;
     p->argv = argv;
@@ -64,8 +63,8 @@ static OptEvent short_option(OptParser *p, OptResult *out) {
 }
 
 /* 在长选项表中查找：精确匹配优先，否则唯一前缀匹配 */
-static const OptSpec *match_long(const OptParser *p, const char *name,
-                                 size_t name_len, int *n_candidates) {
+static const OptSpec *match_long(const OptParser *p, const char *name, size_t name_len,
+                                 int *n_candidates) {
     const OptSpec *exact = NULL;
     const OptSpec *prefix = NULL;
     int n_prefix = 0;
@@ -102,14 +101,12 @@ static OptEvent long_option(OptParser *p, const char *body, OptResult *out) {
     const char *value = has_value ? body + name_len + 1 : NULL;
 
     int n_candidates = 0;
-    const OptSpec *s =
-        name_len ? match_long(p, body, name_len, &n_candidates) : NULL;
+    const OptSpec *s = name_len ? match_long(p, body, name_len, &n_candidates) : NULL;
 
     if (!s) {
         if (n_candidates > 1) {
             int off = snprintf(p->errbuf, sizeof p->errbuf,
-                               "option '--%.*s' is ambiguous; possibilities:",
-                               (int)name_len, body);
+                               "option '--%.*s' is ambiguous; possibilities:", (int)name_len, body);
             for (int i = 0; i < p->n_specs; i++) {
                 const OptSpec *c = &p->specs[i];
                 if (!c->name || strlen(c->name) <= name_len) {
@@ -121,9 +118,8 @@ static OptEvent long_option(OptParser *p, const char *body, OptResult *out) {
                 if (off < 0 || (size_t)off >= sizeof p->errbuf) {
                     break;
                 }
-                off += snprintf(p->errbuf + off,
-                                sizeof p->errbuf - (size_t)off, " '--%s'",
-                                c->name);
+                off +=
+                    snprintf(p->errbuf + off, sizeof p->errbuf - (size_t)off, " '--%s'", c->name);
             }
         } else {
             set_error(p, "unrecognized option '--%s'", body);

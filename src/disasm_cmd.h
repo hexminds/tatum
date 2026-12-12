@@ -21,8 +21,7 @@
  * （ADR-0103 D5）：`--disasm` 的行仍走 `print_row` 快路径，诊断仍走
  * 无样式渲染。 */
 int disasm_run_file(const char *path, int bits, uint64_t base, FILE *out,
-                    const char *const *suppress, int n_suppress,
-                    int show_suppressed, const TatumTheme *theme,
-                    int color_out, int color_err);
+                    const char *const *suppress, int n_suppress, int show_suppressed,
+                    const TatumTheme *theme, int color_out, int color_err);
 
 #endif /* TATUM_DISASM_CMD_H */

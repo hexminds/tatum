@@ -2,7 +2,6 @@
 
 /* preproc_source.c: 环形读缓冲、逻辑行与源读取。 */
 
-
 /* 从逻辑偏移 off 起的一段连续有效字节（至多到环尾或 used 末尾）。 */
 static size_t ring_segment(const Src *s, size_t off, const char **p) {
     size_t i = (s->ring_head + off) % s->ring_cap;
@@ -27,7 +26,6 @@ static bool ring_find_nl(const Src *s, size_t *off_out) {
     return false;
 }
 
-
 /* 把 [0, off) 追加到 out，并丢掉这段与紧随其后的 '\n'。 */
 static void ring_take(Src *s, size_t off, SBuf *out) {
     size_t done = 0;
@@ -48,7 +46,6 @@ static void ring_take(Src *s, size_t off, SBuf *out) {
         s->ring_tail = s->ring_head;
     }
 }
-
 
 /* 一次 fread 填满空闲区，允许回绕到 0 继续填第二段；不搬移已有字节。 */
 static size_t ring_fill(Src *s) {
@@ -75,7 +72,6 @@ static size_t ring_fill(Src *s) {
     s->ring_used += n2;
     return n1 + n2;
 }
-
 
 /* 环已满仍无换行：容量翻倍，把有效区线性化到新缓冲的 [0, used)。 */
 static void ring_grow(Src *s) {
@@ -104,7 +100,6 @@ static void ring_grow(Src *s) {
     s->ring_head = 0;
     s->ring_tail = s->ring_used % ncap;
 }
-
 
 /* 默认按行路径：与 ADR-0096 之前逐字节一致。 */
 static bool read_logical_line_line(Src *s, int *start) {
@@ -136,8 +131,7 @@ static bool read_logical_line_line(Src *s, int *start) {
         (*cur)++;
 
         while (out->len > 0 &&
-               (out->data[out->len - 1] == '\n' ||
-                out->data[out->len - 1] == '\r')) {
+               (out->data[out->len - 1] == '\n' || out->data[out->len - 1] == '\r')) {
             out->data[--out->len] = '\0';
         }
 
@@ -157,7 +151,6 @@ static bool read_logical_line_line(Src *s, int *start) {
     }
 }
 
-
 /* 环形流路径：语义与按行路径相同，物理行计数、剥 \r、续行与 EOF 一致。 */
 static bool read_logical_line_stream(Src *s, int *start) {
     SBuf *out = &s->buf;
@@ -174,8 +167,7 @@ static bool read_logical_line_stream(Src *s, int *start) {
             ring_take(s, nl, out); /* '\n' 本身不入 out，与剥尾效果相同 */
             s->cur++;
             while (out->len > 0 &&
-                   (out->data[out->len - 1] == '\n' ||
-                    out->data[out->len - 1] == '\r')) {
+                   (out->data[out->len - 1] == '\n' || out->data[out->len - 1] == '\r')) {
                 out->data[--out->len] = '\0';
             }
             if (out->len > 0 && out->data[out->len - 1] == '\\') {
@@ -203,8 +195,7 @@ static bool read_logical_line_stream(Src *s, int *start) {
             s->ring_tail = 0;
             s->ring_used = 0;
             while (out->len > 0 &&
-                   (out->data[out->len - 1] == '\n' ||
-                    out->data[out->len - 1] == '\r')) {
+                   (out->data[out->len - 1] == '\n' || out->data[out->len - 1] == '\r')) {
                 out->data[--out->len] = '\0';
             }
             return true;
@@ -212,21 +203,17 @@ static bool read_logical_line_stream(Src *s, int *start) {
     }
 }
 
-
 /* 读取一个逻辑行（以 \ 结尾的物理行续接）。
  * *start 返回逻辑行起始行号；返回 false 表示 EOF。 */
 static bool read_logical_line(Src *s, int *start) {
-    return s->ring ? read_logical_line_stream(s, start)
-                   : read_logical_line_line(s, start);
+    return s->ring ? read_logical_line_stream(s, start) : read_logical_line_line(s, start);
 }
-
 
 /* ================================================================
  * 多行宏执行引擎
  * ================================================================ */
 
-void src_init_file(Src *s, FILE *fp, const char *path,
-                          const LexRules *rules, int read_buffer) {
+void src_init_file(Src *s, FILE *fp, const char *path, const LexRules *rules, int read_buffer) {
     memset(s, 0, sizeof *s);
     s->fp = fp;
     s->path = path;
@@ -242,8 +229,8 @@ void src_init_file(Src *s, FILE *fp, const char *path,
     }
 }
 
-void src_init_lines(Src *s, const char *const *lines, const int *line_nums,
-                           size_t n, int line, const char *file) {
+void src_init_lines(Src *s, const char *const *lines, const int *line_nums, size_t n, int line,
+                    const char *file) {
     memset(s, 0, sizeof *s);
     s->lines = lines;
     s->line_nums = line_nums;
@@ -274,8 +261,8 @@ bool src_next(Src *s, int *line_no, char **out) {
         tv_init(&probe);
         LexState st;
         memset(&st, 0, sizeof st);
-        bool complete = lexer_feed(&st, s->rules, s->path, start,
-                                   rec.data ? rec.data : "", true, &probe);
+        bool complete =
+            lexer_feed(&st, s->rules, s->path, start, rec.data ? rec.data : "", true, &probe);
         while (!complete) {
             int nstart = 0;
             if (!read_logical_line(s, &nstart)) {
@@ -283,9 +270,8 @@ bool src_next(Src *s, int *line_no, char **out) {
             }
             sbuf_putc(&rec, '\n');
             sbuf_putn(&rec, s->buf.data ? s->buf.data : "", s->buf.len);
-            complete = lexer_feed(&st, s->rules, s->path, nstart,
-                                  s->buf.data ? s->buf.data : "", true,
-                                  &probe);
+            complete = lexer_feed(&st, s->rules, s->path, nstart, s->buf.data ? s->buf.data : "",
+                                  true, &probe);
         }
         tv_free(&probe);
         *line_no = start;

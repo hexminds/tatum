@@ -10,8 +10,8 @@
 
 #include "config.h"
 #include "diag_suppress.h"
-#include "theme.h"
 #include "tatum/tatum.h"
+#include "theme.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -21,15 +21,15 @@
  * 关闭时与默认 sink 逐字节相同。user 指向本文件的 CliDiagCtx。 */
 typedef struct {
     const TatumTheme *theme;
-    int               enabled;
+    int enabled;
 } CliDiagCtx;
 
 /* 警告提升的 CLI 累积状态（ADR-0100 D1/D4）。规格字串带前导 '-' 表示
  * 取消提升；全局档 last-write-wins，规格级精确码覆盖前缀。 */
 typedef struct {
-    int  all; /* -1：未指定；0：-Wno-error；1：-Werror */
+    int all; /* -1：未指定；0：-Wno-error；1：-Werror */
     char specs[TATUM_MAX_SUPPRESS][7];
-    int  n_specs;
+    int n_specs;
 } WarnCli;
 
 /* cli_main 各阶段共享的状态；字段名沿用拆分前的局部变量名。 */
@@ -43,46 +43,46 @@ typedef struct {
     bool line_markers;
     bool debug_info;
     bool dependencies;
-    char prefix;        /* 0 表示命令行未指定，沿用配置文件/默认 */
-    char comment;       /* 0 表示命令行未指定 */
-    int comment_keep_priority; /* -1 表示命令行未指定 */
-    int whitespace_preserve;   /* -1 表示命令行未指定 */
-    int empty_ws_drop;         /* -1 表示命令行未指定 */
-    int comment_nesting;       /* -1 表示命令行未指定 */
-    int max_depth;             /* 0 表示命令行未指定 */
-    int max_include;           /* 0 表示命令行未指定 */
-    int max_rep;               /* 0 表示命令行未指定 */
-    int max_errors;            /* 0 表示命令行未指定 */
-    int read_buffer;           /* -1 表示命令行未指定；0 = 按行读入 */
+    char prefix;                              /* 0 表示命令行未指定，沿用配置文件/默认 */
+    char comment;                             /* 0 表示命令行未指定 */
+    int comment_keep_priority;                /* -1 表示命令行未指定 */
+    int whitespace_preserve;                  /* -1 表示命令行未指定 */
+    int empty_ws_drop;                        /* -1 表示命令行未指定 */
+    int comment_nesting;                      /* -1 表示命令行未指定 */
+    int max_depth;                            /* 0 表示命令行未指定 */
+    int max_include;                          /* 0 表示命令行未指定 */
+    int max_rep;                              /* 0 表示命令行未指定 */
+    int max_errors;                           /* 0 表示命令行未指定 */
+    int read_buffer;                          /* -1 表示命令行未指定；0 = 按行读入 */
     char suppress_cli[TATUM_MAX_SUPPRESS][6]; /* --suppress 累积（ADR-0057） */
     int n_suppress_cli;
-    WarnCli warn_cli; /* -W/-w 提升层（ADR-0100） */
-    int branch_relax;          /* -1 表示命令行未指定 */
-    int opt_level;             /* -O 档位：TATUM_OPT_FULL（0，默认）、
-                                * TATUM_OPT_NONE（-O0）或 TATUM_OPT_IMM
-                                * （-O1），ADR-0213 */
-    int number_overflow;       /* -1 表示命令行未指定 */
-    int syntax;                /* 语法方言（ADR-0074），默认 tatum */
-    int compat;                /* 编码兼容（ADR-0162 D3），默认无 */
+    WarnCli warn_cli;            /* -W/-w 提升层（ADR-0100） */
+    int branch_relax;            /* -1 表示命令行未指定 */
+    int opt_level;               /* -O 档位：TATUM_OPT_FULL（0，默认）、
+                                  * TATUM_OPT_NONE（-O0）或 TATUM_OPT_IMM
+                                  * （-O1），ADR-0213 */
+    int number_overflow;         /* -1 表示命令行未指定 */
+    int syntax;                  /* 语法方言（ADR-0074），默认 tatum */
+    int compat;                  /* 编码兼容（ADR-0162 D3），默认无 */
     unsigned long long rom_size; /* ASM86 ROM 映像（ADR-0162） */
-    int rom_fill;              /* -1 = 未指定 */
+    int rom_fill;                /* -1 = 未指定 */
     int rom_checksum;
-    int show_config;           /* 0=无，1=默认配置，2=实际配置 */
-    int color_mode;            /* 配色（ADR-0103 D2） */
+    int show_config; /* 0=无，1=默认配置，2=实际配置 */
+    int color_mode;  /* 配色（ADR-0103 D2） */
     bool color_given;
     const char *theme_path;
     bool no_theme;
     bool show_colors;
-    bool show_suppressed;      /* ADR-0059：末尾补一条抑制统计 */
-    int frontend;              /* 默认 asm（ADR-0072 D1） */
+    bool show_suppressed; /* ADR-0059：末尾补一条抑制统计 */
+    int frontend;         /* 默认 asm（ADR-0072 D1） */
     bool frontend_given;
     bool assemble;
     bool preprocess_only;
     bool emit_asm;
     bool dump_tokens;
     const char *list_file;
-    char *derived_output;      /* 派生产物名（ADR-0072 D2），需 free */
-    bool output_stdout;        /* -o - ：用户点名要 stdout，不派生 */
+    char *derived_output; /* 派生产物名（ADR-0072 D2），需 free */
+    bool output_stdout;   /* -o - ：用户点名要 stdout，不派生 */
     bool disasm;
     int disasm_bits;
     uint64_t disasm_base;
@@ -116,8 +116,7 @@ int cli_run(CliArgs *a);
 
 /* 由 cli_args.c 提供、cli_config.c 复用的抑制规格工具（ADR-0057）。 */
 void usage(FILE *out);
-DiagSuppressStatus parse_suppress_value(const char *arg,
-                                        char (*dst)[6], int *n, char *bad,
+DiagSuppressStatus parse_suppress_value(const char *arg, char (*dst)[6], int *n, char *bad,
                                         size_t badlen);
 DiagSuppressStatus merge_suppress(TatumConfig *cfg, char (*src)[6], int n);
 void report_suppress_error(DiagSuppressStatus st, const char *bad);

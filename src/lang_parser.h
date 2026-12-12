@@ -26,30 +26,25 @@ bool lang_parse(const char *file, LangTokVec *toks, LangModule *out);
  * 默认值使用。切片必须在语法上完整（表达式必须吃掉全部记号；语句同理），
  * 空切片报错。成功时 *out 由调用方用 lang_expr_free / lang_stmt_free
  * 释放；失败时保持 NULL 并经 diag 上报。 */
-bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n,
-                            LangExpr **out);
+bool lang_parse_expr_tokens(const char *file, const LangTok *v, size_t n, LangExpr **out);
 
 /* ASM86 方言的表达式切片解析（ADR-0162 D2）：与上一函数相同，但把
  * `OFFSET x` 解析为 unary op="offset"（符号值本身已是段内偏移）。 */
-bool lang_parse_expr_tokens_asm86(const char *file, const LangTok *v, size_t n,
-                                  LangExpr **out);
+bool lang_parse_expr_tokens_asm86(const char *file, const LangTok *v, size_t n, LangExpr **out);
 
 /* MASM 方言的表达式切片解析（ADR-0217 D3）：在 ASM86 的基础上再把
  * `SEG/TYPE/LENGTH/SIZE` 解析为一元运算。 */
-bool lang_parse_expr_tokens_masm(const char *file, const LangTok *v, size_t n,
-                                 LangExpr **out);
+bool lang_parse_expr_tokens_masm(const char *file, const LangTok *v, size_t n, LangExpr **out);
 
 /* NASM 方言的表达式切片解析（ADR-0223 D7）：把 `SEG` 解析为一元运算，
  * 供 `--syntax nasm` 的段基址引用使用。 */
-bool lang_parse_expr_tokens_nasm(const char *file, const LangTok *v, size_t n,
-                                 LangExpr **out);
+bool lang_parse_expr_tokens_nasm(const char *file, const LangTok *v, size_t n, LangExpr **out);
 
 /* 解析切片开头的**一个前缀表达式**，不要求吃完整个切片：成功时 *out 是
  * 表达式、*used 是消耗的记号数，剩余记号留给调用方。供 `times <count>
  * <statement>` 在一条语句内部找分界用（ADR-0073 D1）。空切片报错。 */
-bool lang_parse_expr_prefix(const char *file, const LangTok *v, size_t n,
-                            LangExpr **out, size_t *used);
-bool lang_parse_stmt_tokens(const char *file, const LangTok *v, size_t n,
-                            LangStmt **out);
+bool lang_parse_expr_prefix(const char *file, const LangTok *v, size_t n, LangExpr **out,
+                            size_t *used);
+bool lang_parse_stmt_tokens(const char *file, const LangTok *v, size_t n, LangStmt **out);
 
 #endif /* TATUM_LANG_PARSER_H */

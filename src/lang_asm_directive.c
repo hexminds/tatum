@@ -2,15 +2,13 @@
 
 /* lang_asm_directive.c: bits/default/cpu、org/section 与 ASM86 语句子集。 */
 
-
 /* ================================================================
  * cpu 能力设置
  * ================================================================ */
 
 /* 把该语句剩余记号拼接并转小写；点为语句位置后的全部记号，允许
  * sse4.1、skylake-avx512 这类带标点的写法。 */
-static bool cpu_name_from_stmt(const LangIrStmt *s, size_t body, char *buf,
-                               size_t cap) {
+static bool cpu_name_from_stmt(const LangIrStmt *s, size_t body, char *buf, size_t cap) {
     size_t k = 0;
 
     for (size_t i = body; i < s->n; i++) {
@@ -26,14 +24,11 @@ static bool cpu_name_from_stmt(const LangIrStmt *s, size_t body, char *buf,
     return k > 0;
 }
 
-
 /* 检查指令所需扩展是否被当前 cpu 允许；未限制时一律通过。 */
 /* 能力是否满足；不产生诊断。供形式匹配试错用（见 enc_insn_db）。 */
 bool cpu_has(const Asm *a, CpuFeat feat) {
-    return cpu_feat_is_zero(feat) || !a->cpu_restricted ||
-           cpu_feat_contains(a->cpu_feat, feat);
+    return cpu_feat_is_zero(feat) || !a->cpu_restricted || cpu_feat_contains(a->cpu_feat, feat);
 }
-
 
 /* 该宽度的操作数是否需要 80386（ADR-0020 D2）。`0x66` 在 8086/286 上
  * 根本不是前缀，静默发出去就是错码，所以「宽度 4 + 16 位模式」必须
@@ -44,8 +39,7 @@ bool width_needs_i386(const Asm *a, int width) {
     return a->bits == 16 && width == 4 && !cpu_has(a, CPU_FEAT_I386);
 }
 
-bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
-                       int col) {
+bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line, int col) {
     char feat_name[192];
 
     if (cpu_has(a, feat)) {
@@ -64,11 +58,9 @@ bool cpu_allows(const Asm *a, CpuFeat feat, const char *mn, int line,
     diag_error_c_at("AS083", a->file, line, col,
                     "instruction '%s' requires %s, which is not enabled by cpu "
                     "'%s'",
-                    mn, cpu_feat_name(feat, feat_name, sizeof feat_name),
-                    a->cpu_name);
+                    mn, cpu_feat_name(feat, feat_name, sizeof feat_name), a->cpu_name);
     return false;
 }
-
 
 /* 寄存器的最低 CPU 层级（regs.dat 第 5 列，目前只有 fs/gs = i386）。
  * 与 cpu_allows 分开：这条不是「指令要什么扩展」，而是「寄存器本身
@@ -80,32 +72,28 @@ bool reg_cpu_allows(const Asm *a, const RegDef *r, int line, int col) {
     /* i386 沿用 TC-017 冻结的文案（fs/gs 的断言依赖它）；其余层级
      * （如 cr8 的 x86-64）按能力显示名报，不能都说成 80386。 */
     if (cpu_feat_eq(r->cpu, CPU_FEAT_I386)) {
-        diag_error_c_at("AS084", a->file, line, col,
-                        "register '%s' requires 80386 or later", r->name);
+        diag_error_c_at("AS084", a->file, line, col, "register '%s' requires 80386 or later",
+                        r->name);
     } else {
         char feat_name[192];
         diag_error_c_at("AS085", a->file, line, col,
                         "register '%s' requires %s, which is not enabled by "
                         "cpu '%s'",
-                        r->name,
-                        cpu_feat_name(r->cpu, feat_name, sizeof feat_name),
-                        a->cpu_name);
+                        r->name, cpu_feat_name(r->cpu, feat_name, sizeof feat_name), a->cpu_name);
     }
     return false;
 }
-
 
 /* bits 16|64：设置代码位宽，不产生字节。默认 64。
  * 16 位模式把默认操作数大小改为 16、内存操作数按 16 位组合寄存器编码、
  * 近分支使用 rel16；32 位输出尚未实现，报错而不是静默按 64 位处理。 */
 bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
     if (body == s->n) {
-        diag_error_c_at("AS086", a->file, s->line, s->col,
-                        "bits requires a value (16 or 64)");
+        diag_error_c_at("AS086", a->file, s->line, s->col, "bits requires a value (16 or 64)");
         return false;
     }
     const LangTok *t = &s->v[body];
-    int64_t        v = 0;
+    int64_t v = 0;
 
     if (body + 1 != s->n) {
         diag_error_c_at("AS087", a->file, s->v[body + 1].line, s->v[body + 1].col,
@@ -119,8 +107,7 @@ bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
     }
     if (v != 16 && v != 32 && v != 64) {
         diag_error_c_at("AS089", a->file, t->line, t->col,
-                        "unsupported bit width %" PRId64 " (use 16, 32 or 64)",
-                        v);
+                        "unsupported bit width %" PRId64 " (use 16, 32 or 64)", v);
         return false;
     }
     /* 32 位与 16 位一样只有 flat binary：没有 ELF32 输出格式
@@ -131,21 +118,19 @@ bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
                         "bits %" PRId64 " requires flat binary output", v);
         return false;
     }
-    if (v != 64 && (a->format == LANG_FMT_WIN64 ||
-                    a->format == LANG_FMT_MACHO64)) {
-        diag_error_c_at("AS091", a->file, t->line, t->col,
-                        "format '%s' requires bits 64", lang_fmt_name(a->format));
+    if (v != 64 && (a->format == LANG_FMT_WIN64 || a->format == LANG_FMT_MACHO64)) {
+        diag_error_c_at("AS091", a->file, t->line, t->col, "format '%s' requires bits 64",
+                        lang_fmt_name(a->format));
         return false;
     }
     if (v != 32 && lang_fmt_is_obj32(a->format)) {
-        diag_error_c_at("AS092", a->file, t->line, t->col,
-                        "format '%s' requires bits 32", lang_fmt_name(a->format));
+        diag_error_c_at("AS092", a->file, t->line, t->col, "format '%s' requires bits 32",
+                        lang_fmt_name(a->format));
         return false;
     }
     if (a->format == LANG_FMT_OMF && v == 64) {
         diag_error_c_at("AS283", a->file, t->line, t->col,
-                        "format '%s' requires bits 16 or bits 32",
-                        lang_fmt_name(a->format));
+                        "format '%s' requires bits 16 or bits 32", lang_fmt_name(a->format));
         return false;
     }
     a->bits = (int)v;
@@ -156,12 +141,11 @@ bool asm_bits(Asm *a, const LangIrStmt *s, size_t body) {
     return true;
 }
 
-
 /* NASM `default rel|abs`（ADR-0083）：只改裸 `[符号_expr]` 的默认寻址，
  * 不产生字节。多个参数按 NASM 的记号流口径依次应用，最后一个生效；
  * 逗号只是分隔符。fs/gs/bnd/nobnd 等本卡不支持，明确报错。 */
 bool asm_default(Asm *a, const LangIrStmt *s, size_t body) {
-    int  mode = a->default_mode;
+    int mode = a->default_mode;
     bool seen = false;
     for (size_t i = body; i < s->n; i++) {
         const LangTok *t = &s->v[i];
@@ -211,14 +195,12 @@ bool asm_cpu(Asm *a, const LangIrStmt *s, size_t body) {
         d = cpu_isa_lookup(name);
     }
     if (!d) {
-        diag_error_c_at("AS094", a->file, s->line, s->col,
-                        "unknown cpu name '%s'",
-                        name);
+        diag_error_c_at("AS094", a->file, s->line, s->col, "unknown cpu name '%s'", name);
         return false;
     }
     if (d->max_bits < (unsigned)a->bits) {
-        diag_error_c_at("AS095", a->file, s->line, s->col,
-                        "cpu '%s' cannot execute %d-bit code", d->name, a->bits);
+        diag_error_c_at("AS095", a->file, s->line, s->col, "cpu '%s' cannot execute %d-bit code",
+                        d->name, a->bits);
         return false;
     }
     a->cpu_restricted = true;
@@ -227,16 +209,13 @@ bool asm_cpu(Asm *a, const LangIrStmt *s, size_t body) {
     return true;
 }
 
-
 /* ASM86：裸标识符作直接分支目标（而不是内存操作数）的助记符。 */
 bool asm86_branch_mnemonic(const char *mn) {
-    static const char *const BR[] = {
-        "jmp",  "call", "jz",   "jnz",  "je",   "jne",  "jc",   "jnc",
-        "ja",   "jae",  "jb",   "jbe",  "jg",   "jge",  "jl",   "jle",
-        "jo",   "jno",  "js",   "jns",  "jp",   "jnp",  "jpe",  "jpo",
-        "loop", "loope", "loopz", "loopne", "loopnz", "jcxz", "jecxz",
-        "jrcxz", NULL
-    };
+    static const char *const BR[] = {"jmp",    "call", "jz",    "jnz",   "je",    "jne",   "jc",
+                                     "jnc",    "ja",   "jae",   "jb",    "jbe",   "jg",    "jge",
+                                     "jl",     "jle",  "jo",    "jno",   "js",    "jns",   "jp",
+                                     "jnp",    "jpe",  "jpo",   "loop",  "loope", "loopz", "loopne",
+                                     "loopnz", "jcxz", "jecxz", "jrcxz", NULL};
     for (size_t i = 0; BR[i]; i++) {
         if (strcasecmp(mn, BR[i]) == 0) {
             return true;
@@ -244,7 +223,6 @@ bool asm86_branch_mnemonic(const char *mn) {
     }
     return false;
 }
-
 
 /* ================================================================
  * org 与 section
@@ -262,8 +240,7 @@ bool asm_absolute(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
     if (body >= s->n) {
-        diag_error_c_at("AS278", a->file, s->line, s->col,
-                        "absolute requires a base expression");
+        diag_error_c_at("AS278", a->file, s->line, s->col, "absolute requires a base expression");
         return false;
     }
     LangExpr *e = NULL;
@@ -280,7 +257,7 @@ bool asm_absolute(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
     int64_t v = 0;
-    bool    ok = asm_eval(a, e, &v, REF_ACC_ADDR);
+    bool ok = asm_eval(a, e, &v, REF_ACC_ADDR);
     lang_expr_free(e);
     if (!ok) {
         return false;
@@ -291,14 +268,12 @@ bool asm_absolute(Asm *a, const LangIrStmt *s, size_t body) {
     return true;
 }
 
-
 /* NASM `[list ±]`（ADR-0210 / TC-298）：只控制后续语句是否进入 `-l`
  * 清单，不影响布局与目标字节。NASM 只看首个参数记号的首字符，后缀与
  * 多余记号忽略（实测 `[list +/-]`/`[list -x]`/`[list + -]` 均按首字符）。 */
 bool asm_list(Asm *a, const LangIrStmt *s, size_t body) {
     if (body >= s->n) {
-        diag_error_c_at("AS280", a->file, s->line, s->col,
-                        "list requires '+' or '-'");
+        diag_error_c_at("AS280", a->file, s->line, s->col, "list requires '+' or '-'");
         return false;
     }
     const LangTok *p = &s->v[body];
@@ -315,11 +290,10 @@ bool asm_list(Asm *a, const LangIrStmt *s, size_t body) {
     return false;
 }
 
-
 /* `[warning …]` 的类别名可能被词法拆成 `number` `-` `overflow` 三段：
  * 把剩余记号直接拼起来再比，忽略中间空白。 */
 static bool warn_class_is(const LangIrStmt *s, size_t from, const char *want) {
-    char   buf[64];
+    char buf[64];
     size_t n = 0;
     for (size_t i = from; i < s->n; i++) {
         size_t l = strlen(s->v[i].text);
@@ -333,14 +307,13 @@ static bool warn_class_is(const LangIrStmt *s, size_t from, const char *want) {
     return strcasecmp(buf, want) == 0;
 }
 
-
 /* NASM `[warning ±class]` / `[warning error=class]`（ADR-0211 / TC-299）：
  * 只覆盖收窄点越界策略。未知类别、缺参数按 NASM 的行为静默忽略。 */
 bool asm_warning(Asm *a, const LangIrStmt *s, size_t body) {
     if (body >= s->n) {
         return true;
     }
-    bool   is_error = false;
+    bool is_error = false;
     size_t i = body;
     if (strcasecmp(s->v[i].text, "error") == 0 && i + 1 < s->n &&
         strcmp(s->v[i + 1].text, "=") == 0) {
@@ -365,14 +338,12 @@ bool asm_warning(Asm *a, const LangIrStmt *s, size_t body) {
     if (i >= s->n) {
         return true;
     }
-    if (!warn_class_is(s, i, "all") &&
-        !warn_class_is(s, i, "number-overflow")) {
+    if (!warn_class_is(s, i, "all") && !warn_class_is(s, i, "number-overflow")) {
         return true;
     }
     a->warn_overflow = mode;
     return true;
 }
-
 
 /* NASM `[map [all] [file]]`（ADR-0212 / TC-300）：只记录形式与路径，
  * 文本在第二趟后由 render_map 生成。第一条生效，其余忽略；缺文件名
@@ -393,7 +364,6 @@ bool asm_map(Asm *a, const LangIrStmt *s, size_t body) {
     return true;
 }
 
-
 bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
     /* 空 org（ADR-0168 D2）：NASM 3.02 把它当「多行宏没取 0 参数」的
      * warning，等价空语句——不设 origin、不置 seen_org、不检查首条语句。 */
@@ -405,16 +375,14 @@ bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
         return true;
     }
     if (lang_fmt_is_obj(a->format)) {
-        diag_error_c_at("AS140", a->file, s->line, s->col,
-                        "org requires flat binary output");
+        diag_error_c_at("AS140", a->file, s->line, s->col, "org requires flat binary output");
         return false;
     }
     if (a->pass == 2) {
         return true; /* org 已在第一趟处理 */
     }
     if (a->seen_org) {
-        diag_error_c_at("AS141", a->file, s->line, s->col,
-                        "duplicate org directive");
+        diag_error_c_at("AS141", a->file, s->line, s->col, "duplicate org directive");
         return false;
     }
     if (a->seen_stmt) {
@@ -427,13 +395,12 @@ bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
         return false;
     }
     if (expr_has_symbol(a, expr)) {
-        diag_error_c_at("AS144", a->file, s->line, s->col,
-                        "org requires a constant expression");
+        diag_error_c_at("AS144", a->file, s->line, s->col, "org requires a constant expression");
         lang_expr_free(expr);
         return false;
     }
     int64_t val;
-    bool    ok = asm_eval(a, expr, &val, REF_ACC_ADDR);
+    bool ok = asm_eval(a, expr, &val, REF_ACC_ADDR);
     lang_expr_free(expr);
     if (!ok) {
         return false;
@@ -443,13 +410,10 @@ bool asm_org(Asm *a, const LangIrStmt *s, size_t body) {
     return true;
 }
 
-
 /* 解析单个属性切片：exec/write/alloc/progbits/nobits 或 align=N。 */
-static bool parse_sec_attr(Asm *a, const LangTok *v, size_t n,
-                           LangSecType *type, uint32_t *flags, uint64_t *align,
-                           bool *seen_type, bool *seen_align, bool *seen_exec,
-                           bool *seen_write, bool *seen_alloc, int line,
-                           int col) {
+static bool parse_sec_attr(Asm *a, const LangTok *v, size_t n, LangSecType *type, uint32_t *flags,
+                           uint64_t *align, bool *seen_type, bool *seen_align, bool *seen_exec,
+                           bool *seen_write, bool *seen_alloc, int line, int col) {
     if (n == 1 && v[0].kind == LANG_TOK_IDENT) {
         const char *t = v[0].text;
         if (strcasecmp(t, "exec") == 0) {
@@ -484,18 +448,14 @@ static bool parse_sec_attr(Asm *a, const LangTok *v, size_t n,
                 return false;
             }
             *seen_type = true;
-            *type = strcasecmp(t, "progbits") == 0 ? LANG_SEC_PROGBITS
-                                                   : LANG_SEC_NOBITS;
+            *type = strcasecmp(t, "progbits") == 0 ? LANG_SEC_PROGBITS : LANG_SEC_NOBITS;
             return true;
         }
-        diag_error_c_at("AS146", a->file, line, col,
-                        "unknown section attribute '%s'",
-                        v[0].text);
+        diag_error_c_at("AS146", a->file, line, col, "unknown section attribute '%s'", v[0].text);
         return false;
     }
-    if (n == 3 && v[0].kind == LANG_TOK_IDENT &&
-        strcasecmp(v[0].text, "align") == 0 && is_punct(&v[1], "=") &&
-        v[2].kind == LANG_TOK_NUMBER) {
+    if (n == 3 && v[0].kind == LANG_TOK_IDENT && strcasecmp(v[0].text, "align") == 0 &&
+        is_punct(&v[1], "=") && v[2].kind == LANG_TOK_NUMBER) {
         if (*seen_align) {
             goto dup;
         }
@@ -512,40 +472,36 @@ static bool parse_sec_attr(Asm *a, const LangTok *v, size_t n,
     diag_error_c_at("AS146", a->file, line, col, "unknown section attribute");
     return false;
 dup:
-    diag_error_c_at("AS148", a->file, line, col, "duplicate section attribute '%s'",
-                    v[0].text);
+    diag_error_c_at("AS148", a->file, line, col, "duplicate section attribute '%s'", v[0].text);
     return false;
 }
 
 bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
     const LangTok *v = s->v;
-    size_t         n = s->n;
-    char           namebuf[256];
-    const char    *name = NULL;
+    size_t n = s->n;
+    char namebuf[256];
+    const char *name = NULL;
 
     if (body < n && v[body].kind == LANG_TOK_IDENT) {
         name = v[body].text;
         body++;
-    } else if (body + 1 < n && is_punct(&v[body], ".") &&
-               v[body + 1].kind == LANG_TOK_IDENT) {
+    } else if (body + 1 < n && is_punct(&v[body], ".") && v[body + 1].kind == LANG_TOK_IDENT) {
         snprintf(namebuf, sizeof namebuf, ".%s", v[body + 1].text);
         name = namebuf;
         body += 2;
     } else {
-        diag_error_c_at("AS149", a->file, s->line, s->col,
-                        "section requires a name");
+        diag_error_c_at("AS149", a->file, s->line, s->col, "section requires a name");
         return false;
     }
 
     LangSecType atype;
-    uint32_t    aflags;
-    uint64_t    aalign;
+    uint32_t aflags;
+    uint64_t aalign;
     sec_default_attrs(name, &atype, &aflags, &aalign);
     if (a->nasm && a->format == LANG_FMT_BIN) {
         /* ADR-0082 D3：NASM bin 的节默认对齐恒为 4，不再用对象格式的
          * `.text`=16 / `.data`=8；`.bss` 仍为 nobits。 */
-        atype = strcmp(name, ".bss") == 0 ? LANG_SEC_NOBITS
-                                          : LANG_SEC_PROGBITS;
+        atype = strcmp(name, ".bss") == 0 ? LANG_SEC_NOBITS : LANG_SEC_PROGBITS;
         aflags = ELF64_SHF_ALLOC;
         if (strcmp(name, ".data") == 0 || strcmp(name, ".bss") == 0) {
             aflags |= ELF64_SHF_WRITE;
@@ -564,29 +520,25 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
         bool seen_exec = false, seen_write = false, seen_alloc = false;
         bool ook = true;
         while (ook && body < n) {
-            if (v[body].kind == LANG_TOK_IDENT &&
-                strcasecmp(v[body].text, "align") == 0 && body + 1 < n &&
-                is_punct(&v[body + 1], "=")) {
+            if (v[body].kind == LANG_TOK_IDENT && strcasecmp(v[body].text, "align") == 0 &&
+                body + 1 < n && is_punct(&v[body + 1], "=")) {
                 LangExpr *e = NULL;
-                size_t    used = 0;
-                if (!lang_parse_expr_prefix(a->file, v + body + 2,
-                                            n - body - 2, &e, &used)) {
+                size_t used = 0;
+                if (!lang_parse_expr_prefix(a->file, v + body + 2, n - body - 2, &e, &used)) {
                     return false;
                 }
                 int64_t av = 0;
                 ook = asm_eval(a, e, &av, REF_ACC_ADDR);
                 lang_expr_free(e);
                 if (ook && (av <= 0 || (av & (av - 1)) != 0)) {
-                    diag_error_c_at("AS147", a->file, v[body].line,
-                                    v[body].col,
+                    diag_error_c_at("AS147", a->file, v[body].line, v[body].col,
                                     "section align must be a positive power "
                                     "of two");
                     ook = false;
                 }
                 if (ook) {
                     if (seen_align) {
-                        diag_error_c_at("AS148", a->file, v[body].line,
-                                        v[body].col,
+                        diag_error_c_at("AS148", a->file, v[body].line, v[body].col,
                                         "duplicate section attribute 'align'");
                         ook = false;
                     } else {
@@ -598,10 +550,9 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
                 continue;
             }
             if (v[body].kind == LANG_TOK_IDENT) {
-                ook = parse_sec_attr(a, &v[body], 1, &atype, &aflags, &aalign,
-                                     &seen_type, &seen_align, &seen_exec,
-                                     &seen_write, &seen_alloc, v[body].line,
-                                     v[body].col);
+                ook = parse_sec_attr(a, &v[body], 1, &atype, &aflags, &aalign, &seen_type,
+                                     &seen_align, &seen_exec, &seen_write, &seen_alloc,
+                                     v[body].line, v[body].col);
                 body++;
                 continue;
             }
@@ -623,7 +574,7 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
             return false;
         }
         size_t close = body + 1;
-        int    depth = 1;
+        int depth = 1;
         for (; close < n; close++) {
             if (is_punct(&v[close], "(")) {
                 depth++;
@@ -640,18 +591,16 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
         }
         Slice *slices = NULL;
         size_t count = 0;
-        if (!split_operands(a, v, close, body + 1, s->line, s->col, &slices,
-                            &count)) {
+        if (!split_operands(a, v, close, body + 1, s->line, s->col, &slices, &count)) {
             return false;
         }
         bool seen_type = false, seen_align = false;
         bool seen_exec = false, seen_write = false, seen_alloc = false;
         bool ok = true;
         for (size_t k = 0; ok && k < count; k++) {
-            ok = parse_sec_attr(a, v + slices[k].start, slices[k].len, &atype,
-                                &aflags, &aalign, &seen_type, &seen_align,
-                                &seen_exec, &seen_write, &seen_alloc, s->line,
-                                s->col);
+            ok = parse_sec_attr(a, v + slices[k].start, slices[k].len, &atype, &aflags, &aalign,
+                                &seen_type, &seen_align, &seen_exec, &seen_write, &seen_alloc,
+                                s->line, s->col);
         }
         free(slices);
         if (!ok) {
@@ -705,7 +654,6 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
     return true;
 }
 
-
 /* ================================================================
  * ASM86/MASM 子集（ADR-0162）
  *
@@ -717,8 +665,7 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
  * ================================================================ */
 
 /* 定义 ASM86 标签并记录宽度（只在第一趟写符号表）。 */
-static bool asm86_def_label(Asm *a, const char *name, int line, int col,
-                            int width) {
+static bool asm86_def_label(Asm *a, const char *name, int line, int col, int width) {
     if (a->pass != 1) {
         return true;
     }
@@ -731,12 +678,10 @@ static bool asm86_def_label(Asm *a, const char *name, int line, int col,
     return true;
 }
 
-
 /* 切片里是否有 `DUP (`（任意嵌套层）。 */
 static bool masm_slice_has_dup(const LangIrStmt *s, Slice sl) {
     for (size_t i = sl.start; i + 1 < sl.start + sl.len; i++) {
-        if (s->v[i].kind == LANG_TOK_IDENT &&
-            strcasecmp(s->v[i].text, "dup") == 0 &&
+        if (s->v[i].kind == LANG_TOK_IDENT && strcasecmp(s->v[i].text, "dup") == 0 &&
             is_punct(&s->v[i + 1], "(")) {
             return true;
         }
@@ -755,14 +700,13 @@ static bool masm_slice_has_dup(const LangIrStmt *s, Slice sl) {
 /* 判断切片是否形如 `n DUP(...)`。
  * 返回 1 = 是（*count/*begin/*end 填好内层列表范围与重复次数），
  *      0 = 不是，-1 = 形如 DUP 但结构非法（已报诊断）。 */
-static int masm_dup_inner(Asm *a, const LangIrStmt *s, Slice it,
-                          int64_t *count, size_t *begin, size_t *end,
-                          int depth) {
+static int masm_dup_inner(Asm *a, const LangIrStmt *s, Slice it, int64_t *count, size_t *begin,
+                          size_t *end, int depth) {
     size_t start = it.start;
     size_t stop = it.start + it.len;
     size_t dup = 0;
-    bool   found = false;
-    int    par = 0, brk = 0;
+    bool found = false;
+    int par = 0, brk = 0;
     for (size_t i = start; i < stop; i++) {
         const LangTok *t = &s->v[i];
         if (is_punct(t, "(")) {
@@ -799,7 +743,7 @@ static int masm_dup_inner(Asm *a, const LangIrStmt *s, Slice it,
         return -1;
     }
     int64_t n = 0;
-    bool    eok = asm_eval(a, ce, &n, REF_ACC_ADDR);
+    bool eok = asm_eval(a, ce, &n, REF_ACC_ADDR);
     lang_expr_free(ce);
     if (!eok) {
         return -1;
@@ -820,19 +764,17 @@ static int masm_dup_inner(Asm *a, const LangIrStmt *s, Slice it,
     return 1;
 }
 
-static bool masm_list_size(Asm *a, const LangIrStmt *s, size_t begin, size_t end,
-                           int width, const char *dir, int depth,
-                           uint64_t *bytes);
-static bool masm_list_emit(Asm *a, const LangIrStmt *s, size_t begin, size_t end,
-                           int width, const char *dir, int64_t repeat,
-                           int depth);
+static bool masm_list_size(Asm *a, const LangIrStmt *s, size_t begin, size_t end, int width,
+                           const char *dir, int depth, uint64_t *bytes);
+static bool masm_list_emit(Asm *a, const LangIrStmt *s, size_t begin, size_t end, int width,
+                           const char *dir, int64_t repeat, int depth);
 
 /* 一个初始化项的字节数（嵌套 DUP 按展开后计）。 */
-static bool masm_item_size(Asm *a, const LangIrStmt *s, Slice it, int width,
-                           const char *dir, int depth, uint64_t *bytes) {
+static bool masm_item_size(Asm *a, const LangIrStmt *s, Slice it, int width, const char *dir,
+                           int depth, uint64_t *bytes) {
     int64_t cnt = 0;
-    size_t  begin = 0, end = 0;
-    int     is_dup = masm_dup_inner(a, s, it, &cnt, &begin, &end, depth);
+    size_t begin = 0, end = 0;
+    int is_dup = masm_dup_inner(a, s, it, &cnt, &begin, &end, depth);
     if (is_dup < 0) {
         return false;
     }
@@ -851,16 +793,15 @@ static bool masm_item_size(Asm *a, const LangIrStmt *s, Slice it, int width,
     }
     if (it.len == 1 && first->kind == LANG_TOK_STRING) {
         unsigned char *str = NULL;
-        size_t         nb = 0;
-        char           quote = 0;
+        size_t nb = 0;
+        char quote = 0;
         if (!decode_quoted(a, first, &str, &nb, &quote)) {
             return false;
         }
         free(str);
         uint64_t pad = 0;
         if (nb > 0 && width > 1) {
-            pad = ((nb + (size_t)width - 1) / (size_t)width) * (size_t)width -
-                  nb;
+            pad = ((nb + (size_t)width - 1) / (size_t)width) * (size_t)width - nb;
         }
         *bytes = (uint64_t)nb + pad;
         return true;
@@ -870,16 +811,14 @@ static bool masm_item_size(Asm *a, const LangIrStmt *s, Slice it, int width,
 }
 
 /* 初始化列表 [begin, end) 的总字节数。 */
-static bool masm_list_size(Asm *a, const LangIrStmt *s, size_t begin, size_t end,
-                           int width, const char *dir, int depth,
-                           uint64_t *bytes) {
+static bool masm_list_size(Asm *a, const LangIrStmt *s, size_t begin, size_t end, int width,
+                           const char *dir, int depth, uint64_t *bytes) {
     Slice *items = NULL;
     size_t n_items = 0;
-    if (!split_operands(a, s->v, end, begin, s->line, s->col, &items,
-                        &n_items)) {
+    if (!split_operands(a, s->v, end, begin, s->line, s->col, &items, &n_items)) {
         return false;
     }
-    bool     ok = true;
+    bool ok = true;
     uint64_t total = 0;
     for (size_t k = 0; ok && k < n_items; k++) {
         uint64_t one = 0;
@@ -892,19 +831,19 @@ static bool masm_list_size(Asm *a, const LangIrStmt *s, size_t begin, size_t end
 }
 
 /* 发射一个初始化项。 */
-static bool masm_item_emit(Asm *a, const LangIrStmt *s, Slice it, int width,
-                           const char *dir, int depth) {
+static bool masm_item_emit(Asm *a, const LangIrStmt *s, Slice it, int width, const char *dir,
+                           int depth) {
     int64_t cnt = 0;
-    size_t  begin = 0, end = 0;
-    int     is_dup = masm_dup_inner(a, s, it, &cnt, &begin, &end, depth);
+    size_t begin = 0, end = 0;
+    int is_dup = masm_dup_inner(a, s, it, &cnt, &begin, &end, depth);
     if (is_dup < 0) {
         return false;
     }
     if (is_dup > 0) {
         return masm_list_emit(a, s, begin, end, width, dir, cnt, depth + 1);
     }
-    int            sec = sec_current(a);
-    Section       *sc = &a->secs[sec];
+    int sec = sec_current(a);
+    Section *sc = &a->secs[sec];
     const LangTok *first = &s->v[it.start];
     if (it.len == 1 && is_punct(first, "?")) {
         sbuf_fill(&sc->bytes, 0x00, (uint64_t)width);
@@ -912,8 +851,8 @@ static bool masm_item_emit(Asm *a, const LangIrStmt *s, Slice it, int width,
     }
     if (it.len == 1 && first->kind == LANG_TOK_STRING) {
         unsigned char *str = NULL;
-        size_t         nb = 0;
-        char           quote = 0;
+        size_t nb = 0;
+        char quote = 0;
         if (!decode_quoted(a, first, &str, &nb, &quote)) {
             return false;
         }
@@ -927,9 +866,7 @@ static bool masm_item_emit(Asm *a, const LangIrStmt *s, Slice it, int width,
             asm86_mark_init(sc, sc->bytes.len);
             sbuf_putn(&sc->bytes, (const char *)str, nb);
             if (width > 1) {
-                size_t pad = ((nb + (size_t)width - 1) / (size_t)width) *
-                                 (size_t)width -
-                             nb;
+                size_t pad = ((nb + (size_t)width - 1) / (size_t)width) * (size_t)width - nb;
                 if (pad) {
                     sbuf_fill(&sc->bytes, 0, (uint64_t)pad);
                 }
@@ -948,7 +885,7 @@ static bool masm_item_emit(Asm *a, const LangIrStmt *s, Slice it, int width,
         return false;
     }
     int64_t v = 0;
-    bool    ok = asm_eval(a, e, &v, REF_ACC_ADDR);
+    bool ok = asm_eval(a, e, &v, REF_ACC_ADDR);
     lang_expr_free(e);
     if (!ok) {
         return false;
@@ -958,13 +895,11 @@ static bool masm_item_emit(Asm *a, const LangIrStmt *s, Slice it, int width,
 }
 
 /* 发射整个初始化列表，重复 repeat 次（DUP 的外层计数）。 */
-static bool masm_list_emit(Asm *a, const LangIrStmt *s, size_t begin, size_t end,
-                           int width, const char *dir, int64_t repeat,
-                           int depth) {
+static bool masm_list_emit(Asm *a, const LangIrStmt *s, size_t begin, size_t end, int width,
+                           const char *dir, int64_t repeat, int depth) {
     Slice *items = NULL;
     size_t n_items = 0;
-    if (!split_operands(a, s->v, end, begin, s->line, s->col, &items,
-                        &n_items)) {
+    if (!split_operands(a, s->v, end, begin, s->line, s->col, &items, &n_items)) {
         return false;
     }
     bool ok = true;
@@ -978,11 +913,11 @@ static bool masm_list_emit(Asm *a, const LangIrStmt *s, size_t begin, size_t end
 }
 
 /* 顶层入口：sl 形如 `3 DUP(...)`。*count_out 返回外层计数。 */
-static bool masm_dup(Asm *a, const LangIrStmt *s, Slice sl, int width,
-                     const char *dir, int64_t *count_out) {
+static bool masm_dup(Asm *a, const LangIrStmt *s, Slice sl, int width, const char *dir,
+                     int64_t *count_out) {
     int64_t cnt = 0;
-    size_t  begin = 0, end = 0;
-    int     is_dup = masm_dup_inner(a, s, sl, &cnt, &begin, &end, 0);
+    size_t begin = 0, end = 0;
+    int is_dup = masm_dup_inner(a, s, sl, &cnt, &begin, &end, 0);
     if (is_dup <= 0) {
         return false;
     }
@@ -993,7 +928,7 @@ static bool masm_dup(Asm *a, const LangIrStmt *s, Slice sl, int width,
         return true;
     }
     if (a->pass == 1) {
-        int      sec = sec_current(a);
+        int sec = sec_current(a);
         Section *sc = &a->secs[sec];
         uint64_t inner = 0;
         if (!masm_list_size(a, s, begin, end, width, dir, 1, &inner)) {
@@ -1009,29 +944,27 @@ static bool masm_dup(Asm *a, const LangIrStmt *s, Slice sl, int width,
  * `?` 只占长度、不写真实字节，也不算初始化（ROM 映像不复制它）。
  * MASM 方言额外接受 `n DUP(初值列表)`（ADR-0217 D3），并通过
  * length_out 返回外层计数供 LENGTH/SIZE 使用。 */
-static bool asm86_data(Asm *a, const LangIrStmt *s, size_t body, int width,
-                       const char *dir, int64_t *length_out) {
+static bool asm86_data(Asm *a, const LangIrStmt *s, size_t body, int width, const char *dir,
+                       int64_t *length_out) {
     if (body >= s->n) {
-        diag_error_c_at("AS127", a->file, s->line, s->col,
-                        "%s requires at least one operand", dir);
+        diag_error_c_at("AS127", a->file, s->line, s->col, "%s requires at least one operand", dir);
         return false;
     }
     Slice *slices = NULL;
     size_t count = 0;
-    if (!split_operands(a, s->v, s->n, body, s->line, s->col, &slices,
-                        &count)) {
+    if (!split_operands(a, s->v, s->n, body, s->line, s->col, &slices, &count)) {
         return false;
     }
-    int      sec = sec_current(a);
+    int sec = sec_current(a);
     Section *sc = &a->secs[sec];
-    bool     ok = true;
+    bool ok = true;
     if (length_out) {
         *length_out = 1;
     }
 
     for (size_t k = 0; ok && k < count; k++) {
-        size_t         start = slices[k].start;
-        size_t         len = slices[k].len;
+        size_t start = slices[k].start;
+        size_t len = slices[k].len;
         const LangTok *first = &s->v[start];
 
         /* MASM：`n DUP(初值列表)`（ADR-0217 D3）。 */
@@ -1064,17 +997,15 @@ static bool asm86_data(Asm *a, const LangIrStmt *s, size_t body, int width,
         }
         /* `n DUP(?)`：计数是布局期常量。 */
         if (len == 5 && s->v[start + 1].kind == LANG_TOK_IDENT &&
-            strcasecmp(s->v[start + 1].text, "dup") == 0 &&
-            is_punct(&s->v[start + 2], "(") &&
-            is_punct(&s->v[start + 3], "?") &&
-            is_punct(&s->v[start + 4], ")")) {
+            strcasecmp(s->v[start + 1].text, "dup") == 0 && is_punct(&s->v[start + 2], "(") &&
+            is_punct(&s->v[start + 3], "?") && is_punct(&s->v[start + 4], ")")) {
             LangExpr *ce = NULL;
             if (!asm_parse_expr(a, s->v + start, 1, &ce)) {
                 ok = false;
                 break;
             }
             int64_t n = 0;
-            bool    eok = asm_eval(a, ce, &n, REF_ACC_ADDR);
+            bool eok = asm_eval(a, ce, &n, REF_ACC_ADDR);
             lang_expr_free(ce);
             if (!eok) {
                 ok = false;
@@ -1097,17 +1028,15 @@ static bool asm86_data(Asm *a, const LangIrStmt *s, size_t body, int width,
         /* 字符串：按原字节写出（宽度 > 1 时整元素补零，与 db/dw 一致）。 */
         if (len == 1 && first->kind == LANG_TOK_STRING) {
             unsigned char *str = NULL;
-            size_t         nb = 0;
-            char           quote = 0;
+            size_t nb = 0;
+            char quote = 0;
             if (!decode_quoted(a, first, &str, &nb, &quote)) {
                 ok = false;
                 break;
             }
             size_t pad = 0;
             if (nb > 0 && width > 1) {
-                pad = ((nb + (size_t)width - 1) / (size_t)width) *
-                          (size_t)width -
-                      nb;
+                pad = ((nb + (size_t)width - 1) / (size_t)width) * (size_t)width - nb;
             }
             if (a->pass == 1) {
                 sc->size += (uint64_t)(nb + pad);
@@ -1141,7 +1070,7 @@ static bool asm86_data(Asm *a, const LangIrStmt *s, size_t body, int width,
             break;
         }
         int64_t v = 0;
-        bool    eok = asm_eval(a, e, &v, REF_ACC_ADDR);
+        bool eok = asm_eval(a, e, &v, REF_ACC_ADDR);
         lang_expr_free(e);
         if (!eok) {
             ok = false;
@@ -1172,21 +1101,19 @@ static int64_t masm_ctx_field_base(const Asm *a) {
         return 0;
     }
     const int k = (int)a->n_masm_ty - 1;
-    return a->masm_ty[k].kind == MASM_TY_STRUCT ? a->masm_ty[k].off
-                                                 : a->masm_ty[k].base;
+    return a->masm_ty[k].kind == MASM_TY_STRUCT ? a->masm_ty[k].off : a->masm_ty[k].base;
 }
 
 /* 把字段（含重复名检查）追加进类型 t；返回借用指针（重复时 NULL）。 */
-static MasmField *masm_field_add(Asm *a, MasmType *t, const char *name,
-                                 int64_t offset, int64_t size, int64_t elem,
-                                 int line, int col) {
+static MasmField *masm_field_add(Asm *a, MasmType *t, const char *name, int64_t offset,
+                                 int64_t size, int64_t elem, int line, int col) {
     if (masm_field_find(a, t, name)) {
-        diag_error_c_at("AS282", a->file, line, col,
-                        "duplicate field '%s' in type '%s'", name, t->name);
+        diag_error_c_at("AS282", a->file, line, col, "duplicate field '%s' in type '%s'", name,
+                        t->name);
         return NULL;
     }
     if (t->n_fields == t->cap_fields) {
-        size_t    ncap = t->cap_fields ? t->cap_fields * 2 : 4;
+        size_t ncap = t->cap_fields ? t->cap_fields * 2 : 4;
         MasmField *nf = (MasmField *)xrealloc(t->fields, ncap * sizeof *nf);
         t->fields = nf;
         t->cap_fields = ncap;
@@ -1203,22 +1130,31 @@ static MasmField *masm_field_add(Asm *a, MasmType *t, const char *name,
 /* 按元素宽度取回规范数据伪指令名（供 emit_value/masm_item_emit 报错用）。 */
 static const char *masm_width_dir(int w) {
     switch (w) {
-    case 1:  return "db";
-    case 2:  return "dw";
-    case 4:  return "dd";
-    case 6:  return "df";
-    case 10: return "dt";
-    case 16: return "do";
-    case 32: return "dy";
-    case 64: return "dz";
-    default: return "dq";
+    case 1:
+        return "db";
+    case 2:
+        return "dw";
+    case 4:
+        return "dd";
+    case 6:
+        return "df";
+    case 10:
+        return "dt";
+    case 16:
+        return "do";
+    case 32:
+        return "dy";
+    case 64:
+        return "dz";
+    default:
+        return "dq";
     }
 }
 
 /* `name STRUCT [align]` / `name STRUC [align]` / `name UNION`。 */
 bool masm_struct_begin(Asm *a, const LangIrStmt *s, size_t body, int kind) {
     const char *name = s->v[body].text;
-    int64_t     align = kind == MASM_TY_STRUCT ? 2 : 1;
+    int64_t align = kind == MASM_TY_STRUCT ? 2 : 1;
 
     /* STRUCT 可选对齐值（`name STRUCT <align>`），必须是 2 的幂。 */
     if (kind == MASM_TY_STRUCT && body + 2 < s->n) {
@@ -1227,21 +1163,19 @@ bool masm_struct_begin(Asm *a, const LangIrStmt *s, size_t body, int kind) {
             return false;
         }
         if (expr_has_symbol(a, e)) {
-            diag_error_c_at("AS282", a->file, s->v[body + 2].line,
-                            s->v[body + 2].col,
+            diag_error_c_at("AS282", a->file, s->v[body + 2].line, s->v[body + 2].col,
                             "structure alignment must be a constant");
             lang_expr_free(e);
             return false;
         }
         int64_t v = 0;
-        bool    ok = asm_eval(a, e, &v, REF_ACC_ADDR);
+        bool ok = asm_eval(a, e, &v, REF_ACC_ADDR);
         lang_expr_free(e);
         if (!ok) {
             return false;
         }
         if (v <= 0 || (v & (v - 1)) != 0) {
-            diag_error_c_at("AS282", a->file, s->v[body + 2].line,
-                            s->v[body + 2].col,
+            diag_error_c_at("AS282", a->file, s->v[body + 2].line, s->v[body + 2].col,
                             "structure alignment must be a power of two");
             return false;
         }
@@ -1274,22 +1208,21 @@ bool masm_struct_begin(Asm *a, const LangIrStmt *s, size_t body, int kind) {
 }
 
 /* 结构体内的字段声明 `name DB/DW/DD/… <初值>`：只算尺寸，不写字节。 */
-bool masm_struct_field(Asm *a, const LangIrStmt *s, size_t body,
-                       const char *dir) {
+bool masm_struct_field(Asm *a, const LangIrStmt *s, size_t body, const char *dir) {
     const char *fname = s->v[body].text;
-    int         width = data_width(dir);
+    int width = data_width(dir);
 
     if (a->pass == 1) {
-        const int  k = (int)a->n_masm_ty - 1;
+        const int k = (int)a->n_masm_ty - 1;
         const char *tname = a->masm_ty[k].name;
-        MasmType   *t = masm_type_find(a, tname);
-        int64_t     offset = masm_ctx_field_base(a);
-        uint64_t    fsize = 0;
+        MasmType *t = masm_type_find(a, tname);
+        int64_t offset = masm_ctx_field_base(a);
+        uint64_t fsize = 0;
         if (!masm_list_size(a, s, body + 2, s->n, width, dir, 0, &fsize)) {
             return false;
         }
-        MasmField *f = masm_field_add(a, t, fname, offset, (int64_t)fsize,
-                                      width, s->v[body].line, s->v[body].col);
+        MasmField *f = masm_field_add(a, t, fname, offset, (int64_t)fsize, width, s->v[body].line,
+                                      s->v[body].col);
         if (!f) {
             return false;
         }
@@ -1314,15 +1247,13 @@ bool masm_struct_end(Asm *a, const LangIrStmt *s, size_t body) {
     const int k = (int)a->n_masm_ty - 1;
     if (!asm_name_eq(a, s->v[body].text, a->masm_ty[k].name)) {
         diag_error_c_at("AS282", a->file, s->v[body].line, s->v[body].col,
-                        "ENDS '%s' does not match '%s'", s->v[body].text,
-                        a->masm_ty[k].name);
+                        "ENDS '%s' does not match '%s'", s->v[body].text, a->masm_ty[k].name);
         return false;
     }
     if (a->pass == 1) {
         MasmType *t = masm_type_find(a, a->masm_ty[k].name);
-        int64_t   size = a->masm_ty[k].kind == MASM_TY_STRUCT
-                             ? a->masm_ty[k].off - a->masm_ty[k].base
-                             : a->masm_ty[k].off;
+        int64_t size = a->masm_ty[k].kind == MASM_TY_STRUCT ? a->masm_ty[k].off - a->masm_ty[k].base
+                                                            : a->masm_ty[k].off;
         int64_t align = a->masm_ty[k].align;
         if (align > 1 && (size % align) != 0) {
             size += align - (size % align);
@@ -1354,30 +1285,28 @@ bool masm_record(Asm *a, const LangIrStmt *s, size_t body) {
         return true;
     }
     if (body + 2 >= s->n) {
-        diag_error_c_at("AS282", a->file, s->v[body + 1].line,
-                        s->v[body + 1].col,
+        diag_error_c_at("AS282", a->file, s->v[body + 1].line, s->v[body + 1].col,
                         "RECORD requires at least one field");
         return false;
     }
     Slice *slices = NULL;
     size_t nf = 0;
-    if (!split_operands(a, s->v, s->n, body + 2, s->line, s->col, &slices,
-                        &nf)) {
+    if (!split_operands(a, s->v, s->n, body + 2, s->line, s->col, &slices, &nf)) {
         return false;
     }
 
     const char **fnames = xmalloc(nf * sizeof *fnames);
-    int64_t     *widths = xmalloc(nf * sizeof *widths);
-    int64_t     *defs = xmalloc(nf * sizeof *defs);
-    int64_t      total = 0;
-    bool         ok = true;
+    int64_t *widths = xmalloc(nf * sizeof *widths);
+    int64_t *defs = xmalloc(nf * sizeof *defs);
+    int64_t total = 0;
+    bool ok = true;
 
     for (size_t i = 0; ok && i < nf; i++) {
         Slice sl = slices[i];
         if (sl.len < 3 || s->v[sl.start].kind != LANG_TOK_IDENT ||
             !is_punct(&s->v[sl.start + 1], ":")) {
-            diag_error_c_at("AS282", a->file, s->v[sl.start].line,
-                            s->v[sl.start].col, "invalid RECORD field");
+            diag_error_c_at("AS282", a->file, s->v[sl.start].line, s->v[sl.start].col,
+                            "invalid RECORD field");
             ok = false;
             break;
         }
@@ -1389,8 +1318,7 @@ bool masm_record(Asm *a, const LangIrStmt *s, size_t body) {
             eq++;
         }
         if (ws >= eq) {
-            diag_error_c_at("AS282", a->file, s->v[sl.start].line,
-                            s->v[sl.start].col,
+            diag_error_c_at("AS282", a->file, s->v[sl.start].line, s->v[sl.start].col,
                             "RECORD field '%s' requires a width", fnames[i]);
             ok = false;
             break;
@@ -1408,7 +1336,7 @@ bool masm_record(Asm *a, const LangIrStmt *s, size_t body) {
             break;
         }
         int64_t w = 0;
-        bool    weok = asm_eval(a, we, &w, REF_ACC_ADDR);
+        bool weok = asm_eval(a, we, &w, REF_ACC_ADDR);
         lang_expr_free(we);
         if (!weok) {
             ok = false;
@@ -1426,8 +1354,7 @@ bool masm_record(Asm *a, const LangIrStmt *s, size_t body) {
             size_t dend = sl.start + sl.len;
             if (ds >= dend) {
                 diag_error_c_at("AS282", a->file, s->v[eq].line, s->v[eq].col,
-                                "RECORD field '%s' has an empty default",
-                                fnames[i]);
+                                "RECORD field '%s' has an empty default", fnames[i]);
                 ok = false;
                 break;
             }
@@ -1460,7 +1387,7 @@ bool masm_record(Asm *a, const LangIrStmt *s, size_t body) {
         ok = false;
     }
     if (ok) {
-        int64_t   size = total <= 8 ? 1 : (total <= 16 ? 2 : 4);
+        int64_t size = total <= 8 ? 1 : (total <= 16 ? 2 : 4);
         MasmType *t = masm_type_add(a, name, MASM_TY_RECORD);
         t->size = size;
         t->align = 1;
@@ -1470,10 +1397,9 @@ bool masm_record(Asm *a, const LangIrStmt *s, size_t body) {
         int64_t remaining = total;
         for (size_t i = 0; ok && i < nf; i++) {
             remaining -= widths[i];
-            int64_t   pos = remaining;
-            uint64_t  mask = ((1ULL << widths[i]) - 1) << pos;
-            MasmField *f = masm_field_add(a, t, fnames[i], pos, 0, 0,
-                                          s->v[slices[i].start].line,
+            int64_t pos = remaining;
+            uint64_t mask = ((1ULL << widths[i]) - 1) << pos;
+            MasmField *f = masm_field_add(a, t, fnames[i], pos, 0, 0, s->v[slices[i].start].line,
                                           s->v[slices[i].start].col);
             if (!f) {
                 ok = false;
@@ -1505,27 +1431,23 @@ bool masm_typedef(Asm *a, const LangIrStmt *s, size_t body) {
         return true;
     }
     if (body + 2 >= s->n) {
-        diag_error_c_at("AS282", a->file, s->v[body + 1].line,
-                        s->v[body + 1].col, "TYPEDEF requires a type");
+        diag_error_c_at("AS282", a->file, s->v[body + 1].line, s->v[body + 1].col,
+                        "TYPEDEF requires a type");
         return false;
     }
     const LangTok *t0 = &s->v[body + 2];
-    size_t         n = s->n - body - 2;
-    int64_t        size = 0;
-    const char    *target = NULL;
+    size_t n = s->n - body - 2;
+    int64_t size = 0;
+    const char *target = NULL;
 
-    if (n >= 1 && t0->kind == LANG_TOK_IDENT &&
-        strcasecmp(t0->text, "near") == 0) {
+    if (n >= 1 && t0->kind == LANG_TOK_IDENT && strcasecmp(t0->text, "near") == 0) {
         size = 2;
-    } else if (n >= 1 && t0->kind == LANG_TOK_IDENT &&
-               strcasecmp(t0->text, "far") == 0) {
+    } else if (n >= 1 && t0->kind == LANG_TOK_IDENT && strcasecmp(t0->text, "far") == 0) {
         size = 4;
-    } else if (n >= 2 && t0->kind == LANG_TOK_IDENT &&
-               strcasecmp(t0->text, "ptr") == 0 &&
+    } else if (n >= 2 && t0->kind == LANG_TOK_IDENT && strcasecmp(t0->text, "ptr") == 0 &&
                s->v[body + 3].kind == LANG_TOK_IDENT) {
         const char *pointee = s->v[body + 3].text;
-        if (strcasecmp(pointee, "byte") == 0 ||
-            strcasecmp(pointee, "word") == 0 ||
+        if (strcasecmp(pointee, "byte") == 0 || strcasecmp(pointee, "word") == 0 ||
             strcasecmp(pointee, "dword") == 0) {
             size = 2;
         } else if (strcasecmp(pointee, "fword") == 0) {
@@ -1535,8 +1457,7 @@ bool masm_typedef(Asm *a, const LangIrStmt *s, size_t body) {
         } else if (strcasecmp(pointee, "tbyte") == 0) {
             size = 10;
         } else {
-            diag_error_c_at("AS282", a->file, s->v[body + 3].line,
-                            s->v[body + 3].col,
+            diag_error_c_at("AS282", a->file, s->v[body + 3].line, s->v[body + 3].col,
                             "unsupported TYPEDEF pointee '%s'", pointee);
             return false;
         }
@@ -1544,13 +1465,11 @@ bool masm_typedef(Asm *a, const LangIrStmt *s, size_t body) {
         target = lang_pool_intern(a->pool, t0->text, strlen(t0->text));
         size = masm_type_size(a, t0->text);
         if (size == 0) {
-            diag_error_c_at("AS012", a->file, t0->line, t0->col,
-                            "undefined type '%s'", t0->text);
+            diag_error_c_at("AS012", a->file, t0->line, t0->col, "undefined type '%s'", t0->text);
             return false;
         }
     } else {
-        diag_error_c_at("AS282", a->file, t0->line, t0->col,
-                        "unsupported TYPEDEF type");
+        diag_error_c_at("AS282", a->file, t0->line, t0->col, "unsupported TYPEDEF type");
         return false;
     }
 
@@ -1565,17 +1484,15 @@ bool masm_typedef(Asm *a, const LangIrStmt *s, size_t body) {
 }
 
 /* `name <类型> <初值>` 实例化：定义数据标签、关联类型，并按类型写出字节。 */
-bool masm_instance(Asm *a, const LangIrStmt *s, size_t body,
-                   const char *type) {
+bool masm_instance(Asm *a, const LangIrStmt *s, size_t body, const char *type) {
     const char *name = s->v[body].text;
 
     if (body + 2 >= s->n || !is_punct(&s->v[body + 2], "<")) {
-        diag_error_c_at("AS282", a->file, s->v[body + 1].line,
-                        s->v[body + 1].col,
+        diag_error_c_at("AS282", a->file, s->v[body + 1].line, s->v[body + 1].col,
                         "structure instance requires a '<...>' initializer");
         return false;
     }
-    int    depth = 0;
+    int depth = 0;
     size_t close = s->n;
     for (size_t j = body + 2; j < s->n; j++) {
         if (is_punct(&s->v[j], "<")) {
@@ -1589,13 +1506,12 @@ bool masm_instance(Asm *a, const LangIrStmt *s, size_t body,
         }
     }
     if (close == s->n) {
-        diag_error_c_at("AS282", a->file, s->v[body + 2].line,
-                        s->v[body + 2].col, "unterminated '<...>' initializer");
+        diag_error_c_at("AS282", a->file, s->v[body + 2].line, s->v[body + 2].col,
+                        "unterminated '<...>' initializer");
         return false;
     }
     if (close + 1 < s->n) {
-        diag_error_c_at("AS282", a->file, s->v[close + 1].line,
-                        s->v[close + 1].col,
+        diag_error_c_at("AS282", a->file, s->v[close + 1].line, s->v[close + 1].col,
                         "unexpected token after initializer");
         return false;
     }
@@ -1604,39 +1520,35 @@ bool masm_instance(Asm *a, const LangIrStmt *s, size_t body,
 
     /* typedef 别名递归解析到最终目标类型。 */
     const MasmType *t = masm_type_find(a, type);
-    for (int d = 0; t && t->kind == MASM_TY_TYPEDEF && t->target && d < 32;
-         d++) {
+    for (int d = 0; t && t->kind == MASM_TY_TYPEDEF && t->target && d < 32; d++) {
         t = masm_type_find(a, t->target);
     }
     if (!t) {
-        diag_error_c_at("AS012", a->file, s->v[body + 1].line,
-                        s->v[body + 1].col, "undefined type '%s'", type);
+        diag_error_c_at("AS012", a->file, s->v[body + 1].line, s->v[body + 1].col,
+                        "undefined type '%s'", type);
         return false;
     }
     int64_t size = masm_type_size(a, type);
 
-    if (!asm86_def_label(a, name, s->v[body].line, s->v[body].col,
-                         (int)size)) {
+    if (!asm86_def_label(a, name, s->v[body].line, s->v[body].col, (int)size)) {
         return false;
     }
     if (a->pass == 1) {
         masm_sym_ty_set(a, name, type);
     }
 
-    int      sec = sec_current(a);
+    int sec = sec_current(a);
     Section *sc = &a->secs[sec];
 
     Slice *items = NULL;
     size_t n_items = 0;
     if (init_begin < init_end) {
-        if (!split_operands(a, s->v, init_end, init_begin, s->line, s->col,
-                            &items, &n_items)) {
+        if (!split_operands(a, s->v, init_end, init_begin, s->line, s->col, &items, &n_items)) {
             return false;
         }
     }
     if (n_items > t->n_fields) {
-        diag_error_c_at("AS282", a->file, s->v[init_begin].line,
-                        s->v[init_begin].col,
+        diag_error_c_at("AS282", a->file, s->v[init_begin].line, s->v[init_begin].col,
                         "too many initializers for type '%s'", type);
         free(items);
         return false;
@@ -1646,7 +1558,7 @@ bool masm_instance(Asm *a, const LangIrStmt *s, size_t body,
         int64_t result = 0;
         for (size_t i = 0; i < t->n_fields; i++) {
             const MasmField *f = &t->fields[i];
-            int64_t          v = f->def;
+            int64_t v = f->def;
             if (i < n_items) {
                 Slice it = items[i];
                 if (it.len == 1 && is_punct(&s->v[it.start], "?")) {
@@ -1673,8 +1585,8 @@ bool masm_instance(Asm *a, const LangIrStmt *s, size_t body,
             sc->size += (uint64_t)size;
         } else {
             asm86_mark_init(sc, sc->bytes.len);
-            if (!emit_value(a, result, (int)size, masm_width_dir((int)size),
-                            s->v[body].line, s->v[body].col, false)) {
+            if (!emit_value(a, result, (int)size, masm_width_dir((int)size), s->v[body].line,
+                            s->v[body].col, false)) {
                 return false;
             }
         }
@@ -1686,26 +1598,25 @@ bool masm_instance(Asm *a, const LangIrStmt *s, size_t body,
         /* 联合是单块存储：`<?>`/`<>` 清零；显式初值按联合尺寸写首项。 */
         if (a->pass == 1) {
             sc->size += (uint64_t)size;
-        } else if (n_items == 0 ||
-                   (n_items == 1 && is_punct(&s->v[items[0].start], "?"))) {
+        } else if (n_items == 0 || (n_items == 1 && is_punct(&s->v[items[0].start], "?"))) {
             sbuf_fill(&sc->bytes, 0x00, (uint64_t)size);
         } else {
-            Slice     it = items[0];
+            Slice it = items[0];
             LangExpr *e = NULL;
             if (!asm_parse_expr(a, s->v + it.start, it.len, &e)) {
                 free(items);
                 return false;
             }
             int64_t v = 0;
-            bool    eok = asm_eval(a, e, &v, REF_ACC_ADDR);
+            bool eok = asm_eval(a, e, &v, REF_ACC_ADDR);
             lang_expr_free(e);
             if (!eok) {
                 free(items);
                 return false;
             }
             asm86_mark_init(sc, sc->bytes.len);
-            if (!emit_value(a, v, (int)size, masm_width_dir((int)size),
-                            s->v[it.start].line, s->v[it.start].col, false)) {
+            if (!emit_value(a, v, (int)size, masm_width_dir((int)size), s->v[it.start].line,
+                            s->v[it.start].col, false)) {
                 free(items);
                 return false;
             }
@@ -1729,8 +1640,7 @@ bool masm_instance(Asm *a, const LangIrStmt *s, size_t body,
             Slice it = items[i];
             if (it.len == 1 && is_punct(&s->v[it.start], "?")) {
                 sbuf_fill(&sc->bytes, 0x00, (uint64_t)f->size);
-            } else if (!masm_item_emit(a, s, it, (int)f->elem,
-                                       masm_width_dir((int)f->elem), 0)) {
+            } else if (!masm_item_emit(a, s, it, (int)f->elem, masm_width_dir((int)f->elem), 0)) {
                 ok = false;
             }
         } else {
@@ -1749,21 +1659,17 @@ bool masm_instance(Asm *a, const LangIrStmt *s, size_t body,
  * `df` 只开 MASM，不进共享 is_data_directive（那是 NASM 也走的判断），
  * 避免 6 字节 `df` 泄漏进 NASM 方言；dt/do/dy/dz 复用共享宽数据判断。 */
 static bool masm_data_directive(const char *head) {
-    return is_data_directive(head) || is_wide_data_directive(head) ||
-           strcasecmp(head, "df") == 0;
+    return is_data_directive(head) || is_wide_data_directive(head) || strcasecmp(head, "df") == 0;
 }
 
 /* MASM 首批白名单之外的语句/修饰词：统一报 AS282（ADR-0217 D4）。 */
 static bool masm_reject_word(const char *w) {
     static const char *const words[] = {
-        "macro", "endm", "local", "rept", "repeat", "irp", "irpc", "while",
-        "if", "ife", "ifdef", "ifndef", "ifb", "ifnb", "ifidn", "ifidni",
-        "else", "elseif", "endif", "include", "includelib", "model", "code",
-        "data", "stack", "const", "fardata",
-        "group", "invoke", "proto", "ddq",
-        "option", "externdef", "includelib",
-        NULL
-    };
+        "macro",  "endm",   "local", "rept",   "repeat",    "irp",        "irpc",
+        "while",  "if",     "ife",   "ifdef",  "ifndef",    "ifb",        "ifnb",
+        "ifidn",  "ifidni", "else",  "elseif", "endif",     "include",    "includelib",
+        "model",  "code",   "data",  "stack",  "const",     "fardata",    "group",
+        "invoke", "proto",  "ddq",   "option", "externdef", "includelib", NULL};
     for (size_t i = 0; words[i]; i++) {
         if (strcasecmp(w, words[i]) == 0) {
             return true;
@@ -1775,8 +1681,7 @@ static bool masm_reject_word(const char *w) {
 /* 孤立的块结束/分支伪指令：没有操作数，走不到上面的 `name <伪指令>`
  * 分支，单独拦下以免落到通用指令路径报「未知指令」（ADR-0231 D2）。 */
 static bool masm_reject_orphan(const char *w) {
-    static const char *const words[] = {"endm",  "ends", "endif",
-                                        "else", "elseif", NULL};
+    static const char *const words[] = {"endm", "ends", "endif", "else", "elseif", NULL};
     for (size_t i = 0; words[i]; i++) {
         if (strcasecmp(w, words[i]) == 0) {
             return true;
@@ -1788,20 +1693,16 @@ static bool masm_reject_orphan(const char *w) {
 /* 处理器伪指令：只切位宽，不产生字节；冲突仍由 asm_bits 报既有诊断。 */
 static bool masm_processor(Asm *a, const LangTok *h) {
     int bits;
-    if (strcasecmp(h->text, ".8086") == 0 ||
-        strcasecmp(h->text, ".186") == 0 ||
+    if (strcasecmp(h->text, ".8086") == 0 || strcasecmp(h->text, ".186") == 0 ||
         strcasecmp(h->text, ".286") == 0) {
         bits = 16;
-    } else if (strcasecmp(h->text, ".386") == 0 ||
-               strcasecmp(h->text, ".486") == 0 ||
-               strcasecmp(h->text, ".586") == 0 ||
-               strcasecmp(h->text, ".686") == 0) {
+    } else if (strcasecmp(h->text, ".386") == 0 || strcasecmp(h->text, ".486") == 0 ||
+               strcasecmp(h->text, ".586") == 0 || strcasecmp(h->text, ".686") == 0) {
         bits = 32;
     } else {
         return false;
     }
-    LangTok    t = {LANG_TOK_NUMBER, bits == 16 ? "16" : "32", h->line,
-                    h->col};
+    LangTok t = {LANG_TOK_NUMBER, bits == 16 ? "16" : "32", h->line, h->col};
     LangIrStmt ts = {0};
     ts.v = &t;
     ts.n = 1;
@@ -1814,7 +1715,7 @@ static bool masm_processor(Asm *a, const LangTok *h) {
 
 /* MASM `EVEN`：补到 2 字节边界，bin 下补 0x00。 */
 static bool masm_even(Asm *a) {
-    int      sec = sec_current(a);
+    int sec = sec_current(a);
     Section *sc = &a->secs[sec];
     if (a->pass == 1) {
         uint64_t pad = sc->size & 1u;
@@ -1850,8 +1751,7 @@ static int masm_open_seg(Asm *a, const char *name, int role) {
 
 static bool masm_model_stmt(Asm *a, const LangIrStmt *s, size_t body) {
     if (body + 1 >= s->n || s->v[body + 1].kind != LANG_TOK_IDENT) {
-        diag_error_c_at("AS282", a->file, s->line, s->col,
-                        ".MODEL requires a memory model");
+        diag_error_c_at("AS282", a->file, s->line, s->col, ".MODEL requires a memory model");
         return false;
     }
     const char *m = s->v[body + 1].text;
@@ -1862,21 +1762,18 @@ static bool masm_model_stmt(Asm *a, const LangIrStmt *s, size_t body) {
         model = 2;
     }
     if (!model) {
-        diag_error_c_at("AS282", a->file, s->v[body + 1].line,
-                        s->v[body + 1].col,
+        diag_error_c_at("AS282", a->file, s->v[body + 1].line, s->v[body + 1].col,
                         "unsupported MASM memory model '%s'", m);
         return false;
     }
     if (a->pass == 1) {
         if (a->masm_model != 0) {
-            diag_error_c_at("AS282", a->file, s->line, s->col,
-                            ".MODEL may appear only once");
+            diag_error_c_at("AS282", a->file, s->line, s->col, ".MODEL may appear only once");
             return false;
         }
         bool had = false;
         for (size_t i = 0; i < a->n_secs; i++) {
-            if (a->secs[i].masm_role != 0 || a->secs[i].absolute ||
-                a->secs[i].size > 0) {
+            if (a->secs[i].masm_role != 0 || a->secs[i].absolute || a->secs[i].size > 0) {
                 had = true;
                 break;
             }
@@ -1918,8 +1815,7 @@ static bool masm_stack_stmt(Asm *a, const LangIrStmt *s, size_t body) {
             return false;
         }
         if (n < 0) {
-            diag_error_c_at("AS263", a->file, s->line, s->col,
-                            "STACK size cannot be negative");
+            diag_error_c_at("AS263", a->file, s->line, s->col, "STACK size cannot be negative");
             return false;
         }
     }
@@ -1973,14 +1869,13 @@ static int64_t masm_builtin_size(const char *w) {
  * （未初始化数据不进 ROM 映像的初值前缀）。 */
 static bool masm_comm(Asm *a, const LangIrStmt *s, size_t body) {
     if (a->masm_model == 0) {
-        diag_error_c_at("AS282", a->file, s->line, s->col,
-                        "COMM requires .MODEL");
+        diag_error_c_at("AS282", a->file, s->line, s->col, "COMM requires .MODEL");
         return false;
     }
     const char *segname = a->masm_model == 1 ? "_TEXT" : "_BSS";
-    int         role = a->masm_model == 1 ? 1 : 4;
-    int         saved_cur = a->cur;
-    int         idx = masm_open_seg(a, segname, role);
+    int role = a->masm_model == 1 ? 1 : 4;
+    int saved_cur = a->cur;
+    int idx = masm_open_seg(a, segname, role);
     if (idx < 0) {
         diag_error_c_at("AS282", a->file, s->line, s->col,
                         "cannot mix explicit SEGMENT with simplified segments");
@@ -1990,8 +1885,7 @@ static bool masm_comm(Asm *a, const LangIrStmt *s, size_t body) {
 
     Slice *slices = NULL;
     size_t nslice = 0;
-    if (!split_operands(a, s->v, s->n, body + 1, s->line, s->col, &slices,
-                        &nslice)) {
+    if (!split_operands(a, s->v, s->n, body + 1, s->line, s->col, &slices, &nslice)) {
         a->cur = saved_cur;
         return false;
     }
@@ -2018,21 +1912,19 @@ static bool masm_comm(Asm *a, const LangIrStmt *s, size_t body) {
         }
         if (far) {
             const LangTok *at = (k < end) ? &s->v[k] : &s->v[end - 1];
-            diag_error_c_at("AS282", a->file, at->line, at->col,
-                            "COMM FAR is not supported");
+            diag_error_c_at("AS282", a->file, at->line, at->col, "COMM FAR is not supported");
             ok = false;
             break;
         }
         if (k >= end || s->v[k].kind != LANG_TOK_IDENT) {
-            diag_error_c_at("AS282", a->file, s->v[slices[i].start].line,
-                            s->v[slices[i].start].col,
+            diag_error_c_at("AS282", a->file, s->v[slices[i].start].line, s->v[slices[i].start].col,
                             "COMM requires label:type[:count]");
             ok = false;
             break;
         }
         const char *label = s->v[k].text;
-        int         lab_line = s->v[k].line;
-        int         lab_col = s->v[k].col;
+        int lab_line = s->v[k].line;
+        int lab_col = s->v[k].col;
         k++;
         if (k >= end || !is_punct(&s->v[k], ":")) {
             diag_error_c_at("AS282", a->file, lab_line, lab_col,
@@ -2042,25 +1934,24 @@ static bool masm_comm(Asm *a, const LangIrStmt *s, size_t body) {
         }
         k++;
         if (k >= end || s->v[k].kind != LANG_TOK_IDENT) {
-            diag_error_c_at("AS282", a->file, lab_line, lab_col,
-                            "COMM requires a type for '%s'", label);
+            diag_error_c_at("AS282", a->file, lab_line, lab_col, "COMM requires a type for '%s'",
+                            label);
             ok = false;
             break;
         }
         const char *type = s->v[k].text;
-        int         ty_line = s->v[k].line;
-        int         ty_col = s->v[k].col;
+        int ty_line = s->v[k].line;
+        int ty_col = s->v[k].col;
         k++;
 
         int64_t esize = masm_builtin_size(type);
-        bool    is_ty = false;
+        bool is_ty = false;
         if (esize == 0) {
             esize = masm_type_size(a, type);
             is_ty = esize != 0;
         }
         if (esize == 0) {
-            diag_error_c_at("AS012", a->file, ty_line, ty_col,
-                            "undefined type '%s'", type);
+            diag_error_c_at("AS012", a->file, ty_line, ty_col, "undefined type '%s'", type);
             ok = false;
             break;
         }
@@ -2075,8 +1966,7 @@ static bool masm_comm(Asm *a, const LangIrStmt *s, size_t body) {
             }
             k++;
             if (k >= end) {
-                diag_error_c_at("AS282", a->file, s->v[end - 1].line,
-                                s->v[end - 1].col,
+                diag_error_c_at("AS282", a->file, s->v[end - 1].line, s->v[end - 1].col,
                                 "COMM count requires an expression");
                 ok = false;
                 break;
@@ -2130,7 +2020,7 @@ static bool masm_comm(Asm *a, const LangIrStmt *s, size_t body) {
 }
 
 bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
-    bool   ok = true;
+    bool ok = true;
     size_t body;
 
     *handled = true;
@@ -2144,15 +2034,13 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
     }
     const LangTok *h = &s->v[body];
 
-    if (a->masm && h->kind == LANG_TOK_IDENT &&
-        h->text[0] == '.' && masm_processor(a, h)) {
+    if (a->masm && h->kind == LANG_TOK_IDENT && h->text[0] == '.' && masm_processor(a, h)) {
         return true;
     }
 
     /* MASM 的 `name = expr`（ADR-0231 D2、TC-327）：可重定义数值等价，
      * 与 `name EQU expr` 共用 equ 常量表，但允许多次赋值。 */
-    if (a->masm && h->kind == LANG_TOK_IDENT && body + 1 < s->n &&
-        is_punct(&s->v[body + 1], "=")) {
+    if (a->masm && h->kind == LANG_TOK_IDENT && body + 1 < s->n && is_punct(&s->v[body + 1], "=")) {
         return masm_assign(a, s, body);
     }
 
@@ -2166,8 +2054,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         }
         if (body + 1 < s->n && s->v[body + 1].kind == LANG_TOK_IDENT) {
             const char *dir = s->v[body + 1].text;
-            if (strcasecmp(dir, "struct") == 0 ||
-                strcasecmp(dir, "struc") == 0) {
+            if (strcasecmp(dir, "struct") == 0 || strcasecmp(dir, "struc") == 0) {
                 return masm_struct_begin(a, s, body, MASM_TY_STRUCT);
             }
             if (strcasecmp(dir, "union") == 0) {
@@ -2195,8 +2082,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         const char *dir = s->v[body + 1].text;
 
         if (a->masm && masm_reject_word(dir)) {
-            diag_error_c_at("AS282", a->file, s->v[body + 1].line,
-                            s->v[body + 1].col,
+            diag_error_c_at("AS282", a->file, s->v[body + 1].line, s->v[body + 1].col,
                             "unsupported MASM construct '%s'", dir);
             return false;
         }
@@ -2223,8 +2109,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         /* 实例 `name TYPE <...>` 与「数据伪指令 + 成员访问操作数」同名头
          * 冲突（`DW Point.y`）：`h` 本身是数据伪指令时，`dir` 是类型名也
          * 不能当实例标签处理，留给下面的 asm86_data 解析成员访问。 */
-        if (a->masm && masm_type_find(a, dir) &&
-            !masm_data_directive(h->text)) {
+        if (a->masm && masm_type_find(a, dir) && !masm_data_directive(h->text)) {
             return masm_instance(a, s, body, dir);
         }
         if (strcasecmp(dir, "label") == 0) {
@@ -2243,8 +2128,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
                 } else if (strcasecmp(ty, "near") == 0) {
                     far = 0;
                 } else {
-                    diag_error_c_at("AS260", a->file, s->v[body + 2].line,
-                                    s->v[body + 2].col,
+                    diag_error_c_at("AS260", a->file, s->v[body + 2].line, s->v[body + 2].col,
                                     "unsupported LABEL type '%s'", ty);
                     return false;
                 }
@@ -2258,8 +2142,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         if (strcasecmp(dir, "proc") == 0) {
             int far = 0;
             if (a->masm && body + 3 < s->n) {
-                diag_error_c_at("AS282", a->file, s->v[body + 3].line,
-                                s->v[body + 3].col,
+                diag_error_c_at("AS282", a->file, s->v[body + 3].line, s->v[body + 3].col,
                                 "PROC parameters are not supported");
                 return false;
             }
@@ -2268,8 +2151,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
                 if (strcasecmp(ty, "far") == 0) {
                     far = 1;
                 } else if (strcasecmp(ty, "near") != 0) {
-                    diag_error_c_at("AS260", a->file, s->v[body + 2].line,
-                                    s->v[body + 2].col,
+                    diag_error_c_at("AS260", a->file, s->v[body + 2].line, s->v[body + 2].col,
                                     "unsupported PROC distance '%s'", ty);
                     return false;
                 }
@@ -2281,8 +2163,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
                 return false;
             }
             if (a->proc_depth < (int)(sizeof a->proc / sizeof a->proc[0])) {
-                a->proc[a->proc_depth].name =
-                    lang_pool_intern(a->pool, h->text, strlen(h->text));
+                a->proc[a->proc_depth].name = lang_pool_intern(a->pool, h->text, strlen(h->text));
                 a->proc[a->proc_depth].far = far;
                 a->proc_depth++;
             }
@@ -2304,14 +2185,11 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
                                 " segments");
                 return false;
             }
-            if (body + 3 >= s->n ||
-                s->v[body + 2].kind != LANG_TOK_IDENT ||
+            if (body + 3 >= s->n || s->v[body + 2].kind != LANG_TOK_IDENT ||
                 strcasecmp(s->v[body + 2].text, "at") != 0) {
-                diag_error_c_at(a->masm ? "AS282" : "AS261", a->file, s->line,
-                                s->col,
-                                a->masm
-                                    ? "unsupported SEGMENT without 'AT'"
-                                    : "ASM86 SEGMENT requires 'AT <paragraph>'");
+                diag_error_c_at(a->masm ? "AS282" : "AS261", a->file, s->line, s->col,
+                                a->masm ? "unsupported SEGMENT without 'AT'"
+                                        : "ASM86 SEGMENT requires 'AT <paragraph>'");
                 return false;
             }
             LangExpr *e = NULL;
@@ -2325,7 +2203,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
                 return false;
             }
             int64_t seg = 0;
-            bool    eok = asm_eval(a, e, &seg, REF_ACC_ADDR);
+            bool eok = asm_eval(a, e, &seg, REF_ACC_ADDR);
             lang_expr_free(e);
             if (!eok) {
                 return false;
@@ -2355,7 +2233,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             a->cur_kind = LST_KIND_DATA;
             a->seen_stmt = true;
             int64_t len = 1;
-            bool    dok = asm86_data(a, s, body + 2, width, canon, &len);
+            bool dok = asm86_data(a, s, body + 2, width, canon, &len);
             if (dok && a->masm && a->pass == 1) {
                 asm86_length_set(a, h->text, len);
             }
@@ -2370,21 +2248,18 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         }
         if (strcasecmp(w, ".stack") == 0) {
             if (a->masm_model == 0) {
-                diag_error_c_at("AS282", a->file, h->line, h->col,
-                                ".STACK requires .MODEL");
+                diag_error_c_at("AS282", a->file, h->line, h->col, ".STACK requires .MODEL");
                 return false;
             }
             return masm_stack_stmt(a, s, body);
         }
         if (strcasecmp(w, ".code") == 0) {
             if (a->masm_model == 0) {
-                diag_error_c_at("AS282", a->file, h->line, h->col,
-                                ".CODE requires .MODEL");
+                diag_error_c_at("AS282", a->file, h->line, h->col, ".CODE requires .MODEL");
                 return false;
             }
             if (body + 1 < s->n) {
-                diag_error_c_at("AS282", a->file, s->v[body + 1].line,
-                                s->v[body + 1].col,
+                diag_error_c_at("AS282", a->file, s->v[body + 1].line, s->v[body + 1].col,
                                 "named .CODE is not supported in this batch");
                 return false;
             }
@@ -2399,14 +2274,11 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         }
         if (strcasecmp(w, ".data") == 0) {
             if (a->masm_model == 0) {
-                diag_error_c_at("AS282", a->file, h->line, h->col,
-                                ".DATA requires .MODEL");
+                diag_error_c_at("AS282", a->file, h->line, h->col, ".DATA requires .MODEL");
                 return false;
             }
             bool bss = body + 1 < s->n && is_punct(&s->v[body + 1], "?");
-            const char *name = a->masm_model == 1
-                                   ? "_TEXT"
-                                   : (bss ? "_BSS" : "_DATA");
+            const char *name = a->masm_model == 1 ? "_TEXT" : (bss ? "_BSS" : "_DATA");
             int role = a->masm_model == 1 ? 1 : (bss ? 4 : 2);
             if (masm_open_seg(a, name, role) < 0) {
                 diag_error_c_at("AS282", a->file, h->line, h->col,
@@ -2419,8 +2291,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         }
         if (strcasecmp(w, ".const") == 0) {
             if (a->masm_model == 0) {
-                diag_error_c_at("AS282", a->file, h->line, h->col,
-                                ".CONST requires .MODEL");
+                diag_error_c_at("AS282", a->file, h->line, h->col, ".CONST requires .MODEL");
                 return false;
             }
             const char *name = a->masm_model == 1 ? "_TEXT" : "CONST";
@@ -2436,8 +2307,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         }
         if (strcasecmp(w, ".fardata") == 0) {
             if (a->masm_model == 0) {
-                diag_error_c_at("AS282", a->file, h->line, h->col,
-                                ".FARDATA requires .MODEL");
+                diag_error_c_at("AS282", a->file, h->line, h->col, ".FARDATA requires .MODEL");
                 return false;
             }
             if (a->masm_model == 1) {
@@ -2449,15 +2319,13 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
              * 此前 `?` 被当成无名段名静默落成 `.FARDATA`，会把未初始化
              * 数据写成初始化字节（ADR-0231 D2）。 */
             if (body + 1 < s->n && is_punct(&s->v[body + 1], "?")) {
-                diag_error_c_at("AS282", a->file, s->v[body + 1].line,
-                                s->v[body + 1].col,
+                diag_error_c_at("AS282", a->file, s->v[body + 1].line, s->v[body + 1].col,
                                 "'.FARDATA?' is not supported");
                 return false;
             }
             char namebuf[256];
             if (body + 1 < s->n && s->v[body + 1].kind == LANG_TOK_IDENT) {
-                snprintf(namebuf, sizeof namebuf, "FAR_DATA_%s",
-                         s->v[body + 1].text);
+                snprintf(namebuf, sizeof namebuf, "FAR_DATA_%s", s->v[body + 1].text);
             } else {
                 snprintf(namebuf, sizeof namebuf, "FAR_DATA");
             }
@@ -2489,32 +2357,30 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             return masm_even(a);
         }
         if (w[0] == '.') {
-            diag_error_c_at("AS282", a->file, h->line, h->col,
-                            "unsupported MASM construct '%s'", w);
+            diag_error_c_at("AS282", a->file, h->line, h->col, "unsupported MASM construct '%s'",
+                            w);
             return false;
         }
         if (masm_reject_word(w)) {
-            diag_error_c_at("AS282", a->file, h->line, h->col,
-                            "unsupported MASM construct '%s'", w);
+            diag_error_c_at("AS282", a->file, h->line, h->col, "unsupported MASM construct '%s'",
+                            w);
             return false;
         }
     }
 
     if (a->masm && masm_reject_orphan(h->text)) {
-        diag_error_c_at("AS282", a->file, h->line, h->col,
-                        "unsupported MASM construct '%s'", h->text);
+        diag_error_c_at("AS282", a->file, h->line, h->col, "unsupported MASM construct '%s'",
+                        h->text);
         return false;
     }
 
-    if (strcasecmp(h->text, "assume") == 0 ||
-        strcasecmp(h->text, "end") == 0) {
+    if (strcasecmp(h->text, "assume") == 0 || strcasecmp(h->text, "end") == 0) {
         a->seen_stmt = true;
         return true;
     }
     if (strcasecmp(h->text, "org") == 0) {
         if (body + 1 >= s->n) {
-            diag_error_c_at("AS143", a->file, s->line, s->col,
-                            "org requires an expression");
+            diag_error_c_at("AS143", a->file, s->line, s->col, "org requires an expression");
             return false;
         }
         LangExpr *e = NULL;
@@ -2528,7 +2394,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             return false;
         }
         int64_t v = 0;
-        bool    eok = asm_eval(a, e, &v, REF_ACC_ADDR);
+        bool eok = asm_eval(a, e, &v, REF_ACC_ADDR);
         lang_expr_free(e);
         if (!eok) {
             return false;
@@ -2539,11 +2405,8 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         } else if ((uint64_t)v > a->secs[sec].bytes.len) {
             /* 原 ASM86 用 0xFF（ROM 填充字节）补 `ORG` 前跳留下的空隙；
              * 默认方言仍补 0x00（ADR-0162 D3，TC-222 后续）。 */
-            unsigned char pad = a->compat_asm86
-                                    ? (unsigned char)(a->bin_gap_fill & 0xFF)
-                                    : 0x00;
-            sbuf_fill(&a->secs[sec].bytes, pad,
-                      (uint64_t)v - a->secs[sec].bytes.len);
+            unsigned char pad = a->compat_asm86 ? (unsigned char)(a->bin_gap_fill & 0xFF) : 0x00;
+            sbuf_fill(&a->secs[sec].bytes, pad, (uint64_t)v - a->secs[sec].bytes.len);
         }
         a->seen_stmt = true;
         return true;

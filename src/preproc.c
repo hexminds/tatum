@@ -4,14 +4,9 @@
 
 static void pp_diag_trace(void *user);
 
-void pp_set_output_format(PP *pp, const char *name) {
-    pp->ofmt = name && name[0] ? name : "bin";
-}
+void pp_set_output_format(PP *pp, const char *name) { pp->ofmt = name && name[0] ? name : "bin"; }
 
-void pp_set_pass(PP *pp, int pass) {
-    pp->pass = pass;
-}
-
+void pp_set_pass(PP *pp, int pass) { pp->pass = pass; }
 
 /* MASM 方言预处理器开关（ADR-0231 D3）：状态惰性创建，关闭时不分配。 */
 void pp_set_masm(PP *pp, int on) {
@@ -21,9 +16,7 @@ void pp_set_masm(PP *pp, int on) {
     }
 }
 
-void pp_set_pragmas(PP *pp, TatumPragmas *pragmas) {
-    pp->pragmas = pragmas;
-}
+void pp_set_pragmas(PP *pp, TatumPragmas *pragmas) { pp->pragmas = pragmas; }
 
 void pp_init(PP *pp, FILE *out) {
     pp->macros = ms_new();
@@ -169,7 +162,6 @@ void pp_set_include_dirs(PP *pp, const char *const *dirs, int n) {
     pp->n_include_dirs = n;
 }
 
-
 /* 由 PP 的当前配置构造词法规则 */
 static LexRules pp_rules(const PP *pp) {
     LexRules r;
@@ -181,14 +173,11 @@ static LexRules pp_rules(const PP *pp) {
     return r;
 }
 
-
 /* 对完整记录做词法分析；quiet 不产生诊断 */
-bool pp_lex(const PP *pp, const char *file, int line, const char *text,
-                   bool quiet, TokVec *out) {
+bool pp_lex(const PP *pp, const char *file, int line, const char *text, bool quiet, TokVec *out) {
     LexRules r = pp_rules(pp);
     return lex_text(&r, file, line, text, quiet, out, NULL);
 }
-
 
 /* ADR-0098：定义处附注按 NASM 的「外层→内层」顺序输出，而帧链是
  * inner→outer，所以递归到链尾再往回发。只有多行宏帧带定义坐标。 */
@@ -198,11 +187,10 @@ static void pp_defs_trace_rev(const TraceFrame *f) {
     }
     pp_defs_trace_rev(f->prev);
     if (!f->single && f->iteration <= 0 && f->def_file && f->def_line > 0) {
-        diag_note_c_at("PP105", f->def_file, f->def_line, 0,
-                       "from macro '%s' defined here", f->name);
+        diag_note_c_at("PP105", f->def_file, f->def_line, 0, "from macro '%s' defined here",
+                       f->name);
     }
 }
-
 
 /* 诊断回溯钩子：宏展开/执行体中发生错误/警告时，由内向外逐帧输出
  * 调用链。多行宏、单行宏展开与 %rep 迭代都建立帧。 */
@@ -211,22 +199,20 @@ static void pp_diag_trace(void *user) {
     for (const TraceFrame *f = pp->trace; f; f = f->prev) {
         if (f->iteration > 0) {
             diag_note_c_at("PP074", f->file, f->line, f->col,
-                           "in %%rep body (iteration %d) from here",
-                           f->iteration);
+                           "in %%rep body (iteration %d) from here", f->iteration);
         } else if (f->single) {
-            diag_note_c_at("PP073", f->file, f->line, f->col,
-                           "in macro '%s' expanded from here", f->name);
+            diag_note_c_at("PP073", f->file, f->line, f->col, "in macro '%s' expanded from here",
+                           f->name);
         } else {
-            diag_note_c_at("PP073", f->file, f->line, f->col,
-                           "in macro '%s' invoked from here", f->name);
+            diag_note_c_at("PP073", f->file, f->line, f->col, "in macro '%s' invoked from here",
+                           f->name);
         }
     }
     pp_defs_trace_rev(pp->trace);
 }
 
-static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
-                      int def_line, const char *text, bool in_macro_body,
-                      int depth);
+static bool exec_line(PP *pp, Src *src, const char *file, int line_no, int def_line,
+                      const char *text, bool in_macro_body, int depth);
 
 bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
     for (;;) {
@@ -256,9 +242,7 @@ bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
             shown += pp->line_off;
         }
         pp->cur_path = src->file;
-        int def_line = src->def_line_nums && src->ip > 0
-                           ? src->def_line_nums[src->ip - 1]
-                           : shown;
+        int def_line = src->def_line_nums && src->ip > 0 ? src->def_line_nums[src->ip - 1] : shown;
         /* ADR-0098：宏体每行的报告坐标同时喂给 PP105 与 `%line` 后缀。
          * 用定义时快照的 %line 偏移——调用点之后再改 %line 不应改写
          * 「定义处」（NASM 3.02 实测）。 */
@@ -268,8 +252,8 @@ bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
                 tf->def_line = def_line + tf->def_off;
             }
         }
-        exec_line(pp, src, pp->line_file ? pp->line_file : src->file, shown,
-                  def_line, text, in_macro_body, depth);
+        exec_line(pp, src, pp->line_file ? pp->line_file : src->file, shown, def_line, text,
+                  in_macro_body, depth);
         if (src->fp) {
             pp->line_off += pp->line_inc - 1;
         }
@@ -277,7 +261,6 @@ bool exec_source(PP *pp, Src *src, bool in_macro_body, int depth) {
     }
     return true;
 }
-
 
 /* 展开链（ADR-0064 D1/D2、ADR-0106 D2）：沿回溯帧**由内向外**，每帧一个
  * 引号字段。普通宏帧写宏名，多轮帧（`name` 为 NULL、`iteration > 0`）写
@@ -313,7 +296,6 @@ static void marker_chain_text(const PP *pp, SBuf *out) {
     }
 }
 
-
 /* ADR-0106 D1：链上每一层宏的**调用点**，写成 `"#at" "<文件>" "<行>"`。
  * 遍历条件必须与上面 marker_chain_text() 的**宏名分支逐字相同**
  * （`iteration > 0 || !name` 跳过），这样第 k 个 `#at` 严格对应链里第 k 个
@@ -332,12 +314,10 @@ static void marker_at_text(const PP *pp, SBuf *out) {
             return;
         }
         n++;
-        sbuf_printf(out, " \"#at\" \"%s\" \"%d\"",
-                    f->file ? f->file : "<unknown>",
+        sbuf_printf(out, " \"#at\" \"%s\" \"%d\"", f->file ? f->file : "<unknown>",
                     f->line > 0 ? f->line : 1);
     }
 }
-
 
 /* ADR-0098：把当前输出行涉及的多行宏帧定义坐标附在链字段之后。
  * 顺序仍是 inner→outer（lang 侧打印附注时逆序），每个宏帧四个引号字段。
@@ -353,11 +333,9 @@ static void marker_defs_text(const PP *pp, SBuf *out) {
             return;
         }
         n++;
-        sbuf_printf(out, " \"#def\" \"%s\" \"%s\" \"%d\"", f->name,
-                    f->def_file, f->def_line);
+        sbuf_printf(out, " \"#def\" \"%s\" \"%s\" \"%d\"", f->name, f->def_file, f->def_line);
     }
 }
-
 
 /* --line-markers：输出行的源位置变化时先写出 %line 标记。
  * 展开链跟在位置之后（ADR-0064 D1）：`%line 7 "a.asm" "m" "@2" "outer"`
@@ -386,7 +364,6 @@ static void set_output_src(PP *pp, const char *file, int line) {
     sbuf_free(&chain);
 }
 
-
 /* 清单的一行（ADR-0070 D2）：行号 + 展开后语句原样；有展开链时行尾追加
  * `; <链>`。语句文本已经按 --whitespace / --empty-ws 渲染完，这里不二次
  * 规范化（D6）。空行不进清单——清单列的是「语句」，与 lang 侧一致。 */
@@ -409,14 +386,12 @@ static void listing_line(PP *pp, const char *text) {
     sbuf_putc(pp->listing, '\n');
 }
 
-
 /* 跟踪 `bits N` / `[bits N]`：`%selbits()` 要靠它选参数（ADR-0077 D7）。
  * 只看语句头两个记号——真正的合法性由汇编器判，预处理器只记状态。 */
 static void track_bits(PP *pp, const TokVec *tv) {
     size_t i = 0;
     bool bracket = false;
-    if (i < tv->n && tv->v[i].kind == TK_PUNCT &&
-        strcmp(tv->v[i].text, "[") == 0) {
+    if (i < tv->n && tv->v[i].kind == TK_PUNCT && strcmp(tv->v[i].text, "[") == 0) {
         bracket = true;
         i++;
     }
@@ -442,7 +417,6 @@ static void track_bits(PP *pp, const TokVec *tv) {
     }
     pp->bits = (int)v;
 }
-
 
 /* 跟踪裸 `section NAME [属性]`：`__?SECT?__` 报的是整段——NASM 的
  * `section` 宏用贪婪的 `1+`，实测 `section .text align=16` 得到的是
@@ -479,7 +453,6 @@ static void track_section(PP *pp, const TokVec *tv) {
     tv_free(&rest);
 }
 
-
 /* 写一条输出语句，并在开清单时同步记一行。 */
 static void pp_write_line(PP *pp, const char *text) {
     fputs(text, pp->out);
@@ -487,9 +460,7 @@ static void pp_write_line(PP *pp, const char *text) {
     fputc('\n', pp->out);
 }
 
-
 static void mark_output_line(PP *pp, const char *file, int line);
-
 
 /* 带行标记写出一行：MASM 的「标签 + 宏调用」（`lbl: name args`）要把标签
  * 先单独成行输出，再展开宏（ADR-0231 D3）。 */
@@ -518,20 +489,18 @@ static void mark_output_line(PP *pp, const char *file, int line) {
     marker_at_text(pp, &ats);
     const char *ats_text = ats.data ? ats.data : "";
     const char *last_ats = pp->last_marker_ats ? pp->last_marker_ats : "";
-    if (pp->have_last_marker && pp->last_marker_line == pp->src_line &&
-        pp->last_marker_file && strcmp(pp->last_marker_file, pp->src_file) == 0 &&
-        pp->last_marker_chain && pp->src_chain &&
-        strcmp(pp->last_marker_chain, pp->src_chain) == 0 &&
-        strcmp(last_defs, defs_text) == 0 && strcmp(last_ats, ats_text) == 0) {
+    if (pp->have_last_marker && pp->last_marker_line == pp->src_line && pp->last_marker_file &&
+        strcmp(pp->last_marker_file, pp->src_file) == 0 && pp->last_marker_chain && pp->src_chain &&
+        strcmp(pp->last_marker_chain, pp->src_chain) == 0 && strcmp(last_defs, defs_text) == 0 &&
+        strcmp(last_ats, ats_text) == 0) {
         sbuf_free(&defs);
         sbuf_free(&ats);
         return;
     }
     bool have_chain = pp->src_chain && pp->src_chain[0];
     if (have_chain || defs_text[0] != '\0' || ats_text[0] != '\0') {
-        fprintf(pp->out, "%%line %d \"%s\" %s%s%s\n", pp->src_line,
-                pp->src_file, have_chain ? pp->src_chain : "", ats_text,
-                defs_text);
+        fprintf(pp->out, "%%line %d \"%s\" %s%s%s\n", pp->src_line, pp->src_file,
+                have_chain ? pp->src_chain : "", ats_text, defs_text);
     } else {
         fprintf(pp->out, "%%line %d \"%s\"\n", pp->src_line, pp->src_file);
     }
@@ -549,9 +518,8 @@ static void mark_output_line(PP *pp, const char *file, int line) {
     pp->last_marker_line = pp->src_line;
 }
 
-static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
-                      int def_line, const char *text, bool in_macro_body,
-                      int depth) {
+static bool exec_line(PP *pp, Src *src, const char *file, int line_no, int def_line,
+                      const char *text, bool in_macro_body, int depth) {
     TokVec tv;
 
     /* __LINE__ 预定义宏取当前执行的逻辑行号：宏体行沿用调用点行号 */
@@ -574,15 +542,13 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         size_t sig = tv_first_significant(&tv);
         CondKind kind;
         CondArg arg;
-        if (sig < tv.n && tv.v[sig].kind == TK_MREF &&
-            cond_lookup(tv.v[sig].text, &kind, &arg)) {
+        if (sig < tv.n && tv.v[sig].kind == TK_MREF && cond_lookup(tv.v[sig].text, &kind, &arg)) {
             if (sig > 0) {
                 tv_remove(&tv, 0, sig);
             }
             if (in_macro_body) {
                 TokVec sub;
-                bool ok =
-                    body_substitute(pp->mframe, &tv, file, line_no, &sub);
+                bool ok = body_substitute(pp->mframe, &tv, file, line_no, &sub);
                 tv_free(&tv);
                 if (!ok) {
                     tv_free(&sub);
@@ -607,8 +573,7 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
      * 未消费的行以代入后的文本重新词法分析，继续走通用渲染路径。 */
     if (pp->masm) {
         char *subst = NULL;
-        MasmResult mr =
-            masm_line(pp, src, file, line_no, text, depth, &subst);
+        MasmResult mr = masm_line(pp, src, file, line_no, text, depth, &subst);
         if (mr == MASM_HANDLED) {
             free(subst);
             tv_free(&tv);
@@ -673,22 +638,20 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
             }
             size_t next = k + 2;
             /* 接受 :: 形式 */
-            if (next < tv.n && tv.v[next].kind == TK_PUNCT &&
-                strcmp(tv.v[next].text, ":") == 0) {
+            if (next < tv.n && tv.v[next].kind == TK_PUNCT && strcmp(tv.v[next].text, ":") == 0) {
                 next++;
             }
             k = next;
             have_label = true;
         }
-        if (have_label && k < tv.n && tv.v[k].kind == TK_IDENT &&
-            !tv.v[k].no_expand && has_multi_macro(pp, tv.v[k].text)) {
+        if (have_label && k < tv.n && tv.v[k].kind == TK_IDENT && !tv.v[k].no_expand &&
+            has_multi_macro(pp, tv.v[k].text)) {
             mark_output_line(pp, file, line_no);
             size_t start = 0;
             size_t p = sig;
             while (p < k) {
                 size_t end = p + 2;
-                if (end < tv.n && tv.v[end].kind == TK_PUNCT &&
-                    strcmp(tv.v[end].text, ":") == 0) {
+                if (end < tv.n && tv.v[end].kind == TK_PUNCT && strcmp(tv.v[end].text, ":") == 0) {
                     end++;
                 }
                 TokVec seg;
@@ -725,8 +688,7 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         }
     }
 
-    if (sig < tv.n && tv.v[sig].kind == TK_MREF &&
-        !mref_is_ctx_name(tv.v[sig].text)) {
+    if (sig < tv.n && tv.v[sig].kind == TK_MREF && !mref_is_ctx_name(tv.v[sig].text)) {
         /* 指令行：注释对语义透明（指令行本身无输出）。
          * 行首是 `%$name`/`%$$name` 时不是指令，落到下面的展开路径
          * （ADR-0079 D2），否则 `%$val equ 7` 会被当成未知指令吞掉。 */
@@ -771,8 +733,7 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
         track_bits(pp, &tv);
         track_section(pp, &tv);
         mark_output_line(pp, file, line_no);
-        if (!pp->line_changed && !in_macro_body &&
-            !tv_has_discarded_comment(&tv)) {
+        if (!pp->line_changed && !in_macro_body && !tv_has_discarded_comment(&tv)) {
             pp_write_line(pp, text); /* 快速路径：字节级恒等 */
         } else {
             SBuf r;
@@ -790,16 +751,15 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no,
     return true;
 }
 
-
 /* 执行一个已打开的输入流（文件或标准输入），不负责关闭 */
 static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
     size_t base = pp->n_cond;
     size_t mbase = masm_cond_depth(pp);
     /* `%line` 的作用域是本文件：进来清零，出去把调用方的状态还回去
      * （`%include` 就是这样嵌套的，ADR-0078 D6） */
-    int         save_off = pp->line_off;
-    int         save_inc = pp->line_inc;
-    char       *save_file = pp->line_file;
+    int save_off = pp->line_off;
+    int save_inc = pp->line_inc;
+    char *save_file = pp->line_file;
     const char *save_path = pp->cur_path;
     pp->line_off = 0;
     pp->line_inc = 1;
@@ -854,7 +814,6 @@ bool pp_process_stream(PP *pp, FILE *fp, const char *name) {
     return diag_error_count() == 0;
 }
 
-
 /* ================================================================
  * 命令行 -D 预定义
  * ================================================================ */
@@ -866,16 +825,15 @@ static bool is_ident_name(const char *s) {
         return false;
     }
     char c = s[0];
-    bool start_ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-                    c == '_' || c == '.' || c == '@' || c == '$' || c == '#';
+    bool start_ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == '.' ||
+                    c == '@' || c == '$' || c == '#';
     if (!start_ok) {
         return false;
     }
     for (const char *p = s + 1; *p; p++) {
         c = *p;
-        bool okc = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-                   (c >= '0' && c <= '9') || c == '_' || c == '.' ||
-                   c == '?' || c == '@' || c == '$' || c == '~' || c == '#';
+        bool okc = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                   c == '_' || c == '.' || c == '?' || c == '@' || c == '$' || c == '~' || c == '#';
         if (!okc) {
             return false;
         }
@@ -889,8 +847,7 @@ bool pp_define_cmdline(PP *pp, const char *def) {
     const char *value = eq ? eq + 1 : "1";
 
     if (!is_ident_name(name)) {
-        diag_error_c("CL002", NULL, 0, "invalid macro name '%s' in -D option",
-                     name);
+        diag_error_c("CL002", NULL, 0, "invalid macro name '%s' in -D option", name);
         free(name);
         return false;
     }
@@ -907,20 +864,17 @@ bool pp_define_cmdline(PP *pp, const char *def) {
     return true;
 }
 
-
 /* 打开输出并初始化预处理器；input_name 只影响诊断与 %include 搜索。
  *
  * `sink` 非 NULL 时直接往它写，跳过「临时文件 + 成功后替换」的落盘逻辑
  * 与 `-M` 分支——调用方（`run_pipeline()`）负责关闭与回收。这条路径
  * 只用于「预处理结果喂给下一段」：用户可见的产物一律走 `output`。 */
-static int run_stream_into(FILE *in, const char *input_name, const char *output,
-                           FILE *sink, const TatumOptions *opt, int pass,
-                           TatumPragmas *pragmas) {
+static int run_stream_into(FILE *in, const char *input_name, const char *output, FILE *sink,
+                           const TatumOptions *opt, int pass, TatumPragmas *pragmas) {
     diag_reset();
 
     bool emit_deps = !sink && opt && opt->emit_dependencies != 0;
-    if (emit_deps && !output &&
-        (!input_name || strcmp(input_name, "<stdin>") == 0)) {
+    if (emit_deps && !output && (!input_name || strcmp(input_name, "<stdin>") == 0)) {
         diag_error_c("CL007", NULL, 0,
                      "dependency output requires an output file "
                      "when reading from standard input");
@@ -965,7 +919,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
     /* 预处理清单（ADR-0070）：先攒在内存里，成功后一次写出——预处理失败
      * 不留半个清单，也就没有清理临时文件的路径（D5）。 */
     const char *list_file = opt ? opt->list_file : NULL;
-    SBuf        listing;
+    SBuf listing;
     sbuf_init(&listing);
     if (list_file) {
         pp.listing = &listing;
@@ -1055,27 +1009,19 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
                 temp_path = outfile_temp_path(output);
                 FILE *df = fopen(temp_path, "w");
                 if (!df) {
-                    diag_error_c("IO003", NULL, 0, "cannot open output file '%s'",
-                                 output);
+                    diag_error_c("IO003", NULL, 0, "cannot open output file '%s'", output);
                     ok = false;
                 } else {
-                    if (rule.len > 0 &&
-                        fwrite(rule.data, 1, rule.len, df) != rule.len) {
-                        diag_error_c("IO004", NULL, 0,
-                                     "cannot write output file '%s'",
-                                     output);
+                    if (rule.len > 0 && fwrite(rule.data, 1, rule.len, df) != rule.len) {
+                        diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
                         ok = false;
                     }
                     if (fclose(df) != 0) {
-                        diag_error_c("IO004", NULL, 0,
-                                     "cannot write output file '%s'",
-                                     output);
+                        diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
                         ok = false;
                     }
                     if (ok && !outfile_commit(temp_path, output)) {
-                        diag_error_c("IO004", NULL, 0,
-                                     "cannot write output file '%s'",
-                                     output);
+                        diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
                         ok = false;
                     }
                 }
@@ -1083,8 +1029,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
                     remove(temp_path);
                 }
                 free(temp_path);
-            } else if ((rule.len > 0 &&
-                        fwrite(rule.data, 1, rule.len, stdout) != rule.len) ||
+            } else if ((rule.len > 0 && fwrite(rule.data, 1, rule.len, stdout) != rule.len) ||
                        fflush(stdout) != 0) {
                 diag_error_c("IO002", NULL, 0, "cannot write to standard output");
                 ok = false;
@@ -1101,8 +1046,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
     if (sink) {
         bool wrote = !ferror(out) && fflush(out) == 0;
         if (!wrote) {
-            diag_error_c("IO004", NULL, 0,
-                         "cannot write preprocessed intermediate for '%s'",
+            diag_error_c("IO004", NULL, 0, "cannot write preprocessed intermediate for '%s'",
                          input_name ? input_name : "<stdin>");
         }
         sbuf_free(&listing);
@@ -1135,8 +1079,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
     /* 清单在产物落盘成功之后才写（ADR-0070 D5）；"-" 走标准输出。 */
     if (ok && list_file) {
         const char *dst = strcmp(list_file, "-") == 0 ? NULL : list_file;
-        if (!outfile_write_text(dst, listing.data ? listing.data : "",
-                                listing.len)) {
+        if (!outfile_write_text(dst, listing.data ? listing.data : "", listing.len)) {
             ok = false;
         }
     }
@@ -1144,14 +1087,12 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
     return ok ? 0 : 1;
 }
 
-
 /* 传统前端的常规入口：产物与清单按 output / list_file 落盘，行为与引入
  * 流水线之前完全一致。 */
 static int run_stream(FILE *in, const char *input_name, const char *output,
                       const TatumOptions *opt) {
     return run_stream_into(in, input_name, output, NULL, opt, 3, NULL);
 }
-
 
 /* 两段串联（ADR-0071 D3）：预处理写进临时流，再交给 lang 阶段。
  * 中间流不落盘；第一段失败立即返回，不级联到汇编阶段（ADR-0039 D2）。 */
@@ -1195,7 +1136,6 @@ static int run_pipeline(FILE *in, const char *input_name, const char *output,
     return rc;
 }
 
-
 /* 按调用方配置创建并绑定诊断上下文；返回之前绑定的上下文。
  * 错误上限（ADR-0039 D6）：0 = 内置默认，-1 = 不限制，N > 0 = 上限。
  *
@@ -1210,8 +1150,7 @@ static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
     DiagWarnStatus bad_warn = DIAG_WARN_OK;
     const char *bad_warn_spec = NULL;
 
-    diag_init(d, opt ? (DiagSink)opt->diag_sink : NULL,
-              opt ? opt->diag_user : NULL);
+    diag_init(d, opt ? (DiagSink)opt->diag_sink : NULL, opt ? opt->diag_user : NULL);
 
     /* 抑制表（ADR-0057）：先收进 Diag，非法规格等 bind 之后再报，
      * 否则诊断会落到 fallback sink 上。 */
@@ -1234,8 +1173,7 @@ static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
         for (int i = 0; i < opt->n_warn_error_specs; i++) {
             const char *spec = opt->warn_error_specs[i];
             int demote = spec && spec[0] == '-';
-            DiagWarnStatus st = diag_add_warn_op(d, demote ? spec + 1 : spec,
-                                                 demote ? 0 : 1);
+            DiagWarnStatus st = diag_add_warn_op(d, demote ? spec + 1 : spec, demote ? 0 : 1);
             if (st != DIAG_WARN_OK && bad_warn == DIAG_WARN_OK) {
                 bad_warn = st;
                 bad_warn_spec = spec;
@@ -1258,20 +1196,14 @@ static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
 
     /* 库调用方给的规格非法：报错但继续（错误计数令退出码为 1）。 */
     if (bad == DIAG_SUPPRESS_IS_ERROR) {
-        diag_error_c("CL017", NULL, 0,
-                     "suppress '%s': error codes cannot be suppressed",
-                     bad_spec);
+        diag_error_c("CL017", NULL, 0, "suppress '%s': error codes cannot be suppressed", bad_spec);
     } else if (bad == DIAG_SUPPRESS_FULL) {
-        diag_error_c("CL019", NULL, 0,
-                     "too many suppress specs (limit %d)",
-                     DIAG_MAX_SUPPRESS);
+        diag_error_c("CL019", NULL, 0, "too many suppress specs (limit %d)", DIAG_MAX_SUPPRESS);
     } else if (bad != DIAG_SUPPRESS_OK) {
-        diag_error_c("CL018", NULL, 0, "invalid suppress spec '%s'",
-                     bad_spec);
+        diag_error_c("CL018", NULL, 0, "invalid suppress spec '%s'", bad_spec);
     }
     if (bad_warn == DIAG_WARN_FULL) {
-        diag_error_c("CL023", NULL, 0,
-                     "too many warning specs (limit %d)",
+        diag_error_c("CL023", NULL, 0, "too many warning specs (limit %d)",
                      (int)TATUM_MAX_SUPPRESS);
     } else if (bad_warn != DIAG_WARN_OK) {
         diag_error_c("CL023", NULL, 0,
@@ -1280,7 +1212,6 @@ static Diag *bind_diag(const TatumOptions *opt, Diag *d) {
     }
     return prev;
 }
-
 
 /* 收尾：按需输出抑制统计（ADR-0059 D5），再解绑。汇总必须发生在解绑
  * 之前——它读的是本次运行绑定的那个 Diag 上的计数。 */
@@ -1291,13 +1222,11 @@ static void finish_diag(Diag *prev, const TatumOptions *opt) {
     diag_unbind(prev);
 }
 
-int tatum_run_file(const char *input, const char *output,
-                   const TatumOptions *opt) {
+int tatum_run_file(const char *input, const char *output, const TatumOptions *opt) {
     Diag diag;
     Diag *prev = bind_diag(opt, &diag);
     if (input && output && outfile_same(input, output)) {
-        diag_error_c("CL010", NULL, 0, "input and output are the same file '%s'",
-                     output);
+        diag_error_c("CL010", NULL, 0, "input and output are the same file '%s'", output);
         finish_diag(prev, opt);
         return 1;
     }
@@ -1329,7 +1258,7 @@ int tatum_run_stream(FILE *input, const char *input_name, const char *output,
     Diag diag;
     Diag *prev = bind_diag(opt, &diag);
     const char *name = input_name ? input_name : "<stdin>";
-    int         rc;
+    int rc;
     switch (opt ? opt->frontend : TATUM_FRONTEND_PREPROC) {
     case TATUM_FRONTEND_LANG:
         rc = lang_run_stream(input, name, output, opt, NULL);

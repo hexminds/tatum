@@ -2,17 +2,14 @@
 
 /* lang_asm_output.c: 清单渲染、对象收尾、ROM 构建与资源释放。 */
 
-
 /* ================================================================
  * 两趟汇编
  * ================================================================ */
 
-void asm_init(Asm *a, const char *file, LangPool *pool,
-                     int *branch_near, bool *failed_stmt,
-                     LangAsmFormat format, int number_overflow, int max_rep,
-                     int nasm, int asm86, int masm, int compat_asm86,
-                     int opt_level, int bin_gap_fill,
-                     const char *const *include_dirs, int n_include_dirs) {
+void asm_init(Asm *a, const char *file, LangPool *pool, int *branch_near, bool *failed_stmt,
+              LangAsmFormat format, int number_overflow, int max_rep, int nasm, int asm86, int masm,
+              int compat_asm86, int opt_level, int bin_gap_fill, const char *const *include_dirs,
+              int n_include_dirs) {
     a->file = file;
     a->pool = pool;
     a->secs = NULL;
@@ -100,9 +97,7 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
                   ? 16
                   : (masm && format == LANG_FMT_BIN
                          ? 16
-                         : (format == LANG_FMT_OMF
-                                ? 16
-                                : (lang_fmt_is_obj32(format) ? 32 : 64)));
+                         : (format == LANG_FMT_OMF ? 16 : (lang_fmt_is_obj32(format) ? 32 : 64)));
     /* ADR-0082 D2：NASM bin 解析器一开始就有空 .text 节，且它是当前节。
      * 这样「先写 .data 再写 .text」的输出顺序与 NASM 一致；空节不占
      * 文件字节，单节源码的产物不变。 */
@@ -143,7 +138,6 @@ void asm_init(Asm *a, const char *file, LangPool *pool,
     a->xref_slots = NULL;
     a->xref_nbuckets = 0;
 }
-
 
 /* 释放节的汇编期重定位表（name 为 reloc_add 的副本）。 */
 static void asm_dispose_relocs(Section *s) {
@@ -307,17 +301,14 @@ bool masm_assign_bases(Asm *a) {
     return true;
 }
 
-
 static int name_idx_cmp(const void *pa, const void *pb) {
     return strcmp(((const NameIdx *)pa)->name, ((const NameIdx *)pb)->name);
 }
 
-
 /* 把名字数组映射成排序下标表。skip_section 为真时跳过节符号：
  * 节名可能与用户符号同名，而节符号只经 sec_idx 引用，按名解析必须
  * 命中用户/extern 符号。返回的数组由调用方 free。 */
-NameIdx *name_idx_build(const LangObjSym *syms, size_t n,
-                               bool skip_section, size_t *out_n) {
+NameIdx *name_idx_build(const LangObjSym *syms, size_t n, bool skip_section, size_t *out_n) {
     *out_n = 0;
     if (n == 0) {
         return NULL;
@@ -337,28 +328,22 @@ NameIdx *name_idx_build(const LangObjSym *syms, size_t n,
     return map;
 }
 
-const NameIdx *name_idx_find(const NameIdx *map, size_t n,
-                                    const char *name) {
+const NameIdx *name_idx_find(const NameIdx *map, size_t n, const char *name) {
     NameIdx key;
     key.name = name;
     key.idx = 0;
-    return n ? (const NameIdx *)bsearch(&key, map, n, sizeof *map,
-                                        name_idx_cmp)
-             : NULL;
+    return n ? (const NameIdx *)bsearch(&key, map, n, sizeof *map, name_idx_cmp) : NULL;
 }
-
 
 /* 重定位项 -> 最终符号下标：sec_idx >= 0 时为节符号（下标 1+sec_idx），
  * 否则在排序表里二分。 */
-static uint32_t asm_reloc_sym_index(const AsmReloc *r, const NameIdx *map,
-                                    size_t nmap) {
+static uint32_t asm_reloc_sym_index(const AsmReloc *r, const NameIdx *map, size_t nmap) {
     if (r->sec_idx >= 0) {
         return (uint32_t)(1 + r->sec_idx);
     }
     const NameIdx *hit = name_idx_find(map, nmap, r->name);
     return hit ? hit->idx : 0; /* 未命中不可达：名字必然来自定义/声明表 */
 }
-
 
 /* 把汇编状态转换为目标对象 IR。
  * 符号表顺序：NULL → 节符号（按节序）→ 用户 LOCAL 符号（按出现序）
@@ -383,10 +368,9 @@ static uint32_t asm_reloc_sym_index(const AsmReloc *r, const NameIdx *map,
 
 #define LST_BYTES_PER_ROW 8
 
-#define LST_BYTES_WIDTH   23 /* 8 字节十六进制加分隔空格：8*3-1 */
+#define LST_BYTES_WIDTH 23 /* 8 字节十六进制加分隔空格：8*3-1 */
 
-#define LST_LINE_WIDTH    5
-
+#define LST_LINE_WIDTH 5
 
 /* 语句源码文本：记号之间单个空格，但逗号、冒号、点号、右括号、右方
  * 括号前不留空格，左括号、左方括号、点号后不留空格（与汇编源码习惯
@@ -396,19 +380,16 @@ static void lst_stmt_src(const LangIrStmt *s, SBuf *out) {
         const char *t = s->v[j].text;
         if (j > 0) {
             const char *prev = s->v[j - 1].text;
-            size_t      plen = strlen(prev);
-            bool        prev_digit =
-                plen > 0 && prev[plen - 1] >= '0' && prev[plen - 1] <= '9';
+            size_t plen = strlen(prev);
+            bool prev_digit = plen > 0 && prev[plen - 1] >= '0' && prev[plen - 1] <= '9';
             /* 远指针的 `seg:off` 冒号后不留空格（ADR-0030 D5）；标签的
              * `label:` 后面要留一空格。二者靠冒号**之前**那个记号区分：
              * 远指针的段是数值字面量（首字符是数字），标签是名字。 */
-            bool after_colon =
-                strcmp(prev, ":") == 0 && j >= 2 &&
-                s->v[j - 2].text[0] >= '0' && s->v[j - 2].text[0] <= '9';
-            bool tight = strcmp(t, ",") == 0 || strcmp(t, ":") == 0 ||
-                         after_colon || (strcmp(t, ".") == 0 && prev_digit) ||
-                         strcmp(t, ")") == 0 || strcmp(t, "]") == 0 ||
-                         strcmp(prev, "(") == 0 || strcmp(prev, "[") == 0 ||
+            bool after_colon = strcmp(prev, ":") == 0 && j >= 2 && s->v[j - 2].text[0] >= '0' &&
+                               s->v[j - 2].text[0] <= '9';
+            bool tight = strcmp(t, ",") == 0 || strcmp(t, ":") == 0 || after_colon ||
+                         (strcmp(t, ".") == 0 && prev_digit) || strcmp(t, ")") == 0 ||
+                         strcmp(t, "]") == 0 || strcmp(prev, "(") == 0 || strcmp(prev, "[") == 0 ||
                          strcmp(prev, ".") == 0;
             if (!tight) {
                 sbuf_putc(out, ' ');
@@ -441,7 +422,7 @@ static int srcref_cmp(const void *pa, const void *pb) {
 static int xref_order_cmp(const void *pa, const void *pb) {
     const XrefOrder *x = (const XrefOrder *)pa;
     const XrefOrder *y = (const XrefOrder *)pb;
-    int              c = strcmp(x->name, y->name);
+    int c = strcmp(x->name, y->name);
     if (c) {
         return c;
     }
@@ -451,7 +432,6 @@ static int xref_order_cmp(const void *pa, const void *pb) {
     return (x->col > y->col) - (x->col < y->col);
 }
 
-
 /* 聚合排序：(最小引用行, 首次引用序)。第二个键不能省——原先的插入排序
  * 在最小行相等时保持创建序，只按最小行排会让「同一行引用两个符号」
  * （如 `dw A-B`）的输出次序变得不确定（ADR-0034 D3）。 */
@@ -459,16 +439,13 @@ static int xref_agg_cmp(const void *pa, const void *pb) {
     const XrefAgg *x = (const XrefAgg *)pa;
     const XrefAgg *y = (const XrefAgg *)pb;
     if (x->refs[0].line != y->refs[0].line) {
-        return (x->refs[0].line > y->refs[0].line) -
-               (x->refs[0].line < y->refs[0].line);
+        return (x->refs[0].line > y->refs[0].line) - (x->refs[0].line < y->refs[0].line);
     }
     if (x->refs[0].col != y->refs[0].col) {
-        return (x->refs[0].col > y->refs[0].col) -
-               (x->refs[0].col < y->refs[0].col);
+        return (x->refs[0].col > y->refs[0].col) - (x->refs[0].col < y->refs[0].col);
     }
     return (x->first_seen > y->first_seen) - (x->first_seen < y->first_seen);
 }
-
 
 /* 清单里的位置一律过一遍源位置表（ADR-0063 D5/D6）：输入带 `%line` 标记时
  * 给出源行，不带时原样返回 `.pp` 行号（既有 golden 因此零改动）。 */
@@ -476,7 +453,6 @@ static int src_line_of(const LangSrcMap *m, int pp_line) {
     const LangSrcMark *mk = lang_srcmap_find(m, pp_line);
     return mk ? mk->src_line : pp_line;
 }
-
 
 /* 该 `.pp` 行的引用是否落在宏体内；是则列号没有源意义（ADR-0063 D6）。
  * 不能由「链非空」推出来：顶层 `%rep` 的链只有 `@n`，它的列号有效
@@ -486,8 +462,7 @@ static bool src_in_macro(const LangSrcMap *m, int pp_line) {
     return mk && mk->in_macro;
 }
 
-static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
-                                   SBuf *out, int addr_w) {
+static void render_listing_symbols(const Asm *a, const LangSrcMap *smap, SBuf *out, int addr_w) {
     size_t name_w = 16;
     size_t sec_w = 4;
     for (size_t k = 0; k < a->n_sym_order; k++) {
@@ -514,8 +489,8 @@ static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
     }
     sbuf_printf(out, "\n; symbols (%zu)\n", n_def);
     if (n_def > 0) {
-        sbuf_printf(out, "%-*s  %-*s  %-*s  %s\n", (int)name_w, "name", addr_w,
-                    "value", (int)sec_w, "sec", "line");
+        sbuf_printf(out, "%-*s  %-*s  %-*s  %s\n", (int)name_w, "name", addr_w, "value", (int)sec_w,
+                    "sec", "line");
     }
     for (size_t k = 0; k < a->n_sym_order; k++) {
         const LangObjSym *sy = &a->sym_order[k];
@@ -523,12 +498,9 @@ static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
             continue;
         }
         const LangSymbol *def = lang_symtab_find(&a->syms, sy->name);
-        uint64_t          v =
-            a->org_base + a->secs[sy->section].file_off + sy->offset;
-        sbuf_printf(out, "%-*s  %0*" PRIX64 "  %-*s  %d\n", (int)name_w,
-                    sy->name, addr_w, v, (int)sec_w,
-                    a->secs[sy->section].name,
-                    def ? src_line_of(smap, def->line) : 0);
+        uint64_t v = a->org_base + a->secs[sy->section].file_off + sy->offset;
+        sbuf_printf(out, "%-*s  %0*" PRIX64 "  %-*s  %d\n", (int)name_w, sy->name, addr_w, v,
+                    (int)sec_w, a->secs[sy->section].name, def ? src_line_of(smap, def->line) : 0);
     }
 
     /* 交叉引用：按符号聚合。xrefs 已按 (名字, 行) 去重（ADR-0034 D1），
@@ -546,7 +518,7 @@ static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
         qsort(ord, a->n_xrefs, sizeof *ord, xref_order_cmp);
     }
     XrefAgg *aggs = NULL;
-    size_t   n_aggs = 0, cap_aggs = 0;
+    size_t n_aggs = 0, cap_aggs = 0;
     for (size_t k = 0; k < a->n_xrefs;) {
         size_t end = k + 1;
         while (end < a->n_xrefs && strcmp(ord[end].name, ord[k].name) == 0) {
@@ -593,16 +565,14 @@ static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
         SrcRef *refs = (SrcRef *)xmalloc(aggs[k].n * sizeof *refs);
         for (size_t q = 0; q < aggs[k].n; q++) {
             refs[q].line = src_line_of(smap, aggs[k].refs[q].line);
-            refs[q].col = src_in_macro(smap, aggs[k].refs[q].line)
-                              ? -1
-                              : aggs[k].refs[q].col;
+            refs[q].col = src_in_macro(smap, aggs[k].refs[q].line) ? -1 : aggs[k].refs[q].col;
             refs[q].acc = aggs[k].refs[q].acc;
         }
         qsort(refs, aggs[k].n, sizeof *refs, srcref_cmp);
-        int       prev_line = -1;
-        int       prev_col = -1; /* -1 = 该条不带列 */
+        int prev_line = -1;
+        int prev_col = -1; /* -1 = 该条不带列 */
         RefAccess prev_acc = REF_ACC_NONE;
-        bool      any = false;
+        bool any = false;
         for (size_t q = 0; q < aggs[k].n; q++) {
             /* 同位置同访问只印一次；同位置上不同访问的两条都留（ADR-0065
              * D5：宏体里的读与写会映射到同一个调用点行）。 */
@@ -612,11 +582,10 @@ static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
             }
             const char *acc_text = ref_access_text(refs[q].acc);
             if (refs[q].col < 0) {
-                sbuf_printf(out, any ? ", %d %s" : "%d %s", refs[q].line,
-                            acc_text);
+                sbuf_printf(out, any ? ", %d %s" : "%d %s", refs[q].line, acc_text);
             } else {
-                sbuf_printf(out, any ? ", %d:%d %s" : "%d:%d %s",
-                            refs[q].line, refs[q].col, acc_text);
+                sbuf_printf(out, any ? ", %d:%d %s" : "%d:%d %s", refs[q].line, refs[q].col,
+                            acc_text);
             }
             any = true;
             prev_line = refs[q].line;
@@ -630,7 +599,6 @@ static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
     free(aggs);
 }
 
-
 /* 统计附录（ADR-0060 / TC-091）：每段一行 + 总计一行。
  *
  * 口径（ADR-0060 D2）：`size` 是字节，其余三列都是「条」。`stmts` 是
@@ -642,8 +610,7 @@ static void render_listing_symbols(const Asm *a, const LangSrcMap *smap,
  * 段号无效的记录（第一趟失败的语句，`sec == -1`）计入总计但不进任何段行，
  * 所以**总计可能大于各行之和**——那正是「有语句没归到段」的意思。
  * `nobits` 段与空段照列：前者 `size` 有值而两条为 0，后者全 0。 */
-static void render_listing_stats(const Asm *a, const LangIr *ir, SBuf *out,
-                                 int addr_w) {
+static void render_listing_stats(const Asm *a, const LangIr *ir, SBuf *out, int addr_w) {
     size_t nsec = a->n_secs;
     size_t *stmts = (size_t *)xmalloc((nsec ? nsec : 1) * sizeof *stmts);
     size_t *insns = (size_t *)xmalloc((nsec ? nsec : 1) * sizeof *insns);
@@ -655,9 +622,9 @@ static void render_listing_stats(const Asm *a, const LangIr *ir, SBuf *out,
     size_t t_stmts = 0, t_insns = 0, t_data = 0;
     for (size_t i = 0; i < ir->n; i++) {
         const LstRec *r = &a->list[i];
-        const bool    ok = (r->sec >= 0) && ((size_t)r->sec < nsec);
-        const bool    is_data = (r->kind == LST_KIND_DATA);
-        const bool    is_insn = (r->kind == LST_KIND_INSN) && r->b_len > 0;
+        const bool ok = (r->sec >= 0) && ((size_t)r->sec < nsec);
+        const bool is_data = (r->kind == LST_KIND_DATA);
+        const bool is_insn = (r->kind == LST_KIND_INSN) && r->b_len > 0;
         t_stmts++;
         t_insns += is_insn ? 1 : 0;
         t_data += is_data ? 1 : 0;
@@ -676,36 +643,31 @@ static void render_listing_stats(const Asm *a, const LangIr *ir, SBuf *out,
         }
     }
 
-    sbuf_printf(out, "\n; stats (%zu section%s)\n", nsec,
-                nsec == 1 ? "" : "s");
+    sbuf_printf(out, "\n; stats (%zu section%s)\n", nsec, nsec == 1 ? "" : "s");
     if (nsec > 0) {
-        sbuf_printf(out, "%-*s  %-*s  %5s  %5s  %5s\n", (int)name_w, "name",
-                    addr_w, "size", "stmts", "insns", "data");
+        sbuf_printf(out, "%-*s  %-*s  %5s  %5s  %5s\n", (int)name_w, "name", addr_w, "size",
+                    "stmts", "insns", "data");
         uint64_t t_size = 0;
         for (size_t k = 0; k < nsec; k++) {
             t_size += a->secs[k].size;
-            sbuf_printf(out, "%-*s  %0*" PRIX64 "  %5zu  %5zu  %5zu\n",
-                        (int)name_w, a->secs[k].name, addr_w,
-                        a->secs[k].size, stmts[k], insns[k], data[k]);
+            sbuf_printf(out, "%-*s  %0*" PRIX64 "  %5zu  %5zu  %5zu\n", (int)name_w,
+                        a->secs[k].name, addr_w, a->secs[k].size, stmts[k], insns[k], data[k]);
         }
-        sbuf_printf(out, "%-*s  %0*" PRIX64 "  %5zu  %5zu  %5zu\n",
-                    (int)name_w, "; total", addr_w, t_size, t_stmts, t_insns,
-                    t_data);
+        sbuf_printf(out, "%-*s  %0*" PRIX64 "  %5zu  %5zu  %5zu\n", (int)name_w, "; total", addr_w,
+                    t_size, t_stmts, t_insns, t_data);
     } else {
-        sbuf_printf(out, "%-*s  %0*" PRIX64 "  %5zu  %5zu  %5zu\n",
-                    (int)name_w, "; total", addr_w, (uint64_t)0, t_stmts,
-                    t_insns, t_data);
+        sbuf_printf(out, "%-*s  %0*" PRIX64 "  %5zu  %5zu  %5zu\n", (int)name_w, "; total", addr_w,
+                    (uint64_t)0, t_stmts, t_insns, t_data);
     }
     free(stmts);
     free(insns);
     free(data);
 }
 
-
 /* 源位置表里出现过的不同源文件数（0 表示没有标记）。`*first` 给出第一个。 */
 static size_t smap_sources(const LangSrcMap *m, const char **first) {
     const char *prev = NULL;
-    size_t      n = 0;
+    size_t n = 0;
     for (size_t i = 0; i < m->n; i++) {
         const char *f = m->v[i].file;
         if (!f || (prev && strcmp(prev, f) == 0)) {
@@ -722,11 +684,10 @@ static size_t smap_sources(const LangSrcMap *m, const char **first) {
 
 void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
     const LangSrcMap *smap = &ir->srcmap;
-    const char       *src0 = NULL;
-    const size_t      n_src = smap_sources(smap, &src0);
+    const char *src0 = NULL;
+    const size_t n_src = smap_sources(smap, &src0);
 
-    sbuf_printf(out, "; tatum listing for %s",
-                a->file ? a->file : "<input>");
+    sbuf_printf(out, "; tatum listing for %s", a->file ? a->file : "<input>");
     /* 有标记才补源文件（ADR-0063 D7）：无标记时表头一字不动，既有 golden
      * 零改动。多源（%include）时只点第一个，其余在中途用 `; source` 标出。
      * 流水线模式（ADR-0071 D8）下喂给 lang 的输入名就是源文件本身，此时
@@ -740,24 +701,23 @@ void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
         }
     }
     sbuf_putc(out, '\n');
-    sbuf_printf(out, "; format %s\n",
-                lang_fmt_name(a->format));
+    sbuf_printf(out, "; format %s\n", lang_fmt_name(a->format));
 
     /* 地址列宽按文件末尾的位宽决定：同一份清单内列宽一致，便于逐行对照 */
     const int addr_w = (a->bits == 16) ? 4 : 8;
 
-    int         last_sec = -2; /* -1 也合法：尚未进入任何段 */
+    int last_sec = -2;                          /* -1 也合法：尚未进入任何段 */
     const char *last_src = n_src ? src0 : NULL; /* 中途换源文件时打一行 */
     for (size_t i = 0; i < ir->n; i++) {
-        const LangIrStmt  *s = &ir->v[i];
-        const LstRec      *r = &a->list[i];
+        const LangIrStmt *s = &ir->v[i];
+        const LstRec *r = &a->list[i];
         /* `[list -]` 之后的行不输出（ADR-0210 D3）；布局、字节、符号区与
          * 统计不受影响，只跳过这一行的渲染。 */
         if (!r->listed) {
             continue;
         }
         const LangSrcMark *mk = lang_srcmap_find(smap, s->line);
-        const int          row_line = mk ? mk->src_line : s->line;
+        const int row_line = mk ? mk->src_line : s->line;
 
         /* 第一趟失败的语句（ADR-0039 D5 继续收错之后可能出现）记录停在初值
          * 上：sec = -1、无地址无字节。段号只在这里越界一次判定，下面沿用。 */
@@ -780,10 +740,9 @@ void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
             addr += a->secs[r->sec].file_off + r->off;
         }
         const unsigned char *bytes = NULL;
-        size_t               n = 0;
+        size_t n = 0;
         if (has_sec && r->b_len > 0) {
-            bytes = (const unsigned char *)a->secs[r->sec].bytes.data +
-                    r->b_off;
+            bytes = (const unsigned char *)a->secs[r->sec].bytes.data + r->b_off;
             n = r->b_len;
         }
 
@@ -807,8 +766,8 @@ void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
 
             SBuf hex;
             sbuf_init(&hex);
-            for (size_t j = row * LST_BYTES_PER_ROW;
-                 j < n && j < (row + 1) * LST_BYTES_PER_ROW; j++) {
+            for (size_t j = row * LST_BYTES_PER_ROW; j < n && j < (row + 1) * LST_BYTES_PER_ROW;
+                 j++) {
                 if (j > row * LST_BYTES_PER_ROW) {
                     sbuf_putc(&hex, ' ');
                 }
@@ -820,9 +779,7 @@ void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
             sbuf_free(&hex);
 
             if (row == 0 && src.len > 0) {
-                size_t hexlen = n > LST_BYTES_PER_ROW
-                                    ? LST_BYTES_WIDTH
-                                    : (n ? n * 3 - 1 : 0);
+                size_t hexlen = n > LST_BYTES_PER_ROW ? LST_BYTES_WIDTH : (n ? n * 3 - 1 : 0);
                 if (hexlen < LST_BYTES_WIDTH) {
                     lst_indent(out, LST_BYTES_WIDTH - hexlen);
                 }
@@ -851,7 +808,6 @@ void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
     render_listing_stats(a, ir, out, addr_w);
 }
 
-
 /* NASM `[map]` 的文本骨架（ADR-0212 / TC-300）：以 tatum 自己的首行
  * 声明来源，列宽与 NASM 3.02 实测对齐；缺失的段属性写 `not defined`。 */
 static void map_rule(SBuf *out, const char *prefix, const char *text) {
@@ -864,11 +820,9 @@ static void map_rule(SBuf *out, const char *prefix, const char *text) {
     sbuf_putc(out, '\n');
 }
 
-
 static const char *map_sec_name(const Section *s) {
     return s->name && s->name[0] ? s->name : ".text";
 }
-
 
 static void map_section_rule(SBuf *out, const char *name) {
     size_t n = 13 + strlen(name) + 1; /* "---- Section " + 名字 + 空格 */
@@ -880,46 +834,38 @@ static void map_section_rule(SBuf *out, const char *name) {
     sbuf_putc(out, '\n');
 }
 
-
 static void map_kv_hex(SBuf *out, const char *key, uint64_t v) {
     sbuf_printf(out, "%-8s%19llX\n", key, (unsigned long long)v);
 }
-
 
 static void map_kv_dec(SBuf *out, const char *key, uint64_t v) {
     sbuf_printf(out, "%-8s%19llu\n", key, (unsigned long long)v);
 }
 
-
 void render_map(const Asm *a, const char *output_name, SBuf *out) {
     map_rule(out, "- ", "tatum Map file ");
     sbuf_printf(out, "\nSource file:  %s\n", a->file ? a->file : "");
-    sbuf_printf(out, "Output file:  %s\n",
-                output_name && output_name[0] ? output_name : "-");
+    sbuf_printf(out, "Output file:  %s\n", output_name && output_name[0] ? output_name : "-");
     map_rule(out, "\n-- Program origin ", "");
     sbuf_printf(out, "\n%08llX\n", (unsigned long long)a->org_base);
     map_rule(out, "\n-- Sections (summary) ", "");
-    sbuf_printf(out,
-                "\nVstart            Start             Stop              "
-                "Length    Class     Name\n");
+    sbuf_printf(out, "\nVstart            Start             Stop              "
+                     "Length    Class     Name\n");
     for (size_t i = 0; i < a->n_secs; i++) {
         const Section *s = &a->secs[i];
-        uint64_t       start = a->org_base + s->file_off;
-        uint64_t       stop = start + s->size;
-        const char    *cls =
-            s->type == LANG_SEC_NOBITS ? "nobits" : "progbits";
-        sbuf_printf(out, "%16llX%18llX%18llX  %08llX  %-8s  %s\n",
-                    (unsigned long long)start, (unsigned long long)start,
-                    (unsigned long long)stop, (unsigned long long)s->size, cls,
-                    map_sec_name(s));
+        uint64_t start = a->org_base + s->file_off;
+        uint64_t stop = start + s->size;
+        const char *cls = s->type == LANG_SEC_NOBITS ? "nobits" : "progbits";
+        sbuf_printf(out, "%16llX%18llX%18llX  %08llX  %-8s  %s\n", (unsigned long long)start,
+                    (unsigned long long)start, (unsigned long long)stop,
+                    (unsigned long long)s->size, cls, map_sec_name(s));
     }
     if (a->map_all) {
         map_rule(out, "\n-- Sections (detailed) ", "");
         for (size_t i = 0; i < a->n_secs; i++) {
             const Section *s = &a->secs[i];
-            uint64_t       start = a->org_base + s->file_off;
-            const char    *cls =
-                s->type == LANG_SEC_NOBITS ? "nobits" : "progbits";
+            uint64_t start = a->org_base + s->file_off;
+            const char *cls = s->type == LANG_SEC_NOBITS ? "nobits" : "progbits";
             map_section_rule(out, map_sec_name(s));
             sbuf_putc(out, '\n');
             sbuf_printf(out, "%-11s%s\n", "class:", cls);
@@ -961,10 +907,8 @@ void render_map(const Asm *a, const char *output_name, SBuf *out) {
                 if (y->section != (int)si || y->section_sym) {
                     continue;
                 }
-                uint64_t addr =
-                    a->org_base + a->secs[si].file_off + y->offset;
-                sbuf_printf(out, "%16llX%18llX  %s\n",
-                            (unsigned long long)addr,
+                uint64_t addr = a->org_base + a->secs[si].file_off + y->offset;
+                sbuf_printf(out, "%16llX%18llX  %s\n", (unsigned long long)addr,
                             (unsigned long long)addr, y->name);
             }
         }
@@ -972,13 +916,12 @@ void render_map(const Asm *a, const char *output_name, SBuf *out) {
     sbuf_putc(out, '\n');
 }
 
-
 /* ASM86 绝对段的 ROM 映像（ADR-0162 D4）。把各绝对段的初始化区间复制到
  * 一个连续窗口，替换所有节缓冲；随后既有的 bin writer 直接输出该窗口。
  * 无 `--rom-size` 时按 [最小初始化地址, 最大结束地址] 紧凑输出。 */
 bool asm86_build_rom(Asm *a, const LangAsmOptions *opt) {
     uint64_t min_addr = 0, max_addr = 0;
-    bool     have = false;
+    bool have = false;
 
     for (size_t k = 0; k < a->n_secs; k++) {
         Section *s = &a->secs[k];
@@ -1009,8 +952,7 @@ bool asm86_build_rom(Asm *a, const LangAsmOptions *opt) {
     uint64_t win_len = max_addr - min_addr;
     if (size > 0) {
         if ((size & (size - 1)) != 0) {
-            diag_error_c_at("AS263", a->file, 0, 0,
-                            "ROM size must be a power of two");
+            diag_error_c_at("AS263", a->file, 0, 0, "ROM size must be a power of two");
             return false;
         }
         win_start = (min_addr / size) * size;
@@ -1108,8 +1050,8 @@ void asm_finalize_obj(Asm *a, LangObj *obj) {
     obj->bin_section_align = a->nasm && a->format == LANG_FMT_BIN;
     obj->org_base = obj->bin_section_align ? a->org_base : 0;
     for (size_t k = 0; k < a->n_secs; k++) {
-        Section  *s = &a->secs[k];
-        int       idx = lang_obj_add_section(obj, s->name);
+        Section *s = &a->secs[k];
+        int idx = lang_obj_add_section(obj, s->name);
         LangObjSection *os = &obj->secs[(size_t)idx];
         os->type = s->type;
         os->flags = s->flags;
@@ -1119,8 +1061,7 @@ void asm_finalize_obj(Asm *a, LangObj *obj) {
         if (obj->bin_section_align) {
             os->align = s->attr_align;
         } else {
-            os->align = s->attr_align > s->max_align ? s->attr_align
-                                                     : s->max_align;
+            os->align = s->attr_align > s->max_align ? s->attr_align : s->max_align;
         }
         os->align_declared = s->align_declared;
         os->bits = (uint8_t)s->bits; /* ADR-0224：OMF 按节位宽写 P 位 */
@@ -1144,8 +1085,8 @@ void asm_finalize_obj(Asm *a, LangObj *obj) {
             if ((pass == 0) == rec->global) { /* pass0=LOCAL, pass1=GLOBAL */
                 continue;
             }
-            size_t si = lang_obj_add_sym(obj, rec->name, rec->section,
-                                         rec->offset, rec->global, false);
+            size_t si =
+                lang_obj_add_sym(obj, rec->name, rec->section, rec->offset, rec->global, false);
             obj->syms[si].sym_type = rec->sym_type;
             /* 默认 bind 已由 lang_obj_add_sym 按 global 派生；只有 weak 这类
              * 显式非 LOCAL 声明才覆盖（ADR-0093 D4）。 */
@@ -1161,16 +1102,14 @@ void asm_finalize_obj(Asm *a, LangObj *obj) {
     }
     /* 重定位转换必须在符号表就绪后：普通/外部符号按名解析下标。
      * 名字表只建一次，循环内二分（ADR-0033 D3）。 */
-    size_t  reloc_map_n = 0;
-    NameIdx *reloc_map = name_idx_build(obj->syms, obj->n_syms, true,
-                                        &reloc_map_n);
+    size_t reloc_map_n = 0;
+    NameIdx *reloc_map = name_idx_build(obj->syms, obj->n_syms, true, &reloc_map_n);
     for (size_t k = 0; k < a->n_secs; k++) {
         Section *s = &a->secs[k];
         for (size_t r = 0; r < s->n_relocs; r++) {
-            lang_obj_add_reloc(obj, (int)k, s->relocs[r].offset,
-                               s->relocs[r].type, s->relocs[r].addend,
-                               asm_reloc_sym_index(&s->relocs[r], reloc_map,
-                                                   reloc_map_n));
+            lang_obj_add_reloc(obj, (int)k, s->relocs[r].offset, s->relocs[r].type,
+                               s->relocs[r].addend,
+                               asm_reloc_sym_index(&s->relocs[r], reloc_map, reloc_map_n));
         }
     }
     free(reloc_map);

@@ -46,16 +46,16 @@ typedef enum {
 typedef struct {
     LangTokKind kind;
     const char *text; /* 借用驻留池（ADR-0037），不释放 */
-    int         line;
-    int         col;
+    int line;
+    int col;
 } LangTok;
 
 typedef struct {
     LangTok *v;
-    size_t   n, cap;
+    size_t n, cap;
     /* 方言标记（ADR-0231 D2）：MASM 下 `name = expr` 是等价伪指令而不是
      * tatum 语言的赋值语句，解析器据此分类语句。 */
-    int      masm;
+    int masm;
 } LangTokVec;
 
 typedef struct {
@@ -89,8 +89,8 @@ bool lang_parse_int_asm86(const char *text, int64_t *out);
  * 在 pool 里并在记号生命周期内借用它，因此 pool 必须晚于 out 释放。
  * 成功返回 true，out 以 LANG_TOK_EOF 结尾；词法错误经 diag 上报并
  * 返回 false，此时 out 中保留已扫描到的记号，调用方仍需释放。 */
-bool lang_lex(const char *file, const char *text, const LangLexOptions *opt,
-              LangPool *pool, LangTokVec *out);
+bool lang_lex(const char *file, const char *text, const LangLexOptions *opt, LangPool *pool,
+              LangTokVec *out);
 
 /* 调试转储：把记号流渲染为每记号一行的文本（--dump-tokens）。
  * 格式：<line>:<col> <KIND> "<escaped text>"；KIND 取 IDENT / NUMBER /

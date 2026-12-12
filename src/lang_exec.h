@@ -21,7 +21,7 @@
  * false，out 中已生成的部分语句仍然有效，由调用方释放。
  * 展开产生的新文本（新鲜名、重写后的记号）驻留在 pool 里；pool 必须
  * 晚于 out 与 mod 释放（ADR-0037）。 */
-bool lang_exec(const char *file, const LangModule *mod,
-               const TatumOptions *opt, LangPool *pool, LangIr *out);
+bool lang_exec(const char *file, const LangModule *mod, const TatumOptions *opt, LangPool *pool,
+               LangIr *out);
 
 #endif /* TATUM_LANG_EXEC_H */

@@ -2,7 +2,6 @@
 
 /* preproc_macro.c: 多行宏执行、%rep、%push/%pop/%repl、%stacksize/%arg/%local、%rotate。 */
 
-
 /* 当前宏调用是否已用 %local 声明该名字 */
 static bool is_local_name(const MacroFrame *mf, const char *name) {
     for (size_t i = 0; i < mf->n_locals; i++) {
@@ -13,7 +12,6 @@ static bool is_local_name(const MacroFrame *mf, const char *name) {
     return false;
 }
 
-
 /* %local name1, name2, ...：声明当前多行宏调用内的局部标识符。
  * 声明只影响后续宏体行；同一调用中重复声明报错。 */
 static void handle_local_typed(PP *pp, const char *file, TokVec *tv);
@@ -22,8 +20,8 @@ void handle_local(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
     /* 带类型的形态是 TASM 局部变量（`%local t:dword`），与宏局部标签
      * 同名不同义，按冒号区分（ADR-0079 D5）。 */
-    if (tv->n >= 4 && tv->v[1].kind == TK_IDENT &&
-        tv->v[2].kind == TK_PUNCT && strcmp(tv->v[2].text, ":") == 0) {
+    if (tv->n >= 4 && tv->v[1].kind == TK_IDENT && tv->v[2].kind == TK_PUNCT &&
+        strcmp(tv->v[2].text, ":") == 0) {
         handle_local_typed(pp, file, tv);
         return;
     }
@@ -41,8 +39,7 @@ void handle_local(PP *pp, const char *file, TokVec *tv) {
         diag_error_c("PP037", file, line, "%%local requires at least one name");
         return;
     }
-    if (tv->v[end - 1].kind == TK_PUNCT &&
-        strcmp(tv->v[end - 1].text, ",") == 0) {
+    if (tv->v[end - 1].kind == TK_PUNCT && strcmp(tv->v[end - 1].text, ",") == 0) {
         diag_error_c("PP038", file, line, "%%local expects identifier names");
         return;
     }
@@ -50,8 +47,8 @@ void handle_local(PP *pp, const char *file, TokVec *tv) {
     size_t start = 1;
     while (start < end) {
         size_t stop = start;
-        while (stop < end && !(tv->v[stop].kind == TK_PUNCT &&
-                               strcmp(tv->v[stop].text, ",") == 0)) {
+        while (stop < end &&
+               !(tv->v[stop].kind == TK_PUNCT && strcmp(tv->v[stop].text, ",") == 0)) {
             stop++;
         }
         if (stop - start != 1 || tv->v[start].kind != TK_IDENT) {
@@ -60,8 +57,7 @@ void handle_local(PP *pp, const char *file, TokVec *tv) {
         }
         const char *nm = tv->v[start].text;
         if (is_local_name(mf, nm)) {
-            diag_error_c("PP039", file, line, "local name '%s' already declared",
-                         nm);
+            diag_error_c("PP039", file, line, "local name '%s' already declared", nm);
             return;
         }
         if (mf->n_locals == mf->cap_locals) {
@@ -77,7 +73,6 @@ void handle_local(PP *pp, const char *file, TokVec *tv) {
         start = stop + 1;
     }
 }
-
 
 /* %rotate：把当前宏的实参列表左移 n 位（n 可为负，等价右移） */
 void handle_rotate(PP *pp, const char *file, TokVec *tv) {
@@ -132,11 +127,8 @@ void handle_rotate(PP *pp, const char *file, TokVec *tv) {
     free(tmp);
 }
 
-
 /* 当前宏是否已被 %exitmacro 终止 */
-bool macro_exiting(const PP *pp) {
-    return pp->mframe && pp->mframe->exit;
-}
+bool macro_exiting(const PP *pp) { return pp->mframe && pp->mframe->exit; }
 
 void handle_exitmacro(PP *pp, const char *file, TokVec *tv) {
     if (!pp->mframe) {
@@ -146,7 +138,6 @@ void handle_exitmacro(PP *pp, const char *file, TokVec *tv) {
     }
     pp->mframe->exit = true;
 }
-
 
 /* ---------------- 上下文栈（%push/%pop/%repl，ADR-0079） ---------------- */
 
@@ -165,15 +156,13 @@ static bool ctx_grow(PP *pp, const char *file, int line) {
     return true;
 }
 
-
 /* 上下文名之后的杂物：NASM 只告警并忽略，这里同义（PP093）。 */
 static void ctx_warn_trailing(const char *file, const TokVec *tv, size_t from) {
     if (from < tv->n) {
-        diag_warn_c("PP093", file, tv->v[from].line,
-                    "trailing garbage after '%%%s' ignored", tv->v[0].text);
+        diag_warn_c("PP093", file, tv->v[from].line, "trailing garbage after '%%%s' ignored",
+                    tv->v[0].text);
     }
 }
-
 
 /* %push [name]：压入新上下文；省略名字时是匿名上下文（name = NULL） */
 void handle_push(PP *pp, const char *file, TokVec *tv) {
@@ -182,8 +171,7 @@ void handle_push(PP *pp, const char *file, TokVec *tv) {
     const char *name = NULL;
     if (end > 1) {
         if (tv->v[1].kind != TK_IDENT) {
-            diag_error_c("PP044", file, line,
-                         "%%push expects a context identifier");
+            diag_error_c("PP044", file, line, "%%push expects a context identifier");
             return;
         }
         name = tv->v[1].text;
@@ -220,16 +208,14 @@ void handle_pop(PP *pp, const char *file, TokVec *tv) {
     }
     if (end > 1) {
         if (tv->v[1].kind != TK_IDENT) {
-            diag_error_c("PP045", file, line,
-                         "%%pop expects a context identifier");
+            diag_error_c("PP045", file, line, "%%pop expects a context identifier");
             return;
         }
         /* 名字比较**大小写不敏感**（NASM 源码 nasm_stricmp）；
          * 不匹配时**不弹栈**——否则后续 %$name 会整体错位。 */
         const char *topname = pp->ctx[pp->n_ctx - 1].name;
         if (!topname || strcasecmp(topname, tv->v[1].text) != 0) {
-            diag_error_c("PP092", file, line,
-                         "'%%pop' in wrong context: %s, expected %s",
+            diag_error_c("PP092", file, line, "'%%pop' in wrong context: %s, expected %s",
                          topname ? topname : "anonymous", tv->v[1].text);
             return;
         }
@@ -240,7 +226,6 @@ void handle_pop(PP *pp, const char *file, TokVec *tv) {
     ctx_pop(pp);
 }
 
-
 /* %repl [name]：替换栈顶上下文的名称；省略名字时变为匿名 */
 void handle_repl(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
@@ -248,8 +233,7 @@ void handle_repl(PP *pp, const char *file, TokVec *tv) {
     const char *name = NULL;
     if (end > 1) {
         if (tv->v[1].kind != TK_IDENT) {
-            diag_error_c("PP047", file, line,
-                         "%%repl expects a context identifier");
+            diag_error_c("PP047", file, line, "%%repl expects a context identifier");
             return;
         }
         name = tv->v[1].text;
@@ -266,7 +250,6 @@ void handle_repl(PP *pp, const char *file, TokVec *tv) {
     pp->ctx[pp->n_ctx - 1].name = nname;
 }
 
-
 /* ---------------- 栈帧指令（%stacksize/%arg/%local，ADR-0079 D5） -------- */
 
 /* 尺寸名 → 字节数（NASM 的 TOKEN_SIZE 表，与 parse_size 同源）。
@@ -276,8 +259,8 @@ static int size_by_name(const char *s) {
         const char *name;
         int bytes;
     } tab[] = {
-        { "byte", 1 },   { "word", 2 },   { "dword", 4 },  { "qword", 8 },
-        { "tword", 10 }, { "oword", 16 }, { "yword", 32 }, { "zword", 64 },
+        {"byte", 1},   {"word", 2},   {"dword", 4},  {"qword", 8},
+        {"tword", 10}, {"oword", 16}, {"yword", 32}, {"zword", 64},
     };
     for (size_t i = 0; i < sizeof tab / sizeof tab[0]; i++) {
         if (!strcasecmp(s, tab[i].name)) {
@@ -286,7 +269,6 @@ static int size_by_name(const char *s) {
     }
     return 0;
 }
-
 
 /* 按栈槽粒度向上取整（NASM 的 `size = ALIGN(size, StackSize)`）。 */
 static int sf_align(PP *pp, int size) {
@@ -302,7 +284,6 @@ static Tok sf_tok(TokKind kind, char *text, int line) {
     t.line = line;
     return t;
 }
-
 
 /* 定义 `(寄存器±偏移)` 形态的**全局**单行宏（NASM define_stack_smacro）。
  * 记号间不设前导空白，渲染出来就是 `(ebp+8)`。 */
@@ -327,36 +308,31 @@ static void define_stack_macro(PP *pp, int line, const char *name, int offset) {
     ms_put(pp->macros, m);
 }
 
-
 /* 解析 `NAME:SIZE` 形参，返回名字与对齐后的步长；失败返回 false（已报码）。
  * *ip 指向名字记号，成功时移到该声明之后。 */
-static bool sf_parse_decl(PP *pp, const char *file, TokVec *tv, size_t end,
-                          size_t *ip, const char **name, int *step,
-                          const char *dname) {
+static bool sf_parse_decl(PP *pp, const char *file, TokVec *tv, size_t end, size_t *ip,
+                          const char **name, int *step, const char *dname) {
     size_t i = *ip;
     if (i >= end || tv->v[i].kind != TK_IDENT) {
-        diag_error_c("PP095", file, tv->v[0].line,
-                     "%%%s expects 'NAME:SIZE' declarations", dname);
+        diag_error_c("PP095", file, tv->v[0].line, "%%%s expects 'NAME:SIZE' declarations", dname);
         return false;
     }
     const char *nm = tv->v[i].text;
     i++;
-    if (i >= end || tv->v[i].kind != TK_PUNCT ||
-        strcmp(tv->v[i].text, ":") != 0) {
-        diag_error_c("PP095", file, tv->v[0].line,
-                     "%%%s expects 'NAME:SIZE' declarations", dname);
+    if (i >= end || tv->v[i].kind != TK_PUNCT || strcmp(tv->v[i].text, ":") != 0) {
+        diag_error_c("PP095", file, tv->v[0].line, "%%%s expects 'NAME:SIZE' declarations", dname);
         return false;
     }
     i++;
     if (i >= end || tv->v[i].kind != TK_IDENT) {
-        diag_error_c("PP095", file, tv->v[0].line,
-                     "%%%s is missing the size type of '%s'", dname, nm);
+        diag_error_c("PP095", file, tv->v[0].line, "%%%s is missing the size type of '%s'", dname,
+                     nm);
         return false;
     }
     int bytes = size_by_name(tv->v[i].text);
     if (!bytes) {
-        diag_error_c("PP096", file, tv->v[0].line,
-                     "'%s' is not a size type in %%%s", tv->v[i].text, dname);
+        diag_error_c("PP096", file, tv->v[0].line, "'%s' is not a size type in %%%s", tv->v[i].text,
+                     dname);
         return false;
     }
     i++;
@@ -365,7 +341,6 @@ static bool sf_parse_decl(PP *pp, const char *file, TokVec *tv, size_t end,
     *step = sf_align(pp, bytes);
     return true;
 }
-
 
 /* %stacksize flat|flat64|small|large：设定参数/局部量的基址与粒度。
  * 与 bits 无关，且是**全局**状态（NASM 用静态变量，ADR-0079 D5）。 */
@@ -400,11 +375,9 @@ void handle_stacksize(PP *pp, const char *file, TokVec *tv) {
         pp->sf_argoff = 6;
         pp->sf_localoff = 0;
     } else {
-        diag_error_c("PP094", file, line,
-                     "'%%stacksize' invalid size type '%s'", mod);
+        diag_error_c("PP094", file, line, "'%%stacksize' invalid size type '%s'", mod);
     }
 }
-
 
 /* %arg a:dword, b:word …：定义参数名（全局单行宏，正向偏移，ADR-0079 D5） */
 void handle_arg(PP *pp, const char *file, TokVec *tv) {
@@ -412,8 +385,7 @@ void handle_arg(PP *pp, const char *file, TokVec *tv) {
     size_t end = arg_end(tv);
     size_t i = 1;
     if (i >= end) {
-        diag_error_c("PP095", file, line,
-                     "%%arg expects at least one 'NAME:SIZE' declaration");
+        diag_error_c("PP095", file, line, "%%arg expects at least one 'NAME:SIZE' declaration");
         return;
     }
     int off = pp->sf_argoff;
@@ -432,13 +404,11 @@ void handle_arg(PP *pp, const char *file, TokVec *tv) {
             i++;
             continue;
         }
-        diag_error_c("PP095", file, line,
-                     "%%arg expects ',' or end of line after a declaration");
+        diag_error_c("PP095", file, line, "%%arg expects ',' or end of line after a declaration");
         return;
     }
     pp->sf_argoff = off;
 }
-
 
 /* %local t:dword, u:word …：TASM 局部变量（负偏移）+ 累加 %$localsize。
  * 无冒号的形态是 tatum 既有的宏局部标签，不走这里（ADR-0079 D5）。 */
@@ -471,15 +441,13 @@ static void handle_local_typed(PP *pp, const char *file, TokVec *tv) {
             i++;
             continue;
         }
-        diag_error_c("PP095", file, line,
-                     "%%local expects ',' or end of line after a declaration");
+        diag_error_c("PP095", file, line, "%%local expects ',' or end of line after a declaration");
         return;
     }
     pp->sf_localoff = off;
     /* %$localsize = 本指令的 total + 旧值（NASM assign_smacro 同义） */
     if (pp->n_ctx == 0) {
-        diag_error_c("PP090", file, line,
-                     "'%%$localsize': context stack is empty");
+        diag_error_c("PP090", file, line, "'%%$localsize': context stack is empty");
         return;
     }
     PPCtx *c = &pp->ctx[pp->n_ctx - 1];
@@ -506,21 +474,18 @@ static void handle_local_typed(PP *pp, const char *file, TokVec *tv) {
     ms_put(c->locals, m);
 }
 
-
 /* 捕获到匹配的结束指令（支持同名嵌套），不包含结束行本身。
  * opens 中的任一指令名都按同层开启处理。
  * EOF 时报告未闭合并返回 false。 */
-static bool capture_block(PP *pp, Src *src, const char *file, int line,
-                          const char *const *opens, size_t n_opens,
-                          const char *close, StrVec *out) {
+static bool capture_block(PP *pp, Src *src, const char *file, int line, const char *const *opens,
+                          size_t n_opens, const char *close, StrVec *out) {
     int depth = 1;
     for (;;) {
         int ln = 0;
         char *text = NULL;
         if (!src_next(src, &ln, &text)) {
-            diag_error_c("PP021", file, line,
-                         "unterminated %%%s block (missing %%%s)",
-                         opens[0], close);
+            diag_error_c("PP021", file, line, "unterminated %%%s block (missing %%%s)", opens[0],
+                         close);
             return false;
         }
         TokVec tv;
@@ -535,8 +500,8 @@ static bool capture_block(PP *pp, Src *src, const char *file, int line,
                 }
             }
         }
-        bool is_close = sig < tv.n && tv.v[sig].kind == TK_MREF &&
-                        strcasecmp(tv.v[sig].text, close) == 0;
+        bool is_close =
+            sig < tv.n && tv.v[sig].kind == TK_MREF && strcasecmp(tv.v[sig].text, close) == 0;
         tv_free(&tv);
         if (is_open) {
             depth++;
@@ -565,7 +530,6 @@ static void arglist_push(ArgList *out, TokVec *cur, size_t *cap) {
     out->v[out->n++] = *cur;
 }
 
-
 /* 追加一个实参副本；src 为 NULL 时追加空实参 */
 static void arglist_append(ArgList *out, const TokVec *src) {
     TokVec *nv = (TokVec *)realloc(out->v, (out->n + 1) * sizeof(TokVec));
@@ -581,11 +545,9 @@ static void arglist_append(ArgList *out, const TokVec *src) {
     out->n++;
 }
 
-
 /* 多行宏调用的实参切分：顶层逗号分隔；()/[] 内的逗号不切分，
  * 花括号用于分组并剥离（与单行宏调用一致）。 */
-void split_args(const TokVec *tv, size_t begin, size_t end,
-                       ArgList *out) {
+void split_args(const TokVec *tv, size_t begin, size_t end, ArgList *out) {
     out->v = NULL;
     out->n = 0;
     size_t cap = 0;
@@ -608,8 +570,7 @@ void split_args(const TokVec *tv, size_t begin, size_t end,
         if (t->kind == TK_PUNCT) {
             if (strcmp(t->text, "(") == 0 || strcmp(t->text, "[") == 0) {
                 depth++;
-            } else if (strcmp(t->text, ")") == 0 ||
-                       strcmp(t->text, "]") == 0) {
+            } else if (strcmp(t->text, ")") == 0 || strcmp(t->text, "]") == 0) {
                 if (depth > 0) {
                     depth--;
                 }
@@ -621,8 +582,7 @@ void split_args(const TokVec *tv, size_t begin, size_t end,
                 brace--;
                 pending_space = false;
                 continue;
-            } else if (strcmp(t->text, ",") == 0 && depth == 0 &&
-                       brace == 0) {
+            } else if (strcmp(t->text, ",") == 0 && depth == 0 && brace == 0) {
                 arglist_push(out, &cur, &cap);
                 tv_init(&cur);
                 pending_space = false;
@@ -640,16 +600,13 @@ void split_args(const TokVec *tv, size_t begin, size_t end,
     arglist_push(out, &cur, &cap);
 }
 
-
 /* 条件码的反向对（ADR-0076 D5）。15 对逐条量自 `nasm -E`：`pe↔po`、
  * `nae→ae`、`na→a` 三处用「加/去 n 前缀」推都会错，必须查表。 */
 static const char *const cc_pairs[][2] = {
-    {"o", "no"},   {"b", "nb"},   {"c", "nc"},   {"nae", "ae"},
-    {"e", "ne"},   {"z", "nz"},   {"be", "nbe"}, {"na", "a"},
-    {"s", "ns"},   {"p", "np"},   {"pe", "po"},  {"l", "nl"},
-    {"nge", "ge"}, {"le", "nle"}, {"ng", "g"},
+    {"o", "no"},  {"b", "nb"},   {"c", "nc"},   {"nae", "ae"}, {"e", "ne"},
+    {"z", "nz"},  {"be", "nbe"}, {"na", "a"},   {"s", "ns"},   {"p", "np"},
+    {"pe", "po"}, {"l", "nl"},   {"nge", "ge"}, {"le", "nle"}, {"ng", "g"},
 };
-
 
 /* 查条件码，返回表里的小写规范化拼写；不是条件码返回 NULL。
  * invert 为真时返回反向对（`%-N`），否则返回自身（`%+N` 的规范化）。 */
@@ -664,19 +621,15 @@ static const char *cc_lookup(const char *s, bool invert) {
     return NULL;
 }
 
-
 /* 取 `in->v[*pi]` 起的带符号十进制（可前置 `-`），推进 *pi。 */
-static bool scan_signed_number(const TokVec *in, size_t *pi, size_t end,
-                               long *out) {
+static bool scan_signed_number(const TokVec *in, size_t *pi, size_t end, long *out) {
     size_t i = *pi;
     bool neg = false;
-    if (i < end && in->v[i].kind == TK_PUNCT &&
-        strcmp(in->v[i].text, "-") == 0) {
+    if (i < end && in->v[i].kind == TK_PUNCT && strcmp(in->v[i].text, "-") == 0) {
         neg = true;
         i++;
     }
-    if (i >= end || in->v[i].kind != TK_NUMBER ||
-        !all_digits_str(in->v[i].text)) {
+    if (i >= end || in->v[i].kind != TK_NUMBER || !all_digits_str(in->v[i].text)) {
         return false;
     }
     long v = strtol(in->v[i].text, NULL, 10);
@@ -685,11 +638,10 @@ static bool scan_signed_number(const TokVec *in, size_t *pi, size_t end,
     return true;
 }
 
-
 /* `%{A}` / `%{A:B}`：把第 A..B 个实参用逗号连接，A>B 时反向。
  * 端点可用负索引（-1 = 最后一个），越界报 PP077（ADR-0076 D4）。 */
-static bool push_param_range(const MacroFrame *mf, const TokVec *in, size_t *pi,
-                             const char *file, int line, TokVec *out) {
+static bool push_param_range(const MacroFrame *mf, const TokVec *in, size_t *pi, const char *file,
+                             int line, TokVec *out) {
     size_t i = *pi; /* 指向 `%` */
     size_t end = in->n;
     const Tok *pct = &in->v[i];
@@ -697,25 +649,20 @@ static bool push_param_range(const MacroFrame *mf, const TokVec *in, size_t *pi,
 
     long a = 0, b = 0;
     if (!scan_signed_number(in, &i, end, &a)) {
-        diag_error_c("PP077", file, line,
-                     "invalid parameter range in macro '%s'", mf->name);
+        diag_error_c("PP077", file, line, "invalid parameter range in macro '%s'", mf->name);
         return false;
     }
     bool pair = false;
-    if (i < end && in->v[i].kind == TK_PUNCT &&
-        strcmp(in->v[i].text, ":") == 0) {
+    if (i < end && in->v[i].kind == TK_PUNCT && strcmp(in->v[i].text, ":") == 0) {
         i++;
         if (!scan_signed_number(in, &i, end, &b)) {
-            diag_error_c("PP077", file, line,
-                         "invalid parameter range in macro '%s'", mf->name);
+            diag_error_c("PP077", file, line, "invalid parameter range in macro '%s'", mf->name);
             return false;
         }
         pair = true;
     }
-    if (i >= end || in->v[i].kind != TK_PUNCT ||
-        strcmp(in->v[i].text, "}") != 0) {
-        diag_error_c("PP077", file, line,
-                     "unterminated parameter range in macro '%s'", mf->name);
+    if (i >= end || in->v[i].kind != TK_PUNCT || strcmp(in->v[i].text, "}") != 0) {
+        diag_error_c("PP077", file, line, "unterminated parameter range in macro '%s'", mf->name);
         return false;
     }
     i++;
@@ -729,8 +676,8 @@ static bool push_param_range(const MacroFrame *mf, const TokVec *in, size_t *pi,
     if (ra < 1 || ra > argc || rb < 1 || rb > argc) {
         diag_error_c("PP077", file, line,
                      "macro parameters out of range in %s of macro '%s' "
-                     "(%d parameter(s))", pair ? "%{A:B}" : "%{A}", mf->name,
-                     argc);
+                     "(%d parameter(s))",
+                     pair ? "%{A:B}" : "%{A}", mf->name, argc);
         return false;
     }
 
@@ -765,18 +712,16 @@ static bool push_param_range(const MacroFrame *mf, const TokVec *in, size_t *pi,
     return true;
 }
 
-
 /* 宏体行代入：%0/%1..%N → 实参，%%name → 唯一的局部标签，
  * %local 声明的名字 → ..@<序号>.<名字>。
  * 生成记号的 line 统一指向调用行，便于诊断。 */
-bool body_substitute(const MacroFrame *mf, const TokVec *in,
-                            const char *file, int line, TokVec *out) {
+bool body_substitute(const MacroFrame *mf, const TokVec *in, const char *file, int line,
+                     TokVec *out) {
     tv_init(out);
     bool ok = true;
 
     /* %local 的参数是声明名而非代码，不做代入 */
-    if (in->n > 0 && in->v[0].kind == TK_MREF &&
-        strcasecmp(in->v[0].text, "local") == 0) {
+    if (in->n > 0 && in->v[0].kind == TK_MREF && strcasecmp(in->v[0].text, "local") == 0) {
         for (size_t i = 0; i < in->n; i++) {
             Tok c = tok_clone(&in->v[i]);
             c.line = line;
@@ -789,9 +734,8 @@ bool body_substitute(const MacroFrame *mf, const TokVec *in,
         const Tok *t = &in->v[i];
 
         /* %%name：局部标签，展开为 ..@<序号>.<name> */
-        if (t->kind == TK_LITPCT && strcmp(t->text, "%%") == 0 &&
-            i + 1 < in->n && in->v[i + 1].kind == TK_IDENT &&
-            in->v[i + 1].sp_before == 0) {
+        if (t->kind == TK_LITPCT && strcmp(t->text, "%%") == 0 && i + 1 < in->n &&
+            in->v[i + 1].kind == TK_IDENT && in->v[i + 1].sp_before == 0) {
             const Tok *nm = &in->v[i + 1];
             SBuf sb;
             sbuf_init(&sb);
@@ -843,8 +787,7 @@ bool body_substitute(const MacroFrame *mf, const TokVec *in,
             continue;
         }
 
-        if (t->kind == TK_MREF &&
-            (strcmp(t->text, "?") == 0 || strcmp(t->text, "??") == 0)) {
+        if (t->kind == TK_MREF && (strcmp(t->text, "?") == 0 || strcmp(t->text, "??") == 0)) {
             /* %?：调用拼写；%??：声明拼写 */
             const char *nm = t->text[1] ? mf->declared : mf->invoked;
             Tok c = {0};
@@ -861,9 +804,8 @@ bool body_substitute(const MacroFrame *mf, const TokVec *in,
         }
 
         /* `%{A}` / `%{A:B}`：参数范围（ADR-0076 D4） */
-        if (t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 &&
-            i + 1 < in->n && in->v[i + 1].kind == TK_PUNCT &&
-            strcmp(in->v[i + 1].text, "{") == 0 &&
+        if (t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 && i + 1 < in->n &&
+            in->v[i + 1].kind == TK_PUNCT && strcmp(in->v[i + 1].text, "{") == 0 &&
             in->v[i + 1].sp_before == 0) {
             size_t pi = i;
             if (!push_param_range(mf, in, &pi, file, line, out)) {
@@ -878,29 +820,25 @@ bool body_substitute(const MacroFrame *mf, const TokVec *in,
          * 参数引用的写法仍是记号粘贴，与 nasm 一致。 */
         {
             bool plus = t->kind == TK_CONCAT && strcmp(t->text, "%+") == 0;
-            bool minus = t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 &&
-                         i + 1 < in->n && in->v[i + 1].kind == TK_PUNCT &&
-                         strcmp(in->v[i + 1].text, "-") == 0 &&
+            bool minus = t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 && i + 1 < in->n &&
+                         in->v[i + 1].kind == TK_PUNCT && strcmp(in->v[i + 1].text, "-") == 0 &&
                          in->v[i + 1].sp_before == 0;
             size_t numat = minus ? i + 2 : i + 1;
             const Tok *num = (numat < in->n) ? &in->v[numat] : NULL;
-            if ((plus || minus) && num && num->kind == TK_NUMBER &&
-                num->sp_before == 0 && all_digits_str(num->text)) {
+            if ((plus || minus) && num && num->kind == TK_NUMBER && num->sp_before == 0 &&
+                all_digits_str(num->text)) {
                 long idx = strtol(num->text, NULL, 10);
                 if (idx == 0 || idx > mf->nargs) {
                     diag_error_c("PP020", file, line,
                                  "parameter %%%ld out of range in macro '%s' "
-                                 "(%d parameter(s))", idx, mf->name,
-                                 mf->nargs);
+                                 "(%d parameter(s))",
+                                 idx, mf->name, mf->nargs);
                     ok = false;
                 } else {
-                    const TokVec *av = ((size_t)idx <= mf->args.n)
-                                           ? &mf->args.v[idx - 1]
-                                           : NULL;
-                    const char *cc =
-                        (av && av->n == 1 && av->v[0].kind == TK_IDENT)
-                            ? cc_lookup(av->v[0].text, minus)
-                            : NULL;
+                    const TokVec *av = ((size_t)idx <= mf->args.n) ? &mf->args.v[idx - 1] : NULL;
+                    const char *cc = (av && av->n == 1 && av->v[0].kind == TK_IDENT)
+                                         ? cc_lookup(av->v[0].text, minus)
+                                         : NULL;
                     if (!cc) {
                         diag_error_c("PP078", file, line,
                                      "macro parameter %%%c%ld is not a "
@@ -975,7 +913,6 @@ bool body_substitute(const MacroFrame *mf, const TokVec *in,
     return ok;
 }
 
-
 /* 释放 %local 声明的局部标识符 */
 static void mframe_locals_free(MacroFrame *mf) {
     for (size_t i = 0; i < mf->n_locals; i++) {
@@ -986,7 +923,6 @@ static void mframe_locals_free(MacroFrame *mf) {
     mf->n_locals = 0;
     mf->cap_locals = 0;
 }
-
 
 /* `MIN+` 贪婪形参：把第 keep 个起的实参合并成一个（逗号连接、无空格）。
  * 保留前 keep-1 个，其余并进第 keep 个（ADR-0076 D2，判据是 `nasm -E`
@@ -1018,14 +954,11 @@ static void args_merge_tail(ArgList *args, int keep) {
     tv_free(&merged);
 }
 
-
 /* 调用多行宏：按实参个数选择重载，建立宏上下文并逐行执行宏体 */
-void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
-                             const char *name, int depth) {
+void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv, const char *name, int depth) {
     if (depth >= pp->max_depth) {
         diag_error_c_at("PP033", file, line, tv_col(tv, 0),
-                        "macro expansion depth exceeds %d (recursive macro?)",
-                        pp->max_depth);
+                        "macro expansion depth exceeds %d (recursive macro?)", pp->max_depth);
         return;
     }
 
@@ -1036,13 +969,11 @@ void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     ArgList args;
     split_args(tv, 1, end, &args);
     int n_defs = 0;
-    const Macro *m =
-        ms_find_multi_args(pp->mmacros, name, (int)args.n, &n_defs);
+    const Macro *m = ms_find_multi_args(pp->mmacros, name, (int)args.n, &n_defs);
     if (!m) {
         int col = tv_col(tv, 0);
         if (n_defs == 0) {
-            diag_error_c_at("PP028", file, line, col, "macro '%s' is not defined",
-                            name);
+            diag_error_c_at("PP028", file, line, col, "macro '%s' is not defined", name);
         } else if (n_defs == 1) {
             /* 单一定义沿用既有的精确诊断文字 */
             const Macro *only = ms_find(pp->mmacros, name);
@@ -1051,22 +982,19 @@ void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
             }
             if (only && only->min_params == only->max_params) {
                 diag_error_c_at("PP029", file, line, col,
-                                "macro '%s' expects %d argument(s), got %lu",
-                                only->name, only->nparams,
-                                (unsigned long)args.n);
+                                "macro '%s' expects %d argument(s), got %lu", only->name,
+                                only->nparams, (unsigned long)args.n);
             } else {
                 diag_error_c_at("PP030", file, line, col,
                                 "macro '%s' expects between %d and %d "
                                 "argument(s), got %lu",
-                                only ? only->name : name,
-                                only ? only->min_params : 0,
-                                only ? only->max_params : 0,
-                                (unsigned long)args.n);
+                                only ? only->name : name, only ? only->min_params : 0,
+                                only ? only->max_params : 0, (unsigned long)args.n);
             }
         } else {
             diag_error_c_at("PP031", file, line, col,
-                            "no overload of macro '%s' accepts %lu argument(s)",
-                            name, (unsigned long)args.n);
+                            "no overload of macro '%s' accepts %lu argument(s)", name,
+                            (unsigned long)args.n);
         }
         args_free(&args);
         return;
@@ -1076,8 +1004,7 @@ void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
      * 不同定义，允许相互调用（%rmacro 允许任意递归，仍受深度上限约束）。 */
     if (!m->recursive) {
         for (const MacroFrame *f = pp->mframe; f; f = f->prev) {
-            if (strcmp(f->name, m->name) == 0 &&
-                f->min_params == m->min_params &&
+            if (strcmp(f->name, m->name) == 0 && f->min_params == m->min_params &&
                 f->max_params == m->max_params) {
                 diag_error_c_at("PP032", file, line, tv_col(tv, 0),
                                 "recursive invocation of macro '%s' "
@@ -1132,8 +1059,7 @@ void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
         mf.nargs = (int)mf.args.n; /* 已就位实参数量随补齐递增 */
         if (di >= 0 && (size_t)di < m->n_defaults) {
             TokVec resolved;
-            ok = body_substitute(&mf, &m->defaults[di], file, line,
-                                 &resolved);
+            ok = body_substitute(&mf, &m->defaults[di], file, line, &resolved);
             if (ok) {
                 arglist_append(&mf.args, &resolved);
             }
@@ -1150,8 +1076,8 @@ void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
         mframe_locals_free(&mf);
         return;
     }
-    mf.nargs = m->max_params;             /* `%N` 可引用的上界 */
-    mf.actual_nargs = (int)mf.args.n;     /* `%0` / `%{A:B}` 的端点口径 */
+    mf.nargs = m->max_params;         /* `%N` 可引用的上界 */
+    mf.actual_nargs = (int)mf.args.n; /* `%0` / `%{A:B}` 的端点口径 */
 
     for (size_t i = 0; i < m->n_lines; i++) {
         strvec_push(&mf.body, str_dup(m->lines[i]), line);
@@ -1173,8 +1099,7 @@ void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     pp->trace = &tf;
     size_t base = pp->n_cond;
     Src body;
-    src_init_lines(&body, (const char *const *)mf.body.v, NULL, mf.body.n,
-                   line, file);
+    src_init_lines(&body, (const char *const *)mf.body.v, NULL, mf.body.n, line, file);
     /* 定义处行号只给 __?LINE?__；诊断/行标记仍沿用调用点行号。 */
     body.def_line_nums = m->line_nos;
     exec_source(pp, &body, true, depth + 1);
@@ -1197,15 +1122,13 @@ void invoke_multiline(PP *pp, const char *file, int line, TokVec *tv,
     mframe_locals_free(&mf);
 }
 
-
 /* `.nolist` 是 NASM 3.x 的清单修饰：紧跟参数个数（或 MIN-MAX 区间）之后，
  * 表示「不要把本宏的展开写进清单」。tatum 不出清单，故接受后摘除即可。
  * 只摘除位置正确的那一个，其余位置的 `.nolist` 交给后续的严格校验
  * （ADR-0040 D1）。 */
 static void strip_nolist_qualifier(TokVec *tv, size_t end) {
     for (size_t i = 3; i < end; i++) {
-        if (tv->v[i].kind != TK_IDENT ||
-            strcasecmp(tv->v[i].text, ".nolist") != 0) {
+        if (tv->v[i].kind != TK_IDENT || strcasecmp(tv->v[i].text, ".nolist") != 0) {
             continue;
         }
         /* 只认紧跟在参数规格之后的 `.nolist`：`4`、`1-2`、`1+`、
@@ -1216,9 +1139,8 @@ static void strip_nolist_qualifier(TokVec *tv, size_t end) {
             if (t->kind == TK_NUMBER) {
                 continue;
             }
-            if (t->kind == TK_PUNCT &&
-                (strcmp(t->text, "-") == 0 || strcmp(t->text, "+") == 0 ||
-                 strcmp(t->text, "*") == 0)) {
+            if (t->kind == TK_PUNCT && (strcmp(t->text, "-") == 0 || strcmp(t->text, "+") == 0 ||
+                                        strcmp(t->text, "*") == 0)) {
                 continue;
             }
             spec_tail = false;
@@ -1231,13 +1153,11 @@ static void strip_nolist_qualifier(TokVec *tv, size_t end) {
     }
 }
 
-
 /* %macro/%imacro/%rmacro/%irmacro name <count> | <min>-<max> [default,...]：
  * 定义多行宏，捕获到匹配的 %endmacro。 */
-void handle_macro_def(PP *pp, Src *src, const char *file, int line,
-                             TokVec *tv, bool icase, bool recursive) {
-    const char *dname = recursive ? (icase ? "irmacro" : "rmacro")
-                                  : (icase ? "imacro" : "macro");
+void handle_macro_def(PP *pp, Src *src, const char *file, int line, TokVec *tv, bool icase,
+                      bool recursive) {
+    const char *dname = recursive ? (icase ? "irmacro" : "rmacro") : (icase ? "imacro" : "macro");
     bool sig_ok = true;
     const char *name = NULL;
     int min_params = 0;
@@ -1250,15 +1170,12 @@ void handle_macro_def(PP *pp, Src *src, const char *file, int line,
     defaults.n = 0;
 
     if (end < 3 || tv->v[1].kind != TK_IDENT) {
-        diag_error_c("PP009", file, line,
-                     "%%%s requires a name and a parameter count", dname);
+        diag_error_c("PP009", file, line, "%%%s requires a name and a parameter count", dname);
         sig_ok = false;
     } else {
         name = tv->v[1].text;
-        if (tv->v[2].kind != TK_NUMBER ||
-            !all_digits_str(tv->v[2].text)) {
-            diag_error_c("PP010", file, line,
-                         "%%%s parameter count must be a decimal number",
+        if (tv->v[2].kind != TK_NUMBER || !all_digits_str(tv->v[2].text)) {
+            diag_error_c("PP010", file, line, "%%%s parameter count must be a decimal number",
                          dname);
             sig_ok = false;
         } else {
@@ -1269,34 +1186,30 @@ void handle_macro_def(PP *pp, Src *src, const char *file, int line,
             size_t di = 3; /* 默认值列表起点 */
             bool greedy = false;
             if (first > (unsigned long)INT_MAX) {
-                diag_error_c("PP011", file, line,
-                             "%%%s parameter count is too large", dname);
+                diag_error_c("PP011", file, line, "%%%s parameter count is too large", dname);
                 sig_ok = false;
-            } else if (end > 3 && tv->v[3].kind == TK_PUNCT &&
-                       strcmp(tv->v[3].text, "-") == 0) {
+            } else if (end > 3 && tv->v[3].kind == TK_PUNCT && strcmp(tv->v[3].text, "-") == 0) {
                 /* MIN-MAX 范围形式，MAX 也可以是 `*`（无上界） */
-                if (end > 4 && tv->v[4].kind == TK_PUNCT &&
-                    strcmp(tv->v[4].text, "*") == 0) {
+                if (end > 4 && tv->v[4].kind == TK_PUNCT && strcmp(tv->v[4].text, "*") == 0) {
                     min_params = (int)first;
                     max_params = INT_MAX;
                     di = 5;
                 } else if (end < 5 || tv->v[4].kind != TK_NUMBER ||
                            !all_digits_str(tv->v[4].text)) {
-                    diag_error_c("PP012", file, line,
-                                 "%%%s parameter range must be MIN-MAX",
+                    diag_error_c("PP012", file, line, "%%%s parameter range must be MIN-MAX",
                                  dname);
                     sig_ok = false;
                 } else {
                     unsigned long last = strtoul(tv->v[4].text, NULL, 10);
                     if (last > (unsigned long)INT_MAX) {
-                        diag_error_c("PP011", file, line,
-                                     "%%%s parameter count is too large",
+                        diag_error_c("PP011", file, line, "%%%s parameter count is too large",
                                      dname);
                         sig_ok = false;
                     } else if (first > last) {
                         diag_error_c("PP013", file, line,
                                      "invalid parameter range %lu-%lu in "
-                                     "%%%s", first, last, dname);
+                                     "%%%s",
+                                     first, last, dname);
                         sig_ok = false;
                     } else {
                         min_params = (int)first;
@@ -1311,8 +1224,7 @@ void handle_macro_def(PP *pp, Src *src, const char *file, int line,
                         }
                     }
                 }
-            } else if (end > 3 && tv->v[3].kind == TK_PUNCT &&
-                       strcmp(tv->v[3].text, "+") == 0) {
+            } else if (end > 3 && tv->v[3].kind == TK_PUNCT && strcmp(tv->v[3].text, "+") == 0) {
                 /* `MIN+`：贪婪，最后一个形参吸收剩余实参（ADR-0076 D2） */
                 min_params = (int)first;
                 max_params = INT_MAX;
@@ -1321,7 +1233,8 @@ void handle_macro_def(PP *pp, Src *src, const char *file, int line,
             } else if (end > 3) {
                 diag_error_c("PP015", file, line,
                              "unexpected token after parameter count in "
-                             "%%%s", dname);
+                             "%%%s",
+                             dname);
                 sig_ok = false;
             } else {
                 min_params = (int)first;
@@ -1334,8 +1247,8 @@ void handle_macro_def(PP *pp, Src *src, const char *file, int line,
                 if (defaults.n > (size_t)(max_params - min_params)) {
                     diag_error_c("PP014", file, line,
                                  "too many default values in %%%s '%s' "
-                                 "(at most %d)", dname, name,
-                                 max_params - min_params);
+                                 "(at most %d)",
+                                 dname, name, max_params - min_params);
                     sig_ok = false;
                 }
             }
@@ -1345,10 +1258,8 @@ void handle_macro_def(PP *pp, Src *src, const char *file, int line,
 
     StrVec body;
     strvec_init(&body);
-    static const char *const macro_opens[] = {"macro", "imacro", "rmacro",
-                                              "irmacro"};
-    if (!capture_block(pp, src, file, line, macro_opens, 4, "endmacro",
-                       &body)) {
+    static const char *const macro_opens[] = {"macro", "imacro", "rmacro", "irmacro"};
+    if (!capture_block(pp, src, file, line, macro_opens, 4, "endmacro", &body)) {
         strvec_free(&body);
         args_free(&defaults);
         return;
@@ -1381,16 +1292,14 @@ void handle_macro_def(PP *pp, Src *src, const char *file, int line,
 
     int conflict_min = 0;
     int conflict_max = 0;
-    MsPutMultiResult res =
-        ms_put_multi(pp->mmacros, m, &conflict_min, &conflict_max);
+    MsPutMultiResult res = ms_put_multi(pp->mmacros, m, &conflict_min, &conflict_max);
     if (res == MS_PUT_REPLACED) {
         diag_warn_c("PP023", file, line, "macro '%s' redefined", m->name);
     } else if (res == MS_PUT_OVERLAP) {
         diag_error_c("PP024", file, line,
                      "macro '%s' overload %d-%d overlaps existing definition "
                      "%d-%d",
-                     m->name, m->min_params, m->max_params, conflict_min,
-                     conflict_max);
+                     m->name, m->min_params, m->max_params, conflict_min, conflict_max);
         macro_free(m);
     } else if (res == MS_PUT_CASE_CONFLICT) {
         diag_error_c("PP025", file, line,
@@ -1401,10 +1310,9 @@ void handle_macro_def(PP *pp, Src *src, const char *file, int line,
     }
 }
 
-
 /* %rep <count>：求值迭代次数并执行 %endrep 之前的正文 */
-void handle_rep(PP *pp, Src *src, const char *file, int line,
-                       TokVec *tv, bool in_macro_body, int depth) {
+void handle_rep(PP *pp, Src *src, const char *file, int line, TokVec *tv, bool in_macro_body,
+                int depth) {
     size_t end = tv->n;
     while (end > 1 && tok_is_comment(&tv->v[end - 1])) {
         end--;
@@ -1442,16 +1350,14 @@ void handle_rep(PP *pp, Src *src, const char *file, int line,
     }
     /* 上限为 0 表示不限制（`%pragma limit rep 0`，实测 NASM 通过） */
     if (pp->max_rep > 0 && count > pp->max_rep) {
-        diag_error_c("PP068", file, line,
-                     "%%rep iteration count %lld exceeds limit %d",
+        diag_error_c("PP068", file, line, "%%rep iteration count %lld exceeds limit %d",
                      (long long)count, pp->max_rep);
         strvec_free(&body);
         return;
     }
     if (depth >= pp->max_depth) {
         diag_error_c_at("PP033", file, line, tv_col(tv, 0),
-                        "macro expansion depth exceeds %d (recursive macro?)",
-                        pp->max_depth);
+                        "macro expansion depth exceeds %d (recursive macro?)", pp->max_depth);
         strvec_free(&body);
         return;
     }
@@ -1467,7 +1373,7 @@ void handle_rep(PP *pp, Src *src, const char *file, int line,
     tf.file = file;
     tf.line = line;
     tf.col = tv_col(tv, 0);
-    tf.def_file = NULL;  /* %rep 帧不产生 PP105 */
+    tf.def_file = NULL; /* %rep 帧不产生 PP105 */
     tf.def_off = 0;
     tf.def_line = 0;
     tf.iteration = 0;
@@ -1479,8 +1385,7 @@ void handle_rep(PP *pp, Src *src, const char *file, int line,
     for (int64_t i = 0; i < count && !rf.exit && !macro_exiting(pp); i++) {
         tf.iteration = (int)i + 1;
         Src bs;
-        src_init_lines(&bs, (const char *const *)body.v, body.ln, body.n,
-                       line, file);
+        src_init_lines(&bs, (const char *const *)body.v, body.ln, body.n, line, file);
         exec_source(pp, &bs, in_macro_body, depth + 1);
         src_destroy(&bs);
     }
@@ -1496,7 +1401,6 @@ void handle_rep(PP *pp, Src *src, const char *file, int line,
     strvec_free(&body);
 }
 
-
 /* 当前最内层多行宏帧：`%rep` 帧夹在中间时跳过去，让外层宏帧停在
  * 真正调用内层的那一行（ADR-0098 D1）。 */
 TraceFrame *active_macro_trace(PP *pp) {
@@ -1508,13 +1412,10 @@ TraceFrame *active_macro_trace(PP *pp) {
     return NULL;
 }
 
-
 /* 该名字是否存在任意多行宏定义（先大小写敏感、再 i 变体） */
 bool has_multi_macro(PP *pp, const char *name) {
-    return ms_find(pp->mmacros, name) != NULL ||
-           ms_find_icase(pp->mmacros, name) != NULL;
+    return ms_find(pp->mmacros, name) != NULL || ms_find_icase(pp->mmacros, name) != NULL;
 }
-
 
 /* 给本行词法记号盖上「定义处行号」。它与诊断用的 line 分开：
  * `__?LINE?__` 报定义处，`__LINE__`/回溯链仍报调用处（ADR-0080 D2）。 */

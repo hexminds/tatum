@@ -2,7 +2,6 @@
 
 /* preproc_dep.c: 依赖收集与 -M 输出。 */
 
-
 /* 记录一个依赖路径：按字符串去重，保持首次出现顺序 */
 void dep_add(PP *pp, const char *path) {
     for (size_t i = 0; i < pp->n_deps; i++) {
@@ -21,7 +20,6 @@ void dep_add(PP *pp, const char *path) {
     }
     pp->deps[pp->n_deps++] = str_dup(path);
 }
-
 
 /* ================================================================
  * 公共入口
@@ -47,8 +45,8 @@ static void dep_escape(const char *path, SBuf *out) {
             break;
         case ':':
             /* 保留 Windows 盘符后的冒号（C:/...），其余冒号转义 */
-            if (i == 1 && ((path[0] >= 'A' && path[0] <= 'Z') ||
-                           (path[0] >= 'a' && path[0] <= 'z'))) {
+            if (i == 1 &&
+                ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z'))) {
                 sbuf_putc(out, ':');
             } else {
                 sbuf_puts(out, "\\:");
@@ -60,7 +58,6 @@ static void dep_escape(const char *path, SBuf *out) {
         }
     }
 }
-
 
 /* 无 -o 时由输入文件名推导依赖目标：取 basename，去掉最后一个扩展名
  * （不以 '.' 开头的部分），追加 ".o"。 */
@@ -79,7 +76,6 @@ char *dep_default_target(const char *input) {
     sbuf_puts(&b, ".o");
     return sbuf_steal(&b);
 }
-
 
 /* 生成一条 Make 依赖规则："target: dep1 dep2\n" */
 void build_dep_rule(const PP *pp, const char *target, SBuf *out) {

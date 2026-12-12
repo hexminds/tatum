@@ -17,13 +17,13 @@
 /* 返回 0 表示成功，1 表示失败。output 为 NULL 时写标准输出。
  * pragmas 是第一段预处理收集到的「会改产物的 `%pragma`」状态（ADR-0094
  * D6）；直接以 lang 前端调用时传 NULL。 */
-int lang_run_stream(FILE *in, const char *input_name, const char *output,
-                    const TatumOptions *opt, const TatumPragmas *pragmas);
+int lang_run_stream(FILE *in, const char *input_name, const char *output, const TatumOptions *opt,
+                    const TatumPragmas *pragmas);
 
 /* 内存装配结果：flat binary 字节 + 逐语句地址与字节（ADR-0052 D5）。
  * 供交互式前端（`tatum-dbg`）逐行回显；bytes 与 spans 均归本结构所有。 */
 typedef struct {
-    SBuf         bytes;
+    SBuf bytes;
     LangAsmSpans spans;
 } LangRunImage;
 

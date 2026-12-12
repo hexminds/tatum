@@ -10,14 +10,14 @@
 typedef struct {
     const char *p;          /* 当前字符 */
     const char *line_start; /* 当前行首字符 */
-    int         line;       /* 当前行号，从 1 开始 */
-    int         depth;      /* () 与 [] 的嵌套深度 */
-    bool        nasm;       /* 按 NASM 方言扫描（ADR-0074 D2） */
-    bool        asm86;      /* 按 ASM86 方言扫描（ADR-0162） */
-    bool        masm;       /* 按 MASM 方言扫描（ADR-0217） */
-    bool        quiet;      /* 静默试扫：不报 LX…（ADR-0097 D1） */
+    int line;               /* 当前行号，从 1 开始 */
+    int depth;              /* () 与 [] 的嵌套深度 */
+    bool nasm;              /* 按 NASM 方言扫描（ADR-0074 D2） */
+    bool asm86;             /* 按 ASM86 方言扫描（ADR-0162） */
+    bool masm;              /* 按 MASM 方言扫描（ADR-0217） */
+    bool quiet;             /* 静默试扫：不报 LX…（ADR-0097 D1） */
     const char *file;
-    LangPool   *pool; /* 记号文本驻留于此（ADR-0037） */
+    LangPool *pool; /* 记号文本驻留于此（ADR-0037） */
 } Lexer;
 
 /* ---------------- 记号向量 ---------------- */
@@ -50,8 +50,8 @@ static void lang_tokvec_push(LangTokVec *tv, LangTok t) {
     tv->v[tv->n++] = t;
 }
 
-static void push_tok(Lexer *lx, LangTokVec *out, LangTokKind kind,
-                     const char *s, size_t n, int line, int col) {
+static void push_tok(Lexer *lx, LangTokVec *out, LangTokKind kind, const char *s, size_t n,
+                     int line, int col) {
     LangTok t;
     t.kind = kind;
     t.text = lang_pool_intern(lx->pool, s, n); /* 借用池，不复制到堆 */
@@ -94,39 +94,42 @@ static bool is_id_char(int c) { return is_id_start(c) || is_digit(c); }
  * 归属基与 `..@N.name`。以 `..` 开头的标识符由 scan_source 单独整体扫描
  * （`..start`、pp 产出的 `..@6.bs`）。 */
 static bool is_nasm_id_start(int c) {
-    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' ||
-           c == '@' || c == '?' || (unsigned char)c >= 0x80;
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == '@' || c == '?' ||
+           (unsigned char)c >= 0x80;
 }
 
 static bool is_nasm_id_char(int c) {
-    return is_nasm_id_start(c) || is_digit(c) || c == '.' || c == '$' ||
-           c == '#' || c == '~';
+    return is_nasm_id_start(c) || is_digit(c) || c == '.' || c == '$' || c == '#' || c == '~';
 }
 
 /* MASM 标识符：普通标识符加 `@`（`@data`、`@code`、`@@` 局部标号）。
  * 不把 `?` 当起始字符，避免与未初始化数据的 `?` 冲突（ADR-0218）。 */
-static bool is_masm_id_start(int c) {
-    return is_id_start(c) || c == '@';
-}
+static bool is_masm_id_start(int c) { return is_id_start(c) || c == '@'; }
 
-static bool is_masm_id_char(int c) {
-    return is_id_char(c) || c == '@';
-}
+static bool is_masm_id_char(int c) { return is_id_char(c) || c == '@'; }
 
 /* NASM 的进制字母（include/nasmlib.h:radix_letter）。 */
 static int nasm_radix_letter(char c) {
     switch (c) {
-    case 'b': case 'B':
-    case 'y': case 'Y':
+    case 'b':
+    case 'B':
+    case 'y':
+    case 'Y':
         return 2;
-    case 'o': case 'O':
-    case 'q': case 'Q':
+    case 'o':
+    case 'O':
+    case 'q':
+    case 'Q':
         return 8;
-    case 'h': case 'H':
-    case 'x': case 'X':
+    case 'h':
+    case 'H':
+    case 'x':
+    case 'X':
         return 16;
-    case 'd': case 'D':
-    case 't': case 'T':
+    case 'd':
+    case 'D':
+    case 't':
+    case 'T':
         return 10;
     default:
         return 0;
@@ -139,9 +142,9 @@ bool lang_parse_int_nasm(const char *text, int64_t *out) {
     }
     const char *r = text;
     const char *q = text + strlen(text);
-    int         len = (int)(q - r);
-    int         pradix = 0, sradix = 0, radix;
-    size_t      plen = 0, slen = 0;
+    int len = (int)(q - r);
+    int pradix = 0, sradix = 0, radix;
+    size_t plen = 0, slen = 0;
 
     if (len > 2 && r[0] == '0' && (pradix = nasm_radix_letter(r[1])) != 0) {
         plen = 2;
@@ -169,7 +172,7 @@ bool lang_parse_int_nasm(const char *text, int64_t *out) {
     uint64_t v = 0;
     for (const char *p = r; p < q; p++) {
         char c = *p;
-        int  d;
+        int d;
         if (c == '_') {
             continue; /* NASM 允许任意位置的 '_' 分隔符 */
         }
@@ -197,11 +200,30 @@ bool lang_parse_int_nasm(const char *text, int64_t *out) {
 /* 单字符标点与运算符 */
 static bool is_punct(int c) {
     switch (c) {
-    case '+': case '-': case '*': case '/': case '%':
-    case '&': case '|': case '^': case '~': case '!':
-    case '<': case '>': case '=': case '?': case ':':
-    case ',': case '.': case '{': case '}': case '(':
-    case ')': case '[': case ']': case '$':
+    case '+':
+    case '-':
+    case '*':
+    case '/':
+    case '%':
+    case '&':
+    case '|':
+    case '^':
+    case '~':
+    case '!':
+    case '<':
+    case '>':
+    case '=':
+    case '?':
+    case ':':
+    case ',':
+    case '.':
+    case '{':
+    case '}':
+    case '(':
+    case ')':
+    case '[':
+    case ']':
+    case '$':
         return true;
     default:
         return false;
@@ -291,8 +313,7 @@ static bool scan_ident(Lexer *lx, LangTokVec *out) {
     }
     while (nasm_chars
                ? is_nasm_id_char((unsigned char)*p)
-               : (lx->masm ? is_masm_id_char((unsigned char)*p)
-                           : is_id_char((unsigned char)*p))) {
+               : (lx->masm ? is_masm_id_char((unsigned char)*p) : is_id_char((unsigned char)*p))) {
         p++;
     }
     lx->p = p;
@@ -345,8 +366,8 @@ static bool scan_number_nasm(Lexer *lx, LangTokVec *out) {
             }
             continue;
         }
-        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
-            (c >= 'A' && c <= 'Z') || c == '_' || c == '$') {
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            c == '_' || c == '$') {
             q++;
             continue;
         }
@@ -361,8 +382,7 @@ static bool scan_number_nasm(Lexer *lx, LangTokVec *out) {
         is_float = true;
     }
     lx->p = q;
-    push_tok(lx, out, is_float ? LANG_TOK_FLOAT : LANG_TOK_NUMBER, s,
-             (size_t)(q - s), line, col);
+    push_tok(lx, out, is_float ? LANG_TOK_FLOAT : LANG_TOK_NUMBER, s, (size_t)(q - s), line, col);
     return true;
 }
 
@@ -375,7 +395,7 @@ static bool scan_number_asm86(Lexer *lx, LangTokVec *out) {
     int line = lx->line;
     int col = (int)(lx->p - lx->line_start) + 1;
     const char *p = lx->p;
-    bool        is_float = false;
+    bool is_float = false;
 
     while (is_digit((unsigned char)*p)) {
         p++;
@@ -403,8 +423,7 @@ static bool scan_number_asm86(Lexer *lx, LangTokVec *out) {
         /* 数字后紧跟标识符字符：非法后缀（如 1.5x）。 */
         if (is_id_char((unsigned char)*p)) {
             if (!lx->quiet) {
-                diag_error_c_at("LX003", lx->file, line, col,
-                                "invalid numeric literal");
+                diag_error_c_at("LX003", lx->file, line, col, "invalid numeric literal");
             }
             while (is_id_char((unsigned char)*p)) {
                 p++;
@@ -420,8 +439,8 @@ static bool scan_number_asm86(Lexer *lx, LangTokVec *out) {
 
     /* 整数：从首位数字起吃掉连续的字母数字，再按后缀校验。 */
     int64_t v = 0;
-    char    buf[128];
-    size_t  n;
+    char buf[128];
+    size_t n;
 
     while (is_id_char((unsigned char)*p)) {
         p++;
@@ -429,8 +448,7 @@ static bool scan_number_asm86(Lexer *lx, LangTokVec *out) {
     n = (size_t)(p - s);
     if (n == 0 || n >= sizeof buf) {
         if (!lx->quiet) {
-            diag_error_c_at("LX003", lx->file, line, col,
-                            "invalid numeric literal");
+            diag_error_c_at("LX003", lx->file, line, col, "invalid numeric literal");
         }
         lx->p = p;
         push_tok(lx, out, LANG_TOK_NUMBER, "0", 1, line, col);
@@ -440,8 +458,7 @@ static bool scan_number_asm86(Lexer *lx, LangTokVec *out) {
     buf[n] = '\0';
     if (!lang_parse_int_asm86(buf, &v)) {
         if (!lx->quiet) {
-            diag_error_c_at("LX003", lx->file, line, col,
-                            "invalid numeric literal");
+            diag_error_c_at("LX003", lx->file, line, col, "invalid numeric literal");
         }
         lx->p = p;
         push_tok(lx, out, LANG_TOK_NUMBER, "0", 1, line, col);
@@ -486,7 +503,7 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
     int line = lx->line;
     int col = (int)(lx->p - lx->line_start) + 1;
     const char *p = lx->p;
-    bool        is_float = false;
+    bool is_float = false;
 
     if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
         p += 2;
@@ -494,8 +511,7 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
             /* 恢复（ADR-0039 D2）：跳过整段非法后缀、产出 0 值记号，
              * 避免后续解析再把它当作标识符报第二条错。 */
             if (!lx->quiet) {
-                diag_error_c_at("LX003", lx->file, line, col,
-                                "invalid numeric literal");
+                diag_error_c_at("LX003", lx->file, line, col, "invalid numeric literal");
             }
             while (is_id_char((unsigned char)*p)) {
                 p++;
@@ -513,8 +529,7 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
             /* 恢复（ADR-0039 D2）：跳过整段非法后缀、产出 0 值记号，
              * 避免后续解析再把它当作标识符报第二条错。 */
             if (!lx->quiet) {
-                diag_error_c_at("LX003", lx->file, line, col,
-                                "invalid numeric literal");
+                diag_error_c_at("LX003", lx->file, line, col, "invalid numeric literal");
             }
             while (is_id_char((unsigned char)*p)) {
                 p++;
@@ -532,8 +547,7 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
             /* 恢复（ADR-0039 D2）：跳过整段非法后缀、产出 0 值记号，
              * 避免后续解析再把它当作标识符报第二条错。 */
             if (!lx->quiet) {
-                diag_error_c_at("LX003", lx->file, line, col,
-                                "invalid numeric literal");
+                diag_error_c_at("LX003", lx->file, line, col, "invalid numeric literal");
             }
             while (is_id_char((unsigned char)*p)) {
                 p++;
@@ -583,8 +597,7 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
     /* 数字后紧跟标识符字符：非法后缀（如 12ab、0x1G、1_000、1.5e） */
     if (is_id_char((unsigned char)*p)) {
         if (!lx->quiet) {
-            diag_error_c_at("LX003", lx->file, line, col,
-                            "invalid numeric literal");
+            diag_error_c_at("LX003", lx->file, line, col, "invalid numeric literal");
         }
         while (is_id_char((unsigned char)*p)) {
             p++;
@@ -595,8 +608,7 @@ static bool scan_number(Lexer *lx, LangTokVec *out) {
     }
 
     lx->p = p;
-    push_tok(lx, out, is_float ? LANG_TOK_FLOAT : LANG_TOK_NUMBER, s,
-             (size_t)(p - s), line, col);
+    push_tok(lx, out, is_float ? LANG_TOK_FLOAT : LANG_TOK_NUMBER, s, (size_t)(p - s), line, col);
     return true;
 }
 
@@ -635,8 +647,7 @@ static bool scan_string(Lexer *lx, LangTokVec *out) {
      * 只把 lx->p 留在原地就会再报一条 `unexpected character '\'`——一次笔误
      * 报两条，违反 D3 的「不产生次生诊断」。 */
     if (!lx->quiet) {
-        diag_error_c_at("LX001", lx->file, line, col,
-                        "unterminated string literal");
+        diag_error_c_at("LX001", lx->file, line, col, "unterminated string literal");
     }
     while (*p && *p != '\n' && *p != '\r') {
         p++;
@@ -675,8 +686,7 @@ static bool scan_block_comment(Lexer *lx) {
 
     /* 恢复（ADR-0039 D2）：吞到文件末尾，词法在此结束。 */
     if (!lx->quiet) {
-        diag_error_c_at("LX002", lx->file, line, col,
-                        "unterminated block comment");
+        diag_error_c_at("LX002", lx->file, line, col, "unterminated block comment");
     }
     lx->p = p;
     return true;
@@ -737,8 +747,7 @@ static bool scan_masm_comment(Lexer *lx) {
         }
         lx->p = p;
         if (!lx->quiet) {
-            diag_error_c_at("LX002", lx->file, eline, ecol,
-                            "unterminated block comment");
+            diag_error_c_at("LX002", lx->file, eline, ecol, "unterminated block comment");
         }
         return true;
     }
@@ -746,8 +755,8 @@ static bool scan_masm_comment(Lexer *lx) {
     return true;
 }
 
-static bool scan_source(const LangLexOptions *opt, LangPool *pool,
-                        LangTokVec *out, const char *file, const char *text) {
+static bool scan_source(const LangLexOptions *opt, LangPool *pool, LangTokVec *out,
+                        const char *file, const char *text) {
     Lexer lx;
     lx.p = text;
     lx.line_start = text;
@@ -823,10 +832,8 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
          * 紧跟在标识符字符之后，必须仍切成独立的点号记号（否则 `Point.y`
          * 会被当成单个 `.y` 标识符，PA006）。 */
         if (lx.masm && c == '.' &&
-            (is_id_start((unsigned char)lx.p[1]) ||
-             is_digit((unsigned char)lx.p[1])) &&
-            (lx.p == lx.line_start ||
-             !is_masm_id_char((unsigned char)lx.p[-1]))) {
+            (is_id_start((unsigned char)lx.p[1]) || is_digit((unsigned char)lx.p[1])) &&
+            (lx.p == lx.line_start || !is_masm_id_char((unsigned char)lx.p[-1]))) {
             if (!scan_ident(&lx, out)) {
                 return false;
             }
@@ -837,17 +844,16 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
          * 它不只属于 NASM 方言——预处理器在任何方言下都会产出 `..@N.name`
          * 作为上下文局部标号（TC-117 smartalign）。`0..5` 这类区间以数字
          * 开头，不进这里。 */
-        if (c == '.' && lx.p[1] == '.' &&
-            is_nasm_id_start((unsigned char)lx.p[2])) {
+        if (c == '.' && lx.p[1] == '.' && is_nasm_id_start((unsigned char)lx.p[2])) {
             if (!scan_ident(&lx, out)) {
                 return false;
             }
             continue;
         }
 
-        if (lx.masm ? is_masm_id_start((unsigned char)c)
-                    : (lx.nasm ? is_nasm_id_start((unsigned char)c)
-                               : is_id_start((unsigned char)c))) {
+        if (lx.masm
+                ? is_masm_id_start((unsigned char)c)
+                : (lx.nasm ? is_nasm_id_start((unsigned char)c) : is_id_start((unsigned char)c))) {
             if (!scan_ident(&lx, out)) {
                 return false;
             }
@@ -923,29 +929,36 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool,
 
         /* 恢复（ADR-0039 D2）：跳过该字符继续扫描，不中断整个文件。 */
         if (!lx.quiet) {
-            diag_error_c_at("LX004", file, line, col,
-                            "unexpected character '%c'", c);
+            diag_error_c_at("LX004", file, line, col, "unexpected character '%c'", c);
         }
         lx.p++;
         continue;
     }
 
-    push_tok(&lx, out, LANG_TOK_EOF, "", 0, lx.line,
-             (int)(lx.p - lx.line_start) + 1);
+    push_tok(&lx, out, LANG_TOK_EOF, "", 0, lx.line, (int)(lx.p - lx.line_start) + 1);
     return true;
 }
 
 static const char *lang_tok_kind_name(LangTokKind kind) {
     switch (kind) {
-    case LANG_TOK_EOF:     return "EOF";
-    case LANG_TOK_NEWLINE: return "NEWLINE";
-    case LANG_TOK_SEMI:    return "SEMI";
-    case LANG_TOK_IDENT:   return "IDENT";
-    case LANG_TOK_NUMBER:  return "NUMBER";
-    case LANG_TOK_FLOAT:   return "FLOAT";
-    case LANG_TOK_STRING:  return "STRING";
-    case LANG_TOK_META:    return "META";
-    case LANG_TOK_PUNCT:   return "PUNCT";
+    case LANG_TOK_EOF:
+        return "EOF";
+    case LANG_TOK_NEWLINE:
+        return "NEWLINE";
+    case LANG_TOK_SEMI:
+        return "SEMI";
+    case LANG_TOK_IDENT:
+        return "IDENT";
+    case LANG_TOK_NUMBER:
+        return "NUMBER";
+    case LANG_TOK_FLOAT:
+        return "FLOAT";
+    case LANG_TOK_STRING:
+        return "STRING";
+    case LANG_TOK_META:
+        return "META";
+    case LANG_TOK_PUNCT:
+        return "PUNCT";
     }
     return "?";
 }
@@ -954,12 +967,24 @@ static void sbuf_put_escaped(SBuf *out, const char *s, size_t n) {
     for (size_t i = 0; i < n; i++) {
         char c = s[i];
         switch (c) {
-        case '\\': sbuf_putn(out, "\\\\", 2); break;
-        case '"':  sbuf_putn(out, "\\\"", 2); break;
-        case '\n': sbuf_putn(out, "\\n", 2); break;
-        case '\r': sbuf_putn(out, "\\r", 2); break;
-        case '\t': sbuf_putn(out, "\\t", 2); break;
-        default:   sbuf_putc(out, c); break;
+        case '\\':
+            sbuf_putn(out, "\\\\", 2);
+            break;
+        case '"':
+            sbuf_putn(out, "\\\"", 2);
+            break;
+        case '\n':
+            sbuf_putn(out, "\\n", 2);
+            break;
+        case '\r':
+            sbuf_putn(out, "\\r", 2);
+            break;
+        case '\t':
+            sbuf_putn(out, "\\t", 2);
+            break;
+        default:
+            sbuf_putc(out, c);
+            break;
         }
     }
 }
@@ -967,16 +992,15 @@ static void sbuf_put_escaped(SBuf *out, const char *s, size_t n) {
 void lang_lex_dump_tokens(const LangTokVec *tv, SBuf *out) {
     for (size_t i = 0; i < tv->n; i++) {
         const LangTok *t = &tv->v[i];
-        sbuf_printf(out, "%d:%d %s \"", t->line, t->col,
-                    lang_tok_kind_name(t->kind));
+        sbuf_printf(out, "%d:%d %s \"", t->line, t->col, lang_tok_kind_name(t->kind));
         sbuf_put_escaped(out, t->text, strlen(t->text));
         sbuf_putc(out, '"');
         sbuf_putc(out, '\n');
     }
 }
 
-bool lang_lex(const char *file, const char *text, const LangLexOptions *opt,
-              LangPool *pool, LangTokVec *out) {
+bool lang_lex(const char *file, const char *text, const LangLexOptions *opt, LangPool *pool,
+              LangTokVec *out) {
     LangLexOptions defaults;
 
     if (!text) {

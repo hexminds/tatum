@@ -24,8 +24,8 @@
  * 退出码：0 成功、1 运行期失败、2 用法错误。 */
 
 typedef struct {
-    char  **items;
-    size_t  n, cap;
+    char **items;
+    size_t n, cap;
 } StrList;
 
 static void strlist_add(StrList *l, const char *s) {
@@ -156,8 +156,8 @@ static bool member_from_entry(const ArEntry *e, ArMember *m) {
 
 /* 读出既有归档的普通成员（忽略 `/` 与 `//`）。归档不存在时：`r` 允许
  * 从零创建，`d` 报 AR004。 */
-static bool load_archive(const char *archive, bool must_exist,
-                         ArMember **items, size_t *n, size_t *cap) {
+static bool load_archive(const char *archive, bool must_exist, ArMember **items, size_t *n,
+                         size_t *cap) {
     if (!file_exists(archive)) {
         if (!must_exist) {
             return true;
@@ -190,8 +190,7 @@ static bool member_from_file(const char *path, ArMember *m) {
     }
     m->name = str_dup(base_name(path));
     if (!ar_member_name_safe(m->name)) {
-        diag_error_c("AR007", path, 0,
-                     "input file name '%s' is not a safe archive member name",
+        diag_error_c("AR007", path, 0, "input file name '%s' is not a safe archive member name",
                      m->name);
         ar_member_free(m);
         return false;
@@ -223,10 +222,8 @@ static bool cmd_create(const char *archive, const StrList *inputs) {
      * 丢掉前一个输入。 */
     for (size_t i = 0; i < inputs->n && ok; i++) {
         for (size_t j = i + 1; j < inputs->n; j++) {
-            if (strcmp(base_name(inputs->items[i]),
-                       base_name(inputs->items[j])) == 0) {
-                diag_error_c("AR005", "tatum-ar", 0,
-                             "duplicate archive member name '%s'",
+            if (strcmp(base_name(inputs->items[i]), base_name(inputs->items[j])) == 0) {
+                diag_error_c("AR005", "tatum-ar", 0, "duplicate archive member name '%s'",
                              base_name(inputs->items[i]));
                 ok = false;
                 break;
@@ -276,9 +273,7 @@ static bool cmd_delete(const char *archive, const StrList *wanted) {
     for (size_t i = 0; i < wanted->n && ok; i++) {
         size_t hit = member_index(members, n, wanted->items[i]);
         if (hit == n) {
-            diag_error_c("AR008", archive, 0,
-                         "archive has no member named '%s'",
-                         wanted->items[i]);
+            diag_error_c("AR008", archive, 0, "archive has no member named '%s'", wanted->items[i]);
             ok = false;
         } else {
             drop[hit] = true;
@@ -329,8 +324,7 @@ static bool cmd_extract(const char *archive, const StrList *wanted) {
         return false;
     }
     bool ok = true;
-    bool *used = (bool *)tatum_xmalloc(
-        (wanted->n ? wanted->n : 1) * sizeof *used);
+    bool *used = (bool *)tatum_xmalloc((wanted->n ? wanted->n : 1) * sizeof *used);
     memset(used, 0, (wanted->n ? wanted->n : 1) * sizeof *used);
 
     for (size_t i = 0; i < a.n_entries && ok; i++) {
@@ -346,8 +340,7 @@ static bool cmd_extract(const char *archive, const StrList *wanted) {
             continue;
         }
         if (!ar_member_name_safe(e->name)) {
-            diag_error_c("AR007", archive, 0,
-                         "archive member name '%s' is not a safe file name",
+            diag_error_c("AR007", archive, 0, "archive member name '%s' is not a safe file name",
                          e->name);
             ok = false;
             break;
@@ -370,9 +363,7 @@ static bool cmd_extract(const char *archive, const StrList *wanted) {
 
     for (size_t j = 0; j < wanted->n && ok; j++) {
         if (!used[j]) {
-            diag_error_c("AR008", archive, 0,
-                         "archive has no member named '%s'",
-                         wanted->items[j]);
+            diag_error_c("AR008", archive, 0, "archive has no member named '%s'", wanted->items[j]);
             ok = false;
         }
     }
@@ -403,8 +394,7 @@ int main(int argc, char **argv) {
     bool usage_error = false;
 
     OptParser p;
-    opt_parser_init(&p, argc, argv, specs,
-                    (int)(sizeof specs / sizeof specs[0]));
+    opt_parser_init(&p, argc, argv, specs, (int)(sizeof specs / sizeof specs[0]));
     OptResult r;
     for (;;) {
         OptEvent ev = opt_next(&p, &r);
@@ -412,8 +402,7 @@ int main(int argc, char **argv) {
             break;
         }
         if (ev == OPT_ERROR) {
-            diag_error_c("AR001", "tatum-ar", 0, "%s",
-                         r.error ? r.error : "bad option");
+            diag_error_c("AR001", "tatum-ar", 0, "%s", r.error ? r.error : "bad option");
             usage_error = true;
             break;
         }
@@ -439,8 +428,7 @@ int main(int argc, char **argv) {
     bool ok = true;
     if (!usage_error) {
         if (operands.n < 2) {
-            diag_error_c("AR001", "tatum-ar", 0,
-                         "expected a subcommand and an archive name");
+            diag_error_c("AR001", "tatum-ar", 0, "expected a subcommand and an archive name");
             usage_error = true;
         }
     }
@@ -449,8 +437,7 @@ int main(int argc, char **argv) {
         const char *archive = operands.items[1];
         if (strcmp(cmd, "r") == 0) {
             if (operands.n < 3) {
-                diag_error_c("AR001", "tatum-ar", 0,
-                             "r requires at least one object file");
+                diag_error_c("AR001", "tatum-ar", 0, "r requires at least one object file");
                 usage_error = true;
             } else {
                 StrList inputs = {0};
@@ -462,8 +449,7 @@ int main(int argc, char **argv) {
             }
         } else if (strcmp(cmd, "d") == 0) {
             if (operands.n < 3) {
-                diag_error_c("AR001", "tatum-ar", 0,
-                             "d requires at least one member name");
+                diag_error_c("AR001", "tatum-ar", 0, "d requires at least one member name");
                 usage_error = true;
             } else {
                 StrList wanted = {0};
@@ -475,8 +461,7 @@ int main(int argc, char **argv) {
             }
         } else if (strcmp(cmd, "t") == 0) {
             if (operands.n != 2) {
-                diag_error_c("AR001", "tatum-ar", 0,
-                             "t takes exactly one archive");
+                diag_error_c("AR001", "tatum-ar", 0, "t takes exactly one archive");
                 usage_error = true;
             } else {
                 ok = cmd_list(archive);
@@ -489,8 +474,7 @@ int main(int argc, char **argv) {
             ok = cmd_extract(archive, &wanted);
             strlist_free(&wanted);
         } else {
-            diag_error_c("AR001", "tatum-ar", 0,
-                         "unknown subcommand '%s'", cmd);
+            diag_error_c("AR001", "tatum-ar", 0, "unknown subcommand '%s'", cmd);
             usage_error = true;
         }
     }

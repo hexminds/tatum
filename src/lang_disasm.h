@@ -18,11 +18,11 @@
  * 前两类说明这段不是合法 x86，后两类说明是合法 x86 但 tatum 写不出来。
  */
 enum {
-    LANG_DISASM_OK = 0,     /* 成功解码 */
-    LANG_DISASM_UNKNOWN,    /* 没有任何形式匹配（未知操作码） */
-    LANG_DISASM_TRUNCATED,  /* 剩余字节不够构成一条指令 */
-    LANG_DISASM_PREFIX_ONLY,/* 有前缀但没有操作码 */
-    LANG_DISASM_UNENCODABLE /* 解码成功但 tatum 汇编不回原字节 */
+    LANG_DISASM_OK = 0,      /* 成功解码 */
+    LANG_DISASM_UNKNOWN,     /* 没有任何形式匹配（未知操作码） */
+    LANG_DISASM_TRUNCATED,   /* 剩余字节不够构成一条指令 */
+    LANG_DISASM_PREFIX_ONLY, /* 有前缀但没有操作码 */
+    LANG_DISASM_UNENCODABLE  /* 解码成功但 tatum 汇编不回原字节 */
 };
 
 typedef struct {
@@ -45,8 +45,8 @@ typedef struct {
  *
  * bits 只接受 16/32/64，其余按 16 处理；base 是这段字节对应镜像的起始
  * 地址（`org` 语义），只影响分支目标的渲染。 */
-int lang_disasm_one(const unsigned char *buf, size_t avail, int bits,
-                    uint64_t base, LangDisasmInsn *out);
+int lang_disasm_one(const unsigned char *buf, size_t avail, int bits, uint64_t base,
+                    LangDisasmInsn *out);
 
 /* 地址列宽（十六进制位数）：16 位 4、32 位 8、64 位 16。 */
 int lang_disasm_addr_digits(int bits);
@@ -54,9 +54,8 @@ int lang_disasm_addr_digits(int bits);
 /* 输出一行 `地址  字节  文本`（ADR-0053 D6：`tatum --disasm` 与
  * `tatum-dbg` 的 `U` 必须共用同一个渲染函数，版式只此一处）。
  * rip_rel 为真的行尾追加 `; rip-rel` 标注。 */
-void lang_disasm_print_row(FILE *out, int digits, uint64_t addr,
-                           const unsigned char *bytes, int len,
-                           const LangDisasmInsn *ins);
+void lang_disasm_print_row(FILE *out, int digits, uint64_t addr, const unsigned char *bytes,
+                           int len, const LangDisasmInsn *ins);
 
 /* 带角色的同一版式（ADR-0103 D5）：地址 / 字节 / 文本 / `; rip-rel`
  * 分别套 `address`/`bytes`/分类器/`comment` 角色。
@@ -65,9 +64,8 @@ void lang_disasm_print_row(FILE *out, int digits, uint64_t addr,
  * 这是两条路径一致性的判据（`test_lang_disasm` 用语料逐行比对）。
  * 关闭颜色时调用方仍应走 `print_row` 快路径——本函数供开启时使用，
  * 存在只为「同一版式可被单测证明」这一目的。 */
-void lang_disasm_print_row_themed(FILE *out, const TatumTheme *theme,
-                                  int enabled, int digits, uint64_t addr,
-                                  const unsigned char *bytes, int len,
+void lang_disasm_print_row_themed(FILE *out, const TatumTheme *theme, int enabled, int digits,
+                                  uint64_t addr, const unsigned char *bytes, int len,
                                   const LangDisasmInsn *ins);
 
 #endif /* TATUM_LANG_DISASM_H */

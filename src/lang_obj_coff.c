@@ -2,7 +2,6 @@
 
 /* lang_obj_coff.c: COFF (win64/win32) writer：节头、重定位、符号与字符串表。 */
 
-
 /* ---------------- COFF (win64) writer ---------------- */
 
 /* 节对齐 -> IMAGE_SCN_ALIGN_*（2 的幂；越界按 8192 截断，与链接器行为
@@ -43,27 +42,22 @@ static uint32_t coff_align_bits(uint64_t align) {
 static uint32_t coff_section_flags(const LangObjSection *s) {
     /* CodeView 调试节（ADR-0101 / TC-139）：NASM 实测 flags=0x42100040
      * = MEM_DISCARDABLE(0x02000000) | ALIGN_1BYTES | INIT_DATA | MEM_READ。 */
-    if (strcmp(s->name, ".debug$S") == 0 ||
-        strcmp(s->name, ".debug$T") == 0) {
-        return COFF_SCN_MEM_DISCARDABLE | COFF_SCN_ALIGN_1BYTES |
-               COFF_SCN_CNT_INIT_DATA | COFF_SCN_MEM_READ;
+    if (strcmp(s->name, ".debug$S") == 0 || strcmp(s->name, ".debug$T") == 0) {
+        return COFF_SCN_MEM_DISCARDABLE | COFF_SCN_ALIGN_1BYTES | COFF_SCN_CNT_INIT_DATA |
+               COFF_SCN_MEM_READ;
     }
     uint32_t f = coff_align_bits(s->align >= 1 ? s->align : 1);
     if (s->type == LANG_SEC_NOBITS) {
-        return f | COFF_SCN_CNT_UNINIT_DATA | COFF_SCN_MEM_READ |
-               COFF_SCN_MEM_WRITE;
+        return f | COFF_SCN_CNT_UNINIT_DATA | COFF_SCN_MEM_READ | COFF_SCN_MEM_WRITE;
     }
     if ((s->flags & ELF64_SHF_EXECINSTR) != 0) {
-        return f | COFF_SCN_CNT_CODE | COFF_SCN_MEM_EXECUTE |
-               COFF_SCN_MEM_READ;
+        return f | COFF_SCN_CNT_CODE | COFF_SCN_MEM_EXECUTE | COFF_SCN_MEM_READ;
     }
     if ((s->flags & ELF64_SHF_WRITE) != 0) {
-        return f | COFF_SCN_CNT_INIT_DATA | COFF_SCN_MEM_READ |
-               COFF_SCN_MEM_WRITE;
+        return f | COFF_SCN_CNT_INIT_DATA | COFF_SCN_MEM_READ | COFF_SCN_MEM_WRITE;
     }
     return f | COFF_SCN_CNT_INIT_DATA | COFF_SCN_MEM_READ;
 }
-
 
 /* 内部重定位类型（ELF 编号）-> COFF。8/16 位无对应类型：返回 false，
  * 由调用方报错（正常路径上发射阶段已拦住，这里是兜底）。 */
@@ -91,7 +85,6 @@ static bool coff_reloc_type(uint32_t type, uint16_t *out) {
     }
 }
 
-
 /* 内部重定位类型（ELF 编号）-> COFF i386。COFF i386 没有 8/16 位类型
  * （`IMAGE_REL_I386_DIR16/REL16` 存在但 PE 链接器不接受对象文件使用），
  * 发射阶段已拒（ADR-0048 D5），这里是兜底。 */
@@ -116,7 +109,6 @@ static bool coff_reloc_type32(uint32_t type, uint16_t *out) {
     }
 }
 
-
 /* COFF REL 没有显式加数字段：加数必须先写回被重定位字节。
  * 字段宽度按重定位类型定：ADDR64 为 8，CodeView SECTION 为 2（NASM
  * 实测 S_LABEL32 的段号字段），其余 4。ADR-0102 D3。 */
@@ -130,8 +122,8 @@ static uint32_t coff_addend_width(uint16_t type, bool is64) {
     return 4;
 }
 
-static bool coff_patch_addend(unsigned char *buf, size_t len, uint32_t off,
-                              uint32_t width, int64_t addend) {
+static bool coff_patch_addend(unsigned char *buf, size_t len, uint32_t off, uint32_t width,
+                              int64_t addend) {
     if ((size_t)off + width > len) {
         return false;
     }
@@ -142,7 +134,6 @@ static bool coff_patch_addend(unsigned char *buf, size_t len, uint32_t off,
     return true;
 }
 
-
 /* 字符串表：开头 4 字节是表长（含自身）。名字按需追加，返回相对表首的
  * 偏移（首个别名恒为 4）。 */
 static uint32_t coff_strtab_add(SBuf *tab, const char *name) {
@@ -152,15 +143,14 @@ static uint32_t coff_strtab_add(SBuf *tab, const char *name) {
     return off;
 }
 
-
 /* win64 与 win32 的磁盘结构完全同形（节头 40 / 符号 18 / 重定位 10），
  * 只有 Machine 与重定位类型不同——共用一份实现，避免两份代码各自漂移。 */
 static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
-    const char  *fmt_name = is64 ? "win64" : "win32";
+    const char *fmt_name = is64 ? "win64" : "win32";
     const size_t n_secs = obj->n_secs;
     const size_t n_ir_syms = obj->n_syms;
-    const char  *dbg_file = obj->coff_debug_file;
-    const bool   has_file = dbg_file && dbg_file[0];
+    const char *dbg_file = obj->coff_debug_file;
+    const bool has_file = dbg_file && dbg_file[0];
     const size_t file_syms = has_file ? 2 : 0; /* .file + aux */
 
     /* ADR-0102 D2：COFF 符号表没有空首项；`-g` 时首条是 .file + aux。 */
@@ -172,15 +162,13 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
     }
     const size_t n_syms = file_syms + 2 * n_secs + n_user_syms;
 
-    uint32_t *ir2coff =
-        (uint32_t *)obj_xmalloc((n_ir_syms ? n_ir_syms : 1) * sizeof *ir2coff);
+    uint32_t *ir2coff = (uint32_t *)obj_xmalloc((n_ir_syms ? n_ir_syms : 1) * sizeof *ir2coff);
     for (size_t i = 0; i < n_ir_syms; i++) {
         ir2coff[i] = 0;
     }
     for (size_t i = 1; i < n_ir_syms; i++) {
         if (obj->syms[i].section_sym && obj->syms[i].section >= 0) {
-            ir2coff[i] = (uint32_t)(file_syms +
-                                    2 * (size_t)obj->syms[i].section);
+            ir2coff[i] = (uint32_t)(file_syms + 2 * (size_t)obj->syms[i].section);
         }
     }
     {
@@ -196,12 +184,10 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
     sbuf_init(&strtab);
     put_u32(&strtab, 0);
 
-    uint32_t *sec_name_off =
-        (uint32_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *sec_name_off);
+    uint32_t *sec_name_off = (uint32_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *sec_name_off);
     for (size_t i = 0; i < n_secs; i++) {
         const char *nm = obj->secs[i].name;
-        sec_name_off[i] =
-            strlen(nm) > COFF_SYM_NAME_MAX ? coff_strtab_add(&strtab, nm) : 0;
+        sec_name_off[i] = strlen(nm) > COFF_SYM_NAME_MAX ? coff_strtab_add(&strtab, nm) : 0;
     }
     uint32_t *sym_name_off =
         (uint32_t *)obj_xmalloc((n_ir_syms ? n_ir_syms : 1) * sizeof *sym_name_off);
@@ -213,8 +199,7 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
             continue;
         }
         const char *nm = obj->syms[i].name;
-        sym_name_off[i] =
-            strlen(nm) > COFF_SYM_NAME_MAX ? coff_strtab_add(&strtab, nm) : 0;
+        sym_name_off[i] = strlen(nm) > COFF_SYM_NAME_MAX ? coff_strtab_add(&strtab, nm) : 0;
     }
     {
         uint32_t total = (uint32_t)strtab.len;
@@ -224,8 +209,7 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
     }
 
     /* ADR-0102 D3：COFF REL 没有 addend 字段，先按类型把加数写回节字节。 */
-    unsigned char **body =
-        (unsigned char **)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *body);
+    unsigned char **body = (unsigned char **)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *body);
     for (size_t i = 0; i < n_secs; i++) {
         body[i] = NULL;
         const LangObjSection *s = &obj->secs[i];
@@ -239,9 +223,9 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
         const LangObjSection *s = &obj->secs[i];
         for (size_t r = 0; ok && r < s->n_relocs; r++) {
             const LangObjReloc *rel = &s->relocs[r];
-            uint16_t            ctype = 0;
-            const bool mapped = is64 ? coff_reloc_type(rel->type, &ctype)
-                                     : coff_reloc_type32(rel->type, &ctype);
+            uint16_t ctype = 0;
+            const bool mapped =
+                is64 ? coff_reloc_type(rel->type, &ctype) : coff_reloc_type32(rel->type, &ctype);
             if (!mapped) {
                 diag_error_c("OB001", NULL, 0,
                              "COFF (%s) has no relocation for internal "
@@ -253,14 +237,12 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
             /* ADR-0102 D3：只有 CodeView 的 SECTION/SECREL 字段需要写回
              * 加数；普通 REL32/ADDR32 的加数由 COFF 重定位语义隐含，写了
              * 会改变既有普通对象字节（win64_coff_struct 对拍）。 */
-            if (rel->type != LANG_R_COFF_SECTION &&
-                rel->type != LANG_R_COFF_SECREL) {
+            if (rel->type != LANG_R_COFF_SECTION && rel->type != LANG_R_COFF_SECREL) {
                 continue;
             }
             uint32_t width = coff_addend_width(ctype, is64);
-            if (!body[i] || !coff_patch_addend(body[i], s->bytes.len,
-                                               rel->offset, width,
-                                               rel->addend)) {
+            if (!body[i] ||
+                !coff_patch_addend(body[i], s->bytes.len, rel->offset, width, rel->addend)) {
                 diag_error_c("OB002", NULL, 0,
                              "relocation offset %u is past the end of "
                              "section '%s'",
@@ -283,13 +265,10 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
     }
 
     /* 布局：文件头 → 节头表 → 节数据 → 重定位 → 符号表 → 字符串表 */
-    const uint64_t hdr_end =
-        COFF_FILE_HEADER_LEN + (uint64_t)COFF_SECTION_HDR_LEN * n_secs;
+    const uint64_t hdr_end = COFF_FILE_HEADER_LEN + (uint64_t)COFF_SECTION_HDR_LEN * n_secs;
 
-    uint64_t *raw_ptr =
-        (uint64_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *raw_ptr);
-    uint64_t *rel_ptr =
-        (uint64_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *rel_ptr);
+    uint64_t *raw_ptr = (uint64_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *raw_ptr);
+    uint64_t *rel_ptr = (uint64_t *)obj_xmalloc((n_secs ? n_secs : 1) * sizeof *rel_ptr);
 
     uint64_t off = hdr_end;
     for (size_t i = 0; i < n_secs; i++) {
@@ -325,7 +304,7 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
         const LangObjSection *s = &obj->secs[i];
         if (sec_name_off[i] != 0) {
             char tmp[16];
-            int  n = snprintf(tmp, sizeof tmp, "/%u", sec_name_off[i]);
+            int n = snprintf(tmp, sizeof tmp, "/%u", sec_name_off[i]);
             for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
                 put_u8(out, k < n ? (unsigned)tmp[k] : 0);
             }
@@ -337,14 +316,11 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
         }
         put_u32(out, 0);
         put_u32(out, 0);
-        put_u32(out, (uint32_t)(s->type == LANG_SEC_NOBITS
-                                    ? s->size
-                                    : s->bytes.len));
+        put_u32(out, (uint32_t)(s->type == LANG_SEC_NOBITS ? s->size : s->bytes.len));
         put_u32(out, (uint32_t)raw_ptr[i]);
         put_u32(out, (uint32_t)rel_ptr[i]);
         put_u32(out, 0);
-        put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu
-                                                      : s->n_relocs));
+        put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu : s->n_relocs));
         put_u16(out, 0);
         put_u32(out, coff_section_flags(s));
     }
@@ -360,9 +336,9 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
         const LangObjSection *s = &obj->secs[i];
         for (size_t r = 0; ok && r < s->n_relocs; r++) {
             const LangObjReloc *rel = &s->relocs[r];
-            uint16_t             ctype = 0;
-            const bool mapped = is64 ? coff_reloc_type(rel->type, &ctype)
-                                     : coff_reloc_type32(rel->type, &ctype);
+            uint16_t ctype = 0;
+            const bool mapped =
+                is64 ? coff_reloc_type(rel->type, &ctype) : coff_reloc_type32(rel->type, &ctype);
             if (!mapped) {
                 diag_error_c("OB001", NULL, 0,
                              "COFF (%s) has no relocation for internal "
@@ -380,7 +356,7 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
     if (ok) {
         if (has_file) {
             const char file_sym_name[] = ".file";
-            size_t     n = sizeof file_sym_name - 1;
+            size_t n = sizeof file_sym_name - 1;
             for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
                 put_u8(out, k < (int)n ? (unsigned)file_sym_name[k] : 0);
             }
@@ -396,8 +372,8 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
         }
         for (size_t i = 0; i < n_secs; i++) {
             const LangObjSection *s = &obj->secs[i];
-            const char            *nm = s->name;
-            size_t                 n = strlen(nm);
+            const char *nm = s->name;
+            size_t n = strlen(nm);
             for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
                 put_u8(out, k < (int)n ? (unsigned)nm[k] : 0);
             }
@@ -407,8 +383,7 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
             put_u8(out, COFF_SYM_CLASS_STATIC);
             put_u8(out, 1);
             put_u32(out, (uint32_t)s->size);
-            put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu
-                                                          : s->n_relocs));
+            put_u16(out, (unsigned)(s->n_relocs > 0xFFFFu ? 0xFFFFu : s->n_relocs));
             put_u16(out, 0);
             put_u32(out, 0);
             put_u16(out, 0);
@@ -423,10 +398,10 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
                 continue;
             }
             const char *nm = s->name;
-            size_t      n = strlen(nm);
+            size_t n = strlen(nm);
             if (sym_name_off[i] != 0) {
                 char tmp[16];
-                int  len = snprintf(tmp, sizeof tmp, "/%u", sym_name_off[i]);
+                int len = snprintf(tmp, sizeof tmp, "/%u", sym_name_off[i]);
                 for (int k = 0; k < COFF_SYM_NAME_MAX; k++) {
                     put_u8(out, k < len ? (unsigned)tmp[k] : 0);
                 }
@@ -437,12 +412,9 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
             }
             put_u32(out, (uint32_t)s->offset);
             put_u16(out, (unsigned)(s->section < 0 ? 0 : s->section + 1));
-            put_u16(out, (unsigned)(s->sym_type == LANG_SYM_FUNC
-                                        ? COFF_SYM_DTYPE_FUNCTION
-                                        : 0));
-            put_u8(out, (unsigned)((s->section < 0 || s->global)
-                                       ? COFF_SYM_CLASS_EXTERNAL
-                                       : COFF_SYM_CLASS_STATIC));
+            put_u16(out, (unsigned)(s->sym_type == LANG_SYM_FUNC ? COFF_SYM_DTYPE_FUNCTION : 0));
+            put_u8(out, (unsigned)((s->section < 0 || s->global) ? COFF_SYM_CLASS_EXTERNAL
+                                                                 : COFF_SYM_CLASS_STATIC));
             put_u8(out, 0);
         }
     }
@@ -467,10 +439,6 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
     return ok;
 }
 
-bool lang_obj_write_win64(const LangObj *obj, SBuf *out) {
-    return coff_write(obj, out, true);
-}
+bool lang_obj_write_win64(const LangObj *obj, SBuf *out) { return coff_write(obj, out, true); }
 
-bool lang_obj_write_win32(const LangObj *obj, SBuf *out) {
-    return coff_write(obj, out, false);
-}
+bool lang_obj_write_win32(const LangObj *obj, SBuf *out) { return coff_write(obj, out, false); }

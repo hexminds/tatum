@@ -9,20 +9,20 @@
  * 没有短选项；has_arg 表示该选项必须带一个参数。 */
 typedef struct {
     const char *name;
-    char        short_name;
-    bool        has_arg;
+    char short_name;
+    bool has_arg;
 } OptSpec;
 
 /* 解析器状态。调用方只需在开始时 init，之后反复调用 opt_next。 */
 typedef struct {
-    int             argc;
-    char          **argv;
-    const OptSpec  *specs;
-    int             n_specs;
-    int             index;       /* 下一个待处理的 argv 下标 */
-    bool            end_of_opts; /* 已遇到 "--" */
-    const char     *cluster;     /* 当前短选项簇的剩余部分 */
-    char            errbuf[OPT_ERRBUF];
+    int argc;
+    char **argv;
+    const OptSpec *specs;
+    int n_specs;
+    int index;           /* 下一个待处理的 argv 下标 */
+    bool end_of_opts;    /* 已遇到 "--" */
+    const char *cluster; /* 当前短选项簇的剩余部分 */
+    char errbuf[OPT_ERRBUF];
 } OptParser;
 
 typedef enum {
@@ -33,8 +33,8 @@ typedef enum {
 } OptEvent;
 
 typedef struct {
-    OptEvent    kind;
-    char        opt;     /* 短选项字符；纯长选项为 0 */
+    OptEvent kind;
+    char opt;            /* 短选项字符；纯长选项为 0 */
     const char *name;    /* 规范长选项名；纯短选项为 NULL */
     const char *arg;     /* 选项参数（has_arg 时为非 NULL） */
     const char *operand; /* 位置参数文本 */
@@ -50,8 +50,7 @@ typedef struct {
  *   --             结束选项解析，其后一律视为位置参数
  *   -              作为位置参数返回（通常表示标准输入）
  * 选项与位置参数可以交错出现（GNU 排列语义）。 */
-void opt_parser_init(OptParser *p, int argc, char **argv,
-                     const OptSpec *specs, int n_specs);
+void opt_parser_init(OptParser *p, int argc, char **argv, const OptSpec *specs, int n_specs);
 OptEvent opt_next(OptParser *p, OptResult *out);
 
 #endif /* TATUM_OPTS_H */

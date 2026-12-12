@@ -10,9 +10,9 @@
 /* 当前上下文本应随调用栈传递；为保持现有调用点不变，使用线程局部
  * 指针绑定最近一次 run 的上下文，未绑定时退回默认 stderr 上下文。 */
 #if defined(_MSC_VER)
-#  define DIAG_TLS __declspec(thread)
+#define DIAG_TLS __declspec(thread)
 #else
-#  define DIAG_TLS _Thread_local
+#define DIAG_TLS _Thread_local
 #endif
 
 static const char *level_label(int level) {
@@ -29,13 +29,13 @@ static const char *level_label(int level) {
 /* 码是必需契约（ADR-0056 D9），渲染恒为 `<level>[<code>]`；
  * 只剩「有无 file / line / col」四个分支。上色只包裹标签与码
  * （ADR-0103 D5），关闭时逐字节等同旧实现。 */
-void diag_render_default(FILE *out, const TatumTheme *theme, int enabled,
-                         int level, const char *code, const char *file,
-                         int line, int col, const char *message) {
+void diag_render_default(FILE *out, const TatumTheme *theme, int enabled, int level,
+                         const char *code, const char *file, int line, int col,
+                         const char *message) {
     const char *label = level_label(level);
-    TatumRole   role = level == DIAG_ERROR     ? TATUM_ROLE_ERROR
-                       : level == DIAG_WARNING ? TATUM_ROLE_WARNING
-                                               : TATUM_ROLE_NOTE;
+    TatumRole role = level == DIAG_ERROR     ? TATUM_ROLE_ERROR
+                     : level == DIAG_WARNING ? TATUM_ROLE_WARNING
+                                             : TATUM_ROLE_NOTE;
 
     if (!file) {
         fputs("tatum: ", out);
@@ -56,12 +56,10 @@ void diag_render_default(FILE *out, const TatumTheme *theme, int enabled,
     fputc('\n', out);
 }
 
-static void default_sink(void *user, int level, const char *code,
-                         const char *file, int line, int col,
-                         const char *message) {
+static void default_sink(void *user, int level, const char *code, const char *file, int line,
+                         int col, const char *message) {
     (void)user;
-    diag_render_default(stderr, NULL, 0, level, code, file, line, col,
-                        message);
+    diag_render_default(stderr, NULL, 0, level, code, file, line, col, message);
 }
 
 static DIAG_TLS Diag *t_current;
@@ -123,9 +121,7 @@ DiagSuppressStatus diag_add_suppress(Diag *d, const char *spec) {
     return DIAG_SUPPRESS_OK;
 }
 
-void diag_set_warn_error_all(Diag *d, int on) {
-    d->warn_error_all = on ? 1 : 0;
-}
+void diag_set_warn_error_all(Diag *d, int on) { d->warn_error_all = on ? 1 : 0; }
 
 DiagWarnStatus diag_add_warn_op(Diag *d, const char *spec, int promote) {
     if (!diag_warn_spec_valid(spec)) {
@@ -152,7 +148,7 @@ DiagWarnStatus diag_add_warn_op(Diag *d, const char *spec, int promote) {
  * 只对 warning 调用；调用方已先做完抑制判定。 */
 static int warn_is_error(const Diag *d, const char *diag_code) {
     size_t n = strlen(diag_code);
-    int    promote = d->warn_error_all;
+    int promote = d->warn_error_all;
 
     /* 先扫前缀级，再扫精确码级；精确级命中会覆盖前缀级结果。 */
     for (int pass = 0; pass < 2; pass++) {
@@ -162,8 +158,7 @@ static int warn_is_error(const Diag *d, const char *diag_code) {
             if ((m == 5) != pass) {
                 continue;
             }
-            if ((m == 2 && diag_code[0] == spec[0] &&
-                 diag_code[1] == spec[1]) ||
+            if ((m == 2 && diag_code[0] == spec[0] && diag_code[1] == spec[1]) ||
                 (m == 5 && m == n && memcmp(spec, diag_code, n) == 0)) {
                 promote = d->warn_ops[i].promote;
             }
@@ -190,9 +185,7 @@ static int is_suppressed(const Diag *d, const char *code) {
     return 0;
 }
 
-int diag_over_limit(void) {
-    return current_diag()->over_limit;
-}
+int diag_over_limit(void) { return current_diag()->over_limit; }
 
 /* 记一格抑制统计（ADR-0059 D4）：按**命中的码**分档，不按用户写的规格。
  * 线性查槽，槽位数上限 32，运行时诊断条数很少，代价可忽略。 */
@@ -208,7 +201,7 @@ static void supp_count(Diag *d, const char *code) {
         return;
     }
     DiagSuppSlot *s = &d->supp_slot[d->n_supp_slot++];
-    size_t        n = strlen(code);
+    size_t n = strlen(code);
     if (n > sizeof s->code - 1) {
         n = sizeof s->code - 1;
     }
@@ -223,9 +216,7 @@ Diag *diag_bind(Diag *d) {
     return prev;
 }
 
-void diag_unbind(Diag *prev) {
-    t_current = prev;
-}
+void diag_unbind(Diag *prev) { t_current = prev; }
 
 void diag_set_trace(DiagTraceFn fn, void *user) {
     t_trace_fn = fn;
@@ -247,8 +238,8 @@ void diag_get_remap(DiagRemapFn *fn, void **user) {
 }
 
 /* 交给 sink 并按需触发回溯钩子：计数已在 report 里处理。 */
-static void emit(Diag *d, int level, const char *code, const char *file,
-                 int line, int col, const char *msg) {
+static void emit(Diag *d, int level, const char *code, const char *file, int line, int col,
+                 const char *msg) {
     DiagSink sink = d->sink ? d->sink : default_sink;
     sink(d->user, level, code, file, line, col, msg);
 
@@ -265,13 +256,12 @@ static void report_limit(Diag *d, const char *file, int line, int col) {
     char msg[96];
     DiagSink sink = d->sink ? d->sink : default_sink;
 
-    snprintf(msg, sizeof msg, "too many errors (limit %d), stopping",
-             d->max_errors);
+    snprintf(msg, sizeof msg, "too many errors (limit %d), stopping", d->max_errors);
     sink(d->user, DIAG_ERROR, "CL016", file, line, col, msg);
 }
 
-static void report(int level, const char *code, const char *file, int line,
-                   int col, const char *fmt, va_list ap) {
+static void report(int level, const char *code, const char *file, int line, int col,
+                   const char *fmt, va_list ap) {
     Diag *d = current_diag();
 
     /* 码是必需契约（ADR-0056 D9）：走到这里说明有新调用点漏改，
@@ -350,48 +340,42 @@ static void report(int level, const char *code, const char *file, int line,
     }
 }
 
-void diag_error_c(const char *code, const char *file, int line,
-                  const char *fmt, ...) {
+void diag_error_c(const char *code, const char *file, int line, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     report(DIAG_ERROR, code, file, line, 0, fmt, ap);
     va_end(ap);
 }
 
-void diag_warn_c(const char *code, const char *file, int line,
-                 const char *fmt, ...) {
+void diag_warn_c(const char *code, const char *file, int line, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     report(DIAG_WARNING, code, file, line, 0, fmt, ap);
     va_end(ap);
 }
 
-void diag_note_c(const char *code, const char *file, int line,
-                 const char *fmt, ...) {
+void diag_note_c(const char *code, const char *file, int line, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     report(DIAG_NOTE, code, file, line, 0, fmt, ap);
     va_end(ap);
 }
 
-void diag_error_c_at(const char *code, const char *file, int line, int col,
-                     const char *fmt, ...) {
+void diag_error_c_at(const char *code, const char *file, int line, int col, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     report(DIAG_ERROR, code, file, line, col, fmt, ap);
     va_end(ap);
 }
 
-void diag_warn_c_at(const char *code, const char *file, int line, int col,
-                    const char *fmt, ...) {
+void diag_warn_c_at(const char *code, const char *file, int line, int col, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     report(DIAG_WARNING, code, file, line, col, fmt, ap);
     va_end(ap);
 }
 
-void diag_note_c_at(const char *code, const char *file, int line, int col,
-                    const char *fmt, ...) {
+void diag_note_c_at(const char *code, const char *file, int line, int col, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
     report(DIAG_NOTE, code, file, line, col, fmt, ap);
@@ -406,24 +390,20 @@ void diag_tool_error_c(const char *code, const char *fmt, ...) {
     va_end(ap);
 }
 
-int diag_error_count(void) {
-    return current_diag()->errors;
-}
+int diag_error_count(void) { return current_diag()->errors; }
 
 /* 已输出的 warning 条数：反汇编的聚合据此判断某类「首条」是否真的发出去了
  * ——被抑制的诊断在 report() 里就被丢弃，计数不增（ADR-0058 D4）。 */
-int diag_warning_count(void) {
-    return current_diag()->warnings;
-}
+int diag_warning_count(void) { return current_diag()->warnings; }
 
 /* 抑制统计汇总（ADR-0059 D2/D3）：一行 note，只在确实丢弃过诊断时输出。
  * 直接走 emit()，**不过 report() 的抑制判定**——否则 `--suppress CL`
  * 会把自查本身也关掉，形成「为什么看不见统计」与「为什么看不见诊断」
  * 的死结。 */
 void diag_report_suppressed(void) {
-    Diag  *d = current_diag();
-    char   msg[768];
-    int    w;
+    Diag *d = current_diag();
+    char msg[768];
+    int w;
 
     if (d->suppressed <= 0) {
         return;
@@ -433,17 +413,16 @@ void diag_report_suppressed(void) {
     size_t h = w > 0 ? (size_t)w : 0;
 
     for (int i = 0; i < d->n_supp_slot && h < sizeof msg; i++) {
-        w = snprintf(msg + h, sizeof msg - h, "%s%s x%d", i ? ", " : ": ",
-                     d->supp_slot[i].code, d->supp_slot[i].n);
+        w = snprintf(msg + h, sizeof msg - h, "%s%s x%d", i ? ", " : ": ", d->supp_slot[i].code,
+                     d->supp_slot[i].n);
         if (w < 0 || (size_t)w >= sizeof msg - h) {
             break;
         }
         h += (size_t)w;
     }
     if (d->supp_overflow > 0 && h < sizeof msg) {
-        w = snprintf(msg + h, sizeof msg - h, "%s+%d more code%s",
-                     d->n_supp_slot > 0 ? ", " : ": ", d->supp_overflow,
-                     d->supp_overflow == 1 ? "" : "s");
+        w = snprintf(msg + h, sizeof msg - h, "%s+%d more code%s", d->n_supp_slot > 0 ? ", " : ": ",
+                     d->supp_overflow, d->supp_overflow == 1 ? "" : "s");
         if (w > 0 && (size_t)w < sizeof msg - h) {
             h += (size_t)w;
         }

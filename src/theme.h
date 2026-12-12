@@ -38,18 +38,11 @@ typedef enum {
     TATUM_ROLE_COUNT
 } TatumRole;
 
-typedef enum {
-    TATUM_COLOR_AUTO = 0,
-    TATUM_COLOR_ALWAYS,
-    TATUM_COLOR_NEVER
-} TatumColorMode;
+typedef enum { TATUM_COLOR_AUTO = 0, TATUM_COLOR_ALWAYS, TATUM_COLOR_NEVER } TatumColorMode;
 
 /* 分类器按「这行是什么」选规则：源码里 `;` 是语句分隔符，反汇编里
  * `; rip-rel` 是注释（ADR-0103 D6 第 7 条）。 */
-typedef enum {
-    TATUM_TEXT_SOURCE = 0,
-    TATUM_TEXT_DISASM
-} TatumTextMode;
+typedef enum { TATUM_TEXT_SOURCE = 0, TATUM_TEXT_DISASM } TatumTextMode;
 
 /* SGR 参数上限：最长 31 字符 + 结尾 NUL（ADR-0103 D4）。 */
 #define THEME_STYLE_MAX 32
@@ -63,15 +56,15 @@ typedef enum {
 #define THEME_TAB_MAX 16
 
 typedef struct {
-    char           style[TATUM_ROLE_COUNT][THEME_STYLE_MAX];
+    char style[TATUM_ROLE_COUNT][THEME_STYLE_MAX];
     TatumColorMode mode;
-    int            mode_from_file; /* 1：主题文件给过 "color" */
-    int            tab_width;      /* Tab 制表位宽度（列），1..16 */
-    int            tab_from_file;  /* 1：主题文件给过 "tab" */
+    int mode_from_file; /* 1：主题文件给过 "color" */
+    int tab_width;      /* Tab 制表位宽度（列），1..16 */
+    int tab_from_file;  /* 1：主题文件给过 "tab" */
 } TatumTheme;
 
 typedef struct {
-    int  line;
+    int line;
     char message[160];
 } ThemeError;
 
@@ -101,8 +94,7 @@ void theme_print(FILE *out, const TatumTheme *t);
 
 /* 生效模式（D2 优先级）：`--color` 显式值 > 主题文件 "color" >
  * NO_COLOR > CLICOLOR_FORCE > AUTO（其余在这里判定）。 */
-TatumColorMode theme_resolve_mode(TatumColorMode cli, bool cli_given,
-                                  const TatumTheme *t);
+TatumColorMode theme_resolve_mode(TatumColorMode cli, bool cli_given, const TatumTheme *t);
 
 /* 某个流是否输出 SGR。AUTO 看 isatty、TERM=dumb 与 Windows VT；
  * ALWAYS 在 Windows 控制台上若 VT 启用失败则退回 false 并置 *vt_failed。
@@ -111,18 +103,15 @@ bool theme_stream_enabled(FILE *stream, TatumColorMode mode, bool *vt_failed);
 
 /* 输出原语。enabled == false 或该角色样式为空时，begin/end 不写任何字节
  * ——保证管道输出恒等。 */
-void theme_begin(FILE *out, const TatumTheme *t, TatumRole role,
-                 bool enabled);
+void theme_begin(FILE *out, const TatumTheme *t, TatumRole role, bool enabled);
 void theme_end(FILE *out, const TatumTheme *t, TatumRole role, bool enabled);
-void theme_putn(FILE *out, const TatumTheme *t, TatumRole role, bool enabled,
-                const char *text, size_t n);
-void theme_put(FILE *out, const TatumTheme *t, TatumRole role, bool enabled,
-               const char *text);
+void theme_putn(FILE *out, const TatumTheme *t, TatumRole role, bool enabled, const char *text,
+                size_t n);
+void theme_put(FILE *out, const TatumTheme *t, TatumRole role, bool enabled, const char *text);
 
 /* 显示级分类器（D6）：把一行文本按角色分段写出。不建 AST、不报诊断、
  * 不分配内存。`enabled == false` 时退化为一次 fputs。 */
-void theme_text(FILE *out, const TatumTheme *t, bool enabled,
-                TatumTextMode mode, const char *text);
+void theme_text(FILE *out, const TatumTheme *t, bool enabled, TatumTextMode mode, const char *text);
 
 /* 显示级关键字表（D6 第 8 条）：只服务着色，不参与语义。 */
 bool theme_is_keyword(const char *word);

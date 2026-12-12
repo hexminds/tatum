@@ -5,81 +5,76 @@
 static const struct {
     const char *name;
     CondKind kind;
-    CondArg  arg;
-} COND_DIRS[] = {
-    { "if",        CD_IF,    CA_EXPR  },
-    { "ifdef",     CD_IF,    CA_DEF   },
-    { "ifndef",    CD_IF,    CA_NDEF  },
-    { "ifidn",     CD_IF,    CA_IDN   },
-    { "ifnidn",    CD_IF,    CA_NIDN  },
-    { "ifidni",    CD_IF,    CA_IDNI  },
-    { "ifnidni",   CD_IF,    CA_NIDNI },
-    { "ifnum",     CD_IF,    CA_NUM   },
-    { "ifnnum",    CD_IF,    CA_NNUM  },
-    { "ifstr",     CD_IF,    CA_STR   },
-    { "ifnstr",    CD_IF,    CA_NSTR  },
-    { "iftoken",   CD_IF,    CA_TOKEN },
-    { "ifntoken",  CD_IF,    CA_NTOKEN },
-    { "ifempty",   CD_IF,    CA_EMPTY },
-    { "ifnempty",  CD_IF,    CA_NEMPTY },
-    { "ifctx",     CD_IF,    CA_CTX   },
-    { "ifnctx",    CD_IF,    CA_NCTX  },
-    { "ifenv",     CD_IF,    CA_ENV   },
-    { "ifnenv",    CD_IF,    CA_NENV  },
-    { "ifmacro",   CD_IF,    CA_MDEF  },
-    { "ifnmacro",  CD_IF,    CA_NMDEF },
-    { "ifdefalias",    CD_IF,   CA_DEFALIAS  },
-    { "ifndefalias",   CD_IF,   CA_NDEFALIAS },
-    { "ifdirective",   CD_IF,   CA_DIR   },
-    { "ifndirective",  CD_IF,   CA_NDIR  },
-    { "iffile",        CD_IF,   CA_FILE  },
-    { "ifnfile",       CD_IF,   CA_NFILE },
-    { "ifusable",      CD_IF,   CA_USABLE  },
-    { "ifnusable",     CD_IF,   CA_NUSABLE },
-    { "ifusing",       CD_IF,   CA_USING   },
-    { "ifnusing",      CD_IF,   CA_NUSING  },
-    { "elifdirective", CD_ELIF, CA_DIR   },
-    { "elifndirective", CD_ELIF, CA_NDIR  },
-    { "eliffile",      CD_ELIF, CA_FILE  },
-    { "elifnfile",     CD_ELIF, CA_NFILE },
-    { "elifusable",    CD_ELIF, CA_USABLE  },
-    { "elifnusable",   CD_ELIF, CA_NUSABLE },
-    { "elifusing",     CD_ELIF, CA_USING   },
-    { "elifnusing",    CD_ELIF, CA_NUSING  },
-    { "elifdefalias",  CD_ELIF, CA_DEFALIAS  },
-    { "elifndefalias", CD_ELIF, CA_NDEFALIAS },
-    { "elif",      CD_ELIF,  CA_EXPR  },
-    { "elifdef",   CD_ELIF,  CA_DEF   },
-    { "elifndef",  CD_ELIF,  CA_NDEF  },
-    { "elifidn",   CD_ELIF,  CA_IDN   },
-    { "elifnidn",  CD_ELIF,  CA_NIDN  },
-    { "elifidni",  CD_ELIF,  CA_IDNI  },
-    { "elifnidni", CD_ELIF,  CA_NIDNI },
-    { "elifnum",   CD_ELIF,  CA_NUM   },
-    { "elifnnum",  CD_ELIF,  CA_NNUM  },
-    { "elifstr",   CD_ELIF,  CA_STR   },
-    { "elifnstr",  CD_ELIF,  CA_NSTR  },
-    { "eliftoken", CD_ELIF,  CA_TOKEN },
-    { "elifntoken", CD_ELIF, CA_NTOKEN },
-    { "elifempty", CD_ELIF,  CA_EMPTY },
-    { "elifnempty", CD_ELIF, CA_NEMPTY },
-    { "elifctx",   CD_ELIF,  CA_CTX   },
-    { "elifnctx",  CD_ELIF,  CA_NCTX  },
-    { "elifenv",   CD_ELIF,  CA_ENV   },
-    { "elifnenv",  CD_ELIF,  CA_NENV  },
-    { "elifmacro", CD_ELIF,  CA_MDEF  },
-    { "elifnmacro", CD_ELIF, CA_NMDEF },
-    { "else",      CD_ELSE,  CA_EXPR  },
-    { "endif",     CD_ENDIF, CA_EXPR  }
-};
+    CondArg arg;
+} COND_DIRS[] = {{"if", CD_IF, CA_EXPR},
+                 {"ifdef", CD_IF, CA_DEF},
+                 {"ifndef", CD_IF, CA_NDEF},
+                 {"ifidn", CD_IF, CA_IDN},
+                 {"ifnidn", CD_IF, CA_NIDN},
+                 {"ifidni", CD_IF, CA_IDNI},
+                 {"ifnidni", CD_IF, CA_NIDNI},
+                 {"ifnum", CD_IF, CA_NUM},
+                 {"ifnnum", CD_IF, CA_NNUM},
+                 {"ifstr", CD_IF, CA_STR},
+                 {"ifnstr", CD_IF, CA_NSTR},
+                 {"iftoken", CD_IF, CA_TOKEN},
+                 {"ifntoken", CD_IF, CA_NTOKEN},
+                 {"ifempty", CD_IF, CA_EMPTY},
+                 {"ifnempty", CD_IF, CA_NEMPTY},
+                 {"ifctx", CD_IF, CA_CTX},
+                 {"ifnctx", CD_IF, CA_NCTX},
+                 {"ifenv", CD_IF, CA_ENV},
+                 {"ifnenv", CD_IF, CA_NENV},
+                 {"ifmacro", CD_IF, CA_MDEF},
+                 {"ifnmacro", CD_IF, CA_NMDEF},
+                 {"ifdefalias", CD_IF, CA_DEFALIAS},
+                 {"ifndefalias", CD_IF, CA_NDEFALIAS},
+                 {"ifdirective", CD_IF, CA_DIR},
+                 {"ifndirective", CD_IF, CA_NDIR},
+                 {"iffile", CD_IF, CA_FILE},
+                 {"ifnfile", CD_IF, CA_NFILE},
+                 {"ifusable", CD_IF, CA_USABLE},
+                 {"ifnusable", CD_IF, CA_NUSABLE},
+                 {"ifusing", CD_IF, CA_USING},
+                 {"ifnusing", CD_IF, CA_NUSING},
+                 {"elifdirective", CD_ELIF, CA_DIR},
+                 {"elifndirective", CD_ELIF, CA_NDIR},
+                 {"eliffile", CD_ELIF, CA_FILE},
+                 {"elifnfile", CD_ELIF, CA_NFILE},
+                 {"elifusable", CD_ELIF, CA_USABLE},
+                 {"elifnusable", CD_ELIF, CA_NUSABLE},
+                 {"elifusing", CD_ELIF, CA_USING},
+                 {"elifnusing", CD_ELIF, CA_NUSING},
+                 {"elifdefalias", CD_ELIF, CA_DEFALIAS},
+                 {"elifndefalias", CD_ELIF, CA_NDEFALIAS},
+                 {"elif", CD_ELIF, CA_EXPR},
+                 {"elifdef", CD_ELIF, CA_DEF},
+                 {"elifndef", CD_ELIF, CA_NDEF},
+                 {"elifidn", CD_ELIF, CA_IDN},
+                 {"elifnidn", CD_ELIF, CA_NIDN},
+                 {"elifidni", CD_ELIF, CA_IDNI},
+                 {"elifnidni", CD_ELIF, CA_NIDNI},
+                 {"elifnum", CD_ELIF, CA_NUM},
+                 {"elifnnum", CD_ELIF, CA_NNUM},
+                 {"elifstr", CD_ELIF, CA_STR},
+                 {"elifnstr", CD_ELIF, CA_NSTR},
+                 {"eliftoken", CD_ELIF, CA_TOKEN},
+                 {"elifntoken", CD_ELIF, CA_NTOKEN},
+                 {"elifempty", CD_ELIF, CA_EMPTY},
+                 {"elifnempty", CD_ELIF, CA_NEMPTY},
+                 {"elifctx", CD_ELIF, CA_CTX},
+                 {"elifnctx", CD_ELIF, CA_NCTX},
+                 {"elifenv", CD_ELIF, CA_ENV},
+                 {"elifnenv", CD_ELIF, CA_NENV},
+                 {"elifmacro", CD_ELIF, CA_MDEF},
+                 {"elifnmacro", CD_ELIF, CA_NMDEF},
+                 {"else", CD_ELSE, CA_EXPR},
+                 {"endif", CD_ENDIF, CA_EXPR}};
 
 #define COND_DIR_COUNT (sizeof COND_DIRS / sizeof COND_DIRS[0])
 
-
 /* 当前是否处于活动区（未被任何假分支跳过） */
-bool pp_active(const PP *pp) {
-    return pp->n_cond == 0 || pp->conds[pp->n_cond - 1].active;
-}
+bool pp_active(const PP *pp) { return pp->n_cond == 0 || pp->conds[pp->n_cond - 1].active; }
 
 bool cond_lookup(const char *name, CondKind *kind, CondArg *arg) {
     for (size_t i = 0; i < COND_DIR_COUNT; i++) {
@@ -92,8 +87,7 @@ bool cond_lookup(const char *name, CondKind *kind, CondArg *arg) {
     return false;
 }
 
-static bool cond_push(PP *pp, const char *file, int line,
-                      bool parent, bool active) {
+static bool cond_push(PP *pp, const char *file, int line, bool parent, bool active) {
     if (pp->n_cond == pp->cap_cond) {
         size_t cap = pp->cap_cond ? pp->cap_cond * 2 : 8;
         CondFrame *p = realloc(pp->conds, cap * sizeof *p);
@@ -114,17 +108,14 @@ static bool cond_push(PP *pp, const char *file, int line,
     return true;
 }
 
-
 /* 条件块不得跨文件/宏边界：把栈收缩回 base 并逐一报告未闭合块 */
 void cond_check_base(PP *pp, size_t base) {
     while (pp->n_cond > base) {
         CondFrame *f = &pp->conds[pp->n_cond - 1];
-        diag_error_c("PP003", f->file, f->line,
-                     "unterminated conditional block (missing %%endif)");
+        diag_error_c("PP003", f->file, f->line, "unterminated conditional block (missing %%endif)");
         pp->n_cond--;
     }
 }
-
 
 /* 参数末尾（跳过行尾注释记号，行/块注释均视为空白） */
 size_t arg_end(const TokVec *tv) {
@@ -143,11 +134,9 @@ static bool macro_defined(const PP *pp, const char *name) {
     if (m && m->kind == MK_ALIAS) {
         m = NULL; /* 成环或目标缺失 */
     }
-    return (m != NULL) ||
-           ms_find(pp->mmacros, name) != NULL ||
+    return (m != NULL) || ms_find(pp->mmacros, name) != NULL ||
            ms_find_icase(pp->mmacros, name) != NULL;
 }
-
 
 /* %if 表达式：先宏展开，再按 int64 求值 */
 /* %if 表达式：先宏展开，再按 int64 求值。negate 供 %isn() 复用（ADR-0077 D8）：
@@ -172,10 +161,8 @@ bool cond_expr(PP *pp, const char *file, TokVec *tv, bool negate) {
     return ok && ((v != 0) != negate);
 }
 
-
 /* %ifdef / %ifndef 的宏名要求恰好一个标识符 */
-static bool cond_defined(PP *pp, const char *file, TokVec *tv,
-                         const char *dir, bool want_defined) {
+static bool cond_defined(PP *pp, const char *file, TokVec *tv, const char *dir, bool want_defined) {
     size_t end = arg_end(tv);
     if (end != 2) {
         diag_error_c_at("PP005", file, tv->v[0].line, tv_col(tv, 0),
@@ -184,8 +171,7 @@ static bool cond_defined(PP *pp, const char *file, TokVec *tv,
     }
     const Tok *t = &tv->v[1];
     if (t->kind != TK_IDENT && t->kind != TK_MREF) {
-        diag_error_c_at("PP005", file, t->line, t->col, "%%%s expects a macro name",
-                        dir);
+        diag_error_c_at("PP005", file, t->line, t->col, "%%%s expects a macro name", dir);
         return false;
     }
     bool exists = macro_defined(pp, t->text);
@@ -197,10 +183,8 @@ static bool cond_defined(PP *pp, const char *file, TokVec *tv,
     return want_defined ? exists : !exists;
 }
 
-
 /* %ifdefalias / %ifndefalias：只认 MK_ALIAS 条目（普通宏不算）。 */
-static bool cond_alias(PP *pp, const char *file, TokVec *tv,
-                       const char *dir, bool want_defined) {
+static bool cond_alias(PP *pp, const char *file, TokVec *tv, const char *dir, bool want_defined) {
     size_t end = arg_end(tv);
     if (end != 2 || tv->v[1].kind != TK_IDENT) {
         diag_error_c_at("PP005", file, tv->v[0].line, tv_col(tv, 0),
@@ -215,10 +199,8 @@ static bool cond_alias(PP *pp, const char *file, TokVec *tv,
     return want_defined ? exists : !exists;
 }
 
-
 /* %ifctx / %ifnctx：与上下文栈顶名字比较（大小写敏感） */
-static bool cond_ctx(PP *pp, const char *file, TokVec *tv,
-                     const char *dir, bool want_same) {
+static bool cond_ctx(PP *pp, const char *file, TokVec *tv, const char *dir, bool want_same) {
     size_t end = arg_end(tv);
     if (end != 2 || tv->v[1].kind != TK_IDENT) {
         diag_error_c_at("PP006", file, tv->v[0].line, tv_col(tv, 0),
@@ -230,17 +212,13 @@ static bool cond_ctx(PP *pp, const char *file, TokVec *tv,
     return want_same ? same : !same;
 }
 
-
 /* %ifenv / %ifnenv：判断环境变量存在且非空。名字必须是单个标识符，
  * 不做宏展开；存在性由平台 getenv 决定。 */
-static bool cond_env(const char *file, TokVec *tv, const char *dir,
-                     bool want_set) {
+static bool cond_env(const char *file, TokVec *tv, const char *dir, bool want_set) {
     size_t end = arg_end(tv);
-    if (end != 2 ||
-        (tv->v[1].kind != TK_IDENT && tv->v[1].kind != TK_MREF)) {
+    if (end != 2 || (tv->v[1].kind != TK_IDENT && tv->v[1].kind != TK_MREF)) {
         diag_error_c_at("PP006", file, tv->v[0].line, tv_col(tv, 0),
-                        "%%%s expects exactly one environment variable name",
-                        dir);
+                        "%%%s expects exactly one environment variable name", dir);
         return false;
     }
     const char *val = getenv(tv->v[1].text);
@@ -248,14 +226,12 @@ static bool cond_env(const char *file, TokVec *tv, const char *dir,
     return want_set ? set : !set;
 }
 
-
 /* %ifmacro / %ifnmacro：判断多行宏是否存在（含 %imacro 的不敏感定义）。
  * 参数恰好一个标识符；不展开。 */
-static bool cond_macro(const PP *pp, const char *file, TokVec *tv,
-                       const char *dir, bool want_defined) {
+static bool cond_macro(const PP *pp, const char *file, TokVec *tv, const char *dir,
+                       bool want_defined) {
     size_t end = arg_end(tv);
-    if (end != 2 ||
-        (tv->v[1].kind != TK_IDENT && tv->v[1].kind != TK_MREF)) {
+    if (end != 2 || (tv->v[1].kind != TK_IDENT && tv->v[1].kind != TK_MREF)) {
         diag_error_c_at("PP005", file, tv->v[0].line, tv_col(tv, 0),
                         "%%%s expects exactly one macro name", dir);
         return false;
@@ -272,11 +248,10 @@ void tv_slice(const TokVec *src, size_t begin, size_t end, TokVec *dst) {
     }
 }
 
-
 /* %ifidn / %ifnidn / %ifidni / %ifnidni：顶层逗号分隔两个记号序列，
  * 两侧先宏展开再按 want_same 极性比较；参数不合法或展开失败一律为假 */
-static bool cond_idn(PP *pp, const char *file, TokVec *tv,
-                     const char *dir, bool icase, bool want_same) {
+static bool cond_idn(PP *pp, const char *file, TokVec *tv, const char *dir, bool icase,
+                     bool want_same) {
     size_t end = arg_end(tv);
     size_t comma = (size_t)-1;
     int depth = 0;
@@ -285,8 +260,7 @@ static bool cond_idn(PP *pp, const char *file, TokVec *tv,
         if (t->kind != TK_PUNCT) {
             continue;
         }
-        if (strcmp(t->text, "(") == 0 || strcmp(t->text, "[") == 0 ||
-            strcmp(t->text, "{") == 0) {
+        if (strcmp(t->text, "(") == 0 || strcmp(t->text, "[") == 0 || strcmp(t->text, "{") == 0) {
             depth++;
         } else if (strcmp(t->text, ")") == 0 || strcmp(t->text, "]") == 0 ||
                    strcmp(t->text, "}") == 0) {
@@ -315,7 +289,6 @@ static bool cond_idn(PP *pp, const char *file, TokVec *tv,
     return ok && same == want_same;
 }
 
-
 /* ---------------- %ifdirective / %iffile（ADR-0078） ---------------- */
 
 /* 预处理器指令名表（不含 '%'）。同步源：`pp_directive_depth()` 的分派链、
@@ -324,26 +297,23 @@ static bool cond_idn(PP *pp, const char *file, TokVec *tv,
  * `%dnl`。**新增指令时必须同时改这里**，否则 `%ifdirective` 会答 0
  * （ADR-0078 D2 的漂移风险就是这么来的）。 */
 static const char *const PP_DIR_NAMES[] = {
-    "define", "xdefine", "idefine", "ixdefine", "assign", "iassign",
-    "undef", "defalias", "idefalias", "undefalias", "aliases", "clear",
-    "unmacro", "unimacro", "include", "depend", "error", "warning", "fatal",
-    "pathsearch", "rotate", "local", "exitrep", "exitmacro", "push", "pop",
-    "repl", "defstr", "idefstr", "deftok", "ideftok", "strcat", "strlen",
-    "substr", "endmacro", "endrep", "macro", "imacro", "rmacro", "irmacro",
-    "rep", "dnl", "pragma", "line", "note", "use", NULL
-};
-
+    "define",   "xdefine",   "idefine",    "ixdefine", "assign",  "iassign",    "undef",
+    "defalias", "idefalias", "undefalias", "aliases",  "clear",   "unmacro",    "unimacro",
+    "include",  "depend",    "error",      "warning",  "fatal",   "pathsearch", "rotate",
+    "local",    "exitrep",   "exitmacro",  "push",     "pop",     "repl",       "defstr",
+    "idefstr",  "deftok",    "ideftok",    "strcat",   "strlen",  "substr",     "endmacro",
+    "endrep",   "macro",     "imacro",     "rmacro",   "irmacro", "rep",        "dnl",
+    "pragma",   "line",      "note",       "use",      NULL};
 
 /* 汇编伪指令名表。同步源是 `lang_asm.c` 的 `asm_body()` 分派链。
  * `equ` 单列——它是 `name equ expr` 的第二个记号，不在分派链上；
  * `times` **不列**——它是语句前缀，NASM 3.02 的 `%ifdirective times` 也是 0。 */
 static const char *const ASM_DIR_NAMES[] = {
-    "db", "dw", "dd", "dq", "dt", "do", "dy", "dz",
-    "resb", "resw", "resd", "resq", "rest", "reso", "resy", "resz",
-    "float", "double", "global", "extern", "type", "org", "section", "align",
-    "alignb", "sectalign", "bits", "cpu", "default", "struc", "endstruc",
-    "istruc", "at", "iend", "equ", "incbin", NULL
-};
+    "db",     "dw",        "dd",     "dq",     "dt",      "do",    "dy",       "dz",
+    "resb",   "resw",      "resd",   "resq",   "rest",    "reso",  "resy",     "resz",
+    "float",  "double",    "global", "extern", "type",    "org",   "section",  "align",
+    "alignb", "sectalign", "bits",   "cpu",    "default", "struc", "endstruc", "istruc",
+    "at",     "iend",      "equ",    "incbin", NULL};
 
 static bool dir_in_list(const char *const *list, const char *name) {
     for (size_t i = 0; list[i]; i++) {
@@ -354,17 +324,15 @@ static bool dir_in_list(const char *const *list, const char *name) {
     return false;
 }
 
-
 /* 名字是否为预处理器指令（不带 '%'）：条件指令在 COND_DIRS 里，其余在表里 */
 static bool dir_is_preproc(const char *name) {
     CondKind k;
-    CondArg  a;
+    CondArg a;
     if (cond_lookup(name, &k, &a)) {
         return true;
     }
     return dir_in_list(PP_DIR_NAMES, name);
 }
-
 
 /* `%ifdirective` / `%isdirective()`：已展开的第一个记号是预处理器指令
  * （记号种类 TK_MREF，`%` 前缀已剥）或汇编伪指令（裸标识符）。
@@ -381,7 +349,7 @@ static bool cond_dir(PP *pp, const char *file, const TokVec *sub, bool negate) {
             r = dir_in_list(ASM_DIR_NAMES, t->text);
         } else if (t->kind == TK_STRING) {
             size_t n = 0;
-            char  *s = string_decode(file, t, &n);
+            char *s = string_decode(file, t, &n);
             if (!s) {
                 return false; /* 转义错误已由 string_decode 报出 */
             }
@@ -395,7 +363,6 @@ static bool cond_dir(PP *pp, const char *file, const TokVec *sub, bool negate) {
     }
     return negate ? !r : r;
 }
-
 
 /* 文件存在且是普通文件。不能只看 fopen：目录在 Windows 上打不开、在类 Unix
  * 上能打开，两种平台会给出不同答案（`%iffile "sub/"` 实测是 0）。 */
@@ -415,25 +382,22 @@ static bool file_is_readable(const char *path) {
 #endif
 }
 
-
 /* `%iffile` / `%isfile()`：实参必须是引号字符串（手册 5.7.12：**不搜索**
  * include 路径，要搜就用 `%pathsearch()` 包一层）。多余记号告警 `PP089`
  * 后忽略——与 NASM 的 `pp-trailing` 一致。 */
-static bool cond_file(const char *file, const char *dir, const TokVec *tv,
-                      const TokVec *sub, bool negate) {
+static bool cond_file(const char *file, const char *dir, const TokVec *tv, const TokVec *sub,
+                      bool negate) {
     int line = tv->n > 0 ? tv->v[0].line : 0;
     int col = tv_col(tv, 0);
     if (sub->n < 1 || sub->v[0].kind != TK_STRING) {
-        diag_error_c_at("PP087", file, line, col, "`%%%s' expects a file name",
-                        dir);
+        diag_error_c_at("PP087", file, line, col, "`%%%s' expects a file name", dir);
         return false;
     }
     if (sub->n > 1) {
-        diag_warn_c_at("PP089", file, line, col,
-                       "trailing garbage after `%%%s' ignored", dir);
+        diag_warn_c_at("PP089", file, line, col, "trailing garbage after `%%%s' ignored", dir);
     }
     size_t n = 0;
-    char  *path = string_decode(file, &sub->v[0], &n);
+    char *path = string_decode(file, &sub->v[0], &n);
     if (!path) {
         return false;
     }
@@ -442,17 +406,14 @@ static bool cond_file(const char *file, const char *dir, const TokVec *tv,
     return negate ? !found : found;
 }
 
-
 /* `%ifusable`/`%ifusing` 与对应函数/负向形态（ADR-0081 D3）。
  * 包名先宏展开，裸标识符或引号串都收；多余记号告警后忽略。 */
-static bool cond_use_pkg(PP *pp, const char *file, const TokVec *tv,
-                         const TokVec *sub, bool loaded, bool negate,
-                         const char *dir) {
+static bool cond_use_pkg(PP *pp, const char *file, const TokVec *tv, const TokVec *sub, bool loaded,
+                         bool negate, const char *dir) {
     int line = tv->n > 0 ? tv->v[0].line : 0;
     int col = tv_col(tv, 0);
     if (sub->n < 1) {
-        diag_error_c_at("PP098", file, line, col, "`%%%s' expects a package name",
-                        dir);
+        diag_error_c_at("PP098", file, line, col, "`%%%s' expects a package name", dir);
         return false;
     }
     const Tok *t = &sub->v[0];
@@ -466,13 +427,11 @@ static bool cond_use_pkg(PP *pp, const char *file, const TokVec *tv,
     } else if (t->kind == TK_IDENT) {
         name = str_dup(t->text);
     } else {
-        diag_error_c_at("PP098", file, line, col,
-                        "`%%%s' expects a package name", dir);
+        diag_error_c_at("PP098", file, line, col, "`%%%s' expects a package name", dir);
         return false;
     }
     if (sub->n > 1) {
-        diag_warn_c_at("PP100", file, line, col,
-                       "trailing garbage after `%%%s' ignored", dir);
+        diag_warn_c_at("PP100", file, line, col, "trailing garbage after `%%%s' ignored", dir);
     }
     const UsePkg *pkg = use_pkg_find(name);
     bool r = false;
@@ -484,11 +443,10 @@ static bool cond_use_pkg(PP *pp, const char *file, const TokVec *tv,
     return negate ? !r : r;
 }
 
-
 /* %ifnum / %ifstr / %iftoken / %ifempty（及各自负向形式）：参数先宏展开，
  * 再判断形状，negate 取反结果；展开失败一律为假（与极性无关） */
-static bool cond_kind(PP *pp, const char *file, TokVec *tv, CondArg arg,
-                      bool negate, const char *dir) {
+static bool cond_kind(PP *pp, const char *file, TokVec *tv, CondArg arg, bool negate,
+                      const char *dir) {
     TokVec sub;
     tv_clone(&sub, tv);
     tv_remove(&sub, 0, 1);
@@ -528,8 +486,7 @@ static bool cond_kind(PP *pp, const char *file, TokVec *tv, CondArg arg,
              * （实测 `%isnum(-12)`/`%isnum(+12)` 均为 1，ADR-0077 D8）。 */
             size_t k = 0;
             if (sub.n > 0 && sub.v[0].kind == TK_PUNCT &&
-                (strcmp(sub.v[0].text, "-") == 0 ||
-                 strcmp(sub.v[0].text, "+") == 0)) {
+                (strcmp(sub.v[0].text, "-") == 0 || strcmp(sub.v[0].text, "+") == 0)) {
                 k = 1;
             }
             r = sub.n == k + 1 && sub.v[k].kind == TK_NUMBER;
@@ -555,8 +512,7 @@ static bool cond_kind(PP *pp, const char *file, TokVec *tv, CondArg arg,
     return r;
 }
 
-bool cond_eval(PP *pp, const char *file, TokVec *tv,
-                      CondArg arg, const char *dir) {
+bool cond_eval(PP *pp, const char *file, TokVec *tv, CondArg arg, const char *dir) {
     switch (arg) {
     case CA_EXPR:
         return cond_expr(pp, file, tv, false);
@@ -621,8 +577,8 @@ bool cond_eval(PP *pp, const char *file, TokVec *tv,
     return false;
 }
 
-static void cond_handle(PP *pp, const char *file, TokVec *tv,
-                        CondKind kind, CondArg arg, const char *dir) {
+static void cond_handle(PP *pp, const char *file, TokVec *tv, CondKind kind, CondArg arg,
+                        const char *dir) {
     int line = tv->v[0].line;
 
     switch (kind) {
@@ -685,7 +641,6 @@ static void cond_handle(PP *pp, const char *file, TokVec *tv,
         break;
     }
 }
-
 
 /* 若首记号是条件指令则处理并返回 true */
 bool pp_cond_directive(PP *pp, const char *file, TokVec *tv) {

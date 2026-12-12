@@ -14,23 +14,23 @@
 
 typedef struct PoolBlock {
     struct PoolBlock *next;
-    size_t            used;
-    size_t            cap;
-    char              data[1]; /* 实际容量 cap */
+    size_t used;
+    size_t cap;
+    char data[1]; /* 实际容量 cap */
 } PoolBlock;
 
 typedef struct {
     const char *text; /* NULL = 空槽 */
-    size_t      len;
-    uint64_t    hash;
+    size_t len;
+    uint64_t hash;
 } PoolSlot;
 
 struct LangPool {
     PoolBlock *blocks;
-    PoolSlot  *slots;
-    size_t     nslots; /* 2 的幂 */
-    size_t     n;      /* 已驻留的不同串数 */
-    size_t     bytes;  /* 已驻留的字节数（不含终结符） */
+    PoolSlot *slots;
+    size_t nslots; /* 2 的幂 */
+    size_t n;      /* 已驻留的不同串数 */
+    size_t bytes;  /* 已驻留的字节数（不含终结符） */
 };
 
 static uint64_t pool_hash(const char *s, size_t n) {
@@ -110,8 +110,8 @@ const char *lang_pool_intern(LangPool *pool, const char *s, size_t n) {
         pool_rehash(pool, POOL_MIN_SLOTS);
     }
     uint64_t h = pool_hash(s, n);
-    size_t   mask = pool->nslots - 1;
-    size_t   j = (size_t)(h & (uint64_t)mask);
+    size_t mask = pool->nslots - 1;
+    size_t j = (size_t)(h & (uint64_t)mask);
     while (pool->slots[j].text) {
         if (pool->slots[j].hash == h && pool->slots[j].len == n &&
             memcmp(pool->slots[j].text, s, n) == 0) {
@@ -137,10 +137,6 @@ const char *lang_pool_intern(LangPool *pool, const char *s, size_t n) {
     return dst;
 }
 
-size_t lang_pool_entries(const LangPool *pool) {
-    return pool ? pool->n : 0;
-}
+size_t lang_pool_entries(const LangPool *pool) { return pool ? pool->n : 0; }
 
-size_t lang_pool_bytes(const LangPool *pool) {
-    return pool ? pool->bytes : 0;
-}
+size_t lang_pool_bytes(const LangPool *pool) { return pool ? pool->bytes : 0; }

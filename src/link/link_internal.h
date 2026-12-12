@@ -33,7 +33,7 @@ typedef enum {
     LINK_R_ABS32S, /* 符号扩展的 32 位绝对地址 */
     LINK_R_ABS16,
     LINK_R_ABS8,
-    LINK_R_PC16, /* 16 位 PC 相对：S + A - (P + 2)（OMF，ADR-0223） */
+    LINK_R_PC16,  /* 16 位 PC 相对：S + A - (P + 2)（OMF，ADR-0223） */
     LINK_R_SEG16, /* 16 位段基址：目标节 rva / 16 + A（OMF，ADR-0223 D7） */
     LINK_R_FAR16, /* 16:16 远指针：偏移 + 段落号（OMF，ADR-0229） */
     LINK_R_FAR32, /* 48 位远指针：偏移写 VA、选择子写 0（OMF，ADR-0229） */
@@ -44,158 +44,149 @@ typedef enum {
 
 /* OMF FIXUPP 的 frame（ADR-0223 D9）：target 取目标自身的 frame（组内
  * 目标取组基址，否则取节基址）；group/section 取显式 frame。 */
-typedef enum {
-    LINK_FRAME_TARGET = 0,
-    LINK_FRAME_GROUP = 1,
-    LINK_FRAME_SECTION = 2
-} LinkFrameKind;
+typedef enum { LINK_FRAME_TARGET = 0, LINK_FRAME_GROUP = 1, LINK_FRAME_SECTION = 2 } LinkFrameKind;
 
 typedef struct {
     LinkRelocKind kind;
-    uint32_t    offset; /* 所属输出节内偏移 */
-    int64_t     addend;
-    char       *sym;    /* 符号名（拥有所有权）；SECTION/SECREL 时为 NULL */
-    int         target_sec; /* SECTION/SECREL 的目标输出节 */
+    uint32_t offset; /* 所属输出节内偏移 */
+    int64_t addend;
+    char *sym;      /* 符号名（拥有所有权）；SECTION/SECREL 时为 NULL */
+    int target_sec; /* SECTION/SECREL 的目标输出节 */
     LinkFrameKind frame_kind;
-    int         frame_sec; /* LINK_FRAME_SECTION 的节 */
-    int         frame_grp; /* LINK_FRAME_GROUP 的组 */
+    int frame_sec; /* LINK_FRAME_SECTION 的节 */
+    int frame_grp; /* LINK_FRAME_GROUP 的组 */
 } LinkReloc;
 
 typedef struct {
-    char         *name; /* 拥有所有权；输出节名最多 8 字节 */
-    uint32_t      flags;
-    uint32_t      align;
-    bool          bss;
-    uint8_t      *data; /* 拥有所有权；bss 为 NULL */
-    size_t        size;
-    uint32_t      rva;
-    uint32_t      file_off;
-    uint32_t      raw_size;
-    LinkReloc      *relocs;
-    size_t        n_relocs;
-    size_t        cap_relocs;
+    char *name; /* 拥有所有权；输出节名最多 8 字节 */
+    uint32_t flags;
+    uint32_t align;
+    bool bss;
+    uint8_t *data; /* 拥有所有权；bss 为 NULL */
+    size_t size;
+    uint32_t rva;
+    uint32_t file_off;
+    uint32_t raw_size;
+    LinkReloc *relocs;
+    size_t n_relocs;
+    size_t cap_relocs;
 } LinkOutSection;
 
 /* sec：>=0 已定义；-1 未定义；-2 绝对符号（off 即值）。common 为真时
  * sec 仍为 -1，大小/对齐在布局前由 link_omf 分配（ADR-0223 D11）。 */
 typedef struct {
-    char     *name;
-    int       sec;
-    uint64_t  off;
-    int       bind;   /* 0 局部、1 全局、2 弱 */
-    int       type;   /* 0 未知、1 OBJECT、2 FUNC（ELF 导入用） */
-    bool      strong;
-    bool      used;   /* 至少被一条重定位引用 */
-    bool      common;
-    uint32_t  common_size;
-    uint32_t  common_align;
+    char *name;
+    int sec;
+    uint64_t off;
+    int bind; /* 0 局部、1 全局、2 弱 */
+    int type; /* 0 未知、1 OBJECT、2 FUNC（ELF 导入用） */
+    bool strong;
+    bool used; /* 至少被一条重定位引用 */
+    bool common;
+    uint32_t common_size;
+    uint32_t common_align;
 } LinkSym;
 
 typedef struct {
-    char     *dll;   /* 导入描述中的 DLL 名 */
-    char     *name;  /* 导入函数名 */
-    uint32_t  hint;
-    uint32_t  thunk_off;   /* .text 内的桩偏移 */
-    uint32_t  ilt_off;     /* .idata 内的 ILT 槽偏移 */
-    uint32_t  iat_off;     /* .idata 内的 IAT 槽偏移 */
-    uint32_t  hintname_off;/* .idata 内的 hint/name 偏移 */
-    uint32_t  dllname_off; /* .idata 内的 DLL 名偏移（同组共享） */
-    uint32_t  desc_off;    /* .idata 内的描述符偏移（同组共享） */
+    char *dll;  /* 导入描述中的 DLL 名 */
+    char *name; /* 导入函数名 */
+    uint32_t hint;
+    uint32_t thunk_off;    /* .text 内的桩偏移 */
+    uint32_t ilt_off;      /* .idata 内的 ILT 槽偏移 */
+    uint32_t iat_off;      /* .idata 内的 IAT 槽偏移 */
+    uint32_t hintname_off; /* .idata 内的 hint/name 偏移 */
+    uint32_t dllname_off;  /* .idata 内的 DLL 名偏移（同组共享） */
+    uint32_t desc_off;     /* .idata 内的描述符偏移（同组共享） */
 } LinkImport;
 
 /* OMF 组（ADR-0223 D9）：按组名合并，成员是输出节下标。 */
 typedef struct {
-    char  *name;
-    int   *secs;
+    char *name;
+    int *secs;
     size_t n_secs, cap_secs;
 } LinkGroup;
 
 typedef struct {
     LinkOutSection *secs;
-    size_t        n_secs, cap_secs;
-    LinkSym        *syms;
-    size_t        n_syms, cap_syms;
-    LinkGroup     *groups;
-    size_t        n_groups, cap_groups;
-    LinkImport     *imports;
-    size_t        n_imports, cap_imports;
+    size_t n_secs, cap_secs;
+    LinkSym *syms;
+    size_t n_syms, cap_syms;
+    LinkGroup *groups;
+    size_t n_groups, cap_groups;
+    LinkImport *imports;
+    size_t n_imports, cap_imports;
     /* 目标位宽：0 未定、32、64（ADR-0222 D1）。首个输入定宽。 */
-    unsigned      bits;
-    uint64_t      image_base;
-    uint32_t      entry_rva;
+    unsigned bits;
+    uint64_t image_base;
+    uint32_t entry_rva;
     /* 16 位 OMF 的入口：输出节下标与该节内偏移（ADR-0223）。 */
-    int           entry_sec;
-    uint32_t      entry_off;
-    uint32_t      size_of_image;
-    uint32_t      size_of_headers;
-    unsigned      n_inputs; /* 已读入的目标文件数，用于局部符号唯一名 */
+    int entry_sec;
+    uint32_t entry_off;
+    uint32_t size_of_image;
+    uint32_t size_of_headers;
+    unsigned n_inputs; /* 已读入的目标文件数，用于局部符号唯一名 */
     /* 导入目录在 .idata 内的位置；无导入时为 0。 */
-    uint32_t      import_dir_off;
-    uint32_t      import_dir_size;
-    uint32_t      iat_off;
-    uint32_t      iat_size;
+    uint32_t import_dir_off;
+    uint32_t import_dir_size;
+    uint32_t iat_off;
+    uint32_t iat_size;
     /* ELF64 动态链接（TC-309）：DT_NEEDED 的库名，按首次使用顺序。 */
-    char        **needed;
-    size_t        n_needed, cap_needed;
+    char **needed;
+    size_t n_needed, cap_needed;
     /* Mach-O 链接（TC-310）：dyld 立即绑定 opcodes 与 ad-hoc 签名位置。 */
-    uint8_t      *bind_data;
-    size_t        bind_size;
-    uint32_t      sig_off;
-    uint32_t      sig_size;
+    uint8_t *bind_data;
+    size_t bind_size;
+    uint32_t sig_off;
+    uint32_t sig_size;
 } LinkImage;
 
 /* 一个已加载 DLL 的导出名集合。 */
 typedef struct {
-    char   *path;
-    char   *name;
-    char  **exports;
-    size_t  n_exports, cap_exports;
+    char *path;
+    char *name;
+    char **exports;
+    size_t n_exports, cap_exports;
 } LinkDll;
 
 /* 一个已加载 ELF64 动态库（ET_DYN）的导出名集合。
  * types[i]：1 = OBJECT、2 = FUNC（其他按函数处理）。 */
 typedef struct {
-    char   *path;
-    char   *name; /* SONAME，缺失时用文件名 */
-    char  **exports;
-    int    *types;
-    size_t  n_exports, cap_exports;
+    char *path;
+    char *name; /* SONAME，缺失时用文件名 */
+    char **exports;
+    int *types;
+    size_t n_exports, cap_exports;
 } LinkElfLib;
 
 void link_image_init(LinkImage *img, uint64_t image_base);
 void link_image_free(LinkImage *img);
 
 /* 节与符号（link_merge.c）。 */
-int  link_section_find_or_add(LinkImage *img, const char *name, uint32_t flags,
-                            uint32_t align, bool bss);
-bool link_section_append(LinkImage *img, int sec, const void *data, size_t len,
-                       size_t align);
-int  link_sym_find(const LinkImage *img, const char *name);
-bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off,
-                  int64_t addend, const char *sym, int target_sec);
-int  link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off,
-                int bind, bool strong);
+int link_section_find_or_add(LinkImage *img, const char *name, uint32_t flags, uint32_t align,
+                             bool bss);
+bool link_section_append(LinkImage *img, int sec, const void *data, size_t len, size_t align);
+int link_sym_find(const LinkImage *img, const char *name);
+bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off, int64_t addend,
+                    const char *sym, int target_sec);
+int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bind, bool strong);
 /* OMF 公共符号（ADR-0223 D11）：未定义状态合并 size/align；已定义则忽略。 */
-int  link_sym_add_common(LinkImage *img, const char *name, uint32_t size,
-                         uint32_t align);
+int link_sym_add_common(LinkImage *img, const char *name, uint32_t size, uint32_t align);
 char *link_sym_local_name(unsigned obj_index, unsigned raw_index);
 
 /* OMF 组（link_merge.c，ADR-0223 D9）。 */
-int  link_group_find_or_add(LinkImage *img, const char *name);
+int link_group_find_or_add(LinkImage *img, const char *name);
 bool link_group_add_sec(LinkImage *img, int grp, int sec);
-int  link_group_of_sec(const LinkImage *img, int sec);
+int link_group_of_sec(const LinkImage *img, int sec);
 uint32_t link_group_base(const LinkImage *img, int grp);
 bool link_image_add_needed(LinkImage *img, const char *name);
 
 /* COFF 读取（link_coff.c）。 */
 bool link_coff_load_file(const char *path, LinkImage *img);
-bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len,
-                      LinkImage *img);
+bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkImage *img);
 
 /* DLL 导出表（link_import.c）。 */
 bool link_dll_load_file(const char *path, const char *name, LinkDll *out);
-bool link_dll_load_mem(const char *name, const uint8_t *data, size_t len,
-                     LinkDll *out);
+bool link_dll_load_mem(const char *name, const uint8_t *data, size_t len, LinkDll *out);
 void link_dll_free(LinkDll *dll);
 bool link_dll_has(const LinkDll *dll, const char *sym);
 
@@ -212,8 +203,7 @@ bool link_import_fixup(LinkImage *img);
 
 /* 16/32 位 OMF 读取、布局与重定位（link_omf.c，ADR-0223/ADR-0225）。 */
 bool link_omf_load_file(const char *path, LinkImage *img);
-bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len,
-                       LinkImage *img);
+bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len, LinkImage *img);
 bool link_omf_sniff_bits(const char *path, unsigned *bits);
 bool link_omf_layout(LinkImage *img, const char *entry, bool com);
 bool link_omf_relocs_apply(LinkImage *img, bool com);
@@ -227,27 +217,26 @@ bool link_mz_write_file(const LinkImage *img, bool com, const char *path);
 /* Microsoft Library 归档（link_lib.c，ADR-0223 D14）：只读，成员为
  * 16 位 OMF。hdr_off 是成员头在文件内的起点（字典偏移即此值）。 */
 typedef struct {
-    char          *name;
+    char *name;
     const uint8_t *data;
-    size_t         len;
-    size_t         hdr_off;
-    bool           loaded;
+    size_t len;
+    size_t hdr_off;
+    bool loaded;
 } LinkLibMember;
 
 typedef struct {
-    char          *path;
-    uint8_t       *buf;
-    size_t         size;
+    char *path;
+    uint8_t *buf;
+    size_t size;
     LinkLibMember *members;
-    size_t         n_members, cap_members;
-    char         **syms;
-    int           *sym_member;
-    size_t         n_syms, cap_syms;
+    size_t n_members, cap_members;
+    char **syms;
+    int *sym_member;
+    size_t n_syms, cap_syms;
 } LinkLib;
 
 bool link_lib_load_file(const char *path, LinkLib *out);
-bool link_lib_load_mem(const char *name, const uint8_t *data, size_t len,
-                       LinkLib *out);
+bool link_lib_load_mem(const char *name, const uint8_t *data, size_t len, LinkLib *out);
 void link_lib_free(LinkLib *lib);
 /* 反复扫描各库符号表，按未定义符号拉取成员直到不动点（ADR-0223 D14）。 */
 bool link_lib_resolve_omf(LinkImage *img, LinkLib *libs, size_t n_libs);
@@ -257,13 +246,11 @@ bool link_relocs_apply(LinkImage *img);
 
 /* ELF64 读取（link_elf.c）。 */
 bool link_elf_load_file(const char *path, LinkImage *img);
-bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len,
-                      LinkImage *img);
+bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len, LinkImage *img);
 
 /* ELF64 动态库导出表（link_elf_dyn.c）。 */
 bool link_elf_lib_load_file(const char *path, const char *name, LinkElfLib *out);
-bool link_elf_lib_load_mem(const char *name, const uint8_t *data, size_t len,
-                          LinkElfLib *out);
+bool link_elf_lib_load_mem(const char *name, const uint8_t *data, size_t len, LinkElfLib *out);
 void link_elf_lib_free(LinkElfLib *lib);
 bool link_elf_lib_has(const LinkElfLib *lib, const char *sym, int *type);
 
@@ -279,27 +266,23 @@ bool link_elf_write_file(const LinkImage *img, const char *path);
 
 /* Mach-O 64 动态库（TC-310）。types[i]：1 = OBJECT、2 = FUNC、3 = TLS。 */
 typedef struct {
-    char   *path;
-    char   *name; /* LC_LOAD_DYLIB 中使用的安装名或路径 */
-    char  **exports;
-    int    *types;
-    size_t  n_exports, cap_exports;
+    char *path;
+    char *name; /* LC_LOAD_DYLIB 中使用的安装名或路径 */
+    char **exports;
+    int *types;
+    size_t n_exports, cap_exports;
 } LinkMachLib;
 
 /* Mach-O 64 MH_OBJECT 读取（link_macho.c）。 */
 bool link_macho_load_file(const char *path, LinkImage *img);
-bool link_macho_load_mem(const char *name, const uint8_t *data, size_t len,
-                         LinkImage *img);
+bool link_macho_load_mem(const char *name, const uint8_t *data, size_t len, LinkImage *img);
 
 /* Mach-O 动态库导出与导入桩（link_macho_dyn.c）。 */
-bool link_macho_lib_load_file(const char *path, const char *name,
-                              LinkMachLib *out);
-bool link_macho_lib_load_mem(const char *name, const uint8_t *data, size_t len,
-                             LinkMachLib *out);
+bool link_macho_lib_load_file(const char *path, const char *name, LinkMachLib *out);
+bool link_macho_lib_load_mem(const char *name, const uint8_t *data, size_t len, LinkMachLib *out);
 void link_macho_lib_free(LinkMachLib *lib);
 bool link_macho_lib_has(const LinkMachLib *lib, const char *sym, int *type);
-bool link_macho_imports_resolve(LinkImage *img, LinkMachLib *libs,
-                                size_t n_libs);
+bool link_macho_imports_resolve(LinkImage *img, LinkMachLib *libs, size_t n_libs);
 
 /* Mach-O MH_EXECUTE 布局、重定位、绑定与写出（link_macho_out.c）。 */
 bool link_macho_layout(LinkImage *img, const char *entry);
@@ -313,16 +296,15 @@ void link_sha256(const uint8_t *data, size_t len, uint8_t out[32]);
 
 /* PE32+ 写出（link_pe.c）。subsystem：2=windows、3=console。 */
 bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out);
-bool link_pe_write_file(const LinkImage *img, uint16_t subsystem,
-                      const char *path);
+bool link_pe_write_file(const LinkImage *img, uint16_t subsystem, const char *path);
 
 /* 小端读写工具（供各模块与单测共用）。 */
 uint16_t link_rd16(const uint8_t *p);
 uint32_t link_rd32(const uint8_t *p);
 uint64_t link_rd64(const uint8_t *p);
-void     link_wr16(uint8_t *p, uint16_t v);
-void     link_wr32(uint8_t *p, uint32_t v);
-void     link_wr64(uint8_t *p, uint64_t v);
+void link_wr16(uint8_t *p, uint16_t v);
+void link_wr32(uint8_t *p, uint32_t v);
+void link_wr64(uint8_t *p, uint64_t v);
 uint32_t link_align_up(uint32_t v, uint32_t a);
 
 #endif /* TATUM_LINK_INTERNAL_H */

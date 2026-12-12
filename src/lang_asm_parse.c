@@ -6,7 +6,6 @@ bool is_punct(const LangTok *t, const char *text) {
     return t->kind == LANG_TOK_PUNCT && strcmp(t->text, text) == 0;
 }
 
-
 /* 表达式入口（ADR-0090 D1）：nasm 方言在**汇编层**识别后缀 `wrt NAME`，
  * 默认方言继续走原解析器（因此仍是 PA006）。这里不碰 lang_parser.c：
  * `wrt` 不是语言级运算符，只是 NASM 给对象格式的重定位修饰。 */
@@ -43,8 +42,7 @@ bool asm_parse_expr(Asm *a, const LangTok *v, size_t n, LangExpr **out) {
             if (brace > 0) {
                 brace--;
             }
-        } else if (par == 0 && brk == 0 && brace == 0 &&
-                   v[i].kind == LANG_TOK_IDENT &&
+        } else if (par == 0 && brk == 0 && brace == 0 && v[i].kind == LANG_TOK_IDENT &&
                    strcmp(v[i].text, "wrt") == 0) {
             w = i;
         }
@@ -53,8 +51,7 @@ bool asm_parse_expr(Asm *a, const LangTok *v, size_t n, LangExpr **out) {
         return lang_parse_expr_tokens_nasm(a->file, v, n, out);
     }
     if (w == 0 || w + 2 != n || v[w + 1].kind != LANG_TOK_IDENT) {
-        diag_error_c_at("AS256", a->file, v[w].line, v[w].col,
-                        "invalid 'wrt' modifier");
+        diag_error_c_at("AS256", a->file, v[w].line, v[w].col, "invalid 'wrt' modifier");
         return false;
     }
 
@@ -64,15 +61,14 @@ bool asm_parse_expr(Asm *a, const LangTok *v, size_t n, LangExpr **out) {
     }
     LangExpr *e = (LangExpr *)xmalloc(sizeof *e);
     memset(e, 0, sizeof *e);
-    e->kind  = LANG_EXPR_WRT;
-    e->line  = v[w].line;
-    e->col   = v[w].col;
+    e->kind = LANG_EXPR_WRT;
+    e->line = v[w].line;
+    e->col = v[w].col;
     e->u.wrt.special = v[w + 1].text; /* 借用记号池 */
-    e->u.wrt.expr    = lhs;
+    e->u.wrt.expr = lhs;
     *out = e;
     return true;
 }
-
 
 /* 表达式里是否带 `wrt` 修饰（ADR-0090）。解析期用它决定无基址 `[sym]`
  * 的默认寻址：NASM 的隐式默认是绝对，tatum 对象格式默认相对，带 `wrt`
@@ -87,13 +83,11 @@ bool expr_has_wrt(const LangExpr *e) {
     case LANG_EXPR_UNARY:
         return expr_has_wrt(e->u.unary.operand);
     case LANG_EXPR_BINARY:
-        return expr_has_wrt(e->u.binary.lhs) ||
-               expr_has_wrt(e->u.binary.rhs);
+        return expr_has_wrt(e->u.binary.lhs) || expr_has_wrt(e->u.binary.rhs);
     default:
         return false;
     }
 }
-
 
 /* ================================================================
  * 引号字面量
@@ -112,24 +106,21 @@ static int hex_val(int c) {
     return -1;
 }
 
-
 /* 解码带引号的字面量（text 含首尾引号）。成功时 *bytes 为 malloc 分配的
  * 字节串（长度 0 时为 NULL），*n 为字节数，*quote 为引号字符。
  *
  * 语义见 ADR-0069：单/双引号不处理转义、反引号处理 NASM 全集；唯一实现
  * 在 src/quote.c，本函数只把 QuoteStatus 翻译成本前端的诊断码。 */
-bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes,
-                          size_t *n, char *quote) {
-    const char   *s = t->text;
-    size_t        len = strlen(s);
+bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes, size_t *n, char *quote) {
+    const char *s = t->text;
+    size_t len = strlen(s);
     unsigned char tmp[1024];
-    size_t        got = 0;
-    QuoteErr      qe = {QUOTE_OK, 0, 0};
+    size_t got = 0;
+    QuoteErr qe = {QUOTE_OK, 0, 0};
 
     *quote = s[0];
     if (len > sizeof tmp) {
-        diag_error_c_at("AS004", a->file, t->line, t->col,
-                        "string literal too long");
+        diag_error_c_at("AS004", a->file, t->line, t->col, "string literal too long");
         return false;
     }
     QuoteStatus st = quote_decode(s, len, tmp, sizeof tmp, &got, &qe);
@@ -141,8 +132,7 @@ bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes,
                         "unterminated escape sequence in string literal");
         return false;
     case QUOTE_ERR_BAD_HEX:
-        diag_error_c_at("AS005", a->file, t->line, t->col,
-                        "invalid \\x escape in string literal");
+        diag_error_c_at("AS005", a->file, t->line, t->col, "invalid \\x escape in string literal");
         return false;
     case QUOTE_ERR_BAD_UNICODE:
         diag_error_c_at("AS005", a->file, t->line, t->col,
@@ -150,14 +140,12 @@ bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes,
         return false;
     case QUOTE_ERR_UNKNOWN_ESCAPE: {
         char msg[96];
-        snprintf(msg, sizeof msg,
-                 "unknown escape sequence '\\%c' in string literal", qe.esc);
+        snprintf(msg, sizeof msg, "unknown escape sequence '\\%c' in string literal", qe.esc);
         diag_error_c_at("AS006", a->file, t->line, t->col, msg);
         return false;
     }
     default:
-        diag_error_c_at("AS004", a->file, t->line, t->col,
-                        "invalid string literal");
+        diag_error_c_at("AS004", a->file, t->line, t->col, "invalid string literal");
         return false;
     }
 
@@ -175,14 +163,13 @@ bool decode_quoted(Asm *a, const LangTok *t, unsigned char **bytes,
     return true;
 }
 
-
 /* 单引号字符常量：1..8 字节，按小端打包为整数（`'ab'` = 0x6261）。
  * 上限与语义与 `%` 前端 expr.c 的 parse_charconst 一致（ADR-0031 D7），
  * 两个前端的字符常量不再各说各话。 */
 bool decode_char_const(Asm *a, const LangTok *t, int64_t *out) {
     unsigned char *bytes = NULL;
-    size_t         n = 0;
-    char           quote = 0;
+    size_t n = 0;
+    char quote = 0;
 
     if (!decode_quoted(a, t, &bytes, &n, &quote)) {
         return false;
@@ -199,8 +186,7 @@ bool decode_char_const(Asm *a, const LangTok *t, int64_t *out) {
     }
     if (n == 0) {
         free(bytes);
-        diag_error_c_at("AS008", a->file, t->line, t->col,
-                        "empty character constant");
+        diag_error_c_at("AS008", a->file, t->line, t->col, "empty character constant");
         return false;
     }
     if (n > 8) {
@@ -218,25 +204,22 @@ bool decode_char_const(Asm *a, const LangTok *t, int64_t *out) {
     return true;
 }
 
-
 /* 把 [start, n) 按顶层逗号切分；空切片报错。成功时 *out 为 malloc
  * 分配的切片数组（调用方负责 free），*out_n 为切片数。 */
-bool split_operands(Asm *a, const LangTok *v, size_t n, size_t start,
-                           int line, int col, Slice **out, size_t *out_n) {
+bool split_operands(Asm *a, const LangTok *v, size_t n, size_t start, int line, int col,
+                    Slice **out, size_t *out_n) {
     Slice *slices = NULL;
     size_t count = 0, cap = 0;
     size_t piece = start;
-    int    depth = 0;
+    int depth = 0;
 
     for (size_t j = start; j <= n; j++) {
         bool at_end = j == n;
         bool split = false;
         if (!at_end) {
-            if (is_punct(&v[j], "(") || is_punct(&v[j], "[") ||
-                is_punct(&v[j], "{")) {
+            if (is_punct(&v[j], "(") || is_punct(&v[j], "[") || is_punct(&v[j], "{")) {
                 depth++;
-            } else if (is_punct(&v[j], ")") || is_punct(&v[j], "]") ||
-                       is_punct(&v[j], "}")) {
+            } else if (is_punct(&v[j], ")") || is_punct(&v[j], "]") || is_punct(&v[j], "}")) {
                 if (depth > 0) {
                     depth--;
                 }
@@ -266,7 +249,6 @@ bool split_operands(Asm *a, const LangTok *v, size_t n, size_t start,
     return true;
 }
 
-
 /* 把操作数记号切片中的 `.name` 引用（PUNCT "." + IDENT）合并为完整名
  * 的标识符记号；其余记号原样复制。返回的数组由调用方用
  * lang_toklist_free 释放。 */
@@ -274,8 +256,8 @@ bool split_operands(Asm *a, const LangTok *v, size_t n, size_t start,
  *
  * 文本借用驻留池（ADR-0037）后这里只剩**指针复制**：没有局部引用时
  * 直接返回原切片（*owned = false，零分配），有时才为合并名驻留一次。 */
-bool merge_local_refs(Asm *a, const LangTok *v, size_t n,
-                             const LangTok **out, size_t *out_n, bool *owned) {
+bool merge_local_refs(Asm *a, const LangTok *v, size_t n, const LangTok **out, size_t *out_n,
+                      bool *owned) {
     bool has_local = false;
 
     /* MASM 没有 `.name` 局部标号（局部标号是 `@@`/`@F`/`@B`）；MASM 里
@@ -302,11 +284,10 @@ bool merge_local_refs(Asm *a, const LangTok *v, size_t n,
     }
 
     LangTok *nv = (LangTok *)xmalloc((n ? n : 1) * sizeof *nv);
-    size_t   m = 0;
+    size_t m = 0;
 
     for (size_t i = 0; i < n; i++) {
-        if (is_punct(&v[i], ".") && i + 1 < n &&
-            v[i + 1].kind == LANG_TOK_IDENT) {
+        if (is_punct(&v[i], ".") && i + 1 < n && v[i + 1].kind == LANG_TOK_IDENT) {
             if (!a->last_label) {
                 diag_error_c_at("AS025", a->file, v[i].line, v[i].col,
                                 "local label reference '.%s' without preceding "
@@ -332,7 +313,6 @@ bool merge_local_refs(Asm *a, const LangTok *v, size_t n,
     return true;
 }
 
-
 /* ================================================================
  * 寄存器表
  * ================================================================ */
@@ -344,12 +324,10 @@ bool merge_local_refs(Asm *a, const LangTok *v, size_t n,
 /* x87 栈寄存器 st / st(i)。width 0 表示非通用宽度，仅由 x87 编码
  * 逻辑解释。不经 reg_lookup 查找，避免被当作地址寄存器或普通操作数。 */
 static const RegDef ST_REGS[8] = {
-    {"st(0)", 0, 0, false, false}, {"st(1)", 1, 0, false, false},
-    {"st(2)", 2, 0, false, false}, {"st(3)", 3, 0, false, false},
-    {"st(4)", 4, 0, false, false}, {"st(5)", 5, 0, false, false},
+    {"st(0)", 0, 0, false, false}, {"st(1)", 1, 0, false, false}, {"st(2)", 2, 0, false, false},
+    {"st(3)", 3, 0, false, false}, {"st(4)", 4, 0, false, false}, {"st(5)", 5, 0, false, false},
     {"st(6)", 6, 0, false, false}, {"st(7)", 7, 0, false, false},
 };
-
 
 /* 寄存器名比较：ASCII 大小写折叠（ADR-0029 D2）。二分要求严格弱序，
  * 而 strcasecmp 的折叠跟随 locale，不能作为排序依据；regs.dat 的名字
@@ -368,7 +346,6 @@ static int reg_name_cmp(const char *a, const char *b) {
         }
     }
 }
-
 
 /* 在 REG_NAME_ORDER 上二分查找（ADR-0029 D1）：REGS[] 保持声明序供
  * 读者按 regs.dat 对照，名字查找不扫描它。 */
@@ -391,19 +368,12 @@ const RegDef *reg_lookup(const char *name) {
     return NULL;
 }
 
-
 /* 通用寄存器：宽度 1/2/4/8。xmm（16）、ymm（32）与 st（0）不是地址寄存器。
  * 段寄存器（es/cs/ss/ds）宽度同为 2，但编码域独立，必须按 sreg 标志排除。 */
-bool reg_is_gpr(const RegDef *r) {
-    return r && r->width >= 1 && r->width <= 8 && !r->sreg;
-}
-
+bool reg_is_gpr(const RegDef *r) { return r && r->width >= 1 && r->width <= 8 && !r->sreg; }
 
 /* 地址寄存器宽度上限：16 位模式用 16 位基址/变址，64 位模式用 64 位。 */
-static int addr_reg_width(const Asm *a) {
-    return a->bits == 16 ? 2 : 8;
-}
-
+static int addr_reg_width(const Asm *a) { return a->bits == 16 ? 2 : 8; }
 
 /* 某个操作数的访问类（ADR-0065 D4）：按指针差取序号，再解 3 位一档
  * 的 `acc`。不在当前指令的操作数表里（分支目标、数据初值等）返回 `A`；
@@ -458,7 +428,6 @@ static int width_prefix(const char *s) {
     return 0;
 }
 
-
 /* x87 栈寄存器名 → 栈下标 0..7；不是 x87 名字时返回 -1。
  * `st` 与 `st(0)` 等价（索引由调用方从括号里读），`st0`..`st7` 是
  * NASM/反汇编文本的写法（ADR-0031 D4）。比较按 ASCII 大小写折叠，
@@ -475,7 +444,6 @@ static int x87_name_index(const char *name) {
     }
     return -1;
 }
-
 
 /* ADR-0015：这个名字能不能当标签，取决于它在**操作数位置**会不会被
  * 优先解释成别的东西。只认三个来源，不维护第二张保留字清单：
@@ -499,9 +467,7 @@ int label_name_operand_word(const char *name) {
     return 0;
 }
 
-
-static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi,
-                                 size_t n, Operand *op);
+static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n, Operand *op);
 
 static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
     memset(op, 0, sizeof *op);
@@ -527,8 +493,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
          * 对 `jz near .x` 即使目标近在眼前也发 0F 84。只在 NASM 方言下
          * 认（默认方言保留「short/near 是普通标识符」的既有语义）。 */
         if ((a->nasm || a->asm86) && !op->br_dist && i + 1 < n &&
-            (strcasecmp(v[i].text, "short") == 0 ||
-             strcasecmp(v[i].text, "near") == 0)) {
+            (strcasecmp(v[i].text, "short") == 0 || strcasecmp(v[i].text, "near") == 0)) {
             op->br_dist = strcasecmp(v[i].text, "short") == 0 ? 1 : 2;
             i++;
             continue;
@@ -545,8 +510,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             i++;
             continue;
         }
-        if (!op->strict && i + 1 < n &&
-            strcasecmp(v[i].text, "strict") == 0) {
+        if (!op->strict && i + 1 < n && strcasecmp(v[i].text, "strict") == 0) {
             /* strict <width>：强制指定立即数编码宽度。单独出现的
              * strict 标识符按普通符号处理（允许同名标签）。 */
             w = width_prefix(v[i + 1].text);
@@ -598,10 +562,8 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                     if (is_punct(&v[i], "[")) {
                         return parse_mem(a, v + i, n - i, op);
                     }
-                    if (v[i].kind == LANG_TOK_IDENT && i + 1 < n &&
-                        is_punct(&v[i + 1], "[")) {
-                        LangTok *tmp =
-                            (LangTok *)xmalloc((n - i + 1) * sizeof *tmp);
+                    if (v[i].kind == LANG_TOK_IDENT && i + 1 < n && is_punct(&v[i + 1], "[")) {
+                        LangTok *tmp = (LangTok *)xmalloc((n - i + 1) * sizeof *tmp);
                         tmp[0] = v[i];
                         tmp[1].kind = LANG_TOK_PUNCT;
                         tmp[1].text = "+";
@@ -654,8 +616,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
     }
     /* ASM86 的 `symbol[reg]`（MASM 把符号写在方括号外）：等价于
      * `[symbol+reg]`。插入一个顶层 `+` 再交给通用地址解析（ADR-0162）。 */
-    if (a->asm86 && v[i].kind == LANG_TOK_IDENT && i + 1 < n &&
-        is_punct(&v[i + 1], "[")) {
+    if (a->asm86 && v[i].kind == LANG_TOK_IDENT && i + 1 < n && is_punct(&v[i + 1], "[")) {
         LangTok *tmp = (LangTok *)xmalloc((n - i + 1) * sizeof *tmp);
         tmp[0] = v[i];
         tmp[1].kind = LANG_TOK_PUNCT;
@@ -678,7 +639,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             return parse_mem(a, v + i, n - i, op);
         }
         size_t close = n;
-        int    depth = 0;
+        int depth = 0;
         for (size_t k = i; k < n; k++) {
             if (is_punct(&v[k], "(") || is_punct(&v[k], "[")) {
                 depth++;
@@ -691,8 +652,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             }
         }
         if (close == n) {
-            diag_error_c_at("AS060", a->file, v[i].line, v[i].col,
-                            "unterminated memory operand");
+            diag_error_c_at("AS060", a->file, v[i].line, v[i].col, "unterminated memory operand");
             return false;
         }
         if (!parse_mem(a, v + i + 1, close - i - 1, op)) {
@@ -714,8 +674,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
      * 操作数带前缀仍拒绝。 */
     if (op->width && !op->strict && !a->nasm && !a->asm86) {
         bool reglike = i < n && v[i].kind == LANG_TOK_IDENT &&
-                       (x87_name_index(v[i].text) >= 0 ||
-                        reg_lookup(v[i].text) != NULL);
+                       (x87_name_index(v[i].text) >= 0 || reg_lookup(v[i].text) != NULL);
         if (!a->imm_w_stk || reglike) {
             diag_error_c_at("AS055", a->file, v[0].line, v[0].col,
                             "size prefix requires a memory operand");
@@ -752,8 +711,8 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         int idx = x87_name_index(v[i].text);
         if (idx == 0 && strcasecmp(v[i].text, "st") == 0 && i + 1 < n) {
             int64_t iv;
-            if (i + 4 != n || !is_punct(&v[i + 1], "(") ||
-                v[i + 2].kind != LANG_TOK_NUMBER || !is_punct(&v[i + 3], ")")) {
+            if (i + 4 != n || !is_punct(&v[i + 1], "(") || v[i + 2].kind != LANG_TOK_NUMBER ||
+                !is_punct(&v[i + 3], ")")) {
                 diag_error_c_at("AS062", a->file, v[i].line, v[i].col,
                                 "invalid x87 register; expected st, st(0) to "
                                 "st(7), or st0 to st7");
@@ -794,7 +753,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
      * 偏移宽度只随模式（2/4 字节）、与值无关 → 两趟定长，值域在发射期判。 */
     {
         size_t colon = n;
-        int    depth = 0;
+        int depth = 0;
         for (size_t k = i; k < n; k++) {
             if (is_punct(&v[k], "(") || is_punct(&v[k], "[")) {
                 depth++;
@@ -823,8 +782,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
             if (!asm_parse_expr(a, v + i, colon - i, &se)) {
                 return false;
             }
-            if (!asm_parse_expr(a, v + colon + 1,
-                                        n - colon - 1, &oe)) {
+            if (!asm_parse_expr(a, v + colon + 1, n - colon - 1, &oe)) {
                 lang_expr_free(se);
                 return false;
             }
@@ -880,8 +838,7 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
      * 按内存处理（`BYTE PTR EQUIP_FLAG+1`）。`EQU`/段名是常量，
      * `OFFSET`/`SEG` 取地址也按立即数。 */
     if (a->asm86 && !a->asm86_branch &&
-        ((op->width > 0 && expr_has_symbol(a, e)) ||
-         asm86_expr_refs_data_label(a, e))) {
+        ((op->width > 0 && expr_has_symbol(a, e)) || asm86_expr_refs_data_label(a, e))) {
         op->kind = OP_MEM;
         op->scale = 1;
         op->disp = e;
@@ -896,31 +853,27 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
     return true;
 }
 
-
 /* 解析 {k1}..{k7}{z} 装饰符（EVEX 形式生效，匹配阶段限制）。
  * 语法：寄存器/内存操作数后可跟零或一个掩码 {kN}（N=1..7）与可选
  * {z}（零合并，必须与掩码同时出现）。 */
-static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n,
-                             Operand *op) {
+static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n, Operand *op) {
     size_t i = *pi;
-    bool   seen_mask = false, seen_z = false;
+    bool seen_mask = false, seen_z = false;
 
     while (i < n && is_punct(&v[i], "{")) {
         /* 收集到配对 '}' 的全部记号并拼接文本（如 rn-sae 词法上是
          * IDENT '-' IDENT 三个记号），再按整体文本识别。 */
         size_t j = i + 1;
-        char   buf[16];
+        char buf[16];
         size_t blen = 0;
         while (j < n && !is_punct(&v[j], "}")) {
-            for (const char *q = v[j].text; *q && blen + 1 < sizeof buf;
-                 q++) {
+            for (const char *q = v[j].text; *q && blen + 1 < sizeof buf; q++) {
                 buf[blen++] = *q;
             }
             j++;
         }
         if (j >= n) {
-            diag_error_c_at("AS068", a->file, v[i].line, v[i].col,
-                            "unterminated decorator");
+            diag_error_c_at("AS068", a->file, v[i].line, v[i].col, "unterminated decorator");
             return false;
         }
         buf[blen] = '\0';
@@ -928,8 +881,7 @@ static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n,
 
         if (strcasecmp(buf, "z") == 0) {
             if (seen_z) {
-                diag_error_c_at("AS069", a->file, t->line, t->col,
-                                "duplicate '{z}' decorator");
+                diag_error_c_at("AS069", a->file, t->line, t->col, "duplicate '{z}' decorator");
                 return false;
             }
             seen_z = true;
@@ -937,8 +889,8 @@ static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n,
             int bcst_n = 0;
             if (buf[3] >= '1' && buf[3] <= '9' && buf[4] == '\0') {
                 bcst_n = buf[3] - '0';
-            } else if (buf[3] >= '0' && buf[3] <= '9' && buf[4] >= '0' &&
-                       buf[4] <= '9' && buf[5] == '\0') {
+            } else if (buf[3] >= '0' && buf[3] <= '9' && buf[4] >= '0' && buf[4] <= '9' &&
+                       buf[5] == '\0') {
                 bcst_n = (buf[3] - '0') * 10 + (buf[4] - '0');
             }
             if (bcst_n == 0 || op->bcst) {
@@ -949,11 +901,10 @@ static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n,
                 return false;
             }
             op->bcst = bcst_n;
-        } else if ((buf[0] == 'k' || buf[0] == 'K') && buf[1] >= '1' &&
-                   buf[1] <= '7' && buf[2] == '\0') {
+        } else if ((buf[0] == 'k' || buf[0] == 'K') && buf[1] >= '1' && buf[1] <= '7' &&
+                   buf[2] == '\0') {
             if (seen_mask) {
-                diag_error_c_at("AS071", a->file, t->line, t->col,
-                                "duplicate mask decorator");
+                diag_error_c_at("AS071", a->file, t->line, t->col, "duplicate mask decorator");
                 return false;
             }
             seen_mask = true;
@@ -962,13 +913,10 @@ static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n,
             diag_error_c_at("AS072", a->file, t->line, t->col,
                             "'{k0}' is not a valid mask operand");
             return false;
-        } else if (strcasecmp(buf, "rn-sae") == 0 ||
-                   strcasecmp(buf, "rd-sae") == 0 ||
-                   strcasecmp(buf, "ru-sae") == 0 ||
-                   strcasecmp(buf, "rz-sae") == 0) {
+        } else if (strcasecmp(buf, "rn-sae") == 0 || strcasecmp(buf, "rd-sae") == 0 ||
+                   strcasecmp(buf, "ru-sae") == 0 || strcasecmp(buf, "rz-sae") == 0) {
             if (op->rc) {
-                diag_error_c_at("AS073", a->file, t->line, t->col,
-                                "duplicate rounding decorator");
+                diag_error_c_at("AS073", a->file, t->line, t->col, "duplicate rounding decorator");
                 return false;
             }
             op->rc = (buf[1] == 'n' || buf[1] == 'N')   ? 1
@@ -977,15 +925,12 @@ static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n,
                                                         : 4;
         } else if (strcasecmp(buf, "sae") == 0) {
             if (op->rc) {
-                diag_error_c_at("AS073", a->file, t->line, t->col,
-                                "duplicate rounding decorator");
+                diag_error_c_at("AS073", a->file, t->line, t->col, "duplicate rounding decorator");
                 return false;
             }
             op->rc = 5;
         } else {
-            diag_error_c_at("AS074", a->file, t->line, t->col,
-                            "unknown decorator '{%s}'",
-                            buf);
+            diag_error_c_at("AS074", a->file, t->line, t->col, "unknown decorator '{%s}'", buf);
             return false;
         }
         i = j + 1;
@@ -1000,7 +945,6 @@ static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n,
     return true;
 }
 
-
 /* 独立装饰符组：NASM 把舍入/SAE 写成单独的操作数
  * （`vaddss xmm1, xmm2, xmm3, {rn-sae}`），不挂在任何寄存器后面。
  * 这里把它从操作数里摘出来，通过 *rc 带出，由调用方挂到目的操作数上
@@ -1011,11 +955,10 @@ static bool parse_decorators(Asm *a, const LangTok *v, size_t *pi, size_t n,
  * （`vcmpps k1, zmm2, zmm3, {sae}, 0`），若只认最后一段就会把这种唯一
  * 的 NASM 写法判成"操作数过多"。因此按顺序找第一个以 '{' 开头的段，
  * 摘掉它、后续操作数前移。 */
-static bool extract_tail_decorator(Asm *a, const LangTok *v, Slice *sl,
-                                  size_t *pcount, int *rc, int *dline,
-                                  int *dcol) {
-    size_t  count = *pcount;
-    size_t  at = count; /* == count 表示没有独立装饰符组 */
+static bool extract_tail_decorator(Asm *a, const LangTok *v, Slice *sl, size_t *pcount, int *rc,
+                                   int *dline, int *dcol) {
+    size_t count = *pcount;
+    size_t at = count; /* == count 表示没有独立装饰符组 */
     Operand dec;
 
     for (size_t k = 0; k < count;) {
@@ -1075,8 +1018,7 @@ static bool extract_tail_decorator(Asm *a, const LangTok *v, Slice *sl,
         return false;
     }
     if (i != end) {
-        diag_error_c_at("AS123", a->file, v[i].line, v[i].col,
-                        "unexpected token in decorator");
+        diag_error_c_at("AS123", a->file, v[i].line, v[i].col, "unexpected token in decorator");
         return false;
     }
     if (!dec.rc) {
@@ -1102,7 +1044,6 @@ static bool extract_tail_decorator(Asm *a, const LangTok *v, Slice *sl,
     return true;
 }
 
-
 /* `{dfv=...}` 的 4 个标志位（ADR-0196）：位序 OF,SF,ZF,CF。 */
 static int dfv_flag_bit(const char *name) {
     if (strcasecmp(name, "cf") == 0) {
@@ -1120,20 +1061,17 @@ static int dfv_flag_bit(const char *name) {
     return 0;
 }
 
-
 /* 摘取操作数区开头的 `{dfv=...}`，把 DFV 存进 Asm。花括号可紧接
  * 第一个操作数而不写逗号（NASM 实测允许），所以返回 start 而不是直接
  * 改数组。非 dfv 的花括号原样交给后续操作数/装饰器解析。 */
-static bool take_dfv_prefix(Asm *a, const LangTok *v, size_t n,
-                            size_t *start) {
+static bool take_dfv_prefix(Asm *a, const LangTok *v, size_t n, size_t *start) {
     *start = 0;
     if (n < 3 || !is_punct(&v[0], "{") || v[1].kind != LANG_TOK_IDENT ||
         strcasecmp(v[1].text, "dfv") != 0) {
         return true;
     }
     if (!is_punct(&v[2], "=")) {
-        diag_error_c_at("AS271", a->file, v[2].line, v[2].col,
-                        "expected '=' in '{dfv=...}'");
+        diag_error_c_at("AS271", a->file, v[2].line, v[2].col, "expected '=' in '{dfv=...}'");
         return false;
     }
     size_t j = 3;
@@ -1143,8 +1081,7 @@ static bool take_dfv_prefix(Asm *a, const LangTok *v, size_t n,
     } else {
         for (;;) {
             if (j >= n || v[j].kind != LANG_TOK_IDENT) {
-                diag_error_c_at("AS271", a->file,
-                                j < n ? v[j].line : v[0].line,
+                diag_error_c_at("AS271", a->file, j < n ? v[j].line : v[0].line,
                                 j < n ? v[j].col : v[0].col,
                                 "expected a condition flag in '{dfv=...}'");
                 return false;
@@ -1165,10 +1102,8 @@ static bool take_dfv_prefix(Asm *a, const LangTok *v, size_t n,
                 j++;
                 break;
             }
-            diag_error_c_at("AS271", a->file,
-                            j < n ? v[j].line : v[0].line,
-                            j < n ? v[j].col : v[0].col,
-                            "expected ',' or '}' in '{dfv=...}'");
+            diag_error_c_at("AS271", a->file, j < n ? v[j].line : v[0].line,
+                            j < n ? v[j].col : v[0].col, "expected ',' or '}' in '{dfv=...}'");
             return false;
         }
     }
@@ -1181,26 +1116,23 @@ static bool take_dfv_prefix(Asm *a, const LangTok *v, size_t n,
     return true;
 }
 
-bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
-                           OperandList *out) {
+bool parse_operands(Asm *a, const LangIrStmt *s, size_t body, OperandList *out) {
     out->n = 0;
     if (body >= s->n) {
         return true;
     }
     const LangTok *merged = NULL;
-    size_t         m = 0;
-    bool           merged_owned = false;
-    if (!merge_local_refs(a, s->v + body, s->n - body, &merged, &m,
-                          &merged_owned)) {
+    size_t m = 0;
+    bool merged_owned = false;
+    if (!merge_local_refs(a, s->v + body, s->n - body, &merged, &m, &merged_owned)) {
         return false;
     }
     size_t begin = 0;
-    bool   ok = take_dfv_prefix(a, merged, m, &begin);
+    bool ok = take_dfv_prefix(a, merged, m, &begin);
     Slice *slices = NULL;
     size_t count = 0;
     if (ok) {
-        ok = split_operands(a, merged, m, begin, s->line, s->col, &slices,
-                            &count);
+        ok = split_operands(a, merged, m, begin, s->line, s->col, &slices, &count);
     }
     if (ok) {
         /* `{dfv=...}` 只允许在第一个操作数位置；take_dfv_prefix 只摘
@@ -1208,12 +1140,9 @@ bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
         for (size_t k = 0; k < count; k++) {
             size_t b = slices[k].start;
             size_t e = b + slices[k].len;
-            if (e - b >= 3 && is_punct(&merged[b], "{") &&
-                merged[b + 1].kind == LANG_TOK_IDENT &&
-                strcasecmp(merged[b + 1].text, "dfv") == 0 &&
-                is_punct(&merged[b + 2], "=")) {
-                diag_error_c_at("AS272", a->file, merged[b].line,
-                                merged[b].col,
+            if (e - b >= 3 && is_punct(&merged[b], "{") && merged[b + 1].kind == LANG_TOK_IDENT &&
+                strcasecmp(merged[b + 1].text, "dfv") == 0 && is_punct(&merged[b + 2], "=")) {
+                diag_error_c_at("AS272", a->file, merged[b].line, merged[b].col,
                                 "'{dfv=...}' must be the first operand of "
                                 "ccmp/ctest");
                 ok = false;
@@ -1223,8 +1152,7 @@ bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
     }
     int tail_rc = 0, tail_line = s->line, tail_col = s->col;
     if (ok && count > 0) {
-        ok = extract_tail_decorator(a, merged, slices, &count, &tail_rc,
-                                    &tail_line, &tail_col);
+        ok = extract_tail_decorator(a, merged, slices, &count, &tail_rc, &tail_line, &tail_col);
     }
     if (ok && count > 4) {
         diag_error_c_at("AS125", a->file, s->line, s->col, "too many operands");
@@ -1232,8 +1160,7 @@ bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
     }
     if (ok) {
         for (size_t k = 0; k < count; k++) {
-            if (!parse_operand(a, merged + slices[k].start, slices[k].len,
-                               &out->ops[out->n])) {
+            if (!parse_operand(a, merged + slices[k].start, slices[k].len, &out->ops[out->n])) {
                 ok = false;
                 break;
             }
@@ -1242,8 +1169,7 @@ bool parse_operands(Asm *a, const LangIrStmt *s, size_t body,
     }
     if (ok && tail_rc) {
         if (out->ops[0].rc) {
-            diag_error_c_at("AS073", a->file, tail_line, tail_col,
-                            "duplicate rounding decorator");
+            diag_error_c_at("AS073", a->file, tail_line, tail_col, "duplicate rounding decorator");
             ok = false;
         } else {
             out->ops[0].rc = tail_rc;

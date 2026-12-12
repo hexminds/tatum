@@ -18,11 +18,11 @@
 /* 一个待打包的 OMF 成员。name 是输入路径的 basename；data 由调用方
  * 持有，归档写出前一直有效。 */
 typedef struct {
-    char    *name;
+    char *name;
     uint8_t *data;
-    size_t   len;
-    char   **syms;
-    size_t   n_syms, cap_syms;
+    size_t len;
+    char **syms;
+    size_t n_syms, cap_syms;
 } ArMember;
 
 /* OMF 记录框架校验，并把 PUBDEF/COMDEF 的符号名追加到 member->syms。
@@ -37,26 +37,24 @@ void ar_member_free(ArMember *member);
 
 /* 归档写出：成员顺序即命令行顺序。跨成员同名成员报 AR005、跨成员
  * 重复符号报 AR006。成功时 *out 由调用方 free。 */
-bool ar_lib_build(ArMember *members, size_t n_members, uint8_t **out,
-                  size_t *out_len);
+bool ar_lib_build(ArMember *members, size_t n_members, uint8_t **out, size_t *out_len);
 
 /* 归档读取：entries 指向 buf 内部，buf 由调用方 free（见
  * ar_archive_free）。 */
 typedef struct {
-    char          *name;
+    char *name;
     const uint8_t *data;
-    size_t         len;
+    size_t len;
 } ArEntry;
 
 typedef struct {
     uint8_t *buf;
-    size_t   size;
+    size_t size;
     ArEntry *entries;
-    size_t   n_entries, cap_entries;
+    size_t n_entries, cap_entries;
 } ArArchive;
 
-bool ar_lib_parse_mem(const char *name, const uint8_t *data, size_t len,
-                      ArArchive *out);
+bool ar_lib_parse_mem(const char *name, const uint8_t *data, size_t len, ArArchive *out);
 bool ar_lib_parse_file(const char *path, ArArchive *out);
 void ar_archive_free(ArArchive *archive);
 

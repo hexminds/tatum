@@ -2,13 +2,11 @@
 
 /* preproc_render.c: 记号渲染。 */
 
-
 /* ================================================================
  * 渲染
  * ================================================================ */
 
-void render_token(const Tok *t, char prefix, bool preserve,
-                         SBuf *out) {
+void render_token(const Tok *t, char prefix, bool preserve, SBuf *out) {
     switch (t->kind) {
     case TK_MREF:
         sbuf_putc(out, prefix);
@@ -59,14 +57,12 @@ void render_token(const Tok *t, char prefix, bool preserve,
     }
 }
 
-
 /* 用 ws 替换记号的前导空白文本（复制所有权） */
 void tok_set_ws(Tok *t, const char *ws) {
     char *dup = ws ? str_dup(ws) : NULL;
     free(t->ws);
     t->ws = dup;
 }
-
 
 /* 把 ws 拼到记号现有前导空白文本之前 */
 void tok_prepend_ws(Tok *t, const char *ws) {
@@ -89,14 +85,10 @@ void tok_prepend_ws(Tok *t, const char *ws) {
     t->ws = n;
 }
 
-
 /* 取记号列号；越界或 tv 为空时返回 0（表示列号未知） */
-int tv_col(const TokVec *tv, size_t i) {
-    return (tv && i < tv->n) ? tv->v[i].col : 0;
-}
+int tv_col(const TokVec *tv, size_t i) { return (tv && i < tv->n) ? tv->v[i].col : 0; }
 
-static void pp_render_mode(const TokVec *tv, char prefix, bool preserve,
-                           SBuf *out) {
+static void pp_render_mode(const TokVec *tv, char prefix, bool preserve, SBuf *out) {
     for (size_t i = 0; i < tv->n; i++) {
         const Tok *t = &tv->v[i];
         if (t->kind == TK_COMMENT && !t->keep) {
@@ -135,9 +127,7 @@ static void pp_render_mode(const TokVec *tv, char prefix, bool preserve,
     }
 }
 
-void pp_render(const TokVec *tv, char prefix, SBuf *out) {
-    pp_render_mode(tv, prefix, false, out);
-}
+void pp_render(const TokVec *tv, char prefix, SBuf *out) { pp_render_mode(tv, prefix, false, out); }
 
 void pp_render_preserve(const TokVec *tv, char prefix, SBuf *out) {
     pp_render_mode(tv, prefix, true, out);

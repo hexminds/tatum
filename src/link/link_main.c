@@ -13,8 +13,8 @@
 #endif
 
 typedef struct {
-    char  **items;
-    size_t  n, cap;
+    char **items;
+    size_t n, cap;
 } StrList;
 
 static void strlist_add(StrList *l, const char *s) {
@@ -55,10 +55,8 @@ static const char *base_name(const char *path) {
 
 static bool has_dll_suffix(const char *s) {
     size_t n = strlen(s);
-    return n >= 4 && (s[n - 4] == '.') &&
-           (s[n - 3] == 'd' || s[n - 3] == 'D') &&
-           (s[n - 2] == 'l' || s[n - 2] == 'L') &&
-           (s[n - 1] == 'l' || s[n - 1] == 'L');
+    return n >= 4 && (s[n - 4] == '.') && (s[n - 3] == 'd' || s[n - 3] == 'D') &&
+           (s[n - 2] == 'l' || s[n - 2] == 'L') && (s[n - 1] == 'l' || s[n - 1] == 'L');
 }
 
 static char *join3(const char *a, const char *b, const char *c) {
@@ -73,10 +71,8 @@ typedef enum { FMT_COFF = 0, FMT_ELF, FMT_MACHO, FMT_OMF } InputFmt;
 static bool has_com_suffix(const char *path) {
     const char *b = base_name(path);
     size_t n = strlen(b);
-    return n > 4 && b[n - 4] == '.' &&
-           (b[n - 3] == 'c' || b[n - 3] == 'C') &&
-           (b[n - 2] == 'o' || b[n - 2] == 'O') &&
-           (b[n - 1] == 'm' || b[n - 1] == 'M');
+    return n > 4 && b[n - 4] == '.' && (b[n - 3] == 'c' || b[n - 3] == 'C') &&
+           (b[n - 2] == 'o' || b[n - 2] == 'O') && (b[n - 1] == 'm' || b[n - 1] == 'M');
 }
 
 static InputFmt sniff_format(const char *path) {
@@ -113,8 +109,8 @@ static bool is_elf_class_file(const char *path, unsigned bits) {
     unsigned char m[5];
     size_t got = fread(m, 1, 5, f);
     fclose(f);
-    return got == 5 && m[0] == 0x7F && m[1] == 'E' && m[2] == 'L' &&
-           m[3] == 'F' && (unsigned)m[4] == (bits == 32 ? 1u : 2u);
+    return got == 5 && m[0] == 0x7F && m[1] == 'E' && m[2] == 'L' && m[3] == 'F' &&
+           (unsigned)m[4] == (bits == 32 ? 1u : 2u);
 }
 
 static unsigned sniff_bits(const char *path) {
@@ -125,13 +121,12 @@ static unsigned sniff_bits(const char *path) {
     unsigned char m[64];
     size_t got = fread(m, 1, sizeof m, f);
     fclose(f);
-    if (got >= 5 && m[0] == 0x7F && m[1] == 'E' && m[2] == 'L' &&
-        m[3] == 'F') {
+    if (got >= 5 && m[0] == 0x7F && m[1] == 'E' && m[2] == 'L' && m[3] == 'F') {
         return m[4] == 1 ? 32 : m[4] == 2 ? 64 : 0;
     }
     if (got >= 4) {
-        uint32_t magic = (uint32_t)m[0] | (uint32_t)m[1] << 8 |
-                         (uint32_t)m[2] << 16 | (uint32_t)m[3] << 24;
+        uint32_t magic =
+            (uint32_t)m[0] | (uint32_t)m[1] << 8 | (uint32_t)m[2] << 16 | (uint32_t)m[3] << 24;
         if (magic == 0xFEEDFACFu) {
             return 64;
         }
@@ -156,8 +151,7 @@ static unsigned sniff_bits(const char *path) {
     return 0;
 }
 
-static char *resolve_elf_lib(const StrList *paths, const char *name,
-                             unsigned bits) {
+static char *resolve_elf_lib(const StrList *paths, const char *name, unsigned bits) {
     if (strchr(name, '/') || strchr(name, '\\')) {
         return is_elf_class_file(name, bits) ? str_dup(name) : NULL;
     }
@@ -177,11 +171,14 @@ static char *resolve_elf_lib(const StrList *paths, const char *name,
         cand[nc++] = b;
     }
     static const char *const dirs64[] = {
-        "/lib64", "/usr/lib64", "/lib/x86_64-linux-gnu",
-        "/usr/lib/x86_64-linux-gnu", "/lib", "/usr/lib"};
-    static const char *const dirs32[] = {
-        "/lib/i386-linux-gnu", "/usr/lib/i386-linux-gnu", "/lib32",
-        "/usr/lib32", "/lib", "/usr/lib"};
+        "/lib64", "/usr/lib64", "/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu",
+        "/lib",   "/usr/lib"};
+    static const char *const dirs32[] = {"/lib/i386-linux-gnu",
+                                         "/usr/lib/i386-linux-gnu",
+                                         "/lib32",
+                                         "/usr/lib32",
+                                         "/lib",
+                                         "/usr/lib"};
     const char *const *dirs = bits == 32 ? dirs32 : dirs64;
     char *found = NULL;
     for (size_t d = 0; !found && d < paths->n; d++) {
@@ -222,8 +219,7 @@ static char *resolve_macho_lib(const StrList *paths, const char *name) {
         return file_exists(name) ? str_dup(name) : NULL;
     }
     if (strcmp(name, "system") == 0 || strcmp(name, "System") == 0 ||
-        strcmp(name, "libSystem") == 0 ||
-        strcmp(name, "libSystem.B.dylib") == 0) {
+        strcmp(name, "libSystem") == 0 || strcmp(name, "libSystem.B.dylib") == 0) {
         return str_dup("/usr/lib/libSystem.B.dylib");
     }
     char *cand[4];
@@ -241,8 +237,7 @@ static char *resolve_macho_lib(const StrList *paths, const char *name) {
         snprintf(b, n, "lib%s.B.dylib", name);
         cand[nc++] = b;
     }
-    static const char *const dirs[] = {
-        "/usr/lib", "/usr/local/lib", "/System/Library/Frameworks"};
+    static const char *const dirs[] = {"/usr/lib", "/usr/local/lib", "/System/Library/Frameworks"};
     char *found = NULL;
     for (size_t d = 0; !found && d < paths->n; d++) {
         for (int c = 0; c < nc && !found; c++) {
@@ -287,9 +282,7 @@ static char *resolve_dll(const StrList *paths, const char *name) {
         bool ok = file_exists(p) || file_exists(q);
         free(p);
         if (ok) {
-            char *res = file_exists(q)
-                            ? q
-                            : join3(paths->items[i], "/", name);
+            char *res = file_exists(q) ? q : join3(paths->items[i], "/", name);
             free(q);
             return res;
         }
@@ -321,10 +314,8 @@ static char *resolve_dll(const StrList *paths, const char *name) {
 
 static bool has_lib_suffix(const char *s) {
     size_t n = strlen(s);
-    return n >= 4 && s[n - 4] == '.' &&
-           (s[n - 3] == 'l' || s[n - 3] == 'L') &&
-           (s[n - 2] == 'i' || s[n - 2] == 'I') &&
-           (s[n - 1] == 'b' || s[n - 1] == 'B');
+    return n >= 4 && s[n - 4] == '.' && (s[n - 3] == 'l' || s[n - 3] == 'L') &&
+           (s[n - 2] == 'i' || s[n - 2] == 'I') && (s[n - 1] == 'b' || s[n - 1] == 'B');
 }
 
 /* OMF 静态库（ADR-0223 D14）：含路径或 `.lib` 后缀按路径，否则在 -L
@@ -391,15 +382,9 @@ int main(int argc, char **argv) {
     Diag *prev = diag_bind(&d);
 
     static const OptSpec specs[] = {
-        {"output", 'o', true},
-        {"entry", 'e', true},
-        {"library", 'l', true},
-        {"libpath", 'L', true},
-        {"subsystem", 0, true},
-        {"image-base", 0, true},
-        {"dynamic-linker", 0, true},
-        {"help", 'h', false},
-        {"version", 0, false},
+        {"output", 'o', true},       {"entry", 'e', true},   {"library", 'l', true},
+        {"libpath", 'L', true},      {"subsystem", 0, true}, {"image-base", 0, true},
+        {"dynamic-linker", 0, true}, {"help", 'h', false},   {"version", 0, false},
     };
     StrList inputs = {0}, libs = {0}, paths = {0};
     const char *output = NULL;
@@ -413,8 +398,7 @@ int main(int argc, char **argv) {
     bool usage_error = false;
 
     OptParser p;
-    opt_parser_init(&p, argc, argv, specs,
-                    (int)(sizeof specs / sizeof specs[0]));
+    opt_parser_init(&p, argc, argv, specs, (int)(sizeof specs / sizeof specs[0]));
     OptResult r;
     for (;;) {
         OptEvent ev = opt_next(&p, &r);
@@ -422,8 +406,7 @@ int main(int argc, char **argv) {
             break;
         }
         if (ev == OPT_ERROR) {
-            diag_error_c("LK009", "tatum-link", 0, "%s",
-                         r.error ? r.error : "bad option");
+            diag_error_c("LK009", "tatum-link", 0, "%s", r.error ? r.error : "bad option");
             usage_error = true;
             break;
         }
@@ -463,15 +446,13 @@ int main(int argc, char **argv) {
             } else if (strcmp(r.arg, "windows") == 0) {
                 subsystem = 2;
             } else {
-                diag_error_c("LK009", "tatum-link", 0,
-                             "unknown subsystem '%s'", r.arg);
+                diag_error_c("LK009", "tatum-link", 0, "unknown subsystem '%s'", r.arg);
                 usage_error = true;
                 break;
             }
         } else if (strcmp(name, "image-base") == 0) {
             if (!parse_u64(r.arg, &image_base)) {
-                diag_error_c("LK009", "tatum-link", 0,
-                             "invalid image base '%s'", r.arg);
+                diag_error_c("LK009", "tatum-link", 0, "invalid image base '%s'", r.arg);
                 usage_error = true;
                 break;
             }
@@ -512,34 +493,29 @@ int main(int argc, char **argv) {
             }
         }
         if (!mixed && fmt == FMT_ELF && subsystem_given) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "--subsystem is only valid for PE output");
+            diag_error_c("LK009", "tatum-link", 0, "--subsystem is only valid for PE output");
             usage_error = true;
             rc = 2;
         }
         if (!mixed && fmt == FMT_MACHO && subsystem_given) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "--subsystem is only valid for PE output");
+            diag_error_c("LK009", "tatum-link", 0, "--subsystem is only valid for PE output");
             usage_error = true;
             rc = 2;
         }
         if (!mixed && fmt == FMT_MACHO && dynamic_linker_given) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "--dynamic-linker is only valid for ELF output");
+            diag_error_c("LK009", "tatum-link", 0, "--dynamic-linker is only valid for ELF output");
             usage_error = true;
             rc = 2;
         }
         if (!mixed && fmt == FMT_OMF) {
-            if (dynamic_linker_given ||
-                (bits == 16 && (subsystem_given || image_base_given))) {
+            if (dynamic_linker_given || (bits == 16 && (subsystem_given || image_base_given))) {
                 diag_error_c("LK009", "tatum-link", 0,
                              "OMF output does not accept --subsystem, "
                              "--dynamic-linker or --image-base");
                 usage_error = true;
                 rc = 2;
             } else if (bits == 32 && has_com_suffix(output)) {
-                diag_error_c("LK009", "tatum-link", 0,
-                             ".com output is only valid for 16-bit OMF");
+                diag_error_c("LK009", "tatum-link", 0, ".com output is only valid for 16-bit OMF");
                 usage_error = true;
                 rc = 2;
             }
@@ -555,22 +531,17 @@ int main(int argc, char **argv) {
                 image_base = bits == 32 ? 0x1000 : 0x100000000ull;
             }
         }
-        if (!mixed && !usage_error && fmt == FMT_ELF && bits == 32 &&
-            !dynamic_linker_given) {
+        if (!mixed && !usage_error && fmt == FMT_ELF && bits == 32 && !dynamic_linker_given) {
             dynamic_linker = "/lib/ld-linux.so.2";
         }
-        if (!mixed && !usage_error &&
-            (fmt == FMT_COFF || fmt == FMT_OMF) && bits == 32 &&
+        if (!mixed && !usage_error && (fmt == FMT_COFF || fmt == FMT_OMF) && bits == 32 &&
             image_base > 0xFFFFFFFFull) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "PE32 image base must fit in 32 bits");
+            diag_error_c("LK009", "tatum-link", 0, "PE32 image base must fit in 32 bits");
             usage_error = true;
             rc = 2;
         }
-        if (!mixed && !usage_error && fmt == FMT_ELF &&
-            (image_base & 0xFFF) != 0) {
-            diag_error_c("LK009", "tatum-link", 0,
-                         "ELF image base must be 4 KiB aligned");
+        if (!mixed && !usage_error && fmt == FMT_ELF && (image_base & 0xFFF) != 0) {
+            diag_error_c("LK009", "tatum-link", 0, "ELF image base must be 4 KiB aligned");
             usage_error = true;
             rc = 2;
         }
@@ -605,15 +576,14 @@ int main(int argc, char **argv) {
                          * 目录搜索；resolve_dll 只对无后缀名做搜索。 */
                         char *lookup = str_dup(libs.items[i]);
                         size_t ln = strlen(lookup);
-                        if (!strchr(lookup, '/') && !strchr(lookup, '\\') &&
-                            ln > 4 && has_dll_suffix(lookup)) {
+                        if (!strchr(lookup, '/') && !strchr(lookup, '\\') && ln > 4 &&
+                            has_dll_suffix(lookup)) {
                             lookup[ln - 4] = '\0';
                         }
                         char *path = resolve_dll(&paths, lookup);
                         free(lookup);
                         if (!path) {
-                            diag_error_c("LK006", libs.items[i], 0,
-                                         "cannot find import DLL");
+                            diag_error_c("LK006", libs.items[i], 0, "cannot find import DLL");
                             ok = false;
                             break;
                         }
@@ -624,8 +594,7 @@ int main(int argc, char **argv) {
                             free(dllname);
                             dllname = with;
                         }
-                        ok = link_dll_load_file(path, dllname,
-                                                &dlls[n_dlls]);
+                        ok = link_dll_load_file(path, dllname, &dlls[n_dlls]);
                         free(dllname);
                         free(path);
                         if (ok) {
@@ -636,8 +605,7 @@ int main(int argc, char **argv) {
                     } else {
                         char *path = resolve_omf_lib(&paths, libs.items[i]);
                         if (!path) {
-                            diag_error_c("LK029", libs.items[i], 0,
-                                         "cannot find static library");
+                            diag_error_c("LK029", libs.items[i], 0, "cannot find static library");
                             ok = false;
                             break;
                         }
@@ -693,8 +661,7 @@ int main(int argc, char **argv) {
                 for (size_t i = 0; ok && i < libs.n; i++) {
                     char *path = resolve_omf_lib(&paths, libs.items[i]);
                     if (!path) {
-                        diag_error_c("LK029", libs.items[i], 0,
-                                     "cannot find static library");
+                        diag_error_c("LK029", libs.items[i], 0, "cannot find static library");
                         ok = false;
                         break;
                     }
@@ -733,11 +700,9 @@ int main(int argc, char **argv) {
                 elibs = (LinkElfLib *)tatum_xmalloc(libs.n * sizeof *elibs);
                 memset(elibs, 0, libs.n * sizeof *elibs);
                 for (size_t i = 0; ok && i < libs.n; i++) {
-                    char *path =
-                        resolve_elf_lib(&paths, libs.items[i], img.bits);
+                    char *path = resolve_elf_lib(&paths, libs.items[i], img.bits);
                     if (!path) {
-                        diag_error_c("LK014", libs.items[i], 0,
-                                     "cannot find shared object");
+                        diag_error_c("LK014", libs.items[i], 0, "cannot find shared object");
                         ok = false;
                         break;
                     }
@@ -782,13 +747,11 @@ int main(int argc, char **argv) {
                 for (size_t i = 0; ok && i < libs.n; i++) {
                     char *path = resolve_macho_lib(&paths, libs.items[i]);
                     if (!path) {
-                        diag_error_c("LK019", libs.items[i], 0,
-                                     "cannot find dynamic library");
+                        diag_error_c("LK019", libs.items[i], 0, "cannot find dynamic library");
                         ok = false;
                         break;
                     }
-                    ok = link_macho_lib_load_file(path, path,
-                                                  &mlibs[n_mlibs]);
+                    ok = link_macho_lib_load_file(path, path, &mlibs[n_mlibs]);
                     free(path);
                     if (ok) {
                         n_mlibs++;
@@ -829,8 +792,7 @@ int main(int argc, char **argv) {
                 for (size_t i = 0; ok && i < libs.n; i++) {
                     char *path = resolve_dll(&paths, libs.items[i]);
                     if (!path) {
-                        diag_error_c("LK006", libs.items[i], 0,
-                                     "cannot find import DLL");
+                        diag_error_c("LK006", libs.items[i], 0, "cannot find import DLL");
                         ok = false;
                         break;
                     }

@@ -1,15 +1,15 @@
 #include "preproc_internal.h"
 
-/* preproc_directive.c: %include/%depend/%pragma/%line/%note/%use、别名、%clear/%unmacro、MASM 改写。 */
-
+/* preproc_directive.c: %include/%depend/%pragma/%line/%note/%use、别名、%clear/%unmacro、MASM
+ * 改写。 */
 
 /* 处理 %define 全家桶（define/xdefine/idefine/ixdefine/assign/iassign） */
 /* 名字记号的解析结果（ADR-0079 D2）：普通标识符落在全局 `pp->macros`，
  * `%$name` / `%$$name` 落在目标上下文的局部命名空间（大小写敏感）。
  * 返回 1 = 全局，2 = 上下文局部，0 = 形态不合法（调用方报码），
  * -1 = 上下文解析已报错。 */
-static int name_target(PP *pp, const char *file, const Tok *t,
-                       MacroStore **store, const char **bare) {
+static int name_target(PP *pp, const char *file, const Tok *t, MacroStore **store,
+                       const char **bare) {
     if (t->kind == TK_IDENT) {
         *store = pp->macros;
         *bare = t->text;
@@ -26,8 +26,8 @@ static int name_target(PP *pp, const char *file, const Tok *t,
     return 0;
 }
 
-static void handle_define(PP *pp, const char *file, TokVec *tv,
-                          MacroKind kind, bool icase, int depth) {
+static void handle_define(PP *pp, const char *file, TokVec *tv, MacroKind kind, bool icase,
+                          int depth) {
     /* 注释对语义透明：定义行中的行/块注释均不参与形参与宏体解析 */
     tv_strip_comments(tv);
     const char *dname = tv->v[0].text;
@@ -38,8 +38,7 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
     int nk = tv->n < 2 ? 0 : name_target(pp, file, &tv->v[1], &store, &name);
     if (nk <= 0) {
         if (nk == 0) {
-            diag_error_c("PP008", file, line, "%%%s requires a macro name",
-                         dname);
+            diag_error_c("PP008", file, line, "%%%s requires a macro name", dname);
         }
         return;
     }
@@ -53,15 +52,14 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
     unsigned char *pmods = NULL;
     unsigned char cur_mod = 0;
     size_t cap_names = 0;
-    if (bi < tv->n && tv->v[bi].kind == TK_PUNCT &&
-        strcmp(tv->v[bi].text, "(") == 0 && !tv->v[bi].sp_before) {
+    if (bi < tv->n && tv->v[bi].kind == TK_PUNCT && strcmp(tv->v[bi].text, "(") == 0 &&
+        !tv->v[bi].sp_before) {
         paren_decl = 1;
         bi++;
         bool expect_name = true;
         for (;; bi++) {
             if (bi >= tv->n || tv->v[bi].kind == TK_COMMENT) {
-                diag_error_c("PP016", file, line,
-                             "unterminated parameter list in %%%s", dname);
+                diag_error_c("PP016", file, line, "unterminated parameter list in %%%s", dname);
                 free(pnames);
                 free(pmods);
                 return;
@@ -69,8 +67,7 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
             Tok *t = &tv->v[bi];
             if (t->kind == TK_PUNCT && strcmp(t->text, ")") == 0) {
                 if (expect_name && nparams > 0) {
-                    diag_error_c("PP017", file, line,
-                                 "expected parameter name in %%%s", dname);
+                    diag_error_c("PP017", file, line, "expected parameter name in %%%s", dname);
                     free(pnames);
                     return;
                 }
@@ -83,13 +80,11 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
                     continue;
                 }
                 /* `a+`：最后一个形参贪婪（手册 5.3.1） */
-                if (t->kind == TK_PUNCT && strcmp(t->text, "+") == 0 &&
-                    nparams > 0) {
+                if (t->kind == TK_PUNCT && strcmp(t->text, "+") == 0 && nparams > 0) {
                     pmods[nparams - 1] |= PM_GREEDY;
                     continue;
                 }
-                diag_error_c("PP018", file, line,
-                             "expected ',' or ')' in parameter list");
+                diag_error_c("PP018", file, line, "expected ',' or ')' in parameter list");
                 free(pnames);
                 free(pmods);
                 return;
@@ -99,8 +94,7 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
                  * 例子就写 `%define alpha(&x) x`）。记录在 pmods 上，
                  * 代入时由 substitute_args() 处理。 */
                 if (t->kind == TK_PUNCT &&
-                    (strcmp(t->text, "&") == 0 ||
-                     strcmp(t->text, "&&") == 0 ||
+                    (strcmp(t->text, "&") == 0 || strcmp(t->text, "&&") == 0 ||
                      strcmp(t->text, "!") == 0)) {
                     if (t->text[0] == '!') {
                         cur_mod |= PM_BANG;
@@ -113,16 +107,14 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
                     }
                     continue;
                 }
-                diag_error_c("PP017", file, line,
-                             "expected parameter name in %%%s", dname);
+                diag_error_c("PP017", file, line, "expected parameter name in %%%s", dname);
                 free(pnames);
                 free(pmods);
                 return;
             }
             for (int k = 0; k < nparams; k++) {
                 if (strcmp(pnames[k], t->text) == 0) {
-                    diag_error_c("PP019", file, line,
-                                 "duplicate parameter name '%s' in macro '%s'",
+                    diag_error_c("PP019", file, line, "duplicate parameter name '%s' in macro '%s'",
                                  t->text, name);
                     free(pnames);
                     return;
@@ -130,15 +122,13 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
             }
             if ((size_t)nparams == cap_names) {
                 size_t ncap = cap_names ? cap_names * 2 : 4;
-                const char **np =
-                    (const char **)realloc(pnames, ncap * sizeof *np);
+                const char **np = (const char **)realloc(pnames, ncap * sizeof *np);
                 if (!np) {
                     free(pnames);
                     diag_oom();
                 }
                 pnames = np;
-                unsigned char *nmod = (unsigned char *)realloc(
-                    pmods, ncap * sizeof *pmods);
+                unsigned char *nmod = (unsigned char *)realloc(pmods, ncap * sizeof *pmods);
                 if (!nmod) {
                     free(pnames);
                     free(pmods);
@@ -168,11 +158,9 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
         }
         /* `%*?` / `%*??` / `%,` 在词法上是散件（% + * + ? / % + ,），
          * 单行宏体里合成一个记号，语义交给 substitute_args。 */
-        if (t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 &&
-            i + 1 < tv->n) {
+        if (t->kind == TK_LITPCT && strcmp(t->text, "%") == 0 && i + 1 < tv->n) {
             const Tok *n1 = &tv->v[i + 1];
-            if (n1->kind == TK_PUNCT && strcmp(n1->text, ",") == 0 &&
-                !n1->sp_before) {
+            if (n1->kind == TK_PUNCT && strcmp(n1->text, ",") == 0 && !n1->sp_before) {
                 Tok mk = {0};
                 mk.kind = TK_MREF;
                 mk.text = str_dup(",");
@@ -185,13 +173,13 @@ static void handle_define(PP *pp, const char *file, TokVec *tv,
                 i += 1;
                 continue;
             }
-            if (n1->kind == TK_PUNCT && strcmp(n1->text, "*") == 0 &&
-                !n1->sp_before && i + 2 < tv->n) {
+            if (n1->kind == TK_PUNCT && strcmp(n1->text, "*") == 0 && !n1->sp_before &&
+                i + 2 < tv->n) {
                 const Tok *n2 = &tv->v[i + 2];
                 /* `?` 不是标识符起始字符，词法上按标点给出（`??` 是两个
                  * 标点），三种形态都要收。 */
-                bool is_q = (n2->kind == TK_IDENT || n2->kind == TK_PUNCT) &&
-                            n2->text[0] == '?' && !n2->sp_before;
+                bool is_q = (n2->kind == TK_IDENT || n2->kind == TK_PUNCT) && n2->text[0] == '?' &&
+                            !n2->sp_before;
                 bool qqmark = false;
                 size_t eat = 2;
                 if (is_q && strcmp(n2->text, "??") == 0) {
@@ -354,7 +342,6 @@ static void handle_undef(PP *pp, const char *file, TokVec *tv) {
     (void)removed;
 }
 
-
 /* %defalias / %idefalias NAME TARGET：宏别名。
  *
  * 别名**不复制宏体**：展开时按 TARGET 的当前定义重定向，因此 TARGET 之后
@@ -363,8 +350,7 @@ static void handle_undef(PP *pp, const char *file, TokVec *tv) {
 static void handle_defalias(PP *pp, const char *file, TokVec *tv, bool icase) {
     int line = tv->v[0].line;
     if (tv->n < 3 || tv->v[1].kind != TK_IDENT || tv->v[2].kind != TK_IDENT) {
-        diag_error_c("PP008", file, line,
-                     "%%%s requires an alias name and a target name",
+        diag_error_c("PP008", file, line, "%%%s requires an alias name and a target name",
                      tv->v[0].text);
         return;
     }
@@ -373,7 +359,6 @@ static void handle_defalias(PP *pp, const char *file, TokVec *tv, bool icase) {
     /* 单行宏重定义静默替换：与 NASM 一致（ADR-0040 D2）。 */
     ms_put(pp->macros, m);
 }
-
 
 /* %undefalias NAME：只删别名，普通宏与多行宏不受影响。 */
 static void handle_undefalias(PP *pp, const char *file, TokVec *tv) {
@@ -390,7 +375,6 @@ static void handle_undefalias(PP *pp, const char *file, TokVec *tv) {
         ms_remove(pp->macros, m->name);
     }
 }
-
 
 /* %aliases on|off：全局开关。off 时别名按未定义处理（原样留在输出里）。 */
 static void handle_aliases(PP *pp, const char *file, TokVec *tv) {
@@ -409,19 +393,16 @@ static void handle_aliases(PP *pp, const char *file, TokVec *tv) {
     }
 }
 
-
 /* %clear：清空单行宏表；`%clear defalias` 只清别名。
  * 多行宏定义（MK_MULTI）两种情况都不动——NASM 的 %clear 只清单行宏。 */
 static void handle_clear(PP *pp, const char *file, TokVec *tv) {
     (void)file;
-    if (tv->n >= 2 && tv->v[1].kind == TK_IDENT &&
-        strcasecmp(tv->v[1].text, "defalias") == 0) {
+    if (tv->n >= 2 && tv->v[1].kind == TK_IDENT && strcasecmp(tv->v[1].text, "defalias") == 0) {
         ms_clear_alias(pp->macros);
         return;
     }
     ms_clear_single(pp->macros);
 }
-
 
 /* %unmacro：只删除多行宏命名空间中的定义（与 %undef 的联合删除区分） */
 static void handle_unmacro(PP *pp, const char *file, TokVec *tv) {
@@ -432,11 +413,9 @@ static void handle_unmacro(PP *pp, const char *file, TokVec *tv) {
     }
     bool removed = ms_remove(pp->mmacros, tv->v[1].text);
     if (!removed && !pp->loading_package) {
-        diag_warn_c("PP026", file, line, "multi-line macro '%s' is not defined",
-                    tv->v[1].text);
+        diag_warn_c("PP026", file, line, "multi-line macro '%s' is not defined", tv->v[1].text);
     }
 }
-
 
 /* %unimacro：与 %unmacro 同语义（ADR-0076 D6）。计数不参与定位——NASM
  * 也只按名删多行宏定义，签名不匹配时静默成功；「未定义」沿用 %unmacro 的
@@ -450,11 +429,9 @@ static void handle_unimacro(PP *pp, const char *file, TokVec *tv) {
     }
     bool removed = ms_remove(pp->mmacros, tv->v[1].text);
     if (!removed && !pp->loading_package) {
-        diag_warn_c("PP026", file, line,
-                    "multi-line macro '%s' is not defined", tv->v[1].text);
+        diag_warn_c("PP026", file, line, "multi-line macro '%s' is not defined", tv->v[1].text);
     }
 }
-
 
 /* ---------------- %include ---------------- */
 
@@ -480,7 +457,6 @@ bool file_exists(const char *path) {
     return true;
 }
 
-
 /* 是否为绝对路径：POSIX 以 / 开头；Windows 另接受 \ 与盘符形式 */
 static bool is_absolute_path(const char *path) {
     if (!path || !*path) {
@@ -490,14 +466,13 @@ static bool is_absolute_path(const char *path) {
     if (path[0] == '/' || path[0] == '\\') {
         return true;
     }
-    if (((path[0] >= 'A' && path[0] <= 'Z') ||
-         (path[0] >= 'a' && path[0] <= 'z')) && path[1] == ':') {
+    if (((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
+        path[1] == ':') {
         return true;
     }
 #endif
     return path[0] == '/';
 }
-
 
 /* 搜索顺序：绝对路径直接使用；相对路径按当前文件目录 → -I 目录 */
 static char *find_include(PP *pp, const char *cur_file, const char *name) {
@@ -529,21 +504,18 @@ static char *find_include(PP *pp, const char *cur_file, const char *name) {
     return NULL;
 }
 
-
 /* MASM 的 `INCLUDE` 复用同一套搜索顺序（ADR-0231 D3）。 */
 char *pp_find_include(PP *pp, const char *cur_file, const char *name) {
     return find_include(pp, cur_file, name);
 }
 
-
 /* 解析文件类指令的单个字符串参数：字符串常量，或展开为单个字符串常量的
  * 宏。成功时 *name_out 为解码后的文件名（调用方负责 free）。 */
-static bool parse_file_arg(PP *pp, const char *file, TokVec *tv, int depth,
-                           const char *dir_name, char **name_out) {
+static bool parse_file_arg(PP *pp, const char *file, TokVec *tv, int depth, const char *dir_name,
+                           char **name_out) {
     int line = tv->v[0].line;
     if (tv->n < 2) {
-        diag_error_c("PP050", file, line, "%%%s requires a quoted file name",
-                     dir_name);
+        diag_error_c("PP050", file, line, "%%%s requires a quoted file name", dir_name);
         return false;
     }
     TokVec arg;
@@ -553,8 +525,7 @@ static bool parse_file_arg(PP *pp, const char *file, TokVec *tv, int depth,
         return false;
     }
     if (arg.n != 1 || arg.v[0].kind != TK_STRING) {
-        diag_error_c("PP050", file, line, "%%%s requires a quoted file name",
-                     dir_name);
+        diag_error_c("PP050", file, line, "%%%s requires a quoted file name", dir_name);
         tv_free(&arg);
         return false;
     }
@@ -572,8 +543,7 @@ static void handle_include(PP *pp, const char *file, TokVec *tv, int depth) {
     }
 
     if (pp->include_depth >= pp->max_include) {
-        diag_error_c("PP051", file, line, "%%include nesting exceeds %d levels",
-                     pp->max_include);
+        diag_error_c("PP051", file, line, "%%include nesting exceeds %d levels", pp->max_include);
         free(name);
         return;
     }
@@ -589,7 +559,6 @@ static void handle_include(PP *pp, const char *file, TokVec *tv, int depth) {
     free(path);
     free(name);
 }
-
 
 /* %depend：按 %include 的搜索顺序定位文件并记录依赖，但不包含其内容 */
 static void handle_depend(PP *pp, const char *file, TokVec *tv, int depth) {
@@ -609,7 +578,6 @@ static void handle_depend(PP *pp, const char *file, TokVec *tv, int depth) {
     free(name);
 }
 
-
 /* ---------------- %pathsearch ---------------- */
 
 /* %pathsearch NAME "file"：按 %include 的顺序查找文件，
@@ -617,8 +585,7 @@ static void handle_depend(PP *pp, const char *file, TokVec *tv, int depth) {
 static void handle_pathsearch(PP *pp, const char *file, TokVec *tv) {
     int line = tv->v[0].line;
     size_t end = arg_end(tv);
-    if (end != 3 || tv->v[1].kind != TK_IDENT ||
-        tv->v[2].kind != TK_STRING) {
+    if (end != 3 || tv->v[1].kind != TK_IDENT || tv->v[2].kind != TK_STRING) {
         diag_error_c("PP054", file, line,
                      "%%pathsearch expects a macro name and a quoted file name");
         return;
@@ -634,16 +601,14 @@ static void handle_pathsearch(PP *pp, const char *file, TokVec *tv) {
         free(name);
         return;
     }
-    define_str_macro(pp, file, line, tv->v[1].text, path, strlen(path),
-                     false);
+    define_str_macro(pp, file, line, tv->v[1].text, path, strlen(path), false);
     free(path);
     free(name);
 }
 
-
 /* %error / %warning：消息中的宏会被展开，空消息使用默认文本 */
-static void handle_user_diag(PP *pp, const char *file, TokVec *tv,
-                             bool is_error, const char *fallback) {
+static void handle_user_diag(PP *pp, const char *file, TokVec *tv, bool is_error,
+                             const char *fallback) {
     int line = tv->v[0].line;
     int col = tv->v[0].col;
     TokVec sub;
@@ -679,7 +644,6 @@ static void handle_user_diag(PP *pp, const char *file, TokVec *tv,
     }
     sbuf_free(&sb);
 }
-
 
 /* `%note <msg>`（手册 5.12）：只往清单里写一行，控制台与错误输出都没有。
  * 消息走与 `%error`/`%warning` 相同的渲染路径（不加引号时单行宏会被展开），
@@ -731,27 +695,23 @@ static void handle_note(PP *pp, const char *file, TokVec *tv) {
     sbuf_free(&sb);
 }
 
-
 /* 命名空间是不是**当前** Mach-O 格式的 pragma 设施（ADR-0094 D3）：通用
  * 名 `macho` 通吃 macho32/macho64，带位宽的名字只在同名格式下成立。
  * 大小写不敏感（NASM 用 nasm_stricmp）。非 macho 格式一律不认，于是
  * `bin`/`elf64` 下同一个 pragma 静默无效——与实测一致。 */
 static bool pragma_ns_is_macho(const PP *pp, const char *ns) {
-    bool macho = pp->ofmt && (strcmp(pp->ofmt, "macho32") == 0 ||
-                              strcmp(pp->ofmt, "macho64") == 0);
+    bool macho = pp->ofmt && (strcmp(pp->ofmt, "macho32") == 0 || strcmp(pp->ofmt, "macho64") == 0);
     if (!macho) {
         return false;
     }
     return strcasecmp(ns, "macho") == 0 || strcasecmp(ns, pp->ofmt) == 0;
 }
 
-
 /* `%pragma macho …`（ADR-0094 D1/D5）：目前只有 `subsections_via_symbols`
  * 会改产物（Mach-O 头 flags 0x2000，并关闭跳转短形择优）。未知子指令
  * 静默；只有命名空间没有子指令时 NASM 3.02 直接崩（实测 0xC0000005），
  * 复刻崩溃没有意义，按静默处理。 */
-static void handle_pragma_macho(PP *pp, const char *file, TokVec *tv,
-                                size_t end) {
+static void handle_pragma_macho(PP *pp, const char *file, TokVec *tv, size_t end) {
     if (end < 3 || tv->v[2].kind != TK_IDENT) {
         return;
     }
@@ -760,15 +720,13 @@ static void handle_pragma_macho(PP *pp, const char *file, TokVec *tv,
     }
     if (end > 3) {
         diag_error_c_at("PP104", file, tv->v[3].line, tv->v[3].col,
-                        "%%pragma %s subsections_via_symbols takes no argument",
-                        tv->v[1].text);
+                        "%%pragma %s subsections_via_symbols takes no argument", tv->v[1].text);
         return;
     }
     if (pp->pragmas) {
         pp->pragmas->macho_subsections_via_symbols = true;
     }
 }
-
 
 /* `%pragma <namespace> <directive> [args…]`（手册 5.13）。**未知的 pragma
  * 不是错误**——这是手册明确写下的定位（前向兼容的开关面），与 tatum 其它
@@ -804,11 +762,10 @@ static void handle_pragma(PP *pp, const char *file, TokVec *tv) {
         return;
     }
     const char *key = tv->v[2].text;
-    const Tok  *val = &tv->v[3];
+    const Tok *val = &tv->v[3];
     if (val->kind != TK_NUMBER || !all_digits_str(val->text)) {
         diag_error_c_at("PP088", file, val->line, val->col,
-                        "%%pragma limit expects a decimal value, got '%s'",
-                        val->text);
+                        "%%pragma limit expects a decimal value, got '%s'", val->text);
         return;
     }
     long long v = strtoll(val->text, NULL, 10);
@@ -822,7 +779,6 @@ static void handle_pragma(PP *pp, const char *file, TokVec *tv) {
     /* 未知键静默忽略：NASM 同样不报错（实测 `%pragma limit nosuch 5`） */
 }
 
-
 /* `%line n[+m] [file]`（手册 5.14.1）：只改**报告**用的行号与文件名，
  * 与字节无关。`n` 是本行对应到原文件的行号，其后每行加 `m`（缺省 1）；
  * `%line 100+0` 让后续所有行同号（实测）。文件名可为引号串，其后的实参
@@ -830,8 +786,7 @@ static void handle_pragma(PP *pp, const char *file, TokVec *tv) {
  * 时由 `pp_do_stream()` 清零并还原（ADR-0078 D6）。 */
 static void handle_line(PP *pp, const char *file, TokVec *tv) {
     size_t end = arg_end(tv);
-    if (end < 2 || tv->v[1].kind != TK_NUMBER ||
-        !all_digits_str(tv->v[1].text)) {
+    if (end < 2 || tv->v[1].kind != TK_NUMBER || !all_digits_str(tv->v[1].text)) {
         diag_error_c_at("PP086", file, tv->v[0].line, tv->v[0].col,
                         "`%%line' expects a line number");
         return;
@@ -839,15 +794,14 @@ static void handle_line(PP *pp, const char *file, TokVec *tv) {
     long base = strtol(tv->v[1].text, NULL, 10);
     long inc = 1;
     size_t k = 2;
-    if (k + 1 < end && tv->v[k].kind == TK_PUNCT &&
-        strcmp(tv->v[k].text, "+") == 0 && tv->v[k + 1].kind == TK_NUMBER &&
-        all_digits_str(tv->v[k + 1].text)) {
+    if (k + 1 < end && tv->v[k].kind == TK_PUNCT && strcmp(tv->v[k].text, "+") == 0 &&
+        tv->v[k + 1].kind == TK_NUMBER && all_digits_str(tv->v[k + 1].text)) {
         inc = strtol(tv->v[k + 1].text, NULL, 10);
         k += 2;
     }
     if (k < end && tv->v[k].kind == TK_STRING) {
         size_t n = 0;
-        char  *nm = string_decode(file, &tv->v[k], &n);
+        char *nm = string_decode(file, &tv->v[k], &n);
         if (!nm) {
             return; /* 转义错误已由 string_decode 报出 */
         }
@@ -861,7 +815,6 @@ static void handle_line(PP *pp, const char *file, TokVec *tv) {
     pp->line_inc = (int)(inc < 0 ? 0 : inc);
     pp->cur_line = (int)base;
 }
-
 
 /* `%use <package>`：包名大小写不敏感，可裸写或带引号（ADR-0081 D1）。 */
 static void handle_use(PP *pp, const char *file, TokVec *tv, int depth) {
@@ -892,19 +845,16 @@ static void handle_use(PP *pp, const char *file, TokVec *tv, int depth) {
     } else if (t->kind == TK_IDENT) {
         name = str_dup(t->text);
     } else {
-        diag_error_c_at("PP098", file, line, col,
-                        "`%%use' expects a package name");
+        diag_error_c_at("PP098", file, line, col, "`%%use' expects a package name");
         tv_free(&sub);
         return;
     }
     if (sub.n > 1) {
-        diag_warn_c_at("PP100", file, line, col,
-                       "trailing garbage after `%%use' ignored");
+        diag_warn_c_at("PP100", file, line, col, "trailing garbage after `%%use' ignored");
     }
     const UsePkg *pkg = use_pkg_find(name);
     if (!pkg) {
-        diag_error_c_at("PP099", file, line, col,
-                        "unknown `%%use' package: `%s'", name);
+        diag_error_c_at("PP099", file, line, col, "unknown `%%use' package: `%s'", name);
     } else {
         size_t idx = (size_t)(pkg - USE_PKGS);
         if (!pp->use_loaded[idx]) {
@@ -919,10 +869,8 @@ static void handle_use(PP *pp, const char *file, TokVec *tv, int depth) {
     tv_free(&sub);
 }
 
-
 /* 若首记号为指令则处理并返回 true（未知指令报错并消费），否则返回 false */
-bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
-                               int depth) {
+bool pp_directive_depth(PP *pp, const char *file, TokVec *tv, int depth) {
     Tok *d = &tv->v[0];
     if (d->kind != TK_MREF) {
         return false;
@@ -1021,14 +969,12 @@ bool pp_directive_depth(PP *pp, const char *file, TokVec *tv,
     } else if (strcasecmp(name, "substr") == 0) {
         handle_substr(pp, file, tv);
     } else if (strcasecmp(name, "endmacro") == 0) {
-        diag_error_c_at("PP022", file, d->line, d->col,
-                        "%%endmacro without matching %%macro");
+        diag_error_c_at("PP022", file, d->line, d->col, "%%endmacro without matching %%macro");
     } else if (strcasecmp(name, "endrep") == 0) {
-        diag_error_c_at("PP069", file, d->line, d->col,
-                        "%%endrep without matching %%rep");
+        diag_error_c_at("PP069", file, d->line, d->col, "%%endrep without matching %%rep");
     } else {
-        diag_error_c_at("PP070", file, d->line, d->col, "unknown directive '%c%s'",
-                        pp->prefix, name);
+        diag_error_c_at("PP070", file, d->line, d->col, "unknown directive '%c%s'", pp->prefix,
+                        name);
     }
     return true;
 }
@@ -1037,12 +983,10 @@ bool pp_directive(PP *pp, const char *file, TokVec *tv) {
     return pp_directive_depth(pp, file, tv, 0);
 }
 
-
 /* %dnl 预扫描：剥离该记号起的全部内容；位于行首则整行无输出 */
 bool strip_dnl(PP *pp, TokVec *tv) {
     for (size_t i = 0; i < tv->n; i++) {
-        if (tv->v[i].kind == TK_MREF &&
-            strcasecmp(tv->v[i].text, "dnl") == 0) {
+        if (tv->v[i].kind == TK_MREF && strcasecmp(tv->v[i].text, "dnl") == 0) {
             if (i == 0) {
                 return false;
             }
@@ -1053,7 +997,6 @@ bool strip_dnl(PP *pp, TokVec *tv) {
     }
     return true;
 }
-
 
 /* `%use masm` 之后 `PTR`/`FLAT` 是表达式 token（ADR-0081 D7）。tatum 没有
  * 表达式 token 层，故在普通展开完成后做一次记号改写：
@@ -1085,8 +1028,7 @@ void masm_rewrite(PP *pp, TokVec *tv) {
     bool changed = false;
 
     for (size_t i = 0; i + 1 < tv->n;) {
-        if (masm_mark(&tv->v[i], "__tatum_masm_flat__") &&
-            masm_punct(&tv->v[i + 1], ":")) {
+        if (masm_mark(&tv->v[i], "__tatum_masm_flat__") && masm_punct(&tv->v[i + 1], ":")) {
             tv_remove(tv, i, 2);
             changed = true;
         } else {
@@ -1148,18 +1090,16 @@ void masm_rewrite(PP *pp, TokVec *tv) {
     }
 }
 
-
 /* 只为 smartalign 记账 `$`/`$$`：宏体里的 `%assign` 在汇编之前就要 pad。
  * 覆盖 db/dw/dd/dq、res 系列、align、times、nop、jmp 这些宏体会发出的语句；
  * 不追求完整汇编器语义（ADR-0081 D7）。 */
 static int pp_data_width(const char *s) {
-    static const struct { const char *n; int w; } W[] = {
-        {"db", 1}, {"resb", 1}, {"nop", 1},
-        {"dw", 2}, {"resw", 2},
-        {"dd", 4}, {"resd", 4}, {"float", 4},
-        {"dq", 8}, {"resq", 8}, {"double", 8},
-        {"jmp", 2}, {NULL, 0}
-    };
+    static const struct {
+        const char *n;
+        int w;
+    } W[] = {{"db", 1},     {"resb", 1}, {"nop", 1},   {"dw", 2}, {"resw", 2},
+             {"dd", 4},     {"resd", 4}, {"float", 4}, {"dq", 8}, {"resq", 8},
+             {"double", 8}, {"jmp", 2},  {NULL, 0}};
     for (size_t i = 0; W[i].n; i++) {
         if (strcasecmp(s, W[i].n) == 0) {
             return W[i].w;
@@ -1181,8 +1121,7 @@ void pp_track_location(PP *pp, const TokVec *tv) {
         return;
     }
     int64_t count = 1;
-    if (tv->v[head].kind == TK_IDENT &&
-        strcasecmp(tv->v[head].text, "times") == 0) {
+    if (tv->v[head].kind == TK_IDENT && strcasecmp(tv->v[head].text, "times") == 0) {
         int depth = 0;
         size_t j = head + 1;
         for (; j < tv->n; j++) {
@@ -1196,8 +1135,7 @@ void pp_track_location(PP *pp, const TokVec *tv) {
                 if (depth > 0) {
                     depth--;
                 }
-            } else if (depth == 0 &&
-                       (pp_is_data_head(t) || masm_punct(t, ","))) {
+            } else if (depth == 0 && (pp_is_data_head(t) || masm_punct(t, ","))) {
                 break;
             }
         }

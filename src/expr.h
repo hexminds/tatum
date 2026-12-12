@@ -9,8 +9,7 @@
 /* 计算 [begin,end) 区间的 int64 表达式。成功返回 true 并写 *out。
  * 调用前宏必须已展开；残留的裸标识符视为错误。
  * 语义：int64 有符号、类 C 运算符全集、回绕算术（无 UB）。 */
-bool expr_eval(const TokVec *tv, size_t begin, size_t end,
-               int64_t *out, const char *file);
+bool expr_eval(const TokVec *tv, size_t begin, size_t end, int64_t *out, const char *file);
 
 /* 单引号字符常量解码后的字节数（1..8）；非法或不是单引号常量时返回 0。
  * 转义口径与 expr_eval 的求值路径同一份实现（ADR-0068 D9），供 %assign

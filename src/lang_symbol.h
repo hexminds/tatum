@@ -17,23 +17,23 @@
 #include <stdint.h>
 
 typedef struct {
-    char    *name;    /* 完整名，拥有所有权 */
-    int      section; /* 所在段下标（由汇编器解释） */
-    uint64_t base;    /* 定义时的 org 基址 */
-    uint64_t offset;  /* 段内偏移 */
-    int      line;
-    int      col;
+    char *name;      /* 完整名，拥有所有权 */
+    int section;     /* 所在段下标（由汇编器解释） */
+    uint64_t base;   /* 定义时的 org 基址 */
+    uint64_t offset; /* 段内偏移 */
+    int line;
+    int col;
 } LangSymbol;
 
 typedef struct LangSymNode {
-    LangSymbol         sym;
+    LangSymbol sym;
     struct LangSymNode *next;
 } LangSymNode;
 
 typedef struct {
     LangSymNode **buckets; /* 堆数组，长度 nbuckets（2 的幂，起始 1024） */
-    size_t        nbuckets;
-    size_t        n;
+    size_t nbuckets;
+    size_t n;
 } LangSymtab;
 
 void lang_symtab_init(LangSymtab *tab);
@@ -41,9 +41,8 @@ void lang_symtab_free(LangSymtab *tab);
 
 /* 定义符号；name 会被复制。重复定义时报 `duplicate symbol` 并附首次
  * 定义位置的 note，返回 false。内存分配失败经 diag_oom 终止。 */
-bool lang_symtab_define(LangSymtab *tab, const char *file, const char *name,
-                        int section, uint64_t base, uint64_t offset,
-                        int line, int col);
+bool lang_symtab_define(LangSymtab *tab, const char *file, const char *name, int section,
+                        uint64_t base, uint64_t offset, int line, int col);
 
 /* 按完整名查找；未找到返回 NULL。 */
 const LangSymbol *lang_symtab_find(const LangSymtab *tab, const char *name);
