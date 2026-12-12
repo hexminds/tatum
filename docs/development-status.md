@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.237
+version: 2.238
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -78,7 +78,7 @@ source_of_truth: true
 | 单元测试 | 31 个：`test_lang_asm` **14809**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_omf` 201、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_directives` 1564、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 27、`test_link_merge` 19、`test_link_pe` 77、`test_link_elf` 66、`test_link_elf_dyn` 94、`test_link_macho` 107、`test_link_macho_dyn` 39、`test_link_omf` 601、`test_ar_lib` 107 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 455 条、`tatum-dbg` 70 条 |
 | 诊断错误码 | **568** 个；覆盖率 **1436/1436（100%）**，硬门禁；`error` 不可抑制 |
-| 受控文档 / ID 引用 / ADR | 310 份 / 6386 处 / 232 条（另有 1 份模板、5 份摘要分卷） |
+| 受控文档 / ID 引用 / ADR | 310 份 / 6384 处 / 232 条（另有 1 份模板、5 份摘要分卷） |
 | 需求 / 风险 | 103 FR + 8 NFR（全部在 `07-traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |

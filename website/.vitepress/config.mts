@@ -102,10 +102,6 @@ export default defineConfig({
   base,
   srcDir: docsDir,
   cleanUrls: false,
-  // development-log.md 里一条 2026-11-27 的历史会话链接，目标文件已在此前的
-  // 上下文瘦身中删除；镜像是生成物、受控文档的历史不追改，故只精确忽略这一条，
-  // 其余死链仍照常报错。
-  ignoreDeadLinks: [(link) => link.includes('SESSION-20261127-02')],
   rewrites: {
     '00-index.md': 'index.md',
     'adr/README.md': 'adr/index.md',

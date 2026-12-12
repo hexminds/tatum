@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.420
+version: 0.421
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -4380,7 +4380,7 @@ P16 收口后的第一条持续项。BUG-025 登记了两天（TC-108 的脚本�
 - **红阶段**：用 `git archive HEAD` 构建旧二进制跑新断言，12 failed / 3 errors（ELF32/ELF64 aranges、win `.file` 首条、无空首符号、重定位类型、子节对齐、f2 行块、`S_LABEL32` 段宽、`.debug$T` 布局）。
 - **证据级**：MSVC 14.52 `link.exe -DEBUG` 对 win64/win32 均 rc=0（无 `LNK1235`/`LNK4209`）；`llvm-symbolizer` 对 ELF32/ELF64/win32/ win64 链接产物都输出 `t.asm:5:0` / `t.asm:6:0`。未链接的 win 对象单独解析仍是 `??:0:0`（无节基址），验收以链接产物为准。
 - **门禁**：Debug/Release CTest 各 280/280；`unit_tests.py` 397；`test_lang_obj` 702；诊断调用点 803→805（新增两处 COFF 错误路径）；`check_docs` 157 份 / 3075 ID 引用 / 102 ADR；`doc_version --check` 全过。
-- **卡与文档**：TC-140/141 转 `Completed` 并回填「实际改动 / 偏离项」，ADR-0102 升 0.3（新增 §6 实施结论），`syntax-v0.1.md` 1.8 补消费者口径，状态 2.16 与 ADR 索引 1.15 同步；过程记 [SESSION-20261127-02](../.ai/sessions/SESSION-20261127-02.md)。
+- **卡与文档**：TC-140/141 转 `Completed` 并回填「实际改动 / 偏离项」，ADR-0102 升 0.3（新增 §6 实施结论），`syntax-v0.1.md` 1.8 补消费者口径，状态 2.16 与 ADR 索引 1.15 同步；过程记 [SESSION-20261127-02](../.ai/sessions/archive/2026-11/SESSION-20261127-02.md)。
 
 ## 2026-11-27T21:02:11+08:00 终端配色设计立项（ADR-0103 / TC-142）
 
@@ -8234,3 +8234,17 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   存在性由既有 `check_links` 覆盖）；③ TC-334 报告迁移只改路径；
   ④ ADR-0054/0176 只改 frontmatter 状态，正文「待确认」措辞留待复审。
 - **提交**：未提交（用户选择草稿先不提交，待本轮完成后另定）。
+
+## 2026-12-12 遗留债收口：ADR 主表与历史会话链接
+
+- **背景**：ADR-0232 收口后遗留两项——`adr/README.md` 主表 41 KB 略高于
+  40 KB 复审线，且 `development-log.md` 一条历史会话链接被网站判死链。
+- **主表**：标题统一截到 28 字符（完整标题仍在 `adr/digests/` 与 ADR 文件），
+  截断处保证行内代码反引号配对；ADR-0083 标题中的裸 `|` 转义为 `\|`，
+  分卷 `digests/0051-0100.md` 同一处一并修正（此前会让表格多出一列）。
+  主表 141→41→39.6 KB，复审线内。
+- **死链**：此前网站按「目标已删除」精确忽略。核查发现会话文件按
+  `.ai/sessions/README.md` 的「只归档、不删除」规则移到
+  `archive/2026-11/`，并未删除；原判断有误。本条把历史链接改指归档路径，
+  并移除 `website/.vitepress/config.mts` 的 `ignoreDeadLinks` 特例，
+  死链从 1 降为 0。改历史行属纠错（目标仍在，只是路径过期），留此记录。
