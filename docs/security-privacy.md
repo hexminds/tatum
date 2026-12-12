@@ -1,174 +1,173 @@
 ---
-title: Tatum 安全与隐私设计
+title: Tatum Security and Privacy Design
 doc_id: SEC
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-12
 category: quality
 source_of_truth: true
 ---
 
-# 安全与隐私设计
+# Security and Privacy Design
 
-本文件是 Tatum 安全与隐私类事实的**唯一出处**：信任边界、威胁模型、资源限制、文件系统边界与安全缺口都写在这里。范围与不变量见 [`charter.md`](./charter.md) §5，测试手段见 [`testing.md`](./testing.md)。
+This file is the **single source of truth** for security- and privacy-class facts about Tatum: trust boundaries, threat model, resource limits, filesystem boundary and security gaps are all written here. Scope and invariants are in [`charter.md`](./charter.md) §5, test means in [`testing.md`](./testing.md).
 
-## 1. 安全目标与信任边界
+## 1. Security goals and trust boundaries
 
-Tatum 是**本地命令行工具**：读源文件与配置文件，产出二进制或目标文件。它不联网、无账户体系、无遥测，也**不执行**被汇编的代码（没有 JIT、没有 "汇编后立即运行"的路径）。因此安全目标收敛为三条：
+Tatum is a **local command-line tool**: it reads source and config files and produces binary or object files. It does not access the network, has no account system, no telemetry, and **does not execute** the code it assembles (no JIT, no "assemble-then-run" path). The security goals therefore reduce to three:
 
-| 目标 | 含义 |
+| Goal | Meaning |
 | --- | --- |
-| 不越界 | 处理畸形输入时不得读写越界、不得崩溃在未定义行为上 |
-| 不失控 | 资源消耗（时间、内存、递归深度）必须有上限且可诊断 |
-| 不越权 | 只读写用户显式指定的文件；不静默覆盖、不写用户目录之外 |
+| No out-of-bounds | When processing malformed input, never read/write out of bounds or crash on undefined behavior |
+| No runaway | Resource consumption (time, memory, recursion depth) must have limits and be diagnosable |
+| No privilege escalation | Read/write only files the user explicitly specified; never silently overwrite or write outside the user's directory |
 
-### 1.1 信任边界
+### 1.1 Trust boundaries
 
-| 组件 / 输入 | 信任级别 | 说明 |
+| Component / input | Trust level | Note |
 | --- | --- | --- |
-| 命令行参数 | 受信 | 由运行者提供，但仍做完整校验（非法值按退出码 2 拒绝） |
-| 源文件、`%include` 目标 | **不可信** | 可能来自他人、仓库或 CI 缓存；任何字节都可能出现 |
-| 配置文件 `tatum.jsonc` | 受信（弱） | 本地文件，解析失败按错误处理，不做代码执行 |
-| 输出路径 | 受信 | 由运行者指定；同文件与不可写路径在写前拒绝 |
-| 系统调用 / 平台 API | 受信 | 隔离在 `src/compat.h` 与 `src/outfile.c` |
+| Command-line arguments | Trusted | Provided by the runner, but still fully validated (illegal values rejected with exit code 2) |
+| Source files, `%include` targets | **Untrusted** | May come from others, a repo or a CI cache; any bytes may appear |
+| Config file `tatum.jsonc` | Trusted (weak) | Local file, parse failures treated as errors, no code execution |
+| Output path | Trusted | Specified by the runner; same-file and unwritable paths rejected before writing |
+| System calls / platform APIs | Trusted | Isolated in `src/compat.h` and `src/outfile.c` |
 
-## 2. 威胁模型
+## 2. Threat model
 
-汇编器不执行输入，威胁集中在**内存安全**、**资源耗尽**与**文件系统副作用**：
+The assembler does not execute input; threats concentrate on **memory safety**, **resource exhaustion** and **filesystem side effects**:
 
-| ID | 威胁 | 触发面 | 现状 | 缺口 |
+| ID | Threat | Trigger surface | Current state | Gap |
 | --- | --- | --- | --- | --- |
-| T-01 | 越界读写 / 未定义行为 | 词法、解析、宏展开、编码器处理畸形记号与超长行；反汇编处理任意字节（前缀密集、截断、空文件） | 常规边界检查 + 断言；非法数据行由生成器拒绝（`check_insn_tables` 覆盖 9 例）；ASan 构建（`-DTATUM_SANITIZE=address`）与变异 fuzz（CTest `fuzz_smoke`，ADR-0055 / TC-072；**两条出口都打**：汇编 2/3、反汇编 1/3，TC-085 / ADR-0055 D8）；**UBSan 陷阱模式构建**（`-DTATUM_SANITIZE=undefined`，clang-cl 树，ADR-0067 / TC-099：UB → `ud1` 非法指令，插桩点 803 个，全量 262 用例零触发）；**UBSan 源码行定位**（`-DTATUM_SANITIZE=undefined-report`，ADR-0107 / TC-148：自定义 `__ubsan_handle_*` 打印 `runtime error: <类型> at <文件>:<行>:<列>` 后 `abort()`，不链官方运行时，探针实测行号正确） | **无泄漏检测**（Windows 版 ASan 无 LSan）；**fuzz 输入与 ASan 仍不能同时生效**（ADR-0105 §7.2） |
-| T-02 | 内存耗尽 | 超大文件、超长行、巨量宏展开 | 缓冲区按需增长；宏展开、`%include`、`%rep` 有硬上限（§3）；**峰值已量化**（§2.1，TC-086）：峰值 ≈ 源文本 ×19 + 9.7 MB 地板，反汇编 ≈ 输入 ×2；`%rep` 到上限（1e6）仍只 9.9 MB | **输入规模没有上限**（与 NASM 一致）：26.7 MB 源码（160 万行）实测 522 MB 峰值，再往上线性增长；拒绝服务只能靠外层资源限制 |
-| T-03 | 无限递归 / 死循环 | 递归宏、`%include` 自包含、`%rep` 大迭代 | 深度与迭代计数上限 + 明确诊断 | 未做 fuzz；上限组合场景未系统覆盖 |
-| T-04 | 静默覆盖用户文件 | `-o` 指向已有文件或与输入同文件 | 临时文件 + 原子替换；输入=输出拒绝；`-l` 与 `-o` 同名拒绝 | 无（2026-11-18 修复 `-l` 对新建目标失效） |
-| T-05 | 半成品输出 | 写盘中途失败 | 写入成功后原子替换；失败删除临时文件 | — |
-| T-06 | 读取预期之外的文件 | `%include` 接受绝对路径与 `-I` 目录 | 与 NASM 行为一致：**不做根目录沙箱**（见 §4.1） | 处理不可信仓库时需外层隔离（容器/低权限用户），工具本身不提供 |
-| T-07 | 终端控制序列注入 | 诊断把文件名与记号原文写入 stderr | 原样输出 | **未做控制字符转义**（见 §5） |
-| T-08 | 生成物被手改导致行为漂移 | 指令表头、测试文档、DFA | 生成物与生成器逐字节比对（`check_insn_tables`、`gen_test_docs --check`、`check_lexer_dfa`） | — |
-| T-09 | 供应链投毒 | 构建与测试期工具 | 运行时零第三方依赖；测试期工具不进入产物；**LLVM 按 sha256 锁定**（`16af0591…ced82b2`，与官方资产 `digest` 一致，ADR-0067 §2） | 其余测试期工具（NASM/MASM/iced）仍只记版本号，未锁校验和 |
-| T-10 | 隐私泄露 | 任何路径 | 不联网、不写用户目录外文件、无遥测 | — |
-| T-11 | 源文件指定写路径 | NASM 方言 `[map …]` 指令（ADR-0212） | 按当前工作目录直接写入；打开失败报错。与 NASM 一致 | 无原子替换/覆盖保护；路径来自源文件，处理不可信源码时需外层隔离（见 §4.2） |
+| T-01 | Out-of-bounds read/write / undefined behavior | Lexing, parsing, macro expansion and encoding of malformed tokens and overlong lines; disassembly of arbitrary bytes (prefix-dense, truncated, empty files) | Routine bounds checks + assertions; illegal data rows rejected by the generator (`check_insn_tables` covers 9 cases); ASan build (`-DTATUM_SANITIZE=address`) and mutation fuzz (CTest `fuzz_smoke`, ADR-0055 / TC-072; **both exits fuzzed**: assembly 2/3, disassembly 1/3, TC-085 / ADR-0055 D8); **UBSan trap-mode build** (`-DTATUM_SANITIZE=undefined`, clang-cl tree, ADR-0067 / TC-099: UB → `ud1` illegal instruction, 803 instrumentation points, zero triggers across all 262 cases); **UBSan source-line location** (`-DTATUM_SANITIZE=undefined-report`, ADR-0107 / TC-148: custom `__ubsan_handle_*` prints `runtime error: <type> at <file>:<line>:<col>` then `abort()`, no official runtime linked, probe confirms correct line numbers) | **No leak detection** (Windows ASan has no LSan); **fuzz input and ASan still cannot be active together** (ADR-0105 §7.2) |
+| T-02 | Memory exhaustion | Huge files, overlong lines, massive macro expansion | Buffers grow on demand; macro expansion, `%include`, `%rep` have hard limits (§3); **peak quantified** (§2.1, TC-086): peak ≈ source text ×19 + 9.7 MB floor, disassembly ≈ input ×2; `%rep` at the limit (1e6) still only 9.9 MB | **No limit on input size** (same as NASM): a 26.7 MB source (1.6M lines) measured 522 MB peak, growing linearly beyond; denial of service can only be handled by outer resource limits |
+| T-03 | Infinite recursion / infinite loop | Recursive macros, self-including `%include`, large `%rep` iterations | Depth and iteration count limits + explicit diagnostics | No fuzzing; limit-combination scenarios not systematically covered |
+| T-04 | Silent overwrite of user files | `-o` pointing at an existing file or the same file as input | Temp file + atomic replacement; input=output rejected; `-l` and `-o` with the same name rejected | None (fixed 2026-11-18 for `-l` against a not-yet-created target) |
+| T-05 | Half-written output | Failure mid-write | Atomic replacement after successful write; temp file removed on failure | — |
+| T-06 | Reading unintended files | `%include` accepts absolute paths and `-I` directories | Same as NASM behavior: **no root-directory sandbox** (see §4.1) | Handling untrusted repos needs outer isolation (container / low-privilege user), not provided by the tool |
+| T-07 | Terminal control-sequence injection | Diagnostics write file names and raw token text to stderr | Output verbatim | **No control-character escaping** (see §5) |
+| T-08 | Hand-edited generated artifacts cause behavioral drift | Instruction-table headers, test docs, DFA | Generated artifacts compared byte-for-byte with generators (`check_insn_tables`, `gen_test_docs --check`, `check_lexer_dfa`) | — |
+| T-09 | Supply-chain poisoning | Build- and test-time tools | Zero third-party runtime dependencies; test-time tools do not enter artifacts; **LLVM pinned by sha256** (`16af0591…ced82b2`, matching the official asset `digest`, ADR-0067 §2) | Other test-time tools (NASM/MASM/iced) still record only version numbers, no checksum lock |
+| T-10 | Privacy leak | Any path | No network, no writes outside the user's directory, no telemetry | — |
+| T-11 | Source-specified write path | NASM-dialect `[map …]` directive (ADR-0212) | Written directly relative to the current working directory; open failure reported. Same as NASM | No atomic replacement/overwrite protection; path comes from the source file, so handling untrusted source needs outer isolation (see §4.2) |
 
-**结论（不得含糊）**：本项目**只有部分内存安全验证**。2026-11-21 起有三条：`-DTATUM_SANITIZE=address` 的 ASan 构建（ADR-0055，实测与静态 CRT 可共存）、CTest 用例 `fuzz_smoke` 的确定性变异 fuzz——**两条出口都喂**（汇编源码变异约 2/3、反汇编任意字节约 1/3，ADR-0055 D8 / TC-085），以及 2026-11-22 起的 **UBSan 陷阱模式构建**（ADR-0067 / TC-099：clang-cl 树、`-fsanitize=undefined
--fsanitize-trap=undefined`、UB → `ud1`、零运行时，全量 262 用例零触发）。
-2026-11-27 起另加**覆盖率引导的进程内 fuzz**（ADR-0105 / TC-145：libFuzzer 驱动 `tests/fuzz/fuzz_tatum.c`，2 万轮 465 exec/s、`cov 3452` / `ft 13280`，`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册）。2026-11-28 起另加 **UBSan 源码行定位模式**（ADR-0107 / TC-148：`-DTATUM_SANITIZE=undefined-report`，自定义 handler 打印 `runtime error: <类型> at <文件>:<行>:<列>`，不链本机不可用的官方运行时；探针实测行号正确，该树 282 项功能/golden 零 UB 触发）。2026-11-28 起 TC-149 恢复本机 `-DTATUM_FUZZ=ON` 树：`LLVMFuzzerCustomMutator` 已实测接管，`fuzz_short` 2 万轮全绿、同 seed 两次结果一致（ADR-0107 §8.2）。
+**Conclusion (no hedging)**: this project has **partial memory-safety verification only**. Since 2026-11-21 there are three: the ASan build with `-DTATUM_SANITIZE=address` (ADR-0055, confirmed compatible with the static CRT), deterministic mutation fuzz via the CTest case `fuzz_smoke` — **both exits fed** (assembly source mutation ~2/3, disassembly arbitrary bytes ~1/3, ADR-0055 D8 / TC-085), and since 2026-11-22 the **UBSan trap-mode build** (ADR-0067 / TC-099: clang-cl tree, `-fsanitize=undefined` / `-fsanitize-trap=undefined`, UB → `ud1`, zero runtime, zero triggers across all 262 cases).
+Since 2026-11-27 a **coverage-guided in-process fuzz** was added (ADR-0105 / TC-145: libFuzzer drives `tests/fuzz/fuzz_tatum.c`, 20k rounds at 465 exec/s, `cov 3452` / `ft 13280`, `fuzz_short` registered only in the `-DTATUM_FUZZ=ON` clang-cl tree). Since 2026-11-28 a **UBSan source-line-location mode** was added (ADR-0107 / TC-148: `-DTATUM_SANITIZE=undefined-report`, a custom handler prints `runtime error: <type> at <file>:<line>:<col>` without linking the locally unavailable official runtime; probe confirms correct line numbers, and that tree shows zero UB triggers across 282 functional/golden items). Since 2026-11-28 TC-149 restored the local `-DTATUM_FUZZ=ON` tree: `LLVMFuzzerCustomMutator` is confirmed to take over, `fuzz_short` 20k rounds green, and two runs with the same seed agree (ADR-0107 §8.2).
 
-**仍然没有的**：fuzz 输入与 ASan 同时生效（本机 LLVM 23 只有动态 ASan，与自带静态 CRT 的 libFuzzer 运行时混链会在 libFuzzer 内部假崩，ADR-0105 §7.2 因此只做覆盖率插桩——长出来的语料要拿回 ASan 树回放）、**泄漏检测**（Windows 版 ASan 不带 LSan）。T-02 的压力基线已补（§2.1，TC-086），但它给出的是**数字**而不是上限：内存仍随输入规模线性增长。因此对外只能说「已用 ASan + UBSan（陷阱/行定位）+ 变异 fuzz 覆盖了崩溃、越界与常见未定义行为这一类」，**不得**声称「内存安全已验证」或「无未定义行为」，也不得把「fuzz 零发现」写成「无泄漏」。这个分界写在 ADR-0055 §2 D7、ADR-0067 D6 与 ADR-0107 §8，改动它需要新 ADR。
+**Still absent**: fuzz input and ASan active together (the local LLVM 23 has only dynamic ASan, which mixed with the libFuzzer runtime of the bundled static CRT causes false crashes inside libFuzzer, so ADR-0105 §7.2 does coverage instrumentation only — grown corpus must be replayed in an ASan tree), **leak detection** (Windows ASan has no LSan). The T-02 stress baseline has been added (§2.1, TC-086), but it gives **numbers**, not a limit: memory still grows linearly with input size. Externally we may only say "crashes, out-of-bounds and common undefined behaviors have been covered with ASan + UBSan (trap/line-location) + mutation fuzz"; we must **not** claim "memory safety verified" or "no undefined behavior", nor write "fuzz found nothing" as "no leaks". This boundary is written in ADR-0055 §2 D7, ADR-0067 D6 and ADR-0107 §8; changing it requires a new ADR.
 
-### 2.1 压力基线（T-02，2026-11-21 实测）
+### 2.1 Stress baseline (T-02, measured 2026-11-21)
 
-脚本 `tools/bench/bench_memory.py`（`tools/` 下，**不入 CTest**）。口径三条：Release 二进制；峰值取内核维护的 `PeakWorkingSetSize`（不是轮询采样，方法见脚本 docstring）；每例跑 3 次取峰值最大，反汇编那例取 1 次。语料复用 `tools/bench/bench_assemble.py` 的 `int` 画像与 `build_source()`——只有同源，新数字才能和 ADR-0037/0038 的历史数字横向比。
+Script `tools/bench/bench_memory.py` (under `tools/`, **not in CTest**). Three methodology points: Release binary; peak taken from the kernel-maintained `PeakWorkingSetSize` (not polling sampling, see the script docstring); each case run 3 times taking the maximum peak, the disassembly case once. Corpus reuses `tools/bench/bench_assemble.py`'s `int` profile and `build_source()` — only with the same source can new numbers be compared horizontally with the historical numbers of ADR-0037/0038.
 
-| 用例 | 输入 | rc | 峰值工作集 | 首条诊断 | 耗时 |
+| Case | Input | rc | Peak working set | First diagnostic | Time |
 | --- | --- | --- | --- | --- | --- |
-| 启动地板 | `--version` | 0 | 9.7 MB | — | 0.01s |
-| 行数 200k | 200 003 行 / 3.3 MB | 0 | 74.2 MB | — | 0.27s |
-| 行数 800k | 800 003 行 / 13.3 MB | 0 | 265.8 MB | — | 1.03s |
-| 行数 1600k | 1 600 003 行 / 26.7 MB | 0 | 521.7 MB | — | 2.05s |
-| 超长行 1 MiB | **1 行** / 5.0 MB | 0 | 111.7 MB | — | 0.17s |
-| 超长行 4 MiB | **1 行** / 20.0 MB | 0 | 414.7 MB | — | 0.63s |
-| `%rep` 1 000 000（恰好上限） | 展开后 100 万条 `nop` | 0 | 9.9 MB | — | 0.23s |
-| `%rep` 1 000 001（超过上限） | 同上 +1 | 1 | 9.9 MB | `PP068` | 0.01s |
-| 反汇编 64 MiB | 64.0 MB 任意字节 | 0 | 137.9 MB | — | 45.12s |
+| Startup floor | `--version` | 0 | 9.7 MB | — | 0.01s |
+| 200k lines | 200 003 lines / 3.3 MB | 0 | 74.2 MB | — | 0.27s |
+| 800k lines | 800 003 lines / 13.3 MB | 0 | 265.8 MB | — | 1.03s |
+| 1600k lines | 1 600 003 lines / 26.7 MB | 0 | 521.7 MB | — | 2.05s |
+| 1 MiB overlong line | **1 line** / 5.0 MB | 0 | 111.7 MB | — | 0.17s |
+| 4 MiB overlong line | **1 line** / 20.0 MB | 0 | 414.7 MB | — | 0.63s |
+| `%rep` 1 000 000 (exactly the limit) | 1 million expanded `nop`s | 0 | 9.9 MB | — | 0.23s |
+| `%rep` 1 000 001 (over the limit) | same +1 | 1 | 9.9 MB | `PP068` | 0.01s |
+| Disassemble 64 MiB | 64.0 MB arbitrary bytes | 0 | 137.9 MB | — | 45.12s |
 
-四条结论：
+Four conclusions:
 
-1. **峰值随源文本线性增长，系数约 19**。扣掉 9.7 MB 地板后，200k / 800k / 1600k 分别是 64.5 / 256.1 / 512.0 MB，对应 3.3 / 13.3 / 26.7 MB 源文本，得 **19.5 / 19.3 / 19.2 MB 峰值 per MB 源文本**；行数 8 倍对应峰值 7.94 倍（扣地板），线性关系成立，没有隐藏的二次项。绝对量也与 ADR-0038 记录的「20 万行 74.3 MB」**对得上**（本次 74.2 MB）——说明测量口径与历史可比，不是新造了一把尺子。
-2. **超长行不额外放大**。4 MiB 数据挤在一行（20 MB 文本）与 20 MB 普通源码的系数同为 20.3 / 19.2，说明词法器按行切并不按行缓存：单行不会把峰值抬到「行长度平方」那一类量级。1 MiB 单行实测 0.17 秒、4 MiB 单行 0.63 秒。
-3. **巨量宏展开不是内存风险，是时间风险**。`%rep` 到默认上限 100 万次，峰值仍只有 **9.9 MB**（地板以上 0.2 MB）——展开是流式产出的，没有把 100 万条语句同时物化；超上限那例只花 0.01 秒就以 `PP068` 退出。也就是说 T-02 在 `%rep` 这个面上由 §3 的上限兜住，不需要额外内存防护。
-4. **反汇编的系数是 2**。64 MB 任意字节 → 137.9 MB（地板以上 128.2 MB，≈ 输入的 2 倍），因为整个文件一次读进内存、解码结果不累积。**顺带量到一条与内存无关的观察**：同一份 64 MB 全随机字节耗时 45 秒（约 1.4 MB/s；该数字是 TC-086 时点，TC-090 之后同一档约 19 秒，内存峰值不变）。这条数**不代表典型输入**，而且成因与最初的猜测相反——`tools/bench/bench_disasm.py` 实测（TC-087）全随机字节里只有 **13.4%** 退化成 `db`，其余 86.6% 都能解成合法指令，慢的是**指令条数**（26M 条 × 约 63 万条/秒），不是「逐字节重试」；已知编码档见 [`design-disassembler.md`](./design-disassembler.md) §8.3。反汇编没有性能要求（`requirements.md` 无对应 NFR），登记为观察项，不构成本卡的缺陷。
+1. **Peak grows linearly with source text, coefficient ≈ 19**. After subtracting the 9.7 MB floor, 200k / 800k / 1600k are 64.5 / 256.1 / 512.0 MB for 3.3 / 13.3 / 26.7 MB source text, giving **19.5 / 19.3 / 19.2 MB peak per MB of source**; 8× the lines gives 7.94× the peak (floor removed), so the linear relationship holds with no hidden quadratic term. The absolute amount also **lines up** with ADR-0038's "200k lines 74.3 MB" (74.2 MB here) — showing the measurement methodology is comparable to history, not a new ruler.
+2. **Overlong lines do not amplify further**. 4 MiB of data crammed into one line (20 MB text) and 20 MB of ordinary source have the same coefficients 20.3 / 19.2, showing the lexer cuts by line but does not cache by line: a single line does not push the peak into "line-length-squared" territory. A 1 MiB single line measured 0.17 s, 4 MiB 0.63 s.
+3. **Massive macro expansion is a time risk, not a memory risk**. `%rep` at the default limit of 1 million still peaks at only **9.9 MB** (0.2 MB above floor) — expansion is produced in a stream, not materializing all 1 million statements at once; the over-limit case exits in 0.01 s with `PP068`. So T-02 on the `%rep` surface is covered by §3's limits and needs no extra memory protection.
+4. **The disassembly coefficient is 2**. 64 MB of arbitrary bytes → 137.9 MB (128.2 MB above floor, ≈ 2× input), because the whole file is read into memory at once and decode results do not accumulate. **An observation unrelated to memory was measured along the way**: the same 64 MB of fully random bytes took 45 s (~1.4 MB/s; this figure is the TC-086 time point, after TC-090 the same tier is ~19 s, memory peak unchanged). This number is **not representative of typical input**, and the cause is the opposite of the initial guess — `tools/bench/bench_disasm.py` measured (TC-087) that only **13.4%** of fully random bytes degrade to `db`, the other 86.6% decode into legal instructions; the slowness is the **instruction count** (26M instructions × ~630k/sec), not "byte-by-byte retry"; the known-encoding tier is in [`design-disassembler.md`](./design-disassembler.md) §8.3. Disassembly has no performance requirement (no matching NFR in `requirements.md`), registered as an observation, not a defect of this card.
 
-**边界（不许含糊）**：本节是**已量化**，不是**已设上限**。除 §3 三项（宏深度、`%include` 层数、`%rep` 次数）之外，输入文件的**大小、行数与单行长度都没有上限**——与 NASM 一致。因此面对不可信输入时，内存耗尽的防线仍在外层（ulimit / 容器内存限制 / 任务超时），本工具不提供。反过来，本节也**不能**被引用成「内存占用可控」：26.7 MB 的源码就要 522 MB 峰值，这个比例本身就是拒绝服务的可用杠杆。
+**Boundary (no hedging)**: this section is **quantified**, not **capped**. Apart from the three items in §3 (macro depth, `%include` depth, `%rep` count), input files have **no limit on size, line count or single-line length** — same as NASM. Therefore, against untrusted input, the memory-exhaustion defense remains external (ulimit / container memory limit / task timeout), not provided by this tool. Conversely, this section **cannot** be cited as "memory usage is controllable": 26.7 MB of source requires a 522 MB peak, and that ratio is itself a usable denial-of-service lever.
 
-## 3. 资源约束与拒绝服务
+## 3. Resource constraints and denial of service
 
-所有上限都是**显式配置项**，超限时给出诊断并退出，不静默截断：
+All limits are **explicit config items**; exceeding them gives a diagnostic and exits, never silent truncation:
 
-| 限制项 | 默认值 | 配置入口 | 超限行为 |
+| Limit | Default | Config entry | Over-limit behavior |
 | --- | --- | --- | --- |
-| 宏展开递归深度 | 256 | `--max-depth` / `max-depth` | 报错并指出所属宏 |
-| `%include` 嵌套层数 | 64 | `--max-include` / `max-include` | 报错并指出包含链位置 |
-| `%rep` 单次迭代次数 | 1 000 000 | `--max-rep` / `max-rep` | 报错（等于上限允许，超过拒绝） |
+| Macro expansion recursion depth | 256 | `--max-depth` / `max-depth` | Error naming the owning macro |
+| `%include` nesting depth | 64 | `--max-include` / `max-include` | Error naming the include-chain location |
+| `%rep` single-iteration count | 1 000 000 | `--max-rep` / `max-rep` | Error (equal to the limit allowed, exceeding rejected) |
 
-边界值语义（等于上限允许）由 `golden_max_rep_cli`（5 次迭代恰好等于上限）与 `golden_max_rep_exceeded` 等用例钉住，见 [`testing.md`](./testing.md) §4.2 与 [`test-cases.md`](./test-cases.md)。
+Boundary-value semantics (equal to the limit allowed) are pinned by cases such as `golden_max_rep_cli` (5 iterations exactly at the limit) and `golden_max_rep_exceeded`, see [`testing.md`](./testing.md) §4.2 and [`test-cases.md`](./test-cases.md).
 
-## 4. 文件系统边界
+## 4. Filesystem boundary
 
-### 4.1 输入：`%include` 与配置文件
+### 4.1 Input: `%include` and config file
 
-查找顺序：源文件所在目录 → `-I` 目录（按给出顺序）；绝对路径直接使用。**不做根目录限制**，与 NASM 一致——这是本地工具的设计选择，不是遗漏：
+Search order: the source file's directory → `-I` directories (in given order); absolute paths used directly. **No root-directory restriction**, same as NASM — a deliberate design choice of a local tool, not an omission:
 
-- 好处：与既有汇编器行为一致，构建脚本可直接复用；
-- 代价：在"汇编他人提供的仓库"这一场景下，`%include` 可读到进程有权限的任意文件。此时应由外层（容器、低权限用户、CI 沙箱）隔离，工具不承担。
+- Benefit: consistent with existing assemblers, build scripts can be reused directly;
+- Cost: in the "assemble a repo provided by someone else" scenario, `%include` can read any file the process has permission for. Isolation in that case is the job of an outer layer (container, low-privilege user, CI sandbox), not the tool.
 
-`%pathsearch` 与 `%depend` 复用同一查找函数，行为一致。
+`%pathsearch` and `%depend` reuse the same search function with identical behavior.
 
-### 4.2 输出：原子替换与覆盖保护
+### 4.2 Output: atomic replacement and overwrite protection
 
-| 场景 | 行为 | 依据 |
+| Scenario | Behavior | Basis |
 | --- | --- | --- |
-| `-o` 指向已存在文件 | 写 `<output>.tmp`，成功后原子替换（Windows `MoveFileExW`，POSIX `rename`） | `src/outfile.c` |
-| 输入与输出同文件 | 拒绝，退出码 2 | `outfile_same` |
-| `-l` 与 `-o` 同一文件（含尚不存在的新文件） | 拒绝，退出码 2 | `outfile_same_path` |
-| `-l` 与二进制同为标准输出 | 拒绝，退出码 2 | `src/cli.c` |
-| 目录不可写 / 磁盘满 | 报错，不留半成品 | `src/outfile.c` |
-| `[map]` 指定的映射路径 | 直接写入（无 `.tmp`/原子替换）；打开失败报错；无文件名写 stdout | `src/lang_run.c`、ADR-0212 |
+| `-o` points at an existing file | Write `<output>.tmp`, atomically replace on success (Windows `MoveFileExW`, POSIX `rename`) | `src/outfile.c` |
+| Input and output the same file | Reject, exit code 2 | `outfile_same` |
+| `-l` and `-o` the same file (incl. a not-yet-existing new file) | Reject, exit code 2 | `outfile_same_path` |
+| `-l` and binary both stdout | Reject, exit code 2 | `src/cli.c` |
+| Directory unwritable / disk full | Error, no half-written artifact left | `src/outfile.c` |
+| Mapping path specified by `[map]` | Written directly (no `.tmp`/atomic replacement); open failure reported; no filename writes stdout | `src/lang_run.c`, ADR-0212 |
 
-## 5. 诊断输出与终端注入
+## 5. Diagnostic output and terminal injection
 
-诊断（`src/diag.c`）把文件名、行号与记号原文写入 stderr。当前**不做控制字符转义**（T-07）：若源文件里含 `ESC` 等字节，终端可能出现颜色改变、光标移动或标题改写。风险面仅限于"用终端查看他人提供的源文件的诊断输出"，严重度低，但属于真实缺口。
+Diagnostics (`src/diag.c`) write file names, line numbers and raw token text to stderr. Currently **no control-character escaping** (T-07): if a source file contains bytes such as `ESC`, the terminal may change colors, move the cursor or rewrite the title. The risk surface is limited to "viewing diagnostic output of someone else's source file in a terminal"; severity is low but it is a real gap.
 
-修复方向（未立项）：诊断渲染时把 `0x00`–`0x1F` 与 `0x7F` 转义为 `\xNN`，并保留可读的 Unicode。任何实现都必须先补一条 golden 用例，钉住"含 ESC 的文件名与记号不会原样输出"。
+Fix direction (not scheduled): when rendering diagnostics, escape `0x00`–`0x1F` and `0x7F` as `\xNN` while preserving readable Unicode. Any implementation must first add a golden case pinning that "file names and tokens containing ESC are not output verbatim".
 
-## 6. 数据与隐私
+## 6. Data and privacy
 
-- **不采集**：无遥测、无统计上报、无账户。
-- **不联网**：进程不发起任何网络请求（包括检查更新）。
-- **落盘范围**：只写 `-o` 指定的输出、`-l` 指定的清单、`[map]` 指定的映射文件，以及前两者对应的 `<name>.tmp` 临时文件（成功后删除/改名）。
-- **不留痕**：不写缓存目录、不写 `HOME`。
+- **No collection**: no telemetry, no statistics reporting, no accounts.
+- **No network**: the process makes no network requests (including update checks).
+- **On-disk scope**: only the output specified by `-o`, the listing specified by `-l`, the mapping file specified by `[map]`, and the `<name>.tmp` temp files for the first two (deleted/renamed on success).
+- **No traces**: no writes to cache directories, no writes to `HOME`.
 
-## 7. 依赖供应链
+## 7. Dependency supply chain
 
-| 类别 | 内容 | 风险处置 |
+| Category | Content | Risk handling |
 | --- | --- | --- |
-| 运行时依赖 | 无第三方库；C99 + 平台 API（`src/compat.h` 隔离） | 攻击面仅为自身代码与系统调用 |
-| 构建期 | CMake、MSVC / GCC / Clang | 使用发行版/官方安装包，不锁校验和 |
-| 测试期 | NASM 3.02、iced-x86 1.22.0、Node.js、Graphviz | **不得成为运行时依赖**（AGENTS §7.1）；版本记录在测试注释与 `development-log.md` |
-| 生成物 | 指令/CPU 表头、DFA、测试文档 | 逐字节比对，防手改漂移（T-08） |
+| Runtime dependencies | No third-party libs; C99 + platform APIs (isolated in `src/compat.h`) | Attack surface is only our own code and system calls |
+| Build time | CMake, MSVC / GCC / Clang | Use distro/official installers, checksums not pinned |
+| Test time | NASM 3.02, iced-x86 1.22.0, Node.js, Graphviz | **Must not become runtime dependencies** (AGENTS §7.1); versions recorded in test comments and `development-log.md` |
+| Generated artifacts | Instruction/CPU table headers, DFA, test docs | Byte-for-byte comparison against generators, preventing hand-edit drift (T-08) |
 
-## 8. 安全测试清单
+## 8. Security test checklist
 
-| 检查 | 手段 | 位置 |
+| Check | Means | Location |
 | --- | --- | --- |
-| 非法数据行被拒绝 | 生成器自检（9 例非法 + 3 例合法） | `tests/check_insn_tables.py` |
-| 资源上限与边界值 | `golden_max_rep_cli`（边界）/`_config`/`_exceeded`、`golden_max_depth_cli`、`golden_max_include_cli` | `tests/golden/CMakeLists.txt` |
-| 输出文件安全四类 | 重复输出、空文件名、输入=输出、不可写 | `golden_cli_*` |
-| 清单与输出冲突 | 同文件、同为 stdout、与 `--emit-asm`/`--dump-tokens` 互斥 | `golden_lang_list_*` |
-| 诊断与退出码契约 | 成功/失败路径的 stdout、stderr、rc 三元组 | `testing.md` §4 |
-| 内存安全（部分） | ASan 构建 + 变异 fuzz 冒烟（崩溃 / 越界 / 死循环），汇编与反汇编两条出口都覆盖；另加覆盖率引导的进程内 fuzz（只在 clang-cl 树，**不带 ASan**，ADR-0105 §7.2） | `tests/fuzz/fuzz_smoke.py`、`tests/fuzz/fuzz_tatum.c`、`-DTATUM_SANITIZE=address`、`-DTATUM_FUZZ=ON`、ADR-0055（D8）、ADR-0105 |
-| 未定义行为（部分） | UBSan 陷阱模式构建：命中即 `ud1` 非法指令，零运行时；**只判有无、不判位置** | `-DTATUM_SANITIZE=undefined`（clang-cl 树）、ADR-0067 |
-| 未定义行为定位 | report 模式：自定义 handler 打印 `runtime error: <类型> at <文件>:<行>:<列>` 后中止，不链官方 ubsan 运行时；探针行号实测正确 | `-DTATUM_SANITIZE=undefined-report`、`tests/ubsan/probe.c`、ADR-0107 §8.1 |
-| 内存安全（未覆盖） | **缺**：fuzz 输入与 ASan 同时生效（需带静态 ASan 的 LLVM，或 MSVC 侧另写 harness）、泄漏检测（Windows 无 LSan）、结构化变异的有效验证；本机 fuzz 树当前不可链接 | 见 §2 T-01、ADR-0105 §7.2、ADR-0107 §8.2 / TC-149 |
-| 资源耗尽（部分） | 峰值**已量化**（§2.1：源文本 ×19、反汇编 ×2、`%rep` 上限内 9.9 MB），但**输入规模无上限**；`%rep`/深度/包含层数的拒绝由 Golden 钉住 | `tools/bench/bench_memory.py`（不入 CTest）、`tests/golden/CMakeLists.txt`、§2 T-02 |
+| Illegal data rows rejected | Generator self-test (9 illegal + 3 legal cases) | `tests/check_insn_tables.py` |
+| Resource limits and boundary values | `golden_max_rep_cli` (boundary) / `_config` / `_exceeded`, `golden_max_depth_cli`, `golden_max_include_cli` | `tests/golden/CMakeLists.txt` |
+| Four classes of output-file safety | duplicate output, empty filename, input=output, unwritable | `golden_cli_*` |
+| Listing/output conflicts | same file, both stdout, mutual exclusion with `--emit-asm`/`--dump-tokens` | `golden_lang_list_*` |
+| Diagnostic and exit-code contract | stdout, stderr, rc triple on success/failure paths | `testing.md` §4 |
+| Memory safety (partial) | ASan build + mutation fuzz smoke (crashes / out-of-bounds / infinite loops), both assembly and disassembly exits covered; plus coverage-guided in-process fuzz (clang-cl tree only, **without ASan**, ADR-0105 §7.2) | `tests/fuzz/fuzz_smoke.py`, `tests/fuzz/fuzz_tatum.c`, `-DTATUM_SANITIZE=address`, `-DTATUM_FUZZ=ON`, ADR-0055 (D8), ADR-0105 |
+| Undefined behavior (partial) | UBSan trap-mode build: a hit becomes an `ud1` illegal instruction, zero runtime; **presence only, not location** | `-DTATUM_SANITIZE=undefined` (clang-cl tree), ADR-0067 |
+| Undefined-behavior location | report mode: custom handler prints `runtime error: <type> at <file>:<line>:<col>` then aborts, no official ubsan runtime linked; probe confirms correct line numbers | `-DTATUM_SANITIZE=undefined-report`, `tests/ubsan/probe.c`, ADR-0107 §8.1 |
+| Memory safety (uncovered) | **Missing**: fuzz input and ASan active simultaneously (needs LLVM with static ASan, or a separate MSVC-side harness), leak detection (no LSan on Windows), effective validation of structured mutation; the local fuzz tree is currently unlinkable | see §2 T-01, ADR-0105 §7.2, ADR-0107 §8.2 / TC-149 |
+| Resource exhaustion (partial) | Peak **quantified** (§2.1: source text ×19, disassembly ×2, `%rep` within limit 9.9 MB) but **no input-size limit**; rejection of `%rep`/depth/include-depth pinned by Golden | `tools/bench/bench_memory.py` (not in CTest), `tests/golden/CMakeLists.txt`, §2 T-02 |
 
-## 9. 复审触发条件
+## 9. Review triggers
 
-出现下列任一情况必须重审本文件（并按 `process/change-control.md` 分级）：
+Any of the following requires re-reviewing this file (and tiering per `process/change-control.md`):
 
-1. 引入任何第三方运行时依赖（当前为零，破坏即 L3）。
-2. 新增输出格式或允许写入新的路径类别。
-3. 支持远程/URL 形式的 `%include` 或配置文件。
-4. 增加"汇编后执行"一类便捷功能。
-5. 开始把 Tatum 用作服务端组件或处理不可信仓库的 CI 环节。
-6. 补齐 ASan/UBSan 或 fuzz 后（需同步 §2 结论与 §8 清单）。**已触发两次**：2026-11-21（ADR-0055）落地 ASan + 变异 fuzz；2026-11-22（ADR-0067）落地 clang-cl 验证基线与 UBSan 陷阱模式，§2 结论、T-01/T-09 与 §8 清单均已同步。**第三次触发 2026-11-27**（ADR-0105 / TC-145）：libFuzzer 覆盖率引导落地，§2 结论与 T-01/§8 清单已同步；但 fuzz 输入与 ASan 仍不能同时生效（同款 LLVM 只有动态 ASan，见 ADR-0105 §7.2），泄漏检测仍缺，下次补齐时重审。**第四次触发 2026-11-28**（ADR-0107 / TC-148）：UBSan 源码行定位落地，§2 结论、T-01 与 §8 清单已同步；结构化变异未验证且本机 fuzz 树已不可链接（ADR-0107 §8.2，归 TC-149），这些缺口如实保留。
-7. **§2.1 的压力基线数字变化一个量级**，或为输入规模、行长引入硬上限（那会同时改 §3 的配置项表与 CLI 契约，属红区）。2026-11-21 首次测量（TC-086）不触发重审：它只把「未测量」变成「已测量」，没有改变现状。
+1. Introducing any third-party runtime dependency (currently zero, breaking it is L3).
+2. Adding an output format or allowing writes to a new path category.
+3. Supporting remote/URL-form `%include` or config files.
+4. Adding an "assemble-then-execute" convenience feature.
+5. Starting to use Tatum as a server-side component or in a CI stage handling untrusted repos.
+6. After completing ASan/UBSan or fuzz (requires syncing §2 conclusions and §8 checklist). **Triggered twice**: 2026-11-21 (ADR-0055) landed ASan + mutation fuzz; 2026-11-22 (ADR-0067) landed the clang-cl verification baseline and UBSan trap mode, with §2 conclusion, T-01/T-09 and §8 checklist all synced. **Third trigger 2026-11-27** (ADR-0105 / TC-145): libFuzzer coverage guidance landed, §2 conclusion and T-01/§8 checklist synced; but fuzz input and ASan still cannot be active together (same LLVM has only dynamic ASan, see ADR-0105 §7.2), leak detection still missing, re-review when filled. **Fourth trigger 2026-11-28** (ADR-0107 / TC-148): UBSan source-line location landed, §2 conclusion, T-01 and §8 checklist synced; structured mutation not validated and the local fuzz tree is now unlinkable (ADR-0107 §8.2, assigned to TC-149), these gaps are honestly preserved.
+7. **§2.1 stress-baseline numbers change by an order of magnitude**, or a hard limit is introduced for input size or line length (that would change §3's config table and the CLI contract, a red-zone change). The first measurement on 2026-11-21 (TC-086) does not trigger review: it only turned "unmeasured" into "measured" without changing the status quo.
 
-## 10. 关联
+## 10. Related
 
-- 范围与不变量：[`charter.md`](./charter.md) §5、§7（摘要与指针）
-- 构建与运行环境：[`operations.md`](./operations.md)
-- 选型与依赖清单：[`technology-selection.md`](./technology-selection.md)
-- 测试策略与工具版本：[`testing.md`](./testing.md)
-- 外部依据：[`reference/sources.md`](./reference/sources.md)
+- Scope and invariants: [`charter.md`](./charter.md) §5, §7 (summary and pointers)
+- Build and runtime environment: [`operations.md`](./operations.md)
+- Selection and dependency list: [`technology-selection.md`](./technology-selection.md)
+- Test strategy and tool versions: [`testing.md`](./testing.md)
+- External sources: [`reference/sources.md`](./reference/sources.md)

@@ -362,7 +362,9 @@ SUBDIR_MANIFESTS: dict[str, str | None] = {
     "onboarding": None,
     "external-tools": None,
 }
-SELF_CLAIM_RE = re.compile(r"低层设计（(\d+) 份）")
+SELF_CLAIM_RE = re.compile(
+    r"低层设计（(\d+) 份）|Low-level design \((\d+) (?:parts?|documents?)\)"
+)
 
 
 def check_subdir_coverage(
@@ -416,9 +418,14 @@ def check_self_claims(root: Path) -> tuple[int, list[str]]:
     match = SELF_CLAIM_RE.search(text)
     if not match:
         return 0, []
-    claimed = int(match.group(1))
+    claimed = int(match.group(1) or match.group(2))
     row = next(
-        (line for line in text.splitlines() if line.startswith("| 低层设计（")), ""
+        (
+            line
+            for line in text.splitlines()
+            if line.startswith("| 低层设计（") or line.startswith("| Low-level design (")
+        ),
+        "",
     )
     actual = len(LINK_RE.findall(row))
     if claimed != actual:

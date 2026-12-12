@@ -1,199 +1,155 @@
 ---
-title: 构建、发布与运维
+title: Build, Release and Operations
 doc_id: OPS
-version: 0.54
+version: 0.55
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-12
 category: quality
 source_of_truth: true
 ---
 
-# 构建、发布与运维
+# Build, Release and Operations
 
-> Tatum 是本地离线工具：没有服务端、没有遥测、没有运行时数据。本文件因此只覆盖**构建、产物、发布、回滚、环境限制**五件事。
+> Tatum is a local offline tool: no server, no telemetry, no runtime data. This file therefore covers only five things: **build, artifacts, release, rollback and environment limits**.
 
-## 1. 环境要求与分平台配置
+## 1. Environment requirements and per-platform configuration
 
-各平台的工具版本与依赖要求分别列在对应小节：Windows 见 §1.1，Linux 见
-§1.2，macOS 见 §1.3；跨平台的执行环境差异与对拍依赖处置见 §1.4/§1.5。
+Tool versions and dependency requirements for each platform are listed in the corresponding subsection: Windows in §1.1, Linux in §1.2, macOS in §1.3; cross-platform execution-environment differences and handling of differential-test dependencies are in §1.4/§1.5.
 
-**路径约定**：下文 `~` 表示当前用户主目录（Windows 为 `%USERPROFILE%`），
-`<repo>` 表示仓库根目录。具体用户名、端口、代理地址是开发者本机配置，
-**不入库**；命令里的 `~` 与 `$USER` 在运行时展开。
+**Path conventions**: below, `~` denotes the current user's home directory (`%USERPROFILE%` on Windows), and `<repo>` denotes the repository root. Concrete usernames, ports and proxy addresses are developer-machine configuration and are **not checked in**; `~` and `$USER` in commands expand at runtime.
 
 ### 1.1 Windows
 
-| 项 | 要求 |
+| Item | Requirement |
 | --- | --- |
-| 操作系统 | Windows 10+ |
-| C 编译器 | MSVC 2019+（验证用 Visual Studio 18 2026） |
-| CMake | ≥ 3.23（VS 安装器组件或独立安装包） |
-| Python | 3.9+（python.org 安装或 `py` launcher）；生成器与检查脚本仅标准库 |
-| iced-x86 | 仅 `iced_check_8086` 需要，1.22.0（§1.5） |
-| NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
-| Node.js | 可选，`lexer_dfa_diff` 与 `web_demo_smoke` 需要；缺失时相关用例 SKIP 77 |
+| OS | Windows 10+ |
+| C compiler | MSVC 2019+ (verified with Visual Studio 18 2026) |
+| CMake | ≥ 3.23 (VS installer component or standalone package) |
+| Python | 3.9+ (python.org install or `py` launcher); generators and check scripts use only the standard library |
+| iced-x86 | Needed only by `iced_check_8086`, 1.22.0 (§1.5) |
+| NASM | Optional, differential cases only; judged by 3.02 behavior, relevant cases SKIP 77 when missing (§1.5) |
+| Node.js | Optional, needed by `lexer_dfa_diff` and `web_demo_smoke`; relevant cases SKIP 77 when missing |
 
-**配置步骤**
+**Setup steps**
 
-1. **编译器与 CMake**：安装 Visual Studio 2019+（验证用 VS 18 2026）
-   并勾选「Desktop development with C++」；CMake 可用 VS 安装器自带组件，
-   或独立安装包，确认 `cmake --version` ≥ 3.23。
-2. **Python**：安装 python.org 的 3.9+，勾选「Add Python to PATH」；也可
-   只用 `py` launcher（`py -3 --version`）。CMake 在**配置时**探测解释器，
-   需要指定时用 `-DPython3_EXECUTABLE=<python.exe 绝对路径>`（见 §1.5）。
-3. **NASM**：从 `https://www.nasm.us` 取 3.02 的 win64 zip，解压到
-   `~\tools\nasm-3.02`，把该目录加进用户 PATH（系统属性 → 环境变量，或
-   PowerShell）：
+1. **Compiler and CMake**: install Visual Studio 2019+ (verified with VS 18 2026) with "Desktop development with C++" checked; CMake can be the VS installer component or a standalone package; confirm `cmake --version` ≥ 3.23.
+2. **Python**: install python.org 3.9+ with "Add Python to PATH" checked; the `py` launcher alone also works (`py -3 --version`). CMake detects the interpreter **at configure time**; to specify one use `-DPython3_EXECUTABLE=<absolute path to python.exe>` (see §1.5).
+3. **NASM**: get the 3.02 win64 zip from `https://www.nasm.us`, extract to `~\tools\nasm-3.02`, and add that directory to the user PATH (System Properties → Environment Variables, or PowerShell):
    ```powershell
    [Environment]::SetEnvironmentVariable('Path', "$env:Path;$env:USERPROFILE\tools\nasm-3.02", 'User')
    ```
-   重开终端后 `nasm -v` 应为 `NASM version 3.02`。
-4. **iced-x86**：Windows 无 PEP 668 限制，用户级安装即可：
+   After reopening the terminal, `nasm -v` should report `NASM version 3.02`.
+4. **iced-x86**: Windows has no PEP 668 restriction, a user-level install suffices:
    ```powershell
    py -3 -m pip install --user iced-x86==1.22.0
    py -3 -c "import iced_x86; print(iced_x86.__file__)"
    ```
-   PATH 里有 `python` 时也可用 `python -m pip`，但必须与 CMake 探测到的
-   解释器是同一个（见 §1.5）。
-5. **Node.js（可选）**：装 LTS 并确认 `node --version`；缺失时
-   `lexer_dfa_diff` SKIP 77。
+   `python -m pip` also works if `python` is on PATH, but it must be the same interpreter CMake detects (see §1.5).
+5. **Node.js (optional)**: install LTS and confirm `node --version`; when missing, `lexer_dfa_diff` SKIPs 77.
 
-> PowerShell 与 Git Bash 的 PATH 不一定一致。若 ctest 里对拍用例 SKIP，
-> 先在**同一个终端**执行 `nasm -v` 与 `py -3 -c "import iced_x86"`，
-> 确认工具对 ctest 可见。
+> PowerShell and Git Bash PATHs are not necessarily identical. If differential cases SKIP in ctest, first run `nasm -v` and `py -3 -c "import iced_x86"` in the **same terminal** to confirm the tools are visible to ctest.
 
 ### 1.2 Linux
 
-| 项 | 要求 |
+| Item | Requirement |
 | --- | --- |
-| 操作系统 | Linux（验证用 Ubuntu 26.04.1） |
-| C 编译器 | GCC 9+（验证用 GCC 15.2.0）或 Clang 10+ |
-| CMake | ≥ 3.23（发行版包管理器） |
-| Python | 3.9+（验证用 3.14.4）；生成器与检查脚本仅标准库，CTest 解释器由 CMakeCache 锁定（§1.5） |
-| iced-x86 | 仅 `iced_check_8086` 需要，1.22.0；PEP 668 环境需放行（§1.5） |
-| NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
-| Node.js | 可选，`lexer_dfa_diff` 与 `web_demo_smoke` 需要；缺失时相关用例 SKIP 77 |
+| OS | Linux (verified with Ubuntu 26.04.1) |
+| C compiler | GCC 9+ (verified with GCC 15.2.0) or Clang 10+ |
+| CMake | ≥ 3.23 (distro package manager) |
+| Python | 3.9+ (verified with 3.14.4); generators and check scripts use only the standard library, CTest interpreter pinned by CMakeCache (§1.5) |
+| iced-x86 | Needed only by `iced_check_8086`, 1.22.0; PEP 668 environments need an override (§1.5) |
+| NASM | Optional, differential cases only; judged by 3.02 behavior, relevant cases SKIP 77 when missing (§1.5) |
+| Node.js | Optional, needed by `lexer_dfa_diff` and `web_demo_smoke`; relevant cases SKIP 77 when missing |
 
-**配置步骤**
+**Setup steps**
 
-1. **编译器与 CMake**：GCC 9+（验证用 GCC 15.2.0）或 Clang 10+，CMake
-   ≥ 3.23，均走发行版包管理器。GCC 14+ 把 `-Wimplicit-function-declaration`
-   等升级为 error，本项目已适配（见 §3 的严格 C11 条目）。
-2. **Python**：用系统 3.9+（验证用 3.14.4）。脚本仅用标准库，唯一例外是
-   `iced_check_8086` 需要 iced-x86（§1.5）。CTest 的解释器由 CMakeCache
-   的 `Python3_EXECUTABLE` 绝对路径锁定，**与调用 `ctest` 时 shell 的
-   `python3` 版本无关**；换解释器用 `cmake -S . -B <tree>
-   -DPython3_EXECUTABLE=$(command -v python3)` 重配并重建。
-3. **NASM**：优先用发行版包；若版本不是 3.02 而对拍标签不符，从
-   `https://www.nasm.us` 取 3.02 二进制或源码构建，放到
-   `~/tools/nasm-3.02/bin`，并在 `~/.bashrc` 末尾加：
+1. **Compiler and CMake**: GCC 9+ (verified with GCC 15.2.0) or Clang 10+, CMake ≥ 3.23, all through the distro package manager. GCC 14+ promotes `-Wimplicit-function-declaration` etc. to errors; this project is adapted (see the strict-C11 entry in §3).
+2. **Python**: use system 3.9+ (verified with 3.14.4). Scripts use only the standard library, the sole exception being `iced_check_8086` needing iced-x86 (§1.5). The CTest interpreter is pinned by the absolute `Python3_EXECUTABLE` path in CMakeCache, **independent of the shell's `python3` version when invoking `ctest`**; to change interpreters, reconfigure with `cmake -S . -B <tree> -DPython3_EXECUTABLE=$(command -v python3)` and rebuild.
+3. **NASM**: prefer the distro package; if the version is not 3.02 and the differential tag does not match, get 3.02 from `https://www.nasm.us` (binary or build from source) into `~/tools/nasm-3.02/bin`, and append to `~/.bashrc`:
    ```sh
    export PATH="$HOME/tools/nasm-3.02/bin:$PATH"
    ```
-   `nasm_unimplemented_gen` 还要 NASM 源码的 `x86/insns.dat`，默认位置
-   `~/github/netwide-assembler/nasm/x86/insns.dat`；换位置时用
-   `--nasm-insns` 指定，缺失时该用例 SKIP 77。
-4. **iced-x86**：Ubuntu 26.04 起 pip 受 PEP 668 保护，`--user` 也会被拒，
-   需显式放行（只写 `~/.local/lib/python3.14/site-packages`，不动系统目录）：
+   `nasm_unimplemented_gen` also needs NASM source `x86/insns.dat`, default location `~/github/netwide-assembler/nasm/x86/insns.dat`; use `--nasm-insns` for a different path, and that case SKIPs 77 when missing.
+4. **iced-x86**: since Ubuntu 26.04 pip is protected by PEP 668 and `--user` is also rejected, an explicit override is needed (writes only `~/.local/lib/python3.14/site-packages`, does not touch system directories):
    ```sh
    python3 -m pip install --user --break-system-packages iced-x86==1.22.0
    python3 -c "import iced_x86; print(iced_x86.__file__)"
    ```
-   无 PEP 668 的发行版去掉 `--break-system-packages` 即可。
-5. **Node.js（可选）**：发行版包或 nvm 安装；缺失时 `lexer_dfa_diff` SKIP 77。
+   On distros without PEP 668 just omit `--break-system-packages`.
+5. **Node.js (optional)**: distro package or nvm; when missing, `lexer_dfa_diff` SKIPs 77.
 
 ### 1.3 macOS
 
-| 项 | 要求 |
+| Item | Requirement |
 | --- | --- |
-| 操作系统 | macOS |
-| C 编译器 | Clang 10+（Xcode Command Line Tools） |
-| CMake | ≥ 3.23（Homebrew 或官网包） |
-| Python | 3.9+（Homebrew 或 python.org）；生成器与检查脚本仅标准库 |
-| iced-x86 | 仅 `iced_check_8086` 需要，1.22.0；Homebrew Python 受 PEP 668 保护（§1.5） |
-| NASM | 可选，仅对拍用例；按 3.02 口径判定，缺失时相关用例 SKIP 77（§1.5） |
-| Node.js | 可选，`lexer_dfa_diff` 与 `web_demo_smoke` 需要；缺失时相关用例 SKIP 77 |
+| OS | macOS |
+| C compiler | Clang 10+ (Xcode Command Line Tools) |
+| CMake | ≥ 3.23 (Homebrew or official package) |
+| Python | 3.9+ (Homebrew or python.org); generators and check scripts use only the standard library |
+| iced-x86 | Needed only by `iced_check_8086`, 1.22.0; Homebrew Python is PEP-668 protected (§1.5) |
+| NASM | Optional, differential cases only; judged by 3.02 behavior, relevant cases SKIP 77 when missing (§1.5) |
+| Node.js | Optional, needed by `lexer_dfa_diff` and `web_demo_smoke`; relevant cases SKIP 77 when missing |
 
-**配置步骤**
+**Setup steps**
 
-1. **编译器与 CMake**：安装 Xcode Command Line Tools（`xcode-select
-   --install`）提供 Clang；CMake 用 Homebrew（`brew install cmake`）或官网包。
-2. **Python**：Homebrew 或 python.org 的 3.9+。Homebrew Python 同样受 PEP
-   668 保护，iced-x86 安装按 §1.5 的 `--break-system-packages` 或 venv 方案。
-3. **NASM**：`brew install nasm`；若版本不是 3.02 而对拍标签不符，从
-   `https://www.nasm.us` 取 3.02 源码构建到 `~/tools/nasm-3.02/bin`，并在
-   `~/.zshrc` 加 `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"`。
-4. **Node.js（可选）**：`brew install node`；缺失时 `lexer_dfa_diff` SKIP 77。
+1. **Compiler and CMake**: install Xcode Command Line Tools (`xcode-select --install`) for Clang; CMake via Homebrew (`brew install cmake`) or the official package.
+2. **Python**: Homebrew or python.org 3.9+. Homebrew Python is likewise PEP-668 protected; install iced-x86 via the `--break-system-packages` or venv approach in §1.5.
+3. **NASM**: `brew install nasm`; if the version is not 3.02 and the differential tag does not match, build 3.02 from source from `https://www.nasm.us` into `~/tools/nasm-3.02/bin` and add `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"` to `~/.zshrc`.
+4. **Node.js (optional)**: `brew install node`; when missing, `lexer_dfa_diff` SKIPs 77.
 
-### 1.4 非交互 shell 与 AI 工具的 PATH 差异（三平台通用）
+### 1.4 Non-interactive shells vs AI tools: PATH differences (all three platforms)
 
-`nasm`/`node` 靠 PATH 发现，`python3` 则由 PATH 顺序决定版本。非交互 shell
-**不读** `~/.bashrc`（其首部 `case $- in *i*) ;; *) return;; esac` 守卫早退），
-登录终端里由它设置的 PATH 增量不生效；AI 工具进程还会在 PATH 前部注入自有
-Node/Python/shim，遮蔽系统版本。因此「终端里能跑、AI 工具里 command not
-found」不是项目缺陷。处置三选一，按场景取：
+`nasm`/`node` are discovered via PATH, while `python3`'s version is determined by PATH order. Non-interactive shells **do not read** `~/.bashrc` (its header guard `case $- in *i*) ;; *) return;; esac` exits early), so PATH increments set there have no effect in a login terminal; AI-tool processes also inject their own Node/Python/shims at the front of PATH, shadowing system versions. Therefore "works in the terminal, command not found in the AI tool" is not a project defect. Three resolutions, pick by scenario:
 
-1. **复现登录终端环境**（Linux/macOS，需在 PATH 里放系统目录）：
+1. **Reproduce the login-terminal environment** (Linux/macOS, when system directories must be on PATH):
    ```sh
    env -i HOME=~ USER="$(id -un)" LOGNAME="$(id -un)" SHELL=/bin/bash TERM=xterm \
      PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin' \
      bash -ic 'cd <repo> && <cmd>'
    ```
-   `env -i` 去掉注入，`bash -ic` 的 `-i` 越过 `.bashrc` 守卫。Windows 在
-   PowerShell 里直接设 `$env:Path`，或用 `py -3` / 完整路径调用。
-2. **显式给 PATH**：脚本里 `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"`
-   后再调用 ctest；不要指望 `source ~/.bashrc`（交互守卫会早退）。
-3. **对齐 shim**：测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）；
-   具体注入变量见 §3 的 safe-delete 条目。
+   `env -i` removes injections, and the `-i` of `bash -ic` bypasses the `.bashrc` guard. On Windows, set `$env:Path` directly in PowerShell, or invoke via `py -3` / a full path.
+2. **Set PATH explicitly**: in the script `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"` before calling ctest; do not rely on `source ~/.bashrc` (the interactive guard exits early).
+3. **Align shims**: `unset PYTHONPATH` before tests (baked into `tools/build.sh`); see the safe-delete entry in §3 for concrete injected variables.
 
-### 1.5 对拍依赖的统一解决
+### 1.5 Unified resolution of differential-test dependencies
 
-下表把「找不到 / 版本不对 / SKIP」三类问题一次说清。CTest 对缺失依赖按
-SKIP 77 处理：**SKIP 既不算通过也不算失败**，不能据此声称「全量通过与
-Windows 同口径」（AGENTS.md §2.2）。
+The following table explains all three classes of problem — "not found / wrong version / SKIP" at once. CTest treats missing dependencies as SKIP 77: **a SKIP is neither a pass nor a failure**, so it cannot support a claim of "full pass at Windows parity" (AGENTS.md §2.2).
 
-| 问题 | 根因 | 统一解决 |
+| Problem | Root cause | Unified resolution |
 | --- | --- | --- |
-| `nasm` command not found，对拍用例 SKIP | PATH 未含 NASM 目录；或非交互 shell 不读 `~/.bashrc`、宿主注入 PATH 遮蔽 | 按 §1.1/§1.2/§1.3 安装并把目录加进 PATH；按 §1.4 对齐执行环境；验证 `nasm -v` |
-| `python3 --version` 与登录终端不同，或被注入 shim 拦截 | PATH 顺序不同；CTest 解释器另由 CMakeCache 锁定 | 用 `cmake -S . -B <tree> -DPython3_EXECUTABLE=<python路径>` 重配并重建；测试前 `unset PYTHONPATH` |
-| `iced_check_8086` SKIP：`No module named iced_x86` | 包没装，或装到了 CTest 锁定的解释器之外的解释器 | Windows：`py -3 -m pip install --user iced-x86==1.22.0`；Linux/macOS：加 `--break-system-packages` 或用 venv；再用**该解释器** `python -c "import iced_x86"` 验证 |
-| `nasm_unimplemented_gen` SKIP | 缺 NASM 源码 `x86/insns.dat` | 放到 `~/github/netwide-assembler/nasm/x86/insns.dat`，或运行脚本时加 `--nasm-insns <路径>` |
-| AI 工具里失败/SKIP，登录终端手工全绿 | 执行环境差异（PATH / 解释器 / 注入 shim），非项目缺陷 | 先在普通终端复跑同一命令；全绿则按 §1.4 对齐环境，**不要为「让 AI 环境通过」改判据、放宽 Golden 或删用例**（AGENTS.md §8） |
+| `nasm` command not found, differential cases SKIP | PATH lacks the NASM directory; or a non-interactive shell does not read `~/.bashrc`, or a host-injected PATH shadows it | Install per §1.1/§1.2/§1.3 and add the directory to PATH; align the execution environment per §1.4; verify `nasm -v` |
+| `python3 --version` differs from the login terminal, or is intercepted by an injected shim | Different PATH order; CTest interpreter separately pinned by CMakeCache | Reconfigure with `cmake -S . -B <tree> -DPython3_EXECUTABLE=<python path>` and rebuild; `unset PYTHONPATH` before tests |
+| `iced_check_8086` SKIP: `No module named iced_x86` | Package not installed, or installed for an interpreter other than the one CTest pinned | Windows: `py -3 -m pip install --user iced-x86==1.22.0`; Linux/macOS: add `--break-system-packages` or use a venv; then verify with **that interpreter** via `python -c "import iced_x86"` |
+| `nasm_unimplemented_gen` SKIP | Missing NASM source `x86/insns.dat` | Place at `~/github/netwide-assembler/nasm/x86/insns.dat`, or add `--nasm-insns <path>` when running the script |
+| Fails/SKIPs in AI tools, all green manually in a login terminal | Execution-environment differences (PATH / interpreter / injected shims), not a project defect | First re-run the same command in a normal terminal; if green, align the environment per §1.4 — **do not change criteria, loosen Golden or delete cases to "make the AI environment pass"** (AGENTS.md §8) |
 
-## 2. 构建
+## 2. Build
 
-首次配置（在仓库根目录）：
+First configuration (at the repository root):
 
 ```sh
 cmake -S . -B build -G "Visual Studio 18 2026"   # Windows
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug     # Linux / macOS
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release  # Linux / macOS 的 Release（见下）
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release  # Release on Linux / macOS (see below)
 ```
 
-**Linux/macOS 的 Release 树**：默认生成器是 Unix Makefiles（单配置），
-`--config Release` 对它无效——必须另配一棵 `build-release/`，这与 Windows
-VS 多配置单树不同，已在 `.gitignore` 登记。构建后相应命令是
-`cmake --build build-release --config Release` 与
-`ctest --test-dir build-release -C Release`。两配置都已在 Ubuntu 26.04.1 /
-GCC 15.2.0 上实测全绿（TC-292，2026-12-05）。
+**Release tree on Linux/macOS**: the default generator is Unix Makefiles (single-config), for which `--config Release` has no effect — a separate `build-release/` must be configured, unlike Windows' single multi-config VS tree; it is registered in `.gitignore`. The corresponding commands after building are `cmake --build build-release --config Release` and `ctest --test-dir build-release -C Release`. Both configurations have been measured all-green on Ubuntu 26.04.1 / GCC 15.2.0 (TC-292, 2026-12-05).
 
-构建目录**只有仓库根的 `build/`**（`.gitignore` 已忽略），Debug 与 Release 共用这一棵树：Windows 的 VS 生成器是多配置树，两种配置的产物分别落在 `build/bin/<Config>/` 与 `build/tests/unit/<Config>/`，所以 `ctest` 必须带 `-C <Config>`。**例外是三棵验证树**：`build-asan/`（ASan，ADR-0055）、`build-clang/` 与 `build-ubsan/`（clang-cl 基线与 UBSan，ADR-0067）——插桩或换编译器都会改变代码生成，不能与 `build/` 共用缓存，见下面的专项段落。2026-11-20 之前曾按配置分树（`temp/build-v2`、`temp/build-rel`），那两棵只作历史留档、不再更新；跑测试时以 `build/` 为准（`tests/unit_tests.py` 的自动查找也把 `build/` 排在最前，并最终取「最近链接」的那个二进制）。
+The build directory is **only the repo-root `build/`** (ignored by `.gitignore`), with Debug and Release sharing that tree: the Windows VS generator is a multi-config tree, with artifacts in `build/bin/<Config>/` and `build/tests/unit/<Config>/`, so `ctest` must carry `-C <Config>`. **The exception is three verification trees**: `build-asan/` (ASan, ADR-0055), `build-clang/` and `build-ubsan/` (clang-cl baseline and UBSan, ADR-0067) — instrumentation or a compiler change alters code generation and cannot share the `build/` cache, see the dedicated paragraphs below. Before 2026-11-20 builds were split by config (`temp/build-v2`, `temp/build-rel`); those two are historical archives only, no longer updated; for tests use `build/` (`tests/unit_tests.py`'s auto-discovery also ranks `build/` first and ultimately takes the "most recently linked" binary).
 
-日常构建与测试（推荐入口，并行度与环境清理已固化，见 TC-052）：
+Daily build and test (recommended entry, parallelism and environment cleanup baked in, see TC-052):
 
 ```sh
-tools/build.sh                    # Debug 全量
-tools/build.sh -c release         # Release 全量
-tools/build.sh -t test_lang_asm   # 开发期定向构建（收口才全量）
-tools/build.sh -c both --test     # 两配置构建 + 各自全量 ctest
+tools/build.sh                    # full Debug
+tools/build.sh -c release         # full Release
+tools/build.sh -t test_lang_asm   # targeted development build (full only at closeout)
+tools/build.sh -c both --test     # build both configs + full ctest for each
 ```
 
-`tools/build.sh -j <n>` 只设置 `cmake --build` 的并行度（默认 6）；ctest 从
-2026-12-02 起默认带 `-j 16`，可用 `CTEST_PARALLEL_LEVEL=<n>` 覆盖。实测
-Debug/Release 各 284/284、墙钟约 34 秒，0 失败。
+`tools/build.sh -j <n>` sets only the parallelism of `cmake --build` (default 6); since 2026-12-02 ctest defaults to `-j 16`, overridable via `CTEST_PARALLEL_LEVEL=<n>`. Measured Debug/Release at 284/284 each, wall clock ~34 s, 0 failures.
 
-等价的手工命令（脚本内部执行的就是这些）：
+Equivalent manual commands (what the script executes internally):
 
 ```sh
 cmake --build build --config Debug
@@ -203,49 +159,49 @@ cmake --build build --config Release
 ctest --test-dir build -C Release -j 16 --output-on-failure < /dev/null
 ```
 
-产物：`build/bin/<Debug|Release>/tatum`（Windows 为 `tatum.exe`）、`tatum-dbg`（Windows 为 `tatum-dbg.exe`）与 `tatum-link`（Windows 为 `tatum-link.exe`，ADR-0219 / ADR-0220 / ADR-0221 / ADR-0222 / ADR-0223；按输入格式与位宽输出 PE32+/PE32、Linux ELF64/ELF32 ET_EXEC、macOS Mach-O 64/32 MH_EXECUTE 或 16 位 DOS MZ EXE/`.COM`，Linux/macOS 产物在非 Windows 宿主写出后带执行位）。两者都是单文件、静态链接、只依赖 C 运行库；`tatum-dbg` 是交互式前端（ADR-0052），可以按目标单独构建：
+Artifacts: `build/bin/<Debug|Release>/tatum` (`tatum.exe` on Windows), `tatum-dbg` (`tatum-dbg.exe`) and `tatum-link` (`tatum-link.exe`, ADR-0219 / ADR-0220 / ADR-0221 / ADR-0222 / ADR-0223; outputs PE32+/PE32, Linux ELF64/ELF32 ET_EXEC, macOS Mach-O 64/32 MH_EXECUTE or 16-bit DOS MZ EXE/`.COM` by input format and bitness, with Linux/macOS artifacts given the execute bit when written on a non-Windows host). Both are single-file, statically linked, depending only on the C runtime; `tatum-dbg` is the interactive front end (ADR-0052), buildable as a target on its own:
 
 ```sh
 tools/build.sh -t tatum-dbg
 ```
 
-构建规则（不可协商，原 `AGENTS.md` §7）：
+Build rules (non-negotiable, originally `AGENTS.md` §7):
 
-1. 使用项目既定的构建系统与既有配置，不得擅自修改编译器选项、警告级别或降低语言标准。
-2. Debug 与 Release 必须都能构建并跑通全套测试；Release 有独立的 `NDEBUG` 路径，Debug 全绿不代表 Release 全绿（`process/definition-of-done.md` §5）。
-3. 新增源文件必须同步更新 `CMakeLists.txt` 与 `tests/test-cases.cmake`（涉及 CTest 用例时），否则等于没实现。
-4. 修改公共头文件或模块接口后，必须确认所有依赖模块能编译。
-5. 构建不得依赖开发者机器上的非必要环境配置；本机特有的代理、`PYTHONPATH`、CMake 安装位置与后台跑测试的 stdin 干扰见 §3。
+1. Use the project's established build system and existing configuration; do not change compiler options, warning levels or lower the language standard on your own.
+2. Debug and Release must both build and pass the full test suite; Release has a separate `NDEBUG` path, Debug-green does not imply Release-green (`process/definition-of-done.md` §5).
+3. New source files must update `CMakeLists.txt` and `tests/test-cases.cmake` (when CTest cases are involved), otherwise it is as if not implemented.
+4. After changing a public header or module interface, confirm all dependent modules compile.
+5. Builds must not depend on non-essential environment configuration on the developer's machine; machine-specific proxies, `PYTHONPATH`, CMake install location and stdin interference for background tests are in §3.
 
-**调试构建目录**：若 `build/` 的缓存来自其它路径（例如仓库搬过家），CMake 会报生成器或源码路径不符。正确做法是删掉 `build/CMakeCache.txt` 与 `build/CMakeFiles/` 后重新配置，不要手工改缓存里的路径。
+**Debugging the build directory**: if `build/`'s cache came from another path (e.g. the repo moved), CMake reports a generator or source-path mismatch. The correct fix is to delete `build/CMakeCache.txt` and `build/CMakeFiles/` then reconfigure, not to hand-edit paths in the cache.
 
-**性能基线测量**：性能结论只按 `tools/bench/bench_assemble.py` 的端到端口径判定——Release 二进制、合成源、预热 1 次后取 min/med。脚本**不进 CTest**：计时断言在共享机器上必然抖动。口径与历史数值见 [`adr/0029-perf-reg-lookup.md`](./adr/0029-perf-reg-lookup.md) §4。
+**Performance baseline measurement**: performance conclusions are judged only by `tools/bench/bench_assemble.py`'s end-to-end methodology — Release binary, synthetic source, min/med after 1 warm-up. The script is **not in CTest**: timing assertions necessarily jitter on shared machines. Methodology and historical figures are in [`adr/0029-perf-reg-lookup.md`](./adr/0029-perf-reg-lookup.md) §4.
 
 ```sh
 python tools/bench/bench_assemble.py --exe build/bin/Release/tatum \
     --lines 200000 --profile int --reps 7
 ```
 
-**压力基线（内存）**：T-02 的口径只按 `tools/bench/bench_memory.py` 判定——同一个 Release 二进制、同一份 `bench_assemble` 合成语料，峰值取内核维护的 `PeakWorkingSetSize`（`Popen` 后立刻 `OpenProcess`，`wait()` 再读，不轮询）。同样**不进 CTest**：峰值随 OS 版本、页大小与 CRT 变化，断言必然抖。数字写在 [`security-privacy.md`](./security-privacy.md) §2.1。
+**Memory stress baseline**: T-02 is judged only by `tools/bench/bench_memory.py` — the same Release binary, the same `bench_assemble` synthetic corpus, peak taken from the kernel-maintained `PeakWorkingSetSize` (`OpenProcess` immediately after `Popen`, read after `wait()`, no polling). Also **not in CTest**: peak varies with OS version, page size and CRT, so an assertion would jitter. Numbers are in [`security-privacy.md`](./security-privacy.md) §2.1.
 
 ```sh
 python tools/bench/bench_memory.py --exe build/bin/Release/tatum --reps 3
 ```
 
-两个使用约束：
+Two usage constraints:
 
-1. **只在 Windows 上跑**。POSIX 下脚本明确拒绝并提示改用 `/usr/bin/time -v` 的 "Maximum resident set size"——它刻意不提供 `resource.RUSAGE_CHILDREN` 的替代路径，那个值是所有子进程的历史最大值，不是单次峰值，会给出**错**数。
-2. **只在 Release 上取**。Debug 的断言与不优化会把基线整体抬高，ADR-0037/0038 的历史数字也都是 Release 口径。
+1. **Run only on Windows**. Under POSIX the script explicitly refuses and points to `/usr/bin/time -v`'s "Maximum resident set size" — it deliberately offers no `resource.RUSAGE_CHILDREN` fallback, which is the historical maximum across all children, not a single-run peak, and would give a **wrong** number.
+2. **Measure only on Release**. Debug assertions and lack of optimization raise the baseline overall; the historical numbers in ADR-0037/0038 are also Release-based.
 
-**反汇编吞吐**：`tools/bench/bench_disasm.py`（同样**不入 CTest**）把 `--disasm` 的吞吐按四类输入分开量——自己汇编出来的真实字节、重复的已知指令、均匀随机字节、前缀密集字节。口径是**输入 MB / 秒**加**每条指令**两个视角：只看 MB/s 会被「平均指令长度」骗，随机字节里 86.6% 其实能解成合法指令（`design-disassembler.md` §8.3）。
+**Disassembly throughput**: `tools/bench/bench_disasm.py` (also **not in CTest**) measures `--disasm` throughput separately for four input classes — real bytes assembled by ourselves, repeated known instructions, uniform random bytes, prefix-dense bytes. The methodology has two views: **input MB/sec** plus **per-instruction**: looking only at MB/s is deceived by "average instruction length", and 86.6% of random bytes actually decode into legal instructions (`design-disassembler.md` §8.3).
 
 ```sh
 python tools/bench/bench_disasm.py --exe build/bin/Release/tatum --reps 5
 ```
 
-反汇编**没有性能 NFR**，这张表是基线不是验收线；要优化先立需求。
+Disassembly has **no performance NFR**; this table is a baseline, not an acceptance line; establish a requirement before optimizing.
 
-**内存安全验证（ASan）**：可选的第二棵构建树 `build-asan/`（`.gitignore` 已忽略）。它用 `-DTATUM_SANITIZE=address` 打开 MSVC 的 AddressSanitizer，与常规 `build/` **不能共用**——插桩改变每个编译单元的代码生成。
+**Memory-safety verification (ASan)**: an optional second build tree `build-asan/` (ignored by `.gitignore`). It enables MSVC's AddressSanitizer with `-DTATUM_SANITIZE=address` and **cannot share** the regular `build/` — instrumentation changes each compilation unit's code generation.
 
 ```sh
 cmake -S . -B build-asan -DTATUM_SANITIZE=address
@@ -254,9 +210,9 @@ python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe \
     --iterations 3000
 ```
 
-长跑摘要必须看两档计数（`assemble=` / `disasm=`，ADR-0055 D8）：两边都为 0 说明出口没切过去，那次「零发现」不能算数。要单独验一条出口，用 `--disasm-share 1.0`（只反汇编）或 `0`（只汇编）。
+A long-run summary must show both counters (`assemble=` / `disasm=`, ADR-0055 D8): if both are 0, the exits were not switched over and that "zero findings" does not count. To verify one exit alone, use `--disasm-share 1.0` (disassembly only) or `0` (assembly only).
 
-**覆盖率引导 fuzz（libFuzzer）**：第四棵可选树，用 `-DTATUM_FUZZ=ON` 打开进程内 harness（ADR-0105 / TC-145）。它必须用 clang-cl + Ninja：CMake 对 MSVC 风格工具链默认走 `vs_link_exe`，那条路上 `-fsanitize=fuzzer` 到不了 clang 驱动（ADR-0105 §7.3）。**默认树与 CI 完全不受影响**——选项默认 `OFF`，该树里也只产 `fuzz_tatum` 一个目标（§7.4）。
+**Coverage-guided fuzz (libFuzzer)**: a fourth optional tree, enabling the in-process harness with `-DTATUM_FUZZ=ON` (ADR-0105 / TC-145). It must use clang-cl + Ninja: CMake defaults to `vs_link_exe` for MSVC-style toolchains, on which `-fsanitize=fuzzer` never reaches the clang driver (ADR-0105 §7.3). **The default tree and CI are completely unaffected** — the option defaults to `OFF`, and this tree produces only the single target `fuzz_tatum` (§7.4).
 
 ```sh
 cmake -S . -B temp/fuzz -G Ninja \
@@ -264,17 +220,17 @@ cmake -S . -B temp/fuzz -G Ninja \
     -DCMAKE_MAKE_PROGRAM=<vs>/Ninja/ninja.exe \
     -DCMAKE_BUILD_TYPE=Release -DTATUM_FUZZ=ON
 cmake --build temp/fuzz --target fuzz_tatum
-ctest --test-dir temp/fuzz -C Release        # 只有 fuzz_short（2 万轮，约 40 s）
+ctest --test-dir temp/fuzz -C Release        # only fuzz_short (20k rounds, ~40 s)
 ```
 
-长跑用手动命令（`-max_total_time` 单位是秒）：
+Long runs use a manual command (`-max_total_time` in seconds):
 
 ```sh
 temp/fuzz/tests/fuzz_tatum.exe -max_total_time=86400 -max_len=65536 \
     -dict=tests/fuzz/tatum.dict temp/fuzz/tests/fuzz/corpus
 ```
 
-**它不是 ASan 树**（ADR-0105 §7.2：本机 LLVM 只有动态 ASan，与自带静态 CRT 的 libFuzzer 运行时混链会在 libFuzzer 内部假崩）。所以长出来的语料要拿回 ASan 树回放一遍：
+**It is not an ASan tree** (ADR-0105 §7.2: the local LLVM has only dynamic ASan, which mixed with the libFuzzer runtime of the bundled static CRT causes false crashes inside libFuzzer). So the grown corpus must be replayed in an ASan tree:
 
 ```sh
 for f in temp/fuzz/tests/fuzz/corpus/*; do
@@ -282,21 +238,21 @@ for f in temp/fuzz/tests/fuzz/corpus/*; do
 done
 ```
 
-崩溃产物是构建目录下的 `crash-*`：先 `-minimize_crash=1` 最小化，再另开 BUG 卡定性——**不在 fuzz 用例里修**（ADR-0105 D8）。
+Crash artifacts are `crash-*` in the build directory: minimize with `-minimize_crash=1` first, then open a separate BUG card to characterize — **do not fix in a fuzz case** (ADR-0105 D8).
 
-**clang-cl 验证基线（含 UBSan）**：另有两棵可选树，`build-clang/`（原样跑同一套测试）与 `build-ubsan/`（加 `-DTATUM_SANITIZE=undefined`）。两者都是 ADR-0067 / TC-099 的产物，**只作验证**，发布口径仍是 MSVC 的 `build/`。
+**clang-cl verification baseline (incl. UBSan)**: two more optional trees, `build-clang/` (runs the same test suite unchanged) and `build-ubsan/` (adds `-DTATUM_SANITIZE=undefined`). Both are products of ADR-0067 / TC-099, **for verification only**; the release basis remains MSVC's `build/`.
 
-工具链：VS 只带 `clang-format`/`clang-tidy`，**没有编译器**，需另装 LLVM。本机登记在 `~/tools/llvm`（仓库外，不进工作树）：
+Toolchain: VS ships only `clang-format`/`clang-tidy`, **no compiler**, so LLVM must be installed separately. Locally registered at `~/tools/llvm` (outside the repo, not in the working tree):
 
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| 包 | `clang+llvm-23.1.6-x86_64-pc-windows-msvc.tar.xz` |
-| 字节数 | 901 284 676 |
-| sha256 | `16af05919cf36958dfb4ddaa4fc4d9d4ff577f5daeb76bc112ea49cd8ced82b2`（与 GitHub 资产 `digest` 一致） |
-| 下载 | 清华 TUNA 镜像 11.4 MB/s；GitHub 直连约 0.37 MB/s（镜像只是传输手段，校验和以官方为准） |
+| Package | `clang+llvm-23.1.6-x86_64-pc-windows-msvc.tar.xz` |
+| Bytes | 901 284 676 |
+| sha256 | `16af05919cf36958dfb4ddaa4fc4d9d4ff577f5daeb76bc112ea49cd8ced82b2` (matching the GitHub asset `digest`) |
+| Download | Tsinghua TUNA mirror 11.4 MB/s; GitHub direct ~0.37 MB/s (the mirror is only a transfer means, checksum follows the official asset) |
 
 ```sh
-# Ninja 生成器下必须让 rc.exe 可见，否则配置卡在 try_compile 的 RC 步骤
+# Under the Ninja generator rc.exe must be visible, or configuration stalls at try_compile's RC step
 export PATH="/c/Program Files (x86)/Windows Kits/10/bin/<ver>/x64:/c/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/<ver>/bin/Hostx64/x64:$PATH"
 
 cmake -S . -B build-clang -G Ninja -DCMAKE_C_COMPILER=~/tools/llvm/c/bin/clang-cl.exe
@@ -307,9 +263,9 @@ cmake -S . -B build-ubsan -G Ninja -DCMAKE_C_COMPILER=~/tools/llvm/c/bin/clang-c
 cmake --build build-ubsan && ctest --test-dir build-ubsan -j 4
 ```
 
-UBSan 是**陷阱模式**（`-fsanitize-trap=undefined`）：官方包的 `clang_rt.ubsan_standalone` 在 Windows 上链不上（按 `/MD` 构建、依赖 MSVC 私有的 `__coe_win` 且符号不随包发布），所以不链运行时，UB 命中即 `ud1` 非法指令、进程以 `0xC000001D` 终止。代价是**没有诊断文字**；陷阱进程直接终止，拿不到可反查的故障地址，需要源码行时改用下面的 report 模式。插桩是否生效可以数 `ud1`：插桩树有几百个、常规树为 0（`llvm-objdump -d … | grep -c ud1`）。
+UBSan is in **trap mode** (`-fsanitize-trap=undefined`): the official package's `clang_rt.ubsan_standalone` cannot link on Windows (built `/MD`, depending on MSVC-private `__coe_win` whose symbols are not shipped), so no runtime is linked and a UB hit becomes an `ud1` illegal instruction terminating the process with `0xC000001D`. The cost is **no diagnostic text**; a trapped process terminates outright, yielding no traceable fault address — use the report mode below when source lines are needed. Whether instrumentation is active can be checked by counting `ud1`: hundreds in the instrumented tree, 0 in the regular tree (`llvm-objdump -d … | grep -c ud1`).
 
-**UBSan 源码行定位（report 模式）**：第五棵可选树，用 `-DTATUM_SANITIZE=undefined-report`（ADR-0107 / TC-148）。同样只用 clang-cl + Ninja，编译期保留 `-fsanitize=undefined` 但不加 trap，链接期排除官方 `clang_rt.ubsan_standalone`，由 `tests/ubsan/ubsan_report.c` 自己实现 `__ubsan_handle_*`：
+**UBSan source-line location (report mode)**: a fifth optional tree, using `-DTATUM_SANITIZE=undefined-report` (ADR-0107 / TC-148). It likewise uses only clang-cl + Ninja, keeps `-fsanitize=undefined` at compile time but adds no trap, excludes the official `clang_rt.ubsan_standalone` at link time, and implements `__ubsan_handle_*` itself in `tests/ubsan/ubsan_report.c`:
 
 ```sh
 cmake -S . -B build-ubsan-report -G Ninja \
@@ -320,120 +276,108 @@ cmake --build build-ubsan-report --target ubsan_probe
 # stderr: runtime error: signed integer overflow at .../tests/ubsan/probe.c:12:11
 ```
 
-`runtime error` 前缀与 UBSan 标准一致，`fuzz_smoke.py` 的判据无需改动即可识别；`abort()` 的退出码 `0xC0000409` 仍不属于契约集合 `{0,1,2}`。两棵树（`undefined` 与 `undefined-report`）用同一组插桩，只换命中时的行为，可并行保留：前者守「零运行时」，后者用于定位。handler 清单与实测数字见 ADR-0107 §8.1。
+The `runtime error` prefix matches standard UBSan, so `fuzz_smoke.py`'s criteria need no change to recognize it; `abort()`'s exit code `0xC0000409` is still outside the contract set `{0,1,2}`. The two trees (`undefined` and `undefined-report`) use the same instrumentation, differing only in hit behavior, and can be kept in parallel: the former guards "zero runtime", the latter is for location. Handler list and measured figures are in ADR-0107 §8.1.
 
-**Windows + clang-cl 注意**（TC-149 / ADR-0107 §8.2）：随 MSVC 工具链升级，本机 `clang_rt.ubsan_standalone` 引用了未随包发布的私有符号；fuzz 分支现在会自动编译 `tests/fuzz/win_sanitizer_shims.c`、链 `dbghelp` / `ntdll`，并以 `/FORCE:MULTIPLE` 让桩覆盖库里误报释放失败的两个函数。链接期出现两条 `duplicate symbol` 警告是预期行为，不是错误。桩只在 `TATUM_FUZZ=ON` 下生效，不进产品产物；Linux / macOS 的 fuzz 树未在本机验证。
+**Windows + clang-cl notes** (TC-149 / ADR-0107 §8.2): as the MSVC toolchain is upgraded, the local `clang_rt.ubsan_standalone` references private symbols not shipped with the package; the fuzz branch now automatically compiles `tests/fuzz/win_sanitizer_shims.c`, links `dbghelp` / `ntdll` and uses `/FORCE:MULTIPLE` to let the shims override two functions in the library that falsely report free failures. Two `duplicate symbol` warnings at link time are expected, not errors. The shims take effect only under `TATUM_FUZZ=ON` and do not enter product artifacts; the Linux/macOS fuzz trees are not verified locally.
 
-三个坑（ADR-0055 §1 实测，2026-11-21）：
+Three pitfalls (measured in ADR-0055 §1, 2026-11-21):
 
-1. ASan 运行时是**动态 DLL**（`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`），位于 `VC/Tools/MSVC/<ver>/bin/Hostx64/x64`。缺了它进程以 **127 且无任何输出**退出——看着像「找不到 Tatum」，其实是找不到运行库。CTest 用例 `fuzz_smoke` 已由 CMake 自动注入该目录，手工跑才需要自己加 `PATH`。
-2. ASan 与发布构建的**静态 CRT（`/MT`）可以共存**，不必改 `CMAKE_MSVC_RUNTIME_LIBRARY`。这是本机实测结论，推翻了「MSVC ASan 必须 `/MD`」的常见说法；换工具链须重跑该实测（ADR-0055 §6）。
-3. `tools/bench/bench_assemble.py` 的计时**不得**在 ASan 树上取：插桩会让端到端慢 2–5 倍，那是验证成本，不是性能回归。
+1. The ASan runtime is a **dynamic DLL** (`clang_rt.asan{,_dbg}_dynamic-x86_64.dll`) under `VC/Tools/MSVC/<ver>/bin/Hostx64/x64`. Without it the process exits with **127 and no output** — it looks like "Tatum not found" but is actually a missing runtime library. CTest case `fuzz_smoke` injects that directory automatically via CMake; only manual runs need to add `PATH` themselves.
+2. ASan **coexists** with the release build's **static CRT (`/MT`)**; there is no need to change `CMAKE_MSVC_RUNTIME_LIBRARY`. This is a local empirical result overturning the common claim that "MSVC ASan requires `/MD`"; changing toolchains requires re-running that measurement (ADR-0055 §6).
+3. Timing from `tools/bench/bench_assemble.py` **must not** be taken on an ASan tree: instrumentation slows end-to-end by 2–5×, which is a verification cost, not a performance regression.
 
-## 3. 本机环境限制（实测）
+## 3. Local environment limits (measured)
 
-以下问题不是项目缺陷，但会让验证结果失真。除**代理一条**（机器而异，只给排查方法与原理，具体端口/协议不得写进仓库——那是开发者本机配置）外，其余条目照抄「处理」列即可。
+The following are not project defects but can distort verification results. Except for the **proxy entry** (machine-specific, only troubleshooting methods and principles are given — concrete ports/protocols must not be written into the repo, that is developer-machine configuration), copy the "Handling" column verbatim for the rest.
 
-**Linux / GCC 严格 C11 构建**（TC-292 / BUG-052，2026-12-05 在 Ubuntu
-26.04.1 + GCC 15.2.0 实测）：GCC 14+ 把 `-Wimplicit-function-declaration`
-与 `-Wincompatible-pointer-types` 升级为 error，暴露 7 处被 MSVC 宽容
-遮蔽的缺陷，已全部修复：feature test macro 用 `_XOPEN_SOURCE=700`
-（推导出 `fileno` 与 `realpath` 声明）、`src_init_lines()` 两处调用加
-`const char *const *` 显式转换、`tatum_core` 在非 MSVC 平台链 `m`、
-`test_lang_asm.c` 补 `<unistd.h>`、两处 `??)` 写成 `\?\?)` 避免 C
-trigraph（GCC 严格 C11 把 `??)` 替换为 `]`，MSVC 不实现 trigraph）。
-Windows 侧零变化。这 7 处都属于「同一份源码跨平台」问题，不是语言
-行为变更。
+**Linux / GCC strict-C11 build** (TC-292 / BUG-052, measured 2026-12-05 on Ubuntu 26.04.1 + GCC 15.2.0): GCC 14+ promotes `-Wimplicit-function-declaration` and `-Wincompatible-pointer-types` to errors, exposing 7 defects that MSVC had leniently hidden; all fixed: feature-test macro uses `_XOPEN_SOURCE=700` (yielding `fileno` and `realpath` declarations), two `src_init_lines()` calls get explicit `const char *const *` casts, `tatum_core` links `m` on non-MSVC platforms, `test_lang_asm.c` adds `<unistd.h>`, and two `??)` are written as `\?\?)` to avoid C trigraphs (strict-C11 GCC replaces `??)` with `]`, MSVC does not implement trigraphs). Zero changes on Windows. All 7 are "same source across platforms" issues, not language-behavior changes.
 
-| 现象 | 根因 | 处理 |
+| Symptom | Root cause | Handling |
 | --- | --- | --- |
-| `No CMAKE_C_COMPILER could be found`，但 `cl.exe` 存在 | 宿主同时注入 `HTTPS_PROXY` 与 `https_proxy`，MSBuild 往大小写不敏感的字典插两次，抛 `MSB6001`，cl 一次都没启动 | 构建前 `unset https_proxy http_proxy` |
-| `unit_python` 报 `SystemExit: 1`，或输出里出现 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,...}` | 注入的 `PYTHONPATH` 指向 safe-delete shim，拦下测试删临时文件；**闸门按「本轮累计删除数」计**，一轮全量要删 150–200 个，所以前 50 个能过、第 51 个开始报错——看起来像「random 失败」其实是环境 | 跑 Python 测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）；**别用「把临时文件放进一个目录再删」绕过**，闸会递归数目录内文件 |
-| stderr 出现 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn"}`，进程随即 `SystemExit(1)` | 除路径拦截外，shim 还有一道**批量删除闸**（`safe-delete-bulk-guard.cjs`）：默认阈值 50，按「本回合被删路径下**整棵树**的文件数」累计，交互会话里是弹窗确认，无人应答即 fail-closed。触发条件是 `CODEBUDDY_SAFE_DELETE_BULK_STATE_DIR` 与 `CODEBUDDY_TOOL_CALL_ID` 存在——即命令由 Agent 工具调用派生；**普通终端不注入这两个变量，闸根本不存在** | 跑 Python 测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）。一次全量 `unit_python` 要删约 150~200 个临时产物（83 正常 + 69 错误 golden 用例各一个），必然越过 50，所以**别无他法**：要干净的全量结果就在普通终端或 CI 跑 `ctest`。**「把临时产物塞进一个目录再删目录」绕不过**：guard 的 `countTarget()` 会 `opendir` 递归数目录内的文件，删 200 个文件与删一个装着 200 个文件的目录是同一个计数，反而多出目录本身的遍历开销 |
-| 测试残留 `tests/golden/_temp_*.tmp` | 上一条被拦截的清理留下的 | 手动删除；确认 `git status` 干净 |
-| `cmake` / `ctest` 报 command not found | 未装独立 CMake，只在 VS 安装目录里有一份 | 用完整路径调用：`"<VS>/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/{cmake,ctest}.exe"`；注意单元测试的**构建目标名与 ctest 名相同**（如 `test_lang_asm`），不是 `unit_lang_asm` |
-| 改一行数据表也要构建近一小时，看着像卡死：`lang_asm.c` 单次编译约 3 分钟，每个单测可执行文件重链接 1–3 分钟 | 生成表只被 `lang_asm.c` 包含，但 16 个单测可执行文件与 `tatum` 都链 `tatum_core`，全部要重链接；MSBuild **默认串行**链接各项目。**主因是串行化，不是杀软**：16 个目标 × 每条约 3 分钟 ≈ 48 分钟，加编译 3 分钟 ≈ 51 分钟，与实测 54 分 51 秒吻合；6 路并行的上界 `ceil(16/6) × 3 + 3` ≈ 12 分钟，与实测 12 分 29 秒吻合 | 用 `tools/build.sh`（并行度与 `unset` 清理已固化，TC-052）：`-t test_lang_asm` 开发期定向、无参数全量、`-c release`/`-c both`、`--test` 顺带跑 ctest（默认 `-j 16`，`CTEST_PARALLEL_LEVEL` 可覆盖）。手工等价做法仍是 ① `export CMAKE_BUILD_PARALLEL_LEVEL=6`（CMake 转成 MSBuild 的并行度）；② 开发期 `--target test_lang_asm`（或 `--target tatum`），收口才全量 + `ctest`。判断"是不是真卡死"看产物时间戳：`find build -name '*.exe' -newermt '-3 minutes'` 有新增就是在推进 |
-| 想确认 Defender 排除有没有生效，`Get-MpPreference \| Select ExclusionPath` 只回 `N/A: Must be an administrator to view exclusions`（注册表 `HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths` 同样拒绝访问） | 排除列表的读取需要管理员权限，与是否配置无关 | 非管理员会话无法核实，**也不要据此推断"排除没生效"**。构建耗时能否改善只看并行度与定向目标：上一条的耗时分解已说明 4.4 倍几乎全部来自并行化，杀软扫描是每条链接内的常量开销。要核对排除需另开管理员终端 |
-| `MSB6003`（`link.write.1.tlog` 访问被拒绝）、`C1090 PDB API 调用失败 错误代码 5`、`LNK1209 程序数据库与上一个链接不同` | 杀软/索引器瞬时锁住刚写的 PDB 与 tlog；构建被中断后残留的半写状态 | 三者都**重跑同一目标**即可；`LNK1209` 要先删该目标的 `.pdb` 与 `<proj>.dir/*/*.tlog` 再单目标重建——**不要删整棵构建树**（重编 3 分钟的 TU 不值得） |
-| 后台跑 `ctest` 整个挂住，某 `tatum` 进程 CPU 0、十几分钟无输出 | `tests/unit_tests.py` 会执行 `tatum --no-config -` 读 stdin，后台管道不回 EOF | 后台/非交互跑必须重定向：`ctest ... < /dev/null` |
-| 退出 `tatum-dbg` 之后 shell 里**敲字不回显**、换行也不正常 | 交互式前端在终端里会关掉行规程（`ICANON`/`ECHO`，Windows 是 `ENABLE_LINE_INPUT`/`ENABLE_ECHO_INPUT`）来自己做行编辑与实时高亮（ADR-0104）。正常退出、`Ctrl-D`、读错误三条路径都会还原终端并 `atexit` 兜底，所以这条只应出现在进程被强杀（任务管理器、崩溃、断开的 SSH）时 | POSIX 敲 `stty sane`，Windows 敲 `reset`（或关掉这个终端窗口重开）。判断是不是它：`stty -a` 里 `icanon`/`echo` 前有 `-`。**不要**因此把交互式前端退回行模式——那是 `--color=never` 之外的第二个判据，ADR-0104 D1 已否决 |
-| 终端里 `tatum` / `tatum-dbg` 的输出**没有颜色**（或重定向后日志里出现 `ESC` 转义） | 颜色默认 `auto`：按 stdout/stderr **分别**判定——不是终端、`NO_COLOR` 非空、`TERM=dumb`、Windows 控制台未启用 VT 都会关闭；反过来 `--color=always` 与 `CLICOLOR_FORCE` 会让管道里也带 SGR | 先 `--color=always` 确认配色本身生效；再查 `NO_COLOR` / `CLICOLOR_FORCE` / `TERM` 三个环境变量。Windows 上若看到 `warning[CL024]`（`tatum`）或 `warning[DB010]`（`tatum-dbg`），说明控制台拒绝 `ENABLE_VIRTUAL_TERMINAL_PROCESSING`（老 conhost），只能换终端或保持单色。主题文件写错是 `error[CL013]` / `error[DB009]`（带 `文件:行号`），不是这一条 |
-| 终端里手输的中文或含中文的输出（清单注解 `; 占 N 字节`、`tatum-dbg` 的源码回显）显示成乱码，`中` 变成 `涓` 一类 | 程序内部一律 UTF-8 字节；中文 Windows 的控制台代码页默认 **936（GBK）**，同一串字节按 GBK 解释就成了乱码。输入侧现在有两路：VT 字节路径按控制台的**输入**代码页交付字节（同一次启动切换把它定在 65001，所以到手就是 UTF-8），native 键事件路径读 `ReadConsoleInputW` 的 UTF-16 码元、与代码页无关——乱码只出在**回显的解码**这一步 | `tatum` / `tatum-dbg` 启动时把控制台的输出（以及输入，若 `stdin` 是控制台）代码页切到 65001，退出时 `atexit` 恢复（TC-147）。仍乱码时按序排查：① `chcp` 看当前是不是 936；② 进程是否被强杀（强杀不会恢复，重开终端即可）；③ 只看重定向出来的文件时用 UTF-8 打开，别用 GBK 编辑器——那些字节本来就是 UTF-8 |
-| 往 `tatum-dbg` 里粘贴多行汇编，被**逐行提交**、前几行已经执行 | 括号粘贴标记（`ESC[200~`）只从 VT 输入字节流到达应用（ADR-0108）。Windows 上 `ENABLE_VIRTUAL_TERMINAL_INPUT` 设置失败的终端会退回 `ReadConsoleInputW` 键事件路径，标记根本不到达，换行就是普通 `VK_RETURN`（BUG-028） | 先用 Windows Terminal 等支持 VT 输入的终端；仍逐行提交说明当前终端不支持，只能逐行粘贴，或把代码写成文件用 `tatum -f <fmt> in.asm` 汇编。**没有「粘贴模式」开关**，也不要靠按键计时或剪贴板猜测——那会误判正常快速输入 |
-| `git push` 报 `Recv failure: Connection was reset`，或卡约 80 秒后 TLS EOF | 机器上经 socks/HTTP 代理访问 GitHub 时：① Git for Windows 默认的 schannel 后端在 TLS renegotiation 后可能被对端 reset；② 代理主机写成 `localhost` 时先解析成 `::1`，而代理只监听 IPv4 | **代理属开发者本机配置，不入库**（端口、协议因机器而异）。排查顺序：先 `git config --get-regexp 'proxy|sslBackend'` 确认取值与本机客户端一致；再试 `git -c http.sslBackend=openssl`，正常则写成本仓 repo-local 配置；代理地址用 `127.0.0.1` 避开 `::1`；socks 用 `socks5h` 让 DNS 在代理侧解析。repo-local 配置新克隆不会带过去，需重设 |
-| `git push` 报 `Permission denied (publickey)`，但登录终端推得动 | 用 `env -i` 清空环境复现终端时，把 `SSH_AUTH_SOCK` 一起清掉了，agent 里的登录密钥对 Git 不可见；SSH 登录与 commit 签名是两条独立路径 | 复现环境时保留或显式传入 `$SSH_AUTH_SOCK`；先 `ssh-add -l` 确认 agent 里有登录密钥，必要时用 `GIT_SSH_COMMAND` 指定 SSH 配置。不要因此去改签名配置 |
-| `git commit` 签名失败，或签名在 GitHub 显示 Unverified | 仓库级 `gpg.format` / `user.signingkey` / `commit.gpgsign` 会覆盖全局 `.gitconfig`；这版 Git 的 OpenPGP 格式名是 `openpgp`（不是 `gpg`）。GPG 每次调用都要写 `~/.gnupg` 锁文件，只读挂载会报 `can't allocate lock`；本地 `%G?=U` 表示签名有效但未标记信任，不是失败 | 用 `git config --show-origin --get gpg.format` / `user.signingkey` / `commit.gpgsign` 查生效来源；要让全局 GPG 指纹生效就删掉仓库级覆盖，只保留需要的 `commit.gpgsign`。GitHub 是否 Verified 取决于对应公钥是否登记到账号，与本地 `%G?` 无关 |
+| `No CMAKE_C_COMPILER could be found` although `cl.exe` exists | Host injects both `HTTPS_PROXY` and `https_proxy`; MSBuild inserts twice into a case-insensitive dictionary, throws `MSB6001`, and cl never launches | `unset https_proxy http_proxy` before building |
+| `unit_python` reports `SystemExit: 1`, or output contains `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,...}` | Injected `PYTHONPATH` points to a safe-delete shim intercepting the test's temp-file deletion; **the gate counts cumulative deletions in a turn**, a full run deletes 150–200, so the first 50 pass and the 51st errors — it looks like "random failure" but is the environment | `unset PYTHONPATH` before Python tests (baked into `tools/build.sh`); **do not work around by "putting temp files in one directory then deleting it"** — the gate recursively counts files inside the directory |
+| stderr shows `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn"}` followed by `SystemExit(1)` | Besides path interception, the shim has a **bulk-delete gate** (`safe-delete-bulk-guard.cjs`): default threshold 50, counting files in the **whole tree** under deleted paths for the turn, a popup confirmation in interactive sessions, fail-closed when unanswered. Triggered when `CODEBUDDY_SAFE_DELETE_BULK_STATE_DIR` and `CODEBUDDY_TOOL_CALL_ID` exist — i.e. the command is derived from an Agent tool call; **plain terminals inject neither variable, so the gate does not exist** | `unset PYTHONPATH` before Python tests (baked into `tools/build.sh`). A full `unit_python` deletes ~150–200 temp artifacts (83 normal + 69 error golden cases each), necessarily crossing 50, so **there is no alternative**: for a clean full result run `ctest` in a plain terminal or CI. **"Stuffing temp artifacts in one directory then deleting the directory" does not bypass it**: the guard's `countTarget()` recursively `opendir`s and counts files inside, so deleting 200 files and deleting one directory containing 200 files is the same count, with added directory-traversal overhead |
+| Test residue `tests/golden/_temp_*.tmp` | Left by an intercepted cleanup above | Delete manually; confirm `git status` clean |
+| `cmake` / `ctest` command not found | Standalone CMake not installed, only a copy inside the VS install directory | Call via full path: `"<VS>/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/{cmake,ctest}.exe"`; note unit tests' **build target names equal ctest names** (e.g. `test_lang_asm`), not `unit_lang_asm` |
+| Changing one data-table line takes nearly an hour to build, looks hung: a single `lang_asm.c` compile ~3 min, each unit-test executable relink 1–3 min | Generated tables are included only by `lang_asm.c`, but 16 unit-test executables and `tatum` all link `tatum_core` and must relink; MSBuild links projects **serially** by default. **The main cause is serialization, not antivirus**: 16 targets × ~3 min ≈ 48 min, plus 3 min compile ≈ 51 min, matching the measured 54 min 51 s; the 6-way parallel upper bound `ceil(16/6) × 3 + 3` ≈ 12 min, matching the measured 12 min 29 s | Use `tools/build.sh` (parallelism and `unset` cleanup baked in, TC-052): `-t test_lang_asm` targeted during development, no args for full, `-c release`/`-c both`, `--test` to also run ctest (default `-j 16`, `CTEST_PARALLEL_LEVEL` overrides). Manual equivalent: ① `export CMAKE_BUILD_PARALLEL_LEVEL=6`; ② development `--target test_lang_asm` (or `--target tatum`), full + `ctest` only at closeout. Judge "really hung" by artifact timestamps: `find build -name '*.exe' -newermt '-3 minutes'` showing new files means progress |
+| Want to confirm a Defender exclusion took effect, but `Get-MpPreference \| Select ExclusionPath` only returns `N/A: Must be an administrator to view exclusions` (registry `HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths` likewise denies access) | Reading the exclusion list requires admin rights, regardless of whether it is configured | A non-admin session cannot verify, **and must not infer "exclusion not applied" from this**. Build-time improvement depends only on parallelism and targeted goals: the timing breakdown above shows 4.4× comes almost entirely from parallelization, antivirus scanning is a constant cost within each link. To check exclusions open a separate admin terminal |
+| `MSB6003` (`link.write.1.tlog` access denied), `C1090 PDB API call failed error code 5`, `LNK1209 program database differs from the previous link` | Antivirus/indexer transiently locks freshly written PDB and tlog; half-written state left by an interrupted build | All three: **re-run the same target**; for `LNK1209` first delete that target's `.pdb` and `<proj>.dir/*/*.tlog` then rebuild the single target — **do not delete the whole build tree** (recompiling a 3-minute TU is not worth it) |
+| Background `ctest` hangs entirely, a `tatum` process at 0 CPU with no output for ten-plus minutes | `tests/unit_tests.py` runs `tatum --no-config -` reading stdin; a background pipe never returns EOF | Background/non-interactive runs must redirect: `ctest ... < /dev/null` |
+| After exiting `tatum-dbg`, typed characters in the shell **do not echo** and newlines are abnormal | The interactive front end disables terminal line discipline (`ICANON`/`ECHO`, on Windows `ENABLE_LINE_INPUT`/`ENABLE_ECHO_INPUT`) in a terminal to do its own line editing and live highlighting (ADR-0104). Normal exit, `Ctrl-D` and read-error paths all restore the terminal with `atexit` backup, so this should only appear when the process is force-killed (Task Manager, crash, disconnected SSH) | POSIX: type `stty sane`; Windows: type `reset` (or close and reopen that terminal window). To confirm: in `stty -a`, `icanon`/`echo` are prefixed with `-`. **Do not** revert the interactive front end to line mode because of this — that is a second criterion besides `--color=never`, rejected in ADR-0104 D1 |
+| `tatum` / `tatum-dbg` output in a terminal has **no color** (or a redirected log contains `ESC` escapes) | Color defaults to `auto`: decided **separately** for stdout/stderr — not a terminal, `NO_COLOR` non-empty, `TERM=dumb`, Windows console without VT enabled all disable it; conversely `--color=always` and `CLICOLOR_FORCE` force SGR even into pipes | First `--color=always` to confirm the palette itself works; then check the three env vars `NO_COLOR` / `CLICOLOR_FORCE` / `TERM`. On Windows, `warning[CL024]` (`tatum`) or `warning[DB010]` (`tatum-dbg`) means the console refused `ENABLE_VIRTUAL_TERMINAL_PROCESSING` (old conhost) — switch terminals or stay monochrome. A wrong theme file is `error[CL013]` / `error[DB009]` (with `file:line`), not this |
+| Chinese typed in the terminal or Chinese-containing output (listing annotation `; occupies N bytes`, `tatum-dbg` source echo) shows as mojibake, `中` becomes `涓` etc. | Internally everything is UTF-8 bytes; the Chinese Windows console code page defaults to **936 (GBK)**, so the same bytes interpreted as GBK become mojibake. There are now two input paths: the VT byte path delivers bytes per the console's **input** code page (the same startup switch sets it to 65001, so bytes arrive as UTF-8), the native key-event path reads UTF-16 units from `ReadConsoleInputW` regardless of code page — mojibake only occurs at the **echo decoding** step | `tatum` / `tatum-dbg` switch the console output (and input, if `stdin` is the console) code page to 65001 at startup and restore via `atexit` on exit (TC-147). If still mojibake, check in order: ① `chcp` — is it 936?; ② was the process force-killed (no restore, just reopen the terminal)?; ③ when reading only a redirected file, open it as UTF-8, not in a GBK editor — those bytes are UTF-8 already |
+| Pasting multi-line assembly into `tatum-dbg` gets **submitted line by line**, and the first lines already executed | Bracketed-paste markers (`ESC[200~`) reach the application only through the VT input byte stream (ADR-0108). On Windows, terminals where `ENABLE_VIRTUAL_TERMINAL_INPUT` setup fails fall back to the `ReadConsoleInputW` key-event path, the marker never arrives and a newline is a plain `VK_RETURN` (BUG-028) | Use a terminal supporting VT input, e.g. Windows Terminal; if still line-by-line, the current terminal does not support it — paste line by line, or write the code to a file and assemble with `tatum -f <fmt> in.asm`. **There is no "paste mode" switch**, and do not guess by key timing or clipboard contents — that would misjudge normal fast input |
+| `git push` reports `Recv failure: Connection was reset` or stalls ~80 s then TLS EOF | When accessing GitHub via a socks/HTTP proxy: ① Git for Windows' default schannel backend may be reset by the peer after TLS renegotiation; ② a proxy host written as `localhost` first resolves to `::1` while the proxy listens only on IPv4 | **Proxy is developer-machine configuration, not checked in** (port and protocol vary by machine). Troubleshooting order: first `git config --get-regexp 'proxy|sslBackend'` to confirm values match the local client; then try `git -c http.sslBackend=openssl`, and if it works make it repo-local config; use `127.0.0.1` for the proxy to avoid `::1`; use `socks5h` for socks so DNS resolves at the proxy. Repo-local config is not carried to a fresh clone — reconfigure |
+| `git push` reports `Permission denied (publickey)` but pushes fine in the login terminal | When reproducing the login terminal with `env -i`, `SSH_AUTH_SOCK` was cleared too, making the agent's login key invisible to Git; SSH login and commit signing are two independent paths | Preserve or explicitly pass `$SSH_AUTH_SOCK` when reproducing the environment; first `ssh-add -l` to confirm the agent holds the login key, and if needed specify SSH config via `GIT_SSH_COMMAND`. Do not change signing config because of this |
+| `git commit` signing fails, or the signature shows Unverified on GitHub | Repo-level `gpg.format` / `user.signingkey` / `commit.gpgsign` override global `.gitconfig`; this Git version's OpenPGP format name is `openpgp` (not `gpg`). GPG must write a lock file under `~/.gnupg` on each call; a read-only mount reports `can't allocate lock`; local `%G?=U` means a valid signature not marked trusted, not a failure | Use `git config --show-origin --get gpg.format` / `user.signingkey` / `commit.gpgsign` to find the effective source; to let the global GPG fingerprint take effect delete the repo-level overrides, keeping only the needed `commit.gpgsign`. Whether GitHub shows Verified depends on whether the corresponding public key is registered to the account, unrelated to local `%G?` |
 
-AI 工具/非交互 shell 与登录终端的 PATH、Python 解释器差异，以及对拍依赖
-（NASM / iced-x86 / Node）的安装与 SKIP 处置，统一见 §1.4/§1.5；本节只记
-本项目自身之外的**工具链与环境噪声**。
+PATH and Python-interpreter differences between AI tools/non-interactive shells and login terminals, and installation/SKIP handling of differential dependencies (NASM / iced-x86 / Node), are unified in §1.4/§1.5; this section records only **toolchain and environment noise** outside the project itself.
 
-登记见 `.ai/bug-log.md` 的 BUG-001～BUG-003。
+Registered as BUG-001–BUG-003 in `.ai/bug-log.md`.
 
-## 4. 运行
+## 4. Running
 
 ```sh
 build/bin/Release/tatum --help
 build/bin/Release/tatum -f elf64 -o out.o in.asm
 build/bin/Release/tatum --show-config default
 
-# 交互式汇编前端（命令参考见 reference/tatum-dbg.md）
+# interactive assembly front end (command reference in reference/tatum-dbg.md)
 build/bin/Release/tatum-dbg
 build/bin/Release/tatum-dbg -b 64
 
-# 反汇编一个 flat binary（P12，ADR-0053）
+# disassemble a flat binary (P12, ADR-0053)
 build/bin/Release/tatum --disasm out.bin
 build/bin/Release/tatum --disasm out.bin --disasm-bits 16 --base 0x100
 
-# 16 位 DOS：OMF 对象 → MZ EXE（默认）或 .COM（ADR-0223）
+# 16-bit DOS: OMF object → MZ EXE (default) or .COM (ADR-0223)
 build/bin/Release/tatum -f omf --syntax nasm -o app.obj app.asm
 build/bin/Release/tatum-link -o app.exe app.obj
 build/bin/Release/tatum-link -o app.com app.obj
 
-# 组（GRPDEF/DGROUP，ADR-0223 D9）：组员在最终节序中必须连续
+# groups (GRPDEF/DGROUP, ADR-0223 D9): members must be contiguous in the final section order
 build/bin/Release/tatum -f omf --syntax nasm -o grp.obj \
     tests/link/fixtures/omf16_group.asm
 build/bin/Release/tatum -f omf --syntax nasm -o grp_lib.obj \
     tests/link/fixtures/omf16_group_lib.asm
 build/bin/Release/tatum-link -o grp.exe grp.obj grp_lib.obj
 
-# 公共符号（COMDEF，ADR-0223 D11）：链接进 .common（唯一组时并入 DGROUP，D12）
+# common symbols (COMDEF, ADR-0223 D11): linked into .common (merged into DGROUP when a single group, D12)
 build/bin/Release/tatum -f omf --syntax nasm -o common.obj \
     tests/link/fixtures/omf16_common.asm
 build/bin/Release/tatum -f omf --syntax nasm -o common_lib.obj \
     tests/link/fixtures/omf16_common_lib.asm
 build/bin/Release/tatum-link -e start -o common.exe common.obj common_lib.obj
 
-# 归档（tatum-ar，ADR-0226/0227）：OMF 对象 → Microsoft Library，供 -l 拉取
-build/bin/Release/tatum-ar r app.lib app.obj lib.obj  # 不存在则创建
-build/bin/Release/tatum-ar r app.lib new.obj  # 已存在则合并：同名原位替换、新成员追加
-build/bin/Release/tatum-ar d app.lib lib.obj  # 删除成员（可删空，余两个链接成员）
-build/bin/Release/tatum-ar t app.lib          # 每行一个成员名
-build/bin/Release/tatum-ar x app.lib lib.obj  # 提取到当前目录
+# archiving (tatum-ar, ADR-0226/0227): OMF objects → Microsoft Library, pulled by -l
+build/bin/Release/tatum-ar r app.lib app.obj lib.obj  # create if absent
+build/bin/Release/tatum-ar r app.lib new.obj  # merge if present: same-named replaced in place, new appended
+build/bin/Release/tatum-ar d app.lib lib.obj  # delete member (may empty it, two linker members remain)
+build/bin/Release/tatum-ar t app.lib          # one member name per line
+build/bin/Release/tatum-ar x app.lib lib.obj  # extract to the current directory
 build/bin/Release/tatum-link -e start -o app.exe -l app.lib app.obj
 ```
 
-选项语义、stdout/stderr 分流与退出码属公开契约（INV-07），以 `keywords.md`、`reference/tatum-dbg.md` 与 CLI Golden 为准。`tatum-dbg` 的标准和输入管道等价于脚本模式：提示符只在标准输入与标准输出都是终端时输出。
+Option semantics, stdout/stderr split and exit codes are a public contract (INV-07), governed by `keywords.md`, `reference/tatum-dbg.md` and CLI Golden. `tatum-dbg`'s stdin pipe is equivalent to script mode: the prompt is printed only when both stdin and stdout are terminals.
 
-## 5. 发布
+## 5. Release
 
-当前**无打包、无安装器、无 CI 发布流水线**（见 `technology-selection.md` §5）。发布即「在目标平台构建并通过完整 ctest 后分发可执行文件」：
+There is currently **no packaging, no installer and no CI release pipeline** (see `technology-selection.md` §5). Release means "build on the target platform, pass the full ctest, then distribute the executable":
 
-1. 确认 `master` 全绿（Debug + Release，全量 ctest）。
-2. 确认 `git status` 干净，生成物与 `--check` 一致。
-3. 记录发布提交哈希与构建平台、编译器版本到 `development-log.md`。
-4. 分发 `build/bin/Release/tatum`、`build/bin/Release/tatum-dbg`、
-   `build/bin/Release/tatum-link` 与 `build/bin/Release/tatum-ar`。
+1. Confirm `master` all-green (Debug + Release, full ctest).
+2. Confirm `git status` clean and generated artifacts consistent with `--check`.
+3. Record the release commit hash, build platform and compiler version in `development-log.md`.
+4. Distribute `build/bin/Release/tatum`, `build/bin/Release/tatum-dbg`, `build/bin/Release/tatum-link` and `build/bin/Release/tatum-ar`.
 
-版本号变更按 `technology-selection.md` §6，属 L2 变更。
+Version-number changes follow `technology-selection.md` §6 and are L2 changes.
 
-### 5.1 文档中心发布（hexminds.com）
+### 5.1 Docs-site release (hexminds.com)
 
-文档中心 <https://tatum.hexminds.com> **统一发布到 hexminds.com** 的 `/var/www/tatum/`，由 nginx 以子域名提供。**GitHub Actions 不是发布依赖**：`.github/workflows/docs-deploy.yml` 只保留手动触发作为备用，Actions 的账单/限额问题不影响发布，也不作为发布成功与否的判据。
+The docs site <https://tatum.hexminds.com> is **published uniformly to hexminds.com** at `/var/www/tatum/`, served by nginx as a subdomain. **GitHub Actions is not a release dependency**: `.github/workflows/docs-deploy.yml` retains only a manual trigger as a backup; Actions billing/limits do not affect publishing and are not the criterion of release success.
 
-在干净工作区、`master` 已推送的前提下：
+With a clean working tree and `master` pushed:
 
-1. 构建站点：
+1. Build the site:
 
    ```sh
    cd website
@@ -441,69 +385,67 @@ build/bin/Release/tatum-link -e start -o app.exe -l app.lib app.obj
    npm run docs:build
    ```
 
-2. 本地校验：`python tools/docs/check_doc_links.py --site --docs website/.docs` 通过，且 `website/.vitepress/dist/index.html` 存在。
+2. Verify locally: `python tools/docs/check_doc_links.py --site --docs website/.docs` passes, and `website/.vitepress/dist/index.html` exists.
 
-3. 备份线上旧版（保留一份用于回滚）：
+3. Back up the live old version (keep one for rollback):
 
    ```sh
    ssh <deploy-user>@hexminds.com \
      "rm -rf /var/www/tatum.old && cp -a /var/www/tatum /var/www/tatum.old"
    ```
 
-4. 上传新构建：
+4. Upload the new build:
 
    ```sh
    rsync -az --delete website/.vitepress/dist/ \
      <deploy-user>@hexminds.com:/var/www/tatum/
    ```
 
-5. 属性恢复（按服务器实际账号，当前为 `deploy:deploy`）：
+5. Restore attributes (per the actual server account, currently `deploy:deploy`):
 
    ```sh
    ssh <deploy-user>@hexminds.com "chown -R deploy:deploy /var/www/tatum"
    ```
 
-6. 线上校验：
+6. Verify live:
 
    ```sh
    curl -I https://tatum.hexminds.com/
    curl -I https://tatum.hexminds.com/guide-user-manual.html
    ```
 
-   并比较本地与线上 `index.html` 的 SHA-256；两者一致、关键页面返回 200 才算发布成功。
+   And compare the SHA-256 of local and live `index.html`; release succeeds only when they match and key pages return 200.
 
-7. 回滚：确认 `/var/www/tatum.old` 可用后，把它换回 `/var/www/tatum`，或按上一个发布提交重新构建后再走 1–6。
+7. Rollback: once `/var/www/tatum.old` is confirmed usable, swap it back to `/var/www/tatum`, or rebuild from the previous release commit and repeat 1–6.
 
-约束：
+Constraints:
 
-- 主机、账号、密钥、指纹不入库；使用现有部署账号与 SSH agent。
-- 发布前确认 `git status` 干净；发布后把提交哈希、时间与校验结果写进 `development-status.md` 或当轮交接记录。
-- 不再以 Actions 运行结果判断发布状态；以线上哈希与 HTTP 200 为准。
+- Host, account, key and fingerprint are not checked in; use the existing deploy account and SSH agent.
+- Confirm `git status` clean before release; after release record the commit hash, time and verification result in `development-status.md` or that round's handoff record.
+- Release status is no longer judged by Actions results; the live hash and HTTP 200 are authoritative.
 
-## 6. 回滚
+## 6. Rollback
 
-- **代码回滚**：新提交做反向修改，不用 `reset --hard`（`branching-strategy.md` §6）。
-- **构建产物回滚**：按发布记录中的提交哈希重新构建，不做二进制缓存。
-- **文档回滚**：同样走新提交；`Deprecated` 状态用于保留而非删除历史。
+- **Code rollback**: make a reverse change in a new commit, do not use `reset --hard` (`branching-strategy.md` §6).
+- **Build-artifact rollback**: rebuild from the commit hash in the release record, no binary caching.
+- **Docs rollback**: likewise via a new commit; the `Deprecated` status preserves rather than deletes history.
 
-## 7. 监控与诊断
+## 7. Monitoring and diagnostics
 
-无服务端、无监控指标。诊断依赖：
+No server, no monitoring metrics. Diagnostics rely on:
 
-- 退出码：`0` 成功，非 `0` 为错误（`1` 有错误诊断、`2` 致命：用法错误或内存分配失败；具体口径见 `keywords.md` §7 与 §7.3）。
-- stderr：诊断必须带源位置（INV-06）、且恒带稳定码，形如`文件:行:列: error[AS014]: 消息`——码是必需契约，不存在无码形态（ADR-0056 D9，码表见 `diagnostics.md`）；无文件上下文的用法错误为 `tatum: error[CL005]: 消息`。
-- 抑制：`--suppress <码|前缀>`（或环境变量 `TATUM_SUPPRESS`、配置文件 `"suppress"` 键）可关掉 `warning` 与 `note`，三来源取并集；`error` 不可抑制，指定 error 码直接 `error[CL017]` 退 2。抑制是原地丢弃（不输出、不计数），生效表见 `--show-config actual`（ADR-0057）。
-- `--show-config actual`：排查配置合并结果。
-- `--dump-tokens`：排查词法层问题。
-- `--disasm <file.bin>`：把一份 flat binary 反汇编成`地址  字节  文本` 三列。`--disasm-bits <16|32|64>` 指定解码位宽（缺省 16），`--base <addr>` 指定镜像起始地址（缺省 0，影响分支目标与地址列）。它只读输入、不写产物，因此与 `-o`/`--list`/`--emit-asm`/ `--dump-tokens`/`--show-config` 互斥；认不出的字节按 `db 0xXX` 原样列出，不静默跳过。64 位 RIP 相对寻址在行尾标 `; rip-rel`（源语言没有对应写法，该条不满足往返判据）。`tatum-dbg` 的 `U` 命令与它共用同一个渲染函数。覆盖范围（传统映射、VEX、EVEX 三批均已实现）见 `design-disassembler.md` §7。
-- 反汇编诊断（`DS001`–`DS005`，ADR-0058）：`--disasm` 认不出字节时在 stderr 说明原因——未知操作码 / 指令截断 / 只有前缀 / 「是合法 x86 但 Tatum 写不出来」，运行末尾再补一条汇总（多少字节留作数据、各类各多少条）。默认开、按类只报首条，坐标是**输入文件 + 字节偏移**（`s.bin:+0x1A:`）；`--suppress
-  DS` 可整体关闭，`--suppress DS001` 只关某一类（被抑制的类不进汇总）。
-  **`--disasm` 读配置文件**（与批处理一致），因此 `tatum.jsonc` 非法时会报 `CL013` 退 2 而不是照常输出——要用它绕开配置，写 `--no-config`。
-- 抑制统计（`--show-suppressed`，ADR-0059）：打开后运行末尾补一条 `tatum: note[CL020]: suppressed 15 diagnostics: AS014 x3, PP072 x12`，说明这次丢弃了多少条、分别是什么码。被抑制的诊断**仍然丢弃**（不输出、不计数、不影响退出码），这条统计只是自查通道，且**绕过抑制表**——写了 `--suppress CL` 也照发。批处理与 `--disasm` 两条出口都生效。按文件抑制**不做**：Tatum 一次只编一个文件，`--suppress` 本来就是单文件粒度（ADR-0059 D1）。
-- 交互前端诊断（`DB001`–`DB008`，ADR-0058 D6）：`tatum-dbg` 的工具级消息（启动参数、命令参数、地址越界、写文件失败、未知命令）渲染成 `tatum-dbg: error[DB00x]: …`，语句本身的错仍是 `<dbg>:<会话语句序号>: error[ASxxx]: …`。**退出码不由诊断驱动**：会话里出过错仍退 0，只有启动参数错才退 2；交互会话不设错误上限（连打多条错命令不会被「too many errors」闸住）。码表与查码见 [`diagnostics.md`](./diagnostics.md)。
+- Exit codes: `0` success, non-`0` errors (`1` has error diagnostics, `2` fatal: usage error or allocation failure; details in `keywords.md` §7 and §7.3).
+- stderr: diagnostics must carry a source location (INV-06) and always a stable code, in the form `file:line:col: error[AS014]: message` — the code is a required contract, there is no uncoded form (ADR-0056 D9, code table in `diagnostics.md`); a usage error with no file context is `tatum: error[CL005]: message`.
+- Suppression: `--suppress <code|prefix>` (or env var `TATUM_SUPPRESS`, config key `"suppress"`) turns off `warning` and `note`, three sources unioned; `error` cannot be suppressed, specifying an error code gives `error[CL017]` exit 2. Suppression drops in place (no output, no count), effective table in `--show-config actual` (ADR-0057).
+- `--show-config actual`: inspect the merged config result.
+- `--dump-tokens`: inspect lexer-layer problems.
+- `--disasm <file.bin>`: disassemble a flat binary into three columns `address  bytes  text`. `--disasm-bits <16|32|64>` sets decode width (default 16), `--base <addr>` sets the image start address (default 0, affects branch targets and the address column). It only reads input and writes no artifact, so it is mutually exclusive with `-o`/`--list`/`--emit-asm`/`--dump-tokens`/`--show-config`; unrecognized bytes are listed verbatim as `db 0xXX`, never silently skipped. 64-bit RIP-relative addressing is marked `; rip-rel` at line end (the source language has no equivalent, so that line does not satisfy the round-trip criterion). `tatum-dbg`'s `U` command shares the same render function. Coverage (legacy map, VEX, EVEX — all three batches implemented) is in `design-disassembler.md` §7.
+- Disassembly diagnostics (`DS001`–`DS005`, ADR-0058): when `--disasm` cannot recognize bytes it explains why on stderr — unknown opcode / truncated instruction / prefix only / "legal x86 but not writable by Tatum" — plus a summary at run end (how many bytes left as data, how many of each class). On by default, first item per class only, coordinates are **input file + byte offset** (`s.bin:+0x1A:`); `--suppress DS` turns it off entirely, `--suppress DS001` only one class (suppressed classes are excluded from the summary). **`--disasm` reads the config file** (consistent with batch mode), so an illegal `tatum.jsonc` reports `CL013` exit 2 rather than outputting as usual — write `--no-config` to bypass config.
+- Suppression statistics (`--show-suppressed`, ADR-0059): when enabled, the run ends with `tatum: note[CL020]: suppressed 15 diagnostics: AS014 x3, PP072 x12`, stating how many were dropped and by which codes. Suppressed diagnostics are **still dropped** (no output, no count, no exit-code effect); this statistic is only a self-check channel and **bypasses the suppression table** — it is emitted even with `--suppress CL`. Effective for both batch and `--disasm` exits. Per-file suppression is **not done**: Tatum assembles one file at a time, so `--suppress` is already single-file granularity (ADR-0059 D1).
+- Interactive front-end diagnostics (`DB001`–`DB008`, ADR-0058 D6): `tatum-dbg`'s tool-level messages (startup args, command args, out-of-range address, file-write failure, unknown command) render as `tatum-dbg: error[DB00x]: …`, while errors in the statements themselves remain `<dbg>:<session-stmt-seq>: error[ASxxx]: …`. **Exit codes are not driven by diagnostics**: errors in a session still exit 0, only a startup-argument error exits 2; interactive sessions have no error cap (many bad commands in a row are not stopped by a "too many errors" gate). Code table and lookup are in [`diagnostics.md`](./diagnostics.md).
 
-## 8. 备份与容灾
+## 8. Backup and disaster recovery
 
-副本有两处：本地 git 仓库 + 工作区，以及远端 `origin`（`https://github.com/hexminds/tatum.git`）。**只提交不推送等于仍然只有一份**——2026-11-21 曾积压 13 个提交未推，这正是当时记录的「最大的运维风险」；现在口径是**收口即推送**：一个批次（或一张卡）提交完就 `git push`，不要攒。
+There are two copies: the local git repo plus working tree, and the remote `origin` (`https://github.com/hexminds/tatum.git`). **Committing without pushing still means only one copy** — on 2026-11-21 there were 13 unpushed commits, recorded then as "the biggest operations risk"; the current rule is **push at closeout**: push right after a batch (or a card) is committed, do not accumulate.
 
-并发开发的注意事项：`master` 与实验分支（如 `exp/modern-macro`）各自跟踪远端同名分支，推送前用 `git status -sb` 确认 `ahead` 数量与当前分支。
+Note for concurrent development: `master` and experimental branches (e.g. `exp/modern-macro`) each track their remote branch of the same name; before pushing use `git status -sb` to confirm the `ahead` count and current branch.

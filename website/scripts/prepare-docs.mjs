@@ -31,17 +31,6 @@ const repoUrl = 'https://github.com/hexminds/tatum'
 // 与 .vitepress/config.mts 的 repoBranch 保持一致；站点构建时用于站外链接。
 const repoBranch = 'master'
 
-const BT = '`'
-
-// 已知缺陷行的定点修复；按文件路径 + 原文精确定位，找不到时跳过并告警。
-const repairs = [
-  {
-    file: 'traceability.md',
-    from: `「\\${BT}7, 7\\${BT} 不存在」`,
-    to: `「${BT}7, 7${BT} 不存在」`
-  }
-]
-
 function quoteTitleLine(line) {
   const matched = /^(\s*title:\s*)(.+?)\s*$/.exec(line)
   if (!matched) return line
@@ -203,16 +192,7 @@ function rewriteAgentsSource(source) {
 }
 
 function rewriteMarkdown(relPath, source, srcDir) {
-  let output = sanitizeFrontmatter(source)
-  for (const repair of repairs) {
-    if (repair.file !== relPath) continue
-    if (!output.includes(repair.from)) {
-      console.warn(`[prepare-docs] 修复目标已变化，跳过：${relPath}`)
-      continue
-    }
-    output = output.replace(repair.from, repair.to)
-  }
-  return rewriteRepoLinks(relPath, output, srcDir)
+  return rewriteRepoLinks(relPath, sanitizeFrontmatter(source), srcDir)
 }
 
 function copyDir(from, to, srcDir, rel = '') {

@@ -1,105 +1,143 @@
 ---
-title: 项目宪章
+title: Project Charter
 doc_id: CHARTER
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-12
 category: overview
 source_of_truth: true
 ---
 
-# 项目宪章
+# Project Charter
 
-> 本文件是**范围与不变量的唯一出处**。与 [`AGENTS.md`](../AGENTS.md) 的分工：宪章说「做什么、不做什么、什么永远不能破」，[`AGENTS.md`](../AGENTS.md) 说「具体怎么做、怎么验证」。两者冲突时以宪章为准，并把冲突登记到交接记录的偏离项。
+> This file is the **single source of truth for scope and invariants**. Division of
+> labour with [`AGENTS.md`](../AGENTS.md): the charter says "what to do, what not to do,
+> and what must never break"; [`AGENTS.md`](../AGENTS.md) says "how to do it concretely
+> and how to verify it". If the two conflict, the charter wins and the conflict is
+> recorded as a deviation in the handoff record.
 
-## 1. 愿景
+## 1. Vision
 
-做一门**语法清晰、行为可解释、易于扩展**的 x86 汇编语言，以及一个能在 Windows / Linux / macOS 上稳定产出目标文件的汇编器。不追求与既有汇编器语法兼容；追求同一份源码在任何平台上产生同一份字节。
+To build an x86 assembly language that is **clear in syntax, explainable in behavior
+and easy to extend**, together with an assembler that reliably produces object files on
+Windows / Linux / macOS. We do not seek syntax compatibility with existing assemblers;
+we seek that the same source produces the same bytes on every platform.
 
-## 2. 做什么
+## 2. What we do
 
-| 能力 | 当前状态 | 权威文档 |
+| Capability | Current status | Authoritative doc |
 | --- | --- | --- |
-| 预处理语言：宏、条件、包含、上下文栈 | 已实现 | [`keywords.md`](keywords.md)、[`macro-system.md`](macro-system.md) |
-| 词法分析与 DFA 文档化 | 已实现 | [`syntax-v0.1.md`](syntax-v0.1.md) §2.5 |
-| 指令表驱动的编码（含 AVX-512、APX 与历史指令族；规模由 `tools/insns.dat` 实测，见 [`development-status.md`](development-status.md)） | 已实现 | [`design-insn-tables.md`](design-insn-tables.md)、[`syntax-v0.1.md`](syntax-v0.1.md) §9 |
-| AVX-512F 主体、掩码、元组类型 | 已实现 | [`syntax-v0.1.md`](syntax-v0.1.md) §9 |
-| 目标文件输出：ELF64/ELF32、COFF（win64/win32）、Mach-O 64/32、16/32 位 OMF | 已实现 | [`design-object-files.md`](design-object-files.md) |
-| 链接：PE32+/PE32、ELF64/ELF32（静态与 glibc 动态）、Mach-O 64/32（静态与 libSystem 动态） | 已实现 | [`design-linker.md`](design-linker.md)、[ADR-0219](adr/0219-linker-introduction.md) |
-| 链接：16 位 OMF → MZ/`.COM`、32 位 OMF → PE32、Microsoft Library 按需拉取 | 已实现 | [`design-linker.md`](design-linker.md)、[ADR-0223](adr/0223-omf-dos-linking.md)～[ADR-0225](adr/0225-omf32-linking.md) |
-| 归档工具 `tatum-ar`：创建/合并、删除、列成员、提取 | 已实现 | [`design-linker.md`](design-linker.md) §18、[ADR-0226](adr/0226-ar-archive-writer.md)、[ADR-0227](adr/0227-ar-incremental.md) |
-| 反汇编：`--disasm` 与 `tatum-dbg` 的 `U`，与汇编器共享 `insns.dat` | 已实现 | [`design-disassembler.md`](design-disassembler.md)、[ADR-0053](adr/0053-disassembler-shared-tables.md) |
-| 离线有限子集解释执行与交互式前端 `tatum-dbg` | 已实现 | [`design-execution-engine.md`](design-execution-engine.md)、[ADR-0052](adr/0052-interactive-assembler-frontend.md) |
-| 统一配置系统与 `--show-config` | 已实现 | [`keywords.md`](keywords.md) §7 |
+| Preprocessing language: macros, conditionals, includes, context stack | Implemented | [`keywords.md`](keywords.md), [`macro-system.md`](macro-system.md) |
+| Lexing and DFA documentation | Implemented | [`syntax-v0.1.md`](syntax-v0.1.md) §2.5 |
+| Instruction-table-driven encoding (incl. AVX-512, APX and historical instruction families; scale measured from `tools/insns.dat`, see [`development-status.md`](development-status.md)) | Implemented | [`design-insn-tables.md`](design-insn-tables.md), [`syntax-v0.1.md`](syntax-v0.1.md) §9 |
+| AVX-512F body, masks, tuple types | Implemented | [`syntax-v0.1.md`](syntax-v0.1.md) §9 |
+| Object-file output: ELF64/ELF32, COFF (win64/win32), Mach-O 64/32, 16/32-bit OMF | Implemented | [`design-object-files.md`](design-object-files.md) |
+| Linking: PE32+/PE32, ELF64/ELF32 (static and glibc dynamic), Mach-O 64/32 (static and libSystem dynamic) | Implemented | [`design-linker.md`](design-linker.md), [ADR-0219](adr/0219-linker-introduction.md) |
+| Linking: 16-bit OMF → MZ/`.COM`, 32-bit OMF → PE32, Microsoft Library on-demand pulls | Implemented | [`design-linker.md`](design-linker.md), [ADR-0223](adr/0223-omf-dos-linking.md)–[ADR-0225](adr/0225-omf32-linking.md) |
+| Archiver `tatum-ar`: create/merge, delete, list members, extract | Implemented | [`design-linker.md`](design-linker.md) §18, [ADR-0226](adr/0226-ar-archive-writer.md), [ADR-0227](adr/0227-ar-incremental.md) |
+| Disassembly: `--disasm` and `tatum-dbg`'s `U`, sharing `insns.dat` with the assembler | Implemented | [`design-disassembler.md`](design-disassembler.md), [ADR-0053](adr/0053-disassembler-shared-tables.md) |
+| Offline finite-subset interpretation and interactive front end `tatum-dbg` | Implemented | [`design-execution-engine.md`](design-execution-engine.md), [ADR-0052](adr/0052-interactive-assembler-frontend.md) |
+| Unified configuration system and `--show-config` | Implemented | [`keywords.md`](keywords.md) §7 |
 
-## 3. 不做什么（Non-goals）
+## 3. What we do not do (Non-goals)
 
-以下方向**明确不做**；要改变需 L3 授权 + `Accepted` ADR：
+The following directions are **explicitly out of scope**; changing them requires L3
+authorization plus an `Accepted` ADR:
 
-1. **不做 NASM 语法兼容层。** 可参考其设计，但不以其行为为本项目标准。
-2. **不做加载器。** 链接器由 [ADR-0219](adr/0219-linker-introduction.md) 授权的 `tatum-link` 提供，范围以该 ADR 为准；其余链接需求仍可交给系统链接器。
-3. **不做独立的通用反汇编器产品。** 反汇编能力限定为与汇编器共享 `insns.dat` 的表逆用、`--disasm` 输出与 `tatum-dbg` 的 `U` 转储，范围以 [ADR-0053](adr/0053-disassembler-shared-tables.md) / [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md) 为准；编码可逆性不作为独立产品目标。
-4. **不做 JIT / 宿主原生代码生成。** 汇编器仍是离线工具；离线有限子集的解释执行由 ADR-0112 单独授权，范围见 [`design-execution-engine.md`](design-execution-engine.md)。
-5. **不做 IDE / 图形界面。** `docs/web/` 下的演示器只用于文档可视化，不是产品。
-6. **不引入第三方运行时依赖。** 见 INV-05。
-7. **不做部分历史/厂商指令族。** MPX（`bnd*`）、RTM/HLE（`xbegin` 一族）、Cyrix EMMI/SMM、VIA PadLock、287/LOADALL、AMD LWP，以及 Intel FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS、TXT `getsec`、SMM `rsm`、已移除的 `pcommit` 与未公开 `udb/udw` 不提供编码，汇编时按未知助记符报 `AS121`；范围与理由见 [ADR-0202](adr/0202-system-vendor-scope.md)。
+1. **No NASM syntax compatibility layer.** Its design may inform ours, but its behavior
+   is not our standard.
+2. **No loader.** Linking is provided by `tatum-link` as authorized by
+   [ADR-0219](adr/0219-linker-introduction.md), scoped by that ADR; other linking needs
+   may still go to the system linker.
+3. **No standalone general-purpose disassembler product.** Disassembly is limited to
+   reverse use of the tables shared with the assembler, `--disasm` output and the
+   `tatum-dbg` `U` dump, scoped by [ADR-0053](adr/0053-disassembler-shared-tables.md) /
+   [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md); encoding reversibility is not an
+   independent product goal.
+4. **No JIT / host native code generation.** The assembler remains an offline tool;
+   offline finite-subset interpretation is authorized separately by ADR-0112, scoped in
+   [`design-execution-engine.md`](design-execution-engine.md).
+5. **No IDE / graphical interface.** The demo under `docs/web/` is for doc
+   visualization only, not a product.
+6. **No third-party runtime dependencies.** See INV-05.
+7. **No partial historical/vendor instruction families.** MPX (`bnd*`), RTM/HLE
+   (`xbegin` family), Cyrix EMMI/SMM, VIA PadLock, 287/LOADALL, AMD LWP, and Intel
+   FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS, TXT `getsec`, SMM `rsm`,
+   the removed `pcommit` and undocumented `udb/udw` are not encoded; assembling them
+   reports `AS121` as unknown mnemonics. Scope and rationale are in
+   [ADR-0202](adr/0202-system-vendor-scope.md).
 
-## 4. 原则
+## 4. Principles
 
-1. 正确性优先于实现便利性。
-2. 简单优先于不必要的抽象。
-3. 明确的行为优先于隐式行为。
-4. 特性之间保持一致：同一概念在不同助记符下行为一致。
-5. 跨平台实现优先；平台差异必须显式隔离（见 [`high-level-design.md`](high-level-design.md) §7）。
-6. 未经验证不得声称完成。
+1. Correctness takes priority over implementation convenience.
+2. Simplicity takes priority over unnecessary abstraction.
+3. Explicit behavior takes priority over implicit behavior.
+4. Consistency across features: the same concept behaves the same under different mnemonics.
+5. Cross-platform implementations take priority; platform differences must be explicitly
+   isolated (see [`high-level-design.md`](high-level-design.md) §7).
+6. Nothing may be claimed complete without verification.
 
-原则 1–3 在 [`AGENTS.md`](../AGENTS.md) §8 的禁止项中有对应条款；宪章在此重申，是因为它们约束的是**取舍**（要不要为兼容性牺牲正确性），而不只是编码风格。
+Principles 1–3 have corresponding clauses in the prohibitions of
+[`AGENTS.md`](../AGENTS.md) §8; the charter restates them here because they constrain
+**trade-offs** (whether to sacrifice correctness for compatibility), not just coding
+style.
 
-## 5. 不变量
+## 5. Invariants
 
-不变量是**任何变更都不得破坏**的性质。违反即视为 L3 变更，必须有 ADR 并说明为何值得破例。
+Invariants are properties that **no change may break**. Violating one is treated as an
+L3 change and requires an ADR explaining why an exception is worthwhile.
 
-| 编号 | 不变量 | 由什么保证 |
+| ID | Invariant | Guaranteed by |
 | --- | --- | --- |
-| INV-01 | 规范、实现、测试三者对同一行为的描述一致 | [`syntax-v0.1.md`](syntax-v0.1.md) §9 覆盖表 + CTest + `check_doc_cpu_names` |
-| INV-02 | 生成物不得手改，只能重新生成 | [`index.md`](index.md) §1.4 + 各 `--check` 脚本 |
-| INV-03 | 指令行为由数据表驱动，不硬编码在 C 代码里 | [`design-insn-tables.md`](design-insn-tables.md) 三层边界 + ADR-0001 |
-| INV-04 | 形式匹配按行序首匹配，行序属于语义 | ADR-0002 + Golden 用例 |
-| INV-05 | 构建只依赖 C11 标准库与 CMake；工具脚本只依赖 Python 3 标准库 | 依赖清单审查（[`technology-selection.md`](technology-selection.md)） |
-| INV-06 | 每条诊断必须带源位置（文件、行、列） | [`testing.md`](testing.md) 的诊断契约 + Golden |
-| INV-07 | CLI 的选项名、stdout/stderr 分流与退出码属于公开契约 | [`keywords.md`](keywords.md) + CLI Golden |
-| INV-08 | 同一份源码在 Windows / Linux / macOS 产出相同字节 | 跨平台测试 + [`high-level-design.md`](high-level-design.md) §7 |
+| INV-01 | Specification, implementation and tests describe the same behavior consistently | [`syntax-v0.1.md`](syntax-v0.1.md) §9 coverage table + CTest + `check_doc_cpu_names` |
+| INV-02 | Generated artifacts are never hand-edited, only regenerated | [`index.md`](index.md) §1.4 + each `--check` script |
+| INV-03 | Instruction behavior is data-table driven, not hardcoded in C | [`design-insn-tables.md`](design-insn-tables.md) three-layer boundary + ADR-0001 |
+| INV-04 | Formal matching selects the first match in row order; row order is semantics | ADR-0002 + Golden cases |
+| INV-05 | Builds depend only on the C11 standard library and CMake; tool scripts only on the Python 3 standard library | Dependency-list review ([`technology-selection.md`](technology-selection.md)) |
+| INV-06 | Every diagnostic must carry a source location (file, line, column) | [`testing.md`](testing.md) diagnostic contract + Golden |
+| INV-07 | CLI option names, stdout/stderr split and exit codes are a public contract | [`keywords.md`](keywords.md) + CLI Golden |
+| INV-08 | The same source produces identical bytes on Windows / Linux / macOS | Cross-platform tests + [`high-level-design.md`](high-level-design.md) §7 |
 
-## 6. 成功指标
+## 6. Success metrics
 
-| 指标 | 当前基线 | 判定方式 |
+| Metric | Current baseline | How judged |
 | --- | --- | --- |
 | Debug / Release ctest | 215 / 215 | `ctest --test-dir build -C <cfg>` |
-| `test_lang_asm` 检查项 | 3726 | 运行该测试的 stdout |
-| 构建告警 | 0 | 构建日志 `grep -ci warning` |
-| 生成物幂等 | 重新生成后零 diff | `git status --short` |
-| 指令覆盖 | 853 助记符 / 1462 形式 | `tools/insns.dat` 统计 |
+| `test_lang_asm` check items | 3726 | stdout of that test |
+| Build warnings | 0 | `grep -ci warning` on the build log |
+| Generated-artifact idempotence | zero diff after regeneration | `git status --short` |
+| Instruction coverage | 853 mnemonics / 1462 forms | `tools/insns.dat` count |
 
-数字只在 [`development-status.md`](development-status.md) 维护，本表写基线，不追着改。
+Numbers are maintained only in [`development-status.md`](development-status.md); this
+table records baselines and is not updated to chase them.
 
-## 7. 安全与隐私边界
+## 7. Security and privacy boundary
 
-汇编器处理的是**不可信输入**（任意 `.asm` 文件都可能含超长行、深层嵌套宏、循环包含或畸形字节），但**不执行**被汇编的代码、不联网、无账户。
+The assembler handles **untrusted input** (any `.asm` file may contain overlong lines,
+deeply nested macros, circular includes or malformed bytes), but **does not execute** the
+code it assembles, does not access the network and has no accounts.
 
-三条边界：
+Three boundaries:
 
-1. **不越界**：畸形输入不得导致越界读写或未定义行为。
-2. **不失控**：宏深度、包含层数、`%rep` 迭代都有显式上限，超限即诊断退出。
-3. **不越权**：只读写运行者指定的文件，不静默覆盖、不写用户目录之外。
+1. **No out-of-bounds:** malformed input must not cause out-of-bounds reads/writes or
+   undefined behavior.
+2. **No runaway:** macro depth, include depth and `%rep` iterations have explicit limits;
+   exceeding them exits with a diagnostic.
+3. **No privilege escalation:** read/write only files the runner specified; never
+   silently overwrite or write outside the user's directory.
 
-安全现状的诚实结论：**没有系统化的内存安全验证**（无 sanitizer 构建、无 fuzz 目标、无压力基线），属已知缺口。
+Honest conclusion on the current security posture: **there is no systematic memory-safety
+verification** (no sanitizer build, no fuzz targets, no stress baseline) — a known gap.
 
-完整威胁模型（T-01～T-10）、资源上限表、文件系统边界、诊断注入风险与安全测试清单见 [`security-privacy.md`](./security-privacy.md)——本文件只保留这三条边界，不重复细节。
+The full threat model (T-01–T-10), resource-limit table, filesystem boundary, diagnostic
+injection risk and security-test checklist are in [`security-privacy.md`](./security-privacy.md);
+this file keeps only the three boundaries and does not repeat the detail.
 
-## 8. 与其它文档的关系
+## 8. Relationship to other documents
 
-- 范围变化 → 改本文件 §2/§3，并在 [`plan/roadmap.md`](plan/roadmap.md) 调整任务组。
-- 不变量变化 → 必须先有 `Accepted` ADR，再改本表。
-- 具体规则与验证命令 → [`AGENTS.md`](../AGENTS.md)。
-- 术语 → [`glossary.md`](glossary.md)；选型理由 → [`technology-selection.md`](technology-selection.md) 与 `adr/`。
+- Scope changes → edit this file §2/§3 and adjust task groups in [`plan/roadmap.md`](plan/roadmap.md).
+- Invariant changes → an `Accepted` ADR is required first, then edit this table.
+- Concrete rules and verification commands → [`AGENTS.md`](../AGENTS.md).
+- Terminology → [`glossary.md`](glossary.md); selection rationale →
+  [`technology-selection.md`](technology-selection.md) and `adr/`.

@@ -1,7 +1,7 @@
 ---
-title: Tatum 文档索引
+title: Tatum Documentation Index
 doc_id: INDEX
-version: 0.51
+version: 0.52
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -9,236 +9,234 @@ category: overview
 source_of_truth: true
 ---
 
-# 文档索引
+# Documentation Index
 
-> **本文件是文档地图，不是内容权威。** 每类事实的唯一出处见下表「单一事实源」列与 [`AGENTS.md`](../AGENTS.md) §6「单一事实源速查」。文档之间冲突时按 [`AGENTS.md`](../AGENTS.md) §1 的优先级处理：先停下来说明冲突的两个出处，不要自行「顺手统一」。
+> **This file is a document map, not a content authority.** The single source of truth for each class of fact is in the "Single source of truth" column below and [`AGENTS.md`](../AGENTS.md) §6 "Single source of truth quick reference". When documents conflict, follow the priority in [`AGENTS.md`](../AGENTS.md) §1: stop and state the two conflicting sources, do not "quietly unify" them yourself.
 
-文档框架按本项目需要组织：基线文档用 `00`–`09` 编号（编号即角色，改名不改号），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；决策的输入证据（外部依据登记、架构对比、编码兼容性说明、取证脚本）统一归 §1.5「依据与取证」，一律 `source_of_truth: false`，冲突时以被它引用的基线文档为准。本项目特有的文档单独成节登记，不占编号；测试与工具在 §1.6、§1.7 按真实目录登记，协作运行时在 §1.8。仓库根目录的 `CODE_OF_CONDUCT.md`、`COMMUNITY.md`、`CONTRIBUTING.md`、`SECURITY.md`、`SUPPORT.md` 是面向外部读者的门面文件，各有自身权威范围，不属于 `docs/` 受控文档集、不在本索引登记（社区平台/规则/决策路径的细项见 §1.2 的 `community.md`，入口导航见 `COMMUNITY.md`）；本索引与这些文件不互相覆盖。
+The document framework is organized for this project: baseline documents use `00`–`09` numbering (the number is the role, renaming does not change the number), the rest are grouped by purpose into `adr/`, `plan/`, `process/`, `reference/`; the input evidence for decisions (external-source registry, architecture comparisons, encoding-compatibility notes, forensic scripts) is registered centrally in §1.5 "Evidence and forensics", all with `source_of_truth: false`, and conflicts are resolved in favor of the baseline document that cites them. Project-specific documents are registered in their own section without a number; tests and tools are registered by real directory in §1.6 and §1.7, and collaboration runtime in §1.8. The repo-root files `CODE_OF_CONDUCT.md`, `COMMUNITY.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md` are front-door files for external readers, each with its own authority scope; they are not part of the `docs/` controlled set and are not registered in this index (details of community platforms/rules/decision paths are in `community.md` §1.2, entry navigation in `COMMUNITY.md`); this index and those files do not override each other.
 
-本索引的登记边界：`docs/` 根目录的每份文档由 [`tests/check_docs.py`](../tests/check_docs.py) 强制登记到本索引 §1（含 §1.6 的两份生成物）；`adr/` 由 [`adr/README.md`](./adr/README.md) 逐份覆盖并由同一脚本校验；`comparison/` 由 [`comparison/README.md`](./comparison/README.md) 逐份覆盖并从本清单双向核对；`process/`、`plan/`、`reference/`、`onboarding/`、`external-tools/` 由本节表格逐份登记（依据类载体统一在 §1.5）。子目录各自的清单是本索引的**下钻入口**，两份清单交叉核对即可发现漏登记；下钻清单缺失时该目录视为未纳入受控文档集。
+Registration boundary of this index: every document in the `docs/` root is required by [`tests/check_docs.py`](../tests/check_docs.py) to be registered in §1 of this index (including the two generated artifacts in §1.6); `adr/` is covered document by document by [`adr/README.md`](./adr/README.md) and checked by the same script; `comparison/` is covered document by document by [`comparison/README.md`](./comparison/README.md) and cross-checked against this list; `process/`, `plan/`, `reference/`, `onboarding/`, `external-tools/` are registered document by document in the tables of this section (evidence-type carriers are registered uniformly in §1.5). Each subdirectory's own list is a **drill-down entry** of this index; cross-checking the two lists reveals missing registrations; a missing drill-down list means that directory is not part of the controlled document set.
 
-## 1. 文档地图
+## 1. Document map
 
-读者/贡献者角色缩写：**OWNER** = 项目负责人；**A** = AI Agent；**ARCH** = 架构设计师；**D** = 开发者；**T** = 测试人员；**REV** = 评审者；**SEC** = 安全评审者；**DOC** = 文档维护者；**REL** = 发布 / 维护负责人；**CONTRIB** = 新贡献者。职责、决策权与阅读路径见 [`roles.md`](./roles.md)；外部用户角色见 [`requirements.md`](./requirements.md) §3。
+Reader/contributor role abbreviations: **OWNER** = project owner; **A** = AI Agent; **ARCH** = architect; **D** = developer; **T** = tester; **REV** = reviewer; **SEC** = security reviewer; **DOC** = doc maintainer; **REL** = release/maintenance owner; **CONTRIB** = new contributor. Duties, decision authority and reading paths are in [`roles.md`](./roles.md); external user roles are in [`requirements.md`](./requirements.md) §3.
 
-### 1.1 基线文档
+### 1.1 Baseline documents
 
-| 文档 | 内容 | 状态 | 单一事实源 |
+| Document | Content | Status | Single source of truth |
 | --- | --- | --- | --- |
-| [`AGENTS.md`](../AGENTS.md) | AI 协作契约：优先级、每次任务前必做、红线、权限与分级速查 | Accepted | 否（摘要，细则在 `process/`） |
-| [`index.md`](./index.md) | 本文件：文档地图、阅读顺序、状态定义、frontmatter 约定、维护规则 | Accepted | **是（地图）** |
-| [`charter.md`](./charter.md) | 愿景、做什么、Non-goals、原则、不变量 INV-01～08、成功指标、安全边界摘要 | Accepted | **是（范围与不变量）** |
-| [`glossary.md`](./glossary.md) | 术语唯一定义与禁止用法 | Accepted | **是（术语）** |
-| [`requirements.md`](./requirements.md) | 104 条 FR + 8 条 NFR、编号与粒度规则、状态定义 | Accepted | **是（需求编号）** |
-| [`technology-selection.md`](./technology-selection.md) | 构建与语言选型、工具脚本、外部核对工具、依赖清单、暂不引入 | Accepted | **是（选型结论）** |
-| [`high-level-design.md`](./high-level-design.md) | 模块划分、记号模型、展开引擎、存储、公共 API 与诊断 | Accepted | **是（架构）** |
-| 低层设计（11 份） | [`language-specification.md`](./language-specification.md)、[`syntax-v0.1.md`](./syntax-v0.1.md)、[`keywords.md`](./keywords.md)、[`macro-system.md`](./macro-system.md)、[`design-insn-tables.md`](./design-insn-tables.md)、[`design-object-files.md`](./design-object-files.md)、[`design-linker.md`](./design-linker.md)、[`design-assembler-passes.md`](./design-assembler-passes.md)、[`design-text-pool.md`](./design-text-pool.md)、[`design-disassembler.md`](./design-disassembler.md)、[`design-execution-engine.md`](./design-execution-engine.md) | 低层设计：翻译单元与输出契约、语言行为、关键字、宏语义、指令表、目标文件、趟结构与松弛复用、文本所有权、反汇编、离线执行引擎（按主题拆分，不合并为单文件） | Accepted / Draft（见各文件） | **是（各主题契约，Draft 者除外）** |
-| [`traceability.md`](./traceability.md) | FR/NFR → 设计 → ADR → 实现 → 测试全链路矩阵；覆盖缺口 | Accepted | **是（需求覆盖）** |
-| [`security-privacy.md`](./security-privacy.md) | 信任边界、威胁模型 T-01～T-10、资源上限、文件系统边界、安全缺口 | Accepted | **是（安全与隐私）** |
-| [`operations.md`](./operations.md) | 环境要求、构建命令、本机限制、发布与回滚、备份风险 | Accepted | **是（构建与运维）** |
+| [`AGENTS.md`](../AGENTS.md) | AI collaboration contract: priority, must-dos before every task, red lines, permission and tiering quick reference | Accepted | No (summary, details in `process/`) |
+| [`index.md`](./index.md) | This file: document map, reading order, status definitions, frontmatter conventions, maintenance rules | Accepted | **Yes (map)** |
+| [`charter.md`](./charter.md) | Vision, what we do, Non-goals, principles, invariants INV-01–08, success metrics, security-boundary summary | Accepted | **Yes (scope and invariants)** |
+| [`glossary.md`](./glossary.md) | Unique term definitions and prohibited usages | Accepted | **Yes (terms)** |
+| [`requirements.md`](./requirements.md) | 104 FR + 8 NFR, numbering and granularity rules, status definitions | Accepted | **Yes (requirement numbering)** |
+| [`technology-selection.md`](./technology-selection.md) | Build/language selection, tool scripts, external cross-check tools, dependency list, deferred items | Accepted | **Yes (selection conclusions)** |
+| [`high-level-design.md`](./high-level-design.md) | Module layout, token model, expansion engine, storage, public API and diagnostics | Accepted | **Yes (architecture)** |
+| Low-level design (11 parts) | [`language-specification.md`](./language-specification.md), [`syntax-v0.1.md`](./syntax-v0.1.md), [`keywords.md`](./keywords.md), [`macro-system.md`](./macro-system.md), [`design-insn-tables.md`](./design-insn-tables.md), [`design-object-files.md`](./design-object-files.md), [`design-linker.md`](./design-linker.md), [`design-assembler-passes.md`](./design-assembler-passes.md), [`design-text-pool.md`](./design-text-pool.md), [`design-disassembler.md`](./design-disassembler.md), [`design-execution-engine.md`](./design-execution-engine.md) | Low-level design: translation unit and output contract, language behavior, keywords, macro semantics, instruction tables, object files, pass structure and relaxation reuse, text ownership, disassembly, offline execution engine (split by topic, not merged into a single file) | Accepted / Draft (see each file) | **Yes (per-topic contracts, except Draft)** |
+| [`traceability.md`](./traceability.md) | Full-chain matrix FR/NFR → design → ADR → implementation → test; coverage gaps | Accepted | **Yes (requirement coverage)** |
+| [`security-privacy.md`](./security-privacy.md) | Trust boundaries, threat model T-01–T-10, resource limits, filesystem boundary, security gaps | Accepted | **Yes (security and privacy)** |
+| [`operations.md`](./operations.md) | Environment requirements, build commands, local limits, release and rollback, backup risks | Accepted | **Yes (build and operations)** |
 
-**低层设计为何拆成多份**：本项目的低层契约分为语言行为、宏语义、指令表、目标文件、执行引擎等互不重叠的主题，合成一份会到 5000 行以上，且每次改动都冲突。因此按主题拆成上表 11 份，文件名即主题名；成熟度由各文件 frontmatter 的 `status` 表达，不决定归属。
+**Why low-level design is split into several documents**: this project's low-level contracts fall into non-overlapping topics such as language behavior, macro semantics, instruction tables, object files and execution engine; merging them would exceed 5000 lines and every change would conflict. Hence the 11 topic-based documents above, each filename being its topic name; maturity is expressed by each file's frontmatter `status` and does not determine placement.
 
-**旧编号 → 新名映射**（冻结台账中仍见旧名，供查阅）：`00-index.md`→`index.md`、`01-charter.md`→`charter.md`、`02-glossary.md`→`glossary.md`、`03-requirements.md`→`requirements.md`、`04-tech-selection.md`→`technology-selection.md`、`05-high-level-design.md`→`high-level-design.md`、`07-traceability.md`→`traceability.md`、`08-security-privacy.md`→`security-privacy.md`、`09-operations.md`→`operations.md`；原 `06` 组无编号前缀，文件名不变。另有两处缩写改名：`language-spec.md`→`language-specification.md`、`tech-selection.md`→`technology-selection.md`（同上）。决策见 [`ADR-0233`](./adr/0233-doc-names-no-numbering.md)。
-### 1.2 增补文档（本项目特有）
+**Old-number → new-name mapping** (old names still appear in frozen ledgers, for reference): `00-index.md`→`index.md`, `01-charter.md`→`charter.md`, `02-glossary.md`→`glossary.md`, `03-requirements.md`→`requirements.md`, `04-tech-selection.md`→`technology-selection.md`, `05-high-level-design.md`→`high-level-design.md`, `07-traceability.md`→`traceability.md`, `08-security-privacy.md`→`security-privacy.md`, `09-operations.md`→`operations.md`; the original `06` group had no number prefix and its filenames are unchanged. Two abbreviation renames: `language-spec.md`→`language-specification.md`, `tech-selection.md`→`technology-selection.md` (same as above). Decision in [`ADR-0233`](./adr/0233-doc-names-no-numbering.md).
 
-按职责分三组登记。分组只改变呈现，不代表契约层级；事实权威仍看「单一事实源」列。
+### 1.2 Supplemental documents (project-specific)
 
-**状态与历史**
+Registered in three groups by responsibility. Grouping changes only presentation, not contract hierarchy; fact authority still follows the "Single source of truth" column.
 
-| 文件 | 内容 | 状态 | 单一事实源 |
+**Status and history**
+
+| File | Content | Status | Single source of truth |
 | --- | --- | --- | --- |
-| [`development-status.md`](./development-status.md) | 当前状态快照：阶段、现状要点、最近 5 条、下一步、未收口遗留、关键数字（≤ 20 KB，唯一必读全文） | Accepted | **是（当前状态）** |
-| [`development-log.md`](./development-log.md) | 完整开发编年（append-only，含每批提交、验证结果与遗留） | Accepted | **是（历史事实）** |
-| [`development-plan.md`](./development-plan.md) | **已废弃**：拆分指引与章节对照（内容已移入 `plan/`） | Deprecated | 否（指引） |
-| [`superpowers/plans/*.md`](./superpowers/) | 独立计划的步骤、实施记录与 deferred minors | — | 否（独立计划） |
+| [`development-status.md`](./development-status.md) | Current-state snapshot: phase, key facts, latest 5 entries, next steps, open items, key numbers (≤ 20 KB, the only required full read) | Accepted | **Yes (current state)** |
+| [`development-log.md`](./development-log.md) | Full development chronicle (append-only, incl. every batch's commits, verification results and open items) | Accepted | **Yes (historical facts)** |
+| [`development-plan.md`](./development-plan.md) | **Deprecated**: split guide and section mapping (content moved to `plan/`) | Deprecated | No (guide) |
+| [`superpowers/plans/*.md`](./superpowers/) | Steps, implementation records and deferred minors of independent plans | — | No (independent plans) |
 
-**指南与入门**
+**Guides and onboarding**
 
-| 文件 | 内容 | 状态 | 单一事实源 |
+| File | Content | Status | Single source of truth |
 | --- | --- | --- | --- |
-| [`roles.md`](./roles.md) | 项目内部读者/贡献者角色：职责、决策权、阅读路径与角色代号 | Accepted | **是（角色与职责）** |
-| [`community.md`](./community.md) | 社区平台、讨论分类、参与规则、决策路径与官方渠道（GitHub only） | Accepted | **是（社区规则）** |
-| [`guide-onboarding.md`](./guide-onboarding.md) | 新人上手入口页：路线、最短闭环与十条禁区；详细内容见 `onboarding/` | Accepted | 否（指南） |
-| [`onboarding/README.md`](./onboarding/README.md) | 入门索引：许可边界、角色路线、四份主文档与完成标志 | Accepted | 否（指南） |
-| [`onboarding/01-environment.md`](./onboarding/01-environment.md) | 环境准备、首次构建、首次运行/测试与排错 | Accepted | 否（指南） |
-| [`onboarding/02-workflow.md`](./onboarding/02-workflow.md) | 变更分级、任务卡、DoR/DoD、TDD、验证矩阵、提交/评审与外部贡献 | Accepted | 否（指南） |
-| [`onboarding/03-codebase-tour.md`](./onboarding/03-codebase-tour.md) | 代码地图、主流水线、按改动类型找入口、`mov eax, 60` 追踪 | Accepted | 否（指南） |
-| [`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md) | 30 天逐日计划、每周验收与 capstone | Accepted | 否（指南） |
-| [`guide-add-instruction.md`](./guide-add-instruction.md) | 新增指令的流程、检查清单与陷阱库（1–50） | Accepted | 否（指南） |
-| [`guide-user-manual.md`](./guide-user-manual.md) | 用户手册：命令行、宏与元语句、伪指令、操作数与寻址、输出与限制，逐条带可复现示例 | Draft | 否（手册） |
+| [`roles.md`](./roles.md) | Internal reader/contributor roles: duties, decision authority, reading paths and role codes | Accepted | **Yes (roles and duties)** |
+| [`community.md`](./community.md) | Community platforms, discussion categories, participation rules, decision paths and official channels (GitHub only) | Accepted | **Yes (community rules)** |
+| [`guide-onboarding.md`](./guide-onboarding.md) | Newcomer entry page: route, shortest closed loop and ten forbidden zones; detail in `onboarding/` | Accepted | No (guide) |
+| [`onboarding/README.md`](./onboarding/README.md) | Onboarding index: license boundary, role routes, four main docs and completion markers | Accepted | No (guide) |
+| [`onboarding/01-environment.md`](./onboarding/01-environment.md) | Environment setup, first build, first run/test and troubleshooting | Accepted | No (guide) |
+| [`onboarding/02-workflow.md`](./onboarding/02-workflow.md) | Change tiering, task cards, DoR/DoD, TDD, verification matrix, commit/review and external contribution | Accepted | No (guide) |
+| [`onboarding/03-codebase-tour.md`](./onboarding/03-codebase-tour.md) | Code map, main pipeline, finding an entry by change type, tracing `mov eax, 60` | Accepted | No (guide) |
+| [`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md) | 30-day daily plan, weekly acceptance and capstone | Accepted | No (guide) |
+| [`guide-add-instruction.md`](./guide-add-instruction.md) | Flow, checklists and pitfall library (1–50) for adding an instruction | Accepted | No (guide) |
+| [`guide-user-manual.md`](./guide-user-manual.md) | User manual: CLI, macros and meta-statements, pseudo-ops, operands and addressing, output and limits, each with reproducible examples | Draft | No (manual) |
 
-**规范与工具**
+**Specifications and tools**
 
-| 文件 | 内容 | 状态 | 单一事实源 |
+| File | Content | Status | Single source of truth |
 | --- | --- | --- | --- |
-| [`testing.md`](./testing.md) | 测试策略、目录组织、验证矩阵、外部核对工具与报告格式 | Accepted | **是（测试策略）** |
-| [`context-map.md`](./context-map.md) | 上下文定位图：文档章节 → 起始行 → 约体量，用于按需读取（由 `tools/gen_context_map.py` 生成） | Accepted | 否（导航） |
-| [`c-coding-style.md`](./c-coding-style.md) | C 代码风格、命名、内存与函数设计约定 | Accepted | **是（代码风格）** |
-| [`external-tools/nasm-bugs.md`](./external-tools/nasm-bugs.md) | NASM 等外部工具缺陷台账（append-only，编号沿用 BUG-NNN；ADR-0203） | Accepted | **是（外部工具缺陷）** |
-| [`design-execution-engine.md`](./design-execution-engine.md) | 离线执行引擎设计：16/32/64 寄存器模型、64 KiB 扁平内存、整数白名单、标志语义、单步与 `R`/`T`/`G` 命令契约、DB012/DB013 口径（ADR-0112 授权，TC-159/160 实施）；§8.1 增补 `E`/`P`/`F` 与 `D` 数据源统一（ADR-0113 / TC-161）；§8.2 增补 `C` 条件断点与 `M` 只写观察点（ADR-0114 / TC-162） | Draft | 否（Draft 无约束力） |
+| [`testing.md`](./testing.md) | Test strategy, directory organization, verification matrix, external cross-check tools and report format | Accepted | **Yes (test strategy)** |
+| [`context-map.md`](./context-map.md) | Context-location map: document section → start line → approximate size, for on-demand reading (generated by `tools/gen_context_map.py`) | Accepted | No (navigation) |
+| [`c-coding-style.md`](./c-coding-style.md) | C coding style, naming, memory and function-design conventions | Accepted | **Yes (code style)** |
+| [`external-tools/nasm-bugs.md`](./external-tools/nasm-bugs.md) | Bug ledger for NASM and other external tools (append-only, BUG-NNN numbering; ADR-0203) | Accepted | **Yes (external-tool bugs)** |
+| [`design-execution-engine.md`](./design-execution-engine.md) | Offline execution-engine design: 16/32/64 register model, 64 KiB flat memory, integer whitelist, flag semantics, single-step and `R`/`T`/`G` command contract, DB012/DB013 semantics (ADR-0112 authorization, TC-159/160 implementation); §8.1 adds `E`/`P`/`F` and unified `D` data source (ADR-0113 / TC-161); §8.2 adds `C` conditional breakpoints and `M` write-only watchpoints (ADR-0114 / TC-162) | Draft | No (Draft is not binding) |
 
-### 1.3 决策
+### 1.3 Decisions
 
-| 路径 | 内容 | 状态 | 单一事实源 |
+| Path | Content | Status | Single source of truth |
 | --- | --- | --- | --- |
-| [`adr/README.md`](./adr/README.md) | ADR 规则、状态机与全量索引 | Accepted | 否（索引） |
-| [`adr/0000-template.md`](./adr/0000-template.md) | ADR 模板 | Proposed | 否 |
-| `adr/0001` 起 | 全部决策记录；逐份标题、状态与替代关系见索引 | Accepted / Superseded | **是（决策理由）** |
+| [`adr/README.md`](./adr/README.md) | ADR rules, state machine and full index | Accepted | No (index) |
+| [`adr/0000-template.md`](./adr/0000-template.md) | ADR template | Proposed | No |
+| From `adr/0001` | All decision records; per-document title, status and supersession in the index | Accepted / Superseded | **Yes (decision rationale)** |
 
-> ADR 不逐份抄进本表：新增 ADR 时只更新 [`adr/README.md`](adr/README.md)，本表保持一行。[`reference/tatum-dbg.md`](reference/tatum-dbg.md) 是工具手册，见 §1.7。历史 ADR 与编年中的工具路径是决策/记录时路径；工具目录迁移后的旧→新映射见 [`tools/README.md`](../tools/README.md)。
+> ADRs are not copied one by one into this table: when adding an ADR, only update [`adr/README.md`](adr/README.md); this table stays one row. [`reference/tatum-dbg.md`](reference/tatum-dbg.md) is a tool manual, see §1.7. Tool paths in historical ADRs and the chronicle are the paths at decision/recording time; the old→new mapping after tool-directory migration is in [`tools/README.md`](../tools/README.md).
 
-### 1.4 计划与流程
+### 1.4 Plans and process
 
-| 路径 | 内容 | 状态 | 单一事实源 |
+| Path | Content | Status | Single source of truth |
 | --- | --- | --- | --- |
-| [`plan/roadmap.md`](./plan/roadmap.md) | 阶段、任务组、范围边界、执行顺序、验收标准、后续展望 | Accepted | **是（计划）** |
-| [`plan/risks.md`](./plan/risks.md) | 风险登记（RISK-01～09）、缓解措施、复审规则 | Accepted | **是（风险）** |
-| [`process/ai-workflow.md`](./process/ai-workflow.md) | 任务生命周期、上下文加载矩阵、任务卡与交接衔接 | Accepted | **是（流程）** |
-| [`process/task-card.md`](./process/task-card.md) | 任务卡模板与授权边界规则 | Accepted | 否（模板） |
-| [`process/definition-of-ready.md`](./process/definition-of-ready.md) | 开工前的六项就绪条件与「假就绪」形态 | Accepted | **是（就绪判据）** |
-| [`process/definition-of-done.md`](./process/definition-of-done.md) | 任务/批次/阶段三层完成清单与六种假完成 | Accepted | **是（完成判据）** |
-| [`process/tdd-policy.md`](./process/tdd-policy.md) | 红阶段形态、适用与豁免、门禁自检要求 | Accepted | **是（测试先行）** |
-| [`process/document-versioning.md`](./process/document-versioning.md) | 文档版本语义、升版规则、提交锁 | Accepted | **是（版本规则）** |
-| [`process/notification-protocol.md`](./process/notification-protocol.md) | 三档通知、提问与汇报格式、静默区间 | Accepted | **是（交互协议）** |
-| [`process/session-handoff.md`](./process/session-handoff.md) | 会话交接协议、开场流程、保留策略 | Accepted | **是（交接）** |
-| [`process/change-control.md`](./process/change-control.md) | 变更分级 L0–L3、ADR 触发条件、同步顺序 | Accepted | **是（分级）** |
-| [`process/branching-strategy.md`](./process/branching-strategy.md) | 分支模型、提交粒度、推送授权、回滚 | Accepted | **是（分支）** |
+| [`plan/roadmap.md`](./plan/roadmap.md) | Phases, task groups, scope boundaries, execution order, acceptance criteria, future outlook | Accepted | **Yes (plan)** |
+| [`plan/risks.md`](./plan/risks.md) | Risk register (RISK-01–09), mitigations, review rules | Accepted | **Yes (risks)** |
+| [`process/ai-workflow.md`](./process/ai-workflow.md) | Task lifecycle, context-loading matrix, task cards and handoff linkage | Accepted | **Yes (process)** |
+| [`process/task-card.md`](./process/task-card.md) | Task-card template and authorization-boundary rules | Accepted | No (template) |
+| [`process/definition-of-ready.md`](./process/definition-of-ready.md) | Six readiness conditions before work starts and "false-ready" patterns | Accepted | **Yes (readiness criteria)** |
+| [`process/definition-of-done.md`](./process/definition-of-done.md) | Three-tier (task/batch/phase) completion checklists and six false-completion patterns | Accepted | **Yes (completion criteria)** |
+| [`process/tdd-policy.md`](./process/tdd-policy.md) | Red-phase patterns, applicability and exemptions, gate self-check requirements | Accepted | **Yes (test-first)** |
+| [`process/document-versioning.md`](./process/document-versioning.md) | Document-version semantics, bump rules, commit lock | Accepted | **Yes (version rules)** |
+| [`process/notification-protocol.md`](./process/notification-protocol.md) | Three notification tiers, question/report formats, silence intervals | Accepted | **Yes (interaction protocol)** |
+| [`process/session-handoff.md`](./process/session-handoff.md) | Session-handoff protocol, opening flow, retention policy | Accepted | **Yes (handoff)** |
+| [`process/change-control.md`](./process/change-control.md) | Change tiering L0–L3, ADR triggers, sync order | Accepted | **Yes (tiering)** |
+| [`process/branching-strategy.md`](./process/branching-strategy.md) | Branch model, commit granularity, push authorization, rollback | Accepted | **Yes (branching)** |
 
-### 1.5 依据与取证
+### 1.5 Evidence and forensics
 
-决策的输入证据集中在本节，四种载体共用一套规则：**一律 `source_of_truth: false`**、
-冻结后不改结论（勘误除外）、落地靠新 ADR/TC 承接、数字为单次实测不与
-[`development-status.md`](./development-status.md) 的回归数字混口径。临时分析稿
-在结论形成后要么转正到 `comparison/`、要么删除（[`comparison/README.md`](./comparison/README.md) §2）。
+The input evidence for decisions is centralized here; the four carrier types share one rule set: **all `source_of_truth: false`**, conclusions frozen after publication (except errata), landing through new ADR/TCs, numbers are one-off measurements not mixed with the regression numbers in [`development-status.md`](./development-status.md). Temporary analysis drafts either graduate to `comparison/` or are deleted once conclusions form ([`comparison/README.md`](./comparison/README.md) §2).
 
-| 路径 | 类型 | 内容 | 权威性 | 重跑入口 |
+| Path | Type | Content | Authority | Re-run entry |
 | --- | --- | --- | --- | --- |
-| [`reference/sources.md`](./reference/sources.md) | 依据登记 | 外部依据登记（SDM、NASM、iced-x86、MASM、AMD APM…）、关键结论摘录、否决记录 | 否（索引） | — |
-| [`comparison/README.md`](./comparison/README.md) | 索引 | 对比报告归档索引：结论、落盘时点、失效条件、承接处与探针位置 | 否（索引） | — |
-| `comparison/*.md` | 报告 | 全部外部对比、差距分析、架构分析、编码兼容性说明与语料验收报告；逐份标题见索引 | 否（报告） | `tools/probes/` 对应脚本 |
-| `tools/probes/` | 取证脚本 | 已发表结论背后的可重跑脚本（含 `audit_insn_coverage.py`、`insn_census.py`）；不是回归门禁 | 否（取证） | [`tools/probes/README.md`](../tools/probes/README.md) |
-| `tools/e2e/` | 手动对拍 / 门禁入口 | 真实 NASM 语料端到端；`nasm_syntax_corpus.py` 由 CTest `nasm_corpus_syntax` 调用，`corpus_diff.py` 手动运行 | 否（报告支撑） | [`tools/e2e/README.md`](../tools/e2e/README.md) |
-| `tools/bios-port/` | 手动验证 | IBM 5150 BIOS 移植验证与差异归因 | 否（报告支撑） | 目录内脚本 |
+| [`reference/sources.md`](./reference/sources.md) | Source registry | External-source registry (SDM, NASM, iced-x86, MASM, AMD APM…), key conclusion excerpts, rejection records | No (index) | — |
+| [`comparison/README.md`](./comparison/README.md) | Index | Comparison-report archive index: conclusions, publication time, invalidation conditions, landing places and probe locations | No (index) | — |
+| `comparison/*.md` | Report | All external comparisons, gap analyses, architecture analyses, encoding-compatibility notes and corpus-acceptance reports; per-doc titles in the index | No (report) | matching scripts in `tools/probes/` |
+| `tools/probes/` | Forensic scripts | Re-runnable scripts behind published conclusions (incl. `audit_insn_coverage.py`, `insn_census.py`); not regression gates | No (forensics) | [`tools/probes/README.md`](../tools/probes/README.md) |
+| `tools/e2e/` | Manual differential / gate entry | Real NASM corpus end-to-end; `nasm_syntax_corpus.py` invoked by CTest `nasm_corpus_syntax`, `corpus_diff.py` run manually | No (report support) | [`tools/e2e/README.md`](../tools/e2e/README.md) |
+| `tools/bios-port/` | Manual verification | IBM 5150 BIOS port verification and difference attribution | No (report support) | scripts in the directory |
 
-**三级区分**：常规回归门禁在 `tests/compare_nasm/`（CTest）；真实语料的手动对拍在 `tools/e2e/`（其中 `nasm_syntax_corpus.py` 也已注册为 CTest）；一次性取证在 `tools/probes/`。报告一律进 `comparison/`，`source_of_truth: false`；真实语料输入在 `tests/corpus/`。
+**Three-way distinction**: routine regression gates are in `tests/compare_nasm/` (CTest); manual differential of real corpora is in `tools/e2e/` (where `nasm_syntax_corpus.py` is also registered as a CTest); one-off forensics is in `tools/probes/`. Reports always go to `comparison/` with `source_of_truth: false`; real corpus inputs are in `tests/corpus/`.
 
-### 1.6 测试与质量门禁
+### 1.6 Tests and quality gates
 
-测试策略的唯一出处是 [`testing.md`](./testing.md)；本节只登记入口与运行方式，不重复策略正文。
+The single source of truth for test strategy is [`testing.md`](./testing.md); this section only registers entries and how to run them, not the strategy text.
 
-| 路径 | 类型 | 入口 / 检查 | CTest | 说明 |
+| Path | Type | Entry / check | CTest | Note |
 | --- | --- | --- | --- | --- |
-| [`tests/AGENTS.md`](../tests/AGENTS.md) | 规范 | — | — | 测试代码编写规范 |
-| `tests/CMakeLists.txt` | 注册 | `ctest` | 是 | 顶层测试注册；`TATUM_FUZZ=ON` 时只注册 `fuzz_short` |
-| `tests/unit/` | 单元测试 | `ctest -R test_` | 是 | C 单元测试与 `nasm_macros` 移植用例 |
-| `tests/golden/` | Golden | `ctest -R golden` | 是 | 期望输出与 `run_case` runner |
-| `tests/compare_nasm/` | 差分门禁 | `ctest -R nasm_diff`、`iced_check` | 是 | NASM/iced-x86 逐例对拍；缺工具时 SKIP 77 |
-| `tests/lexer_diff/` | 词法差分 | `ctest -R lexer_dfa_diff` | 是 | C 实现与 JS DFA 解释器逐见证比对 |
-| `tests/fuzz/` | fuzz | `ctest -R fuzz_short`、`fuzz_smoke` | 是 | 短跑门禁；长跑与语料生长手动 |
-| `tests/ubsan/` | sanitizer | 手动 | 否 | UBSan 探针与报告 |
-| `tests/manual/` | 手动检查 | 手动 | 否 | ELF64 跨平台检查 |
-| `tests/corpus/` | 测试数据 | — | 否 | libjpeg-turbo SIMD 输入语料（只读） |
-| `tests/report/` | 报告模板 | `test-report` 目标 | 否 | 模板入库；生成的 `index.html` 与 `cases/` 不入库 |
-| `tests/test-cases.cmake` | 用例登记 | 手工维护 | 是 | 手工用例注册，`test_docs_sync` 校验覆盖 |
-| `tests/check_docs.py`、`check_insn_tables.py`、`check_lexer_dfa.py`、`check_doc_cpu_names.py` | 门禁脚本 | `ctest -R check_docs`、`insn_tables_gen`、`lexer_dfa_gen`、`doc_cpu_names` | 是 | 文档框架、指令表、DFA 与 CPU 名称一致性 |
-| `tests/doc_version.py` | 门禁脚本 | `--check` / `--bump <文件>` | 否 | 文档版本提交锁；由 pre-commit 调用 |
-| `tests/gen_test_docs.py` | 生成器 | `--check` | 是 | 生成 [`test-cases.md`](test-cases.md)；`test_docs_sync` 校验 |
-| `tests/gen_diag_codes.py` | 生成器 | `--check` | 是 | 生成 [`diagnostics.md`](diagnostics.md)；`diag_codes_check` 校验 |
-| `tests/gen_test_report.py` | 报告工具 | `cmake --build ... --target test-report` | 否 | 运行 CTest 并生成 HTML 报告 |
-| `tests/unit_tests.py`、`unit_tests_dbg.py`、`unit_tests_disasm.py` | 黑盒测试 | `ctest -R unit_python`、`unit_dbg`、`unit_disasm` | 是 | CLI、`tatum-dbg` 与反汇编出口的断言式测试 |
-| [`test-cases.md`](./test-cases.md) | 生成物 | `gen_test_docs.py --check` | 是 | 用例索引；不得手改 |
-| [`diagnostics.md`](./diagnostics.md) | 生成物 | `gen_diag_codes.py --check` | 是 | 诊断码表；不得手改 |
+| [`tests/AGENTS.md`](../tests/AGENTS.md) | Spec | — | — | Test-code writing conventions |
+| `tests/CMakeLists.txt` | Registration | `ctest` | Yes | Top-level test registration; with `TATUM_FUZZ=ON` only `fuzz_short` is registered |
+| `tests/unit/` | Unit tests | `ctest -R test_` | Yes | C unit tests and `nasm_macros` ported cases |
+| `tests/golden/` | Golden | `ctest -R golden` | Yes | Expected outputs and the `run_case` runner |
+| `tests/compare_nasm/` | Differential gate | `ctest -R nasm_diff`, `iced_check` | Yes | NASM/iced-x86 case-by-case differential; SKIP 77 when tools missing |
+| `tests/lexer_diff/` | Lexer differential | `ctest -R lexer_dfa_diff` | Yes | C implementation vs JS DFA interpreter witness-by-witness |
+| `tests/fuzz/` | fuzz | `ctest -R fuzz_short`, `fuzz_smoke` | Yes | Short-run gate; long runs and corpus growth manual |
+| `tests/ubsan/` | sanitizer | manual | No | UBSan probes and reports |
+| `tests/manual/` | Manual checks | manual | No | ELF64 cross-platform checks |
+| `tests/corpus/` | Test data | — | No | libjpeg-turbo SIMD input corpus (read-only) |
+| `tests/report/` | Report template | `test-report` target | No | Templates checked in; generated `index.html` and `cases/` not checked in |
+| `tests/test-cases.cmake` | Case registry | hand-maintained | Yes | Manual case registration, coverage checked by `test_docs_sync` |
+| `tests/check_docs.py`, `check_insn_tables.py`, `check_lexer_dfa.py`, `check_doc_cpu_names.py` | Gate scripts | `ctest -R check_docs`, `insn_tables_gen`, `lexer_dfa_gen`, `doc_cpu_names` | Yes | Doc framework, instruction tables, DFA and CPU-name consistency |
+| `tests/doc_version.py` | Gate script | `--check` / `--bump <file>` | No | Doc-version commit lock; invoked by pre-commit |
+| `tests/gen_test_docs.py` | Generator | `--check` | Yes | Generates [`test-cases.md`](test-cases.md); checked by `test_docs_sync` |
+| `tests/gen_diag_codes.py` | Generator | `--check` | Yes | Generates [`diagnostics.md`](diagnostics.md); checked by `diag_codes_check` |
+| `tests/gen_test_report.py` | Report tool | `cmake --build ... --target test-report` | No | Runs CTest and generates an HTML report |
+| `tests/unit_tests.py`, `unit_tests_dbg.py`, `unit_tests_disasm.py` | Black-box tests | `ctest -R unit_python`, `unit_dbg`, `unit_disasm` | Yes | Assertion-style tests of the CLI, `tatum-dbg` and disassembler exits |
+| [`test-cases.md`](./test-cases.md) | Generated | `gen_test_docs.py --check` | Yes | Case index; must not be hand-edited |
+| [`diagnostics.md`](./diagnostics.md) | Generated | `gen_diag_codes.py --check` | Yes | Diagnostic-code table; must not be hand-edited |
 
-### 1.7 生成器、数据源与开发工具
+### 1.7 Generators, data sources and dev tools
 
-| 路径 | 类型 | 入口 / 输入→输出 | 检查 / 说明 |
+| Path | Type | Entry / input→output | Check / note |
 | --- | --- | --- | --- |
-| `tools/*.dat` | 数据源 | `insns.dat`、`cpus.dat`、`regs.dat`、`xref_access.dat` | 生成器读取；`check_insn_tables` 校验 |
-| `tools/lexer-dfa.json` | 数据源 | 词法 DFA 定义 | `gen_lexer_dfa.py` 读取 |
-| `tools/gen_insn_tables.py` | 生成器 | `insns.dat` → `src/lang_insn_tables.h` | `tests/check_insn_tables.py` |
-| `tools/gen_cpu_tables.py` | 生成器 | `cpus.dat` → `src/lang_cpu_tables.h` | `tests/check_insn_tables.py` |
-| `tools/gen_lexer_dfa.py` | 生成器 | `lexer-dfa.json` → `docs/web/js/lexer-dfa.js`、`tests/lexer_diff/corpus.json`、`docs/img/lexer-dfa.svg`、[`syntax-v0.1.md`](syntax-v0.1.md) §2.5 | `tests/check_lexer_dfa.py` |
-| `tools/gen_nasm_unimplemented.py` | 生成器 | NASM `x86/insns.dat` + `insns.dat` → `tools/nasm_unimplemented.dat`、`src/lang_asm_reserved.h` | `--check` 自检 + CTest `nasm_unimplemented_gen`（缺 NASM 源 SKIP 77）；§1.6 不重复登记，此处是唯一入口 |
-| `tools/nasm_unimplemented.dat` | 数据源（生成物） | NASM 认识而 tatum 指令表没有的助记符，一行一个 | 由 `gen_nasm_unimplemented.py` 生成，不得手改 |
-| `src/lang_asm_reserved.h` | 生成物 | 保留表的 C 名字数组（排序、大小写不敏感二分查找） | `gen_nasm_unimplemented.py --check`；不得手改 |
-| `tools/gen_nasm_use_pkgs.py` | 生成器 | NASM `macros/*.mac` → `src/nasm_use_pkgs.h` | 重新生成后比对；暂无专用 `--check` |
-| `tools/build.sh` | 构建 | 统一构建入口 | 手动 |
-| `tools/docs/check_doc_links.py` | 文档工具 | 检查相对链接与站点链接 | 手动 |
-| `tools/docs/render_web_diagrams.py` | 文档工具 | 渲染内联图 | 手动 |
-| `tools/diag/list_extensions.py` | 检视 | 列出指令扩展 | 手动 |
-| `tools/diag/` | 诊断 | 开发期诊断脚本 | 手动 |
-| `tools/bench/` | 基准 | 汇编、反汇编、内存与预处理基准 | 手动，不入 CTest |
-| `tools/um/` | 手册校验 | 用户手册示例检查 | 手动 |
-| [`reference/tatum-dbg.md`](./reference/tatum-dbg.md) | 工具手册 | `tatum-dbg` 启动选项、命令表、回显与回滚、转储、退出码、已知限制（决策见 ADR-0052） | Draft |
+| `tools/*.dat` | Data sources | `insns.dat`, `cpus.dat`, `regs.dat`, `xref_access.dat` | Read by generators; checked by `check_insn_tables` |
+| `tools/lexer-dfa.json` | Data source | Lexer DFA definition | Read by `gen_lexer_dfa.py` |
+| `tools/gen_insn_tables.py` | Generator | `insns.dat` → `src/lang_insn_tables.h` | `tests/check_insn_tables.py` |
+| `tools/gen_cpu_tables.py` | Generator | `cpus.dat` → `src/lang_cpu_tables.h` | `tests/check_insn_tables.py` |
+| `tools/gen_lexer_dfa.py` | Generator | `lexer-dfa.json` → `docs/web/js/lexer-dfa.js`, `tests/lexer_diff/corpus.json`, `docs/img/lexer-dfa.svg`, [`syntax-v0.1.md`](syntax-v0.1.md) §2.5 | `tests/check_lexer_dfa.py` |
+| `tools/gen_nasm_unimplemented.py` | Generator | NASM `x86/insns.dat` + `insns.dat` → `tools/nasm_unimplemented.dat`, `src/lang_asm_reserved.h` | `--check` self-test + CTest `nasm_unimplemented_gen` (SKIP 77 without NASM source); not repeated in §1.6, this is the sole entry |
+| `tools/nasm_unimplemented.dat` | Data source (generated) | Mnemonics NASM knows but tatum's tables lack, one per line | Generated by `gen_nasm_unimplemented.py`, must not be hand-edited |
+| `src/lang_asm_reserved.h` | Generated | C name array of the reserved table (sorted, case-insensitive binary search) | `gen_nasm_unimplemented.py --check`; must not be hand-edited |
+| `tools/gen_nasm_use_pkgs.py` | Generator | NASM `macros/*.mac` → `src/nasm_use_pkgs.h` | Compare after regeneration; no dedicated `--check` yet |
+| `tools/build.sh` | Build | Unified build entry | manual |
+| `tools/docs/check_doc_links.py` | Doc tool | Checks relative and site links | manual |
+| `tools/docs/render_web_diagrams.py` | Doc tool | Renders inline diagrams | manual |
+| `tools/diag/list_extensions.py` | Inspection | Lists instruction extensions | manual |
+| `tools/diag/` | Diagnostics | Development-time diagnostic scripts | manual |
+| `tools/bench/` | Benchmarks | Assembly, disassembly, memory and preprocessing benchmarks | manual, not in CTest |
+| `tools/um/` | Manual validation | User-manual example checks | manual |
+| [`reference/tatum-dbg.md`](./reference/tatum-dbg.md) | Tool manual | `tatum-dbg` startup options, command table, echo and rollback, dumps, exit codes, known limits (decisions in ADR-0052) | Draft |
 
-> 取证类工具 `tools/probes/`、`tools/e2e/`、`tools/bios-port/` 归入 §1.5，不在这里重复登记。
+> Forensic tools `tools/probes/`, `tools/e2e/`, `tools/bios-port/` are grouped in §1.5, not repeated here.
 
-### 1.8 协作运行时
+### 1.8 Collaboration runtime
 
-| 路径 | 用途 | 生命周期 / 权威性 |
+| Path | Purpose | Lifetime / authority |
 | --- | --- | --- |
-| [`.ai/README.md`](../.ai/README.md) | 任务卡、交接记录与 Bug 台账的存放规则 | 长期；规则 |
-| `.ai/task-cards/` | 每张任务卡（实现前授权，完成后归档） | 每任务；**是（授权范围）** |
-| `.ai/sessions/` | 会话交接记录（每轮结束写入） | 每轮；**是（每轮事实）** |
-| [`.ai/bug-log.md`](../.ai/bug-log.md) | Bug 台账：现象 / 根因 / 修复 / 验证 / 教训（本仓代码） | append-only；**是（缺陷记录）** |
-| [`.ai/handoff-practices.md`](../.ai/handoff-practices.md) | 跨 AI 接手要点：实操陷阱的「症状 → 判据 → 权威出处」索引，每轮交接同步 | 长期；**否（派生索引，权威在各条出处）** |
-| `.github/ISSUE_TEMPLATE/` | Issue Forms：Bug 与文档问题模板；`config.yml` 关闭空白 Issue 并导流 Discussions/安全渠道 | 长期；与 [`community.md`](community.md) 一致 |
-| `.githooks/pre-commit` | 提交前跑 `check_docs`、`gen_test_docs --check`、`doc_version --check` | 本地钩子；`git config core.hooksPath .githooks` 启用 |
+| [`.ai/README.md`](../.ai/README.md) | Storage rules for task cards, handoff records and the bug ledger | long-term; rule |
+| `.ai/task-cards/` | Each task card (authorization before implementation, archived when done) | per task; **Yes (authorization scope)** |
+| `.ai/sessions/` | Session handoff records (written at the end of each round) | per round; **Yes (per-round facts)** |
+| [`.ai/bug-log.md`](../.ai/bug-log.md) | Bug ledger: symptom / root cause / fix / verification / lesson (this repo's code) | append-only; **Yes (defect records)** |
+| [`.ai/handoff-practices.md`](../.ai/handoff-practices.md) | Cross-AI handoff points: a "symptom → criterion → authoritative source" index of practical pitfalls, synced each handoff | long-term; **No (derived index, authority in each source)** |
+| `.github/ISSUE_TEMPLATE/` | Issue Forms: bug and doc issue templates; `config.yml` closes blank issues and routes to Discussions/security | long-term; consistent with [`community.md`](community.md) |
+| `.githooks/pre-commit` | Runs `check_docs`, `gen_test_docs --check`, `doc_version --check` before commit | local hook; enable with `git config core.hooksPath .githooks` |
 
-### 1.9 文件归属速查
+### 1.9 File placement quick reference
 
-| 你要加的东西 | 放哪里 |
+| What you want to add | Where |
 | --- | --- |
-| 契约、规范、设计 | `docs/` 的 00–09 或 §1.2 |
-| 决策理由 | `docs/adr/`，并更新 [`adr/README.md`](adr/README.md) |
-| 计划、流程 | `docs/plan/`、`docs/process/` |
-| 与外部实现的对比报告 | `docs/comparison/`；取证脚本放 `tools/probes/` |
-| 外部工具自身的缺陷 | `docs/external-tools/<tool>-bugs.md`（ADR-0203） |
-| 可重复的回归用例 | `tests/`，注册 CTest 并更新 `test-cases.cmake` |
-| 生成器、数据源、手动工具 | `tools/` |
-| 每轮协作事实 | `.ai/` |
+| Contracts, specs, designs | `docs/` 00–09 or §1.2 |
+| Decision rationale | `docs/adr/`, and update [`adr/README.md`](adr/README.md) |
+| Plans, processes | `docs/plan/`, `docs/process/` |
+| Comparison reports with external implementations | `docs/comparison/`; forensic scripts in `tools/probes/` |
+| Defects of external tools themselves | `docs/external-tools/<tool>-bugs.md` (ADR-0203) |
+| Repeatable regression cases | `tests/`, register CTest and update `test-cases.cmake` |
+| Generators, data sources, manual tools | `tools/` |
+| Per-round collaboration facts | `.ai/` |
 
-## 2. 阅读顺序
+## 2. Reading order
 
-| 你是 | 按顺序读 |
+| You are | Read in this order |
 | --- | --- |
-| **AI 新会话（任何任务）** | [`AGENTS.md`](../AGENTS.md) → [`development-status.md`](./development-status.md) **全文** → `.ai/sessions/INDEX.md` 与最新一份 → [`context-map.md`](./context-map.md) 定位 → 任务相关章节（[`process/ai-workflow.md`](process/ai-workflow.md) §3） |
-| 新贡献者（首次参与） | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`development-status.md`](./development-status.md) → 第一张任务卡 |
-| 新加入的开发者 | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → 本文件 → [`charter.md`](./charter.md) → [`glossary.md`](./glossary.md) → [`requirements.md`](./requirements.md) → [`high-level-design.md`](./high-level-design.md) → [`process/ai-workflow.md`](process/ai-workflow.md) |
-| 测试人员 | [`roles.md`](./roles.md) → [`testing.md`](./testing.md) → [`test-cases.md`](./test-cases.md) → [`requirements.md`](./requirements.md) → [`traceability.md`](./traceability.md) → 涉及指令时读 [`guide-add-instruction.md`](./guide-add-instruction.md) |
-| 架构设计师 | [`roles.md`](./roles.md) → [`charter.md`](./charter.md) → [`high-level-design.md`](./high-level-design.md) → 06 组设计文档 → [`adr/README.md`](./adr/README.md) → [`traceability.md`](./traceability.md) |
-| 评审 / 审计 | [`AGENTS.md`](../AGENTS.md) §8（红线）→ 本文件 §1 → [`roles.md`](./roles.md) → [`traceability.md`](./traceability.md) → [`development-log.md`](./development-log.md) 对应批次 → [`adr/README.md`](./adr/README.md) |
-| 安全评审 | [`roles.md`](./roles.md) → [`security-privacy.md`](./security-privacy.md) §2 → §8 → [`operations.md`](./operations.md) → [`testing.md`](./testing.md) |
-| 文档维护者 | [`roles.md`](./roles.md) → 本文件 → [`glossary.md`](./glossary.md) → [`process/document-versioning.md`](process/document-versioning.md) → `tests/check_docs.py` |
-| 发布 / 维护 | [`roles.md`](./roles.md) → [`process/branching-strategy.md`](process/branching-strategy.md) → [`process/document-versioning.md`](process/document-versioning.md) → [`operations.md`](./operations.md) |
-| 新增指令 / 编码批次 | [`AGENTS.md`](../AGENTS.md) §2–§3 → [`design-insn-tables.md`](./design-insn-tables.md) §2 → [`guide-add-instruction.md`](./guide-add-instruction.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) §9 |
-| 语言与宏行为 | [`language-specification.md`](./language-specification.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) → [`macro-system.md`](./macro-system.md) → [`keywords.md`](./keywords.md) |
+| **AI new session (any task)** | [`AGENTS.md`](../AGENTS.md) → [`development-status.md`](./development-status.md) **in full** → `.ai/sessions/INDEX.md` and the latest one → [`context-map.md`](./context-map.md) to locate → task-relevant sections ([`process/ai-workflow.md`](process/ai-workflow.md) §3) |
+| New contributor (first time) | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → this file → [`development-status.md`](./development-status.md) → the first task card |
+| New developer | [`roles.md`](./roles.md) → [`guide-onboarding.md`](./guide-onboarding.md) → this file → [`charter.md`](./charter.md) → [`glossary.md`](./glossary.md) → [`requirements.md`](./requirements.md) → [`high-level-design.md`](./high-level-design.md) → [`process/ai-workflow.md`](process/ai-workflow.md) |
+| Tester | [`roles.md`](./roles.md) → [`testing.md`](./testing.md) → [`test-cases.md`](./test-cases.md) → [`requirements.md`](./requirements.md) → [`traceability.md`](./traceability.md) → [`guide-add-instruction.md`](./guide-add-instruction.md) when instructions are involved |
+| Architect | [`roles.md`](./roles.md) → [`charter.md`](./charter.md) → [`high-level-design.md`](./high-level-design.md) → the 06-group design docs → [`adr/README.md`](./adr/README.md) → [`traceability.md`](./traceability.md) |
+| Reviewer / auditor | [`AGENTS.md`](../AGENTS.md) §8 (red lines) → this file §1 → [`roles.md`](./roles.md) → [`traceability.md`](./traceability.md) → the relevant batch in [`development-log.md`](./development-log.md) → [`adr/README.md`](./adr/README.md) |
+| Security reviewer | [`roles.md`](./roles.md) → [`security-privacy.md`](./security-privacy.md) §2 → §8 → [`operations.md`](./operations.md) → [`testing.md`](./testing.md) |
+| Doc maintainer | [`roles.md`](./roles.md) → this file → [`glossary.md`](./glossary.md) → [`process/document-versioning.md`](process/document-versioning.md) → `tests/check_docs.py` |
+| Release / maintenance | [`roles.md`](./roles.md) → [`process/branching-strategy.md`](process/branching-strategy.md) → [`process/document-versioning.md`](process/document-versioning.md) → [`operations.md`](./operations.md) |
+| New instruction / encoding batch | [`AGENTS.md`](../AGENTS.md) §2–§3 → [`design-insn-tables.md`](./design-insn-tables.md) §2 → [`guide-add-instruction.md`](./guide-add-instruction.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) §9 |
+| Language and macro behavior | [`language-specification.md`](./language-specification.md) → [`syntax-v0.1.md`](./syntax-v0.1.md) → [`macro-system.md`](./macro-system.md) → [`keywords.md`](./keywords.md) |
 
-## 3. 文档状态
+## 3. Document status
 
-| 状态 | 含义 |
+| Status | Meaning |
 | --- | --- |
-| `Draft` | 内容已成型，待确认；不具最终约束力，**不得**标 `source_of_truth: true` |
-| `Accepted` | 当前有效，具有约束力；实质修改须按 [`process/change-control.md`](process/change-control.md) 处理 |
-| `Archived` | 已冻结的取证快照（如 `comparison/` 报告）；保留作历史、不随实现改写、不具当前约束力；结论落地靠新 ADR/TC 承接 |
-| `Deprecated` | 不再适用，保留作历史，须在正文顶部指向替代者 |
+| `Draft` | Content formed, awaiting confirmation; not finally binding, **must not** be marked `source_of_truth: true` |
+| `Accepted` | Currently valid and binding; substantive changes must follow [`process/change-control.md`](process/change-control.md) |
+| `Archived` | A frozen forensic snapshot (e.g. a `comparison/` report); kept for history, not rewritten with implementation, not currently binding; conclusions land through new ADR/TCs |
+| `Deprecated` | No longer applicable, kept for history, must point to its replacement at the top of the body |
 
-ADR 另有 `Proposed` / `Superseded` / `Rejected`，见 [`adr/README.md`](adr/README.md) §2；ADR 不使用 `Archived`（它有 `Superseded`/`Deprecated`）。
+ADRs additionally have `Proposed` / `Superseded` / `Rejected`, see [`adr/README.md`](adr/README.md) §2; ADRs do not use `Archived` (they have `Superseded`/`Deprecated`).
 
-**回溯说明**：本文件与 `process/`、`adr/` 中标注 `Accepted` 的文档，是 2026-11-15 按既有实现与既有规范回溯整理的结果，不是新决策；其内容均可在 [`AGENTS.md`](../AGENTS.md)、[`development-log.md`](development-log.md) 或设计文档中找到出处。
+**Retroactive note**: this file and the documents marked `Accepted` in `process/` and `adr/` were compiled retroactively on 2026-11-15 from existing implementation and existing specs; they are not new decisions, and their content can be traced in [`AGENTS.md`](../AGENTS.md) — sorry, [`AGENTS.md`](../AGENTS.md), [`development-log.md`](development-log.md) or design documents.
 
-**2026-11-18 改名说明**：基线文档改为 `01`–`09` 编号命名，全仓引用已同步更新。历史记录（[`development-log.md`](development-log.md) 旧条目与 `.ai/sessions/` 旧交接）中的旧文件名保留原样，只作历史事实，不再指向现存文件。
+**2026-11-18 rename note**: baseline documents were renamed to `01`–`09` numbering and all repo references were updated. Old filenames in historical records ([`development-log.md`](development-log.md) old entries and `.ai/sessions/` old handoffs) are kept as-is as historical facts and no longer point to existing files.
 
-## 4. Frontmatter 约定
+## 4. Frontmatter conventions
 
-[`AGENTS.md`](../AGENTS.md) 与 `docs/**/*.md`（除 `superpowers/`）必须带：
+[`AGENTS.md`](../AGENTS.md) and `docs/**/*.md` (except `superpowers/`) must carry:
 
 ```yaml
 ---
 title: ...
-doc_id: ...        # 全局唯一；ADR 用 adr_id
-version: 0.1       # 次版本 +0.1
+doc_id: ...        # globally unique; ADRs use adr_id
+version: 0.1       # minor +0.1
 status: Draft | Accepted | Archived | Deprecated
 owner: funnyddq
 last_reviewed: YYYY-MM-DD
@@ -246,22 +244,22 @@ source_of_truth: true | false
 ---
 ```
 
-规则：
+Rules:
 
-1. `doc_id` 全局唯一，ADR 用 `adr_id: ADR-0001` 且与文件名一致。
-2. 修改 `Accepted` 文档的实质内容时**同时**更新 `version`（+0.1）与 `last_reviewed`。
-3. 生成物（[`test-cases.md`](test-cases.md)）的 frontmatter 由生成器输出，**不得手改**；改头部格式须改 `tests/gen_test_docs.py`。
-4. 模板文件（[`adr/0000-template.md`](adr/0000-template.md)）的占位 `doc_id` 跳过唯一性检查。
-5. 编号只用于基线文档；新增的增补文档不占编号，直接在 §1.2 登记。
-6. `source_of_truth: true` 的判定口径：该问题是**全仓唯一可裁决的出处**，且状态为 `Accepted` 或 `Deprecated`。`Draft` / `Archived` 一律标 `false`，转 `Accepted` 时再升 `true`。`tests/check_docs.py` 强制检查此约束。
+1. `doc_id` is globally unique; ADRs use `adr_id: ADR-0001` consistent with the filename.
+2. When substantive content of an `Accepted` document changes, **simultaneously** update `version` (+0.1) and `last_reviewed`.
+3. Generated artifacts ([`test-cases.md`](test-cases.md)) have frontmatter emitted by the generator and **must not be hand-edited**; changing the header format requires editing `tests/gen_test_docs.py`.
+4. Template files ([`adr/0000-template.md`](adr/0000-template.md)) have placeholder `doc_id` skipped from uniqueness checks.
+5. Numbering is only for baseline documents; new supplemental documents take no number and are registered directly in §1.2.
+6. Criterion for `source_of_truth: true`: the issue has **one decisive source in the whole repo**, and the status is `Accepted` or `Deprecated`. `Draft` / `Archived` are always `false`, raised to `true` on promotion to `Accepted`. `tests/check_docs.py` enforces this constraint.
 
-## 5. 维护规则
+## 5. Maintenance rules
 
-1. 新增文档：在本文件 §1 登记一行，补齐 frontmatter；基线编号不复用，增补文档不编号。
-2. 新增 ADR：更新 [`adr/README.md`](adr/README.md) 索引，编号四位递增、永不复用。
-3. 废弃文档：标 `Deprecated` 并指向替代者，**不删除**。
-4. 运行数字（用例数、形式数、检查项数）只在 [`development-status.md`](development-status.md) 维护，且必须由命令实测（[`AGENTS.md`](../AGENTS.md) §6）。
-5. 文档地图只在本文件维护；其他文档不重复列表，改为链接本文件。
-6. 每次改动后按 [`testing.md`](testing.md) §1.1 的验证矩阵执行：纯文档改动跑 `python tests/check_docs.py` 与相关文档检查，不重跑构建。
-7. 提交前由 `.githooks/pre-commit` 自动跑文档门禁；钩子是本地配置，克隆仓库后执行一次 `git config core.hooksPath .githooks` 启用。规则细节见 [`process/document-versioning.md`](process/document-versioning.md)。
-8. 中文写作不按列宽折行：新写或改写的中文段落一段一行；确需换行时只在标点后，禁止在句子中间断行（Markdown 会把单个换行渲染成空格）。
+1. New document: register a row in §1 of this file and complete the frontmatter; baseline numbers are never reused, supplemental documents take no number.
+2. New ADR: update the [`adr/README.md`](adr/README.md) index, number incremented in four digits, never reused.
+3. Deprecated document: mark `Deprecated` and point to its replacement, **do not delete**.
+4. Runtime numbers (case counts, form counts, check-item counts) are maintained only in [`development-status.md`](development-status.md) and must be measured by commands ([`AGENTS.md`](../AGENTS.md) §6).
+5. The document map is maintained only in this file; other documents do not duplicate lists, they link to this file.
+6. After every change, follow the verification matrix in [`testing.md`](testing.md) §1.1: for a pure doc change run `python tests/check_docs.py` and the relevant doc checks, do not rerun the build.
+7. Before commit, `.githooks/pre-commit` automatically runs the doc gates; the hook is local config, run `git config core.hooksPath .githooks` once after cloning to enable it. Rule details are in [`process/document-versioning.md`](process/document-versioning.md).
+8. Prose is not wrapped to column width: newly written or rewritten paragraphs stay one physical line each; when a line break is unavoidable, break only after punctuation, never in mid-sentence (Markdown renders a single newline as a space).

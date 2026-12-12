@@ -1,65 +1,72 @@
 ---
-title: 技术选型
+title: Technology Selection
 doc_id: TECH
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-12
 category: quality
 source_of_truth: true
 ---
 
-# 技术选型
+# Technology Selection
 
-> 记录**结论**与理由；逐条决策的完整推演在 `adr/`。本文件只写"用什么、为什么、什么不引入"，避免每次新会话重新论证一遍。
+> Records **conclusions** and rationale; the full reasoning of each decision is in `adr/`.
+> This file only states "what we use, why, and what we don't introduce", so that each new
+> session does not have to re-argue from scratch.
 
-## 1. 构建与语言
+## 1. Build and language
 
-| 项 | 选型 | 理由 | 备选与否决原因 |
+| Item | Choice | Rationale | Alternative / reason rejected |
 | --- | --- | --- | --- |
-| 实现语言 | **C11**（`CMAKE_C_STANDARD 11`，`REQUIRED ON`） | 目标场景是字节级编码与内存布局控制；C11 足够（`_Static_assert`、匿名结构），且三大平台编译器均完整支持 | C++：模板与异常对汇编器无收益，却引入 ABI 与编译期复杂度；Rust：生态与工具链在本项目规模下是负担，且与既有代码不兼容 |
-| 构建系统 | **CMake ≥ 3.23**（ADR-0216） | 单一配置覆盖 MSVC / GCC / Clang（[`operations.md`](operations.md) §2、[`high-level-design.md`](high-level-design.md) §7） | 手写 Makefile：Windows 上无法统一；Meson/Ninja：多一层依赖，收益不明显 |
-| 警告级别 | MSVC `/W4 /utf-8`；GCC/Clang `-Wall -Wextra -Wpedantic` | 告警归零是 [`process/definition-of-done.md`](process/definition-of-done.md) §2 的完成条件 | 更低级别：会掩盖初始化与符号转换问题 |
+| Implementation language | **C11** (`CMAKE_C_STANDARD 11`, `REQUIRED ON`) | The target domain is byte-level encoding and memory-layout control; C11 is sufficient (`_Static_assert`, anonymous structs) and fully supported by compilers on all three platforms | C++: templates and exceptions bring no benefit to an assembler while adding ABI and compile-time complexity; Rust: ecosystem and toolchain are a burden at this project's scale and incompatible with existing code |
+| Build system | **CMake ≥ 3.23** (ADR-0216) | One configuration covers MSVC / GCC / Clang ([`operations.md`](operations.md) §2, [`high-level-design.md`](high-level-design.md) §7) | Hand-written Makefile: cannot be unified on Windows; Meson/Ninja: one more dependency with little benefit |
+| Warning level | MSVC `/W4 /utf-8`; GCC/Clang `-Wall -Wextra -Wpedantic` | Zero warnings is a completion condition of [`process/definition-of-done.md`](process/definition-of-done.md) §2 | Lower levels: would mask initialization and sign-conversion problems |
 
-## 2. 工具脚本
+## 2. Tool scripts
 
-| 项 | 选型 | 理由 |
+| Item | Choice | Rationale |
 | --- | --- | --- |
-| 生成器与检查脚本 | **Python 3 标准库**（无第三方包） | 生成/校验只需文本处理与正则；零安装成本，Windows 上无需额外工具链 |
-| 词法 DFA 文档化 | `tools/gen_lexer_dfa.py` 产出 JS + SVG + 文档 AUTOGEN 区 | 让规范与实现共用一份 DFA 数据，避免图与代码漂移 |
-| 差分测试与演示器的 JS 侧 | **Node.js（可选）** | 用于 C/JS 词法差分与网页演示器无头冒烟（`lexer_dfa_diff`、`web_demo_smoke`）；缺失或版本不足时 SKIP 77，不作为失败（[`index.md`](index.md) §1.4） |
+| Generator and check scripts | **Python 3 standard library** (no third-party packages) | Generation/validation needs only text processing and regex; zero install cost, no extra toolchain on Windows |
+| Lexer DFA documentation | `tools/gen_lexer_dfa.py` produces JS + SVG + the doc AUTOGEN region | Lets the spec and implementation share one DFA dataset, avoiding drift between diagram and code |
+| JS side of differential tests and demo | **Node.js (optional)** | Used for C/JS lexer differential and headless smoke of the web demo (`lexer_dfa_diff`, `web_demo_smoke`); SKIP 77 when absent or too old, not a failure ([`index.md`](index.md) §1.4) |
 
-脚本不得引入 `pip install` 依赖——INV-05 要求克隆即可运行。
+Scripts must not introduce `pip install` dependencies — INV-05 requires that a fresh clone
+just runs.
 
-## 3. 外部核对工具（非构建依赖）
+## 3. External cross-check tools (not build dependencies)
 
-| 工具 | 用途 | 约束 |
+| Tool | Purpose | Constraint |
 | --- | --- | --- |
-| **NASM** | 生成对照字节码，验证编码正确性 | 版本记录在测试注释或 [`development-log.md`](development-log.md) |
-| **iced-x86** | 独立解码器，验证编码可解释 | 与 NASM 冲突时以 Intel SDM 为准并记录差异 |
+| **NASM** | Generate reference bytecode to verify encoding correctness | Version recorded in test comments or [`development-log.md`](development-log.md) |
+| **iced-x86** | Independent decoder to verify encodings are explainable | On conflict with NASM, Intel SDM is authoritative and the difference is recorded |
 
-这两个工具**只用于验证**，不参与构建；缺失时相关测试应明确报错或跳过，不得静默通过。
+These two tools are **for verification only** and do not participate in the build; when
+absent, the relevant tests must report explicitly or skip, never pass silently.
 
-## 4. 依赖清单
+## 4. Dependency list
 
-- **运行时**：无。产物 `tatum` 只链接 C 标准库。
-- **构建时**：CMake、C 编译器。
-- **开发时**：Python 3、Node.js（可选）、NASM / iced-x86（可选，核对用）。
+- **Runtime:** none. The `tatum` product links only the C standard library.
+- **Build time:** CMake, a C compiler.
+- **Development time:** Python 3, Node.js (optional), NASM / iced-x86 (optional, for cross-checking).
 
-新引入任何依赖必须跑一遍本表并说明理由；引入第三方运行时依赖属 L3 变更（INV-05）。
+Introducing any new dependency requires a pass over this table with justification; adding a
+third-party runtime dependency is an L3 change (INV-05).
 
-## 5. 暂不引入
+## 5. Not introduced (yet)
 
-| 候选 | 不引入的原因 | 重新评估的触发条件 |
+| Candidate | Reason not introduced | Trigger to re-evaluate |
 | --- | --- | --- |
-| 词法生成器（flex / re2c） | 现有 DFA 已由 Python 生成并文档化，手写扫描器便于加诊断位置 | DFA 规模增长到手工维护不可行时 |
-| 单元测试框架（Unity / CMocka） | 现有断言宏 + CTest 已够用，且要满足 INV-05 | 断言类型需求超出宏能表达的范围时 |
-| CI 服务 | 当前单人开发，本地钩子 + ctest 已覆盖；远端尚未推送 | 出现第二个开发者或需要发布流水线时 |
-| ASan/UBSan 构建配置 | 未做，属已知安全缺口（[`security-privacy.md`](security-privacy.md) §2） | 处理不可信输入成为主要风险时，优先级提升 |
-| 打包/安装器 | 工具为单文件可执行，手工分发即可 | 需要面向外部用户发布时 |
+| Lexer generator (flex / re2c) | The existing DFA is already generated and documented by Python; a hand-written scanner makes it easier to attach diagnostic locations | When DFA scale grows beyond feasible manual maintenance |
+| Unit-test framework (Unity / CMocka) | The existing assert macros + CTest are sufficient and must satisfy INV-05 | When assertion needs exceed what macros can express |
+| CI service | Currently single-developer; local hooks + ctest already cover it; no remote push yet | When a second developer appears or a release pipeline is needed |
+| ASan/UBSan build configs | Not done; a known security gap ([`security-privacy.md`](security-privacy.md) §2) | When handling untrusted input becomes the main risk — raise priority |
+| Packaging / installer | The tools are single-file executables; manual distribution suffices | When releasing to external users |
 
-## 6. 版本策略
+## 6. Version policy
 
-- 软件版本在 `CMakeLists.txt` 的 `project(tatum VERSION x.y.z)` 维护，当前 `0.1.0`。
-- 未经用户确认不升版本号；升版本属 L2 变更，需同步 [`docs/index.md`](index.md) 与 [`development-status.md`](development-status.md) 的关键数字。
-- 对外发布形态尚未定义（见 §5「打包/安装器」）。
+- The software version is maintained in `CMakeLists.txt` at
+  `project(tatum VERSION x.y.z)`, currently `0.1.0`.
+- The version is not bumped without user confirmation; a bump is an L2 change and must
+  sync the key figures in [`docs/index.md`](index.md) and [`development-status.md`](development-status.md).
+- The external release form is not yet defined (see §5 "Packaging/installer").

@@ -76,6 +76,15 @@
   `check_docs` 的 ID 引用数等全部写完再取。出处：`AGENTS.md` §3、§8。
 - C 注释里写 `res*/alignb` 会在 `*/` 处提前闭合注释，报「文件范围内找到 `{`」
   一类级联语法错误；改注释后先看第一条错误，别从后面的行号倒推。出处：TC-297。
+- Translating a status-bearing doc: translate narrative only, then diff the status
+  column against the source-of-truth table (e.g. `traceability.md` vs
+  `requirements.md`). `check_docs` checks ID coverage, not status equality, so a
+  mismatch passes the gate silently. Move explanatory detail to another column
+  rather than appending it to the status cell. Source: `requirements.md` §6.
+- After translating a doc, remove any stale fixup rule in
+  `website/scripts/prepare-docs.mjs` that targets a phrase from the old language;
+  it keeps warning "fixup target changed, skipping" on every site build. Source:
+  SESSION-20261212-05.
 - 红阶段断言字节要先判长度再 `memcmp`：长度不符时缓冲可能是 NULL，直接
   比较会崩溃而不是给出可读的 FAIL。出处：TC-298。
 - 文档里的「非目标 / 未支持」陈述可能落后于实现：先查 `tools/insns.dat`、
