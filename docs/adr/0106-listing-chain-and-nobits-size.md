@@ -1,122 +1,122 @@
 ---
-title: 清单（-l）的展开链与空字节行增强
+title: Expansion chain and empty-byte lines in listings (-l)
 adr_id: ADR-0106
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0106 清单（`-l`）的展开链与空字节行增强
+# ADR-0106 Expansion chain and empty-byte lines in listings (`-l`)
 
-- **状态**：Accepted（2026-11-27 开工前复核；0.2 修订 D2/D3，见 §7）
-- **日期**：2026-11-27
-- **影响范围**：`src/preproc.c`（标记里的链字段）、`src/lang_ir.{c,h}`（`LangSrcMark` / `lang_srcmark_parse` / 显示串拼接）、`src/lang_asm.c`（清单渲染）、`docs/syntax-v0.1.md` §9.7、`docs/reference/`（清单章节）、`tests/golden/`（带 `%line` 的用例）、新增单测
-- **相关**：ADR-0064（展开链：名字 + 轮次，8 层截断）、ADR-0063（宏展开来源标记）、ADR-0062（交叉引用带列）、ADR-0070（清单逐语句记录与 `%line` 去重口径）、ADR-0098（`#def` 定义处三元组，本 ADR 沿用它的写法）
+- **Status**: Accepted (reviewed 2026-11-27 before work started; 0.2 revised D2/D3, see §7)
+- **Date**: 2026-11-27
+- **Scope**: `src/preproc.c` (chain fields in the marker), `src/lang_ir.{c,h}` (`LangSrcMark` / `lang_srcmark_parse` / display-string assembly), `src/lang_asm.c` (listing rendering), `docs/syntax-v0.1.md` §9.7, `docs/reference/` (listing chapter), `tests/golden/` (cases with `%line`), new unit tests
+- **Related**: ADR-0064 (expansion chain: name + iteration, 8-level truncation), ADR-0063 (macro-expansion origin marker), ADR-0062 (cross-references carry columns), ADR-0070 (per-statement listing records and `%line` dedup criterion), ADR-0098 (`#def` definition-site triple, whose form this ADR follows)
 
-## 1. 问题
+## 1. Problem
 
-`docs/syntax-v0.1.md` §9.7 自己登记了三条「本期限制」，都是清单可读性的缺口，不是正确性问题：
+`docs/syntax-v0.1.md` §9.7 itself records three "current limitations", all listing readability gaps rather than correctness problems:
 
-1. **每层宏的调用点不写**。链上只有名字（`%inner <- %outer`），位置只有最外层那一处源行号。要顺着链去翻「这个 `%outer` 是在哪一行调的」，只能靠人肉搜——多层嵌套时这一条最费时间。
-2. **`%rep` 只给「第几轮」，不给总轮数**。看到 `@2` 无法判断「还有没有第三轮」。（0.1 版这里还写了「`%while`/`%for` 连序号都没有」，那两类指令并不存在，见 D3。）
-3. **`nobits` 段里 `res*` 的行没有长度**。那一行字节列本来就是空的（`nobits` 不写文件），源码文本后面什么都没有，于是「这条到底占了多少字节」得回去看源文件里的数量与元素宽度——而清单存在的意义就是不用回去看。
+1. **The call site of each macro layer is not written**. The chain has only names (`%inner <- %outer`), and the location is only the outermost source line. Following the chain to find "which line called this `%outer`" requires manual searching—the most time-consuming part with multi-level nesting.
+2. **`%rep` gives only "which iteration", not the total**. Seeing `@2` cannot tell whether a third iteration exists. (Version 0.1 also said "`%while`/`%for` have no index at all"; those two directives do not exist, see D3.)
+3. **`res*` lines in a `nobits` section have no length**. That line's byte column is naturally empty (`nobits` writes nothing to the file), and nothing follows the source text, so "how many bytes does this occupy" requires going back to the count and element width in the source file—when the whole point of the listing is not having to go back.
 
-## 2. 决策
+## 2. Decisions
 
-### D1 每层调用点：新增 `#at` 三元组
+### D1 Per-layer call site: add a `#at` triple
 
-标记的尾随字段（`%line <line> "<file>" ...`）增加一种形态：
+The marker's trailing fields (`%line <line> "<file>" ...`) gain a new form:
 
 ```
 "#at" "<file>" "<line>"
 ```
 
-它按**宏帧**顺序（inner → outer，跳过 `%rep` 循环帧）出现，紧跟在链字段之后、与 ADR-0098 的 `#def` 三元组并列。`LangSrcMark` 增加一个与 `defs` 同构的数组 `ats`（`LangMacroAt { const char *file; int line; }`）。
+It appears in **macro-frame** order (inner → outer, skipping `%rep` loop frames), right after the chain field, alongside ADR-0098's `#def` triple. `LangSrcMark` gains an array `ats` isomorphic to `defs` (`LangMacroAt { const char *file; int line; }`).
 
-**对齐靠顺序，不靠名字**：`#at` 的遍历条件与 `marker_chain_text()` 的宏名分支**逐字相同**（`iteration > 0 || !name` 跳过），因此链里第 k 个宏名严格对应第 k 个 `#at`。渲染时遍历链，遇到 `@n` 不消费、遇到宏名消费一个。
+**Alignment relies on order, not names**: the traversal condition for `#at` is **textually identical** to the macro-name branch of `marker_chain_text()` (skip when `iteration > 0 || !name`), so the k-th macro name in the chain corresponds strictly to the k-th `#at`. Rendering walks the chain, does not consume on `@n`, and consumes one on each macro name.
 
-清单渲染时把位置缀到对应宏名后面：
+When rendering the listing, the location is appended after the corresponding macro name:
 
 ```
   ; <- %m (a.asm:12) <- %outer (main.asm:3)
 ```
 
-不变项：**链深上限仍是 8 层**，到上限仍写 `"..."`；`%at` 与 `#def` 各自按自己的上限截断，互不挤占。
+Invariants: **the chain depth cap is still 8 levels**, and `"..."` is still written at the cap; `#at` and `#def` each truncate at their own cap without squeezing each other out.
 
-否决的写法：把名字与位置黏成一个 token（`"m@a.asm:12"`）。理由：`@` 已被轮次占用（`@2`），要么换分隔符、要么在解析时拆字符串；而 `lang_srcmark_parse` 对「关键字开头的三元组」已经有一条成熟分支（`#def`），照抄它改动最小。
+Rejected form: gluing the name and location into one token (`"m@a.asm:12"`). Reason: `@` is already taken by iteration (`@2`), so it would require a different separator or splitting the string at parse time; and `lang_srcmark_parse` already has a mature branch for "keyword-led triples" (`#def`), which is the smallest change when copied.
 
-### D2 `%rep` 写总轮数：`@<i>/<n>`
+### D2 `%rep` writes the total: `@<i>/<n>`
 
-`%rep` 的轮数在展开前就已求值确定，直接写进去。
+`%rep`'s iteration count is evaluated and fixed before expansion, so it is written directly.
 
-解析侧接受两种形态：`@<n>`（旧形态，总数未知）与 `@<i>/<n>`（总数已知）。前者原样显示为 `@3`，后者显示为 `@3/5`——**不编造**未知的总数。
+The parser accepts two forms: `@<n>` (old form, total unknown) and `@<i>/<n>` (total known). The former displays as `@3`, the latter as `@3/5`—**never invent** an unknown total.
 
-> 0.1 版曾设想「总数未知时显示 `@2/?`」。0.2 作废：`?` 只有在 `%while` 一类「总数不可知」的循环存在时才有意义，而这类指令在 tatum 里根本不存在（见 D3），写进去就是永远不出现的死形态。
+> Version 0.1 once proposed "display `@2/?` when the total is unknown". 0.2 voids it: `?` only makes sense when loops such as `%while` with "unknowable total" exist, and such directives do not exist in tatum at all (see D3); writing it in would be a dead form that never appears.
 
-### D3 ~~`%for` / `%while` 也给序号~~（0.2 作废）
+### D3 ~~`%for` / `%while` also get an index~~ (voided in 0.2)
 
-0.1 版写「`%for`/`%while` 当前不进链、帧的 `iteration` 为 0」，前提是错的：**tatum 没有实现 `%while` 与 `%for`**——`pp_directive_depth()` 对这两个名字落到末尾的 `PP070 unknown directive`，`src/preproc.c` 里也没有任何按 `while`/`for` 建帧的代码。全仓搜索 `%while`/`%for` 只命中 `docs/syntax-v0.1.md` §9.7 那句限制说明，而那句话是把「`%rep` 之外的循环」当成既有能力写的，同样过时。
+Version 0.1 said "`%for`/`%while` currently do not enter the chain and the frame's `iteration` is 0", on a false premise: **tatum does not implement `%while` or `%for`**—`pp_directive_depth()` falls through to the trailing `PP070 unknown directive` for both names, and `src/preproc.c` has no code that builds frames by `while`/`for`. Searching the whole repository for `%while`/`%for` hits only that limitation sentence in `docs/syntax-v0.1.md` §9.7, which itself is outdated in treating "loops other than `%rep`" as an existing capability.
 
-本决策整条作废：没有这两类循环，也就没有「给它们序号」这回事。链里可能出现的多轮帧只有 `%rep` 一种，它的总数已知（D2）。
+This decision is void as a whole: without these two loop types, there is no "give them an index" either. The only multi-iteration frame that can appear in the chain is `%rep`, whose total is known (D2).
 
-**遗留**：§9.7 的那句限制说明要随本卡一起订正，改成「只有 `%rep` 一种多轮构造」。将来若真要实现 `%while`/`%for`，那时再按 D2 的「总数未知」分支补形态（`@<i>` 已够用，不必加 `?`）。
+**Remaining work**: that limitation sentence in §9.7 must be corrected along with this card to "`%rep` is the only multi-iteration construct". If `%while`/`%for` are ever implemented, add the form per D2's "total unknown" branch then (`@<i>` is already enough; no `?` needed).
 
-### D4 `nobits` 的 `res*` 与 `align` 行显示占用
+### D4 `res*` and `align` lines in `nobits` show their footprint
 
-渲染时对「没有字节但占了空间」的行（`b_len == 0 && size > 0`）在源码之后追加：
+When rendering a line that "has no bytes but occupies space" (`b_len == 0 && size > 0`), append after the source:
 
 ```
-    resb 16        ; 占 16 字节
+    resb 16        ; occupies 16 bytes
 ```
 
-口径：
+Criterion:
 
-- 只在 `b_len == 0` 时追加——正常 `db`/指令行有字节，字节列已经说明长度，再加一遍是噪声。
-- `size` 取**第一趟布局**的结果（`AsmStmt` 的 `size` 字段，与地址列同源），不按源码里的数量重算：`resb 4 * N` 这种表达式、以及 `align` 的填充量，只有在布局后才确定。
-- `align` 在 `nobits` 段同样不写字节、照样占位，走同一条规则（它也是「有大小没字节」）。
-- 单位固定写「字节」，不随 `bits` 变化；数字用十进制，与统计附录一致。
+- Append only when `b_len == 0`—normal `db`/instruction lines have bytes, the byte column already states the length, and adding it again is noise.
+- `size` comes from the **first-pass layout** (the `AsmStmt` `size` field, same source as the address column), not recomputed from the source count: expressions such as `resb 4 * N` and `align` padding are only known after layout.
+- `align` in a `nobits` section likewise writes no bytes but still reserves space, and follows the same rule (it too "has size but no bytes").
+- The unit is always "bytes" and does not vary with `bits`; numbers are decimal, consistent with the statistics appendix.
 
-### D5 兼容与不变项
+### D5 Compatibility and invariants
 
-- `%line` 标记的**旧形态**（只有名字与 `@n`）继续合法：新字段都是可选的，`lang_srcmark_parse` 遇到不认识的尾随字段仍按宏名处理（现状），所以手写 `%line` 的用例不会坏。
-- 不带 `%line` 时清单照旧**不显示链**（ADR-0063 的前提没变）。
-- 链的显示串格式仍由 `lang_ir.c` 一处拼接，清单只负责打印。
-- 不改 `--show-config`、不影响产物字节、不新增诊断码——三条都是纯展示增强，出错路径（畸形标记）仍走现有的 `PA`/`LX` 码。
+- The **old form** of `%line` markers (only names and `@n`) remains valid: all new fields are optional, and `lang_srcmark_parse` still treats unknown trailing fields as macro names (current behavior), so hand-written `%line` cases do not break.
+- Without `%line`, the listing still **shows no chain** (ADR-0063's premise is unchanged).
+- The chain's display string is still assembled in one place, `lang_ir.c`, and the listing only prints it.
+- No change to `--show-config`, no effect on artifact bytes, no new diagnostic codes—all three are pure presentation enhancements, and error paths (malformed markers) still use the existing `PA`/`LX` codes.
 
-## 3. 备选与否决
+## 3. Alternatives and rejections
 
-- **把链打印成多行树**：否决。清单是「一行一条语句」的定宽文本，多行会破坏 `grep`/`diff` 与既有 golden 的可读性；要树形结构请用 `-M` 或诊断附注。
-- **调用点只写行号不写文件**：否决。`%include` 之后跨文件是常态，只有行号会把两个文件里同号的行混淆。
-- **`res*` 的长度写进字节列**（如 `?? 16`）：否决。字节列是「真的写出去的字节」，灌进一个不存在的值会让人以为产物里有这 16 个字节。
+- **Print the chain as a multi-line tree**: rejected. The listing is fixed-width text with one statement per line; multiple lines would break `grep`/`diff` and the readability of existing goldens; for a tree structure use `-M` or diagnostic notes.
+- **Write only the line number, not the file, for call sites**: rejected. Cross-file is the norm after `%include`, and a line number alone would confuse same-numbered lines in two files.
+- **Put the `res*` length into the byte column** (such as `?? 16`): rejected. The byte column is "bytes actually written out", and injecting a nonexistent value would make people think those 16 bytes are in the artifact.
 
-## 4. 后果
+## 4. Consequences
 
-**收益**：多层宏与循环展开的清单可以自证来源；`nobits` 段的占用一眼可见。
+**Benefits**: listings of multi-level macro and loop expansion can prove their own origin; the footprint of a `nobits` section is visible at a glance.
 
-**代价**：`%line` 标记变长（每层多一个三元组，8 层上限），带 `%line` 的 golden 用例要重新生成；`LangSrcMark` 多一个动态数组（`defs` 已有先例，生命周期同管）；`lang_srcmark_parse` 多一个分支。
+**Costs**: `%line` markers get longer (one extra triple per layer, capped at 8); golden cases with `%line` must be regenerated; `LangSrcMark` gains one dynamic array (`defs` already sets the precedent, with the same lifetime handling); `lang_srcmark_parse` gains one branch.
 
-**不影响**：产物字节、诊断码、`--show-config`、`tatum-dbg`。
+**Unaffected**: artifact bytes, diagnostic codes, `--show-config`, `tatum-dbg`.
 
-## 5. 依据
+## 5. References
 
-- `src/preproc.c` 的 `marker_chain_text()` / `marker_defs_text()`：两种尾随字段的现有写法（`"@%d"` 与 `"#def" "%s" "%s" "%d"`）。
-- `src/lang_ir.c` 的 `lang_srcmark_parse()`：尾随字段按 `#def` 分支与「其余当宏名」两路处理。
-- `src/lang_asm.c` 的清单渲染：`b_len`/`size` 已在行记录里（第一趟布局给 `sec/off/size`，第二趟给 `b_off/b_len`）。
-- `docs/syntax-v0.1.md` §9.7 登记的三条限制。
+- `marker_chain_text()` / `marker_defs_text()` in `src/preproc.c`: the existing forms of the two trailing fields (`"@%d"` and `"#def" "%s" "%s" "%d"`).
+- `lang_srcmark_parse()` in `src/lang_ir.c`: trailing fields are handled in two ways, the `#def` branch and "everything else is a macro name".
+- Listing rendering in `src/lang_asm.c`: `b_len`/`size` are already in the line record (first-pass layout gives `sec/off/size`, second pass gives `b_off/b_len`).
+- The three limitations recorded in `docs/syntax-v0.1.md` §9.7.
 
-## 6. 复审触发
+## 6. Revisit triggers
 
-- 链字段总长超过 512 字节 → 说明层数或字段设计需要换形态（那时考虑把链挪到统计附录里单列）。
-- 若将来实现 `%while`/`%for`（现无，见 D3），它们的总数不可知，按 D2 的「旧形态」`@<i>` 呈现即可，不必新加 `?`。
-- 若清单改为结构化输出（JSON/HTML，见 `docs/test-cases.md` 的报告侧）→ 这三条应当作为字段而不是文本后缀重做。
+- The total chain-field length exceeds 512 bytes → the layer count or field design needs a new form (then consider moving the chain into its own column in the statistics appendix).
+- If `%while`/`%for` are implemented in the future (currently absent, see D3), their totals are unknowable, so present them with D2's "old form" `@<i>`; no new `?` is needed.
+- If the listing switches to structured output (JSON/HTML, see the report side in `docs/test-cases.md`) → these three should be redone as fields rather than text suffixes.
 
-## 7. 0.2 实施修订（2026-11-27，开工前复核）
+## 7. 0.2 implementation revision (2026-11-27, review before work started)
 
-两处偏离 0.1 版，都是**收窄**：
+Two deviations from 0.1, both **narrowings**:
 
-1. **D3 整条作废**：`%while`/`%for` 在 tatum 里不存在。依据是 `src/preproc.c` 的 `pp_directive_depth()` 分派链没有这两个名字（落到 `PP070 unknown directive`），且全仓搜不到建帧代码。0.1 版把它俩当既有能力写，是从 §9.7 的旧限制说明里沿袭的错误前提。
-2. **`@<i>/?` 随之删除**：没有「总数不可知」的循环，问号形态永远不会出现。解析侧只认 `@<n>` 与 `@<i>/<n>`。
+1. **D3 voided as a whole**: `%while`/`%for` do not exist in tatum. The evidence is that the `pp_directive_depth()` dispatch chain in `src/preproc.c` has neither name (falling through to `PP070 unknown directive`), and no frame-building code can be found in the repository. Version 0.1 treated them as existing capabilities, a false premise inherited from the old limitation sentence in §9.7.
+2. **`@<i>/?` deleted accordingly**: without loops whose "total is unknowable", the question-mark form would never appear. The parser recognizes only `@<n>` and `@<i>/<n>`.
 
-另有一处**实现口径的补全**（不改变决策）：`lang_srcmark_parse()` 原来是「边解析尾随字段边拼显示串」，但 `#at` 出现在链字段**之后**，拼串时还不知道位置。改为两趟：先收集链字段/`ats`/`defs`，再统一拼显示串。这样显示串仍由 `lang_ir.c` 一处生成（D5 不变），清单侧零改动。
+There is also one **implementation-criterion completion** (no decision change): `lang_srcmark_parse()` originally "assembled the display string while parsing trailing fields", but `#at` appears **after** the chain fields, so the location was not yet known when assembling. It now uses two passes: collect chain fields/`ats`/`defs` first, then assemble the display string in one go. The display string is still generated in one place, `lang_ir.c` (D5 unchanged), and the listing side needs no change.

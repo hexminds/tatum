@@ -1,160 +1,160 @@
 ---
-title: 覆盖率引导 fuzz：libFuzzer 的进程内 harness
+title: Coverage-guided fuzz: an in-process libFuzzer harness
 adr_id: ADR-0105
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0105 覆盖率引导 fuzz：libFuzzer 的进程内 harness
+# ADR-0105 Coverage-guided fuzz: an in-process libFuzzer harness
 
-- **状态**：Accepted（2026-11-27，用户确认开工；实施结论见 §7）
-- **日期**：2026-11-27
-- **影响范围**：`tests/fuzz/fuzz_tatum.c`（新增）、`tests/fuzz/tatum.dict`（新增）、`tests/fuzz/corpus/`（新增种子）、`CMakeLists.txt`（新选项 `TATUM_FUZZ`，默认 `OFF`）、`tests/CMakeLists.txt`（`fuzz_short` 目标，**不进默认 CTest**）、`docs/security-privacy.md` §2/§8、`docs/testing.md` §1.1、状态与编年
-- **相关**：ADR-0055（ASan + `fuzz_smoke` 变异冒烟）、ADR-0067（UBSan 陷阱模式）、`docs/security-privacy.md` T-01、TC-072 / TC-085 / TC-086 / TC-099、INV-05（零第三方运行时依赖）
+- **Status**: Accepted (2026-11-27; the user confirmed the start; implementation conclusion in §7)
+- **Date**: 2026-11-27
+- **Scope**: `tests/fuzz/fuzz_tatum.c` (new), `tests/fuzz/tatum.dict` (new), `tests/fuzz/corpus/` (new seeds), `CMakeLists.txt` (new option `TATUM_FUZZ`, default `OFF`), `tests/CMakeLists.txt` (the `fuzz_short` target, **not part of the default CTest**), `docs/security-privacy.md` §2/§8, `docs/testing.md` §1.1, status and log
+- **Related**: ADR-0055 (ASan + `fuzz_smoke` mutation smoke), ADR-0067 (UBSan trap mode), `docs/security-privacy.md` T-01, TC-072 / TC-085 / TC-086 / TC-099, INV-05 (zero third-party runtime dependencies)
 
-## 1. 问题
+## 1. Problem
 
-现有 `tests/fuzz/fuzz_smoke.py`（347 行）是**黑盒的确定性变异**：随机改种子字节、起一个 `tatum` 进程、只判三件事——退出码属于 `{0,1,2}`、stderr 没有 sanitizer 报告、不超时。它守住了「不许崩」，但有三处结构性限制：
+The existing `tests/fuzz/fuzz_smoke.py` (347 lines) is **black-box deterministic mutation**: randomly mutate seed bytes, start a `tatum` process, and check only three things—the exit code is in `{0,1,2}`, stderr carries no sanitizer report, and there is no timeout. It holds the line on "must not crash", but has three structural limitations:
 
-1. **变异是盲的**。没有覆盖率反馈，随机改字节只能走到种子邻域；`%rep` 嵌套、宏递归、EVEX 元组压缩这类深路径靠运气。
-2. **每轮一个进程**。热路径占整轮时间的比例极低，`fuzz_smoke` 因此只敢跑 120 轮（见 `tests/CMakeLists.txt` 的注释）。
-3. **只看退出码**。ASan 树能抓内存错误，但抓不到「契约被破坏」：例如 `tatum_run_stream()` 返回 0 却什么都没写，或返回非 0 却留下了半截输出。
+1. **Mutation is blind**. Without coverage feedback, random byte changes only reach the seed's neighborhood; deep paths such as `%rep` nesting, macro recursion and EVEX tuple compression depend on luck.
+2. **One process per round**. The hot path accounts for a tiny fraction of each round's time, which is why `fuzz_smoke` dares to run only 120 rounds (see the comment in `tests/CMakeLists.txt`).
+3. **Exit code only**. The ASan tree catches memory errors but not "contract broken": for example, `tatum_run_stream()` returns 0 while writing nothing, or returns nonzero while leaving half-written output.
 
-`docs/security-privacy.md` §2 把这条列为**唯一还没补的安全项**：「libFuzzer 的覆盖率引导（运行时是有的，缺的是进程内 harness）」。
+`docs/security-privacy.md` §2 lists this as the **only security item not yet completed**: "libFuzzer's coverage guidance (the runtime is there; what is missing is the in-process harness)".
 
-## 2. 决策
+## 2. Decisions
 
-### D1 形态：单文件 harness + libFuzzer 运行时
+### D1 Shape: a single-file harness + the libFuzzer runtime
 
-新增 `tests/fuzz/fuzz_tatum.c`，只实现 `LLVMFuzzerTestOneInput`。不写 `main`——用 `clang_rt.fuzzer`（带 `main` 的那份）。运行时在本机已具备：`~/tools/llvm/c/lib/clang/23/lib/windows/clang_rt.fuzzer-x86_64.lib` 与 `clang_rt.fuzzer_no_main-x86_64.lib`（clang 23.1.6）。
+Add `tests/fuzz/fuzz_tatum.c`, implementing only `LLVMFuzzerTestOneInput`. No `main`—use `clang_rt.fuzzer` (the one with `main`). The runtime is already available on this machine: `~/tools/llvm/c/lib/clang/23/lib/windows/clang_rt.fuzzer-x86_64.lib` and `clang_rt.fuzzer_no_main-x86_64.lib` (clang 23.1.6).
 
-### D2 模式分派：首字节选出口，比例与既有冒烟一致
+### D2 Mode dispatch: the first byte selects the exit; ratios match the existing smoke
 
-`b = data[0] % 3`：
+`b = data[0] % 3`:
 
-| `b` | 出口 | 入口 |
+| `b` | Exit | Entry |
 | --- | --- | --- |
-| `0` | 全前端 `asm`（宏展开 + 汇编，flat bin） | `tatum_run_stream()`，`frontend = TATUM_FRONTEND_ASM` |
-| `1` | `lang` 前端（只汇编，走 `emit_asm` 渲染） | `tatum_run_stream()`，`frontend = TATUM_FRONTEND_LANG` |
-| `2` | 反汇编 | `lang_disasm_one()` 逐条吃字节，直到取尽 |
+| `0` | Full frontend `asm` (macro expansion + assembly, flat bin) | `tatum_run_stream()`, `frontend = TATUM_FRONTEND_ASM` |
+| `1` | `lang` frontend (assembly only, rendered through `emit_asm`) | `tatum_run_stream()`, `frontend = TATUM_FRONTEND_LANG` |
+| `2` | Disassembly | `lang_disasm_one()` consumes bytes one instruction at a time until exhausted |
 
-比例沿用 ADR-0055 D8 的「汇编 2/3、反汇编 1/3」，不新开口径。
+The ratios follow ADR-0055 D8's "assembly 2/3, disassembly 1/3" and introduce no new criterion.
 
-### D3 入口只用公共 API（汇编侧），反汇编走内部头
+### D3 Entry points use only the public API (assembly side); disassembly uses the internal header
 
-`run_pipeline()` 是 `src/preproc.c` 里的 `static`，不是可调入口。汇编侧一律走 `include/tatum/tatum.h` 的 `tatum_run_stream()`——它的契约（「返回 0 表示成功；失败不破坏已存在的 output」）本身就是被 fuzz 的对象。反汇编没有公共 API，harness 在树内，直接引 `src/lang_disasm.h` 的 `lang_disasm_one()`：它不写 `FILE*`、只解一条指令，正适合喂任意字节。
+`run_pipeline()` is a `static` in `src/preproc.c`, not a callable entry. The assembly side always goes through `tatum_run_stream()` from `include/tatum/tatum.h`—its contract ("return 0 means success; failure does not damage an existing output") is itself the fuzz target. Disassembly has no public API, and the harness is in-tree, so it includes `lang_disasm_one()` from `src/lang_disasm.h` directly: it writes no `FILE*` and decodes exactly one instruction, ideal for feeding arbitrary bytes.
 
-### D4 输出与诊断：都不落盘
+### D4 Output and diagnostics: neither touches disk
 
-- 输出：`tmpfile()`，每轮 `rewind` 复用，`fclose` 在 harness 结束时。
-- 诊断：`TatumOptions.diag_sink` 换成**只计数**的 sink（`diag_user` 指向一个 `long`），不写 stderr。理由：默认 sink 会把每条诊断刷到 stderr，fuzz 时这是最大的 I/O 开销，而且 libFuzzer 会把噪声混进它自己的报告。
-- `max_errors = 8`：错误风暴只会拖慢单轮，不影响「找崩溃」的目标。
-- `max_depth` / `max_include` / `max_rep` / `read_buffer` 用内置默认——它们是防炸的关键，调小反而会绕开深路径。
+- Output: `tmpfile()`, rewound and reused each round, `fclose` at harness exit.
+- Diagnostics: swap `TatumOptions.diag_sink` for a **counting-only** sink (`diag_user` points at a `long`), no stderr writes. Reason: the default sink flushes every diagnostic to stderr, the largest I/O cost during fuzzing, and libFuzzer would mix the noise into its own reports.
+- `max_errors = 8`: an error storm only slows a round and does not affect the "find crashes" goal.
+- `max_depth` / `max_include` / `max_rep` / `read_buffer` use built-in defaults—they are the key to preventing blowups, and lowering them would bypass deep paths.
 
-### D5 构建：新选项 `TATUM_FUZZ`，默认 `OFF`，只接 clang-cl
+### D5 Build: new option `TATUM_FUZZ`, default `OFF`, clang-cl only
 
-不复用 `TATUM_SANITIZE`：那个选项的取值是 `OFF|address|undefined`，且 ADR-0055 D1 把 `address` 限定在 MSVC、ADR-0067 把 `undefined` 限定在 clang-cl，语义已经排满。新选项 `TATUM_FUZZ=ON` 要求 C 编译器是 clang-cl（否则 `message(FATAL_ERROR)`），并带来：
+Do not reuse `TATUM_SANITIZE`: that option's values are `OFF|address|undefined`, and ADR-0055 D1 limits `address` to MSVC while ADR-0067 limits `undefined` to clang-cl, so its semantics are already full. The new option `TATUM_FUZZ=ON` requires the C compiler to be clang-cl (otherwise `message(FATAL_ERROR)`) and brings:
 
-- `tatum_core` 编进 `-fsanitize=fuzzer-no-link,address`；
-- `fuzz_tatum` 目标编进 `-fsanitize=fuzzer,address`；
-- 运行时 DLL 目录沿用 `TATUM_SANITIZER_RUNTIME_DIR` 的做法加进 `PATH`。
+- `tatum_core` compiled with `-fsanitize=fuzzer-no-link,address`;
+- the `fuzz_tatum` target compiled with `-fsanitize=fuzzer,address`;
+- the runtime DLL directory added to `PATH`, following the `TATUM_SANITIZER_RUNTIME_DIR` approach.
 
-默认 MSVC 树、CI（MSVC）与 `build-asan` / `build-clang` 三棵既有树的行为**一点不变**：选项默认 `OFF`，目标不生成。
+The behavior of the default MSVC tree, CI (MSVC), and the three existing trees `build-asan` / `build-clang` is **completely unchanged**: the option defaults to `OFF` and the target is not generated.
 
-### D6 语料与词典：种子进仓库，崩溃产物不进
+### D6 Corpus and dictionary: seeds go into the repository, crash artifacts do not
 
-- `tests/fuzz/corpus/asm/`：从 `tests/cases/` 抽 20–30 条覆盖不同特性的源文件（宏、`%rep`、NASM 方言、对象格式各取几条）；
-- `tests/fuzz/corpus/disasm/`：从 `tests/golden/` 与语料二进制各切一段；
-- `tests/fuzz/tatum.dict`：助记符、伪指令、`%` 指令、装饰符（`{k1}`/ `{z}`/`{1toN}`）、段前缀。
-- 崩溃产物落 `--failures-dir`（`temp/fuzz-failures/`，已在 `.gitignore` 覆盖范围内），**不进仓库**。
+- `tests/fuzz/corpus/asm/`: 20–30 source files drawn from `tests/cases/` covering different features (a few each of macros, `%rep`, NASM dialect and object formats);
+- `tests/fuzz/corpus/disasm/`: one slice each from `tests/golden/` and the corpus binaries;
+- `tests/fuzz/tatum.dict`: mnemonics, pseudo-instructions, `%` directives, decorators (`{k1}`/ `{z}`/`{1toN}`), segment prefixes.
+- Crash artifacts go to `--failures-dir` (`temp/fuzz-failures/`, already covered by `.gitignore`) and **do not enter the repository**.
 
-### D7 门禁：`fuzz_short` 单独注册，不进默认 CTest
+### D7 Gates: `fuzz_short` is registered separately, not in the default CTest
 
-默认 CTest 只在 MSVC 树上跑，那里没有 `clang_rt.fuzzer`，所以 `fuzz_short`（`-runs=20000 -max_len=65536 -timeout=10`）只在 `TATUM_FUZZ=ON` 的树里注册。长跑（`-max_total_time=86400`）手动。CI 不接这条——CI 是 MSVC，接了必然 SKIP，徒增噪声。
+The default CTest runs only on the MSVC tree, which has no `clang_rt.fuzzer`, so `fuzz_short` (`-runs=20000 -max_len=65536 -timeout=10`) is registered only in `TATUM_FUZZ=ON` trees. Long runs (`-max_total_time=86400`) are manual. CI does not hook this—CI is MSVC, so hooking it would only produce a SKIP and add noise.
 
-### D8 失败处置：本卡只负责「能跑、能复现」，不负责修
+### D8 Failure handling: this card covers "runs and reproduces", not fixes
 
-发现崩溃后：产物目录留档 → 最小化（libFuzzer `-minimize_crash=1`）→ 另开 BUG 卡（编号续 `BUG-` 台账），按「取证层级」先定性再修。本卡的验收是「harness 能持续跑、能稳定复现、覆盖率有数」，**不承诺零发现**。
+After a crash is found: archive the artifact directory → minimize (libFuzzer `-minimize_crash=1`) → open a separate BUG card (numbering continues the `BUG-` ledger) and characterize before fixing per the "evidence tiers". This card's acceptance is "the harness runs continuously, reproduces reliably, and has coverage numbers"; it **does not promise zero findings**.
 
-## 3. 备选与否决
+## 3. Alternatives and rejections
 
-- **只把 `fuzz_smoke` 的轮数改大**：否决。仍是盲变异 + 每轮起进程，改轮数只是把时间烧在进程创建上，覆盖率不涨。
-- **AFL++ / honggfuzz**：否决。Windows 上要么走 WSL、要么带一整套额外工具链与运行时；本项目 INV-05 连第三方运行时依赖都不引，测试工具也不开这个口子。clang 自带的 fuzzer 运行时是零新增依赖。
-- **外部模式（`tatum.exe` + libFuzzer 的 `-fork`）**：不采用。覆盖率只在进程内可得；`-fork` 在 Windows 上依赖 POSIX `fork()`，本项目未验证其可用性，不拿它当设计前提。
-- **自己写覆盖率插桩（`-fsanitize-coverage=trace-pc-guard` + 自建驱动）**：否决。等于重写一个劣化版 libFuzzer，维护成本远超收益。
+- **Only raise the round count of `fuzz_smoke`**: rejected. It is still blind mutation with a process per round; raising the count only burns time on process creation, and coverage does not grow.
+- **AFL++ / honggfuzz**: rejected. On Windows they need either WSL or a whole extra toolchain and runtime; INV-05 does not introduce third-party runtime dependencies, and test tooling is no exception. clang's bundled fuzzer runtime adds zero new dependencies.
+- **External mode (`tatum.exe` + libFuzzer's `-fork`)**: not adopted. Coverage is only available in-process; `-fork` on Windows relies on POSIX `fork()`, whose availability this project has not verified, so it is not used as a design premise.
+- **Writing our own coverage instrumentation (`-fsanitize-coverage=trace-pc-guard` + a custom driver)**: rejected. That amounts to rewriting an inferior libFuzzer, with maintenance costs far exceeding the benefit.
 
-## 4. 后果
+## 4. Consequences
 
-**收益**：两条出口都获得覆盖率反馈；单轮从「起进程」降到「函数调用」，同时间内能跑的输入多两三个数量级；崩溃可最小化、可回归（产物直接当种子）。
+**Benefits**: both exits gain coverage feedback; a round drops from "start a process" to "call a function", so the same time runs two to three orders of magnitude more inputs; crashes can be minimized and regressed (the artifact directly becomes a seed).
 
-**代价**：多一个默认关闭的构建选项与一条只在 clang-cl 树上存在的目标；语料进仓库（目标 < 64 KB）；`security-privacy.md` §2 的「仍缺」一栏要改写，`docs/testing.md` §1.1 要说明这条不在 CI 里。
+**Costs**: one more build option that is off by default and one target that exists only in clang-cl trees; the corpus enters the repository (target < 64 KB); the "still missing" row in `security-privacy.md` §2 must be rewritten, and `docs/testing.md` §1.1 must state that this is not in CI.
 
-**不影响的**：默认 MSVC 树、CI、CTest 用例数（`fuzz_short` 只在 `TATUM_FUZZ=ON` 时注册）；`src/` 一个字节都不动。
+**Unaffected**: the default MSVC tree, CI, and the CTest case count (`fuzz_short` is registered only under `TATUM_FUZZ=ON`); not a single byte in `src/` changes.
 
-## 5. 依据
+## 5. References
 
-- ADR-0055 D8（两条出口 2/3 + 1/3 的比例与「两条出口都打」的原则）。
-- ADR-0067（clang-cl 上的 sanitizer 用法与运行时目录）。
-- `include/tatum/tatum.h` 的 `tatum_run_stream()` 契约。
-- `src/lang_disasm.h` 的 `lang_disasm_one()`（不写 `FILE*`、返回消耗字节数）。
-- 本机实测：`clang-cl --version` = 23.1.6；`clang_rt.fuzzer{,_no_main}-x86_64.lib` 在 `lib/clang/23/lib/windows/` 下齐备。
+- ADR-0055 D8 (the 2/3 + 1/3 ratio of the two exits and the principle "hit both exits").
+- ADR-0067 (sanitizer usage and the runtime directory on clang-cl).
+- The `tatum_run_stream()` contract in `include/tatum/tatum.h`.
+- `lang_disasm_one()` in `src/lang_disasm.h` (writes no `FILE*`, returns the number of bytes consumed).
+- Local measurements: `clang-cl --version` = 23.1.6; `clang_rt.fuzzer{,_no_main}-x86_64.lib` both present under `lib/clang/23/lib/windows/`.
 
-## 6. 复审触发
+## 6. Revisit triggers
 
-- harness 单轮超过 50 ms → 说明 `max_len` 或 `max_errors` 没设对，先压单轮成本再谈覆盖率。
-- 长跑 24 h 覆盖率停滞且 `ft`（features）不再增长 → 换语料、补词典，而不是加时间。
-- 若将来要 fuzz 第三条出口（清单 `-l`、对象格式写入、`-M` 依赖输出）→ 重新评估 harness 的分派方式，本 ADR 的 D2 只覆盖汇编与反汇编。
-- 若 clang 的 fuzzer 运行时在 Windows 上出现 ABI 变动 → 重审 D5 的链接方式。
+- A harness round exceeds 50 ms → `max_len` or `max_errors` is not tuned right; reduce the per-round cost before talking about coverage.
+- A 24 h run stalls in coverage and `ft` (features) stops growing → change the corpus and extend the dictionary, not the time.
+- A third exit needs fuzzing in the future (listings `-l`, object-format writing, `-M` dependency output) → re-evaluate the harness dispatch; D2 of this ADR covers only assembly and disassembly.
+- clang's fuzzer runtime changes ABI on Windows → revisit D5's linking approach.
 
-## 7. 实施结论（2026-11-27）
+## 7. Implementation conclusion (2026-11-27)
 
-落地文件与 D1–D8 一致，但有四处必须记下来的偏离——其中第一处改变了「ASan 也在跑」这个预期，直接影响 `security-privacy.md` 的结论。
+The landed files match D1–D8, but four deviations must be recorded—the first changes the expectation that "ASan is also running", directly affecting the conclusion in `security-privacy.md`.
 
-### 7.1 实测数字
+### 7.1 Measured numbers
 
-`temp/build145-fuzz`（clang-cl 23.1.6 + Ninja + `-DTATUM_FUZZ=ON`，Release）：
+`temp/build145-fuzz` (clang-cl 23.1.6 + Ninja + `-DTATUM_FUZZ=ON`, Release):
 
-| 指标 | 值 |
+| Metric | Value |
 | --- | --- |
-| 2 万轮耗时 | 43 s（CTest 里 37 s，含语料复制） |
-| 执行速度 | 465 exec/s |
-| 覆盖 | `cov: 3452` 条边、`ft: 13280` 个特征 |
-| 语料增长 | 11 个种子 → 1512 个单元 / 451 KB（构建目录，不进仓库） |
-| 崩溃 | 0（2 万轮内） |
+| 20,000-round wall time | 43 s (37 s in CTest, including corpus copy) |
+| Execution speed | 465 exec/s |
+| Coverage | `cov: 3452` edges, `ft: 13280` features |
+| Corpus growth | 11 seeds → 1512 units / 451 KB (build directory, not in the repository) |
+| Crashes | 0 (within 20,000 rounds) |
 
-单轮最慢 0 s（`slowest_unit_time_sec: 0`），峰值 RSS 45 MB——`max_len=65536` 与 `max_errors=8` 的上界是够用的，没有出现「深递归把一轮拖成秒级」的情况，D4 的担心在这批语料上没兑现。
+The slowest round was 0 s (`slowest_unit_time_sec: 0`) and peak RSS was 45 MB—the bounds of `max_len=65536` and `max_errors=8` are sufficient, no case of "deep recursion dragging a round to seconds" appeared, and D4's concern did not materialize on this corpus.
 
-### 7.2 偏离 1（重要）：不叠 ASan
+### 7.2 Deviation 1 (important): no ASan on top
 
-D4/D5 写的是「ASan + 覆盖率」。实际做不到，原因是这台机器上的 LLVM 23 只发布**动态** ASan（`clang_rt.asan_dynamic-x86_64.dll`，要求 `/MD`），而同版本的 `clang_rt.fuzzer-x86_64.lib` 自带**静态** CRT 对象。两者一起链：
+D4/D5 say "ASan + coverage". That turned out to be impossible because LLVM 23 on this machine ships only **dynamic** ASan (`clang_rt.asan_dynamic-x86_64.dll`, requiring `/MD`), while the same version's `clang_rt.fuzzer-x86_64.lib` bundles a **static** CRT object. Linking both:
 
-- 链接期出现上百条 `LNK4217 locally defined symbol imported`（libFuzzer 的 `fwrite`/`fclose`/`abort` 与 libucrt 的同名符号打架）；
-- 运行期在**空输入**上就报 `AddressSanitizer: global-buffer-overflow`，栈是 `_asan_wrap_strlen` ← `LLVMFuzzerMutate`——错误在 libFuzzer 自己里面，是两套 CRT 交错后的假报。
+- produces hundreds of `LNK4217 locally defined symbol imported` warnings at link time (libFuzzer's `fwrite`/`fclose`/`abort` collide with libucrt's symbols of the same name);
+- reports `AddressSanitizer: global-buffer-overflow` at run time on **empty input**, with the stack `_asan_wrap_strlen` ← `LLVMFuzzerMutate`—the error is inside libFuzzer itself, a false report from the two CRTs interleaving.
 
-因此 harness **只做覆盖率插桩**（`-fsanitize=fuzzer`，静态 CRT `/MT`，与 libFuzzer 运行时一致）。内存安全仍是 MSVC ASan 树（`build-asan`）+ `fuzz_smoke` 的职责：fuzz 长出来的语料要拿回那棵树上回放，命令写在 `docs/operations.md`。**这一条不粉饰**：`security-privacy.md` §2 里「libFuzzer 覆盖率引导」可以改成「已接」，但「ASan 覆盖 fuzz 输入」仍不算补齐——真要补齐得换一份带静态 ASan 的 LLVM，或在 MSVC 侧另写 harness（MSVC 没有 libFuzzer 插桩，只能做覆盖率无关的变异）。
+So the harness does **coverage instrumentation only** (`-fsanitize=fuzzer`, static CRT `/MT`, consistent with the libFuzzer runtime). Memory safety remains the job of the MSVC ASan tree (`build-asan`) + `fuzz_smoke`: corpus grown by fuzzing must be replayed on that tree, with commands in `docs/operations.md`. **This is not glossed over**: `security-privacy.md` §2's "libFuzzer coverage guidance" can be marked "hooked up", but "ASan covers fuzz input" still does not count as complete—completing it would require a different LLVM with static ASan, or a separate harness on the MSVC side (MSVC has no libFuzzer instrumentation and can only do coverage-agnostic mutation).
 
-### 7.3 偏离 2：链接改由 clang-cl 驱动
+### 7.3 Deviation 2: linking is driven by clang-cl
 
-CMake 对 MSVC 风格工具链默认用 `cmake -E vs_link_exe` 包一层，最终直接调 `lld-link`。这条路上 `-fsanitize=fuzzer` 传不到 clang 驱动，运行时库不会被加进来（先是缺 `__sanitizer_cov_8bit_counters_init`，手工补库后又撞上 7.2 的假崩）。做法：在 `TATUM_FUZZ=ON` 时覆写
+For MSVC-style toolchains CMake defaults to wrapping with `cmake -E vs_link_exe` and ultimately calls `lld-link` directly. On that path `-fsanitize=fuzzer` never reaches the clang driver and the runtime library is not added (first the missing `__sanitizer_cov_8bit_counters_init`, then after adding the library by hand, the false crash of 7.2). The fix: under `TATUM_FUZZ=ON`, override
 
 ```cmake
 set(CMAKE_C_LINK_EXECUTABLE
     "<CMAKE_C_COMPILER> <OBJECTS> -o <TARGET> -fsanitize=fuzzer <LINK_LIBRARIES>")
 ```
 
-注意不能展开 `<LINK_FLAGS>`：里面是 `/machine:x64`、`/subsystem:console` 这类链接器开关，clang-cl 驱动会把它们当成输入文件（实测报「no such file or directory: '/machine:x64'」）。代价是不嵌 manifest，测试二进制不需要。
+Note that `<LINK_FLAGS>` must not be expanded: it holds linker switches such as `/machine:x64` and `/subsystem:console`, and the clang-cl driver would treat them as input files (measured: "no such file or directory: '/machine:x64'"). The cost is no embedded manifest, which the test binary does not need.
 
-### 7.4 偏离 3：fuzz 树只产 harness
+### 7.4 Deviation 3: the fuzz tree produces only the harness
 
-核心库带 `fuzzer-no-link` 插桩，`tatum` / `tatum-dbg` / 单元测试链同一个库却拿不到 sancov 运行时，链接必然失败。所以 `src/CMakeLists.txt` 与 `tests/CMakeLists.txt` 在 `TATUM_FUZZ=ON` 时提前 `return()`：该树里只有 `fuzz_tatum` 一个目标、CTest 里只有 `fuzz_short` 一条。默认树一行都不受影响（实测 Debug 树仍 282/282）。
+The core library is instrumented with `fuzzer-no-link`, but `tatum` / `tatum-dbg` / the unit tests link the same library without the sancov runtime, so linking necessarily fails. Therefore `src/CMakeLists.txt` and `tests/CMakeLists.txt` `return()` early when `TATUM_FUZZ=ON`: in that tree there is only the `fuzz_tatum` target and only the `fuzz_short` CTest entry. The default tree is not affected by a single line (measured: the Debug tree is still 282/282).
 
-### 7.5 偏离 4：语料复制到构建目录
+### 7.5 Deviation 4: the corpus is copied into the build directory
 
-fuzz 会往第一个语料目录里**生长**（2 万轮多出 1415 个单元）。若直接用 `tests/fuzz/corpus`，仓库会被写脏。改为 `file(COPY ...)` 到构建目录，CTest 跑可写那份；崩溃产物（`crash-*`）也落在构建目录。
+Fuzzing **grows** the first corpus directory (1415 extra units in 20,000 rounds). Using `tests/fuzz/corpus` directly would dirty the repository. Instead `file(COPY ...)` to the build directory, and CTest runs the writable copy; crash artifacts (`crash-*`) also land in the build directory.
 
-### 7.6 一处观察（未刻意处理）
+### 7.6 One observation (not deliberately handled)
 
-链接时 clang-cl 还会自动带入 `clang_rt.ubsan_standalone-x86_64.lib`（同样是一串 `LNK4217` 警告）。也就是说这批对象实际带着 UB 检查在跑——这比预期的多一层保护，代价是几百条链接警告。没有关掉它：警告不影响产物，而关掉要额外找 `-fno-sanitize=undefined` 的位置；若将来要静音，先确认它确实不是 `-fsanitize=fuzzer` 必需的依赖。
+At link time clang-cl also automatically pulls in `clang_rt.ubsan_standalone-x86_64.lib` (again a string of `LNK4217` warnings). That is, these objects actually run with UB checking—one layer more protection than expected, at the cost of hundreds of link warnings. It is not turned off: the warnings do not affect the artifact, and turning them off would require finding the right place for `-fno-sanitize=undefined`; if silencing is wanted in the future, first confirm it is genuinely not a required dependency of `-fsanitize=fuzzer`.

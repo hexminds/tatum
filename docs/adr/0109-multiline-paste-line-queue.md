@@ -1,23 +1,23 @@
 ---
-title: 多行粘贴按行排队，不再合并为一行
+title: Multi-line paste is queued by line instead of merged into one
 adr_id: ADR-0109
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0109 多行粘贴按行排队，不再合并为一行
+# ADR-0109 Multi-line paste is queued by line instead of merged into one
 
-- **状态**：Accepted（2026-11-28，用户在草稿审阅后选「Accept + Confirm 并开工」；实施结论见 §9）
-- **日期**：2026-11-28
-- **影响范围**：`src/lineedit.{c,h}`（键模型、编辑器核心、读行入口）、`tests/unit/test_lineedit.c`、`docs/reference/tatum-dbg.md` §9、ADR-0104 §D4 的粘贴换行条款
-- **相关**：ADR-0104（raw 行编辑器，D2 键模型 / D4 括号粘贴）、ADR-0108（Windows VT 字节流，让 Windows 也能收到括号标记）、TC-152
+- **Status**: Accepted (2026-11-28; after reviewing the draft the user chose "Accept + Confirm and start"; implementation conclusion in §9)
+- **Date**: 2026-11-28
+- **Scope**: `src/lineedit.{c,h}` (key model, editor core, read-line entry), `tests/unit/test_lineedit.c`, `docs/reference/tatum-dbg.md` §9, the paste-newline clause of ADR-0104 D4
+- **Related**: ADR-0104 (raw line editor, D2 key model / D4 bracketed paste), ADR-0108 (Windows VT byte stream, letting Windows receive bracket markers too), TC-152
 
-## 1. 背景与问题
+## 1. Background and problem
 
-TC-152 之后，Windows 与 POSIX 都能收到 `ESC[200~` / `ESC[201~`，粘贴内的换行不再被误当成 Enter。但「收到标记之后怎么处理换行」这一环，ADR-0104 的 D4 只写了「当普通字符插入」，实现时落在 `insert_cp()`：
+After TC-152, both Windows and POSIX receive `ESC[200~` / `ESC[201~`, and newlines inside a paste are no longer mistaken for Enter. But for "how to handle newlines after receiving the markers", ADR-0104 D4 only said "insert as ordinary characters", which in implementation landed in `insert_cp()`:
 
 ```c
 /* src/lineedit.c:300 */
@@ -26,97 +26,97 @@ if (cp < 0x20 || cp == 0x7F) {
 }
 ```
 
-也就是说，三行粘贴进 `A` 模式会得到一行 `mov ax, 1 mov bx, 2 add ax, bx`——既不是用户粘的内容，也不是合法语句（tatum 里同一行多条语句要用 `;` 分隔，见 `docs/reference/tatum-dbg.md` 的 `A` 模式说明）。ADR-0104 §「另外两处实现选择」自己记着这条属于「D4 没写细」，是单行缓冲下的顺手默认值，不是权衡过的用户策略。
+That is, pasting three lines into A mode yields one line `mov ax, 1 mov bx, 2 add ax, bx`—neither what the user pasted nor a valid statement (in tatum, multiple statements on one line are separated by `;`, see the A-mode description in `docs/reference/tatum-dbg.md`). ADR-0104's "two other implementation choices" section itself notes this falls under "D4 did not spell it out": it was a convenient default under a single-line buffer, not a weighed user policy.
 
-问题的实质：两条**都对**的约束发生了交叉——「粘贴不能触发提交」（安全）与「缓冲区里不能有 `\n`」（单行渲染契约）。当时的实现为了同时满足它们，牺牲了第三条不该牺牲的属性：**内容保真**。而保真与前面两条并不冲突：分行可以只存在于「待提交队列」里，不必进缓冲区。
+The essence of the problem: two constraints that are **both right** crossed—"paste must not trigger submission" (safety) and "the buffer must not contain `\n`" (single-line rendering contract). The implementation of the time satisfied both at the cost of a third property that should not have been sacrificed: **content fidelity**. Fidelity does not conflict with the first two: line splitting can exist only in the "pending submission queue" and need not enter the buffer.
 
-## 2. 决策
+## 2. Decisions
 
-把粘贴内的换行当作**行边界**处理，切成多行；第一行进缓冲，其余进会话内 FIFO 队列，每次 Enter 提交一行，下一条在下次读行时自动填入。
+Treat newlines inside a paste as **line boundaries** and split into multiple lines; the first line goes into the buffer and the rest into a session-local FIFO queue, one line submitted per Enter, with the next automatically filled in on the next read-line.
 
-1. **键模型新增两个事件**（`src/lineedit.h`）：
-   - `LE_KEY_PASTE_LINE`：粘贴态下的 `\r` 或 `\n`。`\r\n`/`\n\r` 这类成对序列合并成一个边界（不产生空行）。
-   - `LE_KEY_PASTE_END`：`ESC[201~`。此前该序列只翻转 `g_paste`、不产键，现在产一个键，让编辑器核心知道「这次粘贴结束了」。其余键语义不变；粘贴态下 ESC 仍先喂 `esc_feed()`（防止粘贴内容伪造控制序列），DEL 仍丢弃。
-2. **编辑器核心**（`le_apply`）：
-   - `LE_KEY_PASTE_LINE`：把当前缓冲整行压入队尾，缓冲区清空、光标归零。
-   - `LE_KEY_PASTE_END`：若队列非空，先把当前缓冲（粘贴的最后一段）压入队尾，再弹出队首放回缓冲。于是粘贴结束时缓冲显示**第一行**，其余按原序待提交。
-   - `LE_EVENT_SUBMIT` 不变（提交的是缓冲）。
-   - `LE_EVENT_CANCEL` / `LE_EVENT_EOF`：清空队列（剩余行丢弃，与 Ctrl-C 丢弃当前行同一语义）。
-3. **读行入口**（`le_read_line`）：进入循环前，若缓冲为空且队列非空，取队首填入缓冲（整行替换、光标落行尾，与翻历史回填同一视觉）。因此粘贴后按 Enter → 提交第一行 → 主循环再次读行 → 第二行已就位。
-4. **队列边界**：上限 256 行（`LE_PEND_MAX`），每行仍受 `LeState.cap` 限制。队列满后的粘贴换行退回旧行为（落空格），**不丢内容、不新增诊断码**——256 行远超单行编辑器的正常粘贴量，退化路径只需可解释。
-5. **不动的部分**：缓冲区仍不含 `\n`，`le_render` 的单行折行与擦除协议、`LeState` 的列宽/行数模型、`le_read_line` 的签名与 `LeLineStatus` 都不变；粘贴仍**不触发提交**（D4 的安全属性保留）；命令模式与 `A` 模式同一套行为。
+1. **Two new key events** (`src/lineedit.h`):
+   - `LE_KEY_PASTE_LINE`: `\r` or `\n` in paste mode. Paired sequences such as `\r\n`/`\n\r` merge into one boundary (producing no blank line).
+   - `LE_KEY_PASTE_END`: `ESC[201~`. Previously this sequence only flipped `g_paste` and produced no key; now it produces a key so the editor core knows "this paste has ended". Other key semantics are unchanged; in paste mode ESC still goes to `esc_feed()` first (preventing pasted content from forging control sequences), and DEL is still discarded.
+2. **Editor core** (`le_apply`):
+   - `LE_KEY_PASTE_LINE`: push the whole current buffer to the tail of the queue, clear the buffer and reset the cursor to zero.
+   - `LE_KEY_PASTE_END`: if the queue is non-empty, first push the current buffer (the paste's last segment) to the tail, then pop the head back into the buffer. So when the paste ends, the buffer shows the **first line**, with the rest pending in original order.
+   - `LE_EVENT_SUBMIT` is unchanged (it submits the buffer).
+   - `LE_EVENT_CANCEL` / `LE_EVENT_EOF`: clear the queue (remaining lines are discarded, the same semantics as Ctrl-C discarding the current line).
+3. **Read-line entry** (`le_read_line`): before entering the loop, if the buffer is empty and the queue is non-empty, take the head into the buffer (whole-line replacement, cursor at end, the same visual as history recall). So after a paste, pressing Enter → submits the first line → the main loop reads a line again → the second line is already in place.
+4. **Queue bounds**: cap at 256 lines (`LE_PEND_MAX`), and each line is still limited by `LeState.cap`. Paste newlines after the queue is full fall back to the old behavior (become spaces), **without dropping content or adding diagnostic codes**—256 lines far exceeds normal paste volume for a single-line editor, and the degraded path only needs to be explainable.
+5. **What does not change**: the buffer still contains no `\n`, `le_render`'s single-line wrapping and erase protocol, `LeState`'s column-width/line-count model, and the signatures of `le_read_line` and `LeLineStatus` are all unchanged; paste still **does not trigger submission** (D4's safety property is preserved); command mode and A mode behave the same.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and rejection reasons
 
-| 方案 | 否决理由 |
+| Option | Rejection reason |
 | --- | --- |
-| 维持现状（换行落空格） | 内容失真：`A` 模式拿到的是非法语句，用户改比重打还慢；ADR-0104 已自认「D4 没写细」，这是未定案默认值而非决策 |
-| 换行落 `;` | 只在 `A` 模式语义正确：命令模式里 `;` 不是分隔符；且 `//` 行注释会吞掉后续所有续行。仍是模式特例，不是规则 |
-| 多行缓冲 + 多行重绘（bash 式） | 需要重做折行、光标定位、擦除与历史的行列模型，现有 170 项渲染断言全部受影响；本问题的痛点是「内容被改」，队列已解决，不值得付这个回归面。留作 §5 的复审触发 |
-| 粘贴后逐行自动提交（BUG-028 之前） | 粘贴可触发执行：网页上复制一段带换行的文本即可让 `q`/`w`/`o` 跑掉。违背 D4 的安全属性，等于把修好的洞再开一次 |
-| 丢弃换行、不补空格 | `mov ax,1mov bx,2` 直接粘连，比落空格更差 |
+| Keep the status quo (newlines become spaces) | Content distortion: A mode receives invalid statements, and users are slower fixing them than retyping; ADR-0104 already admitted "D4 did not spell it out", so this is an undecided default, not a decision |
+| Newline becomes `;` | Semantically correct only in A mode: `;` is not a separator in command mode; and `//` line comments would swallow all following continuation lines. Still a mode special case, not a rule |
+| Multi-line buffer + multi-line redraw (bash-style) | Requires redoing wrapping, cursor positioning, erasing and the history row/column model, affecting all existing 170 rendering assertions; this problem's pain point is "content is altered", which the queue already solves, so the regression surface is not worth it. Kept as a §5 revisit trigger |
+| Auto-submit line by line after paste (before BUG-028) | Paste can trigger execution: copying text with newlines from a web page can let `q`/`w`/`o` run away. Violates D4's safety property and reopens a hole that was fixed |
+| Drop newlines without inserting spaces | `mov ax,1mov bx,2` glues directly together, worse than inserting spaces |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 粘贴内容保真：三行进来还是三行，`A` 模式一指令一行，符合「粘一段汇编然后逐条汇编」的实际用法。
-- 安全属性不变：任何一行都要用户按 Enter 才提交。
-- 命令模式同样受益（粘一段命令序列，逐条确认）。
-- 不新增 CLI 选项、配置键、诊断码与运行时依赖；单行渲染契约不变。
+- Pasted content is preserved: three lines in, three lines out, one instruction per line in A mode, matching the actual use of "paste a block of assembly and assemble it statement by statement".
+- The safety property is unchanged: every line requires the user to press Enter before submission.
+- Command mode benefits too (paste a sequence of commands and confirm one by one).
+- No new CLI options, config keys, diagnostic codes or runtime dependencies; the single-line rendering contract is unchanged.
 
-**负面**
+**Negative**
 
-- 3 行粘贴要按 3 次 Enter。这是「提交才执行」的代价，换来的是可控性；但它确实比「一次回车全跑完」多几次按键，需要在参考手册写清。
-- 队列是隐藏状态：用户看不见还有几行待提交，只能用 Ctrl-C 丢弃剩余。本版不加视觉标记（与历史回填同视觉），若实际使用中造成困惑，按 §5 复审。
-- 队列非空时再次粘贴，新行按 FIFO 排到已有待提交行之后，不按视觉顺序重排——少见路径，行为可解释但不「聪明」。
-- native 回退路径没有括号标记，仍是逐行提交，不受益；**实测修正（2026-11-28T23:22）**：老 conhost 走的是 VT 路径、3 行粘贴也按行排队，回退路径在本机无终端可触发。
+- A 3-line paste needs 3 Enter presses. That is the cost of "submit to execute", traded for controllability; but it is indeed more keystrokes than "one Enter runs everything", and must be spelled out in the reference manual.
+- The queue is hidden state: users cannot see how many lines remain pending and can only discard the rest with Ctrl-C. This version adds no visual marker (same visual as history recall); if real use proves confusing, revisit per §5.
+- Pasting again while the queue is non-empty appends new lines to the tail of the existing pending lines by FIFO, not in visual order—a rare path, explainable but not "smart".
+- The native fallback path has no bracket markers and still submits line by line, gaining nothing; **measurement correction (2026-11-28T23:22)**: old conhost takes the VT path and a 3-line paste is queued by line, so the fallback path has no triggerable terminal on this machine.
 
-## 5. 复审触发条件
+## 5. Revisit triggers
 
-满足任一条件时重新评估本决策：
+Re-evaluate this decision when any of the following holds:
 
-- 用户要求「整块编辑后一次提交」（即需要多行缓冲），届时按 bash 式方案重开 ADR；
-- 真实使用中 256 行上限被踩到 2 次以上（说明粘贴规模超出本假设）；
-- 队列的「看不见还剩几行」被反馈为困惑 2 次以上，需要加视觉标记或跳行编辑；
-- `LeKey` / `LeEvent` / 重绘协议被后续改动替换。
+- Users request "edit the whole block and submit once" (i.e., a multi-line buffer); reopen an ADR with the bash-style option then;
+- The 256-line cap is hit more than 2 times in real use (indicating paste volume exceeds this assumption);
+- "Cannot see how many lines remain" is reported as confusing more than 2 times, requiring a visual marker or skip-line editing;
+- `LeKey` / `LeEvent` / the redraw protocol are replaced by later changes.
 
-## 6. 依据
+## 6. References
 
-- `src/lineedit.c:300`（`insert_cp()` 把控制符落成空格）、`src/lineedit.c:856`（粘贴态按字符返回）、`src/lineedit.c:816`（`ESC[201~` 只翻状态不产键）。
-- `docs/adr/0104-dbg-raw-mode-line-editor.md` §D4（括号粘贴）、§「另外两处实现选择」（换行落空格属「D4 没写细」）。
-- `docs/adr/0108-windows-vt-input-bracketed-paste.md` §9.1（两平台共用字节解析器，故本决策只需改一处解析点）。
-- `docs/reference/tatum-dbg.md` §9（`A` 模式 `;` 分隔语句的说明）。
+- `src/lineedit.c:300` (`insert_cp()` turns control characters into spaces), `src/lineedit.c:856` (paste mode returns per character), `src/lineedit.c:816` (`ESC[201~` only flips state, producing no key).
+- `docs/adr/0104-dbg-raw-mode-line-editor.md` §D4 (bracketed paste), §"two other implementation choices" (newlines becoming spaces falls under "D4 did not spell it out").
+- `docs/adr/0108-windows-vt-input-bracketed-paste.md` §9.1 (both platforms share the byte parser, so this decision only changes one parsing point).
+- `docs/reference/tatum-dbg.md` §9 (the explanation of `;` separating statements in A mode).
 
-## 7. 验证策略
+## 7. Verification strategy
 
-- 单测（`tests/unit/test_lineedit.c`）：
-  - 字节流：`ESC[200~a\r\nb\r\nc ESC[201~` → `a` / `PASTE_LINE` / `b` / `PASTE_LINE` / `c` / `PASTE_END`（CRLF 只产生一个边界）；`ESC[201~` 之后的 `\r` 恢复 `LE_KEY_ENTER`。
-  - 合成键：`le_apply` 走完粘贴后断言缓冲为第一行、队列长度 2；`le_pending_prefill()` 逐次取行顺序正确；`CANCEL`/`EOF` 清空队列；队列满后换行退回空格（缓冲里出现 `' '`，队列长度停在 256）。
-  - 现有 170 项渲染/编辑断言必须逐字节不变。
-- 整体：Debug/Release 全量 CTest + 三道文档门禁（`check_docs` / `gen_test_docs --check` / `doc_version --check`）。
-- 真终端（用户回执）：Windows Terminal 与 POSIX xterm 各粘 3 行，确认三行都在、每行一次 Enter 后原样进入 `A` 模式（Windows Terminal 与老 conhost 均已回执）。
+- Unit tests (`tests/unit/test_lineedit.c`):
+  - Byte stream: `ESC[200~a\r\nb\r\nc ESC[201~` → `a` / `PASTE_LINE` / `b` / `PASTE_LINE` / `c` / `PASTE_END` (CRLF produces only one boundary); a `\r` after `ESC[201~` restores `LE_KEY_ENTER`.
+  - Synthetic keys: after `le_apply` finishes the paste, assert the buffer is the first line and the queue length is 2; `le_pending_prefill()` yields lines in the correct order; `CANCEL`/`EOF` clear the queue; after the queue fills, newlines fall back to spaces (`' '` appears in the buffer and the queue length stops at 256).
+  - The existing 170 rendering/editing assertions must be byte-for-byte unchanged.
+- Overall: full Debug/Release CTest + the three documentation gates (`check_docs` / `gen_test_docs --check` / `doc_version --check`).
+- Real terminal (user confirmation): paste 3 lines each in Windows Terminal and POSIX xterm, confirming all three lines are present and each enters A mode as-is after one Enter (both Windows Terminal and old conhost have confirmed).
 
-## 8. 当前状态
+## 8. Current status
 
-`Accepted`（2026-11-28），实施结论见 §9；任务卡 TC-153 已 `Confirmed` 并落地。真终端回执：**Windows Terminal 的 3 行粘贴已通过**（2026-11-28T23:17，第一行进缓冲、三次 `Enter` 逐行原样汇编）；POSIX xterm 仍空，在 xterm 回执到齐前不宣称交互改动已在所有终端生效。
+`Accepted` (2026-11-28); implementation conclusion in §9; task card TC-153 is `Confirmed` and landed. Real-terminal confirmation: **the 3-line paste in Windows Terminal has passed** (2026-11-28T23:17, first line into the buffer, three `Enter` presses assembling each line as-is); POSIX xterm is still pending, and the interactive change is not claimed to work on all terminals until the xterm confirmation arrives.
 
-## 9. 实施结论
+## 9. Implementation conclusion
 
-### 9.1 落地内容
+### 9.1 What landed
 
-- `src/lineedit.h`：`LeKeyKind` 增加 `LE_KEY_PASTE_LINE` / `LE_KEY_PASTE_END`；`LeState` 增加 `pend`（每行一份 `malloc` 副本）、`pend_n`、`pend_cap`、`pend_overflow`；新增 `LE_PEND_MAX`（256）与 `le_pending_prefill()` / `le_pending_count()` 两个声明。
-- `src/lineedit.c`：`pend_push` / `pend_pop` / `pend_flush` / `buf_reset` 四个静态辅助；`le_apply` 增 `LE_KEY_PASTE_LINE` / `LE_KEY_PASTE_END` 两个分支，并在 `Ctrl-C` / `Ctrl-D`（空行）/ `LE_KEY_EOF` 出口清队列；`le_free` 释放队列；`le_read_line` 入口调 `le_pending_prefill()`，读失败与 EOF 路径也清队列。解析器新增 `g_paste_nl`（CRLF/LFCR 配对），`ESC[201~` 改为产出 `LE_KEY_PASTE_END`；ESC 起头处复位配对标记，防止粘贴里夹 ESC 时误吞后续 LF。
-- `le_clear()` **不动**队列：它清的是「当前行」，队列属于「后面还没轮到编辑的行」，两者生命周期不同。
-- 测试：`stream_bracketed_paste_keeps_lines` 期望改为行边界 + `PASTE_END`；新增 `stream_paste_line_boundaries`（`\r\n` / `\n\r` 合并、`\r\r` 计两个）、`paste_queue_and_prefill`、`paste_drops_blank_lines`、`paste_queue_cap_falls_back_to_space`、`cancel_and_eof_flush_queue`。
+- `src/lineedit.h`: `LeKeyKind` gains `LE_KEY_PASTE_LINE` / `LE_KEY_PASTE_END`; `LeState` gains `pend` (one `malloc` copy per line), `pend_n`, `pend_cap`, `pend_overflow`; adds `LE_PEND_MAX` (256) and two declarations, `le_pending_prefill()` / `le_pending_count()`.
+- `src/lineedit.c`: four static helpers `pend_push` / `pend_pop` / `pend_flush` / `buf_reset`; `le_apply` gains the `LE_KEY_PASTE_LINE` / `LE_KEY_PASTE_END` branches and clears the queue at the `Ctrl-C` / `Ctrl-D` (empty line) / `LE_KEY_EOF` exits; `le_free` frees the queue; `le_read_line` calls `le_pending_prefill()` on entry and also clears the queue on read failure and EOF paths. The parser gains `g_paste_nl` (CRLF/LFCR pairing), `ESC[201~` now produces `LE_KEY_PASTE_END`, and the pairing flag is reset when an ESC starts, preventing a following LF from being swallowed when an ESC is embedded in a paste.
+- `le_clear()` does **not** touch the queue: it clears "the current line", while the queue belongs to "lines not yet reached for editing", with a different lifetime.
+- Tests: `stream_bracketed_paste_keeps_lines` expectations change to line boundaries + `PASTE_END`; new `stream_paste_line_boundaries` (`\r\n` / `\n\r` merge, `\r\r` counts as two), `paste_queue_and_prefill`, `paste_drops_blank_lines`, `paste_queue_cap_falls_back_to_space`, `cancel_and_eof_flush_queue`.
 
-### 9.2 与设计的偏离（两处，均已在卡里记录）
+### 9.2 Deviations from the design (two, both recorded in the card)
 
-1. **空行不入队**（§2.2 没写）：缓冲为空时收到行边界不压队列。理由是 `A` 模式里「一次空提交」等于退出汇编，粘贴自带的空行若成为一次提交，粘一段带空行的汇编会中途掉出 `A` 模式——这比丢一个空行糟得多。
-2. **队满的收尾比 §2.4 更保守**：`pend_push` 失败时置 `pend_overflow`，本次粘贴**后续所有**换行都落空格（不再反复尝试切分），`LE_KEY_PASTE_END` 也跳过「队首回填」，让当前行留在缓冲里。这样顺序不会被打乱，内容也不丢；代价是队满那段的后半截重新变成空格合并。
+1. **Blank lines are not queued** (§2.2 did not say): when the buffer is empty, a line boundary is not pushed to the queue. Reason: in A mode "an empty submission" means exiting assembly, and a blank line contained in a paste becoming a submission would drop out of A mode halfway through pasting assembly with blank lines—far worse than losing one blank line.
+2. **Queue-full handling is more conservative than §2.4**: when `pend_push` fails, `pend_overflow` is set and **all subsequent** newlines in this paste become spaces (no more repeated splitting attempts), and `LE_KEY_PASTE_END` also skips "head refill", leaving the current line in the buffer. This way the order is not scrambled and no content is lost; the cost is that the latter part of the overflowed segment becomes space-merged again.
 
-### 9.3 验证
+### 9.3 Verification
 
-- 红阶段：新增用例对着空实现报 `34 of 220 checks failed`（缓冲被粘贴内容堆到上限，队列长度恒 0）。
-- 绿阶段：`test_lineedit` **220 checks passed**（170 → 220）；Debug/Release 全量 CTest 各 283/283；三道文档门禁全绿。
-- 真终端：Windows Terminal 已回执（2026-11-28T23:17「工作正常」：3 行粘贴 → 三次 Enter，逐行原样进 `A` 模式）；xterm 待环境，粘贴含空行与 `Ctrl-C` 丢弃剩余行两个边界未单独回执。
+- Red phase: the new cases against an empty implementation report `34 of 220 checks failed` (the buffer is filled to the cap by pasted content and the queue length is always 0).
+- Green phase: `test_lineedit` **220 checks passed** (170 → 220); the full Debug/Release CTest each 283/283; the three documentation gates all green.
+- Real terminal: Windows Terminal has confirmed (2026-11-28T23:17 "works normally": 3-line paste → three Enters, each line entering A mode as-is); xterm awaits an environment, and the two boundaries "paste containing a blank line" and "Ctrl-C discarding remaining lines" have not been confirmed separately.

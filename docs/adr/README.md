@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.183
+version: 1.184
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -146,16 +146,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0097](0097-lx-diagnostic-source-map.md) | Making lexer diagnostics report source coordinates (closing the LX… gap) | Accepted | [摘要](digests/0051-0100.md#adr-0097) |
 | [ADR-0098](0098-macro-definition-note.md) | Macro-body diagnostics gain a definition-site note (closing the D5 gap) | Accepted | [摘要](digests/0051-0100.md#adr-0098) |
 | [ADR-0099](0099-dwarf-debug-info.md) | Assembler frontend -g DWARF debug info (stage one: ELF32/ELF64) | Accepted | [摘要](digests/0051-0100.md#adr-0099) |
-| [ADR-0100](0100-warning-error-policy.md) | 警告分级（-W/-w 选项族与 warning→err… | Accepted | [摘要](digests/0051-0100.md#adr-0100) |
-| [ADR-0101](0101-debug-info-other-formats.md) | 汇编前端 -g 调试信息的其它目标格式（Mach-O … | Accepted | [摘要](digests/0101-0150.md#adr-0101) |
-| [ADR-0102](0102-debug-consumer-compatibility.md) | 调试产物消费者兼容性修复（ELF aranges / … | Accepted | [摘要](digests/0101-0150.md#adr-0102) |
-| [ADR-0103](0103-terminal-color-theme.md) | 为 tatum 与 tatum-dbg 增加终端配色与… | Accepted | [摘要](digests/0101-0150.md#adr-0103) |
-| [ADR-0104](0104-dbg-raw-mode-line-editor.md) | tatum-dbg 的 raw-mode 行编辑器与实… | Accepted | [摘要](digests/0101-0150.md#adr-0104) |
-| [ADR-0105](0105-coverage-guided-fuzz.md) | 覆盖率引导 fuzz：libFuzzer 的进程内 h… | Accepted | [摘要](digests/0101-0150.md#adr-0105) |
-| [ADR-0106](0106-listing-chain-and-nobits-size.md) | 清单（-l）的展开链与空字节行增强 | Accepted | [摘要](digests/0101-0150.md#adr-0106) |
-| [ADR-0107](0107-ubsan-location-and-structured-mutation.md) | UBSan 源码行定位与 libFuzzer 结构化变异 | Accepted | [摘要](digests/0101-0150.md#adr-0107) |
-| [ADR-0108](0108-windows-vt-input-bracketed-paste.md) | Windows raw 输入改用 VT 字节流以支持括… | Accepted | [摘要](digests/0101-0150.md#adr-0108) |
-| [ADR-0109](0109-multiline-paste-line-queue.md) | 多行粘贴按行排队，不再合并为一行 | Accepted | [摘要](digests/0101-0150.md#adr-0109) |
+| [ADR-0100](0100-warning-error-policy.md) | Warning grading (-W/-w option family and warning→error promotion) | Accepted | [摘要](digests/0051-0100.md#adr-0100) |
+| [ADR-0101](0101-debug-info-other-formats.md) | Other object formats for assembler frontend -g debug info (Mach-O DWARF / win CodeView 8) | Accepted | [摘要](digests/0101-0150.md#adr-0101) |
+| [ADR-0102](0102-debug-consumer-compatibility.md) | Debug artifact consumer compatibility fixes (ELF aranges / COFF symbol table / CodeView) | Accepted | [摘要](digests/0101-0150.md#adr-0102) |
+| [ADR-0103](0103-terminal-color-theme.md) | Terminal colors and configurable themes for tatum and tatum-dbg | Accepted | [摘要](digests/0101-0150.md#adr-0103) |
+| [ADR-0104](0104-dbg-raw-mode-line-editor.md) | tatum-dbg's raw-mode line editor and live syntax highlighting | Accepted | [摘要](digests/0101-0150.md#adr-0104) |
+| [ADR-0105](0105-coverage-guided-fuzz.md) | Coverage-guided fuzz: an in-process libFuzzer harness | Accepted | [摘要](digests/0101-0150.md#adr-0105) |
+| [ADR-0106](0106-listing-chain-and-nobits-size.md) | Expansion chain and empty-byte lines in listings (-l) | Accepted | [摘要](digests/0101-0150.md#adr-0106) |
+| [ADR-0107](0107-ubsan-location-and-structured-mutation.md) | UBSan source-line locations and libFuzzer structured mutation | Accepted | [摘要](digests/0101-0150.md#adr-0107) |
+| [ADR-0108](0108-windows-vt-input-bracketed-paste.md) | Switching Windows raw input to a VT byte stream to support bracketed paste | Accepted | [摘要](digests/0101-0150.md#adr-0108) |
+| [ADR-0109](0109-multiline-paste-line-queue.md) | Multi-line paste is queued by line instead of merged into one | Accepted | [摘要](digests/0101-0150.md#adr-0109) |
 | [ADR-0110](0110-paste-line-position-hint.md) | 粘贴排队行显示行首位置提示（1/3） | Accepted | [摘要](digests/0101-0150.md#adr-0110) |
 | [ADR-0111](0111-paste-queue-saturation.md) | 粘贴队列饱和时整行丢弃并显式告知 | Accepted | [摘要](digests/0101-0150.md#adr-0111) |
 | [ADR-0095](0095-srcmap-diagnostic-remap.md) | Diagnostic source mapping (lang-stage line numbers to source lines) | Accepted | [摘要](digests/0051-0100.md#adr-0095) |

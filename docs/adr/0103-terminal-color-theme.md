@@ -1,166 +1,166 @@
 ---
-title: 为 tatum 与 tatum-dbg 增加终端配色与可配置主题
+title: Terminal colors and configurable themes for tatum and tatum-dbg
 adr_id: ADR-0103
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0103 为 tatum 与 tatum-dbg 增加终端配色与可配置主题
+# ADR-0103 Terminal colors and configurable themes for tatum and tatum-dbg
 
-- **状态**：Accepted（2026-11-27，用户确认四项范围：独立主题文件、默认 `auto`、17 个角色、`tatum` 批处理同步上色）
-- **日期**：2026-11-27
-- **影响范围**：`src/theme.{c,h}`（新增）；`src/dbg.c`、`src/cli.c`、`src/diag.{c,h}`、`src/disasm_cmd.{c,h}`、`src/lang_disasm.{c,h}`、`src/lang_asm.{c,h}`、`src/CMakeLists.txt`、`src/diag_codes.def`；新配置文件契约 `tatum-theme.jsonc`；`tatum` 与 `tatum-dbg` 各新增 4 个 CLI 选项；`docs/reference/tatum-dbg.md`、`docs/keywords.md` §7、`docs/guide-user-manual.md` 第 2 章、`docs/operations.md` §3、`docs/diagnostics.md`、`README.md`；`tests/`
-- **相关**：ADR-0052 D1/D6（独立二进制与提示符判定）、ADR-0053 D8（`U` 与 `--disasm` 共用渲染）、ADR-0066（反汇编吞吐基线）、INV-05（零第三方运行时依赖）、INV-07（CLI 契约）、`docs/security-privacy.md` §5（T-07 终端注入）、任务卡 `.ai/task-cards/TC-142-dbg-color-theme.md`
+- **Status**: Accepted (2026-11-27; the user confirmed four scope items: a standalone theme file, default `auto`, 17 roles, and colored batch output in `tatum`)
+- **Date**: 2026-11-27
+- **Scope**: `src/theme.{c,h}` (new); `src/dbg.c`, `src/cli.c`, `src/diag.{c,h}`, `src/disasm_cmd.{c,h}`, `src/lang_disasm.{c,h}`, `src/lang_asm.{c,h}`, `src/CMakeLists.txt`, `src/diag_codes.def`; the new config-file contract `tatum-theme.jsonc`; 4 new CLI options each for `tatum` and `tatum-dbg`; `docs/reference/tatum-dbg.md`, `docs/keywords.md` §7, `docs/guide-user-manual.md` chapter 2, `docs/operations.md` §3, `docs/diagnostics.md`, `README.md`; `tests/`
+- **Related**: ADR-0052 D1/D6 (separate binaries and prompt detection), ADR-0053 D8 (`U` and `--disasm` share rendering), ADR-0066 (disassembly throughput baseline), INV-05 (zero third-party runtime dependencies), INV-07 (CLI contract), `docs/security-privacy.md` §5 (T-07 terminal injection), task card `.ai/task-cards/TC-142-dbg-color-theme.md`
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`tatum-dbg` 是逐行试探编码的交互工具，`tatum` 的诊断与 `--disasm` 也是对拍时最常盯的输出。当前两者都是纯文本：助记符、寄存器、立即数、标签、注释与诊断级别没有视觉区分，长会话里定位成本高。
+`tatum-dbg` is an interactive tool for probing encodings line by line, and `tatum`'s diagnostics and `--disasm` are also the output most watched during comparison. Today both are plain text: mnemonics, registers, immediates, labels, comments and diagnostic levels have no visual distinction, so locating things in long sessions is costly.
 
-需求是「在支持的环境下提供彩色文本，支持命令、寄存器、立即数、关键字等染色，并可用配置文件定制方案」。它同时带来四个必须回答的问题：
+The requirement is "provide colored text in supported environments, color commands, registers, immediates, keywords and so on, and allow the scheme to be customized via a config file". It also raises four questions that must be answered:
 
-1. **能力判定**：Windows conhost、Windows Terminal、Linux/macOS 终端、管道与重定向的支持面不同；颜色不能污染日志与下游工具。
-2. **范围**：颜色只加在 `tatum-dbg`，还是批处理也加；哪些输出算「给人看的」，哪些算「给机器看的」。
-3. **配置归属**：`tatum.jsonc` 是 `tatum` 的公开配置契约（扁平键、`--show-config` 输出），主题配置放在哪里才不会扩大既有契约。
-4. **与既有架构的关系**：`U` 与 `--disasm` 必须共用版式（ADR-0053 D8），`--disasm` 还有实测吞吐基线（ADR-0066）；着色不能另起第二套渲染。
+1. **Capability detection**: Windows conhost, Windows Terminal, Linux/macOS terminals, pipes and redirections have different support surfaces; color must not pollute logs or downstream tools.
+2. **Scope**: should color be added only to `tatum-dbg`, or to batch mode as well; which output counts as "for humans" and which as "for machines".
+3. **Config ownership**: `tatum.jsonc` is `tatum`'s public config contract (flat keys, `--show-config` output); where should theme config live so the existing contract is not widened.
+4. **Relationship to the existing architecture**: `U` and `--disasm` must share a layout (ADR-0053 D8), and `--disasm` has a measured throughput baseline (ADR-0066); coloring must not start a second rendering path.
 
-## 2. 决策
+## 2. Decisions
 
-### D1 范围：两个二进制都上色，但只给「人读」的输出
+### D1 Scope: both binaries get color, but only on "human-read" output
 
-- `tatum-dbg`：提示符、`?` 命令表、`A` 回显、`D` 转储、`U` 反汇编、`O/B/W` 回显、诊断。
-- `tatum`：**诊断**（stderr）与 **`--disasm` 行**（stdout）。
-- **不给数据类输出上色**：`-o` 产物、`-l` 清单（含 `-l -`）、`-E` 展开文本、`--emit-asm`、`--dump-tokens`、`-M` 依赖、`--show-config` 一律纯文本。这些输出会被下游工具或文件消费，SGR 是污染。
-- `tatum --help` 保持纯文本：为帮助文本写一套解析只为着色，收益不足。
+- `tatum-dbg`: prompt, the `?` command table, `A` echo, `D` dump, `U` disassembly, `O/B/W` echo, diagnostics.
+- `tatum`: **diagnostics** (stderr) and **`--disasm` lines** (stdout).
+- **No color on data-type output**: `-o` artifacts, `-l` listings (including `-l -`), `-E` expansion text, `--emit-asm`, `--dump-tokens`, `-M` dependencies and `--show-config` are always plain text. These outputs are consumed by downstream tools or files, and SGR is pollution.
+- `tatum --help` stays plain text: writing a parser for help text just for coloring is not worth the benefit.
 
-### D2 独立主题文件，两个二进制共享
+### D2 A standalone theme file shared by both binaries
 
-- 默认路径 `./tatum-theme.jsonc`，与 `tatum.jsonc` **互不相干**。
-- `--theme <file>` 指定、`--no-theme` 跳过；两者互斥（复用 `CL006`）。
-- 不用 `--config`：`tatum` 的 `--config` 已属于 `tatum.jsonc`，`tatum-dbg` 也用 `--theme` 保持两个二进制一致。
-- 主题文件是扁平 JSONC，规则沿用 `tatum.jsonc`：`//`、`/* */`、尾逗号、可选 UTF-8 BOM、不支持 `\u` 转义。顶层键只有 `color` 与 17 个角色名，未出现的角色用内置默认值。
+- Default path `./tatum-theme.jsonc`, **independent of** `tatum.jsonc`.
+- `--theme <file>` selects it, `--no-theme` skips it; the two are mutually exclusive (reuse `CL006`).
+- `--config` is not used: `tatum`'s `--config` already belongs to `tatum.jsonc`, and `tatum-dbg` also uses `--theme` so the two binaries stay consistent.
+- The theme file is flat JSONC, following the `tatum.jsonc` rules: `//`, `/* */`, trailing commas, an optional UTF-8 BOM, and no `\u` escapes. Top-level keys are only `color` and the 17 role names; roles that are absent use built-in defaults.
 
-被否决的是「复用 `tatum.jsonc`」：那会给 `tatum` 的公开 schema 与 `--show-config` golden 引入主题键，且主题写错会让批处理启动失败；主题是跨两个二进制的展示配置，独立文件是更小的契约面。
+What was rejected is "reuse `tatum.jsonc`": that would add theme keys to `tatum`'s public schema and the `--show-config` golden, and a bad theme would make batch runs fail at startup; the theme is a presentation config shared by two binaries, and a standalone file is the smaller contract surface.
 
-### D3 默认 `auto`，每流独立判定
+### D3 Default `auto`, decided per stream
 
-两个二进制都新增 `--color <auto|always|never>`（默认 `auto`）与 `--show-colors`。优先级：
+Both binaries gain `--color <auto|always|never>` (default `auto`) and `--show-colors`. Precedence:
 
 ```text
---color 显式值 > 主题文件 "color" > NO_COLOR（非空即关闭）
-             > CLICOLOR_FORCE（非空且 != "0" 强制开）
-             > TERM=dumb > isatty + VT 能力
+--color explicit value > theme file "color" > NO_COLOR (non-empty disables)
+             > CLICOLOR_FORCE (non-empty and != "0" forces on)
+             > TERM=dumb > isatty + VT capability
 ```
 
-- `auto`：对 stdout 与 stderr **分别**判定；管道、重定向、`NO_COLOR`、`TERM=dumb`、无 VT 的 Windows 控制台都关闭。
-- `always`：非 TTY 也输出 SGR（供测试/重定向）；若流是 Windows 控制台但 VT 启用失败，退回单色并报 `DB010`（dbg）/ `CL024`（tatum）。
-- `never`：不输出 SGR，也不尝试启用 VT。
-- Windows 用 `SetConsoleMode` 加 `ENABLE_VIRTUAL_TERMINAL_PROCESSING`；`windows.h` 只在 `theme.c` 的 `.c` 内局部引入，不进任何头文件。
-- 关闭时输出与今天逐字节相同；现有 golden 与管道测试不受影响。
+- `auto`: decided **separately** for stdout and stderr; pipes, redirections, `NO_COLOR`, `TERM=dumb` and Windows consoles without VT all disable color.
+- `always`: emits SGR even when not a TTY (for tests/redirection); if the stream is a Windows console but enabling VT fails, fall back to monochrome and report `DB010` (dbg) / `CL024` (tatum).
+- `never`: no SGR and no attempt to enable VT.
+- On Windows, `SetConsoleMode` adds `ENABLE_VIRTUAL_TERMINAL_PROCESSING`; `windows.h` is included only locally inside `theme.c`'s `.c` file, never in any header.
+- When off, output is byte-for-byte identical to today; existing goldens and pipe tests are unaffected.
 
-### D4 17 个固定角色，SGR 参数由主题覆盖
+### D4 17 fixed roles, SGR parameters overridden by the theme
 
-角色是固定枚举，名字即配置键：`prompt`、`address`、`bytes`、`ascii`、`mnemonic`、`register`、`immediate`、`keyword`、`label`、`string`、`comment`、`punct`、`command`、`error`、`warning`、`note`、`code`。（ADR-0110 追加第 18 个 `hint`——粘贴排队行的行首 `1/3`，默认 `90`；追加在枚举末尾，既有角色的数值与已写好的主题文件都不受影响。）默认值以加粗、青、品红、绿、灰为主（深/浅背景都可读）；地址与字节默认低干扰，`bytes`/`punct` 默认不着色。
+Roles are a fixed enum, and the name is the config key: `prompt`, `address`, `bytes`, `ascii`, `mnemonic`, `register`, `immediate`, `keyword`, `label`, `string`, `comment`, `punct`, `command`, `error`, `warning`, `note`, `code`. (ADR-0110 appends an 18th, `hint`—the `1/3` prefix on queued paste lines, default `90`; it is appended at the end of the enum, so existing roles' numeric values and already-written theme files are unaffected.) The defaults are dominated by bold, cyan, magenta, green and gray (readable on dark and light backgrounds); addresses and bytes default to low interference, and `bytes`/`punct` are uncolored by default.
 
-主题值是 SGR 参数字符串（如 `1;32`、`38;5;214`），只接受 `[0-9;]`、长度 1–31、首尾不为 `;`、不出现 `;;`；空字符串表示该角色不着色。任何其它字符（尤其 `ESC`）都拒收，避免配置注入控制字符（T-07 同类风险）。
+A theme value is an SGR parameter string (such as `1;32`, `38;5;214`), accepting only `[0-9;]`, length 1–31, no leading or trailing `;`, and no `;;`; an empty string means that role is uncolored. Any other character (especially `ESC`) is rejected, preventing config-injected control characters (the same class of risk as T-07).
 
-### D5 共享渲染模块，批处理快路径不动
+### D5 A shared rendering module; the batch fast path is untouched
 
-- 新增 `src/theme.{c,h}`，放进 `tatum_core`：角色表/默认值、扁平 JSONC 解析、SGR 输出、显示级文本分类器、配色模式与 VT 判定。
-- `tatum`：`diag.c` 把 `default_sink` 的四个格式分支抽成 `diag_render_default()`；`cli.c` 通过已有的 `TatumOptions.diag_sink` 注入带样式的 sink，默认 sink 用同一函数、主题为空。**诊断格式只此一处**，`--color=never` 的字节由现有 golden 固定。不改 `include/tatum/tatum.h`。
-- `tatum-dbg`：`dbg.c` 只包输出层，`Dbg` 持有主题与两个流的开关。
-- `U` / `--disasm`：新增 `lang_disasm_format_row()` 把一行拆成「地址 / 字节 / 文本 / `; rip-rel`」四段；`print_row` 保留原快速实现。颜色关闭（含所有管道与基准）仍走 `print_row`，不增加分配；颜色开启才用四段渲染。两者拼接结果由一致性测试钉死（含长 `db` 行、rip-rel 行）。
+- Add `src/theme.{c,h}` to `tatum_core`: the role table/defaults, flat JSONC parsing, SGR output, the display-level text classifier, color modes and VT detection.
+- `tatum`: `diag.c` extracts the four format branches of `default_sink` into `diag_render_default()`; `cli.c` injects a styled sink through the existing `TatumOptions.diag_sink`, and the default sink uses the same function with an empty theme. **The diagnostic format exists in only this one place**, and the bytes of `--color=never` are pinned by existing goldens. `include/tatum/tatum.h` is unchanged.
+- `tatum-dbg`: `dbg.c` wraps only the output layer, and `Dbg` holds the theme and the two streams' switches.
+- `U` / `--disasm`: a new `lang_disasm_format_row()` splits a line into four pieces—"address / bytes / text / `; rip-rel`"; `print_row` keeps the original fast implementation. With color off (including all pipes and benchmarks) it still goes through `print_row` with no extra allocation; only with color on does it use the four-piece rendering. The concatenated results of the two are pinned by a consistency test (including long `db` lines and rip-rel lines).
 
-### D6 显示级分类器，不调用真词法器
+### D6 A display-level classifier that does not call the real lexer
 
-分类器只处理单行文本（源码回显或 `ins->text`），直接写流、不建 AST、不报诊断。它识别注释/字符串/数字/标识符/标点；标识符按「后随 `:` 且非寄存器 → 标签、`lang_is_register()` → 寄存器、语句首的 `lang_is_mnemonic()` → 助记符、显示关键字表 → 关键字、其余 → 标签」。寄存器与助记符判定复用 `REGS` 与 `insns.dat` 的只读接口，不另建名字表。
+The classifier handles only a single line of text (source echo or `ins->text`), writes directly to the stream, builds no AST and reports no diagnostics. It recognizes comments/strings/numbers/identifiers/punctuation; identifiers are classified as "followed by `:` and not a register → label; `lang_is_register()` → register; `lang_is_mnemonic()` at statement start → mnemonic; display keyword table → keyword; otherwise → label". Register and mnemonic detection reuse the read-only interfaces of `REGS` and `insns.dat`, with no second name table.
 
-被否决的是「用真词法器重扫」：半行/非法行会重复产生诊断，改变诊断计数，且把展示逻辑耦合到语义层。分类错了只影响颜色，不影响字节。
+What was rejected is "rescan with the real lexer": half lines/invalid lines would duplicate diagnostics, change diagnostic counts, and couple presentation logic to the semantic layer. A misclassification affects only color, not bytes.
 
-### D7 不做实时输入高亮（**已被 ADR-0104 取代**）
+### D7 No live input highlighting (**superseded by ADR-0104**)
 
-终端把键入字符直接 echo，程序拿不到正在输入的半行。要做只能在 raw mode 下自己实现行编辑（退格、方向键、Ctrl-C、UTF-8、粘贴、管道），与收益不成比例。本决策里的「命令染色」只指提示符、`?` 命令表、`O/B/W` 回显与诊断；文档必须写明这一限制。
+The terminal echoes typed characters directly, so the program cannot see the half line being typed. Doing this would require implementing line editing ourselves in raw mode (backspace, arrow keys, Ctrl-C, UTF-8, paste, pipes), which is disproportionate to the benefit. "Command coloring" in this decision means only the prompt, the `?` command table, `O/B/W` echo and diagnostics; the documentation must state this limitation.
 
-> **2026-11-27 追加**：用户要求「边敲边变色」，本条的结论由 **ADR-0104**（`tatum-dbg` 的 raw-mode 行编辑器）取代。ADR-0103 的其余部分（角色表、分类器、主题文件、`--color` 系列）不变；ADR-0104 的实时高亮直接复用本 ADR D6 的 `theme_text()`，不新增角色或配置键。上面这段保留为当时的决策记录。
+> **Added 2026-11-27**: the user asked for "colors as you type", so the conclusion of this item is superseded by **ADR-0104** (`tatum-dbg`'s raw-mode line editor). The rest of ADR-0103 (role table, classifier, theme file, the `--color` family) is unchanged; ADR-0104's live highlighting directly reuses `theme_text()` from D6 of this ADR, adding no roles or config keys. The paragraph above is kept as the decision record of the time.
 
-### D8 新增诊断码
+### D8 New diagnostic codes
 
-- `DB009`（error）：`tatum-dbg` 主题文件打不开或内容非法；
-- `DB010`（warning）：`tatum-dbg` 请求彩色但终端 VT 不可用，已退回单色；
-- `CL024`（warning）：`tatum` 同上。
-- `tatum` 的主题文件错误复用 `CL012`（打不开）/`CL013`（内容非法），与 `tatum.jsonc` 的错误路径一致。
+- `DB009` (error): `tatum-dbg` cannot open the theme file or its content is invalid;
+- `DB010` (warning): `tatum-dbg` requested color but terminal VT is unavailable, so it fell back to monochrome;
+- `CL024` (warning): the same for `tatum`.
+- `tatum`'s theme-file errors reuse `CL012` (cannot open)/`CL013` (invalid content), consistent with `tatum.jsonc`'s error paths.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and rejection reasons
 
-| 方案 | 否决理由 |
+| Option | Rejection reason |
 | --- | --- |
-| 复用 `tatum.jsonc` 承载主题 | 扩大 `tatum` 的公开 schema 与 `--show-config` golden；主题写错连带批处理失败 |
-| 两个二进制各一份主题文件/解析器 | 主题与默认值必然漂移，用户要维护两份 |
-| 恒开 ANSI | 重定向/CI 日志带控制字符；`NO_COLOR` 用户无法关闭 |
-| 引第三方着色或行编辑库 | 违反 INV-05（零第三方运行时依赖） |
-| 用真词法器重扫源行着色 | 半行/非法行重复上报诊断，改变诊断计数 |
-| `U`/`--disasm` 在调用方自建版式 | 违反 ADR-0053 D8，两处列宽必然漂移 |
-| 给 `-E`/`-l`/`--emit-asm` 上色 | 污染下游工具与文件；数据输出必须可管道 |
-| raw mode 实时输入高亮 | 破坏管道、Ctrl-C、IME 与 Windows 控制台，收益不足 |
-| 查询终端背景色（OSC 11）自动调色 | 要读终端响应、加超时、污染管道，首版不做 |
+| Reuse `tatum.jsonc` to carry the theme | Widens `tatum`'s public schema and `--show-config` golden; a bad theme would also break batch runs |
+| A separate theme file/parser per binary | Themes and defaults would inevitably drift, and users would maintain two copies |
+| Always-on ANSI | Redirections/CI logs carry control characters; `NO_COLOR` users cannot turn it off |
+| Introduce a third-party coloring or line-editing library | Violates INV-05 (zero third-party runtime dependencies) |
+| Rescan source lines with the real lexer for coloring | Half lines/invalid lines would report duplicate diagnostics and change diagnostic counts |
+| Let `U`/`--disasm` build their own layouts at the call sites | Violates ADR-0053 D8; column widths would drift between the two |
+| Color `-E`/`-l`/`--emit-asm` | Pollutes downstream tools and files; data output must remain pipeable |
+| Raw-mode live input highlighting | Breaks pipes, Ctrl-C, IME and Windows consoles, for too little benefit |
+| Query the terminal background (OSC 11) to auto-tune colors | Would require reading terminal responses, adding timeouts, polluting pipes; not in the first version |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 交互与对拍时语义层次可见；默认行为在管道/CI 下零变化。
-- 主题是纯数据，用户可换 16 色/256 色/真彩色 SGR，不需要改代码。
-- 诊断与反汇编共用一套角色与样式，两个二进制的观感一致。
-- `--color=always` 让颜色输出可测试、可被外部工具消费。
+- Semantic levels are visible during interaction and comparison; the default behavior is unchanged under pipes/CI.
+- The theme is pure data, so users can switch to 16-color/256-color/true-color SGR without code changes.
+- Diagnostics and disassembly share one set of roles and styles, so the two binaries feel consistent.
+- `--color=always` makes colored output testable and consumable by external tools.
 
-**负面**
+**Negative**
 
-- 新增一个扁平 JSONC 子集解析器（`theme.c`），与 `config.c` 的规则存在重复；出现第三个 JSONC 消费者时需要抽公共 scanner。
-- 显示关键字表是语言结构的第二份「影子清单」，新增伪指令时要同步，否则只是颜色不准，不影响语义。
-- 16 色默认在个别终端主题上对比度一般，需要用户覆盖。
-- `--disasm` 多了一条着色渲染路径与一个分段格式函数，需要一致性测试长期维护。
-- 新增 3 个诊断码与 4 个 CLI 选项，文档与帮助文本的维护面扩大。
-- Windows 旧控制台无法启用 VT 时只能单色，不能保证「到处都有颜色」。
+- Adds a flat JSONC subset parser (`theme.c`) that duplicates rules from `config.c`; a third JSONC consumer would warrant extracting a common scanner.
+- The display keyword table is a second "shadow list" of language constructs that must be kept in sync when pseudo-instructions are added, otherwise only colors are inaccurate, with no semantic effect.
+- The 16-color defaults have mediocre contrast on some terminal themes, requiring user overrides.
+- `--disasm` gains a colored rendering path and a segmented format function that need long-term consistency testing.
+- Adds 3 diagnostic codes and 4 CLI options, widening the documentation and help-text maintenance surface.
+- Old Windows consoles that cannot enable VT get monochrome only, so "color everywhere" cannot be guaranteed.
 
-## 5. 复审触发条件
+## 5. Revisit triggers
 
-- Windows 上 VT 启用失败或颜色乱码被报告 ≥ 2 次；
-- 显示关键字表与语言新增伪指令不同步、造成明显误色 ≥ 2 次；
-- 主题解析与 `tatum.jsonc` 在同一输入上出现不一致结果；
-- 用户要求主题预设、256 色/真彩色专用语法或背景自动适配；
-- `--disasm` 的着色路径影响吞吐基线（`tools/bench_disasm.py` 关闭颜色时仍走 `print_row`，若基线变化超过噪声即复审）；
-- 需要给 `-E`/`-l` 等数据输出上色（届时先改本 ADR 的 D1）。
+- VT enabling fails or garbled colors are reported on Windows ≥ 2 times;
+- The display keyword table falls out of sync with new pseudo-instructions, causing obvious wrong colors ≥ 2 times;
+- Theme parsing and `tatum.jsonc` produce inconsistent results on the same input;
+- Users request theme presets, 256-color/true-color-specific syntax, or automatic background adaptation;
+- The colored `--disasm` path affects the throughput baseline (`tools/bench_disasm.py` still uses `print_row` when color is off; revisit if the baseline moves beyond noise);
+- Color is needed for data output such as `-E`/`-l` (change D1 of this ADR first).
 
-## 6. 实施结论（2026-11-27，v0.2）
+## 6. Implementation conclusion (2026-11-27, v0.2)
 
-三点与设计原文的偏离，均已同步到代码与任务卡：
+Three deviations from the original design, all synced to the code and the task card:
 
-1. **`lang_disasm_format_row` 未采用**。原设计要把一行拼进 `SBuf` 并返回四段偏移，再让调用方分段上色——每行一次分配，且长 `db` 行还要处理缓冲增长。实现改为 `lang_disasm_print_row_themed()`：直接流式写四段，零分配；`print_row` 一行未改，仍是颜色关闭时的快路径。「两套版式必须逐字节一致」由 `test_lang_disasm` 的 `check_row_consistency()` 守住（短行 / 15 字节上限 / MOFFS 尾巴 / 300 字节分块行 / 191 字符文本五档）。
-2. **`--show-colors` 不在 `tatum-dbg` 与 `tatum` 之间共享输出格式**，两者都直接调 `theme_print()`，因此同一份文件可被两个二进制互读。
-3. **banner 归 `prompt` 角色**。ADR 原文只写「`- ` 与 `A` 模式地址提示」，实现把状态行里的程序名也纳入 `prompt`，让会话首行与提示符同一视觉层级；`?` 命令表保留 16 列定宽（关闭颜色时与旧文本逐字节相同）。
+1. **`lang_disasm_format_row` was not adopted**. The original design would concatenate a line into `SBuf` and return four offsets for the caller to color piecewise—one allocation per line, plus buffer growth for long `db` lines. The implementation instead uses `lang_disasm_print_row_themed()`: it streams the four pieces directly with zero allocation; `print_row` is not changed by a single line and remains the fast path when color is off. "The two layouts must be byte-for-byte identical" is guarded by `check_row_consistency()` in `test_lang_disasm` (five tiers: short line / 15-byte cap / MOFFS tail / 300-byte chunked line / 191-character text).
+2. **`--show-colors` does not share an output format between `tatum-dbg` and `tatum`**; both call `theme_print()` directly, so the same file can be read by either binary.
+3. **The banner belongs to the `prompt` role**. The ADR originally mentioned only "`- ` and the `A` mode address prompt"; the implementation also brings the program name in the status line under `prompt`, so the session's first line shares the prompt's visual level; the `?` command table keeps its fixed 16-column width (byte-for-byte identical to the old text when color is off).
 
-另有一处实现期修正：分类器最初在标签定义（`start:`）之后就把「语句首」置为假，导致同一行的 `mov` 被当作标签引用。现在标签定义不消耗语句首，与 `rep`/`lock` 前缀同口径（`start: mov ax, 1` 的 `mov` 按助记符着色）。
+There is one implementation-time correction as well: the classifier initially set "statement start" to false right after a label definition (`start:`), so the `mov` on the same line was treated as a label reference. Now a label definition does not consume statement start, the same criterion as the `rep`/`lock` prefixes (`mov` in `start: mov ax, 1` is colored as a mnemonic).
 
-## 7. 增补（2026-11-27，v0.3）：助记符默认值与主题键 `tab`
+## 7. Addendum (2026-11-27, v0.3): mnemonic default and the theme key `tab`
 
-**触发**：TC-143 落地后在真终端试用，用户回执两条：①「Tab 只固定前进一格」；②「汇编指令如 `mov eax` 没有染色」。
+**Trigger**: after TC-143 landed, a real-terminal trial produced two user reports: ① "Tab only moves forward one cell"; ② "assembly instructions like `mov eax` are not colored".
 
-**诊断**：② 不是分类器的问题——`theme_text` 已把 `mov` 判成 `mnemonic`，但 `mnemonic` 的默认值是 `1`（**只加粗、不带颜色**）。多数终端把 `1` 渲染成「同色加粗」，在默认前景色上几乎没有可观察差别，等于没上色（实测：`mov eax, 1` 的字节流是 `ESC[1m mov ESC[0m` + `ESC[36m eax ESC[0m`，`mov` 只多了亮度）。
+**Diagnosis**: ② is not a classifier problem—`theme_text` already classifies `mov` as `mnemonic`, but `mnemonic`'s default is `1` (**bold only, no color**). Most terminals render `1` as "bold in the same color", which is nearly indistinguishable from the default foreground—effectively no color (measured: `mov eax, 1` produces the byte stream `ESC[1m mov ESC[0m` + `ESC[36m eax ESC[0m`, where `mov` only gains brightness).
 
-**D9（默认配色修订）**：`mnemonic` 默认值由 `1` 改为 `1;94`（加粗亮蓝）。理由：不依赖「加粗是否生效」，亮蓝与 `keyword` 的 `34` 同色系但亮度不同，在深浅两种背景上都可读；寄存器的 `36` 青、立即数的 `35` 品红、标签的 `33` 黄都不动，一行 `mov eax, 1` 因此有四个可区分的色相。
+**D9 (default color revision)**: the `mnemonic` default changes from `1` to `1;94` (bold bright blue). Reasoning: it does not depend on "whether bold takes effect", and bright blue shares the `keyword` `34` hue family but differs in brightness, readable on both dark and light backgrounds; the register `36` cyan, immediate `35` magenta and label `33` yellow are unchanged, so a `mov eax, 1` line has four distinguishable hues.
 
-**D10（主题键 `tab`）**：主题文件接受一个**裸整数**键 `"tab": N`（1..16，缺省 4），作为 `tatum-dbg` 行编辑器的制表位宽度。语义是「Tab 推进到下一个制表位」而不是「固定插 N 个空格」：按**显示列**算（宽字符 2 列），落进缓冲区的是空格而不是 `\t`——汇编器的制表符只是空白，落空格让 `trim_line` 与列宽计算都保持单一实现。数值经 `le_set_tab_width()` 灌进 `LeState`，编辑器核心仍不读配置文件。
+**D10 (theme key `tab`)**: the theme file accepts a **bare integer** key `"tab": N` (1..16, default 4) as the tab-stop width of `tatum-dbg`'s line editor. The semantics are "Tab advances to the next tab stop" rather than "always insert N spaces": it is computed in **display columns** (wide characters count 2), and spaces, not `\t`, land in the buffer—tabs are only whitespace to the assembler, and writing spaces keeps `trim_line` and column-width computation a single implementation. The value is fed into `LeState` via `le_set_tab_width()`, and the editor core still does not read config files.
 
-**取舍**：把 `tab` 放进主题文件而不是另起配置文件，因为 `tatum-dbg` 只有这一个配置文件（D2）；代价是主题文件的语法从「只有字符串值」扩成「字符串 + 一个整数键」，因此解析器多了一条数值分支。旧主题文件不受影响（缺省 4），`--show-colors` 的输出多一行 `"tab": N`，往返仍成立。越界（`0`、`17`）、写成字符串（`"tab": "8"`）、重复出现都走既有 `CL013`/`DB009` 通道报错，**不新增诊断码**。
+**Trade-off**: `tab` lives in the theme file rather than a separate config file, because `tatum-dbg` has only this one config file (D2); the cost is that the theme file's grammar grows from "string values only" to "strings + one integer key", so the parser gains a numeric branch. Old theme files are unaffected (default 4), `--show-colors` output gains a `"tab": N` line, and round-tripping still holds. Out-of-range (`0`, `17`), written as a string (`"tab": "8"`), and duplicates all report through the existing `CL013`/`DB009` channels, with **no new diagnostic code**.
 
-## 8. 依据
+## 8. References
 
-- `src/dbg.c`：`dbg_sink` / `print_span` / `cmd_dump` / `cmd_unassemble` / `cmd_loop` 是全部交互输出点。
-- `src/lang_disasm.h:55` 与 `src/lang_disasm.c:2566`：`print_row` 的版式与 ADR-0053 D8 的共用约定。
-- `src/diag.c` 的 `default_sink`、`src/disasm_cmd.c` 的 `disasm_sink`、`src/cli.c:1121` 的 `--disasm` 分派：诊断与反汇编的现有出口。
-- `src/config.c`：扁平 JSONC 的语法规则（注释、尾逗号、BOM、无 `\u`）。
-- `src/compat.h:18`：`tatum_isatty`。
-- `docs/security-privacy.md` §5：T-07 终端转义注入风险。
-- 设计细节与角色默认表：`.ai/task-cards/TC-142-dbg-color-theme.md`。
+- `src/dbg.c`: `dbg_sink` / `print_span` / `cmd_dump` / `cmd_unassemble` / `cmd_loop` are all the interactive output points.
+- `src/lang_disasm.h:55` and `src/lang_disasm.c:2566`: `print_row`'s layout and the shared convention of ADR-0053 D8.
+- `default_sink` in `src/diag.c`, `disasm_sink` in `src/disasm_cmd.c`, and the `--disasm` dispatch at `src/cli.c:1121`: the existing exits for diagnostics and disassembly.
+- `src/config.c`: the flat JSONC grammar rules (comments, trailing commas, BOM, no `\u`).
+- `src/compat.h:18`: `tatum_isatty`.
+- `docs/security-privacy.md` §5: the T-07 terminal escape injection risk.
+- Design details and the role default table: `.ai/task-cards/TC-142-dbg-color-theme.md`.
