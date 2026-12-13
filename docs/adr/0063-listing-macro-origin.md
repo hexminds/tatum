@@ -1,28 +1,28 @@
 ---
-title: 清单标注宏展开来源（位置通道：`%line` 携带宏名）
+title: "The listing annotates macro-expansion origin (position channel: `%line` carries the macro name)"
 adr_id: ADR-0063
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0063 清单标注宏展开来源
+# ADR-0063 The listing annotates macro-expansion origin
 
-- **状态**：Accepted（funnyddq 2026-11-21 在「下一步」卡片中选「宏展开标注『来自宏』」，随后在方案卡片中选「**给 `%line` 加第三字段**」与「**语句 + 符号表 + xref 一起切**」；属黄区——同时改 `-l` 的生成物契约与 preproc 的 `%line` 产物契约，按 `process/change-control.md` §1 是 L2，要 ADR + 任务卡）
-- **日期**：2026-11-21
-- **影响范围**：`src/preproc.c`（`mark_output_line()` 与 `TraceFrame`）、`src/lang_asm.c`（位置指令消费、`LstRec` 源位置、清单渲染、符号表与 xref 的行号）、`src/lang_lexer.c`（若 `%` 需要单独识别）、`tests/golden/expected/{line_markers,rep_line_markers}.txt`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md` §9.7、`docs/keywords.md`（`%line` 契约）、`docs/05-high-level-design.md` §预处理器、`docs/guide-user-manual.md` 与 `.tex`、`docs/03-requirements.md`、`docs/07-traceability.md`
-- **前置**：ADR-0028（清单符号表与 xref，§5 把这条列在「不覆盖」）、ADR-0060（清单加节的先例）、ADR-0062（`行:列` 读法，本 ADR 复用）
+- **Status**: Accepted (funnyddq chose "annotate macro expansion with 'came from macro'" in the "next step" card on 2026-11-21, then chose "**add a third field to `%line`**" and "**switch statements + symbol table + xref together**" in the approach card; yellow zone — changes both the `-l` generated-artifact contract and preproc's `%line` output contract, which per `process/change-control.md` §1 is L2 and needs an ADR + task card)
+- **Date**: 2026-11-21
+- **Scope**: `src/preproc.c` (`mark_output_line()` and `TraceFrame`), `src/lang_asm.c` (position-directive consumption, `LstRec` source position, listing rendering, symbol-table and xref line numbers), `src/lang_lexer.c` (if `%` needs separate recognition), `tests/golden/expected/{line_markers,rep_line_markers}.txt`, `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` §9.7, `docs/keywords.md` (`%line` contract), `docs/05-high-level-design.md` §preprocessor, `docs/guide-user-manual.md` and the `.tex`, `docs/03-requirements.md`, `docs/07-traceability.md`
+- **Prerequisites**: ADR-0028 (the listing symbol table and xref, whose §5 lists this under "not covered"), ADR-0060 (precedent for adding a listing section), ADR-0062 (the `line:column` reading, reused here)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-ADR-0028 §5 的三项「不覆盖」里，统计信息由 ADR-0060 清掉、精确到列由 ADR-0062 清掉，只剩这一项。它被搁置两年的真实原因不是「要不要标」，而是**两段式管道没有位置通道**。四条实测（`tatum 0.1.0`，Release）：
+Of ADR-0028 §5's three "not covered" items, statistics were cleared by ADR-0060 and column precision by ADR-0062, leaving only this one. The real reason it sat for two years is not "should it be annotated" but **the two-stage pipeline has no position channel**. Four measurements (`tatum 0.1.0`, Release):
 
-**① 清单的行号是 `.pp` 行号，不是源行号。**
+**① The listing's line numbers are `.pp` line numbers, not source line numbers.**
 
 ```asm
-; m.asm（8 行）
+; m.asm (8 lines)
 1  %macro two 0
 2      db 1
 3      db 2
@@ -33,17 +33,17 @@ ADR-0028 §5 的三项「不覆盖」里，统计信息由 ADR-0060 清掉、精
 8      db 3
 ```
 
-preproc 产物 5 行（宏已展开），清单于是说 `db 1` 在第 3 行：
+The preproc output has 5 lines (the macro is expanded), so the listing says `db 1` is on line 3:
 
 ```
     1  0000                           bits 16
     2  0000                           start:
-    3  0000  01                       db 1        <- 源里是第 2 行（宏体），调用点在第 7 行
+    3  0000  01                       db 1        <- source line 2 (macro body); call site is line 7
     4  0001  02                       db 2
     5  0002  03                       db 3
 ```
 
-**② `%line` 里没有宏名。** `tatum --line-markers m.asm` 的产物是：
+**② `%line` has no macro name.** The output of `tatum --line-markers m.asm` is:
 
 ```
 %line 5 "m.asm"
@@ -57,7 +57,7 @@ start:
     db 3
 ```
 
-宏体两行共用一个 `%line 7`（最外层调用点），**宏名整个丢了**。嵌套时更糊：`outer` 体内调 `inner`，三行全落 `%line 9`：
+The two macro-body lines share one `%line 7` (the outermost call site), and **the macro name is entirely lost**. Nesting is murkier: `outer` calls `inner`, and all three lines land on `%line 9`:
 
 ```
 %line 9 "n.asm"
@@ -65,62 +65,62 @@ start:
     db 9
 ```
 
-**③ `%line` 的产物 lang 前端根本不认。**
+**③ The lang frontend does not recognize `%line`'s output at all.**
 
 ```
 $ tatum --line-markers -o m.pp m.asm && tatum --frontend lang -o m.bin m.pp
 m.pp:1:1: error[AS165]: expected label, directive or instruction, got '%'
-（每个标记一条，共 4 条，退出码 1）
+(one per marker, 4 in total, exit code 1)
 ```
 
-也就是说 `--line-markers` 目前只能给人看、**不能喂回自家下游**。任何「通过中间文本传位置」的方案都必须先补这一环，否则标了也读不到。
+That is, `--line-markers` today can only be read by humans and **cannot be fed back into its own downstream**. Any scheme that "passes position through intermediate text" must first close this loop, otherwise the annotation cannot be read either.
 
-**④ 数据已经在预处理器手里。** `TraceFrame`（`src/preproc.c`）本来就带完整调用链：
+**④ The data is already in the preprocessor's hands.** `TraceFrame` (`src/preproc.c`) already carries the full call chain:
 
 ```c
 typedef struct TraceFrame {
     struct TraceFrame *prev;
-    const char *name;  /* 宏名；%rep 帧不使用 */
+    const char *name;  /* macro name; %rep frames do not use it */
     const char *file;  int line;  int col;
-    int iteration;     /* > 0 表示 %rep 帧 */
-    bool single;       /* true：单行宏展开 */
+    int iteration;     /* > 0 means a %rep frame */
+    bool single;       /* true: single-line macro expansion */
 } TraceFrame;
 ```
 
-诊断的 `PP073`/`PP074` 回溯就是拿它逐帧输出的。发射处 `mark_output_line()` 只要读 `pp->trace` 顶帧就能同时拿到宏名与调用点，**不需要新收集任何信息**。
+The `PP073`/`PP074` diagnostic backtraces use it to print frame by frame. The emission site `mark_output_line()` only needs to read the top frame of `pp->trace` to get both the macro name and the call site, **without collecting any new information**.
 
-## 2. 决策
+## 2. Decision
 
-### D1 通道：走中间文本内联标记，不走旁文件
+### D1 Channel: inline markers in the intermediate text, not a side file
 
-理由集中在「同一行调用两个宏」与「管道」两件事：旁文件必须用 `.pp` 行号做键，一旦用户编辑 `.pp` 或走 `|` 管道（stdin 没有旁文件）就整份错位；内联标记跟着文本走，天然对齐。否决理由见 §3。
+The reasons boil down to "two macros called on one line" and "pipelines": a side file must key on `.pp` line numbers, and the moment the user edits `.pp` or goes through a `|` pipe (stdin has no side file) the whole thing misaligns; inline markers travel with the text and align naturally. Rejection reasons in §3.
 
-### D2 标记语法：给 `%line` 追加**第三个字段**（宏名），前两个字段一个字节不动
+### D2 Marker syntax: append a **third field** (macro name) to `%line`; the first two fields are byte-for-byte unchanged
 
 ```
-%line <行> "<文件>"              ; 不在宏体内（现状，保持不变）
-%line <行> "<文件>" "<宏名>"     ; 该行来自宏体，位置是最外层调用点
+%line <line> "<file>"              ; not inside a macro body (status quo, unchanged)
+%line <line> "<file>" "<macro>"    ; this line comes from a macro body; the position is the outermost call site
 ```
 
-`<宏名>` 取**最内层**帧的 `name`，`<行>` 取**最外层**帧的 `line`——前者回答「谁生成的」，后者回答「在哪调用」。两个字段拼起来才是读者要的信息。
+`<macro>` is the **innermost** frame's `name`, and `<line>` is the **outermost** frame's `line` — the former answers "who generated it", the latter "where it was called". Only the two fields together give the reader what they need.
 
-不带引号的写法保留原义：现有两份 golden（`line_markers`、`rep_line_markers`）的标记行**不需要改**，新增字段只出现在宏展开处。
+The unquoted form keeps its original meaning: the marker lines in the two existing goldens (`line_markers`, `rep_line_markers`) **need no change**, and the new field appears only at macro-expansion sites.
 
-发射侧比想象的还省事：宏体行执行时传给 `exec_line()` 的 `file`/`line_no` 本来就**已经是调用点**（`__LINE__` 的口径就是「宏体行沿用调用点行号」），所以 `<行>` 两个参数原样可用，缺的只有名字——而 `pp->trace` 顶帧就有。`%rep` 帧（`iteration > 0`）不是宏，取名字时要**跳过它、沿 `prev` 往上找最近的非 `%rep` 帧**。
+The emission side is even simpler than expected: when a macro-body line executes, the `file`/`line_no` passed to `exec_line()` **are already the call site** (`__LINE__`'s stance is "macro-body lines inherit the call-site line number"), so the two `<line>` parameters are usable as-is; only the name is missing — and the top frame of `pp->trace` has it. `%rep` frames (`iteration > 0`) are not macros; when taking the name, **skip them and walk up `prev` to the nearest non-`%rep` frame**.
 
-### D3 `%line` 的去重键必须带上宏名
+### D3 `%line`'s dedup key must carry the macro name
 
-现在的去重键是 `(文件, 行号)`。同一行调用两个宏时（`    two three` → 五条输出行，全在同一源行），第二个宏的展开**不会发光标**，于是整段被算到第一个宏头上。键改成 `(文件, 行号, 宏名)` 即可；代价是这行会多出一条 `%line`，不影响语义。
+The current dedup key is `(file, line)`. When two macros are called on one line (`    two three` → five output lines, all on the same source line), the second macro's expansion **gets no marker**, so the whole block is attributed to the first macro. Changing the key to `(file, line, macro)` fixes it; the cost is one extra `%line` line, with no semantic effect.
 
-### D4 lang 侧把 `%line` 当**位置指令**消费
+### D4 The lang side consumes `%line` as a **position directive**
 
-在语句分派点识别 `%line`，解析成「当前源位置」状态（file/line/macro），**不产生语句、不进 `stmts` 统计、不写字节、不进清单的语句行**。这一条同时把上面 ③ 的 `AS165` 修掉——`--line-markers` 的产物从此可以喂回 lang，这是本 ADR 的副产品，也是它值得做的另一半理由。
+Recognize `%line` at the statement dispatch point and parse it into "current source position" state (file/line/macro), **producing no statement, not entering the `stmts` count, writing no bytes, and not entering listing statement lines**. This also fixes the `AS165` in ③ above — `--line-markers` output can from then on be fed back to lang, which is a by-product of this ADR and half the reason it is worth doing.
 
-手写 `%line` 享受同样待遇（`%` 不是合法标识符字符，与既有语句不冲突），语义按「声明此后的源位置」定义，写进 `keywords.md`。
+Hand-written `%line` receives the same treatment (`%` is not a legal identifier character, so it does not conflict with existing statements); its semantics is defined as "declare the source position from here on", written into `keywords.md`.
 
-> **补注（TC-131 / ADR-0095，2026-11-25）**：本决策当初只把表接到了清单、符号表与 xref，**诊断出口没查表**——默认前端报的行号都是中间流行号（BUG-025）。ADR-0095 把表前移到 parse 之前并在 `diag` 的 `report()` 里查一次，诊断从此也报源坐标；`AS240` 的解析与文案同时收进 `lang_srcmark_parse()`。
+> **Addendum (TC-131 / ADR-0095, 2026-11-25)**: this decision initially wired the table only into the listing, the symbol table and xref, and **the diagnostic exit did not consult the table** — line numbers reported by the default frontend were intermediate-stream line numbers (BUG-025). ADR-0095 moved the table ahead of parsing and consults it once in `diag`'s `report()`, so diagnostics now report source coordinates too; the parsing and message of `AS240` moved into `lang_srcmark_parse()` at the same time.
 
-### D5 清单呈现：行号列换成源行，宏体行尾标出来源
+### D5 Listing presentation: the line-number column becomes the source line; macro-body lines show their origin at the end
 
 ```
 ; tatum listing for m3.pp (source m.asm)
@@ -131,73 +131,73 @@ typedef struct TraceFrame {
     8  0002  03                       db 3
 ```
 
-- 左列行号 = **源行号**（宏体行给调用点行号，与 `__LINE__` 一致）；
-- 表头补 `(source <文件>)`，两套行号并存时读者才知道自己在看哪一份；
-- 行尾 `; <- %<宏名>` 只对宏体行出现，宽度不参与对齐计算（清单是给人看的，末列追加不影响前面的列）。
+- The left column's line number = the **source line** (macro-body lines get the call-site line, consistent with `__LINE__`);
+- The header gains `(source <file>)`, so the reader knows which of the two line-number sets they are looking at;
+- The trailing `; <- %<macro>` appears only on macro-body lines, and its width does not participate in alignment (the listing is for humans; appending to the last column does not affect earlier columns).
 
-### D6 符号表与 xref 的行号一并切到源坐标
+### D6 The symbol table and xref line numbers switch to source coordinates too
 
-否则同一个清单里两套坐标（语句行给源行、xref 给 `.pp` 行），互相指不上。`LstRec` 与 `XrefRec` 各记一份「源位置」，渲染时用源位置。
+Otherwise one listing would have two coordinate sets (statement lines give source lines, xref gives `.pp` lines) that cannot point at each other. `LstRec` and `XrefRec` each record a "source position", used at render time.
 
-**列号在宏体内没有源意义**（列是展开文本里的列），所以宏体内的引用位置**只到行**（`9` 而不是 `9:5`）。ADR-0062 的 `行:列` 格式因此变成「宏外有列、宏内只有行」——这是本 ADR 明确的取舍，写进 `syntax` §9.7。
+**Column numbers have no source meaning inside a macro body** (columns are positions in the expanded text), so references inside a macro body are **line-only** (`9` rather than `9:5`). ADR-0062's `line:column` format therefore becomes "columns outside macros, lines only inside macros" — an explicit trade-off of this ADR, written into `syntax` §9.7.
 
-### D7 无标记时不提示、只让表头如实反映
+### D7 With no markers, no hint; the header simply reflects the truth
 
-第一版草案想在「输入里一条 `%line` 都没有」时给表头加提示行。**否决**：默认两段式流程（不加 `--line-markers`）就是没有标记，于是**每一份既有清单 golden 都会多一行**，而这一行对「本来就没宏」的输入是纯噪声。表头已经写了 `; tatum listing for <输入文件>`，读者看得见自己在看 `.pp`；再加提示的收益抵不上全量 golden 的改动面。
+The first draft wanted to add a hint line to the header when "the input has no `%line` at all". **Rejected**: the default two-stage flow (without `--line-markers`) has no markers, so **every existing listing golden would gain a line**, and that line is pure noise for inputs that "have no macros anyway". The header already says `; tatum listing for <input file>`, so the reader can see they are looking at `.pp`; the benefit of a hint does not justify changing every golden.
 
-取而代之：**有标记时**表头补 `(source <源文件>)`，无标记时一行不动。文档（`guide-user-manual` 的 `-l` 一节）明写「要看源行位置，preproc 那一步要加 `--line-markers`」。
+Instead: **with markers**, the header gains `(source <source file>)`; without markers, not a line changes. The documentation (`guide-user-manual`'s `-l` section) explicitly says "to see source line positions, add `--line-markers` in the preproc step".
 
-### D8 不新增命令行开关
+### D8 No new command-line switch
 
-`-l` 的行为由输入决定（有标记走源坐标、无标记走 `.pp` 坐标 + 提示），不引入 `--listing-source-positions` 一类开关。与 ADR-0028 D1 / ADR-0060 / ADR-0062 同一取舍：能用输入表达的事不加开关。
+`-l`'s behavior is determined by the input (markers → source coordinates; no markers → `.pp` coordinates + hint), and no `--listing-source-positions`-style switch is introduced. The same trade-off as ADR-0028 D1 / ADR-0060 / ADR-0062: do not add a switch for something expressible by the input.
 
-## 3. 备选与否决
+## 3. Alternatives and rejection reasons
 
-| 备选 | 否决理由 |
+| Alternative | Rejection reason |
 | --- | --- |
-| **A2：新增独立标记 `%origin "<宏名>"`**（`%line` 一个字节不动） | 要配对发射与清除：宏体结束那一行必须补一条清除标记，否则「同一行调用两个宏」与「宏调用后紧跟同行语句」两种情形会把归属带错。`%line` 自带重置语义（每条 `%line` 都是新的位置边界），少一类状态机错误 |
-| **B：旁文件映射**（`--origin-map`，lang 另加 `--origin-map` 读入） | 键是 `.pp` 行号，`.pp` 一旦被编辑/过滤就整份错位；走 `\|` 管道时没有旁文件；用户要多传一个参数、错误配置时静默错位。唯一优点是 `.pp` 字节不变，但 D2 已经保证现有 `%line` 行不变 |
-| **C：只修行号、不标宏名** | 解决了 ①③ 但没解决「这条是谁生成的」；本卡的立项理由（ADR-0028 §5 的那一项）正是宏名 |
-| **D：合流成单前端**（一次调用里 preproc + lang 共享内存） | 能彻底绕开文件通道，但要改管线契约（`%` 指令在 lang 侧仍要能识别）、改 CLI、改一大批文档与测试；收益与 B 相同而成本大一个数量级。**留作独立议题**，不在本 ADR 范围 |
-| **E：直接把 `.pp` 行号改成源行号（写进 `.pp` 的行序）** | 就是「展开后仍保持源行序」，要求输出行数=源行数，宏体多行/`%rep` 展开做不到 |
+| **A2: add an independent marker `%origin "<macro>"`** (`%line` byte-for-byte unchanged) | Requires paired emission and clearing: the line ending the macro body must add a clear marker, otherwise the two cases "two macros called on one line" and "a same-line statement right after a macro call" misattribute. `%line` has built-in reset semantics (every `%line` is a new position boundary), removing a class of state-machine bugs |
+| **B: side-file mapping** (`--origin-map`, plus `--origin-map` on the lang side) | The key is the `.pp` line number, so once `.pp` is edited/filtered the whole thing misaligns; a `\|` pipe has no side file; users must pass one more parameter and misconfiguration silently misaligns. The only advantage is that `.pp` bytes are unchanged, but D2 already guarantees existing `%line` lines are unchanged |
+| **C: fix only the line numbers, not annotate the macro name** | Solves ①③ but not "who generated this line"; the card's reason for existing (ADR-0028 §5's item) is exactly the macro name |
+| **D: merge into a single frontend** (preproc + lang sharing memory in one invocation) | Completely bypasses the file channel, but changes the pipeline contract (the `%` directive must still be recognizable on the lang side), the CLI, and a large batch of docs and tests; the benefit equals B while the cost is an order of magnitude larger. **Left as an independent topic**, outside this ADR |
+| **E: change `.pp` line numbers directly into source line numbers (write the source order into `.pp`)** | That is "preserve source line order after expansion", requiring output lines = source lines, impossible for multi-line macro bodies or `%rep` expansion |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 清单在有宏的输入上第一次给出**可用的行号**（现在给的是 `.pp` 行号）；
-- 「这条语句是哪个宏生成的、在哪调用」可查，排错不必回头读展开产物；
-- `--line-markers` 的产物可以喂回 lang 前端，修掉一个既有自洽性缺口；
-- `TraceFrame` 已有数据，preproc 侧改动很小。
+- For the first time the listing gives **usable line numbers** on inputs with macros (today it gives `.pp` line numbers);
+- "Which macro generated this statement, and where was it called" is queryable, so troubleshooting need not go back and read the expansion output;
+- `--line-markers` output can be fed back to the lang frontend, closing an existing self-consistency gap;
+- `TraceFrame` already has the data, so the preproc-side change is small.
 
-**负面**
+**Negative**
 
-- `%line` 的产物契约变了（多一个可选字段），`keywords.md` §`%line`、`05-high-level-design.md`、`language-spec.md` 的相关描述要改；
-- 两份 golden（`line_markers`、`rep_line_markers`）在宏展开处要多出字段，需重生成并逐行核对；
-- 清单的 `line` 列与符号表/xref 的口径同时变，是一批**跨三处**的行号改动，回归面比 ADR-0062 大（那次只动 xref 一节）；
-- 宏体内引用只能到行、没有列（D6 的取舍）。
+- The `%line` output contract changes (one optional field), requiring changes to `keywords.md` §`%line`, `05-high-level-design.md` and the related descriptions in `language-spec.md`;
+- The two goldens (`line_markers`, `rep_line_markers`) gain fields at macro-expansion sites, requiring regeneration and line-by-line checking;
+- The listing's `line` column and the symbol-table/xref stance change together, a **cross-three-places** line-number change with a larger regression surface than ADR-0062 (which touched only the xref section);
+- References inside macro bodies are line-only, with no column (D6's trade-off).
 
-## 5. 仍然不覆盖
+## 5. Still not covered
 
-- **宏体内的列号**（D6）：列在展开文本里没有源意义。
-- **完整展开链**（`%inner ← %outer ← 调用点`）：只给最内层名字与最外层位置。链要占表宽，且大多数情况一层就够；需要时再分段（`; xref` 那种附录更合适）。
-- **`%rep` 迭代序号**：`TraceFrame.iteration` 已有，但清单不显示「第几次迭代」。
-- **`%emit-asm` / `tatum-dbg` 的同类标注**：本 ADR 只覆盖 `-l`。
-- **源码文本回流**（清单显示宏体原始文本而非展开文本）：展开文本才是编码的对象，显示原文会与字节对不上。
+- **Column numbers inside macro bodies** (D6): columns have no source meaning in expanded text.
+- **The full expansion chain** (`%inner ← %outer ← call site`): only the innermost name and outermost position are given. A chain would take table width, and one level is enough in most cases; split it out when needed (an appendix like `; xref` is more suitable).
+- **`%rep` iteration number**: `TraceFrame.iteration` exists, but the listing does not show "which iteration".
+- **Similar annotations for `%emit-asm` / `tatum-dbg`**: this ADR covers only `-l`.
+- **Flowing source text back** (the listing showing the macro body's original text rather than the expanded text): expanded text is what gets encoded, and showing the original would not match the bytes.
 
-## 6. 依据
+## 6. Evidence
 
-- `src/preproc.c`：`TraceFrame`（宏名 + 调用点 + `%rep` 标记）、`pp_diag_trace()`（既有消费者）、`mark_output_line()`（3 个调用点：空行、行首标签链后的多行宏调用、普通语句）、`--line-markers` 的实现与 golden `cases/line_markers.tasm`、`cases/rep_line_markers.tasm`。
-- `src/lang_asm.c`：`LstRec`（当前只有 `line`，无文件/宏）、`AS165` 的发射点（语句分派点，`%` 在这里被拒）、`render_listing()`、`render_listing_symbols()`。
-- `docs/keywords.md` §`--line-markers`：现在写的是「源位置变化时插入 `%line <行号> "<文件>"`」，本 ADR 给它补第三个字段。
-- 实测记录见 §1 的四段输出（`m.asm` / `n.asm`，Release 构建）。
+- `src/preproc.c`: `TraceFrame` (macro name + call site + `%rep` marker), `pp_diag_trace()` (existing consumer), `mark_output_line()` (3 call sites: blank lines, multi-line macro calls after a leading label chain, ordinary statements), the `--line-markers` implementation and the goldens `cases/line_markers.tasm`, `cases/rep_line_markers.tasm`.
+- `src/lang_asm.c`: `LstRec` (currently only `line`, no file/macro), the `AS165` emission point (the statement dispatch point, where `%` is rejected), `render_listing()`, `render_listing_symbols()`.
+- `docs/keywords.md` §`--line-markers`: currently says "insert `%line <line> "<file>"` when the source position changes"; this ADR adds the third field.
+- Measurement records are the four output blocks in §1 (`m.asm` / `n.asm`, Release build).
 
-## 7. 验证计划（落地时）
+## 7. Validation plan (at landing)
 
-1. `line_markers` / `rep_line_markers` 两份 golden 重生成，diff 只允许出现在宏展开处的标记行（多出第三字段）；
-2. `test_lang_asm`：`%line` 消费（有标记 → 清单行号=源行；无标记 → `.pp` 行
-   + 提示行）；宏体行尾 `; <- %名`；同行两宏（D3）的归属；嵌套取最内层名 + 最外层位置；`%rep` 体内的位置；
-3. `test_preproc`（或对应单测）：`%line` 第三字段的发射与去重键；
-4. 端到端：`tatum --line-markers -o x.pp a.asm && tatum --frontend lang -l x.lst
-   x.pp` 产出带源坐标的清单（现在这条命令直接 `AS165`）；
-5. Debug/Release ctest 各 262（或增加后的总数）；七道门禁全绿。
+1. Regenerate the `line_markers` / `rep_line_markers` goldens; the diff may appear only on marker lines at macro-expansion sites (the extra third field);
+2. `test_lang_asm`: `%line` consumption (with markers → listing line numbers = source lines; without → `.pp` line
+   + hint line); macro-body line-end `; <- %name`; same-line two macros (D3) attribution; nesting taking the innermost name + outermost position; positions inside `%rep` bodies;
+3. `test_preproc` (or the corresponding unit test): emission of `%line`'s third field and the dedup key;
+4. end to end: `tatum --line-markers -o x.pp a.asm && tatum --frontend lang -l x.lst
+   x.pp` produces a listing with source coordinates (today this command directly gets `AS165`);
+5. Debug/Release ctest 262 each (or the increased total); all seven gates green.

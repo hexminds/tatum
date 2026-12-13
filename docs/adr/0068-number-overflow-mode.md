@@ -1,147 +1,147 @@
 ---
-title: 收窄点的语义与 --number-overflow 两档
+title: The semantics of narrowing sites and the two `--number-overflow` modes
 adr_id: ADR-0068
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0068 收窄点的语义与 `--number-overflow` 两档
+# ADR-0068 The semantics of narrowing sites and the two `--number-overflow` modes
 
-- **状态**：Accepted（funnyddq 2026-11-22 选定「丙」：默认仍是 error，新增 `--number-overflow <error|warn>`，warn 档复刻 NASM 的 warning + 截断 + 照常出产物。语言可见行为 + CLI 契约 + 配置项，按 `process/change-control.md` §1 属 L2，要 ADR + 任务卡 TC-102）
-- **日期**：2026-11-22
-- **影响范围**：`src/lang_asm.c`（值域检查与数据写出）、`src/cli.c`、`src/config.c` / `src/config.h`、`include/tatum/tatum.h`、`src/lang_asm.h` / `src/lang_run.c`、`src/diag_codes.def`（新码 `AS241`）、`docs/syntax-v0.1.md` §9.7、`docs/keywords.md`、`docs/03-requirements.md`（FR-96）、`docs/07-traceability.md`
-- **相关**：ADR-0031（D2 不静默截断）、ADR-0039（多错误恢复）、ADR-0051（`%assign` 纯数值）、ADR-0057（抑制表）、ADR-0061（`trunc`）、FR-72 / FR-80 / FR-91、TC-101
+- **Status**: Accepted (funnyddq chose "丙" on 2026-11-22: the default stays `error`, a new `--number-overflow <error|warn>` is added, and the `warn` mode reproduces NASM's warning + truncation + still emits the artifact. Language-visible behavior + CLI contract + config item; per `process/change-control.md` §1 this is L2, needing an ADR + task card TC-102)
+- **Date**: 2026-11-22
+- **Scope**: `src/lang_asm.c` (range checks and data emission), `src/cli.c`, `src/config.c` / `src/config.h`, `include/tatum/tatum.h`, `src/lang_asm.h` / `src/lang_run.c`, `src/diag_codes.def` (new code `AS241`), `docs/syntax-v0.1.md` §9.7, `docs/keywords.md`, `docs/03-requirements.md` (FR-96), `docs/07-traceability.md`
+- **Related**: ADR-0031 (D2 no silent truncation), ADR-0039 (multi-error recovery), ADR-0051 (`%assign` pure numeric), ADR-0057 (suppression table), ADR-0061 (`trunc`), FR-72 / FR-80 / FR-91, TC-101
 
-## 1. 背景
+## 1. Background
 
-上一轮讨论的起点是一句 NASM 手册的转述：**表达式按 64 位整数求值，然后根据使用位置调整到适当大小**。核对下来，我们缺的不是求值模型——`int64_t` 求值、环绕语义、`bits` 模式与表达式位宽不串，这三条已经与 NASM 逐字节一致（`dq 0x7FFF…FFFF + 1` → `…80`、`dq 0xFFFF…FFFF + 1` → 全零、`dq -2^63-1` → `FF … 7F`，`bits 16` 下 `dw 0x12345` 不按 16 位环绕）。缺的是**「调整」那一步的策略**。
+The previous round's discussion started from a paraphrase of the NASM manual: **expressions are evaluated as 64-bit integers, then adjusted to the appropriate size according to the place of use**. On checking, what we lack is not the evaluation model — `int64_t` evaluation, wrapping semantics, and `bits` mode not interfering with expression width are already byte-for-byte identical to NASM (`dq 0x7FFF…FFFF + 1` → `…80`, `dq 0xFFFF…FFFF + 1` → all zeros, `dq -2^63-1` → `FF … 7F`, and `dw 0x12345` under `bits 16` does not wrap at 16 bits). What we lack is the **strategy of the "adjust" step**.
 
-现状是「一律拒收」：`db 300`、`mov al, 300`、`dw 0x12345` 都报 `AS023`、rc=1、不出产物。NASM 默认是「warning + 截断 + 照常出产物」。于是同一份在 NASM 下能编过的源码，在我们这里过不去。
+The status quo is "reject everything": `db 300`, `mov al, 300`, `dw 0x12345` all report `AS023`, rc=1, and emit no artifact. NASM's default is "warning + truncate + still emit the artifact". So source that assembles under NASM does not pass here.
 
-但「跟着 NASM 把默认改成 warning」是错的，见 §2 的第三条实测。真正的问题是本项目**没有升降级机制**：诊断体系是单向的（warning 可按码/前缀抑制，error 不可），没有 `-Werror` / `-Wno-error` 这一层。所以这件事不是「改一个默认值」，而是补一个缺失的机制。
+But "follow NASM and change the default to warning" is wrong, see §2's third measurement. The real problem is that the project **has no upgrade/downgrade mechanism**: the diagnostic system is one-way (warnings can be suppressed by code/prefix, errors cannot), with no `-Werror` / `-Wno-error` layer. So this is not "change a default value", but "fill in a missing mechanism".
 
-## 2. 实测（NASM 3.02 与 Tatum Debug，2026-11-22）
+## 2. Measurements (NASM 3.02 and Tatum Debug, 2026-11-22)
 
-| 写法 | NASM 3.02 | Tatum 现状 |
+| Spelling | NASM 3.02 | Tatum status quo |
 | --- | --- | --- |
-| `db 300` | `warning: byte exceeds bounds` → `2C`，rc=0 | `error[AS023]`，rc=1 |
-| `dw 0x12345` | `warning: word exceeds bounds` → `45 23`，rc=0 | `error[AS023]`，rc=1 |
-| `dd 0x1FFFFFFFF` | `warning: dword exceeds bounds` → `FF FF FF FF` | `error[AS023]`，rc=1 |
-| `mov al, 300` | `warning: byte exceeds bounds` → `B0 2C`，rc=0 | `error[AS023]`，rc=1 |
-| `push 0x100000000` | `warning: signed dword exceeds bounds` → **`6A 00`** | `error[AS023]`，rc=1 |
-| `mov rax, 0x100000000` | `48 B8 00 00 00 00 01 00 00 00`，无告警 | 同字节 |
-| `dq 1 << 64` | `01 00 …`（计数按 `& 63` 屏蔽），无告警 | `error[EX011]` |
+| `db 300` | `warning: byte exceeds bounds` → `2C`, rc=0 | `error[AS023]`, rc=1 |
+| `dw 0x12345` | `warning: word exceeds bounds` → `45 23`, rc=0 | `error[AS023]`, rc=1 |
+| `dd 0x1FFFFFFFF` | `warning: dword exceeds bounds` → `FF FF FF FF` | `error[AS023]`, rc=1 |
+| `mov al, 300` | `warning: byte exceeds bounds` → `B0 2C`, rc=0 | `error[AS023]`, rc=1 |
+| `push 0x100000000` | `warning: signed dword exceeds bounds` → **`6A 00`** | `error[AS023]`, rc=1 |
+| `mov rax, 0x100000000` | `48 B8 00 00 00 00 01 00 00 00`, no warning | same bytes |
+| `dq 1 << 64` | `01 00 …` (count masked by `& 63`), no warning | `error[EX011]` |
 
-三条关键观察：
+Three key observations:
 
-1. **NASM 的严厉度是开关，不是语言属性。** `-Werror`（或按类 `-Werror=number-overflow`）把同一条从 warning 变成 error、rc 从 0 变 1；`-w-number-overflow` 则完全静默。也就是说 NASM 的模型是「64 位求值 + 按位置收窄 + **默认只警告**」，「拒绝出产物」在 NASM 里是用户选的模式。我们缺的正是这一层选择权。
-2. **NASM 在 `push 0x100000000` 上让截断污染了形式选择。** 它先判定「值装不进 imm8」，却据此改用 `6A`（imm8 符号扩展）再截断成 0 ——编出来的是 `push 0`。该指令明明有 `68 id`（imm32）形式。这不是「收窄」，这是「形式选择被截断反向污染」。它证明：**有些位置的值域决定的是「选哪个字段」，另一些位置决定的只是「字段里装什么」**。后者能定义截断，前者不能。
-3. **`trunc(...)` 与「允许截断」不是同一范围。** `trunc` 只认四个数据伪指令的数据项（`db trunc(x)` 可以，`mov al, trunc(300)` 报 `AS013`——`trunc` 是操作数外壳不是表达式函数），且拒绝需要重定位的符号（ADR-0061 D3）。而 NASM 的 `number-overflow` 覆盖数据与立即数两类位置。把 `trunc` 当成「避免告警的通用办法」会漏掉指令立即数那半边。
+1. **NASM's severity is a switch, not a language property.** `-Werror` (or per-class `-Werror=number-overflow`) turns the same thing from warning into error with rc 0 → 1; `-w-number-overflow` silences it entirely. That is, NASM's model is "64-bit evaluation + narrow by position + **warn by default**", and "refuse to emit" is a user-chosen mode in NASM. What we lack is exactly that layer of choice.
+2. **NASM lets truncation pollute form selection on `push 0x100000000`.** It first decides "the value does not fit imm8", then switches to `6A` (imm8 sign-extended) on that basis and truncates to 0 — emitting `push 0`. The instruction clearly has a `68 id` (imm32) form. This is not "narrowing", it is "form selection polluted in reverse by truncation". It proves: **some positions' ranges decide "which field is chosen", others only "what goes into the field"**. The latter can define truncation; the former cannot.
+3. **`trunc(...)` and "allow truncation" are not the same scope.** `trunc` recognizes only the data items of the four data directives (`db trunc(x)` works, `mov al, trunc(300)` reports `AS013` — `trunc` is an operand shell, not an expression function), and it rejects symbols that need relocation (ADR-0061 D3). NASM's `number-overflow` covers both data and immediate positions. Treating `trunc` as "the general way to avoid warnings" misses the instruction-immediate half.
 
-## 3. 决策
+## 3. Decision
 
-### D1 把「收窄点」定义为两族
+### D1 Define "narrowing site" as two families
 
-**收窄点**（narrowing site）指「字段宽度由编码结构或伪指令固定、而表达式值是 64 位整数」的位置。按「截断是否有定义」分两族：
+A **narrowing site** is a position where "the field width is fixed by the encoding structure or the directive, while the expression value is a 64-bit integer". Split into two families by "is truncation defined":
 
-- **A 族（字段宽度固定，截断即语义）**：数据伪指令的每个数值项（`db`/`dw`/`dd`/`dq`）、指令立即数字段（`ib`/`iw`/`id`/`io`/`idz`/ `ibs` 之外的固定宽字段）、8 位立即数操作数（`pextrb` 一类）、8 位端口号。这些位置的字段长度**不依赖值**，取低 N 位是定义良好的：`db 300` 与 `db 300 & 0xFF` 是同一串字节。
-- **B 族（值域参与形式选择）**：`imm8` 符号扩展短形式（`83`/`6A`/`6B`）的可行域判定、`AS200`（64 位操作数取符号扩展 32 位立即数）、`AS201`（负移位计数）、`AS205`（分支目标越界）、`EX011`（移位计数）。这些位置决定的是「用哪个形式」，截断后字节含义就变了——§2 观察 2 的 `push 0x100000000` 就是反例（退化到 imm8 之后 `push 0`）。实现上它们**不经过** `check_value()` / `emit_value()`，各有专用判据。
+- **Family A (fixed field width, truncation is the semantics)**: each numeric item of the data directives (`db`/`dw`/`dd`/`dq`), instruction immediate fields (fixed-width fields other than `ib`/`iw`/`id`/`io`/`idz`/ `ibs`), 8-bit immediate operands (`pextrb` and the like), 8-bit port numbers. These positions' field lengths **do not depend on the value**, and taking the low N bits is well-defined: `db 300` and `db 300 & 0xFF` are the same byte string.
+- **Family B (the range participates in form selection)**: feasibility of `imm8` sign-extended short forms (`83`/`6A`/`6B`), `AS200` (64-bit operands taking a sign-extended 32-bit immediate), `AS201` (negative shift count), `AS205` (branch target out of range), `EX011` (shift count). These positions decide "which form to use", and truncation changes the bytes' meaning — §2 observation 2's `push 0x100000000` is the counterexample (degrading to imm8 gives `push 0`). Implementation-wise they **do not** go through `check_value()` / `emit_value()`, and each has its own criterion.
 
-分组的判据是「**这个值决定字段装什么，还是决定选哪个字段**」，不是「截断后语义变不变」——后者对所有位置都成立（`mov al, 300` 出 `B0 2C` 也是「push 44」）。A 族能定义截断，是因为字段宽度已经由指令/伪指令固定，剩下的只是「装低位」；B 族不能，因为退化形式之后连「该有几个字节」都变了。
+The grouping criterion is "**does this value decide what the field holds, or which field is chosen**", not "does the semantics change after truncation" — the latter holds for every position (`mov al, 300` emitting `B0 2C` is also "push 44"). Family A can define truncation because the field width is already fixed by the instruction/directive and only "put in the low bits" remains; Family B cannot, because after the degraded form even "how many bytes there should be" changes.
 
-### D2 新增 `--number-overflow <error|warn>`，默认 `error`
+### D2 Add `--number-overflow <error|warn>`, default `error`
 
-- 命令行：`--number-overflow error|warn`，取值非法按用法错误拒绝（`CL001`，退出码 2），与 `--branch-relax` 同形态。
-- 配置键：`"number-overflow": "error" | "warn"`，默认 `"error"`。优先级沿用「命令行 > 配置文件 > 内置默认」，与其它键一致。
-- 作用域：只对 `--frontend=lang` 生效（preproc 前端不做值域检查）。
+- Command line: `--number-overflow error|warn`; an illegal value is rejected as a usage error (`CL001`, exit code 2), the same shape as `--branch-relax`.
+- Config key: `"number-overflow": "error" | "warn"`, default `"error"`. Priority follows "command line > config file > built-in default", consistent with other keys.
+- Scope: effective only for `--frontend=lang` (the preproc frontend does no range checks).
 
-默认值保持 `error` 的理由：现有契约（FR-72 / FR-80 ②）是「不静默编出值错的字节」，默认改成 warning 会在用户无感的情况下改变产物。NASM 的默认值不是我们要对齐的对象——**它的机制**才是。
+The reason the default stays `error`: the existing contract (FR-72 / FR-80 ②) is "do not silently emit bytes with wrong values", and changing the default to warning would change artifacts without users noticing. NASM's default is not what we align to — **its mechanism** is.
 
-### D3 warn 档只覆盖 A 族；B 族恒为 error
+### D3 The warn mode covers only Family A; Family B is always an error
 
-`warn` 档下 A 族越界：报一条 warning、把值截断到字段宽度、照常写出字节、退出码仍为 0。B 族不降级，仍报 `AS200`/`AS201`/`AS205` 并拒收（`imm8` 符号扩展形式的兜底仍报 `AS023`）：那里没有「按固定字段截断」这个语义，只有「编码错了」。若用户在 B 族位置需要低位，正确写法是改源码（`& 0xFF`、`trunc(...)`）或换形式。
+In `warn` mode, a Family A overflow: report one warning, truncate the value to the field width, still write the bytes, and the exit code stays 0. Family B does not downgrade; it still reports `AS200`/`AS201`/`AS205` and rejects (the fallback for the `imm8` sign-extended form still reports `AS023`): there is no "truncate by fixed field" semantics there, only "the encoding is wrong". If a user needs the low bits at a Family B position, the correct spelling is to change the source (`& 0xFF`, `trunc(...)`) or use a different form.
 
-**`push 0x100000000` 不属于 B 族。** 它走 `68 id`（固定 imm32 字段），warn 档下报 `AS241`、写出 `68 00 00 00 00`——这是「imm32 字段的低位」，符合 D1 的定义。它与 NASM 的 `6A 00` 字节不同，差别正是在于 NASM 让截断污染了形式选择（观察 2），而我们没有。两家都得不到「push 2^32」，因为这颗指令本来就没有这个形式。
+**`push 0x100000000` does not belong to Family B.** It goes through `68 id` (a fixed imm32 field), and in the warn mode reports `AS241` and writes `68 00 00 00 00` — "the low bits of the imm32 field", matching D1's definition. Its bytes differ from NASM's `6A 00`, precisely because NASM lets truncation pollute form selection (observation 2) and we do not. Neither vendor gets "push 2^32", because the instruction simply has no such form.
 
-这条是本案与「无脑对齐 NASM」的分界线。NASM 在 B 族的做法（§2 观察 2）是产出错误的字节，我们不跟随。
+This clause is the dividing line between this proposal and "mindlessly align with NASM". NASM's behavior in Family B (§2 observation 2) produces wrong bytes, and we do not follow it.
 
-### D4 warn 档用新码 `AS241`，不复用 `AS023`
+### D4 The warn mode uses the new code `AS241`, not `AS023`
 
-`AS023` 在 `src/diag_codes.def` 登记为 `error`，而 error 码**不可抑制**（ADR-0057 D1，`diag_suppress_check` 直接返回 `DIAG_SUPPRESS_IS_ERROR`）。同码两级别会让「可抑制性」变成运行时属性，抑制表就不再是静态可判的。
+`AS023` is registered as `error` in `src/diag_codes.def`, and error codes are **not suppressible** (ADR-0057 D1, `diag_suppress_check` directly returns `DIAG_SUPPRESS_IS_ERROR`). Two levels for one code would make "suppressibility" a runtime property, and the suppression table would no longer be statically decidable.
 
-按 ADR-0056 D8「同一段文案在不同语义下必须拆码——尤其当修复动作不同时」，两档的修复动作本就不同：`error` 档要改源码，`warn` 档要改选项（或抑制）。故新增 `AS241`（`warning`）：
+Per ADR-0056 D8 "the same wording under different semantics must be split — especially when the fix differs", the two modes' fixes inherently differ: the `error` mode requires changing the source, the `warn` mode requires changing the option (or suppressing). So a new `AS241` (`warning`) is added:
 
 ```
 value 300 out of range for db, truncated to 8 bits
 ```
 
-文案保留 `value … out of range for …` 的主干（与 `AS023` 同读法），尾部说明已截断及其位宽——用户看日志就能知道「出产物了、但字节被收窄」。
+The message keeps the `value … out of range for …` stem (the same reading as `AS023`), and the tail states that it was truncated and to what bit width — from the log the user can tell "an artifact was produced, but the bytes were narrowed".
 
-### D5 warn 档的诊断可被 `--suppress AS241` 静默
+### D5 The warn mode's diagnostics can be silenced by `--suppress AS241`
 
-`AS241` 是 warning 级，自动落入现有抑制机制（`--suppress` / `TATUM_SUPPRESS` / 配置 `"suppress"` 三来源并集，ADR-0057 D3），与 NASM 的 `-w-number-overflow` 同构。**静默不改变产物**：字节仍然截断写出，只是不再报告。默认不静默。
+`AS241` is warning-level, so it automatically falls into the existing suppression mechanism (`--suppress` / `TATUM_SUPPRESS` / config `"suppress"`, the union of three sources, ADR-0057 D3), isomorphic to NASM's `-w-number-overflow`. **Silencing does not change the artifact**: the bytes are still truncated and written, just no longer reported. By default it is not silenced.
 
-### D6 两档都不改变编码长度与两趟定长
+### D6 Neither mode changes the encoding length or two-pass fixed length
 
-A 族的字段长度由形式/伪指令决定，与值无关；`check_value` 只在第二趟（`a->pass == 2`）执行，`emit_value` 也只在第二趟调用。所以 warn 档只影响「第二趟的诊断级别与是否继续写字段」，**布局与第一趟逐字节相同**。这条要在用例里钉住（同一输入两档产物相同，只有 stderr 与退出码不同）。
+Family A's field length is decided by the form/directive, independent of the value; `check_value` runs only on the second pass (`a->pass == 2`), and `emit_value` is also called only on the second pass. So the warn mode only affects "the second pass's diagnostic level and whether the field continues to be written", and **layout is byte-for-byte identical to the first pass**. This must be pinned in a test case (the same input produces the same bytes in both modes, differing only in stderr and exit code).
 
-### D7 `trunc(...)` 与 warn 档是两件事，不互相替代
+### D7 `trunc(...)` and the warn mode are two different things, not substitutes
 
 | | `trunc(expr)` | `--number-overflow warn` |
 | --- | --- | --- |
-| 粒度 | 逐个操作数 | 全局 |
-| 覆盖 | 四个数据伪指令 | A 族全部（含指令立即数、端口号） |
-| 重定位符号 | 拒绝（`AS239`） | 不涉及（字段本就不检查） |
-| 诊断 | 无 | `AS241`，可抑制 |
-| 语义 | 编译期断言「我只要低位」 | 全局放宽「越界就截断」 |
+| Granularity | per operand | global |
+| Coverage | the four data directives | all of Family A (including instruction immediates, port numbers) |
+| Relocatable symbols | rejected (`AS239`) | not involved (fields are not checked in the first place) |
+| Diagnostic | none | `AS241`, suppressible |
+| Semantics | compile-time assertion "I only want the low bits" | globally relax "truncate on overflow" |
 
-`trunc` 是**逐点显式**的，warn 档是**全局默认**的。数据伪指令上两者同字节，但 `trunc` 覆盖不到指令立即数（`mov al, trunc(300)` 是 `AS013`），所以「用 `trunc` 就能完美避免告警」不成立——它只是四个伪指令上的解法。
+`trunc` is **per-site explicit**, the warn mode is **global by default**. On data directives the two produce the same bytes, but `trunc` cannot cover instruction immediates (`mov al, trunc(300)` is `AS013`), so "using `trunc` perfectly avoids warnings" does not hold — it is only a solution for the four directives.
 
-### D8 移位计数偏离登记为「刻意偏离」，不跟随 NASM
+### D8 The shift-count deviation is registered as a "deliberate deviation", not following NASM
 
-`dq 1 << 64` 在 NASM 里按 `& 63` 屏蔽成 `1 << 0` 且不告警；我们报 `EX011` 拒收。这条**不在本 ADR 的放宽范围内**：`& 63` 屏蔽的是「移位计数的 UB 邻域」（x86 硬件只取低 5/6 位），与「字段太窄装不下」不是同一类事——前者会让用户以为算的是 64 位，后者至少字节是同一个数的低位。保持 `EX011`，并在 `syntax-v0.1.md` §9.7 的偏离清单里**显式登记**（此前只有值域那条登记过，移位这条一直没写）。
+`dq 1 << 64` is masked by `& 63` to `1 << 0` in NASM with no warning; we report `EX011` and reject. This is **outside this ADR's relaxation scope**: `& 63` masks "the UB neighborhood of the shift count" (x86 hardware takes only the low 5/6 bits), which is not the same class of thing as "the field is too narrow to fit" — the former makes users think 64-bit arithmetic is happening, while the latter at least has bytes that are the low bits of the same number. `EX011` stays, and is **explicitly registered** in `syntax-v0.1.md` §9.7's deviation list (previously only the range deviation was registered; the shift one had never been written).
 
-### D9 字符常量的转义口径统一到「解码后」，`PP027` 收窄到 ≥2 字节
+### D9 Character-constant escape semantics unify to "after decoding"; `PP027` narrows to ≥2 bytes
 
-> **已被 ADR-0069 取代**：「统一到解转义」这条语义结论作废——转义只属于反引号（ADR-0069 D1）。本节的基础设施结论保留：`expr_charconst_nbytes()` 作为「解码后字节数」的唯一出口、`EX055` 作为解码错误码、`PP027` 按 ≥2 字节判定，这三条都在 ADR-0069 的 `quote_decode()` 之上继续生效。
+> **Superseded by ADR-0069**: the semantic conclusion "unify to de-escaping" is void — escapes belong only to backticks (ADR-0069 D1). This section's infrastructure conclusions remain: `expr_charconst_nbytes()` as the single exit for "decoded byte count", `EX055` as the decode error code, and `PP027` judged by ≥2 bytes all continue to apply on top of ADR-0069's `quote_decode()`.
 
-查 `PP027` 的判据时发现两个前端对字符常量的转义口径不一致：
+While checking `PP027`'s criterion, two frontends were found to disagree on character-constant escapes:
 
-- `src/expr.c` 的 `parse_charconst`（preproc 表达式）**不解转义**，按原文字节数打包：`%assign X '\n'` 折成 `0x6E5C` = 28252（`\` 与 `n` 各一字节）。
-- `src/lang_asm.c` 的 `decode_quoted`（lang 前端）**解转义**：`db '\n'` 出 `0A`。
-- 而 `decode_char_const` 的注释写着「与 `%` 前端 expr.c 的 parse_charconst 一致……两个前端的字符常量不再各说各话」——注释与实现相反。
-- `syntax-v0.1.md` §4 已经写明「两者都支持转义：`\\`、`\'`、`\"`、`\n`、`\r`、`\t`、`\0`、`\xHH`」，是**文档许诺了一致性，实现没做到**。
+- `parse_charconst` in `src/expr.c` (preproc expression) **does not de-escape**, packing by the raw byte count: `%assign X '\n'` folds to `0x6E5C` = 28252 (`\` and `n` one byte each).
+- `decode_quoted` in `src/lang_asm.c` (lang frontend) **de-escapes**: `db '\n'` emits `0A`.
+- Yet `decode_char_const`'s comment says "consistent with the `%` frontend's expr.c parse_charconst … the two frontends' character constants no longer disagree" — the comment is the opposite of the implementation.
+- `syntax-v0.1.md` §4 already states "both support escapes: `\\`, `\'`, `\"`, `\n`, `\r`, `\t`, `\0`, `\xHH`" — **the documentation promised consistency, the implementation did not deliver it**.
 
-三种口径互斥，按「文档是契约、实现服从文档」定案：
+The three stances are mutually exclusive; resolved by "the documentation is the contract, the implementation obeys the documentation":
 
-1. **preproc 改为解转义**，转义集合与 `decode_quoted` 完全相同；两条出口共用同一份解码实现（`parse_charconst()` 与 `expr_charconst_nbytes()` 都走 `decode_charconst()`，不复制逻辑）。`%assign X '\n'` 从 28252 变 10、`db X` 从 `AS023` 变 `0A`。新增 `EX055`（转义序列非法：未闭合、未知转义、`\x` 后不是两位十六进制——三处修复动作相同，共用一个码）。
-2. **`PP027` 收窄到「解码后 ≥2 字节」**。`%assign K 'A'` 折成 65 不丢任何信息，`%define K 'A'` 之后 `db K` 还是 `41`，那条「改用字符串宏」的建议在单字节场景是错的、纯噪声。只有 ≥2 字节（`'ab'` → 25185）才是「按数值用会丢字节」。
-3. **不跟随 NASM 的单引号语义**。NASM 不解单引号转义（`db '\n'` 出 `5C 6E`），我们保持「单双引号等价、都解转义」——这是 §4 的既有契约，改回去要推翻它，影响面比本条大得多。
+1. **preproc changes to de-escape**, with exactly the same escape set as `decode_quoted`; the two exits share one decode implementation (`parse_charconst()` and `expr_charconst_nbytes()` both go through `decode_charconst()`, no duplicated logic). `%assign X '\n'` goes from 28252 to 10, and `db X` from `AS023` to `0A`. A new `EX055` is added (illegal escape sequence: unterminated, unknown escape, `\x` not followed by two hex digits — the three have the same fix, so they share one code).
+2. **`PP027` narrows to "decoded ≥2 bytes"**. `%assign K 'A'` folding to 65 loses no information, and `db K` after `%define K 'A'` is still `41`; the "use a string macro instead" suggestion is wrong and pure noise in the single-byte case. Only ≥2 bytes (`'ab'` → 25185) is "using it numerically loses bytes".
+3. **Do not follow NASM's single-quote semantics.** NASM does not de-escape single quotes (`db '\n'` gives `5C 6E`); we keep "single and double quotes are equivalent, both de-escaped" — that is §4's existing contract, and changing back would overturn it with a far larger blast radius than this clause.
 
-这条同时堵住了 trunc 最危险的一处：修复前 `db trunc(X)` 在 `%assign X '\n'` 下静默输出 `5C`（把 28252 的末字节当成了 `'\n'`）；修复后 `X` 本来就是 10，`trunc` 只是把 10 写成一字节，不再掩盖错误。
+This also closes trunc's most dangerous spot: before the fix, `db trunc(X)` under `%assign X '\n'` silently output `5C` (treating 28252's last byte as `'\n'`); after the fix, `X` is 10 to begin with, and `trunc` merely writes 10 as one byte, no longer masking the error.
 
-## 4. 否决的方案
+## 4. Rejected approaches
 
-- **甲 直接把默认改成 warning + 截断**（完全对齐 NASM 默认）。会推翻 FR-72 / FR-80 ② 的「不静默编出值错的字节」，且默认行为变更会让既有用户的产物字节悄悄变化；`trunc` 也随之空心化（它存在的唯一理由就是「显式跳过 `AS023`」）。否决。
-- **乙 只把 64 位模型写成条款，不加开关**。语义收口，但「能过 NASM 的源码过不了我们」这个现实问题无解，等于要求用户自己发明 `-Werror` 这种我们并不支持的惯例。否决。
-- **丙′ 只推广 `trunc` 到指令操作数**（让 `mov al, trunc(300)` 合法）。这会把 `trunc` 从「数据伪指令的操作数外壳」升级成「通用表达式函数」，与 ADR-0061 D4「`trunc` 不是表达式函数、`db foo(1)` 仍报 `AS013`」冲突，且仍解决不了「我不想逐个写 `trunc`」的批量场景。否决。
-- **丁 复用 `AS023` 发 warning**。见 D4：error 不可抑制，同码两级别会让抑制表失去静态可判性。否决。
+- **甲: change the default directly to warning + truncation** (fully aligning with NASM's default). It would overturn FR-72 / FR-80 ②'s "do not silently emit bytes with wrong values", and the default behavior change would silently alter existing users' artifact bytes; `trunc` would also be hollowed out (its sole reason to exist is "explicitly skip `AS023`"). Rejected.
+- **乙: only write the 64-bit model into the spec, add no switch**. It closes the semantics, but the real problem "source that passes NASM fails here" remains unsolved, equivalent to asking users to invent the `-Werror` convention we do not support. Rejected.
+- **丙′: only extend `trunc` to instruction operands** (making `mov al, trunc(300)` legal). This would upgrade `trunc` from "operand shell of data directives" to "general expression function", conflicting with ADR-0061 D4's "`trunc` is not an expression function, `db foo(1)` still reports `AS013`", and it still does not solve the batch scenario "I don't want to write `trunc` one by one". Rejected.
+- **丁: reuse `AS023` to emit a warning**. See D4: errors are not suppressible, and two levels for one code would cost the suppression table its static decidability. Rejected.
 
-## 5. 后果
+## 5. Consequences
 
-- **默认行为不变**：不加新选项时，所有既有用例、golden、fuzz 语料的字节与退出码零变化。
-- **可选的源码兼容**：`--number-overflow warn` 下，`db 300` / `mov al, 300` 一类与 NASM 同语义（warning + 截断 + 出产物）。**不承诺与 NASM 逐字节相同**：形式选择不受截断影响，所以 `push 0x100000000` 在我们这里是 `68 00 00 00 00`、NASM 是 `6A 00`。这一点必须写进 `syntax-v0.1.md`，否则会被当成「对齐了 NASM」。
-- **B 族不受该选项影响**：符号扩展 imm8 的兜底（`AS023`）、`AS200`、`AS201`（负移位）、`AS205`（分支越界）、`EX011`（移位计数）照旧拒收。
-- **新公开常量**：`include/tatum/tatum.h` 增 `TATUM_NUMBER_OVERFLOW_ERROR`（0）/ `TATUM_NUMBER_OVERFLOW_WARN`（1）与 `TatumOptions.number_overflow`，与 `branch_relax` 同形态。
-- **文档**：`syntax-v0.1.md` §9.7 的「数据伪指令数值越界」一条要改写（把「一律拒收」改成「默认拒收，`warn` 档截断」），并新增「收窄点两族」与「移位偏离」两段；`keywords.md` 补选项与配置键；`03-requirements.md` 增 FR-96；`07-traceability.md` 增行；`diagnostics.md` 由生成器重出。
+- **Default behavior unchanged**: without the new option, all existing test cases, goldens and fuzz corpora see zero change in bytes and exit codes.
+- **Optional source compatibility**: under `--number-overflow warn`, things like `db 300` / `mov al, 300` have the same semantics as NASM (warning + truncation + emits an artifact). **Byte-for-byte identity with NASM is not promised**: form selection is not affected by truncation, so `push 0x100000000` is `68 00 00 00 00` here and `6A 00` in NASM. This must be written into `syntax-v0.1.md`, otherwise it will be taken as "aligned with NASM".
+- **Family B is unaffected by the option**: the sign-extended imm8 fallback (`AS023`), `AS200`, `AS201` (negative shift), `AS205` (branch out of range), `EX011` (shift count) are rejected as before.
+- **New public constants**: `include/tatum/tatum.h` gains `TATUM_NUMBER_OVERFLOW_ERROR` (0) / `TATUM_NUMBER_OVERFLOW_WARN` (1) and `TatumOptions.number_overflow`, the same shape as `branch_relax`.
+- **Docs**: `syntax-v0.1.md` §9.7's "data-directive numeric overflow" item must be rewritten (from "reject everything" to "reject by default, truncate in `warn` mode"), with two new sections "the two narrowing-site families" and "the shift deviation"; `keywords.md` gains the option and config key; `03-requirements.md` gains FR-96; `07-traceability.md` gains a row; `diagnostics.md` is regenerated by the generator.
 
-## 6. 验证
+## 6. Validation
 
-- **单元**（`test_lang_asm.c`）：warn 档下 `db 300` → 字节 `2C` + 一条 `AS241` + rc=0；`mov al, 300` → `B0 2C`；B 族 `push 0x100000000` 在 warn 档下**仍然**报 `AS023`；两档产物字节相同（D6）。
-- **配置**（`test_config.c`）：`"number-overflow"` 键解析、非法值拒收、默认 `error`、`--show-config` 往返。
-- **CLI**：非法取值 → `CL001` + rc=2；`--help` 列出该选项。
-- **Golden**：一条 warn 档字节级用例（`db`/`dw`/`dd` 越界 + 一条立即数），断言十六进制产物；并复用 `run_pipeline_fail.cmake` 的负例证明默认档仍拒收。
-- **抑制**：`--suppress AS241` 下 stderr 无输出、产物字节不变。
+- **Unit** (`test_lang_asm.c`): in warn mode, `db 300` → bytes `2C` + one `AS241` + rc=0; `mov al, 300` → `B0 2C`; Family B's `push 0x100000000` **still** reports `AS023` in warn mode; both modes produce the same bytes (D6).
+- **Config** (`test_config.c`): parsing the `"number-overflow"` key, rejecting illegal values, default `error`, `--show-config` round trip.
+- **CLI**: illegal value → `CL001` + rc=2; `--help` lists the option.
+- **Golden**: one byte-level warn-mode case (overflow of `db`/`dw`/`dd` + one immediate), asserting the hex output; and reuse `run_pipeline_fail.cmake`'s negative case to prove the default mode still rejects.
+- **Suppression**: under `--suppress AS241` stderr is empty and the artifact bytes are unchanged.

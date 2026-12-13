@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.178
+version: 1.179
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -107,16 +107,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0057](0057-diagnostic-suppression.md) | Per-code diagnostic suppression | Accepted | [摘要](digests/0051-0100.md#adr-0057) |
 | [ADR-0058](0058-disassembler-dbg-diagnostics.md) | Diagnostics in the disassembler and interactive frontend (DS / DB) | Accepted | [摘要](digests/0051-0100.md#adr-0058) |
 | [ADR-0059](0059-suppress-scope-review-and-show-suppressed.md) | Suppression-scope review and --show-suppressed… | Accepted | [摘要](digests/0051-0100.md#adr-0059) |
-| [ADR-0060](0060-listing-stats.md) | 清单的统计信息附录 | Accepted | [摘要](digests/0051-0100.md#adr-0060) |
-| [ADR-0061](0061-data-trunc.md) | 数据伪指令的显式截断构造 | Accepted | [摘要](digests/0051-0100.md#adr-0061) |
-| [ADR-0062](0062-xref-columns.md) | 清单交叉引用精确到列 | Accepted | [摘要](digests/0051-0100.md#adr-0062) |
-| [ADR-0063](0063-listing-macro-origin.md) | 清单标注宏展开来源（位置通道：`%line` 携带宏名） | Accepted | [摘要](digests/0051-0100.md#adr-0063) |
-| [ADR-0064](0064-listing-trace-chain.md) | 清单的展开链与 %rep 迭代序号 | Accepted | [摘要](digests/0051-0100.md#adr-0064) |
-| [ADR-0065](0065-xref-access.md) | 清单 xref 的访问分类（读/写/读改写/取地址） | Accepted | [摘要](digests/0051-0100.md#adr-0065) |
-| [ADR-0066](0066-disasm-throughput-nfr.md) | 反汇编吞吐的判据（NFR-08）与输出文本生成的改造 | Accepted | [摘要](digests/0051-0100.md#adr-0066) |
-| [ADR-0067](0067-clang-baseline-ubsan.md) | 引入 clang-cl 验证基线并落地 UBSan（陷… | Accepted | [摘要](digests/0051-0100.md#adr-0067) |
-| [ADR-0068](0068-number-overflow-mode.md) | 收窄点的语义与 --number-overflow 两档 | Accepted | [摘要](digests/0051-0100.md#adr-0068) |
-| [ADR-0069](0069-quote-escape-semantics.md) | 引号字面量的转义语义对齐 NASM（单/双引号不转义，… | Accepted | [摘要](digests/0051-0100.md#adr-0069) |
+| [ADR-0060](0060-listing-stats.md) | The listing's statistics appendix | Accepted | [摘要](digests/0051-0100.md#adr-0060) |
+| [ADR-0061](0061-data-trunc.md) | An explicit truncation construct for data directives | Accepted | [摘要](digests/0051-0100.md#adr-0061) |
+| [ADR-0062](0062-xref-columns.md) | The listing cross-reference is precise to the column | Accepted | [摘要](digests/0051-0100.md#adr-0062) |
+| [ADR-0063](0063-listing-macro-origin.md) | The listing annotates macro-expansion origin (position channel: `%line` carries the macro name) | Accepted | [摘要](digests/0051-0100.md#adr-0063) |
+| [ADR-0064](0064-listing-trace-chain.md) | The listing's expansion chain and %rep iteration number | Accepted | [摘要](digests/0051-0100.md#adr-0064) |
+| [ADR-0065](0065-xref-access.md) | Access classification in the listing xref (read/write/read-modify-write/address-taken) | Accepted | [摘要](digests/0051-0100.md#adr-0065) |
+| [ADR-0066](0066-disasm-throughput-nfr.md) | The disassembly-throughput criterion (NFR-08) and the rework of output-text generation | Accepted | [摘要](digests/0051-0100.md#adr-0066) |
+| [ADR-0067](0067-clang-baseline-ubsan.md) | Adopt a clang-cl validation baseline and land UBSan (trap… | Accepted | [摘要](digests/0051-0100.md#adr-0067) |
+| [ADR-0068](0068-number-overflow-mode.md) | The semantics of narrowing sites and the two --number-overflow modes | Accepted | [摘要](digests/0051-0100.md#adr-0068) |
+| [ADR-0069](0069-quote-escape-semantics.md) | Align quoted-literal escape semantics with NASM (single/double quotes do not escape, … | Accepted | [摘要](digests/0051-0100.md#adr-0069) |
 | [ADR-0070](0070-preproc-listing.md) | 传统前端（preproc）也支持 -l，输出预处理清单 | Accepted | [摘要](digests/0051-0100.md#adr-0070) |
 | [ADR-0071](0071-assemble-pipeline.md) | 传统前端一条命令走完「宏替换 + 汇编」，-E 单出宏… | Accepted | [摘要](digests/0051-0100.md#adr-0071) |
 | [ADR-0072](0072-default-frontend-assemble.md) | 默认前端改为汇编流水线：一条命令即出产物 | Accepted | [摘要](digests/0051-0100.md#adr-0072) |

@@ -1,128 +1,128 @@
 ---
-title: 数据伪指令的显式截断构造
+title: An explicit truncation construct for data directives
 adr_id: ADR-0061
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0061 数据伪指令的显式截断构造
+# ADR-0061 An explicit truncation construct for data directives
 
-- **状态**：Accepted（funnyddq 2026-11-21 在「ADR-0061 怎么处置」卡片中选「改函数式写法」；属黄区——新增语言可见语法，按 `process/change-control.md` §1 是 L2，要 ADR + 任务卡）
-- **日期**：2026-11-21
-- **影响范围**：`src/lang_asm.c`（`asm_data` 的操作数外壳剥离、`emit_data_value` 的截断标志、`emit_value` 的值域分支）、`src/diag_codes_table.h` 与 `tests/gen_diag_codes.py`（新增一个诊断码，码表 438 → 439）、`docs/diagnostics.md`、`docs/syntax-v0.1.md` §9.7、`tests/unit/test_lang_asm.c`、`docs/03-requirements.md`（新 FR）、`docs/07-traceability.md`、`docs/development-{status,log}.md`
-- **前置**：`docs/syntax-v0.1.md` §9.7 的「数据伪指令数值越界报 `AS023`、不做 NASM 的静默截断」一节（2026-11-21 已落地）、ADR-0031 D7（字符串按元素宽度补零）、`parse_operand()` 的 `strict` 修饰词先例
+- **Status**: Accepted (funnyddq chose "change to the functional form" in the "how should ADR-0061 be handled" card on 2026-11-21; yellow zone — adds language-visible syntax, which per `process/change-control.md` §1 is L2 and needs an ADR + task card)
+- **Date**: 2026-11-21
+- **Scope**: `src/lang_asm.c` (operand-shell stripping in `asm_data`, the truncation flag in `emit_data_value`, the range branch in `emit_value`), `src/diag_codes_table.h` and `tests/gen_diag_codes.py` (one new diagnostic code, table 438 → 439), `docs/diagnostics.md`, `docs/syntax-v0.1.md` §9.7, `tests/unit/test_lang_asm.c`, `docs/03-requirements.md` (new FR), `docs/07-traceability.md`, `docs/development-{status,log}.md`
+- **Prerequisites**: the `docs/syntax-v0.1.md` §9.7 section "an out-of-range data-directive value reports `AS023`; no NASM-style silent truncation" (landed 2026-11-21), ADR-0031 D7 (strings zero-fill to element width), the `strict` modifier precedent in `parse_operand()`
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`db`/`dw`/`dd`/`dq` 的数值操作数按元素宽度检查值域，越界报 `AS023` 并拒收——`%assign ch 'ab'` 求值为 `0x6261` 之后，`db ch` 是错误而不是 `0x61`。这条口径与 NASM 刻意不同（NASM 给 `number-overflow` 警告后截断），理由在 §9.7 与 FR-72 里写明：静默截断会让数据错得无声。
+`db`/`dw`/`dd`/`dq` check numeric operands against the element width, reporting `AS023` and rejecting on overflow — after `%assign ch 'ab'` evaluates to `0x6261`, `db ch` is an error rather than `0x61`. This stance deliberately differs from NASM (which warns `number-overflow` and truncates); the reason is written in §9.7 and FR-72: silent truncation makes data wrong without a sound.
 
-但「**我确实只要低字节**」是合法需求，现在只有算术写法：
+But "**I really do want only the low byte**" is a legitimate need, and today only the arithmetic spelling exists:
 
 ```asm
-a: db ch & 0xFF          ; 低 8 位
-b: dw ch & 0xFFFF        ; 低 16 位
-c: dd ch & 0xFFFFFFFF    ; 低 32 位
+a: db ch & 0xFF          ; low 8 bits
+b: dw ch & 0xFFFF        ; low 16 bits
+c: dd ch & 0xFFFFFFFF    ; low 32 bits
 ```
 
-两个问题：
+Two problems:
 
-1. **掩码宽度靠用户数位**。伪指令宽度是 `db`/`dw`/`dd` 已经声明的，再让用户手写一遍 `0xFF`/`0xFFFF`/`0xFFFFFFFF` 是重复，且**写错不报错**：`db ch & 0xFFFF` 仍是 `0x6261`，照样被 `AS023` 拒；`db ch & 0x7F` 则悄悄改掉最高位，编出来是合法的错数据。
-2. **意图看不出来**。`& 0xFF` 读作「按位与」，不读作「按字段宽度截断」；在 `dq` 上更荒谬——`dq ch & 0xFFFFFFFFFFFFFFFF` 恒等于 `dq ch`。
+1. **The mask width depends on the user counting digits.** The directive width is already declared by `db`/`dw`/`dd`, so making the user hand-write `0xFF`/`0xFFFF`/`0xFFFFFFFF` again is duplication, and **a wrong mask does not error**: `db ch & 0xFFFF` is still `0x6261` and is rejected by `AS023` as before; `db ch & 0x7F` silently changes the high bit and assembles into legal but wrong data.
+2. **The intent is invisible.** `& 0xFF` reads as "bitwise and", not "truncate to the field width"; on `dq` it is even more absurd — `dq ch & 0xFFFFFFFFFFFFFFFF` is identically `dq ch`.
 
-## 2. 决策
+## 2. Decision
 
-### D1 语法：操作数级的 `trunc(...)` 构造
+### D1 Syntax: an operand-level `trunc(...)` construct
 
-`db`/`dw`/`dd`/`dq` 的**每个操作数**可以整体写成 `trunc(<expr>)`：
+**Each operand** of `db`/`dw`/`dd`/`dq` may be written as a whole as `trunc(<expr>)`:
 
 ```asm
 ch  equ 0x6261
 a: db trunc(ch)          ; 61
 b: dw trunc(ch)          ; 61 62
 c: dd trunc(ch)          ; 61 62 00 00
-d: dq trunc(ch)          ; 61 62 00 00 00 00 00 00（dq 本就装得下，等价 no-op）
+d: dq trunc(ch)          ; 61 62 00 00 00 00 00 00 (dq already fits it; equivalent no-op)
 ```
 
-三条句法规则：
+Three syntactic rules:
 
-1. `trunc` 必须是该操作数的**第一个记号**，紧跟 `(`；
-2. 与它配对的 `)` 必须是该操作数的**最后一个记号**——`trunc(...)` 占满整个操作数；
-3. 每个操作数各自独立：`db trunc(a), b` 只有 `a` 被截断。
+1. `trunc` must be the **first token** of the operand, immediately followed by `(`;
+2. its matching `)` must be the **last token** of the operand — `trunc(...)` fills the entire operand;
+3. each operand is independent: in `db trunc(a), b` only `a` is truncated.
 
-要参与运算就把运算**放进括号**：`trunc(ch + 1)`，而不是 `trunc(ch) + 1`（后者按 D3 报错，文案指向前者）。
+To take part in an operation, put the operation **inside the parentheses**: `trunc(ch + 1)`, not `trunc(ch) + 1` (the latter reports an error per D3, with the message pointing to the former).
 
-**为什么必须占满**（这是选函数式而非前缀词的全部理由）：若允许 `trunc(ch) + 1`，`trunc` 就成了**表达式级函数**，要动表达式解析器、要在求值器里传元素宽度，并且与 `AS013`（操作数里没有函数调用）的立场正面冲突。限定为「操作数外壳」之后，实现只是 `asm_data()` 在切完操作数后剥一层壳、给内部的 token 走**原有**表达式解析，`AS013` 对其他 `ident(...)` 的拒绝原封不动。
+**Why it must fill the whole operand** (this is the entire reason for choosing a functional form over a prefix word): if `trunc(ch) + 1` were allowed, `trunc` would become an **expression-level function**, requiring changes to the expression parser and passing element width through the evaluator, and directly conflicting with `AS013`'s stance (no function calls in operands). Restricted to "operand shell", the implementation is just `asm_data()` stripping one shell after splitting operands and running the inner tokens through the **existing** expression parser, leaving `AS013`'s rejection of other `ident(...)` untouched.
 
-### D2 语义：按元素宽度取低位
+### D2 Semantics: take the low bits by element width
 
-`trunc(e)` 的值 == `e & (2^(8*width) - 1)`，`width` 是该伪指令的元素宽度（1/2/4/8）。**只跳过 `AS023` 的值域检查，不改变写入字节数**——`db` 仍然写 1 字节，两趟定长不变。字符串操作数不受影响（字符串没有「截断」语义）。
+The value of `trunc(e)` == `e & (2^(8*width) - 1)`, where `width` is the directive's element width (1/2/4/8). **Only the `AS023` range check is skipped; the number of written bytes does not change** — `db` still writes 1 byte, and fixed lengths across the two passes are unchanged. String operands are unaffected (strings have no "truncation" semantics).
 
-### D3 边界（六条）
+### D3 Boundaries (six)
 
-| 情形 | 处理 | 理由 |
+| Case | Handling | Reason |
 | --- | --- | --- |
-| `db trunc`（没有括号） | 按**普通符号**解析，与今天一致 | 允许名为 `trunc` 的标签/`equ` 继续可用（`strict` 先例） |
-| `db trunc(ch) + 1`（配对的 `)` 不是最后一个记号） | 报错（`AS239`），文案指向 `trunc(ch + 1)` | 保住「`trunc` 不是表达式函数」这条界（D1） |
-| `db trunc()` / `db trunc(a, b)` | 报错（`AS239`）：必须恰好一个操作数 | 截断是单目构造 |
-| `db trunc('ab')` | 报错（`AS239`） | 字符串按字符写，`trunc` 无意义；静默忽略会让读者以为发生了截断 |
-| `db trunc(sym)`（object 模式且 `sym` 需要重定位） | 报错（`AS239`） | 截断是编译期断言，符号地址宽度不确定；`bin` 模式下符号有确定值，照常截断 |
-| `db trunc(trunc(x))` | 合法（同宽度截两次，等价一次） | 嵌套不产生新语义，不必特殊拒绝 |
+| `db trunc` (no parentheses) | parsed as an **ordinary symbol**, as today | lets a label/`equ` named `trunc` keep working (the `strict` precedent) |
+| `db trunc(ch) + 1` (the matching `)` is not the last token) | error (`AS239`), message pointing to `trunc(ch + 1)` | preserves the boundary that "`trunc` is not an expression function" (D1) |
+| `db trunc()` / `db trunc(a, b)` | error (`AS239`): exactly one operand required | truncation is a unary construct |
+| `db trunc('ab')` | error (`AS239`) | strings are written by character; `trunc` is meaningless, and silently ignoring it would make readers think truncation happened |
+| `db trunc(sym)` (object mode and `sym` needs relocation) | error (`AS239`) | truncation is a compile-time assertion and a symbol address's width is undetermined; under `bin` mode a symbol has a definite value and is truncated as usual |
+| `db trunc(trunc(x))` | legal (truncated twice at the same width, equivalent to once) | nesting produces no new semantics, so no special rejection is needed |
 
-**`db foo(1)` 仍报 `AS013`**：`trunc` 是最小特例，不是「函数调用解禁」。这条要有回归测试，否则特例会慢慢扩散成通用函数支持。
+**`db foo(1)` still reports `AS013`**: `trunc` is a minimal special case, not "function calls allowed". This needs a regression test, otherwise the special case will gradually spread into general function support.
 
-### D4 诊断码
+### D4 Diagnostic code
 
-新增一个码（`AS239`，按现有码表续号），一类三文案：
+One new code (`AS239`, continuing the existing code table), one class with three messages:
 
-- `'trunc' requires exactly one operand`（D3 第 3 行）
-- `'trunc(...)' must span the whole data operand; write trunc(expr + n)`（D3 第 2 行）
-- `'trunc' requires a numeric operand`（D3 第 4、5 行）
+- `'trunc' requires exactly one operand` (D3 row 3)
+- `'trunc(...)' must span the whole data operand; write trunc(expr + n)` (D3 row 2)
+- `'trunc' requires a numeric operand` (D3 rows 4 and 5)
 
-文案要点：说清「该怎么写」，而不是只说「类型不对」。码表、`docs/diagnostics.md` 与生成器自检同步更新（诊断体系自 TC-073…084 起要求每个调用点带码）。
+Message essentials: state "how to write it", not just "the type is wrong". The code table, `docs/diagnostics.md` and the generator self-test are updated in step (since TC-073…084 the diagnostic system requires every call site to carry a code).
 
-### D5 与 `strict` 的分工
+### D5 Division of labor with `strict`
 
-| 构造 | 作用域 | 含义 | 格式 |
+| Construct | Scope | Meaning | Form |
 | --- | --- | --- | --- |
-| `strict byte|word|dword|qword` | 指令**立即数** | 强制编码宽度（选 1/2/4 字节的形式），值域仍检查 | 前缀词（无需参数） |
-| `trunc(...)` | 数据伪指令**操作数** | 按元素宽度取低位，跳过值域检查 | 括号构造（指明截断谁） |
+| `strict byte|word|dword|qword` | instruction **immediates** | force the encoding width (choose the 1/2/4-byte form); the range is still checked | prefix word (no arguments) |
+| `trunc(...)` | data-directive **operands** | take the low bits by element width, skipping the range check | parenthesized construct (names what is truncated) |
 
-两者都在操作数前、都是上下文相关（不占保留字），但**不交叉**：`strict` 只在 `parse_operand()`（指令路径），`trunc` 只在 `asm_data()`（数据路径）。一条语句里出现两者互不可见，不报冲突（数据伪指令没有立即数编码宽度可选）。
+Both sit before the operand and are context-sensitive (they do not occupy reserved words), but they **do not intersect**: `strict` only in `parse_operand()` (the instruction path), `trunc` only in `asm_data()` (the data path). Both appearing in one statement are invisible to each other and report no conflict (data directives have no immediate-encoding width to choose).
 
-**格式不同是有意的**：`strict` 修饰的是「编码选择」，不需要指名对象；`trunc` 必须指明截断哪个表达式，而前缀词形式在 `db trunc -1` 处无法区分「截断 -1」与「符号 `trunc` 减 1」——括号把这条歧义从语法里消掉，代价只是多两个字符。
+**The different forms are intentional**: `strict` modifies "encoding choice" and needs no named object; `trunc` must name which expression is truncated, and the prefix-word form cannot distinguish "truncate -1" from "symbol `trunc` minus 1" at `db trunc -1` — parentheses remove that ambiguity from the syntax at the cost of two extra characters.
 
-### D6 与算术写法的关系
+### D6 Relationship to the arithmetic spelling
 
-`trunc(...)` 是**语法糖，不是新语义**：`db trunc(x)` 必须与 `db x & 0xFF` 产出完全相同的字节。测试里两种写法并列断言，防止实现在某个宽度上算错掩码。
+`trunc(...)` is **syntactic sugar, not new semantics**: `db trunc(x)` must emit exactly the same bytes as `db x & 0xFF`. Tests assert the two spellings side by side, preventing an implementation from computing the mask wrongly at some width.
 
-## 3. 备选与否决
+## 3. Alternatives and rejection reasons
 
-| 方案 | 否决理由 |
+| Approach | Rejection reason |
 | --- | --- |
-| **不加语法，只文档化 `& 0xFF`** | 已做（§9.7）。但掩码宽度要用户手写，写错不报错（`db ch & 0x7F` 是合法的错数据）；在 `dq` 上退化成恒等式。**这条是「不做」时的退路，不是坏方案**——见 §4 的代价对比 |
-| 前缀修饰词 `db trunc ch` | `trunc` 后跟一元运算符开头的表达式时无法区分「截断」与「符号运算」（`db trunc -1`），要多一条「后面不能是运算符」的特殊规则；括号形式用两个字符换掉这条规则 |
-| 通用表达式函数 `trunc(v, 8)` | 要改表达式解析器、在求值器里传元素宽度，且与 `AS013` 的立场正面冲突；宽度已由伪指令给出，第二参数是冗余 |
-| CLI 开关 `--data-wrap` | 全局改变语义，无法逐个操作数控制；与 ADR-0028 否掉 `--list-stats` 的理由同类（能用默认行为表达的事不加开关） |
-| `db ch as byte` | Tatum 没有类型系统，`as` 无处依附 |
-| 借用 `strict` 扩展（`db strict byte ch`） | `strict` 的语义是「编码宽度」而不是「截断」，借用会让同一个词在两个位置含义不同 |
+| **Add no syntax, only document `& 0xFF`** | Already done (§9.7). But the mask width must be hand-written by the user, a wrong mask does not error (`db ch & 0x7F` is legal wrong data), and on `dq` it degrades to an identity. **This is the fallback when "not doing it", not a bad approach** — see the cost comparison in §4 |
+| Prefix modifier `db trunc ch` | When `trunc` is followed by an expression starting with a unary operator, "truncate" and "symbol operation" cannot be distinguished (`db trunc -1`), requiring one more special rule "the next token must not be an operator"; the parenthesized form trades that rule for two characters |
+| General expression function `trunc(v, 8)` | Requires changing the expression parser and passing element width through the evaluator, directly conflicting with `AS013`; the width is already given by the directive, so a second parameter is redundant |
+| CLI switch `--data-wrap` | Changes semantics globally and cannot be controlled per operand; the same class of reason as ADR-0028 rejecting `--list-stats` (do not add a switch for something expressible by default behavior) |
+| `db ch as byte` | Tatum has no type system, so `as` has nothing to attach to |
+| Borrow `strict` and extend it (`db strict byte ch`) | `strict`'s semantics is "encoding width", not "truncation"; borrowing it would give one word different meanings in two places |
 
-## 4. 代价与风险
+## 4. Cost and risk
 
-- **新语法面**：一个操作数构造、六条边界、一个诊断码（三种文案），外加码表生成器重跑与文档同步。按 L2 走，需任务卡。
-- **同名符号的行为改变有限**：`db trunc`（无括号）仍按符号处理，只有 `db trunc(...)` 变义。前缀词形式下 `db trunc 5` 就会变义，函数式把冲突面缩到「符号后面紧跟左括号」这一种写法。
-- **与 `AS013` 的边界要守住**：特例一旦被复制成「操作数里可以有函数」，就等于悄悄推翻了一条既有约束。所以 D3 最后一行必须有回归测试。
-- **收益**：把「我确实要截断」从算术技巧变成语言声明，掩码由伪指令宽度决定，不会写错。
+- **New syntax surface**: one operand construct, six boundaries, one diagnostic code (three messages), plus regenerating the code-table generator and syncing docs. It is L2, so a task card is required.
+- **Behavior change for same-named symbols is limited**: `db trunc` (no parentheses) is still treated as a symbol; only `db trunc(...)` changes meaning. With a prefix-word form, `db trunc 5` would already change meaning; the functional form narrows the conflict surface to "a symbol immediately followed by a left parenthesis".
+- **The `AS013` boundary must hold**: once the special case is copied into "operands may contain function calls", an existing constraint is silently overturned. Therefore D3's last row must have a regression test.
+- **Benefit**: turns "I really do want truncation" from an arithmetic trick into a language declaration; the mask is decided by the directive width and cannot be mis-written.
 
-若 §4 的第一条被认为不值得，本 ADR 应转 **Rejected**，退路是「只文档化 `& 0xFF`」——那条已经落地，不需要额外动作。
+If §4's first item is judged not worth it, this ADR should become **Rejected**, with the fallback "only document `& 0xFF`" — that is already landed and needs no extra action.
 
-## 5. 验证计划（落地时）
+## 5. Validation plan (at landing)
 
-1. 四种宽度 × `trunc(...)` 与 `& 0xFF`/`& 0xFFFF`/`& 0xFFFFFFFF` 并列同字节；
-2. D3 六条边界的正反例（含 `db trunc` 当符号、`trunc(ch) + 1` 报错、参数个数、字符串、object 模式 reloc、嵌套）；
-3. **回归**：`db foo(1)` 仍报 `AS013`（`test_lang_asm.c` 里已有这条断言，不得放宽）；
-4. `trunc` 与字符串混排（`db trunc(1), 'ab'`）不串味；
-5. golden：不改输出字节（`trunc` 只影响是否报错，不改长度）；
-6. 完整 ctest 双配置 + 七道门禁（含诊断码 `--check` 与 `--self-test`）。
+1. each of the four widths × `trunc(...)` vs `& 0xFF`/`& 0xFFFF`/`& 0xFFFFFFFF` produces identical bytes side by side;
+2. positive and negative cases for D3's six boundaries (including `db trunc` as a symbol, `trunc(ch) + 1` erroring, argument count, strings, object-mode reloc, nesting);
+3. **regression**: `db foo(1)` still reports `AS013` (`test_lang_asm.c` already has this assertion and it must not be relaxed);
+4. `trunc` mixed with strings (`db trunc(1), 'ab'`) does not bleed;
+5. golden: emitted bytes unchanged (`trunc` only affects whether an error is reported, not the length);
+6. full ctest in both configurations + the seven gates (including the diagnostic-code `--check` and `--self-test`).

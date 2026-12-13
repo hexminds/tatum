@@ -1,39 +1,39 @@
 ---
-title: 清单的统计信息附录
+title: The listing's statistics appendix
 adr_id: ADR-0060
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0060 清单的统计信息附录
+# ADR-0060 The listing's statistics appendix
 
-- **状态**：Accepted（funnyddq 2026-11-21 在「口径」卡片中选「按 ADR 草稿批」；属红区——改 `-l` 输出契约）
-- **日期**：2026-11-21
-- **影响范围**：`src/lang_asm.c`（`LstRec` 加类别标记、`render_listing` 追加一节）、`tests/unit/test_lang_asm.c`（清单哨兵断言）、`tests/golden/` 的 `-l` 用例、`docs/syntax-v0.1.md` §9.7、`docs/guide-user-manual.md` 与 `.tex` 的 `-l` 一节、`docs/03-requirements.md`（新 FR）、`docs/07-traceability.md`、`docs/development-{status,log}.md`
-- **前置**：ADR-0028（清单的符号表与交叉引用附录，§3 当时否决「顺带输出统计信息」并说明原因是口径未定）、ADR-0008（清单只含语句级记录）、`docs/syntax-v0.1.md` §9.7
+- **Status**: Accepted (funnyddq chose "draft an ADR batch" in the "stance" card on 2026-11-21; red zone — changes the `-l` output contract)
+- **Date**: 2026-11-21
+- **Scope**: `src/lang_asm.c` (add a category flag to `LstRec`, append one section in `render_listing`), `tests/unit/test_lang_asm.c` (listing sentinel assertions), the `-l` cases in `tests/golden/`, `docs/syntax-v0.1.md` §9.7, the `-l` section of `docs/guide-user-manual.md` and the `.tex`, `docs/03-requirements.md` (new FR), `docs/07-traceability.md`, `docs/development-{status,log}.md`
+- **Prerequisites**: ADR-0028 (the listing's symbol table and cross-reference appendix, whose §3 rejected "output statistics along the way" and gave the reason that the stance was undefined), ADR-0008 (the listing contains only statement-level records), `docs/syntax-v0.1.md` §9.7
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`-l` 现在有三段：语句行、`; symbols (N)`、`; xref (M)`。ADR-0028 §3 明确把「统计信息」压在门外，理由不是不想要，而是**没有口径**：
+`-l` currently has three segments: statement lines, `; symbols (N)`, `; xref (M)`. ADR-0028 §3 explicitly kept "statistics" outside the door; the reason was not that it was unwanted but that **there was no stance**:
 
-> 顺带输出统计信息（各段字节数、指令条数）｜与本次目标无关，且「统计」需要新的口径定义（条数按语句还是按展开行）
+> Output statistics along the way (per-section byte counts, instruction counts) | unrelated to this goal, and "statistics" needs a new stance definition (count by statement or by expanded line)
 
-今天这个口径仍然没有，但需求是具体的：拿到一份清单，想知道「`.text` 有多大、里头多少条指令、多少字节是数据"。这些量在实现里全都已经有了，缺的只是把它们按一个说清楚的口径印出来。
+That stance still does not exist today, but the need is concrete: given a listing, one wants to know "how big `.text` is, how many instructions are in it, how many bytes are data". All these quantities already exist in the implementation; what is missing is printing them under a clearly stated stance.
 
-`syntax-v0.1.md` §9.7 第一句现在写着「清单……**不含统计信息**（各段字节数、指令条数）」，本 ADR 改的就是这句。
+The first sentence of `syntax-v0.1.md` §9.7 now says "the listing ... **does not include statistics** (per-section byte counts, instruction counts)", and this ADR changes exactly that sentence.
 
-## 2. 决策
+## 2. Decision
 
-### D1 默认追加，不加新开关
+### D1 Append by default, with no new switch
 
-沿用 ADR-0028 D1 的取向：`-l` 的产物在交叉引用之后追加一节 `; stats (N sections)`。**不引入 `--list-stats` 一类开关**——同一份清单两种布局=两套测试+两段文档，而收益只是省几行输出。
+Following ADR-0028 D1's stance: `-l`'s output appends a section `; stats (N sections)` after the cross-references. **No `--list-stats`-style switch is introduced** — two layouts for the same listing means two test suites plus two documentation sections, while the benefit is only a few lines of output saved.
 
-代价与 ADR-0028 那次相同：既有「清单结束于交叉引用之后」的断言要再改一次。
+The cost is the same as ADR-0028's: the existing assertion that "the listing ends after the cross-references" must be changed once more.
 
-### D2 口径：一列字节数 + 三列「条」，单位不混
+### D2 Stance: one byte-count column + three "count" columns, units never mixed
 
 ```
 ; stats (N section(s))
@@ -43,86 +43,86 @@ name                 size  stmts  insns  data
 ; total              0022      6      3     2
 ```
 
-| 列 | 含义 | 来源 |
+| Column | Meaning | Source |
 | --- | --- | --- |
-| `size` | 段大小（字节） | `Section.size`（第一趟布局的权威值） |
-| `stmts` | 落进该段的语句数 | 该段的 `LstRec` 条数 |
-| `insns` | **指令条数** | 产出字节、且类别为「指令」的语句数 |
-| `data` | **数据声明条数** | 类别为「数据」的语句数 |
+| `size` | section size (bytes) | `Section.size` (authoritative value from the first layout pass) |
+| `stmts` | number of statements that land in the section | the section's `LstRec` count |
+| `insns` | **number of instructions** | statements that emit bytes and are categorized as "instruction" |
+| `data` | **number of data declarations** | statements categorized as "data" |
 
-三条口径约定：
+Three stance conventions:
 
-1. **单位**：`size` 是字节，其余三列都是「条」。不在同一行混「数据字节」，因为 `db "abc"` 是 1 条却 3 字节，混进去读者无从解释。
-2. **`stmts != insns + data` 的部分是布局类语句**：`section`/`org`/ `align`/`global`/`extern`/`type`/`resb`/`resw`/`resd`/`resq` 与标签行。差值不单列一列，但在文档里点名列出——这是读者唯一要记住的一件事。
-3. **`stmts` 的口径是「展开后」**：宏与 `%rep` 展开出来的语句逐条计，与清单的行一一对应。想数「源码里写了多少条」是另一个量，不在本节（见 §5）。
+1. **Units**: `size` is bytes, the other three columns are "counts". Data bytes are not mixed into the same row, because `db "abc"` is 1 statement but 3 bytes, and mixing them in leaves the reader no way to explain it.
+2. **The part where `stmts != insns + data` is layout statements**: `section`/`org`/ `align`/`global`/`extern`/`type`/`resb`/`resw`/`resd`/`resq` and label lines. The difference is not given its own column, but is named in the documentation — this is the one thing the reader must remember.
+3. **`stmts` counts "after expansion"**: statements expanded from macros and `%rep` are counted one by one, corresponding one-to-one with listing lines. Counting "how many were written in the source" is a different quantity, not in this section (see §5).
 
-### D3 「指令 / 数据」在分派点标记，不在渲染期判字符串
+### D3 Mark "instruction / data" at the dispatch point, not by testing strings at render time
 
-`LstRec` 加一个类别字段（`LST_KIND_INSN` / `LST_KIND_DATA` / `LST_KIND_OTHER`），在语句分派处赋值：
+`LstRec` gains a category field (`LST_KIND_INSN` / `LST_KIND_DATA` / `LST_KIND_OTHER`), assigned at the statement dispatch point:
 
-- 数据类 = `db`/`dw`/`dd`/`dq`（`is_data_directive()` 命中）、`float`/`double`（`asm_float_data()` 调用点）；
-- 指令类 = 其余产出字节的语句；
-- 布局类 = `global`/`extern`/`type`/`org`/`section`/`align`/`res*`/ `bits`/`cpu` 与纯标签语句。**`align` 归布局类而不是按「有没有字节」判**：它确实写填充字节，但不是指令。
+- data category = `db`/`dw`/`dd`/`dq` (matched by `is_data_directive()`), `float`/`double` (the `asm_float_data()` call site);
+- instruction category = all other statements that emit bytes;
+- layout category = `global`/`extern`/`type`/`org`/`section`/`align`/`res*`/ `bits`/`cpu` and pure label statements. **`align` is layout, not judged by "does it emit bytes"**: it does write padding bytes, but it is not an instruction.
 
-**否决「在 `render_listing()` 里拿首 token 比伪指令名」**：那等于把「什么算数据」写成一个字符串表，且要跟着 `lang_asm.c` 的分派顺序走；`float`/`double`/`res*` 已经是三处独立判断，将来再加一个就得记得同步改渲染。类别在分派点设置，是「谁决定、谁标注」。
+**Rejected: "compare the first token against directive names in `render_listing()`"** — that would write "what counts as data" as a string table, which has to follow `lang_asm.c`'s dispatch order; `float`/`double`/`res*` are already three independent checks, and adding another in the future would require remembering to update rendering too. Setting the category at the dispatch point is "whoever decides, annotates".
 
-### D4 `nobits` 段与空段落
+### D4 `nobits` sections and empty sections
 
-- `nobits` 段照列：`size` 有值（`resb 32` 让 `.bss` 有 32 字节），`insns`/`data` 为 0，`stmts` 计其语句数。**不因为「没有文件字节」就把这一行省掉**——省掉会让读者以为段不存在。
-- 没有任何语句的段（只在 `section` 里声明过）也列一行，三列皆 0。
-- 一个段都没有时打 `; stats (0 sections)` 加全 0 的 `; total` 行，与 ADR-0028 D6「符号表为空仍打 `; symbols (0)`」同一取向。
+- `nobits` sections are listed as usual: `size` has a value (`resb 32` gives `.bss` 32 bytes), `insns`/`data` are 0, and `stmts` counts its statements. **Do not omit the row just because "there are no file bytes"** — omitting it would make readers think the section does not exist.
+- A section with no statements (only declared in `section`) also gets a row, with all three columns 0.
+- With no sections at all, print `; stats (0 sections)` plus an all-zero `; total` row, the same stance as ADR-0028 D6's "print `; symbols (0)` even when the symbol table is empty".
 
-### D5 位置与对齐
+### D5 Position and alignment
 
-- 位置：`; xref` 之后，作为清单**最后一节**。
-- 表头按数目取单复数（`; stats (1 section)` / `; stats (3 sections)`）。
-- 列宽：名字列 `max(最长段名, 16)`（与符号表同规则）；`size` 右对齐、宽度取地址列宽（`bits 16` 4 位、其余 8 位），与语句行的地址列同口径。
-- 节与节之间空一行；数据行不带 `;`，`; total` 行带。
+- Position: after `; xref`, as the **last section** of the listing.
+- The header is singular or plural by count (`; stats (1 section)` / `; stats (3 sections)`).
+- Column widths: the name column is `max(longest section name, 16)` (the same rule as the symbol table); `size` is right-aligned with the address column's width (4 digits for `bits 16`, 8 otherwise), the same stance as the statement lines' address column.
+- One blank line between sections; data rows carry no `;`, the `; total` row does.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and rejection reasons
 
-| 方案 | 否决理由 |
+| Approach | Rejection reason |
 | --- | --- |
-| 加 `--list-stats` 开关，默认关闭 | 两份布局要两套测试与两段文档；ADR-0028 已用同一理由否决过同类方案 |
-| 只给段字节数，不给条数 | 用户要的就是「指令条数」；只给字节等于没做 |
-| 用字节恒等式（`bytes = insn + data + pad`）表达 | `nobits` 段直接破：`resb 32` 让 `size` 涨 32 而 `bytes` 是 0，`pad` 会算成负数或 0，语义歪 |
-| 在渲染期用伪指令字符串表判「指令/数据」 | 口径随新伪指令漂移，`float`/`double`/`res*` 已是三处独立判断（D3） |
-| 把统计并进 `; section xxx` 头行（`; section .text (18 bytes, 3 insns)`） | 会打断「段头 → 语句行」的逐行对照，golden 的 `-l` 用例全要改，且段头行在长文件里会被读者跳过 |
-| 统计按「源码语句」而非「展开后语句」 | 需要 IR 溯源到宏/`%rep` 的原始行，现在没有这个信息；且与清单逐行对照的用途相反 |
+| Add a `--list-stats` switch, off by default | Two layouts need two test suites and two documentation sections; ADR-0028 already rejected a similar approach on the same grounds |
+| Give only section byte counts, no counts | What users want is "the instruction count"; giving only bytes is as good as not doing it |
+| Express it via a byte identity (`bytes = insn + data + pad`) | `nobits` sections break it outright: `resb 32` raises `size` by 32 while `bytes` is 0, so `pad` comes out negative or zero and the semantics skew |
+| Judge "instruction/data" at render time with a directive string table | The stance drifts with new directives; `float`/`double`/`res*` are already three independent checks (D3) |
+| Merge statistics into the `; section xxx` header line (`; section .text (18 bytes, 3 insns)`) | It would break the line-by-line correspondence of "section header → statement lines", requiring every `-l` golden case to change, and the header lines are skipped by readers in long files |
+| Count by "source statements" rather than "expanded statements" | It requires IR tracing back to the macro/`%rep` original line, which is unavailable today; and it runs counter to the purpose of line-by-line listing comparison |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 一份清单自带「这文件多大、多少指令、多少数据」，不必回去数产物；
-- 类别在分派点标注，后续新增数据类伪指令时自动覆盖；
-- 与符号表/交叉引用共用列宽规则，视觉一致。
+- A listing carries "how big this file is, how many instructions, how much data" by itself, without going back to count the artifacts;
+- Categories are marked at the dispatch point, so future data-class directives are covered automatically;
+- Column-width rules are shared with the symbol table and cross-references, keeping the visuals consistent.
 
-**负面**
+**Negative**
 
-- 清单最后多一段（约 4–20 行），`-l` 的输出体积略增；
-- **第三次改清单的哨兵断言**。前两次是 ADR-0028 加两节（「清单结束于最后一条语句」失效）、这次加第三段（「清单结束于 xref」失效）。建议这次改成**按节头定位**（找 `; symbols`/`; xref`/`; stats` 的行边界）而不是「第 N 行」，否则下次加第四节还要再改一遍——这是本次顺带要还的债。
-- `syntax` §9.7、用户手册、`.tex` 各一处描述要改；新增 FR 与 traceability 行。
+- The listing gains one more section at the end (about 4–20 lines), slightly increasing `-l`'s output size;
+- **The listing sentinel assertion is changed for the third time**. The first two were ADR-0028 adding two sections ("the listing ends after the last statement" failed) and this one adding a third segment ("the listing ends at xref" fails). It is recommended to switch to **locating by section header** (finding the line boundaries of `; symbols`/`; xref`/`; stats`) rather than "line N", otherwise adding a fourth section next time means changing it again — this is the debt to pay off along the way this time.
+- One description each in `syntax` §9.7, the user manual and the `.tex` must change; a new FR and traceability row are added.
 
-## 5. 不覆盖
+## 5. Not covered
 
-- 按语句统计字节数（只到段粒度）。
-- 「源码语句数」（宏展开前的原始条数）——需要 IR 溯源，单独立项。
-- 宏展开的「来自宏」标注（既有缺口，与本节无关）。
-- 符号/引用的计数汇总（`; symbols (N)` 与 `; xref (M)` 的表头已经给了 N 与 M）。
+- Per-statement byte counts (only section granularity).
+- "Source statement count" (the raw count before macro expansion) — requires IR tracing, a separate effort.
+- The "came from a macro" annotation for macro expansion (an existing gap, unrelated to this section).
+- A count summary of symbols/references (the `; symbols (N)` and `; xref (M)` headers already give N and M).
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-1. 清单再追加第四节（届时按 D5 的「按节头定位」写法，不应再改哨兵）。
-2. 新增一类数据伪指令（如 `incbin`）却没在 D3 的标注点登记——测试 `stmts == insns + data + layout` 会红，此时要么补标注要么改口径。
-3. 有人要「按语句的字节数」或「源码语句数」——属 §5，另立 ADR。
+1. The listing gains a fourth section (then write it per D5's "locate by section header", and the sentinel should not need changing again).
+2. A new data-class directive (e.g. `incbin`) is added without registering at D3's annotation point — the `stmts == insns + data + layout` test goes red, and either the annotation is added or the stance changes.
+3. Someone asks for "per-statement byte counts" or "source statement count" — that is §5, a separate ADR.
 
-## 7. 依据
+## 7. Evidence
 
-- `src/lang_asm.c:8000` `render_listing()`：语句行渲染与段头 `; section %s`；末尾 `src/lang_asm.c:8084` 调 `render_listing_symbols()`。
-- `src/lang_asm.c:89`–`96` `LstRec`：`sec`/`off`/`size`/`base`/`b_off`/ `b_len`——**有「有没有字节」，没有「指令还是数据」**，所以 D3 要加类别。
-- `src/lang_asm.c:6522` `is_data_directive()`（`db`/`dw`/`dd`/`dq`）；`src/lang_asm.c:6612` `asm_data()`；`float`/`double` 的分派在 `src/lang_asm.c:7592`/`7598`；`res*` 判定在 `src/lang_asm.c:6711`。
-- `src/lang_asm.c:7899` `render_listing_symbols()`：附录的列宽规则与 `; name (N)` 表头风格，本节的格式照抄。
-- `docs/syntax-v0.1.md` §9.7 第一句「清单（`-l`）含语句级记录 + 符号表 + 交叉引用……**不含统计信息**（各段字节数、指令条数）」——本次改写。
-- `docs/adr/0028-listing-symbols-xref.md` §3 表格最后一行（否决理由：口径未定）、§5 第一项（不覆盖统计信息）。
-- 用户 2026-11-21 在「下一步」卡片中选「H1 统计信息」。
+- `src/lang_asm.c:8000` `render_listing()`: statement-line rendering and the section header `; section %s`; at the end `src/lang_asm.c:8084` calls `render_listing_symbols()`.
+- `src/lang_asm.c:89`–`96` `LstRec`: `sec`/`off`/`size`/`base`/`b_off`/ `b_len` — **it has "are there bytes", not "instruction or data"**, which is why D3 adds a category.
+- `src/lang_asm.c:6522` `is_data_directive()` (`db`/`dw`/`dd`/`dq`); `src/lang_asm.c:6612` `asm_data()`; `float`/`double` dispatch at `src/lang_asm.c:7592`/`7598`; `res*` determination at `src/lang_asm.c:6711`.
+- `src/lang_asm.c:7899` `render_listing_symbols()`: the appendix's column-width rules and `; name (N)` header style; this section's format is copied from it.
+- `docs/syntax-v0.1.md` §9.7 first sentence "the listing (`-l`) contains statement-level records + symbol table + cross-references ... **does not include statistics** (per-section byte counts, instruction counts)" — rewritten by this ADR.
+- `docs/adr/0028-listing-symbols-xref.md` §3 table's last row (rejection reason: stance undefined), §5 first item (statistics not covered).
+- The user chose "H1 statistics" in the "next step" card on 2026-11-21.

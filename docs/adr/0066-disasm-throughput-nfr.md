@@ -1,97 +1,97 @@
 ---
-title: 反汇编吞吐的判据（NFR-08）与输出文本生成的改造
+title: "The disassembly-throughput criterion (NFR-08) and the rework of output-text generation"
 adr_id: ADR-0066
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0066 反汇编吞吐的判据（NFR-08）与输出文本生成的改造
+# ADR-0066 The disassembly-throughput criterion (NFR-08) and the rework of output-text generation
 
-- **状态**：Accepted（funnyddq 2026-11-22 在「下一步」卡片中选「立反汇编性能 NFR，改 `print_row`」；新增 NFR 条目属 L2，按 `process/change-control.md` §1 要 ADR + 任务卡，改造本身逐字节不变属 L1）
-- **日期**：2026-11-22
-- **影响范围**：`docs/03-requirements.md`（新增 NFR-08）、`docs/07-traceability.md`（NFR-08 行）、`src/lang_disasm.c`（`lang_disasm_print_row`）、`docs/design-disassembler.md` §8.8
-- **相关**：ADR-0029（性能结论口径的先例）、ADR-0053（单一数据源）、TC-097（成本分解：`out` 占 74–91%）、TC-090（上一轮性能收口）
+- **Status**: Accepted (funnyddq chose "set a disassembly performance NFR, change `print_row`" in the "next step" card on 2026-11-22; adding an NFR item is L2, needing an ADR + task card per `process/change-control.md` §1, while the rework itself is byte-for-byte unchanged and thus L1)
+- **Date**: 2026-11-22
+- **Scope**: `docs/03-requirements.md` (new NFR-08), `docs/07-traceability.md` (NFR-08 row), `src/lang_disasm.c` (`lang_disasm_print_row`), `docs/design-disassembler.md` §8.8
+- **Related**: ADR-0029 (precedent for the performance-conclusion stance), ADR-0053 (single data source), TC-097 (cost breakdown: `out` accounts for 74–91%), TC-090 (the previous performance close-out)
 
-## 1. 背景
+## 1. Background
 
-`design-disassembler.md` §8.7（TC-097）把 `random` 档的限速点查清了：**每行输出文本生成占 74–91% 周期**，解码只占 9–27%。成本构成是 `lang_disasm_print_row()` 里的**逐字节 `snprintf`**（每字节 ~150–180 周期）与**三处 `fprintf`**（1 字节行的截距 ~1300–1400 周期）。
+`design-disassembler.md` §8.7 (TC-097) pinned down the `random` profile's bottleneck: **per-line output-text generation takes 74–91% of cycles**, with decoding only 9–27%. The cost consists of the **per-byte `snprintf`** in `lang_disasm_print_row()` (about 150–180 cycles per byte) and **three `fprintf` calls** (about 1300–1400 cycles of intercept for a 1-byte row).
 
-到这一步为止，性能结论都是「免费拿到的」：`03-requirements.md` 只有 NFR-07（汇编侧的口径），反汇编侧没有任何条目。没有条目就没有判据——改与不改、改到多少算够，都只能靠现场口头约定。**先立判据，再动代码**。
+Up to this point the performance conclusions were all "obtained for free": `03-requirements.md` has only NFR-07 (the assembly-side stance), and no item on the disassembly side. Without an item there is no criterion — whether to change, and how much is enough, can only rest on ad-hoc verbal agreement. **Set the criterion first, then touch the code**.
 
-## 2. 决策
+## 2. Decision
 
-### D1 新增 NFR-08：反汇编吞吐的口径（不是门槛）
+### D1 Add NFR-08: the disassembly-throughput stance (not a threshold)
 
-> NFR-08 反汇编吞吐结论可复现：只按 `tools/bench_disasm.py` 的四档（`roundtrip`/`known-repeat`/`random`/`prefix-dense`）与 `--shapes` 单形态口径判定，Release 二进制、每类取中位、**不设 CI 计时门槛**；任何相关改动要求**反汇编文本逐字节不变**。
+> NFR-08 The disassembly-throughput conclusion is reproducible: judge only by `tools/bench_disasm.py`'s four profiles (`roundtrip`/`known-repeat`/`random`/`prefix-dense`) and the `--shapes` single-shape stance, on a Release binary, taking the median of each class, with **no CI timing threshold**; any related change requires **the disassembly text to be byte-for-byte unchanged**.
 
-三条理由，与 NFR-07 同源：
+Three reasons, from the same source as NFR-07:
 
-1. **共享机器上计时必然抖**——本机同一二进制两次跑，`roundtrip` 在 4.4–4.7 MB/s、`random` 在 3.1–3.4 MB/s 之间漂。挂进 CTest 就是随机红。
-2. **口径比数字重要**：`MB/s` 会被「字节/行」污染（§8.7：`random` 2.5 字节/行天然吃亏），所以判据必须同时给「行/秒」与「周期/行」两种量，否则下一轮又会把口径差当成性能差。
-3. **字节不变是硬约束**：输出文本是用户可见的产物，既有 golden 逐字节比对已经钉死；任何吞吐改动必须过它，不能「顺手改版式」。
+1. **Timing inevitably jitters on a shared machine** — running the same binary twice on this machine, `roundtrip` drifts between 4.4–4.7 MB/s and `random` between 3.1–3.4 MB/s. Hooking it into CTest means random red.
+2. **The stance matters more than the number**: `MB/s` is polluted by "bytes/line" (§8.7: `random`'s 2.5 bytes/line inherently suffers), so the criterion must give both "lines/second" and "cycles/line", otherwise the next round will again mistake a stance difference for a performance difference.
+3. **Byte invariance is a hard constraint**: the output text is a user-visible artifact, and existing byte-for-byte golden comparison already pins it down; any throughput change must pass it and must not "adjust the layout along the way".
 
-### D2 本批次的目标值（写进任务卡，不写进 NFR）
+### D2 This batch's target values (written into the task card, not the NFR)
 
-NFR 只给口径，目标值放在任务卡里，随批次更新：
+The NFR gives only the stance; target values live in the task card and are updated per batch:
 
-- `lang_disasm_print_row()` 的 **`out` 周期/行 ≤ 800**（改造前 1512–1775）；
-- 四档吞吐 **≥ 1.4 倍**（`roundtrip` 4.4 → ≥ 6.2 MB/s、`random` 3.1 → ≥ 4.4 MB/s；`known-repeat` 与 `prefix-dense` 同量级提升）；
-- **行/秒 ≥ 2.0 M**（改造前 1.22–1.80 M）。
+- `lang_disasm_print_row()`'s **`out` cycles/line ≤ 800** (1512–1775 before the rework);
+- four-profile throughput **≥ 1.4×** (`roundtrip` 4.4 → ≥ 6.2 MB/s, `random` 3.1 → ≥ 4.4 MB/s; `known-repeat` and `prefix-dense` improve by the same order);
+- **lines/second ≥ 2.0 M** (1.22–1.80 M before the rework).
 
-目标值取「≥1.4 倍」而不是「砍半」：`out` 砍半后总周期从 ~2.0 千降到 ~1.25 千，理论 1.6 倍；留 15% 余量给「文本 `strlen` 与 `fwrite` 的固定开销」。
+The target is "≥1.4×" rather than "halved": with `out` halved, total cycles drop from ~2.0k to ~1.25k, theoretically 1.6×; 15% margin is left for "the fixed cost of text `strlen` and `fwrite`".
 
-### D3 改造 `lang_disasm_print_row()`：手写拼接 + 单次 `fwrite`
+### D3 Rework `lang_disasm_print_row()`: hand-written concatenation + a single `fwrite`
 
-- **地址列**：手写小写十六进制，左补零到 `digits` 位（`%0*PRIx64` 的等价物，地址永远不超过位宽，不会溢出列宽）；
-- **字节列**：两字符查表（`"0123456789ABCDEF"`）直接落缓冲，**每条指令最多省掉 8 次 `snprintf`**；
-- **整行一次 `fwrite`**：三处 `fprintf` 合成一次写出，去掉格式串解析；
-- **`; rip-rel` 后缀与换行**同样进缓冲。
+- **Address column**: hand-written lowercase hex, zero-padded on the left to `digits` places (the equivalent of `%0*PRIx64`; an address never exceeds the bit width, so the column width cannot overflow);
+- **Byte column**: a two-character lookup table (`"0123456789ABCDEF"`) written straight into the buffer, **saving up to 8 `snprintf` calls per instruction**;
+- **One `fwrite` per whole line**: the three `fprintf` calls become one write, removing format-string parsing;
+- **The `; rip-rel` suffix and the newline** go into the buffer too.
 
-缓冲上界按最坏情况算：地址 16 + 2 + 字节列 15×3 + 2 + 文本 192 + 后缀 12
-< 272，取 320 字节的栈缓冲。文本按 `ins->text` 的 192 上限做**有界拷贝**，
-不依赖 `strlen`（防止将来 `text` 不再以 NUL 结尾时静默越界）。
+The buffer upper bound is computed from the worst case: address 16 + 2 + byte column 15×3 + 2 + text 192 + suffix 12
+< 272, so a 320-byte stack buffer is used. Text is **bounded-copied** against `ins->text`'s 192 limit,
+without relying on `strlen` (preventing a silent overrun if `text` ever stops being NUL-terminated).
 
-**落地时修正了 D3 的一个假设（version 0.2）**：原写「按最坏情况 15 字节」，把「x86 单条指令 ≤15 字节」当成了**行长度**上界。实测不成立——`db` 退化行在前缀密集时会把整段输入并成一行（`prefix-dense` 16 MiB 只有一行），定长缓冲直接踩栈（`0xC0000409`，`/GS` 拦住）。改成**字节列尾巴按块刷出**后字节序列不变（§8.8 给了 50 MB 单行的哈希对比）。**教训：`len` 的上界只能由 `lang_disasm_one()` 的返回契约给，不能从「指令最长 15 字节」推**。
+**Landing corrected one assumption in D3 (version 0.2)**: it originally said "worst case 15 bytes", treating "an x86 instruction is ≤15 bytes" as a **row-length** upper bound. Measurement disproved it — a `db` degradation row merges the whole input into one line when prefixes are dense (`prefix-dense` 16 MiB becomes a single line), and a fixed-size buffer walked off the stack (`0xC0000409`, caught by `/GS`). Changing to **flushing the byte-column tail in chunks** left the byte sequence unchanged (§8.8 gives a hash comparison of a 50 MB single line). **Lesson: the upper bound of `len` can only come from `lang_disasm_one()`'s return contract, not from "an instruction is at most 15 bytes"**.
 
-### D4 不改 stdout 缓冲策略
+### D4 Do not change the stdout buffering strategy
 
-§8.7 查明「写设备比写文件慢 1.4 倍」（CRT 对非磁盘句柄走行缓冲）。**不**用 `setvbuf` 改成全缓冲：`tatum-dbg` 的 `U` 命令与管道用法都依赖**逐行及时可见**，全缓冲会把交互回显攒到 4 KB 才出，属于行为回退。代价是「管道/终端」这一路仍比文件慢，**记进文档，不当缺陷**。
+§8.7 found that "writing to a device is 1.4× slower than writing to a file" (the CRT line-buffers non-disk handles). Do **not** use `setvbuf` to switch to full buffering: `tatum-dbg`'s `U` command and pipe usage both rely on **line-by-line timely visibility**, and full buffering would batch interactive echo until 4 KB, a behavioral regression. The cost is that the "pipe/terminal" path remains slower than files; **record it in the docs, do not treat it as a defect**.
 
-### D5 不改文本、不加开关
+### D5 Do not change the text, do not add switches
 
-字节、空格、大小写、列宽全部照旧。不新增 `--no-bytes` 一类「省输出换速度」的选项：那会把「口径」变成「让用户自己选少看信息」，属于范围蔓延。
+Bytes, spaces, case and column widths all stay as they are. No `--no-bytes`-style "less output for speed" option is added: that would turn "the stance" into "let users choose to see less information", which is scope creep.
 
-## 3. 备选与否决
+## 3. Alternatives and rejection reasons
 
-| 方案 | 否决理由 |
+| Approach | Rejection reason |
 | --- | --- |
-| 只把三处 `fprintf` 合成一次 `snprintf` + `fwrite` | 逐字节 `snprintf` 才是大头（每字节 150–180 周期），只省截距那一半，达不到 D2 的目标 |
-| `setvbuf(stdout, …, _IOFBF)` 换吞吐 | 破坏逐行可见性（`tatum-dbg` 回显、管道实时性），是行为回退而非优化 |
-| 用 SIMD/查表把整行批量渲染 | 行内字节数 ≤15、地址 16 位十六进制，向量化收益低而复杂度高；先做标量版，数据说话 |
-| 把文本生成挪进 `lang_disasm_one()` | 反汇编器本身要能「只要文本不要版式」（`tatum-dbg` 与 golden 共用），版式属于出口 |
-| 缓存上一行的地址列/字节列 | 相邻行无公共前缀，命中率极低；多一份状态多一份错 |
-| 加 `NFR-08` 的绝对数值门槛（如 ≥5 MB/s） | 机器相关，换台机器就失效；与 NFR-07 的既有判断冲突 |
+| Merge only the three `fprintf` calls into one `snprintf` + `fwrite` | The per-byte `snprintf` is the bulk (150–180 cycles per byte); saving only the intercept half does not reach D2's target |
+| `setvbuf(stdout, …, _IOFBF)` for throughput | Breaks line-by-line visibility (`tatum-dbg` echo, pipe real-time-ness); a behavioral regression, not an optimization |
+| Render whole lines in bulk with SIMD/lookup tables | Bytes per line ≤15 and the address is 16 hex digits, so vectorization has low benefit and high complexity; do the scalar version first and let the data speak |
+| Move text generation into `lang_disasm_one()` | The disassembler itself must be able to "give only text without layout" (`tatum-dbg` and goldens share it); layout belongs to the exit |
+| Cache the previous line's address/byte columns | Adjacent lines share no prefix, so the hit rate is extremely low; one more piece of state means one more source of error |
+| Add an absolute numeric threshold for `NFR-08` (e.g. ≥5 MB/s) | Machine-dependent and void on another machine; conflicts with NFR-07's existing judgment |
 
-## 4. 后果
+## 4. Consequences
 
-- **正面**：反汇编侧第一次有了可判定的性能口径；`out` 成本预计降到原来的一半以下，四档吞吐提升 1.4 倍以上。**实测超出预期**（§8.8）：四档 2.57x / 3.24x / 2.74x / 9.93x，行/秒 1.22–1.80 M → 3.47–5.59 M，`out` 周期/行 1512–1775 → 推算 ~250。
-- **负面**：`lang_disasm_print_row()` 从 30 行 `fprintf` 变成 ~60 行手写拼接，版式与代码的对应关系不再「一眼可见」——因此**必须**由 golden 逐字节钉住，且 §8.8 要把「哪个字符对应哪段代码」写清；另加 5 条单测覆盖版本式的边界（含 300 字节跨缓冲、191 字符文本）。
-- **不变**：输出文本逐字节不变，两个出口（`--disasm`、`tatum-dbg` 的 `U`）继续共用同一渲染函数。
+- **Positive**: the disassembly side has a decidable performance stance for the first time; `out` cost is expected to drop below half, with four-profile throughput up 1.4× or more. **Measurement exceeded expectations** (§8.8): four profiles 2.57x / 3.24x / 2.74x / 9.93x, lines/second 1.22–1.80 M → 3.47–5.59 M, `out` cycles/line 1512–1775 → an estimated ~250.
+- **Negative**: `lang_disasm_print_row()` goes from 30 lines of `fprintf` to ~60 lines of hand-written concatenation, and the correspondence between layout and code is no longer "visible at a glance" — so it **must** be pinned byte-for-byte by goldens, and §8.8 must spell out "which character corresponds to which code"; 5 more unit tests cover version-style boundaries (including 300 bytes across buffers and 191-character text).
+- **Unchanged**: the output text is byte-for-byte identical, and both exits (`--disasm`, `tatum-dbg`'s `U`) keep sharing the same rendering function.
 
-## 5. 依据
+## 5. Evidence
 
-- `design-disassembler.md` §8.7（TC-097 的成本分解，本条决策的数据基础）
-- NFR-07 与 ADR-0029 §4（「只按端到端口径判定、不设 CI 门槛」的先例）
-- `docs/testing.md` §1.1（核心代码行的验证矩阵）
-- 实测：`out` 周期/行 1512–1775、`dec` 160–640（§8.7 表）
+- `design-disassembler.md` §8.7 (TC-097's cost breakdown, the data basis for this decision)
+- NFR-07 and ADR-0029 §4 (the precedent of "judge only by the end-to-end stance, set no CI threshold")
+- `docs/testing.md` §1.1 (the validation matrix for core-code lines)
+- Measured: `out` cycles/line 1512–1775, `dec` 160–640 (§8.7 table)
 
-## 6. 验证计划（落地时）
+## 6. Validation plan (at landing)
 
-1. 改前/改后同一脚本 `bench_disasm.py`：四档 + `--shapes`，各 5 次中位；
-2. `test_lang_disasm` 全绿（1602 项）+ `golden_disasm_*` 逐字节不变 + 完整往返 `ok / bad` 计数不变；
-3. Debug/Release ctest 各 262/262；
-4. `lang_disasm_print_row()` 的 `out` 周期/行由临时探针复测（提交前删除）；
-5. 文档：`03-requirements.md` NFR-08、`07-traceability.md` 行、`design-disassembler.md` §8.8、`development-status.md`、`development-log.md`。
+1. the same script `bench_disasm.py` before/after: four profiles + `--shapes`, median of 5 runs each;
+2. `test_lang_disasm` all green (1602 items) + `golden_disasm_*` byte-for-byte unchanged + the full round-trip `ok / bad` counts unchanged;
+3. Debug/Release ctest 262/262 each;
+4. `lang_disasm_print_row()`'s `out` cycles/line re-measured by a temporary probe (deleted before commit);
+5. docs: `03-requirements.md` NFR-08, the `07-traceability.md` row, `design-disassembler.md` §8.8, `development-status.md`, `development-log.md`.
