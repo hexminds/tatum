@@ -1,120 +1,120 @@
 ---
-title: 新增 `tatum-dbg` 交互式汇编前端（DOS DEBUG 式 A 模式）
+title: Add the `tatum-dbg` interactive assembler frontend (DOS DEBUG-style A mode)
 adr_id: ADR-0052
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0052 新增 `tatum-dbg` 交互式汇编前端
+# ADR-0052 Add the `tatum-dbg` interactive assembler frontend
 
-- **状态**：Accepted（2026-11-20，用户在选项卡片上确认两项默认值：默认模式 `bits 16` + `org 0x100`、首版命令集 `A/D/O/B/W/Q/?`）
-- **日期**：2026-11-20
-- **影响范围**：新增 `src/dbg.c` 与构建目标 `tatum-dbg`；`src/lang_asm.{h,c}` 新增可选的逐语句字节收集（`LangAsmSpans`）；`src/lang_run.{h,c}` 新增内存装配入口 `lang_run_image`；新增 `tests/unit_tests_dbg.py`（CTest `unit_dbg`）；`docs/09-operations.md` §2/§4、`docs/testing.md`、`docs/plan/roadmap.md` §12、`docs/development-status.md`、`docs/development-log.md`、新增 `docs/reference/tatum-dbg.md`
-- **相关**：INV-06（诊断带源位置）、INV-07（CLI 契约）、`plan/roadmap.md` §12 的 P12（反汇编器，本文**不做**）、ADR-0006（双前端单二进制）
+- **Status**: Accepted (2026-11-20; the user confirmed two defaults on the options card: default mode `bits 16` + `org 0x100`, first command set `A/D/O/B/W/Q/?`)
+- **Date**: 2026-11-20
+- **Scope**: new `src/dbg.c` and build target `tatum-dbg`; `src/lang_asm.{h,c}` gains optional per-statement byte collection (`LangAsmSpans`); `src/lang_run.{h,c}` gains the in-memory assembly entry `lang_run_image`; new `tests/unit_tests_dbg.py` (CTest `unit_dbg`); `docs/operations.md` §2/§4, `docs/testing.md`, `docs/plan/roadmap.md` §12, `docs/development-status.md`, `docs/development-log.md`, new `docs/reference/tatum-dbg.md`
+- **Related**: INV-06 (diagnostics carry source locations), INV-07 (CLI contract), P12 in `plan/roadmap.md` §12 (disassembler, **not** done here), ADR-0006 (two frontends, one binary)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-诉求是「像 DOS 的 DEBUG 一样：进去敲 `A`，逐行输入汇编语句，立刻看到这一行编出来的字节」。现有 `tatum` 是**批处理**编译器——输入一个文件、输出一个产物；要看「这一行编成了什么」，得先写文件、再用 `-l` 读清单。这个往返把「试探一条指令怎么编」的成本抬到了「编辑—保存—编译—看清单」四步，而探索编码时人真正需要的反馈是**一行一行的**。
+The request was "like DOS DEBUG: go in, type `A`, enter assembly statements line by line, and immediately see the bytes this line produced". The existing `tatum` is a **batch** compiler — input a file, output an artifact; to see "what this line assembled to" you had to write a file and then read the listing with `-l`. That round trip raised the cost of "try an instruction and see how it encodes" to four steps — edit, save, build, read the listing — while what a person exploring encodings really needs is feedback **line by line**.
 
-这里必须先回答三个问题，因为答案不同会得到完全不同的实现：
+Three questions had to be answered first, because different answers lead to completely different implementations:
 
-| 问题 | 可选项 |
+| Question | Options |
 | --- | --- |
-| 放在哪里 | 新二进制 / `tatum` 的子命令 / 复用 `--frontend lang` 加交互模式 |
-| 怎么拿到「这一行的字节」 | 增量汇编（单条语句入、字节出）/ 整个会话重汇编后取差集 |
-| 边界到哪 | 只汇编+转储 / 加执行（G 命令）/ 加反汇编（U 命令） |
+| Where to put it | a new binary / a `tatum` subcommand / reuse `--frontend lang` with an interactive mode |
+| How to get "the bytes of this line" | incremental assembly (one statement in, bytes out) / reassemble the whole session and diff |
+| Where to stop | assemble + dump only / add execution (a `G` command) / add disassembly (a `U` command) |
 
-## 2. 决策
+## 2. Decision
 
-### D1 独立可执行目标 `tatum-dbg`，不动 `tatum` 的 CLI 契约
+### D1 A separate executable target `tatum-dbg`, leaving the `tatum` CLI contract alone
 
-`tatum` 的选项名、stdout/stderr 分流与退出码是公开契约（INV-07）。给它在同一份选项表里塞「交互模式」会同时污染两件事：`-o` 在 `tatum` 里是输出文件，在交互器里最自然的意思是起始地址；`-f` 是输出格式，交互器根本不产生目标文件。新增一个只链接 `tatum_core` 的可执行文件，两边各自拥有完整的选项语义，互不影响既有 Golden 与配置合并逻辑。
+`tatum`'s option names, stdout/stderr split and exit codes are a public contract (INV-07). Cramming an "interactive mode" into the same option table would pollute two things at once: `-o` means output file in `tatum`, while in an interactive tool its most natural meaning is a start address; `-f` means output format, while the interactive tool produces no object file at all. Add an executable that links only `tatum_core`, so each side owns complete option semantics without touching existing Goldens or the configuration merge logic.
 
-产物命名与布局沿用 `tatum`：`bin/<Config>/tatum-dbg(.exe)`，非 MSVC 平台同样静态链接（跨平台一致性与发布形态一致，见 `09-operations.md` §5）。
+Artifact naming and layout follow `tatum`: `bin/<Config>/tatum-dbg(.exe)`, statically linked on non-MSVC platforms too (cross-platform consistency and release shape match, see `operations.md` §5).
 
-### D2 逐行**重汇编整个会话**，不做增量汇编
+### D2 **Reassemble the whole session** per line; no incremental assembly
 
-会话状态是「一段不断增长的源码」+ 两个前导设置（`bits`、`org`）。每输入一行，就把 `bits N` / `org X` 前导行加整段源码重新走一遍 `lex → parse → exec → assemble`，然后取**新增语句**的地址与字节回显。
+The session state is "a growing piece of source" plus two leading settings (`bits`, `org`). For every entered line, prepend `bits N` / `org X` and run the whole source through `lex → parse → exec → assemble` again, then echo the addresses and bytes of the **newly added statements**.
 
-理由：
+Reasons:
 
-1. **布局是跨语句的**。后加的行会把后面语句的地址整体推后，而长度择优（分支松弛、立即数/位移宽度）依据的正是最终布局。增量汇编要自己维护一套「回头修补」逻辑——那等于把两趟布局（ADR-0036）在交互器里重写一遍。
-2. **符号表、`bits`、`org`、段状态都在汇编器内部**。增量入口需要把 `Asm` 的中间状态暴露给调用方，那是把汇编器的私有布局变成第二套公共契约。
-3. **成本可接受**。交互输入以十行为单位，全文重汇编是毫秒级；真正的成本只有 O(n²) 的重复，用 1 MiB 会话源上限兜住（§4）。
+1. **Layout is cross-statement**. A line added later pushes the addresses of later statements, and length selection (branch relaxation, immediate/displacement widths) depends on the final layout. Incremental assembly would need its own "go back and patch" logic — that is, rewriting the two-pass layout (ADR-0036) inside the interactive tool.
+2. **The symbol table, `bits`, `org` and section state all live inside the assembler**. An incremental entry would expose `Asm`'s intermediate state to the caller, turning the assembler's private layout into a second public contract.
+3. **The cost is acceptable**. Interactive input is ten-line units and a full reassembly is milliseconds; the only real cost is O(n²) repetition, bounded by the 1 MiB session source limit (§4).
 
-代价是「一行写错就整段失败」，因此**失败行必须回滚**（§2 D7）：出错的行从会话源码里撤回，会话保持在上一次成功的状态。
+The price is "one bad line fails the whole run", so **a failing line must be rolled back** (§2 D7): the offending line is withdrawn from the session source and the session stays at the last successful state.
 
-由此得到一条明确限制：**每条提交的行必须能独立成立**。跨行的前向引用（先写 `jmp l1`、`l1:` 还没出现）会被判 `undefined symbol` 并回滚——DOS DEBUG 的 `A` 模式同样是这个行为（它干脆不支持符号，只认十六进制地址）。同一行内用 `;` 分隔的多条语句不受影响：整行一起解析、一起松弛，所以 `jmp l1; l1: ret` 可以成立。
+This yields an explicit limit: **every committed line must stand on its own**. A cross-line forward reference (write `jmp l1` before `l1:` exists) is judged `undefined symbol` and rolled back — DOS DEBUG's `A` mode behaves the same way (it does not support symbols at all, only hex addresses). Multiple statements separated by `;` on one line are unaffected: the whole line is parsed and relaxed together, so `jmp l1; l1: ret` works.
 
-### D3 默认 `bits 16` + `org 0x100`（DOS 风格）
+### D3 Default `bits 16` + `org 0x100` (DOS style)
 
-`A` 模式的提示符是地址、起点是 `0x100`，与 DOS DEBUG 的体验一致；要编 64 位用 `-b 64` 或会话内的 `B 64`。两个默认值都只是**初值**，`-b` / `-o` 与 `B` / `O` 四个入口都能改，切换后立即用当前会话源码重汇编；重汇编失败则撤回该设置并说明原因（否则用户会得到一个空镜像却不知道是谁干的）。
+The `A` prompt is an address and the origin is `0x100`, matching the DOS DEBUG experience; use `-b 64` or the in-session `B 64` for 64-bit. Both defaults are only **initial values**, changeable through `-b` / `-o` and `B` / `O`; after a switch the current session source is reassembled immediately, and if that reassembly fails the setting is withdrawn with an explanation (otherwise the user would get an empty image and not know who did it).
 
-位宽只影响操作数与地址的编码，不改变语言的其它语义；`bits` 与 `org` 由交互器作为前导行注入，用户不需要（也不能）在语句里自己写。
+Bit width only affects operand and address encoding, not other language semantics; `bits` and `org` are injected by the interactive tool as leading lines, and users need not (and cannot) write them in statements.
 
-### D4 首版命令集：`A` / `D` / `O` / `B` / `W` / `Q` / `?`
+### D4 First-version command set: `A` / `D` / `O` / `B` / `W` / `Q` / `?`
 
-| 命令 | 语义 |
+| Command | Semantics |
 | --- | --- |
-| `A` | 进入汇编模式，`地址` 为提示符，空行返回命令状态 |
-| `D [addr [len]]` | 十六进制转储，16 字节一行，带 ASCII 列；默认从 `org` 到镜像末尾 |
-| `O [addr]` | 查看 / 设置起始地址（十六进制） |
-| `B [16\|32\|64]` | 查看 / 设置位宽 |
-| `W [file]` | 把当前镜像写成 flat binary，默认 `tatum-dbg.bin` |
-| `Q` | 退出（stdin 结束时同样退出，退出码 0） |
-| `?` | 帮助 |
+| `A` | enter assembly mode, `address` as the prompt, an empty line returns to command mode |
+| `D [addr [len]]` | hex dump, 16 bytes per line with an ASCII column; defaults from `org` to the end of the image |
+| `O [addr]` | show / set the origin (hex) |
+| `B [16\|32\|64]` | show / set the bit width |
+| `W [file]` | write the current image as a flat binary, default `tatum-dbg.bin` |
+| `Q` | quit (end of stdin also quits with exit code 0) |
+| `?` | help |
 
-地址与长度按**十六进制**解析（DOS DEBUG 的语义），允许 `0x` 前缀；`B` 的位宽取十进制 `16`/`32`/`64`——`b 16` 必须是「16 位」而不是 `0x16`。
+Addresses and lengths are parsed as **hex** (DOS DEBUG semantics), allowing a `0x` prefix; `B`'s widths are decimal `16`/`32`/`64` — `b 16` must mean "16 bits", not `0x16`.
 
-`U`（反汇编）**不在首版**：它需要 `insns.dat` 的反向查询、指令长度与操作数渲染，属于 `plan/roadmap.md` §12 的 P12，得有独立设计文档与 ADR 才能启动。裸打 `U` 时给一条明确的「未实现，见 P12」提示，而不是「未知命令」——两者对用户的信息量不同。执行（DOS DEBUG 的 `G`/`T`/`R`）同样不做：本项目没有模拟器，也不打算有。**（执行部分已于 2026-11-29 由 ADR-0112 取代：`T`/`R` 的 16 位整数子集获准实施；本条其余内容继续有效。）**
+`U` (disassembly) is **not in the first version**: it needs a reverse lookup over `insns.dat`, instruction lengths and operand rendering, which is P12 in `plan/roadmap.md` §12 and requires its own design document and ADR. Typing a bare `U` gives an explicit "not implemented, see P12" hint rather than "unknown command" — the two carry different information for the user. Execution (DOS DEBUG's `G`/`T`/`R`) is likewise not done: this project has no emulator and does not intend to have one. **(The execution part was superseded on 2026-11-29 by ADR-0112: a 16-bit integer subset of `T`/`R` was approved; the rest of this bullet still applies.)**
 
-### D5 「这一行的字节」来自汇编器新增的可选收集，不解析清单文本
+### D5 "The bytes of this line" come from optional collection added to the assembler, not from parsing listing text
 
-`lang_asm_assemble` 内部本来就有逐语句的布局与字节记录（`LstRec`，供 `-l` 清单用）。本 ADR 把它按需导出为 `LangAsmSpans`（`line` / `sec` / `addr` / `len` / `bytes`），由 `LangAsmOptions.spans` 打开——**零额外遍历、零文本解析**。
+`lang_asm_assemble` already records per-statement layout and bytes internally (`LstRec`, used by the `-l` listing). This ADR exports it on demand as `LangAsmSpans` (`line` / `sec` / `addr` / `len` / `bytes`), enabled by `LangAsmOptions.spans` — **zero extra traversal, zero text parsing**.
 
-被否决的是「让交互器读 `-l` 的清单文本再按列切」：清单是给人看的格式，列宽随位宽变化、还有续行与附录节，正则一切就散；而且它把「渲染格式」变成了「数据接口」，改一个列宽就会静默改变交互器的行为。
+Rejected was "have the interactive tool read the `-l` listing text and slice it by columns": the listing is a human-facing format whose column widths change with bit width and which has continuation lines and appendix sections; a regex would fall apart, and it would turn "rendering format" into a "data interface", so changing one column width would silently change the interactive tool's behaviour.
 
-### D6 提示符只在终端上输出，诊断位置改为会话语句序号
+### D6 Prompts only on a terminal; diagnostic positions become session statement numbers
 
-- **提示符**（命令态的 `- `、汇编态的 `地址`）只在 stdin 是终端时打印。管道输入时输出必须是纯结果，否则脚本无法逐行比对——这一条同时是测试可行性要求。
-- **诊断**：会话源码是合成的，`file:line:col` 里的行号是「前导行 + 语句序号」。交互器绑定自己的诊断接收器，把行号减回**会话语句序号**并统一用 `<dbg>` 作文件名，输出形如 `<dbg>:3:5: error: value 300 out of range for db`。INV-06 要的是「可定位的坐标」，这里给出的是会话内坐标，比一个假的磁盘行号更接近用户看到的东西。
+- **Prompts** (the command-mode `- `, the assembly-mode `address`) are printed only when stdin is a terminal. With piped input the output must be pure results, otherwise scripts cannot compare line by line — this is also a testability requirement.
+- **Diagnostics**: the session source is synthetic, so the line number in `file:line:col` is "leading lines + statement index". The interactive tool binds its own diagnostic sink, subtracts the line number back to the **session statement number** and uses `<dbg>` as the file name, printing e.g. `<dbg>:3:5: error: value 300 out of range for db`. INV-06 wants "a locatable coordinate"; what is given here is an in-session coordinate, closer to what the user sees than a fake disk line number.
 
-### D7 错误行回滚与会话上限
+### D7 Failing-line rollback and session limit
 
-- 提交一行后重汇编失败：打印诊断，**把该行从会话源码撤回**，然后继续接受输入。会话源码一旦被错误行污染，后面每一行都会报同一批错误，交互就废了。
-- 会话源码上限 1 MiB（`DBG_MAX_SRC`）：超过后拒绝新行并说明原因。这是 §4 里 O(n²) 重汇编的成本闸，也避免「一直敲下去」把内存吃干。
+- After committing a line, reassembly fails: print the diagnostics, **withdraw that line from the session source**, and keep accepting input. Once the session source is polluted by a bad line, every later line reports the same batch of errors and the interactive session is unusable.
+- Session source limit 1 MiB (`DBG_MAX_SRC`): beyond that, reject new lines and explain why. This is the cost gate for the O(n²) reassembly in §4, and it also avoids eating all memory by "typing forever".
 
-## 3. 被否决的方案
+## 3. Rejected alternatives
 
-1. **`tatum` 的子命令 / 交互模式**——D1 的理由：污染既有 CLI 契约与选项语义。
-2. **真正的增量汇编**——D2 的理由：分支松弛与符号表都需要跨语句状态，等于在交互器里复制一遍两趟布局。
-3. **解析 `-l` 清单取字节**——D5 的理由：把渲染格式当数据接口。
-4. **复用 preproc（`%` 前缀）前端**——交互式行汇编面对的是裸语句，`%` 前缀宏语法在这里没有用武之地；而 lang 前端正是「行即语句」的模型，`;` 还能分隔多语句、标签与数据指令都在。六种对象格式也不在交互器的范围里（只 `-f bin` 语义的 flat 镜像）。
-5. **首版就做 `U`**——D4 的理由：需要 P12 的设计与数据，属另一个变更。
+1. **A `tatum` subcommand / interactive mode** — reason in D1: it pollutes the existing CLI contract and option semantics.
+2. **Real incremental assembly** — reason in D2: branch relaxation and the symbol table both need cross-statement state, which amounts to copying the two-pass layout into the interactive tool.
+3. **Parse the `-l` listing for bytes** — reason in D5: it treats a rendering format as a data interface.
+4. **Reuse the preproc (`%` prefix) frontend** — interactive line assembly faces bare statements, where `%`-prefixed macro syntax has no role; the lang frontend is exactly the "a line is a statement" model, where `;` can separate statements and both labels and data directives exist. The six object formats are also outside the interactive tool's scope (only `-f bin`-semantics flat images).
+5. **Ship `U` in the first version** — reason in D4: it needs P12's design and data, a separate change.
 
-## 4. 影响与后果
+## 4. Impact and consequences
 
-- 产物从 1 个变 2 个（`tatum`、`tatum-dbg`），发布清单与 `09-operations.md` §5 同步更新；两者都只依赖 C11 标准库，不引入新依赖（INV-05）。
-- `tatum` 的产物**零变化**：不请求 `spans` 时汇编器走的还是原来那条路径，既有调用点的字节、诊断与清单格式逐字节不变（Golden 一条未改）。
-- **代价一（已实际踩到）**：`LangAsmOptions` 加字段要求所有调用点整体零初始化。批量路径 `lang_run_stream` 原本是逐字段赋值，新字段于是带着栈垃圾被当成「非 NULL 的收集请求」，`mov al, bl` 直接段错误——这条已写进 `lang_asm.h` 的结构体注释，并给该调用点补了 `memset`。
-- **代价二**：`spans` 里的字节是**副本**。若指向 `LangObj` 的节缓冲，上层 `lang_obj_free` 之后就是悬垂指针（交互器恰好每轮都立刻释放），所以 `collect_spans` 复制一份，`lang_asm_spans_free` 负责释放。
-- 交互器的性能特征是 O(n²)（第 n 行要重汇编 n 行），几十行量级仍是毫秒级；上限 1 MiB 会话源是显式的、可解释的边界。
-- 跨行前向引用不可用（§2 D2 末段），这既是代价也是与 DOS DEBUG 一致的行为；需要这种写法的场景是「写文件再汇编」，不属于交互模式的目标。
-- 不产生临时文件：整个装配在内存里完成，`W` 是唯一写盘动作，且只在用户显式输入时发生。
-- 反汇编（`U`）与执行（`G`）明确不在本 ADR 范围；前者属 P12，后者不在项目定位内（`01-charter.md` 的 Non-goals）。**（执行部分已由 ADR-0112 取代，见上文 D4 注记。）**
+- Artifacts go from one to two (`tatum`, `tatum-dbg`), and the release manifest is updated together with `operations.md` §5; both depend only on the C11 standard library, with no new dependencies (INV-05).
+- `tatum`'s artifacts are **unchanged**: when `spans` is not requested the assembler takes the original path, and bytes, diagnostics and listing format at existing call sites are byte-identical (not a single Golden changed).
+- **Cost one (actually hit)**: adding a field to `LangAsmOptions` requires every call site to zero-initialize the whole struct. The batch path `lang_run_stream` used to assign fields one by one, so the new field carried stack garbage and was taken as a "non-NULL collection request", segfaulting on `mov al, bl` — this is recorded in the struct comment in `lang_asm.h`, and that call site got a `memset`.
+- **Cost two**: bytes in `spans` are **copies**. Pointing into a `LangObj` section buffer would leave a dangling pointer after the upper layer's `lang_obj_free` (the interactive tool happens to free immediately every round), so `collect_spans` copies and `lang_asm_spans_free` releases.
+- The interactive tool's performance is O(n²) (line n reassembles n lines); at the tens-of-lines scale it is still milliseconds, and the 1 MiB session-source limit is an explicit, explainable boundary.
+- Cross-line forward references are unavailable (end of §2 D2); this is both a cost and behaviour consistent with DOS DEBUG. Scenarios needing that style are "write a file and assemble", not a goal of the interactive mode.
+- No temporary files: the whole assembly happens in memory, `W` is the only disk write, and only on explicit user input.
+- Disassembly (`U`) and execution (`G`) are explicitly outside this ADR; the former is P12, the latter outside the project's positioning (the Non-goals in `charter.md`). **(The execution part has been superseded by ADR-0112; see the D4 note above.)**
 
-## 5. 验证方式
+## 5. Verification
 
-1. **C 单测**（`tests/unit/test_lang_asm.c`）：同一份源码打开 `spans` 后，逐语句的 `addr` / `len` / `bytes` 与 `lang_obj_write_bin` 的字节切片一致（`addr` 与 `-l` 清单的地址列同算法，同一条 `LstRec`）；不打开 `spans` 时产物字节逐字节相同。
-2. **黑盒脚本**（`tests/unit_tests_dbg.py`，CTest `unit_dbg`）：用管道喂命令序列，逐行比对 stdout、断言 rc 与 stderr。覆盖：默认 banner、`A` 逐行字节（16/32/64 各一例）、分支松弛跨行（`jmp` 前向引用）、错误行回滚后可继续、`D` 转储、`O`/`B` 切换与失败回滚、`W` 写盘字节、`Q` 与 EOF 的 rc、`-h`/`-V`、未知命令与 `U` 的提示。
-3. **回归**：Debug/Release 全量 ctest + 五道文档门禁；`tatum` 侧 Golden 不变。
+1. **C unit test** (`tests/unit/test_lang_asm.c`): with `spans` enabled on the same source, each statement's `addr` / `len` / `bytes` matches the byte slice of `lang_obj_write_bin` (`addr` uses the same algorithm as the `-l` listing address column, the same `LstRec`); without `spans`, artifact bytes are byte-identical.
+2. **Black-box script** (`tests/unit_tests_dbg.py`, CTest `unit_dbg`): feed command sequences through a pipe, compare stdout line by line, assert rc and stderr. Covers: default banner, per-line bytes in `A` (one case each for 16/32/64), branch relaxation across lines (a forward `jmp`), rollback of a bad line followed by continued input, `D` dump, `O`/`B` switching and failed-switch rollback, `W` bytes on disk, rc for `Q` and EOF, `-h`/`-V`, and the hints for unknown commands and `U`.
+3. **Regression**: full Debug/Release ctest plus the five documentation gates; Goldens on the `tatum` side unchanged.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- 单次 `A` 提交的延迟成为抱怨项（会话在几十行以后明显变慢）→ 重新评估 D2，届时才讨论增量入口或缓存末轮布局；
-- P12 反汇编器落地 → 立刻复审 D4，把 `U` 接上真实实现；
-- 交互器开始需要 `cpu` / `section` / 对象格式一类的会话内切换 → 复审 D3 的「前导行只注入 `bits`/`org`」这条边界，可能需要把前导行改成一个可编辑的设置区；
-- 出现「一条语句在同一会话里编出与批处理模式不同字节」的实例 → 说明 D2 的重汇编模型有状态泄漏，属必须立刻修的正确性缺口。
+- The latency of a single `A` commit becomes a complaint (the session visibly slows after tens of lines) → re-evaluate D2, and only then discuss an incremental entry or caching the previous layout;
+- The P12 disassembler lands → review D4 immediately and wire `U` to the real implementation;
+- The interactive tool starts needing in-session switching of `cpu` / `section` / object format → review D3's boundary that "leading lines inject only `bits`/`org`"; the leading lines may need to become an editable settings block;
+- An instance appears where "one statement assembles to different bytes in a session than in batch mode" → D2's reassembly model has a state leak, a correctness gap that must be fixed immediately.

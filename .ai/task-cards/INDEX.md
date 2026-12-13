@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 341 张：Confirmed 183、Done 123、Completed 34、Complete 1。
+> 收录 342 张：Confirmed 184、Done 123、Completed 34、Complete 1。
 
 ## By Status
 
-### Confirmed（183）
+### Confirmed（184）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -193,6 +193,7 @@
 | TC-328 | MASM 预处理器（宏、条件汇编、重复块、文本等价） | L2 | 2026-12-11 | [TC-328-masm-preprocessor.md](TC-328-masm-preprocessor.md) |
 | TC-329 | MASM 嵌套 DUP（`n DUP(m DUP(...))`） | L2 | 2026-12-11 | [TC-329-masm-nested-dup.md](TC-329-masm-nested-dup.md) |
 | TC-332 | MASM COMM 公共变量（未初始化存储） | L2 | 2026-12-12 | [TC-332-masm-common.md](TC-332-masm-common.md) |
+| TC-343 | Translate ADR 0050-0059 to English | L1 | 2026-12-13 | [TC-343-adr-batch-6.md](TC-343-adr-batch-6.md) |
 
 ### Done（123）
 

@@ -1,38 +1,38 @@
 ---
-title: 匹配 / 选择 / 编码三层职责与宽度默认的取证方式
+title: The three-layer responsibilities of matching / selection / encoding and how width defaults are evidenced
 doc_id: ADR-0054
 adr_id: ADR-0054
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0054 匹配 / 选择 / 编码三层职责与宽度默认的取证方式
+# ADR-0054 The three-layer responsibilities of matching / selection / encoding and how width defaults are evidenced
 
-- 状态：Proposed（2026-11-20 提出；同日按实测把「可合一裁决表」修订为「宽度默认见证套件」，见 §9）
-- 影响范围：`src/lang_disasm.c`（D5）、`tests/unit/`（D2 的见证套件）、`design-insn-tables.md` §3、`insns.dat` 头注释
-- 相关：ADR-0002（首匹配 + 行序即优先级，本 ADR **补**其缺口、**不改**其结论）、ADR-0018（`8C`/`8E` 宽度族）、ADR-0032 D3（否决通用「取最短」）、ADR-0053 D3（往返判据）、`comparison/nasm-matching-model-2026-11.md`（证据）
-- 上游需求：2026-11-20 用户提出「匹配评分能否做成可配置？匹配正确性与编码优先级能否分开？」
+- Status: Proposed (proposed 2026-11-20; the same day, per measurements, the "merge arbitration table" was revised into a "width-default witness suite", see §9)
+- Scope: `src/lang_disasm.c` (D5), `tests/unit/` (D2's witness suite), `design-insn-tables.md` §3, the `insns.dat` header comment
+- Related: ADR-0002 (first match + row order as priority; this ADR **fills** its gap and **leaves** its conclusion unchanged), ADR-0018 (the `8C`/`8E` width family), ADR-0032 D3 (rejects a generic "take the shortest"), ADR-0053 D3 (round-trip criterion), `comparison/nasm-matching-model-2026-11.md` (evidence)
+- Upstream requirement: on 2026-11-20 the user asked "can matching scoring be made configurable? can matching correctness and encoding priority be separated?"
 
-## 1. 背景
+## 1. Background
 
-### 1.1 三段逻辑挤在一个循环里
+### 1.1 Three pieces of logic crammed into one loop
 
-`src/lang_asm.c` 的候选循环（约第 5680–5800 行）实际承担三件事，但只有第一件被当成「匹配」：
+The candidate loop in `src/lang_asm.c` (around lines 5680–5800) actually carries three responsibilities, but only the first is treated as "matching":
 
-| 事 | 代码位置 | 性质 |
+| Aspect | Code location | Nature |
 | --- | --- | --- |
-| 可行性过滤 | `mode_skip` / 装饰符 / 高位寄存器 / `match_insn_op` / `insn_imm_selectable` / `bcst` / 映射级 cpu / `feat` | 纯过滤，已合规 |
-| 唯一化 | `break` 于第一个通过者 | **表序即优先级，隐式** |
-| 长度择优 | `emit_*_form` 内部（`83`/`81`、分支松弛、`strict`、`D64` 压 `REX.W`） | 已与选择解耦（ADR-0032 D3） |
+| Feasibility filtering | `mode_skip` / decorators / high registers / `match_insn_op` / `insn_imm_selectable` / `bcst` / map-level cpu / `feat` | Pure filtering, already compliant |
+| Uniquification | `break` at the first passer | **Table order is priority, implicit** |
+| Length preference | inside `emit_*_form` (`83`/`81`, branch relaxation, `strict`, `D64` forcing `REX.W`) | Already decoupled from selection (ADR-0032 D3) |
 
-问题不在「层没分」，而在**第二层的依据不可评审**：它是一份 2462 行的物理顺序，意图只写在注释里。
+The problem is not that "the layers are not separated" but that **the basis of the second layer cannot be reviewed**: it is a physical order of 2462 lines, and the intent is written only in comments.
 
-### 1.2 一个具体的静默缺口：宽度自由的操作数
+### 1.2 A concrete silent gap: width-free operands
 
-TC-067 之后，`mov [rax], es` 同时满足三行：
+After TC-067, `mov [rax], es` satisfies three rows at once:
 
 ```
 mov   r16/m16,sreg   GPR.NONE:8C/s    → 66 8C 00
@@ -40,252 +40,252 @@ mov   r32/m32,sreg   GPR.NONE:8C/s    → 8C 00
 mov   r64/m64,sreg   GPR.NONE:8C/s    → 48 8C 00
 ```
 
-裸内存没写宽度，三行都接受；**发不发 `66` 完全取决于行序**。这不是错码（`66 8C 00` 合法），但它属于「无法证明等价却悄悄取首匹配」——把 `r16/m16` 挪到后面，全仓测试可能仍然全绿，行为却变了。
+Bare memory gives no width, and all three rows accept it; **whether `66` is emitted depends entirely on row order**. This is not wrong code (`66 8C 00` is legal), but it belongs to "silently take the first match though equivalence cannot be proven" — move `r16/m16` later and the whole repository's tests may stay green while the behavior changes.
 
-关键在于：这类「输入没写宽度、由形式替它选」的形状**很少**。实测（`bits 64`）：
+The key point: this kind of shape — "the input does not give a width, and the form chooses for it" — is **rare**. Measured (`bits 64`):
 
 ```
-push [rax]            = FF 30            裸内存取模式默认 8 字节
+push [rax]            = FF 30            bare memory takes the mode-default 8 bytes
 pop [rax]             = 8F 00
 call [rax]            = FF 10
-mov [rax], es         = 66 8C 00         裸内存取 16 位（窄）
-vpmovsxbw xmm0, [rax] = C4 E2 79 20 00   取 m64
-inc [rax]             = 报错 operand size required
-add [rax], 1          = 报错 operand size required
-mov [rax], 1          = 报错 operand size required
+mov [rax], es         = 66 8C 00         bare memory takes 16-bit (narrow)
+vpmovsxbw xmm0, [rax] = C4 E2 79 20 00   takes m64
+inc [rax]             = error: operand size required
+add [rax], 1          = error: operand size required
+mov [rax], 1          = error: operand size required
 ```
 
-**GPR 族的裸内存不是「宽度自由」，是报错**——它要显式宽度。真正的宽度自由只出现在少数族（`push`/`pop`/`call`/`jmp` 的间接形式、`mov sreg`、向量与 x87 的内存操作数、`vpmov*` 一族）。
+**Bare memory in the GPR family is not "width-free"; it is an error** — it demands an explicit width. True width freedom appears only in a few families (the indirect forms of `push`/`pop`/`call`/`jmp`, `mov sreg`, vector and x87 memory operands, and the `vpmov*` family).
 
-### 1.3 两次调研的结论（证据在 `comparison/nasm-matching-model-2026-11.md`）
+### 1.3 Conclusions of two investigations (evidence in `comparison/nasm-matching-model-2026-11.md`)
 
-- **NASM 的「评分匹配」是死代码**：`MOK_FUZZY1..8` 在 `asm/assemble.c`（`fbdc88565`，`nasm-3.02-50`）只有枚举定义，零处赋值；全历史只有 `c9457d42a`（2024-08）碰过它，且是**删掉**了原先能用的尺寸推断回退。实际行为是首匹配（`if (m > merr)` 严格大于 + `MOK_GOOD` 即 `break`）。
-- **NASM 真正稳的是尺寸约束求交**：`smsize &= isize[i]` → 交集为空报 `OPSIZEMISMATCH`、`!is_power2(smsize)` 报 `OPSIZEMISSING`（不唯一 = 拒绝自行挑选）。
-- **行序契约两边都靠人维护**：NASM `x86/insns.dat` 用注释写「specific aliases first」，无生成期校验；本仓 A2 更强（同签名同立即数硬报错 + `IMM_RANK` 窄者在前），但只覆盖**同签名**。
-- **长度择优与模板选择在 NASM 里也是分开的**（`-Ox` 是文件级多趟，`jmp_match()` 的 rel8 松弛被注释自认 `/* This is a real hack. */`）。
+- **NASM's "scored matching" is dead code**: `MOK_FUZZY1..8` in `asm/assemble.c` (`fbdc88565`, `nasm-3.02-50`) has only the enum definition and zero assignments; across all history only `c9457d42a` (2024-08) ever touched it, and it **removed** a previously working size-inference fallback. Actual behavior is first match (`if (m > merr)` strict greater-than + `MOK_GOOD` → `break`).
+- **What NASM really relies on is size-constraint intersection**: `smsize &= isize[i]` → an empty intersection reports `OPSIZEMISMATCH`, `!is_power2(smsize)` reports `OPSIZEMISSING` (not unique = refuses to pick on its own).
+- **The row-order contract is maintained by hand on both sides**: NASM's `x86/insns.dat` writes "specific aliases first" in comments with no generation-time check; this repository's A2 is stronger (hard error for the same signature with the same immediate + narrower-first `IMM_RANK`), but it covers only **the same signature**.
+- **Length preference and template selection are also separate in NASM** (`-Ox` is a file-level multi-pass; the rel8 relaxation in `jmp_match()` is self-described as `/* This is a real hack. */`).
 
-### 1.4 为什么不能直接加一个 `priority` 字段
+### 1.4 Why not simply add a `priority` field
 
-ADR-0002 §3 明确否决过这个方案，理由是「会产生两处真相，排序与字段不一致时无人能判断哪个对」。**这条否决是对的**，本 ADR 不推翻它：任何「优先级数值 + 物理行序」并存的方案都会立刻遇到「谁说了算」。
+ADR-0002 §3 explicitly rejected this approach, with the reason "it would create two sources of truth; when the ordering and the field disagree, nobody can tell which is right". **That rejection is correct**, and this ADR does not overturn it: any scheme where "a priority number + physical row order" coexist immediately runs into "who has the final say".
 
-## 2. 决策
+## 2. Decision
 
-### D1 三层职责写死
+### D1 Pin down the three layer responsibilities
 
-| 层 | 输入 | 输出 | 允许的依据 | 禁止 |
+| Layer | Input | Output | Allowed basis | Forbidden |
 | --- | --- | --- | --- | --- |
-| L1 匹配 | 操作数、模式、cpu | 可行形式集合 `S` | 可行性（类型/宽度/值域/能力/装饰符） | 任何顺序与偏好 |
-| L2 选择 | `S` | 唯一形式 `f` | 行序（ADR-0002） | 数值评分、运行时权重、第二份优先级数据 |
-| L3 编码 | `f` | 字节与长度 | 长度优化（松弛、`strict`、立即数回退） | 改变 `f`（ADR-0032 D3） |
+| L1 match | operands, mode, cpu | feasible form set `S` | feasibility (type/width/range/capability/decorators) | any ordering or preference |
+| L2 select | `S` | the unique form `f` | row order (ADR-0002) | numeric scoring, runtime weights, a second priority dataset |
+| L3 encode | `f` | bytes and length | length optimization (relaxation, `strict`, immediate fallback) | changing `f` (ADR-0032 D3) |
 
-这条表的作用是**判据**：以后任何「让某条指令多/少一个字节」的改动，先回答它属于哪一层，再决定要不要走 ADR。
+This table serves as **a criterion**: for any future change that "adds or removes a byte for some instruction", first answer which layer it belongs to, then decide whether an ADR is needed.
 
-### D2 宽度默认用「见证套件」取证，不做逐对裁决表
+### D2 Evidence width defaults with a "witness suite", not a pairwise arbitration table
 
-`insns.dat` 一个字不改，行序仍是唯一真相。新增一组见证用例，断言**宽度自由形状**的实际字节：
+Not a single character of `insns.dat` changes; row order remains the only truth. Add a group of witness cases that assert the actual bytes of **width-free shapes**:
 
 ```c
-/* 没写宽度、由形式替它选的情形。改行序若动了这些默认，这里必须红。 */
+/* No width given; the form chooses for it. If reordering rows changes these defaults, this must go red. */
 CHECK("bits 64\npush [rax]",             "FF 30");
 CHECK("bits 64\npop [rax]",              "8F 00");
-CHECK("bits 64\ncall [rax]",              "FF 10");
+CHECK("bits 64\ncall [rax]",             "FF 10");
 CHECK("bits 64\nmov [rax], es",           "66 8C 00");
 CHECK("bits 64\nvpmovsxbw xmm0, [rax]",   "C4 E2 79 20 00");
-/* 反例：GPR 族裸内存是报错，不是宽度自由——防止后人误把它当自由形状 */
+/* Counterexample: bare memory in the GPR family is an error, not width freedom — stop later readers from mistaking it for a free shape. */
 CHECK_ERR("bits 64\ninc [rax]",           "operand size required");
 ```
 
-三条判据：
+Three criteria:
 
-1. **只覆盖宽度自由形状**，不试图枚举全部可合一者（见 D3 为什么）；
-2. **断言的是结果**（字节），不需要证明「哪两行可合一」——模型可以错，字节不会错；
-3. **反例也是见证**：把「本该报错」的形状钉住，否则日后放宽会被当成特性。
+1. **Cover only width-free shapes**; do not try to enumerate every mergeable pair (see D3 for why);
+2. **Assert the result** (bytes); there is no need to prove "which two rows are mergeable" — the model can be wrong, bytes cannot;
+3. **Counterexamples are witnesses too**: pin down shapes that "should error", otherwise a future relaxation will be treated as a feature.
 
-覆盖清单以 `design-insn-tables.md` §3 的族表为准（`push`/`pop`/间接分支/ `mov sreg`/向量与 x87 内存/`vpmov*`），新增族时同步加一条。
+The coverage list follows the family table in `design-insn-tables.md` §3 (`push`/`pop`/indirect branches/ `mov sreg`/vector and x87 memory/`vpmov*`); add one entry whenever a family is added.
 
-### D3 明确不做静态「可合一」检测（实测三条）
+### D3 Explicitly do not build static "mergeability" detection (three measured reasons)
 
-本 ADR 初稿曾打算让生成器算出全部可合一对、逐对强制登记。实做 dry-run 后否决，三条反证：
+The first draft of this ADR intended to have the generator compute every mergeable pair and force registration of each. It was rejected after a dry-run, on three grounds:
 
-1. **模型是匹配器的再实现，漏一个语义门就同时错两次。** 朴素的 `kind + reg_w + mem_w` 模型在 2462 条数据上给出 **632 对 / 279 个助记符**；补上 `F_NO_BYTE`、`F_MEM_REQ`、`F_FAR` 后是 **379 对 / 190 个助记符**。
-2. **它既误报又漏报。** 首版把 `inc [rax]`、`add [rax], 1` 当作宽度自由（实际是报错），凭空造出一批歧义；同一版又漏掉了 `push [rax]`（`m16` 与 `m64` 的 `mem_w` 不相交，但两者都接受裸内存）。
-3. **误报率决定表的可维护性。** 379 对里绝大多数是噪声（`vaddpd` 的 `vx/mvx` 与 `m64bcst` 并置——bcst 行要求 `{1toN}`，裸内存进不去）。要让它降到个位数，模型得把 `F_BCST`、共享宽度、`F_NOSHARE`、VSIB、远指针全部复刻一遍，等价于把 `match_insn_op` 写第二遍。
+1. **The model is a reimplementation of the matcher; miss one semantic gate and it is wrong twice.** A naive `kind + reg_w + mem_w` model yields **632 pairs / 279 mnemonics** over the 2462 rows; adding `F_NO_BYTE`, `F_MEM_REQ`, `F_FAR` brings it to **379 pairs / 190 mnemonics**.
+2. **It both over-reports and under-reports.** The first version treated `inc [rax]`, `add [rax], 1` as width-free (they actually error), inventing a batch of ambiguities out of thin air; the same version missed `push [rax]` (`m16` and `m64` have disjoint `mem_w`, yet both accept bare memory).
+3. **The false-positive rate decides whether the table is maintainable.** Most of the 379 pairs are noise (`vaddpd`'s `vx/mvx` alongside `m64bcst` — the bcst row requires `{1toN}`, which bare memory cannot satisfy). To drive it down to single digits, the model would have to reproduce `F_BCST`, shared widths, `F_NOSHARE`, VSIB and far pointers, equivalent to writing `match_insn_op` a second time.
 
-**判据**：一个只在生成期用的近似模型，其误报要靠人工逐条消解——那比它要防的风险更贵。
+**Criterion**: an approximate model used only at generation time whose false positives must be resolved by hand, one by one, costs more than the risk it guards against.
 
-### D4 若日后要真正采纳 NASM 的求交，前置条件是数据加「尺寸规格」
+### D4 If NASM's intersection is ever truly adopted, the prerequisite is a "size spec" column in the data
 
-NASM 能做 `smsize &= isize[i]`，是因为模板自带**尺寸规格**：操作数类型给出候选尺寸集，`O16/O32/O64` 与 `SM_*` 旗标再收紧。本仓的 `mem_w` 只是「期望宽度」（`0` = 共享、`-1` = 随向量宽度、`-2` = 不限），**没有「本形式允许哪些尺寸」的声明**，求交没有输入。
+NASM can do `smsize &= isize[i]` because its templates carry **size specifications**: operand types give a candidate size set, and `O16/O32/O64` plus `SM_*` flags tighten it further. This repository's `mem_w` is only an "expected width" (`0` = shared, `-1` = follows vector width, `-2` = unrestricted), **with no declaration of "which sizes this form allows"**, so intersection has no input.
 
-所以真要采纳，第一步不是改运行时，而是给 `insns.dat` 加一列可枚举的 admissible size set（或等价旗标），再谈唯一性判定。这一步会动 83 个类型词与全部 2462 行，属于独立 ADR 的体量，本轮不做。
+So if it were ever to be adopted, the first step is not a runtime change but adding an enumerable admissible size set (or an equivalent flag) column to `insns.dat`, and only then discussing uniqueness. That step touches 83 type words and all 2462 rows, the size of an independent ADR, so it is not done this round.
 
-### D5 运行时旋钮只能作 L1 过滤器
+### D5 Runtime knobs may only act as L1 filters
 
-本次一个旋钮都不加。规则先立：任何影响形式的开关必须实现成**让某些形式不可选**（NASM `-O0` 返回 `MERR_INVALOP` 就是范例），不得实现成 L2 的权重；且必须同时让反汇编输出能还原所选形式（D6），否则往返失效。
+Not a single knob is added this time. The rule is set first: any switch that affects forms must be implemented as **making some forms unselectable** (NASM's `-O0` returning `MERR_INVALOP` is the model), never as an L2 weight; and it must simultaneously let disassembler output recover the chosen form (D6), otherwise the round trip fails.
 
-理由：本仓三条不变式都依赖「同一输入同一输出」——`assemble(disasm(x)) == x`（ADR-0053 D3）、与 NASM 的逐字节对拍、两趟长度一致。语料回归（`tests/corpus/libjpeg-turbo-simd/`）与往返（现 2701/12）的数字一旦依赖运行期配置就失去可比性。
+Rationale: the repository's three invariants all rely on "same input, same output" — `assemble(disasm(x)) == x` (ADR-0053 D3), byte-for-byte comparison with NASM, and consistent two-pass lengths. The corpus regression (`tests/corpus/libjpeg-turbo-simd/`) and round-trip numbers (currently 2701/12) lose comparability once they depend on runtime configuration.
 
-### D6 反汇编必须自描述：补 `strict`
+### D6 The disassembler must be self-describing: emit `strict`
 
-`design-disassembler.md` §8.1 的 12 条残余里 7 条是「立即数择优」：`48 05 …`解成 `add rax, 0x6`，重编得到 `48 83 C0 06`。2026-11-20 实测这三类（`add` 的 `81 /r`、`push` 的 `68`、`imul` 的 `69`）**都能用 `strict` 还原**：`add rax, strict dword 6` = `48 05 06 00 00 00`。
+Of the 12 remaining items in `design-disassembler.md` §8.1, 7 are "immediate preference": `48 05 …` decodes to `add rax, 0x6`, which reassembles to `48 83 C0 06`. On 2026-11-20 it was measured that all three classes (`add`'s `81 /r`, `push`'s `68`, `imul`'s `69`) **can be restored with `strict`**: `add rax, strict dword 6` = `48 05 06 00 00 00`.
 
-所以缺的不是语法，是反汇编不输出 `strict`。判据：**当本形式会选的立即数宽度比实际编码的窄时，输出 `strict <size>`**；该判据必须与 `emit_gpr_form` 的择优逻辑**共用同一个函数**，否则两处会分叉。预计残余 12 → 5（剩 4 条 rip-rel 与 1 条 cpu 门控是真边界）。
+So what is missing is not syntax but that the disassembler does not emit `strict`. Criterion: **when the immediate width this form would choose is narrower than the width actually encoded, emit `strict <size>`**; this criterion must **share the same function** as the preference logic in `emit_gpr_form`, otherwise the two will diverge. The remaining count is expected to go from 12 to 5 (the 4 rip-rel and 1 cpu gating are true boundaries).
 
-### D7 宽度唯一时不强制标注（判据两分）
+### D7 When the width is unique, do not force annotation (the criterion splits in two)
 
-歧义处理按**是否真多解**分开，不按「哪家怎么做」：
+Ambiguity is handled by **whether there are truly multiple solutions**, not by "how each vendor does it":
 
-- **真多解必须报错**：`inc [rax]`、`add [rax], 1`、`mov [rax], 1` 在长模式下 `FE 00` / `FF 00` / `48 FF 00` 都合法，拒收是正确行为。这是 Tatum 现状，不动。三家里只有 NASM 悄悄取了最窄的一条。
-- **宽度唯一时不要求显式标注**：`call [rax]` / `jmp [rax]` 只有 `r/m64`，`setz [rax]` 只有 `m8`，`fld [rax]` 只有 `m32`/`m80` 中的一条——再要求用户写 `qword` / `byte` 不消除任何歧义，只是少一种写法。MASM 的 `A2023 instruction operand must have size` 是它的实现选择，不是正确性标准；而且它自身不一致（`push [rax]` 同样由模式定宽，MASM 却收）。
+- **True multiple solutions must error**: `inc [rax]`, `add [rax], 1`, `mov [rax], 1` are all legal as `FE 00` / `FF 00` / `48 FF 00` in long mode, so rejecting them is correct behavior. This is Tatum's status quo, unchanged. Among the three vendors, only NASM silently picks the narrowest one.
+- **When the width is unique, do not require explicit annotation**: `call [rax]` / `jmp [rax]` have only `r/m64`, `setz [rax]` has only `m8`, and `fld [rax]` has only one of `m32`/`m80` — requiring the user to write `qword` / `byte` removes no ambiguity, only one way of writing it. MASM's `A2023 instruction operand must have size` is its implementation choice, not a correctness standard; and it is itself inconsistent (MASM accepts `push [rax]`, which is likewise width-determined by mode).
 
-本条只否定「强制标注」这条口径。**已按 TC-069 落地**（2026-11-20）：黑盒枚举全部 1204 个助记符（`mn [rax]` + 四种宽度前缀）得到 **34 个「宽度唯一」**——30 条 `setcc` 加 x87 控制字/状态字四条（`fldcw`/ `fnstcw`/`fnstsw`/`fstsw`）；其余 29 个是**真多解**（`inc`/`dec`/`neg`/ `not`/`imul`/`mul`/`div`/`idiv` 的 b/w/d/q，x87 数值形式的 d/q，`fi*` 的 w/d），保持报错。
+This clause only rejects the "force annotation" stance. **Landed per TC-069** (2026-11-20): a black-box enumeration of all 1204 mnemonics (`mn [rax]` + four width prefixes) yields **34 "unique-width"** ones — 30 `setcc` plus the four x87 control/status words (`fldcw`/ `fnstcw`/`fnstsw`/`fstsw`); the other 29 are **true multiple solutions** (`inc`/`dec`/`neg`/ `not`/`imul`/`mul`/`div`/`idiv` with b/w/d/q, x87 numeric forms d/q, `fi*` w/d) and keep erroring.
 
-落地方式是**新增类型词**（`r8/m8`）而不是改 `gprm8` 的语义：后者被真多解那 8 条 GPR 助记符共用，改它会让 `inc [rax]` 静默取 8 位——与 BUG-023 同类（写出的字节与标注声称的语义不符，而且不报错）。x87 侧只是把四条数据行的 `m16!` 改 `m16`（`X87_MEM_TYPES` 白名单同步放行 `m16`）。
+The implementation adds a **new type word** (`r8/m8`) rather than changing the semantics of `gprm8`: the latter is shared by the 8 GPR mnemonics with true multiple solutions, and changing it would make `inc [rax]` silently take 8-bit — the same class as BUG-023 (the emitted bytes do not match the semantics the annotation claims, and no error is raised). On the x87 side, the four rows simply change `m16!` to `m16` (the `X87_MEM_TYPES` whitelist admits `m16` in step).
 
-### D8 反汇编必须为「择优可及」的长立即数补 `strict`
+### D8 The disassembler must add `strict` for "preference-reachable" long immediates
 
-编码层择优（ADR-0025）与解码层往返（ADR-0053）在这里正面冲突：汇编器给 `add rax, 5` 挑最短的 `83 C0 05`（`ibs`），而 `48 05 05 00 00 00`（`05 id`）是**等价的另一条合法编码**。反汇编若只输出 `add rax, 0x5`，重编必然落回短形式，`assemble(disasm(x)) == x` 断裂。
+Encoding-layer preference (ADR-0025) and decoding-layer round-trip (ADR-0053) collide head-on here: the assembler picks the shortest `83 C0 05` (`ibs`) for `add rax, 5`, while `48 05 05 00 00 00` (`05 id`) is **an equivalent, equally legal encoding**. If the disassembler emits only `add rax, 0x5`, reassembly necessarily falls back to the short form, and `assemble(disasm(x)) == x` breaks.
 
-判定：**文本必须携带「我原来是长形式」这一信息**，手段是 Tatum 已有的 `strict <width>`（`syntax-v0.1.md` §9.6）——它的语义正是「只匹配这个宽度的立即数形式」，恰好表达这件事。
+Verdict: **the text must carry the information "I was originally the long form"**, and the means is Tatum's existing `strict <width>` (`syntax-v0.1.md` §9.6) — its semantics is exactly "match only the immediate form of this width", which expresses precisely this.
 
-标注条件（三条同时成立，否则文本被噪音淹没）：
+Annotation conditions (all three must hold, otherwise the text drowns in noise):
 
-1. 立即数字节数 > 1；
-2. 值在 `int8` 范围内（表里的 `ibs` 都是符号扩展，超界不可能被接走）；
-3. 同助记符下存在 `ibs` 形式，且其非立即数操作数**能接受同一个寄存器**（`mov eax, 5` 的 `C6 /0 ib` 只收 `gprm8`，不满足，因此不加）。
+1. immediate byte count > 1;
+2. value within `int8` range (the `ibs` in the table are all sign-extended, so out-of-range values cannot be taken);
+3. an `ibs` form exists under the same mnemonic and its non-immediate operands **can accept the same register** (`mov eax, 5`'s `C6 /0 ib` accepts only `gprm8`, which does not hold, so it is not annotated).
 
-第 3 条在生成期算好存进 `InsnForm.imm_short`（`tools/gen_insn_tables.py`），运行期只做 1、2 两条——避免反汇编器在候选循环里遍历同族形式。
+Condition 3 is computed at generation time and stored in `InsnForm.imm_short` (`tools/gen_insn_tables.py`); at runtime only conditions 1 and 2 are checked — avoiding a traversal of the same-family forms in the disassembler's candidate loop.
 
-**已按 TC-070 落地**（2026-11-20）：全量往返的不一致 12 → **5**，消掉的 7 条里 3 条是纯择优（`add`/`push`/`imul`），4 条是「符号立即数」——符号名仍会丢失（反汇编不知道名字），但字节宽度因此保住，往返成立。
+**Landed per TC-070** (2026-11-20): full round-trip mismatches went 12 → **5**; of the 7 eliminated, 3 are pure preference (`add`/`push`/`imul`) and 4 are "symbolic immediates" — the symbol name is still lost (the disassembler does not know the name), but the byte width is preserved, so the round trip holds.
 
-## 3. 备选方案与否决理由
-| 方案 | 否决理由 |
+## 3. Alternatives and rejection reasons
+| Approach | Rejection reason |
 | --- | --- |
-| 数值评分（操作数精确度、模板特异性…） | 无参照实现（NASM 的 `MOK_FUZZY*` 从未被赋值）；分数跨形式不可比，一次数据改动就可能让别的助记符换形式且不可预测；本仓 `IMM_RANK` 能成立是因为立即数「窄=短」单调，宽度没有这个性质 |
-| 加 `priority=` 字段 | ADR-0002 §3 已否决：与行序并存即两处真相 |
-| 逐对「可合一裁决表」+ 生成期强制登记 | 实测 632 / 379 对（D3），误报率使其不可维护；且模型必须复刻匹配器全部语义门才可靠 |
-| 运行期 `smsize` 求交 + 唯一性 | NASM 成立的前提是数据自带尺寸规格列，本仓没有（D4）；补齐是独立 ADR 的体量 |
-| 运行时 `-O` 档 / 环境变量 | 破坏「同源同字节」，语料回归与 NASM 对拍失去可比性（D5） |
-| 通用「收集候选取最短」 | ADR-0032 D3 已否决（发射要区分「试编失败」与「真写错」），不重开 |
-| 运行时静默试编当选择器 | 需 silent emit 路径；把「谁赢」变成运行期推断，诊断无法复现 |
-| 给操作数宽度定全局秩 | 反例成对：`push [rax]` 取宽（模式默认）、`mov [rax], es` 取窄（`66 8C 00`），取向相反 |
-| 继续靠注释维持行序 | 缺口成本已发生（TC-067 的宽度归属只能靠读注释发现），且无法校验 |
-| MASM 式「宽度定不下来就拒绝汇编」（`A2023 instruction operand must have size`） | 三家里最便宜的一条路（只需判「宽度定了没有」，不需证「两候选等价」）。但它的拒收集合混了两类：`inc [rax]` 是**真多解**（`FE 00`/`FF 00`/`48 FF 00`），拒收正确；`call [rax]`/`setz [rax]`/`fld [rax]` 的长模式宽度**唯一**，再要求标注不消除任何歧义，只是少一种写法（MASM 自己对同为由模式定宽的 `push [rax]` 又收了）。**只借它的诊断分级，不借它的拒收口径**。「宁宽勿窄」不是本仓既定原则，2026-11-20 复查后作废 |
+| Numeric scoring (operand exactness, template specificity…) | No reference implementation (NASM's `MOK_FUZZY*` is never assigned); scores are incomparable across forms, and a single data change may unpredictably switch another mnemonic's form; this repository's `IMM_RANK` works because immediates are monotonic ("narrower = shorter"), which width does not have |
+| Add a `priority=` field | ADR-0002 §3 already rejected it: coexisting with row order means two sources of truth |
+| A pairwise "merge arbitration table" + forced registration at generation time | Measured 632 / 379 pairs (D3); the false-positive rate makes it unmaintainable, and the model must reproduce every semantic gate of the matcher to be reliable |
+| Runtime `smsize` intersection + uniqueness | NASM's premise is a data column of size specifications, which this repository lacks (D4); adding it is the size of an independent ADR |
+| Runtime `-O` levels / environment variables | Breaks "same source, same bytes"; corpus regression and NASM comparison lose comparability (D5) |
+| Generic "collect candidates, take the shortest" | ADR-0032 D3 already rejected it (emission must distinguish "trial-encode failed" from "genuinely wrong"), not reopened |
+| Runtime silent trial-encoding as the selector | Requires a silent emit path; turns "who wins" into a runtime inference, and diagnostics become unreproducible |
+| Assign a global rank to operand widths | Counterexamples come in pairs: `push [rax]` takes the wide (mode default), `mov [rax], es` takes the narrow (`66 8C 00`), opposite orientations |
+| Keep maintaining row order via comments | The gap cost has already materialized (TC-067's width attribution could only be discovered by reading comments), and it cannot be checked |
+| MASM-style "refuse to assemble when the width cannot be determined" (`A2023 instruction operand must have size`) | The cheapest of the three vendors' paths (it only judges "is the width determined", not "are the two candidates equivalent"). But its rejection set mixes two kinds: `inc [rax]` is **truly multi-solution** (`FE 00`/`FF 00`/`48 FF 00`), so rejecting is right; `call [rax]`/`setz [rax]`/`fld [rax]` have a **unique** long-mode width, so forcing annotation removes no ambiguity but merely one way of writing it (MASM itself accepts `push [rax]`, also width-determined by mode). **Borrow only its diagnostic grading, not its rejection stance**. "Prefer wide over narrow" is not an established principle of this repository; retired after the 2026-11-20 review |
 
-## 4. 落地阶段
+## 4. Landing phases
 
-| 步 | 内容 | 改动面 | 风险 | 判据 |
+| Step | Content | Blast radius | Risk | Criterion |
 | --- | --- | --- | --- | --- |
-| S1 | 反汇编补 `strict`（D6） | `lang_disasm.c` + 抽出与 `emit_gpr_form` 共用的择优判据 | 低 | 往返 2701/12 → **2701/5**；`test_lang_disasm` 新用例；golden 文本同步 |
-| S2 | 宽度默认见证套件（D2） | `tests/unit/` 一组用例；`insns.dat` 零改动 | 低 | 每条见证字节与实测一致；故意重排 `r16/m16` 一行能让它红 |
-| S3 | 口径写进文档 | `design-insn-tables.md` §3 族表、`insns.dat` 头注释 | 零 | 改行序的人能看到「先跑宽度默认套件」 |
+| S1 | Add `strict` to the disassembler (D6) | `lang_disasm.c` + extract the preference criterion shared with `emit_gpr_form` | Low | Round-trip 2701/12 → **2701/5**; new `test_lang_disasm` cases; golden text synced |
+| S2 | Width-default witness suite (D2) | a group of cases in `tests/unit/`; zero change to `insns.dat` | Low | Every witness byte matches the measurement; deliberately reordering the `r16/m16` row must make it go red |
+| S3 | Write the stance into the docs | `design-insn-tables.md` §3 family table, `insns.dat` header comment | None | Anyone changing row order sees "run the width-default suite first" |
 
-S1 独立且收益立即可测；S2/S3 是同一条纪律的代码与文档两半，可合为一张卡。S2 的验收里那条「故意重排能让它红」是**负向验收**，不能省——否则套件可能覆盖不到真正的敏感点。
+S1 is independent and its benefit is immediately measurable; S2/S3 are the code and documentation halves of the same discipline and may be combined into one card. In S2's acceptance, the line "deliberate reordering must make it go red" is **negative acceptance** and cannot be skipped — otherwise the suite may not cover the truly sensitive points.
 
-**S4（运行时求交，D4）不在本轮**：前置条件（数据加尺寸规格列）自己就是一张 ADR。
+**S4 (runtime intersection, D4) is not in this round**: its prerequisite (a data column of size specifications) is itself an ADR.
 
-## 5. 负面后果
+## 5. Negative consequences
 
-- **见证套件是抽样，不是证明。** 它只覆盖被写进清单的族；新增族忘了加一条，就回到原点。缓解是 D2 的三条判据 + S2 的负向验收。
-- **它不告诉你「为什么」**，只说「字节变了」。作者仍要自己判断新的默认是否合理——这比裁决表弱，但也比 379 条噪声强。
-- **依赖行序这件事没有被消除**，只是被钉住了敏感点。要消除只能靠评分或运行期求交，两者都已在 §3 否决。
-- D6 会让反汇编文本变长，且在没有长度优化时 `strict` 是冗余语法（NASM 同样）。
-- 本 ADR 不解决「跨助记符」的别名选择（`jz`/`je`）与伪指令。
+- **The witness suite is a sample, not a proof.** It covers only the families written into the list; forget to add an entry for a new family and you are back to square one. Mitigation is D2's three criteria + S2's negative acceptance.
+- **It does not tell you "why"**, only "the bytes changed". The author still has to judge whether the new default is reasonable — weaker than an arbitration table, but also better than 379 pieces of noise.
+- **The dependence on row order is not eliminated**, only its sensitive points are pinned. Eliminating it requires scoring or runtime intersection, both already rejected in §3.
+- D6 makes disassembler text longer, and without length optimization `strict` is redundant syntax (the same is true of NASM).
+- This ADR does not address "cross-mnemonic" alias selection (`jz`/`je`) or directives.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- 出现**第二个**因行序导致的静默错码，且见证套件没覆盖到 → 说明「抽样 + 注释」不足，回到 §3 重新评估求交（含数据加尺寸规格列的代价）。
-- 上游出现 `return MOK_FUZZY`（`grep -n "return MOK_FUZZY" asm/assemble.c` 能判）→ 说明评分模型被验证过，§3 第一条的否决理由必须重写。
-- 宽度自由族增长到 > 60 条见证 → 说明抽样已接近穷举，此时应改为生成器按族表自动产出（而不是继续手写）。
-- 出现「同一份源码在不同机器/配置下字节不同」→ D5 的前提被破坏，本 ADR 失效。
+- A **second** silent wrong-code incident caused by row order occurs and the witness suite does not cover it → "sampling + comments" is insufficient; go back to §3 and re-evaluate intersection (including the cost of a size-spec column).
+- `return MOK_FUZZY` appears upstream (checkable with `grep -n "return MOK_FUZZY" asm/assemble.c`) → the scoring model has been validated, and the rejection reason in §3's first row must be rewritten.
+- The width-free families grow beyond > 60 witnesses → sampling is approaching exhaustive; switch to having the generator produce them from the family table automatically (rather than continuing to hand-write).
+- "The same source produces different bytes on different machines/configurations" occurs → D5's premise is violated and this ADR is void.
 
-## 7. 验收判据（全局，各阶段共用）
+## 7. Acceptance criteria (global, shared by all phases)
 
-- `ctest` **245/245**（Debug + Release）；
-- golden 字节**零变化**；
-- 全量往返不回退（S1 后为 `2701/5`，其余阶段不应变化）；
-- `check_insn_tables.py` 两表一致、与 NASM 3.02 逐字节对拍零差异；
-- 五道文档门禁全绿。
+- `ctest` **245/245** (Debug + Release);
+- golden bytes **zero change**;
+- full round-trip does not regress (`2701/5` after S1; the other phases should not change);
+- `check_insn_tables.py` reports the two tables consistent, byte-for-byte comparison with NASM 3.02 shows zero differences;
+- all five documentation gates green.
 
-## 8. 本次不做
+## 8. Not done this time
 
-- **L1 诊断分级**：把候选循环里四个布尔（`mode_skip`/`high_skip`/ `imm_blocked`/`bcst_mismatch`）升级成 NASM `MERR_*` 式的分类错误码。有价值（直接改善「为什么这条指令编不出来」），但与选择层正交，另卡。
+- **L1 diagnostic grading**: upgrading the four booleans in the candidate loop (`mode_skip`/`high_skip`/ `imm_blocked`/`bcst_mismatch`) into NASM `MERR_*`-style classified error codes. Valuable (it directly improves "why can't this instruction be assembled"), but orthogonal to the selection layer; a separate card.
 
-  > **已做最小版（2026-11-20，TC-068）**：候选循环新增 `width_op`——> 「内存显式宽度与形式声明冲突」优先于「末位失配」上报，且要求其余 > 操作数的**种类**都对得上（`form_matches_kinds_only`），避免把 > `mov dword [bx], cr0` 误报成宽度问题。完整的分类错误码仍另卡。
-- **运行期宽度求交**：见 D4，前置条件是一列尺寸规格。
-- **任何 `-O` 级开关**（见 D5）。
+  > **A minimal version was done (2026-11-20, TC-068)**: the candidate loop gained `width_op` — > "memory explicit width conflicts with the form declaration" is reported before "last-operand mismatch", and requires the remaining > operands' **kinds** to all match (`form_matches_kinds_only`), avoiding reporting > `mov dword [bx], cr0` as a width problem. Full classified error codes are still a separate card.
+- **Runtime width intersection**: see D4; the prerequisite is a size-spec column.
+- **Any `-O` level switch** (see D5).
 
-## 9. 修订记录
+## 9. Revision history
 
-### 0.7（2026-11-20，D8 落地：TC-070）
+### 0.7 (2026-11-20, D8 landed: TC-070)
 
-新增 D8：反汇编对「能被 imm8 形式接走」的长立即数输出 `strict <w>`。编码层择优（ADR-0025）与解码层往返（ADR-0053）的正面冲突由此化解。
+Added D8: the disassembler emits `strict <w>` for long immediates that "can be taken by an imm8 form". This resolves the head-on conflict between encoding-layer preference (ADR-0025) and decoding-layer round-trip (ADR-0053).
 
-- 判据三条：字节数 > 1、值在 int8、同族 `ibs` 形式的操作数兼容。第三条在生成期算成 `InsnForm.imm_short`，运行期只判前两条。
-- 全量往返 12 → **5**（`ok` 2712 → **2719**）：消掉的 7 条 = 3 条纯择优（`add`/`push`/`imul`）+ 4 条符号立即数（符号名仍丢，但宽度保住）。
-- 剩余 5 条全是真边界：`rip-rel` 4、cpu 门控 1。
-- `mov eax, 5` 一类**不**标（`C6 /0 ib` 只收 `gprm8`），否则反汇编文本会被 `strict` 淹没——这条边界是本次最容易做错的地方。
+- Three criteria: byte count > 1, value in int8, operands of the same-family `ibs` form compatible. The third is computed at generation time into `InsnForm.imm_short`; at runtime only the first two are checked.
+- Full round-trip 12 → **5** (`ok` 2712 → **2719**): the 7 eliminated = 3 pure preference (`add`/`push`/`imul`) + 4 symbolic immediates (the symbol name is still lost, but the width is preserved).
+- The remaining 5 are all true boundaries: `rip-rel` 4, cpu gating 1.
+- `mov eax, 5` and the like are **not** annotated (`C6 /0 ib` accepts only `gprm8`), otherwise disassembler text would drown in `strict` — this boundary is the easiest place to err in this round.
 
-### 0.6（2026-11-20，D7 落地：TC-069）
+### 0.6 (2026-11-20, D7 landed: TC-069)
 
-D7 的「宽度唯一不强制标注」从口径变成实现。枚举出 34 个宽度唯一的助记符（30 条 `setcc` + 4 条 x87 控制字/状态字），29 个真多解保持报错。
+D7's "when the width is unique, do not force annotation" moved from a stance to an implementation. 34 unique-width mnemonics were enumerated (30 `setcc` + 4 x87 control/status words), and the 29 true multiple solutions keep erroring.
 
-- **新增类型词 `r8/m8`**（`K_VPATH, reg_w = 1, mem_w = 1`），只给 `setcc` 用。不能改 `gprm8`：它被 `inc`/`dec`/`neg`/`not`/`imul`/`mul`/`div`/`idiv` 共用，那些各有 `gprmW` 的 16/32/64 档，改成「默认 8 位」会让 `inc [rax]` 静默编成 `FE 00`。
-- **x87 四条改 `m16!` → `m16`**，`X87_MEM_TYPES` 白名单同步放行 `m16`。`fnstsw`/`fstsw` 原先报的是「must be 'ax'」（`ax` 形式在同一位置先失配，抢走了诊断），放开后消失。
-- **反汇编零改动**：仍输出显式宽度（`sete byte [rax]`），往返不变。
+- **New type word `r8/m8`** (`K_VPATH, reg_w = 1, mem_w = 1`), used only for `setcc`. `gprm8` cannot be changed: it is shared by `inc`/`dec`/`neg`/`not`/`imul`/`mul`/`div`/`idiv`, which each have `gprmW` at 16/32/64, and making it "default 8-bit" would silently assemble `inc [rax]` as `FE 00`.
+- **The four x87 rows change `m16!` → `m16`**, and the `X87_MEM_TYPES` whitelist admits `m16` in step. `fnstsw`/`fstsw` previously reported "must be 'ax'" (the `ax` form mismatched first at the same position and stole the diagnostic); after the relaxation it disappears.
+- **Zero disassembler changes**: it still emits explicit widths (`sete byte [rax]`), and the round trip is unchanged.
 
-### 0.5（2026-11-20，取证判据的层级与 TC-068）
+### 0.5 (2026-11-20, the hierarchy of evidence criteria and TC-068)
 
-用户质疑「为什么用 iced 作为判据，它也不是权威」。复查后**撤回 0.3 第 2 条**，并把「判据来源的层级」写进本 ADR（**决策不变，D7 新增**）：
+The user questioned "why use iced as the criterion, it is not authoritative either". After review, **clause 2 of 0.3 was retracted**, and "the hierarchy of criterion sources" was written into this ADR (**decision unchanged, D7 added**):
 
-1. **0.3 第 2 条有两处错**：
-   - **事实错**：`mov eax, ebx` 的 `8B C3` 是 `MOV_R32_RM32`、`89 D8` 是 `MOV_RM32_R32`，**不是**同一条 iced 码。按原判据，这两条公认的等价编码会被判成「不等价」。
-   - **层级错**：iced 是第三方实现，`Code` 枚举的粒度由它的 Decoder 分派决定，比手册的形式行更细；`memory_size` 是它的注解字段。它可以当第二意见，不能当权威。它在本仓已经自相矛盾过一次：`8C 00` 的 `Code` 名带 32，`memory_size` 却是 2，当年只读了名字（ADR-0018 §1.2 的订正）。
-2. **判据层级写死**（以后取证照此顺序，前面的能判就不看后面的）：
-   | 级 | 来源 | 用途 | 成本 |
+1. **Clause 2 of 0.3 had two errors**:
+   - **Factual error**: `mov eax, ebx`'s `8B C3` is `MOV_R32_RM32` and `89 D8` is `MOV_RM32_R32`, **not** the same iced code. By the original criterion, these two widely accepted equivalent encodings would be judged "not equivalent".
+   - **Hierarchy error**: iced is a third-party implementation; the granularity of its `Code` enum is decided by its Decoder dispatch, finer than the manual's form rows; `memory_size` is its annotation field. It can serve as a second opinion, not as authority. It has already contradicted itself once in this repository: the `Code` name for `8C 00` carries 32 while `memory_size` is 2; at the time only the name was read (the correction in ADR-0018 §1.2).
+2. **The criterion hierarchy is pinned down** (future evidence-gathering follows this order; if an earlier level can decide, do not look at later ones):
+   | Level | Source | Use | Cost |
    | --- | --- | --- | --- |
-   | 1 | **硬件实测**（填 `0xFF` 执行后读回，`temp/masm/hwprobe/`） | 「写几个字节」「置不置高位」这类行为事实 | 一次脚手架，之后每条几秒 |
-   | 2 | **手册形式表**（Intel SDM / AMD APM；3DNow! 用 AMD） | 形式行、操作数类型声明（`r/m16`、`r64/m16`） | 查表 |
-   | 3 | **参考实现**（NASM 3.02 / MASM 14.51） | 逐字节对拍基线 | 有现成脚本 |
-   | 4 | **解码器**（iced 等） | 交叉检查、机读索引 | 一行代码 |
-   第 3/4 级**不构成标准**：三家在等价编码上各选各的（§3 首行），解码器的枚举粒度也是它自己的事。
-3. **`equivalent` 的定义回到语义级**：不同形式行 / 不同编码，执行后架构状态相同。判定靠「同一助记符 + 同一操作数 + 结果相同」的推理，再用 golden 锁字节。`89 D8` vs `8B C3`、`8C C0` vs `48 8C C0`（寄存器目的，都零扩展）都属此类；`8C 00` vs `66 8C 00` 不是（两者的内存语义相同，但字节不同且 Tatum 只产后者）。
-4. **§9 的五条建议逐条落地**：
-   - ①「真多解必须报错、宽度唯一不强制标注」→ 写成 **D7**，并已按 **TC-069** 落地（34 个宽度唯一助记符放开，29 个真多解保持报错）；
-   - ①′「反汇编补 `strict` 以保往返」→ 写成 **D8**，已按 **TC-070** 落地（择优可及的长立即数标 `strict dword`，全量往返 12 → 5）；
-   - ②诊断分级 → **最小落地**：宽度冲突优先于末位类型失配（`mov dword [rax], es` 原先报「操作数 2 必须是通用寄存器」），见 §8 的追加说明；完整三段分级仍另卡；
-   - ③等价判据 → 见本条 1-3；
-   - ④见证套件三格 → 已落地在 `test_lang_asm.c` 的「宽度默认的见证套件」（`mov word [rax], es` / `mov dword [rax], es` 负例 / `mov eax, ebx`）；
-   - ⑤跨家基线分家 → 维持 `nasm_diff` 与 iced 分开；MASM 的白名单起点是 `comparison/masm-matching-model-2026-11.md` §6，不新增代码。
+   | 1 | **Hardware measurement** (fill with `0xFF`, execute, read back; `temp/masm/hwprobe/`) | behavioral facts such as "how many bytes are written" and "is the high bit set" | one scaffold, then seconds per item |
+   | 2 | **Manual form tables** (Intel SDM / AMD APM; AMD for 3DNow!) | form rows, operand type declarations (`r/m16`, `r64/m16`) | table lookup |
+   | 3 | **Reference implementations** (NASM 3.02 / MASM 14.51) | byte-for-byte comparison baseline | existing scripts |
+   | 4 | **Decoders** (iced etc.) | cross-check, machine-readable index | one line of code |
+   Levels 3/4 **do not constitute a standard**: the three vendors each choose their own on equivalent encodings (§3 first row), and a decoder's enum granularity is its own business.
+3. **The definition of `equivalent` returns to the semantic level**: different form rows / different encodings that leave the architectural state identical after execution. The judgment relies on reasoning "same mnemonic + same operands + same result", then pins the bytes with a golden. `89 D8` vs `8B C3`, `8C C0` vs `48 8C C0` (register destination, both zero-extend) belong here; `8C 00` vs `66 8C 00` do not (their memory semantics are the same, but the bytes differ and Tatum emits only the latter).
+4. **The five suggestions in §9 landed one by one**:
+   - ① "true multiple solutions must error, unique widths are not force-annotated" → written as **D7**, and landed per **TC-069** (34 unique-width mnemonics relaxed, 29 true multiple solutions still erroring);
+   - ①′ "add `strict` to the disassembler to preserve round-trip" → written as **D8**, landed per **TC-070** (preference-reachable long immediates annotated `strict dword`, full round-trip 12 → 5);
+   - ② diagnostic grading → **minimal landing**: width conflicts take precedence over last-operand type mismatch (`mov dword [rax], es` previously reported "operand 2 must be a general-purpose register"), see the appended note in §8; full three-tier grading remains a separate card;
+   - ③ equivalence criterion → see clauses 1-3 of this item;
+   - ④ three cells of the witness suite → landed in `test_lang_asm.c`'s "width-default witness suite" (`mov word [rax], es` / `mov dword [rax], es` negative / `mov eax, ebx`);
+   - ⑤ cross-vendor baselines kept separate → keep `nasm_diff` and iced separate; MASM's whitelist starting point is `comparison/masm-matching-model-2026-11.md` §6, with no new code.
 
-附带订正：TC-067 曾把 `mov dword [rax], es` / `mov qword [rax], es` 判为「比 NASM 宽、可以接受」。按硬件实测（ADR-0018 §1.4）那是形式声明写错，已由 TC-068 收回 `m16` 并改为报错（BUG-023）。
+Side correction: TC-067 once judged `mov dword [rax], es` / `mov qword [rax], es` as "wider than NASM, acceptable". Per hardware measurement (ADR-0018 §1.4) that was a mis-written form declaration, and TC-068 withdrew `m16` and changed it to an error (BUG-023).
 
-### 0.4（2026-11-20，归档复查）
+### 0.4 (2026-11-20, archival review)
 
-报告归档时复查措辞与实证，三处订正（**决策不变**）：
+On archiving the report, wording and evidence were reviewed; three corrections (**decision unchanged**):
 
-1. **「宁宽勿窄」作废**。§3 备选表原先用「与『宁宽勿窄』的既有口径矛盾」否决 MASM 式拒收——复查全仓，该措辞只出现在本轮自述的三处（TC-067 开发日志、本 ADR、MASM 报告），**没有任何 ADR / 需求 / 流程文档**定过这条原则，不能当判据。理由改成可验证的两分：`inc [rax]` 一类是**真多解**（`FE 00`/`FF 00`/`48 FF 00`），拒收正确，Tatum 今天也拒收；`call [rax]`、`setz [rax]`、`fld [rax]` 的长模式宽度**唯一**，强制标注不消除歧义，只是少一种写法（MASM 自己对 `push [rax]` 又收了）。
-2. **「多收写法」本身不是收益**：TC-067 让 `mov dword [rax], es` / `mov qword [rax], es` 通过，实际内存侧恒写 2 字节（iced `memory_size = 2`），标注不生效，已登记 BUG-023。D2 见证套件因此要断言**真实写入宽度**，而不只是断言前缀字节；那两格在 BUG-023 修复前应写成**期望报错**。
-3. **取证脚本转正**：报告引用的探针落进 [`tools/probes/`](../../tools/probes/)，只写 `temp/probes/`、不进 CTest；被否证的静态交集模型作为反例留档（`insn_overlap_dryrun.py`）。
+1. **"Prefer wide over narrow" retired**. §3's alternatives table previously rejected MASM-style rejection with "contradicts the established stance of 'prefer wide over narrow'" — a full-repo review found that phrase only in three places of this round's own narrative (TC-067 dev log, this ADR, the MASM report), and **no ADR / requirement / process document** ever established it, so it cannot serve as a criterion. The reason was changed to a verifiable split: `inc [rax]` and the like are **truly multi-solution** (`FE 00`/`FF 00`/`48 FF 00`), so rejecting is correct, and Tatum rejects them today; `call [rax]`, `setz [rax]`, `fld [rax]` have a **unique** long-mode width, so forcing annotation removes no ambiguity but merely one way of writing it (MASM itself accepts `push [rax]`).
+2. **"Accepting more spellings" is itself not a benefit**: TC-067 let `mov dword [rax], es` / `mov qword [rax], es` through, but the memory side always writes 2 bytes (iced `memory_size = 2`), the annotation has no effect, and BUG-023 was logged. D2's witness suite must therefore assert the **actual written width**, not just the prefix bytes; those two cells should be written as **expected errors** until BUG-023 is fixed.
+3. **The evidence scripts were promoted**: the probes cited by the report went into [`tools/probes/`](../../tools/probes/), writing only to `temp/probes/` and not into CTest; the disproven static intersection model is archived as a counterexample (`insn_overlap_dryrun.py`).
 
-### 0.3（2026-11-20，MASM 取证后）
+### 0.3 (2026-11-20, after MASM evidence)
 
-补上第三家的实证（[`comparison/masm-matching-model-2026-11.md`](../comparison/masm-matching-model-2026-11.md)，VS 2026 / `ml64 14.51.36260.0`，无公开源码，走诊断串表 + 行为探针 + 三方对拍）。**结论不变，但三条判据被具体化：**
+Added the third vendor's evidence ([`comparison/masm-matching-model-2026-11.md`](../comparison/masm-matching-model-2026-11.md), VS 2026 / `ml64 14.51.36260.0`, no public source, via diagnostic string tables + behavioral probes + three-way comparison). **Conclusion unchanged, but three criteria were made concrete:**
 
-1. **「不评分」从两家变三家**：MASM 的 34 条 `instruction/operand` 诊断里没有 `ambiguous`/`best match`/`score` 一类串；宽度定不下来直接 `A2023`。三家对歧义的处理是三种手段（Tatum 行序 / NASM 求交判唯一 / MASM 拒收），**没有一家评分**——§3 首行否决理由由「无参照实现」升级为「三家均无」。
-2. **`equivalent` 的判定口径改为「同一 iced 码」**（比 D2 原先设想的 silent 试编便宜一个数量级）：`8C 00` 与 `66 8C 00` 是两条不同 iced 码（`MOV_R32M16_SREG` / `MOV_RM16_SREG`），故**不是**等价，只是「内存语义相同」；而 `mov eax, ebx` 的 `8B C3` 与 `89 D8` 都是 `MOV_R32_RM32`，才是真等价。
-3. **D2 的见证套件加三格**：`mov word [rax], es`、`mov dword [rax], es`、`mov eax, ebx`——这三格三家字节各不相同（MASM `8C 00` / NASM `8C 00` / Tatum `66 8C 00`；方向位 `8B C3` vs `89 D8`），一旦有人按别家字节「修正」Tatum，只有 golden 能挡住。
+1. **"No scoring" went from two vendors to three**: MASM's 34 `instruction/operand` diagnostics contain no `ambiguous`/`best match`/`score` strings; an undeterminable width is simply `A2023`. The three vendors handle ambiguity with three means (Tatum row order / NASM intersection-and-uniqueness / MASM rejection), **none of them scores** — §3's first-row rejection reason was upgraded from "no reference implementation" to "none of the three has one".
+2. **The `equivalent` criterion was changed to "same iced code"** (an order of magnitude cheaper than D2's originally envisioned silent trial-encode): `8C 00` and `66 8C 00` are two different iced codes (`MOV_R32M16_SREG` / `MOV_RM16_SREG`), so they are **not** equivalent, only "same memory semantics"; while `mov eax, ebx`'s `8B C3` and `89 D8` are both `MOV_R32_RM32`, which is true equivalence.
+3. **D2's witness suite gained three cells**: `mov word [rax], es`, `mov dword [rax], es`, `mov eax, ebx` — these three cells have different bytes across the three vendors (MASM `8C 00` / NASM `8C 00` / Tatum `66 8C 00`; direction bit `8B C3` vs `89 D8`); if anyone "corrects" Tatum per another vendor's bytes, only the golden can stop it.
 
-**新增候选项（并入 S2，不改字节）**：把 `match_insn_op` 的返回值从 `MATCH_OK / MATCH_KIND / MATCH_WIDTH` 扩成分级错误码（类型不匹配 / 宽度不可定 / 宽度冲突 / 能力门控 / 立即数值域），对应 MASM 前两段诊断。纯诊断收益，不动编码路径。
+**New candidate (merged into S2, no byte change)**: expand `match_insn_op`'s return value from `MATCH_OK / MATCH_KIND / MATCH_WIDTH` into classified error codes (type mismatch / width undeterminable / width conflict / capability gating / immediate out of range), corresponding to MASM's first two diagnostic segments. Pure diagnostic benefit, no change to the encoding path.
 
-### 0.2（2026-11-20，提出当日）
+### 0.2 (2026-11-20, the day it was proposed)
 
-初稿（0.1）的 D2/D3 是「`tools/insn_collisions.txt` 逐对裁决表 + 生成期强制登记 + 见证字节对拍」。实现 dry-run 后否决，改为 D2 的「宽度默认见证套件」，理由见 D3 三条：
+The first draft (0.1) had D2/D3 as "`tools/insn_collisions.txt` pairwise arbitration table + forced registration at generation time + witness byte comparison". It was rejected after a dry-run implementation and replaced by D2's "width-default witness suite", for the three reasons in D3:
 
-| 版本 | 模型 | 结果 |
+| Version | Model | Result |
 | --- | --- | --- |
-| 0.1 初版模型 | `kind + reg_w + mem_w` | 632 对 / 279 助记符 |
-| 0.1 补 `F_NO_BYTE`/`F_MEM_REQ`/`F_FAR` | 再加「裸内存宽度不同」过滤 | 379 对 / 190 助记符 |
-| 0.2 | 放弃静态模型，改用见证套件 | 约 30 条断言，零生成器改动 |
+| 0.1 first model | `kind + reg_w + mem_w` | 632 pairs / 279 mnemonics |
+| 0.1 + `F_NO_BYTE`/`F_MEM_REQ`/`F_FAR` | plus a "bare-memory width differs" filter | 379 pairs / 190 mnemonics |
+| 0.2 | abandon the static model, switch to the witness suite | about 30 assertions, zero generator changes |
 
-触发修订的两条实测反证：`inc [rax]` 报 `operand size required`（GPR 族裸内存不是宽度自由，初版模型把它当自由）、`push [rax]` = `FF 30` 但初版模型检不出 `m16` 与 `m64` 的可合一（两者的 `mem_w` 不相交，实际都接受裸内存）。
+Two measured counterexamples triggered the revision: `inc [rax]` reports `operand size required` (bare memory in the GPR family is not width-free; the first model treated it as free), and `push [rax]` = `FF 30` but the first model could not detect that `m16` and `m64` are mergeable (their `mem_w` are disjoint, yet both accept bare memory).

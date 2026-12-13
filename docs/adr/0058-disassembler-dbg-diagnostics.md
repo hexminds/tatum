@@ -1,113 +1,113 @@
 ---
-title: 反汇编与交互前端的诊断（DS / DB）
+title: Diagnostics in the disassembler and the interactive frontend (DS / DB)
 doc_id: ADR-0058
 adr_id: ADR-0058
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0058 反汇编与交互前端的诊断（`DS` / `DB`）
+# ADR-0058 Diagnostics in the disassembler and the interactive frontend (`DS` / `DB`)
 
-- 状态：Accepted（2026-11-21，D1–D9 经用户卡片确认）
-- 相关：`ADR-0056`（诊断码与分级）、`ADR-0057`（按码抑制）、`ADR-0053`（反汇编共享数据表）、`ADR-0052`（`tatum-dbg`）、`design-disassembler.md` §7/§8、`diagnostics.md`、`reference/tatum-dbg.md`
-- 上游：ADR-0056 D1 的 11 个前缀里 `DS`/`DB` 仍为零码；ADR-0056 D2「无码输出路径已删除」在这两个模块上尚未落地
+- Status: Accepted (2026-11-21, D1–D9 confirmed via a user card)
+- Related: `ADR-0056` (diagnostic codes and grading), `ADR-0057` (per-code suppression), `ADR-0053` (shared data table for the disassembler), `ADR-0052` (`tatum-dbg`), `design-disassembler.md` §7/§8, `diagnostics.md`, `reference/tatum-dbg.md`
+- Upstream: among the 11 prefixes in ADR-0056 D1, `DS`/`DB` still have zero codes; ADR-0056 D2's "code-less output path has been deleted" has not yet landed in these two modules
 
-## 1. 背景
+## 1. Background
 
-ADR-0056 把「码是必需契约」写死，TC-080 删掉了无码输出路径，TC-079 报出覆盖率 592/592 = 100%。但那个 100% 的口径是**统计 `diag_*` 调用点**，不包括裸 `fprintf(stderr, ...)`。实测 `src/` 下还剩 **27 处**裸 stderr 输出：`dbg.c` 23 处、`disasm_cmd.c` 4 处（`diag.c` 的 4 处在渲染器内，合法）。也就是说 DS/DB 两个前缀不是「等新功能」，而是**已经存在的无码出口**被统计盲区挡在门禁之外。
+ADR-0056 pinned down "codes are a mandatory contract", TC-080 deleted the code-less output paths, and TC-079 reported coverage 592/592 = 100%. But that 100% counts **`diag_*` call sites**, excluding raw `fprintf(stderr, ...)`. Measured, `src/` still has **27 raw stderr outputs**: 23 in `dbg.c`, 4 in `disasm_cmd.c` (the 4 in `diag.c` are inside the renderer and legal). That is, the DS/DB prefixes are not "awaiting new features"; they are **already-existing code-less exits** kept outside the gate by a statistics blind spot.
 
-第二个缺口更严重：**反汇编器的「未识别」完全静默**。`lang_disasm_one()` 的设计是「永不失败」，认不出就退成 `db 0xXX`，上层只拿到一个 `known = 0` 布尔。实测 `--disasm-bits 32` 处理 `90 66 8E C0 D6 66 67`：
+The second gap is worse: **the disassembler's "unrecognized" is completely silent**. `lang_disasm_one()` is designed to "never fail"; when it cannot recognize, it degrades to `db 0xXX`, and the upper layer only gets a `known = 0` boolean. Measured, `--disasm-bits 32` processing `90 66 8E C0 D6 66 67`:
 
 ```text
 00000000  90                       nop
 00000001  66 8E                    db 0x66, 0x8E
-00000003  C0 D6 66                 rcl dh, 0x66     ← 在指令中间重同步
+00000003  C0 D6 66                 rcl dh, 0x66     ← resynchronizes mid-instruction
 00000006  67                       db 0x67
 ```
 
-`66 8E` 认不出后只吃掉 2 字节便重新同步，把紧随的数据解成了一条不存在的 `rcl dh, 0x66`。**stderr 一个字都没有，退出码 0**。`known = 0` 这一个布尔混了四种性质完全不同的情况：
+After failing to recognize `66 8E` it consumes only 2 bytes then resynchronizes, decoding the following data into a nonexistent `rcl dh, 0x66`. **Not a word on stderr, exit code 0**. The single `known = 0` boolean mixes four cases of completely different nature:
 
-| 情况 | 代码路径 | 用户该怎么处理 |
+| Case | Code path | What the user should do |
 | --- | --- | --- |
-| 未知操作码 | 没有任何形式匹配 | 这段可能根本不是代码 |
-| 指令截断 | `trunc:` 标号，剩余字节不够 | 文件被截了，或起点不对 |
-| 只有前缀、没有操作码 | `!scan_prefixes(&c)` | 同上 |
-| 解码成功但 Tatum 汇编不回原字节 | `store_mem_width_differs` / `unrep_len` | 二进制来自别的汇编器，属语法表达力边界 |
+| Unknown opcode | no form matches | this region may not be code at all |
+| Instruction truncated | `trunc:` label, not enough bytes left | the file was truncated, or the start is wrong |
+| Only prefixes, no opcode | `!scan_prefixes(&c)` | same as above |
+| Decodes but Tatum cannot assemble back to the original bytes | `store_mem_width_differs` / `unrep_len` | the binary came from another assembler, a syntax-expressiveness boundary |
 
-前两类是「这段不是合法 x86」，后两类是「是合法 x86，但不是 Tatum 能写出来的」——混在一起，用户既无法判断问题性质，也不知道该不该继续读这份清单。
+The first two are "this region is not valid x86"; the latter two are "it is valid x86, just not something Tatum can write" — mixed together, the user can neither judge the nature of the problem nor know whether to keep reading the listing.
 
-第三个小缺口：`tatum-dbg` 的 23 处工具级消息（`tatum-dbg: unknown command
-'x'`）没有级别、没有码，与同进程里走 `dbg_sink` 的汇编诊断
-（`<dbg>:3: error[AS014]: ...`）是两套形态。
+The third small gap: `tatum-dbg`'s 23 tool-level messages (`tatum-dbg: unknown command
+'x'`) have no level and no code, and are a second form alongside the assembly diagnostics going through `dbg_sink`
+in the same process (`<dbg>:3: error[AS014]: ...`).
 
-## 2. 决策
+## 2. Decision
 
-**D1 引擎只多一个「原因」，不改「永不失败」契约。**
+**D1 The engine adds only a "reason"; the "never fail" contract is unchanged.**
 
-`LangDisasmInsn` 增加字段
+`LangDisasmInsn` gains a field
 
 ```c
-/* 未识别的原因（ADR-0058 D2）。known == 1 时恒为 DS_REASON_NONE。 */
+/* Reason for non-recognition (ADR-0058 D2). Always DS_REASON_NONE when known == 1. */
 int reason;
 ```
 
-取值 `LANG_DISASM_OK / UNKNOWN / TRUNCATED / PREFIX_ONLY / UNENCODABLE`。
+valued `LANG_DISASM_OK / UNKNOWN / TRUNCATED / PREFIX_ONLY / UNENCODABLE`.
 
-`lang_disasm_one()` 的返回长度契约、`known` 语义、`db` 的输出形态**全部不变**：反汇编器依旧没有「错误」这个出口（`design-disassembler.md` §8）。`reason` 只是把已有的四条内部路径如实上报，日志与统计完全由出口层决定。
+`lang_disasm_one()`'s return-length contract, `known` semantics, and `db`'s output shape are **all unchanged**: the disassembler still has no "error" exit (`design-disassembler.md` §8). `reason` merely reports the existing four internal paths truthfully; logging and statistics are entirely decided by the exit layer.
 
-不把原因写进 `db` 文本（`db 0x66 ; unknown`）——文本必须始终能被 Tatum 重新汇编出相同字节，注释会破坏往返判据。
+The reason is not written into the `db` text (`db 0x66 ; unknown`) — the text must always be reassemblable by Tatum to the same bytes, and a comment would break the round-trip criterion.
 
-**D2 四类未识别各一个码，另加一个汇总码，全部是 `warning`。**
+**D2 One code per unrecognized class, plus one summary code, all `warning`.**
 
-| 码 | 级别 | 触发 | 消息形态（英文，与既有诊断一致） |
+| Code | Level | Trigger | Message shape (English, consistent with existing diagnostics) |
 | --- | --- | --- | --- |
-| `DS001` | warning | 没有任何形式匹配 | `no instruction matches 0x66 0x8E` |
-| `DS002` | warning | 剩余字节不够构成一条指令 | `instruction truncated: 3 of 5 bytes available` |
-| `DS003` | warning | 有前缀但没有操作码 | `prefix byte 0x67 with no following opcode` |
-| `DS004` | warning | 解码成功但 Tatum 汇编不回原字节 | `bytes 0x66 0x8E 0xC0 are valid x86 but not expressible in tatum syntax` |
-| `DS005` | warning | 运行结束时的汇总 | `3 of 7 bytes (42.9%) left as data: DS001 x2, DS003 x1` |
+| `DS001` | warning | no form matches | `no instruction matches 0x66 0x8E` |
+| `DS002` | warning | not enough bytes left for an instruction | `instruction truncated: 3 of 5 bytes available` |
+| `DS003` | warning | prefixes but no opcode | `prefix byte 0x67 with no following opcode` |
+| `DS004` | warning | decodes but Tatum cannot assemble back to the original bytes | `bytes 0x66 0x8E 0xC0 are valid x86 but not expressible in tatum syntax` |
+| `DS005` | warning | summary at end of run | `3 of 7 bytes (42.9%) left as data: DS001 x2, DS003 x1` |
 
-四类分开的理由是**处置完全不同**（见 §1 的表）：把 DS001 与 DS004 合并会让「这段不是代码」和「这段是代码只是 Tatum 写不出来」失去区分，而后者正是 `design-disassembler.md` §8.1 一直在维护的那类边界。
+The four classes are separated because **their handling is completely different** (see the table in §1): merging DS001 and DS004 would erase the distinction between "this is not code" and "this is code, Tatum just cannot write it", and the latter is exactly the kind of boundary that `design-disassembler.md` §8.1 has been maintaining.
 
-`DS005` 的百分比 `P` 保留一位小数；分母是本次输入的字节总数，分子是所有 `db` 序列长度之和（DS002/DS003 吃掉的字节也计入）。
+`DS005`'s percentage `P` keeps one decimal place; the denominator is the total number of input bytes this run, and the numerator is the sum of all `db` sequence lengths (bytes consumed by DS002/DS003 are also counted).
 
-`disasm_cmd.c` 现有的 4 处裸输出改用**既有** IO 码，不新增码：打不开输入 = `IO006`、`malloc/realloc` 失败 = `IO001`、读取失败 = `IO005`。级别 `error`，退出码 1 与现在一致。
+The 4 existing raw outputs in `disasm_cmd.c` switch to **existing** IO codes, with no new codes: cannot open input = `IO006`, `malloc/realloc` failure = `IO001`, read failure = `IO005`. Level `error`, exit code 1 as now.
 
-**D3 坐标是「输入文件 + 字节偏移」，渲染 `file:+0x1A:`。**
+**D3 The coordinate is "input file + byte offset", rendered `file:+0x1A:`.**
 
-反汇编没有源码行号，硬套 `line` 会渲染出 `s.bin:1:` 这种看着像行号、其实是偏移的坐标。ADR-0052 D6 已经把「会话序号」当作 `tatum-dbg` 的坐标（理由：INV-06 要的是**可定位的坐标**，不是「磁盘行号」），本 ADR 沿用同一判断：对反汇编，最自然的坐标是字节偏移。
+The disassembler has no source line numbers; forcing `line` would render coordinates like `s.bin:1:` that look like line numbers but are actually offsets. ADR-0052 D6 already treats "session sequence number" as `tatum-dbg`'s coordinate (rationale: INV-06 wants **a locatable coordinate**, not "a disk line number"), and this ADR follows the same judgment: for disassembly, the most natural coordinate is the byte offset.
 
-实现上**不动 `diag.c`、不动 `TatumDiagSink` 签名**：`disasm_cmd.c` 自带一个 `disasm_sink()`（与 `dbg.c` 的 `dbg_sink` 同一模式），`diag_bind` 之后所有 DS 诊断都经它渲染：
+Implementation-wise **`diag.c` is untouched and the `TatumDiagSink` signature is untouched**: `disasm_cmd.c` carries its own `disasm_sink()` (the same pattern as `dbg.c`'s `dbg_sink`), and after `diag_bind` all DS diagnostics render through it:
 
 ```text
 s.bin:+0x1: warning[DS001]: no instruction matches 0x66 0x8E
 ```
 
-偏移用大写十六进制、带 `+0x` 前缀、**不补零**（`%X` 直出），与清单地址列同为十六进制便于和行对齐。`line` 字段在 disasm 上下文里承载偏移（`DIAG_MAX_OFFSET =
-INT_MAX` 为上限，超过即退化为无位置形态），这条约定只写在 `disasm_cmd.c`，不改
-公共头。
+The offset is uppercase hex, prefixed `+0x`, **not zero-padded** (direct `%X`), hex like the listing's address column so it aligns with lines. The `line` field carries the offset in the disasm context (with `DIAG_MAX_OFFSET =
+INT_MAX` as the upper bound, beyond which it degrades to the positionless form); this convention is written only in `disasm_cmd.c` and does not change
+the public header.
 
-**空位置用 `-1` 而不是 `0`**：`line == 0` 在 `diag` 的公共语义里表示「无行号」，但偏移 `0` 是合法坐标（文件头第一个字节认不出是最常见的情形），两者只能用符号区分。因此 `disasm_sink` 判 `line >= 0` 就渲染偏移、`line < 0` 才退化成无位置形态；汇总行故意传 `-1`（它不是某个字节的坐标，而是整份输入的统计）。这条是落地时发现的：最初按 `line > 0` 判，`8C 00` 这种「第一个字节就写不出」的输入永远丢坐标。
+**Empty position uses `-1`, not `0`**: `line == 0` in `diag`'s public semantics means "no line number", but offset `0` is a legal coordinate (the first byte of the file being unrecognized is the most common case), and the two can only be told apart by sign. Therefore `disasm_sink` renders the offset when `line >= 0` and degrades to the positionless form only when `line < 0`; the summary line deliberately passes `-1` (it is not the coordinate of some byte, but a statistic of the whole input). This was discovered during landing: it was originally judged by `line > 0`, so input like `8C 00` — "the first byte cannot be written" — always lost its coordinate.
 
-**D4 默认开，按「类」聚合：每类只报首条 + 运行末尾一行汇总。**
+**D4 On by default, aggregated by "class": report only the first of each class + one summary line at the end of the run.**
 
-一个 1 KB 的随机字节块实测有 433 条指令、19 条 `db`；非代码段里 1 字节 1 行会在几 KB 的文件上直接刷掉上千行 stderr，把真正要看的清单挤走。
+A 1 KB block of random bytes was measured to have 433 instructions and 19 `db`; one byte per line in non-code regions would flush thousands of stderr lines on a file of a few KB, crowding out the listing one actually wants to see.
 
-规则：
-1. 每一类**第一次**出现时发一条完整诊断（带该条自己的偏移与字节）；
-2. 同类后续只计数，不再输出；
-3. 运行结束时若任一计数非零，发一条 `DS005` 汇总（带各类计数）；
-4. 被 `--suppress` 掉的类**不计数**——抑制的语义是「我不关心这条」，汇总里再出现它就是与 ADR-0057 D4 的「完全丢弃」自相矛盾。
+Rules:
+1. when each class appears for the **first** time, emit one full diagnostic (with that item's own offset and bytes);
+2. subsequent items of the same class are only counted, not output;
+3. at the end of the run, if any counter is nonzero, emit one `DS005` summary (with the per-class counts);
+4. classes suppressed by `--suppress` are **not counted** — the semantics of suppression is "I don't care about this", and having it reappear in the summary would contradict ADR-0057 D4's "complete discard".
 
-**D5 `--disasm` 开始读配置文件，三个抑制来源与批处理对齐；配置错就报错终止。**
+**D5 `--disasm` starts reading the config file; the three suppression sources align with batch mode; a bad config errors out and terminates.**
 
-`--disasm` 原先刻意「不进前端、不读配置、不写产物」（`cli.c` 的注释与 `guide-user-manual.md` 都这么写）。本 ADR **推翻其中的「不读配置」**：
+`--disasm` previously deliberately "does not enter the frontend, does not read config, does not write artifacts" (the `cli.c` comment and `guide-user-manual.md` both say so). This ADR **overturns the "does not read config" part**:
 
-- 抑制的三个来源（`TATUM_SUPPRESS` / `"suppress"` / `--suppress`）必须一致，否则「我在 `tatum.jsonc` 里关了 DS001，为什么反汇编还报」是必然会遇到的问题；
-- 配置文件非法是**用户已经犯的错**，静默跳过等于把它藏起来。用户口径：「配置文件错直接提示，终止程序运行」——与本工具其它路径（`CL012`/`CL013`，退 2）完全一致。
+- the three suppression sources (`TATUM_SUPPRESS` / `"suppress"` / `--suppress`) must agree, otherwise "I turned off DS001 in `tatum.jsonc`, why does disassembly still report it" is a question bound to arise;
+- an invalid config file is **a mistake the user already made**, and silently skipping it amounts to hiding it. The user's stance: "a bad config file should be reported directly and terminate the program" — fully consistent with the tool's other paths (`CL012`/`CL013`, exit 2).
 
 ```text
 $ echo '{ bad json' > tatum.jsonc
@@ -117,82 +117,82 @@ $ echo $?
 2
 ```
 
-代价是 `--disasm` 不再「在任何目录都能跑」：工作目录里有坏掉的 `tatum.jsonc` 时它会失败。这个代价被接受，理由是一致性比「反汇编恰好不需要配置」的便利更重要，而且用户可以用 `--no-config` 显式绕开。
+The cost is that `--disasm` no longer "runs in any directory": it fails when the working directory has a broken `tatum.jsonc`. This cost is accepted, because consistency matters more than the convenience that "disassembly happens not to need configuration", and the user can explicitly bypass it with `--no-config`.
 
-实施次序：`--disasm` 的**选项冲突校验留在原位**（`CL008` 无输入、`CL006` 与 `-o`/`--list`/`--emit-asm`/`--dump-tokens` 互斥），**执行点移到配置合并之后**、`--show-config actual` 之前——保持既有优先级（`--disasm` 仍压过 `--show-config actual`）。`--config`/`--no-config` 的互斥校验（`CL006`）因此对 `--disasm` 也开始生效。
+Implementation order: `--disasm`'s **option-conflict checks stay in place** (`CL008` no input, `CL006` mutual exclusion with `-o`/`--list`/`--emit-asm`/`--dump-tokens`), and the **execution point moves after config merging**, before `--show-config actual` — preserving the existing priority (`--disasm` still overrides `--show-config actual`). The `--config`/`--no-config` mutual-exclusion check (`CL006`) therefore also starts applying to `--disasm`.
 
-**D6 `tatum-dbg` 的 23 处工具级输出打码，形态 `tatum-dbg: <level>[<code>]: msg`。**
+**D6 `tatum-dbg`'s 23 tool-level outputs get codes, in the form `tatum-dbg: <level>[<code>]: msg`.**
 
-`dbg_sink` 增加一个分支：`file == NULL && line == 0` 时渲染工具级形态（`tatum-dbg: error[DB007]: unknown option`），其余分支不变（会话诊断仍是 `<dbg>:N:`）。`main()` 在建 `Dbg` **之前**先 `diag_init` + `diag_bind`，这样 `parse_args` 阶段的启动参数错误也走同一个 sink——否则启动期的 5 处错误会落到 `diag.c` 的默认 sink 上渲染成 `tatum: ...`，同一个进程两种前缀。
+`dbg_sink` gains a branch: when `file == NULL && line == 0` it renders the tool-level form (`tatum-dbg: error[DB007]: unknown option`), and the other branches are unchanged (session diagnostics remain `<dbg>:N:`). `main()` calls `diag_init` + `diag_bind` **before** constructing `Dbg`, so startup-argument errors during `parse_args` also go through the same sink — otherwise the 5 startup-period errors would fall to `diag.c`'s default sink and render as `tatum: ...`, giving one process two prefixes.
 
-码按语义拆（不按调用点）：
+Codes are split by semantics (not by call site):
 
-| 码 | 触发 |
+| Code | Trigger |
 | --- | --- |
-| `DB001` | 会话输入行超长被丢弃 |
-| `DB002` | 汇编源码缓冲已满，语句被丢弃 |
-| `DB003` | 交互会话里输入了不允许的指令/伪指令（`b`/`bits`/`org` 一类） |
-| `DB004` | 命令参数取值非法（十六进制地址/条数、`org`、`B` 的位宽） |
-| `DB005` | 地址超出镜像范围（`D`/`U`） |
-| `DB006` | `W` 写文件失败（打不开、写失败、关闭失败） |
-| `DB007` | 启动选项非法（`-b`/`-o` 取值、未知选项、意外参数） |
-| `DB008` | 未知命令 |
+| `DB001` | session input line too long, discarded |
+| `DB002` | assembly source buffer full, statement discarded |
+| `DB003` | disallowed instruction/directive entered in the interactive session (`b`/`bits`/`org` and the like) |
+| `DB004` | illegal command argument value (hex address/count, `org`, `B`'s bit width) |
+| `DB005` | address outside the image range (`D`/`U`) |
+| `DB006` | `W` fails to write a file (cannot open, write fails, close fails) |
+| `DB007` | illegal startup option (`-b`/`-o` values, unknown option, unexpected argument) |
+| `DB008` | unknown command |
 
-级别一律 `error`：被拒绝的是「用户这一条输入」，会话继续运行。注意 `tatum-dbg` 的**退出码不由诊断驱动**（交互会话只有启动失败才非 0），这与批处理「error 出现即退 1」不同，要写进 `reference/tatum-dbg.md`。
+Level is uniformly `error`: what is rejected is "this one input from the user", and the session continues. Note that `tatum-dbg`'s **exit code is not driven by diagnostics** (an interactive session returns nonzero only on startup failure), which differs from batch mode's "an error's presence means exit 1", and must be written into `reference/tatum-dbg.md`.
 
-**D7 `U` 命令首版不发 DS 诊断。**
+**D7 The first version of the `U` command does not emit DS diagnostics.**
 
-`U` 的每一行已经同时显示字节与 `db` 文本，8 行转储里「哪几条没认出来」一眼可见；再在交互界面上叠聚合行会污染 `U` 的版式（那是契约，见 `design-disassembler.md` §9）。与 ADR-0057 D7「首版不覆盖 `tatum-dbg`」同一取舍。要开见 §6 条件 3。
+Each line of `U` already shows both bytes and the `db` text, so "which few were not recognized" is visible at a glance in an 8-line dump; layering an aggregate line onto the interactive interface would pollute `U`'s layout (that is a contract, see `design-disassembler.md` §9). Same trade-off as ADR-0057 D7's "the first version does not cover `tatum-dbg`". To enable it, see §6 condition 3.
 
-**D8 门禁增加第 7 条：裸 stderr 只允许出现在 `*_sink` 函数体内。**
+**D8 The gate gains a 7th check: raw stderr may appear only inside `*_sink` function bodies.**
 
-`diag_codes_check` 目前只看 `diag_*` 调用点，这正是 27 处裸输出一直没被抓住的原因。第 7 条按**结构特征**识别（与第 5 条识别格式化辅助出口同一手法）：扫描 `src/*.c`，`fprintf(stderr` / `fputs(..., stderr)` 的每一次出现都必须落在名字以 `_sink` 结尾的函数体里，否则判红并打印文件与行号。
+`diag_codes_check` currently looks only at `diag_*` call sites, which is exactly why the 27 raw outputs were never caught. The 7th check identifies them by **structural feature** (the same technique as the 5th check for formatted-helper exits): scan `src/*.c`, and every occurrence of `fprintf(stderr` / `fputs(..., stderr)` must fall inside a function body whose name ends in `_sink`; otherwise go red and print the file and line.
 
-落实后 `src` 里的裸 stderr 只剩 `diag.c:default_sink`、`dbg.c:dbg_sink`、`disasm_cmd.c:disasm_sink` 三处渲染器，都是合法出口。
+After landing, the only raw stderr in `src` is the three renderers `diag.c:default_sink`, `dbg.c:dbg_sink`, `disasm_cmd.c:disasm_sink`, all legal exits.
 
-**D9 退出码不变。**
+**D9 Exit codes unchanged.**
 
-`tatum --disasm` 认不全一份二进制不是失败：DS 全是 `warning`，退出码恒 0；只有输入打不开/读不出（`IO001`/`IO005`/`IO006`）才退 1。这与 `design-disassembler.md` §8「永不失败」和 INV-07 一致。
+`tatum --disasm` not fully recognizing a binary is not a failure: DS are all `warning`, and the exit code is always 0; only when the input cannot be opened/read (`IO001`/`IO005`/`IO006`) does it return 1. This is consistent with `design-disassembler.md` §8's "never fail" and INV-07.
 
-## 3. 备选与否决
+## 3. Alternatives and rejection reasons
 
-| 方案 | 否决理由 |
+| Approach | Rejection reason |
 | --- | --- |
-| 未识别字节直接报 `error` 并退 1 | 与「反汇编器永不失败」直接冲突；`U` 的用途就是转储任意字节，退 1 等于让工具不可用 |
-| 原因写进 `db` 文本（`db 0x66 ; unknown`） | 注释破坏往返判据：文本必须能被 Tatum 重新汇编出相同字节 |
-| 四类合成一个 `DS001`，细分只写在 message 里 | 排障时无法只筛「真未知」；四类处置完全不同 |
-| 逐条报（不聚合） | 1 KB 随机数据 19 行、非代码段上千行，把清单挤走；且 `--disasm` 的常见调用是「整份二进制过一遍」 |
-| 默认关，新增 `--disasm-diag` | 默认发现不了问题，等于不做；该选项还要占一个 CLI 槽位 |
-| 坐标用 `tatum: warning[DS001]: ... at offset 0x1` | 偏移只能塞进 message；且要给 INV-06「必须带源位置」开例外（CL 已事实这么做，但没有契约文字） |
-| 偏移塞进既有 `line` 字段且不改渲染 | 渲染成 `s.bin:1:`（十进制、看着像行号），坐标单位含糊 |
-| 改 `TatumDiagSink` 签名加 offset 参数 | 破坏公共 ABI；为一条内部需求动公开契约 |
-| 让 `--disasm` 继续不读配置文件（只取环境变量 + 命令行） | 「`tatum.jsonc` 里关了 DS001 却不生效」是必然会被问到的问题；且配置文件非法时静默跳过，等于把用户已有的错误藏起来。一致性优先（D5） |
-| 让 `U` 也发 DS 诊断 | 交互式 8 行转储里 `db` 与字节已可见，聚合行会污染 `U` 的固定版式 |
-| 把 27 处裸 `fprintf` 都改成 `diag_*` 而不加门禁 | 下一次新增裸输出又要靠人眼；ADR-0056 D2 的承诺（无码路径已删除）必须由门禁保证 |
+| Report unrecognized bytes directly as `error` and exit 1 | Directly conflicts with "the disassembler never fails"; `U`'s purpose is dumping arbitrary bytes, and exit 1 would make the tool unusable |
+| Write the reason into the `db` text (`db 0x66 ; unknown`) | A comment breaks the round-trip criterion: the text must be reassemblable by Tatum to the same bytes |
+| Merge the four classes into one `DS001`, with the detail only in the message | Troubleshooting could not filter for "truly unknown"; the four classes are handled completely differently |
+| Report per item (no aggregation) | 1 KB of random data gives 19 lines, non-code regions thousands, crowding out the listing; and the common `--disasm` call is "run a whole binary through once" |
+| Off by default, with a new `--disasm-diag` | By default problems would not be found, equivalent to not doing it; the option would also take a CLI slot |
+| Coordinate as `tatum: warning[DS001]: ... at offset 0x1` | The offset could only be crammed into the message; and it would create an exception to INV-06's "must carry a source position" (CL already does so de facto, but with no contract text) |
+| Put the offset in the existing `line` field without changing rendering | Renders as `s.bin:1:` (decimal, looking like a line number) with an ambiguous coordinate unit |
+| Change the `TatumDiagSink` signature to add an offset parameter | Breaks the public ABI; changing a public contract for one internal need |
+| Let `--disasm` keep not reading the config file (environment + command line only) | "DS001 disabled in `tatum.jsonc` but not taking effect" is a question bound to be asked; and silently skipping an invalid config hides the user's existing mistake. Consistency first (D5) |
+| Make `U` emit DS diagnostics too | In the interactive 8-line dump the `db` and bytes are already visible; an aggregate line would pollute `U`'s fixed layout |
+| Change all 27 raw `fprintf` to `diag_*` without adding a gate | The next new raw output would again rely on human eyes; ADR-0056 D2's promise (code-less paths deleted) must be guaranteed by a gate |
 
-## 4. 后果
+## 4. Consequences
 
-- **新增 5 个码**：`DS001`…`DS005`；新增 8 个码 `DB001`…`DB008`。码表 424 → **437**。
-- **`lang_disasm.h` 增加 `reason` 字段与四个枚举值**（内部头，不属公共 API）。
-- **`disasm_cmd.c`**：新增 `disasm_sink()`、聚合计数器与 `DS005` 汇总；4 处裸输出改 `IO006`/`IO001`/`IO005`。
-- **`cli.c`**：`--disasm` 的选项冲突校验留在原位，**执行点移到配置合并之后**（D5）；在调用 `disasm_run_file` 前用合并后的三来源抑制表建立 `Diag` 并 `diag_bind`，签名增加抑制规格入参。`cli.c` 里「不读配置」那段注释与 `guide-user-manual.md`/`09-operations.md` 的对应说法要一起改。
-- **`dbg.c`**：`dbg_sink` 增加工具级分支；`main()` 提前 `diag_init`；21 处裸输出改 8 个 DB 码。
-- **`tests/gen_diag_codes.py`**：新增第 7 条校验 + `--self-test` 8/8。
-- **用户可见输出变化**：`tatum --disasm` 默认多出 stderr（可用 `--suppress DS` 关闭）；`tatum-dbg` 的 21 条消息多出 `error[DB00x]:`。两者都要同步 golden 与文档。
-- **`--disasm` 的行为变化（D5）**：开始读配置文件，因此配置文件非法（`CL012`/`CL013`）会让它退 2——而今天是照常输出清单。
-- **不改**：`--disasm` 的 stdout 逐字节不变（最重要的一条回归项）；`U` 的版式不变；退出码不变。
+- **5 new codes**: `DS001`…`DS005`; **8 new codes**: `DB001`…`DB008`. The code table goes 424 → **437**.
+- **`lang_disasm.h` gains a `reason` field and four enum values** (internal header, not public API).
+- **`disasm_cmd.c`**: adds `disasm_sink()`, aggregate counters and the `DS005` summary; 4 raw outputs become `IO006`/`IO001`/`IO005`.
+- **`cli.c`**: `--disasm`'s option-conflict checks stay in place, and the **execution point moves after config merging** (D5); before calling `disasm_run_file`, build the `Diag` with the merged three-source suppression table and `diag_bind`, and add a suppression-spec parameter to the signature. The "does not read config" comment in `cli.c` and the corresponding statements in `guide-user-manual.md`/`09-operations.md` change together.
+- **`dbg.c`**: `dbg_sink` gains the tool-level branch; `main()` calls `diag_init` earlier; 21 raw outputs become 8 DB codes.
+- **`tests/gen_diag_codes.py`**: adds the 7th check + `--self-test` 8/8.
+- **User-visible output change**: `tatum --disasm` emits extra stderr by default (can be turned off with `--suppress DS`); `tatum-dbg`'s 21 messages gain `error[DB00x]:`. Both require syncing goldens and docs.
+- **`--disasm` behavior change (D5)**: it starts reading the config file, so an invalid config file (`CL012`/`CL013`) makes it exit 2 — whereas today it outputs the listing as usual.
+- **Unchanged**: `--disasm`'s stdout byte-for-byte (the most important regression item); `U`'s layout; exit codes.
 
-## 5. 验证
+## 5. Validation
 
-- **机制级**（`test_lang_disasm`）：四个 `reason` 各一例——`D6`（未知）、`B8 01 00`（截断）、`66 67`（只有前缀）、`66 8E C0`（解码成功但汇编不回）；并断言 `known == 1` 时 `reason == OK`。
-- **契约级**（golden）：`s.bin`（`90 66 8E C0 D6 66 67`）在 `--disasm-bits 32` 下 stderr 三行（`+0x1` DS001、`+0x6` DS003、末尾 DS005 汇总 `3 of 7 bytes (42.9%)`），stdout 与今天逐字节相同，退出码 0；`s2.bin`（`8C 00 B8 01 00`）验证 DS004 与 DS002 各自成码且偏移 0 渲染成 `+0x0`；`--suppress DS` 后 stderr 为空；`--suppress DS001` 后汇总里不含 DS001；`tatum.jsonc` 里写 `"suppress": ["DS"]` 时 stderr 同样为空（D5 的三来源对齐）；工作目录放一份语法错误的 `tatum.jsonc` 时退 **2** 且报 `CL013`（D5 的代价）。
-- **门禁级**：第 7 条注入一处裸 `fprintf(stderr)` 判红；`--self-test` 8/8；`diag_codes_check --check` 报 `OK 437`。
-- **交互级**（`test_dbg`，若有）：`tatum-dbg` 输入 `x` 命令输出 `tatum-dbg: error[DB008]: unknown command 'x'`。
-- **回归级**：Debug + Release 完整 ctest 全绿；`--disasm` 与 `U` 的 stdout 逐字节不变。
+- **Mechanism level** (`test_lang_disasm`): one case per `reason` — `D6` (unknown), `B8 01 00` (truncated), `66 67` (prefixes only), `66 8E C0` (decodes but cannot assemble back); and assert `reason == OK` when `known == 1`.
+- **Contract level** (golden): `s.bin` (`90 66 8E C0 D6 66 67`) under `--disasm-bits 32` produces three stderr lines (`+0x1` DS001, `+0x6` DS003, the trailing DS005 summary `3 of 7 bytes (42.9%)`), with stdout byte-for-byte identical to today and exit code 0; `s2.bin` (`8C 00 B8 01 00`) verifies DS004 and DS002 each get their own code and offset 0 renders as `+0x0`; after `--suppress DS` stderr is empty; after `--suppress DS001` the summary does not contain DS001; with `"suppress": ["DS"]` written in `tatum.jsonc` stderr is likewise empty (D5's three-source alignment); with a syntactically broken `tatum.jsonc` in the working directory it exits **2** and reports `CL013` (D5's cost).
+- **Gate level**: the 7th check goes red when one raw `fprintf(stderr)` is injected; `--self-test` 8/8; `diag_codes_check --check` reports `OK 437`.
+- **Interactive level** (`test_dbg`, if any): `tatum-dbg` entering the `x` command outputs `tatum-dbg: error[DB008]: unknown command 'x'`.
+- **Regression level**: full Debug + Release ctest is green; `--disasm` and `U`'s stdout are byte-for-byte unchanged.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-1. `--disasm` 因为「目录里有坏掉的 `tatum.jsonc`」而失败，被用户判为噪音：退回「只在显式 `--config` 时读配置」，或让 `--disasm` 只为 `suppress` 一个键读配置。
-2. 需要「未识别字节报错并影响退出码」（例如作为二进制校验器用）：那是一个新用途，需要独立的开关与退出码定义，不能改 D9 的默认。
-3. `U` 需要行内 DS 诊断：届时先定「诊断插在转储的哪一侧」再改版式，版式本身是契约（`design-disassembler.md` §9）。
-4. `DB` 码需要可抑制：交互会话没有配置入口，届时要加一条交互命令或 `tatum-dbg` 的启动选项（ADR-0057 §6 条件 4 的同类问题）。
+1. `--disasm` fails because "the directory has a broken `tatum.jsonc`" and users call it noise: fall back to "read config only with an explicit `--config`", or let `--disasm` read config only for the single `suppress` key.
+2. Need "unrecognized bytes error and affect the exit code" (e.g. as a binary validator): that is a new use requiring an independent switch and exit-code definition; D9's default cannot change.
+3. `U` needs in-line DS diagnostics: then first decide "on which side of the dump the diagnostic is inserted" before changing the layout; the layout itself is a contract (`design-disassembler.md` §9).
+4. `DB` codes need to be suppressible: an interactive session has no config entry, so an interactive command or a `tatum-dbg` startup option must be added (the same class of problem as ADR-0057 §6 condition 4).

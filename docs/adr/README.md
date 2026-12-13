@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.177
+version: 1.178
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -96,17 +96,17 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0047](0047-macho64-output.md) | Add macho64 (Mach-O x86-64) object file output | Accepted | [摘要](digests/0001-0050.md#adr-0047) |
 | [ADR-0048](0048-32bit-object-formats.md) | Add 32-bit object file output (elf32 / win32 / macho32) | Accepted | [摘要](digests/0001-0050.md#adr-0048) |
 | [ADR-0049](0049-lang-macro-parity-decisions.md) | P13 language-side alignment: `%rotate` / `%00` / `%?` not included in lang syntax | Accepted | [摘要](digests/0001-0050.md#adr-0049) |
-| [ADR-0050](0050-assign-charconst-preserve.md) | `%assign` 遇到纯字符常量时保留原文 | Superseded | [摘要](digests/0001-0050.md#adr-0050) |
-| [ADR-0051](0051-assign-charconst-numeric-warning.md) | `%assign` 恢复纯数值语义，字符常量折叠处告警 | Accepted | [摘要](digests/0051-0100.md#adr-0051) |
-| [ADR-0052](0052-interactive-assembler-frontend.md) | 新增 `tatum-dbg` 交互式汇编前端（DOS … | Accepted | [摘要](digests/0051-0100.md#adr-0052) |
-| [ADR-0053](0053-disassembler-shared-tables.md) | 反汇编器与汇编器共享 insns.dat 单一数据源 | Accepted | [摘要](digests/0051-0100.md#adr-0053) |
-| [ADR-0054](0054-match-select-encode-layering.md) | 匹配 / 选择 / 编码三层职责与宽度默认的取证方式 | Accepted | [摘要](digests/0051-0100.md#adr-0054) |
+| [ADR-0050](0050-assign-charconst-preserve.md) | `%assign` preserves the raw text when given a pure character constant | Superseded | [摘要](digests/0001-0050.md#adr-0050) |
+| [ADR-0051](0051-assign-charconst-numeric-warning.md) | `%assign` restores pure numeric semantics, warns where a character constant folds | Accepted | [摘要](digests/0051-0100.md#adr-0051) |
+| [ADR-0052](0052-interactive-assembler-frontend.md) | Add the `tatum-dbg` interactive assembly frontend (DOS … | Accepted | [摘要](digests/0051-0100.md#adr-0052) |
+| [ADR-0053](0053-disassembler-shared-tables.md) | The disassembler and assembler share the single insns.dat data source | Accepted | [摘要](digests/0051-0100.md#adr-0053) |
+| [ADR-0054](0054-match-select-encode-layering.md) | The three-layer responsibilities of matching / selection / encoding, and how width defaults are evidenced | Accepted | [摘要](digests/0051-0100.md#adr-0054) |
 
-| [ADR-0055](0055-memory-safety-sanitizer-fuzz.md) | 内存安全验证：ASan 构建配置与变异 fuzz 冒烟… | Accepted | [摘要](digests/0051-0100.md#adr-0055) |
-| [ADR-0056](0056-diagnostic-codes.md) | 诊断分级与稳定错误码 | Accepted | [摘要](digests/0051-0100.md#adr-0056) |
-| [ADR-0057](0057-diagnostic-suppression.md) | 按码抑制诊断 | Accepted | [摘要](digests/0051-0100.md#adr-0057) |
-| [ADR-0058](0058-disassembler-dbg-diagnostics.md) | 反汇编与交互前端的诊断（DS / DB） | Accepted | [摘要](digests/0051-0100.md#adr-0058) |
-| [ADR-0059](0059-suppress-scope-review-and-show-suppressed.md) | 抑制的作用域复审与 --show-suppressed… | Accepted | [摘要](digests/0051-0100.md#adr-0059) |
+| [ADR-0055](0055-memory-safety-sanitizer-fuzz.md) | Memory safety validation: ASan build configuration and mutation-fuzz smoke… | Accepted | [摘要](digests/0051-0100.md#adr-0055) |
+| [ADR-0056](0056-diagnostic-codes.md) | Diagnostic grading and stable error codes | Accepted | [摘要](digests/0051-0100.md#adr-0056) |
+| [ADR-0057](0057-diagnostic-suppression.md) | Per-code diagnostic suppression | Accepted | [摘要](digests/0051-0100.md#adr-0057) |
+| [ADR-0058](0058-disassembler-dbg-diagnostics.md) | Diagnostics in the disassembler and interactive frontend (DS / DB) | Accepted | [摘要](digests/0051-0100.md#adr-0058) |
+| [ADR-0059](0059-suppress-scope-review-and-show-suppressed.md) | Suppression-scope review and --show-suppressed… | Accepted | [摘要](digests/0051-0100.md#adr-0059) |
 | [ADR-0060](0060-listing-stats.md) | 清单的统计信息附录 | Accepted | [摘要](digests/0051-0100.md#adr-0060) |
 | [ADR-0061](0061-data-trunc.md) | 数据伪指令的显式截断构造 | Accepted | [摘要](digests/0051-0100.md#adr-0061) |
 | [ADR-0062](0062-xref-columns.md) | 清单交叉引用精确到列 | Accepted | [摘要](digests/0051-0100.md#adr-0062) |

@@ -1,103 +1,103 @@
 ---
-title: `%assign` 恢复纯数值语义，字符常量折叠处告警
+title: `%assign` returns to pure numeric semantics and warns when folding a character constant
 adr_id: ADR-0051
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0051 `%assign` 恢复纯数值语义，字符常量折叠处告警
+# ADR-0051 `%assign` returns to pure numeric semantics and warns when folding a character constant
 
-- **状态**：Accepted（2026-11-20，用户确认「回到纯数值 + 定义点告警 + 使用点报错」）
-- **日期**：2026-11-20
-- **取代**：ADR-0050 D1（纯字符常量按原文保存）
-- **影响范围**：`src/preproc.c`（`handle_define` 的 `MK_NUM` 分支）、`tests/golden/cases/assign.tasm` 与期望文件、`tests/unit_tests.py`、`tests/unit/test_directives.c`、`docs/macro-system.md` §3.1、`docs/keywords.md` §3.5
-- **相关**：ADR-0031 D2（不静默出码）、ADR-0050（被本文取代其 D1）
+- **Status**: Accepted (2026-11-20; the user confirmed "return to pure numbers + warn at the definition site + error at the use site")
+- **Date**: 2026-11-20
+- **Supersedes**: ADR-0050 D1 (keep a bare character constant as text)
+- **Scope**: `src/preproc.c` (`handle_define`, the `MK_NUM` branch), `tests/golden/cases/assign.tasm` and its expected files, `tests/unit_tests.py`, `tests/unit/test_directives.c`, `docs/macro-system.md` §3.1, `docs/keywords.md` §3.5
+- **Related**: ADR-0031 D2 (no silent output), ADR-0050 (whose D1 this document supersedes)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-ADR-0050 D1 让 `%assign` 在宏体恰好是一个字符常量记号时保留原文。实测其后果，用户的判断是「不合理」——`%assign` 的契约是**数值**，不该按操作数形态改变自己是什么类型的宏。
+ADR-0050 D1 made `%assign` keep the text when the macro body was exactly one character-constant token. The measured consequences led the user to call it "unreasonable": the contract of `%assign` is a **number**, and it should not change what kind of macro it is based on operand shape.
 
-三条实测证据（前置 `%assign ch 'ab'`，除注明外均为 Tatum Debug）：
+Three pieces of measured evidence (with `%assign ch 'ab'` in front; Tatum Debug unless noted):
 
-| 语句 | ADR-0050 之后 | NASM 3.02 |
+| Statement | After ADR-0050 | NASM 3.02 |
 | --- | --- | --- |
-| `db ch` | `61 62`（**2 字节**） | 告警 `byte exceeds bounds`，写 `61`（1 字节） |
-| `dw` / `dd` / `dq ch` | 与 NASM 字节相同 | 同左 |
-| `%if ch > 0` / `%if ch` | 判真（按 25185） | 同 |
-| `%rep ch` | 重复 **25185** 次 | 同 |
-| `%assign ch 'ab' + 0` | `db 25185`（走数值） | 同 |
+| `db ch` | `61 62` (**2 bytes**) | warns `byte exceeds bounds`, writes `61` (1 byte) |
+| `dw` / `dd` / `dq ch` | byte-identical to NASM | same as the left |
+| `%if ch > 0` / `%if ch` | true (as 25185) | same |
+| `%rep ch` | repeats **25185** times | same |
+| `%assign ch 'ab' + 0` | `db 25185` (numeric path) | same |
 
-由此得到两个结论：
+This yields two conclusions:
 
-1. **它不是「支持字符串」，而是文本漏进了数据指令**。除 `db/dw/dd/dq` 四个数据指令外，其余数值语境一引用就重新按字符常量求值（`%if`、`%rep`、算术都是 25185）。存进去的其实是字面量，语义取决于谁引用它。
-2. **静默出不同字节比报错更糟**。ADR-0050 D3 把「`db ch` 写 2 字节」记为刻意偏离；但报错是显性偏离，静默给出与 NASM 不同的字节是隐性偏离——逐字节对拍会失效，且没人会发现。
+1. **It is not "supporting strings" but text leaking into data directives**. Except for the four data directives `db/dw/dd/dq`, every other numeric context re-evaluates it as a character constant on reference (`%if`, `%rep` and arithmetic all see 25185). What is stored is really a literal, and the semantics depend on who references it.
+2. **Silently emitting different bytes is worse than an error**. ADR-0050 D3 recorded "`db ch` writes 2 bytes" as a deliberate deviation; but an error is an explicit deviation, while silently producing bytes different from NASM is an implicit one — byte-for-byte parity breaks and nobody notices.
 
-附带发现：`%assign ch 'abcdefgh'` + `db ch` 现在端到端写出 8 字节（`61 62 63 64 65 66 67 68`），因为操作数已是字符串记号，`db` 的宽度校验根本不触发。
+Incidental finding: `%assign ch 'abcdefgh'` + `db ch` now writes 8 bytes end to end (`61 62 63 64 65 66 67 68`) because the operand is already a string token, so `db`'s width check never triggers.
 
-另修一处 ADR-0050 §4 的错误记载：原文说「`%rep ch` 会报参数类型错误」，实测是**重复 25185 次**，不报错。
+It also fixes an incorrect record in ADR-0050 §4: the original text said "`%rep ch` reports an argument type error"; the measurement is **repeating 25185 times**, with no error.
 
-## 2. 决策
+## 2. Decision
 
-### D1 `%assign` / `%iassign` 一律求值为 `int64`
+### D1 `%assign` / `%iassign` always evaluate to `int64`
 
-删除「单个 `TK_STRING` 记号则保留原文」的例外分支。宏体展开后统一 `expr_eval` 求值，只存数值，展开时输出十进制字面量。字符常量在表达式中按 1..8 字节小端打包（`'ab'` → 25185），这是表达式层的既有规则，不动。
+Delete the exception branch "keep the text if it is a single `TK_STRING` token". After the macro body expands, `expr_eval` runs uniformly, only the number is stored, and expansion prints a decimal literal. Character constants are packed little-endian over 1..8 bytes in expressions (`'ab'` → 25185); that is the existing expression-layer rule and does not change.
 
-### D2 折叠字符常量时在定义点告警
+### D2 Warn at the definition site when folding a character constant
 
-若折叠前的宏体恰好是单个字符常量记号，`diag_warn` 一条：
+If the body before folding is exactly one character-constant token, `diag_warn` once:
 
 ```
 test.tasm:5: warning: character constant 'ab' folded into 25185 in '%assign ch';
              use %define for a string macro
 ```
 
-要点：
+Key points:
 
-- **位置在定义点**，因为「你丢掉了字符串语义」这件事发生在 `%assign` 那一行，而不是下游 `db` 报越界的那一行。
-- 文案给出宏名、原文与数值三者，用户不必自己算 25185 是哪来的。
-- 判据仍是「单个记号」：`'ab' + 0` 这类参与运算的写法不算，它们本来就是求值意图。
-- 该告警不阻断构建，`diag.warnings` 正常计数；`dw/dd/dq ch` 这类完全合法的用法也会看到它，属于可接受的噪音（见 §4）。
+- **The position is the definition site**, because "you dropped the string semantics" happens on the `%assign` line, not on the downstream `db` line that reports the overflow.
+- The message gives the macro name, the text and the number, so the user does not have to work out where 25185 comes from.
+- The criterion is still "a single token": forms such as `'ab' + 0` that participate in arithmetic are excluded; they were meant to be evaluated anyway.
+- The warning does not block the build and `diag.warnings` counts it normally; fully legal uses such as `dw/dd/dq ch` also see it, which is acceptable noise (see §4).
 
-### D3 `db ch` 维持报错，不引入截断
+### D3 `db ch` keeps failing; no truncation is introduced
 
-值域检查沿用 ADR-0031 D2 的「不静默出码」：`db ch`（`ch` = 25185）报 `value 25185 out of range for db`，无产物。**不**改成 NASM 的「告警后截断」——那会连带放开 `db 256`、`dw 70000` 等全部越界场景。
+The range check follows ADR-0031 D2's "no silent output": `db ch` (`ch` = 25185) reports `value 25185 out of range for db` and produces nothing. It is **not** changed to NASM's "warn then truncate", which would also open up every overflow case such as `db 256` and `dw 70000`.
 
-### D4 ADR-0050 的处置
+### D4 Disposition of ADR-0050
 
-- D1 作废，本文 D1 取代；
-- D2（与 `%define` 同构）随之失效：两者不再对同一字符常量给出相同结果；
-- D3（刻意偏离 NASM 的截断）保留，但偏离由「写 2 字节」改为「报错」。
+- D1 is void and replaced by D1 here;
+- D2 (isomorphic with `%define`) lapses with it: the two no longer give the same result for the same character constant;
+- D3 (deliberate deviation from NASM's truncation) is kept, but the deviation changes from "writes 2 bytes" to "reports an error".
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and rejection reasons
 
-| 方案 | 否决理由 |
+| Alternative | Rejection reason |
 | --- | --- |
-| 保持 ADR-0050（`%assign` 保留原文） | 语义随操作数形态漂移；`db ch` 静默写出与 NASM 不同的字节；8 字节常量绕过 `db` 宽度校验 |
-| `db` 越界改成「告警 + 截断」（对齐 NASM） | 推翻 ADR-0031 D2 的全局严格口径，`db 256` 一类错误源会静默产出截断字节 |
-| `%assign` 收到纯字符常量直接报错，要求改用 `%define` | NASM 下合法的 `%assign ch 'ab'` + `dw ch` 会编不过；`dw/dd/dq` 得到的 25185 本来是正确的 |
-| 只在 `db` 报错文案里加「若来自字符常量请用 `db 'ab'`」 | 提示对所有越界值都出现，等于猜用户意图；且位置在使用点而非定义点 |
+| Keep ADR-0050 (`%assign` keeps the text) | Semantics drift with operand shape; `db ch` silently writes bytes different from NASM; an 8-byte constant bypasses `db`'s width check |
+| Change the `db` overflow to "warn + truncate" (match NASM) | Overturns ADR-0031 D2's global strictness; erroneous sources such as `db 256` would silently produce truncated bytes |
+| `%assign` rejects a bare character constant and asks for `%define` | Legal NASM `%assign ch 'ab'` + `dw ch` would not build; the 25185 that `dw/dd/dq` get is correct |
+| Only add "if this comes from a character constant, use `db 'ab'`" to the `db` error | The hint appears for every overflow and amounts to guessing intent; and it is at the use site, not the definition site |
 
-## 4. 后果
+## 4. Consequences
 
-- **正向**：`%assign` 只有一种值——整数；`dw/dd/dq ch` 的字节与 NASM 完全一致；`db ch` 的失败是显性报错而不是静默错字节；`db` 的宽度校验不再被字符串形态绕过。
-- **负向（已知且接受）**：`%assign ch 'ab'` 后的 `dw/dd/dq ch` 虽合法，也会看到一条 warning；`%assign` 不再能把字符串带进数据指令，需要该能力时改用 `%define`。
-- **对拍口径**：`%assign` + 字符常量 + `db` 的组合恢复为「本侧报错、NASM 截断」，属 ADR-0031 D2 的既有差异，**不需要** `nasm_diff.py` 的 `EXPECT` 例外；`dw/dd/dq` 两侧字节相同，可正常对拍。
+- **Positive**: `%assign` has only one kind of value — an integer; `dw/dd/dq ch` bytes match NASM exactly; `db ch` failure is an explicit error rather than silent wrong bytes; `db`'s width check can no longer be bypassed by a string shape.
+- **Negative (known and accepted)**: `dw/dd/dq ch` after `%assign ch 'ab'` is legal but still shows a warning; `%assign` can no longer carry a string into data directives, and that capability now requires `%define`.
+- **Parity stance**: the `%assign` + character constant + `db` combination returns to "this side errors, NASM truncates", an existing difference under ADR-0031 D2 that **does not** need a `nasm_diff.py` `EXPECT` exception; `dw/dd/dq` bytes match on both sides and can be compared normally.
 
-## 5. 验证
+## 5. Verification
 
-| 项 | 结果 |
+| Item | Result |
 | --- | --- |
-| `golden_assign` | `db/dw/dd/dq ch` 四行期望恢复为 `25185` |
-| 单测 | 折叠为数值四宽度、`'ab' + 0` → 25185、8 字节上限、9 字节与双引号负例 |
-| 告警 | `%assign ch 'ab'` 在 stderr 产生一条 warning，含原文与数值；退出码仍为 0 |
-| `db` 落地 | `db ch` 报 `value 25185 out of range for db`，无产物（`lang_asm_range` 同类） |
-| 回归 | Debug 全量 ctest 242/242；五道门禁全绿 |
+| `golden_assign` | the four lines `db/dw/dd/dq ch` expect `25185` again |
+| Unit tests | folding to a number at four widths, `'ab' + 0` → 25185, the 8-byte limit, plus 9-byte and double-quote negatives |
+| Warning | `%assign ch 'ab'` produces one warning on stderr containing the text and the number; exit code stays 0 |
+| `db` outcome | `db ch` reports `value 25185 out of range for db`, no output (same class as `lang_asm_range`) |
+| Regression | full Debug ctest 242/242; all five gates green |
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- 引入 `%xdefine` 一类「保留文本但按数值使用」的指令时，重新审视 D1；
-- 上游 NASM 改变 `%assign` 对字符常量的处理方式（如改为直接拒绝）；
-- 若 `db` 的严格值域策略整体调整（ADR-0031 D2 复审），D3 随之复审。
+- If a `%xdefine`-like directive appears that "keeps text but uses it as a number", revisit D1;
+- If upstream NASM changes how `%assign` treats character constants (for example by rejecting them);
+- If the strict `db` range policy is adjusted as a whole (ADR-0031 D2 review), D3 is reviewed with it.

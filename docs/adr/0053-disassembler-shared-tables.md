@@ -1,73 +1,73 @@
 ---
-title: 反汇编器与汇编器共享 insns.dat 单一数据源
+title: The disassembler and assembler share the single `insns.dat` data source
 doc_id: ADR-0053
 adr_id: ADR-0053
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0053 反汇编器与汇编器共享 `insns.dat`
+# ADR-0053 The disassembler and assembler share `insns.dat`
 
-- 状态：Accepted（2026-11-20）
-- 相关：`plan/roadmap.md` §12 的 P12、`design-disassembler.md`、`design-insn-tables.md` §2、TC-063
-- 上游需求：P12（反汇编器），用户 2026-11-20 指令「做 P12 反汇编器」
+- Status: Accepted (2026-11-20)
+- Related: P12 in `plan/roadmap.md` §12, `design-disassembler.md`, `design-insn-tables.md` §2, TC-063
+- Upstream requirement: P12 (disassembler), the user's 2026-11-20 instruction "build the P12 disassembler"
 
-## 1. 背景
+## 1. Background
 
-P12 在路线图里只有一句「与汇编器共享 `insns.dat` 单一数据源」，没有设计。落地前必须回答四个问题：表怎么反向用、多个候选怎么裁决、文本按什么语法出、以及做到哪一步算收口。
+P12 had only one line in the roadmap — "share the single `insns.dat` data source with the assembler" — and no design. Before landing it, four questions had to be answered: how to use the table in reverse, how to arbitrate multiple candidates, in what syntax to emit text, and where to call it done.
 
-现状：`tools/insns.dat`（2458 个形式 / 1204 个助记符）经 `gen_insn_tables.py` 生成 `InsnForm` 表，`lang_asm.c` 的模式引擎拿它做「源码 → 字节」。反向用这张表在结构上可行：`InsnForm` 已带 `map`/`opc`/ `pp`/`ext`/`imm`/`modrm`/`br`/`kind` 与操作数类型词，足以从字节反推文本。
+Current state: `tools/insns.dat` (2458 forms / 1204 mnemonics) generates the `InsnForm` table through `gen_insn_tables.py`, and the pattern engine in `lang_asm.c` uses it for "source → bytes". Using the table in reverse is structurally feasible: `InsnForm` already carries `map`/`opc`/`pp`/`ext`/`imm`/`modrm`/`br`/`kind` plus operand-type words, enough to infer text from bytes.
 
-按编码类别统计（原始数据行 2070 条，未展开 `$group`）：EVEX 778、SSE 462、VEX 393、FIXED 148、GPR 134、x87 112、3DNow! 24、BR 10、MOFFS 6、FAR 2、ENTER 1。即**传统映射约 899 条、向量约 1171 条**，后者占一半强，且 EVEX 还要处理 disp8×N 压缩、掩码/广播/舍入装饰符。
+By encoding class (2070 raw data rows, `$group` not expanded): EVEX 778, SSE 462, VEX 393, FIXED 148, GPR 134, x87 112, 3DNow! 24, BR 10, MOFFS 6, FAR 2, ENTER 1. That is, **about 899 legacy-map rows and about 1171 vector rows**; the latter are just over half, and EVEX additionally needs disp8×N compression and mask/broadcast/rounding decorators.
 
-## 2. 决策
+## 2. Decision
 
-**D1 复用生成的表，不新增数据文件、不新增生成产物。** 反汇编器在首次使用时按 `(class, map, opc)` 建一次内存索引（2458 条、O(n) 扫描），并建 `form → InsnDef` 反查。不学 NASM「同一份数据生成汇编/反汇编两套表」——那是为了它的完美哈希，本项目规模用不上，反而会多一处「加指令要重新生成两份、忘了就漂移」的风险。
+**D1 Reuse the generated table; add no data file and no generated artifact.** On first use the disassembler builds an in-memory index by `(class, map, opc)` (2458 rows, one O(n) scan) and a reverse `form → InsnDef` lookup. It does not copy NASM's "generate separate assembly and disassembly tables from one data source" — that serves its perfect hashing, which this project's scale does not need, and would add a place where "add an instruction, forget to regenerate one of two tables, and they drift".
 
-**D2 候选裁决 = 「自洽」四条件 + 表序第一。** 四条件：ModRM 存在且 group 对得上、操作数字面长度可算且不越界、宽度/位宽自洽、存储方向自洽（`store` × `ModRM.mod`）。多个候选同时自洽时取**表序第一个**，与汇编器「表序即优先级」同一口径，不做启发式打分。
+**D2 Candidate arbitration = the four "self-consistent" conditions + first in table order.** The four: ModRM exists and the group matches, operand literal lengths are computable and in bounds, width/bit width are consistent, and store direction is consistent (`store` × `ModRM.mod`). When several candidates are self-consistent at once, take **the first in table order**, the same stance as the assembler's "table order is priority", with no heuristic scoring.
 
-**D3 `66`/`F2`/`F3` 双义先按强制前缀解释。** 先按 `(map, opc, pp)` 严格匹配 SSE 形式；无候选时退一步把 `66` 当操作数宽度、`F2`/`F3` 当 `rep`/`repne` 重试。反序会把 `66 0F 6F` 解析成不存在的形式。
+**D3 `66`/`F2`/`F3` are first interpreted as mandatory prefixes.** First match SSE forms strictly by `(map, opc, pp)`; when no candidate exists, fall back to treating `66` as operand width and `F2`/`F3` as `rep`/`repne` and retry. The reverse order would parse `66 0F 6F` into a form that does not exist.
 
-**D4 文本 = Tatum 自己的语法，判据是往返。** 唯一核心验收标准：`assemble(disasm(bytes)) == bytes`。因此数值一律 `0x` 十六进制、内存写 `[base+index*scale+disp]`、宽度词按汇编器要求给、x87 用 `st0`–`st7`（syntax-v0.1 已指定反汇编文本用这一档）、立即数远指针写 `seg:off`（文本偏移在前）。
+**D4 Text = Tatum's own syntax, with round trip as the criterion.** The single core acceptance standard: `assemble(disasm(bytes)) == bytes`. Hence numbers are always `0x` hex, memory is written `[base+index*scale+disp]`, width words are given as the assembler requires, x87 uses `st0`–`st7` (syntax-v0.1 already specifies this tier for disassembly text), and immediate far pointers are written `seg:off` (text offset first).
 
-**D5 分支渲染成绝对地址。** `target = base + 指令末偏移 + rel`。已实测 `bits 16` + `org 0x100` 下 `jmp 0x105` 编码为 `EB 03`，所以「绝对地址 → 重编」能回到同一字节；`base` 由调用方给（`U` 用会话 `org`，`--disasm` 用 `--base`，缺省 0）。渲染成 `$+n` 或相对量的方案都要引入汇编器里不存在的语法，否决。
+**D5 Branches render as absolute addresses.** `target = base + end-of-instruction offset + rel`. It has been measured that `jmp 0x105` under `bits 16` + `org 0x100` encodes as `EB 03`, so "absolute address → reassemble" returns the same bytes; `base` is supplied by the caller (`U` uses the session `org`, `--disasm` uses `--base`, default 0). Rendering `$+n` or a relative quantity would introduce syntax the assembler does not have and is rejected.
 
-**D6 永远不失败，只退化。** 未知操作码 → `db 0xXX`（长度 1）；前缀后截断 → 已读字节全按 `db` 输出。反汇编器没有错误出口，这与汇编器方向相反，也是它能直接接 `U` 转储的前提。
+**D6 Never fail, only degrade.** Unknown opcode → `db 0xXX` (length 1); truncation after a prefix → all bytes read so far output as `db`. The disassembler has no error exit, the opposite direction from the assembler, which is also the premise for plugging it directly into `U` dumps.
 
-**D7 分两批收口。** 首批：`kind` 1 传统 SSE、2 FIXED、3 x87、4 GPR、5 BR、7 FAR、8 MOFFS、9 ENTER、10 3DNow!（16 位 DOS 场景全在此）。第二批：`kind` 0 VEX、6 EVEX。未覆盖的字节在首批按 `db` 序列输出，不静默跳过。第二批内部再拆两步（后续卡落地时补，不改本决定的边界）：VEX（TC-064，已落地）只涉操作数位置与 `W`/`L` 校验；EVEX（TC-065，已落地）另加 `disp8 × N`、第五位寄存器与装饰符渲染。**三批全部落地**（2026-11-20），`C4`/`C5`/`62` 不再整族退化成 `db`。
+**D7 Close in two batches.** First batch: `kind` 1 legacy SSE, 2 FIXED, 3 x87, 4 GPR, 5 BR, 7 FAR, 8 MOFFS, 9 ENTER, 10 3DNow! (all 16-bit DOS scenarios are here). Second batch: `kind` 0 VEX, 6 EVEX. Bytes not covered in the first batch are output as `db` sequences, not silently skipped. The second batch splits internally into two steps (filled in when the later cards land, without changing this decision's boundary): VEX (TC-064, landed) concerns only operand positions and `W`/`L` checks; EVEX (TC-065, landed) adds `disp8 × N`, fifth-bit registers and decorator rendering. **All three batches landed** (2026-11-20); `C4`/`C5`/`62` no longer degrade to `db` as whole families.
 
-**D8 两个出口共用一套渲染。** `tatum-dbg` 的 `U [addr [n]]`（交互）与 `tatum --disasm <file> [--base] [--disasm-bits]`（批处理、供对拍）。格式一致，只在「打印几条、从哪里起」上不同。
+**D8 Both exits share one renderer.** `tatum-dbg`'s `U [addr [n]]` (interactive) and `tatum --disasm <file> [--base] [--disasm-bits]` (batch, for parity). The format is identical; they differ only in "how many to print, from where".
 
-## 3. 备选与否决
+## 3. Alternatives and rejection
 
-| 方案 | 否决理由 |
+| Alternative | Rejection reason |
 | --- | --- |
-| 反汇编器用自己的紧凑表（如 NASM 的 `insns.dat → 反汇编表`） | 两份数据必然漂移；本项目加指令频率高（T7 一轮补了 5 张卡），漂移代价立刻显现 |
-| 每字节线性扫全部 2458 条形式 | 1 MiB 转储要 25 亿次比较；建桶是一次性 O(n)，没有理由省 |
-| 分支渲染成相对量（`jmp $+2`） | Tatum 无此语法，往返直接破 |
-| 越界/未知时返回错误码 | 调用方（`U`）就要写「跳过 N 字节」的补偿逻辑；退化成 `db` 更简单也更诚实 |
-| 一次性做 VEX/EVEX | EVEX 的 disp8×N 与装饰符渲染是独立的一大块（约 1350 个形式），与首批无耦合，合并只会拉长审查面 |
+| A compact table of its own for the disassembler (like NASM's `insns.dat → disassembly table`) | Two data sets necessarily drift; this project adds instructions frequently (five cards in one T7 round), and the drift cost shows up immediately |
+| Linearly scan all 2458 forms per byte | A 1 MiB dump needs 2.5 billion comparisons; building buckets is one-time O(n) and there is no reason to save it |
+| Render branches as relative quantities (`jmp $+2`) | Tatum has no such syntax, and the round trip breaks immediately |
+| Return an error code on overflow/unknown | The caller (`U`) would then need "skip N bytes" compensation logic; degrading to `db` is simpler and more honest |
+| Do VEX/EVEX in one go | EVEX's disp8×N and decorator rendering are a separate large block (about 1350 forms) with no coupling to the first batch; merging only lengthens review |
 
-## 4. 后果
+## 4. Consequences
 
-- 反汇编器与汇编器共享同一份数据，**加一条指令自动两边生效**；代价是解码器必须理解 `InsnForm` 的全部字段语义（这也是它最难的部分）。
-- 引擎不依赖 `LangObj`/符号表，可独立单测；`tatum` 与 `tatum-dbg` 的产物字节不受影响。
-- 第二批（VEX/EVEX）未做前，`U` 遇到 `C4`/`C5`/`62` 会输出 `db` 序列。现已由 TC-064 / TC-065 补齐；残余 `db` 只剩「数据表里没有的编码」与「同一文本对应两种编码」这一条表达力边界（`vfmadd132ss` 的 cpu 门控）。这是**已知限制**，须在 `reference/tatum-dbg.md` 与 `development-status.md` 的已知限制表里登记，避免被当成 bug。**补记（2026-11-20，TC-066）**：上句的「残余只剩表达力边界」当时是按粗略分类说的，逐条对字节复核后并不成立——133 条里 **131 条是真缺陷**（传统映射十二组，含 `REX.W` 未参与形式匹配、`F2`/`F3` 双重身份、`FIXED` 行被外来前缀抢走、`cr`/`dr`/`sreg` 操作数没有渲染分支等），TC-066 逐组修完后剩 **12 条**才是真的表达力边界（立即数择优 7、`rip-rel` 4、cpu 门控 1，见 `design-disassembler.md` §8.1）。教训：**「已知非缺陷」这个分类要逐条给字节证据，不能靠前一轮的归纳**——133 这个数字在三轮里被当成「可接受残余」用了两次。
-- 往返判据把「文本可重编」变成硬约束：以后改 `syntax-v0.1.md` 的操作数写法（比如内存宽度词规则）必须同步检查反汇编渲染，否则 Golden 往返会红。
+- The disassembler and assembler share one data set, so **adding an instruction takes effect on both sides automatically**; the price is that the decoder must understand all `InsnForm` field semantics (also its hardest part).
+- The engine does not depend on `LangObj` or the symbol table and can be unit-tested independently; `tatum` and `tatum-dbg` artifact bytes are unaffected.
+- Before the second batch (VEX/EVEX), `U` emitted `db` sequences for `C4`/`C5`/`62`. TC-064 / TC-065 have since closed that; the remaining `db` is only the expressiveness boundary of "encodings absent from the data table" and "one text corresponding to two encodings" (the cpu gate of `vfmadd132ss`). This is a **known limitation** that must be registered in the known-limitations table of `reference/tatum-dbg.md` and `development-status.md` so it is not mistaken for a bug. **Addendum (2026-11-20, TC-066)**: the previous sentence's "only the expressiveness boundary remains" was said from a rough classification and did not hold after a byte-by-byte review — **131 of the 133 items were real defects** (twelve legacy-map groups, including `REX.W` not participating in form matching, `F2`/`F3` dual identity, `FIXED` rows stolen by foreign prefixes, and no rendering branch for `cr`/`dr`/`sreg` operands); after TC-066 fixed them group by group, the remaining **12** are the true expressiveness boundary (immediate selection 7, `rip-rel` 4, cpu gate 1, see `design-disassembler.md` §8.1). Lesson: **the "known non-defect" classification needs byte evidence item by item, not the previous round's summary** — the number 133 was used twice in three rounds as "acceptable residual".
+- The round-trip criterion makes "text can be reassembled" a hard constraint: future changes to operand spelling in `syntax-v0.1.md` (for example memory width word rules) must check disassembly rendering, or Golden round trips go red.
 
-## 5. 验证
+## 5. Verification
 
-- 往返：`tests/golden` 的 lang 用例（245 条）与 SIMD 语料片段，汇编 → 反汇编 → 再汇编，字节逐一相等。
-- 单条覆盖：每个 `kind` 至少两个代表形式，含 `B8+r`（`io`）、`A0–A3`（moffs）、`EA`（立即数远指针）、`FF /3`（远间接）、`D8–DF` 的 `/m` 与 `+st(i)` 两路、`0F 0F` 的 3DNow! 后缀、`C8`（enter）、`EB`/`E9`/`70+cc` 四档分支。
-- 边界：0 字节、只有前缀、立即数缺字节、未知操作码、`66`/`F2`/`F3` 双义、默认段前缀不写入。
-- 旁证：与 `iced-x86` 比长度与助记符（仅本机，不作判据）。
+- Round trip: the 245 language cases in `tests/golden` and SIMD corpus fragments are assembled → disassembled → reassembled with byte equality.
+- Single-instruction coverage: at least two representative forms per `kind`, including `B8+r` (`io`), `A0–A3` (moffs), `EA` (immediate far pointer), `FF /3` (far indirect), both `/m` and `+st(i)` paths of `D8–DF`, the 3DNow! suffix of `0F 0F`, `C8` (enter), and the four branch grades `EB`/`E9`/`70+cc`.
+- Boundaries: zero bytes, prefixes only, missing immediate bytes, unknown opcodes, the `66`/`F2`/`F3` dual meanings, and default segment prefixes not written.
+- Corroboration: compare lengths and mnemonics against `iced-x86` (local only, not a criterion).
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-1. 第二批（VEX/EVEX）启动：需补 §2 D7 的边界与 EVEX 装饰符渲染口径。
-2. 往返判据出现**无法同时满足**的用例（例如汇编器接受两种宽度前缀写法而反汇编只能出一种）：届时按「反汇编选取最小编码」定案，并在此记录。
-3. `InsnForm` 结构新增字段（第 6 次了——前面每次都要求调用点整体零初始化，见 ADR-0052 §4）：解码器必须同步理解新字段，否则会静默出错误文本。
-4. 需要符号化或跟 `-l` 清单联动（当前明确不做）。
+1. The second batch (VEX/EVEX) starts: §2 D7's boundary and EVEX decorator rendering rules need to be added.
+2. A round-trip case appears that **cannot be satisfied simultaneously** (for example the assembler accepts two width-prefix spellings while disassembly can emit only one): decide by "disassembly picks the shortest encoding" and record it here.
+3. `InsnForm` gains a new field (the sixth time — every previous time required call sites to zero-initialize the whole struct, see ADR-0052 §4): the decoder must understand the new field, or it silently emits wrong text.
+4. Symbolization or coupling with the `-l` listing is needed (currently explicitly not done).
