@@ -1,7 +1,7 @@
 ---
 title: 多错误恢复：层内继续、层间不级联，并引入 --max-errors
 adr_id: ADR-0039
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

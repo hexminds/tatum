@@ -1,10 +1,10 @@
 ---
 title: 清单标注宏展开来源（位置通道：`%line` 携带宏名）
 adr_id: ADR-0063
-version: 0.5
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-21 在「下一步」卡片中选「宏展开标注『来自宏』」，随后在方案卡片中选「**给 `%line` 加第三字段**」与「**语句 + 符号表 + xref 一起切**」；属黄区——同时改 `-l` 的生成物契约与 preproc 的 `%line` 产物契约，按 `process/change-control.md` §1 是 L2，要 ADR + 任务卡）
 - **日期**：2026-11-21
-- **影响范围**：`src/preproc.c`（`mark_output_line()` 与 `TraceFrame`）、`src/lang_asm.c`（位置指令消费、`LstRec` 源位置、清单渲染、符号表与 xref 的行号）、`src/lang_lexer.c`（若 `%` 需要单独识别）、`tests/golden/expected/{line_markers,rep_line_markers}.txt`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md` §9.7、`docs/keywords.md`（`%line` 契约）、`docs/05-high-level-design.md` §预处理器、`docs/guide-user-manual.md` 与 `.tex`、`docs/03-requirements.md`、`docs/07-traceability.md`
+- **影响范围**：`src/preproc.c`（`mark_output_line()` 与 `TraceFrame`）、`src/lang_asm.c`（位置指令消费、`LstRec` 源位置、清单渲染、符号表与 xref 的行号）、`src/lang_lexer.c`（若 `%` 需要单独识别）、`tests/golden/expected/{line_markers,rep_line_markers}.txt`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md` §9.7、`docs/keywords.md`（`%line` 契约）、`docs/high-level-design.md` §预处理器、`docs/guide-user-manual.md` 与 `.tex`、`docs/requirements.md`、`docs/traceability.md`
 - **前置**：ADR-0028（清单符号表与 xref，§5 把这条列在「不覆盖」）、ADR-0060（清单加节的先例）、ADR-0062（`行:列` 读法，本 ADR 复用）
 
 ## 1. 背景与问题
@@ -172,7 +172,7 @@ typedef struct TraceFrame {
 
 **负面**
 
-- `%line` 的产物契约变了（多一个可选字段），`keywords.md` §`%line`、`05-high-level-design.md`、`language-spec.md` 的相关描述要改；
+- `%line` 的产物契约变了（多一个可选字段），`keywords.md` §`%line`、`high-level-design.md`、`language-specification.md` 的相关描述要改；
 - 两份 golden（`line_markers`、`rep_line_markers`）在宏展开处要多出字段，需重生成并逐行核对；
 - 清单的 `line` 列与符号表/xref 的口径同时变，是一批**跨三处**的行号改动，回归面比 ADR-0062 大（那次只动 xref 一节）；
 - 宏体内引用只能到行、没有列（D6 的取舍）。

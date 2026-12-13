@@ -1,10 +1,10 @@
 ---
 title: 系统/虚拟化/厂商扩展的支持范围
 adr_id: ADR-0202
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -13,7 +13,7 @@ source_of_truth: false
 - **状态**：Accepted（2026-12-03 用户选择「按卡内建议开工」）
 - **日期**：2026-12-03
 - **影响范围**：`tools/insns.dat`、`tools/cpus.dat`、
-  `tools/xref_access.dat`、测试、`docs/01-charter.md` §3、
+  `tools/xref_access.dat`、测试、`docs/charter.md` §3、
   `docs/syntax-v0.1.md` §9
 - **相关**：ADR-0074 §4.2（NASM 方言未支持项）、ADR-0126
   （地址尺寸前缀）、ADR-0201（上一批普查收口）

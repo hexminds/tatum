@@ -1,10 +1,10 @@
 ---
 title: 传统前端一条命令走完「宏替换 + 汇编」，-E 单出宏替换结果
 adr_id: ADR-0071
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-22 选定：传统前端同时支持「宏展开输出」与「列表输出」，lang 前端只支持列表输出；TC-104 的预处理清单按前端保留。CLI 契约变更 + 新增一条执行路径，按 `process/change-control.md` §1 属 L2，要 ADR + 任务卡 TC-105）
 - **日期**：2026-11-22
-- **影响范围**：`include/tatum/tatum.h`（`TATUM_FRONTEND_ASM`）、`src/cli.c`（新选项与校验矩阵、帮助文案）、`src/preproc.c`（`run_stream_into()` / `run_pipeline()` / 分派）、`src/lang_asm.c`（表头去重）、`docs/keywords.md` §7、`docs/syntax-v0.1.md` §9.5.1、`docs/03-requirements.md`（FR-100）、`docs/07-traceability.md`
+- **影响范围**：`include/tatum/tatum.h`（`TATUM_FRONTEND_ASM`）、`src/cli.c`（新选项与校验矩阵、帮助文案）、`src/preproc.c`（`run_stream_into()` / `run_pipeline()` / 分派）、`src/lang_asm.c`（表头去重）、`docs/keywords.md` §7、`docs/syntax-v0.1.md` §9.5.1、`docs/requirements.md`（FR-100）、`docs/traceability.md`
 - **相关**：ADR-0070（`-l` 两类清单）、ADR-0063 / ADR-0064（`%line` 源位置表与展开链）、ADR-0039（层间不级联）、ADR-0068（`-f` 与 `--number-overflow` 的前端归属）
 
 ## 1. 背景

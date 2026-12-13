@@ -1,7 +1,7 @@
 ---
 title: `fs`/`gs` 段寄存器与「寄存器级 CPU 层级」
 adr_id: ADR-0017
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

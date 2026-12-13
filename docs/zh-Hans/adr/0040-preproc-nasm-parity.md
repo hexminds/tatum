@@ -1,7 +1,7 @@
 ---
 title: 接受 .nolist 修饰，并把单行宏重定义与 %undef 未定义改为静默
 adr_id: ADR-0040
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

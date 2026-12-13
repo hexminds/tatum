@@ -1,7 +1,7 @@
 ---
 title: 宏实参按 depth/brace 规则分解，在语法层之前完成
 adr_id: ADR-0004
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

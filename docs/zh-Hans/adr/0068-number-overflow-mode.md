@@ -1,10 +1,10 @@
 ---
 title: 收窄点的语义与 --number-overflow 两档
 adr_id: ADR-0068
-version: 0.4
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-22 选定「丙」：默认仍是 error，新增 `--number-overflow <error|warn>`，warn 档复刻 NASM 的 warning + 截断 + 照常出产物。语言可见行为 + CLI 契约 + 配置项，按 `process/change-control.md` §1 属 L2，要 ADR + 任务卡 TC-102）
 - **日期**：2026-11-22
-- **影响范围**：`src/lang_asm.c`（值域检查与数据写出）、`src/cli.c`、`src/config.c` / `src/config.h`、`include/tatum/tatum.h`、`src/lang_asm.h` / `src/lang_run.c`、`src/diag_codes.def`（新码 `AS241`）、`docs/syntax-v0.1.md` §9.7、`docs/keywords.md`、`docs/03-requirements.md`（FR-96）、`docs/07-traceability.md`
+- **影响范围**：`src/lang_asm.c`（值域检查与数据写出）、`src/cli.c`、`src/config.c` / `src/config.h`、`include/tatum/tatum.h`、`src/lang_asm.h` / `src/lang_run.c`、`src/diag_codes.def`（新码 `AS241`）、`docs/syntax-v0.1.md` §9.7、`docs/keywords.md`、`docs/requirements.md`（FR-96）、`docs/traceability.md`
 - **相关**：ADR-0031（D2 不静默截断）、ADR-0039（多错误恢复）、ADR-0051（`%assign` 纯数值）、ADR-0057（抑制表）、ADR-0061（`trunc`）、FR-72 / FR-80 / FR-91、TC-101
 
 ## 1. 背景
@@ -136,7 +136,7 @@ A 族的字段长度由形式/伪指令决定，与值无关；`check_value` 只
 - **可选的源码兼容**：`--number-overflow warn` 下，`db 300` / `mov al, 300` 一类与 NASM 同语义（warning + 截断 + 出产物）。**不承诺与 NASM 逐字节相同**：形式选择不受截断影响，所以 `push 0x100000000` 在我们这里是 `68 00 00 00 00`、NASM 是 `6A 00`。这一点必须写进 `syntax-v0.1.md`，否则会被当成「对齐了 NASM」。
 - **B 族不受该选项影响**：符号扩展 imm8 的兜底（`AS023`）、`AS200`、`AS201`（负移位）、`AS205`（分支越界）、`EX011`（移位计数）照旧拒收。
 - **新公开常量**：`include/tatum/tatum.h` 增 `TATUM_NUMBER_OVERFLOW_ERROR`（0）/ `TATUM_NUMBER_OVERFLOW_WARN`（1）与 `TatumOptions.number_overflow`，与 `branch_relax` 同形态。
-- **文档**：`syntax-v0.1.md` §9.7 的「数据伪指令数值越界」一条要改写（把「一律拒收」改成「默认拒收，`warn` 档截断」），并新增「收窄点两族」与「移位偏离」两段；`keywords.md` 补选项与配置键；`03-requirements.md` 增 FR-96；`07-traceability.md` 增行；`diagnostics.md` 由生成器重出。
+- **文档**：`syntax-v0.1.md` §9.7 的「数据伪指令数值越界」一条要改写（把「一律拒收」改成「默认拒收，`warn` 档截断」），并新增「收窄点两族」与「移位偏离」两段；`keywords.md` 补选项与配置键；`requirements.md` 增 FR-96；`traceability.md` 增行；`diagnostics.md` 由生成器重出。
 
 ## 6. 验证
 

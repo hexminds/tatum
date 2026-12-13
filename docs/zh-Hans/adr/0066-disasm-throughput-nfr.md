@@ -1,10 +1,10 @@
 ---
 title: 反汇编吞吐的判据（NFR-08）与输出文本生成的改造
 adr_id: ADR-0066
-version: 0.4
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,14 +12,14 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-22 在「下一步」卡片中选「立反汇编性能 NFR，改 `print_row`」；新增 NFR 条目属 L2，按 `process/change-control.md` §1 要 ADR + 任务卡，改造本身逐字节不变属 L1）
 - **日期**：2026-11-22
-- **影响范围**：`docs/03-requirements.md`（新增 NFR-08）、`docs/07-traceability.md`（NFR-08 行）、`src/lang_disasm.c`（`lang_disasm_print_row`）、`docs/design-disassembler.md` §8.8
+- **影响范围**：`docs/requirements.md`（新增 NFR-08）、`docs/traceability.md`（NFR-08 行）、`src/lang_disasm.c`（`lang_disasm_print_row`）、`docs/design-disassembler.md` §8.8
 - **相关**：ADR-0029（性能结论口径的先例）、ADR-0053（单一数据源）、TC-097（成本分解：`out` 占 74–91%）、TC-090（上一轮性能收口）
 
 ## 1. 背景
 
 `design-disassembler.md` §8.7（TC-097）把 `random` 档的限速点查清了：**每行输出文本生成占 74–91% 周期**，解码只占 9–27%。成本构成是 `lang_disasm_print_row()` 里的**逐字节 `snprintf`**（每字节 ~150–180 周期）与**三处 `fprintf`**（1 字节行的截距 ~1300–1400 周期）。
 
-到这一步为止，性能结论都是「免费拿到的」：`03-requirements.md` 只有 NFR-07（汇编侧的口径），反汇编侧没有任何条目。没有条目就没有判据——改与不改、改到多少算够，都只能靠现场口头约定。**先立判据，再动代码**。
+到这一步为止，性能结论都是「免费拿到的」：`requirements.md` 只有 NFR-07（汇编侧的口径），反汇编侧没有任何条目。没有条目就没有判据——改与不改、改到多少算够，都只能靠现场口头约定。**先立判据，再动代码**。
 
 ## 2. 决策
 
@@ -94,4 +94,4 @@ NFR 只给口径，目标值放在任务卡里，随批次更新：
 2. `test_lang_disasm` 全绿（1602 项）+ `golden_disasm_*` 逐字节不变 + 完整往返 `ok / bad` 计数不变；
 3. Debug/Release ctest 各 262/262；
 4. `lang_disasm_print_row()` 的 `out` 周期/行由临时探针复测（提交前删除）；
-5. 文档：`03-requirements.md` NFR-08、`07-traceability.md` 行、`design-disassembler.md` §8.8、`development-status.md`、`development-log.md`。
+5. 文档：`requirements.md` NFR-08、`traceability.md` 行、`design-disassembler.md` §8.8、`development-status.md`、`development-log.md`。

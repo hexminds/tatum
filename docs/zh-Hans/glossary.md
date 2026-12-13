@@ -1,7 +1,7 @@
 ---
 title: 术语表
 doc_id: GLOSSARY
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

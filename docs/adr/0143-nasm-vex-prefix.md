@@ -1,10 +1,10 @@
 ---
 title: "P20 前置决策：NASM {vex} 语句前缀"
 adr_id: ADR-0143
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -91,4 +91,4 @@ NASM 3.02 手册 §8.11 说明 `{vex}` 强制 VEX 编码，`LATEVEX` / `NOEVEX` 
 - 本文 §1 的 NASM 3.02 逐字节实测；`iced-x86` 不作判据。
 - `src/lang_asm.c`：`asm_body()`、`encode_insn()`、`dispatch_insn()`、`enc_insn_db()` 与 `parse_decorators()` 的现有分层。
 - `tools/gen_insn_tables.py`：`VEX.*` 描述符生成 `.kind = 0`，`EVEX.*` 描述符生成 `.kind = 6`。
-- `docs/01-charter.md` §5 INV-02/INV-04/INV-06。
+- `docs/charter.md` §5 INV-02/INV-04/INV-06。

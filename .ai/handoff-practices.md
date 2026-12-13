@@ -618,6 +618,17 @@
   new template in a generator must carry `category:` in its frontmatter.
   Source: `website/.vitepress/config.mts`, `tools/gen_context_map.py`.
 
+- **`docs/zh-Hans/` is tracked source, not build output**: `prepare-docs.mjs`
+  only copies it to the gitignored `website/.docs/zh-Hans/`, so bulk reference
+  scans must not skip it. Skipping it left 70 files / 444 stale names behind.
+  Source: `website/scripts/prepare-docs.mjs`, ADR-0234.
+
+- **Bilingual versions must match after a content fix**: bump the English
+  document, then set the `version:` of its `docs/zh-Hans/` mirror to the same
+  value (the mirror is exempt from `doc_version.py`). funnyddq's 2026-12-13
+  instruction also lifts ADR-0233 D2's freeze on `docs/adr/`.
+  Source: `tests/doc_version.py` `EXEMPT_DIRS`, ADR-0233 D2.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

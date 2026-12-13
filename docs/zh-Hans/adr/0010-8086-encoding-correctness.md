@@ -1,10 +1,10 @@
 ---
 title: 8086 目标的编码正确性：能力边界与隐式 1 形式
 adr_id: ADR-0010
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（2026-11-18 由 funnyddq 确认；实施顺序见 TC-003/004/005）
 - **日期**：2026-11-18
-- **影响范围**：`tools/cpus.dat`、`tools/insns.dat`、`src/lang_cpu_tables.h`（生成物）、`src/lang_insn_tables.h`（生成物）、`src/lang_asm.c`、`tools/gen_insn_tables.py`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/03-requirements.md`
+- **影响范围**：`tools/cpus.dat`、`tools/insns.dat`、`src/lang_cpu_tables.h`（生成物）、`src/lang_insn_tables.h`（生成物）、`src/lang_asm.c`、`tools/gen_insn_tables.py`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/requirements.md`
 - **相关**：FR-65（`bits 16` 与 8086 支持）、`docs/plan/roadmap.md` §8 G3、ADR-0001（三层边界）、ADR-0002（首匹配顺序）、ADR-0003（生成物）
 
 ## 1. 背景与问题

@@ -1,7 +1,7 @@
 ---
 title: 引入 --syntax=nasm：在预处理器之上提供 NASM 兼容语法
 adr_id: ADR-0074
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

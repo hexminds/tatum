@@ -1,7 +1,7 @@
 ---
 title: "The 80286 system-instruction family: LAR / LSL / ARPL (the other 13 are already on hand-written paths)"
 adr_id: ADR-0026
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (the user chose "the whole family, 16 instructions" from the "scope" card on 2026-11-18; during implementation this was corrected by measurement to "add the last 3 + fix one gate", see §6)
 - **Date**: 2026-11-18
-- **Impact**: `tools/insns.dat` (4 new data rows), `tools/gen_insn_tables.py` (new `rm16s` type word), `src/lang_insn_tables.h` (generated), `src/lang_asm.c` (`invlpg` gating, BUG-022), `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` (§9.7), `docs/03-requirements.md` (FR-76), `docs/07-traceability.md`, `docs/design-insn-tables.md`, `docs/development-{status,log}.md`, `docs/plan/roadmap.md`
+- **Impact**: `tools/insns.dat` (4 new data rows), `tools/gen_insn_tables.py` (new `rm16s` type word), `src/lang_insn_tables.h` (generated), `src/lang_asm.c` (`invlpg` gating, BUG-022), `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` (§9.7), `docs/requirements.md` (FR-76), `docs/traceability.md`, `docs/design-insn-tables.md`, `docs/development-{status,log}.md`, `docs/plan/roadmap.md`
 - **Prerequisite**: ADR-0011 (the operand-size prefix on descriptor-table instructions, where `N66` comes from), ADR-0018 (the width semantics of `8C`/`8E`)
 
 ## 1. Context and problem

@@ -1,7 +1,7 @@
 ---
 title: NASM 外部工具缺陷台账
 doc_id: NASM-BUGS
-version: 1.3
+version: 1.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11

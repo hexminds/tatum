@@ -2,17 +2,17 @@
 title: 抑制的作用域复审与 --show-suppressed（ADR-0057 §6 条件 2/3）
 doc_id: ADR-0059
 adr_id: ADR-0059
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
 # ADR-0059 抑制的作用域复审与 `--show-suppressed`
 
 - 状态：Accepted（2026-11-21，三项取向经用户卡片确认）
-- 相关：`ADR-0057`（按码抑制，本节复审它的 §6 条件 2/3）、`ADR-0056`（诊断码与分级）、`09-operations.md` §7、`guide-user-manual.md` §2.2/§6、`diagnostics.md`
+- 相关：`ADR-0057`（按码抑制，本节复审它的 §6 条件 2/3）、`ADR-0056`（诊断码与分级）、`operations.md` §7、`guide-user-manual.md` §2.2/§6、`diagnostics.md`
 - 上游：ADR-0057 §6 把「按文件/按规则抑制」与「`--show-suppressed`」列为复审触发条件，并写明**届时要新立 ADR**。本 ADR 就是那份复审记录。
 
 ## 1. 背景
@@ -91,7 +91,7 @@ tatum: note[CL020]: suppressed 15 diagnostics: AS014 x3, PP072 x12
 - **新增 CLI 选项** `--show-suppressed`（只有长选项，无短名）；`TatumOptions` 增加 `show_suppressed`，库调用方可编程打开。
 - **`Diag` 增加按码计数槽**（32 个 `{code, n}` + 溢出计数）；`is_suppressed` 命中时同步累加。内存开销 32 × 8 字节量级，可忽略。`Diag` 是栈上/嵌入结构（`dbg.c` 有文件级实例、`preproc.c` 有局部实例），因此**不动态分配**。
 - **`disasm_run_file` 增加一个入参**（`show_suppressed`），与 `suppress` / `n_suppress` 并列。
-- 文档：`09-operations.md` §7、`guide-user-manual.md` 选项表与排查节、`diagnostics.md`（生成）。
+- 文档：`operations.md` §7、`guide-user-manual.md` 选项表与排查节、`diagnostics.md`（生成）。
 - 行为不变项：默认运行 stderr 一字不改；所有既有 golden 不需要改动。
 
 ## 5. 验证

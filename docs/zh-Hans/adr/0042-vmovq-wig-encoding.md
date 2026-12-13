@@ -1,7 +1,7 @@
 ---
 title: vmovq 的内存形式改用 WIG 编码，拆开 GPR 与内存源的数据行
 adr_id: ADR-0042
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

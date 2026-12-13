@@ -2,17 +2,17 @@
 title: 按码抑制诊断
 doc_id: ADR-0057
 adr_id: ADR-0057
-version: 0.4
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
 # ADR-0057 按码抑制诊断
 
 - 状态：Accepted（2026-11-21，四项契约取舍经用户卡片确认）
-- 相关：`ADR-0056`（诊断码与分级）、`09-operations.md` §7、`guide-user-manual.md` §2.2、`syntax-v0.1.md` §8.4、`diagnostics.md`
+- 相关：`ADR-0056`（诊断码与分级）、`operations.md` §7、`guide-user-manual.md` §2.2、`syntax-v0.1.md` §8.4、`diagnostics.md`
 - 上游：ADR-0056 §6 复审触发条件 3（「用户要求按码抑制」）达成
 
 ## 1. 背景
@@ -113,7 +113,7 @@ static const DiagCodeEntry DIAG_CODE_TABLE[] = {
 - **新增生成物** `src/diag_codes_table.h`；`diag_codes_check` 增加第 6 条校验（与 `.def` 逐字节一致），`--self-test` 增加一例（脏表判红）。
 - **`TatumOptions` 增加两个字段**（`suppress` / `n_suppress`），库调用方可编程设置；不设时行为与现在完全一致。
 - `Diag` 增加 `suppress` 表与 `suppressed` 计数；`report()` 多一次前缀/ 精确匹配（线性扫描，上限 64 条，运行时诊断条数很少，代价可忽略）。
-- 文档：`09-operations.md` §7、`guide-user-manual.md` §2.2 选项表与 §6 排查、`syntax-v0.1.md` §8.4、`diagnostics.md` 的契约节（生成）。
+- 文档：`operations.md` §7、`guide-user-manual.md` §2.2 选项表与 §6 排查、`syntax-v0.1.md` §8.4、`diagnostics.md` 的契约节（生成）。
 
 ## 5. 验证
 

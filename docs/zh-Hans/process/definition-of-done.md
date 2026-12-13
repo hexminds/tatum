@@ -1,7 +1,7 @@
 ---
 title: 任务完成定义（DoD）
 doc_id: PROC-DOD
-version: 0.7
+version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-05

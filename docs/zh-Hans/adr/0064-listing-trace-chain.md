@@ -1,10 +1,10 @@
 ---
 title: 清单的展开链与 %rep 迭代序号
 adr_id: ADR-0064
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-21 在「下一步」卡片中选「清单展开链 + 迭代序号」，随后在格式卡片中选「行尾一条链」与「上限 8 层」；属黄区——改 `%line` 产物契约与 `-l` 的生成物契约，按 `process/change-control.md` §1 是 L2，要 ADR + 任务卡）
 - **日期**：2026-11-21
-- **影响范围**：`src/preproc.c`（`mark_output_line` 的链拼装与去重键）、`src/lang_ir.{c,h}`（`LangSrcMark` 换成 `chain` + `in_macro`）、`src/lang_exec.c`（解析多个链字段）、`src/lang_asm.c`（行尾渲染、xref 排序）、`tests/golden/expected/{line_markers,rep_line_markers}.asm`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md` §9.5.1/§9.7、`docs/keywords.md`、`docs/05-high-level-design.md`、`docs/language-spec.md`、`docs/guide-user-manual.md` 与 `.tex`、`docs/03-requirements.md`、`docs/07-traceability.md`
+- **影响范围**：`src/preproc.c`（`mark_output_line` 的链拼装与去重键）、`src/lang_ir.{c,h}`（`LangSrcMark` 换成 `chain` + `in_macro`）、`src/lang_exec.c`（解析多个链字段）、`src/lang_asm.c`（行尾渲染、xref 排序）、`tests/golden/expected/{line_markers,rep_line_markers}.asm`、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md` §9.5.1/§9.7、`docs/keywords.md`、`docs/high-level-design.md`、`docs/language-specification.md`、`docs/guide-user-manual.md` 与 `.tex`、`docs/requirements.md`、`docs/traceability.md`
 - **前置**：ADR-0063（`%line` 第三字段、`LangSrcMap`、清单源坐标）、ADR-0028（清单附录）、ADR-0062（`行:列`）
 
 ## 1. 背景与问题

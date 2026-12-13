@@ -1,10 +1,10 @@
 ---
 title: 引入 tatum-link 链接器（L3）
 adr_id: ADR-0219
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -95,8 +95,8 @@ source_of_truth: true
 
 - 宪章 §3 第 2 条由「不做链接器与加载器」改为「不做加载器；链接器由
   ADR-0219 授权的 `tatum-link` 提供，范围以该 ADR 为准」。
-- 同步 §2 能力表、`03-requirements.md` 新增 FR、`05-high-level-design.md`
-  的模块边界、`07-traceability.md` 的追踪行与 `09-operations.md` 的产物清单。
+- 同步 §2 能力表、`requirements.md` 新增 FR、`high-level-design.md`
+  的模块边界、`traceability.md` 的追踪行与 `operations.md` 的产物清单。
 - 本 ADR 置 `Accepted` 之前不得修改宪章，也不得写实现代码。
 
 ### D8 验证

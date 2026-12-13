@@ -1,10 +1,10 @@
 ---
 title: 为 tatum 与 tatum-dbg 增加终端配色与可配置主题
 adr_id: ADR-0103
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -12,8 +12,8 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-11-27，用户确认四项范围：独立主题文件、默认 `auto`、17 个角色、`tatum` 批处理同步上色）
 - **日期**：2026-11-27
-- **影响范围**：`src/theme.{c,h}`（新增）；`src/dbg.c`、`src/cli.c`、`src/diag.{c,h}`、`src/disasm_cmd.{c,h}`、`src/lang_disasm.{c,h}`、`src/lang_asm.{c,h}`、`src/CMakeLists.txt`、`src/diag_codes.def`；新配置文件契约 `tatum-theme.jsonc`；`tatum` 与 `tatum-dbg` 各新增 4 个 CLI 选项；`docs/reference/tatum-dbg.md`、`docs/keywords.md` §7、`docs/guide-user-manual.md` 第 2 章、`docs/09-operations.md` §3、`docs/diagnostics.md`、`README.md`；`tests/`
-- **相关**：ADR-0052 D1/D6（独立二进制与提示符判定）、ADR-0053 D8（`U` 与 `--disasm` 共用渲染）、ADR-0066（反汇编吞吐基线）、INV-05（零第三方运行时依赖）、INV-07（CLI 契约）、`docs/08-security-privacy.md` §5（T-07 终端注入）、任务卡 `.ai/task-cards/TC-142-dbg-color-theme.md`
+- **影响范围**：`src/theme.{c,h}`（新增）；`src/dbg.c`、`src/cli.c`、`src/diag.{c,h}`、`src/disasm_cmd.{c,h}`、`src/lang_disasm.{c,h}`、`src/lang_asm.{c,h}`、`src/CMakeLists.txt`、`src/diag_codes.def`；新配置文件契约 `tatum-theme.jsonc`；`tatum` 与 `tatum-dbg` 各新增 4 个 CLI 选项；`docs/reference/tatum-dbg.md`、`docs/keywords.md` §7、`docs/guide-user-manual.md` 第 2 章、`docs/operations.md` §3、`docs/diagnostics.md`、`README.md`；`tests/`
+- **相关**：ADR-0052 D1/D6（独立二进制与提示符判定）、ADR-0053 D8（`U` 与 `--disasm` 共用渲染）、ADR-0066（反汇编吞吐基线）、INV-05（零第三方运行时依赖）、INV-07（CLI 契约）、`docs/security-privacy.md` §5（T-07 终端注入）、任务卡 `.ai/task-cards/TC-142-dbg-color-theme.md`
 
 ## 1. 背景与问题
 
@@ -162,5 +162,5 @@ source_of_truth: false
 - `src/diag.c` 的 `default_sink`、`src/disasm_cmd.c` 的 `disasm_sink`、`src/cli.c:1121` 的 `--disasm` 分派：诊断与反汇编的现有出口。
 - `src/config.c`：扁平 JSONC 的语法规则（注释、尾逗号、BOM、无 `\u`）。
 - `src/compat.h:18`：`tatum_isatty`。
-- `docs/08-security-privacy.md` §5：T-07 终端转义注入风险。
+- `docs/security-privacy.md` §5：T-07 终端转义注入风险。
 - 设计细节与角色默认表：`.ai/task-cards/TC-142-dbg-color-theme.md`。

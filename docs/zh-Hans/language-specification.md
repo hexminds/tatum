@@ -1,7 +1,7 @@
 ---
 title: 汇编语言语法和语义规范
 doc_id: LANGSPEC
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

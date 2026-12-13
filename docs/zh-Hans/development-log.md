@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.422
+version: 0.431
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12

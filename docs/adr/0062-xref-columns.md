@@ -1,7 +1,7 @@
 ---
 title: The listing cross-reference is precise to the column
 adr_id: ADR-0062
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (funnyddq chose "cross-reference precise to the column" in the "next step" card on 2026-11-21; yellow zone — changes the `-l` generated-artifact contract, which per `process/change-control.md` §1 is L2 and needs an ADR + task card)
 - **Date**: 2026-11-21
-- **Scope**: `src/lang_asm.c` (`XrefRec`/`XrefSlot`/`XrefOrder`/`XrefAgg` gain a column number, `xref_hash`, the `asm_note_ref` call site, the two comparators, the xref section of `render_listing_symbols`), `tests/unit/test_lang_asm.c`, `tests/golden/expected/lang_listing.lst`, `docs/syntax-v0.1.md` §9.7, the `-l` section of `docs/guide-user-manual.md` and the `.tex`, `docs/03-requirements.md` (the listing entries outside FR-90; a new FR), `docs/07-traceability.md`, `docs/development-{status,log}.md`
+- **Scope**: `src/lang_asm.c` (`XrefRec`/`XrefSlot`/`XrefOrder`/`XrefAgg` gain a column number, `xref_hash`, the `asm_note_ref` call site, the two comparators, the xref section of `render_listing_symbols`), `tests/unit/test_lang_asm.c`, `tests/golden/expected/lang_listing.lst`, `docs/syntax-v0.1.md` §9.7, the `-l` section of `docs/guide-user-manual.md` and the `.tex`, `docs/requirements.md` (the listing entries outside FR-90; a new FR), `docs/traceability.md`, `docs/development-{status,log}.md`
 - **Prerequisites**: ADR-0028 (the listing's symbol table and cross-reference appendix, whose §5 explicitly says "not covered: reference positions precise to the column (line only)"), ADR-0034 (the xref dedup table and two-level sorting), ADR-0060 (the statistics appendix, likewise a precedent for adding a listing section)
 
 ## 1. Background and problem

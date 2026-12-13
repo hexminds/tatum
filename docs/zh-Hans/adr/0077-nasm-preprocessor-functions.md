@@ -1,7 +1,7 @@
 ---
 title: 预处理器函数向 NASM 对齐（25 个函数 + `%is*()` 谓词族）
 adr_id: ADR-0077
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

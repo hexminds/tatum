@@ -1,7 +1,7 @@
 ---
 title: 符号 type 指令（STT_FUNC / STT_OBJECT）
 adr_id: ADR-0046
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

@@ -1,10 +1,10 @@
 ---
 title: 新增 `tatum-dbg` 交互式汇编前端（DOS DEBUG 式 A 模式）
 adr_id: ADR-0052
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（2026-11-20，用户在选项卡片上确认两项默认值：默认模式 `bits 16` + `org 0x100`、首版命令集 `A/D/O/B/W/Q/?`）
 - **日期**：2026-11-20
-- **影响范围**：新增 `src/dbg.c` 与构建目标 `tatum-dbg`；`src/lang_asm.{h,c}` 新增可选的逐语句字节收集（`LangAsmSpans`）；`src/lang_run.{h,c}` 新增内存装配入口 `lang_run_image`；新增 `tests/unit_tests_dbg.py`（CTest `unit_dbg`）；`docs/09-operations.md` §2/§4、`docs/testing.md`、`docs/plan/roadmap.md` §12、`docs/development-status.md`、`docs/development-log.md`、新增 `docs/reference/tatum-dbg.md`
+- **影响范围**：新增 `src/dbg.c` 与构建目标 `tatum-dbg`；`src/lang_asm.{h,c}` 新增可选的逐语句字节收集（`LangAsmSpans`）；`src/lang_run.{h,c}` 新增内存装配入口 `lang_run_image`；新增 `tests/unit_tests_dbg.py`（CTest `unit_dbg`）；`docs/operations.md` §2/§4、`docs/testing.md`、`docs/plan/roadmap.md` §12、`docs/development-status.md`、`docs/development-log.md`、新增 `docs/reference/tatum-dbg.md`
 - **相关**：INV-06（诊断带源位置）、INV-07（CLI 契约）、`plan/roadmap.md` §12 的 P12（反汇编器，本文**不做**）、ADR-0006（双前端单二进制）
 
 ## 1. 背景与问题
@@ -33,7 +33,7 @@ source_of_truth: true
 
 `tatum` 的选项名、stdout/stderr 分流与退出码是公开契约（INV-07）。给它在同一份选项表里塞「交互模式」会同时污染两件事：`-o` 在 `tatum` 里是输出文件，在交互器里最自然的意思是起始地址；`-f` 是输出格式，交互器根本不产生目标文件。新增一个只链接 `tatum_core` 的可执行文件，两边各自拥有完整的选项语义，互不影响既有 Golden 与配置合并逻辑。
 
-产物命名与布局沿用 `tatum`：`bin/<Config>/tatum-dbg(.exe)`，非 MSVC 平台同样静态链接（跨平台一致性与发布形态一致，见 `09-operations.md` §5）。
+产物命名与布局沿用 `tatum`：`bin/<Config>/tatum-dbg(.exe)`，非 MSVC 平台同样静态链接（跨平台一致性与发布形态一致，见 `operations.md` §5）。
 
 ### D2 逐行**重汇编整个会话**，不做增量汇编
 
@@ -97,14 +97,14 @@ source_of_truth: true
 
 ## 4. 影响与后果
 
-- 产物从 1 个变 2 个（`tatum`、`tatum-dbg`），发布清单与 `09-operations.md` §5 同步更新；两者都只依赖 C11 标准库，不引入新依赖（INV-05）。
+- 产物从 1 个变 2 个（`tatum`、`tatum-dbg`），发布清单与 `operations.md` §5 同步更新；两者都只依赖 C11 标准库，不引入新依赖（INV-05）。
 - `tatum` 的产物**零变化**：不请求 `spans` 时汇编器走的还是原来那条路径，既有调用点的字节、诊断与清单格式逐字节不变（Golden 一条未改）。
 - **代价一（已实际踩到）**：`LangAsmOptions` 加字段要求所有调用点整体零初始化。批量路径 `lang_run_stream` 原本是逐字段赋值，新字段于是带着栈垃圾被当成「非 NULL 的收集请求」，`mov al, bl` 直接段错误——这条已写进 `lang_asm.h` 的结构体注释，并给该调用点补了 `memset`。
 - **代价二**：`spans` 里的字节是**副本**。若指向 `LangObj` 的节缓冲，上层 `lang_obj_free` 之后就是悬垂指针（交互器恰好每轮都立刻释放），所以 `collect_spans` 复制一份，`lang_asm_spans_free` 负责释放。
 - 交互器的性能特征是 O(n²)（第 n 行要重汇编 n 行），几十行量级仍是毫秒级；上限 1 MiB 会话源是显式的、可解释的边界。
 - 跨行前向引用不可用（§2 D2 末段），这既是代价也是与 DOS DEBUG 一致的行为；需要这种写法的场景是「写文件再汇编」，不属于交互模式的目标。
 - 不产生临时文件：整个装配在内存里完成，`W` 是唯一写盘动作，且只在用户显式输入时发生。
-- 反汇编（`U`）与执行（`G`）明确不在本 ADR 范围；前者属 P12，后者不在项目定位内（`01-charter.md` 的 Non-goals）。**（执行部分已由 ADR-0112 取代，见上文 D4 注记。）**
+- 反汇编（`U`）与执行（`G`）明确不在本 ADR 范围；前者属 P12，后者不在项目定位内（`charter.md` 的 Non-goals）。**（执行部分已由 ADR-0112 取代，见上文 D4 注记。）**
 
 ## 5. 验证方式
 

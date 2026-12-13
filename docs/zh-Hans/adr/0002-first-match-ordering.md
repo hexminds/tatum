@@ -1,7 +1,7 @@
 ---
 title: 指令匹配采用首匹配，用数据行序表达优先级
 adr_id: ADR-0002
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

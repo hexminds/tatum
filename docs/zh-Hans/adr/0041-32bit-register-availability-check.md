@@ -1,7 +1,7 @@
 ---
 title: 把 16/32 位模式的寄存器可用性校验收到形式发射统一入口
 adr_id: ADR-0041
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

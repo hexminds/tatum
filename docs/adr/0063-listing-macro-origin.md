@@ -1,7 +1,7 @@
 ---
 title: "The listing annotates macro-expansion origin (position channel: `%line` carries the macro name)"
 adr_id: ADR-0063
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (funnyddq chose "annotate macro expansion with 'came from macro'" in the "next step" card on 2026-11-21, then chose "**add a third field to `%line`**" and "**switch statements + symbol table + xref together**" in the approach card; yellow zone — changes both the `-l` generated-artifact contract and preproc's `%line` output contract, which per `process/change-control.md` §1 is L2 and needs an ADR + task card)
 - **Date**: 2026-11-21
-- **Scope**: `src/preproc.c` (`mark_output_line()` and `TraceFrame`), `src/lang_asm.c` (position-directive consumption, `LstRec` source position, listing rendering, symbol-table and xref line numbers), `src/lang_lexer.c` (if `%` needs separate recognition), `tests/golden/expected/{line_markers,rep_line_markers}.txt`, `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` §9.7, `docs/keywords.md` (`%line` contract), `docs/05-high-level-design.md` §preprocessor, `docs/guide-user-manual.md` and the `.tex`, `docs/03-requirements.md`, `docs/07-traceability.md`
+- **Scope**: `src/preproc.c` (`mark_output_line()` and `TraceFrame`), `src/lang_asm.c` (position-directive consumption, `LstRec` source position, listing rendering, symbol-table and xref line numbers), `src/lang_lexer.c` (if `%` needs separate recognition), `tests/golden/expected/{line_markers,rep_line_markers}.txt`, `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` §9.7, `docs/keywords.md` (`%line` contract), `docs/high-level-design.md` §preprocessor, `docs/guide-user-manual.md` and the `.tex`, `docs/requirements.md`, `docs/traceability.md`
 - **Prerequisites**: ADR-0028 (the listing symbol table and xref, whose §5 lists this under "not covered"), ADR-0060 (precedent for adding a listing section), ADR-0062 (the `line:column` reading, reused here)
 
 ## 1. Background and problem
@@ -172,7 +172,7 @@ Instead: **with markers**, the header gains `(source <source file>)`; without ma
 
 **Negative**
 
-- The `%line` output contract changes (one optional field), requiring changes to `keywords.md` §`%line`, `05-high-level-design.md` and the related descriptions in `language-spec.md`;
+- The `%line` output contract changes (one optional field), requiring changes to `keywords.md` §`%line`, `high-level-design.md` and the related descriptions in `language-specification.md`;
 - The two goldens (`line_markers`, `rep_line_markers`) gain fields at macro-expansion sites, requiring regeneration and line-by-line checking;
 - The listing's `line` column and the symbol-table/xref stance change together, a **cross-three-places** line-number change with a larger regression surface than ADR-0062 (which touched only the xref section);
 - References inside macro bodies are line-only, with no column (D6's trade-off).

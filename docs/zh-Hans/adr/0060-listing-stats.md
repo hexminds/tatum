@@ -1,10 +1,10 @@
 ---
 title: 清单的统计信息附录
 adr_id: ADR-0060
-version: 0.2
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-21 在「口径」卡片中选「按 ADR 草稿批」；属红区——改 `-l` 输出契约）
 - **日期**：2026-11-21
-- **影响范围**：`src/lang_asm.c`（`LstRec` 加类别标记、`render_listing` 追加一节）、`tests/unit/test_lang_asm.c`（清单哨兵断言）、`tests/golden/` 的 `-l` 用例、`docs/syntax-v0.1.md` §9.7、`docs/guide-user-manual.md` 与 `.tex` 的 `-l` 一节、`docs/03-requirements.md`（新 FR）、`docs/07-traceability.md`、`docs/development-{status,log}.md`
+- **影响范围**：`src/lang_asm.c`（`LstRec` 加类别标记、`render_listing` 追加一节）、`tests/unit/test_lang_asm.c`（清单哨兵断言）、`tests/golden/` 的 `-l` 用例、`docs/syntax-v0.1.md` §9.7、`docs/guide-user-manual.md` 与 `.tex` 的 `-l` 一节、`docs/requirements.md`（新 FR）、`docs/traceability.md`、`docs/development-{status,log}.md`
 - **前置**：ADR-0028（清单的符号表与交叉引用附录，§3 当时否决「顺带输出统计信息」并说明原因是口径未定）、ADR-0008（清单只含语句级记录）、`docs/syntax-v0.1.md` §9.7
 
 ## 1. 背景与问题

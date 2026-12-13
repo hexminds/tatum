@@ -1,7 +1,7 @@
 ---
 title: 风险登记册
 doc_id: PLAN-RISKS
-version: 0.13
+version: 0.14
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12

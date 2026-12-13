@@ -1,7 +1,7 @@
 ---
 title: NASM 3.02 源码架构分析
 doc_id: COMPARE-NASM-ARCH
-version: 0.6
+version: 0.7
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01

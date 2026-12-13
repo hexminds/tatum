@@ -1,7 +1,7 @@
 ---
 title: 按名查表的规模化（符号表扩容、global 与重定位的排序二分）
 adr_id: ADR-0033
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

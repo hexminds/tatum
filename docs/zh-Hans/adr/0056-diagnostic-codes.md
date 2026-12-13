@@ -2,17 +2,17 @@
 title: 诊断分级与稳定错误码
 doc_id: ADR-0056
 adr_id: ADR-0056
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
 # ADR-0056 诊断分级与稳定错误码
 
 - 状态：Accepted（2026-11-21，范围与格式经用户卡片确认；同日 TC-080 按 §6 条件 1 触发复审，D2 收紧为必需契约并新增 D9）
-- 相关：`syntax-v0.1.md` §8.4、`keywords.md` §7、`09-operations.md` §7、`guide-user-manual.md`、`include/tatum/tatum.h` 的 `TatumDiagSink`、`testing.md` §1.1、TC-073
+- 相关：`syntax-v0.1.md` §8.4、`keywords.md` §7、`operations.md` §7、`guide-user-manual.md`、`include/tatum/tatum.h` 的 `TatumDiagSink`、`testing.md` §1.1、TC-073
 - 上游：用户 2026-11-21 指令「继续开发」并选定「诊断分级与错误码」
 
 ## 1. 背景
@@ -61,7 +61,7 @@ source_of_truth: true
 #define TATUM_DIAG_ERROR     1   /* 错误：出现即退出码 1 */
 ```
 
-内部 `diag.h` 的 `DIAG_*` 改为引用这三个常量，不再各写一份。退出码口径不变：`0` 成功、`1` 有错误诊断、`2` 致命（用法错误或 OOM，见 `keywords.md` §7 与 `09-operations.md` §7）。
+内部 `diag.h` 的 `DIAG_*` 改为引用这三个常量，不再各写一份。退出码口径不变：`0` 成功、`1` 有错误诊断、`2` 致命（用法错误或 OOM，见 `keywords.md` §7 与 `operations.md` §7）。
 
 **D4 `TatumDiagSink` 增加一个 `code` 参数。**
 
@@ -130,10 +130,10 @@ typedef void (*TatumDiagSink)(void *user, int level, const char *code,
 
 ## 4. 后果
 
-- **可见行为变化**：CLI 用法错误的输出从 `tatum: no input file` 变成 `tatum: error[CL005]: no input file`；配置文件错误去掉 `tatum: ` 前缀。TC-080 收紧后**不再存在 `error: message` 形态**，`too many errors` 也带 `[CL016]`。`guide-user-manual.md`、`09-operations.md`、`syntax-v0.1.md` 与 `testing.md` 的相应表述已同步。
+- **可见行为变化**：CLI 用法错误的输出从 `tatum: no input file` 变成 `tatum: error[CL005]: no input file`；配置文件错误去掉 `tatum: ` 前缀。TC-080 收紧后**不再存在 `error: message` 形态**，`too many errors` 也带 `[CL016]`。`guide-user-manual.md`、`operations.md`、`syntax-v0.1.md` 与 `testing.md` 的相应表述已同步。
 - **公共 API 破坏**：`TatumDiagSink` 签名变化。仓库内 7 个 sink 实现点（`preproc.c` 的 cast、6 个单测文件）同步修改；仓库外无消费者。`code` 参数的语义在 TC-080 后从「可 NULL」变「非 NULL」，但签名未再变。
 - `run_fail.cmake` 的 `EXPECT_ERRORS` 计数正则先放宽、TC-080 再收紧为只认带码形态：放宽是为了分批推进时不集中爆红，收紧是因为已无第二种形态。
-- 新增 `docs/diagnostics.md`（生成物，登记进 `00-index.md`）与一条 CTest 门禁用例。
+- 新增 `docs/diagnostics.md`（生成物，登记进 `index.md`）与一条 CTest 门禁用例。
 - 码表将成为**对外承诺**：一旦发布，码的含义不再改变，废弃走「保留 + 标注」而非删除。因此 D8 的粒度判断必须一次做对，宁可先拆细。
 
 ## 5. 验证

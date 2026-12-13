@@ -1,7 +1,7 @@
 ---
 title: 上下文局部名与栈帧指令（`%$`/`%$$`、`%pop name`、`%stacksize`/`%arg`/`%local`）
 adr_id: ADR-0079
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

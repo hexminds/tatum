@@ -1,10 +1,10 @@
 ---
 title: 指令覆盖审计的判据与语料
 adr_id: ADR-0115
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-11-30T00:18:58+08:00，用户在选项卡片上选定「批准完整方案」，即批准 D1–D5 全部判据、产出边界与 TC-163 实施）
 - **日期**：2026-11-29
-- **影响范围**：新增 `tools/audit_insn_coverage.py` 与 `docs/comparison/nasm-insn-coverage-audit-2026-11.md`；同步 `docs/00-index.md`、`docs/development-status.md`、`docs/plan/roadmap.md`
+- **影响范围**：新增 `tools/audit_insn_coverage.py` 与 `docs/comparison/nasm-insn-coverage-audit-2026-11.md`；同步 `docs/index.md`、`docs/development-status.md`、`docs/plan/roadmap.md`
 - **相关**：`docs/comparison/instruction-coverage-probe-2026-11.md` §3.1（「要看更广 SDM 覆盖，先单独开卡定义判据与语料」）、ADR-0054（取证层级）、ADR-0074 §4.2（NASM 兼容判据与登记偏离表）
 
 ## 1. 背景与问题
@@ -34,7 +34,7 @@ source_of_truth: false
   1. **别名/手写族已支持**：D2 已排除的，报告只给计数不逐条列；
   2. **已登记偏离**：命中 ADR-0074 §4.2 表或既有 `docs/plan/roadmap.md` 的 `gap` 登记，引用原条目；
   3. **未登记候选**：既非别名又无登记，按 CPU/特性标记分组列出，作为后续批次挑选依据。
-- **D4 产出是审计脚本 + 报告，不自动补指令**。脚本只读：不写 `tools/insns.dat`、不改生成表、不改三判据、不改语法语义。报告新增到 `docs/comparison/`，纳入 `docs/00-index.md`。脚本不进 CTest（依赖本机 NASM 安装与 PDF），但提供 `--check` 比对报告与当前实测一致，供人工复核。
+- **D4 产出是审计脚本 + 报告，不自动补指令**。脚本只读：不写 `tools/insns.dat`、不改生成表、不改三判据、不改语法语义。报告新增到 `docs/comparison/`，纳入 `docs/index.md`。脚本不进 CTest（依赖本机 NASM 安装与 PDF），但提供 `--check` 比对报告与当前实测一致，供人工复核。
 - **D5 取证层级不越界**。不用 iced 的字段当硬件行为；候选只表示「NASM 3.02 手册列出且本机 NASM 接受、tatum 拒绝」，不是缺陷判定；是否补登记需另开卡并逐条定判据。
 
 ## 3. 备选方案与否决理由

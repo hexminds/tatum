@@ -1,10 +1,10 @@
 ---
 title: 对比与实测报告归档索引
 doc_id: COMPARE-INDEX
-version: 0.16
+version: 0.17
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -37,7 +37,7 @@ source_of_truth: false
 
 ## 2. 归档规则
 
-1. **新报告先登记**：一律落到本目录并在本文件 §1 表格增加一行，`source_of_truth: false`；结论需要落地时按 ADR-0008 开卡。上级地图 `../00-index.md` §1.5 用 `comparison/*.md` 通配登记本目录，不逐份抄表，因此**不必**再改 `00-index.md`；无需修改上级地图也意味着本文件的清单必须覆盖本目录每一份报告。
+1. **新报告先登记**：一律落到本目录并在本文件 §1 表格增加一行，`source_of_truth: false`；结论需要落地时按 ADR-0008 开卡。上级地图 `../index.md` §1.5 用 `comparison/*.md` 通配登记本目录，不逐份抄表，因此**不必**再改 `index.md`；无需修改上级地图也意味着本文件的清单必须覆盖本目录每一份报告。
 2. **不留半权威副本**：临时目录里的分析稿在结论形成后**要么转正到本目录、要么删除**。两份不同步比没有更糟。
 3. **数字口径分开**：报告里的数字是单次实测，与 `development-status.md` 的回归数字不是同一套口径，不得互相覆盖。
 4. **取证脚本转正**：能重跑的探针放 [`../../tools/probes/`](../../tools/probes/)，只写 `temp/probes/`，不进 CTest；要长期生效的判定必须落进 `tests/`。

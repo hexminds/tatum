@@ -1,7 +1,7 @@
 ---
 title: The classic frontend (preproc) also supports -l and emits a preprocessor listing
 adr_id: ADR-0070
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (funnyddq 2026-11-22 chose: `-l` is accepted by both frontends; the classic frontend emits a preprocessor listing of "line number + expanded statement + macro expansion chain" without addresses or machine code; no new option, no implicit frontend switch. A CLI contract change, L2 under `process/change-control.md` §1, requiring an ADR + task card TC-104)
 - **Date**: 2026-11-22
-- **Impact**: `src/cli.c` (`CL007` interception point, `-l`/`-M` mutual exclusion, help text), `src/preproc.c` / `src/preproc.h` (source state and listing rendering), `docs/keywords.md` §7, `docs/syntax-v0.1.md` §9.5.1, `docs/03-requirements.md` (FR-99), `docs/07-traceability.md`
+- **Impact**: `src/cli.c` (`CL007` interception point, `-l`/`-M` mutual exclusion, help text), `src/preproc.c` / `src/preproc.h` (source state and listing rendering), `docs/keywords.md` §7, `docs/syntax-v0.1.md` §9.5.1, `docs/requirements.md` (FR-99), `docs/traceability.md`
 - **Related**: ADR-0064 (the expansion-chain shape and dedup key of `--line-markers`), ADR-0060 (the stats basis of the lang listing), ADR-0028 (symbols/xref of the listing), ADR-0051 / FR-97
 
 ## 1. Background

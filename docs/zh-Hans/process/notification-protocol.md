@@ -1,7 +1,7 @@
 ---
 title: 通知与交互协议
 doc_id: PROC-NOTIFY
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

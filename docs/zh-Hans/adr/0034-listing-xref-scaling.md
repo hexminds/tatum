@@ -1,7 +1,7 @@
 ---
 title: 清单交叉引用的规模化（(名字,行) 哈希集 + 排序分组）
 adr_id: ADR-0034
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

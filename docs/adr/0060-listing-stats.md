@@ -1,7 +1,7 @@
 ---
 title: The listing's statistics appendix
 adr_id: ADR-0060
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (funnyddq chose "draft an ADR batch" in the "stance" card on 2026-11-21; red zone — changes the `-l` output contract)
 - **Date**: 2026-11-21
-- **Scope**: `src/lang_asm.c` (add a category flag to `LstRec`, append one section in `render_listing`), `tests/unit/test_lang_asm.c` (listing sentinel assertions), the `-l` cases in `tests/golden/`, `docs/syntax-v0.1.md` §9.7, the `-l` section of `docs/guide-user-manual.md` and the `.tex`, `docs/03-requirements.md` (new FR), `docs/07-traceability.md`, `docs/development-{status,log}.md`
+- **Scope**: `src/lang_asm.c` (add a category flag to `LstRec`, append one section in `render_listing`), `tests/unit/test_lang_asm.c` (listing sentinel assertions), the `-l` cases in `tests/golden/`, `docs/syntax-v0.1.md` §9.7, the `-l` section of `docs/guide-user-manual.md` and the `.tex`, `docs/requirements.md` (new FR), `docs/traceability.md`, `docs/development-{status,log}.md`
 - **Prerequisites**: ADR-0028 (the listing's symbol table and cross-reference appendix, whose §3 rejected "output statistics along the way" and gave the reason that the stance was undefined), ADR-0008 (the listing contains only statement-level records), `docs/syntax-v0.1.md` §9.7
 
 ## 1. Background and problem

@@ -1,7 +1,7 @@
 ---
 title: P13 语言侧对齐：`%rotate` / `%00` / `%?` 不纳入 lang 语法
 adr_id: ADR-0049
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

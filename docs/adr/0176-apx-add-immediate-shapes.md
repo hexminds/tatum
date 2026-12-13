@@ -1,10 +1,10 @@
 ---
 title: APX 批次三：`add` 的立即数形状（EVEX map4 的 `ibs`/`iz` 尾随立即数）
 adr_id: ADR-0176
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -219,7 +219,7 @@ kind、同 `ibs` 值、操作数类型兼容），使 `81` 行里的小值在反
   的老行为，且只在 16 位/大值用例上暴露。
 - **`imm` 字段从 kind 4 专用变成 kind 4/6 共用**：注释与 `insn_imm_selectable`
   的分支要同步，否则将来新增 EVEX 立即数行会踩到同一处。
-- **新类型词 4 个**（`rN/mN!`）：类型词总数 91 → **95**，`docs/05-high-level-design.md`
+- **新类型词 4 个**（`rN/mN!`）：类型词总数 91 → **95**，`docs/high-level-design.md`
   与生成器注释要同步；`match_gpr_desc()` 的 `OPF_MEM_REQ` 是新行为。
 - **与 NASM 的裸内存缺省不一致**：`add {evex} [rax], 1` 在 NASM 里编 word、
   在 tatum 里报错；这是**故意的收紧**，要进 `syntax-v0.1.md` §9.7 的偏离

@@ -1,7 +1,7 @@
 ---
 title: `%assign` 遇到纯字符常量时保留原文
 adr_id: ADR-0050
-version: 0.4
+version: 0.5
 status: Superseded
 owner: funnyddq
 last_reviewed: 2026-12-01

@@ -1,16 +1,16 @@
 ---
 title: 16/32/64 位指令覆盖与 tatum-dbg 执行能力探针报告（2026-11-29）
 doc_id: COMPARE-COVERAGE-PROBE
-version: 0.6
+version: 0.7
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
 # 16/32/64 位指令覆盖与 `tatum-dbg` 执行能力探针报告
 
-> **本文件是只读探针快照，不是行为事实的权威来源。** 与 [`../01-charter.md`](../charter.md)、[`../development-status.md`](../development-status.md)、[`../design-disassembler.md`](../design-disassembler.md) 冲突时以那几份为准；回归数字以 `development-status.md` 为唯一出处，本文只记本次实测结果。
+> **本文件是只读探针快照，不是行为事实的权威来源。** 与 [`../charter.md`](../charter.md)、[`../development-status.md`](../development-status.md)、[`../design-disassembler.md`](../design-disassembler.md) 冲突时以那几份为准；回归数字以 `development-status.md` 为唯一出处，本文只记本次实测结果。
 >
 > 取证时点：**2026-11-29T14:54:23+08:00**。被测：`build/bin/Debug/tatum.exe` 与 `build/tests/unit/Debug/test_lang_disasm.exe`。**未修改任何产品代码**，探针临时文件仅落系统临时目录与 `temp/`。
 
@@ -44,7 +44,7 @@ source_of_truth: false
 
 ### 2.1 三处独立边界（任一即可阻止动手）
 
-1. **项目宪章 NON-GOAL**。`01-charter.md` §3 第 4 条：「不做 JIT / 运行时代码生成。汇编器是离线工具」。改 Non-goal 属 **L3，需 funnyddq 批准 + Accepted ADR**（AGENTS.md §4/§5）。
+1. **项目宪章 NON-GOAL**。`charter.md` §3 第 4 条：「不做 JIT / 运行时代码生成。汇编器是离线工具」。改 Non-goal 属 **L3，需 funnyddq 批准 + Accepted ADR**（AGENTS.md §4/§5）。
 2. **ADR-0052 D4（Accepted）**。`docs/adr/0052-interactive-assembler-frontend.md` §4 原文：「执行（DOS DEBUG 的 `G`/`T`/`R`）同样不做：本项目没有模拟器，也不打算有」。要推翻须新 ADR 明确废止该条，不能只在卡里写「这次做个例外」。
 3. **roadmap §12 P17 边界**：「执行（`G`/`T`/`R`）仍不在项目定位内」。当前 P17 只覆盖输入与显示（行编辑、粘贴、重绘、配色）。
 
@@ -83,6 +83,6 @@ source_of_truth: false
 - `tests/compare_nasm/nasm_syntax_matrix.py` / `nasm_macro_matrix.py` / `tools/e2e/nasm_syntax_corpus.py` 的本次输出
 - `src/dbg.c` 的 `Dbg` 结构与 `cmd_loop()` 分派
 - `docs/adr/0052-interactive-assembler-frontend.md` §4 D4
-- `docs/01-charter.md` §3 Non-goals
+- `docs/charter.md` §3 Non-goals
 - `docs/plan/roadmap.md` §12 P17 边界
 - `docs/design-disassembler.md` §7、§8.1

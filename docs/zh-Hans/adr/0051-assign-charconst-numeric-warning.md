@@ -1,7 +1,7 @@
 ---
 title: `%assign` 恢复纯数值语义，字符常量折叠处告警
 adr_id: ADR-0051
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

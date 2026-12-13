@@ -1,10 +1,10 @@
 ---
 title: 远指针的符号求值（bin）与「不做重定位」的边界
 adr_id: ADR-0027
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（用户 2026-11-18 在「下一步」卡片中选「远指针的符号/重定位」；实施范围按实测收窄，见 §1 末段）
 - **日期**：2026-11-18
-- **影响范围**：`src/lang_asm.c`（`parse_operand` 的远指针分支与 `emit_far_form` 的注释）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`（§9.7）、`docs/03-requirements.md`（FR-67 / FR-77）、`docs/07-traceability.md`、`docs/guide-user-manual.md`（及 `.tex`）、`docs/development-{status,log}.md`、`docs/plan/roadmap.md`
+- **影响范围**：`src/lang_asm.c`（`parse_operand` 的远指针分支与 `emit_far_form` 的注释）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`（§9.7）、`docs/requirements.md`（FR-67 / FR-77）、`docs/traceability.md`、`docs/guide-user-manual.md`（及 `.tex`）、`docs/development-{status,log}.md`、`docs/plan/roadmap.md`
 - **前置**：ADR-0009（远指针的语法与编码边界、§2(2) 的常量约束）、ADR-0024 §8.2（偏移宽度随模式）、ADR-0016（moffs 的符号偏移）
 
 ## 1. 背景与问题
@@ -139,5 +139,5 @@ NASM 3.02（`nasm -v` → `NASM version 3.02 compiled on Jun 28 2026`）实测�
 - 现状实测（`temp/build-v2/bin/Debug/tatum.exe`）：`bits 16 / cpu 8086 / jmp 0x1000:0x5678` → `EA 78 56 00 10`（常量可用）；`jmp 0x1000:target` → `error: far pointer operands must be constants`；`jmp far [bx+tgt]` → `90 FF AF 00 7C`（内存形式早已支持符号）。
 - `--format=elf64` + `bits 16` → `error: bits 16 requires flat binary output`；`bits 64` 的远指针 → `error: far pointer is not available in 64-bit mode`。
 - 代码位置：`src/lang_asm.c` 的 `parse_operand` 远指针分支（`expr_has_symbol` 检查）、`emit_far_form()`（求值 + 值域）、`eval_maybe_symbol()`（两趟口径）。
-- `docs/syntax-v0.1.md` §9.7、`docs/03-requirements.md` FR-67、`docs/design-insn-tables.md` §5（`FAR` 规格的实施记录）。
+- `docs/syntax-v0.1.md` §9.7、`docs/requirements.md` FR-67、`docs/design-insn-tables.md` §5（`FAR` 规格的实施记录）。
 - 用户 2026-11-18 在「下一步」卡片中选「远指针的符号/重定位（推荐）」。

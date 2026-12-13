@@ -1,10 +1,10 @@
 ---
 title: 清单的符号表与交叉引用附录
 adr_id: ADR-0028
-version: 0.2
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（用户 2026-11-18 在「下一步」卡片中选「清单符号表与交叉引用」）
 - **日期**：2026-11-18
-- **影响范围**：`src/lang_asm.c`（`render_listing` 与符号求值入口的引用收集）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`（§9.7 清单段）、`docs/03-requirements.md`（新 FR）、`docs/07-traceability.md`、`docs/guide-user-manual.md`（及 `.tex` 的 `-l` 一节）、`docs/development-{status,log}.md`、`docs/plan/roadmap.md`
+- **影响范围**：`src/lang_asm.c`（`render_listing` 与符号求值入口的引用收集）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`（§9.7 清单段）、`docs/requirements.md`（新 FR）、`docs/traceability.md`、`docs/guide-user-manual.md`（及 `.tex` 的 `-l` 一节）、`docs/development-{status,log}.md`、`docs/plan/roadmap.md`
 - **前置**：ADR-0008（H1 清单输出的边界，清单只含语句级记录）、ADR-0003（生成物契约）、`docs/syntax-v0.1.md` §9.7
 
 ## 1. 背景与问题

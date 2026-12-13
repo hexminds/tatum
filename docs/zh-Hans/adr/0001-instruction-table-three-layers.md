@@ -1,10 +1,10 @@
 ---
 title: 指令表采用三层数据驱动边界
 adr_id: ADR-0001
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -70,5 +70,5 @@ tools/insns.dat → gen_insn_tables.py → src/lang_insn_tables.h
 ## 6. 依据
 
 - `docs/design-insn-tables.md` §1 背景、§2 三层边界表。
-- `00-index.md` §1.4 生成物清单（ADR-0003）。
+- `index.md` §1.4 生成物清单（ADR-0003）。
 - `docs/guide-add-instruction.md` 步骤 0–8。

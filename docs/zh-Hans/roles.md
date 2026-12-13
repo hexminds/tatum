@@ -1,7 +1,7 @@
 ---
 title: 角色与职责
 doc_id: ROLES
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12

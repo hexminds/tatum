@@ -1,7 +1,7 @@
 ---
 title: Adopt a win64 (COFF AMD64) object file output
 adr_id: ADR-0045
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -97,7 +97,7 @@ The reason to place it at the emit stage rather than the write stage: the write 
 | Name the format `coff` to mean 64-bit | Opposite of NASM (NASM's `coff` is i386), leaving no name for the future 32-bit output |
 | Write the addend into an extra structure outside `.reloc` | COFF has no such field, and the linker does not accept it |
 | Copy NASM's `.file` and timestamp for byte-for-byte parity | Output is non-reproducible; and `TimeDateStamp` differs each time, so byte-for-byte comparison does not hold in the first place |
-| Defer the 8/16-bit relocation error to the writer | Loses the source location, diagnostic quality below `09-operations`'s requirement |
+| Defer the 8/16-bit relocation error to the writer | Loses the source location, diagnostic quality below `operations`'s requirement |
 | Introduce a `LangRelocKind` abstraction layer, each writer maps its own | All 20 emission points must change, and the gain is only a more neutral naming; this version uses ELF constants as the internal norm, at the cost of noting in `lang_obj.h` that "type values are an internal norm, not a disk format" |
 
 ## 4. Consequences

@@ -1,7 +1,7 @@
 ---
 title: "Access classification in the listing xref (read/write/read-modify-write/address-taken)"
 adr_id: ADR-0065
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (funnyddq chose "xref distinguishes read/write" in the "next step" card on 2026-11-21, and still explicitly chose "**actually do read/write**" after I offered a three-way choice noting "no access-bit data, high risk of mislabeling"; then chose "`line:column R`" and "four classes R/W/RW/A" in the format card. Yellow zone — changes the `-l` generated-artifact contract and adds a per-mnemonic data table, which per `process/change-control.md` §1 is L2 and needs an ADR + task card)
 - **Date**: 2026-11-21
-- **Scope**: `src/lang_asm.c` (`asm_eval`/`eval_maybe_symbol`/`eval_write`/ `asm_eval_refs` gain an access parameter, `mem_analyze` gains an access parameter, each evaluation point, xref rendering), `src/lang_insn_tables.h` (`InsnForm.acc`, regenerated), `tools/xref_access.dat` (**new**, per-mnemonic access table), `tools/gen_insn_tables.py` (parsing + enforced coverage), `tests/check_insn_tables.py` (regeneration comparison automatically covers the new data), `tests/unit/test_lang_asm.c`, `tests/golden/expected/lang_listing.lst`, `docs/syntax-v0.1.md` §9.5.1, `docs/03-requirements.md`, `docs/07-traceability.md`
+- **Scope**: `src/lang_asm.c` (`asm_eval`/`eval_maybe_symbol`/`eval_write`/ `asm_eval_refs` gain an access parameter, `mem_analyze` gains an access parameter, each evaluation point, xref rendering), `src/lang_insn_tables.h` (`InsnForm.acc`, regenerated), `tools/xref_access.dat` (**new**, per-mnemonic access table), `tools/gen_insn_tables.py` (parsing + enforced coverage), `tests/check_insn_tables.py` (regeneration comparison automatically covers the new data), `tests/unit/test_lang_asm.c`, `tests/golden/expected/lang_listing.lst`, `docs/syntax-v0.1.md` §9.5.1, `docs/requirements.md`, `docs/traceability.md`
 - **Prerequisites**: ADR-0028 (the listing appendix), ADR-0062 (`line:column`), ADR-0063/0064 (source-coordinate mapping and expansion chain)
 
 ## 1. Background and problem

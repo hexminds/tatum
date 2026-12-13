@@ -1,7 +1,7 @@
 ---
 title: Tatum 外部参考资料
 doc_id: REF-SOURCES
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12

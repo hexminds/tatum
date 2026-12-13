@@ -1,10 +1,10 @@
 ---
 title: 勘误 Key Locker 宽形式的范围陈述（已实现，不再列为非目标）
 adr_id: ADR-0207
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-10 用户选择「修正文档不一致」）
 - **日期**：2026-12-10
-- **影响范围**：`docs/01-charter.md` §3、`docs/adr/0202-system-vendor-scope.md`
+- **影响范围**：`docs/charter.md` §3、`docs/adr/0202-system-vendor-scope.md`
   D2 与复审触发、`docs/design-insn-tables.md` 的 2026-12-03 记录、
   `docs/adr/README.md` 索引、`tests/compare_nasm/nasm_syntax_matrix.py`
   （只读复核，不改 Key Locker 用例）
@@ -46,7 +46,7 @@ aesdecwide256kl [rbx]
 两侧均 `rc=0`，字节均为
 `F3 0F 38 D8 00 F3 0F 38 D8 1B`。
 
-也就是说，ADR-0202 的 D2 行与复审触发 ② 建立在过时前提上；`01-charter.md`
+也就是说，ADR-0202 的 D2 行与复审触发 ② 建立在过时前提上；`charter.md`
 §3 第 7 条与 `design-insn-tables.md` 的 TC-277 记录又转抄了这条陈述，
 形成「规范说非目标、实现与测试已支持」的直接矛盾（违反 INV-01）。
 
@@ -55,7 +55,7 @@ aesdecwide256kl [rbx]
 ### D1 宽形式属于已支持范围
 
 `aesencwide128kl`、`aesdecwide128kl`、`aesencwide256kl`、
-`aesdecwide256kl` 是已实现能力，不属非目标。从 `01-charter.md` §3 与
+`aesdecwide256kl` 是已实现能力，不属非目标。从 `charter.md` §3 与
 `design-insn-tables.md` 的非目标清单中删除「Key Locker 宽形式」，其余
 非目标项保持不变。
 
@@ -105,4 +105,4 @@ ADR-0202 的 D2 表行与 §4 复审触发 ② 各加一条「由 ADR-0207 勘�
 - `tools/insns.dat` 第 3487–3499 行；`tools/cpus.dat` 第 137、212–214 行
 - `tests/compare_nasm/nasm_syntax_matrix.py` 的 `tc216-*` 用例
 - 2026-12-10 实测字节：两侧 `F3 0F 38 D8 00` 与 `F3 0F 38 D8 1B`
-- `docs/01-charter.md` §3 第 7 条；`docs/adr/0202-system-vendor-scope.md` D2
+- `docs/charter.md` §3 第 7 条；`docs/adr/0202-system-vendor-scope.md` D2

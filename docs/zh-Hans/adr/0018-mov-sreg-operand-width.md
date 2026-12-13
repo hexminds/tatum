@@ -1,7 +1,7 @@
 ---
 title: `mov` 与段寄存器（`8C`/`8E`）的操作数宽度语义
 adr_id: ADR-0018
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

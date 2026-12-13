@@ -1,7 +1,7 @@
 ---
 title: TDD 政策
 doc_id: PROC-TDD
-version: 0.9
+version: 1.0
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03

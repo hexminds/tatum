@@ -1,7 +1,7 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.48
+version: 0.49
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12

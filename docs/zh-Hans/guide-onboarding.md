@@ -1,10 +1,10 @@
 ---
 title: 新人上手
 doc_id: GUIDE-ONBOARDING
-version: 0.4
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 category: guide
 source_of_truth: false
 ---
@@ -56,8 +56,8 @@ python tests/doc_version.py --check
 | --- | --- | --- |
 | 开发者 `D` | 本页 → `onboarding/01` → `03` → `02` → `testing` | L0 文档修正，然后领一张 L1 卡 |
 | 测试 `T` | 本页 → `onboarding/01` → `testing` → `02` → `03` | 跑双配置 CTest，补一个负例断言 |
-| 架构/评审 `ARCH`/`REV` | 本页 → `onboarding/03` → `02` → `01-charter` → `05` → `adr/` | 评审一个 ADR，写影响面与否决项 |
-| 文档/发布 `DOC`/`REL` | 本页 → `onboarding/01` → `02` → `09` → `00-index` | 跑文档门禁，修一个索引缺口 |
+| 架构/评审 `ARCH`/`REV` | 本页 → `onboarding/03` → `02` → `charter` → `05` → `adr/` | 评审一个 ADR，写影响面与否决项 |
+| 文档/发布 `DOC`/`REL` | 本页 → `onboarding/01` → `02` → `09` → `index` | 跑文档门禁，修一个索引缺口 |
 | 外部合作者 `CONTRIB` | 本页 → `CONTRIBUTING` → `onboarding/02` §9 → `01` | 先确认授权，再按卡执行 |
 
 职责与决策权见 [`roles.md`](./roles.md)。

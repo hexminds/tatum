@@ -1,10 +1,10 @@
 ---
 title: NASM `[map]` 映射文件在 --syntax=nasm 下支持
 adr_id: ADR-0212
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -16,7 +16,7 @@ source_of_truth: false
   `src/lang_asm_internal.h`（`Asm.map_*`）、`src/lang_asm_output.c`
   （`render_map`）、`src/lang_asm.h`（`LangAsmOptions` 的 `map` /
   `map_path_out` / `output_name`）、`src/lang_run.c`（写出映射文件）、
-  `src/lang_asm_directive.c`（`asm_map`）、`docs/08-security-privacy.md`
+  `src/lang_asm_directive.c`（`asm_map`）、`docs/security-privacy.md`
   （源码可写文件）、`tests/unit/test_lang_asm.c`、
   `tests/compare_nasm/nasm_syntax_matrix.py`、
   `docs/adr/0074-nasm-syntax-mode.md` §4.2
@@ -107,7 +107,7 @@ stdout 时，映射文本排在其后（与 NASM 一样无法与二进制分离�
 
 `[map]` 让源码指定一个写文件路径，这是新增的源码级文件写能力，与
 NASM 一致。路径按当前工作目录解析，不改变 tatum 的权限边界；在
-`docs/08-security-privacy.md` 记入「源码被视为可信输入，映射路径由
+`docs/security-privacy.md` 记入「源码被视为可信输入，映射路径由
 用户负责」。不提供删除/覆盖保护，与目标文件写出同一口径。
 
 ## 3. 备选方案与否决理由

@@ -1,7 +1,7 @@
 ---
 title: 条件与杂项指令补齐（`%ifdirective`/`%iffile`/`%note`/`%pragma`/`%line`）
 adr_id: ADR-0078
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03

@@ -1,7 +1,7 @@
 ---
 title: Tatum 宏语言参考
 doc_id: KEYWORDS
-version: 0.27
+version: 0.28
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

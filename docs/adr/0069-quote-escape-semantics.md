@@ -1,7 +1,7 @@
 ---
 title: Align quoted-literal escape semantics with NASM (single/double quotes do not escape, backticks do)
 adr_id: ADR-0069
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (funnyddq chose on 2026-11-22: single/double quotes do not process escapes, backticks process NASM's full escape set; character constants allow single quotes and backticks, double quotes are still rejected; `PP027`'s criterion is unchanged, its message gains one sentence; no compatibility switch. Language-visible behavior; per `process/change-control.md` §1 this is L2, needing an ADR + task card TC-103)
 - **Date**: 2026-11-22
-- **Scope**: `src/quote.c` / `src/quote.h` (new, the single decode implementation), `src/lang_lexer.c` (`scan_string`), `src/lang_asm.c` (`decode_quoted` / `decode_char_const`), `src/expr.c` (`decode_charconst` / `parse_charconst` / `expr_charconst_nbytes`), `src/preproc.c` (`string_decode`, the `PP027` message), `docs/syntax-v0.1.md` §2.4, `docs/macro-system.md` §3.1, `docs/03-requirements.md` (FR-98), `docs/07-traceability.md`
+- **Scope**: `src/quote.c` / `src/quote.h` (new, the single decode implementation), `src/lang_lexer.c` (`scan_string`), `src/lang_asm.c` (`decode_quoted` / `decode_char_const`), `src/expr.c` (`decode_charconst` / `parse_charconst` / `expr_charconst_nbytes`), `src/preproc.c` (`string_decode`, the `PP027` message), `docs/syntax-v0.1.md` §2.4, `docs/macro-system.md` §3.1, `docs/requirements.md` (FR-98), `docs/traceability.md`
 - **Related**: ADR-0031 (D7 strings and character constants), ADR-0051 (`%assign` pure numeric, D2 `PP027`), ADR-0068 (D9 unified escape semantics — **its conclusion is void in this ADR**), FR-97, TC-101 / TC-102
 
 ## 1. Background
@@ -160,4 +160,4 @@ The old semantics are simply void; no `--legacy-quote-escape` is provided. Affec
 
 **Disposition of ADR-0068 D9**: D9's **infrastructure conclusions remain** (`expr_charconst_nbytes`, `EX055`, `PP027` judged by ≥2 bytes), but the **semantic conclusion** "unify to de-escaping" is **void**, superseded by this ADR's D1. ADR-0068's body adds a note to the D9 block "superseded by ADR-0069", and the index table's status appends an explanation.
 
-**To-do**: `docs/09-operations.md` has no sanitizer-related changes, so nothing to do. `tests/corpus/libjpeg-turbo-simd/` needs no change (that corpus uses backticks or pure ASCII).
+**To-do**: `docs/operations.md` has no sanitizer-related changes, so nothing to do. `tests/corpus/libjpeg-turbo-simd/` needs no change (that corpus uses backticks or pure ASCII).

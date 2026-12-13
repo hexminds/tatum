@@ -1,7 +1,7 @@
 ---
 title: 16 位段超越与远指针的语法与编码边界
 adr_id: ADR-0009
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

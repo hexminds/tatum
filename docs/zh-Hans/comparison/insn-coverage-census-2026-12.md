@@ -1,7 +1,7 @@
 ---
 title: 指令助记符普查（2026-12-02）
 doc_id: COMPARE-INSN-CENSUS
-version: 0.7
+version: 0.8
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-03

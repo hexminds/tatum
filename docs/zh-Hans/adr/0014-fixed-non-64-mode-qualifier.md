@@ -1,7 +1,7 @@
 ---
 title: FIXED 规格补「非 64 位」模式限定，收口段寄存器 push/pop 的静默放行
 adr_id: ADR-0014
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

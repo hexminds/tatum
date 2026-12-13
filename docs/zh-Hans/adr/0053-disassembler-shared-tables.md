@@ -2,7 +2,7 @@
 title: 反汇编器与汇编器共享 insns.dat 单一数据源
 doc_id: ADR-0053
 adr_id: ADR-0053
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

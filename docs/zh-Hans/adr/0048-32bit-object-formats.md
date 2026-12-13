@@ -1,7 +1,7 @@
 ---
 title: 新增 32 位目标文件输出（elf32 / win32 / macho32）
 adr_id: ADR-0048
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

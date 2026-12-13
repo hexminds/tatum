@@ -1,10 +1,10 @@
 ---
 title: 引入 times 伪指令与 $$ 段首偏移：让布局按当前位置反算重复次数
 adr_id: ADR-0073
-version: 0.4
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-22T23:27+08:00 选定「开卡：加 `times`」；同日按 TC-107 实现完毕。语言可见行为变更，按 `process/change-control.md` §5 属 L2。D7 在实现时修正——原写「清单按展开后逐条记」，实际一条源语句必须对应一条清单记录，改为「记一行、类别跟随 body」，见 D7）
 - **日期**：2026-11-22
-- **影响范围**：`src/lang_lexer.c`（`$$` 记号）、`src/lang_parser.c`（`times` 前缀）、`src/lang_asm.c`（布局期计数求值、重复编码、清单与 xref）、`src/diag_codes.def`（新码）、`docs/diagnostics.md`（生成）、`docs/syntax-v0.1.md`、`docs/keywords.md`、`docs/guide-user-manual.md` §9.3、`docs/03-requirements.md`（FR-102）、`tests/`
+- **影响范围**：`src/lang_lexer.c`（`$$` 记号）、`src/lang_parser.c`（`times` 前缀）、`src/lang_asm.c`（布局期计数求值、重复编码、清单与 xref）、`src/diag_codes.def`（新码）、`docs/diagnostics.md`（生成）、`docs/syntax-v0.1.md`、`docs/keywords.md`、`docs/guide-user-manual.md` §9.3、`docs/requirements.md`（FR-102）、`tests/`
 - **相关**：ADR-0065（xref 访问分类，其数据表已预留「`times` 计数里的符号记 `A`」）、ADR-0068（收窄点与 critical 概念的最近邻）、ADR-0039（多错误恢复）、ADR-0027（`org` 参与绝对地址求值）
 
 ## 1. 背景

@@ -2,22 +2,22 @@
 title: 内存安全验证：ASan 构建配置与变异 fuzz 冒烟入口
 doc_id: ADR-0055
 adr_id: ADR-0055
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
 # ADR-0055 内存安全验证：ASan 构建配置与变异 fuzz 冒烟入口
 
 - 状态：Accepted（2026-11-21）
-- 相关：`08-security-privacy.md` §2 的 T-01、`plan/risks.md` RISK-08、`testing.md` §1.1、`09-operations.md` §2、TC-072
+- 相关：`security-privacy.md` §2 的 T-01、`plan/risks.md` RISK-08、`testing.md` §1.1、`operations.md` §2、TC-072
 - 上游：用户 2026-11-21 指令「继续开发」并选定「内存安全验证立项」
 
 ## 1. 背景
 
-`08-security-privacy.md` §2 的结论写得很硬：本项目**没有系统化的内存安全验证**——没有 sanitizer 构建、没有 fuzz 目标、没有压力基线，且「立项前不得声称内存安全已验证」。RISK-08 因此长期是「活跃」状态，`01-charter.md` §7 也把这条列为已知缺口。
+`security-privacy.md` §2 的结论写得很硬：本项目**没有系统化的内存安全验证**——没有 sanitizer 构建、没有 fuzz 目标、没有压力基线，且「立项前不得声称内存安全已验证」。RISK-08 因此长期是「活跃」状态，`charter.md` §7 也把这条列为已知缺口。
 
 现在阻塞解除：P9–P15 全部收口，缺陷台账无开放项，是补这块工程债的窗口。落地前必须先回答四个问题：本机有没有可用的 sanitizer、它跟现有的静态 CRT 决策冲不冲突、没有 clang 时 fuzz 怎么做、以及做到哪一步算收口。
 
@@ -43,7 +43,7 @@ source_of_truth: true
 **D6 同一支脚本两种用法：CTest 短跑 + ASan 树手动长跑。**CTest 用例 `fuzz_smoke` 注册在常规树上（默认 120 轮，约十几秒），守的是「普通构建也不崩、也不死循环」；ASan 树不跑全套 ctest（16 个单测可执行文件在 ASan 下慢一个数量级且收益低），而是直接 `python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe
 --iterations 2000`。两条路径共用同一份判据代码。
 
-**D7 UBSan 明确不做，缺口照旧登记。**MSVC 不提供 UBSan，做不了就是做不了。`08-security-privacy.md` §2 的 T-01 从「无」改为「部分补齐」，并写明**未覆盖项**：无 UBSan、无 libFuzzer 的结构化变异、无覆盖率反馈、无压力基线（T-02 仍开放）。不允许把「有 ASan + 变异 fuzz」写成「内存安全已验证」。
+**D7 UBSan 明确不做，缺口照旧登记。**MSVC 不提供 UBSan，做不了就是做不了。`security-privacy.md` §2 的 T-01 从「无」改为「部分补齐」，并写明**未覆盖项**：无 UBSan、无 libFuzzer 的结构化变异、无覆盖率反馈、无压力基线（T-02 仍开放）。不允许把「有 ASan + 变异 fuzz」写成「内存安全已验证」。
 
 **D8 覆盖面按「出口」算，不按「轮数」算：fuzz 必须同时打汇编与反汇编。**（2026-11-21 / TC-085 补记）D4–D6 落地时 `fuzz_smoke` 只喂汇编源码，走 `--frontend lang|preproc -f bin|elf64`；`--disasm` 那一支（读任意二进制 → `lang_disasm_one` 逐条解 → `disasm_run_file` 渲染）**一次都没被 fuzz 打过**，而 TC-082/084 的改动全在那里。一次 3000 轮的 ASan 长跑因此得出「零发现」，实际记录的是一段不存在的覆盖。
 
@@ -55,7 +55,7 @@ source_of_truth: true
    第一个字节就 `UNKNOWN`。长度必须含 **0**，并周期性指向**不存在的路径**以打到 `read_all` 失败那条早退。
 3. **两条出口共用同一份判据代码**（`check_result`）。不新注册第二个 CTest 用例——判据复制两份迟早漂移，且 ASan 长跑会自动带上反汇编。
 4. **确定性口径改为「同一 seed + 同一版脚本」**：新增出口会换 PRNG 消费顺序，旧 seed 在新版脚本上得到新序列。这是 D6「同一 seed 必得同一序列」的收紧说明，不是推翻。
-5. **新增出口时同步 `tests/test-cases.cmake`、`testing.md` 与 `08-security-privacy.md` §2 的措辞**——「零发现」的含义必须与「喂了哪些出口」一致，否则就是在报告里制造假证据（ADR-0054 的取证判据层级同样适用于此：覆盖声明也是判据）。
+5. **新增出口时同步 `tests/test-cases.cmake`、`testing.md` 与 `security-privacy.md` §2 的措辞**——「零发现」的含义必须与「喂了哪些出口」一致，否则就是在报告里制造假证据（ADR-0054 的取证判据层级同样适用于此：覆盖声明也是判据）。
 
 ## 3. 备选与否决
 

@@ -1,10 +1,10 @@
 ---
 title: 清单交叉引用精确到列
 adr_id: ADR-0062
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-21 在「下一步」卡片中选「交叉引用精确到列」；属黄区——改 `-l` 的生成物契约，按 `process/change-control.md` §1 是 L2，要 ADR + 任务卡）
 - **日期**：2026-11-21
-- **影响范围**：`src/lang_asm.c`（`XrefRec`/`XrefSlot`/`XrefOrder`/`XrefAgg` 加列号、`xref_hash`、`asm_note_ref` 的调用点、两个比较器、`render_listing_symbols` 的 xref 一节）、`tests/unit/test_lang_asm.c`、`tests/golden/expected/lang_listing.lst`、`docs/syntax-v0.1.md` §9.7、`docs/guide-user-manual.md` 与 `.tex` 的 `-l` 一节、`docs/03-requirements.md`（改 FR-90 之外的清单条目，新增 FR）、`docs/07-traceability.md`、`docs/development-{status,log}.md`
+- **影响范围**：`src/lang_asm.c`（`XrefRec`/`XrefSlot`/`XrefOrder`/`XrefAgg` 加列号、`xref_hash`、`asm_note_ref` 的调用点、两个比较器、`render_listing_symbols` 的 xref 一节）、`tests/unit/test_lang_asm.c`、`tests/golden/expected/lang_listing.lst`、`docs/syntax-v0.1.md` §9.7、`docs/guide-user-manual.md` 与 `.tex` 的 `-l` 一节、`docs/requirements.md`（改 FR-90 之外的清单条目，新增 FR）、`docs/traceability.md`、`docs/development-{status,log}.md`
 - **前置**：ADR-0028（清单的符号表与交叉引用附录，§5 明确「不覆盖：引用位置精确到列（只到行）」）、ADR-0034（xref 的去重表与两级排序）、ADR-0060（统计附录，同样是清单加节的先例）
 
 ## 1. 背景与问题

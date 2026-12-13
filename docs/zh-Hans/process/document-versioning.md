@@ -1,7 +1,7 @@
 ---
 title: 文档版本与提交锁
 doc_id: PROC-DOCVER
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12

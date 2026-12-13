@@ -1,10 +1,10 @@
 ---
 title: AGENTS.md 改为契约摘要形态，并引入任务卡门禁
 adr_id: ADR-0008
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -13,7 +13,7 @@ source_of_truth: true
 - **状态**：Accepted
 - **日期**：2026-11-18
 - **决策者**：funnyddq
-- **影响范围**：`AGENTS.md`、`docs/process/task-card.md`、`docs/testing.md`、`docs/09-operations.md`、`docs/00-index.md`、全仓章节号引用
+- **影响范围**：`AGENTS.md`、`docs/process/task-card.md`、`docs/testing.md`、`docs/operations.md`、`docs/index.md`、全仓章节号引用
 - **取代**：ADR-0007 的「章节编号不变」约束与「不缩到 130 行」结论
 
 ## 1. 背景与问题
@@ -40,9 +40,9 @@ ADR-0007 当时的判断是「引用网太密，重排编号代价大于收益�
 | §6.2 强制流程 / §6.4 失败处理 | `docs/process/ai-workflow.md` §2、`docs/process/tdd-policy.md` §8 |
 | §6.3 测试要求与期望值来源 | `docs/testing.md` §7、`docs/process/tdd-policy.md` §6 |
 | §6.5 完成定义 / §6.6 报告格式 | `docs/process/definition-of-done.md` |
-| §5.1 生成物清单 | `docs/00-index.md` §1.4（已有同一张表） |
-| §7 构建规范 / §8 跨平台 | `docs/09-operations.md` §2、`docs/05-high-level-design.md` §7 |
-| §9.1 文档分工 / §9.2 文档框架 | `docs/00-index.md` §1、§2 |
+| §5.1 生成物清单 | `docs/index.md` §1.4（已有同一张表） |
+| §7 构建规范 / §8 跨平台 | `docs/operations.md` §2、`docs/high-level-design.md` §7 |
+| §9.1 文档分工 / §9.2 文档框架 | `docs/index.md` §1、§2 |
 | §10 配置管理 | `docs/keywords.md` 第 7 节 + `docs/testing.md` Golden 行 |
 | §11.4 提交授权 | 新 `AGENTS.md` §9 |
 

@@ -1,7 +1,7 @@
 ---
 title: The listing's expansion chain and `%rep` iteration number
 adr_id: ADR-0064
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (funnyddq chose "listing expansion chain + iteration number" in the "next step" card on 2026-11-21, then "one chain at line end" and "cap at 8 levels" in the format card; yellow zone — changes the `%line` output contract and the `-l` generated-artifact contract, which per `process/change-control.md` §1 is L2 and needs an ADR + task card)
 - **Date**: 2026-11-21
-- **Scope**: `src/preproc.c` (`mark_output_line`'s chain assembly and dedup key), `src/lang_ir.{c,h}` (`LangSrcMark` becomes `chain` + `in_macro`), `src/lang_exec.c` (parsing multiple chain fields), `src/lang_asm.c` (line-end rendering, xref sorting), `tests/golden/expected/{line_markers,rep_line_markers}.asm`, `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` §9.5.1/§9.7, `docs/keywords.md`, `docs/05-high-level-design.md`, `docs/language-spec.md`, `docs/guide-user-manual.md` and the `.tex`, `docs/03-requirements.md`, `docs/07-traceability.md`
+- **Scope**: `src/preproc.c` (`mark_output_line`'s chain assembly and dedup key), `src/lang_ir.{c,h}` (`LangSrcMark` becomes `chain` + `in_macro`), `src/lang_exec.c` (parsing multiple chain fields), `src/lang_asm.c` (line-end rendering, xref sorting), `tests/golden/expected/{line_markers,rep_line_markers}.asm`, `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` §9.5.1/§9.7, `docs/keywords.md`, `docs/high-level-design.md`, `docs/language-specification.md`, `docs/guide-user-manual.md` and the `.tex`, `docs/requirements.md`, `docs/traceability.md`
 - **Prerequisites**: ADR-0063 (`%line`'s third field, `LangSrcMap`, listing source coordinates), ADR-0028 (the listing appendix), ADR-0062 (`line:column`)
 
 ## 1. Background and problem

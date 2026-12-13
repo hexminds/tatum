@@ -1,10 +1,10 @@
 ---
 title: 界定机器码执行引擎的范围与启动条件
 adr_id: ADR-0112
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-11-29T19:26:47+08:00，用户在选项卡片上选定「启动执行引擎最小闭环」，即批准撤销 Non-goal 与启动本 ADR 授权范围）
 - **日期**：2026-11-29
-- **影响范围**：`docs/01-charter.md` §3 Non-goals、`docs/adr/0052` §4 D4、`docs/plan/roadmap.md` §12 P17 边界；将来新增 `src/exec.*` 与 `tatum-dbg` 的 `G`/`T`/`R` 命令
+- **影响范围**：`docs/charter.md` §3 Non-goals、`docs/adr/0052` §4 D4、`docs/plan/roadmap.md` §12 P17 边界；将来新增 `src/exec.*` 与 `tatum-dbg` 的 `G`/`T`/`R` 命令
 - **相关**：只读探针 [`../comparison/instruction-coverage-probe-2026-11.md`](../comparison/instruction-coverage-probe-2026-11.md) §2、AGENTS.md §4/§5（L3 需批准 + Accepted ADR）
 
 ## 1. 背景与问题
@@ -21,7 +21,7 @@ source_of_truth: false
 
 同时该方向与三处既有边界冲突：
 
-1. `01-charter.md` §3 第 4 条把「不做 JIT / 运行时代码生成」列为 Non-goal；
+1. `charter.md` §3 第 4 条把「不做 JIT / 运行时代码生成」列为 Non-goal；
 2. ADR-0052 D4（Accepted）原文写明「执行（`G`/`T`/`R`）同样不做：本项目没有模拟器，也不打算有」；
 3. `roadmap.md` §12 P17 明确把执行列在定位之外。
 
@@ -31,7 +31,7 @@ source_of_truth: false
 
 **批准启动机器码执行的最小闭环。** 用户于 2026-11-29T19:26:47+08:00 明确批准本 ADR，撤销 Non-goal 并授权下列范围；实现须满足全部前置条件：
 
-1. **撤销 `01-charter.md` §3 第 4 条 Non-goal**，并在同批把 ADR-0052 D4 的执行部分标注「由 ADR-0112 取代」、把 roadmap §12 P17 边界同步改写；
+1. **撤销 `charter.md` §3 第 4 条 Non-goal**，并在同批把 ADR-0052 D4 的执行部分标注「由 ADR-0112 取代」、把 roadmap §12 P17 边界同步改写；
 2. **先补设计文档** `docs/design-execution-engine.md`，至少定义：指令白名单、寄存器模型（16/32/64 三档各自的最小集合）、内存与栈的映射、标志位语义、未支持指令的口径、I/O 与中断的隔离边界；
 3. **验收判据**必须可观测：用一组固定字节序列跑 `T`/`R`，核对每条指令后的寄存器与内存快照；判据来源必须是 SDM 指令页的 Operation / Flags Affected 或硬件实测，不用「看起来对」；
 4. **实现分批**：先 16 位整数子集（对齐 DOS DEBUG 场景），32/64 位与向量指令另开卡；不得一次引入 AVX/VEX/EVEX 的向量语义。
@@ -72,7 +72,7 @@ source_of_truth: false
 ## 6. 依据
 
 - 探针报告 `../comparison/instruction-coverage-probe-2026-11.md` §0、§2
-- `../01-charter.md` §3 Non-goals 第 4 条
+- `../charter.md` §3 Non-goals 第 4 条
 - `../adr/0052-interactive-assembler-frontend.md` §4 D4
 - `../plan/roadmap.md` §12 P17 边界
 - `src/dbg.c` 的 `Dbg` 结构与 `cmd_loop()` 分派

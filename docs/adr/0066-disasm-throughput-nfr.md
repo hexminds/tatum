@@ -1,7 +1,7 @@
 ---
 title: "The disassembly-throughput criterion (NFR-08) and the rework of output-text generation"
 adr_id: ADR-0066
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,14 +12,14 @@ source_of_truth: true
 
 - **Status**: Accepted (funnyddq chose "set a disassembly performance NFR, change `print_row`" in the "next step" card on 2026-11-22; adding an NFR item is L2, needing an ADR + task card per `process/change-control.md` §1, while the rework itself is byte-for-byte unchanged and thus L1)
 - **Date**: 2026-11-22
-- **Scope**: `docs/03-requirements.md` (new NFR-08), `docs/07-traceability.md` (NFR-08 row), `src/lang_disasm.c` (`lang_disasm_print_row`), `docs/design-disassembler.md` §8.8
+- **Scope**: `docs/requirements.md` (new NFR-08), `docs/traceability.md` (NFR-08 row), `src/lang_disasm.c` (`lang_disasm_print_row`), `docs/design-disassembler.md` §8.8
 - **Related**: ADR-0029 (precedent for the performance-conclusion stance), ADR-0053 (single data source), TC-097 (cost breakdown: `out` accounts for 74–91%), TC-090 (the previous performance close-out)
 
 ## 1. Background
 
 `design-disassembler.md` §8.7 (TC-097) pinned down the `random` profile's bottleneck: **per-line output-text generation takes 74–91% of cycles**, with decoding only 9–27%. The cost consists of the **per-byte `snprintf`** in `lang_disasm_print_row()` (about 150–180 cycles per byte) and **three `fprintf` calls** (about 1300–1400 cycles of intercept for a 1-byte row).
 
-Up to this point the performance conclusions were all "obtained for free": `03-requirements.md` has only NFR-07 (the assembly-side stance), and no item on the disassembly side. Without an item there is no criterion — whether to change, and how much is enough, can only rest on ad-hoc verbal agreement. **Set the criterion first, then touch the code**.
+Up to this point the performance conclusions were all "obtained for free": `requirements.md` has only NFR-07 (the assembly-side stance), and no item on the disassembly side. Without an item there is no criterion — whether to change, and how much is enough, can only rest on ad-hoc verbal agreement. **Set the criterion first, then touch the code**.
 
 ## 2. Decision
 
@@ -94,4 +94,4 @@ Bytes, spaces, case and column widths all stay as they are. No `--no-bytes`-styl
 2. `test_lang_disasm` all green (1602 items) + `golden_disasm_*` byte-for-byte unchanged + the full round-trip `ok / bad` counts unchanged;
 3. Debug/Release ctest 262/262 each;
 4. `lang_disasm_print_row()`'s `out` cycles/line re-measured by a temporary probe (deleted before commit);
-5. docs: `03-requirements.md` NFR-08, the `07-traceability.md` row, `design-disassembler.md` §8.8, `development-status.md`, `development-log.md`.
+5. docs: `requirements.md` NFR-08, the `traceability.md` row, `design-disassembler.md` §8.8, `development-status.md`, `development-log.md`.

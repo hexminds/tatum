@@ -1,7 +1,7 @@
 ---
 title: NASM 指令匹配模型调研（2026-11）
 doc_id: COMPARE-NASM-MATCHING
-version: 0.4
+version: 0.5
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01

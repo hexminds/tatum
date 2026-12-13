@@ -1,7 +1,7 @@
 ---
 title: 会话交接协议
 doc_id: PROCESS-SESSION-HANDOFF
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-05

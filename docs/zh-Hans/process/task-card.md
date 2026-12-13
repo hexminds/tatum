@@ -1,7 +1,7 @@
 ---
 title: 任务卡模板与规则
 doc_id: PROCESS-TASK-CARD
-version: 0.9
+version: 1.0
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12

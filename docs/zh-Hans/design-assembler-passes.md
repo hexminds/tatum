@@ -1,7 +1,7 @@
 ---
 title: 汇编器三趟结构与松弛复用
 doc_id: DESIGN-ASM-PASSES
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

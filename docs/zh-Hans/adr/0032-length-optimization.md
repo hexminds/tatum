@@ -1,7 +1,7 @@
 ---
 title: 编码长度择优（mov imm32 零扩展短形式、[reg*s] 地址压缩）
 adr_id: ADR-0032
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

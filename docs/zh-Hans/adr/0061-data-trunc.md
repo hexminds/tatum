@@ -1,10 +1,10 @@
 ---
 title: 数据伪指令的显式截断构造
 adr_id: ADR-0061
-version: 0.4
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-21 在「ADR-0061 怎么处置」卡片中选「改函数式写法」；属黄区——新增语言可见语法，按 `process/change-control.md` §1 是 L2，要 ADR + 任务卡）
 - **日期**：2026-11-21
-- **影响范围**：`src/lang_asm.c`（`asm_data` 的操作数外壳剥离、`emit_data_value` 的截断标志、`emit_value` 的值域分支）、`src/diag_codes_table.h` 与 `tests/gen_diag_codes.py`（新增一个诊断码，码表 438 → 439）、`docs/diagnostics.md`、`docs/syntax-v0.1.md` §9.7、`tests/unit/test_lang_asm.c`、`docs/03-requirements.md`（新 FR）、`docs/07-traceability.md`、`docs/development-{status,log}.md`
+- **影响范围**：`src/lang_asm.c`（`asm_data` 的操作数外壳剥离、`emit_data_value` 的截断标志、`emit_value` 的值域分支）、`src/diag_codes_table.h` 与 `tests/gen_diag_codes.py`（新增一个诊断码，码表 438 → 439）、`docs/diagnostics.md`、`docs/syntax-v0.1.md` §9.7、`tests/unit/test_lang_asm.c`、`docs/requirements.md`（新 FR）、`docs/traceability.md`、`docs/development-{status,log}.md`
 - **前置**：`docs/syntax-v0.1.md` §9.7 的「数据伪指令数值越界报 `AS023`、不做 NASM 的静默截断」一节（2026-11-21 已落地）、ADR-0031 D7（字符串按元素宽度补零）、`parse_operand()` 的 `strict` 修饰词先例
 
 ## 1. 背景与问题

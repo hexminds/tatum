@@ -1,7 +1,7 @@
 ---
 title: Tatum 安全与隐私设计
 doc_id: SEC
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

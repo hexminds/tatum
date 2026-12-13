@@ -1,10 +1,10 @@
 ---
 title: "P20 第二十三批：AVX-VNNI VEX 族"
 adr_id: ADR-0144
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -135,4 +135,4 @@ avxvnniint16  AVX-VNNI-INT16  avx    ortho  32
 - 本文 §1 的 NASM 3.02 `-f bin` 逐字节实测（`bits 64`，`{vex} <mn> xmm0/ymm0, xmm1/ymm1, xmm2/ymm2|[rbx]`）；`iced-x86` 不作判据（ADR-0054）。
 - CPUID 位取 Intel SDM Table 3-17（经 Felix Cloutier `cpuid` 交叉验证），与 ADR-0139 §1 的 INT8/INT16 位一致。
 - `tools/gen_insn_tables.py`：`VEX.*` → `.kind = 0`，`EVEX.*` → `.kind = 6`，签名与行序约束见 `sig_line` 校验。
-- `docs/01-charter.md` §5 INV-02 / INV-04 / INV-06。
+- `docs/charter.md` §5 INV-02 / INV-04 / INV-06。

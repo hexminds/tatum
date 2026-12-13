@@ -1,7 +1,7 @@
 ---
 title: 分支与提交策略
 doc_id: PROC-BRANCH
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

@@ -1,7 +1,7 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.45
+version: 0.46
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-11

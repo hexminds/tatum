@@ -1,7 +1,7 @@
 ---
 title: x86 移位与循环移位指令：计数为 1 时的编码
 doc_id: COMPAT-SHIFT-ONE
-version: 0.4
+version: 0.5
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01

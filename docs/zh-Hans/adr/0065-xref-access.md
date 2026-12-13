@@ -1,10 +1,10 @@
 ---
 title: 清单 xref 的访问分类（读/写/读改写/取地址）
 adr_id: ADR-0065
-version: 0.2
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-21 在「下一步」卡片中选「xref 区分读/写」，在我给出「无访问位数据、错标风险高」的三选一后仍明确选「**真做读/写**」；随后在格式卡片中选「`行:列 R`」与「四类 R/W/RW/A」。属黄区——改 `-l` 的生成物契约与新增一张逐助记符数据表，按 `process/change-control.md` §1 是 L2，要 ADR + 任务卡）
 - **日期**：2026-11-21
-- **影响范围**：`src/lang_asm.c`（`asm_eval`/`eval_maybe_symbol`/`eval_write`/ `asm_eval_refs` 加访问参数、`mem_analyze` 加访问参数、各求值点、xref 渲染）、`src/lang_insn_tables.h`（`InsnForm.acc`，重新生成）、`tools/xref_access.dat`（**新增**，逐助记符访问表）、`tools/gen_insn_tables.py`（解析 + 覆盖率强制）、`tests/check_insn_tables.py`（重生成比对自动覆盖新数据）、`tests/unit/test_lang_asm.c`、`tests/golden/expected/lang_listing.lst`、`docs/syntax-v0.1.md` §9.5.1、`docs/03-requirements.md`、`docs/07-traceability.md`
+- **影响范围**：`src/lang_asm.c`（`asm_eval`/`eval_maybe_symbol`/`eval_write`/ `asm_eval_refs` 加访问参数、`mem_analyze` 加访问参数、各求值点、xref 渲染）、`src/lang_insn_tables.h`（`InsnForm.acc`，重新生成）、`tools/xref_access.dat`（**新增**，逐助记符访问表）、`tools/gen_insn_tables.py`（解析 + 覆盖率强制）、`tests/check_insn_tables.py`（重生成比对自动覆盖新数据）、`tests/unit/test_lang_asm.c`、`tests/golden/expected/lang_listing.lst`、`docs/syntax-v0.1.md` §9.5.1、`docs/requirements.md`、`docs/traceability.md`
 - **前置**：ADR-0028（清单附录）、ADR-0062（`行:列`）、ADR-0063/0064（源坐标映射与展开链）
 
 ## 1. 背景与问题

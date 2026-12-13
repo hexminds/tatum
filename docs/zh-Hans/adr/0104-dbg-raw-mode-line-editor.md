@@ -1,10 +1,10 @@
 ---
 title: tatum-dbg 的 raw-mode 行编辑器与实时语法高亮
 adr_id: ADR-0104
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -12,8 +12,8 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-11-27，用户确认四项范围：Windows + POSIX、完整行编辑、命令态与 A 模式都高亮、先落 ADR-0103 再做本卡）
 - **日期**：2026-11-27
-- **影响范围**：`src/lineedit.{c,h}`（新增）；`src/dbg.c`、`src/CMakeLists.txt`；新增 C 单测 `tests/unit/test_lineedit.c`；`tests/unit_tests_dbg.py`、`tests/test-cases.cmake`；`docs/reference/tatum-dbg.md`、`docs/guide-user-manual.md` 第 2 章、`docs/09-operations.md` §3、`README.md`；状态与编年
-- **相关**：ADR-0103（配色与角色表，本卡复用其 `theme_text` 分类器；本卡**取代 ADR-0103 D7「不做实时输入高亮」**）、ADR-0052 D1/D6（独立二进制、提示符只在 TTY 出现）、INV-05（零第三方运行时依赖）、`docs/08-security-privacy.md` §5（T-07 终端注入）、任务卡 `.ai/task-cards/TC-143-dbg-live-highlight.md`
+- **影响范围**：`src/lineedit.{c,h}`（新增）；`src/dbg.c`、`src/CMakeLists.txt`；新增 C 单测 `tests/unit/test_lineedit.c`；`tests/unit_tests_dbg.py`、`tests/test-cases.cmake`；`docs/reference/tatum-dbg.md`、`docs/guide-user-manual.md` 第 2 章、`docs/operations.md` §3、`README.md`；状态与编年
+- **相关**：ADR-0103（配色与角色表，本卡复用其 `theme_text` 分类器；本卡**取代 ADR-0103 D7「不做实时输入高亮」**）、ADR-0052 D1/D6（独立二进制、提示符只在 TTY 出现）、INV-05（零第三方运行时依赖）、`docs/security-privacy.md` §5（T-07 终端注入）、任务卡 `.ai/task-cards/TC-143-dbg-live-highlight.md`
 
 ## 1. 背景与问题
 

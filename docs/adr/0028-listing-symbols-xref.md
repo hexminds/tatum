@@ -1,7 +1,7 @@
 ---
 title: The listing's symbol table and cross-reference appendix
 adr_id: ADR-0028
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (the user chose "listing symbol table and cross-references" from the "next step" card on 2026-11-18)
 - **Date**: 2026-11-18
-- **Impact**: `src/lang_asm.c` (`render_listing` and reference collection at the symbol-evaluation entry point), `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` (§9.7, the listing subsection), `docs/03-requirements.md` (new FR), `docs/07-traceability.md`, `docs/guide-user-manual.md` (and the `-l` section of the `.tex`), `docs/development-{status,log}.md`, `docs/plan/roadmap.md`
+- **Impact**: `src/lang_asm.c` (`render_listing` and reference collection at the symbol-evaluation entry point), `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` (§9.7, the listing subsection), `docs/requirements.md` (new FR), `docs/traceability.md`, `docs/guide-user-manual.md` (and the `-l` section of the `.tex`), `docs/development-{status,log}.md`, `docs/plan/roadmap.md`
 - **Prerequisite**: ADR-0008 (the boundary of H1 listing output: the listing contains statement-level records only), ADR-0003 (the generated-artifact contract), `docs/syntax-v0.1.md` §9.7
 
 ## 1. Context and problem

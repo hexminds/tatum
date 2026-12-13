@@ -1,7 +1,7 @@
 ---
 title: "Single-line macros and expressions aligned with NASM (%[...], the %? family, %defalias, `%substr` semantics and `=`/`<>`)"
 adr_id: ADR-0075
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -128,7 +128,7 @@ Semantics like `%substr` live in `src/preproc.c`, and the preprocessor is **shar
 
 ## 5. Consequences
 
-- **Breaking**: user sources relying on the old `%substr` conventions will change (default length from "to the end" to 1, negative start no longer counted from the end). The affected surface in-repo is only 1 golden case and 3 fail cases, already synced; externally it must be mentioned in the compatibility notes of `09-operations`.
+- **Breaking**: user sources relying on the old `%substr` conventions will change (default length from "to the end" to 1, negative start no longer counted from the end). The affected surface in-repo is only 1 golden case and 3 fail cases, already synced; externally it must be mentioned in the compatibility notes of `operations`.
 - **The design limitation "`%?` in single-line macros outputs verbatim" is gone**, and that item in `macro-system.md` §9 needs an erratum.
 - New fields like `PP.aliases_off` **must be explicitly initialized in `pp_init()`**—`PP` is allocated by `malloc` and assigned field by field, so a missed field reads as `0xCC` (MSVC Debug fill), manifesting as "`%aliases` is always off" (hit this time; see §6 item 3).
 - Two more operators recognized in expressions; `=` on the lang side does not conflict with the statement-level assignment form `IDENT =` (the latter is consumed first at statement parsing).

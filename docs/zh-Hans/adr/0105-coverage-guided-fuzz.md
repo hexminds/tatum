@@ -1,10 +1,10 @@
 ---
 title: 覆盖率引导 fuzz：libFuzzer 的进程内 harness
 adr_id: ADR-0105
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -12,8 +12,8 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-11-27，用户确认开工；实施结论见 §7）
 - **日期**：2026-11-27
-- **影响范围**：`tests/fuzz/fuzz_tatum.c`（新增）、`tests/fuzz/tatum.dict`（新增）、`tests/fuzz/corpus/`（新增种子）、`CMakeLists.txt`（新选项 `TATUM_FUZZ`，默认 `OFF`）、`tests/CMakeLists.txt`（`fuzz_short` 目标，**不进默认 CTest**）、`docs/08-security-privacy.md` §2/§8、`docs/testing.md` §1.1、状态与编年
-- **相关**：ADR-0055（ASan + `fuzz_smoke` 变异冒烟）、ADR-0067（UBSan 陷阱模式）、`docs/08-security-privacy.md` T-01、TC-072 / TC-085 / TC-086 / TC-099、INV-05（零第三方运行时依赖）
+- **影响范围**：`tests/fuzz/fuzz_tatum.c`（新增）、`tests/fuzz/tatum.dict`（新增）、`tests/fuzz/corpus/`（新增种子）、`CMakeLists.txt`（新选项 `TATUM_FUZZ`，默认 `OFF`）、`tests/CMakeLists.txt`（`fuzz_short` 目标，**不进默认 CTest**）、`docs/security-privacy.md` §2/§8、`docs/testing.md` §1.1、状态与编年
+- **相关**：ADR-0055（ASan + `fuzz_smoke` 变异冒烟）、ADR-0067（UBSan 陷阱模式）、`docs/security-privacy.md` T-01、TC-072 / TC-085 / TC-086 / TC-099、INV-05（零第三方运行时依赖）
 
 ## 1. 问题
 
@@ -23,7 +23,7 @@ source_of_truth: false
 2. **每轮一个进程**。热路径占整轮时间的比例极低，`fuzz_smoke` 因此只敢跑 120 轮（见 `tests/CMakeLists.txt` 的注释）。
 3. **只看退出码**。ASan 树能抓内存错误，但抓不到「契约被破坏」：例如 `tatum_run_stream()` 返回 0 却什么都没写，或返回非 0 却留下了半截输出。
 
-`docs/08-security-privacy.md` §2 把这条列为**唯一还没补的安全项**：「libFuzzer 的覆盖率引导（运行时是有的，缺的是进程内 harness）」。
+`docs/security-privacy.md` §2 把这条列为**唯一还没补的安全项**：「libFuzzer 的覆盖率引导（运行时是有的，缺的是进程内 harness）」。
 
 ## 2. 决策
 
@@ -90,7 +90,7 @@ source_of_truth: false
 
 **收益**：两条出口都获得覆盖率反馈；单轮从「起进程」降到「函数调用」，同时间内能跑的输入多两三个数量级；崩溃可最小化、可回归（产物直接当种子）。
 
-**代价**：多一个默认关闭的构建选项与一条只在 clang-cl 树上存在的目标；语料进仓库（目标 < 64 KB）；`08-security-privacy.md` §2 的「仍缺」一栏要改写，`docs/testing.md` §1.1 要说明这条不在 CI 里。
+**代价**：多一个默认关闭的构建选项与一条只在 clang-cl 树上存在的目标；语料进仓库（目标 < 64 KB）；`security-privacy.md` §2 的「仍缺」一栏要改写，`docs/testing.md` §1.1 要说明这条不在 CI 里。
 
 **不影响的**：默认 MSVC 树、CI、CTest 用例数（`fuzz_short` 只在 `TATUM_FUZZ=ON` 时注册）；`src/` 一个字节都不动。
 
@@ -111,7 +111,7 @@ source_of_truth: false
 
 ## 7. 实施结论（2026-11-27）
 
-落地文件与 D1–D8 一致，但有四处必须记下来的偏离——其中第一处改变了「ASan 也在跑」这个预期，直接影响 `08-security-privacy.md` 的结论。
+落地文件与 D1–D8 一致，但有四处必须记下来的偏离——其中第一处改变了「ASan 也在跑」这个预期，直接影响 `security-privacy.md` 的结论。
 
 ### 7.1 实测数字
 
@@ -134,7 +134,7 @@ D4/D5 写的是「ASan + 覆盖率」。实际做不到，原因是这台机器�
 - 链接期出现上百条 `LNK4217 locally defined symbol imported`（libFuzzer 的 `fwrite`/`fclose`/`abort` 与 libucrt 的同名符号打架）；
 - 运行期在**空输入**上就报 `AddressSanitizer: global-buffer-overflow`，栈是 `_asan_wrap_strlen` ← `LLVMFuzzerMutate`——错误在 libFuzzer 自己里面，是两套 CRT 交错后的假报。
 
-因此 harness **只做覆盖率插桩**（`-fsanitize=fuzzer`，静态 CRT `/MT`，与 libFuzzer 运行时一致）。内存安全仍是 MSVC ASan 树（`build-asan`）+ `fuzz_smoke` 的职责：fuzz 长出来的语料要拿回那棵树上回放，命令写在 `docs/09-operations.md`。**这一条不粉饰**：`08-security-privacy.md` §2 里「libFuzzer 覆盖率引导」可以改成「已接」，但「ASan 覆盖 fuzz 输入」仍不算补齐——真要补齐得换一份带静态 ASan 的 LLVM，或在 MSVC 侧另写 harness（MSVC 没有 libFuzzer 插桩，只能做覆盖率无关的变异）。
+因此 harness **只做覆盖率插桩**（`-fsanitize=fuzzer`，静态 CRT `/MT`，与 libFuzzer 运行时一致）。内存安全仍是 MSVC ASan 树（`build-asan`）+ `fuzz_smoke` 的职责：fuzz 长出来的语料要拿回那棵树上回放，命令写在 `docs/operations.md`。**这一条不粉饰**：`security-privacy.md` §2 里「libFuzzer 覆盖率引导」可以改成「已接」，但「ASan 覆盖 fuzz 输入」仍不算补齐——真要补齐得换一份带静态 ASan 的 LLVM，或在 MSVC 侧另写 harness（MSVC 没有 libFuzzer 插桩，只能做覆盖率无关的变异）。
 
 ### 7.3 偏离 2：链接改由 clang-cl 驱动
 

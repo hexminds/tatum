@@ -1,7 +1,7 @@
 ---
 title: 末轮松弛结果复用为第一趟
 adr_id: ADR-0036
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

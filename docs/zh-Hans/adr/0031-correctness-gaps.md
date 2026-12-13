@@ -1,7 +1,7 @@
 ---
 title: 正确性补口（imm64、rax 累加器、别名、64 位段超越、ELF 对齐、字符常量）
 adr_id: ADR-0031
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

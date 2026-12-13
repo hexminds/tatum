@@ -1,10 +1,10 @@
 ---
 title: 变更级别术语入表
 adr_id: ADR-0127
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -12,14 +12,14 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-11-30，用户指令「为术语表补全变更级别说明并创建 ADR」）
 - **日期**：2026-11-30
-- **影响范围**：`docs/02-glossary.md` §3（新增术语行）、`docs/adr/README.md`（索引）
+- **影响范围**：`docs/glossary.md` §3（新增术语行）、`docs/adr/README.md`（索引）
 - **相关**：`AGENTS.md` §5（变更分级速查）、§7（术语红线）、`docs/process/change-control.md` §1（分级权威）、`docs/process/task-card.md` §1（`level` 字段入口）
 
 ## 1. 背景与问题
 
-`L0`–`L3` 这套变更级别在 `AGENTS.md` §5、`process/change-control.md` §1、任务卡的 `level` 字段与 `definition-of-ready.md` 第 5 项中广泛使用，但 `02-glossary.md` 没有对应条目。
+`L0`–`L3` 这套变更级别在 `AGENTS.md` §5、`process/change-control.md` §1、任务卡的 `level` 字段与 `definition-of-ready.md` 第 5 项中广泛使用，但 `glossary.md` 没有对应条目。
 
-`AGENTS.md` §7 要求「只能用 `docs/02-glossary.md` 里的名称」，并要求新术语先入表。术语表缺项带来两个具体问题：
+`AGENTS.md` §7 要求「只能用 `docs/glossary.md` 里的名称」，并要求新术语先入表。术语表缺项带来两个具体问题：
 
 1. 读者从任务卡看到 `level: L0 | L1 | L2 | L3`，只能跳到流程文档反推含义，入口不完整；
 2. 「变更级别」与「优先级」「风险等级」在口语中容易混用，缺少禁用词约束。
@@ -28,7 +28,7 @@ source_of_truth: false
 
 ## 2. 决策
 
-在 `02-glossary.md` §3「工程与验证」增加一行术语：
+在 `glossary.md` §3「工程与验证」增加一行术语：
 
 - **术语名**：变更级别（change level），取值 `L0`–`L3`。
 - **定义粒度**：每级一句范围，加上「判定见 `change-control.md` §1」的入口；完整触发清单、ADR 要求与确认方式只保留在 change-control §1。

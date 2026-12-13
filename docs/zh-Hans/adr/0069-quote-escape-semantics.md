@@ -1,10 +1,10 @@
 ---
 title: 引号字面量的转义语义对齐 NASM（单/双引号不转义，反引号转义）
 adr_id: ADR-0069
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-22 选定：单/双引号不处理转义、反引号处理 NASM 全集转义；字符常量允许单引号与反引号，双引号仍拒收；`PP027` 判据不变、文案补一句；不留兼容开关。语言可见行为，按 `process/change-control.md` §1 属 L2，要 ADR + 任务卡 TC-103）
 - **日期**：2026-11-22
-- **影响范围**：`src/quote.c` / `src/quote.h`（新增，唯一解码实现）、`src/lang_lexer.c`（`scan_string`）、`src/lang_asm.c`（`decode_quoted` / `decode_char_const`）、`src/expr.c`（`decode_charconst` / `parse_charconst` / `expr_charconst_nbytes`）、`src/preproc.c`（`string_decode`、`PP027` 文案）、`docs/syntax-v0.1.md` §2.4、`docs/macro-system.md` §3.1、`docs/03-requirements.md`（FR-98）、`docs/07-traceability.md`
+- **影响范围**：`src/quote.c` / `src/quote.h`（新增，唯一解码实现）、`src/lang_lexer.c`（`scan_string`）、`src/lang_asm.c`（`decode_quoted` / `decode_char_const`）、`src/expr.c`（`decode_charconst` / `parse_charconst` / `expr_charconst_nbytes`）、`src/preproc.c`（`string_decode`、`PP027` 文案）、`docs/syntax-v0.1.md` §2.4、`docs/macro-system.md` §3.1、`docs/requirements.md`（FR-98）、`docs/traceability.md`
 - **相关**：ADR-0031（D7 字符串与字符常量）、ADR-0051（`%assign` 纯数值、D2 `PP027`）、ADR-0068（D9 转义口径统一——**结论在本 ADR 作废**）、FR-97、TC-101 / TC-102
 
 ## 1. 背景
@@ -160,4 +160,4 @@ NASM 对以下三类**静默通过**，我们**报错**：
 
 **ADR-0068 D9 的处置**：D9 的「两个前端统一到按字段解码后打包」这条**基础设施结论保留**（`expr_charconst_nbytes`、`EX055`、`PP027` 按 ≥2 字节判定），但「统一到解转义」的**语义结论作废**，由本 ADR D1 取代。ADR-0068 正文 D9 段加注「已被 ADR-0069 取代」，索引表状态追加说明。
 
-**待办**：`docs/09-operations.md` 无 sanitizer 相关改动，无需动。`tests/corpus/libjpeg-turbo-simd/` 不用改（该语料用反引号或纯 ASCII）。
+**待办**：`docs/operations.md` 无 sanitizer 相关改动，无需动。`tests/corpus/libjpeg-turbo-simd/` 不用改（该语料用反引号或纯 ASCII）。

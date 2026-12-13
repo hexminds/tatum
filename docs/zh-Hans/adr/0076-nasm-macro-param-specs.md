@@ -1,7 +1,7 @@
 ---
 title: 多行宏参数规格向 NASM 对齐（`MIN+`/`MIN-*` 贪婪与无上界、`%{A:B}` 范围、`%+N`/`%-N` 条件码、`%unimacro`、默认值补齐口径）
 adr_id: ADR-0076
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

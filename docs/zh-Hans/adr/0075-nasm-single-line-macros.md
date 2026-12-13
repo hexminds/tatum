@@ -1,10 +1,10 @@
 ---
 title: 单行宏与表达式向 NASM 对齐（%[...]、%? 族、%defalias、`%substr` 语义与 `=`/`<>`）
 adr_id: ADR-0075
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -128,7 +128,7 @@ NASM 里 `=` 是「等于」（与 `==` 同义）、`<>` 是「不等于」（�
 
 ## 5. 后果
 
-- **破坏性**：依赖旧 `%substr` 口径的用户源码会变（缺省长度由「到末尾」变 1、负 start 不再从末尾计）。仓内受影响面只有 1 个 golden 用例与 3 条 fail 用例，已同步；对外需在 `09-operations` 的兼容性说明里点到。
+- **破坏性**：依赖旧 `%substr` 口径的用户源码会变（缺省长度由「到末尾」变 1、负 start 不再从末尾计）。仓内受影响面只有 1 个 golden 用例与 3 条 fail 用例，已同步；对外需在 `operations` 的兼容性说明里点到。
 - **不再有「单行宏里 `%?` 原样输出」的设计限制**，`macro-system.md` §9 那条需勘误。
 - `PP.aliases_off` 这类新字段**必须在 `pp_init()` 里显式初始化**——`PP` 由 `malloc` 分配、逐字段赋初值，漏一个字段读到的是 `0xCC`（MSVC Debug 填充），表现为「`%aliases` 一直是 off」（本次踩过，见 §6 第 3 条）。
 - 表达式里多认两个运算符，`=` 在 lang 侧与语句级赋值的 `IDENT =` 形态不冲突（后者在语句解析处先吃掉）。

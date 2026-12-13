@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.130
+version: 0.131
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12

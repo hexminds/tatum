@@ -1,10 +1,10 @@
 ---
 title: 纯文档改动免于重跑构建，仅跑文档检查
 adr_id: ADR-0005
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -34,7 +34,7 @@ source_of_truth: true
 | 核心代码 | 先写失败测试 + 模块测试 + 完整 ctest |
 | 生成物/生成器 | 对应检查脚本 + `git diff` |
 
-并给出「纯文档」的边界：涉及 `docs/00-index.md` §1.4 任何生成物（含文档 AUTOGEN 区域、`docs/test-cases.md`）的改动**不属于**纯文档。
+并给出「纯文档」的边界：涉及 `docs/index.md` §1.4 任何生成物（含文档 AUTOGEN 区域、`docs/test-cases.md`）的改动**不属于**纯文档。
 
 ## 3. 备选方案与否决理由
 

@@ -1,10 +1,10 @@
 ---
 title: 换行处理与 NASM 兼容剩余缺口取证报告（2026-11-29）
 doc_id: COMPARE-LB-NASM
-version: 0.4
+version: 0.5
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -88,7 +88,7 @@ P16 已收口：常设判据为 `nasm_syntax_matrix.py`（117 条：95 same / 0 
 
 ### 3.3 方言开关不覆盖的架构能力
 
-`--syntax` 只切词法/方言，不补架构能力：指令覆盖为 x86 常用子集对 NASM 全量，优化只有形式级短编码选择 + 分支松弛，输出格式与生态兼容按 [`../01-charter.md`](../charter.md) 的 Non-goal 走。这些不因方言参数而获得，判据口径见 [`nasm-comparison.md`](./nasm-comparison.md) §3、§5（架构对比快照）。
+`--syntax` 只切词法/方言，不补架构能力：指令覆盖为 x86 常用子集对 NASM 全量，优化只有形式级短编码选择 + 分支松弛，输出格式与生态兼容按 [`../charter.md`](../charter.md) 的 Non-goal 走。这些不因方言参数而获得，判据口径见 [`nasm-comparison.md`](./nasm-comparison.md) §3、§5（架构对比快照）。
 
 ## 4. 发现的分层不一致与待办口径
 

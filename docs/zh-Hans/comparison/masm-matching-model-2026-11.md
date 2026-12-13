@@ -1,7 +1,7 @@
 ---
 title: MASM 指令匹配模型考察（VS 2026 / 14.51）
 doc_id: COMPARE-MASM-MATCHING
-version: 0.6
+version: 0.7
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-01

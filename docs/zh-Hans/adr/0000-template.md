@@ -1,7 +1,7 @@
 ---
 title: ADR 模板
 adr_id: ADR-XXXX
-version: 0.1
+version: 0.2
 status: Proposed
 owner: funnyddq
 last_reviewed: YYYY-MM-DD

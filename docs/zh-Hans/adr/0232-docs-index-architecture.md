@@ -1,10 +1,10 @@
 ---
 title: 文档索引架构治理（L3 结构改进）
 adr_id: ADR-0232
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -12,9 +12,9 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-12 funnyddq 明确批准 D1–D5 全部）
 - **日期**：2026-12-12
-- **影响范围**：`docs/00-index.md`、`docs/adr/README.md`、`docs/comparison/`、
+- **影响范围**：`docs/index.md`、`docs/adr/README.md`、`docs/comparison/`、
   `docs/compatibility/`、`docs/reference/`、`tests/check_docs.py`
-- **相关**：`00-index.md` §1.2/§1.3/§1.5/§3/§4、`adr/README.md` §2、
+- **相关**：`index.md` §1.2/§1.3/§1.5/§3/§4、`adr/README.md` §2、
   `process/document-versioning.md` §1–§4、`check_docs.py`、提交 `da1f544`
 
 ## 1. 背景与问题
@@ -32,7 +32,7 @@ source_of_truth: false
    测试策略、角色规范、社区规则、6 份上手指南、代码风格、废弃文档与独立
    计划。它按「不属于其他类」定义，而非按职责定义，新增文档归属只能靠人判。
 3. **状态语义冲突**：`design-disassembler.md`、`design-execution-engine.md`
-   同时是 `status: Draft` 与 `source_of_truth: true`，而 `00-index.md` §3
+   同时是 `status: Draft` 与 `source_of_truth: true`，而 `index.md` §3
    定义 Draft「不具最终约束力」。`comparison/` 15 份报告中 14 份停在 Draft，
    与「归档即冻结」的定位不符。全仓 `source_of_truth: true` 共 159 份
    （ADR 121/231），§4 只给字段取值、没给判定口径。
@@ -54,7 +54,7 @@ source_of_truth: false
 子决策落地。本 ADR 只定方向与否决理由；实现取向写进各任务卡。
 
 **D1 — 依据层归一。** 将 `reference/sources.md`、`comparison/`、
-`compatibility/`、`tools/probes/`、`tools/e2e/` 统一归入 `00-index.md` 的
+`compatibility/`、`tools/probes/`、`tools/e2e/` 统一归入 `index.md` 的
 一个「依据与取证」节。四者仍是不同载体（登记 / 快照 / 说明 / 脚本），但共用
 一套规则：一律 `source_of_truth: false`、冻结后不改结论、落地靠新 ADR/TC
 承接、数字单次实测不与 `development-status.md` 混口径。`compatibility/`
@@ -86,7 +86,7 @@ Accepted 的 `insn-form-gap-audit-2026-12.md` 也迁 Archived（它是取证快�
 并在索引顶部写明「先读主表定位，再按锚点读分卷」。
 
 **D5 — 门禁兜底。** `tests/check_docs.py` 增加两项检查：① 对每个 `docs/`
-子目录，比对实际 `.md` 文件集与其清单（00-index 对应节 / README / 分卷索引）
+子目录，比对实际 `.md` 文件集与其清单（index 对应节 / README / 分卷索引）
 的链接集，双向差集为空；② 可判定的自述一致性断言（如「06 组份数 = 表格行
 数」「索引里 `§N` 引用指向存在的章节」）。新增检查必须先有失败用例（红阶段），
 再实现（绿阶段）。
@@ -114,7 +114,7 @@ Accepted 的 `insn-form-gap-audit-2026-12.md` 也迁 Archived（它是取证快�
 
 - 15 份报告路径变更（`compatibility/` 迁 `comparison/`）与 14 份状态迁移，
   产生较大的一次性 diff；历史记录中的旧路径按既有惯例不追改。
-- `Archived` 是新状态值，需同步 `00-index.md` §3、`adr/README.md` §2 的
+- `Archived` 是新状态值，需同步 `index.md` §3、`adr/README.md` §2 的
   状态机图与 `check_docs.py` 的合法值集合；漏改任一处门禁即红。
 - `ADR-0054`/`0176` 转 Accepted 后，其正文中的「待确认」措辞在下次复审时需
   清理，但本批不改正文，留一笔技术债。
@@ -135,7 +135,7 @@ Accepted 的 `insn-form-gap-audit-2026-12.md` 也迁 Archived（它是取证快�
 - 2026-12-12 结构审计：`docs/` 305 份 md；159 份 `source_of_truth: true`；
   `comparison/` 15 份报告（14 Draft / 1 Accepted）；`adr/README.md` 141149 B。
 - 提交 `da1f544`：L0 修补的四处漂移与验证记录。
-- `00-index.md` §3 状态定义、§4 frontmatter 约定、§5 维护规则。
+- `index.md` §3 状态定义、§4 frontmatter 约定、§5 维护规则。
 - `adr/README.md` §2 状态机（只有 Accepted 具有约束力）。
 - `process/document-versioning.md` §2–§4：任何正文变动升版、生成物与模板豁免。
 - `AGENTS.md` §1 优先级、§5 变更分级（文档框架本身属 L3）、§8 禁止项。

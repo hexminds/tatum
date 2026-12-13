@@ -1,7 +1,7 @@
 ---
 title: tatum-dbg 命令手册（交互式汇编前端）
 doc_id: REF-DBG
-version: 0.24
+version: 0.25
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-12

@@ -1,7 +1,7 @@
 ---
 title: 文本驻留池（记号文本改为借用）
 adr_id: ADR-0037
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

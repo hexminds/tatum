@@ -1,7 +1,7 @@
 ---
 title: 上下文定位图
 doc_id: DOC-CONTEXT-MAP
-version: 0.2
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

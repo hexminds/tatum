@@ -1,7 +1,7 @@
 ---
 title: C 语言编码规范
 doc_id: STYLE
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

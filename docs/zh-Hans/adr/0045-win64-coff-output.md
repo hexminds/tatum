@@ -1,10 +1,10 @@
 ---
 title: 新增 win64（COFF AMD64）目标文件输出
 adr_id: ADR-0045
-version: 0.4
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -97,7 +97,7 @@ tatum: a.asm:7:5: error: COFF (win64) has no 16-bit relocation; widen the field 
 | 格式名用 `coff` 表示 64 位 | 与 NASM 相反（NASM 的 `coff` 是 i386），将来做 32 位输出时无名字可用 |
 | 把加数写进 `.reloc` 之外的附加结构 | COFF 格式里没有这个字段，链接器不认 |
 | 复制 NASM 的 `.file` 与时间戳以换取逐字节一致 | 产物不可复现；且 `TimeDateStamp` 每次不同，逐字节对拍本身就不成立 |
-| 8/16 位重定位留到 writer 再报错 | 丢失源码位置，诊断质量低于 `09-operations` 的要求 |
+| 8/16 位重定位留到 writer 再报错 | 丢失源码位置，诊断质量低于 `operations` 的要求 |
 | 引入 `LangRelocKind` 抽象层，两个 writer 各自映射 | 20 处发射点全部要改，收益只是命名更中性；本版先用 ELF 常量做内部规范，代价是 `lang_obj.h` 里要注明「类型值是内部规范，不是磁盘格式」 |
 
 ## 4. 后果

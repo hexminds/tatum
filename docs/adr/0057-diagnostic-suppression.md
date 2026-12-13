@@ -2,7 +2,7 @@
 title: Per-code diagnostic suppression
 doc_id: ADR-0057
 adr_id: ADR-0057
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 # ADR-0057 Per-code diagnostic suppression
 
 - Status: Accepted (2026-11-21, four contract trade-offs confirmed via a user card)
-- Related: `ADR-0056` (diagnostic codes and grading), `09-operations.md` §7, `guide-user-manual.md` §2.2, `syntax-v0.1.md` §8.4, `diagnostics.md`
+- Related: `ADR-0056` (diagnostic codes and grading), `operations.md` §7, `guide-user-manual.md` §2.2, `syntax-v0.1.md` §8.4, `diagnostics.md`
 - Upstream: ADR-0056 §6 review trigger 3 ("users request per-code suppression") met
 
 ## 1. Background
@@ -113,7 +113,7 @@ The generated artifact holds only codes and levels, not descriptions — descrip
 - **New generated artifact** `src/diag_codes_table.h`; `diag_codes_check` gains a 6th check (byte-for-byte consistency with `.def`), and `--self-test` gains one case (a dirty table goes red).
 - **`TatumOptions` gains two fields** (`suppress` / `n_suppress`), programmatically settable by library callers; when not set, behavior is exactly as now.
 - `Diag` gains a `suppress` table and a `suppressed` count; `report()` does one more prefix/exact match (linear scan, upper bound 64 entries, few runtime diagnostics, negligible cost).
-- Docs: `09-operations.md` §7, `guide-user-manual.md` §2.2 option table and §6 troubleshooting, `syntax-v0.1.md` §8.4, the contract section of `diagnostics.md` (generated).
+- Docs: `operations.md` §7, `guide-user-manual.md` §2.2 option table and §6 troubleshooting, `syntax-v0.1.md` §8.4, the contract section of `diagnostics.md` (generated).
 
 ## 5. Validation
 

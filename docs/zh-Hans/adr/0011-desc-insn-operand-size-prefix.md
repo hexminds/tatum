@@ -1,7 +1,7 @@
 ---
 title: 描述符类指令的 16 位操作数必须发射 0x66
 adr_id: ADR-0011
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

@@ -1,7 +1,7 @@
 ---
 title: PREFETCHW / PREFETCHWT1 改用各自的特征位，不再挂在 sse 上
 adr_id: ADR-0044
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

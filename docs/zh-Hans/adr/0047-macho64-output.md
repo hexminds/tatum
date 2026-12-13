@@ -1,7 +1,7 @@
 ---
 title: 新增 macho64（Mach-O x86-64）目标文件输出
 adr_id: ADR-0047
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

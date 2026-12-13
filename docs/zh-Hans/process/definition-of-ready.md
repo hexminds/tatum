@@ -1,7 +1,7 @@
 ---
 title: 任务就绪定义（DoR）
 doc_id: PROC-DOR
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

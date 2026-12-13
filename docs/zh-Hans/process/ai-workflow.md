@@ -1,7 +1,7 @@
 ---
 title: AI 协作流程
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.13
+version: 0.15
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12

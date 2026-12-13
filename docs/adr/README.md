@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.180
+version: 1.181
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -10,7 +10,7 @@ source_of_truth: false
 
 # 架构决策记录（ADR）
 
-ADR 记录**为什么这样设计**，而不是「设计了什么」。设计内容在 `design-insn-tables.md`、`05-high-level-design.md`、`syntax-v0.1.md`；规则在 `../AGENTS.md`。ADR 只负责决策与理由。
+ADR 记录**为什么这样设计**，而不是「设计了什么」。设计内容在 `design-insn-tables.md`、`high-level-design.md`、`syntax-v0.1.md`；规则在 `../AGENTS.md`。ADR 只负责决策与理由。
 
 > **读法**：§3 主表只给编号、标题、状态与分卷锚点；完整摘要在 [`digests/`](digests/) 按编号区间分卷。先在主表定位，再点「摘要」进分卷；决策权威始终是对应的 ADR 文件本身。主表已加入 `development-status.md` 的「禁止整读」清单。
 

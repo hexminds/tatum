@@ -1,7 +1,7 @@
 ---
 title: 记号数组改为切片别名（AST 别名词法向量、IR 别名 AST）
 adr_id: ADR-0038
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

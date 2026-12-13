@@ -2,10 +2,10 @@
 title: 反汇编与交互前端的诊断（DS / DB）
 doc_id: ADR-0058
 adr_id: ADR-0058
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -175,7 +175,7 @@ $ echo $?
 - **新增 5 个码**：`DS001`…`DS005`；新增 8 个码 `DB001`…`DB008`。码表 424 → **437**。
 - **`lang_disasm.h` 增加 `reason` 字段与四个枚举值**（内部头，不属公共 API）。
 - **`disasm_cmd.c`**：新增 `disasm_sink()`、聚合计数器与 `DS005` 汇总；4 处裸输出改 `IO006`/`IO001`/`IO005`。
-- **`cli.c`**：`--disasm` 的选项冲突校验留在原位，**执行点移到配置合并之后**（D5）；在调用 `disasm_run_file` 前用合并后的三来源抑制表建立 `Diag` 并 `diag_bind`，签名增加抑制规格入参。`cli.c` 里「不读配置」那段注释与 `guide-user-manual.md`/`09-operations.md` 的对应说法要一起改。
+- **`cli.c`**：`--disasm` 的选项冲突校验留在原位，**执行点移到配置合并之后**（D5）；在调用 `disasm_run_file` 前用合并后的三来源抑制表建立 `Diag` 并 `diag_bind`，签名增加抑制规格入参。`cli.c` 里「不读配置」那段注释与 `guide-user-manual.md`/`operations.md` 的对应说法要一起改。
 - **`dbg.c`**：`dbg_sink` 增加工具级分支；`main()` 提前 `diag_init`；21 处裸输出改 8 个 DB 码。
 - **`tests/gen_diag_codes.py`**：新增第 7 条校验 + `--self-test` 8/8。
 - **用户可见输出变化**：`tatum --disasm` 默认多出 stderr（可用 `--suppress DS` 关闭）；`tatum-dbg` 的 21 条消息多出 `error[DB00x]:`。两者都要同步 golden 与文档。

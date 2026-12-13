@@ -1,7 +1,7 @@
 ---
 title: Tatum 开发计划（已拆分）
 doc_id: PLAN
-version: 0.6
+version: 0.7
 status: Deprecated
 owner: funnyddq
 last_reviewed: 2026-12-12

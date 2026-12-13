@@ -2,7 +2,7 @@
 title: Diagnostics in the disassembler and the interactive frontend (DS / DB)
 doc_id: ADR-0058
 adr_id: ADR-0058
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -175,7 +175,7 @@ After landing, the only raw stderr in `src` is the three renderers `diag.c:defau
 - **5 new codes**: `DS001`…`DS005`; **8 new codes**: `DB001`…`DB008`. The code table goes 424 → **437**.
 - **`lang_disasm.h` gains a `reason` field and four enum values** (internal header, not public API).
 - **`disasm_cmd.c`**: adds `disasm_sink()`, aggregate counters and the `DS005` summary; 4 raw outputs become `IO006`/`IO001`/`IO005`.
-- **`cli.c`**: `--disasm`'s option-conflict checks stay in place, and the **execution point moves after config merging** (D5); before calling `disasm_run_file`, build the `Diag` with the merged three-source suppression table and `diag_bind`, and add a suppression-spec parameter to the signature. The "does not read config" comment in `cli.c` and the corresponding statements in `guide-user-manual.md`/`09-operations.md` change together.
+- **`cli.c`**: `--disasm`'s option-conflict checks stay in place, and the **execution point moves after config merging** (D5); before calling `disasm_run_file`, build the `Diag` with the merged three-source suppression table and `diag_bind`, and add a suppression-spec parameter to the signature. The "does not read config" comment in `cli.c` and the corresponding statements in `guide-user-manual.md`/`operations.md` change together.
 - **`dbg.c`**: `dbg_sink` gains the tool-level branch; `main()` calls `diag_init` earlier; 21 raw outputs become 8 DB codes.
 - **`tests/gen_diag_codes.py`**: adds the 7th check + `--self-test` 8/8.
 - **User-visible output change**: `tatum --disasm` emits extra stderr by default (can be turned off with `--suppress DS`); `tatum-dbg`'s 21 messages gain `error[DB00x]:`. Both require syncing goldens and docs.

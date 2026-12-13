@@ -1,10 +1,10 @@
 ---
 title: 80286 系统指令族：LAR / LSL / ARPL（其余 13 条已在手写路径）
 adr_id: ADR-0026
-version: 0.4
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（用户 2026-11-18 在「范围」卡片中选「整族 16 条」；实施期按实测更正为「补最后 3 条 + 修一处门控」，见 §6）
 - **日期**：2026-11-18
-- **影响范围**：`tools/insns.dat`（新增 4 条数据行）、`tools/gen_insn_tables.py`（新增类型词 `rm16s`）、`src/lang_insn_tables.h`（生成物）、`src/lang_asm.c`（`invlpg` 门控，BUG-022）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`（§9.7）、`docs/03-requirements.md`（FR-76）、`docs/07-traceability.md`、`docs/design-insn-tables.md`、`docs/development-{status,log}.md`、`docs/plan/roadmap.md`
+- **影响范围**：`tools/insns.dat`（新增 4 条数据行）、`tools/gen_insn_tables.py`（新增类型词 `rm16s`）、`src/lang_insn_tables.h`（生成物）、`src/lang_asm.c`（`invlpg` 门控，BUG-022）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md`（§9.7）、`docs/requirements.md`（FR-76）、`docs/traceability.md`、`docs/design-insn-tables.md`、`docs/development-{status,log}.md`、`docs/plan/roadmap.md`
 - **前置**：ADR-0011（描述符类指令的操作数尺寸前缀，`N66` 的来历）、ADR-0018（`8C`/`8E` 的宽度语义）
 
 ## 1. 背景与问题

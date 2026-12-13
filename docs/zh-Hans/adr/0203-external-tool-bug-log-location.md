@@ -1,10 +1,10 @@
 ---
 adr_id: ADR-0203
 title: 外部工具缺陷台账移入 docs/external-tools
-version: 1.0
+version: 1.1
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -31,7 +31,7 @@ Accepted（2026-12-03，用户选定目录结构与「直接删除旧路径」�
 2. 目录按外部工具扩展；以后 iced-x86 等工具的缺陷可平级新增，
    文件名 `<tool>-bugs.md`。
 3. 原 `.ai/nasm-bugs.md` **直接删除**，不留存根；同步更新
-   `AGENTS.md`、`docs/00-index.md`、流程文档、来源表、测试脚本
+   `AGENTS.md`、`docs/index.md`、流程文档、来源表、测试脚本
    `check_docs.py` 与当前任务卡/交接中的引用。
 4. `BUG-NNN` 编号序列、条目格式与 append-only 规则不变；
    `.ai/bug-log.md` 继续只收本仓代码缺陷。
@@ -49,7 +49,7 @@ Accepted（2026-12-03，用户选定目录结构与「直接删除旧路径」�
 
 ## 影响
 
-- `docs/00-index.md` §1.2 登记新文档，§1.8 删除旧行。
+- `docs/index.md` §1.2 登记新文档，§1.8 删除旧行。
 - `tests/check_docs.py` 的 `BUG-NNN` 定义源改为新路径。
 - 所有指向旧路径的 Markdown 链接同步更新，`check_docs` 必须通过。
 - 工具与脚本不依赖该文件路径，无需其他改动。

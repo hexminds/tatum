@@ -1,7 +1,7 @@
 ---
 title: 社区
 doc_id: COMMUNITY
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

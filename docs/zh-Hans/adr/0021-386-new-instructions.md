@@ -1,7 +1,7 @@
 ---
 title: 80386 指令集补完（阶段二：386 新增指令）
 adr_id: ADR-0021
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

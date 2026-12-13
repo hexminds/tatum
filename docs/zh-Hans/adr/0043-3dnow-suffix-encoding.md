@@ -1,7 +1,7 @@
 ---
 title: 3DNow! 采用「0F 0F /r + 后缀 imm8」的独立编码种类（kind=10）
 adr_id: ADR-0043
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

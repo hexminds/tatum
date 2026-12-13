@@ -1,10 +1,10 @@
 ---
 title: 既有编码/清单小问题清理（xchg 短形式、les 显式宽度、清单 seg:off）
 adr_id: ADR-0030
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（用户 2026-11-19 在「下一步」卡片中选「零散小问题清理」）
 - **日期**：2026-11-19
-- **影响范围**：`tools/insns.dat`（`xchg` 两行）、`src/lang_insn_tables.h`（生成物）、`src/lang_asm.c`（`mfarld` 宽度校验）、清单渲染（`seg:off` 格式）、`tests/unit/test_lang_asm.c`、`tests/golden/expected/*`、`docs/syntax-v0.1.md` §9.7、`docs/03-requirements.md`（FR-79）、`docs/07-traceability.md`、`docs/design-insn-tables.md`、`development-{status,log}`、`plan/roadmap`
+- **影响范围**：`tools/insns.dat`（`xchg` 两行）、`src/lang_insn_tables.h`（生成物）、`src/lang_asm.c`（`mfarld` 宽度校验）、清单渲染（`seg:off` 格式）、`tests/unit/test_lang_asm.c`、`tests/golden/expected/*`、`docs/syntax-v0.1.md` §9.7、`docs/requirements.md`（FR-79）、`docs/traceability.md`、`docs/design-insn-tables.md`、`development-{status,log}`、`plan/roadmap`
 - **前置**：`docs/plan/roadmap.md` §11（批次流程）、`docs/syntax-v0.1.md` §9.7（刻意偏离清单）、ADR-0025（短形式择优先例）
 
 ## 1. 背景与问题

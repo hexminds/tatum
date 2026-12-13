@@ -2,7 +2,7 @@
 title: Suppression-scope review and --show-suppressed (ADR-0057 §6 conditions 2/3)
 doc_id: ADR-0059
 adr_id: ADR-0059
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 # ADR-0059 Suppression-scope review and `--show-suppressed`
 
 - Status: Accepted (2026-11-21, three stances confirmed via a user card)
-- Related: `ADR-0057` (per-code suppression; this section reviews its §6 conditions 2/3), `ADR-0056` (diagnostic codes and grading), `09-operations.md` §7, `guide-user-manual.md` §2.2/§6, `diagnostics.md`
+- Related: `ADR-0057` (per-code suppression; this section reviews its §6 conditions 2/3), `ADR-0056` (diagnostic codes and grading), `operations.md` §7, `guide-user-manual.md` §2.2/§6, `diagnostics.md`
 - Upstream: ADR-0057 §6 listed "per-file/per-rule suppression" and "`--show-suppressed`" as review triggers, and stated that **a new ADR is required then**. This ADR is that review record.
 
 ## 1. Background
@@ -91,7 +91,7 @@ No config key and no environment variable. `suppress` needs three sources becaus
 - **New CLI option** `--show-suppressed` (long option only, no short name); `TatumOptions` gains `show_suppressed`, programmatically enabled by library callers.
 - **`Diag` gains per-code count slots** (32 `{code, n}` + an overflow count); `is_suppressed` accumulates on a hit. Memory cost is on the order of 32 × 8 bytes, negligible. `Diag` is a stack/embedded struct (`dbg.c` has a file-level instance, `preproc.c` has a local one), so it **does not allocate dynamically**.
 - **`disasm_run_file` gains one parameter** (`show_suppressed`), alongside `suppress` / `n_suppress`.
-- Docs: `09-operations.md` §7, `guide-user-manual.md` option table and troubleshooting section, `diagnostics.md` (generated).
+- Docs: `operations.md` §7, `guide-user-manual.md` option table and troubleshooting section, `diagnostics.md` (generated).
 - Unchanged behavior: default-run stderr is not a character different; all existing goldens need no changes.
 
 ## 5. Validation

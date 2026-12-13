@@ -1,7 +1,7 @@
 ---
 title: 标签定义处拒绝「操作数位置被优先吃掉」的名字
 adr_id: ADR-0015
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

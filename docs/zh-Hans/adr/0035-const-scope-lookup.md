@@ -1,7 +1,7 @@
 ---
 title: `#const` 作用域查找的规模化（小作用域线性、大作用域哈希）
 adr_id: ADR-0035
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

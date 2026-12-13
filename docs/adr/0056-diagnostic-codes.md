@@ -2,7 +2,7 @@
 title: Diagnostic grading and stable error codes
 doc_id: ADR-0056
 adr_id: ADR-0056
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 # ADR-0056 Diagnostic grading and stable error codes
 
 - Status: Accepted (2026-11-21, scope and format confirmed via a user card; the same day TC-080 triggered the review under §6 condition 1, tightening D2 into a mandatory contract and adding D9)
-- Related: `syntax-v0.1.md` §8.4, `keywords.md` §7, `09-operations.md` §7, `guide-user-manual.md`, `TatumDiagSink` in `include/tatum/tatum.h`, `testing.md` §1.1, TC-073
+- Related: `syntax-v0.1.md` §8.4, `keywords.md` §7, `operations.md` §7, `guide-user-manual.md`, `TatumDiagSink` in `include/tatum/tatum.h`, `testing.md` §1.1, TC-073
 - Upstream: the user's 2026-11-21 instruction "continue development" and their choice of "diagnostic grading and error codes"
 
 ## 1. Background
@@ -61,7 +61,7 @@ Prefixes are divided by **the module that produces the diagnostic**, not by user
 #define TATUM_DIAG_ERROR     1   /* Error: its presence means exit code 1 */
 ```
 
-The `DIAG_*` in the internal `diag.h` are changed to reference these three constants instead of each having its own copy. The exit-code stance is unchanged: `0` success, `1` some error diagnostic, `2` fatal (usage error or OOM, see `keywords.md` §7 and `09-operations.md` §7).
+The `DIAG_*` in the internal `diag.h` are changed to reference these three constants instead of each having its own copy. The exit-code stance is unchanged: `0` success, `1` some error diagnostic, `2` fatal (usage error or OOM, see `keywords.md` §7 and `operations.md` §7).
 
 **D4 `TatumDiagSink` gains a `code` parameter.**
 
@@ -130,10 +130,10 @@ The same meaning written separately in multiple branches (e.g. "duplicate `-o`" 
 
 ## 4. Consequences
 
-- **Visible behavior change**: CLI usage errors change from `tatum: no input file` to `tatum: error[CL005]: no input file`; configuration-file errors drop the `tatum: ` prefix. After TC-080's tightening, **the `error: message` form no longer exists**, and `too many errors` also carries `[CL016]`. The corresponding wording in `guide-user-manual.md`, `09-operations.md`, `syntax-v0.1.md` and `testing.md` has been synced.
+- **Visible behavior change**: CLI usage errors change from `tatum: no input file` to `tatum: error[CL005]: no input file`; configuration-file errors drop the `tatum: ` prefix. After TC-080's tightening, **the `error: message` form no longer exists**, and `too many errors` also carries `[CL016]`. The corresponding wording in `guide-user-manual.md`, `operations.md`, `syntax-v0.1.md` and `testing.md` has been synced.
 - **Public API breakage**: the `TatumDiagSink` signature changes. All 7 sink implementation points in the repository (the cast in `preproc.c`, 6 unit-test files) are updated in step; there are no consumers outside the repository. The `code` parameter's semantics change from "may be NULL" to "never NULL" after TC-080, but the signature does not change again.
 - `run_fail.cmake`'s `EXPECT_ERRORS` count regex is relaxed first, then tightened by TC-080 to recognize only the coded form: the relaxation was so batch rollout would not go red all at once, and the tightening because no second form remains.
-- New `docs/diagnostics.md` (generated, registered in `00-index.md`) and one CTest gate case.
+- New `docs/diagnostics.md` (generated, registered in `index.md`) and one CTest gate case.
 - The code table becomes an **external commitment**: once released, a code's meaning no longer changes, and retirement goes through "keep + mark" rather than deletion. Therefore D8's granularity judgment must be right the first time; prefer splitting finer.
 
 ## 5. Validation

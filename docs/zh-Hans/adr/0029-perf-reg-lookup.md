@@ -1,10 +1,10 @@
 ---
 title: 性能：寄存器查找改为生成期排序索引 + 二分
 adr_id: ADR-0029
-version: 0.2
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（用户 2026-11-19 在「下一步」卡片中选「F：性能（先建基线）」）
 - **日期**：2026-11-19
-- **影响范围**：`tools/gen_cpu_tables.py`（新增 `REG_NAME_ORDER[]`）、`src/lang_cpu_tables.h`（生成物）、`src/lang_asm.c`（`reg_lookup`）、`tools/bench_assemble.py`（新建测量脚本）、`docs/09-operations.md`（测量口径）、`docs/03-requirements.md`（NFR-07）、`docs/07-traceability.md`、`docs/development-{status,log}.md`、`docs/plan/roadmap.md`（F 组收口）
+- **影响范围**：`tools/gen_cpu_tables.py`（新增 `REG_NAME_ORDER[]`）、`src/lang_cpu_tables.h`（生成物）、`src/lang_asm.c`（`reg_lookup`）、`tools/bench_assemble.py`（新建测量脚本）、`docs/operations.md`（测量口径）、`docs/requirements.md`（NFR-07）、`docs/traceability.md`、`docs/development-{status,log}.md`、`docs/plan/roadmap.md`（F 组收口）
 - **前置**：`docs/plan/roadmap.md` §10（F1/F2 的定义与「未测量不优化」）、ADR-0003（生成物契约）、`docs/testing.md` §1.1
 
 ## 1. 背景与问题

@@ -1,7 +1,7 @@
 ---
 title: Symbol evaluation in far pointers (bin) and the boundary of "no relocations"
 adr_id: ADR-0027
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (the user chose "far-pointer symbols/relocations" from the "next step" card on 2026-11-18; the scope was narrowed by measurement, see the last paragraph of §1)
 - **Date**: 2026-11-18
-- **Impact**: `src/lang_asm.c` (the far-pointer branch of `parse_operand` and a comment in `emit_far_form`), `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` (§9.7), `docs/03-requirements.md` (FR-67 / FR-77), `docs/07-traceability.md`, `docs/guide-user-manual.md` (and `.tex`), `docs/development-{status,log}.md`, `docs/plan/roadmap.md`
+- **Impact**: `src/lang_asm.c` (the far-pointer branch of `parse_operand` and a comment in `emit_far_form`), `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` (§9.7), `docs/requirements.md` (FR-67 / FR-77), `docs/traceability.md`, `docs/guide-user-manual.md` (and `.tex`), `docs/development-{status,log}.md`, `docs/plan/roadmap.md`
 - **Prerequisite**: ADR-0009 (far-pointer syntax and encoding boundary, the constant constraint in §2(2)), ADR-0024 §8.2 (offset width follows the mode), ADR-0016 (symbolic offsets in moffs)
 
 ## 1. Context and problem
@@ -139,5 +139,5 @@ Other evidence:
 - Current-state measurement (`temp/build-v2/bin/Debug/tatum.exe`): `bits 16 / cpu 8086 / jmp 0x1000:0x5678` → `EA 78 56 00 10` (constants work); `jmp 0x1000:target` → `error: far pointer operands must be constants`; `jmp far [bx+tgt]` → `90 FF AF 00 7C` (memory forms have always accepted symbols).
 - `--format=elf64` + `bits 16` → `error: bits 16 requires flat binary output`; a far pointer under `bits 64` → `error: far pointer is not available in 64-bit mode`.
 - Code locations: the far-pointer branch of `parse_operand` in `src/lang_asm.c` (the `expr_has_symbol` check), `emit_far_form()` (evaluation + range), `eval_maybe_symbol()` (the two-pass rule).
-- `docs/syntax-v0.1.md` §9.7, `docs/03-requirements.md` FR-67, `docs/design-insn-tables.md` §5 (the implementation record for the `FAR` spec).
+- `docs/syntax-v0.1.md` §9.7, `docs/requirements.md` FR-67, `docs/design-insn-tables.md` §5 (the implementation record for the `FAR` spec).
 - The user chose "far-pointer symbols/relocations (recommended)" from the "next step" card on 2026-11-18.

@@ -1,10 +1,10 @@
 ---
 title: 原生编译 IBM 5150 BIOS：--syntax asm86、绝对段 ROM 映像与 ASM86 兼容编码
 adr_id: ADR-0162
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -232,7 +232,7 @@ ROM 与源受版权保护，**不入库**。CI 只跑合成小用例，逐条锁
 
 ## 6. 依据
 
-- `docs/01-charter.md` §5（INV-01、INV-03、INV-04、INV-07、INV-08）
+- `docs/charter.md` §5（INV-01、INV-03、INV-04、INV-07、INV-08）
 - ADR-0074（`--syntax` 形态与词法隔离）、ADR-0002（数据行序首匹配）、
   ADR-0012（8086 短编码与分支松弛）、ADR-0003（生成物）
 - `docs/comparison/bios-5150-port-report.md` §5（差异归因）、§6（字节级判据的局限）

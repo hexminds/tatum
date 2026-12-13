@@ -1,7 +1,7 @@
 ---
 title: An explicit truncation construct for data directives
 adr_id: ADR-0061
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (funnyddq chose "change to the functional form" in the "how should ADR-0061 be handled" card on 2026-11-21; yellow zone — adds language-visible syntax, which per `process/change-control.md` §1 is L2 and needs an ADR + task card)
 - **Date**: 2026-11-21
-- **Scope**: `src/lang_asm.c` (operand-shell stripping in `asm_data`, the truncation flag in `emit_data_value`, the range branch in `emit_value`), `src/diag_codes_table.h` and `tests/gen_diag_codes.py` (one new diagnostic code, table 438 → 439), `docs/diagnostics.md`, `docs/syntax-v0.1.md` §9.7, `tests/unit/test_lang_asm.c`, `docs/03-requirements.md` (new FR), `docs/07-traceability.md`, `docs/development-{status,log}.md`
+- **Scope**: `src/lang_asm.c` (operand-shell stripping in `asm_data`, the truncation flag in `emit_data_value`, the range branch in `emit_value`), `src/diag_codes_table.h` and `tests/gen_diag_codes.py` (one new diagnostic code, table 438 → 439), `docs/diagnostics.md`, `docs/syntax-v0.1.md` §9.7, `tests/unit/test_lang_asm.c`, `docs/requirements.md` (new FR), `docs/traceability.md`, `docs/development-{status,log}.md`
 - **Prerequisites**: the `docs/syntax-v0.1.md` §9.7 section "an out-of-range data-directive value reports `AS023`; no NASM-style silent truncation" (landed 2026-11-21), ADR-0031 D7 (strings zero-fill to element width), the `strict` modifier precedent in `parse_operand()`
 
 ## 1. Background and problem

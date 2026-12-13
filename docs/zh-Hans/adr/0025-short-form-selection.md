@@ -1,7 +1,7 @@
 ---
 title: 短形式与立即数宽度择优
 adr_id: ADR-0025
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

@@ -1,10 +1,10 @@
 ---
 title: 隐含内存访问指令的段前缀词
 adr_id: ADR-0013
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -13,7 +13,7 @@ source_of_truth: true
 - **状态**：Accepted（2026-11-18 经 funnyddq 确认，随 TC-012 落地；范围取「`xlat`/`xlatb` + `lods*`/`movs*`/`cmps*`」）
 - **日期**：2026-11-18
 - **修正**：ADR-0009 §2(1)「没有内存操作数一律报错」的适用范围
-- **影响范围**：`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_diff.py`、`docs/syntax-v0.1.md`、`docs/03-requirements.md`、`docs/07-traceability.md`
+- **影响范围**：`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_diff.py`、`docs/syntax-v0.1.md`、`docs/requirements.md`、`docs/traceability.md`
 - **相关**：FR-65（`bits 16` 与 8086 支持）、ADR-0009（段超越与远指针）、ADR-0012（8086 完整性）、`.ai/bug-log.md` BUG-018
 
 ## 1. 背景与问题

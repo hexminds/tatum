@@ -1,7 +1,7 @@
 ---
 title: `moffs` 绝对地址接受符号偏移（修订 ADR-0012 D5）
 adr_id: ADR-0016
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

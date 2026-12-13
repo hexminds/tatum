@@ -1,10 +1,10 @@
 ---
 title: UBSan 源码行定位与 libFuzzer 结构化变异
 adr_id: ADR-0107
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -12,12 +12,12 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-11-28，用户在「开工确认」卡片中选「两块都做」；实施结论见 §8）
 - **日期**：2026-11-28
-- **影响范围**：`CMakeLists.txt`（`TATUM_SANITIZE` 新取值、链接选项）、`src/CMakeLists.txt` / `tests/CMakeLists.txt`（新模式的构建分支）、`tests/ubsan/`（handler 与探针，新增）、`tests/fuzz/fuzz_tatum.c`（自定义变异器）、`docs/08-security-privacy.md` §2/§8/§9、`docs/testing.md` §1.1、`docs/09-operations.md` §2/§3、状态与编年
+- **影响范围**：`CMakeLists.txt`（`TATUM_SANITIZE` 新取值、链接选项）、`src/CMakeLists.txt` / `tests/CMakeLists.txt`（新模式的构建分支）、`tests/ubsan/`（handler 与探针，新增）、`tests/fuzz/fuzz_tatum.c`（自定义变异器）、`docs/security-privacy.md` §2/§8/§9、`docs/testing.md` §1.1、`docs/operations.md` §2/§3、状态与编年
 - **相关**：ADR-0067（UBSan 陷阱模式，§6 复审触发第 3/5 条）、ADR-0105（libFuzzer harness，§7.2 的 ASan 偏离）、ADR-0055（ASan + 变异冒烟）、TC-099 / TC-145、INV-05（零第三方运行时依赖）
 
 ## 1. 问题
 
-`08-security-privacy.md` §2 T-01 的「仍缺」一栏还挂着两条：
+`security-privacy.md` §2 T-01 的「仍缺」一栏还挂着两条：
 
 1. **UBSan 没有源码行定位**。ADR-0067 D3 选陷阱模式是因为 Windows 上官方 `clang_rt.ubsan_standalone` 链不上（该文件 §2.5 的三条实测），代价是 UB 命中只有 `ud1`、没有诊断文字。原方案说「拿到故障地址后用 `llvm-symbolizer` 反查」，但 `ud1` 直接终止进程，fuzz 输入下连故障地址都留不下来。
 2. **没有结构化变异**。ADR-0105 的进程内 harness 靠 libFuzzer 默认的字节级变异，词法、宏、伪指令这类有结构的输入大多死在第一行；`fuzz_smoke.py` 的词汇池（`VOCAB`）证明「按词变异」能进得更深，但它是黑盒的，每轮还要起一个进程。
@@ -102,7 +102,7 @@ fuzz 本身有随机性，把 `cov`/`ft` 写成门禁阈值会让绿树随机变
 
 ## 7. 依据
 
-- `docs/08-security-privacy.md` §2 T-01 / §8 / §9 第 6 条（复审已触发）。
+- `docs/security-privacy.md` §2 T-01 / §8 / §9 第 6 条（复审已触发）。
 - ADR-0067 §2.5 / D3 / D5 / §6（UBSan 前提与守卫）。
 - ADR-0105 D2 / D7 / §7.1 / §7.3（fuzz 分派、门禁与链接方式）。
 - 本机 2026-11-28 探针（§2 四条，产物在 `temp/probe-ubsan*`）。

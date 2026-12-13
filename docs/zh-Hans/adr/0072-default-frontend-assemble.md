@@ -1,10 +1,10 @@
 ---
 title: 默认前端改为汇编流水线：一条命令即出产物
 adr_id: ADR-0072
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-22T20:50+08:00 选定：`tatum a.tasm` 应当「默认就汇编出产物」，无 `-o` 时按输入名派生。取代 ADR-0071 D2「默认前端仍是 `preproc`」。CLI 契约变更，按 `process/change-control.md` §5 属 L2，要 ADR + 任务卡 TC-106）
 - **日期**：2026-11-22
-- **影响范围**：`src/cli.c`（默认值、`-M` 归一化、产物名派生、帮助文案）、`src/diag_codes.def`（新码 `CL021`）、`docs/diagnostics.md`（生成）、`docs/keywords.md` §7、`docs/syntax-v0.1.md` §9.5、`docs/03-requirements.md`（FR-101）、`docs/07-traceability.md`、`docs/guide-user-manual.md`、`tests/golden/run_case.cmake`、`tests/unit_tests.py`
+- **影响范围**：`src/cli.c`（默认值、`-M` 归一化、产物名派生、帮助文案）、`src/diag_codes.def`（新码 `CL021`）、`docs/diagnostics.md`（生成）、`docs/keywords.md` §7、`docs/syntax-v0.1.md` §9.5、`docs/requirements.md`（FR-101）、`docs/traceability.md`、`docs/guide-user-manual.md`、`tests/golden/run_case.cmake`、`tests/unit_tests.py`
 - **相关**：ADR-0071（本条取代其 D2）、ADR-0070（`-l` 两类清单）、ADR-0071 D5（`-E`）、ADR-0039（层间不级联）、ADR-0006（两个前端一个二进制）
 
 ## 1. 背景

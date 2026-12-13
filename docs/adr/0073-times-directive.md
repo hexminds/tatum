@@ -1,7 +1,7 @@
 ---
 title: "Introducing the times pseudo-instruction and the $$ section-start offset: layout computes repeat counts from the current position"
 adr_id: ADR-0073
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (funnyddq 2026-11-22T23:27+08:00 chose "open a card: add `times`"; implemented the same day under TC-107. A language-visible behavior change, L2 under `process/change-control.md` §5. D7 was corrected during implementation—it originally said "the listing records each expanded item", but in fact one source statement must correspond to one listing record, so it was changed to "record one line, with the category following the body", see D7)
 - **Date**: 2026-11-22
-- **Impact**: `src/lang_lexer.c` (the `$$` token), `src/lang_parser.c` (`times` prefix), `src/lang_asm.c` (layout-time count evaluation, repeated encoding, listing and xref), `src/diag_codes.def` (new codes), `docs/diagnostics.md` (generated), `docs/syntax-v0.1.md`, `docs/keywords.md`, `docs/guide-user-manual.md` §9.3, `docs/03-requirements.md` (FR-102), `tests/`
+- **Impact**: `src/lang_lexer.c` (the `$$` token), `src/lang_parser.c` (`times` prefix), `src/lang_asm.c` (layout-time count evaluation, repeated encoding, listing and xref), `src/diag_codes.def` (new codes), `docs/diagnostics.md` (generated), `docs/syntax-v0.1.md`, `docs/keywords.md`, `docs/guide-user-manual.md` §9.3, `docs/requirements.md` (FR-102), `tests/`
 - **Related**: ADR-0065 (xref access classification, whose data table already reserved "symbols in a `times` count record as `A`"), ADR-0068 (the nearest neighbor for the narrowing point and the critical concept), ADR-0039 (multi-error recovery), ADR-0027 (`org` participates in absolute-address evaluation)
 
 ## 1. Background

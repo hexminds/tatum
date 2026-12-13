@@ -1,7 +1,7 @@
 ---
 title: 8086 目标的功能全集：短编码、0F 门控与长条件分支展开
 adr_id: ADR-0012
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

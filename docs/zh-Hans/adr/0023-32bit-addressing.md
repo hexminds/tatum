@@ -1,7 +1,7 @@
 ---
 title: 80386 指令集补完（阶段四：32 位地址）
 adr_id: ADR-0023
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

@@ -1,7 +1,7 @@
 ---
 title: "Performance: register lookup becomes a generated sorted index + binary search"
 adr_id: ADR-0029
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **Status**: Accepted (the user chose "F: performance (baseline first)" from the "next step" card on 2026-11-19)
 - **Date**: 2026-11-19
-- **Impact**: `tools/gen_cpu_tables.py` (new `REG_NAME_ORDER[]`), `src/lang_cpu_tables.h` (generated), `src/lang_asm.c` (`reg_lookup`), `tools/bench_assemble.py` (new measurement script), `docs/09-operations.md` (measurement method), `docs/03-requirements.md` (NFR-07), `docs/07-traceability.md`, `docs/development-{status,log}.md`, `docs/plan/roadmap.md` (closing group F)
+- **Impact**: `tools/gen_cpu_tables.py` (new `REG_NAME_ORDER[]`), `src/lang_cpu_tables.h` (generated), `src/lang_asm.c` (`reg_lookup`), `tools/bench_assemble.py` (new measurement script), `docs/operations.md` (measurement method), `docs/requirements.md` (NFR-07), `docs/traceability.md`, `docs/development-{status,log}.md`, `docs/plan/roadmap.md` (closing group F)
 - **Prerequisite**: `docs/plan/roadmap.md` §10 (the definition of F1/F2 and "no optimisation without measurement"), ADR-0003 (the generated-artifact contract), `docs/testing.md` §1.1
 
 ## 1. Context and problem

@@ -1,7 +1,7 @@
 ---
 title: Adopt a clang-cl validation baseline and land UBSan in trap mode
 adr_id: ADR-0067
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,12 +12,12 @@ source_of_truth: true
 
 - **Status**: Accepted (funnyddq chose "install clang, enable UBSan / libFuzzer" in the "next step" card on 2026-11-22; adding a second build baseline is L2, needing an ADR + task card TC-099 per `process/change-control.md` §1)
 - **Date**: 2026-11-22
-- **Scope**: `CMakeLists.txt` (`TATUM_SANITIZE` values and guards), `.gitignore` (two new trees), `docs/08-security-privacy.md` §2/§8/§9, `docs/testing.md` §6/§8, `docs/09-operations.md` §2/§3
+- **Scope**: `CMakeLists.txt` (`TATUM_SANITIZE` values and guards), `.gitignore` (two new trees), `docs/security-privacy.md` §2/§8/§9, `docs/testing.md` §6/§8, `docs/operations.md` §2/§3
 - **Related**: ADR-0055 (the previous batch for ASan and mutation fuzz; its §9 review condition 1 is this ADR's entry point), TC-072, TC-085, TC-099
 
 ## 1. Background
 
-The blank in `08-security-privacy.md` §2 T-01 has read the same sentence since 2026-11-21: "**UBSan and libFuzzer are not included** (no clang on this machine)". ADR-0055 §9 pinned the door for filling it: **when a clang baseline is introduced (cross-platform validation effort), D1/D4/D7 all need review, and UBSan and coverage-guided fuzz can then be added together**. ADR-0055's rejection table also has a conspicuous record:
+The blank in `security-privacy.md` §2 T-01 has read the same sentence since 2026-11-21: "**UBSan and libFuzzer are not included** (no clang on this machine)". ADR-0055 §9 pinned the door for filling it: **when a clang baseline is introduced (cross-platform validation effort), D1/D4/D7 all need review, and UBSan and coverage-guided fuzz can then be added together**. ADR-0055's rejection table also has a conspicuous record:
 
 > Install LLVM and use clang-cl + `-fsanitize=address,undefined` + libFuzzer — changing the compiler also changes the warning set, inlining and optimization stance, equivalent to introducing a second unverified build baseline; the benefit does not justify the cost.
 
@@ -54,7 +54,7 @@ So this round is not "install a compiler and start running", but **first prove t
 
 **D7 libFuzzer is not landed in this ADR, but the fact "the runtime is available" goes into the docs.** Hooking it up needs an in-process harness (all tests currently cross process boundaries), an independent design problem: entry API, corpus, per-round time budget, and a "found means reproducible" dump scheme. Left for the next card; this ADR does not handle it by "just hooking it up along the way".
 
-**D8 Toolchain source and checksum are registered under the T-09 supply-chain stance.** Version, package name, byte count and sha256 go into `09-operations.md` §3; downloading through a mirror does not change "the checksum's authoritative source is the official asset".
+**D8 Toolchain source and checksum are registered under the T-09 supply-chain stance.** Version, package name, byte count and sha256 go into `operations.md` §3; downloading through a mirror does not change "the checksum's authoritative source is the official asset".
 
 ## 4. Rejections
 

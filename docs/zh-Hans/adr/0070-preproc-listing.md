@@ -1,10 +1,10 @@
 ---
 title: 传统前端（preproc）也支持 -l，输出预处理清单
 adr_id: ADR-0070
-version: 0.2
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,7 +12,7 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-22 选定：`-l` 两个前端都接受，传统前端输出「行号 + 展开后语句 + 宏展开链」的预处理清单，不含地址与机器码；不新增选项、不隐式切换前端。CLI 契约变更，按 `process/change-control.md` §1 属 L2，要 ADR + 任务卡 TC-104）
 - **日期**：2026-11-22
-- **影响范围**：`src/cli.c`（`CL007` 拦截点、`-l` 与 `-M` 互斥、帮助文案）、`src/preproc.c` / `src/preproc.h`（来源状态与清单渲染）、`docs/keywords.md` §7、`docs/syntax-v0.1.md` §9.5.1、`docs/03-requirements.md`（FR-99）、`docs/07-traceability.md`
+- **影响范围**：`src/cli.c`（`CL007` 拦截点、`-l` 与 `-M` 互斥、帮助文案）、`src/preproc.c` / `src/preproc.h`（来源状态与清单渲染）、`docs/keywords.md` §7、`docs/syntax-v0.1.md` §9.5.1、`docs/requirements.md`（FR-99）、`docs/traceability.md`
 - **相关**：ADR-0064（`--line-markers` 的展开链形态与去重键）、ADR-0060（lang 清单的 stats 口径）、ADR-0028（清单的 symbols/xref）、ADR-0051 / FR-97
 
 ## 1. 背景

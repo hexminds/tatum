@@ -1,10 +1,10 @@
 ---
 title: 宪章能力表现状校准与反汇编非目标修正（L3）
 adr_id: ADR-0228
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,14 +12,14 @@ source_of_truth: true
 
 - **状态**：Accepted（2026-12-11 用户选定「校准宪章能力表」并明确批准
   按本 ADR 执行）。
-- **影响范围**：只改 `docs/01-charter.md` §2 能力表与 §3 第 3 条；
+- **影响范围**：只改 `docs/charter.md` §2 能力表与 §3 第 3 条；
   不改变项目定位、不新增/删除非目标、不改任何代码、生成物与测试。
 - **前置**：ADR-0053（反汇编器与汇编器共享 `insns.dat`）、ADR-0219～
   ADR-0227（链接与归档范围）。
 
 ## 1. 背景
 
-`docs/01-charter.md` §2 的能力表停留在早期快照，已与实现事实不符：
+`docs/charter.md` §2 的能力表停留在早期快照，已与实现事实不符：
 
 - 「853 助记符 / 1462 形式」：当前 `tools/insns.dat` 实测 4240 形式 /
   1870 助记符（见 `development-status.md`）。

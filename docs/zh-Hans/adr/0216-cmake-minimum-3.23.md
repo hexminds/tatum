@@ -1,10 +1,10 @@
 ---
 title: 最低 CMake 版本升至 3.23
 adr_id: ADR-0216
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -13,8 +13,8 @@ source_of_truth: true
 - **状态**：Accepted（2026-12-10 用户要求「cmake 最低版本更新至 3.23」，
   开工 TC-305）
 - **日期**：2026-12-10
-- **影响范围**：`CMakeLists.txt`、`docs/04-tech-selection.md`、
-  `docs/09-operations.md`、`docs/reference/sources.md`、
+- **影响范围**：`CMakeLists.txt`、`docs/technology-selection.md`、
+  `docs/operations.md`、`docs/reference/sources.md`、
   `docs/onboarding/01-environment.md`、`README.md`
 - **相关**：INV-01（规范与实现一致）、INV-05（只依赖标准库与 CMake）、
   [`process/change-control.md`](../process/change-control.md) §1、

@@ -2,7 +2,7 @@
 title: "Memory safety validation: ASan build configuration and a mutation-fuzz smoke entry"
 doc_id: ADR-0055
 adr_id: ADR-0055
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -12,12 +12,12 @@ source_of_truth: true
 # ADR-0055 Memory safety validation: ASan build configuration and a mutation-fuzz smoke entry
 
 - Status: Accepted (2026-11-21)
-- Related: T-01 in `08-security-privacy.md` §2, RISK-08 in `plan/risks.md`, `testing.md` §1.1, `09-operations.md` §2, TC-072
+- Related: T-01 in `security-privacy.md` §2, RISK-08 in `plan/risks.md`, `testing.md` §1.1, `operations.md` §2, TC-072
 - Upstream: the user's 2026-11-21 instruction "continue development" and their choice to "start the memory-safety validation effort"
 
 ## 1. Background
 
-The conclusion in `08-security-privacy.md` §2 is blunt: this project has **no systematic memory safety validation** — no sanitizer build, no fuzz target, no stress baseline, and "must not claim memory safety is validated before the effort is started". RISK-08 has therefore long been "active", and `01-charter.md` §7 also lists this as a known gap.
+The conclusion in `security-privacy.md` §2 is blunt: this project has **no systematic memory safety validation** — no sanitizer build, no fuzz target, no stress baseline, and "must not claim memory safety is validated before the effort is started". RISK-08 has therefore long been "active", and `charter.md` §7 also lists this as a known gap.
 
 The blocker is now gone: P9–P15 are all closed and the defect ledger has no open items, so this is the window to pay down this engineering debt. Before landing it, four questions must be answered: is a usable sanitizer available on this machine, does it conflict with the existing static CRT decision, how to fuzz without clang, and at what point it counts as closed.
 
@@ -43,7 +43,7 @@ The blocker is now gone: P9–P15 are all closed and the defect ledger has no op
 **D6 One script, two uses: a short CTest run + a long manual run on the ASan tree.** The CTest case `fuzz_smoke` is registered on the regular tree (default 120 rounds, about a dozen seconds), guarding "the regular build also does not crash or loop forever"; the ASan tree does not run the whole ctest suite (16 unit-test executables are an order of magnitude slower under ASan and low-yield), but runs `python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe
 --iterations 2000` directly. Both paths share the same criterion code.
 
-**D7 UBSan is explicitly not done; the gap stays logged.** MSVC does not provide UBSan; impossible is impossible. T-01 in `08-security-privacy.md` §2 changes from "none" to "partially filled", and the **uncovered items** are written out: no UBSan, no libFuzzer-style structured mutation, no coverage feedback, no stress baseline (T-02 remains open). "ASan + mutation fuzz" must not be written as "memory safety validated".
+**D7 UBSan is explicitly not done; the gap stays logged.** MSVC does not provide UBSan; impossible is impossible. T-01 in `security-privacy.md` §2 changes from "none" to "partially filled", and the **uncovered items** are written out: no UBSan, no libFuzzer-style structured mutation, no coverage feedback, no stress baseline (T-02 remains open). "ASan + mutation fuzz" must not be written as "memory safety validated".
 
 **D8 Coverage is counted by "exits", not by "rounds": fuzz must hit both assembling and disassembling.** (2026-11-21 / TC-085 addendum) When D4–D6 landed, `fuzz_smoke` fed only assembly source, going through `--frontend lang|preproc -f bin|elf64`; the `--disasm` branch (read arbitrary binary → decode instruction by instruction with `lang_disasm_one` → render with `disasm_run_file`) **was never fuzzed even once**, while the changes in TC-082/084 all lived there. A 3000-round ASan long run therefore concluded "zero findings" while actually recording a coverage segment that did not exist.
 
@@ -55,7 +55,7 @@ Terms:
    become `UNKNOWN` at the first byte. Lengths must include **0**, and periodically point at **a nonexistent path** to hit the early return of the `read_all` failure.
 3. **The two exits share the same criterion code** (`check_result`). No second CTest case is registered — two copies of the criterion will eventually drift, and the ASan long run will automatically include disassembly.
 4. **The determinism stance becomes "same seed + same script version"**: adding an exit changes the PRNG consumption order, so old seeds yield new sequences on the new script. This is a tightening note on D6's "same seed must give the same sequence", not an overturn.
-5. **When adding an exit, sync the wording in `tests/test-cases.cmake`, `testing.md` and `08-security-privacy.md` §2** — the meaning of "zero findings" must match "which exits were fed", otherwise it manufactures false evidence in a report (the evidence-criterion hierarchy of ADR-0054 applies here too: a coverage claim is criterion as well).
+5. **When adding an exit, sync the wording in `tests/test-cases.cmake`, `testing.md` and `security-privacy.md` §2** — the meaning of "zero findings" must match "which exits were fed", otherwise it manufactures false evidence in a report (the evidence-criterion hierarchy of ADR-0054 applies here too: a coverage claim is criterion as well).
 
 ## 3. Alternatives and rejection reasons
 

@@ -1,10 +1,10 @@
 ---
 title: "P20 第二十四批：零扩展部分向量拷贝"
 adr_id: ADR-0145
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
@@ -115,4 +115,4 @@ vmovw       r16/m16,xmm     EVEX.NM.66.M5:7E/s.T2      avx10-2
 - `docs/comparison/nasm-insn-coverage-audit-2026-11.md`：候选 `vmovd xmm0,xmm1` / `vmovw xmm0,xmm1`（快照 138 条）。
 - `temp/nasmdoc.txt` F.1.84、F.1.103、F.1.114（NASM 3.02 手册附录）；`temp/probe-zeroext.py` / `temp/probe-zeroext.txt` 的 `-f bin` 逐字节实测（NASM 3.02 compiled Jun 28 2026）。
 - `tools/insns.dat` 头部规则、`tools/gen_insn_tables.py`（同签名/同助记符行序校验）、`tools/cpus.dat` 头部父级语义。
-- `docs/01-charter.md` §5 INV-02 / INV-04 / INV-06；`docs/process/tdd-policy.md`（红→绿证据）。
+- `docs/charter.md` §5 INV-02 / INV-04 / INV-06；`docs/process/tdd-policy.md`（红→绿证据）。

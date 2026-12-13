@@ -1,10 +1,10 @@
 ---
 title: 引入 clang-cl 验证基线并落地 UBSan（陷阱模式）
 adr_id: ADR-0067
-version: 0.4
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
@@ -12,12 +12,12 @@ source_of_truth: true
 
 - **状态**：Accepted（funnyddq 2026-11-22 在「下一步」卡片中选「装 clang，上 UBSan / libFuzzer」；新增第二构建基线属 L2，按 `process/change-control.md` §1 要 ADR + 任务卡 TC-099）
 - **日期**：2026-11-22
-- **影响范围**：`CMakeLists.txt`（`TATUM_SANITIZE` 取值与守卫）、`.gitignore`（两棵新树）、`docs/08-security-privacy.md` §2/§8/§9、`docs/testing.md` §6/§8、`docs/09-operations.md` §2/§3
+- **影响范围**：`CMakeLists.txt`（`TATUM_SANITIZE` 取值与守卫）、`.gitignore`（两棵新树）、`docs/security-privacy.md` §2/§8/§9、`docs/testing.md` §6/§8、`docs/operations.md` §2/§3
 - **相关**：ADR-0055（ASan 与变异 fuzz 的前一批；§9 复审条件 1 就是本 ADR 的入口）、TC-072、TC-085、TC-099
 
 ## 1. 背景
 
-`08-security-privacy.md` §2 T-01 的空格从 2026-11-21 起一直是同一句：「**UBSan 与 libFuzzer 未纳入**（本机无 clang）」。ADR-0055 §9 把补它的门写死了：**引入 clang 基线（跨平台验证立项）时，D1/D4/D7 都要重审，UBSan 与覆盖率引导 fuzz 届时可一并补上**。ADR-0055 的否决表里还有一条醒目的记录：
+`security-privacy.md` §2 T-01 的空格从 2026-11-21 起一直是同一句：「**UBSan 与 libFuzzer 未纳入**（本机无 clang）」。ADR-0055 §9 把补它的门写死了：**引入 clang 基线（跨平台验证立项）时，D1/D4/D7 都要重审，UBSan 与覆盖率引导 fuzz 届时可一并补上**。ADR-0055 的否决表里还有一条醒目的记录：
 
 > 装 LLVM 用 clang-cl + `-fsanitize=address,undefined` + libFuzzer —— 换编译器会同时换掉警告集合、内联与优化口径，等于给本项目引入第二条未验证的构建基线；收益不足以抵这个成本。
 
@@ -54,7 +54,7 @@ source_of_truth: true
 
 **D7 libFuzzer 本 ADR 不落地，但把「运行时可用」这一事实写进文档。**接它需要进程内 harness（当前所有测试都走进程边界），属于独立设计问题：入口 API、语料、单轮时间预算、以及「发现即复现」的落盘方式。留给下一张卡，不在本 ADR 里用「顺手接一下」的方式处置。
 
-**D8 工具链来源与校验和登记，纳入 T-09 供应链口径。**版本、包名、字节数、sha256 写进 `09-operations.md` §3；下载走镜像不改变「校验和的权威来源是官方资产」这条。
+**D8 工具链来源与校验和登记，纳入 T-09 供应链口径。**版本、包名、字节数、sha256 写进 `operations.md` §3；下载走镜像不改变「校验和的权威来源是官方资产」这条。
 
 ## 4. 否决
 

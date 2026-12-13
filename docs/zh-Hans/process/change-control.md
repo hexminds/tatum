@@ -1,7 +1,7 @@
 ---
 title: 变更控制
 doc_id: PROCESS-CHANGE-CONTROL
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12

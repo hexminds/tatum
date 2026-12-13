@@ -1,7 +1,7 @@
 ---
 title: 文本驻留池与记号文本所有权
 doc_id: DESIGN-TEXT-POOL
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
