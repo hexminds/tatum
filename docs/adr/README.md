@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.181
+version: 1.182
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -127,16 +127,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 
 | [ADR-0077](0077-nasm-preprocessor-functions.md) | Preprocessor functions aligned with NASM (25 functions + the %is*() predicate family) | Accepted | [摘要](digests/0051-0100.md#adr-0077) |
 | [ADR-0078](0078-cond-misc-directives.md) | Completing conditional and miscellaneous directives (%ifdirective/%iffile/%note/%pragma/%line) | Accepted | [摘要](digests/0051-0100.md#adr-0078) |
-| [ADR-0080](0080-standard-macros.md) | 标准宏（`__?…?__` 内置宏族、… | Accepted | [摘要](digests/0051-0100.md#adr-0080) |
-| [ADR-0081](0081-standard-macro-packages.md) | 标准宏包（`%use`、能力谓词与六个内嵌包） | Accepted | [摘要](digests/0051-0100.md#adr-0081) |
-| [ADR-0082](0082-bin-section-align.md) | `-f bin` 多节按 NASM 对齐拼接 | Accepted | [摘要](digests/0051-0100.md#adr-0082) |
-| [ADR-0083](0083-default-rel-abs.md) | NASM `default rel\|abs` 全局寻址… | Accepted | [摘要](digests/0051-0100.md#adr-0083) |
-| [ADR-0084](0084-bracket-seg-override.md) | NASM 方括号内段超越 `[es:di]` | Accepted | [摘要](digests/0051-0100.md#adr-0084) |
-| [ADR-0085](0085-incbin.md) | NASM incbin 读入外部二进制文件 | Accepted | [摘要](digests/0051-0100.md#adr-0085) |
-| [ADR-0086](0086-bin-global-untyped.md) | NASM -f bin 下接受无类型 global/e… | Accepted | [摘要](digests/0051-0100.md#adr-0086) |
-| [ADR-0087](0087-db-dw-floats.md) | NASM db/dw 的 8/16 位浮点字面量 | Accepted | [摘要](digests/0051-0100.md#adr-0087) |
-| [ADR-0088](0088-dw-ties-to-even.md) | db/dw 浮点舍入改为 round-half-even | Accepted | [摘要](digests/0051-0100.md#adr-0088) |
-| [ADR-0089](0089-obj-global-sym-type.md) | 对象格式下接受 NASM global sym:fun… | Accepted | [摘要](digests/0051-0100.md#adr-0089) |
+| [ADR-0080](0080-standard-macros.md) | Standard macros (__?…?__ builtin macro family, struc NAME, base, … | Accepted | [摘要](digests/0051-0100.md#adr-0080) |
+| [ADR-0081](0081-standard-macro-packages.md) | Standard macro packages (%use, capability predicates and six embedded packages) | Accepted | [摘要](digests/0051-0100.md#adr-0081) |
+| [ADR-0082](0082-bin-section-align.md) | -f bin multi-section concatenation aligned the NASM way | Accepted | [摘要](digests/0051-0100.md#adr-0082) |
+| [ADR-0083](0083-default-rel-abs.md) | NASM default rel\|abs global addressing defaults | Accepted | [摘要](digests/0051-0100.md#adr-0083) |
+| [ADR-0084](0084-bracket-seg-override.md) | NASM segment override inside brackets [es:di] | Accepted | [摘要](digests/0051-0100.md#adr-0084) |
+| [ADR-0085](0085-incbin.md) | NASM incbin reads an external binary file | Accepted | [摘要](digests/0051-0100.md#adr-0085) |
+| [ADR-0086](0086-bin-global-untyped.md) | Accepting untyped global/extern under NASM -f bin | Accepted | [摘要](digests/0051-0100.md#adr-0086) |
+| [ADR-0087](0087-db-dw-floats.md) | NASM db/dw 8/16-bit float literals | Accepted | [摘要](digests/0051-0100.md#adr-0087) |
+| [ADR-0088](0088-dw-ties-to-even.md) | db/dw float rounding switches to round-half-even | Accepted | [摘要](digests/0051-0100.md#adr-0088) |
+| [ADR-0089](0089-obj-global-sym-type.md) | Accepting NASM global sym:function under object formats | Accepted | [摘要](digests/0051-0100.md#adr-0089) |
 | [ADR-0090](0090-wrt-gotpc.md) | NASM ELF wrt ..gotpc 修饰 | Accepted | [摘要](digests/0051-0100.md#adr-0090) |
 | [ADR-0091](0091-nasm-opt-level.md) | NASM -O 优化级别开关 | Accepted | [摘要](digests/0051-0100.md#adr-0091) |
 | [ADR-0092](0092-wrt-family.md) | NASM ELF wrt 远端修饰（..gotoff/… | Accepted | [摘要](digests/0051-0100.md#adr-0092) |

@@ -1,34 +1,34 @@
 ---
-title: 标准宏包（`%use`、能力谓词与六个内嵌包）
+title: "Standard macro packages (`%use`, capability predicates and six embedded packages)"
 adr_id: ADR-0081
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0081 标准宏包
+# ADR-0081 Standard macro packages
 
-- **状态**：Accepted（funnyddq 2026-11-23 在「下一张卡」选项上选定 **TC-117 标准宏包**；判据沿用 ADR-0074 的「与 nasm 3.02 逐字节相同」）
-- **日期**：2026-11-23（TC-117）
-- **影响范围**：`src/preproc.c` / `src/preproc.h` / `src/macro.h` / `src/lexer.h` / `src/lexer.c` / `src/lang_lexer.c`（内嵌包源、`%use`、能力谓词、包依赖的内建 token，以及 smartalign/vtern 暴露的三处词法与展开缺口）、`src/diag_codes.def`（`PP098`–`PP103`）
-- **相关**：ADR-0074（NASM 方言与标准宏包缺口）、ADR-0078（能力类回答口径）、ADR-0080（标准宏族）、ADR-0054（取证判据层级）、ADR-0056（诊断码）
+- **Status**: Accepted (funnyddq 2026-11-23 chose **TC-117 standard macro packages** from the "next card" options; the criterion follows ADR-0074's "byte-identical to nasm 3.02")
+- **Date**: 2026-11-23 (TC-117)
+- **Impact**: `src/preproc.c` / `src/preproc.h` / `src/macro.h` / `src/lexer.h` / `src/lexer.c` / `src/lang_lexer.c` (embedded package source, `%use`, capability predicates, package-dependent builtin tokens, and the three lexical/expansion gaps exposed by smartalign/vtern), `src/diag_codes.def` (`PP098`–`PP103`)
+- **Related**: ADR-0074 (NASM dialect and standard macro package gap), ADR-0078 (capability answer criteria), ADR-0080 (standard macro family), ADR-0054 (evidence-level hierarchy), ADR-0056 (diagnostic codes)
 
-## 1. 背景
+## 1. Background
 
-`nasm_macro_matrix` 在 TC-116 后是 **176 条 166 same / 0 diff / 8 gap / 2 nasm_err**。剩下 8 条全部围着 `%use`：5.7 的 `%ifusable`/`%ifusing` 两条，以及 7.x 的六个标准宏包。矩阵里 7.x 的用例目前只有 `bits 16 / %use <pkg> / db 1`，只能证明「包能加载」，不能证明包里的宏真能产出相同字节；本卡把每个包都补一条功能用例。
+After TC-116, `nasm_macro_matrix` is **176 cases 166 same / 0 diff / 8 gap / 2 nasm_err**. All 8 remaining cases revolve around `%use`: 5.7's two `%ifusable`/`%ifusing` cases and 7.x's six standard macro packages. The 7.x cases in the matrix currently are only `bits 16 / %use <pkg> / db 1`, which proves only that "the package loads", not that the package's macros really produce the same bytes; this card adds one functional case per package.
 
-NASM 3.02 的 `%use` 不是 `%include`：包源码编进二进制，`nasm_find_use_package()` 按**大小写不敏感**的名字查表，`-I` 指目录也没用。加载时执行的是 `macros/*.mac` 预处理后的宏定义文本，且每个包只加载一次。
+NASM 3.02's `%use` is not `%include`: package source is compiled into the binary, `nasm_find_use_package()` looks up the table by a **case-insensitive** name, and a directory given with `-I` does not help. Loading executes the macro-definition text of `macros/*.mac` after preprocessing, and each package loads only once.
 
-## 2. 实测事实（nasm 3.02）
+## 2. Measured facts (nasm 3.02)
 
-命令在 `temp/tc117/` 下跑过；`nasm -v` = `NASM version 3.02 compiled on
-Jun 28 2026`。取证脚本只读 NASM 源码，不修改它仓。
+Commands were run under `temp/tc117/`; `nasm -v` = `NASM version 3.02 compiled on
+Jun 28 2026`. Evidence scripts only read NASM source, without modifying its repository.
 
-### 2.1 `%use` 与能力谓词
+### 2.1 `%use` and capability predicates
 
-源码（`asm/preproc.c`）：
+Source (`asm/preproc.c`):
 
 ```c
 j = pkg && ((cond == PP_IFUSABLE) | use_loaded[pkg->index]);
@@ -42,37 +42,37 @@ j = pkg && ((cond == PP_IFUSABLE) | use_loaded[pkg->index]);
 }
 ```
 
-- `%ifusable <name>` 问「这个版本有没有这个包」，与是否已加载无关；`%ifusing <name>` 问「本文件是否已经 `%use` 过」。
-- 负向与 `elif` 形态（`%ifnusable`/`%ifnusing`/`%elifusable`/ `%elifnusing`）以及函数形态（`%isusable()`/`%isnusable()`/ `%isusing()`/`%isnusing()`）在 3.02 下都成立，实测 `db %isusable(fp), %isusable(nope), %isusing(fp), %isnusing(fp)` 得到 `01 00 01 00`。
-- 包名可以是裸标识符或引号串，大小写不敏感（`%use "FP"` 再问 `%ifusing fp` 为真）；重复加载无副作用。
-- 未知包报 `error: unknown `%use' package: `nope'`；行尾多余记号按 `pp-trailing` 告警后忽略。
-- `macros.pl` 给每个包注入两行：
+- `%ifusable <name>` asks "does this version have this package", independent of whether it is loaded; `%ifusing <name>` asks "has this file already `%use`d it".
+- The negative and `elif` forms (`%ifnusable`/`%ifnusing`/`%elifusable`/`%elifnusing`) and the function forms (`%isusable()`/`%isnusable()`/`%isusing()`/`%isnusing()`) all hold in 3.02; measured `db %isusable(fp), %isusable(nope), %isusing(fp), %isnusing(fp)` gives `01 00 01 00`.
+- The package name may be a bare identifier or a quoted string, case-insensitive (`%use "FP"` then `%ifusing fp` is true); repeated loading has no side effects.
+- An unknown package reports `error: unknown `%use' package: `nope'`; trailing tokens are warned as `pp-trailing` and ignored.
+- `macros.pl` injects two lines into every package:
 
   ```text
   %define __?USE_<PKG>?__
   %defalias __USE_<PKG>__ __?USE<PKG>?__
   ```
 
-  第二行的目标**少一个下划线**。实测 `%use fp` 后 `%ifdef __?USE_FP?__` 为真，`%ifdef __USE_FP__` 为假，`%ifdef __?USEFP?__` 也为假。这是 NASM 自身的别名笔误；跟着它做才不会静默改分支。
+  The second line's target is **one underscore short**. Measured: after `%use fp`, `%ifdef __?USE_FP?__` is true, `%ifdef __USE_FP__` is false, and `%ifdef __?USEFP?__` is also false. This is NASM's own alias typo; following it avoids silently changing branches.
 
-### 2.2 六个包的实际依赖
+### 2.2 What the six packages actually depend on
 
-`macros/*.mac` 直接读取的结果：
+Directly reading `macros/*.mac`:
 
-| 包 | 实际内容 | 额外依赖 |
+| Package | Actual contents | Extra dependencies |
 | --- | --- | --- |
-| `altreg` | `r0`–`r7`、`r0d/w/b/h/l`、`r8l`–`r31l` 的 `%idefine` | 无 |
-| `fp` | `Inf`/`NaN`/`QNaN`/`SNaN`、`float8/16/32/64/80m/80e/128l/128h`、`bf16` | NASM 内建 `__?float*?__` / `__?Infinity?__` 等 token |
-| `ifunc` | `ilog2`/`ilog2e`/`ilog2w`/`ilog2fw`/`ilog2f`/`ilog2c`/`ilog2cw` | NASM 内建 `__?ilog2*?__` token |
-| `masm` | `segment`/`ends`/`proc`/`endp`/`end`/`st(x)`、`ptr`/`flat`/`offset`/`tbyte`，末尾 `default rel` | `__?masm_ptr?__` / `__?masm_flat?__` token |
-| `smartalign` | `alignmode`（5 种模式）、覆盖 `align`、`__?ALIGN_*?__` | `sectalign`、`%[间接宏名]`、`times`、`%push/%pop` |
-| `vtern` | 4 参数 `vpternlogd/q` 转 3 参数指令 | `%?` 调用名、局部宏 `%%imm` |
+| `altreg` | `%idefine` for `r0`–`r7`, `r0d/w/b/h/l`, `r8l`–`r31l` | none |
+| `fp` | `Inf`/`NaN`/`QNaN`/`SNaN`, `float8/16/32/64/80m/80e/128l/128h`, `bf16` | NASM builtin `__?float*?__` / `__?Infinity?__` tokens |
+| `ifunc` | `ilog2`/`ilog2e`/`ilog2w`/`ilog2fw`/`ilog2f`/`ilog2c`/`ilog2cw` | NASM builtin `__?ilog2*?__` tokens |
+| `masm` | `segment`/`ends`/`proc`/`endp`/`end`/`st(x)`, `ptr`/`flat`/`offset`/`tbyte`, trailing `default rel` | `__?masm_ptr?__` / `__?masm_flat?__` tokens |
+| `smartalign` | `alignmode` (5 modes), overriding `align`, `__?ALIGN_*?__` | `sectalign`, `%[indirect macro name]`, `times`, `%push/%pop` |
+| `vtern` | 4-argument `vpternlogd/q` turned into a 3-argument instruction | `%?` call name, local macro `%%imm` |
 
-TC-116 只做了 `__?…?__` 的**普通**标准宏，没有做 `floatize`/`ifunc`/ `masm token` 三类内建 token（`docs/comparison/nasm-macro-gap-2026-11.md` §8.2 关于「`fp` 依赖 TC-116 的 `__?float32?__`」的说法不准确）。本卡必须一起补，否则包加载成功但宏体静默产出错字节。
+TC-116 implemented only the **plain** `__?…?__` standard macros, not the three builtin-token kinds `floatize`/`ifunc`/`masm token` (the claim in `docs/comparison/nasm-macro-gap-2026-11.md` §8.2 that "`fp` depends on TC-116's `__?float32?__`" is inaccurate). This card must add them together, otherwise the package loads but the macro bodies silently produce wrong bytes.
 
-### 2.3 内建 token 的字节口径
+### 2.3 The byte criterion for builtin tokens
 
-NASM `asm/floats.c` 的 `floatize` 把浮点常量转成**目标格式的整数位模式**再进表达式求值；因此 Tatum 在预处理器里产出整数即可，`dd`/`dw`/`db` 写出的字节相同。实测（`%use fp`）：
+NASM `asm/floats.c`'s `floatize` converts a float constant into **the integer bit pattern of the target format** before expression evaluation; so Tatum only needs to produce an integer in the preprocessor, and `dd`/`dw`/`db` write the same bytes. Measured (`%use fp`):
 
 ```text
 db float8(1.5), float8(-2.0)          -> 3c c0
@@ -84,11 +84,11 @@ dq float64(1.5), float64(-0.0)       -> 00 00 00 00 00 00 f8 3f
                                         00 00 00 00 00 00 00 80
 ```
 
-`Inf`/`NaN`/`SNaN` 是 `__?Infinity?__` / `__?QNaN?__` / `__?SNaN?__` 记号，只在 `floatize` 的参数位置有意义；`dd Inf` 两侧都失败。
+`Inf`/`NaN`/`SNaN` are `__?Infinity?__` / `__?QNaN?__` / `__?SNaN?__` tokens and only make sense in a `floatize` argument position; `dd Inf` fails on both sides.
 
-`ilog2*` 对非 2 的幂：`ilog2e` 报错，`ilog2w`/`ilog2fw`/`ilog2cw` 告警 `ilog2 argument is not a power of two` 但仍求值；`ilog2f`/`ilog2c` 静默。实测 `ilog2(8), ilog2e(16), ilog2f(10), ilog2c(10)` 得 `3, 4, 3, 4`。
+`ilog2*` on non-powers of two: `ilog2e` errors, `ilog2w`/`ilog2fw`/`ilog2cw` warn `ilog2 argument is not a power of two` but still evaluate; `ilog2f`/`ilog2c` stay silent. Measured `ilog2(8), ilog2e(16), ilog2f(10), ilog2c(10)` gives `3, 4, 3, 4`.
 
-`masm` 包实测（32 位）：
+`masm` package measured (32-bit):
 
 ```text
 mov eax, dword ptr foo        -> a1 00 00 00 00
@@ -96,84 +96,84 @@ mov eax, dword ptr flat:foo   -> a1 00 00 00 00
 mov eax, offset foo           -> b8 00 00 00 00
 ```
 
-`ptr` 把后面的表达式变成内存引用，`flat:` 被吃掉，`offset` 展开为空。
+`ptr` turns the following expression into a memory reference, `flat:` is eaten, and `offset` expands to nothing.
 
-### 2.4 实现期暴露的三处前置缺口
+### 2.4 Three prerequisite gaps exposed during implementation
 
-不先把这三处补上，六个包虽然能加载，功能用例仍会失败或卡死：
+Without fixing these three first, the six packages load but their functional cases fail or hang:
 
-1. `FOO_%[N]`：NASM 把紧贴在标识符/数字两侧的 `%[...]` 先粘成完整名字（`FOO_16`）再参与宏展开；Tatum 原先只处理 `%[...]` 作为**独立**记号，于是 smartalign 的 `__?ALIGN_%[__?BITS?__]BIT_GROUP?__` 停在半展开名字。
-2. smartalign 的 `%assign %$pad (((%1) - (($-$$) % (%1))) % (%1))` 在汇编前就要 `$` 的值。词法器把 `$` 与 `$$` 都给成 `TK_IDENT`，且 `$$` 是**单个**记号；原实现按 `TK_PUNCT` 的两个 `$` 找，永远替换不到。
-3. `%push` 产出的 `..@N.name` 在 Tatum 方言下被 `lang_lexer` 以零长度记号扫出，外层指针不前进，形成原地死循环。
+1. `FOO_%[N]`: NASM first glues a `%[...]` adjacent to an identifier/number on either side into a complete name (`FOO_16`) before macro expansion; Tatum originally handled `%[...]` only as a **standalone** token, so smartalign's `__?ALIGN_%[__?BITS?__]BIT_GROUP?__` stopped at a half-expanded name.
+2. smartalign's `%assign %$pad (((%1) - (($-$$) % (%1))) % (%1))` needs `$`'s value before assembly. The lexer gives both `$` and `$$` as `TK_IDENT`, and `$$` is a **single** token; the original implementation looked for two `$` as `TK_PUNCT` and could never replace them.
+3. `%push`'s produced `..@N.name` is scanned by `lang_lexer` under the Tatum dialect as a zero-length token, the outer pointer does not advance, and it spins forever in place.
 
-另有一处既有偏差：`%defalias A B` 在 B 未定义时，NASM 的 `%ifdef A` 为假；Tatum 原先只看别名项是否存在，导致包内那个 NASM 笔误别名被误判为真。
+There is also a pre-existing deviation: when `%defalias A B` has B undefined, NASM's `%ifdef A` is false; Tatum originally only checked whether the alias entry exists, so the typo alias inside the package was wrongly considered true.
 
-## 3. 决策
+## 3. Decision
 
-### D1 `%use` 走内嵌包表，不走 include 路径
+### D1 `%use` goes through an embedded package table, not the include path
 
-`PP` 增一张六个包的表（名字、源码行、加载标志）。名字大小写不敏感，接受裸标识符或引号串；未知包报新码 `PP099`。重复 `%use` 只执行一次。不新增 `-I` 搜索，也不允许从文件覆盖内嵌包——这正是 NASM 的行为。
+`PP` gains a table of six packages (name, source lines, load flag). Names are case-insensitive and accept bare identifiers or quoted strings; an unknown package reports the new code `PP099`. Repeated `%use` executes only once. No new `-I` search, and no file override of embedded packages—exactly NASM's behavior.
 
-包源码按 `macros.pl` 的输出等价形态内嵌：去掉 `USE:`/注释行，保留全部 `%define`/`%imacro`/`%unimacro`，并在最前面补上那两行 `__?USE…?__` 定义。源码文件头带 NASM 的 BSD-2-Clause 与版权声明（只读复制，不改它仓）。
+Package source is embedded in a form equivalent to `macros.pl`'s output: `USE:`/comment lines removed, all `%define`/`%imacro`/`%unimacro` kept, and the two `__?USE…?__` definitions prepended. The source files carry NASM's BSD-2-Clause and copyright header (read-only copy, nothing modified in its repository).
 
-### D2 加载包源码时**抑制输出与清单**，但执行其副作用
+### D2 Loading package source **suppresses output and listing** but executes its side effects
 
-执行入口是现有 `exec_source()` 的内存行源；临时把 `pp->out` 换到丢弃流、`pp->listing` 置 NULL、`pp->line_markers` 关掉，执行后恢复。这样 `masm.mac` 末尾的 `default rel` 被吞掉，`smartalign.mac` 末尾的 `alignmode generic` 仍然真正执行（它只 `%define`，无输出）。`__?USE_<PKG>?__` 与带错误的 `__USE_<PKG>__` 别名按 D1 原样复现。
+The execution entry is the existing memory-line source of `exec_source()`; temporarily switch `pp->out` to a sink, set `pp->listing` to NULL and turn off `pp->line_markers`, then restore afterwards. Thus `masm.mac`'s trailing `default rel` is swallowed, while `smartalign.mac`'s trailing `alignmode generic` actually executes (it only `%define`s, no output). `__?USE_<PKG>?__` and the erroneous `__USE_<PKG>__` alias are reproduced verbatim per D1.
 
-### D3 能力谓词按「包表」而非「宏是否定义」判定
+### D3 Capability predicates decide from the **package table**, not "is the macro defined"
 
-新增 `CA_USABLE` / `CA_NUSABLE` / `CA_USING` / `CA_NUSING` 四种条件参数，一次性登记 12 个名字（`if/ifn/elif/elifn` × `usable/using`）与 4 个函数（`is/isn` × `usable/using`）。语义严格照 §2.1 的按位或：`usable = 在包表中`，`using = 本 PP 实例的加载标志`。`%ifdef` 一类能力探测不受影响（ADR-0078 D1）。
+Add four condition parameters `CA_USABLE` / `CA_NUSABLE` / `CA_USING` / `CA_NUSING`, registering 12 names at once (`if/ifn/elif/elifn` × `usable/using`) and 4 functions (`is/isn` × `usable/using`). Semantics strictly follow §2.1's bitwise-or: `usable = present in the package table`, `using = this PP instance's load flag`. Capability probes like `%ifdef` are unaffected (ADR-0078 D1).
 
-### D4 包依赖的 NASM token 落在预处理器内建宏上
+### D4 The NASM tokens packages depend on land on preprocessor builtin macros
 
-Tatum 没有独立的表达式 token 层，故把 `__?float*?__` / `__?ilog2*?__` / `__?Infinity?__` 等注册为 `MK_BUILTIN` 的函数/对象形态：`nparams = 1` 的内建在 `expand_macro_at()` 的实参展开之后、通用代入之前转到专用函数；无参的内建展开为一个不透明标记名，只给浮点转换函数识别。这样 `%ifdef` 成立，且不必让汇编器认识新 token。
+Tatum has no separate expression-token layer, so `__?float*?__` / `__?ilog2*?__` / `__?Infinity?__` and friends are registered as `MK_BUILTIN` function/object forms: a builtin with `nparams = 1` is routed to a dedicated function after argument expansion in `expand_macro_at()` and before general substitution; a no-argument builtin expands to an opaque marker name recognized only by the float-conversion functions. This way `%ifdef` holds and the assembler need not know new tokens.
 
-### D5 `floatize` 产出整数位模式
+### D5 `floatize` produces integer bit patterns
 
-支持 `float8`(E4M3)、`float16`、`bfloat16`、`float32`、`float64` 的正规值、非规格值、零、Inf、QNaN、SNaN；按 IEEE round-to-nearest-even 从 `strtod()` 的 double 位模式换算。`float80m/e` 与 `float128l/h` 以 double 为源做 best-effort（16 位以上的精度与超出 double 的指数范围不保证），在 `docs/macro-system.md` 登记为已知偏离。非法实参报 `PP101`。
+Supports normal values, subnormals, zero, Inf, QNaN and SNaN for `float8`(E4M3), `float16`, `bfloat16`, `float32`, `float64`; converted from `strtod()`'s double bit pattern per IEEE round-to-nearest-even. `float80m/e` and `float128l/h` use double as the source on a best-effort basis (precision beyond 16 bits and exponent ranges outside double are not guaranteed), registered as known deviations in `docs/macro-system.md`. Illegal arguments report `PP101`.
 
-### D6 `ilog2` 的四种语义
+### D6 The four `ilog2` semantics
 
-`ilog2e` 非 2 的幂报 `PP102`（error），`ilog2w` 报 `PP103`（warning），两者仍返回 `floor(log2)`；`ilog2f` 静默返回 `floor(log2)`，0 返回 0；`ilog2c` 静默返回 `ceil(log2)`，0/1 返回 0。`ilog2fw` 复用 `ilog2w`，`ilog2cw` 按包源码的 `w*0 + c` 形态自然得到告警 + ceil。
+`ilog2e` reports `PP102` (error) for non-powers of two, `ilog2w` reports `PP103` (warning); both still return `floor(log2)`; `ilog2f` silently returns `floor(log2)`, with 0 returning 0; `ilog2c` silently returns `ceil(log2)`, with 0/1 returning 0. `ilog2fw` reuses `ilog2w`; `ilog2cw` naturally gets warning + ceil from the package source's `w*0 + c` form.
 
-### D7 MASM `ptr`/`flat` 只在包加载后做记号改写
+### D7 MASM `ptr`/`flat` rewrite tokens only after the package is loaded
 
-`__?masm_ptr?__` 展开为内部标记；`exec_line()` 在普通展开后、写出前，若 `PP.masm_loaded` 为真则把 `SIZE ptr NAME` 改写成 `[NAME]`（`SIZE` 保留），把 `flat:` 删除。`offset` 本就是空宏，`tbyte`/`st(x)` 由包源码处理。没有 `%use masm` 时这两类标记不存在，通用路径零回归。用户自己写 `default rel` 仍不支持；只有包内那一行被吞掉。
+`__?masm_ptr?__` expands to an internal marker; after ordinary expansion and before writing, `exec_line()` rewrites `SIZE ptr NAME` to `[NAME]` (keeping `SIZE`) and deletes `flat:` when `PP.masm_loaded` is true. `offset` is already an empty macro, and `tbyte`/`st(x)` are handled by package source. Without `%use masm` these markers do not exist and the generic path has zero regression. A user-written `default rel` is still unsupported; only the one line inside the package is swallowed.
 
-### D8 新增诊断码
+### D8 New diagnostic codes
 
-| 码 | 级别 | 含义 |
+| Code | Level | Meaning |
 | --- | --- | --- |
-| `PP098` | error | `%use` / 能力谓词缺少包名 |
-| `PP099` | error | 未知的标准宏包名 |
-| `PP100` | warning | `%use` / 能力谓词的行尾多余记号被忽略 |
-| `PP101` | error | 浮点转换函数的实参不是浮点常量或特殊记号 |
-| `PP102` | error | `ilog2e` 的实参不是 2 的幂 |
-| `PP103` | warning | `ilog2w` / `ilog2cw` 的实参不是 2 的幂 |
+| `PP098` | error | `%use` / capability predicate missing a package name |
+| `PP099` | error | unknown standard macro package name |
+| `PP100` | warning | trailing tokens of `%use` / capability predicate ignored |
+| `PP101` | error | float-conversion function argument is not a float constant or special token |
+| `PP102` | error | `ilog2e` argument is not a power of two |
+| `PP103` | warning | `ilog2w` / `ilog2cw` argument is not a power of two |
 
-### D9 相邻 `%[...]` 先粘贴、再展开
+### D9 Adjacent `%[...]` is pasted first, then expanded
 
-`handle_mref_bracket()` 在括号内完整展开后，检查 `%[` 左侧和 `]` 右侧是否紧邻标识符/数字（无空白）。紧邻时把三端正文拼成一个名字，重新词法分析并完整展开，再从合并结果处回扫。独立 `%[...]` 的旧语义不变。
+After fully expanding inside the brackets, `handle_mref_bracket()` checks whether `%[`'s left side and `]`'s right side are adjacent to an identifier/number (no whitespace). If so, the three pieces are concatenated into one name, re-lexed and fully expanded, then scanning resumes from the merged result. The old semantics of standalone `%[...]` are unchanged.
 
-### D10 `$`/`$$` 按文本识别，`$$` 在 bin 模型下为 0
+### D10 `$`/`$$` are recognized by text; `$$` is 0 under the bin model
 
-`pp_resolve_here()` 同时接受 `TK_IDENT`/`TK_PUNCT` 且按 `text` 匹配 `$` 与 `$$`；后者逐字替换成 0，前者替换成 `PP.loc`。`PP.loc` 只对 smartalign 加载后的输出行做轻量记账（数据、`times`、对齐），不把汇编器的完整布局逻辑搬进预处理器。
+`pp_resolve_here()` accepts both `TK_IDENT`/`TK_PUNCT` and matches `$` and `$$` by `text`; the latter is replaced verbatim with 0, the former with `PP.loc`. `PP.loc` does light bookkeeping (data, `times`, alignment) only for output lines after smartalign is loaded, without moving the assembler's full layout logic into the preprocessor.
 
-### D11 `..@N.name` 两种方言都整体扫描
+### D11 `..@N.name` is scanned whole under both dialects
 
-`lang_lexer` 对以 `..` 开头且后接 NASM 标识符首字符的序列调用 `scan_ident()`；`scan_ident()` 在该形态下改用 NASM 字符集，即使当前是 Tatum 方言。否则零长度记号会让词法循环卡死。
+`lang_lexer` calls `scan_ident()` for sequences starting with `..` followed by a NASM identifier start character; `scan_ident()` switches to the NASM character set in that shape even under the Tatum dialect. Otherwise a zero-length token would hang the lexer loop.
 
-### D12 别名跟随目标；包内 `%unimacro` 静默
+### D12 Aliases follow the target; `%unimacro` inside packages stays silent
 
-`%ifdef` 经 `macro_defined()` 解析别名链，目标缺失或成环即按未定义处理；`%ifdefalias` 仍只看别名项本身，不受影响。包源码执行期间置 `PP.loading_package`，使 `%unmacro`/`%unimacro` 对「未定义」不报 `PP026`（NASM 加载包时不告警），但删除副作用照常发生。
+`%ifdef` resolves the alias chain through `macro_defined()`, treating a missing target or a cycle as undefined; `%ifdefalias` still looks only at the alias entry itself and is unaffected. `PP.loading_package` is set while package source executes, so `%unmacro`/`%unimacro` do not report `PP026` for "undefined" (NASM does not warn while loading packages), but the deletion side effect still happens.
 
-## 4. 后果
+## 4. Consequences
 
-- 宏矩阵 186 条：**183 same / 0 diff / 0 gap / 3 nasm_err**。原 8 条 `gap` 全部转 `same`；新增 10 条（六包功能用例、能力谓词否定/函数形态、包宏名探测、未知包负例），`EXPECT` 中 8 条 gap 全部删除。
-- 诊断码 473 → 479，调用点覆盖 **754/754**；`docs/diagnostics.md` 重生成。
-- 已知偏离（全部写进 `docs/macro-system.md`）：
-  1. `float80*`/`float128*` 的精度与指数范围受 double 源限制；
-  2. `%use masm` 不改变后端默认寻址（`default rel` 只被吞掉）；
-  3. `__USE_<PKG>__` 别名按 NASM 的笔误指向不存在的目标；
-  4. 包源码在预处理清单里不出现（NASM 也把 stdmac 当虚拟 include 隐藏）。
-- 包源码属于 NASM（BSD-2-Clause），只在 `src/` 内嵌并保留版权头；不修改 NASM 仓的任何文件。
+- Macro matrix 186 cases: **183 same / 0 diff / 0 gap / 3 nasm_err**. All 8 former `gap`s turn `same`; 10 are added (six package functional cases, capability-predicate negative/function forms, package macro-name probe, unknown-package negative), and all 8 gap entries are removed from `EXPECT`.
+- Diagnostic codes 473 → 479, call-site coverage **754/754**; `docs/diagnostics.md` regenerated.
+- Known deviations (all written into `docs/macro-system.md`):
+  1. `float80*`/`float128*` precision and exponent range are limited by the double source;
+  2. `%use masm` does not change the backend's default addressing (`default rel` is only swallowed);
+  3. the `__USE_<PKG>__` alias points at a nonexistent target, following NASM's typo;
+  4. package source does not appear in the preprocessor listing (NASM also hides stdmac as a virtual include).
+- Package source belongs to NASM (BSD-2-Clause) and is embedded only in `src/` with the copyright header kept; no file in the NASM repository is modified.

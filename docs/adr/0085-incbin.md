@@ -1,93 +1,93 @@
 ---
-title: NASM incbin 读入外部二进制文件
+title: NASM `incbin` reads an external binary file
 adr_id: ADR-0085
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0085 NASM `incbin` 读入外部二进制文件
+# ADR-0085 NASM `incbin` reads an external binary file
 
-- **状态**：Accepted（2026-11-24；按 ADR-0074 §4.2 的剩余缺口优先级，TC-120 收口后接 `incbin`）
-- **日期**：2026-11-24（TC-121）
-- **影响范围**：`src/lang_asm.c`、`src/lang_asm.h`、`src/lang_run.c`、`src/preproc.c`（`%ifdirective` 名字表）、`src/diag_codes.def`、`tests/compare_nasm/nasm_syntax_matrix.py`、`tests/unit/test_lang_asm.c` 与文档。
-- **相关**：ADR-0074（NASM 方言与逐字节判据）、ADR-0054（取证层级）、ADR-0078（`%ifdirective` 答的是本实现能力）、ADR-0073（`times` 语义）
+- **Status**: Accepted (2026-11-24; per ADR-0074 §4.2's remaining-gap priority, `incbin` follows the TC-120 close-out)
+- **Date**: 2026-11-24 (TC-121)
+- **Impact**: `src/lang_asm.c`, `src/lang_asm.h`, `src/lang_run.c`, `src/preproc.c` (`%ifdirective` name table), `src/diag_codes.def`, `tests/compare_nasm/nasm_syntax_matrix.py`, `tests/unit/test_lang_asm.c` and docs.
+- **Related**: ADR-0074 (NASM dialect and byte criterion), ADR-0054 (evidence levels), ADR-0078 (`%ifdirective` answers this implementation's capability), ADR-0073 (`times` semantics)
 
-## 1. 背景
+## 1. Background
 
-`nasm_syntax_matrix` 的 `incbin` 仍是 `gap:`：
+`nasm_syntax_matrix`'s `incbin` is still `gap:`:
 
 ```asm
 bits 16
 incbin "payload.bin"
 ```
 
-NASM 3.02 把文件字节原样写入当前节；Tatum 报 `AS121`（unsupported instruction）。这是 ADR-0074 §4.2 登记的未支持项，也是 roadmap P16 里 `incbin` 之后只剩 `global sym` 与 8/16 位浮点两项之前的优先缺口。`incbin` 是嵌入固件、位图、字库数据的唯一手段，没有等价的预处理替代。
+NASM 3.02 writes the file bytes verbatim into the current section; Tatum reports `AS121` (unsupported instruction). This is an ADR-0074 §4.2 registered unsupported item, and on roadmap P16 the priority gap after `incbin` is only `global sym` and 8/16-bit floats. `incbin` is the only means to embed firmware, bitmaps or font data, with no equivalent preprocessor substitute.
 
-## 2. 实测事实
+## 2. Measured facts
 
-### 2.1 取证口径
+### 2.1 Evidence criteria
 
-- 参考实现：NASM version 3.02 compiled on Jun 28 2026（`nasm-3.02-50-gfbdc88565` 源码树）；`nasm -f bin` 逐字节读回。
-- 源码：`asm/assemble.c` 的 `I_INCBIN` 分支、`asm/parser.c` 的形参与 `critical` 求值、`macros/standard.mac` 的 `%imacro incbin 1-2+.nolist 0`（展开为 `%? %depend(%pathsearch(%1)),%2`）。
-- 另有一组 18 条本地探针（不进门禁）覆盖边界，结果与 NASM 源码一致。
+- Reference implementation: NASM version 3.02 compiled on Jun 28 2026 (`nasm-3.02-50-gfbdc88565` source tree); `nasm -f bin` read back byte by byte.
+- Source: the `I_INCBIN` branch of `asm/assemble.c`, the formal parameters and `critical` evaluation in `asm/parser.c`, and `%imacro incbin 1-2+.nolist 0` in `macros/standard.mac` (expands to `%? %depend(%pathsearch(%1)),%2`).
+- Also a local set of 18 probes (not part of the gates) covering boundaries, with results consistent with the NASM source.
 
-### 2.2 逐字节样本（`-f bin`，`payload.bin` = `00 01 … 0f`）
+### 2.2 Byte-level samples (`-f bin`, `payload.bin` = `00 01 … 0f`)
 
-| 源码 | NASM 3.02 输出 |
+| Source | NASM 3.02 output |
 | --- | --- |
-| `incbin "payload.bin"` | `00 01 02 … 0f`（整文件） |
-| `incbin "payload.bin", 1` | `01 02 … 0f`（跳过前 1 字节） |
+| `incbin "payload.bin"` | `00 01 02 … 0f` (whole file) |
+| `incbin "payload.bin", 1` | `01 02 … 0f` (skip the first byte) |
 | `incbin "payload.bin", 1, 2` | `01 02` |
-| `incbin "payload.bin", 0, 0` | 空 |
-| `incbin "payload.bin", 99` | 空（skip 越过 EOF 不报错） |
-| `incbin "payload.bin", 14, 99` | `0e 0f`（count 夹到剩余长度） |
-| `X equ 2` + `incbin "payload.bin", X, X+1` | `02 03 04`（表达式可求值） |
+| `incbin "payload.bin", 0, 0` | empty |
+| `incbin "payload.bin", 99` | empty (skip past EOF is not an error) |
+| `incbin "payload.bin", 14, 99` | `0e 0f` (count clamped to the remaining length) |
+| `X equ 2` + `incbin "payload.bin", X, X+1` | `02 03 04` (expressions evaluate) |
 | `times 2 incbin "payload.bin", 1, 3` | `01 02 03 01 02 03` |
-| `-I sub` + `incbin "inc.bin"`（文件在 `sub/`） | 找到并读入（标准宏里的 `%pathsearch`） |
+| `-I sub` + `incbin "inc.bin"` (file under `sub/`) | found and read (`%pathsearch` in the standard macro) |
 | `incbin "nope.bin"` | error `unable to get length of file` |
 | `incbin "payload.bin", -1, 2` | error `unable to seek on file` |
-| `incbin "payload.bin", 1, -2` | error `out of memory!`（NASM 的临界错误） |
-| `incbin` / `incbin 123` | error（宏参数个数 / `%pathsearch` 需要文件名） |
+| `incbin "payload.bin", 1, -2` | error `out of memory!` (NASM's critical error) |
+| `incbin` / `incbin 123` | error (macro argument count / `%pathsearch` needs a filename) |
 | `incbin "payload.bin", "x"` | error `second parameter is non-numeric` |
 | `incbin "payload.bin", 1, 2, 3` | error `more than three parameters` |
 
-NASM 把 skip/count 标为 `critical`，第一趟就必须求值（未定义符号直接报错），与 `db` 的宽松求值不同。
+NASM marks skip/count as `critical`, requiring evaluation in the first pass (undefined symbols error immediately), unlike `db`'s lenient evaluation.
 
-## 3. 决策
+## 3. Decision
 
-- **D1 作用面**：只在 `--syntax=nasm` 下接受 `incbin`；Tatum 默认方言仍报 `AS121`，ADR-0074 D3「默认方言一字不改」的边界不变。
-- **D2 语法**：1–3 个操作数。第一个必须是**字符串常量**（解码后作文件名，引号与转义沿用 `decode_quoted()`，即 ADR-0069 的三引号口径）；第二、第三个是**布局期可求值**的数值表达式，分别为 skip 与 count。缺参、非字符串、非数值、超过三个参数统一报新码 `AS250`。
-- **D3 数值口径**：skip/count 以 `int64_t` 求值；负数按新码 `AS251` 拒收（NASM 自身的负 skip 报 seek 错、负 count 直接 OOM，两者都是实现事故而非可用语义）。skip ≥ 文件长度时写 0 字节；count 省略时取剩余长度，count 大于剩余长度时夹到剩余长度。所有裁切在**布局期**完成，第一趟只累加长度，第二趟才读文件写字节。
-- **D4 文件查找**：先按字面路径打开（进程 CWD），失败再依次尝试 `-I` 目录。路径解析需要把 include 目录从 `TatumOptions` 传到 `LangAsmOptions` 再到 `Asm`；这是新增的汇编侧选项，不改变 CLI。
-- **D5 与 `times` / `struc` / nobits 的关系**：`incbin` 不进 `times_body_forbidden()`，由既有 `asm_times()` 重复分派（每次重复重新读文件，与 NASM 一致）；在 `struc` 定义内按 `AS247` 拒收（会产出字节）；在 nobits 节内按 `AS126` 拒收。
-- **D6 `%ifdirective`**：`ASM_DIR_NAMES[]` 加入 `incbin`，使 `%ifdirective incbin` 从 0 转 1（能力变化，ADR-0078 D2 的同源约束）。
-- **D7 诊断**：新增 `AS250`（语法）、`AS251`（负数/布局期不可求值）、`AS252`（打不开或读取失败）；`AS121` / `AS126` / `AS247` 复用。新码只增不改，由 `gen_diag_codes.py` 重生成码表。
-- **D8 已知偏离**：Tatum 的 `incbin` 在汇编层读文件，不经过预处理器的 `%pathsearch`/`%depend`，因此 `-M` 依赖输出**不**包含被嵌文件；相对路径按进程 CWD 解析，不按源文件目录解析。两者都登记为偏离，不伪装成 NASM 行为。
+- **D1 Scope**: accept `incbin` only under `--syntax=nasm`; the default Tatum dialect still reports `AS121`; ADR-0074 D3's "not one word changes in the default dialect" boundary stands.
+- **D2 Syntax**: 1–3 operands. The first must be a **string constant** (decoded as the filename, quotes and escapes per `decode_quoted()`, i.e. ADR-0069's triple-quote criterion); the second and third are **layout-time-evaluable** numeric expressions for skip and count. Missing arguments, non-string, non-numeric and more than three arguments all report the new code `AS250`.
+- **D3 Numeric criteria**: skip/count evaluate as `int64_t`; negatives are rejected with the new code `AS251` (NASM's own negative skip fails the seek and negative count goes straight to OOM—both implementation accidents, not usable semantics). skip ≥ file length writes 0 bytes; an omitted count takes the remaining length, and a count larger than the remaining length is clamped. All clipping happens at **layout time**: the first pass only accumulates length, and only the second pass reads the file and writes bytes.
+- **D4 File lookup**: open by the literal path first (process CWD), then try `-I` directories in order. Path resolution needs the include directories passed from `TatumOptions` to `LangAsmOptions` and then to `Asm`; this is a new assembler-side option and does not change the CLI.
+- **D5 Relationship with `times` / `struc` / nobits**: `incbin` is not in `times_body_forbidden()`, and is dispatched repeatedly by the existing `asm_times()` (re-reading the file each repetition, matching NASM); inside a `struc` definition it is rejected with `AS247` (it would produce bytes); inside a nobits section it is rejected with `AS126`.
+- **D6 `%ifdirective`**: add `incbin` to `ASM_DIR_NAMES[]`, making `%ifdirective incbin` go from 0 to 1 (a capability change, the same-source constraint of ADR-0078 D2).
+- **D7 Diagnostics**: add `AS250` (syntax), `AS251` (negative/not layout-time-evaluable), `AS252` (open or read failure); `AS121` / `AS126` / `AS247` are reused. New codes only add, never change; `gen_diag_codes.py` regenerates the table.
+- **D8 Known deviations**: Tatum's `incbin` reads the file at the assembly layer, bypassing the preprocessor's `%pathsearch`/`%depend`, so `-M` dependency output does **not** include the embedded file; relative paths resolve against the process CWD, not the source file directory. Both are registered as deviations, not disguised as NASM behavior.
 
-## 4. 替代方案
+## 4. Alternatives
 
-- **A 在预处理层实现标准宏**：照抄 NASM 的 `%imacro incbin`，靠 `%pathsearch` + `%depend` 得到路径与依赖。否决：Tatum 的 `--frontend=lang` 消费的是已展开文本，宏方案会让直接喂 lang 的输入无法使用 `incbin`；且文件大小/裁切仍要在汇编层做，等于两处实现。
-- **B 两个方言都开放**：改 Tatum 默认方言的语言可见行为，推翻 ADR-0074 D3 的边界，否决。
-- **C 第一趟就把文件读进内存缓存**：省一次 I/O，但两趟之间文件可能变化，且让 `Asm` 持有大块字节缓冲、松弛轮复制成本上升；否决，按 D3 每趟各读一次。
-- **D 负 skip/count 照 NASM 报错**：NASM 的负 skip 是 seek 失败、负 count 是 `out of memory!` 临界错误，都不是可用语义；按 D3 明确拒收更好。
+- **A Implement a standard macro in the preprocessor**: copy NASM's `%imacro incbin`, relying on `%pathsearch` + `%depend` for the path and dependency. Rejected: Tatum's `--frontend=lang` consumes already-expanded text, so a macro approach would make `incbin` unusable for input fed straight to lang; file size/clipping still has to happen at the assembly layer, i.e. two implementations.
+- **B Open it in both dialects**: changes the Tatum default dialect's language-visible behavior and overturns ADR-0074 D3's boundary; rejected.
+- **C Read the file into an in-memory cache in the first pass**: saves one I/O, but the file may change between passes, and it makes `Asm` hold a large byte buffer, raising relaxation-round copy cost; rejected; each pass reads once per D3.
+- **D Report negative skip/count the way NASM does**: NASM's negative skip is a seek failure and negative count is an `out of memory!` critical error, neither usable semantics; explicit rejection per D3 is better.
 
-## 5. 负面后果
+## 5. Negative consequences
 
-- `LangAsmOptions` / `Asm` 各多两个字段，`asm_init()` 与 `relax_step()` 的形参表变长；新增字段必须在 `asm_init()` 里显式初始化（栈上 `Asm` 不 memset，此前 `equs` 与 `struc` 都在这里踩过）。
-- 每趟读一次文件，`times N incbin` 读 N 次；超大文件在多次松弛下会重复 I/O。
-- `-M` 依赖列表缺被嵌文件（D8），用户改了被嵌文件不会触发重新构建。
+- `LangAsmOptions` / `Asm` each gain two fields, lengthening the parameter lists of `asm_init()` and `relax_step()`; new fields must be explicitly initialized in `asm_init()` (the on-stack `Asm` is not memset—`equs` and `struc` both tripped here before).
+- The file is read once per pass, and `times N incbin` reads N times; very large files repeat I/O across relaxations.
+- The `-M` dependency list lacks embedded files (D8), so changing an embedded file does not trigger a rebuild.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- 出现 `-M` 依赖漏掉 `incbin` 文件的实际构建事故 → 重开 D8，改为在预处理层注入 `%depend`。
-- NASM 后续版本给 `incbin` 增加除 skip/count 之外的参数或改变负数口径 → 重开 D2/D3。
-- `%ifdirective incbin` 的宏矩阵用例出现 `diff` → 检查 D6 的名字表是否与 `asm_body()` 分派链再次漂移。
+- A real build accident where `-M` dependencies miss an `incbin` file → reopen D8 and inject `%depend` at the preprocessor layer.
+- A later NASM version adds arguments beyond skip/count or changes the negative-number criterion → reopen D2/D3.
+- The macro-matrix case for `%ifdirective incbin` shows `diff` → check whether D6's name table has drifted from the `asm_body()` dispatch chain again.
 
-## 7. 风险与验证
+## 7. Risks and verification
 
-- 矩阵：`incbin` 从 `gap:` 转 `same`；新增 skip、skip+count、count 为 0、skip 越界、count 越界、表达式、`times` 正例与缺参、非字符串、非数值、四参数、文件不存在负例（`nasm_err`）。
-- 单测：逐字节断言上述样本；方言隔离断言 Tatum 方言仍 `AS121`。
-- 回归：Debug/Release CTest、`tests/unit_tests.py`、`nasm_corpus_syntax`、`nasm_macro_matrix` 与七道文档门禁全绿；诊断码 480 → 483、覆盖同步。
+- Matrix: `incbin` turns from `gap:` to `same`; add positive cases for skip, skip+count, count 0, skip out of range, count out of range, expressions, `times`, and negative cases (`nasm_err`) for missing arguments, non-string, non-numeric, four arguments and missing files.
+- Unit tests: assert the above samples byte by byte; dialect isolation asserts the Tatum dialect still gives `AS121`.
+- Regression: Debug/Release CTest, `tests/unit_tests.py`, `nasm_corpus_syntax`, `nasm_macro_matrix` and the seven documentation gates all green; diagnostic codes 480 → 483, coverage in sync.

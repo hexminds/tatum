@@ -1,93 +1,93 @@
 ---
-title: NASM db/dw 的 8/16 位浮点字面量
+title: NASM `db`/`dw` 8/16-bit float literals
 adr_id: ADR-0087
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0087 NASM `db`/`dw` 的 8/16 位浮点字面量
+# ADR-0087 NASM `db`/`dw` 8/16-bit float literals
 
-- **状态**：Accepted（2026-11-24；TC-122 收口后按 ADR-0074 §4.2 的优先级接 `db`/`dw` 浮点，这是 P16 最后一项已排卡的 compat 缺口）
-- **日期**：2026-11-24（TC-123）
-- **影响范围**：`src/lang_asm.c`、`src/diag_codes.def`、`tests/compare_nasm/nasm_syntax_matrix.py`、`tests/unit/test_lang_asm.c` 与文档。
-- **相关**：ADR-0074（NASM 方言与逐字节判据）、ADR-0068（值域收窄）、ADR-0054（取证层级）
+- **Status**: Accepted (2026-11-24; after TC-122 closed, `db`/`dw` floats followed per ADR-0074 §4.2's priority—the last scheduled compat gap in P16)
+- **Date**: 2026-11-24 (TC-123)
+- **Impact**: `src/lang_asm.c`, `src/diag_codes.def`, `tests/compare_nasm/nasm_syntax_matrix.py`, `tests/unit/test_lang_asm.c` and docs.
+- **Related**: ADR-0074 (NASM dialect and byte criterion), ADR-0068 (value-range narrowing), ADR-0054 (evidence levels)
 
-## 1. 背景
+## 1. Background
 
-ADR-0074 §4.2 登记的 `db`/`dw` 浮点缺口：`dd`/`dq` 已按 IEEE binary32/ binary64 写位模式，`db 1.5` 与 `dw 1.5` 在 Tatum 仍报 `AS011`。NASM 3.02 把它们分别当 8 位与 16 位 IEEE 格式写入。
+The `db`/`dw` float gap registered in ADR-0074 §4.2: `dd`/`dq` already write bit patterns per IEEE binary32/binary64, while `db 1.5` and `dw 1.5` still report `AS011` in Tatum. NASM 3.02 writes them as 8-bit and 16-bit IEEE formats respectively.
 
-## 2. 实测事实
+## 2. Measured facts
 
-### 2.1 取证口径
+### 2.1 Evidence criteria
 
-- 参考实现：NASM version 3.02（`nasm-3.02-50-gfbdc88565`）；`nasm -f bin` 逐字节读回。
-- 源码：`asm/floats.c` 的 `fp_formats[]` 与 `float_const()`、`ieee_shr()`、`ieee_round()`。
-- `fp_formats[FLOAT_8] = {1 byte, 3 mantissa, 4 exponent}`，`FLOAT_16 = {2 bytes, 10 mantissa, 5 exponent}`；均为隐含 1、无 offset。即 8 位是 exp4/mant3（bias 7），16 位是标准 binary16（bias 15）。
+- Reference implementation: NASM version 3.02 (`nasm-3.02-50-gfbdc88565`); `nasm -f bin` read back byte by byte.
+- Source: `fp_formats[]`, `float_const()`, `ieee_shr()` and `ieee_round()` in `asm/floats.c`.
+- `fp_formats[FLOAT_8] = {1 byte, 3 mantissa, 4 exponent}`, `FLOAT_16 = {2 bytes, 10 mantissa, 5 exponent}`; both use an implicit 1 and no offset. That is, 8-bit is exp4/mant3 (bias 7), 16-bit is standard binary16 (bias 15).
 
-### 2.2 逐字节样本（`-f bin`，小端）
+### 2.2 Byte-level samples (`-f bin`, little-endian)
 
-| 源码 | NASM 3.02 | 备注 |
+| Source | NASM 3.02 | Note |
 | --- | --- | --- |
-| `db 1.5` / `db -1.5` | `3c` / `bc` | exp=7、mant=4 |
+| `db 1.5` / `db -1.5` | `3c` / `bc` | exp=7, mant=4 |
 | `db 0.5` / `db 1.0` / `db 2.0` | `30` / `38` / `40` | |
-| `db 0.1` | `1d` | 3 位尾数舍入 |
-| `db 480.0` | `7f` | exp 字段全 1 + mant 7（NASM 特有，不是 OCP E4M3FN 的 NaN 口径） |
-| `db 1e38` / `db -1e38` | `78` / `f8` | 溢出到 exp 全 1、mant 0 |
-| `db 1e-4` / `db 1e-8` | `00` / `00` | 低于最小非规格化数，归零 |
-| `db 0.001` | `01` | 非规格化 |
-| `dw 1.5` / `dw -1.5` | `003e` / `00be` | 标准 half |
+| `db 0.1` | `1d` | 3-bit mantissa rounding |
+| `db 480.0` | `7f` | exponent field all 1s + mant 7 (NASM-specific, not OCP E4M3FN's NaN criterion) |
+| `db 1e38` / `db -1e38` | `78` / `f8` | overflow to exponent all 1s, mant 0 |
+| `db 1e-4` / `db 1e-8` | `00` / `00` | below the smallest subnormal, flushes to zero |
+| `db 0.001` | `01` | subnormal |
+| `dw 1.5` / `dw -1.5` | `003e` / `00be` | standard half |
 | `dw 0.1` | `662e` | |
-| `dw 65504.0` / `dw 65520.0` | `ff7b` / `ff7b` | 上界附近截断到最大有限值 |
-| `dw 65521.0` / `dw 65536.0` | `007c` / `007c` | 溢出到 Inf |
+| `dw 65504.0` / `dw 65520.0` | `ff7b` / `ff7b` | near the upper bound, truncated to the maximum finite value |
+| `dw 65521.0` / `dw 65536.0` | `007c` / `007c` | overflow to Inf |
 | `dw 1e38` | `007c` | Inf |
 
-### 2.3 NASM 舍入的特殊性
+### 2.3 The peculiarity of NASM's rounding
 
-`float_const()` 先把十进制转成高精度二进制尾数，**右移掉指数字段位**，再按「整个格式宽度」（8/16 位）做一次 `ieee_round()`。由于精度足够，这一步等价于「按 4/11 位有效位做一次舍入」，但其舍入决策受第一次转换的二进制表示影响，与简单的 round-half-even 在少数中点值上不同。本地模型（单次舍入、tie 向下）对 54 个 db 值全部一致、对 58 个 dw 值有 3 个中点不一致：`1.00341796875`、`0.500732421875` 等。矩阵登记其中 2 条 `diff:`（`dw-float-tie1` / `dw-float-tie2`）作为防漂移判据。
+`float_const()` first converts the decimal into a high-precision binary mantissa, **shifts the exponent-field bits away**, then does one `ieee_round()` over "the whole format width" (8/16 bits). With sufficient precision this step is equivalent to "one rounding at 4/11 significant bits", but its rounding decision is influenced by the binary representation of the first conversion, differing from a plain round-half-even at a few midpoint values. The local model (single rounding, ties down) matches all 54 db values and differs on 3 of 58 dw values: `1.00341796875`, `0.500732421875` and others. The matrix registers 2 of them as `diff:` (`dw-float-tie1` / `dw-float-tie2`) as anti-drift criteria.
 
-## 3. 决策
+## 3. Decision
 
-- **D1 作用面**：只在 `--syntax=nasm` 下把 `db`/`dw` 的**浮点字面量**写成 1/2 字节位模式；Tatum 默认方言仍报 `AS011`（ADR-0074 D3）。`dd`/`dq` 路径完全不动。
-- **D2 格式**：`db` → exp4/mant3、bias 7；`dw` → exp5/mant10、bias 15。两者都用隐含 1；尾数从双精度 `strtod()` 结果按 4/11 位有效位舍入。
-- **D3 舍入与边界**：ties 向下（向零）；规格化数舍入进位时指数加一，超过字段上限写 Inf 位模式（`db` 的 `0x78`/`0xf8`，`dw` 的 `0x7c00`/`0xfc00`）；指数 ≤ 0 走非规格化路径，舍入后为 0 则写 0。
-- **D4 已知 `diff:`**：ADR-0087 §2.3 的 dw 中点值，Tatum 的位模式与 NASM 差 1 个最低有效位。矩阵登记其中 2 条（`dw-float-tie1` / `dw-float-tie2`），**必须以 `diff:` 显式登记**，禁止静默通过。§8 记录了更广的中点差异面与本卡不修的理由。
-- **D5 诊断**：解析失败用新码 `AS254`（`db`/`dw` 浮点字面量无法解析）；`AS138`/`AS139` 仍只服务 `dd`/`dq`。新码由脚本重生成码表。
-- **D6 不需要新增选项**：`--number-overflow` 的 A/B 族口径（ADR-0068）不涉及浮点；溢出按 NASM 饱和到 Inf，不报错。
+- **D1 Scope**: write `db`/`dw` **float literals** as 1/2-byte bit patterns only under `--syntax=nasm`; the Tatum default dialect still reports `AS011` (ADR-0074 D3). The `dd`/`dq` path is completely untouched.
+- **D2 Format**: `db` → exp4/mant3, bias 7; `dw` → exp5/mant10, bias 15. Both use an implicit 1; the mantissa is rounded from the double-precision `strtod()` result at 4/11 significant bits.
+- **D3 Rounding and boundaries**: ties down (toward zero); when a normal-number rounding carries, the exponent increments, and exceeding the field maximum writes the Inf bit pattern (`db`'s `0x78`/`0xf8`, `dw`'s `0x7c00`/`0xfc00`); an exponent ≤ 0 takes the subnormal path, and a zero result after rounding writes 0.
+- **D4 Known `diff:`**: the dw midpoint values in ADR-0087 §2.3, where Tatum's bit pattern differs from NASM by 1 LSB. The matrix registers 2 of them (`dw-float-tie1` / `dw-float-tie2`), **which must be explicitly registered as `diff:`**, never silently passing. §8 records the wider midpoint difference surface and why this card does not fix it.
+- **D5 Diagnostics**: parse failures use the new code `AS254` (`db`/`dw` float literal cannot be parsed); `AS138`/`AS139` still serve only `dd`/`dq`. The new code is regenerated into the table by script.
+- **D6 No new options needed**: `--number-overflow`'s A/B family criteria (ADR-0068) do not involve floats; overflow saturates to Inf as NASM does, without error.
 
-## 4. 替代方案
+## 4. Alternatives
 
-- **A 两个方言都支持**：改 Tatum 默认方言的 `AS011` 既有行为，推翻 ADR-0074 D3，否决。
-- **B 精确移植 NASM 的任意精度浮点转换器**：`ieee_flconvert` 有 6 limbs 与十进制大整数运算，约 300 行；收益只覆盖恰好落在二进制中点的字面量（见 §8）；否决，按 D4 登记 `diff:` 更诚实。
-- **C 只支持精确可表示的值、其余报错**：会让 `db 0.1` 这类常见写法从「静默差 1 位」变成「拒收」，且 NASM 接受，属于更大的 gap，否决。
-- **D 把 8 位按 OCP E4M3FN 实现**：NASM 3.02 的 `db 480.0` 出 `7f`（OCP 口径下是 NaN），两侧会静默不同；否决，以 NASM 实测为准。
+- **A Support in both dialects**: changes the Tatum default dialect's existing `AS011` behavior and overturns ADR-0074 D3; rejected.
+- **B Precisely port NASM's arbitrary-precision float converter**: `ieee_flconvert` has 6 limbs and decimal big-integer arithmetic, about 300 lines; the benefit covers only literals that happen to land on binary midpoints (see §8); rejected—registering `diff:` per D4 is more honest.
+- **C Support only exactly representable values and error otherwise**: would turn common spellings like `db 0.1` from "silently 1 bit off" into "rejected", and NASM accepts them, a larger gap; rejected.
+- **D Implement 8-bit as OCP E4M3FN**: NASM 3.02's `db 480.0` gives `7f` (NaN under the OCP criterion), so the two sides would silently differ; rejected, following NASM's measured behavior.
 
-## 5. 负面后果
+## 5. Negative consequences
 
-- dw 中点值仍有 1 LSB 的字节差（D4，矩阵登记 2 条），虽已登记但仍是真实兼容缺口；影响面见 §8。
-- 新增 `AS254` 使诊断码 484 → 485，覆盖表需重生成。
-- `eval_float_bits()` 的 `width == 4 ? ... : ...` 二分要改成显式分支，`dd`/`dq` 的既有代码路径必须保持逐字节不变。
+- dw midpoint values still have a 1-LSB byte difference (D4, 2 matrix registrations); although registered, it is still a real compatibility gap; see §8 for the impact.
+- Adding `AS254` takes diagnostic codes 484 → 485, and the coverage table needs regeneration.
+- `eval_float_bits()`'s `width == 4 ? ... : ...` binary choice must become explicit branches, and the existing `dd`/`dq` code path must stay byte-identical.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- 有真实源文件命中 D4 的中点值并产生错误数据 → 重开 D3，考虑方案 B 的完整移植。
-- NASM 后续改变 `fp_formats[FLOAT_8]` 或舍入方式 → 重开 D2/D3。
-- 矩阵出现新的未登记 `diff:` → 立即补登记或修转换。
+- A real source file hits D4's midpoint values and produces wrong data → reopen D3 and consider option B's full port.
+- A later NASM changes `fp_formats[FLOAT_8]` or the rounding method → reopen D2/D3.
+- The matrix shows a new unregistered `diff:` → register it immediately or fix the conversion.
 
-## 7. 风险与验证
+## 7. Risks and verification
 
-- 先写矩阵用例跑红阶段，再实现；`dd`/`dq` 与 `float`/`double` 的 golden 必须零退化。
-- 单测逐字节覆盖 §2.2 的样本；方言隔离断言 Tatum 方言仍 `AS011`。
-- 回归：Debug/Release CTest、`tests/unit_tests.py`、三个 NASM 判据脚本与七道文档门禁全绿。
+- Write the matrix cases first and run the red stage, then implement; the goldens for `dd`/`dq` and `float`/`double` must have zero regression.
+- Unit tests cover §2.2's samples byte by byte; dialect isolation asserts the Tatum dialect still gives `AS011`.
+- Regression: Debug/Release CTest, `tests/unit_tests.py`, the three NASM criterion scripts and the seven documentation gates all green.
 
-## 8. 已知局限：中点差异面比 §2.3 的取样更广（TC-123 收口期补记）
+## 8. Known limitation: the midpoint difference surface is wider than §2.3's sampling (added during the TC-123 close-out)
 
-§2.3 的 58 个 dw 样本只是稀疏取样。收口期用**全枚举精确中点** `(1 + (m+0.5)/1024) × 2^k`（k ∈ [-5,5)，m ∈ [0,1024)，共 10240 个二进制可精确表示的中点值）对拍 NASM 与 Tatum，实测：
+§2.3's 58 dw samples are only sparse sampling. During the close-out, **full enumeration of exact midpoints** `(1 + (m+0.5)/1024) × 2^k` (k ∈ [-5,5), m ∈ [0,1024), 10240 binary-exactly-representable midpoint values in total) was compared against NASM and Tatum, measuring:
 
-- Tatum 与 NASM 有 **2932 / 10240** 处差 1 LSB；按 NASM 结果尾数奇偶分层：`NASM` 尾数为奇数时 2188/2188 全一致，为偶数时 2932/8052 不一致。根因是 NASM `ieee_round()` 在 `FLOAT_RC_NEAR` 下是 round-half-even（`test_bit(mant, bits-1)` 判奇偶），而本卡的 `nasm_small_float_bits()` 用的是 ties 向下；差异恰好落在「lower 候选为奇数、upper 为偶数」的中点子集。
-- 但用**现实十进制写法**（1–4 位小数、190 个样本：整数部分 0/1/2/… 与小数 `.00`–`.99`）对拍，**190/190 全一致，0 处差异**。差异面只覆盖恰好落在 binary16 二进制中点的字面量（如 `1.00341796875`），这类值由 12 位有效位构成，人工源码中罕见。
-- 精确有理数模型的 tie-to-even 变体仍与 NASM 差 2196/10240，说明 NASM 的「十进制→高精度二进制→右移指数位→按格式宽度一次舍入」两段流程不可由单次 tie-even 完全复现；要彻底对齐须走方案 B 的任意精度移植（约 300 行）。
-- **本卡不修**：TC-123 已 Confirmed 于 D3（ties 向下）+ D4（登记 diff）方案，§2.3 与矩阵判据未变；扩大到方案 B 属新黄区改动，须另立 ADR 与任务卡。若后续真实源文件命中此类中点并造成错误数据，按 §6 触发重开。
-- **后续（2026-11-24 TC-124 / ADR-0088）**：用户明确要求采用 round-half-even，D3 已由 ADR-0088 取代：ties 向下 → ties-to-even，并以「上界中点不进位」clamp 处理 65520 一类边界；矩阵 2 条 `diff:` 转 `same`、diff 归零。§8 的「须另立 ADR」由此兑现。
+- Tatum differs from NASM by 1 LSB at **2932 / 10240** points; layered by the parity of NASM's result mantissa: when NASM's mantissa is odd, 2188/2188 all agree; when even, 2932/8052 disagree. The root cause is that NASM's `ieee_round()` under `FLOAT_RC_NEAR` is round-half-even (`test_bit(mant, bits-1)` decides parity), while this card's `nasm_small_float_bits()` uses ties down; the difference falls exactly on the midpoint subset where "the lower candidate is odd and the upper is even".
+- But with **realistic decimal spellings** (1–4 decimal places, 190 samples: integer parts 0/1/2/… and decimals `.00`–`.99`) the comparison is **190/190 identical, 0 differences**. The difference surface covers only literals that land exactly on binary16 binary midpoints (e.g. `1.00341796875`); such values consist of 12 significant bits and are rare in hand-written source.
+- The tie-to-even variant of the exact rational model still differs from NASM at 2196/10240, showing that NASM's two-stage "decimal → high-precision binary → shift exponent bits away → one rounding over the format width" flow cannot be fully reproduced by a single tie-even; complete alignment requires option B's arbitrary-precision port (about 300 lines).
+- **Not fixed by this card**: TC-123 was Confirmed on D3 (ties down) + D4 (register diff); §2.3 and the matrix criteria are unchanged; expanding to option B is a new yellow-zone change requiring its own ADR and task card. If a later real source file hits such midpoints and causes wrong data, reopen per §6.
+- **Later (2026-11-24 TC-124 / ADR-0088)**: the user explicitly requested round-half-even, and D3 was superseded by ADR-0088: ties down → ties-to-even, plus an "upper-bound midpoint does not carry" clamp for boundaries like 65520; the matrix's 2 `diff:` turn `same`, diff cleared. §8's "requires its own ADR" is thereby fulfilled.

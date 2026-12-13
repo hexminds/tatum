@@ -1,23 +1,23 @@
 ---
-title: NASM `default rel|abs` 全局寻址默认值
+title: NASM `default rel|abs` global addressing defaults
 adr_id: ADR-0083
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0083 NASM `default rel|abs` 全局寻址默认值
+# ADR-0083 NASM `default rel|abs` global addressing defaults
 
-- **状态**：Accepted（2026-11-23T19:22:47+08:00；用户在 TC-118 收口后选择继续补剩余 NASM 缺口，先做 `default rel|abs`）
-- **日期**：2026-11-23（TC-119）
-- **影响范围**：`src/lang_asm.c`（`default` 伪指令、内存操作数默认值）、`src/preproc.c`（`%ifdirective default` 名字表）、`src/diag_codes.def`（`AS249`）、`tests/compare_nasm/nasm_syntax_matrix.py` 与单测。
-- **相关**：ADR-0074（NASM 方言与逐字节判据）、ADR-0048（32 位格式无 RIP-relative）、ADR-0078（`%ifdirective` 能力口径）、ADR-0054（取证层级）
+- **Status**: Accepted (2026-11-23T19:22:47+08:00; after TC-118 closed, the user chose to continue filling the remaining NASM gaps, starting with `default rel|abs`)
+- **Date**: 2026-11-23 (TC-119)
+- **Impact**: `src/lang_asm.c` (`default` directive, memory operand defaults), `src/preproc.c` (`%ifdirective default` name table), `src/diag_codes.def` (`AS249`), `tests/compare_nasm/nasm_syntax_matrix.py` and unit tests.
+- **Related**: ADR-0074 (NASM dialect and byte criterion), ADR-0048 (32-bit formats lack RIP-relative), ADR-0078 (`%ifdirective` capability criterion), ADR-0054 (evidence levels)
 
-## 1. 背景
+## 1. Background
 
-`nasm_syntax_matrix` 的 `default-rel` 仍是 `gap:`：
+`nasm_syntax_matrix`'s `default-rel` is still `gap:`:
 
 ```asm
 bits 64
@@ -27,16 +27,16 @@ section .text
 x:  dq 0
 ```
 
-NASM 产出 `48 8B 05 00 00 00 00 ...`，Tatum 把 `default` 当未知指令报 `AS121`。`[rel ...]` 早已支持，缺的是**全局默认值**与 `abs` 的回切。本卡只做这一条；矩阵里另一条 `rel-address` 同时含 `global f`，那是 `-f bin` 符号声明的独立缺口，不在此卡内。
+NASM emits `48 8B 05 00 00 00 00 ...`, while Tatum treats `default` as an unknown instruction and reports `AS121`. `[rel ...]` has long been supported; what is missing is **the global default** and switching back with `abs`. This card does only this one item; the other `rel-address` case in the matrix also contains `global f`, which is a separate gap for `-f bin` symbol declarations and is out of scope.
 
-## 2. 实测事实
+## 2. Measured facts
 
-### 2.1 取证口径
+### 2.1 Evidence criteria
 
-- 参考实现：NASM version 3.02 compiled on Jun 28 2026；`nasm -f bin` 逐字节读回，脚本 `temp/tc119/probe_default_rel.py`（临时，不进门禁）。
-- 源码：NASM 3.02 `asm/directiv.c` 的 `D_DEFAULT` 分支（只读查证）。
+- Reference implementation: NASM version 3.02 compiled on Jun 28 2026; `nasm -f bin` read back byte by byte, script `temp/tc119/probe_default_rel.py` (temporary, not part of the gates).
+- Source: the `D_DEFAULT` branch of NASM 3.02 `asm/directiv.c` (read-only verification).
 
-### 2.2 NASM 源码事实
+### 2.2 Facts from the NASM source
 
 ```c
 case D_DEFAULT: /* [DEFAULT] */
@@ -61,44 +61,44 @@ case D_DEFAULT: /* [DEFAULT] */
 }
 ```
 
-参数按记号流读取，逗号只是分隔符；多个 `rel`/`abs` 依次应用，**最后一个生效**。非法参数走 `invalid parameter to [default] directive`。`fs`/`gs` 限定与 `bnd`/`nobnd` 也在同一分支里，本卡不实现（见 D6）。
+Parameters are read as a token stream, commas are only separators; multiple `rel`/`abs` apply in order with **the last one winning**. Illegal parameters go through `invalid parameter to [default] directive`. The `fs`/`gs` qualifiers and `bnd`/`nobnd` are in the same branch and are not implemented by this card (see D6).
 
-### 2.3 逐字节样本（`bits 64`、`-f bin`）
+### 2.3 Byte-level samples (`bits 64`, `-f bin`)
 
-| 源码片段 | NASM 3.02 输出（指令部分） |
+| Source fragment | NASM 3.02 output (instruction part) |
 | --- | --- |
-| `mov rax, [x]`（无 default） | `48 8b 04 25 08 00 00 00`（绝对 SIB + disp32） |
-| `default rel` + 同上 | `48 8b 05 00 00 00 00`（RIP 相对） |
-| `default rel` → `default abs` + 同上 | 绝对 SIB |
-| `default abs` → `default rel` + 同上 | RIP 相对 |
-| `default rel` + `[abs x]` | 绝对 SIB（显式覆盖默认） |
-| `default abs` + `[rel x]` | RIP 相对（显式覆盖默认） |
-| `default rel` + `[x+8]` | `48 8b 05 08 00 00 00`（符号仍算相对） |
-| `default rel` + `[rbx+x]` | `48 8b 83 07 00 00 00`（有基址时符号当绝对位移） |
-| `default rel` + `[0x1000]` | 绝对 SIB（纯常量不转相对） |
-| `default rel` + `[.x]`（局部标号） | RIP 相对 |
-| `default rel` 写在 `bits 64` 之前 | RIP 相对（状态不是位置相关的） |
-| `bits 32` 下 `default rel` / `default abs` | 都接受，仍是绝对 `a1 disp32`，无告警 |
+| `mov rax, [x]` (no default) | `48 8b 04 25 08 00 00 00` (absolute SIB + disp32) |
+| `default rel` + same | `48 8b 05 00 00 00 00` (RIP-relative) |
+| `default rel` → `default abs` + same | absolute SIB |
+| `default abs` → `default rel` + same | RIP-relative |
+| `default rel` + `[abs x]` | absolute SIB (explicitly overrides the default) |
+| `default abs` + `[rel x]` | RIP-relative (explicitly overrides the default) |
+| `default rel` + `[x+8]` | `48 8b 05 08 00 00 00` (the symbol still counts as relative) |
+| `default rel` + `[rbx+x]` | `48 8b 83 07 00 00 00` (with a base register the symbol is an absolute displacement) |
+| `default rel` + `[0x1000]` | absolute SIB (pure constants are not made relative) |
+| `default rel` + `[.x]` (local label) | RIP-relative |
+| `default rel` written before `bits 64` | RIP-relative (the state is not position-dependent) |
+| `default rel` / `default abs` under `bits 32` | both accepted, still absolute `a1 disp32`, no warning |
 
-## 3. 决策
+## 3. Decision
 
-- **D1 作用面**：只在 `--syntax=nasm` 下认 `default` 伪指令；默认 Tatum 方言里它仍是未知语句，语义不变。
-- **D2 语法与状态**：新增位置类伪指令 `asm_default()`，接受一串以空白或逗号分隔的 `rel` / `abs`，最后一个写入 `Asm.default_mode`（`-1` 未声明 / `0` abs / `1` rel）。无参数、未知参数、`fs`/`gs`/`bnd` 等一律报新码 `AS249`。它不产生字节，也不推进位置；带标签前缀时与其它位置指令一样只记语句发生。
-- **D3 内存默认值**：`Operand` 解析里显式 `[rel ...]` / `[abs ...]` 仍优先返回。普通 `[...]` 在 `bits == 64`、无基址/变址且位移含符号时，若 `default_mode == rel` 则置 `rip_rel`；若 `default_mode == abs` 则明确不置（包括关掉对象格式原有的 Tatum 默认 RIP 相对）。未声明时保留既有口径：bin 绝对，对象格式仍默认 RIP 相对。**纯常量不转相对**，有基址/变址时不转相对。
-- **D4 非 64 位**：`default rel` 与 `default abs` 都合法保存，编码期因 `bits != 64` 不产生 RIP 相对；显式 `[rel ...]` 仍按既有 `AS030` 拒收。
-- **D5 能力回答**：`preproc.c` 的 `ASM_DIR_NAMES` 加入 `default`，`%ifdirective default` 与 `%isdirective(default)` 从 0 变 1，与 `asm_body()` 分派链同源（ADR-0078）。
-- **D6 明确不做**：`default fs rel` / `default gs abs` 的按段默认值，以及 `default bnd` / `default nobnd`；这些参数本卡拒收 `AS249`，不做「看着像就静默吞掉」。方括号形式 `[default rel]` 也不纳入 lang 方言（预处理后的展开链与既有括号内存操作数冲突）。
-- **D7 清单与诊断**：`default` 是位置类语句，不进 `LST_KIND_INSN`/ `DATA`、不改 `xref`、`; stats` 或 `org` 位置检查口径。除 `AS249` 外不新增诊断码。
+- **D1 Scope**: recognize the `default` directive only under `--syntax=nasm`; in the default Tatum dialect it remains an unknown statement, semantics unchanged.
+- **D2 Syntax and state**: add a position-class directive `asm_default()`, accepting a whitespace- or comma-separated sequence of `rel` / `abs`, with the last one written to `Asm.default_mode` (`-1` undeclared / `0` abs / `1` rel). No arguments, unknown arguments, `fs`/`gs`/`bnd` etc. all report the new code `AS249`. It produces no bytes and does not advance position; with a label prefix it only records that a statement occurred, like other position directives.
+- **D3 Memory defaults**: explicit `[rel ...]` / `[abs ...]` in `Operand` parsing still take precedence. For a plain `[...]` with `bits == 64`, no base/index and a symbol-bearing displacement, set `rip_rel` if `default_mode == rel`; if `default_mode == abs`, explicitly do not (including turning off the object format's existing Tatum default RIP-relative). When undeclared, the existing criteria stay: bin absolute, object formats still default to RIP-relative. **Pure constants are not made relative**, and neither are operands with base/index.
+- **D4 Non-64-bit**: `default rel` and `default abs` are both legally stored; at encoding time, `bits != 64` produces no RIP-relative; explicit `[rel ...]` is still rejected with the existing `AS030`.
+- **D5 Capability answers**: add `default` to `preproc.c`'s `ASM_DIR_NAMES`, so `%ifdirective default` and `%isdirective(default)` go from 0 to 1, same source as the `asm_body()` dispatch chain (ADR-0078).
+- **D6 Explicitly not done**: per-segment defaults `default fs rel` / `default gs abs`, and `default bnd` / `default nobnd`; these arguments are rejected with `AS249` by this card, not "silently swallowed if it looks plausible". The bracket form `[default rel]` is not included in the lang dialect either (the post-preprocess expansion chain conflicts with the existing bracketed memory operand).
+- **D7 Listing and diagnostics**: `default` is a position-class statement; it does not enter `LST_KIND_INSN`/`DATA`, does not change `xref`, `; stats` or the `org` position-check criteria. No diagnostic codes beyond `AS249`.
 
-## 4. 替代方案
+## 4. Alternatives
 
-- **A 只在矩阵里加一行 `%define` 绕过**：判据失真，否决。
-- **B 把 `default rel` 做成宏展开时改源码**：改不了最终内存编码选择，且会破坏行列映射，否决。
-- **C 让 bin 模式无条件默认 RIP 相对**：会改掉无 `default` 的既有字节，破坏 ADR-0074 的方言隔离，否决。
-- **D 把对象格式默认也改成 NASM 的绝对**：这是 Tatum 既有语义（ADR-0031 / 对象格式设计），超出本卡；只在用户显式 `default abs` 时覆盖，未声明保持原样。
+- **A Just add a `%define` line in the matrix to bypass**: distorts the criterion; rejected.
+- **B Make `default rel` rewrite source text during macro expansion**: cannot change the final memory encoding choice and breaks line/column mapping; rejected.
+- **C Make bin mode unconditionally default to RIP-relative**: would change existing bytes without `default`, breaking ADR-0074's dialect isolation; rejected.
+- **D Also change the object format default to NASM's absolute**: that is Tatum's existing semantics (ADR-0031 / object-format design), beyond this card; only override when the user explicitly writes `default abs`, and leave undeclared as-is.
 
-## 5. 风险与验证
+## 5. Risks and verification
 
-- 默认值是全局状态，必须在两趟与松弛轮一致初始化；否则第一趟按绝对算长度、第二趟按相对写字节会错位。
-- `default abs` 对对象格式的覆盖必须只作用于**未显式写 rel/abs** 的操作数；已有 `[rel sym]` 用例与语料不得退化。
-- 验证：`nasm_syntax_matrix` 删除 `default-rel` 的 `gap`，并新增 abs 回切、显式覆盖、32 位接受与非法参数正/负例；`nasm_corpus_syntax` 71/71、`nasm_macro_matrix` 186 条不退化；Debug/Release CTest、`unit_tests.py` 与七道文档门禁全绿。
+- The default is global state and must be initialized consistently across both passes and relaxation rounds; otherwise the first pass computes length as absolute while the second writes relative bytes, misaligning.
+- `default abs`'s override for object formats must apply only to operands **without an explicit rel/abs**; existing `[rel sym]` cases and corpus must not regress.
+- Verification: `nasm_syntax_matrix` deletes the `gap` for `default-rel`, and adds positive/negative cases for abs switching back, explicit override, 32-bit acceptance and illegal arguments; `nasm_corpus_syntax` 71/71 and `nasm_macro_matrix` 186 cases do not regress; Debug/Release CTest, `unit_tests.py` and the seven documentation gates all green.
