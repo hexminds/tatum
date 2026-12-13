@@ -1,33 +1,33 @@
 ---
-title: P13 语言侧对齐：`%rotate` / `%00` / `%?` 不纳入 lang 语法
+title: "P13 language-side alignment: `%rotate` / `%00` / `%?` not included in lang syntax"
 adr_id: ADR-0049
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0049 P13：`%rotate` / `%00` / `%?` 不纳入 lang 语法
+# ADR-0049 P13: `%rotate` / `%00` / `%?` not included in lang syntax
 
-- **状态**：Accepted（2026-11-20，用户在「B 只做决策批」选项上确认）
-- **日期**：2026-11-20
-- **影响范围**：`docs/syntax-v0.1.md` §10/§11、`docs/guide-user-manual.md` §4.1、`docs/plan/roadmap.md` §12、`docs/development-status.md`；**不改代码、不改语法、不改生成物、不改 preproc 前端**
-- **相关**：`plan/roadmap.md` §12 的 P13；preproc 侧的同一批关键字见 `macro-system.md` §4.3（替换表里的 `%00`/`%?`/`%??`）与 §4.5（`%rotate`）、`keywords.md` §4.4 与 §4.8（**均保持不变**）；lang 侧的参数类别 `syntax-v0.1.md` §4.4、`#local` §4.5、`#for` §5.2、名字替换 §8.2、编译期值域 §8.3
+- **Status**: Accepted (2026-11-20, confirmed by the user on the "B decision-only batch" option)
+- **Date**: 2026-11-20
+- **Scope**: `docs/syntax-v0.1.md` §10/§11, `docs/guide-user-manual.md` §4.1, `docs/plan/roadmap.md` §12, `docs/development-status.md`; **no code change, no syntax change, no generated-artifact change, no preproc frontend change**
+- **Related**: P13 in `plan/roadmap.md` §12; the same batch of keywords on the preproc side see `macro-system.md` §4.3 (the `%00`/`%?`/`%??` in the substitution table) and §4.5 (`%rotate`), `keywords.md` §4.4 and §4.8 (**all remain unchanged**); the lang-side parameter categories `syntax-v0.1.md` §4.4, `#local` §4.5, `#for` §5.2, name substitution §8.2, compile-time value domain §8.3
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`plan/roadmap.md` §12 的 P13 是「语言侧对齐项：`%rotate`/`%00`/`%?` 等价物」，出处是 `syntax-v0.1.md` §10 的对照表——那张表把 `%macro`→`#macro`、`%if`→`#if`、`%rep`→`#repeat`、`%assign`→`#var` 逐条映射，只在这三项与「字符串宏指令」上写着「未纳入，TBD」。
+P13 in `plan/roadmap.md` §12 is "language-side alignment items: `%rotate`/`%00`/`%?` equivalents", originating from the comparison table in `syntax-v0.1.md` §10 — that table maps `%macro`→`#macro`, `%if`→`#if`, `%rep`→`#repeat`, `%assign`→`#var` item by item, and writes "not included, TBD" only on these three plus the "string macro instructions".
 
-TBD 的代价是可判定的：它让「lang 前端缺这一项」与「lang 前端决定不要这一项」看起来一样。后来者要么把同一套论证重做一遍，要么照 NASM 顺手补上——而这三项在 lang 的语义框架里补不上（理由见 §2）。
+The cost of TBD is decidable: it makes "the lang frontend lacks this item" look the same as "the lang frontend decided not to have this item". A later contributor either redoes the same argument or fills it in following NASM — yet these three cannot be filled into lang's semantic framework (reasons in §2).
 
-本 ADR 的结论是**三项都不加语法**，把理由固定下来，让 §10 不再有 TBD。
+This ADR's conclusion is **all three get no syntax**, fixing the reasons down so §10 no longer has a TBD.
 
-## 2. 决策
+## 2. Decision
 
-### D1 `%rotate` 不纳入：主用法已由 `#for` 覆盖
+### D1 `%rotate` not included: the main usage is already covered by `#for`
 
-NASM 里 `%rotate` 的真实用法是「一边循环一边消费实参」：
+In NASM, `%rotate`'s real usage is "consume arguments while looping":
 
 ```nasm
 %macro pushregs 1-*
@@ -38,7 +38,7 @@ NASM 里 `%rotate` 的真实用法是「一边循环一边消费实参」：
 %endmacro
 ```
 
-lang 表达同一件事不需要轮转（`syntax` §5.2「`tokens` 参数：按顶层逗号切分」）：
+lang expresses the same thing without rotation (`syntax` §5.2 "`tokens` parameter: split at top-level commas"):
 
 ```text
 #macro pushregs(regs...) {
@@ -46,65 +46,65 @@ lang 表达同一件事不需要轮转（`syntax` §5.2「`tokens` 参数：按�
 }
 ```
 
-`regs...` 绑定为一个 `tokens` 值；`#for (x in regs)` 走 `LANG_SEQ_SOURCE` 分支（`src/lang_exec.c:1762`）按顶层逗号切分、逐项绑定，列表字面量与整数区间同理。遍历这件事已经解决了。
+`regs...` binds to a `tokens` value; `#for (x in regs)` goes through the `LANG_SEQ_SOURCE` branch (`src/lang_exec.c:1762`) to split at top-level commas and bind item by item, and list literals and integer ranges work the same way. Traversal is already solved.
 
-`#rotate` 剩下的增量只有「固定形参槽位整体平移」（例如每轮左移一格）。它的代价不是一两个函数，而是把「形参 = 调用点一次性写定的只读绑定」改成「可变的槽位」，并且立刻撞上 §4.4 的类别契约：见 §3 第 1、2 行。
+`#rotate`'s remaining increment is only "shifting the fixed formal-parameter slots as a whole" (e.g. shifting left by one each round). Its cost is not one or two functions, but turning "formal parameter = read-only binding written once at the call site" into "mutable slots", and it immediately runs into §4.4's category contract: see §3 rows 1 and 2.
 
-补充一条与卫生机制的冲突：`#local` 的新鲜名粒度是「每次宏展开 × 每个声明点」（§4.5），与「槽位轮转到第几轮」没有定义过的关系。引入可变槽位就要为这两套计数定义交叉语义，收益却只覆盖「全 `tokens` 形参」这一小类宏。
+One more conflict with the hygiene mechanism: `#local`'s fresh-name granularity is "each macro expansion × each declaration point" (§4.5), which has no defined relationship with "which round the slot has rotated to". Introducing mutable slots would require defining cross semantics for these two counters, yet the benefit only covers the small class of "all-`tokens` formal parameters" macros.
 
-### D2 `%00` 不纳入：它需要 `%+`，而 lang 的替换不合并记号
+### D2 `%00` not included: it needs `%+`, and lang's substitution does not merge tokens
 
-NASM 的 `%00` 只服务于「拼名字」：
+In NASM, `%00` only serves "name concatenation":
 
 ```nasm
 %macro m 0
-%%loop:                 ; 内部拼写就是 %00 给出的 ..@<序号>.
+%%loop:                 ; the internal spelling is the ..@<index>. that %00 gives
     jmp %%loop
 %endmacro
-%define lbl %00 %+ done   ; 拼出 ..@1.done
+%define lbl %00 %+ done   ; concatenates ..@1.done
 ```
 
-lang 用 `#local` 覆盖了同一件事（§4.5）：声明 `#local loop` 后，宏体内的 `loop:` 与 `jmp loop` 输出为 `..@<展开序号>.loop`，而且**卫生**——被声明的名字不得在该块之外以标识符出现，否则定义时报 `local 'tmp' escapes its block`。
+lang covers the same thing with `#local` (§4.5): after declaring `#local loop`, the `loop:` and `jmp loop` inside the macro body emit `..@<expansion index>.loop`, and it is **hygienic** — a declared name must not appear as an identifier outside that block, otherwise definition reports `local 'tmp' escapes its block`.
 
-不可移植的点在替换模型：lang 的替换是**记号序列并置**（§8.2），`a` 与 `b` 并置仍是两个记号，不会合并成一个标识符；lang 没有 `%+`，也没有引入它的提案。于是即使把前缀暴露出来也没有东西可拼——硬造一个 `local_prefix()` 内建，等于提供一个「只能生成、不能拼接」的值。
+The non-portable point is the substitution model: lang's substitution is **token-sequence juxtaposition** (§8.2), so juxtaposing `a` and `b` is still two tokens and never merges into one identifier; lang has no `%+`, and no proposal to introduce it. So even exposing the prefix gives nothing to concatenate with — forcing a `local_prefix()` builtin would provide a value that "can only be generated, never concatenated".
 
-### D3 `%?` / `%??` 不纳入：两者在 lang 里恒等
+### D3 `%?` / `%??` not included: the two are identical in lang
 
-NASM 里 `%?`（调用点拼写）与 `%??`（声明点拼写）**可能不同**，靠的是 `%imacro` 的大小写不敏感匹配；它的另一个用途仍是 `%+` 拼符号名。
+In NASM, `%?` (call-site spelling) and `%??` (declaration-site spelling) **may differ**, relying on `%imacro`'s case-insensitive matching; its other use is still `%+` for concatenating symbol names.
 
-lang 的宏名**大小写敏感**（手册 §3.4「宏名与 `#expr` 名：敏感」），调用即声明名，因此两个值恒等；恒等且不能参与拼接的值没有使用点。宏的自省需求（「这个名字是不是宏」「有没有定义」）已由 `is_macro(name)` / `defined(name)` 覆盖（§5.1）。
+lang's macro names are **case-sensitive** (manual §3.4 "macro names and `#expr` names: sensitive"), and the call is the declaration name, so the two values are identical; an identical value that cannot participate in concatenation has no use point. Macro introspection needs ("is this name a macro", "is it defined") are already covered by `is_macro(name)` / `defined(name)` (§5.1).
 
-### D4 连带的 TBD：「字符串宏指令」同样不纳入
+### D4 The accompanying TBD: "string macro instructions" are likewise not included
 
-§10 还有一行「字符串宏指令 | 未纳入，TBD」。它不是 P13 的三项之一，但根因相同：`%strcat`/`%substr` 一类指令的产物都是**新字符串或新标识符**，而 lang 的编译期值只有 int64（§8.3：字符串字面量与 `$` 不是编译期值）。记同样结论：**不纳入**。
+§10 also has the row "string macro instructions | not included, TBD". It is not one of P13's three items, but the root cause is the same: `%strcat`/`%substr`-class instructions all produce **new strings or new identifiers**, while lang's compile-time values are only int64 (§8.3: string literals and `$` are not compile-time values). The same conclusion is recorded: **not included**.
 
-### D5 文档口径
+### D5 Documentation wording
 
-- `syntax-v0.1.md` §10：两行 TBD 改为「不纳入（ADR-0049）」并括注一句理由；§11 从「标注 TBD 的项目尚未纳入」改为「已全部定案，重开需新提案 + 新 ADR」。
-- `guide-user-manual.md` §4.1 的「**没有的**」清单补一项（三项一次说清）。
-- `plan/roadmap.md` §12 的 P13 从「展望」改为「已定案」。
-- **preproc 前端不动**：`%rotate`/`%00`/`%?` 在 `macro-system.md`、`keywords.md`、`src/macro.c` 及其单测里的语义与实现全部保持原样。本 ADR 只约束 lang 前端。
+- `syntax-v0.1.md` §10: the two TBD rows change to "not included (ADR-0049)" with a parenthetical reason; §11 changes from "items marked TBD are not yet included" to "all settled; reopening requires a new proposal + new ADR".
+- `guide-user-manual.md` §4.1's "**not present**" list gains one item (all three stated at once).
+- `plan/roadmap.md` §12's P13 changes from "outlook" to "settled".
+- **The preproc frontend is untouched**: `%rotate`/`%00`/`%?` keep their semantics and implementation exactly as they are in `macro-system.md`, `keywords.md`, `src/macro.c` and its unit tests. This ADR only constrains the lang frontend.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 实现 `#rotate (n)`，限「全 `tokens` 形参」的宏使用（定义期校验） | 增量只剩「固定槽位按步长平移」，而这正是 `#for` 已经够用的那类宏；同时要引入「可变槽位」，与 `#local` 的展开级新鲜名粒度没有可定义的交叉语义 |
-| 实现 `#rotate` 且允许跨类别轮转 | 得为 4 类值 × 4 类槽写规则：`LVAL_STMT` 落进 `tokens` 槽后 `subst_tokens()` 没有定义行为；`ident`/`value` 的报错位置会从调用点漂到宏体内部，违反 §4.4「类别是调用点契约」 |
-| 提供 `local_prefix()` 内建顶 `%00` | 语言没有 `%+`，返回值无法参与拼名，只能打印；`#local` 已自动给出同一拼写且更卫生 |
-| 提供 `macro_name()` 内建顶 `%?` | 返回值恒等于声明名，没有使用点；且会打破「编译期值只有 int64」这条边界（§8.3） |
-| 保持 TBD 不动，本轮只做记录 | TBD 已静置多轮，它本身就是重复论证的源头；用户已在选项上选定「决策批」 |
+| Implement `#rotate (n)`, restricted to "all-`tokens` formal parameters" macros (validated at definition time) | The remaining increment is only "shifting fixed slots by a step", which is exactly the class of macros `#for` already handles; it also requires "mutable slots", which have no definable cross semantics with `#local`'s expansion-level fresh-name granularity |
+| Implement `#rotate` and allow cross-category rotation | Would need rules for 4 value classes × 4 slot classes: after `LVAL_STMT` lands in a `tokens` slot, `subst_tokens()` has no defined behavior; `ident`/`value` error positions would drift from the call site into the macro body, violating §4.4 "category is a call-site contract" |
+| Provide a `local_prefix()` builtin to replace `%00` | The language has no `%+`, so the return value cannot participate in name concatenation, only be printed; `#local` already produces the same spelling automatically and is more hygienic |
+| Provide a `macro_name()` builtin to replace `%?` | The return value is always equal to the declaration name, giving no use point; and it would break the "compile-time values are only int64" boundary (§8.3) |
+| Keep TBD unchanged, only record this round | TBD has sat for several rounds and is itself the source of repeated argumentation; the user already selected "decision batch" on the options |
 
-## 4. 后果
+## 4. Consequences
 
-- **代码零变更**：`src/lang_*.c`、`src/macro.c`、`tools/insns.dat`、生成物与 CTest 用例数（242）都不动；词法 DFA 与指令表检查不受影响。
-- **规范收紧**：`syntax-v0.1.md` §10/§11 不再有 TBD，「不纳入」从此是可判定的结论；后续若要重开，必须新提案 + 新 ADR（本 ADR 编号不回收）。
-- **负面后果**：真出现「同一组实参按步长或成对消费」的写法时，lang 侧会比 NASM 啰嗦——`#for` 只给元素不给序号，只能改写数据形状（把列表拆成几个 `#const`/形参）。若这种绕法在真实源里反复出现，说明 D1 判断错了，按 §5 第 1 条重开。
-- **索引**：`adr/README.md` 表新增一行，ADR 编号连续性由 `check_docs.py` 维护。
+- **Zero code change**: `src/lang_*.c`, `src/macro.c`, `tools/insns.dat`, generated artifacts and the CTest case count (242) are all untouched; the lexical DFA and instruction-table checks are unaffected.
+- **Spec tightened**: `syntax-v0.1.md` §10/§11 no longer has a TBD, and "not included" is now a decidable conclusion; reopening later requires a new proposal + new ADR (this ADR's number is not recycled).
+- **Negative consequence**: when a "consume the same argument set by step or in pairs" pattern genuinely appears, the lang side will be more verbose than NASM — `#for` gives elements but not indices, so one can only reshape the data (splitting the list into several `#const`/formal parameters). If this workaround recurs in real sources, D1 was misjudged; reopen per §5 item 1.
+- **Index**: `adr/README.md` table gains one row; ADR number continuity is maintained by `check_docs.py`.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-1. 语料或用户源码里出现「同一组实参按步长/成对消费」，且用 `#for` 写出的绕法超过三行——**出现两处即触发**重判 D1。
-2. lang 引入记号拼接（`%+` 的等价物）——那时「`%00`/`%?` 无东西可拼」的前提失效，D2/D3 必须重判。
-3. lang 引入字符串形态的编译期值——`%strcat`/`%substr` 类需求真实出现时重判 D4。
-4. preproc 前端被废弃、或两套语法合并——本 ADR「preproc 不动」的前提消失。
+1. When the corpus or user sources show "consuming the same argument set by step/in pairs" and the `#for` workaround exceeds three lines — **two occurrences trigger** rejudging D1.
+2. When lang introduces token concatenation (a `%+` equivalent) — then the "`%00`/`%?` have nothing to concatenate with" premise lapses, and D2/D3 must be rejudged.
+3. When lang introduces string-shaped compile-time values — rejudge D4 when a `%strcat`/`%substr`-class need genuinely appears.
+4. When the preproc frontend is deprecated, or the two syntaxes merge — this ADR's "preproc untouched" premise disappears.

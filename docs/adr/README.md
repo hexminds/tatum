@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.176
+version: 1.177
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -86,16 +86,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0037](0037-text-interning.md) | Text interning pool (token text becomes borrowed) | Accepted | [摘要](digests/0001-0050.md#adr-0037) |
 | [ADR-0038](0038-slice-aliasing.md) | Token arrays become slice aliases (AST aliases the lexer vector, IR aliases the AST) | Accepted | [摘要](digests/0001-0050.md#adr-0038) |
 | [ADR-0039](0039-multi-error-recovery.md) | Multi-error recovery: continue within a layer, do not cascade across layers, and introduce --max-errors | Accepted | [摘要](digests/0001-0050.md#adr-0039) |
-| [ADR-0040](0040-preproc-nasm-parity.md) | 接受 .nolist 修饰，并把单行宏重定义与 %un… | Accepted | [摘要](digests/0001-0050.md#adr-0040) |
-| [ADR-0041](0041-32bit-register-availability-check.md) | 把 16/32 位模式的寄存器可用性校验收到形式发射统… | Accepted | [摘要](digests/0001-0050.md#adr-0041) |
-| [ADR-0042](0042-vmovq-wig-encoding.md) | vmovq 的内存形式改用 WIG 编码，拆开 GPR… | Accepted | [摘要](digests/0001-0050.md#adr-0042) |
-| [ADR-0043](0043-3dnow-suffix-encoding.md) | 3DNow! 采用「0F 0F /r + 后缀 imm… | Accepted | [摘要](digests/0001-0050.md#adr-0043) |
-| [ADR-0044](0044-prefetchw-feature-bits.md) | PREFETCHW / PREFETCHWT1 改用各… | Accepted | [摘要](digests/0001-0050.md#adr-0044) |
-| [ADR-0045](0045-win64-coff-output.md) | 新增 win64（COFF AMD64）目标文件输出 | Accepted | [摘要](digests/0001-0050.md#adr-0045) |
-| [ADR-0046](0046-symbol-type-directive.md) | 符号 type 指令（STT_FUNC / STT_O… | Accepted | [摘要](digests/0001-0050.md#adr-0046) |
-| [ADR-0047](0047-macho64-output.md) | 新增 macho64（Mach-O x86-64）目标… | Accepted | [摘要](digests/0001-0050.md#adr-0047) |
-| [ADR-0048](0048-32bit-object-formats.md) | 新增 32 位目标文件输出（elf32 / win32… | Accepted | [摘要](digests/0001-0050.md#adr-0048) |
-| [ADR-0049](0049-lang-macro-parity-decisions.md) | P13 语言侧对齐：`%rotate` / `%00`… | Accepted | [摘要](digests/0001-0050.md#adr-0049) |
+| [ADR-0040](0040-preproc-nasm-parity.md) | Accept the .nolist modifier and make single-line macro redefinition and %undef of an undefined macro silent | Accepted | [摘要](digests/0001-0050.md#adr-0040) |
+| [ADR-0041](0041-32bit-register-availability-check.md) | Move the 16/32-bit register-availability check into the single form-emission entry point | Accepted | [摘要](digests/0001-0050.md#adr-0041) |
+| [ADR-0042](0042-vmovq-wig-encoding.md) | Use WIG encoding for vmovq's memory forms and split the GPR and memory-source data rows | Accepted | [摘要](digests/0001-0050.md#adr-0042) |
+| [ADR-0043](0043-3dnow-suffix-encoding.md) | Adopt a dedicated encoding kind (kind=10) for 3DNow!'s `0F 0F /r + suffix imm8` shape | Accepted | [摘要](digests/0001-0050.md#adr-0043) |
+| [ADR-0044](0044-prefetchw-feature-bits.md) | Switch PREFETCHW / PREFETCHWT1 to their own feature bits, no longer gated on sse | Accepted | [摘要](digests/0001-0050.md#adr-0044) |
+| [ADR-0045](0045-win64-coff-output.md) | Adopt a win64 (COFF AMD64) object file output | Accepted | [摘要](digests/0001-0050.md#adr-0045) |
+| [ADR-0046](0046-symbol-type-directive.md) | The symbol `type` directive (STT_FUNC / STT_OBJECT) | Accepted | [摘要](digests/0001-0050.md#adr-0046) |
+| [ADR-0047](0047-macho64-output.md) | Add macho64 (Mach-O x86-64) object file output | Accepted | [摘要](digests/0001-0050.md#adr-0047) |
+| [ADR-0048](0048-32bit-object-formats.md) | Add 32-bit object file output (elf32 / win32 / macho32) | Accepted | [摘要](digests/0001-0050.md#adr-0048) |
+| [ADR-0049](0049-lang-macro-parity-decisions.md) | P13 language-side alignment: `%rotate` / `%00` / `%?` not included in lang syntax | Accepted | [摘要](digests/0001-0050.md#adr-0049) |
 | [ADR-0050](0050-assign-charconst-preserve.md) | `%assign` 遇到纯字符常量时保留原文 | Superseded | [摘要](digests/0001-0050.md#adr-0050) |
 | [ADR-0051](0051-assign-charconst-numeric-warning.md) | `%assign` 恢复纯数值语义，字符常量折叠处告警 | Accepted | [摘要](digests/0051-0100.md#adr-0051) |
 | [ADR-0052](0052-interactive-assembler-frontend.md) | 新增 `tatum-dbg` 交互式汇编前端（DOS … | Accepted | [摘要](digests/0051-0100.md#adr-0052) |

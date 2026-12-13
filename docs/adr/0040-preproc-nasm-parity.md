@@ -1,69 +1,69 @@
 ---
-title: 接受 .nolist 修饰，并把单行宏重定义与 %undef 未定义改为静默
+title: Accept the .nolist modifier and make single-line macro redefinition and %undef of an undefined macro silent
 adr_id: ADR-0040
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0040 真实语料对齐：`.nolist` 修饰与两类多余告警
+# ADR-0040 Real-corpus alignment: the `.nolist` modifier and two kinds of surplus warnings
 
-- **状态**：Accepted（用户 2026-11-19 在实测报告后选「修 .nolist + 告警」）
-- **日期**：2026-11-19
-- **影响范围**：`src/preproc.c`（`handle_macro_def`、`handle_define`、`handle_undef` 及各单行宏定义点）；契约文档 [`keywords.md`](../keywords.md) §3、§4
-- **相关**：[`../comparison/libjpeg-turbo-corpus-2026-11.md`](../comparison/libjpeg-turbo-corpus-2026-11.md) 实测报告 §5；TC-041
+- **Status**: Accepted (the user chose "fix .nolist + warnings" after the real-corpus report on 2026-11-19)
+- **Date**: 2026-11-19
+- **Scope**: `src/preproc.c` (`handle_macro_def`, `handle_define`, `handle_undef`, and the single-line macro definition sites); the contract doc [`keywords.md`](../keywords.md) §3, §4
+- **Related**: the real-corpus report §5 in [`../comparison/libjpeg-turbo-corpus-2026-11.md`](../comparison/libjpeg-turbo-corpus-2026-11.md); TC-041
 
-## 1. 背景与问题
+## 1. Background and problem
 
-用 libjpeg-turbo 的 SIMD 汇编（91 文件 / 36,881 行，32/64 位各一套）做端到端对拍，71 个可独立汇编的文件**全部**编不出任何产物：`jsimdext.inc` 有 9 处 `%imacro … 1.nolist`，Tatum 在参数个数之后遇到 `.nolist` 直接报 `unexpected token after parameter count`。整份翻译单元因此一行都没有输出，缺口修掉之前无法判断其余语义是否正确（实测报告 §4.1）。
+End-to-end diffing against libjpeg-turbo's SIMD assembly (91 files / 36,881 lines, one set each for 32/64-bit) shows that **all** 71 independently assemblable files produce no output at all: `jsimdext.inc` has 9 occurrences of `%imacro … 1.nolist`, and Tatum hits `.nolist` right after the parameter count and reports `unexpected token after parameter count`. The whole translation unit therefore emits not a single line, and until that gap is fixed it is impossible to judge whether the rest of the semantics are correct (report §4.1).
 
-同一份语料还暴露两类**只报噪音、不影响输出**的偏差，累计 106 条：
+The same corpus also exposes two kinds of deviations that **only add noise and do not affect output**, 106 occurrences in total:
 
-| 写法 | Tatum | NASM 3.02 |
+| Form | Tatum | NASM 3.02 |
 | --- | --- | --- |
-| `%undef PIC`（`PIC` 本来没定义） | `warning: macro 'PIC' is not defined` | 静默 |
-| `%define mmA xmm0` 重复定义 | `warning: macro 'mmA' redefined` | 静默 |
-| `%define __FILE__ "user"` 覆盖预定义宏 | `warning: macro '__FILE__' redefined` | 静默 |
+| `%undef PIC` (`PIC` was not defined) | `warning: macro 'PIC' is not defined` | silent |
+| `%define mmA xmm0` redefinition | `warning: macro 'mmA' redefined` | silent |
+| `%define __FILE__ "user"` overriding a predefined macro | `warning: macro '__FILE__' redefined` | silent |
 
-`%undef` 一个未定义的宏是「先保证没定义、再 `%ifdef`」这一写法的标准步骤，`%define` 重定义是「每组寄存器换一次别名」的常规手法。真项目在「告警即失败」的构建里会被这两条直接卡死，而噪音会把真错误埋掉。
+`%undef` on an undefined macro is the standard step of the "make sure it is undefined, then `%ifdef`" idiom, and `%define` redefinition is the usual "swap one alias per register group" technique. Real projects that build with "warnings are errors" get blocked by these two outright, and the noise buries real errors.
 
-## 2. 决策
+## 2. Decision
 
-三条一起改，都落在 `preproc` 前端，判据统一为「与 NASM 3.02 的默认行为一致」：
+Change all three together, all in the `preproc` front end, with the single criterion "match NASM 3.02's default behavior":
 
-- **D1 接受并忽略 `.nolist`**。`%macro`/`%imacro`/`%rmacro`/`%irmacro` 的参数个数（或 `MIN-MAX` 区间）之后允许出现一个 `.nolist` 记号，解析时从记号流中摘除，不产生任何语义。位置按 NASM 语法：紧跟参数个数/区间、在默认值列表之前（`%imacro ALIGNX 1-2.nolist 0xFFFF`）。只接受**一次**，出现第二个 `.nolist` 仍按 `unexpected token` 报错。
-- **D2 单行宏重定义静默**。`%define`/`%idefine`/`%xdefine`/`%defstr`/ `%strcat`/`%strlen` 等单行（`MK_*` 非多行）宏替换旧定义时不告警，后者生效。
-- **D3 `%undef` 未定义静默**。目标在两个命名空间都不存在时不告警、不报错。
+- **D1 Accept and ignore `.nolist`**. After the parameter count (or `MIN-MAX` range) of `%macro`/`%imacro`/`%rmacro`/`%irmacro`, one `.nolist` token is allowed; it is removed from the token stream at parse time and has no semantics. Position per NASM syntax: immediately after the count/range, before the default list (`%imacro ALIGNX 1-2.nolist 0xFFFF`). Only **one** is accepted; a second `.nolist` still errors with `unexpected token`.
+- **D2 Single-line macro redefinition is silent**. Single-line (`MK_*`, not multi-line) macros like `%define`/`%idefine`/`%xdefine`/`%defstr`/ `%strcat`/`%strlen` do not warn when replacing an old definition; the new one takes effect.
+- **D3 `%undef` of an undefined macro is silent**. When the target exists in neither namespace, no warning and no error.
 
-不动的部分：**多行宏**重定义仍告警（NASM 也告警，`-w+pp-macro-redef-multi`），`%unmacro` 删除不存在的多行宏仍告警，`%assign` 的静默语义保持原状。
+What stays the same: **multi-line** macro redefinition still warns (NASM also warns, `-w+pp-macro-redef-multi`), `%unmacro` of a nonexistent multi-line macro still warns, and `%assign`'s silent semantics stay unchanged.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 忽略参数个数之后的任意 `.xxx` 修饰 | 拼错（`.nolst`）会被静默吞掉，等于放弃诊断；NASM 只认 `.nolist` |
-| 先补 `-w`/`-Werror` 开关，默认保持告警 | `-w` 是 T8 整块未做的新子系统；为三条告警先引入开关，会让「默认行为」长期分叉，且真实项目的默认构建仍然失败 |
-| 只在语料里删掉 `.nolist`（`patch_nolist.py`） | 那是测量手段，不是修复：任何用到 NASM 3.x 这一写法的项目都进不来 |
-| 把预定义宏重定义单独保留告警 | NASM 对 `%define __FILE__ "user"` 也静默（实测），保留会让「与 NASM 一致」这条判据自相矛盾 |
+| Ignore any `.xxx` modifier after the parameter count | Typos (`.nolst`) would be silently swallowed, giving up the diagnostic; NASM only recognizes `.nolist` |
+| Add the `-w`/`-Werror` switches first and keep the warnings by default | `-w` is an entire unimplemented subsystem (T8); introducing switches just for three warnings would fork "default behavior" long-term, and real projects' default builds would still fail |
+| Only strip `.nolist` from the corpus (`patch_nolist.py`) | That is a measurement aid, not a fix: any project using this NASM 3.x form could not get in |
+| Keep the warning only for predefined-macro redefinition | NASM is also silent for `%define __FILE__ "user"` (measured); keeping it would contradict the "match NASM" criterion itself |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- libjpeg-turbo 语料从 **0/71** 变为 **71/71** 节字节相同，不需要改语料；这条材料从此是可重复的验收基线（`tools/corpus/`）。
-- 该语料上的告警从 106 条降到 **0** 条，真错误不再被埋。
-- 不新增 CLI 契约、不引入开关，`-w` 仍留给 T8 统一设计。
+- The libjpeg-turbo corpus goes from **0/71** to **71/71** byte-identical sections with no corpus edits; the material becomes a repeatable acceptance baseline from here on (`tools/corpus/`).
+- Warnings on that corpus drop from 106 to **0**; real errors are no longer buried.
+- No new CLI contract, no switches introduced; `-w` stays reserved for T8's unified design.
 
-**负面**
+**Negative**
 
-- 单行宏名字写错后被静默覆盖，不再有提示；只能等到展开期以 `undefined symbol` 或值错误的形式暴露。
-- `%undef` 拼写错误同样静默。缓解：多行宏与 `%unmacro` 仍告警；`%undef` 删错后通常紧跟一次展开失败。
-- 与「告警尽量多」的直觉相反，需要在 `keywords.md` 里写明这是**刻意的 NASM 对齐**，否则后来者会当缺陷改回去。
+- A mistyped single-line macro name is now silently overwritten with no hint; it only surfaces at expansion time as `undefined symbol` or a wrong value.
+- A misspelled `%undef` is likewise silent. Mitigation: multi-line macros and `%unmacro` still warn; a wrong `%undef` is usually followed immediately by an expansion failure.
+- Contrary to the "warn as much as possible" intuition, `keywords.md` must record this as **deliberate NASM alignment**, otherwise later maintainers will treat it as a bug and revert it.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 引入 `-w`/`-Werror`（T8）时，本节三条要重新审视默认档位。
-- NASM 改变这三处的默认告警策略（升级 NASM 后跑一次 `tools/corpus/` 即可观测）。
-- 出现依赖「重定义告警」发现真实缺陷的案例。
+- When `-w`/`-Werror` (T8) is introduced, revisit the default tier for these three.
+- When NASM changes the default warning policy for these three (rerun `tools/corpus/` after a NASM upgrade to observe).
+- When a case appears that relies on the "redefinition warning" to catch a real defect.

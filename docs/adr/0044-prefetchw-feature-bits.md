@@ -1,80 +1,80 @@
 ---
-title: PREFETCHW / PREFETCHWT1 改用各自的特征位，不再挂在 sse 上
+title: Switch PREFETCHW / PREFETCHWT1 to their own feature bits, no longer gated on sse
 adr_id: ADR-0044
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0044 `prefetchw` / `prefetchwt1` 的门控从 `sse` 拆出
+# ADR-0044 `prefetchw` / `prefetchwt1` gating split out of `sse`
 
-- **状态**：Accepted（用户 2026-11-19 选「修 prefetchw 门控」，确认按本 ADR 全量开工；卡见 TC-050）
-- **日期**：2026-11-19
-- **影响范围**：`tools/cpus.dat`（`[isa]` 追加键、型号行）、`tools/insns.dat`（2 行 `feat`）、生成的 `lang_cpu_tables.h`；语言可见行为：`cpu sse` 与若干既有型号将不再接受这两条指令
-- **相关**：TC-050；来源是 `development-status.md`「未完成事项」的首条
+- **Status**: Accepted (the user chose "fix prefetchw gating" on 2026-11-19, confirming full implementation per this ADR; see card TC-050)
+- **Date**: 2026-11-19
+- **Scope**: `tools/cpus.dat` (new `[isa]` keys, model rows), `tools/insns.dat` (2 `feat` rows), the generated `lang_cpu_tables.h`; language-visible behavior: `cpu sse` and several existing models will no longer accept these two instructions
+- **Related**: TC-050; the source is the first entry of `development-status.md`'s "not done" list
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`0F 0D /1` 与 `/2` 两条是**互相独立的两条扩展**，与 SSE 无关：
+`0F 0D /1` and `/2` are **two mutually independent extensions**, unrelated to SSE:
 
-| 指令 | 编码 | 能力位 | 实际支持的处理器 |
+| Instruction | Encoding | Capability bit | Processors that actually support it |
 | --- | --- | --- | --- |
-| `prefetchw` | `0F 0D /1` | `CPUID.80000001H:ECX[8]`（3DNowPrefetch） | AMD K6-2 起；Intel Broadwell 起 |
-| `prefetchwt1` | `0F 0D /2` | `CPUID.(EAX=7,ECX=0):ECX[0]` | 只有 Intel Knights Landing（Xeon Phi x200） |
+| `prefetchw` | `0F 0D /1` | `CPUID.80000001H:ECX[8]` (3DNowPrefetch) | AMD K6-2 onward; Intel Broadwell onward |
+| `prefetchwt1` | `0F 0D /2` | `CPUID.(EAX=7,ECX=0):ECX[0]` | Only Intel Knights Landing (Xeon Phi x200) |
 
-现状是两条都写 `feat = sse`（`tools/insns.dat` 2107–2108 行），后果有三个：
+The current state is that both are written `feat = sse` (`tools/insns.dat` lines 2107–2108), with three consequences:
 
-1. **能编出跑不了的码**：`cpu pentium3` / `cpu k6-2`（无 SSE）编不出，但 `cpu sse` 这类写法会放行 `prefetchw`——而 PREFETCHW 与 SSE 毫无关系。
-2. **KNL 专有指令对所有型号开放**：`prefetchwt1` 现挂在 `sse` 上，任何带 SSE 的型号都能编，实际上只有 KNL 一条产品线支持。
-3. **同组三条不对称**：TC-049 把 `prefetch`（`0F 0D /0`）按 AMD 来源门控到 `amd3dnow`，另两条仍挂 `sse`。三条同编码族、三种来源，`syntax` §9.7 只能写一段「为什么不对称」的解释。
+1. **Code that cannot run gets assembled**: `cpu pentium3` / `cpu k6-2` (no SSE) can't assemble it, but `cpu sse`-style spellings let `prefetchw` through — and PREFETCHW has nothing to do with SSE.
+2. **A KNL-only instruction is open to every model**: `prefetchwt1` is currently hung on `sse`, so any SSE-capable model can assemble it, when in fact only the KNL product line supports it.
+3. **The three are asymmetric as a group**: TC-049 gated `prefetch` (`0F 0D /0`) to `amd3dnow` by its AMD origin, while the other two still hang on `sse`. Three same-family encodings, three origins; `syntax` §9.7 can only write a "why asymmetric" explanation.
 
-## 2. 决策
+## 2. Decision
 
-### D1 新增 `prefetchw` 键，`class = ortho`、`parent = -`、`min_bits = 32`
+### D1 Add a `prefetchw` key with `class = ortho`, `parent = -`, `min_bits = 32`
 
-`prefetchw` 是正交特性：Intel 侧它在 `avx2` 之后、AMD 侧它在 `mmx` 之后，没有一条公共父链能表达它。按 `cpus.dat` 头部规则，`ortho` 正是「不被父级包含」的类；父级写 `-`，与 `mmx` 同形。键只能**追加到 `[isa]` 段末**（位序即声明顺序，插入会改写已生成的掩码值）。
+`prefetchw` is an orthogonal feature: on the Intel side it comes after `avx2`, on the AMD side after `mmx`, and no common parent chain can express it. Per the `cpus.dat` header rules, `ortho` is precisely the "not included by any parent" class; the parent is written `-`, the same shape as `mmx`. The key can only be **appended to the end of the `[isa]` section** (bit order is declaration order; inserting would rewrite already-generated mask values).
 
-### D2 型号行按厂商文档补 `prefetchw`
+### D2 Add `prefetchw` to model rows per vendor documentation
 
-- **AMD**：`k6-2`、`k6-3`、`athlon`、`athlon-xp`、`k8`、`k10`、`bulldozer`、`piledriver`、`steamroller`、`excavator`、`zen`、`zen2`、`zen3`、`zen4`——K6-2 是 3DNow! 首发，PREFETCHW 同批提供。
-- **Intel**：`broadwell` 起（`broadwell`、`skylake`、`kabylake`、`coffeelake`、`skylake-avx512`、`cascadelake`、`icelake`、`cometlake`、`tigerlake`、`alderlake`、`raptorlake`、`sapphirerapids`）。`haswell` 及更早**不补**。
+- **AMD**: `k6-2`, `k6-3`, `athlon`, `athlon-xp`, `k8`, `k10`, `bulldozer`, `piledriver`, `steamroller`, `excavator`, `zen`, `zen2`, `zen3`, `zen4` — K6-2 is 3DNow!'s debut, and PREFETCHW shipped in the same batch.
+- **Intel**: from `broadwell` onward (`broadwell`, `skylake`, `kabylake`, `coffeelake`, `skylake-avx512`, `cascadelake`, `icelake`, `cometlake`, `tigerlake`, `alderlake`, `raptorlake`, `sapphirerapids`). `haswell` and earlier are **not** backfilled.
 
-### D3 `prefetchwt1` 单独建键，并新增 `knl` 型号行承载它
+### D3 Build a separate `prefetchwt1` key, and add a `knl` model row to carry it
 
-键 `prefetchwt1`（`ortho`、`parent = avx512f`、`min_bits = 64`）。因为**没有任何已登记型号支持它**，若不同时补型号行，这条指令将变成「谁也编不出来」——比现在更糟。故本批新增 `knl`（Intel Xeon Phi x200，2016）一行，`isa` 取 `x86-64,x87,mmx,avx2,avx512f,avx512cd,avx512er,avx512pf,prefetchw,prefetchwt1`。（KNL 无 `avx512bw/dq/vl`，这正是它在型号表里的辨识特征。）
+The key `prefetchwt1` (`ortho`, `parent = avx512f`, `min_bits = 64`). Because **no registered model supports it**, if a model row is not added at the same time, this instruction becomes "nobody can assemble it" — worse than now. So this batch adds one `knl` row (Intel Xeon Phi x200, 2016) with `isa` = `x86-64,x87,mmx,avx2,avx512f,avx512cd,avx512er,avx512pf,prefetchw,prefetchwt1`. (KNL lacks `avx512bw/dq/vl`, which is exactly its distinguishing feature in the model table.)
 
-### D4 数据行 `feat` 改为各自的键，`prefetch` 不动
+### D4 Change the data-row `feat` to each one's own key; `prefetch` unchanged
 
-`prefetchw` → `prefetchw`、`prefetchwt1` → `prefetchwt1`。`prefetch` 保持 `amd3dnow`：它确实只随 3DNow! 提供，原先的归属是对的。改完三条各挂各的来源，`syntax` §9.7 那段「不对称解释」改为「三条各自的来源」。
+`prefetchw` → `prefetchw`, `prefetchwt1` → `prefetchwt1`. `prefetch` keeps `amd3dnow`: it is indeed only provided with 3DNow!, so the original assignment was correct. After the change the three each hang on their own source, and `syntax` §9.7's "asymmetry explanation" becomes "each of the three's own source".
 
-### D5 不做「缺键时回退到父级」的通用机制
+### D5 No general "fall back to parent when the key is missing" mechanism
 
-不为这两条指令加任何特例回退。门控粒度就是键的粒度；要放宽就改型号行的 `isa` 列，不改匹配代码。
+No special-case fallback for these two instructions. The gating granularity is the key granularity; to relax it, edit the model row's `isa` column, not the matching code.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 备选 | 否决理由 |
+| Alternative | Why rejected |
 | --- | --- |
-| 维持 `sse`，只在文档里注明 | 现状能编出实机必 `#UD` 的码，文档注解决不了「静默错码」这个类别的问题（ADR-0041 已确立「模式/能力不符必须报错」的口径） |
-| 两条都挂 `amd3dnow` | Intel Broadwell 有 PREFETCHW 而无 3DNow!，反向上 KNL 也无 3DNow!；一条父链表达不了两家的正交位 |
-| 只加 `prefetchw`，`prefetchwt1` 继续挂 `sse` | 仍是错的（KNL 专有指令对所有型号开放），且留下「同一编码族三条指令两种门控粒度」的又一笔债 |
-| 新增 `knl` 但只给 `prefetchwt1` 一个键、`prefetchw` 仍挂 `sse` | 半途状态：AMD 侧 K6-2 编不出 PREFETCHW 的问题没解决 |
+| Keep `sse` and only note it in docs | The current state can assemble code that is guaranteed to `#UD` on real hardware; a doc note does not solve the "silent wrong code" category of problem (ADR-0041 already established the "mode/capability mismatch must error" stance) |
+| Hang both on `amd3dnow` | Intel Broadwell has PREFETCHW but not 3DNow!, and conversely KNL has no 3DNow! either; one parent chain cannot express two vendors' orthogonal bits |
+| Add only `prefetchw`, keep `prefetchwt1` on `sse` | Still wrong (a KNL-only instruction open to every model), and it leaves another debt of "three same-family instructions with two gating granularities" |
+| Add `knl` but give only `prefetchwt1` a key, keep `prefetchw` on `sse` | A halfway state: the AMD-side problem that K6-2 cannot assemble PREFETCHW remains unsolved |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**：三条 `0F 0D` 指令的门控与厂商能力位一一对应；`cpu pentium3` 之类不会再编出跑不了的码；`syntax` §9.7 的不对称解释可以删掉。
+**Positive**: the three `0F 0D` instructions' gating maps one-to-one to vendor capability bits; `cpu pentium3` and the like no longer assemble code that cannot run; `syntax` §9.7's asymmetry explanation can be deleted.
 
-**负面**（必须接受的）：
+**Negative** (must be accepted):
 
-1. **语言可见行为变化**：既有用户脚本若写 `cpu sse` + `prefetchw`，将开始报能力缺口。这是**故意的收紧**，须在 `development-status.md` 与 `development-log.md` 里写明，不能当 bug 修回去。
-2. **新增两个 `[isa]` 键** → 生成掩码的位序变化，`lang_cpu_tables.h` 全表重写（与每次新增键一样，diff 覆盖全体）。
-3. **新增 `knl` 型号行** → `cpus.dat` 61 → 62 行，`syntax` §9.3 的型号清单与 `check_doc_cpu_names.py` 的计数（159 names）要同步。
-4. `prefetchwt1` 从此只有 `cpu knl`（或显式 `cpu prefetchwt1`）可用，其余型号一律报缺口——包括 `cpu icelake`。这是事实，不是遗漏。
+1. **Language-visible behavior change**: existing user scripts that write `cpu sse` + `prefetchw` will start reporting a capability gap. This is a **deliberate tightening**; it must be recorded in `development-status.md` and `development-log.md`, not fixed back as a bug.
+2. **Two new `[isa]` keys** → the generated mask bit order changes, and `lang_cpu_tables.h` is rewritten wholesale (same as every key addition, the diff covers the whole table).
+3. **A new `knl` model row** → `cpus.dat` 61 → 62 rows, and `syntax` §9.3's model list plus `check_doc_cpu_names.py`'s count (159 names) must be synced.
+4. `prefetchwt1` is now only usable via `cpu knl` (or an explicit `cpu prefetchwt1`); every other model reports a gap — including `cpu icelake`. That is a fact, not an omission.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- SDM 或 AMD APM 修改 PREFETCHW 的 CPUID 归属，或 Intel 把 PREFETCHWT1 下放到 KNL 之外的型号（出现新的承载型号时，补型号行而不是改键）。
-- `cpus.dat` 增设「型号级特性位排除」机制时（当前只能靠不列键表达缺失）。
-- 若将来要求「同一键在 32/64 位分别可用」，`min_bits` 的单值语义要先扩。
+- The SDM or AMD APM changes PREFETCHW's CPUID assignment, or Intel pushes PREFETCHWT1 down to models beyond KNL (when a new carrier model appears, add a model row rather than changing the key).
+- `cpus.dat` adds a "model-level feature-bit exclusion" mechanism (currently absence can only be expressed by not listing the key).
+- If "the same key is available separately in 32/64 bits" is ever required, `min_bits`'s single-value semantics must be extended first.

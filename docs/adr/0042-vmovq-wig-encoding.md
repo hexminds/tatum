@@ -1,113 +1,113 @@
 ---
-title: vmovq 的内存形式改用 WIG 编码，拆开 GPR 与内存源的数据行
+title: Use WIG encoding for vmovq's memory forms and split the GPR and memory-source data rows
 adr_id: ADR-0042
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0042 vmovq 内存形式改用 WIG 编码
+# ADR-0042 vmovq memory forms switch to WIG encoding
 
-- **状态**：Accepted（用户 2026-11-19 选「修 `vmovq` 编码长度择优」）
-- **日期**：2026-11-19
-- **影响范围**：`tools/insns.dat` 的 VEX 段三行 → 五行；生成的指令表
-- **相关**：TC-044；差异在 TC-041 语料验收（ADR-0040）中发现，30 条字节差全部是同一个助记符
+- **Status**: Accepted (the user chose "fix `vmovq` encoding length selection" on 2026-11-19)
+- **Date**: 2026-11-19
+- **Scope**: the three VEX-section rows in `tools/insns.dat` → five; the generated instruction table
+- **Related**: TC-044; the difference was found in the TC-041 corpus acceptance (ADR-0040), where all 30 byte differences were the same mnemonic
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`VMOVQ` 在 SDM 里是**四个**编码，VEX 层分两组：
+`VMOVQ` has **four** encodings in the SDM, split into two groups at the VEX layer:
 
-| 形态 | 编码 | W 位 | 前缀长度 |
+| Form | Encoding | W bit | Prefix length |
 | --- | --- | --- | --- |
-| `VMOVQ xmm1, xmm2/m64` | `VEX.128.F3.0F.WIG 7E /r` | 忽略 | VEX2 |
-| `VMOVQ xmm1, r64` | `VEX.128.66.0F.W1 6E /r` | **必须 1** | VEX3 |
-| `VMOVQ xmm2/m64, xmm1` | `VEX.128.66.0F.WIG D6 /r` | 忽略 | VEX2 |
-| `VMOVQ r64, xmm1` | `VEX.128.66.0F.W1 7E /r` | **必须 1** | VEX3 |
+| `VMOVQ xmm1, xmm2/m64` | `VEX.128.F3.0F.WIG 7E /r` | ignored | VEX2 |
+| `VMOVQ xmm1, r64` | `VEX.128.66.0F.W1 6E /r` | **must be 1** | VEX3 |
+| `VMOVQ xmm2/m64, xmm1` | `VEX.128.66.0F.WIG D6 /r` | ignored | VEX2 |
+| `VMOVQ r64, xmm1` | `VEX.128.66.0F.W1 7E /r` | **must be 1** | VEX3 |
 
-Tatum 只写了两条，把「GPR 或内存」合成一行：
+Tatum only wrote two rows, merging "GPR or memory" into one:
 
 ```text
 vmovq  xmm,r64/m64   VEX.W.66.0F:6E/r   avx     ; 691
 vmovq  r64/m64,xmm   VEX.W.66.0F:7E/s   avx     ; 692
 ```
 
-这两行是照着 `vmovd` 的形状写的（686/687 行 `xmm,r32/m32` 与 `r32/m32,xmm`）。**`vmovd` 的合成是免费的**：它不需要 W 位，`VEX.66.0F:6E` 本来就是 VEX2。但 `vmovq` 必须加 `VEX.W` 才能表示 64 位，于是合成把内存操作数也拖进了 VEX3 前缀——**每个内存形式白白长 1 字节**。
+These two rows were written following `vmovd`'s shape (rows 686/687, `xmm,r32/m32` and `r32/m32,xmm`). **`vmovd`'s merge is free**: it doesn't need the W bit, and `VEX.66.0F:6E` is already VEX2. But `vmovq` must add `VEX.W` to express 64 bits, so the merge drags the memory operand into a VEX3 prefix too — **each memory form is 1 byte longer for nothing**.
 
-实测（NASM 3.02 与 Tatum 各在独立目录组装同一条语句）：
+Measured (NASM 3.02 and Tatum each assemble the same statement in separate directories):
 
-| 源 | NASM | Tatum（改前） |
+| Source | NASM | Tatum (before) |
 | --- | --- | --- |
 | `vmovq xmm0, [rax]` | `C5 FA 7E 00` | `C4 E1 F9 6E 00` |
 | `vmovq [rax], xmm0` | `C5 F9 D6 00` | `C4 E1 F9 7E 00` |
 | `vmovq xmm0, [rax+8]` | `C5 FA 7E 40 08` | `C4 E1 F9 6E 40 08` |
 | `vmovq [rax+rbx*2+8], xmm9` | `C5 79 D6 4C 58 08` | `C4 61 F9 7E 4C 58 08` |
 
-语义相同：`WIG`（W Ignore）的含义就是「这条编码不看 W 位」。真实语料 libjpeg-turbo SIMD 里，7,915 条可比较形态中 **30 条字节差全部是 `vmovq`**（`docs/comparison/libjpeg-turbo-corpus-2026-11.md` §6.3）。
+Same semantics: `WIG` (W Ignore) means "this encoding does not look at the W bit". In the real libjpeg-turbo SIMD corpus, among 7,915 comparable forms **all 30 byte differences are `vmovq`** (`docs/comparison/libjpeg-turbo-corpus-2026-11.md` §6.3).
 
-## 2. 决策
+## 2. Decision
 
-### D1 `xmm, r64/m64` 拆成两行
-
-```text
-vmovq  xmm,xmm       VEX.F3.0F:7E/r    avx   ; 既有，不动
-vmovq  xmm,m64       VEX.F3.0F:7E/r    avx   ; 新增
-vmovq  xmm,r64       VEX.W.66.0F:6E/r  avx   ; 原 691 收窄
-```
-
-`xmm,xmm` 与 `xmm,m64` 是同一编码的两行——**照抄 `movq` 的既有形状**（1361/1362 行 `movq xmm,xmm` 与 `movq xmm,m64` 都是 `SSE.F3.0F:7E/r`）。不新增 `xmm/m64` 这种合成类型词：合成类型词会把「XMM 与内存同编码」和「XMM 与内存不同编码」两种情况压成一种写法，将来再遇到 W 位差异还会踩同一个坑。
-
-### D2 `r64/m64, xmm` 同样拆两行
+### D1 Split `xmm, r64/m64` into two rows
 
 ```text
-vmovq  r64,xmm       VEX.W.66.0F:7E/s  avx   ; 原 692 收窄
-vmovq  m64,xmm       VEX.66.0F:D6/s    avx   ; 新增
+vmovq  xmm,xmm       VEX.F3.0F:7E/r    avx   ; existing, unchanged
+vmovq  xmm,m64       VEX.F3.0F:7E/r    avx   ; new
+vmovq  xmm,r64       VEX.W.66.0F:6E/r  avx   ; old 691 narrowed
 ```
 
-### D3 靠类型词区分，不引入「多匹配取最短」
+`xmm,xmm` and `xmm,m64` are two rows of the same encoding — **copied from `movq`'s existing shape** (rows 1361/1362, `movq xmm,xmm` and `movq xmm,m64` are both `SSE.F3.0F:7E/r`). Do not add a merged type word like `xmm/m64`: a merged type word would compress "XMM and memory share an encoding" and "XMM and memory differ" into one spelling, and the next time a W-bit difference appears it would hit the same trap.
 
-`r64` 与 `m64` 是互斥的类型词（一个是 GPR、一个是内存），匹配期按行序取首个相符者即可。**不需要**「同一语句多个形式都能匹配时取最短」的通用机制——那个机制要改匹配循环与发射两个环节，收益与本条无关（`development-status.md` 遗留表里「通用多匹配取最短」仍是明确不做项）。
+### D2 Split `r64/m64, xmm` into two rows too
 
-### D4 EVEX 三行本次不动
+```text
+vmovq  r64,xmm       VEX.W.66.0F:7E/s  avx   ; old 692 narrowed
+vmovq  m64,xmm       VEX.66.0F:D6/s    avx   ; new
+```
 
-693–695 行同样把 `r64/m64` 合成一处，理论上 EVEX 侧的 `m64` 形式也是 `WIG`（`EVEX.128.F3.0F.WIG 7E` / `EVEX.128.66.0F.WIG D6`）。不动的理由：
+### D3 Distinguish via type words; do not introduce "shortest of multiple matches"
 
-1. **长度无差**：EVEX 前缀恒为 4 字节，W 位只改一个 bit；
-2. 只在 `xmm16`+ 或带掩码/装饰符时才走到 EVEX，需要另一套对拍用例（`{k}{z}`、`NM` 装饰符规则、`.T4`/`.T8` 元组），与本条「长度择优」不是同一个议题；
-3. W 位差异不改语义（同样是 `WIG` 语义可覆盖的部分），风险等级低于字节差。
+`r64` and `m64` are mutually exclusive type words (one is a GPR, the other memory), so the match phase takes the first matching row in row order. **No** general "pick the shortest when multiple forms match" mechanism is needed — that mechanism would touch both the match loop and emission, and its payoff is unrelated to this decision (`development-status.md`'s backlog still lists "general shortest-of-multiple-matches" as an explicit non-item).
 
-列为后续项，登记在 `development-status.md` 遗留表。
+### D4 Leave the three EVEX rows unchanged this time
 
-### D5 报错文案与失败路径不变
+Rows 693–695 also merge `r64/m64` in one place, and in theory the EVEX-side `m64` forms are also `WIG` (`EVEX.128.F3.0F.WIG 7E` / `EVEX.128.66.0F.WIG D6`). Reasons for not touching them:
 
-拆分后类型词更窄，`vmovq xmm0, eax` 仍然没有任何形式可匹配，仍然报 `operand type mismatch`（既有断言 `asm_fail` 一条不改）。
+1. **No length difference**: the EVEX prefix is always 4 bytes, and the W bit only flips one bit;
+2. EVEX is only reached with `xmm16`+ or with masking/decorators, which needs a different set of diff cases (`{k}{z}`, the `NM` decorator rules, the `.T4`/`.T8` tuples) — a different topic from this decision's "length selection";
+3. The W-bit difference doesn't change semantics (it is likewise covered by `WIG` semantics), a lower risk than the byte difference.
 
-## 3. 备选方案与否决理由
+Listed as a follow-up, logged in the `development-status.md` backlog.
 
-| 方案 | 否决理由 |
+### D5 Error message and failure path unchanged
+
+After the split the type words are narrower, so `vmovq xmm0, eax` still matches no form and still reports `operand type mismatch` (the existing `asm_fail` assertion is untouched).
+
+## 3. Alternatives and why they were rejected
+
+| Option | Why rejected |
 | --- | --- |
-| 保留合成行，在发射端「内存操作数时改发 VEX2」 | 一行数据要表达「GPR 走 W1、内存走 WIG」两种前缀，只能靠发射端按操作数种类分支——把数据表的表达能力问题写成代码里的特例 |
-| 引入通用「多匹配取最短」 | 改动面覆盖匹配循环与发射，收益只有这一条；且会改变大量未知语句的择优结果，与「不主动重排既有编码」相冲突 |
-| 直接照 NASM 改成 `xmm, xmm/m64` 合成词 | Tatum 类型词表里没有 `xmm/m64`；新增会把「同编码」与「异编码」两种情况混在一处（见 D1） |
-| 连 EVEX 一起拆 | 见 D4：长度无差、验证面另算，混进来会让本次的验收判据变模糊 |
+| Keep the merged row and "emit VEX2 for a memory operand" at emission | One data row would have to express two prefixes ("GPR goes W1, memory goes WIG"), achievable only by branching on the operand kind at emission — turning a data-table expressiveness problem into a code special case |
+| Introduce the general "shortest of multiple matches" | The change surface covers the match loop and emission, for a payoff of exactly this one item; it would also change selection results for a large number of unknown statements, conflicting with "don't actively reorder existing encodings" |
+| Copy NASM and change to a `xmm, xmm/m64` merged word | Tatum's type-word table has no `xmm/m64`; adding it would mix the "same encoding" and "different encoding" cases in one place (see D1) |
+| Split the EVEX rows too | See D4: no length difference and a separate validation surface; mixing it in would blur this decision's acceptance criterion |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- `vmovq` 全部 9 个内存形态与 NASM 逐字节一致，语料那 30 条差异归零；
-- 每个内存形式省 1 字节；libjpeg-turbo 语料里 `vmovq` 出现 30 次，累计省 30 字节（约 0.003%——**这条改动的价值不在体积，而在「不该有的差异没有了」**，让后续对拍的 `same` 率成为可靠信号）；
-- 数据表回归「一种编码一行」的形状，`vmovq` 与 `movq` 结构对齐。
+- All 9 memory forms of `vmovq` are byte-identical to NASM; the corpus's 30 differences go to zero;
+- Each memory form saves 1 byte; `vmovq` appears 30 times in the libjpeg-turbo corpus, saving 30 bytes in total (about 0.003% — **this change's value is not the size but "the spurious difference is gone"**, making the diff rate a reliable signal from here on);
+- The data table returns to the "one encoding per row" shape; `vmovq` aligns structurally with `movq`.
 
-**负面 / 风险**
+**Negative / risks**
 
-- 形式数 2285 → 2287（+2 行）。`first_form` 索引不变（按助记符建表）。
-- `vmovq` 在 `bits 32`/`bits 16` 下的内存形式字节同样变化——这是**正确的**修正（那两个模式下 VEX 前缀照样可用），但任何依赖旧字节的外部快照都要更新。
-- 若将来 SDM 修订 `VMOVQ` 的 WIG 形式，D1/D2 的两行编码要同步。
+- Form count 2285 → 2287 (+2 rows). The `first_form` index is unchanged (built per mnemonic).
+- `vmovq`'s memory-form bytes in `bits 32`/`bits 16` also change — this is the **correct** fix (the VEX prefix is still usable in those modes), but any external snapshot that depends on the old bytes must be updated.
+- If the SDM ever revises `VMOVQ`'s WIG forms, D1/D2's rows must be updated to match.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 引入「同一语句多形式匹配时择优」的通用机制（届时 D3 的理由过期）；
-- EVEX 侧开始做字节级对拍（届时 D4 应一并处理）；
-- `insns.dat` 引入合成类型词（`xmm/m64` 一类），届时 D1 的形状要重新评估。
+- A general "select among multiple matching forms" mechanism is introduced (at which point D3's rationale expires);
+- Byte-level diffing begins on the EVEX side (at which point D4 should be handled together);
+- `insns.dat` introduces merged type words (like `xmm/m64`), at which point D1's shape must be re-evaluated.

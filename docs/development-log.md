@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.430
+version: 0.431
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -8450,6 +8450,30 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   parentheses, brackets or commas. `0035` and `0036` stay unquoted.
 - **Indexes**: the master table in `docs/adr/README.md` (1.175 → 1.176) and `digests/0001-0050.md`
   (0.4 → 0.5) carry the English titles for these ten rows; untranslated rows stay Chinese. 41 of 236
+  ADRs are now English.
+- **Verification**: `check_docs`, `doc_version --check`, `gen_test_docs --check`,
+  `gen_diag_codes --check`, `check_doc_cpu_names`, `check_insn_tables`, `check_lexer_dfa`,
+  `check_doc_links`, `check_context_budget`, `gen_context_map --check`, `gen_ai_index --check`,
+  `format.py --check` — all green.
+
+## 2026-12-13 ADR batch 0040–0049 translated to English (TC-342)
+
+- **Scope**: ten ADRs, `0040-preproc-nasm-parity` through `0049-lang-macro-parity-decisions` — the
+  NASM preprocessor-parity cluster and the object-format series (`.nolist` and silent `%undef`, the
+  32-bit register-availability check, `vmovq` WIG encoding, 3DNow! suffix encoding, `prefetchw`
+  feature bits, Win64 COFF output, the symbol `type` directive, Mach-O 64 output, 32-bit object
+  formats, and the `lang macro` parity decisions). `docs/zh-Hans/adr/` untouched; no mirror typo
+  turned up this batch, so nothing rides along as a defect fix.
+- **Parity**: all ten match their mirrors on line, heading, fence, bullet, table-row and blank-line
+  counts.
+- **Encoding and object-format tokens are the content.** `0042`/`0043` carry opcode bytes and the
+  `kind=10` encoding-kind record; `0045`–`0048` carry the object-format field names and the
+  `win64`/`macho64`/`elf32`/`win32`/`macho32` format decisions. Those stay verbatim; only the prose
+  around them changes language.
+- **One title is double-quoted**: only `0049` carries a colon (`P13 language-side alignment: …`),
+  and an unquoted `title: …: …` fails `docs:build`. The other nine titles stay unquoted.
+- **Indexes**: the master table in `docs/adr/README.md` (1.176 → 1.177) and `digests/0001-0050.md`
+  (0.5 → 0.6) carry the English titles for these ten rows; untranslated rows stay Chinese. 51 of 236
   ADRs are now English.
 - **Verification**: `check_docs`, `doc_version --check`, `gen_test_docs --check`,
   `gen_diag_codes --check`, `check_doc_cpu_names`, `check_insn_tables`, `check_lexer_dfa`,

@@ -1,142 +1,142 @@
 ---
-title: 新增 macho64（Mach-O x86-64）目标文件输出
+title: Add macho64 (Mach-O x86-64) object file output
 adr_id: ADR-0047
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0047 `-f macho64`：Mach-O x86-64 目标文件输出
+# ADR-0047 `-f macho64`: Mach-O x86-64 object file output
 
-- **状态**：Accepted（2026-11-19 落地，TC-055）
-- **日期**：2026-11-19
-- **影响范围**：`src/lang_obj.{c,h}`（第三个 writer）、`src/cli.c`（`-f` 取值）、`src/lang_asm.c`（32 位绝对寻址的诊断）、`tests/compare_nasm/`（新对拍脚本）、`docs/design-object-files.md`、`docs/syntax-v0.1.md`；语言可见行为：新增一个 `-f` 取值，且该格式下部分重定位报错
-- **相关**：`roadmap` §12 的 P9（ELF64 已完成 TC-053 之前的批次，COFF AMD64 见 ADR-0045，符号 `type` 见 ADR-0046）；本条是 P9 的最后一项
+- **Status**: Accepted (landed 2026-11-19, TC-055)
+- **Date**: 2026-11-19
+- **Scope**: `src/lang_obj.{c,h}` (third writer), `src/cli.c` (`-f` values), `src/lang_asm.c` (diagnostic for 32-bit absolute addressing), `tests/compare_nasm/` (new comparison script), `docs/design-object-files.md`, `docs/syntax-v0.1.md`; language-visible behavior: a new `-f` value, and some relocations error out under this format
+- **Related**: `roadmap` §12 P9 (ELF64 completed in the batches before TC-053, COFF AMD64 see ADR-0045, symbol `type` see ADR-0046); this is the last item of P9
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`LangObj` IR 是格式无关的，前两个 writer（`bin`/`elf64`、`win64`）已经证明「只增 writer」这条路可行。Mach-O 与前两者有四处实质差异，不是换个魔数就能糊过去：
+The `LangObj` IR is format-agnostic, and the first two writers (`bin`/`elf64`, `win64`) have already proven the "just add a writer" path works. Mach-O has four substantive differences from the other two, not something a magic-number swap can paper over:
 
-1. **头部是「头 + 加载命令」而不是「头 + 节表」**。节挂在 `LC_SEGMENT_64` 里，`nsects` 个 80 字节的节头紧随其后；没有符号时连 `LC_SYMTAB` 都不发。
-2. **重定位挂在节上**，每条 8 字节：`int32 addr` + 打包的 `info`（`symnum` 低 24 位、`pcrel` bit24、`length` bit25–26、`extern` bit27、`type` bit28–31）。类型只有三种可用：`UNSIGNED`(0)、`SIGNED`(1)、`BRANCH`(2)。
-3. **32 位绝对寻址整个不接受**。`mov eax, sym`、`dd sym`、`dw sym`、`[abs sym]` 在 `nasm -f macho64` 下**一律**报 `Mach-O 64-bit format does not support 32-bit absolute addresses`；ld64 同样拒绝（64 位镜像布局下 32 位绝对地址不可链接）。
-4. **节名是「段名 + 节名」两级**，各 16 字节；`.text`/`.data`/`.bss`/ `.rodata` 有公认映射，其余名字 NASM 直接拒收（要两段式 `section __DATA,mysec`）。
+1. **The header is "header + load commands" rather than "header + section table"**. Sections hang under `LC_SEGMENT_64`, with `nsects` 80-byte section headers immediately following; when there are no symbols, `LC_SYMTAB` is not emitted at all.
+2. **Relocations hang on the section**, each 8 bytes: `int32 addr` + a packed `info` (`symnum` low 24 bits, `pcrel` bit24, `length` bits 25–26, `extern` bit27, `type` bits 28–31). Only three types are available: `UNSIGNED`(0), `SIGNED`(1), `BRANCH`(2).
+3. **32-bit absolute addressing is entirely unsupported**. `mov eax, sym`, `dd sym`, `dw sym`, `[abs sym]` under `nasm -f macho64` **all** report `Mach-O 64-bit format does not support 32-bit absolute addresses`; ld64 rejects them too (32-bit absolute addresses are unlinkable under the 64-bit image layout).
+4. **Section names are two-level "segment + section"**, 16 bytes each; `.text`/`.data`/`.bss`/`.rodata` have recognized mappings, and NASM rejects all other names outright (requiring the two-part `section __DATA,mysec`).
 
-### 实测基线（`nasm -f macho64`，NASM 3.02）
+### Measured baseline (`nasm -f macho64`, NASM 3.02)
 
-三节用例（`call g` / `mov eax,[g+8]` / `mov rbx,[rel g+16]` / `ret` + `dq g` + `rodata`）：
+Three-section case (`call g` / `mov eax,[g+8]` / `mov rbx,[rel g+16]` / `ret` + `dq g` + `rodata`):
 
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| 头 | `magic 0xfeedfacf`、`cputype 0x01000007`、`cpusubtype 3`、`filetype 1`（MH_OBJECT）、`flags 0` |
-| 加载命令 | `ncmds 2`：`LC_SEGMENT_64`(0x19, 312) + `LC_SYMTAB`(0x2, 24) |
-| 段 | `segname ""`、`vmaddr 0`、`vmsize 0x28`（Σ 节大小）、`fileoff 368`（=32+336）、`filesize 40`（Σ progbits）、`maxprot=initprot=7` |
-| 节 | `__text/__TEXT` 20 字节 `flags 0x80000700`、`__data/__DATA` 16 `0x300`、`__const/__TEXT` 4 `0x0` |
-| 符号 | `local1`(N_SECT) → `f`(N_SECT\|N_EXT) → `gv`(同) → `g`(N_UNDF\|N_EXT) |
-| 重定位 | `__text` 三条按 addr **降序**：`0xe SIGNED`、`0x7 SIGNED`、`0x1 BRANCH`；`__data` 一条 `UNSIGNED`（len=3，8 字节） |
+| Header | `magic 0xfeedfacf`, `cputype 0x01000007`, `cpusubtype 3`, `filetype 1` (MH_OBJECT), `flags 0` |
+| Load commands | `ncmds 2`: `LC_SEGMENT_64`(0x19, 312) + `LC_SYMTAB`(0x2, 24) |
+| Segment | `segname ""`, `vmaddr 0`, `vmsize 0x28` (Σ section sizes), `fileoff 368` (=32+336), `filesize 40` (Σ progbits), `maxprot=initprot=7` |
+| Sections | `__text/__TEXT` 20 bytes `flags 0x80000700`, `__data/__DATA` 16 `0x300`, `__const/__TEXT` 4 `0x0` |
+| Symbols | `local1`(N_SECT) → `f`(N_SECT\|N_EXT) → `gv`(same) → `g`(N_UNDF\|N_EXT) |
+| Relocations | `__text` three entries in **descending** addr order: `0xe SIGNED`, `0x7 SIGNED`, `0x1 BRANCH`; `__data` one `UNSIGNED` (len=3, 8 bytes) |
 
-另外四条实测事实：`__text` 无重定位时 `flags 0x80000400`（少了 `LOC_RELOC|EXT_RELOC` 两位）；完全没有符号时**不发** `LC_SYMTAB`；`nasm` 的节 `align` 字段恒 0；纯 `.bss` 源也会带一个 `size 0` 的 `__text`。
+Four more measured facts: `__text` without relocations has `flags 0x80000400` (missing the `LOC_RELOC|EXT_RELOC` bits); with no symbols at all, `LC_SYMTAB` is **not** emitted; `nasm`'s section `align` field is always 0; a pure `.bss` source also gets a `size 0` `__text`.
 
-## 2. 决策
+## 2. Decision
 
-### D1 格式名取 `macho64`
+### D1 The format name is `macho64`
 
-NASM 的 32 位变体叫 `macho32`，别名 `macho`。沿用 `-f macho64` 这个名字，`macho`/`macho32` **不占名**，留给将来的 32 位输出（P10）。`LangAsmFormat` 追加 `LANG_FMT_MACHO64`，`cli.c` 的 `-f` 解析与错误文案同步。
+NASM's 32-bit variant is called `macho32`, aliased `macho`. We keep the name `-f macho64`, and `macho`/`macho32` **do not take names**, left for future 32-bit output (P10). `LangAsmFormat` gains `LANG_FMT_MACHO64`, and `cli.c`'s `-f` parsing and error text are synchronized.
 
-### D2 只支持 `bits 64`
+### D2 Only `bits 64` is supported
 
-与 win64 同一口径：`bits 16`/`bits 32` 报 `format 'macho64' requires bits 64`，不做「自动当 64 位」的猜测。
+Same policy as win64: `bits 16`/`bits 32` report `format 'macho64' requires bits 64`, with no "assume 64-bit automatically" guessing.
 
-### D3 单个 `LC_SEGMENT_64`，`segname` 为空
+### D3 A single `LC_SEGMENT_64`, with an empty `segname`
 
-MH_OBJECT 的惯例是一个无名段覆盖全文件：`vmaddr = 0`、`vmsize = 末节 addr + 末节 size`（含 zerofill 与节间填充）、`fileoff = 32 + sizeofcmds`、`filesize = 各节文件占用之和`（含垫在首节前的对齐填充）、`maxprot = initprot = 7`。节头紧随 `LC_SEGMENT_64`，每节 80 字节。
+The MH_OBJECT convention is a single unnamed segment covering the whole file: `vmaddr = 0`, `vmsize = last section addr + last section size` (including zerofill and inter-section padding), `fileoff = 32 + sizeofcmds`, `filesize = sum of each section's file footprint` (including alignment padding before the first section), `maxprot = initprot = 7`. Section headers immediately follow `LC_SEGMENT_64`, 80 bytes each.
 
-**节地址与文件偏移都按节 `align` 上抬**（`.text`/可执行节 16、其余 8），`addr` 是节在地址空间里的偏移、`offset` 是节在文件里的偏移，两者用同一个对齐值，段内的映射关系才自洽；`align` 字段写 `log2(align)`，zerofill 节的 `offset = 0`。
+**Section addresses and file offsets are both bumped up by the section `align`** (`.text`/executable sections 16, others 8). `addr` is the section's offset in address space, `offset` is its offset in the file, and the two use the same alignment value so the mapping within the segment stays consistent; the `align` field stores `log2(align)`, and a zerofill section has `offset = 0`.
 
-**与 NASM 的刻意差异**：`nasm -f macho64` 把每节的 `align` 一律写 0、节与节之间不留缝隙，因此 `addr`/`offset`/`vmsize`/`filesize` 都更小。本实现取「真实对齐 + 填零」：产物对链接器更友好（ld64 反正会自己对齐），且与 elf64/win64 writer 的现有口径一致。代价是这四个字段不可与 NASM 对拍，对拍脚本按 D6 的口径跳过它们。同理，纯 `.bss` 源**不补** `size 0` 的 `__text`（NASM 会补一个），空源则只发一个 `nsects = 0` 的段命令。
+**Deliberate difference from NASM**: `nasm -f macho64` writes every section's `align` as 0 and leaves no gap between sections, so `addr`/`offset`/`vmsize`/`filesize` are all smaller. This implementation takes "real alignment + zero padding": the output is friendlier to the linker (ld64 aligns itself anyway), and it is consistent with the existing policy of the elf64/win64 writers. The cost is these four fields cannot be compared against NASM, and the comparison script skips them per D6's policy. Likewise, a pure `.bss` source does **not** get a `size 0` `__text` added (NASM adds one), and an empty source emits only a segment command with `nsects = 0`.
 
-### D4 节名映射：四个公认名 + 其余落到 `__DATA`
+### D4 Section name mapping: four recognized names + everything else falls to `__DATA`
 
-| IR 节名 | 段名 | 节名 | 节类型位 |
+| IR section | Segment | Section | Section type bits |
 | --- | --- | --- | --- |
 | `.text` | `__TEXT` | `__text` | `S_REGULAR \| PURE_INSTRUCTIONS \| SOME_INSTRUCTIONS` |
 | `.data` | `__DATA` | `__data` | `S_REGULAR` |
-| `.bss` | `__DATA` | `__bss` | `S_ZEROFILL`（`offset = 0`，不进文件字节） |
+| `.bss` | `__DATA` | `__bss` | `S_ZEROFILL` (`offset = 0`, not in file bytes) |
 | `.rodata` | `__TEXT` | `__const` | `S_REGULAR` |
-| 其余 `.foo` | `__DATA`（IR 带 `SHF_EXECINSTR` 则 `__TEXT`） | `__foo` | 按 IR 的类型与旗标 |
+| other `.foo` | `__DATA` (`__TEXT` if the IR carries `SHF_EXECINSTR`) | `__foo` | per the IR's type and flags |
 
-额外的位：节内有重定位时置 `LOC_RELOC|EXT_RELOC`（NASM 同）；`PURE_INSTRUCTIONS|SOME_INSTRUCTIONS` 只给可执行节。
+Extra bits: when a section has relocations, set `LOC_RELOC|EXT_RELOC` (same as NASM); `PURE_INSTRUCTIONS|SOME_INSTRUCTIONS` only for executable sections.
 
-**与 NASM 的刻意差异**：NASM 对未知名要求两段式 `section __DATA,mysec`，单名一律报 `unknown section name`。本实现按上表自动映射——理由是本项目的 `section <name>` 只有一段，若照抄 NASM 就等于让自定义节在 macho64 下不可用，破坏「同一份源跨格式」。节名（含 `__` 前缀与 NUL）超过 16 字节时报 `section name '__…' is longer than 15 characters in Mach-O`，**不静默截断**（截断会让两个不同的节撞名）。
+**Deliberate difference from NASM**: NASM requires the two-part `section __DATA,mysec` for unknown names, and reports `unknown section name` for any single name. This implementation maps automatically per the table above — the reason is this project's `section <name>` has only one part, so copying NASM would make custom sections unusable under macho64, breaking "one source across formats". A section name (including the `__` prefix and NUL) over 16 bytes reports `section name '__…' is longer than 15 characters in Mach-O`, with **no silent truncation** (truncation would let two different sections collide on the same name).
 
-### D5 重定位类型映射；32 位绝对寻址报错
+### D5 Relocation type mapping; 32-bit absolute addressing errors out
 
-| 内部类型 | Mach-O 类型 | `pcrel` | `length` |
+| Internal type | Mach-O type | `pcrel` | `length` |
 | --- | --- | --- | --- |
-| `R_X86_64_64` | `UNSIGNED`(0) | 0 | 3（8 字节） |
-| `R_X86_64_PC32` | `SIGNED`(1) | 1 | 2（4 字节） |
-| `R_X86_64_PLT32` | `BRANCH`(2) | 1 | 2（4 字节） |
-| `R_X86_64_32` / `32S` / `16` / `8` | 无 | — | **发射阶段报错** |
+| `R_X86_64_64` | `UNSIGNED`(0) | 0 | 3 (8 bytes) |
+| `R_X86_64_PC32` | `SIGNED`(1) | 1 | 2 (4 bytes) |
+| `R_X86_64_PLT32` | `BRANCH`(2) | 1 | 2 (4 bytes) |
+| `R_X86_64_32` / `32S` / `16` / `8` | none | — | **errors at emission** |
 
-诊断（带行列号）：
+Diagnostic (with line and column):
 
 ```text
 tatum: a.asm:4:13: error: Mach-O (macho64) has no 32-bit absolute relocation;
 use a 64-bit absolute or RIP-relative form
 ```
 
-理由与 ADR-0045 D4 同：ld64 本身拒绝 32 位绝对地址（64 位镜像里不可链接），报错是对的；放在发射期而不是 writer 是为了保住源码位置。
+Same rationale as ADR-0045 D4: ld64 itself rejects 32-bit absolute addresses (unlinkable in a 64-bit image), so the error is correct; placing it at emission rather than in the writer is to preserve the source location.
 
-**加数不重写**（与 COFF 同一结论，理由不同）：Mach-O 的重定位没有显式 addend 字段，加数就是被重定位字段里的值；`X86_64_RELOC_SIGNED` 的语义是「从**指令末尾**起的 32 位位移」，即 `S + A − (P + 4)`，与 COFF 的 `REL32` 一致。实测也印证：`mov eax,[g+8]` 的 disp 字段就是 `08 00 00 00`，不折 −4。
+**The addend is not rewritten** (same conclusion as COFF, different reason): Mach-O relocations have no explicit addend field, the addend is the value already in the relocated field; the `X86_64_RELOC_SIGNED` semantics is "a 32-bit displacement from the **end of the instruction**", i.e. `S + A − (P + 4)`, consistent with COFF's `REL32`. The measurement confirms it: `mov eax,[g+8]`'s disp field is exactly `08 00 00 00`, not folded by −4.
 
-### D6 符号表：`nlist_64`，本地在前，无符号则不发 `LC_SYMTAB`
+### D6 Symbol table: `nlist_64`, locals first, no `LC_SYMTAB` when there are no symbols
 
-- `nlist_64` 16 字节：`n_strx u32`、`n_type u8`、`n_sect u8`、`n_desc u16`、`n_value u64`；
-- `n_type`：本地定义 `N_SECT`(0x0e)、全局定义 `N_SECT|N_EXT`(0x0f)、未定义 `N_UNDF|N_EXT`(0x01)；`n_sect` 为 1 基节号，未定义为 0；
-- 顺序：**本地定义 → 全局定义 → 未定义**（NASM 实测就是这个分组，与 ELF 的「LOCAL 连续在前」同一个理由）；
-- `n_desc` 恒 0（NASM 同；库序号留给链接期）；
-- 字符串表以 `\0` 开头，符号名依次追加，不去重（与 ELF writer 现状一致）；
-- **完全没有符号时不发 `LC_SYMTAB`**（NASM 同）。
+- `nlist_64` is 16 bytes: `n_strx u32`, `n_type u8`, `n_sect u8`, `n_desc u16`, `n_value u64`;
+- `n_type`: local definition `N_SECT`(0x0e), global definition `N_SECT|N_EXT`(0x0f), undefined `N_UNDF|N_EXT`(0x01); `n_sect` is the 1-based section number, 0 for undefined;
+- Order: **local definitions → global definitions → undefined** (NASM's measured grouping is exactly this, the same reason as ELF's "LOCAL contiguous first");
+- `n_desc` always 0 (same as NASM; library ordinal left to link time);
+- The string table starts with `\0`, appends symbol names in order, no deduplication (consistent with the ELF writer's status quo);
+- **When there are no symbols at all, `LC_SYMTAB` is not emitted** (same as NASM).
 
-`st_size` 在 Mach-O 里的对应物：`nlist_64` 没有 size 字段，`type` 指令声明的函数/对象在 Mach-O 侧**没有落点**，接受但不产生字节差异（见 D7）。
+The `st_size` counterpart in Mach-O: `nlist_64` has no size field, so functions/objects declared by the `type` directive have **no landing spot** on the Mach-O side, accepted but producing no byte difference (see D7).
 
-### D7 `type` 指令对 macho64 无影响
+### D7 The `type` directive has no effect on macho64
 
-Mach-O 的符号表没有「函数/对象」类型位（那是 COFF `Type` 与 ELF `st_info` 才有的概念）。`type` 在 `-f macho64` 下**不报错**，只是不产生任何字节——与 `-f win64` 下 `object` 写 0 同一取舍：同一份源要能跨格式编译，格式表达不了的属性就静默降级，写进文档。
+Mach-O's symbol table has no "function/object" type bit (that concept exists only in COFF `Type` and ELF `st_info`). `type` under `-f macho64` does **not error**, it just produces no bytes — the same trade-off as `object` writing 0 under `-f win64`: one source must compile across formats, and attributes a format cannot express are silently degraded, recorded in the docs.
 
-### D8 节内重定位按 `addr` 升序写出
+### D8 Relocations within a section are written in ascending `addr` order
 
-NASM 的 `__text` 重定位实测是**降序**（`0xe`、`0x7`、`0x1`，即创建顺序的倒序）。本实现在 writer 里对每节的重定位做一次**稳定**排序（插入排序，同 `offset` 的多条保持发射顺序），按 `r_address` 升序落盘。
+NASM's measured `__text` relocations are **descending** (`0xe`, `0x7`, `0x1`, i.e. the reverse of creation order). This implementation performs one **stable** sort on each section's relocations in the writer (insertion sort, multiple entries at the same `offset` keep their emission order), written to disk in ascending `r_address` order.
 
-理由是升序有两个实际好处：一是与 elf64/win64 两个 writer 的观感一致（那边的顺序就是地址顺序），二是重定位表按地址有序时肉眼核对与 `otool -rv` 逐行对照都不必来回跳。与 NASM 的顺序差异不影响链接语义（重定位表本身是集合），对拍脚本按集合比较。
+The reason for ascending order has two practical benefits: first, it matches the look of the elf64/win64 writers (their order is address order), and second, an address-ordered relocation table means manual checks and line-by-line `otool -rv` comparison never need to jump back and forth. The order difference from NASM does not affect link semantics (the relocation table is a set), and the comparison script compares as sets.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 格式名用 `macho` | 与 NASM 相反（`macho` 是 32 位），将来做 32 位输出时无名字可用 |
-| 未知节名照 NASM 一样报错 | 本项目的 `section <name>` 只有一段，报错等于自定义节在 macho64 下不可用，破坏跨格式 |
-| 节名超 16 字节时截断 | 两个不同的节会撞成同名节，静默错链接 |
-| 32 位绝对重定位写 `UNSIGNED` + `length 2` | ld64 拒绝（`32-bit absolute addressing is not supported`），写出来也是废文件 |
-| 把加数改写成 `field − 4`（照抄 ELF） | `SIGNED` 的语义是「从指令末尾起」，多减 4 会让位移整体偏 4 字节 |
-| 逐节发多个 `LC_SEGMENT_64` | MH_OBJECT 惯例是一个无名段；多发只会让产物更难比、收益为零 |
-| 用 `LC_DYSYMTAB` 标局部符号区间 | MH_OBJECT 不要求，NASM 也不发；多发一条命令徒增失败面 |
-| 节的 `align` 照抄 NASM（恒 0、节间不留缝隙） | 三个 writer 的对齐口径会分叉；且产物把「16 字节对齐的代码」声明成 1 字节对齐，链接器仍要重排，等于把责任推给下游 |
-| 重定位照 NASM 的创建顺序（实测是降序） | 与 elf64/win64 的观感相反，核对重定位表要来回跳；顺序对链接语义无影响，改成升序零代价 |
+| Format name `macho` | Opposite of NASM (`macho` is 32-bit), leaving no name for future 32-bit output |
+| Unknown section names error out like NASM | This project's `section <name>` has only one part, so erroring would make custom sections unusable under macho64, breaking cross-format |
+| Truncate section names over 16 bytes | Two different sections would collide on the same name, a silent mislink |
+| Write 32-bit absolute relocations as `UNSIGNED` + `length 2` | ld64 rejects (`32-bit absolute addressing is not supported`), so the output would be a wasted file |
+| Rewrite the addend as `field − 4` (copy ELF) | `SIGNED`'s semantics is "from the end of the instruction", so subtracting 4 would shift the whole displacement by 4 bytes |
+| Emit multiple `LC_SEGMENT_64`, one per section | The MH_OBJECT convention is a single unnamed segment; more commands only make the output harder to compare, with zero benefit |
+| Use `LC_DYSYMTAB` to mark the local symbol range | MH_OBJECT does not require it, and NASM does not emit it; one more command just widens the failure surface |
+| Copy NASM's section `align` (always 0, no inter-section gap) | The three writers' alignment policies would fork; and the output declares "16-byte-aligned code" as 1-byte-aligned, so the linker must still rearrange, pushing the responsibility downstream |
+| Relocations in NASM's creation order (measured as descending) | Opposite of the elf64/win64 look, requiring jumping back and forth to check the relocation table; the order has no link-semantics effect, and switching to ascending costs nothing |
 
-## 4. 后果
+## 4. Consequences
 
-- `lang_obj.c` 新增约 300 行 `lang_obj_write_macho64()`；`LangObj` IR 不动（节名映射在 writer 内做，不进 IR——IR 的节名是语言层概念）。
-- `lang_asm.c` 新增一条发射期诊断（32 位绝对寻址），与 ADR-0045 D4 的 8/16 位诊断共用同一个调用点，按格式分派文案。
-- `cli.c` 的 `-f` 增加取值；`lang_run.c` 的 writer 分派加一路。
-- **验证口径**：不能整文件逐字节对拍——D3 的对齐策略与 D8 的重定位顺序两处刻意不同，`vmsize`/`filesize`/`addr`/`offset`/`align` 因此全部错位。新增 `tests/compare_nasm/macho_struct.py` 比五组事实：头字段（`magic` 到 `sizeofcmds`）、单个无名段的 `vmaddr`/`maxprot`/`initprot`、节的 `(sectname, segname, size, flags, 字节)`、重定位**集合** `(节名, 节内 offset, pcrel, length, extern, type, 目标符号名)`、符号**集合** `(名字, n_type, 节名, 节内 value = n_value − 节 addr)`。
-- 文档：`design-object-files.md` 增 §8（Mach-O）；`syntax-v0.1.md` 的 `-f` 取值与「32 位绝对寻址在 macho64 下不可用」。
-- **不做的事**：不做 `macho32`、不做 `LC_DYSYMTAB`/`LC_BUILD_VERSION`/ `LC_UUID`、不做 `X86_64_RELOC_GOT*`/`SUBTRACTOR`/`SIGNED_1/2/4`、不做 `@rpath` 之类的 dyld 语义。
+- `lang_obj.c` gains ~300 lines of `lang_obj_write_macho64()`; the `LangObj` IR is untouched (section name mapping is done inside the writer, not in the IR — IR section names are a language-level concept).
+- `lang_asm.c` gains one emission-time diagnostic (32-bit absolute addressing), sharing the same call site as ADR-0045 D4's 8/16-bit diagnostic, dispatching the text by format.
+- `cli.c`'s `-f` gains a value; `lang_run.c`'s writer dispatch gains one branch.
+- **Verification policy**: no whole-file byte-for-byte comparison — D3's alignment policy and D8's relocation order are two deliberate differences, so `vmsize`/`filesize`/`addr`/`offset`/`align` are all out of alignment. A new `tests/compare_nasm/macho_struct.py` compares five groups of facts: header fields (`magic` through `sizeofcmds`), the single unnamed segment's `vmaddr`/`maxprot`/`initprot`, each section's `(sectname, segname, size, flags, bytes)`, the relocation **set** `(section, in-section offset, pcrel, length, extern, type, target symbol name)`, and the symbol **set** `(name, n_type, section, in-section value = n_value − section addr)`.
+- Docs: `design-object-files.md` gains §8 (Mach-O); `syntax-v0.1.md`'s `-f` values and "32-bit absolute addressing is unavailable under macho64".
+- **Not done**: no `macho32`, no `LC_DYSYMTAB`/`LC_BUILD_VERSION`/`LC_UUID`, no `X86_64_RELOC_GOT*`/`SUBTRACTOR`/`SIGNED_1/2/4`, no dyld semantics like `@rpath`.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-1. 需要产出 `macho32` 或链接期符号（`LC_DYSYMTAB` 的局部/外部区间）时。
-2. 需要在 macOS 上真正链接运行时（本机无 ld64，只能结构对拍；一旦有真机验证，D5 的加数结论要复核）。
-3. NASM 的 `macho64` 产物结构发生变化时（`reference/sources.md` 的基线版本升级）。
+1. When `macho32` or link-time symbols (the local/external ranges of `LC_DYSYMTAB`) need to be produced.
+2. When a runtime actually needs to be linked on macOS (no ld64 locally, only structural comparison; once real-machine verification exists, D5's addend conclusion must be re-checked).
+3. When NASM's `macho64` output structure changes (the baseline version in `reference/sources.md` is upgraded).

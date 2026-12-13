@@ -1,115 +1,115 @@
 ---
-title: 新增 win64（COFF AMD64）目标文件输出
+title: Adopt a win64 (COFF AMD64) object file output
 adr_id: ADR-0045
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0045 `-f win64`：COFF AMD64 目标文件输出
+# ADR-0045 `-f win64`: COFF AMD64 object file output
 
-- **状态**：Accepted（用户 2026-11-19 选「全量开工」，本条按 §2 的 D1–D6 落地；卡见 TC-053，实测校正见 D6 的 `VirtualSize`/填充说明）
-- **日期**：2026-11-19
-- **影响范围**：`src/lang_obj.{c,h}`（新 writer）、`src/cli.c`（`-f` 取值）、`src/lang_asm.c`（「是否对象模式」的判据、8/16 位重定位的诊断）、`docs/design-object-files.md`、`docs/syntax-v0.1.md`；语言可见行为：新增一个 `-f` 取值，且该格式下 `bits 16/32` 与 8/16 位符号重定位报错
-- **相关**：`roadmap` §12 的 P9（ELF64 已完成，COFF/Mach-O 留待后续）
+- **Status**: Accepted (the user chose "go with full implementation" on 2026-11-19, landing D1–D6 of §2 per this ADR; see card TC-053, and the measured `VirtualSize`/padding correction in D6)
+- **Date**: 2026-11-19
+- **Scope**: `src/lang_obj.{c,h}` (new writer), `src/cli.c` (`-f` value), `src/lang_asm.c` (the "object mode" predicate, the 8/16-bit relocation diagnostics), `docs/design-object-files.md`, `docs/syntax-v0.1.md`; language-visible behavior: a new `-f` value, and `bits 16/32` and 8/16-bit symbol relocations error under this format
+- **Related**: `roadmap` §12 P9 (ELF64 already done, COFF/Mach-O deferred)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`lang_obj` 的 IR 已经是格式无关的（节缓冲 + 符号表 + 重定位表），`bin` 与 `elf64` 两个 writer 消费同一 IR，`lang_obj.h` 的注释就写着「后续格式（COFF/Mach-O）只增 writer」。但真正加 COFF 时有四个不是「只增 writer」就能糊过去的问题：
+`lang_obj`'s IR is already format-agnostic (section buffers + symbol table + relocation table), the `bin` and `elf64` writers both consume the same IR, and `lang_obj.h`'s comment literally says "later formats (COFF/Mach-O) only add a writer". But actually adding COFF surfaces four problems that are not just "add a writer":
 
-1. **`lang_asm.c` 里 20 处 `format == LANG_FMT_ELF64`** 在表达「这是对象模式，允许未定义符号、要发重定位」。多一个格式后，这些判断要么逐个改成「非 bin」，要么收敛成一个判据——不改就会出现「win64 下符号被当常量、静默编错」。
-2. **COFF 没有显式加数**。ELF 用 `.rela.*` 存 `r_addend`，COFF 的重定位项只有「偏移 + 符号下标 + 类型」，加数隐含在被重定位字段里。好在现有发射点的字段值天然就是加数（见 §2 D3 的表）。
-3. **COFF AMD64 没有 8/16 位重定位**。`reloc_type_for_width()` 会为 8/16 位符号字段产出 `R_X86_64_8/16`，这两种在 COFF 里无对应类型，必须报错而不是猜一个。
-4. **NASM 的 `-f win64` 不可整文件对拍**。实测一份三行源（`call g` / `mov eax,[g]` / `ret`）产出的 223 字节里含 `TimeDateStamp = 0x6AFEE116` 与一个记录绝对路径的 `.file` 符号——同一份源在不同时刻、不同目录下字节不同。逐字节对拍这个口径在这里**用不了**。
+1. **The 20 `format == LANG_FMT_ELF64` sites in `lang_asm.c`** express "this is object mode, undefined symbols are allowed, relocations must be emitted". With one more format these checks must either be rewritten one by one to "not bin", or converge into one predicate — otherwise "symbols under win64 get treated as constants and silently mis-assembled".
+2. **COFF has no explicit addend**. ELF stores `r_addend` in `.rela.*`; a COFF relocation entry only has "offset + symbol index + type", with the addend implicit in the relocated field. Fortunately the field value at the existing emission points is naturally the addend (see the §2 D3 table).
+3. **COFF AMD64 has no 8/16-bit relocations**. `reloc_type_for_width()` produces `R_X86_64_8/16` for 8/16-bit symbol fields, and these two have no COFF counterpart, so it must error rather than guess one.
+4. **NASM's `-f win64` cannot be compared file-for-file**. A measured three-line source (`call g` / `mov eax,[g]` / `ret`) produces 223 bytes containing `TimeDateStamp = 0x6AFEE116` and a `.file` symbol recording an absolute path — the same source produces different bytes at different times and in different directories. Byte-for-byte comparison as a criterion is **unusable** here.
 
-实测基线（`nasm -f win64`，同上三行）：
+Measured baseline (`nasm -f win64`, same three lines):
 
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| 文件头 | Machine `0x8664`、1 个节、`SizeOfOptionalHeader = 0` |
-| `.text` | `VirtualSize 0`、`SizeOfRawData 13`、`PointerToRawData 60`、`Flags 0x60500020` |
-| 重定位 | `off=0x01 type=0x04`（REL32，`call g`）、`off=0x08 type=0x02`（ADDR32，`mov eax,[g]`） |
-| 符号 | `.file`（含 aux）、`.text`（STATIC + aux）、`.absolut`、`g`（EXTERNAL, sec 0）、`f`（EXTERNAL, sec 1） |
+| File header | Machine `0x8664`, 1 section, `SizeOfOptionalHeader = 0` |
+| `.text` | `VirtualSize 0`, `SizeOfRawData 13`, `PointerToRawData 60`, `Flags 0x60500020` |
+| Relocations | `off=0x01 type=0x04` (REL32, `call g`), `off=0x08 type=0x02` (ADDR32, `mov eax,[g]`) |
+| Symbols | `.file` (with aux), `.text` (STATIC + aux), `.absolut`, `g` (EXTERNAL, sec 0), `f` (EXTERNAL, sec 1) |
 
-## 2. 决策
+## 2. Decision
 
-### D1 格式名取 `win64`，不取 `coff`
+### D1 The format name is `win64`, not `coff`
 
-NASM 里 `-f coff` 是 **32 位 i386 COFF**，`-f win64` 才是 64 位 COFF。既然 `bin`/`elf64` 已经沿用 NASM 的名字，这里继续沿用：`-f win64` 表示 COFF AMD64；`coff`（i386）**不占名**，留给将来的 32 位输出（P10）。
+In NASM `-f coff` is **32-bit i386 COFF**, and `-f win64` is 64-bit COFF. Since `bin`/`elf64` already follow NASM's names, keep following them here: `-f win64` means COFF AMD64; `coff` (i386) is **not taken**, reserved for the future 32-bit output (P10).
 
-`LangAsmFormat` 追加 `LANG_FMT_WIN64`，`cli.c` 的 `-f` 解析与错误文案（`expected 'bin' or 'elf64'`）同步加一项。
+`LangAsmFormat` adds `LANG_FMT_WIN64`, and `cli.c`'s `-f` parsing and error text (`expected 'bin' or 'elf64'`) add one item in sync.
 
-### D2 只支持 `bits 64`，其他模式直接报错
+### D2 Only `bits 64` is supported, other modes error directly
 
-COFF AMD64 只有 64 位一种解释。`-f win64` 遇到 `bits 16` / `bits 32` 时报 `format 'win64' requires bits 64`，**不做**「自动当 64 位」的猜测——本项目的既有口径是模式不符必须报错（ADR-0041 之后一致）。
+COFF AMD64 has only one interpretation, 64-bit. `-f win64` reports `format 'win64' requires bits 64` when it sees `bits 16` / `bits 32`, and does **not** guess "treat as 64-bit" — the project's existing stance is that a mode mismatch must error (consistent since ADR-0041).
 
-### D3 加数不重写；writer 只做类型映射
+### D3 The addend is not rewritten; the writer only maps types
 
-现有发射点写进字段的值已经是加数，COFF 链接器正是把字段当加数：
+The value written into the field at the existing emission points is already the addend, and the COFF linker treats the field as the addend:
 
-| 内部类型（ELF 常量） | 发射时字段 | 现有 ELF 加数 | COFF 类型 | 折进字段的值 |
+| Internal type (ELF constant) | Emitted field | Existing ELF addend | COFF type | Value folded into the field |
 | --- | --- | --- | --- | --- |
-| `R_X86_64_64` | `field`（用户加数） | `field` | `ADDR64`（`0x01`） | 不变 |
-| `R_X86_64_32` / `32S` | `field` / `disp` | 同字段 | `ADDR32`（`0x02`） | 不变 |
-| `R_X86_64_PC32` | `field` | `field − 4` | `REL32`（`0x04`） | 不变 |
-| `R_X86_64_PLT32` | `field` | `field − 4` | `REL32`（`0x04`） | 不变 |
+| `R_X86_64_64` | `field` (user addend) | `field` | `ADDR64` (`0x01`) | unchanged |
+| `R_X86_64_32` / `32S` | `field` / `disp` | same field | `ADDR32` (`0x02`) | unchanged |
+| `R_X86_64_PC32` | `field` | `field − 4` | `REL32` (`0x04`) | unchanged |
+| `R_X86_64_PLT32` | `field` | `field − 4` | `REL32` (`0x04`) | unchanged |
 
-关键点在 PC 相对两条：ELF 的 `A = field − 4` 是因为公式是 `S + A − P`；COFF 的 `REL32` 公式是 `S + A − (P + 4)`，字段里的 `field` 直接就是 A。两条路径算出的最终位移相同（`S + field − (P + 4)`），所以**不需要改写字段**，只把类型换成 `REL32`、丢掉那个 `−4`。
+The key point is the two PC-relative rows: ELF's `A = field − 4` is because the formula is `S + A − P`; COFF's `REL32` formula is `S + A − (P + 4)`, and the `field` in the field is directly A. Both paths compute the same final displacement (`S + field − (P + 4)`), so the field does **not** need rewriting — just change the type to `REL32` and drop the `−4`.
 
-对外部类型 `sym` 字段（`section_sym` 之外）一律映射到 `LangObjSym` 的符号下标；重定位项的 `sym` 字段在 COFF 里就是符号表下标（1 基、0 是空符号），与 IR 的下标语义一致，不需要再转。
+For the external-type `sym` field (other than `section_sym`), map uniformly to the `LangObjSym` symbol index; the relocation entry's `sym` field in COFF is the symbol table index (1-based, 0 is the null symbol), which matches the IR's index semantics, so no further conversion is needed.
 
-### D4 8/16 位重定位在**匹配/发射阶段**报错，不留给 writer
+### D4 8/16-bit relocations error at the **match/emit stage**, not deferred to the writer
 
-`R_X86_64_8` / `R_X86_64_16` 在 COFF AMD64 无对应类型。报错点在 `reloc_type_for_width()` 的调用方（`-f win64` 且宽度 < 32 且带符号时），诊断带源码位置：
+`R_X86_64_8` / `R_X86_64_16` have no COFF AMD64 counterpart. The error point is the caller of `reloc_type_for_width()` (`-f win64` and width < 32 and with a symbol), and the diagnostic carries the source location:
 
 ```text
 tatum: a.asm:7:5: error: COFF (win64) has no 16-bit relocation; widen the field or use -f elf64
 ```
 
-放在发射期而不是写文件期的理由：写文件期已经丢了行列号，用户拿不到「哪一行」。这与 BUG-021「唯一形式被门控排除时静默零字节」的教训同源。
+The reason to place it at the emit stage rather than the write stage: the write stage has already lost line/column, so the user cannot get "which line". This is the same root as BUG-021's lesson, "silent zero bytes when the only form is gated out".
 
-### D5 符号表：不复制 NASM 的 `.file` 与时间戳
+### D5 Symbol table: do not copy NASM's `.file` and timestamp
 
-- **不写** `TimeDateStamp`（写 0）、**不写** `.file` 符号与 aux：这两项让产物不可复现，而本项目所有产物都要能做 diff。NASM 写 `0x6AFEE116` 与源码绝对路径，属于它的可复现性缺口，不是我们要对齐的行为。
-- **每个节一个 STATIC 节符号 + 1 个 aux 节定义**（Length、重定位数、行号数 0、Checksum 0、Number 0、Selection 0）：这是链接器做 `SECTION`/`SECREL` 重定位与 `/Gy` 折叠时要读的信息，NASM 也这么写。
-- 符号分类：`section < 0` → `IMAGE_SYM_CLASS_EXTERNAL`(2) + 节号 0；`global` → EXTERNAL + 节号；其余本地符号 → `IMAGE_SYM_CLASS_STATIC`(3)
-  + 节号。`syms[0]` 是空符号（18 字节全 0）。
-- 名字 ≤ 8 字节直接内联；超过则写 `/偏移` 并把名字放进字符串表（表尾长度字段含自身 4 字节）。
+- **Do not write** `TimeDateStamp` (write 0), **do not write** the `.file` symbol and aux: these two make the output non-reproducible, and every output of this project must be diffable. NASM writing `0x6AFEE116` and the source absolute path is its reproducibility gap, not a behavior we align with.
+- **One STATIC section symbol per section + 1 aux section definition** (Length, relocation count, line-number count 0, Checksum 0, Number 0, Selection 0): this is the information the linker reads for `SECTION`/`SECREL` relocations and `/Gy` folding, and NASM writes it too.
+- Symbol classification: `section < 0` → `IMAGE_SYM_CLASS_EXTERNAL`(2) + section number 0; `global` → EXTERNAL + section number; other local symbols → `IMAGE_SYM_CLASS_STATIC`(3)
+  + section number. `syms[0]` is the null symbol (18 bytes of 0).
+- Names ≤ 8 bytes are inlined directly; longer names are written as `/offset` with the name put into the string table (the trailing length field includes its own 4 bytes).
 
-### D6 节映射与验证口径
+### D6 Section mapping and verification criterion
 
-| IR 节 | COFF 特征 |
+| IR section | COFF characteristics |
 | --- | --- |
-| `PROGBITS` 且名以 `.text` 开头 | `CNT_CODE \| MEM_EXECUTE \| MEM_READ`，`6` 字节对齐特征按 `align` 折算 |
-| 其它 `PROGBITS` | `CNT_INITIALIZED_DATA \| MEM_READ \| MEM_WRITE` |
-| `NOBITS` | `CNT_UNINITIALIZED_DATA \| MEM_READ \| MEM_WRITE`，`PointerToRawData = 0` |
+| `PROGBITS` whose name starts with `.text` | `CNT_CODE \| MEM_EXECUTE \| MEM_READ`, with the 6-byte alignment characteristic derived from `align` |
+| Other `PROGBITS` | `CNT_INITIALIZED_DATA \| MEM_READ \| MEM_WRITE` |
+| `NOBITS` | `CNT_UNINITIALIZED_DATA \| MEM_READ \| MEM_WRITE`, `PointerToRawData = 0` |
 
-`VirtualSize` 恒 0（对象文件，与 NASM 一致）；`SizeOfRawData` 对 `PROGBITS` 写实际字节数、对 `NOBITS` 写节大小且 `PointerToRawData = 0`。**不做任何填充**：实测 NASM 把各节数据首尾相接（13 字节的 `.text` 之后立刻是重定位表，`PointerToRawData` 不按 4 对齐），本实现照此，避免为「看起来整齐」引入与基线不一致的字节。
+`VirtualSize` is always 0 (object file, same as NASM); `SizeOfRawData` writes the actual byte count for `PROGBITS` and the section size for `NOBITS` with `PointerToRawData = 0`. **Do no padding**: measured NASM lays section data back-to-back (the 13-byte `.text` is immediately followed by the relocation table, and `PointerToRawData` is not 4-aligned), and this implementation follows suit, avoiding introducing bytes that diverge from the baseline "for tidiness".
 
-**验证不做整文件逐字节对拍**（D5 已说明原因），改为三段结构对拍：节字节、重定位三元组 `(offset, 类型, 目标符号名)`、全局符号 `(名字, 节号, 值)` 全部与 `nasm -f win64` 相等；用 Python 解析两个 `.obj` 后比较（脚本进 `tests/`，不进 CTest 的逐字节族，单独一条 CTest）。
+**Verification does not do file-level byte-for-byte comparison** (the reason is given in D5); instead it does a three-part structural comparison: section bytes, relocation triples `(offset, type, target symbol name)`, and global symbols `(name, section number, value)` all equal to `nasm -f win64`; parse the two `.obj` files with Python and compare (the script goes into `tests/`, not into CTest's byte-for-byte family, as a separate CTest entry).
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 格式名用 `coff` 表示 64 位 | 与 NASM 相反（NASM 的 `coff` 是 i386），将来做 32 位输出时无名字可用 |
-| 把加数写进 `.reloc` 之外的附加结构 | COFF 格式里没有这个字段，链接器不认 |
-| 复制 NASM 的 `.file` 与时间戳以换取逐字节一致 | 产物不可复现；且 `TimeDateStamp` 每次不同，逐字节对拍本身就不成立 |
-| 8/16 位重定位留到 writer 再报错 | 丢失源码位置，诊断质量低于 `09-operations` 的要求 |
-| 引入 `LangRelocKind` 抽象层，两个 writer 各自映射 | 20 处发射点全部要改，收益只是命名更中性；本版先用 ELF 常量做内部规范，代价是 `lang_obj.h` 里要注明「类型值是内部规范，不是磁盘格式」 |
+| Name the format `coff` to mean 64-bit | Opposite of NASM (NASM's `coff` is i386), leaving no name for the future 32-bit output |
+| Write the addend into an extra structure outside `.reloc` | COFF has no such field, and the linker does not accept it |
+| Copy NASM's `.file` and timestamp for byte-for-byte parity | Output is non-reproducible; and `TimeDateStamp` differs each time, so byte-for-byte comparison does not hold in the first place |
+| Defer the 8/16-bit relocation error to the writer | Loses the source location, diagnostic quality below `09-operations`'s requirement |
+| Introduce a `LangRelocKind` abstraction layer, each writer maps its own | All 20 emission points must change, and the gain is only a more neutral naming; this version uses ELF constants as the internal norm, at the cost of noting in `lang_obj.h` that "type values are an internal norm, not a disk format" |
 
-## 4. 后果
+## 4. Consequences
 
-- **`lang_asm.c` 的判据收敛**：新增 `static bool lang_fmt_is_obj(LangAsmFormat)`（`!= LANG_FMT_BIN`），把 20 处 `== LANG_FMT_ELF64` 改为它。这是本 ADR 里唯一触及编码器的地方，且是纯判据替换，不改任何字节。
-- **新增诊断**：`format 'win64' requires bits 64`、`COFF (win64) has no
-  8/16-bit relocation`。
-- **文档**：`design-object-files.md` 增 COFF 节；`syntax-v0.1.md` 的 `-f` 取值补 `win64`；`development-status.md` 的格式矩阵加一列。
-- **不做的事**：不实现 32 位 i386 COFF、不实现 `.drectve` / `.seh` 等 MSVC 伪指令、不实现 `/Gy` 函数级折叠、不写行号表（`NumberOfLinenumbers` 恒 0）。
+- **`lang_asm.c`'s predicate converges**: add `static bool lang_fmt_is_obj(LangAsmFormat)` (`!= LANG_FMT_BIN`), and change the 20 `== LANG_FMT_ELF64` sites to it. This is the only place this ADR touches the encoder, and it is a pure predicate swap, changing no bytes.
+- **New diagnostics**: `format 'win64' requires bits 64`, `COFF (win64) has no
+  8/16-bit relocation`.
+- **Docs**: `design-object-files.md` gains a COFF section; `syntax-v0.1.md`'s `-f` value adds `win64`; `development-status.md`'s format matrix gains a column.
+- **Not done**: no 32-bit i386 COFF, no MSVC directives such as `.drectve` / `.seh`, no `/Gy` function-level folding, no line-number table (`NumberOfLinenumbers` always 0).
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-1. 需要产出 32 位 COFF（`-f coff`）或 Mach-O 时——那时才值得引入 `LangRelocKind` 抽象层。
-2. 需要行号表或 `.seh` 展开信息时（异常处理的链接需求）。
-3. NASM 的 COFF 产物格式发生不兼容变化时（`reference/sources.md` 记的基线版本变了）。
+1. When 32-bit COFF (`-f coff`) or Mach-O output is needed — only then is it worth introducing the `LangRelocKind` abstraction layer.
+2. When a line-number table or `.seh` unwind info is needed (a linking requirement for exception handling).
+3. When NASM's COFF output format changes incompatibly (the baseline version recorded in `reference/sources.md` changed).

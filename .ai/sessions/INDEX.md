@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 331 份：当前 160 份，归档 171 份。
+> 收录 332 份：当前 161 份，归档 171 份。
 
-### 2026-12（160 份）
+### 2026-12（161 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-13 | `SESSION-20261213-11` | ADR English translation batch 5 (0040-0049) | [SESSION-20261213-11.md](SESSION-20261213-11.md) |
 | 2026-12-13 | `SESSION-20261213-10` | ADR English translation batch 4 (0030-0039) | [SESSION-20261213-10.md](SESSION-20261213-10.md) |
 | 2026-12-13 | `SESSION-20261213-09` | ADR English translation batch 3 (0020-0029) | [SESSION-20261213-09.md](SESSION-20261213-09.md) |
 | 2026-12-13 | `SESSION-20261213-08` | ADR English translation batch 2 (0010-0019) | [SESSION-20261213-08.md](SESSION-20261213-08.md) |
