@@ -1,34 +1,34 @@
 ---
-title: 传统前端（preproc）也支持 -l，输出预处理清单
+title: The classic frontend (preproc) also supports -l and emits a preprocessor listing
 adr_id: ADR-0070
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0070 传统前端（preproc）也支持 `-l`，输出预处理清单
+# ADR-0070 The classic frontend (preproc) also supports `-l`, emitting a preprocessor listing
 
-- **状态**：Accepted（funnyddq 2026-11-22 选定：`-l` 两个前端都接受，传统前端输出「行号 + 展开后语句 + 宏展开链」的预处理清单，不含地址与机器码；不新增选项、不隐式切换前端。CLI 契约变更，按 `process/change-control.md` §1 属 L2，要 ADR + 任务卡 TC-104）
-- **日期**：2026-11-22
-- **影响范围**：`src/cli.c`（`CL007` 拦截点、`-l` 与 `-M` 互斥、帮助文案）、`src/preproc.c` / `src/preproc.h`（来源状态与清单渲染）、`docs/keywords.md` §7、`docs/syntax-v0.1.md` §9.5.1、`docs/03-requirements.md`（FR-99）、`docs/07-traceability.md`
-- **相关**：ADR-0064（`--line-markers` 的展开链形态与去重键）、ADR-0060（lang 清单的 stats 口径）、ADR-0028（清单的 symbols/xref）、ADR-0051 / FR-97
+- **Status**: Accepted (funnyddq 2026-11-22 chose: `-l` is accepted by both frontends; the classic frontend emits a preprocessor listing of "line number + expanded statement + macro expansion chain" without addresses or machine code; no new option, no implicit frontend switch. A CLI contract change, L2 under `process/change-control.md` §1, requiring an ADR + task card TC-104)
+- **Date**: 2026-11-22
+- **Impact**: `src/cli.c` (`CL007` interception point, `-l`/`-M` mutual exclusion, help text), `src/preproc.c` / `src/preproc.h` (source state and listing rendering), `docs/keywords.md` §7, `docs/syntax-v0.1.md` §9.5.1, `docs/03-requirements.md` (FR-99), `docs/07-traceability.md`
+- **Related**: ADR-0064 (the expansion-chain shape and dedup key of `--line-markers`), ADR-0060 (the stats basis of the lang listing), ADR-0028 (symbols/xref of the listing), ADR-0051 / FR-97
 
-## 1. 背景
+## 1. Background
 
-`-l` 现在硬性要求 `--frontend=lang`：
+`-l` currently hard-requires `--frontend=lang`:
 
 ```
 $ tatum -l out.lst a.tasm
-tatum: error[CL007]: --list requires --frontend=lang      # rc=2，还打印整篇 usage
+tatum: error[CL007]: --list requires --frontend=lang      # rc=2, also prints the full usage
 ```
 
-`docs/keywords.md` §7 把它写成有意契约：「`-l` 只在 lang 前端且真正汇编时有效：输出逐语句的清单（行号、段内地址、机器码字节、规范化源码）」。
+`docs/keywords.md` §7 records this as an intentional contract: "`-l` is only valid under the lang frontend and a real assembly: it emits a per-statement listing (line number, section offset, machine-code bytes, normalized source)".
 
-问题在于**这个契约把「清单」等同于「汇编清单」**，而传统前端（默认前端）根本不是汇编器——它只做文本展开。用户的实际需求是「预处理完了，我想看展开结果对应回源码哪一行」，这在传统前端上是常态诉求（宏差错、`%rep` 展开异常、`%include` 之后行号错位）。
+The problem is that **this contract equates "listing" with "assembly listing"**, while the classic frontend (the default frontend) is not an assembler at all—it only does text expansion. The user's actual need is "I preprocessed it, now I want to see which source line the expansion maps back to", which is a routine request on the classic frontend (macro mistakes, odd `%rep` expansion, line-number drift after `%include`).
 
-传统前端**并不缺行号**，缺的是把它渲染成清单：
+The classic frontend **is not missing line numbers**; what it lacks is rendering them as a listing:
 
 ```
 $ tatum --line-markers a.tasm
@@ -38,91 +38,91 @@ $ tatum --line-markers a.tasm
     db 1
 ```
 
-`--line-markers` 已经给出「展开后文本 + 逻辑行号 + 展开链」，但它是 `%line` 指令形态（为喂给下游汇编器设计），不是可读清单；而且它是**去重**的（同一 文件+行+链 只发一次，ADR-0064 D3），一对多的展开（`%rep` 一轮多行、一行展开成多行）在 marker 上分不开。
+`--line-markers` already yields "expanded text + logical line number + expansion chain", but it is in the shape of `%line` directives (designed to feed a downstream assembler), not a readable listing; and it **deduplicates** (the same file+line+chain is emitted once, ADR-0064 D3), so one-to-many expansions (one `%rep` round covering several lines, one line expanding to several) cannot be told apart on markers.
 
-## 2. 决策
+## 2. Decision
 
-### D1 `-l` 两个前端都接受，内容按前端分两类
+### D1 `-l` is accepted by both frontends, with content split by frontend
 
-| 前端 | 清单是 | 有地址/字节 | 有符号/交叉引用 |
+| Frontend | The listing is | Has addresses/bytes | Has symbols/cross-reference |
 | --- | --- | --- | --- |
-| `lang` | 汇编清单（现状不变） | 有 | 有 |
-| `preproc` | **预处理清单**（本 ADR 新增） | **无** | **无** |
+| `lang` | assembly listing (unchanged) | yes | yes |
+| `preproc` | **preprocessor listing** (new in this ADR) | **no** | **no** |
 
-删掉 `cli.c` 里 `--list requires --frontend=lang` 那条 `CL007` 调用点（`--dump-tokens`、`--format` 两条**保留**）。不新增诊断码。
+Remove the `CL007` call site in `cli.c` for `--list requires --frontend=lang` (the two for `--dump-tokens` and `--format` are **kept**). No new diagnostic code.
 
-理由是**诚实优先于对称**：预处理阶段没有段布局、没有编码，编不出地址与字节；给不出来就不假装给。两边同名同选项、内容按阶段如实不同，比新增 `--list-expanded` 少一个用户要记的开关（见 §4 被否方案）。
+The reason is that **honesty beats symmetry**: the preprocess stage has no section layout and no encoding, so it cannot produce addresses or bytes; if it cannot, it should not pretend it can. Same name and same option on both sides, with content honestly differing by stage, costs one fewer switch for users to remember than adding `--list-expanded` (see the rejected alternatives in §4).
 
-### D2 预处理清单的格式
+### D2 Format of the preprocessor listing
 
 ```
 ; tatum preprocessed listing for <input>
 ; frontend preproc
-; file <当前文件>
+; file <current file>
     1      bits 16
     2      start:
     4          db 3        ; "m"
     5      db 1
 ```
 
-- 列：`%5d` 行号 + 两个空格 + **展开后语句原样**（保留其原有前导空白）。
-- **文件切换打 `; file <path>`**：`%include` 之后行号从 1 重新开始，只有行号列会分不清是哪份文件。进 `%include` 与退回主文件各打一次，语义与 `--line-markers` 的 `%line ... "<file>"` 同源。
-- 行尾：仅当该语句处在宏/`%rep` 展开中时追加 `; <展开链>`，链文本沿用 `marker_chain_text()` 的形态（`"m" "@2" "outer"`，最内层在前，ADR-0064 D1）。**行尾注释里只有一个 `;` 由清单自己写**，语句原文若带保留型注释会出现第二个 `;`——清单不是可重汇编的输入，允许这种歧义，但链用双引号包住，肉眼可分。
-- 空行不列：清单列的是「语句」，与 lang 侧一致；因此行号可以跳跃，也会因 `%rep` / 宏展开而重复出现（**重复是正确行为**，不是 bug）。
-- 无 `; symbols` / `; xref` / `; stats` 三节：预处理阶段没有符号表与交叉引用，一节都不写，不留空节。
-- 头部第二行 `; frontend preproc` 是**区分两类清单的唯一标识**，下游脚本靠它分流，不靠文件名。
+- Columns: `%5d` line number + two spaces + **the expanded statement verbatim** (keeping its original leading whitespace).
+- **File switches print `; file <path>`**: after `%include` the line number restarts at 1, and only a line-number column would not tell you which file it is. Print once on entering `%include` and once on returning to the main file, with the same provenance as `%line ... "<file>"` in `--line-markers`.
+- Line end: append `; <expansion chain>` only when the statement is inside a macro/`%rep` expansion; the chain text follows the shape of `marker_chain_text()` (`"m" "@2" "outer"`, innermost first, ADR-0064 D1). **Only one `;` in the trailing comment is written by the listing itself**; if the statement text carries a preserved comment there will be a second `;`—the listing is not reassemblable input and allows that ambiguity, but the chain is wrapped in double quotes so the eye can separate them.
+- Blank lines are not listed: the listing lists "statements", consistent with the lang side; therefore line numbers can jump and can repeat due to `%rep` / macro expansion (**repetition is correct behavior**, not a bug).
+- No `; symbols` / `; xref` / `; stats` sections: the preprocess stage has no symbol table and no cross-reference, so none of the sections is written, not even as empty.
+- The second header line `; frontend preproc` is the **sole identifier separating the two listing kinds**; downstream scripts branch on it, not on the filename.
 
-### D3 来源状态与 `--line-markers` 解耦
+### D3 Source state is decoupled from `--line-markers`
 
-`mark_output_line()` 现在第一件事就是 `if (!pp->line_markers) return;`，清单要来源就不能搭在这条路径上。`PP` 新增三个字段 `src_line` / `src_file` / `src_chain`，在**每条输出语句渲染前**无条件更新（**不去重**——去重键是 marker 的语义，不是清单的语义：`%rep` 同一行的两轮在清单里必须是两行）。
+`mark_output_line()` currently starts with `if (!pp->line_markers) return;`, so the listing cannot ride that path to get its provenance. `PP` gains three fields `src_line` / `src_file` / `src_chain`, updated unconditionally **before each output statement is rendered** (**no dedup**—the dedup key is marker semantics, not listing semantics: two rounds of the same `%rep` line must be two lines in the listing).
 
-`mark_output_line()` 改为读这三个字段再来决定要不要发 `%line`、要不要去重。去重语义与去重键**一个字不动**（ADR-0064 D3 仍成立）。
+`mark_output_line()` is changed to read these three fields and then decide whether to emit `%line` and whether to deduplicate. The dedup semantics and the dedup key **do not change by one word** (ADR-0064 D3 still holds).
 
-### D4 `-l` 与 `-M` 互斥
+### D4 `-l` and `-M` are mutually exclusive
 
-`-M` 的语义是「出依赖规则、丢弃预处理结果」，清单没有可列的语句。新增一条 `CL006: --list and --dependencies are mutually exclusive`。`-l -` 与输出都到 stdout 的冲突**沿用现有 `CL010`**，不新增判据（传统前端默认输出到 stdout，所以 `-l -` 不给 `-o` 时本来就该拒）。
+`-M` means "emit dependency rules and discard the preprocess result", and the listing has no statements to list. Add `CL006: --list and --dependencies are mutually exclusive`. The conflict of `-l -` with output both going to stdout **reuses the existing `CL010`**, with no new criterion (the classic frontend writes to stdout by default, so `-l -` without `-o` should already be rejected).
 
-### D5 失败不写清单
+### D5 Failure writes no listing
 
-与 lang 一致：预处理失败（rc=1）不产出清单文件。半个清单比没有更坏——它会让人以为「展开到这儿就结束了」。
+Same as lang: a preprocess failure (rc=1) produces no listing file. Half a listing is worse than none—it makes people think "the expansion ended here".
 
-**落地方式与 lang 同构**：清单先渲染进 `SBuf`，`pp_process_stream()` 返回成功后一次性交给 `outfile_write_text()`（`"-"` 走 stdout）。不走 `run_stream()` 现有的「临时文件 + `outfile_commit`」两段式——那套是为 `.pp` 产物设计的（需要边展开边写），清单是纯追加、无中间状态。
+**Implemented in the same shape as lang**: the listing is rendered into an `SBuf` first, and after `pp_process_stream()` returns success it is handed to `outfile_write_text()` in one go (`"-"` goes to stdout). It does not use the existing two-stage "temp file + `outfile_commit`" of `run_stream()`—that exists for `.pp` products (which must be written while expanding), whereas the listing is pure append with no intermediate state.
 
-### D6 格式与语言不新增配置键
+### D6 No new config keys for format or language
 
-清单形态不受 `--whitespace` / `--empty-ws` 影响：语句文本就是**已经按那两条选项渲染完的结果**，清单只加行号前缀与链尾注，不二次规范化。
+The listing shape is unaffected by `--whitespace` / `--empty-ws`: the statement text is **the result already rendered under those two options**, and the listing only adds a line-number prefix and a chain suffix, without re-normalizing.
 
-### D7 文档与帮助同步
+### D7 Documentation and help stay in sync
 
-- `--help`：`-l, --list <file>` 的描述去掉 `lang frontend:` 前缀，改成「write a source listing to `<file>`（lang：汇编清单含地址与字节；preproc：预处理清单含行号与展开链）」。
-- `docs/keywords.md` §7 的 `-l` 条目按 D1 的表格重写。
-- `docs/syntax-v0.1.md` §9.5.1 现有内容作为「lang 清单」保留，新增 §9.5.2「预处理清单」。
+- `--help`: drop the `lang frontend:` prefix from the description of `-l, --list <file>`, changing it to "write a source listing to `<file>` (lang: assembly listing with addresses and bytes; preproc: preprocessor listing with line numbers and expansion chain)".
+- Rewrite the `-l` entry in `docs/keywords.md` §7 per the table in D1.
+- Keep the existing content of `docs/syntax-v0.1.md` §9.5.1 as the "lang listing" and add §9.5.2 "preprocessor listing".
 
-## 3. 后果
+## 3. Consequences
 
-**正面**
+**Positive**
 
-- 传统前端终于能一眼看出「这行是展开来的、来自第几行、经过哪几个宏」，不用再去读 `%line` 指令。
-- `--line-markers` 与 `-l` 变成互补而非重叠：前者给机器（喂下游），后者给人。
-- 两类清单靠头部标识分流，将来若要给反汇编出口加清单也不会打起来。
+- The classic frontend can finally show at a glance "this line came from an expansion, from which source line, through which macros", without having to read `%line` directives.
+- `--line-markers` and `-l` become complementary rather than overlapping: the former is for machines (feeding downstream), the latter for humans.
+- The two listing kinds branch on the header identifier, so a future listing for a disassembly output will not collide with them.
 
-**负面**
+**Negative**
 
-- **同一个 `-l` 在两个前端产出结构不同的文件**。这是 D1 的代价，靠 `docs/keywords.md` §7 的表格与头部 `; frontend` 行兜住；但它确实给「脚本按 `-l` 输出解析」的场景增加了分支。
-- 清单里没有地址与字节，与 NASM 的 `-l` 不可比——**不要在 NASM 对拍里用它**，它只描述预处理阶段的事实。
-- `PP` 多三个字段与一条「每条语句都要更新」的路径；`src_chain` 需要在链变化时复制字符串，热路径上有一次 `str_dup`。以 `--line-markers` 现有实现为参照，成本同级。
+- **The same `-l` produces structurally different files on the two frontends**. This is the price of D1, covered by the table in `docs/keywords.md` §7 and the `; frontend` header line; but it does add a branch to the scenario of "scripts parsing `-l` output".
+- The listing has no addresses or bytes and is not comparable with NASM's `-l`—**do not use it in NASM comparison**; it only describes the facts of the preprocess stage.
+- `PP` gains three fields and a path of "update on every statement"; `src_chain` must copy the string when the chain changes, costing one `str_dup` on the hot path. Using the existing `--line-markers` implementation as reference, the cost is of the same order.
 
-## 4. 被否方案
+## 4. Rejected alternatives
 
-1. **`-l` 隐式切到 lang**：用户给 `-l` 就当 `--frontend=lang` 跑完整流水线。否——预处理源码（`%define` / `%macro` / `%rep`）不一定是合法汇编，会平白报一堆 `AS` 错；`-o` 的产物也会从 `.pp` 文本变成二进制，语义塌方。
-2. **新增 `--list-expanded <file>` 专给传统前端**：契约最干净、零歧义。否——用户要的是「传统前端不支持 `-l`」这件事被解决，多一个选项意味着使用前要先想「我这个前端该用哪个开关」，而两类清单靠头部行就能分清。
-3. **两个前端出完全相同的清单格式（无地址/字节时留空列）**：否——给 preproc 留一堆空白地址列，等于用格式暗示它本该有地址，误导比不写更强。
-4. **把 `--line-markers` 的产物直接当清单**：否——`%line` 是给下游汇编器的指令，去重后一对多的展开无法表达（§1 末段）。
+1. **`-l` implicitly switches to lang**: when the user passes `-l`, run the full pipeline as `--frontend=lang`. Rejected—preprocessor sources (`%define` / `%macro` / `%rep`) are not necessarily valid assembly, so it would emit a pile of `AS` errors out of nowhere; the `-o` product would also flip from `.pp` text to binary, a semantic collapse.
+2. **Add `--list-expanded <file>` for the classic frontend**: the cleanest contract, zero ambiguity. Rejected—what the user wants is for "the classic frontend does not support `-l`" to be solved; an extra option means thinking "which switch for my frontend" before use, whereas the two listing kinds are distinguishable by the header line.
+3. **Both frontends emit exactly the same listing format (blank columns when there are no addresses/bytes)**: rejected—leaving a pile of blank address columns for preproc is format implying it should have addresses, which misleads more than not writing them.
+4. **Treat the `--line-markers` product as the listing directly**: rejected—`%line` is a directive for a downstream assembler, and after dedup it cannot express one-to-many expansions (last paragraph of §1).
 
-## 5. 验证方式
+## 5. Verification
 
-- 新增 golden `golden_pp_list`：传统前端 + `-l`，比清单文本（`run_case` 风格，文本级）。
-- 新增 golden `golden_pp_list_macro`：`%macro` + `%rep` 各一条，钉住「有链才写尾注」与「同源两轮在清单里是两行」。
-- 单测（`tests/unit_tests.py` 的 `TestListing`）：传统前端 `-l` 出清单且头部是 `; frontend preproc`、`-l -` 无 `-o` 报 `CL010`、rc=1 时不产出清单文件。
-- 回归：`golden_lang_listing` 与 `unit_python` 的 `test_pass_*_list*` 必须字节不变（lang 清单零改动是硬判据）。
-- 判据自检：把 D3 的「无条件更新」改回「marker 开着才更新」，`golden_pp_list` 必须红（行号全变成 0 或错位）。
+- New golden `golden_pp_list`: classic frontend + `-l`, comparing the listing text (`run_case` style, text-level).
+- New golden `golden_pp_list_macro`: one `%macro` and one `%rep` case, pinning "the suffix is written only when there is a chain" and "two rounds of the same source are two lines in the listing".
+- Unit tests (`TestListing` in `tests/unit_tests.py`): the classic frontend `-l` emits a listing whose header is `; frontend preproc`; `-l -` without `-o` reports `CL010`; rc=1 produces no listing file.
+- Regression: `golden_lang_listing` and `test_pass_*_list*` in `unit_python` must be byte-identical (zero change to the lang listing is a hard criterion).
+- Criterion self-check: revert D3's "unconditional update" to "update only when markers are on", and `golden_pp_list` must turn red (line numbers all become 0 or misaligned).

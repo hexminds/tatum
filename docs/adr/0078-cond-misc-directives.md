@@ -1,123 +1,123 @@
 ---
-title: 条件与杂项指令补齐（`%ifdirective`/`%iffile`/`%note`/`%pragma`/`%line`）
+title: "Completing conditional and miscellaneous directives (`%ifdirective`/`%iffile`/`%note`/`%pragma`/`%line`)"
 adr_id: ADR-0078
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0078 条件与杂项指令补齐
+# ADR-0078 Completing conditional and miscellaneous directives
 
-- **状态**：Accepted（funnyddq 2026-11-23 在 `TC-114 条件与杂项（推荐）`选项上选定；判据沿用 ADR-0074 的「与 nasm 3.02 逐字节相同」。**无破坏性变更**：全部是新增指令/新条件种类，既有路径不动，唯一语义改动是 `%limit(…, reset)` 不再跟随 current（见 D7））
-- **日期**：2026-11-23（TC-114）
-- **影响范围**：`src/preproc.c`（两张名字表、4 个新条件种类 + 4 个 `%is*()`、`%pragma`/`%line`/`%note` 处理、`%!` 引号形态、`%limit` 与 `%rep` 上限修正）、`src/preproc.h`（`PP.sane_empty`、`PP.line_off`/`line_inc`/`line_file`/ `cur_path`）、`src/diag_codes.def`（`PP086`–`PP089`）
-- **相关**：ADR-0077（预处理器函数）、ADR-0074（NASM 方言判据）、ADR-0070/0063（清单与 `src_file`/`src_line`、行标记）、ADR-0056（诊断码）
+- **Status**: Accepted (funnyddq 2026-11-23 chose the `TC-114 conditionals and misc (recommended)` option; the criterion follows ADR-0074's "byte-identical with nasm 3.02". **No breaking changes**: all are new directives or new condition kinds with existing paths untouched; the only semantic change is that `%limit(…, reset)` no longer follows current (see D7))
+- **Date**: 2026-11-23 (TC-114)
+- **Impact**: `src/preproc.c` (two name tables, 4 new condition kinds + 4 `%is*()`, `%pragma`/`%line`/`%note` handling, the quoted form of `%!`, `%limit` and `%rep` cap fixes), `src/preproc.h` (`PP.sane_empty`, `PP.line_off`/`line_inc`/`line_file`/`cur_path`), `src/diag_codes.def` (`PP086`–`PP089`)
+- **Related**: ADR-0077 (preprocessor functions), ADR-0074 (NASM dialect criterion), ADR-0070/0063 (listing and `src_file`/`src_line`, line markers), ADR-0056 (diagnostic codes)
 
-## 1. 背景
+## 1. Background
 
-`nasm_macro_matrix` 剩 24 条 `gap` 里，5.7 / 5.12 / 5.13 / 5.14 共 10 条卡在同一类原因：这些指令 Tatum 一条都没实现，全落在 `PP070 unknown directive`。它们彼此无关，却共享一个前提——**判据只能靠实测**，因为手册在某些点上与 3.02 的实际行为不符（见 D2、D8）。
+Of the 24 remaining `gap`s in `nasm_macro_matrix`, 10 across 5.7 / 5.12 / 5.13 / 5.14 are blocked on the same kind of cause: Tatum implements none of these directives, and all fall on `PP070 unknown directive`. They are unrelated to each other, yet share one premise—**the criterion can only come from measurement**, because the manual disagrees with 3.02's actual behavior at some points (see D2, D8).
 
-## 2. 决策
+## 2. Decision
 
-### D1 范围收窄：`%ifusable`/`%ifusing` 推迟到 TC-117
+### D1 Scope narrowed: `%ifusable`/`%ifusing` deferred to TC-117
 
-计划里本卡包含 `%ifusable`/`%isusable`/`%ifusing`/`%isusing`。实测否决：
+The plan had this card include `%ifusable`/`%isusable`/`%ifusing`/`%isusing`. Measurement rejected it:
 
-- NASM 的标准宏包是**编进二进制的**（安装目录里没有任何 `*.mac`；`-I .` 指向含 `zz.mac` 的目录，`%ifusable zz` 仍是 0），所以 `%ifusable fp` 只能靠内建表回答 1。
-- Tatum 目前没有 `%use`。若本卡先答 1，用户按 `%ifusable fp` 放行的代码会在紧接着的 `%use fp` 上失败——**谎报能力**；若答 0，则与 NASM 字节不同，在矩阵里变成 `diff:`（比 `gap:` 更危险的静默差异）。
-- 两条路都不可接受，故这两个谓词与 `%use` 一起在 TC-117 落地。
+- NASM's standard macro package is **compiled into the binary** (there is no `*.mac` in the install directory; with `-I .` pointing at a directory containing `zz.mac`, `%ifusable zz` is still 0), so `%ifusable fp` can only answer 1 from a built-in table.
+- Tatum currently has no `%use`. If this card answered 1 first, code the user lets through with `%ifusable fp` would fail on the immediately following `%use fp`—**lying about capability**; if it answered 0, it would differ from NASM in bytes and become a `diff:` in the matrix (a silent difference more dangerous than `gap:`).
+- Neither path is acceptable, so these two predicates land together with `%use` in TC-117.
 
-### D2 `%ifdirective` 回答的是 **Tatum 的能力**，不是 NASM 的表
+### D2 `%ifdirective` answers **Tatum's capability**, not NASM's table
 
-手册 5.7.10 的定义是「当前版本 NASM 支持的预处理器指令 / 汇编指令 / 伪指令」。对 Tatum 就是「Tatum 支持的名字」。照抄 NASM 的表会让 `%ifdirective incbin` 返回 1 而 `incbin` 随后报 `AS121`——正是该指令要避免的失败模式。
+Manual 5.7.10 defines it as "the preprocessor directives / assembly instructions / pseudo-instructions supported by the current NASM version". For Tatum that means "the names Tatum supports". Copying NASM's table would make `%ifdirective incbin` return 1 while `incbin` then reports `AS121`—exactly the failure mode this directive exists to avoid.
 
-两张表的同步源：
+The sync sources of the two tables:
 
-| 表 | 同步源 |
+| Table | Sync source |
 | --- | --- |
-| 预处理器指令（带 `%`） | `pp_directive_depth()` 的分派链、`COND_DIRS[]`、`exec_line()` 的 `%macro`/`%imacro`/`%rmacro`/`%irmacro`/`%rep` 分支、`strip_dnl()` 的 `%dnl` |
-| 汇编伪指令（裸名） | `lang_asm.c` 的 `asm_body()` 分派链；`equ` 单独列出（它是 `name equ expr` 的第二个记号，不在分派链里） |
+| preprocessor directives (with `%`) | the dispatch chain of `pp_directive_depth()`, `COND_DIRS[]`, the `%macro`/`%imacro`/`%rmacro`/`%irmacro`/`%rep` branches of `exec_line()`, `strip_dnl()`'s `%dnl` |
+| assembly pseudo-instructions (bare names) | the `asm_body()` dispatch chain of `lang_asm.c`; `equ` listed separately (it is the second token of `name equ expr`, not in the dispatch chain) |
 
-**参数只看第一个记号**，多余记号静默忽略（实测 `%ifdirective %define x` → 1，`%ifdirective x %define` → 0，两者都无告警）。引号字符串先解码再判（`%ifdirective "%ifndef"` 与 `%ifdirective %ifndef` 等价）。手册说有 `[db]` 方括号形式，**实测 3.02 不认**（`%ifdirective [bits]` → 0），故不做。
+**Only the first token of the argument is examined**; extra tokens are silently ignored (measured `%ifdirective %define x` → 1, `%ifdirective x %define` → 0, neither warns). Quoted strings are decoded before judging (`%ifdirective "%ifndef"` equals `%ifdirective %ifndef`). The manual mentions a `[db]` bracketed form, **measured not recognized by 3.02** (`%ifdirective [bits]` → 0), so it is not done.
 
-与 NASM 3.02 的已知差异（照 Tatum 表回答的必然结果，逐条实测）：
+Known differences from NASM 3.02 (an inevitable result of answering from Tatum's table, measured one by one):
 
-| 名字 | Tatum | NASM 3.02 | 原因 |
+| Name | Tatum | NASM 3.02 | Reason |
 | --- | --- | --- | --- |
-| `align`、`struc`、`endstruc`、`istruc`、`at`、`iend` | 1 | 0 | NASM 里是 stdmac 宏，不是伪指令 |
-| `double` | 1 | 0 | NASM 的 `double` 是 `dq` 的别名宏 |
-| `type` | 1 | 0 | NASM 的 `type` 只在 obj 格式下存在 |
-| `times` | 0 | 0 | 两边都当语句前缀，不算伪指令 |
-| `incbin`、`sectalign`、`default`、`common`、`absolute`、`static`、`segment`、`import` | 0 | 1 | Tatum 未实现 |
-| `%use` | 0 | 1 | Tatum 未实现 `%use`（TC-117） |
+| `align`, `struc`, `endstruc`, `istruc`, `at`, `iend` | 1 | 0 | they are stdmac macros in NASM, not pseudo-instructions |
+| `double` | 1 | 0 | NASM's `double` is an alias macro of `dq` |
+| `type` | 1 | 0 | NASM's `type` exists only in obj format |
+| `times` | 0 | 0 | both sides treat it as a statement prefix, not a pseudo-instruction |
+| `incbin`, `sectalign`, `default`, `common`, `absolute`, `static`, `segment`, `import` | 0 | 1 | not implemented in Tatum |
+| `%use` | 0 | 1 | Tatum does not implement `%use` (TC-117) |
 
-（`dt`/`do`/`dy`/`dz`/`rest`/`reso`/`resy`/`resz` 原列在本表的
-「Tatum 0 / NASM 1」行；ADR-0198 实现后已从差异表移除。）
+(`dt`/`do`/`dy`/`dz`/`rest`/`reso`/`resy`/`resz` were originally listed in this table's
+"Tatum 0 / NASM 1" row; removed from the difference table after ADR-0198 implemented them.)
 
-### D3 `%iffile` 只按给定路径找，不搜索 include 路径
+### D3 `%iffile` searches only the given path, not the include paths
 
-手册 5.7.12 明说「The include path is *not* searched」，实测一致。实参**必须是引号字符串**（三种引号都认，裸词报 `%iffile' expects a file name`）；多余记号告警 `PP089` 后被忽略；目录不算文件（`%iffile "sub/"` → 0）。
+Manual 5.7.12 states "The include path is *not* searched", and measurement agrees. The argument **must be a quoted string** (all three quote kinds accepted; a bare word reports `%iffile' expects a file name`); extra tokens warn `PP089` then are ignored; a directory does not count as a file (`%iffile "sub/"` → 0).
 
-### D4 `%note` 只进清单
+### D4 `%note` goes only into the listing
 
-手册 5.12：`%note` 只往清单里写一行，控制台与错误输出都没有。实测：不给 `-l` 时完全无输出；消息不加引号时单行宏会被展开（`%note val is W` → `note: val is 42`）。
+Manual 5.12: `%note` writes only one line into the listing, with nothing on the console or error output. Measured: without `-l` there is no output at all; when the message is unquoted, single-line macros are expanded (`%note val is W` → `note: val is 42`).
 
-Tatum 的实现：消息走与 `%error`/`%warning` **同一条渲染路径**（宏展开 + `pp_render`），然后追加到 `pp->listing`——即 `-l` 且前端为 `preproc` 时的预处理清单。整个消息恰好是一个字符串常量时按字符串语义取文本（NASM 的清单里是 `note: plain` 而不是 `note: "plain"`）。汇编清单（`asm`/`lang` 前端的 `-l`）不渲染 note 行：那份清单由 `lang_asm.c` 从 IR 逐语句生成，PP 与它之间没有通道，为一条装饰性输出开 IR 侧信道不值当。**记为已知偏离**，将来若要补，走 `LangAsmOptions` 加一条 note 表。
+Tatum's implementation: the message goes through the **same rendering path** as `%error`/`%warning` (macro expansion + `pp_render`), then is appended to `pp->listing`—i.e. the preprocessor listing under `-l` with the `preproc` frontend. When the whole message is exactly one string constant, its text is taken with string semantics (NASM's listing shows `note: plain` rather than `note: "plain"`). The assembly listing (`-l` of the `asm`/`lang` frontends) does not render note lines: that listing is generated statement by statement from the IR by `lang_asm.c`, and there is no channel between PP and it; opening an IR side channel for one decorative output is not worth it. **Recorded as a known deviation**; if it is added later, go through `LangAsmOptions` with a note table.
 
-### D5 `%pragma` 的未知命名空间一律静默忽略
+### D5 `%pragma`'s unknown namespaces are always silently ignored
 
-手册 5.13 明确「an unknown `%pragma` directive is not an error」（实测 `%pragma nosuchns ns`、`%pragma ignore whatever` 都没有任何输出）。这与 Tatum 其它「未知即报错」的口径相反，但照抄——`%pragma` 的定位就是**前向兼容的开关面**。
+Manual 5.13 states explicitly "an unknown `%pragma` directive is not an error" (measured: `%pragma nosuchns ns` and `%pragma ignore whatever` both produce no output). This runs counter to Tatum's other convention of "unknown means error", but it is copied—`%pragma`'s role is precisely a **forward-compatible switch surface**.
 
-已实现的命名空间：
+Implemented namespaces:
 
-| 命名空间 | 行为 |
+| Namespace | Behavior |
 | --- | --- |
-| `ignore` | 无条件忽略 |
-| `preproc` | `sane_empty_expansion` 只记账，不改行为（见下） |
-| `limit` | `<键> <值>` 设置当前值；键只认 `rep`/`macro-levels`/`include`，未知键静默忽略；值非十进制整数报 `PP088` |
-| 其它（`asm`/`list`/`output`/`debug`/格式名…） | 接受并忽略 |
+| `ignore` | unconditionally ignored |
+| `preproc` | `sane_empty_expansion` only records, does not change behavior (see below) |
+| `limit` | `<key> <value>` sets the current value; keys accept only `rep`/`macro-levels`/`include`, unknown keys silently ignored; a non-decimal-integer value reports `PP088` |
+| others (`asm`/`list`/`output`/`debug`/format names…) | accepted and ignored |
 
-`%pragma preproc sane_empty_expansion` 在 NASM 里只关掉「无花括号空实参」的历史兼容告警（实测：同一份源码加不加它，字节完全一致，只少一条 `pp-macro-params-legacy` 警告）。Tatum 的多行宏实参切分（ADR-0076）只有一种口径、也不发那条告警，故该 pragma 只记账。
+`%pragma preproc sane_empty_expansion` in NASM only turns off the historical-compatibility warning about "braceless empty arguments" (measured: the same source, with or without it, is byte-identical, with only one fewer `pp-macro-params-legacy` warning). Tatum's multi-line macro argument splitting (ADR-0076) has only one convention and does not emit that warning either, so this pragma only records.
 
-### D6 `%line n[+m] [file]` 只影响报告
+### D6 `%line n[+m] [file]` only affects reporting
 
-`n` 是 `%line` **自己这一行**的行号，其后每行加 `m`（缺省 1）；实测 `%line 100+2` 让第 3、4、5 行报 102/104/106，`%line 0` 合法（报 1/2/…）。文件名可为引号串，之后的内容忽略（手册明说）。`+5` 这种只有增量没有基数的写法报错（`%line' expects a line number` → 本实现 `PP086`）。
+`n` is the line number of the `%line` line **itself**, and each following line adds `m` (default 1); measured `%line 100+2` makes lines 3, 4, 5 report 102/104/106, and `%line 0` is legal (reports 1/2/…). The filename may be a quoted string, and the content after it is ignored (the manual states this). A spelling with only an increment and no base like `+5` errors (`%line' expects a line number` → this implementation's `PP086`).
 
-实现是 `PP` 上的三个字段（`line_off`/`line_inc`/`line_file`）：报告行号 = 物理行号 + `line_off`，偏移每行加 `line_inc - 1`；`pp_do_stream()` 进出时清零与还原，所以 `%include` 进新文件自然重置——条件块不跨文件，`%line` 的作用域同理。另加 `PP.cur_path`：**`%include` 的相对搜索仍按真实文件路径**，不跟着 `%line` 的显示名走。
+The implementation is three fields on `PP` (`line_off`/`line_inc`/`line_file`): reported line number = physical line number + `line_off`, with the offset increasing by `line_inc - 1` each line; `pp_do_stream()` clears and restores on entry/exit, so entering a new file via `%include` naturally resets—conditional blocks do not cross files, and `%line`'s scope likewise. Also adds `PP.cur_path`: **`%include`'s relative search still uses the real file path**, not following `%line`'s display name.
 
-一个已知边界：汇编清单（`asm` 前端的 `-l`）会按 `%line` 显示新行号与新文件名（实测 `; source fake.asm` + `8`），但 **`asm` 前端的诊断行号仍不受 `%line` 影响**——那条路径按中间流行号报错，就是 BUG-025（`LangSrcMap` 只给清单用、诊断出口不查表）。修 BUG-025 时 `%line` 会自动补齐到诊断上，本卡不去动它。
+One known boundary: the assembly listing (`-l` of the `asm` frontend) shows the new line numbers and filename per `%line` (measured `; source fake.asm` + `8`), but **the `asm` frontend's diagnostic line numbers are still unaffected by `%line`**—that path reports by the intermediate-stream line number, which is BUG-025 (`LangSrcMap` is used only for the listing; the diagnostic exit does not consult the table). Fixing BUG-025 will automatically extend `%line` to diagnostics; this card does not touch it.
 
-### D7 `%limit` 的 current/reset 分开，maximum 改为 4294967295
+### D7 `%limit`'s current/reset are separated, and maximum becomes 4294967295
 
-TC-113 时没有 `%pragma limit`，`current` 与 `reset` 同值。实测 NASM：
+At TC-113 there was no `%pragma limit`, so `current` and `reset` had the same value. Measured NASM:
 
 ```
 %pragma limit rep 3
 %limit(rep)            → 3
-%limit(rep,reset)      → 1000000     ← 回到编译期默认，不是当前值
-%limit(rep,maximum)    → 4294967295  ← 不是 INT64_MAX
+%limit(rep,reset)      → 1000000     ← back to the compile-time default, not the current value
+%limit(rep,maximum)    → 4294967295  ← not INT64_MAX
 ```
 
-故 `current` 读活动值，`reset`/`default` 都读编译期默认，`maximum` 改为 `0xffffffff`。`%pragma limit rep 0` 表示**无上限**（实测 `%rep 2` 通过），故 `%rep` 的校验改成「上限为 0 时不比较」。
+Therefore `current` reads the active value, `reset`/`default` both read the compile-time default, and `maximum` becomes `0xffffffff`. `%pragma limit rep 0` means **no cap** (measured `%rep 2` passes), so `%rep`'s check becomes "do not compare when the cap is 0".
 
-### D8 `%!` 后面可以跟引号字符串，没有 `{}` 形态
+### D8 `%!` may be followed by a quoted string; there is no `{}` form
 
-手册 5.7.13 提到「变量名含非标识符字符时必须写成引号串」，指向 5.14.2。实测 `%!"TATUM.X"` 与 `%!'TATUM.X'` 都被当作变量名解析，而 `%!{TATUM.X}` 被**原样输出**后在表达式层报错——3.02 没有花括号形态。故本卡落地的是「`%!` + 引号串」，并纠正 roadmap/比对报告里 `%!{...}` 的措辞。
+Manual 5.7.13 mentions "when the variable name contains non-identifier characters it must be written as a quoted string", pointing to 5.14.2. Measured: both `%!"TATUM.X"` and `%!'TATUM.X'` are parsed as variable names, while `%!{TATUM.X}` is **output verbatim** and then errors at the expression layer—3.02 has no brace form. So this card lands "`%!` + quoted string", and corrects the `%!{...}` wording in the roadmap/comparison report.
 
-### D9 新增诊断码
+### D9 New diagnostic codes
 
-| 码 | 级别 | 含义 |
+| Code | Level | Meaning |
 | --- | --- | --- |
-| `PP086` | error | `%line` 的行号不是十进制整数 |
-| `PP087` | error | `%iffile`/`%isnfile` 的实参不是引号字符串 |
-| `PP088` | error | `%pragma limit` 的值不是十进制整数 |
-| `PP089` | warning | `%iffile`/`%isfile` 的多余实参被忽略 |
+| `PP086` | error | `%line`'s line number is not a decimal integer |
+| `PP087` | error | `%iffile`/`%isnfile`'s argument is not a quoted string |
+| `PP088` | error | `%pragma limit`'s value is not a decimal integer |
+| `PP089` | warning | `%iffile`/`%isfile`'s extra arguments are ignored |
 
-## 3. 后果
+## 3. Consequences
 
-- 5.7 节 `ifdirective`/`iffile`、5.12 `note`、5.13 三条 `pragma`、5.14 `line-directive` 共 **7 条**转 `same`；`ifusable`/`ifusing` 留给 TC-117。
-- 宏矩阵 155 条 117 same / 13 diff / 24 gap / 1 nasm_err → **161 条 129 same / 13 diff / 17 gap / 2 nasm_err**，新增 6 条钉口径的用例（`ifdirective-bare`、`iffile-quotes`、`pragma-limit-enforced`、`pragma-limit-zero`、`pragma-unknown`、`line-inc-name`）。
-- `%limit(rep,maximum)` 由 `INT64_MAX` 改为 `4294967295`：这是**唯一**的可见行为变化，方向是向 NASM 靠拢。
-- 风险点：名字表与分派链会漂移（两张表手工同步）。缓解：`%ifdirective` 的单元测试对每类名字各钉一条，且报告里记着两表的同步源。
+- In section 5.7 `ifdirective`/`iffile`, 5.12 `note`, 5.13's three `pragma` lines, and 5.14 `line-directive`, **7 cases** turn `same`; `ifusable`/`ifusing` are left to TC-117.
+- Macro matrix 155 cases 117 same / 13 diff / 24 gap / 1 nasm_err → **161 cases 129 same / 13 diff / 17 gap / 2 nasm_err**, with 6 new cases pinning conventions (`ifdirective-bare`, `iffile-quotes`, `pragma-limit-enforced`, `pragma-limit-zero`, `pragma-unknown`, `line-inc-name`).
+- `%limit(rep,maximum)` changes from `INT64_MAX` to `4294967295`: this is the **only** visible behavior change, and the direction is toward NASM.
+- Risk: the name table and the dispatch chain will drift (the two tables are synced by hand). Mitigation: the `%ifdirective` unit tests pin one case per name class, and the report records the sync sources of the two tables.

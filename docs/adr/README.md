@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.179
+version: 1.180
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -117,16 +117,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0067](0067-clang-baseline-ubsan.md) | Adopt a clang-cl validation baseline and land UBSan (trap… | Accepted | [摘要](digests/0051-0100.md#adr-0067) |
 | [ADR-0068](0068-number-overflow-mode.md) | The semantics of narrowing sites and the two --number-overflow modes | Accepted | [摘要](digests/0051-0100.md#adr-0068) |
 | [ADR-0069](0069-quote-escape-semantics.md) | Align quoted-literal escape semantics with NASM (single/double quotes do not escape, … | Accepted | [摘要](digests/0051-0100.md#adr-0069) |
-| [ADR-0070](0070-preproc-listing.md) | 传统前端（preproc）也支持 -l，输出预处理清单 | Accepted | [摘要](digests/0051-0100.md#adr-0070) |
-| [ADR-0071](0071-assemble-pipeline.md) | 传统前端一条命令走完「宏替换 + 汇编」，-E 单出宏… | Accepted | [摘要](digests/0051-0100.md#adr-0071) |
-| [ADR-0072](0072-default-frontend-assemble.md) | 默认前端改为汇编流水线：一条命令即出产物 | Accepted | [摘要](digests/0051-0100.md#adr-0072) |
-| [ADR-0073](0073-times-directive.md) | 引入 times 伪指令与 $$ 段首偏移：让布局按当… | Accepted | [摘要](digests/0051-0100.md#adr-0073) |
-| [ADR-0074](0074-nasm-syntax-mode.md) | 引入 --syntax=nasm：在预处理器之上提供 … | Accepted | [摘要](digests/0051-0100.md#adr-0074) |
-| [ADR-0075](0075-nasm-single-line-macros.md) | 单行宏与表达式向 NASM 对齐（%[...]、%? … | Accepted | [摘要](digests/0051-0100.md#adr-0075) |
-| [ADR-0076](0076-nasm-macro-param-specs.md) | 多行宏参数规格向 NASM 对齐（`MIN+`/… | Accepted | [摘要](digests/0051-0100.md#adr-0076) |
+| [ADR-0070](0070-preproc-listing.md) | The classic frontend (preproc) also supports -l and emits a preprocessor listing | Accepted | [摘要](digests/0051-0100.md#adr-0070) |
+| [ADR-0071](0071-assemble-pipeline.md) | The classic frontend does "macro expansion + assembly" in one command, -E emits only the expansion | Accepted | [摘要](digests/0051-0100.md#adr-0071) |
+| [ADR-0072](0072-default-frontend-assemble.md) | Default frontend switched to the assembly pipeline: one command produces the artifact | Accepted | [摘要](digests/0051-0100.md#adr-0072) |
+| [ADR-0073](0073-times-directive.md) | Introducing times and the $$ section-start offset: layout computes repeat counts from the current position | Accepted | [摘要](digests/0051-0100.md#adr-0073) |
+| [ADR-0074](0074-nasm-syntax-mode.md) | Introducing --syntax=nasm: providing NASM-compatible syntax on top of the preprocessor | Accepted | [摘要](digests/0051-0100.md#adr-0074) |
+| [ADR-0075](0075-nasm-single-line-macros.md) | Single-line macros and expressions aligned with NASM (%[...], the %? family, %defalias, … | Accepted | [摘要](digests/0051-0100.md#adr-0075) |
+| [ADR-0076](0076-nasm-macro-param-specs.md) | Multi-line macro parameter specs aligned with NASM (greedy MIN+/MIN-*, %{A:B}, %+N/%-N, … | Accepted | [摘要](digests/0051-0100.md#adr-0076) |
 
-| [ADR-0077](0077-nasm-preprocessor-functions.md) | 预处理器函数向 NASM 对齐（25 个函数 +… | Accepted | [摘要](digests/0051-0100.md#adr-0077) |
-| [ADR-0078](0078-cond-misc-directives.md) | 条件与杂项指令补齐（`%ifdirective`/… | Accepted | [摘要](digests/0051-0100.md#adr-0078) |
+| [ADR-0077](0077-nasm-preprocessor-functions.md) | Preprocessor functions aligned with NASM (25 functions + the %is*() predicate family) | Accepted | [摘要](digests/0051-0100.md#adr-0077) |
+| [ADR-0078](0078-cond-misc-directives.md) | Completing conditional and miscellaneous directives (%ifdirective/%iffile/%note/%pragma/%line) | Accepted | [摘要](digests/0051-0100.md#adr-0078) |
 | [ADR-0080](0080-standard-macros.md) | 标准宏（`__?…?__` 内置宏族、… | Accepted | [摘要](digests/0051-0100.md#adr-0080) |
 | [ADR-0081](0081-standard-macro-packages.md) | 标准宏包（`%use`、能力谓词与六个内嵌包） | Accepted | [摘要](digests/0051-0100.md#adr-0081) |
 | [ADR-0082](0082-bin-section-align.md) | `-f bin` 多节按 NASM 对齐拼接 | Accepted | [摘要](digests/0051-0100.md#adr-0082) |
@@ -159,7 +159,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0110](0110-paste-line-position-hint.md) | 粘贴排队行显示行首位置提示（1/3） | Accepted | [摘要](digests/0101-0150.md#adr-0110) |
 | [ADR-0111](0111-paste-queue-saturation.md) | 粘贴队列饱和时整行丢弃并显式告知 | Accepted | [摘要](digests/0101-0150.md#adr-0111) |
 | [ADR-0095](0095-srcmap-diagnostic-remap.md) | 诊断位置的源映射（把 lang 阶段的行号换成源行） | Accepted | [摘要](digests/0051-0100.md#adr-0095) |
-| [ADR-0079](0079-context-locals-and-stackframe.md) | 上下文局部名与栈帧指令（`%$`/`%$$`、… | Accepted | [摘要](digests/0051-0100.md#adr-0079) |
+| [ADR-0079](0079-context-locals-and-stackframe.md) | Context-local names and stack-frame directives (%$/$$, %pop name, %stacksize/%arg/%local) | Accepted | [摘要](digests/0051-0100.md#adr-0079) |
 
 | [ADR-0112](0112-execution-engine-scope.md) | 界定机器码执行引擎的范围与启动条件 | Accepted | [摘要](digests/0101-0150.md#adr-0112) |
 | [ADR-0113](0113-db-debug-command-set.md) | tatum-dbg 调试命令集扩展（内存、断点、标志位） | Accepted | [摘要](digests/0101-0150.md#adr-0113) |

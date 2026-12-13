@@ -1,42 +1,42 @@
 ---
-title: 上下文局部名与栈帧指令（`%$`/`%$$`、`%pop name`、`%stacksize`/`%arg`/`%local`）
+title: "Context-local names and stack-frame directives (`%$`/`%$$`, `%pop name`, `%stacksize`/`%arg`/`%local`)"
 adr_id: ADR-0079
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0079 上下文局部名与栈帧指令
+# ADR-0079 Context-local names and stack-frame directives
 
-- **状态**：Accepted（funnyddq 2026-11-23 在「下一张卡」选项上选定 **TC-115 上下文栈与栈帧**；判据沿用 ADR-0074 的「与 nasm 3.02 逐字节相同」）
-- **日期**：2026-11-23（TC-115）
-- **影响范围**：`src/preproc.c`（上下文结构、`%$` 解析、`%define` 系列的名字形态、`%stacksize`/`%arg`/`%local`）、`src/preproc.h`（上下文结构与栈帧状态）、`src/diag_codes.def`（`PP090`–`PP096`）
-- **相关**：ADR-0077（预处理器函数，`%$localsize` 是普通上下文局部宏）、ADR-0075/0076（单行/多行宏引擎）、ADR-0074（NASM 方言判据）、ADR-0056（诊断码）、ADR-0039（多错误恢复）
+- **Status**: Accepted (funnyddq 2026-11-23 chose **TC-115 context stack and stack frame** on the "next card" option; the criterion follows ADR-0074's "byte-identical with nasm 3.02")
+- **Date**: 2026-11-23 (TC-115)
+- **Impact**: `src/preproc.c` (context structure, `%$` parsing, name shapes in the `%define` family, `%stacksize`/`%arg`/`%local`), `src/preproc.h` (context structure and stack-frame state), `src/diag_codes.def` (`PP090`–`PP096`)
+- **Related**: ADR-0077 (preprocessor functions; `%$localsize` is an ordinary context-local macro), ADR-0075/0076 (single-line/multi-line macro engines), ADR-0074 (NASM dialect criterion), ADR-0056 (diagnostic codes), ADR-0039 (multi-error recovery)
 
-## 1. 背景
+## 1. Background
 
-`nasm_macro_matrix` 5.10（上下文栈）与 5.11（栈帧）共 6 条 `gap`，根因是**上下文只有名字、没有任何名字空间**：
+`nasm_macro_matrix` 5.10 (context stack) and 5.11 (stack frame) together have 6 `gap`s, rooted in **contexts having only a name and no namespace at all**:
 
-| 特性 | Tatum 现状（TC-114 后） |
+| Feature | Tatum status (after TC-114) |
 | --- | --- |
-| `%$name` 上下文局部标签 | `PP070 unknown directive '%$val'` |
-| `%$$name` 外层上下文名 | 同上 |
-| `%define %$localmac` / `%assign %$x` | `PP008`（名字形态不被接受） |
-| `%pop name`（名字校验） | `PP045 %pop takes no arguments` |
+| `%$name` context-local label | `PP070 unknown directive '%$val'` |
+| `%$$name` outer-context name | same as above |
+| `%define %$localmac` / `%assign %$x` | `PP008` (name shape not accepted) |
+| `%pop name` (name validation) | `PP045 %pop takes no arguments` |
 | `%stacksize` / `%arg` / `%local name:type` | `PP070` / `PP008` |
 
-`%push`/`%pop`/`%repl`/`%ifctx` 早在 P4 就实现了，但既然局部名字全部不可用，这组指令实际上只能当「给 `%ifctx` 打标签」用。本次补齐后 `%$`/`%$$` 成为真正的作用域机制。
+`%push`/`%pop`/`%repl`/`%ifctx` were implemented back in P4, but since local names were entirely unusable, this group of directives could only serve as "labeling for `%ifctx`". After this completion, `%$`/`%$$` become a real scoping mechanism.
 
-## 2. 实测事实（nasm 3.02，`-f bin` 字节 + `-E` 文本 + 错误文案）
+## 2. Measured facts (nasm 3.02, `-f bin` bytes + `-E` text + error messages)
 
-命令均在 `temp/tc115/` 下跑过；`nasm -v` = `NASM version 3.02 compiled on
-Jun 28 2026`。
+All commands were run under `temp/tc115/`; `nasm -v` = `NASM version 3.02 compiled on
+Jun 28 2026`.
 
-### 2.1 `%$` / `%$$` 是「N 个 `$` 上溯 N 层」
+### 2.1 `%$` / `%$$` mean "N `$`s walk up N levels"
 
-三层上下文（`%push a` / `%push b` / `%push c`，编号 1/2/3）：
+Three context levels (`%push a` / `%push b` / `%push c`, numbered 1/2/3):
 
 ```
 %$x equ 1      →  ..@3.x equ 1
@@ -47,55 +47,55 @@ jmp %$$l2      →  jmp ..@2.l2
 jmp %$$$l3     →  jmp ..@1.l3
 ```
 
-- 编号来自**上下文创建序号**（全局单调递增，与 `%push` 次数一一对应，不随弹出回收：push/pop/push 得到 2 号）。
-- `%$top` 在**没有** `%push` 时报 `` `%$top': context stack is empty ``。
-- `%$$x` 只有 1 层深时报 `` `x': context stack is only 1 level deep ``；
-  该行**原样漏到输出**（NASM 的 detoken 失败后不清理），Tatum 不复刻这个泄漏，见 D2。
+- The number comes from the **context creation sequence** (globally monotonically increasing, one-to-one with the number of `%push`, not recycled on pop: push/pop/push yields number 2).
+- `%$top` with **no** `%push` reports `` `%$top': context stack is empty ``.
+- `%$$x` at only 1 level deep reports `` `x': context stack is only 1 level deep ``;
+  that line **leaks to the output verbatim** (NASM does not clean up after detoken failure); Tatum does not replicate this leak, see D2.
 
-### 2.2 `%$name` 有双重身份
+### 2.2 `%$name` has a dual identity
 
 ```
 %define %$v 11 / %push b / %define %$v 22
-db %$v, %$$v   →  db 22, 11        （命中上下文局部宏）
-%$val equ 7    →  ..@1.val equ 7   （未命中 → 标识符）
+db %$v, %$$v   →  db 22, 11        (hits the context-local macro)
+%$val equ 7    →  ..@1.val equ 7   (no hit → identifier)
 db %$val       →  db ..@1.val
 ```
 
-- **优先查上下文局部单行宏**，未命中才当标识符。
-- 局部宏名**大小写敏感**：`%define %$V 5` 之后 `%$v` 仍是标识符（`..@1.v`），`%$V` 才是 5。
-- 局部宏是「本上下文的 `%define` 命名空间」：`%define`/`%xdefine`/ `%idefine`/`%ixdefine`/`%assign`/`%iassign`/`%undef` 接受 `%$name` 形态（`%defstr`/`%deftok`/`%strcat` 一类的「字符串指令」本轮**未**接线，它们的名字仍只认普通标识符；不影响矩阵判据，记为已知缺口）。
+- **Look up the context-local single-line macro first**; only on a miss treat it as an identifier.
+- Local macro names are **case-sensitive**: after `%define %$V 5`, `%$v` is still an identifier (`..@1.v`), and only `%$V` is 5.
+- A local macro is "this context's `%define` namespace": `%define`/`%xdefine`/`%idefine`/`%ixdefine`/`%assign`/`%iassign`/`%undef` accept the `%$name` shape (`%defstr`/`%deftok`/`%strcat`-style "string directives" are **not** wired this round; their names still accept only ordinary identifiers; this does not affect matrix criteria and is recorded as a known gap).
 
-### 2.3 `%pop name` 大小写不敏感、不匹配不弹栈
+### 2.3 `%pop name` is case-insensitive and does not pop on mismatch
 
 ```
 %push a / %push b / %pop a
 → error: `%pop' in wrong context: b, expected a
-→ 之后 db %$x 仍解析成 ..@2.x（栈没动）
+→ afterwards db %$x still resolves to ..@2.x (the stack did not move)
 ```
 
-- 比较用**大小写不敏感**（`%push A` 后 `%pop a` 通过），与局部宏名的大小写敏感相反——NASM 源码 `nasm_stricmp(p, cstk->name)`。
-- 匿名上下文在文案里显示 `anonymous`。
-- `%push` / `%pop` / `%repl` 的**名字都可以省略**；名字位置不是标识符时报 `` `%push' expects a context identifier ``；名字之后还有杂物只告警
-  `trailing garbage after `%push' ignored`。
+- The comparison is **case-insensitive** (`%push A` then `%pop a` passes), the opposite of local macro names' case sensitivity—NASM source `nasm_stricmp(p, cstk->name)`.
+- An anonymous context displays as `anonymous` in the message.
+- The **names of `%push` / `%pop` / `%repl` are all optional**; when the name position is not an identifier it reports `` `%push' expects a context identifier ``; junk after the name only warns
+  `trailing garbage after `%push' ignored`.
 
-### 2.4 `%stacksize` 是**全局状态**，与 `bits` 无关
+### 2.4 `%stacksize` is **global state**, independent of `bits`
 
-NASM 源码（`asm/preproc.c`，`case PP_STACKSIZE`）四个模型：
+NASM source (`asm/preproc.c`, `case PP_STACKSIZE`), four models:
 
-| 模型 | StackSize | StackPointer | ArgOffset（首个参数） | LocalOffset |
+| Model | StackSize | StackPointer | ArgOffset (first argument) | LocalOffset |
 | --- | --- | --- | --- | --- |
 | `flat` | 4 | `ebp` | 8 | 0 |
 | `flat64` | 8 | `rbp` | 16 | 0 |
 | `small` | 2 | `bp` | 6 | 0 |
 | `large` | 2 | `bp` | 4 | 0 |
 
-- **与 `bits` 完全无关**：`bits 16` 下 `%stacksize flat` 仍然是 `(ebp+8)`。
-- 状态在 `%pop` 之后**仍然有效**（实测 `%pop` 后 `mov eax,[a]` 还是 `[(ebp+8)]`），也不需要 `%push` 就能用。
-- 缺参报 `` `%stacksize' missing size parameter ``，非法模型报
-  `` `%stacksize' invalid size type ``（均为非致命）。
-- `small` → 6、`large` → 4 **看起来反了**，但这就是 3.02 的实测与源码，照抄；手册没给数值。
+- **Completely independent of `bits`**: under `bits 16`, `%stacksize flat` is still `(ebp+8)`.
+- The state **remains in effect after `%pop`** (measured: after `%pop`, `mov eax,[a]` is still `[(ebp+8)]`), and it can be used without `%push`.
+- A missing argument reports `` `%stacksize' missing size parameter ``, and an invalid model reports
+  `` `%stacksize' invalid size type `` (both non-fatal).
+- `small` → 6 and `large` → 4 **look reversed**, but that is 3.02's measurement and source; copy it as-is. The manual gives no numbers.
 
-### 2.5 `%arg name:type[, …]` 定义**全局**单行宏
+### 2.5 `%arg name:type[, …]` defines **global** single-line macros
 
 ```
 bits 32 ; %stacksize flat
@@ -104,13 +104,13 @@ bits 32 ; %stacksize flat
 %arg c:byte         →  c  ≡ (ebp+16)
 ```
 
-- 偏移步长 = `ALIGN(size, StackSize)`：flat 下 `word`/`byte` 都按 4 进位，`oword` 按 16（`%arg a:oword` 之后 b 在 +24）。
-- 定义体是 `(寄存器±偏移)`，用的时候写 `mov eax, [a]` → `mov eax, [(ebp+8)]`（括号保留，NASM 也不化简）。
-- 定义的宏**是全局的**：`%pop` 之后仍然可见（`define_smacro` 而非 `%$` 局部）。
-- 一行可以写多个（逗号分隔），同一行内继续累加。
-- `ArgOffset` 跨指令累加；`%stacksize` 每次重置为模型的初始值。
+- The offset step = `ALIGN(size, StackSize)`: under flat, `word`/`byte` both round up to 4, and `oword` to 16 (after `%arg a:oword`, b is at +24).
+- The definition body is `(register±offset)`; when used, `mov eax, [a]` → `mov eax, [(ebp+8)]` (parentheses kept; NASM does not simplify either).
+- The defined macro **is global**: still visible after `%pop` (via `define_smacro`, not a `%$` local).
+- Multiple can be written on one line (comma-separated), continuing to accumulate within the line.
+- `ArgOffset` accumulates across directives; `%stacksize` resets to the model's initial value each time.
 
-### 2.6 `%local name:type[, …]` 是 TASM 局部变量，不是宏局部标签
+### 2.6 `%local name:type[, …]` is a TASM local variable, not a macro-local label
 
 ```
 %assign %$localsize 8
@@ -120,89 +120,89 @@ bits 32 ; %stacksize flat
 %local v:byte       →  v ≡ (ebp-12)
 ```
 
-- 每个名字的偏移 = `-(LocalOffset 累加值)`，步长同样是 `ALIGN(size, StackSize)`；**偏移与本指令之前的 `%$localsize` 无关**。
-- 指令末尾把 `%$localsize` **累加赋值**为 `total_size + %$localsize`（NASM 源码 `assign_smacro("%$localsize", …)`）。因为 `%$localsize` 是**上下文局部宏**，没有 `%push` 时报 `` `%$localsize': context stack is
-  empty ``，且首次未预先 `%assign` 时得到 `4+` → `expression syntax error`。
-- TASM 的尾缀 `= LocalSize` 被忽略（`%local t:dword = 4` 与不带 `=` 同义）。
-- `%local` 与 Tatum 既有的「宏局部标签」指令**同名不同义**，见 D5。
+- Each name's offset = `-(LocalOffset accumulated)`, with the same step `ALIGN(size, StackSize)`; **the offset is unrelated to `%$localsize` before this directive**.
+- At the end of the directive, `%$localsize` is **accumulatively assigned** to `total_size + %$localsize` (NASM source `assign_smacro("%$localsize", …)`). Because `%$localsize` is a **context-local macro**, without `%push` it reports `` `%$localsize': context stack is
+  empty ``, and when not pre-`%assign`ed the first time it yields `4+` → `expression syntax error`.
+- TASM's suffix `= LocalSize` is ignored (`%local t:dword = 4` is synonymous with no `=`).
+- `%local` is **homonymous but different in meaning** from Tatum's existing "macro-local label" directive, see D5.
 
-## 3. 决策
+## 3. Decision
 
-### D1 上下文结构改为「名字 + 编号 + 局部宏命名空间」
+### D1 The context structure becomes "name + number + local macro namespace"
 
-`PP.ctx` 从 `char **` 改为结构数组：
+`PP.ctx` changes from `char **` to an array of structs:
 
 ```c
 typedef struct {
-    char       *name;    /* NULL = 匿名 */
-    unsigned long number; /* 创建序号，..@<number>.<name> 用 */
-    MacroStore *locals;  /* 本上下文的 %define 命名空间（大小写敏感） */
+    char       *name;    /* NULL = anonymous */
+    unsigned long number; /* creation sequence, used by ..@<number>.<name> */
+    MacroStore *locals;  /* this context's %define namespace (case-sensitive) */
 } PPCtx;
 ```
 
-`number` 来自新的 `PP.ctx_serial`（与 `macro_serial` **分开**：后者是 `%%label`/`%local` 的宏调用序号，前者是上下文序号，两者混用会让 `-E` 文本随无关宏调用漂移，虽然不影响字节但会让对拍噪声变大）。
+`number` comes from a new `PP.ctx_serial` (**separate** from `macro_serial`: the latter is the macro-call serial for `%%label`/`%local`, the former the context serial; mixing them would make `-E` text drift with unrelated macro calls, which does not affect bytes but inflates comparison noise).
 
-### D2 `%$name` 的解析放在展开阶段，未命中降级为标识符
+### D2 `%$name` resolves at the expansion stage, falling back to an identifier on a miss
 
-解析规则：MREF 记号文本以 `$` 开头 → 数出开头的 `$` 个数 k → 目标上下文 = `ctx[n_ctx - k]`（k = 1 是栈顶）。取不到时按 D3 报错。
+Resolution rule: if the MREF token text starts with `$`, count the leading `$`s as k → target context = `ctx[n_ctx - k]` (k = 1 is the top). When unavailable, error per D3.
 
-命中（目标上下文的 `locals` 有同名宏，**大小写敏感**）→ 按普通单行宏展开。
+On a hit (the target context's `locals` has a same-name macro, **case-sensitive**) → expand as an ordinary single-line macro.
 
-未命中 → 替换成 `TK_IDENT`，文本 `..@<number>.<名字>`。这样 `%$val equ 7`、`jmp %$lab`、`%$lab:` 三种形态共用一条路径，不需要给「行首 `%$name`」单开分支。
+On a miss → replace with `TK_IDENT` whose text is `..@<number>.<name>`. This way `%$val equ 7`, `jmp %$lab`, and `%$lab:` share one path, without opening a branch for "line-start `%$name`".
 
-**不复刻** NASM「解析失败后整行原样漏到输出」的行为（2.1 末尾）：Tatum 报错后丢弃该行，与其余诊断路径一致（ADR-0039 层内继续、层间不级联）。
+**Do not replicate** NASM's "after a resolution failure, leak the whole line verbatim to the output" behavior (end of 2.1): after an error Tatum discards the line, consistent with other diagnostic paths (ADR-0039 continue within a layer, no cascade between layers).
 
-**行首 dispatch 例外**：`exec_line` 的指令分派遇到以 `$` 开头的 MREF 时不算「未知指令」，直接落回普通语句路径（否则又变成 `PP070`）。文本全为 `$`（即 `%$`、`%$$` 后面没有名字）时按字面 `%` 记号输出，与 NASM 的 `TOKEN_OTHER` 一致。
+**Exception for line-start dispatch**: when `exec_line`'s directive dispatch encounters an MREF starting with `$`, it does not count as an "unknown directive" and falls back to the ordinary statement path (otherwise it becomes `PP070` again). When the text is all `$` (i.e. `%$`, `%$$` with no name after), output the literal `%` token, consistent with NASM's `TOKEN_OTHER`.
 
-### D3 两种上下文错误各一个码
+### D3 Two context errors each get a code
 
-- 栈空：`PP090`，文案 `` `%$name': context stack is empty ``。
-- 层数不足：`PP091`，文案 `` `%$name': context stack is only N level(s) deep ``。
+- Empty stack: `PP090`, message `` `%$name': context stack is empty ``.
+- Insufficient depth: `PP091`, message `` `%$name': context stack is only N level(s) deep ``.
 
-`%$` 前缀本身合法（可能是字面输出），所以判空只在「有名字但栈空」时发生。
+The `%$` prefix itself is legal (it may be literal output), so the empty check happens only when "there is a name but the stack is empty".
 
-### D4 `%push`/`%pop`/`%repl` 允许匿名，`%pop` 带名校验
+### D4 `%push`/`%pop`/`%repl` allow anonymous; `%pop` validates the name
 
-- `%push` 无参 → 匿名上下文（`name = NULL`），不再报 `PP044`。`PP044` 的语义收窄为「实参不是上下文标识符」。
-- `%pop [name]`：名字省略直接弹；给了名字则**大小写不敏感**比较，不匹配报 `PP092`（文案 `` `%pop' in wrong context: <栈顶名>, expected
-  <给的名字> ``，匿名栈顶显示 `anonymous`）并且**不弹栈**（与 NASM 一致，
-  否则后续 `%$` 会全部错位）。`PP045` 语义收窄为「实参不是上下文标识符」。
-- `%repl [name]`：无参 → 改名为匿名。
-- 名字之后的多余记号：沿用 NASM 的「告警后忽略」，用既有 `PP089` 的「多余实参被忽略」码族？不复用——`PP089` 的描述绑定 `%iffile`。新增 `PP093`（warning，「上下文名之后的多余记号被忽略」）。
+- `%push` with no argument → anonymous context (`name = NULL`), no longer reporting `PP044`. `PP044`'s meaning narrows to "the argument is not a context identifier".
+- `%pop [name]`: without a name, pop directly; with a name, compare **case-insensitively**, and on mismatch report `PP092` (message `` `%pop' in wrong context: <top name>, expected
+  <given name> ``, with an anonymous top displaying `anonymous`) and **do not pop** (consistent with NASM,
+  otherwise subsequent `%$` would all be misaligned). `PP045`'s meaning narrows to "the argument is not a context identifier".
+- `%repl [name]`: no argument → rename to anonymous.
+- Extra tokens after the name: follow NASM's "warn then ignore", reusing the existing `PP089` "extra arguments ignored" code family? No—`PP089`'s description is bound to `%iffile`. Add `PP093` (warning, "extra tokens after the context name are ignored").
 
-### D5 `%stacksize` / `%arg` / `%local` 按 NASM 的 C 实现照抄，不做「改进」
+### D5 `%stacksize` / `%arg` / `%local` copy NASM's C implementation verbatim, with no "improvement"
 
-这三条在 NASM 里**不是标准宏**而是预处理器内建（`asm/preproc.c` 的 `case PP_STACKSIZE` / `PP_ARG` / `PP_LOCAL`）。Tatum 同样内建，语义照 §2.4–2.6，包括看起来反了的 `small`(6) / `large`(4) 与「与 `bits` 无关」。
+These three are **not standard macros** in NASM but preprocessor built-ins (`case PP_STACKSIZE` / `PP_ARG` / `PP_LOCAL` in `asm/preproc.c`). Tatum likewise makes them built-ins, with semantics per §2.4–2.6, including the seemingly reversed `small`(6) / `large`(4) and "independent of `bits`".
 
-`%local` 与 Tatum 既有的宏局部标签**同名不同义**，按第一个名字后面有没有 `:` 区分：
+`%local` is **homonymous but different in meaning** from Tatum's existing macro-local label, distinguished by whether there is a `:` after the first name:
 
-- 有 `:` → TASM 局部变量（本次新增，NASM 语义）。
-- 没有 `:` → 保持 Tatum 既有的宏局部标签（`%local a, b`）。这是**有意偏离** NASM 3.02：3.02 对 `%local foo` 报 `` syntax error processing `%local'
-  directive ``（宏局部标签只能用 `%%foo`）。Tatum 的这个形态已在 `keywords.md` §4.9 与矩阵之外的用例里公开，收窄它属于破坏性变更，不在本卡范围；记入 `docs/comparison/nasm-macro-gap-2026-11.md` 的偏离表。
+- With `:` → TASM local variable (new in this card, NASM semantics).
+- Without `:` → keep Tatum's existing macro-local label (`%local a, b`). This is an **intentional deviation** from NASM 3.02: 3.02 reports `` syntax error processing `%local'
+  directive `` for `%local foo` (macro-local labels can only use `%%foo`). Tatum's form is already public in `keywords.md` §4.9 and cases outside the matrix, and narrowing it would be a breaking change, out of this card's scope; record it in the deviation table of `docs/comparison/nasm-macro-gap-2026-11.md`.
 
-栈帧状态（`StackSize`/`StackPointer`/`ArgOffset`/`LocalOffset`）放在 `PP` 上，**全局**、不进上下文帧，与 NASM 的静态变量等价。
+The stack-frame state (`StackSize`/`StackPointer`/`ArgOffset`/`LocalOffset`) lives on `PP`, **global**, not entering context frames, equivalent to NASM's static variables.
 
-`%arg`/`%local` 定义的宏是**全局**单行宏（`ms_put`），不是上下文局部宏。
+The macros defined by `%arg`/`%local` are **global** single-line macros (`ms_put`), not context-local macros.
 
-### D6 诊断码 `PP090`–`PP096`
+### D6 Diagnostic codes `PP090`–`PP096`
 
-| 码 | 级别 | 含义 |
+| Code | Level | Meaning |
 | --- | --- | --- |
-| `PP090` | error | `%$name` 的上下文栈为空 |
-| `PP091` | error | `%$` 的个数超过上下文栈深度 |
-| `PP092` | error | `%pop` 的上下文名与栈顶不匹配 |
-| `PP093` | warning | 上下文名之后的多余记号被忽略 |
-| `PP094` | error | `%stacksize` 的模型缺失或非法 |
-| `PP095` | error | `%arg`/`%local` 的声明缺名字、缺冒号或缺类型 |
-| `PP096` | error | `%arg`/`%local` 的类型不是尺寸名（`byte`…`zword`） |
-| `PP097` | error | `%local` 需要当前上下文已有 `%assign` 形态的 `%$localsize` |
+| `PP090` | error | `%$name`'s context stack is empty |
+| `PP091` | error | the number of `%$` exceeds the context stack depth |
+| `PP092` | error | `%pop`'s context name does not match the top |
+| `PP093` | warning | extra tokens after the context name are ignored |
+| `PP094` | error | `%stacksize`'s model is missing or invalid |
+| `PP095` | error | `%arg`/`%local`'s declaration lacks a name, colon, or type |
+| `PP096` | error | `%arg`/`%local`'s type is not a size name (`byte`…`zword`) |
+| `PP097` | error | `%local` requires the current context to already have a `%$localsize` in `%assign` form |
 
-（`PP096` 是「类型无法解析」，与 `PP095` 的「结构性缺失」分开：NASM 两种文案也不同——`missing size type parameter` vs `invalid size type`。`PP097` 也是**有意偏离**：NASM 那里是「`4+` 表达式语法错」，Tatum 换成一条说明白的话；另外 Tatum 只认 `%assign` 建立的数值定义，`%define %$localsize 8` 会报这一条，而 NASM 会展开再求值。）
+(`PP096` is "the type cannot be parsed", separate from `PP095`'s "structural absence": NASM's two messages also differ—`missing size type parameter` vs `invalid size type`. `PP097` is likewise an **intentional deviation**: NASM has "`4+` expression syntax error" there, while Tatum substitutes a clear sentence; moreover Tatum only accepts numeric definitions established by `%assign`, so `%define %$localsize 8` reports this one, whereas NASM would expand then evaluate.)
 
-## 4. 后果
+## 4. Consequences
 
-- 5.10 / 5.11 共 **6 条 `gap` → `same`**（`pop-name`、`ctx-label`、`ctx-outer-label`、`ctx-macro`、`arg`、`local`），另补 11 条钉口径用例（匿名 `%push`、`%pop` 名字大小写、`%$$` 三层、`flat64`、`small`/`large`、`oword` 对齐、`%local` 的 `%$localsize` 累加、局部宏名大小写）。
-- 宏矩阵 **161 条 129/13/17/2 → 172 条 146 same / 13 diff / 11 gap / 2 nasm_err**，`EXPECT` 32 → 26，与登记零不符；5.10 **12/12**、5.11 **7/7**。
-- 诊断码 464 → **472**（`PP090`–`PP097`），覆盖 721 → **738**；`test_directives` 1205 → **1313** checks；CTest **280/280** 双档、`unit_tests.py` **268**、七道文档门禁全绿。
-- 破坏性：`%pop` 从「一律报错」变成接受名字；`PP044`/`PP045` 的文案与语义收窄。`%local` 的无冒号形态不变。
-- 已知边界：`%$name` 未命中导致的 `..@N.name` 标识符会进入汇编器，若该上下文从未定义过该标签，错在汇编层（`AS` 码）而不是预处理层——与 NASM 一致，不额外拦截。
+- 5.10 / 5.11, **6 `gap`s → `same`** (`pop-name`, `ctx-label`, `ctx-outer-label`, `ctx-macro`, `arg`, `local`), plus 11 cases pinning conventions (anonymous `%push`, `%pop` name case, `%$$` three levels, `flat64`, `small`/`large`, `oword` alignment, `%local`'s `%$localsize` accumulation, local macro name case).
+- Macro matrix **161 cases 129/13/17/2 → 172 cases 146 same / 13 diff / 11 gap / 2 nasm_err**, `EXPECT` 32 → 26, matching the registrations exactly; 5.10 **12/12**, 5.11 **7/7**.
+- Diagnostic codes 464 → **472** (`PP090`–`PP097`), coverage 721 → **738**; `test_directives` 1205 → **1313** checks; CTest **280/280** in both configurations, `unit_tests.py` **268**, all seven documentation gates green.
+- Breaking: `%pop` changes from "always errors" to accepting a name; `PP044`/`PP045`'s messages and meanings narrow. The colon-less form of `%local` is unchanged.
+- Known boundary: the `..@N.name` identifier produced by a `%$name` miss enters the assembler; if the context never defined that label, the error is at the assembly layer (`AS` codes) rather than the preprocess layer—consistent with NASM, with no extra interception.
