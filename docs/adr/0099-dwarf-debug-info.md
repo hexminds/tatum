@@ -1,38 +1,38 @@
 ---
-title: 汇编前端 -g DWARF 调试信息（第一阶段：ELF32/ELF64）
+title: "Assembler frontend -g DWARF debug info (stage one: ELF32/ELF64)"
 adr_id: ADR-0099
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0099 汇编前端 -g DWARF 调试信息（第一阶段：ELF32/ELF64）
+# ADR-0099 Assembler frontend -g DWARF debug info (stage one: ELF32/ELF64)
 
-- **状态**：Accepted（TC-136 已批准按 ELF32/ELF64 最小子集实现）
-- **日期**：2026-11-26
-- **影响范围**：`include/tatum/tatum.h`、`src/cli.{c,h}`、`src/config.{c,h}`、`src/lang_run.{c,h}`、`src/lang_obj.{c,h}`、新模块 `src/dwarf.{c,h}`、`tests/`、`syntax-v0.1.md` 与受控文档。
-- **相关**：T8（`docs/comparison/nasm-gap-analysis-2026-11.md` §1/§4）、ADR-0052 D5（`LangAsmSpans`）、ADR-0063/0095（`LangSrcMap` 源坐标）、NASM 3.02 实测、`pyelftools 0.33`（只用于验证，非运行时依赖）。
+- **Status**: Accepted (TC-136 has approved a minimal ELF32/ELF64 subset)
+- **Date**: 2026-11-26
+- **Impact**: `include/tatum/tatum.h`, `src/cli.{c,h}`, `src/config.{c,h}`, `src/lang_run.{c,h}`, `src/lang_obj.{c,h}`, the new module `src/dwarf.{c,h}`, `tests/`, `syntax-v0.1.md` and controlled docs.
+- **Related**: T8 (`docs/comparison/nasm-gap-analysis-2026-11.md` §1/§4), ADR-0052 D5 (`LangAsmSpans`), ADR-0063/0095 (`LangSrcMap` source coordinates), NASM 3.02 measurements, `pyelftools 0.33` (used only for verification, not a runtime dependency).
 
-## 1. 背景与证据
+## 1. Background and evidence
 
-NASM 3.02 `-h -F` 实测：ELF32/ELF64 默认 DWARF，Mach-O 默认 DWARF，win32/win64 默认 CodeView 8，`-f bin` 无调试格式。对同一份含 `section .data` / `section .text` / `global _start` 的源文件，`-g` 新增的节（`probe_dwarf.py` 用 Python 直接解析 ELF/COFF/Mach-O 节表）：
+NASM 3.02 `-h -F` measurements: ELF32/ELF64 default to DWARF, Mach-O defaults to DWARF, win32/win64 default to CodeView 8, and `-f bin` has no debug format. For the same source file containing `section .data` / `section .text` / `global _start`, the sections `-g` adds (`probe_dwarf.py` parses the ELF/COFF/Mach-O section tables directly in Python):
 
-| 格式 | `-g` 新增节 |
+| Format | Sections added by `-g` |
 | --- | --- |
-| elf32 | `.debug_aranges`、`.rel.debug_aranges`、`.debug_pubnames`(空)、`.debug_info`、`.rel.debug_info`、`.debug_abbrev`、`.debug_line`、`.rel.debug_line`、`.debug_frame`(空)、`.debug_loc`(空) |
-| elf64 | 同上，`rel` 换 `rela` |
-| win32/win64 | `.debug$S`、`.debug$T`（CodeView，不是 DWARF） |
-| macho32/64 | `__debug_abbrev`、`__debug_info`、`__debug_line`、`__debug_str` |
-| bin | `-g` 无意义 |
+| elf32 | `.debug_aranges`, `.rel.debug_aranges`, `.debug_pubnames` (empty), `.debug_info`, `.rel.debug_info`, `.debug_abbrev`, `.debug_line`, `.rel.debug_line`, `.debug_frame` (empty), `.debug_loc` (empty) |
+| elf64 | same as above, with `rel` replaced by `rela` |
+| win32/win64 | `.debug$S`, `.debug$T` (CodeView, not DWARF) |
+| macho32/64 | `__debug_abbrev`, `__debug_info`, `__debug_line`, `__debug_str` |
+| bin | `-g` is meaningless |
 
-`pyelftools 0.33` 解析 NASM elf64 产物的 DWARF 语义（`probe_dwarf_pyelftools.py`）：
+`pyelftools 0.33` parsing the DWARF semantics of a NASM elf64 artifact (`probe_dwarf_pyelftools.py`):
 
 ```text
 CU version=3
   DW_TAG_compile_unit: low_pc=0, high_pc=11, stmt_list=0,
-    name=<源文件>, comp_dir=<源文件目录>, producer='NASM 3.02',
+    name=<source file>, comp_dir=<source file directory>, producer='NASM 3.02',
     language=32769 (DW_LANG_Mips_Assembler)
   DW_TAG_subprogram: low_pc=0, frame_base=[]
 line program:
@@ -40,73 +40,73 @@ line program:
   addr=0xa line=9;         addr=0xb end_sequence
 ```
 
-即三条例外规则：① DWARF **版本 3**；② CU 与函数 DIE 都带 `low_pc`，`high_pc` 是 CU 独占常量；③ 行表只记录**产生字节的语句**，地址来自节内偏移，不产生字节的 `bits`/标签不进表。
+That is, three exception rules: ① DWARF **version 3**; ② both the CU and function DIEs carry `low_pc`, and `high_pc` is a CU-exclusive constant; ③ the line table records only **statements that produce bytes**, addresses come from section offsets, and `bits`/labels that produce no bytes do not enter the table.
 
-Tatum 现状：完全没有调试信息输出。但两份必要数据已经在手：
+Tatum today: no debug info output at all. But the two pieces of necessary data are already at hand:
 
-- `LangAsmSpan`（ADR-0052 D5）逐语句记录 `line`（源行）、`sec`、`addr`、`len`、`bytes`，与 `-l` 清单同源；`collect_spans()` 已按 `ir->v[i].line` 与节布局填好。
-- `LangSrcMap`（ADR-0063/0095）把中间流 `%line` 映射到源文件与源行；`lang_srcmap_find()` 是唯一判据，ADR-0097 已确认不能再立第二份。
+- `LangAsmSpan` (ADR-0052 D5) records `line` (source line), `sec`, `addr`, `len` and `bytes` per statement, sharing its source with the `-l` listing; `collect_spans()` has already filled them in from `ir->v[i].line` and the section layout.
+- `LangSrcMap` (ADR-0063/0095) maps the intermediate stream's `%line` to source files and source lines; `lang_srcmap_find()` is the sole criterion, and ADR-0097 has confirmed no second copy may be established.
 
-因此本卡不需要重新发明位置判据，只缺「把 span 编码成 DWARF 节」这一步。
+So this card does not need to reinvent the position criterion; it only lacks the step of "encoding the spans into DWARF sections".
 
-## 2. 决策
+## 2. Decision
 
-### D1 第一阶段只覆盖 ELF32/ELF64 的 DWARF 3
+### D1 Stage one covers only ELF32/ELF64 DWARF 3
 
-`-g` 对 `-f elf32`/`-f elf64` 生效；`-f bin`/win32/win64/macho32/macho64 组合报用法错误（复用 `CL006`，不新增诊断码）。理由：
+`-g` takes effect for `-f elf32`/`-f elf64`; the combinations `-f bin`/win32/win64/macho32/macho64 report a usage error (reusing `CL006`, no new diagnostic code). Reasons:
 
-- ELF 是 NASM `-g` 的默认路径，也是 DWARF 语义最完整的路径；
-- win 走 CodeView 8、Mach-O 走另一套节布局，是独立子系统，不应塞进一张卡；
-- 一次覆盖全格式会让验证矩阵与回归风险失控。
+- ELF is the default path of NASM `-g` and the path with the most complete DWARF semantics;
+- win goes through CodeView 8 and Mach-O through a different section layout; these are independent subsystems and should not be crammed into one card;
+- covering all formats at once would let the verification matrix and regression risk spiral out of control.
 
-后续格式另开卡，不在本卡范围内。
+Later formats get their own cards and are outside this card's scope.
 
-### D2 最小可用 DIE 与行表，不追空节
+### D2 Minimal usable DIEs and line table, no chasing empty sections
 
-生成 4 个节：`.debug_info`、`.debug_abbrev`、`.debug_line`、`.debug_aranges`。每个节内地址字段走 `LangObjReloc`，让 writer 现有的 `.rela.*` 机制自动产出重定位节。
+Generate 4 sections: `.debug_info`, `.debug_abbrev`, `.debug_line`, `.debug_aranges`. Address fields within each section go through `LangObjReloc`, letting the writer's existing `.rela.*` mechanism produce the relocation sections automatically.
 
-DIE 集合只取：一个 `DW_TAG_compile_unit`（属性 `producer`/`name`/`comp_dir`/`language`/`low_pc`/`high_pc`/`stmt_list`）与每个全局 `function` 符号一个 `DW_TAG_subprogram`（`low_pc`/`high_pc`/ `external`）。不生成 `.debug_frame`、`.debug_loc`、`.debug_pubnames`（NASM 这三个本来就空）；不生成局部变量与类型 DIE。
+The DIE set takes only: one `DW_TAG_compile_unit` (attributes `producer`/`name`/`comp_dir`/`language`/`low_pc`/`high_pc`/`stmt_list`) and one `DW_TAG_subprogram` per global `function` symbol (`low_pc`/`high_pc`/ `external`). Do not generate `.debug_frame`, `.debug_loc` or `.debug_pubnames` (NASM leaves these three empty anyway); do not generate local-variable or type DIEs.
 
-行表用 DWARF 3 的 line program：`DW_LNE_set_address` + `DW_LNS_advance_line` + `DW_LNS_copy`，末尾 `DW_LNE_end_sequence`；文件表只有源文件一项（0 基）。
+The line table uses the DWARF 3 line program: `DW_LNE_set_address` + `DW_LNS_advance_line` + `DW_LNS_copy`, ending with `DW_LNE_end_sequence`; the file table has only the source file entry (0-based).
 
-### D3 坐标来源是 span + srcmap，不新增位置判据
+### D3 Coordinates come from span + srcmap, no new position criterion
 
-每个 span 的 `line` 先经 `lang_srcmap_find()` 换成源行与源文件；找不到标记时用 `-g` 入口的文件名与 `line` 原值。宏体内多条语句落到同一源行是允许的（NASM 同样如此）。不解析源码文本、不另写 `%line` 识别器——ADR-0097 §3 已否决这条路。
+Each span's `line` is first converted to a source line and source file via `lang_srcmap_find()`; when no marker is found, use the `-g` entry's file name and the raw `line`. It is allowed for multiple statements in a macro body to land on the same source line (NASM does the same). Do not parse source text, and do not write another `%line` recognizer — ADR-0097 §3 has rejected that path.
 
-### D4 调试节作为普通 `LangObjSection` 加入
+### D4 Debug sections are added as ordinary `LangObjSection`s
 
-`lang_obj_add_section()` 已支持任意节名、`PROGBITS`、`align` 与重定位；ELF writer 遍历所有节自动布局数据、生成 `.rela.<name>`、填 shstrtab。因此不扩展 writer 的节模型，只在汇编成功后追加调试节。要求：**无 `-g` 时对象字节零变化**（现有全部 golden 与逐字节判据即守卫）。
+`lang_obj_add_section()` already supports arbitrary section names, `PROGBITS`, `align` and relocations; the ELF writer iterates all sections to lay out data automatically, generate `.rela.<name>` and fill shstrtab. So the writer's section model is not extended; debug sections are simply appended after successful assembly. Requirement: **object bytes show zero change without `-g`** (all existing goldens and the byte-for-byte criterion are the guard).
 
-### D5 CLI/API 与配置
+### D5 CLI/API and configuration
 
-新增 `-g` / `--debug-info`（布尔，默认关）与 `TatumOptions.debug_info`。配置文件键 `debug-info`，沿用命令行 > 配置 > 默认优先级，`--show-config` 输出该键。与 `-E`/`--dump-tokens`/`--disasm` 互斥（`CL006`）。
+Add `-g` / `--debug-info` (boolean, off by default) and `TatumOptions.debug_info`. The config-file key is `debug-info`, following the command line > config > default precedence, and `--show-config` outputs this key. Mutually exclusive with `-E`/`--dump-tokens`/`--disasm` (`CL006`).
 
-### D6 验证判据是语义对拍，不是逐字节
+### D6 The verification criterion is semantic comparison, not byte-for-byte
 
-NASM 与本项目的 producer、源文件绝对路径、节顺序都不同，逐字节比较 DWARF 没有意义。判据分三层：
+NASM and this project differ in producer, source-file absolute paths and section order, so a byte-for-byte comparison of DWARF is meaningless. The criterion has three layers:
 
-1. **结构合法**：`pyelftools` 能解析 CU 与行表，无异常；
-2. **语义一致**：同一份源文件下，Tatum 与 NASM 的行表 `(地址 → 源行)` 序列相同，`DW_AT_low_pc`/`high_pc` 与节布局一致；
-3. **零回归**：无 `-g` 时所有 golden、三判据、七道门禁零变化。
+1. **Structural validity**: `pyelftools` can parse the CU and line table without exceptions;
+2. **Semantic consistency**: for the same source file, Tatum and NASM produce the same line-table `(address → source line)` sequence, and `DW_AT_low_pc`/`high_pc` match the section layout;
+3. **Zero regression**: without `-g`, all goldens, the three criteria and the seven gates show zero change.
 
-本机没有 gdb/readelf/objdump，端到端调试器验证不在本卡能力内；`pyelftools` 只装在开发机，不进运行时依赖与构建门禁。
+This machine has no gdb/readelf/objdump, so end-to-end debugger verification is beyond this card's capability; `pyelftools` is installed only on the development machine and is not a runtime dependency or part of the build gate.
 
-## 3. 拒绝的路径
+## 3. Rejected paths
 
-- **一次覆盖全格式**：win 的 CodeView 与 Mach-O 的节布局是独立子系统，合并会污染验证矩阵（ADR-0097 §3 的同型错误）。
-- **逐字节对拍 NASM 的 DWARF 节**：producer/路径不同，且 NASM 自身在 `.debug_*` 里写绝对路径——对拍只会逼本项目抄无意义细节。
-- **引入运行时 DWARF 库**：项目无第三方运行时依赖；自行编码 ULEB128 与固定 DIE 布局即可覆盖本卡范围。
-- **从源码文本重新识别 `%line`**：位置判据必须只有 `lang_srcmark_parse()` 一份（ADR-0097 §3）。
+- **Cover all formats at once**: win's CodeView and Mach-O's section layout are independent subsystems, and merging them would pollute the verification matrix (the same type of mistake as ADR-0097 §3).
+- **Byte-for-byte comparison against NASM's DWARF sections**: producer/paths differ, and NASM itself writes absolute paths into `.debug_*` — comparing would only force this project to copy meaningless details.
+- **Introduce a runtime DWARF library**: the project has no third-party runtime dependencies; hand-encoding ULEB128 and a fixed DIE layout is enough to cover this card's scope.
+- **Re-recognize `%line` from source text**: the position criterion must be single-copy in `lang_srcmark_parse()` (ADR-0097 §3).
 
-## 4. 风险与复审触发
+## 4. Risks and re-review triggers
 
-- DWARF 3 的消费者兼容性无法在本机 gdb 上验证；若后续拿到 Linux /macOS 环境，须补一次 gdb `info line` / `list` 实测，结果记回本节。
-- 宏展开与 `%include` 的源行映射可能与 NASM 有细节差异；第一版测试只覆盖单文件与 `%line` 手工标记，`%include` 场景列为已知边界。
-- 若第一版产物被 `pyelftools` 判为损坏，或行表语义对拍超过 1 处差异，暂停并回到本节复审，不靠放宽判据放行。
+- DWARF 3 consumer compatibility cannot be verified on a local gdb; if a Linux /macOS environment becomes available later, add one gdb `info line` / `list` measurement and record the result back in this section.
+- The source-line mapping for macro expansion and `%include` may differ in detail from NASM; the first version's tests cover only single files and hand-written `%line` markers, with `%include` scenarios listed as a known boundary.
+- If the first version's artifact is judged corrupt by `pyelftools`, or the line-table semantic comparison exceeds 1 difference, pause and come back to this section for review, rather than letting it through by relaxing the criterion.
 
-## 5. 后续（不在本卡）
+## 5. Follow-ups (not in this card)
 
-- `-f win32/win64` 的 CodeView 8（`.debug$S`/`.debug$T`）；
-- `-f macho32/macho64` 的 `__debug_*`；
-- 局部变量/类型 DIE、`.debug_frame`、压缩行表；
-- `-w`/`-Werror` 警告分级（T8 的另一半，另卡）。
+- CodeView 8 (`.debug$S`/`.debug$T`) for `-f win32/win64`;
+- `__debug_*` for `-f macho32/macho64`;
+- Local-variable/type DIEs, `.debug_frame`, compressed line tables;
+- `-w`/`-Werror` warning grading (the other half of T8, a separate card).

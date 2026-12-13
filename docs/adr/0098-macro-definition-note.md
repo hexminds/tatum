@@ -1,115 +1,115 @@
 ---
-title: 宏体诊断补宏定义处附注（补 ADR-0095 的 D5 gap）
+title: Macro-body diagnostics gain a definition-site note (closing the D5 gap in ADR-0095)
 adr_id: ADR-0098
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0098 宏体诊断补宏定义处附注
+# ADR-0098 Macro-body diagnostics gain a definition-site note
 
-- **状态**：Accepted（TC-134 已批准实现）
-- **日期**：2026-11-25
-- **影响范围**：`src/macro.{c,h}`、`src/preproc.c`、`src/diag_codes.def`、`src/lang_ir.{c,h}`、`src/lang_exec.c`、`src/lang_run.c`、`tests/`、ADR-0095 的 D5 gap 登记与受控文档。
-- **相关**：ADR-0095 D5/D6（链串不参与诊断、留下附注 gap）、ADR-0063/0064（`%line` 与展开链）、ADR-0097（位置判据仍只有一份）、NASM 3.02 实测。
+- **Status**: Accepted (TC-134 has approved implementation)
+- **Date**: 2026-11-25
+- **Impact**: `src/macro.{c,h}`, `src/preproc.c`, `src/diag_codes.def`, `src/lang_ir.{c,h}`, `src/lang_exec.c`, `src/lang_run.c`, `tests/`, the D5 gap registration in ADR-0095, and controlled docs.
+- **Related**: ADR-0095 D5/D6 (chain strings do not participate in diagnostics, leaving a note gap), ADR-0063/0064 (`%line` and expansion chains), ADR-0097 (the position criterion is still single-copy), NASM 3.02 measurements.
 
-## 1. 背景
+## 1. Background
 
-ADR-0095 把默认前端的 `AS…`/`PA…`/`EX…` 与 ADR-0097 的 `LX…` 都改成源坐标，但 D5 有意留下一条差异：NASM 在宏体里的诊断后面还会跟一条 `... from macro 'm' defined here`，指向**宏定义行**；Tatum 的 `%line` 链串只有名字（`%m <- @2 <- %outer`），没有定义位置，印出来等于重复调用行，所以没有实现。路线图把它列为诊断位置最后一条 gap。
+ADR-0095 changed the default frontend's `AS…`/`PA…`/`EX…` and ADR-0097's `LX…` to source coordinates, but D5 intentionally left one difference: NASM follows a diagnostic inside a macro body with a `... from macro 'm' defined here` line pointing at the **macro definition line**; Tatum's `%line` chain string has only names (`%m <- @2 <- %outer`) and no definition position, so printing it would just duplicate the call line, and it was not implemented. The roadmap lists it as the last gap in diagnostic positions.
 
-NASM 3.02 实测（本机 `nasm.exe`，`-f bin`）：
+NASM 3.02 measurements (local `nasm.exe`, `-f bin`):
 
-| 输入 | 主诊断 | 附注（顺序即输出顺序） |
+| Input | Primary diagnostic | Note (order is output order) |
 | --- | --- | --- |
 | `%macro m 0` / `nosuchinsn` / `%endmacro` / `m` | `t.asm:4: warning` | `t.asm:2: ... from macro 'm' defined here` |
-| `%macro m 0` / 空行 / `nosuchinsn` / `%endmacro` / `m` | `t.asm:5: warning` | `t.asm:3`：跳过空行，指向**产生诊断的宏体行** |
-| `%macro m 0` / `nop` / `nosuchinsn` / `%endmacro` / `m` | `t.asm:5: warning` | `t.asm:3`：不是宏体首行，是出错那一行 |
-| `inner` 在 `outer` 体内调用，`outer` 在顶层调用 | `t.asm:7: warning` | `outer` 的调用行 5，然后 `inner` 的出错行 2 |
-| `%include "defs.inc"` 定义 `m`，主文件调用 | `t.asm:2: warning` | `defs.inc:2: ... from macro 'm' defined here` |
-| `%define m nosuchinsn` 后 `m` | 有主诊断 | **没有**定义处附注 |
-| `%line 100 "virtual.asm"` 放在 `%macro` 前 | `virtual.asm:104: warning` | `virtual.asm:102`：出错宏体行按 `%line` 换算 |
-| `%line` 只放在调用前 | 主诊断按 `%line` | 附注仍用定义体当时的真实路径与行号 |
+| `%macro m 0` / blank line / `nosuchinsn` / `%endmacro` / `m` | `t.asm:5: warning` | `t.asm:3`: skips the blank line, points at the **macro-body line that produced the diagnostic** |
+| `%macro m 0` / `nop` / `nosuchinsn` / `%endmacro` / `m` | `t.asm:5: warning` | `t.asm:3`: not the first macro-body line, but the failing line |
+| `inner` called inside `outer`'s body, `outer` called at top level | `t.asm:7: warning` | `outer`'s call line 5, then `inner`'s failing line 2 |
+| `%include "defs.inc"` defines `m`, called from the main file | `t.asm:2: warning` | `defs.inc:2: ... from macro 'm' defined here` |
+| `%define m nosuchinsn` then `m` | has a primary diagnostic | **no** definition-site note |
+| `%line 100 "virtual.asm"` placed before `%macro` | `virtual.asm:104: warning` | `virtual.asm:102`: the failing macro-body line is converted via `%line` |
+| `%line` placed only before the call | primary diagnostic follows `%line` | the note still uses the real path and line number from the definition body |
 
-结论：主位置是调用行；附注按**外层→内层**排列；只有多行宏有附注；附注指向每一层宏体里**实际产生（或转交）诊断的那一行**，并按**定义当时**生效的 `%line` 偏移换算成报告坐标——不是 `%macro` 指令行，调用点之后再改 `%line` 也不该改写它。
+Conclusion: the primary position is the call line; notes are ordered **outer→inner**; only multi-line macros have notes; a note points at the line in each macro body that **actually produced (or forwarded) the diagnostic**, converted to report coordinates using the `%line` offset in effect **at definition time** — not the `%macro` directive line, and changes to `%line` after the call site must not rewrite it.
 
-Tatum 现状：`pp_diag_trace()` 只在预处理阶段的错误/警告后输出 `PP073`「invoked from here」/「expanded from here」与 `PP074` `%rep` 附注，指向调用点；lang 阶段完全没有 trace 钩子。用户看到的宏体错误只有一行主诊断，没有定义处信息。
+Tatum today: `pp_diag_trace()` only emits `PP073` "invoked from here"/"expanded from here" and `PP074` `%rep` notes after preprocessing-stage errors/warnings, pointing at the call site; the lang stage has no trace hook at all. The macro-body error users see is only a single primary diagnostic, with no definition-site information.
 
-## 2. 决策
+## 2. Decision
 
-### D1 定义时记文件、执行时逐行记宏体坐标
+### D1 Record the file at definition time, the macro-body coordinate per line at execution time
 
-`Macro` 增 `def_file`（ owns 字符串），在 `handle_macro_def()` 里存下定义时已生效的报告文件名（`%line` 的文件名已由 `exec_line()` 替换）；`%define` 等单行宏保持 NULL，与 NASM 3.02 的「单行宏不附注」一致。`Macro` 另存 `def_off`（定义时的 `%line` 偏移快照），`TraceFrame` 增 `def_file`/`def_off`/`def_line`：多行宏帧创建时拷入前两项，`def_line` 随执行逐行刷新——`exec_source()` 每取一行就按 `src->def_line_nums[ip-1] + def_off` 算出该宏体行的报告行号，写到当前最内层**多行宏帧**（跳过 `%rep` 帧）。外层的 `def_line` 停在它调用内层宏的那一行，正好对应 NASM 的「外层→内层」链。
+`Macro` gains `def_file` (owns the string), storing in `handle_macro_def()` the report file name in effect at definition time (the `%line` file name has already been substituted by `exec_line()`); single-line macros such as `%define` keep NULL, consistent with NASM 3.02's "single-line macros get no note". `Macro` also stores `def_off` (a snapshot of the `%line` offset at definition time), and `TraceFrame` gains `def_file`/`def_off`/`def_line`: multi-line macro frames copy the first two when created, and `def_line` refreshes line by line during execution — `exec_source()` computes the report line of that macro-body line as `src->def_line_nums[ip-1] + def_off` each time it takes a line, writing it to the current innermost **multi-line macro frame** (skipping `%rep` frames). An outer frame's `def_line` stops at the line where it called the inner macro, exactly matching NASM's outer→inner chain.
 
-这里存的是**宏体行坐标**而不是 `%macro` 指令行：NASM 附注指向产生诊断的宏体行（§1 的空行/两行宏体探针），定义文件里若 `%line` 已生效就按当时的偏移换算。只记一个常量做不到这个口径。
+What is stored here is the **macro-body line coordinate**, not the `%macro` directive line: NASM's note points at the macro-body line that produced the diagnostic (the blank-line/two-line-body probes in §1), and if `%line` is already in effect in the definition file it is converted with the offset of that time. A single constant cannot achieve this.
 
-### D2 预处理阶段直接沿回溯帧输出附注
+### D2 The preprocessing stage emits notes directly along the backtrace frames
 
-`pp_diag_trace()` 在**现有** `PP073`/`PP074` 之后，沿帧链**由外向内**（与 `pp->trace` 的 inner→outer 顺序相反）为有 `def_file` 且 `def_line > 0` 的多行宏帧输出新码 `PP105 note`：
+After the **existing** `PP073`/`PP074`, `pp_diag_trace()` walks the frame chain **from outer to inner** (reverse of `pp->trace`'s inner→outer order) and, for each multi-line macro frame with `def_file` and `def_line > 0`, emits the new code `PP105 note`:
 
 ```
 <def_file>:<def_line>: note[PP105]: from macro '<name>' defined here
 ```
 
-现有 `PP073`/`PP074` 的文案、顺序与码不变；新附注是叠加的，不替换任何既有诊断。每行宏体错误的附注数等于多层宏帧数，`%rep` 帧不产生附注但会让外层宏帧的坐标停在实际调用行。
+The wording, order and codes of the existing `PP073`/`PP074` are unchanged; the new note is additive and replaces no existing diagnostic. The number of notes per macro-body error equals the number of multi-line macro frames; `%rep` frames produce no note but keep the outer macro frame's coordinate at the actual call line.
 
-### D3 lang 阶段把当行的定义坐标写进 `%line` 后缀
+### D3 The lang stage writes the current line's definition coordinate into a `%line` suffix
 
-仅靠内存侧记录无法覆盖「先 `-E` 落 `.pp`、再 `--frontend=lang`」两段工作流，也会让位置判据出现第二份真相。因此扩展 pp 写出的 `%line`，在既有链字段之后按**当前输出行**追加零到多个三元组：
+In-memory records alone cannot cover the two-stage "`-E` to a `.pp`, then `--frontend=lang`" workflow, and would also create a second source of truth for the position criterion. So extend the `%line` that pp writes, appending zero or more triples after the existing chain fields for the **current output line**:
 
 ```
 %line <src_line> "<file>" "<chain1>" ... "#def" "<macro>" "<def_file>" "<def_line>"
 ```
 
-三元组取自同一批回溯帧，顺序 inner→outer（打印时再逆序），所以同一宏体里不同出错行会带各自的 `def_line`。`#def` 是不会与合法宏名/ `@<n>` 冲突的标记；`def_line` 为十进制正数。`lang_srcmark_parse()` 是解析的唯一判据：识别 `#def` 后吃掉三个字符串，驻留到 `LangPool`，写进 `LangSrcMark.defs`；`#def` 不进入 `chain` 显示串，所以 `-l` 清单的链外观不变。数量上限 8（与 `MARK_CHAIN_MAX` 一致），形态错误沿用 `LANG_SRCMARK_BAD` → `AS240`，不新增错误文案。
+The triples come from the same set of backtrace frames, ordered inner→outer (reversed when printing), so different failing lines in the same macro body carry their own `def_line`. `#def` is a marker that cannot clash with legal macro names / `@<n>`; `def_line` is a positive decimal. `lang_srcmark_parse()` is the sole parsing criterion: after recognizing `#def` it consumes three strings, interns them into `LangPool`, and writes them to `LangSrcMark.defs`; `#def` does not enter the `chain` display string, so the chain appearance in the `-l` listing is unchanged. The count upper bound is 8 (consistent with `MARK_CHAIN_MAX`); malformed shapes reuse `LANG_SRCMARK_BAD` → `AS240`, with no new error message.
 
-### D4 lang 阶段用 trace 钩子发同一条附注
+### D4 The lang stage emits the same note via a trace hook
 
-`lang_diag_remap()` 在查表时把命中的 `LangSrcMark` 写入线程局部 `t_last_mark`；新 `lang_macro_defs_trace()` 在每次错误/警告上报之后（note 不触发）读它，按 `defs` 的**逆序**发 `PP105`。钩子在 `lang_run_stream()`/`lang_run_image()` 的入口安装、出口清除；早表窗口与正式表窗口共用同一个钩子，切换表时顺带更新 `t_last_mark`。`diag_reset()` 同时清 trace 钩子与 `t_last_mark`，避免库内连跑两次时残留上一轮的表指针。
+`lang_diag_remap()` writes the hit `LangSrcMark` into the thread-local `t_last_mark` when consulting the map; the new `lang_macro_defs_trace()` reads it after each error/warning report (notes do not trigger it) and emits `PP105` in **reverse order** of `defs`. The hook is installed at the entry and cleared at the exit of `lang_run_stream()`/`lang_run_image()`; the early-map window and the formal-map window share the same hook, and switching maps updates `t_last_mark` along the way. `diag_reset()` clears both the trace hook and `t_last_mark`, avoiding a leftover map pointer from the previous run when calling consecutively in a library.
 
-### D5 判据与边界
+### D5 Criteria and boundaries
 
-- 主诊断的码、级别、消息、文件/行/列与对象产物逐字节不变。
-- `PP073`/`PP074` 不变；`--suppress PP105` 与 `--suppress PP` 能隐藏新附注（note 走既有抑制表）。
-- 单行宏、顶层 `%rep`、无展开链的普通输入不产生 `PP105`。
-- 路径含引号或控制字符不在支持范围——现有 `%line` 的文件字段同样不转义，不为此新增文本协议。
-- 三判据的 `same`/`diff`/`gap` 标签不因本决策变化； `-E` 行的宏展开部分会新增 `#def` 字段，golden 期望相应更新。
+- The code, level, message, file/line/column of the primary diagnostic and the object artifact are byte-for-byte unchanged.
+- `PP073`/`PP074` are unchanged; `--suppress PP105` and `--suppress PP` can hide the new notes (notes go through the existing suppression table).
+- Single-line macros, top-level `%rep`, and ordinary input without an expansion chain produce no `PP105`.
+- Paths containing quotes or control characters are out of scope — the existing `%line` file field is likewise unescaped, and no new text protocol is added for this.
+- The `same`/`diff`/`gap` labels of the three criteria do not change because of this decision; the macro-expansion part of `-E` lines gains `#def` fields, and golden expectations are updated accordingly.
 
-## 3. 被否决的方案
+## 3. Rejected alternatives
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 只在 pp→lang 之间传一个内存侧的 `TatumMacroDefs` 结构（仿 `TatumPragmas`） | 两段 `.pp` 工作流拿不到附注；位置信息出现「文本 `%line`」与「内存表」两份真相，与 ADR-0095 D2 的单一判据冲突 |
-| 复用 `PP073` 改文案为「defined here」 | 会丢掉现有「invoked from here」调用链，且嵌套宏需要同时保留两类位置；改变既有诊断语义 |
-| 把定义位置塞进 `chain` 显示串（如 `%m@2:file:line`） | 污染 `-l` 清单外观；链串在 ADR-0064 里是显示用字符串，解析它会让清单与诊断共用一份脆弱编码 |
-| 在 lang 侧按宏名全局查「最后定义处」 | 重定义与同名重载会让附注指错定义；NASM 用的是本次调用实际命中的定义 |
-| 不补，长期保留 gap | 宏体错误恰恰最需要知道定义在哪；主位置落在调用行，用户只能自己搜 `%macro` |
+| Pass only an in-memory `TatumMacroDefs` struct from pp→lang (modeled on `TatumPragmas`) | The two-stage `.pp` workflow could not get the notes; position information would have two sources of truth, "textual `%line`" and "in-memory table", conflicting with ADR-0095 D2's single criterion |
+| Reuse `PP073` and change its wording to "defined here" | Would lose the existing "invoked from here" call chain, and nested macros need to keep both kinds of position; changes existing diagnostic semantics |
+| Stuff the definition position into the `chain` display string (such as `%m@2:file:line`) | Pollutes the `-l` listing appearance; in ADR-0064 the chain is a display-only string, and parsing it would make the listing and diagnostics share a fragile encoding |
+| Look up the "last definition site" globally by macro name on the lang side | Redefinition and same-name overloading would make the note point at the wrong definition; NASM uses the definition actually hit by this call |
+| Do nothing, keep the gap long-term | Macro-body errors are exactly where knowing the definition matters most; the primary position is on the call line, leaving users to search `%macro` themselves |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- ADR-0095 D5 的最后一条诊断 gap 收口；默认前端与两段 `.pp` 工作流都能看到 NASM 同构的定义处附注。
-- 附注按宏体行刷新，嵌套宏能分别指向各自的实际行，与 NASM 实测一致。
-- 解析仍只有 `lang_srcmark_parse()` 一份；chain 显示串不变。
+- ADR-0095 D5's last diagnostic gap is closed; both the default frontend and the two-stage `.pp` workflow can see a definition-site note isomorphic to NASM.
+- Notes refresh per macro-body line, so nested macros can each point at their own actual line, consistent with NASM measurements.
+- Parsing remains single-copy in `lang_srcmark_parse()`; the chain display string is unchanged.
 
-**负面**
+**Negative**
 
-- 新增 `PP105`（note）与两个输出点，`docs/diagnostics.md` 的调用点计数会 +2；码数 +1。
-- 宏展开的 `-E` 文本变长：每个多行宏帧多 4 个引号字段。手写 `%line` 的用户如果沿用旧格式仍工作（`#def` 是可选后缀），但 golden 与任何按整行比较 `-E` 的下游脚本需要更新。
-- `Macro`/`LangSrcMark` 各多一组字段与一次分配/释放；宏定义密集的输入有小额内存与解析成本。
-- trace 钩子从「pp 独占」变成「pp 与 lang 分阶段复用」，多了一个必须清钩子的出口；漏清会让附注挂到下一轮诊断上。
+- New `PP105` (note) and two output points; the call-site count in `docs/diagnostics.md` increases by 2, and the code count by 1.
+- The `-E` text of macro expansion grows: each multi-line macro frame adds 4 quoted fields. Users writing `%line` by hand still work with the old format (`#def` is an optional suffix), but goldens and any downstream scripts comparing `-E` line by line need updating.
+- `Macro`/`LangSrcMark` each gain a group of fields plus one alloc/free; macro-definition-dense input incurs a small memory and parsing cost.
+- The trace hook changes from "pp-exclusive" to "shared by pp and lang in stages", adding one exit that must clear the hook; a missed clear would attach notes to the next round of diagnostics.
 
-## 5. 复审触发条件
+## 5. Re-review triggers
 
-1. NASM 后续版本改变附注文案、顺序或触发条件（例如给单行宏也附注）→ 重测并重审 D1/D2。
-2. `%line` 语法扩展或新增第四字段 → 重审 D3 的 `#def` 编码，避免与官方字段冲突。
-3. 需要超过 8 层多行宏链的附注 → 提高上限并同步 `MARK_CHAIN_MAX` 与 `SRC_CHAIN_MAX`，或改用结构化列表。
-4. 宏密集输入的基准显示附注使 lang 前端总耗时增加 10% 以上 → 评估「只在有错误时查定义位置」的懒解析，但不得引入第二份判据。
+1. A later NASM version changes the note wording, order or trigger conditions (for example also annotating single-line macros) → re-measure and re-review D1/D2.
+2. `%line` syntax expands or gains a fourth field → re-review D3's `#def` encoding to avoid clashing with official fields.
+3. Notes are needed for multi-line macro chains deeper than 8 → raise the limit and sync `MARK_CHAIN_MAX` and `SRC_CHAIN_MAX`, or switch to a structured list.
+4. A benchmark on macro-dense input shows notes increase the lang frontend's total time by more than 10% → evaluate lazy parsing of "look up the definition position only on error", but do not introduce a second criterion.
 
-## 6. 依据
+## 6. Evidence
 
-- NASM 3.02 本机实测（2026-11-25）：见 §1 表；探针命令为 `nasm -f bin t.asm -o t.bin` 与 `nasm -E t.asm`，未改任何语料。
-- ADR-0095 §2.2/D5/§6：NASM 主位置在调用行、附注在定义行；D5 以「链里没有定义位置」为由留 gap。
-- 代码：`src/preproc.c:732-749`（`pp_diag_trace`）、`:703-730`（`MacroFrame`/`TraceFrame`）、`:7263-7272`（多行宏帧）、`:7685-7711`（链文本）、`:7440-7478`（宏定义）、`src/lang_ir.c:192-299`（`lang_srcmark_parse`）、`src/lang_run.c:21-35`（remap）。
+- NASM 3.02 local measurements (2026-11-25): see the §1 table; probe commands were `nasm -f bin t.asm -o t.bin` and `nasm -E t.asm`, with no corpus changed.
+- ADR-0095 §2.2/D5/§6: NASM's primary position is the call line and the note is the definition line; D5 left a gap on the grounds that "the chain has no definition position".
+- Code: `src/preproc.c:732-749` (`pp_diag_trace`), `:703-730` (`MacroFrame`/`TraceFrame`), `:7263-7272` (multi-line macro frames), `:7685-7711` (chain text), `:7440-7478` (macro definition), `src/lang_ir.c:192-299` (`lang_srcmark_parse`), `src/lang_run.c:21-35` (remap).

@@ -1,107 +1,107 @@
 ---
-title: 预处理器可切换流式读入与缓冲区扩容
+title: Preprocessor switchable streaming input and buffer growth
 adr_id: ADR-0096
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0096 预处理器可切换流式读入与缓冲区扩容
+# ADR-0096 Preprocessor switchable streaming input and buffer growth
 
-- **状态**：Accepted（2026-11-25；用户选择环形缓冲方案后批准）
-- **日期**：2026-11-25
-- **影响范围**：`src/preproc.{c,h}`、`src/cli.c`、`src/config.{c,h}`、`include/tatum/tatum.h`、`src/diag_codes.def`（复用既有码）、`tests/unit_tests.py`、`tests/unit/test_config.c`、`tests/golden/expected/show_config_*.json`、`tools/bench/` 与文档。
-- **相关**：ADR-0071（两段流水线）、ADR-0074（NASM 逐字节判据）、ADR-0095（位置表）、`src/preproc.c:4565`（`read_logical_line`）
-## 1. 背景
+- **Status**: Accepted (2026-11-25; approved after the user chose the ring-buffer approach)
+- **Date**: 2026-11-25
+- **Impact**: `src/preproc.{c,h}`, `src/cli.c`, `src/config.{c,h}`, `include/tatum/tatum.h`, `src/diag_codes.def` (reusing an existing code), `tests/unit_tests.py`, `tests/unit/test_config.c`, `tests/golden/expected/show_config_*.json`, `tools/bench/` and documentation.
+- **Related**: ADR-0071 (two-stage pipeline), ADR-0074 (NASM byte-for-byte criterion), ADR-0095 (position map), `src/preproc.c:4565` (`read_logical_line`)
+## 1. Background
 
-`src/preproc.c:4565` 的 `read_logical_line()` 以 `fgets` + 栈上 `char buf[4096]` 分段读物理行，反斜杠续行合并为逻辑行，行内容追加到 `SBuf`（`src/strutil.c:25-39` 已实现容量翻倍）。这带来两个事实：
+`read_logical_line()` at `src/preproc.c:4565` reads physical lines in chunks via `fgets` + a stack `char buf[4096]`, merges backslash continuations into logical lines, and appends line content to `SBuf` (`src/strutil.c:25-39` already implements capacity doubling). This leads to two facts:
 
-- 优点：行是 `-E` 输出、`%line`、诊断和 `line_changed` 字节级恒等快速路径（`src/preproc.c:8098`）的共同单位；与 NASM 自身的文本预处理模型一致。
-- 代价：无论行长都走 `fgets` + `strlen`，每个物理行至少一次 libc 调用；缓冲区大小固定，用户无法按语料特征调整。
+- Benefit: the line is the common unit of `-E` output, `%line`, diagnostics, and the byte-identical fast path for `line_changed` (`src/preproc.c:8098`); it matches NASM's own text preprocessing model.
+- Cost: regardless of line length it goes through `fgets` + `strlen`, so every physical line incurs at least one libc call; the buffer size is fixed and users cannot tune it to corpus characteristics.
 
-用户要求新增一个命令行 + 配置文件选项，允许前端按流读入，可设缓冲区大小，缓冲区满时自动扩容，并要求高效、代价小、事后对两种方案做实测对比。
+The user asked for a new command-line + config-file option allowing the frontend to read by stream, with an adjustable buffer size and automatic growth when full, requiring efficiency, low cost, and a later measured comparison of the two approaches.
 
-## 2. 实测事实与约束
+## 2. Measured facts and constraints
 
-- `read_logical_line()` 只有两个调用点（`src/preproc.c:4665`、`:4681`），都在 `src_next()` 的文件源分支；stdin、`%include` 与文件源统一为 `FILE *`，都经 `src_init_file()`（`:4636`）。宏体与 `%rep` 体是内存源，不进读入层。
-- `Src` 是按实例分配的结构体（`:4621-4634`），`%include` 递归时多个 `Src` 同时在栈上。**读入状态必须挂在 `Src` 实例上，不能用函数静态量。**
-- 语义必须逐字节复刻：物理行计数 `*cur`（只在 `fgets` 成功时递增，EOF 最后一段不递增）、剥尾部所有 `\n`/`\r`、续行删末尾 `\` 后继续读、块注释未闭合时由 `src_next()` 继续取行并以 `\n` 拼接。
-- 行缓冲 `SBuf` 的扩容是 `cap ? cap : 64` 起、按需翻倍、恒留 1 字节给 `'\0'`（`src/strutil.c:25-39`），无需另造缓冲类型。
-- `lang_run.c:37` 的 `read_all()` 本就是 `fread` 循环整文件读入，不存在「按行读入」的问题；本次不碰它。
-- CLI 数值参数非法用 `CL003`（`src/diag_codes.def:20`）；配置键解析在 `src/config.c:634`（`key_kind`）与 `:707`（`parse_object`），`--show-config` 的 golden 有两份：`tests/golden/expected/show_config_*.json`。
+- `read_logical_line()` has only two call sites (`src/preproc.c:4665`, `:4681`), both in the file-source branch of `src_next()`; stdin, `%include` and file sources are unified as `FILE *`, all going through `src_init_file()` (`:4636`). Macro bodies and `%rep` bodies are in-memory sources and do not enter the input layer.
+- `Src` is a per-instance allocated struct (`:4621-4634`), and `%include` recursion puts several `Src` on the stack at once. **The input state must hang off the `Src` instance, not a function static.**
+- Semantics must be reproduced byte for byte: physical line counting `*cur` (incremented only when `fgets` succeeds; the final EOF segment does not increment), stripping all trailing `\n`/`\r`, deleting the trailing `\` of a continuation and continuing to read, and, for an unclosed block comment, continuing to take lines via `src_next()` and concatenating with `\n`.
+- The line buffer `SBuf` grows from `cap ? cap : 64`, doubles on demand, and always keeps 1 byte for `'\0'` (`src/strutil.c:25-39`); no new buffer type is needed.
+- `read_all()` at `lang_run.c:37` is already a `fread` loop reading the whole file, so there is no "read line by line" problem; this round does not touch it.
+- An illegal CLI numeric argument uses `CL003` (`src/diag_codes.def:20`); config key parsing is at `src/config.c:634` (`key_kind`) and `:707` (`parse_object`), and `--show-config` has two goldens: `tests/golden/expected/show_config_*.json`.
 
-## 3. 决策
+## 3. Decision
 
-### D1 一个整数选项同时表达模式与块大小
+### D1 One integer option expresses both mode and block size
 
-新增 `--read-buffer <N>` 与配置键 `read-buffer`（kebab-case，与 `max-depth`/`comment-priority` 同族）。`N = 0`（默认）保持现行 `fgets` 按行模式；`N > 0` 启用流模式，值为每次 `fread` 的字节数。允许范围 `1 … 16777216`（16 MiB）；非数字、0 以外越界一律报既有 `CL003`，不新增诊断码。命令行值优先于配置文件值。
+Add `--read-buffer <N>` and the config key `read-buffer` (kebab-case, in the same family as `max-depth`/`comment-priority`). `N = 0` (default) keeps the current `fgets` line mode; `N > 0` enables stream mode, with the value being the byte count per `fread`. Allowed range `1 … 16777216` (16 MiB); non-numeric and out-of-range values other than 0 uniformly report the existing `CL003`, with no new diagnostic code. The command-line value takes precedence over the config-file value.
 
-一个选项而不是「模式 + 大小」两个选项：0 天然是「不启用」的哨兵，与项目里 `max_depth` 等数值选项的哨兵惯例一致，少一个键和一处互斥校验。
+One option rather than two ("mode + size"): 0 is naturally a "not enabled" sentinel, consistent with the sentinel convention of numeric options such as `max_depth` in the project, saving one key and one mutual-exclusion check.
 
-### D2 环形缓冲，满时自身翻倍扩容（用户选定）
+### D2 Ring buffer, self-doubling growth when full (chosen by the user)
 
-流模式下每个文件源持有一个容量为 N 的环形缓冲（`char *ring` + `head`/`tail`/`used`），初始由 `malloc(N)` 分配。`fread` 填空闲区时允许回绕到数组头部，**两段分别填充**，不做 `memmove`；扫描 `\n` 与取出片段同样按 `head..tail` 的两段逻辑顺序处理，片段追加到现有的 `Src.buf`。当环形缓冲已装满仍没遇到 `\n`（行比 N 长）时，容量翻倍，把 `[head, head+used)` 线性化到新缓冲的 `[0, used)`，再继续读。
+In stream mode each file source holds a ring buffer of capacity N (`char *ring` + `head`/`tail`/`used`), initially allocated by `malloc(N)`. When `fread` fills the free region it may wrap to the head of the array, filling **in two segments** without `memmove`; scanning for `\n` and extracting slices likewise proceeds in the logical `head..tail` two-segment order, appending slices to the existing `Src.buf`. When the ring is full and still has no `\n` (a line longer than N), the capacity doubles, linearizing `[head, head+used)` into `[0, used)` of the new buffer, then reading continues.
 
-这个方案与固定读块的根本差别是：**扩容发生在读缓冲本身**，用户说的「缓冲区满自动扩容」直接兑现；refill 时省掉把尾部剩余字节搬到头部的那次 `memmove`（Linux kfifo / Boost.CircularBuffer 的头尾双段模型）。代价是双段扫描/拷贝与扩容时的线性化，必须由专项用例守住（见 TC-132 的跨圈与 N−1/N/N+1 边界测试）。
+The fundamental difference from a fixed read block is: **growth happens in the read buffer itself**, directly delivering the user's "grow automatically when the buffer is full"; refill avoids the `memmove` that would otherwise move the remaining tail bytes to the head (the head/tail two-segment model of Linux kfifo / Boost.CircularBuffer). The cost is two-segment scanning/copying and linearization on growth, which special-purpose cases must guard (see TC-132's wrap-around and N−1/N/N+1 boundary tests).
 
-### D3 状态挂在 `Src` 实例，读入函数签名收窄
+### D3 State hangs off the `Src` instance, input function signature narrowed
 
-`read_logical_line()` 改为接受 `Src *`（内部含 `ring`、`ring_cap`、`ring_head`、`ring_tail`、`ring_used`），从 `Src` 取状态并写回 `s->buf`；`src_init_file()` 按 N 分配环形缓冲，`src_destroy()` 释放。`src_next()` 两处调用随之调整。`*cur`/`*start`、续行、剥 `\r\n`、EOF 与块注释跨行拼接的规则**不改**。`--syntax`、`--frontend`、`-E`、宏引擎、位置表与编码全线零改动。
+`read_logical_line()` changes to accept `Src *` (internally holding `ring`, `ring_cap`, `ring_head`, `ring_tail`, `ring_used`), taking state from `Src` and writing back to `s->buf`; `src_init_file()` allocates the ring buffer per N, and `src_destroy()` frees it. The two calls in `src_next()` are adjusted accordingly. The rules for `*cur`/`*start`, continuations, stripping `\r\n`, EOF and block-comment cross-line concatenation **do not change**. `--syntax`, `--frontend`, `-E`, the macro engine, the position map and encoding show zero change across the board.
 
-### D4 恒等判据：两种模式必须逐字节相同
+### D4 Identity criterion: both modes must be byte-for-byte identical
 
-同一源文件在 `N = 0` 与任意合法 `N > 0` 下，`-E` 展开文本、`%line` 行标记、`__LINE__`、诊断行号/文件名与所有对象格式产物必须逐字节相同。这是本卡最重要的验收条件，由双模式对照用例守住；三判据（语法矩阵、宏矩阵、真实语料）与全部既有 golden 不得漂移。
+For the same source file under `N = 0` and any legal `N > 0`, the `-E` expansion text, `%line` markers, `__LINE__`, diagnostic line numbers/file names and all object-format artifacts must be byte-for-byte identical. This is this card's most important acceptance condition, guarded by dual-mode comparison cases; the three criteria (syntax matrix, macro matrix, real corpus) and all existing goldens must not drift.
 
-### D5 NUL 字节不是受支持的输入
+### D5 NUL bytes are not a supported input
 
-`fgets` + `strlen` 会在 NUL 处截断分段，`fread` + `memchr` 则把它当普通字节。汇编源码含 NUL 属畸形输入，本决策**不为它做兼容承诺**，两种模式行为可以不同，登记为有意偏离；测试语料不含 NUL。若将来要支持，应另开卡统一两路的字节语义。
+`fgets` + `strlen` truncates a chunk at NUL, whereas `fread` + `memchr` treats it as an ordinary byte. Assembly source containing NUL is malformed input, and this decision **makes no compatibility promise for it**; the two modes may differ and this is registered as an intentional deviation; test corpora contain no NUL. If support is needed later, open a new card to unify the byte semantics of both paths.
 
-### D6 不扩范围
+### D6 No scope expansion
 
-只做预处理器的文件源读入（含 stdin 与 `%include`）。不改 `lang_run.c` 的 `read_all()`、不改 `src/strutil.c` 的扩容策略、不新增诊断码、不改 NASM 对拍矩阵的 `EXPECT` 标签。性能对比作为一次性基准脚本与报告交付，不进 CTest 门禁（避免机器差异造成不稳定失败）。
+Only the preprocessor's file-source input (including stdin and `%include`). Do not change `read_all()` in `lang_run.c`, do not change the growth strategy in `src/strutil.c`, do not add a diagnostic code, and do not change the `EXPECT` labels of the NASM comparison matrix. The performance comparison is delivered as a one-off benchmark script and report, not part of the CTest gate (to avoid unstable failures caused by machine differences).
 
-## 4. 被否决的方案
+## 4. Rejected alternatives
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 全文 token 流替代逐行读入 | 丢掉 `line_changed` 字节恒等快速路径（`:8098`），`-E` 空白保真与 NASM 逐字节判据都会出 `diff`；收益不足以抵风险 |
-| 固定读块 + 行缓冲翻倍（初版方案） | 每次 refill 要把未消费的尾部字节 `memmove` 到块首（≤ N 字节/次），长行还要多次向 SBuf 追加片段；用户选定环形缓冲以省掉这次搬移 |
-| 环形缓冲但永不扩容、只靠 SBuf 累积长行 | 与「缓冲区满自动扩容」的要求不符；N 一旦选小，长行场景会退化为逐片段追加 |
-| 只加配置键、不加命令行 | 用户明确要求命令行 + 配置两处都可用，且 CLI 覆盖配置是既有惯例 |
-| `lang` 前端也加同名选项 | `lang_run.c:37` 已是 `fread` 整文件读，无「按行」问题；扩大范围只会让双模式判据复杂化 |
-| 新增专用诊断码 | `CL003` 已完整覆盖数值参数非法，新增码只会增加码表与覆盖率维护成本 |
+| Replace line-by-line input with a whole-file token stream | Loses the byte-identical `line_changed` fast path (`:8098`), so `-E` whitespace fidelity and the NASM byte-for-byte criterion would both produce `diff`; the benefit does not justify the risk |
+| Fixed read block + doubling line buffer (the initial plan) | Each refill must `memmove` the unconsumed tail bytes to the block head (≤ N bytes each time), and long lines need multiple slice appends to SBuf; the user chose the ring buffer to avoid this move |
+| Ring buffer but never grows, relying only on SBuf to accumulate long lines | Violates the "grow automatically when full" requirement; once N is chosen small, long-line scenarios degrade to slice-by-slice appends |
+| Add only a config key, no command line | The user explicitly required both the command line and config to work, and CLI overriding config is an existing convention |
+| Also add a same-named option to the `lang` frontend | `lang_run.c:37` already reads the whole file with `fread`, so there is no "line-by-line" problem; expanding scope would only complicate the dual-mode criterion |
+| Add a dedicated diagnostic code | `CL003` fully covers illegal numeric arguments, and a new code would only add code-table and coverage maintenance cost |
 
-## 5. 后果
+## 5. Consequences
 
-**正面**
+**Positive**
 
-- 用户可按语料调节读块大小；大文件、长行场景有机会减少 libc 调用次数。
-- 默认 `N = 0` 完全保持现有行为，老用户与所有 golden 零变化。
-- 复用 `SBuf` 与 `CL003`，新增概念只有一个整数和一个状态结构字段。
+- Users can tune the read block size to the corpus; large files and long lines have a chance to reduce the number of libc calls.
+- The default `N = 0` fully preserves current behavior, with zero change for existing users and all goldens.
+- Reusing `SBuf` and `CL003`, the only new concepts are one integer and one state-struct field.
 
-**负面**
+**Negative**
 
-- 两条读入路径长期并存；将来任何读入语义变更都要同时满足双模式恒等，否则测试会红——这是必要的持续成本。
-- 环形缓冲的头尾双段与扩容线性化比固定块复杂：跨圈、恰好填满、`N = 1` 等边界必须靠专项用例守住，否则容易出现静默错字节。
-- 读缓冲容量会随最长逻辑行翻倍，`%include` 递归时每个 `Src` 最多持有约 `2 × 最长行`；扩容时的线性化拷贝是 O(used)，极端长行不可忽略。
-- `--show-config` 两份 golden 与用户手册的选项表/配置表要同步更新。
-- NUL 输入在两模式下不同（D5），需要在文档里写明。
-- 性能基准脚本与报告需要维护；不同机器的绝对值不可直接比较。
+- Two input paths coexist long-term; any future input-semantics change must satisfy dual-mode identity at the same time, or tests go red — a necessary ongoing cost.
+- The ring buffer's head/tail two-segment logic and growth linearization are more complex than a fixed block: wrap-around, exactly-full, `N = 1` and similar boundaries must be guarded by special-purpose cases, or silent wrong bytes become likely.
+- The read-buffer capacity doubles with the longest logical line, so under `%include` recursion each `Src` holds up to about `2 × longest line`; the linearization copy on growth is O(used), non-negligible for extreme long lines.
+- The two `--show-config` goldens and the user manual's option/config tables must be updated in sync.
+- NUL input differs between the two modes (D5) and must be stated in the documentation.
+- The performance benchmark script and report need maintenance; absolute values on different machines are not directly comparable.
 
-## 6. 复审触发条件
+## 6. Re-review triggers
 
-1. 双模式恒等用例出现任何一条失败 → 立即修复或回退流模式，不得改 golden 掩盖。
-2. 基准显示常用语料上流模式比按行模式慢 5% 以上 → 重新评估默认值与块大小上限。
-3. 环形缓冲扩容到 N 的 8 倍以上且能稳定复现 → 复审 D2 的扩容策略与默认块大小。
-4. NASM 改写预处理读入层并使 `-E` 空白布局变化 → 重新核对 D4 判据。
-5. 需要让 `lang` 前端或 `tatum-dbg` 也支持块大小配置 → 另开卡，不在本 ADR 上叠加。
-6. 出现含 NUL 的真实输入需求 → 另开卡统一两路字节语义。
+1. Any failing dual-mode identity case → fix or roll back stream mode immediately; do not change goldens to hide it.
+2. The benchmark shows stream mode is more than 5% slower than line mode on common corpora → re-evaluate the defaults and the block-size upper bound.
+3. The ring buffer grows beyond 8× N and this reproduces reliably → re-review D2's growth strategy and default block size.
+4. NASM rewrites its preprocessor input layer and changes the `-E` whitespace layout → re-check the D4 criterion.
+5. Need the `lang` frontend or `tatum-dbg` to support a block-size setting too → open a new card, do not pile it onto this ADR.
+6. A real input need containing NUL appears → open a new card to unify the two paths' byte semantics.
 
-## 7. 依据
+## 7. Evidence
 
-- 代码：`src/preproc.c:4565-4614`（`read_logical_line`）、`:4621-4660`（`Src` / `src_init_file` / `src_destroy`）、`:4662-4702`（`src_next`）、`:8092-8111`（字节恒等快速路径）、`:8118-8147`（`pp_do_stream`）；`src/strutil.c:25-39`（SBuf 翻倍）；`src/cli.c:19-56`（选项表）、`:223-271`（`parse_limit`）、`:874-954`（配置合并）；`src/config.c:634-678`（`key_kind`）、`:707-1040`（`parse_object`）、`:1144-1194`（`config_print`）；`src/diag_codes.def:20`（`CL003`）。
-- 外部设计参照：Linux kfifo / Boost.CircularBuffer 的 `head`/`tail` 双段模型（环形填充无需搬移）；C++ `std::getline` / Rust `BufReader::read_line()` 的目标缓冲按需增长。
-- 用户选择（2026-11-25 选项卡片）：在固定读块与环形缓冲之间选定后者，接受双段逻辑的实现复杂度，以换取 refill 时不做 `memmove`。
-- 上轮讨论结论：按行 I/O 与 token 流语义是两个维度；在 NASM 逐字节判据下，保留行语义、只替换读入策略是代价最小的路径。
+- Code: `src/preproc.c:4565-4614` (`read_logical_line`), `:4621-4660` (`Src` / `src_init_file` / `src_destroy`), `:4662-4702` (`src_next`), `:8092-8111` (byte-identical fast path), `:8118-8147` (`pp_do_stream`); `src/strutil.c:25-39` (SBuf doubling); `src/cli.c:19-56` (option table), `:223-271` (`parse_limit`), `:874-954` (config merge); `src/config.c:634-678` (`key_kind`), `:707-1040` (`parse_object`), `:1144-1194` (`config_print`); `src/diag_codes.def:20` (`CL003`).
+- External design references: the `head`/`tail` two-segment model of Linux kfifo / Boost.CircularBuffer (ring filling without moving); on-demand growth of the target buffer in C++ `std::getline` / Rust `BufReader::read_line()`.
+- User choice (2026-11-25 option card): picked the ring buffer over a fixed read block, accepting the implementation complexity of two-segment logic in exchange for no `memmove` on refill.
+- Prior discussion conclusion: line-based I/O and token-stream semantics are two separate dimensions; under the NASM byte-for-byte criterion, keeping line semantics and replacing only the input strategy is the lowest-cost path.

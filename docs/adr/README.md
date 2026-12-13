@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.182
+version: 1.183
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -137,15 +137,15 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0087](0087-db-dw-floats.md) | NASM db/dw 8/16-bit float literals | Accepted | [摘要](digests/0051-0100.md#adr-0087) |
 | [ADR-0088](0088-dw-ties-to-even.md) | db/dw float rounding switches to round-half-even | Accepted | [摘要](digests/0051-0100.md#adr-0088) |
 | [ADR-0089](0089-obj-global-sym-type.md) | Accepting NASM global sym:function under object formats | Accepted | [摘要](digests/0051-0100.md#adr-0089) |
-| [ADR-0090](0090-wrt-gotpc.md) | NASM ELF wrt ..gotpc 修饰 | Accepted | [摘要](digests/0051-0100.md#adr-0090) |
-| [ADR-0091](0091-nasm-opt-level.md) | NASM -O 优化级别开关 | Accepted | [摘要](digests/0051-0100.md#adr-0091) |
-| [ADR-0092](0092-wrt-family.md) | NASM ELF wrt 远端修饰（..gotoff/… | Accepted | [摘要](digests/0051-0100.md#adr-0092) |
-| [ADR-0093](0093-obj-sym-bind-vis.md) | 对象格式符号 bind/visibility 与 Ma… | Accepted | [摘要](digests/0051-0100.md#adr-0093) |
-| [ADR-0094](0094-macho-subsections-via-symbols.md) | Mach-O %pragma macho subsec… | Accepted | [摘要](digests/0051-0100.md#adr-0094) |
-| [ADR-0096](0096-preproc-stream-read-buffer.md) | 预处理器可切换流式读入与缓冲区扩容 | Accepted | [摘要](digests/0051-0100.md#adr-0096) |
-| [ADR-0097](0097-lx-diagnostic-source-map.md) | 让词法诊断报源坐标（补 ADR-0095 的 LX… … | Accepted | [摘要](digests/0051-0100.md#adr-0097) |
-| [ADR-0098](0098-macro-definition-note.md) | 宏体诊断补宏定义处附注（补 ADR-0095 的 D5… | Accepted | [摘要](digests/0051-0100.md#adr-0098) |
-| [ADR-0099](0099-dwarf-debug-info.md) | 汇编前端 -g DWARF 调试信息（第一阶段：ELF… | Accepted | [摘要](digests/0051-0100.md#adr-0099) |
+| [ADR-0090](0090-wrt-gotpc.md) | NASM ELF wrt ..gotpc modifier | Accepted | [摘要](digests/0051-0100.md#adr-0090) |
+| [ADR-0091](0091-nasm-opt-level.md) | NASM -O optimization-level switch | Accepted | [摘要](digests/0051-0100.md#adr-0091) |
+| [ADR-0092](0092-wrt-family.md) | NASM ELF wrt sibling modifiers (..gotoff/..got/..plt/..sym) | Accepted | [摘要](digests/0051-0100.md#adr-0092) |
+| [ADR-0093](0093-obj-sym-bind-vis.md) | Object-format symbol bind/visibility and Mach-O private_extern | Accepted | [摘要](digests/0051-0100.md#adr-0093) |
+| [ADR-0094](0094-macho-subsections-via-symbols.md) | Mach-O %pragma macho subsections_via_symbols | Accepted | [摘要](digests/0051-0100.md#adr-0094) |
+| [ADR-0096](0096-preproc-stream-read-buffer.md) | Preprocessor switchable streaming input and buffer growth | Accepted | [摘要](digests/0051-0100.md#adr-0096) |
+| [ADR-0097](0097-lx-diagnostic-source-map.md) | Making lexer diagnostics report source coordinates (closing the LX… gap) | Accepted | [摘要](digests/0051-0100.md#adr-0097) |
+| [ADR-0098](0098-macro-definition-note.md) | Macro-body diagnostics gain a definition-site note (closing the D5 gap) | Accepted | [摘要](digests/0051-0100.md#adr-0098) |
+| [ADR-0099](0099-dwarf-debug-info.md) | Assembler frontend -g DWARF debug info (stage one: ELF32/ELF64) | Accepted | [摘要](digests/0051-0100.md#adr-0099) |
 | [ADR-0100](0100-warning-error-policy.md) | 警告分级（-W/-w 选项族与 warning→err… | Accepted | [摘要](digests/0051-0100.md#adr-0100) |
 | [ADR-0101](0101-debug-info-other-formats.md) | 汇编前端 -g 调试信息的其它目标格式（Mach-O … | Accepted | [摘要](digests/0101-0150.md#adr-0101) |
 | [ADR-0102](0102-debug-consumer-compatibility.md) | 调试产物消费者兼容性修复（ELF aranges / … | Accepted | [摘要](digests/0101-0150.md#adr-0102) |
@@ -158,7 +158,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0109](0109-multiline-paste-line-queue.md) | 多行粘贴按行排队，不再合并为一行 | Accepted | [摘要](digests/0101-0150.md#adr-0109) |
 | [ADR-0110](0110-paste-line-position-hint.md) | 粘贴排队行显示行首位置提示（1/3） | Accepted | [摘要](digests/0101-0150.md#adr-0110) |
 | [ADR-0111](0111-paste-queue-saturation.md) | 粘贴队列饱和时整行丢弃并显式告知 | Accepted | [摘要](digests/0101-0150.md#adr-0111) |
-| [ADR-0095](0095-srcmap-diagnostic-remap.md) | 诊断位置的源映射（把 lang 阶段的行号换成源行） | Accepted | [摘要](digests/0051-0100.md#adr-0095) |
+| [ADR-0095](0095-srcmap-diagnostic-remap.md) | Diagnostic source mapping (lang-stage line numbers to source lines) | Accepted | [摘要](digests/0051-0100.md#adr-0095) |
 | [ADR-0079](0079-context-locals-and-stackframe.md) | Context-local names and stack-frame directives (%$/$$, %pop name, %stacksize/%arg/%local) | Accepted | [摘要](digests/0051-0100.md#adr-0079) |
 
 | [ADR-0112](0112-execution-engine-scope.md) | 界定机器码执行引擎的范围与启动条件 | Accepted | [摘要](digests/0101-0150.md#adr-0112) |
