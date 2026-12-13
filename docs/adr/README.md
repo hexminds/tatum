@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.184
+version: 1.185
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -101,7 +101,6 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0052](0052-interactive-assembler-frontend.md) | Add the `tatum-dbg` interactive assembly frontend (DOS … | Accepted | [摘要](digests/0051-0100.md#adr-0052) |
 | [ADR-0053](0053-disassembler-shared-tables.md) | The disassembler and assembler share the single insns.dat data source | Accepted | [摘要](digests/0051-0100.md#adr-0053) |
 | [ADR-0054](0054-match-select-encode-layering.md) | The three-layer responsibilities of matching / selection / encoding, and how width defaults are evidenced | Accepted | [摘要](digests/0051-0100.md#adr-0054) |
-
 | [ADR-0055](0055-memory-safety-sanitizer-fuzz.md) | Memory safety validation: ASan build configuration and mutation-fuzz smoke… | Accepted | [摘要](digests/0051-0100.md#adr-0055) |
 | [ADR-0056](0056-diagnostic-codes.md) | Diagnostic grading and stable error codes | Accepted | [摘要](digests/0051-0100.md#adr-0056) |
 | [ADR-0057](0057-diagnostic-suppression.md) | Per-code diagnostic suppression | Accepted | [摘要](digests/0051-0100.md#adr-0057) |
@@ -124,9 +123,9 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0074](0074-nasm-syntax-mode.md) | Introducing --syntax=nasm: providing NASM-compatible syntax on top of the preprocessor | Accepted | [摘要](digests/0051-0100.md#adr-0074) |
 | [ADR-0075](0075-nasm-single-line-macros.md) | Single-line macros and expressions aligned with NASM (%[...], the %? family, %defalias, … | Accepted | [摘要](digests/0051-0100.md#adr-0075) |
 | [ADR-0076](0076-nasm-macro-param-specs.md) | Multi-line macro parameter specs aligned with NASM (greedy MIN+/MIN-*, %{A:B}, %+N/%-N, … | Accepted | [摘要](digests/0051-0100.md#adr-0076) |
-
 | [ADR-0077](0077-nasm-preprocessor-functions.md) | Preprocessor functions aligned with NASM (25 functions + the %is*() predicate family) | Accepted | [摘要](digests/0051-0100.md#adr-0077) |
 | [ADR-0078](0078-cond-misc-directives.md) | Completing conditional and miscellaneous directives (%ifdirective/%iffile/%note/%pragma/%line) | Accepted | [摘要](digests/0051-0100.md#adr-0078) |
+| [ADR-0079](0079-context-locals-and-stackframe.md) | Context-local names and stack-frame directives (%$/$$, %pop name, %stacksize/%arg/%local) | Accepted | [摘要](digests/0051-0100.md#adr-0079) |
 | [ADR-0080](0080-standard-macros.md) | Standard macros (__?…?__ builtin macro family, struc NAME, base, … | Accepted | [摘要](digests/0051-0100.md#adr-0080) |
 | [ADR-0081](0081-standard-macro-packages.md) | Standard macro packages (%use, capability predicates and six embedded packages) | Accepted | [摘要](digests/0051-0100.md#adr-0081) |
 | [ADR-0082](0082-bin-section-align.md) | -f bin multi-section concatenation aligned the NASM way | Accepted | [摘要](digests/0051-0100.md#adr-0082) |
@@ -142,6 +141,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0092](0092-wrt-family.md) | NASM ELF wrt sibling modifiers (..gotoff/..got/..plt/..sym) | Accepted | [摘要](digests/0051-0100.md#adr-0092) |
 | [ADR-0093](0093-obj-sym-bind-vis.md) | Object-format symbol bind/visibility and Mach-O private_extern | Accepted | [摘要](digests/0051-0100.md#adr-0093) |
 | [ADR-0094](0094-macho-subsections-via-symbols.md) | Mach-O %pragma macho subsections_via_symbols | Accepted | [摘要](digests/0051-0100.md#adr-0094) |
+| [ADR-0095](0095-srcmap-diagnostic-remap.md) | Diagnostic source mapping (lang-stage line numbers to source lines) | Accepted | [摘要](digests/0051-0100.md#adr-0095) |
 | [ADR-0096](0096-preproc-stream-read-buffer.md) | Preprocessor switchable streaming input and buffer growth | Accepted | [摘要](digests/0051-0100.md#adr-0096) |
 | [ADR-0097](0097-lx-diagnostic-source-map.md) | Making lexer diagnostics report source coordinates (closing the LX… gap) | Accepted | [摘要](digests/0051-0100.md#adr-0097) |
 | [ADR-0098](0098-macro-definition-note.md) | Macro-body diagnostics gain a definition-site note (closing the D5 gap) | Accepted | [摘要](digests/0051-0100.md#adr-0098) |
@@ -158,9 +158,6 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0109](0109-multiline-paste-line-queue.md) | Multi-line paste is queued by line instead of merged into one | Accepted | [摘要](digests/0101-0150.md#adr-0109) |
 | [ADR-0110](0110-paste-line-position-hint.md) | 粘贴排队行显示行首位置提示（1/3） | Accepted | [摘要](digests/0101-0150.md#adr-0110) |
 | [ADR-0111](0111-paste-queue-saturation.md) | 粘贴队列饱和时整行丢弃并显式告知 | Accepted | [摘要](digests/0101-0150.md#adr-0111) |
-| [ADR-0095](0095-srcmap-diagnostic-remap.md) | Diagnostic source mapping (lang-stage line numbers to source lines) | Accepted | [摘要](digests/0051-0100.md#adr-0095) |
-| [ADR-0079](0079-context-locals-and-stackframe.md) | Context-local names and stack-frame directives (%$/$$, %pop name, %stacksize/%arg/%local) | Accepted | [摘要](digests/0051-0100.md#adr-0079) |
-
 | [ADR-0112](0112-execution-engine-scope.md) | 界定机器码执行引擎的范围与启动条件 | Accepted | [摘要](digests/0101-0150.md#adr-0112) |
 | [ADR-0113](0113-db-debug-command-set.md) | tatum-dbg 调试命令集扩展（内存、断点、标志位） | Accepted | [摘要](digests/0101-0150.md#adr-0113) |
 | [ADR-0114](0114-db-conditional-breakpoints-watchpoints.md) | tatum-dbg 条件断点与内存观察点 | Accepted | [摘要](digests/0101-0150.md#adr-0114) |
@@ -174,21 +171,20 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0122](0122-x87-cw-bcd-int-compare.md) | x87 控制字与 BCD/整数比较族（含 WAIT 前… | Accepted | [摘要](digests/0101-0150.md#adr-0122) |
 | [ADR-0123](0123-vex-legacy-moves-mxcsr.md) | VEX 遗留移动与 MXCSR 状态族（vmovhlp… | Accepted | [摘要](digests/0101-0150.md#adr-0123) |
 | [ADR-0124](0124-system-new-instructions.md) | 系统新指令小族（rdpid/cldemote/movd… | Accepted | [摘要](digests/0101-0150.md#adr-0124) |
-| [ADR-0126](0126-address-operand-instructions.md) | 操作数即地址的三条指令（umonitor、movdir… | Accepted | [摘要](digests/0101-0150.md#adr-0126) |
 | [ADR-0125](0125-cpu-feat-128-bit-mask.md) | CpuFeat 能力掩码扩容到 128 位（两个字） | Accepted | [摘要](digests/0101-0150.md#adr-0125) |
+| [ADR-0126](0126-address-operand-instructions.md) | 操作数即地址的三条指令（umonitor、movdir… | Accepted | [摘要](digests/0101-0150.md#adr-0126) |
 | [ADR-0127](0127-change-level-glossary.md) | 变更级别术语入表 | Accepted | [摘要](digests/0101-0150.md#adr-0127) |
 | [ADR-0128](0128-roles-and-process-glossary.md) | 文档角色模型与流程术语表 | Accepted | [摘要](digests/0101-0150.md#adr-0128) |
+| [ADR-0129](0129-avx512-integer-gap.md) | AVX-512 整数补口（VNNI、VBMI2、BIT… | Accepted | [摘要](digests/0101-0150.md#adr-0129) |
 | [ADR-0130](0130-avx512-fp-gap.md) | AVX-512 浮点补口（vinsert/vextra… | Accepted | [摘要](digests/0101-0150.md#adr-0130) |
 | [ADR-0131](0131-avx512-scalar-fp-gap.md) | AVX-512 标量浮点补口（vfixupimmss/… | Accepted | [摘要](digests/0101-0150.md#adr-0131) |
-| [ADR-0129](0129-avx512-integer-gap.md) | AVX-512 整数补口（VNNI、VBMI2、BIT… | Accepted | [摘要](digests/0101-0150.md#adr-0129) |
 | [ADR-0132](0132-vround-and-unsigned-convert.md) | P20 第十二批补口：VEX 修约（vroundss/… | Accepted | [摘要](digests/0101-0150.md#adr-0132) |
 | [ADR-0133](0133-avx10-fp16-bf16-map5-6.md) | P20 第十三批：EVEX map 5/6 地基与 A… | Accepted | [摘要](digests/0101-0150.md#adr-0133) |
 | [ADR-0134](0134-avx10-fp16-convert-fma.md) | P20 第十四批：AVX512-FP16 向量转换与 … | Accepted | [摘要](digests/0101-0150.md#adr-0134) |
 | [ADR-0135](0135-avx10-fp16-scalar-convert.md) | P20 第十五批：AVX512-FP16 标量转换 | Accepted | [摘要](digests/0101-0150.md#adr-0135) |
-| [ADR-0137](0137-avx512-bf16-convert-ne-convert.md) | P20 第十七批：AVX512-BF16 转换与 AV… | Accepted | [摘要](digests/0101-0150.md#adr-0137) |
 | [ADR-0136](0136-avx10-fp8-saturating-convert.md) | P20 第十六批：AVX10.1/10.2 FP16/… | Accepted | [摘要](digests/0101-0150.md#adr-0136) |
+| [ADR-0137](0137-avx512-bf16-convert-ne-convert.md) | P20 第十七批：AVX512-BF16 转换与 AV… | Accepted | [摘要](digests/0101-0150.md#adr-0137) |
 | [ADR-0138](0138-avx10-2-nonconvert-fp.md) | P20 第十八批：AVX10.2 浮点非转换专用项 | Accepted | [摘要](digests/0101-0150.md#adr-0138) |
-
 | [ADR-0139](0139-avx10-2-vnni-media.md) | P20 第十九批：AVX10.2 整数 VNNI 与媒… | Accepted | [摘要](digests/0101-0150.md#adr-0139) |
 | [ADR-0140](0140-avx512-fp16-nonconvert-leftovers.md) | P20 第二十批：AVX-512 FP16 遗留非转换… | Accepted | [摘要](digests/0101-0150.md#adr-0140) |
 | [ADR-0141](0141-hint-nop-family.md) | P20 第二十一批：HINT_NOP 保留多字节 NO… | Accepted | [摘要](digests/0101-0150.md#adr-0141) |
@@ -208,8 +204,8 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0155](0155-xop-vpcom.md) | P20 第三十四批：XOP 比较族（VPCOM） | Accepted | [摘要](digests/0151-0200.md#adr-0155) |
 | [ADR-0156](0156-xop-is4.md) | P20 第三十五批：XOP /is4 四操作数族（VP… | Accepted | [摘要](digests/0151-0200.md#adr-0156) |
 | [ADR-0157](0157-tbm-bextr.md) | P20 第三十六批：TBM 的 BEXTR 立即数形式… | Accepted | [摘要](digests/0151-0200.md#adr-0157) |
-| [ADR-0159](0159-amx.md) | P20 第三十八批：Intel AMX（tile 寄存… | Accepted | [摘要](digests/0151-0200.md#adr-0159) |
 | [ADR-0158](0158-keylocker.md) | P20 第三十七批：Intel Key Locker（… | Accepted | [摘要](digests/0151-0200.md#adr-0158) |
+| [ADR-0159](0159-amx.md) | P20 第三十八批：Intel AMX（tile 寄存… | Accepted | [摘要](digests/0151-0200.md#adr-0159) |
 | [ADR-0160](0160-amx-complex-tf32.md) | P20 第三十九批：Intel AMX-COMPLEX… | Accepted | [摘要](digests/0151-0200.md#adr-0160) |
 | [ADR-0161](0161-amx-avx512.md) | P20 第四十批：Intel AMX-AVX512（6… | Accepted | [摘要](digests/0151-0200.md#adr-0161) |
 | [ADR-0162](0162-asm86-rom-byte-identical.md) | 原生编译 IBM 5150 BIOS：--syntax… | Accepted | [摘要](digests/0151-0200.md#adr-0162) |
@@ -225,9 +221,9 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0172](0172-apx-egpr.md) | APX EGPR R16–R31 接入（ADR-017… | Accepted | [摘要](digests/0151-0200.md#adr-0172) |
 | [ADR-0173](0173-movsx-movzx-r16-dest.md) | movsx / movzx 的 r16 目的形式 | Accepted | [摘要](digests/0151-0200.md#adr-0173) |
 | [ADR-0174](0174-apx-integer-nf-add.md) | APX 整数提升族前置方案与 `add` 首批（含 N… | Accepted | [摘要](digests/0151-0200.md#adr-0174) |
-| [ADR-0177](0177-apx-rex2-egpr-auto.md) | APX 批次四：`{rex2}` 与 EGPR 自动选… | Accepted | [摘要](digests/0151-0200.md#adr-0177) |
-| [ADR-0176](0176-apx-add-immediate-shapes.md) | APX 批次三：`add` 的立即数形状（EVEX m… | Accepted | [摘要](digests/0151-0200.md#adr-0176) |
 | [ADR-0175](0175-apx-add-three-operand-nd.md) | APX 三操作数 ND 形式（add 批次二：role… | Accepted | [摘要](digests/0151-0200.md#adr-0175) |
+| [ADR-0176](0176-apx-add-immediate-shapes.md) | APX 批次三：`add` 的立即数形状（EVEX m… | Accepted | [摘要](digests/0151-0200.md#adr-0176) |
+| [ADR-0177](0177-apx-rex2-egpr-auto.md) | APX 批次四：`{rex2}` 与 EGPR 自动选… | Accepted | [摘要](digests/0151-0200.md#adr-0177) |
 | [ADR-0178](0178-apx-arith-batch5.md) | APX 批次五：`arith` 其余成员的 EVEX … | Accepted | [摘要](digests/0151-0200.md#adr-0178) |
 | [ADR-0179](0179-apx-unary-shift-batch6.md) | APX 批次六：一元与移位整数提升的 EVEX 形式 | Accepted | [摘要](digests/0151-0200.md#adr-0179) |
 | [ADR-0180](0180-apx-rex2-mov-jmp-call.md) | APX 批次七：`mov`/`jmp`/`call` … | Accepted | [摘要](digests/0151-0200.md#adr-0180) |
