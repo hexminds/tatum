@@ -1,82 +1,82 @@
 ---
-title: 文档角色模型与流程术语表
+title: Document role model and process glossary
 adr_id: ADR-0128
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0128 文档角色模型与流程术语表
+# ADR-0128 Document role model and process glossary
 
-- **状态**：Accepted（2026-11-30，用户指令「按照建议的落地顺序全面落实」）
-- **日期**：2026-11-30
-- **影响范围**：新增 `docs/roles.md`、`docs/guide-onboarding.md`；`docs/glossary.md` §5；`docs/index.md` §1.2/§2；`docs/process/ai-workflow.md` §1；`docs/traceability.md` §4；文档中心侧栏与顶部导航
-- **相关**：`AGENTS.md` §4（权限）、§6（单一事实源）、§7（术语红线）、§9（提交授权）；`docs/process/change-control.md` §1（分级）；`docs/requirements.md` §3（外部用户角色）
+- **Status**: Accepted (2026-11-30, user instruction "fully implement according to the suggested rollout order")
+- **Date**: 2026-11-30
+- **Scope**: new `docs/roles.md`, `docs/guide-onboarding.md`; `docs/glossary.md` §5; `docs/index.md` §1.2/§2; `docs/process/ai-workflow.md` §1; `docs/traceability.md` §4; doc center sidebar and top navigation
+- **Related**: `AGENTS.md` §4 (permissions), §6 (single source of truth), §7 (term red lines), §9 (commit authorization); `docs/process/change-control.md` §1 (levels); `docs/requirements.md` §3 (external user roles)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-项目已有开发、测试、评审、安全等阅读路径，但 `index.md` 只登记了 **A / D / T** 三个读者缩写，没有架构设计师角色。实际工作中架构不变量、跨模块设计与 ADR 评审由项目负责人承担，却没有角色名、阅读路径与决策权边界，新加入者无法判断「架构问题该找谁、谁有权批准」。
+The project already has reading paths for development, testing, review, and security, but `index.md` only registers three reader abbreviations **A / D / T**, with no architect role. In practice the architectural invariants, cross-module design, and ADR review are carried by the project owner, yet there is no role name, reading path, or decision-authority boundary, so newcomers cannot tell "whom to ask for architectural questions, and who is authorized to approve".
 
-同时，术语表 §3 只覆盖工程产物与验证术语，任务卡、任务组、批次、交接记录、ADR 状态、DoR/DoD、红/绿阶段、基线、对拍、探针、权限区、提交授权等高频流程词没有集中定义；新人需要读十份流程文档才能拼出全貌。
+At the same time, glossary §3 only covers engineering artifacts and verification terms; high-frequency process terms such as task card, task group, batch, handoff record, ADR status, DoR/DoD, red/green phase, baseline, comparison, probe, permission zone, and commit authorization have no centralized definition; newcomers must read ten process documents to piece together the full picture.
 
-## 2. 决策
+## 2. Decision
 
-**D1. 增加项目内部角色模型。** 在 `docs/roles.md` 定义 `OWNER`、`A`、`ARCH`、`D`、`T`、`REV`、`SEC`、`DOC`、`REL`、`CONTRIB` 十个角色，并把 `PERF`、`OPS` 标为按需角色。每个角色写清核心职责、决策/批准权、阅读路径与首个任务。
+**D1. Add a project-internal role model.** Define ten roles in `docs/roles.md` — `OWNER`, `A`, `ARCH`, `D`, `T`, `REV`, `SEC`, `DOC`, `REL`, `CONTRIB` — and mark `PERF` and `OPS` as on-demand roles. For each role, spell out core responsibilities, decision/approval authority, reading path, and first task.
 
-**D2. 角色是「帽子」不是编制。** 当前由 funnyddq 与 AI 协作承担；一个人可同时戴多顶帽子，一个角色也可由多人分担。`roles.md` 不绑定具体姓名，人员映射以 `development-status.md` 与交接记录为准。
+**D2. Roles are "hats", not headcount.** Currently carried by funnyddq and AI collaboration; one person may wear multiple hats at once, and one role may be shared by multiple people. `roles.md` does not bind specific names; the people mapping follows `development-status.md` and the handoff records.
 
-**D3. 架构角色显式化，但不单独拥有 L3 批准权。** `ARCH` 负责架构文档、不变量、跨模块设计与 ADR 评审；L2/L3 仍按 `change-control.md` §1 由 `OWNER` 批准，`ARCH` 不能自行把 L3 标为 `Accepted`。
+**D3. Make the architect role explicit, but without sole L3 approval authority.** `ARCH` is responsible for architecture documents, invariants, cross-module design, and ADR review; L2/L3 are still approved by `OWNER` per `change-control.md` §1, and `ARCH` cannot mark L3 as `Accepted` on its own.
 
-**D4. 流程术语进入现有术语表，不另建第二份术语表。** 在 `glossary.md` 增设 §5「协作与流程」，每词一句定义并指向权威章节；完整规则仍只在各自流程文档中维护，术语表不复制分级表、清单或状态机。
+**D4. Process terms enter the existing glossary, no second glossary.** Add §5 "Collaboration and process" to `glossary.md`, one sentence of definition per term pointing to the authoritative section; full rules remain maintained only in their respective process documents, and the glossary does not copy the level table, checklists, or state machines.
 
-**D5. 新增新人上手指南。** `guide-onboarding.md` 提供三条阅读线（开发、测试、架构/评审）与两个练习（L0 文档修正、L1 小批次），只做路径与演练，不复制规范。`index.md` §2、README 与文档中心导航都要能到达该页。
+**D5. Add a newcomer onboarding guide.** `guide-onboarding.md` provides three reading lines (development, testing, architecture/review) and two exercises (L0 document fix, L1 small batch), only paths and drills, no duplicated spec. `index.md` §2, the README, and the doc center navigation must all reach that page.
 
-**D6. 外部用户角色不混入项目角色。** `requirements.md` §3 的「汇编器使用者 / 宏库作者 / 工具链集成者」是产品使用者画像，不是项目贡献者角色；`roles.md` 只负责后者，并明确两者的区别。
+**D6. External user roles are not mixed into project roles.** The "assembler user / macro-library author / toolchain integrator" in `requirements.md` §3 are product-user personas, not project contributor roles; `roles.md` only handles the latter, and makes the distinction explicit.
 
-**D7. 变更级别定为 L2。** 本次改动只涉及受控文档、站点导航与协作记录，不改语言可见行为、公共 API/CLI、生成物契约与验证矩阵；按 `change-control.md` §1 需要 ADR，但不需要 L3 级别的额外批准。
+**D7. Change level set to L2.** This change only touches controlled documents, site navigation, and collaboration records; it does not change language-visible behavior, public API/CLI, generated-artifact contracts, or the verification matrix; per `change-control.md` §1 it needs an ADR, but not L3-level additional approval.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and reasons for rejection
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 另建 `process/glossary.md` | 术语出现两个定义入口，违反 `AGENTS.md` §6 的单一事实源；读者还要判断该查哪一本 |
-| 只把架构角色作为 `index.md` 的一条阅读路径 | 路径只能回答「读什么」，回答不了「谁负责、谁批准」；职责与决策权仍需落文档 |
-| 把角色表直接塞进 `index.md` | 索引是地图，不是职责手册；角色细节会让索引膨胀，且每次人员/职责调整都改索引 |
-| 一次性把 PERF、OPS、PM、外部贡献者都单列 | 当前是单人 + AI 协作，角色过多会造成空角色与维护负担；先按需并入 `REL`/`ARCH` |
-| 在 `AGENTS.md` 里补角色表 | `AGENTS.md` 是契约摘要，角色细节属于展开文档；改红线文件也会把 L2 抬成 L3 |
+| Build a separate `process/glossary.md` | Terms get two definition entries, violating the single source of truth in `AGENTS.md` §6; readers must also decide which one to consult |
+| Only list the architect role as one reading path in `index.md` | A path only answers "what to read", not "who is responsible, who approves"; duties and decision authority still need a document |
+| Stuff the role table directly into `index.md` | The index is a map, not a duties manual; role details would bloat the index, and every personnel/duty adjustment would change the index |
+| List PERF, OPS, PM, and external contributors all at once | Currently single-person + AI collaboration; too many roles creates empty roles and maintenance burden; merge into `REL`/`ARCH` on demand for now |
+| Add a role table in `AGENTS.md` | `AGENTS.md` is a contract summary, role details belong to expanded documents; changing a red-line file would also raise L2 to L3 |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 新加入者可以从 `roles.md` 找到自己的职责、阅读路径与决策权，不再只看到 A/D/T 三个缩写。
-- 流程术语有了统一入口，术语表与流程文档之间只保留指针，不产生第二份规则。
-- `index.md` §2 覆盖架构、文档、发布、新贡献者四类此前缺失的路径。
-- 文档中心可直接进入「新人上手」与「角色与职责」，降低口头交接成本。
+- Newcomers can find their duties, reading paths, and decision authority in `roles.md`, no longer seeing only the three abbreviations A/D/T.
+- Process terms get a unified entry; only pointers remain between the glossary and process documents, producing no second set of rules.
+- `index.md` §2 covers the four previously missing paths: architecture, documentation, release, and new contributors.
+- The doc center can directly reach "newcomer onboarding" and "roles and responsibilities", lowering verbal handoff cost.
 
-**负面**
+**Negative**
 
-- 受控文档增加 2 份、ADR 增加 1 条，`check_docs.py` 的索引覆盖与维护成本随之增加。
-- `roles.md`、`index.md`、`ai-workflow.md` 三处都涉及角色，职责调整时必须同步；术语表的指针也可能随章节号变化而失效。
-- 新人指南需要随流程演进复审，否则会变成过期的「第二份规范」。
+- Controlled documents increase by 2, ADR by 1; `check_docs.py` index coverage and maintenance cost grow accordingly.
+- `roles.md`, `index.md`, and `ai-workflow.md` all involve roles, so duty adjustments must be kept in sync; the glossary pointers may also break as section numbers change.
+- The onboarding guide must be reviewed as the process evolves, otherwise it becomes an outdated "second spec".
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-满足任一条件时重新评估本决策：
+Re-evaluate this decision when any of the following holds:
 
-- 项目从「单人 + AI」变为多人协作，或出现专职架构/测试/运维角色。
-- `AGENTS.md` §4 的权限区、§9 的提交授权规则发生变化。
-- `process/change-control.md` §1 的级别或 ADR 要求发生变化。
-- `index.md` §2 的阅读路径与 `roles.md` 出现不一致。
-- 新人上手指南连续两个阶段未随流程更新，或新人按指南无法完成首个任务。
+- The project moves from "single person + AI" to multi-person collaboration, or dedicated architect/testing/ops roles appear.
+- `AGENTS.md` §4 permission zones or §9 commit authorization rules change.
+- `process/change-control.md` §1 levels or ADR requirements change.
+- `index.md` §2 reading paths and `roles.md` diverge.
+- The onboarding guide goes two consecutive phases without following the process updates, or a newcomer cannot complete the first task by the guide.
 
-## 6. 依据
+## 6. Basis
 
-- `AGENTS.md` §4（权限三级）、§6（单一事实源）、§7（术语红线）、§9（提交授权）
-- `docs/process/change-control.md` §1（变更分级）
-- `docs/process/ai-workflow.md` §1（角色与权限现状）
-- `docs/requirements.md` §3（外部用户角色）
-- `docs/index.md` §2（现有阅读顺序）
-- `.ai/sessions/SESSION-20261130-15.md`（本轮审计与实施记录）
+- `AGENTS.md` §4 (three permission levels), §6 (single source of truth), §7 (term red lines), §9 (commit authorization)
+- `docs/process/change-control.md` §1 (change levels)
+- `docs/process/ai-workflow.md` §1 (roles and permissions status quo)
+- `docs/requirements.md` §3 (external user roles)
+- `docs/index.md` §2 (existing reading order)
+- `.ai/sessions/SESSION-20261130-15.md` (this round's audit and implementation record)

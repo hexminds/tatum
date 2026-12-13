@@ -1,49 +1,49 @@
 ---
-title: x87 控制字与 BCD/整数比较族（含 WAIT 前缀序与 m80 类型词）
+title: The x87 control word and BCD/integer compare family (with WAIT prefix order and the m80 type word)
 adr_id: ADR-0122
-version: 1.3
+version: 1.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0122 x87 控制字与 BCD/整数比较族（含 WAIT 前缀序与 m80 类型词）
+# ADR-0122 The x87 control word and BCD/integer compare family (with WAIT prefix order and the m80 type word)
 
-- **状态**：Accepted（2026-11-30T10:12:00+08:00，用户在选项卡片上选定「批准完整方案」，即批准 D1–D6 与 TC-170 实施）
-- **日期**：2026-11-30
-- **影响范围**：`tools/insns.dat`（7 行数据）、`tools/xref_access.dat`（5 条访存分类）、`tools/gen_insn_tables.py`（新增类型词 `m80` 与 x87 白名单）、`src/lang_asm.c`（WAIT 前缀序修补）、`src/lang_insn_tables.h`（生成物）、`tests/compare_nasm/nasm_syntax_matrix.py`、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`
-- **相关**：ADR-0115（覆盖审计，报告 §候选缺口列出 `fstcw`/`fbld`/`fbstp`/ `ficom` 四条）、ADR-0121（上一批 PCLMUL 别名）、ADR-0054（取证层级）、ADR-0074 D3（NASM 逐字节判据口径）
+- **Status**: Accepted (2026-11-30T10:12:00+08:00; the user chose "approve the full plan" on the option card, i.e. approved D1–D6 and TC-170 implementation)
+- **Date**: 2026-11-30
+- **Impact scope**: `tools/insns.dat` (7 data rows), `tools/xref_access.dat` (5 memory-access classifications), `tools/gen_insn_tables.py` (new type word `m80` and x87 whitelist), `src/lang_asm.c` (WAIT prefix-order fix), `src/lang_insn_tables.h` (generated artifact), `tests/compare_nasm/nasm_syntax_matrix.py`, `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`, `docs/syntax-v0.1.md`, `docs/design-insn-tables.md`
+- **Related**: ADR-0115 (coverage audit; the report's candidate-gap section lists `fstcw`/`fbld`/`fbstp`/ `ficom`), ADR-0121 (the previous batch's PCLMUL aliases), ADR-0054 (forensic tiers), ADR-0074 D3 (NASM byte-for-byte criteria approach)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-TC-163 审计报告把 4 个 x87 助记符列为候选。只读探针（`temp/probe`）得到两组事实：
+The TC-163 audit report lists 4 x87 mnemonics as candidates. A read-only probe (`temp/probe`) produced two sets of facts:
 
-**① 缺的是形式，不是语义。** NASM 与 SDM 一致，编码全在既有 `X87` 规格内：
+**① What is missing is the form, not the semantics.** NASM and the SDM agree, and the encodings are all within the existing `X87` specification:
 
-| 源码 | NASM 3.02 字节 | tatum |
+| Source | NASM 3.02 bytes | tatum |
 | --- | --- | --- |
 | `fstcw word [rax]` | `9b d9 38` | `AS121 unsupported instruction 'fstcw'` |
-| `fstcw [eax]` | `9b 67 d9 38` | 同上 |
-| `fbld tword [eax]` / `fbld [eax]` | `67 df 20` | 同上 |
-| `fbstp tword [rax]` / `fbstp [eax]` | `df 30` / `67 df 30` | 同上 |
-| `ficom word [eax]` | `67 de 10` | 同上 |
-| `ficom dword [eax]` | `67 da 10` | 同上 |
-| `ficomp word [eax]` | `67 de 18` | 同上 |
-| `ficomp dword [eax]` | `67 da 18` | 同上 |
+| `fstcw [eax]` | `9b 67 d9 38` | same as above |
+| `fbld tword [eax]` / `fbld [eax]` | `67 df 20` | same as above |
+| `fbstp tword [rax]` / `fbstp [eax]` | `df 30` / `67 df 30` | same as above |
+| `ficom word [eax]` | `67 de 10` | same as above |
+| `ficom dword [eax]` | `67 da 10` | same as above |
+| `ficomp word [eax]` | `67 de 18` | same as above |
+| `ficomp dword [eax]` | `67 da 18` | same as above |
 
-**② 两个连带发现，都不是「加数据行」能覆盖的。**
+**② Two secondary findings, neither of which "add a data row" can cover.**
 
-- **宽度缺省口径**：tatum 在「唯一宽度」时**已经**接受无尺寸内存（`fnstcw [eax]`=`67 d9 38`、`fldcw [eax]`、`movss xmm0, [eax]`、`sgdt [eax]` 都与 NASM 逐字节相同），只在**多个宽度并存**时要求显式宽度（`fld [eax]`、`fiadd [eax]` 报 `AS119`）。但类型词表里 `m80` 只有 `m80!`（必须写宽度）一种，`m16` 有 `m16`/`m16!` 两种——于是 `fbld [eax]` 会因「必须写 tword」被拒，即使 `fbld` 只有 80 位一个形式。这与 `fstcw`/`fnstcw` 的既有口径自相矛盾。
-- **WAIT 前缀序**：`fstsw word [eax]` 实测 tatum 发 `67 9B DD 38`，NASM 发 `9B 67 DD 38`。`9B`（FWAIT）是**独立指令**，必须排在地址尺寸前缀之前；tatum 在语句级先发 `0x67`、再让指令体发 `9B`，顺序反了。既有用例全用 `[rax]`/`[bx]`（无 `67`），所以这个偏差一直没被矩阵抓到。本批新增的 `fstcw [eax]` 会直接踩中它。
+- **Width-default approach**: when there is a **unique width**, tatum **already** accepts size-less memory operands (`fnstcw [eax]`=`67 d9 38`, `fldcw [eax]`, `movss xmm0, [eax]`, `sgdt [eax]` are all byte-for-byte with NASM), and only requires an explicit width when **several widths coexist** (`fld [eax]`, `fiadd [eax]` report `AS119`). But in the type-word table `m80` only has `m80!` (width required), while `m16` has both `m16`/`m16!` — so `fbld [eax]` is rejected for "must write tword", even though `fbld` has only the one 80-bit form. This contradicts the existing `fstcw`/`fnstcw` approach.
+- **WAIT prefix order**: for `fstsw word [eax]`, tatum measured `67 9B DD 38`, while NASM emits `9B 67 DD 38`. `9B` (FWAIT) is a **standalone instruction** and must come before the address-size prefix; tatum emits `0x67` first at the statement level and then lets the instruction body emit `9B`, so the order is reversed. The existing cases all use `[rax]`/`[bx]` (no `67`), so this deviation was never caught by the matrix. The newly added `fstcw [eax]` in this batch would hit it directly.
 
-判定四条候选是**遗漏而非有意偏离**：SDM 的 `FSTCW`/`FBLD`/`FBSTP`/ `FICOM`/`FICOMP` 都是 `D9 /7`、`DF /4`、`DF /6`、`DE|DA /2`、`DE|DA /3` 的规则形式；`fnstcw`（`D9 /7` 无 WAIT）、`fld m80!`、`fiadd m16!/m32!` 都已在表内，缺的是同一族里被漏掉的行。
+The four candidates are judged to be an **omission, not an intentional deviation**: the SDM's `FSTCW`/`FBLD`/`FBSTP`/ `FICOM`/`FICOMP` are the regular forms `D9 /7`, `DF /4`, `DF /6`, `DE|DA /2`, `DE|DA /3`; `fnstcw` (`D9 /7` without WAIT), `fld m80!`, and `fiadd m16!/m32!` are already in the table — what is missing are the rows of the same family that were left out.
 
-`fstcw` 是 C 编译器在 `fnstcw` + `fldcw` 舍入模式切换路径上的标准出口（`_control87` 的实现），缺了在需要改舍入模式的代码上必撞 `AS121`。
+`fstcw` is the standard compiler exit on the `fnstcw` + `fldcw` rounding-mode-switch path (the implementation of `_control87`); without it, code that needs to change the rounding mode will inevitably hit `AS121`.
 
-## 2. 决策
+## 2. Decisions
 
-- **D1 补 7 行数据**（`tools/insns.dat` 的 x87 段）：
+- **D1 Add 7 data rows** (the x87 section of `tools/insns.dat`):
 
   ```
   fstcw     m16    X87.WAIT.D9:7/m  -
@@ -55,32 +55,32 @@ TC-163 审计报告把 4 个 x87 助记符列为候选。只读探针（`temp/pr
   fbstp     m80    X87.DF:6/m       -
   ```
 
-  `fstcw` 用 `m16`（非 `!`）：与 `fstsw m16`、`fnstcw m16` 一致，宽度唯一可以不写前缀。`ficom`/`ficomp` 用 `m16!`/`m32!`：两个宽度并存，按现行口径要求显式尺寸。`fbld`/`fbstp` 用新的 `m80`（见 D2）。落点按既有分组：`fstcw` 紧随 `fnstcw`；`ficom`/`ficomp` 紧随 `fidivr`（整数族末尾）；`fbld`/`fbstp` 紧随 `fistp`（装载/存储组）。
-- **D2 新增类型词 `m80`（宽度可省略）**，与 `m16`/`m16!` 的既有分工同构：生成器类型词表加 `"m80"`（`K_VPATH`, `F_MEM_ONLY`, `mem_w = 10`, `H_TWORD`，**不带** `F_MEM_REQ`），`X87_MEM_TYPES` 白名单加 `m80`。类型词 84 → **85**。否决「用 `m80!` 加数据行」：那会让 `fbld [eax]` 永远报 `AS119`，与 `fnstcw [eax]` 已能工作的口径冲突，也会把 NASM 能编的写法留成审计候选。
-- **D3 修 WAIT 前缀序（BUG-032）**：`emit_x87_form()` 发出的 `9B` 改为在语句级前缀组（`rep`/`lock`、段超越、`0x67`）**之前**发射。实现取「剥离首字节」式：`dispatch_insn()` 产出 `tmp` 后，若首字节是 `0x9B` 就先发它，再从 `tmp.data + 1` 拼装；`body_shift` 在拼装前按新的 `b->len` 计算，重定位与 RIP 回填偏移随整体平移，不额外改。无前缀时字节不变（`9B` 本来就在最前），有前缀时与 NASM 一致（`9B 67 …`）。`fwait`/`finit`/`fstsw ax` 等既有 FIXED 形式不受影响。
-- **D4 访存分类**：新增 `fstcw w`、`ficom r`、`ficomp r`、`fbld r`、`fbstp w`（与 `fnstcw w`、`fiadd r`、`fstp w` 同口径）。
-- **D5 判据**：
-  - 矩阵加 8 条：`fstcw word [rax]`、`fstcw [eax]`（验 9B 在 67 之前）、`fstsw word [eax]`（同一修补的回归点）、`fbld [eax]`、`fbstp [eax]`、`ficom word [eax]`、`ficom dword [eax]`、`ficomp dword [eax]`。
-  - 单测：7 行编码正例（含三模式与显式/省略宽度两路）、`ficom [eax]` 与 `fiadd [eax]` 仍报 `AS119`（多宽度必须显式）、`fbl` 别名拒绝、`lang_is_mnemonic` 正反例。
-  - 反汇编往返：`fbld`/`fbstp` 渲染 `tword`、`ficom`/`ficomp` 渲染 `word`/`dword`、`fstcw` 仍被拆成 `fwait` + `fnstcw`（与 `fstsw` 同口径，`9B D9 38` 不合成一条 `fstcw`）。
-- **D6 明确不跟随 NASM 的 x87 缺省宽度**：`ficom [eax]`、`fiadd [eax]`、`fld [eax]` 这类**多宽度**写法，NASM 静默取 32 位，tatum 继续报 `AS119`。这是登记的有意偏离（显式尺寸可读性优先），本批不改；`ficom [eax]` 因此会留在审计候选里，ADR-0115 的候选数只减 3。
+  `fstcw` uses `m16` (not `!`): consistent with `fstsw m16` and `fnstcw m16`, where a unique width needs no written prefix. `ficom`/`ficomp` use `m16!`/`m32!`: two widths coexist, so an explicit size is required per the current approach. `fbld`/`fbstp` use the new `m80` (see D2). Placement follows the existing groups: `fstcw` right after `fnstcw`; `ficom`/`ficomp` right after `fidivr` (end of the integer family); `fbld`/`fbstp` right after `fistp` (load/store group).
+- **D2 Add the type word `m80` (width omittable)**, isomorphic to the existing `m16`/`m16!` split: the generator's type-word table adds `"m80"` (`K_VPATH`, `F_MEM_ONLY`, `mem_w = 10`, `H_TWORD`, **without** `F_MEM_REQ`), and the `X87_MEM_TYPES` whitelist adds `m80`. Type words 84 → **85**. Rejected "use `m80!` plus a data row": that would make `fbld [eax]` always report `AS119`, contradicting the already-working `fnstcw [eax]` approach and leaving a NASM-assemblable spelling as an audit candidate.
+- **D3 Fix the WAIT prefix order (BUG-032)**: the `9B` emitted by `emit_x87_form()` is changed to be emitted **before** the statement-level prefix group (`rep`/`lock`, segment overrides, `0x67`). The implementation takes a "strip the first byte" form: after `dispatch_insn()` produces `tmp`, if the first byte is `0x9B` emit it first and then assemble from `tmp.data + 1`; `body_shift` is computed against the new `b->len` before assembly, and relocation/RIP-fill offsets shift with the whole, with no other change. Without a prefix the bytes are unchanged (`9B` was already first); with a prefix it matches NASM (`9B 67 …`). The existing FIXED forms `fwait`/`finit`/`fstsw ax` are unaffected.
+- **D4 Memory-access classification**: add `fstcw w`, `ficom r`, `ficomp r`, `fbld r`, `fbstp w` (same approach as `fnstcw w`, `fiadd r`, `fstp w`).
+- **D5 Criteria**:
+  - Matrix: add 8 cases — `fstcw word [rax]`, `fstcw [eax]` (verify 9B before 67), `fstsw word [eax]` (a regression point for the same fix), `fbld [eax]`, `fbstp [eax]`, `ficom word [eax]`, `ficom dword [eax]`, `ficomp dword [eax]`.
+  - Unit tests: 7 positive encoding rows (across three modes and both explicit/omitted-width paths), `ficom [eax]` and `fiadd [eax]` still report `AS119` (multiple widths require an explicit one), the `fbl` alias is rejected, and `lang_is_mnemonic` positive/negative cases.
+  - Disassembly round-trip: `fbld`/`fbstp` render `tword`, `ficom`/`ficomp` render `word`/`dword`, and `fstcw` is still split into `fwait` + `fnstcw` (same approach as `fstsw`; `9B D9 38` is not fused into a single `fstcw`).
+- **D6 Explicitly do not follow NASM's x87 default width**: for **multi-width** spellings like `ficom [eax]`, `fiadd [eax]`, `fld [eax]`, NASM silently picks 32 bits, while tatum keeps reporting `AS119`. This is a recorded intentional deviation (explicit size preferred for readability) and is not changed in this batch; `ficom [eax]` therefore stays as an audit candidate, and ADR-0115's candidate count only drops by 3.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Reason for rejection |
 | --- | --- |
-| 用 `m80!` 而不加 `m80` 类型词 | 只解决「有这条指令」，`fbld [eax]`/`fbstp [eax]` 仍被拒，与 `fnstcw [eax]` 能工作的事实矛盾，审计候选不减 |
-| 让所有 x87 内存形式跟随 NASM 的 32 位缺省 | 会把 `fld [eax]` 这类静默编成 dword，正是 `AS119` 想阻止的猜宽度；影响面覆盖整族，需单独 ADR |
-| 在 `emit_x87_form()` 内部把 `9B` 提到所有前缀之前 | 函数只写指令体，`0x67` 由语句级发射，函数内无法前移；只能把 `9B` 拆到拼装处 |
-| 只改数据行、不修 WAIT 前缀序 | 新增的 `fstcw [eax]` 会编出 `67 9B D9 38`，与 NASM 差字节，属最危险的 `diff` 类偏差 |
-| 顺带补 `fisttp` 之外的 x87 全族（`fcmov`、`fxtract` 等） | 那些已在表内；本批只收审计列出的四条 + `ficomp`（同族对称） |
+| Use `m80!` without adding the `m80` type word | Only solves "this instruction exists"; `fbld [eax]`/`fbstp [eax]` are still rejected, contradicting the working `fnstcw [eax]` fact, and the audit candidates do not decrease |
+| Make all x87 memory forms follow NASM's 32-bit default | Would silently encode `fld [eax]` as dword — exactly the width-guessing `AS119` is meant to block; the impact covers the whole family and needs a separate ADR |
+| Move `9B` before all prefixes inside `emit_x87_form()` | The function only writes the instruction body; `0x67` is emitted at the statement level, so the function cannot move it forward — `9B` can only be split out at assembly time |
+| Only change the data rows, not the WAIT prefix order | The newly added `fstcw [eax]` would encode `67 9B D9 38`, one byte off from NASM — the most dangerous `diff`-class deviation |
+| Also fill the whole x87 family beyond `fisttp` (`fcmov`, `fxtract`, etc.) | Those are already in the table; this batch only takes the four listed by the audit plus `ficomp` (a same-family symmetry) |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**：x87 控制字与 BCD/整数比较族补齐，`_control87` 类代码可用；类型词表补上 `m80` 与 `m16` 的分工，消除「同族两种宽度口径」的矛盾；WAIT 前缀序与 NASM 对齐，把一条静默字节差消灭在矩阵里。
+**Positive**: the x87 control-word and BCD/integer-compare family is filled in, so `_control87`-style code works; the type-word table gains the `m80`/`m16` split, removing the "two width approaches in one family" contradiction; the WAIT prefix order aligns with NASM, eliminating a silent byte difference in the matrix.
 
-**负面**：类型词计数（84→85）、指令形式计数、矩阵用例数、`test_lang_asm` 检查项都要同步；`src/lang_asm.c` 的拼装处多一个「剥首字节」分支，将来若有别的指令以 `0x9B` 起头需复查（当前只有 x87 WAIT 形式）。`ficom [eax]` 仍留作候选，审计候选只减 3。
+**Negative**: the type-word count (84→85), the instruction-form count, the matrix case count, and the `test_lang_asm` check items all have to be synced; the assembly site in `src/lang_asm.c` gains a "strip the first byte" branch, and if any other instruction later starts with `0x9B` this must be re-checked (currently only the x87 WAIT form does). `ficom [eax]` stays as a candidate, so the audit candidates only drop by 3.
 
-**复审触发**：若将来决定跟随 NASM 的 x87 缺省宽度（D6），`m16!`/`m32!`/ `m80` 三者的 `F_MEM_REQ` 取值需整体重估。
+**Review triggers**: if the project later decides to follow NASM's x87 default width (D6), the `F_MEM_REQ` values of `m16!`/`m32!`/ `m80` must be re-evaluated as a whole.
 
-**验收**：8 条矩阵用例逐字节一致；单测正负例通过；反汇编往返一致；审计报告候选 326→323 且 `--check` 逐字节复现；三判据与 Debug/Release CTest 全绿、构建零 warning。
+**Acceptance**: 8 matrix cases byte-for-byte identical; unit-test positive and negative cases pass; disassembly round-trip consistent; audit candidates 326→323 and `--check` reproduces byte-for-byte; all three criteria and the Debug/Release CTest are green with zero build warnings.

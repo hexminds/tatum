@@ -1,25 +1,25 @@
 ---
-title: 系统新指令小族（rdpid/cldemote/movdiri/ptwrite/senduipi/umwait/tpause/lkgs，8 个助记符）
+title: A small family of new system instructions (rdpid/cldemote/movdiri/ptwrite/senduipi/umwait/tpause/lkgs, 8 mnemonics)
 adr_id: ADR-0124
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
-# ADR-0124 系统新指令小族
+# ADR-0124 A small family of new system instructions
 
-- **状态**：Accepted（2026-11-30T15:20:00+08:00，用户在选项卡片上选定「系统新指令小族（推荐）」）
-- **日期**：2026-11-30
-- **影响范围**：`tools/cpus.dat`（7 个新扩展键）、`tools/insns.dat`（13 行数据）、`tools/xref_access.dat`（3 条访存分类）、`src/lang_cpu_tables.h` 与 `src/lang_insn_tables.h`（生成物）、`tests/compare_nasm/nasm_syntax_matrix.py`、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`docs/syntax-v0.1.md`、`docs/comparison/nasm-insn-coverage-audit-2026-11.md`
-- **相关**：ADR-0115（覆盖审计）、ADR-0117（纯数据行补码）、ADR-0044（按 CPUID 位拆特征键）、ADR-0022（控制寄存器族门控）
+- **Status**: Accepted (2026-11-30T15:20:00+08:00, user selected "A small family of new system instructions (recommended)" on the option card)
+- **Date**: 2026-11-30
+- **Scope**: `tools/cpus.dat` (7 new extension keys), `tools/insns.dat` (13 data rows), `tools/xref_access.dat` (3 memory-access classifications), `src/lang_cpu_tables.h` and `src/lang_insn_tables.h` (generated artifacts), `tests/compare_nasm/nasm_syntax_matrix.py`, `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`, `docs/syntax-v0.1.md`, `docs/comparison/nasm-insn-coverage-audit-2026-11.md`
+- **Related**: ADR-0115 (coverage audit), ADR-0117 (pure data-row completion), ADR-0044 (splitting feature keys by CPUID bit), ADR-0022 (control-register family gating)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-TC-163 审计把 `rdpid`/`cldemote`/`movdiri`/`ptwrite`/`senduipi`/ `umwait`/`tpause`/`lkgs` 列为候选。只读探针（`temp/probe172`）确认它们都在既有传统前缀编码（kind 1）能力内：`0F`/`0F38` 映射、`F2`/`F3`/`66` 强制前缀、`/N` 组号、`W` 位与 `m`/`m16`/`m32`/`m64` 类型词全部够用。缺的是**名字、数据行与特征键**。
+The TC-163 audit listed `rdpid`/`cldemote`/`movdiri`/`ptwrite`/`senduipi`/`umwait`/`tpause`/`lkgs` as candidates. A read-only probe (`temp/probe172`) confirmed they are all within the existing legacy-prefix encoding (kind 1) capability: `0F`/`0F38` mappings, `F2`/`F3`/`66` mandatory prefixes, `/N` group numbers, the `W` bit, and the `m`/`m16`/`m32`/`m64` type words are all sufficient. What is missing is the **names, data rows, and feature keys**.
 
-| 源码（`bits 64`） | NASM 3.02 字节 |
+| Source (`bits 64`) | NASM 3.02 bytes |
 | --- | --- |
 | `rdpid eax` / `rdpid rax` | `F3 0F C7 F8` |
 | `rdpid r8` | `F3 41 0F C7 F8` |
@@ -39,16 +39,16 @@ TC-163 审计把 `rdpid`/`cldemote`/`movdiri`/`ptwrite`/`senduipi`/ `umwait`/`tp
 | `lkgs word [rax]` / `lkgs [rax]` | `F2 0F 00 30` |
 | `lkgs [eax]` | `67 F2 0F 00 30` |
 
-两处口径要先钉死：
+Two conventions must be pinned down first:
 
-- **`rdpid` 与 `lkgs` 的宽度写法**。iced-x86 把 `F3 0F C7 F8` 解成 `RDPID_R64`、把 `F2 0F 00 F0` 解成 `LKGS_R32M16`；NASM 同时接受 32 位拼写（`rdpid eax`、`lkgs ax`）。这些拼写产生的字节完全相同，宽度只是写法，故按「别名行」登记，与 `rdpid` 的 r32/r64 同口径。
-- **不纳入本批的三条**：`umonitor eax`（操作数本身是地址，NASM 在 64 位模式下对 r32 发 `0x67`，而 kind 1 的 `r32` 不发地址尺寸前缀）、`movdir64b`/`enqcmd(s)`（目的寄存器宽度必须与地址尺寸配对，iced 的 `MOVDIR64B_R32_M512`/`R64_M512` 由 `0x67` 选择；现有类型词无法表达这种配对，硬加两行会让反汇编文本语义错误）。三条留待下一批连同地址尺寸能力一起做。
+- **The width spellings of `rdpid` and `lkgs`**. iced-x86 decodes `F3 0F C7 F8` as `RDPID_R64` and `F2 0F 00 F0` as `LKGS_R32M16`; NASM also accepts the 32-bit spellings (`rdpid eax`, `lkgs ax`). These spellings produce exactly the same bytes — width is only a spelling — so they are registered as "alias rows", the same convention as `rdpid`'s r32/r64.
+- **Three instructions excluded from this batch**: `umonitor eax` (the operand itself is an address; NASM emits `0x67` for r32 in 64-bit mode, while kind 1's `r32` does not emit an address-size prefix), `movdir64b`/`enqcmd(s)` (the destination register width must be paired with the address size; iced's `MOVDIR64B_R32_M512`/`R64_M512` are selected by `0x67`; the existing type words cannot express this pairing, and forcing in two rows would make the disassembly text semantically wrong). These three are deferred to the next batch along with the address-size capability.
 
-判定为**遗漏而非有意偏离**：八条都是 SDM 定义的独立指令，既有数据表没有对应行；NASM 与 iced-x86 的字节一致（上表逐条实测）。
+Judged as an **omission rather than intentional deviation**: all eight are independent instructions defined by the SDM, with no corresponding rows in the existing data tables; the bytes from NASM and iced-x86 agree (each row above verified individually).
 
-## 2. 决策
+## 2. Decision
 
-- **D1 补 13 行数据**（`tools/insns.dat` 的系统族段，CET 之后）：
+- **D1 Add 13 data rows** (the system-family section of `tools/insns.dat`, after CET):
 
   ```
   rdpid       r32               SSE.F3.0F:C7/7        rdpid
@@ -66,30 +66,30 @@ TC-163 审计把 `rdpid`/`cldemote`/`movdiri`/`ptwrite`/`senduipi`/ `umwait`/`tp
   lkgs        m16               SSE.F2.0F:00/6        lkgs
   ```
 
-  `rdpid` 的两行、`lkgs` 的 r32/r16 两行字节相同，靠操作数宽度区分写法；反汇编按行序取第一条（`rdpid` 为 r64、`lkgs` 为 r32），重装配字节不变。`lkgs` 的 `m16` 按 SDM/iced 的 `LKGS_R32M16` 登记，宽度前缀可省略。
-- **D2 新增 7 个扩展键**（`tools/cpus.dat` 的 `[isa]` 末尾追加）：`rdpid`（RDPID，`CPUID.(EAX=7,ECX=0):ECX[22]`，32 位起）、`cldemote`（CLDEMOTE，`ECX[25]`，32 位起）、`movdir`（MOVDIRI/MOVDIR64B，`ECX[27]`/`ECX[28]`，32 位起）、`ptwrite`（PTWRITE，`CPUID.(EAX=14H,ECX=0):EBX[4]`，32 位起）、`uintr`（UINTR/SENDUIPI，`CPUID.(EAX=7,ECX=0):EDX[5]`，64 位）、`waitpkg`（WAITPKG/UMONITOR/UMWAIT/TPAUSE，`ECX[5]`，32 位起）、`lkgs`（LKGS，`ECX[18]`，64 位）。全部 `parent -`、`class ortho`，与 `prefetchw`/`gfni` 同形态。
-- **D3 访存分类**（`tools/xref_access.dat`）：`cldemote a`（只作用于缓存行）、`movdiri w -`（目的内存整值覆盖）、`lkgs r`（从内存读选择子）。其余六条操作数全是寄存器，不登记。
-- **D4 型号行本批不动**：七条特性的 CPUID 位按产品线（Tremont / Ice Lake / Sapphire Rapids / Zen 2+）分布，逐型号归属需单独核对；未写 `cpu` 时默认不限制，写入 `cpu <型号>` 时保守拒绝。型号数据另批补，不与本批的字节判据混在一起。
-- **D5 判据**：矩阵加 18 条（全部 `same`）；单测逐字节断言含扩展寄存器（`r8`）与 `0x67` 变体；反汇编整段往返 17 条；审计报告两侧成功 965 → **973**、候选 313 → **305**，`--check` 复现——这 8 条由候选转为「两侧都成功」，其余候选不动。
+  `rdpid`'s two rows and `lkgs`'s r32/r16 two rows have identical bytes and are distinguished by operand width only in the spelling; the disassembler takes the first row in order (`rdpid` as r64, `lkgs` as r32), and re-assembled bytes are unchanged. `lkgs`'s `m16` is registered per SDM/iced's `LKGS_R32M16`; the width prefix can be omitted.
+- **D2 Add 7 extension keys** (append to the end of `[isa]` in `tools/cpus.dat`): `rdpid` (RDPID, `CPUID.(EAX=7,ECX=0):ECX[22]`, 32-bit onward), `cldemote` (CLDEMOTE, `ECX[25]`, 32-bit onward), `movdir` (MOVDIRI/MOVDIR64B, `ECX[27]`/`ECX[28]`, 32-bit onward), `ptwrite` (PTWRITE, `CPUID.(EAX=14H,ECX=0):EBX[4]`, 32-bit onward), `uintr` (UINTR/SENDUIPI, `CPUID.(EAX=7,ECX=0):EDX[5]`, 64-bit), `waitpkg` (WAITPKG/UMONITOR/UMWAIT/TPAUSE, `ECX[5]`, 32-bit onward), `lkgs` (LKGS, `ECX[18]`, 64-bit). All `parent -`, `class ortho`, same shape as `prefetchw`/`gfni`.
+- **D3 Memory-access classification** (`tools/xref_access.dat`): `cldemote a` (acts only on a cache line), `movdiri w -` (destination memory whole-integer overwrite), `lkgs r` (reads a selector from memory). The other six have register-only operands and are not registered.
+- **D4 Model rows untouched this batch**: the CPUID bits of the seven features are distributed by product line (Tremont / Ice Lake / Sapphire Rapids / Zen 2+); per-model attribution needs separate review. When `cpu` is not written, no restriction by default; writing `cpu <model>` conservatively rejects. Model data is completed in a separate batch, not mixed with this batch's byte criteria.
+- **D5 Criteria**: add 18 matrix entries (all `same`); unit tests assert byte-for-byte including extended registers (`r8`) and the `0x67` variant; 17 full round-trip disassembly entries; audit report both-sides-success 965 → **973**, candidates 313 → **305**, reproduced by `--check` — these 8 move from candidates to "both sides succeed", other candidates unchanged.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and reasons for rejection
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 每条助记符单独一个键（rdpid/cldemote/movdiri/ptwrite/senduipi/umwait/tpause/lkgs） | `CpuFeat` 是 64 位掩码，现有 57 键，加 8 就溢出；只能按 CPUID 组并键 |
-| 本批顺带把 `CpuFeat` 扩到 128 位 | 属独立的生成器/头文件/诊断改造，与本批字节判据无关；且 7 键正好填满 64 位，扩容留到下一次新增键时单独立 ADR |
-| 把 `lkgs` 挂在既有 `fsgsbase` 下 | LKGS 是 `CPUID.7.0:ECX[18]` 的独立位，挂在 FSGSBASE 会让只有 FSGSBASE 的型号误放 |
-| 只登记 `rdpid r64` / `lkgs r32`，拒绝 32/16 位拼写 | 审计模板本身就是 `rdpid eax`、`lkgs ax`；字节相同，拒绝拼写没有依据 |
-| 本批一并做 `umonitor`/`movdir64b`/`enqcmd(s)` | 需要「操作数即地址」的 `0x67` 发射与「寄存器宽度 ↔ 地址尺寸」配对，属编码器/生成器改动；本批只收纯数据行 |
-| 跟随 NASM 把 `lkgs dword [rax]` 当合法 | NASM 自己拒绝（`invalid combination`），SDM/iced 是 m16；不跟随 |
+| One key per mnemonic (rdpid/cldemote/movdiri/ptwrite/senduipi/umwait/tpause/lkgs) | `CpuFeat` is a 64-bit mask with 57 existing keys; adding 8 overflows. Keys must be merged by CPUID group |
+| Expand `CpuFeat` to 128 bits along with this batch | It is an independent generator/header/diagnostics change, unrelated to this batch's byte criteria; and 7 keys exactly fill 64 bits — defer the expansion to a separate ADR when the next key is added |
+| Hang `lkgs` under the existing `fsgsbase` | LKGS is an independent bit `CPUID.7.0:ECX[18]`; hanging it under FSGSBASE would misplace models that only have FSGSBASE |
+| Only register `rdpid r64` / `lkgs r32`, rejecting the 32/16-bit spellings | The audit template itself is `rdpid eax`, `lkgs ax`; the bytes are identical, so rejecting the spelling has no basis |
+| Do `umonitor`/`movdir64b`/`enqcmd(s)` in this batch as well | They need "operand-is-address" `0x67` emission and "register width ↔ address size" pairing, which are encoder/generator changes; this batch only accepts pure data rows |
+| Follow NASM in treating `lkgs dword [rax]` as valid | NASM itself rejects it (`invalid combination`); SDM/iced use m16; do not follow |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**：补上 8 个系统新助记符，审计候选一次性减 8；反汇编随唯一源自动获得解码，不需要另写分支；`waitpkg`/`movdir`/`uintr` 三个键为后续 `umonitor`/`movdir64b`/`enqcmd` 预留了门控。
+**Positive**: 8 new system mnemonics added, audit candidates reduced by 8 at once; the disassembler automatically gains decoding from the single source, with no separate branch needed; the `waitpkg`/`movdir`/`uintr` keys reserve gating for the later `umonitor`/`movdir64b`/`enqcmd`.
 
-**负面**：`[isa]` 达到 **64/64**，`CpuFeat` 掩码已满；下一批只要新增一个扩展键就必须先做掩码扩容（另立 L2 ADR）。型号行未更新，`cpu
-icelake` 之类会保守拒绝这些指令，直到型号数据补齐。
+**Negative**: `[isa]` reaches **64/64**; the `CpuFeat` mask is full. The next batch must first do the mask expansion before adding even one extension key (a separate L2 ADR). Model rows are not updated, `cpu
+icelake` and similar will conservatively reject these instructions until the model data is completed.
 
-**复审触发**：① 下一次需要新扩展键时；② 补 `umonitor`/ `movdir64b`/`enqcmd(s)` 时；③ 型号数据批次给 `[cpu]` 行补这些键时。
+**Review triggers**: ① the next time a new extension key is needed; ② when adding `umonitor`/ `movdir64b`/`enqcmd(s)`; ③ when the model-data batch adds these keys to `[cpu]` rows.
 
-**验收**：18 条矩阵用例逐字节一致；单测正负例通过；反汇编往返一致；审计报告候选 313 → 305 且 `--check` 逐字节复现；Debug/Release CTest 全绿、构建零 warning。
+**Acceptance**: 18 matrix cases byte-for-byte identical; unit-test positive/negative cases pass; disassembly round-trip consistent; audit report candidates 313 → 305 and `--check` reproduces byte-for-byte; Debug/Release CTest all green, build zero warnings.

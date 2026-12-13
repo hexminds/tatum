@@ -1,63 +1,63 @@
 ---
-title: 内存操作数缺显式尺寸时的诊断优先级
+title: Diagnostic priority when a memory operand lacks an explicit size
 adr_id: ADR-0120
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0120 内存操作数缺显式尺寸时的诊断优先级
+# ADR-0120 Diagnostic priority when a memory operand lacks an explicit size
 
-- **状态**：Accepted（2026-11-30T07:46:09+08:00，用户在选项卡片上选定「先修诊断再一起提」，即批准本 ADR 与 TC-168 实施）
-- **日期**：2026-11-30
-- **影响范围**：`src/lang_asm.c`（`enc_insn_db()` 的失败候选平局规则）、`tests/unit/test_lang_asm.c`；诊断码集不变（仍用 `AS119`/`AS105`）
-- **相关**：ADR-0054 §8（诊断分级的最小落地：报最贴近用户笔误的那条）、ADR-0119（本批的探针副产物）、ADR-0002 / INV-04（行序属于语义）
+- **Status**: Accepted (2026-11-30T07:46:09+08:00; the user chose "fix the diagnostic first and submit together" on the option card, i.e. approved this ADR and TC-168 implementation)
+- **Date**: 2026-11-30
+- **Impact scope**: `src/lang_asm.c` (the failed-candidate tie-break rule in `enc_insn_db()`), `tests/unit/test_lang_asm.c`; the diagnostic code set is unchanged (still `AS119`/`AS105`)
+- **Related**: ADR-0054 §8 (the minimal implementation of diagnostic tiers: report the one closest to the user's typo), ADR-0119 (a probe by-product of this batch), ADR-0002 / INV-04 (row order is semantics)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`cvtsi2sd` 与 `cvtsi2ss` 的内存操作数**必须**写显式宽度（`insns.dat` 里是 `m32!` / `m64!`，`!` = 固定源宽度、不参与共享），不写宽度时应当报「需要显式尺寸」。实测报的却是类型错误：
+The memory operands of `cvtsi2sd` and `cvtsi2ss` **must** carry an explicit width (`m32!` / `m64!` in `insns.dat`, where `!` = fixed source width, not shared); when the width is omitted the assembler should report "explicit size required". What it actually reports is a type error:
 
-| 源码（`bits 64`） | tatum 现状 | 期望 |
+| Source (`bits 64`) | tatum current | Expected |
 | --- | --- | --- |
 | `cvtsi2sd xmm0, [eax]` | `AS105 operand 2 of 'cvtsi2sd' must be a 32-bit general register` | `AS119 operand size required (add dword or qword)` |
-| `cvtsi2ss xmm0, [eax]` | 同上（`AS105`） | 同上 |
-| `vcvtsi2sd xmm0, xmm1, [eax]` | `AS119`（正确） | `AS119` |
+| `cvtsi2ss xmm0, [eax]` | same as above (`AS105`) | same as above |
+| `vcvtsi2sd xmm0, xmm1, [eax]` | `AS119` (correct) | `AS119` |
 
-根因在 `enc_insn_db()` 的失败候选选取：全部形式落空时按「失配位置最靠后」挑一条报，判断是 `if (pos > best_pos)`——**严格大于**，因此同一位置上的多个候选里，行序最靠前的那条胜出。`cvtsi2sd` 的行序是
+The root cause is the failed-candidate selection in `enc_insn_db()`: when every form misses, it picks one to report by "latest mismatch position", judged by `if (pos > best_pos)` — **strictly greater**, so among several candidates at the same position the earliest row wins. `cvtsi2sd`'s row order is
 
 ```
-cvtsi2sd xmm,r32      ← 只收寄存器：内存操作数在 pos 1 报 MATCH_KIND
+cvtsi2sd xmm,r32      ← register-only: a memory operand reports MATCH_KIND at pos 1
 cvtsi2sd xmm,r64
-cvtsi2sd xmm,m32!     ← 收内存但要显式宽度：pos 1 报 MATCH_NEED_SIZE
+cvtsi2sd xmm,m32!     ← accepts memory but needs an explicit width: reports MATCH_NEED_SIZE at pos 1
 cvtsi2sd xmm,m64!
 ```
 
-两条候选都停在 pos 1，于是「只收寄存器」的那条抢走了诊断，文案变成「必须是 32 位通用寄存器」——而同一助记符明明有内存形式，用户要补的只是 `dword`/`qword`。VEX 版没有这个问题：它的三操作数形式里没有「只收寄存器」的同位候选，`MATCH_NEED_SIZE` 天然胜出，所以 `vcvtsi2sd xmm0, xmm1, [eax]` 一直报得对——**同一条指令族的两种形态报两种诊断**，本身就是可诊断性缺陷（INV-01 意义上的不一致）。
+Both candidates stop at pos 1, so the "register-only" one steals the diagnostic, and the message becomes "must be a 32-bit general register" — even though the same mnemonic clearly has memory forms and all the user has to add is `dword`/`qword`. The VEX form has no such problem: its three-operand forms have no register-only candidate at the same position, so `MATCH_NEED_SIZE` wins naturally, which is why `vcvtsi2sd xmm0, xmm1, [eax]` has always reported correctly — **two shapes of the same instruction family report two different diagnostics**, itself a diagnosability defect (an INV-01-style inconsistency).
 
-## 2. 决策
+## 2. Decisions
 
-- **D1 只改平局规则，不动行序**：在同一失配位置上，若当前候选是 `MATCH_NEED_SIZE`、已选候选是 `MATCH_KIND`，且**失配的操作数是内存操作数**，则让 `MATCH_NEED_SIZE` 胜出。其余情形保持「严格大于」原样（`MATCH_WIDTH` 走既有的 `width_op` 专用通道，不受影响）。
-- **D2 判定条件写进匹配层，不写进某条指令**：不按助记符特判、不重排 `insns.dat`。行序是语义（INV-04），为了让诊断好看而调行序等于改语义；按助记符特判则违反「指令行为由数据表驱动」（INV-03）。
-- **D3 诊断码集不变**：仍复用 `AS119`（缺尺寸）与 `AS105`（类型不符），不新增码、不改文案格式。
-- **D4 判据**：单测断言 `cvtsi2sd`/`cvtsi2ss` 的无尺寸内存报 `AS119` 且文案含 `dword or qword`；反向断言 `cvtsi2sd xmm0, bl` 一类**寄存器**类型错误仍报 `AS105`（平局规则只对内存操作数生效）；完整 Debug/Release CTest 全绿，确认无既有用例依赖被改掉的那条文案。
+- **D1 Only change the tie-break rule, not the row order**: at the same mismatch position, if the current candidate is `MATCH_NEED_SIZE`, the selected candidate is `MATCH_KIND`, and **the mismatched operand is a memory operand**, let `MATCH_NEED_SIZE` win. All other cases keep the original "strictly greater" (`MATCH_WIDTH` still goes through the existing dedicated `width_op` channel and is unaffected).
+- **D2 Put the condition in the match layer, not in a specific instruction**: no per-mnemonic special-casing, no reordering of `insns.dat`. Row order is semantics (INV-04); reordering rows to make a diagnostic look nicer is equivalent to changing semantics; per-mnemonic special-casing violates "instruction behaviour is data-table-driven" (INV-03).
+- **D3 The diagnostic code set is unchanged**: still reuse `AS119` (size required) and `AS105` (type mismatch); no new code, no change to the message format.
+- **D4 Criteria**: unit tests assert that size-less memory operands of `cvtsi2sd`/`cvtsi2ss` report `AS119` with a message containing `dword or qword`; a reverse assertion that a **register** type error such as `cvtsi2sd xmm0, bl` still reports `AS105` (the tie-break only applies to memory operands); the full Debug/Release CTest is green, confirming no existing case depends on the message that changed.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Reason for rejection |
 | --- | --- |
-| 把 `m32!`/`m64!` 行挪到 `r32`/`r64` 之前 | 行序属于语义（INV-04），改行序要重验该助记符全部形式的择优与产物字节；为一句诊断动语义不划算 |
-| 在 `cvtsi2sd`/`cvtsi2ss` 上特判 | 违反 INV-03；同类形状（只收寄存器 + 收内存但要宽度）将来还会出现，特判不可扩展 |
-| 一律让 `MATCH_NEED_SIZE` 优先于 `MATCH_KIND` | 会波及「操作数根本不该是内存」的场景（如 `mov [eax], cr0` 一类），把「写错类别」误报成「缺尺寸」，正是 ADR-0054 §8 要避免的反向误导 |
-| 不改，登记为已知差异 | 同族 VEX 形态报得对、SSE 形态报错，用户按提示改不出来；且这是纯诊断选择问题，改动面小于 10 行 |
+| Move the `m32!`/`m64!` rows before `r32`/`r64` | Row order is semantics (INV-04); changing it means re-verifying the selection preference and product bytes of every form of that mnemonic; changing semantics for one message is not worth it |
+| Special-case `cvtsi2sd`/`cvtsi2ss` | Violates INV-03; the same shape (register-only plus memory-but-needs-width) will appear again, and special-casing does not scale |
+| Always prefer `MATCH_NEED_SIZE` over `MATCH_KIND` | Would affect scenarios where the operand should not be memory at all (e.g. `mov [eax], cr0`), misreporting "wrong category" as "size required" — exactly the reverse-misleading that ADR-0054 §8 avoids |
+| Leave it unchanged and register it as a known difference | The VEX shape of the same family reports correctly while the SSE shape reports wrong, and the user cannot fix it by following the hint; it is a pure diagnostic-selection problem with a change smaller than 10 lines |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**：SSE 与 VEX 两种形态对同一类笔误给同一句可执行的提示；改动局限在失败候选的平局规则，编码路径、产物字节、诊断码集全不变。
+**Positive**: both the SSE and VEX shapes give the same actionable hint for the same typo; the change is confined to the failed-candidate tie-break, with the encoding path, product bytes and diagnostic code set all unchanged.
 
-**负面**：`enc_insn_db()` 的失败选取多一条条件分支，需要靠单测锁住「只对内存操作数生效」这条边界；审计报告里这两条候选的诊断文本会变，须重新生成（分类计数不变，两者仍是「NASM 接受、tatum 拒绝」）。
+**Negative**: `enc_insn_db()`'s failure selection gains one more conditional branch, which must be locked by unit tests to "only applies to memory operands"; the audit report's diagnostic text for these two candidates changes and must be regenerated (the classification counts are unchanged — both remain "NASM accepts, tatum rejects").
 
-**复审触发**：若将来把失败候选改成打分制或引入新的匹配标签，本规则须重新表达。
+**Review triggers**: if the failed-candidate selection is later changed to a scoring scheme or a new match tag is introduced, this rule must be re-expressed.
 
-**验收**：单测两条正例 + 一条反向边界通过；双配置 CTest 全绿；审计报告重新生成后分类计数不变。
+**Acceptance**: two positive unit cases + one reverse boundary pass; both-configuration CTest green; the audit report regenerated with unchanged classification counts.

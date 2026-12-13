@@ -1,74 +1,74 @@
 ---
-title: 变更级别术语入表
+title: Change-level terms into the glossary
 adr_id: ADR-0127
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0127 变更级别术语入表
+# ADR-0127 Change-level terms into the glossary
 
-- **状态**：Accepted（2026-11-30，用户指令「为术语表补全变更级别说明并创建 ADR」）
-- **日期**：2026-11-30
-- **影响范围**：`docs/glossary.md` §3（新增术语行）、`docs/adr/README.md`（索引）
-- **相关**：`AGENTS.md` §5（变更分级速查）、§7（术语红线）、`docs/process/change-control.md` §1（分级权威）、`docs/process/task-card.md` §1（`level` 字段入口）
+- **Status**: Accepted (2026-11-30, user instruction "complete the change-level entries for the glossary and create an ADR")
+- **Date**: 2026-11-30
+- **Scope**: `docs/glossary.md` §3 (new term row), `docs/adr/README.md` (index)
+- **Related**: `AGENTS.md` §5 (change-level quick reference), §7 (term red lines), `docs/process/change-control.md` §1 (level authority), `docs/process/task-card.md` §1 (`level` field entry)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`L0`–`L3` 这套变更级别在 `AGENTS.md` §5、`process/change-control.md` §1、任务卡的 `level` 字段与 `definition-of-ready.md` 第 5 项中广泛使用，但 `glossary.md` 没有对应条目。
+The `L0`–`L3` change levels are widely used in `AGENTS.md` §5, `process/change-control.md` §1, the task card's `level` field, and item 5 of `definition-of-ready.md`, but `glossary.md` has no corresponding entry.
 
-`AGENTS.md` §7 要求「只能用 `docs/glossary.md` 里的名称」，并要求新术语先入表。术语表缺项带来两个具体问题：
+`AGENTS.md` §7 requires "only names from `docs/glossary.md`", and requires new terms to enter the glossary first. The glossary gap raises two concrete problems:
 
-1. 读者从任务卡看到 `level: L0 | L1 | L2 | L3`，只能跳到流程文档反推含义，入口不完整；
-2. 「变更级别」与「优先级」「风险等级」在口语中容易混用，缺少禁用词约束。
+1. Readers see `level: L0 | L1 | L2 | L3` on a task card and can only jump to the process documents to reverse-engineer the meaning; the entry is incomplete;
+2. "Change level" is easily confused with "priority" and "risk level" in everyday speech, lacking a forbidden-term constraint.
 
-上一轮审计已给 `task-card.md` 补上指向 `change-control.md` §1 的入口；本 ADR 解决术语表本身的缺项，并明确**定义归属仍在 change-control §1**，不在术语表复制第二份分级规则。
+The previous audit already added an entry in `task-card.md` pointing to `change-control.md` §1; this ADR fixes the glossary's own gap and makes explicit that **definition ownership stays in change-control §1**, not a second copy of the level rules in the glossary.
 
-## 2. 决策
+## 2. Decision
 
-在 `glossary.md` §3「工程与验证」增加一行术语：
+Add one term row to `glossary.md` §3 "Engineering and verification":
 
-- **术语名**：变更级别（change level），取值 `L0`–`L3`。
-- **定义粒度**：每级一句范围，加上「判定见 `change-control.md` §1」的入口；完整触发清单、ADR 要求与确认方式只保留在 change-control §1。
-- **禁止用法**：优先级、风险等级。
-- **不新增或调整任何级别**，不改 `AGENTS.md` §5 速查表，不改验证矩阵。
+- **Term name**: change level (变更级别), values `L0`–`L3`.
+- **Definition granularity**: one sentence of scope per level, plus an entry pointing to "see `change-control.md` §1 for the determination"; the full trigger list, ADR requirement, and confirmation method stay only in change-control §1.
+- **Forbidden usage**: priority, risk level.
+- **No new or adjusted levels**, no change to the `AGENTS.md` §5 quick reference, no change to the verification matrix.
 
-任务卡的 `level` 字段与 `definition-of-ready.md` 第 5 项继续指向 `change-control.md` §1，术语表只承担术语索引与禁用词约束。
+The task card's `level` field and item 5 of `definition-of-ready.md` continue to point to `change-control.md` §1; the glossary only carries the term index and the forbidden-term constraint.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and reasons for rejection
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 把完整分级表复制进术语表 | 形成双事实源；`AGENTS.md` §6 要求每类事实只有一处权威，分级规则改动时术语表必然漂移 |
-| 只在 `task-card.md` 补指针，不建术语条目 | 任务卡是模板而非术语权威；`AGENTS.md` §7 明确要求术语先入表，指针不能替代条目 |
-| 用「变更等级」作为术语名 | 与 `AGENTS.md` §5、`change-control.md` §1 的既有用词不一致，会制造同义漂移 |
+| Copy the full level table into the glossary | Creates a dual source of truth; `AGENTS.md` §6 requires each category of fact to have a single authority, and the glossary would inevitably drift when the level rules change |
+| Only add a pointer in `task-card.md`, no glossary entry | The task card is a template, not a term authority; `AGENTS.md` §7 explicitly requires terms to enter the glossary first, a pointer cannot replace an entry |
+| Use "change grade" (变更等级) as the term name | Inconsistent with the existing wording in `AGENTS.md` §5 and `change-control.md` §1, creating synonym drift |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 术语表补上 `L0`–`L3`，`AGENTS.md` §7「术语以术语表为准」不再有已知缺口。
-- 定义仍只存在于 `change-control.md` §1，不增加第二份分级规则。
-- 「优先级」「风险等级」被登记为禁止用法，减少与既有概念混淆。
+- The glossary gains `L0`–`L3`; `AGENTS.md` §7 "terms follow the glossary" no longer has a known gap.
+- The definition still exists only in `change-control.md` §1, adding no second copy of the level rules.
+- "Priority" and "risk level" are registered as forbidden usage, reducing confusion with existing concepts.
 
-**负面**
+**Negative**
 
-- 术语表与 `change-control.md` 之间多一个指针；`check_docs.py` 只校验 ID 与链接存在，不校验章节号语义，指针失效不会被门禁发现。
-- 术语行仍是一句话复述，`change-control.md` §1 改级时必须同步复审本行。
+- One more pointer between the glossary and `change-control.md`; `check_docs.py` only verifies IDs and link existence, not section-number semantics, so a broken pointer would not be caught by the gate.
+- The term row is still a one-sentence restatement; when `change-control.md` §1 changes levels, this row must be reviewed in sync.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-满足任一条件时重新评估本决策：
+Re-evaluate this decision when any of the following holds:
 
-- `change-control.md` §1 的级别名称、数量或触发范围发生变化。
-- 术语表条目与 `change-control.md` §1 出现不一致。
-- `AGENTS.md` §5 速查表重写，或分级不再是四级。
+- The level names, count, or trigger scope of `change-control.md` §1 change.
+- The glossary entry and `change-control.md` §1 diverge.
+- The `AGENTS.md` §5 quick reference is rewritten, or levels are no longer four.
 
-## 6. 依据
+## 6. Basis
 
-- `AGENTS.md` §5（变更分级速查）、§6（单一事实源）、§7（术语红线）
-- `docs/process/change-control.md` §1（分级权威）
-- `docs/process/task-card.md` §1（`level` 与卡状态定义入口）
-- `.ai/sessions/SESSION-20261130-08.md`（术语表缺项的审计记录）
+- `AGENTS.md` §5 (change-level quick reference), §6 (single source of truth), §7 (term red lines)
+- `docs/process/change-control.md` §1 (level authority)
+- `docs/process/task-card.md` §1 (`level` and card-status definition entry)
+- `.ai/sessions/SESSION-20261130-08.md` (audit record of the glossary gap)

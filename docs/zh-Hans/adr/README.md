@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.183
+version: 1.184
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -166,16 +166,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0117](0117-sse-reciprocal-family.md) | SSE/VEX approximate reciprocal and reciprocal-square-root encodings | Accepted | [摘要](digests/0101-0150.md#adr-0117) |
 | [ADR-0118](0118-vcmp-predicate-family.md) | The full vcmp predicate-alias family (a parsed alias entry point) | Accepted | [摘要](digests/0101-0150.md#adr-0118) |
 | [ADR-0119](0119-pcmpgtq-family.md) | The pcmpgtq family (SSE4.2 and VEX) encodings | Accepted | [摘要](digests/0101-0150.md#adr-0119) |
-| [ADR-0120](0120-size-hint-diagnostic-priority.md) | 内存操作数缺显式尺寸时的诊断优先级 | Accepted | [摘要](digests/0101-0150.md#adr-0120) |
-| [ADR-0121](0121-pclmul-alias-family.md) | PCLMULQDQ 别名族（4 个传统名与 4 个 V… | Accepted | [摘要](digests/0101-0150.md#adr-0121) |
-| [ADR-0122](0122-x87-cw-bcd-int-compare.md) | x87 控制字与 BCD/整数比较族（含 WAIT 前… | Accepted | [摘要](digests/0101-0150.md#adr-0122) |
-| [ADR-0123](0123-vex-legacy-moves-mxcsr.md) | VEX 遗留移动与 MXCSR 状态族（vmovhlp… | Accepted | [摘要](digests/0101-0150.md#adr-0123) |
-| [ADR-0124](0124-system-new-instructions.md) | 系统新指令小族（rdpid/cldemote/movd… | Accepted | [摘要](digests/0101-0150.md#adr-0124) |
-| [ADR-0125](0125-cpu-feat-128-bit-mask.md) | CpuFeat 能力掩码扩容到 128 位（两个字） | Accepted | [摘要](digests/0101-0150.md#adr-0125) |
-| [ADR-0126](0126-address-operand-instructions.md) | 操作数即地址的三条指令（umonitor、movdir… | Accepted | [摘要](digests/0101-0150.md#adr-0126) |
-| [ADR-0127](0127-change-level-glossary.md) | 变更级别术语入表 | Accepted | [摘要](digests/0101-0150.md#adr-0127) |
-| [ADR-0128](0128-roles-and-process-glossary.md) | 文档角色模型与流程术语表 | Accepted | [摘要](digests/0101-0150.md#adr-0128) |
-| [ADR-0129](0129-avx512-integer-gap.md) | AVX-512 整数补口（VNNI、VBMI2、BIT… | Accepted | [摘要](digests/0101-0150.md#adr-0129) |
+| [ADR-0120](0120-size-hint-diagnostic-priority.md) | Diagnostic priority when a memory operand lacks an explicit size | Accepted | [摘要](digests/0101-0150.md#adr-0120) |
+| [ADR-0121](0121-pclmul-alias-family.md) | The PCLMULQDQ alias family (4 legacy names and 4 VEX names) | Accepted | [摘要](digests/0101-0150.md#adr-0121) |
+| [ADR-0122](0122-x87-cw-bcd-int-compare.md) | The x87 control word and BCD/integer compare family (with WAIT prefix order and the m80 type word) | Accepted | [摘要](digests/0101-0150.md#adr-0122) |
+| [ADR-0123](0123-vex-legacy-moves-mxcsr.md) | The VEX legacy move and MXCSR state family (vmovhlps and 9 others) | Accepted | [摘要](digests/0101-0150.md#adr-0123) |
+| [ADR-0124](0124-system-new-instructions.md) | A small family of new system instructions (rdpid/cldemote/movdiri/ptwrite/senduipi/umwait/tpause/lkgs, 8 mnemonics) | Accepted | [摘要](digests/0101-0150.md#adr-0124) |
+| [ADR-0125](0125-cpu-feat-128-bit-mask.md) | Expanding the CpuFeat capability mask to 128 bits (two words) | Accepted | [摘要](digests/0101-0150.md#adr-0125) |
+| [ADR-0126](0126-address-operand-instructions.md) | Three instructions whose operand is the address (umonitor, movdir64b, enqcmd/enqcmds) | Accepted | [摘要](digests/0101-0150.md#adr-0126) |
+| [ADR-0127](0127-change-level-glossary.md) | Change-level terms into the glossary | Accepted | [摘要](digests/0101-0150.md#adr-0127) |
+| [ADR-0128](0128-roles-and-process-glossary.md) | Document role model and process glossary | Accepted | [摘要](digests/0101-0150.md#adr-0128) |
+| [ADR-0129](0129-avx512-integer-gap.md) | AVX-512 integer gap-fill (VNNI, VBMI2, BITALG/VPOPCNTDQ, DQ bit-logic, and vpermw) | Accepted | [摘要](digests/0101-0150.md#adr-0129) |
 | [ADR-0130](0130-avx512-fp-gap.md) | AVX-512 浮点补口（vinsert/vextra… | Accepted | [摘要](digests/0101-0150.md#adr-0130) |
 | [ADR-0131](0131-avx512-scalar-fp-gap.md) | AVX-512 标量浮点补口（vfixupimmss/… | Accepted | [摘要](digests/0101-0150.md#adr-0131) |
 | [ADR-0132](0132-vround-and-unsigned-convert.md) | P20 第十二批补口：VEX 修约（vroundss/… | Accepted | [摘要](digests/0101-0150.md#adr-0132) |
