@@ -1,103 +1,103 @@
 ---
-title: 粘贴队列饱和时整行丢弃并显式告知
+title: Paste-queue saturation drops whole lines and says so
 adr_id: ADR-0111
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0111 粘贴队列饱和时整行丢弃并显式告知
+# ADR-0111 Paste-queue saturation drops whole lines and says so
 
-- **状态**：Accepted（2026-11-29，取代 ADR-0109 §2.4 的「队满退回落空格」与 ADR-0110 §D1 末句「后续内容按 TC-153 的定案合并进当前行」）
-- **日期**：2026-11-29
-- **影响范围**：`src/lineedit.{c,h}`（`pend_overflow` → `pend_dropped`、`PASTE_END` 的队首回填、新增 `le_pending_take_dropped()`）、`src/dbg.c`（`le_read_line` 返回后发警告）、`src/diag_codes.def`（新增 `DB011`）、`tests/unit/test_lineedit.c`、`docs/reference/tatum-dbg.md` §9
-- **相关**：ADR-0109（粘贴按行排队）、ADR-0110（行首 `n/total`）、BUG-030、TC-156
+- **Status**: Accepted (2026-11-29; supersedes ADR-0109 §2.4's "when full, fall back to dropping a space" and the last sentence of ADR-0110 §D1, "later content is merged into the current line per the TC-153 decision")
+- **Date**: 2026-11-29
+- **Impact scope**: `src/lineedit.{c,h}` (`pend_overflow` → `pend_dropped`, the `PASTE_END` queue-head refill, new `le_pending_take_dropped()`), `src/dbg.c` (emit a warning after `le_read_line` returns), `src/diag_codes.def` (new `DB011`), `tests/unit/test_lineedit.c`, `docs/reference/tatum-dbg.md` §9
+- **Related**: ADR-0109 (paste queued by line), ADR-0110 (line-start `n/total`), BUG-030, TC-156
 
-## 1. 背景与问题
+## 1. Background and problem
 
-ADR-0109 给待提交队列定了 256 行上限，并写定「队满后退回旧行为（换行落空格），内容不丢、行不再切分」；ADR-0110 D1 沿用这条，并补了一句「序号到顶是如实反映，不需要额外标记」。当时的理由是这条退化路径只是「可解释」，不值得为它加诊断码。
+ADR-0109 capped the pending queue at 256 lines and wrote down that "once full, fall back to the old behaviour (newline drops a space), so content is not lost and lines are no longer split"; ADR-0110 D1 followed this and added "a sequence number that tops out is an honest reflection needing no extra marker". The reasoning then was that this degraded path was merely explicable and not worth a diagnostic code.
 
-TC-154 真终端收口之后重读代码，实测行为与这两条定案都不一致：
+After the real-terminal close-out of TC-154 the code was reread, and the observed behaviour matches neither decision:
 
-1. **顺序颠倒**。`PASTE_END` 在 `pend_overflow` 为真时**跳过队首回填**（`if (!st->pend_overflow && st->pend_n > 0)`），于是被空格合并出来的尾段留在缓冲区里，成为**第一个被提交**的行；先入队的那 256 行反而在它之后才逐条浮出。`test_lineedit` 里那条断言写的是「队满时不做队首回填，避免打乱顺序」——恰好把因果写反了，不做回填才是打乱顺序的原因。
-2. **尾段语义报废**。第 257 行到粘贴结束的全部内容被空格连成一行，作为汇编源语句没有意义：既不是原来的多行，也不是一行能汇编的东西。
-3. **全程无声**。用户看到的只是「第一行突然变成一大坨」，没有任何提示说「你的粘贴被截断了」。
+1. **Order inverted**. When `pend_overflow` is true, `PASTE_END` **skips the queue-head refill** (`if (!st->pend_overflow && st->pend_n > 0)`), so the tail merged by spaces stays in the buffer and becomes **the first line submitted**; the 256 lines enqueued first only surface afterwards. The assertion in `test_lineedit` said "when the queue is full, skip the queue-head refill to avoid disturbing order" — it wrote the causality backwards: skipping the refill is exactly what disturbs the order.
+2. **Tail semantics scrapped**. Everything from line 257 to the end of the paste is joined by spaces into one line, which is meaningless as an assembly source statement: it is neither the original multiple lines nor anything that assembles as one line.
+3. **Silent throughout**. All the user sees is "the first line suddenly became one huge blob", with no hint that the paste was truncated.
 
-也就是说，「内容不丢」这个前提只在字面上成立：字节都在，但既错了序又错了形。退化路径唯一站得住的品质是**可解释**，而它恰恰不可解释。
+In other words, the premise "content is not lost" holds only literally: the bytes are all there, but both the order and the shape are wrong. The only defensible quality of the degraded path is being explicable, and it is precisely not explicable.
 
-## 2. 决策
+## 2. Decisions
 
-### D1 饱和即整行丢弃，不再落空格
+### D1 Saturation drops the whole line instead of dropping a space
 
-`PASTE_LINE` 时若队已满（`pend_push()` 失败），**整个刚结束的这一行不进缓冲区**：`buf_reset()` 清空当前行并累加 `pend_dropped`。粘贴会话内后续各行同理——饱和之后每一行都走这条分支，缓冲区保持为空，不再出现「A B C」这种由空格粘起来的假行。
+When `PASTE_LINE` finds the queue full (`pend_push()` fails), **the line just finished does not enter the buffer at all**: `buf_reset()` clears the current line and adds to `pend_dropped`. Later lines in the paste session work the same way — after saturation every line takes this branch, the buffer stays empty, and fake lines such as "A B C" glued with spaces no longer appear.
 
-### D2 `PASTE_END` 一律回填队首
+### D2 `PASTE_END` always refills from the queue head
 
-无论是否饱和，只要队里还有行就 pop 队首放进缓冲区，`pend_shown = 1`。这条把「先入队先提交」重新变成队列的不变量：用户眼前永远是第 1 行，序号从 `1/256` 起递增到 `256/256`，提交顺序与粘贴顺序一致。
+Regardless of saturation, as long as the queue holds a line, pop the head into the buffer and set `pend_shown = 1`. This makes "first in, first submitted" a queue invariant again: the user always sees line 1, the sequence runs from `1/256` up to `256/256`, and submission order matches paste order.
 
-饱和时缓冲区为空，不会再有「尾段抢在最前」的问题；不饱和时行为与 ADR-0109 相同。
+When saturated the buffer is empty, so the "tail jumps to the front" problem is gone; when not saturated the behaviour is the same as ADR-0109.
 
-### D3 丢弃量交给上层报告：`DB011`
+### D3 The drop count is reported by the caller: `DB011`
 
-`lineedit` 不直接打诊断（它不知道当前是哪个前端、也没有 sink 上下文），只提供 `le_pending_take_dropped(st)`：返回本次粘贴被丢弃的行数并清零。`tatum-dbg` 在 `le_read_line` 返回 `LE_LINE_OK` 之后取一次，大于 0 就发一条 warning：
+`lineedit` does not emit diagnostics itself (it does not know which front end is running and has no sink context); it only provides `le_pending_take_dropped(st)`, which returns the number of lines dropped by this paste and clears the count. `tatum-dbg` calls it once after `le_read_line` returns `LE_LINE_OK` and emits a warning when it is greater than 0:
 
 ```
-tatum-dbg: warning[DB011]: 粘贴超过 256 行，后面 44 行已丢弃
+tatum-dbg: warning[DB011]: paste exceeds the 256-line queue; 44 trailing line(s) dropped
 ```
 
-级别是 `warning` 而不是 `error`：会话继续可用，只是这次粘贴不完整。**`tatum-dbg` 没有 `-w` 一类抑制入口**（它的 `Diag` 隔离表始终为空），所以这条现在总是输出；级别取 `warning` 是为语义正确（`DB010` 同理），不是为将来抑制留口子——真要加抑制入口是另一个决策。
+The level is `warning` rather than `error`: the session remains usable, the paste was merely incomplete. **`tatum-dbg` has no `-w`-style suppression entry** (its `Diag` suppression table is always empty), so this warning is always output; `warning` is chosen for semantic correctness (same as `DB010`), not to leave a door open for future suppression — adding a suppression entry would be a separate decision.
 
-### D4 取消与 EOF 不再提示
+### D4 Cancel and EOF do not warn
 
-`pend_flush()` 顺带把 `pend_dropped` 清零，`Ctrl-C` 与 `EOF` 出口因此不发警告——用户已经主动放弃这批内容，再报「丢了多少行」是噪音。
+`pend_flush()` also clears `pend_dropped`, so the `Ctrl-C` and `EOF` exits emit no warning — the user has already abandoned this content, and reporting "how many lines were lost" would be noise.
 
-### D5 上限仍是 256
+### D5 The cap stays at 256
 
-饱和意味着粘贴规模远超「单行编辑器逐条确认」的使用假设（256 行要按 256 次回车）。此时正确的处理是**明确截断并说出来**，而不是把上限抬到 4096 把悬崖推远：抬高只改变踩到的概率，不改变踩到时的行为，还多出 4096 次回车与相应内存。真要支持大批量源码，正路是 `tatum -f <fmt> in.asm`，那条路已经在 `tatum-dbg.md` §9 里写着。
+Saturation means the paste is far beyond the usage assumption of "confirm line by line in a single-line editor" (256 lines would need 256 presses of Enter). The right response is to **truncate explicitly and say so**, not to raise the cap to 4096 and push the cliff further away: raising it only changes how likely you are to hit it, not what happens when you do, and it adds 4096 Enter presses and the corresponding memory. To really support large source batches, the right path is `tatum -f <fmt> in.asm`, already described in `tatum-dbg.md` §9.
 
-## 3. 被否决的方案
+## 3. Rejected alternatives
 
-1. **维持「落空格合并」**（ADR-0109 §2.4 原文）：顺序颠倒、尾段语义报废，与它自己声明的「内容不丢」并不相符，见 §1。
-2. **静默丢弃**（只做 D1/D2，不加警告）：用户无从知道这次粘贴不完整，属于「静默变形」的同类问题，与项目一贯的「明确优先于静默」相悖。
-3. **把上限抬到 1024/4096**：见 D5。上限本身不是缺陷，没有提示才是。
-4. **整批拒绝**（发现要溢出就清空队列、连同已入队的 256 行一起丢弃）：已经排好的 256 行被无辜牵连；而且粘贴开始时无法预知总量，只能在中途回滚，用户体验更差。
-5. **让队列无上限增长**：粘贴一段 10 MB 的日志就能把内存吃光，且每条仍需一次回车才前进，容量换不来可用性。
+1. **Keep "merge with a space"** (the original wording of ADR-0109 §2.4): order inverted and tail semantics scrapped, contradicting its own claim that "content is not lost"; see §1.
+2. **Drop silently** (do only D1/D2 without a warning): the user has no way to know the paste was incomplete — the same class of problem as "silent deformation", contrary to the project's "explicit over silent" stance.
+3. **Raise the cap to 1024/4096**: see D5. The cap itself is not the defect; the lack of a hint is.
+4. **Reject the whole batch** (clear the queue on detecting overflow, discarding the 256 lines already enqueued): the 256 lines already queued are implicated for no fault of their own; and the total is unknowable at paste start, so it can only roll back midway, which is worse for the user.
+5. **Let the queue grow without bound**: pasting a 10 MB log would exhaust memory, and each line still needs an Enter to advance, so capacity buys no usability.
 
-## 4. 兼容性与影响面
+## 4. Compatibility and impact
 
-- 缓冲区仍不含 `\n`；`le_read_line` 签名、`LeLineStatus`、`LeEvent` 取值不变；CLI 选项不变；产物字节不变（`tatum` 与 obj 输出零影响）。
-- 诊断码空间新增一个 `warning` 码 `DB011`，`diag_codes.def` 与生成的 `diag_codes_table.h` 同步更新；码总数与调用点数在状态文档里 +1。
-- 饱和前的行为（含空行不入队、`n/total` 提示、D7 擦除）一条不改。
-- 破坏性：`LeState.pend_overflow` 删除，换成 `pend_dropped`；两者都只在 `lineedit.c` 内部与单测里出现，没有对外语义。
+- The buffer still contains no `\n`; the `le_read_line` signature, `LeLineStatus` and `LeEvent` values are unchanged; CLI options are unchanged; output bytes are unchanged (zero impact on `tatum` and obj output).
+- The diagnostic-code space gains one `warning` code, `DB011`; `diag_codes.def` and the generated `diag_codes_table.h` are updated together; the code total and call-site count in the status document go up by 1.
+- Behaviour before saturation (empty lines not enqueued, `n/total` hint, D7 erasure) is unchanged.
+- Breaking: `LeState.pend_overflow` is removed and replaced by `pend_dropped`; both appear only inside `lineedit.c` and the unit tests, with no external semantics.
 
-## 5. 验收判据
+## 5. Acceptance criteria
 
-- 饱和后不再出现「行内空格合并」：`paste_queue_cap_drops_rest_keeps_order` 断言队满后 `PASTE_LINE` 把整行丢掉、缓冲区为空、`pend_dropped` 递增。
-- 顺序不变量：饱和场景下 `PASTE_END` 回填队首（= 第 1 行），提示从 `1/256` 起。
-- `le_pending_take_dropped()` 读后清零；`Ctrl-C` / `EOF` 之后读回 0。
-- `DB011` 出现在 `diag_codes_check` 与 `docs/diagnostics.md` 里，且确有一个调用点（`src/dbg.c` 的 `dbg_read_line`）。
-- Debug/Release 全量 CTest 与 `test_lineedit` / `test_theme` 数字只增不减。
+- After saturation there is no more "space merging within a line": `paste_queue_cap_drops_rest_keeps_order` asserts that once the queue is full `PASTE_LINE` drops the whole line, the buffer is empty, and `pend_dropped` increments.
+- Order invariant: under saturation `PASTE_END` refills from the queue head (= line 1), and the hint starts at `1/256`.
+- `le_pending_take_dropped()` clears on read; after `Ctrl-C` / `EOF` it reads back 0.
+- `DB011` appears in `diag_codes_check` and `docs/diagnostics.md`, and there is indeed one call site (`dbg_read_line` in `src/dbg.c`).
+- Full Debug/Release CTest and the `test_lineedit` / `test_theme` numbers only increase.
 
-## 6. 实施结论
+## 6. Implementation conclusions
 
-按 §2 落地，无实质偏离；有三处要在实现后补记：
+Landed per §2 with no substantive deviation; three points to record after implementation:
 
-1. **红灯先于绿灯**。改代码、留旧断言先跑一遍：`test_lineedit` 报 `2 of 242 checks failed`——`got ""` / `want "y "`，以及 `got "x"` / `want "y "`。前者证明队满不再落空格，后者证明 `PASTE_END` 现在回填队首（`"x"` 是第 1 行），旧断言恰好把 BUG-030 的两个后果都钉成了「期望行为」。改成新用例后 **256 checks passed**（242 → 256）。
-2. **D3 的抑制说法要收窄**。起草时写的是「`warning` 可按码抑制」，实现后核对发现 `tatum-dbg` 的 `parse_args` **没有** `-w` 一族、它的 `Diag` 也从不装抑制表，所以 `DB011` 实际恒输出。级别仍取 `warning`（语义是「会话继续可用」，与 `DB010` 一致），但文档与卡里都改成「恒输出，没有抑制入口」，不承诺一个不存在的开关。
-3. **`DB011` 只从 `dbg_read_line` 的 `LE_LINE_OK` 出口发**：取消与 EOF 出口的 `pend_flush()` 已把计数清零，所以「粘了 300 行又立刻 `Ctrl-C`」不会同时出现 `^C` 与「丢了 44 行」两条输出。
+1. **Red before green**. After changing the code and leaving the old assertions, the first run reported `2 of 242 checks failed` — `got ""` / `want "y "`, and `got "x"` / `want "y "`. The first shows that a full queue no longer drops a space; the second shows that `PASTE_END` now refills from the head (`"x"` is line 1). The old assertions had nailed both consequences of BUG-030 as "expected behaviour". With the new cases: **256 checks passed** (242 → 256).
+2. **The suppression wording in D3 had to be narrowed**. The draft said `warning` could be suppressed by code; after implementation the check found that `tatum-dbg`'s `parse_args` has **no** `-w` family and its `Diag` never installs a suppression table, so `DB011` is in fact always output. The level stays `warning` (meaning "the session remains usable", consistent with `DB010`), but the documentation and card were changed to "always output, no suppression entry", promising no switch that does not exist.
+3. **`DB011` is emitted only from the `LE_LINE_OK` exit of `dbg_read_line`**: the `pend_flush()` on the cancel and EOF exits has already cleared the count, so "pasted 300 lines and immediately `Ctrl-C`" does not produce both `^C` and "44 lines dropped".
 
-验证（2026-11-29）：
+Verification (2026-11-29):
 
-| 项 | 结果 |
+| Item | Result |
 | --- | --- |
-| `test_lineedit` | **256** 项（242 → 256） |
-| Debug / Release 全量 CTest | 各 **283/283** |
+| `test_lineedit` | **256** items (242 → 256) |
+| Full Debug / Release CTest | **283/283** each |
 | `unit_tests.py` / `unit_tests_dbg.py` | **417** / **46/46** |
-| 两配置构建 warning 计数 | **0** / **0** |
-| `gen_diag_codes.py --check` | 496 个码 / 覆盖率 819/819 |
-| 文档门禁 | 166 docs / 3400 ID 引用 / 111 ADR |
+| Build warning count in both configurations | **0** / **0** |
+| `gen_diag_codes.py --check` | 496 codes / coverage 819/819 |
+| Documentation gates | 166 docs / 3400 ID references / 111 ADRs |
 
-饱和场景仍无真终端回执（要粘 300 行才触发），机器侧只有单测覆盖；`DB011` 的渲染形态（`tatum-dbg: warning[DB011]: ...`）由 `dbg_sink` 的既有工具级分支保证，与 `DB001` 同源。
+The saturation path still has no real-terminal receipt (it takes pasting 300 lines to trigger), so only unit tests cover it on the machine side; the rendering form of `DB011` (`tatum-dbg: warning[DB011]: ...`) is guaranteed by the existing tool-level branch of `dbg_sink`, the same as `DB001`.
 

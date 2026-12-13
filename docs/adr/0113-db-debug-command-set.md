@@ -1,83 +1,83 @@
 ---
-title: tatum-dbg 调试命令集扩展（内存、断点、标志位）
+title: tatum-dbg debug command-set expansion (memory, breakpoints, flags)
 adr_id: ADR-0113
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0113 tatum-dbg 调试命令集扩展（内存、断点、标志位）
+# ADR-0113 tatum-dbg debug command-set expansion (memory, breakpoints, flags)
 
-- **状态**：Accepted（2026-11-29T21:09:59+08:00，用户在选项卡片上选定「批准完整方案」，即批准 `D` 数据源统一、新增 `E`/`P`/`F` 与 `G` 并入持久断点）
-- **日期**：2026-11-29
-- **影响范围**：`src/dbg.c`、`src/exec.h`/`src/exec.c`（仅新增公共访问函数）、`tests/unit_tests_dbg.py`、`docs/reference/tatum-dbg.md`、`docs/design-execution-engine.md`
-- **相关**：ADR-0112（执行引擎授权）、TC-159/TC-160（R/T/G 与执行器）、ADR-0052（交互前端）、AGENTS.md §4/§5（L2 需 Accepted ADR）
+- **Status**: Accepted (2026-11-29T21:09:59+08:00; the user chose "approve the full plan" on the option card, i.e. approved the `D` data-source unification, the new `E`/`P`/`F`, and folding `G` into persistent breakpoints)
+- **Date**: 2026-11-29
+- **Impact scope**: `src/dbg.c`, `src/exec.h`/`src/exec.c` (new public accessors only), `tests/unit_tests_dbg.py`, `docs/reference/tatum-dbg.md`, `docs/design-execution-engine.md`
+- **Related**: ADR-0112 (execution-engine authorisation), TC-159/TC-160 (R/T/G and the executor), ADR-0052 (interactive front end), AGENTS.md §4/§5 (L2 needs an Accepted ADR)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-P18 落地后 `tatum-dbg` 已有 `R`/`T`/`G`，但「常见调试功能」仍有三处真缺口：
+After P18 landed, `tatum-dbg` has `R`/`T`/`G`, but "common debugging features" still leave three real gaps:
 
-1. **内存状态不可见、不可改**。执行引擎读写的是 `Dbg.mem`（64 KiB 离线镜像），而 `D` 转储的是 `Dbg.image.data`（汇编源码产生的字节）。`T`/`G` 执行 `push`/`pop`/`mov [addr]` 后内存已变，`D` 仍显示装配时的旧字节——两者不是同一份数据。用户在手册里看到「转储」却看不到执行效果，属 INV-01（规范、实现、测试描述一致）层面的不一致。
-2. **断点只在 `G` 的参数里一次性传入**。`G [addr [bp ...]]` 每次运行都要重打断点地址，没有「设一次、多次运行都停」的持久断点。
-3. **FLAGS 只能整体读写**。`R FLAGS=xxxx` 可写整个标志寄存器，但不能只对 `CF`/`ZF` 等单个标志位置位/清零，也没有符号化显示。
+1. **Memory state is invisible and unmodifiable**. The execution engine reads and writes `Dbg.mem` (the 64 KiB offline image), while `D` dumps `Dbg.image.data` (the bytes produced by assembling the source). After `T`/`G` runs `push`/`pop`/`mov [addr]`, memory has changed but `D` still shows the old assembly-time bytes — they are not the same data. The user reads "dump" in the manual but cannot see the effect of execution, an INV-01 (spec, implementation and tests describe the same behaviour) inconsistency.
+2. **Breakpoints are passed only once, as `G` arguments**. `G [addr [bp ...]]` requires retyping breakpoint addresses every run; there are no persistent breakpoints set once and hit across runs.
+3. **FLAGS can only be read and written as a whole**. `R FLAGS=xxxx` writes the whole flag register, but cannot set or clear a single flag such as `CF`/`ZF`, and has no symbolic display.
 
-这三项都不改指令白名单、不引入新的执行语义，属于调试前端的命令层补齐。
+None of these changes the instruction whitelist or introduces new execution semantics; they fill in the command layer of the debug front end.
 
-## 2. 决策
+## 2. Decisions
 
-在 `tatum-dbg` 新增三个命令，并让 `D` 与执行引擎看到同一份内存：
+Add three commands to `tatum-dbg` and let `D` and the execution engine see the same memory:
 
-| 命令 | 语义 |
+| Command | Semantics |
 | --- | --- |
-| `D [addr [len]]` | 改为转储**执行内存** `d->mem`（不再是汇编镜像）；未执行过时两种数据源逐字节相同，既有 Golden 不变。缺省区间仍为 `org..org+image.len`；显式 `addr` 允许落在整个 64 KiB 镜像内 |
-| `E addr byte [byte ...]` | 按十六进制字节写入 `d->mem`；地址或字节非法报 `DB004`，地址超出 64 KiB 报 `DB005` |
-| `P [addr \| -addr \| *]` | 持久断点管理：无参列出，`addr` 添加，`-addr` 删除，`*` 清空；上限沿用 `DBG_MAX_BREAKPOINTS`（8） |
-| `F [flag[=0\|1]]` | 无参按符号列出 9 个标志位；带参数置位/清零单个标志位，值只允许 0/1 |
+| `D [addr [len]]` | Now dumps **execution memory** `d->mem` (no longer the assembly image); before any execution the two sources are byte-identical, so existing Goldens are unchanged. The default range is still `org..org+image.len`; an explicit `addr` may fall anywhere in the 64 KiB image |
+| `E addr byte [byte ...]` | Writes hex bytes into `d->mem`; an invalid address or byte reports `DB004`, an address beyond 64 KiB reports `DB005` |
+| `P [addr \| -addr \| *]` | Persistent breakpoint management: no argument lists, `addr` adds, `-addr` removes, `*` clears; the cap remains `DBG_MAX_BREAKPOINTS` (8) |
+| `F [flag[=0\|1]]` | With no argument, lists the 9 flags symbolically; with an argument, sets/clears a single flag, value limited to 0/1 |
 
-配套决策：
+Supporting decisions:
 
-1. **`G` 的空断点参数Case**：`G` 未显式给出 `bp` 时，自动使用 `P` 管理的持久断点；显式给出的 `bp` 仍只作用于本次运行，不写入持久表。
-2. **诊断码复用**：非法参数用 `DB004`、地址越界用 `DB005`，不新增诊断码，不改诊断格式与退出码契约。
-3. **执行引擎公共接口只加薄的访问函数**：`exec_mem_get/exec_mem_set`、`exec_flag_get/exec_flag_set`，在 `ExecCpu` 上直接读写，不新增模块级全局状态，保持 ADR-0112 的可重入约束。
-4. **`W` 落盘仍写汇编镜像**，不写执行内存——落盘是「把源码汇编结果保存」，不是「把运行后的内存快照保存」。
-5. **不扩大指令白名单、不做符号化源码级调试、不做条件断点/观察点**；这些都需要新的执行语义或新 ADR。
+1. **`G` with no breakpoint argument**: when `G` is given no explicit `bp`, it automatically uses the persistent breakpoints managed by `P`; explicit `bp` still applies only to that run and is not written to the persistent table.
+2. **Diagnostic-code reuse**: invalid arguments use `DB004`, out-of-range addresses use `DB005`; no new diagnostic codes, and the diagnostic format and exit-code contract are unchanged.
+3. **The execution engine's public interface gains only thin accessors**: `exec_mem_get/exec_mem_set`, `exec_flag_get/exec_flag_set`, reading and writing directly on `ExecCpu`, with no new module-level global state, preserving the reentrancy constraint of ADR-0112.
+4. **`W` still writes the assembly image to disk**, not execution memory — saving to disk means "save the assembly result of the source", not "save the memory snapshot after running".
+5. **No expansion of the instruction whitelist, no symbolic source-level debugging, no conditional breakpoints/watchpoints**; these need new execution semantics or a new ADR.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Reason for rejection |
 | --- | --- |
-| 新增 `M` 命令看执行内存，`D` 保持看汇编镜像 | 两个「转储」命令并存会让用户分不清哪份是真实内存，与 DEBUG 的 `D` 语义相悖；且执行后 `D` 仍显示假数据，INV-01 问题没解决 |
-| `E` 同时写 `d->image.data` 与 `d->mem` | `d->image` 是下次汇编的输入，写它会让「重新汇编」把内存补丁吞掉；执行态与源码态应分离 |
-| 用 `G` 的参数扩展出持久断点（`G -p addr`） | `G` 已承担三个位置参数，再把管理语义塞进去会让语法分叉；单独 `P` 更易测试 |
-| 新增 `DB014` 等专用诊断码 | 现有 `DB004`（非法参数）/`DB005`（越界）已覆盖，新增码只增加码表与门禁负担，无可操作信息增量 |
-| 标志位用 `R CF=1` 复用寄存器路径 | `exec_reg_index` 不认 `CF` 等名称，混进 GPR 名字表会让「寄存器」概念失焦；`F` 独立更清楚 |
-| 条件断点、内存观察点 | 需要新的执行语义（表达式求值、写内存触发），超出 ADR-0112 的整数白名单授权范围 |
+| Add an `M` command for execution memory and keep `D` on the assembly image | Two "dump" commands would confuse which data is real memory, contradicting DEBUG's `D` semantics; and `D` would still show fake data after execution, leaving the INV-01 problem unsolved |
+| Have `E` write both `d->image.data` and `d->mem` | `d->image` is the input to the next assembly; writing it would make "reassemble" swallow memory patches; execution state and source state should be separate |
+| Extend `G`'s arguments into persistent breakpoints (`G -p addr`) | `G` already takes three positional arguments; stuffing management semantics in would fork the syntax; a separate `P` is easier to test |
+| Add dedicated diagnostic codes such as `DB014` | The existing `DB004` (bad argument) / `DB005` (out of range) already cover it; new codes only add code-table and gate burden with no actionable information gain |
+| Reuse the register path for flags via `R CF=1` | `exec_reg_index` does not recognise names like `CF`, and mixing them into the GPR name table blurs the concept of "register"; a separate `F` is clearer |
+| Conditional breakpoints, memory watchpoints | Need new execution semantics (expression evaluation, write triggers), beyond the integer-whitelist authorisation of ADR-0112 |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- `D` 与 `T`/`G` 看到同一份内存，执行结果首次可观测。
-- 断点可复用，不必每次 `G` 重打。
-- 三个新命令都在 `dbg.c` 命令层，不改 `tatum` 批处理路径、不改产物字节。
+- `D` and `T`/`G` see the same memory, and execution results become observable for the first time.
+- Breakpoints are reusable, no longer retyped for every `G`.
+- All three new commands are in the `dbg.c` command layer; the `tatum` batch path and output bytes are unchanged.
 
-**负面**
+**Negative**
 
-- `D` 的语义变化使"执行后用 `D`"的输出与旧版本不同；这是**有意的修正**，需在手册明确标注，并确保执行前的输出逐字节不变（既有 Golden 守住）。
-- `P` 的持久断点在 `A`/`B`/`O` 重新装配后是否保留需要定义：本批采用**保留**（断点是调试会话属性，不是镜像属性）。
-- `tatum-dbg` 的公共帮助表增加三行，`?` 输出变化（需同步 Golden）。
+- The change in `D` semantics makes "use `D` after execution" differ from older versions; this is an **intentional correction** that must be marked clearly in the manual, while ensuring output before execution is byte-identical (existing Goldens guard this).
+- Whether `P`'s persistent breakpoints survive reassembly with `A`/`B`/`O` needs defining: this batch **keeps** them (breakpoints are a property of the debug session, not of the image).
+- `tatum-dbg`'s public help table gains three lines and `?` output changes (Golden sync required).
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 需要条件断点、观察点或符号级源码调试时，另开 ADR（本 ADR 不扩展）。
-- 需要把执行内存快照落盘时，另开 ADR（本批 `W` 不变）。
-- 若发现 `D` 语义变化破坏了某条既有 Golden 且无法区分「执行前/后」，重新评估是否退回新增独立命令的方案。
+- When conditional breakpoints, watchpoints or symbolic source-level debugging are needed, open a new ADR (this one does not expand).
+- When an execution-memory snapshot must be saved to disk, open a new ADR (`W` is unchanged in this batch).
+- If the `D` semantics change breaks an existing Golden and "before/after execution" cannot be distinguished, re-evaluate falling back to a separate new command.
 
-## 6. 依据
+## 6. Basis
 
-- ADR-0112 §2：执行引擎的授权范围与零副作用纪律。
-- ADR-0052 §4 D1/D6：`tatum-dbg` 独立二进制、管道输出可逐行比对。
-- AGENTS.md §3 INV-01：规范、实现、测试对同一行为的描述一致。
-- AGENTS.md §7：术语红线（「断点」不是「CPU 检查」）。
+- ADR-0112 §2: the execution engine's authorised scope and zero-side-effect discipline.
+- ADR-0052 §4 D1/D6: `tatum-dbg` as a separate binary, with pipeline output comparable line by line.
+- AGENTS.md §3 INV-01: spec, implementation and tests describe the same behaviour.
+- AGENTS.md §7: terminology red lines ("breakpoint" is not "CPU check").

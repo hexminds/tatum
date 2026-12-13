@@ -1,78 +1,78 @@
 ---
-title: 界定机器码执行引擎的范围与启动条件
+title: Scope and start conditions for the machine-code execution engine
 adr_id: ADR-0112
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0112 界定机器码执行引擎的范围与启动条件
+# ADR-0112 Scope and start conditions for the machine-code execution engine
 
-- **状态**：Accepted（2026-11-29T19:26:47+08:00，用户在选项卡片上选定「启动执行引擎最小闭环」，即批准撤销 Non-goal 与启动本 ADR 授权范围）
-- **日期**：2026-11-29
-- **影响范围**：`docs/charter.md` §3 Non-goals、`docs/adr/0052` §4 D4、`docs/plan/roadmap.md` §12 P17 边界；将来新增 `src/exec.*` 与 `tatum-dbg` 的 `G`/`T`/`R` 命令
-- **相关**：只读探针 [`../comparison/instruction-coverage-probe-2026-11.md`](../comparison/instruction-coverage-probe-2026-11.md) §2、AGENTS.md §4/§5（L3 需批准 + Accepted ADR）
+- **Status**: Accepted (2026-11-29T19:26:47+08:00; the user chose "start the minimal execution-engine loop" on the option card, i.e. approved revoking the Non-goal and starting the scope authorised by this ADR)
+- **Date**: 2026-11-29
+- **Impact scope**: `docs/charter.md` §3 Non-goals, `docs/adr/0052` §4 D4, `docs/plan/roadmap.md` §12 P17 boundary; future new `src/exec.*` and `tatum-dbg`'s `G`/`T`/`R` commands
+- **Related**: read-only probe [`../comparison/instruction-coverage-probe-2026-11.md`](../comparison/instruction-coverage-probe-2026-11.md) §2, AGENTS.md §4/§5 (L3 needs approval + Accepted ADR)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-用户要求给 `tatum-dbg` 增加「单步、查看寄存器、设置寄存器」等常见调试功能。只读探针（`instruction-coverage-probe-2026-11.md` §2）确认：现行代码没有任何 CPU 状态、内存模型或机器码执行引擎——`lang_exec.*` 执行的是元语言，`lang_disasm.*` 只解码成文本；`dbg.c` 只持有源码与字节镜像。要做单步等于从零新增一个 x86 执行引擎，属新架构组件而非补命令。
+The user asked to add common debugging features to `tatum-dbg` such as single-stepping, viewing registers and setting registers. The read-only probe (`instruction-coverage-probe-2026-11.md` §2) confirmed that the current code has no CPU state, no memory model and no machine-code execution engine — `lang_exec.*` executes the metalanguage, `lang_disasm.*` only decodes to text, and `dbg.c` only holds source and a byte image. Single-stepping therefore means adding an x86 execution engine from scratch, an architectural component rather than a command addition.
 
-同时该方向与三处既有边界冲突：
+The direction also conflicts with three existing boundaries:
 
-1. `charter.md` §3 第 4 条把「不做 JIT / 运行时代码生成」列为 Non-goal；
-2. ADR-0052 D4（Accepted）原文写明「执行（`G`/`T`/`R`）同样不做：本项目没有模拟器，也不打算有」；
-3. `roadmap.md` §12 P17 明确把执行列在定位之外。
+1. `charter.md` §3 item 4 lists "no JIT / runtime code generation" as a Non-goal;
+2. ADR-0052 D4 (Accepted) states that "execution (`G`/`T`/`R`) is likewise out of scope: this project has no simulator and does not intend to have one";
+3. `roadmap.md` §12 P17 explicitly places execution outside the positioning.
 
-按 AGENTS.md §4/§5，改 Non-goal 是 L3，需要 funnyddq 批准 + Accepted ADR。本 ADR 的作用是**界定范围与启动条件**，不是直接授权实现。
+Per AGENTS.md §4/§5, changing a Non-goal is L3, requiring funnyddq's approval plus an Accepted ADR. This ADR **defines the scope and start conditions**; it does not directly authorise implementation.
 
-## 2. 决策
+## 2. Decisions
 
-**批准启动机器码执行的最小闭环。** 用户于 2026-11-29T19:26:47+08:00 明确批准本 ADR，撤销 Non-goal 并授权下列范围；实现须满足全部前置条件：
+**Approve starting the minimal machine-code execution loop.** The user explicitly approved this ADR at 2026-11-29T19:26:47+08:00, revoking the Non-goal and authorising the scope below; the implementation must satisfy all preconditions:
 
-1. **撤销 `charter.md` §3 第 4 条 Non-goal**，并在同批把 ADR-0052 D4 的执行部分标注「由 ADR-0112 取代」、把 roadmap §12 P17 边界同步改写；
-2. **先补设计文档** `docs/design-execution-engine.md`，至少定义：指令白名单、寄存器模型（16/32/64 三档各自的最小集合）、内存与栈的映射、标志位语义、未支持指令的口径、I/O 与中断的隔离边界；
-3. **验收判据**必须可观测：用一组固定字节序列跑 `T`/`R`，核对每条指令后的寄存器与内存快照；判据来源必须是 SDM 指令页的 Operation / Flags Affected 或硬件实测，不用「看起来对」；
-4. **实现分批**：先 16 位整数子集（对齐 DOS DEBUG 场景），32/64 位与向量指令另开卡；不得一次引入 AVX/VEX/EVEX 的向量语义。
+1. **Revoke `charter.md` §3 item 4 Non-goal**, and in the same batch mark the execution part of ADR-0052 D4 as "superseded by ADR-0112" and rewrite the roadmap §12 P17 boundary to match;
+2. **Add the design document first**, `docs/design-execution-engine.md`, defining at least: the instruction whitelist, the register model (the minimal set for each of 16/32/64 bits), the memory and stack mapping, flag semantics, the policy for unsupported instructions, and the isolation boundary for I/O and interrupts;
+3. **Acceptance criteria** must be observable: run `T`/`R` over a fixed set of byte sequences and check the register and memory snapshot after each instruction; the source of the criteria must be the Operation / Flags Affected section of the SDM instruction pages or hardware measurement, not "looks right";
+4. **Implement in batches**: first the 16-bit integer subset (aligned with DOS DEBUG scenarios), with 32/64-bit and vector instructions on separate cards; do not introduce AVX/VEX/EVEX vector semantics in one go.
 
-前置 1–2 由 TC-158 在同批落地；前置 3–4 写入 TC-159 的设计方案与验证矩阵。`G` 连续执行不在本批，留待 TC-160。
+Preconditions 1–2 land in the same batch under TC-158; preconditions 3–4 go into TC-159's design and verification matrix. `G` continuous execution is not in this batch and is left to TC-160.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Reason for rejection |
 | --- | --- |
-| 现在就加 `T`/`R`/`G`，先做常见指令 | 三处边界未撤销（L3 未批准）；且没有指令白名单与未支持指令口径，无法给出验收判据，先写实现等于用代码倒推规范 |
-| 把执行引擎塞进 `tatum_core` | 现有库只做离线汇编与解码；执行状态有副作用且与汇编的纯函数语义冲突，应按独立模块引入，保持 `tatum_core` 的可重入性 |
-| 只做「寄存器查看/设置」不做单步 | 没有 CPU 状态时寄存器无处存放；单独做一个伪寄存器表会与将来的真实模型冲突，属一次性废代码 |
-| 用反汇编文本驱动「伪单步」 | 反汇编器只返回文本，没有语义与副作用；「执行」会退化成文本推进，无法核对任何寄存器结果 |
-| 以 JIT 方式调用宿主 CPU | 撞 Non-goal 第 4 条，且跨平台确定性（INV-08）无法保证 |
+| Add `T`/`R`/`G` now, starting with common instructions | Three boundaries not revoked (L3 not approved); and without an instruction whitelist and a policy for unsupported instructions there is no way to state acceptance criteria — writing the implementation first means reverse-engineering the spec from code |
+| Put the execution engine inside `tatum_core` | The current library only does offline assembly and decoding; execution state has side effects and conflicts with the library's pure-function semantics, so it should be introduced as a separate module, keeping `tatum_core` reentrant |
+| Only "view/set registers", no single-step | Without CPU state there is nowhere to keep registers; a standalone pseudo-register table would conflict with the future real model and be one-off dead code |
+| Drive "pseudo single-step" from disassembly text | The disassembler returns only text, with no semantics or side effects; "execution" would degrade to advancing text and could check no register result |
+| Call the host CPU in JIT fashion | Hits Non-goal item 4, and cross-platform determinism (INV-08) cannot be guaranteed |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 把「调试器功能」从模糊诉求变成有边界、有判据、可分批的候选阶段。
-- 保留现行架构：`tatum_core` 仍是纯离线汇编库，`tatum-dbg` 仍是只读镜像的汇编/转储/反汇编工具。
-- 若将来批准，已有明确的三条前置条件，不需要重新讨论定位问题。
+- Turns "debugger features" from a vague request into a candidate stage with boundaries, criteria and batches.
+- Keeps the current architecture: `tatum_core` remains a pure offline assembly library, and `tatum-dbg` remains an assemble/dump/disassemble tool over a read-only image.
+- If approved later, the three preconditions are already clear and the positioning question need not be reopened.
 
-**负面**
+**Negative**
 
-- 本批只交付 `T`/`R`（16 位整数子集）；`G` 与 32/64 位执行留待 TC-160，向量与系统 I/O 仍需新的 ADR。
-- `tatum` 批处理路径不引用执行模块，产物字节与既有 Golden 必须零变化。
+- This batch delivers only `T`/`R` (the 16-bit integer subset); `G` and 32/64-bit execution are left to TC-160, and vectors and system I/O still need new ADRs.
+- The `tatum` batch path does not reference the execution module, and output bytes and existing Goldens must not change at all.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-满足任一条件时重新评估：
+Re-evaluate when any of these holds:
 
-- ~~funnyddq 明确批准把机器码执行纳入项目定位（撤销 Non-goal 第 4 条）~~**已满足**（2026-11-29T19:26:47+08:00）；
-- 出现一个可复现的真实用例，必须执行字节才能验证汇编正确性，且无其它离线判据可用；
-- 反汇编往返的 5 条文本边界因语言扩展而必须引入寄存器语义（此时须同时评估是否合并两项工作）。
+- ~~funnyddq explicitly approves bringing machine-code execution into the project positioning (revoking Non-goal item 4)~~ **satisfied** (2026-11-29T19:26:47+08:00);
+- A reproducible real case appears that can only be verified by executing bytes, with no other offline criterion available;
+- One of the disassembly round-trip's five text boundaries must introduce register semantics because of a language extension (then also assess whether to merge the two pieces of work).
 
-## 6. 依据
+## 6. Basis
 
-- 探针报告 `../comparison/instruction-coverage-probe-2026-11.md` §0、§2
-- `../charter.md` §3 Non-goals 第 4 条
+- Probe report `../comparison/instruction-coverage-probe-2026-11.md` §0, §2
+- `../charter.md` §3 Non-goals item 4
 - `../adr/0052-interactive-assembler-frontend.md` §4 D4
-- `../plan/roadmap.md` §12 P17 边界
-- `src/dbg.c` 的 `Dbg` 结构与 `cmd_loop()` 分派
+- `../plan/roadmap.md` §12 P17 boundary
+- The `Dbg` structure and `cmd_loop()` dispatch in `src/dbg.c`

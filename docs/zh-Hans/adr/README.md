@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.182
+version: 1.183
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -156,16 +156,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0107](0107-ubsan-location-and-structured-mutation.md) | UBSan 源码行定位与 libFuzzer 结构化变异 | Accepted | [摘要](digests/0101-0150.md#adr-0107) |
 | [ADR-0108](0108-windows-vt-input-bracketed-paste.md) | Windows raw 输入改用 VT 字节流以支持括… | Accepted | [摘要](digests/0101-0150.md#adr-0108) |
 | [ADR-0109](0109-multiline-paste-line-queue.md) | 多行粘贴按行排队，不再合并为一行 | Accepted | [摘要](digests/0101-0150.md#adr-0109) |
-| [ADR-0110](0110-paste-line-position-hint.md) | 粘贴排队行显示行首位置提示（1/3） | Accepted | [摘要](digests/0101-0150.md#adr-0110) |
-| [ADR-0111](0111-paste-queue-saturation.md) | 粘贴队列饱和时整行丢弃并显式告知 | Accepted | [摘要](digests/0101-0150.md#adr-0111) |
-| [ADR-0112](0112-execution-engine-scope.md) | 界定机器码执行引擎的范围与启动条件 | Accepted | [摘要](digests/0101-0150.md#adr-0112) |
-| [ADR-0113](0113-db-debug-command-set.md) | tatum-dbg 调试命令集扩展（内存、断点、标志位） | Accepted | [摘要](digests/0101-0150.md#adr-0113) |
-| [ADR-0114](0114-db-conditional-breakpoints-watchpoints.md) | tatum-dbg 条件断点与内存观察点 | Accepted | [摘要](digests/0101-0150.md#adr-0114) |
-| [ADR-0115](0115-insn-coverage-audit.md) | 指令覆盖审计的判据与语料 | Accepted | [摘要](digests/0101-0150.md#adr-0115) |
-| [ADR-0116](0116-sse-predicate-alias.md) | SSE 谓词比较助记符别名 | Accepted | [摘要](digests/0101-0150.md#adr-0116) |
-| [ADR-0117](0117-sse-reciprocal-family.md) | SSE/VEX 近似倒数与倒数平方根补码 | Accepted | [摘要](digests/0101-0150.md#adr-0117) |
-| [ADR-0118](0118-vcmp-predicate-family.md) | vcmp 谓词别名全族（解析式别名入口） | Accepted | [摘要](digests/0101-0150.md#adr-0118) |
-| [ADR-0119](0119-pcmpgtq-family.md) | pcmpgtq 全族（SSE4.2 与 VEX）补码 | Accepted | [摘要](digests/0101-0150.md#adr-0119) |
+| [ADR-0110](0110-paste-line-position-hint.md) | Paste queue line shows a line-start position hint (1/3) | Accepted | [摘要](digests/0101-0150.md#adr-0110) |
+| [ADR-0111](0111-paste-queue-saturation.md) | Paste-queue saturation drops whole lines and says so | Accepted | [摘要](digests/0101-0150.md#adr-0111) |
+| [ADR-0112](0112-execution-engine-scope.md) | Scope and start conditions for the machine-code execution engine | Accepted | [摘要](digests/0101-0150.md#adr-0112) |
+| [ADR-0113](0113-db-debug-command-set.md) | tatum-dbg debug command-set expansion (memory, breakpoints, flags) | Accepted | [摘要](digests/0101-0150.md#adr-0113) |
+| [ADR-0114](0114-db-conditional-breakpoints-watchpoints.md) | tatum-dbg conditional breakpoints and memory watchpoints | Accepted | [摘要](digests/0101-0150.md#adr-0114) |
+| [ADR-0115](0115-insn-coverage-audit.md) | Criteria and corpus for the instruction-coverage audit | Accepted | [摘要](digests/0101-0150.md#adr-0115) |
+| [ADR-0116](0116-sse-predicate-alias.md) | SSE predicate-comparison mnemonic aliases | Accepted | [摘要](digests/0101-0150.md#adr-0116) |
+| [ADR-0117](0117-sse-reciprocal-family.md) | SSE/VEX approximate reciprocal and reciprocal-square-root encodings | Accepted | [摘要](digests/0101-0150.md#adr-0117) |
+| [ADR-0118](0118-vcmp-predicate-family.md) | The full vcmp predicate-alias family (a parsed alias entry point) | Accepted | [摘要](digests/0101-0150.md#adr-0118) |
+| [ADR-0119](0119-pcmpgtq-family.md) | The pcmpgtq family (SSE4.2 and VEX) encodings | Accepted | [摘要](digests/0101-0150.md#adr-0119) |
 | [ADR-0120](0120-size-hint-diagnostic-priority.md) | 内存操作数缺显式尺寸时的诊断优先级 | Accepted | [摘要](digests/0101-0150.md#adr-0120) |
 | [ADR-0121](0121-pclmul-alias-family.md) | PCLMULQDQ 别名族（4 个传统名与 4 个 V… | Accepted | [摘要](digests/0101-0150.md#adr-0121) |
 | [ADR-0122](0122-x87-cw-bcd-int-compare.md) | x87 控制字与 BCD/整数比较族（含 WAIT 前… | Accepted | [摘要](digests/0101-0150.md#adr-0122) |

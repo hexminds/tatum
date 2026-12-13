@@ -1,61 +1,61 @@
 ---
-title: tatum-dbg 条件断点与内存观察点
+title: tatum-dbg conditional breakpoints and memory watchpoints
 adr_id: ADR-0114
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0114 tatum-dbg 条件断点与内存观察点
+# ADR-0114 tatum-dbg conditional breakpoints and memory watchpoints
 
-- **状态**：Accepted（2026-11-29T21:57:31+08:00，用户在选项卡片上选定「批准完整方案」，即批准 `C` 单比较条件断点、`M` 只写观察点、`exec.{h,c}` 零改动、诊断复用 `DB004`）
-- **日期**：2026-11-29
-- **影响范围**：`src/dbg.c`（唯一改动源）、`tests/unit_tests_dbg.py`、`docs/reference/tatum-dbg.md`、`docs/design-execution-engine.md`
-- **相关**：ADR-0113 §5（明确条件断点/观察点另开 ADR）、ADR-0112（执行引擎授权与零副作用纪律）、TC-161（持久断点 `P`）、ADR-0052 D6（管道输出逐行可比对）
+- **Status**: Accepted (2026-11-29T21:57:31+08:00; the user chose "approve the full plan" on the option card, i.e. approved `C` single-comparison conditional breakpoints, `M` write-only watchpoints, zero changes to `exec.{h,c}`, and diagnostic reuse of `DB004`)
+- **Date**: 2026-11-29
+- **Impact scope**: `src/dbg.c` (the only file changed), `tests/unit_tests_dbg.py`, `docs/reference/tatum-dbg.md`, `docs/design-execution-engine.md`
+- **Related**: ADR-0113 §5 (conditional breakpoints/watchpoints require a new ADR), ADR-0112 (execution-engine authorisation and zero-side-effect discipline), TC-161 (persistent breakpoints `P`), ADR-0052 D6 (pipeline output comparable line by line)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-P18 三批落地后，`tatum-dbg` 的断点只有「地址命中」一种语义：`P <addr>` 设一次、`G` 每次跑到该 IP 就停。它没有表达「只有 ZF=1 时才停」的能力，用户遇到循环里反复经过同一地址、只在特定状态出错的场景时只能在每次断点后手工 `F`/`R` 判断。
+After the three P18 batches, `tatum-dbg` breakpoints have only one semantic: address hit. `P <addr>` sets one and `G` stops each time the IP reaches it. There is no way to express "stop only when ZF=1", so in a loop that repeatedly passes the same address but fails only in a particular state, the user can only inspect manually with `F`/`R` after each breakpoint.
 
-内存状态同样只能被动查看：`D` 能转储执行内存，但无法表达「当 0x1234 被改写时停下」。ADR-0113 §5 已把条件断点与观察点明确列为复审触发项，要求另开 ADR，本 ADR 即对该触发项的响应。
+Memory state is likewise only passively viewable: `D` dumps execution memory but cannot express "stop when 0x1234 is overwritten". ADR-0113 §5 explicitly lists conditional breakpoints and watchpoints as review triggers and requires a new ADR; this ADR responds to that trigger.
 
-本批坚持的最小边界：**不修改执行引擎**。`src/exec.{h,c}` 的现有薄访问函数（`exec_reg_get`/`exec_reg_index`/`exec_flag_get`/`exec_mem_get`）已足够实现条件求值与写观察点，执行器的零副作用纪律与白名单保持不变。
+The minimal boundary this batch holds to: **do not modify the execution engine**. The existing thin accessors in `src/exec.{h,c}` (`exec_reg_get`/`exec_reg_index`/`exec_flag_get`/`exec_mem_get`) suffice to implement condition evaluation and write watchpoints, and the engine's zero-side-effect discipline and whitelist stay unchanged.
 
-## 2. 决策（待确认）
+## 2. Decisions (to be confirmed)
 
-- **D1 条件断点用新命令 `C <addr> <expr>`**，不扩展 `P` 的语法。
-  - `P` 仍是纯地址断点，`C` 是「地址 + 条件」的独立表；两者都参与每次 `G`，命中输出分别为 `breakpoint at XXXX` 与 `breakpoint at XXXX (<expr 原文>)`。
-  - `<expr>` 是**单个比较** `lhs op rhs`：
-    - `lhs`/`rhs` ∈ { 寄存器名（`R` 接受的同一张名字表）、9 个标志名、`byte[<hex addr>]`、`<hex 立即数>` }；
-    - `op` ∈ { `=`, `!=`, `<`, `>`, `<=`, `>=` }；
-    - 数值按无符号 64 位比较；标志按 0/1 比较。
-  - 不引入表达式解析库；解析与求值限在本文件内，未知符号一律报 `DB004`。
-- **D2 第一版观察点只检测写**，命令为 `M [addr | -addr | *]`（列出/ 添加/删除/清空），上限 8 个，与 `P`/`C` 独立。
-  - `G` 的每一步在 `exec_step()` 前后对观察地址做字节快照；值发生变化即停，打印 `watchpoint at XXXX` 与寄存器摘要，随后 `G` 返回。
-  - **指令边界快照的固有限制**：一条指令内多次写同一地址只报净变化；写回原值（先写 A 再写回 A）检测不到。该限制写进手册，不视作 bug。
-- **D3 读观察点不在本批**。精确检测内存「读」需要执行器暴露访问记录或回调钩子，会触碰 ADR-0112 的执行器授权边界，另开 ADR 评估。
-- **D4 诊断码全部复用 `DB004`**（非法参数、未知符号、超上限、删除未设项）；不新增诊断码，`gen_diag_codes.py` 只更新调用点数。
-- **D5 会话属性与重装配**：`C`/`M` 条目与 `P` 一样在 `A`/`B`/`O` 重装配后保留；`G` 的显式 bp 合并逻辑不变，`C`/`M` 自动参与每次运行。
-- **D6 帮助表**新增 `C`、`M` 两行，`?` 输出随之变化（需同步手册）。
+- **D1 Conditional breakpoints use a new command `C <addr> <expr>`**, not an extension of `P`'s syntax.
+  - `P` remains pure address breakpoints, and `C` is a separate table of "address + condition"; both participate in every `G`, with hit output `breakpoint at XXXX` and `breakpoint at XXXX (<expr as written>)` respectively.
+  - `<expr>` is a **single comparison** `lhs op rhs`:
+    - `lhs`/`rhs` ∈ { register names (the same name table `R` accepts), the 9 flag names, `byte[<hex addr>]`, `<hex immediate>` };
+    - `op` ∈ { `=`, `!=`, `<`, `>`, `<=`, `>=` };
+    - numbers compare as unsigned 64-bit; flags compare as 0/1.
+  - No expression parser library; parsing and evaluation stay in this file, and unknown symbols report `DB004`.
+- **D2 The first version of watchpoints detects writes only**, with the command `M [addr | -addr | *]` (list / add / remove / clear), a cap of 8, independent of `P`/`C`.
+  - Each step of `G` snapshots the watch addresses byte-wise before and after `exec_step()`; a value change stops it, printing `watchpoint at XXXX` and a register summary, after which `G` returns.
+  - **Inherent limitation of per-instruction-boundary snapshots**: multiple writes to the same address within one instruction report only the net change; writing back the original value (write A, then write A back) is not detected. This limitation goes into the manual and is not considered a bug.
+- **D3 Read watchpoints are not in this batch**. Precisely detecting memory "reads" requires the engine to expose access records or callback hooks, crossing the engine-authorisation boundary of ADR-0112; a separate ADR will evaluate it.
+- **D4 All diagnostics reuse `DB004`** (invalid argument, unknown symbol, over the cap, removing an unset entry); no new diagnostic codes; `gen_diag_codes.py` only updates the call-site count.
+- **D5 Session properties and reassembly**: `C`/`M` entries, like `P`, survive reassembly with `A`/`B`/`O`; `G`'s explicit-bp merge logic is unchanged, and `C`/`M` participate in every run automatically.
+- **D6 The help table** gains `C` and `M` rows, so `?` output changes (manual sync required).
 
-## 3. 影响与后果
+## 3. Impact and consequences
 
-- `src/exec.{h,c}` **零改动**：ADR-0112 的「失败零副作用」与白名单纪律原样保持；条件求值发生在「断点地址命中、尚未执行该指令」时，读到的是上一条指令执行后的 CPU 状态，与常见调试器一致。
-- 观察点快照每步最多比较 8 个字节，`DBG_MAX_GO_STEPS`（1,000,000）上限不变；管道模式下所有新输出都是确定性逐行文本，可比对。
-- 条件表达式只支持单比较，复合布尔（&&/||）、循环内命中计数（ignore count）、多字节观察点均不在本批，见 §4。
-- 新增黑盒用例同时覆盖「条件为假时继续运行」与「条件为真时才停」，避免只测命中路径导致求值器写错也被误判为通过。
+- **Zero changes to `src/exec.{h,c}`**: ADR-0112's "zero side effects on failure" and whitelist discipline are kept as-is; condition evaluation happens when a breakpoint address is hit but before that instruction executes, so it reads CPU state after the previous instruction, consistent with common debuggers.
+- Watchpoint snapshots compare at most 8 bytes per step, and the `DBG_MAX_GO_STEPS` (1,000,000) cap is unchanged; in pipeline mode all new output is deterministic line-oriented text that can be compared.
+- Conditional expressions support a single comparison only; compound booleans (&&/||), hit counts within a loop (ignore count) and multi-byte watchpoints are not in this batch, see §4.
+- New black-box cases cover both "keep running when the condition is false" and "stop only when the condition is true", avoiding a path that only tests hits and would let a wrong evaluator pass.
 
-## 4. 复审触发条件
+## 4. Review triggers
 
-- 需要读观察点、复合条件表达式、多字节/范围观察点或符号级条件时，另开 ADR（读观察点尤其需要重新评估是否扩展执行器接口）。
-- 需要「第 N 次命中才停」「命中后自动执行命令」等高级断点语义时另案。
-- 若发现只写观察点的净变化限制在真实用例中不可接受，重开 ADR 评估执行器访问记录方案，不在本批偷改 `exec_step()`。
+- When read watchpoints, compound condition expressions, multi-byte/range watchpoints or symbolic conditions are needed, open a new ADR (read watchpoints especially need a re-assessment of whether to extend the engine interface).
+- Advanced breakpoint semantics such as "stop on the Nth hit" or "run a command automatically on hit" are a separate case.
+- If the net-change limitation of write-only watchpoints proves unacceptable in real use, reopen an ADR to evaluate the engine access-record approach, rather than quietly changing `exec_step()` in this batch.
 
-## 5. 依据
+## 5. Basis
 
-- ADR-0113 §5：条件断点、观察点与执行内存快照落盘均需另开 ADR。
-- ADR-0112 §2：离线执行授权范围与失败零副作用纪律。
-- ADR-0052 D6：交互式前端的管道输出必须逐行可比。
-- AGENTS.md §3 INV-01：规范、实现、测试对同一行为的描述一致。
+- ADR-0113 §5: conditional breakpoints, watchpoints and saving execution-memory snapshots all require a new ADR.
+- ADR-0112 §2: the authorised scope of offline execution and the zero-side-effect-on-failure discipline.
+- ADR-0052 D6: the interactive front end's pipeline output must be comparable line by line.
+- AGENTS.md §3 INV-01: spec, implementation and tests describe the same behaviour.

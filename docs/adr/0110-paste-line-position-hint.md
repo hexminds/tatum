@@ -1,137 +1,137 @@
 ---
-title: 粘贴排队行显示行首位置提示（1/3）
+title: Paste queue line shows a line-start position hint (1/3)
 adr_id: ADR-0110
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0110 粘贴排队行显示行首位置提示（1/3）
+# ADR-0110 Paste queue line shows a line-start position hint (1/3)
 
-- **状态**：Accepted（2026-11-28，用户在草稿审阅后选「Accept + Confirm 并开工」；实施结论见 §9）
-- **日期**：2026-11-28
-- **影响范围**：`src/lineedit.{c,h}`（`LeState` 两个计数、`le_render` 行首前缀）、`src/theme.{c,h}`（新增角色 `hint`）、`tests/unit/test_lineedit.c`、`tests/unit/test_theme.c`、`docs/reference/tatum-dbg.md` §9、ADR-0103 角色表
-- **相关**：ADR-0109（粘贴按行排队）、ADR-0104（raw 行编辑器渲染协议 D3）、TC-153
+- **Status**: Accepted (2026-11-28; after reviewing the draft the user chose "Accept + Confirm and start"; implementation conclusions in §9)
+- **Date**: 2026-11-28
+- **Impact scope**: `src/lineedit.{c,h}` (two `LeState` counters, the `le_render` line-start prefix), `src/theme.{c,h}` (new role `hint`), `tests/unit/test_lineedit.c`, `tests/unit/test_theme.c`, `docs/reference/tatum-dbg.md` §9, the ADR-0103 role table
+- **Related**: ADR-0109 (paste queued by line), ADR-0104 (raw line editor render protocol D3), TC-153
 
-## 1. 背景与问题
+## 1. Background and problem
 
-TC-153 之后多行粘贴按行排队，但**队列对用户不可见**：粘三行只看到第一行，剩下两行没有任何提示。用户既不知道「还有没有」，也不知道「还有几行」，提交完第一行后看到自动填入的第二行，容易误以为是程序乱补。
+After TC-153, multi-line paste is queued by line, but **the queue is invisible to the user**: pasting three lines shows only the first, and the remaining two get no hint at all. The user cannot tell whether anything remains, nor how many lines are left; after submitting the first line they see the second filled in automatically and easily mistake it for the program inventing content.
 
-TC-153 起草时把「行尾淡色 `…+2`」列为可选项、并按「不做」写进方案。首次真终端实测后用户提出：加一个灰色提示 `1/3` `2/3` `3/3`，**位置放在行首**。
+When TC-153 was drafted, a dim `…+2` at the end of the line was listed as optional and written into the plan as "not doing". After the first real-terminal trial the user asked for a grey hint `1/3` `2/3` `3/3`, **placed at the line start**.
 
-## 2. 决策
+## 2. Decisions
 
-### D1 显示条件：只在「来自粘贴队列」且总数 ≥ 2 时出现
+### D1 Display condition: only when "from the paste queue" and total >= 2
 
-- `pend_total >= 2`：单行粘贴（`1/1`）不显示，避免噪音。
-- 当前缓冲行必须来自队列（`pend_shown > 0`）：用户自己敲的新行、`↑` 回填的历史行、队列耗尽之后的行一律不显示。
-- 队满（`LE_PEND_MAX`）之后不再累加 `pend_total`：分母只统计**真正入队**的行数，提示停在 `256/256`；后续内容按 TC-153 的定案合并进当前行，序号到顶是如实反映，不需要额外标记。
+- `pend_total >= 2`: a single-line paste (`1/1`) shows nothing, avoiding noise.
+- The current buffer line must come from the queue (`pend_shown > 0`): lines the user typed, history lines recalled with `↑`, and lines after the queue is exhausted never show it.
+- Once the queue is full (`LE_PEND_MAX`), `pend_total` stops growing: the denominator counts only lines **actually enqueued**, so the hint stops at `256/256`; later content is merged into the current line per the TC-153 decision, and a sequence number that tops out is an honest reflection needing no extra marker.
 
-### D2 内容与格式
+### D2 Content and format
 
-`"<n>/<total> "`，`n` 从 1 递增到 `total`，末尾一个空格与内容分隔。例 `1/3 `、`2/3 `、`3/3 `。不做百分比、倒计时、剩余行数预览。
+`"<n>/<total> "`, with `n` running from 1 to `total` and one trailing space separating it from the content. Examples `1/3 `, `2/3 `, `3/3 `. No percentage, countdown or remaining-line preview.
 
-### D3 位置：提示符之后、内容之前
+### D3 Position: after the prompt, before the content
 
-「行首」指 **prompt 之后**（如 `0000  1/3 mov ax, 1`），不是屏幕第 1 列：地址/命令提示符已占住行首，提示插在它与内容之间才不会挤掉它。只在视觉第一行出现，折行后的续段不加提示（与 prompt 现有处理一致）。
+"Line start" means **after the prompt** (e.g. `0000  1/3 mov ax, 1`), not column 1 of the screen: the address/command prompt already occupies the line start, and inserting the hint between it and the content keeps it from being pushed out. It appears only on the first visual line; continuation segments after wrapping get no hint (consistent with the existing prompt handling).
 
-### D4 接入渲染：把它算进「行首前缀宽度」
+### D4 Render integration: count it into the "line-start prefix width"
 
-`le_render` 现在用 `prompt_cols = le_text_width(pr)` 作为起点列，`layout()` 与 `seg_end()` 都以它为起点。提示就是在 prompt 之后多输出一段灰色文本，并把它的显示宽度加进同一变量：
+`le_render` currently uses `prompt_cols = le_text_width(pr)` as the starting column, and both `layout()` and `seg_end()` start from it. The hint is just an extra grey text run after the prompt, with its display width added to the same variable:
 
-- 折行位置、`cur_col` 光标右移、`rows`/`cur_row` 擦除全部自动一致；
-- `le_render` 签名、`LeState` 的行列模型语义不变；
-- 唯一可见副作用：内容可用列少 4 列（`total >= 10` 时 5 列），折行点前移。
-- **窄终端防御**：若 `prompt_cols + 提示宽度 >= cols`（提示会把内容区挤光），本次不显示提示。否则 `seg_end()` 会在起点列就返回不前进的偏移，`le_render` 的主循环会空转——这个风险 prompt 本身已有，加提示会放大它。
+- Wrap positions, the `cur_col` cursor shift, and `rows`/`cur_row` erasure all stay consistent automatically;
+- The `le_render` signature and the row/column model of `LeState` keep their semantics;
+- The only visible side effect: four fewer usable content columns (five when `total >= 10`), so the wrap point moves earlier.
+- **Narrow-terminal defence**: if `prompt_cols + hint width >= cols` (the hint would squeeze out the content area), no hint is shown this time. Otherwise `seg_end()` would return a non-advancing offset right at the starting column and the `le_render` main loop would spin — the prompt already carries this risk, and adding a hint amplifies it.
 
-### D5 颜色：新增主题角色 `hint`，默认 `90`
+### D5 Colour: new theme role `hint`, default `90`
 
-`90`（亮黑）沿用现有 `address`/`ascii` 的灰，不依赖 faint（`2`）是否被终端实现——ADR-0103 §7 的教训是「只靠字重/强度，在多数终端等于没上色」。角色名表与打印表都由 `ROLE_NAMES` 驱动，新增一项即解析与打印双向生效；`--no-theme` 或颜色关闭时不输出任何 SGR，只留纯文本 `1/3 `。
+`90` (bright black) reuses the grey of the existing `address`/`ascii`, and does not depend on whether faint (`2`) is implemented by the terminal — the lesson of ADR-0103 §7 is that "relying only on weight/intensity is no colour at all in most terminals". The role-name table and the print table are both driven by `ROLE_NAMES`, so adding one entry takes effect in both parsing and printing; with `--no-theme` or colours off, no SGR is emitted and only the plain text `1/3 ` remains.
 
-### D6 生命周期
+### D6 Lifecycle
 
-- 提交一行且队列非空 → 下一行预填，`n` 递增，提示继续（`2/3`）。
-- 提交最后一行（队列空）→ `pend_total = 0`，提示消失。
-- `Ctrl-C` / EOF → 队列与提示状态同时清空，不留半截提示。
-- `le_clear()`（清当前行）**不动**提示状态：队列还在，行号语义未变。
-- 用户在排队行上编辑内容（增删字符）→ 提示保留，序号属于粘贴上下文。
+- Submitting a line while the queue is non-empty → the next line is prefilled, `n` increments and the hint continues (`2/3`).
+- Submitting the last line (queue empty) → `pend_total = 0` and the hint disappears.
+- `Ctrl-C` / EOF → queue and hint state are cleared together, leaving no half hint.
+- `le_clear()` (clear the current line) **does not touch** the hint state: the queue is still there and the line-number semantics are unchanged.
+- Editing content on a queued line (adding or deleting characters) → the hint stays; the sequence number belongs to the paste context.
 
-### D7 行结束时把提示从这一行擦掉
+### D7 Erase the hint from the line when the line ends
 
-提示描述的是「**正在编辑**的排队行」。这行一旦结束（`Enter` 提交、`Ctrl-C` 取消、EOF），提示就不再成立；不处理的话它会跟着这一行留在屏幕上（`A` 模式每提交一行就多一行历史），被当成内容的一部分。
+The hint describes the queued line **currently being edited**. Once that line ends (`Enter` submit, `Ctrl-C` cancel, EOF), the hint no longer holds; left unhandled it would stay on screen with the line (`A` mode adds one line of history per submit) and be taken as part of the content.
 
-所以 `le_read_line` 在这三个出口先重绘一次「无提示」的同一行（临时把 `pend_shown` 置 0，渲染，再恢复），然后才换行 / 输出 `^C`：
+So `le_read_line` at these three exits first redraws the same line without the hint (temporarily setting `pend_shown` to 0, rendering, then restoring), and only then emits the newline / `^C`:
 
-- 只在 `pend_shown > 0` 时做，普通行零额外输出；
-- 取消 / EOF 路径上 `pend_flush()` 只清 `pend_total`（提示条件失效），保留 `pend_shown` 供这里判断「刚才带过提示」，之后由下一次 `le_pending_prefill()` 队空分支重置；
-- 复用 `le_render()`，签名与渲染协议都不变；代价是行结束时多一次整行重绘（一条 `\r` + 本行内容），无额外分配。
+- Done only when `pend_shown > 0`; plain lines incur zero extra output;
+- On the cancel / EOF path, `pend_flush()` only clears `pend_total` (the hint condition stops holding) and keeps `pend_shown` so this code can tell "the hint was just showing"; the next `le_pending_prefill()` empty-queue branch resets it afterwards;
+- It reuses `le_render()`; the signature and render protocol are unchanged; the cost is one extra full-line redraw at line end (a `\r` plus the line content), with no extra allocation.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-- **行尾提示 `… 1/3`**：不影响输入起点，但内容长短变化时提示左右漂移，长行折行后落在续段末尾，离行首太远；用户明确要行首。
-- **独立状态行（`-- 2/3 --`）**：多占一行，破坏单行渲染与折行擦除的既有断言；`A` 模式里多出来的行容易被当成汇编输出。
-- **复用 `note` 角色**：`note` 默认 `1;36` 亮青，不是灰；改它会连带改诊断附注的颜色。
-- **只显示剩余行数（`+2`）**：信息少一半，看不出自己在第几行。
-- **进度条 / 百分比**：粘贴行数通常个位数，视觉成本大于收益。
+- **End-of-line hint `… 1/3`**: does not affect the input start, but the hint drifts left and right as content length changes, and on a wrapped long line it lands at the end of a continuation segment, far from the line start; the user explicitly asked for the line start.
+- **A separate status line (`-- 2/3 --`)**: takes an extra row and breaks the existing assertions for single-line rendering and wrapped erasure; in `A` mode the extra line is easily mistaken for assembler output.
+- **Reuse the `note` role**: `note` defaults to `1;36` bright cyan, not grey; changing it would also change the colour of diagnostic notes.
+- **Show only the remaining count (`+2`)**: half the information; the user cannot tell which line they are on.
+- **Progress bar / percentage**: paste line counts are usually single digits, so the visual cost outweighs the benefit.
 
-## 4. 后果
+## 4. Consequences
 
-- 正面：排队状态可见，用户对「还剩几行、第几行」有预期，`A` 模式逐条汇编的节奏可把握。
-- 负面：内容起点固定右移 4 列；`total` 跨 10/100 时提示变宽（每次渲染重算，协议不变，但光标会跳一格）；主题多一个键，旧主题文件缺该键时用默认值；行结束时多一次整行重绘（D7），在慢终端上可能看到轻微闪动。
-- 不变量：缓冲区仍不含 `\n`；粘贴仍不触发提交；`le_read_line` 签名、`LeLineStatus`、`LeEvent` 取值、CLI 选项、诊断码、产物字节均不变。
+- Positive: the queue state is visible, the user has an expectation of "how many lines are left, which line this is", and the pace of line-by-line assembly in `A` mode is graspable.
+- Negative: the content start is shifted right by a fixed four columns; the hint widens when `total` crosses 10/100 (recomputed per render, protocol unchanged, but the cursor jumps one cell); the theme gains one key, and older theme files missing it fall back to the default; line end costs one extra full-line redraw (D7), which may show a slight flicker on slow terminals.
+- Invariants: the buffer still contains no `\n`; paste still does not trigger submission; the `le_read_line` signature, `LeLineStatus` and `LeEvent` values, CLI options, diagnostic codes and output bytes are all unchanged.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 提示宽度干扰折行/擦除协议（若将来做多行渲染，另行立卡）；
-- 有反馈要求把提示改到行尾或做成可配置；
-- 粘贴行数常态化超过两位数（届时考虑固定宽度，避免光标跳动）。
+- The hint width interferes with the wrap/erase protocol (if multi-line rendering is ever done, file a separate card);
+- Feedback asks to move the hint to the end of the line or make it configurable;
+- Paste line counts routinely exceed two digits (then consider a fixed width to avoid cursor jumps).
 
-## 6. 依据
+## 6. Basis
 
-- ADR-0109（队列结构、`pend_overflow`、生命周期）
-- ADR-0104 §D3（整行重绘、`prompt_cols` 起点列）
-- ADR-0103（角色键表、`ROLE_NAMES` 驱动解析与打印）
-- `src/lineedit.c` 的 `le_render` / `layout` / `seg_end`（起点列同源）
-- `src/theme.c` 的 `ROLE_NAMES` / `ROLE_DEFAULT`（加一项即双向生效）
+- ADR-0109 (queue structure, `pend_overflow`, lifecycle)
+- ADR-0104 §D3 (full-line redraw, `prompt_cols` starting column)
+- ADR-0103 (role key table, `ROLE_NAMES` driving parsing and printing)
+- `le_render` / `layout` / `seg_end` in `src/lineedit.c` (shared starting column)
+- `ROLE_NAMES` / `ROLE_DEFAULT` in `src/theme.c` (one addition takes effect both ways)
 
-## 7. 验证策略
+## 7. Verification strategy
 
-- 单测（`tests/unit/test_lineedit.c`，复用 `render()` + `strip_sgr`）：
-  - 粘贴 3 行 → 首行渲染出 `1/3 `；提交后 `2/3 `、`3/3 `；
-  - 单行粘贴 → 无提示；
-  - 历史回填、用户自输入 → 无提示；
-  - 队满（`LE_PEND_MAX`）→ 提示停在 `N/N`，后续内容合并在当前行（与 TC-153 的队满定案一致）；
-  - `Ctrl-C` 之后 → 无提示且队列为 0；
-  - 提示计入列宽：同一 80 列终端下首行可容纳的内容宽度比无提示时少 4 列；
-  - 窄终端（如 `term_cols = 12` 且 prompt 很长）：不显示提示且渲染不死循环。
-- 主题：`test_theme` 的 `ROLE_COUNT` 断言 17 → 18，`theme_print` 往返含 `"hint": "90"`；缺键时回落默认。
-- 真终端：Windows Terminal 再粘 3 行，确认灰色 `1/3` 出现在地址之后、提交后递增、最后一行提交后消失；**且已提交的历史行里不残留序号**（D7）。
+- Unit tests (`tests/unit/test_lineedit.c`, reusing `render()` + `strip_sgr`):
+  - paste 3 lines → the first line renders `1/3 `; after submitting `2/3 `, `3/3 `;
+  - single-line paste → no hint;
+  - history recall and user-typed input → no hint;
+  - queue full (`LE_PEND_MAX`) → the hint stops at `N/N` and later content is merged into the current line (consistent with the TC-153 full-queue decision);
+  - after `Ctrl-C` → no hint and the queue is 0;
+  - the hint counts toward the column width: on the same 80-column terminal the first line holds four fewer content columns than without the hint;
+  - narrow terminal (e.g. `term_cols = 12` with a long prompt): no hint is shown and rendering does not loop forever.
+- Theme: `test_theme`'s `ROLE_COUNT` assertion goes 17 → 18, `theme_print` round-trips `"hint": "90"`, and a missing key falls back to the default.
+- Real terminal: paste 3 lines again in Windows Terminal, confirm the grey `1/3` appears after the address, increments after submitting, and disappears after the last line is submitted; **and no sequence number remains in already-submitted history lines** (D7).
 
-## 8. 当前状态
+## 8. Current status
 
-`Accepted`（2026-11-28），实施结论见 §9；任务卡 TC-154 已 `Confirmed` 并落地。真终端回执待补：Windows Terminal 与老 conhost 各粘 3 行，确认灰色 `1/3` 出现在地址之后、提交后递增、最后一行提交后消失。
+`Accepted` (2026-11-28), implementation conclusions in §9; task card TC-154 was `Confirmed` and landed. Real-terminal receipts pending: paste 3 lines each in Windows Terminal and the old conhost, confirm the grey `1/3` appears after the address, increments after submitting, and disappears after the last line is submitted.
 
-## 9. 实施结论
+## 9. Implementation conclusions
 
-### 9.1 落地内容
+### 9.1 What landed
 
-- `src/lineedit.h`：`LeState` 增 `pend_total` / `pend_shown`；头注释同步「唯一的角色例外是 `hint`」。
-- `src/lineedit.c`：`PASTE_LINE` 与 `PASTE_END` 在入队成功后累加 `pend_total`（队满不累加，分母只数真正入队的行）；`PASTE_END` 回填队首后置   `pend_shown = 1`；`le_pending_prefill()` pop 成功时递增、队空时清零；`pend_flush()` 清 `pend_total`（保留 `pend_shown`，见 D7）；`le_render` 生成 `"n/total "`、把宽度加进 `prefix_cols`（`layout()` 形参由 `prompt_cols` 改名为 `prefix_cols`，算法不变），首段用 `TATUM_ROLE_HINT` 输出。
-- `src/theme.{h,c}`：`TATUM_ROLE_HINT` 追加在枚举末尾（现有角色数值不变），`ROLE_NAMES` 加 `"hint"`、`ROLE_DEFAULT` 加 `"90"`。
-- `tests/unit/test_lineedit.c`：新增 6 个用例——计数与消失、单行不显示、手工输入不显示、历史回填不显示、计入列宽、窄终端回退。`tests/unit/test_theme.c`：`ROLE_COUNT` 17 → 18，并断言 `hint` 默认 `90`。
-- `le_read_line`：`SUBMIT` / `EOF` / `CANCEL` 三个出口在换行（或输出 `^C`）之前调用 `render_without_hint()`，把这一行重画成无提示的样子（D7）。
+- `src/lineedit.h`: `LeState` gains `pend_total` / `pend_shown`; the header comment notes "the only role exception is `hint`".
+- `src/lineedit.c`: `PASTE_LINE` and `PASTE_END` add to `pend_total` after a successful enqueue (not when full, so the denominator counts only lines really enqueued); `PASTE_END` sets `pend_shown = 1` after refilling from the queue head; `le_pending_prefill()` increments on a successful pop and clears when the queue empties; `pend_flush()` clears `pend_total` (keeping `pend_shown`, see D7); `le_render` builds `"n/total "`, adds the width to `prefix_cols` (`layout()`'s parameter is renamed from `prompt_cols` to `prefix_cols`, algorithm unchanged), and prints the leading segment with `TATUM_ROLE_HINT`.
+- `src/theme.{h,c}`: `TATUM_ROLE_HINT` is appended at the end of the enum (existing role values unchanged), `ROLE_NAMES` gains `"hint"` and `ROLE_DEFAULT` gains `"90"`.
+- `tests/unit/test_lineedit.c`: six new cases — counting and disappearance, no hint for a single line, no hint for typed input, no hint for history recall, counted in the column width, narrow-terminal fallback. `tests/unit/test_theme.c`: `ROLE_COUNT` 17 → 18, plus an assertion that `hint` defaults to `90`.
+- `le_read_line`: the `SUBMIT` / `EOF` / `CANCEL` exits call `render_without_hint()` before the newline (or `^C` output), repainting the line without the hint (D7).
 
-### 9.2 与设计的偏离
+### 9.2 Deviations from the design
 
-无。窄终端防御、队满分母只数入队行、`le_clear()` 不动提示，三条都按 §2 实现，没有额外取舍。
+None. The narrow-terminal defence, counting only enqueued lines in the full-queue denominator, and leaving the hint untouched by `le_clear()` are all implemented per §2, with no extra trade-offs.
 
-**D7 是用户实测后的补充**：首版落地只显示、不擦除，用户回执「回车以后，清掉前面的 `1/3`」——已提交的行不该带提示。于是补了行结束时的重绘；`pend_flush()` 相应改为只清 `pend_total`、保留 `pend_shown` 作为「这一行刚才带过提示」的判据。
+**D7 was added after the user's real-terminal test**: the first version only displayed and never erased, and the user reported "after pressing Enter, clear the preceding `1/3`" — a submitted line should not carry the hint. So the redraw at line end was added; `pend_flush()` was changed accordingly to clear only `pend_total` and keep `pend_shown` as the criterion for "the hint was showing on this line".
 
-### 9.3 验证
+### 9.3 Verification
 
-- 红阶段：先加枚举/字段/计数，渲染留空桩 → `7 of 242 checks failed`（缺提示的三行、折行位移与 `rows`/`cur_row`/`cur_col` 四条）。
-- 绿阶段：`test_lineedit` **242 checks passed**（220 → 242）；`test_theme` **162 checks passed**。
-- 双配置全量 CTest 与三道文档门禁见 `docs/development-status.md` 当轮记录。
+- Red phase: add the enum/fields/counters first, leaving the render as an empty stub → `7 of 242 checks failed` (the three missing-hint lines and the four wrap-shift and `rows`/`cur_row`/`cur_col` items).
+- Green phase: `test_lineedit` **242 checks passed** (220 → 242); `test_theme` **162 checks passed**.
+- The full CTest in both configurations and the three documentation gates are recorded in `docs/development-status.md` for that round.
 

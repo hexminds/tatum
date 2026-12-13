@@ -1,49 +1,49 @@
 ---
-title: SSE 谓词比较助记符别名
+title: SSE predicate-comparison mnemonic aliases
 adr_id: ADR-0116
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0116 SSE 谓词比较助记符别名
+# ADR-0116 SSE predicate-comparison mnemonic aliases
 
-- **状态**：Accepted（2026-11-30T00:33:01+08:00，用户在选项卡片上选定「批准完整方案」，即批准 D1–D5 与 TC-164 实施）
-- **日期**：2026-11-30
-- **影响范围**：`src/lang_asm.c`（静态别名表与分派点、名字判定）、`tests/compare_nasm/nasm_syntax_matrix.py`（判据用例一份）、`tests/unit/test_lang_asm.c`、`docs/syntax-v0.1.md` §9.x
-- **相关**：ADR-0115 §2 D5（候选不等于缺陷，补码须另开卡定判据）、TC-163 审计报告 §候选缺口、ADR-0054（取证层级）、ADR-0031（别名先例）、ADR-0074 §4.3（NASM 逐字节判据口径）
+- **Status**: Accepted (2026-11-30T00:33:01+08:00; the user chose "approve the full plan" on the option card, i.e. approved D1–D5 and TC-164 implementation)
+- **Date**: 2026-11-30
+- **Impact scope**: `src/lang_asm.c` (static alias table and dispatch point, name recognition), `tests/compare_nasm/nasm_syntax_matrix.py` (one criterion case), `tests/unit/test_lang_asm.c`, `docs/syntax-v0.1.md` §9.x
+- **Related**: ADR-0115 §2 D5 (candidates are not defects; adding encodings needs a separate card with criteria), TC-163 audit report §candidate gaps, ADR-0054 (evidence hierarchy), ADR-0031 (alias precedent), ADR-0074 §4.3 (NASM byte-level criteria)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-TC-163 审计报告给出 520 个「NASM 3.02 手册列出、本机 NASM 接受、tatum 拒绝」的候选：其中 350 个是 `v*` 开头的 VEX/EVEX 新扩展、135 个属其他新扩展，逐条补码工作量大且需要新编码规格。余下 20 个 `cmp<cc>{ps,pd,ss,sd}` 是 SSE/SSE2 的**谓词比较别名**，是日常 SIMD 代码里的常用写法；`movsx`/`movzx` 族虽只有 7 个，但牵涉 CBW/CWDE 短形式择优（NASM `movsx ax, al` 编 `66 98`，tatum 编 `66 0F BE C0`），语义等价而字节不同，不适合与别名同批。
+The TC-163 audit report gives 520 candidates that are "listed in the NASM 3.02 manual, accepted by local NASM, rejected by tatum": 350 are VEX/EVEX extensions starting with `v*`, 135 are other new extensions, and adding them one by one is heavy work needing new encoding specs. The remaining 20 `cmp<cc>{ps,pd,ss,sd}` are SSE/SSE2 **predicate-comparison aliases**, a common form in everyday SIMD code; the `movsx`/`movzx` family has only 7 entries but involves CBW/CWDE short-form selection (NASM assembles `movsx ax, al` as `66 98`, tatum as `66 0F BE C0`), semantically equivalent but with different bytes, so it is unsuitable for the same batch as aliases.
 
-预探针（`temp/`，只读）对 20 个别名逐一在 `bits 16/32/64` 下实测：NASM 的 `cmp<cc>ps xmm0, xmm1` 与 tatum 的 `cmpps xmm0, xmm1, <imm8>` **60/60 逐字节相同**；imm8 映射为 `eq=0, lt=1, le=2, unord=3, ord=7`。基础助记符、CPU 门控与编码规格均已存在，缺的只是源码层的别名入口。
+A pre-probe (`temp/`, read-only) measured all 20 aliases under `bits 16/32/64`: NASM's `cmp<cc>ps xmm0, xmm1` and tatum's `cmpps xmm0, xmm1, <imm8>` are **60/60 byte-identical**; the imm8 mapping is `eq=0, lt=1, le=2, unord=3, ord=7`. The base mnemonic, CPU gating and encoding specs all exist; only the source-level alias entry point is missing.
 
-## 2. 决策
+## 2. Decisions
 
-- **D1 范围只含 20 个谓词别名**：`cc ∈ {eq, lt, le, unord, ord}` × `{ps, pd, ss, sd}`。不补 `movsx`/`movzx` 族，不补 350 个 VEX/EVEX 新指令，不为它们重开覆盖审计。
-- **D2 在源码层做别名改写，不改编码规格**。复用 `src/lang_asm.c` 既有手写分派族模式（`STR_INSNS` / `string_lookup()` / `enc_string()`）：新增静态 `CmpPredDef` 表 `{别名, 基础助记符, imm8,
-  CPU 特性}`，在 `asm_stmt_inner()` 的同一分派点识别别名，向已构建的
-  `OperandList` 末尾注入一个 imm8 操作数后走普通表格编码路径。`tools/insns.dat` 与 `tools/gen_insn_tables.py` 零改动。
-- **D3 判据沿用现行三套，不新建**。把这 20 条加入 `tests/compare_nasm/nasm_syntax_matrix.py` 的既有 `CASES`（用例表只有一份，探针与矩阵共用），判据是 `tatum -f bin` 与 `nasm 3.02 -f bin` 逐字节相同；单测另加三模式正例与负例（错误操作数个数、CPU 能力不足、别名拼错）。`lang_is_mnemonic()` 同步识别新别名，保持高亮分类与汇编接受口径一致。
-- **D4 反汇编输出不变**。反汇编仍渲染基础助记符与 imm8，P12 的「反汇编文本能重编出相同字节」判据不受影响；别名只进不出。
-- **D5 诊断与清单保留别名原文**。错误定位到源码所写的别名，清单源码列不改写；CPU 门控复用基础指令的 `sse`/`sse2` 标记，不新增码（沿用 `AS` 既有能力不足诊断）。
+- **D1 Scope covers only the 20 predicate aliases**: `cc ∈ {eq, lt, le, unord, ord}` × `{ps, pd, ss, sd}`. Do not add the `movsx`/`movzx` family, the 350 new VEX/EVEX instructions, or reopen the coverage audit for them.
+- **D2 Rewrite aliases at the source level; do not change encoding specs**. Reuse the existing hand-written dispatch-family pattern in `src/lang_asm.c` (`STR_INSNS` / `string_lookup()` / `enc_string()`): add a static `CmpPredDef` table `{alias, base mnemonic, imm8,
+  CPU feature}`, recognise the alias at the same dispatch point in `asm_stmt_inner()`, inject one imm8 operand at the end of the built
+  `OperandList`, and take the normal table encoding path. Zero changes to `tools/insns.dat` and `tools/gen_insn_tables.py`.
+- **D3 Criteria follow the current three sets; no new ones**. Add these 20 to the existing `CASES` in `tests/compare_nasm/nasm_syntax_matrix.py` (there is only one case table, shared by the probe and the matrix); the criterion is that `tatum -f bin` and `nasm 3.02 -f bin` are byte-identical; unit tests add positive cases in all three modes plus negative cases (wrong operand count, insufficient CPU, misspelled alias). `lang_is_mnemonic()` recognises the new aliases too, keeping highlight classification consistent with assembly acceptance.
+- **D4 Disassembly output is unchanged**. Disassembly still renders the base mnemonic plus imm8, so P12's criterion "disassembly text can reassemble to the same bytes" is unaffected; aliases only go in, never out.
+- **D5 Diagnostics and listing keep the alias as written**. Errors point at the alias written in the source, and the listing's source column is not rewritten; CPU gating reuses the base instruction's `sse`/`sse2` markers, adding no codes (reusing the existing `AS` insufficient-capability diagnostic).
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Reason for rejection |
 | --- | --- |
-| 在 `insns.dat` 加 20 行、给 `gen_insn_tables.py` 加「隐含立即数」规格 | 编码规格要新增字段与分派分支，只服务 20 条；违反最小改动，且生成器改动会波及全部 2465 个形式 |
-| 先补 `movsx`/`movzx` 族 | `movsx ax, al` 的短形式择优属另一类改动（编码长度选择），与别名入口无关；混在一张卡里会同时改两处判据 |
-| 补 350 个 VEX/EVEX 新指令 | 多为 FP16/BF16 等新扩展，需新类型词与 CPU 特性；一条一条定判据的工作量远超本批，须单独审计与 ADR |
-| 在反汇编侧也输出别名 | 会改变 P12 既有往返判据覆盖的文本形态，且别名与基础形式同编码时产生二义；无收益 |
+| Add 20 lines to `insns.dat` and an "implicit immediate" spec to `gen_insn_tables.py` | The encoding spec would need new fields and dispatch branches serving only 20 entries; violates minimal change, and a generator change touches all 2465 forms |
+| Add the `movsx`/`movzx` family first | Short-form selection for `movsx ax, al` is a different class of change (encoding-length selection), unrelated to the alias entry point; mixing them in one card would change two criteria at once |
+| Add the 350 new VEX/EVEX instructions | Mostly FP16/BF16 and other new extensions needing new type words and CPU features; qualifying them one by one far exceeds this batch and needs a separate audit and ADR |
+| Also emit aliases on the disassembly side | Would change the text shape covered by P12's existing round-trip criterion, and aliases share encodings with base forms, creating ambiguity; no benefit |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**：以极小的源码层改动补上 20 个常用 SIMD 助记符，判据可复现（60/60 实测），不动指令表与反汇编，风险局限在 `lang_asm.c` 分派点。
+**Positive**: adds 20 common SIMD mnemonics with a minimal source-level change, criteria reproducible (60/60 measured), no change to the instruction table or disassembly, risk confined to the dispatch point in `lang_asm.c`.
 
-**负面**：别名表与基础表存在两份名字来源；将来若改基础指令的 imm8 语义，必须同步别名表，否则会静默编出不同谓词。复审触发：基础 `cmpps/pd/ss/sd` 的编码或 CPU 门控改动时，本表须逐条重验。
+**Negative**: the alias table and base table create two sources of names; if the base instruction's imm8 semantics change later, the alias table must change in sync or a different predicate would be silently assembled. Review trigger: when the encoding or CPU gating of the base `cmpps/pd/ss/sd` changes, this table must be re-verified item by item.
 
-**验收**：预探针的 60 条三模式用例全部转为判据用例；现行三判据（语法矩阵 / 宏矩阵 / 语料）与 CTest 全绿、构建零 warning。
+**Acceptance**: all 60 three-mode probe cases become criterion cases; the current three criteria (syntax matrix / macro matrix / corpus) and CTest all green, with zero build warnings.
