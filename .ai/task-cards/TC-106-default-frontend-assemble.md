@@ -144,8 +144,8 @@ related_inv: [INV-01, INV-07]
   `03 eb fd`）、CTest `golden_cli_default_derives_bin`。
 - 文档：ADR-0072（新增）、ADR-0071 D2 加注并升 0.2、`adr/README`（0.81，
   0071 状态注明 D2 被取代 + 0072 行）、`keywords` §7、`syntax` §9.5 / §9.5.2 /
-  开头说明、`05-high-level-design`（公共 API 与 CLI 段）、`03-requirements`
-  FR-101、`07-traceability`、`guide-user-manual` 1.1、`development-status`
+  开头说明、`high-level-design`（公共 API 与 CLI 段）、`requirements`
+  FR-101、`traceability`、`guide-user-manual` 1.1、`development-status`
   第 67 条、`development-log` 新章、`test-cases.cmake` 五条说明。
 
 验证：Debug / Release 均 **274/274**（37.75 s / 36.14 s）；`unit_tests.py`

@@ -175,8 +175,8 @@ start:
   `INLINE_TEST_CLASSES`；golden 新增 `golden_times_mbr`、`golden_times_mbr_grow`、
   `golden_times_forward_ref`（`run_fail`，`PASS_REGULAR_EXPRESSION
   "AS242.+later' is not defined yet"`）。
-- 文档：ADR-0073（新增，v0.2）、`adr/README`（0.82）、`03-requirements` FR-102
-  置 `已实现`、`07-traceability` 同步、`syntax-v0.1` §9.2（`$$` / `times` 两条，
+- 文档：ADR-0073（新增，v0.2）、`adr/README`（0.82）、`requirements` FR-102
+  置 `已实现`、`traceability` 同步、`syntax-v0.1` §9.2（`$$` / `times` 两条，
   并改写 `resb` 那条指明分工）、`keywords` 前端能力清单、`guide-user-manual`
   §9.3 与 A.5（删掉「不支持 `times`」的旧说明）。
 

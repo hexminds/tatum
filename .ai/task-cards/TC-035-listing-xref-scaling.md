@@ -47,7 +47,7 @@ related_inv: [INV-01]
     `qsort`（键 `(min_line, first_seen)`）；删掉组内行号查重与逐组 `qsort`。
 - `tests/unit/test_lang_asm.c`：大规模 xref 的顺序与去重回归（同一行引用
   两个符号的并列顺序、重复引用不重复出现、组内行号升序）。
-- 文档：ADR-0034 与索引、FR-83、`07-traceability`、`design-object-files.md`
+- 文档：ADR-0034 与索引、FR-83、`traceability`、`design-object-files.md`
   （若清单段有描述）、`development-{status,log}`、`plan/roadmap.md`、
   `.ai/sessions/`。
 

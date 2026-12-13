@@ -104,7 +104,7 @@ L1。新增指南与站点入口，不改语言行为、公共 API/CLI、诊断�
 - [x] 每个关键步骤有命令、预期结果与交付物
 - [x] 30 天计划逐日可执行，含每周验收
 - [x] 外部贡献的许可边界写清，不误导
-- [x] 00-index、README、站点导航与侧栏已接入
+- [x] index、README、站点导航与侧栏已接入
 - [x] 文档门禁、站点构建与链接检查全绿
 
 ## 需要同步的文档
@@ -119,7 +119,7 @@ L1。新增指南与站点入口，不改语言行为、公共 API/CLI、诊断�
 ## 实际改动 / 偏离项（完成后填写）
 
 已按方案新增 `docs/onboarding/` 五篇与 `CONTRIBUTING.md`，`guide-onboarding`
-改为入口页，00-index/README/站点导航与侧栏接入。外部贡献按许可写为
+改为入口页，index/README/站点导航与侧栏接入。外部贡献按许可写为
 「未授权只读 / 获授权后执行」两条路径，未虚构 CLA/PR 流程。无偏离。
 验证：`check_docs.py` OK（194 docs / 128 ADRs / 29 indexed）；
 `gen_test_docs --check` OK（285 用例）；`doc_version --check` OK（4 份

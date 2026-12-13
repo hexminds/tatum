@@ -109,7 +109,7 @@ related_inv: [INV-01, INV-02]
 - [x] 红阶段：`check_context_budget.py` 对 230 KB status 报超限
 - [x] 绿阶段：瘦身后 `check_context_budget.py` 全绿
 - [ ] 按 `AGENTS.md` §2.2「纯文档/注释」行执行（文档检查；不重跑构建与 ctest）
-- [x] 受控文档均已升版（status / log / 00-index / ai-workflow / session-handoff）
+- [x] 受控文档均已升版（status / log / index / ai-workflow / session-handoff）
 - [ ] 提交信息含 `docs(context): TC-238 …`（本轮无提交授权，未提交）
 
 ## 实际改动 / 偏离项

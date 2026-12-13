@@ -80,7 +80,7 @@ related_inv: INV-01
 - 新增 `docs/adr/0203-external-tool-bug-log-location.md` 并登记 ADR 索引。
 - 历史记录（`development-log`、既有 ADR、既有交接）按 ADR-0203 不回写；
   本次迁移在编年新增条目。
-- 版本：AGENTS 0.11、00-index 0.46、ADR 索引 1.133、审计 0.5、
+- 版本：AGENTS 0.11、index 0.46、ADR 索引 1.133、审计 0.5、
   design-insn-tables 0.126、ai-workflow 0.11、session-handoff 0.7、
   tdd-policy 0.9、sources 0.14、testing 0.36、development-log 0.366。
 - 验证：`check_docs`、`doc_version --check`、`gen_test_docs --check`、

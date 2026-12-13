@@ -54,7 +54,7 @@ related_inv: [INV-01]
   `test_lang_asm`/`test_lang_obj` 五处的辅助函数）各建一个整份单测共用的池。
 - `src/CMakeLists.txt`：加 `lang_pool.c`。
 - 文档：`design-text-pool.md`（新增，06 组）、ADR-0037 与索引、FR-86、
-  `07-traceability`、`00-index`、`development-{status,log}`、`plan/roadmap.md`、
+  `traceability`、`index`、`development-{status,log}`、`plan/roadmap.md`、
   `.ai/sessions/`。
 
 ## 验收

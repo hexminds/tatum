@@ -150,7 +150,7 @@ related_inv: [INV-01, INV-06, INV-07]
 | `tests/unit/test_exec.c` | 新增 `memory_and_flag_accessors` 一组断言（153→164 checks） |
 | `tests/unit_tests_dbg.py` | 新增 8 个黑盒用例（54→62）；两处既有用例的越界地址按新契约改为 `0x10000` |
 | `tests/test-cases.cmake` | `unit_dbg` 的 PURPOSE 增补 E/P/F 与 D 数据源说明 |
-| 文档 | ADR-0113（Proposed→Accepted）、ADR 索引升 1.34、设计文档升 0.5、REF-DBG 升 0.21、00-index 升 0.30、status 升 2.56、log 升 0.239、会话 SESSION-20261129-08、生成物 `diagnostics.md`/`test-cases.md` 重生成 |
+| 文档 | ADR-0113（Proposed→Accepted）、ADR 索引升 1.34、设计文档升 0.5、REF-DBG 升 0.21、index 升 0.30、status 升 2.56、log 升 0.239、会话 SESSION-20261129-08、生成物 `diagnostics.md`/`test-cases.md` 重生成 |
 
 ### 偏离项
 

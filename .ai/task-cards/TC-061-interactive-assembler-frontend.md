@@ -141,7 +141,7 @@ Non-goals）、对象格式输出（交互器只按 flat binary 语义）、`cpu
 - [x] `A` 模式逐行回显 `地址/字节/源码`，空行退出；错误行回滚后可继续
 - [x] `D`/`O`/`B`/`W`/`Q`/`?`/`U` 行为与 ADR-0052 §2 D4 一致
 - [x] `tatum` 侧产物与既有 Golden **零变化**，全量 ctest 全绿
-- [x] 五道文档门禁全绿；`09-operations`、`testing`、`reference/tatum-dbg.md`、
+- [x] 五道文档门禁全绿；`operations`、`testing`、`reference/tatum-dbg.md`、
       `roadmap`、`status`、`log`、`test-cases.md` 同步
 - [x] ADR-0052 与实现一致，偏离项记在本卡
 

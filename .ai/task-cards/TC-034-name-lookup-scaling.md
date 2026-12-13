@@ -43,7 +43,7 @@ related_inv: [INV-01]
   与 `asm_finalize_obj` 的重定位循环改用排序表 + `bsearch`。
 - `tests/unit/test_lang_asm.c`：符号顺序/重定位下标不变的正例（大输入），
   以及 symtab 扩容后仍能查到早期符号的用例。
-- 文档：ADR-0033 与索引、FR-82、`07-traceability`、
+- 文档：ADR-0033 与索引、FR-82、`traceability`、
   `design-*`（若涉及）、`development-{status,log}`、`plan/roadmap.md`、
   `.ai/sessions/`。
 

@@ -46,7 +46,7 @@ related_inv: [INV-01, INV-03]
 - `tests/unit/test_lang_asm.c`：`xchg` 三档（16/32/64）短形式与
   `xchg bx, cx` 的反例；`les`/`lds` 显式宽度的正负例；清单 `seg:off` 断言。
 - `tests/golden/expected/*`：受 `seg:off` 影响的期望文件。
-- 文档：ADR-0030 与索引、`syntax` §9.7、FR-79、`07-traceability`、
+- 文档：ADR-0030 与索引、`syntax` §9.7、FR-79、`traceability`、
   `design-insn-tables.md`（若形式数变化需记一笔）、`development-{status,log}`、
   `plan/roadmap`。
 

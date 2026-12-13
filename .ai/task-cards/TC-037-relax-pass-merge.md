@@ -49,7 +49,7 @@ related_inv: [INV-01]
 - `tests/unit/test_lang_asm.c`：无分支 + 有分支 + 清单 + xref 的组合回归；
   分支需升级（rel8 → rel32）时第二趟字节与第一趟布局一致的回归。
 - 文档：`design-assembler-passes.md`（新增，06 组）、ADR-0036 与索引、
-  FR-85、`07-traceability`、`00-index` 06 行、`development-{status,log}`、
+  FR-85、`traceability`、`index` 06 行、`development-{status,log}`、
   `plan/roadmap.md`、`.ai/sessions/`。
 
 ## 验收

@@ -65,7 +65,7 @@ related_inv: [INV-01, INV-02]
 - `tests/unit/test_lang_asm.c`：上表逐项正负例（含 `[rsp*2]`、
   `[rax + rbx*3]` 的反例）。
 - 文档：ADR-0032 与索引、`syntax` §9.3/§9.6/§9.7、
-  `design-insn-tables.md`（形式数 + 实施记录）、FR-81、`07-traceability`、
+  `design-insn-tables.md`（形式数 + 实施记录）、FR-81、`traceability`、
   `development-{status,log}`、`plan/roadmap.md`、`.ai/sessions/`。
 
 ## 验收

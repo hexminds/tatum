@@ -320,7 +320,7 @@ if(Python3_Interpreter_FOUND)
     endif()
 
     # 文档框架一致性：frontmatter 字段与取值、doc_id 唯一性、ADR 编号
-    # 连续性与索引覆盖、相对链接有效性、00-index 登记完整性；并自检
+    # 连续性与索引覆盖、相对链接有效性、index 登记完整性；并自检
     # 校验逻辑本身能检出注入的错误。
     add_test(NAME check_docs
         COMMAND ${Python3_EXECUTABLE}

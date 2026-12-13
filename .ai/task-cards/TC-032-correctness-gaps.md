@@ -72,7 +72,7 @@ related_inv: [INV-01, INV-03]
   `.data` 8、`dq` 单独一条）。
 - 文档：ADR-0031 与索引、`syntax` §2.4/§9.2/§9.6/§9.7、
   `design-object-files.md` D5、`design-insn-tables.md`（形式数）、
-  FR-80、`07-traceability`、`development-{status,log}`。
+  FR-80、`traceability`、`development-{status,log}`。
 
 ## 验收
 

@@ -50,7 +50,7 @@ related_inv: [INV-01]
 - 单测：**未改**——原计划要改的「parse 后立即 `tokvec_free`」在 TC-038 后已无
   此写法（各单测都以 `lang_module_free` 收尾），实际零改动即为证据。
 - 文档：ADR-0038 与索引、`design-text-pool.md` §2/§2.3/§2.4 更新生命周期、
-  FR-87、`07-traceability`、`00-index`、`development-{status,log}`、
+  FR-87、`traceability`、`index`、`development-{status,log}`、
   `plan/roadmap.md`（P14 标为已落地）。
 
 ## 验收

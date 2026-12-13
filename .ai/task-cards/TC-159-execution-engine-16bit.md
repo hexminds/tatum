@@ -124,7 +124,7 @@ DB012 属用户可见诊断接口，按 `process/change-control.md` 同步文档
   `tests/unit_tests_dbg.py` 增 4 例；`docs/test-cases.md` 重生成（285 条）。
 - 受控文档：`design-execution-engine.md` 0.2（T 的输出改为「反汇编行 +
   固定字段摘要行」，实现前先改方案）、`tatum-dbg.md` 0.19、STATUS 2.54、
-  LOG 0.237、00-index 0.29、adr/README 1.33、CHARTER 0.5、ADR-0052 0.2、
+  LOG 0.237、index 0.29、adr/README 1.33、CHARTER 0.5、ADR-0052 0.2、
   ADR-0112 0.2、roadmap 0.99。
 - 偏离：无。`G`、32/64 位执行、向量与 I/O 按 ADR-0112 §2 第 4 条留
   TC-160 / 新 ADR，未在本卡实现。

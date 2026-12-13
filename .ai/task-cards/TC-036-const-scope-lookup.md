@@ -45,7 +45,7 @@ related_inv: [INV-01]
   - `scope_define`：追加后维护索引，第 17 项起建表。
 - `tests/unit/test_lang_exec.c`：大作用域（>16 常量）的查找与重复定义回归、
   嵌套遮蔽回归、`#local` 新鲜名仍生效。
-- 文档：ADR-0035 与索引、FR-84、`07-traceability`、
+- 文档：ADR-0035 与索引、FR-84、`traceability`、
   `development-{status,log}`、`plan/roadmap.md`、`.ai/sessions/`。
 
 ## 验收

@@ -72,7 +72,7 @@ tatum 重新汇编出相同字节（ADR-0053 D3）。
 - `tests/unit_tests_disasm.py`（golden 往返会自动受益，无需改）
 - 文档：`design-disassembler.md`（§7 批次表、§7.2 EVEX 落地语义）、
   `plan/roadmap`、`development-status`、`development-log`、
-  `reference/tatum-dbg.md`、`09-operations`
+  `reference/tatum-dbg.md`、`operations`
 
 ## 测试计划
 

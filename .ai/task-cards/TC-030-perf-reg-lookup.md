@@ -53,7 +53,7 @@ related_inv: [INV-01, INV-03]
   `regs.dat` 里的名字全部能查到、大小写混写等价、非寄存器标识符
   返回假（`xchg al, bl` 一类既有用例已覆盖正向路径）。
 - 文档：ADR-0029 与索引、`operations.md`（测量口径）、NFR-07、
-  `07-traceability`、`development-status`、`development-log`、
+  `traceability`、`development-status`、`development-log`、
   `plan/roadmap`（F 组收口）。
 
 ## 验收

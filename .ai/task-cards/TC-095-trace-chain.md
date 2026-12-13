@@ -58,7 +58,7 @@ L2：改 `%line` 产物契约（尾随字段数量可变）与 `-l` 的生成物
 - `line_markers` / `rep_line_markers` 两份 golden 重生成（后者由一条标记
   变两条）；单测补链/截断/`@` 校验/in_macro/xref 排序；Debug/Release ctest
   各 262/262；七道门禁全绿；`syntax` §9.5.1/§9.7、`keywords.md`、
-  `05-high-level-design`、`language-spec`、手册 md/tex、FR-94、traceability
+  `high-level-design`、`language-specification`、手册 md/tex、FR-94、traceability
   同步。
 
 ## 实际改动 / 偏离项（完成后填写）

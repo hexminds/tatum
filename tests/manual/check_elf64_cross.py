@@ -13,7 +13,7 @@ shndx/值）与重定位（类型/加数）的语义一致性。
     tatum 写 `type f function`，NASM 只能写 `global f:function`），
     缺省时两侧共用同一份源。
 
-    tatum 可执行文件默认取 `build/bin/Debug/tatum.exe`（09-operations §2
+    tatum 可执行文件默认取 `build/bin/Debug/tatum.exe`（operations §2
     的通用路径）；本机开发树可用环境变量 `TATUM_EXE` 覆盖，例如
     `TATUM_EXE=temp/build-v2/bin/Debug/tatum.exe`。
 

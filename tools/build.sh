@@ -6,7 +6,7 @@
 # 重链接 16 个单测可执行文件与 tatum（每条 1–3 分钟）。实测串行 54 分 51 秒、
 # 6 路并行 12 分 29 秒。构建并行度默认 6、ctest 并行度默认 16，与环境清理
 # 一起写死在这里，免得每次手敲 export 漏一条就退回到一小时。
-# 口径与坑见 docs/09-operations.md §2、§3。
+# 口径与坑见 docs/operations.md §2、§3。
 #
 # 用法：
 #   tools/build.sh                          # Debug 全量（默认）
@@ -47,7 +47,7 @@ ASAN=0
 JOBS=${CMAKE_BUILD_PARALLEL_LEVEL:-6}
 CTEST_JOBS=${CTEST_PARALLEL_LEVEL:-16}
 
-# 构建目录只有一个：`build/`（与 docs/09-operations.md §2 的原始命令一致）。
+# 构建目录只有一个：`build/`（与 docs/operations.md §2 的原始命令一致）。
 # 默认生成器是 VS 多配置树，Debug 与 Release 的产物落在同一棵树的
 # `bin/<Config>/` 与 `tests/unit/<Config>/` 下，所以两种配置共用一个目录，
 # 不需要（也不该）按配置分树——分树只会在 cmake/ctest 命令里多出一层
@@ -96,7 +96,7 @@ find_tool() {
     fi
 
     printf '找不到 %s：PATH 里没有，VS 安装目录下也没有。\n' "$name" >&2
-    printf '见 docs/09-operations.md §3「cmake / ctest 报 command not found」。\n' >&2
+    printf '见 docs/operations.md §3「cmake / ctest 报 command not found」。\n' >&2
     return 1
 }
 
@@ -148,7 +148,7 @@ for cfg in $CONFIGS; do
             printf '==> 配置 ASan 树 %s（-DTATUM_SANITIZE=address）\n' "$dir"
             "$CMAKE" -S "$REPO_ROOT" -B "$dir" -DTATUM_SANITIZE=address
         else
-            printf '构建目录 %s 未配置。先按 docs/09-operations.md §2 跑一次 cmake -S . -B %s。\n' \
+            printf '构建目录 %s 未配置。先按 docs/operations.md §2 跑一次 cmake -S . -B %s。\n' \
                 "$dir" "$dir" >&2
             exit 1
         fi

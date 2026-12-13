@@ -1,10 +1,10 @@
 ---
 title: Onboarding Guide
 doc_id: GUIDE-ONBOARDING
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-13
 category: guide
 source_of_truth: false
 ---
@@ -67,8 +67,8 @@ skip steps or hide the problem by changing compiler options.
 | --- | --- | --- |
 | Developer `D` | This page → `onboarding/01` → `03` → `02` → `testing` | Make an L0 documentation fix, then pick up an L1 card |
 | Test `T` | This page → `onboarding/01` → `testing` → `02` → `03` | Run CTest in both configurations and add a negative-case assertion |
-| Architecture/review `ARCH`/`REV` | This page → `onboarding/03` → `02` → `01-charter` → `05` → `adr/` | Review an ADR and write its impact and rejection points |
-| Docs/release `DOC`/`REL` | This page → `onboarding/01` → `02` → `09` → `00-index` | Run the document gates and fix an index gap |
+| Architecture/review `ARCH`/`REV` | This page → `onboarding/03` → `02` → `charter` → `high-level-design` → `adr/` | Review an ADR and write its impact and rejection points |
+| Docs/release `DOC`/`REL` | This page → `onboarding/01` → `02` → `operations` → `index` | Run the document gates and fix an index gap |
 | External collaborator `CONTRIB` | This page → `CONTRIBUTING` → `onboarding/02` §9 → `01` | Confirm authorization first, then execute the card |
 
 Responsibilities and decision rights are in [`roles.md`](./roles.md).

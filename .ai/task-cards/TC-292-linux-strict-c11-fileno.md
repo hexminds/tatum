@@ -181,7 +181,7 @@ Ubuntu 26.04.1 / GCC 15.2.0 上按项目既定配置（`-std=c11`，
       全量 ctest + `check_insn_tables` + 三道文档门禁 + `git diff --check`
 - [x] 生成物未被手改，`check_insn_tables.py`（18 invalid / 12 valid
       rows）与 Golden/matrix 均通过
-- [x] 受控文档各升一轮 `+0.1`（09-operations 0.38→0.39、
+- [x] 受控文档各升一轮 `+0.1`（operations 0.38→0.39、
       status 2.193→2.194、log 0.374→0.375）
 - [x] 提交信息含 type 前缀与 TC-292 / BUG-052 / INV-08 锚点
 - [x] 无新增编译警告（既有 56/374 条 pedantic/wcomment/woverflow

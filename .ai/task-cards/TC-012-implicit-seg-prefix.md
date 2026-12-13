@@ -227,7 +227,7 @@ ds cmpsb        → 3E A6
 - `tests/compare_nasm/nasm_diff.py`：+7 例（6 条 `same` + `cs stosb` 登记
   `tatum_err`）。
 - `tests/compare_nasm/iced_check.py`：源侧与解码侧的前缀剥离表加入段寄存器名。
-- 文档：`syntax` §9.6/§9.7、`03-requirements` FR-73、`07-traceability`、
+- 文档：`syntax` §9.6/§9.7、`requirements` FR-73、`traceability`、
   `adr/README` 索引、`development-status`、`development-log`、`bug-log`
   BUG-018 追记；新建 ADR-0013（Accepted）。
 

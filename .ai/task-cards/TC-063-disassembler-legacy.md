@@ -49,7 +49,7 @@ related_inv: [INV-01]
 - `tests/unit_tests_dbg.py`（`U` 的黑盒用例）
 - `tests/test-cases.cmake`（用例说明）
 - 文档：`design-disassembler.md`（本文已建）、`adr/0053`、`adr/README`、
-  `00-index`、`05-high-level-design`、`09-operations`、`reference/tatum-dbg.md`、
+  `index`、`high-level-design`、`operations`、`reference/tatum-dbg.md`、
   `plan/roadmap`、`development-status`、`development-log`、`test-cases.md`
 
 ## 测试计划

@@ -1,7 +1,7 @@
 name: ci
 
 # 只负责产品源码：编译 + 完整 ctest。文档校验由 docs-ci 负责，站点发布见
-# docs/09-operations.md §5.1（统一发布到 hexminds.com，不依赖 Actions）。
+# docs/operations.md §5.1（统一发布到 hexminds.com，不依赖 Actions）。
 on:
   push:
     branches: [master]

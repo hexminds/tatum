@@ -53,7 +53,7 @@ related_inv: [INV-01, INV-03, INV-06]
 - `tests/unit/test_lang_asm.c`：TC-028 段（4 正例 + 3 负例），并把既有
   `far pointer operands must be constants` 断言改成新文案。
 - 文档：ADR-0027 与索引、`syntax` §9.7、FR-67 改写 + FR-77、
-  `07-traceability`、用户手册 `.md`/`.tex` 的错误表、`development-status`
+  `traceability`、用户手册 `.md`/`.tex` 的错误表、`development-status`
   的缺口表与关键数字、`development-log`、`plan/roadmap`。
 
 ## 验收

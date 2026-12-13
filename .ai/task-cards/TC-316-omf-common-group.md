@@ -43,7 +43,7 @@ L2：改变链接器布局与公共符号回填语义，属链接行为可见变
 - `tests/unit/test_link_omf.c`：新增唯一组与多组两个用例。
 - `tests/link/fixtures/omf16_group_common.asm`、`tests/link/dos_omf_e2e.py`：
   新增组 + 公共 e2e。
-- 文档：ADR-0223、ADR 索引、design-linker、guide、09-operations、
+- 文档：ADR-0223、ADR 索引、design-linker、guide、operations、
   development-status/log、test-cases（生成）。
 
 ### 2. 取向

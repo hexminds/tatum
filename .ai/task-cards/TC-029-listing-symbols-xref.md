@@ -62,7 +62,7 @@ start                9
   与 xref 的正例（含局部标签、`org`、多段、无符号文件）、`-l` 未开启时
   无额外输出。
 - 文档：ADR-0028 与索引、`syntax` §9.7 清单段、FR-78、
-  `07-traceability`、用户手册 `.md`/`.tex` 的 `-l` 一节、
+  `traceability`、用户手册 `.md`/`.tex` 的 `-l` 一节、
   `development-status`、`development-log`、`plan/roadmap`。
 
 ## 验收

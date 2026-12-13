@@ -42,7 +42,7 @@ __pycache__/
 /.trae-html-share-packages/
 
 # AI 工具运行时目录：工作区记忆与跨仓来单，属本机上下文，不入库
-# （其中确有跨会话价值的环境结论，已落到 docs/09-operations.md §3）
+# （其中确有跨会话价值的环境结论，已落到 docs/operations.md §3）
 /.workbuddy/
 
 # LaTeX 编译产物（latex-templates/ 只提交源文件 *.tex 与 *.sty）

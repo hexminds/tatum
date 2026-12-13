@@ -51,7 +51,7 @@ L2：改变 `-f omf` 的记录序列（语言可见输出字节）并新增链�
 - `tests/test-cases.cmake`、`docs/test-cases.md`（生成）、
   `docs/diagnostics.md`（生成）：同步用例说明与诊断文案。
 - 文档：ADR-0223、ADR 索引、design-object-files、design-linker、
-  05-high-level-design、testing、development-status/log。
+  high-level-design、testing、development-status/log。
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡。
 
 ### 2. 取向

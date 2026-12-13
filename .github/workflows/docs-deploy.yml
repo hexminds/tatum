@@ -5,7 +5,7 @@ name: docs-deploy
 # 互不影响）。站点以根路径部署，base 保持默认的 /。
 #
 # 非默认发布路径：文档中心统一发布到 hexminds.com，见
-# docs/09-operations.md §5.1。本工作流只保留手动触发作为备用；
+# docs/operations.md §5.1。本工作流只保留手动触发作为备用；
 # Actions 账单/限额不影响发布，也不作为发布成功的判据。
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           eval "$(ssh-agent -s)"
           ssh-add ~/.ssh/deploy_key
-          # 首次部署用 keyscan 记录主机指纹（TOFU）；更严格的核对流程见主站 docs/08-deployment.md §5
+          # 首次部署用 keyscan 记录主机指纹（TOFU）；更严格的核对流程见主站 docs/operations.md §5
           ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
           ssh -p "$PORT" "$SSH_USER@$SSH_HOST" "mkdir -p '$DEPLOY_DEST'"
           rsync -az --delete -e "ssh -p $PORT" website/.vitepress/dist/ "$SSH_USER@$SSH_HOST:$DEPLOY_DEST"

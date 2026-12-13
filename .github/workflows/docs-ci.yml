@@ -1,7 +1,7 @@
 name: docs-ci
 
 # 文档与站点在 PR 和非 master 分支上的校验；文档中心发布见
-# docs/09-operations.md §5.1（统一发布到 hexminds.com，不依赖 Actions）。
+# docs/operations.md §5.1（统一发布到 hexminds.com，不依赖 Actions）。
 on:
   pull_request:
     paths:
