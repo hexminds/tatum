@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.170
+version: 0.171
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-15
 source_of_truth: true
 ---
 
@@ -35,6 +35,7 @@ source_of_truth: true
 | P8 | 指令集覆盖扩展与指令表基础设施收尾 | 已稳定 |
 | P9 | 目标文件输出 | 已完成（`-f elf64` / `-f win64` / `-f macho64` 与符号 `type` 全部落地） |
 | P10 | 32 位目标文件输出 | 已完成（`-f elf32` / `-f win32` / `-f macho32`，格式强制对应位宽） |
+| P23 | `matum` 全链路自举护航（M1–M4）：端到端自举验证、去 SDK 导入库、COFF64/PE32+ 与 SEH 加固、入库回归矩阵 | 已规划 |
 
 ## 2. 已完成阶段（P8）
 
@@ -1063,3 +1064,14 @@ CLI 诊断现有 7 条失败用例覆盖：缺 lang 前端、
     组扩展族那条 4–6 倍差距已由 TC-090 的 `form_def` 平坦查表吃掉，
     **没有第二个热点藏在后面**（`design-disassembler.md` §8.5/§8.6；
     §8.4 把差距记在 `render_kind4` 名下，已被隔离实验推翻）。再往上走要先说清「输出量本身就是成本」，**先立需求再动**。
+
+## 13. 阶段 P23：`matum` 全链路自举护航（M1–M4）
+
+> 目标：让 `matum` 在不依赖 MSVC `ml64.exe`、`link.exe`、`lib.exe` 及（M2 后）Windows SDK `.lib` 导入库的情况下，使用 `tatum` + `tatum-link` + `tatum-ar` 稳定完成全量测试与 Stage 1 → Stage 2 → 不动点自举。
+
+| 批次 | 范围 | 级别 | 验收标准 |
+| --- | --- | --- | --- |
+| **M1** | 全量自举链路实测与诊断闭环：在 `MATUM_TOOLCHAIN=tatum` 下跑通 `matum` `bootstrap.ps1 -Toolchain tatum` 与全分类测试；记录并修复暴露的汇编/链接缺陷（跨仓问题走 `.ai/inbox/`） | L0/L1 | `bootstrap.ps1 -Toolchain tatum` 一次完成 Stage 1 → Stage 2 且 `stage1.asm == stage2.asm`；`matum` 全量测试 0 回归 |
+| **M2** | 去 Windows SDK `.lib` 依赖（直接 DLL / `.def` 导入）：核查并补全 `src/link/link_import.c` 对系统 DLL 导出表（含转发导出）的直接解析，按需补齐 `.def` / COFF 导入支持 | L1/L2 | 不传入 Windows SDK `LIB` 路径，仅用 `tatum-link` + 系统 DLL 目录即可链接运行 `matum` `stage2.exe` 与测试集 |
+| **M3** | COFF64 / PE32+ 与 SEH 运行期加固：核查 `link_coff.c` / `link_pe.c` 对 `IMAGE_REL_AMD64_*`（`ADDR32NB`/`SECREL`/`SECTION`）、大对象合并及 `.pdata`/`.xdata` 异常目录生成的处理 | L1 | Debug / Release 全量 `ctest` 通过；SEH 展开与跨段重定位用例覆盖 `matum` 规模对象 |
+| **M4** | 入库回归矩阵与文档同步：将 M1–M3 暴露的代表性 MASM/COFF64/PE32+ 模式沉淀为 `tests/` 单元与 Golden 用例；同步中英文文档 | L0 | 全部文档门禁（`check_docs.py`、`doc_version.py --check`、`gen_ai_index.py --check`）与 Debug/Release `ctest` 全绿 |

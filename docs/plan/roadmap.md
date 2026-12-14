@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.170
+version: 0.171
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -35,6 +35,7 @@ language behavior is governed by design documents such as `../syntax-v0.1.md`.
 | P8 | Instruction-set coverage expansion and instruction-table infrastructure close-out | Stable |
 | P9 | Object file output | Complete (`-f elf64` / `-f win64` / `-f macho64` and symbol `type` all landed) |
 | P10 | 32-bit object file output | Complete (`-f elf32` / `-f win32` / `-f macho32`, each format forcing the matching bit width) |
+| P23 | `matum` full-chain self-hosting support (M1–M4): end-to-end verification, SDK-free DLL/.def imports, COFF64/PE32+ & SEH hardening, regression matrix | Planned |
 
 ## 2. Completed Phase (P8)
 
@@ -1063,3 +1064,16 @@ with no schedule promised, each needing its own design document before it starts
     §8.4 attributed the gap to `render_kind4`, which the isolation experiment overturned). Going further
     first requires arguing that "output volume is itself the cost" — **establish the requirement before
     touching it**.
+
+## 13. Phase P23: `matum` Full-Chain Self-Hosting Support (M1–M4)
+
+> Goal: enable `matum` to pass its full test suite and reach Stage 1 → Stage 2 → fixed-point
+> self-hosting using `tatum` + `tatum-link` + `tatum-ar` without MSVC `ml64.exe`, `link.exe`,
+> `lib.exe`, or (after M2) Windows SDK `.lib` import libraries.
+
+| Batch | Scope | Level | Acceptance Criteria |
+| --- | --- | --- | --- |
+| **M1** | End-to-end self-hosting & diagnostic closure: run `matum` `bootstrap.ps1 -Toolchain tatum` and full `test.ps1` categories under `MATUM_TOOLCHAIN=tatum`; log & fix any assembler/linker bugs (cross-repo issues via `.ai/inbox/`) | L0/L1 | `bootstrap.ps1 -Toolchain tatum` completes Stage 1 → Stage 2 with `stage1.asm == stage2.asm`; zero regressions across `matum` test categories |
+| **M2** | SDK-free Windows DLL / `.def` imports: audit and complete direct system DLL export parsing (including forwarded exports) in `src/link/link_import.c`, plus `.def` / COFF import support if needed | L1/L2 | `tatum-link` links `matum` `stage2.exe` and test binaries using system DLLs without Windows SDK `LIB` `.lib` files |
+| **M3** | COFF64 / PE32+ & SEH runtime hardening: audit `IMAGE_REL_AMD64_*` (`ADDR32NB`/`SECREL`/`SECTION`), large-object section merging, and `.pdata`/`.xdata` Exception Directory emission in `link_coff.c` / `link_pe.c` | L1 | Debug & Release `ctest` pass; SEH unwind and cross-section relocation tests cover `matum`-scale objects |
+| **M4** | Regression matrix & documentation sync: distill representative MASM/COFF64/PE32+ patterns from M1–M3 into `tests/` unit and Golden cases; synchronize EN/ZH docs | L0 | All doc gates (`check_docs.py`, `doc_version.py --check`, `gen_ai_index.py --check`) and Debug/Release `ctest` pass |
