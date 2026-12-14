@@ -1,56 +1,56 @@
 ---
-title: "P20 第二十四批：零扩展部分向量拷贝"
+title: "P20 Batch 24: Zero-extending partial vector copy"
 adr_id: ADR-0145
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0145 P20 第二十四批：零扩展部分向量拷贝
+# ADR-0145 P20 Batch 24: Zero-extending partial vector copy
 
-- **状态**：Accepted（2026-12-01T01:44:48+08:00，用户确认「按方案开工」：四行数据 + 一条 xref，全部挂现有 `avx10-2`；掩码 VMOVW 另批）
-- **日期**：2026-12-01
-- **影响范围**：`tools/insns.dat`、`tools/xref_access.dat`、`src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、`docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`docs/adr/README.md`、`.ai/sessions/`
-- **相关**：INV-02 / INV-04（生成物与首匹配）、ADR-0002（行序即语义）、ADR-0054（取证层级）、ADR-0115 D5（候选不等于缺陷）、ADR-0133（EVEX M5/M6）、ADR-0136（AVX10 键分工）、ADR-0144（上一批）
+- **Status**: Accepted (2026-12-01T01:44:48+08:00, user confirmed "start work per the plan": four data rows plus one xref, all under the existing `avx10-2`; masked VMOVW in a separate batch)
+- **Date**: 2026-12-01
+- **Scope**: `tools/insns.dat`, `tools/xref_access.dat`, `src/lang_insn_tables.h` (regenerated), `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/syntax-v0.1.md`, `docs/design-insn-tables.md`, `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`, `docs/comparison/nasm-insn-coverage-audit-2026-11.md`, `docs/adr/README.md`, `.ai/sessions/`
+- **Related**: INV-02 / INV-04 (generated artifact and first-match), ADR-0002 (row order is semantics), ADR-0054 (evidence hierarchy), ADR-0115 D5 (candidate does not equal defect), ADR-0133 (EVEX M5/M6), ADR-0136 (AVX10 key division), ADR-0144 (previous batch)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-审计报告的 138 条候选里有两条属于同一族：`vmovd xmm0, xmm1`（tatum `AS105`：第二操作数必须是 r32/m32）与 `vmovw xmm0, xmm1`（tatum `AS121`：不支持该助记符）。NASM 3.02 手册 F.1.114「AVX10.2 Zero-extending partial vector copy instructions」列出四个形态：`VMOVD xmmreg,xmmrm32`、`VMOVD xmmrm32,xmmreg`、`VMOVW xmmreg,xmmrm16`、`VMOVW xmmrm16,xmmreg`；其中向量目的形式把源操作数的低 32/16 位写入目的向量寄存器并将高位清零。
+Two of the audit report's 138 candidates belong to one family: `vmovd xmm0, xmm1` (tatum `AS105`: the second operand must be r32/m32) and `vmovw xmm0, xmm1` (tatum `AS121`: mnemonic unsupported). NASM 3.02 manual F.1.114 "AVX10.2 Zero-extending partial vector copy instructions" lists four forms: `VMOVD xmmreg,xmmrm32`, `VMOVD xmmrm32,xmmreg`, `VMOVW xmmreg,xmmrm16`, `VMOVW xmmrm16,xmmreg`; the vector-destination forms write the low 32/16 bits of the source into the destination vector register and zero the upper bits.
 
-现有 `insns.dat` 已有 `vmovd xmm,r32/m32` 与 `vmovd r32/m32,xmm` 的 VEX 与 EVEX(66) 行，但**没有**向量源到向量目的的形式；`vmovw` 则完全没有登记。`temp/nasmdoc.txt` 的 F.1.84（AVX-512）与 F.1.103（AVX512-FP16）还列了同字节的 66 形态，其中 VMOVW 向量目的允许 `{k}/{z}`；本批只处理 F.1.114 的无装饰符四形态。
+The current `insns.dat` already has VEX and EVEX(66) rows for `vmovd xmm,r32/m32` and `vmovd r32/m32,xmm`, but **no** vector-source-to-vector-destination form; `vmovw` is not registered at all. F.1.84 (AVX-512) and F.1.103 (AVX512-FP16) of `temp/nasmdoc.txt` also list 66 forms with the same bytes, where VMOVW with a vector destination allows `{k}/{z}`; this batch handles only the four decorator-free forms of F.1.114.
 
-NASM 3.02 `-f bin`、`bits 64` 逐字节实测（本地 `temp/probe-zeroext.py`）：
+NASM 3.02 `-f bin`, `bits 64` byte-for-byte measurements (local `temp/probe-zeroext.py`):
 
-| 源码 | NASM 字节 | 当前 tatum |
+| Source | NASM bytes | Current tatum |
 | --- | --- | --- |
 | `vmovd xmm0, xmm1` | `62 f1 7e 08 7e c1` | `AS105` |
 | `vmovw xmm0, xmm1` | `62 f5 7e 08 6e c1` | `AS121` |
 | `vmovw xmm0, ax` | `62 f5 7d 08 6e c0` | `AS121` |
 | `vmovw ax, xmm0` | `62 f5 7d 08 7e c0` | `AS121` |
-| `vmovd xmm0, eax` | `c5 f9 6e c0`（VEX 短形） | 同字节 |
-| `{evex} vmovd xmm0, eax` | `62 f1 7d 08 6e c0` | 已有 EVEX(66) 行覆盖 |
+| `vmovd xmm0, eax` | `c5 f9 6e c0` (VEX short form) | same bytes |
+| `{evex} vmovd xmm0, eax` | `62 f1 7d 08 6e c0` | covered by existing EVEX(66) row |
 | `vmovd xmm16, xmm31` | `62 81 7e 08 7e c7` | `AS105` |
 | `vmovw xmm16, xmm31` | `62 85 7e 08 6e c7` | `AS121` |
 
-前缀解读：`62 f1` 是 EVEX map 0F，`62 f5` 是 EVEX MAP5（ADR-0133）；P2 的 `7e`/`7d` 分别是 F3/66，W=0、vvvv 保留、P3=`08` 表示无掩码/广播。即向量源形式与 r/m 源形式**靠 pp 区分**，opcode 分别是 `0F:7E` 与 `M5:6E`（装载）/ `M5:7E`（存储），不是新增映射。
+Prefix reading: `62 f1` is EVEX map 0F and `62 f5` is EVEX MAP5 (ADR-0133); `7e`/`7d` in P2 are F3/66 respectively, W=0, vvvv reserved, P3=`08` means no mask/broadcast. In other words vector-source and r/m-source forms are **distinguished by pp**, with opcodes `0F:7E` and `M5:6E` (load) / `M5:7E` (store); this is not a new mapping.
 
-NASM 同时拒绝 `vmovd xmm0{k1},eax`、`vmovd dword [rax]{k1},xmm0`、`vmovw xmm0{k1},xmm1` 与 `vmovw word [rax]{k1},xmm0`（`mask not
-permitted on this operand`），但接受 `vmovw xmm0{k1},ax`
-（`62 f5 7d 09 6e c0`）。本批不覆盖最后这一条，见 §3、§4。
+NASM also rejects `vmovd xmm0{k1},eax`, `vmovd dword [rax]{k1},xmm0`, `vmovw xmm0{k1},xmm1` and `vmovw word [rax]{k1},xmm0` (`mask not
+permitted on this operand`), but accepts `vmovw xmm0{k1},ax`
+(`62 f5 7d 09 6e c0`). The last case is not covered by this batch; see §3 and §4.
 
-## 2. 决策
+## 2. Decisions
 
-### D1 复用现有 `avx10-2` 键，不新增能力键或型号预设
+### D1 Reuse the existing `avx10-2` key, no new capability key or model preset
 
-四个新形式统一挂 `tools/cpus.dat` 已有的 `avx10-2`（父 `avx10-1`，`[isa]` 位序不变）；不改型号预设，不新增诊断码。`tools/cpus.dat` 与 `src/lang_cpu_tables.h` 本批**零改动**。
+All four new forms go under the existing `avx10-2` of `tools/cpus.dat` (parent `avx10-1`, `[isa]` bit order unchanged); no model preset change and no new diagnostic code. `tools/cpus.dat` and `src/lang_cpu_tables.h` have **zero changes** in this batch.
 
-依据是 F.1.114 的特性标记 AVX10_2；VMOVW 在 F.1.103 也以 AVX512FP16 名义出现且字节相同，但同一操作数签名只允许一条 EVEX 行（生成器会拒绝同签名重复），故选一个门控，不写两条同签名键不同的行。`cpu avx10-2` 可用全部四行；只写 `cpu avx512fp16`（或型号预设 `sapphirerapids`）时这四行仍会被门控挡下，记为 §4 的已知代价。
+The basis is the AVX10_2 feature flag of F.1.114; VMOVW also appears under the AVX512FP16 name in F.1.103 with identical bytes, but only one EVEX row is allowed per operand signature (the generator rejects a duplicate signature), so a single gate is chosen rather than two same-signature rows with different keys. `cpu avx10-2` enables all four rows; with only `cpu avx512fp16` (or model preset `sapphirerapids`) the four rows are still gated out, which is recorded as a known cost in §4.
 
-### D2 新增四个数据行
+### D2 Add four data rows
 
-`tools/insns.dat` 在既有 `vmovd` 的 EVEX(66) 行之后追加一行 `vmovd`，随后紧跟新助记符 `vmovw` 的三行（保持助记符连续）：
+Append one `vmovd` row after the existing EVEX(66) row of `vmovd` in `tools/insns.dat`, followed immediately by three rows of the new mnemonic `vmovw` (keeping mnemonics consecutive):
 
 ```
 vmovd       xmm,xmm         EVEX.NM.F3.0F:7E/r.T4      avx10-2
@@ -59,60 +59,60 @@ vmovw       xmm,r16/m16     EVEX.NM.66.M5:6E/r.T2      avx10-2
 vmovw       r16/m16,xmm     EVEX.NM.66.M5:7E/s.T2      avx10-2
 ```
 
-- `xmm` 固定 128 位目的决定 LL=0，不需要 `L0`/`LIG`；`T4`/`T2` 分别对应 32/16 位标量元素；`NM` 表示不收 `{k}/{z}/{1toN}`。
-- `vmovd` 的 r/m32 源继续由既有 `EVEX.NM.66.0F:6E/r.T4` 行承担（`{evex} vmovd xmm0,eax` = `62 f1 7d 08 6e c0`），新行只覆盖向量源；不引入能同时表达 xmm 与 r/m32 的新类型词。
-- 既有 `vmovd` 字节、VEX/EVEX 行序与所有助记符保持原样；新行落在同助记符块内，`forms of '<mn>' must be consecutive` 与同签名歧义校验都要过。反汇编因唯一数据源自动获得四条解码。
+- The fixed 128-bit `xmm` destination determines LL=0, so no `L0`/`LIG` is needed; `T4`/`T2` correspond to 32/16-bit scalar elements; `NM` means `{k}/{z}/{1toN}` are not accepted.
+- The r/m32 source of `vmovd` continues to be handled by the existing `EVEX.NM.66.0F:6E/r.T4` row (`{evex} vmovd xmm0,eax` = `62 f1 7d 08 6e c0`); the new row covers only vector sources, and no new type word that could express both xmm and r/m32 is introduced.
+- Existing `vmovd` bytes, VEX/EVEX row order and all mnemonics stay as they are; the new rows fall inside their own mnemonic block and must pass both `forms of '<mn>' must be consecutive` and the same-signature ambiguity check. Disassembly gains all four decodings automatically from the single data source.
 
-### D3 访存分类只补 `vmovw`
+### D3 Add memory-access classification only for `vmovw`
 
-`tools/xref_access.dat` 已有 `vmovd   w r`，新行沿用不改；新增 `vmovw   w r`（目的整值覆盖写、源只读）一行。若生成器因缺分类拒绝，先核对拼写，不要登记重复的 `vmovd`。
+`tools/xref_access.dat` already has `vmovd   w r`, which the new `vmovd` row reuses unchanged; add one `vmovw   w r` entry (destination fully overwritten, source read-only). If the generator rejects a row for a missing classification, check the spelling first rather than registering a duplicate `vmovd`.
 
-### D4 验证判据
+### D4 Verification criteria
 
-- **红→绿**：先加失败用例并记录红灯，再补数据行；绿阶段单测、矩阵、反汇编全过。
-- `nasm_syntax_matrix`：新增 `tc202-*` 用例覆盖四条形式的寄存器/内存写法（含 `xmm16/xmm31` 高寄存器各一例），期望全部 `same`；另加两条守卫用例确认 `vmovd xmm0,eax` 仍为 VEX `c5 f9 6e c0`、`{evex}` 仍为 `62 f1 7d 08 6e c0`。
-- `test_lang_asm`：逐条断言 §1 的 NASM 字节；负例覆盖 `cpu avx10-2` 之外的能力不足、`vmovd`/`vmovw` 的 zmm/掩码写法被拒、既有默认字节零变化。
-- `test_lang_disasm`：四条新编码各一个 DecCase + 整段往返。
-- 审计重生成并 `--check`：预期候选 138 → **136**（`vmovd
-  xmm0,xmm1` 与 `vmovw xmm0,xmm1` 被覆盖），两侧成功与未定
-  若因模板覆盖范围变化，按脚本权威数字回填，不手填。
-- `check_insn_tables.py`、`check_doc_cpu_names.py`、文档门禁、Debug/Release 构建与全量 CTest（0 warning）；形式 3134 → **3138**、助记符 1512 → **1513**、能力键仍 **81**、`xref_access.dat` 多一行。
+- **Red → green**: add failing cases and record the red stage first, then add data rows; the green stage passes unit tests, matrix and disassembly.
+- `nasm_syntax_matrix`: add `tc202-*` cases covering register and memory forms of all four rows (including one high-register case each for `xmm16/xmm31`), all expecting `same`; add two guard cases confirming that `vmovd xmm0,eax` is still VEX `c5 f9 6e c0` and `{evex}` is still `62 f1 7d 08 6e c0`.
+- `test_lang_asm`: assert the NASM bytes of §1 case by case; negative cases cover insufficient capability outside `cpu avx10-2`, rejection of zmm/mask forms of `vmovd`/`vmovw`, and zero change to existing default bytes.
+- `test_lang_disasm`: one DecCase for each of the four new encodings plus a full round trip.
+- Audit regeneration with `--check`: candidates expected 138 → **136** (`vmovd
+  xmm0,xmm1` and `vmovw xmm0,xmm1` covered); successes on both sides and undecided
+  counts, if changed by template coverage, must be filled from the script's authoritative figures, not by hand.
+- `check_insn_tables.py`, `check_doc_cpu_names.py`, documentation gates, Debug/Release build and full CTest (0 warnings); forms 3134 → **3138**, mnemonics 1512 → **1513**, capability keys still **81**, one more line in `xref_access.dat`.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and reasons for rejection
 
-| 方案 | 否决理由 |
+| Alternative | Why rejected |
 | --- | --- |
-| VMOVW 挂 `avx512fp16`，VMOVD 挂 `avx10-2` | 同一操作数签名的 EVEX 行只能有一条；两种门控写成两行会被生成器的同签名歧义校验直接拒绝，写一行则 `cpu avx10-2` 编不出 F.1.114 的 VMOVW |
-| 接受 VMOVW 向量目的掩码（`vmovw xmm{k}{z},ax`） | 属 F.1.103 的 AVX512FP16 形态，需第二条同签名行或改键语义；审计候选未覆盖，另开 ADR/TC 更清楚 |
-| 把 `avx10-2` 的父级补上 `avx512fp16` | 父级是整族能力闭包，会让**所有** AVX10.2 指令都要求 FP16，改变 42 个既有助记符的门控语义 |
-| 新开 `zero-extend-copy` 能力键 | 这四个形态没有独立 CPUID 位，新键只能人为复制现有键，制造第二套门控名 |
-| 新增 `xmm/r32/m32` 类型词，把 F3 行写成 `xmm,xmm/r32/m32` | NASM 的 EVEX r/m32 源用 66（`62 f1 7d 08 6e`），不是 F3；合并会编错 pp，既有 66 行也已经覆盖 |
-| 改编码器普遍按 pp 选择 66/F3 | 影响全表所有 VMOVD/VMOVQ 形态，超出纯数据批次范围 |
+| Attach VMOVW to `avx512fp16` and VMOVD to `avx10-2` | Only one EVEX row per operand signature is allowed; two rows with different gates are rejected outright by the generator's same-signature ambiguity check, and one row would make F.1.114 VMOVW unencodable under `cpu avx10-2` |
+| Accept masking on the VMOVW vector destination (`vmovw xmm{k}{z},ax`) | Belongs to the AVX512FP16 form of F.1.103 and needs a second same-signature row or a changed key semantics; not covered by audit candidates, so a separate ADR/TC is clearer |
+| Add `avx512fp16` as a parent of `avx10-2` | A parent is a whole-family capability closure and would make **all** AVX10.2 instructions require FP16, changing the gating semantics of 42 existing mnemonics |
+| Create a `zero-extend-copy` capability key | These four forms have no independent CPUID bit; a new key would merely duplicate an existing one and create a second set of gating names |
+| Add an `xmm/r32/m32` type word and write the F3 row as `xmm,xmm/r32/m32` | NASM uses 66 for the EVEX r/m32 source (`62 f1 7d 08 6e`), not F3; merging would encode the wrong pp, and the existing 66 row already covers it |
+| Make the encoder generally select 66/F3 from pp | Would affect every VMOVD/VMOVQ form in the table, beyond a data-only batch |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 审计两条候选清零；NASM 手册 F.1.114 的四个形态全部可编可解，高寄存器与内存源与 NASM 3.02 逐字节一致。
-- 不动能力键、型号预设、编码器/反汇编器源码与诊断码；既有字节与生成表结构零变化。
+- Both audit candidates are cleared; all four forms of NASM manual F.1.114 can be encoded and decoded, with high registers and memory sources byte-for-byte identical to NASM 3.02.
+- No capability keys, model presets, encoder/disassembler source or diagnostic codes are touched; existing bytes and generated-table structure are unchanged.
 
-**负面**
+**Negative**
 
-- `cpu avx512fp16` / 型号 `sapphirerapids` 不能编这四行（门控只认 `avx10-2`）；掩码 VMOVW（`vmovw xmm0{k1},ax`）也仍不可编。两者都是已知未覆盖形态，另开 ADR/TC 处理。
-- `avx10-2` 键的语义被扩展为也承载 VMOVD/VMOVW 零扩展拷贝；未来若拆出独立 CPUID 键，需要迁移四条数据行。
-- `NM` 是隐性契约：若后续有人去掉它以支持掩码，会让 F3 向量源和存储形式也错误放行掩码，必须成对复核 NASM 行为。
+- `cpu avx512fp16` / model `sapphirerapids` cannot encode these four rows (the gate accepts only `avx10-2`); masked VMOVW (`vmovw xmm0{k1},ax`) is also still unencodable. Both are known uncovered forms to be handled in a separate ADR/TC.
+- The semantics of the `avx10-2` key are extended to carry VMOVD/VMOVW zero-extending copies; if an independent CPUID key is split out later, these four data rows must migrate.
+- `NM` is an implicit contract: removing it later to support masking would also wrongly enable masking for the F3 vector-source and store forms, so NASM behaviour must be rechecked as a pair.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- NASM 新版本改变 F.1.114 的 pp/opcode 或默认编码选择；
-- 需要覆盖 `vmovw xmm{k}{z},r/m16` 或任何 F.1.103 掩码形态；
-- `avx10-2` 的父级/型号预设发生变化，使 `cpu avx10-2` 与 `cpu avx512fp16` 的闭包不再等价地覆盖本批形态；
-- 审计模板扩展后出现新的零扩展拷贝候选；
-- SDM 对 VMOVW 的 MAP5/pp 字段与 NASM 3.02 实测不一致。
+- A new NASM version changes the pp/opcode of F.1.114 or the default encoding choice;
+- coverage of `vmovw xmm{k}{z},r/m16` or any F.1.103 masked form is needed;
+- the parent/model presets of `avx10-2` change so that `cpu avx10-2` and `cpu avx512fp16` no longer equivalently cover this batch's forms;
+- extended audit templates reveal new zero-extending-copy candidates;
+- SDM's MAP5/pp fields for VMOVW disagree with the NASM 3.02 measurements.
 
-## 6. 依据
+## 6. Basis
 
-- `docs/comparison/nasm-insn-coverage-audit-2026-11.md`：候选 `vmovd xmm0,xmm1` / `vmovw xmm0,xmm1`（快照 138 条）。
-- `temp/nasmdoc.txt` F.1.84、F.1.103、F.1.114（NASM 3.02 手册附录）；`temp/probe-zeroext.py` / `temp/probe-zeroext.txt` 的 `-f bin` 逐字节实测（NASM 3.02 compiled Jun 28 2026）。
-- `tools/insns.dat` 头部规则、`tools/gen_insn_tables.py`（同签名/同助记符行序校验）、`tools/cpus.dat` 头部父级语义。
-- `docs/charter.md` §5 INV-02 / INV-04 / INV-06；`docs/process/tdd-policy.md`（红→绿证据）。
+- `docs/comparison/nasm-insn-coverage-audit-2026-11.md`: candidates `vmovd xmm0,xmm1` / `vmovw xmm0,xmm1` (snapshot of 138).
+- `temp/nasmdoc.txt` F.1.84, F.1.103, F.1.114 (NASM 3.02 manual appendix); the `-f bin` byte-for-byte measurements in `temp/probe-zeroext.py` / `temp/probe-zeroext.txt` (NASM 3.02 compiled Jun 28 2026).
+- Header rules of `tools/insns.dat`, `tools/gen_insn_tables.py` (same-signature / same-mnemonic row-order checks), and the parent semantics in the header of `tools/cpus.dat`.
+- `docs/charter.md` §5 INV-02 / INV-04 / INV-06; `docs/process/tdd-policy.md` (red→green evidence).

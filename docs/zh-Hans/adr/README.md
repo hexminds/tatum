@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.185
+version: 1.186
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -186,16 +186,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0137](0137-avx512-bf16-convert-ne-convert.md) | P20 Batch 17: AVX512-BF16 conversion and AVX-NE-CONVERT | Accepted | [摘要](digests/0101-0150.md#adr-0137) |
 | [ADR-0138](0138-avx10-2-nonconvert-fp.md) | P20 Batch 18: AVX10.2 floating-point non-conversion items | Accepted | [摘要](digests/0101-0150.md#adr-0138) |
 | [ADR-0139](0139-avx10-2-vnni-media.md) | P20 Batch 19: AVX10.2 integer VNNI and media instructions | Accepted | [摘要](digests/0101-0150.md#adr-0139) |
-| [ADR-0140](0140-avx512-fp16-nonconvert-leftovers.md) | P20 第二十批：AVX-512 FP16 遗留非转换… | Accepted | [摘要](digests/0101-0150.md#adr-0140) |
-| [ADR-0141](0141-hint-nop-family.md) | P20 第二十一批：HINT_NOP 保留多字节 NO… | Accepted | [摘要](digests/0101-0150.md#adr-0141) |
-| [ADR-0142](0142-xsave64-movrs-prefetch-small.md) | P20 第二十二批：XSAVE64 遗留与 MOVRS… | Accepted | [摘要](digests/0101-0150.md#adr-0142) |
-| [ADR-0143](0143-nasm-vex-prefix.md) | "P20 前置决策：NASM {vex} 语句前缀" | Accepted | [摘要](digests/0101-0150.md#adr-0143) |
-| [ADR-0144](0144-avx-vnni-vex-family.md) | "P20 第二十三批：AVX-VNNI VEX 族" | Accepted | [摘要](digests/0101-0150.md#adr-0144) |
-| [ADR-0145](0145-zero-extending-partial-vector-copy.md) | "P20 第二十四批：零扩展部分向量拷贝" | Accepted | [摘要](digests/0101-0150.md#adr-0145) |
-| [ADR-0146](0146-avx512-fp16-nonconvert-second.md) | P20 第二十五批：AVX-512 FP16 遗留非转… | Accepted | [摘要](digests/0101-0150.md#adr-0146) |
-| [ADR-0147](0147-fp16-getmant-compare.md) | P20 第二十六批：AVX-512 FP16 收尾补码… | Accepted | [摘要](digests/0101-0150.md#adr-0147) |
-| [ADR-0148](0148-avx10-2-saturating-conversions.md) | P20 第二十七批：AVX10.2 饱和转换与 AVX… | Accepted | [摘要](digests/0101-0150.md#adr-0148) |
-| [ADR-0149](0149-hint-nop-first-half.md) | P20 第二十八批：HINT_NOP 保留 NOP 族… | Accepted | [摘要](digests/0101-0150.md#adr-0149) |
+| [ADR-0140](0140-avx512-fp16-nonconvert-leftovers.md) | P20 Batch 20: AVX-512 FP16 leftover non-conversion instructions | Accepted |
+| [ADR-0141](0141-hint-nop-family.md) | P20 Batch 21: HINT_NOP reserved multi-byte NOP family | Accepted |
+| [ADR-0142](0142-xsave64-movrs-prefetch-small.md) | P20 Batch 22: XSAVE64 leftovers and the MOVRS/PREFETCHI small memory-access family | Accepted |
+| [ADR-0143](0143-nasm-vex-prefix.md) | P20 prerequisite decision: NASM {vex} statement prefix | Accepted |
+| [ADR-0144](0144-avx-vnni-vex-family.md) | P20 Batch 23: AVX-VNNI VEX family | Accepted |
+| [ADR-0145](0145-zero-extending-partial-vector-copy.md) | P20 Batch 24: Zero-extending partial vector copy | Accepted |
+| [ADR-0146](0146-avx512-fp16-nonconvert-second.md) | P20 Batch 25: AVX-512 FP16 leftover non-conversion instructions (second batch) | Accepted |
+| [ADR-0147](0147-fp16-getmant-compare.md) | P20 Batch 26: AVX-512 FP16 final gap-fill (getmant / compare) | Accepted |
+| [ADR-0148](0148-avx10-2-saturating-conversions.md) | P20 Batch 27: AVX10.2 saturating conversions and AVX-512F unsigned conversion gap-fill | Accepted |
+| [ADR-0149](0149-hint-nop-first-half.md) | P20 Batch 28: HINT_NOP reserved NOP family gap-fill (hint_nop1–hint_nop20) | Accepted |
 | [ADR-0150](0150-masked-vmovw-load.md) | P20 第二十九批：掩码 VMOVW 加载形式 | Accepted | [摘要](digests/0101-0150.md#adr-0150) |
 | [ADR-0151](0151-x87-implicit-zero-operand.md) | P20 第三十批：x87 零操作数隐式形式 | Accepted | [摘要](digests/0151-0200.md#adr-0151) |
 | [ADR-0152](0152-hint-nop-second-half.md) | P20 第三十一批：HINT_NOP 保留 NOP 族… | Accepted | [摘要](digests/0151-0200.md#adr-0152) |

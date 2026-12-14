@@ -1,94 +1,94 @@
 ---
-title: "P20 前置决策：NASM {vex} 语句前缀"
+title: "P20 prerequisite decision: NASM {vex} statement prefix"
 adr_id: ADR-0143
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0143 P20 前置决策：NASM `{vex}` 语句前缀
+# ADR-0143 P20 prerequisite decision: NASM `{vex}` statement prefix
 
-- **状态**：Accepted（2026-12-01T00:21:51+08:00，用户确认「按方案开工」：只做 `{vex}` 机制，不补 AVX-VNNI 数据行）
-- **日期**：2026-12-01
-- **影响范围**：`src/lang_asm.c`（语句入口、指令编码分派、形式匹配）、`src/diag_codes.def` 与 `src/diag_codes_table.h`、`docs/diagnostics.md`（重新生成）、`tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`
-- **相关**：ADR-0002（形式首匹配）、ADR-0054（取证层级）、ADR-0074（NASM 方言逐字节判据）、ADR-0115 D5（候选补码独立开卡）
+- **Status**: Accepted (2026-12-01T00:21:51+08:00, user confirmed "start work per the plan": implement only the `{vex}` mechanism, no AVX-VNNI data rows)
+- **Date**: 2026-12-01
+- **Scope**: `src/lang_asm.c` (statement entry, instruction encode dispatch, form matching), `src/diag_codes.def` and `src/diag_codes_table.h`, `docs/diagnostics.md` (regenerated), `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/syntax-v0.1.md`, `docs/design-insn-tables.md`, `docs/development-status.md`, `docs/development-log.md`, `.ai/sessions/`
+- **Related**: ADR-0002 (first-match on forms), ADR-0054 (evidence hierarchy), ADR-0074 (NASM dialect byte-for-byte criteria), ADR-0115 D5 (separate card for each candidate gap-fill)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-审计剩余的 138 条候选中有一族 AVX-VNNI 的 VEX 形式：同一助记符（如 `vpdpbusd`）在 NASM 3.02 下默认发 EVEX，只有显式写 `{vex}` 才发 VEX。实测（`bits 64`，`-f bin`）：
+Among the 138 remaining audit candidates is a family of AVX-VNNI VEX forms: for the same mnemonic (e.g. `vpdpbusd`), NASM 3.02 emits EVEX by default and emits VEX only when `{vex}` is written explicitly. Measured (`bits 64`, `-f bin`):
 
-| 源码 | NASM 3.02 字节 |
+| Source | NASM 3.02 bytes |
 | --- | --- |
 | `vpdpbusd xmm0, xmm1, xmm2` | `62 f2 75 08 50 c2` |
 | `{vex} vpdpbusd xmm0, xmm1, xmm2` | `c4 e2 71 50 c2` |
 | `vaddps xmm0, xmm1, xmm2` | `c5 f0 58 c2` |
 | `{vex} vaddps xmm0, xmm1, xmm2` | `c5 f0 58 c2` |
 
-tatum 当前在 `asm_body()` 要求语句头必须是 `LANG_TOK_IDENT`，`{vex} ...` 落在 `AS165`；`enc_insn_db()` 也只按行序选形式，没有「本次必须选 VEX」的输入。现有 `insns.dat` 即使补进 VEX 数据行，也会因为 INV-04（首匹配）与既有 EVEX 行的相对位置而拿不到 NASM 的字节；为这批指令单独重排行序又会改变其它助记符的既有产物。
+tatum currently requires the statement head to be `LANG_TOK_IDENT` in `asm_body()`, so `{vex} ...` falls into `AS165`; `enc_insn_db()` also selects forms purely by row order, with no input meaning "this time a VEX form is mandatory". Even if VEX data rows were added to `insns.dat`, INV-04 (first match) and their position relative to the existing EVEX rows would prevent NASM's bytes from being produced; reordering rows just for these instructions would change the existing output of other mnemonics.
 
-因此先补一个通用的**编码选择机制**，再开 AVX-VNNI 的数据补码批次。本 ADR 只管机制，不引入任何新助记符、能力键或数据行。
+So a general **encoding-selection mechanism** is added first, and the AVX-VNNI data gap-fill batch is opened afterwards. This ADR covers only the mechanism and introduces no new mnemonic, capability key or data row.
 
-NASM 3.02 手册 §8.11 说明 `{vex}` 强制 VEX 编码，`LATEVEX` / `NOEVEX` 是更宽泛的语句级开关。本次边界实测补充：
+NASM 3.02 manual §8.11 states that `{vex}` forces VEX encoding, while `LATEVEX` / `NOEVEX` are broader statement-level switches. Additional boundary measurements:
 
-- `{VEX}` 大小写均可，重复写 `{vex} {vex}` 仍通过，NASM 只发冗余前缀 warning，字节不变；
-- `{vex} mov eax, ebx`、`{vex} vaddps xmm0{k1}, ...`、`{vex} rep movsb` 均被 NASM 拒绝，文案为 `instruction not encodable with {vex} prefix`；
-- `{vex}` 出现在标签之后可正常编码（`foo:\n{vex} vaddps ...`）。
+- `{VEX}` is accepted in any case; writing `{vex} {vex}` twice still passes, with NASM issuing only a redundant-prefix warning and unchanged bytes;
+- `{vex} mov eax, ebx`, `{vex} vaddps xmm0{k1}, ...` and `{vex} rep movsb` are all rejected by NASM with `instruction not encodable with {vex} prefix`;
+- `{vex}` following a label encodes normally (`foo:\n{vex} vaddps ...`).
 
-## 2. 决策
+## 2. Decisions
 
-1. **语法归属**：`{vex}` 是 NASM 方言的**语句级编码选择前缀**，不是操作数装饰器。只在 `a->nasm` 为真时识别语句头连续三个记号 `{` / `vex`（不区分大小写）/ `}`；默认方言不识别，仍报既有 `AS165`。重复前缀循环剥除、幂等，不新增 warning。
+1. **Syntax placement**: `{vex}` is a **statement-level encoding-selection prefix** of the NASM dialect, not an operand decorator. Recognise three consecutive tokens `{` / `vex` (case-insensitive) / `}` at the statement head only when `a->nasm` is true; in the default dialect it is unrecognised and still reports `AS165`. Repeated prefixes are stripped in a loop, idempotently, with no new warning.
 
-2. **解析落点**：在 `asm_body()` 的标签剥除之后、伪指令分派之前识别并剥掉 `{vex}`。剥掉后只允许走指令路径：伪指令、数据指令、`times`、`rep`/`lock`/段前缀跟在 `{vex}` 后面一律报 `AS259`；标签后接 `{vex}` 仍走同一路径，与 NASM 实测一致。
+2. **Parse location**: recognise and strip `{vex}` in `asm_body()` after label stripping and before pseudo-instruction dispatch. Once stripped, only the instruction path is allowed: a pseudo-instruction, data directive, `times`, `rep`/`lock` or a segment prefix following `{vex}` always reports `AS259`; `{vex}` after a label follows the same path, matching the NASM measurements.
 
-3. **编码选择**：`force_vex` 与前缀的源位置作为局部参数，经 `encode_insn()` → `dispatch_insn()` → `enc_insn_db()` 传递，不写进 `Operand`、不写进 `Asm` 全局状态，避免污染两趟组装。`enc_insn_db()` 入口先扫该助记符是否存在 `.kind == 0` 形式；没有则直接报 `AS259`。匹配循环遇到 `.kind != 0` 的形式跳过，VEX 形式之间仍按 INV-04 首匹配，发射阶段不变。
+3. **Encoding selection**: pass `force_vex` and the prefix source location as local parameters through `encode_insn()` → `dispatch_insn()` → `enc_insn_db()`; do not write them into `Operand` or the global `Asm` state, to avoid polluting the two-pass assembly. At the entry of `enc_insn_db()`, first scan whether the mnemonic has any `.kind == 0` form; if not, report `AS259` immediately. The match loop skips forms with `.kind != 0`; VEX forms still follow INV-04 first-match, and the emission stage is unchanged.
 
-4. **诊断**：新增 `AS259`（error）：「NASM `{vex}` 前缀不能用于该指令或位置」。两类文案共用该码：`'{vex}' requires a VEX-encoded form
-   of '%s'` 与 `'{vex}' must directly precede an instruction`。
-   由 `tests/gen_diag_codes.py` 重生成 `src/diag_codes_table.h` 与 `docs/diagnostics.md`；不复用 `AS074`，因为 `{vex}` 不是装饰器，报「不认识的装饰器」会把用户引向操作数写法。
+4. **Diagnostics**: add `AS259` (error): "the NASM `{vex}` prefix cannot be used for this instruction or position". Two message texts share the code: `'{vex}' requires a VEX-encoded form
+   of '%s'` and `'{vex}' must directly precede an instruction`.
+   Regenerate `src/diag_codes_table.h` and `docs/diagnostics.md` with `tests/gen_diag_codes.py`; do not reuse `AS074`, because `{vex}` is not a decorator and reporting "unknown decorator" would direct the user toward operand syntax.
 
-5. **不做**：`{evex}`、`LATEVEX`、`NOEVEX`、新 CPU 键、`tools/insns.dat` / `tools/xref_access.dat` 数据行、生成指令表，以及 AVX-VNNI 的 16 助记符 / 32 形式；这些在后续独立 ADR/TC 落地。
+5. **Not doing**: `{evex}`, `LATEVEX`, `NOEVEX`, new CPU keys, data rows in `tools/insns.dat` / `tools/xref_access.dat`, the generated instruction tables, and the 16 mnemonics / 32 forms of AVX-VNNI; these land in separate later ADRs/TCs.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and reasons for rejection
 
-| 方案 | 否决理由 |
+| Alternative | Why rejected |
 | --- | --- |
-| 把 VEX 行插到 EVEX 行之前，靠行序让默认选 VEX | 改变既有助记符的默认字节，违反 INV-04；AVX-VNNI 的 NASM 默认恰恰是 EVEX |
-| 在 `parse_decorators()` 里把 `{vex}` 当操作数装饰器 | `{vex}` 出现在助记符之前且影响整条指令的形式选择，放进 `Operand` 会在别名展开与操作数复制时丢语义 |
-| 新增 `LATEVEX`/`NOEVEX` CPU 名，靠 `cpu` 指令全局切换 | 改变 `cpu` 命名空间并让同一文件后续所有指令默认变 VEX，影响面远大于显式前缀 |
-| 在 `tools/insns.dat` 增加新的编码种类标记 | 生成器与生成物契约都要改；`.kind == 0` 已由生成器明确对应 VEX，无需第二份分类 |
-| 复用 `AS074`，文案写「unknown decorator」 | 与 `asm_body()` 的语句头位置不符，诊断会误导到 `{k1}`/`{z}` 一类操作数装饰器 |
-| 重复 `{vex}` 报 error | NASM 只发 warning 且字节不变；本批无对应 warning 通道，幂等接受更贴近判据 |
+| Insert VEX rows before EVEX rows and rely on row order to select VEX by default | Would change the default bytes of existing mnemonics and violate INV-04; NASM's default for AVX-VNNI is precisely EVEX |
+| Treat `{vex}` as an operand decorator in `parse_decorators()` | `{vex}` appears before the mnemonic and affects the form selection of the whole instruction; putting it in `Operand` would lose the semantics during alias expansion and operand copying |
+| Add `LATEVEX`/`NOEVEX` CPU names and switch globally with the `cpu` directive | Would change the `cpu` namespace and make every later instruction in the file default to VEX, a far wider impact than an explicit prefix |
+| Add a new encoding-kind marker in `tools/insns.dat` | Would change both the generator and the generated-artifact contract; the generator already maps `.kind == 0` unambiguously to VEX, so a second classification is unnecessary |
+| Reuse `AS074` with "unknown decorator" text | Inconsistent with the statement-head position in `asm_body()`; the diagnostic would mislead toward operand decorators such as `{k1}`/`{z}` |
+| Report an error for repeated `{vex}` | NASM only warns and leaves the bytes unchanged; with no warning channel in this batch, idempotent acceptance is closer to the criterion |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- AVX-VNNI VEX 族可以纯补数据行，不改指令表行序，既有字节零变化。
-- NASM 方言获得一个通用、可复用的 VEX 强制开关，后续 late-VEX 族不必再改解析器。
-- 无 VEX 形式时给专门诊断，而不是零字节输出或误导性的操作数类型错误。
+- The AVX-VNNI VEX family can be filled with data rows only, without changing instruction-table row order or any existing bytes.
+- The NASM dialect gains a general reusable VEX-forcing switch, so later late-VEX families need no parser change.
+- When no VEX form exists, a dedicated diagnostic is emitted instead of zero-byte output or a misleading operand-type error.
 
-**负面**
+**Negative**
 
-- 新增一个诊断码，诊断文档与码表都要重生成；三个静态函数签名变化。
-- `{vex}` 只在 NASM 方言可用；默认方言用户必须切方言，不能混写。
-- NASM 对重复 `{vex}` 发 warning，tatum 幂等接受且不发 warning；作为已登记偏离写入语法文档。
-- 强制 VEX 时即便指令有可用 EVEX 形式也拒绝；这是刻意语义，不是缺陷。
+- One new diagnostic code, requiring regeneration of the diagnostic document and code table; three static function signatures change.
+- `{vex}` is available only in the NASM dialect; default-dialect users must switch dialects and cannot mix styles.
+- NASM warns on repeated `{vex}`, while tatum accepts it idempotently without a warning; this is recorded as a registered deviation in the syntax document.
+- Forcing VEX is rejected even when an EVEX form is available; this is intentional semantics, not a defect.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-满足任一条件时重新评估本决策：
+Re-evaluate this decision if any of the following holds:
 
-- 需要 `{evex}`、`LATEVEX` 或 `NOEVEX` 中的任一项；
-- NASM 对拍出现 `{vex}` 两侧都通过但字节不同的用例；
-- 出现语义上属 VEX 但生成物 `.kind` 不是 0 的数据行；
-- `{vex}` 与别名族、立即数装饰器组合时出现静默选错形式。
+- any of `{evex}`, `LATEVEX` or `NOEVEX` is required;
+- a NASM diff case appears where `{vex}` succeeds on both sides but produces different bytes;
+- a data row is semantically VEX but its generated `.kind` is not 0;
+- `{vex}` combined with an alias family or immediate decorators silently selects the wrong form.
 
-## 6. 依据
+## 6. Basis
 
-- NASM 3.02 手册 §8.11（编码前缀）与附录 F（特性标记）。
-- 本文 §1 的 NASM 3.02 逐字节实测；`iced-x86` 不作判据。
-- `src/lang_asm.c`：`asm_body()`、`encode_insn()`、`dispatch_insn()`、`enc_insn_db()` 与 `parse_decorators()` 的现有分层。
-- `tools/gen_insn_tables.py`：`VEX.*` 描述符生成 `.kind = 0`，`EVEX.*` 描述符生成 `.kind = 6`。
-- `docs/charter.md` §5 INV-02/INV-04/INV-06。
+- NASM 3.02 manual §8.11 (encoding prefixes) and Appendix F (feature flags).
+- The NASM 3.02 byte-for-byte measurements in §1 above; `iced-x86` is not a criterion.
+- `src/lang_asm.c`: the existing layering of `asm_body()`, `encode_insn()`, `dispatch_insn()`, `enc_insn_db()` and `parse_decorators()`.
+- `tools/gen_insn_tables.py`: `VEX.*` descriptors generate `.kind = 0`, `EVEX.*` descriptors generate `.kind = 6`.
+- `docs/charter.md` §5 INV-02/INV-04/INV-06.
