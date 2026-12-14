@@ -21966,8 +21966,6 @@ static void run_tests(void) {
                          ".FARDATA?");
         asm_fail_msg_opt("OPTION CASEMAP:NONE\n", &mo,
                          "unsupported MASM construct");
-        asm_fail_msg_opt("EXTERNDEF FOO:WORD\n", &mo,
-                         "unsupported MASM construct");
         asm_fail_msg_opt("ENDIF\n", &mo, "unsupported MASM construct");
 
         /* TC-327：`name = expr` 可重定义数值等价（ADR-0231 D2）。 */
@@ -22359,7 +22357,6 @@ static void run_tests(void) {
                          "initialized data is not allowed in .DATA?");
 
         /* AS282：模型、混用、带名 .CODE、tiny 的 .FARDATA、无 .MODEL。 */
-        asm_fail_msg_opt(".model compact\n", &mo, "unsupported MASM memory model");
         asm_fail_msg_opt(".code\n", &mo, ".CODE requires .MODEL");
         asm_fail_msg_opt(".model small\n.code foo\n", &mo,
                          "named .CODE is not supported");
@@ -22490,6 +22487,63 @@ static void run_tests(void) {
         asm_fail_msg_opt("LOCAL x:WORD\n", &mo, "LOCAL requires PROC");
         asm_fail_msg_opt("fn PROTO C :WORD\nINVOKE fn, 1, 2\n", &mo,
                          "INVOKE argument count mismatch");
+
+        /* TC-365 / ADR-0236 B6: .MODEL compact/medium/large/huge/flat,
+         * .STARTUP/.EXIT/.DOSSEG/.RADIX, GROUP, and 64-bit ML64 simplified segments. */
+        {
+            /* .MODEL compact/medium/large/huge + @CodeSize/@DataSize */
+            const unsigned char want_m[] = {0xB8, 0x01, 0x00, 0xBB, 0x00, 0x00};
+            asm_ok_opt(".model medium\n.code\nmov ax, @CodeSize\nmov bx, @DataSize\n",
+                       &mo, want_m, sizeof want_m);
+            const unsigned char want_c[] = {0xB8, 0x00, 0x00, 0xBB, 0x01, 0x00};
+            asm_ok_opt(".model compact\n.code\nmov ax, @CodeSize\nmov bx, @DataSize\n",
+                       &mo, want_c, sizeof want_c);
+            const unsigned char want_h[] = {0xB8, 0x01, 0x00, 0xBB, 0x02, 0x00};
+            asm_ok_opt(".model huge\n.code\nmov ax, @CodeSize\nmov bx, @DataSize\n",
+                       &mo, want_h, sizeof want_h);
+        }
+        {
+            /* .MODEL flat, stdcall sets 32-bit mode. */
+            const unsigned char want[] = {0xB8, 0x01, 0x00, 0x00, 0x00};
+            asm_ok_opt(".model flat, stdcall\n.code\nmov eax, 1\n", &mo, want, sizeof want);
+        }
+        {
+            /* .RADIX 16 parses unsuffixed hex literals; .RADIX 10 restores decimal. */
+            const unsigned char want[] = {0xB8, 0x10, 0x00, 0xBB, 0x0A, 0x00};
+            asm_ok_opt(".radix 16\nmov ax, 10\n.radix 10\nmov bx, 10\n",
+                       &mo, want, sizeof want);
+        }
+        {
+            /* .DOSSEG + .STARTUP + .EXIT 0 in tiny model. */
+            const unsigned char want[] = {0x90, 0xB0, 0x00, 0xB4, 0x4C, 0xCD, 0x21};
+            asm_ok_opt(".dosseg\n.model tiny\n.code\n.startup\nnop\n.exit 0\n",
+                       &mo, want, sizeof want);
+        }
+        {
+            /* 64-bit ML64 simplified segments without .MODEL (win64 object). */
+            LangAsmOptions m64 = {0};
+            m64.masm = 1;
+            m64.format = LANG_FMT_WIN64;
+            SBuf out;
+            const char *src64 =
+                ".code\n"
+                "EXTERN foo:PROC\n"
+                "PUBLIC main\n"
+                "main PROC\n"
+                "    sub rsp, 40\n"
+                "    call foo\n"
+                "    add rsp, 40\n"
+                "    ret\n"
+                "main ENDP\n"
+                ".data\n"
+                "msg DB 65, 0\n"
+                "END\n";
+            bool ok64 = asm_src_opt(src64, &m64, &out);
+            CHECK(ok64);
+            CHECK(out.len > 0);
+            sbuf_free(&out);
+        }
+        asm_fail_msg_opt(".radix 20\n", &mo, "RADIX must be between 2 and 16");
     }
 
     /* TC-228 / ADR-0168：空数据声明、空 org 与独立 o16/o32 前缀。

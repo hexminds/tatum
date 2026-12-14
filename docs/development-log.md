@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.436
+version: 0.437
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7675,3 +7675,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   calling conventions, automatic prologue/epilogue `RET`, `PROTO`, and `INVOKE` (including `ADDR`).
   Parameterless `PROC`/`ENDP` continues to emit zero prologue/epilogue bytes.
 - **Verification**: `test_lang_asm` (14845 checks) and full Debug/Release `ctest`.
+
+
+## 2026-12-15 MASM completion B6: segment models and object output (TC-365 / ADR-0236)
+
+- **Scope**: `src/lang_asm_directive.c`, `src/lang_asm_internal.h`, `src/lang_asm_output.c`,
+  `src/lang_asm_eval.c`, `src/lang_asm_symbol.c`, `tests/unit/test_lang_asm.c`.
+- **Behaviour**: `.MODEL` now supports `compact`/`medium`/`large`/`huge`/`flat` with `@CodeSize`/
+  `@DataSize`; 64-bit ML64 simplified segments work without `.MODEL`; `GROUP`/`.STARTUP`/`.EXIT`/
+  `.DOSSEG`/`.RADIX` and `PUBLIC`/`EXTERN`/`EXTRN`/`EXTERNDEF` object symbol registration are
+  implemented for `-f omf`/`win32`/`win64`.
+- **Verification**: `test_lang_asm` (14856 checks), `test_lang_omf`, `test_lang_obj`,
+  `test_directives`, and `masm_pp_e2e` passed in both Debug and Release.

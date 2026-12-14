@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.245
+version: 2.246
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -51,21 +51,19 @@ source_of_truth: true
   OMF 归档工具 `tatum-ar`（TC-321 / ADR-0226）与增量操作（TC-322 / ADR-0227）、
   宪章能力表现状校准（TC-323 / ADR-0228）、OMF 远指针 `LOC=11`/`LOC=3`（TC-324 / ADR-0229）、
   32 位段基址 `LOC=13`（TC-325 / ADR-0230）、MASM 完整化 B1/B2（TC-326/TC-327 / ADR-0231）
-  与 B3（TC-328）、B4 的嵌套 `DUP`（TC-329）、宽数据伪指令/浮点字面量（TC-330）、结构/类型（TC-331）与 B5 过程模型（TC-364）。
+  与 B3（TC-328）、B4 的嵌套 `DUP`（TC-329）、宽数据伪指令/浮点字面量（TC-330）、结构/类型（TC-331）、B5 过程模型（TC-364）与 B6 段模型/目标文件输出（TC-365 / ADR-0236）。
 - **未开工**：无；
   `bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-15 | TC-365 / ADR-0236 | MASM 完整化 B6：`.MODEL compact|medium|large|huge|flat`（`@CodeSize`/`@DataSize`、`flat` 切 32 位）、64 位 ML64 无 `.MODEL` 简化段、`GROUP`/`DGROUP`、`.STARTUP`/`.EXIT`/`.DOSSEG`/`.RADIX` 及 `--syntax masm` 目标文件输出（`-f omf`/`win32`/`win64` 与 `PUBLIC`/`EXTERN`/`EXTRN`/`EXTERNDEF`）；`test_lang_asm` 14845 → 14856 检查 |
 | 2026-12-15 | TC-364 / ADR-0231 | MASM 完整化 B5：过程模型（`src/lang_asm_masm_proc.c`）——`PROC` 形式参数、`LOCAL` 标量/数组/类型、`USES` 寄存器保存恢复、`C`/`STDCALL`/`PASCAL`/`SYSCALL` 调用约定、自动序言/尾声 `RET`、`PROTO` 与 `INVOKE`（含 `ADDR`）；宏外 `LOCAL` 经 `preproc_masm.c` 透传至汇编层；`test_lang_asm` 14809 → 14845 检查 |
 | 2026-12-12 | TC-331 / ADR-0231 | MASM 完整化 B4 之一：`STRUCT`/`STRUC`/`UNION`/`RECORD`/`TYPEDEF` 与 `MASK`/`WIDTH` 一元运算符、`type.field`/`var.field` 成员访问——类型注册表按名记 `kind`/`size` 与字段表，`STRUC` 字段顺序布局、`UNION` 取最大、`RECORD` 从最高位打包、`TYPEDEF` 递归解析目标类型；词法层修正 `.field` 边界切分；`test_lang_asm` 14789 → 14809 检查 |
 | 2026-12-11 | TC-330 / ADR-0231 | MASM 完整化 B4 之一：宽数据 `DF`/`DT`/`DO`/`DY`/`DZ`（6/10/16/32/64 字节）与浮点字面量——宽整数按 int64 符号位高位补 0/0xFF；`DD`/`DQ`/`DT`/`DO` 浮点复用 `eval_float_bits`/`lang_wide_float_bits`；`DF` 只开 MASM；`test_lang_asm` 14753 → 14789 检查 |
 | 2026-12-11 | TC-328 / ADR-0231 | MASM 完整化 B3：MASM 预处理器（`src/preproc_masm.c`）——`MACRO`/`ENDM` 的命名形参、默认值、`:REQ`、`:VARARG`，`LOCAL` 唯一名、`&`/`!`/`<>`，`REPT`/`IRP`/`IRPC`/`WHILE`，`IF` 族、`INCLUDE`、`EQU <text>`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR` 与 `.ERR` 族；新增 `AS286`–`AS288`；`test_directives` 1564、新增 CTest `masm_pp_e2e` |
 | 2026-12-11 | TC-326/TC-327 / ADR-0231 | MASM 完整化 B1/B2：`name = expr` 可重定义数值等价（同语句处求值，前向引用 `AS012`）、`@@:` 与 `@F`/`@B` 匿名标号（源序改写为唯一名）、`.FARDATA?` 显式拒绝、`OPTION`/`EXTERNDEF`/`INCLUDELIB` 与孤立 `ENDM`/`ENDS`/`ENDIF` 归 `AS282`；解析器按方言分类赋值语句（记号向量带 `masm` 标记）；`test_lang_asm` 14737 检查 |
 | 2026-12-11 | TC-325 / ADR-0230 | OMF 32 位段基址重定位：`SEG sym` 4 字节字段写 `LOC=13`（`FIXUPP32`），`tatum-link` 接受 `LOC=13` → `LINK_R_BASE32`；组目标仍报 `AS020`；`test_lang_omf` 201、`test_link_omf` 601、双侧 NASM 归一后对拍 |
-| 2026-12-11 | TC-324 / ADR-0229 | OMF 远指针重定位：`jmp/call far <sym>` 32 位节写 `LOC=11`、16 位节写 `LOC=3`；`tatum-link` 接受 NASM 的 `LOC=9/1+LOC=2` 拆条，PE32/MZ/`.COM` 按 frame 回填；组目标报 `AS282`；`test_lang_omf` 183、`test_link_omf` 579、双侧 NASM 对拍 |
-| 2026-12-11 | TC-323 / ADR-0228 | 宪章能力表现状校准（L3）：§2 按实现重写并补齐目标文件（ELF64/ELF32、COFF win64/win32、Mach-O 64/32、16/32 位 OMF）、链接（PE32+/PE32、ELF、Mach-O、OMF→MZ/PE32、库）、`tatum-ar`、反汇编、执行与前端能力，运行数字只留在本文件；§3 第 3 条「不做反汇编器」改为「不做独立通用反汇编器产品」，与 ADR-0053/0058 对齐，其余非目标逐字未动 |
-| 2026-12-11 | TC-322 / ADR-0227 | `tatum-ar` 增量操作：`r` 在归档存在时合并（保留既有成员顺序、同名成员原位替换、新成员追加），新增 `d` 删除成员（允许删空为 140 字节的两个链接成员）；符号字典整体重建，写归档改为同目录临时文件 + 原子替换；复用 `AR001`–`AR008`；`test_ar_lib` 107 检查、`ar_e2e` 覆盖合并/替换/删除与失败不改写归档 |
 
 
 ## 现状要点（计划依据）

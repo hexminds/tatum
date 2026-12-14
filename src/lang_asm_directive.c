@@ -1664,11 +1664,10 @@ static bool masm_data_directive(const char *head) {
 
 /* MASM 首批白名单之外的语句/修饰词：统一报 AS282（ADR-0217 D4）。 */
 static bool masm_reject_word(const char *w) {
-    static const char *const words[] = {
-        "macro",  "endm",    "rept",    "repeat",     "irp",    "irpc",      "while",  "if",
-        "ife",    "ifdef",   "ifndef",  "ifb",        "ifnb",   "ifidn",     "ifidni", "else",
-        "elseif", "endif",   "include", "includelib", "model",  "code",      "data",   "stack",
-        "const",  "fardata", "group",   "ddq",        "option", "externdef", NULL};
+    static const char *const words[] = {"macro",   "endm",  "rept",   "repeat", "irp",    "irpc",
+                                        "while",   "if",    "ife",    "ifdef",  "ifndef", "ifb",
+                                        "ifnb",    "ifidn", "ifidni", "else",   "elseif", "endif",
+                                        "include", "ddq",   "option", NULL};
     for (size_t i = 0; words[i]; i++) {
         if (strcasecmp(w, words[i]) == 0) {
             return true;
@@ -1759,6 +1758,16 @@ static bool masm_model_stmt(Asm *a, const LangIrStmt *s, size_t body) {
         model = 1;
     } else if (strcasecmp(m, "small") == 0) {
         model = 2;
+    } else if (strcasecmp(m, "compact") == 0) {
+        model = 3;
+    } else if (strcasecmp(m, "medium") == 0) {
+        model = 4;
+    } else if (strcasecmp(m, "large") == 0) {
+        model = 5;
+    } else if (strcasecmp(m, "huge") == 0) {
+        model = 6;
+    } else if (strcasecmp(m, "flat") == 0) {
+        model = 7;
     }
     if (!model) {
         diag_error_c_at("AS282", a->file, s->v[body + 1].line, s->v[body + 1].col,
@@ -1784,18 +1793,18 @@ static bool masm_model_stmt(Asm *a, const LangIrStmt *s, size_t body) {
         }
     }
     a->masm_model = model;
+    if (model == 7 && a->bits == 16) {
+        a->bits = 32;
+    }
     if (a->pass == 1) {
-        /* 预定义符号必须在第一趟就作为常量可见：解析器用 «EQU 是否存在»
-         * 区分立即数与裸数据符号，若等到第二趟前的 masm_assign_bases 才
-         * 建立，第一趟会把 `mov bx, DGROUP` 估成内存操作数（4 字节），
-         * 第二趟再按立即数发 3 字节，段长与产物对不上。这里先占位 0，
-         * 真正的段落值由 masm_assign_bases 在第二趟前覆盖。 */
+        int64_t code_sz = (model == 4 || model == 5 || model == 6) ? 1 : 0;
+        int64_t data_sz = (model == 3 || model == 5) ? 1 : (model == 6 ? 2 : 0);
         asm_equ_set(a, "@code", 0);
         asm_equ_set(a, "@data", 0);
         asm_equ_set(a, "@stack", 0);
         asm_equ_set(a, "DGROUP", 0);
-        asm_equ_set(a, "@CodeSize", 0);
-        asm_equ_set(a, "@DataSize", 0);
+        asm_equ_set(a, "@CodeSize", code_sz);
+        asm_equ_set(a, "@DataSize", data_sz);
     }
     a->seen_stmt = true;
     return true;
@@ -2147,6 +2156,9 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         if (a->masm && strcasecmp(dir, "proto") == 0) {
             return masm_proto_stmt(a, s, body);
         }
+        if (a->masm && strcasecmp(dir, "group") == 0) {
+            return asm_group(a, s, body);
+        }
         if (strcasecmp(dir, "segment") == 0) {
             if (a->masm && a->masm_model != 0) {
                 diag_error_c_at("AS282", a->file, s->line, s->col,
@@ -2223,7 +2235,7 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             return masm_stack_stmt(a, s, body);
         }
         if (strcasecmp(w, ".code") == 0) {
-            if (a->masm_model == 0) {
+            if (a->masm_model == 0 && a->bits != 64) {
                 diag_error_c_at("AS282", a->file, h->line, h->col, ".CODE requires .MODEL");
                 return false;
             }
@@ -2232,7 +2244,10 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
                                 "named .CODE is not supported in this batch");
                 return false;
             }
-            if (masm_open_seg(a, "_TEXT", 1) < 0) {
+            const char *name = (lang_fmt_is_obj(a->format) && (a->bits == 64 || a->masm_model == 7))
+                                   ? ".text"
+                                   : "_TEXT";
+            if (masm_open_seg(a, name, 1) < 0) {
                 diag_error_c_at("AS282", a->file, h->line, h->col,
                                 "cannot mix explicit SEGMENT with simplified"
                                 " segments");
@@ -2242,12 +2257,14 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             return true;
         }
         if (strcasecmp(w, ".data") == 0) {
-            if (a->masm_model == 0) {
+            if (a->masm_model == 0 && a->bits != 64) {
                 diag_error_c_at("AS282", a->file, h->line, h->col, ".DATA requires .MODEL");
                 return false;
             }
             bool bss = body + 1 < s->n && is_punct(&s->v[body + 1], "?");
-            const char *name = a->masm_model == 1 ? "_TEXT" : (bss ? "_BSS" : "_DATA");
+            bool flat_obj = lang_fmt_is_obj(a->format) && (a->bits == 64 || a->masm_model == 7);
+            const char *name = flat_obj ? (bss ? ".bss" : ".data")
+                                        : (a->masm_model == 1 ? "_TEXT" : (bss ? "_BSS" : "_DATA"));
             int role = a->masm_model == 1 ? 1 : (bss ? 4 : 2);
             if (masm_open_seg(a, name, role) < 0) {
                 diag_error_c_at("AS282", a->file, h->line, h->col,
@@ -2259,11 +2276,12 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             return true;
         }
         if (strcasecmp(w, ".const") == 0) {
-            if (a->masm_model == 0) {
+            if (a->masm_model == 0 && a->bits != 64) {
                 diag_error_c_at("AS282", a->file, h->line, h->col, ".CONST requires .MODEL");
                 return false;
             }
-            const char *name = a->masm_model == 1 ? "_TEXT" : "CONST";
+            bool flat_obj = lang_fmt_is_obj(a->format) && (a->bits == 64 || a->masm_model == 7);
+            const char *name = flat_obj ? ".rdata" : (a->masm_model == 1 ? "_TEXT" : "CONST");
             int role = a->masm_model == 1 ? 1 : 3;
             if (masm_open_seg(a, name, role) < 0) {
                 diag_error_c_at("AS282", a->file, h->line, h->col,
@@ -2316,11 +2334,111 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         if (strcasecmp(w, "invoke") == 0) {
             return masm_invoke_stmt(a, s, body);
         }
+        if (strcasecmp(w, ".dosseg") == 0 || strcasecmp(w, "dosseg") == 0) {
+            a->masm_dosseg = true;
+            a->seen_stmt = true;
+            return true;
+        }
+        if (strcasecmp(w, ".radix") == 0) {
+            if (body + 1 >= s->n) {
+                diag_error_c_at("AS282", a->file, h->line, h->col, ".RADIX requires an integer");
+                return false;
+            }
+            LangExpr *e = NULL;
+            if (!asm_parse_expr(a, s->v + body + 1, s->n - body - 1, &e)) {
+                return false;
+            }
+            int64_t r = 0;
+            int saved = a->masm_radix;
+            a->masm_radix = 10;
+            bool okr = asm_eval(a, e, &r, REF_ACC_ADDR);
+            a->masm_radix = saved;
+            lang_expr_free(e);
+            if (!okr) {
+                return false;
+            }
+            if (r < 2 || r > 16) {
+                diag_error_c_at("AS282", a->file, s->v[body + 1].line, s->v[body + 1].col,
+                                "RADIX must be between 2 and 16");
+                return false;
+            }
+            a->masm_radix = (int)r;
+            a->seen_stmt = true;
+            return true;
+        }
+        if (strcasecmp(w, ".startup") == 0) {
+            if (a->pass == 1 && !define_label(a, "@Startup", h->line, h->col)) {
+                return false;
+            }
+            if (a->masm_model >= 2 && a->masm_model <= 6 && a->bits == 16) {
+                int64_t dval = 0;
+                asm_equ_find(a, "@data", &dval);
+                uint8_t ds_init[5] = {0xB8, (uint8_t)(dval & 0xFF), (uint8_t)((dval >> 8) & 0xFF),
+                                      0x8E, 0xD8};
+                masm_emit_raw(a, ds_init, sizeof ds_init);
+            }
+            a->seen_stmt = true;
+            return true;
+        }
+        if (strcasecmp(w, ".exit") == 0) {
+            if (a->masm_model == 7 || a->bits >= 32) {
+                uint8_t ret1 = 0xC3;
+                masm_emit_raw(a, &ret1, 1);
+            } else {
+                if (body + 1 < s->n) {
+                    LangExpr *e = NULL;
+                    if (!asm_parse_expr(a, s->v + body + 1, s->n - body - 1, &e)) {
+                        return false;
+                    }
+                    int64_t code = 0;
+                    bool okc = asm_eval(a, e, &code, REF_ACC_ADDR);
+                    lang_expr_free(e);
+                    if (!okc) {
+                        return false;
+                    }
+                    uint8_t mov_al[2] = {0xB0, (uint8_t)(code & 0xFF)};
+                    masm_emit_raw(a, mov_al, sizeof mov_al);
+                }
+                uint8_t dos_exit[4] = {0xB4, 0x4C, 0xCD, 0x21};
+                masm_emit_raw(a, dos_exit, sizeof dos_exit);
+            }
+            a->seen_stmt = true;
+            return true;
+        }
         if (strcasecmp(w, "public") == 0 || strcasecmp(w, "extrn") == 0 ||
-            strcasecmp(w, "extern") == 0 || strcasecmp(w, "title") == 0 ||
-            strcasecmp(w, "subtitle") == 0 || strcasecmp(w, "page") == 0 ||
-            strcasecmp(w, "echo") == 0 || strcasecmp(w, "name") == 0) {
-            /* 首批只做声明/列表伪指令：bin 下不产生字节（ADR-0217 D3）。 */
+            strcasecmp(w, "extern") == 0 || strcasecmp(w, "externdef") == 0) {
+            if (lang_fmt_is_obj(a->format) && a->pass == 1) {
+                bool is_pub = strcasecmp(w, "public") == 0;
+                Slice *slices = NULL;
+                size_t cnt = 0;
+                if (!split_operands(a, s->v, s->n, body + 1, s->line, s->col, &slices, &cnt)) {
+                    return false;
+                }
+                for (size_t k = 0; k < cnt; k++) {
+                    const LangTok *sym_tok = &s->v[slices[k].start];
+                    if (sym_tok->kind != LANG_TOK_IDENT) {
+                        diag_error_c_at("AS156", a->file, sym_tok->line, sym_tok->col,
+                                        "expected symbol name");
+                        free(slices);
+                        return false;
+                    }
+                    bool glob = is_pub;
+                    if (strcasecmp(w, "externdef") == 0) {
+                        glob = asm_sym_find(a, sym_tok->text) != NULL;
+                    }
+                    if (!decl_add(a, sym_tok, glob)) {
+                        free(slices);
+                        return false;
+                    }
+                }
+                free(slices);
+            }
+            a->seen_stmt = true;
+            return true;
+        }
+        if (strcasecmp(w, "title") == 0 || strcasecmp(w, "subtitle") == 0 ||
+            strcasecmp(w, "page") == 0 || strcasecmp(w, "echo") == 0 ||
+            strcasecmp(w, "name") == 0 || strcasecmp(w, "includelib") == 0) {
             a->seen_stmt = true;
             return true;
         }

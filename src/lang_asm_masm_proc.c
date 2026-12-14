@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void emit_raw(Asm *a, const uint8_t *buf, size_t len) {
+void masm_emit_raw(Asm *a, const uint8_t *buf, size_t len) {
     int sec = sec_current(a);
     if (a->pass == 1) {
         a->secs[sec].size += (uint64_t)len;
@@ -460,13 +460,13 @@ bool masm_ensure_prologue(Asm *a) {
     a->masm_frame.prologue_emitted = true;
     /* push bp/ebp (55); mov bp,sp / mov ebp,esp (89 E5) */
     const uint8_t pro[3] = {0x55, 0x89, 0xE5};
-    emit_raw(a, pro, sizeof pro);
+    masm_emit_raw(a, pro, sizeof pro);
 
     if (a->masm_frame.local_bytes > 0) {
         int64_t lb = a->masm_frame.local_bytes;
         if (lb <= 127) {
             uint8_t sub_b[3] = {0x83, 0xEC, (uint8_t)lb};
-            emit_raw(a, sub_b, sizeof sub_b);
+            masm_emit_raw(a, sub_b, sizeof sub_b);
         } else if (a->bits == 32) {
             uint8_t sub_d[6] = {0x81,
                                 0xEC,
@@ -474,10 +474,10 @@ bool masm_ensure_prologue(Asm *a) {
                                 (uint8_t)((lb >> 8) & 0xFF),
                                 (uint8_t)((lb >> 16) & 0xFF),
                                 (uint8_t)((lb >> 24) & 0xFF)};
-            emit_raw(a, sub_d, sizeof sub_d);
+            masm_emit_raw(a, sub_d, sizeof sub_d);
         } else {
             uint8_t sub_w[4] = {0x81, 0xEC, (uint8_t)(lb & 0xFF), (uint8_t)((lb >> 8) & 0xFF)};
-            emit_raw(a, sub_w, sizeof sub_w);
+            masm_emit_raw(a, sub_w, sizeof sub_w);
         }
     }
 
@@ -485,7 +485,7 @@ bool masm_ensure_prologue(Asm *a) {
         const RegDef *r = reg_lookup(a->masm_frame.uses_regs[k]);
         if (r && r->code < 8) {
             uint8_t op = (uint8_t)(0x50 + r->code);
-            emit_raw(a, &op, 1);
+            masm_emit_raw(a, &op, 1);
         }
     }
     return true;
@@ -534,21 +534,21 @@ bool masm_proc_ret(Asm *a, const LangIrStmt *s, size_t body) {
         const RegDef *r = reg_lookup(a->masm_frame.uses_regs[k]);
         if (r && r->code < 8) {
             uint8_t op = (uint8_t)(0x58 + r->code);
-            emit_raw(a, &op, 1);
+            masm_emit_raw(a, &op, 1);
         }
     }
 
     /* mov sp, bp / mov esp, ebp (89 EC); pop bp/ebp (5D) */
     const uint8_t epi[3] = {0x89, 0xEC, 0x5D};
-    emit_raw(a, epi, sizeof epi);
+    masm_emit_raw(a, epi, sizeof epi);
 
     if (pop_bytes > 0) {
         uint8_t ret_imm[3] = {(uint8_t)(a->masm_frame.far ? 0xCA : 0xC2),
                               (uint8_t)(pop_bytes & 0xFF), (uint8_t)((pop_bytes >> 8) & 0xFF)};
-        emit_raw(a, ret_imm, sizeof ret_imm);
+        masm_emit_raw(a, ret_imm, sizeof ret_imm);
     } else {
         uint8_t ret_op = (uint8_t)(a->masm_frame.far ? 0xCB : 0xC3);
-        emit_raw(a, &ret_op, 1);
+        masm_emit_raw(a, &ret_op, 1);
     }
     a->seen_stmt = true;
     return true;

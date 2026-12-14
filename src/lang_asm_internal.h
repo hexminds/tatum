@@ -241,12 +241,13 @@ typedef struct {
                                * 数字解码、裸数据符号的内存默认、绝对段与
                                * OFFSET；asm86 与 masm 都为真。 */
     int masm;                 /* 非 0：MASM 扩展构造（ADR-0217）。 */
-    int masm_model;           /* MASM 简化段模型（ADR-0218）：0=未声明，
-                               * 1=tiny，2=small。 */
-    uint64_t masm_stack_size; /* tiny 只记录、small 用作 STACK 段大小。 */
-    bool masm_bss;            /* 当前处于 `.DATA?`：只允许未初始化数据。
-                               * tiny 下 .DATA? 复用 _TEXT，无法靠 masm_role
-                               * 区分，故单记一个上下文标志。 */
+    int masm_model;           /* MASM simplified segment model: 0=none,
+                               * 1=tiny, 2=small, 3=compact, 4=medium, 5=large, 6=huge, 7=flat */
+    uint64_t masm_stack_size; /* tiny records, small..huge use as STACK size. */
+    bool masm_bss;            /* inside `.DATA?` */
+    int masm_radix;           /* .RADIX default base (2..16, default 10) */
+    bool masm_dosseg;         /* .DOSSEG ordering flag */
+    const char *masm_entry;   /* END <entry> symbol if provided */
     int compat_asm86;         /* 非 0：后端编码兼容（ADR-0162 D3），与
                                * asm86 正交；目前影响 reg,reg 方向位。 */
     int bin_gap_fill;         /* bin/ROM 输出里段内 `org` 空洞的填充字节：
@@ -1074,6 +1075,9 @@ bool masm_ensure_prologue(Asm *a);
 const MasmFrameVar *masm_frame_var_find(const Asm *a, const char *name);
 bool asm_encode_synthetic(Asm *a, const LangTok *v, size_t n, int line, int col);
 bool asm86_def_label(Asm *a, const char *name, int line, int col, int width);
+void masm_emit_raw(Asm *a, const uint8_t *buf, size_t len);
+bool decl_add(Asm *a, const LangTok *t, bool is_global);
+bool asm_group(Asm *a, const LangIrStmt *s, size_t body);
 
 /* ---- lang_asm_directive.c ---- */
 bool cpu_has(const Asm *a, CpuFeat feat);

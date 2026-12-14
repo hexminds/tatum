@@ -53,6 +53,9 @@ void asm_init(Asm *a, const char *file, LangPool *pool, int *branch_near, bool *
     a->masm_model = 0;
     a->masm_stack_size = 1024;
     a->masm_bss = false;
+    a->masm_radix = 10;
+    a->masm_dosseg = false;
+    a->masm_entry = NULL;
     a->masm_types = NULL; /* TC-331：类型注册表，同上不 memset 需逐个置初值 */
     a->n_masm_types = 0;
     a->cap_masm_types = 0;
@@ -265,6 +268,13 @@ bool masm_assign_bases(Asm *a) {
     if (!a->masm || a->masm_model == 0) {
         return true;
     }
+    int64_t code_sz = (a->masm_model == 4 || a->masm_model == 5 || a->masm_model == 6) ? 1 : 0;
+    int64_t data_sz = (a->masm_model == 3 || a->masm_model == 5) ? 1 : (a->masm_model == 6 ? 2 : 0);
+    asm_equ_set(a, "@CodeSize", code_sz);
+    asm_equ_set(a, "@DataSize", data_sz);
+    if (lang_fmt_is_obj(a->format) || a->masm_model == 7) {
+        return true;
+    }
     uint64_t cursor = 0;
     for (int role = 1; role <= 6; role++) {
         for (size_t i = 0; i < a->n_secs; i++) {
@@ -306,8 +316,6 @@ bool masm_assign_bases(Asm *a) {
     if (stack >= 0) {
         asm_equ_set(a, "@stack", (int64_t)(a->secs[stack].abs_base >> 4));
     }
-    asm_equ_set(a, "@CodeSize", 0);
-    asm_equ_set(a, "@DataSize", 0);
     return true;
 }
 

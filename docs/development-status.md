@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.245
+version: 2.246
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -52,21 +52,19 @@ source_of_truth: true
   pointers `LOC=11`/`LOC=3` (TC-324 / ADR-0229), 32-bit segment base `LOC=13` (TC-325 / ADR-0230),
   MASM completion B1/B2 (TC-326/TC-327 / ADR-0231) and B3 (TC-328), B4 nested `DUP` (TC-329),
   wide-data directives and float literals (TC-330), structures/types (TC-331), and the B5
-  procedure model (TC-364).
+  procedure model (TC-364), and B6 segment models/object output (TC-365 / ADR-0236).
 - **Not started**: none; the EVEX/NF shapes of the `bt` family were confirmed not to exist
   (ADR-0189).
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-15 | TC-365 / ADR-0236 | MASM completion B6: `.MODEL compact|medium|large|huge|flat` (`@CodeSize`/`@DataSize`, `flat` sets 32-bit), 64-bit ML64 simplified segments without `.MODEL`, `GROUP`/`DGROUP`, `.STARTUP`/`.EXIT`/`.DOSSEG`/`.RADIX`, and `--syntax masm` object output (`-f omf`/`win32`/`win64`) with `PUBLIC`/`EXTERN`/`EXTRN`/`EXTERNDEF`; `test_lang_asm` 14845 → 14856 checks |
 | 2026-12-15 | TC-364 / ADR-0231 | MASM completion B5: procedure model (`src/lang_asm_masm_proc.c`) — `PROC` formal parameters, `LOCAL` scalars/arrays/types, `USES` register save/restore, `C`/`STDCALL`/`PASCAL`/`SYSCALL` calling conventions, automatic prologue/epilogue `RET`, `PROTO`, and `INVOKE` (including `ADDR`); `LOCAL` outside macro passes through `preproc_masm.c` to the assembler; `test_lang_asm` 14809 → 14845 checks |
 | 2026-12-12 | TC-331 / ADR-0231 | MASM completion, one of B4: `STRUCT`/`STRUC`/`UNION`/`RECORD`/`TYPEDEF` plus the `MASK`/`WIDTH` unary operators and `type.field`/`var.field` member access — the type registry records `kind`/`size` and a field table by name; `STRUC` lays fields out in order, `UNION` takes the maximum, `RECORD` packs from the most significant bit, and `TYPEDEF` resolves its target type recursively; the lexer now splits `.field` on the correct boundary; `test_lang_asm` 14789 → 14809 checks |
 | 2026-12-11 | TC-330 / ADR-0231 | MASM completion, one of B4: wide data `DF`/`DT`/`DO`/`DY`/`DZ` (6/10/16/32/64 bytes) and float literals — wide integers fill the high bits with 0/0xFF according to the int64 sign bit; `DD`/`DQ`/`DT`/`DO` floats reuse `eval_float_bits`/`lang_wide_float_bits`; `DF` is MASM-only; `test_lang_asm` 14753 → 14789 checks |
 | 2026-12-11 | TC-328 / ADR-0231 | MASM completion B3: the MASM preprocessor (`src/preproc_masm.c`) — named formal parameters for `MACRO`/`ENDM`, defaults, `:REQ`, `:VARARG`, `LOCAL` unique names, `&`/`!`/`<>`, `REPT`/`IRP`/`IRPC`/`WHILE`, the `IF` family, `INCLUDE`, `EQU <text>`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR`, and the `.ERR` family; new codes `AS286`–`AS288`; `test_directives` 1564, plus the new CTest `masm_pp_e2e` |
 | 2026-12-11 | TC-326/TC-327 / ADR-0231 | MASM completion B1/B2: `name = expr` becomes a redefinable numeric equivalent (evaluated at the statement, forward references report `AS012`), `@@:` with `@F`/`@B` anonymous labels (rewritten in source order to unique names), `.FARDATA?` explicitly rejected, `OPTION`/`EXTERNDEF`/`INCLUDELIB`, and orphan `ENDM`/`ENDS`/`ENDIF` mapped to `AS282`; the parser classifies assignment statements per dialect (token vectors carry a `masm` marker); `test_lang_asm` 14737 checks |
 | 2026-12-11 | TC-325 / ADR-0230 | OMF 32-bit segment base relocations: a 4-byte `SEG sym` field writes `LOC=13` (`FIXUPP32`), and `tatum-link` accepts `LOC=13` → `LINK_R_BASE32`; group targets still report `AS020`; `test_lang_omf` 201, `test_link_omf` 601, cross-checked against NASM on both sides after normalization |
-| 2026-12-11 | TC-324 / ADR-0229 | OMF far-pointer relocations: `jmp/call far <sym>` writes `LOC=11` in 32-bit sections and `LOC=3` in 16-bit sections; `tatum-link` accepts NASM's `LOC=9/1+LOC=2` split records and backfills PE32/MZ/`.COM` by frame; group targets report `AS282`; `test_lang_omf` 183, `test_link_omf` 579, cross-checked against NASM on both sides |
-| 2026-12-11 | TC-323 / ADR-0228 | Charter capability-table calibration (L3): §2 is rewritten against the implementation and now covers object files (ELF64/ELF32, COFF win64/win32, Mach-O 64/32, 16/32-bit OMF), linking (PE32+/PE32, ELF, Mach-O, OMF→MZ/PE32, libraries), `tatum-ar`, disassembly, execution, and front-end capabilities, with runtime numbers kept only in this file; §3 item 3 changes from "no disassembler" to "no standalone general-purpose disassembler product", aligning with ADR-0053/0058, and every other non-goal is untouched verbatim |
-| 2026-12-11 | TC-322 / ADR-0227 | `tatum-ar` incremental operations: `r` merges when the archive exists (preserving existing member order, replacing same-named members in place, appending new members) and the new `d` deletes members (allowed to leave the two 140-byte link members); the symbol dictionary is rebuilt wholesale and writes go through a same-directory temporary file with atomic replace; `AR001`–`AR008` are reused; `test_ar_lib` 107 checks, and `ar_e2e` covers merge/replace/delete plus not rewriting the archive on failure |
 
 
 ## Status Highlights (basis for planning)

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.436
+version: 0.437
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -7674,3 +7674,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `USES` 寄存器保存与恢复、`C`/`STDCALL`/`PASCAL`/`SYSCALL` 调用约定、自动序言/尾声 `RET`、
   `PROTO` 与 `INVOKE`（含 `ADDR`）；无参 `PROC`/`ENDP` 保持零序言/尾声兼容。
 - **验证**：`test_lang_asm`（14845 检查）及 Debug/Release 全量 `ctest`。
+
+
+## 2026-12-15 MASM 完整化 B6：段模型与目标文件输出（TC-365 / ADR-0236）
+
+- **范围**：`src/lang_asm_directive.c`、`src/lang_asm_internal.h`、`src/lang_asm_output.c`、
+  `src/lang_asm_eval.c`、`src/lang_asm_symbol.c`、`tests/unit/test_lang_asm.c`。
+- **行为**：`.MODEL` 扩展至 `compact`/`medium`/`large`/`huge`/`flat` 并填充 `@CodeSize`/`@DataSize`；
+  64 位 ML64 支持无 `.MODEL` 简化段；新增 `GROUP`/`.STARTUP`/`.EXIT`/`.DOSSEG`/`.RADIX` 与
+  `PUBLIC`/`EXTERN`/`EXTRN`/`EXTERNDEF` 目标文件符号表登记（`-f omf`/`win32`/`win64`）。
+- **验证**：`test_lang_asm`（14856 检查）、`test_lang_omf`、`test_lang_obj`、`test_directives` 与
+  `masm_pp_e2e` 在 Debug 与 Release 下全部通过。

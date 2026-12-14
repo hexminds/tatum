@@ -610,10 +610,13 @@ bool asm_group(Asm *a, const LangIrStmt *s, size_t body) {
     if (a->pass == 2) {
         return true; /* 第一趟已登记 */
     }
-    if (!a->nasm || a->format != LANG_FMT_OMF) {
+    if ((!a->nasm && !a->masm) || (!a->masm && a->format != LANG_FMT_OMF)) {
         diag_error_c_at("AS284", a->file, s->line, s->col,
                         "group is only supported with --syntax nasm and -f omf");
         return false;
+    }
+    if (a->masm && a->format != LANG_FMT_OMF) {
+        return true;
     }
     size_t i = body;
     char nbuf[300];
@@ -1244,7 +1247,7 @@ static bool nasm_parse_sym_attr(Asm *a, const LangTok *word, const char *sym, Ty
 }
 
 /* 登记一条 global/extern 声明；重复声明幂等。 */
-static bool decl_add(Asm *a, const LangTok *t, bool is_global) {
+bool decl_add(Asm *a, const LangTok *t, bool is_global) {
     DeclEntry *arr = is_global ? a->global_decls : a->extern_decls;
     size_t *np = is_global ? &a->n_globals : &a->n_externs;
     size_t *cap = is_global ? &a->cap_globals : &a->cap_externs;

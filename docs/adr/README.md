@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.199
+version: 1.200
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -282,6 +282,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0233](0233-doc-names-no-numbering.md) | Remove numeric numbering from baseline documents in favour of semantic names | Accepted | [Digest](digests/0233-0282.md#adr-0233) |
 | [ADR-0234](0234-bilingual-docs-english-source.md) | Bilingual documentation site with English as the source of truth | Accepted | [Digest](digests/0233-0282.md#adr-0234) |
 | [ADR-0235](0235-format-gate-and-generated-ai-indexes.md) | Enforce clang-format in the commit gate and generate the .ai indexes | Accepted | [Digest](digests/0233-0282.md#adr-0235) |
+| [ADR-0236](0236-masm-b6-segments-and-objects.md) | MASM B6: segment models, startup directives, and object output (L3) | Accepted | [Digest](digests/0233-0282.md#adr-0236) |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules

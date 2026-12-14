@@ -274,6 +274,24 @@ static void asm_note_ref(Asm *a, const char *name, int line, int col, RefAccess 
 }
 
 bool asm_parse_int(const Asm *a, const char *s, int64_t *out) {
+    if (a->masm && a->masm_radix != 10 && s && s[0] != '\0') {
+        size_t len = strlen(s);
+        bool has_prefix = (len > 2 && s[0] == '0' &&
+                           (s[1] == 'x' || s[1] == 'X' || s[1] == 'b' || s[1] == 'B' ||
+                            s[1] == 'o' || s[1] == 'O'));
+        char last = s[len - 1];
+        bool has_suffix = (last == 'h' || last == 'H' || last == 'b' || last == 'B' ||
+                           last == 'o' || last == 'O' || last == 'q' || last == 'Q' ||
+                           last == 'd' || last == 'D' || last == 't' || last == 'T');
+        if (!has_prefix && !has_suffix && s[0] >= '0' && s[0] <= '9') {
+            char *endp = NULL;
+            uint64_t uv = strtoull(s, &endp, a->masm_radix);
+            if (endp && *endp == '\0') {
+                *out = (int64_t)uv;
+                return true;
+            }
+        }
+    }
     if (a->asm86) {
         return lang_parse_int_asm86(s, out);
     }
@@ -583,7 +601,7 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out, RefAccess acc
     memset(out, 0, sizeof *out);
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
-        if (!lang_parse_int(e->u.text, &out->value)) {
+        if (!asm_parse_int(a, e->u.text, &out->value)) {
             diag_error_c_at("AS010", a->file, e->line, e->col, "invalid integer literal '%s'",
                             e->u.text);
             return false;
