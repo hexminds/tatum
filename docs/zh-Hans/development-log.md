@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.438
+version: 0.439
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -7697,3 +7697,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   与 `.PUSHREG`/`.ALLOCSTACK`/`.ENDPROLOG`（`win64` 生成 `.pdata`/`.xdata`）。
 - **验证**：`test_lang_asm`（14867 检查）、`test_lang_omf`、`test_lang_obj`、`test_directives` 与
   `masm_pp_e2e` 在 Debug 与 Release 下全部通过。
+
+
+## 2026-12-15 MASM CLI 目标格式放行与类型名数据伪指令（TC-367 / ADR-0236）
+
+- **范围**：`src/cli_run.c`、`src/lang_asm_directive.c`、`src/lang_asm_encode.c`、
+  `tests/unit/test_lang_asm.c`。
+- **行为**：按 `ADR-0236` D4 在 CLI 放开 `--syntax=masm` 支持 `-f omf`/`win32`/`win64`；新增
+  `BYTE`/`WORD`/`DWORD`/`QWORD` 等 MASM 类型名数据伪指令（避开 `PTR`）；将 `lea` 加入
+  `asm86_no_width`。
+- **验证**：`tatum --syntax masm -f win64` 完整汇编 `matum/bootstrap/stage1.asm`（49,102 行 →
+  388,808 字节 COFF）；`test_lang_asm`（14869 检查）与 Debug/Release 测试套件全部通过。

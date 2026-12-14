@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.247
+version: 2.248
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -59,13 +59,13 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-15 | TC-367 / ADR-0236 | MASM CLI & typed data directives: `src/cli_run.c` opens `--syntax=masm` for `-f omf`/`win32`/`win64`; `src/lang_asm_directive.c` adds `BYTE`/`SBYTE`/`WORD`/`SWORD`/`DWORD`/`SDWORD`/`FWORD`/`QWORD`/`TBYTE`/`OWORD`/`REAL4`/`REAL8`/`REAL10` data directives (guarded against `PTR`); `src/lang_asm_encode.c` adds `lea` to `asm86_no_width`; verified by assembling `matum/bootstrap/stage1.asm` (49,102 lines → 388,808-byte `win64` COFF) and `test_lang_asm` 14867 → 14869 checks |
 | 2026-12-15 | TC-366 / ADR-0237 | MASM Stage 4: HLL structured control flow (`.IF`/`.ELSEIF`/`.ELSE`/`.ENDIF`, `.WHILE`/`.ENDW`, `.REPEAT`/`.UNTIL`/`.UNTILCXZ`, `.BREAK`/`.CONTINUE` in `src/lang_asm_masm_hll.c`), `OPTION` switches (`CASEMAP:NONE|NOTPUBLIC|ALL`, `DOTNAME`, `EXPR16`/`EXPR32`, `PROC`), and ML64 `PROC FRAME` / SEH unwind directives (`.PUSHREG`/`.ALLOCSTACK`/`.ENDPROLOG` emitting `.pdata`/`.xdata` in `win64`); `test_lang_asm` 14856 → 14867 checks |
 | 2026-12-15 | TC-365 / ADR-0236 | MASM completion B6: `.MODEL compact|medium|large|huge|flat` (`@CodeSize`/`@DataSize`, `flat` sets 32-bit), 64-bit ML64 simplified segments without `.MODEL`, `GROUP`/`DGROUP`, `.STARTUP`/`.EXIT`/`.DOSSEG`/`.RADIX`, and `--syntax masm` object output (`-f omf`/`win32`/`win64`) with `PUBLIC`/`EXTERN`/`EXTRN`/`EXTERNDEF`; `test_lang_asm` 14845 → 14856 checks |
 | 2026-12-15 | TC-364 / ADR-0231 | MASM completion B5: procedure model (`src/lang_asm_masm_proc.c`) — `PROC` formal parameters, `LOCAL` scalars/arrays/types, `USES` register save/restore, `C`/`STDCALL`/`PASCAL`/`SYSCALL` calling conventions, automatic prologue/epilogue `RET`, `PROTO`, and `INVOKE` (including `ADDR`); `LOCAL` outside macro passes through `preproc_masm.c` to the assembler; `test_lang_asm` 14809 → 14845 checks |
 | 2026-12-12 | TC-331 / ADR-0231 | MASM completion, one of B4: `STRUCT`/`STRUC`/`UNION`/`RECORD`/`TYPEDEF` plus the `MASK`/`WIDTH` unary operators and `type.field`/`var.field` member access — the type registry records `kind`/`size` and a field table by name; `STRUC` lays fields out in order, `UNION` takes the maximum, `RECORD` packs from the most significant bit, and `TYPEDEF` resolves its target type recursively; the lexer now splits `.field` on the correct boundary; `test_lang_asm` 14789 → 14809 checks |
 | 2026-12-11 | TC-330 / ADR-0231 | MASM completion, one of B4: wide data `DF`/`DT`/`DO`/`DY`/`DZ` (6/10/16/32/64 bytes) and float literals — wide integers fill the high bits with 0/0xFF according to the int64 sign bit; `DD`/`DQ`/`DT`/`DO` floats reuse `eval_float_bits`/`lang_wide_float_bits`; `DF` is MASM-only; `test_lang_asm` 14753 → 14789 checks |
 | 2026-12-11 | TC-328 / ADR-0231 | MASM completion B3: the MASM preprocessor (`src/preproc_masm.c`) — named formal parameters for `MACRO`/`ENDM`, defaults, `:REQ`, `:VARARG`, `LOCAL` unique names, `&`/`!`/`<>`, `REPT`/`IRP`/`IRPC`/`WHILE`, the `IF` family, `INCLUDE`, `EQU <text>`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR`, and the `.ERR` family; new codes `AS286`–`AS288`; `test_directives` 1564, plus the new CTest `masm_pp_e2e` |
-| 2026-12-11 | TC-326/TC-327 / ADR-0231 | MASM completion B1/B2: `name = expr` becomes a redefinable numeric equivalent (evaluated at the statement, forward references report `AS012`), `@@:` with `@F`/`@B` anonymous labels (rewritten in source order to unique names), `.FARDATA?` explicitly rejected, `OPTION`/`EXTERNDEF`/`INCLUDELIB`, and orphan `ENDM`/`ENDS`/`ENDIF` mapped to `AS282`; the parser classifies assignment statements per dialect (token vectors carry a `masm` marker); `test_lang_asm` 14737 checks |
 
 
 ## Status Highlights (basis for planning)

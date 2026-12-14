@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.247
+version: 2.248
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -57,13 +57,13 @@ source_of_truth: true
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-15 | TC-367 / ADR-0236 | MASM CLI 与类型名数据伪指令：`src/cli_run.c` 放开 `--syntax=masm` 支持 `-f omf`/`win32`/`win64`；`src/lang_asm_directive.c` 新增 `BYTE`/`WORD`/`DWORD`/`QWORD`/`TBYTE`/`OWORD`/`REAL4`/`REAL8`/`REAL10` 等数据伪指令（避开 `PTR`）；`src/lang_asm_encode.c` 将 `lea` 加入 `asm86_no_width`；已实测完整汇编 `matum/bootstrap/stage1.asm`（49,102 行 → 388,808 字节 `win64` COFF）与 `test_lang_asm` 14867 → 14869 检查 |
 | 2026-12-15 | TC-366 / ADR-0237 | MASM 第四阶段：HLL 结构化控制流（`src/lang_asm_masm_hll.c`：`.IF`/`.ELSEIF`/`.ELSE`/`.ENDIF`、`.WHILE`/`.ENDW`、`.REPEAT`/`.UNTIL`/`.UNTILCXZ`、`.BREAK`/`.CONTINUE`）、`OPTION` 开关（`CASEMAP`、`DOTNAME`、`EXPR16`/`EXPR32`、`PROC`）与 ML64 `PROC FRAME`/SEH（`.PUSHREG`/`.ALLOCSTACK`/`.ENDPROLOG` 在 `win64` 生成 `.pdata`/`.xdata`）；`test_lang_asm` 14856 → 14867 检查 |
 | 2026-12-15 | TC-365 / ADR-0236 | MASM 完整化 B6：`.MODEL compact|medium|large|huge|flat`（`@CodeSize`/`@DataSize`、`flat` 切 32 位）、64 位 ML64 无 `.MODEL` 简化段、`GROUP`/`DGROUP`、`.STARTUP`/`.EXIT`/`.DOSSEG`/`.RADIX` 及 `--syntax masm` 目标文件输出（`-f omf`/`win32`/`win64` 与 `PUBLIC`/`EXTERN`/`EXTRN`/`EXTERNDEF`）；`test_lang_asm` 14845 → 14856 检查 |
 | 2026-12-15 | TC-364 / ADR-0231 | MASM 完整化 B5：过程模型（`src/lang_asm_masm_proc.c`）——`PROC` 形式参数、`LOCAL` 标量/数组/类型、`USES` 寄存器保存恢复、`C`/`STDCALL`/`PASCAL`/`SYSCALL` 调用约定、自动序言/尾声 `RET`、`PROTO` 与 `INVOKE`（含 `ADDR`）；宏外 `LOCAL` 经 `preproc_masm.c` 透传至汇编层；`test_lang_asm` 14809 → 14845 检查 |
 | 2026-12-12 | TC-331 / ADR-0231 | MASM 完整化 B4 之一：`STRUCT`/`STRUC`/`UNION`/`RECORD`/`TYPEDEF` 与 `MASK`/`WIDTH` 一元运算符、`type.field`/`var.field` 成员访问——类型注册表按名记 `kind`/`size` 与字段表，`STRUC` 字段顺序布局、`UNION` 取最大、`RECORD` 从最高位打包、`TYPEDEF` 递归解析目标类型；词法层修正 `.field` 边界切分；`test_lang_asm` 14789 → 14809 检查 |
 | 2026-12-11 | TC-330 / ADR-0231 | MASM 完整化 B4 之一：宽数据 `DF`/`DT`/`DO`/`DY`/`DZ`（6/10/16/32/64 字节）与浮点字面量——宽整数按 int64 符号位高位补 0/0xFF；`DD`/`DQ`/`DT`/`DO` 浮点复用 `eval_float_bits`/`lang_wide_float_bits`；`DF` 只开 MASM；`test_lang_asm` 14753 → 14789 检查 |
 | 2026-12-11 | TC-328 / ADR-0231 | MASM 完整化 B3：MASM 预处理器（`src/preproc_masm.c`）——`MACRO`/`ENDM` 的命名形参、默认值、`:REQ`、`:VARARG`，`LOCAL` 唯一名、`&`/`!`/`<>`，`REPT`/`IRP`/`IRPC`/`WHILE`，`IF` 族、`INCLUDE`、`EQU <text>`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR` 与 `.ERR` 族；新增 `AS286`–`AS288`；`test_directives` 1564、新增 CTest `masm_pp_e2e` |
-| 2026-12-11 | TC-326/TC-327 / ADR-0231 | MASM 完整化 B1/B2：`name = expr` 可重定义数值等价（同语句处求值，前向引用 `AS012`）、`@@:` 与 `@F`/`@B` 匿名标号（源序改写为唯一名）、`.FARDATA?` 显式拒绝、`OPTION`/`EXTERNDEF`/`INCLUDELIB` 与孤立 `ENDM`/`ENDS`/`ENDIF` 归 `AS282`；解析器按方言分类赋值语句（记号向量带 `masm` 标记）；`test_lang_asm` 14737 检查 |
 
 
 ## 现状要点（计划依据）

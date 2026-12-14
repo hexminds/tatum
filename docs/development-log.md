@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.438
+version: 0.439
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7700,3 +7700,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `win64`.
 - **Verification**: `test_lang_asm` (14867 checks), `test_lang_omf`, `test_lang_obj`,
   `test_directives`, and `masm_pp_e2e` passed in both Debug and Release.
+
+
+## 2026-12-15 MASM CLI object-format gate and typed data directives (TC-367 / ADR-0236)
+
+- **Scope**: `src/cli_run.c`, `src/lang_asm_directive.c`, `src/lang_asm_encode.c`,
+  `tests/unit/test_lang_asm.c`.
+- **Behaviour**: Opened `--syntax=masm` on the CLI for `-f omf`/`win32`/`win64` per `ADR-0236` D4;
+  added MASM type-named data directives (`BYTE`/`WORD`/`DWORD`/`QWORD`/...) guarded against `PTR`;
+  added `lea` to `asm86_no_width`.
+- **Verification**: `tatum --syntax masm -f win64` assembled all 49,102 lines of
+  `matum/bootstrap/stage1.asm` into a 388,808-byte COFF object file; `test_lang_asm` (14869 checks)
+  and Debug/Release suites passed.

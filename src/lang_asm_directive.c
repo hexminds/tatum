@@ -1658,9 +1658,39 @@ bool masm_instance(Asm *a, const LangIrStmt *s, size_t body, const char *type) {
 /* MASM 数据伪指令（ADR-0231 B4）：db/dw/dd/dq + df/dt/do/dy/dz。
  * `df` 只开 MASM，不进共享 is_data_directive（那是 NASM 也走的判断），
  * 避免 6 字节 `df` 泄漏进 NASM 方言；dt/do/dy/dz 复用共享宽数据判断。 */
-static bool masm_data_directive(const char *head) {
-    return is_data_directive(head) || is_wide_data_directive(head) || strcasecmp(head, "df") == 0;
+static const char *masm_data_canon(const char *w) {
+    if (strcasecmp(w, "db") == 0 || strcasecmp(w, "byte") == 0 || strcasecmp(w, "sbyte") == 0) {
+        return "db";
+    }
+    if (strcasecmp(w, "dw") == 0 || strcasecmp(w, "word") == 0 || strcasecmp(w, "sword") == 0) {
+        return "dw";
+    }
+    if (strcasecmp(w, "dd") == 0 || strcasecmp(w, "dword") == 0 || strcasecmp(w, "sdword") == 0 ||
+        strcasecmp(w, "real4") == 0) {
+        return "dd";
+    }
+    if (strcasecmp(w, "df") == 0 || strcasecmp(w, "fword") == 0) {
+        return "df";
+    }
+    if (strcasecmp(w, "dq") == 0 || strcasecmp(w, "qword") == 0 || strcasecmp(w, "real8") == 0) {
+        return "dq";
+    }
+    if (strcasecmp(w, "dt") == 0 || strcasecmp(w, "tbyte") == 0 || strcasecmp(w, "real10") == 0) {
+        return "dt";
+    }
+    if (strcasecmp(w, "do") == 0 || strcasecmp(w, "oword") == 0) {
+        return "do";
+    }
+    if (strcasecmp(w, "dy") == 0) {
+        return "dy";
+    }
+    if (strcasecmp(w, "dz") == 0) {
+        return "dz";
+    }
+    return NULL;
 }
+
+static bool masm_data_directive(const char *head) { return masm_data_canon(head) != NULL; }
 
 /* MASM 首批白名单之外的语句/修饰词：统一报 AS282（ADR-0217 D4）。 */
 static bool masm_reject_word(const char *w) {
@@ -2071,8 +2101,10 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             if (strcasecmp(dir, "ends") == 0) {
                 return masm_struct_end(a, s, body);
             }
-            if (masm_data_directive(dir)) {
-                return masm_struct_field(a, s, body, dir);
+            if (masm_data_directive(dir) &&
+                !(body + 2 < s->n && s->v[body + 2].kind == LANG_TOK_IDENT &&
+                  strcasecmp(s->v[body + 2].text, "ptr") == 0)) {
+                return masm_struct_field(a, s, body, masm_data_canon(dir));
             }
         }
         diag_error_c_at("AS282", a->file, h->line, h->col,
@@ -2202,12 +2234,11 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             a->seen_stmt = true;
             return true;
         }
-        if (masm_data_directive(dir)) {
-            char canon[3];
-            canon[0] = 'd';
-            canon[1] = (char)(dir[1] | 0x20);
-            canon[2] = '\0';
-            int width = data_width(dir);
+        if (masm_data_directive(dir) &&
+            !(body + 2 < s->n && s->v[body + 2].kind == LANG_TOK_IDENT &&
+              strcasecmp(s->v[body + 2].text, "ptr") == 0)) {
+            const char *canon = masm_data_canon(dir);
+            int width = data_width(canon);
             if (!asm86_def_label(a, h->text, h->line, h->col, width)) {
                 return false;
             }
@@ -2518,13 +2549,10 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         return true;
     }
     if (masm_data_directive(h->text)) {
-        char canon[3];
-        canon[0] = 'd';
-        canon[1] = (char)(h->text[1] | 0x20);
-        canon[2] = '\0';
+        const char *canon = masm_data_canon(h->text);
         a->cur_kind = LST_KIND_DATA;
         a->seen_stmt = true;
-        return asm86_data(a, s, body + 1, data_width(h->text), canon, NULL);
+        return asm86_data(a, s, body + 1, data_width(canon), canon, NULL);
     }
 
     /* 不是伪指令：普通指令。asm_labels 已经在本函数开头消费过标签，

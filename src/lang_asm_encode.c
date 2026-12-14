@@ -3358,8 +3358,9 @@ bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b, bool force_v
 
     if (a->asm86) {
         a->asm86_branch = asm86_branch_mnemonic(head->text);
-        a->asm86_no_width =
-            strcasecmp(head->text, "lds") == 0 || strcasecmp(head->text, "les") == 0;
+        a->asm86_no_width = strcasecmp(head->text, "lds") == 0 ||
+                            strcasecmp(head->text, "les") == 0 ||
+                            strcasecmp(head->text, "lea") == 0;
 
         /* `XLAT CS:K11`：段超越 + 裸符号只取段前缀，不编 ModRM
          * （insns.dat 的 xlat 是无操作数形式，ADR-0162 D2）。 */

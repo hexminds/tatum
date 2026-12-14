@@ -190,12 +190,17 @@ int cli_run(CliArgs *a) {
         usage(stderr);
         return 2;
     }
-    /* ASM86/MASM 的绝对段与 ROM 映像只定义在 bin 输出上（ADR-0162 D4、
-     * ADR-0217 D1）。 */
-    if ((a->syntax == TATUM_SYNTAX_ASM86 || a->syntax == TATUM_SYNTAX_MASM) &&
-        a->format != TATUM_FORMAT_BIN) {
-        diag_tool_error_c("CL006", "--syntax=%s requires -f bin",
-                          a->syntax == TATUM_SYNTAX_MASM ? "masm" : "asm86");
+    /* ASM86 绝对段与 ROM 映像只定义在 bin 输出上（ADR-0162 D4）；
+     * MASM B6 开放 bin/omf/win32/win64（ADR-0236 D4）。 */
+    if (a->syntax == TATUM_SYNTAX_ASM86 && a->format != TATUM_FORMAT_BIN) {
+        diag_tool_error_c("CL006", "--syntax=asm86 requires -f bin");
+        usage(stderr);
+        return 2;
+    }
+    if (a->syntax == TATUM_SYNTAX_MASM && a->format != TATUM_FORMAT_BIN &&
+        a->format != TATUM_FORMAT_OMF && a->format != TATUM_FORMAT_WIN32 &&
+        a->format != TATUM_FORMAT_WIN64) {
+        diag_tool_error_c("CL006", "--syntax=masm requires -f bin, omf, win32, or win64");
         usage(stderr);
         return 2;
     }

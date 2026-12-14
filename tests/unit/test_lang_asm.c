@@ -22605,6 +22605,15 @@ static void run_tests(void) {
             sbuf_free(&out);
         }
         asm_fail_msg_opt(".ENDIF\n", &mo, ".ENDIF without .IF");
+
+        /* TC-367: MASM typed data directives (BYTE/WORD/DWORD/QWORD) and lea on typed labels. */
+        {
+            const unsigned char want[] = {0x41, 0x02, 0x00, 0xFF, 0x01, 0x00,
+                                          0x00, 0x00, 0x00, 0x00, 0x00};
+            asm_ok_opt("BYTE 65\nWORD 2\nDWORD 01FFh\nDWORD ?\n", &mo, want, sizeof want);
+            const unsigned char want_lea[] = {0x41, 0x8D, 0x06, 0x00, 0x00};
+            asm_ok_opt("b BYTE 65\nlea ax, b\n", &mo, want_lea, sizeof want_lea);
+        }
     }
 
     /* TC-228 / ADR-0168：空数据声明、空 org 与独立 o16/o32 前缀。

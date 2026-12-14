@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 365 张：Confirmed 204、Done 123、Completed 37、Complete 1。
+> 收录 366 张：Confirmed 204、Done 123、Completed 38、Complete 1。
 
 ## By Status
 
@@ -343,7 +343,7 @@
 | TC-341 | Translate ADR 0030-0039 to English | L1 | 2026-12-13 | [TC-341-adr-batch-4.md](TC-341-adr-batch-4.md) |
 | TC-342 | Translate ADR 0040-0049 to English | L1 | 2026-12-13 | [TC-342-adr-batch-5.md](TC-342-adr-batch-5.md) |
 
-### Completed（37）
+### Completed（38）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -384,6 +384,7 @@
 | TC-364 | MASM B5 procedure model (PROC params, LOCAL, USES, PROTO, INVOKE) | L2 | 2026-12-15 | [TC-364-masm-b5-proc-model.md](TC-364-masm-b5-proc-model.md) |
 | TC-365 | MASM B6 segment models, startup directives, and object output | L3 | 2026-12-15 | [TC-365-masm-b6-segments-and-objects.md](TC-365-masm-b6-segments-and-objects.md) |
 | TC-366 | MASM Stage 4 HLL control flow, OPTION switches, and ML64 SEH | L2 | 2026-12-15 | [TC-366-masm-hll-option-seh.md](TC-366-masm-hll-option-seh.md) |
+| TC-367 | MASM CLI object-format gate and typed data directives | L2 | 2026-12-15 | [TC-367-masm-cli-and-typed-data.md](TC-367-masm-cli-and-typed-data.md) |
 
 ### Complete（1）
 
