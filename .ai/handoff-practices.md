@@ -750,10 +750,16 @@
   them bare, so it read 544 vs 538. The block checker localizes this in one pass; strip to the
   mirror but leave the heading's spans alone. Source: `SESSION-20261215-04.md`.
 
-- **`docs/zh-Hans/adr/README.md` titles are English only from `0110`**: rows `0001`–`0109`
-  still show Chinese titles, so syncing one row in that range leaves a mixed run. Keep the
-  English title (the series standard) and note the row-set debt in the session record.
-  Source: `SESSION-20261215-04.md`.
+- **Each index carries titles in its own language**: `docs/adr/README.md` uses the English
+  front-matter title, `docs/zh-Hans/adr/README.md` the Chinese one from the same-named mirror.
+  Never copy an English title into the Chinese index — batches that did left rows `0068` and
+  `0110`–`0233` English there, and the fix is to re-read each mirror's `title:`, not to
+  translate anything by hand. Source: `SESSION-20261215-05.md`.
+
+- **Mirror titles are the only source for a Chinese index row**: 233 rows were restored
+  verbatim from `docs/zh-Hans/adr/*.md` front matter and verified `==` one by one; the earlier
+  truncated `…` rows in `0001`–`0109` were replaced with the full titles in the same pass.
+  Source: `SESSION-20261215-05.md`.
 
 ## 9. 本文件维护
 

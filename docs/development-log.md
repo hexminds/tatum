@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.432
+version: 0.433
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -8507,3 +8507,23 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `gen_ai_index --check`, `gen_diag_codes --check`, `gen_insn_tables --check`,
   `check_lexer_dfa`, `check_insn_tables`, `check_doc_cpu_names`, `check_context_budget --boot`,
   `git diff --check` — all green.
+
+## 2026-12-15 zh-Hans ADR index titles restored to Chinese
+
+- **Scope**: `docs/zh-Hans/adr/README.md` (1.196 → 1.197). Every §3 row now carries the same
+  Chinese title as the `title:` of the mirror file it links to.
+- **Restored, not retranslated**: the 233 titles were read straight from the front matter of
+  `docs/zh-Hans/adr/*.md` and asserted `==` against the rows one by one, so no title was
+  re-translated by hand. Before the pass the table held 126 English titles (carried over by
+  earlier batches), 53 Chinese titles truncated with `…`, and 54 that already matched byte for
+  byte.
+- **Rule**: `docs/adr/README.md` carries the English front-matter title and
+  `docs/zh-Hans/adr/README.md` the Chinese one — each index speaks the language of the
+  documents it points at. Both digest trees already followed this.
+- **Markup**: a title's own pipes stay escaped (`0083` writes `` NASM `default rel\|abs` ``),
+  and the YAML quotes on `0143`–`0145` are dropped because index rows are plain text.
+- **Structural gap noted**: rows `0140`–`0149` carry no `[摘要]` cell in either index, so they
+  are 4-column rows among 5-column ones. The digest volumes do have the entries; only the
+  anchors are missing, and they were left untouched here.
+- **Verification**: `check_docs`, `doc_version --check`, `gen_ai_index --check`,
+  `check_context_budget --boot`, `git diff --check` — all green.
