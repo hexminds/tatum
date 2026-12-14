@@ -88,11 +88,10 @@ E（手写编码器迁移评估）、F（性能改进，可选）。
 → E → G1 →（G5 → G2 → G3 → G6 按需）→ F。D1 于 2026-11-16，
 D2/D3/D4/D5/D6 于 2026-11-17 完成，D 组收口；
 E 于 2026-11-18 评估完毕（结论：三类均暂不迁移）；G1（16 位模式地基与 8086 基础指令）
-于 2026-11-18 完成；H1（清单输出）于 2026-11-18 完成。
-G5（8086 编码正确性，ADR-0010）于 2026-11-18 完成：
-TC-004（`D0`/`D1`）、TC-003（`i80186` 门控）与 TC-005（缺失助记符）
-均已落地；G2（段超越前缀与远指针，ADR-0009 / TC-002）同日完成；
-G3（8086 短编码与别名，ADR-0012 / TC-009）
+于 2026-11-18 完成；H1（清单输出）于 2026-11-18 完成。G5（8086 编码正确性，
+ADR-0010）于 2026-11-18 完成：TC-004（`D0`/`D1`）、
+TC-003（`i80186` 门控）与 TC-005（缺失助记符）均已落地；G2（段超越前缀与远指针，
+ADR-0009 / TC-002）同日完成；G3（8086 短编码与别名，ADR-0012 / TC-009）
 同日完成——IBM 5150 BIOS 全量移植据此从 8364 字节降到 8123 字节、
 8KB ROM 一次产出；G6（`0F` 映射门控与长条件分支展开，ADR-0012 D2/D3 / TC-010）
 同日完成，8086 对拍矩阵的 `len` 与 `nasm_err` 两类缺口归零；
@@ -288,12 +287,11 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/ `vscatterpf*`�
   `{sae}` 只在 512 位打包与 `LIG` 标量上成立且要求寄存器源；
   NASM 把 `{sae}` 写在 **imm8 之前**，因此把独立装饰符组的位置从「只能最后一段」
   放宽到「任意操作数之后」。**B5 至此全部完成**，无待续项。
-- **不该补的**：`vaddsubps/pd`、`vhadd/hsub`、`vphadd/phsub`、
-  `vpsign*`、`vaddsub*`（无 EVEX 形式）；`vpand/vpor/vpxor/vpandn`、
-  `vmovdqa/dqu`（EVEX 改名 `vpandd/q`、`vmovdqa32/64`、
-  `vmovdqu8/16/32/64`，已单独登记）；`vmaskmov*`/`vpmaskmov*`/`vmovmskps/pd`/`vptest`/`vtestps/pd`（EVEX
-  换成掩码传送与 k 目的形态）；`vextractf128`/`vinsertf128`/`vperm2f128`/`...i128`（EVEX
-  换成 `...f32x4/i32x4`）；
+- **不该补的**：`vaddsubps/pd`、`vhadd/hsub`、`vphadd/phsub`、`vpsign*`、
+  `vaddsub*`（无 EVEX 形式）；`vpand/vpor/vpxor/vpandn`、`vmovdqa/dqu`（EVEX 改名 `vpandd/q`、
+  `vmovdqa32/64`、`vmovdqu8/16/32/64`，已单独登记）；`vmaskmov*`/`vpmaskmov*`
+  /`vmovmskps/pd`/`vptest`/`vtestps/pd`（EVEX 换成掩码传送与 k 目的形态）；
+  `vextractf128`/`vinsertf128`/`vperm2f128`/`...i128`（EVEX 换成 `...f32x4/i32x4`）；
   `vzeroall`/ `vzeroupper`（仅 VEX）；`k*` 掩码指令（VEX 编码）。
 
 ## 5. 任务组 C：新编码能力（第②/③层改造）
@@ -613,13 +611,93 @@ CLI 诊断现有 7 条失败用例覆盖：缺 lang 前端、
     | TC-116 | **已完成**（ADR-0080）：27 个 `__?…?__` + 日期时间族 + **`struc NAME, base` 修正**、`alignb`、`sectalign`；6.x 21/21 same、`diff` 清零，新增 `AS248` | 111 |
     | TC-117 | **已完成**（ADR-0081）：`%use` + `altreg`/`smartalign`/`fp`/`ifunc`/`masm`/`vtern`，以及随 `%use` 一起才成立的 `%ifusable`/`%ifusing`/`%isusable`/`%isusing`；7.x 14/14，`gap` 归零 | 112、113、114 |
 
-    顺序理由：**110 必须最先**（没有 EXPECT 表，后续每卡都可能把别的行从 `same` 改成 `diff` 而无人察觉）；**111 第二**（18 条静默错字节里 17 条在这一卡）；113 只碰函数分派，与 111/112 的宏引擎改动不重叠，可与之互换；117 最后（实际落地时确认 `fp` 依赖本卡新增的 `floatize` 内建 token；`masm` 包里的 `default rel` 仅在加载时吞掉，用户侧仍未实现，§4.2 的缺口表不变）。
-  - **已补的兼容缺口**：TC-118 / ADR-0082 补 `-f bin` 多节对齐填充，`diff:bin-section-align` 已消除；TC-119 / ADR-0083 补 `default rel|abs`，矩阵保留回切、显式覆盖与 32 位接受正例；TC-120 / ADR-0084 补 `[es:di]` 括号内段超越（默认方言仍 AS029），矩阵保留 disp/32 位/远间接/`les` 正例与错位、冲突反例；TC-121 / ADR-0085 补 `incbin "file"[, skip[, count]]`，汇编层读文件、`-I` 回退搜索，skip/count 布局期求值且非负，`%ifdirective incbin` 转 1；`-M` 不含被嵌文件是登记偏离；    TC-122 / ADR-0086 补 `-f bin` 无类型 `global`/`extern`（默认方言仍 `AS155`，带类型报 `AS253`）；TC-123 / ADR-0087 补 `db`/`dw` 的 8/16 位浮点；TC-124 / ADR-0088 把舍入改为 round-half-even（上界中点 clamp 到 maxfinite），中点值与 NASM 逐字节相同、矩阵 diff 归零；TC-125 / ADR-0089 补对象格式的 `global sym:type`（ELF 四类型词、COFF 仅 function、Mach-O 拒收），复用 ADR-0046 的 TypeDecl 路径并新增 `AS255`；TC-126 / ADR-0090 补 ELF 的 `wrt ..gotpc`（非 PC 相对发 `R_386_GOTPC` / `R_X86_64_GOTPC32`，PC 相对发 `R_X86_64_GOTPCREL`），窄字段与同族修饰显式拒收并登记，新增 `AS256`；TC-127 / ADR-0091 补 `-O<level>`（≥2 接受且不改变产物，纯短选项）；**TC-301 / ADR-0213 补齐 `-O0`/`-O1` 三档编码**（`-O0` 不缩符号扩展 imm8、`mov r64` 只走 movabs、`jmp` 恒近而 `jcc` 可短；`-O1` 缩 imm8、分支全近；矩阵 44 条两侧同档）；TC-128 / ADR-0092 补 `wrt ..gotoff/..got/..plt/..sym`（重定位类型、符号与字段/加数按 NASM 3.02 实测对齐；不合法格式/宽度/上下文/符号报 `AS256`，ELF32 局部 `..plt` 与 `dq` 配本族修饰登记为 gap）；TC-129 / ADR-0093 补 ELF `weak`/`hidden`/`protected`/`internal`/ `default`/`gnu_ifunc` 与 Mach-O `private_extern`（一个符号一个特殊词，异词报 `AS257`；COFF 与跨格式词仍 `AS255`）；TC-130 / ADR-0094 补 Mach-O `%pragma macho subsections_via_symbols`（头 flags `0x2000` + 关闭跳转短形择优，多余实参报 `PP104`）。
-  - **剩余项均为登记的有意偏离（ADR-0074 §4.2 表内单列，不再排卡）**：64 位 `es:`/`cs:`/`ss:`/`ds:` 前缀维持拒绝（ADR-0031 D5，矩阵登记 `gap`）；`-f bin` 带类型 `global` 的早拒（ADR-0086 D3）；`wrt ..gotpc` 窄字段拒收（ADR-0090 D6）；`%pragma macho no_dead_strip`（3.02 恒报错）与空 `%pragma macho`（3.02 崩溃）不造语义（ADR-0094 D5）。
+    顺序理由：**110 必须最先**（没有 EXPECT 表，
+    后续每卡都可能把别的行从 `same` 改成 `diff` 而无人察觉）；
+    **111 第二**（18 条静默错字节里 17 条在这一卡）；113 只碰函数分派，
+    与 111/112 的宏引擎改动不重叠，可与之互换；
+    117 最后（实际落地时确认 `fp` 依赖本卡新增的 `floatize` 内建 token；
+    `masm` 包里的 `default rel` 仅在加载时吞掉，用户侧仍未实现，§4.2 的缺口表不变）。
+  - **已补的兼容缺口**：TC-118 / ADR-0082 补 `-f bin` 多节对齐填充，
+    `diff:bin-section-align` 已消除；TC-119 / ADR-0083 补 `default rel|abs`，
+    矩阵保留回切、显式覆盖与 32 位接受正例；TC-120 / ADR-0084 补 `[es:di]` 括号内段超越（默认方言仍 AS029），
+    矩阵保留 disp/32 位/远间接/`les` 正例与错位、冲突反例；
+    TC-121 / ADR-0085 补 `incbin "file"[, skip[, count]]`，
+    汇编层读文件、`-I` 回退搜索，skip/count 布局期求值且非负，`%ifdirective incbin` 转 1；
+    `-M` 不含被嵌文件是登记偏离；    TC-122 / ADR-0086 补 `-f bin` 无类型
+    `global`/`extern`（默认方言仍 `AS155`，带类型报 `AS253`）；
+    TC-123 / ADR-0087 补 `db`/`dw` 的 8/16 位浮点；
+    TC-124 / ADR-0088 把舍入改为 round-half-even（上界中点 clamp 到 maxfinite），
+    中点值与 NASM 逐字节相同、矩阵 diff 归零；TC-125 / ADR-0089 补对象格式的
+    `global sym:type`（ELF 四类型词、COFF 仅 function、Mach-O 拒收），
+    复用 ADR-0046 的 TypeDecl 路径并新增 `AS255`；
+    TC-126 / ADR-0090 补 ELF 的 `wrt ..gotpc`（非 PC 相对发
+    `R_386_GOTPC` / `R_X86_64_GOTPC32`，PC 相对发 `R_X86_64_GOTPCREL`），
+    窄字段与同族修饰显式拒收并登记，新增 `AS256`；TC-127 / ADR-0091 补 `-O<level>`（≥2 接受且不改变产物，
+    纯短选项）；**TC-301 / ADR-0213 补齐 `-O0`/`-O1` 三档编码**（`-O0` 不缩符号扩展 imm8、
+    `mov r64` 只走 movabs、`jmp` 恒近而 `jcc` 可短；`-O1` 缩 imm8、
+    分支全近；矩阵 44 条两侧同档）；TC-128 / ADR-0092 补
+    `wrt ..gotoff/..got/..plt/..sym`（重定位类型、符号与字段/加数按 NASM 3.02 实测对齐；
+    不合法格式/宽度/上下文/符号报 `AS256`，ELF32 局部 `..plt` 与 `dq` 配本族修饰登记为 gap）；
+    TC-129 / ADR-0093 补 ELF `weak`/`hidden`/`protected`/`internal`/
+    `default`/`gnu_ifunc` 与 Mach-O `private_extern`（一个符号一个特殊词，
+    异词报 `AS257`；COFF 与跨格式词仍 `AS255`）；
+    TC-130 / ADR-0094 补 Mach-O `%pragma macho subsections_via_symbols`（头
+    flags `0x2000` + 关闭跳转短形择优，多余实参报 `PP104`）。
+  - **剩余项均为登记的有意偏离（ADR-0074 §4.2 表内单列，不再排卡）**：
+    64 位 `es:`/`cs:`/`ss:`/`ds:` 前缀维持拒绝（ADR-0031 D5，
+    矩阵登记 `gap`）；`-f bin` 带类型 `global` 的早拒（ADR-0086 D3）；
+    `wrt ..gotpc` 窄字段拒收（ADR-0090 D6）；`%pragma macho no_dead_strip`（3.02 恒报错）
+    与空 `%pragma macho`（3.02 崩溃）不造语义（ADR-0094 D5）。
 - **持续项**：性能（F 组遗留）、诊断质量、跨平台验证。
-  - **跨平台验证**：**编译器维度**已覆盖（TC-099 / ADR-0067——clang-cl 作为验证基线，全量测试与 golden 逐字节一致）；**操作系统维度**（Linux/macOS）仍未做，是持续项里唯一没动过的那一半。2026-11-25 复核：本机做不了（`wsl.exe` 在安全策略黑名单里、无 docker、无远程 Linux 主机），要动得先有环境，届时按「CMake 补 POSIX 分支 + golden 逐字节相同」立卡。
-  - **诊断质量已收口**（TC-073…084，ADR-0056 `0.2` + 0057 / 0058 / 0059）：码空间 `<两字母前缀><三位序号>` 全量落地，**442 个码 / 641 个调用点全部带码**、11 个前缀都有实例、无码输出路径已删除；`warning`/`note` 可按码或前缀抑制（`error` 不可抑制，`--show-suppressed` 按命中的码末尾统计），`--disasm` 与 `tatum-dbg` 各自有前缀与 sink。诊断体系**无已知待办**；按文件抑制**维持不做**——Tatum 一次只编一个文件，抑制本来就是单文件粒度。2026-11-22 补了两条（ADR-0068）：收窄点的 `--number-overflow` 两档（新码 `AS241`，warning 级、可抑制）与字符常量转义口径统一（新码 `EX055`），码空间 440 → 442、调用点 635 → 641。
-  - **内存安全部分落地**（TC-072 / ADR-0055 + **TC-099 / ADR-0067**）：`-DTATUM_SANITIZE=address` 的 ASan 构建 + CTest 用例 `fuzz_smoke` 的确定性变异 fuzz（TC-085 起**两条出口都打**：汇编 2/3、反汇编 1/3），实测 ASan 与本机静态 CRT 可共存；**压力基线已补**（TC-086，源文本 ×19 + 9.7 MB 地板、反汇编 ×2，`%rep` 上限内 9.9 MB）；**UBSan 已补**（clang-cl 验证树 + `-fsanitize-trap=undefined` 陷阱模式，全量 262 用例零触发，代价是无源码行定位）。**仍缺**：libFuzzer 的覆盖率引导（**运行时是有的**——clang 与 MSVC 都带 `clang_rt.fuzzer*`，缺的是进程内 harness；2026-11-25 复核：`~/tools/llvm/c` 里 `clang_rt.fuzzer{,_no_main}-x86_64.lib` 齐备，harness 用 `tmpfile()` 喂 `run_pipeline` 即可）、泄漏检测（Windows 版 ASan 无 LSan）。
-  - **诊断位置（TC-131 / ADR-0095，TC-133 / ADR-0097，TC-134 / ADR-0098，2026-11-25）**：默认前端的 lang 阶段诊断从此报源坐标（`AS…`/`PA…`/ `EX…` 全部），`%include` 内的错误报被包含文件；TC-133 又把 `LX001`–`LX004` 接进同一口径（lex 前静默试扫建早表，lex 后换回 ADR-0095 的正式表）。TC-134 补齐 NASM 那条「`… from macro 'x' definedhere`」附注（新码 `PP105`，按外层→内层指向各层宏体中实际产生/转交诊断的行；`#def` 后缀走 `%line`，不改链串），ADR-0095 D5 的 gap 到此收口。带 `%line` 输入的双扫开销已量化（ADR-0097 §7）；超长输入若成为热点，另开卡改增量建表。
-  - **预处理读入（TC-132 / ADR-0096，2026-11-25）**：`--read-buffer <N>`（配置键 `read-buffer`）在 `N=0` 时保持原 `fgets` 按行路径，`N>0` 走环形流读入，满且未遇换行时翻倍扩容。两条路径长期并存，后续任何读入语义变更都必须同时守住「双模式逐字节恒等」。基准 `tools/bench/preproc_read.py`（不入 CTest）在 Release / 71 文件语料上相对 `N=0` 仅 ±1%，合成语料 ±7% 内，没有普遍提速证据，默认不改。含 NUL 的源码不在支持范围（ADR-0096 D5）。
-  - **性能**：反汇编四档经 TC-087…090（定位）→ TC-097（归因）→ **TC-098 / ADR-0066 收口**：roundtrip **11.3 MB/s** / known-repeat **21.4** / random **8.5** / prefix-dense **123.1**，行/秒 3.47–5.59 M（改前 4.4 / 6.6 / 3.1 / 12.4、1.22–1.80 M）。判据是新增的 **NFR-08**（`bench_disasm.py` 四档 + `--shapes`，Release 中位、**无 CI 门槛**、文本逐字节不变）。组扩展族那条 4–6 倍差距已由 TC-090 的 `form_def` 平坦查表吃掉，**没有第二个热点藏在后面**（`design-disassembler.md` §8.5/§8.6；§8.4 把差距记在 `render_kind4` 名下，已被隔离实验推翻）。再往上走要先说清「输出量本身就是成本」，**先立需求再动**。
+  - **跨平台验证**：**编译器维度**已覆盖（TC-099 / ADR-0067——clang-cl 作为验证基线，
+    全量测试与 golden 逐字节一致）；**操作系统维度**（Linux/macOS）
+    仍未做，是持续项里唯一没动过的那一半。2026-11-25 复核：
+    本机做不了（`wsl.exe` 在安全策略黑名单里、无 docker、
+    无远程 Linux 主机），要动得先有环境，
+    届时按「CMake 补 POSIX 分支 + golden 逐字节相同」立卡。
+  - **诊断质量已收口**（TC-073…084，ADR-0056 `0.2` + 0057 / 0058 / 0059）：
+    码空间 `<两字母前缀><三位序号>` 全量落地，**442 个码 / 641 个调用点全部带码**、
+    11 个前缀都有实例、无码输出路径已删除；
+    `warning`/`note` 可按码或前缀抑制（`error` 不可抑制，
+    `--show-suppressed` 按命中的码末尾统计），
+    `--disasm` 与 `tatum-dbg` 各自有前缀与 sink。诊断体系**无已知待办**；
+    按文件抑制**维持不做**——Tatum 一次只编一个文件，抑制本来就是单文件粒度。
+    2026-11-22 补了两条（ADR-0068）：
+    收窄点的 `--number-overflow` 两档（新码 `AS241`，warning 级、可抑制）
+    与字符常量转义口径统一（新码 `EX055`），码空间 440 → 442、调用点 635 → 641。
+  - **内存安全部分落地**（TC-072 / ADR-0055 + **TC-099 / ADR-0067**）：
+    `-DTATUM_SANITIZE=address` 的 ASan 构建 + CTest 用例 `fuzz_smoke`
+    的确定性变异 fuzz（TC-085 起**两条出口都打**：汇编 2/3、反汇编 1/3），
+    实测 ASan 与本机静态 CRT 可共存；**压力基线已补**（TC-086，源文本 ×19 + 9.7 MB 地板、
+    反汇编 ×2，`%rep` 上限内 9.9 MB）；**UBSan 已补**（clang-cl 验证树 +
+    `-fsanitize-trap=undefined` 陷阱模式，全量 262 用例零触发，代价是无源码行定位）。
+    **仍缺**：libFuzzer 的覆盖率引导（**运行时是有的**——clang 与 MSVC 都带 `clang_rt.fuzzer*`，
+    缺的是进程内 harness；2026-11-25 复核：`~/tools/llvm/c` 里
+    `clang_rt.fuzzer{,_no_main}-x86_64.lib` 齐备，
+    harness 用 `tmpfile()` 喂 `run_pipeline` 即可）、泄漏检测（Windows 版 ASan 无 LSan）。
+  - **诊断位置（TC-131 / ADR-0095，TC-133 / ADR-0097，
+    TC-134 / ADR-0098，2026-11-25）**：
+    默认前端的 lang 阶段诊断从此报源坐标（`AS…`/`PA…`/ `EX…` 全部），
+    `%include` 内的错误报被包含文件；
+    TC-133 又把 `LX001`–`LX004` 接进同一口径（lex 前静默试扫建早表，
+    lex 后换回 ADR-0095 的正式表）。
+    TC-134 补齐 NASM 那条「`… from macro 'x' definedhere`」
+    附注（新码 `PP105`，按外层→内层指向各层宏体中实际产生/转交诊断的行；
+    `#def` 后缀走 `%line`，不改链串），ADR-0095 D5 的 gap 到此收口。
+    带 `%line` 输入的双扫开销已量化（ADR-0097 §7）；超长输入若成为热点，另开卡改增量建表。
+  - **预处理读入（TC-132 / ADR-0096，2026-11-25）**：
+    `--read-buffer <N>`（配置键 `read-buffer`）
+    在 `N=0` 时保持原 `fgets` 按行路径，`N>0` 走环形流读入，
+    满且未遇换行时翻倍扩容。两条路径长期并存，后续任何读入语义变更都必须同时守住「双模式逐字节恒等」。
+    基准 `tools/bench/preproc_read.py`（不入 CTest）
+    在 Release / 71 文件语料上相对 `N=0` 仅 ±1%，合成语料 ±7% 内，
+    没有普遍提速证据，默认不改。含 NUL 的源码不在支持范围（ADR-0096 D5）。
+  - **性能**：反汇编四档经 TC-087…090（定位）→ TC-097（归因）
+    → **TC-098 / ADR-0066 收口**：roundtrip **11.3 MB/s** /
+    known-repeat **21.4** / random **8.5** / prefix-dense **123.1**，
+    行/秒 3.47–5.59 M（改前 4.4 / 6.6 / 3.1 / 12.4、1.22–1.80 M）。
+    判据是新增的 **NFR-08**（`bench_disasm.py` 四档 + `--shapes`，
+    Release 中位、**无 CI 门槛**、文本逐字节不变）。
+    组扩展族那条 4–6 倍差距已由 TC-090 的 `form_def` 平坦查表吃掉，
+    **没有第二个热点藏在后面**（`design-disassembler.md` §8.5/§8.6；
+    §8.4 把差距记在 `render_kind4` 名下，已被隔离实验推翻）。再往上走要先说清「输出量本身就是成本」，**先立需求再动**。

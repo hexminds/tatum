@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.167
+version: 0.168
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -1014,8 +1014,8 @@ with no schedule promised, each needing its own design document before it starts
     the verification baseline, full tests and golden files byte-identical); the **operating-system dimension**
     (Linux/macOS) is still missing, the only half of the ongoing items never touched. Re-checked on
     2026-11-25: it cannot be done on this machine (`wsl.exe` is on the security policy blacklist, no docker,
-    no remote Linux host), so it needs an environment first, and then a card per "add POSIX branches to CMake
-    + byte-identical golden files".
+    no remote Linux host), so it needs an environment first, and then a card per "add POSIX branches
+    to CMake + byte-identical golden files".
   - **Diagnostic quality closed** (TC-073…084, ADR-0056 `0.2` + 0057 / 0058 / 0059): the code space
     `<two-letter prefix><three-digit number>` landed in full, **442 codes / 641 call sites all carrying a
     code**, all 11 prefixes have instances, and code-less output paths are deleted; `warning`/`note` can be
