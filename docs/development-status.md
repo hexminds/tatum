@@ -1,10 +1,10 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.244
+version: 2.245
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-15
 category: overview
 source_of_truth: true
 ---
@@ -51,12 +51,14 @@ source_of_truth: true
   operations (TC-322 / ADR-0227), charter capability-table calibration (TC-323 / ADR-0228), OMF far
   pointers `LOC=11`/`LOC=3` (TC-324 / ADR-0229), 32-bit segment base `LOC=13` (TC-325 / ADR-0230),
   MASM completion B1/B2 (TC-326/TC-327 / ADR-0231) and B3 (TC-328), B4 nested `DUP` (TC-329),
-  wide-data directives and float literals (TC-330), and structures/types (TC-331).
+  wide-data directives and float literals (TC-330), structures/types (TC-331), and the B5
+  procedure model (TC-364).
 - **Not started**: none; the EVEX/NF shapes of the `bt` family were confirmed not to exist
   (ADR-0189).
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-15 | TC-364 / ADR-0231 | MASM completion B5: procedure model (`src/lang_asm_masm_proc.c`) — `PROC` formal parameters, `LOCAL` scalars/arrays/types, `USES` register save/restore, `C`/`STDCALL`/`PASCAL`/`SYSCALL` calling conventions, automatic prologue/epilogue `RET`, `PROTO`, and `INVOKE` (including `ADDR`); `LOCAL` outside macro passes through `preproc_masm.c` to the assembler; `test_lang_asm` 14809 → 14845 checks |
 | 2026-12-12 | TC-331 / ADR-0231 | MASM completion, one of B4: `STRUCT`/`STRUC`/`UNION`/`RECORD`/`TYPEDEF` plus the `MASK`/`WIDTH` unary operators and `type.field`/`var.field` member access — the type registry records `kind`/`size` and a field table by name; `STRUC` lays fields out in order, `UNION` takes the maximum, `RECORD` packs from the most significant bit, and `TYPEDEF` resolves its target type recursively; the lexer now splits `.field` on the correct boundary; `test_lang_asm` 14789 → 14809 checks |
 | 2026-12-11 | TC-330 / ADR-0231 | MASM completion, one of B4: wide data `DF`/`DT`/`DO`/`DY`/`DZ` (6/10/16/32/64 bytes) and float literals — wide integers fill the high bits with 0/0xFF according to the int64 sign bit; `DD`/`DQ`/`DT`/`DO` floats reuse `eval_float_bits`/`lang_wide_float_bits`; `DF` is MASM-only; `test_lang_asm` 14753 → 14789 checks |
 | 2026-12-11 | TC-328 / ADR-0231 | MASM completion B3: the MASM preprocessor (`src/preproc_masm.c`) — named formal parameters for `MACRO`/`ENDM`, defaults, `:REQ`, `:VARARG`, `LOCAL` unique names, `&`/`!`/`<>`, `REPT`/`IRP`/`IRPC`/`WHILE`, the `IF` family, `INCLUDE`, `EQU <text>`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR`, and the `.ERR` family; new codes `AS286`–`AS288`; `test_directives` 1564, plus the new CTest `masm_pp_e2e` |

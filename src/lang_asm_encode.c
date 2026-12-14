@@ -3418,6 +3418,9 @@ bool encode_insn(Asm *a, const LangIrStmt *s, size_t body, SBuf *b, bool force_v
             }
         }
 
+        if (a->masm && strcasecmp(head->text, "ret") == 0 && masm_proc_ret(a, s, body)) {
+            return true;
+        }
         /* FAR 过程里的裸 `RET`/`RET n`：MASM 编成 RETF（CB/CA）。 */
         if (strcasecmp(head->text, "ret") == 0 && a->proc_depth > 0 &&
             a->proc[a->proc_depth - 1].far) {

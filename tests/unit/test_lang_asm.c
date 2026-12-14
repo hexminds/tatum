@@ -21955,7 +21955,6 @@ static void run_tests(void) {
                          "unsupported MASM construct");
         asm_fail_msg_opt("INCLUDE DOS.INC\n", &mo,
                          "unsupported MASM construct");
-        asm_fail_msg_opt("F PROC USES AX\n", &mo, "PROC parameters");
         asm_fail_msg_opt("T DB 2 DUP()\n", &mo,
                          "DUP requires at least one initializer");
         asm_fail_msg_opt("T DB 2 DUP(1) 2\n", &mo,
@@ -22376,6 +22375,121 @@ static void run_tests(void) {
         /* AS263：STACK 计数为负。 */
         asm_fail_msg_opt(".model small\n.stack -1\n", &mo,
                          "STACK size cannot be negative");
+
+        /* TC-364 / ADR-0231 B5: PROC parameters, LOCAL, USES, calling conventions,
+         * PROTO, and INVOKE (including ADDR). Expected bytes hand-derived per MASM 6.11. */
+        {
+            /* 16-bit C (default): push bp; mov bp, sp; mov ax, [bp+4]; add ax, [bp+6];
+             * mov sp, bp; pop bp; ret */
+            const unsigned char want[] = {
+                0x55, 0x89, 0xE5,
+                0x8B, 0x46, 0x04,
+                0x03, 0x46, 0x06,
+                0x89, 0xEC, 0x5D, 0xC3};
+            asm_ok_opt("add2 PROC a:WORD, b:WORD\n"
+                       "    mov ax, a\n"
+                       "    add ax, b\n"
+                       "    ret\n"
+                       "add2 ENDP\n",
+                       &mo, want, sizeof want);
+        }
+        {
+            /* 16-bit STDCALL: right-to-left args, callee cleans 4 bytes (ret 4). */
+            const unsigned char want[] = {
+                0x55, 0x89, 0xE5,
+                0x8B, 0x46, 0x04,
+                0x89, 0xEC, 0x5D, 0xC2, 0x04, 0x00};
+            asm_ok_opt("sub2 PROC STDCALL a:WORD, b:WORD\n"
+                       "    mov ax, a\n"
+                       "    ret\n"
+                       "sub2 ENDP\n",
+                       &mo, want, sizeof want);
+        }
+        {
+            /* 16-bit PASCAL: left-to-right args (b=[bp+4], a=[bp+6]), callee cleans 4 bytes. */
+            const unsigned char want[] = {
+                0x55, 0x89, 0xE5,
+                0x8B, 0x46, 0x06,
+                0x8B, 0x5E, 0x04,
+                0x89, 0xEC, 0x5D, 0xC2, 0x04, 0x00};
+            asm_ok_opt("pas2 PROC PASCAL a:WORD, b:WORD\n"
+                       "    mov ax, a\n"
+                       "    mov bx, b\n"
+                       "    ret\n"
+                       "pas2 ENDP\n",
+                       &mo, want, sizeof want);
+        }
+        {
+            /* 16-bit SYSCALL: right-to-left args, caller cleans (ret). */
+            const unsigned char want[] = {
+                0x55, 0x89, 0xE5,
+                0x8B, 0x46, 0x04,
+                0x89, 0xEC, 0x5D, 0xC3};
+            asm_ok_opt("sys1 PROC SYSCALL a:WORD\n"
+                       "    mov ax, a\n"
+                       "    ret\n"
+                       "sys1 ENDP\n",
+                       &mo, want, sizeof want);
+        }
+        {
+            /* USES si di + LOCAL scalar and array:
+             * push bp; mov bp, sp; sub sp, 6; push si; push di;
+             * mov word ptr [bp-2], 5; mov ax, [bp+4];
+             * pop di; pop si; mov sp, bp; pop bp; ret */
+            const unsigned char want[] = {
+                0x55, 0x89, 0xE5, 0x83, 0xEC, 0x06, 0x56, 0x57,
+                0xC7, 0x46, 0xFE, 0x05, 0x00,
+                0x8B, 0x46, 0x04,
+                0x5F, 0x5E, 0x89, 0xEC, 0x5D, 0xC3};
+            asm_ok_opt("work PROC USES si di, x:WORD\n"
+                       "    LOCAL tmp:WORD, arr[2]:WORD\n"
+                       "    mov tmp, 5\n"
+                       "    mov ax, x\n"
+                       "    ret\n"
+                       "work ENDP\n",
+                       &mo, want, sizeof want);
+        }
+        {
+            /* 32-bit STDCALL (default in 32-bit): push ebp; mov ebp, esp;
+             * mov eax, [ebp+8]; mov esp, ebp; pop ebp; ret 4 */
+            const unsigned char want[] = {
+                0x55, 0x89, 0xE5,
+                0x8B, 0x45, 0x08,
+                0x89, 0xEC, 0x5D, 0xC2, 0x04, 0x00};
+            asm_ok_opt(".386\n"
+                       "f32 PROC a:DWORD\n"
+                       "    mov eax, a\n"
+                       "    ret\n"
+                       "f32 ENDP\n",
+                       &mo, want, sizeof want);
+        }
+        {
+            /* PROTO + INVOKE C + ADDR local:
+             * caller: push bp; mov bp, sp; sub sp, 2;
+             *   lea ax, [bp-2]; push ax; push 1; call fn (rel16=3); add sp, 4;
+             *   mov sp, bp; pop bp; ret
+             * fn: push bp; mov bp, sp; mov sp, bp; pop bp; ret */
+            const unsigned char want[] = {
+                0x55, 0x89, 0xE5, 0x83, 0xEC, 0x02,
+                0x8D, 0x46, 0xFE, 0x50, 0x6A, 0x01, 0xE8, 0x07, 0x00, 0x83, 0xC4, 0x04,
+                0x89, 0xEC, 0x5D, 0xC3,
+                0x55, 0x89, 0xE5, 0x89, 0xEC, 0x5D, 0xC3};
+            asm_ok_opt("fn PROTO C :WORD, :WORD\n"
+                       "caller PROC\n"
+                       "    LOCAL v:WORD\n"
+                       "    INVOKE fn, 1, ADDR v\n"
+                       "    ret\n"
+                       "caller ENDP\n"
+                       "fn PROC C a:WORD, b:WORD\n"
+                       "    ret\n"
+                       "fn ENDP\n",
+                       &mo, want, sizeof want);
+        }
+
+        /* Negative tests for B5. */
+        asm_fail_msg_opt("LOCAL x:WORD\n", &mo, "LOCAL requires PROC");
+        asm_fail_msg_opt("fn PROTO C :WORD\nINVOKE fn, 1, 2\n", &mo,
+                         "INVOKE argument count mismatch");
     }
 
     /* TC-228 / ADR-0168：空数据声明、空 org 与独立 o16/o32 前缀。

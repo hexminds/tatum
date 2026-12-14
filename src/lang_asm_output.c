@@ -62,6 +62,10 @@ void asm_init(Asm *a, const char *file, LangPool *pool, int *branch_near, bool *
     a->sym_ty = NULL;
     a->n_sym_ty = 0;
     a->cap_sym_ty = 0;
+    memset(&a->masm_frame, 0, sizeof a->masm_frame);
+    a->masm_protos = NULL;
+    a->n_masm_protos = 0;
+    a->cap_masm_protos = 0;
     a->compat_asm86 = compat_asm86;
     a->bin_gap_fill = bin_gap_fill;
     a->asm86_branch = 0;
@@ -228,6 +232,12 @@ void asm_dispose(Asm *a) {
     for (size_t k = 0; k < a->n_masm_types; k++) {
         free(a->masm_types[k].fields); /* 字段名借用驻留池（ADR-0231 B4） */
     }
+    free(a->masm_frame.vars);
+    a->masm_frame.vars = NULL;
+    a->masm_frame.n_vars = a->masm_frame.cap_vars = 0;
+    free(a->masm_protos);
+    a->masm_protos = NULL;
+    a->n_masm_protos = a->cap_masm_protos = 0;
     free(a->masm_types); /* 类型名借用驻留池 */
     a->masm_types = NULL;
     a->n_masm_types = a->cap_masm_types = 0;

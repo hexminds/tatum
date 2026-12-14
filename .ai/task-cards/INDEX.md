@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 362 张：Confirmed 204、Done 123、Completed 34、Complete 1。
+> 收录 363 张：Confirmed 204、Done 123、Completed 35、Complete 1。
 
 ## By Status
 
@@ -343,7 +343,7 @@
 | TC-341 | Translate ADR 0030-0039 to English | L1 | 2026-12-13 | [TC-341-adr-batch-4.md](TC-341-adr-batch-4.md) |
 | TC-342 | Translate ADR 0040-0049 to English | L1 | 2026-12-13 | [TC-342-adr-batch-5.md](TC-342-adr-batch-5.md) |
 
-### Completed（34）
+### Completed（35）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -381,6 +381,7 @@
 | TC-243 | P21 批次八：传统 `push`/`pop` 的 REX2 扩面 | L2 | 2026-12-02 | [TC-243-apx-rex2-push-pop.md](TC-243-apx-rex2-push-pop.md) |
 | TC-330 | MASM DF/DT/DO/DY/DZ 宽度与浮点字面量 | L2 | 2026-12-11 | [TC-330-masm-wide-data-float.md](TC-330-masm-wide-data-float.md) |
 | TC-331 | MASM STRUCT/STRUC/UNION/RECORD/TYPEDEF 类型与结构 | L2 | 2026-12-11 | [TC-331-masm-struct-union-record-typedef.md](TC-331-masm-struct-union-record-typedef.md) |
+| TC-364 | MASM B5 procedure model (PROC params, LOCAL, USES, PROTO, INVOKE) | L2 | 2026-12-15 | [TC-364-masm-b5-proc-model.md](TC-364-masm-b5-proc-model.md) |
 
 ### Complete（1）
 

@@ -1800,9 +1800,9 @@ MasmResult masm_line(PP *pp, Src *src, const char *file, int line, const char *t
     }
     if (strcmp(head, "local") == 0) {
         if (!st->frame) {
-            diag_error_c("AS287", file, line, "LOCAL outside a macro");
+            /* Pass through to the assembler so PROC LOCAL is handled by B5. */
             free(head);
-            return MASM_HANDLED;
+            return MASM_PASS;
         }
         MasmArgs a;
         args_split(rest, &a);

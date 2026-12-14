@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.244
+version: 2.245
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -51,12 +51,13 @@ source_of_truth: true
   OMF 归档工具 `tatum-ar`（TC-321 / ADR-0226）与增量操作（TC-322 / ADR-0227）、
   宪章能力表现状校准（TC-323 / ADR-0228）、OMF 远指针 `LOC=11`/`LOC=3`（TC-324 / ADR-0229）、
   32 位段基址 `LOC=13`（TC-325 / ADR-0230）、MASM 完整化 B1/B2（TC-326/TC-327 / ADR-0231）
-  与 B3（TC-328）、B4 的嵌套 `DUP`（TC-329）、宽数据伪指令/浮点字面量（TC-330）与结构/类型（TC-331）。
+  与 B3（TC-328）、B4 的嵌套 `DUP`（TC-329）、宽数据伪指令/浮点字面量（TC-330）、结构/类型（TC-331）与 B5 过程模型（TC-364）。
 - **未开工**：无；
   `bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-15 | TC-364 / ADR-0231 | MASM 完整化 B5：过程模型（`src/lang_asm_masm_proc.c`）——`PROC` 形式参数、`LOCAL` 标量/数组/类型、`USES` 寄存器保存恢复、`C`/`STDCALL`/`PASCAL`/`SYSCALL` 调用约定、自动序言/尾声 `RET`、`PROTO` 与 `INVOKE`（含 `ADDR`）；宏外 `LOCAL` 经 `preproc_masm.c` 透传至汇编层；`test_lang_asm` 14809 → 14845 检查 |
 | 2026-12-12 | TC-331 / ADR-0231 | MASM 完整化 B4 之一：`STRUCT`/`STRUC`/`UNION`/`RECORD`/`TYPEDEF` 与 `MASK`/`WIDTH` 一元运算符、`type.field`/`var.field` 成员访问——类型注册表按名记 `kind`/`size` 与字段表，`STRUC` 字段顺序布局、`UNION` 取最大、`RECORD` 从最高位打包、`TYPEDEF` 递归解析目标类型；词法层修正 `.field` 边界切分；`test_lang_asm` 14789 → 14809 检查 |
 | 2026-12-11 | TC-330 / ADR-0231 | MASM 完整化 B4 之一：宽数据 `DF`/`DT`/`DO`/`DY`/`DZ`（6/10/16/32/64 字节）与浮点字面量——宽整数按 int64 符号位高位补 0/0xFF；`DD`/`DQ`/`DT`/`DO` 浮点复用 `eval_float_bits`/`lang_wide_float_bits`；`DF` 只开 MASM；`test_lang_asm` 14753 → 14789 检查 |
 | 2026-12-11 | TC-328 / ADR-0231 | MASM 完整化 B3：MASM 预处理器（`src/preproc_masm.c`）——`MACRO`/`ENDM` 的命名形参、默认值、`:REQ`、`:VARARG`，`LOCAL` 唯一名、`&`/`!`/`<>`，`REPT`/`IRP`/`IRPC`/`WHILE`，`IF` 族、`INCLUDE`、`EQU <text>`/`TEXTEQU`/`CATSTR`/`SUBSTR`/`SIZESTR`/`INSTR` 与 `.ERR` 族；新增 `AS286`–`AS288`；`test_directives` 1564、新增 CTest `masm_pp_e2e` |

@@ -353,6 +353,37 @@ typedef struct {
     } *sym_ty;
     size_t n_sym_ty, cap_sym_ty;
 
+    /* MASM B5 procedure model (ADR-0231 B5 / TC-364). */
+    struct {
+        bool active;
+        bool has_frame;
+        bool prologue_emitted;
+        int far;
+        int cc; /* MasmCallConv */
+        const char *uses_regs[16];
+        size_t n_uses;
+        struct MasmFrameVar {
+            const char *name;
+            const char *type;
+            int64_t disp;
+            int elem_width;
+            int64_t total_size;
+            bool is_param;
+        } *vars;
+        size_t n_vars, cap_vars;
+        int64_t param_bytes;
+        int64_t local_bytes;
+    } masm_frame;
+    struct MasmProto {
+        const char *name;
+        int far;
+        int cc; /* MasmCallConv */
+        int param_widths[32];
+        size_t n_params;
+        int64_t param_bytes;
+    } *masm_protos;
+    size_t n_masm_protos, cap_masm_protos;
+
     /* NASM `[absolute N]` 绝对空间（ADR-0209 / TC-297）：深度只有 0/1，
      * 再次进入是重置基址而不是嵌套。空间内标签写成 equ 常量（值为
      * abs_base + abs_off），`res*`/`alignb` 只推进 abs_off，不碰当前节。 */
@@ -1018,6 +1049,31 @@ bool masm_struct_end(Asm *a, const LangIrStmt *s, size_t body);
 bool masm_record(Asm *a, const LangIrStmt *s, size_t body);
 bool masm_typedef(Asm *a, const LangIrStmt *s, size_t body);
 bool masm_instance(Asm *a, const LangIrStmt *s, size_t body, const char *type);
+
+/* ---- MASM B5 procedure model (ADR-0231 B5 / TC-364) ---- */
+typedef enum {
+    MASM_CC_DEFAULT = 0,
+    MASM_CC_C,
+    MASM_CC_STDCALL,
+    MASM_CC_PASCAL,
+    MASM_CC_SYSCALL,
+    MASM_CC_BASIC,
+    MASM_CC_FORTRAN
+} MasmCallConv;
+
+typedef struct MasmFrameVar MasmFrameVar;
+typedef struct MasmProto MasmProto;
+
+bool masm_proc_begin(Asm *a, const LangIrStmt *s, size_t body);
+bool masm_proc_local(Asm *a, const LangIrStmt *s, size_t body);
+bool masm_proc_endp(Asm *a, const LangIrStmt *s);
+bool masm_proc_ret(Asm *a, const LangIrStmt *s, size_t body);
+bool masm_proto_stmt(Asm *a, const LangIrStmt *s, size_t body);
+bool masm_invoke_stmt(Asm *a, const LangIrStmt *s, size_t body);
+bool masm_ensure_prologue(Asm *a);
+const MasmFrameVar *masm_frame_var_find(const Asm *a, const char *name);
+bool asm_encode_synthetic(Asm *a, const LangTok *v, size_t n, int line, int col);
+bool asm86_def_label(Asm *a, const char *name, int line, int col, int width);
 
 /* ---- lang_asm_directive.c ---- */
 bool cpu_has(const Asm *a, CpuFeat feat);

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.435
+version: 0.436
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -7663,3 +7663,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   于是成了 5 列行中的 4 列行。摘要卷里有对应条目，只缺锚点，本次未动。
 - **验证**：`check_docs`、`doc_version --check`、`gen_ai_index --check`、
   `check_context_budget --boot`、`git diff --check`——全绿。
+
+
+## 2026-12-15 MASM 完整化 B5：过程模型（TC-364 / ADR-0231）
+
+- **范围**：`src/lang_asm_masm_proc.c`（新增）、`src/lang_asm_internal.h`、`src/lang_asm_directive.c`、
+  `src/lang_asm_parse.c`、`src/lang_asm_encode.c`、`src/lang_asm_output.c`、`src/lang_asm.c`、
+  `src/preproc_masm.c`、`src/CMakeLists.txt`、`tests/unit/test_lang_asm.c`。
+- **行为**：`--syntax masm`（`-f bin`，16/32 位）支持 `PROC` 形式参数、`LOCAL` 局部变量/数组/类型、
+  `USES` 寄存器保存与恢复、`C`/`STDCALL`/`PASCAL`/`SYSCALL` 调用约定、自动序言/尾声 `RET`、
+  `PROTO` 与 `INVOKE`（含 `ADDR`）；无参 `PROC`/`ENDP` 保持零序言/尾声兼容。
+- **验证**：`test_lang_asm`（14845 检查）及 Debug/Release 全量 `ctest`。

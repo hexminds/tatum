@@ -837,6 +837,41 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
      * 的目标仍按立即数（`asm86_branch`）。带宽度前缀且表达式含符号时同样
      * 按内存处理（`BYTE PTR EQUIP_FLAG+1`）。`EQU`/段名是常量，
      * `OFFSET`/`SEG` 取地址也按立即数。 */
+    if (a->masm && !a->asm86_branch && e->kind == LANG_EXPR_IDENT) {
+        const MasmFrameVar *fv = masm_frame_var_find(a, e->u.text);
+        if (fv) {
+            lang_expr_free(e);
+            op->kind = OP_MEM;
+            op->base = reg_lookup(a->bits == 32 ? "ebp" : "bp");
+            op->scale = 1;
+            char nbuf[32];
+            int64_t mag = fv->disp < 0 ? -fv->disp : fv->disp;
+            snprintf(nbuf, sizeof nbuf, "%lld", (long long)mag);
+            LangExpr *num = (LangExpr *)xmalloc(sizeof *num);
+            memset(num, 0, sizeof *num);
+            num->kind = LANG_EXPR_NUMBER;
+            num->line = v[i].line;
+            num->col = v[i].col;
+            num->u.text = lang_pool_intern(a->pool, nbuf, strlen(nbuf));
+            if (fv->disp < 0) {
+                LangExpr *un = (LangExpr *)xmalloc(sizeof *un);
+                memset(un, 0, sizeof *un);
+                un->kind = LANG_EXPR_UNARY;
+                un->line = v[i].line;
+                un->col = v[i].col;
+                un->u.unary.op = "-";
+                un->u.unary.operand = num;
+                op->disp = un;
+            } else {
+                op->disp = num;
+            }
+            op->disp_has_symbol = false;
+            if (!op->width && !a->asm86_no_width) {
+                op->width = fv->elem_width;
+            }
+            return true;
+        }
+    }
     if (a->asm86 && !a->asm86_branch &&
         ((op->width > 0 && expr_has_symbol(a, e)) || asm86_expr_refs_data_label(a, e))) {
         op->kind = OP_MEM;

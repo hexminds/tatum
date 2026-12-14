@@ -665,7 +665,7 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
  * ================================================================ */
 
 /* 定义 ASM86 标签并记录宽度（只在第一趟写符号表）。 */
-static bool asm86_def_label(Asm *a, const char *name, int line, int col, int width) {
+bool asm86_def_label(Asm *a, const char *name, int line, int col, int width) {
     if (a->pass != 1) {
         return true;
     }
@@ -1665,11 +1665,10 @@ static bool masm_data_directive(const char *head) {
 /* MASM 首批白名单之外的语句/修饰词：统一报 AS282（ADR-0217 D4）。 */
 static bool masm_reject_word(const char *w) {
     static const char *const words[] = {
-        "macro",  "endm",   "local", "rept",   "repeat",    "irp",        "irpc",
-        "while",  "if",     "ife",   "ifdef",  "ifndef",    "ifb",        "ifnb",
-        "ifidn",  "ifidni", "else",  "elseif", "endif",     "include",    "includelib",
-        "model",  "code",   "data",  "stack",  "const",     "fardata",    "group",
-        "invoke", "proto",  "ddq",   "option", "externdef", "includelib", NULL};
+        "macro",  "endm",    "rept",    "repeat",     "irp",    "irpc",      "while",  "if",
+        "ife",    "ifdef",   "ifndef",  "ifb",        "ifnb",   "ifidn",     "ifidni", "else",
+        "elseif", "endif",   "include", "includelib", "model",  "code",      "data",   "stack",
+        "const",  "fardata", "group",   "ddq",        "option", "externdef", NULL};
     for (size_t i = 0; words[i]; i++) {
         if (strcasecmp(w, words[i]) == 0) {
             return true;
@@ -2140,43 +2139,13 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
             return asm86_def_label(a, h->text, h->line, h->col, width);
         }
         if (strcasecmp(dir, "proc") == 0) {
-            int far = 0;
-            if (a->masm && body + 3 < s->n) {
-                diag_error_c_at("AS282", a->file, s->v[body + 3].line, s->v[body + 3].col,
-                                "PROC parameters are not supported");
-                return false;
-            }
-            if (body + 2 < s->n && s->v[body + 2].kind == LANG_TOK_IDENT) {
-                const char *ty = s->v[body + 2].text;
-                if (strcasecmp(ty, "far") == 0) {
-                    far = 1;
-                } else if (strcasecmp(ty, "near") != 0) {
-                    diag_error_c_at("AS260", a->file, s->v[body + 2].line, s->v[body + 2].col,
-                                    "unsupported PROC distance '%s'", ty);
-                    return false;
-                }
-            }
-            /* ASM86 相位布局：PROC 打开新序号，过程入口标签与过程体内
-             * 的标签同属一段（ADR-0162 D3）。 */
-            a->proc_epoch++;
-            if (!asm86_def_label(a, h->text, h->line, h->col, 0)) {
-                return false;
-            }
-            if (a->proc_depth < (int)(sizeof a->proc / sizeof a->proc[0])) {
-                a->proc[a->proc_depth].name = lang_pool_intern(a->pool, h->text, strlen(h->text));
-                a->proc[a->proc_depth].far = far;
-                a->proc_depth++;
-            }
-            a->seen_stmt = true;
-            return true;
+            return masm_proc_begin(a, s, body);
         }
         if (strcasecmp(dir, "endp") == 0) {
-            if (a->proc_depth > 0) {
-                a->proc_depth--;
-            }
-            a->proc_epoch++;
-            a->seen_stmt = true;
-            return true;
+            return masm_proc_endp(a, s);
+        }
+        if (a->masm && strcasecmp(dir, "proto") == 0) {
+            return masm_proto_stmt(a, s, body);
         }
         if (strcasecmp(dir, "segment") == 0) {
             if (a->masm && a->masm_model != 0) {
@@ -2340,6 +2309,12 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         }
         if (strcasecmp(w, "comm") == 0) {
             return masm_comm(a, s, body);
+        }
+        if (strcasecmp(w, "local") == 0) {
+            return masm_proc_local(a, s, body);
+        }
+        if (strcasecmp(w, "invoke") == 0) {
+            return masm_invoke_stmt(a, s, body);
         }
         if (strcasecmp(w, "public") == 0 || strcasecmp(w, "extrn") == 0 ||
             strcasecmp(w, "extern") == 0 || strcasecmp(w, "title") == 0 ||

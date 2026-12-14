@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.435
+version: 0.436
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7663,3 +7663,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   anchors are missing, and they were left untouched here.
 - **Verification**: `check_docs`, `doc_version --check`, `gen_ai_index --check`,
   `check_context_budget --boot`, `git diff --check` — all green.
+
+
+## 2026-12-15 MASM completion B5: procedure model (TC-364 / ADR-0231)
+
+- **Scope**: `src/lang_asm_masm_proc.c` (new), `src/lang_asm_internal.h`, `src/lang_asm_directive.c`,
+  `src/lang_asm_parse.c`, `src/lang_asm_encode.c`, `src/lang_asm_output.c`, `src/lang_asm.c`,
+  `src/preproc_masm.c`, `src/CMakeLists.txt`, `tests/unit/test_lang_asm.c`.
+- **Behaviour**: `--syntax masm` (`-f bin`, 16/32-bit) now supports `PROC` parameters, `LOCAL`
+  stack variables/arrays/types, `USES` register save/restore, `C`/`STDCALL`/`PASCAL`/`SYSCALL`
+  calling conventions, automatic prologue/epilogue `RET`, `PROTO`, and `INVOKE` (including `ADDR`).
+  Parameterless `PROC`/`ENDP` continues to emit zero prologue/epilogue bytes.
+- **Verification**: `test_lang_asm` (14845 checks) and full Debug/Release `ctest`.

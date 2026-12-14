@@ -540,6 +540,9 @@ do_insn:
     if (!check_nobits_write(a, s->line, s->col)) {
         return false;
     }
+    if (a->masm && a->masm_frame.active && !a->masm_frame.prologue_emitted) {
+        masm_ensure_prologue(a);
+    }
     a->cur_kind = LST_KIND_INSN;
     SBuf tmp;
     sbuf_init(&tmp);
@@ -674,7 +677,21 @@ static bool asm_pass(Asm *a, const LangIr *ir) {
     a->abs_depth = 0;
     a->abs_base = 0;
     a->abs_off = 0;
+    a->masm_frame.active = false;
+    a->masm_frame.has_frame = false;
+    a->masm_frame.prologue_emitted = false;
+    a->masm_frame.n_vars = 0;
+    a->masm_frame.n_uses = 0;
     return true;
+}
+
+bool asm_encode_synthetic(Asm *a, const LangTok *v, size_t n, int line, int col) {
+    LangIrStmt syn = {0};
+    syn.v = (LangTok *)v;
+    syn.n = n;
+    syn.line = line;
+    syn.col = col;
+    return asm_body(a, &syn, 0);
 }
 
 /* 分配段输出偏移：bin 按首次出现顺序拼接；elf64 节偏移从 0 开始
