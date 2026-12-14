@@ -183,7 +183,7 @@ grep -n 'avx512' tools/insns.dat | head            # 定位数据行
 8. 触及风险项的，更新 [`plan/risks.md`](../plan/risks.md)
    的状态（[`risks.md`](../plan/risks.md) §3）。
 9. 把本轮新增的可复用实操陷阱同步到
-   [`.ai/handoff-practices.md`](../../.ai /handoff-practices.md)
+   [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md)
    （[`session-handoff.md`](session-handoff.md)
    §4 模板有对应勾选）；没有新增写「无」。
    这是跨 AI 的交接入口——只写进工具本机私有记忆不算完成。

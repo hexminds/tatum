@@ -64,14 +64,14 @@ EVEX map4 的 P0/P2 扩展位也只按 R0–R15 解释。
 
 ## 3. 设计决策
 
-**D1 — `regs.dat` 只加 r16–r31 的 r64 名字，第五列挂 `apx`。
-** 每行形如 `r16 8 16 <apx>`；`gen_cpu_tables.py` 已支持 code 0..31，
+**D1 — `regs.dat` 只加 r16–r31 的 r64 名字，第五列挂 `apx`。**
+每行形如 `r16 8 16 <apx>`；`gen_cpu_tables.py` 已支持 code 0..31，
 生成表新增 16 个 `RegDef`。不加 `r16d`/`r16w`/`r16b`：
 NASM 在本族拒收这些写法，全局加入会让其它指令误收高位 GPR。
 `cpu apx` 之外这些名字按既有寄存器门控路径拒绝，不静默可用。
 
-**D2 — EVEX map4 编码按实测改扩展位落点。
-** `emit_evex_prefix()` 目前只 OR `p0_ext & 0xF0`，
+**D2 — EVEX map4 编码按实测改扩展位落点。**
+`emit_evex_prefix()` 目前只 OR `p0_ext & 0xF0`，
 map4 的 rm bit4 需要 P0 bit3，故掩码放宽到 `0xF8`；
 `emit_evex_modrm()` 计算 rm 高位时，map==4 的 bit4 走 `0x08`，
 向量 rm 仍走原有 `0x40`（不影响既有 AVX-512 形式）。vvvv 的 bit4 已由 P2 bit3 承载，
@@ -84,8 +84,8 @@ payload 公式加上 `(code & 16) << 0` 等价的 bit4（即 `0x10`），
 按 `reg = (opc & 7) | ((payload & 1) << 3) | (((payload >> 4) & 1) << 4)`
 还原。
 
-**D4 — 反汇编只在 APX 上下文放行 GPR code>15。
-** `render_reg()` 现以 `r->code > 15` 一律拒绝；
+**D4 — 反汇编只在 APX 上下文放行 GPR code>15。**
+`render_reg()` 现以 `r->code > 15` 一律拒绝；
 给 `RegRef` 增加 `apx` 标志（默认 0），仅 `render_kind12()`
 与 EVEX map4 的 GPR 渲染路径置 1。这样 `render_reg()` 的签名与所有既有调用点不变，
 非 APX 指令不会突然渲染出 r16–r31。`parse_evex()` 在 map4

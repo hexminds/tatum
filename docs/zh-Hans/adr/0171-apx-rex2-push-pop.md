@@ -58,8 +58,8 @@ EGPR R16–R31 仍按 ADR-0170 D6 留批次三。
 
 ## 3. 设计决策
 
-**D1 — 新编码 kind=12（`REX2`），只做单操作数 R0–R15。
-** 在 `tools/gen_insn_tables.py` 新增编码模板
+**D1 — 新编码 kind=12（`REX2`），只做单操作数 R0–R15。**
+在 `tools/gen_insn_tables.py` 新增编码模板
 `REX2.<base>/r`（如 `REX2.50/r`）与 `kind=12`；
 `InsnForm.opc` 存基操作码 `0x50`/`0x58`，寄存器号由操作数提供。编码器分支只在 64 位模式生效，
 并检查 `reg->code < 16`，防止批次三之前把 R16+ 静默截成 R0–R15。

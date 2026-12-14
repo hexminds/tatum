@@ -37,8 +37,8 @@ source_of_truth: false
 
 ## 2. 决策
 
-**D1 — 只加数据行标志 `R2OK`，不新增形式。
-** `insns.dat` 的 14 条传统 GPR 行改写成 `GPR.R2OK...`：
+**D1 — 只加数据行标志 `R2OK`，不新增形式。**
+`insns.dat` 的 14 条传统 GPR 行改写成 `GPR.R2OK...`：
 
 | 行 | 编码 | 覆盖 |
 | --- | --- | --- |
@@ -52,8 +52,8 @@ source_of_truth: false
 形式数、助记符数、能力键数均不变。`mov` 的段/控制/调试寄存器行、`moffs` 行不进本批；
 `jmp`/`call` 的 `imm`（`BR` 行）与 `far` 形式也不进。
 
-**D2 — 编码继续复用 `emit_gpr_form()` 的 REX2 分支。
-** `/o` 形式的寄存器号已在 `rmop` 里，payload 的 `B3/B4` 从它取；
+**D2 — 编码继续复用 `emit_gpr_form()` 的 REX2 分支。**
+`/o` 形式的寄存器号已在 `rmop` 里，payload 的 `B3/B4` 从它取；
 `mov` 的 `idz` 形状维持「不发 `REX.W`」。
 唯一需要新增判断的路径是 elf64 的 `mov r64, sym` 特例（`emit_gpr_form()`
 在进入通用路径前直接发 `0x48|B, B8+rd, imm64 + 重定位`）：

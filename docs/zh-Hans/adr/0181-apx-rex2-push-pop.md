@@ -81,15 +81,15 @@ NASM 3.02 的 `push r16` 编 `D5 10 50`、`{rex2} push rax` 编 `D5 00 50`，
 而 REX2 只在 64 位模式存在，故不标。段寄存器的 `FIXED` 行、
 立即数行也不标。形式数、助记符数、能力键数均不变。
 
-**D2 — 编码继续复用 `emit_gpr_form()` 的通用 REX2 分支。
-** payload 的 W 位由 `width == 8 && !f->d64` 给出：
+**D2 — 编码继续复用 `emit_gpr_form()` 的通用 REX2 分支。**
+payload 的 W 位由 `width == 8 && !f->d64` 给出：
 这 8 行都带 `D64` 或 `D16`，因此 W=0 与 NASM 一致。
 `/o` 的寄存器号已进操作码低 3 位，B3/B4 从 `reg->code` 取；
 内存行按 `/6`、`/0` 走既有 `emit_modrm()`。
 预期零 C 改动；若红阶段发现通用路径缺分支，按任务卡约定停下补方案，不得直接改 C。
 
-**D3 — 反汇编复用通用 REX2 路径，不新增分支。
-** `parse_rex2()` 已把 payload 合成为 REX 字段；
+**D3 — 反汇编复用通用 REX2 路径，不新增分支。**
+`parse_rex2()` 已把 payload 合成为 REX 字段；
 非 kind12 的 `D5` 走 class 0 的传统桶，并已有「通用 REX2 只放行 `f->r2ok`」
 的门禁（ADR-0177 D6）。`/o` 的 payload.B4（ADR-0180 D3）
 与 `width_ok()` 的 D64/D16 规则已经就绪，
@@ -97,8 +97,8 @@ NASM 3.02 的 `push r16` 编 `D5 10 50`、`{rex2} push rax` 编 `D5 00 50`，
 `66 D5 00 FF 30` → `{rex2} push word [rax]`。
 kind12 的 W=1 判定保持不变，`D5 08/09` 仍归 `pushp`/`popp`。
 
-**D4 — 与 `pushp`/`popp` 的边界写死为 payload bit3。
-** 传统 `push`/`pop` 的 REX2 一律 W=0；
+**D4 — 与 `pushp`/`popp` 的边界写死为 payload bit3。**
+传统 `push`/`pop` 的 REX2 一律 W=0；
 `pushp`/`popp` 一律 W=1。本批不修改 kind=12 的识别条件，也不把两者合并成一条数据行。
 
 **D5 — 诊断零新增。** `push r16`/`pop r16` 由 `AS269` 转正；

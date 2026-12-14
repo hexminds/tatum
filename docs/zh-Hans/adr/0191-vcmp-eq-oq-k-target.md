@@ -56,14 +56,14 @@ source_of_truth: false
 
 ## 3. 决策
 
-**D1 — `eq_oq` 入谓词表，带 k-only 标志。
-** 新增 `CMP_TOK_KONLY`（与 `CMP_TOK_VEX` 并置），
+**D1 — `eq_oq` 入谓词表，带 k-only 标志。**
+新增 `CMP_TOK_KONLY`（与 `CMP_TOK_VEX` 并置），
 登记 `{"eq_oq", 0, CMP_TOK_VEX | CMP_TOK_KONLY}`。
 它不置 `CMP_TOK_LEGACY`，
 传统 SSE 的 `cmpeq_oqps` 仍不可用（与既有 8 个短名口径一致）。
 
-**D2 — `InsnAlias` 增加 `k_only`。
-** `cmp_alias_parse()` 按 token 的 `CMP_TOK_KONLY` 置位；
+**D2 — `InsnAlias` 增加 `k_only`。**
+`cmp_alias_parse()` 按 token 的 `CMP_TOK_KONLY` 置位；
 `pclmul_alias_parse()` 显式置 `false`。别名表中只有 `eq_oq` 为真。
 
 **D3 — 分派处校验 k 目的。** 别名命中后、注入 imm8 之前：

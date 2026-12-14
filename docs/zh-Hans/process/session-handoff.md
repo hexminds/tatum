@@ -18,7 +18,7 @@ AI 每轮会话的上下文不连续。**代码会留下，
 临时决定被当成架构约束、已完成与未完成被混淆。
 
 本项目此前用 [`docs/development-log.md`](../development-log.md)（批级编年）与
-[`docs/development-status.md`](.. /development-status.md)
+[`docs/development-status.md`](../development-status.md)
 （快照）承担了部分职责，
 但两者都不记录**单轮会话内的临时决定与偏离项**。交接记录补这一层。
 

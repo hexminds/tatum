@@ -74,15 +74,15 @@ NASM 3.02 `-f bin`（2026-12-01 实测）：
 **固定首操作数为纯寄存器**（写 `r64,r64`，不写 `r64/m64,r64`）：本仓词法与形式校验允许，
 NASM 本身也拒内存形式，行序上不与 `enqcmd` 的 `A16/A32/A64` 寻址形式冲突。
 
-**D2 — `uwrmsr` 一行，`/r` 方向。
-** `uwrmsr r64,r64 SSE.F3.NP.0F38:F8/r`，同挂 `x86-64`。
+**D2 — `uwrmsr` 一行，`/r` 方向。**
+`uwrmsr r64,r64 SSE.F3.NP.0F38:F8/r`，同挂 `x86-64`。
 首操作数落 ModRM.reg、次操作数落 ModRM.rm，与实测相反方向吻合。
 手册里的 `UWRMSR imm32,reg64`（实测 `uwrmsr 1,rax` = `c4 e7 7a f8 c0 01 00 00 00`，
 VEX 编码）**不在本批范围**：本仓形式模型把立即数固定在最后一个操作数，
 无法表达 imm 在前；审计模板也未覆盖该形态。`urdmsr reg64,imm32` 同理留白。
 
-**D3 — `vbitrev` 一行，`vzx` + `TFV`。
-** `vbitrev vzx,vzx/mvzxEVEX.NP.M6:81/r.TFV`，
+**D3 — `vbitrev` 一行，`vzx` + `TFV`。**
+`vbitrev vzx,vzx/mvzxEVEX.NP.M6:81/r.TFV`，
 新增 `avx512bmm` 能力键（`AVX-512BMM`，双父级 `avx512f,avx512vl`，
 class `ortho`、min_bits 64；`vzx` 三档含 xmm/ymm，
 单挂 `avx512f` 会在 `cpu avx512bmm` 下报需 AVX-512VL），

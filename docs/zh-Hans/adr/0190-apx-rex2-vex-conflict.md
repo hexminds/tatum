@@ -45,8 +45,8 @@ ADR-0183/0185/0187/0188 的留白清单把这一组合记作「另开 ADR/TC」�
 
 ## 2. 取证
 
-**NASM 3.02（`-f bin`，`bits 64`）
-** 对上述六种写法全部报
+**NASM 3.02（`-f bin`，`bits 64`）**
+对上述六种写法全部报
 `instruction has conflicting prefixes`（另有针对缺形式的第二条错误，但第一条已定性为冲突）。
 
 **改动前本仓实测**（`tatum --syntax nasm`，`bits 64`）即 §1 的表：
@@ -62,8 +62,8 @@ ADR-0183/0185/0187/0188 的留白清单把这一组合记作「另开 ADR/TC」�
 
 ## 3. 决策
 
-**D1 — 冲突检查前移到操作数解析之后、指令分派之前。
-** `encode_insn()` 在 `parse_operands()` 返回后统一判定：
+**D1 — 冲突检查前移到操作数解析之后、指令分派之前。**
+`encode_insn()` 在 `parse_operands()` 返回后统一判定：
 
 ```
 if (enc_rex2 && (force_vex || enc_evex)) -> AS268, 拒收

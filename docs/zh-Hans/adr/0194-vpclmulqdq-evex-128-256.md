@@ -47,8 +47,8 @@ SDM 的 `VPCLMULQDQ` EVEX 形式覆盖 128/256/512 位；
 
 ## 2. 决策
 
-**D1 — 把 EVEX 行的操作数改为 `vzx,vzx,vzx/mvzx,imm8`。
-** 编码规格保持 `EVEX.NDS.NM.66.0F3A:44/r+ib.TFV`，
+**D1 — 把 EVEX 行的操作数改为 `vzx,vzx,vzx/mvzx,imm8`。**
+编码规格保持 `EVEX.NDS.NM.66.0F3A:44/r+ib.TFV`，
 能力键保持 `vpclmulqdq+avx512f`。
 128/256 位的 `AVX512VL` 门控由 `lang_asm.c` 既有的 EVEX
 宽度检查自动追加（`f->kind == 6 && !f->lig&& form_ll(...) < 2`），不在数据行重复声明。
@@ -57,8 +57,8 @@ SDM 的 `VPCLMULQDQ` EVEX 形式覆盖 128/256/512 位；
 字节与长度都不变；`{evex}` 装饰符把匹配限定到 EVEX 行，
 得到 128/256 位 EVEX。`zmm` 只能匹配 EVEX 行，行为不变。
 
-**D3 — 反汇编可解码，但不新增往返承诺。
-** 重新生成表后 EVEX 128/256 位自动可解码；反汇编文本与 VEX 版相同，
+**D3 — 反汇编可解码，但不新增往返承诺。**
+重新生成表后 EVEX 128/256 位自动可解码；反汇编文本与 VEX 版相同，
 重编会按默认选择落回 VEX。这属于 `design-disassembler.md`
 §8 已登记的「同一文本对应两种编码、只认默认 cpu 会选中的那条」边界，
 测试用 `no_rt` 只验解码。若要让反汇编输出 `{evex}` 以保住字节往返，

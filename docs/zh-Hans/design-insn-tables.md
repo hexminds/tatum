@@ -1353,9 +1353,9 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
 
 - **数据（54 行 / 7 个新助记符）**：
   - 源半宽加宽（AVX512DQ，`66.0F:7A/7B/78/79`、W0）：`vcvttps2qq`(7A)、`vcvtps2qq`(7B)、`vcvttps2uqq`(78)、`vcvtps2uqq`(79)，各 L0（xmm←m64）/L1（ymm←m128）/L2（zmm←m256）
-    + 三档广播。
+    另有三档广播。
   - 收窄（DQ，W1）：`vcvtqq2ps`（`NP.0F:5B`）、`vcvtuqq2ps`（`F2.0F:7A`），各 L2（ymm←m512）/L1（xmm←m256）/L0（xmm←m128）
-    + 三档广播；L0/L1 目的同为 xmm，广播行必须靠 `BC2`/`BC4` 区分。
+    另有三档广播；L0/L1 目的同为 xmm，广播行必须靠 `BC2`/`BC4` 区分。
   - 加宽（AVX512F，`F3.0F:7A/E6`、W0）：`vcvtudq2pd`、`vcvtdq2pd`，各三宽度 + 内存 + 三档广播；`vcvtdq2pd` 的 EVEX 行须紧跟其 VEX 行（形式连续性契约）。
   - `vfpclassps`（`EVEX.66.0F3A:66/r+ib`、W0）/`vfpclasspd`（W1）：补 `{1to4}/{1to8}/{1to16}` 与 `{1to2}/{1to4}/{1to8}` 三档广播行。k 目的没有向量操作数可推宽度，此前只能编出 128 位形式。
 - **校验规则修正**：半宽转换的广播数量等于「源宽度 ÷ 元素字节」，与向量宽度不等，`enc_insn_db` 里「N × 元素 == 16<<LL」的派生校验对这批行不成立（会把合法的 `{1to4}` 判错、把越界的 `{1to8}` 放过）。改为 `f->bcst` 非 0 时跳过派生校验——数量已由 `BC<N>` 在匹配期确定。

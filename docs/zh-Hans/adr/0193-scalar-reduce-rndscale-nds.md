@@ -78,15 +78,15 @@ vreducesh   xmm,xmm/m16,imm8  EVEX.LIG.NP.0F3A:57/r+ib.T2
 
 ## 3. 决策
 
-**D1 — 六条归约/舍入标量改为四操作数 NDS，不标 `NOOPT`。
-** `vreducess/sd`、`vrndscaless/sd` 改为
+**D1 — 六条归约/舍入标量改为四操作数 NDS，不标 `NOOPT`。**
+`vreducess/sd`、`vrndscaless/sd` 改为
 `xmm,xmm,xmm/m32|m64,imm8`，
 `vreducesh`/`vrndscalesh` 改为 `xmm,xmm,xmm/m16,imm8`；
 编码规格加 `NDS`，其余（能力键、元组、pp、W）不变。不标 `NOOPT`，
 让 NASM 方言的省略中位展开继续生效：展开把目的复制到第二操作数，vvvv 即目的，与 NASM 的简写字节一致。
 
-**D2 — `vgetmantss/sd/sh` 与 `vgetexpsh` 补 `NOOPT`。
-** 这四条已是三操作数 NDS；标 `NOOPT` 后省略中位展开不适用，
+**D2 — `vgetmantss/sd/sh` 与 `vgetexpsh` 补 `NOOPT`。**
+这四条已是三操作数 NDS；标 `NOOPT` 后省略中位展开不适用，
 `--syntax nasm` 下的简写按操作数个数诊断拒收，与 NASM 的接受面一致。
 `vgetexpss/sd` 已由 ADR-0192 标过，本批不动。
 

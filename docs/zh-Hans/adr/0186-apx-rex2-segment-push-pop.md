@@ -51,27 +51,27 @@ payload 位序：
 
 ## 3. 决策
 
-**D1 — 四行加 `R2OK`。
-** `push fs`/`push gs`/`pop fs`/`pop gs`
+**D1 — 四行加 `R2OK`。**
+`push fs`/`push gs`/`pop fs`/`pop gs`
 的编码规格改为 `FIXED.R2OK.0FA0/0FA8/0FA1/0FA9`。
 es/cs/ss/ds 的七行保持原样（`n64`，长模式拒绝）。
 `R2OK` 形式数 201→**205**，形式总数 3853 不变，助记符 1713 不变。
 
-**D2 — 生成器把 `R2OK` 扩展为 FIXED 前缀旗标。
-** `ENC_FIXED_RE` 的前缀组加入 `R2OK`；
+**D2 — 生成器把 `R2OK` 扩展为 FIXED 前缀旗标。**
+`ENC_FIXED_RE` 的前缀组加入 `R2OK`；
 FIXED 解析分支据此置 `InsnForm.r2ok`。校验：`R2OK` 的固定字节必须以操作码开头，
 不能以 `0x66`/`0xF2`/`0xF3` 或 `0x40..0x4F`（REX）
 开头——否则 payload 的 M0 与固定字节的「首个操作码」判定会错位。
 `InsnForm.r2ok` 的注释由「kind=4」扩展为「kind=4/2」。
 
-**D3 — 汇编器在 FIXED 发射路径加一个 REX2 分支。
-** `{rex2}` 预检与匹配过滤已保证只有 `r2ok` 的 FIXED 形式能走到 `kind == 2`。
+**D3 — 汇编器在 FIXED 发射路径加一个 REX2 分支。**
+`{rex2}` 预检与匹配过滤已保证只有 `r2ok` 的 FIXED 形式能走到 `kind == 2`。
 发射顺序保持「`66`（若有）→ `D5` → payload → 固定字节」：
 payload = `0x80`（`fix[0] == 0x0F`）
 或 `0x00`；固定字节跳过开头的 `0F`。两趟走同一段，长度一致。
 
-**D4 — 反汇编器在 `render_kind2()` 接受 REX2。
-** `parse_rex2()` 已解出 `c->rex2`/`c->rex2_payload`/`c->map`；
+**D4 — 反汇编器在 `render_kind2()` 接受 REX2。**
+`parse_rex2()` 已解出 `c->rex2`/`c->rex2_payload`/`c->map`；
 外层候选过滤只放行 `f->r2ok`。`render_kind2()` 需：
 允许合成 REX（`c->rex2` 时不再因 `c->rex >= 0` 拒绝）、
 按 `fixed_split()` 得到的 map 校验 payload 恰为 `0x80`/`0x00`、

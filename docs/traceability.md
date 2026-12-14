@@ -1,7 +1,7 @@
 ---
 title: Traceability Matrix
 doc_id: TRACE
-version: 0.79
+version: 0.80
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -130,6 +130,7 @@ Abbreviations: `insn` = `design-insn-tables.md`, `syntax` = `syntax-v0.1.md`, `k
 | FR-44 | `insn` §6; `index.md` §1.4 | ADR-0003 | `tools/gen_insn_tables.py`, `tools/gen_cpu_tables.py`, `tests/gen_test_docs.py` | `insn_tables_gen`, `doc_cpu_names`, `test_docs_sync` | Implemented |
 | FR-45 | `syntax` §2.5 | ADR-0003 | `tools/gen_lexer_dfa.py`, `docs/web/js/lexer-dfa.js` (generated) | `lexer_dfa_gen`, `lexer_dfa_diff`, `golden_lang_dump_tokens` | Implemented |
 | FR-46 | `index`; `process/document-versioning.md` | ADR-0003 | `tests/check_docs.py`, `tests/doc_version.py`, `.githooks/pre-commit` | `check_docs`, `test_docs_sync` | Implemented |
+
 ## 2. Non-functional requirements matrix
 
 | NFR | Design source | Implementation / constraint | Acceptance | Status |

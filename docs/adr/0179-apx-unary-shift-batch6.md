@@ -1,10 +1,10 @@
 ---
 title: APX batch six: EVEX forms for unary and shift integer promotion
 adr_id: ADR-0179
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-15
 source_of_truth: false
 ---
 
@@ -145,8 +145,8 @@ Operand types use `r8/m8!` … `r64/m64!` : bare memory must have an
 
 **D6 — 32/64-bit `{nf} shift, cl` does not follow NASM's VEX substitution.** NASM encodes 8/16-bit `{nf} shift, cl` as EVEX (`D2`/`D3` + NF) but
   32/64-bit as VEX `shlx` (3 bytes, BMI2 required, swapping "suppress flags"
-  for "different instruction"). This batch keeps the same EVEX `D3`
-  + NF encoding (`shl {nf} rax, cl` = `62 f4 fc 0c d3 e0` ):
+  for "different instruction"). This batch keeps the same EVEX `D3` +
+  NF encoding (`shl {nf} rax, cl` = `62 f4 fc 0c d3 e0` ):
   `{nf}` means suppress flags, not cross-instruction substitution; the 8/16-bit NASM
   bytes prove this family's CL form allows NF. The matrix
   labels 32/64-bit CL `{nf}` cases `gap` , not `same` .

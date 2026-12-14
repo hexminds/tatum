@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.169
+version: 0.170
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -656,8 +656,8 @@ with no schedule promised, each needing its own design document before it starts
   `vpcompressb/w`/`vpexpandb/w` and two-register shifts `vpshld*`/`vpshrd*`, BITALG/VPOPCNTDQ
   `vpopcntb/w/d/q`, VNNI `vpdpbusd/ds/vpdpwssd/ds`). EVEX tuples gained `T1` (byte family `disp8×1`),
   `mem_analyze()`'s "no compression" sentinel changed from 1 to 0 (semantically equivalent for existing
-  rows); 4 extension keys were added (`avx512vbmi2`/`avx512bitalg`/`avx512vpopcntdq`/`avx512vnni`, `[isa]`
-  69) and attached to `icelake`/`sapphirerapids`/`zen4`; the W bit of `0F38 8D` distinguishes `vpermb`/
+  rows); 4 extension keys were added (`avx512vbmi2`/`avx512bitalg`/`avx512vpopcntdq`/`avx512vnni`, `[isa]` 69)
+  and attached to `icelake`/`sapphirerapids`/`zen4`; the W bit of `0F38 8D` distinguishes `vpermb`/
   `vpermw`, `vpexpand*` has no store form (SDM, NASM, and iced agree); audit candidates 301 → 272. Tenth
   batch TC-186 / ADR-0130 added four AVX-512 floating-point groups (20 mnemonics / 24 rows: insert/extract
   lanes `vinsert{f32x4,f32x8,f64x4,i32x4,i32x8,i64x2,i64x4}` and the matching `vextract*`, fixup

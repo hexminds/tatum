@@ -109,8 +109,8 @@ ADR-0176 已 Accepted，按 AGENTS §10 不改旧文，差异在此与 TC-240 �
 
 ## 3. 决策
 
-**D1 — 批次五 EVEX 范围 = 6 条，每条 30 个形状。
-** `or`/`and`/`sub`/`xor`/`adc`/`sbb` 各 30 行，
+**D1 — 批次五 EVEX 范围 = 6 条，每条 30 个形状。**
+`or`/`and`/`sub`/`xor`/`adc`/`sbb` 各 30 行，
 形状与 `add` 完全同构：两操作数寄存器/内存 8、三操作数 NDD3 4、三操作数 NDM 4、
 两操作数立即数 7、三操作数立即数 7。合计新增 180 形式，形式数 **3561 → 3741**。
 
@@ -118,11 +118,11 @@ ADR-0176 已 Accepted，按 AGENTS §10 不改旧文，差异在此与 TC-240 �
 `adc`/`sbb` 的 30 行不带 `NFOK`。
 `{nf}` 在 `adc`/`sbb` 上报既有 `AS265`（有 EVEX 形式但不能抑制标志）。
 
-**D3 — `cmp` 不新增 EVEX 形式。
-** `cmp {evex}` /`cmp {nf}` 继续报 `AS266`（无 EVEX 形式）。`cmp` 只扩 REX2。
+**D3 — `cmp` 不新增 EVEX 形式。**
+`cmp {evex}` /`cmp {nf}` 继续报 `AS266`（无 EVEX 形式）。`cmp` 只扩 REX2。
 
-**D4 — `R2OK` 扩到 7 条 `arith` 的传统 11 行。
-** `or`/`adc`/`sbb`/`and`/`sub`/`xor`/`cmp` 各 11 行，
+**D4 — `R2OK` 扩到 7 条 `arith` 的传统 11 行。**
+`or`/`adc`/`sbb`/`and`/`sub`/`xor`/`cmp` 各 11 行，
 共 77 行加 `GPR.R2OK.NONE:...`；不新增形式。`{rex2}` 与 EGPR 自动选择沿用 ADR-0177 D4/D5。
 未标 `R2OK` 的其它族行为不变（`mov rax, r16` 仍 `AS269`）。
 

@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.169
+version: 0.170
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -135,7 +135,7 @@ TC-031（ADR-0030）随后清掉三条挂账的小问题：`xchg r64` 的短形�
 产物零变化）。TC-035（ADR-0034）收掉同批的最后一条纯按名查表路径——`--list`
 的 xref 去重（10 万引用 10.658s → 0.212s，清单产物逐字节不变），
 并把该轮的分析稿转正为受控报告
-[`../comparison/nasm-gap-analysis-2026-11.md`](../c omparison/nasm-gap-analysis-2026-11.md)，
+[`../comparison/nasm-gap-analysis-2026-11.md`](../comparison/nasm-gap-analysis-2026-11.md)，
 确立「对比/对拍类文档一律进 `comparison/`」的登记规则。TC-036（ADR-0035）
 收掉同批最后一条局部路径——`#const` 作用域查找改混合策略（> 16 项建开放寻址索引、
 宏帧保持线性），16k 常量 0.713s → 0.042s，解析结果零变化。TC-037（ADR-0036）

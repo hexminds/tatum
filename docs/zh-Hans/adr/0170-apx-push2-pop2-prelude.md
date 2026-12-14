@@ -97,8 +97,8 @@ pop2p    r64,r64   EVEX.LIG.NDD.B1.W.NP.M4:8F/0  apx
 `mm == 4`（`BUCKET_MAPS=11` 已覆盖 map4，无需扩容）。
 `emit_evex_prefix()` 现已支持 map 低 4 位和 GPR 的 bit3/bit4 扩展位，首批不改编码器主体。
 
-**D4 — 能力键 `apx` 追加 `[isa]` 末尾。
-** `cpus.dat` 新增 `apx APX x86-64 ortho 64`，
+**D4 — 能力键 `apx` 追加 `[isa]` 末尾。**
+`cpus.dat` 新增 `apx APX x86-64 ortho 64`，
 不挂现有型号；位序即掩码位序，插中间会重排后续所有键、放大生成表 diff。
 首批预期能力键 102→**103**、形式 3523→**3527**、助记符 1707→**1711**。
 
@@ -107,8 +107,8 @@ pop2p    r64,r64   EVEX.LIG.NDD.B1.W.NP.M4:8F/0  apx
 需新增独立 kind（拟 `kind=12`）表达 payload 的 R'/B 位与 `50+reg`/`58+reg` 的寄存器编码，
 并在反汇编识别长模式 `D5`。批次二只做 R0–R15，EGPR 留批次三。
 
-**D6 — EGPR 批次用 `regs.dat` 第五列门控。
-** `r16`–`r31` 及 `r16d`/`r16w`/`r16b` 等别名追加到 `tools/regs.dat`，
+**D6 — EGPR 批次用 `regs.dat` 第五列门控。**
+`r16`–`r31` 及 `r16d`/`r16w`/`r16b` 等别名追加到 `tools/regs.dat`，
 第五列写 `apx`；未开 `cpu apx` 时不得静默接受高位 GPR。
 编码器 EVEX 路径已有 bit4 字段，REX2 路径按 D5 的新 kind 一并支持。
 

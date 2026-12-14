@@ -100,8 +100,8 @@ REX2 下让 `F6/0`、`F7/0` 接住，与 NASM 字节一致；非 REX2 的既有�
 REX2 只在 64 位模式存在，故不标。`mov gpr32,tr`/`tr,gpr32` 与 `tr` 的 r64 不存在，
 也不在本批。形式数、助记符数、能力键数均不变。
 
-**D2 — 编码器零改动；生成器放开 `R2OK` 的 map0 限制。
-** `emit_gpr_form()` 的通用 REX2 分支已按 `f->map != 0` 置 payload bit7，
+**D2 — 编码器零改动；生成器放开 `R2OK` 的 map0 限制。**
+`emit_gpr_form()` 的通用 REX2 分支已按 `f->map != 0` 置 payload bit7，
 并在 `rex2` 时跳过 `0x0F`；`/o`、`/N`、`/r`、`/s`、
 立即数形状与 `mov cr/dr` 的 D64/W 规则全部复用。
 `gen_insn_tables.py` 里「`R2OK` 只允许 `NONE`（map0）」
@@ -116,13 +116,13 @@ REX2 只在 64 位模式存在，故不标。`mov gpr32,tr`/`tr,gpr32` 与 `tr` 
 M0=1 不会命中 kind 12（其形状校验要求 payload 不含 bit7），
 `D5 88/98/C8/D8 AF …` 与 `D5 80/90 20–23 …` 因此能解成可重编文本。
 
-**D4 — `test` 的累加器短形式在 REX2 下不参与选择。
-** `A8`/`A9` 行不标 `R2OK`，`{rex2}` 与 EGPR 的匹配阶段会跳过它们，
+**D4 — `test` 的累加器短形式在 REX2 下不参与选择。**
+`A8`/`A9` 行不标 `R2OK`，`{rex2}` 与 EGPR 的匹配阶段会跳过它们，
 落到 `F6/0`/`F7/0`；这与 NASM 3.02 的 REX2 字节一致，
 也保证 `test rax, 1`（非 REX2，`48 A9 …`）的既有字节零变化。
 
-**D5 — `mov cr/dr` 只开 `gpr64` 四条，W 恒 0。
-** `GPR.D64` 使 payload 的 W=0，M0=1 提供 0F 映射；
+**D5 — `mov cr/dr` 只开 `gpr64` 四条，W 恒 0。**
+`GPR.D64` 使 payload 的 W=0，M0=1 提供 0F 映射；
 `cr`/`dr` 编号恒 0–7，`R3`/`R4` 不参与；
 GPR 侧的 bit3/bit4 进 `B3`/`B4`。
 `mov cr0, r16` 与 `mov r16, cr0` 因此可用，EGPR 自动选择沿用既有 `R2OK` 规则。
@@ -133,8 +133,8 @@ GPR 侧的 bit3/bit4 进 `B3`/`B4`。
 `{rex2}` 与 `{vex}` 的组合继续留白。
 `{rex2}` 无形式、非 64 位、high-byte 的既有诊断不变。
 
-**D7 — 2 操作数 `imul gprW,imm` 的择短差异登记为 diff。
-** tatum 对 `imul rax, 1` 既发 `69/iz`（7 字节），
+**D7 — 2 操作数 `imul gprW,imm` 的择短差异登记为 diff。**
+tatum 对 `imul rax, 1` 既发 `69/iz`（7 字节），
 NASM 发 `6B/ibs`（4 字节）；该差异与本批 REX2 无关，用户已确认不在本批修复。
 矩阵把 `{rex2} imul rax, 1` 登记为 `diff` 并在 `syntax-v0.1.md` §9.7 写明。
 

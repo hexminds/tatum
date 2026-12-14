@@ -1,7 +1,7 @@
 ---
 title: APX 整数提升族前置方案与 `add` 首批（含 NF 与 `{evex}` 选择）
 adr_id: ADR-0174
-version: 0.2
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
@@ -104,8 +104,8 @@ APX 把 `EVEX.aaa` 重解释为「低两位必须为 0、bit2 是 **NF**（No Fl
 
 ## 3. 设计决策
 
-**D1 — NF 不单独立项，随「APX 整数提升族」落地。
-** 首批只做 `add` 一条助记符的 EVEX 两操作数全形状（寄存器/内存/立即数 × 8/16/32/64 位），
+**D1 — NF 不单独立项，随「APX 整数提升族」落地。**
+首批只做 `add` 一条助记符的 EVEX 两操作数全形状（寄存器/内存/立即数 × 8/16/32/64 位），
 三操作数 NDD 与 REX2 分属批次二、三。理由：
 `$group arith` 八条助记符一起上会让 diff 无法审阅；而 `add` 覆盖了所有形状，后续同族只需复制行。
 
@@ -124,8 +124,8 @@ APX 把 `EVEX.aaa` 重解释为「低两位必须为 0、bit2 是 **NF**（No Fl
   否则 b=0。ADR-0170 D2 的「`B1` 恒 1」是对 ND 的误解，
   本 ADR 予以更正（ADR-0170 本身不改，修订记录写在其 §6 与本 ADR §7）。
 
-**D3 — `aaa` 的低两位必须为 0，NF 只吃 bit2。
-** 编码器在 EVEX 路径按 `aaa = nf ? 4 : 0` 写；
+**D3 — `aaa` 的低两位必须为 0，NF 只吃 bit2。**
+编码器在 EVEX 路径按 `aaa = nf ? 4 : 0` 写；
 掩码 `{k}` 与 APX 形式共存时报既有 `AS213`（`NM` 已在 ADR-0170 首批补齐）。反汇编侧：
 `aaa & 3 != 0` 退回 `db`（TC-234 已实现），`aaa & 4` 且形式带 `NFOK` 时渲染 `{nf}`。
 
@@ -171,8 +171,8 @@ EVEX 行紧贴其后。默认写法仍命中传统行（`add rax, rbx` = `48 01 
 NASM 的 `ndisasm` 只输出 `add rax,rbx`（不可往返），
 本 ADR **不跟随**；理由：往返是既有硬约束（ADR-0173 已因往返断裂返工一次）。
 
-**D7 — `{rex2}` 与 EGPR 自动选择属批次三。
-** 实测 `add {rex2} rax, rbx` = `d5 08 01 d8`，
+**D7 — `{rex2}` 与 EGPR 自动选择属批次三。**
+实测 `add {rex2} rax, rbx` = `d5 08 01 d8`，
 与 `pushp` 的 kind=12 同构（`InsnForm.opc` 存基操作码 `01`）；
 `add rax, r16` 的自动 REX2 是**行为修正**，不是新增能力，必须连 `r16` 作 `add` 操作数的静默截断一起修（§2 末行）。
 

@@ -65,8 +65,8 @@ SDM 的 `VGETEXPSS` 是 `xmm1, xmm2, xmm3/m32`、
 
 ## 3. 决策
 
-**D1 — 两条数据行改为三操作数 NDS，并标 NOOPT。
-** 操作数表改为 `xmm,xmm,xmm/m32` / `xmm,xmm,xmm/m64`，
+**D1 — 两条数据行改为三操作数 NDS，并标 NOOPT。**
+操作数表改为 `xmm,xmm,xmm/m32` / `xmm,xmm,xmm/m64`，
 编码规格分别改为 `EVEX.NDS.LIG.SAE.NOOPT.66.0F38:43/r.T4`
 与 `EVEX.NDS.LIG.W.SAE.NOOPT.66.0F38:43/r.T8`。
 其余字段（能力键 `avx512f`、元组、SAE）不变；`vgetexpsh` 已是同构写法，
@@ -77,8 +77,8 @@ SDM 的 `VGETEXPSS` 是 `xmm1, xmm2, xmm3/m32`、
 **D2 — 旧两操作数写法改为拒收。** 与 NASM/SDM 一致，
 不保留兼容别名。两操作数写法落到既有的操作数个数诊断（`AS081`），不新增诊断码。
 
-**D3 — xref 分类改为 `- - r`。
-** 第 2 个操作数是 NDS 寄存器源，不可能是内存；
+**D3 — xref 分类改为 `- - r`。**
+第 2 个操作数是 NDS 寄存器源，不可能是内存；
 第 3 个操作数才是可访存位置。与 `vgetexpsh` 的 `- - r` 一致。
 
 **D4 — 反汇编随数据行自动改为三操作数。** 旧字节流仍可解码并往返：

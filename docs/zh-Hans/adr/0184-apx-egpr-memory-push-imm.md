@@ -75,14 +75,14 @@ NASM 3.02 全部接受。本批按 ADR-0183 D5 的留白清单，
 
 ## 3. 决策
 
-**D1 — EGPR 内存基址/变址只对 `R2OK` 传统 GPR 形式放开。
-** 不改数据行；`AS264` 的入口拦截删除，改由匹配阶段的 `r2ok` 过滤兜底。
+**D1 — EGPR 内存基址/变址只对 `R2OK` 传统 GPR 形式放开。**
+不改数据行；`AS264` 的入口拦截删除，改由匹配阶段的 `r2ok` 过滤兜底。
 内存 EGPR 在形式级仍按 `AS264` 拒收（该形式没有承载 bit4 的 B4/X4），
 寄存器 EGPR 未命中 `R2OK` 形式按 `AS269`。`lea`、
 `shld`/`shrd`、`bt` 族等未标 `R2OK` 的形式继续拒收。
 
-**D2 — 编码：B4/X4 进 payload。
-** `mem_analyze()` 的 `rex_b`/`rex_x` 仍只表示 bit3；
+**D2 — 编码：B4/X4 进 payload。**
+`mem_analyze()` 的 `rex_b`/`rex_x` 仍只表示 bit3；
 payload 追加 `0x10`（基址 bit4）与 `0x20`（变址 bit4）。
 ModRM/SIB 只写低 3 位，`emit_modrm()` 不变。r20/r28（低 3 位=4）
 可作变址：`code == 4` 的拒绝只针对 rsp/r12，沿用既有判据。
@@ -93,8 +93,8 @@ ModRM/SIB 只写低 3 位，`emit_modrm()` 不变。r20/r28（低 3 位=4）
 必须跳过而不是静默截断。
 EGPR 内存的 APX 能力门控复用 `reg_cpu_allows()`（`AS085`）。
 
-**D4 — `push imm` 两行加 `R2OK`。
-** `push imm GPR.NONE:6A/n+ibs` 与 `push imm GPR.NONE:68/n+iz`。
+**D4 — `push imm` 两行加 `R2OK`。**
+`push imm GPR.NONE:6A/n+ibs` 与 `push imm GPR.NONE:68/n+iz`。
 W=0：`ibs` 行宽度推导为 0，`iz` 行按 `imm_target_width()` 得 4（bits 64），
 都不触发 REX.W。`pop` 没有立即数形式，不改；段寄存器行继续留白。
 

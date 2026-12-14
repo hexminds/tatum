@@ -1,10 +1,10 @@
 ---
 title: APX integer promotion family prerequisite plan and first add batch (including NF and {evex} selection)
 adr_id: ADR-0174
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-15
 source_of_truth: false
 ---
 
@@ -135,11 +135,11 @@ The last row is an **independent defect** (not introduced by this ADR): `regs.da
   has vvvv=op0, **reg=op1** , rm=op2; none of the
   four matches, so role=4 (`NDD3`) must be added.
 
-**Revision (0.2)** : the initial D4 defined role=4/5
-  as "declared in batch one but not
-  used"; implementation landed them together with the
-  data rows, so actual usage now
-  starts in the batch-two ADR (ADR-0175).
+> **Revision (0.2)** : the initial D4 defined role=4/5
+>   as "declared in batch one but not
+>   used"; implementation landed them together with the
+>   data rows, so actual usage now
+>   starts in the batch-two ADR (ADR-0175).
 
 **D5 — Data-row placement and row order.** The generator requires forms of the same mnemonic to be consecutive and EVEX rows to follow the
   non-EVEX rows of the same mnemonic; `$group arith` expands as "member × template" interleaved, so `add` 's EVEX rows
@@ -155,11 +155,11 @@ Width **must be written per bucket** : `gprW` /`gprmW` do not work on the EVEX p
   an explicit `qword` . Loads use `gpr8,r8/m8` and `gpr16/32/64,r16/32/64/m16/32/64` (`02`/`03`); stores use `m8/16/32/64,gpr8/16/32/64`
   (`00`/`01` + `/s` ), for **8 rows** → forms 3531→**3539**, mnemonics still 1713.
 
-**Revision (0.2)** : the initial version estimated "placement after the group-expansion block" and "12 rows, forms→3543". During implementation the group expansion's row-order
-  constraint made that placement impossible, so the group was split (cost: `arith` loses a member, `add` 's traditional rows change from
-  template-generated to explicitly written, and form indices after `add` shift by about 2100 lines of diff, semantics unchanged); the row
-  count also dropped from 12 to 8 — the initial version counted three rows for the 16/32/64 buckets, but each
-  needs one load and one store row while 8-bit is no longer split out, a net reduction of 4 rows.
+> **Revision (0.2)** : the initial version estimated "placement after the group-expansion block" and "12 rows, forms→3543". During implementation the group expansion's row-order
+>   constraint made that placement impossible, so the group was split (cost: `arith` loses a member, `add` 's traditional rows change from
+>   template-generated to explicitly written, and form indices after `add` shift by about 2100 lines of diff, semantics unchanged); the row
+>   count also dropped from 12 to 8 — the initial version counted three rows for the 16/32/64 buckets, but each
+>   needs one load and one store row while 8-bit is no longer split out, a net reduction of 4 rows.
 
 **D6 — Disassembly must round-trip.** Three outputs:
 

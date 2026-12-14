@@ -116,8 +116,8 @@ tests/
 `check_doc_cpu_names.py` 为只读的文档一致性脚本，同样由 CTest 注册。
 
 **NASM 对拍矩阵（`tests/compare_nasm/nasm_diff.py`）
-是常设约束，不是一次性探针。
-** 任何改动编码或指令数据的批次都必须跑它；
+是常设约束，不是一次性探针。**
+任何改动编码或指令数据的批次都必须跑它；
 它按脚本内的 `EXPECT` 表判定每条用例属于哪一类：
 
 | 标签 | 含义 |
@@ -132,8 +132,8 @@ tests/
 否则用例失败——这是刻意设计，
 防止「缺口悄悄变成永久差异」。
 
-**判责靠 iced-x86，不靠 NASM。
-** `tests/compare_nasm/iced_check.py`（CTest:
+**判责靠 iced-x86，不靠 NASM。**
+`tests/compare_nasm/iced_check.py`（CTest:
 `iced_check_8086`，
 缺 Python 包 `iced-x86` 时 SKIP 77）
 用第三方解码器反汇编 Tatum 自己的产物，核对四条判据：
@@ -143,8 +143,8 @@ tests/
 NASM 自己也在这类宽度上有缺陷（`docs/external-tools/nasm-bugs.md`
 BUG-015），所以字节差先解码判责，再决定改谁。
 
-**真实程序验证（`tools/bios-port/`，不进 CTest）
-** 用 IBM 5150 BIOS（ROM 日期 `04/24/81`）
+**真实程序验证（`tools/bios-port/`，不进 CTest）**
+用 IBM 5150 BIOS（ROM 日期 `04/24/81`）
 做端到端校验：`masm2tatum.py` 把 MASM 源码翻成
 `lang` 前端可编译的 `.tasm`，
 `cmp_rom.py` 用 iced-x86 把 Tatum 产物与原始 8KB ROM 逐条比对。
@@ -381,7 +381,7 @@ DFA 数据源的一致性：在临时目录用 `tools/lexer-dfa.json` 重新生�
 未知字符类、缺少见证、孤立状态等非法数据必须被干净拒绝。
 
 `lexer_dfa_diff`
-（[diff_lexer_dfa.py](.. /tests/lexer_diff/diff_lexer_dfa.py)）
+（[diff_lexer_dfa.py](../tests/lexer_diff/diff_lexer_dfa.py)）
 是**语料差分测试**：对语料中每条见证输入（覆盖 DFA 全部转移边与错误路径），
 真 `tatum --frontend=lang --dump-tokens`
 的输出必须与 `lexer-dfa.js` 的 δ 解释器输出逐字节一致（含记号行列与诊断文案），
