@@ -12,9 +12,15 @@ source_of_truth: true
 
 ## 1. 为什么必须有
 
-AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没有交接记录，下一轮只剩代码可读，于是被否决的方案会被重新提出、临时决定被当成架构约束、已完成与未完成被混淆。
+AI 每轮会话的上下文不连续。**代码会留下，
+理由不会。** 没有交接记录，下一轮只剩代码可读，
+于是被否决的方案会被重新提出、
+临时决定被当成架构约束、已完成与未完成被混淆。
 
-本项目此前用 [`docs/development-log.md`](../development-log.md)（批级编年）与 [`docs/development-status.md`](../development-status.md)（快照）承担了部分职责，但两者都不记录**单轮会话内的临时决定与偏离项**。交接记录补这一层。
+本项目此前用 [`docs/development-log.md`](../development-log.md)（批级编年）与
+[`docs/development-status.md`](..
+/development-status.md)（快照）承担了部分职责，
+但两者都不记录**单轮会话内的临时决定与偏离项**。交接记录补这一层。
 
 ## 2. 与既有文档的分工
 
@@ -27,7 +33,8 @@ AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没
 | [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md) | 其它 AI 接手要用的实操陷阱索引（症状 → 判据 → 权威出处，**非事实源**） | 每轮增量 | 交接时同步 |
 | [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md) | NASM 等外部工具缺陷 | 每个外部工具 Bug | 追加 |
 
-同一事实只写一处：交接记录写「本轮」的细节，log 只引用交接记录编号，不重复叙述。
+同一事实只写一处：交接记录写「本轮」的细节，
+log 只引用交接记录编号，不重复叙述。
 
 ## 3. 何时写
 
@@ -39,9 +46,13 @@ AI 每轮会话的上下文不连续。**代码会留下，理由不会。** 没
 | 停下等待用户决策 | 必须，写明「等谁决定什么」 |
 | 仅提问、未改动任何文件 | 可免 |
 
-命名 `SESSION-<YYYYMMDD>-<两位序号>.md`，存 `.ai/sessions/`，入库不忽略。
+命名 `SESSION-<YYYYMMDD>-<两位序号>.md`，
+存 `.ai/sessions/`，入库不忽略。
 
-**时间戳格式（强制）**：凡记录「时刻」一律用 ISO 8601 含秒与时区 `YYYY-MM-DDTHH:MM:SS+08:00`，区间写 `<起> ~ <止>`。仅表示日期的字段（frontmatter `date`、任务卡 `created`）保持 `YYYY-MM-DD`。历史记录不改写，规范只约束新增记录。
+**时间戳格式（强制）**：凡记录「时刻」
+一律用 ISO 8601 含秒与时区 `YYYY-MM-DDTHH:MM:SS+08:00`，
+区间写 `<起> ~ <止>`。仅表示日期的字段（frontmatter `date`、
+任务卡 `created`）保持 `YYYY-MM-DD`。历史记录不改写，规范只约束新增记录。
 
 状态取值：
 
@@ -119,13 +130,20 @@ status: Complete | Partial | Blocked
 5. 复述：当前阶段、进行中的任务、未决问题、已知偏离项。
 6. 等确认后再动手。
 
-**禁止**：跳过交接记录直接开工；把上轮的临时决定当成既定架构。
+**禁止**：跳过交接记录直接开工；
+把上轮的临时决定当成既定架构。
 
 ## 6. 保留策略
 
-- **只归档，不删除**：`git rm` / 物理删除任何交接记录都属违规（`AGENTS.md` §8「删除文档」）。
-- **按月归档**：跨月后把上月记录移到 `.ai/sessions/archive/<YYYY-MM>/`。2026-11 及更早已在 `archive/2026-11/`。
-- **索引**：`.ai/sessions/INDEX.md` 是唯一检索入口（日期 / 会话 / 主体 / 位置）。它是**生成物**：
-  写完新记录后跑 `python tools/gen_ai_index.py` 重新生成，不要手改；索引过期会让提交钩子变红。
-- **含「偏离项」或「临时决定」的记录永久保留**，归档也不改变其可被引用性（`tests/check_docs.py` 递归校验 SESSION 引用）。
-- **单份体积**：≤ 8 KB（`tools/check_context_budget.py` 门禁，2026-12-02 起生效）。超出说明该把细节写进 `development-log.md`，交接只留结论与指针。
+- **只归档，不删除**：
+  `git rm` / 物理删除任何交接记录都属违规（`AGENTS.md` §8「删除文档」）。
+- **按月归档**：跨月后把上月记录移到 `.ai/sessions/archive/<YYYY-MM>/`。
+  2026-11 及更早已在 `archive/2026-11/`。
+- **索引**：`.ai/sessions/INDEX.md` 是唯一检索入口（日期 / 会话 / 主体 / 位置）。
+  它是**生成物**：写完新记录后跑 `python tools/gen_ai_index.py` 重新生成，
+  不要手改；索引过期会让提交钩子变红。
+- **含「偏离项」或「临时决定」的记录永久保留**，
+  归档也不改变其可被引用性（`tests/check_docs.py` 递归校验 SESSION 引用）。
+- **单份体积**：≤ 8 KB（`tools/check_context_budget.py` 门禁，
+  2026-12-02 起生效）。
+  超出说明该把细节写进 `development-log.md`，交接只留结论与指针。

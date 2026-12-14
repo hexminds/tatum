@@ -116,12 +116,12 @@ LangSrcMarkStatus lang_srcmark_parse(const LangTok *v, size_t n,
 
 标记里的链串（`%m <- @2`）继续只给清单用。理由：NASM 的附注指向**宏定义行**，而 Tatum 的链里只有名字、没有定义位置——照着链串印一条 `expanded from %m` 只会得到一个指向调用行的重复行，信息量为零。真要做，得先把定义位置塞进标记（改 `%line` 的第三字段语义），那是另一张卡。
 
-由此产生一个有意的差异：宏体里的错误，Tatum 只给 `mac.asm:5:5: error[AS198]: …`，没有 NASM 的 `... from macro 'm' defined
-here` 那一行。登记为 gap（§6）。
+由此产生一个有意的差异：宏体里的错误，Tatum 只给 `mac.asm:5:5: error[AS198]: …`，
+没有 NASM 的 `... from macro 'm' definedhere` 那一行。登记为 gap（§6）。
 
-> 2026-11-25 补记：这条 gap 已由 **TC-134 / ADR-0098** 补齐。做法不是复用链串，而是在 `%line` 链字段之后追加可选的 `#def "<宏名>" "<定义文件>"
-> "<定义行>"` 三元组（inner→outer），由 `lang_srcmark_parse()` 唯一解析；
-> pp 阶段沿回溯帧直接发新码 `PP105`。D5 原本「链串不参与诊断」的约束保持不变——链串仍只给清单用，`#def` 是独立后缀。
+> 2026-11-25 补记：这条 gap 已由 **TC-134 / ADR-0098** 补齐。做法不是复用链串，
+> 而是在 `%line` 链字段之后追加可选的 `#def "<宏名>" "<定义文件>""<定义行>"` 三元组（inner→outer），
+> 由 `lang_srcmark_parse()` 唯一解析；pp 阶段沿回溯帧直接发新码 `PP105`。D5 原本「链串不参与诊断」的约束保持不变——链串仍只给清单用，`#def` 是独立后缀。
 
 ### D6 作用范围只到「管线里的中间流」，`LX…` 不覆盖
 

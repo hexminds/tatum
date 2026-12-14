@@ -14,9 +14,7 @@ related_inv: [INV-01]
 
 ## 目标
 
-把已确认的社区口径落到平台与入口：核对 GitHub Private vulnerability
-reporting 的可用性，并提供 Bug 与文档问题的 Issue 模板，避免空 Issue
-与错误分流。
+把已确认的社区口径落到平台与入口：核对 GitHub Private vulnerability reporting 的可用性，并提供 Bug 与文档问题的 Issue 模板，避免空 Issue 与错误分流。
 
 ## 依据
 
@@ -29,18 +27,15 @@ reporting 的可用性，并提供 Bug 与文档问题的 Issue 模板，避免�
 
 ## 变更级别与理由
 
-L1。只增加仓库协作配置与说明文档，不改产品代码、语言行为、公共
-API/CLI、诊断、生成物契约或验证矩阵。
+L1。只增加仓库协作配置与说明文档，不改产品代码、语言行为、公共 API/CLI、诊断、生成物契约或验证矩阵。
 
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**：
-   - `.github/ISSUE_TEMPLATE/bug_report.yml`：Bug Issue Form，强制版本、
-     平台、命令、最小输入、期望/实际、退出码与复现稳定性；
+   - `.github/ISSUE_TEMPLATE/bug_report.yml`：Bug Issue Form，强制版本、平台、命令、最小输入、期望/实际、退出码与复现稳定性；
    - `.github/ISSUE_TEMPLATE/documentation.yml`：文档问题 Issue Form，
      收集页面路径、问题类型、现状与建议改法；
-   - `.github/ISSUE_TEMPLATE/config.yml`：关闭空白 Issue，把使用问题、
-     功能想法与安全漏洞分别导到 Q&A、Ideas 与安全说明；
+   - `.github/ISSUE_TEMPLATE/config.yml`：关闭空白 Issue，把使用问题、功能想法与安全漏洞分别导到 Q&A、Ideas 与安全说明；
    - `docs/community.md`：§2 注明 Issue 模板，§9 勾选私密报告与 Issues
      用途；0.2→0.3；
    - `SECURITY.md`：补私密报告直达链接；
@@ -50,16 +45,13 @@ API/CLI、诊断、生成物契约或验证矩阵。
 2. **取向**：使用 GitHub Issue Forms（YAML）而不是 Markdown 模板，
    用 `required: true` 保证最小信息；`config.yml` 关闭空白 Issue，
    用 contact links 把非 Bug 请求导向 Discussions 与私密报告。
-3. **兼容性与影响面**：不改代码、CLI、生成物与既有测试；模板从默认
-   分支生效，需要推送；GitHub 平台设置只影响本仓库。
+3. **兼容性与影响面**：不改代码、CLI、生成物与既有测试；模板从默认分支生效，需要推送；GitHub 平台设置只影响本仓库。
 4. **被否决的方案与理由**：
    - Markdown 模板：无法强制必填字段，容易收到无复现信息的 Issue；
    - 保留空白 Issue：与「Issues 只收 Bug/文档」冲突；
    - 增加 Feature Request 模板：功能想法已明确走 Discussions → Ideas；
    - 给模板写 `labels`：仓库尚未确认标签集，避免创建失败或产生空标签。
-5. **验证方式**：PowerShell `ConvertFrom-Yaml` 解析三份 YAML；文档门禁、
-   链接检查与站点构建；推送后在 `/issues/new/choose` 目视核对两个模板
-   与三个 contact link；确认私有库没有 PVR 入口，安全说明与平台一致。
+5. **验证方式**：PowerShell `ConvertFrom-Yaml` 解析三份 YAML；文档门禁、链接检查与站点构建；推送后在 `/issues/new/choose` 目视核对两个模板与三个 contact link；确认私有库没有 PVR 入口，安全说明与平台一致。
 
 ## 允许改动的文件（白名单）
 
@@ -86,8 +78,7 @@ API/CLI、诊断、生成物契约或验证矩阵。
 
 - 新增/修改的测试：无（仓库配置与纯文档）。
 - 红阶段命令与预期失败：不适用。
-- 失败路径：YAML 无法解析、模板缺少必填字段、空白 Issue 仍可创建、
-  私密报告未启用、站点链接失效。
+- 失败路径：YAML 无法解析、模板缺少必填字段、空白 Issue 仍可创建、私密报告未启用、站点链接失效。
 
 ## 验收
 
@@ -108,9 +99,7 @@ API/CLI、诊断、生成物契约或验证矩阵。
 
 ## 实际改动 / 偏离项（完成后填写）
 
-**偏离**：原计划启用 Private vulnerability reporting，但该功能只对公开
-仓库开放；本仓库为私有库，设置页无入口。经用户确认保持私有，安全报告
-改为「仓库所有者 GitHub 资料页的私密联系方式」，相关文档已同步。
+**偏离**：原计划启用 Private vulnerability reporting，但该功能只对公开仓库开放；本仓库为私有库，设置页无入口。经用户确认保持私有，安全报告改为「仓库所有者 GitHub 资料页的私密联系方式」，相关文档已同步。
 
 完成项：新增三份 `.github/ISSUE_TEMPLATE/` 文件；`docs/community.md`
 （0.2→0.3）、`SECURITY.md`、`SUPPORT.md`、`COMMUNITY.md`、

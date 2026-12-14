@@ -15,12 +15,9 @@ source_of_truth: true
 
 ## 1. 环境要求与分平台配置
 
-各平台的工具版本与依赖要求分别列在对应小节：Windows 见 §1.1，Linux 见
-§1.2，macOS 见 §1.3；跨平台的执行环境差异与对拍依赖处置见 §1.4/§1.5。
+各平台的工具版本与依赖要求分别列在对应小节：Windows 见 §1.1，Linux 见 §1.2，macOS 见 §1.3；跨平台的执行环境差异与对拍依赖处置见 §1.4/§1.5。
 
-**路径约定**：下文 `~` 表示当前用户主目录（Windows 为 `%USERPROFILE%`），
-`<repo>` 表示仓库根目录。具体用户名、端口、代理地址是开发者本机配置，
-**不入库**；命令里的 `~` 与 `$USER` 在运行时展开。
+**路径约定**：下文 `~` 表示当前用户主目录（Windows 为 `%USERPROFILE%`），`<repo>` 表示仓库根目录。具体用户名、端口、代理地址是开发者本机配置，**不入库**；命令里的 `~` 与 `$USER` 在运行时展开。
 
 ### 1.1 Windows
 
@@ -54,14 +51,11 @@ source_of_truth: true
    py -3 -m pip install --user iced-x86==1.22.0
    py -3 -c "import iced_x86; print(iced_x86.__file__)"
    ```
-   PATH 里有 `python` 时也可用 `python -m pip`，但必须与 CMake 探测到的
-   解释器是同一个（见 §1.5）。
+   PATH 里有 `python` 时也可用 `python -m pip`，但必须与 CMake 探测到的解释器是同一个（见 §1.5）。
 5. **Node.js（可选）**：装 LTS 并确认 `node --version`；缺失时
    `lexer_dfa_diff` SKIP 77。
 
-> PowerShell 与 Git Bash 的 PATH 不一定一致。若 ctest 里对拍用例 SKIP，
-> 先在**同一个终端**执行 `nasm -v` 与 `py -3 -c "import iced_x86"`，
-> 确认工具对 ctest 可见。
+> PowerShell 与 Git Bash 的 PATH 不一定一致。若 ctest 里对拍用例 SKIP，先在**同一个终端**执行 `nasm -v` 与 `py -3 -c "import iced_x86"`，确认工具对 ctest 可见。
 
 ### 1.2 Linux
 
@@ -77,17 +71,13 @@ source_of_truth: true
 
 **配置步骤**
 
-1. **编译器与 CMake**：GCC 9+（验证用 GCC 15.2.0）或 Clang 10+，CMake
-   ≥ 3.23，均走发行版包管理器。GCC 14+ 把 `-Wimplicit-function-declaration`
-   等升级为 error，本项目已适配（见 §3 的严格 C11 条目）。
+1. **编译器与 CMake**：GCC 9+（验证用 GCC 15.2.0）或 Clang 10+，CMake ≥ 3.23，均走发行版包管理器。GCC 14+ 把 `-Wimplicit-function-declaration` 等升级为 error，本项目已适配（见 §3 的严格 C11 条目）。
 2. **Python**：用系统 3.9+（验证用 3.14.4）。脚本仅用标准库，唯一例外是
    `iced_check_8086` 需要 iced-x86（§1.5）。CTest 的解释器由 CMakeCache
    的 `Python3_EXECUTABLE` 绝对路径锁定，**与调用 `ctest` 时 shell 的
    `python3` 版本无关**；换解释器用 `cmake -S . -B <tree>
    -DPython3_EXECUTABLE=$(command -v python3)` 重配并重建。
-3. **NASM**：优先用发行版包；若版本不是 3.02 而对拍标签不符，从
-   `https://www.nasm.us` 取 3.02 二进制或源码构建，放到
-   `~/tools/nasm-3.02/bin`，并在 `~/.bashrc` 末尾加：
+3. **NASM**：优先用发行版包；若版本不是 3.02 而对拍标签不符，从 `https://www.nasm.us` 取 3.02 二进制或源码构建，放到 `~/tools/nasm-3.02/bin`，并在 `~/.bashrc` 末尾加：
    ```sh
    export PATH="$HOME/tools/nasm-3.02/bin:$PATH"
    ```
@@ -117,22 +107,14 @@ source_of_truth: true
 
 **配置步骤**
 
-1. **编译器与 CMake**：安装 Xcode Command Line Tools（`xcode-select
-   --install`）提供 Clang；CMake 用 Homebrew（`brew install cmake`）或官网包。
-2. **Python**：Homebrew 或 python.org 的 3.9+。Homebrew Python 同样受 PEP
-   668 保护，iced-x86 安装按 §1.5 的 `--break-system-packages` 或 venv 方案。
-3. **NASM**：`brew install nasm`；若版本不是 3.02 而对拍标签不符，从
-   `https://www.nasm.us` 取 3.02 源码构建到 `~/tools/nasm-3.02/bin`，并在
-   `~/.zshrc` 加 `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"`。
+1. **编译器与 CMake**：安装 Xcode Command Line Tools（`xcode-select--install`）提供 Clang；CMake 用 Homebrew（`brew install cmake`）或官网包。
+2. **Python**：Homebrew 或 python.org 的 3.9+。Homebrew Python 同样受 PEP 668 保护，iced-x86 安装按 §1.5 的 `--break-system-packages` 或 venv 方案。
+3. **NASM**：`brew install nasm`；若版本不是 3.02 而对拍标签不符，从 `https://www.nasm.us` 取 3.02 源码构建到 `~/tools/nasm-3.02/bin`，并在 `~/.zshrc` 加 `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"`。
 4. **Node.js（可选）**：`brew install node`；缺失时 `lexer_dfa_diff` SKIP 77。
 
 ### 1.4 非交互 shell 与 AI 工具的 PATH 差异（三平台通用）
 
-`nasm`/`node` 靠 PATH 发现，`python3` 则由 PATH 顺序决定版本。非交互 shell
-**不读** `~/.bashrc`（其首部 `case $- in *i*) ;; *) return;; esac` 守卫早退），
-登录终端里由它设置的 PATH 增量不生效；AI 工具进程还会在 PATH 前部注入自有
-Node/Python/shim，遮蔽系统版本。因此「终端里能跑、AI 工具里 command not
-found」不是项目缺陷。处置三选一，按场景取：
+`nasm`/`node` 靠 PATH 发现，`python3` 则由 PATH 顺序决定版本。非交互 shell **不读** `~/.bashrc`（其首部 `case $- in *i*) ;; *) return;; esac` 守卫早退），登录终端里由它设置的 PATH 增量不生效；AI 工具进程还会在 PATH 前部注入自有 Node/Python/shim，遮蔽系统版本。因此「终端里能跑、AI 工具里 command not found」不是项目缺陷。处置三选一，按场景取：
 
 1. **复现登录终端环境**（Linux/macOS，需在 PATH 里放系统目录）：
    ```sh
@@ -140,8 +122,7 @@ found」不是项目缺陷。处置三选一，按场景取：
      PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin' \
      bash -ic 'cd <repo> && <cmd>'
    ```
-   `env -i` 去掉注入，`bash -ic` 的 `-i` 越过 `.bashrc` 守卫。Windows 在
-   PowerShell 里直接设 `$env:Path`，或用 `py -3` / 完整路径调用。
+   `env -i` 去掉注入，`bash -ic` 的 `-i` 越过 `.bashrc` 守卫。Windows 在 PowerShell 里直接设 `$env:Path`，或用 `py -3` / 完整路径调用。
 2. **显式给 PATH**：脚本里 `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"`
    后再调用 ctest；不要指望 `source ~/.bashrc`（交互守卫会早退）。
 3. **对齐 shim**：测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）；
@@ -149,9 +130,7 @@ found」不是项目缺陷。处置三选一，按场景取：
 
 ### 1.5 对拍依赖的统一解决
 
-下表把「找不到 / 版本不对 / SKIP」三类问题一次说清。CTest 对缺失依赖按
-SKIP 77 处理：**SKIP 既不算通过也不算失败**，不能据此声称「全量通过与
-Windows 同口径」（AGENTS.md §2.2）。
+下表把「找不到 / 版本不对 / SKIP」三类问题一次说清。CTest 对缺失依赖按 SKIP 77 处理：**SKIP 既不算通过也不算失败**，不能据此声称「全量通过与 Windows 同口径」（AGENTS.md §2.2）。
 
 | 问题 | 根因 | 统一解决 |
 | --- | --- | --- |
@@ -171,12 +150,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug     # Linux / macOS
 cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release  # Linux / macOS 的 Release（见下）
 ```
 
-**Linux/macOS 的 Release 树**：默认生成器是 Unix Makefiles（单配置），
-`--config Release` 对它无效——必须另配一棵 `build-release/`，这与 Windows
-VS 多配置单树不同，已在 `.gitignore` 登记。构建后相应命令是
-`cmake --build build-release --config Release` 与
-`ctest --test-dir build-release -C Release`。两配置都已在 Ubuntu 26.04.1 /
-GCC 15.2.0 上实测全绿（TC-292，2026-12-05）。
+**Linux/macOS 的 Release 树**：默认生成器是 Unix Makefiles（单配置），`--config Release` 对它无效——必须另配一棵 `build-release/`，这与 Windows VS 多配置单树不同，已在 `.gitignore` 登记。构建后相应命令是 `cmake --build build-release --config Release` 与 `ctest --test-dir build-release -C Release`。两配置都已在 Ubuntu 26.04.1 / GCC 15.2.0 上实测全绿（TC-292，2026-12-05）。
 
 构建目录**只有仓库根的 `build/`**（`.gitignore` 已忽略），Debug 与 Release 共用这一棵树：Windows 的 VS 生成器是多配置树，两种配置的产物分别落在 `build/bin/<Config>/` 与 `build/tests/unit/<Config>/`，所以 `ctest` 必须带 `-C <Config>`。**例外是三棵验证树**：`build-asan/`（ASan，ADR-0055）、`build-clang/` 与 `build-ubsan/`（clang-cl 基线与 UBSan，ADR-0067）——插桩或换编译器都会改变代码生成，不能与 `build/` 共用缓存，见下面的专项段落。2026-11-20 之前曾按配置分树（`temp/build-v2`、`temp/build-rel`），那两棵只作历史留档、不再更新；跑测试时以 `build/` 为准（`tests/unit_tests.py` 的自动查找也把 `build/` 排在最前，并最终取「最近链接」的那个二进制）。
 
@@ -189,9 +163,7 @@ tools/build.sh -t test_lang_asm   # 开发期定向构建（收口才全量）
 tools/build.sh -c both --test     # 两配置构建 + 各自全量 ctest
 ```
 
-`tools/build.sh -j <n>` 只设置 `cmake --build` 的并行度（默认 6）；ctest 从
-2026-12-02 起默认带 `-j 16`，可用 `CTEST_PARALLEL_LEVEL=<n>` 覆盖。实测
-Debug/Release 各 284/284、墙钟约 34 秒，0 失败。
+`tools/build.sh -j <n>` 只设置 `cmake --build` 的并行度（默认 6）；ctest 从 2026-12-02 起默认带 `-j 16`，可用 `CTEST_PARALLEL_LEVEL=<n>` 覆盖。实测 Debug/Release 各 284/284、墙钟约 34 秒，0 失败。
 
 等价的手工命令（脚本内部执行的就是这些）：
 
@@ -334,16 +306,7 @@ cmake --build build-ubsan-report --target ubsan_probe
 
 以下问题不是项目缺陷，但会让验证结果失真。除**代理一条**（机器而异，只给排查方法与原理，具体端口/协议不得写进仓库——那是开发者本机配置）外，其余条目照抄「处理」列即可。
 
-**Linux / GCC 严格 C11 构建**（TC-292 / BUG-052，2026-12-05 在 Ubuntu
-26.04.1 + GCC 15.2.0 实测）：GCC 14+ 把 `-Wimplicit-function-declaration`
-与 `-Wincompatible-pointer-types` 升级为 error，暴露 7 处被 MSVC 宽容
-遮蔽的缺陷，已全部修复：feature test macro 用 `_XOPEN_SOURCE=700`
-（推导出 `fileno` 与 `realpath` 声明）、`src_init_lines()` 两处调用加
-`const char *const *` 显式转换、`tatum_core` 在非 MSVC 平台链 `m`、
-`test_lang_asm.c` 补 `<unistd.h>`、两处 `??)` 写成 `\?\?)` 避免 C
-trigraph（GCC 严格 C11 把 `??)` 替换为 `]`，MSVC 不实现 trigraph）。
-Windows 侧零变化。这 7 处都属于「同一份源码跨平台」问题，不是语言
-行为变更。
+**Linux / GCC 严格 C11 构建**（TC-292 / BUG-052，2026-12-05 在 Ubuntu 26.04.1 + GCC 15.2.0 实测）：GCC 14+ 把 `-Wimplicit-function-declaration` 与 `-Wincompatible-pointer-types` 升级为 error，暴露 7 处被 MSVC 宽容遮蔽的缺陷，已全部修复：feature test macro 用 `_XOPEN_SOURCE=700`（推导出 `fileno` 与 `realpath` 声明）、`src_init_lines()` 两处调用加 `const char *const *` 显式转换、`tatum_core` 在非 MSVC 平台链 `m`、`test_lang_asm.c` 补 `<unistd.h>`、两处 `??)` 写成 `\?\?)` 避免 C trigraph（GCC 严格 C11 把 `??)` 替换为 `]`，MSVC 不实现 trigraph）。Windows 侧零变化。这 7 处都属于「同一份源码跨平台」问题，不是语言行为变更。
 
 | 现象 | 根因 | 处理 |
 | --- | --- | --- |
@@ -364,9 +327,7 @@ Windows 侧零变化。这 7 处都属于「同一份源码跨平台」问题，
 | `git push` 报 `Permission denied (publickey)`，但登录终端推得动 | 用 `env -i` 清空环境复现终端时，把 `SSH_AUTH_SOCK` 一起清掉了，agent 里的登录密钥对 Git 不可见；SSH 登录与 commit 签名是两条独立路径 | 复现环境时保留或显式传入 `$SSH_AUTH_SOCK`；先 `ssh-add -l` 确认 agent 里有登录密钥，必要时用 `GIT_SSH_COMMAND` 指定 SSH 配置。不要因此去改签名配置 |
 | `git commit` 签名失败，或签名在 GitHub 显示 Unverified | 仓库级 `gpg.format` / `user.signingkey` / `commit.gpgsign` 会覆盖全局 `.gitconfig`；这版 Git 的 OpenPGP 格式名是 `openpgp`（不是 `gpg`）。GPG 每次调用都要写 `~/.gnupg` 锁文件，只读挂载会报 `can't allocate lock`；本地 `%G?=U` 表示签名有效但未标记信任，不是失败 | 用 `git config --show-origin --get gpg.format` / `user.signingkey` / `commit.gpgsign` 查生效来源；要让全局 GPG 指纹生效就删掉仓库级覆盖，只保留需要的 `commit.gpgsign`。GitHub 是否 Verified 取决于对应公钥是否登记到账号，与本地 `%G?` 无关 |
 
-AI 工具/非交互 shell 与登录终端的 PATH、Python 解释器差异，以及对拍依赖
-（NASM / iced-x86 / Node）的安装与 SKIP 处置，统一见 §1.4/§1.5；本节只记
-本项目自身之外的**工具链与环境噪声**。
+AI 工具/非交互 shell 与登录终端的 PATH、Python 解释器差异，以及对拍依赖（NASM / iced-x86 / Node）的安装与 SKIP 处置，统一见 §1.4/§1.5；本节只记本项目自身之外的**工具链与环境噪声**。
 
 登记见 `.ai/bug-log.md` 的 BUG-001～BUG-003。
 
@@ -496,9 +457,7 @@ build/bin/Release/tatum-link -e start -o app.exe -l app.lib app.obj
 - `--show-config actual`：排查配置合并结果。
 - `--dump-tokens`：排查词法层问题。
 - `--disasm <file.bin>`：把一份 flat binary 反汇编成`地址  字节  文本` 三列。`--disasm-bits <16|32|64>` 指定解码位宽（缺省 16），`--base <addr>` 指定镜像起始地址（缺省 0，影响分支目标与地址列）。它只读输入、不写产物，因此与 `-o`/`--list`/`--emit-asm`/ `--dump-tokens`/`--show-config` 互斥；认不出的字节按 `db 0xXX` 原样列出，不静默跳过。64 位 RIP 相对寻址在行尾标 `; rip-rel`（源语言没有对应写法，该条不满足往返判据）。`tatum-dbg` 的 `U` 命令与它共用同一个渲染函数。覆盖范围（传统映射、VEX、EVEX 三批均已实现）见 `design-disassembler.md` §7。
-- 反汇编诊断（`DS001`–`DS005`，ADR-0058）：`--disasm` 认不出字节时在 stderr 说明原因——未知操作码 / 指令截断 / 只有前缀 / 「是合法 x86 但 Tatum 写不出来」，运行末尾再补一条汇总（多少字节留作数据、各类各多少条）。默认开、按类只报首条，坐标是**输入文件 + 字节偏移**（`s.bin:+0x1A:`）；`--suppress
-  DS` 可整体关闭，`--suppress DS001` 只关某一类（被抑制的类不进汇总）。
-  **`--disasm` 读配置文件**（与批处理一致），因此 `tatum.jsonc` 非法时会报 `CL013` 退 2 而不是照常输出——要用它绕开配置，写 `--no-config`。
+- 反汇编诊断（`DS001`–`DS005`，ADR-0058）：`--disasm` 认不出字节时在 stderr 说明原因——未知操作码 / 指令截断 / 只有前缀 / 「是合法 x86 但 Tatum 写不出来」，运行末尾再补一条汇总（多少字节留作数据、各类各多少条）。默认开、按类只报首条，坐标是**输入文件 + 字节偏移**（`s.bin:+0x1A:`）；`--suppressDS` 可整体关闭，`--suppress DS001` 只关某一类（被抑制的类不进汇总）。**`--disasm` 读配置文件**（与批处理一致），因此 `tatum.jsonc` 非法时会报 `CL013` 退 2 而不是照常输出——要用它绕开配置，写 `--no-config`。
 - 抑制统计（`--show-suppressed`，ADR-0059）：打开后运行末尾补一条 `tatum: note[CL020]: suppressed 15 diagnostics: AS014 x3, PP072 x12`，说明这次丢弃了多少条、分别是什么码。被抑制的诊断**仍然丢弃**（不输出、不计数、不影响退出码），这条统计只是自查通道，且**绕过抑制表**——写了 `--suppress CL` 也照发。批处理与 `--disasm` 两条出口都生效。按文件抑制**不做**：Tatum 一次只编一个文件，`--suppress` 本来就是单文件粒度（ADR-0059 D1）。
 - 交互前端诊断（`DB001`–`DB008`，ADR-0058 D6）：`tatum-dbg` 的工具级消息（启动参数、命令参数、地址越界、写文件失败、未知命令）渲染成 `tatum-dbg: error[DB00x]: …`，语句本身的错仍是 `<dbg>:<会话语句序号>: error[ASxxx]: …`。**退出码不由诊断驱动**：会话里出过错仍退 0，只有启动参数错才退 2；交互会话不设错误上限（连打多条错命令不会被「too many errors」闸住）。码表与查码见 [`diagnostics.md`](./diagnostics.md)。
 

@@ -17,9 +17,9 @@ source_of_truth: true
 
 ## 1. 背景与问题
 
-ADR-0024 §7.5 记过「`arpl`/`lar`/`lsl` 在任何模式下都是 `unsupported
-instruction`」。按整族复核后确认：**这三条确实缺失，其余 13 条早已实现**
-——`0F 00` 六条与 `smsw`/`lmsw` 走 `enc_desc_rm()`、`0F 01 /0../3` 与 `invlpg` 走 `enc_desc_mem()`，都在 `src/lang_asm.c` 里手写，不经过 `tools/insns.dat`。
+ADR-0024 §7.5 记过「`arpl`/`lar`/`lsl` 在任何模式下都是 `unsupportedinstruction`」。按整族复核后确认：
+**这三条确实缺失，其余 13 条早已实现**——`0F 00` 六条与 `smsw`/`lmsw` 走 `enc_desc_rm()`、
+`0F 01 /0../3` 与 `invlpg` 走 `enc_desc_mem()`，都在 `src/lang_asm.c` 里手写，不经过 `tools/insns.dat`。
 
 | 操作码 | 助记符 | 引入 | 本仓现状（2026-11-18 实测） |
 | --- | --- | --- | --- |

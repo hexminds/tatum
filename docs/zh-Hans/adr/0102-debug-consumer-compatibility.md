@@ -30,9 +30,9 @@ ADR-0101 §4.1 已登记消费者端复审：Mach-O 通过，ELF 与 win 不通�
 
 `emit_aranges()` 对 `low_pc` 继续用 `put_patch_addr()`；对 `high_pc` 直接写 `text_size`，不挂重定位。判据与 NASM 3.02 一致：未链接对象里 `(low_pc,high_pc)` 不能同时为 0，否则 LLVM 把表首项当提前终止。`.debug_info` / `.debug_line` 的地址字段口径不变。
 
-表头之后一律补齐到 16 字节，使首项落在**单项大小（8 字节）的整数倍**上。32 位的表头同样是 12 字节，原先只给 64 位补对齐，导致 ELF32 的项从 offset 12 开始，LLVM 报 `address range table at offset 0x0 has length
-that is not a multiple of the tuple size`（虽仍能回落到 `.debug_line`
-给出行号，属「带告警可用」）。NASM 3.02 在 elf32/elf64 都在此补 4 个 0。
+表头之后一律补齐到 16 字节，使首项落在**单项大小（8 字节）的整数倍**上。32 位的表头同样是 12 字节，原先只给 64 位补对齐，导致 ELF32 的项从 offset 12 开始，
+LLVM 报 `address range table at offset 0x0 has lengththat is not a multiple of the tuple size`（虽仍能回落到
+`.debug_line` 给出行号，属「带告警可用」）。NASM 3.02 在 elf32/elf64 都在此补 4 个 0。
 
 ### D2 COFF：符号表不设空首项，`-g` 时补 `.file`
 

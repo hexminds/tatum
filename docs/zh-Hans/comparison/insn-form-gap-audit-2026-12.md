@@ -10,9 +10,7 @@ source_of_truth: false
 
 # 形式级缺口审计：NASM 每个操作数签名 vs tatum
 
-> **本文件是只读取证快照，不是当前行为的权威来源。** 行为以
-> [`../syntax-v0.1.md`](../syntax-v0.1.md)、`design-*.md`、代码与
-> `tests/` 为准。本文回答的是「2026-12-03 这次形式级审计量到了什么」。
+> **本文件是只读取证快照，不是当前行为的权威来源。** 行为以 [`../syntax-v0.1.md`](../syntax-v0.1.md)、`design-*.md`、代码与 `tests/` 为准。本文回答的是「2026-12-03 这次形式级审计量到了什么」。
 >
 > 取证时点：2026-12-03。被测：`build/bin/Release/tatum.exe`。
 > 复现脚本：[`../../tools/probes/insn_form_census.py`](../../tools/probes/insn_form_census.py)。
@@ -34,16 +32,16 @@ source_of_truth: false
 
 - 输入：NASM 3.02 `x86/insns.dat` 中**助记符已出现在**
   [`../../tools/insns.dat`](../../tools/insns.dat) 的行，共 **4063 个签名**。
-- 生成：每个签名映射为具体寄存器/内存/立即数；`rm`/`xmmrm` 类同时生成
-  寄存器与内存变体，带 `*` 的可选源再生成省略变体；装饰符
-  （`|mask`/`|z`/`|b32`/`|sae`/`|er`/`|to`）剥离后生成无装饰源码。
-- 位宽：默认 `bits 64` 与 `bits 32` 各一遍；含 64 位 GPR token 或
-  **EVEX 编码**的签名只跑 `bits 64`（本仓把 EVEX 限定在长模式，
+- 生成：每个签名映射为具体寄存器/内存/立即数；`rm`/`xmmrm` 类同时生成寄存器与内存变体，
+  带 `*` 的可选源再生成省略变体；
+  装饰符（`|mask`/`|z`/`|b32`/`|sae`/`|er`/`|to`）剥离后生成无装饰源码。
+- 位宽：默认 `bits 64` 与 `bits 32` 各一遍；
+  含 64 位 GPR token 或 **EVEX 编码**的签名只跑 `bits 64`（本仓把 EVEX 限定在长模式，
   `bits 32` 报 `AS234`）。
-- 排除：直接分支（`jmp`/`jcc`/`call`/`loop*`）由现有对拍用例负责；
-  `meta`/伪指令不在语料。
-- 判定：NASM 与 tatum 各编一次，逐字节比较；tatum 拒收或字节不同即
-  候选缺口。字节差须再按位宽用 iced-x86 解码判责。
+- 排除：直接分支（`jmp`/`jcc`/`call`/`loop*`）
+  由现有对拍用例负责；`meta`/伪指令不在语料。
+- 判定：NASM 与 tatum 各编一次，逐字节比较；
+  tatum 拒收或字节不同即候选缺口。字节差须再按位宽用 iced-x86 解码判责。
 
 ## 3. 总账（2026-12-03）
 
@@ -128,81 +126,80 @@ python tools/probes/insn_form_census.py \
   --tatum build/bin/Release/tatum.exe --jobs 24
 ```
 
-JSON 落在 `temp/probes/insn_form_census.json`。脚本不进 CTest；NASM
-版本或映射表变化后必须重跑，本文数字随脚本输出更新（报告只保留
-一次快照）。
+JSON 落在 `temp/probes/insn_form_census.json`。
+脚本不进 CTest；NASM 版本或映射表变化后必须重跑，
+本文数字随脚本输出更新（报告只保留一次快照）。
 
 ## 8. 口径边界
 
-- 每个签名只生成一套代表操作数；同一签名内的值域、广播/掩码装饰符
-  与寄存器编号未穷举。
-- `gap_diff` 只说明两侧选了不同编码，不直接说明谁错；判责须用
-  iced-x86 与 SDM。
+- 每个签名只生成一套代表操作数；同一签名内的值域、
+  广播/掩码装饰符与寄存器编号未穷举。
+- `gap_diff` 只说明两侧选了不同编码，
+  不直接说明谁错；判责须用 iced-x86 与 SDM。
 - 本报告不修改任何产品代码、指令表、测试或生成物。
 
 ## 9. 后续复核（TC-284）
 
 TC-284 补齐 18 个助记符的 MMX 形式后重跑同一脚本：same 10503→10575，
-reject 337→265。MMX 相关的 73 行里 72 行转为 `same`；`MOVD` 的
-`rm64` 行仍拒收，属 NASM `o64` 扩展（§4.2），不计入缺口。§6 的
-MMX 承接项已完成，其余承接项不变。
+reject 337→265。MMX 相关的 73 行里 72 行转为 `same`；
+`MOVD` 的 `rm64` 行仍拒收，属 NASM `o64` 扩展（§4.2），
+不计入缺口。§6 的 MMX 承接项已完成，其余承接项不变。
 
 ## 10. 后续复核（TC-285…TC-287）
 
-TC-285…TC-287 完成 x87 显式操作数、XOP 省略源、AVX2 VEX 与
-AVX-512 残余形式后重跑同一脚本：same 10575→10683，reject 265→187，
-diff 50→20。与 §4.1 的差异说明：
+TC-285…TC-287 完成 x87 显式操作数、XOP 省略源、
+AVX2 VEX 与 AVX-512 残余形式后重跑同一脚本：same 10575→10683，
+reject 265→187，diff 50→20。与 §4.1 的差异说明：
 
-- 「XOP 可选源三操作数」实际是 **VEX/AVX2 的省略中位源**
-  （`xmmreg*`）：tatum 的 NASM 方言中央规则已能展开
-  `vphadd*`/`vphsub*` 的两操作数写法；`vfrcz*` 的省略源是单操作数
-  形式（源与目的同号），本批以数据行补齐，字节与 NASM 相同。
-- `mwait`/`mwaitx`/`tpause`/`umwait` 的显式寄存器与隐式 `xmm0`
-  别名未做：FIXED 形式只接受 `void` 或单个固定寄存器，且固定
-  `ecx`/`edx`/`xmm0` 类型词与多操作数 FIXED 机制均不存在；
+- 「XOP 可选源三操作数」实际是 **VEX/AVX2 的省略中位源**（`xmmreg*`）：
+  tatum 的 NASM 方言中央规则已能展开 `vphadd*`/`vphsub*` 的两操作数写法；
+  `vfrcz*` 的省略源是单操作数形式（源与目的同号），
+  本批以数据行补齐，字节与 NASM 相同。
+- `mwait`/`mwaitx`/`tpause`/`umwait`
+  的显式寄存器与隐式 `xmm0` 别名未做：FIXED 形式只接受 `void` 或单个固定寄存器，
+  且固定 `ecx`/`edx`/`xmm0` 类型词与多操作数 FIXED 机制均不存在；
   记为后续独立卡，不在本批扩面。
-- 剩余 `MWAIT`、`PBLENDVB`、`SHA256RNDS2`、`MOVD` 等 reject 与
-  §4.2/§4.3 的 NASM 侧/择优差异一致，不属本批。
+- 剩余 `MWAIT`、`PBLENDVB`、`SHA256RNDS2`、
+  `MOVD` 等 reject 与 §4.2/§4.3 的 NASM 侧/择优差异一致，不属本批。
 
 ## 11. TC-288 之后（剩余 reject 分类，TC-290 修正）
 
 TC-288 修复 XOP 长形式省略源、VEX-256/EVEX-256 的插入/提取、
-标量 `vmov*`/`vcmp*`/`vrcp*` 三操作数与 32 位系统形式后：same
-10683→10753，reject 187→117，diff 仍为 20。
+标量 `vmov*`/`vcmp*`/`vrcp*` 三操作数与 32 位系统形式后：
+same 10683→10753，reject 187→117，diff 仍为 20。
 
 TC-290 按 ADR-0204 修正本节的分类：原先写成「64 宽松 + 24 非目标
 + 29 后续卡」，但 §4.2 已判定 AMX 的 32 位 `AS234` 与 `pop cs`
-属 NASM 宽松/超范围，不能同时算进后续卡；且 `pop cs` 被写进宽松
-清单却未计入那 64 条。实测 117 条按 §4.2 口径应归为：
+属 NASM 宽松/超范围，不能同时算进后续卡；且 `pop cs` 被写进宽松清单却未计入那 64 条。实测 117 条按 §4.2 口径应归为：
 
 - **NASM 宽松别名（86 条）**：原 64 条（`bswap ax`、
   `pextrw/pinsrw` 与 `vpextr*/vpinsr*` 的 8/16/64 位 GPR、
   `movd mm,r64`、`movmskps/pd`/`vpmovmskb` 的 r64、
-  `vpbroadcastb/w` 的 reg8/16/64、`extractps`/`vextractps` 的 r64），
-  加 AMX 21 条 32 位 `AS234`（`t2rpntlvwz*`/`tt*`/`td*`/
-  `tconj*`/`tmmultf32ps`）与 `pop cs` 1 条。按 ADR-0123 与 §4.2
-  口径不算本仓缺口。
-- **原定非目标（24 条，已由 TC-291 补齐）**：隐式 `xmm0` 别名
-  （`blendvps/pd`、`pblendvb`、`sha256rnds2`）与 `mwait/mwaitx/
-  tpause/umwait` 显式寄存器。ADR-0206 实测显式与隐式写法逐字节
-  相同（`blendvpd xmm0,xmm1,xmm0` = `66 0F 38 15 C1`，
-  `mwait eax,ecx` = `0F 01 C9`），补 8 行数据（`ASMONLY`）即可，
-  不改编码路径；`K_FIXVEC` 与 `ecx`/`edx` 固定类型词按既有
-  `K_FIXREG` 模式扩展。
-- **后续独立卡（7 条，已由 TC-290 补齐）**：APX `push/pushp/
-  pop/popp reg64,reg64` 的 ND 别名 4 条，`rdmsr/urdmsr/uwrmsr`
-  的 imm32 形式 3 条（VEX MAP7，ADR-0205）。
+  `vpbroadcastb/w` 的 reg8/16/64、
+  `extractps`/`vextractps` 的 r64），
+  加 AMX 21 条 32 位 `AS234`（`t2rpntlvwz*`/`tt*`/`td*`/`tconj*`/`tmmultf32ps`）
+  与 `pop cs` 1 条。按 ADR-0123 与 §4.2 口径不算本仓缺口。
+- **原定非目标（24 条，已由 TC-291 补齐）**：
+  隐式 `xmm0` 别名（`blendvps/pd`、`pblendvb`、
+  `sha256rnds2`）与 `mwait/mwaitx/tpause/umwait` 显式寄存器。
+  ADR-0206 实测显式与隐式写法逐字节相同（`blendvpd xmm0,xmm1,xmm0`
+  = `66 0F 38 15 C1`，`mwait eax,ecx` = `0F 01 C9`），
+  补 8 行数据（`ASMONLY`）即可，不改编码路径；
+  `K_FIXVEC` 与 `ecx`/`edx` 固定类型词按既有 `K_FIXREG` 模式扩展。
+- **后续独立卡（7 条，已由 TC-290 补齐）**：
+  APX `push/pushp/pop/popp reg64,reg64` 的 ND 别名 4 条，
+  `rdmsr/urdmsr/uwrmsr` 的 imm32 形式 3 条（VEX MAP7，ADR-0205）。
 
-TC-290 落地后复跑：same 10760、reject **110**、diff 20；
-110 = 86 宽松 + 24 非目标，无剩余真实缺口。
+TC-290 落地后复跑：same 10760、reject **110**、
+diff 20；110 = 86 宽松 + 24 非目标，无剩余真实缺口。
 
 TC-291 落地后复跑：same 10784、reject **86**、diff 20；
 86 全部是 §4.2 的 NASM 宽松别名（含 AMX 32 位 21 条与 `pop cs`），
-**24 条非目标清零、无剩余真实缺口**。AMX 32 位若要补码须先立
-ADR 改判 §4.2；其余 86 条按 ADR-0123/0204 不修。
+**24 条非目标清零、无剩余真实缺口**。AMX 32 位若要补码须先立 ADR 改判 §4.2；
+其余 86 条按 ADR-0123/0204 不修。
 
-diff 20 条仍是 §4.3 的择优/NASM 缺陷：`movsx/movsxd` 的等价短
-编码、`popcnt` 前缀顺序、`xchg eax,eax`、`vcvtqq2ps/vcvtuqq2ps`
-的 LL 选形；`crc32 rax,*` 缺 REX.W 与 `vmaxsh` 两操作数省略源用
-错操作码（`57`，iced 解码为 `(bad)`）见 `../external-tools/nasm-bugs.md`
+diff 20 条仍是 §4.3 的择优/NASM 缺陷：`movsx/movsxd` 的等价短编码、
+`popcnt` 前缀顺序、`xchg eax,eax`、`vcvtqq2ps/vcvtuqq2ps` 的 LL 选形；
+`crc32 rax,*` 缺 REX.W 与 `vmaxsh` 两操作数省略源用错操作码（`57`，
+iced 解码为 `(bad)`）见 `../external-tools/nasm-bugs.md`
 BUG-015/BUG-053，本仓字节按 SDM 正确。

@@ -18,8 +18,7 @@ Confirmed（2026-11-30T00:33:01+08:00，用户在方案卡片上选定
 
 ## 目标
 
-按 ADR-0116 在 `src/lang_asm.c` 的源码层补 20 个 `cmp<cc>{ps,pd,ss,sd}`
-别名，产物字节与 NASM 3.02 逐字节相同；不改指令表、编码规格与反汇编。
+按 ADR-0116 在 `src/lang_asm.c` 的源码层补 20 个 `cmp<cc>{ps,pd,ss,sd}` 别名，产物字节与 NASM 3.02 逐字节相同；不改指令表、编码规格与反汇编。
 
 ## 范围
 
@@ -27,8 +26,7 @@ Confirmed（2026-11-30T00:33:01+08:00，用户在方案卡片上选定
   imm8、`lang_is_mnemonic()` 同步识别。
 - `tests/compare_nasm/nasm_syntax_matrix.py`：既有 `CASES` 加 20 条
   （三模式由矩阵既有口径覆盖）。
-- `tests/unit/test_lang_asm.c`：三模式正例、错误操作数个数、CPU 门控、
-  别名拼错四类负例。
+- `tests/unit/test_lang_asm.c`：三模式正例、错误操作数个数、CPU 门控、别名拼错四类负例。
 - `docs/syntax-v0.1.md` §9.x：别名表与 imm8 映射入规范。
 
 ## 不在范围
@@ -39,12 +37,9 @@ Confirmed（2026-11-30T00:33:01+08:00，用户在方案卡片上选定
 
 ## 测试计划（红阶段先写）
 
-1. 20 条矩阵用例先红：三模式下 `cmp<cc><type> xmm0, xmm1` 的字节与
-   `nasm 3.02` 一致（预探针已证 60/60 可行）。
-2. 单测 `sse_predicate_alias_three_modes`：16/32/64 位各取代表别名，
-   断言字节与基础指令 + imm8 相同。
-3. 单测 `sse_predicate_alias_rejects_bad_form`：多/少操作数、拼错别名
-   报既有 `AS` 诊断，CPU 不足时报与基础指令同一门控。
+1. 20 条矩阵用例先红：三模式下 `cmp<cc><type> xmm0, xmm1` 的字节与 `nasm 3.02` 一致（预探针已证 60/60 可行）。
+2. 单测 `sse_predicate_alias_three_modes`：16/32/64 位各取代表别名，断言字节与基础指令 + imm8 相同。
+3. 单测 `sse_predicate_alias_rejects_bad_form`：多/少操作数、拼错别名报既有 `AS` 诊断，CPU 不足时报与基础指令同一门控。
 4. 单测 `sse_predicate_alias_mnemonic_visible`：`lang_is_mnemonic()`
    对 20 个别名均为 true，拼写相近的假名为 false。
 

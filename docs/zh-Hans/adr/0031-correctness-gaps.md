@@ -53,9 +53,9 @@ P2 是本轮**新发现**、且比 P1 更严重：它不报错，产物语义与
 
 ### D3 `rax` 累加器短形式（P3）
 
-新增 `$arith rax,imm GPR.NONE:{p+5}/f+id` 与 `test rax,imm
-GPR.NONE:A9/f+id`。位置与 `eax` 行相同：`83`（符号扩展 imm8）之后、
-`81`（通用 iz）之前。`/f` 形式的操作数宽度取自固定寄存器操作数（`OPK_FIXREG` 的 `reg_w = 8`），`REX.W` 由既有的 `width == 8 && !f->d64` 判定发出，无需新编码种类。
+新增 `$arith rax,imm GPR.NONE:{p+5}/f+id` 与 `test rax,immGPR.NONE:A9/f+id`。
+位置与 `eax` 行相同：`83`（符号扩展 imm8）之后、`81`（通用 iz）之前。`/f` 形式的操作数宽度取自固定寄存器操作数（`OPK_FIXREG`
+的 `reg_w = 8`），`REX.W` 由既有的 `width == 8 && !f->d64` 判定发出，无需新编码种类。
 
 效果：`add rax, 0x1234` 7 → 6 字节、`test rax, 0x1234` 7 → 6 字节，与 NASM 逐字节相同；`add rax, 1` 仍是 `48 83 C0 01`（`83` 在前）。
 
@@ -76,9 +76,9 @@ GPR.NONE:A9/f+id`。位置与 `eax` 行相同：`83`（符号扩展 imm8）之�
 
 长模式只认 `FS`/`GS` 两个段超越（`64`/`65`），这是 TLS 与 per-CPU 访问的唯一表达方式。语法仍是既有的「方括号外」写法（`fs:[0x28]`），`[fs:rbx]` 继续报错并指引改写——不动 `parse_mem` 的段超越模型。
 
-`cs:`/`ds:`/`es:`/`ss:` 在 64 位模式报错：`segment override 'ds:' has no effect in 64-bit mode (only fs: and gs: are
-recognized)`。**偏离 NASM**（它照编不误），理由是 SDM 明确这四个段在长
-模式被忽略，编出去的前缀只会让读者误以为有效。
+`cs:`/`ds:`/`es:`/`ss:` 在 64
+位模式报错：`segment override 'ds:' has no effect in 64-bit mode (only fs: and gs: arerecognized)`。
+**偏离 NASM**（它照编不误），理由是 SDM 明确这四个段在长模式被忽略，编出去的前缀只会让读者误以为有效。
 
 ### D6 ELF64 节对齐跟内容走（P6）
 

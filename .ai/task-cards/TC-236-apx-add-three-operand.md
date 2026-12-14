@@ -14,19 +14,11 @@ related_inv: [INV-01, INV-02, INV-03, INV-04]
 
 ## 状态
 
-Proposed（2026-12-02T09:20:00+08:00 起草）
-Confirmed（2026-12-02T09:23:00+08:00 用户经选项卡片选「确认，开工」，ADR-0175
-同时置 Accepted）
-Completed（2026-12-02T09:23:00+08:00 红→绿、四判据与文档收口完成；ADR-0175
-按实测修订 D5/D6；2026-12-02T09:37:00+08:00 经用户授权提交 `84b83da` 并推送
-origin/master）
+Proposed（2026-12-02T09:20:00+08:00 起草）Confirmed（2026-12-02T09:23:00+08:00 用户经选项卡片选「确认，开工」，ADR-0175 同时置 Accepted）Completed（2026-12-02T09:23:00+08:00 红→绿、四判据与文档收口完成；ADR-0175 按实测修订 D5/D6；2026-12-02T09:37:00+08:00 经用户授权提交 `84b83da` 并推送 origin/master）
 
 ## 目标
 
-按 ADR-0175 D1–D7 落地 APX 三操作数 ND：`add` 的 8 条 EVEX map4 形式
-（4 宽度 × NDD3/NDM 两种位置分配），配套 role=4/5、编码器与反汇编的索引表、
-`NOOPT` 行标志（守 ADR-0074 D3 的可省略操作数规则），并保证 `add rax, rbx`
-仍走传统编码 `48 01 d8`。
+按 ADR-0175 D1–D7 落地 APX 三操作数 ND：`add` 的 8 条 EVEX map4 形式（4 宽度 × NDD3/NDM 两种位置分配），配套 role=4/5、编码器与反汇编的索引表、`NOOPT` 行标志（守 ADR-0074 D3 的可省略操作数规则），并保证 `add rax, rbx` 仍走传统编码 `48 01 d8`。
 
 ## 依据
 
@@ -39,9 +31,7 @@ origin/master）
 
 ## 变更级别与理由
 
-**L2**：新增编码种类（三操作数 ND）、扩 role 词汇表（4/5）、收窄既有语言
-规则（可省略操作数的触发条件）、反汇编新增三操作数渲染。按
-`docs/process/change-control.md` §1 需 ADR，ADR-0175 已起草。
+**L2**：新增编码种类（三操作数 ND）、扩 role 词汇表（4/5）、收窄既有语言规则（可省略操作数的触发条件）、反汇编新增三操作数渲染。按 `docs/process/change-control.md` §1 需 ADR，ADR-0175 已起草。
 
 ## 设计方案（编码前必填）
 
@@ -50,13 +40,11 @@ origin/master）
 - `tools/gen_insn_tables.py`
   - `ROLE` 增 `"NDD3": 4`、`"NDM": 5`；`FLAGS` 增 `NOOPT`。
   - `Form` 增 `noopt` 字段与 `.noopt = 1` 初始化；`InsnForm` 生成物模板同步。
-  - 校验：role 4/5 要求 3 操作数、禁 `/s`、禁 `+ib`；role 4 的 `op1` 必须是
-    寄存器类型、`op2` 必须 r/m 可用；role 5 反之；两者都要求 `map == M4`。
+  - 校验：role 4/5 要求 3 操作数、禁 `/s`、禁 `+ib`；role 4 的 `op1` 必须是寄存器类型、`op2` 必须 r/m 可用；role 5 反之；两者都要求 `map == M4`。
   - `evexb` 推导扩到 role 4/5（仍限 `map == M4`）。
   - **漏标兜底**：`role != 0` 且 3 操作数且 `op0` 是 GPR 类型但没写 `NOOPT`
     时 `fail()`（ADR-0175 §7）。
-- `tools/insns.dat`：`add` 的两操作数 EVEX 8 行之后追加三操作数 8 行
-  （见 §2 形状表），必须与 `add` 其余形式相邻。
+- `tools/insns.dat`：`add` 的两操作数 EVEX 8 行之后追加三操作数 8 行（见 §2 形状表），必须与 `add` 其余形式相邻。
 - `src/lang_insn_tables.h`：重生成，不手改（INV-02）。
 - `src/lang_asm.c`
   - role → `reg_idx/rm_idx/vvvv_idx` 的静态表（D2），替换现有条件链；
@@ -67,8 +55,7 @@ origin/master）
 - `src/lang_disasm.c`：`render_kind6()` 的索引同样按表；三操作数逐位渲染。
 - `tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、
   `tests/compare_nasm/nasm_syntax_matrix.py`。
-- `docs/`：ADR-0175 置 Accepted（按实施修订）、ADR 索引、指令表设计记录、
-  语法规范 APX 段、状态计数、编年、本卡、交接。
+- `docs/`：ADR-0175 置 Accepted（按实施修订）、ADR 索引、指令表设计记录、语法规范 APX 段、状态计数、编年、本卡、交接。
 
 ### 2. 形状表（8 行）
 
@@ -87,9 +74,7 @@ origin/master）
 
 ### 3. 红阶段（先证伪现状）
 
-在改任何代码前确认：`add rax, rbx, rcx`、`add rax, [rbx], rcx`、
-`add al, [rbx], cl`、`add {nf} rax, rbx, rcx` 四种写法当前**全部被拒**
-（预期「操作数过多」类诊断），且 `add rax, rbx` 为 `48 01 d8`。
+在改任何代码前确认：`add rax, rbx, rcx`、`add rax, [rbx], rcx`、`add al, [rbx], cl`、`add {nf} rax, rbx, rcx` 四种写法当前**全部被拒**（预期「操作数过多」类诊断），且 `add rax, rbx` 为 `48 01 d8`。
 
 ### 4. 绿阶段与验收
 
@@ -106,15 +91,10 @@ origin/master）
 
 ## 风险与偏离预案
 
-- **`NOOPT` 兜底规则误伤向量形式**：兜底只在「`op0` 是 GPR 类型」时触发，
-  AVX-512 的三操作数形式 `op0` 都是向量类型，不会命中；若实测有例外，
-  退回到「显式白名单」并把例外写进 ADR。
-- **索引表偏离**：若反汇编侧按表取索引后 `{k}` 掩码渲染或 VSIB 变址出现
-  回归，先只改 `render_kind6()` 的 4/5 两个分支，不动 role 0–3。
-- **行数变化**：若 `r8/m8` 在 role=4 的 `rm` 位置不接受显式宽度词（与首批
-  `AS120` 同类），改用 `r8` 与 `m8` 拆两行，形式数 +4 并回写 ADR。
-- **审计计数**：`add` 形式数从 19 涨到 27，审计报告重生成后 `--check` 必须
-  逐字节一致；若候选数变化，按 ADR-0115 D5 逐条复核后再登记。
+- **`NOOPT` 兜底规则误伤向量形式**：兜底只在「`op0` 是 GPR 类型」时触发，AVX-512 的三操作数形式 `op0` 都是向量类型，不会命中；若实测有例外，退回到「显式白名单」并把例外写进 ADR。
+- **索引表偏离**：若反汇编侧按表取索引后 `{k}` 掩码渲染或 VSIB 变址出现回归，先只改 `render_kind6()` 的 4/5 两个分支，不动 role 0–3。
+- **行数变化**：若 `r8/m8` 在 role=4 的 `rm` 位置不接受显式宽度词（与首批 `AS120` 同类），改用 `r8` 与 `m8` 拆两行，形式数 +4 并回写 ADR。
+- **审计计数**：`add` 形式数从 19 涨到 27，审计报告重生成后 `--check` 必须逐字节一致；若候选数变化，按 ADR-0115 D5 逐条复核后再登记。
 
 ## 实际改动 / 偏离项（完成后填写）
 
@@ -141,9 +121,7 @@ origin/master）
   - `tests/unit/test_lang_asm.c` +45 项、`tests/unit/test_lang_disasm.c`
     +79 项、`tests/compare_nasm/nasm_syntax_matrix.py` +15 条（11 正例 +
     4 负例）。
-  - 文档：ADR-0175（0.1，Proposed→Accepted，D5/D6/§5/§7 按实施修订）、
-    ADR 索引行、指令表设计记录、语法规范 APX 段、状态计数与第 208 条、
-    编年条目、本卡、交接。
+  - 文档：ADR-0175（0.1，Proposed→Accepted，D5/D6/§5/§7 按实施修订）、ADR 索引行、指令表设计记录、语法规范 APX 段、状态计数与第 208 条、编年条目、本卡、交接。
 - 验证：红阶段 `add rax, rbx, rcx` / `add rax, [rbx], rcx` / `add al, [rbx], cl`
   / `add {nf} rax, rbx, rcx` 四例全报 `AS081`；绿阶段八条形状与 `{nf}` 三种
   组合逐字节相同，`add rax, rbx` 两种方言都是 `48 01 d8`；往返
@@ -156,16 +134,8 @@ origin/master）
   （183 same）、语料 71/71；`gen_insn_tables.py --check` 与
   `check_insn_tables.py` 通过。
 - 偏离项（均先改 ADR-0175 再落实现）：
-  1. **`NOOPT` 漏标兜底条件收窄**。方案原写「`role != 0` 且三操作数且 `op0`
-     是 GPR 类型」，实测会误伤 BMI2（`bzhi`/`sarx`/`shlx` 合法依赖可省略
-     规则），改为「`kind == EVEX && map == M4 && role != 0 && 操作数 ≥ 3`」。
-  2. **`bcst` 判据补 `!f->evexb`**。方案只提「三操作数不渲染 `{evex}`」，
-     没覆盖「ND + 内存」被当成广播：`add rax, [rbx], rcx` 一度退成 5 字节
-     `db`，补判据后闭合。
-  3. **`xref_access.dat` 拆档**。方案的文件白名单漏了访存分类表；`add` 同时
-     有 2/3 操作数形式，生成器要求写成 `add:2` / `add:3`。
-  4. **未单独立卡的能力**：`add rax, r16, rbx` = `62 e4 fc 18 03 c3` 顺带
-     成立（EGPR 走 vvvv 的 bit4），属批次四的意外收获，本卡只加了一条
-     探针记录，没有加测试与 ADR 条目——批次四处理 `{rex2}` 自动选择时一并
-     收口。
+  1. **`NOOPT` 漏标兜底条件收窄**。方案原写「`role != 0` 且三操作数且 `op0` 是 GPR 类型」，实测会误伤 BMI2（`bzhi`/`sarx`/`shlx` 合法依赖可省略规则），改为「`kind == EVEX && map == M4 && role != 0 && 操作数 ≥ 3`」。
+  2. **`bcst` 判据补 `!f->evexb`**。方案只提「三操作数不渲染 `{evex}`」，没覆盖「ND + 内存」被当成广播：`add rax, [rbx], rcx` 一度退成 5 字节 `db`，补判据后闭合。
+  3. **`xref_access.dat` 拆档**。方案的文件白名单漏了访存分类表；`add` 同时有 2/3 操作数形式，生成器要求写成 `add:2` / `add:3`。
+  4. **未单独立卡的能力**：`add rax, r16, rbx` = `62 e4 fc 18 03 c3` 顺带成立（EGPR 走 vvvv 的 bit4），属批次四的意外收获，本卡只加了一条探针记录，没有加测试与 ADR 条目——批次四处理 `{rex2}` 自动选择时一并收口。
 

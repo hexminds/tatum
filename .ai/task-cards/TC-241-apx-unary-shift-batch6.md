@@ -25,8 +25,7 @@ Confirmed（2026-12-02 用户确认开工；ADR-0179 已置 Accepted）。
 - `shl`/`sal`/`shr`/`sar`/`rol`/`ror`/`rcl`/`rcr` 各获得 12 个 EVEX
   形状（`cl`、隐式 1、imm8 × 8/16/32/64 位），全部带 `NFOK`。
 - `test` 没有 EVEX，`test {evex}` / `test {nf}` 继续报 `AS266`。
-- 既有传统行、无装饰符源码字节零变化；`imul`/`mul`/`div`/`idiv` 与
-  REX2 扩面均不在本批。
+- 既有传统行、无装饰符源码字节零变化；`imul`/`mul`/`div`/`idiv` 与 REX2 扩面均不在本批。
 
 ## 依据
 
@@ -39,9 +38,7 @@ Confirmed（2026-12-02 用户确认开工；ADR-0179 已置 Accepted）。
 
 ## 变更级别与理由
 
-L2：新增用户可见的 EVEX/`{nf}` 形式，改变 `inc`/`dec`/`neg`/`not` 与
-八条移位助记符的可用语法与字节；按 `change-control.md` §1 必须有
-Accepted 的 ADR。
+L2：新增用户可见的 EVEX/`{nf}` 形式，改变 `inc`/`dec`/`neg`/`not` 与八条移位助记符的可用语法与字节；按 `change-control.md` §1 必须有 Accepted 的 ADR。
 
 ## 设计方案（编码前必填）
 
@@ -49,8 +46,7 @@ Accepted 的 ADR。
    - `tools/insns.dat`：`$incdec` 追加 4 条 EVEX 模板；`$negnot` 拆成
      显式 `neg`/`not` 行并各加 4 条 EVEX；`$shift4` 与 `$rot` 各追加
      12 条 EVEX 模板；`sal` 追加 12 条 EVEX 行。
-   - `tools/gen_insn_tables.py`：EVEX 校验的 `rm_idx` 跳过末尾 `cl`；
-     EVEX 编码规格补 `+ibu`/`+n1` 后缀（rm 缺口的必要修正）。
+   - `tools/gen_insn_tables.py`：EVEX 校验的 `rm_idx` 跳过末尾 `cl`；EVEX 编码规格补 `+ibu`/`+n1` 后缀（rm 缺口的必要修正）。
    - `src/lang_asm.c`：`emit_evex` 用跳过 `cl` 的 `rm_last` 定位 rm；
      `emit_trailing_imm` 对 `IMM_N1` 不写字节。
    - `src/lang_disasm.c`：EVEX 解码同样用 `rm_last`；`n1` 不读字节、
@@ -65,12 +61,10 @@ Accepted 的 ADR。
      `development-status.md`、`development-log.md`、审计报告（若数字变化）、
      本卡与会话交接。
 2. **取向**
-   - 只改数据行：EVEX 路径复用 `SEL`/`NFOK`、map4 与 `rN/mN!`；
-     一元操作数走 `rm`，移位计数走 `imm`/`cl`。
+   - 只改数据行：EVEX 路径复用 `SEL`/`NFOK`、map4 与 `rN/mN!`；一元操作数走 `rm`，移位计数走 `imm`/`cl`。
    - 移位模板的 opcode 用 `{p:X}`（组号已是 `/N`），计数 1 用 `+n1`，
      imm8 用 `+ibu`；`D0/D1` 排在 `C0/C1` 之前。
-   - 同一助记符的形式连续：传统行在前、EVEX 行在后；`sal` 与 `shl`
-     行序一致。
+   - 同一助记符的形式连续：传统行在前、EVEX 行在后；`sal` 与 `shl` 行序一致。
    - 预计不改 `src/lang_asm.c` / `src/lang_disasm.c`、
      `tools/gen_insn_tables.py`、`tools/xref_access.dat`；不新增诊断码。
 3. **兼容性与影响面**
@@ -78,12 +72,8 @@ Accepted 的 ADR。
      `48 d1 e0`、`not rax` 仍 `48 f7 d0`。
    - 形式数 3741 → 3853；生成表整体重写；助记符数与能力键数不变。
    - 审计模板若覆盖这些形状，统计会变化；报告须重生成并 `--check`。
-   - 受影响旧路径：`insn_db_lookup()` 的表序、反汇编候选顺序；靠
-     同助记符连续与逐字节对拍兜底。
-4. **被否决的方案与理由**：见 ADR-0179 §4——`not` 标 `NFOK` 无语义；
-   跟随 NASM 把 32/64 位 `{nf} shift, cl` 编成 VEX `shlx` 是跨指令
-   替换；`test` 无 EVEX；与 REX2 合并影响面不同；拆组宏只是重复数据；
-   一元不用 `rN/mN!` 会让裸内存静默落 8 位。
+   - 受影响旧路径：`insn_db_lookup()` 的表序、反汇编候选顺序；靠同助记符连续与逐字节对拍兜底。
+4. **被否决的方案与理由**：见 ADR-0179 §4——`not` 标 `NFOK` 无语义；跟随 NASM 把 32/64 位 `{nf} shift, cl` 编成 VEX `shlx` 是跨指令替换；`test` 无 EVEX；与 REX2 合并影响面不同；拆组宏只是重复数据；一元不用 `rN/mN!` 会让裸内存静默落 8 位。
 5. **验证方式（用例名 + 期望值来源）**
    - 逐字节来源：ADR-0179 §2 的 NASM 3.02 实测表：
      `tc241-inc-evex`（`62 f4 fc 08 ff c0`）、`tc241-inc-nf`、
@@ -97,8 +87,7 @@ Accepted 的 ADR。
      `shl al, -1`（`AS201`，不变）。
    - 偏离：`shl {nf} eax, cl` / `shl {nf} rax, cl` / `sal {nf} rax, cl`
      在 NASM 侧是 VEX `shlx`，登记 `gap`；`not {nf}` 登记 `gap:AS265`。
-   - 往返：EVEX 文本重编字节不变（含 `{evex}`/`{nf}`、三档计数、
-     显式宽度）；传统无装饰符字节不变。
+   - 往返：EVEX 文本重编字节不变（含 `{evex}`/`{nf}`、三档计数、显式宽度）；传统无装饰符字节不变。
    - 回归：完整 Debug/Release CTest、`nasm_syntax_matrix.py`、
      `iced_check.py`、审计 `--check`、`check_insn_tables.py`、
      `gen_insn_tables.py --check`、文档门禁、`git diff --check`。
@@ -146,9 +135,7 @@ Accepted 的 ADR。
 
 - [x] 红阶段：先写测试并看到失败（记录命令 + 失败数）
 - [x] 绿阶段：实现后相关测试全绿（记录命令 + 通过数）
-- [x] 按 `AGENTS.md` §2.2「指令数据行/编码表」行执行完整验证：
-      重生成 + `check_insn_tables.py` + NASM/iced 逐字节核对 +
-      完整 Debug/Release ctest
+- [x] 按 `AGENTS.md` §2.2「指令数据行/编码表」行执行完整验证：重生成 + `check_insn_tables.py` + NASM/iced 逐字节核对 + 完整 Debug/Release ctest
 - [x] 生成物已重新生成并通过检查脚本
 - [x] 受控文档已升版且本卡只做一轮 `+0.1`
 - [ ] 提交信息含 type 前缀与编号锚点（等提交授权）
@@ -175,14 +162,7 @@ Accepted 的 ADR。
 **1524** 条、与 EXPECT 不符 0；iced 276 例 0 mismatch；Debug/Release
 各 **284/284**、0 warning。
 
-**偏离项（方案变更）**：ADR-0179 D7 原写「编码器零改动」，实测
-「rm 在前、`cl` 在后」的 EVEX 移位形式超出既有「末位是 rm」的假设，
-必须补三处：生成器 `rm_idx` 跳过 `cl` 并支持 `+ibu`/`+n1`；
-`emit_evex` 用 `rm_last`；`emit_trailing_imm` 对 `IMM_N1` 不写字节；
-反汇编同样用 `rm_last` 并在 `n1` 时输出 `1`。三处均沿用 `modrm == 2`
-与 legacy `n1` 的既有口径，既有字节零变化。已把
-`tools/gen_insn_tables.py`、`src/lang_asm.c`、`src/lang_disasm.c`
-补进白名单，并同步改写 ADR-0179 D7。
+**偏离项（方案变更）**：ADR-0179 D7 原写「编码器零改动」，实测「rm 在前、`cl` 在后」的 EVEX 移位形式超出既有「末位是 rm」的假设，必须补三处：生成器 `rm_idx` 跳过 `cl` 并支持 `+ibu`/`+n1`；`emit_evex` 用 `rm_last`；`emit_trailing_imm` 对 `IMM_N1` 不写字节；反汇编同样用 `rm_last` 并在 `n1` 时输出 `1`。三处均沿用 `modrm == 2` 与 legacy `n1` 的既有口径，既有字节零变化。已把 `tools/gen_insn_tables.py`、`src/lang_asm.c`、`src/lang_disasm.c` 补进白名单，并同步改写 ADR-0179 D7。
 
 **矩阵偏离**：32/64 位 `{nf} shift, cl` 在 NASM 侧被换成 VEX `shlx`
 （5 字节），本仓发 EVEX（6 字节），登记 `diff`；`not {nf}` 登记

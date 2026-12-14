@@ -12,17 +12,11 @@ related_inv: [INV-01, INV-03, INV-06]
 
 # TC-024 80386 阶段五 A：bits 32 模式地基（S5a）
 
-> **状态说明**：本卡 `Done`（2026-11-18 开工，同日收口；ADR-0024 §6
-> 把 S5 拆成 S5a/S5b 两张卡，本卡是 S5a）。
-> 定为 L2 的依据（`change-control.md` §1）：①「语言可见行为」——
-> `bits` 伪指令接受新取值、多个诊断文案随模式变化、段超越在
-> `bits 32` 从「拒绝」变「可用」；②「编码字节」——默认操作数/地址
-> 尺寸与分支位移全变；③「生成物契约」——`InsnForm` 新增 `B32` 字段。
+> **状态说明**：本卡 `Done`（2026-11-18 开工，同日收口；ADR-0024 §6 把 S5 拆成 S5a/S5b 两张卡，本卡是 S5a）。定为 L2 的依据（`change-control.md` §1）：①「语言可见行为」——`bits` 伪指令接受新取值、多个诊断文案随模式变化、段超越在 `bits 32` 从「拒绝」变「可用」；②「编码字节」——默认操作数/地址尺寸与分支位移全变；③「生成物契约」——`InsnForm` 新增 `B32` 字段。
 
 ## 目标
 
-让 `bits 32` 从「直接报未实现」变成**能编 32 位代码的模式**。
-基准是 NASM 3.02（`-f bin`），ADR-0024 §1.1 的 20 条：
+让 `bits 32` 从「直接报未实现」变成**能编 32 位代码的模式**。基准是 NASM 3.02（`-f bin`），ADR-0024 §1.1 的 20 条：
 
 | 源码 | 期望字节 |
 | --- | --- |
@@ -49,12 +43,10 @@ related_inv: [INV-01, INV-03, INV-06]
 
 ## 不变式
 
-1. **`bits 16` 与 `bits 64` 的字节零变化**（7664 项单测、306 例对拍、
-   276 例 iced 回读全部零差异）。
+1. **`bits 16` 与 `bits 64` 的字节零变化**（7664 项单测、306 例对拍、276 例 iced 回读全部零差异）。
 2. `bits 32` 的默认操作数尺寸 32、默认地址尺寸 32、无 REX：
    `mov eax, ebx` 无 `66`、`mov ax, bx` 有 `66`、`[bx]` 有 `0x67`。
-3. 64 位操作数与 64 位寄存器在 `bits 32` 一律拒绝（不得静默丢位）：
-   `mov rax, rbx`、`mov r8d, eax`、`movsq`、`[rax]`。
+3. 64 位操作数与 64 位寄存器在 `bits 32` 一律拒绝（不得静默丢位）：`mov rax, rbx`、`mov r8d, eax`、`movsq`、`[rax]`。
 4. `rel`（RIP 相对）在 `bits 32` 拒绝——它是 64 位模式专属。
 5. 段超越（`es:[eax]`）与段前缀词（`cs movsb`）在 `bits 32` 可用。
 6. `push imm` 在 `bits 32` 用 `68 id`（经新增的 `B32` 旗标）。
@@ -106,14 +98,10 @@ related_inv: [INV-01, INV-03, INV-06]
 - `src/lang_asm.c`
   - `bits` 接受 32（`unsupported bit width %d (use 16, 32 or 64)`）；
     `bits 32` 与 `bits 16` 一样只支持 flat binary。
-  - `build_rex` 首分支、`rel` 门控、`enc_string` 宽度 8、两处
-    「64 位操作数」拒绝：判据由 `a->bits == 16` 改 `a->bits != 64`，
-    文案改 `in %d-bit mode`。
-  - 解析层地址寄存器校验重构成「`bits 64` 一套 / 其它一套」；
-    段超越与段前缀词的判据改 `a->bits == 64` 拒绝。
+  - `build_rex` 首分支、`rel` 门控、`enc_string` 宽度 8、两处「64 位操作数」拒绝：判据由 `a->bits == 16` 改 `a->bits != 64`，文案改 `in %d-bit mode`。
+  - 解析层地址寄存器校验重构成「`bits 64` 一套 / 其它一套」；段超越与段前缀词的判据改 `a->bits == 64` 拒绝。
   - 匹配侧加 `f->b32` 过滤；新增 `mode_skip`（BUG-021 修复）。
-  - `emit_branch_form` 加 `ia`（指令级地址尺寸）与 `0x67` 发射，
-    函数签名加 `const InsnDef *d` 以报出助记符。
+  - `emit_branch_form` 加 `ia`（指令级地址尺寸）与 `0x67` 发射，函数签名加 `const InsnDef *d` 以报出助记符。
 - `tools/gen_insn_tables.py`：`B32` 旗标（`ENC_GPR_RE`、白名单、
   `Form.b32`、`InsnForm.b32`）；`BR.A16|A32|A64` 限定 + `Form.ia`、
   `InsnForm.ia`；`ia` 只允许 `BR.sjmp`。
@@ -122,31 +110,15 @@ related_inv: [INV-01, INV-03, INV-06]
   与 `jrcxz`（`A64`）；`les`/`lds` 由 `r16,B16,D16` 改 `gprW,N64`。
 - `src/lang_insn_tables.h`：重生成（1043 → **1058** 助记符，
   2262 → **2265** 形式）。
-- `tests/unit/test_lang_asm.c`：S5a 段 60 余条断言（正例 40、负例 10、
-  回归 6）；既有 3 条断言随文案/放行改写。
+- `tests/unit/test_lang_asm.c`：S5a 段 60 余条断言（正例 40、负例 10、回归 6）；既有 3 条断言随文案/放行改写。
 
 ### 偏离与实施中的发现
 
-1. **`jcxz` 一族的地址尺寸（BUG-020）**：ADR-0024 没预见 `E3` 的计数
-   寄存器由助记符固定。偏离前 `bits 32` 的 `jcxz` 编成 `E3`（= `jecxz`）、
-   `bits 64` 的 `jcxz` 编成 `E3`（= `jrcxz`），两处都是静默错码。
-   新增 `BR.A16/A32/A64` 限定与 `InsnForm.ia` 修掉，并补 `jecxz`/`jrcxz`
-   两个助记符。代价：`bits 64` 的 `jcxz` 由「静默编成 `E3`」改为报错
-   （`jcxz` 在长模式无编码），属缺陷修复。
-2. **`les`/`lds` 在 `bits 32` 完全不可用**：原行带 `B16`。`C4`/`C5` 在
-   32 位模式是合法 LES/LDS（VEX 只在 64 位模式占用这两个字节），改成
-   `gprW,N64` 后三模式正确。
-3. **BUG-021：唯一形式被模式门控排除时静默零字节输出**。`les ax, [bx]`
-   在 `bits 32` 只发出一个 `0x67`、`bits 64` 什么都不发，两者 rc 都是 0。
-   根因是兜底走 `expect_nops`，个数「对得上」时它直接返回 `true`。
-   加 `mode_skip` 标记后报 `instruction 'x' is not available in N-bit mode`。
-4. **短形式择优缺口未修**（ADR-0024 §7.4）：`add al, 1`/`test al, 1`/
-   `inc ax`/`shl eax, 1`/`xchg ax, cx` 在 `bits 32` 比 NASM 长 1 字节，
-   根因是同一批 `B16` 限定，`bits 64` 至今相同。统一处理会改 `bits 64`
-   的字节，须独立开卡。
-5. **`smsw ax` 在 `bits 32` 与 NASM 不一致是 NASM 的缺陷**（漏 `0x66`，
-   BUG-015 家族）；tatum 按 SDM。`arpl`/`lar`/`lsl` 在任何模式下都缺，
-   属 80286 的既有缺口，与 `bits 32` 无关。
+1. **`jcxz` 一族的地址尺寸（BUG-020）**：ADR-0024 没预见 `E3` 的计数寄存器由助记符固定。偏离前 `bits 32` 的 `jcxz` 编成 `E3`（= `jecxz`）、`bits 64` 的 `jcxz` 编成 `E3`（= `jrcxz`），两处都是静默错码。新增 `BR.A16/A32/A64` 限定与 `InsnForm.ia` 修掉，并补 `jecxz`/`jrcxz` 两个助记符。代价：`bits 64` 的 `jcxz` 由「静默编成 `E3`」改为报错（`jcxz` 在长模式无编码），属缺陷修复。
+2. **`les`/`lds` 在 `bits 32` 完全不可用**：原行带 `B16`。`C4`/`C5` 在 32 位模式是合法 LES/LDS（VEX 只在 64 位模式占用这两个字节），改成 `gprW,N64` 后三模式正确。
+3. **BUG-021：唯一形式被模式门控排除时静默零字节输出**。`les ax, [bx]` 在 `bits 32` 只发出一个 `0x67`、`bits 64` 什么都不发，两者 rc 都是 0。根因是兜底走 `expect_nops`，个数「对得上」时它直接返回 `true`。加 `mode_skip` 标记后报 `instruction 'x' is not available in N-bit mode`。
+4. **短形式择优缺口未修**（ADR-0024 §7.4）：`add al, 1`/`test al, 1`/`inc ax`/`shl eax, 1`/`xchg ax, cx` 在 `bits 32` 比 NASM 长 1 字节，根因是同一批 `B16` 限定，`bits 64` 至今相同。统一处理会改 `bits 64` 的字节，须独立开卡。
+5. **`smsw ax` 在 `bits 32` 与 NASM 不一致是 NASM 的缺陷**（漏 `0x66`，BUG-015 家族）；tatum 按 SDM。`arpl`/`lar`/`lsl` 在任何模式下都缺，属 80286 的既有缺口，与 `bits 32` 无关。
 
 ### 验证（2026-11-19 凌晨）
 

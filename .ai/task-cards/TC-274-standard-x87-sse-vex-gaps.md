@@ -15,9 +15,7 @@ related_inv: INV-01, INV-02, INV-03, INV-04
 
 ## 目标
 
-补上普查中的**标准、非 AVX-512** 缺口：x87 四条无操作数、SSE 的
-`movntps/movntpd`、以及 18 个 VEX 化的旧 SSE 形式。16/32/64 按指令
-合法范围覆盖。
+补上普查中的**标准、非 AVX-512** 缺口：x87 四条无操作数、SSE 的 `movntps/movntpd`、以及 18 个 VEX 化的旧 SSE 形式。16/32/64 按指令合法范围覆盖。
 
 ## 依据
 
@@ -39,8 +37,7 @@ related_inv: INV-01, INV-02, INV-03, INV-04
     `vpextrb/w/d/q`（0F3A 14/15/16/17）、
     `vpinsrb/w/d/q`（0F3A 20/21/22/23）、
     `vpmovmskb`（0F D7）、`vphminposuw`（0F38 41）。
-- `tools/gen_insn_tables.py`：仅在缺操作数类型词/元组时改；优先复用
-  既有 SSE/VEX 规格。
+- `tools/gen_insn_tables.py`：仅在缺操作数类型词/元组时改；优先复用既有 SSE/VEX 规格。
 - `tests/compare_nasm/`：对拍语料加代表例。
 - `tests/test-cases.cmake`、`docs/test-cases.md`：新增门禁用例。
 - `docs/design-insn-tables.md`：若新增类型词，补一段说明。
@@ -55,8 +52,7 @@ related_inv: INV-01, INV-02, INV-03, INV-04
 ### 3. 兼容性与影响面
 
 - 只新增形式，不改既有行、字节、CLI 或诊断；既有 Golden 不应变化。
-- `movntps/pd` 与 `vpmovmskb` 等会与 legacy 同名形式共存，需确认
-  首匹配不会把 VEX 源误配到 legacy 行。
+- `movntps/pd` 与 `vpmovmskb` 等会与 legacy 同名形式共存，需确认首匹配不会把 VEX 源误配到 legacy 行。
 - 16 位下 SSE/VEX 合法性由现有门控与 `bits` 规则决定，不额外放宽。
 
 ### 4. 被否决的方案

@@ -29,9 +29,7 @@ Confirmed（2026-11-30，用户确认「按方案开工」：10 助记符 / 14 �
   `T4`）、`vfcmulcph`、`vfmulcph`（各 2 行 `TFV` + `m32bcst`
   `T4`），`MAP6` 的 `D7`/`D6`，共轭 `F2`、非共轭 `F3`。
 
-不新增能力键、CPU 预设、类型词、`BC` 标记或诊断码；不改编码器
-与反汇编器核心。不做 `vgetexpph` 等其余 FP16 遗留、复数 FMA、
-AMX/KeyLocker/`movrs`。
+不新增能力键、CPU 预设、类型词、`BC` 标记或诊断码；不改编码器与反汇编器核心。不做 `vgetexpph` 等其余 FP16 遗留、复数 FMA、AMX/KeyLocker/`movrs`。
 
 ## 依据
 
@@ -44,9 +42,7 @@ AMX/KeyLocker/`movrs`。
 
 ## 变更级别与理由
 
-L2：新增 10 个语言可见助记符与 14 个编码形式，改变生成物；按
-`change-control.md` §1 须有 Accepted ADR。既有 3024 个形式、76 个
-能力键与全部既有字节不变。
+L2：新增 10 个语言可见助记符与 14 个编码形式，改变生成物；按 `change-control.md` §1 须有 Accepted ADR。既有 3024 个形式、76 个能力键与全部既有字节不变。
 
 ## 设计方案（编码前必填）
 
@@ -55,28 +51,17 @@ L2：新增 10 个语言可见助记符与 14 个编码形式，改变生成物�
    - `tools/xref_access.dat`：追加 10 条访存分类（比较 `- r`、
      归约 `- r -`、复数乘 `- - r`）。
    - `src/lang_insn_tables.h`：跑 `gen_insn_tables.py` 重新生成。
-   - `tests/unit/test_lang_asm.c`：14 个形式的期望字节、`{sae}`/
-     `{k}{z}`/广播正反例、能力门控与两操作数简写。
+   - `tests/unit/test_lang_asm.c`：14 个形式的期望字节、`{sae}`/`{k}{z}`/广播正反例、能力门控与两操作数简写。
    - `tests/unit/test_lang_disasm.c`：10 个 DecCase + 整段往返。
    - `tests/compare_nasm/nasm_syntax_matrix.py`：约 10 条 `same`，
      广播只用零位移。
    - 文档：ADR-0140 与索引、`syntax-v0.1.md`、
      `design-insn-tables.md`、`roadmap.md`、`development-status.md`、
      `development-log.md`、审计报告、本卡、交接记录。
-2. **取向**：纯数据补码。复用 EVEX `LIG`/`NM`/`NDS`/`SAE`、
-   `NP`/`F2`/`F3`、map 3/5/6、`TFV`/`T2`/`T4`、`m16bcst`/
-   `m32bcst`、`imm8`。两操作数简写走既有 ADR-0074 D3 路径，
-   不加数据行。
-3. **兼容性与影响面**：只在 `insns.dat` 末尾追加，既有行序与字节
-   不变；不触碰 Golden、`--show-config`、CLI 契约与诊断码。新助记符
-   受 `avx512fp16` 门控。
-4. **被否决的方案与理由**：见 ADR-0140 §4——挂 `avx10-2`/新建键、
-   为两操作数简写单列数据行、补 NASM 不支持的 `{sae}`/`{er}`、
-   混入其余 FP16 遗留、在编码器里查 #UD。
-5. **验证方式**：NASM 3.02 实测字节（ADR-0140 §2 表）+ SDM
-   opcode/元组规则；`iced-x86` 1.22 不可解，不作判据；矩阵 `same`、
-   单测 14 形式 + 反例、反汇编 10 条 + 往返、审计 `--check`、
-   Debug/Release 全量 CTest 与文档门禁。
+2. **取向**：纯数据补码。复用 EVEX `LIG`/`NM`/`NDS`/`SAE`、`NP`/`F2`/`F3`、map 3/5/6、`TFV`/`T2`/`T4`、`m16bcst`/`m32bcst`、`imm8`。两操作数简写走既有 ADR-0074 D3 路径，不加数据行。
+3. **兼容性与影响面**：只在 `insns.dat` 末尾追加，既有行序与字节不变；不触碰 Golden、`--show-config`、CLI 契约与诊断码。新助记符受 `avx512fp16` 门控。
+4. **被否决的方案与理由**：见 ADR-0140 §4——挂 `avx10-2`/新建键、为两操作数简写单列数据行、补 NASM 不支持的 `{sae}`/`{er}`、混入其余 FP16 遗留、在编码器里查 #UD。
+5. **验证方式**：NASM 3.02 实测字节（ADR-0140 §2 表）+ SDM opcode/元组规则；`iced-x86` 1.22 不可解，不作判据；矩阵 `same`、单测 14 形式 + 反例、反汇编 10 条 + 往返、审计 `--check`、Debug/Release 全量 CTest 与文档门禁。
 
 ## 允许改动的文件（白名单）
 

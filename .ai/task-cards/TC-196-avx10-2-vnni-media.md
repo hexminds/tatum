@@ -27,17 +27,11 @@ Confirmed（2026-11-30，用户确认「按方案开工」：14 助记符 / 29 �
   `vpdpwuuds`。EVEX、`{k}{z}`、`m32bcst`（`T4`），无 ER/SAE。
 - **VDPPHPS（1 个助记符 / 2 个形式）**：EVEX、`{k}{z}`、
   `m32bcst`（`T4`），无 ER/SAE。
-- **VMPSADBW（1 个助记符 / 3 个形式）**：AVX2 的 VEX `xmm`/`ymm`
-  两行（无掩码、无广播）+ AVX10.2 的 EVEX `vzx` 一行（掩码、无广播），
-  `+imm8`。
+- **VMPSADBW（1 个助记符 / 3 个形式）**：AVX2 的 VEX `xmm`/`ymm` 两行（无掩码、无广播）+ AVX10.2 的 EVEX `vzx` 一行（掩码、无广播），`+imm8`。
 
-新增 `avx10vnniint8`、`avx10vnniint16` 两个能力键（父 `avx10-2`），
-`[isa]` 74 → 76。`vdpphps` 与 VMPSADBW 的 EVEX 行挂既有 `avx10-2`；
-VMPSADBW 的 VEX 行分别挂 `avx`、`avx2`。不新增 CPU 型号预设、类型词、
-`BC` 标记或诊断码，不改编码器/反汇编器核心逻辑。
+新增 `avx10vnniint8`、`avx10vnniint16` 两个能力键（父 `avx10-2`），`[isa]` 74 → 76。`vdpphps` 与 VMPSADBW 的 EVEX 行挂既有 `avx10-2`；VMPSADBW 的 VEX 行分别挂 `avx`、`avx2`。不新增 CPU 型号预设、类型词、`BC` 标记或诊断码，不改编码器/反汇编器核心逻辑。
 
-**本批不做** AVX-VNNI-INT8/16 的 VEX 形式（12 个助记符 / 24 个形式，
-属另一族，需另建 VEX 能力键）；也不做 AMX、KeyLocker 等。
+**本批不做** AVX-VNNI-INT8/16 的 VEX 形式（12 个助记符 / 24 个形式，属另一族，需另建 VEX 能力键）；也不做 AMX、KeyLocker 等。
 
 ## 依据
 
@@ -54,9 +48,7 @@ VMPSADBW 的 VEX 行分别挂 `avx`、`avx2`。不新增 CPU 型号预设、类�
 
 ## 变更级别与理由
 
-L2：新增 14 个语言可见助记符与 29 个编码形式，改变 `insns.dat`、
-`cpus.dat` 与两份生成物；按 `change-control.md` §1 须有 Accepted ADR。
-既有 2995 个形式、74 个能力键与全部既有字节不变。
+L2：新增 14 个语言可见助记符与 29 个编码形式，改变 `insns.dat`、`cpus.dat` 与两份生成物；按 `change-control.md` §1 须有 Accepted ADR。既有 2995 个形式、74 个能力键与全部既有字节不变。
 
 ## 设计方案（编码前必填）
 
@@ -70,8 +62,7 @@ L2：新增 14 个语言可见助记符与 29 个编码形式，改变 `insns.da
      为 `- - r`，`vmpsadbw` 为 `- - r -`）。
    - 生成物：跑 `gen_cpu_tables.py` 与 `gen_insn_tables.py`，
      `src/lang_cpu_tables.h`、`src/lang_insn_tables.h` 重新生成。
-   - `tests/unit/test_lang_asm.c`：29 个形式的期望字节；掩码、
-     广播、`{z}`、`vmpsadbw` 广播负例、`{sae}` 负例、门控。
+   - `tests/unit/test_lang_asm.c`：29 个形式的期望字节；掩码、广播、`{z}`、`vmpsadbw` 广播负例、`{sae}` 负例、门控。
    - `tests/unit/test_lang_disasm.c`：14 个助记符 DecCase（含
      VEX/EVEX 两种 `vmpsadbw`、掩码、广播、`imm8`）+ 整段往返。
    - `tests/compare_nasm/nasm_syntax_matrix.py`：约 29 条 `same`，
@@ -82,19 +73,12 @@ L2：新增 14 个语言可见助记符与 29 个编码形式，改变 `insns.da
 2. **取向**：纯数据补码。复用 EVEX 现有 0F38/0F3A map、`vzx`、
    `mvzx`、`m32bcst`、`TFV`/`T4`、`NDS`、掩码与 `+ib`；`vmpsadbw`
    复用 VEX `NDS.66.0F3A` 与 `xmm/m128`、`ymm/m256`。
-3. **兼容性与影响面**：只在 `cpus.dat`、`insns.dat`、`xref_access.dat`
-   末尾追加，既有行序与形式不受影响；既有字节、`--show-config`
-   Golden、能力键位序不变。新增两键追加在 `[isa]` 末尾，位序后移
-   只影响新增键自身。
+3. **兼容性与影响面**：只在 `cpus.dat`、`insns.dat`、`xref_access.dat` 末尾追加，既有行序与形式不受影响；既有字节、`--show-config` Golden、能力键位序不变。新增两键追加在 `[isa]` 末尾，位序后移只影响新增键自身。
 4. **被否决的方案与理由**：见 ADR-0139 §3——VPDPB* 直接挂 `avx10-2`、
    复用 `avx512vnni`、命名 `avxvnniint8`（父 `avx10-2`）、只登记
    VMPSADBW EVEX、并入 VEX AVX-VNNI-INT8/16、给这批加 `{sae}` 或
    `vmpsadbw` 广播。
-5. **验证方式**：VEX `vmpsadbw` 用 NASM 3.02 + iced-x86 1.22 双判据；
-   AVX10.2 EVEX 字节 iced-x86 1.22 为 `(bad)`，按 ADR-0136/0138 先例
-   用 NASM 3.02 + SDM 字段/元组规则；矩阵约 29 条；单测覆盖 29 个
-   形式与负例；反汇编 14 条 + 往返；`check_insn_tables.py`；审计
-   重生成与 `--check`；Debug/Release CTest 全绿、构建零 warning。
+5. **验证方式**：VEX `vmpsadbw` 用 NASM 3.02 + iced-x86 1.22 双判据；AVX10.2 EVEX 字节 iced-x86 1.22 为 `(bad)`，按 ADR-0136/0138 先例用 NASM 3.02 + SDM 字段/元组规则；矩阵约 29 条；单测覆盖 29 个形式与负例；反汇编 14 条 + 往返；`check_insn_tables.py`；审计重生成与 `--check`；Debug/Release CTest 全绿、构建零 warning。
 
 ## 允许改动的文件（白名单）
 
@@ -123,8 +107,7 @@ L2：新增 14 个语言可见助记符与 29 个编码形式，改变 `insns.da
 
 - 不得手改 `src/lang_cpu_tables.h` 与 `src/lang_insn_tables.h`；
   只能跑生成器。
-- 不得新增或修改其它能力键、CPU 型号预设、类型词、`BC` 标记或
-  诊断码。
+- 不得新增或修改其它能力键、CPU 型号预设、类型词、`BC` 标记或诊断码。
 - 不得登记 AVX-VNNI-INT8/16 的 VEX 形式。
 - 不得把 VPDPB* 挂到 `avx10-2`/`avx512vnni`；`vdpphps` 与 EVEX
   `vmpsadbw` 不新开键。
@@ -138,8 +121,7 @@ L2：新增 14 个语言可见助记符与 29 个编码形式，改变 `insns.da
 
 ### 红阶段（先失败）
 
-- `tests/unit/test_lang_asm.c`：29 个形式的表驱动用例与负例，预期
-  先因 `AS121` 失败；记录失败数。
+- `tests/unit/test_lang_asm.c`：29 个形式的表驱动用例与负例，预期先因 `AS121` 失败；记录失败数。
 - `tests/unit/test_lang_disasm.c`：14 条 DecCase 与整段往返，预期
   解码失败。
 - `tests/compare_nasm/nasm_syntax_matrix.py`：约 29 条，预期 tatum
@@ -182,10 +164,7 @@ L2：新增 14 个语言可见助记符与 29 个编码形式，改变 `insns.da
 - `tools/xref_access.dat`：追加 14 条访存分类。
 - 生成物：`gen_cpu_tables.py`（76 键）、`gen_insn_tables.py`
   （3024 形式 / 1471 助记符）重新生成。
-- 测试：`test_lang_asm` 11006→**11106**（29 个形式 + 掩码/广播/
-  disp8/门控/负例）；`test_lang_disasm` 4854→**5026**（14 条
-  DecCase + 装饰符代表 + 整段往返）；`nasm_syntax_matrix.py`
-  774→**803**（新增 29 条，0 条不符）。
+- 测试：`test_lang_asm` 11006→**11106**（29 个形式 + 掩码/广播/ disp8/门控/负例）；`test_lang_disasm` 4854→**5026**（14 条 DecCase + 装饰符代表 + 整段往返）；`nasm_syntax_matrix.py` 774→**803**（新增 29 条，0 条不符）。
 - 文档：ADR-0139（Accepted 0.2）与索引、`syntax-v0.1.md`、
   `design-insn-tables.md`、`roadmap.md`、`development-status.md`、
   `development-log.md`、审计报告（0.6→0.7，计数不变）、交接记录
@@ -193,12 +172,7 @@ L2：新增 14 个语言可见助记符与 29 个编码形式，改变 `insns.da
 
 ### 偏离项
 
-1. **助记符数 15 → 14**：起草时把 12 条 VPDPB* + `vdpphps` +
-   `vmpsadbw` 误记为 15；用户批准的是同一批指令与 29 个形式，
-   实际集合未变。ADR、本卡、索引与状态已按 14 修正。
-2. **审计候选不减**：`vpdpbssd` 六条、`vmpsadbw` 与 `vdpphps`
-   原本在「未定」；固定模板覆盖不到三操作数广播与四操作数
-   `+imm8` 形态。两侧成功 1104、候选 174、未定 599 均不变。
-   ADR-0139 §4 已按实测改写。
+1. **助记符数 15 → 14**：起草时把 12 条 VPDPB* + `vdpphps` + `vmpsadbw` 误记为 15；用户批准的是同一批指令与 29 个形式，实际集合未变。ADR、本卡、索引与状态已按 14 修正。
+2. **审计候选不减**：`vpdpbssd` 六条、`vmpsadbw` 与 `vdpphps` 原本在「未定」；固定模板覆盖不到三操作数广播与四操作数 `+imm8` 形态。两侧成功 1104、候选 174、未定 599 均不变。ADR-0139 §4 已按实测改写。
 3. **红阶段失败数**：`test_lang_asm` 38、`test_lang_disasm` 26
    （含新增用例与既有往返用例）。

@@ -15,11 +15,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 目标
 
-`src/lang_asm_encode.c`（4012 行）中的内存寻址编码是一段自洽的连续
-块：地址尺寸判据、`mem_analyze`、ModRM/SIB 发射、RIP 位移回填与
-`0x67` 地址前缀。把 L9–485 与 L2665–2695（约 510 行）原样搬进
-`src/lang_asm_mem_encode.c`；操作数匹配、形式发射与 `enc_insn_db`
-核心留在原文件。编码字节、诊断与形式选择顺序全部不变。
+`src/lang_asm_encode.c`（4012 行）中的内存寻址编码是一段自洽的连续块：地址尺寸判据、`mem_analyze`、ModRM/SIB 发射、RIP 位移回填与 `0x67` 地址前缀。把 L9–485 与 L2665–2695（约 510 行）原样搬进 `src/lang_asm_mem_encode.c`；操作数匹配、形式发射与 `enc_insn_db` 核心留在原文件。编码字节、诊断与形式选择顺序全部不变。
 
 ## 依据
 
@@ -47,12 +43,8 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ### 2. 取向
 
-- 以「是否只服务内存寻址」为界：`want_addr_prefix` 只被搬走的
-  `emit_addr_prefix` 使用，随段保持 `static`；
-  `put8`/`build_rex`/`emit_modrm`/`mem_analyze` 等原本就在内部头导出，
-  搬移不新增接口。
-- `emit_seg_prefix` 不搬：它依赖 `reg_is_stack_pointer` 且概念上属于
-  语句级前缀，与地址尺寸是两件事。
+- 以「是否只服务内存寻址」为界：`want_addr_prefix` 只被搬走的 `emit_addr_prefix` 使用，随段保持 `static`；`put8`/`build_rex`/`emit_modrm`/`mem_analyze` 等原本就在内部头导出，搬移不新增接口。
+- `emit_seg_prefix` 不搬：它依赖 `reg_is_stack_pointer` 且概念上属于语句级前缀，与地址尺寸是两件事。
 - `mode_addr_bits`/`mem_addr_bits` 仍被保留侧的 `emit_gpr_form`/
   `emit_insn_form` 使用，故提升为跨文件可见。
 
@@ -63,13 +55,9 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ### 4. 被否决的方案
 
-- **一并搬 `emit_gpr_form`/`emit_insn_form`/`enc_insn_db`**：它们共享
-  MATCH 宏与十几个静态辅助，拆开只会把耦合搬到头文件，风险远大于
-  收益，否决。
-- **只搬 `mem_analyze`/`emit_modrm`**：留下地址尺寸辅助与 `0x67`
-  发射，边界不完整，后续仍要再拆一次，否决。
-- **搬 `emit_seg_prefix`**：需要额外导出 `reg_is_stack_pointer`，且与
-  地址尺寸不属于同一职责，否决。
+- **一并搬 `emit_gpr_form`/`emit_insn_form`/`enc_insn_db`**：它们共享 MATCH 宏与十几个静态辅助，拆开只会把耦合搬到头文件，风险远大于收益，否决。
+- **只搬 `mem_analyze`/`emit_modrm`**：留下地址尺寸辅助与 `0x67` 发射，边界不完整，后续仍要再拆一次，否决。
+- **搬 `emit_seg_prefix`**：需要额外导出 `reg_is_stack_pointer`，且与地址尺寸不属于同一职责，否决。
 
 ### 5. 验证方式
 
@@ -118,5 +106,4 @@ related_inv: [INV-01, INV-05, INV-08]
   `mode_addr_bits`、`mem_addr_bits`、`resolve_rip_fixes`、
   `emit_addr_prefix`；其余函数沿用既有导出。
 - 无偏离。
-- 验证：Debug/Release 全量 CTest 各 **286/286**；`nasm_diff_8086`、
-  `iced_check_8086` 全绿；五个检查脚本通过，无新增警告。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；`nasm_diff_8086`、`iced_check_8086` 全绿；五个检查脚本通过，无新增警告。

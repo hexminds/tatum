@@ -1,7 +1,6 @@
 # 获取帮助
 
-Tatum 当前只有 GitHub 官方支持渠道；没有官方微信群、Discord、QQ 群或
-Telegram 群。所有渠道均为**尽力而为**，没有 SLA。
+Tatum 当前只有 GitHub 官方支持渠道；没有官方微信群、Discord、QQ 群或 Telegram 群。所有渠道均为**尽力而为**，没有 SLA。
 
 ## 先查文档
 
@@ -25,8 +24,7 @@ Telegram 群。所有渠道均为**尽力而为**，没有 SLA。
 | 安全漏洞 | 仓库所有者 GitHub 资料页私密联系 | 私有库不提供 Private vulnerability reporting；见 [`SECURITY.md`](SECURITY.md) |
 | 行为准则问题 | GitHub 私信仓库所有者 / Report abuse | 见 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) |
 
-Issues 只提供「Bug 报告」与「文档问题」两个模板，空白 Issue 已关闭；
-使用问题与功能想法请走 Discussions。
+Issues 只提供「Bug 报告」与「文档问题」两个模板，空白 Issue 已关闭；使用问题与功能想法请走 Discussions。
 
 ## Bug 报告最小信息
 
@@ -48,10 +46,8 @@ Issues 只提供「Bug 报告」与「文档问题」两个模板，空白 Issue
 - 不提供代码贡献接收（当前不接受 PR/补丁），见
   [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`docs/community.md`](docs/community.md)；
 - 不提供私有部署、定制开发或商业支持承诺；
-- 不对第三方工具（NASM、iced-x86、Node、nginx）的问题负责，请同时联系
-  对应上游。
+- 不对第三方工具（NASM、iced-x86、Node、nginx）的问题负责，请同时联系对应上游。
 
 ## 官方身份
 
-只有 [`docs/community.md`](docs/community.md) 列出的渠道代表 Tatum。
-任何未列出的群组、账号或“官方合作”都不代表 HexMinds。
+只有 [`docs/community.md`](docs/community.md) 列出的渠道代表 Tatum。任何未列出的群组、账号或“官方合作”都不代表 HexMinds。

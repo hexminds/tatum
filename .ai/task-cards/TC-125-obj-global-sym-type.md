@@ -14,22 +14,18 @@ related_inv: [INV-01]
 
 ## 目标
 
-在 `--syntax=nasm` + 对象格式（elf64/elf32/win64/win32/macho64/macho32）
-下接受 `global`/`extern` 的 `:type` 后缀，按 NASM 3.02 的格式相关词表
-落到既有符号类型；默认 tatum 方言与 `-f bin` 分支零变化。
+在 `--syntax=nasm` + 对象格式（elf64/elf32/win64/win32/macho64/macho32）下接受 `global`/`extern` 的 `:type` 后缀，按 NASM 3.02 的格式相关词表落到既有符号类型；默认 tatum 方言与 `-f bin` 分支零变化。
 
 ## 依据
 
 - 事实与源码取证：ADR-0089 §2（`temp/gsym/{probe3,alltypes,dump_syms,
   coff_probe}.py`，NASM `output/outelf.c` / `outcoff.c` / `outmacho.c`）。
 - 决策与理由：ADR-0089 D1–D6。
-- 防漂移：结构对拍 + 单测分别钉住 ELF `st_info`、COFF
-  `Type`/`StorageClass`、Mach-O 拒收与方言隔离。
+- 防漂移：结构对拍 + 单测分别钉住 ELF `st_info`、COFF `Type`/`StorageClass`、Mach-O 拒收与方言隔离。
 
 ## 变更级别与理由
 
-L2：新增语言可见语法与一条诊断码，复用 ADR-0046 的 `TypeDecl` 路径；
-不改 writer、不改公共 API、不改 CLI。按黄区完整流程执行。
+L2：新增语言可见语法与一条诊断码，复用 ADR-0046 的 `TypeDecl` 路径；不改 writer、不改公共 API、不改 CLI。按黄区完整流程执行。
 
 ## 设计方案（编码前必填）
 
@@ -37,17 +33,12 @@ L2：新增语言可见语法与一条诊断码，复用 ADR-0046 的 `TypeDecl`
    nasm 对象格式解析分支；`src/diag_codes.def` 加 `AS255`；
    `tests/unit/test_lang_asm.c` 或 `tests/unit_tests.py` 加 ELF64 符号字段
    断言与负例；`coff_struct.py` / `obj32_struct.py` 加类型对拍用例。
-2. **取向**：`name[:type]` 列表支持逗号与空白分隔；末尾空冒号按无类型；
-   带类型项同时登记 global/extern 声明与 `TypeDecl`，冲突沿用 `AS160`。
+2. **取向**：`name[:type]` 列表支持逗号与空白分隔；末尾空冒号按无类型；带类型项同时登记 global/extern 声明与 `TypeDecl`，冲突沿用 `AS160`。
 3. **格式门控**：ELF 收 function/data/object/notype；COFF 只收 function；
    Mach-O 全拒；其余词（含 weak/hidden/private_extern）报 `AS255`。
-4. **兼容性与影响面**：只在 `--syntax=nasm` + 对象格式生效；默认方言
-   `AS156`、bin 的 `AS253`、`type` 指令与 `dd`/`dq` 路径零改动。
-5. **被否决的方案与理由**：扩 `LangObjSym` 做 bind/visibility（超出本卡，
-   ADR-0089 B）；writer 特判（破坏 ADR-0046 单一路径，C）；忽略类型
-   （静默 diff，D）。
-6. **验证方式**：红阶段结构对拍失败、绿阶段符号字段与 NASM 一致；
-   负例覆盖未知词、格式不支持词、Mach-O、默认方言、bin。
+4. **兼容性与影响面**：只在 `--syntax=nasm` + 对象格式生效；默认方言 `AS156`、bin 的 `AS253`、`type` 指令与 `dd`/`dq` 路径零改动。
+5. **被否决的方案与理由**：扩 `LangObjSym` 做 bind/visibility（超出本卡，ADR-0089 B）；writer 特判（破坏 ADR-0046 单一路径，C）；忽略类型（静默 diff，D）。
+6. **验证方式**：红阶段结构对拍失败、绿阶段符号字段与 NASM 一致；负例覆盖未知词、格式不支持词、Mach-O、默认方言、bin。
 
 ## 允许改动的文件（白名单）
 
@@ -70,11 +61,8 @@ L2：新增语言可见语法与一条诊断码，复用 ADR-0046 的 `TypeDecl`
 
 ## 测试计划（先于实现填写）
 
-- 红阶段：结构对拍用例改为两端都写 `global add:function`，当前 tatum
-  应报 `AS156`；单测 ELF64 `st_info` 断言应失败。
-- 绿阶段：ELF64/ELF32 的 function/data/object/notype 与 NASM 符号类型
-  一致；COFF function 的 `Type=0x20`/`class=2` 一致；Mach-O 与未知词
-  两侧都拒；默认方言与 bin 分支零变化。
+- 红阶段：结构对拍用例改为两端都写 `global add:function`，当前 tatum 应报 `AS156`；单测 ELF64 `st_info` 断言应失败。
+- 绿阶段：ELF64/ELF32 的 function/data/object/notype 与 NASM 符号类型一致；COFF function 的 `Type=0x20`/`class=2` 一致；Mach-O 与未知词两侧都拒；默认方言与 bin 分支零变化。
 - 失败路径：`global foo:weak`（ELF 有 NASM 支持但 tatum 无模型）报
   `AS255` 并在 ADR-0074 登记 gap；`global foo:data` 在 win64 报 `AS255`。
 
@@ -113,7 +101,5 @@ L2：新增语言可见语法与一条诊断码，复用 ADR-0046 的 `TypeDecl`
 - **偏离**：ELF bind/visibility 与 Mach-O `private_extern` 报 `AS255`（gap）；
   未定义 typed global 仍报 `AS162` + `AS164`；bin 带类型声明仍报 `AS253`；
   默认方言仍报 `AS156`；ELF32 旧 `type` 用例未改比较口径。
-- **环境**：`tools/build.sh -c both` 退出态报 failed 但两档产物均已生成；
-  `LNK1235` 按 `env-build.md` 定点清 lib/obj 后恢复；PowerShell 下用
-  VS 安装目录的 `ctest.exe` 全路径。
+- **环境**：`tools/build.sh -c both` 退出态报 failed 但两档产物均已生成；`LNK1235` 按 `env-build.md` 定点清 lib/obj 后恢复；PowerShell 下用 VS 安装目录的 `ctest.exe` 全路径。
 - **状态**：实现与验证完成，未提交、未推送，等待用户授权。

@@ -15,14 +15,11 @@ related_inv: [INV-01, INV-02, INV-03, INV-07]
 
 ## 目标
 
-1. 默认方言支持 `push word/dword/qword <imm>`：宽度前缀是**操作数尺寸**，
-   语义与 NASM 方言一致（D1）。
+1. 默认方言支持 `push word/dword/qword <imm>`：宽度前缀是**操作数尺寸**，语义与 NASM 方言一致（D1）。
 2. 让 `strict word` / `strict qword` 在 `push imm` 的 `iz` 形式上可用，
    用于钉住 `68` 的字段宽度（D2）。
-3. 反汇编对带 `0x66` 的 `6A/68` 输出尺寸词，必要时叠加 `strict`，
-   使 `66 6A 01`、`66 68 01 00`、`66 68 34 12` 均能逐字节重编（D3）。
-4. 解析器只对存在 `STK` 形式的助记符放行立即数宽度前缀，其余助记符
-   保持 `AS055`（D4）。
+3. 反汇编对带 `0x66` 的 `6A/68` 输出尺寸词，必要时叠加 `strict`，使 `66 6A 01`、`66 68 01 00`、`66 68 34 12` 均能逐字节重编（D3）。
+4. 解析器只对存在 `STK` 形式的助记符放行立即数宽度前缀，其余助记符保持 `AS055`（D4）。
 
 ## 依据
 
@@ -35,28 +32,20 @@ related_inv: [INV-01, INV-02, INV-03, INV-07]
 
 ## 变更级别与理由
 
-L2：改变语言可见的解析行为（默认方言放行 `push word` 等）与反汇编
-输出文本（`--disasm` / `tatum-dbg` 的 `U`）。需要 Accepted ADR。不涉及
-数据表、生成物契约、新诊断码或 CLI 选项。
+L2：改变语言可见的解析行为（默认方言放行 `push word` 等）与反汇编输出文本（`--disasm` / `tatum-dbg` 的 `U`）。需要 Accepted ADR。不涉及数据表、生成物契约、新诊断码或 CLI 选项。
 
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**：
    - `src/lang_asm_internal.h`：`Asm` 增加语句级标志
      `unsigned char imm_w_stk`（注释指向 ADR-0215 D4）。
-   - `src/lang_asm_parse.c`：`parse_operand()` 的 `AS055` 判据改为
-     「默认方言且该语句不是 STK 形式」；寄存器操作数的拒绝保持。
+   - `src/lang_asm_parse.c`：`parse_operand()` 的 `AS055` 判据改为「默认方言且该语句不是 STK 形式」；寄存器操作数的拒绝保持。
    - `src/lang_asm_encode.c`：
      - `asm_body()` 在 `parse_operands()` 之前用
        `insn_db_lookup(head->text)` 扫描 `f->stk` 设置 `imm_w_stk`；
-     - 新增内部辅助 `stk_decl_w()`（`decl_w` 优先，其次默认方言的
-       `width`，`strict` 不计入操作数尺寸）；
-     - `insn_imm_selectable()`：`iz` + 操作数尺寸声明按 D1 取字段宽；
-       `iz` + `strict` 按 D2 放行 2/4/8（8 只在 64 位）；`ibs` 的值域
-       目标宽度也读操作数尺寸声明；
-     - `emit_gpr_form()`：STK 分支分开处理操作数尺寸声明（含
-       `AS185`/`AS281`）与 `strict` 字段宽度（`strict qword` 非 64 位
-       `AS185`）。
+     - 新增内部辅助 `stk_decl_w()`（`decl_w` 优先，其次默认方言的 `width`，`strict` 不计入操作数尺寸）；
+     - `insn_imm_selectable()`：`iz` + 操作数尺寸声明按 D1 取字段宽；`iz` + `strict` 按 D2 放行 2/4/8（8 只在 64 位）；`ibs` 的值域目标宽度也读操作数尺寸声明；
+     - `emit_gpr_form()`：STK 分支分开处理操作数尺寸声明（含 `AS185`/`AS281`）与 `strict` 字段宽度（`strict qword` 非 64 位 `AS185`）。
    - `src/lang_disasm_render.c`：`render_imm()` 对 `f->stk && c->has66`
      输出 `word ` / `dword `；与 `imm_short` 的 `strict` 合并，只写一次。
    - `tests/unit/test_lang_asm.c`：默认方言的尺寸断言与负例。
@@ -70,26 +59,13 @@ L2：改变语言可见的解析行为（默认方言放行 `push word` 等）�
      `docs/development-status.md`、`docs/development-log.md`、
      `.ai/handoff-practices.md`、`.ai/sessions/`、本卡。
 
-2. **取向**：尺寸语义仍由数据行的 `STK` 声明，编码器只按 `f->stk`
-   分支（INV-03）。解析器放行同样以形式表为唯一依据，不写死助记符。
-   `strict` 的既有词义（立即数字段宽度）不变；`0x66` 仍由
-   `want_size_prefix()` 按最终 `width` 发射。
+2. **取向**：尺寸语义仍由数据行的 `STK` 声明，编码器只按 `f->stk` 分支（INV-03）。解析器放行同样以形式表为唯一依据，不写死助记符。`strict` 的既有词义（立即数字段宽度）不变；`0x66` 仍由 `want_size_prefix()` 按最终 `width` 发射。
 
-3. **兼容性与影响面**：无声明写法的字节、`-O0/-O1` 档位规则、
-   NASM 方言既有字节零变化。变化的是：默认方言新增
-   `push word/dword/qword <imm>` 与 `push strict word/qword <imm>`；
-   `AS055` 对这些写法不再出现；反汇编带 `0x66` 的 `push imm` 文本
-   多出尺寸词。诊断码数量不变；数据表/生成物不变；矩阵条数增加。
+3. **兼容性与影响面**：无声明写法的字节、`-O0/-O1` 档位规则、NASM 方言既有字节零变化。变化的是：默认方言新增 `push word/dword/qword <imm>` 与 `push strict word/qword <imm>`；`AS055` 对这些写法不再出现；反汇编带 `0x66` 的 `push imm` 文本多出尺寸词。诊断码数量不变；数据表/生成物不变；矩阵条数增加。
 
-4. **被否决的方案与理由**：见 ADR-0215 §4（只让 `strict` 表达尺寸、
-   反汇编输出 NASM 专用文本、全面放行立即数宽度前缀、恢复
-   `B16/B32/B64` 三行、对 `66 68` 一律加 `strict`）。
+4. **被否决的方案与理由**：见 ADR-0215 §4（只让 `strict` 表达尺寸、反汇编输出 NASM 专用文本、全面放行立即数宽度前缀、恢复 `B16/B32/B64` 三行、对 `66 68` 一律加 `strict`）。
 
-5. **验证方式**：期望字节全部来自 NASM 3.02 `-f bin` 实测与
-   `tatum --disasm` 现测；解码文本用例进 `test_lang_disasm.c` 的
-   往返判据（解码文本 + 重编字节）；`tc303-*` 矩阵与 NASM 逐字节
-   对比；iced-x86 对拍沿用 `iced_check_8086`。编码器核心改动按
-   AGENTS §2.2 跑完整 Debug/Release CTest。
+5. **验证方式**：期望字节全部来自 NASM 3.02 `-f bin` 实测与 `tatum --disasm` 现测；解码文本用例进 `test_lang_disasm.c` 的往返判据（解码文本 + 重编字节）；`tc303-*` 矩阵与 NASM 逐字节对比；iced-x86 对拍沿用 `iced_check_8086`。编码器核心改动按 AGENTS §2.2 跑完整 Debug/Release CTest。
 
 ## 允许改动的文件（白名单）
 
@@ -106,8 +82,7 @@ L2：改变语言可见的解析行为（默认方言放行 `push word` 等）�
 
 ## 明确禁止
 
-- 按助记符/操作码在 C 里硬编码 `push` 规则；改 `tools/insns.dat` 或
-  手改生成物。
+- 按助记符/操作码在 C 里硬编码 `push` 规则；改 `tools/insns.dat` 或手改生成物。
 - 放宽所有助记符的立即数宽度前缀（`add eax, word 1` 仍须 `AS055`）。
 - 让 `strict dword` 在 64 位报 `AS281`（既有合法行为，见 D2）。
 - 引入 NASM 的静默截断；改无声明写法的默认字节。
@@ -134,8 +109,7 @@ L2：改变语言可见的解析行为（默认方言放行 `push word` 等）�
     --output-on-failure` → 新增断言失败（`AS055`/文本缺尺寸词）。
   - `python tests/compare_nasm/nasm_syntax_matrix.py --tatum
     build/bin/Debug/tatum.exe --filter tc303` → 新条目 `tatum_err`。
-- 两趟一致性：`push word sym` 等含符号写法两趟宽度一致（尺寸来自
-  声明，不依赖求值结果）。
+- 两趟一致性：`push word sym` 等含符号写法两趟宽度一致（尺寸来自声明，不依赖求值结果）。
 
 ## 验收
 
@@ -166,8 +140,7 @@ L2：改变语言可见的解析行为（默认方言放行 `push word` 等）�
 **实际改动**
 
 - `src/lang_asm_internal.h`：`Asm` 新增 `imm_w_stk`（语句级、每句重设）。
-- `src/lang_asm_parse.c`：`AS055` 判据改为「默认方言且该语句不是 STK
-  形式」；寄存器操作数（`x87`/GPR）带前缀仍拒绝。
+- `src/lang_asm_parse.c`：`AS055` 判据改为「默认方言且该语句不是 STK 形式」；寄存器操作数（`x87`/GPR）带前缀仍拒绝。
 - `src/lang_asm_encode.c`：新增 `mn_has_stk()` / `stk_decl_w()`；
   `asm_body()` 在 `parse_operands()` 前设置标志；`insn_imm_selectable()`
   分离操作数尺寸声明与 `strict` 字段宽度；`emit_gpr_form()` 按同一来源
@@ -180,11 +153,8 @@ L2：改变语言可见的解析行为（默认方言放行 `push word` 等）�
 
 **偏离项**
 
-- `docs/diagnostics.md` 与 `src/diag_codes_table.h` 属生成物：新增一个
-  `AS185` 调用点使调用点 925→926，按 INV-02 重新生成（码数仍 522）。
-  白名单未列 `docs/diagnostics.md`，在此登记。
-- `docs/adr/0214` 与 `docs/adr/0181` 只追加缺口关闭说明与指向
-  ADR-0215，不改原决策正文。
+- `docs/diagnostics.md` 与 `src/diag_codes_table.h` 属生成物：新增一个 `AS185` 调用点使调用点 925→926，按 INV-02 重新生成（码数仍 522）。白名单未列 `docs/diagnostics.md`，在此登记。
+- `docs/adr/0214` 与 `docs/adr/0181` 只追加缺口关闭说明与指向 ADR-0215，不改原决策正文。
 - 未新增诊断码；`AS055` 文案不变（放行条件变，文案仍准确）。
 
 **验收勾选**

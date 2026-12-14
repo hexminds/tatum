@@ -15,12 +15,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 目标
 
-`src/preproc_string.c`（1907 行）同时承载字符串工具和 26 个预处理器
-函数。把 `pf_take`（L510）到 `ppfunc_expand`（L1907）整段——输出记号
-辅助、实参求值/取文本/元数校验、全部 `pf_*` 函数、`PP_FUNCS` 表与
-查找/展开——原样搬进新文件 `src/preproc_func.c`；原文件只留字符串
-解码/编码、字符串化与 `%defstr`/`%deftok`/`%strcat`/`%strlen`/
-`%substr`。诊断码/文案、输出与展开顺序不变。
+`src/preproc_string.c`（1907 行）同时承载字符串工具和 26 个预处理器函数。把 `pf_take`（L510）到 `ppfunc_expand`（L1907）整段——输出记号辅助、实参求值/取文本/元数校验、全部 `pf_*` 函数、`PP_FUNCS` 表与查找/展开——原样搬进新文件 `src/preproc_func.c`；原文件只留字符串解码/编码、字符串化与 `%defstr`/`%deftok`/`%strcat`/`%strlen`/`%substr`。诊断码/文案、输出与展开顺序不变。
 
 ## 依据
 
@@ -51,11 +46,8 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ### 2. 取向
 
-- 切片放在 `pf_take` 之前：它之后的 `pf_arg_*`/`pf_*` 全部只在本段
-  使用（已全仓核对），留在一起可避免把十几个内部 helper 提升为跨
-  文件可见。
-- 留在原文件的 `string_encode` 与 `stringize_tokens` 由新文件通过
-  `preproc_internal.h` 的既有声明调用，不新增接口。
+- 切片放在 `pf_take` 之前：它之后的 `pf_arg_*`/`pf_*` 全部只在本段使用（已全仓核对），留在一起可避免把十几个内部 helper 提升为跨文件可见。
+- 留在原文件的 `string_encode` 与 `stringize_tokens` 由新文件通过 `preproc_internal.h` 的既有声明调用，不新增接口。
 - 新文件只 include `preproc_internal.h`，沿用 `PP`/`TokVec`/`ArgList`/
   `PpFuncEntry` 等既有类型。
 
@@ -67,11 +59,8 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ### 4. 被否决的方案
 
-- **按「字符串族 / 数值族 / 选择族 / 环境族」拆成多份**：会一次引入
-  多组跨文件 helper 声明，且这些族共用 `pf_arg_*`/`pf_pick`，边界不
-  稳定；先按「字符串工具 vs 预处理器函数」拆一刀，否决多文件方案。
-- **把字符串化与解码也搬走**：`%defstr`/`%substr` 与它们同源，搬走会
-  让原文件只剩骨架，收益不抵搬移量，否决。
+- **按「字符串族 / 数值族 / 选择族 / 环境族」拆成多份**：会一次引入多组跨文件 helper 声明，且这些族共用 `pf_arg_*`/`pf_pick`，边界不稳定；先按「字符串工具 vs 预处理器函数」拆一刀，否决多文件方案。
+- **把字符串化与解码也搬走**：`%defstr`/`%substr` 与它们同源，搬走会让原文件只剩骨架，收益不抵搬移量，否决。
 - **新开公共头**：内部模块不需要对外暴露，沿用内部头，否决。
 
 ### 5. 验证方式
@@ -111,9 +100,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 实际改动 / 偏离项（完成后填写）
 
-- 实际新增 `src/preproc_func.c`，承接原 L508–L1907（1400 行）：输出
-  记号辅助、实参求值/取文本/元数校验、全部 `pf_*`、`PP_FUNCS` 表与
-  `ppfunc_lookup`/`ppfunc_expand`。
+- 实际新增 `src/preproc_func.c`，承接原 L508–L1907（1400 行）：输出记号辅助、实参求值/取文本/元数校验、全部 `pf_*`、`PP_FUNCS` 表与 `ppfunc_lookup`/`ppfunc_expand`。
 - `src/preproc_string.c` 只留 `string_decode`/`string_encode`/
   `stringize_tokens`/`define_str_macro`、`%limit` 辅助与
   `%defstr`/`%deftok`/`%strcat`/`%strlen`/`%substr`；文件头注释同步。

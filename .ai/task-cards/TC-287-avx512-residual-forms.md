@@ -54,9 +54,7 @@ related_inv: INV-01, INV-03, INV-04
     `vcmpph k,vzx/mvzx,imm8 EVEX.NDD.NP.0F3A:C2/r+ib.TFV avx512fp16`
     与 `m16bcst`/`T2` 广播行。
   - `vldmxcsr`/`vstmxcsr` 的 `m` 改为 `m32`。
-- `src/lang_asm_encode.c`：EVEX 的 `vvvv` 来源校验（第 1750–1761 行）
-  放行 `role == NDD` 且目的为掩码寄存器的情况——NASM 的省略源
-  写法正是把目的 k 的编号写进 `vvvv`，编码器需要允许该值。
+- `src/lang_asm_encode.c`：EVEX 的 `vvvv` 来源校验（第 1750–1761 行）放行 `role == NDD` 且目的为掩码寄存器的情况——NASM 的省略源写法正是把目的 k 的编号写进 `vvvv`，编码器需要允许该值。
 - `tests/unit_tests.py`：新增 `test_tc287_avx512_residual`。
 - `tests/compare_nasm/nasm_syntax_matrix.py`：新增 `tc287-*`。
 - `docs/comparison/insn-form-gap-audit-2026-12.md`：§9 复核补记。
@@ -64,10 +62,8 @@ related_inv: INV-01, INV-03, INV-04
 
 ### 2. 取向
 
-- 变量移位与 SM4 全走数据行；行序让无装饰符 xmm/ymm 继续命中
-  更短的 VEX 行，zmm 落到 EVEX。
-- `vcmpph` 的三操作数行用 `NDD`：`vvvv = op0`，ModRM.rm = op1，
-  imm8 尾随，恰好复现 NASM 的省略源字节；广播行用 `m16bcst`/`T2`。
+- 变量移位与 SM4 全走数据行；行序让无装饰符 xmm/ymm 继续命中更短的 VEX 行，zmm 落到 EVEX。
+- `vcmpph` 的三操作数行用 `NDD`：`vvvv = op0`，ModRM.rm = op1，imm8 尾随，恰好复现 NASM 的省略源字节；广播行用 `m16bcst`/`T2`。
 - `vldmxcsr`/`vstmxcsr` 用 `m32`（宽度前缀可省略），既接受
   `[rax]` 也接受 `dword [rax]`。
 - `vpslld` 等计数源固定 `xmm/m128`，元组 `T16`，与既有
@@ -75,21 +71,15 @@ related_inv: INV-01, INV-03, INV-04
 
 ### 3. 兼容性与影响面
 
-- 新增形式不改变既有行的字节；`vpslld` 等 xmm/ymm 输入仍命中
-  VEX 行，字节不变。
+- 新增形式不改变既有行的字节；`vpslld` 等 xmm/ymm 输入仍命中 VEX 行，字节不变。
 - 生成表：助记符数不变，形式 +7（预估 4183→4190）。
-- `vldmxcsr`/`vstmxcsr` 由拒绝显式宽度改为接受，属语言可见
-  行为修正，但只放宽、不改变既有成功输入。
-- 编码器改动只影响 `role==NDD` 且目的为 k 的形式；现有 NDD 形式
-  的目的均为向量/GPR，行为不变。
+- `vldmxcsr`/`vstmxcsr` 由拒绝显式宽度改为接受，属语言可见行为修正，但只放宽、不改变既有成功输入。
+- 编码器改动只影响 `role==NDD` 且目的为 k 的形式；现有 NDD 形式的目的均为向量/GPR，行为不变。
 
 ### 4. 被否决的方案
 
-- **给 `vcmpph` 加固定 `xmm0` 或特判 k→xmm 号**：需要新类型词/
-  解析器逻辑；`NDD` 已能精确表达「vvvv=目的寄存器号」。
-- **把 `vldmxcsr` 的 `m` 保留并放开发射器对 `-2` 的处理**：会影响
-  所有 VEX `m` 形式（如 `clflush` 同为 `m` 但走 kind=1），
-  数据行改 `m32` 更小且语义准确。
+- **给 `vcmpph` 加固定 `xmm0` 或特判 k→xmm 号**：需要新类型词/ 解析器逻辑；`NDD` 已能精确表达「vvvv=目的寄存器号」。
+- **把 `vldmxcsr` 的 `m` 保留并放开发射器对 `-2` 的处理**：会影响所有 VEX `m` 形式（如 `clflush` 同为 `m` 但走 kind=1），数据行改 `m32` 更小且语义准确。
 
 ### 5. 验证方式
 
@@ -132,17 +122,12 @@ related_inv: INV-01, INV-03, INV-04
   zmm 行；`vcmpph` 加 `k,vzx/mvzx,imm8` 与 `k,m16bcst,imm8`
   两行（`NDD`），既有 4 操作数行加 `NOOPT`；`vldmxcsr`/`vstmxcsr`
   的 `m` 改 `m32`。
-- `src/lang_asm_encode.c`：`vvvv` 来源校验放行 `role == NDD` 且
-  目的为掩码寄存器；用于复现 NASM 省略中位源时「vvvv = 目的
-  寄存器号」的字节。
+- `src/lang_asm_encode.c`：`vvvv` 来源校验放行 `role == NDD` 且目的为掩码寄存器；用于复现 NASM 省略中位源时「vvvv = 目的寄存器号」的字节。
 - `tools/xref_access.dat`：`vcmpph` 拆成 `vcmpph:4` 与 `vcmpph:3`。
 - 生成表 4163→4190 形式；`tests/unit/test_lang_asm.c` 把
   `vsm4key4 zmm` 从预期失败改为两条成功字节；`tests/unit_tests.py`
   增 `test_tc287_avx512_residual_forms`（14 条字节 + 1 条拒绝），
   矩阵增 `tc287-*` 9 条，全 `same`。
-- 偏离：`vpsllq/vpsrlq/vpsraq` 的 EVEX 变量行原本已存在，实测与
-  NASM 相同，本批只补 d 族 3 行；审计 §4.1 的 9 行计数按实际
-  缺口收敛为 3 行。
-- 非目标：`vcmpph` 的 512 位 `{sae}` 省略源写法未加（审计未列，
-  且需单独决定装饰符归属）。
+- 偏离：`vpsllq/vpsrlq/vpsraq` 的 EVEX 变量行原本已存在，实测与 NASM 相同，本批只补 d 族 3 行；审计 §4.1 的 9 行计数按实际缺口收敛为 3 行。
+- 非目标：`vcmpph` 的 512 位 `{sae}` 省略源写法未加（审计未列，且需单独决定装饰符归属）。
 - 验证：Release/Debug 全量 CTest 各 287/287。

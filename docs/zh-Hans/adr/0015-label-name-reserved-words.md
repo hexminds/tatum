@@ -109,9 +109,9 @@ source_of_truth: true
 
 ## 6. 实施顺序
 
-1. `lang_asm.c`：`label_name_operand_word()` 谓词（`reg_lookup ||
-   width_prefix || st`）+ `asm_labels` 的顶层 `name:` 调用点（`.name:`
-   局部标签豁免）。
+1. `lang_asm.c`：`label_name_operand_word()`
+   谓词（`reg_lookup ||width_prefix || st`）+
+   `asm_labels` 的顶层 `name:` 调用点（`.name:` 局部标签豁免）。
 2. 单测（15 负 / 13 正 + 文案与列号）。
 3. 文档：`syntax-v0.1.md` §9.1 加一条规则与判据、`keywords.md` 注明「操作数位置被优先吃掉的名字不得用作标签名」。
 4. 卡为 TC-015。

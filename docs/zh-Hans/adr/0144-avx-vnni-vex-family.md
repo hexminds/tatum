@@ -90,9 +90,9 @@ avxvnniint16  AVX-VNNI-INT16  avx    ortho  32
 
 - **红→绿**：先加失败用例并记录红灯，再加数据行。红阶段预期 `test_lang_asm`、`test_lang_disasm` 与 `tc201-*` 矩阵条目失败；绿阶段全过。
 - `nasm_syntax_matrix`：新增 32 条 `tc201-*`（16 助记符 × xmm/ymm，全部 `{vex} ...` 期望 `same`），另加 4 条**不带** `{vex}` 的 EVEX 守卫（覆盖基础/INT8/INT16 各一族）；矩阵总数 851 → 883。
-- `test_lang_asm`：16 行各至少覆盖 xmm/ymm 寄存器与内存源，断言 NASM 实测字节；负例覆盖 `cpu avx512vnni` / `cpu
-  avx10vnniint8` 下 `{vex}` 不可编、`cpu avxvnni` 编不了 INT8/
-  INT16、zmm 与 `{k}` 不能走 VEX。默认不带 `{vex}` 的既有字节必须逐字节不变。
+- `test_lang_asm`：16 行各至少覆盖 xmm/ymm 寄存器与内存源，断言 NASM 实测字节；
+  负例覆盖 `cpu avx512vnni` / `cpuavx10vnniint8` 下 `{vex}` 不可编、
+  `cpu avxvnni` 编不了 INT8/ INT16、zmm 与 `{k}` 不能走 VEX。默认不带 `{vex}` 的既有字节必须逐字节不变。
 - `test_lang_disasm`：16 个 VEX DecCase（xmm/ymm 各一代表）+ 整段往返；EVEX 既有解码路径不变。
 - 审计脚本重生成 `--check`：本批补的是三向量操作数，超出当前 `TEMPLATES` 覆盖范围，故候选仍 138、未定仍 599；不把审计计数当作本批验收判据，逐字节验收由矩阵和单测承担。
 - `check_insn_tables.py`、`check_doc_cpu_names.py`、`gen_diag_codes.py --check`、文档门禁、Debug/Release 全量 CTest，构建 0 warning / 0 error。

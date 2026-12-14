@@ -16,8 +16,7 @@ related_inv: [INV-06, INV-07]
 
 把诊断从「格式稳定的散文」变成「可机器匹配的契约」：
 
-1. 码空间 `<两字母前缀><三位序号>`（ADR-0056 D1），本批落 `CL`（命令行与
-   配置）与 `IO`（文件读写与 OOM）两个前缀。
+1. 码空间 `<两字母前缀><三位序号>`（ADR-0056 D1），本批落 `CL`（命令行与配置）与 `IO`（文件读写与 OOM）两个前缀。
 2. 分级常量上公共头（`TATUM_DIAG_NOTE/WARNING/ERROR`），值固定为
    `-1/0/1`，替换内部魔法数（D3）。
 3. `TatumDiagSink` 增加 `code` 参数（D4）。
@@ -31,8 +30,7 @@ related_inv: [INV-06, INV-07]
 - CLI 用法错误输出为 `tatum: error[CL005]: no input file`；配置错误为
   `config.jsonc:3: error[CL012]: …`（不带 `tatum: ` 前缀）。
 - 退出码契约零变化：`0` 成功 / `1` 有错误诊断 / `2` 致命。
-- 未打码的 387 个调用点**输出格式不变**（仍是 `error: msg`），门禁公布
-  覆盖率。
+- 未打码的 387 个调用点**输出格式不变**（仍是 `error: msg`），门禁公布覆盖率。
 - 完整 ctest 新增至少 1 条（码表门禁）并全绿。
 
 ## 依据
@@ -42,8 +40,7 @@ related_inv: [INV-06, INV-07]
 - `docs/keywords.md` §7（`-o` 重复、前缀字符等用法错误的口径）
 - `docs/operations.md` §7（退出码与 stderr 契约，INV-06/INV-07）
 - 未完成事项：`docs/development-status.md` 的「诊断分级/错误码」待决项
-- 上游：用户 2026-11-21 选定「诊断分级与错误码」，并以卡片确认
-  「机制 + CLI/IO 全量」「`error[AS014]:` 格式」「CLI 一并收敛」
+- 上游：用户 2026-11-21 选定「诊断分级与错误码」，并以卡片确认「机制 + CLI/IO 全量」「`error[AS014]:` 格式」「CLI 一并收敛」
 
 ## 变更级别与理由
 
@@ -62,9 +59,7 @@ L2：语言可见行为（诊断输出格式）+ 公共 API 契约（`TatumDiagS
      `file:line:col: error[CL005]: msg`，`code == NULL` 时退回旧格式
      `file:line:col: error: msg`；无文件上下文为 `tatum: error[CL005]: msg`。
    - `src/diag_codes.def`（新增）：`DIAG_CODE(码, 级别, 描述)` 逐行。
-   - `src/cli.c`：43 处改走 `diag_error(NULL, 0, …)`（无文件上下文）；
-     配置文件错误改走 `diag_error_at(file, line, 0, …)`，**去掉**手工拼的
-     `tatum: ` 前缀。
+   - `src/cli.c`：43 处改走 `diag_error(NULL, 0, …)`（无文件上下文）；配置文件错误改走 `diag_error_at(file, line, 0, …)`，**去掉**手工拼的 `tatum: ` 前缀。
    - `src/outfile.c`：6 处打 `IO` 码。
    - `src/diag.c` 的 `diag_oom`：打 `IO001`。
    - `src/preproc.c`：`(DiagSink)opt->diag_sink` 的 cast 随签名一起改。
@@ -75,11 +70,8 @@ L2：语言可见行为（诊断输出格式）+ 公共 API 契约（`TatumDiagS
    - `tests/golden/run_fail.cmake`：`EXPECT_ERRORS` 计数正则放宽为兼容
      `: error: ` 与 `: error[XX000]: `。
 2. **取向**
-   - `diag_*` 旧接口保留（无码），新增 `_c` 变体带码。这样 387 个未打码
-     调用点零改动，D2 的「可选契约」在代码层也是显式的。
-   - 码作为字符串字面量出现在调用点（`diag_error_c("CL005", …)`），不引入
-     枚举：枚举要为未打码点编一个「无码」哨兵，且码表跨文件共享时容易漏
-     更新头文件。字符串由门禁校验是否在 `.def` 中，等价且更省事。
+   - `diag_*` 旧接口保留（无码），新增 `_c` 变体带码。这样 387 个未打码调用点零改动，D2 的「可选契约」在代码层也是显式的。
+   - 码作为字符串字面量出现在调用点（`diag_error_c("CL005", …)`），不引入枚举：枚举要为未打码点编一个「无码」哨兵，且码表跨文件共享时容易漏更新头文件。字符串由门禁校验是否在 `.def` 中，等价且更省事。
    - `default_sink` 里码的渲染集中在一处，CLI 与库内共用，不各写一遍。
 3. **兼容性与影响面**
    - 未打码诊断：字节级不变（含 `error: ` 后的空格）。
@@ -119,8 +111,7 @@ L2：语言可见行为（诊断输出格式）+ 公共 API 契约（`TatumDiagS
 
 ## 明确禁止
 
-- 不得改任何汇编/编码/解码行为；`src/lang_asm.c`、`lang_disasm.c` 的
-  **逻辑**零改动（本批不给它们打码，属后续批次）。
+- 不得改任何汇编/编码/解码行为；`src/lang_asm.c`、`lang_disasm.c` 的 **逻辑**零改动（本批不给它们打码，属后续批次）。
 - 不得改退出码取值（`0/1/2`）或 `--max-errors` 的语义。
 - 不得给未打码调用点补「假码」凑覆盖率。
 - 不得手改生成物 `docs/diagnostics.md`、`docs/test-cases.md`。
@@ -129,16 +120,13 @@ L2：语言可见行为（诊断输出格式）+ 公共 API 契约（`TatumDiagS
 ## 测试计划（先于实现填写）
 
 - 新增用例：CTest `diag_codes_check` → `tests/gen_diag_codes.py --check`。
-- 红阶段：先写 `.def` 与生成器，在**未实现渲染**时跑 golden 契约用例，
-  预期因输出仍是 `tatum: no input file` 而失败；再实现渲染转绿。
-- 门禁自检：`--self-test` 对四类违规（重复码 / 未登记码 / 僵尸码 /
-  同码两级）各喂一份人造 `.def` + 源码，断言均判红。
+- 红阶段：先写 `.def` 与生成器，在**未实现渲染**时跑 golden 契约用例，预期因输出仍是 `tatum: no input file` 而失败；再实现渲染转绿。
+- 门禁自检：`--self-test` 对四类违规（重复码 / 未登记码 / 僵尸码 / 同码两级）各喂一份人造 `.def` + 源码，断言均判红。
 - 失败路径：`code` 非法格式（如 `cl5`、`C0005`）应被门禁拒绝。
 
 ## 验收
 
-- [x] 红阶段证据：`test_diag` 在补 `(void)code` 前报 C4113（参数列表不一致）；
-      契约用例在实现前必红（`tatum: no input file` 不含码），实现后转绿
+- [x] 红阶段证据：`test_diag` 在补 `(void)code` 前报 C4113（参数列表不一致）；契约用例在实现前必红（`tatum: no input file` 不含码），实现后转绿
 - [x] 绿阶段：Debug + Release 完整 ctest 各 **249/249**（246 → 249）
 - [x] `gen_diag_codes.py --check` 绿，`--self-test` 5/5（四类违规 + 正例）
 - [x] 覆盖率写入 `docs/diagnostics.md`：**49/496（9.9%）**
@@ -159,9 +147,7 @@ L2：语言可见行为（诊断输出格式）+ 公共 API 契约（`TatumDiagS
 - [x] `docs/index.md`（文档地图与生成物两处登记）
 - [x] `docs/development-status.md`、`docs/development-log.md`、`plan/roadmap.md` §12
 - [x] `.ai/sessions/SESSION-20261121-02.md`
-- [x] `docs/security-privacy.md` 无需改动：`diagnostics.md` §5 讲的是终端
-      注入与 T-07 控制字符转义（不在本批范围），与错误码无关；白名单此条
-      系设计时的误记
+- [x] `docs/security-privacy.md` 无需改动：`diagnostics.md` §5 讲的是终端注入与 T-07 控制字符转义（不在本批范围），与错误码无关；白名单此条系设计时的误记
 
 ## 实际改动 / 偏离项（完成后填写）
 
@@ -173,8 +159,7 @@ L2：语言可见行为（诊断输出格式）+ 公共 API 契约（`TatumDiagS
   `diag_{error,warn,note}_c(_at)` 与 `diag_tool_error_c`；`default_sink` 渲染
   `error[CL005]:`，新增「有文件无行号」分支；`diag_oom` 打 `IO001`。
 - `src/diag_codes.def`（新增）：19 个码（`CL001`–`CL015`、`IO001`–`IO004`）。
-- `src/cli.c`：43 处裸 `fprintf` 全部改走诊断（脚本批量 + dry-run 复核），
-  配置错误去掉 `tatum: ` 前缀。
+- `src/cli.c`：43 处裸 `fprintf` 全部改走诊断（脚本批量 + dry-run 复核），配置错误去掉 `tatum: ` 前缀。
 - `src/outfile.c`：6 处打 `IO002`/`IO003`/`IO004`。
 - `src/dbg.c`：`dbg_sink` 同步签名并在码存在时渲染 `[码]`。
 - `tests/unit/` 9 个文件 + `tests/unit/nasm_macros/test_nasm_macros.c`：sink
@@ -189,18 +174,15 @@ L2：语言可见行为（诊断输出格式）+ 公共 API 契约（`TatumDiagS
 
 **红/绿证据**
 
-- 红：`test_diag` 在漏改 `test_nasm_macros.c` 时 `/W4` 报 C4113；`test_diag`
-  首轮在第 183 行报 `8 != 9`（我自己数错了新增的 error 条数），改正后通过。
+- 红：`test_diag` 在漏改 `test_nasm_macros.c` 时 `/W4` 报 C4113；`test_diag` 首轮在第 183 行报 `8 != 9`（我自己数错了新增的 error 条数），改正后通过。
 - 绿：Debug / Release 各 249/249；`--self-test` 5/5；`--check` `OK 19 个码 /
   49/496`；五道门禁 + `doc_version --check` 全绿。
 
 **与设计方案的差异**
 
-1. 多加了 `golden_cli_config_error_code` 的 `FAIL_REGULAR_EXPRESSION`：正向
-   匹配只能证明「带了码」，证不了「`tatum: ` 前缀真的去掉了」。
+1. 多加了 `golden_cli_config_error_code` 的 `FAIL_REGULAR_EXPRESSION`：正向匹配只能证明「带了码」，证不了「`tatum: ` 前缀真的去掉了」。
 2. `run_fail.cmake` 新增 `NO_CASE` 参数——原驱动总追加 `CASE`，表达不了
    「缺输入文件」。
 3. `src/dbg.c` 顺手渲染码（签名变更的必然连带），当前实际输出零变化。
 
-**未解决问题**：9 个前缀 387 处未打码；按码抑制未做；`diag_codes.def` 的
-「废弃码保留」规则只有文字约定，脚本暂不支持 `deprecated` 标记。
+**未解决问题**：9 个前缀 387 处未打码；按码抑制未做；`diag_codes.def` 的「废弃码保留」规则只有文字约定，脚本暂不支持 `deprecated` 标记。

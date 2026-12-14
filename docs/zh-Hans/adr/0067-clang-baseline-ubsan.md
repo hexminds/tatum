@@ -34,8 +34,8 @@ source_of_truth: true
    - 改用 `/MD` 仍缺 `QueryVirtualMemoryInformation`、`CommandLineToArgvW`，补 `shell32.lib`/`kernel32.lib` 后又缺 `__coe_win::ContinueOnError`；
    - 该库的构建路径是 `D:\a\_work\1\s\src\vctools\asan\…`，即**微软侧构建**，依赖 MSVC 私有的 `__coe_win` 支持符号，而这些符号**不随 LLVM 包发布**（逐库检查 `lib/clang/23/lib/windows/*.lib` 均无）；MSVC 自己的 `lib/x64` 里只有 `clang_rt.asan*` 与 `clang_rt.fuzzer*`，**没有 ubsan**。
 6. **陷阱模式成立**：`-fsanitize=undefined -fsanitize-trap=undefined` 不链任何运行时，与静态 CRT 共存；探针（`int x = INT_MAX; x = x + 1;`）运行即非法指令（SIGILL，退出码 132），反汇编里是 `ud1`（`67 0F B9 00`）。Tatum 二进制里 `ud1` 计数：**插桩树 803 / 常规树 0**——插桩确实生效。该树全量 CTest **262/262 通过**，**零触发**。
-7. **libFuzzer 的运行时是有的**：clang 包带 `clang_rt.fuzzer{,_interceptors,
-   _no_main}-x86_64.lib`，MSVC 的 `lib/x64` 带 `clang_rt.fuzzer_{MT,MD}{,d}-x86_64.lib`。
+7. **libFuzzer 的运行时是有的**：clang 包带 `clang_rt.fuzzer{,_interceptors,_no_main}-x86_64.lib`，
+   MSVC 的 `lib/x64` 带 `clang_rt.fuzzer_{MT,MD}{,d}-x86_64.lib`。
    「Windows 上没有 libFuzzer」是错的——缺的是**进程内 harness**，不是库。
 
 ## 3. 决策

@@ -11,11 +11,18 @@ source_of_truth: true
 
 # 项目宪章
 
-> 本文件是**范围与不变量的唯一出处**。与 [`AGENTS.md`](../AGENTS.md) 的分工：宪章说「做什么、不做什么、什么永远不能破」，[`AGENTS.md`](../AGENTS.md) 说「具体怎么做、怎么验证」。两者冲突时以宪章为准，并把冲突登记到交接记录的偏离项。
+> 本文件是**范围与不变量的唯一出处**。
+> 与 [`AGENTS.md`](../AGENTS.md) 的分工：
+> 宪章说「做什么、不做什么、什么永远不能破」，
+> [`AGENTS.md`](../AGENTS.md) 说「具体怎么做、
+> 怎么验证」。两者冲突时以宪章为准，并把冲突登记到交接记录的偏离项。
 
 ## 1. 愿景
 
-做一门**语法清晰、行为可解释、易于扩展**的 x86 汇编语言，以及一个能在 Windows / Linux / macOS 上稳定产出目标文件的汇编器。不追求与既有汇编器语法兼容；追求同一份源码在任何平台上产生同一份字节。
+做一门**语法清晰、行为可解释、易于扩展**的 x86 汇编语言，
+以及一个能在 Windows / Linux / macOS 上稳定产出目标文件的汇编器。
+不追求与既有汇编器语法兼容；
+追求同一份源码在任何平台上产生同一份字节。
 
 ## 2. 做什么
 
@@ -35,15 +42,31 @@ source_of_truth: true
 
 ## 3. 不做什么（Non-goals）
 
-以下方向**明确不做**；要改变需 L3 授权 + `Accepted` ADR：
+以下方向**明确不做**；
+要改变需 L3 授权 + `Accepted` ADR：
 
-1. **不做 NASM 语法兼容层。** 可参考其设计，但不以其行为为本项目标准。
-2. **不做加载器。** 链接器由 [ADR-0219](adr/0219-linker-introduction.md) 授权的 `tatum-link` 提供，范围以该 ADR 为准；其余链接需求仍可交给系统链接器。
-3. **不做独立的通用反汇编器产品。** 反汇编能力限定为与汇编器共享 `insns.dat` 的表逆用、`--disasm` 输出与 `tatum-dbg` 的 `U` 转储，范围以 [ADR-0053](adr/0053-disassembler-shared-tables.md) / [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md) 为准；编码可逆性不作为独立产品目标。
-4. **不做 JIT / 宿主原生代码生成。** 汇编器仍是离线工具；离线有限子集的解释执行由 ADR-0112 单独授权，范围见 [`design-execution-engine.md`](design-execution-engine.md)。
-5. **不做 IDE / 图形界面。** `docs/web/` 下的演示器只用于文档可视化，不是产品。
+1. **不做 NASM 语法兼容层。
+   ** 可参考其设计，但不以其行为为本项目标准。
+2. **不做加载器。** 链接器由
+   [ADR-0219](adr/0219-linker-introduction.md) 授权的 `tatum-link` 提供，
+   范围以该 ADR 为准；其余链接需求仍可交给系统链接器。
+3. **不做独立的通用反汇编器产品。** 反汇编能力限定为与汇编器共享 `insns.dat` 的表逆用、
+   `--disasm` 输出与 `tatum-dbg` 的 `U` 转储，
+   范围以 [ADR-0053](adr/0053-disassembler-shared-tables.md)
+   / [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md)
+   为准；编码可逆性不作为独立产品目标。
+4. **不做 JIT / 宿主原生代码生成。** 汇编器仍是离线工具；
+   离线有限子集的解释执行由 ADR-0112 单独授权，
+   范围见 [`design-execution-engine.md`](design-execution-engine.md)。
+5. **不做 IDE / 图形界面。
+   ** `docs/web/` 下的演示器只用于文档可视化，不是产品。
 6. **不引入第三方运行时依赖。** 见 INV-05。
-7. **不做部分历史/厂商指令族。** MPX（`bnd*`）、RTM/HLE（`xbegin` 一族）、Cyrix EMMI/SMM、VIA PadLock、287/LOADALL、AMD LWP，以及 Intel FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS、TXT `getsec`、SMM `rsm`、已移除的 `pcommit` 与未公开 `udb/udw` 不提供编码，汇编时按未知助记符报 `AS121`；范围与理由见 [ADR-0202](adr/0202-system-vendor-scope.md)。
+7. **不做部分历史/厂商指令族。** MPX（`bnd*`）、RTM/HLE（`xbegin` 一族）、
+   Cyrix EMMI/SMM、VIA PadLock、287/LOADALL、AMD LWP，
+   以及 Intel FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS、
+   TXT `getsec`、SMM `rsm`、已移除的 `pcommit` 与未公开 `udb/udw` 不提供编码，
+   汇编时按未知助记符报 `AS121`；
+   范围与理由见 [ADR-0202](adr/0202-system-vendor-scope.md)。
 
 ## 4. 原则
 
@@ -51,14 +74,19 @@ source_of_truth: true
 2. 简单优先于不必要的抽象。
 3. 明确的行为优先于隐式行为。
 4. 特性之间保持一致：同一概念在不同助记符下行为一致。
-5. 跨平台实现优先；平台差异必须显式隔离（见 [`high-level-design.md`](high-level-design.md) §7）。
+5. 跨平台实现优先；平台差异必须显式隔离（见
+   [`high-level-design.md`](high-level-design.md) §7）。
 6. 未经验证不得声称完成。
 
-原则 1–3 在 [`AGENTS.md`](../AGENTS.md) §8 的禁止项中有对应条款；宪章在此重申，是因为它们约束的是**取舍**（要不要为兼容性牺牲正确性），而不只是编码风格。
+原则 1–3 在 [`AGENTS.md`](../AGENTS.md)
+§8 的禁止项中有对应条款；宪章在此重申，
+是因为它们约束的是**取舍**（要不要为兼容性牺牲正确性），
+而不只是编码风格。
 
 ## 5. 不变量
 
-不变量是**任何变更都不得破坏**的性质。违反即视为 L3 变更，必须有 ADR 并说明为何值得破例。
+不变量是**任何变更都不得破坏**的性质。
+违反即视为 L3 变更，必须有 ADR 并说明为何值得破例。
 
 | 编号 | 不变量 | 由什么保证 |
 | --- | --- | --- |
@@ -81,21 +109,30 @@ source_of_truth: true
 | 生成物幂等 | 重新生成后零 diff | `git status --short` |
 | 指令覆盖 | 853 助记符 / 1462 形式 | `tools/insns.dat` 统计 |
 
-数字只在 [`development-status.md`](development-status.md) 维护，本表写基线，不追着改。
+数字只在 [`development-status.md`](development-status.md)
+维护，本表写基线，不追着改。
 
 ## 7. 安全与隐私边界
 
-汇编器处理的是**不可信输入**（任意 `.asm` 文件都可能含超长行、深层嵌套宏、循环包含或畸形字节），但**不执行**被汇编的代码、不联网、无账户。
+汇编器处理的是**不可信输入**（任意 `.asm` 文件都可能含超长行、
+深层嵌套宏、循环包含或畸形字节），
+但**不执行**被汇编的代码、不联网、无账户。
 
 三条边界：
 
-1. **不越界**：畸形输入不得导致越界读写或未定义行为。
-2. **不失控**：宏深度、包含层数、`%rep` 迭代都有显式上限，超限即诊断退出。
-3. **不越权**：只读写运行者指定的文件，不静默覆盖、不写用户目录之外。
+1. **不越界**：
+   畸形输入不得导致越界读写或未定义行为。
+2. **不失控**：宏深度、包含层数、
+   `%rep` 迭代都有显式上限，超限即诊断退出。
+3. **不越权**：只读写运行者指定的文件，
+   不静默覆盖、不写用户目录之外。
 
-安全现状的诚实结论：**没有系统化的内存安全验证**（无 sanitizer 构建、无 fuzz 目标、无压力基线），属已知缺口。
+安全现状的诚实结论：**没有系统化的内存安全验证**（无 sanitizer 构建、
+无 fuzz 目标、无压力基线），属已知缺口。
 
-完整威胁模型（T-01～T-10）、资源上限表、文件系统边界、诊断注入风险与安全测试清单见 [`security-privacy.md`](./security-privacy.md)——本文件只保留这三条边界，不重复细节。
+完整威胁模型（T-01～T-10）、资源上限表、文件系统边界、
+诊断注入风险与安全测试清单见
+[`security-privacy.md`](./security-privacy.md)——本文件只保留这三条边界，不重复细节。
 
 ## 8. 与其它文档的关系
 

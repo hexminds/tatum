@@ -15,9 +15,7 @@ related_inv: [INV-01, INV-04, INV-06]
 
 ## 目标
 
-`--syntax=nasm` 下识别 `[map]`、`[map all]`、`[map <file>]`、
-`[map all <file>]`：摘要或完整映射写到 stdout / 文件；第一条生效。
-映射文本由汇编器收集，CLI 负责写出；目标字节不受影响。
+`--syntax=nasm` 下识别 `[map]`、`[map all]`、`[map <file>]`、`[map all <file>]`：摘要或完整映射写到 stdout / 文件；第一条生效。映射文本由汇编器收集，CLI 负责写出；目标字节不受影响。
 
 ## 依据
 
@@ -26,8 +24,7 @@ related_inv: [INV-01, INV-04, INV-06]
 
 ## 变更级别与理由
 
-L2：新增 NASM 方言可见语法与一个用户可见产物（映射文件），并新增
-源码级写文件能力，需 Accepted ADR（ADR-0212，用户要求收口 `[map]`）。
+L2：新增 NASM 方言可见语法与一个用户可见产物（映射文件），并新增源码级写文件能力，需 Accepted ADR（ADR-0212，用户要求收口 `[map]`）。
 
 ## 设计方案
 
@@ -39,10 +36,8 @@ L2：新增 NASM 方言可见语法与一个用户可见产物（映射文件）
    - `src/lang_asm.c`：白名单加入 `map`；分派；`asm_init` 清零。
    - `src/lang_asm_directive.c`：`asm_map()` 解析形式与首个生效规则。
    - `src/lang_asm_output.c`：`render_map()`（摘要/详情/符号）。
-   - `src/lang_run.c`：初始化 map 缓冲与路径输出；目标与清单写完后用
-     `outfile_write_text` 写映射（路径 NULL = stdout）；释放缓冲。
-   - `tests/unit/test_lang_asm.c`：四种形式的文本内容与路径回传；
-     第一条生效；默认方言 AS165。
+   - `src/lang_run.c`：初始化 map 缓冲与路径输出；目标与清单写完后用 `outfile_write_text` 写映射（路径 NULL = stdout）；释放缓冲。
+   - `tests/unit/test_lang_asm.c`：四种形式的文本内容与路径回传；第一条生效；默认方言 AS165。
    - `tests/compare_nasm/nasm_syntax_matrix.py`：`[map]`/`[map all]`
      接受且字节相同；删除 `bracket-gap-map`。
    - `tests/test-cases.cmake`、`docs/test-cases.md`（生成物）。
@@ -50,24 +45,15 @@ L2：新增 NASM 方言可见语法与一个用户可见产物（映射文件）
    - `docs/adr/0212-bracket-map.md`、ADR-0074 §4.2、ADR README。
    - status/log/handoff/session/本卡。
 
-2. **取向**：复用 `Asm.secs` 与 `sym_order` 的布局数据，不新增地址
-   算法；输出文本进入调用方提供的 `SBuf`，汇编器保持无文件 I/O。映射
-   首行用 `tatum Map file`，不冒充 NASM。
+2. **取向**：复用 `Asm.secs` 与 `sym_order` 的布局数据，不新增地址算法；输出文本进入调用方提供的 `SBuf`，汇编器保持无文件 I/O。映射首行用 `tatum Map file`，不冒充 NASM。
 
-3. **兼容性与影响面**：只影响 `--syntax=nasm` 且源码出现 `[map]` 的
-   场景；目标字节、CLI 选项、清单内容不变。新增一个输出路径（源内
-   指定）与一个可选 stdout 文本；写失败走既有输出错误路径。
+3. **兼容性与影响面**：只影响 `--syntax=nasm` 且源码出现 `[map]` 的场景；目标字节、CLI 选项、清单内容不变。新增一个输出路径（源内指定）与一个可选 stdout 文本；写失败走既有输出错误路径。
 
-4. **被否决的方案与理由**：见 ADR-0212 §3（无操作接受、无文件名报错、
-   汇编器直接写文件、复刻 NASM 首行/虚地址、多条各写一份）。
+4. **被否决的方案与理由**：见 ADR-0212 §3（无操作接受、无文件名报错、汇编器直接写文件、复刻 NASM 首行/虚地址、多条各写一份）。
 
 5. **验证方式**：
-   - 单元：固定源文件与 `output_name`，断言摘要含 origin/段行/列名；
-     `all` 额外含 `---- Section`、`class:`、`Real` 与符号行；`[map]`
-     回传 `map_path == NULL`，`[map all f.map]` 回传 `f.map`；第二条
-     `[map]` 不改文本；默认方言 `AS165`。
-   - CLI：`--syntax=nasm` + `[map all out.map]` 实际生成文件，内容与
-     单元断言一致；`[map]` 写 stdout 且不影响 `-o` 文件字节。
+   - 单元：固定源文件与 `output_name`，断言摘要含 origin/段行/列名；`all` 额外含 `---- Section`、`class:`、`Real` 与符号行；`[map]` 回传 `map_path == NULL`，`[map all f.map]` 回传 `f.map`；第二条 `[map]` 不改文本；默认方言 `AS165`。
+   - CLI：`--syntax=nasm` + `[map all out.map]` 实际生成文件，内容与单元断言一致；`[map]` 写 stdout 且不影响 `-o` 文件字节。
    - 矩阵：`bracket-map` / `bracket-map-all` 为 `same`（忽略 stdout）。
    - 完整 Debug/Release CTest 与文档门禁。
 
@@ -125,10 +111,8 @@ L2：新增 NASM 方言可见语法与一个用户可见产物（映射文件）
 - `src/lang_asm_output.c`：`render_map()`（摘要/详情/符号，首行
   `tatum Map file`）。
 - `src/lang_asm.c`：白名单、分派（不置 `seen_stmt`）、第二趟后渲染。
-- `src/lang_run.c`：初始化 map 缓冲/路径，目标与清单之后写出；无文件名
-  写 stdout。
-- 偏离：`align`/`valign` 只在显式声明时打印数值；Virtual 与 Real 相同；
-  映射直接写、无原子替换（ADR-0212 D3/D4、SEC T-11）。
+- `src/lang_run.c`：初始化 map 缓冲/路径，目标与清单之后写出；无文件名写 stdout。
+- 偏离：`align`/`valign` 只在显式声明时打印数值；Virtual 与 Real 相同；映射直接写、无原子替换（ADR-0212 D3/D4、SEC T-11）。
 - 测试：`test_lang_asm` **14523** checks；矩阵 **2200** 条（新增 2 条，
   删除 `bracket-gap-map`）；CLI 实测生成 `m.map`。
 - 升版：ADR-0074 0.25→0.26、ADR README 1.139→1.140、SEC 0.14→0.15、

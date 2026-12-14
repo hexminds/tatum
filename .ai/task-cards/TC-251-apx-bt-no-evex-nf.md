@@ -54,8 +54,7 @@ L2：关闭横跨三份 Accepted ADR 的设计留白，需要新的 Accepted ADR
 
 ### 2. 取向
 
-- **判定依据只认规范**：以 APX 规范的 EVEX-promoted 完整表为准，
-  不以「NASM 尚未支持」推断形状存在。
+- **判定依据只认规范**：以 APX 规范的 EVEX-promoted 完整表为准，不以「NASM 尚未支持」推断形状存在。
 - **现有拒绝路径不动**：`{evex}` / `{nf}` 走 `AS266`；
   `{rex2}` 走 ADR-0185 的 REX2 行（`{rex2} bt rax, rbx` =
   `D5 88 A3 D8`）。
@@ -69,11 +68,9 @@ L2：关闭横跨三份 Accepted ADR 的设计留白，需要新的 Accepted ADR
 
 ### 4. 被否决的方案与理由
 
-- **等 NASM 支持再做**：规范已给出完整清单，等一个不会出现的形状
-  没有意义。
+- **等 NASM 支持再做**：规范已给出完整清单，等一个不会出现的形状没有意义。
 - **自行设计 EVEX 编码**：无架构依据，违反 INV-03。
-- **只改 status 不写 ADR**：留白横跨三份 Accepted ADR，必须用新的
-  决策记录取代，否则 INV-01 无法收口。
+- **只改 status 不写 ADR**：留白横跨三份 Accepted ADR，必须用新的决策记录取代，否则 INV-01 无法收口。
 - **同批处理 `xchg` 等未标 `R2OK` 的行**：扩大范围，与证伪无关。
 
 ### 5. 验证方式
@@ -85,8 +82,7 @@ L2：关闭横跨三份 Accepted ADR 的设计留白，需要新的 Accepted ADR
 - 门禁：`check_insn_tables.py`（未改数据，仍应通过）、Debug/Release
   全量 CTest、`check_docs.py` / `gen_test_docs.py --check` /
   `doc_version.py --check` / `git diff --check`。
-- **无红阶段**：本批不实现新行为，测试锁定的是当前已正确的拒绝
-  行为；先跑一次确认现状，再加断言。
+- **无红阶段**：本批不实现新行为，测试锁定的是当前已正确的拒绝行为；先跑一次确认现状，再加断言。
 
 ## 允许改动的文件（白名单）
 
@@ -121,20 +117,12 @@ L2：关闭横跨三份 Accepted ADR 的设计留白，需要新的 Accepted ADR
 
 ## 实际改动 / 偏离项（完成后填写）
 
-- 实际改动与白名单一致：新增 ADR-0189（Accepted）与索引行（1.118）；
-  `test_lang_asm` 新增 5 条 `AS266` 负例与 1 条 REX2 回归；矩阵新增
-  `tc251-*` 5 条（全部 `nasm_err`）；syntax §9.7、design-insn-tables、
-  status、log 删除留白并同步升版。未改 `insns.dat`/`regs.dat`/`src/`/
-  生成物。
-- 取证：Intel APX 规范 355828-007US Rev 7.0 §3.1.5（完整提升清单）
-  与全文检索均无 `BT`/`BTS`/`BTR`/`BTC`；NASM 3.02 同样拒绝
-  `{evex} bt`。
-- 偏离项（已记录）：本批不实现新行为，因此**没有红阶段**；先手工
-  确认 `AS266`，再加回归断言。`context-map.md` 按既有惯例不重生成。
+- 实际改动与白名单一致：新增 ADR-0189（Accepted）与索引行（1.118）；`test_lang_asm` 新增 5 条 `AS266` 负例与 1 条 REX2 回归；矩阵新增 `tc251-*` 5 条（全部 `nasm_err`）；syntax §9.7、design-insn-tables、status、log 删除留白并同步升版。未改 `insns.dat`/`regs.dat`/`src/`/ 生成物。
+- 取证：Intel APX 规范 355828-007US Rev 7.0 §3.1.5（完整提升清单）与全文检索均无 `BT`/`BTS`/`BTR`/`BTC`；NASM 3.02 同样拒绝 `{evex} bt`。
+- 偏离项（已记录）：本批不实现新行为，因此**没有红阶段**；先手工确认 `AS266`，再加回归断言。`context-map.md` 按既有惯例不重生成。
 - 验证：`test_lang_asm` 14007→**14019**；矩阵 1752→**1757**
   （1693 条 NASM 通过、1668 逐字节相同、0 不符）；iced 276 例
   0 mismatch；`check_insn_tables.py` 通过；Debug/Release 各
   **284/284**、0 warning；`check_docs.py`、`gen_test_docs.py --check`、
   `doc_version.py --check` 与 `git diff --check` 全绿。
-- 验收勾选：测试、矩阵、留白关闭、零源码改动、文档升版均已完成；
-  未提交（等授权）。
+- 验收勾选：测试、矩阵、留白关闭、零源码改动、文档升版均已完成；未提交（等授权）。

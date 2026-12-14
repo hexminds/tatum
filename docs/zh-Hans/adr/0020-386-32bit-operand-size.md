@@ -129,15 +129,15 @@ mov         moffs32,gpr32     MOFFS.o32.B16.A3          i386
 
 ### D7 32 位**地址**明确不支持
 
-`[eax]`/`[eax+ebx*4]` 继续报 `address register must be bx, bp, si or di
-in 16-bit mode`。S4 才做 `0x67` 与 SIB。本 ADR **不**动 `mem_analyze`
-的 16 位 mod/rm 计算（ADR-0017 已警告不要碰）。
+`[eax]`/`[eax+ebx*4]` 继续报
+`address register must be bx, bp, si or diin 16-bit mode`。S4 才做 `0x67` 与 SIB。
+本 ADR **不**动 `mem_analyze` 的 16 位 mod/rm 计算（ADR-0017 已警告不要碰）。
 
 ### D8 `bits 32` 明确不支持
 
-`bits 32` 继续报 `32-bit output is not implemented yet; use bits 16 or
-bits 64`，S5 处理。本 ADR 的所有改动都在 `bits 16` 与 `bits 64` 两个
-既有模式下生效，`bits 32` 的报错文案不变。
+`bits 32` 继续报 `32-bit output is not implemented yet; use bits 16 orbits 64`，S5
+处理。本 ADR 的所有改动都在 `bits 16` 与 `bits 64` 两个既有模式下生效，
+`bits 32` 的报错文案不变。
 
 ## 3. 不做的事
 

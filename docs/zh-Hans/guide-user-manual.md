@@ -34,7 +34,8 @@ source_of_truth: false
 
 ## 1.1 Tatum 是什么
 
-Tatum 是一个单二进制的汇编工具，内含**三个前端取值、两条流水线**：
+Tatum 是一个单二进制的汇编工具，
+内含**三个前端取值、两条流水线**：
 
 | 前端 | 选项 | 输入语言 | 用途 |
 | --- | --- | --- | --- |
@@ -42,7 +43,11 @@ Tatum 是一个单二进制的汇编工具，内含**三个前端取值、两条
 | preproc | `-E` / `--frontend=preproc` | 以 `%` 开头的 NASM 风格预处理器 | 只出展开文本，或作通用预处理器 |
 | lang | `--frontend=lang` | 本手册描述的自有语言，输入**须已展开** | 只汇编，喂给流水线第二段 |
 
-`asm` 只是「先 preproc 再 lang」的串联，不引入第三套语法；`-E` 就是原来的默认行为，现在必须点名。两种语法**语义完全独立**：preproc 不认 `#const`，lang 不认 `%define`。选错前端的典型症状是把源码原样抄进输出文件。
+`asm` 只是「先 preproc 再 lang」
+的串联，不引入第三套语法；`-E` 就是原来的默认行为，
+现在必须点名。两种语法**语义完全独立**：
+preproc 不认 `#const`，lang 不认 `%define`。
+选错前端的典型症状是把源码原样抄进输出文件。
 
 ```bash
 tatum boot.asm                     # 默认：汇编，产物 boot.bin（无 -o 时按输入名派生）
@@ -57,9 +62,11 @@ tatum -E pre.txt                   # 只做宏替换，展开文本进 stdout
 db "Hi"
 ```
 
-产物：`48 69`。`db` 把一个双引号字符串按解码后的字节原样写出，不追加 NUL。
+产物：`48 69`。
+`db` 把一个双引号字符串按解码后的字节原样写出，不追加 NUL。
 
-把默认输出宽度改成 64 位指令，再加一条指令：
+把默认输出宽度改成 64 位指令，
+再加一条指令：
 
 ```asm
         mov eax, 1
@@ -70,7 +77,8 @@ db "Hi"
 
 ## 1.3 一个完整的 16 位引导扇区
 
-下面这段是实模式引导扇区的骨架：定位到 `0x7C00`、切 16 位、限定 CPU、打印一行字、以 `0xAA55` 结尾。
+下面这段是实模式引导扇区的骨架：定位到 `0x7C00`、
+切 16 位、限定 CPU、打印一行字、以 `0xAA55` 结尾。
 
 ```asm
 bits 16
@@ -96,17 +104,25 @@ msg:    db "tatum", 0
         dw 0xAA55
 ```
 
-产物 512 字节，前 20 字节是 `8C C8 8E D8 BE 14 7C AC 84 C0 74 06 B4 0E CD 10 EB F5 EB FE`，随后是 `74 61 74 75 6D 00`（`"tatum"`），末尾 `55 AA`。
+产物 512 字节，前 20 字节是
+`8C C8 8E D8 BE 14 7C AC 84 C0 74 06 B4 0E CD 10 EB F5 EB FE`，
+随后是 `74 61 74 75 6D 00`（`"tatum"`），末尾 `55 AA`。
 
 三条要点，后面各章会展开：
 
-- `org` 必须是**第一条汇编语句**，给全文件一个基址（这里 `0x7C00`）；符号值 = `org 基址 + 段在输出中的偏移 + 段内偏移`。
-- `.next` / `.done` 是**局部标签**，完整名是 `start.next` / `start.done`，归属最近一个普通标签。
-- 补到 512 字节只能用 `resb` 手算常量：**`resb` 的计数不接受 `$`**（见 5.4 节）。上面 484 = 512 − 26（20 字节代码 + 6 字节字符串）− 2（签名）。
+- `org` 必须是**第一条汇编语句**，
+  给全文件一个基址（这里 `0x7C00`）；
+  符号值 = `org 基址 + 段在输出中的偏移 + 段内偏移`。
+- `.next` / `.done` 是**局部标签**，
+  完整名是 `start.next` / `start.done`，归属最近一个普通标签。
+- 补到 512 字节只能用 `resb` 手算常量：
+  **`resb` 的计数不接受 `$`**（见 5.4 节）。
+  上面 484 = 512 − 26（20 字节代码 + 6 字节字符串）− 2（签名）。
 
 ## 1.4 设计取向：明确优先于隐式
 
-Tatum 在几处刻意比 NASM 严格，理解这条能少踩很多坑：
+Tatum 在几处刻意比 NASM 严格，
+理解这条能少踩很多坑：
 
 | 场景 | NASM | Tatum |
 | --- | --- | --- |
@@ -126,11 +142,20 @@ Tatum 在几处刻意比 NASM 严格，理解这条能少踩很多坑：
 tatum [options] <input>
 ```
 
-`<input>` 为 `-` 时从标准输入读。短选项可合并（`-hV`），可紧贴取值（`-Ifoo`、`-DFOO=1`）；长选项支持 `--name=value` 与无歧义前缀缩写。`--` 之后的参数不再当选项解析。
+`<input>` 为 `-` 时从标准输入读。
+短选项可合并（`-hV`），可紧贴取值（`-Ifoo`、
+`-DFOO=1`）；长选项支持 `--name=value` 与无歧义前缀缩写。
+`--` 之后的参数不再当选项解析。
 
-退出码：`0` 成功；`1` 有诊断（语法错误、值域错误、I/O 错误等）；`2` 致命（命令行用法错误或内存分配失败）；`77` 保留给测试脚本的 SKIP（不是 Tatum 自己产生的）。
+退出码：`0` 成功；`1` 有诊断（语法错误、值域错误、
+I/O 错误等）；`2` 致命（命令行用法错误或内存分配失败）；
+`77` 保留给测试脚本的 SKIP（不是 Tatum 自己产生的）。
 
-诊断行带稳定错误码，形如 `文件:行:列: error[AS014]: 消息`。码是必需契约（ADR-0056 D9），不存在无码形态。用法错误没有源文件位置，输出 `tatum: error[CL005]: 消息`。码表见 [`diagnostics.md`](./diagnostics.md)。
+诊断行带稳定错误码，形如 `文件:行:列: error[AS014]: 消息`。
+码是必需契约（ADR-0056 D9），不存在无码形态。
+用法错误没有源文件位置，输出 `tatum: error[CL005]: 消息`。
+码表见
+[`diagnostics.md`](./diagnostics.md)。
 
 ## 2.2 选项全表
 
@@ -201,8 +226,8 @@ tatum [options] <input>
 tatum --no-config --frontend lang -f bin -l boot.lst -o boot.bin boot.asm
 ```
 
-清单不能与 `-o` 指向同一文件（报 `--list and --output must be different
-files`），两者也不能同为标准输出（报 `listing and output cannot both go to stdout`）。
+清单不能与 `-o` 指向同一文件（报 `--list and --output must be differentfiles`），
+两者也不能同为标准输出（报 `listing and output cannot both go to stdout`）。
 
 **从标准输入汇编**
 
@@ -216,9 +241,12 @@ echo 'db 1, 2, 3' | tatum --no-config --frontend lang -f bin - -o out.bin
 tatum --no-config --frontend lang -f elf64 -o m.o m.asm
 ```
 
-`-f elf64` 要求会汇编的前端（默认 `asm` 或显式 `--frontend=lang`），否则报 `tatum: error[CL007]: --format=elf64 requires --frontend=lang
-or --assemble`；与 `--emit-asm` 互斥（报 `CL006`）。六种对象格式同一
-规则，报错文案把 `elf64` 换成对应格式名。
+`-f elf64` 要求会汇编的前端（默认 `asm` 或显式 `--frontend=lang`），
+否则报
+`tatum: error[CL007]: --format=elf64 requires --frontend=langor --assemble`；
+与 `--emit-asm` 互斥（报 `CL006`）。
+六种对象格式同一规则，
+报错文案把 `elf64` 换成对应格式名。
 
 **产 COFF（win64）目标文件**
 
@@ -226,7 +254,13 @@ or --assemble`；与 `--emit-asm` 互斥（报 `CL006`）。六种对象格式�
 tatum --no-config --frontend lang -f win64 -o m.obj m.asm
 ```
 
-产物是 COFF AMD64，`link.exe` / `lld-link` 可直接消费。三条限制与 ELF64 不同：① 只有 64 位一种解释，`bits 16`/`bits 32` 报 `format 'win64' requires bits 64`；② 没有 8/16 位重定位，`db`/`dw` 引用符号报 `COFF (win64) has no 8-bit relocation`（16 位同理）；③ 符号表不写时间戳与 `.file` 符号，同一份源两次汇编字节相同（可复现）。
+产物是 COFF AMD64，`link.exe` / `lld-link` 可直接消费。
+三条限制与 ELF64 不同：① 只有 64 位一种解释，
+`bits 16`/`bits 32` 报
+`format 'win64' requires bits 64`；
+② 没有 8/16 位重定位，`db`/`dw` 引用符号报
+`COFF (win64) has no 8-bit relocation`（16 位同理）；
+③ 符号表不写时间戳与 `.file` 符号，同一份源两次汇编字节相同（可复现）。
 
 **产 Mach-O（macho64）目标文件**
 
@@ -234,9 +268,18 @@ tatum --no-config --frontend lang -f win64 -o m.obj m.asm
 tatum --no-config --frontend lang -f macho64 -o m.o m.asm
 ```
 
-产物是 Mach-O x86-64 `MH_OBJECT`，`ld64` / `ld -arch x86_64` 可直接消费（Apple 平台）。四条注意点：① 同样只接受 `bits 64`，报 `format 'macho64' requires bits 64`；② 8/16 位重定位与**全部 32 位绝对寻址**都不存在——`dd sym`、`mov eax, sym`、`[abs sym]` 一律报 `Mach-O (macho64) has no 32-bit absolute relocation; use a 64-bit
-absolute or RIP-relative form`，改用 `mov rax, sym` 或 `[sym]`
-（RIP 相对）；③ 节名映射到两段式（`.text`→`__text/__TEXT`、`.data`→`__data/__DATA`、`.bss`→`__bss/__DATA`、`.rodata`→ `__const/__TEXT`），其余名字自动变成 `__<原名>`，落在 `__TEXT`（可执行节）或 `__DATA`，超过 15 字符报错而不是截断；④ `type` 指令在这一格式下不产生字节（`nlist_64` 没有类型位）。
+产物是 Mach-O x86-64 `MH_OBJECT`，
+`ld64` / `ld -arch x86_64` 可直接消费（Apple 平台）。四条注意点：
+① 同样只接受 `bits 64`，报 `format 'macho64' requires bits 64`；
+② 8/16 位重定位与**全部 32 位绝对寻址**都不存在——`dd sym`、
+`mov eax, sym`、`[abs sym]` 一律报
+`Mach-O (macho64) has no 32-bit absolute relocation; use a 64-bitabsolute or RIP-relative form`，
+改用 `mov rax, sym` 或 `[sym]`（RIP 相对）；
+③ 节名映射到两段式（`.text`→`__text/__TEXT`、
+`.data`→`__data/__DATA`、`.bss`→`__bss/__DATA`、
+`.rodata`→ `__const/__TEXT`），其余名字自动变成 `__<原名>`，
+落在 `__TEXT`（可执行节）或 `__DATA`，超过 15 字符报错而不是截断；
+④ `type` 指令在这一格式下不产生字节（`nlist_64` 没有类型位）。
 
 **带调试信息的目标文件**
 
@@ -246,7 +289,8 @@ tatum --no-config --frontend lang -f macho64 -g -o m.o   m.asm
 tatum --no-config --frontend lang -f win64  -g -o m.obj m.asm
 ```
 
-`-g` / `--debug-info` 对六种对象格式都有效：ELF 写 DWARF 3、Mach-O 写 DWARF 2、win 写 CodeView 8；`-f bin` 报 `CL006`。详见第 8.3 节。
+`-g` / `--debug-info` 对六种对象格式都有效：ELF 写 DWARF 3、
+Mach-O 写 DWARF 2、win 写 CodeView 8；`-f bin` 报 `CL006`。详见第 8.3 节。
 
 **产 32 位目标文件（elf32 / win32 / macho32）**
 
@@ -256,7 +300,18 @@ tatum --no-config --frontend lang -f win32  -o m32.obj m.asm   # COFF i386
 tatum --no-config --frontend lang -f macho32 -o m32.mo  m.asm   # Mach-O i386
 ```
 
-三个值分别对应 i386 的 ELF32 `ET_REL`、COFF（`Machine 0x14c`）与 Mach-O `MH_OBJECT`（`cputype 7`）。五条注意点：① 位宽与格式强制绑定，只接受 `bits 32`，**缺省也是 32**；写 `bits 16`/`bits 64` 报 `format 'elf32' requires bits 32`；② 32 位没有 RIP-relative，`[sym]` 就是绝对 `disp32`（`mov eax, [sym]` 编成 `A1` + 绝对偏移），`[abs sym]` 与之等价；③ `dq sym` 无法表达——报 `elf32 has no 64-bit relocation; use 'dd' or a 64-bit output format`，要 64 位地址就改用 `-f elf64`；④ `-f win32` 没有 8/16 位重定位（`db`/`dw` 引用符号报 `COFF (win32) has no 16-bit relocation`），`-f elf32` 与 `-f macho32` 支持；⑤ `type` 指令在 ELF32/COFF 下落符号类型位，在 macho32 下不产生字节。
+三个值分别对应 i386 的 ELF32 `ET_REL`、COFF（`Machine 0x14c`）
+与 Mach-O `MH_OBJECT`（`cputype 7`）。五条注意点：
+① 位宽与格式强制绑定，只接受 `bits 32`，**缺省也是 32**；
+写 `bits 16`/`bits 64` 报 `format 'elf32' requires bits 32`；
+② 32 位没有 RIP-relative，`[sym]` 就是绝对
+`disp32`（`mov eax, [sym]` 编成 `A1` + 绝对偏移），
+`[abs sym]` 与之等价；③ `dq sym` 无法表达——报
+`elf32 has no 64-bit relocation; use 'dd' or a 64-bit output format`，
+要 64 位地址就改用 `-f elf64`；④ `-f win32` 没有 8/16
+位重定位（`db`/`dw` 引用符号报 `COFF (win32) has no 16-bit relocation`），
+`-f elf32` 与 `-f macho32` 支持；
+⑤ `type` 指令在 ELF32/COFF 下落符号类型位，在 macho32 下不产生字节。
 
 **产 16 位 DOS 目标文件并链接（omf）**
 
@@ -266,7 +321,29 @@ tatum-link -o app.exe app.obj            # MZ EXE（默认）
 tatum-link -o app.com app.obj            # .COM（单段）
 ```
 
-`-f omf` 只接受 16 位，**缺省也是 16**；写 `bits 32`/`bits 64` 报 `AS283`。OMF 只支持 16 位绝对、近 `call`/`jmp` 与段基址三类重定位，`mov eax, sym`、`dq sym` 等报 `AS020`。`--syntax nasm` 下可用 `SEG sym` 取段值（`mov ax, seg data`、`dw seg data`），字段必须是 16 位，其他宽度报 `AS020`；MZ 头会写段基址重定位表，`.COM` 含段基址修正报 `LK028`。同一方言下可用 `group dgroup .data .bss` 声明组（ADR-0223 D9）：`mov ax, dgroup` 取组段落值，组内符号的 16 位偏移以组为基址，`seg sym` 指向组；链接器会自动把组员重排为连续块（非组节可能被整体前移或后移），无需手工保证节序。同一方言下还可用 `common name size[:align]` 声明公共符号（ADR-0223 D11）：链接器取多个声明的最大 size/最严对齐并放进 `.common` 段（镜像只有一个组时并入该组，D12），真实定义优先；`size` 必须被 `align` 整除，否则报 `AS285`；含公共符号的 `.COM` 报 `LK028`。`tatum-link` 读 OMF 时按段名合并同名段，MZ 输出按段落（16 字节）对齐并在镜像后合成 4 KiB 栈；`.COM` 要求恰好一个段，文件即装入映像（DOS 装到 `0x100`），绝对 16 位地址自动加 `0x100`。OMF 不能与 32/64 位目标混链（`LK013`），也不接受 `--subsystem`/`--dynamic-linker`/`--image-base`/`-l`（`LK009`）。
+`-f omf` 只接受 16 位，**缺省也是 16**；
+写 `bits 32`/`bits 64` 报 `AS283`。
+OMF 只支持 16 位绝对、近 `call`/`jmp` 与段基址三类重定位，
+`mov eax, sym`、`dq sym` 等报 `AS020`。
+`--syntax nasm` 下可用 `SEG sym` 取段值（`mov ax, seg data`、
+`dw seg data`），字段必须是 16 位，其他宽度报 `AS020`；
+MZ 头会写段基址重定位表，`.COM` 含段基址修正报 `LK028`。
+同一方言下可用 `group dgroup .data .bss` 声明组（ADR-0223 D9）：
+`mov ax, dgroup` 取组段落值，组内符号的 16 位偏移以组为基址，
+`seg sym` 指向组；链接器会自动把组员重排为连续块（非组节可能被整体前移或后移），
+无需手工保证节序。同一方言下还可用
+`common name size[:align]` 声明公共符号（ADR-0223 D11）：
+链接器取多个声明的最大 size/最严对齐并放进 `.common` 段（镜像只有一个组时并入该组，
+D12），真实定义优先；`size` 必须被 `align` 整除，
+否则报 `AS285`；含公共符号的 `.COM` 报 `LK028`。
+`tatum-link` 读 OMF 时按段名合并同名段，
+MZ 输出按段落（16 字节）对齐并在镜像后合成 4 KiB 栈；
+`.COM` 要求恰好一个段，
+文件即装入映像（DOS 装到 `0x100`），
+绝对 16 位地址自动加 `0x100`。
+OMF 不能与 32/64 位目标混链（`LK013`），
+也不接受
+`--subsystem`/`--dynamic-linker`/`--image-base`/`-l`（`LK009`）。
 
 **看汇编器实际吃到了什么**
 
@@ -275,7 +352,9 @@ tatum --no-config --frontend lang --emit-asm m.asm      # 语句 IR 文本
 tatum --no-config --frontend lang --dump-tokens m.asm   # 记号流
 ```
 
-`--emit-asm` 对宏展开后的结果最有价值——它显示的是汇编器真正消费的语句。示例（`#local` 的新鲜名在这里可见）：
+`--emit-asm`
+对宏展开后的结果最有价值——它显示的是汇编器真正消费的语句。
+示例（`#local` 的新鲜名在这里可见）：
 
 ```text
 jne ..@1.done
@@ -295,13 +374,20 @@ jne ..@2.done
 
 ## 2.4 配置文件
 
-默认读取工作目录的 `tatum.jsonc`（JSONC：允许注释）。`--no-config` 跳过它，`--show-config actual` 打印生效值，`--show-config default` 打印内置默认值。命令行选项的优先级高于配置文件。
+默认读取工作目录的 `tatum.jsonc`（JSONC：
+允许注释）。`--no-config` 跳过它，
+`--show-config actual` 打印生效值，
+`--show-config default` 打印内置默认值。命令行选项的优先级高于配置文件。
 
 ```bash
 tatum --show-config actual
 ```
 
-`debug-info`（布尔）对应 `-g`，命令行覆盖配置文件。警告提升层只有命令行 `-W/-w` 与公共 API 字段，**没有配置键**；`--suppress` 对应的 `suppress` 键可与 `-Wno-<规格>` 并用，抑制始终先于提升（ADR-0100 D6）。
+`debug-info`（布尔）对应 `-g`，
+命令行覆盖配置文件。警告提升层只有命令行 `-W/-w` 与公共 API 字段，
+**没有配置键**；
+`--suppress` 对应的 `suppress` 键可与 `-Wno-<规格>` 并用，
+抑制始终先于提升（ADR-0100 D6）。
 
 ---
 
@@ -310,7 +396,8 @@ tatum --show-config actual
 ## 3.1 语句边界
 
 - **换行**结束一条语句。
-- **`;` 是语句分隔符，不是注释符**（这是从 MASM/NASM 迁来时最容易错的一条）。
+- **`;` 是语句分隔符，
+  不是注释符**（这是从 MASM/NASM 迁来时最容易错的一条）。
 
 ```asm
 db 1; db 2; db 3
@@ -320,7 +407,8 @@ db 1; db 2; db 3
 
 ## 3.2 注释
 
-只有两种注释：`//` 到行尾，`/* ... */` 块注释（不嵌套，可跨行）。
+只有两种注释：`//` 到行尾，
+`/* ... */` 块注释（不嵌套，可跨行）。
 
 ```asm
 // 行注释
@@ -333,7 +421,8 @@ db 1   /* 块注释 */ , 2
 
 ## 3.3 续行
 
-没有反斜杠续行。只有 `()` 与 `[]` 内部的换行不结束语句：
+没有反斜杠续行。
+只有 `()` 与 `[]` 内部的换行不结束语句：
 
 ```asm
 dw (1 +
@@ -341,7 +430,8 @@ dw (1 +
 db 3
 ```
 
-产物：`03 00 03`。`{}` 是语句块，块内换行**仍然**结束语句。
+产物：`03 00 03`。`{}` 是语句块，
+块内换行**仍然**结束语句。
 
 ## 3.4 大小写
 
@@ -367,7 +457,9 @@ db 3
 | 八进制 | `0o17` | 同上 |
 | 浮点 | `1.5`、`1e3`、`2.5E-4` | 只在 `float`/`double` 中合法 |
 
-不支持 `_` 分隔符、不支持 `$` 前缀（`$` 是「当前位置」）、不支持 `12h` 这类后缀写法。基前缀后跟非法字符报 `invalid numeric literal`（`0x`、`0b2`、`0o8`、`12ab`）。
+不支持 `_` 分隔符、不支持 `$` 前缀（`$` 是「当前位置」）、
+不支持 `12h` 这类后缀写法。基前缀后跟非法字符报 `invalid numeric literal`（`0x`、
+`0b2`、`0o8`、`12ab`）。
 
 **字符与字符串**
 
@@ -388,7 +480,9 @@ dw 0x1234
 
 ## 3.6 元语句前缀
 
-元语句以 `#` 开头，宏调用是裸标识符、**不带**前缀。`#` 是 lang 前端固定值：`-p` 只改 preproc 前端的前缀（它默认是 `%`），对 lang 不生效：
+元语句以 `#` 开头，宏调用是裸标识符、**不带**前缀。
+`#` 是 lang 前端固定值：
+`-p` 只改 preproc 前端的前缀（它默认是 `%`），对 lang 不生效：
 
 ```asm
 #const N = 3        // 元语句
@@ -402,7 +496,8 @@ emit(1)             // 宏调用
 
 ## 4.1 全景
 
-lang 前端只有 14 条元语句（`#` 开头，`-p` 可改前缀）：
+lang 前端只有 14 条元语句（`#` 开头，
+`-p` 可改前缀）：
 
 | 元语句 | 类别 | 一句话 |
 | --- | --- | --- |
@@ -421,9 +516,15 @@ lang 前端只有 14 条元语句（`#` 开头，`-p` 可改前缀）：
 | `#continue` | 跳转 | 进入最内层循环的下一轮 |
 | `#return` | 跳转 | 立即结束当前宏（不带值） |
 
-两条内建查询函数（按普通调用写法使用）：`defined(name)`、`is_macro(name)`，返回 `1` 或 `0`。
+两条内建查询函数（按普通调用写法使用）：`defined(name)`、
+`is_macro(name)`，返回 `1` 或 `0`。
 
-**没有的**：`#include`（lang 前端不支持文件包含）、`#ifdef`/`#ifndef`（用 `defined()` 代替）、`#define`（用 `#const`/`#expr`）、`#rotate`（用 `#for` 遍历实参）、`%00`/`%?` 一类拼名记号（`#local` 已自动给出新鲜名，且 lang 没有记号拼接运算符）、三目运算符、逗号运算符、`#else if` 两词写法。以上取舍的理由见 ADR-0049。
+**没有的**：`#include`（lang 前端不支持文件包含）、
+`#ifdef`/`#ifndef`（用 `defined()` 代替）、
+`#define`（用 `#const`/`#expr`）、
+`#rotate`（用 `#for` 遍历实参）、
+`%00`/`%?` 一类拼名记号（`#local` 已自动给出新鲜名，且 lang 没有记号拼接运算符）、
+三目运算符、逗号运算符、`#else if` 两词写法。以上取舍的理由见 ADR-0049。
 
 ## 4.2 `#const`
 
@@ -431,9 +532,11 @@ lang 前端只有 14 条元语句（`#` 开头，`-p` 可改前缀）：
 #const NAME = expr
 ```
 
-- 定义时求值，存 int64；不可赋值（赋值是编译期错误）。
+- 定义时求值，存 int64；
+  不可赋值（赋值是编译期错误）。
 - 不带参数列表；要参数化用 `#expr`。
-- 同一作用域重复定义报错；内层块可遮蔽外层同名。
+- 同一作用域重复定义报错；
+  内层块可遮蔽外层同名。
 
 ```asm
 #const SIZE = 4
@@ -457,7 +560,8 @@ db BYTES
 NAME = expr          // 赋值，只对 #var 合法
 ```
 
-- 每个宏展开帧拥有独立的 `#var` 实例，宏内修改不影响调用者。
+- 每个宏展开帧拥有独立的 `#var` 实例，
+  宏内修改不影响调用者。
 - 赋值语句只对 `#var` 合法，`#const` 赋值报错。
 
 ```asm
@@ -476,8 +580,10 @@ NAME = expr          // 赋值，只对 #var 合法
 #expr NAME(p1: value, p2: tokens) = expr
 ```
 
-- 每次调用在调用点求值；定义体用 `=`，**不使用** `{}`（`{}` 严格留给语句块）。
-- 零参定义写 `#expr NAME() = expr`，调用也必须写 `NAME()`；裸 `NAME` 是标识符、不是调用。
+- 每次调用在调用点求值；定义体用 `=`，
+  **不使用** `{}`（`{}` 严格留给语句块）。
+- 零参定义写 `#expr NAME() = expr`，
+  调用也必须写 `NAME()`；裸 `NAME` 是标识符、不是调用。
 - 不支持变参。
 
 ```asm
@@ -499,7 +605,10 @@ db T
 
 产物：`02`。
 
-**限制：`#expr` 不能出现在汇编语句的操作数里。** 汇编语句的操作数由汇编器自己按「汇编期表达式」求值，不经过宏展开，所以下面这段是错的：
+**限制：`#expr` 不能出现在汇编语句的操作数里。
+** 汇编语句的操作数由汇编器自己按「汇编期表达式」
+求值，不经过宏展开，
+所以下面这段是错的：
 
 ```asm
 #expr two() = 1 + 1
@@ -522,10 +631,12 @@ db T
 }
 ```
 
-- `{}` 内是语句序列；调用形如 `NAME(args)`，写在**语句位置**。
+- `{}` 内是语句序列；
+  调用形如 `NAME(args)`，写在**语句位置**。
 - 零参调用写 `NAME()`。
 - 默认允许递归；深度受上限约束（见 4.12）。
-- 宏体内不得嵌套定义 `#macro`；后定义的宏覆盖先前的同名定义。
+- 宏体内不得嵌套定义 `#macro`；
+  后定义的宏覆盖先前的同名定义。
 
 ```asm
 #macro counter(name: ident, init: value) {
@@ -535,11 +646,14 @@ counter(a, 7)
 db a
 ```
 
-产物：`07 00`。`name: ident` 让 `a` 作为一个标签名被写进宏体，`db a` 引用到它的值 0（紧跟其后）。
+产物：`07 00`。`name: ident` 让 `a` 作为一个标签名被写进宏体，
+`db a` 引用到它的值 0（紧跟其后）。
 
 ### 4.5.1 参数类别
 
-参数可写 `name` 或 `name: class`，未标注即 `tokens`。类别是**调用点契约**：只在调用点校验，通过后按该类别的语义替换。
+参数可写 `name` 或 `name: class`，
+未标注即 `tokens`。类别是**调用点契约**：
+只在调用点校验，通过后按该类别的语义替换。
 
 | 类别 | 调用点校验 | 替换语义 |
 | --- | --- | --- |
@@ -556,7 +670,8 @@ counter([rbp - 8], 0)   // 调用点报错
 
 第二行报 `error: parameter 'name' expects an identifier`（并附 `note: in expansion of #macro 'counter'`）。
 
-`stmt` 实参吞掉剩余全部记号，所以 `emit(mov eax, 1)` 是一个实参而不是两个：
+`stmt` 实参吞掉剩余全部记号，
+所以 `emit(mov eax, 1)` 是一个实参而不是两个：
 
 ```asm
 #macro emit(s: stmt) { s }
@@ -565,7 +680,9 @@ emit(mov ax, 1)
 
 产物：`66 B8 01 00`（`bits 64` 下 `mov ax, 1` 带 `0x66`）。
 
-默认的 `tokens` 类别不做任何校验，适合写「原样替换」的宏；要表达式原文（而不是求值结果）时也用它：
+默认的 `tokens` 类别不做任何校验，
+适合写「原样替换」的宏；
+要表达式原文（而不是求值结果）时也用它：
 
 ```asm
 #macro load(dst, src) {
@@ -576,7 +693,8 @@ load(eax, ebx)
 
 产物：`89 D8`。
 
-`value` 类别则在**调用点**求值，宏体拿到的是数值：
+`value` 类别则在**调用点**求值，
+宏体拿到的是数值：
 
 ```asm
 #macro store(slot: value, n: value) {
@@ -589,7 +707,9 @@ store(0x20, 6 * 7)
 
 ### 4.5.2 默认值与变参
 
-形参默认值写作 `name[: class] = <tokens>`，必须位于列表尾部且连续；变参写作 `name...`，必须是最后一个形参，不能同时带类别与默认值。
+形参默认值写作 `name[: class] = <tokens>`，
+必须位于列表尾部且连续；变参写作 `name...`，
+必须是最后一个形参，不能同时带类别与默认值。
 
 ```asm
 #macro pad(n: value = 2) {
@@ -613,7 +733,10 @@ bytes(1, 2, 3, 4)
 
 ## 4.6 `#local`
 
-`#local` 解决「宏展开两次，标签撞名」的问题：它声明一个**每次展开都不同名**的标签名，拼写为 `..@<展开序号>.<名字>`，源程序不能直接引用。
+`#local` 解决「宏展开两次，
+标签撞名」的问题：它声明一个**每次展开都不同名**的标签名，
+拼写为 `..@<展开序号>.<名字>`，
+源程序不能直接引用。
 
 ```asm
 #macro ret_zero() {
@@ -627,7 +750,8 @@ ret_zero()
 ret_zero()
 ```
 
-产物：`83 F8 00 75 02 31 C0` 重复两遍（两次展开各自 7 字节）。用 `--emit-asm` 能看到新鲜名确实不同：
+产物：`83 F8 00 75 02 31 C0` 重复两遍（两次展开各自 7 字节）。
+用 `--emit-asm` 能看到新鲜名确实不同：
 
 ```text
 jne ..@1.done
@@ -638,11 +762,18 @@ jne ..@2.done
 
 规则：
 
-- 只能出现在 `#macro` 体内（`#expr`/`#const` 不适用），可写在任意语句位置，包括嵌套块内。
-- 作用域从声明行到**所在 `{}` 块**结束（宏体本身也是一个块）。
-- 先声明后使用；**不得外泄**——块外再以标识符出现同名，定义时报 `local 'tmp' escapes its block`。
-- 新鲜名粒度是「每次展开 × 每个声明点」；同一展开内循环多轮**不变**，所以在循环体里用同名 `#local` 定义标签会按普通重复定义报错。
-- 同名重复声明、与形参同名、名字不是标识符，都报错。
+- 只能出现在 `#macro` 体内（`#expr`/`#const` 不适用），
+  可写在任意语句位置，包括嵌套块内。
+- 作用域从声明行到**所在 `{}`
+  块**结束（宏体本身也是一个块）。
+- 先声明后使用；**不得外泄**——块外再以标识符出现同名，
+  定义时报 `local 'tmp' escapes its block`。
+- 新鲜名粒度是「每次展开 × 每个声明点」；
+  同一展开内循环多轮**不变**，
+  所以在循环体里用同名 `#local`
+  定义标签会按普通重复定义报错。
+- 同名重复声明、与形参同名、
+  名字不是标识符，都报错。
 
 ```asm
 #macro gen() {
@@ -653,7 +784,8 @@ gen()
 jmp tmp
 ```
 
-报 `error: undefined symbol 'tmp'`——宏外引用不到新鲜名（这正是它防撞名的原理）。
+报
+`error: undefined symbol 'tmp'`——宏外引用不到新鲜名（这正是它防撞名的原理）。
 
 ## 4.7 条件
 
@@ -662,7 +794,8 @@ jmp tmp
 ```
 
 - `#if` / `#elseif` 的条件**必须带括号**。
-- 没有 `#else if`，写作 `#elseif`；`#else` 绑定最近未配对的 `#if`。
+- 没有 `#else if`，写作 `#elseif`；
+  `#else` 绑定最近未配对的 `#if`。
 - `defined(name)`：`name` 是 `#const`/`#var`/`#expr` 绑定时返回 1。
 - `is_macro(name)`：`name` 是宏时返回 1。
 
@@ -713,11 +846,13 @@ kind(99)
 }
 ```
 
-产物：`AA AA AA`。`n` 在执行到该语句时求值，必须非负。
+产物：`AA AA AA`。
+`n` 在执行到该语句时求值，必须非负。
 
 ### `#for`
 
-三种序列形式：列表字面量 `[a, b, c]`、整数区间 `a..b`、`tokens` 参数。
+三种序列形式：列表字面量 `[a, b, c]`、
+整数区间 `a..b`、`tokens` 参数。
 
 ```asm
 #for (i in 0..8 step 2) {
@@ -725,7 +860,8 @@ kind(99)
 }
 ```
 
-产物：`00 02 04 06`。区间是**左闭右开**：`0..8` 给 0..7，写得 8 个数要写 `0..8`。
+产物：`00 02 04 06`。区间是**左闭右开**：
+`0..8` 给 0..7，写得 8 个数要写 `0..8`。
 
 ```asm
 #for (r in [ax, bx, cx]) {
@@ -744,7 +880,9 @@ kind(99)
 | `8..-1 step -1` | 8,7,…,0 |
 | `0..8 step 2` | 0,2,4,6 |
 
-`step 0` 报错；起点不满足方向条件时零次迭代。循环变量每轮新建绑定并遮蔽外层同名。
+`step 0` 报错；
+起点不满足方向条件时零次迭代。
+循环变量每轮新建绑定并遮蔽外层同名。
 
 ## 4.9 跳转
 
@@ -766,7 +904,8 @@ kind(99)
 
 产物：`01 03 05`。
 
-`#return` 立即结束整个宏，可以从任意嵌套循环中直接返回：
+`#return` 立即结束整个宏，
+可以从任意嵌套循环中直接返回：
 
 ```asm
 #macro first_three() {
@@ -781,15 +920,21 @@ db 0xEE
 
 产物：`00 01 02 EE`。
 
-`#break`/`#continue` 不在循环内、`#return` 不在宏内，都是错误；`#return expr` 是语法错误（`#return` 不带值）。
+`#break`/`#continue` 不在循环内、`#return` 不在宏内，
+都是错误；`#return expr` 是语法错误（`#return` 不带值）。
 
 ## 4.10 作用域与卫生
 
-- 形参是**卫生的**：宏体内引用形参不会捕获调用点的同名符号。
-- 宏展开帧的父作用域是**全局**：宏体可读全局 `#const`/`#var`/`#expr` 与宏，但看不到调用点所在块的局部绑定。
+- 形参是**卫生的**：
+  宏体内引用形参不会捕获调用点的同名符号。
+- 宏展开帧的父作用域是**全局**：
+  宏体可读全局 `#const`/`#var`/`#expr` 与宏，
+  但看不到调用点所在块的局部绑定。
 - `#for` 循环变量与 `#var` 按展开帧隔离。
 - 未声明的标识符保持字面，可以有意定义全局标签。
-- 编译期名字（其他宏、`#const`、`#expr`）在**执行时**解析，因此后定义可见、重定义立即生效、支持互递归：
+- 编译期名字（其他宏、`#const`、
+  `#expr`）在**执行时**解析，
+  因此后定义可见、重定义立即生效、支持互递归：
 
 ```asm
 #macro call_helper() { helper() }
@@ -799,13 +944,16 @@ call_helper()
 
 产物：`01`。
 
-汇编符号（标签、`extern` 声明）则交给汇编器的符号表，在汇编期全局解析，与宏执行顺序无关。
+汇编符号（标签、`extern` 声明）
+则交给汇编器的符号表，
+在汇编期全局解析，与宏执行顺序无关。
 
 ## 4.11 表达式
 
 原子：数字、字符串、标识符、`$`、调用 `NAME(args)`、`(expr)`。
 
-一元：`+` `-` `~` `!`。二元优先级（低 → 高，除一元外均左结合）：
+一元：`+` `-` `~` `!`。
+二元优先级（低 → 高，除一元外均左结合）：
 
 | 级别 | 运算符 |
 | --- | --- |
@@ -820,13 +968,19 @@ call_helper()
 | 9 | `+` `-` |
 | 10 | `*` `/` `%` |
 
-求值规则：整数是 int64；加减乘按无符号回绕；`>>` 是**算术**右移；`&&`/`||` 短路、结果 0/1；除零、`INT64_MIN / -1`、移位位数不在 0..63 内都报错。
+求值规则：整数是 int64；加减乘按无符号回绕；
+`>>` 是**算术**右移；`&&`/`||` 短路、
+结果 0/1；除零、`INT64_MIN / -1`、
+移位位数不在 0..63 内都报错。
 
-**`$` 不是编译期值**：它只能在汇编期求值（`db`/`dw` 的操作数、指令的位移），出现在 `#const`/`#if` 之类的执行期表达式里报错。
+**`$` 不是编译期值**：
+它只能在汇编期求值（`db`/`dw` 的操作数、指令的位移），
+出现在 `#const`/`#if` 之类的执行期表达式里报错。
 
 ## 4.12 递归与上限
 
-递归默认允许，超限报错并给出调用链（`gen_table -> gen_table -> ...`）。
+递归默认允许，
+超限报错并给出调用链（`gen_table -> gen_table -> ...`）。
 
 | 项 | 默认值 | 配置键 / 选项 |
 | --- | --- | --- |
@@ -835,7 +989,11 @@ call_helper()
 | 单次循环迭代数 | 1000000 | `max-rep` / `--max-rep` |
 | preproc 读入块大小 | 0（按行读入） | `read-buffer` / `--read-buffer` |
 
-`read-buffer > 0` 时环形缓冲满且未遇换行会自动翻倍扩容，每个 `%include` 源文件各持一份；两种读入模式对同一源码的产物必须逐字节相同。含 NUL 字节的源码不在支持范围：按行路径的 `fgets`/`strlen` 会在 NUL 截断，环形路径按字节处理，两者不保证一致（ADR-0096 D5）。
+`read-buffer > 0` 时环形缓冲满且未遇换行会自动翻倍扩容，
+每个 `%include` 源文件各持一份；
+两种读入模式对同一源码的产物必须逐字节相同。含 NUL 字节的源码不在支持范围：
+按行路径的 `fgets`/`strlen` 会在 NUL 截断，
+环形路径按字节处理，两者不保证一致（ADR-0096 D5）。
 
 ```asm
 #macro countdown(n: value) {
@@ -861,7 +1019,8 @@ countdown(3)
 [标签: ...] [伪指令 | 指令 | 宏调用]
 ```
 
-先剥离开头的标签前缀链，再按语句体首记号判定这句话是什么。
+先剥离开头的标签前缀链，
+再按语句体首记号判定这句话是什么。
 
 ## 5.1 标签
 
@@ -882,7 +1041,9 @@ again:  ret
 
 要点：
 
-- 标签可独占一条语句，也可作语句前缀；**一条语句允许连续多个标签**前缀，都定义在当前位置：
+- 标签可独占一条语句，也可作语句前缀；
+  **一条语句允许连续多个标签**前缀，
+  都定义在当前位置：
 
   ```asm
   a: b: db 0xAA
@@ -890,10 +1051,14 @@ again:  ret
 
   产物：`AA`。
 
-- 在定义任何普通标签之前用 `.name:` 报 `local label '.name' without preceding non-local label`。
-- 标签值是地址：`org 基址 + 段在输出中的偏移 + 段内偏移`。
-- 同一完整名重复定义报 `duplicate symbol`；引用未定义符号报 `undefined symbol`。
-- `.name` 形式的**引用**先归属到当前归属基再查找。
+- 在定义任何普通标签之前用 `.name:` 报
+  `local label '.name' without preceding non-local label`。
+- 标签值是地址：
+  `org 基址 + 段在输出中的偏移 + 段内偏移`。
+- 同一完整名重复定义报 `duplicate symbol`；
+  引用未定义符号报 `undefined symbol`。
+- `.name`
+  形式的**引用**先归属到当前归属基再查找。
 
 ## 5.2 数据：`db` / `dw` / `dd` / `dq`
 
@@ -922,16 +1087,21 @@ db 256
 
 报 `error: value 256 out of range for db`。
 
-字符串只在 `db` 中合法（逐字节写出、不追加 NUL、空串不产字节）；出现在其他宽度或指令操作数里报错。
+字符串只在 `db` 中合法（逐字节写出、
+不追加 NUL、空串不产字节）；
+出现在其他宽度或指令操作数里报错。
 
-`$` 是当前位置，同一语句内按操作数写出的先后顺序**逐个**求值：
+`$` 是当前位置，
+同一语句内按操作数写出的先后顺序**逐个**求值：
 
 ```asm
 db 1
 dw $, $ + 1
 ```
 
-产物：`01 01 00 04 00`——第一个 `$` 求值时偏移是 1，第二个 `$` 求值时已经把前一个 `dw` 的 2 字节算进去（偏移 3），所以 `$ + 1` = 4。
+产物：`01 01 00 04 00`——第一个 `$` 求值时偏移是 1，
+第二个 `$` 求值时已经把前一个 `dw` 的 2 字节算进去（偏移 3），
+所以 `$ + 1` = 4。
 
 ## 5.3 浮点：`float` / `double`
 
@@ -941,7 +1111,10 @@ double -2.5
 float 0x3f800000
 ```
 
-产物：`00 00 C0 3F` `00 00 00 00 00 00 04 C0` `00 00 80 3F`——`1.5f`、`−2.5d`、以及用整数位模式写的 `1.0f`。操作数可以是浮点字面量（可带一元 `+`/`-`）、整数表达式（取低 32/64 位作位模式）或整数位模式字面量。
+产物：`00 00 C0 3F` `00 00 00 00 00 00 04 C0`
+`00 00 80 3F`——`1.5f`、`−2.5d`、
+以及用整数位模式写的 `1.0f`。操作数可以是浮点字面量（可带一元 `+`/`-`）、
+整数表达式（取低 32/64 位作位模式）或整数位模式字面量。
 
 ## 5.4 保留空间：`resb` / `resw` / `resd` / `resq`
 
@@ -952,7 +1125,8 @@ db 0xBB
 resw 1
 ```
 
-产物：`AA 00 00 00 BB 00 00`（flat binary 中写零）。四个宽度同名同义：
+产物：`AA 00 00 00 BB 00 00`（flat binary 中写零）。
+四个宽度同名同义：
 
 ```asm
 resb 1
@@ -964,7 +1138,8 @@ db 0xFF
 
 产物：`00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF`（1+2+4+8 = 15 字节零，再一个 `FF`）。
 
-计数必须是**第一趟就能确定的纯常量**：不得引用符号、不得用 `$`、不得为负。重复语句用 `#repeat`：
+计数必须是**第一趟就能确定的纯常量**：不得引用符号、
+不得用 `$`、不得为负。重复语句用 `#repeat`：
 
 ```asm
 #repeat (2) { resb 2 }
@@ -980,7 +1155,9 @@ align 8, 0xCC
 db 3
 ```
 
-产物：`01 00 00 00 02 CC CC CC 03`——第一次补 3 个 0 到偏移 4，第二次补 3 个 `0xCC` 到偏移 8。`n` 必须是正的 2 的幂；对齐只影响**当前段**。
+产物：`01 00 00 00 02 CC CC CC 03`——第一次补 3 个 0 到偏移 4，
+第二次补 3 个 `0xCC` 到偏移 8。
+`n` 必须是正的 2 的幂；对齐只影响**当前段**。
 
 ## 5.6 `org`
 
@@ -988,7 +1165,9 @@ db 3
 org expr
 ```
 
-- 必须是**第一条汇编语句**（其前不允许标签、数据、`section` 或其他产生输出的语句）；至多一次；表达式只含常量（不含符号与 `$`）。
+- 必须是**第一条汇编语句**（其前不允许标签、
+  数据、`section` 或其他产生输出的语句）；
+  至多一次；表达式只含常量（不含符号与 `$`）。
 - `cpu` 不产生输出，可以出现在 `org` 之前。
 - 表达式只含常量：`org base + 0x100` 非法，`org 0x7C00` 合法。
 
@@ -1011,7 +1190,9 @@ section name(attrs)          // 仅对象格式：首次出现时声明属性
 ```
 
 - 默认段 `.text`；切换本身不产生字节。
-- **flat binary**：各段按**首次出现**的顺序拼接，段内按语句顺序，段间**无对齐填充**。
+- **flat binary**：
+  各段按**首次出现**的顺序拼接，
+  段内按语句顺序，段间**无对齐填充**。
 
 ```asm
 org 0x100
@@ -1023,9 +1204,12 @@ section .text
       dw msg
 ```
 
-产物：`AA 03 01 68 69`——`.text` 先出现（3 字节：`AA` 与 `dw msg`），`.data` 在后（2 字节）；`msg` 的值是 `0x100 + 3 = 0x103`，所以 `dw msg` 是 `03 01`。
+产物：`AA 03 01 68 69`——`.text` 先出现（3 字节：`AA` 与 `dw msg`），
+`.data` 在后（2 字节）；`msg` 的值是 `0x100 + 3 = 0x103`，所以 `dw msg` 是 `03 01`。
 
-- **对象格式（elf64/win64/macho64）**：符号值是**节内偏移**（地址交给链接器），段属性写法为 `section .data(write, align=16)`：
+- **对象格式（elf64/win64/macho64）**：
+  符号值是**节内偏移**（地址交给链接器），
+  段属性写法为 `section .data(write, align=16)`：
 
   ```asm
   section .text
@@ -1045,8 +1229,13 @@ section .text
       6  00000000  00 00 00 00 00 00 00 00  value: dq 0
   ```
 
-- 属性表：类型 `progbits`（默认，有文件内容）/ `nobits`（只占大小），二者互斥；旗标 `exec`/`write`/`alloc`；`align=N`（正的 2 的幂，默认 1）。公认默认：`.text` = exec+alloc、`.data` = write+alloc、`.bss` = nobits+write+alloc，其余节名 = alloc+progbits。
-- 属性只在节首次出现时声明，重开时再写报 `section '<name>' attributes already declared`。
+- 属性表：类型 `progbits`（默认，有文件内容）/ `nobits`（只占大小），
+  二者互斥；旗标 `exec`/`write`/`alloc`；
+  `align=N`（正的 2 的幂，默认 1）。公认默认：`.text` = exec+alloc、
+  `.data` = write+alloc、
+  `.bss` = nobits+write+alloc，其余节名 = alloc+progbits。
+- 属性只在节首次出现时声明，重开时再写报
+  `section '<name>' attributes already declared`。
 - flat binary 下写属性报 `section attributes require an object format (elf64, win64, macho64, elf32, win32, macho32 or omf)`。
 
 ## 5.8 `bits`
@@ -1055,7 +1244,8 @@ section .text
 bits 16 | bits 64
 ```
 
-不产生字节，可多次切换，每条语句按当时的位宽编码，默认 `bits 64`。
+不产生字节，可多次切换，每条语句按当时的位宽编码，
+默认 `bits 64`。
 
 ```asm
 bits 16
@@ -1076,7 +1266,18 @@ mov rax, rbx
 | 段超越 / 段前缀词 | 不支持 | 支持 | 支持 |
 | 可用编码 | REX、VEX、EVEX | VEX、EVEX（无 64 位寄存器、无 `[rel]`） | 无 64 位寄存器、无 `[rel]` |
 
-位宽与输出格式强制绑定（ADR-0048 D2）：`bits 16` 支持 flat binary 与 `-f omf`（`-f elf64` 下报 `bits 16 requires flat binary output`，其他对象格式下分别报 `format '…' requires bits 64/32`）；`bits 32` 支持 flat binary 与 `-f elf32|win32|macho32`（对 `-f elf64` 报 `bits 32 requires flat binary output`，对 `-f win64|macho64` 报 `format 'win64' requires bits 64`，对 `-f omf` 报 `AS283`）；`bits 64` 支持 flat binary 与 `-f elf64|win64|macho64`（对三个 32 位格式报 `format 'elf32' requires bits 32`，对 `-f omf` 报 `AS283`）。三个 32 位格式的缺省位宽就是 32，`-f omf` 的缺省位宽就是 16。`bits 32` 的残留缺口：远指针 `seg:off32`、`jmp`/`call far [mem]` 的 m16:32 形态。
+位宽与输出格式强制绑定（ADR-0048 D2）：`bits 16` 支持 flat binary
+与 `-f omf`（`-f elf64` 下报 `bits 16 requires flat binary output`，
+其他对象格式下分别报 `format '…' requires bits 64/32`）；
+`bits 32` 支持 flat binary 与 `-f elf32|win32|macho32`（对
+`-f elf64` 报 `bits 32 requires flat binary output`，
+对 `-f win64|macho64` 报 `format 'win64' requires bits 64`，
+对 `-f omf` 报 `AS283`）；
+`bits 64` 支持 flat binary 与 `-f elf64|win64|macho64`（对三个
+32 位格式报 `format 'elf32' requires bits 32`，
+对 `-f omf` 报 `AS283`）。三个 32 位格式的缺省位宽就是 32，
+`-f omf` 的缺省位宽就是 16。`bits 32` 的残留缺口：
+远指针 `seg:off32`、`jmp`/`call far [mem]` 的 m16:32 形态。
 
 ## 5.9 `cpu`
 
@@ -1084,7 +1285,10 @@ mov rax, rbx
 cpu <型号|指令集|all>
 ```
 
-设定后续指令允许使用的能力；不产生字节；可多次出现，只影响其后语句；名称大小写不敏感，比较时忽略 `-`、`_`、`.`（`sse4.1` ≡ `sse41`）。
+设定后续指令允许使用的能力；不产生字节；
+可多次出现，只影响其后语句；名称大小写不敏感，
+比较时忽略 `-`、`_`、
+`.`（`sse4.1` ≡ `sse41`）。
 
 ```asm
 bits 16
@@ -1100,12 +1304,20 @@ cpu 8086
 shl ax, 2
 ```
 
-报 `error: instruction 'shl' requires 80186, which is not enabled by
-cpu '8086'`（`C1` 形式是 186 才有的；计数为 1 的 `D1` 属 8086）。
+报
+`error: instruction 'shl' requires 80186, which is not enabled bycpu '8086'`（`C1`
+形式是 186 才有的；计数为 1 的 `D1` 属 8086）。
 
-型号名受位宽约束：`bits 64` 下 `cpu 386` 报 `cpu '386' cannot execute 64-bit code`；`cpu all` 取消限制。名称解析顺序是先 `[cpu]` 型号名、再 `[isa]` 指令集键；数据来源是 `tools/cpus.dat`（经 `tools/gen_cpu_tables.py` 生成 `src/lang_cpu_tables.h`）。
+型号名受位宽约束：`bits 64` 下 `cpu 386` 报
+`cpu '386' cannot execute 64-bit code`；
+`cpu all` 取消限制。名称解析顺序是先 `[cpu]` 型号名、
+再 `[isa]` 指令集键；数据来源是 `tools/cpus.dat`（经
+`tools/gen_cpu_tables.py` 生成 `src/lang_cpu_tables.h`）。
 
-> **已知边界**：`cpu 8086` 目前只门控 186 专有形式（`pusha`/`ins*`/ `leave`/`shl ax, 2`/`imul` 三操作数等）；`0F` 映射（`movzx`/`cmovcc`/ `cpuid`）与 286/386 的边界尚未门控，见 9.2 节。
+> **已知边界**：`cpu 8086` 目前只门控 186
+> 专有形式（`pusha`/`ins*`/ `leave`/`shl ax, 2`/`imul` 三操作数等）；
+> `0F` 映射（`movzx`/`cmovcc`/ `cpuid`）
+> 与 286/386 的边界尚未门控，见 9.2 节。
 
 ## 5.10 `global` / `extern` / `type`
 
@@ -1115,9 +1327,14 @@ extern name[, ...]
 ```
 
 - 只在对象格式（`-f elf64` / `-f win64`）下有效；flat binary 下报 `'global' requires an object format (elf64, win64, macho64, elf32, win32, macho32 or omf)`。
-- `global` 可在定义之前写（前置声明），第一趟末校验必须已定义，否则报 `global symbol 'x' is not defined`。
-- `extern` 是文件作用域声明，引用可以出现在声明之前；与定义冲突、同时 `global` 与 `extern` 都报错；重复声明幂等。
-- 无隐式 extern：未定义且未声明 extern 的符号维持 `undefined symbol`。
+- `global` 可在定义之前写（前置声明），
+  第一趟末校验必须已定义，
+  否则报 `global symbol 'x' is not defined`。
+- `extern` 是文件作用域声明，
+  引用可以出现在声明之前；与定义冲突、
+  同时 `global` 与 `extern` 都报错；重复声明幂等。
+- 无隐式 extern：
+  未定义且未声明 extern 的符号维持 `undefined symbol`。
 
 ```asm
 global entry
@@ -1140,8 +1357,9 @@ entry: call puts
 
 ### `common name size[:align]`
 
-只在 `--syntax nasm` + `-f omf` 下有效（ADR-0223 D11）；其他方言/格式报
-`AS285`。声明一个公共符号，交汇链接器分配：
+只在 `--syntax nasm` + `-f omf`
+下有效（ADR-0223 D11）；
+其他方言/格式报 `AS285`。声明一个公共符号，交汇链接器分配：
 
 ```asm
 bits 16
@@ -1153,16 +1371,25 @@ start:
     mov dx, buf
 ```
 
-- `size` 必须是 `1..65535` 的常量，`align` 默认 1、必须是 2 的幂且整除
-  `size`（NASM 对非整除会静默截断，本汇编器报 `AS285`）。
-- `common` 隐含全局；再写同名 `global`/`extern` 报 `AS285`，与标签同名
-  按重复定义报 `SY001`。
-- `tatum-link` 把多个模块的同名公共声明合并为最大 `size`、最严 `align`，真实定义优先；仍为公共的符号按对齐放进 `.common` 节。镜像只有一个组时 `.common` 并入该组（典型 DGROUP），`mov ax, dgroup` 之后可直接用 16 位偏移访问公共变量；无组或多个组时 `.common` 独立，需用 `mov ax, seg buf` 装载该段。
-- 含公共符号的 `.COM` 因多出 `.common` 节不满足单节约束，报 `LK028`。
+- `size` 必须是 `1..65535` 的常量，
+  `align` 默认 1、必须是 2 的幂且整除 `size`（NASM 对非整除会静默截断，
+  本汇编器报 `AS285`）。
+- `common` 隐含全局；再写同名 `global`/`extern` 报 `AS285`，
+  与标签同名按重复定义报 `SY001`。
+- `tatum-link` 把多个模块的同名公共声明合并为最大 `size`、
+  最严 `align`，真实定义优先；
+  仍为公共的符号按对齐放进 `.common` 节。
+  镜像只有一个组时 `.common` 并入该组（典型 DGROUP），
+  `mov ax, dgroup` 之后可直接用 16 位偏移访问公共变量；
+  无组或多个组时 `.common` 独立，
+  需用 `mov ax, seg buf` 装载该段。
+- 含公共符号的 `.COM` 因多出 `.common` 节不满足单节约束，
+  报 `LK028`。
 
 ### `type name kind`
 
-给符号标类型，只影响对象文件的符号表（ADR-0046）：
+给符号标类型，
+只影响对象文件的符号表（ADR-0046）：
 
 ```text
 type add function
@@ -1175,13 +1402,25 @@ type counter object
 | `object` | `STT_OBJECT` | `Type = 0` | 无落点 |
 | 不写 | `STT_NOTYPE` | `Type = 0` | 无落点 |
 
-Mach-O 的 `nlist_64` / `nlist` 既没有 size 字段也没有函数/对象类型位，`type` 在 `-f macho64` / `-f macho32` 下**接受但不产生字节**（ADR-0047 D7）；三个 32 位格式里 ELF32 与 COFF 的落点与 64 位同名格式一致（`STT_*` / `Type = 0x0020`）。
+Mach-O 的 `nlist_64` / `nlist` 既没有 size 字段也没有函数/对象类型位，
+`type` 在 `-f macho64` / `-f macho32` 下**接受但不产生字节**（ADR-0047 D7）；
+三个 32 位格式里 ELF32 与 COFF 的落点与 64
+位同名格式一致（`STT_*` / `Type = 0x0020`）。
 
 - 一条语句一个符号；`kind` 大小写不敏感。
-- 可标在任意符号上：本地标签、`global` 符号、`extern` 符号都行；可以写在定义之前（第一趟末校验）。`.name` 形式按归属基展开（`type .loop function` → `base.loop`）。
-- 符号既无定义也无 `extern` 声明 → `type symbol 'x' is not defined`；类型词不认识 → `unknown symbol type '…'; expected 'function' or 'object'`；同一符号两种类型 → `symbol 'x' already has type '…'`。flat binary 下报 `'type' requires an object format (elf64, win64, macho64, elf32, win32, macho32 or omf)`。
+- 可标在任意符号上：本地标签、`global` 符号、
+  `extern` 符号都行；可以写在定义之前（第一趟末校验）。
+  `.name` 形式按归属基展开（`type .loop function`
+  → `base.loop`）。
+- 符号既无定义也无 `extern` 声明 → `type symbol 'x' is not defined`；
+  类型词不认识 → `unknown symbol type '…'; expected 'function' or 'object'`；
+  同一符号两种类型 → `symbol 'x' already has type '…'`。
+  flat binary 下报
+  `'type' requires an object format (elf64, win64, macho64, elf32, win32, macho32 or omf)`。
 - **不改变符号大小**：`st_size` 仍为 0。
-- 与 NASM 的差异：NASM 的 win64 后端不收 `object`/`data`，本汇编器接受并写 `Type = 0`，这样同一份源能同时编 `-f elf64` 与 `-f win64`。
+- 与 NASM 的差异：NASM 的 win64 后端不收 `object`/`data`，
+  本汇编器接受并写 `Type = 0`，
+  这样同一份源能同时编 `-f elf64` 与 `-f win64`。
 
 ```asm
 global add
@@ -1194,7 +1433,9 @@ add: ret
 
 ## 5.11 符号解析与 `$`
 
-- 两趟：第一趟算每条语句的大小、收集符号定义；第二趟求值并写字节。允许前向引用。
+- 两趟：第一趟算每条语句的大小、
+  收集符号定义；
+  第二趟求值并写字节。允许前向引用。
 
 ```asm
 dw later
@@ -1202,10 +1443,15 @@ later: db 1
 dw $
 ```
 
-产物：`02 00 01 03 00`——`later` = 2（前向引用在第二趟解析），`$` = 3。
+产物：`02 00 01 03 00`——`later` = 2（前向引用在第二趟解析），
+`$` = 3。
 
-- 数据伪指令的大小只依赖操作数个数与宽度，与表达式值无关；指令的大小由助记符与操作数形态决定；直接分支在自动松弛模式下要迭代到稳定。
-- 对象格式下任何符号引用都产生重定位（含本地标签），例外是本地短分支与 `extern` 目标固定 near。带重定位的字段不做值域检查。
+- 数据伪指令的大小只依赖操作数个数与宽度，
+  与表达式值无关；指令的大小由助记符与操作数形态决定；
+  直接分支在自动松弛模式下要迭代到稳定。
+- 对象格式下任何符号引用都产生重定位（含本地标签），
+  例外是本地短分支与 `extern` 目标固定 near。
+  带重定位的字段不做值域检查。
 
 ---
 
@@ -1224,7 +1470,9 @@ dw $
 | 掩码 | `k0`–`k7` |
 | x87 | `st`（=`st(0)`）、`st(0)`–`st(7)` |
 
-名字大小写不敏感。高字节寄存器（`ah`/`ch`/`dh`/`bh`）不能与需要 REX 的寄存器同时出现；`spl`/`bpl`/`sil`/`dil` 总是带 REX。
+名字大小写不敏感。高字节寄存器（`ah`/`ch`/`dh`/`bh`）
+不能与需要 REX 的寄存器同时出现；
+`spl`/`bpl`/`sil`/`dil` 总是带 REX。
 
 ## 6.2 内存操作数
 
@@ -1240,10 +1488,14 @@ mov eax, [0x1000]
 产物：`8B 43 08` `8B 44 8B 10` `8B 04 24` `8B 04 25 00 10 00 00`。
 
 - `[rel expr]`：RIP 相对；`[abs expr]`：显式绝对（`disp32`）。
-- flat binary 下符号地址是绝对值；对象格式下**默认 RIP 相对**（`[sym]` 等价 `[rel sym]`）。
-- 对象格式下 `[base+sym]`/`[index*scale+sym]` 报错（带寄存器的符号位移无法重定位）。
+- flat binary 下符号地址是绝对值；
+  对象格式下**默认 RIP 相对**（`[sym]` 等价 `[rel sym]`）。
+- 对象格式下 `[base+sym]`/`[index*scale+sym]`
+  报错（带寄存器的符号位移无法重定位）。
 
-**16 位模式**（`bits 16`）：只有 SDM 表 2-2 的 8 种 rm 形态——`bx+si`、`bx+di`、`bp+si`、`bp+di`、`si`、`di`、`bp`、`bx`；没有基址变址时是 `mod=00,rm=110` + disp16 绝对地址。
+**16 位模式**（`bits 16`）：只有 SDM 表 2-2 的 8 种 rm 形态——`bx+si`、
+`bx+di`、`bp+si`、`bp+di`、`si`、`di`、`bp`、`bx`；
+没有基址变址时是 `mod=00,rm=110` + disp16 绝对地址。
 
 ```asm
 bits 16
@@ -1253,7 +1505,8 @@ mov ax, [bx-1]
 mov ax, [0x1234]
 ```
 
-产物：`8B 00` `8B 43 04` `8B 47 FF` `A1 34 12`（最后一条走了 8086 的 `A0`–`A3` 短形式）。
+产物：`8B 00` `8B 43 04` `8B 47 FF`
+`A1 34 12`（最后一条走了 8086 的 `A0`–`A3` 短形式）。
 
 非法组合各有专门诊断，例如：
 
@@ -1266,7 +1519,8 @@ mov ax, [eax]
 
 ## 6.3 宽度前缀
 
-内存操作数没有寄存器可推导宽度时，必须写 `byte`/`word`/`dword`/`qword`（x87 还有 `tword`）。
+内存操作数没有寄存器可推导宽度时，
+必须写 `byte`/`word`/`dword`/`qword`（x87 还有 `tword`）。
 
 ```asm
 mov byte [rax], 1
@@ -1281,13 +1535,20 @@ inc [rax]
 
 报 `error: operand size required for 'inc' (add byte/word/dword/qword)`。
 
-> 宽度前缀**只接受内存操作数**。`push word 0x1234` 报 `size prefix requires a memory operand`——立即数的宽度由形式与值域决定，不允许用前缀强指（NASM 在这里接受）。
+> 宽度前缀**只接受内存操作数**。
+> `push word 0x1234` 报
+> `size prefix requires a memory operand`——立即数的宽度由形式与值域决定，
+> 不允许用前缀强指（NASM 在这里接受）。
 
 ## 6.4 立即数与 `strict`
 
-常量立即数按值域自动选短/宽形式（`-128..127` 用 `83 /N ib`，否则 `81 /N iz`）；**含符号引用**的立即数一律用宽形式（保证两趟长度稳定）。
+常量立即数按值域自动选短/宽形式（`-128..127` 用 `83 /N ib`，
+否则 `81 /N iz`）；
+**含符号引用**的立即数一
+律用宽形式（保证两趟长度稳定）。
 
-`strict byte|word|dword|qword` 写在**立即数操作数前**，强制指定编码宽度：
+`strict byte|word|dword|qword` 写在**立即数操作数前**，
+强制指定编码宽度：
 
 ```asm
 add rax, 5
@@ -1295,15 +1556,22 @@ add rax, strict byte 5
 add rax, strict dword 5
 ```
 
-产物：`48 83 C0 05` `48 83 C0 05` `48 81 C0 05 00 00 00`——第一条自动选了短形式，第二条强制短，第三条强制宽。
+产物：`48 83 C0 05` `48 83 C0 05`
+`48 81 C0 05 00 00 00`——第一条自动选了短形式，
+第二条强制短，第三条强制宽。
 
-`strict` 只允许出现在立即数上：`strict byte rax` 报错；`strict 5` 报错；无对应宽度的形式报错（`add rax, strict word 5`）。
+`strict` 只允许出现在立即数上：`strict byte rax` 报错；
+`strict 5` 报错；
+无对应宽度的形式报错（`add rax, strict word 5`）。
 
-`mov reg64, imm` 是符号扩展的 imm32；要完整 64 位立即数用 `movabs`。
+`mov reg64, imm` 是符号扩展的 imm32；
+要完整 64 位立即数用 `movabs`。
 
 ## 6.5 分支与松弛
 
-直接分支的目标是标签或表达式。`call` 固定 rel32；`jmp`/`jcc` 在 `auto` 模式下从 rel8 开始，目标超范围才升级 rel32。
+直接分支的目标是标签或表达式。`call` 固定 rel32；
+`jmp`/`jcc` 在 `auto` 模式下从 rel8 开始，
+目标超范围才升级 rel32。
 
 ```asm
 jmp near_label
@@ -1319,11 +1587,15 @@ tatum --no-config --frontend lang --branch-relax none -o out.bin in.asm
 
 同样的源码产物变成 `E9 02 00 00 00 90 90`（固定 rel32）。
 
-`loop`/`loope`/`loopne`/`jcxz`/`jecxz`/`jrcxz` 只有 rel8 形式，不参与松弛，超范围报 `branch target out of range`。
+`loop`/`loope`/`loopne`/`jcxz`/`jecxz`/`jrcxz`
+只有 rel8 形式，不参与松弛，
+超范围报 `branch target out of range`。
 
 ## 6.6 前缀词：`rep` / `lock` / 段前缀
 
-前缀词写在**语句首**，与指令**同一语句**（不跨行），不能叠加。
+前缀词写在**语句首**，
+与指令**同一语句**（不跨行），
+不能叠加。
 
 ```asm
 rep movsb
@@ -1333,11 +1605,13 @@ repe cmpsb
 
 产物：`F3 A4` `F0 FF 00` `F3 A6`。
 
-可用前缀词：`rep`、`repe`/`repz`、`repne`/`repnz`、`lock`，以及四个段寄存器名（段前缀词，只在 `bits 16`）。
+可用前缀词：`rep`、`repe`/`repz`、`repne`/`repnz`、
+`lock`，以及四个段寄存器名（段前缀词，只在 `bits 16`）。
 
 ### 段超越
 
-段寄存器写在**方括号外**、紧贴内存操作数：
+段寄存器写在**方括号外**、
+紧贴内存操作数：
 
 ```asm
 bits 16
@@ -1347,14 +1621,20 @@ mov al, cs:[bx]
 
 产物：`26 8B 07` `2E 8A 07`。
 
-- 默认方言只接受方括号外的写法：`[es:bx]` 报 `segment override must be written outside the brackets`。
-- `--syntax=nasm` 下也接受 NASM 的方括号内写法（`[es:bx]` 与 `es:[bx]` 同字节，ADR-0084）；段寄存器必须在方括号内首位。
+- 默认方言只接受方括号外的写法：`[es:bx]` 报
+  `segment override must be written outside the brackets`。
+- `--syntax=nasm` 下也接受 NASM
+  的方括号内写法（`[es:bx]` 与 `es:[bx]` 同字节，
+  ADR-0084）；段寄存器必须在方括号内首位。
 - 整条指令最多一个段超越。
-- 「前缀语句」写法 `es mov ax, [bx]` 报错——这是刻意的偏离，避免同一件事有两种写法。
+- 「前缀语句」写法 `es mov ax, [bx]` 报错——这是刻意的偏离，
+  避免同一件事有两种写法。
 
 ### 段前缀词（隐含内存访问）
 
-`xlat`/`lods*`/`movs*`/`cmps*` 的源操作数由指令隐含（`DS:[SI]` 或 `DS:[BX+AL]`），没有方括号可挂，此时段寄存器可作**语句首词**：
+`xlat`/`lods*`/`movs*`/`cmps*`
+的源操作数由指令隐含（`DS:[SI]` 或 `DS:[BX+AL]`），
+没有方括号可挂，此时段寄存器可作**语句首词**：
 
 ```asm
 bits 16
@@ -1366,7 +1646,8 @@ cs movsb
 产物：`2E D7` `36 AC` `2E A4`。
 
 - 只对 `xlat`/`xlatb`、`lods*`、`movs*`、`cmps*` 开放。
-- `stos*`/`scas*` 拒绝：它们唯一的内存访问是 `ES:[DI]`，而 ES 不可超越：
+- `stos*`/`scas*` 拒绝：
+  它们唯一的内存访问是 `ES:[DI]`，而 ES 不可超越：
 
   ```asm
   bits 16
@@ -1395,16 +1676,27 @@ jmp [bx]
 
 产物：`EA 78 56 34 12` `9A 78 56 34 12` `FF 2F` `FF 1F` `C4 07` `C5 07` `FF E0` `FF D0` `FF 27`。
 
-- 远指针的字节序是**先 off16、后 seg16**；`seg` 必须是 16 位常量，`off` 可以是含符号的表达式（求值为绝对地址、`org` 参与，ADR-0027）：`org 0x7C00` 下的 `jmp 0x1000:target`（`target` 在 `0x7C05`）→ `EA 05 7C 00 10`。段侧写符号报 `far pointer segment must be a constant`。
+- 远指针的字节序是**先 off16、后 seg16**；
+  `seg` 必须是 16 位常量，`off` 可以是含符号的表达式（求值为绝对地址、
+  `org` 参与，ADR-0027）：
+  `org 0x7C00` 下的 `jmp 0x1000:target`（`target` 在 `0x7C05`）
+  → `EA 05 7C 00 10`。
+  段侧写符号报 `far pointer segment must be a constant`。
 - `jmp far <seg>:<off>` 里的 `far` 是冗余但允许的。
-- `jmp far [mem]` = `FF /5`，`call far [mem]` = `FF /3`；**远间接必须写 `far`**，`far` 不会被静默丢弃。
-- 近间接：`jmp r16/mem` = `FF /4`，`call r16/mem` = `FF /2`；裸内存按 16 位默认宽度编码，`word` 等价，可与段超越组合（`jmp es:[bx]` = `26 FF 27`）。
-- 16 位下远指针只有 m16:16，`dword` 前缀报错；`bits 32` 下 `les eax, [eax]` = `C4 00`、`les ax, [eax]` = `66 C4 00`。
+- `jmp far [mem]` = `FF /5`，`call far [mem]` = `FF /3`；
+  **远间接必须写 `far`**，`far` 不会被静默丢弃。
+- 近间接：`jmp r16/mem` = `FF /4`，
+  `call r16/mem` = `FF /2`；裸内存按 16 位默认宽度编码，
+  `word` 等价，可与段超越组合（`jmp es:[bx]` = `26 FF 27`）。
+- 16 位下远指针只有 m16:16，`dword` 前缀报错；
+  `bits 32` 下 `les eax, [eax]` = `C4 00`、`les ax, [eax]` = `66 C4 00`。
 - `bits 32`/`bits 64` 的 `jmp far [mem]`（m16:32 / m16:64）尚未实现，报 `'far' is only valid for far pointer operands`。
 
 ## 6.8 EVEX 装饰符
 
-装饰符紧贴操作数，按位置生效：掩码与舍入只允许目的操作数，广播只允许 ModRM.rm 的内存操作数。
+装饰符紧贴操作数，按位置生效：
+掩码与舍入只允许目的操作数，
+广播只允许 ModRM.rm 的内存操作数。
 
 ```asm
 cpu avx512f
@@ -1424,7 +1716,8 @@ vaddps zmm1{k1}{z}, zmm2, zmm3
 | `{sae}` | 目的操作数 | 只接受 SAE 的形式才能用 |
 | `{rn-sae}`…`{rz-sae}` | 目的操作数 | 舍入模式，只接受 ER 的形式才能用 |
 
-写错位置报错而不是静默忽略；数量不匹配也给专门诊断：
+写错位置报错而不是静默忽略；
+数量不匹配也给专门诊断：
 
 ```asm
 cpu avx512f
@@ -1434,11 +1727,16 @@ vaddps zmm1, zmm2, dword [rax]{1to8}
 报 `error: invalid broadcast count '{1to8}' for 'vaddps' (vector width
 64, element 4 bytes)`。
 
-**权限不能互推**：`vaddps`/`vdivps`/`vsqrtps` 属 ER（可带舍入，裸 `{sae}` 报错）；`vmaxps`/`vminps`/`vgetexpps` 属 SAE（只收裸 `{sae}`）；`vrangess`/`vrangesd` 两者都不收。出现装饰符时即使操作数是 xmm/ymm 也强制走 EVEX 编码。
+**权限不能互推**：`vaddps`/`vdivps`/`vsqrtps` 属 ER（可带舍入，
+裸 `{sae}` 报错）；`vmaxps`/`vminps`/`vgetexpps`
+属 SAE（只收裸 `{sae}`）；`vrangess`/`vrangesd` 两者都不收。
+出现装饰符时即使操作数是 xmm/ymm 也强制走 EVEX 编码。
 
 ## 6.9 VSIB：gather / scatter
 
-变址位置可以放向量寄存器（VSIB），用于 `vgather*`/`vscatter*`；此时向量寄存器只能作变址、不能作基址。
+变址位置可以放向量寄存器（VSIB），
+用于 `vgather*`/`vscatter*`；
+此时向量寄存器只能作变址、不能作基址。
 
 ```asm
 cpu skylake-avx512
@@ -1447,7 +1745,12 @@ vgatherdps zmm1{k1}, [rax+zmm2]
 
 产物：`62 F2 7D 49 92 0C 10`。
 
-宽度组合由助记符决定、不能自由选：`dps/dd`、`qpd/qq` 的变址与目的（scatter 为源）同宽；`dpd/dq` 的变址元素是 dword；`qps/qd` 的变址比目的宽一档。掩码 `{k}` 可省略（省略时 `EVEX.aaa=0`，与 NASM 字节一致，SDM 视为非法），`{z}` 一律拒绝。
+宽度组合由助记符决定、不能自由选：`dps/dd`、
+`qpd/qq` 的变址与目的（scatter 为源）
+同宽；`dpd/dq` 的变址元素是 dword；
+`qps/qd` 的变址比目的宽一档。
+掩码 `{k}` 可省略（省略时 `EVEX.aaa=0`，
+与 NASM 字节一致，SDM 视为非法），`{z}` 一律拒绝。
 
 ---
 
@@ -1461,7 +1764,10 @@ vgatherdps zmm1{k1}, [rax+zmm2]
 | 编码形式 | 2465 个 |
 | 助记符 | 1205 个 |
 
-指令表是单一数据源：`tools/gen_insn_tables.py` 生成 `src/lang_insn_tables.h`，新增指令只改数据文件。完整形式表以 `tools/insns.dat` 为准，本章只给按族的索引。
+指令表是单一数据源：
+`tools/gen_insn_tables.py` 生成 `src/lang_insn_tables.h`，
+新增指令只改数据文件。
+完整形式表以 `tools/insns.dat` 为准，本章只给按族的索引。
 
 ## 7.2 条件码
 
@@ -1506,7 +1812,10 @@ vgatherdps zmm1{k1}, [rax+zmm2]
 | gather / scatter | `vgatherdps`/`vgatherdpd`/`vgatherqps`/`vgatherqpd`、`vpgatherdd`/`dq`/`qd`/`qq`、`vscatter*`、`vpscatter*`、AVX512PF 的 16 个预取形式 |
 | 其他 | 位计数/CRC/字节序（`crc32`/`bswap`）、随机数（`rdrand`/`rdseed`）、端口 I/O（`in`/`out`/`ins*`/`outs*`）、缓存控制（`prefetch*`/`clflush`/`clflushopt`） |
 
-**取向**：这是「常用子集」，不是全指令集。AVX-512 覆盖 EVEX 首批与 BW/DQ/CD/ER/PF/VL 的主要族；3DNow! 无数据行；六种对象格式（ELF/COFF/ Mach-O 各 32/64 位）均已支持，见第 8 章。
+**取向**：这是「常用子集」，不是全指令集。
+AVX-512 覆盖 EVEX 首批与 BW/DQ/CD/ER/PF/VL 的主要族；
+3DNow! 无数据行；
+六种对象格式（ELF/COFF/ Mach-O 各 32/64 位）均已支持，见第 8 章。
 
 ---
 
@@ -1518,8 +1827,10 @@ vgatherdps zmm1{k1}, [rax+zmm2]
 tatum --no-config --frontend lang -f bin -o out.bin in.asm
 ```
 
-- 各段按首次出现顺序拼接，段内按语句顺序，段间无对齐填充。
-- 地址 = `org 基址 + 段在输出中的偏移 + 段内偏移`；`resb` 写零。
+- 各段按首次出现顺序拼接，
+  段内按语句顺序，段间无对齐填充。
+- 地址 = `org 基址 + 段在输出中的偏移 + 段内偏移`；
+  `resb` 写零。
 - 不给 `-o` 时写标准输出（Windows 下为二进制模式）。
 
 ## 8.2 ELF64 目标文件
@@ -1528,9 +1839,11 @@ tatum --no-config --frontend lang -f bin -o out.bin in.asm
 tatum --no-config --frontend lang -f elf64 -o m.o m.asm
 ```
 
-- 产出 ELF64 ET_REL；符号值为节内偏移，地址由链接器决定。
+- 产出 ELF64 ET_REL；
+  符号值为节内偏移，地址由链接器决定。
 - 节属性、`global`/`extern`、重定位在这里才有意义。
-- 内存操作数默认 RIP 相对；`[rel ...]`/`[abs ...]` 可显式覆盖。
+- 内存操作数默认 RIP 相对；
+  `[rel ...]`/`[abs ...]` 可显式覆盖。
 - `org`、`bits 16`、`global`/`extern` 之外的 flat-only 特性会报错。
 
 写入形态 → 重定位类型：
@@ -1545,11 +1858,15 @@ tatum --no-config --frontend lang -f elf64 -o m.o m.asm
 | `[abs sym]` | `R_X86_64_32S` | 0 |
 | `$` 写入数据/立即数 | 对节符号重定位 | 节内偏移 |
 
-`常量 − sym` 的语义是「符号恒以正号参与」（链接结果 = S + addend），与 NASM 一致。
+`常量 − sym` 的语义是「符号恒以正号参与」
+（链接结果 = S + addend），与 NASM 一致。
 
 ## 8.3 调试信息（`-g`）
 
-`-g` / `--debug-info` 让会汇编的前端在对象文件里附调试信息。配置文件键同名（布尔），命令行覆盖配置；**无 `-g` 时对象字节零变化**（ADR-0099 / ADR-0101）。
+`-g` / `--debug-info` 让会汇编的前端在对象文件里附调试信息。
+配置文件键同名（布尔），命令行覆盖配置；
+**无 `-g` 时对象字节零变化**（ADR-0099
+/ ADR-0101）。
 
 | 格式 | 调试信息 | 主要节 |
 | --- | --- | --- |
@@ -1557,10 +1874,21 @@ tatum --no-config --frontend lang -f elf64 -o m.o m.asm
 | `-f macho32`、`-f macho64` | DWARF 2 | `__DWARF` 段的 `__debug_abbrev`、`__debug_info`、`__debug_line`、`__debug_str`；节 flags `0x02000000` |
 | `-f win32`、`-f win64` | CodeView 8 | `.debug$S`（签名 4 + f3/f4/f2/f1 子节）与 `.debug$T`（签名 4 + `LF_ARGLIST` / `LF_PROCEDURE`）；节 flags `0x42100040` |
 
-三族都给 CU/compiland 记录源文件与代码地址范围，行表把每条产生字节的语句映射到源行。坐标来自 `LangAsmSpans` + `LangSrcMap`：两段式流程带 `--line-markers` 时回指原始源行，否则用喂给汇编器的输入行。ELF 的地址字段走重定位；Mach-O 写节内偏移且 `nreloc=0`、字符串用 `DW_FORM_strp`、不产 `__debug_aranges`；win 的符号记录是 `S_OBJNAME` / `S_COMPILE2` / `S_LABEL32`。这些都是**语义对拍**（producer 与绝对路径不同，不承诺逐字节与 NASM 相同）。
+三族都给 CU/compiland 记录源文件与代码地址范围，
+行表把每条产生字节的语句映射到源行。
+坐标来自 `LangAsmSpans` + `LangSrcMap`：
+两段式流程带 `--line-markers` 时回指原始源行，
+否则用喂给汇编器的输入行。ELF 的地址字段走重定位；
+Mach-O 写节内偏移且 `nreloc=0`、
+字符串用 `DW_FORM_strp`、不产 `__debug_aranges`；
+win 的符号记录是 `S_OBJNAME` / `S_COMPILE2` / `S_LABEL32`。
+这些都是**语义对拍**（producer 与绝对路径不同，
+不承诺逐字节与 NASM 相同）。
 
-限制：局部变量与类型 DIE、`.debug_frame` 不在范围内；`-f bin` 报 `CL006`，`-E` / `--emit-asm` / `--dump-tokens` 也报 `CL006`（`--debug-info requires
-an assembling frontend`）。
+限制：局部变量与类型 DIE、`.debug_frame` 不在范围内；
+`-f bin` 报 `CL006`，
+`-E` / `--emit-asm` / `--dump-tokens` 也报
+`CL006`（`--debug-info requiresan assembling frontend`）。
 
 ## 8.4 清单（listing）
 
@@ -1592,27 +1920,66 @@ name              size  stmts  insns   data
 ; total           0005      5      1      1
 ```
 
-- 表头两行（文件名、格式），段标记 `; section <名>` 在段变化时出现。
-- 行号 5 列右对齐；地址列 = 基址 + 拼接偏移 + 段内偏移，列宽按文件末尾位宽（`bits 16` 4 位、`bits 64` 8 位）。
-- 机器码两位大写十六进制、单空格分隔，每行最多 8 字节，超出续行；`nobits` 节的 `res*` 留空。
+- 表头两行（文件名、格式），
+  段标记 `; section <名>` 在段变化时出现。
+- 行号 5 列右对齐；地址列 = 基址 + 拼接偏移 + 段内偏移，
+  列宽按文件末尾位宽（`bits 16` 4 位、
+  `bits 64` 8 位）。
+- 机器码两位大写十六进制、单空格分隔，每行最多 8 字节，
+  超出续行；`nobits` 节的 `res*` 留空。
 - 源码列是记号的规范化文本（`mov dx, msg`、`[bp+si]`）。
-- 空行与注释不产生记录；宏展开逐条记录，行号取源位置。**要看真正的源行号与宏名，预处理那一步要加 `--line-markers`**：
+- 空行与注释不产生记录；宏展开逐条记录，行号取源位置。
+  **要看真正的源行号与宏名，
+  预处理那一步要加 `--line-markers`**：
 
   ```bash
   tatum --line-markers -o x.pp a.asm && tatum --frontend lang -f bin -l x.lst -o x.bin x.pp
   ```
 
-  带标记时表头多出 ` (source a.asm)`，行号是**源文件**的行号（宏体语句取调用点行，与 `__LINE__` 同口径），宏体与 `%rep` 里的语句在源码列之后标出完整**展开链**：`; <- %m <- @2 <- %outer` 读作「来自 `m`，它在 `outer` 的第 2 轮里」，`%rep` 用 `@<轮次>` 表示，链深上限 8（超出以 `...` 结尾）。不带标记时行号是预处理产物 `.pp` 的行号——两段式流程里宏一展开，`.pp` 行号与源码就对不上了。
+  带标记时表头多出 ` (source a.asm)`，
+  行号是**源文件**的行号（宏体语句取调用点行，
+  与 `__LINE__` 同口径），
+  宏体与 `%rep` 里的语句在源码列之后标出完整**展开链**：
+  `; <- %m <- @2 <- %outer` 读作「来自 `m`，
+  它在 `outer` 的第 2 轮里」，`%rep` 用 `@<轮次>` 表示，
+  链深上限 8（超出以 `...` 结尾）。
+  不带标记时行号是预处理产物 `.pp` 的行号——两段式流程里宏一展开，`.pp` 行号与源码就对不上了。
 
-- 语句之后是**符号表**与**交叉引用**两节（ADR-0028）：符号表按定义顺序，`value` 与地址列同一算法与列宽；交叉引用只列被引用过的符号，每处引用给 **`行:列 访问标记`**（ADR-0062 / ADR-0065，列是标识符记号的起始列、1 起），按 `(行, 列)` 升序——同一行出现两次就记两条（`db msg - msg` → `4:8 A, 4:14 A`）。访问标记四类：`R` 读、`W` 写、`RW` 读改写（`add [msg], 1`）、`A` 只取地址不访存（`lea rax, [msg]`、`mov eax, msg`、`dq msg`、跳转目标）；`W` 只给「指令不读这个值」的目的。空表只留一行 `; symbols (0)` / `; xref (0)`。
+- 语句之后是**符号表**与**交叉引用**两节（ADR-0028）：
+  符号表按定义顺序，`value` 与地址列同一算法与列宽；
+  交叉引用只列被引用过的符号，
+  每处引用给 **`行:列 访问标记`**（ADR-0062 / ADR-0065，
+  列是标识符记号的起始列、1 起），
+  按 `(行, 列)` 升序——同一行出现两次就记两条（`db msg - msg`
+  → `4:8 A, 4:14 A`）。访问标记四类：`R` 读、`W` 写、
+  `RW` 读改写（`add [msg], 1`）、
+  `A` 只取地址不访存（`lea rax, [msg]`、`mov eax, msg`、
+  `dq msg`、跳转目标）；`W` 只给「指令不读这个值」的目的。
+  空表只留一行 `; symbols (0)` / `; xref (0)`。
 
-- 最后是**统计信息**一节（ADR-0060）：按段给 `size`（字节）与 `stmts`/`insns`/`data`（三列都是「条」），末行 `; total` 是总计。`stmts` 按展开后的语句计，与清单行一一对应——它减去 `insns` 与 `data` 就是布局类语句（`section`/`org`/`align`/`global`/`extern`/`type`/`res*`/ `bits`/`cpu` 与纯标签行）。`align` 归布局类（它写填充字节但不是指令），`nobits` 段与空段照列。
+- 最后是**统计信息**一节（ADR-0060）：按段给 `size`（字节）
+  与 `stmts`/`insns`/`data`（三列都是「条」），
+  末行 `; total` 是总计。`stmts` 按展开后的语句计，
+  与清单行一一对应——它减去 `insns` 与 `data`
+  就是布局类语句（`section`/`org`/`align`/`global`/`extern`/`type`/`res*`/`bits`/`cpu`
+  与纯标签行）。`align` 归布局类（它写填充字节但不是指令），
+  `nobits` 段与空段照列。
 
-限制：展开链只给名字与 `%rep` 轮次，每层自己的调用点位置不写（只给最外层的行号），也不给 `%rep` 的总轮数；落在宏体内的交叉引用只到行、不带列（列是展开文本里的列，没有源意义）——`msg 5:8, 9` 就是「宏外一处带列、宏内一处只有行」，按源文件行号升序排；交叉引用不区分读/写（本语言没有可写符号）。
+限制：展开链只给名字与 `%rep` 轮次，
+每层自己的调用点位置不写（只给最外层的行号），
+也不给 `%rep` 的总轮数；
+落在宏体内的交叉引用只到行、
+不带列（列是展开文本里的列，没有源意义）
+——`msg 5:8, 9` 就是「宏外一处带列、
+宏内一处只有行」，按源文件行号升序排；
+交叉引用不区分读/写（本语言没有可写符号）。
 
 ## 8.5 诊断转储
 
-`--emit-asm` 把语句 IR 渲染成规范化文本（一条语句一行），`--dump-tokens` 输出词法记号流。两者都不产二进制，且与 `-f elf64`、`-l` 互斥。它们的用途是看清「宏展开后汇编器到底收到什么」。
+`--emit-asm` 把语句 IR 渲染成规范化文本（一条语句一行），
+`--dump-tokens` 输出词法记号流。
+两者都不产二进制，且与 `-f elf64`、`-l` 互斥。
+它们的用途是看清「宏展开后汇编器到底收到什么」。
 
 ---
 
@@ -1624,31 +1991,72 @@ name              size  stmts  insns   data
 in.asm:4:9: error: undefined symbol 'msg'
 ```
 
-`文件:行:列: 级别: 消息`。宏展开出错时附带展开链（以 note 输出），指向的是原始源位置而不是展开后的虚拟位置。
+`文件:行:列: 级别: 消息`。
+宏展开出错时附带展开链（以 note 输出），
+指向的是原始源位置而不是展开后的虚拟位置。
 
-`lang` 前端一次运行会报**多条**错误：词法、语法、执行三层各自在层内继续、层间不级联，汇编层两趟内都继续收错；一条失败语句只报一条。条数上限默认 20，`--max-errors <n>` 改上限、`--max-errors 0` 表示不限制；达到上限后工具补一条 `too many errors (limit N), stopping` 并停止继续收集。`%` 前端不受这个上限约束（它逐行扫、逐行报）。
+`lang` 前端一次运行会报**多条**错误：词法、
+语法、执行三层各自在层内继续、层间不级联，
+汇编层两趟内都继续收错；一条失败语句只报一条。
+条数上限默认 20，`--max-errors <n>` 改上限、
+`--max-errors 0` 表示不限制；
+达到上限后工具补一条
+`too many errors (limit N), stopping` 并停止继续收集。
+`%` 前端不受这个上限约束（它逐行扫、逐行报）。
 
-**按码抑制**：`warning` 与 `note` 可以按码或按前缀关掉——`--suppress AS014`、`--suppress PP`（可重复，值内可逗号分隔）。环境变量 `TATUM_SUPPRESS` 与配置文件 `"suppress": [...]` 同义，三处取**并集**（环境变量 → 配置文件 → 命令行，只做加法、没有 `--unsuppress`）。`error` **不可抑制**：写 `--suppress PP071` 会直接报 `error[CL017]` 并退 2，而不是静默失效。抑制是**原地丢弃**——既不输出也不计数；想知道当前生效表，看 `--show-config actual` 的 `suppress` 键（ADR-0057）。
+**按码抑制**：`warning` 与 `note`
+可以按码或按前缀关掉——`--suppress AS014`、
+`--suppress PP`（可重复，值内可逗号分隔）。
+环境变量 `TATUM_SUPPRESS` 与配置文件 `"suppress": [...]` 同义，
+三处取**并集**（环境变量 → 配置文件 → 命令行，只做加法、
+没有 `--unsuppress`）。`error` **不可抑制**：
+写 `--suppress PP071` 会直接报 `error[CL017]` 并退 2，
+而不是静默失效。抑制是**原地丢弃**——既不输出也不计数；想知道当前生效表，
+看 `--show-config actual` 的 `suppress` 键（ADR-0057）。
 
-**看得见但不算数**：加上 `--show-suppressed` 后，运行末尾会补一条统计，说明这次丢弃了多少条、分别是什么码：
+**看得见但不算数**：加上 `--show-suppressed` 后，
+运行末尾会补一条统计，说明这次丢弃了多少条、分别是什么码：
 
 ```console
 $ tatum --suppress PP072 --show-suppressed a.s -o a.bin
 tatum: note[CL020]: suppressed 1 diagnostic: PP072 x1
 ```
 
-计数按**实际命中的码**分行（写 `--suppress PP` 时也报 `PP071 x3, PP072 x12` 而不是 `PP x15`），顺序是首次命中；不同码超过 32 个时末尾标 `+N more codes`。这条统计**不受抑制影响**（写了 `--suppress CL` 也照发），否则自查手段会被抑制本身关掉。退出码不变（ADR-0059）。
+计数按**实际命中的码**分行（写 `--suppress PP`
+时也报 `PP071 x3, PP072 x12` 而不是 `PP x15`），
+顺序是首次命中；不同码超过 32 个时末尾标 `+N more codes`。
+这条统计**不受抑制影响**（写了 `--suppress CL` 也照发），
+否则自查手段会被抑制本身关掉。
+退出码不变（ADR-0059）。
 
-**按文件抑制不做**：`--suppress` 是整次运行生效的，而 Tatum 一次只编一个文件，所以它本来就是「这个文件」的粒度；需要「不同文件不同规则」时，按文件分次调用并各自带抑制参数（ADR-0059 D1）。
+**按文件抑制不做**：`--suppress` 是整次运行生效的，
+而 Tatum 一次只编一个文件，所以它本来就是「这个文件」
+的粒度；需要「不同文件不同规则」时，
+按文件分次调用并各自带抑制参数（ADR-0059 D1）。
 
-**警告提升（`-W/-w` 族，ADR-0100）**：`warning` 可按码或两位前缀提升为 `error`，级别在计数前改写，码与文案不变；提升后计入退出码 1、受 `--max-errors` 约束，并**不产出文件**：
+**警告提升（`-W/-w` 族，ADR-0100）**：
+`warning` 可按码或两位前缀提升为 `error`，
+级别在计数前改写，码与文案不变；提升后计入退出码 1、
+受 `--max-errors` 约束，并**不产出文件**：
 
 ```console
 $ tatum --no-config -E -Werror warn.s
 warn.s:1:1: error[PP072]: hello
 ```
 
-`-Werror` / `-w+error` 提升全部 warning，`-Wno-error` / `-w-error` 取消；`-Werror=<码\|前缀>` / `-w+error=<码\|前缀>` 按规格提升，`-Wno-error=<码\|前缀>` / `-w-error=<码\|前缀>` 取消该规格的覆盖。精确码优先于两位前缀，同级后写覆盖前写。`-Wno-<码\|前缀>` / `-w-<码\|前缀>` 是 `--suppress` 的别名，走同一张三来源并集；**抑制先于提升**，被抑制的码不会被提升成 error。`note` 永不提升，`error` 不可抑制。规格只用 Tatum 的 11 个两位前缀或五位码（不照搬 NASM 的 `user` / `pp-*` 语义类）；纯 enable（`-WPP072`）、未登记规格、只指向 error/note 的规格都报 `CL023` 并退 2。本族只有短选项写法，**没有配置键**，也不接 `--disasm`（组合报 `CL006`）。
+`-Werror` / `-w+error` 提升全部 warning，
+`-Wno-error` / `-w-error` 取消；
+`-Werror=<码\|前缀>` / `-w+error=<码\|前缀>` 按规格提升，
+`-Wno-error=<码\|前缀>` / `-w-error=<码\|前缀>` 取消该规格的覆盖。
+精确码优先于两位前缀，同级后写覆盖前写。
+`-Wno-<码\|前缀>` / `-w-<码\|前缀>` 是 `--suppress` 的别名，
+走同一张三来源并集；**抑制先于提升**，被抑制的码不会被提升成 error。
+`note` 永不提升，`error` 不可抑制。
+规格只用 Tatum 的 11 个两位前缀或五位码（不照搬 NASM
+的 `user` / `pp-*` 语义类）；
+纯 enable（`-WPP072`）、未登记规格、
+只指向 error/note 的规格都报 `CL023` 并退 2。本族只有短选项写法，
+**没有配置键**，也不接 `--disasm`（组合报 `CL006`）。
 
 常见诊断（原文，便于检索）：
 
@@ -1690,10 +2098,16 @@ warn.s:1:1: error[PP072]: hello
 
 **模式侧的缺口**：
 
-- 远指针的符号与重定位未实现（远指针必须是常量）。
-- `bits 32` 的 `moffs` 仍用 32 位偏移之外的写法：`mov eax, [0x1234]` 走 ModRM 绝对地址（7 字节）而不是 `A1 id`（5 字节），语义相同。
-- `bits 32` 的远指针立即数只有 `seg:off16`；`seg:off32` 与 `jmp`/`call far [mem]` 的 m16:32 未实现。
-- `les`/`lds` 的远指针内存操作数按 16 位宽度登记，写 `word` 或省略均可，写 `dword` 报 `operand size mismatch`。
+- 远指针的符号与重定位未
+  实现（远指针必须是常量）。
+- `bits 32` 的 `moffs` 仍用 32 位偏移之外的写法：
+  `mov eax, [0x1234]` 走 ModRM 绝对地址（7 字节）
+  而不是 `A1 id`（5 字节），语义相同。
+- `bits 32` 的远指针立即数只有 `seg:off16`；
+  `seg:off32` 与 `jmp`/`call far [mem]` 的 m16:32 未实现。
+- `les`/`lds` 的远指针内存操作数按 16 位宽度登记，
+  写 `word` 或省略均可，
+  写 `dword` 报 `operand size mismatch`。
 - 8086 清单里唯一没有写法的助记符是 `esc`。
 
 **刻意的偏离**（不是缺陷）：
@@ -1733,12 +2147,18 @@ warn.s:1:1: error[PP072]: hello
 
 ## 10.1 何时用它
 
-preproc 是三个前端之一，只做文本替换与生成，不认识汇编语句：它的输出就是一段文本，除非你把输出再接给会汇编的前端，否则不会产生机器码。**默认前端是 `asm`**（先 preproc、再 lang）；只跑 preproc 必须点名 `-E` 或 `--frontend=preproc`。它适合：
+preproc 是三个前端之一，只做文本替换与生成，不认识汇编语句：
+它的输出就是一段文本，除非你把输出再接给会汇编的前端，
+否则不会产生机器码。**默认前端是 `asm`**（先 preproc、
+再 lang）；
+只跑 preproc 必须点名 `-E` 或 `--frontend=preproc`。它适合：
 
 - 给别的工具生成配置/表格/代码文本；
 - 处理历史遗留的 `%` 宏脚本。
 
-日常写汇编直接用默认 `asm` 前端；已有展开好的输入才用 `--frontend=lang`。把含 `%` 宏的源码直接喂给 `lang` 会原样抄进输出文件——这是选错前端的典型症状。
+日常写汇编直接用默认 `asm` 前端；
+已有展开好的输入才用 `--frontend=lang`。
+把含 `%` 宏的源码直接喂给 `lang` 会原样抄进输出文件——这是选错前端的典型症状。
 
 ## 10.2 最小示例
 
@@ -1795,7 +2215,8 @@ db 1
 
 **字符串与记号**
 
-`%defstr`（数值转字符串）、`%deftok`（字符串转记号）、`%strcat`、`%strlen`、`%substr`、`%str`。
+`%defstr`（数值转字符串）、`%deftok`（字符串转记号）、
+`%strcat`、`%strlen`、`%substr`、`%str`。
 
 **多行宏**
 
@@ -1835,7 +2256,8 @@ db 1
 
 **预定义宏**：`__FILE__`、`__LINE__`、`__COUNTER__`。
 
-完整语义见 [`macro-system.md`](./macro-system.md)，逐条语法与边界见 [`keywords.md`](./keywords.md)。
+完整语义见 [`macro-system.md`](./macro-system.md)，
+逐条语法与边界见 [`keywords.md`](./keywords.md)。
 
 ---
 
@@ -1843,17 +2265,24 @@ db 1
 
 ## 11.1 BIOS 移植器
 
-`tools/bios-port/masm2tatum.py` 把 IBM 5150 的 MASM 源码 `temp/PCBIOS.ASM` 直译成 lang 前端源码，用于验证 8086 能力覆盖。
+`tools/bios-port/masm2tatum.py`
+把 IBM 5150 的 MASM 源码 `temp/PCBIOS.ASM` 直译成 lang 前端源码，
+用于验证 8086 能力覆盖。
 
 ```bash
 python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 ```
 
-它做三类改写：段字段 → 绝对偏移（`word [0x42]`）、段超越 → 方括号外写法、`XLAT CS:表` → `cs xlatb`。
+它做三类改写：段字段 → 绝对偏移（`word [0x42]`）、
+段超越 → 方括号外写法、
+`XLAT CS:表` → `cs xlatb`。
 
 ## 11.2 ROM 校验
 
-`tools/bios-port/verify_rom.py` 把产物与原始 ROM 逐字节比对，报告语义差异、编码差异、结构差异与长度差；`tools/bios-port/cmp_rom.py` 给逐条对照表。
+`tools/bios-port/verify_rom.py`
+把产物与原始 ROM 逐字节比对，报告语义差异、
+编码差异、结构差异与长度差；
+`tools/bios-port/cmp_rom.py` 给逐条对照表。
 
 ## 11.3 外部核对
 
@@ -1862,15 +2291,16 @@ python tools/bios-port/masm2tatum.py temp/PCBIOS.ASM -o temp/pcbios.asm
 | `tests/compare_nasm/nasm_diff.py` | 8086 对拍矩阵，与 NASM 逐例比对字节 |
 | `tests/compare_nasm/iced_check.py` | 用 iced-x86 反汇编 Tatum 产物，核对「长度和」「助记符」「寄存器未降级」 |
 
-两者都缺依赖时 SKIP（退出码 77），不阻塞其他测试。
+两者都缺依赖时 SKIP（退出码 77），
+不阻塞其他测试。
 
 ## 11.4 链接可执行文件（tatum-link）
 
-`tatum-link` 按输入目标文件的魔数与位宽分派：COFF AMD64/I386 →
-Windows PE32+/PE32（ADR-0219 / ADR-0222），ELF64/ELF32 ET_REL →
-Linux x86-64/x86 ET_EXEC（ADR-0220 / ADR-0222），Mach-O 64/32
-MH_OBJECT → macOS MH_EXECUTE（ADR-0221 / ADR-0222）。所有形态都输出
-固定基址、无 CRT 的程序；同一链接内不得混用三种格式（`LK013`），
+`tatum-link` 按输入目标文件的魔数与位宽分派：
+COFF AMD64/I386 → Windows PE32+/PE32（ADR-0219 / ADR-0222），
+ELF64/ELF32 ET_REL → Linux x86-64/x86 ET_EXEC（ADR-0220 / ADR-0222），
+Mach-O 64/32 MH_OBJECT → macOS MH_EXECUTE（ADR-0221 / ADR-0222）。
+所有形态都输出固定基址、无 CRT 的程序；同一链接内不得混用三种格式（`LK013`），
 也不得混用 32 位与 64 位（`LK023`）。
 
 ```sh
@@ -1922,25 +2352,28 @@ tatum-link -o app -e _start -l system app.o
 | `--image-base <addr>` | 镜像基址；64 位默认 PE `0x140000000`、ELF `0x400000`、Mach-O `0x100000000`；32 位默认 PE `0x400000`、ELF `0x08048000`、Mach-O `0x1000` |
 | `--dynamic-linker <path>` | ELF 解释器，64 位默认 `/lib64/ld-linux-x86-64.so.2`，32 位默认 `/lib/ld-linux.so.2`；Mach-O 下报 `LK009` |
 
-ELF 共享库搜索顺序：`-L` 目录 → 64 位 `/lib64` → `/usr/lib64` →
-`/lib/x86_64-linux-gnu` → `/usr/lib/x86_64-linux-gnu` → `/lib` →
-`/usr/lib`，或 32 位 `/lib/i386-linux-gnu` → `/usr/lib/i386-linux-gnu` →
-`/lib32` → `/usr/lib32` → `/lib` → `/usr/lib`；候选名包括原名、
-`lib<name>.so`、`.so.6`、`.so.1`，按目标 ELF class 过滤，非 ELF
-文件（如链接脚本）跳过。动态链接采用立即绑定，只导入函数，数据与 TLS
-符号报 `LK017`；GOT 系列重定位报 `LK016`。
+ELF 共享库搜索顺序：`-L` 目录 → 64 位 `/lib64` → `/usr/lib64`
+→ `/lib/x86_64-linux-gnu` → `/usr/lib/x86_64-linux-gnu`
+→ `/lib` → `/usr/lib`，或 32 位 `/lib/i386-linux-gnu`
+→ `/usr/lib/i386-linux-gnu` → `/lib32` →
+`/usr/lib32` → `/lib` → `/usr/lib`；候选名包括原名、
+`lib<name>.so`、`.so.6`、`.so.1`，按目标 ELF class 过滤，
+非 ELF 文件（如链接脚本）跳过。动态链接采用立即绑定，只导入函数，
+数据与 TLS 符号报 `LK017`；GOT 系列重定位报 `LK016`。
 
-Mach-O 动态库搜索：`-l system`（或 `System`/`libSystem`）解析到
-`/usr/lib/libSystem.B.dylib`；其他名字先 `-L`，再 `/usr/lib`、
-`/usr/local/lib`、`/System/Library/Frameworks`。动态链接采用立即绑定，
-只导入函数，数据与 TLS 符号报 `LK017`；两种形态都写
-`LC_LOAD_DYLINKER`、`LC_MAIN`、`LC_BUILD_VERSION` 与 ad-hoc 签名。
+Mach-O 动态库搜索：`-l system`（或 `System`/`libSystem`）
+解析到 `/usr/lib/libSystem.B.dylib`；其他名字先 `-L`，
+再 `/usr/lib`、`/usr/local/lib`、
+`/System/Library/Frameworks`。动态链接采用立即绑定，只导入函数，
+数据与 TLS 符号报 `LK017`；两种形态都写 `LC_LOAD_DYLINKER`、
+`LC_MAIN`、`LC_BUILD_VERSION` 与 ad-hoc 签名。
 
-退出码：`0` 成功、`1` 链接错误、`2` 用法错误；诊断前缀 `LK`，输出到
-stderr。不支持 CRT、归档库、调试信息、ASLR、PIE、copy relocation、
-符号版本、惰性绑定与 16 位；Mach-O 的惰性绑定、`chained fixups` 与
-arm64 见 ADR-0219 D5 的后续阶段。32 位 Mach-O 只做结构验证，现代
-macOS 不提供 i386 运行时。
+退出码：`0` 成功、`1` 链接错误、`2` 用法错误；
+诊断前缀 `LK`，输出到 stderr。不支持 CRT、归档库、调试信息、
+ASLR、PIE、copy relocation、符号版本、
+惰性绑定与 16 位；Mach-O 的惰性绑定、
+`chained fixups` 与 arm64 见 ADR-0219 D5 的后续阶段。
+32 位 Mach-O 只做结构验证，现代 macOS 不提供 i386 运行时。
 
 ---
 
@@ -2002,7 +2435,8 @@ macOS 不提供 i386 运行时。
 
 ## A.6 preproc 指令
 
-见 10.3 节的四张表；关键字全集另见 [`keywords.md`](./keywords.md)。
+见 10.3 节的四张表；
+关键字全集另见 [`keywords.md`](./keywords.md)。
 
 ---
 

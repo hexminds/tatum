@@ -14,9 +14,7 @@ related_inv: [INV-07]
 
 ## 目标
 
-给项目补上可重复执行的内存安全验证：`cmake -DTATUM_SANITIZE=address` 能
-配出一棵 ASan 构建树并跑通 `tatum`；新增 CTest 用例 `fuzz_smoke`，用确定性
-变异 fuzz 喂 `tatum`，把「退出码非法 / ASan 报告 / 超时」三种情况判红。
+给项目补上可重复执行的内存安全验证：`cmake -DTATUM_SANITIZE=address` 能配出一棵 ASan 构建树并跑通 `tatum`；新增 CTest 用例 `fuzz_smoke`，用确定性变异 fuzz 喂 `tatum`，把「退出码非法 / ASan 报告 / 超时」三种情况判红。
 
 改完后：
 
@@ -29,8 +27,7 @@ related_inv: [INV-07]
 
 ## 依据
 
-- `docs/security-privacy.md` §2 T-01（无 sanitizer、无 fuzz）与 §5（结论
-  段「立项前不得声称内存安全已验证」）
+- `docs/security-privacy.md` §2 T-01（无 sanitizer、无 fuzz）与 §5（结论段「立项前不得声称内存安全已验证」）
 - `docs/plan/risks.md` RISK-08（无内存安全验证）
 - `docs/testing.md` §1.1（验证矩阵，本卡新增一行）
 - `docs/adr/0055-memory-safety-sanitizer-fuzz.md`（D1–D7）
@@ -38,8 +35,7 @@ related_inv: [INV-07]
 
 ## 变更级别与理由
 
-L2：新增构建选项（构建策略基线）+ 新增 CTest 用例（验证矩阵调整）。
-两项都在 `adr/README.md` §1 的「必须开 ADR」清单里，故先立 ADR-0055。
+L2：新增构建选项（构建策略基线）+ 新增 CTest 用例（验证矩阵调整）。两项都在 `adr/README.md` §1 的「必须开 ADR」清单里，故先立 ADR-0055。
 
 ## 设计方案（编码前必填）
 
@@ -57,23 +53,17 @@ L2：新增构建选项（构建策略基线）+ 新增 CTest 用例（验证矩
    - `tools/build.sh`：新增 `--asan`，等价于 `-d build-asan` 并在建树前
      传 `-DTATUM_SANITIZE=address`。
 2. **取向**
-   - 选项在 `add_subdirectory()` 之前生效（编译选项是目录级属性，写在后面
-     不作用于子目录）。
-   - fuzz 只在「跑进程」这一层做封装：不 import 项目内任何模块，不解析
-     诊断文本，判据只碰退出码、stderr 关键字、超时。
-   - 变异用 `random.Random(seed)` 保证同 `--seed` 同序列，失败可复现；
-     变体落盘路径由脚本自己 `tempfile.mkdtemp()` 管，失败样本另存
-     `temp/fuzz-failures/`。
+   - 选项在 `add_subdirectory()` 之前生效（编译选项是目录级属性，写在后面不作用于子目录）。
+   - fuzz 只在「跑进程」这一层做封装：不 import 项目内任何模块，不解析诊断文本，判据只碰退出码、stderr 关键字、超时。
+   - 变异用 `random.Random(seed)` 保证同 `--seed` 同序列，失败可复现；变体落盘路径由脚本自己 `tempfile.mkdtemp()` 管，失败样本另存 `temp/fuzz-failures/`。
 3. **兼容性与影响面**
    - 缺省构建零变化：不传选项时 `TATUM_SANITIZE=OFF`，走原有分支。
    - 新增一条 CTest 用例会改变 ctest 总数与 `docs/test-cases.md`（生成物，
      重新生成）。
    - 不影响 `tatum`/`tatum-dbg` 的字节、诊断、退出码与任何 Golden。
 4. **被否决的方案与理由**
-   - 装 LLVM 走 clang-cl + UBSan + libFuzzer：换编译器会引入第二条未验证
-     的构建基线（ADR-0055 §3）。
-   - 把发布构建改成 `/MD`：实测不必（ADR-0055 §1 实测 2），且违背静态 CRT
-     的既定决策。
+   - 装 LLVM 走 clang-cl + UBSan + libFuzzer：换编译器会引入第二条未验证的构建基线（ADR-0055 §3）。
+   - 把发布构建改成 `/MD`：实测不必（ADR-0055 §1 实测 2），且违背静态 CRT 的既定决策。
    - fuzz 用随机生成整份源码：全在词法阶段被拒，覆盖不到编码器。
 5. **验证方式**
    - 探针：`temp/asan_probe.c` 在动态/静态 CRT 两配置下均报
@@ -114,13 +104,8 @@ L2：新增构建选项（构建策略基线）+ 新增 CTest 用例（验证矩
 ## 测试计划（先于实现填写）
 
 - 新增用例：CTest `fuzz_smoke` → `tests/fuzz/fuzz_smoke.py`。
-- 红阶段命令与预期失败：先写脚本、在**未加 CMake 选项**时用普通
-  `build/bin/Debug/tatum.exe` 跑 `--iterations 40`，确认脚本自身能跑通并
-  打印统计（此时不红，属工具自检）；真正的红阶段是「构造一个故意越界的
-  用例」——用 `--self-test` 分支在脚本内部对判据函数做注入（喂
-  `rc=139`、喂含 `AddressSanitizer` 的 stderr），断言判据函数返回失败。
-- 失败路径：退出码 3/负数/127、stderr 含 `AddressSanitizer`、超时，
-  三条各一例（脚本 `--self-test` 覆盖，不依赖真有缺陷）。
+- 红阶段命令与预期失败：先写脚本、在**未加 CMake 选项**时用普通 `build/bin/Debug/tatum.exe` 跑 `--iterations 40`，确认脚本自身能跑通并打印统计（此时不红，属工具自检）；真正的红阶段是「构造一个故意越界的用例」——用 `--self-test` 分支在脚本内部对判据函数做注入（喂 `rc=139`、喂含 `AddressSanitizer` 的 stderr），断言判据函数返回失败。
+- 失败路径：退出码 3/负数/127、stderr 含 `AddressSanitizer`、超时，三条各一例（脚本 `--self-test` 覆盖，不依赖真有缺陷）。
 
 ## 验收
 
@@ -143,8 +128,7 @@ L2：新增构建选项（构建策略基线）+ 新增 CTest 用例（验证矩
 - [x] `docs/plan/roadmap.md` §12 持续项（0.62 → 0.63）
 - [x] `docs/plan/risks.md` RISK-08 状态（0.8 → 0.9）
 - [x] `docs/adr/README.md` 索引行（0.59 → 0.60）
-- [x] `docs/index.md` 无需改动：ADR 由 `adr/README.md` 索引，`check_docs.py`
-      的索引覆盖检查已通过（106 份文档 / 55 条 ADR）
+- [x] `docs/index.md` 无需改动：ADR 由 `adr/README.md` 索引，`check_docs.py` 的索引覆盖检查已通过（106 份文档 / 55 条 ADR）
 
 ## 实际改动 / 偏离项（完成后填写）
 
@@ -168,19 +152,16 @@ L2：新增构建选项（构建策略基线）+ 新增 CTest 用例（验证矩
 
 **红/绿证据**
 
-- 红：`--self-test` 的判据函数在注入 `rc=0xC0000005`、含
-  `AddressSanitizer` 的 stderr、超时三种结果时均判红（8/8 通过即判据有效）。
+- 红：`--self-test` 的判据函数在注入 `rc=0xC0000005`、含 `AddressSanitizer` 的 stderr、超时三种结果时均判红（8/8 通过即判据有效）。
 - 绿：`ctest -C Debug` 与 `-C Release` 各 **246/246**；
   `tools/build.sh --asan -t tatum --test` → `fuzz_smoke` Passed 5.41s；
   ASan Debug 3000 轮、ASan Release 200 轮、常规树 2000 轮全部零发现。
 
 **与设计方案的差异**
 
-1. 链接选项多加了 `/DEBUG`：Release 首次构建报 `LNK4302`（无 PDB 时 ASan
-   报告不可读），属同一件事的必需项，已写进 ADR-0055 D1 的注释。
+1. 链接选项多加了 `/DEBUG`：Release 首次构建报 `LNK4302`（无 PDB 时 ASan 报告不可读），属同一件事的必需项，已写进 ADR-0055 D1 的注释。
 2. 环境注入用 `ENVIRONMENT` 而非 `ENVIRONMENT_MODIFICATION`：后者要
    CMake ≥ 3.22，为不动 `cmake_minimum_required(3.16)` 而退让。
 3. 长跑实跑 3000 轮（门槛写的是 2000），单轮约 47ms，成本可接受。
 
-**未解决问题**：UBSan / libFuzzer / 覆盖率反馈 / 压力基线仍未做
-（ADR-0055 §2 D7、§6）。`src/` 零改动。
+**未解决问题**：UBSan / libFuzzer / 覆盖率反馈 / 压力基线仍未做（ADR-0055 §2 D7、§6）。`src/` 零改动。

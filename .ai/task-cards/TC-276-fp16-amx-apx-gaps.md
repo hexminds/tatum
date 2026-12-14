@@ -15,11 +15,7 @@ related_inv: INV-01, INV-03, INV-04
 
 ## 目标
 
-补齐普查中的新编码族：AVX512-FP16 复数加法与 `vendscaleph/sh`、
-4FMAPS/4VNNIW、AMX 转置与复数、以及 APX `jmpabs`。共 **23 个助记符 /
-26 行**，全部在 `bits 64` 下与 NASM 3.02 逐字节相同（下条「范围」即为
-2026-12-03 用 `temp/probes/insn_census_after_tc275.json` 逐条复核后的
-实际缺口，不是普查报告的分类名）。
+补齐普查中的新编码族：AVX512-FP16 复数加法与 `vendscaleph/sh`、4FMAPS/4VNNIW、AMX 转置与复数、以及 APX `jmpabs`。共 **23 个助记符 / 26 行**，全部在 `bits 64` 下与 NASM 3.02 逐字节相同（下条「范围」即为 2026-12-03 用 `temp/probes/insn_census_after_tc275.json` 逐条复核后的实际缺口，不是普查报告的分类名）。
 
 ## 依据
 
@@ -82,19 +78,12 @@ related_inv: INV-01, INV-03, INV-04
 
 ### 2. 取向
 
-- FP16 与 4FMAPS/4VNNIW 全部走既有 EVEX 规格：`vzx` 覆盖三档宽度、
-  `m32bcst`+`T4`（复数）、`m128`+`T16`（4FMAPS/4VNNIW 固定 128 位内存）。
-  `vfmaddcph`/`vfcmaddcph` 的打包行带 `ER`（仅 512 位成立，编码器既有
-  规则 `!lig && l != 2` 会拒绝 128/256 的舍入）；标量 `sh` 用 `.LIG.ER`。
-  `vendscaleph/sh` 复用 `vrndscaleph/vrndscalesh` 的编码与元组，不加
-  `SAE`（NASM 3.02 实测也不接受裸 `{sae}`）。
+- FP16 与 4FMAPS/4VNNIW 全部走既有 EVEX 规格：`vzx` 覆盖三档宽度、`m32bcst`+`T4`（复数）、`m128`+`T16`（4FMAPS/4VNNIW 固定 128 位内存）。`vfmaddcph`/`vfcmaddcph` 的打包行带 `ER`（仅 512 位成立，编码器既有规则 `!lig && l != 2` 会拒绝 128/256 的舍入）；标量 `sh` 用 `.LIG.ER`。`vendscaleph/sh` 复用 `vrndscaleph/vrndscalesh` 的编码与元组，不加 `SAE`（NASM 3.02 实测也不接受裸 `{sae}`）。
 - AMX 的 4 条 `t2rpnt…rs` 用 `VEX.B64.L0.NP|66.M5:F8/F9`；其余 6 条用
   `VEX.B64.NDS3.L0.<pp>.0F38:6B/6C/48`。全部沿用既有 `m512sib`、`tmm`、
   `NDS3` 与 `B64` 规格，不新增 AMX 编码种类。
-- `jmpabs` 是唯一的新编码形状：`D5 00 A1 imm64`，payload 为 0（无寄存器、
-  W=0），只存在于 64 位模式。按「新编码种类」处理（kind 13），立 ADR。
-- 2 操作数/省略中位源的写法（`vfcmaddcph xmm0, xmm1`）由既有
-  ADR-0074 D3 的 NASM 可省略操作数展开规则自动覆盖，不写额外行。
+- `jmpabs` 是唯一的新编码形状：`D5 00 A1 imm64`，payload 为 0（无寄存器、W=0），只存在于 64 位模式。按「新编码种类」处理（kind 13），立 ADR。
+- 2 操作数/省略中位源的写法（`vfcmaddcph xmm0, xmm1`）由既有 ADR-0074 D3 的 NASM 可省略操作数展开规则自动覆盖，不写额外行。
 - 门控按 NASM 数据行的 ISA 标签：FP16 → `avx512fp16`；4FMAPS →
   新键 `avx5124fmaps`；4VNNIW → 新键 `avx5124vnniw`；AMX → 既有
   `amx-transpose`；`jmpabs` → 既有 `apx`。
@@ -102,25 +91,18 @@ related_inv: INV-01, INV-03, INV-04
 ### 3. 兼容性与影响面
 
 - 只新增助记符/形式，不改既有行、字节、首匹配顺序或诊断文案。
-- 新增 2 个能力键会改变 `CpuFeat` 掩码的末尾两位；只追加在 `[isa]`
-  末尾，既有键位序与型号预设不变。`--show-config` 输出的是预处理配置，
-  不含 ISA 键，Golden 预计不变，但仍按门禁跑一次确认。
-- `jmpabs` 需要生成器、编码器、反汇编器同时认 kind 13；反汇编新增
-  桶分类 5，必须保证既有 class 0–4 的匹配顺序与字节不变。
-- 4FMAPS/4VNNIW 的 EVEX 仍受既有「EVEX 只允许 64 位」约束（`AS234`），
-  32/16 位不可用，与既有 AVX-512 形式一致；NASM 允许 32 位属既有偏离。
+- 新增 2 个能力键会改变 `CpuFeat` 掩码的末尾两位；只追加在 `[isa]` 末尾，既有键位序与型号预设不变。`--show-config` 输出的是预处理配置，不含 ISA 键，Golden 预计不变，但仍按门禁跑一次确认。
+- `jmpabs` 需要生成器、编码器、反汇编器同时认 kind 13；反汇编新增桶分类 5，必须保证既有 class 0–4 的匹配顺序与字节不变。
+- 4FMAPS/4VNNIW 的 EVEX 仍受既有「EVEX 只允许 64 位」约束（`AS234`），32/16 位不可用，与既有 AVX-512 形式一致；NASM 允许 32 位属既有偏离。
 - AMX 形式沿用 `B64`，32/16 位报 `AS234`；普查按助记符级以 64 位
   `same` 判定。
 
 ### 4. 被否决的方案
 
-- **把 `jmpabs` 写成 `GPR.A1/n+io`**：GPR 路径会按传统 REX 规则发射，
-  拿不到强制 `D5 00` 前缀，且无法表达「必须 REX2」。否决。
-- **让 `jmpabs` 在反汇编里走手写 `try_*` 特判**：与 APX 既有的 kind 12
-  形状分裂成两套，且绕过桶索引的首匹配语义。改用 kind 13 + class 5。
+- **把 `jmpabs` 写成 `GPR.A1/n+io`**：GPR 路径会按传统 REX 规则发射，拿不到强制 `D5 00` 前缀，且无法表达「必须 REX2」。否决。
+- **让 `jmpabs` 在反汇编里走手写 `try_*` 特判**：与 APX 既有的 kind 12 形状分裂成两套，且绕过桶索引的首匹配语义。改用 kind 13 + class 5。
 - **按 NASM 源码整表生成**：违反 INV-05，且会带入 NASM 私有别名。
-- **只支持 64 位 AMX/FP16**：FP16 的 128/256 位（VL）必须支持；AMX 本身
-  按 SDM 只存在于 64 位，属正确约束，不算缺口。
+- **只支持 64 位 AMX/FP16**：FP16 的 128/256 位（VL）必须支持；AMX 本身按 SDM 只存在于 64 位，属正确约束，不算缺口。
 - **用 `db` 手写 `jmpabs` 字节**：违反 INV-03，丢失门控与符号求值。
 
 ### 5. 验证方式
@@ -130,12 +112,10 @@ related_inv: INV-01, INV-03, INV-04
 - `nasm_syntax_matrix.py --filter tc276`：FP16 覆盖 xmm/ymm/zmm、掩码、
   广播与 ER；4FMAPS/4VNNIW 覆盖 `[reg]` 与 `[reg+disp8]`（验证 `.T16`）；
   AMX 覆盖 10 条；`jmpabs` 覆盖小值与超过 32 位的值。每条逐字节 `same`。
-- `tests/unit/test_lang_asm.c`：每条助记符至少一条字节金标准；负例含
-  `bits 32` 下 `jmpabs` 报 `AS121`、`cpu` 未开新键时报能力缺口。
+- `tests/unit/test_lang_asm.c`：每条助记符至少一条字节金标准；负例含 `bits 32` 下 `jmpabs` 报 `AS121`、`cpu` 未开新键时报能力缺口。
 - `tests/unit/test_lang_disasm.c`：`D5 00 A1 …` 往返为 `jmpabs 0x…`；
   其余新形式的反汇编字节回读与 NASM 一致。
-- iced-x86：`jmpabs` 与 AMX 转置/复数可能不识别，登记为工具缺口，
-  不得写成「iced 一致」；能识别的 FP16/4FMAPS 必须一致。
+- iced-x86：`jmpabs` 与 AMX 转置/复数可能不识别，登记为工具缺口，不得写成「iced 一致」；能识别的 FP16/4FMAPS 必须一致。
 - 完整 Debug/Release CTest；文档门禁 `check_docs.py`、
   `gen_test_docs.py --check`、`doc_version.py --check`、
   `gen_diag_codes.py --check`、`git diff --check`。
@@ -198,11 +178,8 @@ related_inv: INV-01, INV-03, INV-04
 2. 卡内写 `nasm_diff.py`/`iced_check.py`，二者固定 `bits 16` + `cpu 8086`，
    无法覆盖 EVEX/VEX；改用 `nasm_syntax_matrix.py` 与 `unit_tests.py`。
    iced 仅用于人工核对 `jmpabs`/AMX，未新增 CTest。
-3. NASM 3.02 的 16 位广播 disp8 刻度缺陷（BUG-040）使
-   `vendscaleph xmm0,[rax+0x20]{1to8},1` 与 NASM 字节不同；本仓按
-   SDM 的 Tuple1 Scalar 用 N=2，矩阵以 `diff` 标签锁定，零位移仍 `same`。
-4. EVEX 仍只允许 64 位（`AS234`）；FP16/4FMAPS 的 32/16 位与 NASM
-   差异属既有偏离。AMX 按 SDM 只存在于 64 位，属正确约束。
+3. NASM 3.02 的 16 位广播 disp8 刻度缺陷（BUG-040）使 `vendscaleph xmm0,[rax+0x20]{1to8},1` 与 NASM 字节不同；本仓按 SDM 的 Tuple1 Scalar 用 N=2，矩阵以 `diff` 标签锁定，零位移仍 `same`。
+4. EVEX 仍只允许 64 位（`AS234`）；FP16/4FMAPS 的 32/16 位与 NASM 差异属既有偏离。AMX 按 SDM 只存在于 64 位，属正确约束。
 5. 未提交：本轮无 Git 授权。
 
 ### 验证记录

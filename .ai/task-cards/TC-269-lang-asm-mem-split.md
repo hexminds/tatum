@@ -15,11 +15,7 @@ related_inv: [INV-01, INV-04, INV-08]
 
 ## 目标
 
-`src/lang_asm_parse.c`（2310 行）里，内存操作数解析从
-`slice_single_reg`（L489）到 `parse_mem_flat` 结束（L1575）整段与其它
-解析职责无关。把这 1087 行原样搬进新文件 `src/lang_asm_mem.c`，让
-`lang_asm_parse.c` 只留引号字面量、寄存器表、操作数/装饰符与分派；
-语法、诊断码/文案、行序与编码字节全部不变。
+`src/lang_asm_parse.c`（2310 行）里，内存操作数解析从 `slice_single_reg`（L489）到 `parse_mem_flat` 结束（L1575）整段与其它解析职责无关。把这 1087 行原样搬进新文件 `src/lang_asm_mem.c`，让 `lang_asm_parse.c` 只留引号字面量、寄存器表、操作数/装饰符与分派；语法、诊断码/文案、行序与编码字节全部不变。
 
 ## 依据
 
@@ -53,9 +49,7 @@ related_inv: [INV-01, INV-04, INV-08]
 
 ### 2. 取向
 
-- 切片以「只有本段使用」为界：`strip_outer_parens`、`slice_*`、
-  `nasm_*`、`flat_*`、`fb_*`、`eval_scale`、`push_punct` 全部只被
-  本段调用（已在全仓核对），随段搬走并保持 `static`。
+- 切片以「只有本段使用」为界：`strip_outer_parens`、`slice_*`、`nasm_*`、`flat_*`、`fb_*`、`eval_scale`、`push_punct` 全部只被本段调用（已在全仓核对），随段搬走并保持 `static`。
 - 跨文件出口只开两个：`parse_mem` 与 `apply_seg_override`，因为
   `parse_operand`（留在 `lang_asm_parse.c`）要用。
 - 新文件只 include `lang_asm_internal.h`，共享 `Operand`/`Term`/
@@ -69,14 +63,9 @@ related_inv: [INV-01, INV-04, INV-08]
 
 ### 4. 被否决的方案
 
-- **把 `parse_operand`/`parse_decorators` 也一起搬**：它们与引号字面量、
-  寄存器表耦合较小，但会让新文件同时承担「操作数分派」，边界反而模糊；
-  本轮只拆内存寻址，否决。
-- **只搬 `parse_mem`/`parse_mem_flat`、把 16 个 helper 留在原文件并去
-  `static`**：会让内部头多出十几个只为跨文件可见的声明，扩大耦合面，
-  否决。
-- **新开一个公共头**：内部模块不需要对外暴露，沿用
-  `lang_asm_internal.h` 即可，否决。
+- **把 `parse_operand`/`parse_decorators` 也一起搬**：它们与引号字面量、寄存器表耦合较小，但会让新文件同时承担「操作数分派」，边界反而模糊；本轮只拆内存寻址，否决。
+- **只搬 `parse_mem`/`parse_mem_flat`、把 16 个 helper 留在原文件并去 `static`**：会让内部头多出十几个只为跨文件可见的声明，扩大耦合面，否决。
+- **新开一个公共头**：内部模块不需要对外暴露，沿用 `lang_asm_internal.h` 即可，否决。
 
 ### 5. 验证方式
 
@@ -119,10 +108,7 @@ related_inv: [INV-01, INV-04, INV-08]
   原样搬移；`slice_*`、`strip_outer_parens`、`nasm_*`、`flat_*`、`fb_*`、
   `eval_scale`、`push_punct`、`parse_mem_flat` 随段留在新文件并保持
   `static`。
-- 偏离：除卡内计划的 `parse_mem`/`apply_seg_override` 外，`expr_has_wrt`
-  也必须去 `static`（原与 `parse_mem_flat` 同文件，拆后成为跨文件依赖）。
-  它是通用表达式谓词，留在 `lang_asm_parse.c` 并在内部头声明，未搬入
-  新文件。
+- 偏离：除卡内计划的 `parse_mem`/`apply_seg_override` 外，`expr_has_wrt` 也必须去 `static`（原与 `parse_mem_flat` 同文件，拆后成为跨文件依赖）。它是通用表达式谓词，留在 `lang_asm_parse.c` 并在内部头声明，未搬入新文件。
 - `src/CMakeLists.txt` 增 `lang_asm_mem.c`。
 - 验证：Debug/Release 全量 CTest 各 **286/286**；`test_lang_asm`
   （14060 检查）、`nasm_diff_8086`、`iced_check_8086` 与五个检查脚本

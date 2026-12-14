@@ -12,9 +12,7 @@ related_inv: [INV-05]
 
 # TC-145 覆盖率引导 fuzz：libFuzzer 进程内 harness
 
-> 设计见 ADR-0105（已 `Accepted`）。2026-11-27 用户确认开工后实施，实施结论与
-> 四处偏离见 ADR-0105 §7；白名单之外的文件未改，`src/` 只多了一处
-> `target_compile_options` 与一个提前 `return()`。
+> 设计见 ADR-0105（已 `Accepted`）。2026-11-27 用户确认开工后实施，实施结论与四处偏离见 ADR-0105 §7；白名单之外的文件未改，`src/` 只多了一处 `target_compile_options` 与一个提前 `return()`。
 
 ## 目标
 
@@ -26,9 +24,7 @@ related_inv: [INV-05]
   `-fsanitize=fuzzer,address` 加到 harness。
 - 语料与词典进仓库（`tests/fuzz/corpus/`、`tests/fuzz/tatum.dict`），
   崩溃产物落 `temp/fuzz-failures/` 不进仓库。
-- 跑一轮短 fuzz（`-runs=20000`）留下覆盖率与执行速度数字，写进
-  `docs/security-privacy.md` §2，把「libFuzzer 未接 harness」这条改成
-  「已接，见 ADR-0105」。
+- 跑一轮短 fuzz（`-runs=20000`）留下覆盖率与执行速度数字，写进 `docs/security-privacy.md` §2，把「libFuzzer 未接 harness」这条改成「已接，见 ADR-0105」。
 
 ## 依据
 
@@ -39,9 +35,7 @@ related_inv: [INV-05]
 
 ## 变更级别与理由
 
-**L2**。理由：新增构建选项与构建目标（构建契约变更）、新增受控文件若干，
-并把一条安全项的结论从「缺」改为「有」。不改 `src/`、不改产物字节、
-不新增诊断码、不动公共头。
+**L2**。理由：新增构建选项与构建目标（构建契约变更）、新增受控文件若干，并把一条安全项的结论从「缺」改为「有」。不改 `src/`、不改产物字节、不新增诊断码、不动公共头。
 
 ## 影响文件
 
@@ -64,37 +58,24 @@ related_inv: [INV-05]
 
 ## 实施步骤（红 → 绿）
 
-1. **红阶段**：先只加 `fuzz_tatum.c` 与 CMake 接线，**不填语料**。判据是
-   「默认树 `cmake --build` 完全不变（`TATUM_FUZZ=OFF`）、
-   `TATUM_FUZZ=ON` 的 clang-cl 树能编出 `fuzz_tatum.exe` 并跑起空语料」。
-   真正的红信号是：此时 harness 里对 `tatum_run_stream()` 的返回值检查
-   还没写，故意喂一个必然失败的空输入，确认「没有断言时它照样退出 0」——
-   把这条当反例记进卡里，再补检查。
-2. **绿阶段**：补语料与词典，跑 `-runs=20000`，记录 `cov`/`ft`/`exec/s`；
-   再跑一次 `-runs=20000 -seed=<同值>` 确认可复现。
-3. **收口**：`fuzz_short` 在 `TATUM_FUZZ=ON` 树里注册通过；
-   默认 MSVC 树 CTest 仍是 282/282（数字不变，因为没有新增用例）；
-   七道门禁全绿；文档与状态同步。
+1. **红阶段**：先只加 `fuzz_tatum.c` 与 CMake 接线，**不填语料**。判据是「默认树 `cmake --build` 完全不变（`TATUM_FUZZ=OFF`）、`TATUM_FUZZ=ON` 的 clang-cl 树能编出 `fuzz_tatum.exe` 并跑起空语料」。真正的红信号是：此时 harness 里对 `tatum_run_stream()` 的返回值检查还没写，故意喂一个必然失败的空输入，确认「没有断言时它照样退出 0」——把这条当反例记进卡里，再补检查。
+2. **绿阶段**：补语料与词典，跑 `-runs=20000`，记录 `cov`/`ft`/`exec/s`；再跑一次 `-runs=20000 -seed=<同值>` 确认可复现。
+3. **收口**：`fuzz_short` 在 `TATUM_FUZZ=ON` 树里注册通过；默认 MSVC 树 CTest 仍是 282/282（数字不变，因为没有新增用例）；七道门禁全绿；文档与状态同步。
 
 ## 验收
 
 - [x] ADR-0105 转 `Accepted`、本卡转 `Confirmed`（2026-11-27 用户批准）
-- [x] `TATUM_FUZZ=OFF`（默认）时配置与产物不变：默认 Debug 树重建后
-      CTest 仍 **282/282**，`fuzz_short` 不在其中
+- [x] `TATUM_FUZZ=OFF`（默认）时配置与产物不变：默认 Debug 树重建后 CTest 仍 **282/282**，`fuzz_short` 不在其中
 - [x] `TATUM_FUZZ=ON` + 非 clang-cl 时 `FATAL_ERROR`（实测用 VS 生成器
       配到 MSVC 时即报「只在 clang-cl 上可用」）
 - [x] `fuzz_tatum.exe` 跑 `-runs=20000` 不崩：43 s、465 exec/s、
       `cov 3452` / `ft 13280`、语料 11 → 1512 单元
-- [x] 三条路径都被执行过：语料里 `asm-*`（首字节 `c`）、`lang-*`（`a`）、
-      `disasm-*`（`b`）各有种子，2 万轮内三条都吃到新覆盖
+- [x] 三条路径都被执行过：语料里 `asm-*`（首字节 `c`）、`lang-*`（`a`）、`disasm-*`（`b`）各有种子，2 万轮内三条都吃到新覆盖
 - [x] 覆盖率与 `exec/s` 记入 `security-privacy.md` §2 与 `ADR-0105 §7.1`
 - [x] `fuzz_smoke` 语义未变（未改脚本；ASan 树仍按原注入方式跑）
 - [x] 默认树 Debug CTest 282/282；七道门禁全绿
 - [x] 受控文档、状态、编年与 ADR 索引同步；诊断码不变（495）
-- [ ] ~~fuzz 输入与 ASan 同时生效~~：**做不到**，本机 LLVM 只有动态 ASan，
-      与自带静态 CRT 的 libFuzzer 混链会在 libFuzzer 内部假崩
-      （ADR-0105 §7.2）。替代流程是「fuzz 长语料 → 回 ASan 树回放」，
-      命令写在 `operations.md`
+- [ ] ~~fuzz 输入与 ASan 同时生效~~：**做不到**，本机 LLVM 只有动态 ASan，与自带静态 CRT 的 libFuzzer 混链会在 libFuzzer 内部假崩（ADR-0105 §7.2）。替代流程是「fuzz 长语料 → 回 ASan 树回放」，命令写在 `operations.md`
 
 ## 实际改动 / 偏离项
 
@@ -114,29 +95,17 @@ related_inv: [INV-05]
 
 ### 偏离项
 
-1. **不叠 ASan**（D4/D5 原写「ASan + 覆盖率」）。本机 LLVM 23 只发布动态
-   ASan（要求 `/MD`），而同版本 `clang_rt.fuzzer-x86_64.lib` 自带静态 CRT
-   对象；混链时链接期几百条 `LNK4217`、运行期在**空输入**上就报
-   `_asan_wrap_strlen` 的 `global-buffer-overflow`（错在 libFuzzer 内部）。
-   改为只做覆盖率插桩（`/MT` 静态 CRT，与 libFuzzer 一致）。后果：fuzz
-   找到的输入要拿回 ASan 树回放，**这不等于 ASan 覆盖了 fuzz 输入**。
+1. **不叠 ASan**（D4/D5 原写「ASan + 覆盖率」）。本机 LLVM 23 只发布动态 ASan（要求 `/MD`），而同版本 `clang_rt.fuzzer-x86_64.lib` 自带静态 CRT 对象；混链时链接期几百条 `LNK4217`、运行期在**空输入**上就报 `_asan_wrap_strlen` 的 `global-buffer-overflow`（错在 libFuzzer 内部）。改为只做覆盖率插桩（`/MT` 静态 CRT，与 libFuzzer 一致）。后果：fuzz 找到的输入要拿回 ASan 树回放，**这不等于 ASan 覆盖了 fuzz 输入**。
 2. **链接改由 clang-cl 驱动**：CMake 默认 `vs_link_exe` → `lld-link`，
    `-fsanitize=fuzzer` 到不了驱动、运行时库不加。覆写
    `CMAKE_C_LINK_EXECUTABLE`，且**不能**展开 `<LINK_FLAGS>`（`/machine:x64`
    会被 clang-cl 当输入文件）。代价：不嵌 manifest。
-3. **fuzz 树只产 harness**：其余目标链不到 sancov 运行时，`src/` 与
-   `tests/` 的 CMakeLists 在该选项下提前 `return()`。默认树一行不受影响。
-4. **语料复制到构建目录**：fuzz 会往第一个语料目录生长（2 万轮 +1415 个
-   单元），直接用 `tests/fuzz/corpus` 会把仓库写脏。
-5. **额外观察**：链接时 clang-cl 还自动带入 `clang_rt.ubsan_standalone`，
-   等于 UB 检查也在跑；未刻意关掉（只产生警告，不影响产物）。
+3. **fuzz 树只产 harness**：其余目标链不到 sancov 运行时，`src/` 与 `tests/` 的 CMakeLists 在该选项下提前 `return()`。默认树一行不受影响。
+4. **语料复制到构建目录**：fuzz 会往第一个语料目录生长（2 万轮 +1415 个单元），直接用 `tests/fuzz/corpus` 会把仓库写脏。
+5. **额外观察**：链接时 clang-cl 还自动带入 `clang_rt.ubsan_standalone`，等于 UB 检查也在跑；未刻意关掉（只产生警告，不影响产物）。
 
 ## 风险
 
-- **单轮成本失控**：深层宏递归 + 大输入会让单轮到秒级，libFuzzer 的
-  `-timeout=10` 会把它们当超时杀掉，看起来像「崩溃」。缓解：`max_len`
-  压到 64 KB，先测单轮 P99 再谈 `-max_total_time`。
-- **诊断 sink 只计数会掩盖问题**：汇侧契约「返回非 0 表示有错误」仍能
-  判，但错误码分布丢了。若将来要 fuzz 诊断码，得换一个记录前 N 条码的 sink。
-- **语料进仓库会膨胀**：本卡限定 < 64 KB；若后续语料增长，改用
-  「生成脚本 + 少量种子」。
+- **单轮成本失控**：深层宏递归 + 大输入会让单轮到秒级，libFuzzer 的 `-timeout=10` 会把它们当超时杀掉，看起来像「崩溃」。缓解：`max_len` 压到 64 KB，先测单轮 P99 再谈 `-max_total_time`。
+- **诊断 sink 只计数会掩盖问题**：汇侧契约「返回非 0 表示有错误」仍能判，但错误码分布丢了。若将来要 fuzz 诊断码，得换一个记录前 N 条码的 sink。
+- **语料进仓库会膨胀**：本卡限定 < 64 KB；若后续语料增长，改用「生成脚本 + 少量种子」。

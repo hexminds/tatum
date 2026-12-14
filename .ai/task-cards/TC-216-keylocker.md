@@ -41,17 +41,14 @@ Complete（2026-12-01 用户确认「按方案开工」；ADR-0158 Accepted；�
 
 ## 变更级别与理由
 
-L2：新增 11 个语言可见形式、3 个能力键与 1 个类型词，改变生成物与能力闭包；
-按 `change-control.md` §1 必须有 Accepted 的 ADR。既有指令字节、公共 API、
-CLI 契约、诊断码与寄存器类均不变。
+L2：新增 11 个语言可见形式、3 个能力键与 1 个类型词，改变生成物与能力闭包；按 `change-control.md` §1 必须有 Accepted 的 ADR。既有指令字节、公共 API、CLI 契约、诊断码与寄存器类均不变。
 
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**
    - `tools/gen_insn_tables.py`：`TYPE_WORDS` 末尾追加 `m384`（`K_VPATH`、
      `F_MEM_ONLY | F_NOSHARE`、`mem_w=48`、`E_MEM/E_VEC_ANY/H_DWQ`）；其余零改动。
-   - `tools/insns.dat`：追加 ADR-0158 D3 的 11 行（放在 AES-NI 组之后）；
-     头部类型词表补 `m384`，能力键说明补 `kl/aeskle/widekl` 的取值来源。
+   - `tools/insns.dat`：追加 ADR-0158 D3 的 11 行（放在 AES-NI 组之后）；头部类型词表补 `m384`，能力键说明补 `kl/aeskle/widekl` 的取值来源。
    - `tools/cpus.dat`：`[isa]` 末尾追加 `kl`、`aeskle`（父 `kl`）、`widekl`（父 `aeskle`）；
      `tigerlake`、`alderlake`、`raptorlake` 的 isa 列表追加 `kl,aeskle,widekl`。
    - `tools/xref_access.dat`：追加 D4 的 8 行。
@@ -72,13 +69,9 @@ CLI 契约、诊断码与寄存器类均不变。
    - 只追加数据行与词汇条目；既有助记符、形式、字节、诊断码、寄存器类不变。
    - `TYPE_WORDS` 追加在末尾，既有枚举值与生成索引不位移。
    - 新增 3 个 ISA 键，能力掩码 84→87（仍在 128 位上限内）；既有型号闭包不变。
-   - 生成物：助记符 1647→1658、形式 3448→3459、类型词 88→89、能力键 84→87、
-     `insns.dat` 行数以实测为准（预计 +15）。
-   - 审计计数预期变化（候选 60→49、两侧都成功 1218→1229、未定 599 不变），
-     以重新生成的实测为准。
-4. **被否决的方案与理由**：见 ADR-0158 §4——只加两个键、单键加代码特判、
-   复用 `m`/`m512`、虚构显式 `xmm0`、新编码种类、照 NASM 放宽宽度、按 NASM 挂型号、
-   顺带挂 `sapphirerapids`、本批做 AMX。
+   - 生成物：助记符 1647→1658、形式 3448→3459、类型词 88→89、能力键 84→87、`insns.dat` 行数以实测为准（预计 +15）。
+   - 审计计数预期变化（候选 60→49、两侧都成功 1218→1229、未定 599 不变），以重新生成的实测为准。
+4. **被否决的方案与理由**：见 ADR-0158 §4——只加两个键、单键加代码特判、复用 `m`/`m512`、虚构显式 `xmm0`、新编码种类、照 NASM 放宽宽度、按 NASM 挂型号、顺带挂 `sapphirerapids`、本批做 AMX。
 5. **验证方式**
    - 期望字节来源：ADR-0158 §2 的 NASM 3.02 表；iced-x86 1.22 的 `Code` 4283～4293。
    - 单测正例：两种 `encodekey` 宽度与 `r8d/r9d`、`loadiwkey` 高位寄存器、
@@ -117,8 +110,7 @@ CLI 契约、诊断码与寄存器类均不变。
 ## 明确禁止
 
 - 不得手改 `src/lang_insn_tables.h` 或 `src/lang_cpu_tables.h`；只能跑生成器。
-- 不得改动 `src/lang_asm.c`、`src/lang_disasm.c`、`src/lang_insn_tables.c`：
-  本批按方案不需要 C 代码改动；若实现中发现必须改，先停下改方案。
+- 不得改动 `src/lang_asm.c`、`src/lang_disasm.c`、`src/lang_insn_tables.c`：本批按方案不需要 C 代码改动；若实现中发现必须改，先停下改方案。
 - 不得改动既有 AES-NI/VAES/PCLMUL 数据行或诊断码。
 - 不得给 `m384` 增加符号/重定位特判；内存寻址走既有路径。
 - 不得把 `aeskle` 并入 `kl`，或因 NASM 行为放宽宽度前缀校验。
@@ -134,8 +126,7 @@ CLI 契约、诊断码与寄存器类均不变。
 
 ### 绿阶段
 
-- 加 11 行数据、8 行 xref、3 个键与 3 个型号行、`m384` 类型词；
-  重新生成两个头文件；`python tools/check_insn_tables.py` 通过。
+- 加 11 行数据、8 行 xref、3 个键与 3 个型号行、`m384` 类型词；重新生成两个头文件；`python tools/check_insn_tables.py` 通过。
 
 ### 验证
 
@@ -147,19 +138,12 @@ CLI 契约、诊断码与寄存器类均不变。
 
 ## 实际改动 / 偏离项
 
-- 实际与方案一致：11 行数据、`m384`、3 个键、3 个型号行、8 条 xref、17 条 DecCase、
-  18 条汇编正例 + 4 条能力正例与 10 条负例、16 条矩阵用例；`lang_asm.c` / `lang_disasm.c` 零改动。
-- **偏离 1（白名单）**：`docs/syntax-v0.1.md` 追加 `kl`/`aeskle`/`widekl` 的键名说明并升版
-  1.44→1.45。原因是 CTest `doc_cpu_names` 要求每个 `[isa]` 键都在语法规范中出现；属本批
-  直接产生的机械同步，未改语义。
-- **偏离 2（显示名）**：`kl` 的显示名取 `KeyLocker`（无空格）。`cpus.dat` 的列以空白分隔，
-  `Key Locker` 会被解析成额外列；诊断文案实际为 `requires KeyLocker and AESKLE`。
-- **偏离 3（负例写法）**：`m384` 的宽度负例用 `qword [rax]`，不用 `oword [rax]`。
-  `oword` 不是本仓词法层的宽度关键字（会先报 `unexpected token '['`）；`qword` 与 48 字节
-  不符，实测报 `AS235`（`48-byte memory operand`）。
+- 实际与方案一致：11 行数据、`m384`、3 个键、3 个型号行、8 条 xref、17 条 DecCase、18 条汇编正例 + 4 条能力正例与 10 条负例、16 条矩阵用例；`lang_asm.c` / `lang_disasm.c` 零改动。
+- **偏离 1（白名单）**：`docs/syntax-v0.1.md` 追加 `kl`/`aeskle`/`widekl` 的键名说明并升版 1.44→1.45。原因是 CTest `doc_cpu_names` 要求每个 `[isa]` 键都在语法规范中出现；属本批直接产生的机械同步，未改语义。
+- **偏离 2（显示名）**：`kl` 的显示名取 `KeyLocker`（无空格）。`cpus.dat` 的列以空白分隔，`Key Locker` 会被解析成额外列；诊断文案实际为 `requires KeyLocker and AESKLE`。
+- **偏离 3（负例写法）**：`m384` 的宽度负例用 `qword [rax]`，不用 `oword [rax]`。`oword` 不是本仓词法层的宽度关键字（会先报 `unexpected token '['`）；`qword` 与 48 字节不符，实测报 `AS235`（`48-byte memory operand`）。
 - **偏离 4（型号）**：`sapphirerapids` 未挂键，按 ADR-0158 §6 等数据表证据，不按代号推断。
-- **取证限制**：矩阵 `tc216-*` 的红阶段未单独采集（实现前未运行该脚本），绿阶段全量
-  1166 条已覆盖且不符 0；红阶段证据为两个单测套件（25 条 FAIL、17/7149）。
+- **取证限制**：矩阵 `tc216-*` 的红阶段未单独采集（实现前未运行该脚本），绿阶段全量 1166 条已覆盖且不符 0；红阶段证据为两个单测套件（25 条 FAIL、17/7149）。
 
 ## DoD
 

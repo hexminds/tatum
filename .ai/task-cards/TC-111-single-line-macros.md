@@ -15,13 +15,9 @@ related_inv: [INV-01]
 
 ## 目标
 
-把 `nasm_macro_matrix` 里**静默错字节**与「单行宏家族」的缺口清零：
-18 条 `diff` 中 17 条在这一卡，另有 `%defalias` 家族与字符串指令共 12 条 `gap`。
-判据沿用 ADR-0074：与 nasm 3.02 **逐字节相同**，`EXPECT` 表同步删登记项。
+把 `nasm_macro_matrix` 里**静默错字节**与「单行宏家族」的缺口清零：18 条 `diff` 中 17 条在这一卡，另有 `%defalias` 家族与字符串指令共 12 条 `gap`。判据沿用 ADR-0074：与 nasm 3.02 **逐字节相同**，`EXPECT` 表同步删登记项。
 
-收口结果：矩阵 **130 条 38 same / 18 diff / 73 gap** →
-**136 条 63 same / 13 diff / 59 gap / 1 nasm_err**（新增 6 条用例登记本卡
-新钉住的口径）。5.3 单行宏 31 条 **29 same**、5.4 字符串指令 **7/7 same**。
+收口结果：矩阵 **130 条 38 same / 18 diff / 73 gap** → **136 条 63 same / 13 diff / 59 gap / 1 nasm_err**（新增 6 条用例登记本卡新钉住的口径）。5.3 单行宏 31 条 **29 same**、5.4 字符串指令 **7/7 same**。
 
 ## 依据
 
@@ -67,8 +63,7 @@ related_inv: [INV-01]
 - `nasm_macro_matrix`：136 条与 `EXPECT` 零不符；5.3 只剩 `define-greedy-modifier`
   一条 `gap`（卡在 `%count`，属 TC-113）。
 - CTest 280/280（Debug）；`unit_tests.py` 268；六道文档门禁全绿。
-- 新语义与 nasm 逐字节对拍：`%substr` 12 个数据点、`%[...]` 4 例、
-  `%?` 族 4 例、`%,` 2 例、别名链 5 例 —— 全部 `SAME`。
+- 新语义与 nasm 逐字节对拍：`%substr` 12 个数据点、`%[...]` 4 例、`%?` 族 4 例、`%,` 2 例、别名链 5 例 —— 全部 `SAME`。
 
 ## 不做（转后续卡）
 
@@ -79,9 +74,6 @@ related_inv: [INV-01]
 
 ## 留痕
 
-- `%[...]` 的「原地改 + 回扫」写错过一次（多展一层），改成构建式才对；
-  最终实现是直接 `pp_expand` 括号内切片。
-- `exec_source` 的字节级快路径（`!pp->line_changed` 直接吐原文）会掩盖改动，
-  新分支忘记置 `line_changed` 时现象是「看起来没命中」。
-- `PP` 新字段必须在 `pp_init()` 里初始化：`malloc` + 逐字段赋值，漏了读到
-  `0xCC`，表现为 `%aliases` 永远 off（`%aliases-off` 用例此前「通过」是假的）。
+- `%[...]` 的「原地改 + 回扫」写错过一次（多展一层），改成构建式才对；最终实现是直接 `pp_expand` 括号内切片。
+- `exec_source` 的字节级快路径（`!pp->line_changed` 直接吐原文）会掩盖改动，新分支忘记置 `line_changed` 时现象是「看起来没命中」。
+- `PP` 新字段必须在 `pp_init()` 里初始化：`malloc` + 逐字段赋值，漏了读到 `0xCC`，表现为 `%aliases` 永远 off（`%aliases-off` 用例此前「通过」是假的）。

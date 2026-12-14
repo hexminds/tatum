@@ -2,22 +2,15 @@
 
 ## 支持范围
 
-Tatum 目前处于持续开发阶段，不维护多版本支持矩阵。安全修复以
-`master` 最新构建为准；旧构建不承诺修复。
+Tatum 目前处于持续开发阶段，不维护多版本支持矩阵。安全修复以 `master` 最新构建为准；旧构建不承诺修复。
 
 ## 报告安全漏洞
 
-Tatum 的 GitHub 仓库当前是**私有库**。GitHub 只为**公开仓库**提供
-**Private vulnerability reporting**，所以本仓库的设置页没有该入口；
-这是平台限制，不是配置遗漏。
+Tatum 的 GitHub 仓库当前是**私有库**。GitHub 只为**公开仓库**提供 **Private vulnerability reporting**，所以本仓库的设置页没有该入口；这是平台限制，不是配置遗漏。
 
-请通过仓库所有者 GitHub 资料页公开的私密联系方式（邮箱或网站）报告，
-**不要**在 Issue、Discussions 或社交平台公开漏洞细节。如果你是已获
-授权的协作者，也可以在 **Security → Advisories** 中创建私密安全公告，
-再邀请报告者参与讨论。
+请通过仓库所有者 GitHub 资料页公开的私密联系方式（邮箱或网站）报告，**不要**在 Issue、Discussions 或社交平台公开漏洞细节。如果你是已获授权的协作者，也可以在 **Security → Advisories** 中创建私密安全公告，再邀请报告者参与讨论。
 
-如果未来仓库转为公开，会同步启用 Private vulnerability reporting，并把
-本节改为该入口。
+如果未来仓库转为公开，会同步启用 Private vulnerability reporting，并把本节改为该入口。
 
 报告尽量包含：
 
@@ -33,14 +26,10 @@ Tatum 的 GitHub 仓库当前是**私有库**。GitHub 只为**公开仓库**提
 - 使用问题、构建失败、功能建议：走 Discussions / Issues；
 - 文档错别字、失效链接：走 Issues；
 - 需要物理接触或已攻陷本机的攻击；
-- 第三方依赖或外部工具（NASM、iced-x86、Node、nginx）自身的漏洞：
-  请同时报告给对应上游。
+- 第三方依赖或外部工具（NASM、iced-x86、Node、nginx）自身的漏洞：请同时报告给对应上游。
 
 ## 处理方式
 
-维护者会尽力而为地确认、修复与协调披露，但**没有固定 SLA、没有赏金
-计划**。在修复发布前，请不要公开细节；如需协调披露时间，请在报告中
-说明。
+维护者会尽力而为地确认、修复与协调披露，但**没有固定 SLA、没有赏金计划**。在修复发布前，请不要公开细节；如需协调披露时间，请在报告中说明。
 
-安全问题不要走 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) 的行为举报
-渠道；两者用途不同。
+安全问题不要走 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) 的行为举报渠道；两者用途不同。

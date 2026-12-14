@@ -23,8 +23,7 @@ related_inv: [INV-01, INV-02, INV-03, INV-07]
 - `push word 0x1234` 等不再误报 `AS105`；
 - `push qword` 在 16/32 位报 `AS185`，`push dword` 在 64 位报 `AS281`。
 
-`-O2` 默认档的既有 `push`（无声明）字节不变；`-O0`/`-O1` 仍按 ADR-0213
-的档位规则（短形式只在 `-O1`+ 可选）。
+`-O2` 默认档的既有 `push`（无声明）字节不变；`-O0`/`-O1` 仍按 ADR-0213 的档位规则（短形式只在 `-O1`+ 可选）。
 
 ## 依据
 
@@ -37,9 +36,7 @@ related_inv: [INV-01, INV-02, INV-03, INV-07]
 
 ## 变更级别与理由
 
-L2：改变语言可见的编码字节（`0x66` 与立即数字段宽度）以及两条既有的
-静默接受路径（`push qword` 在 16/32 位、`push dword` 在 64 位改为报错）。
-需要 Accepted ADR。默认档的无声明写法字节不变，不属 L3。
+L2：改变语言可见的编码字节（`0x66` 与立即数字段宽度）以及两条既有的静默接受路径（`push qword` 在 16/32 位、`push dword` 在 64 位改为报错）。需要 Accepted ADR。默认档的无声明写法字节不变，不属 L3。
 
 ## 设计方案（编码前必填）
 
@@ -56,33 +53,19 @@ L2：改变语言可见的编码字节（`0x66` 与立即数字段宽度）以�
        `AS185`，`dword` 在 64 位报 `AS281`。
    - `src/diag_codes.def`：新增 `AS281`；重新生成
      `src/diag_codes_table.h` 与 `docs/diagnostics.md`。
-   - `tests/unit/test_lang_asm.c`：新增三模式 × 四声明的字节断言、
-     短/长形式与值域断言、两条拒收断言。
-   - `tests/compare_nasm/nasm_syntax_matrix.py`：新增 `tc302-*` 用例，
-     逐字节相同者默认 `same`；NASM 截断或 NASM 自身矛盾的写法登记
-     `gap:`；两侧都拒的登记 `nasm_err`。
+   - `tests/unit/test_lang_asm.c`：新增三模式 × 四声明的字节断言、短/长形式与值域断言、两条拒收断言。
+   - `tests/compare_nasm/nasm_syntax_matrix.py`：新增 `tc302-*` 用例，逐字节相同者默认 `same`；NASM 截断或 NASM 自身矛盾的写法登记 `gap:`；两侧都拒的登记 `nasm_err`。
    - 文档：ADR-0214（新）、ADR-0074 §4.2、ADR-0181 D6、ADR-0213 §6、
      `docs/adr/README.md`、`docs/syntax-v0.1.md`、
      `docs/design-insn-tables.md`、`docs/external-tools/nasm-bugs.md`
      （BUG-055）、`docs/development-status.md`、`docs/development-log.md`、
      `.ai/handoff-practices.md`、`.ai/sessions/`、本卡。
 
-2. **取向**：宽度声明对 `push imm` 是**操作数尺寸**，由数据行的 `STK`
-   旗标声明；编码器只按 `f->stk` 分支，不按助记符/操作码特判。`0x66`
-   仍由既有 `want_size_prefix()` 按最终 `width` 发射；值域仍走既有
-   `check_value()`，不引入 NASM 的静默截断。`qword` 的字段上限 32 位，
-   所以内部操作数宽度取 4，避免 `REX.W`。
+2. **取向**：宽度声明对 `push imm` 是**操作数尺寸**，由数据行的 `STK` 旗标声明；编码器只按 `f->stk` 分支，不按助记符/操作码特判。`0x66` 仍由既有 `want_size_prefix()` 按最终 `width` 发射；值域仍走既有 `check_value()`，不引入 NASM 的静默截断。`qword` 的字段上限 32 位，所以内部操作数宽度取 4，避免 `REX.W`。
 
-3. **兼容性与影响面**：无声明写法的字节、默认档产物、Golden 与既有
-   矩阵条目零变化；变化的是显式 `byte/word/dword/qword` 的字节，以及
-   `push qword`（16/32 位）与 `push dword`（64 位）从静默接受到报错。
-   `InsnForm` 增加一个零值安全的字段；形式数/助记符数/能力键数不变。
-   反汇编与往返不变（ADR-0214 D5）。
+3. **兼容性与影响面**：无声明写法的字节、默认档产物、Golden 与既有矩阵条目零变化；变化的是显式 `byte/word/dword/qword` 的字节，以及 `push qword`（16/32 位）与 `push dword`（64 位）从静默接受到报错。`InsnForm` 增加一个零值安全的字段；形式数/助记符数/能力键数不变。反汇编与往返不变（ADR-0214 D5）。
 
-4. **被否决的方案与理由**：见 ADR-0214 §4（按助记符特判、恢复
-   B16/B32/B64 三行、`qword` 直接用 width 8 发 `REX.W`、复制 NASM 的
-   `dword`-in-64 行为、本批连同反汇编一起做、用 `strict word` 表达
-   `0x66`）。
+4. **被否决的方案与理由**：见 ADR-0214 §4（按助记符特判、恢复 B16/B32/B64 三行、`qword` 直接用 width 8 发 `REX.W`、复制 NASM 的 `dword`-in-64 行为、本批连同反汇编一起做、用 `strict word` 表达 `0x66`）。
 
 5. **验证方式**：期望值全部来自 NASM 3.02 `-f bin` 实测（ADR-0214 §2）；
    逐字节核对用 `nasm_syntax_matrix.py` 与 `iced_check_8086`；数据表改动
@@ -129,16 +112,13 @@ L2：改变语言可见的编码字节（`0x66` 与立即数字段宽度）以�
     → 新增断言失败（`66` 缺失、`AS105`）。
   - `python tests/compare_nasm/nasm_syntax_matrix.py --tatum
     build/bin/Debug/tatum.exe --filter tc302` → 多数条目判 `tatum_err`。
-- 两趟一致性：符号立即数（`push dword sym` bits 16）两趟长度一致；
-  含符号时不做值域结论，由发射阶段兜底。
+- 两趟一致性：符号立即数（`push dword sym` bits 16）两趟长度一致；含符号时不做值域结论，由发射阶段兜底。
 
 ## 验收
 
 - [x] 红阶段：先写测试并看到失败（记录命令 + 失败数）
 - [x] 绿阶段：实现后相关测试全绿（记录命令 + 通过数）
-- [x] 按 `AGENTS.md` §2.2「指令数据行/编码表」与「编码器核心代码」两行
-      执行：重新生成 + `check_insn_tables.py` + 矩阵 + NASM/iced 逐字节核对 +
-      完整 Debug/Release CTest
+- [x] 按 `AGENTS.md` §2.2「指令数据行/编码表」与「编码器核心代码」两行执行：重新生成 + `check_insn_tables.py` + 矩阵 + NASM/iced 逐字节核对 + 完整 Debug/Release CTest
 - [x] `diag_codes_check` 通过（新增 `AS281` 有调用点、文档同步）
 - [x] 反汇编既有用例零回退；无新增编译警告
 - [x] 受控文档已升版且本卡只做一轮 `+0.1`
@@ -176,10 +156,8 @@ L2：改变语言可见的编码字节（`0x66` 与立即数字段宽度）以�
   - `tests/unit/test_lang_asm.c`：29 条新断言；`nasm_syntax_matrix.py`：
     25 条 `tc302-*`。
 - **偏离项**：
-  - 白名单未列 `tests/check_insn_tables.py`；最终通过把 `stk` 放进尾部
-    条件初始化器，未改该脚本。
-  - `push strict word`（默认方言）仍不产生 `0x66`：`strict` 只约束字段
-    宽度，属既有行为，本批未动（ADR-0214 D5 的留白同源）。
+  - 白名单未列 `tests/check_insn_tables.py`；最终通过把 `stk` 放进尾部条件初始化器，未改该脚本。
+  - `push strict word`（默认方言）仍不产生 `0x66`：`strict` 只约束字段宽度，属既有行为，本批未动（ADR-0214 D5 的留白同源）。
 - **验收**：
   - 红阶段：`test_lang_asm` 29 项失败；矩阵 `tc302-*` 21 条不符。
   - 绿阶段：`test_lang_asm` **14615** checks；矩阵 **2269** 条

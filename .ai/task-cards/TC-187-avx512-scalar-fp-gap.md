@@ -13,8 +13,7 @@ adr: ADR-0131
 
 ## 状态
 
-Confirmed（2026-11-30，用户在方案确认卡片上选定
-「确认并开始实现（含 BUG-037）」）
+Confirmed（2026-11-30，用户在方案确认卡片上选定「确认并开始实现（含 BUG-037）」）
 
 ## 目标
 
@@ -42,9 +41,7 @@ Confirmed（2026-11-30，用户在方案确认卡片上选定
 
 ## 变更级别与理由
 
-L2：新增 6 个语言可见的助记符并改变生成物内容；按
-`change-control.md` §1 与 ADR-0115 D5「补码须另开 ADR/TC」，须有
-Accepted ADR。BUG-037 本身是 L0 修正，随本卡记录并按数据行验证矩阵执行。
+L2：新增 6 个语言可见的助记符并改变生成物内容；按 `change-control.md` §1 与 ADR-0115 D5「补码须另开 ADR/TC」，须有 Accepted ADR。BUG-037 本身是 L0 修正，随本卡记录并按数据行验证矩阵执行。
 
 ## 设计方案（编码前必填）
 
@@ -55,29 +52,16 @@ Accepted ADR。BUG-037 本身是 L0 修正，随本卡记录并按数据行验�
    - `src/lang_insn_tables.h`：重新生成（形式 2582 → 2588、助记符
      1290 → 1296）；不手改。
    - `tests/compare_nasm/nasm_syntax_matrix.py`：约 18 条 `same`。
-   - `tests/unit/test_lang_asm.c`：六行逐字节、`disp8×4/8`、掩码/零合并、
-     高位寄存器、失败路径与 BUG-037 回归。
+   - `tests/unit/test_lang_asm.c`：六行逐字节、`disp8×4/8`、掩码/零合并、高位寄存器、失败路径与 BUG-037 回归。
    - `tests/unit/test_lang_disasm.c`：新增编码的渲染断言 + 整段往返。
    - `.ai/bug-log.md`：追加 BUG-037。
    - 文档：ADR-0131 与索引、`design-insn-tables.md` 批次记录、
      `development-status.md`、`development-log.md`、roadmap、本卡、
      交接记录。
-2. **取向**：全部行为由数据行驱动，不在 C 代码里特判助记符；三组标量
-   用显式 `xmm` + `xmm/m32|m64` + `LIG` + 元素字节元组；`vgetmant` 标量
-   用 `0F3A:27`；`vfpclass` 用 `k` 目的且不加 `NDS`。生成器、编码器、
-   反汇编器均不改。
-3. **兼容性与影响面**：既有 2582 个形式的字节除 BUG-037 两条外零变化；
-   新增行只增长生成表；不新增扩展键，CPU 表与位序不变；不改诊断码、
-   CLI 与语法。BUG-037 修正使 `vrcp28sd`/`vrsqrt28sd` 的 `disp8` 比例由
-   4 变 8，与 NASM/iced 一致。
-4. **被否决的方案与理由**：见 ADR-0131 §3——`vgetmantss/sd` 复用 `26`、
-   六行统一用 `vzx`、给 `vfpclassss/sd` 加 `NDS`、用 `T1`、保留
-   `vrcp28sd` 的 `T4`、同批补 `vroundss/sd`、扩展审计模板、匹配器特判。
-5. **验证方式**：NASM 3.02 与 iced-x86 实测字节（ADR-0131 §1 表）；
-   矩阵约 18 条逐字节相同；单测覆盖 6 行与四条口径的负例；反汇编整段
-   往返；BUG-037 的 `[rax+8]`→`01`、`[rax+64]`→`08`；审计 `--check`
-   计数不变（1019/259/599）；`check_insn_tables.py` 通过；Debug/Release
-   CTest 全绿、构建零 warning。
+2. **取向**：全部行为由数据行驱动，不在 C 代码里特判助记符；三组标量用显式 `xmm` + `xmm/m32|m64` + `LIG` + 元素字节元组；`vgetmant` 标量用 `0F3A:27`；`vfpclass` 用 `k` 目的且不加 `NDS`。生成器、编码器、反汇编器均不改。
+3. **兼容性与影响面**：既有 2582 个形式的字节除 BUG-037 两条外零变化；新增行只增长生成表；不新增扩展键，CPU 表与位序不变；不改诊断码、CLI 与语法。BUG-037 修正使 `vrcp28sd`/`vrsqrt28sd` 的 `disp8` 比例由 4 变 8，与 NASM/iced 一致。
+4. **被否决的方案与理由**：见 ADR-0131 §3——`vgetmantss/sd` 复用 `26`、六行统一用 `vzx`、给 `vfpclassss/sd` 加 `NDS`、用 `T1`、保留 `vrcp28sd` 的 `T4`、同批补 `vroundss/sd`、扩展审计模板、匹配器特判。
+5. **验证方式**：NASM 3.02 与 iced-x86 实测字节（ADR-0131 §1 表）；矩阵约 18 条逐字节相同；单测覆盖 6 行与四条口径的负例；反汇编整段往返；BUG-037 的 `[rax+8]`→`01`、`[rax+64]`→`08`；审计 `--check` 计数不变（1019/259/599）；`check_insn_tables.py` 通过；Debug/Release CTest 全绿、构建零 warning。
 
 ## 允许改动的文件（白名单）
 
@@ -119,9 +103,7 @@ Accepted ADR。BUG-037 本身是 L0 修正，随本卡记录并按数据行验�
   - `tests/compare_nasm/nasm_syntax_matrix.py`：约 18 条，默认 `same`；
     `vfixupimmss/sd` 的三操作数简写各一条；`vgetmantss/sd` 的三操作数
     简写**不入矩阵**（NASM 拒收，见 ADR-0131 D4）。
-- 红阶段命令与预期失败：先加矩阵与单测用例，跑
-  `ctest -C Release -R "nasm_syntax_matrix|test_lang_asm|test_lang_disasm"`
-  预期新增助记符报 `AS121`、BUG-037 的回归用例字节不符而失败。
+- 红阶段命令与预期失败：先加矩阵与单测用例，跑 `ctest -C Release -R "nasm_syntax_matrix|test_lang_asm|test_lang_disasm"` 预期新增助记符报 `AS121`、BUG-037 的回归用例字节不符而失败。
 - 失败路径：
   - `vfixupimmss xmm0, xmm1, xmm2`（缺 imm8）；
   - `vfixupimmss xmm0, xmm1, qword [rax], 3`（内存宽度错）；
@@ -173,11 +155,6 @@ Accepted ADR。BUG-037 本身是 L0 修正，随本卡记录并按数据行验�
 | `docs/plan/roadmap.md` / `docs/development-status.md` / `docs/development-log.md` | P20 第十一批、快照与编年；0.117 / 2.85 / 0.267 | 流程 |
 | `.ai/sessions/SESSION-20261130-27.md` | 本轮交接记录 | 流程 |
 
-**红/绿证据**：红阶段（数据行未加、元组未改）`test_lang_asm` 33 项、
-`test_lang_disasm` 10 项、`nasm_syntax_matrix` 失败；实现后三项全绿，
-单测 9567 / 2404 checks，矩阵 414 条（392 条逐字节相同、不符 0）。
+**红/绿证据**：红阶段（数据行未加、元组未改）`test_lang_asm` 33 项、`test_lang_disasm` 10 项、`nasm_syntax_matrix` 失败；实现后三项全绿，单测 9567 / 2404 checks，矩阵 414 条（392 条逐字节相同、不符 0）。
 
-**偏离项**：无。审计计数不变（1019/259/599）——模板集不含 `k` 目的与
-标量 imm8 形态，NASM 对所有模板都失败，六个助记符仍记「未定」；已写入
-ADR-0131 D6 与 §4。`vgetmantss/sd` 的三操作数简写在 tatum 下被通用省略
-规则接受、NASM 3.02 拒收，登记为已知超集（ADR-0131 D4）。
+**偏离项**：无。审计计数不变（1019/259/599）——模板集不含 `k` 目的与标量 imm8 形态，NASM 对所有模板都失败，六个助记符仍记「未定」；已写入 ADR-0131 D6 与 §4。`vgetmantss/sd` 的三操作数简写在 tatum 下被通用省略规则接受、NASM 3.02 拒收，登记为已知超集（ADR-0131 D4）。

@@ -19,8 +19,8 @@ source_of_truth: false
 
 ### 1.1 NASM 3.02 `-g` 的非 ELF 路径实测
 
-源 `a64.asm` = `bits 64 / section .text / global _start / _start: mov eax,1; ret /
-section .data / dq 0x1234`，32 位版对应 `bits 32` + `dd`。
+源 `a64.asm` = `bits 64 / section .text / global _start / _start: mov eax,1; ret /section .data / dq 0x1234`，
+32 位版对应 `bits 32` + `dd`。
 `nasm -f <fmt> -g` 与无 `-g` 对比（Python 直读 COFF/Mach-O 节表）：
 
 | 格式 | 无 `-g` | `-g` 新增 | 备注 |

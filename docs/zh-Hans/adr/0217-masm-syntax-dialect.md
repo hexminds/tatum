@@ -18,25 +18,25 @@ source_of_truth: true
   `src/lang_asm.c`、`src/lang_asm_directive.c`、`src/lang_asm_data.c`、
   `src/lang_asm_symbol.c`、`src/lang_asm_eval.c`、`src/lang_asm_output.c`、
   `src/diag_codes.def`、`tests/unit/`、`docs/`
-- **相关**：ADR-0162（`--syntax asm86` 先例与白名单）、ADR-0163
-  （`--compat asm86-v2`）、ADR-0074（`--syntax nasm` 形态）、ADR-0002
-  （首匹配与数据行序）、AGENTS.md §5（L2 需 ADR）
+- **相关**：ADR-0162（`--syntax asm86` 先例与白名单）、
+  ADR-0163（`--compat asm86-v2`）、ADR-0074（`--syntax nasm` 形态）、
+  ADR-0002（首匹配与数据行序）、AGENTS.md §5（L2 需 ADR）
 
 ## 1. 背景与问题
 
-`--syntax asm86` 是 ADR-0162 为 IBM 5150 BIOS 引入的**冻结子集**：只实现
-`PCBIOS.ASM` 用到的构造，并要求 `-f bin` 与 16 位。它不是通用 MASM 方言：
+`--syntax asm86` 是 ADR-0162 为 IBM 5150 BIOS 引入的**冻结子集**：
+只实现 `PCBIOS.ASM` 用到的构造，并要求 `-f bin` 与 16 位。它不是通用 MASM 方言：
 
 - 用户输入 `--syntax masm` 时，CLI 直接报 `CL001`
   （`expected 'tatum', 'nasm' or 'asm86'`）；
 - `.MODEL`、宏、条件汇编、`INCLUDE`、`SEG`/`TYPE` 运算符、
   `n DUP(初值)`、`ALIGN`/`EVEN` 等常见 MASM 构造均不可用；
-- 符号名大小写不敏感是 ADR-0162 D1 的承诺，但实现只在助记符/寄存器/
-  伪指令层面使用 `strcasecmp`，标签与 `EQU` 仍是 `strcmp`。
+- 符号名大小写不敏感是 ADR-0162 D1 的承诺，
+  但实现只在助记符/寄存器/ 伪指令层面使用 `strcasecmp`，标签与 `EQU` 仍是 `strcmp`。
 
-用户已确认：新增**独立方言** `--syntax masm`，首批只做「基础兼容批」，
-并支持 16/32/64 位；不把 `asm86` 改名为 `masm`，也不在本批实现宏、
-条件汇编、`.MODEL` 与简化段。
+用户已确认：新增**独立方言** `--syntax masm`，
+首批只做「基础兼容批」，并支持 16/32/64 位；
+不把 `asm86` 改名为 `masm`，也不在本批实现宏、条件汇编、`.MODEL` 与简化段。
 
 ## 2. 决策
 
@@ -44,18 +44,18 @@ source_of_truth: true
 
 - `TATUM_SYNTAX_MASM = 3`，CLI 取值 `masm`；
   `--syntax <tatum|nasm|asm86|masm>`，默认仍是 `tatum`。
-- `masm` 复用 `asm86` 的词法/表达式/操作数与绝对段语义内核，但两者是
-  **不同方言**：`asm86` 的行为（16 位、`-f bin`、白名单、诊断）保持不变。
+- `masm` 复用 `asm86` 的词法/表达式/操作数与绝对段语义内核，
+  但两者是 **不同方言**：`asm86` 的行为（16 位、`-f bin`、白名单、诊断）保持不变。
 - 内部标志分为两层：
-  - `Asm.asm86`：方言族标记，`asm86` 与 `masm` 都为真，控制
-    `;` 注释、数字后缀、`OFFSET`/`NOT`、裸数据符号=内存、`SEGMENT AT`
-    等共享语义；
-  - `Asm.masm`：扩展方言标记，只在 `--syntax masm` 时为真，控制本 ADR
-    D3 的新增构造与 AS282 诊断。
+  - `Asm.asm86`：方言族标记，`asm86` 与 `masm` 都为真，
+    控制 `;` 注释、数字后缀、`OFFSET`/`NOT`、
+    裸数据符号=内存、`SEGMENT AT` 等共享语义；
+  - `Asm.masm`：扩展方言标记，只在 `--syntax masm` 时为真，
+    控制本 ADR D3 的新增构造与 AS282 诊断。
 - `--compat asm86|asm86-v2` 与 `--rom-size/--rom-fill/--rom-checksum`
   与 `masm` 正交：前者允许，后者要求 `masm + -f bin`。
-- `masm` **本批仍只允许 `-f bin`**（`CL006`），与 `asm86` 相同；对象
-  格式、`SEGMENT` 无 `AT` 的链接器模型留给后续批次。
+- `masm` **本批仍只允许 `-f bin`**（`CL006`），
+  与 `asm86` 相同；对象格式、`SEGMENT` 无 `AT` 的链接器模型留给后续批次。
 
 ### D2 位宽：16/32/64 位由格式与处理器伪指令共同决定
 
@@ -71,16 +71,16 @@ source_of_truth: true
 
 - `.8086` / `.186` / `.286`：切到 16 位，不产生字节；
 - `.386` / `.486` / `.586` / `.686`：切到 32 位，不产生字节；
-- `bits 16|32|64`：作为 Tatum 扩展继续可用，规则与默认方言的
-  `asm_bits()` 相同（格式要求优先，冲突报既有诊断）。
+- `bits 16|32|64`：作为 Tatum 扩展继续可用，
+  规则与默认方言的 `asm_bits()` 相同（格式要求优先，冲突报既有诊断）。
 
-`asm86` 的「强制 16 位」不变；`masm` 的默认 16 位只影响未写处理器
-伪指令的 `-f bin` 源。
+`asm86` 的「强制 16 位」不变；
+`masm` 的默认 16 位只影响未写处理器伪指令的 `-f bin` 源。
 
 ### D3 首批新增构造（白名单）
 
-在 `asm86` 白名单之上增加以下构造；其余 MASM 构造报 `AS282`，带源位置，
-不静默：
+在 `asm86` 白名单之上增加以下构造；
+其余 MASM 构造报 `AS282`，带源位置，不静默：
 
 | 类别 | 新增 | 语义 |
 | --- | --- | --- |
@@ -114,13 +114,13 @@ source_of_truth: true
 
 ### D5 诊断与契约
 
-- 新增 `AS282`（error）：MASM 子集不支持的语句/修饰词；重生成
-  `src/diag_codes_table.h`、`docs/diagnostics.md` 与诊断覆盖率门禁。
-- `--syntax` 取值、`--compat` 与 `--rom-*` 的组合规则属于 CLI 公开契约
-  （INV-07）：同步 usage、帮助 Golden、`syntax-v0.1.md`、
+- 新增 `AS282`（error）：MASM 子集不支持的语句/修饰词；
+  重生成 `src/diag_codes_table.h`、`docs/diagnostics.md` 与诊断覆盖率门禁。
+- `--syntax` 取值、`--compat` 与 `--rom-*` 的组合规则属于 CLI 公开契约（INV-07）：
+  同步 usage、帮助 Golden、`syntax-v0.1.md`、
   `keywords.md`、`guide-user-manual.md`。
-- 默认方言与 `--syntax nasm` 的字节、符号值与诊断不变；`asm86` 只增加
-  大小写不敏感查找（同拼写源产物零变化）。
+- 默认方言与 `--syntax nasm` 的字节、符号值与诊断不变；
+  `asm86` 只增加大小写不敏感查找（同拼写源产物零变化）。
 
 ## 3. 被否决的方案与理由
 
@@ -136,19 +136,19 @@ source_of_truth: true
 
 **正面**
 
-- `--syntax masm` 从「不存在」变为可用的独立方言，覆盖常见 16/32/64 位
-  MASM 语法骨架；`asm86` 的逐字节验收不受影响。
+- `--syntax masm` 从「不存在」变为可用的独立方言，
+  覆盖常见 16/32/64 位 MASM 语法骨架；`asm86` 的逐字节验收不受影响。
 - 大小写不敏感补齐 ADR-0162 D1 的承诺，消除规范与实现的漂移。
 - 新增构造集中在 `asm86_stmt` 的 `a->masm` 分支，默认/nasm 路径零改动。
 
 **负面 / 风险**
 
-- `masm` 仍不是完整 MASM：宏、条件汇编、`.MODEL` 与链接器模型缺失，
-  必须明确标注「首批」。
+- `masm` 仍不是完整 MASM：宏、条件汇编、
+  `.MODEL` 与链接器模型缺失，必须明确标注「首批」。
 - `SEG/TYPE/LENGTH/SIZE` 的语义按本 ADR 收窄（`SEG` 仅绝对段），
   与完整 MASM 有差异，需在 `syntax-v0.1.md` 写清。
-- 大小写不敏感会改变 `asm86` 的重复定义判定；仅大小写不同的符号从
-  「两个符号」变为「`SY001`」，属于有意的行为修正。
+- 大小写不敏感会改变 `asm86` 的重复定义判定；
+  仅大小写不同的符号从「两个符号」变为「`SY001`」，属于有意的行为修正。
 - 新增诊断码与帮助文本需要同步 Golden 与诊断覆盖率门禁。
 
 ## 5. 复审触发条件
@@ -163,6 +163,6 @@ source_of_truth: true
 - 用户 2026-12-10 的选择：独立扩展方言、基础兼容批、16/32/64 位。
 - ADR-0162 §D1/D2（asm86 词法与白名单）、ADR-0163（`--compat` 正交）、
   ADR-0074（`--syntax` 形态）。
-- `docs/comparison/masm-matching-model-2026-11.md`（MASM 的尺寸门与
-  运算符行为取证）。
+- `docs/comparison/masm-matching-model-2026-11.md`（MASM
+  的尺寸门与运算符行为取证）。
 - AGENTS.md §5 L2 与 INV-01/INV-07。

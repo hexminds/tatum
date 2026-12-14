@@ -162,8 +162,8 @@ parameter count in %macro`。
 | Tatum 拒绝 | 752（13.5%） | 1,128（20.3%） |
 | 该位宽下本就不合法（NASM 也拒） | 1,260（22.7%） | 17（0.3%） |
 
-`bits 32` 的 `nasm_reject` 偏多，是因为探针把两套源码混在一起抽行，64 位独有的写法在 `bits 32` 下本来就编不过（NASM 报 `instruction not supported in 32-bit
-mode`），不是 Tatum 的问题。把「两边都能编」当分母：
+`bits 32` 的 `nasm_reject` 偏多，是因为探针把两套源码混在一起抽行，64 位独有的写法在 `bits 32` 下本来就编不过（NASM
+报 `instruction not supported in 32-bitmode`），不是 Tatum 的问题。把「两边都能编」当分母：
 
 | 判据 | bits 32 | bits 64 |
 | --- | --- | --- |

@@ -21,16 +21,12 @@ related_inv: INV-01, INV-02, INV-03, INV-04, INV-05
 `vcvtusi2sd/ss`、`vpandnd` 的 **119** 条 `reject` 全部转为逐字节相同：
 
 - **55 个新数据表助记符**，共 **89 行**（含广播与 128/256/512 分档）。
-- **64 个 `vpcmp<谓词><整数类型>` 源码层别名**，映射到 8 个基础
-  `vpcmp{b,w,d,q,ub,uw,ud,uq}` 加固定 `imm8`。
-- **4 条 VEX 化 SSE4.2**：`vpcmpestri/m`、`vpcmpistri/m`。普查把
-  `vpcmp*` 前缀统一计入 76 条，故一并收口；它们不是 AVX-512。
+- **64 个 `vpcmp<谓词><整数类型>` 源码层别名**，映射到 8 个基础 `vpcmp{b,w,d,q,ub,uw,ud,uq}` 加固定 `imm8`。
+- **4 条 VEX 化 SSE4.2**：`vpcmpestri/m`、`vpcmpistri/m`。普查把 `vpcmp*` 前缀统一计入 76 条，故一并收口；它们不是 AVX-512。
 
 ## 依据
 
-- 普查报告 §4、§4.2；2026-12-03 用
-  `temp/probes/insn_census.json` 按前缀过滤得 **119 条 `reject`**
-  （64 条谓词别名 + 55 条数据行助记符），与 `same` 集合无交集。
+- 普查报告 §4、§4.2；2026-12-03 用 `temp/probes/insn_census.json` 按前缀过滤得 **119 条 `reject`**（64 条谓词别名 + 55 条数据行助记符），与 `same` 集合无交集。
 - NASM 3.02 实测（`bits 64`，2026-12-03）：
 
   | 源码 | NASM 字节 |
@@ -91,8 +87,7 @@ related_inv: INV-01, INV-02, INV-03, INV-04, INV-05
   - `vptestm/n*`：`k,vzx,vzx/mvzx`；`vptestnmd/mq` 各加一条广播行。
   - `vperm*`、`vblendm*`、`vpblendm*`、`vpabsq`、`vpmin/max q`、
     `vpshufbitqmb`、`vpandnd`：`vzx` 形式 + 对应广播行。
-  - `vshuff32x4/64x2`：只写 `ymm`/`zmm` 两档（SDM 无 128 位形式），
-    每档一条寄存器/内存行 + 一条广播行。
+  - `vshuff32x4/64x2`：只写 `ymm`/`zmm` 两档（SDM 无 128 位形式），每档一条寄存器/内存行 + 一条广播行。
   - `vbroadcastf32x2/f64x2/i32x2/i64x2/f32x4/i32x4`：`ymm`/`zmm`
     （`i32x2` 三档）；`f32x8/i32x8/f64x4/i64x4` 只有 `zmm`；
     `vbroadcastf128/i128` 是 VEX 256 位旧形式。
@@ -109,45 +104,29 @@ related_inv: INV-01, INV-02, INV-03, INV-04, INV-05
 - `src/lang_asm_internal.h`：声明 `int_cmp_alias_parse()`。
 - `src/lang_asm_encode.c`：在 `insn_db_lookup(mn)` 失败之后、手写分派
   之前调用别名解析。
-- `src/lang_asm_names.c` 的 `lang_is_mnemonic()`：把新解析器纳入只读
-  名字判定（显示层配色复用）。
+- `src/lang_asm_names.c` 的 `lang_is_mnemonic()`：把新解析器纳入只读名字判定（显示层配色复用）。
 - 生成物（只重新生成）：`src/lang_insn_tables.h`、
   `tools/nasm_unimplemented.dat`、`src/lang_asm_reserved.h`。
 
 ### 2. 取向
 
-- **别名必须排在数据表查找之后**。`vpcmpeqb`/`vpcmpgt{b,w,d,q}` 与
-  别名同形，若先解析别名会被错编成 `0F3A 3E/3F` 形式；表查优先保证
-  这些既有基础行仍走 `0F 74/64` 等原编码。别名解析只处理表查落空的名字。
-- **64 个别名不写数据行**。它们是 NASM 对基础指令加固定 imm8 的
-  源码层名字；用解析表映射，避免复制编码定义（INV-01/INV-03）。
-- **不新增类型词、元组或生成器分支**。89 行全部使用既有
-  `vzx`/`mvzx`/`m32bcst`/`m64bcst`/`xmm/m64`/`m128`/`m256`/`T4`/
-  `T8`/`T16`/`T32`/`TFV`。128 位内存广播用 `T16`、256 位用 `T32`，
-  64 位源用 `T8`，不按元素个数误用 `T4`。
-- **只写 SDM 存在的位宽档**。`vshuff32x4/64x2` 与 `vbroadcast*X2/X4/X8`
-  用显式 `ymm`/`zmm`，不用 `vzx`，以免多收 128 位形式；其余用 `vzx`
-  并由 `enc_insn_db` 的既有 128/256 位 `avx512vl` 检查自动门控。
+- **别名必须排在数据表查找之后**。`vpcmpeqb`/`vpcmpgt{b,w,d,q}` 与别名同形，若先解析别名会被错编成 `0F3A 3E/3F` 形式；表查优先保证这些既有基础行仍走 `0F 74/64` 等原编码。别名解析只处理表查落空的名字。
+- **64 个别名不写数据行**。它们是 NASM 对基础指令加固定 imm8 的源码层名字；用解析表映射，避免复制编码定义（INV-01/INV-03）。
+- **不新增类型词、元组或生成器分支**。89 行全部使用既有 `vzx`/`mvzx`/`m32bcst`/`m64bcst`/`xmm/m64`/`m128`/`m256`/`T4`/`T8`/`T16`/`T32`/`TFV`。128 位内存广播用 `T16`、256 位用 `T32`，64 位源用 `T8`，不按元素个数误用 `T4`。
+- **只写 SDM 存在的位宽档**。`vshuff32x4/64x2` 与 `vbroadcast*X2/X4/X8` 用显式 `ymm`/`zmm`，不用 `vzx`，以免多收 128 位形式；其余用 `vzx` 并由 `enc_insn_db` 的既有 128/256 位 `avx512vl` 检查自动门控。
 - **不改 `cpus.dat`**：`avx512f/bw/dq/vl/vbmi/bitalg/cd` 与 `avx`/`avx2`
   均已存在，无新键，故 `--show-config` 与 `keywords.md` §7 不变。
-- **行序**：新行紧跟同族既有行；同一助记符先写寄存器/内存行，再写
-  广播行，保持首匹配语义（INV-04）。既有行一字不改。
+- **行序**：新行紧跟同族既有行；同一助记符先写寄存器/内存行，再写广播行，保持首匹配语义（INV-04）。既有行一字不改。
 
 ### 3. 兼容性与影响面
 
-- 只新增形式与名字；不改既有助记符的接受面、字节、首匹配顺序、
-  CLI 契约或诊断码。既有 Golden 与对象输出不应变化。
-- 新增编码会让此前落到 `db` 的 EVEX/VEX 字节被正常反汇编；这是
-  预期变化，反汇编器与汇编器共用同一数据表（ADR-0053）。
-- 64 个别名只在源码层接受；反汇编仍输出基础助记符
-  （`vpcmpb ... , 0` 等），与 `vcmpeq_oq*`/FMA 别名先例一致。
+- 只新增形式与名字；不改既有助记符的接受面、字节、首匹配顺序、CLI 契约或诊断码。既有 Golden 与对象输出不应变化。
+- 新增编码会让此前落到 `db` 的 EVEX/VEX 字节被正常反汇编；这是预期变化，反汇编器与汇编器共用同一数据表（ADR-0053）。
+- 64 个别名只在源码层接受；反汇编仍输出基础助记符（`vpcmpb ... , 0` 等），与 `vcmpeq_oq*`/FMA 别名先例一致。
 - 别名受 `vpcmp*` 基础行的 CPU 门控约束（`avx512f`/`avx512bw`），
   不另立键。
-- `nasm_unimplemented.dat` 会减少 55 条（4 条 `vpcmpestr*` 与 51 条
-  新增数据行名）；64 个别名按 `vcmpeq_oqps` 先例仍留在保留表。
-- 已知但不在本卡：`vpcmpeqq`、`vpcmpgtd/q`、`vptestmd/mq` 的
-  广播行 NASM 允许而本仓未登记（普查按寄存器形式已判 `same`）。
-  本卡不加，避免改动既有助记符的接受面；需要时另开卡。
+- `nasm_unimplemented.dat` 会减少 55 条（4 条 `vpcmpestr*` 与 51 条新增数据行名）；64 个别名按 `vcmpeq_oqps` 先例仍留在保留表。
+- 已知但不在本卡：`vpcmpeqq`、`vpcmpgtd/q`、`vptestmd/mq` 的广播行 NASM 允许而本仓未登记（普查按寄存器形式已判 `same`）。本卡不加，避免改动既有助记符的接受面；需要时另开卡。
 
 ### 4. 被否决的方案
 
@@ -195,15 +174,13 @@ related_inv: INV-01, INV-02, INV-03, INV-04, INV-05
 
 - 手改任何生成物；跳过 `check_insn_tables.py`。
 - 把 64 个别名逐条复制成编码行，或把别名解析放在数据表查找之前。
-- 改动既有 `vpcmpeq*`/`vpcmpgt*`/`vptestmd/mq` 等行的字节、门控或顺序；
-  借机补它们的广播形式（见 §3 已知项）。
+- 改动既有 `vpcmpeq*`/`vpcmpgt*`/`vptestmd/mq` 等行的字节、门控或顺序；借机补它们的广播形式（见 §3 已知项）。
 - 新增 `cpus.dat` 键、类型词或元组词；本卡不需要生成器契约变更。
 - 顺手补 TC-276/TC-277 的 FP16/AMX/系统指令。
 
 ## 验收
 
-- 普查中本卡 119 条（55 数据行 + 64 别名）全部转为逐字节相同；
-  掩码、广播、128/256/512 至少各一例。
+- 普查中本卡 119 条（55 数据行 + 64 别名）全部转为逐字节相同；掩码、广播、128/256/512 至少各一例。
 - 既有 Golden、`--show-config` 与 `keywords.md` 无变化；
   Debug/Release CTest 全绿。
 - 反汇编往返一致；`nasm_unimplemented.dat` 按预期减少 55 条。
@@ -230,15 +207,9 @@ related_inv: INV-01, INV-02, INV-03, INV-04, INV-05
 1. 白名单已包含 `tools/xref_access.dat`、`tests/unit_tests.py`、
    `src/lang_asm_names.c`、`src/lang_asm_encode.c`，无需按 TC-274 的
    事后偏离处理。
-2. `vptestm/n{b,w,d,q}` 与 `vpshufbitqmb` 的寄存器/内存行必须写
-   `.TFV`：NASM 的 `fvm` 在这些指令上按完整向量做 `disp8×N`；
-   初版漏写导致 `[rax+0x10]` 与 `[rax+0x20]` 的长度差，已按逐行
-   对拍修正（70/70 行一致）。
-3. EVEX 在本仓依旧只允许 64 位（`AS234`，既有策略）；32/16 位只
-   覆盖 4 条 VEX SSE4.2 `vpcmpestr/istr*`，与 NASM 允许 32 位 EVEX
-   的差异属既有偏离，不在本卡改。
-4. 64 个别名仍留在 `nasm_unimplemented.dat`：该表按数据表助记符
-   生成，不识别源码层别名（与 `vcmpeq_oqps` 先例一致）。
+2. `vptestm/n{b,w,d,q}` 与 `vpshufbitqmb` 的寄存器/内存行必须写 `.TFV`：NASM 的 `fvm` 在这些指令上按完整向量做 `disp8×N`；初版漏写导致 `[rax+0x10]` 与 `[rax+0x20]` 的长度差，已按逐行对拍修正（70/70 行一致）。
+3. EVEX 在本仓依旧只允许 64 位（`AS234`，既有策略）；32/16 位只覆盖 4 条 VEX SSE4.2 `vpcmpestr/istr*`，与 NASM 允许 32 位 EVEX 的差异属既有偏离，不在本卡改。
+4. 64 个别名仍留在 `nasm_unimplemented.dat`：该表按数据表助记符生成，不识别源码层别名（与 `vcmpeq_oqps` 先例一致）。
 
 ### 验证记录
 
@@ -247,12 +218,8 @@ related_inv: INV-01, INV-02, INV-03, INV-04, INV-05
 - `python tools/gen_nasm_unimplemented.py --check`：512 条一致。
 - `nasm_syntax_matrix.py --filter tc275`：66 条 NASM 通过、66 条
   逐字节相同、0 条与 `EXPECT` 不符。
-- 逐行对拍 `temp/tc275_broad.asm`：70/70 行与 NASM 相同
-  （覆盖全部 55 个助记符的 128/256/512、掩码、广播与 VEX）。
+- 逐行对拍 `temp/tc275_broad.asm`：70/70 行与 NASM 相同（覆盖全部 55 个助记符的 128/256/512、掩码、广播与 VEX）。
 - `unit_tests.py` 全量 439 条通过；Release / Debug 全量 CTest
   各 287/287。
-- 普查复跑（`--only-missing`）：待普查 515 条中 383 `same` /
-  125 `reject` / 1 `diff` / 6 `no_accept`；本卡前缀 0 条
-  `reject`/`diff`/`no_accept`，64 个别名判 `same`，55 个数据行
-  助记符已进入指令表。
+- 普查复跑（`--only-missing`）：待普查 515 条中 383 `same` / 125 `reject` / 1 `diff` / 6 `no_accept`；本卡前缀 0 条 `reject`/`diff`/`no_accept`，64 个别名判 `same`，55 个数据行助记符已进入指令表。
 - 文档门禁与 `git diff --check` 见收口记录。

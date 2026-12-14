@@ -75,8 +75,8 @@ error: far pointer segment must be a constant (0..0xFFFF); a label's value
 
 ### D3 不引入任何重定位类型
 
-`elf64` 没有 `EA`/`9A`（长模式无 `ptr16:64` 的立即远跳），`bits 16`/`bits 32` 又只能出 flat binary，因此**当前没有任何输出格式需要远指针重定位**。`parse_operand` 里 `a->bits == 64` 的分支（`far pointer is not available in
-64-bit mode`）保持原样，这就是 elf64 场景的最终答复。
+`elf64` 没有 `EA`/`9A`（长模式无 `ptr16:64` 的立即远跳），`bits 16`/`bits 32` 又只能出 flat binary，因此**当前没有任何输出格式需要远指针重定位**。
+`parse_operand` 里 `a->bits == 64` 的分支（`far pointer is not available in64-bit mode`）保持原样，这就是 elf64 场景的最终答复。
 
 将来若出现 ELF32 或 16 位目标文件，远指针才需要重定位——届时必须在 ELF 里定义「段字段」与「偏移字段」各自的类型与可加性，属独立工作（§5）。
 

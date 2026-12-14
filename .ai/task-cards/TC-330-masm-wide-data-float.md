@@ -41,8 +41,7 @@ r10  DT 1.5        ; 00 00 00 00 00 00 00 C0 FF 3F（x87 80 位）
 
 ## 变更级别与理由
 
-L2：`--syntax masm` 的语言可见行为变化（此前显式拒绝的源开始被接受），
-需 `Accepted` ADR（ADR-0231）与 `Confirmed` 任务卡。
+L2：`--syntax masm` 的语言可见行为变化（此前显式拒绝的源开始被接受），需 `Accepted` ADR（ADR-0231）与 `Confirmed` 任务卡。
 
 ## 设计方案（编码前必填）
 
@@ -60,20 +59,9 @@ L2：`--syntax masm` 的语言可见行为变化（此前显式拒绝的源开�
 
 ### 2. 取向
 
-- **宽度**：`DF`=6（fword）、`DT`=10、`DO`=16、`DY`=32、`DZ`=64，统一进
-  `data_width()`；整数初值按 int64 值写入 width 字节，**正数高位补 0（零扩展）、
-  负数高位补 0xFF（符号扩展）**，与 MASM 的二补码语义一致。width ≤ 8 的
-  `DB/DW/DD/DQ` 走既有 `emit_value` 路径不变；width > 8 的宽整数在写字节时
-  按 v 的符号位补高字节，不新建宽整数类型。
-- **浮点**：`asm86_data()` 在整数求值之前用 `is_float_literal()` 拦下裸浮点
-  字面量（可带一元 `+`/`-`）；`DD`/`DQ` 走 `eval_float_bits`（strtod，IEEE
-  单/双精度），`DT`/`DO` 走 `lang_wide_float_bits`（任意精度，x87 80 位 /
-  128 位）。语义与 NASM 方言的 `emit_data_value`/`emit_wide_data_value` 一致，
-  只是把 `a->nasm` 门槛换成 `a->masm`，复用同一套位模式函数，不重复实现。
-  `DB`/`DW`/`DF`/`DY`/`DZ` 无对应浮点格式，仍按整数表达式报错。
-- **DF 只开 MASM**：`DF` 不进 `is_data_directive()`（那是 NASM 也走的共享
-  判断），只在 MASM 的 `name <伪指令>` 与裸指令路径识别，避免 `df` 泄漏进
-  NASM 方言。
+- **宽度**：`DF`=6（fword）、`DT`=10、`DO`=16、`DY`=32、`DZ`=64，统一进 `data_width()`；整数初值按 int64 值写入 width 字节，**正数高位补 0（零扩展）、负数高位补 0xFF（符号扩展）**，与 MASM 的二补码语义一致。width ≤ 8 的 `DB/DW/DD/DQ` 走既有 `emit_value` 路径不变；width > 8 的宽整数在写字节时按 v 的符号位补高字节，不新建宽整数类型。
+- **浮点**：`asm86_data()` 在整数求值之前用 `is_float_literal()` 拦下裸浮点字面量（可带一元 `+`/`-`）；`DD`/`DQ` 走 `eval_float_bits`（strtod，IEEE 单/双精度），`DT`/`DO` 走 `lang_wide_float_bits`（任意精度，x87 80 位 / 128 位）。语义与 NASM 方言的 `emit_data_value`/`emit_wide_data_value` 一致，只是把 `a->nasm` 门槛换成 `a->masm`，复用同一套位模式函数，不重复实现。`DB`/`DW`/`DF`/`DY`/`DZ` 无对应浮点格式，仍按整数表达式报错。
+- **DF 只开 MASM**：`DF` 不进 `is_data_directive()`（那是 NASM 也走的共享判断），只在 MASM 的 `name <伪指令>` 与裸指令路径识别，避免 `df` 泄漏进 NASM 方言。
 
 ### 3. 兼容性与影响面
 
@@ -84,12 +72,8 @@ L2：`--syntax masm` 的语言可见行为变化（此前显式拒绝的源开�
 
 ### 4. 被否决的方案与理由
 
-- **把 `DF` 加进共享 `is_data_directive()`/`data_width()` 后无条件接受**：
-  会让 NASM 方言也接受并不存在的 `df`，破坏两方言的接受面边界；改在 MASM
-  路径单独识别。
-- **为宽整数初值新建独立类型/路径**：现有 `emit_value` 已能按 width 写出
-  int64 值的低位并高位补 0，正数即零扩展，无需新类型；避免为同一件事维护
-  两条路径。
+- **把 `DF` 加进共享 `is_data_directive()`/`data_width()` 后无条件接受**：会让 NASM 方言也接受并不存在的 `df`，破坏两方言的接受面边界；改在 MASM 路径单独识别。
+- **为宽整数初值新建独立类型/路径**：现有 `emit_value` 已能按 width 写出 int64 值的低位并高位补 0，正数即零扩展，无需新类型；避免为同一件事维护两条路径。
 
 ### 5. 验证方式
 
@@ -117,11 +101,8 @@ L2：`--syntax masm` 的语言可见行为变化（此前显式拒绝的源开�
 
 ## 风险
 
-- **`DT` 负整数的符号扩展**（已确认 2026-12-11，取向 (a)）：`emit_value` 对
-  width > 8 写低 8 字节后高位补 0，`DT -1` 会得 `FF×8 00 00` 而非 `FF×10`。
-  本轮在宽整数写字节处按符号位补高位字节，使 `DT -1` → `FF×10`。
-- **`AS282` 文案变化**：`df/dt/do/dy/dz` 移出 `masm_reject_word` 后，依赖
-  旧 `AS282` 文案的外部脚本可能失配；仓库内无此类匹配（实现时 `grep` 确认）。
+- **`DT` 负整数的符号扩展**（已确认 2026-12-11，取向 (a)）：`emit_value` 对 width > 8 写低 8 字节后高位补 0，`DT -1` 会得 `FF×8 00 00` 而非 `FF×10`。本轮在宽整数写字节处按符号位补高位字节，使 `DT -1` → `FF×10`。
+- **`AS282` 文案变化**：`df/dt/do/dy/dz` 移出 `masm_reject_word` 后，依赖旧 `AS282` 文案的外部脚本可能失配；仓库内无此类匹配（实现时 `grep` 确认）。
 
 ## DoD
 

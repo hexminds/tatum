@@ -18,21 +18,15 @@ Confirmed（2026-12-02 用户在选项卡片上选定「P20 候选定性（推�
 
 ## 目标
 
-对 [`nasm-insn-coverage-audit-2026-11.md`](../../docs/comparison/nasm-insn-coverage-audit-2026-11.md)
-的 10 条候选（NASM 接受、tatum 拒绝）逐条复核，按 ADR-0115 D3/D5
-给出「有意偏离 / 超范围」判定与依据；把结论用 NASM 对拍矩阵的
-`gap:` 标签锁定，并在 ADR-0074 §4.2 的偏离表逐条登记。
+对 [`nasm-insn-coverage-audit-2026-11.md`](../../docs/comparison/nasm-insn-coverage-audit-2026-11.md) 的 10 条候选（NASM 接受、tatum 拒绝）逐条复核，按 ADR-0115 D3/D5 给出「有意偏离 / 超范围」判定与依据；把结论用 NASM 对拍矩阵的 `gap:` 标签锁定，并在 ADR-0074 §4.2 的偏离表逐条登记。
 
-**不改 `insns.dat` / `regs.dat` / `src/` / 生成物**：本批不补任何编码，
-也不改变现有接受面与字节。
+**不改 `insns.dat` / `regs.dat` / `src/` / 生成物**：本批不补任何编码，也不改变现有接受面与字节。
 
 ## 依据
 
 - 判据：ADR-0115 D1–D5（候选只表示「NASM 接受而 tatum 拒绝」，不是缺陷判定）。
 - 登记位置：ADR-0074 §4.2（nasm 方言的明确未做项，逐条登记）。
-- 既有口径：裸内存必须显式宽度（`AS119`，`syntax-v0.1.md` §9.7 与
-  `design-insn-tables.md`）；`movabs` 只收 `r64,imm64`；`lea` 源操作数
-  必须是内存（`AS103`）。
+- 既有口径：裸内存必须显式宽度（`AS119`，`syntax-v0.1.md` §9.7 与 `design-insn-tables.md`）；`movabs` 只收 `r64,imm64`；`lea` 源操作数必须是内存（`AS103`）。
 - 审计报告是冻结快照（`comparison/README.md` §2 规则 5），不按本批结论改写。
 
 ## 候选与实测（2026-12-02，`bits 64`，NASM 3.02 / `tatum --syntax nasm`）
@@ -50,35 +44,28 @@ Confirmed（2026-12-02 用户在选项卡片上选定「P20 候选定性（推�
 | `vcvtsi2sd xmm0, [eax]` | `67 C5 FB 2A 00`（缺省 dword） | `AS119` | 有意偏离：裸内存必须显式宽度 |
 | `vcvtsi2ss xmm0, [eax]` | `67 C5 FA 2A 00`（缺省 dword） | `AS119` | 同上 |
 
-结论：**10 条全部不是缺陷**，无一需要补编码；`bswap ax` 的 NASM 输出
-本身就不是 16 位 BSWAP 编码，而是 `xchg al, ah` 的等价替换。
+结论：**10 条全部不是缺陷**，无一需要补编码；`bswap ax` 的 NASM 输出本身就不是 16 位 BSWAP 编码，而是 `xchg al, ah` 的等价替换。
 
 ## 变更级别与理由
 
-L1：只新增对拍用例与文档登记，不改变语言可见行为、公共契约、生成物
-或数据表；无需 ADR（`change-control.md` §1）。
+L1：只新增对拍用例与文档登记，不改变语言可见行为、公共契约、生成物或数据表；无需 ADR（`change-control.md` §1）。
 
 ## 设计方案（编码前必填）
 
 ### 1. 改动点与文件
 
-- `tests/compare_nasm/nasm_syntax_matrix.py`：新增 `tc252-*` 10 条用例，
-  `EXPECT` 全部登记为 `gap:` 并写明原因（防漂移：将来若接受会报错）。
+- `tests/compare_nasm/nasm_syntax_matrix.py`：新增 `tc252-*` 10 条用例，`EXPECT` 全部登记为 `gap:` 并写明原因（防漂移：将来若接受会报错）。
 - `docs/adr/0074-nasm-syntax-mode.md` §4.2：按类登记 5 行（16 位
   `bswap`、裸内存缺省宽度族、`jmpe`、`lea` 立即数、`movabs` 32 位）。
-- `docs/comparison/README.md`：把审计索引行的过期数字改成当前快照
-  （1268 / 10 / 599），并注明候选定性由 TC-252 承接。
-- `docs/development-status.md`：把「下一步」的「16 条」校正为实测
-  **10 条**并写明已定性；追加本批记录。
+- `docs/comparison/README.md`：把审计索引行的过期数字改成当前快照（1268 / 10 / 599），并注明候选定性由 TC-252 承接。
+- `docs/development-status.md`：把「下一步」的「16 条」校正为实测 **10 条**并写明已定性；追加本批记录。
 - `docs/development-log.md`：编年条目。
 - 本卡与会话交接记录。
 
 ### 2. 取向
 
-- **只登记、不补码**：任何「让 tatum 接受」的改动都会触碰 AS119 /
-  裸内存宽度 / 汇编语法，属 L2，且与既有 FR-72 口径冲突，不在本批。
-- **用矩阵锁定结论**：`gap:` 标签是防漂移机制，候选一旦被接受，
-  矩阵会立刻失败并迫使同步标签。
+- **只登记、不补码**：任何「让 tatum 接受」的改动都会触碰 AS119 / 裸内存宽度 / 汇编语法，属 L2，且与既有 FR-72 口径冲突，不在本批。
+- **用矩阵锁定结论**：`gap:` 标签是防漂移机制，候选一旦被接受，矩阵会立刻失败并迫使同步标签。
 - **登记到既有单一登记处**：ADR-0074 §4.2，不新建 ADR、不改审计快照。
 
 ### 3. 兼容性与影响面
@@ -89,22 +76,17 @@ L1：只新增对拍用例与文档登记，不改变语言可见行为、公共
 
 ### 4. 被否决的方案与理由
 
-- **按 NASM 行为补齐**（16 位 `bswap`、裸内存宽度推断、`lea` 立即数、
-  `movabs` 别名、IA64 `jmpe`）：改语言可见行为，违反「裸内存必须显式
-  宽度」的既有口径，`jmpe` 更超出 x86 范围；需 L2 + ADR，且无收益。
+- **按 NASM 行为补齐**（16 位 `bswap`、裸内存宽度推断、`lea` 立即数、`movabs` 别名、IA64 `jmpe`）：改语言可见行为，违反「裸内存必须显式宽度」的既有口径，`jmpe` 更超出 x86 范围；需 L2 + ADR，且无收益。
 - **把候选直接当缺陷修**：违反 ADR-0115 D5（候选不是缺陷判定）。
-- **改写审计报告加定性列**：审计报告由脚本生成、`--check` 逐字节比对；
-  手改会让 `--check` 失效，且违反归档快照冻结规则。
+- **改写审计报告加定性列**：审计报告由脚本生成、`--check` 逐字节比对；手改会让 `--check` 失效，且违反归档快照冻结规则。
 - **只改 status 不做测试登记**：下批无从判断候选是否仍是 gap，结论会漂移。
 
 ### 5. 验证方式
 
-- 矩阵：`--filter tc252` 10 条全部符合 `gap:`；再跑完整矩阵，确认
-  既有条目无非预期变化。
+- 矩阵：`--filter tc252` 10 条全部符合 `gap:`；再跑完整矩阵，确认既有条目无非预期变化。
 - 门禁：`python tests/check_docs.py`、`python tests/gen_test_docs.py --check`、
   `python tests/doc_version.py --check`、`git diff --check`。
-- 构建测试：Debug/Release 全量 CTest（本批未改产品代码，用于确认
-  测试脚本改动未引入副作用）。
+- 构建测试：Debug/Release 全量 CTest（本批未改产品代码，用于确认测试脚本改动未引入副作用）。
 
 ## 允许改动的文件（白名单）
 
@@ -132,10 +114,7 @@ L1：只新增对拍用例与文档登记，不改变语言可见行为、公共
 
 ## 实际改动 / 偏离项（完成后填写）
 
-- 实际改动与白名单一致：`nasm_syntax_matrix.py` 新增 `tc252-*` 10 条
-  （全部 `gap:`）；ADR-0074 §4.2 按类补 5 行并升 0.20；
-  `comparison/README.md` 修正审计索引的过期计数并升 0.13；status
-  2.154、log 0.336。未改 `insns.dat`/`regs.dat`/`src/`/诊断/生成物。
+- 实际改动与白名单一致：`nasm_syntax_matrix.py` 新增 `tc252-*` 10 条（全部 `gap:`）；ADR-0074 §4.2 按类补 5 行并升 0.20；`comparison/README.md` 修正审计索引的过期计数并升 0.13；status 2.154、log 0.336。未改 `insns.dat`/`regs.dat`/`src/`/诊断/生成物。
 - 验证：矩阵 `--filter tc252` 10/10 符合；完整矩阵 1757→**1767**
   （NASM 通过 1703、逐字节相同 1668、不符 0）；Debug/Release 各
   **284/284**、0 warning；`check_docs.py`、`gen_test_docs.py --check`、

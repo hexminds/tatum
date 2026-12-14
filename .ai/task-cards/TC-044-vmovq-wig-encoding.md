@@ -12,10 +12,7 @@ related_inv: [INV-01, INV-02]
 
 # TC-044 vmovq 内存形式改用 WIG 编码
 
-> **定为 L2 的依据**（`change-control.md` §1）：改动本身是 `insns.dat` 第一层
-> 数据行（形似 L1），但产物字节对用户可见，且会改写
-> `docs/comparison/libjpeg-turbo-corpus-2026-11.md` 的结论数字——按「判断不清
-> 按高一级」记为 L2，配 ADR-0042。
+> **定为 L2 的依据**（`change-control.md` §1）：改动本身是 `insns.dat` 第一层数据行（形似 L1），但产物字节对用户可见，且会改写 `docs/comparison/libjpeg-turbo-corpus-2026-11.md` 的结论数字——按「判断不清按高一级」记为 L2，配 ADR-0042。
 
 ## 目标（ADR-0042 D1–D4）
 
@@ -35,11 +32,9 @@ related_inv: [INV-01, INV-02]
    `vmovq rax, xmm1` = `C4 E1 F9 7E C8`、`vmovq xmm8, r9`、`vmovq r9, xmm8`
    全部维持原样（W=1 是 SDM 硬性要求，没有更短的等价编码）。
 2. **`vmovq xmm, xmm` 零变化**：`C5 FA 7E`（本来就走的 690 行）。
-3. **语义零变化**：`WIG` 表示 W 位被忽略，两种字节在硬件上执行同一件事
-   （`tools/corpus/vmovq_exec.py` 已在真实 CPU 上验证过 store 方向）。
+3. **语义零变化**：`WIG` 表示 W 位被忽略，两种字节在硬件上执行同一件事（`tools/corpus/vmovq_exec.py` 已在真实 CPU 上验证过 store 方向）。
 4. **EVEX 侧不动**（ADR-0042 D4）：EVEX 前缀固定 4 字节，W 位不影响长度。
-5. 匹配路径不变：仍是「按行序首个类型词相符的形式」，
-   **不引入「多匹配取最短」的通用机制**。
+5. 匹配路径不变：仍是「按行序首个类型词相符的形式」，**不引入「多匹配取最短」的通用机制**。
 
 ## 改动清单
 

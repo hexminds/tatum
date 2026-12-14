@@ -27,13 +27,10 @@ related_inv: INV-01, INV-03, INV-04
 
 ## 设计（ADR-0206）
 
-- `tools/gen_insn_tables.py`：新增 `K_FIXREG` 类型词 `xmm0`/`ecx`/`edx`；
-  `kind == 2`（FIXED）校验放宽为「全部操作数属于 `FIX_REG_TYPES`」；
-  生成器的「跳过末尾固定寄存器」循环从 `("imm","cl")` 扩展到新类型词。
+- `tools/gen_insn_tables.py`：新增 `K_FIXREG` 类型词 `xmm0`/`ecx`/`edx`；`kind == 2`（FIXED）校验放宽为「全部操作数属于 `FIX_REG_TYPES`」；生成器的「跳过末尾固定寄存器」循环从 `("imm","cl")` 扩展到新类型词。
 - `src/lang_asm_encode.c`、`src/lang_disasm_render.c`：末尾固定寄存器
   不占 ModRM 的判定同步扩展（与 `cl` 同路径）。
-- `tools/insns.dat`：24 条别名行全部标 `ASMONLY`，反汇编仍输出既有
-  隐式形式，Golden 不变。能力键不变。
+- `tools/insns.dat`：24 条别名行全部标 `ASMONLY`，反汇编仍输出既有隐式形式，Golden 不变。能力键不变。
 - xref：本族源操作数均为寄存器，不涉及内存访问分类的新键。
 
 ## 验收
@@ -71,11 +68,7 @@ insn-form-gap-audit-2026-12.md` / `docs/development-status.md` /
   `lang_disasm_render.c` 用数值 2/16 判 kind（不引入汇编内部头），
   末尾跳过改 while。
 - `xref_access.dat`：blendv 四助记符改 `:2`/`:3` 显式操作数个数。
-- 偏离项：`op_is_trailing_fixed()` 在反汇编侧按数值 2/16 判定并注明
-  来源，未复制第二份枚举。固定寄存器写错时诊断聚合仍可能选到同
-  助记符的其它候选（如 `blendvpd xmm0,xmm1,xmm1` 报 AS101 而非
-  AS105），属 `report_match_error` 既有 `best_type` 选择机制的行为，
-  非本轮引入；负例已钉住「拒收」这一硬判据。
+- 偏离项：`op_is_trailing_fixed()` 在反汇编侧按数值 2/16 判定并注明来源，未复制第二份枚举。固定寄存器写错时诊断聚合仍可能选到同助记符的其它候选（如 `blendvpd xmm0,xmm1,xmm1` 报 AS101 而非 AS105），属 `report_match_error` 既有 `best_type` 选择机制的行为，非本轮引入；负例已钉住「拒收」这一硬判据。
 
 ## 实测
 

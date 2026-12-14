@@ -24,9 +24,7 @@ DGROUP/@CodeSize/@DataSize`。`--syntax asm86`、默认方言与 `nasm` 不变�
 1. **改动点与文件**
    - `src/lang_asm_internal.h`：`Asm.masm_model`、`masm_stack_size`；
      `Section.masm_role`；`masm_assign_bases()` 原型。
-   - `src/lang_asm_directive.c`：`.MODEL`、六个简化段伪指令的解析与
-     角色映射；`.DATA?` 只允许未初始化；`.STACK` 常量校验；
-     `SEGMENT AT` 与简化段互斥。
+   - `src/lang_asm_directive.c`：`.MODEL`、六个简化段伪指令的解析与角色映射；`.DATA?` 只允许未初始化；`.STACK` 常量校验；`SEGMENT AT` 与简化段互斥。
    - `src/lang_asm.c`：第一趟后、第二趟前调用 `masm_assign_bases()`。
    - `src/lang_asm_output.c`：初始化新字段；基址分配实现（或放
      directive.c，按最小改动）。
@@ -36,11 +34,8 @@ DGROUP/@CodeSize/@DataSize`。`--syntax asm86`、默认方言与 `nasm` 不变�
      status/log/交接。
 
 2. **取向**
-   - 简化段一律建成**绝对段**，`masm_assign_bases()` 第一趟后按
-     `_TEXT → _DATA → CONST → _BSS → STACK → FAR_DATA*` 顺序分配
-     `abs_base = align16(cursor)`；符号值保持段内偏移，`SEG` 自然可用。
-   - tiny：`.CODE/.DATA/.DATA?/.CONST` 全部复用 `_TEXT`；`.STACK`
-     只记录大小，不建段、不占文件。small：各自建段。
+   - 简化段一律建成**绝对段**，`masm_assign_bases()` 第一趟后按 `_TEXT → _DATA → CONST → _BSS → STACK → FAR_DATA*` 顺序分配 `abs_base = align16(cursor)`；符号值保持段内偏移，`SEG` 自然可用。
+   - tiny：`.CODE/.DATA/.DATA?/.CONST` 全部复用 `_TEXT`；`.STACK` 只记录大小，不建段、不占文件。small：各自建段。
    - `.STACK n` 第一趟把 `STACK.size = n`（默认 1024），不写字节。
    - 基址分配后就地 `asm_equ_set("@code"/"@data"/"@stack"/"DGROUP"/
      "@CodeSize"/"@DataSize")`，第二趟编码前可见。
@@ -101,13 +96,7 @@ DGROUP/@CodeSize/@DataSize`。`--syntax asm86`、默认方言与 `nasm` 不变�
 1. **白名单追加 `src/lang_lexer.c`、`src/lang_asm_symbol.c`**：D4 的
    `@data/@code/@stack` 需要词法器把 `@` 当标识符起始字符；`sec_ensure`
    需要初始化新增的 `Section.masm_role`。
-2. **`.DATA?` 上下文改用 `Asm.masm_bss` 标志**：tiny 下 `.DATA?` 与
-   `.DATA/.CODE` 都复用 `_TEXT`，`masm_role` 无法区分，单用 role==4
-   会漏掉 tiny 的初始化数据。标志在 `.data?` 置真，其余简化段伪指令置假。
-3. **`.MODEL` 在第一趟先占位定义预定义 EQU（值 0）**：解析器用「EQU
-   是否存在」区分立即数与裸数据符号。若等到第二趟前的基址分配才建立，
-   第一趟会把 `mov bx, DGROUP` 估成内存操作数（4 字节），第二趟按立即数
-   发 3 字节，段长与产物不一致。真实段落值由 `masm_assign_bases` 覆盖。
-4. **`.MODEL` 位置判定**：实现为「任一已有段带角色 / 绝对 / size>0」，
-   比卡内 `n_secs > 1 || secs[0].size > 0` 更严格且不受段创建顺序影响。
+2. **`.DATA?` 上下文改用 `Asm.masm_bss` 标志**：tiny 下 `.DATA?` 与 `.DATA/.CODE` 都复用 `_TEXT`，`masm_role` 无法区分，单用 role==4 会漏掉 tiny 的初始化数据。标志在 `.data?` 置真，其余简化段伪指令置假。
+3. **`.MODEL` 在第一趟先占位定义预定义 EQU（值 0）**：解析器用「EQU 是否存在」区分立即数与裸数据符号。若等到第二趟前的基址分配才建立，第一趟会把 `mov bx, DGROUP` 估成内存操作数（4 字节），第二趟按立即数发 3 字节，段长与产物不一致。真实段落值由 `masm_assign_bases` 覆盖。
+4. **`.MODEL` 位置判定**：实现为「任一已有段带角色 / 绝对 / size>0」，比卡内 `n_secs > 1 || secs[0].size > 0` 更严格且不受段创建顺序影响。
 

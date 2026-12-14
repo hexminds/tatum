@@ -21,8 +21,7 @@ related_inv: INV-01, INV-03, INV-04
    `vphsubbw/dq/wd` 的省略源单操作数形式（15 行）。
 2. `vdpps ymm`、`vmovntdqa ymm/zmm`、`vinsertf32x4/i32x4 ymm`、
    `vextractf32x4/i32x4 ymm`。
-3. 标量 `vmovss/sd/sh` 的两操作数内存形式被省略源展开遮挡；
-   `vcmpsh`、`vrcpsh`、`vrsqrtsh` 的三操作数/省略源形式。
+3. 标量 `vmovss/sd/sh` 的两操作数内存形式被省略源展开遮挡；`vcmpsh`、`vrcpsh`、`vrsqrtsh` 的三操作数/省略源形式。
 4. `pextrw m16,xmm,imm8` 的 SSE4.1 存储形式。
 5. `invept/invvpid/vmread/vmwrite` 的 32 位形式（SSE 形式新增
    `N64` 模式旗标）。
@@ -72,9 +71,7 @@ related_inv: INV-01, INV-03, INV-04
 ### 2. 取向
 
 - 纯数据行为主；`N64` 只用于四个 32 位系统形式。
-- 标量 move 的省略源遮挡用 `NOOPT` + 两操作数 `NDD` 行解决：
-  `NDD` 的 `vvvv = op0` 正是 NASM 两操作数寄存器的字节，
-  两操作数内存则命中既有非 NDS 行（`vvvv` 保留）。
+- 标量 move 的省略源遮挡用 `NOOPT` + 两操作数 `NDD` 行解决：`NDD` 的 `vvvv = op0` 正是 NASM 两操作数寄存器的字节，两操作数内存则命中既有非 NDS 行（`vvvv` 保留）。
 - XOP 单操作数与 `vfrcz*` 同法：同一操作数充当 reg/rm。
 
 ### 3. 兼容性与影响面
@@ -85,11 +82,8 @@ related_inv: INV-01, INV-03, INV-04
 
 ### 4. 被否决的方案
 
-- **在匹配前优先尝试同操作数个数的形式再展开省略源**：会改动
-  全局匹配顺序（INV-04 风险），且影响面大于本批；用 `NOOPT`
-  精确关闭受影响的 3 操作数标量行。
-- **给 `vpbroadcastb/w` 加 reg8/16/64 行**：SDM 只有 r32，
-  NASM 的多种宽度属宽松别名，按 ADR-0123 口径不做。
+- **在匹配前优先尝试同操作数个数的形式再展开省略源**：会改动全局匹配顺序（INV-04 风险），且影响面大于本批；用 `NOOPT` 精确关闭受影响的 3 操作数标量行。
+- **给 `vpbroadcastb/w` 加 reg8/16/64 行**：SDM 只有 r32，NASM 的多种宽度属宽松别名，按 ADR-0123 口径不做。
 
 ### 5. 验证方式
 

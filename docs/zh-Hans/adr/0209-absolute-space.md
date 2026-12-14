@@ -10,16 +10,16 @@ source_of_truth: false
 
 # ADR-0209 NASM `[absolute]` 绝对空间在 `--syntax=nasm` 下支持（常量式实现）
 
-- **状态**：Accepted（2026-12-10 用户在「继续清理 NASM 方言缺口」中选定
-  `[absolute]` 为下一项）
+- **状态**：Accepted（2026-12-10 用户在「继续清理 NASM 方言缺口」
+  中选定 `[absolute]` 为下一项）
 - **日期**：2026-12-10
 - **影响范围**：`src/lang_asm.c`（语句分派与发射拦截）、
-  `src/lang_asm_directive.c`（新增 `asm_absolute`、`asm_section` 退出绝对
-  空间、`asm_org` 在绝对空间内忽略）、`src/lang_asm_symbol.c`
-  （`define_label`/`asm_labels`）、`src/lang_asm_data.c`
-  （`asm_res`/`asm_align_ex`）、`src/lang_asm_eval.c`（`$`/`$$`）、
-  `src/lang_asm_output.c`（初始化与两趟重置）、`src/diag_codes.def`
-  （新增 `AS278`/`AS279`）、生成物 `docs/diagnostics.md`、
+  `src/lang_asm_directive.c`（新增 `asm_absolute`、
+  `asm_section` 退出绝对空间、`asm_org` 在绝对空间内忽略）、
+  `src/lang_asm_symbol.c`（`define_label`/`asm_labels`）、
+  `src/lang_asm_data.c`（`asm_res`/`asm_align_ex`）、
+  `src/lang_asm_eval.c`（`$`/`$$`）、`src/lang_asm_output.c`（初始化与两趟重置）、
+  `src/diag_codes.def`（新增 `AS278`/`AS279`）、生成物 `docs/diagnostics.md`、
   `tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、
   `docs/adr/0074-nasm-syntax-mode.md` §4.2
 - **相关**：ADR-0074（NASM 方言）、ADR-0208（方括号伪指令首批 7 个）、
@@ -27,12 +27,12 @@ source_of_truth: false
 
 ## 1. 背景与问题
 
-TC-294 把 `[bits]`/`[org]`/`[section]`/`[global]`/`[extern]`/`[cpu]`/
-`[default]` 七个映射型方括号伪指令转正后，`[absolute]` 仍以 `AS277`
-拒收，矩阵 `bracket-gap-absolute` 用 `gap:AS277` 锁定。`[absolute]` 是
-NASM 的绝对空间：在其中定义的名字是**绝对常量**，`res*` 只推进偏移、
-不产出字节；数据与指令不能落在绝对空间。它也是 NASM 标准宏 `struc`
-的内部实现基础（`struc NAME` 展开为 `[absolute 0]`）。
+TC-294 把 `[bits]`/`[org]`/`[section]`/`[global]`/`[extern]`/`[cpu]`/`[default]`
+七个映射型方括号伪指令转正后，`[absolute]` 仍以 `AS277` 拒收，
+矩阵 `bracket-gap-absolute` 用 `gap:AS277` 锁定。
+`[absolute]` 是 NASM 的绝对空间：在其中定义的名字是**绝对常量**，
+`res*` 只推进偏移、不产出字节；数据与指令不能落在绝对空间。
+它也是 NASM 标准宏 `struc` 的内部实现基础（`struc NAME` 展开为 `[absolute 0]`）。
 
 NASM 3.02 实测（2026-12-10，`nasm -f bin`）：
 
@@ -56,43 +56,43 @@ NASM 3.02 实测（2026-12-10，`nasm -f bin`）：
 
 ### D1 只在 `--syntax=nasm` 下识别，方括号与裸写两种形式
 
-`[absolute expr]` 加入 ADR-0208 的方括号白名单，递归到新处理器
-`asm_absolute()`；同时 `asm_body` 在 nasm 方言下把裸写的
-`absolute expr` 分派到同一处理器（NASM 两种写法等价）。默认 `tatum`
-方言完全不变。
+`[absolute expr]` 加入 ADR-0208 的方括号白名单，
+递归到新处理器 `asm_absolute()`；
+同时 `asm_body` 在 nasm 方言下把裸写的 `absolute expr`
+分派到同一处理器（NASM 两种写法等价）。默认 `tatum` 方言完全不变。
 
 ### D2 常量式绝对空间
 
-`Asm` 增加 `abs_depth`、`abs_base`、`abs_off` 三个字段。进入绝对空间
-时求值基址（必须是布局期可求值的常量，允许已定义的 `equ` 常量与绝对
-标签），`abs_base = 值`、`abs_off = 0`、`abs_depth = 1`；再次进入则整体
-重置，不嵌套累加。
+`Asm` 增加 `abs_depth`、`abs_base`、
+`abs_off` 三个字段。进入绝对空间时求值基址（必须是布局期可求值的常量，
+允许已定义的 `equ` 常量与绝对标签），`abs_base = 值`、
+`abs_off = 0`、`abs_depth = 1`；再次进入则整体重置，不嵌套累加。
 
 绝对空间内：
 
-- 标签（含无冒号标签与 `.local`）定义为 **`equ` 常量**，值为
-  `abs_base + abs_off`，不进入符号表、不产生重定位。这是对 ADR-0074
-  D8 中 `struc` 成员做法的复用：绝对偏移本来就只作为纯数值参与表达式。
+- 标签（含无冒号标签与 `.local`）定义为 **`equ` 常量**，
+  值为 `abs_base + abs_off`，不进入符号表、不产生重定位。
+  这是对 ADR-0074 D8 中 `struc` 成员做法的复用：绝对偏移本来就只作为纯数值参与表达式。
 - `res*` 只把 `abs_off` 推进 `count * width`，不碰当前节、不写填充字节。
-- `alignb` 按 `resb` 口径推进 `abs_off`；`align` 在需要填充时报
-  `AS279`（与 NASM 一致），不需要填充时什么也不做。
+- `alignb` 按 `resb` 口径推进 `abs_off`；
+  `align` 在需要填充时报 `AS279`（与 NASM 一致），不需要填充时什么也不做。
 - `$` 求值为 `abs_base + abs_off`，`$$` 求值为 `abs_base`。
 
 ### D3 绝对空间内禁止发射字节
 
-数据伪指令（`db`/`dw`/`dd`/`dq`/`dt`/`ddq`/`do`/`dy`/`dz` 等，含带操作数
-的宽数据写法）、`float`/`double`、`incbin`、指令、独立 `o16`/`o32` 行
-（只有在它确实要发 `0x66` 时）一律报 `AS279`。空数据声明（`db` 不带
-操作数）与 `res*` 不受影响——它们不产生字节。`times` 通过递归分派自然
-继承同一判据。
+数据伪指令（`db`/`dw`/`dd`/`dq`/`dt`/`ddq`/`do`/`dy`/`dz` 等，
+含带操作数的宽数据写法）、`float`/`double`、`incbin`、
+指令、独立 `o16`/`o32` 行（只有在它确实要发 `0x66` 时）
+一律报 `AS279`。空数据声明（`db` 不带操作数）
+与 `res*` 不受影响——它们不产生字节。`times` 通过递归分派自然继承同一判据。
 
 ### D4 退出与边界
 
 - `section` 与 `[section]` 成功切换节后清除绝对空间状态（NASM 语义：
   进入具名节即离开绝对空间）。
 - `org` 在绝对空间内被接受但无效果（NASM 实测），不触发 `AS142`。
-- `[absolute]` 嵌在 `struc` 定义内报 `AS278`：tatum 的 `struc` 是独立的
-  绝对偏移上下文，再切一层会让标签归属与 `endstruc` 的恢复语义错乱。
+- `[absolute]` 嵌在 `struc` 定义内报 `AS278`：
+  tatum 的 `struc` 是独立的绝对偏移上下文，再切一层会让标签归属与 `endstruc` 的恢复语义错乱。
 - 非 nasm 方言不识别，仍按原路径报 `AS165`/`AS121`。
 
 ### D5 诊断
@@ -100,28 +100,28 @@ NASM 3.02 实测（2026-12-10，`nasm -f bin`）：
 新增两个错误码：
 
 - `AS278`：`absolute 空间声明非法（缺少或非常量基址、嵌套在 struc 内）`。
-  缺少基址、基址引用未定义/前向符号、在 `struc` 内进入都归此码；点名
-  不可求值的符号。
-- `AS279`：`absolute 空间内不能发射数据或指令`。数据/指令/`incbin`/
-  需要填充的 `align`/会发前缀的独立 `o16`/`o32` 归此码。
+  缺少基址、基址引用未定义/前向符号、
+  在 `struc` 内进入都归此码；点名不可求值的符号。
+- `AS279`：`absolute 空间内不能发射数据或指令`。
+  数据/指令/`incbin`/ 需要填充的 `align`/会发前缀的独立 `o16`/`o32` 归此码。
 
-两者都不复用 `AS277`：`AS277` 描述的是方括号书写形式本身非法，修复
-动作与「绝对空间用法非法」不同（ADR-0056 D8）。
+两者都不复用 `AS277`：`AS277` 描述的是方括号书写形式本身非法，
+修复动作与「绝对空间用法非法」不同（ADR-0056 D8）。
 
 ### D6 已知偏离：不进符号表
 
-绝对标签按 `equ` 常量处理，不出现在 `-l` 符号区、ELF/COFF/Mach-O
-符号表与重定位表里。`global`/`type` 指向绝对标签时会报既有的
-`AS162`/`AS164`。数值用法（表达式、数据初值、立即数）与 bin 产物逐字节
-相同；对象格式的 SHN_ABS 符号与重定位不承诺。这与 `struc` 成员的既有
-偏离同口径，登记在 ADR-0074 §4.2。
+绝对标签按 `equ` 常量处理，不出现在 `-l` 符号区、
+ELF/COFF/Mach-O 符号表与重定位表里。
+`global`/`type` 指向绝对标签时会报既有的 `AS162`/`AS164`。
+数值用法（表达式、数据初值、立即数）与 bin 产物逐字节相同；对象格式的 SHN_ABS 符号与重定位不承诺。
+这与 `struc` 成员的既有偏离同口径，登记在 ADR-0074 §4.2。
 
 ### D7 两趟一致性
 
-绝对空间状态在 `asm_init` 初始化；第二趟开始前与其它位置类状态一起
-重置。绝对空间内的标签在两趟都重新定义（`asm_labels` 的定义条件加入
-`abs_depth > 0`），`res*`/`alignb` 在两趟都推进同一偏移，保证 `$` 与
-标签值不随趟次漂移。
+绝对空间状态在 `asm_init` 初始化；第二趟开始前与其它位置类状态一起重置。
+绝对空间内的标签在两趟都重新定义（`asm_labels`
+的定义条件加入 `abs_depth > 0`），
+`res*`/`alignb` 在两趟都推进同一偏移，保证 `$` 与标签值不随趟次漂移。
 
 ## 3. 备选方案与否决理由
 
@@ -137,8 +137,8 @@ NASM 3.02 实测（2026-12-10，`nasm -f bin`）：
 
 **正面**
 
-- NASM 源码里的 `[absolute]` 段可直接汇编，偏移常量与 bin 产物逐字节
-  相同；标准宏 `struc` 的展开形式也有了语言层落点。
+- NASM 源码里的 `[absolute]` 段可直接汇编，
+  偏移常量与 bin 产物逐字节相同；标准宏 `struc` 的展开形式也有了语言层落点。
 - 方括号缺口从 4 个收窄到 3 个（`[map]`/`[list]`/`[warning]`）。
 
 **负面**
@@ -151,8 +151,8 @@ NASM 3.02 实测（2026-12-10，`nasm -f bin`）：
 
 满足任一条件时重新评估本决策：
 
-- 出现对象格式里需要绝对符号（`global` 一个 `[absolute]` 标签）的真实
-  需求；
+- 出现对象格式里需要绝对符号（`global` 一个 `[absolute]` 标签）
+  的真实需求；
 - 需要让 `[absolute]` 与 tatum 的 `struc` 嵌套；
 - NASM 后续版本改变绝对空间的基址/`align`/`org` 语义。
 

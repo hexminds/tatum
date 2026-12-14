@@ -12,17 +12,11 @@ related_inv: [INV-01, INV-03, INV-06]
 
 # TC-019 `enter` 指令的双立即数形式
 
-> **状态说明**：本卡 `Confirmed`（2026-11-18 用户批准，范围 = ADR-0019
-> 全量 D1–D6），同日实现完毕转 `Done`。定为 L2 的依据
-> （`change-control.md` §1）：①「生成物契约」——新增编码正则会重写
-> `src/lang_insn_tables.h`，形式数 2213 → 2214、助记符 1042 → 1043；
-> ②「语言可见行为」——新增一条可用指令。不改语法结构，不改变任何
-> 既有指令的字节。
+> **状态说明**：本卡 `Confirmed`（2026-11-18 用户批准，范围 = ADR-0019 全量 D1–D6），同日实现完毕转 `Done`。定为 L2 的依据（`change-control.md` §1）：①「生成物契约」——新增编码正则会重写 `src/lang_insn_tables.h`，形式数 2213 → 2214、助记符 1042 → 1043；②「语言可见行为」——新增一条可用指令。不改语法结构，不改变任何既有指令的字节。
 
 ## 目标
 
-让 `enter` 可用，编码 `C8 iw ib`（帧大小 16 位 + 嵌套层数 8 位），
-CPU 门控与 `leave` 同为 `i80186`。可判定标准：
+让 `enter` 可用，编码 `C8 iw ib`（帧大小 16 位 + 嵌套层数 8 位），CPU 门控与 `leave` 同为 `i80186`。可判定标准：
 
 1. `bits 16`：`enter 16, 0` = `C8 10 00 00`、`enter 0, 0` =
    `C8 00 00 00`、`enter 16, 4` = `C8 10 00 04`、
@@ -59,10 +53,7 @@ CPU 门控与 `leave` 同为 `i80186`。可判定标准：
 
 ## 变更级别与理由
 
-**L2**。改动面：`tools/insns.dat` 一行、`tools/gen_insn_tables.py`
-（正则 + kind 分支 + 操作数校验）、`src/lang_asm.c`（`emit_enter_form`
-与分发）、生成物重生成、单元测试、文档。**不改语法**，不改任何既有
-指令的字节。
+**L2**。改动面：`tools/insns.dat` 一行、`tools/gen_insn_tables.py`（正则 + kind 分支 + 操作数校验）、`src/lang_asm.c`（`emit_enter_form` 与分发）、生成物重生成、单元测试、文档。**不改语法**，不改任何既有指令的字节。
 
 ## 设计方案（编码前必填）
 
@@ -70,8 +61,7 @@ CPU 门控与 `leave` 同为 `i80186`。可判定标准：
    ```text
    enter       imm,imm8          ENTER.C8                 i80186
    ```
-   并加注释：两个立即数宽度由 kind 隐含（第一 16 位、第二 8 位），
-   签名不表达宽度。
+   并加注释：两个立即数宽度由 kind 隐含（第一 16 位、第二 8 位），签名不表达宽度。
 
 2. **`tools/gen_insn_tables.py`**：
    - 新增 `ENC_ENTER_RE = re.compile(r"^ENTER\.([0-9A-Fa-f]{2})$")`；
@@ -99,11 +89,8 @@ CPU 门控与 `leave` 同为 `i80186`。可判定标准：
 4. **重生成** `src/lang_insn_tables.h`（形式 2214、助记符 1043）。
 
 **已知风险**：
-- `imm, imm8` 签名不带宽度信息，后来者容易按签名误判——注释与
-  `syntax-v0.1.md` 必须写明宽度由 kind 决定。
-- 若 `dispatch_insn` 的 CPU 检查与 `d->feat` 有交互（`i80186` 是
-  INSNDEF 级 feature，与 `FIXED.n64` 的 FORM 级不同），需实测确认
-  报错文案与 `leave` 完全一致。
+- `imm, imm8` 签名不带宽度信息，后来者容易按签名误判——注释与 `syntax-v0.1.md` 必须写明宽度由 kind 决定。
+- 若 `dispatch_insn` 的 CPU 检查与 `d->feat` 有交互（`i80186` 是 INSNDEF 级 feature，与 `FIXED.n64` 的 FORM 级不同），需实测确认报错文案与 `leave` 完全一致。
 
 ## 允许改动的文件（白名单）
 
@@ -143,11 +130,7 @@ CPU 门控与 `leave` 同为 `i80186`。可判定标准：
 - [x] `cpu 8086` 门控文案与 `leave` 一致（`requires 80186, which is not
       enabled`）
 - [x] `check_insn_tables.py` 通过（形式 2214、助记符 1043）
-- [x] `nasm_diff_8086` 既有 `enter 4, 0` 仍为 `both_err`（矩阵 HEADER 固定
-      `cpu 8086`；NASM 的 CPU 名是 `186`、不认 `80186`，同一份源码无法让
-      两侧都进 80186 模式——`leave` 同此处置，186+ 正例不进矩阵）。
-      **实测**：303 例、`same` 279 / `bytes` 1 / `tatum_err` 8 /
-      `both_err` 15 / mismatch 0
+- [x] `nasm_diff_8086` 既有 `enter 4, 0` 仍为 `both_err`（矩阵 HEADER 固定 `cpu 8086`；NASM 的 CPU 名是 `186`、不认 `80186`，同一份源码无法让两侧都进 80186 模式——`leave` 同此处置，186+ 正例不进矩阵）。**实测**：303 例、`same` 279 / `bytes` 1 / `tatum_err` 8 /`both_err` 15 / mismatch 0
 - [x] `iced_check_8086` 276 例 0 mismatch；**一次性核对**：`C8 10 00 00`
       → `enter 10h,0`（`Code` 408/410）、`C8 00 10 01` → `enter 1000h,1`、
       `C8 F0 FF 00` → `enter 0FFF0h,0`
@@ -158,10 +141,8 @@ CPU 门控与 `leave` 同为 `i80186`。可判定标准：
 
 ## 需要同步的文档
 
-- `docs/syntax-v0.1.md` §9.6（新增 `enter` 条目，写明两个立即数的宽度与
-  值域）、§9.7（缺口清单删 `enter`）
-- `docs/design-insn-tables.md` §5（一条实施记录：新 kind=9 的形状与
-  「为什么不能复用 FIXED / GPR 立即数」）
+- `docs/syntax-v0.1.md` §9.6（新增 `enter` 条目，写明两个立即数的宽度与值域）、§9.7（缺口清单删 `enter`）
+- `docs/design-insn-tables.md` §5（一条实施记录：新 kind=9 的形状与「为什么不能复用 FIXED / GPR 立即数」）
 - `docs/adr/0012-8086-completeness.md` §4（「已知不覆盖」收窄到只剩
   `bits 32`）
 - `docs/plan/roadmap.md` §8、`docs/development-status.md`（关键数字与
@@ -186,14 +167,8 @@ CPU 门控与 `leave` 同为 `i80186`。可判定标准：
 1. **imm8 口径 `0..255` → `-128..255`**：`sse_imm8_operand` →
    `check_value(..., 8, false)` → `value_fits(v, 8, false)`，负数直接
    放行。`enter 16, -1` 实测 `C8 10 00 FF`，负例改 `-129`。
-2. **「imm8 拒绝符号」只对 ELF64 成立**：`-f bin` 下第二趟求值照编
-   （`enter 16, lbl` = `C8 10 00 04`）。ADR D4 改成「沿用既有 imm8
-   判据，不新增口径」。
-3. **`nasm_diff` 不新增正例**：NASM 的 CPU 名是 `186`（不认 `80186`），
-   两侧无法跑同一份源码。`leave` 同此处置。ADR §5 与卡已写明理由。
-4. **`iced_check` 不新增用例**（复用 `nasm_diff.CASES`，无产物可解），
-   改为一次性手工核对，结果记在 `development-log.md`。
+2. **「imm8 拒绝符号」只对 ELF64 成立**：`-f bin` 下第二趟求值照编（`enter 16, lbl` = `C8 10 00 04`）。ADR D4 改成「沿用既有 imm8 判据，不新增口径」。
+3. **`nasm_diff` 不新增正例**：NASM 的 CPU 名是 `186`（不认 `80186`），两侧无法跑同一份源码。`leave` 同此处置。ADR §5 与卡已写明理由。
+4. **`iced_check` 不新增用例**（复用 `nasm_diff.CASES`，无产物可解），改为一次性手工核对，结果记在 `development-log.md`。
 
-**顺手订正**：`docs/development-status.md` 的 `insns.dat` 行数原写 2561，
-`git show HEAD:` 实测 2568（TC-016/017 加行时未同步），按当前实测
-2572 填。
+**顺手订正**：`docs/development-status.md` 的 `insns.dat` 行数原写 2561，`git show HEAD:` 实测 2568（TC-016/017 加行时未同步），按当前实测 2572 填。

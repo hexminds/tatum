@@ -91,9 +91,9 @@ typedef enum {
 
 ### D7 与 ADR-0103 的关系：复用分类器，不复制角色表
 
-- 实时高亮调用的就是 ADR-0103 的 `theme_text(out, theme, enabled,
-  TATUM_TEXT_SOURCE, line)`，角色表、默认值、主题文件、`--color`/
-  `--theme`/`--no-theme`/`--show-colors` 全部沿用，本卡**不新增**任何配置键或 CLI 选项。
+- 实时高亮调用的就是 ADR-0103 的
+  `theme_text(out, theme, enabled,TATUM_TEXT_SOURCE, line)`，角色表、默认值、主题文件、
+  `--color`/`--theme`/`--no-theme`/`--show-colors` 全部沿用，本卡**不新增**任何配置键或 CLI 选项。
 - 因此 ADR-0103 必须先落地：`theme.c` 里的分类器是本卡的唯一着色入口。
 - 本卡取代 ADR-0103 D7 的结论（原为「不做实时输入高亮」），D7 保留原文并加指向本 ADR 的指针。
 

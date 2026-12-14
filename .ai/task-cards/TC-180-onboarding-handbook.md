@@ -14,24 +14,18 @@ related_inv: [INV-01]
 
 ## 目标
 
-以新人视角建立一套可执行的入门材料：环境与首次构建、协作流程与外部
-贡献边界、代码地图、30 天 tutorial。每一步给命令、预期输出与交付物，
-让有经验的开发人员在 1 天内跑通，在 30 天内能独立完成 L1 任务并参与
-L2 评审。
+以新人视角建立一套可执行的入门材料：环境与首次构建、协作流程与外部贡献边界、代码地图、30 天 tutorial。每一步给命令、预期输出与交付物，让有经验的开发人员在 1 天内跑通，在 30 天内能独立完成 L1 任务并参与 L2 评审。
 
 ## 依据
 
-- 用户指令（2026-11-30）：以新人视角检查项目，提供详细入门细则、
-  外部社区开发者规则、逐步示例与 30 天 tutorial；必要时建文件夹归纳。
+- 用户指令（2026-11-30）：以新人视角检查项目，提供详细入门细则、外部社区开发者规则、逐步示例与 30 天 tutorial；必要时建文件夹归纳。
 - 权威出处：`README.md`、`docs/operations.md`、`docs/testing.md`、
   `docs/process/*`、`docs/roles.md`、`LICENSE`、`.github/workflows/*`。
-- 现状：`guide-onboarding.md` 只有 1 页速览，缺环境排错、代码地图、
-  外部贡献法律边界与逐日计划。
+- 现状：`guide-onboarding.md` 只有 1 页速览，缺环境排错、代码地图、外部贡献法律边界与逐日计划。
 
 ## 变更级别与理由
 
-L1。新增指南与站点入口，不改语言行为、公共 API/CLI、诊断、生成物契约
-或验证矩阵；不需要 ADR。
+L1。新增指南与站点入口，不改语言行为、公共 API/CLI、诊断、生成物契约或验证矩阵；不需要 ADR。
 
 ## 设计方案（编码前必填）
 
@@ -39,10 +33,8 @@ L1。新增指南与站点入口，不改语言行为、公共 API/CLI、诊断�
    - 新增 `docs/onboarding/README.md`：入门索引、法律边界、路线图；
    - 新增 `docs/onboarding/01-environment.md`：环境、构建、首次运行、
      首次测试、排错；
-   - 新增 `docs/onboarding/02-workflow.md`：角色、L0–L3 示例、任务卡、
-     DoR/DoD、TDD、验证矩阵、提交/评审、外部贡献；
-   - 新增 `docs/onboarding/03-codebase-tour.md`：目录地图、流水线、
-     按改动类型找入口、`mov eax, 60` 追踪示例；
+   - 新增 `docs/onboarding/02-workflow.md`：角色、L0–L3 示例、任务卡、DoR/DoD、TDD、验证矩阵、提交/评审、外部贡献；
+   - 新增 `docs/onboarding/03-codebase-tour.md`：目录地图、流水线、按改动类型找入口、`mov eax, 60` 追踪示例；
    - 新增 `docs/onboarding/04-tutorial-30-days.md`：30 天逐日计划与
      验收物；
    - 新增根目录 `CONTRIBUTING.md`：外部贡献者最短路径与许可提示；
@@ -53,17 +45,12 @@ L1。新增指南与站点入口，不改语言行为、公共 API/CLI、诊断�
      `docs/onboarding/` 入口；
    - `website/.vitepress/config.mts`：导航指向 `/onboarding/`，侧栏新增
      「入门」组，补 `onboarding/README.md` 重写。
-2. **取向**：入门文档只给路径、命令、示例与交付物；策略/矩阵仍指向
-   `testing.md`、`process/*`、`operations.md`。外部开发者先讲许可
-   边界，再讲操作，避免暗示可直接贡献。
-3. **兼容性与影响面**：不改现有文档 URL（`guide-onboarding` 保留）；
-   新增子目录页面；站点侧栏与导航调整；不改代码、测试与生成物。
+2. **取向**：入门文档只给路径、命令、示例与交付物；策略/矩阵仍指向 `testing.md`、`process/*`、`operations.md`。外部开发者先讲许可边界，再讲操作，避免暗示可直接贡献。
+3. **兼容性与影响面**：不改现有文档 URL（`guide-onboarding` 保留）；新增子目录页面；站点侧栏与导航调整；不改代码、测试与生成物。
 4. **被否决的方案与理由**：
-   - 把全部内容塞进 `guide-onboarding.md`：单页过长，环境/流程/代码
-     地图/30 天计划职责不同；
+   - 把全部内容塞进 `guide-onboarding.md`：单页过长，环境/流程/代码地图/30 天计划职责不同；
    - 只写 30 天计划不写环境与流程：新人仍无法独立跑通；
-   - 把外部贡献写成标准 PR 流程：当前许可为专有软件且无公开 CLA/PR
-     流程，会误导。
+   - 把外部贡献写成标准 PR 流程：当前许可为专有软件且无公开 CLA/PR 流程，会误导。
 5. **验证方式**：`check_docs.py`、`gen_test_docs.py --check`、
    `doc_version.py --check`、`check_doc_links.py`、站点构建与站点链接
    检查；不跑 CTest（纯文档）。
@@ -118,11 +105,4 @@ L1。新增指南与站点入口，不改语言行为、公共 API/CLI、诊断�
 
 ## 实际改动 / 偏离项（完成后填写）
 
-已按方案新增 `docs/onboarding/` 五篇与 `CONTRIBUTING.md`，`guide-onboarding`
-改为入口页，index/README/站点导航与侧栏接入。外部贡献按许可写为
-「未授权只读 / 获授权后执行」两条路径，未虚构 CLA/PR 流程。无偏离。
-验证：`check_docs.py` OK（194 docs / 128 ADRs / 29 indexed）；
-`gen_test_docs --check` OK（285 用例）；`doc_version --check` OK（4 份
-升版）；`check_doc_links --docs` OK（363 条）；站点构建 195 篇；站点
-链接 332 条 OK。未跑 CTest（纯文档）。未提交、未推送。细节见
-`.ai/sessions/SESSION-20261130-20.md`。
+已按方案新增 `docs/onboarding/` 五篇与 `CONTRIBUTING.md`，`guide-onboarding` 改为入口页，index/README/站点导航与侧栏接入。外部贡献按许可写为「未授权只读 / 获授权后执行」两条路径，未虚构 CLA/PR 流程。无偏离。验证：`check_docs.py` OK（194 docs / 128 ADRs / 29 indexed）；`gen_test_docs --check` OK（285 用例）；`doc_version --check` OK（4 份升版）；`check_doc_links --docs` OK（363 条）；站点构建 195 篇；站点链接 332 条 OK。未跑 CTest（纯文档）。未提交、未推送。细节见 `.ai/sessions/SESSION-20261130-20.md`。

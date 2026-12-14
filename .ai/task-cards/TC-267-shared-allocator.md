@@ -15,11 +15,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 目标
 
-`src/lang_asm.c` 的 `xmalloc/xrealloc`、`src/lang_exec_value.c` 的
-`exec_xmalloc/exec_xrealloc`、`src/lang_obj.c` 的
-`obj_xmalloc/obj_xrealloc` 是同一套「分配失败即 `diag_oom()`」逻辑的三份
-实现。抽出一份 `src/alloc.c/.h` 承载唯一实现，三处只保留一层薄转发，
-消除重复；分配语义（`n == 0` 按 1 字节处理、失败即终止）保持不变。
+`src/lang_asm.c` 的 `xmalloc/xrealloc`、`src/lang_exec_value.c` 的 `exec_xmalloc/exec_xrealloc`、`src/lang_obj.c` 的 `obj_xmalloc/obj_xrealloc` 是同一套「分配失败即 `diag_oom()`」逻辑的三份实现。抽出一份 `src/alloc.c/.h` 承载唯一实现，三处只保留一层薄转发，消除重复；分配语义（`n == 0` 按 1 字节处理、失败即终止）保持不变。
 
 ## 依据
 
@@ -35,8 +31,7 @@ related_inv: [INV-01, INV-05, INV-08]
 - `src/alloc.h`（新增）：声明
   `void *tatum_xmalloc(size_t n);`、`void *tatum_xrealloc(void *p, size_t n);`。
 - `src/alloc.c`（新增）：唯一实现，`n == 0` 按 1 分配，失败调 `diag_oom()`。
-- `src/lang_asm.c`：`xmalloc/xrealloc` 函数体改为一行转发；
-  签名与可见性（内部头已声明）不变。
+- `src/lang_asm.c`：`xmalloc/xrealloc` 函数体改为一行转发；签名与可见性（内部头已声明）不变。
 - `src/lang_exec_value.c`：`exec_xmalloc/exec_xrealloc` 改为转发。
 - `src/lang_obj.c`：`obj_xmalloc/obj_xrealloc` 改为转发。
 - `src/CMakeLists.txt`：`tatum_core` 增 `alloc.c`。
@@ -46,8 +41,7 @@ related_inv: [INV-01, INV-05, INV-08]
 ### 2. 取向
 
 - 共享层只做「malloc/realloc + 失败终止」，不引入对齐、零填充或统计。
-- 保留三个模块原有的名字作为转发层：调用点分布在 3 个模块的十余个
-  文件里，全部改名只会放大 diff、不改变语义；转发层让实现只剩一份。
+- 保留三个模块原有的名字作为转发层：调用点分布在 3 个模块的十余个文件里，全部改名只会放大 diff、不改变语义；转发层让实现只剩一份。
 - 分配器属于运行时基础设施，不放进面向字符串的 `strutil`。
 
 ### 3. 兼容性与影响面
@@ -58,10 +52,8 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ### 4. 被否决的方案
 
-- **把所有调用点改名为 `tatum_xmalloc`**：跨 10+ 文件、数十处替换，
-  diff 大且容易误伤 `obj_xmalloc`/`exec_xmalloc` 前缀，否决。
-- **在内部头里用 `#define xmalloc tatum_xmalloc`**：宏会污染整个编译
-  单元，且与已有 `exec_`/`obj_` 名字并存时更易混淆，否决。
+- **把所有调用点改名为 `tatum_xmalloc`**：跨 10+ 文件、数十处替换，diff 大且容易误伤 `obj_xmalloc`/`exec_xmalloc` 前缀，否决。
+- **在内部头里用 `#define xmalloc tatum_xmalloc`**：宏会污染整个编译单元，且与已有 `exec_`/`obj_` 名字并存时更易混淆，否决。
 - **并进 `strutil.c`**：`strutil` 是字符串工具，与分配器职责不同，否决。
 
 ### 5. 验证方式
@@ -104,7 +96,6 @@ related_inv: [INV-01, INV-05, INV-08]
 - 实际新增 `src/alloc.h`（`tatum_xmalloc`/`tatum_xrealloc`）与
   `src/alloc.c`；`lang_asm.c`、`lang_exec_value.c`、`lang_obj.c` 的
   分配器改为单行转发，`alloc.c` 进 `tatum_core`。
-- 偏离：保留三处原名转发而非把全部调用点改名。调用点分布在 10+ 文件，
-  全量改名只放大 diff，不改变「实现只剩一份」的目标。
+- 偏离：保留三处原名转发而非把全部调用点改名。调用点分布在 10+ 文件，全量改名只放大 diff，不改变「实现只剩一份」的目标。
 - 验证：Debug/Release 全量 CTest 各 **286/286**；五个检查脚本通过，
   无新增警告。

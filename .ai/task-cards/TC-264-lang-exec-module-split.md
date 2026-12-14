@@ -15,9 +15,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 目标
 
-把 `src/lang_exec.c`（2075 行、61 个函数、15 个小节）拆成 4 个编译单元
-加 1 个内部头：入口与语句控制、值与作用域、表达式求值、宏定义与调用。
-拆分后 `lang_exec` 产出的 IR、诊断与退出码不变。
+把 `src/lang_exec.c`（2075 行、61 个函数、15 个小节）拆成 4 个编译单元加 1 个内部头：入口与语句控制、值与作用域、表达式求值、宏定义与调用。拆分后 `lang_exec` 产出的 IR、诊断与退出码不变。
 
 ## 依据
 
@@ -57,8 +55,7 @@ related_inv: [INV-01, INV-05, INV-08]
 ### 4. 被否决的方案
 
 - **`#include` 物理切分**：否决。
-- **把 `Exec` 改成不透明句柄 + getter/setter**：改动面过大且引入行为
-  风险，否决。
+- **把 `Exec` 改成不透明句柄 + getter/setter**：改动面过大且引入行为风险，否决。
 - **按语句种类逐个文件**：会造成大量交叉依赖，否决。
 
 ### 5. 验证方式
@@ -97,20 +94,12 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 实际改动 / 偏离项（完成后填写）
 
-- 实际拆分：`src/lang_exec.c`（入口/语句控制/源标记/清理）、
-  `src/lang_exec_value.c`（值/作用域/记号缓冲/定义查找）、
-  `src/lang_exec_expr.c`（表达式与 `#expr`）、
-  `src/lang_exec_macro.c`（宏定义/注册/实参绑定/展开帧），外加
-  `src/lang_exec_internal.h`；`src/CMakeLists.txt` 增 3 个编译单元。
+- 实际拆分：`src/lang_exec.c`（入口/语句控制/源标记/清理）、`src/lang_exec_value.c`（值/作用域/记号缓冲/定义查找）、`src/lang_exec_expr.c`（表达式与 `#expr`）、`src/lang_exec_macro.c`（宏定义/注册/实参绑定/展开帧），外加 `src/lang_exec_internal.h`；`src/CMakeLists.txt` 增 3 个编译单元。
 - 偏离 1（名称冲突）：`xmalloc`/`xrealloc` 与 `lang_asm` 导出符号冲突，
   `decl_find`/`split_args` 与 `lang_asm_symbol`/`preproc_macro` 冲突；
   改名为 `exec_xmalloc`/`exec_xrealloc`/`exec_decl_find`/`exec_split_args`。
   无行为变化。
-- 偏离 2（白名单外，已获用户确认）：`tests/gen_diag_codes.py` 只在辅助
-  出口定义文件内统计其调用点；拆分把 `exec_fail` 的 33 个调用点分散到
-  value/expr/macro 后，覆盖率被误算成 869/869。改为按符号可见性计数
-  （`static` 仅本文件、导出则全仓），覆盖率恢复 902/902；随后重新生成
-  `docs/diagnostics.md` 与 `src/diag_codes_table.h`。门禁强度未变。
+- 偏离 2（白名单外，已获用户确认）：`tests/gen_diag_codes.py` 只在辅助出口定义文件内统计其调用点；拆分把 `exec_fail` 的 33 个调用点分散到 value/expr/macro 后，覆盖率被误算成 869/869。改为按符号可见性计数（`static` 仅本文件、导出则全仓），覆盖率恢复 902/902；随后重新生成 `docs/diagnostics.md` 与 `src/diag_codes_table.h`。门禁强度未变。
 - 验证：Debug/Release 全量 CTest 各 286/286；`test_lang_exec`、
   `unit_python`、`nasm_diff_8086`、`iced_check_8086` 全绿；
   `check_insn_tables.py`、`gen_test_docs.py --check`、

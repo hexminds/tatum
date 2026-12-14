@@ -14,14 +14,11 @@ related_inv: [INV-07]
 
 ## 目标
 
-把「文档中心统一发布到 hexminds.com、不再依赖 GitHub Actions」写成可执行
-的运维口径：补发布手册，停用 `docs-deploy` 的推送自动触发，修正 README
-与工作流注释，避免后续会话继续把 Actions 账单当成发布阻塞。
+把「文档中心统一发布到 hexminds.com、不再依赖 GitHub Actions」写成可执行的运维口径：补发布手册，停用 `docs-deploy` 的推送自动触发，修正 README 与工作流注释，避免后续会话继续把 Actions 账单当成发布阻塞。
 
 ## 依据
 
-- 用户指令（2026-11-30）：文档中心以后不用考虑 GitHub Actions 的问题，
-  统一发布到 hexminds.com，记录。
+- 用户指令（2026-11-30）：文档中心以后不用考虑 GitHub Actions 的问题，统一发布到 hexminds.com，记录。
 - 现有事实：`docs-deploy.yml` 仍由 `master` 推送触发，但因 GitHub
   Billing/限额在数秒内失败；站点实际已通过 SSH 发布到
   `hexminds.com:/var/www/tatum/`，由 nginx 以
@@ -31,24 +28,19 @@ related_inv: [INV-07]
 
 ## 变更级别与理由
 
-L1。改运维说明与 CI 触发方式，不改产品代码、语言行为、公共 API/CLI、
-诊断或生成物契约；不需要 ADR。
+L1。改运维说明与 CI 触发方式，不改产品代码、语言行为、公共 API/CLI、诊断或生成物契约；不需要 ADR。
 
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**：
-   - `docs/operations.md`：新增 §5.1「文档中心发布（hexminds.com）」，
-     写构建、校验、备份、上传、属主、验证与回滚；声明 Actions 不是
-     发布依赖；
+   - `docs/operations.md`：新增 §5.1「文档中心发布（hexminds.com）」，写构建、校验、备份、上传、属主、验证与回滚；声明 Actions 不是发布依赖；
    - `.github/workflows/docs-deploy.yml`：改为仅 `workflow_dispatch`，
      注释说明非默认发布路径；
    - `.github/workflows/docs-ci.yml`、`ci.yml`：注释同步；
    - `README.md`：文档中心段改为统一发布到 hexminds.com；
    - `docs/development-status.md`、`docs/development-log.md`：记录决定。
-2. **取向**：发布以「本地构建 + 线上哈希/HTTP 校验」为准；Actions 只
-   保留手动备用，不作为成功判据。主机、账号、密钥不入库。
-3. **兼容性与影响面**：不再在每次 `master` 推送时自动尝试 docs-deploy；
-   `docs-ci` 仍可在有额度时跑校验，但不阻塞发布。产品 CI 不变。
+2. **取向**：发布以「本地构建 + 线上哈希/HTTP 校验」为准；Actions 只保留手动备用，不作为成功判据。主机、账号、密钥不入库。
+3. **兼容性与影响面**：不再在每次 `master` 推送时自动尝试 docs-deploy；`docs-ci` 仍可在有额度时跑校验，但不阻塞发布。产品 CI 不变。
 4. **被否决的方案与理由**：
    - 删除 `docs-deploy.yml`：保留手动备用，且历史记录仍有引用；
    - 继续让推送触发：每次失败制造噪音，且与「统一手工发布」矛盾；

@@ -44,9 +44,9 @@ NASM 3.02 手册 §8.11 说明 `{vex}` 强制 VEX 编码，`LATEVEX` / `NOEVEX` 
 
 3. **编码选择**：`force_vex` 与前缀的源位置作为局部参数，经 `encode_insn()` → `dispatch_insn()` → `enc_insn_db()` 传递，不写进 `Operand`、不写进 `Asm` 全局状态，避免污染两趟组装。`enc_insn_db()` 入口先扫该助记符是否存在 `.kind == 0` 形式；没有则直接报 `AS259`。匹配循环遇到 `.kind != 0` 的形式跳过，VEX 形式之间仍按 INV-04 首匹配，发射阶段不变。
 
-4. **诊断**：新增 `AS259`（error）：「NASM `{vex}` 前缀不能用于该指令或位置」。两类文案共用该码：`'{vex}' requires a VEX-encoded form
-   of '%s'` 与 `'{vex}' must directly precede an instruction`。
-   由 `tests/gen_diag_codes.py` 重生成 `src/diag_codes_table.h` 与 `docs/diagnostics.md`；不复用 `AS074`，因为 `{vex}` 不是装饰器，报「不认识的装饰器」会把用户引向操作数写法。
+4. **诊断**：新增 `AS259`（error）：「NASM `{vex}` 前缀不能用于该指令或位置」。两类文案共用该码：`'{vex}' requires a VEX-encoded formof '%s'`
+   与 `'{vex}' must directly precede an instruction`。由 `tests/gen_diag_codes.py` 重生成
+   `src/diag_codes_table.h` 与 `docs/diagnostics.md`；不复用 `AS074`，因为 `{vex}` 不是装饰器，报「不认识的装饰器」会把用户引向操作数写法。
 
 5. **不做**：`{evex}`、`LATEVEX`、`NOEVEX`、新 CPU 键、`tools/insns.dat` / `tools/xref_access.dat` 数据行、生成指令表，以及 AVX-VNNI 的 16 助记符 / 32 形式；这些在后续独立 ADR/TC 落地。
 

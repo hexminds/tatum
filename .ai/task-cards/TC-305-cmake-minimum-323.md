@@ -16,8 +16,7 @@ related_inv: [INV-01, INV-05]
 ## 目标
 
 1. `CMakeLists.txt` 的 `cmake_minimum_required` 由 3.16 改为 3.23。
-2. 六处对外文档统一为「CMake ≥ 3.23」：技术选型、运维（三平台）、
-   外部参考资料、新人环境、README 徽章与正文。
+2. 六处对外文档统一为「CMake ≥ 3.23」：技术选型、运维（三平台）、外部参考资料、新人环境、README 徽章与正文。
 3. 不引入 3.23 专属命令，不改变构建逻辑、编译选项、生成物与测试行为。
 
 ## 依据
@@ -26,13 +25,11 @@ related_inv: [INV-01, INV-05]
 - ADR-0216（Accepted）与 [`adr/README.md`](../docs/adr/README.md) §1
   「构建与跨平台策略变化」。
 - 分级：[`change-control.md`](../docs/process/change-control.md) §1 的 L2。
-- INV-01（同一事实在各处表述一致）、INV-05（构建只依赖 C11 标准库与
-  CMake）。
+- INV-01（同一事实在各处表述一致）、INV-05（构建只依赖 C11 标准库与 CMake）。
 
 ## 变更级别与理由
 
-L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1 需要 ADR；
-不改语言行为、公共 API/CLI 契约或生成物。
+L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1 需要 ADR；不改语言行为、公共 API/CLI 契约或生成物。
 
 ## 设计方案（编码前必填）
 
@@ -50,16 +47,11 @@ L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1
    - `docs/development-status.md`、`docs/development-log.md`、
      `.ai/sessions/`、`.ai/handoff-practices.md`、本卡。
 
-2. **取向**：只改下限值与文档表述；配置文件继续使用现有命令与写法，
-   不为 3.23 做重写。文档中的版本要求以 `CMakeLists.txt` 为唯一事实源，
-   其余位置是派生表述。
+2. **取向**：只改下限值与文档表述；配置文件继续使用现有命令与写法，不为 3.23 做重写。文档中的版本要求以 `CMakeLists.txt` 为唯一事实源，其余位置是派生表述。
 
-3. **兼容性与影响面**：现有开发机与 CI 的 CMake 均高于 3.23，配置与
-   构建零变化；不改变任何产物字节、CTest 用例或退出码。低于 3.23 的
-   环境会在配置阶段直接报版本不足。
+3. **兼容性与影响面**：现有开发机与 CI 的 CMake 均高于 3.23，配置与构建零变化；不改变任何产物字节、CTest 用例或退出码。低于 3.23 的环境会在配置阶段直接报版本不足。
 
-4. **被否决的方案与理由**：见 ADR-0216 §4（保持 3.16、跳到 4.x、
-   只改 CMakeLists 不改文档）。
+4. **被否决的方案与理由**：见 ADR-0216 §4（保持 3.16、跳到 4.x、只改 CMakeLists 不改文档）。
 
 5. **验证方式**：`cmake -S . -B build` 配置成功并重新生成；完整 Debug
    CTest（288/288）；`check_docs.py --selftest`、
@@ -90,8 +82,7 @@ L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1
 - `cmake --build build --config Debug`：增量构建成功。
 - `ctest --test-dir build -C Debug --output-on-failure`：288/288。
 - 文档门禁四条 + `git diff --check`。
-- 人工核对：现行要求均为 3.23；`3.16` 只出现在历史叙述（ADR-0216
-  背景、状态行、编年、任务卡与归档会话）中。
+- 人工核对：现行要求均为 3.23；`3.16` 只出现在历史叙述（ADR-0216 背景、状态行、编年、任务卡与归档会话）中。
 
 ## 验收
 

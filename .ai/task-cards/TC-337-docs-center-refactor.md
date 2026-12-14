@@ -13,8 +13,7 @@ completed: 2026-12-12
 
 ## 目标
 
-按 ADR-0233 D4–D5 重构 VitePress 导航：侧栏数据化、维度归一、ADR 分卷、
-状态徽标、清死配置补漏文档；阅读顺序交由 `context-map.md` 表达。
+按 ADR-0233 D4–D5 重构 VitePress 导航：侧栏数据化、维度归一、ADR 分卷、状态徽标、清死配置补漏文档；阅读顺序交由 `context-map.md` 表达。
 
 ## 设计方案
 
@@ -24,8 +23,7 @@ completed: 2026-12-12
   - 根侧栏改由 frontmatter `category` 字段分组生成（候选值：
     `overview` / `design` / `language` / `quality` / `guide` / `history`），
     新增 docs 根文档若缺 `category` 则构建期告警/报错。
-  - `nav` 精简为任务型入口（首页/上手/手册/ADR/状态），删同名的
-    「语言规范」「架构」。
+  - `nav` 精简为任务型入口（首页/上手/手册/ADR/状态），删同名的「语言规范」「架构」。
   - ADR 侧栏按 `adr/digests/` 五个区间折叠分组。
   - 侧栏项从 frontmatter `status` 生成徽标（Draft/Deprecated/Archived/非权威）。
   - 删 `'/compatibility/'` 侧栏节；补 `context-map`、`design-execution-engine`、
@@ -36,15 +34,13 @@ completed: 2026-12-12
 
 ### 2. 取向
 
-- 分类元数据落在源文档 frontmatter（`category`），网站只消费不另建清单——
-  与「单一事实源」契约一致。
+- 分类元数据落在源文档 frontmatter（`category`），网站只消费不另建清单——与「单一事实源」契约一致。
 - 徽标复用 `index.md` §3 已有状态值，不引入新枚举。
 - ADR 分卷锚点复用已生成的 `digests/`，不重造索引。
 
 ### 3. 兼容性与影响面
 
-- 新增 frontmatter 字段会改变文档 frontmatter 检查（如 `check_docs.py` 若
-  限制字段白名单需同步）。
+- 新增 frontmatter 字段会改变文档 frontmatter 检查（如 `check_docs.py` 若限制字段白名单需同步）。
 - 网站 URL 不变（改名通过 rewrites/路由处理），ADR 链接仍指向 `/adr/`。
 - `category` 缺省值需明确：无字段时归入「其他」还是报错——选报错以强制纳管。
 
@@ -74,7 +70,6 @@ completed: 2026-12-12
 - 删 compatibility 侧栏节与源空目录（镜像不再残留）；补 context-map、
   design-execution-engine、design-linker 三份漏文档（由 category 驱动自动收录）。
 - context-map 加 §1.1 按角色阅读路径（贡献者/使用者/审查者）。
-- 偏离：`technology-selection.md`、`language-specification.md` 系用户追加的
-  缩写消除（ADR-0233 D1b），不在原卡范围；冻结台账链接目标 3 处为必要修正。
+- 偏离：`technology-selection.md`、`language-specification.md` 系用户追加的缩写消除（ADR-0233 D1b），不在原卡范围；冻结台账链接目标 3 处为必要修正。
 - 验证：`npm run docs:build` 通过（313 篇，0 死链）；check_docs 311 docs /
   6393 refs / 233 ADR；doc_version 42 份升版；context_budget 9017 tokens。

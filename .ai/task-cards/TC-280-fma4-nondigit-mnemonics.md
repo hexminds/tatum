@@ -33,12 +33,8 @@ vfmaddsubps/pd         vfmsubaddps/pd
 
 ### 1. 改动点与文件
 
-- `tools/gen_insn_tables.py`：放开 `IS4` 给 VEX，允许与 `NDS` 或 `NDD`
-  组合；校验无 `/s`、无 `+ib`、is4 操作数为 `vx`/`xmm`、rm 操作数
-  可访存。
-- `tools/insns.dat`：20 个助记符 × 4 种形式（四/三操作数 × 内存
-  第 3/第 4 位置），打包族用 `$group` 压缩，标量族逐条写；全部挂
-  `fma4`。
+- `tools/gen_insn_tables.py`：放开 `IS4` 给 VEX，允许与 `NDS` 或 `NDD` 组合；校验无 `/s`、无 `+ib`、is4 操作数为 `vx`/`xmm`、rm 操作数可访存。
+- `tools/insns.dat`：20 个助记符 × 4 种形式（四/三操作数 × 内存第 3/第 4 位置），打包族用 `$group` 压缩，标量族逐条写；全部挂 `fma4`。
 - `tools/cpus.dat`：`[isa]` 新增 `fma4`；只加到 `bulldozer`/
   `piledriver`/`steamroller`/`excavator`。
 - `tools/xref_access.dat`：四操作数 `- - r r`，三操作数 `- r r`。
@@ -71,8 +67,7 @@ vfmaddsubps/pd         vfmsubaddps/pd
 ### 3. 兼容性与影响面
 
 - 只新增助记符/形式；既有 FMA3、XOP 字节与首匹配不变。
-- 新增 `fma4` 能力键；未显式 `cpu` 时行为不变，显式 `cpu` 时
-  Bulldozer 家族可用，Intel/Zen 拒绝。
+- 新增 `fma4` 能力键；未显式 `cpu` 时行为不变，显式 `cpu` 时 Bulldozer 家族可用，Intel/Zen 拒绝。
 - 反汇编新增 20 个助记符与 4 操作数文本；既有 XOP 输出不变。
 
 ### 4. 被否决的方案
@@ -119,13 +114,8 @@ vfmaddsubps/pd         vfmsubaddps/pd
 
 ### 实际改动
 
-- `tools/gen_insn_tables.py`：`IS4` 从仅 XOP 放开到 VEX，允许与
-  `NDS` 或 `NDD` 组合；校验 3/4 操作数、不得与 `/s`/`+ib` 同用、
-  is4 操作数为 `vx`/`xmm`、rm 可访存；`rm_i`/`imm_i` 按
-  `len(ops)` 与 W 推导（不再写死 4 操作数）。
-- `tools/insns.dat`：20 个 FMA4 助记符 × 4 形式 = 80 行；打包 6 族
-  用 `$group`（`fma4addp` 等，组名不含下划线），标量 8 条逐行写；
-  四操作数行在前，三操作数行在后；全部挂 `fma4`。
+- `tools/gen_insn_tables.py`：`IS4` 从仅 XOP 放开到 VEX，允许与 `NDS` 或 `NDD` 组合；校验 3/4 操作数、不得与 `/s`/`+ib` 同用、is4 操作数为 `vx`/`xmm`、rm 可访存；`rm_i`/`imm_i` 按 `len(ops)` 与 W 推导（不再写死 4 操作数）。
+- `tools/insns.dat`：20 个 FMA4 助记符 × 4 形式 = 80 行；打包 6 族用 `$group`（`fma4addp` 等，组名不含下划线），标量 8 条逐行写；四操作数行在前，三操作数行在后；全部挂 `fma4`。
 - `tools/cpus.dat`：`[isa]` 新增 `fma4`；`bulldozer`/`piledriver`/
   `steamroller`/`excavator` 追加 `fma4`；Zen/Intel 不加。
 - `tools/xref_access.dat`：20 个助记符 × `:4`/`:3`，四操作数
@@ -148,12 +138,8 @@ vfmaddsubps/pd         vfmsubaddps/pd
 
 ### 偏离项
 
-1. **三操作数形式是显式数据行**：NASM 用 `xmmreg*` 的「可省略源」
-   语义，tatum 数据格式没有该标记，改为每条助记符多 2 行
-   （NDD，W0/W1）。字节与 NASM 相同，行数从 ADR 估计的 80 行
-   落到实际 80 行（20×4），未超。
-2. **反汇编统一四操作数**：三操作数源码（`vvvv=dst`）解码为
-   `dst, dst, src2, src3`，与 `ndisasm` 一致；重编字节不变。
+1. **三操作数形式是显式数据行**：NASM 用 `xmmreg*` 的「可省略源」语义，tatum 数据格式没有该标记，改为每条助记符多 2 行（NDD，W0/W1）。字节与 NASM 相同，行数从 ADR 估计的 80 行落到实际 80 行（20×4），未超。
+2. **反汇编统一四操作数**：三操作数源码（`vvvv=dst`）解码为 `dst, dst, src2, src3`，与 `ndisasm` 一致；重编字节不变。
 3. **未新增 CTest 用例名**：新断言挂在既有 `test_lang_asm`/
    `test_lang_disasm`/`unit_tests.py`/`nasm_syntax_matrix` 下，
    `tests/test-cases.cmake` 与 `docs/test-cases.md` 无需改。

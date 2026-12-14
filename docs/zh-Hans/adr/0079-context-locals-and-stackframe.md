@@ -75,8 +75,8 @@ db %$val       →  db ..@1.val
 
 - 比较用**大小写不敏感**（`%push A` 后 `%pop a` 通过），与局部宏名的大小写敏感相反——NASM 源码 `nasm_stricmp(p, cstk->name)`。
 - 匿名上下文在文案里显示 `anonymous`。
-- `%push` / `%pop` / `%repl` 的**名字都可以省略**；名字位置不是标识符时报 `` `%push' expects a context identifier ``；名字之后还有杂物只告警
-  `trailing garbage after `%push' ignored`。
+- `%push` / `%pop` / `%repl` 的**名字都可以省略**；名字位置不是标识符时报
+  `` `%push' expects a context identifier ``；名字之后还有杂物只告警`trailing garbage after `%push' ignored`。
 
 ### 2.4 `%stacksize` 是**全局状态**，与 `bits` 无关
 
@@ -91,8 +91,8 @@ NASM 源码（`asm/preproc.c`，`case PP_STACKSIZE`）四个模型：
 
 - **与 `bits` 完全无关**：`bits 16` 下 `%stacksize flat` 仍然是 `(ebp+8)`。
 - 状态在 `%pop` 之后**仍然有效**（实测 `%pop` 后 `mov eax,[a]` 还是 `[(ebp+8)]`），也不需要 `%push` 就能用。
-- 缺参报 `` `%stacksize' missing size parameter ``，非法模型报
-  `` `%stacksize' invalid size type ``（均为非致命）。
+- 缺参报 `` `%stacksize' missing size parameter ``，
+  非法模型报`` `%stacksize' invalid size type ``（均为非致命）。
 - `small` → 6、`large` → 4 **看起来反了**，但这就是 3.02 的实测与源码，照抄；手册没给数值。
 
 ### 2.5 `%arg name:type[, …]` 定义**全局**单行宏
@@ -121,8 +121,8 @@ bits 32 ; %stacksize flat
 ```
 
 - 每个名字的偏移 = `-(LocalOffset 累加值)`，步长同样是 `ALIGN(size, StackSize)`；**偏移与本指令之前的 `%$localsize` 无关**。
-- 指令末尾把 `%$localsize` **累加赋值**为 `total_size + %$localsize`（NASM 源码 `assign_smacro("%$localsize", …)`）。因为 `%$localsize` 是**上下文局部宏**，没有 `%push` 时报 `` `%$localsize': context stack is
-  empty ``，且首次未预先 `%assign` 时得到 `4+` → `expression syntax error`。
+- 指令末尾把 `%$localsize` **累加赋值**为 `total_size + %$localsize`（NASM 源码 `assign_smacro("%$localsize", …)`）。因为 `%$localsize` 是**上下文局部宏**，
+  没有 `%push` 时报 `` `%$localsize': context stack isempty ``，且首次未预先 `%assign` 时得到 `4+` → `expression syntax error`。
 - TASM 的尾缀 `= LocalSize` 被忽略（`%local t:dword = 4` 与不带 `=` 同义）。
 - `%local` 与 Tatum 既有的「宏局部标签」指令**同名不同义**，见 D5。
 
@@ -177,8 +177,8 @@ typedef struct {
 `%local` 与 Tatum 既有的宏局部标签**同名不同义**，按第一个名字后面有没有 `:` 区分：
 
 - 有 `:` → TASM 局部变量（本次新增，NASM 语义）。
-- 没有 `:` → 保持 Tatum 既有的宏局部标签（`%local a, b`）。这是**有意偏离** NASM 3.02：3.02 对 `%local foo` 报 `` syntax error processing `%local'
-  directive ``（宏局部标签只能用 `%%foo`）。Tatum 的这个形态已在 `keywords.md` §4.9 与矩阵之外的用例里公开，收窄它属于破坏性变更，不在本卡范围；记入 `docs/comparison/nasm-macro-gap-2026-11.md` 的偏离表。
+- 没有 `:` → 保持 Tatum 既有的宏局部标签（`%local a, b`）。这是**有意偏离** NASM 3.02：3.02 对 `%local foo` 报 `` syntax error processing `%local'directive ``（宏局部标签只能用 `%%foo`）。
+  Tatum 的这个形态已在 `keywords.md` §4.9 与矩阵之外的用例里公开，收窄它属于破坏性变更，不在本卡范围；记入 `docs/comparison/nasm-macro-gap-2026-11.md` 的偏离表。
 
 栈帧状态（`StackSize`/`StackPointer`/`ArgOffset`/`LocalOffset`）放在 `PP` 上，**全局**、不进上下文帧，与 NASM 的静态变量等价。
 

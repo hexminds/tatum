@@ -26,9 +26,7 @@ Confirmed（2026-11-30，用户确认「按方案开工」：8 助记符 / 18 �
   `vcvtneoph2ps`、`vbcstnebf162ps`、`vbcstnesh2ps`
   （各 1 行覆盖 128/256 位，共 6 个形式）。
 
-同时新增能力键 `avxneconvert`（`[isa]` 73→74）并挂到
-`sapphirerapids`。不新增类型词、`BC` 标记、诊断码或编码器/
-反汇编器核心逻辑。
+同时新增能力键 `avxneconvert`（`[isa]` 73→74）并挂到 `sapphirerapids`。不新增类型词、`BC` 标记、诊断码或编码器/ 反汇编器核心逻辑。
 
 ## 依据
 
@@ -42,9 +40,7 @@ Confirmed（2026-11-30，用户确认「按方案开工」：8 助记符 / 18 �
 
 ## 变更级别与理由
 
-L2：新增 8 个语言可见助记符、18 个编码形式与 1 个 `cpu` 能力键，
-改变 `insns.dat`/`cpus.dat` 与两份生成物；按 `change-control.md` §1
-须有 Accepted ADR。既有 2901 个形式、73 个键值与全部既有字节不变。
+L2：新增 8 个语言可见助记符、18 个编码形式与 1 个 `cpu` 能力键，改变 `insns.dat`/`cpus.dat` 与两份生成物；按 `change-control.md` §1 须有 Accepted ADR。既有 2901 个形式、73 个键值与全部既有字节不变。
 
 ## 设计方案（编码前必填）
 
@@ -65,21 +61,10 @@ L2：新增 8 个语言可见助记符、18 个编码形式与 1 个 `cpu` 能�
    - 文档：ADR-0137 与索引、`keywords.md` §7、`syntax-v0.1.md`、
      `design-insn-tables.md`、`roadmap.md`、`development-status.md`、
      `development-log.md`、审计报告、本卡、交接记录。
-2. **取向**：数据侧补码 + 追加能力键，复用既有 EVEX 广播/元组与
-   VEX 编码路径。EVEX 转换用 `NDS`（双源）或普通两操作数；广播
-   用 `BC4/BC8/BC16` + `T4`；非广播用 `TFV`。NE-CONVERT 一律
-   `vx,mvx`/`vx,m16`（源仅内存），VEX 无元组。不改 C 代码。
-3. **兼容性与影响面**：既有键位序与掩码值不变（追加在末尾）；
-   既有 2901 个形式与字节零变化；`--show-config` Golden 不变；
-   新键只影响 `cpu avxneconvert` 的解析与新指令门控。
-4. **被否决的方案与理由**：见 ADR-0137 §3——复用
-   `avx512bf16`/`avx512fp16`/`avx2`、推测性挂到 `zen4`、登记 NASM
-   专有拼写 `vbcstnebf16ps`、放开两操作数简写、允许寄存器源。
-5. **验证方式**：NASM 3.02 实测字节 + SDM 字段表，并恢复
-   **iced-x86 1.22 交叉核对**（本批字节 iced 可解码）；矩阵约
-   18 条；单测覆盖 18 个形式与负例；反汇编 8 条 + 往返；
-   `check_insn_tables.py`；审计刷新与 `--check`；Debug/Release
-   CTest 全绿、构建零 warning。
+2. **取向**：数据侧补码 + 追加能力键，复用既有 EVEX 广播/元组与 VEX 编码路径。EVEX 转换用 `NDS`（双源）或普通两操作数；广播用 `BC4/BC8/BC16` + `T4`；非广播用 `TFV`。NE-CONVERT 一律 `vx,mvx`/`vx,m16`（源仅内存），VEX 无元组。不改 C 代码。
+3. **兼容性与影响面**：既有键位序与掩码值不变（追加在末尾）；既有 2901 个形式与字节零变化；`--show-config` Golden 不变；新键只影响 `cpu avxneconvert` 的解析与新指令门控。
+4. **被否决的方案与理由**：见 ADR-0137 §3——复用 `avx512bf16`/`avx512fp16`/`avx2`、推测性挂到 `zen4`、登记 NASM 专有拼写 `vbcstnebf16ps`、放开两操作数简写、允许寄存器源。
+5. **验证方式**：NASM 3.02 实测字节 + SDM 字段表，并恢复 **iced-x86 1.22 交叉核对**（本批字节 iced 可解码）；矩阵约 18 条；单测覆盖 18 个形式与负例；反汇编 8 条 + 往返；`check_insn_tables.py`；审计刷新与 `--check`；Debug/Release CTest 全绿、构建零 warning。
 
 ## 允许改动的文件（白名单）
 
@@ -117,8 +102,7 @@ L2：新增 8 个语言可见助记符、18 个编码形式与 1 个 `cpu` 能�
 
 ### 红阶段（先失败）
 
-- `tests/unit/test_lang_asm.c`：18 个形式的表驱动用例（含掩码、
-  广播、门控），预期先因 `AS121` 失败。
+- `tests/unit/test_lang_asm.c`：18 个形式的表驱动用例（含掩码、广播、门控），预期先因 `AS121` 失败。
 - `tests/unit/test_lang_disasm.c`：8 条 DecCase 与整段往返，
   预期解码失败。
 - `tests/compare_nasm/nasm_syntax_matrix.py`：约 18 条，预期 tatum
@@ -169,10 +153,7 @@ L2：新增 8 个语言可见助记符、18 个编码形式与 1 个 `cpu` 能�
 - 生成物：`python tools/gen_cpu_tables.py`、`python
   tools/gen_insn_tables.py` 重生成；`check_insn_tables.py` 2919 形式 /
   1415 助记符 / 74 键。
-- 测试：`test_lang_asm` 新增 24 条期望字节 + 掩码/门控/负例，
-  10688→**10780**；`test_lang_disasm` 新增 13 条 DecCase 与 1 段
-  8 助记符往返，4429→**4535**；`nasm_syntax_matrix.py` 新增 16 条，
-  708→**724**。
+- 测试：`test_lang_asm` 新增 24 条期望字节 + 掩码/门控/负例，10688→**10780**；`test_lang_disasm` 新增 13 条 DecCase 与 1 段 8 助记符往返，4429→**4535**；`nasm_syntax_matrix.py` 新增 16 条，708→**724**。
 - 文档：ADR-0137（Accepted 0.2）与索引、`syntax-v0.1.md`、
   `design-insn-tables.md`、`roadmap.md`、`development-status.md`、
   `development-log.md`、审计报告（0.4→0.5，两侧成功 1090 / 候选 188 /
@@ -180,13 +161,7 @@ L2：新增 8 个语言可见助记符、18 个编码形式与 1 个 `cpu` 能�
 
 ### 偏离项
 
-1. **形式数 24 → 18**：AVX-NE-CONVERT 的六条用 `vx,mvx`/`vx,m16`
-   各一行覆盖 128/256 位，不是每宽度一行；ADR-0137 与任务卡已同步。
-2. **even/odd BF16 前缀写反**：初稿写 even=`F2`、odd=`F3`，红阶段
-   8 条字节失败，按 NASM 实测改为 even=`F3`、odd=`F2`（`7A`/`7B`）；
-   ADR 表格、基线字节表与三段文档同步修正。
-3. **两操作数简写已由既有 NDS 路径支持**：初稿计划「不放开」，实测
-   `vcvtne2ps2bf16 xmm0, xmm1` 已能编（`62 F2 7F 08 72 C1`），
-   无需新增行；ADR §2 与备选方案措辞已改。
-4. **审计候选只保留 `vbcstnebf16ps`**：其余 8 条清零（含两操作数
-   简写），候选 196→188、两侧成功 1082→1090。
+1. **形式数 24 → 18**：AVX-NE-CONVERT 的六条用 `vx,mvx`/`vx,m16` 各一行覆盖 128/256 位，不是每宽度一行；ADR-0137 与任务卡已同步。
+2. **even/odd BF16 前缀写反**：初稿写 even=`F2`、odd=`F3`，红阶段 8 条字节失败，按 NASM 实测改为 even=`F3`、odd=`F2`（`7A`/`7B`）；ADR 表格、基线字节表与三段文档同步修正。
+3. **两操作数简写已由既有 NDS 路径支持**：初稿计划「不放开」，实测 `vcvtne2ps2bf16 xmm0, xmm1` 已能编（`62 F2 7F 08 72 C1`），无需新增行；ADR §2 与备选方案措辞已改。
+4. **审计候选只保留 `vbcstnebf16ps`**：其余 8 条清零（含两操作数简写），候选 196→188、两侧成功 1082→1090。

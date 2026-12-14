@@ -280,8 +280,7 @@ Expected: PASS（逐字节一致）；`node` 缺失时 SKIP
 
 - [ ] **Step 3: 制造一次人为漂移验证测试有效（反向冒烟）**
 
-临时改 `lexer-dfa.js` 生成源或 JSON 中一条转移（如把 `D_DOT` 的非 digit 转移改为错误），重跑生成器与差分测试
-Expected: FAIL 并指出具体见证与差异 → 还原改动，重跑确认 PASS
+临时改 `lexer-dfa.js` 生成源或 JSON 中一条转移（如把 `D_DOT` 的非 digit 转移改为错误），重跑生成器与差分测试 Expected: FAIL 并指出具体见证与差异 → 还原改动，重跑确认 PASS
 
 - [ ] **Step 4: 全量回归**
 
@@ -346,11 +345,7 @@ Expected: 全部 PASS；记录 `ctest -N` 总数（本计划新增 5 个：golde
 
 ## 实施记录（2026-11-11 完成）
 
-**状态**：Task 1–6 全部完成；独立最终审查（fresh reviewer）发现的问题
-已全部修复并复验。提交 `70a21bc`（与 `empty_ws` 批次同一提交入库）。
-测试结果：`ctest -C Debug` / `-C Release` 均 **214/214 通过**；
-`lexer_dfa_gen`、`lexer_dfa_diff`（Node 可用时）通过；差分语料
-100/100 逐字节一致。
+**状态**：Task 1–6 全部完成；独立最终审查（fresh reviewer）发现的问题已全部修复并复验。提交 `70a21bc`（与 `empty_ws` 批次同一提交入库）。测试结果：`ctest -C Debug` / `-C Release` 均 **214/214 通过**；`lexer_dfa_gen`、`lexer_dfa_diff`（Node 可用时）通过；差分语料 100/100 逐字节一致。
 
 **修改内容与范围**：
 - C 端：`--dump-tokens`（成功与词法失败均转储已扫记号）；
@@ -360,32 +355,18 @@ Expected: 全部 PASS；记录 `ctest -N` 总数（本计划新增 5 个：golde
   `docs/web/js/lexer-dfa.js`、`tests/lexer_diff/corpus.json`、
   `docs/img/lexer-dfa.svg`、`syntax-v0.1.md` §2.5 AUTOGEN 表；
   `tests/check_lexer_dfa.py` 再生成一致性/非法数据检查。
-- 规范：`syntax-v0.1.md` §2.2/§2.3/§2.4 对齐实现并新增 §2.5
-  形式化自动机；`lang_lexer.h` 头注释同步。
-- 单元测试：`test_lang_lexer.c` 补充广播数字、共享深度计数器、
-  CR/浮点等行为用例。
+- 规范：`syntax-v0.1.md` §2.2/§2.3/§2.4 对齐实现并新增 §2.5 形式化自动机；`lang_lexer.h` 头注释同步。
+- 单元测试：`test_lang_lexer.c` 补充广播数字、共享深度计数器、CR/浮点等行为用例。
 - 差分测试：`tests/lexer_diff/diff_lexer_dfa.py`（C `--dump-tokens`
   vs Node JS 引擎，rc/stdout/诊断逐字节比对；无 Node 时 SKIP 77）。
-- 网站：Graphviz 架构图、词法自动机章节与交互演示器、CLI 参考；
-  纯静态、`file://` 可用。
+- 网站：Graphviz 架构图、词法自动机章节与交互演示器、CLI 参考；纯静态、`file://` 可用。
 
-**最终审查修复**：孤立反斜杠导致 JS 引擎异常（Critical）；图片死链、
-`testing.md` 计数过期、语料缺见证、§2.4 浮点文法错误、
-`check_lexer_dfa` 与差分诊断的空比较假通过、§2.5 缺字符类图例与
-quote/record 语义（Important）。
+**最终审查修复**：孤立反斜杠导致 JS 引擎异常（Critical）；图片死链、`testing.md` 计数过期、语料缺见证、§2.4 浮点文法错误、`check_lexer_dfa` 与差分诊断的空比较假通过、§2.5 缺字符类图例与 quote/record 语义（Important）。
 
 **遗留问题（deferred minors，未修复）**：
-1. `tests/test-cases.cmake` 对 `lang_dump_tokens` 声称覆盖行注释，用例
-   实无行注释（低风险：行注释由语料与既有单元测试覆盖）。
-2. 网站演示器成功结束时 EOF 显示两次（`renderTokens` 已含引擎追加的
-   EOF，又手动 append 一个）。
-3. 交互图同一状态对的多条转移标签挤在一行（静态 SVG 已用多 tspan
-   处理，演示器未镜像）。
-4. §2.5 中「Moore 式」应为「Mealy 式」（动作挂在转移上；机制描述
-   正确，仅术语标签错误）。
+1. `tests/test-cases.cmake` 对 `lang_dump_tokens` 声称覆盖行注释，用例实无行注释（低风险：行注释由语料与既有单元测试覆盖）。
+2. 网站演示器成功结束时 EOF 显示两次（`renderTokens` 已含引擎追加的 EOF，又手动 append 一个）。
+3. 交互图同一状态对的多条转移标签挤在一行（静态 SVG 已用多 tspan 处理，演示器未镜像）。
+4. §2.5 中「Moore 式」应为「Mealy 式」（动作挂在转移上；机制描述正确，仅术语标签错误）。
 
-**已知限制**：差分测试依赖 Node（缺失时按退出码 77 跳过）；corpus
-不含 `\r`（C 文件输入为文本模式，CRLF 会被翻译为 LF）；非 ASCII
-输入列号与内嵌 NUL 的 JS/C 差异由约束规避；浏览器视觉确认需人工在
-`file://` 下检查；JS 引擎有 100 万步守卫，病态输入会静默收尾
-（防死循环，不影响正常输入）。
+**已知限制**：差分测试依赖 Node（缺失时按退出码 77 跳过）；corpus 不含 `\r`（C 文件输入为文本模式，CRLF 会被翻译为 LF）；非 ASCII 输入列号与内嵌 NUL 的 JS/C 差异由约束规避；浏览器视觉确认需人工在 `file://` 下检查；JS 引擎有 100 万步守卫，病态输入会静默收尾（防死循环，不影响正常输入）。

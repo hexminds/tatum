@@ -15,10 +15,7 @@ related_inv: [INV-01, INV-05, INV-06, INV-08]
 
 ## 目标
 
-把 `src/preproc.c`（约 8.5k 行）拆成 9 个编译单元加 1 个内部头，使
-「展开引擎 / 条件指令 / 多行宏与上下文栈 / 指令分发 / 字符串与预处理器
-函数 / 源读取 / 渲染 / 标准宏 / 依赖输出」各自成文件。拆分后 `-E` 文本、
-诊断、清单与 `-M` 输出逐字节不变。
+把 `src/preproc.c`（约 8.5k 行）拆成 9 个编译单元加 1 个内部头，使「展开引擎 / 条件指令 / 多行宏与上下文栈 / 指令分发 / 字符串与预处理器函数 / 源读取 / 渲染 / 标准宏 / 依赖输出」各自成文件。拆分后 `-E` 文本、诊断、清单与 `-M` 输出逐字节不变。
 
 ## 依据
 
@@ -29,15 +26,13 @@ related_inv: [INV-01, INV-05, INV-06, INV-08]
 
 ## 变更级别与理由
 
-L1：只调整源文件组织与内部链接边界，不改 `preproc.h`、不改诊断码/文案、
-不改展开结果与依赖文件格式。
+L1：只调整源文件组织与内部链接边界，不改 `preproc.h`、不改诊断码/文案、不改展开结果与依赖文件格式。
 
 ## 设计方案（编码前必填）
 
 ### 1. 改动点与文件
 
-- `src/preproc.c`：保留 `PP` 生命周期、公共入口、流/文件驱动、输出行与
-  `%line` 标记、诊断绑定。
+- `src/preproc.c`：保留 `PP` 生命周期、公共入口、流/文件驱动、输出行与 `%line` 标记、诊断绑定。
 - `src/preproc_internal.h`（新增）：`CondFrame`、`MacroFrame`、`RepFrame`、
   `TraceFrame`、`Src`、`ArgList`、`StrVec` 等内部类型与跨模块原型。
 - `src/preproc_expand.c`（新增）：宏实参解析/代入、展开引擎、宏解析、
@@ -62,8 +57,7 @@ L1：只调整源文件组织与内部链接边界，不改 `preproc.h`、不改
 
 - 函数体**原样搬移**；`PP` 仍是唯一可变状态容器，通过 `PP *` 传递。
 - 内部帧类型从 `preproc.c` 移到 `preproc_internal.h`，不改变布局。
-- 跨模块函数在 `preproc_internal.h` 按模块分组声明；仅模块内使用的
-  函数保持 `static`。
+- 跨模块函数在 `preproc_internal.h` 按模块分组声明；仅模块内使用的函数保持 `static`。
 - 依赖方向：`preproc.c` → 各子模块；`cond`/`macro`/`directive` →
   `expand`/`source`/`render`；`dep` → `source`；不允许反向依赖。
 
@@ -71,21 +65,18 @@ L1：只调整源文件组织与内部链接边界，不改 `preproc.h`、不改
 
 - 公共头 `src/preproc.h` 不变；`PP` 字段、`pp_*` API 不变。
 - 不触碰 `tools/`、生成表、诊断表、Golden、CTest 登记。
-- 预期 `-E` 输出、`-l` 清单、`-M` 依赖文件、诊断文案与退出码全部不变；
-  现有 `test_expand`/`test_directives`/`test_macro` 与黑盒测试为回归判据。
+- 预期 `-E` 输出、`-l` 清单、`-M` 依赖文件、诊断文案与退出码全部不变；现有 `test_expand`/`test_directives`/`test_macro` 与黑盒测试为回归判据。
 
 ### 4. 被否决的方案与理由
 
 - **用 `#include "*.inc"` 物理切分但仍是单个 TU**：不算模块，否决。
-- **把 `PP` 改成不透明句柄 + getter/setter**：改动面过大且会引入
-  行为风险，否决。
+- **把 `PP` 改成不透明句柄 + getter/setter**：改动面过大且会引入行为风险，否决。
 - **把预处理器改写成新架构**：无法保证输出逐字节一致，否决。
 
 ### 5. 验证方式
 
 - 基线：拆分前 Debug/Release 全量 CTest 全绿，记录相关用例数。
-- 拆分后：同一套 Debug/Release 全量 CTest 全绿，用例数不变；
-  `unit_python`、`unit_dbg`、Golden、文档门禁全部通过。
+- 拆分后：同一套 Debug/Release 全量 CTest 全绿，用例数不变；`unit_python`、`unit_dbg`、Golden、文档门禁全部通过。
 - 纯重构无新行为，不新增失败测试；以基线全绿与拆分后全绿对照。
 
 ## 允许改动的文件（白名单）
@@ -118,8 +109,7 @@ L1：只调整源文件组织与内部链接边界，不改 `preproc.h`、不改
 ## 测试计划（先于实现填写）
 
 - 新增/修改的测试：无（纯重构）。
-- 红阶段命令与预期失败：拆分前 `ctest -C Debug` 全绿，记录用例数；
-  无行为测试可先失败，故以基线作为对照。
+- 红阶段命令与预期失败：拆分前 `ctest -C Debug` 全绿，记录用例数；无行为测试可先失败，故以基线作为对照。
 - 失败路径：由既有负例测试覆盖，拆分不得改变其诊断码与位置。
 
 ## 验收
@@ -144,18 +134,9 @@ L1：只调整源文件组织与内部链接边界，不改 `preproc.h`、不改
 - 已拆分：`preproc.c` 1281 行；新增 `preproc_internal.h` 与 9 个 `.c`
   （expand 1420、cond 711、macro 1524、directive 1253、string 1908、
   source 303、render 145、stdmac 356、dep 94 行，含注释与空行）。
-- 共享模型：原文件全部 typedef/enum/struct（含 `PpLimit`、`PpFuncEntry`）
-  移入 `preproc_internal.h`；文件级常量表留在使用它的模块或改为外部链接。
-- 链接边界：157 个仅模块内使用的函数保持 `static`；98 个被其他模块引用
-  的函数去掉 `static` 并在内部头按模块分组声明；公共 `pp_*`/`tatum_*`
-  入口仍由 `preproc.h` 声明。
-- **必要适配（非行为改动）**：`USE_PKGS`、`PP_FLOATIZE_NAMES`、
-  `PP_FLOAT_SPECIAL_NAMES`、`PP_ILOG2_NAMES`、`PP_LIMITS` 被多个模块引用，
-  改为外部链接并在内部头 `extern`；`PP_LIMITS` 显式标为 `[3]`，使
-  `stdmac_expand` 的 `sizeof` 继续成立。取值、顺序与遍历结果均未变。
-- **偏离项**：`macro_resolve` 归入 `preproc_expand.c`（宏解析），
-  `handle_mref_bracket`/`find_bracket`/`tokvs_equal` 亦归 expand；
-  条件模块通过内部头引用它们。原方案未逐函数指定归属，此为细化。
-- 验证：Debug/Release 全量 CTest 各 286/286；Python 黑盒、文档与生成物
-  检查全绿；`preproc.h`、`-E`/清单/`-M` 输出与诊断未改。
+- 共享模型：原文件全部 typedef/enum/struct（含 `PpLimit`、`PpFuncEntry`）移入 `preproc_internal.h`；文件级常量表留在使用它的模块或改为外部链接。
+- 链接边界：157 个仅模块内使用的函数保持 `static`；98 个被其他模块引用的函数去掉 `static` 并在内部头按模块分组声明；公共 `pp_*`/`tatum_*` 入口仍由 `preproc.h` 声明。
+- **必要适配（非行为改动）**：`USE_PKGS`、`PP_FLOATIZE_NAMES`、`PP_FLOAT_SPECIAL_NAMES`、`PP_ILOG2_NAMES`、`PP_LIMITS` 被多个模块引用，改为外部链接并在内部头 `extern`；`PP_LIMITS` 显式标为 `[3]`，使 `stdmac_expand` 的 `sizeof` 继续成立。取值、顺序与遍历结果均未变。
+- **偏离项**：`macro_resolve` 归入 `preproc_expand.c`（宏解析），`handle_mref_bracket`/`find_bracket`/`tokvs_equal` 亦归 expand；条件模块通过内部头引用它们。原方案未逐函数指定归属，此为细化。
+- 验证：Debug/Release 全量 CTest 各 286/286；Python 黑盒、文档与生成物检查全绿；`preproc.h`、`-E`/清单/`-M` 输出与诊断未改。
 

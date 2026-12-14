@@ -14,8 +14,7 @@ related_inv: [INV-01, INV-06, INV-08]
 
 ## 目标
 
-让 `--syntax masm` 接受 `COMM` 公共变量声明，并在 `-f bin` 下保留未初始化
-空间、注册可寻址符号：
+让 `--syntax masm` 接受 `COMM` 公共变量声明，并在 `-f bin` 下保留未初始化空间、注册可寻址符号：
 
 ```asm
 .MODEL tiny
@@ -23,8 +22,7 @@ COMM total:WORD            ; 占 2 字节未初始化空间，TYPE total=2 LENGT
 COMM NEAR buf:BYTE:1024    ; 占 1024 字节，TYPE=1 LENGTH=1024 SIZE=1024
 ```
 
-现状（2026-12-12）：`comm` 仍在 `masm_reject_word` 拒绝表，统一报
-`AS282`；这是 ADR-0231 B4 批次剩下的最后一项，做完即封批。
+现状（2026-12-12）：`comm` 仍在 `masm_reject_word` 拒绝表，统一报 `AS282`；这是 ADR-0231 B4 批次剩下的最后一项，做完即封批。
 
 ## 依据
 
@@ -32,13 +30,11 @@ COMM NEAR buf:BYTE:1024    ; 占 1024 字节，TYPE=1 LENGTH=1024 SIZE=1024
   MASK/WIDTH`、`DF/DT/DO/DY/DZ`、浮点字面量、嵌套 `DUP`、`COMM`」。
   本卡做 `COMM`；D1 以 MASM 6.11 16 位（DOS）语义为基准，`-f bin` 先行；
   D8 字节按手工推导（不引入 MASM 作依赖）。
-- `docs/syntax-v0.1.md` §9.5 第五批：「其余 B4 项（`COMM`）仍报 `AS282`」
-  与「白名单外（`COMM`、…）」两处需移除 `COMM` 并补行为描述。
+- `docs/syntax-v0.1.md` §9.5 第五批：「其余 B4 项（`COMM`）仍报 `AS282`」与「白名单外（`COMM`、…）」两处需移除 `COMM` 并补行为描述。
 
 ## 变更级别与理由
 
-L2：`--syntax masm` 语言可见行为变化（此前显式拒绝的源开始被接受，产出
-字节与符号），需 `Accepted` ADR（ADR-0231）与 `Confirmed` 任务卡。
+L2：`--syntax masm` 语言可见行为变化（此前显式拒绝的源开始被接受，产出字节与符号），需 `Accepted` ADR（ADR-0231）与 `Confirmed` 任务卡。
 
 ## 设计方案（编码前必填）
 
@@ -56,12 +52,8 @@ L2：`--syntax masm` 语言可见行为变化（此前显式拒绝的源开始�
 
 ### 2. 取向
 
-- **语法**（MASM 6.11）：`COMM [[NEAR|FAR]] [langtype] label:type[:count]
-  [, …]`，逗号分隔多个声明；距离/语言类型前缀「粘性」——对后续声明生效
-  直到显式改回。`langtype`（`C`/`BASIC`/`FORTRAN`/`PASCAL`/`SYSCALL`/
-  `STDCALL`）接受并忽略（对 bin 字节无影响，与 `.MODEL` 语言类型同取向）。
-- **距离**：`NEAR`（默认）→ 本批实现；`FAR` → 仍报 `AS282`（far 数据段与
-  对象输出属 B6，见 ADR-0231 D2/D6）。
+- **语法**（MASM 6.11）：`COMM [[NEAR|FAR]] [langtype] label:type[:count][, …]`，逗号分隔多个声明；距离/语言类型前缀「粘性」——对后续声明生效直到显式改回。`langtype`（`C`/`BASIC`/`FORTRAN`/`PASCAL`/`SYSCALL`/`STDCALL`）接受并忽略（对 bin 字节无影响，与 `.MODEL` 语言类型同取向）。
+- **距离**：`NEAR`（默认）→ 本批实现；`FAR` → 仍报 `AS282`（far 数据段与对象输出属 B6，见 ADR-0231 D2/D6）。
 - **类型**：内建类型取元素尺寸——`BYTE`/`SBYTE`=1、`WORD`/`SWORD`=2、
   `DWORD`/`SDWORD`=4、`FWORD`=6、`QWORD`=8、`TBYTE`=10；结构/记录/typedef
   名经 `masm_type_size`（跟随 typedef 别名）取尺寸；未知类型报 `AS012`。
@@ -74,38 +66,25 @@ L2：`--syntax masm` 语言可见行为变化（此前显式拒绝的源开始�
   (label, 元素尺寸)` 与 `asm86_length_set(label, count)` 让 `TYPE`/`LENGTH`/
   `SIZE` 直接可用；若类型是结构/记录名再 `masm_sym_ty_set(label, type)`，
   使 `label.field` 成员访问可解析。
-- **重复声明**：同一名字二次 `COMM` 落入 `define_label` 既有重复符号诊断
-  （SY001）；跨模块「取最大尺寸」合并是链接器语义，单文件 bin 无合并对象，
-  本批不做。
+- **重复声明**：同一名字二次 `COMM` 落入 `define_label` 既有重复符号诊断（SY001）；跨模块「取最大尺寸」合并是链接器语义，单文件 bin 无合并对象，本批不做。
 
 ### 3. 兼容性与影响面
 
 - NASM / ASM86 / asm86-v2 方言零改动（新代码全 `a->masm` 门槛）；NASM 的
   `asm_common`（OMF-only，`-f omf`）路径不动。
-- MASM 既有 `TYPE`/`LENGTH`/`SIZE`、`?`/`n DUP(?)`、`.DATA?` 字节输出不变；
-  `comm` 仅从「报 `AS282`」变为「产出字节 + 符号」，不影响其它语句。
-- 无既有 Golden 需要重写（`COMM` 此前全为拒绝用例，见「源文件集合单调
-  变大」不变式）。
+- MASM 既有 `TYPE`/`LENGTH`/`SIZE`、`?`/`n DUP(?)`、`.DATA?` 字节输出不变；`comm` 仅从「报 `AS282`」变为「产出字节 + 符号」，不影响其它语句。
+- 无既有 Golden 需要重写（`COMM` 此前全为拒绝用例，见「源文件集合单调变大」不变式）。
 
 ### 4. 被否决的方案与理由
 
-- **复用 NASM `asm_common`（OMF COMDEF 路径）**：B4 只 `-f bin`，无 COMDEF
-  记录；且 MASM 语义是「未初始化保留 + 可寻址符号」，不是 OMF 公共符号，
-  硬套会让两方言语义混在一条路径上。
-- **按初始化零字节写（`mark_init`）**：公共变量是未初始化数据，应走 `?`
-  路径，ROM 映像不复制它；写初始化字节会在 ROM 输出里多出不应存在的
-  数据。
+- **复用 NASM `asm_common`（OMF COMDEF 路径）**：B4 只 `-f bin`，无 COMDEF 记录；且 MASM 语义是「未初始化保留 + 可寻址符号」，不是 OMF 公共符号，硬套会让两方言语义混在一条路径上。
+- **按初始化零字节写（`mark_init`）**：公共变量是未初始化数据，应走 `?` 路径，ROM 映像不复制它；写初始化字节会在 ROM 输出里多出不应存在的数据。
 - **本批支持 `FAR` 或对象输出**：far 数据段与 OMF 输出属 B6，另立 ADR。
-- **跨声明「取最大尺寸」合并**：链接器语义，单文件 bin 无合并对象，本批
-  按重复符号诊断处理，避免为一个 bin 下不可观察的行为增加状态。
+- **跨声明「取最大尺寸」合并**：链接器语义，单文件 bin 无合并对象，本批按重复符号诊断处理，避免为一个 bin 下不可观察的行为增加状态。
 
 ### 5. 验证方式
 
-- `test_lang_asm`（`masm` 选项）正例：`COMM x:BYTE:10` 保留 10×`00`、
-  `TYPE x`=1、`LENGTH x`=10、`SIZE x`=10；`COMM NEAR y:WORD`；一条语句
-  逗号分隔多声明；结构类型 `COMM p Point` 的成员访问 `p.field`；落段
-  （tiny `_TEXT` / small `_BSS`）。负例：`FAR`、未知类型、重复声明、无
-  `.MODEL`。期望字节按 MASM 6.11 16 位语义手工推导。
+- `test_lang_asm`（`masm` 选项）正例：`COMM x:BYTE:10` 保留 10×`00`、`TYPE x`=1、`LENGTH x`=10、`SIZE x`=10；`COMM NEAR y:WORD`；一条语句逗号分隔多声明；结构类型 `COMM p Point` 的成员访问 `p.field`；落段（tiny `_TEXT` / small `_BSS`）。负例：`FAR`、未知类型、重复声明、无 `.MODEL`。期望字节按 MASM 6.11 16 位语义手工推导。
 - 端到端：`temp/b4probe/` 新源 `tatum --syntax masm -f bin` 逐字节核对。
 - 全量 Debug/Release ctest 与五项门禁（引用 AGENTS.md §2.2 对应行）。
 
@@ -129,8 +108,7 @@ L2：`--syntax masm` 语言可见行为变化（此前显式拒绝的源开始�
 ## 测试计划（先于实现填写）
 
 - 新增/修改测试：`tests/unit/test_lang_asm.c`（`masm` 选项）。
-- 红阶段命令与预期失败：`ctest -R test_lang_asm`，新增正例先报 `AS282`；
-  负例先无对应诊断码。
+- 红阶段命令与预期失败：`ctest -R test_lang_asm`，新增正例先报 `AS282`；负例先无对应诊断码。
 - 失败路径：`FAR`、未知类型、重复声明、无 `.MODEL`。
 
 ## 验收

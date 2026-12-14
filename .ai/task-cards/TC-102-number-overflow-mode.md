@@ -14,11 +14,7 @@ related_inv: [INV-01]
 
 ## 目标
 
-把「表达式 64 位求值、按使用位置收窄」这半句补成一条可选的机制：默认
-仍是 `error`（现状零变化），新增 `--number-overflow <error|warn>` 与配置键
-`"number-overflow"`；`warn` 档下**A 族收窄点**（字段宽度固定、截断即语义）
-报 warning `AS241` 并把值截断到字段宽度、照常出产物，**B 族**（值域参与
-编码形式选择）仍为硬错误。
+把「表达式 64 位求值、按使用位置收窄」这半句补成一条可选的机制：默认仍是 `error`（现状零变化），新增 `--number-overflow <error|warn>` 与配置键 `"number-overflow"`；`warn` 档下**A 族收窄点**（字段宽度固定、截断即语义）报 warning `AS241` 并把值截断到字段宽度、照常出产物，**B 族**（值域参与编码形式选择）仍为硬错误。
 
 ## 依据
 
@@ -28,8 +24,7 @@ related_inv: [INV-01]
   NASM 被选成 `6A 00`（`push 0`，语义错误）——这是 B 族不降级的证据。
 - `AS023` 在 `src/diag_codes.def` 是 `error`，error 不可抑制
   （`diag_suppress_check`），所以 warn 档必须用新码 `AS241`。
-- `check_value()` 只在 `a->pass == 2` 生效、`emit_value()` 只在第二趟调用，
-  因此两档的布局与第一趟逐字节相同（ADR-0068 D6）。
+- `check_value()` 只在 `a->pass == 2` 生效、`emit_value()` 只在第二趟调用，因此两档的布局与第一趟逐字节相同（ADR-0068 D6）。
 
 ## 实现要点
 
@@ -56,12 +51,8 @@ related_inv: [INV-01]
 
 ## 验收
 
-- 单测：warn 档 `db 300` → `2C` + 一条 `AS241`；`mov al, 300` → `B0 2C`；
-  B 族（负移位计数、符号扩展 imm8 兜底）在 warn 档仍报错；warn 档产物与
-  `trunc` / `& 0xFF` 同字节。
-- 单测（D9）：`%assign X '\n'` 折成 10、`db X` 出 `0A`；`db trunc(X)` 也是
-  `0A`（修复前静默 `5C`）；`%assign K 'A'` 不报 `PP027`、`'ab'` 仍报；
-  未知转义与 `\x` 后非十六进制报 `EX055`。
+- 单测：warn 档 `db 300` → `2C` + 一条 `AS241`；`mov al, 300` → `B0 2C`；B 族（负移位计数、符号扩展 imm8 兜底）在 warn 档仍报错；warn 档产物与 `trunc` / `& 0xFF` 同字节。
+- 单测（D9）：`%assign X '\n'` 折成 10、`db X` 出 `0A`；`db trunc(X)` 也是 `0A`（修复前静默 `5C`）；`%assign K 'A'` 不报 `PP027`、`'ab'` 仍报；未知转义与 `\x` 后非十六进制报 `EX055`。
 - 配置单测：键解析、默认 `error`、非法值拒收、`--show-config` 往返。
 - CLI：`--number-overflow bogus` → `CL001` + rc=2。
 - Golden：warn 档字节级用例（数据 + 立即数），默认档负例仍拒收。
@@ -99,18 +90,10 @@ related_inv: [INV-01]
 
 ### 偏离项
 
-- **ADR 初稿把 `push 0x100000000` 当 B 族例子，实现后纠正为 A 族**：它走
-  `68 id` 这个固定 imm32 字段，warn 档下出 `68 00 00 00 00`（符合 D1 的
-  「截断即语义」）。NASM 的 `6A 00` 才是 B 族错误——形式选择被截断污染。
-  ADR 的观察 2、D3、§5 已按实测改写；`push` 不列入「B 族仍拒收」的清单。
-- **`AS200` 没有专门用例**：它要求「形式已定为符号扩展 imm32 且值超出
-  int32」，而形式选择阶段会先避开这种形式（`mov rax, 0x100000000` 直接选
-  `48 B8` imm64）。保留为 error 分支，但不构造硬凑的用例。
+- **ADR 初稿把 `push 0x100000000` 当 B 族例子，实现后纠正为 A 族**：它走 `68 id` 这个固定 imm32 字段，warn 档下出 `68 00 00 00 00`（符合 D1 的「截断即语义」）。NASM 的 `6A 00` 才是 B 族错误——形式选择被截断污染。ADR 的观察 2、D3、§5 已按实测改写；`push` 不列入「B 族仍拒收」的清单。
+- **`AS200` 没有专门用例**：它要求「形式已定为符号扩展 imm32 且值超出 int32」，而形式选择阶段会先避开这种形式（`mov rax, 0x100000000` 直接选 `48 B8` imm64）。保留为 error 分支，但不构造硬凑的用例。
 - **`run_pipeline.cmake` 末尾加了一行 `message("${err2}")`**：warn 档的成功
   产物与 `trunc` 同字节，「有没有真的发 AS241」只能从 stderr 看，需要让
   ctest 的 `PASS_REGULAR_EXPRESSION` 能匹配到后段 stderr。
-- **`expr_charconst_nbytes` 是新增的内部接口**（`src/expr.h`，不导出到
-  `include/tatum/`）：它只为 `PP027` 的判据服务，避免在 preproc 里复制一份
-  转义解码逻辑。
-- **`tatum-dbg` 不暴露该选项**：它的 `LangAsmOptions` 走 `memset 0`，等价于
-  默认 `error`。ADR-0068 的作用域只写 `tatum` 的 CLI 与配置。
+- **`expr_charconst_nbytes` 是新增的内部接口**（`src/expr.h`，不导出到 `include/tatum/`）：它只为 `PP027` 的判据服务，避免在 preproc 里复制一份转义解码逻辑。
+- **`tatum-dbg` 不暴露该选项**：它的 `LangAsmOptions` 走 `memset 0`，等价于默认 `error`。ADR-0068 的作用域只写 `tatum` 的 CLI 与配置。

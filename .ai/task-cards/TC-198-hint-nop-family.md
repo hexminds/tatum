@@ -13,17 +13,11 @@ adr: ADR-0141
 
 ## 状态
 
-Confirmed（2026-11-30，用户确认「按方案开工」：23 助记符 / 69 形式，
-全部挂空能力键 `-`）
+Confirmed（2026-11-30，用户确认「按方案开工」：23 助记符 / 69 形式，全部挂空能力键 `-`）
 
 ## 目标
 
-补 `hint_nop21`～`hint_nop43` 共 23 个助记符 / 69 个形式，
-全部挂空能力键 `-`：每个助记符 3 行，`r16/m16`（`SSE.66.0F`）、
-`r32/m32`（`SSE.NP.0F`）、`r64/m64`（`SSE.W.NP.0F`），固定
-`/reg` 由编号映射得到（`0F1A /5`～`/7`、`0F1B /0`～`/7`、
-`0F1C /0`～`/7`、`0F1D /0`～`/3`）。不新增能力键、CPU 预设、
-类型词、`BC` 标记或诊断码；编码器与反汇编器零改动。
+补 `hint_nop21`～`hint_nop43` 共 23 个助记符 / 69 个形式，全部挂空能力键 `-`：每个助记符 3 行，`r16/m16`（`SSE.66.0F`）、`r32/m32`（`SSE.NP.0F`）、`r64/m64`（`SSE.W.NP.0F`），固定 `/reg` 由编号映射得到（`0F1A /5`～`/7`、`0F1B /0`～`/7`、`0F1C /0`～`/7`、`0F1D /0`～`/3`）。不新增能力键、CPU 预设、类型词、`BC` 标记或诊断码；编码器与反汇编器零改动。
 
 ## 依据
 
@@ -37,9 +31,7 @@ Confirmed（2026-11-30，用户确认「按方案开工」：23 助记符 / 69 �
 
 ## 变更级别与理由
 
-L2：新增 23 个语言可见助记符与 69 个编码形式，改变生成物；按
-`change-control.md` §1 须有 Accepted ADR。既有 3038 个形式、
-全部能力键、类型词与既有字节不变。
+L2：新增 23 个语言可见助记符与 69 个编码形式，改变生成物；按 `change-control.md` §1 须有 Accepted ADR。既有 3038 个形式、全部能力键、类型词与既有字节不变。
 
 ## 设计方案（编码前必填）
 
@@ -48,24 +40,17 @@ L2：新增 23 个语言可见助记符与 69 个编码形式，改变生成物�
    - `tools/xref_access.dat`：追加 23 条 `a`（NOP 不读写内存）。
    - `tools/gen_insn_tables.py`：ADR-0141 D4，放行助记符中的 `_`。
    - `src/lang_insn_tables.h`：跑 `gen_insn_tables.py` 重新生成。
-   - `tests/unit/test_lang_asm.c`：覆盖 23 个助记符的代表宽度与
-     全 4 组 opcode 边界（21/23/24/31/32/39/40/43）、REX 与
-     显式内存宽度、反向例。
+   - `tests/unit/test_lang_asm.c`：覆盖 23 个助记符的代表宽度与全 4 组 opcode 边界（21/23/24/31/32/39/40/43）、REX 与显式内存宽度、反向例。
    - `tests/unit/test_lang_disasm.c`：代表 DecCase + 整段往返。
    - `tests/compare_nasm/nasm_syntax_matrix.py`：约 12 条 `same`
      （每 opcode 组至少一条，含 `ax`/`eax`/`rax` 与显式宽度）。
    - 文档：ADR-0141 与索引、`syntax-v0.1.md`、
      `design-insn-tables.md`、`roadmap.md`、`development-status.md`、
      `development-log.md`、审计报告、本卡、交接记录。
-2. **取向**：纯数据补码，复用既有 `SSE.66.0F` / `SSE.NP.0F` /
-   `SSE.W.NP.0F` 固定 `/reg` 描述符，写法对齐 `rdrand`。
-3. **兼容性与影响面**：只在 `insns.dat` 末尾追加，既有行序与字节
-   不变；不触碰 Golden、`--show-config`、CLI 契约与诊断码。
-4. **被否决的方案与理由**：见 ADR-0141 §4——全族 43 个、
-   只补两种宽度、新能力键、源码层别名、错误访存分类。
-5. **验证方式**：NASM 3.02 实测字节（ADR-0141 §2 表）+ SDM NOP
-   opcode/语义；`iced-x86` 不作判据；矩阵 `same`、单测正反例、
-   反汇编往返、审计 `--check`、Debug/Release 全量 CTest 与文档门禁。
+2. **取向**：纯数据补码，复用既有 `SSE.66.0F` / `SSE.NP.0F` /`SSE.W.NP.0F` 固定 `/reg` 描述符，写法对齐 `rdrand`。
+3. **兼容性与影响面**：只在 `insns.dat` 末尾追加，既有行序与字节不变；不触碰 Golden、`--show-config`、CLI 契约与诊断码。
+4. **被否决的方案与理由**：见 ADR-0141 §4——全族 43 个、只补两种宽度、新能力键、源码层别名、错误访存分类。
+5. **验证方式**：NASM 3.02 实测字节（ADR-0141 §2 表）+ SDM NOP opcode/语义；`iced-x86` 不作判据；矩阵 `same`、单测正反例、反汇编往返、审计 `--check`、Debug/Release 全量 CTest 与文档门禁。
 
 ## 允许改动的文件（白名单）
 

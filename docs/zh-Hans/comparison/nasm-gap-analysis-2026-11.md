@@ -280,8 +280,8 @@ unset http_proxy https_proxy HTTPS_PROXY HTTP_PROXY PYTHONPATH
 cmake --build temp/build-rel --config Release
 ```
 
-- **端到端耗时**：`python tools/bench/bench_assemble.py --exe
-  temp/build-rel/bin/Release/tatum.exe --lines 200000 --profile int`（`int`/`vec`
+- **端到端耗时**：
+  `python tools/bench/bench_assemble.py --exetemp/build-rel/bin/Release/tatum.exe --lines 200000 --profile int`（`int`/`vec`
   两种画像，预热后多次取最小值；判据见 ADR-0029 §4，不入 CTest）。
 - **逐指令字节对拍**：`tests/compare_nasm/nasm_diff.py`（CTest `nasm_diff_8086`）与 `tests/compare_nasm/iced_check.py`；单条指令的临时探针**每例独立目录**，否则旧输出文件会把「报错」误读成「静默错码」。
 - **清单 xref 的规模曲线**：语料是 `L_i: nop` + `jmp L_i`，各 N 组——引用能就地解析、全部进 `asm_note_ref`，是去重路径的最坏情况；对照组是同一语料不开 `-l`。本报告的 5 万/10 万两档即由此生成，脚本是一次性的，未入库。

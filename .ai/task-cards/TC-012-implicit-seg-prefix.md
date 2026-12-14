@@ -34,33 +34,23 @@ rep cs movsb          → error: 前缀不能叠加
 bits 64 下的 cs xlatb → error: 段前缀只在 16 位模式可用
 ```
 
-**跨行不生效**（沿用 `rep`/`lock` 的既有语义，刻意偏离 NASM）：
-`cs` 单独一行再换行写 `xlatb` 报 `'cs' must be followed by an instruction`，
-不把前缀留到下一行。`rep` 换行 `movsb` 今天就是这个行为（已实测），段前缀
-走同一层自然一致；NASM 那边是 `2E D7`。这条要进 `syntax` §9.7 的偏离清单。
+**跨行不生效**（沿用 `rep`/`lock` 的既有语义，刻意偏离 NASM）：`cs` 单独一行再换行写 `xlatb` 报 `'cs' must be followed by an instruction`，不把前缀留到下一行。`rep` 换行 `movsb` 今天就是这个行为（已实测），段前缀走同一层自然一致；NASM 那边是 `2E D7`。这条要进 `syntax` §9.7 的偏离清单。
 
-改完后 IBM 5150 BIOS 移植侧可以去掉 `mov al, cs:[bx]` 兜底，把
-`XLAT CS:表` 直译成 `cs xlatb`，产物中那两处与原始 ROM 的 `2E D7` 逐字节
-一致（长度差 31 → **33**，结构差异 8 段 → 6 段；兜底每处多 1 字节，
-去掉后产物反而更短）。
+改完后 IBM 5150 BIOS 移植侧可以去掉 `mov al, cs:[bx]` 兜底，把 `XLAT CS:表` 直译成 `cs xlatb`，产物中那两处与原始 ROM 的 `2E D7` 逐字节一致（长度差 31 → **33**，结构差异 8 段 → 6 段；兜底每处多 1 字节，去掉后产物反而更短）。
 
 ## 依据
 
-- 规范条款：`docs/syntax-v0.1.md` §9.6「16 位模式」段超越条、
-  §9.7「本期限制」的偏离清单
+- 规范条款：`docs/syntax-v0.1.md` §9.6「16 位模式」段超越条、§9.7「本期限制」的偏离清单
 - 设计章节：`docs/high-level-design.md` 前端分层（词法/语法/编码）
 - ADR：**ADR-0013**（修正 ADR-0009 §2(1)，须为 Accepted）
-- 缺陷：`.ai/bug-log.md` BUG-018（`cs: xlatb` 被当标签定义；本卡不修它，
-  只消掉「合法写法无处表达」这半个问题）
+- 缺陷：`.ai/bug-log.md` BUG-018（`cs: xlatb` 被当标签定义；本卡不修它，只消掉「合法写法无处表达」这半个问题）
 - 上游计划项：`docs/plan/roadmap.md` G2 收口后续
 - 外部依据：SDM Vol.2 `XLAT`（`AL ← DS:[(E)BX+AL]`）、SDM Vol.1
   §3.7.1.1（`stos`/`scas` 目的段固定 ES）、NASM 3.02 实测矩阵
 
 ## 变更级别与理由
 
-**L2**：改变语言可见行为——`syntax-v0.1.md` 的规范性条款（段超越的
-合法位置）扩展一类写法，同时新增一类诊断。按 `process/change-control.md`
-§1，语言可见行为变化属 L2，必须有 Accepted 的 ADR（ADR-0013）。
+**L2**：改变语言可见行为——`syntax-v0.1.md` 的规范性条款（段超越的合法位置）扩展一类写法，同时新增一类诊断。按 `process/change-control.md` §1，语言可见行为变化属 L2，必须有 Accepted 的 ADR（ADR-0013）。
 
 ## 设计方案（编码前必填）
 
@@ -78,29 +68,15 @@ bits 64 下的 cs xlatb → error: 段前缀只在 16 位模式可用
      `.ai/bug-log.md`（BUG-018 追记）。
 
 2. **取向**
-   - **复用前缀层，不新建语法层**：`rep`/`lock` 已经建立了「语句首词 →
-     前缀字节」的通路（`encode_insn` 的 `prefix_kind` → `put8(prefix_byte)`
-     → 重定位与 rip-fix 偏移各 +1）。段前缀只是往这个枚举里加 4 个值，
-     发射路径零改动，`2E` 自然落在 `0x66`/REX 之前（与 NASM 的
-     `2E 66 A5` 一致）。
-   - **合法性判据放在 `validate_prefix`**：那是一处集中校验点，已经拿到
-     `Asm *a`（模式）、助记符与 `OperandList`。新增分支只做三件事：
-     查模式、查操作数个数、查指令是否在可超越集合里。
-   - **两个集合用静态字符串表**：「可超越」= `xlat`/`xlatb` + `lods*` +
-     `movs*` + `cmps*`；「ES 固定」= `stos*` + `scas*`。不并进
-     `StrInsnDef`——`xlat` 不在 `STR_INSNS` 里（它走 `insns.dat` 的
-     `FIXED.D7`），并进去会把两种不同的编码路径绑在一起。
+   - **复用前缀层，不新建语法层**：`rep`/`lock` 已经建立了「语句首词 → 前缀字节」的通路（`encode_insn` 的 `prefix_kind` → `put8(prefix_byte)` → 重定位与 rip-fix 偏移各 +1）。段前缀只是往这个枚举里加 4 个值，发射路径零改动，`2E` 自然落在 `0x66`/REX 之前（与 NASM 的 `2E 66 A5` 一致）。
+   - **合法性判据放在 `validate_prefix`**：那是一处集中校验点，已经拿到 `Asm *a`（模式）、助记符与 `OperandList`。新增分支只做三件事：查模式、查操作数个数、查指令是否在可超越集合里。
+   - **两个集合用静态字符串表**：「可超越」= `xlat`/`xlatb` + `lods*` + `movs*` + `cmps*`；「ES 固定」= `stos*` + `scas*`。不并进 `StrInsnDef`——`xlat` 不在 `STR_INSNS` 里（它走 `insns.dat` 的 `FIXED.D7`），并进去会把两种不同的编码路径绑在一起。
    - **不动数据层**：`tools/insns.dat`、`gen_insn_tables.py`、
      `lang_insn_tables.h` 零改动（`xlat`/`xlatb` 的 `FIXED.D7` 不变）。
 
 3. **兼容性与影响面**
-   - 既有字节零变化：段前缀词是**新接受的写法**，`es:[bx]` 那条路径
-     （操作数级 `op->seg`）不碰。
-   - 唯一的行为风险：`es`/`cs`/`ss`/`ds` 之前作语句首词会走
-     `dispatch_insn` 报 `unsupported instruction`；现在会先被
-     `prefix_kind` 认走。若某处把 `ds` 之类当**标签**用（`ds: db 0`），
-     走的是标签分支（在 `encode_insn` 之前），不受影响——测试里补一条
-     `ds: nop` 仍按标签处理的用例兜住。
+   - 既有字节零变化：段前缀词是**新接受的写法**，`es:[bx]` 那条路径（操作数级 `op->seg`）不碰。
+   - 唯一的行为风险：`es`/`cs`/`ss`/`ds` 之前作语句首词会走 `dispatch_insn` 报 `unsupported instruction`；现在会先被 `prefix_kind` 认走。若某处把 `ds` 之类当**标签**用（`ds: db 0`），走的是标签分支（在 `encode_insn` 之前），不受影响——测试里补一条 `ds: nop` 仍按标签处理的用例兜住。
    - 生成物不受影响（`git diff src/lang_insn_tables.h` 应为空）。
    - 公共 API / CLI 契约不变。
 
@@ -116,8 +92,7 @@ bits 64 下的 cs xlatb → error: 段前缀只在 16 位模式可用
      `cs movsd` 的 `2E 66 A5` 与 NASM 逐字节一致）。
    - 对拍：`nasm_diff.py`（`bits 16` + `cpu 8086`）；`cs stosb` 一条标
      `nasm_err`… 见下「测试计划」的逐条期望。
-   - 端到端：IBM 5150 BIOS 重新翻译并跑 `verify_rom.py`，语义差异仍为 0，
-     结构差异 8 → 6 段，长度差 31 → 33。
+   - 端到端：IBM 5150 BIOS 重新翻译并跑 `verify_rom.py`，语义差异仍为 0，结构差异 8 → 6 段，长度差 31 → 33。
 
 ## 允许改动的文件（白名单）
 
@@ -133,8 +108,7 @@ bits 64 下的 cs xlatb → error: 段前缀只在 16 位模式可用
 - `.ai/bug-log.md`
 - `.ai/task-cards/TC-012-implicit-seg-prefix.md`
 
-（移植侧改用 `cs xlatb` 属另一个模块，另开卡；本卡只负责编码器可通过
-命令行编出 `2E D7`。）
+（移植侧改用 `cs xlatb` 属另一个模块，另开卡；本卡只负责编码器可通过命令行编出 `2E D7`。）
 
 ## 明确禁止
 
@@ -188,8 +162,7 @@ ds cmpsb        → 3E A6
 ```
 ./temp/build-v2/tests/unit/Debug/test_lang_asm.exe
 ```
-预期：新增正例那组失败，报 `unsupported instruction 'cs'`（或该组
-1 条失败计数）；`nasm_diff` 的 4 条 `same` 全部报 `tatum_err`。
+预期：新增正例那组失败，报 `unsupported instruction 'cs'`（或该组 1 条失败计数）；`nasm_diff` 的 4 条 `same` 全部报 `tatum_err`。
 
 ## 验收
 
@@ -233,8 +206,7 @@ ds cmpsb        → 3E A6
 
 **红 / 绿证据**
 
-- 红：`1 of 6973 failed` 之后（新用例就位、实现未改）为
-  `11 of 6994 checks failed`，全部落在新增负例与正例组上。
+- 红：`1 of 6973 failed` 之后（新用例就位、实现未改）为 `11 of 6994 checks failed`，全部落在新增负例与正例组上。
 - 绿：`6996 checks passed`；`nasm_diff_8086` 299 例（`same` 249、
   `tatum_err` 8、`mismatch` 0）；`iced_check_8086` 278 例 0 mismatch；
   ctest Debug 231/231、Release 231/231；`check_insn_tables` 头文件一致；
@@ -242,20 +214,8 @@ ds cmpsb        → 3E A6
 
 **偏离项**
 
-1. **测试计划的 `ds: nop` 回归改成 `l1: cs xlatb`**：原计划用 `ds: nop` 固化
-   「`ds:` 仍当标签」这个现状，但那正是 BUG-018 的问题 (a)，固化成测试会在
-   修 (a) 时被迫改测试。改为验证「标签在前缀词前不影响」，既不锁死缺陷，
-   也覆盖了标签与前缀的共存。
-2. **`cs add ax, bx` 的诊断细化**：方案里只写「报错」，实现发现操作数也全是
-   寄存器时，若沿用「有显式操作数就写 `cs:[...]`」的文案会误导（该指令根本
-   没有内存操作数）。改为按「是否含内存操作数」分流：含内存 → 指引
-   `cs:[...]`；不含 → `no implicit memory access`。
-3. **`nasm_diff` 里 `cs movsd` 换成 `cs movsw`**：本矩阵头是
-   `bits 16` + `cpu 8086`，NASM 对 386 的 32 位串指令直接报
-   `no instruction for this cpu level`，与段前缀无关；`2E 66 A5` 的字节顺序
-   由单元测试覆盖（不跑 cpu 门控）。
-4. **长度差的预测写反了**：方案与 ADR 原写「31 → 29」，实测是 **31 → 33**
-   ——原兜底 `mov al,cs:[bx]`（3 字节）比 `2E D7` 多 1 字节，改成直译后产物
-   更短。已订正卡、ADR-0013 §4、报告与 README。
-5. **`iced_check.py` 不在原方案的文件清单里**，但它是必改项：源侧前缀剥离表
-   缺段寄存器名时，`cs xlatb` 会被拿去和解码出的 `xlatb` 比助记符而误报。
+1. **测试计划的 `ds: nop` 回归改成 `l1: cs xlatb`**：原计划用 `ds: nop` 固化「`ds:` 仍当标签」这个现状，但那正是 BUG-018 的问题 (a)，固化成测试会在修 (a) 时被迫改测试。改为验证「标签在前缀词前不影响」，既不锁死缺陷，也覆盖了标签与前缀的共存。
+2. **`cs add ax, bx` 的诊断细化**：方案里只写「报错」，实现发现操作数也全是寄存器时，若沿用「有显式操作数就写 `cs:[...]`」的文案会误导（该指令根本没有内存操作数）。改为按「是否含内存操作数」分流：含内存 → 指引 `cs:[...]`；不含 → `no implicit memory access`。
+3. **`nasm_diff` 里 `cs movsd` 换成 `cs movsw`**：本矩阵头是 `bits 16` + `cpu 8086`，NASM 对 386 的 32 位串指令直接报 `no instruction for this cpu level`，与段前缀无关；`2E 66 A5` 的字节顺序由单元测试覆盖（不跑 cpu 门控）。
+4. **长度差的预测写反了**：方案与 ADR 原写「31 → 29」，实测是 **31 → 33**——原兜底 `mov al,cs:[bx]`（3 字节）比 `2E D7` 多 1 字节，改成直译后产物更短。已订正卡、ADR-0013 §4、报告与 README。
+5. **`iced_check.py` 不在原方案的文件清单里**，但它是必改项：源侧前缀剥离表缺段寄存器名时，`cs xlatb` 会被拿去和解码出的 `xlatb` 比助记符而误报。

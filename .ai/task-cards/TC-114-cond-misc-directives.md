@@ -22,8 +22,7 @@ related_inv: [INV-01]
 
 ## 依据
 
-- 语义量自 nasm 3.02（`-f bin` 字节 + `-E` 展开 + 错误文案），数据点记在
-  ADR-0078 §2；手册 5.7.10–5.7.12 / 5.12 / 5.13 / 5.14.1 作交叉验证。
+- 语义量自 nasm 3.02（`-f bin` 字节 + `-E` 展开 + 错误文案），数据点记在 ADR-0078 §2；手册 5.7.10–5.7.12 / 5.12 / 5.13 / 5.14.1 作交叉验证。
 - 决策与理由：ADR-0078（D1–D9）。
 - 防漂移：`tests/compare_nasm/nasm_macro_matrix.py` 的 `EXPECT`。
 
@@ -59,9 +58,7 @@ related_inv: [INV-01]
 - `nasm_macro_matrix`：全部用例与 `EXPECT` 零不符；5.7/5.12/5.13/5.14 六条
   转 `same`，`gap` 24 → 17（其中 1 条转成 `nasm_err` 登记）。
 - CTest Debug/Release 全绿；`unit_tests.py` 全绿；七道文档门禁全绿。
-- 逐字节对拍数据点：`%ifdirective` 的 `%` 前缀/裸名/无参/引号串、
-  `%iffile` 的三种引号与不存在路径、`%note` 有无 `-l`、`%pragma limit rep`
-  的生效与 `%limit` 四档、`%line` 的行号偏移与文件名、`%!` 引号形态。
+- 逐字节对拍数据点：`%ifdirective` 的 `%` 前缀/裸名/无参/引号串、`%iffile` 的三种引号与不存在路径、`%note` 有无 `-l`、`%pragma limit rep` 的生效与 `%limit` 四档、`%line` 的行号偏移与文件名、`%!` 引号形态。
 
 ## 不做
 
@@ -74,10 +71,7 @@ related_inv: [INV-01]
 
 ## 收口结果
 
-- 5.7 节 **9/11 `same`**（2 条 `gap` 是 `%ifusable`/`%ifusing`，随 TC-117）、
-  5.12 **1/1**、5.13 **6 条 5 `same` + 1 `nasm_err`**（`pragma-limit-enforced`
-  两侧都按 `%rep` 超限报错，正是判据要的「报错也一致」）、5.14 **3/3**
-  ——本卡目标 6 条 `gap` 全部清零。
+- 5.7 节 **9/11 `same`**（2 条 `gap` 是 `%ifusable`/`%ifusing`，随 TC-117）、5.12 **1/1**、5.13 **6 条 5 `same` + 1 `nasm_err`**（`pragma-limit-enforced` 两侧都按 `%rep` 超限报错，正是判据要的「报错也一致」）、5.14 **3/3**——本卡目标 6 条 `gap` 全部清零。
 - 宏矩阵 **155 条 117/13/24/1** → **161 条 129 same / 13 diff / 17 gap /
   2 nasm_err**，`EXPECT` 删 7 条登记、新增 6 条用例（`ifdirective-bare`、
   `iffile-quotes`、`pragma-limit-enforced`、`pragma-limit-zero`、
@@ -96,27 +90,10 @@ related_inv: [INV-01]
    `istruc`/`at`/`iend`/`double`/`type` tatum 答 1 而 NASM 答 0（那边是 stdmac
    宏/格式相关），`dt`/`do`/`dy`/`dz`/`res*`/`incbin`/`sectalign`/`default` 等
    tatum 答 0。**别照手册列名抄**——手册的 `[db]` 方括号形式 3.02 实测不认。
-2. **`%iffile` 只看「是不是普通文件」**：目录必须判假，`fopen()` 在 Windows 上
-   对目录也能成功。落点是 `_stat64`/`stat` + `_S_IFREG`/`S_ISREG`。
-   另外它**不搜索 include 路径**（`%pathsearch` 才搜），实参必须是引号串，
-   否则 `PP087`——这条 NASM 也报错，可以放心收严。
-3. **`%note` 只进预处理清单**：它既不是 warning 也不是 error，控制台与错误流
-   都不该出现；消息恰为单个字符串常量时按字符串语义去引号（`note: plain`
-   而不是 `note: "plain"`），否则整条走宏展开。汇编清单不渲染（ADR-0078 D4）。
-4. **`%pragma` 未知命名空间/未知键一律静默**：手册明说不是错误。`limit` 的
-   生效点是 `%rep` 校验，`0` 必须解释成「不限」——校验条件因此从
-   `count > max` 改成 `max > 0 && count > max`，否则 `%pragma limit rep 0`
-   反而全禁。
-5. **`%limit maximum` 是 4294967295，不是 `INT64_MAX`**：`reset`/`default`
-   等价于编译期默认值、`current` 才是活动值（被 `%pragma limit` 改过的那个）。
-   第一版三档都返回同一个数，`%pragma limit` 因此看起来「没生效」。
-6. **`%line` 的偏移会被算两遍**：`exec_line` 传给 `handle_line` 的记号已经带
-   显示偏移，第一版按「源行号」再减一次 → `%line -101` → `AS240`。正确写法是
-   `line_off += base - tv->v[0].line`（增量）。作用域按文件
-   （`pp_do_stream()` 进出清/还原），且必须单独维护 `cur_path`，否则
-   `%line` 之后同文件里的 `%include "x.inc"` 会按伪文件名找不到。
-7. **`asm` 前端诊断仍不认 `%line`（BUG-025）**：清单与 `; file` 行标记跟着走，
-   但 `--frontend=asm` 的**诊断行号**还是中间流行号。这是既有缺陷，ADR-0078 D6
-   记为已知边界——**量错误行号时先 `-E` 出 `.pp` 再 `--frontend=lang` 编**。
-8. **`%!` 只有「后接引号串」一种形态**：`%!{TATUM.X}` 在 3.02 里原样输出后在
-   表达式层报错，不是语法。别为它加 `{}` 分支。
+2. **`%iffile` 只看「是不是普通文件」**：目录必须判假，`fopen()` 在 Windows 上对目录也能成功。落点是 `_stat64`/`stat` + `_S_IFREG`/`S_ISREG`。另外它**不搜索 include 路径**（`%pathsearch` 才搜），实参必须是引号串，否则 `PP087`——这条 NASM 也报错，可以放心收严。
+3. **`%note` 只进预处理清单**：它既不是 warning 也不是 error，控制台与错误流都不该出现；消息恰为单个字符串常量时按字符串语义去引号（`note: plain` 而不是 `note: "plain"`），否则整条走宏展开。汇编清单不渲染（ADR-0078 D4）。
+4. **`%pragma` 未知命名空间/未知键一律静默**：手册明说不是错误。`limit` 的生效点是 `%rep` 校验，`0` 必须解释成「不限」——校验条件因此从 `count > max` 改成 `max > 0 && count > max`，否则 `%pragma limit rep 0` 反而全禁。
+5. **`%limit maximum` 是 4294967295，不是 `INT64_MAX`**：`reset`/`default` 等价于编译期默认值、`current` 才是活动值（被 `%pragma limit` 改过的那个）。第一版三档都返回同一个数，`%pragma limit` 因此看起来「没生效」。
+6. **`%line` 的偏移会被算两遍**：`exec_line` 传给 `handle_line` 的记号已经带显示偏移，第一版按「源行号」再减一次 → `%line -101` → `AS240`。正确写法是 `line_off += base - tv->v[0].line`（增量）。作用域按文件（`pp_do_stream()` 进出清/还原），且必须单独维护 `cur_path`，否则 `%line` 之后同文件里的 `%include "x.inc"` 会按伪文件名找不到。
+7. **`asm` 前端诊断仍不认 `%line`（BUG-025）**：清单与 `; file` 行标记跟着走，但 `--frontend=asm` 的**诊断行号**还是中间流行号。这是既有缺陷，ADR-0078 D6 记为已知边界——**量错误行号时先 `-E` 出 `.pp` 再 `--frontend=lang` 编**。
+8. **`%!` 只有「后接引号串」一种形态**：`%!{TATUM.X}` 在 3.02 里原样输出后在表达式层报错，不是语法。别为它加 `{}` 分支。

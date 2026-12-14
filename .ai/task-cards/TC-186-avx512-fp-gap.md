@@ -45,9 +45,7 @@ Confirmed（2026-11-30，用户在方案确认卡片上选定「确认并开始�
 
 ## 变更级别与理由
 
-L2：新增 20 个语言可见的助记符，改变生成物内容（指令表）；按
-`change-control.md` §1 与 ADR-0115 D5「补码须另开 ADR/TC」，须有
-Accepted ADR。
+L2：新增 20 个语言可见的助记符，改变生成物内容（指令表）；按 `change-control.md` §1 与 ADR-0115 D5「补码须另开 ADR/TC」，须有 Accepted ADR。
 
 ## 设计方案（编码前必填）
 
@@ -63,22 +61,10 @@ Accepted ADR。
    - 文档：ADR-0130 与索引、`design-insn-tables.md` 批次记录、审计
      报告、`development-status.md`、`development-log.md`、roadmap、
      本卡、交接记录。
-2. **取向**：全部行为由数据行驱动，不在 C 代码里特判助记符；插入/抽取
-   用显式 `zmm/ymm/xmm` 与 `L1/L2` 表达 SDM 的合法宽度，不用 `vzx`；
-   广播只给打包 `vfixupimm`；标量用 `LIG` + 元素字节元组。复用既有
-   `EVEX.L1/L2` 写法（`vinsertf64x2` 同族模板），生成器、编码器、
-   反汇编器均不改。
-3. **兼容性与影响面**：既有 2558 个形式的字节零变化；新增行只增长
-   生成表；不新增扩展键，CPU 表与位序不变；不改诊断码、CLI 与语法。
-   既有 `vinsertf64x2`/`vextractf64x2` 行不动。
-4. **被否决的方案与理由**：见 ADR-0130 §3——`vzx`+`LIG` 单行、给
-   512 位独有形式补 128/256 位行、标量用 `T1`、同批补
-   `vfixupimmss/sd`、改审计模板、匹配器特判省略 imm8。
-5. **验证方式**：NASM 3.02 与 iced-x86 实测字节（ADR-0130 §1 表）；
-   矩阵约 30 条逐字节相同；单测覆盖 24 行与四条口径的负例；反汇编
-   整段往返；审计重跑后候选 272 → 259、两侧都成功 1006 → 1019 且
-   `--check` 复现；`check_insn_tables.py` 通过；Debug/Release CTest
-   全绿、构建零 warning。
+2. **取向**：全部行为由数据行驱动，不在 C 代码里特判助记符；插入/抽取用显式 `zmm/ymm/xmm` 与 `L1/L2` 表达 SDM 的合法宽度，不用 `vzx`；广播只给打包 `vfixupimm`；标量用 `LIG` + 元素字节元组。复用既有 `EVEX.L1/L2` 写法（`vinsertf64x2` 同族模板），生成器、编码器、反汇编器均不改。
+3. **兼容性与影响面**：既有 2558 个形式的字节零变化；新增行只增长生成表；不新增扩展键，CPU 表与位序不变；不改诊断码、CLI 与语法。既有 `vinsertf64x2`/`vextractf64x2` 行不动。
+4. **被否决的方案与理由**：见 ADR-0130 §3——`vzx`+`LIG` 单行、给 512 位独有形式补 128/256 位行、标量用 `T1`、同批补 `vfixupimmss/sd`、改审计模板、匹配器特判省略 imm8。
+5. **验证方式**：NASM 3.02 与 iced-x86 实测字节（ADR-0130 §1 表）；矩阵约 30 条逐字节相同；单测覆盖 24 行与四条口径的负例；反汇编整段往返；审计重跑后候选 272 → 259、两侧都成功 1006 → 1019 且 `--check` 复现；`check_insn_tables.py` 通过；Debug/Release CTest 全绿、构建零 warning。
 
 ## 允许改动的文件（白名单）
 
@@ -110,17 +96,11 @@ Accepted ADR。
 ## 测试计划（先于实现填写）
 
 - 新增/修改的测试：
-  - `tests/unit/test_lang_asm.c`：每族至少一条寄存器 + 一条 `disp8`
-    内存 + 掩码/零合并，覆盖 `[rax+16]`→`01`（T16）、`[rax+32]`→`01`
-    （T32）、`[rax+64]`→`04`/`02`、`{1to16}`→`10`、`{1to8}`→`08`、
-    标量 `[rax+4]`→`01`/`[rax+64]`→`10`、`[rax+8]`→`01`/`[rax+64]`→`08`；
-    高位寄存器 `zmm16/zmm17/xmm18`；负例见下。
+  - `tests/unit/test_lang_asm.c`：每族至少一条寄存器 + 一条 `disp8` 内存 + 掩码/零合并，覆盖 `[rax+16]`→`01`（T16）、`[rax+32]`→`01`（T32）、`[rax+64]`→`04`/`02`、`{1to16}`→`10`、`{1to8}`→`08`、标量 `[rax+4]`→`01`/`[rax+64]`→`10`、`[rax+8]`→`01`/`[rax+64]`→`08`；高位寄存器 `zmm16/zmm17/xmm18`；负例见下。
   - `tests/unit/test_lang_disasm.c`：D1 每族的 DecCase 渲染断言 + 一段
     24 行的整段往返。
   - `tests/compare_nasm/nasm_syntax_matrix.py`：约 30 条，默认 `same`。
-- 红阶段命令与预期失败：先加矩阵与单测用例，跑
-  `ctest -C Release -R "nasm_syntax_matrix|test_lang_asm|test_lang_disasm"`
-  预期在新增助记符上报 `AS121`（未实现）而失败。
+- 红阶段命令与预期失败：先加矩阵与单测用例，跑 `ctest -C Release -R "nasm_syntax_matrix|test_lang_asm|test_lang_disasm"` 预期在新增助记符上报 `AS121`（未实现）而失败。
 - 失败路径：
   - `vinsertf32x4 ymm0, ymm1, xmm2, 1`（SDM 无 128/256 位载体）；
   - `vinsertf32x8 zmm0, zmm1, xmm2, 1`（源宽度错）；
@@ -173,10 +153,6 @@ Accepted ADR。
 | `docs/plan/roadmap.md` / `docs/development-status.md` / `docs/development-log.md` | P20 第十批、快照与编年；0.116 / 2.84 / 0.266 | 流程 |
 | `.ai/sessions/SESSION-20261130-26.md` | 本轮交接记录 | 流程 |
 
-**红/绿证据**：红阶段由改前审计报告（1.0）与 Release 二进制代偿——
-20 个助记符在 `--syntax nasm` 下报 `AS121`，其中 13 条是候选、7 个
-抽取助记符为「未定」；实现后矩阵 391 条全 `same`、单测与双配置 CTest
-全绿。
+**红/绿证据**：红阶段由改前审计报告（1.0）与 Release 二进制代偿——20 个助记符在 `--syntax nasm` 下报 `AS121`，其中 13 条是候选、7 个抽取助记符为「未定」；实现后矩阵 391 条全 `same`、单测与双配置 CTest 全绿。
 
-**偏离项**：无。`vfixupimmss/sd` 按 D7 留待下一批；抽取族的审计
-「未定」计数不变（模板不覆盖内存目的形态），已写入 ADR-0130 §3–§4。
+**偏离项**：无。`vfixupimmss/sd` 按 D7 留待下一批；抽取族的审计「未定」计数不变（模板不覆盖内存目的形态），已写入 ADR-0130 §3–§4。

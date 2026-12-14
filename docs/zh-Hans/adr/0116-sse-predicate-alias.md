@@ -24,9 +24,9 @@ TC-163 审计报告给出 520 个「NASM 3.02 手册列出、本机 NASM 接受�
 ## 2. 决策
 
 - **D1 范围只含 20 个谓词别名**：`cc ∈ {eq, lt, le, unord, ord}` × `{ps, pd, ss, sd}`。不补 `movsx`/`movzx` 族，不补 350 个 VEX/EVEX 新指令，不为它们重开覆盖审计。
-- **D2 在源码层做别名改写，不改编码规格**。复用 `src/lang_asm.c` 既有手写分派族模式（`STR_INSNS` / `string_lookup()` / `enc_string()`）：新增静态 `CmpPredDef` 表 `{别名, 基础助记符, imm8,
-  CPU 特性}`，在 `asm_stmt_inner()` 的同一分派点识别别名，向已构建的
-  `OperandList` 末尾注入一个 imm8 操作数后走普通表格编码路径。`tools/insns.dat` 与 `tools/gen_insn_tables.py` 零改动。
+- **D2 在源码层做别名改写，不改编码规格**。复用 `src/lang_asm.c` 既有手写分派族模式（`STR_INSNS` / `string_lookup()` / `enc_string()`）：
+  新增静态 `CmpPredDef` 表 `{别名, 基础助记符, imm8,CPU 特性}`，在 `asm_stmt_inner()` 的同一分派点识别别名，
+  向已构建的 `OperandList` 末尾注入一个 imm8 操作数后走普通表格编码路径。`tools/insns.dat` 与 `tools/gen_insn_tables.py` 零改动。
 - **D3 判据沿用现行三套，不新建**。把这 20 条加入 `tests/compare_nasm/nasm_syntax_matrix.py` 的既有 `CASES`（用例表只有一份，探针与矩阵共用），判据是 `tatum -f bin` 与 `nasm 3.02 -f bin` 逐字节相同；单测另加三模式正例与负例（错误操作数个数、CPU 能力不足、别名拼错）。`lang_is_mnemonic()` 同步识别新别名，保持高亮分类与汇编接受口径一致。
 - **D4 反汇编输出不变**。反汇编仍渲染基础助记符与 imm8，P12 的「反汇编文本能重编出相同字节」判据不受影响；别名只进不出。
 - **D5 诊断与清单保留别名原文**。错误定位到源码所写的别名，清单源码列不改写；CPU 门控复用基础指令的 `sse`/`sse2` 标记，不新增码（沿用 `AS` 既有能力不足诊断）。

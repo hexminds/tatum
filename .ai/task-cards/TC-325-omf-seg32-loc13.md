@@ -17,8 +17,7 @@ related_inv: [INV-01, INV-03, INV-06, INV-08]
 
 - `tatum --syntax nasm -f omf` 的 32 位节中，`SEG sym` 的 4 字节字段
   （`dd seg sym`、`mov eax, seg sym` 等）写 `LOC=13`（`FIXUPP32`）。
-- `tatum-link` 32 位模块接受 `LOC=13`，PE32 回填写 4 字节 0；NASM 的
-  `LOC=2` 零扩展对象继续可用。
+- `tatum-link` 32 位模块接受 `LOC=13`，PE32 回填写 4 字节 0；NASM 的 `LOC=2` 零扩展对象继续可用。
 - 16 位节 4 字节字段、组目标与其它格式保持既有诊断。
 
 ## 依据
@@ -34,9 +33,7 @@ related_inv: [INV-01, INV-03, INV-06, INV-08]
 
 ## 变更级别与理由
 
-L2：32 位节 `dd seg sym` 从报 `AS020` 变为接受，新增 OMF 重定位
-`LOC=13` 的产出与链接器接受面；按 `change-control.md` §1 需
-`Accepted` ADR 与 `Confirmed` 任务卡。
+L2：32 位节 `dd seg sym` 从报 `AS020` 变为接受，新增 OMF 重定位 `LOC=13` 的产出与链接器接受面；按 `change-control.md` §1 需 `Accepted` ADR 与 `Confirmed` 任务卡。
 
 ## 设计方案（编码前必填）
 
@@ -46,9 +43,7 @@ L2：32 位节 `dd seg sym` 从报 `AS020` 变为接受，新增 OMF 重定位
 - `src/lang_asm_eval.c`：`reloc_type_supported()` 放行 `SEG32`
   （仅 OMF + 32 位节）；`eval_seg()` 的文案改为按位宽描述；
   组目标保持 `SEG16` 提示。
-- `src/lang_asm_data.c`：`hint == LANG_R_SEG16` 分支按字段宽度
-  升级——宽度 2 保持 `SEG16`，宽度 4 且当前 32 位改用 `SEG32`，
-  其余报 `AS020`；组目标不升级。
+- `src/lang_asm_data.c`：`hint == LANG_R_SEG16` 分支按字段宽度升级——宽度 2 保持 `SEG16`，宽度 4 且当前 32 位改用 `SEG32`，其余报 `AS020`；组目标不升级。
 - `src/lang_asm_encode.c`：`SEG` 立即数分支与上条同规则。
 - `src/lang_obj_omf.c`：`omf_reloc_width()` 返回 4；
   `omf_emit_fixups()` 写 `LOC=13`、`M=1`、`P=1`、`FIXDAT=0x54/0x56`，
@@ -73,33 +68,23 @@ L2：32 位节 `dd seg sym` 从报 `AS020` 变为接受，新增 OMF 重定位
 
 ### 2. 取向
 
-- **汇编**：`eval_seg()` 仍把「段基址」表达为 `LANG_R_SEG16` 提示；
-  由数据/指令的发射层按字段宽度与当前位宽决定最终类型。宽度 4 且
-  `bits 32` → `LANG_R_SEG32`；组目标与 16 位节不升级。避免在
-  `eval_seg()` 里引入字段宽度参数。
+- **汇编**：`eval_seg()` 仍把「段基址」表达为 `LANG_R_SEG16` 提示；由数据/指令的发射层按字段宽度与当前位宽决定最终类型。宽度 4 且 `bits 32` → `LANG_R_SEG32`；组目标与 16 位节不升级。避免在 `eval_seg()` 里引入字段宽度参数。
 - **writer**：`SEG32` 只映射 `LOC=13`，字段 0，与 `SEG16` 的
   `FIXDAT` 规则同构；不拆成多条修正。
-- **linker**：新增 `LINK_R_BASE32` 与既有 `LINK_R_SEG32`（`LOC=2`
-  半条，2 字节）并存，避免宽度判断互相污染；PE32 两者都写 0。
-- **范围**：不改 `LOC=9/11/2/1/3` 的既有语义与字节；不新增诊断码；
-  不改 CLI、配置与 64 位路径。
+- **linker**：新增 `LINK_R_BASE32` 与既有 `LINK_R_SEG32`（`LOC=2` 半条，2 字节）并存，避免宽度判断互相污染；PE32 两者都写 0。
+- **范围**：不改 `LOC=9/11/2/1/3` 的既有语义与字节；不新增诊断码；不改 CLI、配置与 64 位路径。
 
 ### 3. 兼容性与影响面
 
-- 既有 16/32 位 OMF 对象：记录形状、字段与 FIXUPP 字节零变化；
-  `test_lang_omf`、`test_link_omf`、`omf32_writer`、`omf32_link`、
-  `dos_omf_e2e` 的既有断言应零改动通过。
-- 32 位节 `dd seg sym`：此前报 `AS020`，现在产出对象；这是有意
-  扩大接受面，登记在 ADR-0230 D1/D2。
-- 组目标与 16 位节 4 字节字段仍报 `AS020`；NASM 接受并零扩展，
-  登记为偏离。
+- 既有 16/32 位 OMF 对象：记录形状、字段与 FIXUPP 字节零变化；`test_lang_omf`、`test_link_omf`、`omf32_writer`、`omf32_link`、`dos_omf_e2e` 的既有断言应零改动通过。
+- 32 位节 `dd seg sym`：此前报 `AS020`，现在产出对象；这是有意扩大接受面，登记在 ADR-0230 D1/D2。
+- 组目标与 16 位节 4 字节字段仍报 `AS020`；NASM 接受并零扩展，登记为偏离。
 - 生成物：`src/diag_codes_table.h` 与 `docs/diagnostics.md` 由生成器
   重出；诊断码数量不变。
 
 ### 4. 被否决的方案与理由
 
-- 跟随 NASM 写 `LOC=2` 零扩展：不产出规范 `LOC=13`，且需同时放开
-  16 位节；用户选定按规范单条。
+- 跟随 NASM 写 `LOC=2` 零扩展：不产出规范 `LOC=13`，且需同时放开 16 位节；用户选定按规范单条。
 - 只做 linker 接受、writer 不产：文档登记的缺口不关闭。
 - 组目标也写 `LOC=13`：平坦 PE32 不解析组 frame，扩大未验证面。
 - 复用 `LINK_R_SEG32` 表示 4 字节基址：会破坏 NASM `LOC=2` 半条的
@@ -116,9 +101,7 @@ L2：32 位节 `dd seg sym` 从报 `AS020` 变为接受，新增 OMF 重定位
      `dw seg sym` 仍 `LOC=2`；1 KiB 边界与 LIDATA 旁路。
   2. `test_link_omf`：`LOC=13` → `LINK_R_BASE32`；PE32 写 4 字节 0；
      M=0、P=0、组 frame、16 位模块 `LK025` 负例。
-- 绿（e2e）：`omf32_writer.py` 对 32 位 `dd seg sym` 做结构 Golden，
-  并把 NASM 的 `LOC=2` 零扩展归一后比较；`omf32_link.py` 把 tatum
-  `LOC=13` 与 NASM 对象分别链接为 PE32，按语义归一后逐字节比较。
+- 绿（e2e）：`omf32_writer.py` 对 32 位 `dd seg sym` 做结构 Golden，并把 NASM 的 `LOC=2` 零扩展归一后比较；`omf32_link.py` 把 tatum `LOC=13` 与 NASM 对象分别链接为 PE32，按语义归一后逐字节比较。
 - 全量 Debug/Release ctest 与五项门禁（`check_docs`、
   `gen_diag_codes --check`、`gen_test_docs --check`、
   `doc_version --check`、`check_context_budget --boot`）。
@@ -140,8 +123,7 @@ L2：32 位节 `dd seg sym` 从报 `AS020` 变为接受，新增 OMF 重定位
 
 ## 明确禁止
 
-- 不得改 `LOC=9/11/2/1/3` 的既有字节与语义；不得放开 16 位节
-  4 字节字段或组目标的 `LOC=13`。
+- 不得改 `LOC=9/11/2/1/3` 的既有字节与语义；不得放开 16 位节 4 字节字段或组目标的 `LOC=13`。
 - 不得手改 `docs/diagnostics.md`、`docs/test-cases.md` 与
   `src/diag_codes_table.h`，只能重新生成并跑 `--check`。
 - 通用禁止项见 `AGENTS.md` §8。
@@ -156,13 +138,9 @@ L2：32 位节 `dd seg sym` 从报 `AS020` 变为接受，新增 OMF 重定位
 
 ## 风险
 
-- **宽度判断错位**：`LOC=13` 字段 4 字节，若 `link_relocs_apply()`
-  误按 2 字节写，会留下半个旧值；用 `test_link_omf` 的 4 字节
-  断言钉住。
-- **组目标误升级**：发射层的宽度升级若未排除组目标，会让组基址
-  走 `LOC=13` 并被链接器拒绝；用 `dd dgroup` 的 `AS020` 负例钉住。
-- **NASM 零扩展归一**：对拍脚本必须把 4 字节 0 与「2 字节 0 +
-  后续 2 字节 0」视为等价，否则会把已登记差异误判为失败。
+- **宽度判断错位**：`LOC=13` 字段 4 字节，若 `link_relocs_apply()` 误按 2 字节写，会留下半个旧值；用 `test_link_omf` 的 4 字节断言钉住。
+- **组目标误升级**：发射层的宽度升级若未排除组目标，会让组基址走 `LOC=13` 并被链接器拒绝；用 `dd dgroup` 的 `AS020` 负例钉住。
+- **NASM 零扩展归一**：对拍脚本必须把 4 字节 0 与「2 字节 0 + 后续 2 字节 0」视为等价，否则会把已登记差异误判为失败。
 - **1 KiB 边界**：4 字节字段必须整体留在同一 `LEDATA` 块内。
 
 ## DoD
@@ -198,16 +176,8 @@ L2：32 位节 `dd seg sym` 从报 `AS020` 变为接受，新增 OMF 重定位
 
 ### 偏离项
 
-- 任务卡原写 `eval_seg()` 文案「按位宽描述」；实际实现只把文案里的
-  「16-bit OMF」改成「OMF」，位宽提示放到 `reloc_type_supported()`
-  的 `AS282`（`'SEG' requires %d-bit OMF output`）与发射层 `AS020`。
-  理由：`eval_seg()` 拿不到字段宽度，按宽度分文案会误报。
-- 卡内写 `omf_emit_fixups()` 写 `FIXDAT=0x54/0x56`；实际复用既有
-  组/段/外部三分支，只把 `SEG32` 并入 `SEG16` 分支并在组目标处失败。
-- 白名单未列 `src/diag_codes_table.h` 的改动，实际它由生成器重出，
-  `gen_diag_codes.py --check` 通过（565 码 / 1363 调用点）。
-- 未改 `test_lang_asm`：非 OMF 与 16 位节的 4 字节拒绝由
-  `omf32_writer.py` 的负例与 `test_lang_omf` 的宽度分支覆盖，避免
-  重复夹具。
-- 1 KiB 边界用例把 `LEDATA` 分块点前移到字段起点（1022 + 8），
-  与卡内「整体留在同一块」一致。
+- 任务卡原写 `eval_seg()` 文案「按位宽描述」；实际实现只把文案里的「16-bit OMF」改成「OMF」，位宽提示放到 `reloc_type_supported()` 的 `AS282`（`'SEG' requires %d-bit OMF output`）与发射层 `AS020`。理由：`eval_seg()` 拿不到字段宽度，按宽度分文案会误报。
+- 卡内写 `omf_emit_fixups()` 写 `FIXDAT=0x54/0x56`；实际复用既有组/段/外部三分支，只把 `SEG32` 并入 `SEG16` 分支并在组目标处失败。
+- 白名单未列 `src/diag_codes_table.h` 的改动，实际它由生成器重出，`gen_diag_codes.py --check` 通过（565 码 / 1363 调用点）。
+- 未改 `test_lang_asm`：非 OMF 与 16 位节的 4 字节拒绝由 `omf32_writer.py` 的负例与 `test_lang_omf` 的宽度分支覆盖，避免重复夹具。
+- 1 KiB 边界用例把 `LEDATA` 分块点前移到字段起点（1022 + 8），与卡内「整体留在同一块」一致。

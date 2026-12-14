@@ -32,15 +32,11 @@ Confirmed（2026-12-01 用户选定「新增 `--compat asm86-v2`」，ADR-0163 �
    - `src/lang_run.c`：`aopt.compat_asm86 = opt->compat`（0/1/2）。
    - `src/lang_asm.c`：
      - 级别判断：既有行为用「非 0」，V2 专属用「>= 2」。
-     - `mem_analyze()`：V2 且 `bin` 且 16 位寻址且符号位移值已知且
-       落在有符号 8 位 → `disp8`；前向未知不压缩（当前解析报 `AS012`，
-       本档不涉及）。
+     - `mem_analyze()`：V2 且 `bin` 且 16 位寻址且符号位移值已知且落在有符号 8 位 → `disp8`；前向未知不压缩（当前解析报 `AS012`，本档不涉及）。
    - `tests/unit/test_lang_asm.c`：V1/V2 对同一 `MOV SYM[SI],DX` 的
      字节差异用例；V2 前向符号仍 disp16。
-2. **取向**：按级别扩展 `compat_asm86`，不新增字段；disp8 判定放在
-   `mem_analyze()` 的 16 位寻址分支，复用 `value_fits(v, 8, true)`。
-3. **兼容性**：`--compat none` 与 `asm86` 字节不变；对象格式不启用
-   V2 disp8（位移仍可重定位）。
+2. **取向**：按级别扩展 `compat_asm86`，不新增字段；disp8 判定放在 `mem_analyze()` 的 16 位寻址分支，复用 `value_fits(v, 8, true)`。
+3. **兼容性**：`--compat none` 与 `asm86` 字节不变；对象格式不启用 V2 disp8（位移仍可重定位）。
 4. **被否决**：改 `asm86` 档（破坏 1981）；按源码嗅探版本；新增方言。
 5. **验证**：
    - 合成用例：V2 `MOV PRINTER_BASE[SI],DX`（`PRINTER_BASE` 在前）→
@@ -70,8 +66,6 @@ Confirmed（2026-12-01 用户选定「新增 `--compat asm86-v2`」，ADR-0163 �
 
 ## 实际改动 / 偏离项
 
-- 在方案外补一处 ASM86 通用行为：省略与默认段相同的显式 `DS:`/`SS:`
-  超越（1982 的 `ADD AL,DS:[BX]`）；1981 无此类写法，字节不变。
-- 「V2 前向符号仍 disp16」未能成为可测行为：`MOV 前向符号[SI],DX`
-  在当前 ASM86 解析里报 `AS012`，已从 ADR-0163 与测试计划中移除该断言。
+- 在方案外补一处 ASM86 通用行为：省略与默认段相同的显式 `DS:`/`SS:` 超越（1982 的 `ADD AL,DS:[BX]`）；1981 无此类写法，字节不变。
+- 「V2 前向符号仍 disp16」未能成为可测行为：`MOV 前向符号[SI],DX` 在当前 ASM86 解析里报 `AS012`，已从 ADR-0163 与测试计划中移除该断言。
 - 12 个 `PROC FAR` 没有直接 `CALL`（只经中断向量），未扩展 far 过程属性。

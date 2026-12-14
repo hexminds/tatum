@@ -179,8 +179,8 @@ mov         r32/m16,sreg      GPR.NONE:8C/s         i386
 mov         r64/m16,sreg      GPR.NONE:8C/s         x86-64
 ```
 
-- `mov dword [rax], es` / `mov qword [rax], es` 由「接受并产出 `8C 00` / `48 8C 00`」改为**报错**（`operand 1 of 'mov' must be a 2-byte memory
-  operand (explicit size is 4 bytes)`）——接受它等于让标注落空（BUG-023）；
+- `mov dword [rax], es` / `mov qword [rax], es` 由「接受并产出 `8C 00` / `48 8C 00`」
+  改为**报错**（`operand 1 of 'mov' must be a 2-byte memoryoperand (explicit size is 4 bytes)`）——接受它等于让标注落空（BUG-023）；
 - 寄存器目的三条（`8C C0` / `48 8C C0` / `66 8C C0`）字节零变化；
 - 裸内存 `mov [rax], es` 与显式 `mov word [rax], es` 都仍是 `66 8C 00`；
 - 解码侧：`8C 00` / `48 8C 00` 成为 Tatum 汇编不出的编码，反汇编整条退 `db`。判据是「`/s` + 内存目的 + 类型词两侧宽度不等」，不特判助记符。

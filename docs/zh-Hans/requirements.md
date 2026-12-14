@@ -11,7 +11,10 @@ source_of_truth: true
 
 # 需求与验收标准
 
-> 本文件是需求编号（FR / NFR）的唯一出处。需求与实现的对应关系见 [`traceability.md`](./traceability.md)；语言行为的细则仍在 [`syntax-v0.1.md`](./syntax-v0.1.md) 与 [`keywords.md`](./keywords.md)，本文件不复述。
+> 本文件是需求编号（FR / NFR）的唯一出处。
+> 需求与实现的对应关系见 [`traceability.md`](./traceability.md)；
+> 语言行为的细则仍在 [`syntax-v0.1.md`](./syntax-v0.1.md)
+> 与 [`keywords.md`](./keywords.md)，本文件不复述。
 
 ## 1. 编号与粒度
 

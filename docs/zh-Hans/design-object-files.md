@@ -379,96 +379,20 @@ COFF 与 Mach-O 的 32 位 writer 是 `coff_write(obj, out, is64)` / `macho_writ
 
 ## 10. OMF（16/32 位，omf，ADR-0223 / ADR-0224）
 
-- **范围**：`tatum -f omf` 产出 Intel OMF-51 子集：16 位节供
-  `tatum-link` 生成 MZ EXE 或 `.COM`；32 位节写 OMF-386 记录，
-  `tatum-link` 读入后生成 PE32（ADR-0225），也可供外部工具链消费。
-  接受 `bits 16` 与 `bits 32`，`bits 64` 报 `AS283`。
-- **记录**：`THEADR`（模块名 `tatum`）→ `LNAMES` → `SEGDEF*` →
-  `GRPDEF*` → `PUBDEF` → `EXTDEF` → `COMDEF*` → `LEDATA`/`LIDATA`/
-  `FIXUPP`* → `MODEND`；`COMENT` 不写，链接器读取时忽略。
-- **长度与校验**：每条记录 `type(1) + length(2, 含 checksum) + data +
-  checksum(1)`；`length` 含 checksum，整条记录字节和 mod 256 为 0。
-  `SEGDEF` 的段名/类名/overlay、`PUBDEF` 的 group/segment、
-  `EXTDEF`/`PUBDEF` 的 type index、`FIXUPP` 的 frame/target datum 均为
-  1 或 2 字节变长索引（`0x80 | 高 7 位` 加低 8 位）。
-- **段**：`SEGDEF` 的 ACBP 写 `0x68`（paragraph 对齐、public 组合，
-  16 位节）或 `0x69`（同一组合加 P=use32，32 位节）；段长、名字与
-  类名来自 `LangObjSection`；可执行段类名 `CODE`、`NOBITS` 段类名
-  `BSS`、其余 `DATA`。`LEDATA` 每 1 KiB 一条，被修正字段不跨块边界。
-- **位宽与记录宽度（ADR-0224）**：节级 `bits` 决定 SEGDEF 的 P 位；
-  段长 ≤ `0xFFFF` 用 `SEGDEF(0x98)` + 2 字节长度，超过用
-  `SEGDEF32(0x99)` + 4 字节长度；`PUBDEF` 同段偏移全 ≤ `0xFFFF` 用
-  `0x90`，否则整条用 `0x91` + 4 字节偏移；`LEDATA`/`LIDATA` 按块偏移
-  选 `0xA0`/`0xA2`（2 字节）或 `0xA1`/`0xA3`（4 字节），
-  `LIDATA32` 的 Repeat Count 为 4 字节、Block Count 仍 2 字节；
-  含 32 位节时 `MODEND` 写 `0x8B`。同一节内多次 `bits` 以最后一次
-  为准（OMF 的段属性只有一位）。
-- **重复数据**：1 KiB 块内周期为 1–4 字节、展开长度至少 8 字节且为
-  周期整数倍的重复串写 `LIDATA`（16 位节 `0xA2`、32 位节按偏移
-  `0xA2/0xA3`，ADR-0223 D13 / ADR-0224 D4）：`Repeat Count = 展开
-  长度 / 周期`、`Block Count = 0`、字面 `count = 周期` 后跟周期字节；
-  重定位字段（2 或 4 字节）旁路为 `LEDATA`，`FIXUPP` 紧随其数据
-  记录。只写平铺字面块，不写嵌套块。
-- **组**：`--syntax nasm` 的 `group <name> <sec>...` 写 `GRPDEF`
-  （`0x9A`）：组名 `LNAMES` 索引 + 每个成员 `0xFF + SEGDEF 索引`。
-  组名同时登记为 `section == LANG_SEC_GROUP` 的符号，`mov ax, dgroup`
-  产出 target 为组的段基址修正。组 frame 的组内偏移修正仍只按
-  16 位字段处理。
-- **符号**：全局已定义符号写 `PUBDEF`（group 字段为所属组索引，无组
-  写 0），未定义外部符号写 `EXTDEF`；局部符号不发布，引用本文件定义
-  的符号时 `FIXUPP` 直接指向其 `SEGDEF`，目标偏移留在字段（绝对）或
-  Target Displacement（PC 相对）里。
-- **公共符号**：`--syntax nasm` 的 `common name size[:align]` 写
-  `COMDEF`（`0xB0`，ADR-0223 D11）：`name` + type index `0` + data type
-  `0x61`（near）+ communal length `size/align` + segment alignment
-  `align`，数值用 `0x81/0x84/0x88` 变长编码。外部索引空间固定“先全部
-  `EXTDEF`、后全部 `COMDEF`”，`FIXUPP` 引用公共符号用外部目标（16 位
-  偏移 `0x56`、`SEG` 为 `0x56` + `LOC=2`）。纯 16 位模块的 `size`
-  必须是 `1..65535`；含 32 位节时放开到 `0xFFFFFFFF`（ADR-0224 D7）。
-  `align` 默认 1 且必须整除 `size`，否则 `AS285`。
-- **修正**：内部 `LANG_R_X86_64_16` 写 16 位段内偏移（M=1）；目标在
-  组内时 frame 写组（`FIXDAT=0x14` + 组索引 + 段索引），否则
-  `FIXDAT=0x54` 段目标 / `0x56` 外部目标。`LANG_R_X86_64_PLT32` 写近
-  call/jmp 的 PC 相对（M=0；段目标用 `FIXDAT=0x50` + 目标位移，
-  外部目标用 `0x56`）。`LANG_R_SEG16`（`SEG sym` 与裸组名）写段基址
-  修正（`LOC=2`、M=1、无目标位移，字段写 0）：组名或组内符号的
-  target 是组（`FIXDAT=0x55` + 组索引），其余为 `0x54` 段 / `0x56`
-  外部。32 位节的 4 字节段基址用 `LANG_R_SEG32` 写 `LOC=13`
-  （M=1、无目标位移、字段 4 字节 0，ADR-0230）：段目标 `0x54`、
-  外部目标 `0x56`，组目标在发射期报 `AS020`；2 字节字段仍走
-  `SEG16`/`LOC=2`。32 位节（ADR-0224 D6）另有
-  `LANG_R_X86_64_32`/`32S`（`LOC=9`、M=1）与 32 位 `PLT32`
-  （`LOC=9`、M=0），记录用 `FIXUPP32(0x9D)`、目标位移 4 字节；
-  16 位节仍用 `0x9C`/2 字节。
-- **远指针**（ADR-0229）：`jmp/call far <sym>` 只在 `-f omf` 的
-  `bits 16/32` 接受，`sym` 是本文件标签、`extern` 或 `common` 符号
-  （组名报 `AS282`，带宽度前缀报 `AS058`）。内部类型
-  `LANG_R_FAR16` 写 16:16 指针（2 字节偏移 + 2 字节选择子），
-  `LANG_R_FAR32` 写 48 位指针（4 + 2）。字段口径与 NASM 的偏移半
-  一致：偏移字段写「符号偏移 + 加数」、选择子写 0；`FIXUP` 为
-  `M=1`、`P=1`、`FRAME=5`（目标 frame），段目标 `FIXDAT=0x54`、
-  外部目标 `0x56`。16 位节写单条 `LOC=3`（`0x9C`），32 位节写单条
-  `LOC=11`（`0x9D`）；整个指针在一个 `LEDATA` 块内，不跨 1 KiB 边界，
-  重复串旁路。8 位与 64 位重定位在发射期报 `AS020`。
-- **诊断**：`AS020`（OMF 无对应重定位）、`AS283`（OMF 只接受
-  bits 16 或 bits 32）、`AS284`（`group` 声明无效）、`AS285`
-  （`common` 声明无效）、`OB004`（段长/符号偏移超过对应位宽或名字
-  超过 255 字节）。
-- **与 NASM 的差异**：不写 NASM 的 `COMENT` 与“The Netwide Assembler”
-  注释；段默认 paragraph 对齐（NASM 默认 byte）；`THEADR` 模块名固定
-  `tatum`；`MODEND` 不带起始地址；重复串写 `LIDATA`（NASM 3.02 仍写
-  `LEDATA`）；NASM 的 OMF 段名去掉前导点（`.text` → `text`），
-  `tatum` 保留源名。远指针（ADR-0229）NASM 写 `LOC=9`/`LOC=1` +
-  `LOC=2` 两条，`tatum` 写单条 `LOC=11`/`LOC=3`；偏移字段与加数口径
-  相同，链接结果按语义归一后一致。除这些登记差异外，记录布局、变长
-  索引与 `FIXUPP` 位域与 NASM `-f obj` 一致。
-- **验证**：`tests/unit/test_lang_omf.c` 逐记录核对字节与校验和（含
-  16/32 位记录选择、`LIDATA` 记录体与重定位旁路）、
-  `tests/link/dos_omf_e2e.py` 做 16 位结构 Golden 并在有 NASM 时交叉
-  读取 `nasm -f obj` 产物、`tests/link/omf32_writer.py` 对 32 位记录做
-  结构 Golden 并与 NASM 的 `use32` 产物比较语义模型，
-  `tests/link/omf32_link.py` 做 OMF-386 → PE32 的结构与运行 Golden
-  （含 NASM `use32` 互操作与负例）。
+- **范围**：`tatum -f omf` 产出 Intel OMF-51 子集：16 位节供 `tatum-link` 生成 MZ EXE 或 `.COM`；32 位节写 OMF-386 记录，`tatum-link` 读入后生成 PE32（ADR-0225），也可供外部工具链消费。接受 `bits 16` 与 `bits 32`，`bits 64` 报 `AS283`。
+- **记录**：`THEADR`（模块名 `tatum`）→ `LNAMES` → `SEGDEF*` → `GRPDEF*` → `PUBDEF` → `EXTDEF` → `COMDEF*` → `LEDATA`/`LIDATA`/`FIXUPP`* → `MODEND`；`COMENT` 不写，链接器读取时忽略。
+- **长度与校验**：每条记录 `type(1) + length(2, 含 checksum) + data +checksum(1)`；`length` 含 checksum，整条记录字节和 mod 256 为 0。`SEGDEF` 的段名/类名/overlay、`PUBDEF` 的 group/segment、`EXTDEF`/`PUBDEF` 的 type index、`FIXUPP` 的 frame/target datum 均为 1 或 2 字节变长索引（`0x80 | 高 7 位` 加低 8 位）。
+- **段**：`SEGDEF` 的 ACBP 写 `0x68`（paragraph 对齐、public 组合，16 位节）或 `0x69`（同一组合加 P=use32，32 位节）；段长、名字与类名来自 `LangObjSection`；可执行段类名 `CODE`、`NOBITS` 段类名 `BSS`、其余 `DATA`。`LEDATA` 每 1 KiB 一条，被修正字段不跨块边界。
+- **位宽与记录宽度（ADR-0224）**：节级 `bits` 决定 SEGDEF 的 P 位；段长 ≤ `0xFFFF` 用 `SEGDEF(0x98)` + 2 字节长度，超过用 `SEGDEF32(0x99)` + 4 字节长度；`PUBDEF` 同段偏移全 ≤ `0xFFFF` 用 `0x90`，否则整条用 `0x91` + 4 字节偏移；`LEDATA`/`LIDATA` 按块偏移选 `0xA0`/`0xA2`（2 字节）或 `0xA1`/`0xA3`（4 字节），`LIDATA32` 的 Repeat Count 为 4 字节、Block Count 仍 2 字节；含 32 位节时 `MODEND` 写 `0x8B`。同一节内多次 `bits` 以最后一次为准（OMF 的段属性只有一位）。
+- **重复数据**：1 KiB 块内周期为 1–4 字节、展开长度至少 8 字节且为周期整数倍的重复串写 `LIDATA`（16 位节 `0xA2`、32 位节按偏移 `0xA2/0xA3`，ADR-0223 D13 / ADR-0224 D4）：`Repeat Count = 展开长度 / 周期`、`Block Count = 0`、字面 `count = 周期` 后跟周期字节；重定位字段（2 或 4 字节）旁路为 `LEDATA`，`FIXUPP` 紧随其数据记录。只写平铺字面块，不写嵌套块。
+- **组**：`--syntax nasm` 的 `group <name> <sec>...` 写 `GRPDEF`（`0x9A`）：组名 `LNAMES` 索引 + 每个成员 `0xFF + SEGDEF 索引`。组名同时登记为 `section == LANG_SEC_GROUP` 的符号，`mov ax, dgroup` 产出 target 为组的段基址修正。组 frame 的组内偏移修正仍只按 16 位字段处理。
+- **符号**：全局已定义符号写 `PUBDEF`（group 字段为所属组索引，无组写 0），未定义外部符号写 `EXTDEF`；局部符号不发布，引用本文件定义的符号时 `FIXUPP` 直接指向其 `SEGDEF`，目标偏移留在字段（绝对）或 Target Displacement（PC 相对）里。
+- **公共符号**：`--syntax nasm` 的 `common name size[:align]` 写 `COMDEF`（`0xB0`，ADR-0223 D11）：`name` + type index `0` + data type `0x61`（near）+ communal length `size/align` + segment alignment `align`，数值用 `0x81/0x84/0x88` 变长编码。外部索引空间固定“先全部 `EXTDEF`、后全部 `COMDEF`”，`FIXUPP` 引用公共符号用外部目标（16 位偏移 `0x56`、`SEG` 为 `0x56` + `LOC=2`）。纯 16 位模块的 `size` 必须是 `1..65535`；含 32 位节时放开到 `0xFFFFFFFF`（ADR-0224 D7）。`align` 默认 1 且必须整除 `size`，否则 `AS285`。
+- **修正**：内部 `LANG_R_X86_64_16` 写 16 位段内偏移（M=1）；目标在组内时 frame 写组（`FIXDAT=0x14` + 组索引 + 段索引），否则 `FIXDAT=0x54` 段目标 / `0x56` 外部目标。`LANG_R_X86_64_PLT32` 写近 call/jmp 的 PC 相对（M=0；段目标用 `FIXDAT=0x50` + 目标位移，外部目标用 `0x56`）。`LANG_R_SEG16`（`SEG sym` 与裸组名）写段基址修正（`LOC=2`、M=1、无目标位移，字段写 0）：组名或组内符号的 target 是组（`FIXDAT=0x55` + 组索引），其余为 `0x54` 段 / `0x56` 外部。32 位节的 4 字节段基址用 `LANG_R_SEG32` 写 `LOC=13`（M=1、无目标位移、字段 4 字节 0，ADR-0230）：段目标 `0x54`、外部目标 `0x56`，组目标在发射期报 `AS020`；2 字节字段仍走 `SEG16`/`LOC=2`。32 位节（ADR-0224 D6）另有 `LANG_R_X86_64_32`/`32S`（`LOC=9`、M=1）与 32 位 `PLT32`（`LOC=9`、M=0），记录用 `FIXUPP32(0x9D)`、目标位移 4 字节；16 位节仍用 `0x9C`/2 字节。
+- **远指针**（ADR-0229）：`jmp/call far <sym>` 只在 `-f omf` 的 `bits 16/32` 接受，`sym` 是本文件标签、`extern` 或 `common` 符号（组名报 `AS282`，带宽度前缀报 `AS058`）。内部类型 `LANG_R_FAR16` 写 16:16 指针（2 字节偏移 + 2 字节选择子），`LANG_R_FAR32` 写 48 位指针（4 + 2）。字段口径与 NASM 的偏移半一致：偏移字段写「符号偏移 + 加数」、选择子写 0；`FIXUP` 为 `M=1`、`P=1`、`FRAME=5`（目标 frame），段目标 `FIXDAT=0x54`、外部目标 `0x56`。16 位节写单条 `LOC=3`（`0x9C`），32 位节写单条 `LOC=11`（`0x9D`）；整个指针在一个 `LEDATA` 块内，不跨 1 KiB 边界，重复串旁路。8 位与 64 位重定位在发射期报 `AS020`。
+- **诊断**：`AS020`（OMF 无对应重定位）、`AS283`（OMF 只接受 bits 16 或 bits 32）、`AS284`（`group` 声明无效）、`AS285`（`common` 声明无效）、`OB004`（段长/符号偏移超过对应位宽或名字超过 255 字节）。
+- **与 NASM 的差异**：不写 NASM 的 `COMENT` 与“The Netwide Assembler”注释；段默认 paragraph 对齐（NASM 默认 byte）；`THEADR` 模块名固定 `tatum`；`MODEND` 不带起始地址；重复串写 `LIDATA`（NASM 3.02 仍写 `LEDATA`）；NASM 的 OMF 段名去掉前导点（`.text` → `text`），`tatum` 保留源名。远指针（ADR-0229）NASM 写 `LOC=9`/`LOC=1` + `LOC=2` 两条，`tatum` 写单条 `LOC=11`/`LOC=3`；偏移字段与加数口径相同，链接结果按语义归一后一致。除这些登记差异外，记录布局、变长索引与 `FIXUPP` 位域与 NASM `-f obj` 一致。
+- **验证**：`tests/unit/test_lang_omf.c` 逐记录核对字节与校验和（含 16/32 位记录选择、`LIDATA` 记录体与重定位旁路）、`tests/link/dos_omf_e2e.py` 做 16 位结构 Golden 并在有 NASM 时交叉读取 `nasm -f obj` 产物、`tests/link/omf32_writer.py` 对 32 位记录做结构 Golden 并与 NASM 的 `use32` 产物比较语义模型，`tests/link/omf32_link.py` 做 OMF-386 → PE32 的结构与运行 Golden（含 NASM `use32` 互操作与负例）。
 
 ## 11. 未决事项
 

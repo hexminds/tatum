@@ -56,28 +56,22 @@ related_inv: INV-01, INV-03, INV-04
 
 ### 2. 取向
 
-- 纯数据行（INV-03）。VEX 行放在 EVEX 行之前：无装饰符的
-  xmm/ymm 输入按首匹配命中更短的 VEX，与 NASM 默认选形一致；
-  zmm 或带 `{k}` 才落到 EVEX。
+- 纯数据行（INV-03）。VEX 行放在 EVEX 行之前：无装饰符的 xmm/ymm 输入按首匹配命中更短的 VEX，与 NASM 默认选形一致；zmm 或带 `{k}` 才落到 EVEX。
 - `vx,vx,vx/mvx` 复用既有等宽 VEX 语义；`W` 位区分 q 版。
 - 宽度修正只改内存侧：寄存器源仍是 `xmm`（`xmm/m*` 的
   `reg_w=16`），不影响 `vpmovsxbd ymm0, xmm0`。
-- 两个操作数的中央省略规则（`xmmreg*`）已由 `enc_insn_db` 处理，
-  新增 VEX 行后 `vpsllvq ymm0, [rax]` 自动可用。
+- 两个操作数的中央省略规则（`xmmreg*`）已由 `enc_insn_db` 处理，新增 VEX 行后 `vpsllvq ymm0, [rax]` 自动可用。
 
 ### 3. 兼容性与影响面
 
-- 只新增 2 行 + 6 行宽度修正，既有编码字节不变；无装饰符输入
-  的选形从 EVEX 改为 VEX，与 NASM 一致。
+- 只新增 2 行 + 6 行宽度修正，既有编码字节不变；无装饰符输入的选形从 EVEX 改为 VEX，与 NASM 一致。
 - 生成表：助记符数不变，形式 +2（预估 4181→4183）。
 - 反汇编随生成表自动获得 VEX 形式；既有 EVEX 解码不变。
 
 ### 4. 被否决的方案
 
-- **把 EVEX 行改成 `vx`**：会丢失 zmm 与掩码能力，且 EVEX 编码
-  需要 `vzx` 的宽度共享。
-- **给 YMM 行保留 `xmm/m128` 并用 `m32!/m64!` 拆行**：会让裸内存
-  也必须写宽度，与 NASM 的 `mem64/mem32` 语义不符。
+- **把 EVEX 行改成 `vx`**：会丢失 zmm 与掩码能力，且 EVEX 编码需要 `vzx` 的宽度共享。
+- **给 YMM 行保留 `xmm/m128` 并用 `m32!/m64!` 拆行**：会让裸内存也必须写宽度，与 NASM 的 `mem64/mem32` 语义不符。
 
 ### 5. 验证方式
 
@@ -113,9 +107,6 @@ related_inv: INV-01, INV-03, INV-04
 - `tools/insns.dat`：`vpsllvq`/`vpsrlvq` 各加 `VEX.NDS.W.66.0F38:
   47/45/r`（放在 EVEX 行前）；6 个 `vpmovsx*/zx*` 的 YMM 行源内存
   改为 `xmm/m64`（BD/WQ）、`xmm/m32`（BQ）。
-- 生成表 4190 形式、1870 助记符不变；`tests/unit_tests.py` 增
-  `test_tc286_avx2_vex_forms`（11 条字节 + 1 条拒绝），矩阵增
-  `tc286-*` 9 条，全 `same`。
-- 偏离：无。省略中位源 `vpsllvq ymm0, [rax]` 由既有中央规则展开，
-  字节 `C4 E2 FD 47 00` 与 NASM 相同。
+- 生成表 4190 形式、1870 助记符不变；`tests/unit_tests.py` 增 `test_tc286_avx2_vex_forms`（11 条字节 + 1 条拒绝），矩阵增 `tc286-*` 9 条，全 `same`。
+- 偏离：无。省略中位源 `vpsllvq ymm0, [rax]` 由既有中央规则展开，字节 `C4 E2 FD 47 00` 与 NASM 相同。
 - 验证：Release/Debug 全量 CTest 各 287/287。

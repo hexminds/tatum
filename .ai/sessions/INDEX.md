@@ -47,48 +47,48 @@
 | 2026-12-12 | `SESSION-20261212-06` | English translation of the eleven low-level design documents (ADR-0234) | [SESSION-20261212-06.md](SESSION-20261212-06.md) |
 | 2026-12-12 | `SESSION-20261212-05` | English translation of the nine core baseline documents (ADR-0234) | [SESSION-20261212-05.md](SESSION-20261212-05.md) |
 | 2026-12-12 | `SESSION-20261212-04` | 移除基线文档编号 + 文档中心重构（ADR-0233 / TC-336 / TC-337） | [SESSION-20261212-04.md](SESSION-20261212-04.md) |
-| 2026-12-12 | `SESSION-20261212-03` | 承接上一轮「L3 结构改进需 ADR + 批准」的结论，起草治理方案供 funnyddq | [SESSION-20261212-03.md](SESSION-20261212-03.md) |
+| 2026-12-12 | `SESSION-20261212-03` | 承接上一轮「L3 结构改进需 ADR + 批准」的结论，起草治理方案供 funnyddq 定夺；**只起草，不实施**任何文档框架、状态或门禁改动。 | [SESSION-20261212-03.md](SESSION-20261212-03.md) |
 | 2026-12-12 | `SESSION-20261212-02` | 补齐 TC-331 提交 `4e07666` 后遗留的三处契约缺口： | [SESSION-20261212-02.md](SESSION-20261212-02.md) |
 | 2026-12-12 | `SESSION-20261212-01` | 完成 B4 中 `STRUCT`/`STRUC`/`UNION`/`RECORD`/`TYPEDEF` 五类构造、 | [SESSION-20261212-01.md](SESSION-20261212-01.md) |
-| 2026-12-11 | `SESSION-20261211-19` | 完成 B4 中 `DF`/`DT`/`DO`/`DY`/`DZ` 五种宽数据伪指令的宽度映射与整数 | [SESSION-20261211-19.md](SESSION-20261211-19.md) |
-| 2026-12-11 | `SESSION-20261211-18` | 用户要求「使用 vitepress 构造文档中心」。核查发现 `website/` 早已搭好完整 | [SESSION-20261211-18.md](SESSION-20261211-18.md) |
-| 2026-12-11 | `SESSION-20261211-17` | 先把 B1/B2/B3 三批提交（用户授权「提交」），再按 ADR-0231 推进 B4。 | [SESSION-20261211-17.md](SESSION-20261211-17.md) |
+| 2026-12-11 | `SESSION-20261211-19` | 完成 B4 中 `DF`/`DT`/`DO`/`DY`/`DZ` 五种宽数据伪指令的宽度映射与整数符号扩展，并让 MASM 方言接受 `DD`/`DQ`/`DT`/`DO` 的浮点字面量（TC-33… | [SESSION-20261211-19.md](SESSION-20261211-19.md) |
+| 2026-12-11 | `SESSION-20261211-18` | 用户要求「使用 vitepress 构造文档中心」。核查发现 `website/` 早已搭好完整的 VitePress 中文文档中心（config、主题、prepare 脚本、dist 产物俱在，3… | [SESSION-20261211-18.md](SESSION-20261211-18.md) |
+| 2026-12-11 | `SESSION-20261211-17` | 先把 B1/B2/B3 三批提交（用户授权「提交」），再按 ADR-0231 推进 B4。B4 的范围较大（类型与结构、`DF`–`DZ`、浮点字面量、嵌套 `DUP`、`COMM`），按「每卡一个… | [SESSION-20261211-17.md](SESSION-20261211-17.md) |
 | 2026-12-11 | `SESSION-20261211-16` | 按 ADR-0231 做 B3：让 `--syntax masm` 有真正的 MASM 预处理器——宏 | [SESSION-20261211-16.md](SESSION-20261211-16.md) |
-| 2026-12-11 | `SESSION-20261211-15` | 按 ADR-0231 的批次计划启动 MASM 完整化：本轮做 B1（诊断归口）与 | [SESSION-20261211-15.md](SESSION-20261211-15.md) |
-| 2026-12-11 | `SESSION-20261211-14` | 关闭 ADR-0229 §4 留的 `LOC=13` 缺口：`tatum -f omf` 的 32 位节 | [SESSION-20261211-14.md](SESSION-20261211-14.md) |
-| 2026-12-11 | `SESSION-20261211-13` | 关闭 OMF 文档登记的 `LOC=11` 缺口：`tatum -f omf` 的 | [SESSION-20261211-13.md](SESSION-20261211-13.md) |
-| 2026-12-11 | `SESSION-20261211-12` | 校准 `docs/01-charter.md` §2 能力表到当前实现；修正 §3 第 3 条「不做 | [SESSION-20261211-12.md](SESSION-20261211-12.md) |
-| 2026-12-11 | `SESSION-20261211-11` | 给 `tatum-ar` 补增量操作。用户选定：跳过 `u`（归档时间字段固定 `0`， | [SESSION-20261211-11.md](SESSION-20261211-11.md) |
-| 2026-12-11 | `SESSION-20261211-10` | 用户选定归档工具方向，并确认：`tatum-ar` 首批支持 `r`/`t`/`x`； | [SESSION-20261211-10.md](SESSION-20261211-10.md) |
-| 2026-12-11 | `SESSION-20261211-09` | 用户选择 PE32 输出、`-l` 按 `.dll` 后缀识别、拒绝同模块 16/32 | [SESSION-20261211-09.md](SESSION-20261211-09.md) |
+| 2026-12-11 | `SESSION-20261211-15` | 按 ADR-0231 的批次计划启动 MASM 完整化：本轮做 B1（诊断归口）与 B2（`name = expr`、`@@`/`@F`/`@B`），并把 B3–B6 的边界写进 ADR。 | [SESSION-20261211-15.md](SESSION-20261211-15.md) |
+| 2026-12-11 | `SESSION-20261211-14` | 关闭 ADR-0229 §4 留的 `LOC=13` 缺口：`tatum -f omf` 的 32 位节 `SEG sym` 4 字节字段（`dd seg sym`、`mov eax, seg sy… | [SESSION-20261211-14.md](SESSION-20261211-14.md) |
+| 2026-12-11 | `SESSION-20261211-13` | 关闭 OMF 文档登记的 `LOC=11` 缺口：`tatum -f omf` 的 `jmp/call far <sym>` 在 32 位节写单条 `LOC=11`、16 位节写单条 `LOC=3`… | [SESSION-20261211-13.md](SESSION-20261211-13.md) |
+| 2026-12-11 | `SESSION-20261211-12` | 校准 `docs/01-charter.md` §2 能力表到当前实现；修正 §3 第 3 条「不做反汇编器」与 ADR-0053、`--disasm`、`tatum-dbg` 的 `U` 之间的矛… | [SESSION-20261211-12.md](SESSION-20261211-12.md) |
+| 2026-12-11 | `SESSION-20261211-11` | 给 `tatum-ar` 补增量操作。用户选定：跳过 `u`（归档时间字段固定 `0`，没有 mtime 可比）、允许删空归档、同名成员原位替换。`r` 在归档不存在时仍从零创建，存在时合并；新增… | [SESSION-20261211-11.md](SESSION-20261211-11.md) |
+| 2026-12-11 | `SESSION-20261211-10` | 用户选定归档工具方向，并确认：`tatum-ar` 首批支持 `r`/`t`/`x`；`r` 总是从零重建、不合并既有归档；跨成员重复公共符号在归档时报错拒绝。目标是打通 `tatum -f omf… | [SESSION-20261211-10.md](SESSION-20261211-10.md) |
+| 2026-12-11 | `SESSION-20261211-09` | 用户选择 PE32 输出、`-l` 按 `.dll` 后缀识别、拒绝同模块 16/32 混位宽节，并指示继续开发：让 `tatum-link` 读入全 `use32` 的 OMF-386 并写 PE… | [SESSION-20261211-09.md](SESSION-20261211-09.md) |
 | 2026-12-11 | `SESSION-20261211-08` | 用户选择「32 位 OMF」并确认本批只做 writer：`tatum -f omf` 接受 | [SESSION-20261211-08.md](SESSION-20261211-08.md) |
-| 2026-12-11 | `SESSION-20261211-07` | 完成 TC-318（ADR-0223 D14）：`tatum-link` 读 Microsoft Library 归档， | [SESSION-20261211-07.md](SESSION-20261211-07.md) |
-| 2026-12-11 | `SESSION-20261211-06` | 完成 TC-317（ADR-0223 D13）：`tatum -f omf` 对 `times` 产生的重复串写 | [SESSION-20261211-06.md](SESSION-20261211-06.md) |
-| 2026-12-11 | `SESSION-20261211-05` | 完成 TC-316（ADR-0223 D12）：`tatum-link` 在镜像恰好只有一个组时把 | [SESSION-20261211-05.md](SESSION-20261211-05.md) |
-| 2026-12-11 | `SESSION-20261211-04` | 完成 TC-315（ADR-0223 D11）：`--syntax nasm -f omf` 的 | [SESSION-20261211-04.md](SESSION-20261211-04.md) |
-| 2026-12-11 | `SESSION-20261211-03` | 完成 TC-314（ADR-0223 D10）：含 `group` 的 OMF 链接在布局前自动把组员 | [SESSION-20261211-03.md](SESSION-20261211-03.md) |
-| 2026-12-11 | `SESSION-20261211-02` | 完成 TC-313 批次 3（ADR-0223 D9）：`group` / `GRPDEF` / DGROUP， | [SESSION-20261211-02.md](SESSION-20261211-02.md) |
+| 2026-12-11 | `SESSION-20261211-07` | 完成 TC-318（ADR-0223 D14）：`tatum-link` 读 Microsoft Library 归档，按未定义符号只拉取需要的 16 位 OMF 成员并迭代到不动点；OMF 分支接… | [SESSION-20261211-07.md](SESSION-20261211-07.md) |
+| 2026-12-11 | `SESSION-20261211-06` | 完成 TC-317（ADR-0223 D13）：`tatum -f omf` 对 `times` 产生的重复串写 `LIDATA(0xA2)`，`tatum-link` 读取平铺/嵌套/多顶层 `L… | [SESSION-20261211-06.md](SESSION-20261211-06.md) |
+| 2026-12-11 | `SESSION-20261211-05` | 完成 TC-316（ADR-0223 D12）：`tatum-link` 在镜像恰好只有一个组时把 `.common` 追加为该组成员，使 `mov ax, dgroup` 之后可直接用 16 位偏… | [SESSION-20261211-05.md](SESSION-20261211-05.md) |
+| 2026-12-11 | `SESSION-20261211-04` | 完成 TC-315（ADR-0223 D11）：`--syntax nasm -f omf` 的 `common name size[:align]` 写 `COMDEF(0xB0)`；`tatum… | [SESSION-20261211-04.md](SESSION-20261211-04.md) |
+| 2026-12-11 | `SESSION-20261211-03` | 完成 TC-314（ADR-0223 D10）：含 `group` 的 OMF 链接在布局前自动把组员重排为连续块，不再要求用户手工保证节序。 | [SESSION-20261211-03.md](SESSION-20261211-03.md) |
+| 2026-12-11 | `SESSION-20261211-02` | 完成 TC-313 批次 3（ADR-0223 D9）：`group` / `GRPDEF` / DGROUP，含组内偏移以组为 frame、跨模块外部组引用与组员连续性检查。 | [SESSION-20261211-02.md](SESSION-20261211-02.md) |
 | 2026-12-11 | `SESSION-20261211-01` | 按用户「继续开发 OMF 链接功能」，完成 TC-312 批次 2（ADR-0223 D7/D8）： | [SESSION-20261211-01.md](SESSION-20261211-01.md) |
 | 2026-12-10 | `SESSION-20261210-20` | 按用户「继续开发 OMF 链接功能」，推进 ADR-0219 D5 第 5 阶段： | [SESSION-20261210-20.md](SESSION-20261210-20.md) |
-| 2026-12-10 | `SESSION-20261210-19` | 按用户「按照原定计划开发」，推进 ADR-0219 D5 第 4 阶段：让 | [SESSION-20261210-19.md](SESSION-20261210-19.md) |
-| 2026-12-10 | `SESSION-20261210-18` | 按用户「Mach-O 64 链接」的要求，实现 TC-310：`tatum-link` 把 | [SESSION-20261210-18.md](SESSION-20261210-18.md) |
-| 2026-12-10 | `SESSION-20261210-17` | 按用户「开始实现 ELF64 链接阶段」的要求，实现 TC-309：`tatum-link` | [SESSION-20261210-17.md](SESSION-20261210-17.md) |
-| 2026-12-10 | `SESSION-20261210-16` | 按用户「先建任务卡，准备 ELF64 阶段」的要求，为 `tatum-link` 第 2 阶段 | [SESSION-20261210-16.md](SESSION-20261210-16.md) |
-| 2026-12-10 | `SESSION-20261210-15` | 按用户要求新增链接器并支持 Windows/Linux/macOS；经确认交付形态为仓库内 | [SESSION-20261210-15.md](SESSION-20261210-15.md) |
+| 2026-12-10 | `SESSION-20261210-19` | 按用户「按照原定计划开发」，推进 ADR-0219 D5 第 4 阶段：让 `tatum-link` 接受 `-f win32`/`elf32`/`macho32` 目标文件，产出 PE32、ELF… | [SESSION-20261210-19.md](SESSION-20261210-19.md) |
+| 2026-12-10 | `SESSION-20261210-18` | 按用户「Mach-O 64 链接」的要求，实现 TC-310：`tatum-link` 把 Mach-O 64 MH_OBJECT 链接为固定基址 MH_EXECUTE，支持静态与 `-l syst… | [SESSION-20261210-18.md](SESSION-20261210-18.md) |
+| 2026-12-10 | `SESSION-20261210-17` | 按用户「开始实现 ELF64 链接阶段」的要求，实现 TC-309：`tatum-link` 把 ELF64 ET_REL 链接为固定基址 ET_EXEC，支持静态与 `-l c` glibc 动态… | [SESSION-20261210-17.md](SESSION-20261210-17.md) |
+| 2026-12-10 | `SESSION-20261210-16` | 按用户「先建任务卡，准备 ELF64 阶段」的要求，为 `tatum-link` 第 2 阶段（ELF64 ET_REL → ET_EXEC，静态与 glibc 动态）完成授权与方案准备，不写实现代… | [SESSION-20261210-16.md](SESSION-20261210-16.md) |
+| 2026-12-10 | `SESSION-20261210-15` | 按用户要求新增链接器并支持 Windows/Linux/macOS；经确认交付形态为仓库内独立 `tatum-link`，输出位宽 16/32/64，链接范围接入系统库与动态链接，首批先打通 Win… | [SESSION-20261210-15.md](SESSION-20261210-15.md) |
 | 2026-12-10 | `SESSION-20261210-14` | 按 TC-307 / ADR-0218 实现 `--syntax masm` 的简化段模型：只支持 | [SESSION-20261210-14.md](SESSION-20261210-14.md) |
-| 2026-12-10 | `SESSION-20261210-13` | 按用户要求新增 `--syntax masm` 独立方言，首批只做「基础兼容批」， | [SESSION-20261210-13.md](SESSION-20261210-13.md) |
+| 2026-12-10 | `SESSION-20261210-13` | 按用户要求新增 `--syntax masm` 独立方言，首批只做「基础兼容批」，支持 16/32/64 位，并修复 ADR-0162 D1 承诺但未实现的符号大小写不敏感。 | [SESSION-20261210-13.md](SESSION-20261210-13.md) |
 | 2026-12-10 | `SESSION-20261210-12` | 按用户要求把最低 CMake 版本由 3.16 升到 3.23，并让对外文档与配置一致。 | [SESSION-20261210-12.md](SESSION-20261210-12.md) |
 | 2026-12-10 | `SESSION-20261210-11` | 把 `website/scripts/demo-smoke.mjs` 的无头浏览器冒烟注册为 CTest 用例 | [SESSION-20261210-11.md](SESSION-20261210-11.md) |
-| 2026-12-10 | `SESSION-20261210-10` | 关闭 ADR-0214 D5 / ADR-0181 D6 的往返缺口：让默认方言能表达 | [SESSION-20261210-10.md](SESSION-20261210-10.md) |
-| 2026-12-10 | `SESSION-20261210-09` | 关闭 `push imm` 的 `0x66` 缺口：NASM 方言的 `word`/`dword`/`qword` | [SESSION-20261210-09.md](SESSION-20261210-09.md) |
-| 2026-12-10 | `SESSION-20261210-08` | 把 `tatum -O0`/`-O1` 从 `CL022` 拒收改为接受，并按 ADR-0213 的三档字节表 | [SESSION-20261210-08.md](SESSION-20261210-08.md) |
-| 2026-12-10 | `SESSION-20261210-07` | 收口 ADR-0074 §4.2 最后两个方括号缺口：`[warning]` 源码内警告开关与 | [SESSION-20261210-07.md](SESSION-20261210-07.md) |
-| 2026-12-10 | `SESSION-20261210-06` | 收口 ADR-0074 §4.2 中 `[list]` 缺口：在 `--syntax=nasm` 下用 `[list ±]` | [SESSION-20261210-06.md](SESSION-20261210-06.md) |
-| 2026-12-10 | `SESSION-20261210-05` | 收口 ADR-0074 §4.2 中 TC-294 登记的 `[absolute]` 缺口：在 | [SESSION-20261210-05.md](SESSION-20261210-05.md) |
-| 2026-12-10 | `SESSION-20261210-04` | 延续 TC-295 的 roadmap 漂移清理：P19/P20 在 §12 仍写「在办」，而 | [SESSION-20261210-04.md](SESSION-20261210-04.md) |
+| 2026-12-10 | `SESSION-20261210-10` | 关闭 ADR-0214 D5 / ADR-0181 D6 的往返缺口：让默认方言能表达 `push imm` 的操作数尺寸，反汇编对带 `0x66` 的 `6A/68` 渲染尺寸词，使 `66 6A… | [SESSION-20261210-10.md](SESSION-20261210-10.md) |
+| 2026-12-10 | `SESSION-20261210-09` | 关闭 `push imm` 的 `0x66` 缺口：NASM 方言的 `word`/`dword`/`qword` 声明按**操作数尺寸**解释，`bits 16` 的 `push dword`、`… | [SESSION-20261210-09.md](SESSION-20261210-09.md) |
+| 2026-12-10 | `SESSION-20261210-08` | 把 `tatum -O0`/`-O1` 从 `CL022` 拒收改为接受，并按 ADR-0213 的三档字节表选择编码；`-O2`+ 与不带 `-O` 的产物逐字节不变。 | [SESSION-20261210-08.md](SESSION-20261210-08.md) |
+| 2026-12-10 | `SESSION-20261210-07` | 收口 ADR-0074 §4.2 最后两个方括号缺口：`[warning]` 源码内警告开关与 `[map]` 映射文件。 | [SESSION-20261210-07.md](SESSION-20261210-07.md) |
+| 2026-12-10 | `SESSION-20261210-06` | 收口 ADR-0074 §4.2 中 `[list]` 缺口：在 `--syntax=nasm` 下用 `[list ±]` 控制后续源码行是否进入 `-l` 清单，目标字节不变。 | [SESSION-20261210-06.md](SESSION-20261210-06.md) |
+| 2026-12-10 | `SESSION-20261210-05` | 收口 ADR-0074 §4.2 中 TC-294 登记的 `[absolute]` 缺口：在 `--syntax=nasm` 下支持绝对空间，默认方言不变。 | [SESSION-20261210-05.md](SESSION-20261210-05.md) |
+| 2026-12-10 | `SESSION-20261210-04` | 延续 TC-295 的 roadmap 漂移清理：P19/P20 在 §12 仍写「在办」，而 `development-status.md` 已把两者列入「已完成」。 | [SESSION-20261210-04.md](SESSION-20261210-04.md) |
 | 2026-12-10 | `SESSION-20261210-03` | 继续开发时发现 `docs/plan/roadmap.md` §12 仍把 P18 写成「待实施」， | [SESSION-20261210-03.md](SESSION-20261210-03.md) |
-| 2026-12-10 | `SESSION-20261210-02` | 在 `--syntax=nasm` 下支持 `[bits]`/`[org]`/`[section]`/`[global]`/ | [SESSION-20261210-02.md](SESSION-20261210-02.md) |
-| 2026-12-10 | `SESSION-20261210-01` | 在「对比 NASM 缺口」分析后，按用户选择修正两处文档与实现不一致： | [SESSION-20261210-01.md](SESSION-20261210-01.md) |
+| 2026-12-10 | `SESSION-20261210-02` | 在 `--syntax=nasm` 下支持 `[bits]`/`[org]`/`[section]`/`[global]`/`[extern]`/`[cpu]`/`[default]` 七个方括号伪… | [SESSION-20261210-02.md](SESSION-20261210-02.md) |
+| 2026-12-10 | `SESSION-20261210-01` | 在「对比 NASM 缺口」分析后，按用户选择修正两处文档与实现不一致：Key Locker 宽形式的范围陈述，以及 NASM 方括号伪指令的未登记项。只改文档与测试登记，不实现方括号伪指令、不改编码… | [SESSION-20261210-01.md](SESSION-20261210-01.md) |
 | 2026-12-05 | `SESSION-20261205-02` | 会话交接 2026-12-05-02 | [SESSION-20261205-02.md](SESSION-20261205-02.md) |
 | 2026-12-05 | `SESSION-20261205-01` | 会话交接 2026-12-05-01 | [SESSION-20261205-01.md](SESSION-20261205-01.md) |
 | 2026-12-04 | `SESSION-20261204-04` | 会话交接 2026-12-04-04 | [SESSION-20261204-04.md](SESSION-20261204-04.md) |
@@ -205,29 +205,29 @@
 | 2026-11-30 | `SESSION-20261130-36` | — P20 第十九批：AVX10.2 整数 VNNI 与媒体 | [archive/2026-11/SESSION-20261130-36.md](archive/2026-11/SESSION-20261130-36.md) |
 | 2026-11-30 | `SESSION-20261130-35` | — P20 第十八批：AVX10.2 浮点非转换 | [archive/2026-11/SESSION-20261130-35.md](archive/2026-11/SESSION-20261130-35.md) |
 | 2026-11-30 | `SESSION-20261130-34` | — P20 第十七批：AVX512-BF16 转换与 AVX-NE-CONVERT | [archive/2026-11/SESSION-20261130-34.md](archive/2026-11/SESSION-20261130-34.md) |
-| 2026-11-30 | `SESSION-20261130-33` | P20 第十六批：AVX10.1/10.2 FP16/FP8 转换。用户确认「按全量开工」， | [archive/2026-11/SESSION-20261130-33.md](archive/2026-11/SESSION-20261130-33.md) |
-| 2026-11-30 | `SESSION-20261130-32` | P20 第十五批：AVX512-FP16 标量转换。用户经选项卡片确认「全部 10 个」 | [archive/2026-11/SESSION-20261130-32.md](archive/2026-11/SESSION-20261130-32.md) |
-| 2026-11-30 | `SESSION-20261130-31` | P20 第十四批：AVX512-FP16 向量转换与 FMA。用户经选项卡片确认 | [archive/2026-11/SESSION-20261130-31.md](archive/2026-11/SESSION-20261130-31.md) |
+| 2026-11-30 | `SESSION-20261130-33` | P20 第十六批：AVX10.1/10.2 FP16/FP8 转换。用户确认「按全量开工」，26 个助记符 / 78 个形式，全部 W0、允许掩码（FP8/AVX10.1）或按 L2 加装饰符（饱和… | [archive/2026-11/SESSION-20261130-33.md](archive/2026-11/SESSION-20261130-33.md) |
+| 2026-11-30 | `SESSION-20261130-32` | P20 第十五批：AVX512-FP16 标量转换。用户经选项卡片确认「全部 10 个」范围（10 助记符 / 20 形式），全部 `EVEX.LIG`，W 位选 32/64 位整数。 | [archive/2026-11/SESSION-20261130-32.md](archive/2026-11/SESSION-20261130-32.md) |
+| 2026-11-30 | `SESSION-20261130-31` | P20 第十四批：AVX512-FP16 向量转换与 FMA。用户经选项卡片确认「两张卡」方案（TC-190 转换、TC-191 FMA），标量转换本轮不做。 | [archive/2026-11/SESSION-20261130-31.md](archive/2026-11/SESSION-20261130-31.md) |
 | 2026-11-30 | `SESSION-20261130-30` | P20 第十三批：EVEX map 5/6 地基 + AVX10 FP16/BF16 基础算术。 | [archive/2026-11/SESSION-20261130-30.md](archive/2026-11/SESSION-20261130-30.md) |
-| 2026-11-30 | `SESSION-20261130-29` | 用户指出文档中心里 `AGENTS.md` 指向 GitHub，与 `00-index.md` 表中其它 | [archive/2026-11/SESSION-20261130-29.md](archive/2026-11/SESSION-20261130-29.md) |
-| 2026-11-30 | `SESSION-20261130-28` | 按 `docs/plan/roadmap.md` P20 继续补码。用户经选项卡片选定 | [archive/2026-11/SESSION-20261130-28.md](archive/2026-11/SESSION-20261130-28.md) |
-| 2026-11-30 | `SESSION-20261130-27` | 按 `docs/plan/roadmap.md` P20 继续补码。用户经选项卡片选定 | [archive/2026-11/SESSION-20261130-27.md](archive/2026-11/SESSION-20261130-27.md) |
-| 2026-11-30 | `SESSION-20261130-26` | 按 `docs/plan/roadmap.md` P20 继续补码。用户经选项卡片选定 | [archive/2026-11/SESSION-20261130-26.md](archive/2026-11/SESSION-20261130-26.md) |
-| 2026-11-30 | `SESSION-20261130-25` | 按 `docs/plan/roadmap.md` P20 继续补码。用户经选项卡片选定「AVX-512 | [archive/2026-11/SESSION-20261130-25.md](archive/2026-11/SESSION-20261130-25.md) |
-| 2026-11-30 | `SESSION-20261130-24` | 用户反馈文档中心没有充分利用浏览器宽度。调整 VitePress 布局上限与 | [archive/2026-11/SESSION-20261130-24.md](archive/2026-11/SESSION-20261130-24.md) |
+| 2026-11-30 | `SESSION-20261130-29` | 用户指出文档中心里 `AGENTS.md` 指向 GitHub，与 `00-index.md` 表中其它文档的站内链接不一致；要求纠正，并继续排查同类不一致。 | [archive/2026-11/SESSION-20261130-29.md](archive/2026-11/SESSION-20261130-29.md) |
+| 2026-11-30 | `SESSION-20261130-28` | 按 `docs/plan/roadmap.md` P20 继续补码。用户经选项卡片选定「vround + vcvt*2usi 合并」，再经第二张选项卡片确定 AVX10.2 的 map 5 形式延后… | [archive/2026-11/SESSION-20261130-28.md](archive/2026-11/SESSION-20261130-28.md) |
+| 2026-11-30 | `SESSION-20261130-27` | 按 `docs/plan/roadmap.md` P20 继续补码。用户经选项卡片选定「vfixupimmss/sd 与标量浮点缺口」，再经方案确认卡片批准 ADR-0131 / TC-187（含… | [archive/2026-11/SESSION-20261130-27.md](archive/2026-11/SESSION-20261130-27.md) |
+| 2026-11-30 | `SESSION-20261130-26` | 按 `docs/plan/roadmap.md` P20 继续补码。用户经选项卡片选定「AVX-512 浮点补口」，再经方案确认卡片批准 ADR-0130 / TC-186。本批补 20 个助记符、… | [archive/2026-11/SESSION-20261130-26.md](archive/2026-11/SESSION-20261130-26.md) |
+| 2026-11-30 | `SESSION-20261130-25` | 按 `docs/plan/roadmap.md` P20 继续补码。用户经选项卡片选定「AVX-512 整数补口」，再经方案确认卡片批准 ADR-0129 / TC-185，本批补 29 个助记符、… | [archive/2026-11/SESSION-20261130-25.md](archive/2026-11/SESSION-20261130-25.md) |
+| 2026-11-30 | `SESSION-20261130-24` | 用户反馈文档中心没有充分利用浏览器宽度。调整 VitePress 布局上限与正文上限，让宽屏下的表格、矩阵与正文有更多横向空间，同时不破坏窄屏。 | [archive/2026-11/SESSION-20261130-24.md](archive/2026-11/SESSION-20261130-24.md) |
 | 2026-11-30 | `SESSION-20261130-23` | 按用户要求配置安全报告与 Issue 入口：尝试启用 GitHub Private | [archive/2026-11/SESSION-20261130-23.md](archive/2026-11/SESSION-20261130-23.md) |
-| 2026-11-30 | `SESSION-20261130-22` | 按用户确认的社区口径（专有许可、首期只做 GitHub、暂不接收外部代码） | [archive/2026-11/SESSION-20261130-22.md](archive/2026-11/SESSION-20261130-22.md) |
+| 2026-11-30 | `SESSION-20261130-22` | 按用户确认的社区口径（专有许可、首期只做 GitHub、暂不接收外部代码）补齐社区说明文档：行为准则、支持、安全报告与统一入口，并修正 `CONTRIBUTING.md` 中「取得授权后可提交代码」… | [archive/2026-11/SESSION-20261130-22.md](archive/2026-11/SESSION-20261130-22.md) |
 | 2026-11-30 | `SESSION-20261130-21` | 记录并落实「文档中心统一发布到 hexminds.com，不再依赖 GitHub Actions」 | [archive/2026-11/SESSION-20261130-21.md](archive/2026-11/SESSION-20261130-21.md) |
 | 2026-11-30 | `SESSION-20261130-20` | 以新人视角建立完整入门材料：环境与首次构建、协作流程与外部贡献、 | [archive/2026-11/SESSION-20261130-20.md](archive/2026-11/SESSION-20261130-20.md) |
 | 2026-11-30 | `SESSION-20261130-19` | 执行 Phase 3：补齐 `tests/AGENTS.md` 的目录地图与新增测试落点；核实 | [archive/2026-11/SESSION-20261130-19.md](archive/2026-11/SESSION-20261130-19.md) |
 | 2026-11-30 | `SESSION-20261130-18` | 执行 Phase 2 物理整理：把 `tools/` 根目录的基准、审计、检视与文档工具 | [archive/2026-11/SESSION-20261130-18.md](archive/2026-11/SESSION-20261130-18.md) |
-| 2026-11-30 | `SESSION-20261130-17` | 按用户确认的 Phase 1 方案重写 `docs/00-index.md` 的 §1.3–§1.8：把决策、 | [archive/2026-11/SESSION-20261130-17.md](archive/2026-11/SESSION-20261130-17.md) |
+| 2026-11-30 | `SESSION-20261130-17` | 按用户确认的 Phase 1 方案重写 `docs/00-index.md` 的 §1.3–§1.8：把决策、计划与流程、对比取证、测试、工具、协作运行时分开登记，并用目录级映射覆盖真实的 `tes… | [archive/2026-11/SESSION-20261130-17.md](archive/2026-11/SESSION-20261130-17.md) |
 | 2026-11-30 | `SESSION-20261130-16` | 按用户指令清理现行文档中的外部模板对照表述，让读者不再需要了解项目 | [archive/2026-11/SESSION-20261130-16.md](archive/2026-11/SESSION-20261130-16.md) |
-| 2026-11-30 | `SESSION-20261130-15` | 按用户指令「按照建议的落地顺序全面落实」，补齐项目自身的角色模型、 | [archive/2026-11/SESSION-20261130-15.md](archive/2026-11/SESSION-20261130-15.md) |
-| 2026-11-30 | `SESSION-20261130-14` | 盘点 `temp/` 下的历史临时脚本，挑出仍有复用价值的代码，按类别归档到 | [archive/2026-11/SESSION-20261130-14.md](archive/2026-11/SESSION-20261130-14.md) |
+| 2026-11-30 | `SESSION-20261130-15` | 按用户指令「按照建议的落地顺序全面落实」，补齐项目自身的角色模型、流程术语与新人上手材料，并接入文档中心；不改语言行为、API/CLI、生成物与验证矩阵。 | [archive/2026-11/SESSION-20261130-15.md](archive/2026-11/SESSION-20261130-15.md) |
+| 2026-11-30 | `SESSION-20261130-14` | 盘点 `temp/` 下的历史临时脚本，挑出仍有复用价值的代码，按类别归档到 `tools/`。不删除 `temp/` 原件，不改产品代码与生成物。 | [archive/2026-11/SESSION-20261130-14.md](archive/2026-11/SESSION-20261130-14.md) |
 | 2026-11-30 | `SESSION-20261130-13` | 把本轮排查文档中心时用的临时链接审计脚本通用化，保存到 `tools/`。 | [archive/2026-11/SESSION-20261130-13.md](archive/2026-11/SESSION-20261130-13.md) |
 | 2026-11-30 | `SESSION-20261130-12` | 修复文档中心 `AGENTS.md` 等站外链接 404，并检查、修正同类的不可达链接 | [archive/2026-11/SESSION-20261130-12.md](archive/2026-11/SESSION-20261130-12.md) |
-| 2026-11-30 | `SESSION-20261130-11` | 按用户指令把项目内 Python 脚本的 shebang 从 `python3` 改为 `python`， | [archive/2026-11/SESSION-20261130-11.md](archive/2026-11/SESSION-20261130-11.md) |
+| 2026-11-30 | `SESSION-20261130-11` | 按用户指令把项目内 Python 脚本的 shebang 从 `python3` 改为 `python`，避免 Windows 上直接执行脚本时命中 `python3` 应用执行别名。 | [archive/2026-11/SESSION-20261130-11.md](archive/2026-11/SESSION-20261130-11.md) |
 | 2026-11-30 | `SESSION-20261130-10` | 修复 BUG-034：`pre-commit` 在 Windows 选中 `python3` 应用执行别名，导致 | [archive/2026-11/SESSION-20261130-10.md](archive/2026-11/SESSION-20261130-10.md) |
 | 2026-11-30 | `SESSION-20261130-09` | 补全术语表的「变更级别（L0–L3）」条目，并按 `AGENTS.md` §7 的 L2 要求 | [archive/2026-11/SESSION-20261130-09.md](archive/2026-11/SESSION-20261130-09.md) |
 | 2026-11-30 | `SESSION-20261130-08` | 修复规范文档中「取值只列不定义」与失效交叉引用，并去掉硬编码运行数字 | [archive/2026-11/SESSION-20261130-08.md](archive/2026-11/SESSION-20261130-08.md) |
@@ -305,68 +305,68 @@
 | 2026-11-19T21:05:00+08:00 | `SESSION-20261119-17` | ：符号 `type` 指令（P9 收尾） | [archive/2026-11/SESSION-20261119-17.md](archive/2026-11/SESSION-20261119-17.md) |
 | 2026-11-19T20:31:30+08:00 | `SESSION-20261119-16` | ：`-f win64`（COFF AMD64）目标文件输出 | [archive/2026-11/SESSION-20261119-16.md](archive/2026-11/SESSION-20261119-16.md) |
 | 2026-11-19T19:38:40+08:00 | `SESSION-20261119-15` | ：构建脚本固化 + 耗时归因勘误 | [archive/2026-11/SESSION-20261119-15.md](archive/2026-11/SESSION-20261119-15.md) |
-| 2026-11-19 | `SESSION-20261119-14` | **TC-051 GFNI**：`gf2p8mulb`/`gf2p8affineqb`/`gf2p8affineinvqb` 的传统 SSE | [archive/2026-11/SESSION-20261119-14.md](archive/2026-11/SESSION-20261119-14.md) |
-| 2026-11-19 | `SESSION-20261119-13` | 先写 ADR 与卡（L2 铁律），用户确认后才动数据。真正改的只有三处： | [archive/2026-11/SESSION-20261119-13.md](archive/2026-11/SESSION-20261119-13.md) |
-| 2026-11-19 | `SESSION-20261119-12` | TC-048 收口后，覆盖探针（`temp/tc044/coverage_probe.py`）只剩 3DNow! 一族 | [archive/2026-11/SESSION-20261119-12.md](archive/2026-11/SESSION-20261119-12.md) |
-| 2026-11-19 | `SESSION-20261119-11` | 与 TC-037/TC-038 不同的一点：**先测量，再设计**。上一轮的任务卡预估 | [archive/2026-11/SESSION-20261119-11.md](archive/2026-11/SESSION-20261119-11.md) |
+| 2026-11-19 | `SESSION-20261119-14` | **TC-051 GFNI**：`gf2p8mulb`/`gf2p8affineqb`/`gf2p8affineinvqb` 的传统 SSE 形式 + VEX 128/256 + EVEX 三宽度，… | [archive/2026-11/SESSION-20261119-14.md](archive/2026-11/SESSION-20261119-14.md) |
+| 2026-11-19 | `SESSION-20261119-13` | 先写 ADR 与卡（L2 铁律），用户确认后才动数据。真正改的只有三处：`cpus.dat` 两个新键 + 27 行型号变动、`insns.dat` 两行 `feat`、`knl` 型号行。编码器一… | [archive/2026-11/SESSION-20261119-13.md](archive/2026-11/SESSION-20261119-13.md) |
+| 2026-11-19 | `SESSION-20261119-12` | TC-048 收口后，覆盖探针（`temp/tc044/coverage_probe.py`）只剩 3DNow! 一族未登记（`tatum_err` 51 条里除了两条刻意例外全在这一族）。按流程先… | [archive/2026-11/SESSION-20261119-12.md](archive/2026-11/SESSION-20261119-12.md) |
+| 2026-11-19 | `SESSION-20261119-11` | 与 TC-037/TC-038 不同的一点：**先测量，再设计**。上一轮的任务卡预估（「≤ 100 MB」）落空了，原因是估的时候只算了文本、没算记号数组。这一轮先写两个临时探针（`temp/`… | [archive/2026-11/SESSION-20261119-11.md](archive/2026-11/SESSION-20261119-11.md) |
 | 2026-11-19 | `SESSION-20261119-10` | 先补契约文档、再立 ADR/卡、最后改代码（与 TC-037 同一节奏）： | [archive/2026-11/SESSION-20261119-10.md](archive/2026-11/SESSION-20261119-10.md) |
 | 2026-11-19 | `SESSION-20261119-09` | 这条要动趟结构，按「先补设计文档、再立 ADR/卡、最后改代码」走： | [archive/2026-11/SESSION-20261119-09.md](archive/2026-11/SESSION-20261119-09.md) |
-| 2026-11-19 | `SESSION-20261119-08` | `comparison/nasm-gap-analysis-2026-11.md` §4.2 的最后一条纯按名查表的二次 | [archive/2026-11/SESSION-20261119-08.md](archive/2026-11/SESSION-20261119-08.md) |
+| 2026-11-19 | `SESSION-20261119-08` | `comparison/nasm-gap-analysis-2026-11.md` §4.2 的最后一条纯按名查表的二次路径，也是唯一在**前端**的：`Scope` 每层线性扫绑定。 | [archive/2026-11/SESSION-20261119-08.md](archive/2026-11/SESSION-20261119-08.md) |
 | 2026-11-19 | `SESSION-20261119-07` | 分析稿从 `temp/analysis/` 转正为受控报告，并确立登记规则。 | [archive/2026-11/SESSION-20261119-07.md](archive/2026-11/SESSION-20261119-07.md) |
-| 2026-11-19 | `SESSION-20261119-06` | 分析稿把与 NASM 的差距分三档，第三档是「架构与性能」，列出四条随规模 | [archive/2026-11/SESSION-20261119-06.md](archive/2026-11/SESSION-20261119-06.md) |
-| 2026-11-19 | `SESSION-20261119-05` | 分析稿把与 NASM 的差异分三档，第二档是「同义但更长」。这一档原有五条， | [archive/2026-11/SESSION-20261119-05.md](archive/2026-11/SESSION-20261119-05.md) |
-| 2026-11-19 | `SESSION-20261119-04` | 把 60 组「tatum 与 NASM 3.02 写法不一致」的用例分成三档：**正确性** | [archive/2026-11/SESSION-20261119-04.md](archive/2026-11/SESSION-20261119-04.md) |
+| 2026-11-19 | `SESSION-20261119-06` | 分析稿把与 NASM 的差距分三档，第三档是「架构与性能」，列出四条随规模超线性的路径。本轮只做其中「纯按名查表」的三条（ADR-0033 D1–D3），另四条**明确不做**并列了理由（D4）。 | [archive/2026-11/SESSION-20261119-06.md](archive/2026-11/SESSION-20261119-06.md) |
+| 2026-11-19 | `SESSION-20261119-05` | 分析稿把与 NASM 的差异分三档，第二档是「同义但更长」。这一档原有五条，其中两条（`$arith rax,imm`、`test rax,imm32`）已由 TC-032 D3 收掉，剩下 `mo… | [archive/2026-11/SESSION-20261119-05.md](archive/2026-11/SESSION-20261119-05.md) |
+| 2026-11-19 | `SESSION-20261119-04` | 把 60 组「tatum 与 NASM 3.02 写法不一致」的用例分成三档：**正确性**（值/字节错、该编编不出）、**长度**（同义更长）、**架构/性能**（编码骨架与样式）。用户只点了第一… | [archive/2026-11/SESSION-20261119-04.md](archive/2026-11/SESSION-20261119-04.md) |
 | 2026-11-19 | `SESSION-20261119-03` | `development-status` 的「未完成事项」里长期挂着几条已登记、未排期的小问题。 | [archive/2026-11/SESSION-20261119-03.md](archive/2026-11/SESSION-20261119-03.md) |
-| 2026-11-19 | `SESSION-20261119-02` | 路线图 §10 把 F 写成两条：F1 把 `reg_lookup` 的线性查找改成排序表 + | [archive/2026-11/SESSION-20261119-02.md](archive/2026-11/SESSION-20261119-02.md) |
+| 2026-11-19 | `SESSION-20261119-02` | 路线图 §10 把 F 写成两条：F1 把 `reg_lookup` 的线性查找改成排序表 + 二分；F2 **先测量** `dispatch_insn` 的形式匹配热点，未测量不优化。因此本轮的第… | [archive/2026-11/SESSION-20261119-02.md](archive/2026-11/SESSION-20261119-02.md) |
 | 2026-11-19 | `SESSION-20261119-01` | `-l` 的清单只有语句级记录（`syntax` §9.7 明确写着「不附符号表、交叉 | [archive/2026-11/SESSION-20261119-01.md](archive/2026-11/SESSION-20261119-01.md) |
 | 2026-11-18 | `SESSION-20261118-29` | 缺口表里 TC-027 之后唯一登记的实质缺口：「远指针的符号/重定位」。 | [archive/2026-11/SESSION-20261118-29.md](archive/2026-11/SESSION-20261118-29.md) |
-| 2026-11-18 | `SESSION-20261118-28` | 80286 系统指令族 16 条。开工前按整族核对，结论从「缺 15 条」一路修正到 | [archive/2026-11/SESSION-20261118-28.md](archive/2026-11/SESSION-20261118-28.md) |
-| 2026-11-18 | `SESSION-20261118-27` | ADR-0024 §7.4 的五条短形式缺口 + ADR-0020 §7 回滚的 `push imm32`。 | [archive/2026-11/SESSION-20261118-27.md](archive/2026-11/SESSION-20261118-27.md) |
-| 2026-11-18 | `SESSION-20261118-26` | ADR-0024 §6 的第 7–9 步（S5b）：`moffs` 的偏移宽度、远指针的 | [archive/2026-11/SESSION-20261118-26.md](archive/2026-11/SESSION-20261118-26.md) |
-| 2026-11-18 | `SESSION-20261118-25` | ADR-0020 §1.1 的 **S5a**：`bits 32` 从「直接报未实现」变成能编 32 位代码 | [archive/2026-11/SESSION-20261118-25.md](archive/2026-11/SESSION-20261118-25.md) |
+| 2026-11-18 | `SESSION-20261118-28` | 80286 系统指令族 16 条。开工前按整族核对，结论从「缺 15 条」一路修正到「缺 3 条」——这是本轮最重要的产出，过程见下。 | [archive/2026-11/SESSION-20261118-28.md](archive/2026-11/SESSION-20261118-28.md) |
+| 2026-11-18 | `SESSION-20261118-27` | ADR-0024 §7.4 的五条短形式缺口 + ADR-0020 §7 回滚的 `push imm32`。开工前的测量把「一堆 B16 限定」拆成了**三类**不同根因（ADR-0025 §1）。 | [archive/2026-11/SESSION-20261118-27.md](archive/2026-11/SESSION-20261118-27.md) |
+| 2026-11-18 | `SESSION-20261118-26` | ADR-0024 §6 的第 7–9 步（S5b）：`moffs` 的偏移宽度、远指针的 `seg:off32`、远间接 `jmp`/`call far [mem]` 的 m16:32/m16:64… | [archive/2026-11/SESSION-20261118-26.md](archive/2026-11/SESSION-20261118-26.md) |
+| 2026-11-18 | `SESSION-20261118-25` | ADR-0020 §1.1 的 **S5a**：`bits 32` 从「直接报未实现」变成能编 32 位代码的模式。先写 ADR-0024 + TC-024 卡（`Confirmed`），再动代码；… | [archive/2026-11/SESSION-20261118-25.md](archive/2026-11/SESSION-20261118-25.md) |
 | 2026-11-18 | `SESSION-20261118-24` | ADR-0020 §1.1 的 **S4**：`0x67` 地址尺寸前缀 + 32 位寻址。先写 | [archive/2026-11/SESSION-20261118-24.md](archive/2026-11/SESSION-20261118-24.md) |
 | 2026-11-18 | `SESSION-20261118-23` | ADR-0020 §1.1 的 **S3**：`mov` 与 CR/DR/TR 的传送。先写 ADR-0022 + | [archive/2026-11/SESSION-20261118-23.md](archive/2026-11/SESSION-20261118-23.md) |
-| 2026-11-18 | `SESSION-20261118-22` | ADR-0020 §1.1 的 **S2：386 新增指令**——8086/80186/286 完全没有、由 | [archive/2026-11/SESSION-20261118-22.md](archive/2026-11/SESSION-20261118-22.md) |
-| 2026-11-18 | `SESSION-20261118-21` | 「80386 的全部指令」在实现上是五段规模差一个数量级的工程，本轮先把 | [archive/2026-11/SESSION-20261118-21.md](archive/2026-11/SESSION-20261118-21.md) |
+| 2026-11-18 | `SESSION-20261118-22` | ADR-0020 §1.1 的 **S2：386 新增指令**——8086/80186/286 完全没有、由 386 引入的那批助记符。先写 ADR-0021 + TC-021 卡（`Confirm… | [archive/2026-11/SESSION-20261118-22.md](archive/2026-11/SESSION-20261118-22.md) |
+| 2026-11-18 | `SESSION-20261118-21` | 「80386 的全部指令」在实现上是五段规模差一个数量级的工程，本轮先把边界钉死（ADR-0020 §1.1，按实测报错取证），再用选项卡片交用户选，用户选**只做 S1**： | [archive/2026-11/SESSION-20261118-21.md](archive/2026-11/SESSION-20261118-21.md) |
 | 2026-11-18 | `SESSION-20261118-20` | `enter imm16, imm8`（`C8 iw ib`）可编：`enter 16, 0` = | [archive/2026-11/SESSION-20261118-20.md](archive/2026-11/SESSION-20261118-20.md) |
 | 2026-11-18 | `SESSION-20261118-19` | `bits 64` 下 `8C`（读段寄存器）的 16 位写法发 `66`：`mov ax, es` = | [archive/2026-11/SESSION-20261118-19.md](archive/2026-11/SESSION-20261118-19.md) |
 | 2026-11-18 | `SESSION-20261118-18` | `bits 16` 下 `mov al/ax, [sym]` 与反向四种写法走 `A0`–`A3`，与 NASM | [archive/2026-11/SESSION-20261118-18.md](archive/2026-11/SESSION-20261118-18.md) |
-| 2026-11-18 | `SESSION-20261118-17` | `bits 64` 下 `push es`/`pop es`/`push cs`/`push ss`/`pop ss`/`push ds`/ | [archive/2026-11/SESSION-20261118-17.md](archive/2026-11/SESSION-20261118-17.md) |
-| 2026-11-18 | `SESSION-20261118-16` | `cpu 8086` 下不再产出 8086 上不存在的字节（`0F` 整段映射），并让「跨过 | [archive/2026-11/SESSION-20261118-16.md](archive/2026-11/SESSION-20261118-16.md) |
+| 2026-11-18 | `SESSION-20261118-17` | `bits 64` 下 `push es`/`pop es`/`push cs`/`push ss`/`pop ss`/`push ds`/`pop ds` 七条不再编出 8086 时代的单字节，且… | [archive/2026-11/SESSION-20261118-17.md](archive/2026-11/SESSION-20261118-17.md) |
+| 2026-11-18 | `SESSION-20261118-16` | `cpu 8086` 下不再产出 8086 上不存在的字节（`0F` 整段映射），并让「跨过 127 字节的条件分支」在 8086/286 目标上仍然可写（展开为「取反短跳 + `jmp rel16… | [archive/2026-11/SESSION-20261118-16.md](archive/2026-11/SESSION-20261118-16.md) |
 | 2026-11-18 | `SESSION-20261118-15` | 按 `.ai/bug-log.md` BUG-012 修 `sldt`/`str`/`smsw` 的操作数宽度前缀： | [archive/2026-11/SESSION-20261118-15.md](archive/2026-11/SESSION-20261118-15.md) |
 | 2026-11-18 | `SESSION-20261118-14` | 按 `.ai/task-cards/TC-007-push-pop-16bit-bare-memory.md` 修 **BUG-013**： | [archive/2026-11/SESSION-20261118-14.md](archive/2026-11/SESSION-20261118-14.md) |
 | 2026-11-18 | `SESSION-20261118-13` | 按 `.ai/task-cards/TC-006-16bit-near-indirect-jmp-call.md` 补 `bits 16` | [archive/2026-11/SESSION-20261118-13.md](archive/2026-11/SESSION-20261118-13.md) |
-| 2026-11-18 | `SESSION-20261118-12` | 按 `.ai/task-cards/TC-002-seg-override-and-far-pointer.md`（ADR-0009） | [archive/2026-11/SESSION-20261118-12.md](archive/2026-11/SESSION-20261118-12.md) |
+| 2026-11-18 | `SESSION-20261118-12` | 按 `.ai/task-cards/TC-002-seg-override-and-far-pointer.md`（ADR-0009）落地 G2：`bits 16` 下的段超越前缀与远指针，字节与… | [archive/2026-11/SESSION-20261118-12.md](archive/2026-11/SESSION-20261118-12.md) |
 | 2026-11-18 | `SESSION-20261118-11` | 按 `.ai/task-cards/TC-005-8086-missing-mnemonics.md` 补齐 8086 清单里 | [archive/2026-11/SESSION-20261118-11.md](archive/2026-11/SESSION-20261118-11.md) |
-| 2026-11-18 | `SESSION-20261118-10` | 用户在选项卡片里选「继续 TC-003」，即按 `.ai/task-cards/TC-003-i80186- | [archive/2026-11/SESSION-20261118-10.md](archive/2026-11/SESSION-20261118-10.md) |
-| 2026-11-18 | `SESSION-20261118-09` | 用户回复「1」，即上一轮给出的选项 ①：**把 ADR-0010 转 Accepted 并 | [archive/2026-11/SESSION-20261118-09.md](archive/2026-11/SESSION-20261118-09.md) |
-| 2026-11-18 | `SESSION-20261118-08` | 用户提问「检查 8086 指令的完整程度，能否满足编写 BIOS 的需求」。 | [archive/2026-11/SESSION-20261118-08.md](archive/2026-11/SESSION-20261118-08.md) |
-| 2026-11-18 | `SESSION-20261118-07` | 用户在上轮结尾选择「G2 建 TC-002（推荐）」：按新契约先出设计方案， | [archive/2026-11/SESSION-20261118-07.md](archive/2026-11/SESSION-20261118-07.md) |
-| 2026-11-18 | `SESSION-20261118-06` | 用户指令：「按照 lucia 的约束改造 AGENTS.md，全面对齐，要求编码之前必须 | [archive/2026-11/SESSION-20261118-06.md](archive/2026-11/SESSION-20261118-06.md) |
+| 2026-11-18 | `SESSION-20261118-10` | 用户在选项卡片里选「继续 TC-003」，即按 `.ai/task-cards/TC-003-i80186-capability-and-gating.md` 落地 `i80186` 能力档与 18… | [archive/2026-11/SESSION-20261118-10.md](archive/2026-11/SESSION-20261118-10.md) |
+| 2026-11-18 | `SESSION-20261118-09` | 用户回复「1」，即上一轮给出的选项 ①：**把 ADR-0010 转 Accepted 并开工 TC-004（先写失败测试）**。 | [archive/2026-11/SESSION-20261118-09.md](archive/2026-11/SESSION-20261118-09.md) |
+| 2026-11-18 | `SESSION-20261118-08` | 用户提问「检查 8086 指令的完整程度，能否满足编写 BIOS 的需求」。先做只读取证（128 项 8086 清单实测 + 真实 IBM PC BIOS 源码交叉验证 | [archive/2026-11/SESSION-20261118-08.md](archive/2026-11/SESSION-20261118-08.md) |
+| 2026-11-18 | `SESSION-20261118-07` | 用户在上轮结尾选择「G2 建 TC-002（推荐）」：按新契约先出设计方案，方案确认后才写代码。因此本轮只产出 ADR 与任务卡，**不写实现**。 | [archive/2026-11/SESSION-20261118-07.md](archive/2026-11/SESSION-20261118-07.md) |
+| 2026-11-18 | `SESSION-20261118-06` | 用户指令：「按照 lucia 的约束改造 AGENTS.md，全面对齐，要求编码之前必须定好设计方案，引入 TC 等开发模式。」 | [archive/2026-11/SESSION-20261118-06.md](archive/2026-11/SESSION-20261118-06.md) |
 | 2026-11-18 | `SESSION-20261118-05` | 用户要求「全面仿照 lucia 的文档架构和格式改造项目」。经三个选项确认： | [archive/2026-11/SESSION-20261118-05.md](archive/2026-11/SESSION-20261118-05.md) |
-| 2026-11-18 | `SESSION-20261118-04` | 用户问「列表输出是否增加了测试用例？如果没有，增加测试用例」。核实： | [archive/2026-11/SESSION-20261118-04.md](archive/2026-11/SESSION-20261118-04.md) |
-| 2026-11-18 | `SESSION-20261118-03` | 用户问「现在 tatum 有没有列表输出能力？没有的话，增加」。核查结论： | [archive/2026-11/SESSION-20261118-03.md](archive/2026-11/SESSION-20261118-03.md) |
-| 2026-11-18 | `SESSION-20261118-02` | 用户指令：「增加 8086 CPU 的完整支持，支持 16 位编程」。落到 roadmap | [archive/2026-11/SESSION-20261118-02.md](archive/2026-11/SESSION-20261118-02.md) |
-| 2026-11-18 | `SESSION-20261118-01` | 按 roadmap §7 做 **E 手写编码器迁移评估**：`lang_asm.c` 里 `in`/`out`、 | [archive/2026-11/SESSION-20261118-01.md](archive/2026-11/SESSION-20261118-01.md) |
-| 2026-11-17 | `SESSION-20261117-05` | 按 roadmap §6 做 D 系列收口片 **D6 MMX**。该卡的性质是「评估 mm0–mm7 | [archive/2026-11/SESSION-20261117-05.md](archive/2026-11/SESSION-20261117-05.md) |
-| 2026-11-17 | `SESSION-20261117-04` | 先按用户选择提交 D4（不推送），再按 roadmap §6 推进 D 系列第五片 | [archive/2026-11/SESSION-20261117-04.md](archive/2026-11/SESSION-20261117-04.md) |
-| 2026-11-17 | `SESSION-20261117-03` | 按 roadmap §6 推进 D 系列第四片 **D4 BMI2**。上一轮交接的评估点成立 | [archive/2026-11/SESSION-20261117-03.md](archive/2026-11/SESSION-20261117-03.md) |
-| 2026-11-17 | `SESSION-20261117-02` | 按 roadmap §6 推进 D 系列第三片 **D3 AES-NI 与 VAES**。交接标注的评估点 | [archive/2026-11/SESSION-20261117-02.md](archive/2026-11/SESSION-20261117-02.md) |
-| 2026-11-17 | `SESSION-20261117-01` | 按 roadmap §6 推进 D 系列第二片 **D2 F16C**：`vcvtph2ps` 与 | [archive/2026-11/SESSION-20261117-01.md](archive/2026-11/SESSION-20261117-01.md) |
-| 2026-11-16 | `SESSION-20261116-03` | D 系列首片 D1：FMA3 全族（`vfmadd`/`vfmsub`/`vfnmadd`/`vfnmsub`/ | [archive/2026-11/SESSION-20261116-03.md](archive/2026-11/SESSION-20261116-03.md) |
-| 2026-11-16 | `SESSION-20261116-02` | B5 第七片（也是最后一片）：`vcmpps`/`vcmppd`/`vcmpss`/`vcmpsd` 的 EVEX | [archive/2026-11/SESSION-20261116-02.md](archive/2026-11/SESSION-20261116-02.md) |
+| 2026-11-18 | `SESSION-20261118-04` | 用户问「列表输出是否增加了测试用例？如果没有，增加测试用例」。核实：H1 落地时已有 46 项单元检查与 4 条 golden（1 正常 + 3 失败）。补测 CLI 失败路径时撞出一个真缺陷，遂一… | [archive/2026-11/SESSION-20261118-04.md](archive/2026-11/SESSION-20261118-04.md) |
+| 2026-11-18 | `SESSION-20261118-03` | 用户问「现在 tatum 有没有列表输出能力？没有的话，增加」。核查结论：此前没有任何 listing 能力（只有 `--emit-asm` 的 IR 转储、`--dump-tokens` 与 `-… | [archive/2026-11/SESSION-20261118-03.md](archive/2026-11/SESSION-20261118-03.md) |
+| 2026-11-18 | `SESSION-20261118-02` | 用户指令：「增加 8086 CPU 的完整支持，支持 16 位编程」。落到 roadmap 新增的 **G 组**，本轮做 **G1：位宽基础设施 + 16 位寻址 + 8086 基础指令**；64… | [archive/2026-11/SESSION-20261118-02.md](archive/2026-11/SESSION-20261118-02.md) |
+| 2026-11-18 | `SESSION-20261118-01` | 按 roadmap §7 做 **E 手写编码器迁移评估**：`lang_asm.c` 里 `in`/`out`、描述符指令、字符串指令三类仍是手写编码，评估能否迁到 `insns.dat`。验收前… | [archive/2026-11/SESSION-20261118-01.md](archive/2026-11/SESSION-20261118-01.md) |
+| 2026-11-17 | `SESSION-20261117-05` | 按 roadmap §6 做 D 系列收口片 **D6 MMX**。该卡的性质是「评估 mm0–mm7 寄存器类与 0F 编码成本」，默认延后；评估结论为「可低成本实施」，故本轮先评估、随后直接实施。 | [archive/2026-11/SESSION-20261117-05.md](archive/2026-11/SESSION-20261117-05.md) |
+| 2026-11-17 | `SESSION-20261117-04` | 先按用户选择提交 D4（不推送），再按 roadmap §6 推进 D 系列第五片 **D5 SSE4a**。交接标注的评估点成立：`extrq`/`insertq` 的双立即数形式需要 `+ib2… | [archive/2026-11/SESSION-20261117-04.md](archive/2026-11/SESSION-20261117-04.md) |
+| 2026-11-17 | `SESSION-20261117-03` | 按 roadmap §6 推进 D 系列第四片 **D4 BMI2**。上一轮交接的评估点成立（第三操作数角色），但交交接记录里的操作数序描述（「`reg, reg, rm` 的反向」）不准确，本轮… | [archive/2026-11/SESSION-20261117-03.md](archive/2026-11/SESSION-20261117-03.md) |
+| 2026-11-17 | `SESSION-20261117-02` | 按 roadmap §6 推进 D 系列第三片 **D3 AES-NI 与 VAES**。交接标注的评估点（VAES 需 `avx ∧ aes` 组合能力键，RISK-03）成立：`feat` 是单… | [archive/2026-11/SESSION-20261117-02.md](archive/2026-11/SESSION-20261117-02.md) |
+| 2026-11-17 | `SESSION-20261117-01` | 按 roadmap §6 推进 D 系列第二片 **D2 F16C**：`vcvtph2ps` 与 `vcvtps2ph` 的 VEX 与 EVEX 三档宽度。上一轮交接把它判为「纯数据片」，其中「… | [archive/2026-11/SESSION-20261117-01.md](archive/2026-11/SESSION-20261117-01.md) |
+| 2026-11-16 | `SESSION-20261116-03` | D 系列首片 D1：FMA3 全族（`vfmadd`/`vfmsub`/`vfnmadd`/`vfnmsub`/`vfmaddsub`/`vfmsubadd` × 132/213/231 × ps/… | [archive/2026-11/SESSION-20261116-03.md](archive/2026-11/SESSION-20261116-03.md) |
+| 2026-11-16 | `SESSION-20261116-02` | B5 第七片（也是最后一片）：`vcmpps`/`vcmppd`/`vcmpss`/`vcmpsd` 的 EVEX k 目的形态。上一轮交接把它判断成「需要独立的匹配/发射路径的结构性改动」，本轮探… | [archive/2026-11/SESSION-20261116-02.md](archive/2026-11/SESSION-20261116-02.md) |
 | 2026-11-16 | `SESSION-20261116-01` | B5 第六片：标量转换 `vcvtss2sd`/`vcvtsd2ss`/`vcvt{t,}ss2si`/`vcvt{t,}sd2si`/ | [archive/2026-11/SESSION-20261116-01.md](archive/2026-11/SESSION-20261116-01.md) |
-| 2026-11-15 | `SESSION-20261115-14` | B5 第五片：标量比较 `vcomiss`/`vucomiss`/`vcomisd`/`vucomisd` 的 EVEX | [archive/2026-11/SESSION-20261115-14.md](archive/2026-11/SESSION-20261115-14.md) |
-| 2026-11-15 | `SESSION-20261115-13` | B5 第四片：`vpmovsx`/`vpmovzx` 的半宽源扩展传送 EVEX 形式 | [archive/2026-11/SESSION-20261115-13.md](archive/2026-11/SESSION-20261115-13.md) |
+| 2026-11-15 | `SESSION-20261115-14` | B5 第五片：标量比较 `vcomiss`/`vucomiss`/`vcomisd`/`vucomisd` 的 EVEX 形式。选这一片是因为它与 B4/B5 前四片同为「同构扩展」，不需要改匹配路… | [archive/2026-11/SESSION-20261115-14.md](archive/2026-11/SESSION-20261115-14.md) |
+| 2026-11-15 | `SESSION-20261115-13` | B5 第四片：`vpmovsx`/`vpmovzx` 的半宽源扩展传送 EVEX 形式（`bw`/`bd`/`bq`/`wd`/`wq`/`dq` 共 12 个助记符 × 三种宽度）。 | [archive/2026-11/SESSION-20261115-13.md](archive/2026-11/SESSION-20261115-13.md) |
 | 2026-11-15 | `SESSION-20261115-12` | B5 第三片：洗牌/解包家族与 dword 变量移位三兄弟的 EVEX 形式 | [archive/2026-11/SESSION-20261115-12.md](archive/2026-11/SESSION-20261115-12.md) |
 | 2026-11-15 | `SESSION-20261115-11` | B5 第二片：把打包整数家族的 VEX-only 助记符补上 EVEX 形式 | [archive/2026-11/SESSION-20261115-11.md](archive/2026-11/SESSION-20261115-11.md) |
-| 2026-11-15 | `SESSION-20261115-10` | B5 第一片：把"只有 VEX 数据行"的助记符补上 EVEX 形式，从传送与广播 | [archive/2026-11/SESSION-20261115-10.md](archive/2026-11/SESSION-20261115-10.md) |
-| 2026-11-15 | `SESSION-20261115-09` | B4：把 `rc` 装饰符从"仅标量 L0"放开到 SDM 的实际权限模型，补标量 | [archive/2026-11/SESSION-20261115-09.md](archive/2026-11/SESSION-20261115-09.md) |
-| 2026-11-15 | `SESSION-20261115-08` | C3 gather/scatter：先把 EVEX VSIB 的位布局用 NASM 实测钉死（RISK-04 | [archive/2026-11/SESSION-20261115-08.md](archive/2026-11/SESSION-20261115-08.md) |
-| 2026-11-15 | `SESSION-20261115-07` | B2.5 下半：用已就位的 `BC<N>` 机制补齐 DQ 族半宽转换（收窄 + 宽化）与 | [archive/2026-11/SESSION-20261115-07.md](archive/2026-11/SESSION-20261115-07.md) |
-| 2026-11-15 | `SESSION-20261115-06` | B2.5 上半：先解决「同一目的宽度跨两个 LL」的形式模型问题，再补半宽收窄 | [archive/2026-11/SESSION-20261115-06.md](archive/2026-11/SESSION-20261115-06.md) |
-| 2026-11-15 | `SESSION-20261115-05` | B3：给已实现的 AVX-512 指令补 `avx512vl` 门控，把 FR-30 从「部分」推进 | [archive/2026-11/SESSION-20261115-05.md](archive/2026-11/SESSION-20261115-05.md) |
+| 2026-11-15 | `SESSION-20261115-10` | B5 第一片：把"只有 VEX 数据行"的助记符补上 EVEX 形式，从传送与广播家族开始（`vmovaps` 等用 xmm16-31 时报 `requires an EVEX form`）。 | [archive/2026-11/SESSION-20261115-10.md](archive/2026-11/SESSION-20261115-10.md) |
+| 2026-11-15 | `SESSION-20261115-09` | B4：把 `rc` 装饰符从"仅标量 L0"放开到 SDM 的实际权限模型，补标量 `vrangess/sd`、打包形式的 SAE/嵌入式舍入、AVX512ER/PF 数据，顺带把 FP 算术与转换… | [archive/2026-11/SESSION-20261115-09.md](archive/2026-11/SESSION-20261115-09.md) |
+| 2026-11-15 | `SESSION-20261115-08` | C3 gather/scatter：先把 EVEX VSIB 的位布局用 NASM 实测钉死（RISK-04 要求"动手前先写设计说明、不得边写边猜"），再补操作数模型、编码与数据，一次做完 gat… | [archive/2026-11/SESSION-20261115-08.md](archive/2026-11/SESSION-20261115-08.md) |
+| 2026-11-15 | `SESSION-20261115-07` | B2.5 下半：用已就位的 `BC<N>` 机制补齐 DQ 族半宽转换（收窄 + 宽化）与 `vfpclass` 广播行，把 FR-31 推到「已实现」。 | [archive/2026-11/SESSION-20261115-07.md](archive/2026-11/SESSION-20261115-07.md) |
+| 2026-11-15 | `SESSION-20261115-06` | B2.5 上半：先解决「同一目的宽度跨两个 LL」的形式模型问题，再补半宽收窄转换族的数据行。 | [archive/2026-11/SESSION-20261115-06.md](archive/2026-11/SESSION-20261115-06.md) |
+| 2026-11-15 | `SESSION-20261115-05` | B3：给已实现的 AVX-512 指令补 `avx512vl` 门控，把 FR-30 从「部分」推进到「已实现」，并关掉 RISK-01 的一个真实入口。 | [archive/2026-11/SESSION-20261115-05.md](archive/2026-11/SESSION-20261115-05.md) |
 | 2026-11-15 | `SESSION-20261115-04` | 文档框架收尾：把 `development-plan.md` 拆成 `plan/roadmap.md` + | [archive/2026-11/SESSION-20261115-04.md](archive/2026-11/SESSION-20261115-04.md) |
-| 2026-11-15 | `SESSION-20261115-03` | 补齐 `03`（需求编号）与 `07`（追踪矩阵）两个空缺，使文档框架与 lucia | [archive/2026-11/SESSION-20261115-03.md](archive/2026-11/SESSION-20261115-03.md) |
-| 2026-11-15 | `SESSION-20261115-02` | 回答「新开发能否完全按 lucia 项目实施」，并按用户选择的档位执行： | [archive/2026-11/SESSION-20261115-02.md](archive/2026-11/SESSION-20261115-02.md) |
+| 2026-11-15 | `SESSION-20261115-03` | 补齐 `03`（需求编号）与 `07`（追踪矩阵）两个空缺，使文档框架与 lucia 在机制上完全对齐。 | [archive/2026-11/SESSION-20261115-03.md](archive/2026-11/SESSION-20261115-03.md) |
+| 2026-11-15 | `SESSION-20261115-02` | 回答「新开发能否完全按 lucia 项目实施」，并按用户选择的档位执行：**机制等效（不重命名）+ 只跑文档与生成物检查的 pre-commit 钩子**。 | [archive/2026-11/SESSION-20261115-02.md](archive/2026-11/SESSION-20261115-02.md) |
 | 2026-11-15 | `SESSION-20261115-01` | 按 lucia 项目的文档框架改造 tatum 的文档体系，取 P1 骨架范围，不动 | [archive/2026-11/SESSION-20261115-01.md](archive/2026-11/SESSION-20261115-01.md) |

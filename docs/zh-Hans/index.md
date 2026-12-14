@@ -107,10 +107,7 @@ source_of_truth: true
 
 ### 1.5 依据与取证
 
-决策的输入证据集中在本节，四种载体共用一套规则：**一律 `source_of_truth: false`**、
-冻结后不改结论（勘误除外）、落地靠新 ADR/TC 承接、数字为单次实测不与
-[`development-status.md`](./development-status.md) 的回归数字混口径。临时分析稿
-在结论形成后要么转正到 `comparison/`、要么删除（[`comparison/README.md`](./comparison/README.md) §2）。
+决策的输入证据集中在本节，四种载体共用一套规则：**一律 `source_of_truth: false`**、冻结后不改结论（勘误除外）、落地靠新 ADR/TC 承接、数字为单次实测不与 [`development-status.md`](./development-status.md) 的回归数字混口径。临时分析稿在结论形成后要么转正到 `comparison/`、要么删除（[`comparison/README.md`](./comparison/README.md) §2）。
 
 | 路径 | 类型 | 内容 | 权威性 | 重跑入口 |
 | --- | --- | --- | --- | --- |

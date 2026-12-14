@@ -86,8 +86,8 @@ int 0x21
 
 - 一行可以写多条语句，用 `;` 分隔；字节逐条回显，源码列只出现在第一条。
 - **标签可以在后续行里被向后引用**（`l1: nop` 之后 `jmp l1` 会取最短形式）；同一行内的前向引用也成立（`jmp l1; l1: ret`）。**跨行的前向引用不行**：提交时目标还不存在，会报 `undefined symbol l1` 并回滚该行——与 DOS DEBUG 的行为一致。
-- 出错的行会被**撤回**（诊断走 stderr，如 `<dbg>:1:9: error[AS023]: value 74565
-  out of range for mov`），会话停在上一行成功的状态，可以继续输入。
+- 出错的行会被**撤回**（诊断走 stderr，如
+  `<dbg>:1:9: error[AS023]: value 74565out of range for mov`），会话停在上一行成功的状态，可以继续输入。
 - `bits` / `org` / `section` 不能在汇编模式里写：前两者用 `B` / `O` 命令，`section` 不在本工具的范围里（只按 flat binary 语义装配）。
 - 会话源码上限 1 MiB，超过后拒绝新行。
 

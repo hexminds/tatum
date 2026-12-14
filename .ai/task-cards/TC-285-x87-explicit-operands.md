@@ -21,8 +21,7 @@ related_inv: INV-01, INV-03, INV-04
   `fpureg`），只有 `void` 与 `st0,st`。
 - `fcom`/`fcomp`/`fucom`/`fucomp` 缺 `st0,st` 形式；`fxch` 缺
   `st0,st` 与 `st,st0` 两种写法。
-- `vfrczps/pd/ss/sd` 缺单操作数形式（NASM 的 `xmmrm*` 可省略，
-  省略时源与目的同号）。
+- `vfrczps/pd/ss/sd` 缺单操作数形式（NASM 的 `xmmrm*` 可省略，省略时源与目的同号）。
 
 ## 依据
 
@@ -32,8 +31,7 @@ related_inv: INV-01, INV-03, INV-04
   - `FCOM fpu0,fpureg` → `d8 d0+r`；`FXCH fpureg,fpu0` 与
     `fpu0,fpureg` 均 `d9 c8+r`。
   - `VFRCZPD xmmreg,xmmrm128*` → `xop.m9.w0.l0.p0 81 /r`。
-- 本仓既有：`X87 +st` 形式以唯一的 `st` 操作数取 ModRM 低 3 位
-  （`emit_x87_form`），`st0` 只约束 st(0)；XOP 两操作数形式已存在。
+- 本仓既有：`X87 +st` 形式以唯一的 `st` 操作数取 ModRM 低 3 位（`emit_x87_form`），`st0` 只约束 st(0)；XOP 两操作数形式已存在。
 
 ## 设计方案
 
@@ -56,13 +54,9 @@ related_inv: INV-01, INV-03, INV-04
 ### 2. 取向
 
 - 全部走数据表（INV-03），不新增类型词、编码种类或能力键。
-- x87 行复用 `st`/`st0` 与 `+st` 语义；`st,st0` 由
-  `emit_x87_form` 的「首个 `st` 操作数」规则自然取到序号。
-- `vfrcz*` 单操作数行让同一操作数同时充当 ModRM.reg 与 rm
-  （`/r` + 单操作数），`vvvv` 保持保留值，与 NASM 的
-  `8F E9 78 81 C0` 一致。
-- 行序：同一助记符内紧邻既有形式，保持连续（INV-04）；不同
-  操作数个数不产生首匹配歧义。
+- x87 行复用 `st`/`st0` 与 `+st` 语义；`st,st0` 由 `emit_x87_form` 的「首个 `st` 操作数」规则自然取到序号。
+- `vfrcz*` 单操作数行让同一操作数同时充当 ModRM.reg 与 rm（`/r` + 单操作数），`vvvv` 保持保留值，与 NASM 的 `8F E9 78 81 C0` 一致。
+- 行序：同一助记符内紧邻既有形式，保持连续（INV-04）；不同操作数个数不产生首匹配歧义。
 
 ### 3. 兼容性与影响面
 
@@ -74,12 +68,8 @@ related_inv: INV-01, INV-03, INV-04
 
 ### 4. 被否决的方案
 
-- **给 `fcom` 等把 `st0` 合并进 `st` 类型词**：会改变既有
-  `st0,st` 的匹配语义，且 `fcmov` 已证明两词并存可行，不值得改。
-- **用解析器特判补 `mwait eax,ecx` 与隐式 `xmm0` 别名**：FIXED
-  形式只接受 `void` 或单个固定寄存器（生成器第 1556 行），
-  `ecx`/`edx`/固定 `xmm0` 都需新类型词与固定形式机制；本卡列为
-  非目标（见偏离项），留待单独卡。
+- **给 `fcom` 等把 `st0` 合并进 `st` 类型词**：会改变既有 `st0,st` 的匹配语义，且 `fcmov` 已证明两词并存可行，不值得改。
+- **用解析器特判补 `mwait eax,ecx` 与隐式 `xmm0` 别名**：FIXED 形式只接受 `void` 或单个固定寄存器（生成器第 1556 行），`ecx`/`edx`/固定 `xmm0` 都需新类型词与固定形式机制；本卡列为非目标（见偏离项），留待单独卡。
 
 ### 5. 验证方式
 
@@ -120,12 +110,7 @@ related_inv: INV-01, INV-03, INV-04
 - 生成表 4163→4190 形式、1870 助记符不变；`tests/unit_tests.py`
   增 `test_tc285_x87_explicit_operands`（21 条字节 + 3 条拒绝），
   矩阵增 `tc285-*` 12 条，全 `same`。
-- 偏离：审计 §4.1 的「XOP 可选源三操作数」经复核是 VEX 的省略中位
-  源；`vphadd*`/`vphsub*` 的两操作数写法已由 `enc_insn_db` 的中央
-  规则在 `--syntax nasm` 下展开，无需新增数据行。`vfrcz*` 省略源
-  是源与目的同号，按数据行补齐。
-- 非目标：`mwait`/`mwaitx`/`tpause`/`umwait` 的显式寄存器与隐式
-  `xmm0` 别名未做（缺固定 `ecx`/`edx`/`xmm0` 类型词与多操作数
-  FIXED 机制），在审计 §10 与 status 中登记为后续。
+- 偏离：审计 §4.1 的「XOP 可选源三操作数」经复核是 VEX 的省略中位源；`vphadd*`/`vphsub*` 的两操作数写法已由 `enc_insn_db` 的中央规则在 `--syntax nasm` 下展开，无需新增数据行。`vfrcz*` 省略源是源与目的同号，按数据行补齐。
+- 非目标：`mwait`/`mwaitx`/`tpause`/`umwait` 的显式寄存器与隐式 `xmm0` 别名未做（缺固定 `ecx`/`edx`/`xmm0` 类型词与多操作数 FIXED 机制），在审计 §10 与 status 中登记为后续。
 - 验证：Release/Debug 全量 CTest 各 287/287；形式审计 reject
   265→187、diff 50→20。

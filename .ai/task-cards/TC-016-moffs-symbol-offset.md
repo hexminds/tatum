@@ -12,10 +12,7 @@ related_inv: [INV-01, INV-06]
 
 # TC-016 `moffs` 绝对地址接受符号偏移
 
-> **状态说明**：本卡为 `Confirmed`（2026-11-18 用户批准）。改动让
-> `bits 16` 下 `mov al, [sym]` 一类写法的产物**短 1 字节**，属
-> `change-control.md` §1 的「编码器核心代码」+「产物字节变化」，按 L2 走。
-> ADR-0016 已写好，卡与 ADR 一并确认后再动代码。
+> **状态说明**：本卡为 `Confirmed`（2026-11-18 用户批准）。改动让 `bits 16` 下 `mov al, [sym]` 一类写法的产物**短 1 字节**，属 `change-control.md` §1 的「编码器核心代码」+「产物字节变化」，按 L2 走。ADR-0016 已写好，卡与 ADR 一并确认后再动代码。
 
 ## 目标
 
@@ -41,31 +38,20 @@ related_inv: [INV-01, INV-06]
 - ADR-0016（本卡的设计依据）；ADR-0012 D5 是被修订的原决策。
 - 实测（2026-11-18，`temp/build-v2`，`bits 16`）：tatum 与 NASM 3.02 的
   四条产物差异均为 1 字节，见 `docs/development-log.md` 同日条目。
-- `bits 16` 强制 `-f bin`：bin 无重定位段，符号在第二趟即有确定值，
-  D5 当初「需要新增 16 位重定位类型」的前提不成立。
-- `MOFFS` 只有 `MOFFS.B16.A0`–`A3` 四条数据行，行级 `b16` 让它们在
-  `bits != 16` 时不参与匹配，模式隔离无需新写判据。
+- `bits 16` 强制 `-f bin`：bin 无重定位段，符号在第二趟即有确定值，D5 当初「需要新增 16 位重定位类型」的前提不成立。
+- `MOFFS` 只有 `MOFFS.B16.A0`–`A3` 四条数据行，行级 `b16` 让它们在 `bits != 16` 时不参与匹配，模式隔离无需新写判据。
 
 ## 变更级别与理由
 
-**L2**。判据：`change-control.md` §1「编码器核心代码」与「语言可见的
-产物变化」（同一源码的字节数改变，且 Golden 与对拍矩阵的期望需要核）。
-不影响语法、不新增诊断类型（沿用既有越界文案）。
+**L2**。判据：`change-control.md` §1「编码器核心代码」与「语言可见的产物变化」（同一源码的字节数改变，且 Golden 与对拍矩阵的期望需要核）。不影响语法、不新增诊断类型（沿用既有越界文案）。
 
 ## 设计方案（编码前必填）
 
-1. **`match_moffs_desc()`**：删掉 `op->disp_has_symbol` 这一个排除条件。
-   其余（`op->kind != OP_MEM`、`base`/`index`/`vsib`/`rip_rel` 非空、
-   `!op->disp`）保持。注释改为「符号偏移在第二趟求值，宽度恒为 16 位，
-   两趟长度一致；模式边界由数据行的 `B16` 承担」。
-2. **`emit_moffs_form()`**：不改逻辑。`eval_maybe_symbol()` 在 `pass == 1`
-   且含符号时返回 0，长度即为 3；`pass == 2` 走 `asm_eval` 求真值，
-   越界报既有文案。只把文件头注释从「只接受常量偏移」改成两趟口径。
-3. **不新增重定位路径**：16 位模式不允许 ELF 输出（`bits 16 requires
-   flat binary output`），`LANG_FMT_ELF64` 分支零改动。
+1. **`match_moffs_desc()`**：删掉 `op->disp_has_symbol` 这一个排除条件。其余（`op->kind != OP_MEM`、`base`/`index`/`vsib`/`rip_rel` 非空、`!op->disp`）保持。注释改为「符号偏移在第二趟求值，宽度恒为 16 位，两趟长度一致；模式边界由数据行的 `B16` 承担」。
+2. **`emit_moffs_form()`**：不改逻辑。`eval_maybe_symbol()` 在 `pass == 1` 且含符号时返回 0，长度即为 3；`pass == 2` 走 `asm_eval` 求真值，越界报既有文案。只把文件头注释从「只接受常量偏移」改成两趟口径。
+3. **不新增重定位路径**：16 位模式不允许 ELF 输出（`bits 16 requiresflat binary output`），`LANG_FMT_ELF64` 分支零改动。
 
-**已知风险**：`[sym]` 在第二趟若解析到未定义符号，报的是
-`undefined symbol`（与 ModRM 路径一致，无新行为）。
+**已知风险**：`[sym]` 在第二趟若解析到未定义符号，报的是 `undefined symbol`（与 ModRM 路径一致，无新行为）。
 
 ## 允许改动的文件（白名单）
 
@@ -90,8 +76,7 @@ related_inv: [INV-01, INV-06]
   `A0 00 01` / `A1 00 01` / `A2 00 01` / `A3 00 01`；
   `mov al, es:[msg]` → `26 A0 00 01`。
 - 正例（无 org）：`msg: db 1` 时偏移 0，产物 `A0 00 00`。
-- 前向引用：`mov al, [later]` 后置 `later: db 1`，产物 `A0 06 00`
-  （`later` 在偏移 6：`A0`+2 字节偏移 = 3，再 `nop`…按实际布局断言）。
+- 前向引用：`mov al, [later]` 后置 `later: db 1`，产物 `A0 06 00`（`later` 在偏移 6：`A0`+2 字节偏移 = 3，再 `nop`…按实际布局断言）。
 - 负例：`bits 16` + `org 0xFFF0` 下 `mov al, [sym]`（`sym` 越过 `0xFFFF`）
   报 `out of range for the 16-bit absolute address form`；
   `mov al, [undefined_sym]` 报 `undefined symbol`。
@@ -112,10 +97,8 @@ related_inv: [INV-01, INV-06]
 
 ## 需要同步的文档
 
-- `docs/syntax-v0.1.md` §9.6（`moffs`：去掉「含符号回退」的说法，写明
-  符号偏移在第二趟求值、超 16 位报错）
-- `docs/design-insn-tables.md` §5（新增实施记录，说明 D5 的修订理由：
-  16 位强制 bin，无需重定位）
+- `docs/syntax-v0.1.md` §9.6（`moffs`：去掉「含符号回退」的说法，写明符号偏移在第二趟求值、超 16 位报错）
+- `docs/design-insn-tables.md` §5（新增实施记录，说明 D5 的修订理由：16 位强制 bin，无需重定位）
 - `docs/adr/0012-8086-completeness.md` §2 D5（标注「已由 ADR-0016 修订」）
 - `docs/plan/roadmap.md` §8（G3 行的 `len` 数字如变化需同步）
 - `docs/development-status.md`、`docs/development-log.md`
@@ -124,32 +107,15 @@ related_inv: [INV-01, INV-06]
 
 - **实际改动**
   - `src/lang_asm.c`
-    - `match_moffs_desc()`：删掉 `op->disp_has_symbol` 这一个排除条件；
-      其余判定（`OP_MEM`、无 base/index/vsib/rip_rel、有 disp）不变。
-      注释改为「符号偏移第一趟取 0 定长、第二趟求真值；模式边界由
-      数据行的 `B16` 承担」。
-    - `emit_moffs_form()`：逻辑零改动（本来就走 `eval_maybe_symbol`），
-      只把文件头注释从「只接受常量偏移」改为两趟口径。
-  - `tests/unit/test_lang_asm.c`：新增 12 条断言（四条写法 + 段超越 +
-    前向引用 + 无 org + 表达式偏移 + `cpu 8086` + 两条负例 + `bits 64`
-    零变化）；并把既有断言 `mov al, [msg]\nmsg: db 1` 的期望从
-    `8A 06 04 00 01`（旧行为）改为 `A0 03 00 01`。
+    - `match_moffs_desc()`：删掉 `op->disp_has_symbol` 这一个排除条件；其余判定（`OP_MEM`、无 base/index/vsib/rip_rel、有 disp）不变。注释改为「符号偏移第一趟取 0 定长、第二趟求真值；模式边界由数据行的 `B16` 承担」。
+    - `emit_moffs_form()`：逻辑零改动（本来就走 `eval_maybe_symbol`），只把文件头注释从「只接受常量偏移」改为两趟口径。
+  - `tests/unit/test_lang_asm.c`：新增 12 条断言（四条写法 + 段超越 + 前向引用 + 无 org + 表达式偏移 + `cpu 8086` + 两条负例 + `bits 64` 零变化）；并把既有断言 `mov al, [msg]\nmsg: db 1` 的期望从 `8A 06 04 00 01`（旧行为）改为 `A0 03 00 01`。
   - `tests/compare_nasm/nasm_diff.py`：新增 4 条含符号定义的 mov 用例。
-  - `tests/compare_nasm/iced_check.py`：新增 `DATA_DIRECTIVE_RE`，含
-    `db`/`dw`/`res*` 的用例跳过「单条指令回读」核对（产物里的数据字节
-    会被解码成指令，判据不适用；字节一致性由 nasm_diff 覆盖）。
+  - `tests/compare_nasm/iced_check.py`：新增 `DATA_DIRECTIVE_RE`，含 `db`/`dw`/`res*` 的用例跳过「单条指令回读」核对（产物里的数据字节会被解码成指令，判据不适用；字节一致性由 nasm_diff 覆盖）。
 - **偏离项**
-  1. **没有改 `docs/syntax-v0.1.md` §9.6 之外的地方**：卡里只列了 §9.6，
-     实际同时改了 §9.7（把「`moffs` 的符号重定位」从缺口清单里删掉）
-     与 ADR-0012 §2 D5 的修订标注、§4 的「已知不覆盖」。
-  2. **`iced_check.py` 的跳过口径变了**：`one()` 对含数据定义的写法直接
-     返回 skip，统计里的「N 例跳过」不再全是「tatum 报错」。卡里没写这
-     一条，是实现时才发现的——`CASES` 被两个脚本共用，多行用例必然带
-     数据定义。
-  3. **既有断言锁住旧行为**：`test_lang_asm.c` 里有一条 2026-11-18 早先
-     写的 `/* 符号位移不匹配 moffs（16 位偏移重定位未实现，ADR-0012 D5）*/`
-     断言，期望 `8A 06 04 00 01`。改编码选择的卡必须先把这类断言找出来，
-     否则绿阶段会红在「旧期望」上。
+  1. **没有改 `docs/syntax-v0.1.md` §9.6 之外的地方**：卡里只列了 §9.6，实际同时改了 §9.7（把「`moffs` 的符号重定位」从缺口清单里删掉）与 ADR-0012 §2 D5 的修订标注、§4 的「已知不覆盖」。
+  2. **`iced_check.py` 的跳过口径变了**：`one()` 对含数据定义的写法直接返回 skip，统计里的「N 例跳过」不再全是「tatum 报错」。卡里没写这一条，是实现时才发现的——`CASES` 被两个脚本共用，多行用例必然带数据定义。
+  3. **既有断言锁住旧行为**：`test_lang_asm.c` 里有一条 2026-11-18 早先写的 `/* 符号位移不匹配 moffs（16 位偏移重定位未实现，ADR-0012 D5）*/` 断言，期望 `8A 06 04 00 01`。改编码选择的卡必须先把这类断言找出来，否则绿阶段会红在「旧期望」上。
 - **实测差异（有意，未改）**
   1. 符号值超 `0xFFFF` 时由「静默回退 ModRM」变为报错
      （`offset N out of range for the 16-bit absolute address form`）。
@@ -157,5 +123,4 @@ related_inv: [INV-01, INV-06]
   2. `mov al, [sym]` 在 `bits 64` 仍是 `8A 04 25 <disp32>` + 重定位
      （`MOFFS` 没有 64 位行），字节零变化。
 - **遗留**
-  - 64 位模式的 `A0`–`A3`（`moffs64`）未实现，属另一件事；届时若要支持
-    符号偏移，需要真的重定位（ADR-0016 只处理 16 位）。
+  - 64 位模式的 `A0`–`A3`（`moffs64`）未实现，属另一件事；届时若要支持符号偏移，需要真的重定位（ADR-0016 只处理 16 位）。

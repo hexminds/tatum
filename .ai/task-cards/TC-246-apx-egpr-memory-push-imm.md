@@ -14,20 +14,17 @@ related_inv: [INV-01, INV-02, INV-03, INV-04]
 
 ## 状态
 
-Confirmed（2026-12-02 用户要求「继续按 ADR-0183 D5 推进 EGPR 内存基址和
-push/pop 立即数支持」；ADR-0184 同时置 Accepted，可以写实现代码）。
+Confirmed（2026-12-02 用户要求「继续按 ADR-0183 D5 推进 EGPR 内存基址和 push/pop 立即数支持」；ADR-0184 同时置 Accepted，可以写实现代码）。
 
 ## 目标
 
 按 ADR-0184 D1–D6：
 
-1. 让已标 `R2OK` 的传统 GPR 形式接受 EGPR（r16–r31）作内存基址/变址，
-   删除入口的 `AS264` 拦截；
+1. 让已标 `R2OK` 的传统 GPR 形式接受 EGPR（r16–r31）作内存基址/变址，删除入口的 `AS264` 拦截；
 2. 给 `push imm` 的 `6A/n+ibs` 与 `68/n+iz` 两行加 `R2OK`；
 3. 反汇编接受 map0 REX2 的 B4/X4 内存基址/变址并渲染 r16–r31。
 
-不新增形式、不新增编码种类、不新增诊断码；`lea`、`shld`/`shrd`、
-`bt` 族与段寄存器继续留白。
+不新增形式、不新增编码种类、不新增诊断码；`lea`、`shld`/`shrd`、`bt` 族与段寄存器继续留白。
 
 ## 依据
 
@@ -41,21 +38,13 @@ push/pop 立即数支持」；ADR-0184 同时置 Accepted，可以写实现代�
 
 ## 变更级别与理由
 
-L2：改变用户可见编码（EGPR 可作内存基址/变址、`{rex2} push imm`），
-且改汇编器与反汇编器核心路径，按 `change-control.md` §1 必须有
-Accepted 的 ADR。
+L2：改变用户可见编码（EGPR 可作内存基址/变址、`{rex2} push imm`），且改汇编器与反汇编器核心路径，按 `change-control.md` §1 必须有 Accepted 的 ADR。
 
 ## 设计方案（编码前必填）
 
 ### 1. 改动点与文件
 
-- `src/lang_asm.c`：
-  a. `dispatch_insn()` 的 `AS264` 入口循环改为对内存基址/变址里的
-     EGPR 调 `reg_cpu_allows()`（APX 能力门控），不再直接拒绝；
-  b. `egpr_operand()` 增补内存基址/变址（供匹配阶段的跳过与诊断）；
-  c. 匹配阶段新增「内存 EGPR 只放行 kind 4 且 `r2ok`」过滤；
-  d. `emit_gpr_form()` 的 EGPR 检测扩到内存基址/变址，payload 追加
-     `0x10`（B4）与 `0x20`（X4）。
+- `src/lang_asm.c`：a. `dispatch_insn()` 的 `AS264` 入口循环改为对内存基址/变址里的 EGPR 调 `reg_cpu_allows()`（APX 能力门控），不再直接拒绝；b. `egpr_operand()` 增补内存基址/变址（供匹配阶段的跳过与诊断）；c. 匹配阶段新增「内存 EGPR 只放行 kind 4 且 `r2ok`」过滤；d. `emit_gpr_form()` 的 EGPR 检测扩到内存基址/变址，payload 追加 `0x10`（B4）与 `0x20`（X4）。
 - `tools/insns.dat`：`push imm` 的 `6A` 与 `68` 两行加 `R2OK`。
 - `src/lang_insn_tables.h`：重新生成（不手改）。
 - `src/lang_disasm.c`：
@@ -76,8 +65,7 @@ Accepted 的 ADR。
 ### 2. 取向
 
 - 继续把 REX2 视为前缀替换：低 3 位仍在 ModRM/SIB，bit4 进 payload。
-- 复用 `mem_analyze()` 的 `[reg*s]` 地址压缩与基址低 3 位=5 的
-  disp8 强制；不复用 EVEX 的内存路径。
+- 复用 `mem_analyze()` 的 `[reg*s]` 地址压缩与基址低 3 位=5 的 disp8 强制；不复用 EVEX 的内存路径。
 - 行级 `R2OK` 仍是唯一放行口径；内存 EGPR 与寄存器 EGPR 同一道门。
 - `push imm` 不新增形式；W 由既有宽度推导自然为 0。
 
@@ -115,15 +103,11 @@ Accepted 的 ADR。
 
 ### 4. 被否决的方案与理由
 
-- **只做基址、不做变址**：B4/X4 同一套位，拆开会让 `[r16+r17*2]`
-  报错而 `[r16]` 可用，矩阵要按位拆标签。
+- **只做基址、不做变址**：B4/X4 同一套位，拆开会让 `[r16+r17*2]` 报错而 `[r16]` 可用，矩阵要按位拆标签。
 - **用 EVEX 接住 EGPR 内存**：EVEX 内存基址只有 3 位，无法表达 bit4。
-- **顺带给 `lea`/`shld`/`shrd`/`bt` 标 `R2OK`**：各自操作数形状与
-  映射不同，混批让红阶段失败层难定位（沿用 ADR-0183 D5 的拆批口径）。
-- **`push imm` 复制 REX2 专用行**：同操作码、同立即数，只差前缀；
-  复制会改形式数并失去行序复用。
-- **反汇编继续对 B4/X4 退 `db`**：汇编器已能发出这些字节，退 `db`
-  会破坏「产物可重编」的往返判据。
+- **顺带给 `lea`/`shld`/`shrd`/`bt` 标 `R2OK`**：各自操作数形状与映射不同，混批让红阶段失败层难定位（沿用 ADR-0183 D5 的拆批口径）。
+- **`push imm` 复制 REX2 专用行**：同操作码、同立即数，只差前缀；复制会改形式数并失去行序复用。
+- **反汇编继续对 B4/X4 退 `db`**：汇编器已能发出这些字节，退 `db` 会破坏「产物可重编」的往返判据。
 
 ### 5. 验证方式
 
@@ -169,8 +153,7 @@ Accepted 的 ADR。
 
 - [x] 红阶段：先写测试并看到失败（`test_lang_asm` 37 条、`test_lang_disasm` 26 条）
 - [x] 绿阶段：实现后相关测试全绿（asm 13785、disasm 9946 checks）
-- [x] 按 `AGENTS.md` §2.2「编码器/词法/解析器/执行器核心代码」与
-      「指令数据行/编码表」两行验证
+- [x] 按 `AGENTS.md` §2.2「编码器/词法/解析器/执行器核心代码」与「指令数据行/编码表」两行验证
 - [x] 生成物已重新生成并通过检查脚本
 - [x] 受控文档已升版且本卡只做一轮 `+0.1`
 - [ ] 提交信息含 type 前缀与编号锚点（等用户授权后提交）
@@ -195,15 +178,8 @@ Accepted 的 ADR。
   `parse_rex2()`/`decode_modrm()` 解 B4/X4 并拒解无法重编的
   `mod=00 rm=101+B4` / SIB base=101+B4；`render_mem()` 在 REX2 下用
   `render_reg_apx()`；删除 `payload & 0x30` 的整段拒绝。
-- 测试：`test_lang_asm.c` 转正 TC-239/240/242/243/244/245 的 EGPR 内存
-  负例并新增 TC-246 正例/负例；`test_lang_disasm.c` 新增 TC-246 解码与
-  整段往返；`nasm_syntax_matrix.py` 新增 `tc246-*` 并删除已转正的 gap。
-- **偏离 1**：`lea rax, [r16]` 等未标 `R2OK` 的内存 EGPR 仍发 `AS264`
-  而不是 `AS269`——诊断门禁要求每个码都有调用点，`AS264` 不能成为
-  「未使用」的保留码；语义仍是「EGPR 不能作该形式的内存基址/变址」。
-  ADR-0184 D1/§5 与本文 §5 已同步。
-- **偏离 2**：`test rax, [r16]` 本身不是 tatum 支持的操作数顺序（只接受
-  `rm, reg`），原负例无法直接转正；TC-244 改测 `test [r16], rax`，矩阵
-  中该例改名为 `tc244-test-reg-mem-gap` 并注明与 EGPR 无关。
+- 测试：`test_lang_asm.c` 转正 TC-239/240/242/243/244/245 的 EGPR 内存负例并新增 TC-246 正例/负例；`test_lang_disasm.c` 新增 TC-246 解码与整段往返；`nasm_syntax_matrix.py` 新增 `tc246-*` 并删除已转正的 gap。
+- **偏离 1**：`lea rax, [r16]` 等未标 `R2OK` 的内存 EGPR 仍发 `AS264` 而不是 `AS269`——诊断门禁要求每个码都有调用点，`AS264` 不能成为「未使用」的保留码；语义仍是「EGPR 不能作该形式的内存基址/变址」。ADR-0184 D1/§5 与本文 §5 已同步。
+- **偏离 2**：`test rax, [r16]` 本身不是 tatum 支持的操作数顺序（只接受 `rm, reg`），原负例无法直接转正；TC-244 改测 `test [r16], rax`，矩阵中该例改名为 `tc244-test-reg-mem-gap` 并注明与 EGPR 无关。
 - 验证：Debug/Release 各 284/284；矩阵 1685 条（与 EXPECT 不符 0）；
   iced 276 例 0 mismatch；`check_insn_tables.py`、审计与文档门禁通过。

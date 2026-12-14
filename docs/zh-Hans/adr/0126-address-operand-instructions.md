@@ -74,9 +74,9 @@ m512: K_VPATH, F_MEM_ONLY | F_NOSHARE, reg_w=-1, ext=-1,
 
 - `F_MEM_ONLY`：只收内存操作数。
 - `F_NOSHARE`：512 位内存宽度不参与「同一语句共享宽度」推导，否则目的 `r32`（4 字节）会与 `m512`（64 字节）在 `match_insn_op` 里撞成宽度冲突。
-- 宽度前缀可省略（与 `zmm/m512` 同口径）；`qword [rbx]` 因 `mem_w=64` 被判宽度不符——与 NASM 拒绝 `movdir64b rax, qword
-  [rbx]` 一致。`zword` 不是本项目的内存宽度词，本批不新增（既有
-  `zmm/m512` 同样只接受裸内存）。
+- 宽度前缀可省略（与 `zmm/m512` 同口径）；`qword [rbx]` 因 `mem_w=64`
+  被判宽度不符——与 NASM 拒绝 `movdir64b rax, qword[rbx]` 一致。
+  `zword` 不是本项目的内存宽度词，本批不新增（既有 `zmm/m512` 同样只接受裸内存）。
 
 ### D2 SSE 编码规格增加地址尺寸限定符 `A16/A32/A64`
 
@@ -164,9 +164,9 @@ enqcmds     - r
 - 矩阵新增 19 条（全部 `same`），覆盖上表 19 个 NASM 可接受组合。
 - 单测逐字节覆盖 `r16/r32/r64`、`0x67`、高寄存器（`r8`、`r15d`）与两条失败路径（地址尺寸不一致）。
 - 反汇编单测覆盖 `adsz` 选择（`67` 与否）与整段往返。
-- 审计脚本重跑后，四条模板候选（`umonitor eax`、`movdir64b eax,
-  [ebx]`、`enqcmd eax, [ebx]`、`enqcmds eax, [ebx]`）从「候选」转为
-  「两侧都成功」；报告与 `--check` 逐字节复现。
+- 审计脚本重跑后，四条模板候选（`umonitor eax`、`movdir64b eax,[ebx]`、
+  `enqcmd eax, [ebx]`、`enqcmds eax, [ebx]`）
+  从「候选」转为「两侧都成功」；报告与 `--check` 逐字节复现。
 
 ## 3. 备选方案与否决理由
 

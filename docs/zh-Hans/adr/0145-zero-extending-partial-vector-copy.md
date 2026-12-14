@@ -36,9 +36,9 @@ NASM 3.02 `-f bin`、`bits 64` 逐字节实测（本地 `temp/probe-zeroext.py`�
 
 前缀解读：`62 f1` 是 EVEX map 0F，`62 f5` 是 EVEX MAP5（ADR-0133）；P2 的 `7e`/`7d` 分别是 F3/66，W=0、vvvv 保留、P3=`08` 表示无掩码/广播。即向量源形式与 r/m 源形式**靠 pp 区分**，opcode 分别是 `0F:7E` 与 `M5:6E`（装载）/ `M5:7E`（存储），不是新增映射。
 
-NASM 同时拒绝 `vmovd xmm0{k1},eax`、`vmovd dword [rax]{k1},xmm0`、`vmovw xmm0{k1},xmm1` 与 `vmovw word [rax]{k1},xmm0`（`mask not
-permitted on this operand`），但接受 `vmovw xmm0{k1},ax`
-（`62 f5 7d 09 6e c0`）。本批不覆盖最后这一条，见 §3、§4。
+NASM 同时拒绝 `vmovd xmm0{k1},eax`、`vmovd dword [rax]{k1},xmm0`、
+`vmovw xmm0{k1},xmm1` 与 `vmovw word [rax]{k1},xmm0`（`mask notpermitted on this operand`），
+但接受 `vmovw xmm0{k1},ax`（`62 f5 7d 09 6e c0`）。本批不覆盖最后这一条，见 §3、§4。
 
 ## 2. 决策
 
@@ -73,9 +73,9 @@ vmovw       r16/m16,xmm     EVEX.NM.66.M5:7E/s.T2      avx10-2
 - `nasm_syntax_matrix`：新增 `tc202-*` 用例覆盖四条形式的寄存器/内存写法（含 `xmm16/xmm31` 高寄存器各一例），期望全部 `same`；另加两条守卫用例确认 `vmovd xmm0,eax` 仍为 VEX `c5 f9 6e c0`、`{evex}` 仍为 `62 f1 7d 08 6e c0`。
 - `test_lang_asm`：逐条断言 §1 的 NASM 字节；负例覆盖 `cpu avx10-2` 之外的能力不足、`vmovd`/`vmovw` 的 zmm/掩码写法被拒、既有默认字节零变化。
 - `test_lang_disasm`：四条新编码各一个 DecCase + 整段往返。
-- 审计重生成并 `--check`：预期候选 138 → **136**（`vmovd
-  xmm0,xmm1` 与 `vmovw xmm0,xmm1` 被覆盖），两侧成功与未定
-  若因模板覆盖范围变化，按脚本权威数字回填，不手填。
+- 审计重生成并 `--check`：
+  预期候选 138 → **136**（`vmovdxmm0,xmm1` 与 `vmovw xmm0,xmm1` 被覆盖），
+  两侧成功与未定若因模板覆盖范围变化，按脚本权威数字回填，不手填。
 - `check_insn_tables.py`、`check_doc_cpu_names.py`、文档门禁、Debug/Release 构建与全量 CTest（0 warning）；形式 3134 → **3138**、助记符 1512 → **1513**、能力键仍 **81**、`xref_access.dat` 多一行。
 
 ## 3. 备选方案与否决理由

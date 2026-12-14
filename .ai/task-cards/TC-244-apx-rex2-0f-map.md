@@ -14,14 +14,11 @@ related_inv: [INV-01, INV-02, INV-03, INV-04]
 
 ## 状态
 
-Confirmed（2026-12-02 用户选定「全族 20 行」与「2 操作数 `imul`
-择短登记为 diff」；ADR-0182 同时置 Accepted，可以写实现代码）。
-Completed（2026-12-02 红→绿与全量验证完成，文档已收口；尚未提交）。
+Confirmed（2026-12-02 用户选定「全族 20 行」与「2 操作数 `imul` 择短登记为 diff」；ADR-0182 同时置 Accepted，可以写实现代码）。Completed（2026-12-02 红→绿与全量验证完成，文档已收口；尚未提交）。
 
 ## 目标
 
-按 ADR-0182 D1–D7 给 20 条既有数据行加 `R2OK`，并让反汇编接受
-`D5` 的 M0=1（0F 映射）字节：
+按 ADR-0182 D1–D7 给 20 条既有数据行加 `R2OK`，并让反汇编接受 `D5` 的 M0=1（0F 映射）字节：
 
 - `{rex2} test rax, rbx` = `D5 08 85 D8`、`test rax, r16` =
   `D5 48 85 C0`、`{rex2} test rax, 1` = `D5 08 F7 C0 01 00 00 00`；
@@ -31,8 +28,7 @@ Completed（2026-12-02 红→绿与全量验证完成，文档已收口；尚未
   `idiv r16` = `D5 18 F7 F8`；
 - `{rex2} mov cr0, rax` = `D5 80 22 C0`、`mov cr0, r16` =
   `D5 90 22 C0`、`{rex2} mov rax, cr0` = `D5 80 20 C0`；
-- 反汇编这些字节输出可重编文本；非 REX2 的 `test rax, 1` =
-  `48 A9 …` 等既有字节零变化。
+- 反汇编这些字节输出可重编文本；非 REX2 的 `test rax, 1` = `48 A9 …` 等既有字节零变化。
 
 ## 依据
 
@@ -46,8 +42,7 @@ Completed（2026-12-02 红→绿与全量验证完成，文档已收口；尚未
 
 ## 变更级别与理由
 
-L2：改变用户可见编码（上述族接受 `{rex2}` 与 EGPR，反汇编新增
-M0=1 解码），按 `change-control.md` §1 必须有 Accepted 的 ADR。
+L2：改变用户可见编码（上述族接受 `{rex2}` 与 EGPR，反汇编新增 M0=1 解码），按 `change-control.md` §1 必须有 Accepted 的 ADR。
 
 ## 设计方案（编码前必填）
 
@@ -69,16 +64,12 @@ M0=1 解码），按 `change-control.md` §1 必须有 Accepted 的 ADR。
 - 文档：ADR-0182 与 ADR 索引、`syntax-v0.1.md` §9.7、
   `design-insn-tables.md`（若计数变化）、`development-status.md`、
   `development-log.md`、本卡与交接记录。
-- **预期 C 改动仅反汇编一处**：`src/lang_asm.c` 不在白名单内；
-  红阶段若证明编码器需要改，先停下补方案并请示。生成器只删一条
-  ADR-0177 时代的防御校验（D2）。
+- **预期 C 改动仅反汇编一处**：`src/lang_asm.c` 不在白名单内；红阶段若证明编码器需要改，先停下补方案并请示。生成器只删一条 ADR-0177 时代的防御校验（D2）。
 
 ### 2. 取向
 
-- 继续把 REX2 视为前缀替换：行序、宽度规则、立即数择优与
-  `/r`、`/s`、`/N`、`/o` 的发射路径全部复用。
-- M0=1 只在反汇编多一条「map=1、无 0F 字节」的判定；编码器按
-  `f->map != 0` 早已发 M0。
+- 继续把 REX2 视为前缀替换：行序、宽度规则、立即数择优与 `/r`、`/s`、`/N`、`/o` 的发射路径全部复用。
+- M0=1 只在反汇编多一条「map=1、无 0F 字节」的判定；编码器按 `f->map != 0` 早已发 M0。
 - `test` 的 `A8`/`A9` 保持非 REX2，让 `F6/0`/`F7/0` 接住 REX2，
   与 NASM 字节一致。
 - `mov cr/dr` 只开 `gpr64` 四条，W=0；`gpr32` 的 `N64` 行不标。
@@ -188,8 +179,7 @@ M0=1 解码），按 `change-control.md` §1 必须有 Accepted 的 ADR。
     `mul` 2 行、`div` 2 行、`idiv` 2 行、`mov cr/dr` 的 4 条 gpr64 行）；
     `src/lang_insn_tables.h` 由生成器重写，形式 3853 / 助记符 1713 不变，
     `r2ok` 形式 110→**130**。
-  - `tools/gen_insn_tables.py`：按修订后的 D2 删除「`R2OK` 只允许 map0」
-    的防御校验，允许 `NONE` 与 `0F` 两种映射。
+  - `tools/gen_insn_tables.py`：按修订后的 D2 删除「`R2OK` 只允许 map0」的防御校验，允许 `NONE` 与 `0F` 两种映射。
   - `src/lang_disasm.c`：`parse_rex2()` 接受 M0=1，`c->map = 1`、
     `c->opc` 取 payload 后的操作码；`src/lang_asm.c` 零改动。
   - `tests/unit/test_lang_asm.c`：新增 25 条正例、5 条回归与 5 条负例。
@@ -208,12 +198,6 @@ M0=1 解码），按 `change-control.md` §1 必须有 Accepted 的 ADR。
   - `gen_insn_tables.py --check`、`check_insn_tables.py` 通过；
     Debug/Release CTest 各 **284/284**、0 warning。
 - 偏离项：
-  - 方案最初写「编码器零改动、生成器不动」；红阶段被生成器的
-    「`R2OK` 只允许 map0」拦下。按流程先改 ADR D2 与卡内方案/白名单，
-    再删除该防御校验，属方案修订而非事后回填。
-  - 反汇编 `D5 58 69 C0 …` 的行序先命中三操作数 `69` 行，文本是
-    `{rex2} imul r16, r16, 0x1234`（与非 REX2 的既有渲染一致），
-    测试按实际文本登记；往返字节不变。
-  - `{rex2} {evex} test` 由 `{evex}` 的形状检查先拒（`test` 无 EVEX
-    形式），测试改为只断言拒收；AS268 的冲突语义仍由 TC-239 的
-    `add` 用例覆盖。
+  - 方案最初写「编码器零改动、生成器不动」；红阶段被生成器的「`R2OK` 只允许 map0」拦下。按流程先改 ADR D2 与卡内方案/白名单，再删除该防御校验，属方案修订而非事后回填。
+  - 反汇编 `D5 58 69 C0 …` 的行序先命中三操作数 `69` 行，文本是 `{rex2} imul r16, r16, 0x1234`（与非 REX2 的既有渲染一致），测试按实际文本登记；往返字节不变。
+  - `{rex2} {evex} test` 由 `{evex}` 的形状检查先拒（`test` 无 EVEX 形式），测试改为只断言拒收；AS268 的冲突语义仍由 TC-239 的 `add` 用例覆盖。

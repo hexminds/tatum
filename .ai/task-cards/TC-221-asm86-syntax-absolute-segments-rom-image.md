@@ -18,11 +18,7 @@ Done（2026-12-01 完成；逐字节差异留 TC-222。见文末「实际改动�
 
 ## 目标
 
-`tatum --syntax asm86 -f bin`（默认 `--frontend asm`）能解析 `PCBIOS.ASM` 的全部非编码构造：
-7 个 `SEGMENT AT`、87 个 `PROC/ENDP`、38 个 `LABEL`、62 个 `EQU`、36 个 `ASSUME`、
-9 个 `ORG`、`DB/DW/DD` 与 `DUP(?)`、`OFFSET/PTR/SHORT`、段超越与裸数据符号。
-`--rom-size` 系列把绝对段写成 ROM 窗口。此时字节仍可能与原始 ROM 不同（编码差异留给 TC-222），
-但地址、长度、符号值与段/偏移模型必须已经正确。
+`tatum --syntax asm86 -f bin`（默认 `--frontend asm`）能解析 `PCBIOS.ASM` 的全部非编码构造：7 个 `SEGMENT AT`、87 个 `PROC/ENDP`、38 个 `LABEL`、62 个 `EQU`、36 个 `ASSUME`、9 个 `ORG`、`DB/DW/DD` 与 `DUP(?)`、`OFFSET/PTR/SHORT`、段超越与裸数据符号。`--rom-size` 系列把绝对段写成 ROM 窗口。此时字节仍可能与原始 ROM 不同（编码差异留给 TC-222），但地址、长度、符号值与段/偏移模型必须已经正确。
 
 ## 依据
 
@@ -35,8 +31,7 @@ Done（2026-12-01 完成；逐字节差异留 TC-222。见文末「实际改动�
 
 ## 变更级别与理由
 
-L2：新增语言可见的 ASM86/MASM 伪指令、操作数语义与 `-f bin` 绝对段映像，并新增 CLI 选项。
-默认方言与 `--syntax nasm` 的字节、符号值、诊断码不变。
+L2：新增语言可见的 ASM86/MASM 伪指令、操作数语义与 `-f bin` 绝对段映像，并新增 CLI 选项。默认方言与 `--syntax nasm` 的字节、符号值、诊断码不变。
 
 ## 设计方案（编码前必填）
 
@@ -45,22 +40,17 @@ L2：新增语言可见的 ASM86/MASM 伪指令、操作数语义与 `-f bin` �
      `LABEL <type>`、`EQU`、`ORG`、`ASSUME`、`DB/DW/DD`（`n DUP(?)`、多字符单引号）、
      `END`；操作数语法 `seg:expr`、`seg:sym[reg]`、`seg:[reg+disp]`、
      `BYTE/WORD/DWORD PTR`、`OFFSET`、`SHORT/NEAR/FAR`。
-   - `src/lang_asm.c`：新增 asm86 段表与符号 `(段, 偏移)` 模型；`ASSUME` 映射；
-     `PROC` 远近栈；`LABEL FAR`；跨段 `JMP/CALL` 远形式；`RET`/`RET n` 按 PROC；
-     `XLAT seg:sym` 只取前缀；`OFFSET` 取段内偏移；段名取 `AT` 值。
+   - `src/lang_asm.c`：新增 asm86 段表与符号 `(段, 偏移)` 模型；`ASSUME` 映射；`PROC` 远近栈；`LABEL FAR`；跨段 `JMP/CALL` 远形式；`RET`/`RET n` 按 PROC；`XLAT seg:sym` 只取前缀；`OFFSET` 取段内偏移；段名取 `AT` 值。
    - `src/lang_asm.c`：`-f bin` 的绝对段映像写出（窗口、填充、校验和、重叠/越界检查）。
    - `src/lang_run.c`：把 `syntax`/`compat`/`rom_*` 透传；选择 asm86 映像路径。
    - `src/lang_asm.h` / `src/lang_parser.h`：内部结构（段基址、绝对标志、PROC 属性）。
-   - `src/diag_codes.def`：新增 `AS260`–`AS263`（不支持的 ASM86 构造、段无 `AT`、
-     映像重叠、窗口/校验和参数非法）；`src/diag_codes_table.h` 由生成器重生成。
+   - `src/diag_codes.def`：新增 `AS260`–`AS263`（不支持的 ASM86 构造、段无 `AT`、映像重叠、窗口/校验和参数非法）；`src/diag_codes_table.h` 由生成器重生成。
    - `src/cli.c` / `src/config.c`：`--rom-size`、`--rom-fill`、`--rom-checksum`。
    - `tests/unit/test_lang_parser.c` / `test_lang_asm.c`：逐条正例/负例。
    - `tests/unit/test_opts.c` / `test_config.c`：新选项的合并与优先级。
 2. **取向**
-   - 段模型挂在既有 `Section` 上：新增 `abs_base`（物理基址）与 `absolute` 标志；
-     asm86 的 `SEGMENT AT x` 创建 `abs_base = x << 4` 的节，`ORG` 设置节内偏移。
-   - 符号表仍存「节 + 节内偏移」；新增 `sym_linear()` 只在远指针、远跳与映像写出时
-     折算 `abs_base + off`。`OFFSET` 与数据内存操作数继续用节内偏移。
+   - 段模型挂在既有 `Section` 上：新增 `abs_base`（物理基址）与 `absolute` 标志；asm86 的 `SEGMENT AT x` 创建 `abs_base = x << 4` 的节，`ORG` 设置节内偏移。
+   - 符号表仍存「节 + 节内偏移」；新增 `sym_linear()` 只在远指针、远跳与映像写出时折算 `abs_base + off`。`OFFSET` 与数据内存操作数继续用节内偏移。
    - `ASSUME` 只影响**裸数据符号**的隐含段寄存器与越界检查；显式 `ES:`/`CS:` 优先。
    - 段名表达式的值 = `abs_base >> 4`（`DATA` = `0x40`，`CODE` = `0xF000`），
      不返回物理地址。
@@ -78,15 +68,13 @@ L2：新增语言可见的 ASM86/MASM 伪指令、操作数语义与 `-f bin` �
    - 把裸数据符号继续当立即数：`MOV AH,BYTE PTR EQUIP_FLAG` 会编成错误指令。
    - 用 `resb` 生成 ROM 填充：Tatum 的 bin 对 `resb` 出 `0x00`，原始 ROM 要求 `0xFF`（报告 §5.4）。
 5. **验证方式**
-   - 期望值来源：`temp/BIOS/PCBIOS.ASM` 的符号偏移、`PCBIOS.TXT`、原始 ROM 的
-     段地址与尾部字节；合成用例用手工推导。
+   - 期望值来源：`temp/BIOS/PCBIOS.ASM` 的符号偏移、`PCBIOS.TXT`、原始 ROM 的段地址与尾部字节；合成用例用手工推导。
    - 单测：每个伪指令一条正例；`SEGMENT AT 40H` + `DW ?` 的符号值；
      `MOV AX,DATA`=`B8 40 00`；`MOV AH,BYTE PTR EQUIP_FLAG`=`8A 26 10 00`；
      `JMP RESET` 跨段=`EA 5B E0 00 F0`；`JMP BOOT_LOCN`=`EA 00 7C 00 00`；
      `PROC FAR` 的裸 `RET`=`CB`、`RET 2`=`CA 02 00`；`XLAT CS:K11`=`2E D7`；
      `JMP WORD PTR CS:[SI+OFFSET M1]` 的前缀与 disp16。
-   - 负例：无 `AT` 段进 `-f bin`、段重叠、窗口越界、`--rom-size` 非 2 的幂、
-     白名单外的 `MACRO`/`IF`/`TYPE` 报 `AS260`。
+   - 负例：无 `AT` 段进 `-f bin`、段重叠、窗口越界、`--rom-size` 非 2 的幂、白名单外的 `MACRO`/`IF`/`TYPE` 报 `AS260`。
    - ROM 映像：合成两段程序验证窗口起点、`0xFF` 填充、校验和、重叠报错。
    - 全量：Debug/Release `--clean-first` 构建与 CTest；文档门禁。
 
@@ -134,8 +122,7 @@ L2：新增语言可见的 ASM86/MASM 伪指令、操作数语义与 `-f bin` �
 
 ### 验证
 
-- 按 AGENTS.md §2.2「编码器/词法/解析器/执行器核心代码」行：先写失败测试 +
-  模块测试 + 完整 Debug/Release ctest。
+- 按 AGENTS.md §2.2「编码器/词法/解析器/执行器核心代码」行：先写失败测试 + 模块测试 + 完整 Debug/Release ctest。
 - 「配置项/默认值/合并逻辑」行：`--show-config` Golden + 优先级测试（TC-223 统一升版）。
 
 ## DoD
@@ -149,25 +136,16 @@ L2：新增语言可见的 ASM86/MASM 伪指令、操作数语义与 `-f bin` �
 
 ## 实际改动与偏离项（2026-12-01）
 
-实现位置与原方案有两处结构差异，均已在 `.ai/sessions/SESSION-20261201-25.md`
-记录：
+实现位置与原方案有两处结构差异，均已在 `.ai/sessions/SESSION-20261201-25.md` 记录：
 
-- ASM86 语句分派落在 `src/lang_asm.c` 的 `asm86_stmt()`（先调用既有
-  `asm_labels()` 消费冒号标签），没有改 `src/lang_parser.c` 的语句解析器；
-  解析器只新增了 `OFFSET` / `NOT` 两个表达式入口
-  （`lang_parse_expr_tokens_asm86`）。
-- `ASSUME` 目前整行忽略，没有实现「裸符号隐含段寄存器」。PCBIOS 的编码
-  不依赖它（所有显式 `ES:`/`CS:` 都写出），因此不影响 TC-221 的地址模型；
-  若后续需要段越界诊断，另立卡。
+- ASM86 语句分派落在 `src/lang_asm.c` 的 `asm86_stmt()`（先调用既有 `asm_labels()` 消费冒号标签），没有改 `src/lang_parser.c` 的语句解析器；解析器只新增了 `OFFSET` / `NOT` 两个表达式入口（`lang_parse_expr_tokens_asm86`）。
+- `ASSUME` 目前整行忽略，没有实现「裸符号隐含段寄存器」。PCBIOS 的编码不依赖它（所有显式 `ES:`/`CS:` 都写出），因此不影响 TC-221 的地址模型；若后续需要段越界诊断，另立卡。
 - `src/config.c` 与 `test_opts.c` / `test_config.c` 未改：`--rom-size` /
   `--rom-fill` / `--rom-checksum` 只做 CLI 选项，未进配置文件，也未加
   `--show-config` 输出；与 TC-223 的文档/Golden 同步一并处理。
 - `include/tatum/tatum.h` 实际新增了 `rom_size`/`rom_fill`/`rom_fill_set`/
   `rom_checksum`，该文件不在本卡白名单（在 TC-222 白名单）；已记入偏离项。
-- 方向位（`op reg,reg` 目的在 `ModRM.reg`）属于 TC-222 的内容；用户确认
-  「拆分」后已迁到独立的 `--compat asm86` 开关下，`--syntax asm86` 不再
-  改变编码选择。PCBIOS 在 `--syntax asm86` 下仍能无错误产出 8192 字节，
-  逐字节差异留给 TC-222。
+- 方向位（`op reg,reg` 目的在 `ModRM.reg`）属于 TC-222 的内容；用户确认「拆分」后已迁到独立的 `--compat asm86` 开关下，`--syntax asm86` 不再改变编码选择。PCBIOS 在 `--syntax asm86` 下仍能无错误产出 8192 字节，逐字节差异留给 TC-222。
 - 验证：`tatum --no-config --syntax asm86 -f bin --rom-size 8192
   --rom-checksum temp/BIOS/PCBIOS.ASM` 退出码 0、输出 8192 字节；Debug
   CTest 284/284 通过。`test_lang_asm` 新增 5 组 ASM86 合成用例。

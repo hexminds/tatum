@@ -10,15 +10,15 @@ source_of_truth: false
 
 # ADR-0194 补齐 VPCLMULQDQ 的 EVEX 128/256 位形式
 
-- **状态**：Accepted（2026-12-02 用户要求「继续开发」；范围 = 本 ADR 与
-  TC-257）
+- **状态**：Accepted（2026-12-02 用户要求「继续开发」；
+  范围 = 本 ADR 与 TC-257）
 - **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/insns.dat`、`src/lang_insn_tables.h`
-  （重新生成）、`tests/`、`docs/`；只把一条 EVEX 数据行的操作数从
-  `zmm` 改为 `vzx`，不改编码规格、能力键与 `pclmulqdq` 的 VEX 行
-- **相关**：ADR-0121（PCLMULQDQ 别名族）、TC-135（EVEX 512 位
-  `vpclmulqdq` 首次登记）、ADR-0074（NASM 方言）、ADR-0026 §6
-  （表查先于手写分派）
+- **影响范围（确认后）**：`tools/insns.dat`、`src/lang_insn_tables.h`（重新生成）、
+  `tests/`、`docs/`；只把一条 EVEX 数据行的操作数从 `zmm` 改为 `vzx`，
+  不改编码规格、能力键与 `pclmulqdq` 的 VEX 行
+- **相关**：ADR-0121（PCLMULQDQ 别名族）、
+  TC-135（EVEX 512 位 `vpclmulqdq` 首次登记）、
+  ADR-0074（NASM 方言）、ADR-0026 §6（表查先于手写分派）
 
 ## 1. 背景与问题
 
@@ -39,31 +39,31 @@ EVEX 行写死了 `zmm`，注释说明是为「避免 128/256 位首匹配落到
 | `{evex} vpclmulqdq ymm0, ymm1, ymm2, 3` | `62 F3 75 28 44 C2 03` | **拒收** |
 | `vpclmulqdq zmm0, zmm1, zmm2, 3` | `62 F3 75 48 44 C2 03` | 同 NASM |
 
-SDM 的 `VPCLMULQDQ` EVEX 形式覆盖 128/256/512 位；128/256 位需要
-`AVX512VL`，512 位只需 `AVX512F`。同族的 VAES 已用一条
-`vzx,vzx,vzx/mvzx` 的 EVEX 行覆盖三种宽度，靠「VEX 行在前」保证默认
-128/256 走 VEX，靠 `{evex}` 装饰符选 EVEX；`vpclmulqdq` 的建模与之
-不一致。
+SDM 的 `VPCLMULQDQ` EVEX 形式覆盖 128/256/512 位；
+128/256 位需要 `AVX512VL`，512 位只需 `AVX512F`。
+同族的 VAES 已用一条 `vzx,vzx,vzx/mvzx` 的 EVEX 行覆盖三种宽度，
+靠「VEX 行在前」保证默认 128/256 走 VEX，
+靠 `{evex}` 装饰符选 EVEX；`vpclmulqdq` 的建模与之不一致。
 
 ## 2. 决策
 
-**D1 — 把 EVEX 行的操作数改为 `vzx,vzx,vzx/mvzx,imm8`。**
-编码规格保持 `EVEX.NDS.NM.66.0F3A:44/r+ib.TFV`，能力键保持
-`vpclmulqdq+avx512f`。128/256 位的 `AVX512VL` 门控由
-`lang_asm.c` 既有的 EVEX 宽度检查自动追加（`f->kind == 6 && !f->lig
-&& form_ll(...) < 2`），不在数据行重复声明。
+**D1 — 把 EVEX 行的操作数改为 `vzx,vzx,vzx/mvzx,imm8`。
+** 编码规格保持 `EVEX.NDS.NM.66.0F3A:44/r+ib.TFV`，
+能力键保持 `vpclmulqdq+avx512f`。
+128/256 位的 `AVX512VL` 门控由 `lang_asm.c` 既有的 EVEX
+宽度检查自动追加（`f->kind == 6 && !f->lig&& form_ll(...) < 2`），不在数据行重复声明。
 
-**D2 — 行序不变：VEX 行在前。** 无装饰符的 `xmm`/`ymm` 输入继续首匹配
-VEX 行，字节与长度都不变；`{evex}` 装饰符把匹配限定到 EVEX 行，得到
-128/256 位 EVEX。`zmm` 只能匹配 EVEX 行，行为不变。
+**D2 — 行序不变：VEX 行在前。** 无装饰符的 `xmm`/`ymm` 输入继续首匹配 VEX 行，
+字节与长度都不变；`{evex}` 装饰符把匹配限定到 EVEX 行，
+得到 128/256 位 EVEX。`zmm` 只能匹配 EVEX 行，行为不变。
 
-**D3 — 反汇编可解码，但不新增往返承诺。** 重新生成表后 EVEX 128/256 位
-自动可解码；反汇编文本与 VEX 版相同，重编会按默认选择落回 VEX。这属于
-`design-disassembler.md` §8 已登记的「同一文本对应两种编码、只认默认
-cpu 会选中的那条」边界，测试用 `no_rt` 只验解码。若要让反汇编输出
-`{evex}` 以保住字节往返，需要单独评估对所有 EVEX 短形式文本与 Golden
-的影响。矩阵新增 `tc257-*` 锁定 `{evex}` 三种宽度与内存形式的逐字节
-一致。
+**D3 — 反汇编可解码，但不新增往返承诺。
+** 重新生成表后 EVEX 128/256 位自动可解码；反汇编文本与 VEX 版相同，
+重编会按默认选择落回 VEX。这属于 `design-disassembler.md`
+§8 已登记的「同一文本对应两种编码、只认默认 cpu 会选中的那条」边界，
+测试用 `no_rt` 只验解码。若要让反汇编输出 `{evex}` 以保住字节往返，
+需要单独评估对所有 EVEX 短形式文本与 Golden 的影响。
+矩阵新增 `tc257-*` 锁定 `{evex}` 三种宽度与内存形式的逐字节一致。
 
 ## 3. 备选方案与否决理由
 
@@ -87,8 +87,8 @@ cpu 会选中的那条」边界，测试用 `no_rt` 只验解码。若要让反�
 **负面**
 
 - 语言可见行为增加（只增加接受面，不删旧写法）；
-- 反汇编能识别 EVEX 128/256，但文本与 VEX 相同，重编不会回到 EVEX；
-  既有解码输出不变。
+- 反汇编能识别 EVEX 128/256，
+  但文本与 VEX 相同，重编不会回到 EVEX；既有解码输出不变。
 
 ## 5. 复审触发条件
 
@@ -98,8 +98,8 @@ cpu 会选中的那条」边界，测试用 `no_rt` 只验解码。若要让反�
 
 ## 6. 依据
 
-- 现状：`tools/insns.dat` 的 `vpclmulqdq` 三条行（SSE/VEX/EVEX）与相邻
-  注释；VAES 的 `vzx` EVEX 行作为同构先例。
+- 现状：`tools/insns.dat` 的 `vpclmulqdq` 三条行（SSE/VEX/EVEX）
+  与相邻注释；VAES 的 `vzx` EVEX 行作为同构先例。
 - 取证：NASM 3.02 `-f bin`（`%TEMP%/tc257_probe/*.asm`，不入库），字节
   见 §1。
 - 验证位置：`tests/unit/test_lang_asm.c` 的 TC-045 段、

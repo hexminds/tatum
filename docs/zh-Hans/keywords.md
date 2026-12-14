@@ -830,11 +830,11 @@ tatum [options] <input>
 
 命令行与配置文件的错误已收进统一诊断系统（ADR-0056 D5），都带稳定错误码（码表见 [`diagnostics.md`](./diagnostics.md)）：
 
-- **无文件上下文**（选项与用法错误）：`tatum: error[CL005]: duplicate
-  output option`，随后打印用法摘要，退出码 2。
-- **有文件上下文**（配置文件内容非法）：`config.jsonc:3: error[CL013]:
-  unknown key 'bogus'`。**不再带 `tatum: ` 前缀**——它与源文件诊断同属
-  「某个文件里的问题」，位置已经指明了主体。
+- **无文件上下文**（选项与用法错误）：
+  `tatum: error[CL005]: duplicateoutput option`，随后打印用法摘要，退出码 2。
+- **有文件上下文**（配置文件内容非法）：
+  `config.jsonc:3: error[CL013]:unknown key 'bogus'`。
+  **不再带 `tatum: ` 前缀**——它与源文件诊断同属「某个文件里的问题」，位置已经指明了主体。
 - 退出码不变：用法错误与配置文件错误仍是 `2`，源文件诊断仍是 `1`。
 
 ### 7.4 tatum-link 选项

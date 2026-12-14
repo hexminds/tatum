@@ -30,8 +30,7 @@ Confirmed（2026-12-01 用户确认「按方案全做」；ADR-0159 已置 Accep
    - AMX-MOVRS：`tileloaddrs`、`tileloaddrst1`。
 4. 新增能力键 `amx-tile`、`amx-int8`、`amx-bf16`、`amx-fp16`、`amx-fp8`、
    `amx-transpose`、`amx-movrs`，`sapphirerapids` 挂前三者。
-5. 生成器与编码器的基础设施：VEX 接受 `B64` 与 `M5`/`M6`；新增 `R0` 形式旗标；
-   新增 `OPF_SIB` 与强制 SIB 的地址分支；反汇编渲染 tmm 与 MAP5。
+5. 生成器与编码器的基础设施：VEX 接受 `B64` 与 `M5`/`M6`；新增 `R0` 形式旗标；新增 `OPF_SIB` 与强制 SIB 的地址分支；反汇编渲染 tmm 与 MAP5。
 
 不做 AMX-COMPLEX（NASM 3.02 不认）、不按代号推断 FP16/FP8 的型号归属。
 
@@ -46,9 +45,7 @@ Confirmed（2026-12-01 用户确认「按方案全做」；ADR-0159 已置 Accep
 
 ## 变更级别与理由
 
-L2：新增一个寄存器类、两个类型词、25 个语言可见形式、7 个能力键，并首次让 VEX
-使用 MAP5 与 64 位独占旗标；改变生成物与能力闭包。按 `change-control.md` §1 必须有
-Accepted 的 ADR。既有指令字节、公共 API、CLI 契约与诊断码不变。
+L2：新增一个寄存器类、两个类型词、25 个语言可见形式、7 个能力键，并首次让 VEX 使用 MAP5 与 64 位独占旗标；改变生成物与能力闭包。按 `change-control.md` §1 必须有 Accepted 的 ADR。既有指令字节、公共 API、CLI 契约与诊断码不变。
 
 ## 设计方案（编码前必填）
 
@@ -74,23 +71,17 @@ Accepted 的 ADR。既有指令字节、公共 API、CLI 契约与诊断码不�
      `docs/plan/roadmap.md`、`docs/development-status.md`、
      `docs/development-log.md`、审计报告、本卡、交接记录。
 2. **取向**
-   - 25 条全部复用既有 `VEX` 编码路径；3 操作数形式用既有 `NDS3` 角色
-     （`reg`=op0、`rm`=op1、`vvvv`=op2），`tilestored` 用既有 `/s`，`tilerelease`
-     用既有 `void` + `/n`。
+   - 25 条全部复用既有 `VEX` 编码路径；3 操作数形式用既有 `NDS3` 角色（`reg`=op0、`rm`=op1、`vvvv`=op2），`tilestored` 用既有 `/s`，`tilerelease` 用既有 `void` + `/n`。
    - 新增的只有三处：`tmm` 寄存器类、`m512sib` 的强制 SIB、`tilezero` 的 `R0`。
-   - 强制 SIB 通过在地址编码里置 `has_sib=true` 并允许无变址（index=4）实现，
-     比例与位移继续走既有逻辑（SDM 允许两者）。
+   - 强制 SIB 通过在地址编码里置 `has_sib=true` 并允许无变址（index=4）实现，比例与位移继续走既有逻辑（SDM 允许两者）。
    - `m512sib` 不输出宽度关键字，反汇编渲染裸 `[mem]`。
 3. **兼容性与影响面**
    - 只追加数据与词汇；既有助记符、形式、字节、诊断码不变。
    - `TYPE_WORDS`、`RegDef` 追加在末尾，既有枚举值与生成索引不位移。
    - `FLAGS` 增加 `B64`/`R0`：`B64` 只影响显式标注的行；`R0` 只影响本批一行。
    - 能力键 87→94（仍在 128 位上限内）；既有型号闭包不变。
-   - 生成物：助记符 1658→1683、形式 3459→3484、类型词 89→91、能力键 87→94，
-     `insns.dat` 行数以实测为准。
-4. **被否决的方案与理由**：见 ADR-0159 §4——复用 `k`/`mm`、用 VSIB、新编码种类、
-   新 `NDS4` 角色、`FIXED` 表达 `tilerelease`、`/0` 表达 `tilezero`、
-   照 NASM 的 `[rsp+rbx]`、按代号挂型号、本批做 AMX-COMPLEX。
+   - 生成物：助记符 1658→1683、形式 3459→3484、类型词 89→91、能力键 87→94，`insns.dat` 行数以实测为准。
+4. **被否决的方案与理由**：见 ADR-0159 §4——复用 `k`/`mm`、用 VSIB、新编码种类、新 `NDS4` 角色、`FIXED` 表达 `tilerelease`、`/0` 表达 `tilezero`、照 NASM 的 `[rsp+rbx]`、按代号挂型号、本批做 AMX-COMPLEX。
 5. **验证方式**
    - 期望字节来源：ADR-0159 §2 的 NASM 3.02 表；iced-x86 1.22 的 `Code` 4224–4235。
    - 单测正例：25 助记符各一条 + `tmm7`、`[r8+r9]`、`[rax]`、`[rax+rbx*2]`、
@@ -150,8 +141,7 @@ Accepted 的 ADR。既有指令字节、公共 API、CLI 契约与诊断码不�
 
 ### 绿阶段
 
-- 加寄存器、两个类型词、三处基础设施与 25 行数据；重新生成两个头文件；
-  `python tools/check_insn_tables.py` 通过。
+- 加寄存器、两个类型词、三处基础设施与 25 行数据；重新生成两个头文件；`python tools/check_insn_tables.py` 通过。
 
 ### 验证
 
@@ -172,22 +162,14 @@ Accepted 的 ADR。既有指令字节、公共 API、CLI 契约与诊断码不�
 
 ## 实际改动 / 偏离项
 
-- **实施修正 1（tilerelease）**：方案写 `VEX.L0.NP.0F38:49/n`，但实测字节
-  `C4 E2 78 49 C0` 含固定 ModRM `C0`，纯 `/n` 只发 4 字节。实现改为
-  `/n.R0`，并把 `R0` 语义扩展为「`mod=11`、`rm=0`、`reg`=op0（无操作数时为 0）」；
-  ADR-0159 D3/D4 已同步订正。
-- **实施修正 2（VEX B64 写法）**：方案说不写 `B64` 语法；数据行统一写
-  `VEX.B64.…`，并给生成器 VEX 规格加入 `B64`（仅 VEX 允许，XOP/EVEX 显式拒绝）。
+- **实施修正 1（tilerelease）**：方案写 `VEX.L0.NP.0F38:49/n`，但实测字节 `C4 E2 78 49 C0` 含固定 ModRM `C0`，纯 `/n` 只发 4 字节。实现改为 `/n.R0`，并把 `R0` 语义扩展为「`mod=11`、`rm=0`、`reg`=op0（无操作数时为 0）」；ADR-0159 D3/D4 已同步订正。
+- **实施修正 2（VEX B64 写法）**：方案说不写 `B64` 语法；数据行统一写 `VEX.B64.…`，并给生成器 VEX 规格加入 `B64`（仅 VEX 允许，XOP/EVEX 显式拒绝）。
 - **实施修正 3（xref 字母）**：TC 原文的 `- r`/`r -` 只适用于 2 操作数形式；
   实际按操作数逐位登记：`ldtilecfg r`、`sttilecfg w`、`tilezero w`、2 操作数 load
   `w r`、`tilestored w r`、`ttransposed w r`、3 操作数 `w r r`。
 - **测试期望订正**：`cpu sapphirerapids` 的第三条子族改用 `tdpbf16ps`（`amx-bf16`）——
   原写的 `t2rpntlvwz0` 属 `amx-transpose`，按 ADR D5 不挂 SPR；`cpu nehalem` 的
   诊断文案按形式自身键为 `requires AMX-INT8`（父键 `amx-tile` 只用于闭包）。
-- **白名单外文件**：新增 AS187 调用点使诊断覆盖率从 859/859 变为 860/860，
-  `tests/gen_diag_codes.py` 自动重写了 `docs/diagnostics.md`；`src/diag_codes_table.h`
-  内容未变。该文档不在原白名单内，属生成物同步。
+- **白名单外文件**：新增 AS187 调用点使诊断覆盖率从 859/859 变为 860/860，`tests/gen_diag_codes.py` 自动重写了 `docs/diagnostics.md`；`src/diag_codes_table.h` 内容未变。该文档不在原白名单内，属生成物同步。
 - **路径更正**：检查脚本实际位于 `tests/check_insn_tables.py`（非 `tools/`）。
-- 实测：`test_lang_asm` **12438**、`test_lang_disasm` **7397**；矩阵 **1197**
-  条（1173 条逐字节相同、EXPECT 不符 0）；审计 1231 成功 / 47 候选 / 599 未定；
-  Debug/Release 各 **284/284**；生成物 1683 助记符 / 3484 形式 / 94 键 / 212 寄存器。
+- 实测：`test_lang_asm` **12438**、`test_lang_disasm` **7397**；矩阵 **1197** 条（1173 条逐字节相同、EXPECT 不符 0）；审计 1231 成功 / 47 候选 / 599 未定；Debug/Release 各 **284/284**；生成物 1683 助记符 / 3484 形式 / 94 键 / 212 寄存器。

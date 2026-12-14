@@ -17,11 +17,8 @@ related_inv: [INV-01, INV-02, INV-03, INV-05, INV-06]
 
 - `tatum -f omf --syntax nasm` 接受 `common name size[:align]` 并写出
   `COMDEF(0xB0)`；引用公共符号的 16 位偏移与 `SEG` 走外部索引空间。
-- `tatum-link` 解析 `COMDEF`：同一名字多个公共声明取最大 size 与最严
-  对齐；真实定义（`PUBDEF`）优先；布局前把仍为公共的符号分配进专用
-  BSS 输出节 `.common`。
-- 非公共输入字节零变化；`.COM` 因多出 `.common` 节仍按单节约束报
-  `LK028`。
+- `tatum-link` 解析 `COMDEF`：同一名字多个公共声明取最大 size 与最严对齐；真实定义（`PUBDEF`）优先；布局前把仍为公共的符号分配进专用 BSS 输出节 `.common`。
+- 非公共输入字节零变化；`.COM` 因多出 `.common` 节仍按单节约束报 `LK028`。
 
 ## 依据
 
@@ -33,8 +30,7 @@ related_inv: [INV-01, INV-02, INV-03, INV-05, INV-06]
 
 ## 变更级别与理由
 
-L2：新增语言可见的 `common` 声明与链接期公共区分配，属新编码种类与
-链接行为；按 `change-control.md` §1 需 `Accepted` ADR（ADR-0223 D11）。
+L2：新增语言可见的 `common` 声明与链接期公共区分配，属新编码种类与链接行为；按 `change-control.md` §1 需 `Accepted` ADR（ADR-0223 D11）。
 
 ## 设计方案（编码前必填）
 
@@ -61,34 +57,23 @@ L2：新增语言可见的 `common` 声明与链接期公共区分配，属新�
 
 ### 2. 取向
 
-- 组装器只服务 16 位近模型：`size` 取 1..65535，`align` 默认 1、必须是
-  2 的幂且 `size % align == 0`（NASM 对非整除会静默截断，本仓报
-  `AS285`）。编码用 NASM 实测的 `0x61`（near + 对齐字节）；
-  `data type 0x62`（NASM `common x 4:0`）不支持，链接侧报 `LK025`。
-- 外部索引空间固定「先全部 EXTDEF、后全部 COMDEF」，与符号声明顺序
-  无关；`FIXUPP` 的 target 沿用合并序号，公共符号按外部目标（0x56）。
-- 链接器把公共符号登记为「未定义 + common + size/align」，不在解析时
-  分配；所有输入读完后、布局前统一分配，才能实现取最大/真实定义优先。
-- `.common` 是专用 BSS 输出节（paragraph 对齐），追加在所有输入节之后；
-  公共块按各自对齐占位，符号值 = 节内偏移。未引用公共照常分配。
+- 组装器只服务 16 位近模型：`size` 取 1..65535，`align` 默认 1、必须是 2 的幂且 `size % align == 0`（NASM 对非整除会静默截断，本仓报 `AS285`）。编码用 NASM 实测的 `0x61`（near + 对齐字节）；`data type 0x62`（NASM `common x 4:0`）不支持，链接侧报 `LK025`。
+- 外部索引空间固定「先全部 EXTDEF、后全部 COMDEF」，与符号声明顺序无关；`FIXUPP` 的 target 沿用合并序号，公共符号按外部目标（0x56）。
+- 链接器把公共符号登记为「未定义 + common + size/align」，不在解析时分配；所有输入读完后、布局前统一分配，才能实现取最大/真实定义优先。
+- `.common` 是专用 BSS 输出节（paragraph 对齐），追加在所有输入节之后；公共块按各自对齐占位，符号值 = 节内偏移。未引用公共照常分配。
 
 ### 3. 兼容性与影响面
 
 - 不含 `common` 的输入：EXDEF 集合与顺序不变，字节零变化。
-- `.common` 是新输出节：含公共的 MZ 段序/镜像长度/`SS` 会变化，属预期；
-  `.COM` 多节时报 `LK028`。
+- `.common` 是新输出节：含公共的 MZ 段序/镜像长度/`SS` 会变化，属预期；`.COM` 多节时报 `LK028`。
 - `LK025` 文案变化会影响 `docs/diagnostics.md` 生成物；`AS285` 新增一条。
-- 公共符号的 16 位偏移以 `.common` 为 frame；需要访问公共区的程序必须
-  用 `seg <common>` 装载 `.common` 段（不做自动并入 DGROUP）。
+- 公共符号的 16 位偏移以 `.common` 为 frame；需要访问公共区的程序必须用 `seg <common>` 装载 `.common` 段（不做自动并入 DGROUP）。
 
 ### 4. 被否决的方案与理由
 
-- 解析时立即分配（ELF/COFF 现有做法）：无法取多个 `COMDEF` 的最大
-  size/对齐，也无法让后到的真实定义替换公共区。
-- 把公共塞进现有 `.bss`：`.bss` 可能不存在，且用户 `.bss` 不一定在
-  DGROUP；隐式并入会改变既有节语义。
-- 复刻 NASM 的非整除截断与 `:0` far common：静默丢字节，且 16 位近
-  模型用不到 far；报错更安全。
+- 解析时立即分配（ELF/COFF 现有做法）：无法取多个 `COMDEF` 的最大 size/对齐，也无法让后到的真实定义替换公共区。
+- 把公共塞进现有 `.bss`：`.bss` 可能不存在，且用户 `.bss` 不一定在 DGROUP；隐式并入会改变既有节语义。
+- 复刻 NASM 的非整除截断与 `:0` far common：静默丢字节，且 16 位近模型用不到 far；报错更安全。
 - 用固定 `0x8E` 当 COMDEF：与 NASM 3.02 实测不符，`0x8E` 不是 COMDEF。
 
 ### 5. 验证方式
@@ -96,11 +81,8 @@ L2：新增语言可见的 `common` 声明与链接期公共区分配，属新�
 - `test_lang_omf`：构造含 common 的 `LangObj`，断言 `COMDEF` 记录体
   `01 78 00 61 08 02`（`common x 16:2`）、无 `EXTDEF`、`FIXUPP` 目标
   为 0x56 + 合并索引；EXTDEF 与 COMDEF 混排时索引先 EXTDEF 后 COMDEF。
-- `test_link_omf`：两个模块同 name 公共（8/4 与 16/8）合并为 16/8；
-  布局后 `.common` 大小 16、符号偏移 0、重定位回填 0；真实定义模块
-  覆盖公共后不再建 `.common`；`.COM` 报 `LK028`。
-- `dos_omf_e2e.py`：新夹具用 tatum 与 `nasm -f obj` 各汇编一次，链接
-  后核对 MZ 头与镜像；断言 `COMDEF` 记录存在。
+- `test_link_omf`：两个模块同 name 公共（8/4 与 16/8）合并为 16/8；布局后 `.common` 大小 16、符号偏移 0、重定位回填 0；真实定义模块覆盖公共后不再建 `.common`；`.COM` 报 `LK028`。
+- `dos_omf_e2e.py`：新夹具用 tatum 与 `nasm -f obj` 各汇编一次，链接后核对 MZ 头与镜像；断言 `COMDEF` 记录存在。
 - 全量 Debug/Release ctest 与文档门禁。
 
 ## 白名单
@@ -121,11 +103,9 @@ L2：新增语言可见的 `common` 声明与链接期公共区分配，属新�
 
 ## 风险
 
-- 外部索引空间次序错位会让 FIXUPP 指向错符号；用「先 extern 后
-  common」与 NASM 产物互操作双重覆盖。
+- 外部索引空间次序错位会让 FIXUPP 指向错符号；用「先 extern 后 common」与 NASM 产物互操作双重覆盖。
 - `.common` 作为新节改变 MZ 布局；e2e 断言镜像长度与段号需按新节序。
-- 公共符号与真实定义同名时若未清除 common 标记，会重复占位；单元
-  用例双向覆盖（先公共后定义、先定义后公共）。
+- 公共符号与真实定义同名时若未清除 common 标记，会重复占位；单元用例双向覆盖（先公共后定义、先定义后公共）。
 
 ## DoD
 
@@ -139,11 +119,8 @@ L2：新增语言可见的 `common` 声明与链接期公共区分配，属新�
 
 ## 实际改动 / 偏离项（完成后填写）
 
-- 实际改动：按白名单全部落地；新增 `AS285`、`LK025` 文案调整、两个
-  e2e 夹具；NASM `-f obj` 的 PUBDEF/EXTDEF/COMDEF/LEDATA/FIXUPP 记录逐
-  字节一致。
-- 偏离项：实现先于测试写入，未单独记录“红”阶段失败数；后续正确性批次
-  仍先写失败测试。未做公共符号自动并入 DGROUP。
+- 实际改动：按白名单全部落地；新增 `AS285`、`LK025` 文案调整、两个 e2e 夹具；NASM `-f obj` 的 PUBDEF/EXTDEF/COMDEF/LEDATA/FIXUPP 记录逐字节一致。
+- 偏离项：实现先于测试写入，未单独记录“红”阶段失败数；后续正确性批次仍先写失败测试。未做公共符号自动并入 DGROUP。
 - 验证：`test_lang_omf` 79、`test_link_omf` 343、`dos_omf_e2e.py` 通过；
   Debug/Release ctest 各 304/304；check_docs、gen_test_docs --check、
   doc_version --check、check_context_budget（含 --boot）通过。

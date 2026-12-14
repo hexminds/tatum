@@ -14,17 +14,14 @@ related_inv: [INV-01, INV-02, INV-03, INV-04]
 
 ## 状态
 
-Draft（2026-12-02 起草，取向经用户选项卡片确认：R2OK 行标志 + 前缀替换；
-非 `add` 的 EGPR 统一报错）
-Confirmed（2026-12-02 用户确认「确认，开工」，ADR-0177 同时置 Accepted）
+Draft（2026-12-02 起草，取向经用户选项卡片确认：R2OK 行标志 + 前缀替换；非 `add` 的 EGPR 统一报错）Confirmed（2026-12-02 用户确认「确认，开工」，ADR-0177 同时置 Accepted）
 
 ## 目标
 
 按 ADR-0177 D1–D8 为 `add` 打通 REX2 前缀与 EGPR 自动选择：
 
 - 新增语句级 `{rex2}` 装饰符（两种位置、两种方言，与 `{evex}`/`{nf}` 互斥）；
-- `add {rex2} rax, rbx` = `D5 08 01 D8`，全部传统形状（寄存器/内存/立即数、
-  8/16/32/64 位、累加器与 `ibs`/`iz` 择优）自动复用既有形式选择；
+- `add {rex2} rax, rbx` = `D5 08 01 D8`，全部传统形状（寄存器/内存/立即数、8/16/32/64 位、累加器与 `ibs`/`iz` 择优）自动复用既有形式选择；
 - `add rax, r16` = `D5 48 01 C0`，修掉静默截断成 `r8` 的缺陷；
 - 反汇编通用 REX2（仅 map0）并输出可重编文本；
 - 未标 `R2OK` 的形式收到 EGPR 时报错，不再发 `r8` 的字节。
@@ -32,17 +29,14 @@ Confirmed（2026-12-02 用户确认「确认，开工」，ADR-0177 同时置 Ac
 ## 依据
 
 - 规范条款：`docs/charter.md` §5（INV-01–INV-04）
-- 设计章节：`docs/design-insn-tables.md`（编码种类、行序、寄存器门控）、
-  `docs/syntax-v0.1.md` §9（装饰符与偏离清单）
+- 设计章节：`docs/design-insn-tables.md`（编码种类、行序、寄存器门控）、`docs/syntax-v0.1.md` §9（装饰符与偏离清单）
 - ADR：ADR-0177（本批，须 Accepted）、ADR-0174 D7、ADR-0175 §6、
   ADR-0176 §6、ADR-0172（REX2 payload / EGPR）、ADR-0171（kind 12）
 - 取证：NASM 3.02 `-f bin` 实测（`temp/probe_rex2*.asm`，不入库）
 
 ## 变更级别与理由
 
-L2：新增用户可见装饰符 `{rex2}`、改变 EGPR 的编码结果（自动 REX2）并把
-非 `add` 的 EGPR 从静默错码改为报错；按 `change-control.md` §1 必须有
-Accepted 的 ADR。
+L2：新增用户可见装饰符 `{rex2}`、改变 EGPR 的编码结果（自动 REX2）并把非 `add` 的 EGPR 从静默错码改为报错；按 `change-control.md` §1 必须有 Accepted 的 ADR。
 
 ## 设计方案（编码前必填）
 
@@ -68,20 +62,17 @@ Accepted 的 ADR。
      `docs/comparison/nasm-insn-coverage-audit-2026-11.md`（数字口径）、
      `.ai/bug-log.md`（静默截断）与会话交接。
 2. **取向**
-   - REX2 视为前缀替换：同一传统形式，只换 `48/4C` 为 `D5 payload`；
-     形式数、助记符数、能力键数均不变。
+   - REX2 视为前缀替换：同一传统形式，只换 `48/4C` 为 `D5 payload`；形式数、助记符数、能力键数均不变。
    - 能力声明由数据行 `R2OK` 决定；`{rex2}`/EGPR 只在 `r2ok` 形式上可达。
    - payload 位序 `M0 R4 X4 B4 W R3 X3 B3`；66 在 `D5` 之前。
    - 反汇编本批只解 map0；`D5` + 0F 映射、`D5 00 50` 一类继续退 `db`。
 3. **兼容性与影响面**
-   - 无装饰符、无 EGPR 的既有源码字节零变化（`add rax, rbx` = `48 01 D8`；
-     传统 `mov`/`push` 等不变）。
+   - 无装饰符、无 EGPR 的既有源码字节零变化（`add rax, rbx` = `48 01 D8`；传统 `mov`/`push` 等不变）。
    - `InsnForm` 增字段 → 生成表整体重写；`lang_cpu_tables.h` 不变。
    - 审计模板不含 EGPR/REX2，候选与形式数预期不变；`--check` 必须一致。
    - 受影响旧路径：`emit_gpr_form()`、`parse_rex2()`、`render_kind4()`、
      `render_reg_or_mem()`；以全量 CTest 与 fuzz/往返兜底。
-4. **被否决的方案与理由**：见 ADR-0177 §4——复制 REX2 数据行、`R2OK`
-   全局化、EGPR 继续传统编码、反汇编不输出 `{rex2}`。
+4. **被否决的方案与理由**：见 ADR-0177 §4——复制 REX2 数据行、`R2OK` 全局化、EGPR 继续传统编码、反汇编不输出 `{rex2}`。
 5. **验证方式（用例名 + 期望值来源）**
    - 逐字节来源：NASM 3.02 实测表（ADR-0177 §2）：
      `tc239-rex2-basic`（`D5 08 01 D8`）、`tc239-rex2-egpr`（`D5 48 01 C0`）、
@@ -117,11 +108,8 @@ Accepted 的 ADR。
 - 实际改动与白名单一致；`add` 的 11 条传统行加 `R2OK`，形式数仍 3561。
 - 新增 `AS267`–`AS270`，诊断码 507→511，覆盖率 892/892。
 - 测试：`test_lang_asm` 13211、`test_lang_disasm` 8436；矩阵 1419（1368 `same`、不符 0）。
-- 偏离：ADR-0175 §6 的 `add rax, r16` 目标字节 `D5 18 03 C0` 与 NASM 3.02 /
-  tatum 的 `01/s` 行序不一致；按 ADR-0002 + ADR-0054 采用 `D5 48 01 C0`，
-  旧 ADR 冻结不改，差异记入 ADR-0177 §2 与本卡此节（AGENTS §10）。
-- 偏离：尾部 `{rex2}` 的诊断位置用助记符 `line/col`（INV-06 仍满足），
-  未把装饰符 token 位置穿透到匹配函数。
+- 偏离：ADR-0175 §6 的 `add rax, r16` 目标字节 `D5 18 03 C0` 与 NASM 3.02 / tatum 的 `01/s` 行序不一致；按 ADR-0002 + ADR-0054 采用 `D5 48 01 C0`，旧 ADR 冻结不改，差异记入 ADR-0177 §2 与本卡此节（AGENTS §10）。
+- 偏离：尾部 `{rex2}` 的诊断位置用助记符 `line/col`（INV-06 仍满足），未把装饰符 token 位置穿透到匹配函数。
 - 留白：M0=1 的 0F 映射 REX2、`mov`/`push`/`jmp` 族 REX2、EGPR 内存基址/变址。
 - 验证：Debug/Release CTest 各 284/284、0 warning；审计 1268/10/599 未变；
   `git diff --check` 干净。

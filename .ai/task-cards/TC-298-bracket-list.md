@@ -15,9 +15,7 @@ related_inv: [INV-01, INV-04, INV-06]
 
 ## 目标
 
-`--syntax=nasm` 下，`[list +]` / `[list -]` 控制后续源码行是否进入 `-l`
-清单；参数首字符非法或缺失报 `AS280`。默认方言、目标字节、符号区与
-统计不变。
+`--syntax=nasm` 下，`[list +]` / `[list -]` 控制后续源码行是否进入 `-l` 清单；参数首字符非法或缺失报 `AS280`。默认方言、目标字节、符号区与统计不变。
 
 ## 依据
 
@@ -27,16 +25,14 @@ related_inv: [INV-01, INV-04, INV-06]
 
 ## 变更级别与理由
 
-L2：新增 NASM 方言可见语法，并改变清单（`--list`）这一用户可见产物的
-内容；需 Accepted ADR（ADR-0210，2026-12-10 用户选定 `[list]`）。
+L2：新增 NASM 方言可见语法，并改变清单（`--list`）这一用户可见产物的内容；需 Accepted ADR（ADR-0210，2026-12-10 用户选定 `[list]`）。
 
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**：
    - `src/lang_asm_internal.h`：`Asm` 增加 `bool list_on`；`LstRec` 增加
      `bool listed`；声明 `asm_list()`。
-   - `src/lang_asm.c`：方括号白名单加入 `list`；`asm_stmt` 在语句开始时
-     把 `list_on` 写入 `r->listed`（两趟一致）；第二趟前重置。
+   - `src/lang_asm.c`：方括号白名单加入 `list`；`asm_stmt` 在语句开始时把 `list_on` 写入 `r->listed`（两趟一致）；第二趟前重置。
    - `src/lang_asm_directive.c`：新增 `asm_list()`（首字符判据、`AS280`）。
    - `src/lang_asm_output.c`：`asm_init` 置 `list_on = true`；
      `render_listing` 跳过 `!listed` 的行。
@@ -51,17 +47,11 @@ L2：新增 NASM 方言可见语法，并改变清单（`--list`）这一用户�
    - `docs/development-status.md`、`docs/development-log.md`、
      `.ai/handoff-practices.md`、`.ai/sessions/`、本卡。
 
-2. **取向**：不新增清单子系统。沿用 `LstRec`，只加一个布尔可见性字段；
-   指令在 `asm_stmt` 执行前采样状态，因此 `[list -]` 行可见、`[list +]`
-   行不可见，与 NASM 实测一致。参数只读首个记号的首字符，后缀忽略。
+2. **取向**：不新增清单子系统。沿用 `LstRec`，只加一个布尔可见性字段；指令在 `asm_stmt` 执行前采样状态，因此 `[list -]` 行可见、`[list +]` 行不可见，与 NASM 实测一致。参数只读首个记号的首字符，后缀忽略。
 
-3. **兼容性与影响面**：`[list]` 只出现在 `--syntax=nasm`；默认方言仍报
-   `AS165`。未使用 `[list]` 的源码清单输出零变化（`listed` 恒真）。
-   目标字节、CLI 选项、符号区、交叉引用与统计不变。新增一个诊断码改变
-   `docs/diagnostics.md` 与覆盖率统计。
+3. **兼容性与影响面**：`[list]` 只出现在 `--syntax=nasm`；默认方言仍报 `AS165`。未使用 `[list]` 的源码清单输出零变化（`listed` 恒真）。目标字节、CLI 选项、符号区、交叉引用与统计不变。新增一个诊断码改变 `docs/diagnostics.md` 与覆盖率统计。
 
-4. **被否决的方案与理由**：见 ADR-0210 §3（接受但不生效、严格参数、
-   跳过字节、复用 `AS277`）。
+4. **被否决的方案与理由**：见 ADR-0210 §3（接受但不生效、严格参数、跳过字节、复用 `AS277`）。
 
 5. **验证方式**：
    - 单元正例（NASM 3.02 实测）：`bits 16` + `db 1` + `[list -]` +
@@ -100,18 +90,15 @@ L2：新增 NASM 方言可见语法，并改变清单（`--list`）这一用户�
 
 - 新增/修改的测试：`test_lang_asm.c` 的清单段新增 `[list]` 子块；
   `nasm_syntax_matrix.py` 的 `bracket-list-*` 组。
-- 红阶段命令与预期失败：先加测试，运行 `test_lang_asm` 预期 `[list -]`
-  仍按 `AS277` 失败；矩阵 `bracket-list-*` 预期 `tatum_err`。
+- 红阶段命令与预期失败：先加测试，运行 `test_lang_asm` 预期 `[list -]` 仍按 `AS277` 失败；矩阵 `bracket-list-*` 预期 `tatum_err`。
 - 失败路径：缺参数、首字符非法、默认方言仍拒收。
 
 ## 验收
 
-- [x] 红阶段：先写测试并看到失败（`test_lang_asm` 7 条失败；矩阵子集
-      4 条不符）
+- [x] 红阶段：先写测试并看到失败（`test_lang_asm` 7 条失败；矩阵子集 4 条不符）
 - [x] 绿阶段：实现后相关测试全绿（`test_lang_asm` 14468 checks；
       矩阵全量 2195 条、不符 0）
-- [x] 按 `AGENTS.md` §2.2「编码器/词法/解析器/执行器核心代码」执行：
-      模块测试 + 完整 Debug/Release CTest（各 287/287）
+- [x] 按 `AGENTS.md` §2.2「编码器/词法/解析器/执行器核心代码」执行：模块测试 + 完整 Debug/Release CTest（各 287/287）
 - [x] `docs/diagnostics.md` 已由 `tests/gen_diag_codes.py` 重写
       （521 码 / 924 调用点）
 - [x] 矩阵 `bracket-list-*` 符合 EXPECT，`bracket-gap-list` 已删除
@@ -128,15 +115,12 @@ L2：新增 NASM 方言可见语法，并改变清单（`--list`）这一用户�
 ## 实际改动 / 偏离项（完成后填写）
 
 - `src/lang_asm_internal.h`：`LstRec.listed`、`Asm.list_on`、`asm_list` 声明。
-- `src/lang_asm.c`：白名单加 `list`；`asm_stmt` 在语句开始时采样
-  `list_on` 写入 `listed`；第二趟前重置。
+- `src/lang_asm.c`：白名单加 `list`；`asm_stmt` 在语句开始时采样 `list_on` 写入 `listed`；第二趟前重置。
 - `src/lang_asm_directive.c`：`asm_list()` 首字符判据，缺参/坏参报 `AS280`。
 - `src/lang_asm_output.c`：`asm_init` 置 `list_on = true`；
   `render_listing` 跳过 `!listed` 的行。
 - `src/diag_codes.def`：新增 `AS280`（521 码 / 924 调用点）。
-- 测试：`test_lang_asm` **14468** checks（红阶段 7 条失败）；矩阵
-  2189→**2195**（NASM 通过 2085、逐字节相同 2035、不符 0；新增 4 条
-  `same` + 3 条 `nasm_err`，删除 `bracket-gap-list`）。
+- 测试：`test_lang_asm` **14468** checks（红阶段 7 条失败）；矩阵 2189→**2195**（NASM 通过 2085、逐字节相同 2035、不符 0；新增 4 条 `same` + 3 条 `nasm_err`，删除 `bracket-gap-list`）。
 - 文档：新增 ADR-0210；ADR-0074 §4.2 拆出 `[list]` 已完成行，剩余
   `[map]`/`[warning]` 两条 gap；ADR README、status、log、handoff、session
   同步。

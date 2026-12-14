@@ -13,8 +13,7 @@ adr: ADR-0114
 
 ## 目标
 
-按 ADR-0114 给 `tatum-dbg` 增加条件断点 `C` 与写观察点 `M`，只改
-`src/dbg.c`，复用现有 `exec_*` 访问函数，不触碰执行引擎与白名单。
+按 ADR-0114 给 `tatum-dbg` 增加条件断点 `C` 与写观察点 `M`，只改 `src/dbg.c`，复用现有 `exec_*` 访问函数，不触碰执行引擎与白名单。
 
 ## 范围
 
@@ -31,11 +30,9 @@ adr: ADR-0114
 
 ## 测试计划（红阶段先写）
 
-1. `conditional_breakpoint_stops_only_when_true`：同一地址经过两次，
-   条件 `ax=0x1234` 只在第二次为真，断言只停一次且输出含条件原文。
+1. `conditional_breakpoint_stops_only_when_true`：同一地址经过两次，条件 `ax=0x1234` 只在第二次为真，断言只停一次且输出含条件原文。
 2. `conditional_breakpoint_flag_condition`：`zf=1` 条件在 `cmp` 后置位时停。
-3. `conditional_breakpoint_rejects_bad_expr`：未知寄存器、非法运算符、
-   非法地址均报 `DB004`，CPU 状态不变。
+3. `conditional_breakpoint_rejects_bad_expr`：未知寄存器、非法运算符、非法地址均报 `DB004`，CPU 状态不变。
 4. `watchpoint_stops_on_write`：`mov [0x200], ax` 写后停，输出
    `watchpoint at 0200`。
 5. `watchpoint_ignores_reads_only`：`mov ax, [0x200]` 不触发观察点。
@@ -52,16 +49,8 @@ adr: ADR-0114
 
 ## 实际改动 / 偏离项
 
-- `src/dbg.c` 是唯一源码改动：`Dbg` 增 `cbp`/`ncbp`/`wp`/`nwp`；
-  新增单比较解析/求值器、`cmd_cond_bp()`、`cmd_watch()`；`cmd_go()`
-  合并三类停止条件；帮助表与分派各加 `C`/`M` 两行。
-- `src/exec.{h,c}` 零改动，ADR-0112 白名单与零副作用纪律原样保持；
-  未新增诊断码，复用 `DB004`（调用点 839→848）。
-- 红阶段 8 条黑盒用例全红（其中一条假通过，补 `DB008` 断言纠正）；
-  绿阶段 `unit_tests_dbg.py` 62→70、`test_exec` 164 checks 不变、
-  双配置 CTest 各 284/284、构建零 warning。
-- 偏离测试计划：观察点用例的汇编序列从 moffs 形式（`A3`/`A1`，执行器
-  白名单不支持）改为 ModRM 形式（`C6`/`8A`）；「写回原值」用例的 `E`
-  预设移到 `A` 装配之后（重装配会清零 `mem`）。均属用例写法修正，
-  未改 ADR 决策。
+- `src/dbg.c` 是唯一源码改动：`Dbg` 增 `cbp`/`ncbp`/`wp`/`nwp`；新增单比较解析/求值器、`cmd_cond_bp()`、`cmd_watch()`；`cmd_go()` 合并三类停止条件；帮助表与分派各加 `C`/`M` 两行。
+- `src/exec.{h,c}` 零改动，ADR-0112 白名单与零副作用纪律原样保持；未新增诊断码，复用 `DB004`（调用点 839→848）。
+- 红阶段 8 条黑盒用例全红（其中一条假通过，补 `DB008` 断言纠正）；绿阶段 `unit_tests_dbg.py` 62→70、`test_exec` 164 checks 不变、双配置 CTest 各 284/284、构建零 warning。
+- 偏离测试计划：观察点用例的汇编序列从 moffs 形式（`A3`/`A1`，执行器白名单不支持）改为 ModRM 形式（`C6`/`8A`）；「写回原值」用例的 `E` 预设移到 `A` 装配之后（重装配会清零 `mem`）。均属用例写法修正，未改 ADR 决策。
 - 真终端回执与读观察点仍为遗留，见 status 未完成事项与 ADR-0114 §4。

@@ -23,8 +23,8 @@ NASM 3.02 的 `%use` 不是 `%include`：包源码编进二进制，`nasm_find_u
 
 ## 2. 实测事实（nasm 3.02）
 
-命令在 `temp/tc117/` 下跑过；`nasm -v` = `NASM version 3.02 compiled on
-Jun 28 2026`。取证脚本只读 NASM 源码，不修改它仓。
+命令在 `temp/tc117/` 下跑过；`nasm -v` =
+`NASM version 3.02 compiled onJun 28 2026`。取证脚本只读 NASM 源码，不修改它仓。
 
 ### 2.1 `%use` 与能力谓词
 

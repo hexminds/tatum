@@ -83,8 +83,8 @@ Tatum 的预处理器**一直**跟踪 `[bits]`（`track_bits()`，`%selbits()` �
 
 ### 2.4 `__?SECT?__` 只被**裸** `section` 宏更新
 
-standard.mac 里 `section`/`segment`/`absolute` 都是宏，宏体里 `%define
-__?SECT?__ [section %1]`；**方括号形式 `[section .rodata]` 不更新它**：
+standard.mac 里 `section`/`segment`/`absolute` 都是宏，
+宏体里 `%define__?SECT?__ [section %1]`；**方括号形式 `[section .rodata]` 不更新它**：
 
 ```
 %ifidn __?SECT?__, [section .text]   ; 初始为真

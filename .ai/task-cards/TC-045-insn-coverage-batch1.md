@@ -12,16 +12,11 @@ related_inv: [INV-01, INV-02]
 
 # TC-045 指令覆盖补口第一批
 
-> **定为 L1 的依据**（`change-control.md` §1）：全部是 `insns.dat` 第一层
-> 数据行 + `cpus.dat` 的 `[isa]` 追加，不改代码、不改编码规格。
-> NASM 缺口分析 T7「指令覆盖补口」的第一批。
+> **定为 L1 的依据**（`change-control.md` §1）：全部是 `insns.dat` 第一层数据行 + `cpus.dat` 的 `[isa]` 追加，不改代码、不改编码规格。NASM 缺口分析 T7「指令覆盖补口」的第一批。
 
 ## 起点
 
-`docs/comparison/nasm-gap-analysis-2026-11.md` §2.3 列了指令覆盖缺口（T7），
-当时判为「纯数据改动，可一张卡」。本批用探针把缺口量化：对 196 条候选写法
-在 `bits 16/32/64` 下逐条对拍 NASM 3.02，得 **118 个助记符缺失**，分八族。
-本批收其中最规整的四族（16 个助记符）。
+`docs/comparison/nasm-gap-analysis-2026-11.md` §2.3 列了指令覆盖缺口（T7），当时判为「纯数据改动，可一张卡」。本批用探针把缺口量化：对 196 条候选写法在 `bits 16/32/64` 下逐条对拍 NASM 3.02，得 **118 个助记符缺失**，分八族。本批收其中最规整的四族（16 个助记符）。
 
 ## 目标
 
@@ -35,8 +30,7 @@ related_inv: [INV-01, INV-02]
 ## 不变式
 
 1. **既有字节零变化**：只新增行，不改任何既有行的顺序或内容。
-2. 新增 `[isa]` 键 `pclmul`、`sha`、`adx` **追加在 `[isa]` 末尾**，
-   既有键的位序不变（`cpus.dat` 的硬约束）。
+2. 新增 `[isa]` 键 `pclmul`、`sha`、`adx` **追加在 `[isa]` 末尾**，既有键的位序不变（`cpus.dat` 的硬约束）。
 3. `adx` 的 parent 是 `bmi1`、`pclmul`/`sha` 的 parent 是 `aes`——都靠
    父级链累积，不新增机制。
 4. 不新增编码规格：`NDS`/`NDS3`/`NDD`、`L0`、`NP`、`+ib`、`/N` 全部已存在。
@@ -58,14 +52,11 @@ related_inv: [INV-01, INV-02]
 ## 验收
 
 - [x] 覆盖探针：这 16 个助记符全部由 `tatum_err` 转为 `same`。
-- [x] 整段对拍：`pclmulqdq`/`sha*`/`adcx`/`adox` 26 条 = 134 字节与 NASM
-      逐字节一致；BMI1 13 条 = 65 字节一致（含内存源与 `r8d`–`r10d`）。
-- [x] iced 回读：39 条全部解回同名助记符（`pclmulqdq` 按 imm8 bit0 展开成
-      `pclmullqlqdq`/`pclmulhqlqdq`，属解码器命名约定，加别名归一后一致）。
+- [x] 整段对拍：`pclmulqdq`/`sha*`/`adcx`/`adox` 26 条 = 134 字节与 NASM 逐字节一致；BMI1 13 条 = 65 字节一致（含内存源与 `r8d`–`r10d`）。
+- [x] iced 回读：39 条全部解回同名助记符（`pclmulqdq` 按 imm8 bit0 展开成 `pclmullqlqdq`/`pclmulhqlqdq`，属解码器命名约定，加别名归一后一致）。
 - [x] 五道文档门禁全绿（`check_doc_cpu_names` 46 isa keys / 152 names）。
 - [ ] Debug/Release 全量 ctest 全绿。
 
 ## 剩余缺口（下一批）
 
-系统/特权 35 条、CET 15 条、AVX-512 补口 20 条、3DNow! 24 条、
-x87 环境与 SSE 补充 12 条——共 102 条，另开卡。
+系统/特权 35 条、CET 15 条、AVX-512 补口 20 条、3DNow! 24 条、x87 环境与 SSE 补充 12 条——共 102 条，另开卡。

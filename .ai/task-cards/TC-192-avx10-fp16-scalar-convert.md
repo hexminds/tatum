@@ -34,9 +34,7 @@ Confirmed（2026-11-30，用户确认「全部 10 个」范围）
 
 ## 变更级别与理由
 
-L2：新增 10 个语言可见助记符与 20 个编码形式，改变 `insns.dat` 与
-生成物内容；按 `change-control.md` §1 与 ADR-0115 D5 须有 Accepted
-ADR。不改既有字节、公共 API、CLI 契约与诊断文案。
+L2：新增 10 个语言可见助记符与 20 个编码形式，改变 `insns.dat` 与生成物内容；按 `change-control.md` §1 与 ADR-0115 D5 须有 Accepted ADR。不改既有字节、公共 API、CLI 契约与诊断文案。
 
 ## 设计方案（编码前必填）
 
@@ -46,26 +44,15 @@ ADR。不改既有字节、公共 API、CLI 契约与诊断文案。
    - `src/lang_insn_tables.h`：仅重新生成。
    - `tests/unit/test_lang_asm.c`：20 个形式的期望字节、W0/W1、
      `m32!`/`m64!` 与 `r32`/`r64`、ER/SAE 正反例、门控与负例。
-   - `tests/unit/test_lang_disasm.c`：10 个助记符的 DecCase
-     （覆盖 W0/W1、寄存器/内存、装饰符代表）+ 整段往返。
+   - `tests/unit/test_lang_disasm.c`：10 个助记符的 DecCase（覆盖 W0/W1、寄存器/内存、装饰符代表）+ 整段往返。
    - `tests/compare_nasm/nasm_syntax_matrix.py`：约 20 条 `same`。
    - 文档：ADR-0135 与索引、`design-insn-tables.md`、`roadmap.md`、
      `development-status.md`、`development-log.md`、审计报告、本卡、
      交接记录。
-2. **取向**：复用既有 `vcvtsi2ss`/`vcvtss2si` 的写法——整数结果
-   转换一行 `r32,xmm/m16` 或 `r64,xmm/m16`，带 `.NM`；整数源转换
-   按 `m32!`/`m64!` 与 `r32`/`r64` 拆行，内存行带 `.T4`/`.T8`，
-   寄存器行不带元组。四个浮点互转用 `xmm,xmm,xmm/m16`（或 `/m32`、
-   `/m64`）。ER/SAE 按 ADR-0135 D1 表。不改 C 代码。
-3. **兼容性与影响面**：既有 2803 个形式与字节零变化；`[isa]` 仍为
-   71；反汇编按唯一数据源获得解码；新助记符与既有 `vcvtss*` 等
-   名字不冲突。
-4. **被否决的方案与理由**：见 ADR-0135 §3——`r32/m32` 合并、
-   整数结果不加 `NM`、统一 `SAE`、并入前序卡、新增标量内存类型词。
-5. **验证方式**：NASM 3.02 + iced-x86 1.22 实测字节（ADR-0135 §1）；
-   矩阵约 20 条；单测覆盖 20 个形式与负例；反汇编 10 条 DecCase +
-   往返；`check_insn_tables.py`；审计 `--check`；Debug/Release CTest
-   全绿、构建零 warning。
+2. **取向**：复用既有 `vcvtsi2ss`/`vcvtss2si` 的写法——整数结果转换一行 `r32,xmm/m16` 或 `r64,xmm/m16`，带 `.NM`；整数源转换按 `m32!`/`m64!` 与 `r32`/`r64` 拆行，内存行带 `.T4`/`.T8`，寄存器行不带元组。四个浮点互转用 `xmm,xmm,xmm/m16`（或 `/m32`、`/m64`）。ER/SAE 按 ADR-0135 D1 表。不改 C 代码。
+3. **兼容性与影响面**：既有 2803 个形式与字节零变化；`[isa]` 仍为 71；反汇编按唯一数据源获得解码；新助记符与既有 `vcvtss*` 等名字不冲突。
+4. **被否决的方案与理由**：见 ADR-0135 §3——`r32/m32` 合并、整数结果不加 `NM`、统一 `SAE`、并入前序卡、新增标量内存类型词。
+5. **验证方式**：NASM 3.02 + iced-x86 1.22 实测字节（ADR-0135 §1）；矩阵约 20 条；单测覆盖 20 个形式与负例；反汇编 10 条 DecCase + 往返；`check_insn_tables.py`；审计 `--check`；Debug/Release CTest 全绿、构建零 warning。
 
 ## 允许改动的文件（白名单）
 
@@ -90,8 +77,7 @@ ADR。不改既有字节、公共 API、CLI 契约与诊断文案。
 - 不得手改 `src/lang_insn_tables.h`；只能跑生成器。
 - 不得改既有形式的字节、行序与反汇编文本。
 - 不得给整数目的/源转换加掩码或漏掉 `.NM`。
-- 不得把 `vcvtsi2sh`/`vcvtusi2sh` 的内存与寄存器形式合并成
-  `r32/m32`（会破坏 ER 的内存源拒绝）。
+- 不得把 `vcvtsi2sh`/`vcvtusi2sh` 的内存与寄存器形式合并成 `r32/m32`（会破坏 ER 的内存源拒绝）。
 - 不得本批登记 BF16、NE-CONVERT 或 AVX10.2 专用项。
 - 不得为通过测试更新 Golden、放宽判据、删用例或跳过测试。
 - 未获提交授权不得提交；其余通用禁止项见 `AGENTS.md` §8。
@@ -104,12 +90,9 @@ ADR。不改既有字节、公共 API、CLI 契约与诊断文案。
     与 `r32`/`r64` 分行；`NM` 拒绝掩码；ER/SAE 正例与内存源拒绝；
     `vcvttsh2*` 只收裸 `{sae}`；`vcvtsh2ss`/`vcvtsh2sd` 只收裸
     `{sae}`；门控（`avx512fp16` 有、`icelake`/`zen4` 无）。
-  - `tests/unit/test_lang_disasm.c`：10 个助记符的 DecCase，
-    覆盖 W0/W1、寄存器/内存与装饰符代表；整段往返。
+  - `tests/unit/test_lang_disasm.c`：10 个助记符的 DecCase，覆盖 W0/W1、寄存器/内存与装饰符代表；整段往返。
   - `tests/compare_nasm/nasm_syntax_matrix.py`：约 20 条 `same`。
-- 红阶段命令与预期失败：先加矩阵与单测，跑
-  `ctest -C Release -R "nasm_syntax_matrix|test_lang_asm|test_lang_disasm"`，
-  预期新增助记符报 `AS121`、反汇编把 map 5/6 字节渲染成 `db`。
+- 红阶段命令与预期失败：先加矩阵与单测，跑 `ctest -C Release -R "nasm_syntax_matrix|test_lang_asm|test_lang_disasm"`，预期新增助记符报 `AS121`、反汇编把 map 5/6 字节渲染成 `db`。
 - 失败路径：
   - `vcvtsh2ss xmm0, xmm1, xmm2, {rn-sae}`（只收裸 `{sae}`）；
   - `vcvtss2sh xmm0, xmm1, xmm2, {sae}`（只收 ER）；
@@ -146,15 +129,11 @@ ADR。不改既有字节、公共 API、CLI 契约与诊断文案。
 
 ## 实际改动 / 偏离项（完成后填写）
 
-- 红阶段：`test_lang_asm` 30/10340 失败、`test_lang_disasm` 25/4062
-  失败（新增助记符报 `AS121`，反汇编无法解码 map 5/6 字节）。
+- 红阶段：`test_lang_asm` 30/10340 失败、`test_lang_disasm` 25/4062 失败（新增助记符报 `AS121`，反汇编无法解码 map 5/6 字节）。
 - 绿阶段：`tools/insns.dat` 追加 20 行、`tools/xref_access.dat` 追加
   10 条，`gen_insn_tables.py` 重生成 2823 形式 / 1381 助记符；
   `check_insn_tables.py` OK。
-- 偏离项：ADR-0135 D1 表初稿未显式写 `NDS`，但四个浮点互转的第二个
-  `xmm` 源经 `vvvv` 传递（NASM/iced 字节 P1 的 bit3 可证）。已把
-  ADR-0135 升到 0.3，在 D1 表与口径里补 `NDS`；数据行写
-  `EVEX.NDS.LIG...`。整数目的/源与 ADR 一致。
+- 偏离项：ADR-0135 D1 表初稿未显式写 `NDS`，但四个浮点互转的第二个 `xmm` 源经 `vvvv` 传递（NASM/iced 字节 P1 的 bit3 可证）。已把 ADR-0135 升到 0.3，在 D1 表与口径里补 `NDS`；数据行写 `EVEX.NDS.LIG...`。整数目的/源与 ADR 一致。
 - 验证：矩阵 672 条（652 NASM 通过、648 `same`、0 不符）；
   `test_lang_asm` 10370、`test_lang_disasm` 4191；
   审计 1065/213/599 且 `--check` 一致；Debug/Release CTest 各

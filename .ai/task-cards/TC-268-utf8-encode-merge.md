@@ -15,11 +15,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 目标
 
-`src/quote.c` 的 `utf8_encode(unsigned cp, unsigned char *o)` 与
-`src/lineedit.c` 的 `utf8_encode(uint32_t cp, char *out)` 是同一个
-「码点 -> UTF-8 字节」算法。只保留 `quote.c` 一份导出实现，`lineedit.c`
-改为调用它；字节生成规则、返回长度与边界码点（`<0x80`、`<0x800`、
-`<0x10000`、其余四字节）保持不变。
+`src/quote.c` 的 `utf8_encode(unsigned cp, unsigned char *o)` 与 `src/lineedit.c` 的 `utf8_encode(uint32_t cp, char *out)` 是同一个「码点 -> UTF-8 字节」算法。只保留 `quote.c` 一份导出实现，`lineedit.c` 改为调用它；字节生成规则、返回长度与边界码点（`<0x80`、`<0x800`、`<0x10000`、其余四字节）保持不变。
 
 ## 依据
 
@@ -44,12 +40,8 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ### 2. 取向
 
-- 共享实现对**已校验**的码点编码，不做代理区/超范围判断——这些判断
-  原本就在 `quote_decode` 里、位于编码之前；`lineedit` 的调用点也只喂
-  已解码的合法码点。
-- 放在 `quote.c` 而不是 `strutil.c`：`lineedit` 已经只依赖标准库与
-  `lineedit.h`，引 `quote.h` 不引入新依赖；`quote` 本来就是码点/转义
-  语义的归属地。
+- 共享实现对**已校验**的码点编码，不做代理区/超范围判断——这些判断原本就在 `quote_decode` 里、位于编码之前；`lineedit` 的调用点也只喂已解码的合法码点。
+- 放在 `quote.c` 而不是 `strutil.c`：`lineedit` 已经只依赖标准库与 `lineedit.h`，引 `quote.h` 不引入新依赖；`quote` 本来就是码点/转义语义的归属地。
 
 ### 3. 兼容性与影响面
 
@@ -58,12 +50,9 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ### 4. 被否决的方案
 
-- **放到 `strutil.c`**：会扩大 `strutil` 的职责（它只有字符串缓冲区与
-  基础字符串工具），否决。
-- **在 `lineedit.c` 保留一份但用宏开关选实现**：两份实现仍存在，与
-  目标相反，否决。
-- **改成 `char *` 签名**：`quote.c` 内部按无符号字节写位掩码，改成
-  `char *` 需要额外强转，反而更易出错，否决。
+- **放到 `strutil.c`**：会扩大 `strutil` 的职责（它只有字符串缓冲区与基础字符串工具），否决。
+- **在 `lineedit.c` 保留一份但用宏开关选实现**：两份实现仍存在，与目标相反，否决。
+- **改成 `char *` 签名**：`quote.c` 内部按无符号字节写位掩码，改成 `char *` 需要额外强转，反而更易出错，否决。
 
 ### 5. 验证方式
 

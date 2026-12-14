@@ -188,9 +188,9 @@ ADR-0013 / TC-012 落地后 `cs xlatb` 合法（`2E D7`），TC-013 把翻译器
 
 **BUG-016：disp16 被当有符号数校验（Tatum 缺陷，已修）**
 
-Tatum 拒收 `0x8000`–`0xFFFF` 的 16 位位移（`displacement 59510 out of range
-for disp16`），而 SDM 的 ModRM 表把 disp16 定义为**无符号** 16 位字段——
-`0xE876` 与 `-0x178A` 是同一串字节 `76 E8`。
+Tatum 拒收 `0x8000`–`0xFFFF` 的 16
+位位移（`displacement 59510 out of rangefor disp16`），
+而 SDM 的 ModRM 表把 disp16 定义为**无符号** 16 位字段——`0xE876` 与 `-0x178A` 是同一串字节 `76 E8`。
 
 危害远大于「报错」：它逼出了 `表-0xE000` 这类绕法，导致 **6 处表地址静默少 `0xE000`**（`INT 10h` 的模式表 `M5`/`M6`/`M7`、向量遍历 `M1`/`K7X`、`V1`）。字节级比对看不出任何异常（都是合法的 ModRM 位移），只有语义级对拍能抓到。修复见 TC-011（`98d7ebb`），另增 NASM 对拍 3 例防回归。
 
@@ -209,8 +209,8 @@ for disp16`），而 SDM 的 ModRM 表把 disp16 定义为**无符号** 16 位�
 | `cs: xlatb` | **报错**（`expected ':'`） | 不适用 | **报错** `label name 'cs' is a register`（TC-015 之后；此前静默编 `D7`） |
 | `XLAT CS:表` | 语法不同 | `2E D7` | 报错（`xlat` 期望 0 操作数） |
 
-NASM 对段超越有**两种**合法写法：前缀词 `cs xlatb` 与方括号内 `mov al, [cs:bx]`（实测前者 `2E D7`、后者 `2E 8A 07`）。Tatum 两条都支持，但分工明确：有显式操作数时写 `cs:[bx]`（`[cs:bx]` 报 `segment override must be written outside the
-brackets`），隐含内存访问的指令用**段前缀词**（ADR-0013，TC-012）。
+NASM 对段超越有**两种**合法写法：前缀词 `cs xlatb` 与方括号内 `mov al, [cs:bx]`（实测前者 `2E D7`、后者 `2E 8A 07`）。Tatum 两条都支持，但分工明确：
+有显式操作数时写 `cs:[bx]`（`[cs:bx]` 报 `segment override must be written outside thebrackets`），隐含内存访问的指令用**段前缀词**（ADR-0013，TC-012）。
 NASM 的前缀词还可以独占一行（`cs` 换行 `xlatb`，字节与 `cs xlatb` 完全相同）；Tatum 刻意不这样——前缀必须与指令同一语句，否则孤立前缀会粘到后面的任意字节上（`rep` 换行 `db 0x90` 在 NASM 里是 `F3 90`）。
 
 `cs: xlatb` 不是任何一家的合法写法——NASM 直接拒绝。Tatum 把它接受下来，是因为「`<标识符>:` = 标签定义」这条规则不看名字：`ax:`/`bx:`/`cs:`/`ds:` NASM 全部拒绝，Tatum 全部接受、不报错、不产生字节，而且定义出的 `cs` 标签**永远无法被引用**（操作数位置的 `cs` 仍解析为段寄存器）。
@@ -293,8 +293,8 @@ python tools/bios-port/verify_rom.py \
 
 ## 10. 原生编译（2026-12-01）
 
-在 `--syntax asm86 --compat asm86` 下，Tatum 可直接编译 `PCBIOS.ASM`，不再经
-`masm2tatum.py` 翻译：
+在 `--syntax asm86 --compat asm86` 下，
+Tatum 可直接编译 `PCBIOS.ASM`，不再经 `masm2tatum.py` 翻译：
 
 ```bash
 tatum --no-config --syntax asm86 --compat asm86 \
@@ -302,20 +302,20 @@ tatum --no-config --syntax asm86 --compat asm86 \
       -f bin temp/BIOS/PCBIOS.ASM -o temp/BIOS/pcbios.bin
 ```
 
-结果：产物 8192 字节，与 `BIOS_IBM5150_24APR81_5700051_U33.BIN` **逐字节一致**
-（差异 0），SHA-256 同为
+结果：产物 8192 字节，与 `BIOS_IBM5150_24APR81_5700051_U33.BIN`
+**逐字节一致**（差异 0），SHA-256 同为
 `A259306C47B43E14EF6378D7BDEFF67331A2519D363BC36B3F354BC91A6874C8`。
 
 原汇编器的编码偏好按 ADR-0162 D3 落在 `--compat asm86`，实现见 TC-222：
 
 - `op reg,reg` 方向位：目的/首操作数编进 `ModRM.reg`（`MOV BX,CX` → `8B D9`，
   `TEST AX,CX` → `85 C1`）；
-- 逻辑组 `AND/OR/XOR` 不用符号扩展的 `83`，一律 `81`；算术/比较组在数值
-  立即数放得下时用 `83`；AX 目的优先累加器短形（`CMP AX,20H` → `3D 20 00`）；
-- 前向普通 `JMP` 占 3 字节：同 PROC 段 `EB rel8 90`，跨段 `E9 rel16`；
-  显式 `JMP SHORT` 仍 2 字节；
-- 前向 `Jcc` 后紧跟引用同一目标的 `MOV reg,OFFSET` 时补 1 个 `nop`
-  （原 ROM 的 `0xDAB`）；
+- 逻辑组 `AND/OR/XOR` 不用符号扩展的 `83`，一律 `81`；算术/比较组在数值立即数放得下时用 `83`；
+  AX 目的优先累加器短形（`CMP AX,20H` → `3D 20 00`）；
+- 前向普通 `JMP` 占 3 字节：同 PROC 段 `EB rel8 90`，
+  跨段 `E9 rel16`；显式 `JMP SHORT` 仍 2 字节；
+- 前向 `Jcc` 后紧跟引用同一目标的 `MOV reg,OFFSET`
+  时补 1 个 `nop`（原 ROM 的 `0xDAB`）；
 - 裸数据符号及其 `符号+常量` 作内存操作数（`MOV AL,NEC_STATUS+3` → `A0 03 E0`）。
 
 `tools/bios-port/verify_native.py` 可复核长度、SHA-256 与首个差异偏移。

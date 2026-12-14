@@ -48,8 +48,8 @@ gs 2 5 s i386
 
 选数据列而不是硬编码 `code >= 4`：`code` 是**编码域**的编号，不是「引入世代」的表达。将来补 `fs`/`gs` 之外的东西（例如 32 位模式下 `ss` 的 `mov ss, ax` 特殊约束）时，数据列能继续用，硬编码不能。
 
-**D2（寄存器级门控放在匹配之前，文案统一）**：`enc_insn_db` 入口遍历操作数，命中 `op->kind == OP_REG && op->reg->cpu &&
-!cpu_has(a, op->reg->cpu)` 即报
+**D2（寄存器级门控放在匹配之前，文案统一）**：`enc_insn_db` 入口遍历操作数，
+命中 `op->kind == OP_REG && op->reg->cpu &&!cpu_has(a, op->reg->cpu)` 即报
 
 ```
 register '%s' requires 80386 or later

@@ -12,9 +12,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 # TC-138 -g 调试信息第二阶段：Mach-O 的 __debug_*（DWARF 2）
 
-> **L2**：扩 `-g` 到 macho32/macho64，参数化现有 `dwarf.c` 编码器、
-> 改 Mach-O 段映射与 CLI 格式白名单；必须先有 `Accepted` 的 ADR-0101。
-> 按 ADR-0101 D1/D2：本卡只做 Mach-O，win CodeView 归 TC-139。
+> **L2**：扩 `-g` 到 macho32/macho64，参数化现有 `dwarf.c` 编码器、改 Mach-O 段映射与 CLI 格式白名单；必须先有 `Accepted` 的 ADR-0101。按 ADR-0101 D1/D2：本卡只做 Mach-O，win CodeView 归 TC-139。
 
 ## 目标与取证事实
 
@@ -42,11 +40,8 @@ NASM 3.02 实测（2026-11-27，源 `temp/nasmdbg/a32.asm` / `a64.asm`）：
      `docs/comparison/nasm-gap-analysis-2026-11.md`、状态/编年、ADR 索引。
 
 2. **数据语义**
-   - Mach-O DWARF 2：CU 字符串属性用 `DW_FORM_strp` 指向 `__debug_str`；
-     `low_pc`/`high_pc` 与行表地址**不挂重定位**，直接写 `.text` 节内偏移
-     （NASM 实测 4 个 `__debug_*` 节 `nreloc` 全为 0，见 ADR-0101 D2 取证修正）。
-   - 行表仍只记产生字节的 span（`sp->len>0`），坐标经 `lang_srcmap_find()`
-     换源行，不新立位置判据。
+   - Mach-O DWARF 2：CU 字符串属性用 `DW_FORM_strp` 指向 `__debug_str`；`low_pc`/`high_pc` 与行表地址**不挂重定位**，直接写 `.text` 节内偏移（NASM 实测 4 个 `__debug_*` 节 `nreloc` 全为 0，见 ADR-0101 D2 取证修正）。
+   - 行表仍只记产生字节的 span（`sp->len>0`），坐标经 `lang_srcmap_find()` 换源行，不新立位置判据。
    - 不产 `__debug_aranges`；32/64 位地址宽度 4/8 字节。
 
 3. **错误与边界**
@@ -91,12 +86,6 @@ NASM 3.02 实测（2026-11-27，源 `temp/nasmdbg/a32.asm` / `a64.asm`）：
   ELF 字节零变化；`src/lang_obj.c` 给 `.debug_*` 特判 `__DWARF` 段 +
   `MACHO_S_ATTR_DEBUG`；`src/cli.c` 放开格式白名单、`src/lang_run.c` 按
   格式分派。
-- **取证修正**：初稿写「low_pc/high_pc 仍走重定位」，实测 NASM 4 节
-  nreloc 全 0、地址写节内偏移，改为不挂重定位（已记回 ADR-0101 D2）。
-- **集成坑**：`macho_section_names()` 的 `.debug_` 分支最初提前 `return`
-  跳过公共 `memcpy(sect, …)`，节名写成栈垃圾（源文件 UTF-16 片段）；
-  改为设 `is_debug` 标志走公共拷贝路径后修复。
-- **验证**：红阶段 5 例全红，绿阶段 14 例（含继承 ELF）全绿；同源码
-  ELF 行表 `pyelftools` 与 NASM 逐项一致；`unit_tests.py` 356→384
-  （与 TC-139 合计）；Debug/Release CTest 各 280/280；三判据与七道
-  门禁全绿。
+- **取证修正**：初稿写「low_pc/high_pc 仍走重定位」，实测 NASM 4 节 nreloc 全 0、地址写节内偏移，改为不挂重定位（已记回 ADR-0101 D2）。
+- **集成坑**：`macho_section_names()` 的 `.debug_` 分支最初提前 `return` 跳过公共 `memcpy(sect, …)`，节名写成栈垃圾（源文件 UTF-16 片段）；改为设 `is_debug` 标志走公共拷贝路径后修复。
+- **验证**：红阶段 5 例全红，绿阶段 14 例（含继承 ELF）全绿；同源码 ELF 行表 `pyelftools` 与 NASM 逐项一致；`unit_tests.py` 356→384（与 TC-139 合计）；Debug/Release CTest 各 280/280；三判据与七道门禁全绿。

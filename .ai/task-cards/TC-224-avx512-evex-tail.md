@@ -14,8 +14,7 @@ related_inv: [INV-01, INV-03, INV-04]
 
 ## 状态
 
-Confirmed（2026-12-01 用户经选项卡片选定「AVX-512 EVEX 尾差」；ADR-0164 已置
-Accepted，可以写实现代码）
+Confirmed（2026-12-01 用户经选项卡片选定「AVX-512 EVEX 尾差」；ADR-0164 已置 Accepted，可以写实现代码）
 
 ## 目标
 
@@ -37,9 +36,7 @@ Accepted，可以写实现代码）
 
 ## 变更级别与理由
 
-L2：改变既有助记符的可接受操作数形态（语言可见行为），并新增 4 个形式。
-既有字节、公共 API、CLI 契约与诊断码不变。按 `change-control.md` §1 必须有
-Accepted 的 ADR。
+L2：改变既有助记符的可接受操作数形态（语言可见行为），并新增 4 个形式。既有字节、公共 API、CLI 契约与诊断码不变。按 `change-control.md` §1 必须有 Accepted 的 ADR。
 
 ## 设计方案（编码前必填）
 
@@ -51,27 +48,21 @@ Accepted 的 ADR。
        的 `EVEX.NDS.W` 行（`.T16`）。
    - `tools/xref_access.dat`：`vpsraq - r -` → `- r r`。
    - `src/lang_insn_tables.h`：只跑 `python tools/gen_insn_tables.py`。
-   - `tests/unit/test_lang_asm.c`：16 条正例 + 负例；修正既有
-     「移位量仅 imm8」注释（计数源可为 `xmm/m128`，zmm 计数仍拒绝）。
+   - `tests/unit/test_lang_asm.c`：16 条正例 + 负例；修正既有「移位量仅 imm8」注释（计数源可为 `xmm/m128`，zmm 计数仍拒绝）。
    - `tests/unit/test_lang_disasm.c`：新形态 DecCase 与整段往返。
    - `tests/compare_nasm/nasm_syntax_matrix.py`：新增 `tc224-*`。
    - 文档：本 ADR、ADR 索引、`design-insn-tables.md`、`plan/roadmap.md`、
      `development-status.md`、`development-log.md`、审计报告、本卡、交接。
 2. **取向**
-   - 全部复用既有 EVEX + `NDS` + `TFV`/`T16` 路径，不新增编码种类、角色、
-     类型词、能力键或诊断码。
-   - 可变计数行放在 imm8 行之后：默认 xmm/ymm 三操作数仍先命中 VEX 行，
-     既有字节不变。
-   - `vpsraq xmm0, xmm1` 的两操作数简写依赖既有 NASM 方言「省略中位」规则
-     （`lang_asm.c` 的 `ol->n + 1` 分支），不改代码。
+   - 全部复用既有 EVEX + `NDS` + `TFV`/`T16` 路径，不新增编码种类、角色、类型词、能力键或诊断码。
+   - 可变计数行放在 imm8 行之后：默认 xmm/ymm 三操作数仍先命中 VEX 行，既有字节不变。
+   - `vpsraq xmm0, xmm1` 的两操作数简写依赖既有 NASM 方言「省略中位」规则（`lang_asm.c` 的 `ol->n + 1` 分支），不改代码。
 3. **兼容性与影响面**
    - 纯增量加放开：既有内存形态与 VEX 形态字节、诊断码、CLI 契约不变。
    - 生成物：形式 3499→**3503**、助记符 1692、能力键 97、类型词 91 不变；
      `insns.dat` 4256→**4260** 行。
    - 审计：候选 47→**44**、两侧成功 1231→**1234**（三条候选消失）。
-4. **被否决的方案与理由**：见 ADR-0164 §4——另加 `vzx,vzx` 行、
-   放开存储行、计数写成 `vzx/mvzx`/`.TFV`、加广播、顺带 APX/别名/数据声明、
-   跟随 NASM 怪例。
+4. **被否决的方案与理由**：见 ADR-0164 §4——另加 `vzx,vzx` 行、放开存储行、计数写成 `vzx/mvzx`/`.TFV`、加广播、顺带 APX/别名/数据声明、跟随 NASM 怪例。
 5. **验证方式**
    - 期望字节来源：ADR-0164 §2（NASM 3.02 实测 + `ndisasm` + SDM）。
    - 正例：16 条（含三种宽度、`{k}{z}`、`disp8×16`/`disp8×64`、两操作数简写）。
@@ -158,9 +149,7 @@ Accepted 的 ADR。
 - `tools/xref_access.dat`：`vpsraq - r -` → `- r r`。
 - `src/lang_insn_tables.h`：仅重新生成；助记符 1692、形式 3499→**3503**、
   能力键 97、类型词 91 不变。
-- 测试：`test_lang_asm` 12566→**12610**（16 条正例 + 5 条负例；订正既有
-  「移位量仅 imm8」注释）；`test_lang_disasm` 7397→**7583**（16 条 DecCase）；
-  矩阵新增 `tc224-*` 16 条，全 `same`。
+- 测试：`test_lang_asm` 12566→**12610**（16 条正例 + 5 条负例；订正既有「移位量仅 imm8」注释）；`test_lang_disasm` 7397→**7583**（16 条 DecCase）；矩阵新增 `tc224-*` 16 条，全 `same`。
 - 审计：候选 47→**44**、两侧成功 1231→**1234**、未定 599 不变；`--check`
   复现一致。
 - 文档：ADR-0164（0.1，Accepted）、ADR 索引 1.89→1.90、
@@ -174,7 +163,5 @@ Accepted 的 ADR。
 
 ### 偏离项
 
-- 无实现偏离。方案中的「两操作数简写自动生效」经实测成立：
-  `vpsraq xmm0, xmm1` 编出 `62 F1 FD 08 E2 C1`，与 NASM 一致。
-- `docs/design-insn-tables.md` 未改：本批全部复用既有 `NDS`/`TFV`/`T16`
-  路径，没有需要写入设计层的机制变化；ADR-0164 §2/§3 已记录行形态与判读。
+- 无实现偏离。方案中的「两操作数简写自动生效」经实测成立：`vpsraq xmm0, xmm1` 编出 `62 F1 FD 08 E2 C1`，与 NASM 一致。
+- `docs/design-insn-tables.md` 未改：本批全部复用既有 `NDS`/`TFV`/`T16` 路径，没有需要写入设计层的机制变化；ADR-0164 §2/§3 已记录行形态与判读。

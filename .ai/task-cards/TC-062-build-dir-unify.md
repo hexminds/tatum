@@ -12,37 +12,21 @@ related_inv: [INV-01]
 
 # TC-062 构建目录统一为仓库根 `build/`
 
-> **L1**：只改构建/测试工具链的**默认路径**与文档，不碰编译器选项、不改
-> CMake 配置、不改语言可见行为、不改变任何产物字节。用户 2026-11-20 指令：
-> 「以后编译目录使用 build 文件夹」。
+> **L1**：只改构建/测试工具链的**默认路径**与文档，不碰编译器选项、不改 CMake 配置、不改语言可见行为、不改变任何产物字节。用户 2026-11-20 指令：「以后编译目录使用 build 文件夹」。
 
 ## 背景
 
-`docs/operations.md` §2 一直把 `build/` 写成规范构建目录（首次配置
-`cmake -S . -B build`，手工命令 `cmake --build build --config Debug`），
-但 `tools/build.sh`（TC-052 引入）当时按本机两棵开发树固化成了
-`temp/build-v2`（Debug）/ `temp/build-rel`（Release）。结果是**文档与脚本
-各说一套**：照文档敲命令的人得到 `build/`，用脚本的人得到 `temp/build-*`，
-两边的产物互不可见；`tests/gen_test_report.py`、`bench_assemble.py` 的示例
-又跟着脚本走，进一步把 `temp/` 写进了正文。
+`docs/operations.md` §2 一直把 `build/` 写成规范构建目录（首次配置 `cmake -S . -B build`，手工命令 `cmake --build build --config Debug`），但 `tools/build.sh`（TC-052 引入）当时按本机两棵开发树固化成了 `temp/build-v2`（Debug）/ `temp/build-rel`（Release）。结果是**文档与脚本各说一套**：照文档敲命令的人得到 `build/`，用脚本的人得到 `temp/build-*`，两边的产物互不可见；`tests/gen_test_report.py`、`bench_assemble.py` 的示例又跟着脚本走，进一步把 `temp/` 写进了正文。
 
-同时 `build/` 里躺着 2026-11-15 配置、11-18 链接的旧产物（迁移期遗留），
-自动查找逻辑因此刻意把 `build*` 排在 `temp/build*` 之后，并靠「最近链接」
-兜底——那套优先级是为「`build/` 不可信」写的，现在前提反过来了。
+同时 `build/` 里躺着 2026-11-15 配置、11-18 链接的旧产物（迁移期遗留），自动查找逻辑因此刻意把 `build*` 排在 `temp/build*` 之后，并靠「最近链接」兜底——那套优先级是为「`build/` 不可信」写的，现在前提反过来了。
 
 ## 决定
 
-1. **唯一构建目录 = 仓库根的 `build/`**，Debug 与 Release 共用一棵树
-   （Windows 是 VS 多配置生成器，产物分落在 `bin/<Config>/` 与
-   `tests/unit/<Config>/`，`ctest` 必须带 `-C`）。不再按配置分树。
-2. **`temp/build*` 降级为历史留档**：不删（里面是旧实验的可对照产物），
-   但不再构建、不再作为默认值。
-3. **`tools/build.sh` 的 `-d` 保留**，语义从「按配置选哪棵树」变成「临时
-   换一棵树做试配置」；`-c both -d <dir>` 不再被拒（单棵树本来就装得下）。
-4. **自动查找反过来**：`tests/unit_tests.py` 把 `build/` 排在最前，
-   `temp/build*` 放后面；仍保留「取最近链接」的兜底，避免旧树抢先。
-5. **不动历史记录**：ADR、`docs/development-log.md`、`.ai/sessions/`、
-   已完成的任务卡里出现的 `temp/build-*` 是当时的实测环境，按项目惯例不改写。
+1. **唯一构建目录 = 仓库根的 `build/`**，Debug 与 Release 共用一棵树（Windows 是 VS 多配置生成器，产物分落在 `bin/<Config>/` 与 `tests/unit/<Config>/`，`ctest` 必须带 `-C`）。不再按配置分树。
+2. **`temp/build*` 降级为历史留档**：不删（里面是旧实验的可对照产物），但不再构建、不再作为默认值。
+3. **`tools/build.sh` 的 `-d` 保留**，语义从「按配置选哪棵树」变成「临时换一棵树做试配置」；`-c both -d <dir>` 不再被拒（单棵树本来就装得下）。
+4. **自动查找反过来**：`tests/unit_tests.py` 把 `build/` 排在最前，`temp/build*` 放后面；仍保留「取最近链接」的兜底，避免旧树抢先。
+5. **不动历史记录**：ADR、`docs/development-log.md`、`.ai/sessions/`、已完成的任务卡里出现的 `temp/build-*` 是当时的实测环境，按项目惯例不改写。
 
 ## 改动清单（白名单）
 
@@ -79,14 +63,7 @@ related_inv: [INV-01]
 
 ## 偏离项
 
-1. **没有另建 Release 树**：卡里写「Debug 与 Release 共用一棵」，落地就是
-   `build/` 一棵 VS 多配置树；`temp/build-v2`/`temp/build-rel` 原样留在盘上作
-   历史留档（未删除、未改名）——删除属于高危动作，且它们是旧实验的可对照产物。
-2. **`build/` 未清空重建**：原目录里是 2026-11-15 配置、11-18 链接的产物，缓存
-   的 `CMAKE_HOME_DIRECTORY` 已指向当前源码根，因此走原地增量重建（今天改动的
-   文件重编、其余复用），产物时间戳均为 2026-11-20 07:32/07:33。曾尝试把旧目录
-   整体重命名留档，被 Windows 拒绝（`Access denied`，无占用进程、ACL 正常），
-   于是改为原地重建；这条不影响结论，但记下来免得下次再试。
-3. **`-d` 的校验删掉了**：原先 `-c both -d <dir>` 直接报错（两配置需要各自的树），
-   单棵树之后这个组合合法，遂删除该校验，改为注释说明。
+1. **没有另建 Release 树**：卡里写「Debug 与 Release 共用一棵」，落地就是 `build/` 一棵 VS 多配置树；`temp/build-v2`/`temp/build-rel` 原样留在盘上作历史留档（未删除、未改名）——删除属于高危动作，且它们是旧实验的可对照产物。
+2. **`build/` 未清空重建**：原目录里是 2026-11-15 配置、11-18 链接的产物，缓存的 `CMAKE_HOME_DIRECTORY` 已指向当前源码根，因此走原地增量重建（今天改动的文件重编、其余复用），产物时间戳均为 2026-11-20 07:32/07:33。曾尝试把旧目录整体重命名留档，被 Windows 拒绝（`Access denied`，无占用进程、ACL 正常），于是改为原地重建；这条不影响结论，但记下来免得下次再试。
+3. **`-d` 的校验删掉了**：原先 `-c both -d <dir>` 直接报错（两配置需要各自的树），单棵树之后这个组合合法，遂删除该校验，改为注释说明。
 

@@ -32,9 +32,9 @@ source_of_truth: false
 2. **实际行为 = 表里第一个完全匹配者胜出。** `matches()` 只返回 `MERR_*` 或 `MOK_GOOD`（全有或全无）；`find_match()`（第 2932 行起）的比较是 `if (m > merr)`——**严格大于**，先到的匹配不会被同分者替换，且一旦 `MOK_GOOD` 立即 `break`。
 3. **NASM 真正的强项不是评分，是「尺寸约束求交 + 唯一性判定」。**`smsize = msize_mask` 之后逐操作数 `smsize &= isize[i]`，收尾要求 `is_power2(smsize)`：交集为空报 `MERR_OPSIZEMISMATCH`，**不唯一**报 `MERR_OPSIZEMISSING`。这就是「同分不许悄悄取首匹配」的真身——只不过它作用在**操作数尺寸**维度，不在模板维度。
 4. **行序契约靠注释人工维护，没有任何生成器校验。** `insns.dat` 用「must」「must be the last」的口气写了至少六处行序规定（第 22、286、340、1011、1259、1577 行），而且**多数是为反汇编的表遍历服务**，不是为编码。
-5. **NASM 把编码决策塞进了匹配层，并自认是 hack。** `jmp_match()` 的原文注释是 `/* This is a real hack. The jcc8 or jmp8 byte code must come
-   first. */`；rel8 是否可用取决于 `delta` 与 `calcsize_speculative()`
-   （复制指令、压住错误栈试算长度），第一趟对未知符号「乐观地」直接 `return MOK_GOOD`。这是「匹配与编码不分开」的**成本实证**。
+5. **NASM 把编码决策塞进了匹配层，并自认是 hack。** `jmp_match()` 的原文注释是
+   `/* This is a real hack. The jcc8 or jmp8 byte code must comefirst. */`；rel8 是否可用取决于 `delta` 与
+   `calcsize_speculative()`（复制指令、压住错误栈试算长度），第一趟对未知符号「乐观地」直接 `return MOK_GOOD`。这是「匹配与编码不分开」的**成本实证**。
 6. **长度优化是文件级多趟，与模板选择解耦。** `-Ox` 的定义是「minimize branch offsets and signed immediate bytes, overriding size specification unless the `strict` keyword has been used」；单条指令级**没有**「试编所有候选取最短」。
 
 一句话：该抄的是**求交、唯一性判定、分级错误码、择优与匹配解耦**；不该抄的是**评分**——它在 NASM 里是一段没人验证的预留枚举，抄过来等于给本仓加一套没有参照实现的打分层。
@@ -69,9 +69,9 @@ enum match_result {
 };
 ```
 
-两组注释各说明一件事：错误码**越具体越靠后**（可用于诊断优先级），成功码**从「什么都不是」到「完全匹配」递增**。另有一处痕迹：`/* Matching
-unconditionally OK */` 挂在 `MOK_FUZZY7` 上，而按语义它本该属于
-`MOK_GOOD`——这套刻度写到一半就没再动过（§2.3）。
+两组注释各说明一件事：错误码**越具体越靠后**（可用于诊断优先级），成功码**从「什么都不是」到「完全匹配」
+递增**。另有一处痕迹：`/* Matchingunconditionally OK */` 挂在 `MOK_FUZZY7` 上，
+而按语义它本该属于 `MOK_GOOD`——这套刻度写到一半就没再动过（§2.3）。
 
 ### 2.2 `find_match()`：首个 `MOK_GOOD` 立即胜出
 

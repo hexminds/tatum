@@ -55,8 +55,8 @@ NASM 3.02 产出 `26 8B 05`，与 `es:[di]` 同字节；Tatum 报 `AS029`（`seg
 - **D1 作用面**：只在 `--syntax=nasm` 下接受方括号内的段超越；Tatum 默认方言继续报 `AS029`，ADR-0009 §3 的刻意偏离对默认方言不变。
 - **D2 语法位置**：只认方括号内**首位**的「段寄存器 + 冒号」，剥掉后继续按既有地址表达式解析。`[bx+es:di]`、`[di:es]` 这类错位写法仍拒收（前者落到既有 `AS029`，后者落到地址表达式错误），与 NASM 的 `invalid segment override` 同为拒绝。
 - **D3 复用校验**：新增 `apply_seg_override()`，方括号外路径（`es:[bx]`）与括号内路径共用同一套检查——`reg_cpu_allows()` 的 cpu 层级、64 位只认 `fs`/`gs` 的 `AS056`、重复段超越的 `AS228`。不复制规则，避免两种写法的门控漂移。
-- **D4 冲突写法**：`[es:ds:di]` 与 `ds:[es:bx]` 在 Tatum 报 `AS228`（每条指令最多一个段超越）。NASM 的文案是 `conflicting segment
-  overrides`，语义相同，不新增诊断码。
+- **D4 冲突写法**：`[es:ds:di]` 与 `ds:[es:bx]` 在 Tatum 报 `AS228`（每条指令最多一个段超越）。
+  NASM 的文案是 `conflicting segmentoverrides`，语义相同，不新增诊断码。
 - **D5 长模式**：64 位下 `es:`/`cs:`/`ss:`/`ds:` 仍按 ADR-0031 D5 报 `AS056`，不跟随 NASM 照发无效前缀。`fs:`/`gs:` 正常接受。这是 ADR-0074 §4.2 明确登记的已知偏离，矩阵用 `gap:` 钉住。
 - **D6 诊断**：不新增诊断码；`AS029` / `AS056` / `AS228` 的文案与 Golden 不变。方括号内写法若在默认方言出现，`AS029` 的「写到方括号外」建议仍然成立。
 - **D7 编码**：不碰前缀发射。`op->seg` 由 `emit_seg_prefix()` 按既有顺序（rep/lock 之后、`0x66`/REX 之前）发出，16/32 位六个段全部可用。

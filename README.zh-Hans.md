@@ -19,22 +19,14 @@
 ![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.23-blue.svg)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
 
-Tatum 是一个用 C11 实现的 x86 汇编工具链：`tatum` 完成宏预处理、汇编、
-目标文件生成与反汇编，`tatum-dbg` 提供交互式前端，`tatum-link` 负责链接，
-`tatum-ar` 负责把 OMF 目标文件打成 Microsoft Library。不引入第三方运行时
-依赖，可在 Windows / Linux / macOS 上构建使用。设计目标是同一份源码在任何
-平台上产出同一份字节。
+Tatum 是一个用 C11 实现的 x86 汇编工具链：`tatum` 完成宏预处理、汇编、目标文件生成与反汇编，`tatum-dbg` 提供交互式前端，`tatum-link` 负责链接，`tatum-ar` 负责把 OMF 目标文件打成 Microsoft Library。不引入第三方运行时依赖，可在 Windows / Linux / macOS 上构建使用。设计目标是同一份源码在任何平台上产出同一份字节。
 
-> 设计取向：**语法清晰、行为可解释、易于扩展**。不追求与既有汇编器语法兼容，
-> 但提供可选的 NASM 方言（`--syntax nasm`），以逐字节对拍为判据。
+> 设计取向：**语法清晰、行为可解释、易于扩展**。不追求与既有汇编器语法兼容，但提供可选的 NASM 方言（`--syntax nasm`），以逐字节对拍为判据。
 
 - 版本：`0.1.0`（pre-1.0，命令行与目标文件细节仍可能调整）
-- 状态快照：2026-12-11 — 1870 个助记符 / 4240 个编码形式、8 种输出格式、
-  565 个带码诊断、CTest 308 项。当前进度见
-  [`docs/development-status.md`](docs/development-status.md)。
+- 状态快照：2026-12-11 — 1870 个助记符 / 4240 个编码形式、8 种输出格式、565 个带码诊断、CTest 308 项。当前进度见 [`docs/development-status.md`](docs/development-status.md)。
 - 文档中心：<https://tatum.hexminds.com>
-- 社区：见 [`COMMUNITY.md`](COMMUNITY.md)。首期只运营 GitHub Discussions/
-  Issues；当前不接收外部代码贡献，安全漏洞走私密报告。
+- 社区：见 [`COMMUNITY.md`](COMMUNITY.md)。首期只运营 GitHub Discussions/ Issues；当前不接收外部代码贡献，安全漏洞走私密报告。
 - 参与开发：先读 [`CONTRIBUTING.md`](CONTRIBUTING.md)、
   [`docs/onboarding/README.md`](docs/onboarding/README.md) 与
   [`docs/roles.md`](docs/roles.md)。外部开发者先确认许可与书面授权边界。
@@ -62,8 +54,7 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：`tatum` 完成宏预处�
 
 ## 快速开始
 
-环境要求：C 编译器（MSVC 2019+ / GCC 9+ / Clang 10+）、CMake ≥ 3.23、
-Python 3.9+（仅生成器与检查脚本，只用标准库）。
+环境要求：C 编译器（MSVC 2019+ / GCC 9+ / Clang 10+）、CMake ≥ 3.23、Python 3.9+（仅生成器与检查脚本，只用标准库）。
 
 ```sh
 # 统一入口：固化并行度、清理代理与 PYTHONPATH（推荐）
@@ -224,9 +215,7 @@ CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档由 `d
 
 1. 先读 [`AGENTS.md`](AGENTS.md)（协作契约、优先级、变更分级）与
    `docs/development-status.md`，再读最新交接 `.ai/sessions/`。
-2. 黄区及以上改动必须先有 `Accepted` 的 ADR 与 `status: Confirmed` 的
-   任务卡（`.ai/task-cards/TC-<三位>-<slug>.md`），卡内写清改动点、
-   取向、影响面、被否方案与验证方式。
+2. 黄区及以上改动必须先有 `Accepted` 的 ADR 与 `status: Confirmed` 的任务卡（`.ai/task-cards/TC-<三位>-<slug>.md`），卡内写清改动点、取向、影响面、被否方案与验证方式。
 3. 正确性相关改动先写失败测试；提交前跑构建、测试与七道门禁。
 4. 提交信息格式：`<type>(<scope>): <编号锚点> <描述>`，type 取
    `feat`/`fix`/`perf`/`refactor`/`test`/`docs`/`build`/`ci`/`chore` 等，
@@ -237,29 +226,17 @@ CI 在 Ubuntu 上跑 Debug/Release 双配置构建与全量 CTest；文档由 `d
 
 ## 已知限制
 
-- 链接器覆盖 PE32/PE32+、ELF32/ELF64、Mach-O 32/64、MZ EXE 与 `.COM`；
-  不做 `.reloc`/ASLR、增量链接、异常/展开表与调试信息生成。归档工具
-  `tatum-ar` 只处理 OMF 成员，不做 `u`/`q`/`s` 与 COFF/ELF/Mach-O 归档。
+- 链接器覆盖 PE32/PE32+、ELF32/ELF64、Mach-O 32/64、MZ EXE 与 `.COM`；不做 `.reloc`/ASLR、增量链接、异常/展开表与调试信息生成。归档工具 `tatum-ar` 只处理 OMF 成员，不做 `u`/`q`/`s` 与 COFF/ELF/Mach-O 归档。
 - 只有一档优化：`-O0` / `-O1` 被拒绝（`CL022`）。
-- 默认方言中 `;` 是同行语句分隔符而非注释，行注释用 `//` 或 `/* */`；
-  需要 NASM 习惯时用 `tatum --syntax nasm`（`tatum-dbg` 目前没有该选项）。
-- `--syntax nasm` 是逐字节对齐的方言，不是完整兼容层；刻意偏离见
-  [`docs/syntax-v0.1.md`](docs/syntax-v0.1.md) 与相关 ADR。
+- 默认方言中 `;` 是同行语句分隔符而非注释，行注释用 `//` 或 `/* */`；需要 NASM 习惯时用 `tatum --syntax nasm`（`tatum-dbg` 目前没有该选项）。
+- `--syntax nasm` 是逐字节对齐的方言，不是完整兼容层；刻意偏离见 [`docs/syntax-v0.1.md`](docs/syntax-v0.1.md) 与相关 ADR。
 - 反汇编只接受 flat binary，默认 16 位，需显式 `--disasm-bits 32|64`。
-- 未链接的 COFF 对象单独交给 `llvm-symbolizer` 只能得到 `??:0:0`（缺节基址），
-  经 `link.exe /DEBUG` 链接后可解析出源码行。
-- 调试信息的收口情况：`.file` aux 的文件名只有 18 字节，长路径会截断
-  （完整路径保留在 f3，见
-  [`ADR-0102`](docs/adr/0102-debug-consumer-compatibility.md) §6）；PDB 侧只用
-  `link.exe /DEBUG` + `llvm-symbolizer` 验证到「链接产物能读出源码行」，
-  尚未做 `llvm-pdbutil` 或调试器单步的深度核对。
+- 未链接的 COFF 对象单独交给 `llvm-symbolizer` 只能得到 `??:0:0`（缺节基址），经 `link.exe /DEBUG` 链接后可解析出源码行。
+- 调试信息的收口情况：`.file` aux 的文件名只有 18 字节，长路径会截断（完整路径保留在 f3，见 [`ADR-0102`](docs/adr/0102-debug-consumer-compatibility.md) §6）；PDB 侧只用 `link.exe /DEBUG` + `llvm-symbolizer` 验证到「链接产物能读出源码行」，尚未做 `llvm-pdbutil` 或调试器单步的深度核对。
 
 ## 许可
 
-Tatum 是**专有软件**，保留所有权利。仓库根目录的 [`LICENSE`](LICENSE) 是唯一的
-授权依据：除版权持有人另行签署的书面协议外，不授予使用、复制、修改、分发、
-再许可或出售本软件及其衍生作品的任何权利。许可咨询请联系
-Hexminds Corporation（北京海客汇智科技有限公司）。
+Tatum 是**专有软件**，保留所有权利。仓库根目录的 [`LICENSE`](LICENSE) 是唯一的授权依据：除版权持有人另行签署的书面协议外，不授予使用、复制、修改、分发、再许可或出售本软件及其衍生作品的任何权利。许可咨询请联系 Hexminds Corporation（北京海客汇智科技有限公司）。
 
 仓库内含两处第三方组件，按其自身许可授权，就这两处而言**优先于** `LICENSE`：
 

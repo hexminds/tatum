@@ -34,23 +34,18 @@ Confirmed（2026-11-30，用户确认「两张卡」方案）
 
 ## 变更级别与理由
 
-L2：新增 22 个语言可见助记符与 132 个编码形式，改变 `insns.dat` 与
-生成物内容；按 `change-control.md` §1 与 ADR-0115 D5 须有 Accepted
-ADR。不改既有字节、公共 API、CLI 契约与诊断文案。
+L2：新增 22 个语言可见助记符与 132 个编码形式，改变 `insns.dat` 与生成物内容；按 `change-control.md` §1 与 ADR-0115 D5 须有 Accepted ADR。不改既有字节、公共 API、CLI 契约与诊断文案。
 
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**
-   - `tools/insns.dat`：末尾按 ADR-0134 D1 追加 132 行；22 个助记符
-     每个 6 行（L0/L1/L2 非广播 + 三档广播）。
+   - `tools/insns.dat`：末尾按 ADR-0134 D1 追加 132 行；22 个助记符每个 6 行（L0/L1/L2 非广播 + 三档广播）。
    - `tools/gen_insn_tables.py`：`BCST_FLAGS` 增加 `BC32`（值 32），
      供 `m16bcst` 的 `{1to32}` 五条 512 位打包行使用；其余逻辑不变。
    - `tools/xref_access.dat`：追加 22 条 `- r`。
    - `src/lang_insn_tables.h`：仅重新生成。
-   - `tests/unit/test_lang_asm.c`：表驱动覆盖 132 个形式、广播 disp8、
-     高位寄存器、ER/SAE 正反例与门控负例。
-   - `tests/unit/test_lang_disasm.c`：每个助记符至少一条 DecCase
-     （覆盖 L0/L1/L2 与广播代表）+ 整段往返。
+   - `tests/unit/test_lang_asm.c`：表驱动覆盖 132 个形式、广播 disp8、高位寄存器、ER/SAE 正反例与门控负例。
+   - `tests/unit/test_lang_disasm.c`：每个助记符至少一条 DecCase（覆盖 L0/L1/L2 与广播代表）+ 整段往返。
    - `tests/compare_nasm/nasm_syntax_matrix.py`：约 60 条，NASM 接受者
      逐字节 `same`；`vcvtudq2ph`/`vcvtuqq2ph` 的 512 位 ER 两条按
      BUG-041 做单侧断言。
@@ -58,21 +53,10 @@ ADR。不改既有字节、公共 API、CLI 契约与诊断文案。
      `syntax-v0.1.md`（如需登记新助记符口径）、`roadmap.md`、
      `development-status.md`、`development-log.md`、
      `reference/sources.md`（BUG-041）、审计报告、本卡、交接记录。
-2. **取向**：复用 ADR-0133 的 map 5/6、`m16bcst`、`avx512fp16` 与
-   既有 `BC2/BC4/BC8/BC16/BC32`、`ER/SAE`、`T2/T4/T8/T16/T32/T64`；
-   转换形状按 ADR-0134 D1 的五类展开，元组取内存一侧实际宽度；
-   收窄转换的目的仍在 `ModRM.reg`，统一 `/r`。不新增诊断码，
-   不特判助记符，不改编码器与反汇编器判定逻辑。
-3. **兼容性与影响面**：既有 2623 个形式的字节与行序不变；`[isa]`
-   仍为 71；反汇编对既有字节的分派不变。新增助记符只追加在表尾，
-   不与既有前缀冲突（`vcvtph2ps` 等 F16C/AVX512F 行保持原样）。
-4. **被否决的方案与理由**：见 ADR-0134 §3——`vzx` 单行、广播不写
-   `BC`、复用 F16C 窄侧元组、用 `$group` 压缩转换、与 FMA 合卡、
-   因 NASM 缺陷放弃两条 ER 形式。
-5. **验证方式**：NASM 3.02 + iced-x86 1.22 实测字节（ADR-0134 §1 与
-   D1 表）；矩阵约 60 条；单测覆盖 132 个形式与负例；反汇编约 70 条
-   DecCase + 往返；`check_insn_tables.py`；审计 `--check`；
-   Debug/Release CTest 全绿、构建零 warning。
+2. **取向**：复用 ADR-0133 的 map 5/6、`m16bcst`、`avx512fp16` 与既有 `BC2/BC4/BC8/BC16/BC32`、`ER/SAE`、`T2/T4/T8/T16/T32/T64`；转换形状按 ADR-0134 D1 的五类展开，元组取内存一侧实际宽度；收窄转换的目的仍在 `ModRM.reg`，统一 `/r`。不新增诊断码，不特判助记符，不改编码器与反汇编器判定逻辑。
+3. **兼容性与影响面**：既有 2623 个形式的字节与行序不变；`[isa]` 仍为 71；反汇编对既有字节的分派不变。新增助记符只追加在表尾，不与既有前缀冲突（`vcvtph2ps` 等 F16C/AVX512F 行保持原样）。
+4. **被否决的方案与理由**：见 ADR-0134 §3——`vzx` 单行、广播不写 `BC`、复用 F16C 窄侧元组、用 `$group` 压缩转换、与 FMA 合卡、因 NASM 缺陷放弃两条 ER 形式。
+5. **验证方式**：NASM 3.02 + iced-x86 1.22 实测字节（ADR-0134 §1 与 D1 表）；矩阵约 60 条；单测覆盖 132 个形式与负例；反汇编约 70 条 DecCase + 往返；`check_insn_tables.py`；审计 `--check`；Debug/Release CTest 全绿、构建零 warning。
 
 ## 允许改动的文件（白名单）
 
@@ -112,20 +96,12 @@ ADR。不改既有字节、公共 API、CLI 契约与诊断文案。
 ## 测试计划（先于实现填写）
 
 - 新增/修改的测试：
-  - `tests/unit/test_lang_asm.c`：D1 的 132 个形式各至少一条期望字节；
-    形状 A/B/C/D/E 各覆盖 L0/L1/L2 与三档广播；广播 disp8
-    （`T2`：`[rax+2]`→`01`、`[rax+4]`→`02`；`T4`/`T8`/`T64` 各一例）；
-    高位寄存器（`xmm16`/`ymm31`/`zmm31`）；L2 的 ER/SAE 正例。
-    目的恒为 `xmm` 的 L1/L2 非广播内存形式无法用源码宽度词唯一
-    选中，只测能由目的宽度或 `BC` 唯一确定的形式（见 ADR-0134 D1）。
-  - `tests/unit/test_lang_disasm.c`：22 个助记符的 DecCase，覆盖
-    L0/L1/L2 与广播代表；收窄/加宽的内存尺寸词与寄存器宽度往返。
+  - `tests/unit/test_lang_asm.c`：D1 的 132 个形式各至少一条期望字节；形状 A/B/C/D/E 各覆盖 L0/L1/L2 与三档广播；广播 disp8（`T2`：`[rax+2]`→`01`、`[rax+4]`→`02`；`T4`/`T8`/`T64` 各一例）；高位寄存器（`xmm16`/`ymm31`/`zmm31`）；L2 的 ER/SAE 正例。目的恒为 `xmm` 的 L1/L2 非广播内存形式无法用源码宽度词唯一选中，只测能由目的宽度或 `BC` 唯一确定的形式（见 ADR-0134 D1）。
+  - `tests/unit/test_lang_disasm.c`：22 个助记符的 DecCase，覆盖 L0/L1/L2 与广播代表；收窄/加宽的内存尺寸词与寄存器宽度往返。
   - `tests/compare_nasm/nasm_syntax_matrix.py`：约 60 条 `same`；
     `vcvtudq2ph ymm0, zmm1, {rn-sae}` 与
     `vcvtuqq2ph xmm0, zmm1, {rn-sae}` 按 BUG-041 单侧断言。
-- 红阶段命令与预期失败：先加矩阵与单测，跑
-  `ctest -C Release -R "nasm_syntax_matrix|test_lang_asm|test_lang_disasm"`，
-  预期新增助记符报 `AS121`、反汇编把 map 5/6 字节渲染成 `db`。
+- 红阶段命令与预期失败：先加矩阵与单测，跑 `ctest -C Release -R "nasm_syntax_matrix|test_lang_asm|test_lang_disasm"`，预期新增助记符报 `AS121`、反汇编把 map 5/6 字节渲染成 `db`。
 - 失败路径：
   - `vcvtph2dq zmm0, zmm1`（源应为半宽 `ymm`）；
   - `vcvtph2psx zmm0, dword [rax]{1to16}`（2 字节元素不符）；
@@ -165,19 +141,10 @@ ADR。不改既有字节、公共 API、CLI 契约与诊断文案。
 
 ## 实际改动 / 偏离项（完成后填写）
 
-- 实际追加 132 行（22 助记符 × 6），形式 2623→2803；`tools/xref_access.dat`
-  追加 22 条 `- r`；`BCST_FLAGS` 增加 `BC32`（值 32），其余生成逻辑未改；
-  编码器/反汇编器零改动。
-- 单测：`test_lang_asm` 9746→10284（新增 132 条表驱动、14 条 disp8/高位
-  寄存器、4 条门控、10 条负例）；`test_lang_disasm` 2769→4013（新增
-  132 条 DecCase + 22 条往返）。
-- 矩阵：新增 85 条转换 `same`，全部逐字节相同；10 条 NASM 3.02 缺口
-  （BUG-041）不入矩阵，由单测按 iced 字节覆盖。矩阵总数 471→652。
+- 实际追加 132 行（22 助记符 × 6），形式 2623→2803；`tools/xref_access.dat` 追加 22 条 `- r`；`BCST_FLAGS` 增加 `BC32`（值 32），其余生成逻辑未改；编码器/反汇编器零改动。
+- 单测：`test_lang_asm` 9746→10284（新增 132 条表驱动、14 条 disp8/高位寄存器、4 条门控、10 条负例）；`test_lang_disasm` 2769→4013（新增 132 条 DecCase + 22 条往返）。
+- 矩阵：新增 85 条转换 `same`，全部逐字节相同；10 条 NASM 3.02 缺口（BUG-041）不入矩阵，由单测按 iced 字节覆盖。矩阵总数 471→652。
 - 审计：两侧成功 1028→1065、候选 250→213、未定 599，`--check` 复现。
-- 偏离项 1：实施前发现 `m16bcst` 的 `{1to32}` 需要 `BC32`，已先改
-  ADR-0134 D3 与本卡白名单（增加 `tools/gen_insn_tables.py`），再写数据。
-- 偏离项 2：D/E 形状中目的恒为 `xmm` 的 L1/L2 非广播内存形式无法用
-  源码宽度词唯一选中；测试只覆盖目的宽度或 `BC` 唯一确定的形式，
-  已在 ADR-0134 D1 记录并与 `vcvtpd2ps xmm, ymm/m256` 先例对齐。
-- 偏离项 3：NASM 3.02 拒绝 10 条形式（BUG-041），按 BUG-038 先例
-  排除出 `same` 并保留单测字节断言，不删合法形式。
+- 偏离项 1：实施前发现 `m16bcst` 的 `{1to32}` 需要 `BC32`，已先改 ADR-0134 D3 与本卡白名单（增加 `tools/gen_insn_tables.py`），再写数据。
+- 偏离项 2：D/E 形状中目的恒为 `xmm` 的 L1/L2 非广播内存形式无法用源码宽度词唯一选中；测试只覆盖目的宽度或 `BC` 唯一确定的形式，已在 ADR-0134 D1 记录并与 `vcvtpd2ps xmm, ymm/m256` 先例对齐。
+- 偏离项 3：NASM 3.02 拒绝 10 条形式（BUG-041），按 BUG-038 先例排除出 `same` 并保留单测字节断言，不删合法形式。

@@ -12,20 +12,11 @@ related_inv: [INV-01, INV-03, INV-06]
 
 # TC-020 80386 阶段一：32 位操作数尺寸（`0x66`）
 
-> **状态说明**：本卡 `Done`（2026-11-18 用户批准后实施完成）。
-> 定为 L2 的依据（`change-control.md` §1）：①「语言可见行为」——
-> `bits 16` 下一大批此前报错的写法开始可编；②「生成物契约」——
-> 新增 `N64` 旗标、`moffs32`/`eax` 类型词与 `MOFFS.o32` 会重写
-> `src/lang_insn_tables.h`（类型词 75 → **76**、形式 2214 → **2237**）。
-> 不改语法结构；`bits 16` 的既有 16 位字节与 `bits 64` 的全部字节
-> **零变化**（后者除一条 `xchg` 断言因短形式补齐而变短，见下方偏离 3）。
+> **状态说明**：本卡 `Done`（2026-11-18 用户批准后实施完成）。定为 L2 的依据（`change-control.md` §1）：①「语言可见行为」——`bits 16` 下一大批此前报错的写法开始可编；②「生成物契约」——新增 `N64` 旗标、`moffs32`/`eax` 类型词与 `MOFFS.o32` 会重写 `src/lang_insn_tables.h`（类型词 75 → **76**、形式 2214 → **2237**）。不改语法结构；`bits 16` 的既有 16 位字节与 `bits 64` 的全部字节 **零变化**（后者除一条 `xchg` 断言因短形式补齐而变短，见下方偏离 3）。
 
 ## 目标
 
-让 `bits 16` 能用 `0x66` 走 32 位操作数，与 NASM 3.02 逐字节一致。
-「80386 五段」的分段见 ADR-0020 §1.1；本卡只做 **S1**（32 位操作数），
-不含 386 新增指令（S2）、控制寄存器（S3）、32 位地址（S4）、
-`bits 32`（S5）。
+让 `bits 16` 能用 `0x66` 走 32 位操作数，与 NASM 3.02 逐字节一致。「80386 五段」的分段见 ADR-0020 §1.1；本卡只做 **S1**（32 位操作数），不含 386 新增指令（S2）、控制寄存器（S3）、32 位地址（S4）、`bits 32`（S5）。
 
 可判定标准（`bits 16` + `cpu 386`，全部以 NASM 3.02 实测为基准）：
 
@@ -103,8 +94,7 @@ related_inv: [INV-01, INV-03, INV-06]
 - [x] 红阶段：`bits 16` 下 `mov eax, ebx` 实测
       `32-bit operand is not available in 16-bit mode`
 - [x] 绿阶段：上表 27 条字节全部与 NASM 3.02 一致
-- [x] `bits 16` 既有 16 位字节零变化；`bits 64` 字节除 `xchg eax, r8d`
-      一条（短形式补齐后 `44 87 C0` → `41 90`）外零变化
+- [x] `bits 16` 既有 16 位字节零变化；`bits 64` 字节除 `xchg eax, r8d` 一条（短形式补齐后 `44 87 C0` → `41 90`）外零变化
 - [x] `bits 64` 的 `push eax`/`jmp eax` 报 `N64` 错（新守卫）
 - [x] `bits 16` 的 `[eax]` 仍报地址寄存器错；`bits 32` 报错文案不变
 - [x] `check_insn_tables.py` 通过（类型词 76、形式 **2237**、助记符 1043）
@@ -145,35 +135,21 @@ related_inv: [INV-01, INV-03, INV-06]
    NASM `66 05 …`。位置同 `ax`（`83` 之后、`81` 之前）。
 2. **`$incdec gpr32` 必须新增**：`inc eax` 修前 `66 FF C0`，NASM `66 40`。
    带 `N64`——`40` 在 64 位模式是 REX 前缀。
-3. **D6 的「既有特例路径补 `66` 即可」不成立**：`90 + r` 是两条数据行
-   （`xchg gpr16,ax`/`xchg ax,gpr16`），宽度写死在类型词里，必须新增
-   `xchg gpr32,eax`/`xchg eax,gpr32` 两行。连带 `bits 64` 的
-   `xchg eax, r8d` 由 `44 87 C0` 变 `41 90`（更短，iced 一致）。
-4. **类型词 `eax` 是新增项**：上述三条短形式要写成 `gpr32,eax`/`eax,imm`
-   的定寄存器形式，`K_FIXREG` + `reg_w = 4`。
+3. **D6 的「既有特例路径补 `66` 即可」不成立**：`90 + r` 是两条数据行（`xchg gpr16,ax`/`xchg ax,gpr16`），宽度写死在类型词里，必须新增 `xchg gpr32,eax`/`xchg eax,gpr32` 两行。连带 `bits 64` 的 `xchg eax, r8d` 由 `44 87 C0` 变 `41 90`（更短，iced 一致）。
+4. **类型词 `eax` 是新增项**：上述三条短形式要写成 `gpr32,eax`/`eax,imm` 的定寄存器形式，`K_FIXREG` + `reg_w = 4`。
 5. **既有断言改 5 处**：`add eax, 300` → `05 2C 01 00 00`；`and eax, 0xFF`
    → `25 FF…`；`xchg eax, r8d` → `41 90`；`bits 16` 的 `jmp eax`/
    `call dword [bx]` 从负例改正例；`push dword [bx]` 改正例并补
    `pop dword [bx]`。另有两处**文案**断言改（`bits 16` 的 `mov eax, es`
    改报 `operand 2 of 'mov' must be a memory operand`——32 位 `mov` 多了
    一个候选，同分时先命中 `gpr32,moffs32` 行，同为拒绝）。
-6. **`N64` 必须进匹配阶段（仅 GPR）**：否则 `jmp m32` 先接走 `bits 64` 的
-   `jmp [rax]`。`FIXED` 的 `n64` 留在发射阶段，否则 `push es` 文案退化。
-7. **`far` 反向检查是既有静默错码**：加 `m32` 行后 `jmp far dword [bx]`
-   静默编成 `66 FF 27`、`mov far word [bx], ax` 静默编成 `89 07`。新增
-   `OPF_FAR_OK`（2048）给 `mfarld`（`les`/`lds`/`lfs` 的 `far` 可省）。
-   放匹配层会退化成噪声文案，故放在 `emit_insn_form` 入口。
-8. **32 位闸门是 3 处不是 1 处**：删掉 `enc_in_out` 那句硬报错后，
-   `cpu 80286` + `in eax, dx` 静默编出 `66 ED`（自查发现）。判据收成
-   `width_needs_i386()`，`emit_gpr_form`/`enc_in_out`/`enc_desc_rm`
-   三处共用；描述符类的 32 位形式此前一直没有 CPU 门控，一并补上。
+6. **`N64` 必须进匹配阶段（仅 GPR）**：否则 `jmp m32` 先接走 `bits 64` 的 `jmp [rax]`。`FIXED` 的 `n64` 留在发射阶段，否则 `push es` 文案退化。
+7. **`far` 反向检查是既有静默错码**：加 `m32` 行后 `jmp far dword [bx]` 静默编成 `66 FF 27`、`mov far word [bx], ax` 静默编成 `89 07`。新增 `OPF_FAR_OK`（2048）给 `mfarld`（`les`/`lds`/`lfs` 的 `far` 可省）。放匹配层会退化成噪声文案，故放在 `emit_insn_form` 入口。
+8. **32 位闸门是 3 处不是 1 处**：删掉 `enc_in_out` 那句硬报错后，`cpu 80286` + `in eax, dx` 静默编出 `66 ED`（自查发现）。判据收成 `width_needs_i386()`，`emit_gpr_form`/`enc_in_out`/`enc_desc_rm` 三处共用；描述符类的 32 位形式此前一直没有 CPU 门控，一并补上。
 
 **回滚项（1 处）**
 
-- **`push imm32`（`GPR.B16.NONE:68/n+id`）**：加后 `push 0xFFFF` 从
-  `6A FF` 变 `68 FF FF`、`push 0x10000` 反而报错（NASM `6A FF` / `6A 00`）
-  ——共享宽度（`gw`）的推导把立即数选宽了。已回滚，留待「立即数宽度
-  择优」单独解决。
+- **`push imm32`（`GPR.B16.NONE:68/n+id`）**：加后 `push 0xFFFF` 从 `6A FF` 变 `68 FF FF`、`push 0x10000` 反而报错（NASM `6A FF` / `6A 00`）——共享宽度（`gw`）的推导把立即数选宽了。已回滚，留待「立即数宽度择优」单独解决。
 
 **顺带发现未修（与本卡无关）**
 

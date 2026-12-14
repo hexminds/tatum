@@ -66,8 +66,8 @@ a.asm:3:12: error: unknown symbol type 'data'; expected 'function' or 'object'
 
 ### D3 可作用于任意符号，不要求是 `global`
 
-`type` 之后校验「该符号在文件里有定义，或已 `extern` 声明」，二者皆无则在第一趟末报 `type symbol 'x' is not defined`（与 `global symbol 'x' is
-not defined` 同一时机、同一措辞风格）。
+`type` 之后校验「该符号在文件里有定义，或已 `extern` 声明」，二者皆无则在第一趟末报
+`type symbol 'x' is not defined`（与 `global symbol 'x' isnot defined` 同一时机、同一措辞风格）。
 
 - **不要求 global**：本地符号同样进 `.symtab`（ELF 里是 LOCAL），`STT_FUNC` 对 LOCAL 合法且有用（调试器要它）。NASM 拒收本地符号的类型只是因为它的语法没地方写，不是格式限制。
 - **允许前向**：`type` 可以写在定义之前，与 `global` 前置声明同类。
@@ -81,9 +81,9 @@ not defined` 同一时机、同一措辞风格）。
 | `function` | `STT_FUNC`(2) | `0x0020`（`DTYPE_FUNCTION << 4`） |
 | `object` | `STT_OBJECT`(1) | `0x0000` |
 
-COFF 的 `object` 写 0 而不是某个 `T_*` 类型码：`IMAGE_SYM_TYPE_CHAR/
-SHORT/INT/…` 是**调试符号**的基本类型描述，对象符号（数据）在 MSVC 的
-产物里也是 0，链接器不读它。因此「`object` 在 COFF 上没有可写的东西」是符合规范与工具链事实的，不是偷懒。
+COFF 的 `object` 写 0 而不是某个 `T_*` 类型码：
+`IMAGE_SYM_TYPE_CHAR/SHORT/INT/…` 是**调试符号**的基本类型描述，对象符号（数据）
+在 MSVC 的产物里也是 0，链接器不读它。因此「`object` 在 COFF 上没有可写的东西」是符合规范与工具链事实的，不是偷懒。
 
 **与 NASM 的刻意差异**：NASM 的 win64 后端直接拒收 `object`/`data`。我们接受并写 0，理由是「同一份源应该能同时编 `-f elf64` 与 `-f win64`」，而 NASM 那条限制是它后端没实现，不是 COFF 的要求。此差异记入 `syntax-v0.1.md` 的格式差异清单。
 

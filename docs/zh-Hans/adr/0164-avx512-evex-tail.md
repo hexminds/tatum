@@ -12,21 +12,21 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-01 用户经选项卡片选定「AVX-512 EVEX 尾差」）
 - **日期**：2026-12-01
-- **影响范围**：`tools/insns.dat`（6 行扩宽 + 4 行新增）、`tools/xref_access.dat`
-  （`vpsraq` 一条）、`src/lang_insn_tables.h`（重新生成）、
-  `tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、
-  `tests/compare_nasm/nasm_syntax_matrix.py`、`docs/design-insn-tables.md`、
-  `docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、
+- **影响范围**：`tools/insns.dat`（6 行扩宽 + 4 行新增）、`tools/xref_access.dat`（`vpsraq` 一条）、
+  `src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、
+  `tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、
+  `docs/design-insn-tables.md`、`docs/plan/roadmap.md`、
+  `docs/development-status.md`、`docs/development-log.md`、
   `docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`.ai/sessions/`
-- **相关**：ADR-0115（覆盖审计）、ADR-0002（行序首匹配）、ADR-0001（数据驱动）、
-  ADR-0065 D3（访存分类）、ADR-0133（EVEX 口径）
+- **相关**：ADR-0115（覆盖审计）、ADR-0002（行序首匹配）、
+  ADR-0001（数据驱动）、ADR-0065 D3（访存分类）、ADR-0133（EVEX 口径）
 
 ## 1. 背景与问题
 
 P20 覆盖审计（ADR-0115）剩余 47 条候选。逐条用 NASM 3.02 与本仓二进制复核后，
-绝大多数是 NASM 语法糖、数据声明、前缀伪指令或怪例（APX 指令族、`movsxb`
-一类别名、`do/dy/dz`、`bswap ax`、`lea eax, 1`、`jmpe` 等），不属于本项目的
-缺口口径。真正的架构缺口集中在 AVX-512 EVEX：
+绝大多数是 NASM 语法糖、数据声明、前缀伪指令或怪例（APX 指令族、
+`movsxb` 一类别名、`do/dy/dz`、`bswap ax`、`lea eax, 1`、
+`jmpe` 等），不属于本项目的缺口口径。真正的架构缺口集中在 AVX-512 EVEX：
 
 | 现象 | 现状 |
 | --- | --- |
@@ -61,16 +61,16 @@ NASM 3.02 `-f bin`、`bits 64` 实测（与 SDM Vol.2 编码表逐字段一致�
 
 判读：
 
-- 六个 move 的寄存器形态与既有内存形态**同操作码、同前缀**，只是
-  `ModRM.mod=11`；数据层把源操作数由 `mvzx` 放开为 `vzx/mvzx` 即可，
-  不需要新行，也不需要编码器改动。
-- `vpalignr` 的 EVEX 编码为 `EVEX.NDS.66.0F3A.W0 0F /r ib`，元组为全向量
-  （`[rax+64]` → `disp8=1`），因此写 `.TFV`；`vzx` 自动接受 `{k}{z}`。
-- 可变计数移位的计数源是 **`xmm/m128`**，不是与数据同宽：`[rax+16]` →
-  `disp8=1`，即 16 字节刻度；因此写 `.T16`，不能写 `.TFV` 或 `m512bcst`。
+- 六个 move 的寄存器形态与既有内存形态**同操作码、同前缀**，
+  只是 `ModRM.mod=11`；
+  数据层把源操作数由 `mvzx` 放开为 `vzx/mvzx` 即可，不需要新行，也不需要编码器改动。
+- `vpalignr` 的 EVEX 编码为 `EVEX.NDS.66.0F3A.W0 0F /r ib`，
+  元组为全向量（`[rax+64]` → `disp8=1`），因此写 `.TFV`；`vzx` 自动接受 `{k}{z}`。
+- 可变计数移位的计数源是 **`xmm/m128`**，不是与数据同宽：`[rax+16]` → `disp8=1`，
+  即 16 字节刻度；因此写 `.T16`，不能写 `.TFV` 或 `m512bcst`。
 - `vpsraq` 没有 VEX 形态，三条 EVEX 行都挂既有 `avx512f`。
-- `vpsraq xmm0, xmm1` 的两操作数简写由既有 NASM 方言「省略中位」规则
-  （`lang_asm.c` 的 `ol->n + 1` 分支，ADR-0074 D3）自动覆盖，不新增代码。
+- `vpsraq xmm0, xmm1` 的两操作数简写由既有 NASM 方言「省略中位」
+  规则（`lang_asm.c` 的 `ol->n + 1` 分支，ADR-0074 D3）自动覆盖，不新增代码。
 
 ## 3. 决策
 
@@ -105,8 +105,8 @@ vpsraq      vzx,vzx,xmm/m128  EVEX.NDS.W.66.0F:E2/r.T16  avx512f
 行序放在既有 imm8 行之后：无装饰符的 xmm/ymm 三操作数仍先命中 VEX 行，
 默认字节不变；带装饰符或 zmm 时落到 EVEX 行。
 
-**D4 `vpsraq` 访存分类**：`xref_access.dat` 的 `vpsraq - r -` 改为
-`- r r`（可变计数形式的第三操作数可访存）。
+**D4 `vpsraq` 访存分类**：`xref_access.dat` 的
+`vpsraq - r -` 改为 `- r r`（可变计数形式的第三操作数可访存）。
 
 **D5 不新增**：编码种类、角色、类型词、能力键、诊断码与 C 代码均不变。
 
@@ -125,19 +125,19 @@ vpsraq      vzx,vzx,xmm/m128  EVEX.NDS.W.66.0F:E2/r.T16  avx512f
 ## 5. 验证与风险
 
 - **红阶段**：上述三类形态在当前二进制分别报 `AS103`/`AS108`/`AS096`。
-- **正例**：16 个实测字节各一条单测；覆盖三种宽度、`{k}{z}`、`disp8×16`
-  与 `disp8×64`、两操作数简写。
+- **正例**：16 个实测字节各一条单测；覆盖三种宽度、`{k}{z}`、
+  `disp8×16` 与 `disp8×64`、两操作数简写。
 - **负例**：`vpsllq zmm0, zmm1, zmm2`（计数源非 xmm）、
   `vpalignr zmm0, zmm1, ymm2, 1`（宽度不一致）、
   `vmovdqa32 zmm0, xmm1`（宽度不一致）、CPU 能力缺失。
 - **反汇编**：每个新形态至少一条 DecCase 与整段往返。
 - **矩阵**：新增 `tc224-*`，全部 `same`；全量矩阵无新增不符。
-- **审计**：重跑 `audit_insn_coverage.py`，候选 47→**44**、两侧成功
-  1231→**1234**；报告用 `--check` 复核。
-- **生成物**：形式 3499→**3503**、助记符 1692、能力键 97、类型词 91 不变；
-  `insns.dat` 4256→**4260** 行（含注释）。
-- **风险**：放开 move 源只增加可接受输入，既有内存形态字节不变；新 EVEX
-  移位行的 `.T16` 是唯一易错点，用 `[rax+16]`/`[rax+64]` 边界钉住。
+- **审计**：重跑 `audit_insn_coverage.py`，候选 47→**44**、
+  两侧成功 1231→**1234**；报告用 `--check` 复核。
+- **生成物**：形式 3499→**3503**、助记符 1692、能力键 97、
+  类型词 91 不变；`insns.dat` 4256→**4260** 行（含注释）。
+- **风险**：放开 move 源只增加可接受输入，既有内存形态字节不变；
+  新 EVEX 移位行的 `.T16` 是唯一易错点，用 `[rax+16]`/`[rax+64]` 边界钉住。
 
 ## 6. 复审触发条件
 

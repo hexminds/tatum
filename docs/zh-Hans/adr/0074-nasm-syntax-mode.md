@@ -164,8 +164,8 @@ Tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 | 方括号伪指令 `[map]` | 接受（摘要/完整映射写 stdout 或文件） | 已按 ADR-0212 在 `--syntax=nasm` 下支持（TC-300） | 完成；矩阵 `bracket-map*` 只比字节，映射文本由单元用例锁定；首行为 `tatum Map file` |
 | `[absolute]` 标签在对象格式里是绝对值符号 | 产出 `*ABS*`（ELF `SHN_ABS`）符号，`global` 可用 | 按 `equ` 常量处理，不进符号表；`global`/`type` 指向它时报 `AS162`/`AS164` | 登记偏离（ADR-0209 D6）：数值用法与 bin 产物逐字节相同，不承诺对象符号与重定位 |
 
-`[error]` 是 NASM 的用户错误触发伪指令，本身就会让汇编失败（NASM 3.02
-实测 `rc=1`），因此不列入本表；它不属于「NASM 接受而 tatum 拒绝」的缺口。
+`[error]` 是 NASM 的用户错误触发伪指令，本身就会让汇编失败（NASM 3.02 实测 `rc=1`），
+因此不列入本表；它不属于「NASM 接受而 tatum 拒绝」的缺口。
 
 已从本表移出（本版完成）：`struc`/`endstruc`/`istruc`/`at`/`iend`（TC-109，D8，实现口径与偏离见 §4.4）、`default rel|abs`（TC-119，ADR-0083）、`[es:di]` 括号内段超越（TC-120，ADR-0084；64 位 `es:` 等前缀的拒绝仍在上表单列）、`incbin`（TC-121，ADR-0085；支持 1–3 参数，`-M` 依赖不含被嵌文件）、`-f bin` 无类型 `global`/`extern`（TC-122，ADR-0086；带类型在声明处即报 `AS253`）、`db`/`dw` 浮点（TC-123/TC-124，ADR-0087/0088；舍入为 round-half-even，上界中点 clamp 到 maxfinite，中点值与 NASM 逐字节相同）、`wrt ..gotpc`（TC-126，ADR-0090；非 PC 相对字段与 PC 相对 `GOTPCREL` 分别落地，窄字段偏离与同族修饰仍在表内单列）、`wrt ..gotoff`/`..got`/`..plt`/`..sym`（TC-128，ADR-0092；类型/符号/加数按 NASM 实测对齐，`..plt` 统一要求 PC 相对 32 位与 extern/`global`，ELF32 的局部/常量偏移形式登记 gap）、`-O` 择优级别（TC-127，ADR-0091；≥2 接受且不改变产物；`-O0`/`-O1` 已由 TC-301 / ADR-0213 补齐三档编码）、`%pragma` 的格式设施（TC-130，ADR-0094；macho 的 `subsections_via_symbols` 落 `MH_SUBSECTIONS_VIA_SYMBOLS` 并关闭跳转短形择优，其余命名空间维持 ADR-0078 D5 的口径）、`vcmpeq_oq*` 的 k 目标形式（TC-254，ADR-0191；`eq_oq` 只接受掩码目的，VEX 形式继续 `AS121`）、`[list]`（TC-298，ADR-0210；只控制清单可见性，目标字节不变）、`[warning]` 与 `[map]`（TC-299/300，ADR-0211/0212；前者只调越界策略，后者只增映射产物）。
 
@@ -190,9 +190,9 @@ Tatum 没有绝对段，改用已有的 `equ` 常量表实现：成员值是纯�
 三处**有意偏离**：
 
 1. **成员名不进符号表**：`-l` 的符号区与 ELF `.symtab` 里没有 `NAME.member`。NASM 用绝对符号表示它们，Tatum 用 equ 常量。节字节不受影响（判据只看 `SHF_ALLOC PROGBITS`），但符号表对比会有差。要补需引入绝对符号类别，属另一张卡的规模。
-2. **嵌套 `struc` 拒收（`AS246`）**。NASM 的 `endstruc` 恢复的是**具名的节**，内层 `endstruc` 会把当前空间从绝对段拽回该节，于是外层 `NAME_size` 变成「节偏移 − 0」，内层之后写的 `.member` 也落进真实节、且归属仍是内层名字（宏上下文没有 `%pop`）。实测 `struc outer / .x resd 1 /
-   struc inner / .y resd 1 / endstruc / endstruc`：`.text` 空时
-   `outer_size = 0`，`.data` 已有 1 字节时 `outer_size = 1`。这是宏实现的副产物而非可用语义，复刻它等于把 bug 固化，故直接拒收并在矩阵里登记 `gap:struc-nested`（nasm 通过、Tatum 拒收）。
+2. **嵌套 `struc` 拒收（`AS246`）**。NASM 的 `endstruc` 恢复的是**具名的节**，内层 `endstruc` 会把当前空间从绝对段拽回该节，于是外层 `NAME_size` 变成「节偏移 − 0」，
+   内层之后写的 `.member` 也落进真实节、且归属仍是内层名字（宏上下文没有 `%pop`）。实测 `struc outer / .x resd 1 /struc inner / .y resd 1 / endstruc / endstruc`：
+   `.text` 空时 `outer_size = 0`，`.data` 已有 1 字节时 `outer_size = 1`。这是宏实现的副产物而非可用语义，复刻它等于把 bug 固化，故直接拒收并在矩阵里登记 `gap:struc-nested`（nasm 通过、Tatum 拒收）。
 3. **`struc NAME base` 不存在**：见 D8 第 1 条，Tatum 报 `AS244`。
 
 ## 5. 判据脚本与防漂移

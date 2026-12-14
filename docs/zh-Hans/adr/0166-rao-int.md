@@ -19,15 +19,15 @@ source_of_truth: false
   `docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、
   `docs/development-status.md`、`docs/development-log.md`、
   `docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`.ai/sessions/`
-- **相关**：ADR-0115（覆盖审计）、ADR-0001（数据驱动）、ADR-0002（行序首匹配）、
-  ADR-0065 D3（访存分类）
+- **相关**：ADR-0115（覆盖审计）、ADR-0001（数据驱动）、
+  ADR-0002（行序首匹配）、ADR-0065 D3（访存分类）
 
 ## 1. 背景与问题
 
 P20 审计里 `aadd`/`aand`/`aor`/`axor` 四条候选被模板探出（`[eax], eax`），
-本仓全部报 `AS121`。它们是 **Intel RAO-INT**（Remote Atomic Operations）
-的四个助记符：以内存为读改写目的、GPR 为源，前缀区分四种运算。属于真实
-ISA 缺口，不是别名或语法糖。
+本仓全部报 `AS121`。它们是 **Intel RAO-INT**（Remote
+Atomic Operations）的四个助记符：以内存为读改写目的、
+GPR 为源，前缀区分四种运算。属于真实 ISA 缺口，不是别名或语法糖。
 
 ## 2. 上游依据与实测字节
 
@@ -49,19 +49,19 @@ NASM 3.02 `-f bin`、`bits 64` 实测，`iced-x86` 1.22 逐条解回一致：
 判读：
 
 - 四个助记符共用一个操作码 `0F 38 FC`，仅强制前缀不同：`aadd` 无（NP）、
-  `aand` = `66`、`aor` = `F2`、`axor` = `F3`；与 `sha1msg1` 一类的传统
-  `0F 38` 映射同构。
-- 目的恒为**内存**，源为同宽 GPR；ModRM.reg 装源、rm 装目的，因此编码
-  规格用存储形式 `/s`。
-- 两种宽度各一行：`m32,r32` 与 `m64,r64`；64 位行的 REX.W 由 `SSE.W`
-  显式给出（与 `crc32` 的 `SSE.W.F2...` 同例），不靠操作数宽度推断。
-- 模式口径：NASM 3.02 在 `bits 32`/`bits 16` 下报 "instruction not
-  supported in 32-bit mode"，但 LLVM 的 `i686` MC 测试覆盖 `aaddl`，
-  iced-x86 在 16/32/64 三种模式下都能解码。本批按「编码无模式限制」处理，
-  不新增 SSE 的 `B64` 机制；`rao-int` 键的 `min_bits` 取 32（与
-  `movdir` 同口径），仅用于 `cpu` 型号表的一致性校验。
-- `aadd [rax], eax` 这类「64 位地址 + 32 位操作数」是合法的 32 位形态
-  （`0F 38 FC 00`）：内存宽度由源操作数推出，`m32`/`m64` 的前缀可省略。
+  `aand` = `66`、`aor` = `F2`、`axor` = `F3`；
+  与 `sha1msg1` 一类的传统 `0F 38` 映射同构。
+- 目的恒为**内存**，源为同宽 GPR；ModRM.reg 装源、
+  rm 装目的，因此编码规格用存储形式 `/s`。
+- 两种宽度各一行：`m32,r32` 与 `m64,r64`；
+  64 位行的 REX.W 由 `SSE.W` 显式给出（与 `crc32` 的 `SSE.W.F2...` 同例），不靠操作数宽度推断。
+- 模式口径：NASM 3.02 在 `bits 32`/`bits 16` 下报 "instruction
+  not supported in 32-bit mode"，但 LLVM 的 `i686` MC 测试覆盖 `aaddl`，
+  iced-x86 在 16/32/64 三种模式下都能解码。本批按「编码无模式限制」
+  处理，不新增 SSE 的 `B64` 机制；`rao-int` 键的 `min_bits`
+  取 32（与 `movdir` 同口径），仅用于 `cpu` 型号表的一致性校验。
+- `aadd [rax], eax` 这类「64 位地址 + 32 位操作数」
+  是合法的 32 位形态（`0F 38 FC 00`）：内存宽度由源操作数推出，`m32`/`m64` 的前缀可省略。
   本仓与 NASM/iced 一致编成 32 位运算，不另行要求 `dword` 前缀。
 
 ## 3. 决策
@@ -85,16 +85,16 @@ axor  m64,r64  SSE.W.F3.0F38:FC/s   rao-int
 rao-int  RAO-INT  i686  ortho  32   # CPUID.(EAX=7,ECX=1):EAX[3]
 ```
 
-只追加到 `[isa]` 末尾。父级取 `i686`：编码基于 `0F 38`，任何支持 RAO-INT
-的处理器都必然具备 P6 基线；这样 `cpu rao-int` 可单独启用，也能通过
-`cpu` 的基线一致性检查。现有型号没有 RAO-INT 的逐项证据，按「不推测补录
-型号」政策不挂任何型号；测试用 `cpu rao-int` 显式启用。
+只追加到 `[isa]` 末尾。父级取 `i686`：编码基于 `0F 38`，
+任何支持 RAO-INT 的处理器都必然具备 P6 基线；这样 `cpu rao-int` 可单独启用，
+也能通过 `cpu` 的基线一致性检查。现有型号没有 RAO-INT 的逐项证据，
+按「不推测补录型号」政策不挂任何型号；测试用 `cpu rao-int` 显式启用。
 
-**D3 访存分类**：四个形式的目的都是内存且先读后写，`xref_access.dat`
-追加 `aadd x r`、`aand x r`、`aor x r`、`axor x r`。
+**D3 访存分类**：四个形式的目的都是内存且先读后写，`xref_access.dat` 追加 `aadd x r`、
+`aand x r`、`aor x r`、`axor x r`。
 
-**D4 零代码改动**：编码、匹配、反汇编全部复用既有 SSE 路径、`/s` 存储
-形式与 `m32`/`m64` 类型词；生成器、`lang_asm.c`、`lang_disasm.c` 均不改。
+**D4 零代码改动**：编码、匹配、反汇编全部复用既有 SSE 路径、`/s` 存储形式与 `m32`/`m64` 类型词；
+生成器、`lang_asm.c`、`lang_disasm.c` 均不改。
 
 ## 4. 被否决的方案
 
@@ -111,22 +111,22 @@ rao-int  RAO-INT  i686  ortho  32   # CPUID.(EAX=7,ECX=1):EAX[3]
 ## 5. 验证与风险
 
 - **红阶段**：四个助记符在当前二进制全部报 `AS121`。
-- **正例**：上表 10 条字节各一条单测，另加 `aadd [rax], eax` /
-  `aand [rax], eax` 两条 32 位形态，覆盖 32/64 位、四种前缀、`disp8`
-  与高位寄存器；另加 `cpu rao-int` 能力键正例。
-- **负例**：`aadd eax, ebx`（目的必须是内存）、`aadd [rax], ax`
-  （无 16 位形式）、三操作数、缺能力键。
+- **正例**：上表 10 条字节各一条单测，
+  另加 `aadd [rax], eax` /`aand [rax], eax` 两条 32 位形态，
+  覆盖 32/64 位、四种前缀、`disp8` 与高位寄存器；另加 `cpu rao-int` 能力键正例。
+- **负例**：`aadd eax, ebx`（目的必须是内存）、
+  `aadd [rax], ax`（无 16 位形式）、三操作数、缺能力键。
 - **反汇编**：每个助记符至少两条 DecCase（32/64 位）与整段往返。
 - **矩阵**：新增 `tc226-*` 覆盖 8 个形式，全部 `same`。
-- **审计**：重跑 `audit_insn_coverage.py`，候选 43→**39**、两侧成功
-  1235→**1239**（四个候选转正），未定 599 不变；报告用 `--check` 复核。
+- **审计**：重跑 `audit_insn_coverage.py`，候选 43→**39**、
+  两侧成功 1235→**1239**（四个候选转正），未定 599 不变；报告用 `--check` 复核。
 - **生成物**：形式 3511→**3519**、助记符 1700→**1704**、能力键 100→**101**、
   类型词 91 不变；`insns.dat` 4272→**4284** 行（8 行数据 + 4 行注释）。
 - **风险**：新键追加在 `[isa]` 末尾，既有位序不变；四个助记符不与既有行冲突。
 
 ## 6. 复审触发条件
 
-- Intel SDM 明确 RAO-INT 的模式限制（若为 64 位专用），另立批次补 SSE 的
-  `B64` 支持并收紧本批。
+- Intel SDM 明确 RAO-INT 的模式限制（若为 64 位专用），
+  另立批次补 SSE 的 `B64` 支持并收紧本批。
 - 有型号数据手册明确列出 `rao-int` 时，按证据挂型号（另卡）。
 - APX 正式落地时，`push2`/`pop2` 等另立批次。

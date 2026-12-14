@@ -14,25 +14,17 @@ related_inv: [INV-01]
 
 ## 目标
 
-在 `--syntax=nasm` + `-f macho32|macho64` 下接受
-`%pragma macho subsections_via_symbols`：把头 `flags` 置
-`MH_SUBSECTIONS_VIA_SYMBOLS`（`0x2000`），并按 NASM 语义**同时关闭跳转
-短形择优**（所有 `jmp`/`jcc` 走近形，显式 `short`/`near`、`call`、
-`loop`/`jcxz` 与立即数择优不变）。命名空间须与当前格式匹配，非 macho
-格式静默无效。默认 tatum 方言、`bin`、ELF/COFF 产物的字节零变化。
+在 `--syntax=nasm` + `-f macho32|macho64` 下接受 `%pragma macho subsections_via_symbols`：把头 `flags` 置 `MH_SUBSECTIONS_VIA_SYMBOLS`（`0x2000`），并按 NASM 语义**同时关闭跳转短形择优**（所有 `jmp`/`jcc` 走近形，显式 `short`/`near`、`call`、`loop`/`jcxz` 与立即数择优不变）。命名空间须与当前格式匹配，非 macho 格式静默无效。默认 tatum 方言、`bin`、ELF/COFF 产物的字节零变化。
 
 ## 依据
 
-- 事实取证：ADR-0094 §2（NASM 3.02 实测头标志、命名空间矩阵、跳转编码
-  表、`no_dead_strip` 恒报错）。
+- 事实取证：ADR-0094 §2（NASM 3.02 实测头标志、命名空间矩阵、跳转编码表、`no_dead_strip` 恒报错）。
 - 决策与理由：ADR-0094 D1–D6。
-- 防漂移：`tests/unit_tests.py` 解析 mach 头 flags 与 `__text` 字节，断言
-  与 NASM 实测的黄金字节一致；预处理器层另测 `PP104` 与静默路径。
+- 防漂移：`tests/unit_tests.py` 解析 mach 头 flags 与 `__text` 字节，断言与 NASM 实测的黄金字节一致；预处理器层另测 `PP104` 与静默路径。
 
 ## 变更级别与理由
 
-L2：改语言可见行为（新 pragma 语义）与产物字节（跳转编码），并新增一条
-诊断码。需 Accepted ADR（ADR-0094）与 Confirmed 本卡后方可写实现。
+L2：改语言可见行为（新 pragma 语义）与产物字节（跳转编码），并新增一条诊断码。需 Accepted ADR（ADR-0094）与 Confirmed 本卡后方可写实现。
 
 ## 设计方案（编码前必填）
 
@@ -53,17 +45,10 @@ L2：改语言可见行为（新 pragma 语义）与产物字节（跳转编码�
    - `src/lang_obj.h/.c`：`LangObj` 增 `macho_subsections_via_symbols`；
      `macho_write()` 的头 flags 由常量 0 改为按该字段写 `0x2000`。
    - `src/diag_codes.def`：新增 `PP104`。
-2. **取向**：pragma 是全局开关（NASM 实测与位置无关）；起作用的前提是
-   当前格式为 macho32/macho64；`MACHO_SECTIONS...` 只置一位、重复幂等。
-3. **兼容性与影响面**：不写该 pragma 时所有路径零变化（`branch_near`
-   初值仍是 0、头 flags 仍是 0）；`-E`/`-l`/`--emit-asm` 不受影响；默认
-   方言里 `%pragma` 语义不变。
-4. **被否决的方案与理由**：只补头标志（跳转字节全错，ADR-0094 §4 A）；
-   lang 阶段重扫 `%pragma`（B）；全局变量（C）；借行标记携带（D）；
-   复刻 `no_dead_strip`（E）；整份关松弛（F）。
-5. **验证方式**：`tests/unit_tests.py` 新增四组用例——头 flags 与
-   `__text` 黄金字节（macho64/macho32）、命名空间/格式矩阵（含 elf64 与
-   bin 静默无效）、`PP104`、空 pragma 静默；再跑三判据与七道门禁。
+2. **取向**：pragma 是全局开关（NASM 实测与位置无关）；起作用的前提是当前格式为 macho32/macho64；`MACHO_SECTIONS...` 只置一位、重复幂等。
+3. **兼容性与影响面**：不写该 pragma 时所有路径零变化（`branch_near` 初值仍是 0、头 flags 仍是 0）；`-E`/`-l`/`--emit-asm` 不受影响；默认方言里 `%pragma` 语义不变。
+4. **被否决的方案与理由**：只补头标志（跳转字节全错，ADR-0094 §4 A）；lang 阶段重扫 `%pragma`（B）；全局变量（C）；借行标记携带（D）；复刻 `no_dead_strip`（E）；整份关松弛（F）。
+5. **验证方式**：`tests/unit_tests.py` 新增四组用例——头 flags 与 `__text` 黄金字节（macho64/macho32）、命名空间/格式矩阵（含 elf64 与 bin 静默无效）、`PP104`、空 pragma 静默；再跑三判据与七道门禁。
 
 ## 允许改动的文件（白名单）
 
@@ -104,8 +89,7 @@ L2：改语言可见行为（新 pragma 语义）与产物字节（跳转编码�
 - [x] 红阶段：新用例在改实现前失败（旧二进制四例全失败）
 - [x] 绿阶段：新用例通过，既有 Mach-O/ELF 用例零变化
 - [x] 完整验证：Debug/Release CTest、`unit_tests.py`、三判据与七道门禁全绿
-- [x] 受控文档已升版（ADR-0094 Accepted、索引、0074/语法/对象格式/
-      路线图/状态/日志/对照文档）
+- [x] 受控文档已升版（ADR-0094 Accepted、索引、0074/语法/对象格式/ 路线图/状态/日志/对照文档）
 - [ ] 提交信息含 type 前缀与编号锚点（待用户授权）
 
 ## 需要同步的文档
@@ -129,15 +113,10 @@ L2：改语言可见行为（新 pragma 语义）与产物字节（跳转编码�
   `src/diag_codes.def`（`PP104`）。
 - 测试：`tests/unit_tests.py` 四例 + `_macho_flags`/`_macho_text` 辅助；
   全量 289 → **293**。
-- 验证：Debug/Release CTest 各 280/280；语法矩阵 117（95 same / 2 gap /
-  0 diff）、宏矩阵 186（183 same / 静默差 0）、语料 71/71；与 NASM 3.02
-  的 13 条探针按 flags/节/符号三项比对全同；门禁全绿（148 份文档 /
-  2871 处引用 / 94 ADR、490 码 / 801 覆盖）。
+- 验证：Debug/Release CTest 各 280/280；语法矩阵 117（95 same / 2 gap / 0 diff）、宏矩阵 186（183 same / 静默差 0）、语料 71/71；与 NASM 3.02 的 13 条探针按 flags/节/符号三项比对全同；门禁全绿（148 份文档 / 2871 处引用 / 94 ADR、490 码 / 801 覆盖）。
 - 偏离项：
   - `no_dead_strip` 与空 `%pragma macho` 不造语义（3.02 恒报错 / 崩溃，
     ADR-0094 D5）。
-  - pragma 与 `--syntax` 正交：默认方言里写它同样生效（ADR-0094 D3
-    补充段），不写它时任何方言产物零变化。
-  - macho32 的 `call extern` pc 相对加数与 NASM 不同，属 `obj32_struct.py`
-    早已登记的既有差异，与本卡无关。
+  - pragma 与 `--syntax` 正交：默认方言里写它同样生效（ADR-0094 D3 补充段），不写它时任何方言产物零变化。
+  - macho32 的 `call extern` pc 相对加数与 NASM 不同，属 `obj32_struct.py` 早已登记的既有差异，与本卡无关。
 - 未提交：等待用户授权。

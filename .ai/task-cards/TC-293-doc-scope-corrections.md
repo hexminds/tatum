@@ -28,8 +28,7 @@ related_inv: INV-01, INV-04
    逐条登记。本轮补登，并在语法矩阵加 4 条 `bracket-*` 用
    `gap:AS165` 标签锁住。
 
-明确不做：不实现方括号伪指令；不改 Key Locker 数据行、能力键或代码；
-不新增诊断码。
+明确不做：不实现方括号伪指令；不改 Key Locker 数据行、能力键或代码；不新增诊断码。
 
 ## 依据
 
@@ -43,9 +42,7 @@ related_inv: INV-01, INV-04
 
 ## 变更级别与理由
 
-L3：`charter.md` §3 是项目非目标清单，属 `AGENTS.md` §5 的
-「项目定位与非目标」红线；按 `process/change-control.md` 需 ADR，
-且已由 funnyddq 于 2026-12-10 明确选择「修正文档不一致」。
+L3：`charter.md` §3 是项目非目标清单，属 `AGENTS.md` §5 的「项目定位与非目标」红线；按 `process/change-control.md` 需 ADR，且已由 funnyddq 于 2026-12-10 明确选择「修正文档不一致」。
 
 ## 设计方案（编码前必填）
 
@@ -66,20 +63,14 @@ L3：`charter.md` §3 是项目非目标清单，属 `AGENTS.md` §5 的
    - `docs/development-status.md`、`docs/development-log.md`、
      `.ai/handoff-practices.md`、`.ai/sessions/`、本卡。
 
-2. **取向**：文档型修正。Key Locker 侧只改「范围陈述」，实现与
-   能力键（`kl`/`aeskle`/`widekl`）不动；方括号伪指令只登记为
-   未实现项，测试标签按既有 `gap:` 机制防漂移。
+2. **取向**：文档型修正。Key Locker 侧只改「范围陈述」，实现与能力键（`kl`/`aeskle`/`widekl`）不动；方括号伪指令只登记为未实现项，测试标签按既有 `gap:` 机制防漂移。
 
-3. **兼容性与影响面**：不改任何字节、公共 API/CLI、诊断码与生成物；
-   `docs/test-cases.md` 必须重新生成，不得手改。既有 Golden 无变化。
+3. **兼容性与影响面**：不改任何字节、公共 API/CLI、诊断码与生成物；`docs/test-cases.md` 必须重新生成，不得手改。既有 Golden 无变化。
 
 4. **被否决的方案与理由**：
-   - **删除 Key Locker 宽形式的实现**：实现已通过 TC-216 对拍，
-     删除会让已验证能力倒退，且用户只要求修正文档。
-   - **把方括号伪指令实现掉**：属新增语法能力，规模与语义面
-     （`[map]`/`[list]` 等输出设施）都超出「修正不一致」的范围。
-   - **让 ADR-0202 原地改写 D2 行**：Accepted ADR 的实质决策改变
-     应新开 ADR 并留勘误注记，避免历史决策被静默重写。
+   - **删除 Key Locker 宽形式的实现**：实现已通过 TC-216 对拍，删除会让已验证能力倒退，且用户只要求修正文档。
+   - **把方括号伪指令实现掉**：属新增语法能力，规模与语义面（`[map]`/`[list]` 等输出设施）都超出「修正不一致」的范围。
+   - **让 ADR-0202 原地改写 D2 行**：Accepted ADR 的实质决策改变应新开 ADR 并留勘误注记，避免历史决策被静默重写。
 
 5. **验证方式**：
    - 矩阵 `bracket-bits`/`bracket-org`/`bracket-section`/
@@ -115,10 +106,8 @@ L3：`charter.md` §3 是项目非目标清单，属 `AGENTS.md` §5 的
 
 - 新增/修改的测试：`tests/compare_nasm/nasm_syntax_matrix.py` 的
   `bracket-bits`、`bracket-org`、`bracket-section`、`bracket-default`。
-- 红阶段命令与预期失败：文档修正类无红阶段；矩阵先加用例跑一次，
-  确认 4 条实际类别为 `AS165`，与新增 `EXPECT` 一致。
-- 失败路径：若 tatum 将来接受方括号伪指令，矩阵会报
-  「gap 已补上，请更新 EXPECT」，防止登记漂移。
+- 红阶段命令与预期失败：文档修正类无红阶段；矩阵先加用例跑一次，确认 4 条实际类别为 `AS165`，与新增 `EXPECT` 一致。
+- 失败路径：若 tatum 将来接受方括号伪指令，矩阵会报「gap 已补上，请更新 EXPECT」，防止登记漂移。
 
 ## 验收
 
@@ -144,10 +133,8 @@ L3：`charter.md` §3 是项目非目标清单，属 `AGENTS.md` §5 的
 - 新增 `docs/adr/0207-key-locker-wide-scope.md`（Accepted，2026-12-10）；
   charter §3、ADR-0202 D2/复审触发、design-insn-tables 的非目标清单
   同步移除或勘误 Key Locker 宽形式。代码、数据与能力键未动。
-- ADR-0074 §4.2 新增方括号伪指令登记行，并在表后说明 `[error]` 是
-  NASM 的用户错误触发伪指令（实测 `rc=1`），不列入缺口。
-- 矩阵新增 4 条 `bracket-*`（2162→**2166**）：NASM 通过 2067、
-  逐字节相同 2015、**与 EXPECT 不符 0**；4 条实际均为 `AS165`。
+- ADR-0074 §4.2 新增方括号伪指令登记行，并在表后说明 `[error]` 是 NASM 的用户错误触发伪指令（实测 `rc=1`），不列入缺口。
+- 矩阵新增 4 条 `bracket-*`（2162→**2166**）：NASM 通过 2067、逐字节相同 2015、**与 EXPECT 不符 0**；4 条实际均为 `AS165`。
 - `test-cases.cmake` 的 `nasm_syntax_matrix` 描述由 67 条改为实测
   2166 条；`docs/test-cases.md` 由生成器重写（288 例）。
 - 升版：charter 0.8→0.9、design-insn-tables 0.126→0.127、

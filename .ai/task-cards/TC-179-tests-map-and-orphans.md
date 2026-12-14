@@ -14,9 +14,7 @@ related_inv: [INV-01]
 
 ## 目标
 
-补齐 `tests/AGENTS.md` 的目录地图与新增测试归属规则，让测试人员不必先
-通读 `testing.md` 才能找入口；核实 `tests/Logo` 与根目录 `Logo` 的用途，
-修正 `development-status.md` 中过期的「孤立文件」记录。
+补齐 `tests/AGENTS.md` 的目录地图与新增测试归属规则，让测试人员不必先通读 `testing.md` 才能找入口；核实 `tests/Logo` 与根目录 `Logo` 的用途，修正 `development-status.md` 中过期的「孤立文件」记录。
 
 ## 依据
 
@@ -25,28 +23,22 @@ related_inv: [INV-01]
 - 核实结果：
   - `tests/Logo` 被 `tests/unit_tests.py` 读取，用于终端启动字标，
     **不是孤立文件**；
-  - 根目录 `Logo` 是 2026-11-18 入库的 HEXMINDS TATUM 文本字标
-    （`3240c8e`），与 `tests/Logo` 内容不同，**不是重复文件**；
+  - 根目录 `Logo` 是 2026-11-18 入库的 HEXMINDS TATUM 文本字标（`3240c8e`），与 `tests/Logo` 内容不同，**不是重复文件**；
   - 根目录 `nul` 当前不存在。
 
 ## 变更级别与理由
 
-L1。只补测试目录说明与修正状态记录，不改测试逻辑、CTest 注册、语言行为、
-API/CLI 或生成物；不需要 ADR。
+L1。只补测试目录说明与修正状态记录，不改测试逻辑、CTest 注册、语言行为、API/CLI 或生成物；不需要 ADR。
 
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**：
-   - `tests/AGENTS.md`：补目录地图、入口命令、新增测试落点与两条
-     「不要删」说明；权威策略仍指向 `docs/testing.md`。
-   - `docs/development-status.md`：把「根目录 `Logo` / `nul` 残留」行改为
-     核实结论；新增最近完成 #149；版本 2.75→2.76。
+   - `tests/AGENTS.md`：补目录地图、入口命令、新增测试落点与两条「不要删」说明；权威策略仍指向 `docs/testing.md`。
+   - `docs/development-status.md`：把「根目录 `Logo` / `nul` 残留」行改为核实结论；新增最近完成 #149；版本 2.75→2.76。
    - `docs/development-log.md`：追加编年条目；版本 0.257→0.258。
    - 任务卡与本交接记录。
-2. **取向**：`tests/AGENTS.md` 只做「地图 + 落点 + 入口」，不复制
-   `testing.md` 的验证矩阵与判据；每类测试一行，指向对应目录与 CTest 名。
-3. **兼容性与影响面**：不改任何测试文件、CMake 注册、语料或生成物；
-   根目录 `Logo` 与 `tests/Logo` 均保留。
+2. **取向**：`tests/AGENTS.md` 只做「地图 + 落点 + 入口」，不复制 `testing.md` 的验证矩阵与判据；每类测试一行，指向对应目录与 CTest 名。
+3. **兼容性与影响面**：不改任何测试文件、CMake 注册、语料或生成物；根目录 `Logo` 与 `tests/Logo` 均保留。
 4. **被否决的方案与理由**：
    - 删除根目录 `Logo`：它是已入库的品牌字标，不是残留；
    - 删除 `tests/Logo`：`unit_tests.py` 依赖它；

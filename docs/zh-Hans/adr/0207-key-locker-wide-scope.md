@@ -14,23 +14,23 @@ source_of_truth: false
 - **日期**：2026-12-10
 - **影响范围**：`docs/charter.md` §3、`docs/adr/0202-system-vendor-scope.md`
   D2 与复审触发、`docs/design-insn-tables.md` 的 2026-12-03 记录、
-  `docs/adr/README.md` 索引、`tests/compare_nasm/nasm_syntax_matrix.py`
-  （只读复核，不改 Key Locker 用例）
-- **相关**：ADR-0158（Key Locker 实现）、ADR-0202（系统/厂商扩展范围）、
-  TC-216、TC-277、TC-293
+  `docs/adr/README.md` 索引、
+  `tests/compare_nasm/nasm_syntax_matrix.py`（只读复核，不改 Key Locker 用例）
+- **相关**：ADR-0158（Key Locker 实现）、
+  ADR-0202（系统/厂商扩展范围）、TC-216、TC-277、TC-293
 
 ## 1. 背景与问题
 
-ADR-0202（2026-12-03）的 D2 把「Key Locker 宽形式」列为非目标，理由写作
-「窄形式已有；宽形式依赖新宽度类型词」。但 ADR-0158（2026-12-01，TC-216）
-已经补齐了这条依赖：
+ADR-0202（2026-12-03）的 D2 把「Key Locker 宽形式」
+列为非目标，理由写作「窄形式已有；宽形式依赖新宽度类型词」。
+但 ADR-0158（2026-12-01，TC-216）已经补齐了这条依赖：
 
 - `tools/insns.dat` 第 3496–3499 行有 `aesencwide128kl m384`、
   `aesdecwide128kl m384`、`aesencwide256kl m512`、
   `aesdecwide256kl m512` 四行，能力键为 `kl+aeskle+widekl`；
 - `tools/insns.dat` 第 3492 行起的窄形式使用同一批 `m384`/`m512` 类型词；
-- `tools/cpus.dat` 第 137 行定义 `widekl`，并挂在 `tigerlake`/`alderlake`/
-  `raptorlake` 三个型号预设上；
+- `tools/cpus.dat` 第 137 行定义 `widekl`，
+  并挂在 `tigerlake`/`alderlake`/`raptorlake` 三个型号预设上；
 - 语法矩阵 `tc216-aesencwide128kl`、`tc216-aesdecwide128kl`、
   `tc216-aesencwide256kl`、`tc216-aesdecwide256kl`、`tc216-bits32-wide`
   逐字节等于 NASM 3.02。
@@ -46,18 +46,18 @@ aesdecwide256kl [rbx]
 两侧均 `rc=0`，字节均为
 `F3 0F 38 D8 00 F3 0F 38 D8 1B`。
 
-也就是说，ADR-0202 的 D2 行与复审触发 ② 建立在过时前提上；`charter.md`
-§3 第 7 条与 `design-insn-tables.md` 的 TC-277 记录又转抄了这条陈述，
+也就是说，ADR-0202 的 D2 行与复审触发 ② 建立在过时前提上；
+`charter.md` §3 第 7 条与 `design-insn-tables.md` 的 TC-277 记录又转抄了这条陈述，
 形成「规范说非目标、实现与测试已支持」的直接矛盾（违反 INV-01）。
 
 ## 2. 决策
 
 ### D1 宽形式属于已支持范围
 
-`aesencwide128kl`、`aesdecwide128kl`、`aesencwide256kl`、
-`aesdecwide256kl` 是已实现能力，不属非目标。从 `charter.md` §3 与
-`design-insn-tables.md` 的非目标清单中删除「Key Locker 宽形式」，其余
-非目标项保持不变。
+`aesencwide128kl`、`aesdecwide128kl`、
+`aesencwide256kl`、`aesdecwide256kl` 是已实现能力，
+不属非目标。从 `charter.md` §3 与 `design-insn-tables.md`
+的非目标清单中删除「Key Locker 宽形式」，其余非目标项保持不变。
 
 ### D2 ADR-0202 加勘误注记，不重写原文
 
@@ -67,8 +67,8 @@ ADR-0202 的 D2 表行与 §4 复审触发 ② 各加一条「由 ADR-0207 勘�
 
 ### D3 不改实现与能力键
 
-本轮不触碰 `tools/insns.dat`、`tools/cpus.dat`、生成表、编码器或
-诊断码；`kl`/`aeskle`/`widekl` 三个能力键与型号预设维持现状。
+本轮不触碰 `tools/insns.dat`、`tools/cpus.dat`、生成表、
+编码器或诊断码；`kl`/`aeskle`/`widekl` 三个能力键与型号预设维持现状。
 
 ## 3. 备选方案与否决理由
 

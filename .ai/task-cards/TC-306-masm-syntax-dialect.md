@@ -35,8 +35,7 @@ related_inv: [INV-01, INV-02, INV-03, INV-04, INV-07]
 
 ## 变更级别与理由
 
-L2：新增语言可见方言、CLI 取值与诊断码，并修正 `asm86` 的符号查找
-口径。默认方言与 `--syntax nasm` 的字节、符号值与诊断必须零变化。
+L2：新增语言可见方言、CLI 取值与诊断码，并修正 `asm86` 的符号查找口径。默认方言与 `--syntax nasm` 的字节、符号值与诊断必须零变化。
 
 ## 设计方案（编码前必填）
 
@@ -68,12 +67,8 @@ L2：新增语言可见方言、CLI 取值与诊断码，并修正 `asm86` 的�
      `development-log.md`、交接记录与 `.ai/handoff-practices.md`。
 
 2. **取向**
-   - `Asm.asm86` 改为「asm86 族」标记（`asm86` 与 `masm` 都为真），
-     持有共享词法/语义；新增 `Asm.masm` 只控制扩展构造。这样
-     `PCBIOS` 路径不分叉，默认/nasm 路径也不受影响。
-   - 位宽：`lang_asm_output.c` 的初始化按
-     `asm86 ? 16 : masm ? (bin ? 16 : obj32 ? 32 : 64) : 既有规则`；
-     `masm` 允许 `bits`，冲突仍由 `asm_bits()` 按格式报错。
+   - `Asm.asm86` 改为「asm86 族」标记（`asm86` 与 `masm` 都为真），持有共享词法/语义；新增 `Asm.masm` 只控制扩展构造。这样 `PCBIOS` 路径不分叉，默认/nasm 路径也不受影响。
+   - 位宽：`lang_asm_output.c` 的初始化按 `asm86 ? 16 : masm ? (bin ? 16 : obj32 ? 32 : 64) : 既有规则`；`masm` 允许 `bits`，冲突仍由 `asm_bits()` 按格式报错。
    - 符号查找：新增 `asm_name_eq(a, x, y)`（`masm||asm86` 用 ASCII
      `strcasecmp`，其余 `strcmp`）与 `asm_sym_find(a, name)`；
      `define_label` 在 `masm||asm86` 下先做大小写折叠的重复检查。
@@ -86,37 +81,27 @@ L2：新增语言可见方言、CLI 取值与诊断码，并修正 `asm86` 的�
        `LABEL FAR`=0xFFFD，未记录=0；
      * `length`：查新增长度表，未记录=1；
      * `size`：`type × length`。
-   - 数据：`asm86_data()` 的 `DUP` 识别从「仅 `n DUP(?)`」改为
-     「`n DUP(初值列表)`」；计数在布局期求值，初值逐项发射；检测到
-     嵌套 `DUP` 报 `AS282`。长度表在该路径写入外层计数。
+   - 数据：`asm86_data()` 的 `DUP` 识别从「仅 `n DUP(?)`」改为「`n DUP(初值列表)`」；计数在布局期求值，初值逐项发射；检测到嵌套 `DUP` 报 `AS282`。长度表在该路径写入外层计数。
    - `ALIGN n` / `EVEN`：复用 `asm_align()`；`masm + bin` 的填充字节为
      `0x00`（`asm86 + --compat asm86` 仍是 `0xFF`，不变）。
-   - `PUBLIC`/`EXTRN`：`-f bin` 下只做声明校验，不写符号表属性；
-     未知外部符号被引用时仍由 `AS012` 报错。
-   - `COMMENT`：词法层在 masm 模式识别行首 `COMMENT <char>`，吞到
-     再次出现该字符开头的行；不产生记号。
+   - `PUBLIC`/`EXTRN`：`-f bin` 下只做声明校验，不写符号表属性；未知外部符号被引用时仍由 `AS012` 报错。
+   - `COMMENT`：词法层在 masm 模式识别行首 `COMMENT <char>`，吞到再次出现该字符开头的行；不产生记号。
    - `END [start]`：识别并忽略 `start`，不改变现有的 `END` 处理。
 
 3. **兼容性与影响面**
    - 默认方言与 `--syntax nasm`：零改动；新增分支都在
      `a->asm86 || a->masm` 内。
-   - `asm86`：只有符号大小写折叠与重复判定变化；同拼写源（含三份
-     5150 BIOS）字节必须不变，本地复跑 04/24/81、10/19/81、10/27/82
-     三份 ROM 差异为 0。
-   - `--compat asm86*` 与 `--rom-*` 的组合从「仅 asm86」扩为
-     「asm86 或 masm」，属于 CLI 契约变更，需同步帮助 Golden 与文档。
+   - `asm86`：只有符号大小写折叠与重复判定变化；同拼写源（含三份 5150 BIOS）字节必须不变，本地复跑 04/24/81、10/19/81、10/27/82 三份 ROM 差异为 0。
+   - `--compat asm86*` 与 `--rom-*` 的组合从「仅 asm86」扩为「asm86 或 masm」，属于 CLI 契约变更，需同步帮助 Golden 与文档。
    - `--show-config` 不含 `syntax`，无需改 JSON；`AS282` 会改变诊断
      覆盖率与 `docs/diagnostics.md`。
 
 4. **被否决的方案与理由**
    - 见 ADR-0217 §3（别名、改名、首批做宏、继续 16 位、翻译宏语法）。
-   - 另否决「把 `masm` 直接映射到 `asm86` 并只放宽位宽」：无法承载
-     `DUP(初值)`、四运算符与 `PUBLIC/EXTRN`，也无法把白名单外构造
-     与 `asm86` 的冻结诊断分开。
+   - 另否决「把 `masm` 直接映射到 `asm86` 并只放宽位宽」：无法承载 `DUP(初值)`、四运算符与 `PUBLIC/EXTRN`，也无法把白名单外构造与 `asm86` 的冻结诊断分开。
 
 5. **验证方式**
-   - 单测期望值来源：手工推导 + MASM 6.11 文档的运算符定义；
-     涉及字节的用现有 `insns.dat` 形式手工核对。
+   - 单测期望值来源：手工推导 + MASM 6.11 文档的运算符定义；涉及字节的用现有 `insns.dat` 形式手工核对。
    - `test_lang_asm` 新增：
      * `--syntax masm` 下 `MOV AX,BX`、`SEGMENT AT`、`ORG` 基本正例；
      * 大小写：`here:`/`JMP HERE`、`CONST EQU 7`/`mov ax,const`、
@@ -135,8 +120,7 @@ L2：新增语言可见方言、CLI 取值与诊断码，并修正 `asm86` 的�
    - CLI：`--syntax masm` 成功；`--syntax masm -f elf64` 报 `CL006`；
      `--syntax masm --compat asm86-v2 -f bin` 成功；帮助文本含
      `tatum|nasm|asm86|masm`。
-   - 回归：完整 Debug/Release CTest；`asm86` 三份 5150 BIOS 本地验收
-     （差异 0）；默认/nasm 既有 Golden 不变；四道文档门禁。
+   - 回归：完整 Debug/Release CTest；`asm86` 三份 5150 BIOS 本地验收（差异 0）；默认/nasm 既有 Golden 不变；四道文档门禁。
 
 ## 允许改动的文件（白名单）
 
@@ -181,8 +165,7 @@ L2：新增语言可见方言、CLI 取值与诊断码，并修正 `asm86` 的�
 
 ### 验证
 
-- 按 AGENTS.md §2.2「编码器/词法/解析器/执行器核心代码」行：先写失败
-  测试 + 模块测试 + 完整 Debug/Release ctest。
+- 按 AGENTS.md §2.2「编码器/词法/解析器/执行器核心代码」行：先写失败测试 + 模块测试 + 完整 Debug/Release ctest。
 - `python tests/gen_diag_codes.py --check`（或仓库对应生成器）与诊断
   覆盖率门禁。
 - `check_docs.py --selftest`、`gen_test_docs.py --check`、
@@ -205,14 +188,10 @@ L2：新增语言可见方言、CLI 取值与诊断码，并修正 `asm86` 的�
   （`LangAsmOptions.masm`）、`src/lang_lexer.h`、`src/lang_parser.h`、
   `README.md`（方言表与选项表）。均为方言透传/对外说明所需，未改
   编码/解析算法。
-- 诊断码：计划写 `AS270`，实现时发现该码已被 `{rex2}` 64 位诊断占用；
-  改为实际最大号 `AS282`，ADR、卡、测试与 `diagnostics.md` 同步。
-- `COMMENT` 语义取「下一次出现分隔符」结束，与 MASM 文档一致，不是
-  「下一行行首」。
-- `SEGMENT` 不带 `AT`、对象格式、宏、条件汇编、`.MODEL`、简化段、
-  `STRUCT`、`PROC` 形参按 ADR-0217 D4 报 `AS282`，未实现。
-- 三份 5150 BIOS 的本地逐字节验收未在本轮复跑（材料不在仓库）；
-  `asm86` 语义路径未改。
+- 诊断码：计划写 `AS270`，实现时发现该码已被 `{rex2}` 64 位诊断占用；改为实际最大号 `AS282`，ADR、卡、测试与 `diagnostics.md` 同步。
+- `COMMENT` 语义取「下一次出现分隔符」结束，与 MASM 文档一致，不是「下一行行首」。
+- `SEGMENT` 不带 `AT`、对象格式、宏、条件汇编、`.MODEL`、简化段、`STRUCT`、`PROC` 形参按 ADR-0217 D4 报 `AS282`，未实现。
+- 三份 5150 BIOS 的本地逐字节验收未在本轮复跑（材料不在仓库）；`asm86` 语义路径未改。
 
 ## 需要同步的文档
 

@@ -15,10 +15,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ## 目标
 
-`src/config.c` 的 `Cursor/skip_ws/parse_string/match_word` 与 `src/theme.c`
-的 `TCursor/tskip/tstring` 是同一套扁平 JSONC 底层扫描的两份实现。抽出
-一份 `src/jsonc.c/.h` 供两者复用，消除重复；解析结果、错误码、错误消息
-与行号定位保持不变。
+`src/config.c` 的 `Cursor/skip_ws/parse_string/match_word` 与 `src/theme.c` 的 `TCursor/tskip/tstring` 是同一套扁平 JSONC 底层扫描的两份实现。抽出一份 `src/jsonc.c/.h` 供两者复用，消除重复；解析结果、错误码、错误消息与行号定位保持不变。
 
 ## 依据
 
@@ -33,8 +30,7 @@ related_inv: [INV-01, INV-05, INV-08]
 - `src/jsonc.h`（新增）：`JsoncCursor { const char *p; int line; }` 与
   `jsonc_init/skip_ws/parse_string/match_word/parse_int/parse_bool/
   expect_char`；错误经调用方回调上报（行号 + 消息），不拥有错误结构。
-- `src/jsonc.c`（新增）：从 `config.c` 提取的底层扫描实现；主题解析
-  需要的「无数组/嵌套」子集由同一实现自然覆盖。
+- `src/jsonc.c`（新增）：从 `config.c` 提取的底层扫描实现；主题解析需要的「无数组/嵌套」子集由同一实现自然覆盖。
 - `src/config.c`：`Cursor` 改为持有 `JsoncCursor`；`skip_ws`/`parse_string`/
   `match_word` 等改为薄封装，保留原有错误消息、行号与返回值。
 - `src/theme.c`：`TCursor` 同上替换；删除重复的 `tskip/tstring` 实现。
@@ -43,8 +39,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ### 2. 取向
 
-- 只提取**语义完全一致**的底层原语；凡两处错误文案或可接受语法不同的
-  地方，保留各自的薄封装，不在共享层做统一。
+- 只提取**语义完全一致**的底层原语；凡两处错误文案或可接受语法不同的地方，保留各自的薄封装，不在共享层做统一。
 - 共享层不感知 `TatumConfig`/`TatumTheme`，不含键名与业务校验。
 - 行号推进规则以 `config.c` 现有实现为准，逐行比对 `theme.c` 的差异。
 
@@ -56,17 +51,14 @@ related_inv: [INV-01, INV-05, INV-08]
 
 ### 4. 被否决的方案
 
-- **把两套解析器强行合并成一个通用 JSON 库**：会改变可接受语法与错误
-  文案，超出 L1，否决。
+- **把两套解析器强行合并成一个通用 JSON 库**：会改变可接受语法与错误文案，超出 L1，否决。
 - **theme.c 直接 include config.c**：造成模块反向依赖，否决。
 - **复制第三份扫描器**：与目标相反，否决。
 
 ### 5. 验证方式
 
 - 基线：拆分前 Debug/Release 全量 CTest 全绿（286/286）。
-- 拆分后：`test_config`、`test_theme`、`golden_cli_*`（含
-  `--show-config`）、`unit_python` 与全量 CTest 全绿；配置/主题错误用例
-  的消息与行号逐字节一致；文档与生成物检查同上。
+- 拆分后：`test_config`、`test_theme`、`golden_cli_*`（含 `--show-config`）、`unit_python` 与全量 CTest 全绿；配置/主题错误用例的消息与行号逐字节一致；文档与生成物检查同上。
 
 ## 允许改动的文件（白名单）
 
@@ -100,16 +92,9 @@ related_inv: [INV-01, INV-05, INV-08]
   `jsonc_match_word`、`jsonc_is_alnum`）与 `src/jsonc.c`；
   `config.c` 的 `skip_ws`、`theme.c` 的 `tskip` 改为薄封装，
   `is_alnum`/`match_word` 的本地实现删除。
-- 偏离 1（API 形态）：采用「`const char **p` + `int *line`」而非卡内
-  写的 `JsoncCursor` 结构体。`Cursor`/`TCursor` 各自还带错误结构，
-  内嵌会迫使全文 `c->p` → `c->c.p` 的大面积改动；指针形式同样只有
-  一份实现，且风险更低。
-- 偏离 2：未抽 `parse_string`/`parse_int`/`parse_bool`。两处字符串
-  解析在转义与超长策略上语义不同，整数/布尔解析只存在于 config，
-  按卡内「只提取语义完全一致的原语」保留各自实现。
-- 偏离 3（白名单外）：`tests/unit/CMakeLists.txt` 给 `test_config`
-  的源列表补 `jsonc.c`——它直接编译 `config.c`、不链 `tatum_core`；
-  仅为构建接线，无测试内容变化。
+- 偏离 1（API 形态）：采用「`const char **p` + `int *line`」而非卡内写的 `JsoncCursor` 结构体。`Cursor`/`TCursor` 各自还带错误结构，内嵌会迫使全文 `c->p` → `c->c.p` 的大面积改动；指针形式同样只有一份实现，且风险更低。
+- 偏离 2：未抽 `parse_string`/`parse_int`/`parse_bool`。两处字符串解析在转义与超长策略上语义不同，整数/布尔解析只存在于 config，按卡内「只提取语义完全一致的原语」保留各自实现。
+- 偏离 3（白名单外）：`tests/unit/CMakeLists.txt` 给 `test_config` 的源列表补 `jsonc.c`——它直接编译 `config.c`、不链 `tatum_core`；仅为构建接线，无测试内容变化。
 - 验证：Debug/Release 全量 CTest 各 286/286；`test_config`、
   `test_theme`、`unit_python` 与全部 CLI golden 全绿；
   `check_insn_tables.py`、`gen_test_docs.py --check`、

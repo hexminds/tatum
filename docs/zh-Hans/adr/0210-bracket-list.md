@@ -14,10 +14,10 @@ source_of_truth: false
 - **日期**：2026-12-10
 - **影响范围**：`src/lang_asm.c`（方括号白名单与清单记录）、
   `src/lang_asm_internal.h`（`Asm.list_on`、`LstRec.listed`）、
-  `src/lang_asm_output.c`（初始化与渲染跳过）、
-  `src/lang_asm_directive.c`（`asm_list`）、`src/diag_codes.def`
-  （新增 `AS280`）、生成物 `docs/diagnostics.md`、
-  `tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、
+  `src/lang_asm_output.c`（初始化与渲染跳过）、`src/lang_asm_directive.c`（`asm_list`）、
+  `src/diag_codes.def`（新增 `AS280`）、生成物 `docs/diagnostics.md`、
+  `tests/unit/test_lang_asm.c`、
+  `tests/compare_nasm/nasm_syntax_matrix.py`、
   `tests/test-cases.cmake`、`docs/adr/0074-nasm-syntax-mode.md` §4.2
 - **相关**：ADR-0074（NASM 方言）、ADR-0208（方括号伪指令）、
   ADR-0209（`[absolute]`）、ADR-0063/0064/0106（清单）、TC-298（本卡）
@@ -25,9 +25,9 @@ source_of_truth: false
 ## 1. 背景与问题
 
 TC-294/TC-297 之后，`[map]`/`[list]`/`[warning]` 仍以 `AS277` 拒收，
-矩阵用 `bracket-gap-list` 等 `gap` 标签锁定。`[list]` 控制后续源码行是否
-进入 `-l` 清单，不改变目标字节；tatum 已有清单设施（`LstRec`、
-`render_listing`）与 `--list`，是最小的一步。
+矩阵用 `bracket-gap-list` 等 `gap` 标签锁定。
+`[list]` 控制后续源码行是否进入 `-l` 清单，不改变目标字节；
+tatum 已有清单设施（`LstRec`、`render_listing`）与 `--list`，是最小的一步。
 
 NASM 3.02 实测（2026-12-10）：
 
@@ -53,8 +53,8 @@ NASM 自己也不认，默认方言与 NASM 方言都沿用原有「标签 + 未
 ### D2 参数判据：首个记号的首字符
 
 内层切片至少有一个记号；取其首字符：`+` → 打开清单，`-` → 关闭清单，
-其余 → `AS280`。后续字符与多余记号忽略，与 NASM 实测一致
-（`+/-`、`-x`、`++`、`+ -` 均按首字符生效）。
+其余 → `AS280`。后续字符与多余记号忽略，
+与 NASM 实测一致（`+/-`、`-x`、`++`、`+ -` 均按首字符生效）。
 
 ### D3 可见性按语句开始时的状态
 
@@ -62,13 +62,13 @@ NASM 自己也不认，默认方言与 NASM 方言都沿用原有「标签 + 未
 
 - `[list -]` 这一行仍列出（开始时清单是开的）；
 - `[list +]` 这一行不列出（开始时清单是关的），其后的行恢复；
-- 只影响 `render_listing` 是否输出该行；地址、字节、段标记的算法不变，
-  符号区、交叉引用与统计仍覆盖整份文件。
+- 只影响 `render_listing` 是否输出该行；地址、
+  字节、段标记的算法不变，符号区、交叉引用与统计仍覆盖整份文件。
 
 ### D4 与 `--list` 无关地校验
 
-`[list]` 无论是否给了 `--list` 都执行参数校验并维护状态；只有渲染时
-才看 `listed`。这与 NASM 一致，也避免「有 `-l` 才报错」的行为分叉。
+`[list]` 无论是否给了 `--list` 都执行参数校验并维护状态；
+只有渲染时才看 `listed`。这与 NASM 一致，也避免「有 `-l` 才报错」的行为分叉。
 
 ### D5 两趟一致
 
@@ -77,9 +77,9 @@ NASM 自己也不认，默认方言与 NASM 方言都沿用原有「标签 + 未
 
 ### D6 诊断
 
-新增 `AS280`：`[list] 参数非法（须以 '+' 或 '-' 开头）`。缺参数与首字符
-非法都由它覆盖，不复用 `AS277`（书写形式与参数语义的修复动作不同，
-ADR-0056 D8）。
+新增 `AS280`：`[list] 参数非法（须以 '+' 或 '-' 开头）`。
+缺参数与首字符非法都由它覆盖，
+不复用 `AS277`（书写形式与参数语义的修复动作不同，ADR-0056 D8）。
 
 ## 3. 备选方案与否决理由
 
@@ -99,8 +99,8 @@ ADR-0056 D8）。
 
 **负面**
 
-- 新增一个诊断码与一个清单记录字段，`docs/diagnostics.md`、矩阵计数与
-  清单相关测试需要同步。
+- 新增一个诊断码与一个清单记录字段，
+  `docs/diagnostics.md`、矩阵计数与清单相关测试需要同步。
 - 参数后缀被忽略（与 NASM 一致），但不如严格校验直观；文档需写明。
 
 ## 5. 复审触发条件

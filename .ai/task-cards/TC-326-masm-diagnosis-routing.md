@@ -14,8 +14,7 @@ related_inv: [INV-01, INV-06]
 
 ## 目标
 
-- `.model small` + `.fardata?` 不再被静默当成 `.fardata`（当前会写出
-  初始化字节并占文件），改为 `AS282` 显式拒绝，与 ADR-0218 D6 一致。
+- `.model small` + `.fardata?` 不再被静默当成 `.fardata`（当前会写出初始化字节并占文件），改为 `AS282` 显式拒绝，与 ADR-0218 D6 一致。
 - `OPTION`、`EXTERNDEF`、`INCLUDELIB`、`COMM`、`GROUP`、`STRUCT`、
   `UNION`、`RECORD`、`TYPEDEF`、`ENDM`、`ENDS`、`ENDIF`、`ELSE`、
   `ELSEIF`、`INVOKE`、`PROTO` 作为语句头出现时报 `AS282`
@@ -34,8 +33,7 @@ related_inv: [INV-01, INV-06]
 
 ## 变更级别与理由
 
-L1：只改诊断的归口与文案，不改任何已接受构造的字节；`.FARDATA?`
-从「静默产出」变为「报错」属于修正与 ADR 不符的行为。
+L1：只改诊断的归口与文案，不改任何已接受构造的字节；`.FARDATA?` 从「静默产出」变为「报错」属于修正与 ADR 不符的行为。
 
 ## 设计方案（编码前必填）
 
@@ -49,11 +47,8 @@ L1：只改诊断的归口与文案，不改任何已接受构造的字节；`.F
 
 ### 2. 取向
 
-- 语句头检查放在 `masm_processor()` 之后、`name <伪指令>` 分派之前，
-  只对 `a->masm` 生效；带冒号的写法（`option:` 作标签）不拦，避免把
-  用户标签当指令。
-- 词表与既有 `masm_reject_word()` 分开：`masm_reject_word()` 判的是
-  「第二个记号」，新函数判「语句头」，两者交集允许重复。
+- 语句头检查放在 `masm_processor()` 之后、`name <伪指令>` 分派之前，只对 `a->masm` 生效；带冒号的写法（`option:` 作标签）不拦，避免把用户标签当指令。
+- 词表与既有 `masm_reject_word()` 分开：`masm_reject_word()` 判的是「第二个记号」，新函数判「语句头」，两者交集允许重复。
 - `.FARDATA?` 的拒绝文案写明「ADR-0218 D6 未实现」，不复用
   `.FARDATA requires .MODEL` 的文案。
 
@@ -65,10 +60,8 @@ L1：只改诊断的归口与文案，不改任何已接受构造的字节；`.F
 
 ### 4. 被否决的方案与理由
 
-- 直接把 `.FARDATA?` 实现为 BSS 段：ADR-0218 D6 明写不做，且需要
-  同时定义 `FAR_BSS` 的段序与 `@DataSize`，超出 L1。
-- 在通用指令路径上把 `AS067` 改成 `AS282`：`AS067` 对真正的
-  `seg:off` 常量误用仍然正确，不能一刀切。
+- 直接把 `.FARDATA?` 实现为 BSS 段：ADR-0218 D6 明写不做，且需要同时定义 `FAR_BSS` 的段序与 `@DataSize`，超出 L1。
+- 在通用指令路径上把 `AS067` 改成 `AS282`：`AS067` 对真正的 `seg:off` 常量误用仍然正确，不能一刀切。
 
 ### 5. 验证方式
 
@@ -92,8 +85,7 @@ L1：只改诊断的归口与文案，不改任何已接受构造的字节；`.F
 
 ## 风险
 
-- 词表误伤标签：`option:`、`group:` 这类带冒号的写法必须放行；用
-  既有用例与新增「标签名撞关键字」用例钉住。
+- 词表误伤标签：`option:`、`group:` 这类带冒号的写法必须放行；用既有用例与新增「标签名撞关键字」用例钉住。
 - 大小写：`Option`、`EXTERNDEF` 都必须命中；用 `strcasecmp`。
 
 ## DoD
@@ -110,7 +102,6 @@ L1：只改诊断的归口与文案，不改任何已接受构造的字节；`.F
   `masm_reject_orphan()` 拦孤立 `ENDM`/`ENDS`/`ENDIF`/`ELSE`/`ELSEIF`；
   `.fardata` 分支识别 `?` 报 `AS282`；手册 §2.2 引用改指
   `syntax-v0.1.md` §9.5.3/§9.5.4。
-- 偏离：`ends` 一度加进 `masm_reject_word()`，导致合法的 `_T ENDS`
-  被拒；已移出，只由 `masm_reject_orphan()` 拦语句头形态。
+- 偏离：`ends` 一度加进 `masm_reject_word()`，导致合法的 `_T ENDS` 被拒；已移出，只由 `masm_reject_orphan()` 拦语句头形态。
 - 验证：`test_lang_asm` 新增 4 条负例；全量 Debug/Release ctest
   308/308；五项门禁通过。

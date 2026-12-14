@@ -12,11 +12,7 @@ related_inv: [INV-01, INV-02, INV-06]
 
 # TC-135 vpclmulqdq 的 EVEX 512 位形式补登
 
-> **L1**：`insns.dat` 第一层纯数据行 + `cpus.dat` 的 `[isa]` 追加与型号
-> 补键，编码器一行未改。承接 TC-045 的 PCLMULQDQ 族，补 syntax §9.x
-> 已登记但未做的 `vpclmulqdq` EVEX 形式。不需要 ADR：编码种类
-> `EVEX.NDS.NM.<pp>.0F3A:<opc>/r+ib.TFV` 已有 `vshufi32x4`（TC-048 之前）
-> 与 VAES（TC-045）两处先例，无新种类、无新类型词、无契约变化。
+> **L1**：`insns.dat` 第一层纯数据行 + `cpus.dat` 的 `[isa]` 追加与型号补键，编码器一行未改。承接 TC-045 的 PCLMULQDQ 族，补 syntax §9.x 已登记但未做的 `vpclmulqdq` EVEX 形式。不需要 ADR：编码种类 `EVEX.NDS.NM.<pp>.0F3A:<opc>/r+ib.TFV` 已有 `vshufi32x4`（TC-048 之前）与 VAES（TC-045）两处先例，无新种类、无新类型词、无契约变化。
 
 ## 目标与取证事实
 
@@ -52,31 +48,25 @@ Tatum 现状：`vpclmulqdq zmm1,zmm2,zmm3,0x11` 报 `AS118`；带掩码报
 2. **取向**
    - 数据行：`vpclmulqdq zmm,zmm,zmm/m512,imm8`
      `EVEX.NDS.NM.66.0F3A:44/r+ib.TFV` `vpclmulqdq+avx512f`。
-   - 显式 `zmm` 操作数而非 `vzx`：VEX 行已覆盖 128/256 位，显式宽度避免
-     128/256 位首匹配落到 EVEX 行、也避免 `avx512vl` 门控歧义。
+   - 显式 `zmm` 操作数而非 `vzx`：VEX 行已覆盖 128/256 位，显式宽度避免 128/256 位首匹配落到 EVEX 行、也避免 `avx512vl` 门控歧义。
    - `NM` 标记：NASM 实测拒绝掩码，且该指令无广播；与 VAES 的 EVEX 行同口径。
-   - CPU 键 `vpclmulqdq`：父级 `avx,pclmul`（硬件蕴含两条正交分支，照抄
-     VAES 的多父级闭包写法），`ext`、`min_bits 32`；数据行再叠加
-     `avx512f` 要求 512 位模式。
+   - CPU 键 `vpclmulqdq`：父级 `avx,pclmul`（硬件蕴含两条正交分支，照抄 VAES 的多父级闭包写法），`ext`、`min_bits 32`；数据行再叠加 `avx512f` 要求 512 位模式。
 
 3. **兼容性与影响面**
    - VEX/legacy 三行字节不变；默认 `--syntax=tatum` 行为不变。
-   - 新 CPU 键只增不改，既有型号的指令集合在补键后扩大（新能力），不影响
-     已有 Golden 的字节。
+   - 新 CPU 键只增不改，既有型号的指令集合在补键后扩大（新能力），不影响已有 Golden 的字节。
    - 生成物重生成后须逐字节一致（`check_insn_tables.py` /
      `check_cpu_tables.py`）。
 
 4. **被否决的方案**
-   - **用 `vzx` 写 EVEX 行**：会让 128/256 位也匹配到 EVEX 形式（需 `avx512vl`
-     门控），与既有 VEX 行形成双解，首匹配语义下要靠行序遮掩，风险高。
+   - **用 `vzx` 写 EVEX 行**：会让 128/256 位也匹配到 EVEX 形式（需 `avx512vl` 门控），与既有 VEX 行形成双解，首匹配语义下要靠行序遮掩，风险高。
    - **不标 `NM`**：会接受 NASM 拒绝的 `{k}{z}`，编出 NASM 编不出的字节，
      属静默 `diff`。
    - **新增 EVEX 编码种类**：`EVEX.NDS.NM.66.0F3A:+ib.TFV` 已存在，改
      `lang_asm.c` 属无必要扩张。
 
 5. **验证方式**
-   - NASM 3.02 逐字节对拍：`zmm` 512 位正例、内存源、imm8 边界（0/0xff）、
-     `{k}`/`{z}` 反例（两侧都拒）、`cpu` 门控反例。
+   - NASM 3.02 逐字节对拍：`zmm` 512 位正例、内存源、imm8 边界（0/0xff）、`{k}`/`{z}` 反例（两侧都拒）、`cpu` 门控反例。
    - 生成物门禁：`check_insn_tables.py` / `check_cpu_tables.py` 重生成一致。
    - 完整 Debug/Release CTest、`unit_tests.py`、三判据、七道门禁。
 
@@ -97,7 +87,5 @@ Tatum 现状：`vpclmulqdq zmm1,zmm2,zmm3,0x11` 报 `AS118`；带掩码报
 - 生成物重生成：57 特性（+1）、2465 形式（+1）；`check_insn_tables.py` 一致。
 - 新用例 7 条入 `TestNasmSyntax`；红阶段 4 失败（3 正例 + CPU 门控），
   绿阶段 7/7。
-- 偏离项 1：`--syntax=tatum` 下新指令也可用——ADR-0074 D3 的方言开关只切
-  词法/伪指令，指令表本来就共享；已把「方言隔离」守卫例改为「两方言字节一致」。
-- 偏离项 2：CPU 门控反例的实际诊断码是 `AS083`（能力缺口）而非 `AS118`
-  （操作数宽度），按实现语义取 `AS083`。
+- 偏离项 1：`--syntax=tatum` 下新指令也可用——ADR-0074 D3 的方言开关只切词法/伪指令，指令表本来就共享；已把「方言隔离」守卫例改为「两方言字节一致」。
+- 偏离项 2：CPU 门控反例的实际诊断码是 `AS083`（能力缺口）而非 `AS118`（操作数宽度），按实现语义取 `AS083`。

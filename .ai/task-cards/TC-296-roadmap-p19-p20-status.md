@@ -15,11 +15,7 @@ related_inv: [INV-01]
 
 ## 目标
 
-`docs/plan/roadmap.md` §12 仍把 P19/P20 写成「在办」，但
-`docs/development-status.md` 已把两者列入「已完成」，并注明 P20 剩余
-候选 10 条已由 TC-252 定性；审计报告
-`docs/comparison/nasm-insn-coverage-audit-2026-11.md` 已入库。
-本轮只同步 roadmap 的状态词，不改正文与代码。
+`docs/plan/roadmap.md` §12 仍把 P19/P20 写成「在办」，但 `docs/development-status.md` 已把两者列入「已完成」，并注明 P20 剩余候选 10 条已由 TC-252 定性；审计报告 `docs/comparison/nasm-insn-coverage-audit-2026-11.md` 已入库。本轮只同步 roadmap 的状态词，不改正文与代码。
 
 ## 依据
 
@@ -33,18 +29,13 @@ L0：文档状态词修正，不触发 ADR 或行为变化。
 
 ## 设计方案（编码前必填）
 
-1. **改动点与文件**：`docs/plan/roadmap.md` §12 的 P19、P20 条目开头
-   状态由「在办」改为「已完成」；`docs/development-log.md` 追加编年；
-   交接记录与本卡。
-2. **取向**：只改状态词，保留两条目的全部历史正文（批次、ADR、
-   TC 编号）；不重写、不删减。
+1. **改动点与文件**：`docs/plan/roadmap.md` §12 的 P19、P20 条目开头状态由「在办」改为「已完成」；`docs/development-log.md` 追加编年；交接记录与本卡。
+2. **取向**：只改状态词，保留两条目的全部历史正文（批次、ADR、TC 编号）；不重写、不删减。
 3. **兼容性与影响面**：不改代码、字节、CLI、诊断或生成物。
 4. **被否决的方案与理由**：
    - **改 status 去迎合 roadmap**：status 与审计报告一致，roadmap 落后。
-   - **顺手把 TC-163 卡改成 Done**：该卡验证清单仍未勾选，缺过程证据；
-     只登记偏离，不代改。
-   - **连带清理 P17**：status 未把 P17 列入已完成，部分卡仍为
-     Confirmed，证据不足，保持原状。
+   - **顺手把 TC-163 卡改成 Done**：该卡验证清单仍未勾选，缺过程证据；只登记偏离，不代改。
+   - **连带清理 P17**：status 未把 P17 列入已完成，部分卡仍为 Confirmed，证据不足，保持原状。
 5. **验证方式**：`check_docs.py`、`doc_version.py --check`、
    `gen_test_docs.py --check`、`check_context_budget.py`；人工核对
    roadmap 状态词与 status「已完成」段一致。
@@ -78,7 +69,6 @@ L0：文档状态词修正，不触发 ADR 或行为变化。
 - `docs/plan/roadmap.md` §12：P19、P20 的「在办」改为「已完成」，
   正文未动。
 - 升版：roadmap 0.162→0.163、development-log 0.385→0.386。
-- 偏离：TC-163 卡仍为 `status: Confirmed` 且验证清单未勾，与 status
-  的「P19 已完成」不一致；本轮不擅自改卡，已记入交接记录。
+- 偏离：TC-163 卡仍为 `status: Confirmed` 且验证清单未勾，与 status 的「P19 已完成」不一致；本轮不擅自改卡，已记入交接记录。
 - 未处理：P17 仍保持「在办」，因 status 未列其完成且部分 TC 卡为
   Confirmed。

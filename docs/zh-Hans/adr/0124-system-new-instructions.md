@@ -87,8 +87,8 @@ TC-163 审计把 `rdpid`/`cldemote`/`movdiri`/`ptwrite`/`senduipi`/ `umwait`/`tp
 
 **正面**：补上 8 个系统新助记符，审计候选一次性减 8；反汇编随唯一源自动获得解码，不需要另写分支；`waitpkg`/`movdir`/`uintr` 三个键为后续 `umonitor`/`movdir64b`/`enqcmd` 预留了门控。
 
-**负面**：`[isa]` 达到 **64/64**，`CpuFeat` 掩码已满；下一批只要新增一个扩展键就必须先做掩码扩容（另立 L2 ADR）。型号行未更新，`cpu
-icelake` 之类会保守拒绝这些指令，直到型号数据补齐。
+**负面**：`[isa]` 达到 **64/64**，`CpuFeat` 掩码已满；
+下一批只要新增一个扩展键就必须先做掩码扩容（另立 L2 ADR）。型号行未更新，`cpuicelake` 之类会保守拒绝这些指令，直到型号数据补齐。
 
 **复审触发**：① 下一次需要新扩展键时；② 补 `umonitor`/ `movdir64b`/`enqcmd(s)` 时；③ 型号数据批次给 `[cpu]` 行补这些键时。
 

@@ -49,8 +49,7 @@ L2：新增用户可见的 EVEX 形式（`{evex}`/`{nf}`）与 REX2 自动选择
      （`or`/`and`/`sub`/`xor`，41 条模板）与 `$group arithcc`
      （`adc`/`sbb`，41 条模板）；`cmp` 的 11 条传统行显式书写。
      六条 EVEX 各 30 行；七条传统 11 行加 `GPR.R2OK`。
-   - `tools/xref_access.dat`：六条同时有 2/3 操作数形式，按 TC-236 先例
-     拆成 `:2` 与 `:3` 两档（生成器硬输入，缺项拒绝生成）。
+   - `tools/xref_access.dat`：六条同时有 2/3 操作数形式，按 TC-236 先例拆成 `:2` 与 `:3` 两档（生成器硬输入，缺项拒绝生成）。
    - `src/lang_insn_tables.h`：由 `python tools/gen_insn_tables.py` 重生成，
      不手改。
    - `tests/unit/test_lang_asm.c`：新增 TC-240 字节用例（六条代表性
@@ -66,19 +65,15 @@ L2：新增用户可见的 EVEX 形式（`{evex}`/`{nf}`）与 REX2 自动选择
      REX2 路径复用 ADR-0177 的 `R2OK` + `D5 payload`。
    - 组模板的 opcode 用 `{p}`/`{p+1}`/`{p+2}`/`{p+3}`，立即数组号用
      `{p//8:X}`，不写死 `/0`。
-   - 同一助记符的形式必须连续：组 A 全部 41 行 → 组 B 全部 41 行 →
-     `cmp` 11 行。
+   - 同一助记符的形式必须连续：组 A 全部 41 行 → 组 B 全部 41 行 → `cmp` 11 行。
    - 预计不改 `src/lang_asm.c` / `src/lang_disasm.c`、不新增诊断码。
 3. **兼容性与影响面**
    - 无装饰符、无 EGPR 的既有源码字节零变化；`add rax, rbx` 仍
      `48 01 d8`，`cmp rax, rbx` 仍 `48 39 d8`。
    - 形式数 3561 → 3741；生成表整体重写；助记符数与能力键数不变。
    - 审计模板若覆盖这些形状，统计会变化；报告必须重生成并 `--check`。
-   - 受影响旧路径：`insn_db_lookup()` 的表序、反汇编候选顺序；靠
-     同一助记符连续与逐字节对拍兜底。
-4. **被否决的方案与理由**：见 ADR-0178 §4——单组模板无法表达逐成员
-   `NFOK`；180 行显式数据重复；给 `cmp` 补 EVEX 无 NASM 字节契约；
-   REX2 拆卡会留下同族不一致；给 `$group` 加能力位成本更高。
+   - 受影响旧路径：`insn_db_lookup()` 的表序、反汇编候选顺序；靠同一助记符连续与逐字节对拍兜底。
+4. **被否决的方案与理由**：见 ADR-0178 §4——单组模板无法表达逐成员 `NFOK`；180 行显式数据重复；给 `cmp` 补 EVEX 无 NASM 字节契约；REX2 拆卡会留下同族不一致；给 `$group` 加能力位成本更高。
 5. **验证方式（用例名 + 期望值来源）**
    - 逐字节来源：ADR-0178 §2 的 NASM 3.02 实测表：
      `tc240-or-evex`（`62 f4 fc 08 0b c3`）、`tc240-and-evex`、
@@ -138,12 +133,9 @@ L2：新增用户可见的 EVEX 形式（`{evex}`/`{nf}`）与 REX2 自动选择
 
 - [x] 红阶段：先写测试并看到失败（记录命令 + 失败数）
 - [x] 绿阶段：实现后相关测试全绿（记录命令 + 通过数）
-- [x] 按 `AGENTS.md` §2.2「指令数据行/编码表」行执行完整验证：
-      重生成 + `check_insn_tables.py` + NASM/iced 逐字节核对 +
-      完整 Debug/Release ctest
+- [x] 按 `AGENTS.md` §2.2「指令数据行/编码表」行执行完整验证：重生成 + `check_insn_tables.py` + NASM/iced 逐字节核对 + 完整 Debug/Release ctest
 - [x] 生成物已重新生成并通过检查脚本
-- [x] 受控文档已升版且本卡只做一轮 `+0.1`（沿用 TC-239 已做的一轮升版，
-      按 AGENTS §8 未提交前不二次升版）
+- [x] 受控文档已升版且本卡只做一轮 `+0.1`（沿用 TC-239 已做的一轮升版，按 AGENTS §8 未提交前不二次升版）
 - [ ] 提交信息含 type 前缀与编号锚点（等提交授权）
 - [x] 无新增编译警告
 
@@ -169,8 +161,4 @@ L2：新增用户可见的 EVEX 形式（`{evex}`/`{nf}`）与 REX2 自动选择
 `test_lang_disasm` **8641** 全绿；矩阵 **1470** 条、与 EXPECT 不符 0；
 iced 276 例 0 mismatch；Debug/Release 各 **284/284**、0 warning。
 
-**偏离项**：白名单原缺 `tools/xref_access.dat`。该文件是生成器的硬输入，
-六条助记符出现 3 操作数形式后必须按 TC-236 先例拆档，否则
-`gen_insn_tables.py` 直接拒绝生成。已把该文件补进白名单，未改动其它
-范围。`src/lang_asm.c` / `src/lang_disasm.c` 未改，诊断码零新增，符合
-ADR-0178 D6–D8 的预期。
+**偏离项**：白名单原缺 `tools/xref_access.dat`。该文件是生成器的硬输入，六条助记符出现 3 操作数形式后必须按 TC-236 先例拆档，否则 `gen_insn_tables.py` 直接拒绝生成。已把该文件补进白名单，未改动其它范围。`src/lang_asm.c` / `src/lang_disasm.c` 未改，诊断码零新增，符合 ADR-0178 D6–D8 的预期。

@@ -25,9 +25,9 @@ BUG-028：Windows 真终端（Windows Terminal / pwsh）里把 3 行汇编粘进
 
 ## 2. 证据（调研，未改代码）
 
-1. `src/lineedit.c`：`le_term_init()` 只改 `LINE_INPUT | ECHO_INPUT |
-   PROCESSED_INPUT`，没有 `ENABLE_VIRTUAL_TERMINAL_INPUT`；
-   `le_read_key()` 的 Windows 分支只读 `INPUT_RECORD`，对 `ch == 0x1B` 才尝试 `esc_feed()`。
+1. `src/lineedit.c`：`le_term_init()` 只改 `LINE_INPUT | ECHO_INPUT |PROCESSED_INPUT`，
+   没有 `ENABLE_VIRTUAL_TERMINAL_INPUT`；`le_read_key()` 的
+   Windows 分支只读 `INPUT_RECORD`，对 `ch == 0x1B` 才尝试 `esc_feed()`。
 2. Microsoft Learn《High-Level console modes》与《SetConsoleMode》：`ENABLE_VIRTUAL_TERMINAL_INPUT`（`0x0200`）让虚拟终端引擎把用户输入转成控制台 VT 序列，支持应用通过 `ReadFile` / `ReadConsole` 取得。
 3. microsoft/terminal PR #15155（2023-04-26）：ConHost 增加括号粘贴，但「只在 VT 输入模式启用时适用」，并明确会过滤 ESC 字符以防绕过括号——即 native 输入记录路径拿不到 `ESC[200~`。
 4. zellij PR #5335 给出同类实测：native `INPUT_RECORD` / crossterm `ReadConsoleInput` 路径看不到括号粘贴序列，多行粘贴逐行执行；改用 VT 字节路径后 WSL bash、vim 等应用均能正确接收多行粘贴。

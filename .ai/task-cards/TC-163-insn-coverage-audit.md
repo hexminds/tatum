@@ -16,17 +16,12 @@ adr: ADR-0115
 
 ## 目标
 
-按 ADR-0115 建立黑盒、可复现的指令覆盖审计：以 NASM 3.02 手册
-Appendix F 为候选全集，以双汇编试探法给出「NASM 接受而 tatum 拒绝」
-的候选清单并分类，交付脚本与报告。**不补任何指令、不改指令表**。
+按 ADR-0115 建立黑盒、可复现的指令覆盖审计：以 NASM 3.02 手册 Appendix F 为候选全集，以双汇编试探法给出「NASM 接受而 tatum 拒绝」的候选清单并分类，交付脚本与报告。**不补任何指令、不改指令表**。
 
 ## 范围
 
-- 新增 `tools/audit_insn_coverage.py`：从 `nasmdoc.pdf` 提取附录 F
-  （排除 F.1.1 pseudo-ops），用固定操作数模板做黑盒双汇编，输出候选
-  分类与统计；支持 `--check` 比对既有报告。
-- 新增 `docs/comparison/nasm-insn-coverage-audit-2026-11.md`：记录判据、
-  语料来源、脚本版本、候选三类清单与未定项。
+- 新增 `tools/audit_insn_coverage.py`：从 `nasmdoc.pdf` 提取附录 F（排除 F.1.1 pseudo-ops），用固定操作数模板做黑盒双汇编，输出候选分类与统计；支持 `--check` 比对既有报告。
+- 新增 `docs/comparison/nasm-insn-coverage-audit-2026-11.md`：记录判据、语料来源、脚本版本、候选三类清单与未定项。
 - 同步 `docs/index.md`、`docs/development-status.md`、
   `docs/plan/roadmap.md`（新增 P19 条目）与 ADR 索引。
 
@@ -38,17 +33,13 @@ Appendix F 为候选全集，以双汇编试探法给出「NASM 接受而 tatum 
 
 ## 测试计划（红阶段先写）
 
-1. `test_extract_appendix_f`：从固定文本片段提取助记符，pseudo-ops
-   段被排除，CPU 标记列保留。
+1. `test_extract_appendix_f`：从固定文本片段提取助记符，pseudo-ops 段被排除，CPU 标记列保留。
 2. `test_dual_assembly_classes`：三类判定各有样本——两侧都成功
    （`sgdt [eax]`）、NASM 成功 tatum 失败（`movdiri [eax], eax`）、
    两侧都失败归未定。
-3. `test_template_version_recorded`：报告含脚本版本与模板集摘要，
-   `--check` 能发现模板变更导致的结果漂移。
-4. `test_report_reproducible`：同版本脚本两次运行输出逐字节相同
-   （临时目录、无时间戳），且报告带合规归档 frontmatter。
-5. `test_report_dedup`：附录 F 同一助记符有多条 addressing mode，
-   报告按源码去重；重跑后的候选表不得出现重复行。
+3. `test_template_version_recorded`：报告含脚本版本与模板集摘要，`--check` 能发现模板变更导致的结果漂移。
+4. `test_report_reproducible`：同版本脚本两次运行输出逐字节相同（临时目录、无时间戳），且报告带合规归档 frontmatter。
+5. `test_report_dedup`：附录 F 同一助记符有多条 addressing mode，报告按源码去重；重跑后的候选表不得出现重复行。
 
 ## 验证清单
 

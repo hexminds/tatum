@@ -31,12 +31,8 @@ related_inv: INV-01, INV-03, INV-04
 
 ### 1. 改动点与文件
 
-- `tools/insns.dat`：在 `push`/`pop` 的现有块内各加 1 条 EVEX 两操作数
-  行；在 `pushp`/`popp` 的 REX2 行后各加 1 条 EVEX 两操作数行；
-  在 `rdmsr`/`urdmsr`/`uwrmsr` 现有行后各加 1 条 VEX MAP7 +id 行。
-- `tools/xref_access.dat`：`push r` → `push:1 r`、`pop w` → `pop:1 w`
-  （同助记符出现两种操作数个数时必须写 `:N`）；7 条新形式全为
-  寄存器/立即数，不新增访问类键。
+- `tools/insns.dat`：在 `push`/`pop` 的现有块内各加 1 条 EVEX 两操作数行；在 `pushp`/`popp` 的 REX2 行后各加 1 条 EVEX 两操作数行；在 `rdmsr`/`urdmsr`/`uwrmsr` 现有行后各加 1 条 VEX MAP7 +id 行。
+- `tools/xref_access.dat`：`push r` → `push:1 r`、`pop w` → `pop:1 w`（同助记符出现两种操作数个数时必须写 `:N`）；7 条新形式全为寄存器/立即数，不新增访问类键。
 - `tools/gen_insn_tables.py`：`MAP` 增 `M7:7`；`ENC_RE` 接受 `M7` 与
   `+id`；`FLAGS` 增 `ILEAD`、`ASMONLY`；`Form` 与生成的 `InsnForm`
   增 `imm_lead`、`no_disasm`；校验放宽 `+id` 为「XOP 或 VEX MAP7」，
@@ -61,30 +57,22 @@ related_inv: INV-01, INV-03, INV-04
 ### 2. 取向
 
 - 纯数据为主；MAP7/imm_lead 只服务三条 MSR 行，不在 EVEX 上复用。
-- APX 别名与既有 `push2` 族同编码、同助记符族相邻，靠行序首匹配
-  保持既有行为不变（INV-04）。
-- `uwrmsr` 用 `imm_lead` 表达「立即数在前、rm 在后」，不改通用
-  操作数交换机制。
+- APX 别名与既有 `push2` 族同编码、同助记符族相邻，靠行序首匹配保持既有行为不变（INV-04）。
+- `uwrmsr` 用 `imm_lead` 表达「立即数在前、rm 在后」，不改通用操作数交换机制。
 
 ### 3. 兼容性与影响面
 
 - 既有 7 条助记符的成功输入字节不变；只新增形式。
 - 生成表助记符数不变，形式约 +7；能力键不变（115）。
-- 反汇编对 `uwrmsr` 的 MAP7 字节输出 `uwrmsr imm, r64`，可重编回
-  相同字节；其余 MAP7 字节仍按 `db` 退化。
+- 反汇编对 `uwrmsr` 的 MAP7 字节输出 `uwrmsr imm, r64`，可重编回相同字节；其余 MAP7 字节仍按 `db` 退化。
 - 不改公共 CLI、诊断码与退出码。
 
 ### 4. 被否决的方案
 
-- **按 §11 字面补 29 条**：见 ADR-0204，需要推翻 AMX 仅 64 位与
-  `pop cs` 超范围的既有判定。
-- **用通用操作数交换机制处理 `uwrmsr`**：见 ADR-0205，影响面大于
-  一条数据行。
-- **新增 `msrimm` 能力键**：见 ADR-0205，无型号实装证据，且会让
-  默认配置拒收新形式。
-- **让反汇编输出 `push`/`pop` 别名**：会改变既有 8 条反汇编 Golden，
-  且 W0/W1 命名不一致（W0 出 `push`、W1 出 `push2p`）；用
-  `ASMONLY` 保持四种编码均输出 `push2` 族。
+- **按 §11 字面补 29 条**：见 ADR-0204，需要推翻 AMX 仅 64 位与 `pop cs` 超范围的既有判定。
+- **用通用操作数交换机制处理 `uwrmsr`**：见 ADR-0205，影响面大于一条数据行。
+- **新增 `msrimm` 能力键**：见 ADR-0205，无型号实装证据，且会让默认配置拒收新形式。
+- **让反汇编输出 `push`/`pop` 别名**：会改变既有 8 条反汇编 Golden，且 W0/W1 命名不一致（W0 出 `push`、W1 出 `push2p`）；用 `ASMONLY` 保持四种编码均输出 `push2` 族。
 
 ### 5. 验证方式
 
@@ -120,8 +108,7 @@ related_inv: INV-01, INV-03, INV-04
 ## 验收
 
 - 7 条形式逐字节等于 NASM，且 `uwrmsr` 反汇编往返成功。
-- 形式审计 `gap_reject` 从 117 降到 110，剩余全部属 §4.2 的
-  NASM 宽松/非目标分类。
+- 形式审计 `gap_reject` 从 117 降到 110，剩余全部属 §4.2 的 NASM 宽松/非目标分类。
 - 完整 Debug/Release CTest 与文档门禁通过。
 
 ## 实际改动 / 偏离项
@@ -148,9 +135,5 @@ related_inv: INV-01, INV-03, INV-04
 - `tests/unit/test_lang_asm.c`：3 处旧负例改为正例（`uwrmsr` imm
   在前、两操作数 `pushp`/`popp`、EGPR `pushp r16,r17`）；
   `test_lang_disasm.c` 无需改 Golden（`ASMONLY` 保持 `push2` 族）。
-- 偏离：`ASMONLY` 与 `no_disasm` 超出 ADR-0205 原先「只加数据行」
-  的措辞，已在 ADR-0205 决策第 4 条补记。
-- 验证：7 条逐字节等于 NASM；形式审计 same 10753→10760、
-  reject 117→110（110 = 86 宽松 + 24 非目标，0 其他）；
-  `check_insn_tables` 通过；Debug/Release CTest 各 287/287，
-  编译警告 0。
+- 偏离：`ASMONLY` 与 `no_disasm` 超出 ADR-0205 原先「只加数据行」的措辞，已在 ADR-0205 决策第 4 条补记。
+- 验证：7 条逐字节等于 NASM；形式审计 same 10753→10760、reject 117→110（110 = 86 宽松 + 24 非目标，0 其他）；`check_insn_tables` 通过；Debug/Release CTest 各 287/287，编译警告 0。

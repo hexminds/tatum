@@ -12,9 +12,7 @@ related_inv: [INV-01, INV-02]
 
 # TC-050 PREFETCHW / PREFETCHWT1 拆出独立特征位
 
-> **L2**：新增 `[isa]` 键改变生成的 CPU 掩码，且**收紧语言可见行为**
-> （`cpu sse` 下不再接受 `prefetchw`）。ADR-0044 已 Accepted（用户
-> 2026-11-19 选「修 prefetchw 门控」），本卡已落地。
+> **L2**：新增 `[isa]` 键改变生成的 CPU 掩码，且**收紧语言可见行为**（`cpu sse` 下不再接受 `prefetchw`）。ADR-0044 已 Accepted（用户 2026-11-19 选「修 prefetchw 门控」），本卡已落地。
 
 ## 目标
 
@@ -33,8 +31,7 @@ related_inv: [INV-01, INV-02]
    `ortho` + `parent avx512f` + `min_bits 64`（KNL 有 AVX-512F）。
 3. **不加任何「缺键回退父级」的特例**（ADR-0044 D5）；要放宽就改型号行。
 4. `prefetch` 的 `amd3dnow` 归属**不动**——它本来就是对的。
-5. 收紧是故意的：`cpu sse` + `prefetchw` 从此报能力缺口，不得在后续批次
-   以「回归」为由改回去。
+5. 收紧是故意的：`cpu sse` + `prefetchw` 从此报能力缺口，不得在后续批次以「回归」为由改回去。
 
 ## 改动清单
 
@@ -46,16 +43,13 @@ related_inv: [INV-01, INV-02]
 - `tests/unit/test_lang_asm.c`：正例（`cpu k6-2` / `cpu broadwell` 编
   `prefetchw`；`cpu knl` 编 `prefetchwt1`）+ 负例（`cpu sse`、
   `cpu haswell` 拒绝 `prefetchw`；`cpu icelake` 拒绝 `prefetchwt1`）。
-- 文档：`syntax-v0.1.md` §9.3（isa 键与型号计数）、§9.7（三条来源说明替换
-  原「不对称解释」）、`development-status.md`（遗留表该条转「收口」）、
-  `development-log.md`。
+- 文档：`syntax-v0.1.md` §9.3（isa 键与型号计数）、§9.7（三条来源说明替换原「不对称解释」）、`development-status.md`（遗留表该条转「收口」）、`development-log.md`。
 
 ## 验证
 
 - `python tools/gen_cpu_tables.py` 重新生成后 `check_insn_tables.py` 与
   `check_doc_cpu_names.py` 全绿（含新增键与 `knl` 的文档计数）。
-- 字节不变：三条指令的编码路径不涉及改动，用 NASM 3.02 抽验
-  `prefetchw [rax]` / `prefetchwt1 [rax]` 逐字节一致。
+- 字节不变：三条指令的编码路径不涉及改动，用 NASM 3.02 抽验 `prefetchw [rax]` / `prefetchwt1 [rax]` 逐字节一致。
 - Debug/Release 全量 ctest 各 239/239（新增用例数后相应上调）。
 - 五道门禁全绿。
 

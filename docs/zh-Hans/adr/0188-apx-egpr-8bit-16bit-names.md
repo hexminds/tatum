@@ -10,33 +10,33 @@ source_of_truth: false
 
 # ADR-0188 APX 批次十五：8/16 位 EGPR 名字（`r16w`–`r31w`、`r16b`–`r31b`）
 
-- **状态**：Accepted（2026-12-02 用户要求「继续开发」；范围取
-  [`development-status.md`](../development-status.md)「下一步」与
-  ADR-0187 D4 的既有留白 = 本 ADR D1–D4 与 TC-250）
+- **状态**：Accepted（2026-12-02 用户要求「继续开发」；
+  范围取 [`development-status.md`](../development-status.md)「下一步」
+  与 ADR-0187 D4 的既有留白 = 本 ADR D1–D4 与 TC-250）
 - **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/regs.dat`、`src/lang_cpu_tables.h`
-  （重生成）、`src/lang_disasm.c`、`tests/`、`docs/`；**不改**汇编器
+- **影响范围（确认后）**：`tools/regs.dat`、`src/lang_cpu_tables.h`（重生成）、
+  `src/lang_disasm.c`、`tests/`、`docs/`；**不改**汇编器
 - **相关**：ADR-0187 D4（留白）、ADR-0172 D1（EGPR 名字）、
-  ADR-0177 D5（REX2 触发与 `R2OK`）、ADR-0020 D1（`0x66` 判据）、
-  ADR-0023（地址尺寸）、ADR-0002（行序）
+  ADR-0177 D5（REX2 触发与 `R2OK`）、
+  ADR-0020 D1（`0x66` 判据）、ADR-0023（地址尺寸）、ADR-0002（行序）
 
 ## 1. 背景与问题
 
-ADR-0187 注册了 32 位 EGPR 名字 `r16d`–`r31d`，同时把
-`r16w`/`r16b` 继续留白（D4）。当时给出的理由是「长模式没有 16 位
-寻址、8/16 位寄存器操作数另批」——前者成立，后者正是本批要补的：
-NASM 3.02 接受 `r16w`/`r16b` 作通用寄存器操作数，而本仓把
-`mov r16w, ax` 报成 `undefined symbol 'r16w'`。
+ADR-0187 注册了 32 位 EGPR 名字 `r16d`–`r31d`，
+同时把 `r16w`/`r16b` 继续留白（D4）。当时给出的理由是「长模式没有 16 位寻址、
+8/16 位寄存器操作数另批」——前者成立，后者正是本批要补的：
+NASM 3.02 接受 `r16w`/`r16b` 作通用寄存器操作数，
+而本仓把 `mov r16w, ax` 报成 `undefined symbol 'r16w'`。
 
 当前表现（改动前实测）：
 
-- `mov r16w, ax` 报 `AS105`（操作数类型不符）——`r16w` 未被识别为
-  寄存器，落成表达式后与 `mov` 的形式表对不上；
-- 反汇编 `66 D5 10 89 C0` 解成 `{rex2} mov r16d, eax`：第一趟因
-  `render_reg_apx()` 只放行 `width == 8` / `4` 而失败，第二趟丢弃
-  `66` 后按 32 位渲染成功——文本重编回 `D5 10 89 C0`，**静默丢掉
-  `66` 字节**，往返判据被破坏（比退 `db` 更隐蔽；已登记
-  [BUG-051](../../.ai/bug-log.md)）；
+- `mov r16w, ax` 报 `AS105`（操作数类型不符）
+  ——`r16w` 未被识别为寄存器，落成表达式后与 `mov` 的形式表对不上；
+- 反汇编 `66 D5 10 89 C0` 解成 `{rex2} mov r16d, eax`：
+  第一趟因 `render_reg_apx()` 只放行 `width == 8` / `4` 而失败，
+  第二趟丢弃 `66` 后按 32 位渲染成功——文本重编回 `D5 10 89 C0`，
+  **静默丢掉 `66` 字节**，往返判据被破坏（比退 `db` 更隐蔽；
+  已登记 [BUG-051](../../.ai/bug-log.md)）；
 - `D5 10 88 C0`（8 位）同样只能落到第二趟或 `db`。
 
 ## 2. 取证（NASM 3.02，`-f bin`，`bits 64`）
@@ -87,40 +87,40 @@ NASM 3.02 接受 `r16w`/`r16b` 作通用寄存器操作数，而本仓把
 | `mov [r16w], eax` | 拒绝（`impossible combination of address sizes`） | 长模式没有 16 位寻址 |
 | `push2 r16w, r17w` / `pushp r16b` | 拒绝（`invalid combination`） | 栈族只收 r64 名字 |
 
-结论：8/16 位 EGPR 就是「同一传统形式 + 既有宽度前缀规则 + REX2
-前缀」。16 位由 `0x66` 承担（发在 `D5` 之前），8 位没有额外前缀；
-两者 payload 的 W 位都是 0。高 8 位寄存器与 REX2 互斥的既有判据
-（`AS166`）照旧生效。
+结论：8/16 位 EGPR 就是「同一传统形式 + 既有宽度前缀规则 + REX2 前缀」。
+16 位由 `0x66` 承担（发在 `D5` 之前），
+8 位没有额外前缀；两者 payload 的 W 位都是 0。
+高 8 位寄存器与 REX2 互斥的既有判据（`AS166`）照旧生效。
 
-本批只让这些名字在**已标 `R2OK`** 的传统行上可用；`xchg` 一类
-未标 `R2OK` 的行仍由 `AS269` 拒收（与 ADR-0177 的既有接受面一致，
-不因注册名字而扩大）。
+本批只让这些名字在**已标 `R2OK`** 的传统行上可用；
+`xchg` 一类未标 `R2OK` 的行仍由 `AS269`
+拒收（与 ADR-0177 的既有接受面一致，不因注册名字而扩大）。
 
 ## 3. 决策
 
-**D1 — `tools/regs.dat` 增加 `r16w`–`r31w` 与 `r16b`–`r31b`。**
-宽度分别 2 与 1、编码 16–31、cpu `apx`，共 32 行；重新生成
-`src/lang_cpu_tables.h`（寄存器 244→**276**），C 源码不改。注释口径
-与 ADR-0187 的 `r16d` 段合并说明：栈族（`push2`/`pushp`/`popp`）
-仍只收 r64 名字，由形式匹配兜底。
+**D1 — `tools/regs.dat` 增加 `r16w`–`r31w` 与 `r16b`–`r31b`。
+** 宽度分别 2 与 1、编码 16–31、cpu `apx`，共 32 行；
+重新生成 `src/lang_cpu_tables.h`（寄存器 244→**276**），
+C 源码不改。注释口径与 ADR-0187 的 `r16d` 段合并说明：
+栈族（`push2`/`pushp`/`popp`）仍只收 r64 名字，由形式匹配兜底。
 
-**D2 — 汇编器零改动。** 宽度前缀本来就由
-`want_size_prefix()`（ADR-0020 D1）按「宽度 ≠ 模式默认操作数尺寸」
-判定：宽度 2 在 `bits 64` 发 `0x66`，宽度 1 不发。REX2 触发、
-`R2OK` 过滤、payload 的 B3/B4/R3/R4 与低 3 位分工沿用 ADR-0177 /
-ADR-0187；`emit_gpr_form()` 的 payload 只在 `width == 8` 时置 W，
-8/16 位天然是 W=0。REX2 与高 8 位互斥的检查（`AS166`）已在
-`emit_gpr_form()` 与 `build_rex()` 两处存在，不需要新增。
+**D2 — 汇编器零改动。** 宽度前缀本来就由 `want_size_prefix()`（ADR-0020 D1）
+按「宽度 ≠ 模式默认操作数尺寸」判定：宽度 2 在 `bits 64` 发 `0x66`，
+宽度 1 不发。REX2 触发、`R2OK` 过滤、
+payload 的 B3/B4/R3/R4 与低 3 位分工沿用 ADR-0177 / ADR-0187；
+`emit_gpr_form()` 的 payload 只在 `width == 8` 时置 W，
+8/16 位天然是 W=0。REX2 与高 8 位互斥的检查（`AS166`）
+已在 `emit_gpr_form()` 与 `build_rex()` 两处存在，不需要新增。
 
-**D3 — 反汇编只放宽 APX 渲染宽度。** `render_reg_apx()` 在
-`bits == 64`、`code 16–31` 时再接受 `width == 2` 与 `width == 1`，
+**D3 — 反汇编只放宽 APX 渲染宽度。** `render_reg_apx()` 在 `bits == 64`、
+`code 16–31` 时再接受 `width == 2` 与 `width == 1`，
 分别渲染 `r<code>w` 与 `r<code>b`（既有 `width == 8` → `r<code>`、
 `width == 4` → `r<code>d`）。寄存器操作数的宽度来自形式声明，
 `0x66` 的 16 位路径与 8 位路径共用这一分支。
 
-**D4 — 留白。** `bt` 族的 APX EVEX/NF 形状；`{rex2}` 与
-`{vex}`/`{evex}` 的组合。以上另开 ADR/TC。地址寄存器仍不接受
-8/16 位 EGPR（长模式没有 16 位寻址；`AS040`/`AS041` 不变）。
+**D4 — 留白。** `bt` 族的 APX EVEX/NF 形状；
+`{rex2}` 与 `{vex}`/`{evex}` 的组合。以上另开 ADR/TC。
+地址寄存器仍不接受 8/16 位 EGPR（长模式没有 16 位寻址；`AS040`/`AS041` 不变）。
 
 ## 4. 备选方案与否决理由
 
@@ -147,13 +147,13 @@ ADR-0187；`emit_gpr_form()` 的 payload 只在 `width == 8` 时置 W，
   同时把 `AS166`（高 8 位 + REX2）的触发面扩到更多源码组合；
 - `regs.dat` 的寄存器条目增至 276，生成表体积略增；
 - 地址寄存器仍拒绝 16 位 EGPR，`[r16w]` 与 NASM 一样报错，
-  但文案是 `AS040`（「16-bit addressing is not available in
-  64-bit mode」），不是「未定义符号」。
+  但文案是 `AS040`（「16-bit addressing is not
+  available in 64-bit mode」），不是「未定义符号」。
 
 ## 6. 复审触发条件
 
-- SDM/NASM 后续版本改变 8/16 位 EGPR 的名字、`0x66` 与 REX2 的
-  位次，或 W 位口径；
+- SDM/NASM 后续版本改变 8/16 位 EGPR 的名字、
+  `0x66` 与 REX2 的位次，或 W 位口径；
 - 需要把 8/16 位 EGPR 用作地址寄存器（会与长模式寻址规则冲突）；
 - 反汇编对 8/16 位 REX2 的候选过滤或渲染规则变化；
 - `bt` 族的 APX EVEX/NF 形状另开批次。

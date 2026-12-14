@@ -12,9 +12,7 @@ related_inv: [INV-01, INV-02]
 
 # TC-048 AVX-512 补口 24 条
 
-> **L1**：`insns.dat` 第一层数据行 + `cpus.dat` 的 `[isa]` 追加，另加一处
-> 匹配阶段的 EVEX 模式门控（修既有静默错码）。承接 TC-045/046/047 的探针
-> 清单（118 个缺口助记符中的 AVX-512 一族）。
+> **L1**：`insns.dat` 第一层数据行 + `cpus.dat` 的 `[isa]` 追加，另加一处匹配阶段的 EVEX 模式门控（修既有静默错码）。承接 TC-045/046/047 的探针清单（118 个缺口助记符中的 AVX-512 一族）。
 
 ## 目标
 
@@ -40,8 +38,7 @@ related_inv: [INV-01, INV-02]
 
 ## 改动清单
 
-- `tools/insns.dat`：37 行，分三段（B1.8 标量/规约、B1.9 IFMA/VBMI、
-  B1.10 压缩扩展与双路交集；广播族插在原 `vpbroadcastd` 处）。
+- `tools/insns.dat`：37 行，分三段（B1.8 标量/规约、B1.9 IFMA/VBMI、B1.10 压缩扩展与双路交集；广播族插在原 `vpbroadcastd` 处）。
 - `tools/cpus.dat`：`[isa]` 末尾三键；`icelake`/`tigerlake`/
   `sapphirerapids`/`zen4` 补键。
 - `src/lang_asm.c`：`enc_insn_db` 的模式门控加 `f->kind == 6` 一档。
@@ -49,8 +46,7 @@ related_inv: [INV-01, INV-02]
 
 ## 验证
 
-- 整段 `cmp` 与 NASM 3.02 逐字节一致：主段 221 字节、广播族 83 字节、
-  `bits 32` 的 VEX 子集 21 字节。
+- 整段 `cmp` 与 NASM 3.02 逐字节一致：主段 221 字节、广播族 83 字节、`bits 32` 的 VEX 子集 21 字节。
 - iced 回读：`vgetexpss`/`vgetexpsd` 的 SDM 形式 5 条解回同名。
 - `coverage_probe.py` 的 `tatum_err` 65 → 51（仅剩 3DNow! 25 + `prefetch`
   + 刻意不登记的 `sysretq`）。

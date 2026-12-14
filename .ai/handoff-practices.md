@@ -1,13 +1,8 @@
 # 跨 AI 接手要点（实战索引）
 
-> **本文件不是事实源。** 决策看 `docs/adr/`（仅 Accepted）、契约看 `docs/`、授权看
-> `.ai/task-cards/`、每轮事实看 `.ai/sessions/`、缺陷看 `.ai/bug-log.md`。这里只收
-> 「其它 AI 接手时最容易踩、且权威文档里散落难找」的实操要点，每条给症状、判据与
-> 权威出处；出处用文档名与章节/关键词，不写行号（行号会漂移）。
+> **本文件不是事实源。** 决策看 `docs/adr/`（仅 Accepted）、契约看 `docs/`、授权看 `.ai/task-cards/`、每轮事实看 `.ai/sessions/`、缺陷看 `.ai/bug-log.md`。这里只收「其它 AI 接手时最容易踩、且权威文档里散落难找」的实操要点，每条给症状、判据与权威出处；出处用文档名与章节/关键词，不写行号（行号会漂移）。
 >
-> **同步规则**：每次开发完写交接时，把本轮新增的可复用陷阱按同一格式补进来；
-> 见 `docs/process/session-handoff.md` §4 模板与 `docs/process/ai-workflow.md` §5。
-> `.workbuddy/` 是工具本机私有副本，不作事实源，也不从这里读取结论。
+> **同步规则**：每次开发完写交接时，把本轮新增的可复用陷阱按同一格式补进来；见 `docs/process/session-handoff.md` §4 模板与 `docs/process/ai-workflow.md` §5。`.workbuddy/` 是工具本机私有副本，不作事实源，也不从这里读取结论。
 
 ## 1. 开工、构建与环境
 
@@ -31,12 +26,8 @@
   `build/src/tatum_core.dir/Debug/*.obj` 后重建；`LNK1209` 删该目标 `.pdb`
   与 `.tlog`；`LNK1168` 多半是活会话占着 `tatum-dbg.exe`。**别删整棵构建树。**
   出处：`docs/operations.md` §3。
-- 判断构建是否卡死：看 `build` 下近三分钟有没有新 `.exe`；生成/配置阶段
-  超过 30 秒或 MSBuild 长时间无输出，先怀疑跑在沙箱里而不是机器慢。
-- 外部工具走环境变量（`NASM_EXE`/`ML64_EXE`/`DUMPBIN_EXE`/`READELF`/
-  `NASMDOC_PDF`/`BOCHS`），缺失时脚本按 SKIP 处理。文档与脚本禁止写含用户名的
-  绝对路径；文档写 `~/...`，脚本用 `Path.home()` 或环境变量。出处：
-  `docs/reference/sources.md` §1 第 5 条。
+- 判断构建是否卡死：看 `build` 下近三分钟有没有新 `.exe`；生成/配置阶段超过 30 秒或 MSBuild 长时间无输出，先怀疑跑在沙箱里而不是机器慢。
+- 外部工具走环境变量（`NASM_EXE`/`ML64_EXE`/`DUMPBIN_EXE`/`READELF`/`NASMDOC_PDF`/`BOCHS`），缺失时脚本按 SKIP 处理。文档与脚本禁止写含用户名的绝对路径；文档写 `~/...`，脚本用 `Path.home()` 或环境变量。出处：`docs/reference/sources.md` §1 第 5 条。
 - MASM 探针三坑：Git Bash 需 `MSYS2_ARG_CONV_EXCL='*'`（否则 `/c` 被转成
   `C:/`）、诊断串是 UTF-16LE、取字节读 COFF 的 `.text$mn` 而不是 `/Fl` 清单。
   出处：`docs/reference/sources.md`、`docs/comparison/`。
@@ -48,34 +39,16 @@
 
 ## 2. 测试与门禁
 
-- 运行数字（CTest 用例数、形式数、诊断码数等）只认 `docs/development-status.md`
-  并由命令实测；本文件与记忆里的旧数字一律不作基线。出处：`AGENTS.md` §6。
-- 并行用例的写盘路径必须是**用例名**的函数，不能是输入文件名的函数：同一份
-  源的正/负两路若共用中间 `.pp`，`ctest -j` 下互抢并报 `IO004`，看起来像语义
-  bug，串行永不复现。出处：`.ai/bug-log.md` BUG-024、`docs/development-log.md`
-  搜 `BUG-024`。
-- Golden 分两层：`run_case.cmake` 只跑前段比展开文本，`run_pipeline.cmake`
-  跑 preproc → lang 比字节。跨两段才成立的契约（如折叠后值域越界）必须端到端
-  测；不要把「下游必然拒收的中间产物」钉成期望值。
-- 默认前端是 `asm`，期望展开文本的用例必须显式点名 `--frontend=preproc`。
-  改默认值时先数「隐含依赖默认值」的用例，改 harness 胜过改用例。出处：
-  `docs/development-log.md` 搜 ADR-0072。
-- C 测试源码里 `//n` 会把整行注释掉（相邻字面量拼接），指令静默 0 字节时先
-  dump 测试实际源码再怀疑编码器。清单断言按节头定位，别写死「第 N 行」。
-- `fuzz_smoke` 同时覆盖汇编与反汇编；判零发现前先看摘要里的 `assemble=` /
-  `disasm=` 两档计数。determinism 口径是同一 seed **且同一版脚本**。出处：
-  `docs/testing.md`、`docs/security-privacy.md` §2。
-- `test_link_omf` 的 `Capture.errors` 跨用例累计、不会自动清零；新用例若断言
-  “加载/布局无诊断”，开头必须 `cap->errors = 0`，否则会继承上一用例故意
-  触发的错误计数，看起来像新用例回归。出处：TC-316、`test_link_omf.c`。
-- 负例要真的会红：`nasm_err` 判据是「两侧都拒」，只看 NASM 返回码会把
-  「NASM 拒、tatum 照编」判成通过（BUG-049）；补负例后要验证它能失败。
-  出处：`docs/external-tools/nasm-bugs.md`、`docs/development-log.md` 搜 BUG-049。
-- 生成物只能重新生成再跑 `--check`，不得手改；审计报告重生成会打回
-  frontmatter 版本，`--bump` 后必须严格大于 HEAD 版本。受控文档改完统一升版，
-  `check_docs` 的 ID 引用数等全部写完再取。出处：`AGENTS.md` §3、§8。
-- C 注释里写 `res*/alignb` 会在 `*/` 处提前闭合注释，报「文件范围内找到 `{`」
-  一类级联语法错误；改注释后先看第一条错误，别从后面的行号倒推。出处：TC-297。
+- 运行数字（CTest 用例数、形式数、诊断码数等）只认 `docs/development-status.md` 并由命令实测；本文件与记忆里的旧数字一律不作基线。出处：`AGENTS.md` §6。
+- 并行用例的写盘路径必须是**用例名**的函数，不能是输入文件名的函数：同一份源的正/负两路若共用中间 `.pp`，`ctest -j` 下互抢并报 `IO004`，看起来像语义 bug，串行永不复现。出处：`.ai/bug-log.md` BUG-024、`docs/development-log.md` 搜 `BUG-024`。
+- Golden 分两层：`run_case.cmake` 只跑前段比展开文本，`run_pipeline.cmake` 跑 preproc → lang 比字节。跨两段才成立的契约（如折叠后值域越界）必须端到端测；不要把「下游必然拒收的中间产物」钉成期望值。
+- 默认前端是 `asm`，期望展开文本的用例必须显式点名 `--frontend=preproc`。改默认值时先数「隐含依赖默认值」的用例，改 harness 胜过改用例。出处：`docs/development-log.md` 搜 ADR-0072。
+- C 测试源码里 `//n` 会把整行注释掉（相邻字面量拼接），指令静默 0 字节时先 dump 测试实际源码再怀疑编码器。清单断言按节头定位，别写死「第 N 行」。
+- `fuzz_smoke` 同时覆盖汇编与反汇编；判零发现前先看摘要里的 `assemble=` /`disasm=` 两档计数。determinism 口径是同一 seed **且同一版脚本**。出处：`docs/testing.md`、`docs/security-privacy.md` §2。
+- `test_link_omf` 的 `Capture.errors` 跨用例累计、不会自动清零；新用例若断言“加载/布局无诊断”，开头必须 `cap->errors = 0`，否则会继承上一用例故意触发的错误计数，看起来像新用例回归。出处：TC-316、`test_link_omf.c`。
+- 负例要真的会红：`nasm_err` 判据是「两侧都拒」，只看 NASM 返回码会把「NASM 拒、tatum 照编」判成通过（BUG-049）；补负例后要验证它能失败。出处：`docs/external-tools/nasm-bugs.md`、`docs/development-log.md` 搜 BUG-049。
+- 生成物只能重新生成再跑 `--check`，不得手改；审计报告重生成会打回 frontmatter 版本，`--bump` 后必须严格大于 HEAD 版本。受控文档改完统一升版，`check_docs` 的 ID 引用数等全部写完再取。出处：`AGENTS.md` §3、§8。
+- C 注释里写 `res*/alignb` 会在 `*/` 处提前闭合注释，报「文件范围内找到 `{`」一类级联语法错误；改注释后先看第一条错误，别从后面的行号倒推。出处：TC-297。
 - Translating a status-bearing doc: translate narrative only, then diff the status
   column against the source-of-truth table (e.g. `traceability.md` vs
   `requirements.md`). `check_docs` checks ID coverage, not status equality, so a
@@ -85,101 +58,37 @@
   `website/scripts/prepare-docs.mjs` that targets a phrase from the old language;
   it keeps warning "fixup target changed, skipping" on every site build. Source:
   SESSION-20261212-05.
-- 红阶段断言字节要先判长度再 `memcmp`：长度不符时缓冲可能是 NULL，直接
-  比较会崩溃而不是给出可读的 FAIL。出处：TC-298。
-- 文档里的「非目标 / 未支持」陈述可能落后于实现：先查 `tools/insns.dat`、
-  `tools/cpus.dat` 与矩阵里的对应 `tcNNN-*` 标签，再定性；确实要改
-  Accepted ADR 的实质结论时，新开 ADR 并给旧 ADR 加勘误注记，不原地重写。
-  出处：ADR-0207、TC-293、`docs/process/change-control.md`。
-- 依赖外部工具的新 CTest 用例不要按「工具在不在」条件注册：`gen_test_docs.py
-  --check` 要求注册集合与 `test-cases.cmake` 双向一致，换台没装 Node/浏览器
-  的机器就会报「写了说明但未注册」。做法是始终注册，缺依赖时命令退 77
-  （脚本自检，或用 Python `-c` 占位）；只有整块用例都依赖某解释器时才在
-  `if(...)` 里注册。出处：TC-304、`docs/testing.md` §4.4。
-- `gen_test_docs.py` 的 `foreach` 解析器不跨行：`foreach(t a b c\n d)` 会让
-  循环内的 `add_test` 全部漏认，`--check` 报“写了说明但未注册”。把 `foreach`
-  的变量列表放在同一行即可，不用改脚本。出处：TC-309、`tests/gen_test_docs.py`。
-- 文档索引漂移高发在 `check_docs.py` 的盲区：它只强制 `docs/` 根目录逐份登记
-  与 `adr/` 索引覆盖，不查 `comparison/`、`process/` 等子目录的清单完整性，
-  也不查索引自述与表格的一致性。审计任何子目录时按「实际文件集 vs 清单链接集」
-  双向做差集最快；起草新 ADR 时必须同步登记 `adr/README.md`，否则门禁会因
-  索引不覆盖而红。出处：ADR-0232 D5、TC-333、提交 `da1f544`。
-- ADR 文件 frontmatter 与 `adr/README.md` 索引的 `status` 列会各自漂移：
-  `ADR-0176` 文件 Proposed / 索引 Accepted，`ADR-0054` 两侧 Proposed 却已落地。
-  判断某 ADR 是否有约束力前必须双向比对两处状态，并以文件 frontmatter 为准、
-  索引为线索。出处：ADR-0232 D3、SESSION-20261212-03。
+- 红阶段断言字节要先判长度再 `memcmp`：长度不符时缓冲可能是 NULL，直接比较会崩溃而不是给出可读的 FAIL。出处：TC-298。
+- 文档里的「非目标 / 未支持」陈述可能落后于实现：先查 `tools/insns.dat`、`tools/cpus.dat` 与矩阵里的对应 `tcNNN-*` 标签，再定性；确实要改 Accepted ADR 的实质结论时，新开 ADR 并给旧 ADR 加勘误注记，不原地重写。出处：ADR-0207、TC-293、`docs/process/change-control.md`。
+- 依赖外部工具的新 CTest 用例不要按「工具在不在」条件注册：`gen_test_docs.py--check` 要求注册集合与 `test-cases.cmake` 双向一致，换台没装 Node/浏览器的机器就会报「写了说明但未注册」。做法是始终注册，缺依赖时命令退 77（脚本自检，或用 Python `-c` 占位）；只有整块用例都依赖某解释器时才在 `if(...)` 里注册。出处：TC-304、`docs/testing.md` §4.4。
+- `gen_test_docs.py` 的 `foreach` 解析器不跨行：`foreach(t a b c\n d)` 会让循环内的 `add_test` 全部漏认，`--check` 报“写了说明但未注册”。把 `foreach` 的变量列表放在同一行即可，不用改脚本。出处：TC-309、`tests/gen_test_docs.py`。
+- 文档索引漂移高发在 `check_docs.py` 的盲区：它只强制 `docs/` 根目录逐份登记与 `adr/` 索引覆盖，不查 `comparison/`、`process/` 等子目录的清单完整性，也不查索引自述与表格的一致性。审计任何子目录时按「实际文件集 vs 清单链接集」双向做差集最快；起草新 ADR 时必须同步登记 `adr/README.md`，否则门禁会因索引不覆盖而红。出处：ADR-0232 D5、TC-333、提交 `da1f544`。
+- ADR 文件 frontmatter 与 `adr/README.md` 索引的 `status` 列会各自漂移：`ADR-0176` 文件 Proposed / 索引 Accepted，`ADR-0054` 两侧 Proposed 却已落地。判断某 ADR 是否有约束力前必须双向比对两处状态，并以文件 frontmatter 为准、索引为线索。出处：ADR-0232 D3、SESSION-20261212-03。
 
 ## 3. 指令表与编码器
 
-- 指令行为由 `tools/insns.dat` 驱动；第一层补码只加 `insns.dat` +
-  `tools/xref_access.dat` 并重新生成，编码器源码零改动；反汇编因唯一源自动
-  获得解码。候选不等于缺陷：先探针证伪，每条候选独立 ADR/TC。出处：
-  `docs/guide-add-instruction.md`、`docs/design-insn-tables.md`、ADR-0115 D5。
-- 生成器硬约束：同一助记符的形式必须相邻（`forms of 'x' must be consecutive`）；
-  EVEX 行在非 EVEX 行之后；别名行紧跟原助记符的其它形式（否则用 `ASMONLY`
-  只进汇编索引）；新增 `[isa]` 键必须追加在 `[isa]` 段末，插中间会重排后续
-  掩码。`$group` 按「成员 × 模板」交错展开，某成员要单独挂 EVEX 行只能把它
-  从组里拆出。出处：`docs/design-insn-tables.md` 各批次节、ADR-0174/0175。
-- `xref_access.dat` 按操作数个数拆档（如 `add:2` / `add:3`），不拆生成器直接
-  报 `has 2 operand counts`。助记符自 ADR-0141 D4 起放行 `_`，别为绕过校验改名。
-- `LstRec.sec` 初值必须 `-1`：`0` 是合法段号，首趟失败语句会按段 0 取段名而
-  崩溃（Debug 崩、Release 不一定复现）。出处：ADR-0039。
-- `insn_db_lookup()` 表查先于手写分派，同一助记符不能两处登记；表序即优先级，
-  不做「多匹配取最短」。`Form`/`InsnForm` 新字段一律关键字传，新增 `kind`
-  分支必须 `elif`。
-- 宽度与立即数：`imm8` 值域 `-128..255`，匹配/发射必须同源调用
-  `imm8_ext_fits(v, imm_target_width(...))`；`iz` 的 `sgn` 必须 false。
-  `mem_w` 是操作数宽度，远指针用 `-2` + `F_MEM_MODE`；`N66` 表示任何宽度
-  都不发 `66`（8C/8E 例外见 ADR-0018）；`N64` 旗标 ≠ `FIXED.n64`。
-- `decl_w` 不是一律「立即数字段宽度」：GPR 的 `STK` 形式（`push imm`）里它
-  是**操作数尺寸**（word→2、dword→4、qword→8，字段仍 imm32、无 REX.W，
-  byte 只走 6A）；`strict` 仍是字段宽度。两者别混。出处：ADR-0214 D1/D3、
-  `docs/design-insn-tables.md` 2026-12-10 节。
-- `check_insn_tables.py` 会断言生成初始化器的固定前缀
-  （`.no66 = %d, .op16 = …`）；新增旗标字段要像 `r2ok`/`opt2` 一样放进尾部
-  条件初始化器，插在固定前缀中间会让门禁误报「生成器未更新」。
-- 前缀与模式：`0x66` 唯一判据 `want_size_prefix()`；`0x67` 与段前缀在语句级
-  发射，改发射点要连带改 `body_shift` / `resolve_rip_fixes`；地址尺寸由操作数
-  决定，别照抄 `want_size_prefix`，否则 `mov rax,[rbx]` 多发 `0x67`。
-  `0x9B`（WAIT）必须发在段超越与 `0x67` 之前，且 `SBuf.data` 是 `char *`，
-  判首字节要转 `unsigned char`。
-- APX/AVX-512 易混标志：`EVEX.b` 在 map4 是 ND（旧的「恒为 1」标志已撤），
-  `aaa` bit2 才是 NF；`NFOK` 允许、`SEL` 只由显式装饰符选中、`NOOPT` 关闭
-  NASM 省略操作数规则（否则 `add rax, rbx` 静默补成三操作数）、`LIG` 防止
-  GPR 被推成 LL=0 误触 AVX-512VL 门控。反汇编只在 map4 解释 NF，`bcst`
-  判据要排除 `f->evexb`，`rnd` 同理。出处：`docs/design-insn-tables.md`
-  搜 `NOOPT` / `NFOK`，ADR-0170、0174、0175。
-- `cpus.dat` 新键追加 `[isa]` 段末、型号行只在行尾追加，且必须在 `syntax`
-  §9.3 登记；`check_doc_cpu_names.py` 会把该节反引号词当 CPU 名校验。
+- 指令行为由 `tools/insns.dat` 驱动；第一层补码只加 `insns.dat` + `tools/xref_access.dat` 并重新生成，编码器源码零改动；反汇编因唯一源自动获得解码。候选不等于缺陷：先探针证伪，每条候选独立 ADR/TC。出处：`docs/guide-add-instruction.md`、`docs/design-insn-tables.md`、ADR-0115 D5。
+- 生成器硬约束：同一助记符的形式必须相邻（`forms of 'x' must be consecutive`）；EVEX 行在非 EVEX 行之后；别名行紧跟原助记符的其它形式（否则用 `ASMONLY` 只进汇编索引）；新增 `[isa]` 键必须追加在 `[isa]` 段末，插中间会重排后续掩码。`$group` 按「成员 × 模板」交错展开，某成员要单独挂 EVEX 行只能把它从组里拆出。出处：`docs/design-insn-tables.md` 各批次节、ADR-0174/0175。
+- `xref_access.dat` 按操作数个数拆档（如 `add:2` / `add:3`），不拆生成器直接报 `has 2 operand counts`。助记符自 ADR-0141 D4 起放行 `_`，别为绕过校验改名。
+- `LstRec.sec` 初值必须 `-1`：`0` 是合法段号，首趟失败语句会按段 0 取段名而崩溃（Debug 崩、Release 不一定复现）。出处：ADR-0039。
+- `insn_db_lookup()` 表查先于手写分派，同一助记符不能两处登记；表序即优先级，不做「多匹配取最短」。`Form`/`InsnForm` 新字段一律关键字传，新增 `kind` 分支必须 `elif`。
+- 宽度与立即数：`imm8` 值域 `-128..255`，匹配/发射必须同源调用 `imm8_ext_fits(v, imm_target_width(...))`；`iz` 的 `sgn` 必须 false。`mem_w` 是操作数宽度，远指针用 `-2` + `F_MEM_MODE`；`N66` 表示任何宽度都不发 `66`（8C/8E 例外见 ADR-0018）；`N64` 旗标 ≠ `FIXED.n64`。
+- `decl_w` 不是一律「立即数字段宽度」：GPR 的 `STK` 形式（`push imm`）里它是**操作数尺寸**（word→2、dword→4、qword→8，字段仍 imm32、无 REX.W，byte 只走 6A）；`strict` 仍是字段宽度。两者别混。出处：ADR-0214 D1/D3、`docs/design-insn-tables.md` 2026-12-10 节。
+- `check_insn_tables.py` 会断言生成初始化器的固定前缀（`.no66 = %d, .op16 = …`）；新增旗标字段要像 `r2ok`/`opt2` 一样放进尾部条件初始化器，插在固定前缀中间会让门禁误报「生成器未更新」。
+- 前缀与模式：`0x66` 唯一判据 `want_size_prefix()`；`0x67` 与段前缀在语句级发射，改发射点要连带改 `body_shift` / `resolve_rip_fixes`；地址尺寸由操作数决定，别照抄 `want_size_prefix`，否则 `mov rax,[rbx]` 多发 `0x67`。`0x9B`（WAIT）必须发在段超越与 `0x67` 之前，且 `SBuf.data` 是 `char *`，判首字节要转 `unsigned char`。
+- APX/AVX-512 易混标志：`EVEX.b` 在 map4 是 ND（旧的「恒为 1」标志已撤），`aaa` bit2 才是 NF；`NFOK` 允许、`SEL` 只由显式装饰符选中、`NOOPT` 关闭 NASM 省略操作数规则（否则 `add rax, rbx` 静默补成三操作数）、`LIG` 防止 GPR 被推成 LL=0 误触 AVX-512VL 门控。反汇编只在 map4 解释 NF，`bcst` 判据要排除 `f->evexb`，`rnd` 同理。出处：`docs/design-insn-tables.md` 搜 `NOOPT` / `NFOK`，ADR-0170、0174、0175。
+- `cpus.dat` 新键追加 `[isa]` 段末、型号行只在行尾追加，且必须在 `syntax` §9.3 登记；`check_doc_cpu_names.py` 会把该节反引号词当 CPU 名校验。
 
 ## 4. 反汇编与往返
 
-- 唯一数据源是 `insns.dat`，**别另立解码表**；索引是「(形式, 桶) → 一条边」，
-  一个形式可占多个桶（`/o` 八连操作码、分支短形式、x87 组号、3DNow! class 3），
-  用链指针会让多桶插入互相覆盖。出处：`docs/design-disassembler.md`。
-- 三个手写族在候选循环**之前**试：字符串 `A4`–`AF`、`in`/`out`、
-  `0F 00`/`0F 01` 描述符组；它们不在 `insns.dat`，只查表会全退化成 `db`。
-- 宽度三坑：`compute_widths` 必须看 `REX.W`；64 位地址模式位移是 disp32
-  （符号扩展）；SSE 的 `F2`/`F3` 被形式 `pp` 吃掉后不能再按 rep/repne 写前缀。
-  VEX/EVEX：store 判定排在组号校验前；`vx` 宽度由 `VEX.L` 推；`W` 严格相等；
-  16 位 `C5`/`C4` 是 LDS/LES。`LL=11` 可能是 `{rz-sae}` 而非非法长度。
-- 传统映射：`REX.W` 是形式的一部分（没有 WIG）；`FIXED` 行不接受未内嵌前缀；
-  强制前缀按出现顺序比；`N66` 要进 `width_ok()`；`cr`/`dr`/`tr` 描述符 kind
-  是 12/13/14。第一趟有结果就不跑第二趟，否则 `66 90` 会被换成 `nop`。
-- 全量往返脚本三处工程坑：子进程 `stdin=DEVNULL` + `timeout`（曾因等 stdin
-  卡死 30 分钟）；每次 `mkdtemp()` 独占目录（两条扫描并行会互踩写死的
-  `temp/rts*.bin`）；`db` 分解按失败判（否则能「凑」回字节等于没认出来）。
-  不同版本的切词口径数字不能混比。
-- 吞吐成本按「行」付，`lang_disasm_print_row()` 占 74–91%；别用 `/dev/null`
-  量吞吐（写设备慢约 1.4 倍）；`db` 行长度没有上界，字节列尾巴必须按块刷出，
-  定长缓冲会栈溢出而 golden 不覆盖行长。出处：`docs/design-disassembler.md` §8.8。
-- CLI 入口是 `--disasm --disasm-bits 64`，没有 `-b`（报 `CL011`）；`tatum-dbg`
-  没有 `--disasm`（报 `DB007` 属预期选项错误）。批处理着色/诊断用 `tatum`，
-  交互式行编辑用 `tatum-dbg`。
-- `push imm` 的尺寸文本分两层：`0x66` → 操作数尺寸词（`word`/`dword`，
-  按 `c->opsz` 判，不能用立即数长度——`66 6A` 的 n=1）；值放得进 `int8`
-  且 `imm_short` 时还要 `strict` 钉住 68 字段。两者同时成立只写一次。
-  出处：ADR-0215 D3、`render_imm()`。
+- 唯一数据源是 `insns.dat`，**别另立解码表**；索引是「(形式, 桶) → 一条边」，一个形式可占多个桶（`/o` 八连操作码、分支短形式、x87 组号、3DNow! class 3），用链指针会让多桶插入互相覆盖。出处：`docs/design-disassembler.md`。
+- 三个手写族在候选循环**之前**试：字符串 `A4`–`AF`、`in`/`out`、`0F 00`/`0F 01` 描述符组；它们不在 `insns.dat`，只查表会全退化成 `db`。
+- 宽度三坑：`compute_widths` 必须看 `REX.W`；64 位地址模式位移是 disp32（符号扩展）；SSE 的 `F2`/`F3` 被形式 `pp` 吃掉后不能再按 rep/repne 写前缀。VEX/EVEX：store 判定排在组号校验前；`vx` 宽度由 `VEX.L` 推；`W` 严格相等；16 位 `C5`/`C4` 是 LDS/LES。`LL=11` 可能是 `{rz-sae}` 而非非法长度。
+- 传统映射：`REX.W` 是形式的一部分（没有 WIG）；`FIXED` 行不接受未内嵌前缀；强制前缀按出现顺序比；`N66` 要进 `width_ok()`；`cr`/`dr`/`tr` 描述符 kind 是 12/13/14。第一趟有结果就不跑第二趟，否则 `66 90` 会被换成 `nop`。
+- 全量往返脚本三处工程坑：子进程 `stdin=DEVNULL` + `timeout`（曾因等 stdin 卡死 30 分钟）；每次 `mkdtemp()` 独占目录（两条扫描并行会互踩写死的 `temp/rts*.bin`）；`db` 分解按失败判（否则能「凑」回字节等于没认出来）。不同版本的切词口径数字不能混比。
+- 吞吐成本按「行」付，`lang_disasm_print_row()` 占 74–91%；别用 `/dev/null` 量吞吐（写设备慢约 1.4 倍）；`db` 行长度没有上界，字节列尾巴必须按块刷出，定长缓冲会栈溢出而 golden 不覆盖行长。出处：`docs/design-disassembler.md` §8.8。
+- CLI 入口是 `--disasm --disasm-bits 64`，没有 `-b`（报 `CL011`）；`tatum-dbg` 没有 `--disasm`（报 `DB007` 属预期选项错误）。批处理着色/诊断用 `tatum`，交互式行编辑用 `tatum-dbg`。
+- `push imm` 的尺寸文本分两层：`0x66` → 操作数尺寸词（`word`/`dword`，按 `c->opsz` 判，不能用立即数长度——`66 6A` 的 n=1）；值放得进 `int8` 且 `imm_short` 时还要 `strict` 钉住 68 字段。两者同时成立只写一次。出处：ADR-0215 D3、`render_imm()`。
 
 ## 5. 对象格式与调试信息
 
@@ -187,337 +96,125 @@
   自查（新增发射点必漏）。加数不重写：ELF `PC32`/`PLT32` 是 `field − 4`，
   COFF `REL32` 与 Mach-O `SIGNED`/`BRANCH` 字段里直接是 A。出处：
   `docs/design-object-files.md`、ADR-0041。
-- ELF32 `Rel` 无显式加数，由 writer 回填被重定位字段；`.rel.<name>` 是独立节。
-  COFF 节数据首尾相接不填充、`VirtualSize` 恒 0；win32/win64 共用 writer，
-  改 64 位分支前先看 32 位分支。Mach-O 32 位绝对合法（与 64 位相反）。
-- 两处对拍刻意差异不要「修」：Mach-O 节 addr/offset 按 align 上抬填零、
-  节内重定位按 addr 升序；macho32 加数写 0。对拍用结构归约（节名、字段偏移、
-  语义类型、目标），不整文件逐字节。出处：`docs/design-object-files.md` §8/§9。
-- 调试信息（ADR-0102）：ELF `aranges` 的 `high_pc` 写常量、表头后补到 16
-  （ELF32 也要）；COFF 无空首符号、`-g` 首条 `.file`；`SECTION`/`SECREL`
-  只这两类回填 addend；CodeView 子节 4 字节对齐。未链接 win 对象
-  `llvm-symbolizer` 出 `??:0:0` 不是 bug。
-- `tatum-link` 的 ELF64 路径按输入前 4 字节分派；读端要处理两类“非符号”
-  重定位：`STT_SECTION` 按“输出节基址 + 输入节基址 + 加数”换算，`SHN_ABS`
-  的 `sec` 是 `-2`（不能像未定义那样判 `sec<0` 就报 `LK005`）。`R_X86_64_16/8`
-  是绝对地址，超过 64K/256 会按 `LK008` 拒绝，测试要用 `SHN_ABS` 小常量。
-  静态产物在 Windows 上不能运行，可用 Python 解析 ELF 头/程序头/节头核对
-  `ET_EXEC`、`PT_LOAD` 与重定位字节。出处：TC-309、ADR-0220。
+- ELF32 `Rel` 无显式加数，由 writer 回填被重定位字段；`.rel.<name>` 是独立节。COFF 节数据首尾相接不填充、`VirtualSize` 恒 0；win32/win64 共用 writer，改 64 位分支前先看 32 位分支。Mach-O 32 位绝对合法（与 64 位相反）。
+- 两处对拍刻意差异不要「修」：Mach-O 节 addr/offset 按 align 上抬填零、节内重定位按 addr 升序；macho32 加数写 0。对拍用结构归约（节名、字段偏移、语义类型、目标），不整文件逐字节。出处：`docs/design-object-files.md` §8/§9。
+- 调试信息（ADR-0102）：ELF `aranges` 的 `high_pc` 写常量、表头后补到 16（ELF32 也要）；COFF 无空首符号、`-g` 首条 `.file`；`SECTION`/`SECREL` 只这两类回填 addend；CodeView 子节 4 字节对齐。未链接 win 对象 `llvm-symbolizer` 出 `??:0:0` 不是 bug。
+- `tatum-link` 的 ELF64 路径按输入前 4 字节分派；读端要处理两类“非符号”重定位：`STT_SECTION` 按“输出节基址 + 输入节基址 + 加数”换算，`SHN_ABS` 的 `sec` 是 `-2`（不能像未定义那样判 `sec<0` 就报 `LK005`）。`R_X86_64_16/8` 是绝对地址，超过 64K/256 会按 `LK008` 拒绝，测试要用 `SHN_ABS` 小常量。静态产物在 Windows 上不能运行，可用 Python 解析 ELF 头/程序头/节头核对 `ET_EXEC`、`PT_LOAD` 与重定位字节。出处：TC-309、ADR-0220。
 - ELF 动态产物用立即绑定：`.got.plt` 前 3 槽保留，`.dynamic` 只写
   `DT_JMPREL/DT_PLTRELSZ/DT_PLTREL`，不写 `DT_RELA` 系列（没有 `.rela.dyn`）。
   非 Windows 写出后 `fopen` 不带执行位，需 `chmod 0755`。出处：ADR-0220 D3/D4、TC-309。
-- 给 `Asm` 加字段必须同时写进 `asm_init()`：`relax_step()` 的 `Asm cur`
-  是**未清零的栈对象**，漏初始化会让 `n_*` 变成 `0xCCCC...`，表现为
-  所有汇编（含 `-f bin`）`0xC0000005`。判据：调试器里新字段为
-  `0xCCCCCCCC`。出处：TC-313、`lang_asm_output.c`。
-- OMF 组相关：组名/组内 `SEG` 的 FIXUPP target 写组（`0x55`），组内
-  16 位偏移 frame 写组（`0x14` + 组索引 + 段索引）；链接器 frame=target
-  必须按“目标所在组”解析基址，否则跨模块外部符号会静默错位。出处：
-  ADR-0223 D9、`design-object-files.md` §10、`design-linker.md` §16。
-- 读 OMF 测试字节时注意 `LNAMES` 首项是**空名**（下标 1 为空串），
-  节名从下标 2 开始；手写夹具用错下标会得到 `.seg1` 之类的默认名。
-  出处：TC-313、`omf_seg_name`。
-- 重排输出节必须**物理重排** `LinkImage.secs` 并重映射所有节下标引用
-  （符号 `sec`、重定位 `target_sec`/`frame_sec`、组成员；入口在重排后
-  解析）。只改 RVA 分配顺序会让 `link_mz_build` 的镜像顺序与段基址脱节。
-  出处：TC-314、ADR-0223 D10、`link_omf.c`。
-- `LIDATA(0xA2)` 的 `Repeat Count`/`Block Count` 是**固定 2 字节**（不是
-  变长索引）；`Block Count == 0` 时再跟 1 字节 `count` 和 `count` 字节
-  字面数据。按变长索引解码会整条错位。出处：ADR-0223 D13、TC-317。
-- 一个 LEDATA/LIDATA 记录之后必须**立即**跟属于它的 FIXUPP；块内切出
-  多个数据记录时按子记录各自发修正，不能事后统一发。LIDATA 的 `last.len`
-  要登记**展开后**长度，否则紧随 FIXUPP 会误报越界。出处：TC-317、
-  `lang_obj_omf.c`、`link_omf.c`。
-- 新 `.c` 文件用到 `str_dup`/`str_dup_n` 必须显式 `#include "strutil.h"`。
-  MSVC 旧警告级别下隐式声明只报 C4013，不阻断构建；返回 `int` 会把 64 位
-  指针截断，症状是 `strcmp`/`strlen` 处 `0xC0000005`，而不是编译错误。
-  判据：构建日志搜 `warning C4013` 或 `indirect level mismatch`。出处：
-  TC-321、`.ai/sessions/SESSION-20261211-10.md`。
-- Microsoft Library 的字典偏移是**成员头**起点（不是数据起点），第二个
-  链接成员的成员序号是 **1 基**；符号到成员的映射不一定是「每个成员
-  连续同名」——`app.obj` 只定义 `start`、库里 `other/msg` 时，第一链接
-  成员偏移是 `[app, lib, lib]`，第二链接成员序号是 `[1,2,2]`。写测试
-  断前先用 Python 解析出实况，别按直觉排。出处：ADR-0226、`link_lib.c`、
-  `tests/link/ar_e2e.py`。
-- `tatum-ar` 的归档字段固定 `0`、成员顺序即命令行顺序，两次 `r` 必须
-  逐字节相同；成员名 >15 字节走 `//` 长名表并用 `/偏移` 引用，15 字节
-  仍可直写（字段 16 字节，读取器会裁尾随空格）。出处：ADR-0226 D3、
-  `tests/unit/test_ar_lib.c`。
-- 归档合并/删除的成员所有权：同名替换必须**先** `ar_member_free` 旧项
-  再整体赋值；删除压缩数组时只 free 被删项，`keep < i` 的搬移会在尾部
-  留下重复指针副本，超出 n 的槽不能再 free。出处：TC-322、`ar_main.c`。
-- 合并前要对既有归档每一条成员重跑 `ar_omf_scan`（外部 `lib.exe` 的 far
-  `COMDEF` 会报 `AR002`）；命令行内同名 basename 必须在合并前单独判
-  `AR005`——`ar_lib_build` 的查重发生在替换之后，名字已唯一，覆盖不到。
-  出处：ADR-0227 D3、TC-322。
-- 改写既有归档（`r` 合并、`d` 删除）必须先写同目录 `<archive>.tmp` 再
-  `outfile_commit`：直接覆盖时写到一半失败会毁掉用户唯一副本。出处：
-  ADR-0227 D5。
-- 链接器的 `LK005` 是**未定义符号**，`LK029` 是静态库打不开或归档损坏；
-  归档删掉成员后 `-l` 报的是 `LK005` 而不是 `LK029`。出处：TC-322、
-  `diag_codes.def`、`tests/link/ar_e2e.py`。
+- 给 `Asm` 加字段必须同时写进 `asm_init()`：`relax_step()` 的 `Asm cur` 是**未清零的栈对象**，漏初始化会让 `n_*` 变成 `0xCCCC...`，表现为所有汇编（含 `-f bin`）`0xC0000005`。判据：调试器里新字段为 `0xCCCCCCCC`。出处：TC-313、`lang_asm_output.c`。
+- OMF 组相关：组名/组内 `SEG` 的 FIXUPP target 写组（`0x55`），组内 16 位偏移 frame 写组（`0x14` + 组索引 + 段索引）；链接器 frame=target 必须按“目标所在组”解析基址，否则跨模块外部符号会静默错位。出处：ADR-0223 D9、`design-object-files.md` §10、`design-linker.md` §16。
+- 读 OMF 测试字节时注意 `LNAMES` 首项是**空名**（下标 1 为空串），节名从下标 2 开始；手写夹具用错下标会得到 `.seg1` 之类的默认名。出处：TC-313、`omf_seg_name`。
+- 重排输出节必须**物理重排** `LinkImage.secs` 并重映射所有节下标引用（符号 `sec`、重定位 `target_sec`/`frame_sec`、组成员；入口在重排后解析）。只改 RVA 分配顺序会让 `link_mz_build` 的镜像顺序与段基址脱节。出处：TC-314、ADR-0223 D10、`link_omf.c`。
+- `LIDATA(0xA2)` 的 `Repeat Count`/`Block Count` 是**固定 2 字节**（不是变长索引）；`Block Count == 0` 时再跟 1 字节 `count` 和 `count` 字节字面数据。按变长索引解码会整条错位。出处：ADR-0223 D13、TC-317。
+- 一个 LEDATA/LIDATA 记录之后必须**立即**跟属于它的 FIXUPP；块内切出多个数据记录时按子记录各自发修正，不能事后统一发。LIDATA 的 `last.len` 要登记**展开后**长度，否则紧随 FIXUPP 会误报越界。出处：TC-317、`lang_obj_omf.c`、`link_omf.c`。
+- 新 `.c` 文件用到 `str_dup`/`str_dup_n` 必须显式 `#include "strutil.h"`。MSVC 旧警告级别下隐式声明只报 C4013，不阻断构建；返回 `int` 会把 64 位指针截断，症状是 `strcmp`/`strlen` 处 `0xC0000005`，而不是编译错误。判据：构建日志搜 `warning C4013` 或 `indirect level mismatch`。出处：TC-321、`.ai/sessions/SESSION-20261211-10.md`。
+- Microsoft Library 的字典偏移是**成员头**起点（不是数据起点），第二个链接成员的成员序号是 **1 基**；符号到成员的映射不一定是「每个成员连续同名」——`app.obj` 只定义 `start`、库里 `other/msg` 时，第一链接成员偏移是 `[app, lib, lib]`，第二链接成员序号是 `[1,2,2]`。写测试断前先用 Python 解析出实况，别按直觉排。出处：ADR-0226、`link_lib.c`、`tests/link/ar_e2e.py`。
+- `tatum-ar` 的归档字段固定 `0`、成员顺序即命令行顺序，两次 `r` 必须逐字节相同；成员名 >15 字节走 `//` 长名表并用 `/偏移` 引用，15 字节仍可直写（字段 16 字节，读取器会裁尾随空格）。出处：ADR-0226 D3、`tests/unit/test_ar_lib.c`。
+- 归档合并/删除的成员所有权：同名替换必须**先** `ar_member_free` 旧项再整体赋值；删除压缩数组时只 free 被删项，`keep < i` 的搬移会在尾部留下重复指针副本，超出 n 的槽不能再 free。出处：TC-322、`ar_main.c`。
+- 合并前要对既有归档每一条成员重跑 `ar_omf_scan`（外部 `lib.exe` 的 far `COMDEF` 会报 `AR002`）；命令行内同名 basename 必须在合并前单独判 `AR005`——`ar_lib_build` 的查重发生在替换之后，名字已唯一，覆盖不到。出处：ADR-0227 D3、TC-322。
+- 改写既有归档（`r` 合并、`d` 删除）必须先写同目录 `<archive>.tmp` 再 `outfile_commit`：直接覆盖时写到一半失败会毁掉用户唯一副本。出处：ADR-0227 D5。
+- 链接器的 `LK005` 是**未定义符号**，`LK029` 是静态库打不开或归档损坏；归档删掉成员后 `-l` 报的是 `LK005` 而不是 `LK029`。出处：TC-322、`diag_codes.def`、`tests/link/ar_e2e.py`。
 
 ## 6. 诊断
 
-- 码是必需契约：新增调用点必须带码，`diag_codes_check` 按覆盖率判红；接口名
-  是 `diag_error_c_at`（码在前、位置在后），不是 `diag_error_at_c`。填完码先看
-  生成器的分母有没有变（写错接口名时分母从 586 掉到 394）。
-- 前缀按模块划分（`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`）。
-  码族按**修复动作**划分：同义同修复合并，动作不同拆码（ADR-0056 D8）。
-- `warning`/`note` 可按码或前缀抑制，三来源并集且只做加法；`error` 不可抑制。
-  被抑制的诊断原地丢弃，`Diag.suppressed` 单独计数；汇总行绕过抑制表。
-- 出口侧诊断不共用 `diag.c` 渲染器：`disasm_sink` 与 `dbg_sink` 各自实现。
-  DS 坐标用 `line` 承载字节偏移，空位置写 `-1` 不能写 `0`（偏移 0 合法）。
-  `tatum-dbg` 的 `main()` 顶部就 `diag_init` + `diag_bind`，否则参数错误会被
-  渲染成 `tatum:` 前缀。裸 `fprintf(stderr, ...)` 只允许在 `*_sink` 内。
-- 新增 AS 码先 `grep -n 'DIAG_CODE(AS' src/diag_codes.def` 找**实际最大号**，
-  不要按文档里最后出现的号推断：编号必须连续，重复码会让
-  `gen_diag_codes.py` 直接报「码重复」。本轮 `AS270` 已被 `{rex2}` 占用，
-  MASM 码实际取到 `AS282`。出处：`docs/diagnostics.md`、ADR-0217 D5。
-- 改诊断文本前查文本级消费者：`diff_lexer_dfa.py` 的 `C_ERR_RE` 与
-  `tests/golden/run_fail.cmake` 的 `EXPECT_ERRORS` 都认特定格式，放宽等于
-  关掉无码回归探测点。出处：`docs/testing.md` 与 ADR-0056/0057/0058。
+- 码是必需契约：新增调用点必须带码，`diag_codes_check` 按覆盖率判红；接口名是 `diag_error_c_at`（码在前、位置在后），不是 `diag_error_at_c`。填完码先看生成器的分母有没有变（写错接口名时分母从 586 掉到 394）。
+- 前缀按模块划分（`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`）。码族按**修复动作**划分：同义同修复合并，动作不同拆码（ADR-0056 D8）。
+- `warning`/`note` 可按码或前缀抑制，三来源并集且只做加法；`error` 不可抑制。被抑制的诊断原地丢弃，`Diag.suppressed` 单独计数；汇总行绕过抑制表。
+- 出口侧诊断不共用 `diag.c` 渲染器：`disasm_sink` 与 `dbg_sink` 各自实现。DS 坐标用 `line` 承载字节偏移，空位置写 `-1` 不能写 `0`（偏移 0 合法）。`tatum-dbg` 的 `main()` 顶部就 `diag_init` + `diag_bind`，否则参数错误会被渲染成 `tatum:` 前缀。裸 `fprintf(stderr, ...)` 只允许在 `*_sink` 内。
+- 新增 AS 码先 `grep -n 'DIAG_CODE(AS' src/diag_codes.def` 找**实际最大号**，不要按文档里最后出现的号推断：编号必须连续，重复码会让 `gen_diag_codes.py` 直接报「码重复」。本轮 `AS270` 已被 `{rex2}` 占用，MASM 码实际取到 `AS282`。出处：`docs/diagnostics.md`、ADR-0217 D5。
+- 改诊断文本前查文本级消费者：`diff_lexer_dfa.py` 的 `C_ERR_RE` 与 `tests/golden/run_fail.cmake` 的 `EXPECT_ERRORS` 都认特定格式，放宽等于关掉无码回归探测点。出处：`docs/testing.md` 与 ADR-0056/0057/0058。
 
 ## 7. 前端与 tatum-dbg
 
-- 三个前端 `preproc`（默认只展开）/ `lang`（只汇编）/ `asm`（两段都做），
-  没有隐式切换；`-E` 是取展开文本的显式入口。`-o` 一条命令只承载一种产物；
-  无 `-o` 派生到 cwd（stdin 报 `CL021`），`-o -` 与没给 `-o` 必须分开。
-  出处：ADR-0071/0072、`docs/syntax-v0.1.md`。
-- 注释字符方言相关：tatum 下 `;` 是同行语句分隔符、`;;` 才是注释；仅 nasm
-  方言下 `;` 是行注释。lang 前端没有注释语义，golden 说明注释一律用 `;;`。
-- 文本全部借用 `LangPool`（`const char *`），释放顺序 IR → module → pool；
-  `lang_toklist_free` 只 free 数组，它同时服务四处释放，改它等于改四处语义。
-  对象文件符号名仍自有。出处：`docs/development-log.md` 搜 LangPool。
-- `%assign` 只存数值（`'ab'` 折成 25185），要字符串宏用 `%define`；
-  `trunc(...)` 必须占满整个操作数，不进表达式解析器；`#expr` 只活在宏层，
-  不进汇编操作数；`syntax` 没有 `equ`，常量用 `#const`。出处：ADR-0051/0061、
-  `docs/syntax-v0.1.md`。
-- `-l` 两个前端都收但内容不同：lang 出汇编清单（含地址/字节/symbols/xref），
-  preproc 只出预处理清单。`-l` 与 `--emit-asm`/`--dump-tokens`/`-M` 互斥；
-  旧的 `--list requires --frontend=lang` 契约已删除。
-- `%line` 由 lang 认，尾随宏名由内向外、数量不限，`%rep` 帧写 `@<n>`；
-  要看源行号必须 `--line-markers`。xref 去重键是（名字, 行, 列），宏体内
-  引用只到行不带列。出处：ADR-0062/0063/0064。
-- `tatum-dbg` 会话 = 前导行 + 语句文本，每提交一行整段重汇编、出错行回滚；
-  跨行前向引用不可用（同一行内可以），别当 bug 修。逐语句字节走
-  `LangAsmSpans`，bytes 是副本；借 `LangObj` 节缓冲会拿到悬垂指针。
-  提示符只在终端输出；诊断是 `<dbg>:<会话序号>:<列>`。出处：ADR-0052、
-  `docs/reference/tatum-dbg.md`。
-- NASM 方括号伪指令的配对由 `lang_parser.c` 的 `parse_raw` 分组深度负责：
-  缺失 `]` 报 `PA011`，汇编层只处理已配对后的残留/空括号/未识别
-  （`AS277`）。加新括号语法先看这两层，别只在 `lang_asm.c` 里补。
-  出处：ADR-0208、TC-294。
-- `[absolute]` 的标签按 `equ` 常量处理（ADR-0209 D6）：对象格式里没有
-  `*ABS*` 符号，`global`/`type` 指向它会报 `AS162`/`AS164`；数值用法与
-  bin 产物逐字节相同。改绝对空间先看 `define_label`、`asm_res`、
-  `asm_align_ex` 与 `asm_body` 的发射拦截四处，它们分属不同文件。
-- `[list]` 只有方括号形式（裸写 `list` 在 NASM 里是标签）；可见性在
-  `asm_stmt` 执行前采样到 `LstRec.listed`，所以 `[list -]` 行可见、
-  `[list +]` 行隐藏。改清单过滤先看 `asm_stmt` 与 `render_listing`
-  两处，别在 `asm_list` 里改渲染。出处：ADR-0210、TC-298。
-- `[warning]` 的类别名会被词法拆成 `number` `-` `overflow`，必须把剩余记号
-  拼接后再比；覆盖字段是 -1/0/1/2 四态，不能写成 bool。出处：ADR-0211。
-- `[map]` 的文本在输出层 `render_map`，写文件在 `lang_run.c`，汇编器不碰
-  文件系统。`[map]`/`[list]`/`[warning]` 不置 `seen_stmt`，否则其后的
-  `org` 会被 `AS142` 拒收。出处：ADR-0212、TC-300。
-- `docs/plan/roadmap.md` §12 的「在办 / 待实施」是快照，会落后于任务卡：
-  引用前先查 `.ai/task-cards/` 的 `status` 与 `development-status.md`，
-  发现漂移按 AGENTS §10 先报告再同步。出处：TC-295。
-- roadmap 清理要区分「状态词」与「卡元数据」：P19/P20 已按 status 与
-  审计报告改为已完成，但 TC-163 仍是 `Confirmed` 且清单未勾——这类
-  卡不要顺手改 Done，先登记偏离等人工确认。出处：TC-296。
-- MASM 简化段的引导点（`.MODEL`/`.DATA?`）：`scan_ident` 要**先吞一个
-  前导 `.` 再把 `.` 排除出标识符正文**。让 `.` 留在字符集里会把
-  `.DATA?` 合成一个记号（`?` 分支失效）；只让 `@` 进字符集而不管 `.`
-  则 `.MODEL` 变零长度记号原地打转，表现为 `IO001 out of memory`。
-  出处：TC-307、ADR-0218。
-- `.MODEL` 的预定义 `@code/@data/@stack/DGROUP` 必须在**第一趟**就作为
-  常量可见（值可先占位 0）。解析器用「EQU 是否存在」区分立即数与裸数据
-  符号；等到第二趟前才建立会让第一趟把 `mov bx, DGROUP` 估成内存操作数
-  （4 字节），第二趟发 3 字节，段长与产物对不上。出处：TC-307。
-- tiny 的 `.DATA?` 与 `.DATA/.CODE` 都复用 `_TEXT`，不能靠
-  `Section.masm_role` 判定「只允许未初始化数据」；需要独立的当前上下文
-  标志（`Asm.masm_bss`），并在每个简化段伪指令处复位。出处：TC-307。
+- 三个前端 `preproc`（默认只展开）/ `lang`（只汇编）/ `asm`（两段都做），没有隐式切换；`-E` 是取展开文本的显式入口。`-o` 一条命令只承载一种产物；无 `-o` 派生到 cwd（stdin 报 `CL021`），`-o -` 与没给 `-o` 必须分开。出处：ADR-0071/0072、`docs/syntax-v0.1.md`。
+- 注释字符方言相关：tatum 下 `;` 是同行语句分隔符、`;;` 才是注释；仅 nasm 方言下 `;` 是行注释。lang 前端没有注释语义，golden 说明注释一律用 `;;`。
+- 文本全部借用 `LangPool`（`const char *`），释放顺序 IR → module → pool；`lang_toklist_free` 只 free 数组，它同时服务四处释放，改它等于改四处语义。对象文件符号名仍自有。出处：`docs/development-log.md` 搜 LangPool。
+- `%assign` 只存数值（`'ab'` 折成 25185），要字符串宏用 `%define`；`trunc(...)` 必须占满整个操作数，不进表达式解析器；`#expr` 只活在宏层，不进汇编操作数；`syntax` 没有 `equ`，常量用 `#const`。出处：ADR-0051/0061、`docs/syntax-v0.1.md`。
+- `-l` 两个前端都收但内容不同：lang 出汇编清单（含地址/字节/symbols/xref），preproc 只出预处理清单。`-l` 与 `--emit-asm`/`--dump-tokens`/`-M` 互斥；旧的 `--list requires --frontend=lang` 契约已删除。
+- `%line` 由 lang 认，尾随宏名由内向外、数量不限，`%rep` 帧写 `@<n>`；要看源行号必须 `--line-markers`。xref 去重键是（名字, 行, 列），宏体内引用只到行不带列。出处：ADR-0062/0063/0064。
+- `tatum-dbg` 会话 = 前导行 + 语句文本，每提交一行整段重汇编、出错行回滚；跨行前向引用不可用（同一行内可以），别当 bug 修。逐语句字节走 `LangAsmSpans`，bytes 是副本；借 `LangObj` 节缓冲会拿到悬垂指针。提示符只在终端输出；诊断是 `<dbg>:<会话序号>:<列>`。出处：ADR-0052、`docs/reference/tatum-dbg.md`。
+- NASM 方括号伪指令的配对由 `lang_parser.c` 的 `parse_raw` 分组深度负责：缺失 `]` 报 `PA011`，汇编层只处理已配对后的残留/空括号/未识别（`AS277`）。加新括号语法先看这两层，别只在 `lang_asm.c` 里补。出处：ADR-0208、TC-294。
+- `[absolute]` 的标签按 `equ` 常量处理（ADR-0209 D6）：对象格式里没有 `*ABS*` 符号，`global`/`type` 指向它会报 `AS162`/`AS164`；数值用法与 bin 产物逐字节相同。改绝对空间先看 `define_label`、`asm_res`、`asm_align_ex` 与 `asm_body` 的发射拦截四处，它们分属不同文件。
+- `[list]` 只有方括号形式（裸写 `list` 在 NASM 里是标签）；可见性在 `asm_stmt` 执行前采样到 `LstRec.listed`，所以 `[list -]` 行可见、`[list +]` 行隐藏。改清单过滤先看 `asm_stmt` 与 `render_listing` 两处，别在 `asm_list` 里改渲染。出处：ADR-0210、TC-298。
+- `[warning]` 的类别名会被词法拆成 `number` `-` `overflow`，必须把剩余记号拼接后再比；覆盖字段是 -1/0/1/2 四态，不能写成 bool。出处：ADR-0211。
+- `[map]` 的文本在输出层 `render_map`，写文件在 `lang_run.c`，汇编器不碰文件系统。`[map]`/`[list]`/`[warning]` 不置 `seen_stmt`，否则其后的 `org` 会被 `AS142` 拒收。出处：ADR-0212、TC-300。
+- `docs/plan/roadmap.md` §12 的「在办 / 待实施」是快照，会落后于任务卡：引用前先查 `.ai/task-cards/` 的 `status` 与 `development-status.md`，发现漂移按 AGENTS §10 先报告再同步。出处：TC-295。
+- roadmap 清理要区分「状态词」与「卡元数据」：P19/P20 已按 status 与审计报告改为已完成，但 TC-163 仍是 `Confirmed` 且清单未勾——这类卡不要顺手改 Done，先登记偏离等人工确认。出处：TC-296。
+- MASM 简化段的引导点（`.MODEL`/`.DATA?`）：`scan_ident` 要**先吞一个前导 `.` 再把 `.` 排除出标识符正文**。让 `.` 留在字符集里会把 `.DATA?` 合成一个记号（`?` 分支失效）；只让 `@` 进字符集而不管 `.` 则 `.MODEL` 变零长度记号原地打转，表现为 `IO001 out of memory`。出处：TC-307、ADR-0218。
+- `.MODEL` 的预定义 `@code/@data/@stack/DGROUP` 必须在**第一趟**就作为常量可见（值可先占位 0）。解析器用「EQU 是否存在」区分立即数与裸数据符号；等到第二趟前才建立会让第一趟把 `mov bx, DGROUP` 估成内存操作数（4 字节），第二趟发 3 字节，段长与产物对不上。出处：TC-307。
+- tiny 的 `.DATA?` 与 `.DATA/.CODE` 都复用 `_TEXT`，不能靠 `Section.masm_role` 判定「只允许未初始化数据」；需要独立的当前上下文标志（`Asm.masm_bss`），并在每个简化段伪指令处复位。出处：TC-307。
 
 ## 8. 取证与外部参考
 
-- 证据层级（ADR-0054）：硬件实测 > 手册 > 参考实现 > 解码器；别拿 iced 字段
-  当硬件行为，也别把任何一家汇编器的行为当本仓设计标准。
-- XED（S-09）与 MASM（S-11）是旁证，不进三判据：XED 只借结构不搬数据；
-  MASM 不作字节基线、不收语法，且**缺某形式不构成该形式不存在的证据**
-  （它拒 `movsx ax, bx`，而 SDM/NASM/实测字节三方一致）。两家对三操作数 ND
-  的字段分配相反但都合法，不能拿任一家的分配当规范。
+- 证据层级（ADR-0054）：硬件实测 > 手册 > 参考实现 > 解码器；别拿 iced 字段当硬件行为，也别把任何一家汇编器的行为当本仓设计标准。
+- XED（S-09）与 MASM（S-11）是旁证，不进三判据：XED 只借结构不搬数据；MASM 不作字节基线、不收语法，且**缺某形式不构成该形式不存在的证据**（它拒 `movsx ax, bx`，而 SDM/NASM/实测字节三方一致）。两家对三操作数 ND 的字段分配相反但都合法，不能拿任一家的分配当规范。
 - AMD 手册（S-10）：Intel 起源看 S-01，AMD 起源（3DNow!、SSE4a、XOP/TBM/LWP、
   `clzero`、`monitorx`/`mwaitx`、`rdpru`、`prefetchw`）看 S-10；AVX-512/APX/
   AVX10 只认 S-01。3DNow! 参考在 Vol 5 而非 Vol 3。出处：`docs/reference/sources.md`。
-- NASM 3.02 逐字节对拍是 P16 判据；剩余差异全是有意偏离。`%pragma macho`
-  会改产物（头 flags `0x2000` 并关闭跳转短形择优），不能只当语法。出处：
-  ADR-0074、0094、`docs/external-tools/nasm-bugs.md`。
-- `-O` 三档（ADR-0213）：改立即数选择前先看 `InsnForm.opt2` 与
-  `insn_imm_selectable()` 的档位判据，别在 C 里按助记符特判；`-O0` 的
-  `jcc` 比 `-O1` 短是 NASM 的已知非单调，不要当 bug「修」。出处：ADR-0213
-  §2/§3、`design-insn-tables.md`「优化模型」。
-- 外部汇编器的接受/拒绝要按**值域**采样。`bits 64` 的 `push dword 5` 在
-  NASM 3.02 报错，但 `push dword 0x7fffffff` / `push dword sym` 接受
-  （NASM 把操作数尺寸检查挂在短形式之后）。只测一个值会把缺陷误读成规则；
-  判责先补短/长两值，再看 SDM。出处：BUG-055、ADR-0214 §2.3/D4。
+- NASM 3.02 逐字节对拍是 P16 判据；剩余差异全是有意偏离。`%pragma macho` 会改产物（头 flags `0x2000` 并关闭跳转短形择优），不能只当语法。出处：ADR-0074、0094、`docs/external-tools/nasm-bugs.md`。
+- `-O` 三档（ADR-0213）：改立即数选择前先看 `InsnForm.opt2` 与 `insn_imm_selectable()` 的档位判据，别在 C 里按助记符特判；`-O0` 的 `jcc` 比 `-O1` 短是 NASM 的已知非单调，不要当 bug「修」。出处：ADR-0213 §2/§3、`design-insn-tables.md`「优化模型」。
+- 外部汇编器的接受/拒绝要按**值域**采样。`bits 64` 的 `push dword 5` 在 NASM 3.02 报错，但 `push dword 0x7fffffff` / `push dword sym` 接受（NASM 把操作数尺寸检查挂在短形式之后）。只测一个值会把缺陷误读成规则；判责先补短/长两值，再看 SDM。出处：BUG-055、ADR-0214 §2.3/D4。
 
-- PE32+ 里零尺寸节会让 Windows 加载器报 `ERROR_BAD_EXE_FORMAT`（193，
-  「不是有效的 Win32 应用程序」）；空 `.rdata/.data/.bss` 模型可以保留，
-  但写出时必须跳过。判据：`dumpbin /headers` 能解析仍可能不加载，先用
-  `CreateProcess`/直接运行确认。出处：TC-308、`design-linker.md` §4/§8。
-- PE 导入的 ILT/IAT 槽存 hint/name 的 **RVA**，不是 VA；写成
-  `image_base + rva` 会被加载器当作超大 RVA 拒绝。描述符里的字段同样
-  是 RVA；只有跳转桩的 `FF 25` 位移按 VA 计算。出处：TC-308、
-  `design-linker.md` §5。
-- COFF 长名字有两种写法：前 4 字节为零 + 偏移，或本仓/NASM 的
-  `/偏移`。读入端两种都要接受，否则 `ExitProcess` 一类符号会被截断成
-  `Exit` 或读错字符串表。出处：`link_coff.c`、TC-308。
-- `tatum-link` 的端到端测试只能在 Windows 宿主运行；非 Windows 以
-  77 跳过，SKIP 不计通过。诊断覆盖门禁 `gen_diag_codes.py` 的源码扫描
-  已扩到 `src/**/*.c`，新增子目录源码时不再漏扫。出处：TC-308、
-  `testing.md` §1.1。
+- PE32+ 里零尺寸节会让 Windows 加载器报 `ERROR_BAD_EXE_FORMAT`（193，「不是有效的 Win32 应用程序」）；空 `.rdata/.data/.bss` 模型可以保留，但写出时必须跳过。判据：`dumpbin /headers` 能解析仍可能不加载，先用 `CreateProcess`/直接运行确认。出处：TC-308、`design-linker.md` §4/§8。
+- PE 导入的 ILT/IAT 槽存 hint/name 的 **RVA**，不是 VA；写成 `image_base + rva` 会被加载器当作超大 RVA 拒绝。描述符里的字段同样是 RVA；只有跳转桩的 `FF 25` 位移按 VA 计算。出处：TC-308、`design-linker.md` §5。
+- COFF 长名字有两种写法：前 4 字节为零 + 偏移，或本仓/NASM 的 `/偏移`。读入端两种都要接受，否则 `ExitProcess` 一类符号会被截断成 `Exit` 或读错字符串表。出处：`link_coff.c`、TC-308。
+- `tatum-link` 的端到端测试只能在 Windows 宿主运行；非 Windows 以 77 跳过，SKIP 不计通过。诊断覆盖门禁 `gen_diag_codes.py` 的源码扫描已扩到 `src/**/*.c`，新增子目录源码时不再漏扫。出处：TC-308、`testing.md` §1.1。
 
 - Mach-O 的 `LC_LOAD_DYLINKER` 是 `dylinker_command`，命令头只有
   12 字节（cmd/cmdsize/name offset）；按 `LC_LOAD_DYLIB` 的 24 字节算
   会让实际写入与 `cmdsize`/`sizeofcmds` 差 12 字节，结构解析随即
   错位并报「truncated load command」。出处：TC-310、`link_macho_out.c`。
-- `ncmds` 必须与实际发射的 `LC_SEGMENT_64` 个数一致；没有 `__DATA`
-  时不能固定按 4 个段计数，否则解析器会多走一条命令。出处：TC-310。
-- Mach-O 的 pcrel 重定位字段值是 `A`，语义为 `S + A - (P + 4)`；
-  读取时先把字段归一化为 `A - 4`，再复用通用 `S + A - P`。本地
-  `r_extern=0` 的低 24 位是 1 基节号，加数还要加输入节在输出节内的
-  基址。出处：TC-310、`design-object-files.md` §8。
-- `/usr/lib/libSystem.B.dylib` 通过 `N_INDR`/reexport 暴露大量符号；
-  只按 `N_SECT` 扫描会找不到 `_exit` 一类导入。`N_INDR` 首批按函数
-  处理；`LC_DYSYMTAB` 外部定义区间不能作为唯一来源。出处：TC-310。
-- ad-hoc 签名的 `codeLimit` 必须等于签名数据起始文件偏移；页哈希只
-  覆盖 `[0, codeLimit)`，签名自身不计入；签名数据与 `LC_CODE_SIGNATURE`
-  的 `dataoff` 需 16 字节对齐，SuperBlob 尾部可补零。出处：TC-310、
-   `design-linker.md` §14。
+- `ncmds` 必须与实际发射的 `LC_SEGMENT_64` 个数一致；没有 `__DATA` 时不能固定按 4 个段计数，否则解析器会多走一条命令。出处：TC-310。
+- Mach-O 的 pcrel 重定位字段值是 `A`，语义为 `S + A - (P + 4)`；读取时先把字段归一化为 `A - 4`，再复用通用 `S + A - P`。本地 `r_extern=0` 的低 24 位是 1 基节号，加数还要加输入节在输出节内的基址。出处：TC-310、`design-object-files.md` §8。
+- `/usr/lib/libSystem.B.dylib` 通过 `N_INDR`/reexport 暴露大量符号；只按 `N_SECT` 扫描会找不到 `_exit` 一类导入。`N_INDR` 首批按函数处理；`LC_DYSYMTAB` 外部定义区间不能作为唯一来源。出处：TC-310。
+- ad-hoc 签名的 `codeLimit` 必须等于签名数据起始文件偏移；页哈希只覆盖 `[0, codeLimit)`，签名自身不计入；签名数据与 `LC_CODE_SIGNATURE` 的 `dataoff` 需 16 字节对齐，SuperBlob 尾部可补零。出处：TC-310、`design-linker.md` §14。
 
-- 32 位 ELF 用 `SHT_REL`（8 字节项）而不是 `SHT_RELA`：加数在目标字段里，
-  读取时先从合并后的节数据按宽度读出，再走 `S + A - P`；按 64 位 RELA
-  解析会把 `r_info` 当加数并错位。i386 的 `r_info = sym << 8 | type`。
-  出处：TC-311、ADR-0222 D3、`design-linker.md` §15。
-- 同一个 `FF 25` 在 PE32 与 PE64 语义不同：PE32 是
-  `jmp dword ptr [abs32]`（6 字节，位移是 IAT 的绝对 VA），PE64 是
-  `jmp qword ptr [rip+disp32]`。ILT/IAT 槽宽也从 8 变 4，终止项同步；
-  照抄 64 位槽宽会让 PE32 导入表整体错位。出处：TC-311、`link_import.c`。
+- 32 位 ELF 用 `SHT_REL`（8 字节项）而不是 `SHT_RELA`：加数在目标字段里，读取时先从合并后的节数据按宽度读出，再走 `S + A - P`；按 64 位 RELA 解析会把 `r_info` 当加数并错位。i386 的 `r_info = sym << 8 | type`。出处：TC-311、ADR-0222 D3、`design-linker.md` §15。
+- 同一个 `FF 25` 在 PE32 与 PE64 语义不同：PE32 是 `jmp dword ptr [abs32]`（6 字节，位移是 IAT 的绝对 VA），PE64 是 `jmp qword ptr [rip+disp32]`。ILT/IAT 槽宽也从 8 变 4，终止项同步；照抄 64 位槽宽会让 PE32 导入表整体错位。出处：TC-311、`link_import.c`。
 - Mach-O 32 用 `MH_MAGIC(0xFEEDFACE)`、`LC_SEGMENT`（56 字节命令 +
   68 字节节头）与 12 字节 `nlist`；重定位仍是通用 `VANILLA(0)`，由
   `pcrel`/`length` 决定绝对 32/16/8 或 PC32。按 64 位 `LC_SEGMENT_64`
   解析会读错 `nsects` 并越界。出处：TC-311、`design-linker.md` §15。
-- ELF32 动态必须生成 `.rel.plt` + `DT_PLTREL=DT_REL(17)` +
-  `R_386_JMP_SLOT(7)`，`.dynsym` 16 字节、`.dynamic` 8 字节、GOT 槽
-  4 字节；库搜索要按 ELF class 过滤，否则 32 位链接会先命中
-  `/lib/x86_64-linux-gnu` 的 64 位库并在 `LK014` 失败。出处：TC-311。
-- 位宽由 `LinkImage.bits` 首次读入决定；后续输入不一致报 `LK023`。
-  不要用“基址是否超过 32 位”推断位宽，也不要把 32 位对象零扩展后
-  走 64 位布局。出处：ADR-0222 D1、`link_coff.c`/`link_elf.c`/`link_macho.c`。
+- ELF32 动态必须生成 `.rel.plt` + `DT_PLTREL=DT_REL(17)` + `R_386_JMP_SLOT(7)`，`.dynsym` 16 字节、`.dynamic` 8 字节、GOT 槽 4 字节；库搜索要按 ELF class 过滤，否则 32 位链接会先命中 `/lib/x86_64-linux-gnu` 的 64 位库并在 `LK014` 失败。出处：TC-311。
+- 位宽由 `LinkImage.bits` 首次读入决定；后续输入不一致报 `LK023`。不要用“基址是否超过 32 位”推断位宽，也不要把 32 位对象零扩展后走 64 位布局。出处：ADR-0222 D1、`link_coff.c`/`link_elf.c`/`link_macho.c`。
 
-- OMF 的 SEGDEF 名字/类、PUBDEF group/segment、FIXUPP frame/target
-  datum 等索引字段是**变长**的：`<0x80` 一字节，否则
-  `0x80|高7位` + 低8位。按固定 2 字节读写会让整条记录错位，且
-  checksum 仍可能碰巧通过。出处：ADR-0223、`lang_obj_omf.c`、
-  `design-linker.md` §16。
-- FIXUPP 的 `FixDat` 低 2 位 `P` 决定后面是否跟 2 字节目标位移：
-  16 位绝对段目标用 `0x54`（P=1，无位移），近 `call`/`jmp` 的
-  PC 相对段目标用 `0x50`（P=0，带目标位移），外部目标用 `0x56`。
-  写 `0x50` 却不写位移会让 reader 把下一条记录当位移。出处：TC-312、
-  `design-linker.md` §16。
-- `.COM` 的绝对 16 位地址要加 `0x100`（装载前缀），PC 相对不加
-  （装填偏移相互抵消）；`.COM` 只允许一个输出段，否则 `LK028`。
-  出处：ADR-0223 D3、`link_omf.c`/`link_mz.c`。
-- 写 MZ 时 `out->len` 已包含 0x200 头，按 `s->rva` 填充会把镜像
-  提前 0x200 字节，头里的 `e_cblp`/`e_cp` 与实际文件尾不一致；填充
-  基准必须是 `MZ_HEADER_SIZE + s->rva`。出处：TC-312、`link_mz.c`。
-- 单元测试直接构造 `LangObj` 时 `syms[0]` 不一定是保留的 NULL；
-  OMF writer 若假设 0 是哨兵会把 0 号符号的重定位判非法。遍历符号
-  从 0 开始并跳过空名，重定位目标只拒绝越界与空名。出处：TC-312、
-  `lang_obj_omf.c`。
-- `SEG` 的 `eval_write` 重定位提示是出参，只有两个能表达段基址的
-  发射点（`mov r16` 与 `dw`）传非 NULL；其余 5 处必须传 NULL，否则
-  普通表达式可能被误判为段重定位。非 OMF 由提示为空走 `AS282`。
-  出处：TC-312、`lang_asm_eval.c`。
-- MZ 重定位表项的 `e_seg` 是**被修正字所在节**的段号，不是目标段号；
-  目标段号写在被修正字段里（链接器回填 `rva/16`）。写成目标段号会
-  让 DOS 改错位置，且结构 Golden 仍可能通过。出处：TC-312、
-  `design-linker.md` §16、`link_mz.c`。
-- MZ 头不再是固定 0x200：重定位表超出 512 字节时 `e_cparhdr` 按
-  paragraph 扩展。镜像填充基准必须用 `header_paragraphs*16 + rva`，
-  同时 `e_cblp`/`e_cp` 按扩展后的文件长度重算。出处：TC-312。
-- `.COM` 文件**不能**带 0x100 零前缀：DOS 自己把文件整体装到
-  `PSP:0x100`。链接器只需让绝对 16 位值 `+0x100`，文件 = 段数据。
-  带前缀会把代码推到 0x200、入口仍 0x100，表现为先执行前缀零字节、
-  AH=09 打印乱码。DOSBox 实测发现。出处：TC-312、ADR-0223 D4、
-  `link_mz.c`。
+- OMF 的 SEGDEF 名字/类、PUBDEF group/segment、FIXUPP frame/target datum 等索引字段是**变长**的：`<0x80` 一字节，否则 `0x80|高7位` + 低8位。按固定 2 字节读写会让整条记录错位，且 checksum 仍可能碰巧通过。出处：ADR-0223、`lang_obj_omf.c`、`design-linker.md` §16。
+- FIXUPP 的 `FixDat` 低 2 位 `P` 决定后面是否跟 2 字节目标位移：16 位绝对段目标用 `0x54`（P=1，无位移），近 `call`/`jmp` 的 PC 相对段目标用 `0x50`（P=0，带目标位移），外部目标用 `0x56`。写 `0x50` 却不写位移会让 reader 把下一条记录当位移。出处：TC-312、`design-linker.md` §16。
+- `.COM` 的绝对 16 位地址要加 `0x100`（装载前缀），PC 相对不加（装填偏移相互抵消）；`.COM` 只允许一个输出段，否则 `LK028`。出处：ADR-0223 D3、`link_omf.c`/`link_mz.c`。
+- 写 MZ 时 `out->len` 已包含 0x200 头，按 `s->rva` 填充会把镜像提前 0x200 字节，头里的 `e_cblp`/`e_cp` 与实际文件尾不一致；填充基准必须是 `MZ_HEADER_SIZE + s->rva`。出处：TC-312、`link_mz.c`。
+- 单元测试直接构造 `LangObj` 时 `syms[0]` 不一定是保留的 NULL；OMF writer 若假设 0 是哨兵会把 0 号符号的重定位判非法。遍历符号从 0 开始并跳过空名，重定位目标只拒绝越界与空名。出处：TC-312、`lang_obj_omf.c`。
+- `SEG` 的 `eval_write` 重定位提示是出参，只有两个能表达段基址的发射点（`mov r16` 与 `dw`）传非 NULL；其余 5 处必须传 NULL，否则普通表达式可能被误判为段重定位。非 OMF 由提示为空走 `AS282`。出处：TC-312、`lang_asm_eval.c`。
+- MZ 重定位表项的 `e_seg` 是**被修正字所在节**的段号，不是目标段号；目标段号写在被修正字段里（链接器回填 `rva/16`）。写成目标段号会让 DOS 改错位置，且结构 Golden 仍可能通过。出处：TC-312、`design-linker.md` §16、`link_mz.c`。
+- MZ 头不再是固定 0x200：重定位表超出 512 字节时 `e_cparhdr` 按 paragraph 扩展。镜像填充基准必须用 `header_paragraphs*16 + rva`，同时 `e_cblp`/`e_cp` 按扩展后的文件长度重算。出处：TC-312。
+- `.COM` 文件**不能**带 0x100 零前缀：DOS 自己把文件整体装到 `PSP:0x100`。链接器只需让绝对 16 位值 `+0x100`，文件 = 段数据。带前缀会把代码推到 0x200、入口仍 0x100，表现为先执行前缀零字节、AH=09 打印乱码。DOSBox 实测发现。出处：TC-312、ADR-0223 D4、`link_mz.c`。
 
-- **OMF `COMDEF` 记录类型是 `0xB0`**，不是记忆里的 `0x8E`；COMDEF 与
-  EXTDEF 共用外部索引空间，序号固定“先全部 EXTDEF、后全部 COMDEF”，与
-  记录出现顺序无关。`FIXUPP` 引用公共符号仍用外部目标（16 位 `0x56`）。
-  判据：target 序号大于 EXTDEF 数时要到 COMDEF 名单里找。出处：ADR-0223
-  D11、`link_omf.c`、TC-315。
+- **OMF `COMDEF` 记录类型是 `0xB0`**，不是记忆里的 `0x8E`；COMDEF 与 EXTDEF 共用外部索引空间，序号固定“先全部 EXTDEF、后全部 COMDEF”，与记录出现顺序无关。`FIXUPP` 引用公共符号仍用外部目标（16 位 `0x56`）。判据：target 序号大于 EXTDEF 数时要到 COMDEF 名单里找。出处：ADR-0223 D11、`link_omf.c`、TC-315。
 - **COMDEF 的 communal length 是 `size/align`，alignment 是字节对齐**：
   NASM `common buf 16:2` → `length=8, align=2`；`data type 0x61` 表示
   near，NASM `:0` 会写 `0x62`（far/无对齐），本仓链接侧报 `LK025`。
   不要按“length 就是 size”解码。出处：ADR-0223 D11、TC-315。
-- **唯一组时公共符号的 frame 由组成员身份自动决定**：`.common` 加入唯一组后，
-  公共符号引用仍是外部目标 + `FRAME=5`，链接器 frame=target 分支因
-  `target_sec` 在组内而取组基址；不要为此改 FIXUPP 或 writer。判据：组成员数
-  比 GRPDEF 多 1、16 位偏移 = `.common.rva + 节内偏移 - 组基址`、`SEG` =
-  组基址/16。出处：ADR-0223 D12、`link_omf.c`、TC-316。
-- **给 `LangObjSym` 加字段后必须在 `lang_obj_add_sym` 里显式清零**：它用
-  realloc 扩容，新槽不归零；漏清零会让新字段是垃圾，例如把普通外部符号
-  误判成 common。出处：`lang_obj.c`、TC-315。
+- **唯一组时公共符号的 frame 由组成员身份自动决定**：`.common` 加入唯一组后，公共符号引用仍是外部目标 + `FRAME=5`，链接器 frame=target 分支因 `target_sec` 在组内而取组基址；不要为此改 FIXUPP 或 writer。判据：组成员数比 GRPDEF 多 1、16 位偏移 = `.common.rva + 节内偏移 - 组基址`、`SEG` = 组基址/16。出处：ADR-0223 D12、`link_omf.c`、TC-316。
+- **给 `LangObjSym` 加字段后必须在 `lang_obj_add_sym` 里显式清零**：它用 realloc 扩容，新槽不归零；漏清零会让新字段是垃圾，例如把普通外部符号误判成 common。出处：`lang_obj.c`、TC-315。
 - **多配置树里 `build/bin/tatum.exe` 可能是旧 Release**：验证要用
   `build/bin/<Config>/tatum.exe`（单测在 `build/tests/unit/<Config>/`），
   否则会看到已修好的解析错误（如 `PA006`）复现。出处：`operations.md`
   §2、TC-315。
 
-- **16 位可运行夹具必须保证 call/ret 配对**：`call`（近）只压 IP，
-  必须配 `ret`；只有 `call far` 才配 `retf`。错配时 `retf` 从栈上取到
-  垃圾 CS，DOS 下直接跑飞/卡死，而结构 Golden 仍可能全绿。出处：
-  `.ai/bug-log.md` BUG-053、`tests/link/fixtures/omf16_common*.asm`。
+- **16 位可运行夹具必须保证 call/ret 配对**：`call`（近）只压 IP，必须配 `ret`；只有 `call far` 才配 `retf`。错配时 `retf` 从栈上取到垃圾 CS，DOS 下直接跑飞/卡死，而结构 Golden 仍可能全绿。出处：`.ai/bug-log.md` BUG-053、`tests/link/fixtures/omf16_common*.asm`。
 
-- **Microsoft Library 的字典偏移是“成员头起点”（不是数据起点）**：
-  `!<arch>\n` 后每个成员是 60 字节头 + 数据，两个 `/` 链接成员里的
-  偏移都指向成员头。llvm-lib 实测：第二链接成员（小端）为
-  `成员数 + 成员偏移 + 符号数 + 16 位 1 基索引 + 符号名`，第一（大端）
-  为 `符号项数 + 成员偏移 + 符号名`。按数据起点解析会整体偏 60 字节。
-  出处：ADR-0223 D14、`link_lib.c`、TC-318。
+- **Microsoft Library 的字典偏移是“成员头起点”（不是数据起点）**：`!<arch>\n` 后每个成员是 60 字节头 + 数据，两个 `/` 链接成员里的偏移都指向成员头。llvm-lib 实测：第二链接成员（小端）为 `成员数 + 成员偏移 + 符号数 + 16 位 1 基索引 + 符号名`，第一（大端）为 `符号项数 + 成员偏移 + 符号名`。按数据起点解析会整体偏 60 字节。出处：ADR-0223 D14、`link_lib.c`、TC-318。
 
-- **只有一个 `/` 链接成员时不能靠“第几个”判第一/第二**：库可能只带
-  一个字典。先按第二（小端）结构做无诊断探测（成员数与符号索引、偏移
-  都能落到真实成员头、名字恰好读完），失败再按第一（大端）解析；直接
-  按出现次数 1 当第一会把小端字典解成垃圾并报 `LK029`。出处：ADR-0223
-  D14、`link_lib.c`、TC-318。
+- **只有一个 `/` 链接成员时不能靠“第几个”判第一/第二**：库可能只带一个字典。先按第二（小端）结构做无诊断探测（成员数与符号索引、偏移都能落到真实成员头、名字恰好读完），失败再按第一（大端）解析；直接按出现次数 1 当第一会把小端字典解成垃圾并报 `LK029`。出处：ADR-0223 D14、`link_lib.c`、TC-318。
 
-- **库按需拉取只对 `sec == -1 && !common` 的符号触发**，且成员 `loaded`
-  只置一次、外层循环到“整轮无新成员”才停：公共符号是定义（不拉库）、
-  被拉成员引入的新未定义符号要在下一轮继续解析。判据：未引用成员的
-  `.data` 不进入镜像、`img.n_inputs` 只增加被拉成员数。出处：ADR-0223
-  D14、`link_lib.c`、TC-318。
+- **库按需拉取只对 `sec == -1 && !common` 的符号触发**，且成员 `loaded` 只置一次、外层循环到“整轮无新成员”才停：公共符号是定义（不拉库）、被拉成员引入的新未定义符号要在下一轮继续解析。判据：未引用成员的 `.data` 不进入镜像、`img.n_inputs` 只增加被拉成员数。出处：ADR-0223 D14、`link_lib.c`、TC-318。
 
-- **NASM `-f obj` 的 use32 由 section 属性决定，不是 `bits 32`**：只有
-  `section ... use32` 才把 SEGDEF 的 ACBP 置 P 位（实测 `0x29`），仅
-  `[bits 32]` 时 SEGDEF 仍是 `0x28` 且仍按 16 位编码立即数/偏移。
-  现象是“源文件写了 bits 32，产物的 P 位却是 0”。出处：ADR-0224、
-  `tests/link/omf32_writer.py`、TC-319。
+- **NASM `-f obj` 的 use32 由 section 属性决定，不是 `bits 32`**：只有 `section ... use32` 才把 SEGDEF 的 ACBP 置 P 位（实测 `0x29`），仅 `[bits 32]` 时 SEGDEF 仍是 `0x28` 且仍按 16 位编码立即数/偏移。现象是“源文件写了 bits 32，产物的 P 位却是 0”。出处：ADR-0224、`tests/link/omf32_writer.py`、TC-319。
 
-- **NASM 的 OMF 段名会去掉前导点**（`.text` → `text`），而 `tatum`
-  保留源名：语义对拍或互操作时必须先归一化段名，否则会把“节集合不同”
-  误判成编码缺陷。出处：ADR-0224 D9、`tests/link/omf32_writer.py`、
-  TC-319。
+- **NASM 的 OMF 段名会去掉前导点**（`.text` → `text`），而 `tatum` 保留源名：语义对拍或互操作时必须先归一化段名，否则会把“节集合不同”误判成编码缺陷。出处：ADR-0224 D9、`tests/link/omf32_writer.py`、TC-319。
 
-- **32 位 OMF 的记录宽度按“该记录涉及的最大值”整条选择**：段长
-  ≤ `0xFFFF` 用 `0x98`、否则 `0x99`；同段公共符号全 ≤ `0xFFFF` 用
-  `0x90`、否则整条 `0x91`；数据块偏移同理 `0xA0/0xA1`、`0xA2/0xA3`。
-  FIXUPP 的记录类型跟节位宽（use32 → `0x9D` + 4 字节目标位移），
-  `LOC=9` 才是 32 位字段；在 16 位段里用 `dd sym` 仍是 `0x9C` +
-  `LOC=9`。逐项混写会产生同一记录内宽度不一致的非法产物。出处：
-  ADR-0224 D3–D6、`src/lang_obj_omf.c`、TC-319。
+- **32 位 OMF 的记录宽度按“该记录涉及的最大值”整条选择**：段长 ≤ `0xFFFF` 用 `0x98`、否则 `0x99`；同段公共符号全 ≤ `0xFFFF` 用 `0x90`、否则整条 `0x91`；数据块偏移同理 `0xA0/0xA1`、`0xA2/0xA3`。FIXUPP 的记录类型跟节位宽（use32 → `0x9D` + 4 字节目标位移），`LOC=9` 才是 32 位字段；在 16 位段里用 `dd sym` 仍是 `0x9C` + `LOC=9`。逐项混写会产生同一记录内宽度不一致的非法产物。出处：ADR-0224 D3–D6、`src/lang_obj_omf.c`、TC-319。
 
 - **32 位 OMF 的 `LOC=9` 自相对修正与 frame 无关**：NASM 对外部
   `call` 写显式节 frame（`fixdat` 高 3 位为 0），若链接器要求
@@ -525,60 +222,27 @@
   frame 只算 `S - (P + 4)`，`M=1` 才要求 `FRAME=TARGET`。出处：
   ADR-0225 D5、`src/link/link_omf.c`、`tests/link/omf32_link.py`、TC-320。
 
-- **`resolve_dll()` 只对无后缀名字搜索 `-L`/System32/当前目录**：带
-  `.dll` 后缀的名字被当作直接路径，找不到就 `LK006`。OMF 模式按后缀
-  区分导入与静态库，必须先把无路径的 `.dll` 后缀剥掉再交给
-  `resolve_dll()`，否则 `-l kernel32.dll` 会失败。出处：ADR-0225 D7、
-  `src/link/link_main.c`、TC-320。
+- **`resolve_dll()` 只对无后缀名字搜索 `-L`/System32/当前目录**：带 `.dll` 后缀的名字被当作直接路径，找不到就 `LK006`。OMF 模式按后缀区分导入与静态库，必须先把无路径的 `.dll` 后缀剥掉再交给 `resolve_dll()`，否则 `-l kernel32.dll` 会失败。出处：ADR-0225 D7、`src/link/link_main.c`、TC-320。
 
-- **同模块 16/32 混位宽 OMF 很难由 `tatum -f omf` 源文件直接造出**：
-  `bits` 伪指令会同时更新当前节，切换后再看前一节可能已被改成
-  use32。测 `LK025` 混位宽时用手写 OMF 记录（或 NASM 的
-  `use16`/`use32` 节），不要依赖 tatum 源码夹具。出处：ADR-0225 D2、
-  `tests/link/omf32_link.py`、TC-320。
+- **同模块 16/32 混位宽 OMF 很难由 `tatum -f omf` 源文件直接造出**：`bits` 伪指令会同时更新当前节，切换后再看前一节可能已被改成 use32。测 `LK025` 混位宽时用手写 OMF 记录（或 NASM 的 `use16`/`use32` 节），不要依赖 tatum 源码夹具。出处：ADR-0225 D2、`tests/link/omf32_link.py`、TC-320。
 
-- **NASM 的可重定位远调用不写 `LOC=3/11`**：`call far sym` 在 NASM
-  3.02 里是 `LOC=9`/`LOC=1` + `LOC=2` 两条，偏移字段＝符号偏移 +
-  加数；对拍时把单条 `LOC=11/3` 归一成「偏移 + 选择子（位置 +
-  宽度）」再比。出处：ADR-0229 D7、`tests/link/omf32_writer.py`、TC-324。
+- **NASM 的可重定位远调用不写 `LOC=3/11`**：`call far sym` 在 NASM 3.02 里是 `LOC=9`/`LOC=1` + `LOC=2` 两条，偏移字段＝符号偏移 + 加数；对拍时把单条 `LOC=11/3` 归一成「偏移 + 选择子（位置 + 宽度）」再比。出处：ADR-0229 D7、`tests/link/omf32_writer.py`、TC-324。
 
-- **16 位 `LOC=3` 的选择子字段必须进 MZ 重定位表**：只回填
-  `frame/16` 而不加表项，DOS 装入后不会把装入段加到选择子上。
-  表项位置是远指针起点 + 2。出处：ADR-0229 D5、`src/link/link_mz.c`、
-  TC-324。
+- **16 位 `LOC=3` 的选择子字段必须进 MZ 重定位表**：只回填 `frame/16` 而不加表项，DOS 装入后不会把装入段加到选择子上。表项位置是远指针起点 + 2。出处：ADR-0229 D5、`src/link/link_mz.c`、TC-324。
 
-- **32 位 `M=1` 的显式 frame 只对外部目标放宽**：NASM 远调用的偏移
-  半用显式段 frame，段内目标用显式 frame 仍应报 `LK026`；按
-  「是否外部」而不是按 LOC 一刀切。出处：ADR-0229 D4、
-  `src/link/link_omf.c`、TC-324。
+- **32 位 `M=1` 的显式 frame 只对外部目标放宽**：NASM 远调用的偏移半用显式段 frame，段内目标用显式 frame 仍应报 `LK026`；按「是否外部」而不是按 LOC 一刀切。出处：ADR-0229 D4、`src/link/link_omf.c`、TC-324。
 
-- **跨对象逐字节比较 OMF 夹具时需要 `align=16`**：tatum 段默认
-  paragraph 对齐、NASM 默认 byte，不写 `align=16` 时第二段起点差
-  2 字节，看起来像远指针回填错。出处：ADR-0224 D9 的登记偏离、
-  `tests/link/omf32_link.py`、TC-324。
+- **跨对象逐字节比较 OMF 夹具时需要 `align=16`**：tatum 段默认 paragraph 对齐、NASM 默认 byte，不写 `align=16` 时第二段起点差 2 字节，看起来像远指针回填错。出处：ADR-0224 D9 的登记偏离、`tests/link/omf32_link.py`、TC-324。
 
-- **MASM 的 `<...>` 字面量绝不能再做文本宏展开**：`a TEXTEQU <ab>` 后写
-  `CATSTR <a>, <b>` 期望 `ab`，若对 `<>` 内文本也展开会得到 `abcd`。判据：
-  切分实参时同时记「是否带 `<>`」，只展开裸实参。出处：ADR-0231 D3、
-  `src/preproc_masm.c` 的 `MasmArgs.quoted` / `args_expand()`、TC-328。
+- **MASM 的 `<...>` 字面量绝不能再做文本宏展开**：`a TEXTEQU <ab>` 后写 `CATSTR <a>, <b>` 期望 `ab`，若对 `<>` 内文本也展开会得到 `abcd`。判据：切分实参时同时记「是否带 `<>`」，只展开裸实参。出处：ADR-0231 D3、`src/preproc_masm.c` 的 `MasmArgs.quoted` / `args_expand()`、TC-328。
 
-- **tatum 词法把 `?` 当数字前缀**（`??1_x` → `LX003 invalid numeric literal`），
-  所以预处理器生成的唯一名不能用 MASM 原生的 `??0001` 形态；用 `@@L<n>_<名>`
-  一类不带 `?` 的名字。`masm_rewrite_anon()` 只改写裸 `@@`，不会误伤。出处：
-  ADR-0231 B2/B3、`src/preproc_masm.c` 的 `LOCAL` 分支、TC-327/TC-328。
+- **tatum 词法把 `?` 当数字前缀**（`??1_x` → `LX003 invalid numeric literal`），所以预处理器生成的唯一名不能用 MASM 原生的 `??0001` 形态；用 `@@L<n>_<名>` 一类不带 `?` 的名字。`masm_rewrite_anon()` 只改写裸 `@@`，不会误伤。出处：ADR-0231 B2/B3、`src/preproc_masm.c` 的 `LOCAL` 分支、TC-327/TC-328。
 
-- **加方言分支要同时改 `exec_line` 的活动区与非活动区**：非活动区若只判
-  `pp_active()`，MASM 的 `ELSE`/`ENDIF` 会被当成普通行透传；两个条件必须是
-  `!pp_active() || (pp->masm && !masm_active())`。出处：ADR-0231 D3、
-  `src/preproc.c`、TC-328。
+- **加方言分支要同时改 `exec_line` 的活动区与非活动区**：非活动区若只判 `pp_active()`，MASM 的 `ELSE`/`ENDIF` 会被当成普通行透传；两个条件必须是 `!pp_active() || (pp->masm && !masm_active())`。出处：ADR-0231 D3、`src/preproc.c`、TC-328。
 
-- **代入把整行消成空时不能落回原文**：`exec_line` 的空行分支要加
-  `!pp->line_changed`，否则被宏展开吃掉的行走「空行」路径又把原文本写回去。
-  出处：ADR-0231 D3、`src/preproc.c`、TC-328。
+- **代入把整行消成空时不能落回原文**：`exec_line` 的空行分支要加 `!pp->line_changed`，否则被宏展开吃掉的行走「空行」路径又把原文本写回去。出处：ADR-0231 D3、`src/preproc.c`、TC-328。
 
-- **`word_end()` 不认 `.` 开头的伪指令**：`.ERR`/`.ERRNZ` 一类要在取语句头
-  前特判 `p[0] == '.'` 并从 `p + 1` 取词，否则整行落到汇编层报 `AS282`。
-  出处：ADR-0231 D3、`src/preproc_masm.c` 的 `masm_line()`、TC-328。
+- **`word_end()` 不认 `.` 开头的伪指令**：`.ERR`/`.ERRNZ` 一类要在取语句头前特判 `p[0] == '.'` 并从 `p + 1` 取词，否则整行落到汇编层报 `AS282`。出处：ADR-0231 D3、`src/preproc_masm.c` 的 `masm_line()`、TC-328。
 
 - **Translated tables must be checked for skipped sections, not just token
   counts**: a section-level bullet/heading diff found five missing APX sections
@@ -763,9 +427,6 @@
 
 ## 9. 本文件维护
 
-- **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为
-  「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。
-- **不加什么**：运行数字、当前 HEAD/提交号、任务状态、个人路径与本机取值；
-  这些分别属于 `docs/development-status.md`、`.ai/sessions/` 与工具本机记忆。
-- 与权威出处冲突时以权威为准，先把冲突记进交接记录等人工决策，不要在这里
-  自行「统一」。本文件只做索引，重复叙述不替代 `docs/` 的契约。
+- **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。
+- **不加什么**：运行数字、当前 HEAD/提交号、任务状态、个人路径与本机取值；这些分别属于 `docs/development-status.md`、`.ai/sessions/` 与工具本机记忆。
+- 与权威出处冲突时以权威为准，先把冲突记进交接记录等人工决策，不要在这里自行「统一」。本文件只做索引，重复叙述不替代 `docs/` 的契约。

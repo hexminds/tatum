@@ -28,8 +28,7 @@ related_inv: [INV-01]
 
 ## 不变式
 
-1. **解析结果不变**：同作用域唯一（`scope_define` 仍拒绝重复）、就近遮蔽
-   语义不变、`#local` 新鲜名与宏帧互不干扰。
+1. **解析结果不变**：同作用域唯一（`scope_define` 仍拒绝重复）、就近遮蔽语义不变、`#local` 新鲜名与宏帧互不干扰。
 2. **小作用域零开销**：`n <= 16` 不分配索引（宏/表达式调用帧是 1–5 项）。
 3. **表项不复制名字**：`ScopeSlot.name` 指向 `Binding.name`；`slot` 是
    `v[]` 下标，`v` 的 realloc 不影响索引。
@@ -43,8 +42,7 @@ related_inv: [INV-01]
   - `scope_init`/`scope_free` 增索引的零初始化与释放。
   - `scope_lookup`/`scope_find`/`scope_has_local`：有表走哈希，无表线性。
   - `scope_define`：追加后维护索引，第 17 项起建表。
-- `tests/unit/test_lang_exec.c`：大作用域（>16 常量）的查找与重复定义回归、
-  嵌套遮蔽回归、`#local` 新鲜名仍生效。
+- `tests/unit/test_lang_exec.c`：大作用域（>16 常量）的查找与重复定义回归、嵌套遮蔽回归、`#local` 新鲜名仍生效。
 - 文档：ADR-0035 与索引、FR-84、`traceability`、
   `development-{status,log}`、`plan/roadmap.md`、`.ai/sessions/`。
 

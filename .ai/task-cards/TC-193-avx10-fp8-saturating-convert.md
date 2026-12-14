@@ -26,8 +26,7 @@ Confirmed（2026-11-30，用户确认「按全量开工」：26 助记符 / 78 �
 - AVX10.2 饱和转换：`vcvt[tt]ph2ibs/iubs`、`vcvt[tt]ps2ibs/iubs`、
   `vcvt[tt]bf162ibs/iubs`（36 个形式）。
 
-同时新增两个版本化能力键 `avx10.1` / `avx10.2`（`[isa]` 71→73）。
-不新增类型词、`BC` 标记、诊断码或编码器/反汇编器核心逻辑。
+同时新增两个版本化能力键 `avx10.1` / `avx10.2`（`[isa]` 71→73）。不新增类型词、`BC` 标记、诊断码或编码器/反汇编器核心逻辑。
 
 ## 依据
 
@@ -41,9 +40,7 @@ Confirmed（2026-11-30，用户确认「按全量开工」：26 助记符 / 78 �
 
 ## 变更级别与理由
 
-L2：新增 26 个语言可见助记符、78 个编码形式与 2 个 `cpu` 能力键，
-改变 `insns.dat`/`cpus.dat` 与两份生成物；按 `change-control.md` §1
-须有 Accepted ADR。既有的 2823 个形式、71 个键值与全部既有字节不变。
+L2：新增 26 个语言可见助记符、78 个编码形式与 2 个 `cpu` 能力键，改变 `insns.dat`/`cpus.dat` 与两份生成物；按 `change-control.md` §1 须有 Accepted ADR。既有的 2823 个形式、71 个键值与全部既有字节不变。
 
 ## 设计方案（编码前必填）
 
@@ -56,31 +53,16 @@ L2：新增 26 个语言可见助记符、78 个编码形式与 2 个 `cpu` 能�
    - `tools/xref_access.dat`：追加 26 条（`vcvthf82ph` 为 `- r`，
      其余 `- - r`）。
    - `src/lang_insn_tables.h`：跑 `gen_insn_tables.py` 重新生成。
-   - `tests/unit/test_lang_asm.c`：78 个形式的期望字节；掩码、
-     L0/L1/L2、ER/SAE 正反例、内存源拒绝装饰符、`avx10.1` 无法
-     编 AVX10.2、`avx10.2` 可编 AVX10.1、`avx512fp16` 与
-     `sapphirerapids` 拒绝全部新指令。
-   - `tests/unit/test_lang_disasm.c`：26 个助记符的 DecCase（覆盖
-     收窄/加宽、双源、偏置、饱和、ER/SAE 代表）+ 整段往返。
+   - `tests/unit/test_lang_asm.c`：78 个形式的期望字节；掩码、L0/L1/L2、ER/SAE 正反例、内存源拒绝装饰符、`avx10.1` 无法编 AVX10.2、`avx10.2` 可编 AVX10.1、`avx512fp16` 与 `sapphirerapids` 拒绝全部新指令。
+   - `tests/unit/test_lang_disasm.c`：26 个助记符的 DecCase（覆盖收窄/加宽、双源、偏置、饱和、ER/SAE 代表）+ 整段往返。
    - `tests/compare_nasm/nasm_syntax_matrix.py`：约 30 条 `same`。
    - 文档：ADR-0136 与索引、`keywords.md` §7、`syntax-v0.1.md`、
      `design-insn-tables.md`、`roadmap.md`、`development-status.md`、
      `development-log.md`、审计报告、本卡、交接记录。
-2. **取向**：数据侧补码 + 追加能力键，复用既有 EVEX 编码路径；
-   `dest,src/mem` 合并一行，双源加 `.NDS`；`vcvthf82ph` 的元组按
-   窄源取 T8/T16/T32，其余按完整向量取 T16/T32/T64；ER/SAE 只写在
-   L2 行，靠既有「装饰符只配寄存器源」规则拒绝内存。不改 C 代码。
-3. **兼容性与影响面**：既有键的位序与掩码值不变（追加在末尾）；
-   既有 2823 个形式与字节零变化；`--show-config` Golden 不变；
-   新键只影响 `cpu avx10.1`/`avx10.2` 的解析与新指令门控。
-4. **被否决的方案与理由**：见 ADR-0136 §3——复用
-   `avx512fp16`/`avx512bf16`、只加一个 `avx10.2` 键、父级留空靠
-   核心豁免、能力键三态、新增未核实型号、用 iced 1.22 作判据。
-5. **验证方式**：NASM 3.02 实测字节 + SDM EVEX 字段表（ADR-0136
-   §1）；**iced 1.22 对本批全部字节解为 `(bad)`，不作为判据**；
-   矩阵约 30 条；单测覆盖 78 个形式与负例；反汇编 26 条 + 往返；
-   `check_insn_tables.py`；审计刷新与 `--check`；Debug/Release
-   CTest 全绿、构建零 warning。
+2. **取向**：数据侧补码 + 追加能力键，复用既有 EVEX 编码路径；`dest,src/mem` 合并一行，双源加 `.NDS`；`vcvthf82ph` 的元组按窄源取 T8/T16/T32，其余按完整向量取 T16/T32/T64；ER/SAE 只写在 L2 行，靠既有「装饰符只配寄存器源」规则拒绝内存。不改 C 代码。
+3. **兼容性与影响面**：既有键的位序与掩码值不变（追加在末尾）；既有 2823 个形式与字节零变化；`--show-config` Golden 不变；新键只影响 `cpu avx10.1`/`avx10.2` 的解析与新指令门控。
+4. **被否决的方案与理由**：见 ADR-0136 §3——复用 `avx512fp16`/`avx512bf16`、只加一个 `avx10.2` 键、父级留空靠核心豁免、能力键三态、新增未核实型号、用 iced 1.22 作判据。
+5. **验证方式**：NASM 3.02 实测字节 + SDM EVEX 字段表（ADR-0136 §1）；**iced 1.22 对本批全部字节解为 `(bad)`，不作为判据**；矩阵约 30 条；单测覆盖 78 个形式与负例；反汇编 26 条 + 往返；`check_insn_tables.py`；审计刷新与 `--check`；Debug/Release CTest 全绿、构建零 warning。
 
 ## 允许改动的文件（白名单）
 
@@ -118,8 +100,7 @@ L2：新增 26 个语言可见助记符、78 个编码形式与 2 个 `cpu` 能�
 
 ### 红阶段（先失败）
 
-- `tests/unit/test_lang_asm.c`：78 个形式的表驱动用例（含掩码、
-  L0/L1/L2、ER/SAE、门控），预期新增用例先因 `AS121` 失败。
+- `tests/unit/test_lang_asm.c`：78 个形式的表驱动用例（含掩码、L0/L1/L2、ER/SAE、门控），预期新增用例先因 `AS121` 失败。
 - `tests/unit/test_lang_disasm.c`：26 条 DecCase 与整段往返，
   预期解码失败。
 - `tests/compare_nasm/nasm_syntax_matrix.py`：约 30 条，预期 tatum
@@ -169,12 +150,7 @@ L2：新增 26 个语言可见助记符、78 个编码形式与 2 个 `cpu` 能�
   修正为 `vcvthf82ph=F2.M5:1E`、`vcvtph2hf8(s)=F3.M5:18/1B`、
   `vcvt2ph2*=NDS.F2.*`、`bias*=NDS.NP.*`、BF16 饱和=`F2.M5`，ADR
   的 D2 表与样例行已同步。
-- 偏离项 2：tatum **没有 `oword`/`yword`/`zword` 尺寸前缀**，内存
-  用例改为裸 `[rax+0x40]`（`qword` 保留）。`vcvtph2hf8(s)`/
-  `vcvtph2bf8(s)` 的 L1 形式（dest `xmm`、源 m256）在裸内存下与
-  L0 歧义，删去这 4 条内存用例；L0/L2 与其余形状的元组仍由
-  `[rax+0x40]` 的 disp8 覆盖。文档本来就写明无 128/256 尺寸前缀，
-  故不改语言行为。
+- 偏离项 2：tatum **没有 `oword`/`yword`/`zword` 尺寸前缀**，内存用例改为裸 `[rax+0x40]`（`qword` 保留）。`vcvtph2hf8(s)`/`vcvtph2bf8(s)` 的 L1 形式（dest `xmm`、源 m256）在裸内存下与 L0 歧义，删去这 4 条内存用例；L0/L2 与其余形状的元组仍由 `[rax+0x40]` 的 disp8 覆盖。文档本来就写明无 128/256 尺寸前缀，故不改语言行为。
 - 验证：矩阵 708 条（688 NASM 通过、684 `same`、0 不符）；
   `test_lang_asm` 10688、`test_lang_disasm` 4429；审计
   1082/196/599 且 `--check` 一致；Debug/Release CTest 各

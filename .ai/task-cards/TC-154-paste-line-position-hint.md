@@ -14,15 +14,12 @@ related_inv: [INV-01]
 
 ## 目标
 
-多行粘贴按行排队之后（TC-153），在**当前排队行的行首**（提示符之后、
-内容之前）显示灰色 `n/total`，如 `1/3` `2/3` `3/3`；提交一行递增一次，
-最后一行提交后消失。用户自己敲的行、历史回填的行、单行粘贴一律不显示。
+多行粘贴按行排队之后（TC-153），在**当前排队行的行首**（提示符之后、内容之前）显示灰色 `n/total`，如 `1/3` `2/3` `3/3`；提交一行递增一次，最后一行提交后消失。用户自己敲的行、历史回填的行、单行粘贴一律不显示。
 
 ## 依据
 
 - ADR：ADR-0110（`Proposed`，本卡 `Confirmed` 前需先 `Accepted`）
-- 前序：ADR-0109（队列结构、`pend_overflow`、生命周期）、ADR-0104 §D3
-  （整行重绘与 `prompt_cols` 起点列）、ADR-0103（角色键表）
+- 前序：ADR-0109（队列结构、`pend_overflow`、生命周期）、ADR-0104 §D3（整行重绘与 `prompt_cols` 起点列）、ADR-0103（角色键表）
 - 代码：`src/lineedit.c` 的 `le_render` / `layout` / `seg_end`（起点列同源）、
   `le_pending_prefill()`（预填入口）、`le_apply()` 的 `PASTE_LINE` /
   `PASTE_END` / `CANCEL` / `EOF` 分支；`src/theme.c` 的 `ROLE_NAMES` /
@@ -32,15 +29,12 @@ related_inv: [INV-01]
 
 ## 变更级别与理由
 
-**L2**：改变交互式输入的可观察行为（行首多一段带颜色的文本、影响列宽与
-折行点、`LeState` 增两个计数、主题增一个角色键），需 ADR + 任务卡；不触碰
-产物字节、CLI 选项、诊断码与 `LeReadLine` 对外签名，故不升 L3。
+**L2**：改变交互式输入的可观察行为（行首多一段带颜色的文本、影响列宽与折行点、`LeState` 增两个计数、主题增一个角色键），需 ADR + 任务卡；不触碰产物字节、CLI 选项、诊断码与 `LeReadLine` 对外签名，故不升 L3。
 
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**
-   - `src/lineedit.h`：`LeState` 增 `int pend_total;`（本次粘贴已入队行数）
-     与 `int pend_shown;`（当前缓冲行在粘贴中的序号，0 = 非排队行）。
+   - `src/lineedit.h`：`LeState` 增 `int pend_total;`（本次粘贴已入队行数）与 `int pend_shown;`（当前缓冲行在粘贴中的序号，0 = 非排队行）。
    - `src/lineedit.c`：
      - `pend_push` 成功后 `st->pend_total++`（`PASTE_LINE` 与 `PASTE_END`
        的最后一段都走这里，只此一处累加）。
@@ -54,16 +48,10 @@ related_inv: [INV-01]
      （现有角色数值不变）；`ROLE_NAMES` 加 `"hint"`、`ROLE_DEFAULT` 加
      `"90"`，两者同序。
    - `tests/unit/test_lineedit.c`、`tests/unit/test_theme.c`。
-2. **取向（渲染接入）**：`le_render` 现有的 `prompt_cols` 是 `layout()` 与
-   `seg_end()` 共用的起点列，提示只是在 prompt 之后多输出一段文本并把宽度
-   加进这个变量（重命名为 `prefix_cols`，语义更准）。**不改** `layout` /
-   `seg_end` 的算法、不改 `rows`/`cur_row`/`cur_col` 的语义——擦除与折行
-   自动一致，170 项渲染断言的既有期望应全部保持。
+2. **取向（渲染接入）**：`le_render` 现有的 `prompt_cols` 是 `layout()` 与 `seg_end()` 共用的起点列，提示只是在 prompt 之后多输出一段文本并把宽度加进这个变量（重命名为 `prefix_cols`，语义更准）。**不改** `layout` /`seg_end` 的算法、不改 `rows`/`cur_row`/`cur_col` 的语义——擦除与折行自动一致，170 项渲染断言的既有期望应全部保持。
 3. **兼容性与影响面**
-   - 缓冲区仍不含 `\n`；`le_read_line` 签名、`LeLineStatus`、`LeEvent` 取值、
-     CLI、诊断码、产物字节均不变。
-   - 颜色关闭（`--no-theme` / `NO_COLOR` / 管道）时只留纯文本 `1/3 `，
-     `strip_sgr` 后的字节流仍可断言行首文本。
+   - 缓冲区仍不含 `\n`；`le_read_line` 签名、`LeLineStatus`、`LeEvent` 取值、CLI、诊断码、产物字节均不变。
+   - 颜色关闭（`--no-theme` / `NO_COLOR` / 管道）时只留纯文本 `1/3 `，`strip_sgr` 后的字节流仍可断言行首文本。
    - 主题文件缺 `hint` 键时回落默认 `90`；旧主题文件无需迁移。
    - 显示条件：`pend_total >= 2 && pend_shown > 0` 且
      `prompt_cols + hint 宽 < term_cols`（窄终端防御，见 ADR §D4）。
@@ -74,11 +62,9 @@ related_inv: [INV-01]
    - 只显示 `+2`（剩余行数）：看不出自己在第几行。
 5. **验证方式**
    - 期望值来源：ADR-0110 §D2/§D6 的语义表（交互契约，无外部参照）。
-   - 渲染用例：粘贴 3 行 → 首行 `strip_sgr` 后含 `1/3 `；提交后 `2/3 `、
-     `3/3 `；最后一行提交后不含 `n/m`。
+   - 渲染用例：粘贴 3 行 → 首行 `strip_sgr` 后含 `1/3 `；提交后 `2/3 `、`3/3 `；最后一行提交后不含 `n/m`。
    - 负例：单行粘贴、`↑` 回填历史、用户自输入 → 均不含 `n/m`。
-   - 列宽用例：同一 `term_cols = 20` 下，带提示时的首行可容纳字节数比无提示
-     少 4。
+   - 列宽用例：同一 `term_cols = 20` 下，带提示时的首行可容纳字节数比无提示少 4。
    - 窄终端用例：`term_cols = 12`、prompt 宽 10 → 不显示提示且渲染返回。
 
 ## 允许改动的文件（白名单）
@@ -118,10 +104,7 @@ related_inv: [INV-01]
   - `render_hint_counts_toward_wrap`：列宽被提示占掉 4 列
 - `tests/unit/test_theme.c`：`ROLE_COUNT` 17 → 18；`theme_print` 往返含
   `"hint": "90"`。
-- 红阶段命令与预期失败：先加枚举/字段与空渲染（`hint` 不输出），
-  `bash tools/build.sh -c debug -t test_lineedit` 后运行，
-  预期新增用例失败、原有 220 项仍绿；`test_theme` 因 `ROLE_COUNT` 断言
-  在改枚举后即需同步（先改断言再跑）。
+- 红阶段命令与预期失败：先加枚举/字段与空渲染（`hint` 不输出），`bash tools/build.sh -c debug -t test_lineedit` 后运行，预期新增用例失败、原有 220 项仍绿；`test_theme` 因 `ROLE_COUNT` 断言在改枚举后即需同步（先改断言再跑）。
 - 失败路径：队满（`N/N` 到顶）、粘贴未收尾就 EOF、窄终端、`total` 跨 10。
 
 ## 验收
@@ -133,16 +116,13 @@ related_inv: [INV-01]
       `build/tests/unit/Debug/test_lineedit.exe` 报 `7 of 242 checks failed`
 - [x] 绿阶段：实现后相关测试全绿 —— `test_lineedit` **242 checks passed**
       （220 → 242）；`test_theme` **162 checks passed**（`ROLE_COUNT` 17→18）
-- [x] 按 `AGENTS.md` §2.2「核心代码」行执行完整验证（Debug/Release 全量
-      CTest + 三道文档门禁）—— 各 **283/283**；门禁绿
+- [x] 按 `AGENTS.md` §2.2「核心代码」行执行完整验证（Debug/Release 全量 CTest + 三道文档门禁）—— 各 **283/283**；门禁绿
 - [x] 生成物：本卡不涉生成物
 - [x] 受控文档按本卡仅一轮 `+0.1` 升版（落地轮与回执轮各一次）
 - [x] 提交信息含 type 前缀与 TC/ADR 锚点
 - [x] 无新增编译警告（Release 仅既有的 `preproc.c:2944` C4090、
       `test_diag.c:221` C4456）
-- [x] 真终端回执（Windows Terminal 与 conhost 各粘 3 行：灰色 `1/3` 出现在
-      地址之后、提交后递增、最后一行后消失）—— 2026-11-29T00:20 用户回执
-      「工作正常」，两种终端均含 D7 的「已提交行不残留序号」
+- [x] 真终端回执（Windows Terminal 与 conhost 各粘 3 行：灰色 `1/3` 出现在地址之后、提交后递增、最后一行后消失）—— 2026-11-29T00:20 用户回执「工作正常」，两种终端均含 D7 的「已提交行不残留序号」
 
 ## 需要同步的文档
 
@@ -169,23 +149,13 @@ related_inv: [INV-01]
   `render_hint_absent_after_history_recall`、`render_hint_counts_toward_wrap`、
   `render_hint_narrow_term_falls_back`。
 - `tests/unit/test_theme.c`：`ROLE_COUNT` 17 → 18，断言 `hint` 默认 `90`。
-- `src/lineedit.c`（**D7，用户实测后补充**）：`le_read_line` 的 `SUBMIT` /
-  `EOF` / `CANCEL` 三个出口先调 `render_without_hint()` 重绘一次无提示的行，
-  再换行 / 输出 `^C`；`pend_flush()` 改为只清 `pend_total`、保留 `pend_shown`
-  供「刚才带过提示」的判断。
+- `src/lineedit.c`（**D7，用户实测后补充**）：`le_read_line` 的 `SUBMIT` /`EOF` / `CANCEL` 三个出口先调 `render_without_hint()` 重绘一次无提示的行，再换行 / 输出 `^C`；`pend_flush()` 改为只清 `pend_total`、保留 `pend_shown` 供「刚才带过提示」的判断。
 
 **红/绿证据**：红 `7 of 242 checks failed`（渲染留空桩）；绿
 `test_lineedit` **242 checks passed**（220 → 242）、`test_theme`
 **162 checks passed**。
 
-**偏离**：窄终端防御、队满分母、`le_clear()` 不动提示均按 ADR §2 实现。
-**D7 是设计外补充**：首轮真终端实测用户回执「回车以后，清掉前面的 `1/3`」
-——已提交的行不该带提示。ADR-0110 §D7 记录，`pend_flush()` 的清零点相应
-调整（只清 `pend_total`）。
+**偏离**：窄终端防御、队满分母、`le_clear()` 不动提示均按 ADR §2 实现。**D7 是设计外补充**：首轮真终端实测用户回执「回车以后，清掉前面的 `1/3`」——已提交的行不该带提示。ADR-0110 §D7 记录，`pend_flush()` 的清零点相应调整（只清 `pend_total`）。
 
-**真终端回执（2026-11-29T00:20，用户「工作正常」）**：Windows Terminal 与老
-conhost 各粘 3 行，灰色 `1/3` 出现在地址之后、三次 `Enter` 逐行递增到 `3/3`、
-末行提交后消失，**已提交行不残留序号**（D7 生效）。本卡验收项全部勾选；仍有意的
-空白是未验的两个边界（粘贴含空行、`Ctrl-C` 丢弃剩余行）与 Linux xterm 15
-（待环境），不影响本卡收口。
+**真终端回执（2026-11-29T00:20，用户「工作正常」）**：Windows Terminal 与老 conhost 各粘 3 行，灰色 `1/3` 出现在地址之后、三次 `Enter` 逐行递增到 `3/3`、末行提交后消失，**已提交行不残留序号**（D7 生效）。本卡验收项全部勾选；仍有意的空白是未验的两个边界（粘贴含空行、`Ctrl-C` 丢弃剩余行）与 Linux xterm 15（待环境），不影响本卡收口。
 

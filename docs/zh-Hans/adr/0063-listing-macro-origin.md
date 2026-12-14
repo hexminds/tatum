@@ -198,6 +198,6 @@ typedef struct TraceFrame {
 2. `test_lang_asm`：`%line` 消费（有标记 → 清单行号=源行；无标记 → `.pp` 行
    + 提示行）；宏体行尾 `; <- %名`；同行两宏（D3）的归属；嵌套取最内层名 + 最外层位置；`%rep` 体内的位置；
 3. `test_preproc`（或对应单测）：`%line` 第三字段的发射与去重键；
-4. 端到端：`tatum --line-markers -o x.pp a.asm && tatum --frontend lang -l x.lst
-   x.pp` 产出带源坐标的清单（现在这条命令直接 `AS165`）；
+4. 端到端：`tatum --line-markers -o x.pp a.asm && tatum --frontend lang -l x.lstx.pp`
+   产出带源坐标的清单（现在这条命令直接 `AS165`）；
 5. Debug/Release ctest 各 262（或增加后的总数）；七道门禁全绿。

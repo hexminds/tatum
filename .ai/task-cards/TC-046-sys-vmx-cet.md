@@ -12,8 +12,7 @@ related_inv: [INV-01, INV-02]
 
 # TC-046 指令覆盖补口第二批
 
-> **L1**：`insns.dat` 第一层数据行 + `cpus.dat` 的 `[isa]` 追加，不改代码。
-> 承接 TC-045 的探针清单（118 个缺口助记符中剩余的 50 条）。
+> **L1**：`insns.dat` 第一层数据行 + `cpus.dat` 的 `[isa]` 追加，不改代码。承接 TC-045 的探针清单（118 个缺口助记符中剩余的 50 条）。
 
 ## 目标
 
@@ -30,9 +29,7 @@ related_inv: [INV-01, INV-02]
 
 1. 只新增行，不改既有行；`icebp`/`int1` 之外不碰别的能力层级。
 2. `[isa]` 新增 `fsgsbase`、`vmx`、`cet` 三键，追加在末尾（保持位序）。
-3. **`sysretq` 不登记**：助记符名以 SDM 为准（SYSRET 只有 `sysret`，
-   `sysretq` 是 GAS 侧自造名），同 `tr0`/`cr1` 的判据。NASM 只是对拍
-   基线，不构成命名标准。
+3. **`sysretq` 不登记**：助记符名以 SDM 为准（SYSRET 只有 `sysret`，`sysretq` 是 GAS 侧自造名），同 `tr0`/`cr1` 的判据。NASM 只是对拍基线，不构成命名标准。
 4. 复用既有编码规格：`FIXED` 多字节串、`SSE.<pp>.<map>:<opc>/N`、`SSE.W`。
 
 ## 改动清单
@@ -58,5 +55,4 @@ related_inv: [INV-01, INV-02]
 
 ## 剩余缺口
 
-AVX-512 补口 15 条、3DNow! 24 条、x87 环境与 SSE 补充 12 条。
-3DNow! 用 `0F 0F /r` + 后缀 imm8 的编码，需新增编码种类（L2 + ADR）。
+AVX-512 补口 15 条、3DNow! 24 条、x87 环境与 SSE 补充 12 条。3DNow! 用 `0F 0F /r` + 后缀 imm8 的编码，需新增编码种类（L2 + ADR）。

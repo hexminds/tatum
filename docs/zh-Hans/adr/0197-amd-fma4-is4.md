@@ -16,14 +16,14 @@ source_of_truth: false
   `tools/gen_insn_tables.py`、`src/lang_insn_tables.h`（重新生成）、
   `src/lang_asm.c`、`src/lang_disasm.c`、`tests/`、`docs/`
 - **相关**：ADR-0001（数据驱动）、ADR-0002（首匹配）、ADR-0003（生成物）、
-  ADR-0074（NASM 语法）、INV-01/03/04、FR-20（三层边界）、FR-33（VEX
-  时代缺口）、FR-56（FMA3 全族）、TC-278（FMA 置换别名）、
+  ADR-0074（NASM 语法）、INV-01/03/04、FR-20（三层边界）、
+  FR-33（VEX 时代缺口）、FR-56（FMA3 全族）、TC-278（FMA 置换别名）、
   `docs/design-insn-tables.md` §2、`docs/syntax-v0.1.md` §9
 
 ## 1. 背景与问题
 
-TC-278 把 FMA 的 `123/312/321` 置换名按纯改名收口后，普查里仍有 20 个
-助记符是 `reject`：
+TC-278 把 FMA 的 `123/312/321` 置换名按纯改名收口后，
+普查里仍有 20 个助记符是 `reject`：
 
 ```
 vfmaddps  vfmaddpd  vfmaddss  vfmaddsd
@@ -39,20 +39,20 @@ vfmaddsubps vfmaddsubpd vfmsubaddps vfmsubaddpd
   `vex.m3.{w0,w1}.nds.l{0,1}.p1 <op> /r /is4`，map 为 0F3A，
   强制前缀 66，`/is4` 把第 4 个源寄存器写进**尾随 imm8 的高 4 位**。
 - 每个助记符有两种内存位置：W=0 时第 3 操作数可为内存（`rvms`），
-  W=1 时第 4 操作数可为内存（`rvsm`）。这里的 W 不是操作数宽度，
-  而是**内存位置选择位**。
-- NASM 用 `xmmreg*` 标记第 2 操作数可省略：三操作数写法
-  `vfmaddps xmm0, xmm1, xmm2` 表示 `src1 = dst`，编码时
-  VEX.vvvv = dst（因此与四操作数形式 `xmm0,xmm0,xmm1,xmm2` 同字节）。
+  W=1 时第 4 操作数可为内存（`rvsm`）。
+  这里的 W 不是操作数宽度，而是**内存位置选择位**。
+- NASM 用 `xmmreg*` 标记第 2 操作数可省略：
+  三操作数写法 `vfmaddps xmm0, xmm1, xmm2` 表示 `src1 = dst`，
+  编码时 VEX.vvvv = dst（因此与四操作数形式 `xmm0,xmm0,xmm1,xmm2` 同字节）。
 
-当前 tatum 的 VEX 编码只支持 `NDS/NDD/NDS3` 三种 vvvv 角色，没有
-`/is4`，也没有 4 操作数的 VEX 表单；`tools/cpus.dat` 只有 FMA3 的
-`fma` 键，没有 `fma4`。因此这 20 个助记符全部报 `AS121`。
+当前 tatum 的 VEX 编码只支持 `NDS/NDD/NDS3` 三种 vvvv 角色，
+没有 `/is4`，也没有 4 操作数的 VEX 表单；`tools/cpus.dat` 只有 FMA3 的 `fma` 键，
+没有 `fma4`。因此这 20 个助记符全部报 `AS121`。
 
 ## 2. 决策
 
-新增一个**数据驱动的 VEX `/is4` 后缀**，并用 80 行数据登记 20 个
-助记符的四操作数与三操作数形式。
+新增一个**数据驱动的 VEX `/is4` 后缀**，
+并用 80 行数据登记 20 个助记符的四操作数与三操作数形式。
 
 ### 2.1 `/is4` 的语义
 
@@ -61,11 +61,11 @@ vfmaddsubps vfmaddsubpd vfmsubaddps vfmsubaddpd
   另一个是 ModRM.rm。
 - 发射顺序：VEX → opcode → ModRM → SIB/disp → `is4.code << 4`。
   is4 字节低 4 位必须为 0。
-- `W` 由数据行静态给出：W=0 时 is4 是最后一个操作数、rm 是它前一个；
-  W=1 时 rm 是最后一个操作数、is4 是它前一个。两种行都在
-  `insns.dat` 里显式列出，编码器不需要运行时猜。
-- is4 操作数必须是 `vx`/`xmm`（仅寄存器）；最后两个操作数不允许
-  同时可访存；否则报既有操作数类型/宽度诊断。
+- `W` 由数据行静态给出：W=0 时 is4 是最后一个操作数、
+  rm 是它前一个；W=1 时 rm 是最后一个操作数、is4 是它前一个。
+  两种行都在 `insns.dat` 里显式列出，编码器不需要运行时猜。
+- is4 操作数必须是 `vx`/`xmm`（仅寄存器）；
+  最后两个操作数不允许同时可访存；否则报既有操作数类型/宽度诊断。
 
 ### 2.2 数据行
 
@@ -78,11 +78,11 @@ vfmaddsubps vfmaddsubpd vfmsubaddps vfmsubaddpd
 | 3 操作数，内存在第 2 | `vx,vx/mvx,vx` | `VEX.NDD.66.0F3A:<op>/r/is4` |
 | 3 操作数，内存在第 3 | `vx,vx,vx/mvx` | `VEX.NDD.W.66.0F3A:<op>/r/is4` |
 
-标量 `ss`/`sd` 把 `vx` 换成 `xmm`，内存换成 `m32`/`m64`，L 恒为 0。
-打包 `ps`/`pd` 的 L 由 `vx` 宽度决定（16→0，32→1）。全部形式 W 之外
-不再有宽度位：FMA4 用独立操作码区分 ps/pd/ss/sd，W 只选内存位置。
-NASM 实测 `bits 16`/`bits 32`/`bits 64` 均接受同一编码，故不设
-`B32`/`B64` 模式旗标。
+标量 `ss`/`sd` 把 `vx` 换成 `xmm`，内存换成 `m32`/`m64`，
+L 恒为 0。打包 `ps`/`pd` 的 L 由 `vx` 宽度决定（16→0，
+32→1）。全部形式 W 之外不再有宽度位：FMA4 用独立操作码区分 ps/pd/ss/sd，
+W 只选内存位置。NASM 实测 `bits 16`/`bits 32`/`bits 64` 均接受同一编码，
+故不设 `B32`/`B64` 模式旗标。
 
 操作码：
 
@@ -95,17 +95,17 @@ NASM 实测 `bits 16`/`bits 32`/`bits 64` 均接受同一编码，故不设
 
 `vfmaddsubps/pd` 为 `5C/5D`，`vfmsubaddps/pd` 为 `5E/5F`。
 
-四操作数行排在前面，作为反汇编的规范形式；三操作数行是**仅汇编**
-糖衣，不进入反汇编反向索引，避免同一字节流出现两种文本。
+四操作数行排在前面，作为反汇编的规范形式；三操作数行是**仅汇编** 糖衣，
+不进入反汇编反向索引，避免同一字节流出现两种文本。
 
 ### 2.3 CPU 能力
 
 - `tools/cpus.dat` 的 `[isa]` 新增 `fma4  FMA4  avx  ext  32`。
-- 只加到 AMD Bulldozer 家族：`bulldozer`、`piledriver`、`steamroller`、
-  `excavator`。`zen` 及之后、全部 Intel 型号**不加**（Zen 起不再支持
-  FMA4）。
-- `insns.dat` 的扩展字段写 `fma4`；未显式 `cpu` 时保持现有「不限制」
-  行为，显式 `cpu` 时按能力掩码拒绝。
+- 只加到 AMD Bulldozer 家族：`bulldozer`、
+  `piledriver`、`steamroller`、`excavator`。
+  `zen` 及之后、全部 Intel 型号**不加**（Zen 起不再支持 FMA4）。
+- `insns.dat` 的扩展字段写 `fma4`；
+  未显式 `cpu` 时保持现有「不限制」行为，显式 `cpu` 时按能力掩码拒绝。
 
 ### 2.4 访存登记
 
@@ -133,12 +133,12 @@ NASM 实测 `bits 16`/`bits 32`/`bits 64` 均接受同一编码，故不设
 
 **负面**
 
-- 新增一个 VEX 后缀，生成器、编码器、反汇编器三处都要改；80 行数据
-  需要 `$group` 或模板压缩，否则指令表继续膨胀。
+- 新增一个 VEX 后缀，生成器、编码器、反汇编器三处都要改；
+  80 行数据需要 `$group` 或模板压缩，否则指令表继续膨胀。
 - 三操作数形式与四操作数形式同字节，反汇编必须固定选四操作数文本；
   三操作数源码「解码后变成四操作数」属于可接受的文本差异（字节一致）。
-- FMA4 是 AMD 专属且已被后续架构放弃，长期维护价值有限；但为了
-  NASM 兼容必须保留。
+- FMA4 是 AMD 专属且已被后续架构放弃，
+  长期维护价值有限；但为了 NASM 兼容必须保留。
 - is4 低 4 位必须为 0、最后两个操作数不能同时访存，解码器需要额外校验。
 
 ## 5. 复审触发条件

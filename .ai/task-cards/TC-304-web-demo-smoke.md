@@ -15,11 +15,8 @@ related_inv: [INV-01, INV-08]
 
 ## 目标
 
-1. 把已有的无头浏览器冒烟 `website/scripts/demo-smoke.mjs` 注册为 CTest
-   用例 `web_demo_smoke`，让演示器的 10 个交互示例进入常规回归。
-2. 依赖缺失时按跳过处理，不把环境问题算成失败：Node < 22（无内建
-   `WebSocket`）或找不到 Chrome/Edge 时以 **77** 退出（CTest
-   `SKIP_RETURN_CODE`）；断言失败仍以 **1** 退出。
+1. 把已有的无头浏览器冒烟 `website/scripts/demo-smoke.mjs` 注册为 CTest 用例 `web_demo_smoke`，让演示器的 10 个交互示例进入常规回归。
+2. 依赖缺失时按跳过处理，不把环境问题算成失败：Node < 22（无内建 `WebSocket`）或找不到 Chrome/Edge 时以 **77** 退出（CTest `SKIP_RETURN_CODE`）；断言失败仍以 **1** 退出。
 3. 订正 `docs/testing.md` §4.4 与 `docs/development-status.md` 中「演示器
    不进 CTest / 唯一真人工项」的表述。
 
@@ -29,20 +26,16 @@ related_inv: [INV-01, INV-08]
   用 Node 22+ 的 `fetch`/`WebSocket` 驱动本机 Chrome/Edge 的 CDP）。
 - 既有跳过模式：`tests/lexer_diff/diff_lexer_dfa.py`（Node 缺失时 77）
   与 `tests/CMakeLists.txt` 的 `SKIP_RETURN_CODE 77`。
-- 用例说明同步：`tests/gen_test_docs.py` 要求 `test-cases.cmake` 与
-  注册的 CTest 用例双向一致（多写一条也会失败）。
+- 用例说明同步：`tests/gen_test_docs.py` 要求 `test-cases.cmake` 与注册的 CTest 用例双向一致（多写一条也会失败）。
 
 ## 变更级别与理由
 
-L1：只增加测试注册与脚本的环境缺失出口，不改语言行为、公共 CLI
-契约、生成物或验证矩阵；不需要 ADR。
+L1：只增加测试注册与脚本的环境缺失出口，不改语言行为、公共 CLI 契约、生成物或验证矩阵；不需要 ADR。
 
 ## 设计方案（编码前必填）
 
 1. **改动点与文件**：
-   - `website/scripts/demo-smoke.mjs`：`findBrowser()` 找不到浏览器时
-     返回 `null`（不再抛异常）；入口先检查 `WebSocket` 是否为函数，
-     两种情况都打印跳过原因并 `process.exit(77)`；更新文件头用法说明。
+   - `website/scripts/demo-smoke.mjs`：`findBrowser()` 找不到浏览器时返回 `null`（不再抛异常）；入口先检查 `WebSocket` 是否为函数，两种情况都打印跳过原因并 `process.exit(77)`；更新文件头用法说明。
    - `tests/CMakeLists.txt`：在 `Python3_Interpreter_FOUND` 块内用
      `find_program(TATUM_DEMO_NODE NAMES node nodejs)` 找 Node；找到则
      `add_test(NAME web_demo_smoke COMMAND <node> website/scripts/demo-smoke.mjs)`，
@@ -53,22 +46,14 @@ L1：只增加测试注册与脚本的环境缺失出口，不改语言行为、
    - `docs/testing.md` §4.4、`docs/development-status.md`、
      `docs/development-log.md`、`.ai/sessions/`、本卡。
 
-2. **取向**：测试注册放在已有的 Python 块内，保持「外部工具在脚本/注册处
-   自检、缺失即 77」的既有口径；示例、断言与截图逻辑全部复用演示器现有
-   实现，不在 CMake 里复制业务判据。
+2. **取向**：测试注册放在已有的 Python 块内，保持「外部工具在脚本/注册处自检、缺失即 77」的既有口径；示例、断言与截图逻辑全部复用演示器现有实现，不在 CMake 里复制业务判据。
 
-3. **兼容性与影响面**：不新增/删除 CTest 用例名以外的契约；CTest 总数
-   287→288；`docs/web/**` 页面与演示器数据零改动；无 Node 或有 Node 但无
-   浏览器的机器上表现为 SKIP 77，不产生失败。
+3. **兼容性与影响面**：不新增/删除 CTest 用例名以外的契约；CTest 总数 287→288；`docs/web/**` 页面与演示器数据零改动；无 Node 或有 Node 但无浏览器的机器上表现为 SKIP 77，不产生失败。
 
 4. **被否决的方案与理由**：
-   - **未找到 Node 就不注册**：`gen_test_docs.py --check` 要求
-     `test-cases.cmake` 与注册集合双向一致，不注册会让同一份数据文件在
-     无 Node 机器上被判定「写了说明但未注册」。
-   - **直接 `add_test(COMMAND node ...)` 依赖 PATH**：Node 缺失时 CTest
-     报失败而非跳过，违背「环境缺失不算失败」。
-   - **在 CMake 里内联断言**：重复演示器逻辑，且 Node 语法无法在 CMake
-     中执行；判据必须留在 `demo-smoke.mjs`。
+   - **未找到 Node 就不注册**：`gen_test_docs.py --check` 要求 `test-cases.cmake` 与注册集合双向一致，不注册会让同一份数据文件在无 Node 机器上被判定「写了说明但未注册」。
+   - **直接 `add_test(COMMAND node ...)` 依赖 PATH**：Node 缺失时 CTest 报失败而非跳过，违背「环境缺失不算失败」。
+   - **在 CMake 里内联断言**：重复演示器逻辑，且 Node 语法无法在 CMake 中执行；判据必须留在 `demo-smoke.mjs`。
 
 5. **验证方式**：`node website/scripts/demo-smoke.mjs` 直跑 10/10 PASS
    （本机 msedge.exe）；`ctest -R web_demo_smoke` 为 Passed；Debug 与
@@ -85,8 +70,7 @@ L1：只增加测试注册与脚本的环境缺失出口，不改语言行为、
 
 ## 明确禁止
 
-- 改 `docs/web/**` 的页面、示例或期望数据；把 `docs/web/tests` 旧语料
-  接进本用例（与演示器无关，且与 `tests/golden` 已漂移）。
+- 改 `docs/web/**` 的页面、示例或期望数据；把 `docs/web/tests` 旧语料接进本用例（与演示器无关，且与 `tests/golden` 已漂移）。
 - 让断言失败以 77 退出，或让环境缺失以非 0/77 退出。
 - 手改 `docs/test-cases.md`；绕过 `gen_test_docs --check`。
 - 未获提交授权前 git commit/push。
@@ -121,10 +105,7 @@ L1：只增加测试注册与脚本的环境缺失出口，不改语言行为、
 
 **实际改动**
 
-- `website/scripts/demo-smoke.mjs`：`findBrowser()` 未找到浏览器时返回
-  `null`；入口先检查内建 `WebSocket`（Node 22+），与浏览器缺失一并打印
-  原因并 `process.exit(77)`；断言失败仍 `process.exitCode = 1`；文件头补
-  退出码说明。
+- `website/scripts/demo-smoke.mjs`：`findBrowser()` 未找到浏览器时返回 `null`；入口先检查内建 `WebSocket`（Node 22+），与浏览器缺失一并打印原因并 `process.exit(77)`；断言失败仍 `process.exitCode = 1`；文件头补退出码说明。
 - `tests/CMakeLists.txt`：Python 块内 `find_program(TATUM_DEMO_NODE NAMES
   node nodejs)`，用单次 `add_test(NAME web_demo_smoke COMMAND ...)` 注册；
   找到 Node 时直接运行演示器脚本，未找到时以 Python `-c` 打印原因并
@@ -138,10 +119,7 @@ L1：只增加测试注册与脚本的环境缺失出口，不改语言行为、
 
 **偏离项**
 
-- 注册方式在实现中调整：设计原写「if/else 各 `add_test`」，首次运行
-  `test_docs_sync` 报「CMakeLists 中注册了同名用例」，因为
-  `gen_test_docs.py` 静态扫描 `add_test` 不执行条件分支。改为先设
-  `TATUM_DEMO_SMOKE_CMD` 列表、只调用一次 `add_test`，语义与跳过行为不变。
+- 注册方式在实现中调整：设计原写「if/else 各 `add_test`」，首次运行 `test_docs_sync` 报「CMakeLists 中注册了同名用例」，因为 `gen_test_docs.py` 静态扫描 `add_test` 不执行条件分支。改为先设 `TATUM_DEMO_SMOKE_CMD` 列表、只调用一次 `add_test`，语义与跳过行为不变。
 - 无其他白名单外改动；`docs/web/**` 零改动。
 
 **验收勾选**

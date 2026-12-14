@@ -64,9 +64,9 @@ NASM 3.02 与 iced-x86 的实测字节（`bits 64`）：
 4. **截断形式用 `SAE`，非截断形式用 `ER`**：iced 对非截断的 `vcvtsd2usi` 解码出 `{rne-sae}`（RC 位可改舍入），对 `vcvttsd2usi` 解码出 `{sae}`；操作码分别是 `79` 与 `78`。
 5. **W 位只区分目的宽度**：W0 = `r32`、W1 = `r64`；源元素宽度由助记符（`ss`/`sd`）决定，不受 W 影响。
 
-**探测中发现 NASM 3.02 缺陷（BUG-038）**：上面 8 条 `vcvt*2usi` 的 `{er}`/`{sae}` 装饰符被 NASM 拒绝，报 `{{rn-sae}} is not an expected
-decorator` / `{{sae}} is not an expected decorator`；把 EVEX 的 `b` 位
-（P2 的 bit 4）置 1 后，iced-x86 明确解码出 `{rne-sae}` 与 `{sae}`。也就是说字节层面装饰符合法，是 NASM 的装饰符表漏登记。按本项目口径，判责以 SDM + iced 为准，NASM 只作字节基线；该缺陷记入 `.ai/bug-log.md` 的 BUG-038，矩阵不把装饰符写法当 `same` 用例。
+**探测中发现 NASM 3.02 缺陷（BUG-038）**：上面 8 条 `vcvt*2usi` 的 `{er}`/`{sae}` 装饰符被 NASM 拒绝，报 `{{rn-sae}} is not an expecteddecorator`
+/ `{{sae}} is not an expected decorator`；把 EVEX 的 `b` 位（P2 的 bit 4）置 1 后，iced-x86 明确解码出 `{rne-sae}` 与 `{sae}`。
+也就是说字节层面装饰符合法，是 NASM 的装饰符表漏登记。按本项目口径，判责以 SDM + iced 为准，NASM 只作字节基线；该缺陷记入 `.ai/bug-log.md` 的 BUG-038，矩阵不把装饰符写法当 `same` 用例。
 
 ## 2. 决策
 

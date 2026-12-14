@@ -14,9 +14,7 @@ related_inv: [INV-01, INV-07]
 
 ## 目标
 
-`-l` 不再要求 `--frontend=lang`。传统前端（preproc）给出**预处理清单**：
-行号 + 展开后语句 + （有展开时）宏展开链。不含段内地址与机器码字节。
-lang 侧的汇编清单**一个字节都不许变**。
+`-l` 不再要求 `--frontend=lang`。传统前端（preproc）给出**预处理清单**：行号 + 展开后语句 + （有展开时）宏展开链。不含段内地址与机器码字节。lang 侧的汇编清单**一个字节都不许变**。
 
 ## 依据
 
@@ -54,25 +52,16 @@ lang 侧的汇编清单**一个字节都不许变**。
 
 ### 2. 取向
 
-- **来源与 marker 解耦**（ADR-0070 D3）：`src_*` 每条语句无条件更新，
-  不去重；`mark_output_line()` 改为读 `src_*` 再决定去重与发射，去重键
-  与语义保持 ADR-0064 D3 不动。
-- **清单渲染独立成函数**，不塞进 `pp_render` 家族：主体 `%5d  %s`，
-  链尾注仅在 `src_chain` 非空时追加。语句文本必须是**已经按
-  `--whitespace` / `--empty-ws` 渲染完的结果**，清单不二次规范化
-  （ADR-0070 D6）。
-- **清单流与输出流分开**：`pp->out` 是 `.pp` 产物（边展开边写），
-  `pp->listing` 是 `SBuf`（纯追加），两者互不影响；`-l` 与 `-o` 同路径由
-  既有 `CL010` 拦住。
-- 失败不写清单（D5）：清单在内存里攒到 `pp_process_stream()` 返回，
-  成功才落盘——不需要 `remove(temp_path)` 之类的补偿路径。
+- **来源与 marker 解耦**（ADR-0070 D3）：`src_*` 每条语句无条件更新，不去重；`mark_output_line()` 改为读 `src_*` 再决定去重与发射，去重键与语义保持 ADR-0064 D3 不动。
+- **清单渲染独立成函数**，不塞进 `pp_render` 家族：主体 `%5d  %s`，链尾注仅在 `src_chain` 非空时追加。语句文本必须是**已经按 `--whitespace` / `--empty-ws` 渲染完的结果**，清单不二次规范化（ADR-0070 D6）。
+- **清单流与输出流分开**：`pp->out` 是 `.pp` 产物（边展开边写），`pp->listing` 是 `SBuf`（纯追加），两者互不影响；`-l` 与 `-o` 同路径由既有 `CL010` 拦住。
+- 失败不写清单（D5）：清单在内存里攒到 `pp_process_stream()` 返回，成功才落盘——不需要 `remove(temp_path)` 之类的补偿路径。
 
 ### 3. 兼容性与影响面
 
 - **lang 清单零改动**是硬判据：`golden_lang_listing`、`unit_python` 里
   `test_pass_*list*` 必须字节不变。
-- `CL007` 少一处调用点，诊断码集合不变（CL007 仍用于 `--dump-tokens`
-  与 `--format`），覆盖率仍需 100%。
+- `CL007` 少一处调用点，诊断码集合不变（CL007 仍用于 `--dump-tokens` 与 `--format`），覆盖率仍需 100%。
 - `--help` 文本变 → `golden_cli_help` 的期望需同步（属预期改动）。
 - 新增 `CL006` 一处互斥 → `golden_cli_*` 需要一条负向用例。
 
@@ -135,14 +124,7 @@ lang 侧的汇编清单**一个字节都不许变**。
 
 ## 偏离项
 
-- **新增了方案里没有的 `; file <path>` 标记**：写清单时才发现 `%include`
-  之后行号从 1 重新开始，只有行号列分不清文件。已补进 ADR-0070 D2 与
-  `syntax` §9.5.2，并让 `golden_pp_list_macro` 覆盖切换点。
-- **删掉了一条既有用例** `golden_lang_list_preproc`：它断言
-  `--list requires --frontend=lang`，而这正是本卡要删的行为。没有「改成
-  断言别的东西」——那条用例的存在理由已经消失，留着会误导。
-- 方案里的「单测（`test_preproc` 或等价）」落到 `tests/unit_tests.py` 的
-  `TestListing`：C 侧没有 `test_preproc`，而这三条都是「跑可执行文件 + 看
-  文件系统副作用」，用黑盒测更直接。
-- `-l` 与 `-o` 同路径的 `CL010` 没有新增用例：它与 `-l -` 的冲突检查在
-  `cli.c` 同一段代码里，lang 侧已有两条覆盖，重复建设无收益。
+- **新增了方案里没有的 `; file <path>` 标记**：写清单时才发现 `%include` 之后行号从 1 重新开始，只有行号列分不清文件。已补进 ADR-0070 D2 与 `syntax` §9.5.2，并让 `golden_pp_list_macro` 覆盖切换点。
+- **删掉了一条既有用例** `golden_lang_list_preproc`：它断言 `--list requires --frontend=lang`，而这正是本卡要删的行为。没有「改成断言别的东西」——那条用例的存在理由已经消失，留着会误导。
+- 方案里的「单测（`test_preproc` 或等价）」落到 `tests/unit_tests.py` 的 `TestListing`：C 侧没有 `test_preproc`，而这三条都是「跑可执行文件 + 看文件系统副作用」，用黑盒测更直接。
+- `-l` 与 `-o` 同路径的 `CL010` 没有新增用例：它与 `-l -` 的冲突检查在 `cli.c` 同一段代码里，lang 侧已有两条覆盖，重复建设无收益。

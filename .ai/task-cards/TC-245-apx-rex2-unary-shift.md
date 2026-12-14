@@ -46,8 +46,7 @@ Accepted，可以写实现代码）。
 
 ## 变更级别与理由
 
-L2：改变用户可见编码（上述族接受 `{rex2}` 与 EGPR，反汇编新增
-map0 REX2 解码），按 `change-control.md` §1 必须有 Accepted 的 ADR。
+L2：改变用户可见编码（上述族接受 `{rex2}` 与 EGPR，反汇编新增 map0 REX2 解码），按 `change-control.md` §1 必须有 Accepted 的 ADR。
 
 ## 设计方案（编码前必填）
 
@@ -63,13 +62,11 @@ map0 REX2 解码），按 `change-control.md` §1 必须有 Accepted 的 ADR。
 - 文档：ADR-0183 与 ADR 索引（已建）、`syntax-v0.1.md` §9.7、
   `design-insn-tables.md`、`development-status.md`、
   `development-log.md`、本卡与交接记录。
-- **预期零 C 改动**：`src/lang_asm.c` 与 `src/lang_disasm.c` 不在
-  白名单内；红阶段若证明需要改，先停下补方案并请示。
+- **预期零 C 改动**：`src/lang_asm.c` 与 `src/lang_disasm.c` 不在白名单内；红阶段若证明需要改，先停下补方案并请示。
 
 ### 2. 取向
 
-- 继续把 REX2 视为前缀替换：行序、宽度规则、隐式 1 的 `D0`/`D1`
-  择优、`ibu` 立即数与 `/X` 组号全部复用。
+- 继续把 REX2 视为前缀替换：行序、宽度规则、隐式 1 的 `D0`/`D1` 择优、`ibu` 立即数与 `/X` 组号全部复用。
 - `inc`/`dec` 的 `40+r` 短形式是 `N64`，不标；长模式 `inc ax` 走
   `FF /0`（`66 D5 00 FF C0`）。
 - `sal` 与 `shl` 同编码，两条模板各自打标，行序不变。
@@ -110,20 +107,16 @@ map0 REX2 解码），按 `change-control.md` §1 必须有 Accepted 的 ADR。
 
 ### 4. 被否决的方案与理由
 
-- **只做一元族、移位另批**：同一条 REX2 路径，拆批只增加文档与矩阵
-  改动，且 `shl`/`sal` 同编码。
-- **只标部分形状**：会产生「部分形状可用」的行级例外，违背行级
-  `R2OK` 的简单口径。
+- **只做一元族、移位另批**：同一条 REX2 路径，拆批只增加文档与矩阵改动，且 `shl`/`sal` 同编码。
+- **只标部分形状**：会产生「部分形状可用」的行级例外，违背行级 `R2OK` 的简单口径。
 - **给 `40+r` 短形式打标**：`N64`，64 位不可达。
 - **用 EVEX 接住 `{rex2}`**：两装饰符互斥（`AS268`）。
-- **本批连 `shld`/`shrd` 或 `bt` 族**：操作数形状/映射不同，混批让
-  红阶段失败层难定位。
+- **本批连 `shld`/`shrd` 或 `bt` 族**：操作数形状/映射不同，混批让红阶段失败层难定位。
 - **复制 REX2 数据行**：见 ADR-0183 §4。
 
 ### 5. 验证方式
 
-- **红阶段**：先加测试并看到失败；当前实测 `{rex2} inc rax` 报
-  `AS267`、`inc r16` 报 `AS269`，`D5 08 FF C0` 反汇编退 `db`。
+- **红阶段**：先加测试并看到失败；当前实测 `{rex2} inc rax` 报 `AS267`、`inc r16` 报 `AS269`，`D5 08 FF C0` 反汇编退 `db`。
 - **绿阶段逐字节**：§3 表全部与 NASM 相同；非 REX2 回归字节不变。
 - **负例**：`shl qword [r16], 1` / `inc qword [r16]` → `AS264`；
   `bits 32` 的 `{rex2}` → `AS270`；`{rex2} {evex} shl rax, 1` →
@@ -181,14 +174,9 @@ map0 REX2 解码），按 `change-control.md` §1 必须有 Accepted 的 ADR。
 
 ## 实际改动 / 偏离项（完成后填写）
 
-- `tools/insns.dat`：`$incdec` 2 行、`neg`/`not` 4 行、`$shift4` 6 行、
-  `sal` 6 行、`$rot` 6 行加 `R2OK`；展开后 56 条形式，形式总数 3853 /
-  助记符 1713 / 能力键 103 不变，`r2ok` 形式 130→**186**。
+- `tools/insns.dat`：`$incdec` 2 行、`neg`/`not` 4 行、`$shift4` 6 行、`sal` 6 行、`$rot` 6 行加 `R2OK`；展开后 56 条形式，形式总数 3853 / 助记符 1713 / 能力键 103 不变，`r2ok` 形式 130→**186**。
 - `src/lang_insn_tables.h`：由生成器重生成，未手改。
 - `src/lang_asm.c` / `src/lang_disasm.c`：**零改动**（与方案一致）。
-- 测试：`test_lang_asm` 新增 35 正例、4 回归、6 负例；`test_lang_disasm`
-  新增 39 条解码与 1 段整段往返；矩阵新增 `tc245-*` 47 条。
-- 偏离项：`sal` 与 `shl` 同编码，反汇编按行序把 `D5 18 C1 E0 02` 渲染
-  成 `{rex2} shl r16, 0x2`，故解码用例的期望文本用 `shl`（原方案写
-  `sal`，已按实际渲染改正，往返字节不变）。
+- 测试：`test_lang_asm` 新增 35 正例、4 回归、6 负例；`test_lang_disasm` 新增 39 条解码与 1 段整段往返；矩阵新增 `tc245-*` 47 条。
+- 偏离项：`sal` 与 `shl` 同编码，反汇编按行序把 `D5 18 C1 E0 02` 渲染成 `{rex2} shl r16, 0x2`，故解码用例的期望文本用 `shl`（原方案写 `sal`，已按实际渲染改正，往返字节不变）。
 - 留白：EGPR 内存基址（`AS264`）、`shld`/`shrd`、`bt` 族。

@@ -15,9 +15,7 @@ related_inv: [INV-01, INV-03, INV-08]
 
 ## 目标
 
-把 `src/lang_disasm.c`（3216 行、67 个函数、11 个小节）拆成入口/输出、
-解码核心、文本渲染 3 个编译单元加 1 个内部头。拆分后 `lang_disasm_one`
-的解码结果与输出文本逐字节不变。
+把 `src/lang_disasm.c`（3216 行、67 个函数、11 个小节）拆成入口/输出、解码核心、文本渲染 3 个编译单元加 1 个内部头。拆分后 `lang_disasm_one` 的解码结果与输出文本逐字节不变。
 
 ## 依据
 
@@ -29,15 +27,10 @@ related_inv: [INV-01, INV-03, INV-08]
 
 ### 1. 改动点与文件
 
-- `src/lang_disasm.c`：公共入口 `lang_disasm_one`、输出行与缓冲工具
-  （`输出缓冲` 小节、`入口`、`输出行`）。
-- `src/lang_disasm_decode.c`：候选索引、解码上下文、ModRM/SIB、宽度与
-  立即数（`候选索引`、`解码上下文`、`ModRM / SIB / 内存操作数`、
-  `宽度与立即数` 小节）。
-- `src/lang_disasm_render.c`：寄存器名、各 kind 渲染、VEX/EVEX 特殊
-  前缀（`寄存器名`、`各 kind 的渲染入口`、`VEX`、`{evex}` 小节）。
-- `src/lang_disasm_internal.h`（新增）：`Disasm`/解码上下文/输出缓冲等
-  共享类型与跨模块原型。
+- `src/lang_disasm.c`：公共入口 `lang_disasm_one`、输出行与缓冲工具（`输出缓冲` 小节、`入口`、`输出行`）。
+- `src/lang_disasm_decode.c`：候选索引、解码上下文、ModRM/SIB、宽度与立即数（`候选索引`、`解码上下文`、`ModRM / SIB / 内存操作数`、`宽度与立即数` 小节）。
+- `src/lang_disasm_render.c`：寄存器名、各 kind 渲染、VEX/EVEX 特殊前缀（`寄存器名`、`各 kind 的渲染入口`、`VEX`、`{evex}` 小节）。
+- `src/lang_disasm_internal.h`（新增）：`Disasm`/解码上下文/输出缓冲等共享类型与跨模块原型。
 - `src/CMakeLists.txt`、`docs/high-level-design.md` §1、
   `docs/development-status.md`、`docs/development-log.md`、`.ai/sessions/`。
 
@@ -45,8 +38,7 @@ related_inv: [INV-01, INV-03, INV-08]
 
 - 函数体原样搬移，保持候选索引的建表顺序与「表序即优先级」语义。
 - 解码上下文与输出缓冲通过显式参数传递，不引入全局可变状态。
-- 依赖方向：`lang_disasm.c` → decode/render；render 只读解码结果与
-  数据表，不反向调用入口。
+- 依赖方向：`lang_disasm.c` → decode/render；render 只读解码结果与数据表，不反向调用入口。
 
 ### 3. 兼容性与影响面
 
@@ -57,15 +49,13 @@ related_inv: [INV-01, INV-03, INV-08]
 ### 4. 被否决的方案
 
 - **`#include` 物理切分**：不算模块，否决。
-- **按传统/VEX/EVEX 拆三个解码器**：三类共用 ModRM/SIB 与索引，
-  会重复实现，否决。
+- **按传统/VEX/EVEX 拆三个解码器**：三类共用 ModRM/SIB 与索引，会重复实现，否决。
 - **重写解码器**：无法保证文本逐字节一致，否决。
 
 ### 5. 验证方式
 
 - 基线：拆分前 Debug/Release 全量 CTest 全绿（286/286）。
-- 拆分后：`test_lang_disasm`、`iced_check_8086`、反汇编往返 Golden、
-  全量 CTest 全绿；文档与生成物检查同上。
+- 拆分后：`test_lang_disasm`、`iced_check_8086`、反汇编往返 Golden、全量 CTest 全绿；文档与生成物检查同上。
 - 纯重构无新行为，不新增失败测试。
 
 ## 允许改动的文件（白名单）
@@ -99,12 +89,7 @@ related_inv: [INV-01, INV-03, INV-08]
   `src/lang_disasm_decode.c`（候选索引、前缀/ModRM/SIB、宽度与立即数）、
   `src/lang_disasm_render.c`（寄存器名、各 kind 渲染、装饰符），外加
   `src/lang_disasm_internal.h`；`src/CMakeLists.txt` 增 2 个编译单元。
-- 偏离：`evex_vex_op_ok()` 与 `evex_vex_shadow()` 留在 `lang_disasm.c`
-  而非 render 模块。`INSN_FORMS`/`INSN_DEFS` 在生成头里是 `static`，
-  每个编译单元各一份副本；`evex_vex_shadow()` 的 `ef - INSN_FORMS`
-  只有与传入指针同副本时才成立。首次按卡拆分导致 `{evex}` 标记丢失
-  （`test_lang_disasm` 21 条失败），把两函数移回入口模块后全绿。
-  文本、判定结果与 `db` 退化均无变化。
+- 偏离：`evex_vex_op_ok()` 与 `evex_vex_shadow()` 留在 `lang_disasm.c` 而非 render 模块。`INSN_FORMS`/`INSN_DEFS` 在生成头里是 `static`，每个编译单元各一份副本；`evex_vex_shadow()` 的 `ef - INSN_FORMS` 只有与传入指针同副本时才成立。首次按卡拆分导致 `{evex}` 标记丢失（`test_lang_disasm` 21 条失败），把两函数移回入口模块后全绿。文本、判定结果与 `db` 退化均无变化。
 - 验证：Debug/Release 全量 CTest 各 286/286；`test_lang_disasm`
   11073 检查全过；`unit_python`、`nasm_diff_8086`、`iced_check_8086`
   全绿；`check_insn_tables.py`、`gen_test_docs.py --check`、

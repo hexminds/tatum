@@ -14,9 +14,7 @@ related_inv: [INV-01, INV-02, INV-03, INV-04]
 
 ## 状态
 
-Confirmed（2026-12-02T12:55:44+08:00 用户确认「确认开工」；
-ADR-0181 同时置 Accepted，可以写实现代码）
-Completed（2026-12-02 红→绿与全量验证完成，文档已收口；尚未提交）
+Confirmed（2026-12-02T12:55:44+08:00 用户确认「确认开工」；ADR-0181 同时置 Accepted，可以写实现代码）Completed（2026-12-02 红→绿与全量验证完成，文档已收口；尚未提交）
 
 ## 目标
 
@@ -28,8 +26,7 @@ Completed（2026-12-02 红→绿与全量验证完成，文档已收口；尚未
   `{rex2} pop qword [rax]` = `D5 00 8F 00`；
 - `{rex2} push word [rax]` = `66 D5 00 FF 30`、
   `{rex2} pop word [rax]` = `66 D5 00 8F 00`；
-- 反汇编这些字节输出可重编文本；`pushp`/`popp`（`D5 08/09/18/19`）
-  字节与文本零变化。
+- 反汇编这些字节输出可重编文本；`pushp`/`popp`（`D5 08/09/18/19`）字节与文本零变化。
 
 ## 依据
 
@@ -63,13 +60,11 @@ L2：改变用户可见编码（`push`/`pop` 接受 `{rex2}` 与 EGPR），按
 - 文档：ADR-0181 与 ADR 索引、`syntax-v0.1.md` §9.6/§9.7、
   `design-insn-tables.md`、`development-status.md`、`development-log.md`、
   本卡与交接记录。
-- **预期零 C 改动**：`src/lang_asm.c` 与 `src/lang_disasm.c` 不在
-  白名单内。红阶段若证明必须改 C，先停下补方案并请示，不得直接改。
+- **预期零 C 改动**：`src/lang_asm.c` 与 `src/lang_disasm.c` 不在白名单内。红阶段若证明必须改 C，先停下补方案并请示，不得直接改。
 
 ### 2. 取向
 
-- 继续把 REX2 视为前缀替换：行序、宽度规则、`/o` 与 `/N` 的发射路径
-  全部复用。
+- 继续把 REX2 视为前缀替换：行序、宽度规则、`/o` 与 `/N` 的发射路径全部复用。
 - 传统 `push`/`pop` 的 REX2 恒 W=0；与 `pushp`/`popp`（W=1）以
   payload bit3 分界，kind=12 的识别条件不动。
 - 反汇编恒带 `{rex2}` 前缀；EGPR 内存基址仍退 `db`（`AS264`）。
@@ -101,8 +96,7 @@ L2：改变用户可见编码（`push`/`pop` 接受 `{rex2}` 与 EGPR），按
 
 - **复制 REX2 数据行**：见 ADR-0181 §4，形式数与生成物 diff 会扩大。
 - **并进 kind=12**：见 ADR-0181 §4，W 位语义相反。
-- **本批连立即数/段寄存器一起做**：见 ADR-0181 §4，属既有缺口或
-  独立决策。
+- **本批连立即数/段寄存器一起做**：见 ADR-0181 §4，属既有缺口或独立决策。
 
 ### 5. 验证方式
 
@@ -135,11 +129,8 @@ L2：改变用户可见编码（`push`/`pop` 接受 `{rex2}` 与 EGPR），按
   - `tools/insns.dat`：8 行加 `R2OK`（`push`/`pop` 的 gpr16、gpr64、
     m16、m64）；`src/lang_insn_tables.h` 由生成器重写，形式 3853 /
     助记符 1713 不变，`r2ok` 形式 102→**110**。
-  - 编码器与反汇编**零改动**：通用 REX2 分支按 D64/D16 发 W=0，
-    `/o`、`FF /6`、`8F /0` 全部复用既有路径；`pushp`/`popp`（kind=12）
-    的 W=1 识别条件未动。
-  - `tests/unit/test_lang_asm.c`：新增 16 条正例、5 条回归与 4 条负例；
-    移除 TC-239 里已转正的 `push r16` 负例。
+  - 编码器与反汇编**零改动**：通用 REX2 分支按 D64/D16 发 W=0，`/o`、`FF /6`、`8F /0` 全部复用既有路径；`pushp`/`popp`（kind=12）的 W=1 识别条件未动。
+  - `tests/unit/test_lang_asm.c`：新增 16 条正例、5 条回归与 4 条负例；移除 TC-239 里已转正的 `push r16` 负例。
   - `tests/unit/test_lang_disasm.c`：新增 15 条解码与 1 段整段往返；
     删除 `D5 00 50` 的 db 留白用例。
   - `tests/compare_nasm/nasm_syntax_matrix.py`：新增 20 条 `tc243-*`；
@@ -158,6 +149,5 @@ L2：改变用户可见编码（`push`/`pop` 接受 `{rex2}` 与 EGPR），按
     文档门禁与 `git diff --check` 通过。
 - 偏离项：
   - 方案预期零 C 改动，实测成立。
-  - `{rex2} push 1` 的实测诊断是 `AS105`（方案只写「形状诊断」），
-    矩阵标签已按实测登记。
+  - `{rex2} push 1` 的实测诊断是 `AS105`（方案只写「形状诊断」），矩阵标签已按实测登记。
 

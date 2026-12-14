@@ -73,9 +73,9 @@ P9 收口后三种对象格式齐备，但**都只接受 `bits 64`**。P10 补 3
 | `R_X86_64_PLT32` | `R_386_PC32`(2)（i386 无 PLT32 语义差） | `REL32`(0x14) | `VANILLA` + `pcrel=1` |
 | `R_X86_64_8` / `16` | `R_386_8`(22) / `R_386_16`(20) | **发射期报错**（NASM 同） | `VANILLA` + len=0/1 |
 
-`dq sym` 在 32 位格式里**拒收**（`<fmt> has no 64-bit relocation; use 'dd' or a
-64-bit output format`）。初稿写的是「拆两条 32 位重定位」，但实测 NASM 3.02 在
-`-f elf32`/`-f win32`/`-f macho32` 下都**只发一条 32 位重定位并警告 `64-bit unsigned relocation zero-extended from 32 bits`**——它把 `dq` 的高 4 字节当无重定位的零扩展。照抄等于让高位静默丢符号；拆两条又会让「一份源两种位宽」的语义变成本项目独有的隐式约定。选择第三条路：**发射期拒收**，把「这里无法表达」变成显式诊断（D2 的同一取舍）。仍然只在 `reloc_add()` 这一个关口裁决格式支持性（ADR-0047 D5 的教训）。
+`dq sym` 在 32 位格式里**拒收**（`<fmt> has no 64-bit relocation; use 'dd' or a64-bit output format`）。初稿写的是「拆两条 32 位重定位」，但实测 NASM 3.02 在
+`-f elf32`/`-f win32`/`-f macho32` 下都**只发一条 32 位重定位并警告 `64-bit unsigned relocation zero-extended from 32 bits`**——它把 `dq` 的高 4 字节当无重定位的零扩展。
+照抄等于让高位静默丢符号；拆两条又会让「一份源两种位宽」的语义变成本项目独有的隐式约定。选择第三条路：**发射期拒收**，把「这里无法表达」变成显式诊断（D2 的同一取舍）。仍然只在 `reloc_add()` 这一个关口裁决格式支持性（ADR-0047 D5 的教训）。
 
 **绝对地址里的符号也算一种 `R_X86_64_32` 来源**：`mov eax,[g]` 在 bits 32 下命中 `A0–A3`（moffs）行，偏移字段同样走重定位（NASM 实测 `a1 00000000` + `R_386_32`）。初稿漏了这条（`emit_moffs_form` 以前只接受常量偏移），实现时补上，否则 `mov eax,[g]` 在 32 位格式下会报 `undefined symbol`。
 

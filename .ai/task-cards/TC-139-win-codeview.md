@@ -12,9 +12,7 @@ related_inv: [INV-01, INV-05, INV-08]
 
 # TC-139 -g 调试信息第二阶段：win32/win64 的 CodeView 8
 
-> **L2**：新子系统 `src/codeview.{c,h}` + COFF 调试节标志；
-> 必须先有 `Accepted` 的 ADR-0101，且建议 TC-138（Mach-O）先落地。
-> 按 ADR-0101 D1/D3：本卡只做 win，Mach-O 归 TC-138。
+> **L2**：新子系统 `src/codeview.{c,h}` + COFF 调试节标志；必须先有 `Accepted` 的 ADR-0101，且建议 TC-138（Mach-O）先落地。按 ADR-0101 D1/D3：本卡只做 win，Mach-O 归 TC-138。
 
 ## 目标与取证事实
 
@@ -39,28 +37,22 @@ NASM 3.02 实测（2026-11-27，源 `temp/nasmdbg/a32.asm` / `a64.asm`）：
      复用 `LangAsmSpans + LangSrcMap` 坐标，记录地址字段走
      `lang_obj_add_reloc()` 指向 `.text` 节符号。
    - `src/CMakeLists.txt`：登记 `codeview.c`。
-   - `src/lang_obj.c`：`coff_section_flags()` 对 `.debug$S/.debug$T` 给
-     实测 flags；COFF writer 对调试节不加节符号（NASM 的调试节不进
-     COFF 符号表，需实测确认映射到当前 writer 的节模型）。
+   - `src/lang_obj.c`：`coff_section_flags()` 对 `.debug$S/.debug$T` 给实测 flags；COFF writer 对调试节不加节符号（NASM 的调试节不进 COFF 符号表，需实测确认映射到当前 writer 的节模型）。
    - `src/lang_run.c`：`want_debug` 纳入 win32/win64；emit 按格式分派。
    - `src/cli.c`：格式白名单放开（与 TC-138 共用同一处改动）。
    - `tests/`、golden、`syntax-v0.1.md`、对比报告、状态/编年/ADR 索引。
 
 2. **数据语义**
-   - `.debug$S` 最小记录集：compiland 名、producer、每个 `.text` 标签
-     一对 `S_GPROC32`/`S_END`、行号记录；地址走 4 个重定位。
+   - `.debug$S` 最小记录集：compiland 名、producer、每个 `.text` 标签一对 `S_GPROC32`/`S_END`、行号记录；地址走 4 个重定位。
    - `.debug$T`：`LF_ARGLIST`(0) + `LF_PROCEDURE`（`void()`）。
-   - 行号坐标经 `lang_srcmap_find()` 换源行，不新立判据；只记产生字节
-     的 span。
+   - 行号坐标经 `lang_srcmap_find()` 换源行，不新立判据；只记产生字节的 span。
 
 3. **错误与边界**
    - `-f bin -g` 报 `CL006`；非装配前端组合不变；`--show-config` 不变。
    - 无 `-g` 的 win32/win64 对象字节逐字节不变（golden 守卫）。
 
 4. **测试策略（红→绿）**
-   - 新增 `TestWinDebugInfo`（约 5 例）：两格式都有 `.debug$S/.debug$T`、
-     signature=4、节 flags、记录结构可解析、`S_GPROC32` 地址与节布局
-     一致、无 `-g` 字节零变化。
+   - 新增 `TestWinDebugInfo`（约 5 例）：两格式都有 `.debug$S/.debug$T`、signature=4、节 flags、记录结构可解析、`S_GPROC32` 地址与节布局一致、无 `-g` 字节零变化。
    - 绿后跑 Debug/Release CTest、`unit_tests.py`、三判据、七道门禁。
 
 5. **文档同步**
@@ -97,10 +89,5 @@ NASM 3.02 实测（2026-11-27，源 `temp/nasmdbg/a32.asm` / `a64.asm`）：
   实测 NASM 只发 `S_OBJNAME`/`S_COMPILE2`/`S_LABEL32`；flags 实为
   `DISCARDABLE|ALIGN_1|INIT|R`（不是 `LNK_INFO|ALIGN_16`）。两处已
   记回 ADR-0101 §1.1。
-- **偏离**：不追 NASM 的文件校验和 MD5（写固定 0，语义无影响）；
-  producer 写 `Tatum`；符号记录的重定位位置按本 writer 的节符号口径，
-  与 NASM 逐字节不同（判据是语义对拍，ADR-0101 D5）。
-- **验证**：红阶段 6 例全红，绿阶段 14 例（含继承 ELF）全绿；
-  `unit_tests.py` 356→384（与 TC-138 合计）；Debug/Release CTest
-  各 280/280；三判据与七道门禁全绿；诊断码 492 不变、调用点 802→803
-  （`codeview.c` 的 `diag_oom()`）。
+- **偏离**：不追 NASM 的文件校验和 MD5（写固定 0，语义无影响）；producer 写 `Tatum`；符号记录的重定位位置按本 writer 的节符号口径，与 NASM 逐字节不同（判据是语义对拍，ADR-0101 D5）。
+- **验证**：红阶段 6 例全红，绿阶段 14 例（含继承 ELF）全绿；`unit_tests.py` 356→384（与 TC-138 合计）；Debug/Release CTest 各 280/280；三判据与七道门禁全绿；诊断码 492 不变、调用点 802→803（`codeview.c` 的 `diag_oom()`）。

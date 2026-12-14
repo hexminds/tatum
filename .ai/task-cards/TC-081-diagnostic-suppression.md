@@ -14,20 +14,16 @@ related_inv: [INV-06]
 
 ## 目标
 
-按 ADR-0057 落地抑制机制：`warning`/`note` 可按码或按前缀关闭，三个来源
-（环境变量 / 配置文件 / 命令行）取并集，`error` 不可抑制，生效表在
-`--show-config actual` 回显。
+按 ADR-0057 落地抑制机制：`warning`/`note` 可按码或按前缀关闭，三个来源（环境变量 / 配置文件 / 命令行）取并集，`error` 不可抑制，生效表在 `--show-config actual` 回显。
 
 ## 依据
 
 - `docs/adr/0057-diagnostic-suppression.md` D1–D7
-- 上游：ADR-0056 §6 条件 3；用户选「三处都支持 / `--suppress <码|前缀>` /
-  error 不可抑制 / 静默 + 配置回显」
+- 上游：ADR-0056 §6 条件 3；用户选「三处都支持 / `--suppress <码|前缀>` / error 不可抑制 / 静默 + 配置回显」
 
 ## 变更级别与理由
 
-L2（新增用户可见选项与环境变量、配置文件新键、三个新码、一个生成物）。
-不破既有输出：不带抑制参数时行为逐字节不变。
+L2（新增用户可见选项与环境变量、配置文件新键、三个新码、一个生成物）。不破既有输出：不带抑制参数时行为逐字节不变。
 
 ## 设计方案（编码前必填）
 
@@ -40,10 +36,7 @@ L2（新增用户可见选项与环境变量、配置文件新键、三个新码
    };
    #define DIAG_CODE_TABLE_LEN 421
    ```
-   `DiagCodeEntry` 定义在 `src/diag_codes_table.h` 自身的守卫块里之前？不行
-   ——生成物不该定义类型。类型放 `src/diag.h`：`typedef struct { const char
-   *code; int level; } DiagCodeEntry;`。生成物只含数组。
-   校验第 6 条：重新生成的内容与已提交文件逐字节一致。
+   `DiagCodeEntry` 定义在 `src/diag_codes_table.h` 自身的守卫块里之前？不行——生成物不该定义类型。类型放 `src/diag.h`：`typedef struct { const char*code; int level; } DiagCodeEntry;`。生成物只含数组。校验第 6 条：重新生成的内容与已提交文件逐字节一致。
 
 2. **`Diag` 扩展**（`src/diag.h` / `diag.c`）
    ```c
@@ -55,9 +48,7 @@ L2（新增用户可见选项与环境变量、配置文件新键、三个新码
        int  suppressed;                     /* 被丢弃的诊断条数 */
    } Diag;
    ```
-   - `int diag_add_suppress(Diag *d, const char *spec, char *err, size_t n)`：
-     校验长度/前缀/登记/级别，成功写入表并返回 0；失败返回 -1 并填 `err`。
-     **由调用方决定错误码**（CLI 用 `CL017`/`CL018`/`CL019`，库内直接返回）。
+   - `int diag_add_suppress(Diag *d, const char *spec, char *err, size_t n)`：校验长度/前缀/登记/级别，成功写入表并返回 0；失败返回 -1 并填 `err`。**由调用方决定错误码**（CLI 用 `CL017`/`CL018`/`CL019`，库内直接返回）。
    - `static bool is_suppressed(const Diag *d, const char *code)`：长度 2 比
      前缀，长度 5 全比。
    - `report()` 最前面（计数之前）：`if (level != DIAG_ERROR &&
@@ -74,10 +65,7 @@ L2（新增用户可见选项与环境变量、配置文件新键、三个新码
    不依赖 Diag 的 `diag_suppress_check(spec, &level)` 更好：返回 0=合法
    （level 回填）、-1 长度非法、-2 未登记）。
 
-5. **CLI**（`src/cli.c`）：OPTIONS 加 `{"suppress", 0, true}`；帮助文本；
-   解析顺序固定为 **环境变量 → 配置文件 → 命令行**（并集），任何一条非法
-   立即 `diag_tool_error_c` 并退 2（用法错误）。合并表统一放在 `TatumConfig`
-   里，最后赋给 `TatumOptions`。
+5. **CLI**（`src/cli.c`）：OPTIONS 加 `{"suppress", 0, true}`；帮助文本；解析顺序固定为 **环境变量 → 配置文件 → 命令行**（并集），任何一条非法立即 `diag_tool_error_c` 并退 2（用法错误）。合并表统一放在 `TatumConfig` 里，最后赋给 `TatumOptions`。
 
 6. **测试**
    - `tests/unit/test_diag.c`：直连 `diag_add_suppress` 的六种情形。
@@ -92,8 +80,7 @@ L2（新增用户可见选项与环境变量、配置文件新键、三个新码
 
 ## 验收标准
 
-- [x] 不带抑制参数时，全部 golden 与单测输出逐字节不变（show-config 的期望
-      文件因新增键而 +1 行，属预期变更）
+- [x] 不带抑制参数时，全部 golden 与单测输出逐字节不变（show-config 的期望文件因新增键而 +1 行，属预期变更）
 - [x] `--suppress` / `TATUM_SUPPRESS` / `"suppress"` 三来源并集生效
 - [x] `error` 码被拒（`CL017`）、未登记与长度非法被拒（`CL018`）、
       超过 64 条被拒（`CL019`）
@@ -117,9 +104,7 @@ L2（新增用户可见选项与环境变量、配置文件新键、三个新码
   校验，`--self-test` 6 → **7**。
 - `src/config.h` / `config.c`：`suppress[64][6]` + `n_suppress`；`"suppress"`
   键解析（复用 `diag_suppress_check`）、打印。
-- `src/cli.c`：`--suppress` 选项与帮助、`parse_suppress_value()`（逗号分隔 +
-  去重）、`merge_suppress()`、`TATUM_SUPPRESS` 环境变量、三来源并集；
-  **顺带清掉 42 处 `;;`**（TC-077 折行脚本残留）。
+- `src/cli.c`：`--suppress` 选项与帮助、`parse_suppress_value()`（逗号分隔 + 去重）、`merge_suppress()`、`TATUM_SUPPRESS` 环境变量、三来源并集；**顺带清掉 42 处 `;;`**（TC-077 折行脚本残留）。
 - `include/tatum/tatum.h`：`TatumOptions.suppress` / `n_suppress` +
   `TATUM_MAX_SUPPRESS`。
 - `src/preproc.c`：`bind_diag()` 把 `opt` 的抑制表交给 `Diag`，非法规格在
@@ -144,12 +129,8 @@ L2（新增用户可见选项与环境变量、配置文件新键、三个新码
 
 **与设计方案的差异**
 
-1. 校验函数从 `diag.c` 移到 `diag_suppress.h` 的 `static inline`——设计方案
-   只写了「抽一个不依赖 Diag 的 `diag_suppress_check`」，没料到 `test_config`
-   是独立编译（不链核心库），链接期才发现。
-2. 覆盖率分母从 586 涨到 **592**（新增 6 个调用点：preproc 3 + cli 3），
-   不是计划里写的「不变」。
+1. 校验函数从 `diag.c` 移到 `diag_suppress.h` 的 `static inline`——设计方案只写了「抽一个不依赖 Diag 的 `diag_suppress_check`」，没料到 `test_config` 是独立编译（不链核心库），链接期才发现。
+2. 覆盖率分母从 586 涨到 **592**（新增 6 个调用点：preproc 3 + cli 3），不是计划里写的「不变」。
 3. 计划外清掉 `cli.c` 的 42 处 `;;`。
 
-**未解决问题**：`DS`/`DB` 零调用点；ADR-0057 §6 的复审条件（按文件抑制、
-`--show-suppressed`）未做。
+**未解决问题**：`DS`/`DB` 零调用点；ADR-0057 §6 的复审条件（按文件抑制、`--show-suppressed`）未做。
