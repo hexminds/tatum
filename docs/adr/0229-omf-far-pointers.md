@@ -1,172 +1,172 @@
 ---
-title: OMF 远指针重定位：LOC=11 / LOC=3（L2）
+title: OMF far-pointer relocations: LOC=11 / LOC=3 (L2)
 adr_id: ADR-0229
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
-# ADR-0229 OMF 远指针重定位：`LOC=11` / `LOC=3`（L2）
+# ADR-0229 OMF far-pointer relocations: `LOC=11` / `LOC=3` (L2)
 
-- **状态**：Accepted（2026-12-11 用户选定：按规范做 `LOC=11` 48 位
-  远指针；由可重定位的 `jmp`/`call far` 触发；PE32 的 16 位选择子写 0；
-  `tatum-link` 额外兼容 NASM 的拆条形态；16 位一并做 `LOC=3`；同日
-  用户确认本 ADR 与 TC-324 开工）。
-- **影响范围**：`tatum` 的 `far` 语法接受面与 OMF writer；`tatum-link`
-  的 OMF FIXUPP 接受面、MZ 段基回填与 PE32 回填；`AS`/`LK` 诊断文案；
-  OMF 验证矩阵与文档。其它目标格式、16/32 位既有记录形状与字节不变。
-- **前置**：ADR-0223（16 位 OMF/MZ/COM）、ADR-0224（32 位 OMF writer）、
-  ADR-0225（32 位 OMF 读入 → PE32）、ADR-0009/ADR-0027（远指针语法与
-  编码）、ADR-0048（32 位目标文件）。
+- **Status**: Accepted (2026-12-11, the user chose: follow the spec for `LOC=11` 48-bit
+  far pointers; triggered by relocatable `jmp`/`call far`; write 0 for the PE32 16-bit selector;
+  have `tatum-link` also accept NASM's split form; do `LOC=3` for 16-bit too; the same day
+  the user confirmed this ADR and TC-324 to start).
+- **Impact**: `tatum`'s `far` syntax surface and OMF writer; `tatum-link`'s
+  OMF FIXUPP surface, MZ segment-base backfill and PE32 backfill; the `AS`/`LK` diagnostic wording;
+  the OMF verification matrix and the docs. Other target formats, the existing 16/32-bit record shapes and bytes are unchanged.
+- **Prerequisites**: ADR-0223 (16-bit OMF/MZ/COM), ADR-0224 (32-bit OMF writer),
+  ADR-0225 (32-bit OMF reading → PE32), ADR-0009/ADR-0027 (far-pointer syntax and
+  encoding), ADR-0048 (32-bit object files).
 
-## 1. 背景
+## 1. Background
 
-ADR-0224 与 ADR-0225 把 `LOC=11`（48 位指针：4 字节偏移 + 2 字节
-选择子）与 `LOC=3`（16:16 指针：2 字节偏移 + 2 字节选择子）登记为
-不做项，理由是仓库里没有任何源级构造能产生远指针重定位：`SEG sym`
-只产生 16 位段基址修正，`jmp/call far` 只接受常量 `seg:off`
-（`AS067`）。于是 OMF 的 FIXUPP 子集只覆盖 `LOC=1/2/9`，含远指针的
-OMF 对象在 32 位模块被 `LK025` 拒收。
+ADR-0224 and ADR-0225 registered `LOC=11` (48-bit pointers: 4-byte offset + 2-byte
+selector) and `LOC=3` (16:16 pointers: 2-byte offset + 2-byte selector) as not-done, because the
+repository had no source-level construct able to produce a far-pointer relocation: `SEG sym`
+only produces a 16-bit segment-base fixup, and `jmp/call far` accepts only a constant `seg:off`
+(`AS067`). So the OMF FIXUPP subset covered only `LOC=1/2/9`, and OMF objects containing far pointers were
+rejected as `LK025` in 32-bit modules.
 
-2026-12-11 实测 NASM 3.02 `-f obj`，修正了一个关键事实：**NASM 不写
-`LOC=3/11`**。同一份 `call far sym`，NASM 写两条修正：
+Measuring NASM 3.02 `-f obj` on 2026-12-11 corrected a key fact: **NASM does not write
+`LOC=3/11`**. For the same `call far sym`, NASM writes two fixups:
 
-- 32 位：`LOC=9`（偏移字段，字段值＝符号偏移 + 加数）＋ `LOC=2`
-  （选择子字段）；外部目标的偏移条用显式 `FRAME=段`；
-- 16 位：`LOC=1` ＋ `LOC=2`，形态相同。
+- 32-bit: `LOC=9` (the offset field, its value = symbol offset + addend) plus `LOC=2`
+  (the selector field); the offset record of an external target uses an explicit `FRAME=segment`;
+- 16-bit: `LOC=1` plus `LOC=2`, the same shape.
 
-因此「支持 `LOC=11`」与「读取 NASM 的远调用对象」是两件不同的事。
-用户选定：writer 产出规范的 `LOC=11`/`LOC=3` 单条修正；`tatum-link`
-同时接受单条与 NASM 的拆条形态；PE32 是平坦模型，选择子字段写 0。
+So "support `LOC=11`" and "read NASM's far-call objects" are two different things.
+The user chose: the writer produces the spec's single `LOC=11`/`LOC=3` fixup, while `tatum-link`
+accepts both the single form and NASM's split form; PE32 is a flat model, so the selector field is written as 0.
 
-## 2. 决策
+## 2. Decision
 
-### D1 范围
+### D1 Scope
 
-- `tatum -f omf`：`jmp far <sym>` / `call far <sym>`（单个可重定位
-  符号，不写 `seg:off`）在 32 位节写 `LOC=11`、16 位节写 `LOC=3`。
-- `tatum-link`：32 位模块接受 `LOC=11` 单条与 NASM 的 `LOC=9 + LOC=2`
-  拆条；16 位模块接受 `LOC=3` 单条与既有的 `LOC=1 + LOC=2` 拆条。
-- 不做：4 GByte 段（SEGDEF 的 B 位）、overlay、LE/LX/PharLap、`LOC=13`
-  的加载器解析偏移、`LOC=1/2` 在 32 位模块中除「选择子半条」之外的
-  平坦映射、`far` 与 `wrt` 的组合、64 位模式的远指针（既有 `AS065`）。
-- 其它目标格式（COFF/ELF/Mach-O/bin）不新增远指针重定位：`far` 后
-  跟符号仍按既有路径报错。
+- `tatum -f omf`: `jmp far <sym>` / `call far <sym>` (a single relocatable
+  symbol, no `seg:off`) writes `LOC=11` in a 32-bit section and `LOC=3` in a 16-bit section.
+- `tatum-link`: in a 32-bit module it accepts the single `LOC=11` and NASM's `LOC=9 + LOC=2`
+  split; in a 16-bit module it accepts the single `LOC=3` and the existing `LOC=1 + LOC=2` split.
+- Not done: 4 GByte segments (SEGDEF's B bit), overlays, LE/LX/PharLap, `LOC=13`
+  loader-resolved offsets, the flat mapping of `LOC=1/2` in 32-bit modules beyond the "selector half",
+  `far` combined with `wrt`, and 64-bit-mode far pointers (the existing `AS065`).
+- The other target formats (COFF/ELF/Mach-O/bin) gain no far-pointer relocation: `far` followed
+  by a symbol keeps reporting through the existing path.
 
-### D2 语法与接受面
+### D2 Syntax and accepted surface
 
-- 仅 `-f omf`、`bits 16`/`bits 32` 接受 `far <sym>`：操作数无冒号、
-  单个表达式、含可重定位符号；`sym` 可以是本文件标签、`extern` 或
-  `common` 符号。
-- 组名（`group` 声明产生的符号，`LANG_SEC_GROUP`）不得作远指针目标：
-  报 `AS020`（OMF 远指针目标不能是组名）。
-- 既有的常量 `seg:off` 形态（`jmp far 0x1000:0x2000`）字节与诊断
-  不变；`far dword <sym>` 之类带宽度前缀的符号形态不接受（`AS058`）。
-- 非 OMF 格式保持现状：`far` + 标识符仍报 `AS058`（“`far` requires a
-  memory operand or a `<segment>:<offset>` pointer”）。
+- Only `-f omf` with `bits 16`/`bits 32` accepts `far <sym>`: no colon in the operand,
+  a single expression containing a relocatable symbol; `sym` may be a local label, an `extern` or a
+  `common` symbol.
+- A group name (a symbol produced by a `group` declaration, `LANG_SEC_GROUP`) must not be a far-pointer target:
+  it reports `AS020` (an OMF far-pointer target cannot be a group name).
+- The existing constant `seg:off` form (`jmp far 0x1000:0x2000`) keeps its bytes and diagnostics;
+  a width-prefixed symbol form such as `far dword <sym>` is not accepted (`AS058`).
+- Non-OMF formats stay as they are: `far` + an identifier still reports `AS058` ("`far` requires a
+  memory operand or a `<segment>:<offset>` pointer").
 
-### D3 writer 编码
+### D3 Writer encoding
 
-- 机器码：`EA`（jmp）/`9A`（call）+ 偏移（16 位节 2 字节、32 位节
-  4 字节）+ 选择子（2 字节），与既有 `FAR.<opc>` 形式同形。
-- 内部重定位新增 `LANG_R_FAR16`（1013）与 `LANG_R_FAR32`（1014），
-  只有 OMF writer 接受；其它格式在 `reloc_add` 的统一关口报 `AS020`。
-- 字段内容与 NASM 同口径：偏移字段写「符号偏移 + 加数」，选择子字段
-  写 0；`FIXUPP` 的 `P=1`（无目标位移）、`M=1`、`FRAME=5`（目标 frame），
-  内部目标 `FIXDAT=0x54`、外部目标 `0x56`。
-- 32 位节写 `FIXUPP32(0x9D)` + `LOC=11`；16 位节写 `FIXUPP(0x9C)` +
-  `LOC=3`。16/32 位的记录类型仍由节位宽决定，与 ADR-0224 D6 一致。
-- 1 KiB 分块把整个指针视为被锁定字段：16 位节 4 字节、32 位节 6 字节，
-  不得跨块拆开；`LIDATA` 重复串同样旁路。
+- Machine code: `EA` (jmp)/`9A` (call) + the offset (2 bytes in a 16-bit section, 4 bytes in a 32-bit
+  section) + the selector (2 bytes), the same shape as the existing `FAR.<opc>` forms.
+- New internal relocations `LANG_R_FAR16` (1013) and `LANG_R_FAR32` (1014), accepted only by the
+  OMF writer; other formats report `AS020` at `reloc_add`'s single choke point.
+- Field contents match NASM's convention: the offset field holds "symbol offset + addend" and the selector field
+  holds 0; `FIXUPP` has `P=1` (no target displacement), `M=1`, `FRAME=5` (target frame), with
+  `FIXDAT=0x54` for an internal target and `0x56` for an external one.
+- A 32-bit section writes `FIXUPP32(0x9D)` + `LOC=11`; a 16-bit section writes `FIXUPP(0x9C)` +
+  `LOC=3`. The 16/32-bit record type still follows the section width, as in ADR-0224 D6.
+- 1 KiB chunking treats the whole pointer as a locked field: 4 bytes in a 16-bit section and 6 bytes in a 32-bit
+  section, never split across chunks; `LIDATA` repeat runs bypass it likewise.
 
-### D4 linker 读入面
+### D4 Linker reading surface
 
-- 32 位模块：接受 `LOC=9`（既有）、`LOC=11`（新增）与 `LOC=2`（新增，
-  仅作 NASM 拆条的选择子半条）；其余 LOC 仍报 `LK025`。
-- 16 位模块：接受 `LOC=1/2`（既有）与 `LOC=3`（新增）；其余仍
-  `LK025`。
-- `LOC=11` 与 `LOC=3` 要求 `M=1`（段相对指针），否则 `LK026`。
-  `LOC=3` 的 frame 沿用 16 位 `LOC=1` 的模型（组/节/目标三种 frame
-  都参与计算）；`LOC=11` 的段内目标要求 `FRAME=TARGET`，外部目标
-  允许显式 frame 并忽略 frame（这是 NASM 远调用偏移半的形态，平坦
-  PE32 中 frame 不参与 VA 计算）。
-- 字段宽度：`LOC=3` 占 4 字节（2 偏移 + 2 选择子），`LOC=11` 占 6 字节
-  （4 偏移 + 2 选择子）。`P=1` 时无目标位移；`P=0` 时目标位移的宽度
-  仍由记录类型决定（`0x9D` 为 4 字节、`0x9C` 为 2 字节），并计入偏移
-  的加数。
-- 新增内部 `LINK_R_FAR16` / `LINK_R_FAR32` / `LINK_R_SEG32`：
-  - `FAR32`：目标地址 = `S + A`，写入 4 字节偏移字段；选择子字段写 0；
-  - `FAR16`：偏移 = `目标节 rva + 目标偏移 - frame 基址`，选择子 =
-    `frame 基址 / 16`；
-  - `SEG32`：32 位模块的选择子半条，只校验目标，字段写 0。
+- 32-bit module: accepts `LOC=9` (existing), `LOC=11` (new) and `LOC=2` (new,
+  only as the selector half of NASM's split); other LOCs still report `LK025`.
+- 16-bit module: accepts `LOC=1/2` (existing) and `LOC=3` (new); the rest still report
+  `LK025`.
+- `LOC=11` and `LOC=3` require `M=1` (a segment-relative pointer), or `LK026`.
+  `LOC=3`'s frame follows the 16-bit `LOC=1` model (group/section/target frames
+  all take part in the arithmetic); `LOC=11` requires `FRAME=TARGET` for an in-section target, while an external
+  target may carry an explicit frame that is ignored (this is NASM's offset half of a far call, and in a flat
+  PE32 the frame takes no part in the VA arithmetic).
+- Field widths: `LOC=3` occupies 4 bytes (2 offset + 2 selector) and `LOC=11` occupies 6 bytes
+  (4 offset + 2 selector). With `P=1` there is no target displacement; with `P=0` the target displacement's width
+  still follows the record type (`0x9D` 4 bytes, `0x9C` 2 bytes) and enters the offset's
+  addend.
+- New internal `LINK_R_FAR16` / `LINK_R_FAR32` / `LINK_R_SEG32`:
+  - `FAR32`: target address = `S + A`, written into the 4-byte offset field; the selector field is 0;
+  - `FAR16`: offset = `target section rva + target offset - frame base`, selector =
+    `frame base / 16`;
+  - `SEG32`: the selector half in a 32-bit module, validating the target only and writing 0.
 
-### D5 回填与输出
+### D5 Backfill and output
 
-- PE32（32 位 OMF）：`LOC=11` 的偏移按 `ADDR32` 同一规则求
-  `image_base + 目标节 rva + 目标偏移 + 加数`，选择子写 0；`LOC=2`
-  的选择子半条写 0。二者都不构成运行期可用的远转移（平坦 Win32 没有
-  选择子语义），只保证数据字节与结构 Golden 可验证。
-- MZ EXE（16 位 OMF）：`LOC=3` 的偏移写目标相对 frame 的段内偏移，
-  选择子写 `frame 基址 / 16`；越界报 `LK027`。
-- `.COM` 拒绝 `LOC=3`（`LK028`）：装入段由 DOS 决定，选择子在链接期
-  不可知，与 `LINK_R_SEG16` 同一理由。
+- PE32 (32-bit OMF): a `LOC=11` offset is computed by `ADDR32`'s rule as
+  `image_base + target section rva + target offset + addend`, with the selector written as 0; a `LOC=2`
+  selector half is written as 0. Neither forms a usable run-time far transfer (flat Win32 has no
+  selector semantics), and they only make the data bytes and the structural golden verifiable.
+- MZ EXE (16-bit OMF): a `LOC=3` offset is written as the target's in-segment offset relative to the frame,
+  with the selector as `frame base / 16`; out of range reports `LK027`.
+- `.COM` rejects `LOC=3` (`LK028`): the load segment is decided by DOS, so the selector is
+  unknowable at link time, the same reason as for `LINK_R_SEG16`.
 
-### D6 诊断
+### D6 Diagnostics
 
-- 不新增诊断码：`AS020`（组目标/格式不支持）、`AS058`（非 OMF 的
-  `far` 标识符）、`LK025`（不支持 LOC）、`LK026`（M/frame 形态）、
-  `LK027`（越界）、`LK028`（`.COM` 约束）复用既有语义。
-- `LK025` 的文案按实际位宽与 LOC 生成（32 位提示 `LOC=9/11/2`、16 位
-  提示 `LOC=1/2/3`），不新增码。
+- No new codes: `AS020` (group target/format unsupported), `AS058` (a `far` identifier in a non-OMF
+  format), `LK025` (unsupported LOC), `LK026` (M/frame shape),
+  `LK027` (out of range) and `LK028` (a `.COM` constraint) reuse their existing semantics.
+- `LK025`'s wording is generated from the actual width and LOC (32-bit suggests `LOC=9/11/2`, 16-bit
+  suggests `LOC=1/2/3`), with no new codes.
 
-### D7 与 NASM 的关系
+### D7 Relationship with NASM
 
-- 同一源文件：`tatum -f omf` 写单条 `LOC=11`/`LOC=3`；NASM 3.02 写
-  `LOC=9`/`LOC=1` + `LOC=2` 两条。二者在语义等价：偏移 = 符号偏移 +
-  加数、frame = 目标 frame、选择子 = 0。
-- 对拍脚本按语义归一：单条 `LOC=11` 等价于「`LOC=9`（同位置）+
-  `LOC=2`（同位置 + 4）」；单条 `LOC=3` 等价于「`LOC=1` +
-  `LOC=2`（同位置 + 2）」。归一后两侧必须一致。
-- 链接结果对拍：同一夹具分别由 tatum 与 NASM 汇编，再由 `tatum-link`
-  链接，PE32/MZ 产物应逐字节相同（除既有登记差异）。
-- NASM 不支持 `LOC=11` 的产出，因此没有「NASM 写 11、tatum 读 11」的
-  对拍；该方向由单元测试的手工记录夹具覆盖。
+- For one source file: `tatum -f omf` writes the single `LOC=11`/`LOC=3`; NASM 3.02 writes
+  `LOC=9`/`LOC=1` + `LOC=2` as two fixups. The two are semantically equivalent: the offset = symbol offset +
+  addend, the frame = the target frame, the selector = 0.
+- The comparison script normalises semantically: a single `LOC=11` equals "`LOC=9` (same position) +
+  `LOC=2` (same position + 4)"; a single `LOC=3` equals "`LOC=1` +
+  `LOC=2` (same position + 2)". After normalisation both sides must agree.
+- Link-result comparison: the same fixture assembled by tatum and by NASM and then linked by `tatum-link`
+  should yield byte-identical PE32/MZ output (apart from the existing registered differences).
+- NASM cannot emit `LOC=11`, so there is no "NASM writes 11, tatum reads 11"
+  comparison; that direction is covered by unit tests with hand-built record fixtures.
 
-### D8 验证
+### D8 Verification
 
-- 单元测试：`test_lang_omf` 逐记录核对 `LOC=3/11` 的 `FIXDAT`、
-  `M`、记录类型、字段内容与 1 KiB 边界；`test_link_omf` 覆盖单条
-  `LOC=11/3`、`LOC=2` 选择子半条、M/frame 负例、`.COM` 的 `LK028`、
-  MZ 与 PE32 的回填字节；`test_lang_asm` 覆盖 `far sym` 的接受面与
-  非 OMF 的拒绝。
-- 端到端：新增 32 位远调用夹具（内部标签 + 外部符号），tatum 与
-  NASM 双侧汇编后链接为 PE32，按语义比较；16 位夹具链接为 MZ，
-  与 NASM 对象链接结果逐字节比较；负例覆盖 `LK025/026/028` 与
-  `AS020/AS058`。
-- 全量 Debug/Release ctest 与五项门禁。
+- Unit tests: `test_lang_omf` checks `LOC=3/11`'s `FIXDAT`,
+  `M`, record type, field contents and the 1 KiB boundary record by record; `test_link_omf` covers the single
+  `LOC=11/3`, the `LOC=2` selector half, M/frame negative cases, `.COM`'s `LK028`, and the
+  MZ and PE32 backfill bytes; `test_lang_asm` covers `far sym`'s accepted surface and
+  rejection in non-OMF formats.
+- End-to-end: new 32-bit far-call fixtures (local label + external symbol), assembled on both the tatum and
+  NASM sides and linked to PE32, compared semantically; 16-bit fixtures linked to MZ and
+  compared byte for byte with the NASM-object link result; negative cases cover `LK025/026/028` and
+  `AS020/AS058`.
+- Full Debug/Release ctest and the five gates.
 
-## 3. 被否决的方案
+## 3. Rejected options
 
-| 方案 | 理由 |
+| Option | Why |
 | --- | --- |
-| 只做 `tatum-link` 读入，writer 不产出 | 不关闭文档登记的 `LOC=11` 缺口；用户明确要 writer 产出 |
-| writer 也写 NASM 的 `LOC=9+LOC=2` 两条 | 与 NASM 逐字节一致，但放弃 `LOC=11` 产出，与用户选定不符 |
-| writer 写单条、linker 只认单条 | 实测到的 NASM 远调用对象仍报 `LK025`，互操作缺口留在文档里 |
-| 新增 48 位指针数据伪指令（如 `p48 sym`） | 扩大语言可见面；用户选定由可重定位远调用触发 |
-| 选择子写 PE 节号或段落号 | 平坦 PE32 没有选择子语义，占位值会误导后续实现 |
-| 同时接受 `LOC=13` | 计算上与 `LOC=9` 等价，但与本批「远指针」主题无关，留作单独批次 |
-| 只做 32 位、16 位维持常量 | 用户选定含 16 位 `LOC=3`；两路径对称，MZ 回填可复用既有 frame 逻辑 |
+| Only `tatum-link` reading, writer emits nothing | Would not close the documented `LOC=11` gap; the user explicitly asked the writer to emit it |
+| Have the writer also write NASM's `LOC=9+LOC=2` pair | Byte-identical to NASM, but abandons `LOC=11` output, against the user's choice |
+| Writer emits the single form, linker accepts only it | The measured NASM far-call objects would still report `LK025`, leaving the interoperation gap documented |
+| Add a 48-bit pointer data directive (such as `p48 sym`) | Widens the language surface; the user chose to trigger on relocatable far calls |
+| Write the PE section or paragraph number as the selector | Flat PE32 has no selector semantics, and a placeholder would mislead later implementations |
+| Also accept `LOC=13` | Computationally equivalent to `LOC=9`, but unrelated to this batch's far-pointer theme; left for its own batch |
+| 32-bit only, 16-bit keeps the constant form | The user chose to include 16-bit `LOC=3`; the two paths are symmetric and MZ backfill can reuse the existing frame logic |
 
-## 4. 后果与复审
+## 4. Consequences and review
 
-- **正面**：`tatum -f omf` 能产出规范的 48 位指针修正，交给外部
-  OMF-386 工具链；`tatum-link` 同时消费自产对象与 NASM 的远调用对象；
-  16 位路径补上 `LOC=3`，MZ 的远指针可在链接期解析；16/32 位的既有
-  记录与字节零变化。
-- **负面**：PE32 中的 48 位指针选择子写 0，运行期不可用作远转移，只能
-  作为数据与结构验证；`LOC=11` 与 NASM 的拆条形态在对象层不一致，
-  依赖对拍脚本的语义归一；组名不能作远指针目标。
-- **复审触发**：需要 `LOC=13`、选择子在 PE32 中有真实语义、4 GByte 段、
-  48 位指针的加载器解析、LE/LX/PharLap 输出，或 NASM 改变拆条形态。
+- **Positive**: `tatum -f omf` can produce spec-compliant 48-bit pointer fixups for external
+  OMF-386 toolchains; `tatum-link` consumes both its own objects and NASM's far-call objects;
+  the 16-bit path gains `LOC=3`, so MZ far pointers resolve at link time; the existing 16/32-bit
+  records and bytes are unchanged.
+- **Negative**: a 48-bit pointer's selector is 0 in PE32, unusable as a run-time far transfer and fit only
+  for data and structural verification; `LOC=11` and NASM's split form differ at the object level,
+  relying on the comparison script's semantic normalisation; a group name cannot be a far-pointer target.
+- **Review triggers**: needing `LOC=13`, real selector semantics in PE32, 4 GByte segments,
+  loader-resolved 48-bit pointers, LE/LX/PharLap output, or NASM changing its split form.

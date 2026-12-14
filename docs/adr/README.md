@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.196
+version: 1.197
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -266,16 +266,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0217](0217-masm-syntax-dialect.md) | Add a separate --syntax masm MASM compatibility dialect (first batch) | Accepted | [摘要](digests/0201-0232.md#adr-0217) |
 | [ADR-0218](0218-masm-simplified-segments.md) | --syntax masm simplified segment model (first batch, tiny/small) | Accepted | [摘要](digests/0201-0232.md#adr-0218) |
 | [ADR-0219](0219-linker-introduction.md) | Introduce the tatum-link linker (L3) | Accepted | [摘要](digests/0201-0232.md#adr-0219) |
-| [ADR-0220](0220-elf64-linking.md) | ELF64 可执行文件链接（静态与 glibc 动态） | Accepted | [摘要](digests/0201-0232.md#adr-0220) |
-| [ADR-0221](0221-macho64-linking.md) | Mach-O 64 可执行文件链接（静态与 libSy… | Accepted | [摘要](digests/0201-0232.md#adr-0221) |
-| [ADR-0222](0222-32bit-linking.md) | tatum-link 32 位三格式链接（PE32 /… | Accepted | [摘要](digests/0201-0232.md#adr-0222) |
-| [ADR-0223](0223-omf-dos-linking.md) | 16 位 OMF 目标文件与 DOS MZ/COM 链… | Accepted | [摘要](digests/0201-0232.md#adr-0223) |
-| [ADR-0224](0224-omf32-writer.md) | 32 位 OMF 目标文件写出（L2） | Accepted | [摘要](digests/0201-0232.md#adr-0224) |
-| [ADR-0225](0225-omf32-linking.md) | 32 位 OMF 读入与 PE32 链接（L2） | Accepted | [摘要](digests/0201-0232.md#adr-0225) |
-| [ADR-0226](0226-ar-archive-writer.md) | OMF 归档工具 tatum-ar（L2） | Accepted | [摘要](digests/0201-0232.md#adr-0226) |
-| [ADR-0227](0227-ar-incremental.md) | tatum-ar 增量操作：r 合并与 d 删除（L2） | Accepted | [摘要](digests/0201-0232.md#adr-0227) |
-| [ADR-0228](0228-charter-capability-calibration.md) | 宪章能力表现状校准与反汇编非目标修正（L3） | Accepted | [摘要](digests/0201-0232.md#adr-0228) |
-| [ADR-0229](0229-omf-far-pointers.md) | OMF 远指针重定位：LOC=11 / LOC=3（L… | Accepted | [摘要](digests/0201-0232.md#adr-0229) |
+| [ADR-0220](0220-elf64-linking.md) | ELF64 executable linking (static and glibc dynamic) | Accepted | [摘要](digests/0201-0232.md#adr-0220) |
+| [ADR-0221](0221-macho64-linking.md) | Mach-O 64 executable linking (static and libSystem dynamic) | Accepted | [摘要](digests/0201-0232.md#adr-0221) |
+| [ADR-0222](0222-32bit-linking.md) | tatum-link 32-bit three-format linking (PE32 / ELF32 / Mach-O 32) (L2) | Accepted | [摘要](digests/0201-0232.md#adr-0222) |
+| [ADR-0223](0223-omf-dos-linking.md) | 16-bit OMF object files and DOS MZ/COM linking (L2) | Accepted | [摘要](digests/0201-0232.md#adr-0223) |
+| [ADR-0224](0224-omf32-writer.md) | 32-bit OMF object file writing (L2) | Accepted | [摘要](digests/0201-0232.md#adr-0224) |
+| [ADR-0225](0225-omf32-linking.md) | Reading 32-bit OMF and linking to PE32 (L2) | Accepted | [摘要](digests/0201-0232.md#adr-0225) |
+| [ADR-0226](0226-ar-archive-writer.md) | The OMF archiver tatum-ar (L2) | Accepted | [摘要](digests/0201-0232.md#adr-0226) |
+| [ADR-0227](0227-ar-incremental.md) | tatum-ar incremental operations: r merge and d delete (L2) | Accepted | [摘要](digests/0201-0232.md#adr-0227) |
+| [ADR-0228](0228-charter-capability-calibration.md) | Calibrating the charter capability table and fixing the disassembler non-goal (L3) | Accepted | [摘要](digests/0201-0232.md#adr-0228) |
+| [ADR-0229](0229-omf-far-pointers.md) | OMF far-pointer relocations: LOC=11 / LOC=3 (L2) | Accepted | [摘要](digests/0201-0232.md#adr-0229) |
 | [ADR-0230](0230-omf-seg32-loc13.md) | OMF 32 位段基址重定位：LOC=13（L2） | Accepted | [摘要](digests/0201-0232.md#adr-0230) |
 | [ADR-0231](0231-masm-completeness.md) | MASM 方言完整化：批次计划与边界（L2/L3） | Accepted | [摘要](digests/0201-0232.md#adr-0231) |
 | [ADR-0232](0232-docs-index-architecture.md) | 文档索引架构治理（L3 结构改进） | Accepted | [摘要](digests/0201-0232.md#adr-0232) |

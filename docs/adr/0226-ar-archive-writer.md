@@ -1,136 +1,136 @@
 ---
-title: OMF 归档工具 tatum-ar（L2）
+title: The OMF archiver tatum-ar (L2)
 adr_id: ADR-0226
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
-# ADR-0226 OMF 归档工具 tatum-ar（L2）
+# ADR-0226 The OMF archiver tatum-ar (L2)
 
-- **状态**：Accepted（2026-12-11 用户选定 `r`/`t`/`x` 三个子命令、`r`
-  总是从零重建、跨成员重复公共符号报错）。
-- **影响范围**：新增可执行目标 `tatum-ar` 与诊断前缀 `AR`；Microsoft
-  Library 归档的写出与读取；`tatum`、`tatum-dbg`、`tatum-link` 的 CLI
-  与产物不变。
-- **前置**：ADR-0223（Microsoft Library 读取与 OMF 按需拉取）、ADR-0224
-  （32 位 OMF writer）、ADR-0225（32 位 OMF 读入）。
+- **Status**: Accepted (2026-12-11, the user chose the `r`/`t`/`x` subcommands, `r`
+  always rebuilding from scratch, and an error on duplicate common symbols across members).
+- **Impact**: a new executable target `tatum-ar` and the `AR` diagnostic prefix; writing and reading
+  Microsoft Library archives; the CLI and artifacts of `tatum`, `tatum-dbg` and `tatum-link` are
+  unchanged.
+- **Prerequisites**: ADR-0223 (Microsoft Library reading and OMF on-demand pulling), ADR-0224
+  (32-bit OMF writer), ADR-0225 (32-bit OMF reading).
 
-## 1. 背景
+## 1. Background
 
-`tatum -f omf` 能产出 16/32 位 OMF，`tatum-link -l` 能按需拉取
-Microsoft Library 成员（ADR-0223 D14），但本仓库没有归档工具：想用
-库只能由用户手工拼归档或依赖外部 `lib.exe`/`llvm-lib`。`tatum -f omf`
-→ 归档 → `tatum-link -l` 的链路缺一段。
+`tatum -f omf` can produce 16/32-bit OMF and `tatum-link -l` can pull Microsoft Library
+members on demand (ADR-0223 D14), but the repository has no archiver: to use a library the user had to
+assemble an archive by hand or rely on external `lib.exe`/`llvm-lib`. The chain `tatum -f omf`
+→ archive → `tatum-link -l` had a missing link.
 
-## 2. 决策
+## 2. Decision
 
-### D1 范围
+### D1 Scope
 
-- 新增独立可执行目标 `tatum-ar`，只处理 Microsoft Library（`!<arch>`
-  归档），成员必须是 16 或 32 位 OMF 目标文件；同一归档允许 16/32
-  混放（归档只是容器，位宽约束由链接器在拉取时判定，`LK023`）。
-- 子命令：`r` 创建归档、`t` 列出成员、`x` 提取成员。不做替换/删除/
-  合并（`d`、`q`、`s` 等），不做 COFF/ELF/Mach-O 成员。
-- `r` 总是从零重建：不读取既有归档，目标文件存在则覆盖。文件内容只由
-  本次命令行给出的成员及其顺序决定（可复现）。
+- A new standalone executable target `tatum-ar`, handling Microsoft Library (`!<arch>`
+  archives) only, whose members must be 16- or 32-bit OMF object files; one archive may mix 16/32
+  (the archive is just a container, and the linker enforces the width when pulling, `LK023`).
+- Subcommands: `r` creates an archive, `t` lists members, `x` extracts members. No replace/delete/
+  merge (`d`, `q`, `s` and so on), and no COFF/ELF/Mach-O members.
+- `r` always rebuilds from scratch: it reads no existing archive and overwrites the target file. The file content is decided only by
+  the members given on this command line and their order (reproducible).
 
-### D2 CLI 契约
+### D2 CLI contract
 
 ```
-tatum-ar r <archive> <object>...     创建归档（覆盖已存在文件）
-tatum-ar t <archive>                 每行一个成员名
-tatum-ar x <archive> [member...]     提取全部或指定成员到当前目录
+tatum-ar r <archive> <object>...     create an archive (overwrites an existing file)
+tatum-ar t <archive>                 one member name per line
+tatum-ar x <archive> [member...]     extract all or the named members into the current directory
 tatum-ar -h | --help
 tatum-ar --version
 ```
 
-- 成功退出码 0；运行期失败 1；用法错误 2（与 `tatum-link` 一致）。
-- `t` 只写 stdout；`r`/`x` 成功时不写 stdout；诊断一律 stderr。
-- `r` 至少需要一个目标文件；缺归档名、未知子命令、`r` 无输入均按
-  用法错误报 `AR001`。
+- Exit code 0 on success; 1 on a runtime failure; 2 on a usage error (same as `tatum-link`).
+- `t` writes stdout only; `r`/`x` write nothing to stdout on success; diagnostics always go to stderr.
+- `r` needs at least one object file; a missing archive name, an unknown subcommand and `r` without input
+  are all usage errors reported as `AR001`.
 
-### D3 归档布局
+### D3 Archive layout
 
-- 全局头 `!<arch>\n`；随后依次是第一个链接成员（`/`，大端符号表）、
-  第二个链接成员（`/`，小端符号表）、可选长名表（`//`）、普通成员。
-- 成员头 60 字节：名 16、时间 12、uid 6、gid 6、权限 8、十进制大小 10、
-  反引号加 LF 结束；成员数据按偶数补 `\n`。
-- 时间、uid、gid、权限固定写 `0`，不取系统时间（INV-08 可复现）。
-- 字典中的成员偏移指向成员头起点，与 `link_lib.c` 的读取口径一致。
-- 第一个链接成员：`u32 符号数` + `u32 成员偏移[]` + 符号名（NUL 结尾），
-  全部大端；第二个：`u32 成员数` + `u32 成员偏移[]` + `u32 符号数` +
-  `u16 成员序号[]`（1 基）+ 符号名，全部小端。
-- 成员名取输入路径的 basename；长度 ≤ 15 直接写名，否则写入 `//`
-  长名表并把名字段写成 `/<十进制偏移>`。
+- The global header `!<arch>\n`; then in order the first linker member (`/`, big-endian symbol table),
+  the second linker member (`/`, little-endian symbol table), the optional long-name table (`//`) and the ordinary members.
+- A 60-byte member header: 16 name, 12 time, 6 uid, 6 gid, 8 mode, 10 decimal size,
+  a backtick plus LF terminator; member data is padded with `\n` to an even length.
+- Time, uid, gid and mode are always written as `0`, never taking the system time (INV-08 reproducibility).
+- Member offsets in the dictionary point at the start of the member header, matching `link_lib.c`'s reading convention.
+- The first linker member: `u32 symbol count` + `u32 member offsets[]` + symbol names (NUL-terminated),
+  all big-endian; the second: `u32 member count` + `u32 member offsets[]` + `u32 symbol count` +
+  `u16 member indices[]` (1-based) + symbol names, all little-endian.
+- The member name is the basename of the input path; 15 characters or fewer are written as-is, otherwise it goes into the `//`
+  long-name table with the name field written as `/<decimal offset>`.
 
-### D4 符号索引
+### D4 Symbol index
 
-- 索引的是**定义**：`PUBDEF`（`0x90/0x91`）与 `COMDEF`（`0xB0`）里的
-  符号名；`EXTDEF` 是引用，不入索引。
-- 同一成员内重复出现只记一次；跨成员同名报 `AR006`（用户选定拒绝）。
-- 符号顺序按首次出现，不排序；无符号成员允许存在（只参与 `t`/`x`）。
+- What is indexed are **definitions**: the symbol names in `PUBDEF` (`0x90/0x91`) and `COMDEF` (`0xB0`);
+  `EXTDEF` is a reference and is not indexed.
+- A repeat within one member is recorded once; the same name in different members reports `AR006` (the user chose rejection).
+- Symbols keep first-appearance order and are not sorted; a member without symbols is allowed (it only takes part in `t`/`x`).
 
-### D5 输入校验
+### D5 Input validation
 
-- 按 OMF 记录框架逐个校验：类型最高位置位、记录长度不越界、校验和
-  为零（校验和字节为 0 时按既有口径跳过）、首记录必须是 `THEADR`、
-  必须出现 `MODEND`（其后内容忽略）。
-- 只解析 `PUBDEF`/`COMDEF` 的符号名；其它记录只做框架校验后跳过，
-  记录接受面由链接器在拉取成员时继续判定（`LK024/025`）。
-- 非 OMF、校验和错误、缺 `THEADR`/`MODEND` 报 `AR002`。
-- 同名成员（basename 相同）报 `AR005`：否则 `x` 无法无歧义还原。
-- 成员名必须是安全的 basename（非空、非 `.`/`..`、不含 `/`、`\` 或
-  `:`）；`r` 在写入前即拒绝（`AR007`），避免产出无法提取的归档。
+- Each OMF record is validated at the framework level: the type's top bit is set, the record length is in bounds, the checksum is
+  zero (skipped per the existing convention when the checksum byte is 0), the first record must be `THEADR`, and
+  `MODEND` must appear (anything after it is ignored).
+- Only the symbol names of `PUBDEF`/`COMDEF` are parsed; other records are framework-checked and skipped, with
+  their acceptance settled later by the linker when it pulls the member (`LK024/025`).
+- A non-OMF file, a bad checksum, or a missing `THEADR`/`MODEND` reports `AR002`.
+- Two members with the same name (same basename) report `AR005`: otherwise `x` cannot restore them unambiguously.
+- A member name must be a safe basename (non-empty, not `.`/`..`, containing no `/`, `\` or
+  `:`); `r` rejects it before writing (`AR007`), avoiding an archive whose members cannot be extracted.
 
-### D6 读取（`t`/`x`）
+### D6 Reading (`t`/`x`)
 
-- 解析全局头、60 字节成员头、偶数填充与 `//` 长名表；`/` 与 `//`
-  是特殊成员，不出现在 `t` 的输出里。
-- `x` 只写 basename，拒绝空名、`.`/`..` 与含路径分隔符的成员名
-  （`AR007`），防止恶意归档写出到目录之外；写文件失败同报 `AR007`。
-- 指定的成员不存在报 `AR008`；不指定成员时提取全部。
+- Parses the global header, the 60-byte member headers, the even padding and the `//` long-name table; `/` and `//`
+  are special members and do not appear in `t`'s output.
+- `x` writes the basename only, rejecting an empty name, `.`/`..` and member names containing path separators
+  (`AR007`), so a malicious archive cannot write outside the directory; a write failure reports `AR007` too.
+- A named member that does not exist reports `AR008`; with no member named, everything is extracted.
 
-### D7 诊断
+### D7 Diagnostics
 
-- 新增阶段前缀 `AR`（`AR001`–`AR008`），在 `tests/gen_diag_codes.py`
-  的 `PREFIXES` 登记，`docs/diagnostics.md` 由生成器重写。
-- `AR001` 用法、`AR002` 输入 OMF 非法、`AR003` 归档写入失败、
-  `AR004` 归档读取失败、`AR005` 成员名重复、`AR006` 公共符号重复、
-  `AR007` 提取路径不安全或写入失败、`AR008` 指定成员不存在。
+- A new stage prefix `AR` (`AR001`–`AR008`), registered in `tests/gen_diag_codes.py`'s
+  `PREFIXES`, with `docs/diagnostics.md` rewritten by the generator.
+- `AR001` usage, `AR002` invalid input OMF, `AR003` archive write failure,
+  `AR004` archive read failure, `AR005` duplicate member name, `AR006` duplicate common symbol,
+  `AR007` unsafe extraction path or write failure, `AR008` named member does not exist.
 
-### D8 验证
+### D8 Verification
 
-- 单元测试：归档字节逐字段核对（全局头、两个链接成员、长名表、
-  偶数填充、成员偏移）、符号索引（`PUBDEF`/`COMDEF`、`EXTDEF` 不入、
-  同成员去重、跨成员重复）、读取路径（`t` 成员名、`x` 越界名拒绝）、
-  非 OMF/校验和错误/缺 `MODEND` 的拒绝。
-- e2e：用 `tatum -f omf` 汇编 16 位与 32 位夹具，`tatum-ar r` 打包后
-  由 `tatum-link -l` 链接；与直接传多个 `.obj` 的产物逐字节比较；
-  `t` 的 stdout 与输入顺序一致；`x` 提取的成员与源 `.obj` 逐字节相同；
-  负例覆盖 `AR001/002/005/006/008`。
-- 全量 Debug/Release ctest 与五项门禁。
+- Unit tests: archive bytes field by field (global header, both linker members, long-name table,
+  even padding, member offsets), the symbol index (`PUBDEF`/`COMDEF` indexed, `EXTDEF` not,
+  de-duplicated within a member, rejected across members), the reading path (`t` member names, `x` rejecting unsafe names), and
+  rejection of non-OMF/bad checksum/missing `MODEND`.
+- e2e: assemble 16- and 32-bit fixtures with `tatum -f omf`, pack them with `tatum-ar r`, and link with
+  `tatum-link -l`; compare byte for byte with passing several `.obj` files directly;
+  `t`'s stdout matches input order; members extracted by `x` are byte-identical to the source `.obj`;
+  negative cases cover `AR001/002/005/006/008`.
+- Full Debug/Release ctest and the five gates.
 
-## 3. 被否决的方案
+## 3. Rejected options
 
-| 方案 | 理由 |
+| Option | Why |
 | --- | --- |
-| 只做 `r` 创建 | 归档产物无法在仓库内自证：成员名、填充、字典错误只能靠链接器间接暴露；`t`/`x` 成本很低且能直接核对 |
-| `r` 合并既有归档、同名替换 | 需要先实现成员重排与旧字典失效处理，读写互操作面变大；本批先固定「从零重建」，行为可预测 |
-| 允许跨成员重复公共符号 | 用户选定拒绝；且 `link_lib.c` 对同名符号取首次出现，重复会让归档语义依赖成员顺序，容易静默选错 |
-| 复用 `link_lib.c` 做 `t`/`x` | 它绑定 `LK` 诊断与 `LinkLib` 数据模型，且只暴露按需拉取入口；归档工具复用它会把两个工具的诊断契约绑死 |
-| 归档 COFF/ELF/Mach-O 成员 | 现有 `-l` 只按需拉取 OMF 成员；放入其它格式会在链接期失败，且需要另立归档分类规则 |
-| 写时间戳/权限 | 破坏可复现性；`link_lib.c` 与既有测试构造器都不读这些字段 |
+| Only `r` creation | The archive could not prove itself inside the repository: member names, padding and dictionary errors would only surface indirectly through the linker; `t`/`x` cost little and allow direct checks |
+| `r` merging an existing archive and replacing same names | Needs member reordering and invalidated old dictionaries first, widening the read/write interoperation surface; this batch fixes "rebuild from scratch" for predictable behaviour |
+| Allow duplicate common symbols across members | The user chose rejection; and `link_lib.c` takes the first occurrence of a name, so duplicates would make archive semantics depend on member order and easily pick wrong silently |
+| Reuse `link_lib.c` for `t`/`x` | It is bound to the `LK` diagnostics and the `LinkLib` data model and exposes only the on-demand pull entry; reusing it would bind the two tools' diagnostic contracts together |
+| Archive COFF/ELF/Mach-O members | The existing `-l` pulls OMF members only; other formats would fail at link time and need separate archive classification rules |
+| Write timestamps/permissions | Breaks reproducibility; neither `link_lib.c` nor the existing test builders read these fields |
 
-## 4. 后果与复审
+## 4. Consequences and review
 
-- **正面**：`tatum -f omf` → `tatum-ar r` → `tatum-link -l` 形成闭环；
-  归档字节可复现；`t`/`x` 提供直接核对手段；既有三个可执行目标行为
-  不变。
-- **负面**：`r` 不支持增量替换，重复打包需要重建；不产 COFF/ELF
-  归档；跨成员同名公共符号一律拒绝（弱定义/多实现库需拆分归档）。
-- **复审触发**：需要增量更新（`r` 合并、`d` 删除）、COFF/ELF 成员、
-  `/` 以外的链接成员变体、或与 `lib.exe`/`llvm-lib` 的字节级互操作
-  要求时重开 ADR。
+- **Positive**: `tatum -f omf` → `tatum-ar r` → `tatum-link -l` forms a closed loop;
+  archive bytes are reproducible; `t`/`x` give a direct way to check; the three existing executable targets behave
+  unchanged.
+- **Negative**: `r` has no incremental replacement, so repacking means rebuilding; no COFF/ELF
+  archives; duplicate common symbols across members are always rejected (weak-definition/multi-implementation libraries must be split into archives).
+- **Review triggers**: incremental updates (`r` merging, `d` deleting), COFF/ELF members,
+  linker-member variants beyond `/`, or a requirement for byte-level interoperation with `lib.exe`/`llvm-lib`
+  call for reopening this ADR.

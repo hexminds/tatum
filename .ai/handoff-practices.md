@@ -711,6 +711,21 @@
   batch to LF by byte replacement before the gates and before committing. Source:
   `SESSION-20261215-01.md`, `.gitattributes`.
 
+- **A leading `-` turns a prose paragraph into a bullet and slips past the block check**:
+  `0227` D6 is one plain paragraph in the mirror; adding a dash kept the block's line count
+  identical while flipping the per-line shape. Run the per-line shape comparer as well as
+  the block comparer. Source: `SESSION-20261215-02.md`.
+
+- **Keep tokens bare where the mirror writes them bare**: `0223` D12 leaves `FIXUPP`
+  unquoted and `0225`'s background leaves `SEGDEF` unquoted; "improving" the English with
+  backticks breaks per-block backtick parity. Match the mirror, not house style. Source:
+  `SESSION-20261215-02.md`.
+
+- **One file can mix two decision layouts**: `0223` keeps D1–D6 in the old bullet style and
+  appends D7–D14 as "added 2026-12-11" sections with bold lead-ins. Read the whole mirror
+  before settling on a style, and check where the long paragraph blocks sit. Source:
+  `SESSION-20261215-02.md`.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

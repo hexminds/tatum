@@ -1,93 +1,93 @@
 ---
-title: 宪章能力表现状校准与反汇编非目标修正（L3）
+title: Calibrating the charter capability table and fixing the disassembler non-goal (L3)
 adr_id: ADR-0228
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0228 宪章能力表现状校准与反汇编非目标修正（L3）
+# ADR-0228 Calibrating the charter capability table and fixing the disassembler non-goal (L3)
 
-- **状态**：Accepted（2026-12-11 用户选定「校准宪章能力表」并明确批准
-  按本 ADR 执行）。
-- **影响范围**：只改 `docs/charter.md` §2 能力表与 §3 第 3 条；
-  不改变项目定位、不新增/删除非目标、不改任何代码、生成物与测试。
-- **前置**：ADR-0053（反汇编器与汇编器共享 `insns.dat`）、ADR-0219～
-  ADR-0227（链接与归档范围）。
+- **Status**: Accepted (2026-12-11, the user chose to "calibrate the charter capability table" and explicitly approved
+  proceeding under this ADR).
+- **Impact**: changes only `docs/charter.md` §2's capability table and §3 item 3;
+  the project positioning is unchanged, no non-goal is added or removed, and no code, artifact or test changes.
+- **Prerequisites**: ADR-0053 (the disassembler shares `insns.dat` with the assembler), ADR-0219 to
+  ADR-0227 (linking and archiving scope).
 
-## 1. 背景
+## 1. Background
 
-`docs/charter.md` §2 的能力表停留在早期快照，已与实现事实不符：
+`docs/charter.md` §2's capability table froze at an early snapshot and no longer matches what was implemented:
 
-- 「853 助记符 / 1462 形式」：当前 `tools/insns.dat` 实测 4240 形式 /
-  1870 助记符（见 `development-status.md`）。
-- 「PE32+ 可执行文件链接 | 进行中」：PE32+/PE32、ELF64/ELF32、Mach-O
-  64/32、16 位 OMF → MZ/COM 与 32 位 OMF → PE32 均已交付。
-- 表内没有 `tatum-ar`、反汇编器、执行引擎与交互式前端，而它们都是已
-  授权并交付的能力（ADR-0052/0053/0112/0226/0227）。
-- §3 第 3 条写「不做反汇编器」，与 ADR-0053（共享 `insns.dat` 的
-  反汇编能力）和 `--disasm`/`tatum-dbg` 的 `U` 直接矛盾，违反 INV-01。
+- "853 mnemonics / 1462 forms": `tools/insns.dat` now measures 4240 forms /
+  1870 mnemonics (see `development-status.md`).
+- "PE32+ executable linking | in progress": PE32+/PE32, ELF64/ELF32, Mach-O
+  64/32, 16-bit OMF → MZ/COM and 32-bit OMF → PE32 all shipped.
+- The table omits `tatum-ar`, the disassembler, the execution engine and the interactive front end, yet all are
+  authorised and delivered capabilities (ADR-0052/0053/0112/0226/0227).
+- §3 item 3 says "no disassembler", directly contradicting ADR-0053 (disassembly sharing
+  `insns.dat`) and `--disasm`/`tatum-dbg`'s `U`, violating INV-01.
 
-## 2. 决策
+## 2. Decision
 
-### D1 运行数字不再写进宪章
+### D1 Running numbers leave the charter
 
-§2 表只写能力域、当前状态与权威文档；助记符数、形式数、码数、用例数
-等运行数字只在 `development-status.md` 维护（AGENTS §6）。宪章是稳定
-文档，数字每批都变，写死必然漂移。
+§2's table records only capability areas, current status and authoritative documents; mnemonic counts, form counts, code counts and test counts
+are maintained in `development-status.md` alone (AGENTS §6). The charter is a stable
+document, the numbers change every batch, and writing them down must drift.
 
-### D2 §2 能力表按现状重写
+### D2 §2's capability table is rewritten to match reality
 
-保留已有能力域，补齐已交付能力：
+Existing capability areas are kept and delivered capabilities are added:
 
-- 预处理语言、词法分析、指令表驱动编码、AVX-512 与 APX 门控（状态
-  改为「已实现」，指向 `syntax-v0.1.md`、`design-insn-tables.md`）。
-- 目标文件输出：ELF64/ELF32、COFF（win64/win32）、Mach-O 64/32、
-  16/32 位 OMF（`design-object-files.md`、ADR-0224）。
-- 链接：PE32+/PE32、ELF64/ELF32（静态与 glibc 动态）、Mach-O 64/32
-  （静态与 libSystem 动态）、16 位 OMF → MZ/`.COM`、32 位 OMF → PE32，
-  以及 Microsoft Library 按需拉取（`design-linker.md`、ADR-0219～
-  ADR-0225）。
-- 归档：`tatum-ar` 的创建/合并/删除/列成员/提取（ADR-0226/0227）。
-- 反汇编：`--disasm` 与 `tatum-dbg` 的 `U`，与汇编器共享 `insns.dat`
-  （ADR-0053/0058）。
-- 执行引擎：离线有限子集的解释执行（ADR-0112）。
-- 交互式前端 `tatum-dbg` 与统一配置系统（ADR-0052、`keywords.md` §7）。
+- The preprocessor language, lexer, instruction-table-driven encoding and the AVX-512/APX gating (status
+  becomes "implemented", pointing at `syntax-v0.1.md` and `design-insn-tables.md`).
+- Object-file output: ELF64/ELF32, COFF (win64/win32), Mach-O 64/32,
+  16/32-bit OMF (`design-object-files.md`, ADR-0224).
+- Linking: PE32+/PE32, ELF64/ELF32 (static and glibc dynamic), Mach-O 64/32
+  (static and libSystem dynamic), 16-bit OMF → MZ/`.COM`, 32-bit OMF → PE32,
+  plus on-demand Microsoft Library pulling (`design-linker.md`, ADR-0219 to
+  ADR-0225).
+- Archiving: `tatum-ar`'s create/merge/delete/list/extract (ADR-0226/0227).
+- Disassembly: `--disasm` and `tatum-dbg`'s `U`, sharing `insns.dat` with the assembler
+  (ADR-0053/0058).
+- Execution engine: interpreted execution of the offline finite subset (ADR-0112).
+- The interactive front end `tatum-dbg` and the unified configuration system (ADR-0052, `keywords.md` §7).
 
-### D3 §3 第 3 条改为与 ADR-0053 一致
+### D3 §3 item 3 aligns with ADR-0053
 
-把「不做反汇编器」改为：**不做独立的通用反汇编器产品**；反汇编能力
-限定为共享 `insns.dat` 的表逆用、`--disasm` 输出与 `tatum-dbg` 的 `U`
-转储，范围以 ADR-0053/0058 为准。这样既保留非目标边界，又消除与
-实现和 ADR 的矛盾。
+"No disassembler" becomes: **no standalone general-purpose disassembler product**; disassembly capability
+is limited to table inversion over the shared `insns.dat`, `--disasm` output and `tatum-dbg`'s `U`
+dump, scoped by ADR-0053/0058. This keeps the non-goal boundary while removing the contradiction with
+the implementation and the ADRs.
 
-### D4 其余非目标不变
+### D4 The other non-goals are unchanged
 
-§3 第 1、2、4–7 条（不做 NASM 兼容层、不做加载器、不做 JIT、不做
-IDE、不引入第三方运行时、部分历史/厂商指令族不做）逐字保留。
+§3 items 1, 2 and 4–7 (no NASM compatibility layer, no loader, no JIT, no
+IDE, no third-party runtime, and no partial-historical or vendor instruction families) are kept verbatim.
 
-### D5 验证
+### D5 Verification
 
-纯文档变更，按 `testing.md` §1.1「纯文档」行：跑 `check_docs.py`、
-`doc_version.py --check` 与相关文档一致性检查，不重跑构建与 ctest。
+A documentation-only change, following the "docs only" row of `testing.md` §1.1: run `check_docs.py`,
+`doc_version.py --check` and the related document-consistency checks, without rebuilding or rerunning ctest.
 
-## 3. 被否决的方案
+## 3. Rejected options
 
-| 方案 | 理由 |
+| Option | Why |
 | --- | --- |
-| 只补 `tatum-ar` 一行 | 表内「853/1462」「PE32+ 进行中」仍是错的，下一轮还得再改 |
-| 保留确切数字并更新为当前值 | 每加一批指令就漂移，且违反 AGENTS §6「运行数字只在 status 维护」 |
-| 删掉 §3 第 3 条 | 丢掉「不做独立通用反汇编器产品」的边界，与 ADR-0053 的限定范围脱节 |
-| 只改 §2、不碰 §3 | 宪章与 ADR-0053 继续矛盾，违反 INV-01 |
-| 整表重写成营销式能力清单 | 宪章是范围契约，不是产品介绍；只校准事实，不改定位 |
+| Add only the `tatum-ar` row | The table's "853/1462" and "PE32+ in progress" are still wrong, so the next round would have to change it again |
+| Keep the exact numbers and refresh them | They drift with every instruction batch and violate AGENTS §6's "running numbers live in status only" |
+| Delete §3 item 3 | Loses the "no standalone general-purpose disassembler product" boundary and detaches from ADR-0053's limited scope |
+| Change only §2 and leave §3 alone | The charter would keep contradicting ADR-0053, violating INV-01 |
+| Rewrite the whole table as a marketing capability list | The charter is a scope contract, not a product pitch; calibrate facts only, keep the positioning |
 
-## 4. 后果与复审
+## 4. Consequences and review
 
-- **正面**：宪章与实现、ADR 一致（INV-01）；运行数字回到 status 单一
-  出处；新读者不会看到「PE32+ 进行中」这类过期结论。
-- **负面**：宪章不再给出一眼可读的规模数字，需要跳转 status；这是
-  AGENTS §6 已经选择的取舍。
-- **复审触发**：新增或撤销能力域、修改非目标、或需要把运行数字写回
-  宪章时重开 ADR。
+- **Positive**: the charter agrees with the implementation and the ADRs (INV-01); running numbers return to a single
+  source in status; new readers no longer meet stale conclusions such as "PE32+ in progress".
+- **Negative**: the charter no longer gives a glanceable size figure and requires following the link to status; this is
+  the trade-off AGENTS §6 already chose.
+- **Review triggers**: adding or revoking a capability area, changing a non-goal, or needing running numbers back in
+  the charter calls for reopening this ADR.

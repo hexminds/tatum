@@ -1,160 +1,160 @@
 ---
-title: Mach-O 64 可执行文件链接（静态与 libSystem 动态）
+title: Mach-O 64 executable linking (static and libSystem dynamic)
 adr_id: ADR-0221
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
-# ADR-0221 Mach-O 64 可执行文件链接（静态与 libSystem 动态）
+# ADR-0221 Mach-O 64 executable linking (static and libSystem dynamic)
 
-- **状态**：Accepted（2026-12-10，用户确认范围：静态 + libSystem 动态、
-  立即绑定与 ad-hoc 签名）
-- **日期**：2026-12-10
-- **影响范围**：`tatum-link` 的 Mach-O 64 输出契约与 CLI 语义、
-  `src/link/` 新模块、`LK` 诊断号段、设计/测试/状态文档
-- **相关**：[ADR-0219](0219-linker-introduction.md) D5 第 3 阶段；
-  [ADR-0047](0047-macho64-output.md)（Mach-O 64 目标文件）；
-  [`design-object-files.md`](../design-object-files.md) §8；
+- **Status**: Accepted (2026-12-10, the user fixed the scope: static plus libSystem
+  dynamic, immediate binding and ad-hoc signing)
+- **Date**: 2026-12-10
+- **Impact**: the `tatum-link` Mach-O 64 output contract and CLI semantics,
+  the new `src/link/` modules, the `LK` diagnostic range, and the design / test / status docs
+- **Related**: [ADR-0219](0219-linker-introduction.md) D5 stage 3;
+  [ADR-0047](0047-macho64-output.md) (Mach-O 64 object files);
+  [`design-object-files.md`](../design-object-files.md) §8;
   [`design-linker.md`](../design-linker.md)
 
-## 1. 背景与问题
+## 1. Background
 
-ADR-0219 已授权 `tatum-link` 分五阶段落地，第 1 阶段（TC-308）完成
-COFF AMD64 → PE32+，第 2 阶段（TC-309）完成 ELF64 → ET_EXEC。第 3 阶段
-要求把 `tatum -f macho64` 产出的 Mach-O 64 `MH_OBJECT` 链接为 macOS
-x86-64 可执行文件，并按 D4 接入系统库与动态链接。
+ADR-0219 authorised `tatum-link` to land in five stages: stage 1 (TC-308) completed
+COFF AMD64 → PE32+ and stage 2 (TC-309) completed ELF64 → ET_EXEC. Stage 3
+requires linking the Mach-O 64 `MH_OBJECT` that `tatum -f macho64` produces into macOS
+x86-64 executables, and wiring in system libraries and dynamic linking per D4.
 
-本阶段必须回答的问题：
+Questions this stage must answer:
 
-1. 输出是固定基址 `MH_EXECUTE` 还是 PIE；入口用 `LC_MAIN` 还是
-   `LC_UNIXTHREAD`。
-2. 如何表达对 libSystem 的依赖：读取哪个文件、如何生成 `__stubs`/
-   `__got` 与 dyld 绑定信息，采用惰性还是立即绑定。
-3. macOS 的代码签名策略：是否写 ad-hoc 签名，如何保证签名覆盖范围正确。
-4. `-l` 在 Mach-O 语境下的搜索规则；是否新增 CLI 选项。
-5. 新增哪些诊断码；`LK013`（格式混用）与 `LK017`（只导入函数）如何复用。
+1. Whether the output is a fixed-base `MH_EXECUTE` or PIE; whether the entry uses `LC_MAIN` or
+   `LC_UNIXTHREAD`.
+2. How the libSystem dependency is expressed: which file is read, how `__stubs`/
+   `__got` and the dyld binding info are generated, and whether binding is lazy or immediate.
+3. macOS's code-signing policy: whether an ad-hoc signature is written, and how the signature's coverage is kept correct.
+4. The `-l` search rules in the Mach-O context; whether the CLI gains options.
+5. Which diagnostic codes are added; how `LK013` (mixed formats) and `LK017` (function imports only) are reused.
 
-## 2. 决策
+## 2. Decision
 
-### D1 输入
+### D1 Input
 
-- 接受 Mach-O 64 小端 `MH_OBJECT`（`magic 0xfeedfacf`、
-  `cputype CPU_TYPE_X86_64`、`cpusubtype 3`），包括本仓
-  `tatum -f macho64` 与 ABI 兼容的同类对象。
-- 节按 `（segname, sectname）` 与节属性归并：`__TEXT,__text` → `.text`；
-  `__TEXT,__const` → `.rodata`；`__DATA,__data` → `.data`；
-  `__DATA,__bss`（`S_ZEROFILL`）→ `.bss`；其余 `S_REGULAR` 节按
-  `segname` 与指令属性归入四类，`__DWARF` 与调试节丢弃。
-- 重定位读取 `LC_SEGMENT_64` 节的 8 字节项：`X86_64_RELOC_UNSIGNED`
-  （`S + A`，8 字节）、`SIGNED`（`S + A - (P + 4)`）、`BRANCH`
-  （同 `SIGNED`，`call`/`jmp` 外部目标）。`r_extern = 0` 时低 24 位
-  是 1 基节号，按“目标输出节基址 + 输入节基址 + 字段值”换算。
-- `GOT_LOAD`/`GOT`/`SUBTRACTOR`/`TLVP` 等未由本仓 writer 产生的类型
-  报 `LK021`，留后续批次。
-- 符号读取 `LC_SYMTAB` 的 `nlist_64`：`N_UNDF|N_EXT` 为未定义，
-  `N_SECT` 为节内定义，`N_ABS` 为绝对；本地符号按对象唯一化，
-  弱定义/弱引用按 `n_desc` 的 `N_WEAK_DEF`/`N_WEAK_REF` 处理。
+- Accepts little-endian Mach-O 64 `MH_OBJECT` (`magic 0xfeedfacf`,
+  `cputype CPU_TYPE_X86_64`, `cpusubtype 3`), including this repo's
+  `tatum -f macho64` output and ABI-compatible objects of the same kind.
+- Sections merge by `(segname, sectname)` and section attributes: `__TEXT,__text` → `.text`;
+  `__TEXT,__const` → `.rodata`; `__DATA,__data` → `.data`;
+  `__DATA,__bss` (`S_ZEROFILL`) → `.bss`; other `S_REGULAR` sections fall into the four
+  classes by `segname` and instruction attributes, and `__DWARF` and debug sections are dropped.
+- Relocations read the 8-byte entries of `LC_SEGMENT_64` sections: `X86_64_RELOC_UNSIGNED`
+  (`S + A`, 8 bytes), `SIGNED` (`S + A - (P + 4)`), `BRANCH`
+  (same as `SIGNED`, for an external `call`/`jmp` target). With `r_extern = 0` the low 24 bits are a
+  1-based section number, converted as "target output section base + input section base + field value".
+- Types this repo's writer does not produce, such as `GOT_LOAD`/`GOT`/`SUBTRACTOR`/`TLVP`,
+  report `LK021` and wait for a later batch.
+- Symbols are read from `LC_SYMTAB`'s `nlist_64`: `N_UNDF|N_EXT` is undefined,
+  `N_SECT` is defined in a section, `N_ABS` is absolute; local symbols are made unique per object,
+  and weak definitions/references follow `n_desc`'s `N_WEAK_DEF`/`N_WEAK_REF`.
 
-### D2 静态输出
+### D2 Static output
 
-- 输出 `MH_EXECUTE`，默认固定基址 `0x100000000`，页大小 `0x1000`；
-  `--image-base` 可改，必须 4 KiB 对齐（否则 `LK009`）。
-- 段序：`__PAGEZERO`（vmaddr 0、vmsize `0x100000000`、不占文件）→
-  `__TEXT`（ELF 头与加载命令、`__text`、`__const`）→ `__DATA`
-  （`__data`、`__bss`）→ `__LINKEDIT`（dyld 信息与签名）。
-- 即使不链接 libSystem，也发 `LC_LOAD_DYLINKER`（`/usr/lib/dyld`）与
-  `LC_MAIN`（入口为 `__TEXT` 内 `entryoff`），避免 `LC_UNIXTHREAD`
-  的栈与线程状态硬编码；静态程序可用 BSD `syscall` 直接退出。
-- 发 `LC_BUILD_VERSION`（platform macOS、min OS 按需可配，默认
-  `11.0`）与 `MH_NOUNDEFS`；不写 `LC_SYMTAB`，除非后续需要调试。
-- 静态不生成 `__stubs`/`__got`/`LC_LOAD_DYLIB`/`LC_DYLD_INFO_ONLY`。
+- Outputs `MH_EXECUTE` with a default fixed base of `0x100000000` and page size `0x1000`;
+  `--image-base` may override it and must be 4 KiB aligned (`LK009` otherwise).
+- Segment order: `__PAGEZERO` (vmaddr 0, vmsize `0x100000000`, taking no file space) →
+  `__TEXT` (the Mach-O header and load commands, `__text`, `__const`) → `__DATA`
+  (`__data`, `__bss`) → `__LINKEDIT` (dyld info and the signature).
+- Even without linking libSystem it emits `LC_LOAD_DYLINKER` (`/usr/lib/dyld`) and
+  `LC_MAIN` (the entry is `entryoff` within `__TEXT`), avoiding the stack and thread-state
+  hardcoding of `LC_UNIXTHREAD`; a static program can exit directly through the BSD `syscall`.
+- Emits `LC_BUILD_VERSION` (platform macOS, min OS configurable on demand, default
+  `11.0`) and `MH_NOUNDEFS`; no `LC_SYMTAB` unless debugging is needed later.
+- Static output generates no `__stubs`/`__got`/`LC_LOAD_DYLIB`/`LC_DYLD_INFO_ONLY`.
 
-### D3 动态链接（libSystem）
+### D3 Dynamic linking (libSystem)
 
-- `-l system`、`-l System` 与 `-l libSystem` 特判为
-  `/usr/lib/libSystem.B.dylib`；其他名字按 `-L`、`/usr/lib`、
-  `/usr/local/lib`、`/System/Library/Frameworks` 搜索，候选名为原名、
-  `lib<name>.dylib`、`lib<name>.B.dylib`、`<name>.dylib`。
-- 打开 `.dylib` 读 `LC_SYMTAB` + `LC_DYSYMTAB` 的导出范围（优先
-  `SHT` 等价的 `LC_DYSYMTAB` 外部定义区间），按名线性扫描
-  `nlist_64`；只导入函数，数据与 TLS 符号报 `LK017`。
-- 每个导入在 `__TEXT,__stubs` 生成 6 字节 `FF 25 disp32` 桩，指向
-  `__DATA,__got` 的 8 字节槽；采用**立即绑定**，`__got` 槽由 dyld
-  在加载时写为真实地址。
-- 发 `LC_LOAD_DYLIB`（libSystem）与 `LC_DYLD_INFO_ONLY` 的 bind
-  opcodes：`SET_DYLIB_ORDINAL_IMM`、`SET_SYMBOL_TRAILING_FLAGS_IMM`、
-  `SET_TYPE_IMM(BIND_TYPE_POINTER)`、`SET_SEGMENT_AND_OFFSET_ULEB`
-  （`__DATA,__got` 槽）、`DO_BIND`、`DONE`；lazy bind、weak bind 与
-  export trie 不写。
-- `__LINKEDIT` 保存 bind opcodes 与代码签名；节与段的文件偏移按页对齐，
-  地址与文件偏移同余。
+- `-l system`, `-l System` and `-l libSystem` are special-cased to
+  `/usr/lib/libSystem.B.dylib`; other names are searched in `-L`, `/usr/lib`,
+  `/usr/local/lib` and `/System/Library/Frameworks`, with the candidates being the name itself,
+  `lib<name>.dylib`, `lib<name>.B.dylib` and `<name>.dylib`.
+- Opening a `.dylib` reads the export range from `LC_SYMTAB` + `LC_DYSYMTAB` (preferring
+  `LC_DYSYMTAB`'s external-definition ranges as the `SHT` equivalent) and scans
+  `nlist_64` linearly by name; only functions are imported, and data or TLS symbols report `LK017`.
+- Each import gets a 6-byte `FF 25 disp32` stub in `__TEXT,__stubs` pointing at an 8-byte slot
+  in `__DATA,__got`; binding is **immediate**, and dyld writes the real address into the `__got`
+  slot at load time.
+- Emits `LC_LOAD_DYLIB` (libSystem) and `LC_DYLD_INFO_ONLY` bind
+  opcodes: `SET_DYLIB_ORDINAL_IMM`, `SET_SYMBOL_TRAILING_FLAGS_IMM`,
+  `SET_TYPE_IMM(BIND_TYPE_POINTER)`, `SET_SEGMENT_AND_OFFSET_ULEB`
+  (`__DATA,__got` slots), `DO_BIND`, `DONE`; lazy bind, weak bind and the
+  export trie are not written.
+- `__LINKEDIT` holds the bind opcodes and the code signature; section and segment file offsets are
+  page-aligned, with address and file offset congruent.
 
-### D4 ad-hoc 代码签名
+### D4 ad-hoc code signing
 
-- 默认写 `LC_CODE_SIGNATURE`，使用 ad-hoc 签名（无证书、无 CMS）：
-  SuperBlob 内含 CodeDirectory 与空 requirements/entitlements 槽。
-- CodeDirectory 使用 SHA-256（`hashType = 2`）、页大小 `0x1000`、
-  `codeLimit` 为签名数据起始偏移；每页 32 字节哈希，另有特殊槽哈希。
-  identifier 固定为 `tatum-link`，`flags = CS_ADHOC(0x2)`，`platform = 0`。
-- 签名数据放在 `__LINKEDIT` 末尾，不包含自身；若签名构造失败报
-  `LK022`，不产出“看起来成功但无法运行”的文件。
-- 不引入外部 `codesign` 工具；SHA-256 以 C11 实现在 `src/link/`
-  内，满足 INV-05。
+- By default it writes `LC_CODE_SIGNATURE` with an ad-hoc signature (no certificate, no CMS):
+  the SuperBlob holds a CodeDirectory and empty requirements/entitlements slots.
+- The CodeDirectory uses SHA-256 (`hashType = 2`), page size `0x1000`, and
+  `codeLimit` set to the offset where the signature data starts; 32-byte hashes per page, plus a special-slot hash.
+  The identifier is fixed to `tatum-link`, `flags = CS_ADHOC(0x2)`, `platform = 0`.
+- The signature data sits at the end of `__LINKEDIT` and excludes itself; if the signature cannot be
+  built it reports `LK022`, never producing a file that looks fine but will not run.
+- No external `codesign` tool is introduced; SHA-256 is implemented in C11 inside `src/link/`,
+  satisfying INV-05.
 
 ### D5 CLI
 
-- 复用 `-o`、`-e`、`-l`、`-L`、`--image-base`；`-l` 的语义按输入格式
-  分派，不新增格式专用选项。
-- Mach-O 下 `--subsystem` 与 `--dynamic-linker` 报 `LK009`（与 ELF/PE
-  的专用选项校验一致）。
-- 退出码维持 `0/1/2`；诊断前缀 `LK`，`tatum`/`tatum-dbg` 契约不变。
+- Reuses `-o`, `-e`, `-l`, `-L` and `--image-base`; `-l` semantics are dispatched by input format,
+  with no format-specific options added.
+- Under Mach-O, `--subsystem` and `--dynamic-linker` report `LK009` (consistent with the ELF/PE
+  checks for format-specific options).
+- Exit codes stay `0/1/2`; the diagnostic prefix is `LK`, and the `tatum`/`tatum-dbg` contracts are unchanged.
 
-### D6 诊断
+### D6 Diagnostics
 
-- 新增：`LK018`（不是合法 Mach-O 64 x86-64 `MH_OBJECT`）、
-  `LK019`（`.dylib` 打不开或不是合法 Mach-O 动态库）、
-  `LK020`（动态库中找不到导出符号）、`LK021`（不支持的 Mach-O
-  重定位类型）、`LK022`（可执行布局、dyld 绑定或签名构造失败）。
-- 复用：`LK004`（重复强定义）、`LK005`（未定义符号）、`LK008`
-  （重定位越界/溢出）、`LK009`（选项误用）、`LK010`（入口缺失）、
-  `LK011`（输出写入失败）、`LK013`（输入格式混用）、`LK017`
-  （数据/TLS 符号导入）。
+- New: `LK018` (not a valid Mach-O 64 x86-64 `MH_OBJECT`),
+  `LK019` (the `.dylib` cannot be opened or is not a valid Mach-O dynamic library),
+  `LK020` (no exported symbol found in the dynamic library), `LK021` (an unsupported Mach-O
+  relocation type), `LK022` (executable layout, dyld binding or signature construction failed).
+- Reused: `LK004` (duplicate strong definition), `LK005` (undefined symbol), `LK008`
+  (relocation out of range/overflow), `LK009` (option misuse), `LK010` (missing entry),
+  `LK011` (output write failure), `LK013` (mixed input formats) and `LK017`
+  (data/TLS symbol imports).
 
-### D7 验证
+### D7 Verification
 
-- 单元测试：手工构造 `MH_OBJECT` 与最小 `.dylib`，验证节合并、符号、
-  `UNSIGNED/SIGNED/BRANCH` 重定位、绑定 opcodes 与可复现性。
-- 结构端到端：Python 标准库解析产物头、`LC_SEGMENT_64`、入口、
-  `__stubs`/`__got` 字节与 bind opcodes；所有宿主都运行。
-- 运行端到端：仅 macOS 宿主执行“汇编 → 链接 → 运行”，静态与
-  libSystem 动态均断言退出码；非 macOS 返回 77 SKIP，SKIP 不计通过。
-- 全量 Debug/Release ctest 与文档门禁，按 `AGENTS.md` §2.2 执行。
+- Unit tests: hand-built `MH_OBJECT` and a minimal `.dylib`, verifying section merging, symbols,
+  `UNSIGNED/SIGNED/BRANCH` relocations, bind opcodes and reproducibility.
+- Structural end-to-end: Python stdlib parses the artifact header, `LC_SEGMENT_64`, the entry,
+  the `__stubs`/`__got` bytes and the bind opcodes; it runs on every host.
+- Run end-to-end: only a macOS host performs "assemble → link → run", asserting the exit code for both
+  static and libSystem dynamic; other hosts return 77 SKIP, and a SKIP does not count as a pass.
+- Full Debug/Release ctest and the doc gates, run per `AGENTS.md` §2.2.
 
-## 3. 被否决的方案
+## 3. Rejected options
 
-| 方案 | 理由 |
+| Option | Why |
 | --- | --- |
-| 只做静态、不接 libSystem | 不满足 ADR-0219 D4 的“系统库与动态链接”要求，macOS 上无法调用 libc |
-| 用 `LC_UNIXTHREAD` 直接设 RIP/RSP | 需要硬编码线程状态与初始栈，且无法复用 dyld 的 `LC_MAIN` 约定 |
-| 惰性绑定（`__stub_helper` + `__la_symbol_ptr`） | 首批只需立即绑定；惰性绑定多一层 dyld 状态，验证成本更高 |
-| 调用系统 `codesign` 完成签名 | 引入外部工具依赖，违反 INV-05，且非 macOS 宿主无法执行 |
-| 不签名，依赖用户手工 `codesign -s -` | 产物在 Apple Silicon/新版 macOS 上不可直接运行，CLI 契约不完整 |
-| 读取 `__got`/`GOT_LOAD` 重定位做数据导入 | 本仓 macho64 writer 不产生 GOT 重定位；数据导入留后续批次 |
+| Static only, no libSystem | Fails ADR-0219 D4's "system libraries and dynamic linking", and cannot call libc on macOS |
+| Set RIP/RSP directly with `LC_UNIXTHREAD` | Needs hardcoded thread state and an initial stack, and cannot reuse dyld's `LC_MAIN` convention |
+| Lazy binding (`__stub_helper` + `__la_symbol_ptr`) | The first batch needs only immediate binding; lazy binding adds a layer of dyld state and costs more to verify |
+| Call the system `codesign` to sign | Introduces an external tool dependency, violating INV-05, and cannot run on non-macOS hosts |
+| No signature, rely on the user running `codesign -s -` | The artifact will not run directly on Apple Silicon or newer macOS, leaving the CLI contract incomplete |
+| Read `__got`/`GOT_LOAD` relocations for data imports | This repo's macho64 writer emits no GOT relocations; data imports wait for a later batch |
 
-## 4. 负面后果
+## 4. Negative consequences
 
-- 需要新增 SHA-256 与 CodeDirectory 生成代码，实现面比 PE/ELF 阶段大。
-- ad-hoc 签名对文件任何字节变化敏感，布局或 bind opcodes 改动都必须
-  重新计算哈希；调试时需要结构化解析而不是逐字节猜。
-- 只能在 macOS 上做运行验证；在 Windows/Linux 上只能做结构 Golden，
-  真实 dyld 行为存在盲区。
-- 立即绑定使所有导入在启动时解析，导入很多时启动变慢；首批可接受。
+- Adds SHA-256 and CodeDirectory generation code, a larger implementation surface than the PE/ELF stages.
+- An ad-hoc signature is sensitive to any byte change in the file, so every layout or bind-opcode
+  change must recompute the hash; debugging needs structural parsing rather than byte-level guessing.
+- Run verification is possible on macOS only; on Windows/Linux only a structural golden runs,
+  leaving blind spots in real dyld behaviour.
+- Immediate binding resolves every import at startup, slowing start-up when there are many; acceptable for the first batch.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- macOS 运行端到端连续失败且结构 Golden 无误，说明 dyld 契约判断有误。
-- Apple 更改 Mach-O 签名或 dyld 绑定要求（例如强制 chained fixups）。
-- 需要支持 arm64、PIE、归档库或数据符号导入时，重新评估本 ADR。
+- The macOS run end-to-end keeps failing while the structural golden is clean, meaning the dyld contract was judged wrong.
+- Apple changes Mach-O signing or dyld binding requirements (for example mandating chained fixups).
+- arm64, PIE, archive libraries or data symbol imports become necessary, calling for a re-evaluation of this ADR.
