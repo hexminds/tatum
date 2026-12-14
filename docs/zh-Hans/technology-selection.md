@@ -65,7 +65,8 @@ source_of_truth: true
 
 ## 6. 版本策略
 
-- 软件版本在 `CMakeLists.txt` 的 `project(tatum VERSION x.y.z)` 维护，当前 `0.1.0`。
+- 软件版本在 `CMakeLists.txt` 的
+  `project(tatum VERSION x.y.z)` 维护，当前 `0.1.0`。
 - 未经用户确认不升版本号；升版本属 L2 变更，需同步 [`docs/index.md`](index.md)
   与 [`development-status.md`](development-status.md) 的关键数字。
 - 对外发布形态尚未定义（见 §5「打包/安装器」）。

@@ -236,7 +236,8 @@ ER：`vexp2ps/pd`、`vrcp28*`、`vrsqrt28*`。PF：`vgatherpf*`/ `vscatterpf*`�
 - **数据**：27 行（补齐 `vdivps/pd`、`vsqrtps/pd`、`vminps/pd`、
   `vmaxps/pd` 与标量 min/max 的 EVEX 行，`vcvtps2dq/vcvttps2dq` 的 EVEX 行；
   ER 族 10 行、PF 族 16 行、`vrangess/sd` 2 行）。
-- **验证**：新增 80 例；NASM 3.02 对拍 105 例全一致；`test_lang_asm` 3966→4046，Debug/Release 215/215。
+- **验证**：新增 80 例；NASM 3.02 对拍 105 例全一致；
+  `test_lang_asm` 3966→4046，Debug/Release 215/215。
 
 ### B5 VEX-only 助记符的 EVEX 形式（七片全部完成）
 
@@ -426,7 +427,8 @@ EVEX VSIB 位布局（P2 bit3 为索引寄存器高 4 位 V'）、disp8×N 按�
   只缺扩展时改报能力缺口（原先给「操作数必须是 xmm/ymm」，误导）；
   ② Intel 型号行自 Westmere 起全缺 `aes`、
   VAES 型号缺 `vaes`（BUG-011），已补齐 17 + 7 个型号。
-- **验证**：NASM 3.02 对拍 75 例 0 差异；`test_lang_asm` 5888→6042；Debug/Release ctest 均 215/215。细节见 `design-insn-tables.md` §5。
+- **验证**：NASM 3.02 对拍 75 例 0 差异；`test_lang_asm` 5888→6042；
+  Debug/Release ctest 均 215/215。细节见 `design-insn-tables.md` §5。
 
 评估结论记录到 `design-insn-tables.md` §5。
 

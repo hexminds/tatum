@@ -1,10 +1,10 @@
 ---
 title: Requirements and Acceptance Criteria
 doc_id: REQ
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-15
 category: quality
 source_of_truth: true
 ---
@@ -23,6 +23,10 @@ source_of_truth: true
   dependencies, warnings, reproducibility).
 - Requirement descriptions are maintained only in the tables below; `traceability.md`
   references IDs but never restates the requirement text.
+- Granularity rule: **one FR must be provable by a named set of CTest cases**. If it cannot be, it is a wish rather than an FR; if it splits into two independent failure modes, make it two FRs.
+- Why not number per instruction: `insns.dat` already has over a thousand mnemonics and over two thousand forms, so per-instruction numbering would produce a matrix of thousands of unmaintainable rows. Instruction coverage is grouped by **encoding family** (VEX / EVEX / BW / DQ / CD …); adding an instruction inside a family adds no FR, it is only registered in the coverage table of `syntax-v0.1.md` §9.
+
+`105 FR + 8 NFR` in total.
 
 ## 2. Status definitions
 
@@ -32,6 +36,9 @@ source_of_truth: true
 | `Partial` | Partially implemented; remaining gaps are listed in `development-status.md`. |
 | `Not implemented` | Not yet implemented; tracked in `development-status.md`. |
 | `Deprecated` | Requirement withdrawn; preserved for history. |
+
+Entries marked `Partial` or `Not implemented` must have a matching row in the open-items table of
+`development-status.md`, otherwise the records are inconsistent.
 
 ## 3. Roles and scenarios
 

@@ -627,7 +627,8 @@ db T
 db two()
 ```
 
-报 `error: function calls are not supported in assembly operands`。正确写法是先落到 `#const`：
+报 `error: function calls are not supported in assembly operands`。正确写法是先落到
+`#const`：
 
 ```asm
 #expr two() = 1 + 1
@@ -680,7 +681,8 @@ counter(my_ctr, 0)      // → my_ctr: db 0
 counter([rbp - 8], 0)   // 调用点报错
 ```
 
-第二行报 `error: parameter 'name' expects an identifier`（并附 `note: in expansion of #macro 'counter'`）。
+第二行报 `error: parameter 'name' expects an identifier`（并附
+`note: in expansion of #macro 'counter'`）。
 
 `stmt` 实参吞掉剩余全部记号，
 所以 `emit(mov eax, 1)` 是一个实参而不是两个：
@@ -731,7 +733,8 @@ pad()
 pad(4)
 ```
 
-产物：`00 00 00 00 00 00`（2 + 4 字节零；flat binary 中 `resb` 写零）。
+产物：`00 00 00 00 00 00`（2 + 4 字节零；
+flat binary 中 `resb` 写零）。
 
 ```asm
 #macro bytes(first: value, rest...) {
@@ -881,7 +884,8 @@ kind(99)
 }
 ```
 
-产物：`66 50 66 53 66 51`（`bits 64` 下 `push ax`/`push bx`/`push cx` 各带 `0x66`）。
+产物：`66 50 66 53 66 51`（`bits 64` 下
+`push ax`/`push bx`/`push cx` 各带 `0x66`）。
 
 区间规则：
 
@@ -1148,7 +1152,8 @@ resq 1
 db 0xFF
 ```
 
-产物：`00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF`（1+2+4+8 = 15 字节零，再一个 `FF`）。
+产物：`00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF`（1+2+4+8
+= 15 字节零，再一个 `FF`）。
 
 计数必须是**第一趟就能确定的纯常量**：不得引用符号、
 不得用 `$`、不得为负。重复语句用 `#repeat`：
@@ -1181,7 +1186,8 @@ org expr
   数据、`section` 或其他产生输出的语句）；
   至多一次；表达式只含常量（不含符号与 `$`）。
 - `cpu` 不产生输出，可以出现在 `org` 之前。
-- 表达式只含常量：`org base + 0x100` 非法，`org 0x7C00` 合法。
+- 表达式只含常量：`org base + 0x100` 非法，
+  `org 0x7C00` 合法。
 
 ```asm
 bits 16
@@ -1190,9 +1196,11 @@ here: jmp here
 dw here
 ```
 
-产物：`EB FE 00 7C`（`jmp here` 短跳到自身；`dw here` 写出 0x7C00）。
+产物：`EB FE 00 7C`（`jmp here` 短跳到自身；
+`dw here` 写出 0x7C00）。
 
-对象格式（`-f elf64` / `-f win64` / `-f macho64` / `-f omf`）下报 `org requires flat binary output`。
+对象格式（`-f elf64` / `-f win64` / `-f macho64` / `-f omf`）
+下报 `org requires flat binary output`。
 
 ## 5.7 `section`
 
@@ -1248,7 +1256,8 @@ section .text
   `.bss` = nobits+write+alloc，其余节名 = alloc+progbits。
 - 属性只在节首次出现时声明，重开时再写报
   `section '<name>' attributes already declared`。
-- flat binary 下写属性报 `section attributes require an object format (elf64, win64, macho64, elf32, win32, macho32 or omf)`。
+- flat binary 下写属性报
+  `section attributes require an object format (elf64, win64, macho64, elf32, win32, macho32 or omf)`。
 
 ## 5.8 `bits`
 
@@ -1338,7 +1347,8 @@ global name[, ...]
 extern name[, ...]
 ```
 
-- 只在对象格式（`-f elf64` / `-f win64`）下有效；flat binary 下报 `'global' requires an object format (elf64, win64, macho64, elf32, win32, macho32 or omf)`。
+- 只在对象格式（`-f elf64` / `-f win64`）下有效；flat binary 下报
+  `'global' requires an object format (elf64, win64, macho64, elf32, win32, macho32 or omf)`。
 - `global` 可在定义之前写（前置声明），
   第一趟末校验必须已定义，
   否则报 `global symbol 'x' is not defined`。
@@ -1365,7 +1375,8 @@ entry: call puts
     4  00000000  E8 00 00 00 00           entry: call puts
 ```
 
-`call puts` 的 4 字节位移留 0，交给重定位（`R_X86_64_PLT32`）。
+`call puts` 的 4 字节位移留 0，
+交给重定位（`R_X86_64_PLT32`）。
 
 ### `common name size[:align]`
 
@@ -1488,7 +1499,8 @@ dw $
 
 ## 6.2 内存操作数
 
-**64 位模式**：`[base + index*scale + disp]`，`scale` 为 1/2/4/8，三段都可省略。
+**64 位模式**：`[base + index*scale + disp]`，
+`scale` 为 1/2/4/8，三段都可省略。
 
 ```asm
 mov eax, [rbx + 8]
@@ -1527,7 +1539,8 @@ bits 16
 mov ax, [eax]
 ```
 
-报 `error: address register must be bx, bp, si or di in 16-bit mode`。`[bx*2]`、`[si+di]`、`[bx+bp]` 同理。
+报 `error: address register must be bx, bp, si or di in 16-bit mode`。
+`[bx*2]`、`[si+di]`、`[bx+bp]` 同理。
 
 ## 6.3 宽度前缀
 
@@ -1666,8 +1679,8 @@ cs movsb
   cs stosb
   ```
 
-  报 `error: the ES segment of 'stosb' cannot be overridden: its only
-  memory access is ES:[DI]`。
+  报
+  `error: the ES segment of 'stosb' cannot be overridden: its onlymemory access is ES:[DI]`。
 
 - 有显式操作数时仍写 `cs:[bx]`，不要写前缀词。
 
@@ -1702,7 +1715,8 @@ jmp [bx]
   `word` 等价，可与段超越组合（`jmp es:[bx]` = `26 FF 27`）。
 - 16 位下远指针只有 m16:16，`dword` 前缀报错；
   `bits 32` 下 `les eax, [eax]` = `C4 00`、`les ax, [eax]` = `66 C4 00`。
-- `bits 32`/`bits 64` 的 `jmp far [mem]`（m16:32 / m16:64）尚未实现，报 `'far' is only valid for far pointer operands`。
+- `bits 32`/`bits 64` 的 `jmp far [mem]`（m16:32 / m16:64）
+  尚未实现，报 `'far' is only valid for far pointer operands`。
 
 ## 6.8 EVEX 装饰符
 
@@ -1736,8 +1750,8 @@ cpu avx512f
 vaddps zmm1, zmm2, dword [rax]{1to8}
 ```
 
-报 `error: invalid broadcast count '{1to8}' for 'vaddps' (vector width
-64, element 4 bytes)`。
+报
+`error: invalid broadcast count '{1to8}' for 'vaddps' (vector width64, element 4 bytes)`。
 
 **权限不能互推**：`vaddps`/`vdivps`/`vsqrtps` 属 ER（可带舍入，
 裸 `{sae}` 报错）；`vmaxps`/`vminps`/`vgetexpps`
@@ -1856,7 +1870,8 @@ tatum --no-config --frontend lang -f elf64 -o m.o m.asm
 - 节属性、`global`/`extern`、重定位在这里才有意义。
 - 内存操作数默认 RIP 相对；
   `[rel ...]`/`[abs ...]` 可显式覆盖。
-- `org`、`bits 16`、`global`/`extern` 之外的 flat-only 特性会报错。
+- `org`、`bits 16`、
+  `global`/`extern` 之外的 flat-only 特性会报错。
 
 写入形态 → 重定位类型：
 
@@ -2404,7 +2419,8 @@ ASLR、PIE、copy relocation、符号版本、
 | `#while` / `#repeat` / `#for` | 循环 |
 | `#break` / `#continue` / `#return` | 跳转 |
 
-内建查询：`defined(name)`、`is_macro(name)`。`#for` 头部关键字：`in`、`step`。
+内建查询：`defined(name)`、`is_macro(name)`。
+`#for` 头部关键字：`in`、`step`。
 
 ## A.2 lang 伪指令
 
@@ -2478,4 +2494,3 @@ ASLR、PIE、copy relocation、符号版本、
 | 装饰符、VSIB | 6.8、6.9 |
 | 输出格式、调试信息与清单 | 8.1–8.5 |
 | preproc 前端 | 10.2 |
-

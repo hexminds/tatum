@@ -383,8 +383,7 @@ build/bin/Release/tatum-link -e start -o app.exe -l app.lib app.obj
 1. 确认 `master` 全绿（Debug + Release，全量 ctest）。
 2. 确认 `git status` 干净，生成物与 `--check` 一致。
 3. 记录发布提交哈希与构建平台、编译器版本到 `development-log.md`。
-4. 分发 `build/bin/Release/tatum`、`build/bin/Release/tatum-dbg`、
-   `build/bin/Release/tatum-link` 与 `build/bin/Release/tatum-ar`。
+4. 分发 `build/bin/Release/tatum`、`build/bin/Release/tatum-dbg`、`build/bin/Release/tatum-link` 与 `build/bin/Release/tatum-ar`。
 
 版本号变更按 `technology-selection.md` §6，属 L2 变更。
 

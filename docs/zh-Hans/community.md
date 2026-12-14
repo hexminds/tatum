@@ -147,7 +147,8 @@ Tatum 是项目品牌；不要把公司其它项目的用户合并进 Tatum 的�
 维护者需在 GitHub 完成：
 
 - [x] Settings → Features → 启用 Discussions（已启用，使用默认分类）；
-- [x] 确认默认分类 Announcements、General、Ideas、Polls、Q&A、Show and Tell 可用；
+- [x] 确认默认分类 Announcements、General、
+  Ideas、Polls、Q&A、Show and Tell 可用；
 - [x] 发布并置顶欢迎帖（[Discussion #2](https://github.com/hexminds/tatum/discussions/2)），
   链接本页、`SUPPORT.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`；
 - [x] Security 设置：GitHub 私有库不提供 Private vulnerability reporting，

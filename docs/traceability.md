@@ -1,10 +1,10 @@
 ---
 title: Traceability Matrix
 doc_id: TRACE
-version: 0.78
+version: 0.79
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-15
 category: quality
 source_of_truth: true
 ---
@@ -31,6 +31,7 @@ source_of_truth: true
 | FR-103 | `syntax` §9.7 (expansion-chain rewrite: `(file:line)` per level, `@<round>/<total>`, `nobits` occupancy), `requirements` FR-103, ADR-0106 | ADR-0106 (Accepted, 2026-11-27, v0.2; D1 `#at` triple, D2 `@<i>/<n>`, D3 void (Tatum has no `%while`/`%for`), D4 `nobits` occupancy, D5 compatibility items, §7 implementation revisions) | `src/preproc.c` (total round count in `marker_chain_text`, new `marker_at_text`, `iter_total` in `mark_rep`, dedup key includes `#at`), `src/preproc.h` (`last_marker_ats`), `src/lang_ir.{c,h}` (`LangMacroAt`/`ats`, two-pass parsing), `src/lang_exec.c` (argument passing and array release), `src/lang_asm.c` (listing occupancy annotation) | `test_lang_asm` 8933 cases (three groups: `#at`/`@i/n`/`nobits`), `TestListingChain` in `unit_tests.py` (3 cases), `golden_line_markers` / `golden_rep_line_markers` / `golden_pp_list_macro` / `golden_asm_pipeline` (expectations updated) | Implemented |
 | FR-104 | [`design-linker.md`](design-linker.md) (modules, COFF merging, PE32+ layout, imports and stubs, relocations, limits), `requirements` FR-104, ADR-0219 | ADR-0219 (Accepted, 2026-12-10; D1 standalone `tatum-link` artifact, D2 COFF/ELF/Mach-O inputs, D3 PE32+/ELF64/Mach-O 64 outputs, D4 system libraries and dynamic linking, D5 five stages, D6 LK diagnostics, D7 charter amendment, D8 verification), ADR-0229 (Accepted, 2026-12-11; OMF far pointers `LOC=11`/`LOC=3`, NASM entry-split compatibility, PE32 selector written as 0), ADR-0230 (Accepted, 2026-12-11; 32-bit segment base `LOC=13` → `LINK_R_BASE32`, NASM-compatible `LOC=2` zero extension, PE32 base written as 0) | `src/link/link_main.c`, `link_coff.c`, `link_merge.c`, `link_import.c`, `link_pe.c`, `link_omf.c`, `link_mz.c`, `link_internal.h`, `src/CMakeLists.txt`, `src/diag_codes.def` (LK001–LK030). PE64 / PE32 / ELF64/32 / Mach-O 64/32 / OMF 16/32 landed; remaining stages per ADR-0219 D5 | `test_link_coff`, `test_link_merge`, `test_link_pe`, `test_link_omf` (601 cases), `link_pe64_e2e` (Windows only, SKIP 77 elsewhere), `omf32_link`, `dos_omf_e2e`, Debug/Release ctest | In progress |
 | FR-105 | [`design-linker.md`](design-linker.md) §16 (Microsoft Library layout, dictionary and on-demand pulling), §18 (archiver merge and delete), `requirements` FR-105, ADR-0226 / ADR-0227 | ADR-0226 (Accepted, 2026-12-11; D1 scope, D2 CLI, D3 archive layout, D4 symbol index, D5 input validation, D6 reading, D7 AR diagnostics, D8 verification), ADR-0227 (Accepted, 2026-12-11; D1 scope, D2 CLI, D3 merge, D4 delete, D5 atomic write, D6 diagnostics, D7 verification) | `src/ar/ar_main.c` (`r` merge, `d` delete and atomic write), `ar_lib.c`, `ar_omf.c`, `ar_internal.h`, `src/CMakeLists.txt`, `src/diag_codes.def` (AR001–AR008) | `test_ar_lib` (107 cases), `ar_e2e` (merge/replace/delete/delete-to-empty), Debug/Release ctest | Implemented |
+
 ## 1. Functional requirements matrix
 
 Abbreviations: `insn` = `design-insn-tables.md`, `syntax` = `syntax-v0.1.md`, `kw` = `keywords.md`, `macro` = `macro-system.md`, `asm` = `high-level-design.md`, `obj` = `design-object-files.md`, `roadmap` = `plan/roadmap.md`.

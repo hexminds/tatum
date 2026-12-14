@@ -41,8 +41,8 @@ source_of_truth: true
   解析到 `/usr/lib/libSystem.B.dylib`；
   未定义函数生成 `__stubs` 的 `FF 25 disp32` 桩与 `__got` 槽，
   由 `LC_DYLD_INFO_ONLY` 的立即绑定 opcodes 在加载时回填；只导入函数（数据与 TLS 报 `LK017`）。
-- Mach-O 两种形态都写 `LC_LOAD_DYLINKER`、`LC_MAIN`、`LC_BUILD_VERSION`
-  与 ad-hoc 代码签名（`LC_CODE_SIGNATURE`）。
+- Mach-O 两种形态都写 `LC_LOAD_DYLINKER`、`LC_MAIN`、
+  `LC_BUILD_VERSION` 与 ad-hoc 代码签名（`LC_CODE_SIGNATURE`）。
 - 不做：归档库、调试信息、异常/展开表、增量链接、ASLR、按序号导入、延迟加载、
   Mach-O 惰性绑定/`chained fixups`/arm64、
   16 位 far common；32 位 OMF 不做 4 GByte 段、
@@ -130,8 +130,8 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 入口：`-e <symbol>` 必须指向已定义符号，RVA = 节 RVA + 节内偏移。
 - 头部：PE32+ magic `0x20B`，可选头 `0xF0`，16 个数据目录；
   导入目录索引 1，IAT 索引 12；时间戳与校验和写 0，保证可复现。
-- 特征：`EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE | RELOCS_STRIPPED`
-  （`0x0023`）；Subsystem 默认 console（3），可改 windows（2）。
+- 特征：`EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE | RELOCS_STRIPPED`（`0x0023`）；
+  Subsystem 默认 console（3），可改 windows（2）。
 
 ## 5. 导入与跳转桩
 
@@ -543,4 +543,3 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   `.`/`..` 与含路径分隔符的成员名（`AR007`）；指定成员不存在报 `AR008`。
 - 不做：`u`/`q`/`s`（归档时间字段固定 `0`，没有 mtime 可比较）、
   COFF/ELF/Mach-O 成员、跨成员重复公共符号。
-

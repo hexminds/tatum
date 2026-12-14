@@ -40,6 +40,7 @@ source_of_truth: true
 **低层设计为何拆成多份**：本项目的低层契约分为语言行为、宏语义、指令表、目标文件、执行引擎等互不重叠的主题，合成一份会到 5000 行以上，且每次改动都冲突。因此按主题拆成上表 11 份，文件名即主题名；成熟度由各文件 frontmatter 的 `status` 表达，不决定归属。
 
 **旧编号 → 新名映射**（冻结台账中仍见旧名，供查阅）：`00-index.md`→`index.md`、`01-charter.md`→`charter.md`、`02-glossary.md`→`glossary.md`、`03-requirements.md`→`requirements.md`、`04-tech-selection.md`→`technology-selection.md`、`05-high-level-design.md`→`high-level-design.md`、`07-traceability.md`→`traceability.md`、`08-security-privacy.md`→`security-privacy.md`、`09-operations.md`→`operations.md`；原 `06` 组无编号前缀，文件名不变。另有两处缩写改名：`language-spec.md`→`language-specification.md`、`tech-selection.md`→`technology-selection.md`（同上）。决策见 [`ADR-0233`](./adr/0233-doc-names-no-numbering.md)。
+
 ### 1.2 增补文档（本项目特有）
 
 按职责分三组登记。分组只改变呈现，不代表契约层级；事实权威仍看「单一事实源」列。

@@ -82,8 +82,10 @@ source_of_truth: false
 
 三路交叉，缺一不可：
 
-1. **NASM 源码数据**（静态参考）：`~/github/netwide-assembler/nasm/x86/insns.dat`
-2. **本机 NASM 实际汇编**（动态事实）：`~/AppData/Local/Programs/NASM/nasm.exe`
+1. **NASM 源码数据**（静态参考）：
+   `~/github/netwide-assembler/nasm/x86/insns.dat`
+2. **本机 NASM 实际汇编**（动态事实）：
+   `~/AppData/Local/Programs/NASM/nasm.exe`
 3. **iced-x86 解码**（第三方复核）：
    Python 包 `iced-x86`（当前 1.22.0；
    模块没有 `__version__` 属性，用 `pip show iced-x86` 查）。
@@ -218,8 +220,10 @@ Debug 和 Release 都要跑；
 
 ### 4.7 文档与数字
 
-- [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9.6 指令覆盖、§9.7 已知缺口；
-- [`docs/design-insn-tables.md`](design-insn-tables.md) §5 追加本批实施记录；
+- [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9.6 指令覆盖、
+  §9.7 已知缺口；
+- [`docs/design-insn-tables.md`](design-insn-tables.md)
+  §5 追加本批实施记录；
 - [`docs/development-status.md`](development-status.md) 整体重写；
 - [`docs/development-log.md`](development-log.md) 追加本批条目；
 - 新增 CTest 用例时：更新 `tests/test-cases.cmake`，
@@ -250,7 +254,8 @@ Debug 和 Release 都要跑；
 EVEX 常用组合：
 
 - `EVEX.NDS.<pp>.<map>:<opc>/r.TFV`：三操作数、第二操作数进 vvvv；
-- `EVEX.NDD.<pp>.<map>:<opc>/N+ib`：立即数移位/旋转，目标进 vvvv；
+- `EVEX.NDD.<pp>.<map>:<opc>/N+ib`：
+  立即数移位/旋转，目标进 vvvv；
 - `EVEX.L0/L1/L2`：操作数宽度不能唯一确定时强制 LL；
   `EVEX.LIG`：标量形式，LL 被硬件忽略，
   编码时恒 0 且不受 `avx512vl` 门控；`EVEX.BC<N>`：

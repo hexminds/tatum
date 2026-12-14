@@ -25,7 +25,8 @@ Windows / Linux / macOS 构建同一份字节。
 
 先读三处，不要展开：
 
-1. [`../README.md`](../README.md) 的「能力」「已知限制」。
+1. [`../README.md`](../README.md) 的「能力」
+   「已知限制」。
 2. [`charter.md`](./charter.md) §1–§3：范围、原则、Non-goals。
 3. [`glossary.md`](./glossary.md)：术语的唯一出处。
 
@@ -85,7 +86,8 @@ python tests/doc_version.py --check
 4. **收尾不是说完就完**：勾 DoD、升版、
    更新 status/log、写交接记录。
 
-详细步骤与例子见 [`onboarding/02-workflow.md`](./onboarding/02-workflow.md)。
+详细步骤与例子见
+[`onboarding/02-workflow.md`](./onboarding/02-workflow.md)。
 
 ## 6. 十条禁区
 

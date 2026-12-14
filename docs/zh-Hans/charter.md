@@ -139,4 +139,5 @@ source_of_truth: true
 - 范围变化 → 改本文件 §2/§3，并在 [`plan/roadmap.md`](plan/roadmap.md) 调整任务组。
 - 不变量变化 → 必须先有 `Accepted` ADR，再改本表。
 - 具体规则与验证命令 → [`AGENTS.md`](../AGENTS.md)。
-- 术语 → [`glossary.md`](glossary.md)；选型理由 → [`technology-selection.md`](technology-selection.md) 与 `adr/`。
+- 术语 → [`glossary.md`](glossary.md)；
+  选型理由 → [`technology-selection.md`](technology-selection.md) 与 `adr/`。

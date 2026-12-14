@@ -43,7 +43,8 @@ source_of_truth: true
 3. 判定变更级别（change-control.md §1）
 4. L2/L3 先补 ADR；L0/L1 可直接开工
 5. **写设计方案 → 建任务卡**（task-card.md §2「设计方案」五要素）；
-   黄区及以上卡 `Confirmed` 后才写实现代码；红区等确认
+   黄区及以上卡 `Confirmed` 后才写实现代码；
+   红区等确认
 6. 实现：先写失败测试（核心代码），再写实现（tdd-policy.md）
 7. 验证：按 `../testing.md` §1.1 的验证矩阵
 8. 收尾：同步文档、写交接记录、报告测试结果（§5）
@@ -57,7 +58,8 @@ source_of_truth: true
 
 阅读分级：
 
-- **必读全文**：[`docs/development-status.md`](../development-status.md)（≤ 20 KB）、`.ai/sessions/` 最新一份（先从 [`INDEX.md`](../../.ai/sessions/INDEX.md) 找）。
+- **必读全文**：[`docs/development-status.md`](../development-status.md)（≤ 20 KB）、
+  `.ai/sessions/` 最新一份（先从 [`INDEX.md`](../../.ai/sessions/INDEX.md) 找）。
 - **按需定位**：[`.ai/handoff-practices.md`](../../.ai/handoff-practices.md)
   按主题给出实操陷阱的「症状 → 判据 → 权威出处」，动构建/测试/编码器/反汇编/对象格式/诊断/前端前只读对应节，
   不整读；[`docs/context-map.md`](../context-map.md)
@@ -169,7 +171,8 @@ grep -n 'avx512' tools/insns.dat | head            # 定位数据行
 每轮结束前必须完成（[`definition-of-done.md`](definition-of-done.md)）：
 
 1. `git diff` 无无关修改。
-2. 按 [`../testing.md`](../testing.md) §1.1 跑完检查；报告格式见 [`definition-of-done.md`](definition-of-done.md) §7。
+2. 按 [`../testing.md`](../testing.md) §1.1 跑完检查；
+   报告格式见 [`definition-of-done.md`](definition-of-done.md) §7。
 3. 生成物已重新生成（涉及时）。
 4. [`docs/development-status.md`](../development-status.md)
    的状态、下一步、未完成事项已更新。
@@ -177,7 +180,8 @@ grep -n 'avx512' tools/insns.dat | head            # 定位数据行
 6. 写 `.ai/sessions/` 交接记录（[`session-handoff.md`](session-handoff.md)）。
 7. 发现并修复的缺陷登记到 [`.ai/bug-log.md`](../../.ai/bug-log.md)；
    NASM 等外部工具自身的缺陷登记到 [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md)。
-8. 触及风险项的，更新 [`plan/risks.md`](../plan/risks.md) 的状态（[`risks.md`](../plan/risks.md) §3）。
+8. 触及风险项的，更新 [`plan/risks.md`](../plan/risks.md)
+   的状态（[`risks.md`](../plan/risks.md) §3）。
 9. 把本轮新增的可复用实操陷阱同步到
    [`.ai/handoff-practices.md`](../../.ai /handoff-practices.md)
    （[`session-handoff.md`](session-handoff.md)
@@ -193,4 +197,5 @@ grep -n 'avx512' tools/insns.dat | head            # 定位数据行
 - 把遗留问题留在聊天里，不写进 status/log。
 - 一次改动顺手重构无关模块。
 - 在 `insns.dat` 里插入数据行时不确认行序（见 ADR-0002）。
-- 默认动作当成已获授权（见 [`notification-protocol.md`](notification-protocol.md) §2）。
+- 默认动作当成已获授权（见
+  [`notification-protocol.md`](notification-protocol.md) §2）。

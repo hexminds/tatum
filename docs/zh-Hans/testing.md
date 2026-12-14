@@ -163,7 +163,8 @@ BUG-015），所以字节差先解码判责，再决定改谁。
 - `CHECK(cond)`：断言条件为真。
 - `CHECK_STR(got, want)`：断言字符串相等。
 - `CHECK_I64(got, want)`：断言整数值相等。
-- `TEST_MAIN()`：生成 `main`，运行 `run_tests()` 并汇总“N checks passed” / “M of N checks failed”。
+- `TEST_MAIN()`：生成 `main`，
+  运行 `run_tests()` 并汇总“N checks passed” / “M of N checks failed”。
 
 每个单元测试可执行文件是单一翻译单元，
 失败时返回非零退出码。

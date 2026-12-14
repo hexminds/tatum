@@ -43,8 +43,12 @@ source_of_truth: true
 一次变更涉及多份文档时，按此顺序更新，
 避免中间状态被误当结论：
 
-1. **代码 / 数据** → 2. **测试** → 3. **生成物**（重新生成）→ 4. **设计文档**（`design-*`、[`high-level-design.md`](../high-level-design.md)）→ 5. **规范**（[`syntax-v0.1.md`](../syntax-v0.1.md)、[`macro-system.md`](../macro-system.md)、[`keywords.md`](../keywords.md)）→
-6. **[`development-status.md`](../development-status.md)**（快照）→ 7. **[`development-log.md`](../development-log.md)**（编年）→ 8. **`.ai/sessions/`**（交接）→ 9. **ADR 索引**（新增 ADR 时）
+1. **代码 / 数据** → 2. **测试** → 3. **生成物**（重新生成）→ 4. **设计文档**
+（`design-*`、[`high-level-design.md`](../high-level-design.md)）→ 5. **规范**
+（[`syntax-v0.1.md`](../syntax-v0.1.md)、[`macro-system.md`](../macro-system.md)、
+[`keywords.md`](../keywords.md)）→ 6. **[`development-status.md`](../development-status.md)**
+（快照）→ 7. **[`development-log.md`](../development-log.md)**（编年）→ 8. **`.ai/sessions/`**
+（交接）→ 9. **ADR 索引**（新增 ADR 时）
 
 理由：规范与设计描述「应该是什么」，
 status/log 描述「实际是什么」；
