@@ -1,44 +1,44 @@
 ---
-title: P20 第十六批：AVX10.1/10.2 FP16/FP8 转换扩展
+title: P20 Batch 16: AVX10.1/10.2 FP16/FP8 conversion extensions
 adr_id: ADR-0136
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
-# ADR-0136 P20 第十六批：AVX10.1/10.2 FP16/FP8 转换扩展
+# ADR-0136 P20 Batch 16: AVX10.1/10.2 FP16/FP8 conversion extensions
 
-- **状态**：Accepted（2026-11-30，用户确认「按全量开工」：26 助记符 / 78 形式，含 `vcvt2ps2phx`）
-- **日期**：2026-11-30
-- **影响范围**：`tools/cpus.dat`（`[isa]` 追加 2 个能力键）、`src/lang_cpu_tables.h`（重新生成）、`tools/insns.dat`（78 个形式）、`tools/xref_access.dat`（26 条）、`src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`docs/keywords.md`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、审计报告、`.ai/sessions/`
-- **相关**：ADR-0133（map 5/6 与能力键）、ADR-0134/0135（FP16 向量与标量转换，本批的直接前序）、ADR-0115 D5（候选补码须另开 ADR/TC）
+- **Status**: Accepted (2026-11-30, user confirmed "proceed at full scope": 26 mnemonics / 78 forms, including `vcvt2ps2phx`)
+- **Date**: 2026-11-30
+- **Scope**: `tools/cpus.dat` (appending 2 capability keys to `[isa]`), `src/lang_cpu_tables.h` (regenerated), `tools/insns.dat` (78 forms), `tools/xref_access.dat` (26 entries), `src/lang_insn_tables.h` (regenerated), `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/keywords.md`, `docs/syntax-v0.1.md`, `docs/design-insn-tables.md`, `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`, audit report, `.ai/sessions/`
+- **Related**: ADR-0133 (map 5/6 and capability keys), ADR-0134/0135 (FP16 vector and scalar conversion, this batch's direct predecessor), ADR-0115 D5 (candidate gap-fill requires a separate ADR/TC)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-AVX512-FP16 的 22 个向量转换（TC-190）、30 个 FMA（TC-191）与 10 个标量转换（TC-192）已落地。审计与 SDM 对照后，FP16 转换族还缺 **AVX10.1/10.2 引入的 26 个助记符 / 78 个形式**：
+AVX512-FP16's 22 vector conversions (TC-190), 30 FMAs (TC-191), and 10 scalar conversions (TC-192) have landed. After auditing and cross-checking against SDM, the FP16 conversion family is still missing **the 26 mnemonics / 78 forms introduced by AVX10.1/10.2**:
 
-1. **AVX10.1 双源 PS→PH**：`vcvt2ps2phx`（3 个形式）。
-2. **AVX10.2 FP8 转换**（13 个助记符 / 39 个形式）：
-   - PH→FP8：`vcvtph2hf8`、`vcvtph2hf8s`、`vcvtph2bf8`、`vcvtph2bf8s`；
-   - 双源 PH→FP8：`vcvt2ph2hf8`、`vcvt2ph2hf8s`、`vcvt2ph2bf8`、`vcvt2ph2bf8s`；
-   - 带偏置：`vcvtbiasph2hf8`、`vcvtbiasph2hf8s`、`vcvtbiasph2bf8`、`vcvtbiasph2bf8s`；
-   - FP8→PH：`vcvthf82ph`。
-3. **AVX10.2 饱和整数转换**（12 个助记符 / 36 个形式）：
-   - PH→int8：`vcvtph2ibs`、`vcvtph2iubs`、`vcvttph2ibs`、`vcvttph2iubs`；
-   - PS→int8：`vcvtps2ibs`、`vcvtps2iubs`、`vcvttps2ibs`、`vcvttps2iubs`；
-   - BF16→int8：`vcvtbf162ibs`、`vcvtbf162iubs`、`vcvttbf162ibs`、`vcvttbf162iubs`。
+1. **AVX10.1 two-source PS→PH**: `vcvt2ps2phx` (3 forms).
+2. **AVX10.2 FP8 conversion** (13 mnemonics / 39 forms):
+   - PH→FP8: `vcvtph2hf8`, `vcvtph2hf8s`, `vcvtph2bf8`, `vcvtph2bf8s`;
+   - two-source PH→FP8: `vcvt2ph2hf8`, `vcvt2ph2hf8s`, `vcvt2ph2bf8`, `vcvt2ph2bf8s`;
+   - with bias: `vcvtbiasph2hf8`, `vcvtbiasph2hf8s`, `vcvtbiasph2bf8`, `vcvtbiasph2bf8s`;
+   - FP8→PH: `vcvthf82ph`.
+3. **AVX10.2 saturating integer conversion** (12 mnemonics / 36 forms):
+   - PH→int8: `vcvtph2ibs`, `vcvtph2iubs`, `vcvttph2ibs`, `vcvttph2iubs`;
+   - PS→int8: `vcvtps2ibs`, `vcvtps2iubs`, `vcvttps2ibs`, `vcvttps2iubs`;
+   - BF16→int8: `vcvtbf162ibs`, `vcvtbf162iubs`, `vcvttbf162ibs`, `vcvttbf162iubs`.
 
-这批与既有 FP16 转换的关键差别：
+The key differences from the existing FP16 conversions:
 
-- **新增 CPUID 门控**：AVX10.2 指令不能挂在 `avx512fp16` 上（Sapphire Rapids 没有这些指令），必须新增版本化能力键；
-- **目的/源宽度不再对称**：FP8 转换收窄一半（xmm→xmm 低半、xmm→xmm 等），`vcvthf82ph` 加宽一半；
-- **`iced-x86` 1.22 无法解码任何 AVX10.2 字节**（实测全部 `(bad)`），本批的逐字节核对只能以 NASM 3.02 + SDM 为准，这是本批的已知验证限制。
+- **New CPUID gating**: AVX10.2 instructions cannot be attached to `avx512fp16` (Sapphire Rapids does not have these instructions), so a versioned capability key must be added;
+- **Destination/source widths are no longer symmetric**: FP8 conversion narrows by half (xmm→xmm lower half, xmm→xmm, etc.), `vcvthf82ph` widens by half;
+- **`iced-x86` 1.22 cannot decode any AVX10.2 bytes** (all measured `(bad)`), so this batch's byte-for-byte check can only use NASM 3.02 + SDM as the basis; this is a known verification limitation of this batch.
 
-实测基线：NASM 3.02、`bits 64`。典型字节：
+Measured baseline: NASM 3.02, `bits 64`. Typical bytes:
 
-| 源码 | 字节 | EVEX 字段 |
+| Source | Bytes | EVEX fields |
 | --- | --- | --- |
 | `vcvt2ps2phx xmm0, xmm1, xmm2` | `62 F2 75 08 67 C2` | `NDS.66.0F38.W0 67 /r` |
 | `vcvthf82ph xmm0, xmm1` | `62 F5 7F 08 1E C1` | `F2.M5.W0 1E /r` |
@@ -47,99 +47,99 @@ AVX512-FP16 的 22 个向量转换（TC-190）、30 个 FMA（TC-191）与 10 �
 | `vcvt2ph2hf8 xmm0, xmm1, xmm2` | `62 F5 77 08 18 C2` | `NDS.F2.M5.W0 18 /r` |
 | `vcvtbiasph2hf8 xmm0, xmm1, xmm2` | `62 F5 74 08 18 C2` | `NDS.NP.M5.W0 18 /r` |
 | `vcvtph2ibs xmm0, xmm1` | `62 F5 7C 08 69 C1` | `NP.M5.W0 69 /r` |
-| `vcvtps2ibs zmm0, zmm1, {rn-sae}` | `62 F5 7D 18 69 C1` | `66.M5.W0 69 /r`（ER） |
-| `vcvttph2ibs zmm0, zmm1, {sae}` | `62 F5 7C 18 68 C1` | `NP.M5.W0 68 /r`（SAE） |
-| `vcvtbf162ibs zmm0, zmm1` | `62 F5 7F 48 69 C1` | `F2.M5.W0 69 /r`（无装饰符） |
+| `vcvtps2ibs zmm0, zmm1, {rn-sae}` | `62 F5 7D 18 69 C1` | `66.M5.W0 69 /r` (ER) |
+| `vcvttph2ibs zmm0, zmm1, {sae}` | `62 F5 7C 18 68 C1` | `NP.M5.W0 68 /r` (SAE) |
+| `vcvtbf162ibs zmm0, zmm1` | `62 F5 7F 48 69 C1` | `F2.M5.W0 69 /r` (no decorator) |
 
-## 2. 决策
+## 2. Decision
 
-### D1 能力键：版本化 `avx10-1` / `avx10-2`
+### D1 Capability keys: versioned `avx10-1` / `avx10-2`
 
-`tools/cpus.dat` 的 `[isa]` **末尾追加**（位序即声明顺序，不能插入）：
+Append to the **end** of `tools/cpus.dat`'s `[isa]` (bit order is declaration order, cannot be inserted in the middle):
 
 ```
 avx10-1  AVX10.1  avx512f,avx512vl  ortho  64
 avx10-2  AVX10.2  avx10-1           ortho  64
 ```
 
-- `avx10-1` 的父级取 `avx512f,avx512vl`：AVX10.1 在 128/256 位提供 AVX-512 指令集，本批的 L0/L1 形式不应再额外要求 `avx512vl`；512 位形式由 `avx512f` 放行。
-- `avx10-2` 以 `avx10-1` 为父：CPUID 报的是版本号，版本 2 必须包含版本 1 的能力。
-- **模型简化**：SDM 的 AVX10 512 位支持是可选项（由 CPUID 另报），本项目用布尔键无法表达「AVX10.1 但无 512 位」；本批按「有键即可用 512 位」处理，并在 `keywords.md` 写明。若未来需要精确建模，另开 ADR 增加 `avx10-1-512` 之类的键。
-- 键 id 用 `avx10-1`/`avx10-2`（定义只允许小写字母、数字与 `-`）；用户在 `cpu` 行可写 `avx10.1`/`avx10.2`，比较时忽略 `.`/`-`/`_`，两者等价。
-- `[isa]` 71 → **73**；不新增 CPU 型号预设（Granite Rapids / Diamond Rapids 的 AVX10 版本与 512 位支持未在本仓库核实，避免写入错误型号能力）。`--show-config` 的 Golden 不受影响（它只输出预处理配置）。
+- `avx10-1`'s parent is `avx512f,avx512vl`: AVX10.1 provides the AVX-512 instruction set at 128/256-bit, so this batch's L0/L1 forms should not additionally require `avx512vl`; the 512-bit forms are released by `avx512f`.
+- `avx10-2` has `avx10-1` as its parent: CPUID reports a version number, and version 2 must include version 1's capabilities.
+- **Model simplification**: SDM's AVX10 512-bit support is optional (reported separately by CPUID), and this project's boolean key cannot express "AVX10.1 without 512-bit"; this batch treats it as "the key grants 512-bit", and documents this in `keywords.md`. If precise modeling is needed later, open a separate ADR to add keys like `avx10-1-512`.
+- The key ids use `avx10-1`/`avx10-2` (definitions allow only lowercase letters, digits, and `-`); users may write `avx10.1`/`avx10.2` in a `cpu` line, and `.`/`-`/`_` are ignored in comparison, making the two equivalent.
+- `[isa]` 71 → **73**; no new CPU model presets (Granite Rapids / Diamond Rapids' AVX10 version and 512-bit support are not verified in this repo, avoid writing wrong model capabilities). `--show-config`'s Golden is unaffected (it only outputs preprocessed config).
 
-### D2 数据行（26 个助记符 / 78 个形式）
+### D2 Data rows (26 mnemonics / 78 forms)
 
-每条助记符按 L0/L1/L2 三行，寄存器与内存共用一行（内存宽度写在类型词里）。除注明外都是 W0、允许掩码（不加 `NM`）、无广播。
+Each mnemonic uses three L0/L1/L2 rows; register and memory share one row (the memory width is written in the type word). Unless otherwise noted, all are W0, allow masking (no `NM`), and have no broadcast.
 
-| 助记符 | 操作数（L0 / L1 / L2） | 编码 | 元组 | 装饰符 | 键 |
+| Mnemonic | Operand (L0 / L1 / L2) | Encoding | Tuple | Decorator | Key |
 | --- | --- | --- | --- | --- | --- |
-| `vcvt2ps2phx` | `xmm,xmm,xmm/m128` / `ymm,ymm,ymm/m256` / `zmm,zmm,zmm/m512` | `NDS.66.0F38:67` | T16/T32/T64 | 无 | avx10-1 |
-| `vcvthf82ph` | `xmm,xmm/m64` / `ymm,xmm/m128` / `zmm,ymm/m256` | `F2.M5:1E` | T8/T16/T32 | 无 | avx10-2 |
-| `vcvtph2hf8` | `xmm,xmm/m128` / `xmm,ymm/m256` / `ymm,zmm/m512` | `F3.M5:18` | T16/T32/T64 | 无 | avx10-2 |
-| `vcvtph2hf8s` | 同上 | `F3.M5:1B` | 同上 | 无 | avx10-2 |
-| `vcvtph2bf8` | 同上 | `F3.0F38:74` | 同上 | 无 | avx10-2 |
-| `vcvtph2bf8s` | 同上 | `F3.M5:74` | 同上 | 无 | avx10-2 |
-| `vcvt2ph2hf8` | `xmm,xmm,xmm/m128` / `ymm,ymm,ymm/m256` / `zmm,zmm,zmm/m512` | `NDS.F2.M5:18` | T16/T32/T64 | 无 | avx10-2 |
-| `vcvt2ph2hf8s` | 同上 | `NDS.F2.M5:1B` | 同上 | 无 | avx10-2 |
-| `vcvt2ph2bf8` | 同上 | `NDS.F2.0F38:74` | 同上 | 无 | avx10-2 |
-| `vcvt2ph2bf8s` | 同上 | `NDS.F2.M5:74` | 同上 | 无 | avx10-2 |
-| `vcvtbiasph2hf8` | 同上 | `NDS.NP.M5:18` | 同上 | 无 | avx10-2 |
-| `vcvtbiasph2hf8s` | 同上 | `NDS.NP.M5:1B` | 同上 | 无 | avx10-2 |
-| `vcvtbiasph2bf8` | 同上 | `NDS.NP.0F38:74` | 同上 | 无 | avx10-2 |
-| `vcvtbiasph2bf8s` | 同上 | `NDS.NP.M5:74` | 同上 | 无 | avx10-2 |
-| `vcvtph2ibs` | `xmm,xmm/m128` / `ymm,ymm/m256` / `zmm,zmm/m512` | `NP.M5:69` | T16/T32/T64 | L2 加 `ER` | avx10-2 |
-| `vcvtph2iubs` | 同上 | `NP.M5:6B` | 同上 | L2 加 `ER` | avx10-2 |
-| `vcvttph2ibs` | 同上 | `NP.M5:68` | 同上 | L2 加 `SAE` | avx10-2 |
-| `vcvttph2iubs` | 同上 | `NP.M5:6A` | 同上 | L2 加 `SAE` | avx10-2 |
-| `vcvtps2ibs` | 同上 | `66.M5:69` | 同上 | L2 加 `ER` | avx10-2 |
-| `vcvtps2iubs` | 同上 | `66.M5:6B` | 同上 | L2 加 `ER` | avx10-2 |
-| `vcvttps2ibs` | 同上 | `66.M5:68` | 同上 | L2 加 `SAE` | avx10-2 |
-| `vcvttps2iubs` | 同上 | `66.M5:6A` | 同上 | L2 加 `SAE` | avx10-2 |
-| `vcvtbf162ibs` | 同上 | `F2.M5:69` | 同上 | 无 | avx10-2 |
-| `vcvtbf162iubs` | 同上 | `F2.M5:6B` | 同上 | 无 | avx10-2 |
-| `vcvttbf162ibs` | 同上 | `F2.M5:68` | 同上 | 无 | avx10-2 |
-| `vcvttbf162iubs` | 同上 | `F2.M5:6A` | 同上 | 无 | avx10-2 |
+| `vcvt2ps2phx` | `xmm,xmm,xmm/m128` / `ymm,ymm,ymm/m256` / `zmm,zmm,zmm/m512` | `NDS.66.0F38:67` | T16/T32/T64 | none | avx10-1 |
+| `vcvthf82ph` | `xmm,xmm/m64` / `ymm,xmm/m128` / `zmm,ymm/m256` | `F2.M5:1E` | T8/T16/T32 | none | avx10-2 |
+| `vcvtph2hf8` | `xmm,xmm/m128` / `xmm,ymm/m256` / `ymm,zmm/m512` | `F3.M5:18` | T16/T32/T64 | none | avx10-2 |
+| `vcvtph2hf8s` | same as left | `F3.M5:1B` | same as left | none | avx10-2 |
+| `vcvtph2bf8` | same as left | `F3.0F38:74` | same as left | none | avx10-2 |
+| `vcvtph2bf8s` | same as left | `F3.M5:74` | same as left | none | avx10-2 |
+| `vcvt2ph2hf8` | `xmm,xmm,xmm/m128` / `ymm,ymm,ymm/m256` / `zmm,zmm,zmm/m512` | `NDS.F2.M5:18` | T16/T32/T64 | none | avx10-2 |
+| `vcvt2ph2hf8s` | same as left | `NDS.F2.M5:1B` | same as left | none | avx10-2 |
+| `vcvt2ph2bf8` | same as left | `NDS.F2.0F38:74` | same as left | none | avx10-2 |
+| `vcvt2ph2bf8s` | same as left | `NDS.F2.M5:74` | same as left | none | avx10-2 |
+| `vcvtbiasph2hf8` | same as left | `NDS.NP.M5:18` | same as left | none | avx10-2 |
+| `vcvtbiasph2hf8s` | same as left | `NDS.NP.M5:1B` | same as left | none | avx10-2 |
+| `vcvtbiasph2bf8` | same as left | `NDS.NP.0F38:74` | same as left | none | avx10-2 |
+| `vcvtbiasph2bf8s` | same as left | `NDS.NP.M5:74` | same as left | none | avx10-2 |
+| `vcvtph2ibs` | `xmm,xmm/m128` / `ymm,ymm/m256` / `zmm,zmm/m512` | `NP.M5:69` | T16/T32/T64 | L2 adds `ER` | avx10-2 |
+| `vcvtph2iubs` | same as left | `NP.M5:6B` | same as left | L2 adds `ER` | avx10-2 |
+| `vcvttph2ibs` | same as left | `NP.M5:68` | same as left | L2 adds `SAE` | avx10-2 |
+| `vcvttph2iubs` | same as left | `NP.M5:6A` | same as left | L2 adds `SAE` | avx10-2 |
+| `vcvtps2ibs` | same as left | `66.M5:69` | same as left | L2 adds `ER` | avx10-2 |
+| `vcvtps2iubs` | same as left | `66.M5:6B` | same as left | L2 adds `ER` | avx10-2 |
+| `vcvttps2ibs` | same as left | `66.M5:68` | same as left | L2 adds `SAE` | avx10-2 |
+| `vcvttps2iubs` | same as left | `66.M5:6A` | same as left | L2 adds `SAE` | avx10-2 |
+| `vcvtbf162ibs` | same as left | `F2.M5:69` | same as left | none | avx10-2 |
+| `vcvtbf162iubs` | same as left | `F2.M5:6B` | same as left | none | avx10-2 |
+| `vcvttbf162ibs` | same as left | `F2.M5:68` | same as left | none | avx10-2 |
+| `vcvttbf162iubs` | same as left | `F2.M5:6A` | same as left | none | avx10-2 |
 
-- **NDS 只用于双源形式**：`vcvt2ps2phx`、`vcvt2ph2*`、`vcvtbiasph2*` 的第二个源经 `vvvv`；单源转换与饱和转换没有 `vvvv` 源。
-- **FP8 转换无 ER/SAE**：NASM 3.02 对 512 位寄存器形式加 `{sae}` 或 `{rn-sae}` 全部拒绝；只有掩码。
-- **饱和转换的装饰符只落在 L2 寄存器行**：`vcvt*`（非截断）用 `ER`，`vcvtt*`（截断）用 `SAE`；BF16 饱和转换两者都拒绝，数据行不加任何装饰符。内存源与 L0/L1 形式不接受装饰符（沿用既有规则）。
-- **元组按内存一侧的实际宽度**：`vcvthf82ph` 源为 8/16/32 字节，用 T8/T16/T32；其余转换源为完整向量，用 T16/T32/T64。
-- 全部 `min_bits 64`；不新增类型词（`xmm/m64`、`xmm/m128`、`ymm/m128`、`ymm/m256`、`zmm/m512` 均已存在）、不新增 `BC` 标记。
+- **NDS is only used for two-source forms**: `vcvt2ps2phx`, `vcvt2ph2*`, `vcvtbiasph2*` pass the second source through `vvvv`; single-source conversions and saturating conversions have no `vvvv` source.
+- **FP8 conversion has no ER/SAE**: NASM 3.02 rejects all `{sae}` or `{rn-sae}` on 512-bit register forms; only masking.
+- **Saturating conversion decorators only fall on the L2 register row**: `vcvt*` (non-truncating) uses `ER`, `vcvtt*` (truncating) uses `SAE`; BF16 saturating conversion rejects both, so the data rows carry no decorator. Memory sources and L0/L1 forms do not accept decorators (following the existing rule).
+- **Tuple follows the memory side's actual width**: `vcvthf82ph`'s source is 8/16/32 bytes, using T8/T16/T32; the other conversions' source is the full vector, using T16/T32/T64.
+- All `min_bits 64`; no new type word (the `xmm/m64`, `xmm/m128`, `ymm/m128`, `ymm/m256`, `zmm/m512` all already exist), no new `BC` mark.
 
-### D3 访存分类与生成物
+### D3 Memory-access classification and generated artifacts
 
-`tools/xref_access.dat` 追加 26 条：`vcvthf82ph` 为 `- r`，其余为 `- - r`。重新生成 `src/lang_cpu_tables.h` 与 `src/lang_insn_tables.h`，不手改生成物。
+Append 26 entries to `tools/xref_access.dat`: `vcvthf82ph` is `- r`, the rest are `- - r`. Regenerate `src/lang_cpu_tables.h` and `src/lang_insn_tables.h`, do not hand-edit the generated artifacts.
 
-### D4 验证限制与判据
+### D4 Verification limitation and criteria
 
-- **`iced-x86` 1.22 无法解码 AVX10.2**：26 个助记符的典型字节全部落入 `(bad)`。本批不把 iced 作为判据；逐字节核对以 **NASM 3.02 实测字节 + SDM 的 EVEX 字段表** 为准，并在任务卡与日志中明确记录这一限制。既有 `iced_check_8086` 只覆盖 8086，不受影响。
-- `nasm_syntax_matrix`：每个助记符至少 1 条寄存器/内存代表，约 30 条；NASM 接受者全部 `same`。
-- `test_lang_asm`：78 个形式各至少一条期望字节；掩码、L0/L1/L2、ER/SAE 正反例、内存源拒绝装饰符、`cpu avx10-1` 不可编 AVX10.2、`cpu avx10-2` 可编 `vcvt2ps2phx`、`avx512fp16`/`sapphirerapids` 拒绝全部新指令。
-- `test_lang_disasm`：26 个助记符各至少一条 DecCase（覆盖宽度与装饰符代表）+ 整段往返。
-- `check_insn_tables.py`、审计 `--check`、Debug/Release CTest 全绿、构建零 warning。
+- **`iced-x86` 1.22 cannot decode AVX10.2**: all 26 mnemonics' typical bytes fall into `(bad)`. This batch does not use iced as a criterion; the byte-for-byte check uses **NASM 3.02 measured bytes + SDM's EVEX field table** as the basis, and this limitation is recorded explicitly in the task card and log. The existing `iced_check_8086` only covers 8086 and is unaffected.
+- `nasm_syntax_matrix`: at least 1 register/memory representative per mnemonic, about 30 entries; everything NASM accepts is `same`.
+- `test_lang_asm`: each of the 78 forms has at least one expected-byte case; masking, L0/L1/L2, ER/SAE positive/negative cases, memory source rejecting decorators, `cpu avx10-1` cannot encode AVX10.2, `cpu avx10-2` can encode `vcvt2ps2phx`, `avx512fp16`/`sapphirerapids` reject all new instructions.
+- `test_lang_disasm`: each of the 26 mnemonics has at least one DecCase (covering width and decorator representatives) + full-segment round-trip.
+- `check_insn_tables.py`, audit `--check`, Debug/Release CTest all green, build with zero warnings.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and reasons for rejection
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 复用 `avx512fp16`/`avx512bf16` 门控 | Sapphire Rapids 没有 AVX10.2 指令；复用会让错误 CPU 编出非法字节 |
-| 只加一个 `avx10-2` 键，`vcvt2ps2phx` 也挂它 | `vcvt2ps2phx` 属 AVX10.1；统一会拒绝合法的 AVX10.1 CPU |
-| `avx10-1` 父级留空，靠核心代码豁免宽度检查 | 需要改编码器的 `avx512vl` 判定，属核心行为改动；数据侧父级并集已能表达 |
-| 给 `avx10-1` 增加「512 位可选」第三态 | 现有能力掩码是布尔；三态需要改生成物契约与 `cpu` 语义，收益不足 |
-| 新增 `graniterapids`/`diamondrapids` 型号 | 本仓库尚未核实两代产品的 AVX10 版本与 512 位支持，写错型号能力比不写更糟 |
-| 用 iced 1.22 作为第二判据 | 实测全部 `(bad)`；强行使用会得到假阴性 |
+| Reuse `avx512fp16`/`avx512bf16` gating | Sapphire Rapids does not have AVX10.2 instructions; reuse would make the wrong CPU encode illegal bytes |
+| Add only one `avx10-2` key, and attach `vcvt2ps2phx` to it too | `vcvt2ps2phx` belongs to AVX10.1; unifying would reject a legal AVX10.1 CPU |
+| Leave `avx10-1`'s parent empty, relying on core code to exempt the width check | Requires changing the encoder's `avx512vl` judgment, a core behavior change; the data-side parent union can already express it |
+| Give `avx10-1` a third "512-bit optional" state | The existing capability mask is boolean; a third state requires changing the generated artifact contract and `cpu` semantics, insufficient benefit |
+| Add `graniterapids`/`diamondrapids` models | This repo has not yet verified the two generations' AVX10 version and 512-bit support; writing wrong model capabilities is worse than not writing |
+| Use iced 1.22 as the second criterion | All measured `(bad)`; forcing it yields false negatives |
 
-## 4. 负面后果
+## 4. Consequences
 
-- 新增 2 个能力键后，`[isa]` 掩码位序变化；任何外部依赖 `CPU_FEAT_*` 数值的代码都需要重新生成，而不是假设旧值不变。
-- AVX10 的 512 位可选性在本项目被简化为「有键即可」，可能与个别只支持 256 位的 AVX10.1 实现不一致；文档需写明这是已知近似。
-- 本批缺少 iced 交叉验证，字节正确性主要依赖 NASM 3.02；若 NASM 自身有 AVX10.2 编码缺陷，单测会把它固化为期望（需在复审触发条件里跟踪）。
-- 26 个新助记符主要是专用场景，普通用户几乎不会用到，但指令表与审计报告会继续变长。
+- After adding 2 capability keys, the `[isa]` mask bit order changes; any external code depending on `CPU_FEAT_*` numeric values must be regenerated instead of assuming the old values are unchanged.
+- AVX10's 512-bit optionality is simplified in this project to "the key grants it", which may be inconsistent with individual AVX10.1 implementations that only support 256-bit; the docs must state this is a known approximation.
+- This batch lacks iced cross-validation, and byte correctness mainly relies on NASM 3.02; if NASM itself has AVX10.2 encoding defects, unit tests will freeze them as expectations (must be tracked in the review triggers).
+- The 26 new mnemonics are mostly specialized scenarios that ordinary users will hardly use, but the instruction table and audit report will keep growing.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- `iced-x86` 升级并覆盖 AVX10.2：把 26 个助记符的典型字节补进 iced 交叉核对，若与 NASM 不一致按 BUG 流程处理。
-- NASM 3.02 之后对 AVX10.2 FP8/饱和转换的字节或语法发生变化。
-- SDM 修订 AVX10.1/10.2 的 CPUID 版本语义或 512 位可选性。
-- 审计模板新增本批覆盖形态，候选计数变化。
+- `iced-x86` upgrades and covers AVX10.2: add the 26 mnemonics' typical bytes into the iced cross-check, and handle per the BUG process if inconsistent with NASM.
+- NASM after 3.02 changes the bytes or syntax of AVX10.2 FP8/saturating conversion.
+- SDM revises AVX10.1/10.2's CPUID version semantics or 512-bit optionality.
+- The audit template adds coverage shapes of this batch, changing candidate counts.

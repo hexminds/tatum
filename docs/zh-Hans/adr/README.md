@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.184
+version: 1.185
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -176,16 +176,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0127](0127-change-level-glossary.md) | Change-level terms into the glossary | Accepted | [摘要](digests/0101-0150.md#adr-0127) |
 | [ADR-0128](0128-roles-and-process-glossary.md) | Document role model and process glossary | Accepted | [摘要](digests/0101-0150.md#adr-0128) |
 | [ADR-0129](0129-avx512-integer-gap.md) | AVX-512 integer gap-fill (VNNI, VBMI2, BITALG/VPOPCNTDQ, DQ bit-logic, and vpermw) | Accepted | [摘要](digests/0101-0150.md#adr-0129) |
-| [ADR-0130](0130-avx512-fp-gap.md) | AVX-512 浮点补口（vinsert/vextra… | Accepted | [摘要](digests/0101-0150.md#adr-0130) |
-| [ADR-0131](0131-avx512-scalar-fp-gap.md) | AVX-512 标量浮点补口（vfixupimmss/… | Accepted | [摘要](digests/0101-0150.md#adr-0131) |
-| [ADR-0132](0132-vround-and-unsigned-convert.md) | P20 第十二批补口：VEX 修约（vroundss/… | Accepted | [摘要](digests/0101-0150.md#adr-0132) |
-| [ADR-0133](0133-avx10-fp16-bf16-map5-6.md) | P20 第十三批：EVEX map 5/6 地基与 A… | Accepted | [摘要](digests/0101-0150.md#adr-0133) |
-| [ADR-0134](0134-avx10-fp16-convert-fma.md) | P20 第十四批：AVX512-FP16 向量转换与 … | Accepted | [摘要](digests/0101-0150.md#adr-0134) |
-| [ADR-0135](0135-avx10-fp16-scalar-convert.md) | P20 第十五批：AVX512-FP16 标量转换 | Accepted | [摘要](digests/0101-0150.md#adr-0135) |
-| [ADR-0136](0136-avx10-fp8-saturating-convert.md) | P20 第十六批：AVX10.1/10.2 FP16/… | Accepted | [摘要](digests/0101-0150.md#adr-0136) |
-| [ADR-0137](0137-avx512-bf16-convert-ne-convert.md) | P20 第十七批：AVX512-BF16 转换与 AV… | Accepted | [摘要](digests/0101-0150.md#adr-0137) |
-| [ADR-0138](0138-avx10-2-nonconvert-fp.md) | P20 第十八批：AVX10.2 浮点非转换专用项 | Accepted | [摘要](digests/0101-0150.md#adr-0138) |
-| [ADR-0139](0139-avx10-2-vnni-media.md) | P20 第十九批：AVX10.2 整数 VNNI 与媒… | Accepted | [摘要](digests/0101-0150.md#adr-0139) |
+| [ADR-0130](0130-avx512-fp-gap.md) | AVX-512 floating-point gap-fill (vinsert/vextract lane family, vfixupimmps/pd, scalar vrcp14/vrsqrt14) | Accepted | [摘要](digests/0101-0150.md#adr-0130) |
+| [ADR-0131](0131-avx512-scalar-fp-gap.md) | AVX-512 scalar floating-point gap-fill (vfixupimmss/sd, vfpclassss/sd, vgetmantss/sd) and vrcp28sd/vrsqrt28sd tuple correction | Accepted | [摘要](digests/0101-0150.md#adr-0131) |
+| [ADR-0132](0132-vround-and-unsigned-convert.md) | P20 Batch 12 gap-fill: VEX rounding (vroundss/sd, vroundps/pd) and EVEX unsigned conversion (vcvt{t,}{ss,sd}2usi) | Accepted | [摘要](digests/0101-0150.md#adr-0132) |
+| [ADR-0133](0133-avx10-fp16-bf16-map5-6.md) | P20 Batch 13: EVEX map 5/6 foundation and AVX10 FP16/BF16 basic arithmetic | Accepted | [摘要](digests/0101-0150.md#adr-0133) |
+| [ADR-0134](0134-avx10-fp16-convert-fma.md) | P20 Batch 14: AVX512-FP16 vector conversion and FMA family | Accepted | [摘要](digests/0101-0150.md#adr-0134) |
+| [ADR-0135](0135-avx10-fp16-scalar-convert.md) | P20 Batch 15: AVX512-FP16 scalar conversion | Accepted | [摘要](digests/0101-0150.md#adr-0135) |
+| [ADR-0136](0136-avx10-fp8-saturating-convert.md) | P20 Batch 16: AVX10.1/10.2 FP16/FP8 conversion extensions | Accepted | [摘要](digests/0101-0150.md#adr-0136) |
+| [ADR-0137](0137-avx512-bf16-convert-ne-convert.md) | P20 Batch 17: AVX512-BF16 conversion and AVX-NE-CONVERT | Accepted | [摘要](digests/0101-0150.md#adr-0137) |
+| [ADR-0138](0138-avx10-2-nonconvert-fp.md) | P20 Batch 18: AVX10.2 floating-point non-conversion items | Accepted | [摘要](digests/0101-0150.md#adr-0138) |
+| [ADR-0139](0139-avx10-2-vnni-media.md) | P20 Batch 19: AVX10.2 integer VNNI and media instructions | Accepted | [摘要](digests/0101-0150.md#adr-0139) |
 | [ADR-0140](0140-avx512-fp16-nonconvert-leftovers.md) | P20 第二十批：AVX-512 FP16 遗留非转换… | Accepted | [摘要](digests/0101-0150.md#adr-0140) |
 | [ADR-0141](0141-hint-nop-family.md) | P20 第二十一批：HINT_NOP 保留多字节 NO… | Accepted | [摘要](digests/0101-0150.md#adr-0141) |
 | [ADR-0142](0142-xsave64-movrs-prefetch-small.md) | P20 第二十二批：XSAVE64 遗留与 MOVRS… | Accepted | [摘要](digests/0101-0150.md#adr-0142) |

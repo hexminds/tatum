@@ -1,78 +1,78 @@
 ---
-title: P20 第十二批补口：VEX 修约（vroundss/sd、vroundps/pd）与 EVEX 无符号转换（vcvt{t,}{ss,sd}2usi）
+title: P20 Batch 12 gap-fill: VEX rounding (vroundss/sd, vroundps/pd) and EVEX unsigned conversion (vcvt{t,}{ss,sd}2usi)
 adr_id: ADR-0132
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
-# ADR-0132 VEX 修约与 EVEX 无符号转换补口
+# ADR-0132 VEX rounding and EVEX unsigned conversion gap-fill
 
-- **状态**：Accepted（2026-11-30，用户在方案确认卡片上选定「确认并开始实现」）
-- **日期**：2026-11-30
-- **影响范围**：`tools/insns.dat`（12 行新增）、`tools/xref_access.dat`（8 条访存分类）、`src/lang_insn_tables.h`（生成物）、`tests/compare_nasm/nasm_syntax_matrix.py`、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`.ai/bug-log.md`（BUG-038）、`docs/design-insn-tables.md`、审计报告（`--check`）
-- **相关**：ADR-0131（上一批）、ADR-0129（整数补口）、ADR-0115 D5（补码须另开 ADR/TC）、ADR-0074 D3（省略中位操作数）、ADR-0053（汇编与反汇编共用数据表）
+- **Status**: Accepted (2026-11-30, user selected "confirm and start implementation" on the plan-confirmation card)
+- **Date**: 2026-11-30
+- **Scope**: `tools/insns.dat` (12 new rows), `tools/xref_access.dat` (8 memory-access classifications), `src/lang_insn_tables.h` (generated artifact), `tests/compare_nasm/nasm_syntax_matrix.py`, `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`, `.ai/bug-log.md` (BUG-038), `docs/design-insn-tables.md`, audit report (`--check`)
+- **Related**: ADR-0131 (previous batch), ADR-0129 (integer gap-fill), ADR-0115 D5 (gap-fill requires a separate ADR/TC), ADR-0074 D3 (omitted middle operand), ADR-0053 (assembler and disassembler share the data table)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-P20 第十一批（TC-187 / ADR-0131）之后，审计报告 `comparison/nasm-insn-coverage-audit-2026-11.md` 仍是两侧成功 1019、候选 259、「未定」599。本批处理两类**表内零命中**的标量浮点形态：
+After the P20 eleventh batch (TC-187 / ADR-0131), the audit report `comparison/nasm-insn-coverage-audit-2026-11.md` still has both sides succeed 1019, candidates 259, "undetermined" 599. This batch handles two kinds of **zero-hit** scalar floating-point shapes in the table:
 
-| 族 | 现状 | 缺口 |
+| Family | Current state | Gap |
 | --- | --- | --- |
-| SSE4.1 修约 `roundss/sd` | 仅有 `SSE.66.0F3A:0A/0B` 三操作数行 | VEX（AVX1）四操作数 `vroundss/sd` 全缺 |
-| SSE4.1 修约 `roundps/pd` | 仅有 SSE 行 | VEX 的 `vroundps/pd`（xmm/ymm）全缺 |
-| 有符号转换 `vcvt{,tt}{ss,sd}2si` | VEX + EVEX 已在表内 | **无符号**目的 `vcvt{,tt}{ss,sd}2usi` 全缺 |
+| SSE4.1 rounding `roundss/sd` | Only the `SSE.66.0F3A:0A/0B` three-operand rows | The VEX (AVX1) four-operand `vroundss/sd` fully missing |
+| SSE4.1 rounding `roundps/pd` | Only the SSE rows | The VEX `vroundps/pd` (xmm/ymm) fully missing |
+| Signed conversion `vcvt{,tt}{ss,sd}2si` | VEX + EVEX already in the table | The **unsigned** destination `vcvt{,tt}{ss,sd}2usi` fully missing |
 
-`vround*` 不在审计候选里（模板 `xmm0, [eax], 1` 对四操作数/三操作数 +imm8 形态不成立，NASM 也拒收），属「未定」；`vcvt{ss,sd}2usi` 与截断形式在候选里各有 1 条模板写法。ADR-0131 D7 已把这两族留给后续批次。
+`vround*` is not in the audit candidates (the template `xmm0, [eax], 1` does not hold for the four-operand/three-operand +imm8 shapes, and NASM also rejects them), so it is "undetermined"; `vcvt{ss,sd}2usi` and the truncating forms each have 1 template syntax in the candidates. ADR-0131 D7 has already left these two families to later batches.
 
-NASM 3.02 与 iced-x86 的实测字节（`bits 64`）：
+Measured bytes from NASM 3.02 and iced-x86 (`bits 64`):
 
-| 源码 | NASM 3.02 字节 | iced-x86 回读 |
+| Source | NASM 3.02 bytes | iced-x86 readback |
 | --- | --- | --- |
-| `vroundss xmm0, xmm1, xmm2, 3` | `C4 E3 71 0A C2 03` | 同名回读 |
-| `vroundss xmm0, xmm1, [rax+4], 3` | `C4 E3 71 0A 40 04 03` | 同左 |
-| `vroundss xmm0, xmm1, [rax+0x40], 3` | `C4 E3 71 0A 40 40 03` | 同左 |
-| `vroundsd xmm0, xmm1, xmm2, 3` | `C4 E3 71 0B C2 03` | 同左 |
-| `vroundsd xmm0, xmm1, [rax+8], 3` | `C4 E3 71 0B 40 08 03` | 同左 |
-| `vroundps xmm0, xmm1, 3` | `C4 E3 79 08 C1 03` | 同左 |
-| `vroundps ymm0, ymm1, 3` | `C4 E3 7D 08 C1 03` | 同左 |
-| `vroundpd xmm0, xmm1, 3` | `C4 E3 79 09 C1 03` | 同左 |
-| `vroundpd ymm0, ymm1, 3` | `C4 E3 7D 09 C1 03` | 同左 |
-| `vroundss xmm15, xmm14, xmm13, 7` | `C4 43 09 0A FD 07` | 同左 |
-| `vcvtss2usi eax, xmm0` | `62 F1 7E 08 79 C0` | 同左 |
-| `vcvtss2usi rax, xmm0` | `62 F1 FE 08 79 C0` | 同左 |
-| `vcvtss2usi eax, [rax+4]` | `62 F1 7E 08 79 40 01` | 同左 |
-| `vcvtss2usi eax, [rax+0x40]` | `62 F1 7E 08 79 40 10` | 同左 |
-| `vcvtsd2usi eax, xmm0` | `62 F1 7F 08 79 C0` | 同左 |
-| `vcvtsd2usi rax, xmm0` | `62 F1 FF 08 79 C0` | 同左 |
-| `vcvtsd2usi eax, [rax+8]` | `62 F1 7F 08 79 40 01` | 同左 |
-| `vcvtsd2usi eax, [rax+0x40]` | `62 F1 7F 08 79 40 08` | 同左 |
-| `vcvttss2usi eax, xmm0` | `62 F1 7E 08 78 C0` | 同左 |
-| `vcvttss2usi rax, xmm0` | `62 F1 FE 08 78 C0` | 同左 |
-| `vcvttsd2usi eax, xmm0` | `62 F1 7F 08 78 C0` | 同左 |
-| `vcvttsd2usi rax, xmm0` | `62 F1 FF 08 78 C0` | 同左 |
-| `vcvtsd2usi eax, xmm16` | `62 B1 7F 08 79 C0` | 同左 |
-| `vcvttss2usi rax, xmm31` | `62 91 FE 08 78 C7` | 同左 |
+| `vroundss xmm0, xmm1, xmm2, 3` | `C4 E3 71 0A C2 03` | same-name readback |
+| `vroundss xmm0, xmm1, [rax+4], 3` | `C4 E3 71 0A 40 04 03` | same as left |
+| `vroundss xmm0, xmm1, [rax+0x40], 3` | `C4 E3 71 0A 40 40 03` | same as left |
+| `vroundsd xmm0, xmm1, xmm2, 3` | `C4 E3 71 0B C2 03` | same as left |
+| `vroundsd xmm0, xmm1, [rax+8], 3` | `C4 E3 71 0B 40 08 03` | same as left |
+| `vroundps xmm0, xmm1, 3` | `C4 E3 79 08 C1 03` | same as left |
+| `vroundps ymm0, ymm1, 3` | `C4 E3 7D 08 C1 03` | same as left |
+| `vroundpd xmm0, xmm1, 3` | `C4 E3 79 09 C1 03` | same as left |
+| `vroundpd ymm0, ymm1, 3` | `C4 E3 7D 09 C1 03` | same as left |
+| `vroundss xmm15, xmm14, xmm13, 7` | `C4 43 09 0A FD 07` | same as left |
+| `vcvtss2usi eax, xmm0` | `62 F1 7E 08 79 C0` | same as left |
+| `vcvtss2usi rax, xmm0` | `62 F1 FE 08 79 C0` | same as left |
+| `vcvtss2usi eax, [rax+4]` | `62 F1 7E 08 79 40 01` | same as left |
+| `vcvtss2usi eax, [rax+0x40]` | `62 F1 7E 08 79 40 10` | same as left |
+| `vcvtsd2usi eax, xmm0` | `62 F1 7F 08 79 C0` | same as left |
+| `vcvtsd2usi rax, xmm0` | `62 F1 FF 08 79 C0` | same as left |
+| `vcvtsd2usi eax, [rax+8]` | `62 F1 7F 08 79 40 01` | same as left |
+| `vcvtsd2usi eax, [rax+0x40]` | `62 F1 7F 08 79 40 08` | same as left |
+| `vcvttss2usi eax, xmm0` | `62 F1 7E 08 78 C0` | same as left |
+| `vcvttss2usi rax, xmm0` | `62 F1 FE 08 78 C0` | same as left |
+| `vcvttsd2usi eax, xmm0` | `62 F1 7F 08 78 C0` | same as left |
+| `vcvttsd2usi rax, xmm0` | `62 F1 FF 08 78 C0` | same as left |
+| `vcvtsd2usi eax, xmm16` | `62 B1 7F 08 79 C0` | same as left |
+| `vcvttss2usi rax, xmm31` | `62 91 FE 08 78 C7` | same as left |
 
-五条必须钉死的口径：
+Five encodings that must be pinned down:
 
-1. **`vround*` 没有 EVEX 形态**：NASM 对 `vroundps zmm0, zmm1, 3` 报 `invalid combination of opcode and operands`，iced 也不认。AVX-512 的对应指令是 `vrndscale*`（已在表内）。因此 `vroundps/pd` 用 `vx`（xmm/ymm），`vroundss/sd` 用显式 `xmm`，绝不能用 `vzx`。
-2. **`vroundss/sd` 是四操作数 + `NDS`**：目的 `xmm`、第二源进 `vvvv`（`NDS`）、第三源 `xmm/m32|m64`、末位 `imm8`；`vroundps/pd` 是三操作数（目的、源、`imm8`），没有 `NDS`。
-3. **`vcvt*2usi` 的目的只能是 GPR（r32/r64）**：SDM 无掩码/广播形式，故写 `NM`；源为 `xmm/m32`（`ss`）或 `xmm/m64`（`sd`），`LIG` 标量、元组按元素字节 `T4`/`T8`。门控 `avx512f`。
-4. **截断形式用 `SAE`，非截断形式用 `ER`**：iced 对非截断的 `vcvtsd2usi` 解码出 `{rne-sae}`（RC 位可改舍入），对 `vcvttsd2usi` 解码出 `{sae}`；操作码分别是 `79` 与 `78`。
-5. **W 位只区分目的宽度**：W0 = `r32`、W1 = `r64`；源元素宽度由助记符（`ss`/`sd`）决定，不受 W 影响。
+1. **`vround*` has no EVEX form**: NASM reports `invalid combination of opcode and operands` for `vroundps zmm0, zmm1, 3`, and iced does not recognize it either. The AVX-512 counterpart is `vrndscale*` (already in the table). Therefore `vroundps/pd` use `vx` (xmm/ymm) and `vroundss/sd` use explicit `xmm`, never `vzx`.
+2. **`vroundss/sd` are four-operand + `NDS`**: destination `xmm`, second source into `vvvv` (`NDS`), third source `xmm/m32|m64`, trailing `imm8`; `vroundps/pd` are three-operand (destination, source, `imm8`) with no `NDS`.
+3. **The destination of `vcvt*2usi` can only be a GPR (r32/r64)**: the SDM has no mask/broadcast forms, so write `NM`; the source is `xmm/m32` (`ss`) or `xmm/m64` (`sd`), `LIG` scalar, tuple by element byte `T4`/`T8`. Gated by `avx512f`.
+4. **Truncating forms use `SAE`, non-truncating forms use `ER`**: iced decodes `{rne-sae}` for the non-truncating `vcvtsd2usi` (the RC bit can change rounding) and `{sae}` for `vcvttsd2usi`; the opcodes are `79` and `78` respectively.
+5. **The W bit only distinguishes destination width**: W0 = `r32`, W1 = `r64`; the source element width is determined by the mnemonic (`ss`/`sd`), not by W.
 
-**探测中发现 NASM 3.02 缺陷（BUG-038）**：上面 8 条 `vcvt*2usi` 的 `{er}`/`{sae}` 装饰符被 NASM 拒绝，报 `{{rn-sae}} is not an expected
-decorator` / `{{sae}} is not an expected decorator`；把 EVEX 的 `b` 位
-（P2 的 bit 4）置 1 后，iced-x86 明确解码出 `{rne-sae}` 与 `{sae}`。也就是说字节层面装饰符合法，是 NASM 的装饰符表漏登记。按本项目口径，判责以 SDM + iced 为准，NASM 只作字节基线；该缺陷记入 `.ai/bug-log.md` 的 BUG-038，矩阵不把装饰符写法当 `same` 用例。
+**An NASM 3.02 defect found during probing (BUG-038)**: the `{er}`/`{sae}` decorators of the 8 `vcvt*2usi` above are rejected by NASM, which reports `{{rn-sae}} is not an expected
+decorator` / `{{sae}} is not an expected decorator`; after setting the EVEX `b` bit
+(bit 4 of P2) to 1, iced-x86 clearly decodes `{rne-sae}` and `{sae}`. That is, the decorators are legal at the byte level and NASM's decorator table missed the registration. Per this project's criteria, responsibility is judged by SDM + iced, with NASM only as a byte baseline; this defect is recorded in BUG-038 of `.ai/bug-log.md`, and the matrix does not treat decorator syntax as a `same` case.
 
-## 2. 决策
+## 2. Decision
 
-### D1 数据行（新增 12 行）
+### D1 Data rows (12 new rows)
 
-`tools/insns.dat` 末尾按 mnemonic 连续追加：
+Appended consecutively by mnemonic at the end of `tools/insns.dat`:
 
 ```
 vroundss    xmm,xmm,xmm/m32,imm8   VEX.NDS.66.0F3A:0A/r+ib  avx
@@ -89,13 +89,13 @@ vcvttsd2usi r32,xmm/m64   EVEX.LIG.NM.SAE.F2.0F:78/r.T8    avx512f
 vcvttsd2usi r64,xmm/m64   EVEX.W.LIG.NM.SAE.F2.0F:78/r.T8  avx512f
 ```
 
-- `vround*` 门控 `avx`（AVX1）；`vcvt*2usi` 门控 `avx512f`（与同族有符号行一致）。
-- `vroundps/pd` 用 `vx` 一行覆盖 128/256 位，`L_AUTO` 按操作数宽度定 `L`；`vroundss/sd` 不写 `L` 限定符（只有 xmm 载体）。
-- `vcvt*2usi` 显式 `LIG` + `NM` + `ER`/`SAE` + `T4`/`T8`；不复用 `vcvt*2si` 的行（操作码与有无符号不同）。
+- `vround*` are gated by `avx` (AVX1); `vcvt*2usi` are gated by `avx512f` (consistent with the same-family signed rows).
+- `vroundps/pd` use `vx` in one row covering 128/256-bit, with `L_AUTO` setting `L` by operand width; `vroundss/sd` do not write an `L` qualifier (only the xmm carrier).
+- `vcvt*2usi` use explicit `LIG` + `NM` + `ER`/`SAE` + `T4`/`T8`; do not reuse the `vcvt*2si` rows (opcode and signedness differ).
 
-### D2 访存分类
+### D2 Memory-access classification
 
-`tools/xref_access.dat` 追加 8 条（目的在前）：
+Append 8 entries to `tools/xref_access.dat` (destination first):
 
 ```
 vroundps    - r -
@@ -108,57 +108,57 @@ vcvttss2usi - r
 vcvttsd2usi - r
 ```
 
-### D3 生成器、编码器与反汇编器不改
+### D3 Generator, encoder, and disassembler unchanged
 
-- VEX 的 `NDS`、`/r`、`+ib`、`L_AUTO`，EVEX 的 `LIG`、`NM`、`ER`、`SAE`、`T4`/`T8`，以及类型词 `vx`/`vx/mvx`/`xmm/m32`/`xmm/m64`/`r32`/`r64` 全部已存在，`tools/gen_insn_tables.py` 一行不改。
-- 反汇编器共用同一份数据表（ADR-0053），本批不改 `src/lang_disasm.c`。
-- 只重新生成 `src/lang_insn_tables.h`（形式 2588 → **2600**、助记符 1296 → **1304**）；`src/lang_cpu_tables.h` 不变。
+- VEX's `NDS`, `/r`, `+ib`, `L_AUTO`; EVEX's `LIG`, `NM`, `ER`, `SAE`, `T4`/`T8`; and the type words `vx`/`vx/mvx`/`xmm/m32`/`xmm/m64`/`r32`/`r64` all already exist, so `tools/gen_insn_tables.py` is unchanged line-by-line.
+- The disassembler shares the same data table (ADR-0053), so this batch does not change `src/lang_disasm.c`.
+- Only regenerate `src/lang_insn_tables.h` (forms 2588 → **2600**, mnemonics 1296 → **1304**); `src/lang_cpu_tables.h` unchanged.
 
-### D4 NASM 缺陷与判据口径（BUG-038）
+### D4 NASM defect and criteria (BUG-038)
 
-- `vcvt*2usi` 的无装饰符写法可进 `nasm_syntax_matrix`（逐字节 `same`）。
-- `{er}`/`{sae}` 写法 NASM 3.02 拒收，不进矩阵；由 `test_lang_asm` 的单测钉住字节（`62 F1 FF 18 79 C0`、`62 F1 7F 18 78 C0` 等），并用 iced-x86 回读判责。
-- `.ai/bug-log.md` 追加 BUG-038（现象 / 复现 / 根因 / 处置 / 教训），`docs/reference/sources.md` 的 NASM 条目补指针。
+- The undecorated syntax of `vcvt*2usi` can go into `nasm_syntax_matrix` (byte-by-byte `same`).
+- The `{er}`/`{sae}` syntax is rejected by NASM 3.02 and does not enter the matrix; the unit tests of `test_lang_asm` pin the bytes (`62 F1 FF 18 79 C0`, `62 F1 7F 18 78 C0`, etc.) and use iced-x86 readback for responsibility.
+- Append BUG-038 to `.ai/bug-log.md` (symptom / reproduction / root cause / disposition / lesson), and add a pointer to the NASM entry in `docs/reference/sources.md`.
 
-### D5 审计刷新
+### D5 Audit refresh
 
-- 补码后 `vcvt{s,d}2usi`、`vcvtt{s,d}2usi` 的模板写法（`eax, [ebx]`）两侧都成功：两侧成功 1019 → **1023**、候选 259 → **255**、未定 599 不变。
-- `vround*` 仍在「未定」：模板 `xmm0, [eax], 1` 对四操作数（`ss/sd`）与三操作数 + `imm8`（`ps/pd`）都不成立，NASM 也拒收；证据由矩阵与单测提供。
-- `audit_insn_coverage.py --check` 必须与刷新后的报告逐字节一致。
+- After the gap-fill, the template syntax (`eax, [ebx]`) of `vcvt{s,d}2usi` and `vcvtt{s,d}2usi` succeeds on both sides: both sides succeed 1019 → **1023**, candidates 259 → **255**, undetermined 599 unchanged.
+- `vround*` remains "undetermined": the template `xmm0, [eax], 1` does not hold for the four-operand (`ss/sd`) or three-operand + `imm8` (`ps/pd`) shapes, and NASM also rejects them; evidence comes from the matrix and unit tests.
+- `audit_insn_coverage.py --check` must match the refreshed report byte-by-byte.
 
-### D6 本批不做：AVX10.2 饱和转换（EVEX map 5）
+### D6 Not done in this batch: AVX10.2 saturating conversion (EVEX map 5)
 
-审计候选中的 `vcvttsd2sis`/`vcvttss2sis`/`vcvttsd2usis`/`vcvttss2usis` 是 AVX10.2 的**饱和**转换，字节首字节 `62`、`P0=0xF5`，即 EVEX **map 5**；现有编码器与反汇编器只有 map 1/2/3（`0F`/`0F38`/`0F3A`），iced-x86 1.22 也解码为 `(bad)`。实现它们要新增 map 5/6 的收发与分派，属新编码能力（L2），与 AVX10 FP16/BF16 是同一块地基，留给 AVX10 批次一起做。
+The `vcvttsd2sis`/`vcvttss2sis`/`vcvttsd2usis`/`vcvttss2usis` in the audit candidates are AVX10.2 **saturating** conversions, with byte prefix `62`, `P0=0xF5`, i.e. EVEX **map 5**; the existing encoder and disassembler only have map 1/2/3 (`0F`/`0F38`/`0F3A`), and iced-x86 1.22 also decodes them as `(bad)`. Implementing them requires adding map 5/6 transmit/receive and dispatch, a new encoding capability (L2) that shares the same foundation as AVX10 FP16/BF16, and is left to the AVX10 batch.
 
-### D7 判据
+### D7 Acceptance criteria
 
-- `nasm_syntax_matrix` 新增约 20 条（寄存器、内存/`disp8×4/8`、双宽度、高位寄存器、无符号转换的 W0/W1），可被 NASM 接受的写法全部 `same`。
-- 单测逐字节覆盖 D1 的 12 行与 §1 的五条口径；负例：`vroundss` 缺 `imm8`、`vroundps zmm`、`vroundps` 混宽、`vcvtss2usi ax`（16 位目的）、`vcvtsd2usi eax, dword [rax]`（内存宽度不符）、`vcvtss2usi rax` 用 `k1` 掩码、门控不足（`cpu sse41`/`cpu avx512f` 下分别报能力缺口）。
-- 反汇编单测：12 条形式的渲染断言与整段往返。
-- `check_insn_tables.py` 通过；审计 `--check` 复现 1023/255/599；Debug/Release CTest 全绿、构建零 warning。
+- `nasm_syntax_matrix` adds about 20 cases (register, memory/`disp8×4/8`, dual width, high registers, W0/W1 of unsigned conversion); every syntax NASM accepts is `same`.
+- Unit tests cover the 12 rows of D1 and the five encodings of §1 byte-by-byte; negative cases: `vroundss` missing `imm8`, `vroundps zmm`, `vroundps` mixed width, `vcvtss2usi ax` (16-bit destination), `vcvtsd2usi eax, dword [rax]` (memory width mismatch), `vcvtss2usi rax` with `k1` mask, insufficient gating (`cpu sse41`/`cpu avx512f` each report a capability gap).
+- Disassembler unit tests: rendering assertions and full-segment round-trip for the 12 forms.
+- `check_insn_tables.py` passes; audit `--check` reproduces 1023/255/599; Debug/Release CTest all green, build with zero warnings.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and reasons for rejection
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 在既有 SSE `roundss/sd`/`roundps/pd` 行上加 VEX 规格 | 编码规格与操作数形状都不同（SSE 三操作数、无 `vvvv`）；同一行无法表达两种前缀 |
-| `vroundps/pd` 用 `vzx` 一行覆盖到 512 位 | 该指令没有 EVEX 形态（NASM/iced 双拒），`vzx` 会把不存在的形式放进匹配器 |
-| 给 `vcvt*2usi` 加 `k`/广播形式 | SDM 中目的为 GPR，没有掩码与广播；加了会编出硬件不认的字节 |
-| 截断形式也用 `ER` | iced 对 `vcvtt*` 只解码 `{sae}`，RC 位无意义；用 `ER` 会把非法装饰符放进来 |
-| 复用 `vcvt*2si` 的行、仅改助记符 | 操作码不同（`2C/2D` vs `78/79`）且符号语义不同；不是别名 |
-| 同批实现 AVX10.2 饱和转换（map 5） | 需新增 EVEX map 5/6 编解码能力，属 L2 新编码能力，且与 FP16/BF16 共用地基 |
-| 用 NASM 接受装饰符的结果做矩阵判据 | NASM 3.02 对这两族的装饰符漏登记（BUG-038），矩阵改用无装饰符写法 + 单测/iced 判责 |
-| 扩展审计模板以覆盖四操作数修约 | 模板改动要升 `TEMPLATE_VERSION` 并重跑全量，属 ADR-0115 口径调整，另案处理 |
+| Add VEX spec to the existing SSE `roundss/sd`/`roundps/pd` rows | The encoding spec and operand shapes both differ (SSE is three-operand, no `vvvv`); one row cannot express two prefixes |
+| Use `vzx` for `vroundps/pd` in one row covering up to 512-bit | This instruction has no EVEX form (NASM/iced both reject), `vzx` would put non-existent forms into the matcher |
+| Add `k`/broadcast forms to `vcvt*2usi` | The SDM destination is a GPR, with no mask or broadcast; adding them would assemble bytes hardware does not recognize |
+| Use `ER` for truncating forms too | iced only decodes `{sae}` for `vcvtt*`, the RC bit is meaningless; using `ER` would let illegal decorators in |
+| Reuse the `vcvt*2si` rows, only changing the mnemonic | The opcodes differ (`2C/2D` vs `78/79`) and the signed semantics differ; not an alias |
+| Implement AVX10.2 saturating conversion (map 5) in the same batch | Requires adding EVEX map 5/6 encode/decode capability, an L2 new encoding capability sharing the foundation with FP16/BF16 |
+| Use NASM's decorator-accepting results as matrix criteria | NASM 3.02 missed registering decorators for these two families (BUG-038); the matrix uses undecorated syntax + unit tests/iced for responsibility |
+| Extend audit templates to cover four-operand rounding | Template changes require bumping `TEMPLATE_VERSION` and rerunning the full audit, belonging to ADR-0115 criteria adjustment and handled separately |
 
-## 4. 负面后果
+## 4. Consequences
 
-- 审计报告的分组计数只降 4 条候选；8 个助记符中的 4 个 `vround*` 仍留在「未定」，该族在审计维度的说服力不完整。
-- `vcvt*2usi` 的装饰符语法在 tatum 下可用、NASM 3.02 拒收，属外部工具缺陷造成的对齐差异（BUG-038）；用户在两种汇编器间迁移时会遇到「tatum 能编、NASM 不能编」的装饰符写法。
-- 新增 12 行后指令表继续增长（2600 形式 / 1304 助记符），形式匹配的线性扫描成本随行数缓慢上升；F2 已判定不做，暂不处理。
+- The audit report's grouped counts only drop 4 candidates; 4 of the 8 mnemonics, the `vround*`, remain "undetermined", so this family's persuasiveness in the audit dimension is incomplete.
+- The decorator syntax of `vcvt*2usi` works under tatum but is rejected by NASM 3.02, an alignment difference caused by an external tool defect (BUG-038); users migrating between the two assemblers will encounter decorator syntax that "tatum can assemble but NASM cannot".
+- After adding 12 rows the instruction table keeps growing (2600 forms / 1304 mnemonics), and the linear scan cost of form matching slowly rises with row count; F2 has already been decided not to do, so leave it for now.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- NASM 升级后开始接受这两族的 `{er}`/`{sae}` 装饰符（BUG-038 关闭，矩阵补装饰符用例）。
-- iced-x86 升级后 `vcvtt{s,d}2si{s,usis}` 可解码（map 5 支持就绪，可启动 AVX10 批次）。
-- SDM 修订改变 `vround*` 的存在性（新增 EVEX 形态）或 `vcvt*2usi` 的元组/门控。
-- 审计 `TEMPLATE_VERSION` 升版，新增能覆盖四操作数 + `imm8` 形态的模板。
+- After a NASM upgrade starts accepting the `{er}`/`{sae}` decorators of these two families (BUG-038 closed, matrix adds decorator cases).
+- After an iced-x86 upgrade, `vcvtt{s,d}2si{s,usis}` can be decoded (map 5 support ready, the AVX10 batch can start).
+- An SDM revision changes the existence of `vround*` (adds an EVEX form) or the tuple/gating of `vcvt*2usi`.
+- The audit `TEMPLATE_VERSION` is bumped, adding templates that cover four-operand + `imm8` shapes.
