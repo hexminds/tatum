@@ -1,44 +1,44 @@
 ---
-title: P20 第三十四批：XOP 比较族（VPCOM）
+title: P20 Batch 34: XOP compare family (VPCOM)
 adr_id: ADR-0155
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
-# ADR-0155 P20 第三十四批：XOP 比较族（VPCOM）
+# ADR-0155 P20 Batch 34: XOP compare family (VPCOM)
 
-- **状态**：Accepted（2026-12-01 用户确认「按方案开工」）
-- **日期**：2026-12-01
-- **影响范围**：`tools/insns.dat`（8 个形式）、`tools/xref_access.dat`（8 条）、`src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、`docs/comparison/nasm-insn-coverage-audit-2026-11.md`（重新生成与 `--check`）、`.ai/sessions/`
-- **相关**：ADR-0153（XOP 编码种类地基与 TBM/LWP）、ADR-0154（XOP 向量族）、ADR-0074 D3（NASM 可省略操作数简写）、ADR-0065 D3（访存分类）、ADR-0044（能力键按 CPUID 位）、ADR-0115 D5（候选补码须独立 ADR/TC）
+- **Status**: Accepted (2026-12-01, user confirmed "start work per the plan")
+- **Date**: 2026-12-01
+- **Scope**: `tools/insns.dat` (8 forms), `tools/xref_access.dat` (8 entries), `src/lang_insn_tables.h` (regenerated), `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/design-insn-tables.md`, `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`, `docs/comparison/nasm-insn-coverage-audit-2026-11.md` (regenerated and `--check` re-verified), `.ai/sessions/`
+- **Related**: ADR-0153 (XOP encoding-kind foundation and TBM/LWP), ADR-0154 (XOP vector families), ADR-0074 D3 (NASM omissible-operand shorthand), ADR-0065 D3 (memory-access classification), ADR-0044 (capability keys from CPUID bits), ADR-0115 D5 (candidate gap-fill requires a separate ADR/TC)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-P19 覆盖审计里 XOP 候选只剩 20 个：本批收 `vpcom*` 比较族 8 个助记符，`/is4` 四操作数族 12 个（`vpcmov`、`vpperm`、`vpmacssww/sswd/sdwd/ssdwd/usww/uswd/udwd/usdwd`）另开一卡。
+Only 20 XOP candidates remain in the P19 coverage audit: this batch takes the 8 `vpcom*` compare mnemonics, while the 12 `/is4` four-operand mnemonics (`vpcmov`, `vpperm`, `vpmacssww/sswd/sdwd/ssdwd/usww/uswd/udwd/usdwd`) get a separate card.
 
-`vpcomb`/`vpcomw`/`vpcomd`/`vpcomq` 与无符号版 `vpcomub`/`vpcomuw`/`vpcomud`/`vpcomuq` 目前报 `AS121: unsupported instruction`，反汇编把 `8F E8 70 CC` 记为 `DS001: no instruction matches` 并按数据字节输出。
+`vpcomb`/`vpcomw`/`vpcomd`/`vpcomq` and the unsigned `vpcomub`/`vpcomuw`/`vpcomud`/`vpcomuq` currently report `AS121: unsupported instruction`, and disassembly records `8F E8 70 CC` as `DS001: no instruction matches` and outputs it as data bytes.
 
-它们与 ADR-0154 的向量族共用 `0x8F` 前缀与 `kind=11`，但形状不同：三操作数 + `imm8` 谓词，且**没有** W=1 的源顺序变体、**没有** 256 位形式。这是 ADR-0154 §6 复审触发条件 2 之外、按「一族一卡」拆出的独立批次。
+They share the `0x8F` prefix and `kind=11` with ADR-0154's vector family, but have a different shape: three operands plus an `imm8` predicate, with **no** W=1 source-order variant and **no** 256-bit form. This is an independent batch split out beyond ADR-0154 §6 review trigger 2, under the "one family, one card" rule.
 
-## 2. 上游依据与实测字节
+## 2. Upstream basis and measured bytes
 
-**编码事实**（AMD SSE5/XOP，`XOP.NDS.NP.M8:<opc>/r ib`，`L=0`、`W=0`、`pp=NP`）：
+**Encoding facts** (AMD SSE5/XOP, `XOP.NDS.NP.M8:<opc>/r ib`, `L=0`, `W=0`, `pp=NP`):
 
-| 助记符 | 操作码 | 助记符 | 操作码 |
+| Mnemonic | Opcode | Mnemonic | Opcode |
 | --- | --- | --- | --- |
 | `vpcomb` | `CC` | `vpcomub` | `EC` |
 | `vpcomw` | `CD` | `vpcomuw` | `ED` |
 | `vpcomd` | `CE` | `vpcomud` | `EE` |
 | `vpcomq` | `CF` | `vpcomuq` | `EF` |
 
-操作数角色：目的进 ModRM.reg，第二源进 vvvv（NDS），第三源在 ModRM.rm，`imm8` 谓词尾随。
+Operand roles: the destination goes in ModRM.reg, the second source in vvvv (NDS), the third source in ModRM.rm, and the `imm8` predicate follows.
 
-**NASM 3.02 实测**（`bits 64`、`-f bin`；`67` 是 `[eax]` 的地址尺寸前缀）：
+**NASM 3.02 measurements** (`bits 64`, `-f bin`; `67` is the address-size prefix for `[eax]`):
 
-| 源码 | 字节 |
+| Source | Bytes |
 | --- | --- |
 | `vpcomb xmm0, xmm1, xmm2, 3` | `8F E8 70 CC C2 03` |
 | `vpcomw xmm0, xmm1, xmm2, 3` | `8F E8 70 CD C2 03` |
@@ -50,28 +50,28 @@ P19 覆盖审计里 XOP 候选只剩 20 个：本批收 `vpcom*` 比较族 8 个
 | `vpcomuq xmm0, xmm1, xmm2, 3` | `8F E8 70 EF C2 03` |
 | `vpcomb xmm0, xmm1, [eax], 3` | `67 8F E8 70 CC 00 03` |
 | `vpcomb xmm0, xmm1, xmm2, 255` | `8F E8 70 CC C2 FF` |
-| `vpcomb xmm0, xmm2, 3`（省略第二源） | `8F E8 78 CC C2 03` |
-| `vpcomb xmm0, [eax], 3`（省略第二源） | `67 8F E8 78 CC 00 03` |
-| `vpcomq xmm0, xmm5, 0x7F`（省略第二源） | `8F E8 78 CF C5 7F` |
+| `vpcomb xmm0, xmm2, 3` (second source omitted) | `8F E8 78 CC C2 03` |
+| `vpcomb xmm0, [eax], 3` (second source omitted) | `67 8F E8 78 CC 00 03` |
+| `vpcomq xmm0, xmm5, 0x7F` (second source omitted) | `8F E8 78 CF C5 7F` |
 
-**字段判读**：第三个前缀字节 `70` = `W=0`、vvvv 字段 `0xE` 取反得 `xmm1`、`L=0`、`pp=00`（NP）；省略第二源时 `78` 的 vvvv 为 `xmm0`（目的复制）。ModRM `C2` = reg `xmm0`、rm `xmm2`。
+**Field interpretation**: the third prefix byte `70` = W=0, vvvv field `0xE` inverted gives xmm1, L=0, pp=00 (NP); when the second source is omitted, `78` has vvvv = xmm0 (destination copy). ModRM `C2` = reg xmm0, rm xmm2.
 
-**模式与负例实测**：
+**Mode and negative measurements**:
 
-| 源码 | NASM 结果 |
+| Source | NASM result |
 | --- | --- |
-| `bits 32` + `vpcomb xmm0, xmm1, xmm2, 0` | 接受，字节与 64 位相同 |
-| `vpcomb xmm0, xmm1, xmm2`（缺 imm8） | 拒绝 `invalid combination of opcode and operands` |
-| `vpcomb ymm0, ymm1, ymm2, 3` | 拒绝（该族只有 128 位） |
-| `vpcomb xmm0, xmm1, xmm2, 256` | 接受但告警 `byte exceeds bounds`（截断）；tatum 按既有 `imm8` 值域判据报错 |
+| `bits 32` + `vpcomb xmm0, xmm1, xmm2, 0` | accepted, bytes same as 64-bit |
+| `vpcomb xmm0, xmm1, xmm2` (missing imm8) | rejected with `invalid combination of opcode and operands` |
+| `vpcomb ymm0, ymm1, ymm2, 3` | rejected (this family is 128-bit only) |
+| `vpcomb xmm0, xmm1, xmm2, 256` | accepted with warning `byte exceeds bounds` (truncated); tatum reports an error under the existing `imm8` range criterion |
 
-**第三方复核**：iced-x86 1.22.0 把上表 `CC`–`CF`、`EC`–`EF` 全部解回 `vpcom*`（按 imm8 谓词显示别名，如 imm8=3 的 `vpcomge*`）；寄存器、内存与省略第二源三种写法操作数顺序一致。
+**Third-party cross-check**: iced-x86 1.22.0 decodes all `CC`–`CF` and `EC`–`EF` bytes above back to `vpcom*` (displaying predicate aliases such as `vpcomge*` for imm8=3); register, memory and omitted-second-source spellings preserve operand order.
 
-**扩展要求**（CPUID `8000_0001H:ECX`）：`xop` = bit 11，由 ADR-0154 已建立的 `xop` 键承载，本批不新增键、不改型号。
+**Capability requirement** (CPUID `8000_0001H:ECX`): `xop` = bit 11, carried by the `xop` key established in ADR-0154; this batch adds no key and changes no model.
 
-## 3. 决策
+## 3. Decisions
 
-**D1 数据 8 个助记符 / 8 个形式**，全部 `xmm,xmm,xmm/m128,imm8`、挂 `xop`：
+**D1 Data: 8 mnemonics / 8 forms**, all `xmm,xmm,xmm/m128,imm8` under `xop`:
 
 ```text
 vpcomb    xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:CC/r+ib   xop
@@ -84,47 +84,47 @@ vpcomud   xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:EE/r+ib   xop
 vpcomuq   xmm,xmm,xmm/m128,imm8   XOP.NDS.NP.M8:EF/r+ib   xop
 ```
 
-- 一行同时覆盖寄存器与内存第三源，不拆两条；`xmm/m128` 是既有类型词。
-- 全部 `W=0`、`L=0`；不写 `W`/`L0` 旗标，L 由 `xmm` 宽度推出。虽然 x86-64 下 `xmm0`–`xmm15` 与 32 位模式字节相同，仍不写 `L0` 以保持与既有 `xmm` 行同口径。
-- 不写 256 位行：硬件无此编码，NASM 与 iced 都拒绝。
+- One row covers both register and memory third sources; do not split into two. `xmm/m128` is an existing type word.
+- All are `W=0`, `L=0`; do not write the `W`/`L0` flags, and let L be derived from `xmm` width. Although `xmm0`–`xmm15` have the same bytes in x86-64 and 32-bit mode, `L0` is omitted to stay consistent with existing `xmm` rows.
+- Do not write 256-bit rows: there is no such hardware encoding, and both NASM and iced reject it.
 
-**D2 编码器零改动**。`XOP.NDS` 的既有约定正是「第二操作数进 vvvv、末位非立即数进 ModRM.rm」；`last = nops-1-ib = 2` 使 rm 落在第三操作数，`reg_idx = 0` 落在目的，`emit_trailing_imm8()` 追加谓词。红阶段用 `test_lang_asm` 证明当前报 `AS121`，绿阶段应只加数据即通过。
+**D2 Zero encoder change**. The existing `XOP.NDS` convention is exactly "second operand in vvvv, last non-immediate operand in ModRM.rm": `last = nops-1-ib = 2` puts rm at the third operand, `reg_idx = 0` at the destination, and `emit_trailing_imm8()` appends the predicate. The red stage uses `test_lang_asm` to show the current `AS121`; the green stage should pass by adding data only.
 
-**D3 省略第二源由既有 ADR-0074 D3 规则自动生效**。`vpcomb xmm0, xmm2, 3`（3 个操作数）命中「`f->nops == ol->n + 1` 且 `role != 0`」，把目的复制进第二操作数并编出 `8F E8 78 CC C2 03`，与 NASM 一致；`vpcomb xmm0, [eax], 3` 编出 `67 8F E8 78 CC 00 03`。该规则对四操作数形式同样成立，不需要新增标记或改匹配器。
+**D3 Omitted second source works automatically via the existing ADR-0074 D3 rule**. `vpcomb xmm0, xmm2, 3` (3 operands) hits "`f->nops == ol->n + 1` and `role != 0`", copies the destination into the second operand and encodes as `8F E8 78 CC C2 03`, matching NASM; `vpcomb xmm0, [eax], 3` encodes as `67 8F E8 78 CC 00 03`. The rule also holds for four-operand forms and needs no new flag or matcher change.
 
-**D4 反汇编无需结构改动**。ADR-0153 的 `parse_xop()` 已识别 map 8，`render_kind0()` 已按 `role` 与 `f->ib` 渲染；`f->w=0`、`f->l=0` 由形式过滤保证只命中本批行。红阶段用 `test_lang_disasm` 的 DecCase 证明当前解不出（实测 `DS001`），绿阶段预期零代码改动；若实测出现缺口，按 AGENTS §10 停下回写方案后再改 `lang_disasm.c`。
+**D4 No structural disassembly change needed**. ADR-0153's `parse_xop()` already recognizes map 8, and `render_kind0()` already renders by `role` and `f->ib`; `f->w=0` and `f->l=0` are enforced by form filtering so only this batch's rows match. The red stage uses a `test_lang_disasm` DecCase to show the bytes currently cannot be decoded (measured `DS001`); the green stage is expected to need zero code changes. If a gap appears, stop per AGENTS §10, write it back into the design and only then change `lang_disasm.c`.
 
-**D5 访存分类**：`vpcomb - - r -` 等 8 条。只有第三操作数可访存且只读；目的与第二源恒寄存器，`imm8` 恒立即数。键为裸助记符（每个助记符只有一种操作数个数）。
+**D5 Memory-access classification**: `vpcomb - - r -` and the other 7 entries. Only the third operand can be memory and is read; the destination and second source are always registers, and `imm8` is always immediate. The key is the bare mnemonic (each mnemonic has only one operand count).
 
-**D6 本批不做**：`/is4` 四操作数族（`vpcmov`/`vpperm`/`vpmac*`）、TBM `bextr`、KeyLocker、AMX。`/is4` 需要把 `imm8` 高 4 位解释为第四寄存器号，属新的编码角色，另开 ADR/TC。
+**D6 Not in this batch**: `/is4` four-operand families (`vpcmov`/`vpperm`/`vpmac*`), TBM `bextr`, KeyLocker and AMX. `/is4` interprets the high four bits of `imm8` as a fourth register number, which is a new encoding role and needs its own ADR/TC.
 
-## 4. 被否决的方案
+## 4. Rejected alternatives
 
-| 方案 | 否决理由 |
+| Alternative | Why rejected |
 | --- | --- |
-| 与 `/is4` 族合成一张卡 | `/is4` 的 `imm8` 高 4 位是第四寄存器（`vpcmov` 等），不是谓词；编码角色与判据都不同，违反「一族一卡」 |
-| 每个助记符拆寄存器行与内存行 | `xmm/m128` 一行已同时接受寄存器与内存，NASM 也只登记一个形式；拆行会让首匹配依赖行序 |
-| 用 `NDS3` 或 `NDS.W` | 硬件该族只有「第二源进 vvvv」的 W=0 形状；W=1 的 `CC`–`CF` 被 iced 解为同一指令的另一形态，NASM 不产出 |
-| 把谓词写成命名别名（`eq`/`lt`…）或新类型词 | NASM 只接受数值 imm8，tatum 的 XOP 族也按数值渲染；新增谓词词表会扩大语言面，属另一层决策 |
-| 复用 `sse5` 门控 | 实际 CPUID 位是 `xop`（bit 11），`sse5` 不是可用的能力键；复用会让门控与实际硬件能力脱节 |
-| 补 256 位行或 `ymm` 形式 | NASM 3.02 拒绝，iced-x86 无对应解码；写入只会产出非法字节 |
-| 给 `vpcom` 复用 ADR-0154 的 `- r r` 访存键 | 本族内存只可能在第三位；`- - r -` 更精确，且生成器只要求可访存位置非 `-` |
+| Merge with the `/is4` family in one card | `/is4`'s `imm8[7:4]` is a fourth register (`vpcmov` etc.), not a predicate; encoding roles and criteria differ, violating "one family, one card" |
+| Split each mnemonic into register and memory rows | `xmm/m128` already accepts both in one row, and NASM registers only one form; splitting makes first match depend on row order |
+| Use `NDS3` or `NDS.W` | Hardware defines only the W=0 "second source in vvvv" shape for this family; W=1 `CC`–`CF` is decoded by iced as another form of the same instruction but is not emitted by NASM |
+| Write the predicate as named aliases (`eq`/`lt`…) or a new type word | NASM accepts only numeric imm8, and tatum's XOP family also renders numeric values; adding a predicate vocabulary expands the language surface and belongs to another decision layer |
+| Reuse `sse5` gating | The actual CPUID bit is `xop` (bit 11); `sse5` is not an available capability key, and reuse would disconnect gating from real hardware capability |
+| Add 256-bit rows or `ymm` forms | NASM 3.02 rejects them and iced-x86 has no decoding; writing them would emit illegal bytes |
+| Reuse ADR-0154's `- r r` xref key for `vpcom` | Memory can only be in the third position in this family; `- - r -` is more precise, and the generator only requires non-`-` in memory-capable positions |
 
-## 5. 验证与风险
+## 5. Verification and risks
 
-- **红阶段**：`test_lang_asm` 对 8 个助记符报 `AS121`（已实测 `vpcomb`）；`test_lang_disasm` 对 `8F E8 70 CC C2 03` 报 `DS001` 并按数据输出（已实测）；矩阵 `tc213-*` 在 tatum 侧拒绝。
-- **绿阶段**：8 行数据 + 8 条 xref；`gen_insn_tables.py` 重新生成，`check_insn_tables.py` 通过；`src/lang_asm.c`、`src/lang_disasm.c` 预期零改动。
-- **单测**：8 个助记符各一个寄存器正例（字节取 §2 表）；内存第三源（`[rax]`；tatum 不支持 `oword` 等尺寸前缀，见 TC-193 偏离项）；省略第二源的寄存器与内存各一；`imm8` 边界 `0`/`255`；负例：缺 `imm8`、`vpcomb ymm0, ymm1, ymm2, 3`、`vpcomb eax, ebx, ecx, 0`、`cpu sse2` 下 `vpcomb xmm0, xmm1, xmm2, 3`（缺 `xop`）。
-- **反汇编**：DecCase 覆盖 `8F E8 70 CC C2 03`、`8F E8 70 CD C2 03`、`8F E8 70 CE C2 03`、`8F E8 70 CF C2 03`、`8F E8 70 EC C2 03`、`8F E8 70 ED C2 03`、`8F E8 70 EE C2 03`、`8F E8 70 EF C2 03`、`67 8F E8 70 CC 00 03` 与整段往返；期望文本按既有渲染写作 `vpcomb xmm0, xmm1, xmm2, 0x3`。
-- **矩阵**：`nasm_syntax_matrix.py` 新增 `tc213-*`（8 个寄存器形、2 个内存形、2 个省略第二源、1 个 `bits 32`），预期全 `same`。
-- **生成物与数字**：助记符 1625→**1633**、形式 3422→**3430**、`insns.dat` 4138→**4149** 行（含新增空行与 2 行小节注释）、能力键 84 不变（以生成器实测为准）。
-- **审计**：计数**不变**（1218/60/599）。覆盖审计的试探模板集（`TEMPLATE_VERSION=1`）只有零到三操作数形态，没有 `xmm,xmm,xmm/m128,imm8` 这种四操作数模板，`vpcom*` 在补码前后都落在「未定（模板未覆盖）」；`--check` 内容逐字节一致。本批不为了制造计数变化而改模板集（模板改动须升 `TEMPLATE_VERSION`，另属审计口径决策）。
-- **回归**：`0x8F` 的 `pop r/m` 路径、ADR-0153 TBM/LWP 与 ADR-0154 向量族既有 DecCase 零变化。
-- **风险**：省略第二源依赖匹配器「先插入目的再匹配」的既有实现；红/绿阶段用 NASM 字节逐条核对，若匹配器在多形式助记符上出现副作用，按 AGENTS §10 回写方案。
-- **风险**：`imm8` 超界（`256`）NASM 只告警并截断，tatum 按既有 `check_value` 报错；矩阵不登记该例，差异口径与既有 imm8 家族一致。
+- **Red stage**: `test_lang_asm` reports `AS121` for all 8 mnemonics (`vpcomb` already measured); `test_lang_disasm` reports `DS001` and outputs data for `8F E8 70 CC C2 03` (already measured); matrix `tc213-*` is rejected on the tatum side.
+- **Green stage**: 8 data rows + 8 xref entries; `gen_insn_tables.py` regenerates the table and `check_insn_tables.py` passes; `src/lang_asm.c` and `src/lang_disasm.c` are expected to need zero changes.
+- **Unit tests**: one register positive case for each mnemonic (bytes from the §2 table); memory third source (`[rax]`; tatum does not support size prefixes such as `oword`, see TC-193 deviation); one register and one memory case with the second source omitted; `imm8` boundaries `0`/`255`; negative cases: missing `imm8`, `vpcomb ymm0, ymm1, ymm2, 3`, `vpcomb eax, ebx, ecx, 0`, and `vpcomb xmm0, xmm1, xmm2, 3` under `cpu sse2` (missing `xop`).
+- **Disassembly**: DecCases cover `8F E8 70 CC C2 03`, `8F E8 70 CD C2 03`, `8F E8 70 CE C2 03`, `8F E8 70 CF C2 03`, `8F E8 70 EC C2 03`, `8F E8 70 ED C2 03`, `8F E8 70 EE C2 03`, `8F E8 70 EF C2 03`, `67 8F E8 70 CC 00 03` and full round trips; expected text follows existing rendering as `vpcomb xmm0, xmm1, xmm2, 0x3`.
+- **Matrix**: add `tc213-*` to `nasm_syntax_matrix.py` (8 register forms, 2 memory forms, 2 omitted-second-source forms, 1 `bits 32`), expected all `same`.
+- **Generated artifacts and numbers**: mnemonics 1625→**1633**, forms 3422→**3430**, `insns.dat` 4138→**4149** lines (including the added blank line and two section comment lines), capability keys unchanged at 84 (subject to generator measurement).
+- **Audit**: counts **unchanged** (1218/60/599). The coverage audit's tentative template set (`TEMPLATE_VERSION=1`) has only zero-to-three-operand shapes and no four-operand template like `xmm,xmm,xmm/m128,imm8`, so `vpcom*` falls in "undetermined (template not covered)" both before and after gap-fill; `--check` is byte-for-byte identical. This batch does not change the template set merely to manufacture a count change (template changes require a `TEMPLATE_VERSION` bump and are a separate audit-scope decision).
+- **Regression**: the `0x8F` `pop r/m` path and existing ADR-0153 TBM/LWP and ADR-0154 vector-family DecCases stay unchanged.
+- **Risk**: omitted second source relies on the matcher's existing "insert destination before matching" behaviour; red/green stages verify bytes case by case against NASM, and if the matcher has side effects on multi-form mnemonics, stop per AGENTS §10 and write back the design.
+- **Risk**: for out-of-range `imm8` (`256`), NASM only warns and truncates while tatum reports an error under the existing `check_value` criterion; this case is not registered in the matrix, and the deviation follows the existing imm8 family criterion.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-1. 做 `/is4` 族（`vpcmov`/`vpperm`/`vpmac*`）时，复审 `imm8` 高 4 位作为第四寄存器的编码角色，以及它与本批谓词 `imm8` 的判别。
-2. 若 NASM 后续版本为 `vpcom*` 增加 256 位或 W=1 形式，按新证据复审 D1。
-3. 若引入谓词别名语法（`eq`/`lt` 等），复审 D1 与反汇编渲染，需独立 ADR。
+1. When doing the `/is4` family (`vpcmov`/`vpperm`/`vpmac*`), review `imm8[7:4]` as a fourth register encoding role and how it is distinguished from this batch's predicate `imm8`.
+2. If a future NASM version adds 256-bit or W=1 forms for `vpcom*`, review D1 against the new evidence.
+3. If predicate alias syntax (`eq`/`lt` etc.) is introduced, review D1 and disassembly rendering; a separate ADR is required.

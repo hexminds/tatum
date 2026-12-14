@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.186
+version: 1.187
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -196,16 +196,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0147](0147-fp16-getmant-compare.md) | P20 Batch 26: AVX-512 FP16 final gap-fill (getmant / compare) | Accepted |
 | [ADR-0148](0148-avx10-2-saturating-conversions.md) | P20 Batch 27: AVX10.2 saturating conversions and AVX-512F unsigned conversion gap-fill | Accepted |
 | [ADR-0149](0149-hint-nop-first-half.md) | P20 Batch 28: HINT_NOP reserved NOP family gap-fill (hint_nop1–hint_nop20) | Accepted |
-| [ADR-0150](0150-masked-vmovw-load.md) | P20 第二十九批：掩码 VMOVW 加载形式 | Accepted | [摘要](digests/0101-0150.md#adr-0150) |
-| [ADR-0151](0151-x87-implicit-zero-operand.md) | P20 第三十批：x87 零操作数隐式形式 | Accepted | [摘要](digests/0151-0200.md#adr-0151) |
-| [ADR-0152](0152-hint-nop-second-half.md) | P20 第三十一批：HINT_NOP 保留 NOP 族… | Accepted | [摘要](digests/0151-0200.md#adr-0152) |
-| [ADR-0153](0153-xop-encoding-and-tbm-lwp.md) | P20 第三十二批：XOP 编码种类地基与 TBM/L… | Accepted | [摘要](digests/0151-0200.md#adr-0153) |
-| [ADR-0154](0154-xop-vector-family.md) | P20 第三十三批：XOP 向量族（VFRCZ/VPH… | Accepted | [摘要](digests/0151-0200.md#adr-0154) |
-| [ADR-0155](0155-xop-vpcom.md) | P20 第三十四批：XOP 比较族（VPCOM） | Accepted | [摘要](digests/0151-0200.md#adr-0155) |
-| [ADR-0156](0156-xop-is4.md) | P20 第三十五批：XOP /is4 四操作数族（VP… | Accepted | [摘要](digests/0151-0200.md#adr-0156) |
-| [ADR-0157](0157-tbm-bextr.md) | P20 第三十六批：TBM 的 BEXTR 立即数形式… | Accepted | [摘要](digests/0151-0200.md#adr-0157) |
-| [ADR-0158](0158-keylocker.md) | P20 第三十七批：Intel Key Locker（… | Accepted | [摘要](digests/0151-0200.md#adr-0158) |
-| [ADR-0159](0159-amx.md) | P20 第三十八批：Intel AMX（tile 寄存… | Accepted | [摘要](digests/0151-0200.md#adr-0159) |
+| [ADR-0150](0150-masked-vmovw-load.md) | P20 Batch 29: Masked VMOVW load form | Accepted | [摘要](digests/0101-0150.md#adr-0150) |
+| [ADR-0151](0151-x87-implicit-zero-operand.md) | P20 Batch 30: x87 implicit zero-operand forms | Accepted | [摘要](digests/0151-0200.md#adr-0151) |
+| [ADR-0152](0152-hint-nop-second-half.md) | P20 Batch 31: HINT_NOP reserved NOP family completion (hint_nop0 and hint_nop44–hint_nop63) | Accepted | [摘要](digests/0151-0200.md#adr-0152) |
+| [ADR-0153](0153-xop-encoding-and-tbm-lwp.md) | P20 Batch 32: XOP encoding-kind foundation and the TBM/LWP instruction families | Accepted | [摘要](digests/0151-0200.md#adr-0153) |
+| [ADR-0154](0154-xop-vector-family.md) | P20 Batch 33: XOP vector families (VFRCZ/VPHADD/VPHSUB/VPROT/VPSHA/VPSHL) | Accepted | [摘要](digests/0151-0200.md#adr-0154) |
+| [ADR-0155](0155-xop-vpcom.md) | P20 Batch 34: XOP compare family (VPCOM) | Accepted | [摘要](digests/0151-0200.md#adr-0155) |
+| [ADR-0156](0156-xop-is4.md) | P20 Batch 35: XOP /is4 four-operand families (VPCMOV/VPPERM/VPMAC) | Accepted | [摘要](digests/0151-0200.md#adr-0156) |
+| [ADR-0157](0157-tbm-bextr.md) | P20 Batch 36: TBM BEXTR immediate form (XOP +id) | Accepted | [摘要](digests/0151-0200.md#adr-0157) |
+| [ADR-0158](0158-keylocker.md) | P20 Batch 37: Intel Key Locker (kl/aeskle/widekl) | Accepted | [摘要](digests/0151-0200.md#adr-0158) |
+| [ADR-0159](0159-amx.md) | P20 Batch 38: Intel AMX (tile registers and seven subfamilies) | Accepted | [摘要](digests/0151-0200.md#adr-0159) |
 | [ADR-0160](0160-amx-complex-tf32.md) | P20 第三十九批：Intel AMX-COMPLEX… | Accepted | [摘要](digests/0151-0200.md#adr-0160) |
 | [ADR-0161](0161-amx-avx512.md) | P20 第四十批：Intel AMX-AVX512（6… | Accepted | [摘要](digests/0151-0200.md#adr-0161) |
 | [ADR-0162](0162-asm86-rom-byte-identical.md) | 原生编译 IBM 5150 BIOS：--syntax… | Accepted | [摘要](digests/0151-0200.md#adr-0162) |

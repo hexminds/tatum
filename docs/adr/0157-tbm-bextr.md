@@ -1,43 +1,43 @@
 ---
-title: P20 第三十六批：TBM 的 BEXTR 立即数形式（XOP +id）
+title: P20 Batch 36: TBM BEXTR immediate form (XOP +id)
 adr_id: ADR-0157
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
-# ADR-0157 P20 第三十六批：TBM 的 BEXTR 立即数形式（XOP +id）
+# ADR-0157 P20 Batch 36: TBM BEXTR immediate form (XOP +id)
 
-- **状态**：Accepted（2026-12-01 用户确认「按方案开工」）
-- **日期**：2026-12-01
-- **影响范围**：`tools/gen_insn_tables.py`（XOP 新增 `+id` 后缀、类型词 `imm32`、`Form.ibw` 与生成头字段）、`src/lang_asm.c`（32 位立即数发射与匹配宽度）、`src/lang_disasm.c`（尾随立即数按 `ibw` 读回）、`tools/insns.dat`（2 行）、`src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、`docs/comparison/nasm-insn-coverage-audit-2026-11.md`（重新生成与 `--check`）、`.ai/sessions/`
-- **相关**：ADR-0153（XOP 编码种类地基与 TBM 族）、ADR-0156 D6（把 TBM `bextr` 列入后续批次）、ADR-0074 D3（可省略操作数简写）、ADR-0065 D3（访存分类）、ADR-0044（能力键按 CPUID 位）、ADR-0025（立即数宽度与值域）、ADR-0031（值域诊断）
+- **Status**: Accepted (2026-12-01, user confirmed "start work per the plan")
+- **Date**: 2026-12-01
+- **Scope**: `tools/gen_insn_tables.py` (XOP `+id` suffix, type word `imm32`, `Form.ibw` and generated header fields), `src/lang_asm.c` (32-bit immediate emission and match width), `src/lang_disasm.c` (trailing immediate read-back by `ibw`), `tools/insns.dat` (2 rows), `src/lang_insn_tables.h` (regenerated), `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/design-insn-tables.md`, `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`, `docs/comparison/nasm-insn-coverage-audit-2026-11.md` (regenerated and `--check` re-verified), `.ai/sessions/`
+- **Related**: ADR-0153 (XOP encoding-kind foundation and TBM family), ADR-0156 D6 (TBM `bextr` listed as later work), ADR-0074 D3 (omissible-operand shorthand), ADR-0065 D3 (memory-access classification), ADR-0044 (capability keys from CPUID bits), ADR-0025 (immediate width and value range), ADR-0031 (range diagnostics)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-ADR-0153 建立 `kind=11`（XOP）并落地 TBM 的 9 条逻辑指令与 LWP，明确把 TBM 的 `bextr` 留到后续批次；ADR-0156 D6 再次把它列为「本批不做」。它是审计候选里最后一条 TBM 编码指令。
+ADR-0153 established `kind=11` (XOP), landed TBM's 9 logical instructions and LWP, and explicitly deferred TBM's `bextr` to a later batch; ADR-0156 D6 again listed it as "not in this batch". It is the last TBM-encoded instruction among the audit candidates.
 
-`bextr` 与 BMI1 同名但**编码、操作数种类都不同**：
+`bextr` has the same mnemonic as BMI1 but different **encoding and operand kinds**:
 
-- BMI1：`bextr r32, r32/m32, r32` / `r64, r64/m64, r64`，`VEX.NDS3.L0.NP.0F38:F7/r`，第三操作数是**寄存器**（控制位）。
-- TBM：`bextr r32, r32/m32, imm32` / `r64, r64/m64, imm32`，`XOP.L0.W?NP.M10:10/r id`，第三操作数是 **32 位立即数**。
+- BMI1: `bextr r32, r32/m32, r32` / `r64, r64/m64, r64`, `VEX.NDS3.L0.NP.0F38:F7/r`, with a **register** third operand (control bits).
+- TBM: `bextr r32, r32/m32, imm32` / `r64, r64/m64, imm32`, `XOP.L0.W?NP.M10:10/r id`, with a **32-bit immediate** third operand.
 
-两者都是 3 个操作数、首操作数都是目的寄存器、第二操作数都可访存；区别只在第三操作数种类与前缀命名空间。现有匹配器按操作数种类区分两族没有问题，但 `kind=11` 的尾随立即数只有 `+ib`（8 位）一档，表达不了 `id`（32 位）。若把立即数写成 `imm8`，值域、诊断与发射宽度都会错。
+Both have 3 operands, destination first and a memory-capable second operand; they differ only in third-operand kind and prefix namespace. The current matcher distinguishes the two families correctly, but `kind=11` only has `+ib` (8-bit) for trailing immediates and cannot express `id` (32-bit). Writing the immediate as `imm8` would be wrong in value range, diagnostics and emission width.
 
-## 2. 上游依据与实测字节
+## 2. Upstream basis and measured bytes
 
-**编码事实**（AMD TBM，`XOP.L0[.W].NP.M10:10 /r id`）：
+**Encoding facts** (AMD TBM, `XOP.L0[.W].NP.M10:10 /r id`):
 
-- 三字节 XOP 前缀 `8F`；第二字节低 5 位 `01010` = map **10**（M10）。
-- 第三字节：`W` 区分 32/64 位（W=0 `r32`、W=1 `r64`）、`vvvv = 1111`（保留值）、`L = 0`（LZ）、`pp = 00`（NP）。
-- 操作码 `10`；`ModRM.reg` = 目的（第一操作数），`ModRM.rm` = 源（第二操作数，可访存）。
-- 尾随 **imm32**（小端），不是 imm8。
+- Three-byte XOP prefix `8F`; the low five bits of the second byte are `01010` = map **10** (M10).
+- Third byte: `W` distinguishes 32/64 bits (W=0 `r32`, W=1 `r64`), `vvvv = 1111` (reserved value), `L = 0` (LZ), `pp = 00` (NP).
+- Opcode `10`; `ModRM.reg` = destination (first operand), `ModRM.rm` = source (second operand, memory-capable).
+- Trailing **imm32** (little-endian), not imm8.
 
-**NASM 3.02 实测**（`-f bin`；寄存器与操作码都选得能定位字段）：
+**NASM 3.02 measurements** (`-f bin`; registers and opcodes chosen to locate fields):
 
-| 源码 | 字节 |
+| Source | Bytes |
 | --- | --- |
 | `bits 64` / `bextr eax, ebx, 0x12345678` | `8F EA 78 10 C3 78 56 34 12` |
 | `bits 64` / `bextr rax, rbx, 0x12345678` | `8F EA F8 10 C3 78 56 34 12` |
@@ -48,86 +48,86 @@ ADR-0153 建立 `kind=11`（XOP）并落地 TBM 的 9 条逻辑指令与 LWP，�
 | `bits 32` / `bextr eax, ebx, 0x12345678` | `8F EA 78 10 C3 78 56 34 12` |
 | `bits 16` / `bextr eax, ebx, 0x12345678` | `8F EA 78 10 C3 78 56 34 12` |
 
-**字段判读示例**：`8F EA 78 10 C3 78 56 34 12` 中 `EA` = `R̄X̄B̄=111`、`map=01010`（10）；`78` = `W=0`、`vvvv=1111`（保留值取反后为 0）、`L=0`、`pp=00`；`C3` = `reg=eax`、`rm=ebx`；`78 56 34 12` = `0x12345678`。`r8/r9` 例的 `4A` 与 `C1` 证明 R/X/B 仍按 XOP 的取反位承载扩展寄存器。
+**Field interpretation example**: in `8F EA 78 10 C3 78 56 34 12`, `EA` = `R̄X̄B̄=111`, `map=01010` (10); `78` = W=0, `vvvv=1111` (reserved value inverted gives 0), L=0, pp=00; `C3` = reg=eax, rm=ebx; `78 56 34 12` = `0x12345678`. The `4A` and `C1` in the `r8`/`r9` example show R/X/B still carry extended registers as inverted bits in XOP.
 
-**第三方复核**：iced-x86 1.22.0 把 9 字节解为 `Code=4171`（`XOP_BEXTR_r32_rm32_imm32`）与 `Code=4172`（`XOP_BEXTR_r64_rm64_imm32`），长度均为 9，操作数顺序 `dst, src, imm32`。把第三字节的 `L` 置 1（`8F EA 7C 10 C3 ...`）后 iced 判为无效（`Code=0`, `is_invalid=True`），与 SDM 的 LZ 一致。
+**Third-party cross-check**: iced-x86 1.22.0 decodes the 9 bytes as `Code=4171` (`XOP_BEXTR_r32_rm32_imm32`) and `Code=4172` (`XOP_BEXTR_r64_rm64_imm32`), both length 9, operand order `dst, src, imm32`. Setting the third byte's L bit to 1 (`8F EA 7C 10 C3 ...`) makes iced reject it (`Code=0`, `is_invalid=True`), consistent with SDM's LZ.
 
-**模式实测**：`bits 16`/`bits 32`/`bits 64` 对同一条 32 位源码产出相同字节——XOP 不因模式发 `0x66`，也没有独立 REX 前缀；W 只由操作数宽度决定。
+**Mode measurements**: `bits 16`/`bits 32`/`bits 64` emit identical bytes for the same 32-bit source — XOP emits no `0x66` due to mode and has no separate REX prefix; W depends only on operand width.
 
-**NASM 的两处口径**：
+**NASM's two caveats**:
 
-- 默认 CPU 下接受并编码，但带 warning `instruction obsolete and removed from the target CPU`；显式 `cpu x64` 拒绝（`no instruction for this cpu level`）。因此本实现仍按 TBM 的能力键 `tbm` 门控，不跟随 NASM 的「obsolete」标记。
-- 对象格式下第三操作数可以是符号，NASM 产出 `R_X86_64_32` 绝对重定位（实测 `bextr eax, ebx, target` 的 `.rela.text` 项 type=10）。本实现按既有 VEX/XOP 立即数口径暂不支持符号（见 D3 与 §4）。
+- It accepts and encodes under the default CPU but warns `instruction obsolete and removed from the target CPU`; explicit `cpu x64` rejects it (`no instruction for this cpu level`). This implementation therefore gates on TBM's `tbm` key rather than following NASM's "obsolete" marker.
+- In object formats the third operand can be a symbol, and NASM emits an `R_X86_64_32` absolute relocation (measured `bextr eax, ebx, target` has `.rela.text` type=10). This implementation follows the existing VEX/XOP immediate criterion and does not support symbols for now (see D3 and §4).
 
-**负例实测**：`bextr ax, bx, 1` 等 16 位寄存器形式不在 NASM 接受集内；第三操作数给寄存器时 NASM 落回 BMI1 的 VEX 编码（`bextr eax, ebx, ecx`），与 TBM 形式互不遮蔽。
+**Negative measurements**: `bextr ax, bx, 1` and other 16-bit register forms are outside NASM's accepted set; giving a register as the third operand makes NASM fall back to BMI1's VEX encoding (`bextr eax, ebx, ecx`), so the two forms do not shadow each other.
 
-## 3. 决策
+## 3. Decisions
 
-**D1 数据 2 行，紧挨既有 BMI1 `bextr` 行（同助记符必须连续，BMI1 行在前）**：
+**D1 Data: 2 rows, next to the existing BMI1 `bextr` forms (forms of one mnemonic must be consecutive, with the BMI1 rows first)**:
 
 ```text
-bextr   r32,r32/m32,imm32  XOP.L0.NP.M10:10/r+id     tbm
-bextr   r64,r64/m64,imm32  XOP.L0.W.NP.M10:10/r+id   tbm
+bextr   r32,r32/m32,imm32   XOP.L0.NP.M10:10/r+id     tbm
+bextr   r64,r64/m64,imm32   XOP.L0.W.NP.M10:10/r+id   tbm
 ```
 
-- `role=0`（vvvv 保留）、`/r`（`reg=op0`、`rm=op1`）、尾随一个 `imm32`。
-- `L0` 显式写出（LZ）：编码恒为 `L=0`，反汇编也只接受 `L=0`。
-- `W` 区分 32/64 位；`pp=NP`、map M10、操作码 `10`。
-- BMI1 两行保持在前：`bextr eax, ebx, ecx` 仍先命中 VEX 的寄存器控制形式，既有字节不变；第三操作数是立即数时 BMI1 行种类失配，自然落到 TBM 行。
-- 能力挂既有 `tbm` 键（CPUID `8000_0001H:ECX[21]`），型号不动。
+- `role=0` (vvvv reserved), `/r` (`reg=op0`, `rm=op1`), followed by one `imm32`.
+- `L0` is written explicitly (LZ): the encoding always has `L=0`, and disassembly also accepts only `L=0`.
+- `W` distinguishes 32/64 bits; `pp=NP`, map M10, opcode `10`.
+- The two BMI1 rows stay first: `bextr eax, ebx, ecx` still matches the VEX register-control form first, with unchanged bytes; when the third operand is an immediate, the BMI1 rows fail type matching and matching naturally falls to the TBM rows.
+- Gating uses the existing `tbm` key (CPUID `8000_0001H:ECX[21]`), with no model change.
 
-**D2 生成器扩展**（`tools/gen_insn_tables.py`）：
+**D2 Generator extension** (`tools/gen_insn_tables.py`):
 
-- `TYPE_WORDS` 末尾追加 `imm32`：`K_IMM`、`err_kind/err_width = E_IMM`、`size_hint = H_DWQ`。匹配只看「是不是立即数」，宽度在发射期检查（与 `imm8` 同构）。
-- `ENC_XOP_RE` 的尾随后缀由 `(\+ib2?)` 扩为 `(\+ib2?|\+id)`；`+id` 只属于 XOP（VEX/EVEX/SSE 的正则不接受）。
-- `Form` 与生成头 `InsnForm` 各加一个 `ibw` 字段：尾随每个立即数的字节宽度，`+ib`/`+ib2` 为 1、`+id` 为 4；`ib` 仍表示尾随**操作数个数**（`+id` 为 1），既有 `last = nops-1-ib` 与 `+ib2` 循环不受影响。
-- 生成期校验：`+id` 仅 XOP；带 `+id` 时末尾操作数必须是 `imm32`；出现 `imm32` 而未写 `+id` 一律报错；`RM_TYPES` 排除 `imm32`（它不能当 `ModRM.rm`）。
-- `insns.dat` 头部编码规格说明与 `docs/design-insn-tables.md` 同步登记 `+id` 与 `imm32`。
+- Append `imm32` to `TYPE_WORDS`: `K_IMM`, `err_kind/err_width = E_IMM`, `size_hint = H_DWQ`. Matching only checks "is it an immediate", and width is checked at emission time (isomorphic to `imm8`).
+- Extend `ENC_XOP_RE`'s trailing suffix from `(\\+ib2?)` to `(\\+ib2?|\\+id)`; `+id` belongs only to XOP (the VEX/EVEX/SSE regexes do not accept it).
+- Add an `ibw` field to `Form` and the generated `InsnForm`: the byte width of each trailing immediate, 1 for `+ib`/`+ib2` and 4 for `+id`; `ib` still means the **number of trailing operands** (1 for `+id`), so the existing `last = nops-1-ib` and `+ib2` loops are unaffected.
+- Generation-time validation: `+id` is XOP-only; with `+id` the last operand must be `imm32`; `imm32` without `+id` is always an error; `RM_TYPES` excludes `imm32` (it cannot be `ModRM.rm`).
+- Register `+id` and `imm32` in sync in `insns.dat`'s encoding-spec header and `docs/design-insn-tables.md`.
 
-**D3 编码器**（`src/lang_asm.c`）：
+**D3 Encoder** (`src/lang_asm.c`):
 
-- `emit_trailing_imm8` 泛化为 `emit_trailing_imm`：宽度取 `f->ibw`（缺省 1），按宽度逐个发射尾随立即数。
-- `+id` 走 `xop_imm32_operand()`：常量按 32 位无符号值域检查（`0..0xFFFFFFFF`，负数按补码接受，越界报 `AS023`）；对象格式下含符号引用报 `AS199`（与既有 GPR 非 `mov` 立即数同码同文案），完成「暂不支持符号」的收口。
-- `insn_imm_selectable()` 的 `+ib` 分支把 `strict` 宽度判据从固定的 1 改为 `f->ibw`，使 `dword 0x...` 显式宽度与 `+id` 对齐。
+- Generalize `emit_trailing_imm8` to `emit_trailing_imm`: take the width from `f->ibw` (default 1) and emit trailing immediates one by one by width.
+- `+id` goes through `xop_imm32_operand()`: constants are checked against the 32-bit unsigned range (`0..0xFFFFFFFF`, negatives accepted as two's complement, out-of-range reports `AS023`); in object format, a symbolic reference reports `AS199` (same code and text as existing GPR non-`mov` immediates), closing the "no symbol support for now" case.
+- The `+ib` branch of `insn_imm_selectable()` changes the `strict` width criterion from a fixed 1 to `f->ibw`, so an explicit `dword 0x...` width aligns with `+id`.
 
-**D4 反汇编**（`src/lang_disasm.c`）：
+**D4 Disassembly** (`src/lang_disasm.c`):
 
-- `render_kind0` 的尾随立即数由 `render_imm(..., 1, f)` 改为按 `f->ibw` 读取（`+id` 读 4 字节）。`render_imm` 已支持 1/2/4/8 字节并按有符号打印，负值重编可由 D3 的值域规则还原。
-- XOP 的 `L0` 已由 `form_l_expected()` 校验，`L=1` 的字节不解（退 `db`），与 iced 的无效判定一致。
+- Change `render_kind0`'s trailing immediate from `render_imm(..., 1, f)` to reading by `f->ibw` (`+id` reads 4 bytes). `render_imm` already supports 1/2/4/8 bytes and prints signed; negative-value re-encoding is restored by D3's range rule.
+- XOP's `L0` is already validated by `form_l_expected()`; bytes with `L=1` are not decoded (fall back to `db`), matching iced's invalid verdict.
 
-**D5 访存分类与文档**：
+**D5 Memory-access classification and docs**:
 
-- `xref_access.dat` 既有 `bextr - r -` 同时适用于两族：第一操作数目的寄存器、第二操作数 r/m 只读、第三操作数在 BMI1 是寄存器、在 TBM 是立即数，都不访存。**不新增行**。
-- 能力键、诊断码、寄存器类均不变；不新增 `isa` 键。
+- The existing `bextr - r -` entry in `xref_access.dat` serves both families: the first operand is a destination register, the second a read-only r/m, and the third a register in BMI1 or an immediate in TBM — none accesses memory. **No new row**.
+- Capability keys, diagnostic codes and register classes are unchanged; no new `isa` key.
 
-## 4. 被否决的方案
+## 4. Rejected alternatives
 
-| 方案 | 否决理由 |
+| Alternative | Why rejected |
 | --- | --- |
-| 复用 `imm8` 类型词 + `+id` | 类型词参与匹配与诊断：`imm8` 会把 32 位值域说成 8 位，`insn_imm_selectable` 的 `strict` 判据也按 1 字节算；用 `imm32` 一词把宽度语义放在名字上，代价只是一个词汇表条目 |
-| 把 `ib` 直接改成「立即数字节数」（`+id` 写 4） | `ib` 同时是「尾随操作数个数」：所有 `nops-1-ib` 定位 `rm`、`+ib2` 的循环都按个数算；改语义会连带改错 `rm` 位置，与 ADR-0054/TC-197 的 `+ib2` 教训同类 |
-| 为 TBM `bextr` 新开编码种类 | 它与既有 `kind=11` 的差别只在尾随立即数宽度；新 kind 会重复 XOP 前缀、ModRM、R/X/B 扩展的全部逻辑，违反 INV-03 的最小数据驱动边界 |
-| 把 TBM 行放在 BMI1 行之前 | 会改变 `bextr eax, ebx, ecx` 的首匹配归属与能力缺口诊断（`InsnDef.feat` 取首行）；BMI1 是更常见的形式，保持其在先 |
-| 用 `bmi1+tbm` 或只挂 `bmi1` | `bulldozer` 有 `tbm` 但没有 `bmi1`，两族能力独立；必须在**形式级**分别挂键，不能合成一个助记符级要求 |
-| 本批同时支持 `imm32` 的符号重定位 | NASM 会给 `R_X86_64_32`，但本项目对 VEX/XOP 的立即数一直拒绝符号（`AS177`/`AS199` 口径）；把它并入本批会扩大值域、重定位与两趟定长的验证面，留作独立任务（§6） |
-| 给 VEX/EVEX 也加 `+id` | 当前没有消费者；后缀只加在 XOP 分支，保持接受面最小，避免给未来的 VEX 数据行误开一个未验证的宽度 |
+| Reuse the `imm8` type word with `+id` | The type word participates in matching and diagnostics: `imm8` would describe a 32-bit range as 8-bit, and `insn_imm_selectable`'s `strict` criterion would compute 1 byte; naming the width in the word costs only one vocabulary entry |
+| Change `ib` directly to "immediate byte count" (`+id` writes 4) | `ib` is also the "trailing operand count": all `nops-1-ib` positioning for `rm` and the `+ib2` loops count operands; changing the meaning would also shift `rm`, the same class of lesson as ADR-0054/TC-197's `+ib2` |
+| Create a new encoding kind for TBM `bextr` | Its only difference from existing `kind=11` is trailing immediate width; a new kind would duplicate all XOP prefix, ModRM and R/X/B extension logic, violating INV-03's minimal data-driven boundary |
+| Put TBM rows before BMI1 rows | Would change first-match ownership and capability-gap diagnostics for `bextr eax, ebx, ecx` (`InsnDef.feat` takes the first row); BMI1 is the more common form and stays first |
+| Use `bmi1+tbm` or only `bmi1` | `bulldozer` has `tbm` but not `bmi1`; the two families have independent capabilities and must be gated per **form**, not combined into one mnemonic-level requirement |
+| Support `imm32` symbol relocation in this batch too | NASM emits `R_X86_64_32`, but this project has always rejected symbols in VEX/XOP immediates (`AS177`/`AS199` criterion); folding it in would expand value range, relocation and two-pass sizing verification, so it remains a separate task (§6) |
+| Add `+id` to VEX/EVEX as well | There is no consumer today; restricting the suffix to the XOP branch keeps the accepted surface minimal and avoids opening an unverified width for future VEX rows |
 
-## 5. 验证与风险
+## 5. Verification and risks
 
-- **红阶段**：`test_lang_asm` 对 `bextr eax, ebx, 0x12345678` 现报 `AS105`（“operand 3 … must be a 32-bit general register”），`bextr rax, rbx, …` 同；`test_lang_disasm` 对 §2 的 9 字节解不出（`db`）。先写这些用例并留存失败证据。
-- **绿阶段**：2 行数据 + 生成器 `+id`/`imm32`/`ibw` + 编码器/反汇编各一处；重新生成 `src/lang_insn_tables.h`，`python tools/check_insn_tables.py` 通过。
-- **单测**：正例覆盖 32/64 位寄存器、内存源、`r8/r9` 高位寄存器、`bits 32` 与 `bits 16`；负例覆盖 16 位寄存器、`imm32` 越界（`0x100000000`）、对象格式符号立即数（`AS199`）、`cpu x64` 缺 `tbm`、`cpu bulldozer`（有 `tbm` 无 `bmi1`）下 imm 形式可编而寄存器控制形式仍要求 `bmi1`。
-- **反汇编**：§2 代表字节的 DecCase 与整段往返；`L=1` 变体不解。
-- **矩阵**：`nasm_syntax_matrix.py` 新增 `tc215-*`（两种宽度、内存、高位寄存器、`bits 32`），预期全 `same`。
-- **生成物与数字**：助记符 **1647** 不变；形式 3446→**3448**；`insns.dat` 4169→**4179** 行（+2 数据行、+2 注释、+5 XOP 规格块、+1 类型词）；类型词 87→**88**；能力键 **84** 不变（以生成器实测为准）。
-- **审计**：报告未列出 `bextr`，计数预计不变；仍须重新生成并 `--check`。
-- **风险（诊断口径）**：`InsnDef.feat` 取同助记符首行（BMI1）。当目标 CPU 同时缺 `bmi1` 与 `tbm`、且源码写 imm 形式时，能力缺口提示可能指向 `bmi1` 而不是 `tbm`；形状匹配正确、字节与接受面不受影响。本批不改生成器的助记符级 feat 归并规则，列为已知诊断边界。
-- **风险（符号立即数）**：对象格式的 `bextr eax, ebx, sym` 本批报 `AS199`，与 NASM 的 `R_X86_64_32` 是已登记差异；矩阵与审计均不覆盖该形态。
-- **回归**：BMI1 `bextr` 的 VEX 字节、TBM M9 九条、LWP、XOP 向量/比较/`is4` 族与 `0x8F` 的 `pop` 回退均不应变化。
+- **Red stage**: `test_lang_asm` currently reports `AS105` ("operand 3 … must be a 32-bit general register") for `bextr eax, ebx, 0x12345678`, and likewise for `bextr rax, rbx, …`; `test_lang_disasm` cannot decode the 9 bytes in §2 (`db`). Write these cases first and retain the failure evidence.
+- **Green stage**: 2 data rows + generator `+id`/`imm32`/`ibw` + one site each in encoder and disassembler; regenerate `src/lang_insn_tables.h`, and `python tools/check_insn_tables.py` passes.
+- **Unit tests**: positive cases cover 32/64-bit registers, memory source, high `r8`/`r9` registers, `bits 32` and `bits 16`; negative cases cover 16-bit registers, `imm32` out of range (`0x100000000`), object-format symbol immediate (`AS199`), missing `tbm` under `cpu x64`, and under `cpu bulldozer` (has `tbm` but not `bmi1`) the immediate form encodes while the register-control form still requires `bmi1`.
+- **Disassembly**: DecCases for representative bytes in §2 plus full round trips; the `L=1` variant is not decoded.
+- **Matrix**: add `tc215-*` to `nasm_syntax_matrix.py` (two widths, memory, high registers, `bits 32`), expected all `same`.
+- **Generated artifacts and numbers**: mnemonics unchanged at **1647**; forms 3446→**3448**; `insns.dat` 4169→**4179** lines (+2 data rows, +2 comments, +5 XOP spec block, +1 type word); type words 87→**88**; capability keys unchanged at 84 (subject to generator measurement).
+- **Audit**: the report does not list `bextr`, so counts are expected to be unchanged; still regenerate and pass `--check`.
+- **Risk (diagnostic criterion)**: `InsnDef.feat` takes the first row of a mnemonic (BMI1). If the target CPU lacks both `bmi1` and `tbm` and the source uses the immediate form, the capability-gap hint may point to `bmi1` instead of `tbm`; shape matching, bytes and accepted surface are unaffected. This batch does not change the generator's mnemonic-level feat aggregation rule, leaving it as a known diagnostic boundary.
+- **Risk (symbol immediate)**: `bextr eax, ebx, sym` in object format reports `AS199` in this batch, a registered difference from NASM's `R_X86_64_32`; neither the matrix nor the audit covers that shape.
+- **Regression**: BMI1 `bextr` VEX bytes, TBM M9's nine mnemonics, LWP, XOP vector/compare/is4 families and the `0x8F` `pop` fallback must all remain unchanged.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-1. 若后续出现其它需要 64 位或可变宽度尾随立即数的 XOP/TBM 形式，复审 `+id` 是否应泛化为 `+iw/+id/+iq` 一族，而不是逐个后缀累加。
-2. 若审计或真实语料出现 `imm32` 的符号引用需求，单独立项实现 `R_X86_64_32` 重定位，并同步 `AS199` 的适用面。
-3. 若 NASM 后续版本删除 TBM `bextr` 的编码（当前已标 obsolete warning），按新证据复审 D1 与能力键。
-4. 若生成器把 `InsnDef.feat` 改为「同助记符各形式能力的交集/空」，复审 §5 的诊断边界并补用例。
+1. If other XOP/TBM forms needing 64-bit or variable-width trailing immediates appear, review whether `+id` should be generalized into a `+iw/+id/+iq` family instead of accumulating suffixes one by one.
+2. If the audit or real corpora show a need for symbolic `imm32` references, implement `R_X86_64_32` relocation in a separate task and update `AS199`'s scope accordingly.
+3. If a future NASM version removes TBM `bextr` encoding (currently marked with an obsolete warning), review D1 and the capability key against the new evidence.
+4. If the generator changes `InsnDef.feat` to an intersection/empty of per-form capabilities, review §5's diagnostic boundary and add cases.

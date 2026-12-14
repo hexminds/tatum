@@ -1,24 +1,24 @@
 ---
-title: P20 第三十七批：Intel Key Locker（kl/aeskle/widekl）
+title: P20 Batch 37: Intel Key Locker (kl/aeskle/widekl)
 adr_id: ADR-0158
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
-# ADR-0158 P20 第三十七批：Intel Key Locker（kl/aeskle/widekl）
+# ADR-0158 P20 Batch 37: Intel Key Locker (kl/aeskle/widekl)
 
-- **状态**：Accepted（2026-12-01 用户确认「按方案开工」）
-- **日期**：2026-12-01
-- **影响范围**：`tools/insns.dat`（11 行）、`tools/cpus.dat`（3 个 `[isa]` 键与 3 个型号行）、`tools/gen_insn_tables.py`（类型词 `m384`）、`tools/xref_access.dat`（8 行）、`src/lang_insn_tables.h` 与 `src/lang_cpu_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、`docs/comparison/nasm-insn-coverage-audit-2026-11.md`（重新生成与 `--check`）、`.ai/sessions/`
-- **相关**：ADR-0001（数据驱动）、ADR-0002（行序首匹配）、ADR-0044（能力键按 CPUID 位）、ADR-0065 D3（访存分类）、ADR-0144（VEX 数据批次的取证口径）、ADR-0157（上一批，本批起点）
+- **Status**: Accepted (2026-12-01, user confirmed "start work per the plan")
+- **Date**: 2026-12-01
+- **Scope**: `tools/insns.dat` (11 rows), `tools/cpus.dat` (3 `[isa]` keys and 3 model rows), `tools/gen_insn_tables.py` (type word `m384`), `tools/xref_access.dat` (8 rows), `src/lang_insn_tables.h` and `src/lang_cpu_tables.h` (regenerated), `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/design-insn-tables.md`, `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`, `docs/comparison/nasm-insn-coverage-audit-2026-11.md` (regenerated and `--check` re-verified), `.ai/sessions/`
+- **Related**: ADR-0001 (data-driven), ADR-0002 (row-order first match), ADR-0044 (capability keys from CPUID bits), ADR-0065 D3 (memory-access classification), ADR-0144 (evidence criterion for VEX data batches), ADR-0157 (previous batch, starting point of this batch)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`docs/comparison/nasm-insn-coverage-audit-2026-11.md` 的候选缺口里有 11 条 Key Locker 助记符，
-NASM 3.02 全部接受、tatum 全部报 `AS121`：
+The candidate gaps in `docs/comparison/nasm-insn-coverage-audit-2026-11.md` include 11 Key Locker mnemonics,
+NASM 3.02 accepts all of them and tatum reports `AS121` for all:
 
 ```
 encodekey128 encodekey256 loadiwkey
@@ -26,34 +26,34 @@ aesenc128kl aesdec128kl aesenc256kl aesdec256kl
 aesencwide128kl aesdecwide128kl aesencwide256kl aesdecwide256kl
 ```
 
-本批要补的是三件事：
+This batch addresses three things:
 
-1. **类型词缺 `m384`**：`aesenc/dec*k l` 的句柄是 384 位（48 字节）内存块，`aes*wide*k l`
-   也是；现有词汇表最大到 `m512`（ADR-0156 前的 `movdir64b` 等）但没有 384 位一档。
-2. **能力键缺三项**：SDM 分别用 `KL`（CPUID.07H:ECX[23]）、`AESKLE`
-   （CPUID.19H:EBX[0]）、`WIDE_KL`（CPUID.19H:EBX[2]）门控不同子集。
-3. **形式模型差异**：`encodekey*` 只收两个 `r32`；`loadiwkey` 只收两个 `xmm`；
-   `aesenc/dec*k l` 是 `xmm, m384/m512`；带 `wide` 的四个形式**只有内存操作数**，
-   `ModRM.reg` 是操作码扩展 `/0`～`/3`，没有显式向量操作数（隐式 `XMM0-7`）。
+1. **Missing type word `m384`**: the handle of `aesenc/dec*k l` is a 384-bit (48-byte) memory block, `aes*wide*k l`
+   is also; the existing vocabulary goes up to `m512` (`movdir64b` etc. before ADR-0156) but has no 384-bit tier.
+2. **Three missing capability keys**: SDM uses `KL` (CPUID.07H:ECX[23]), `AESKLE`
+   (CPUID.19H:EBX[0]) and `WIDE_KL` (CPUID.19H:EBX[2]) to gate different subsets.
+3. **Form-model differences**: `encodekey*` accepts only two `r32`s; `loadiwkey` accepts only two `xmm`s;
+   `aesenc/dec*k l` are `xmm, m384/m512`; the four `wide` forms have **only a memory operand**,
+   `ModRM.reg` is opcode extension `/0`–`/3`, with no explicit vector operand (implicit `XMM0-7`).
 
-## 2. 上游依据与实测字节
+## 2. Upstream basis and measured bytes
 
-**SDM 的 CPUID 与模式**（Felix Cloutier 镜像，2023-12 版，与 SDM Vol.2A 同文）：
+**SDM CPUID and modes** (Felix Cloutier mirror, 2023-12 edition, same text as SDM Vol.2A):
 
-| 助记符 | 形式 | 64/32 位模式 | CPUID 列 | `#UD` 另查 |
+| Mnemonic | Form | 64/32-bit mode | CPUID column | `#UD` see also |
 | --- | --- | --- | --- | --- |
-| `ENCODEKEY128/256` | `r32, r32` | V/V | AESKLE | KL、CR4.KL |
+| `ENCODEKEY128/256` | `r32, r32` | V/V | AESKLE | KL, CR4.KL |
 | `LOADIWKEY` | `xmm1, xmm2` | V/V | KL | CR4.KL |
-| `AESENC/DEC128KL` | `xmm, m384` | V/V | AESKLE | KL、CR4.KL |
-| `AESENC/DEC256KL` | `xmm, m512` | V/V | AESKLE | KL、CR4.KL |
-| `AESENC/DECWIDE128KL` | `m384` | V/V | AESKLE、WIDE_KL | KL、CR4.KL |
+| `AESENC/DEC128KL` | `xmm, m384` | V/V | AESKLE | KL, CR4.KL |
+| `AESENC/DEC256KL` | `xmm, m512` | V/V | AESKLE | KL, CR4.KL |
+| `AESENC/DECWIDE128KL` | `m384` | V/V | AESKLE, WIDE_KL | KL, CR4.KL |
 
-`CR4.KL` 是操作系统开关，属运行时状态，`cpu` 型号无法表达；`AESKLE` 与 `WIDE_KL`
-是 CPUID 硬件位，可以建模。
+`CR4.KL` is an OS switch and a runtime state that `cpu` models cannot express; `AESKLE` and `WIDE_KL`
+are CPUID hardware bits and can be modeled.
 
-**NASM 3.02 实测**（`-f bin`；`F3 0F 38` 三字节映射，`pp=F3`）：
+**NASM 3.02 measurements** (`-f bin`; `F3 0F 38` three-byte map, `pp=F3`):
 
-| 源码 | 字节 |
+| Source | Bytes |
 | --- | --- |
 | `bits 64` / `encodekey128 eax, ebx` | `F3 0F 38 FA C3` |
 | `bits 64` / `encodekey128 r8d, r9d` | `F3 45 0F 38 FA C1` |
@@ -74,30 +74,30 @@ aesencwide128kl aesdecwide128kl aesencwide256kl aesdecwide256kl
 | `bits 16` / `encodekey128 eax, ebx` | `F3 0F 38 FA C3` |
 | `bits 16` / `aesencwide128kl [bx+si]` | `F3 0F 38 D8 00` |
 
-判读要点：`FA`/`FB` 是 `encodekey128/256`；`DC`～`DF` 是 `aesenc/dec 128/256kl`
-（`DC` 与 `loadiwkey` 共用，靠 `mod` 区分寄存器/内存）；`D8` 的 `ModRM.reg`
-是 `wide` 四条的扩展号 `0`～`3`。三种模式对 32 位寄存器都不发 `0x66`。
+Reading notes: `FA`/`FB` are `encodekey128/256`; `DC`–`DF` are `aesenc/dec 128/256kl`
+(`DC` is shared with `loadiwkey`, distinguished by `mod` for register/memory); `D8`'s `ModRM.reg`
+is the extension number `0`–`3` for the four `wide` forms. None of the three modes emits `0x66` for 32-bit registers.
 
-**第三方复核**：iced-x86 1.22 把上述 11 组代表字节解为 11 个不同的 `Code`
-（4283～4293），长度 3～6，`AES*128KL` 的内存尺寸为 384、`AES*256KL` 为 512；
-`loadiwkey` 的两个操作数均为 XMM 寄存器。
+**Third-party cross-check**: iced-x86 1.22 decodes the 11 representative byte groups above into 11 distinct `Code`
+values (4283–4293), lengths 3–6, `AES*128KL` memory size 384 and `AES*256KL` 512;
+`loadiwkey`'s two operands are both XMM registers.
 
-**NASM 的两处口径不可照搬**（见 BUG-044）：
+**Two NASM caveats not to copy** (see BUG-044):
 
-- 显式宽度前缀**不校验**：`aesenc128kl xmm0, oword [rax]`、`dword [rax]` 与
-  `aesencwide128kl oword [rax]` 都被接受，字节不变。本实现按类型词判宽度，
-  显式宽度不符一律报 `AS235`（与 `m512` 的既有口径一致）。
-- `cpu` 门控不在正确层级：`cpu nehalem` 拒绝，`cpu ivybridge` 反而接受；
-  `cpu tigerlake`/`alderlake` 等型号名 NASM 3.02 不认识。能力仍按 SDM 自定，
-  不跟随 NASM。
+- Explicit width prefixes are **not validated**: `aesenc128kl xmm0, oword [rax]`, `dword [rax]` and
+  `aesencwide128kl oword [rax]` are all accepted with unchanged bytes. This implementation judges width by type word,
+  and reports `AS235` for any explicit width mismatch (the existing `m512` criterion).
+- `cpu` gating is at the wrong level: `cpu nehalem` rejects, `cpu ivybridge` accepts;
+  model names such as `cpu tigerlake`/`alderlake` are unknown to NASM 3.02. Capabilities are still defined from SDM,
+  not from NASM.
 
-**负例实测**：`encodekey128 rax, rbx`、`encodekey128 eax, [rax]`、`loadiwkey xmm1, [rax]`、
-`aesenc128kl xmm0, xmm1`、`aesencwide128kl xmm0, [rax]` 均被 NASM 拒绝；
-`bits 32` 下 `aesenc128kl xmm8, [eax]` 被拒绝（32 位模式无 `XMM8+`）。
+**Negative measurements**: `encodekey128 rax, rbx`, `encodekey128 eax, [rax]`, `loadiwkey xmm1, [rax]`,
+`aesenc128kl xmm0, xmm1` and `aesencwide128kl xmm0, [rax]` are all rejected by NASM;
+under `bits 32`, `aesenc128kl xmm8, [eax]` is rejected (no `XMM8+` in 32-bit mode).
 
-## 3. 决策
+## 3. Decisions
 
-**D1 新增三个能力键，按 CPUID 位分层**（`tools/cpus.dat` 的 `[isa]`，追加在末尾）：
+**D1 Add three capability keys, layered by CPUID bits** (`tools/cpus.dat` `[isa]`, appended at the end):
 
 ```text
 kl        KeyLocker    -        ortho  32
@@ -105,28 +105,28 @@ aeskle    AESKLE      kl       ortho  32
 widekl    WIDE_KL     aeskle   ortho  32
 ```
 
-- `kl`：CPUID.07H:ECX[23]，`LOADIWKEY` 与 `ENCODEKEY*`/`AES*KL` 的 `#UD` 共同前提。
-- `aeskle`：CPUID.19H:EBX[0]，`ENCODEKEY*` 与 `AESENC/DEC*KL` 的 CPUID 列要求。
-- `widekl`：CPUID.19H:EBX[2]，四个 `*WIDE*` 形式额外要求。
-- 型号行只挂**证据明确**的三个：`tigerlake`（SDE 8.59.0 明确加入 Key Locker 仿真）、
-  `alderlake` 与 `raptorlake`（Intel 数据表「Supported Technologies / KeyLocker
-  Technology」）。三者都追加 `kl,aeskle,widekl`。
-- **不挂 `sapphirerapids`**：未取得 4 代 Xeon 数据表对 `WIDE_KL` 的逐项证据；
-  留作复审触发项（§6），不按代号推断。
-- `CR4.KL` 是 OS 开关，不建模；这与现有 SSE/AVX 不建模 `CR4.OSFXSR` 的口径一致。
+- `kl`: CPUID.07H:ECX[23], the common `#UD` prerequisite for `LOADIWKEY` and `ENCODEKEY*`/`AES*KL`.
+- `aeskle`: CPUID.19H:EBX[0], the CPUID column requirement for `ENCODEKEY*` and `AESENC/DEC*KL`.
+- `widekl`: CPUID.19H:EBX[2], required additionally by the four `*WIDE*` forms.
+- Model rows attach only the three with explicit evidence: `tigerlake` (SDE 8.59.0 explicitly added Key Locker emulation),
+  `alderlake` and `raptorlake` (Intel datasheets' "Supported Technologies / KeyLocker
+  Technology"). All three gain `kl,aeskle,widekl`.
+- **Do not attach `sapphirerapids`**: no item-by-item datasheet evidence for `WIDE_KL` from 4th-generation Xeon;
+  leave it as a review trigger (§6), with no inference from the codename.
+- `CR4.KL` is an OS switch and is not modeled, consistent with not modeling `CR4.OSFXSR` for existing SSE/AVX.
 
-**D2 新增类型词 `m384`**（`tools/gen_insn_tables.py` 的 `TYPE_WORDS` 末尾）：
+**D2 Add type word `m384`** (end of `TYPE_WORDS` in `tools/gen_insn_tables.py`):
 
 ```text
-("INSN_OP_M384", "384 位内存块（宽度前缀可省略）",
+("INSN_OP_M384", "384-bit memory block (width prefix may be omitted)",
  K_VPATH, F_MEM_ONLY | F_NOSHARE, -1, 0, 48, E_MEM, E_VEC_ANY, H_DWQ)
 ```
 
-- `mem_w=48`：匹配期允许裸内存，显式宽度不等于 48 报 `AS235`；
-- `F_MEM_ONLY`：寄存器形式不命中（`AES*KL` 的源必须访存）；
-- `F_NOSHARE`：不参与目的宽度推导（`xmm` 目的与 48 字节源不共享宽度）。
+- `mem_w=48`: bare memory is allowed during matching, and an explicit width other than 48 reports `AS235`;
+- `F_MEM_ONLY`: register forms do not match (`AES*KL`'s source must be memory);
+- `F_NOSHARE`: does not participate in destination-width inference (an `xmm` destination and a 48-byte source do not share a width).
 
-**D3 数据 11 行**（`tools/insns.dat`，放在 AES-NI 组之后，同助记符各一行）：
+**D3 Data: 11 rows** (`tools/insns.dat`, after the AES-NI group, one row per mnemonic):
 
 ```text
 encodekey128      r32,r32   SSE.F3.0F38:FA/r    kl+aeskle
@@ -142,13 +142,13 @@ aesencwide256kl   m512      SSE.F3.0F38:D8/2    kl+aeskle+widekl
 aesdecwide256kl   m512      SSE.F3.0F38:D8/3    kl+aeskle+widekl
 ```
 
-- `SSE` 规格的 `/r` 已是「`reg=op0`、`rm=op1`」；`/N` 已是「`ModRM.reg=N`」，
-  编码器与生成器都不需要新分支。
-- `DC` 的两行靠操作数种类区分：`loadiwkey` 的 `rm` 是 `xmm`（`mod=3`），
-  `aesenc128kl` 的 `rm` 是 `m384`（`mod!=3`）。助记符不同，表查也先按名分组。
-- 助记符名与 NASM 一致；不加别名。
+- The `SSE` spec's `/r` already means "`reg=op0`, `rm=op1`"; `/N` means "`ModRM.reg=N`",
+  so the encoder and generator need no new branch.
+- The two `DC` rows are distinguished by operand kind: `loadiwkey`'s `rm` is `xmm` (`mod=3`),
+  `aesenc128kl`'s `rm` is `m384` (`mod!=3`). The mnemonics differ, and table lookup groups by name first.
+- Mnemonics match NASM; no aliases added.
 
-**D4 访存分类 8 行**（`tools/xref_access.dat`）：
+**D4 Memory-access classification: 8 rows** (`tools/xref_access.dat`):
 
 ```text
 aesenc128kl  -  r
@@ -161,56 +161,56 @@ aesencwide256kl  r
 aesdecwide256kl  r
 ```
 
-`encodekey128/256` 与 `loadiwkey` 无内存操作数，按既有规则不登记。
+`encodekey128/256` and `loadiwkey` have no memory operand and need no entry under the existing rules.
 
-**D5 反汇编与文档**：
+**D5 Disassembly and docs**:
 
-- `src/lang_disasm.c` **零改动**：`SSE` 分支的 `render_kind1` 已按 `/r`、`/N`
-  分派，`form_rm_ok` 用类型词判寄存器/内存；`m384` 的 `mem_w=48`
-  在 `render_reg_or_mem` 里落不到任何宽度关键字，输出裸 `[mem]`，与 NASM 一致。
-  `DC` 的寄存器/内存二义由候选循环逐个校验 `form_rm_ok` 消解。
-- `insns.dat` 头部类型词表与 `docs/design-insn-tables.md` 同步登记 `m384`、
-  三个能力键与本批取证结论。
-- 不新增诊断码、不改寄存器类、不改 CLI、不改既有数据行。
+- `src/lang_disasm.c` **zero change**: the `SSE` branch's `render_kind1` already dispatches on `/r`, `/N`,
+  `form_rm_ok` uses the type word to decide register/memory; `m384`'s `mem_w=48`
+  falls through to no width keyword in `render_reg_or_mem`, emitting bare `[mem]`, matching NASM.
+  The `DC` register/memory ambiguity is resolved by the candidate loop validating `form_rm_ok` one by one.
+- `insns.dat`'s type-word header and `docs/design-insn-tables.md` are updated in sync with `m384`,
+  the three capability keys and this batch's evidence conclusion.
+- No new diagnostic code, register class, CLI change or existing data-row change.
 
-## 4. 被否决的方案
+## 4. Rejected alternatives
 
-| 方案 | 否决理由 |
+| Alternative | Why rejected |
 | --- | --- |
-| 只加 `kl` 与 `widekl` 两个键，把 `AESKLE` 并入 `kl` | SDM 明确把 `AESKLE` 列为独立 CPUID 位并参与 `#UD`；`LOADIWKEY` 只查 `KL`，`ENCODEKEY`/`AES*KL` 查 `AESKLE`，合并会让能力描述与规范不一致（INV-01） |
-| 只加 `kl` 一个键 + 代码里特判 `wide` | 违反 INV-03；`wide` 的额外能力要求应在数据行表达，而不是在 C 里按助记符分支 |
-| 复用 `m` 或 `m512` 表示 384 位句柄 | `m` 不校验宽度，会把 `oword [rax]` 之类的错误宽度放进来；`m512` 的 64 字节口径会把 48 字节说成 64 字节，诊断与反汇编都会错 |
-| 给 `wide` 形式虚构一个显式 `xmm0` 操作数 | 编码里没有该字段（隐式 `XMM0-7`），虚构操作数会改变语法与往返文本 |
-| 新开编码种类 | 全部落在既有 `SSE`（`F3 0F 38` 传统映射）内，新增 kind 只会重复前缀/ModRM 逻辑 |
-| 照 NASM 接受显式宽度前缀 | NASM 对这批行完全不校验宽度；本项目的 `m512` 已确立「显式宽度必须相符」的严格口径，不能倒退 |
-| 按 NASM 的 `cpu` 结果挂型号 | NASM 在 `cpu ivybridge` 下也接受 Key Locker，且不认识 `tigerlake` 等型号名，不能作为型号归属依据 |
-| 把 `sapphirerapids` 一并挂上 | 目前只有产品页与代号，没有数据表逐项证据；按 AGENTS「不猜」原则留待复审 |
-| 本批顺带做 AMX | 需要 `tmm` 寄存器类与 base+stride 特殊寻址，风险与改动面完全不同，应独立立卡 |
+| Add only `kl` and `widekl`, folding `AESKLE` into `kl` | SDM explicitly lists `AESKLE` as an independent CPUID bit participating in `#UD`; `LOADIWKEY` checks only `KL`, `ENCODEKEY`/`AES*KL` checks `AESKLE`; merging would make the capability description inconsistent with the spec (INV-01) |
+| Add only `kl` and special-case `wide` in code | Violates INV-03; the extra capability requirement for `wide` belongs in data rows, not in a C branch on mnemonic |
+| Use `m` or `m512` for the 384-bit handle | `m` does not validate width and would allow wrong widths such as `oword [rax]`; `m512`'s 64-byte criterion would describe 48 bytes as 64, breaking diagnostics and disassembly |
+| Invent an explicit `xmm0` operand for `wide` forms | There is no such field in the encoding (implicit `XMM0-7`); inventing an operand changes syntax and round-trip text |
+| Create a new encoding kind | Everything falls within existing `SSE` (`F3 0F 38` legacy map); a new kind would only duplicate prefix/ModRM logic |
+| Follow NASM in accepting explicit width prefixes | NASM does not validate width at all for these rows; this project's `m512` has established the strict "explicit width must match" criterion, which cannot be rolled back |
+| Attach models from NASM's `cpu` results | NASM accepts Key Locker under `cpu ivybridge` and does not recognize model names such as `tigerlake`, so it cannot be evidence for model ownership |
+| Attach `sapphirerapids` too | Only product pages and codenames are available, with no item-by-item datasheet evidence; per AGENTS "do not guess", it is left for review |
+| Do AMX in this batch too | It needs a `tmm` register class and special base+stride addressing, with entirely different risk and change surface; it should have its own card |
 
-## 5. 验证与风险
+## 5. Verification and risks
 
-- **红阶段**：`test_lang_asm` 的 18 条正例当前全报 `AS121`；`test_lang_disasm` 的
-  代表字节当前退化为 `db`；矩阵 `tc216-*` 在 tatum 侧失败。先写用例并留存失败输出。
-- **绿阶段**：只加数据（11 行 + 8 行 xref + 3 键 + 型号行）与一个类型词；
-  重新生成两个头文件；`python tools/check_insn_tables.py` 通过。
-- **字节来源**：NASM 3.02 实测（§2 表）+ iced-x86 1.22 反解（`Code` 4283～4293）。
-- **单测正例**：`eax/ebx`、`r8d/r9d`、`xmm/xmm`、`xmm,[rax]`、`xmm8,[rax]`、
-  `[r8+16]`、`bits 32` 的 SIB、`bits 16` 的 `[bx+si]`；四个 `wide` 的扩展号各一条。
-- **单测负例**：`encodekey128 rax, rbx`、`encodekey128 eax, [rax]`、
-  `loadiwkey xmm1, [rax]`、`aesenc128kl xmm0, xmm1`、`aesencwide128kl xmm0, [rax]`、
-  `qword` 宽度不符（`AS235`）、`cpu nehalem` 缺键（`requires KeyLocker…`）。
-- **反汇编**：15 条 `DecCase`（含 `bits 32`/`bits 16`）与整段往返；
-  `DC /3` 解为 `loadiwkey`、`DC /0` 解为 `aesenc128kl`，`D8 /0..3` 解为四个 wide 形式。
-- **矩阵**：`tc216-*` 覆盖 11 个助记符与两种模式，全部 `same`。
-- **审计**：预期候选缺口 60 → 49、两侧都成功 1218 → 1229、未定 599 不变；
-  以重新生成的实测为准，并跑 `--check`。
-- **风险**：型号归属只覆盖三个证据明确的 Intel 型号；若用户目标 CPU 是
-  Sapphire Rapids，需先补型号证据再使用（§6）。其余风险低：无 C 代码路径改动。
+- **Red stage**: all 18 positive cases in `test_lang_asm` currently report `AS121`; representative bytes in `test_lang_disasm`
+  currently degrade to `db`; matrix `tc216-*` fails on the tatum side. Write cases first and retain failure output.
+- **Green stage**: data only (11 rows + 8 xref rows + 3 keys + model rows) and one type word;
+  regenerate both headers; `python tools/check_insn_tables.py` passes.
+- **Byte sources**: NASM 3.02 measurements (§2 table) + iced-x86 1.22 reverse check (`Code` 4283–4293).
+- **Unit-test positives**: `eax/ebx`, `r8d/r9d`, `xmm/xmm`, `xmm,[rax]`, `xmm8,[rax]`,
+  `[r8+16]`, `bits 32` SIB, `bits 16` `[bx+si]`; one for each of the four `wide` extension numbers.
+- **Unit-test negatives**: `encodekey128 rax, rbx`, `encodekey128 eax, [rax]`,
+  `loadiwkey xmm1, [rax]`, `aesenc128kl xmm0, xmm1`, `aesencwide128kl xmm0, [rax]`,
+  `qword` width mismatch (`AS235`), missing key under `cpu nehalem` (`requires KeyLocker…`).
+- **Disassembly**: 15 DecCases (including `bits 32`/`bits 16`) and full round trips;
+  `DC /3` decodes as `loadiwkey`, `DC /0` as `aesenc128kl`, `D8 /0..3` as the four wide forms.
+- **Matrix**: `tc216-*` covers 11 mnemonics and two modes, all `same`.
+- **Audit**: expected candidate gaps 60 → 49, success-on-both-sides 1218 → 1229, undetermined unchanged at 599;
+  use the regenerated measurement and pass `--check`.
+- **Risk**: model ownership covers only the three Intel models with explicit evidence; if the target CPU is
+  Sapphire Rapids, add model evidence first (§6). Other risks are low: no C code path change.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- 取得 4 代/5 代 Xeon 数据表对 `KeyLocker Technology` 与 `WIDE_KL` 的逐项证据后，
-  补 `sapphirerapids` 等型号行。
-- 若未来需要表达 `CR4.KL` 或 `CPUID.19H:ECX`（KeySource）等运行时状态，
-  另立 ADR，不在本批扩展。
-- 若 NASM 修正了这批行的宽度前缀校验或 `cpu` 层级，重新核对 §2 的口径差异。
+- After obtaining item-by-item datasheet evidence for `KeyLocker Technology` and `WIDE_KL` from 4th/5th-generation Xeon,
+  add model rows such as `sapphirerapids`.
+- If runtime states such as `CR4.KL` or `CPUID.19H:ECX` (KeySource) are needed in the future,
+  write a separate ADR and do not extend this batch.
+- If NASM corrects this batch's width-prefix validation or `cpu` level, recheck §2's criterion differences.

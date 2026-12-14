@@ -629,6 +629,12 @@
   instruction also lifts ADR-0233 D2's freeze on `docs/adr/`.
   Source: `tests/doc_version.py` `EXEMPT_DIRS`, ADR-0233 D2.
 
+- **Preserve physical line breaks when translating wrapped ADR bodies**: merging
+  Chinese continuation lines (ADR-0158/0159) into one English sentence leaves the
+  structure-parity check short by tens of lines even when the prose is complete.
+  Compare per-line shape (blank/heading/fence/bullet/table/text) against the mirror
+  before indexing, then split the English to match. Source: `SESSION-20261214-03.md`.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为
