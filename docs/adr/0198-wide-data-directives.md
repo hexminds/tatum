@@ -1,130 +1,130 @@
 ---
-title: 宽数据伪指令 dt/do/dy/dz 与保留伪指令 rest/reso/resy/resz
+title: "Wide data directives dt/do/dy/dz and the reserve directives rest/reso/resy/resz"
 adr_id: ADR-0198
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
 source_of_truth: false
 ---
 
-# ADR-0198 宽数据伪指令与保留伪指令
+# ADR-0198 Wide data directives and reserve directives
 
-- **状态**：Accepted（2026-12-03 用户在「收窄：res* + 字符串」选项上确认）
-- **日期**：2026-12-03
-- **影响范围**：`src/lang_asm.c`、`src/lang_asm_data.c`、
-  `src/lang_asm_internal.h`、`src/preproc_cond.c`、`src/diag_codes.def`、
-  `docs/syntax-v0.1.md`、`docs/diagnostics.md`（生成）、`tests/`、`docs/`
-- **相关**：ADR-0078（`%ifdirective` 名字表）、ADR-0168（空数据声明）、
-  ADR-0031 D6（节对齐跟内容走）、ADR-0074（NASM 方言判据）、
-  INV-01/03/04/08、普查报告 §4「数据宽度伪指令」
+- **Status**: Accepted (2026-12-03 the user confirmed the "narrow: res* + strings" option)
+- **Date**: 2026-12-03
+- **Impact**: `src/lang_asm.c`, `src/lang_asm_data.c`,
+  `src/lang_asm_internal.h`, `src/preproc_cond.c`, `src/diag_codes.def`,
+  `docs/syntax-v0.1.md`, `docs/diagnostics.md` (generated), `tests/`, `docs/`
+- **Related**: ADR-0078 (`%ifdirective` name table), ADR-0168 (empty data
+  declarations), ADR-0031 D6 (section alignment follows content), ADR-0074 (NASM
+  dialect criterion), INV-01/03/04/08, census report §4 "data-width directives"
 
-## 1. 背景
+## 1. Background
 
-普查把 `reso/rest/resy/resz` 列为 4 条数据宽度缺口；`dt/do/dy/dz`
-自 ADR-0168 D1 起只接受空写法（0 字节），带操作数落 `AS121`。
-TC-279 初版假设四条宽数据伪指令接受整数并按宽度截断，但 2026-12-03
-对 NASM 3.02 逐条实测的结果不同：
+The census listed `reso/rest/resy/resz` as 4 data-width gaps; `dt/do/dy/dz` had accepted only
+the empty spelling (0 bytes) since ADR-0168 D1, and fell to `AS121` when given an operand. The
+first draft of TC-279 assumed that the four wide data directives accept integers and truncate
+by width, but the item-by-item measurement of NASM 3.02 on 2026-12-03 came out differently:
 
-| 源码 | NASM 3.02 | 字节 / 诊断 |
+| Source | NASM 3.02 | Bytes / diagnostic |
 | --- | --- | --- |
-| `dt 1` / `dt -1` / `dt $` | 拒绝 | `integer supplied as 80-bit data` |
-| `do 1` | 拒绝 | `integer supplied as 128-bit data` |
-| `dy 1` / `dz 1` | 拒绝 | `integer supplied as 256/512-bit data` |
-| `dt 1.0` | 接受 | `00 00 00 00 00 00 00 80 ff 3f` |
-| `do 1.0` | 接受 | 16 字节二进制 128 位浮点 |
-| `dy 1.0` / `dz 1.0` | 拒绝 | `no 256/512-bit floating-point format supported` |
-| `dt 'abc'` | 接受 | `61 62 63` + 7 个 0 |
-| `do 'abc'` | 接受 | `61 62 63` + 13 个 0 |
-| `rest 3` / `reso 2` | 接受 | 30 / 32 个 0 |
-| `resy 1` / `resz 1` | 接受 | 32 / 64 个 0 |
+| `dt 1` / `dt -1` / `dt $` | rejected | `integer supplied as 80-bit data` |
+| `do 1` | rejected | `integer supplied as 128-bit data` |
+| `dy 1` / `dz 1` | rejected | `integer supplied as 256/512-bit data` |
+| `dt 1.0` | accepted | `00 00 00 00 00 00 00 80 ff 3f` |
+| `do 1.0` | accepted | 16 bytes of binary 128-bit float |
+| `dy 1.0` / `dz 1.0` | rejected | `no 256/512-bit floating-point format supported` |
+| `dt 'abc'` | accepted | `61 62 63` + 7 zeros |
+| `do 'abc'` | accepted | `61 62 63` + 13 zeros |
+| `rest 3` / `reso 2` | accepted | 30 / 32 zeros |
+| `resy 1` / `resz 1` | accepted | 32 / 64 zeros |
 
-关键事实：这四条宽数据伪指令**不接受整数**；`dy/dz` **没有浮点格式**，
-只接受字符串；`dt/do` 的 80/128 位浮点初值是唯一未覆盖的能力。
+The key facts: these four wide data directives **do not accept integers**; `dy/dz` have **no floating-point format**
+and accept only strings; the 80/128-bit float initialisers of `dt/do` are the only capability not yet covered.
 
-## 2. 决策
+## 2. Decision
 
-### D1 `rest/reso/resy/resz` 与 `resb` 共用保留路径
+### D1 `rest/reso/resy/resz` share the reserve path with `resb`
 
-`res_width` 扩展为 10/16/32/64，`is_res_directive` 同步；分派继续走
-`asm_res`，计数、负数、溢出、`nobits` 与 struc 绝对偏移语义与
-`resb/resw/resd/resq` 完全一致。空计数仍报 `AS128`（NASM 报
-`invalid combination of opcode and operands`，两侧都拒绝）。
+`res_width` is extended to 10/16/32/64 and `is_res_directive` is synced, and dispatch
+keeps going through `asm_res`, so counting, negative values, overflow, `nobits` and struc
+absolute-offset semantics are exactly those of `resb/resw/resd/resq`. An empty count still
+reports `AS128` (NASM reports `invalid combination of opcode and operands`; both sides reject).
 
-### D2 `dt/do/dy/dz` 空写法保持 0 字节
+### D2 `dt/do/dy/dz` keep the empty spelling at 0 bytes
 
-沿用 ADR-0168 D1：无操作数直接成功，不写字节、不抬 `max_align`、
-不置 `seen_stmt`。非空写法才进入 `asm_data`。
+Following ADR-0168 D1: no operand succeeds directly, writing no byte, not raising
+`max_align` and not setting `seen_stmt`. Only a non-empty spelling enters `asm_data`.
 
-### D3 字符串按元素宽度零填充
+### D3 Strings are zero-padded to the element width
 
-复用 `asm_data` 的既有字符串路径：引号记号解码后逐字节写出，
-宽度 > 1 时零填充到元素宽度的整数倍；空串不产字节。该规则同时适用于
-`dt/do/dy/dz`（`dt 'abc'` 10 字节、`do 'abc'` 16 字节）。
+Reuse the existing string path of `asm_data`: the quoted token is decoded and written byte by byte,
+and when the width is > 1 it is zero-padded to a multiple of the element width; an empty string
+produces no byte. The same rule applies to `dt/do/dy/dz` (`dt 'abc'` is 10 bytes, `do 'abc'` is 16).
 
-### D4 整数初值拒绝（`AS275`）
+### D4 Integer initialisers are rejected (`AS275`)
 
-宽度 > 8 时，非浮点操作数先按既有表达式路径求值：未定义符号仍由
-`asm_eval` 报原有诊断；求值成功后**不写字节**，报新码 `AS275`
-（`integer supplied as N-bit data` 的 Tatum 表述）。这与 NASM 的
-拒绝面一致，避免把 NASM 不接受的源码编出字节。
+When the width is > 8, a non-float operand is first evaluated through the existing expression path: undefined
+symbols are still reported by `asm_eval` with the existing diagnostic; once evaluation succeeds **no byte
+is written** and the new code `AS275` is reported (the Tatum wording of `integer supplied as N-bit data`).
+This matches NASM's rejection surface and avoids emitting bytes for source that NASM does not accept.
 
-### D5 `dt/do` 浮点初值登记为缺口（`AS276`）
+### D5 `dt/do` float initialisers are registered as a gap (`AS276`)
 
-`dt/do` 需要 80/128 位浮点位模式。现有的 `eval_float_bits` 只覆盖
-1/2/4/8 字节；用 `strtod` 或 `long double` 近似会在低位与 NASM 产生
-静默字节差，且 Windows 的 `long double` 只有 53 位精度，违反 INV-08。
-故本轮：
+`dt/do` need 80/128-bit float bit patterns. The existing `eval_float_bits`
+covers only 1/2/4/8 bytes; approximating with `strtod` or `long double` would
+produce silent byte differences from NASM in the low bits, and on Windows `long
+double` has only 53 bits of precision, violating INV-08. Therefore this round:
 
-- `dt 1.0` / `do 1.0` 报 `AS276`，不写字节，登记为已登记缺口；
-- `dy 1.0` / `dz 1.0` 同样报 `AS276`（NASM 本身也没有 256/512 位
-  浮点格式）；
-- 任意精度十进制→80/128 位转换另立 ADR/TC。
+- `dt 1.0` / `do 1.0` report `AS276`, write no byte, and are registered as a known gap;
+- `dy 1.0` / `dz 1.0` likewise report `AS276` (NASM
+  itself has no 256/512-bit float format either);
+- arbitrary-precision decimal → 80/128-bit conversion gets its own ADR/TC.
 
-（2026-12-03 补记：ADR-0199 / TC-281 已补上该缺口——新增
-`src/lang_wide_float.c` 精确完成十进制/十六进制→80/128 位转换，
-`dt/do` 的浮点初值逐字节对齐 NASM 3.02；`dy/dz` 的浮点仍按本条
-报 `AS276`。本条的整数拒绝面不变。）
+(2026-12-03 addendum: ADR-0199 / TC-281 already closed this gap — a new `src/lang_wide_float.c`
+performs the decimal/hex → 80/128-bit conversion exactly, and the float initialisers
+of `dt/do` are byte-identical to NASM 3.02; the floats of `dy/dz` still report
+`AS276` per this item. The integer rejection surface of this item is unchanged.)
 
-### D6 节对齐取元素宽度的最大 2 的幂因子
+### D6 Section alignment takes the largest power-of-two factor of the element width
 
-ADR-0031 D6 的「元素宽度即自然对齐」对 10 字节的 `dt` 会得到
-`sh_addralign = 10`，而 ELF 规范要求该字段是 0、1 或 2 的幂。实现改为
-`width & -width`：`dt` 得 2，`do/dy/dz` 得 16/32/64，既有
-`db/dw/dd/dq` 不变。平二进制字节不受影响。
+ADR-0031 D6's "element width is the natural alignment" would give `sh_addralign = 10`
+for the 10-byte `dt`, while the ELF spec requires that field to be 0, 1 or a power of
+two. The implementation changes to `width & -width`: `dt` yields 2, `do/dy/dz` yield
+16/32/64, and the existing `db/dw/dd/dq` are unchanged. Flat binary bytes are unaffected.
 
-### D7 `%ifdirective` 跟随分派链
+### D7 `%ifdirective` follows the dispatch chain
 
-`ASM_DIR_NAMES` 增补 `dt/do/dy/dz/rest/reso/resy/resz`；这 8 个名字的
-`%ifdirective` 由 0 变 1。ADR-0078 D2 的差异表同步删除该行。
+`ASM_DIR_NAMES` gains `dt/do/dy/dz/rest/reso/resy/resz`; the `%ifdirective` result of these
+8 names changes from 0 to 1. The difference table of ADR-0078 D2 drops that row accordingly.
 
-## 3. 后果
+## 3. Consequences
 
-- 普查的 4 条 `reso/rest/resy/resz` 转 `same`；`dt/do/dy/dz` 的
-  空写法与字符串写法逐字节相同。
-- 新增 `AS275`、`AS276`；`docs/diagnostics.md` 重新生成。
-- `dt/do` 浮点初值仍是缺口，但以专用诊断显式暴露，不再落入
-  `AS121` 的「未知指令」歧义。
-- `%ifdirective` 的 8 个名字口径变化；ADR-0078 的差异表缩短。
-- 风险：`%ifdirective` 名字表与 `asm_body()` 分派链仍需手工同步；
-  缓解方式沿用 ADR-0078：为每个新名字补一条单元测试。
+- The 4 census rows `reso/rest/resy/resz` turn `same`; the empty
+  and string spellings of `dt/do/dy/dz` are byte-identical.
+- `AS275` and `AS276` are added; `docs/diagnostics.md` is regenerated.
+- The float initialisers of `dt/do` remain a gap but are now exposed by a dedicated
+  diagnostic instead of falling into the "unknown instruction" ambiguity of `AS121`.
+- The `%ifdirective` convention changes for 8 names; the difference table of ADR-0078 shrinks.
+- Risk: the `%ifdirective` name table and the `asm_body()` dispatch chain still
+  need manual syncing; mitigation follows ADR-0078: add one unit test per new name.
 
-## 4. 被否决的方案
+## 4. Rejected options
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 把 `dt/do/dy/dz` 的整数按宽度截断 | 与 NASM 3.02 实测相反，会把拒绝的源码编出字节（静默 diff） |
-| 用 `strtod` / `long double` 生成 80/128 位 | Windows 精度只有 53 位，`dt 0.1` 一类低位字节与 NASM 不同，违反 INV-08 |
-| 本轮实现任意精度十进制→80/128 位 | 是新能力，需独立的舍入/溢出/位数测试；用户 2026-12-03 选择收窄，另立任务 |
-| `dt/do` 浮点继续报 `AS121` | `dt` 已能处理字符串，再用「unsupported instruction」掩盖具体缺口会误导 |
-| 让 `dt` 的 `sh_addralign` 取 10 | ELF 要求对齐是 2 的幂；取 2 是能整除 10 的最大 2 的幂 |
+| Truncate the integers of `dt/do/dy/dz` by width | Contradicts the NASM 3.02 measurement and would emit bytes for source that is rejected (a silent diff) |
+| Generate 80/128-bit with `strtod` / `long double` | Windows precision is only 53 bits, so low bytes such as `dt 0.1` differ from NASM, violating INV-08 |
+| Implement arbitrary-precision decimal → 80/128-bit this round | It is a new capability needing separate rounding/overflow/digit tests; the user chose to narrow the scope on 2026-12-03, so it becomes its own task |
+| Keep reporting `AS121` for the floats of `dt/do` | `dt` can already handle strings, so masking a concrete gap with "unsupported instruction" would mislead |
+| Let `dt`'s `sh_addralign` be 10 | ELF requires alignment to be a power of two; 2 is the largest power of two that divides 10 |
 
-## 5. 验证与风险
+## 5. Verification and risks
 
-- 单元测试：`rest/reso/resy/resz` 长度与全零；`dt/do/dy/dz` 字符串补零；
-  整数与浮点拒绝；空写法 0 字节；`%ifdirective` 8 个名字。
-- NASM 语法矩阵：`tc279-*` 正例 `same`、整数与 `dy/dz` 浮点 `nasm_err`、
-  `dt/do` 浮点 `gap:AS276`。
-- 生成物与文档门禁：`gen_diag_codes.py --check`、`check_docs.py`、
-  `gen_test_docs.py --check`、`doc_version.py --check`。
-- 完整 Debug / Release ctest。
+- Unit tests: `rest/reso/resy/resz` lengths and all-zero content; `dt/do/dy/dz` string zero-padding;
+  integer and float rejection; the empty spelling writing 0 bytes; the 8 `%ifdirective` names.
+- NASM syntax matrix: `tc279-*` positive cases `same`, integers
+  and `dy/dz` floats `nasm_err`, `dt/do` floats `gap:AS276`.
+- Generated-artefact and documentation gates: `gen_diag_codes.py --check`,
+  `check_docs.py`, `gen_test_docs.py --check`, `doc_version.py --check`.
+- Full Debug / Release ctest.

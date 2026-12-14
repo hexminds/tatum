@@ -657,6 +657,17 @@
   actual shape — the item count, not a style rule, is what the parity check enforces.
   Source: `SESSION-20261214-06.md`.
 
+- **Dump the mirror's block skeleton before writing**: print block index, line count and
+  item counts per block, then translate block by block. Line counts can be repaired by a
+  reflow tool, but block and item boundaries cannot — a `> ` blockquote counts one item
+  per physical line, and a `  - ` sub-bullet (indented) stays inside its parent item.
+  Source: `SESSION-20261214-07.md`.
+
+- **Strip the YAML quotes when copying a title into an index**: `title: "…"` is only for
+  the front matter; the ADR README and digest rows carry the bare text, so strip the
+  surrounding quotes or the tables render the quotes literally.
+  Source: `SESSION-20261214-07.md`.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

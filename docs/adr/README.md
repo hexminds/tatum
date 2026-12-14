@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.193
+version: 1.194
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -236,16 +236,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0187](0187-apx-egpr-32bit-address.md) | APX batch fourteen: 32-bit EGPR addresses (`r16d`–`r31d` and `0x67`) | Accepted | [摘要](digests/0151-0200.md#adr-0187) |
 | [ADR-0188](0188-apx-egpr-8bit-16bit-names.md) | APX batch fifteen: 8/16-bit EGPR names (`r16w`–`r31w`, `r16b`–`r31b`) | Accepted | [摘要](digests/0151-0200.md#adr-0188) |
 | [ADR-0189](0189-apx-bt-no-evex-nf.md) | APX batch sixteen: the `bt` family has no EVEX/NF shapes (closing a gap) | Accepted | [摘要](digests/0151-0200.md#adr-0189) |
-| [ADR-0190](0190-apx-rex2-vex-conflict.md) | APX 批次十七：`{rex2}` 与 `{vex}`… | Accepted | [摘要](digests/0151-0200.md#adr-0190) |
-| [ADR-0191](0191-vcmp-eq-oq-k-target.md) | NASM 方言：`vcmpeq_oq*` 的 k 目标… | Accepted | [摘要](digests/0151-0200.md#adr-0191) |
-| [ADR-0192](0192-vgetexp-scalar-nds.md) | 标量 `vgetexpss`/`vgetexpsd` … | Accepted | [摘要](digests/0151-0200.md#adr-0192) |
-| [ADR-0193](0193-scalar-reduce-rndscale-nds.md) | 标量 `vreduce*`/`vrndscale*` … | Accepted | [摘要](digests/0151-0200.md#adr-0193) |
-| [ADR-0194](0194-vpclmulqdq-evex-128-256.md) | 补齐 VPCLMULQDQ 的 EVEX 128/25… | Accepted | [摘要](digests/0151-0200.md#adr-0194) |
-| [ADR-0195](0195-disasm-evex-short-forced.md) | 反汇编对 EVEX 128/256 位强制形式输出 {… | Accepted | [摘要](digests/0151-0200.md#adr-0195) |
-| [ADR-0196](0196-apx-ccmp-ctest-map4-scc.md) | APX 条件比较与条件测试 ccmp/ctest（ma… | Accepted | [摘要](digests/0151-0200.md#adr-0196) |
-| [ADR-0197](0197-amd-fma4-is4.md) | 补齐 AMD FMA4 无数字助记符（VEX /is4… | Accepted | [摘要](digests/0151-0200.md#adr-0197) |
-| [ADR-0198](0198-wide-data-directives.md) | 宽数据伪指令 dt/do/dy/dz 与保留伪指令 r… | Accepted | [摘要](digests/0151-0200.md#adr-0198) |
-| [ADR-0199](0199-wide-float-initializers.md) | dt/do 的 80/128 位浮点初值 | Accepted | [摘要](digests/0151-0200.md#adr-0199) |
+| [ADR-0190](0190-apx-rex2-vex-conflict.md) | APX batch seventeen: conflict diagnostics for `{rex2}` against `{vex}`/`{evex}`/`{nf}` (closing a gap) | Accepted | [摘要](digests/0151-0200.md#adr-0190) |
+| [ADR-0191](0191-vcmp-eq-oq-k-target.md) | NASM dialect: the k-destination forms of `vcmpeq_oq*` (closing an acceptance gap) | Accepted | [摘要](digests/0151-0200.md#adr-0191) |
+| [ADR-0192](0192-vgetexp-scalar-nds.md) | Scalar `vgetexpss`/`vgetexpsd` become the SDM three-operand NDS | Accepted | [摘要](digests/0151-0200.md#adr-0192) |
+| [ADR-0193](0193-scalar-reduce-rndscale-nds.md) | Scalar `vreduce*`/`vrndscale*` become three-operand NDS, closing the omitted middle operand of scalar `vgetmant*`/`vgetexpsh` | Accepted | [摘要](digests/0151-0200.md#adr-0193) |
+| [ADR-0194](0194-vpclmulqdq-evex-128-256.md) | Complete the EVEX 128/256-bit forms of VPCLMULQDQ | Accepted | [摘要](digests/0151-0200.md#adr-0194) |
+| [ADR-0195](0195-disasm-evex-short-forced.md) | The disassembler emits `{evex}` for forced EVEX 128/256-bit forms | Accepted | [摘要](digests/0151-0200.md#adr-0195) |
+| [ADR-0196](0196-apx-ccmp-ctest-map4-scc.md) | APX conditional compare and conditional test `ccmp`/`ctest` (map4 SCC encoding) | Accepted | [摘要](digests/0151-0200.md#adr-0196) |
+| [ADR-0197](0197-amd-fma4-is4.md) | Complete the AMD FMA4 digit-less mnemonics (VEX `/is4` four-operand) | Accepted | [摘要](digests/0151-0200.md#adr-0197) |
+| [ADR-0198](0198-wide-data-directives.md) | Wide data directives dt/do/dy/dz and the reserve directives rest/reso/resy/resz | Accepted | [摘要](digests/0151-0200.md#adr-0198) |
+| [ADR-0199](0199-wide-float-initializers.md) | The 80/128-bit float initialisers of dt/do | Accepted | [摘要](digests/0151-0200.md#adr-0199) |
 | [ADR-0200](0200-avx512-general-family.md) | AVX-512 通用族补口（VPCMP/VPTEST/… | Accepted | [摘要](digests/0151-0200.md#adr-0200) |
 | [ADR-0201](0201-fp16-4fmaps-amx-jmpabs.md) | FP16 复数/4FMAPS/4VNNIW/AMX 转… | Accepted | [摘要](digests/0201-0232.md#adr-0201) |
 | [ADR-0202](0202-system-vendor-scope.md) | 系统/虚拟化/厂商扩展的支持范围 | Accepted | [摘要](digests/0201-0232.md#adr-0202) |

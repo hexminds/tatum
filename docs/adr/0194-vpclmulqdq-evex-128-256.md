@@ -1,107 +1,107 @@
 ---
-title: 补齐 VPCLMULQDQ 的 EVEX 128/256 位形式
+title: "Complete the EVEX 128/256-bit forms of VPCLMULQDQ"
 adr_id: ADR-0194
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
 source_of_truth: false
 ---
 
-# ADR-0194 补齐 VPCLMULQDQ 的 EVEX 128/256 位形式
+# ADR-0194 Complete the EVEX 128/256-bit forms of VPCLMULQDQ
 
-- **状态**：Accepted（2026-12-02 用户要求「继续开发」；范围 = 本 ADR 与
-  TC-257）
-- **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/insns.dat`、`src/lang_insn_tables.h`
-  （重新生成）、`tests/`、`docs/`；只把一条 EVEX 数据行的操作数从
-  `zmm` 改为 `vzx`，不改编码规格、能力键与 `pclmulqdq` 的 VEX 行
-- **相关**：ADR-0121（PCLMULQDQ 别名族）、TC-135（EVEX 512 位
-  `vpclmulqdq` 首次登记）、ADR-0074（NASM 方言）、ADR-0026 §6
-  （表查先于手写分派）
+- **Status**: Accepted (2026-12-02 the user asked to
+  "continue development"; scope = this ADR and TC-257)
+- **Date**: 2026-12-02
+- **Impact (after confirmation)**: `tools/insns.dat`, `src/lang_insn_tables.h` (regenerated),
+  `tests/`, `docs/`; only one EVEX data row changes its operand from `zmm` to `vzx`,
+  with the encoding spec, capability keys and the VEX row of `pclmulqdq` unchanged
+- **Related**: ADR-0121 (the PCLMULQDQ alias family), TC-135 (first
+  registration of the EVEX 512-bit `vpclmulqdq`), ADR-0074 (NASM
+  dialect), ADR-0026 §6 (table lookup precedes hand-written dispatch)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`vpclmulqdq` 当前登记两条形式：
+`vpclmulqdq` currently registers two forms:
 
 ```
 vpclmulqdq  vx,vx,vx/mvx,imm8        VEX.NDS.66.0F3A:44/r+ib            avx
 vpclmulqdq  zmm,zmm,zmm/m512,imm8    EVEX.NDS.NM.66.0F3A:44/r+ib.TFV   vpclmulqdq+avx512f
 ```
 
-EVEX 行写死了 `zmm`，注释说明是为「避免 128/256 位首匹配落到本行」。
-结果是 EVEX 的 128/256 位形式不可编码：
+The EVEX row hard-codes `zmm`, with a comment explaining that this is "to keep 128/256-bit first
+matches from landing on this row". The consequence is that the EVEX 128/256-bit forms cannot be encoded:
 
-| 源码（`bits 64`） | NASM 3.02 | 改动前 tatum |
+| Source (`bits 64`) | NASM 3.02 | tatum before |
 | --- | --- | --- |
-| `vpclmulqdq xmm0, xmm1, xmm2, 3` | `C4 E3 71 44 C2 03`（VEX） | 同 NASM（VEX） |
-| `{evex} vpclmulqdq xmm0, xmm1, xmm2, 3` | `62 F3 75 08 44 C2 03` | **拒收** |
-| `{evex} vpclmulqdq ymm0, ymm1, ymm2, 3` | `62 F3 75 28 44 C2 03` | **拒收** |
-| `vpclmulqdq zmm0, zmm1, zmm2, 3` | `62 F3 75 48 44 C2 03` | 同 NASM |
+| `vpclmulqdq xmm0, xmm1, xmm2, 3` | `C4 E3 71 44 C2 03` (VEX) | same as NASM (VEX) |
+| `{evex} vpclmulqdq xmm0, xmm1, xmm2, 3` | `62 F3 75 08 44 C2 03` | **rejected** |
+| `{evex} vpclmulqdq ymm0, ymm1, ymm2, 3` | `62 F3 75 28 44 C2 03` | **rejected** |
+| `vpclmulqdq zmm0, zmm1, zmm2, 3` | `62 F3 75 48 44 C2 03` | same as NASM |
 
-SDM 的 `VPCLMULQDQ` EVEX 形式覆盖 128/256/512 位；128/256 位需要
-`AVX512VL`，512 位只需 `AVX512F`。同族的 VAES 已用一条
-`vzx,vzx,vzx/mvzx` 的 EVEX 行覆盖三种宽度，靠「VEX 行在前」保证默认
-128/256 走 VEX，靠 `{evex}` 装饰符选 EVEX；`vpclmulqdq` 的建模与之
-不一致。
+The SDM's `VPCLMULQDQ` EVEX form covers 128/256/512 bits; the 128/256-bit forms
+need `AVX512VL` while 512 bits needs only `AVX512F`. The sibling VAES already
+covers all three widths with a single EVEX row of `vzx,vzx,vzx/mvzx`, relying on
+"the VEX row comes first" so that the default 128/256 goes through VEX and the
+`{evex}` decorator selects EVEX; `vpclmulqdq`'s modelling is inconsistent with that.
 
-## 2. 决策
+## 2. Decision
 
-**D1 — 把 EVEX 行的操作数改为 `vzx,vzx,vzx/mvzx,imm8`。**
-编码规格保持 `EVEX.NDS.NM.66.0F3A:44/r+ib.TFV`，能力键保持
-`vpclmulqdq+avx512f`。128/256 位的 `AVX512VL` 门控由
-`lang_asm.c` 既有的 EVEX 宽度检查自动追加（`f->kind == 6 && !f->lig
-&& form_ll(...) < 2`），不在数据行重复声明。
+**D1 — Change the EVEX row's operands to `vzx,vzx,vzx/mvzx,imm8`.** The
+encoding spec stays `EVEX.NDS.NM.66.0F3A:44/r+ib.TFV` and the capability keys
+stay `vpclmulqdq+avx512f`. The `AVX512VL` gating for the 128/256-bit widths is
+appended automatically by the existing EVEX width check in `lang_asm.c` (`f->kind
+== 6 && !f->lig && form_ll(...) < 2`), not declared again in the data row.
 
-**D2 — 行序不变：VEX 行在前。** 无装饰符的 `xmm`/`ymm` 输入继续首匹配
-VEX 行，字节与长度都不变；`{evex}` 装饰符把匹配限定到 EVEX 行，得到
-128/256 位 EVEX。`zmm` 只能匹配 EVEX 行，行为不变。
+**D2 — Row order unchanged: the VEX row stays first.** An undecorated `xmm`/`ymm` input keeps first-matching
+the VEX row, with the bytes and the length unchanged; the `{evex}` decorator restricts matching to the EVEX
+row, yielding a 128/256-bit EVEX encoding. `zmm` can only match the EVEX row, so its behaviour is unchanged.
 
-**D3 — 反汇编可解码，但不新增往返承诺。** 重新生成表后 EVEX 128/256 位
-自动可解码；反汇编文本与 VEX 版相同，重编会按默认选择落回 VEX。这属于
-`design-disassembler.md` §8 已登记的「同一文本对应两种编码、只认默认
-cpu 会选中的那条」边界，测试用 `no_rt` 只验解码。若要让反汇编输出
-`{evex}` 以保住字节往返，需要单独评估对所有 EVEX 短形式文本与 Golden
-的影响。矩阵新增 `tc257-*` 锁定 `{evex}` 三种宽度与内存形式的逐字节
-一致。
+**D3 — The disassembler can decode it, but no round-trip promise is added.** After the tables are regenerated
+the EVEX 128/256-bit forms decode automatically; the disassembly text equals the VEX version, and reassembling
+falls back to VEX by default. This is the boundary already registered in `design-disassembler.md` §8, "one
+text maps to two encodings and only the one the default cpu would pick is recognised", and the tests use
+`no_rt` to verify decoding only. Making the disassembler emit `{evex}` to preserve byte round-tripping
+would require a separate evaluation of its effect on every EVEX short-form text and Golden; this
+batch's matrix adds `tc257-*` to pin byte-identity for the `{evex}` three widths and the memory forms.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 另加一条 `vx,vx,vx/mvx` 的 EVEX 行 | 与 VAES 的建模不一致，且同一助记符下多一条同签名行会触发生成器的歧义校验；一条 `vzx` 行已覆盖三种宽度。 |
-| 维持 zmm-only，把 EVEX 128/256 判为超范围 | NASM 与 SDM 都支持，`{evex}` 是合法编码；同族的 VAES 已支持，保留即为已知缺口。 |
-| 把 EVEX 行放到 VEX 行之前，默认 128/256 也发 EVEX | 会改变既有字节与指令长度，破坏 NASM 默认选择与全部既有 Golden；不是「补齐」而是「换编码」。 |
-| 给 EVEX 行直接加 `avx512vl` 能力键 | 会让 zmm 形式也错误地要求 VL；VL 只适用于 128/256，必须由宽度检查动态追加。 |
-| 让反汇编为 EVEX 128/256 输出 `{evex}` | 会改变所有 EVEX 短形式的解码文本与大量 Golden，属独立的文本表达力 ADR；本批目标只是补汇编接受面，`no_rt` 已如实记录边界。 |
+| Add another EVEX row of `vx,vx,vx/mvx` | Inconsistent with VAES's modelling, and two rows of the same signature under one mnemonic trip the generator's ambiguity check; one `vzx` row already covers three widths. |
+| Keep zmm-only and call EVEX 128/256 out of scope | Both NASM and the SDM support it and `{evex}` is a legal encoding; the sibling VAES already supports it, so keeping this is a known gap. |
+| Put the EVEX row before the VEX row so the default 128/256 also emits EVEX | Would change existing bytes and instruction lengths, breaking NASM's default choice and every existing Golden; that is not "completing" but "switching encoding". |
+| Give the EVEX row an `avx512vl` capability key directly | Would wrongly require VL for the zmm form as well; VL applies only to 128/256 and must be appended dynamically by the width check. |
+| Make the disassembler emit `{evex}` for EVEX 128/256 | Would change the decoded text of every EVEX short form and many Goldens, which is a separate text-expressiveness ADR; this batch only completes the assembler acceptance surface, and `no_rt` records the boundary honestly. |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- `{evex} vpclmulqdq` 的 128/256 位与 NASM 逐字节一致；
-- 与 VAES 的 EVEX 建模统一，数据行少、无需新增 C 代码分支；
-- 默认 VEX 字节不变，既有源码与 Golden 不受影响；
-- 别名 `vpclmulhqhqdq` 等经基础指令分派后同样获得 EVEX 128/256 形式。
+- `{evex} vpclmulqdq`'s 128/256-bit forms are byte-identical to NASM;
+- The EVEX modelling matches VAES, with fewer data rows and no new C branch;
+- The default VEX bytes are unchanged, so existing sources and Golden are unaffected;
+- The aliases `vpclmulhqhqdq` and friends gain the EVEX 128/256 forms through base-instruction dispatch as well.
 
-**负面**
+**Negative**
 
-- 语言可见行为增加（只增加接受面，不删旧写法）；
-- 反汇编能识别 EVEX 128/256，但文本与 VEX 相同，重编不会回到 EVEX；
-  既有解码输出不变。
+- Language-visible behaviour grows (only the acceptance surface is added; no old spelling is removed);
+- The disassembler can recognise EVEX 128/256, but its text equals the VEX one
+  and reassembly will not return to EVEX; existing decoded output is unchanged.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- SDM 对 `VPCLMULQDQ` 的 EVEX 宽度或 VL 要求修订；
-- VAES/VPCLMULQDQ 的 EVEX 建模分叉；
-- `{evex}` 装饰符的匹配规则改变。
+- The SDM revises the EVEX width or VL requirement of `VPCLMULQDQ`;
+- The EVEX modelling of VAES and VPCLMULQDQ diverges;
+- The matching rules of the `{evex}` decorator change.
 
-## 6. 依据
+## 6. Grounds
 
-- 现状：`tools/insns.dat` 的 `vpclmulqdq` 三条行（SSE/VEX/EVEX）与相邻
-  注释；VAES 的 `vzx` EVEX 行作为同构先例。
-- 取证：NASM 3.02 `-f bin`（`%TEMP%/tc257_probe/*.asm`，不入库），字节
-  见 §1。
-- 验证位置：`tests/unit/test_lang_asm.c` 的 TC-045 段、
-  `tests/unit/test_lang_disasm.c` 的 EVEX 解码与往返、
-  `tests/compare_nasm/nasm_syntax_matrix.py` 的 `tc257-*`。
+- Status quo: the three `vpclmulqdq` rows (SSE/VEX/EVEX) in `tools/insns.dat` and
+  the adjacent comment; the `vzx` EVEX row of VAES as the isomorphic precedent.
+- Evidence: NASM 3.02 `-f bin`
+  (`%TEMP%/tc257_probe/*.asm`, not committed); bytes in §1.
+- Where verified: the TC-045 section of `tests/unit/test_lang_asm.c`,
+  the EVEX decoding and round-trip in `tests/unit/test_lang_disasm.c`,
+  and the `tc257-*` cases of `tests/compare_nasm/nasm_syntax_matrix.py`.

@@ -1,121 +1,121 @@
 ---
-title: dt/do 的 80/128 位浮点初值
+title: "The 80/128-bit float initialisers of dt/do"
 adr_id: ADR-0199
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
 source_of_truth: false
 ---
 
-# ADR-0199 dt/do 的 80/128 位浮点初值
+# ADR-0199 The 80/128-bit float initialisers of dt/do
 
-- **状态**：Accepted（2026-12-03 用户要求补上 TC-279 登记的浮点缺口）
-- **日期**：2026-12-03
-- **影响范围**：`src/lang_wide_float.c`（新增）、`src/lang_asm_data.c`、
-  `src/lang_asm_internal.h`、`src/CMakeLists.txt`、`src/diag_codes.def`、
-  `docs/syntax-v0.1.md`、`docs/diagnostics.md`（生成）、`tests/`、`docs/`
-- **相关**：ADR-0198 D5（登记缺口）、ADR-0074（NASM 方言判据）、
-  ADR-0031 D6（节对齐）、INV-01/03/08
+- **Status**: Accepted (2026-12-03 the user asked to close the float gap registered by TC-279)
+- **Date**: 2026-12-03
+- **Impact**: `src/lang_wide_float.c` (new), `src/lang_asm_data.c`,
+  `src/lang_asm_internal.h`, `src/CMakeLists.txt`, `src/diag_codes.def`,
+  `docs/syntax-v0.1.md`, `docs/diagnostics.md` (generated), `tests/`, `docs/`
+- **Related**: ADR-0198 D5 (the gap registration), ADR-0074 (NASM
+  dialect criterion), ADR-0031 D6 (section alignment), INV-01/03/08
 
-## 1. 背景
+## 1. Background
 
-ADR-0198 D5 把 `dt/do` 的 80/128 位浮点初值登记为缺口，`dt 1.0`
-报 `AS276`。缺口的原因是现有 `eval_float_bits` 只覆盖 1/2/4/8 字节，
-而用 `strtod`/`long double` 近似会在 Windows（`long double` 仅 53 位）
-与 NASM 产生静默字节差，违反 INV-08。
+ADR-0198 D5 registered the 80/128-bit float initialisers of `dt/do` as a gap, with `dt 1.0`
+reporting `AS276`. The reason for the gap was that the existing `eval_float_bits` covers
+only 1/2/4/8 bytes, while approximating with `strtod`/`long double` would produce silent
+byte differences from NASM on Windows (`long double` has only 53 bits), violating INV-08.
 
-NASM 3.02 实测（2026-12-03）给出了明确的接受面与字节：
+The NASM 3.02 measurement (2026-12-03) gives a clear acceptance surface and bytes:
 
-| 源码 | NASM 字节 |
+| Source | NASM bytes |
 | --- | --- |
 | `dt 0.1` | `cd cc cc cc cc cc cc cc fb 3f` |
 | `dt 1e-3` | `3b df 4f 8d 97 6e 12 83 f5 3f` |
 | `dt 1.0` | `00 … 00 80 ff 3f` |
-| `dt 1e4933` | `00 … 00 80 ff 7f`（Inf） |
-| `dt 1e-4950` | `03 00 … 00`（舍入到次正规） |
+| `dt 1e4933` | `00 … 00 80 ff 7f` (Inf) |
+| `dt 1e-4950` | `03 00 … 00` (rounded to subnormal) |
 | `do 0.1` | `9a 99 … 99 fb 3f` |
 | `do 1e-3` | `62 10 58 39 b4 c8 76 be 9f 1a 2f dd 24 06 f5 3f` |
-| `do 1e4933` | `00 … 00 ff 7f`（Inf） |
-| `dt/do -0.0` | 保留符号位 |
+| `do 1e4933` | `00 … 00 ff 7f` (Inf) |
+| `dt/do -0.0` | the sign bit is preserved |
 
-另发现 NASM 缺陷：对超过最大有限值、按 IEEE 应舍入为 Inf 的十进制字面量
-（如 `dt 2e4932`、`do 2e4932`），NASM 3.02 写出 `exp=0x7FFF` 加非规范
-尾数的 NaN 形状，而不是 Inf；`dt 1e4933` 又恰好写对。本仓按 IEEE 写
-Inf，登记进 `.ai/nasm-bugs.md`（BUG-052）并在矩阵中标 `diff:`。
+Another finding is a NASM defect: for decimal literals above the largest finite value, which IEEE
+would round to Inf (`dt 2e4932`, `do 2e4932`), NASM 3.02 writes a NaN shape with `exp=0x7FFF` plus a
+non-canonical mantissa instead of Inf, while `dt 1e4933` happens to be written correctly. This repo
+writes Inf per IEEE, registers the defect in `.ai/nasm-bugs.md` (BUG-052) and marks `diff:` in the matrix.
 
-## 2. 决策
+## 2. Decision
 
-### D1 新增独立模块做任意精度转换
+### D1 A separate module does the arbitrary-precision conversion
 
-新增 `src/lang_wide_float.c`，导出：
+A new `src/lang_wide_float.c` is added, exporting:
 
 ```c
 bool lang_wide_float_bits(const char *text, int width, bool neg,
                           uint64_t *lo, uint64_t *hi);
 ```
 
-`width` 只接受 10/16；内部用 uint32 limb 的任意精度整数（乘小整数、
-×5^E、左移、移位比较/减法、逐位除法），只依赖 C11 标准库。解析失败
-返回 false，调用方报既有 `AS254`。
+`width` accepts only 10/16; internally it uses arbitrary-precision integers on uint32 limbs (multiply
+by small integers, ×5^E, left shift, shift-compare/subtract, digit-by-digit division) and depends only
+on the C11 standard library. Decoding failure returns false and the caller reports the existing `AS254`.
 
-被否决「在 `lang_asm_data.c` 内就地实现」：与数据伪指令职责混杂，
-且无法独立测试舍入边界。
+The option "implement it in place inside `lang_asm_data.c`" was rejected: it mixes
+responsibilities with the data directives and cannot test rounding boundaries independently.
 
-### D2 算法：整数精确转换 + round-half-even
+### D2 Algorithm: exact integer conversion plus round-half-even
 
-1. 解析为 `M × 10^E`（十进制）或 `M × 2^B`（十六进制）。
-   十进制 `N = M·5^E, D = 1`（`E≥0`）或 `N = M, D = 5^-E`（`E<0`），
-   `B = E`；十六进制 `N = M, D = 1`。
-2. `e = floor(log2(N/D)) + B`（位长 + 移位比较）。
-3. `e > 16383` → Inf；`e < -16382` 时令 `e = -16382`（次正规）。
-4. `p = 64`（80 位）或 `113`（128 位）；`k = B - e + p - 1`；
-   `k ≥ 0` 时 `num = N<<k, den = D`，否则 `num = N, den = D<<(-k)`。
-5. `Q,R = divmod(num, den)`；`2R > den` 或（`2R == den` 且 `Q` 奇）
-   时 `Q++`（round-half-even）；`Q == 2^p` 时 `Q >>= 1, e++`，
-   再判 `e > 16383` → Inf。
-6. 编码：80 位 `Q < 2^63` 时 exp=0、mant=Q，否则 exp=e+16383、
-   mant=Q（显式整数位）；128 位 `Q < 2^112` 时 exp=0、mant=Q，否则
-   exp=e+16383、mant=`Q & (2^112-1)`（隐式整数位）。符号位无条件写出。
+1. Parse as `M × 10^E` (decimal) or `M × 2^B` (hex).
+  Decimal: `N = M·5^E, D = 1` (`E≥0`) or `N = M, D =
+  5^-E` (`E<0`), with `B = E`; hex: `N = M, D = 1`.
+2. `e = floor(log2(N/D)) + B` (bit length plus shift comparison).
+3. `e > 16383` → Inf; when `e < -16382` set `e = -16382` (subnormal).
+4. `p = 64` (80-bit) or `113` (128-bit); `k = B - e + p - 1`; when `k
+  ≥ 0` use `num = N<<k, den = D`, otherwise `num = N, den = D<<(-k)`.
+5. `Q,R = divmod(num, den)`; when `2R > den`, or `2R == den`
+  and `Q` is odd, do `Q++` (round-half-even); when `Q ==
+  2^p` do `Q >>= 1, e++` and then check `e > 16383` → Inf.
+6. Encoding: for 80-bit, when `Q < 2^63` use exp=0, mant=Q, otherwise exp=e+16383, mant=Q
+  (explicit integer bit); for 128-bit, when `Q < 2^112` use exp=0, mant=Q, otherwise
+  exp=e+16383, mant=`Q & (2^112-1)` (implicit integer bit). The sign bit is always written.
 
-### D3 长字面量截断与数量级短路
+### D3 Long-literal truncation and magnitude short-circuits
 
-有效数字只保留前 8192 位，其余位折叠成 sticky（非零即置位）；截断
-误差远小于目标格式 1 ulp，只在 `2R == den` 的平局处参与判等。
-数量级短路避免病态输入：十进制阶 `E + 有效位数 - 1 > 5000` → Inf、
-`< -5200` → 0；十六进制 `e > 17000` → Inf、`e < -17000` → 0。
+Only the first 8192 significant digits are kept and the rest are folded into a sticky bit (set when
+non-zero); the truncation error is far below 1 ulp of the target format and only participates in
+the tie test where `2R == den`. Magnitude short-circuits avoid pathological input: decimal exponent
+`E + digits - 1 > 5000` → Inf and `< -5200` → 0; hex `e > 17000` → Inf and `e < -17000` → 0.
 
-### D4 诊断口径
+### D4 Diagnostic wording
 
-- 文本解析失败：沿用 `AS254`（`floating-point constant ... cannot be
-  parsed`）。
-- `dy/dz` 的浮点：仍报 `AS276`，描述收窄为「没有 256/512 位浮点格式」。
-- `dt/do/dy/dz` 的整数：仍报 `AS275`，行为不变。
+- Text decoding failure: keep `AS254`
+  (`floating-point constant ... cannot be parsed`).
+- Floats of `dy/dz`: still `AS276`, with the description narrowed to "no 256/512-bit floating-point format".
+- Integers of `dt/do/dy/dz`: still `AS275`, behaviour unchanged.
 
-## 3. 后果
+## 3. Consequences
 
-- `dt/do` 的浮点初值逐字节对齐 NASM 3.02；`tc279-dt-float` /
-  `tc279-do-float` 从 `gap` 转 `same`。
-- 新增一个编译单元；构建只多链接 C11 标准库代码（INV-05 不变）。
-- `AS276` 的文案变化属用户可见接口，`docs/diagnostics.md` 重新生成。
-- 风险：极端长字面量（> 8192 位有效数字）在半单位附近可能因截断而
-  与任意精度的理论值差 1 ulp；用 sticky 覆盖平局，并在此登记。
-- 风险：`dt 2e4932` 一类溢出值与 NASM 3.02 字节不同（NASM 写非规范
-  NaN 形状的缺陷，BUG-052）；矩阵按 `diff:` 登记，不追求与缺陷一致。
+- The float initialisers of `dt/do` are byte-identical to NASM 3.02;
+  `tc279-dt-float` / `tc279-do-float` move from `gap` to `same`.
+- One new compilation unit; the build only links additional C11 standard-library code (INV-05 unchanged).
+- The wording change of `AS276` is a user-visible interface change; `docs/diagnostics.md` is regenerated.
+- Risk: extremely long literals (> 8192 significant digits) may differ from the arbitrary-precision theoretical
+  value by 1 ulp near a half unit because of truncation; sticky covers the tie and is registered here.
+- Risk: overflow values such as `dt 2e4932` differ from NASM 3.02 bytes (NASM writes the
+  non-canonical NaN shape, BUG-052); the matrix marks `diff:` and does not chase the defect.
 
-## 4. 被否决的方案
+## 4. Rejected options
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| `strtod` / `long double` 近似 | Windows 的 `long double` 只有 53 位，`dt 0.1` 低位字节与 NASM 不同，违 INV-08 |
-| 只支持 double 能精确表示的值 | 拒绝面过大，`dt 0.1` 是常规用法 |
-| 模仿 NASM 的 `dt 2e4932` 非规范溢出位模式 | 那是 NASM 缺陷（BUG-052）；按 IEEE 写 Inf 并登记偏离 |
-| 引入第三方大数库 | 违反 INV-05（只依赖 C11 标准库）与 INV-08 |
-| 在 `lang_asm_data.c` 内就地实现 | 职责混杂、难独立测试 |
+| `strtod` / `long double` approximation | Windows `long double` has only 53 bits, so the low bytes of `dt 0.1` differ from NASM, violating INV-08 |
+| Support only values a double can represent exactly | The rejection surface would be too large; `dt 0.1` is an ordinary use |
+| Imitate NASM's non-canonical overflow pattern for `dt 2e4932` | That is a NASM defect (BUG-052); write Inf per IEEE and register the deviation |
+| Pull in a third-party bignum library | Violates INV-05 (only the C11 standard library) and INV-08 |
+| Implement it in place inside `lang_asm_data.c` | Mixed responsibilities and hard to test independently |
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- NASM 3.19+ 修正 `dt 2e4932` 的非规范溢出位模式（BUG-052），或改变
-  80/128 位舍入规则；
-- 出现需要 > 8192 位有效数字的合法用例（以新增矩阵用例为准）；
-- 目标平台不再提供 32 位无符号整数（C11 最低要求）。
+- NASM 3.19+ fixes the non-canonical overflow pattern of `dt
+  2e4932` (BUG-052), or changes the 80/128-bit rounding rule;
+- A legal use needs more than 8192 significant digits (judged by new matrix cases);
+- The target platform no longer provides 32-bit unsigned integers (the C11 minimum requirement).

@@ -1,135 +1,135 @@
 ---
-title: APX 批次十七：`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突诊断（关闭留白）
+title: "APX batch seventeen: conflict diagnostics for `{rex2}` against `{vex}`/`{evex}`/`{nf}` (closing a gap)"
 adr_id: ADR-0190
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
 source_of_truth: false
 ---
 
-# ADR-0190 APX 批次十七：`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突诊断（关闭留白）
+# ADR-0190 APX batch seventeen: conflict diagnostics for `{rex2}` against `{vex}`/`{evex}`/`{nf}` (closing a gap)
 
-- **状态**：Accepted（2026-12-02 用户要求「执行吧」；范围 = 本 ADR D1–D4
-  与 TC-253；取代 ADR-0183 D5、ADR-0185 D5、ADR-0187 D4、ADR-0188 D4
-  中的「`{rex2}` 与 `{vex}`/`{evex}` 组合」留白项）
-- **日期**：2026-12-02
-- **影响范围（确认后）**：`src/lang_asm.c`、`src/diag_codes.def`
-  （`docs/diagnostics.md` 重新生成）、`tests/`、`docs/`；**不改**
-  `tools/insns.dat`、`tools/regs.dat` 与任何生成表
-- **相关**：ADR-0177 D3（`{rex2}` 与 `{evex}`/`{nf}` 互斥）、
-  ADR-0143（`{vex}`）、ADR-0174（`{evex}`/`{nf}`）、ADR-0183 D5、
-  ADR-0185 D5、ADR-0187 D4、ADR-0188 D4、ADR-0115（为什么接受面
-  差异要逐条登记）
+- **Status**: Accepted (2026-12-02 the user asked to "go ahead"; scope =
+  D1–D4 of this ADR and TC-253; supersedes the "combining `{rex2}` with
+  `{vex}`/`{evex}`" gaps in ADR-0183 D5, ADR-0185 D5, ADR-0187 D4 and ADR-0188 D4)
+- **Date**: 2026-12-02
+- **Impact (after confirmation)**: `src/lang_asm.c`, `src/diag_codes.def`
+  (`docs/diagnostics.md` regenerated), `tests/`, `docs/`; **unchanged**:
+  `tools/insns.dat`, `tools/regs.dat` and any generated table
+- **Related**: ADR-0177 D3 (`{rex2}` is mutually exclusive with
+  `{evex}`/`{nf}`), ADR-0143 (`{vex}`), ADR-0174 (`{evex}`/`{nf}`),
+  ADR-0183 D5, ADR-0185 D5, ADR-0187 D4, ADR-0188 D4, ADR-0115
+  (why acceptance-surface differences are recorded one by one)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 都是语句级编码选择装饰符，语义上
-互斥：REX2 是 APX 的传统形式前缀，VEX/EVEX 是另一套编码前缀，同一
-条指令不能同时走两条路径。但当前实现把冲突检查分散在两个位置，
-且判定顺序不一致，导致同一类错误按写法落到不同诊断：
+`{rex2}` and `{vex}`/`{evex}`/`{nf}` are all statement-level encoding-selection decorators and are semantically
+mutually exclusive: REX2 is the APX legacy-form prefix, VEX/EVEX is the other encoding prefix, and one instruction
+cannot take both paths. But the current implementation splits the conflict check across two places with an
+inconsistent order, so the same class of mistake lands on a different diagnostic depending on how it is spelled:
 
-| 源码（`bits 64`，`--syntax nasm`） | 改动前 | 应有 |
+| Source (`bits 64`, `--syntax nasm`) | Before | Expected |
 | --- | --- | --- |
-| `{rex2} {vex} add eax, ebx` | `AS259`（没有 VEX 形式） | `AS268` 冲突 |
-| `{rex2} {vex} add rax, rbx` | `AS259` | `AS268` 冲突 |
-| `{vex} {rex2} add rax, rbx` | `AS259` | `AS268` 冲突 |
-| `{vex} vaddps {rex2} xmm0, xmm1, xmm2` | `AS267`（没有 REX2 形式） | `AS268` 冲突 |
-| `{evex} {rex2} add rax, rbx` | `AS268`（文案只提 `{evex}`/`{nf}`） | `AS268` 冲突 |
-| `{rex2} {nf} add rax, rbx` | `AS268` | `AS268` 冲突 |
+| `{rex2} {vex} add eax, ebx` | `AS259` (no VEX form) | `AS268` conflict |
+| `{rex2} {vex} add rax, rbx` | `AS259` | `AS268` conflict |
+| `{vex} {rex2} add rax, rbx` | `AS259` | `AS268` conflict |
+| `{vex} vaddps {rex2} xmm0, xmm1, xmm2` | `AS267` (no REX2 form) | `AS268` conflict |
+| `{evex} {rex2} add rax, rbx` | `AS268` (text names only `{evex}`/`{nf}`) | `AS268` conflict |
+| `{rex2} {nf} add rax, rbx` | `AS268` | `AS268` conflict |
 
-`AS259` 与 `AS267` 描述的是「本助记符没有对应编码形式」，与用户真正
-写错的地方（两个前缀互斥）无关；`{vex}` 的缺失还让 `AS268` 的文案只
-覆盖了一半装饰符。ADR-0183/0185/0187/0188 的留白清单把这一组合记作
-「另开 ADR/TC」，一直没有收口。
+`AS259` and `AS267` describe "this mnemonic has no such encoding form", which is unrelated
+to what the user actually got wrong (two prefixes that exclude each other); the missing
+`{vex}` also leaves the `AS268` text covering only half of the decorators. The gap lists in
+ADR-0183/0185/0187/0188 recorded this combination as "open another ADR/TC", and it was never closed.
 
-## 2. 取证
+## 2. Evidence
 
-**NASM 3.02（`-f bin`，`bits 64`）** 对上述六种写法全部报
-`instruction has conflicting prefixes`（另有针对缺形式的第二条错误，
-但第一条已定性为冲突）。
+**NASM 3.02 (`-f bin`, `bits 64`)** reports `instruction has conflicting
+prefixes` for all six spellings above (there is a second error about the
+missing form, but the first one already classifies it as a conflict).
 
-**改动前本仓实测**（`tatum --syntax nasm`，`bits 64`）即 §1 的表：
-三条 `AS259`、一条 `AS267`、两条 `AS268`（文案缺 `{vex}`）。
+**This repo measured before the change** (`tatum --syntax nasm`, `bits 64`) is the
+table in §1: three `AS259`, one `AS267`, two `AS268` (whose text lacks `{vex}`).
 
-由此确认两点：
+Two points follow from this:
 
-1. 冲突是**装饰符之间**的关系，不依赖助记符有没有某种形式——所以
-   判定必须先于「有没有 VEX/REX2 形式」的形式检查；
-2. `{vex}` 既可写在语句头，也可由语句头通道之外的位置出现（例如
-   `vaddps {rex2}` 的 `{rex2}` 在助记符之后，由操作数解析阶段记录），
-   只有等操作数解析完成，两个标志才都可靠。
+1. A conflict is a relation **between decorators** and does not depend on whether the mnemonic
+  has a given form — so the judgement must precede the form check for "has a VEX/REX2 form";
+2. `{vex}` can be written at the head of a statement but can also appear outside that head
+  channel (for example the `{rex2}` in `vaddps {rex2}` follows the mnemonic and is recorded
+  during operand parsing), so both flags are reliable only after operand parsing has finished.
 
-## 3. 决策
+## 3. Decision
 
-**D1 — 冲突检查前移到操作数解析之后、指令分派之前。**
-`encode_insn()` 在 `parse_operands()` 返回后统一判定：
+**D1 — Move the conflict check after operand parsing and before instruction
+dispatch.** `encode_insn()` judges uniformly after `parse_operands()` returns:
 
 ```
-if (enc_rex2 && (force_vex || enc_evex)) -> AS268, 拒收
+if (enc_rex2 && (force_vex || enc_evex)) -> AS268, reject
 ```
 
-`{nf}` 已隐含 `enc_evex`，无需单独判断。这样语句头写法与助记符后写法
-（`add {rex2} …`、`vaddps {rex2} …`）共用同一条路径，`{rex2}` 的顺序
-（`{vex} {rex2}` 或 `{rex2} {vex}`）也不影响结果。
+`{nf}` already implies `enc_evex`, so no separate test is needed. This way the statement-head
+spelling and the post-mnemonic spelling (`add {rex2} …`, `vaddps {rex2} …`) share one path,
+and the order of `{rex2}` (`{vex} {rex2}` or `{rex2} {vex}`) does not change the result either.
 
-**D2 — 删除 `enc_insn_db()` 里的旧 AS268 分支。** 冲突已由 D1 拦下，
-内层分支不可达；保留它会让两处判定口径再次分叉。`enc_insn_db()` 的
-`{rex2}` 块只保留「仅 64 位」「要求 R2OK 同操作数形式」「APX 能力」三项。
+**D2 — Delete the old AS268 branch in `enc_insn_db()`.** The conflict is already intercepted by D1, so
+the inner branch is unreachable; keeping it would let the two judgements fork again. The `{rex2}` block in
+`enc_insn_db()` keeps only three checks: "64-bit only", "requires the R2OK same-operand form" and "APX capability".
 
-**D3 — `AS268` 文案补齐 `{vex}`。** 由
-`'{rex2}' cannot be combined with '{evex}' or '{nf}'` 改为
-`'{rex2}' cannot be combined with '{vex}', '{evex}' or '{nf}'`；
-`src/diag_codes.def` 的描述同步为「`{rex2}` 不能与 `{vex}`、`{evex}` 或
-`{nf}` 同时使用」，`docs/diagnostics.md` 重新生成。
+**D3 — Add `{vex}` to the `AS268` text.** Change `'{rex2}' cannot
+be combined with '{evex}' or '{nf}'` to `'{rex2}' cannot be
+combined with '{vex}', '{evex}' or '{nf}'`; the description in
+`src/diag_codes.def` becomes "`{rex2}` cannot be used together with
+`{vex}`, `{evex}` or `{nf}`", and `docs/diagnostics.md` is regenerated.
 
-**D4 — 关闭留白。** ADR-0183 D5、ADR-0185 D5、ADR-0187 D4、ADR-0188 D4
-中的「`{rex2}` 与 `{vex}`/`{evex}` 组合」由本 ADR 取代：它不是待实现的
-接受面，而是一条**永久冲突**规则。`syntax-v0.1.md` §9.7 与
-`design-insn-tables.md` 的留白清单同步改写。
+**D4 — Close the gap.** The "combining `{rex2}` with `{vex}`/`{evex}`" items in ADR-0183
+D5, ADR-0185 D5, ADR-0187 D4 and ADR-0188 D4 are superseded by this ADR: this is not an
+acceptance surface waiting to be implemented but a **permanent conflict** rule. The gap
+lists in `syntax-v0.1.md` §9.7 and `design-insn-tables.md` are rewritten accordingly.
 
-## 4. 备选方案与否决理由
+## 4. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 在 `enc_insn_db()` 顶部加统一检查，保留现有结构 | 覆盖不到手写编码器与字符串指令路径；`enc_insn_db()` 只在数据库分派里被调用，冲突判定会随指令实现方式漏判。 |
-| 只在语句头前缀循环里判定 | 助记符之后的 `{rex2}`（`add {rex2} …`）在操作数解析阶段才记录，语句头阶段无法看到，`{vex} vaddps {rex2} …` 会漏判。 |
-| 让 `{rex2}` 与 `{vex}` 组合落到「缺形式」诊断（`AS259`/`AS267`） | 诊断指向错误位置；两项都是合法装饰符，用户写错的是组合而不是形式，违反 INV-06 的「诊断要指向真实原因」精神。 |
-| 接受该组合并自行选一种前缀 | 没有架构依据；两条编码路径语义不同，静默择一会产出用户没要的字节（违反「不静默」口径）。 |
-| 保留 `{evex}`/`{nf}` 的旧文案，只对新路径补 `{vex}` | 同一码在不同路径下文案不同，INV-01 无法收口；`AS268` 的用户可见文案应只有一份。 |
+| Add a uniform check at the top of `enc_insn_db()`, keeping the current structure | Does not cover the hand-written encoder and string-instruction paths; `enc_insn_db()` is only called from database dispatch, so the conflict verdict is missed whenever an instruction is implemented another way. |
+| Judge only inside the statement-head prefix loop | A `{rex2}` after the mnemonic (`add {rex2} …`) is recorded during operand parsing and is invisible at the head stage, so `{vex} vaddps {rex2} …` would be missed. |
+| Let the `{rex2}` plus `{vex}` combination fall into the "missing form" diagnostics (`AS259`/`AS267`) | The diagnostic points at the wrong place; both are legal decorators and the user got the combination wrong, not the form, which violates the spirit of INV-06 that a diagnostic names the real cause. |
+| Accept the combination and pick one prefix ourselves | There is no architectural basis; the two encoding paths differ semantically, and silently choosing one emits bytes the user did not ask for (violating the "never silent" rule). |
+| Keep the old `{evex}`/`{nf}` text and add `{vex}` only on the new path | The same code would read differently per path, which INV-01 cannot close; the user-visible `AS268` text must exist as a single string. |
 
-## 5. 后果
+## 5. Consequences
 
-**正面**
+**Positive**
 
-- 六种写法统一报 `AS268`，诊断指向「装饰符冲突」而不是「缺形式」；
-- 判定点从「数据库分派内部」前移到「分派之前」，覆盖全部指令实现
-  路径（数据库、手写、字符串指令）；
-- 旧 ADR 的四条留白一次收口，`syntax` / `design` / `status` 的口径
-  与实现一致；
-- 无生成表、无数据行、无编码字节变化，回归面只在诊断分支。
+- All six spellings now report `AS268`, and the diagnostic points at a "decorator conflict" rather than a "missing form";
+- The judgement point moves from "inside database dispatch" to "before dispatch", covering
+  every instruction implementation path (database, hand-written, string instructions);
+- The four gaps in the older ADRs close at once, so the `syntax`
+  / `design` / `status` wording agrees with the implementation;
+- No generated table, data row or encoding byte changes; the regression surface is the diagnostic branch only.
 
-**负面**
+**Negative**
 
-- `AS268` 的文案与 `diagnostics.md` 变化属于用户可见接口变更，需要
-  同步 Golden 与文档（本批已做）；
-- 依赖操作数解析的副作用标志（`enc_rex2`/`enc_evex`）做判定，后续若
-  把装饰符解析移出 `parse_operands()`，需要重新确认判定点；
-- 冲突判定先于「`{rex2}` 仅 64 位」检查：`bits 32` 下同时写
-  `{rex2} {vex}` 现在报 `AS268` 而不是 `AS270`，这是刻意的（冲突更
-  根本）。
+- The `AS268` text and the `docs/diagnostics.md` change are user-visible
+  interface changes, so Golden and the docs need syncing (done in this batch);
+- The judgement relies on side-effect flags from operand parsing (`enc_rex2`/`enc_evex`); if
+  decorator parsing later moves out of `parse_operands()`, the judgement point must be re-confirmed;
+- The conflict check precedes the "`{rex2}` is 64-bit only" check: under
+  `bits 32`, writing `{rex2} {vex}` together now reports `AS268` rather
+  than `AS270`, which is deliberate (the conflict is more fundamental).
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- 装饰符解析从 `parse_operands()` 移出或改为预先扫描；
-- NASM / SDM 后续版本允许 REX2 与 VEX/EVEX 在一条指令上共存；
-- `AS268` 被赋予新的冲突对象（例如 `{xop}`）或文案需要再扩展；
-- 出现需要区分配置「冲突」与「缺形式」的调用方。
+- Decorator parsing moves out of `parse_operands()` or becomes a pre-scan;
+- A later NASM / SDM version allows REX2 and VEX/EVEX to coexist on one instruction;
+- `AS268` is given a new conflict partner (for example `{xop}`) or its text needs extending;
+- A caller appears that needs to distinguish "conflict" from "missing form".
 
-## 7. 依据
+## 7. Grounds
 
-- 现状：`src/lang_asm.c` 的 `encode_insn()`（操作数解析后）与
-  `enc_insn_db()`（原 AS268 分支）；`src/diag_codes.def` 的 AS268。
-- 取证：NASM 3.02 `-f bin`（`temp/tc253/*.asm`，不入库）对六种写法
-  均报 `instruction has conflicting prefixes`；改动前本仓诊断见 §1 表。
-- 关闭对象：ADR-0183 D5、ADR-0185 D5、ADR-0187 D4、ADR-0188 D4。
+- Status quo: `encode_insn()` (after operand parsing) and `enc_insn_db()`
+  (the old AS268 branch) in `src/lang_asm.c`; AS268 in `src/diag_codes.def`.
+- Evidence: NASM 3.02 `-f bin` (`temp/tc253/*.asm`, not committed) reports `instruction has
+  conflicting prefixes` for all six spellings; the pre-change repo diagnostics are the table in §1.
+- Objects closed: ADR-0183 D5, ADR-0185 D5, ADR-0187 D4, ADR-0188 D4.
