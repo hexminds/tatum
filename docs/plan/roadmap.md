@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.168
+version: 0.169
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -403,6 +403,7 @@ them.
   BUG-010.
 - **Verification**: 76 NASM 3.02 cross-checks with zero differences; `test_lang_asm` 5776→5888; all 10
   historical cross-check suites show zero differences. Details in `design-insn-tables.md` §5.
+
 **D3 outcome** (2026-11-17):
 
 - **Assessment point landed**: VAES needs "AVX ∧ AES". With user confirmation it went through a
@@ -774,8 +775,8 @@ with no schedule promised, each needing its own design document before it starts
   the existing `avx10-2`, while `vcvtps2udq`/`vcvttps2udq` go on the existing `avx512f`; narrowing/widening
   declare `L0/L1/L2` explicitly, same-width reuses `TFV`, broadcast uses `BC2/4/8`, and 512-bit rows are
   marked `SAE`/`ER` per the SDM; forms 3164 → **3208**, mnemonics 1528 → **1542**, keys still 81; matrix
-  942 → **979** (955 `same`, 0 mismatch); audit success 1142 → **1156**, candidates 136 → **122**, undecided
-  599. Twenty-eighth batch TC-206 / ADR-0149 added the **first half of HINT_NOP** (20 mnemonics / 60 forms):
+  942 → **979** (955 `same`, 0 mismatch); audit success 1142 → **1156**, candidates 136 → **122**,
+  undecided 599. Twenty-eighth batch TC-206 / ADR-0149 added the **first half of HINT_NOP** (20 mnemonics / 60 forms):
   `hint_nop1`～`7` land on `0F18 /1`～`/7`, `hint_nop8`～`15` on `0F19 /0`～`/7`, and `hint_nop16`～`20` on
   `0F1A /0`～`/4`, one row per width, empty capability key, xref `a`; row order arbitrates against the
   existing prefetch rows with unchanged round-trip bytes; forms 3208 → **3268**, mnemonics 1542 → **1562**,
