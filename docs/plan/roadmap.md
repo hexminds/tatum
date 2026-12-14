@@ -1,10 +1,10 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.166
+version: 0.167
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-15
 source_of_truth: true
 ---
 
@@ -146,6 +146,7 @@ instead of being destroyed and recomputed (200k lines without branches 0.498s �
 residency + arena" left (memory 597MB → 120–180MB, covering the lexer and IR layers), carded separately
 per ADR-0033 D4. **Every in-plan P8 item is closed.** The pure-data batches (B1/B3/D1/D2/D5) are low
 risk and high yield; C3 is the riskiest, done last and with a design note first (see `risks.md` RISK-04).
+
 ## 3. Task Group A: Documentation and Data Consistency Close-out (Complete)
 
 - **A1**: complete the EVEX specification in the `insns.dat` header (NDS/NDD/W/L0-L2, `+ib`, the
@@ -292,6 +293,7 @@ when used with xmm16-31/ymm16-31. This batch filled them in stages by "asking NA
   `vtestps/pd` (EVEX replaced them with masked moves and k destinations);
   `vextractf128`/`vinsertf128`/`vperm2f128`/`...i128` (EVEX replaced them with `...f32x4/i32x4`);
   `vzeroall`/`vzeroupper` (VEX only); `k*` mask instructions (VEX encoding).
+
 ## 5. Task Group C: New Encoding Capabilities (Layer ②/③ changes)
 
 ### C1 Mask-Register Instructions (Complete)
@@ -571,6 +573,7 @@ mandatory requirements are in [`../testing.md`](../testing.md) §1.1 and
    `design-insn-tables.md`, and `high-level-design.md` (when module capabilities change).
 5. **Commit**: one independent commit per batch, in the format of `AGENTS.md` §9.
 6. **Report**: output per `../process/definition-of-done.md` §7.
+
 ## 12. Outlook for Later Phases and Phases in Progress
 
 **P17 has entered implementation** (first item of this section, three cards landed); the rest is outlook,

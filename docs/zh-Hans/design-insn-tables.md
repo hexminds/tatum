@@ -1,7 +1,7 @@
 ---
 title: 指令模式表设计演进记录
 doc_id: DESIGN-INSN
-version: 0.131
+version: 0.132
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -595,13 +595,7 @@ push        imm               GPR.B64.NONE:68/n+is     i80186
 ^BR\.(?:(A16|A32|A64)\.)?(jmp|jcc|call|sjmp):([0-9A-Fa-f]{2})(?::([0-9A-Fa-f]{2}))?$
 ```
 
-`ia` 只允许与 `sjmp` 组合（生成器拒绝其它组合）。
-发射侧在操作码之前按
-`ia != mode_addr_bits(a)` 发 `0x67`；
-`ia == 16` 在 `bits 64` 拒绝、
-`ia == 64` 在非 64 位拒绝——64
-位模式只有 64/32 两种地址尺寸，
-`67 E3` 在那里是 `jecxz`。数据行：
+`ia` 只允许与 `sjmp` 组合（生成器拒绝其它组合）。发射侧在操作码之前按 `ia != mode_addr_bits(a)` 发 `0x67`；`ia == 16` 在 `bits 64` 拒绝、`ia == 64` 在非 64 位拒绝——64 位模式只有 64/32 两种地址尺寸，`67 E3` 在那里是 `jecxz`。数据行：
 
 ```
 jcxz        imm               BR.A16.sjmp:E3           -
@@ -1751,8 +1745,7 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
 - REX2 放开高位：payload 公式加 `(code >> 4) << 4`，即 `08/09`（R0–15）与 `18/19`（R16–31）；反汇编 `parse_rex2()` 接受这两种并还原 `reg = (opc & 7) | ((payload & 1) << 3) | (payload & 0x10)`。
 - 反汇编只在 APX 上下文放行 GPR `code > 15`：新增 `render_reg_apx()`（`kind=12` 与 `map == 4` 的 GPR 路径各一处），`render_reg()` 的 0..15 口径与所有既有调用点不变——否则普通解码会把非法字节解成 `r16`–`r31`，破坏「解码结果能重编」。
 - 内存寻址仍不支持（ADR-0172 §6）：`emit_modrm()` 只发 `code & 7`，EGPR 作基址/变址会静默编成错误地址，因此在 `dispatch_insn()` 统一入口拦下并报新诊断 `AS264`（只针对宽度 1/2/4/8 的通用寄存器，VSIB 的向量变址可达 31 不受影响）。
-- 验证：红阶段 11 条矩阵不符、23 项汇编与 8 项反汇编失败；绿阶段 `test_lang_asm` 12911→**12949**、`test_lang_disasm` 7923→**8023**，矩阵 1319→**1330**（1306 `same`、不符 0）；
-  助记符 1713 / 形式 3529 不变、`insns.dat` 仍 4300 行、键仍 103，诊断码 504→**505**（覆盖 882/882）；审计 1264/14/599 与 `--check` 均不变（模板只用 R0–R15）；Debug/Release 各 **284/284**、0 warning。
+- 验证：红阶段 11 条矩阵不符、23 项汇编与 8 项反汇编失败；绿阶段 `test_lang_asm` 12911→**12949**、`test_lang_disasm` 7923→**8023**，矩阵 1319→**1330**（1306 `same`、不符 0）；助记符 1713 / 形式 3529 不变、`insns.dat` 仍 4300 行、键仍 103，诊断码 504→**505**（覆盖 882/882）；审计 1264/14/599 与 `--check` 均不变（模板只用 R0–R15）；Debug/Release 各 **284/284**、0 warning。
 
 ## 2026-12-02：movsx / movzx 的 r16 目的形式（TC-233 / ADR-0173）
 
@@ -2020,8 +2013,8 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
   `D5 08 FF C0` → `{rex2} inc rax`、
   `D5 18 D1 E0` → `{rex2} shl r16, 1`、`D5 08 D1 50 08` →
   `{rex2} rcl qword [rax+0x8], 1`；`sal` 与 `shl` 同编码，按行序渲染成 `shl`。
-- `inc`/`dec` 的 `40+r` 短形式是 `N64`，未标；长模式 `inc ax` 走
-  `FF /0`（`66 D5 00 FF C0`）。
+- `inc`/`dec` 的 `40+r` 短形式是 `N64`，未标；
+  长模式 `inc ax` 走 `FF /0`（`66 D5 00 FF C0`）。
 - 留白与偏离：EGPR 内存基址（`AS264`）；`shld`/`shrd`、`bt` 族另批。
 - 验证：`test_lang_asm` 13625→**13723**、`test_lang_disasm` 9416→**9732**；
   矩阵 1607→**1654**（1576 `same`、1606 条 NASM 通过、
@@ -2103,8 +2096,8 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
   `D5 10 B8 FF FF FF FF` 由 `{rex2} mov r16, 0xffffffff`
   改为 `{rex2} mov r16d, -0x1`（与 `mov eax, -0x1` 同口径，
   字节往返不变）；ADR-0180 D3 的 idz 渲染口径由本批取代。
-- 留白：`bt` 族 APX EVEX/NF、`r16w`/`r16b` 名字、`{rex2}` + `{vex}`/
-  `{evex}` 组合。
+- 留白：`bt` 族 APX EVEX/NF、`r16w`/`r16b` 名字、
+  `{rex2}` + `{vex}`/`{evex}` 组合。
 - 验证：`test_lang_asm` 13871→**13923**、`test_lang_disasm` 10257→**10348**；
   矩阵 1715→**1726**（1672 条 NASM 通过、1648 逐字节相同、
   与 EXPECT 不符 0）；iced 276 例 0 mismatch；
@@ -2241,9 +2234,9 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
 - xref：六条 `- r -` 改 `- - r -`（第 2 个操作数是 vvvv 寄存器源）。
 - 反汇编：随唯一源自动变四操作数；旧字节（vvvv=0）
   重解为 `xmm0` 源并可往返。
-- 测试：`test_lang_asm` 14044→**14052**；`test_lang_disasm`
-  10644→**10711**；矩阵 1785→**1800**，新增 `tc256-*` 15 条
-  （11 条 `same`、4 条 `nasm_err`）。
+- 测试：`test_lang_asm` 14044→**14052**；
+  `test_lang_disasm` 10644→**10711**；矩阵 1785→**1800**，
+  新增 `tc256-*` 15 条（11 条 `same`、4 条 `nasm_err`）。
 - 验证：完整矩阵 1800 条、与 EXPECT 不符 0；
   Debug/Release 全量 CTest 与文档门禁见交接记录。
 
@@ -2264,8 +2257,8 @@ if (width == 2 && !f->no66 && a->bits != 16) { put8(b, 0x66); }
   重编按默认落回 VEX，
   属 `design-disassembler.md` §8 的文本表达力边界；
   测试用 `no_rt` 只验解码，zmm 照常往返。
-- 测试：`test_lang_asm` 14052→**14060**；`test_lang_disasm`
-  10711→**10726**；矩阵 1800→**1806**，新增 `tc257-*` 6 条（全 `same`）。
+- 测试：`test_lang_asm` 14052→**14060**；`test_lang_disasm` 10711→**10726**；
+  矩阵 1800→**1806**，新增 `tc257-*` 6 条（全 `same`）。
 - 验证：完整矩阵 1806 条、与 EXPECT 不符 0；
   Debug/Release 全量 CTest 与文档门禁见交接记录。
 

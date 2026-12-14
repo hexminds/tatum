@@ -1,10 +1,10 @@
 ---
 title: Instruction Form Table Design Evolution Record
 doc_id: DESIGN-INSN
-version: 0.131
+version: 0.132
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-15
 category: design
 source_of_truth: true
 ---
@@ -596,6 +596,7 @@ push        imm               GPR.B64.NONE:68/n+is     i80186
 ```
 
 `ia` is allowed only in combination with `sjmp` (the generator rejects others). On emission, `0x67` is emitted before the opcode when `ia != mode_addr_bits(a)`; `ia == 16` is rejected in `bits 64` and `ia == 64` outside 64-bit mode — long mode has only 64/32 address sizes and `67 E3` there is `jecxz`. Data rows:
+
 ```
 jcxz        imm               BR.A16.sjmp:E3           -
 jecxz       imm               BR.A32.sjmp:E3           i386
@@ -1745,6 +1746,7 @@ Verification: red phase `test_lang_asm` 21 failures (11141 cases) and `test_lang
 - The disassembler allows GPR `code > 15` only in APX contexts: a new `render_reg_apx()` is used in one place each for `kind=12` and map-4 GPR paths, while `render_reg()`'s 0..15 criterion and all existing call sites are unchanged — otherwise ordinary decoding would turn illegal bytes into `r16`–`r31`, breaking "decoded results can be re-encoded".
 - Memory addressing remains unsupported (ADR-0172 §6): `emit_modrm()` emits only `code & 7`, so using an EGPR as a base/index would silently encode the wrong address. `dispatch_insn()` intercepts at the unified entry and reports the new diagnostic `AS264` (only for GPR widths 1/2/4/8; VSIB vector indices can reach 31 and are unaffected).
 - Verification: red phase 11 matrix mismatches, 23 assembly failures, and eight disassembly failures; green phase `test_lang_asm` 12911→**12949** and `test_lang_disasm` 7923→**8023**, matrix 1319→**1330** (1306 `same`, zero mismatches); mnemonics 1713 and forms 3529 unchanged, `insns.dat` still 4300 lines, keys still 103, diagnostic codes 504→**505** (coverage 882/882); audit 1264/14/599 and `--check` unchanged (templates use only R0–R15); Debug/Release each **284/284**, zero warnings.
+
 ## 2026-12-02: r16 Destination Forms of `movsx` / `movzx` (TC-233 / ADR-0173)
 
 - Only two data rows are added: `movsx gpr16,rm16 GPR.0F:BF/r i386` and

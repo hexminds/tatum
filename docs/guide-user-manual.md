@@ -1,10 +1,10 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.46
+version: 0.47
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-15
 category: guide
 source_of_truth: false
 ---
@@ -503,6 +503,7 @@ emit(1)             // macro call
 ```
 
 ---
+
 # Chapter 4 Macros and meta-statements
 
 ## 4.1 Overview
@@ -1025,6 +1026,7 @@ countdown(3)
 Output: `03 02 01 00`.
 
 ---
+
 # Chapter 5 Assembly statements
 
 An assembly statement has the form:
@@ -1475,6 +1477,7 @@ pass two), `$` = 3.
   Fields carrying relocations are not range-checked.
 
 ---
+
 # Chapter 6 Operands and addressing
 
 ## 6.1 Registers
@@ -1996,6 +1999,7 @@ column (the column is in the expanded text and has no source meaning) —
 `msg 5:8, 9` means "one reference outside a macro with a column, one inside
 with only a line", sorted by source line number; cross-references do not
 distinguish read/write (this language has no writable symbols).
+
 ## 8.5 Diagnostic dumps
 
 `--emit-asm` renders statement IR as normalized text (one statement per line)

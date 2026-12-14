@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.434
+version: 0.435
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7527,8 +7527,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   counts exactly — no file needed re-wrapping, including `0018`'s five blockquote corrections and
   `0015`'s three-line implementation item. Link, hex and identifier multisets are empty apart from
   translated placeholders (`XLAT CS:表` → `XLAT CS:table`) and the version/date tokens.
-- **Stale paths fixed in two files**: `docs/03-requirements.md` → `docs/requirements.md` (0010,
-  0013) and `docs/07-traceability.md` → `docs/traceability.md` (0013), both renamed by ADR-0233 and
+- **Stale paths fixed in two files**: `docs/03-requirements.md` → `docs/requirements.md` (0010, 0013)
+  and `docs/07-traceability.md` → `docs/traceability.md` (0013), both renamed by ADR-0233 and
   nonexistent since. The Chinese mirrors keep the old paths; they are corrected as each mirror's
   document is revisited.
 - **Mirror typo fixed**: ADR-0017 opened with "`fs`/`gs`（82386 引入…）" — no such part number. Both

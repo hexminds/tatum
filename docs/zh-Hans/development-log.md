@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.431
+version: 0.432
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -6656,7 +6656,7 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 生成表 4225→4232 形式；矩阵 2143→2150、Python 451→452；
   形式审计 same 10753→10760、reject 117→110（余下 110 = 86 宽松
   + 24 非目标，0 其他）。Debug/Release CTest 各 287/287，编译
-  警告 0。
+    警告 0。
 
 ## 2026-12-03：AMX 32 位 `AS234` 只读复审与 BUG-054 登记
 
@@ -7385,3 +7385,281 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **背景**：ADR-0232 收口后遗留两项——`adr/README.md` 主表 41 KB 略高于 40 KB 复审线，且 `development-log.md` 一条历史会话链接被网站判死链。
 - **主表**：标题统一截到 28 字符（完整标题仍在 `adr/digests/` 与 ADR 文件），截断处保证行内代码反引号配对；ADR-0083 标题中的裸 `|` 转义为 `\|`，分卷 `digests/0051-0100.md` 同一处一并修正（此前会让表格多出一列）。主表 141→41→39.6 KB，复审线内。
 - **死链**：此前网站按「目标已删除」精确忽略。核查发现会话文件按 `.ai/sessions/README.md` 的「只归档、不删除」规则移到 `archive/2026-11/`，并未删除；原判断有误。本条把历史链接改指归档路径，并移除 `website/.vitepress/config.mts` 的 `ignoreDeadLinks` 特例，死链从 1 降为 0。改历史行属纠错（目标仍在，只是路径过期），留此记录。
+
+## 2026-12-12 ADR-0234 双语文档框架（英文为事实源）
+
+- **背景**：项目为开源做准备，
+  文档需转双语且以英文为准。funnyddq 批准三项决定：
+  先搭框架（正文分批翻译）、
+  英文放根目录 + 中文放 `zh-Hans`、英文成为事实源。
+- **结构**：`docs/` 根目录是英文源（站点 `/`）；
+  新建 `docs/zh-Hans/` 是中文翻译镜像（站点 `/zh-Hans/`）。
+  根 `README.md` 为英文、`README.zh-Hans.md` 为中文，两者互挂语言切换链接。
+  `prepare-docs.mjs` 跑两遍镜像，按英文源目录结构解析链接；
+  VitePress `locales` 参数化导航/侧边栏/搜索/徽标，中文用 `lang="zh-Hans"`。
+- **门禁适配**：`check_docs.py`/`doc_version.py` 排除 `zh-Hans/` 派生目录；
+  `check_doc_links.py` 跳过源翻译，
+  并以 `--site` 覆盖镜像。`AGENTS.md` 0.14→0.16 记下双语与英文默认策略；
+  新增 ADR-0234，ADR 233→234。
+- **验证**：`npm run docs:build` 出 624 个英文页 / 310 个中文页，
+  两侧 `lang` 与切换器均正确；`check_doc_links --site` 2829 条链接通过；
+  七道门禁与 `context-boot` 全绿（312 文档 / 6401 引用 / 234 ADR）。
+
+## 2026-12-13 clang-format 基线、格式门禁与生成的 .ai 索引（TC-338 / ADR-0235）
+
+- **背景**：两条约定此前只靠自觉执行，而且都已悄悄失效。
+  `docs/c-coding-style.md` §5 用散文描述格式且自相矛盾（§5.2
+  Attach 与 §5.3 Allman 冲突）；对全树跑 LLVM clang-format 报出 137 个文件中的 120 个，
+  差异全是断行选择。TC-238 建的 `.ai/sessions/INDEX.md` 与
+  `.ai/task-cards/INDEX.md` 声称「214 条记录、每条一行」
+  与「238 张卡按状态」，但 `git log --follow` 显示两个 blob
+  自创建起就是 `e69de29`（Git 的空文件）——每次会话起步都要读的检索入口根本不存在。
+- **格式**：`.clang-format`（LLVM、4 空格、`ColumnLimit: 100`、`Attach`、
+  `PointerAlignment: Right`）与 `.clang-tidy`（analyzer + bugprone +
+  选定的 cppcoreguidelines / google / modernize / performance / readability，
+  `WarningsAsErrors` 留空）入库。`tools/format.py` 是入口（`--check`、
+  `--check --staged`、`--tidy`），排除五个「字节即契约」的文件：
+  四个生成头文件与 `src/nasm_use_pkgs.h`（逐字嵌入 NASM 3.02 的 `macros/*.mac`）。
+- **一次性重排**：132 个受管文件里的 122 个被纯格式改动重写（7,281+/9,827−，
+  净 −2,546 行）。`tools/build.sh` 的 Debug 构建干净、
+  CTest 309/309，说明这轮清扫没有改语义。
+- **门禁**：pre-commit 钩子只查暂存的 C/H 文件（缺 clang-format 时降级为告警，绝不拒绝提交）；
+  `ci.yml` 增加 `format-check` 作业并钉住 `clang-format==23.1.4`；
+  `docs-ci.yml` 增加 `gen_ai_index.py --check` 与 `check_context_budget.py`，并监视 `.ai/**`。
+- **索引**：`tools/gen_ai_index.py` 生成两个 `INDEX.md`（324 条会话按月份分组、
+  337 张卡按状态分组；卡索引只读 `status`、从不写）。
+  主题回退顺序是 `topic` → `title` → `H1` → `本轮*` 小节首段，
+  因为 2026-11 的记录用 `session_id`、把主题写在正文里。
+  `session-handoff.md` §6 与 `.ai/sessions/README.md` 现在写「重跑生成器」，不再写「加一行」。
+- **文档**：`c-coding-style.md` §5 按配置重写，新增 §9 记录配置表、命令表、排除项、
+  clang-tidy 与门禁；两个语言版本同步（根 0.3→0.4、镜像 0.2→0.3）。
+  `definition-of-done.md` §3 的门禁块扩写（0.8→0.9），
+  `session-handoff.md` §6 更新（0.9→0.10 / 镜像 0.8→0.9），`development-status.md`
+  2.243→2.244（镜像 2.240→2.241）。被截断的 `c-coding-style.md` §8.3 一行在两个语言版本都补全。
+- **ADR**：ADR-0235（Proposed——它触及生成物契约与门禁政策，
+  两者都是 L2）。旧的 `digests/0201-0232.md` 卷里装着 ADR-0233/0234，
+  超出自身范围；两条移入新的 `0233-0282.md` 卷，主表同步改指。
+- **验证**：`format.py --check` 132/132 合规；`gen_ai_index.py --check` 为最新；
+  CTest 309/309（Debug）；十道文档门禁全绿（312 文档 / 1548 链接 / 6431 ID 引用；
+  上下文预算 24 KB 中用 23.4 KB）；`npm run docs:build` 两个语言版本均通过。
+
+## 2026-12-13 入门文档集译为英文（docs/onboarding，5 个文件）
+
+- **范围**：`README.md`、`01-environment.md`、`02-workflow.md`、
+  `03-codebase-tour.md` 与 `04-tutorial-30-days.md` 是英文树里最后几份仍是中文的阅读路径文档。
+  五个文件现在都是英文；`docs/zh-Hans/onboarding/` 镜像保留中文正文。
+- **清掉过期编号**：路线表与阅读顺序表仍指向 ADR-0233 之前的标签（`01-charter`、
+  `05`、`06 组设计文档`、`07`、`00-index`、`02-glossary`、
+  `09-operations`）。两个语言版本都改成指向真实存在的文件（`charter`、
+  `high-level-design`、`design-*`、`traceability`、
+  `index`、`glossary`、`operations`），使路线行成为可直接点开的知识，而不是密码本。
+- **钩子描述订正**：`01-environment.md` §3 与 `02-workflow.md`
+  §8.3 仍把 pre-commit 钩子写成三道文档门禁；
+  自 TC-338 起它还跑 `tools/format.py --check --staged`。两个语言版本都已更新。
+- **对齐**：五个文件与镜像在行数、标题、围栏、条目、表格行与空行计数上完全一致；
+  链接、十六进制与数字多重集两侧皆空。
+  仅剩的差异是围栏内被翻译的散文与两处占位名（`TC-<三位>` → `TC-<three digits>`、
+  `exp/<主题>-<变体>` → `exp/<topic>-<variant>`）。
+- **有意不译**：`docs/syntax-v0.1.md` 全部落在 `AUTOGEN:lexer-dfa` 块内，
+  那里的英文需要改生成器而非翻译；
+  `docs/superpowers/plans/` 没有 `docs/zh-Hans/` 镜像，
+  它与 `development-log.md` 一样是工作存档。
+- **验证**：`check_docs` 315 文档 / 1551 链接 / 6443 ID 引用；
+  `doc_version --check`、`gen_test_docs --check`、
+  `check_doc_links`（1551）与 `--site`（2833）全绿；`docs:build` 两个语言版本都能渲染，
+  `lang="zh-Hans"` 完好（抽检标题「Onboarding Index」对「入门索引」）。
+
+## 2026-12-13 NASM 外部工具缺陷日志译为英文
+
+- **范围**：`docs/external-tools/nasm-bugs.md`——561 行、
+  15 条（BUG-015 … BUG-055）——现在是英文。它是英文树里最后一份仍是中文的镜像文档；
+  `docs/zh-Hans/external-tools/nasm-bugs.md` 镜像保留原有中文。版本 1.3→1.4。
+- **结构保留**：17 个标题、136 个条目、两个复现块、
+  三张证据表与只追加的编号都没变。缺陷日志按编号和被引用的具体字节检索，
+  所以逐条就地翻译，绝不合并或摘要化。
+- **翻译中修掉两处跨度缺陷**：
+  BUG-038 标题里 `{er}`/`{sae}` 带反引号，
+  而中文原文没有；BUG-040 的 `+2`/`+4` 同样。
+  两处反引号已去掉，使行内跨度多重集对齐。BUG-052 的验证条目里有一条命令在反引号内被换行劈开，
+  会让其后每个跨度配对静默错位；已并回一行。
+- **对齐**：563 行对 561 行（英文散文在 BUG-015 多折两行）；
+  标题、条目、围栏与空行计数一致；链接与十六进制多重集为空；
+  剩余九处行内跨度差异都是被翻译的内容（`disp8 = displacement/2`、
+  `exp=all ones and zero mantissa` 等）。
+- **验证**：`check_docs` 315 文档 / 1551 链接 / 6443 ID 引用；
+  `doc_version --check`、`gen_test_docs --check`、`check_doc_links`（1551）、
+  `check_context_budget` 全绿；`docs:build` 两个语言版本都能构建。
+
+## 2026-12-13 ADR-0235 通过；ADR 翻译第一批（0000–0009）
+
+- **ADR-0235 已 Accepted**。它此前是 Proposed，
+  因为它触及生成物契约与门禁政策（都是 L2），而规则禁止自批。用户本轮批准；
+  frontmatter 与状态行现在写 `Accepted` 并附 2026-12-13 的批准行，
+  `docs/adr/README.md` 主表与 `0233-0282` 摘要卷同步。
+- **ADR 翻译起步，第一批**：
+  `docs/adr/` 是英文树里最后一块中文——236 条 ADR、
+  31,418 行、337,898 个汉字。
+  第一批译 `0000-template` 与 `0001`–`0009`：
+  模板加七条奠基决策（三层表、首匹配定序、生成物、宏参数拆分、只靠文档的验证、
+  两个前端、契约瘦身与其替代），以及 16 位段覆盖/远指针的边界。
+- **索引同步**：
+  已译 ADR 的主表行与 `0001-0050` 摘要卷行改为英文标题，
+  使表格不会用另一个名字称呼同一条决策。未译行在其批次落地前保持中文。
+- **翻译中订正过期路径**：`00-index.md` → `index.md`、
+  `05-high-level-design.md` → `high-level-design.md`、
+  `09-operations.md` → `operations.md`，
+  因为 ADR-0233 改过这些文件名，
+  而一条指向打不开的文件的决策记录是死路。其余逐字翻译，包括历史日期与记录的字节表。
+- **对齐**：十个文件与其 `docs/zh-Hans/adr/` 镜像在标题、
+  围栏、条目、表格行与空行计数上一致，链接多重集为空；`0002` 多五行，
+  只因 2026-11-20 的增补段在英文里折得更多。
+- **验证**：`check_docs` 315 文档 / 1551 链接 / 6443 ID 引用；
+  `doc_version --check`；`check_doc_links` 1551——全绿。
+
+
+## 2026-12-13 ADR 第 0010–0019 批译为英文（TC-339）
+
+- **范围**：十条 ADR，`0010-8086-encoding-correctness` 到
+  `0019-enter-double-immediate`——8086 编码正确性与 ISA 边界这一簇（隐式 1 的移位形式、
+  描述符表 `66`、短编码、`0F` 门控、`n64`、标签名拒绝、`moffs` 符号、
+  `fs`/`gs`、`mov sreg` 宽度、`enter`）。`docs/zh-Hans/adr/` 未动。
+- **对齐**：十条与镜像在行数、标题、围栏、条目、
+  表格行与空行计数上完全一致——没有文件需要重排，
+  包括 `0018` 的五处引用块订正与 `0015` 的三行实现条目。
+  除被译的占位符（`XLAT CS:表` → `XLAT CS:table`）与版本/日期记号外，链接、十六进制与标识符多重集皆空。
+- **两个文件里订正过期路径**：`docs/03-requirements.md` →
+  `docs/requirements.md`（0010、0013）
+  与 `docs/07-traceability.md` → `docs/traceability.md`（0013），
+  两者都被 ADR-0233 改名、此后并不存在。中文镜像仍用旧路径，随各自文档回访时订正。
+- **镜像错字订正**：ADR-0017 开头写「`fs`/`gs`（82386 引入…）」
+  ——没有这个型号。两个语言版本现在都写 80386。
+- **索引**：`docs/adr/README.md` 主表（1.173 → 1.174）
+  与摘要卷 `digests/0001-0050.md`（0.2 → 0.3）
+  为这十行带英文标题；未译行仍中文。
+- **验证**：`check_docs`、`doc_version --check`、
+  `gen_test_docs --check` 与 `check_doc_links` 全绿；236 条 ADR 中已有 21 条译为英文。
+
+## 2026-12-13 ADR 第 0020–0029 批译为英文（TC-340）
+
+- **范围**：十条 ADR，`0020-386-32bit-operand-size` 到
+  `0029-perf-reg-lookup`——80386 补全系列及其后续（16 位模式下的 32 位操作数、
+  386 增补、CR/DR/TR、32 位寻址、`bits 32`、短形式与立即数宽度择优、
+  286 系统族、远指针符号、清单 xref 附录、`reg_lookup` 的有序索引）。
+  `docs/zh-Hans/adr/` 未动；本批没发现镜像错字，因此没有顺带的缺陷修复。
+- **对齐**：十条与镜像在行数、标题、围栏、条目、表格行与空行计数上一致。
+  三个文件的断行需要规划——`0020` §D7/D8 与 `0024` §7.3 有跨行的行内跨度，
+  `0026` 的 §1 段落在句中断开。
+  `0024` 的镜像以多余空行结尾，一并复现以保持计数相等（两侧 263）。
+- **数字就是内容**。`0020`、`0023`、`0024` 与 `0029` 是实测记录：
+  字节对（`66 89 D8`）、形式数（2214→2237）、断言数（7664）
+  与迭代数（134,250,612 → 9,750,024）。这些保持数字，
+  只把周围的散文换语言。`0029` 还保留它自己的四舍五入写法（「134
+  million to 9.75 million」）与精确数字并列，因为原文就是这么写的。
+- **错误结论留在记录里**：`0026` §6 保留 0.1 版的「16 条里只有 `clts` 支持」，
+  与 0.2 的订正并置——那份缺口清单是在没查手写分派表的情况下编的。
+  只追加意味着读者能同时看到两者。
+- **索引**：`docs/adr/README.md` 主表（1.174 → 1.175）
+  与 `digests/0001-0050.md`（0.3 → 0.4）
+  为这十行带英文标题；未译行仍中文。236 条 ADR 中已有 31 条是英文。
+- **验证**：`check_docs`、`doc_version --check`、`gen_test_docs --check`、
+  `gen_diag_codes --check`、`check_doc_cpu_names`、`check_insn_tables`、
+  `check_lexer_dfa`、`check_doc_links`、`check_context_budget`、
+  `gen_context_map --check`、`gen_ai_index --check`、`format.py --check`——全绿。
+
+## 2026-12-13 ADR 第 0030–0039 批译为英文（TC-341）
+
+- **范围**：十条 ADR，`0030-small-fixes` 到
+  `0039-multi-error-recovery`——跟在 80386
+  工作之后的性能/内存扩展系列（既有编码与清单清理、正确性缺口收口、
+  编码长度择优、名字查找扩展、清单 xref 扩展、`#const` 作用域查找、
+  松弛过程合并、文本驻留、切片别名、多错误恢复）。
+  `docs/zh-Hans/adr/` 未动；本批没发现镜像错字，因此没有顺带的缺陷修复。
+- **对齐**：十条与镜像在行数、标题、围栏、条目、
+  表格行与空行计数上一致，且这批镜像都不以多余空行结尾。
+- **数字就是内容**。`0033`、`0034` 与 `0035` 是和 `0029` 同一形状的实测记录：
+  `0033` 保留 `20,000 labels 0.089s → 160,000 labels 1.22s (5.4× between rounds)`
+  与 `16k symbols + 16k globals 1.22s (0.39s without globals)`，
+  `0035` 保留 `80 million strcmp calls` 与
+  `SCOPE_MAX_LINEAR = 16` 阈值表。这些保持数字，只把周围的散文换语言。
+- **八个标题加双引号**：只有 `0030`（`seg:off`）
+  与 `0039` 带冒号（未加引号的 `title: …: …` 会让 `docs:build` 失败）；
+  另外六个带括号、方括号或逗号，为稳妥也加引号。`0035` 与 `0036` 保持不加。
+- **索引**：`docs/adr/README.md` 主表（1.175 → 1.176）
+  与 `digests/0001-0050.md`（0.4 → 0.5）
+  为这十行带英文标题；未译行仍中文。236 条 ADR 中已有 41 条是英文。
+- **验证**：`check_docs`、`doc_version --check`、`gen_test_docs --check`、
+  `gen_diag_codes --check`、`check_doc_cpu_names`、`check_insn_tables`、
+  `check_lexer_dfa`、`check_doc_links`、`check_context_budget`、
+  `gen_context_map --check`、`gen_ai_index --check`、`format.py --check`——全绿。
+
+## 2026-12-13 ADR 第 0040–0049 批译为英文（TC-342）
+
+- **范围**：十条 ADR，`0040-preproc-nasm-parity` 到
+  `0049-lang-macro-parity-decisions`——NASM
+  预处理器对齐这一簇与目标格式系列（`.nolist` 与静默 `%undef`、32 位寄存器可用性检查、
+  `vmovq` 的 WIG 编码、3DNow! 后缀编码、`prefetchw` 特性位、Win64 COFF 输出、
+  符号 `type` 指示符、Mach-O 64 输出、32 位目标格式，以及 `lang macro` 的对齐决策）。
+  `docs/zh-Hans/adr/` 未动；本批没发现镜像错字，因此没有顺带的缺陷修复。
+- **对齐**：十条与镜像在行数、标题、
+  围栏、条目、表格行与空行计数上一致。
+- **编码与目标格式记号就是内容**。
+  `0042`/`0043` 带操作码字节与 `kind=10` 编码种类记录；
+  `0045`–`0048` 带目标格式字段名与 `win64`/`macho64`/`elf32`/`win32`/`macho32`
+  各格式决策。这些逐字保留，只把周围的散文换语言。
+- **一个标题加双引号**：只有 `0049` 带冒号（`P13 language-side alignment: …`），
+  未加引号的 `title: …: …` 会让 `docs:build` 失败。其余九个标题不加引号。
+- **索引**：`docs/adr/README.md` 主表（1.176 → 1.177）
+  与 `digests/0001-0050.md`（0.5 → 0.6）
+  为这十行带英文标题；未译行仍中文。236 条 ADR 中已有 51 条是英文。
+- **验证**：`check_docs`、`doc_version --check`、`gen_test_docs --check`、
+  `gen_diag_codes --check`、`check_doc_cpu_names`、`check_insn_tables`、
+  `check_lexer_dfa`、`check_doc_links`、`check_context_budget`、
+  `gen_context_map --check`、`gen_ai_index --check`、`format.py --check`——全绿。
+
+## 2026-12-15 ADR 翻译工程收口：0068 与 0127（TC-362）
+
+- **范围**：最后两条中文 ADR 正文，`0068-number-overflow-mode`（窄化点语义与两种
+  `--number-overflow` 模式）
+  与 `0127-change-level-glossary`（变更级别词条）。
+  两条除七处中文记号外已是英文，所以这是碎片手术：`0068` §4 的选项标签加状态行里的 `chose "C"`，
+  `0127` 的两处括注。`docs/zh-Hans/adr/` 未动。
+- **日志缺口**。本条补的是缺口而非批次：
+  最后一条翻译日志是第 `0040–0049` 批（TC-342），
+  `0050`–`0235` 各批译完却没有单独日志条目。
+  它们记在 `.ai/task-cards/` 与 `.ai/sessions/`；本条汇总工程终态，不回溯补十九条缺失条目。
+- **英文现已完整**：236 条 `docs/adr/*.md` 正文全为英文，
+  `docs/adr/README.md`（1.198）235 行全带英文标题。
+- **选项标签渲染为 `A`–`D`**：
+  `0100-warning-error-policy` 立了先例（`- **A: …**`），
+  `0068` 的中文数字标签随它改，带撇的变体写成 `C'`。
+- **`0068` 带着六处多余反引号**，来自更早那次局部处理：
+  frontmatter 的 `title:` 把 `--number-overflow` 裹起来，
+  状态行裹了 `error` 与 `warn`，而镜像这三处都是裸字。
+  去掉后恢复了与镜像的逐块对齐；`# ADR-0068` 标题保留跨度，因为镜像标题也有。
+- **索引债仍在**：`docs/zh-Hans/adr/README.md`（1.196）
+  只有 `0110` 起是英文标题；
+  `0001`–`0109` 各行仍显示中文标题。归一化是机械工作，但不在本次范围。
+- **验证**：`check_docs`、`doc_version --check`、`gen_test_docs --check`、
+  `gen_ai_index --check`、`gen_diag_codes --check`、`gen_insn_tables --check`、
+  `check_lexer_dfa`、`check_insn_tables`、`check_doc_cpu_names`、
+  `check_context_budget --boot`、`git diff --check`——全绿。
+
+## 2026-12-15 zh-Hans ADR 索引标题恢复为中文
+
+- **范围**：`docs/zh-Hans/adr/README.md`（1.196 → 1.197）。
+  §3 每一行现在都带与它指向的镜像文件 `title:` 相同的中文标题。
+- **恢复而非重译**：
+  233 个标题直接从 `docs/zh-Hans/adr/*.md` 的 front matter 读取，
+  并逐行断言 `==`，因此没有一个标题是手工重译的。
+  处理前表里有 126 个英文标题（先前批次带过来的）、
+  53 个被 `…` 截断的中文标题，以及 54 个本来就逐字节相符的。
+- **规则**：`docs/adr/README.md` 带英文 front-matter 标题，
+  `docs/zh-Hans/adr/README.md` 带中文的——每个索引用它所指文档的语言说话。
+  两棵摘要树本来就是这样。
+- **标记**：标题自带的竖线保持转义（`0083` 写 `` NASM `default rel\|abs` ``），
+  `0143`–`0145` 的 YAML 引号去掉，因为索引行是纯文本。
+- **记录的结构缺口**：
+  `0140`–`0149` 各行在两个索引里都没有 `[摘要]` 单元格，
+  于是成了 5 列行中的 4 列行。摘要卷里有对应条目，只缺锚点，本次未动。
+- **验证**：`check_docs`、`doc_version --check`、`gen_ai_index --check`、
+  `check_context_budget --boot`、`git diff --check`——全绿。
