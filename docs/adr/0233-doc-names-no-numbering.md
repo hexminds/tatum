@@ -1,43 +1,43 @@
 ---
-title: 移除基线文档数字编号，改用语义化文档名
+title: "Remove numeric numbering from baseline documents in favour of semantic names"
 adr_id: ADR-0233
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
 source_of_truth: false
 ---
 
-# ADR-0233 移除基线文档数字编号，改用语义化文档名
+# ADR-0233 Remove numeric numbering from baseline documents in favour of semantic names
 
-- **状态**：Accepted（2026-12-12 funnyddq 明确批准：全部去编号 + 冻结台账按惯例不追改）
-- **日期**：2026-12-12
-- **影响范围**：`docs/` 根目录 9 份编号文档、全仓引用（约 2056 处活动引用）、
-  `tests/check_docs.py`、`website/.vitepress/config.mts`、`website/scripts/prepare-docs.mjs`、
-  `AGENTS.md`（红线，属用户明确指令范围）
-- **相关**：ADR-0232（D4 索引分层）、`00-index.md` §1.1、提交 `b5db871`
+- **Status**: Accepted (funnyddq explicitly approved on 2026-12-12: remove all numbering, frozen ledgers not chased per convention)
+- **Date**: 2026-12-12
+- **Scope**: the 9 numbered documents in the `docs/` root, repository-wide references (about 2056 active references),
+  `tests/check_docs.py`, `website/.vitepress/config.mts`, `website/scripts/prepare-docs.mjs`,
+  `AGENTS.md` (a red line, within the user's explicit instruction)
+- **Related**: ADR-0232 (D4 index layering), `00-index.md` §1.1, commit `b5db871`
 
-## 1. 背景与问题
+## 1. Background and problem
 
-基线文档用 `00`–`09` 编号承载角色，引用稳定、改名不改号。但三项结构性矛盾：
+The baseline documents carried their roles in `00`–`09` numbers: references stayed stable and renaming never changed a number. But there are three structural contradictions:
 
-1. **06 一对多**：00–09 里唯独 `06` 对应 10 份文件，且这 10 份文件名不带
-   `06-` 前缀。编号作为「唯一可引用标识」在 06 上失效，契约里只能写
-   「06 组设计文档」。
-2. **编号封闭**：00–09 已占满，新增基线文档无处安放，只能挤进 §1.2
-   「增补」，这是 §1.2 沦为杂物抽屉的根因之一。
-3. **状态与分类耦合**：`design-execution-engine.md` 属低层设计，却因
-   Draft + `source_of_truth: false` 被排除在 06 表格外，同主题文档因状态
-   分属两类。
+1. **06 is one-to-many**: among 00–09 only `06` maps to 10 files, and those 10 filenames lack the
+   `06-` prefix. The number fails as "the one referable identifier" on 06, so contracts can only say
+   "the 06 group design documents".
+2. **Numbers are closed**: 00–09 are all taken, so a new baseline document has nowhere to go and squeezes into §1.2
+   "supplementary", one root cause of §1.2 becoming a junk drawer.
+3. **State and classification are coupled**: `design-execution-engine.md` is a low-level design, yet Draft
+   plus `source_of_truth: false` exclude it from the 06 table, so documents on one topic fall under two
+   classes by state.
 
-ADR-0232 之前考虑给 06 子编号、开扩展位；funnyddq 2026-12-12 选择更彻底的方案：
-**整体移除编号，按语义化文档名引用**。
+Before ADR-0232 we considered sub-numbers under 06 or extra slots; funnyddq chose the more thorough option on 2026-12-12:
+**remove the numbering entirely and reference documents by semantic name**.
 
-## 2. 决策
+## 2. Decision
 
-### D1 文件名映射（全部去编号）
+### D1 Filename mapping (all numbering removed)
 
-| 旧名 | 新名 |
+| Old name | New name |
 | --- | --- |
 | `00-index.md` | `index.md` |
 | `01-charter.md` | `charter.md` |
@@ -49,86 +49,86 @@ ADR-0232 之前考虑给 06 子编号、开扩展位；funnyddq 2026-12-12 选�
 | `08-security-privacy.md` | `security-privacy.md` |
 | `09-operations.md` | `operations.md` |
 
-`06` 组文档本就无编号前缀，文件名保持不变；按主题收全（含 Draft 的
-`design-execution-engine.md`），成熟度只由 frontmatter `status` 表达。
+The `06` group never had a numeric prefix, so its filenames stay; they are collected by topic (including the Draft
+`design-execution-engine.md`), and maturity is expressed only by the frontmatter `status`.
 
-**D1b 缩写消除**（2026-12-12 funnyddq 追加）：`tech-selection.md` →
-`technology-selection.md`、`language-spec.md` → `language-specification.md`。
-理由：两者是根目录仅有的缩写式文件名，与「语义化文档名」不一致；
-活动区引用一并迁移，冻结台账按 D2 不追改。
+**D1b Eliminate abbreviations** (added by funnyddq on 2026-12-12): `tech-selection.md` →
+`technology-selection.md`, `language-spec.md` → `language-specification.md`.
+Reason: these are the only abbreviated filenames in the root, inconsistent with "semantic document names";
+active references migrate along, and frozen ledgers are not chased per D2.
 
-### D2 引用迁移
+### D2 Reference migration
 
-- 全仓**活动**引用统一换成新名（链接文本、路径字符串、frontmatter 说明、
-  脚本常量、网站配置）。
-- **冻结台账不追改**：`docs/development-log.md`、`docs/adr/`、
-  `docs/comparison/`、`.ai/sessions/`、`.ai/bug-log.md` 里的约 524 处旧名
-  保持原样，遵循既有「冻结快照不追改」约定。
-- `index.md` 由 `00-index.md` 改名而来；网站 rewrites 中
-  `'00-index.md': 'index.md'` 一条随之删除（源名已不存在），其余 rewrites 保留。
+- Repository-wide **active** references switch to the new names (link text, path strings, frontmatter notes,
+  script constants, site configuration).
+- **Frozen ledgers are not chased**: the roughly 524 old names in `docs/development-log.md`, `docs/adr/`,
+  `docs/comparison/`, `.ai/sessions/`, `.ai/bug-log.md` stay as written, following the existing
+  "frozen snapshots are not chased" convention.
+- `index.md` comes from renaming `00-index.md`; the site rewrites entry
+  `'00-index.md': 'index.md'` is deleted with it (the source name no longer exists); other rewrites stay.
 
-### D3 索引与门禁去编号
+### D3 De-number the index and gates
 
-- `index.md` §1.1 表格去掉「编号」列，改按文档名登记；§1.1 标题改为
-  「基线文档」；「06 为什么是十份文件」一段改写为「低层设计为何拆成十份」。
-- `check_docs.py`：`check_index()` 的 `00-index.md` 路径常量改 `index.md`；
-  `check_self_claims()` 的「06 份数」断言改为「低层设计文档数」断言（或
-  在无法稳定解析时移除，由 `check_subdir_coverage` 兜底）；`_selftest()`
-  fixture 与错误文案同步；DOC 头部校验项说明同步。
-- `AGENTS.md` §1 优先级链、§3 硬约束速查、§6 单一事实源表的编号引用
-  全部换成新文档名（红线文件，属用户明确指令范围）。
+- `index.md` §1.1's table drops the "number" column and registers by document name; the §1.1 heading becomes
+  "Baseline documents"; the paragraph "why 06 is ten files" is rewritten as "why low-level design splits into ten".
+- `check_docs.py`: `check_index()`'s `00-index.md` path constant becomes `index.md`;
+  `check_self_claims()`'s "06 count" assertion becomes a "low-level design document count" assertion (or is
+  removed when it cannot parse stably, leaving `check_subdir_coverage` as backstop); the `_selftest()`
+  fixture and error text follow; the DOC header check description follows.
+- `AGENTS.md` §1 priority chain, §3 hard-constraint cheat sheet and §6 single-source-of-truth table number references
+  all switch to the new document names (a red-line file, within the user's explicit instruction).
 
-### D4 文档中心重构（上一轮建议的五项）
+### D4 Documentation centre rework (the five items suggested last round)
 
-1. **侧栏数据化**：根侧栏由 frontmatter 的 `category` 字段生成，消除 31 个
-   硬编码文件名；增加构建期断言「每份 docs 根文档都有侧栏归属」。
-2. **统一维度**：`nav` 只留任务型入口（首页 / 上手 / 手册 / ADR / 状态），
-   侧栏按「读者旅程」单一轴分组，删除 nav 中与侧栏同名的「语言规范 / 架构」。
-3. **ADR 侧栏按卷分组**：复用 `adr/digests/` 五个编号区间，233 条平铺改
-   可折叠分组。
-4. **侧栏状态徽标**：从 frontmatter 的 `status` 读 Draft / Deprecated /
-   Archived / 非权威，与 `index.md` §3 状态语义同源。
-5. **清死配置**：删 `'/compatibility/'` 侧栏节与镜像空目录；补
-   `context-map.md`、`design-execution-engine.md`、`design-linker.md` 三份
-   漏文档进侧栏。
+1. **Sidebar from data**: the root sidebar is generated from a frontmatter `category` field, removing 31
+   hardcoded filenames; a build-time assertion adds "every docs root document has a sidebar home".
+2. **One dimension**: `nav` keeps only task entrances (home / onboarding / manual / ADR / status),
+   the sidebar groups on the single axis of "reader journey", and nav drops "language spec / architecture", duplicated from the sidebar.
+3. **ADR sidebar grouped by volume**: reuse the five number ranges of `adr/digests/` and turn 233 flat
+   entries into collapsible groups.
+4. **Sidebar state badges**: read Draft / Deprecated / Archived / non-authoritative from frontmatter `status`,
+   the same source as `index.md` §3 state semantics.
+5. **Remove dead configuration**: drop the `'/compatibility/'` sidebar section and the empty mirror directory; add
+   `context-map.md`, `design-execution-engine.md` and `design-linker.md` — three missing documents —
+   to the sidebar.
 
-### D5 阅读顺序交给导航图
+### D5 Reading order belongs to the navigation map
 
-编号不再暗示线性阅读顺序；`context-map.md` 按角色给阅读路径（贡献者 /
-使用者 / 审查者），`index.md` §1.1 只登记身份与权威性。
+Numbers no longer imply a linear reading order; `context-map.md` gives reading paths by role (contributor /
+user / reviewer), and `index.md` §1.1 registers only identity and authority.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and rejection reasons
 
-- **保留 00-index.md，只去 01–09**：funnyddq 否决。地图页也是编号的一部分，
-  部分保留会让「去编号」不彻底，且新名 `index.md` 天然是站点首页。
-- **保留编号，给 06 子编号 06.1–06.10**：ADR-0232 之前考虑过，但用户选择
-  更彻底的方案。子编号仍维护一套编号心智负担，且没有解决编号封闭问题。
-- **加 `doc-` 前缀**：funnyddq 否决。`docs/` 目录本身已表达文档属性，前缀冗余。
-- **冻结台账一并迁移**：funnyddq 否决，遵循既有「冻结快照不追改」约定；
-  新旧名映射写在 `index.md` 备查。
+- **Keep 00-index.md, drop only 01–09**: funnyddq rejected. The map page is part of the numbering too, and a
+  partial removal leaves "de-numbering" incomplete; besides, the new name `index.md` is naturally the site home.
+- **Keep numbers, give 06 sub-numbers 06.1–06.10**: considered before ADR-0232, but the user chose
+  the more thorough option. Sub-numbers still carry a numbering mental load and do not close the closed-number problem.
+- **Add a `doc-` prefix**: funnyddq rejected. The `docs/` directory already expresses the document nature; the prefix is redundant.
+- **Migrate the frozen ledgers too**: funnyddq rejected, following the existing "frozen snapshots are not chased" convention;
+  the old-to-new mapping is recorded in `index.md` for reference.
 
-## 4. 负面后果与接受理由
+## 4. Negative consequences and acceptance
 
-- **一次性巨大 diff**：约 2056 处活动引用变更，历史记录与新名并存（约
-  524 处旧名）。接受理由：命名体系是长期契约，越晚改成本越高。
-- **`AGENTS.md` 红线改动**：属用户明确指令范围，改后必须升 version 并
-  通过 `check_docs.py`。
-- **外部链接可能失效**：GitHub 等站外指向旧文件名的链接会 404。接受理由：
-  本项目文档中心以仓库内路径为准，站外链接非契约；可用 Git 重命名保留部分
-  GitHub 跳转。
-- **构建期侧栏断言可能与新增文档冲突**：新文档若无 `category` 字段会报
-  错，这正是目的——强制纳管，不给漂移留空间。
+- **One-off huge diff**: about 2056 active references change, and history and new names coexist (about
+  524 old names). Accepted because: the naming scheme is a long-term contract, and the later it changes the higher the cost.
+- **Red-line `AGENTS.md` change**: within the user's explicit instruction; afterwards the version must be bumped and
+  `check_docs.py` must pass.
+- **External links may break**: off-site links pointing at old filenames, such as on GitHub, will 404. Accepted because:
+  this project's documentation centre uses in-repo paths, off-site links are not contracts, and Git renames can keep part of the
+  GitHub redirects.
+- **The build-time sidebar assertion may conflict with new documents**: a new document without a `category` field errors,
+  which is the point — mandatory registration, no room for drift.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- 新增基线文档再次找不到归属（侧栏断言未覆盖）→ 复审 D4 的 category 取值域。
-- 出现新的「一对多角色」需求（类似原 06）→ 复审 D1 是否引入目录级分组。
-- 冻结台账里的旧名造成读者实际困扰 → 复审 D2 是否提供重定向说明页。
+- A new baseline document again has no home (the sidebar assertion does not cover it) → review D4's category value domain.
+- A new "one-to-many role" need appears (like the old 06) → review whether D1 should introduce directory-level groups.
+- Old names in frozen ledgers cause real reader friction → review whether D2 should provide a redirect note page.
 
-## 6. 依据
+## 6. Grounds
 
-- 2026-12-12 两轮架构审计：`06` 实际 10 份且无编号前缀；00–09 已占满；
-  `design-execution-engine.md` 因 Draft 被排除；文档中心侧栏 31 个硬编码
-  文件名漏 3 份、233 条 ADR 平铺、残留 `compatibility/` 死配置。
-- 引用统计：全仓 2580 处文件名引用，其中活动区 2056 处、冻结区 524 处。
-- funnyddq 2026-12-12 明确批准 D1–D5 全部与「冻结台账不追改」口径。
+- 2026-12-12, two architecture audits: `06` actually has 10 documents with no numeric prefix; 00–09 are all taken;
+  `design-execution-engine.md` was excluded for Draft; the documentation centre sidebar's 31 hardcoded
+  filenames missed 3 documents, 233 ADRs sat flat, and a dead `compatibility/` configuration remained.
+- Reference counts: 2580 filename references repository-wide, 2056 in active areas and 524 in frozen areas.
+- funnyddq explicitly approved all of D1–D5 and the "frozen ledgers are not chased" rule on 2026-12-12.

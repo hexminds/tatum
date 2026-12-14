@@ -726,6 +726,16 @@
   before settling on a style, and check where the long paragraph blocks sit. Source:
   `SESSION-20261215-02.md`.
 
+- **An ADR without a mirror needs a snapshot baseline**: `0235` never got a
+  `docs/zh-Hans/adr/` mirror, so the usual mirror comparison silently compares the file with
+  itself. Copy the pre-translation body to a temp path first and diff against that copy.
+  Source: `SESSION-20261215-03.md`.
+
+- **Front-matter titles carry no inline code**: the mirror writes `title: … LOC=13 …` bare
+  while the `# ADR-0NNN` heading uses backticks; adding them in the front matter adds a span
+  to block 1. Keep the YAML title plain and quote it only for the colon. Source:
+  `SESSION-20261215-03.md`.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

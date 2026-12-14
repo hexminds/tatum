@@ -1,7 +1,7 @@
 ---
 title: Enforce clang-format in the commit gate and generate the .ai indexes
 adr_id: ADR-0235
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -10,107 +10,107 @@ source_of_truth: false
 
 # ADR-0235 Enforce clang-format in the commit gate and generate the .ai indexes
 
-- **状态**：Accepted
-- **日期**：2026-12-13
-- **批准**：2026-12-13 funnyddq（用户当次批准；L2 变更，批准后由本轮提交）
-- **影响范围**：构建/工具链（`.clang-format`、`.clang-tidy`、`tools/format.py`）、提交门禁
-  （`.githooks/pre-commit`）、CI（`ci.yml`）、生成物契约（`.ai/sessions/INDEX.md`、
-  `.ai/task-cards/INDEX.md`）、`docs/c-coding-style.md` §5/§9
-- **相关**：`docs/c-coding-style.md` §5/§9、`docs/process/definition-of-done.md` §3、
-  `docs/process/session-handoff.md` §6、TC-238（3352606）、TC-338
+- **Status**: Accepted
+- **Date**: 2026-12-13
+- **Approved**: 2026-12-13 funnyddq (user approved in that round; an L2 change, committed by this round after approval)
+- **Scope**: build/toolchain (`.clang-format`, `.clang-tidy`, `tools/format.py`), the commit gate
+  (`.githooks/pre-commit`), CI (`ci.yml`), generated-artifact contracts (`.ai/sessions/INDEX.md`,
+  `.ai/task-cards/INDEX.md`), `docs/c-coding-style.md` §5/§9
+- **Related**: `docs/c-coding-style.md` §5/§9, `docs/process/definition-of-done.md` §3,
+  `docs/process/session-handoff.md` §6, TC-238 (3352606), TC-338
 
-## 1. 背景与问题
+## 1. Background and problem
 
-两件事在同一轮暴露，它们有共同的成因：**规则存在，但没有可执行的门禁**。
+Two things surfaced in the same round, and they share a cause: **the rule existed, but no executable gate did**.
 
-1. **格式没有事实源。** `docs/c-coding-style.md` §5 用散文规定缩进、括号与行宽，但仓库里没有
-   格式化配置，所以「符合规范」只能靠人读。实际结果：4 空格缩进与 Attach 括号大体一致，但断行
-   位置全凭手写，`clang-format` 按 LLVM 默认跑一遍，137 个受管文件里 120 个被判定不合规 ——
-   差异全是断行选择，不是风格分歧。更糟的是文档自身有矛盾：§5.2 示例用 Attach，§5.3 示例用
-   Allman，读者无法判断哪个是规则。
-2. **索引是空文件。** TC-238（3352606）新增 `.ai/sessions/INDEX.md`（自称「214 份一行一条」）与
-   `.ai/task-cards/INDEX.md`（「238 张按状态分组」），但两次提交里两者的 blob 都是 `e69de29`
-   （Git 的空文件）。`git log --follow` 显示从创建至今没有任何内容。与此同时
-   `docs/process/session-handoff.md` §6 规定「新记录写完后补一行」，
-   `docs/process/ai-workflow.md` §3 与会话启动必读链都把这份文件当作检索入口 —— 契约存在，
-   文件不存在。手写 324 份记录的一行索引也不现实，约定从未被执行。
+1. **Formatting has no source of truth.** `docs/c-coding-style.md` §5 prescribes indentation, braces and line width in prose, but the repository has no
+   formatter configuration, so "conforming" depends on a human reading it. The actual result: 4-space indentation and Attach braces mostly agree, but line-break
+   positions were all hand-made — running `clang-format` with LLVM defaults judged 120 of 137 managed files non-conforming, and
+   every difference was a line-break choice, not a style disagreement. Worse, the document contradicts itself: the §5.2 example uses Attach, the §5.3 example uses
+   Allman, leaving readers unable to tell which is the rule.
+2. **The indexes are empty files.** TC-238 (3352606) added `.ai/sessions/INDEX.md` (claiming "214 entries, one line each") and
+   `.ai/task-cards/INDEX.md` ("238 cards grouped by status"), yet in both commits their blobs are `e69de29`
+   (Git's empty file). `git log --follow` shows no content since creation. At the same time
+   `docs/process/session-handoff.md` §6 requires "add a line after writing a new record",
+   and `docs/process/ai-workflow.md` §3 and the session-start must-read chain treat this file as the search entrance — the contract exists,
+   the file does not. Hand-writing a one-line index for 324 records is also unrealistic, and the convention was never executed.
 
-共同点：**靠自觉维持的规则会静默失效**，而且要等到有人真的去读那个文件才发现。
+The common point: **rules kept by self-discipline fail silently**, and only when someone actually reads that file.
 
-## 2. 决策
+## 2. Decision
 
-把两件事都变成「一个事实源 + 一条命令 + 一道门禁」。
+Both become "one source of truth + one command + one gate".
 
-**格式**
+**Format**
 
-- 仓库根新增 `.clang-format`，`BasedOnStyle: LLVM` + 4 空格 + `ColumnLimit: 100` +
-  `BreakBeforeBraces: Attach` + `PointerAlignment: Right`。它是唯一事实源；
-  `c-coding-style.md` §5 降级为解释文档，并显式声明「与配置冲突时以配置为准」。
-- 新增 `.clang-tidy` 作为静态分析基线，`WarningsAsErrors` 留空（建议性，不阻断）。
-- 新增 `tools/format.py` 作为唯一入口：`--check`、`--check --staged`、`--tidy`，内置排除清单。
-- 排除 5 个文件：4 个生成头（`diag_codes_table.h`、`lang_cpu_tables.h`、`lang_insn_tables.h`、
-  `lang_asm_reserved.h`）与逐字内嵌 NASM `macros/*.mac` 的 `nasm_use_pkgs.h`。理由都是
-  「字节本身就是契约」（ADR-0003 的直接推论）。
-- 一次性全量重排 122 个文件（7,281+/9,827−，净减 2,546 行），作为独立的纯格式提交，
-  不与功能改动混在一起。
-- 门禁分层：提交钩子只查**暂存**的 C/H 文件（毫秒级，不阻塞无关工作）；CI 对全量跑 `--check`，
-  并把 clang-format 钉在 23.1.4。本机缺工具时钩子降级为警告（退出码 2），不拒绝提交。
+- New `.clang-format` at the repository root: `BasedOnStyle: LLVM` + 4 spaces + `ColumnLimit: 100` +
+  `BreakBeforeBraces: Attach` + `PointerAlignment: Right`. It is the only source of truth;
+  `c-coding-style.md` §5 becomes explanatory documentation and states explicitly "the configuration wins on conflict".
+- New `.clang-tidy` as the static-analysis baseline, with `WarningsAsErrors` left empty (advisory, non-blocking).
+- New `tools/format.py` as the only entry point: `--check`, `--check --staged`, `--tidy`, with a built-in exclusion list.
+- Five files are excluded: 4 generated headers (`diag_codes_table.h`, `lang_cpu_tables.h`, `lang_insn_tables.h`,
+  `lang_asm_reserved.h`) and `nasm_use_pkgs.h`, which embeds NASM's `macros/*.mac` verbatim. The reason in each case is
+  "the bytes themselves are the contract" (a direct corollary of ADR-0003).
+- One-off reformat of 122 files (7,281+/9,827−, a net 2,546 lines removed), as a separate pure-format commit,
+  not mixed with functional changes.
+- Layered gates: the commit hook checks only **staged** C/H files (milliseconds, not blocking unrelated work); CI runs `--check` on everything
+  and pins clang-format at 23.1.4. When the tool is missing locally the hook degrades to a warning (exit code 2) instead of refusing the commit.
 
-**索引**
+**Indexes**
 
-- 新增 `tools/gen_ai_index.py`，从 `.ai/sessions/**/SESSION-*.md` 的 frontmatter 与
-  `.ai/task-cards/TC-*.md` 的 `status` 字段生成两份 `INDEX.md`，`--check` 校验是否过期。
-- 两份索引声明为生成物：不得手改，记录或卡片增删后重跑生成器。`session-handoff.md` §6 的
-  「补一行」改为「重跑生成器」。
-- 生成器只读不改：`task-cards/INDEX.md` 不改变任何卡的状态（延续 TC-238 的约束）。
-- 索引抬头显式写「不要整读，用 grep 定位」，避免 57 KB 的表格进入启动必读。
+- New `tools/gen_ai_index.py` generates both `INDEX.md` files from the frontmatter of
+  `.ai/sessions/**/SESSION-*.md` and the `status` field of `.ai/task-cards/TC-*.md`, with `--check` verifying staleness.
+- Both indexes are declared generated artifacts: never hand-edited, and the generator is re-run after adding or removing records or cards. `session-handoff.md` §6's
+  "add a line" becomes "re-run the generator".
+- The generator reads and never writes: `task-cards/INDEX.md` changes no card status (continuing TC-238's constraint).
+- The index header states "do not read whole, use grep to locate", keeping the 57 KB table out of the startup must-read set.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and rejection reasons
 
-| 方案 | 否决理由 |
+| Option | Rejection reason |
 | --- | --- |
-| 只写 format 脚本，不进门禁 | 与现状等价：规范继续靠自觉，重排后仍会漂移。 |
-| 钩子里对全仓跑 `--check` | 每次提交多 3 分钟，且一个没碰过的历史文件能挡住无关提交，等于鼓励 `--no-verify`。 |
-| 不排除生成物，改为在生成器输出里加 `// clang-format off` | 可行但更脆：新增生成器时容易漏，而漏了的后果是生成物 `--check` 静默变红；脚本里的 `EXCLUDE` 是显式清单，漏了会立刻在 diff 里看到。 |
-| 用系统 `apt` 装的 clang-format | 版本随发行版漂移，断行结果随之改变，门禁会真假红。必须钉版本。 |
-| 索引继续手工维护 | 324 份记录、337 张卡，手工维护从未发生过（见 §1），也没有理由预期它会发生。 |
-| 索引改成每周/每月汇总 | 会丢掉「按日期/卡号定位到具体一份」的能力，而这是 `session-handoff.md` §6 定义的唯一检索入口。 |
+| Write only the format script, no gate | Equivalent to the status quo: the rule still relies on self-discipline and drifts again after any reformat. |
+| Run `--check` over the whole repo in the hook | Adds 3 minutes per commit, and an untouched historical file blocks unrelated commits, encouraging `--no-verify`. |
+| Do not exclude generated artifacts; emit `// clang-format off` from the generators instead | Workable but more fragile: new generators easily miss it, and the miss makes the generated artifact silently red under `--check`; the script's `EXCLUDE` is an explicit list, and a miss shows up in the diff at once. |
+| Use a system `apt` clang-format | The version drifts with the distribution and line breaks change with it, so the gate goes red for false reasons. Pin the version. |
+| Keep maintaining the indexes by hand | 324 records and 337 cards were never hand-maintained (see §1), and there is no reason to expect otherwise. |
+| Summarise the indexes weekly/monthly instead | It loses the ability to locate one specific record by date or card number, which is the only search entrance defined by `session-handoff.md` §6. |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 格式从「读散文」变成「跑命令」：不合规在提交时就被拦住，不再依赖评审时肉眼比对。
-- `c-coding-style.md` §5.2/§5.3 的自相矛盾被消除（统一 Attach），文档与配置一一对应。
-- 会话启动依赖的检索入口第一次真的有内容：324 份记录、337 张卡可按日期/状态定位。
-- 索引过期会被钩子和 CI 同时拦住，不会再度静默空掉。
+- Formatting moves from "read the prose" to "run the command": non-conformance is stopped at commit, no longer a visual comparison in review.
+- `c-coding-style.md` §5.2/§5.3's self-contradiction disappears (Attach unified), and document and configuration correspond one to one.
+- The search entrance the session start depends on finally has content: 324 records and 337 cards locatable by date/status.
+- A stale index is blocked by hook and CI together, never silently empty again.
 
-**负面**
+**Negative**
 
-- 122 个文件的一次性重排让 `git blame` 在那些行上跳到本次提交。缓解：单独一次纯格式提交，
-  提交信息里写清；需要追溯时用 `git blame -w`（忽略空白差异）。
-- clang-format 版本成为事实源的一部分：升级二进制等同于改格式，必须单独提交并全量重排。
-  这条约束会长期存在。
-- 钩子多了一次子进程调用（约 20 ms/文件）。暂存 C/H 通常 ≤ 5 个文件，可接受。
-- 两份索引合计约 110 KB，是仓库里体积最大的文本文件。它们不是必读文件，但 `grep` 之外的操作
-  （例如编辑器打开）会变慢。
-- 生成器的主体抽取依赖历史 frontmatter 的两种写法与「本轮…」小节命名，属于对旧记录的软约定；
-  新增记录若既无 `topic` 又无 `本轮*` 小节，主体列会为空。
+- The one-off reformat of 122 files makes `git blame` jump to this commit on those lines. Mitigation: a separate pure-format commit with
+  a clear message; use `git blame -w` (ignoring whitespace) when tracing.
+- The clang-format version becomes part of the source of truth: upgrading the binary equals changing the format, requiring a separate commit and a full reformat.
+  This constraint is permanent.
+- The hook adds one subprocess call (about 20 ms/file). Staged C/H files are usually ≤ 5, acceptable.
+- The two indexes total about 110 KB, the largest text files in the repository. They are not must-read, but anything other than `grep`
+  (opening them in an editor, say) gets slower.
+- The generator's body extraction relies on two historical frontmatter spellings and the "this round…" section naming, a soft convention over old records;
+  a new record with neither `topic` nor a `this round*` section gets an empty body column.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-满足任一条件时重新评估本决策：
+Re-evaluate this decision when any condition holds:
 
-- 出现一次「本地钩子绿、CI 红」的格式判定分歧（说明版本或配置不稳定）。
-- `tools/format.py` 的 `EXCLUDE` 清单在一个季度内需要修改两次以上（说明生成物边界在漂移，
-  应改为生成器自带 `clang-format off`）。
-- 索引体积超过 200 KB，或索引生成时间超过 5 秒（说明检索入口该换数据结构）。
-- clang-format 主版本升级（当前 23.1.4）。
+- One format-decision disagreement where the local hook is green and CI is red (the version or configuration is unstable).
+- The `EXCLUDE` list in `tools/format.py` needs changing more than twice in one quarter (the generated-artifact boundary is drifting,
+  and generators should emit `clang-format off` themselves).
+- Index size passes 200 KB, or index generation takes over 5 seconds (the search entrance needs a different data structure).
+- A clang-format major version upgrade (currently 23.1.4).
 
-## 6. 依据
+## 6. Grounds
 
-- `docs/c-coding-style.md` §5、§9（本次改写）
-- `.clang-format`、`.clang-tidy`、`tools/format.py`、`tools/gen_ai_index.py`
-- `.githooks/pre-commit`、`.github/workflows/ci.yml`、`.github/workflows/docs-ci.yml`
-- TC-238 提交 `3352606`（新增两个空 INDEX）、`docs/development-log.md` 对应条目
-- ADR-0003（生成物不得手改）、ADR-0008（任务卡门禁）
+- `docs/c-coding-style.md` §5, §9 (rewritten here)
+- `.clang-format`, `.clang-tidy`, `tools/format.py`, `tools/gen_ai_index.py`
+- `.githooks/pre-commit`, `.github/workflows/ci.yml`, `.github/workflows/docs-ci.yml`
+- TC-238 commit `3352606` (adding the two empty INDEX files), the matching entries in `docs/development-log.md`
+- ADR-0003 (generated artifacts are never hand-edited), ADR-0008 (task-card gates)

@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.197
+version: 1.198
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -276,10 +276,10 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0227](0227-ar-incremental.md) | tatum-ar incremental operations: r merge and d delete (L2) | Accepted | [摘要](digests/0201-0232.md#adr-0227) |
 | [ADR-0228](0228-charter-capability-calibration.md) | Calibrating the charter capability table and fixing the disassembler non-goal (L3) | Accepted | [摘要](digests/0201-0232.md#adr-0228) |
 | [ADR-0229](0229-omf-far-pointers.md) | OMF far-pointer relocations: LOC=11 / LOC=3 (L2) | Accepted | [摘要](digests/0201-0232.md#adr-0229) |
-| [ADR-0230](0230-omf-seg32-loc13.md) | OMF 32 位段基址重定位：LOC=13（L2） | Accepted | [摘要](digests/0201-0232.md#adr-0230) |
-| [ADR-0231](0231-masm-completeness.md) | MASM 方言完整化：批次计划与边界（L2/L3） | Accepted | [摘要](digests/0201-0232.md#adr-0231) |
-| [ADR-0232](0232-docs-index-architecture.md) | 文档索引架构治理（L3 结构改进） | Accepted | [摘要](digests/0201-0232.md#adr-0232) |
-| [ADR-0233](0233-doc-names-no-numbering.md) | 移除基线文档数字编号，改用语义化文档名 | Accepted | [摘要](digests/0233-0282.md#adr-0233) |
+| [ADR-0230](0230-omf-seg32-loc13.md) | OMF 32-bit segment base relocation: LOC=13 (L2) | Accepted | [摘要](digests/0201-0232.md#adr-0230) |
+| [ADR-0231](0231-masm-completeness.md) | MASM dialect completeness: batch plan and boundaries (L2/L3) | Accepted | [摘要](digests/0201-0232.md#adr-0231) |
+| [ADR-0232](0232-docs-index-architecture.md) | Documentation index architecture governance (L3 structural improvement) | Accepted | [摘要](digests/0201-0232.md#adr-0232) |
+| [ADR-0233](0233-doc-names-no-numbering.md) | Remove numeric numbering from baseline documents in favour of semantic names | Accepted | [摘要](digests/0233-0282.md#adr-0233) |
 | [ADR-0234](0234-bilingual-docs-english-source.md) | Bilingual documentation site with English as the source of truth | Accepted | [摘要](digests/0233-0282.md#adr-0234) |
 | [ADR-0235](0235-format-gate-and-generated-ai-indexes.md) | Enforce clang-format in the commit gate and generate the .ai indexes | Accepted | [摘要](digests/0233-0282.md#adr-0235) |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。

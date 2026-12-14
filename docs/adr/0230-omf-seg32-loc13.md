@@ -1,145 +1,145 @@
 ---
-title: OMF 32 位段基址重定位：LOC=13（L2）
+title: "OMF 32-bit segment base relocation: LOC=13 (L2)"
 adr_id: ADR-0230
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11
 source_of_truth: true
 ---
 
-# ADR-0230 OMF 32 位段基址重定位：`LOC=13`（L2）
+# ADR-0230 OMF 32-bit segment base relocation: `LOC=13` (L2)
 
-- **状态**：Accepted（2026-12-11 用户确认：按规范写 `LOC=13`，
-  链接器两种形态都收；同日批准 TC-325 开工）。
-- **影响范围**：`tatum -f omf` 的 32 位节 `SEG sym` 接受面与 OMF writer；
-  `tatum-link` 32 位模块的 FIXUPP 接受面与 PE32 回填；`LK025`/`LK026`
-  文案；OMF 验证矩阵与文档。其它目标格式、16 位路径与既有字节不变。
-- **前置**：ADR-0223（16 位 OMF/MZ/COM、`LOC=2`）、ADR-0224（32 位
-  OMF writer）、ADR-0225（32 位 OMF 读入 → PE32）、ADR-0229（远指针
-  `LOC=11/3`，§4 把 `LOC=13` 留作单独批次）。
+- **Status**: Accepted (user confirmed 2026-12-11: write `LOC=13` per the spec, and
+  have the linker take both forms; TC-325 approved the same day).
+- **Scope**: the 32-bit `SEG sym` acceptance surface and OMF writer of `tatum -f omf`;
+  `tatum-link`'s FIXUPP acceptance and PE32 backfill for 32-bit modules; `LK025`/`LK026`
+  wording; the OMF verification matrix and docs. Other formats, the 16-bit path and existing bytes unchanged.
+- **Predecessors**: ADR-0223 (16-bit OMF/MZ/COM, `LOC=2`), ADR-0224 (the 32-bit
+  OMF writer), ADR-0225 (32-bit OMF read → PE32), ADR-0229 (far pointers
+  `LOC=11/3`; §4 left `LOC=13` as a separate batch).
 
-## 1. 背景
+## 1. Background
 
-ADR-0224 D6 把 32 位节的 `SEG sym`（取段基址）固定写成 `LOC=2`（16 位
-基址），并在发射期只允许 2 字节字段；ADR-0229 §4 因此把 `LOC=13`
-（32 位基址）登记为不做项。结果是 32 位节的 `dd seg sym` 报
-`AS020`（`'SEG' requires a 16-bit field`），32 位 OMF 的段基址字段
-没有 4 字节表达方式。
+ADR-0224 D6 fixed the 32-bit section's `SEG sym` (taking the base) to `LOC=2`
+(a 16-bit base) and allowed only 2-byte fields at emit time; so `LOC=13`
+(32-bit base) entered §4 as out of scope. The result: `dd seg sym` in a
+32-bit section reports `AS020` (`'SEG' requires a 16-bit field`); a 32-bit
+OMF segment-base field has no 4-byte expression.
 
-2026-12-11 用 NASM 3.02 实测，修正了一个关键事实：**NASM 不写
-`LOC=13`**。`-f obj` 的 `use32` 节里 `dd seg foo` 被接受，但 NASM
-给出 `warning: 32-bit segment relocation zero-extended from 16 bits
-[-w+zext-reloc]`，实际仍写 `LOC=2`（`0x9D` 记录，字段 4 字节、
-高 2 字节保持 0）；16 位节同样接受并同样零扩展。也就是说
-「按规范支持 `LOC=13`」与「读取 NASM 的零扩展对象」是两件不同的事。
+A 2026-12-11 measurement on NASM 3.02 corrected a key fact: **NASM does not write
+`LOC=13`**. In `-f obj` `use32` sections `dd seg foo` is accepted, but NASM
+prints `warning: 32-bit segment relocation zero-extended from 16 bits
+[-w+zext-reloc]`, still writing `LOC=2` (`0x9D` records, 4-byte fields,
+high 2 bytes zero); 16-bit sections are accepted and zero-extended identically. That is,
+"supporting `LOC=13` per spec" and "reading NASM's zero-extended object" are two different jobs.
 
-用户选定：`tatum -f omf` 在 32 位节按规范产出 `LOC=13` 单条修正；
-`tatum-link` 32 位模块同时接受 `LOC=13` 与 NASM 已有的 `LOC=2`
-半条形态；平坦 PE32 的基址字段写 0。
+The user chose: `tatum -f omf` emits a spec-shaped single `LOC=13` fixup for 32-bit
+sections; `tatum-link` accepts both `LOC=13` and NASM's existing `LOC=2` half-fixup
+for 32-bit modules; a flat PE32 writes 0 in the base field.
 
-## 2. 决策
+## 2. Decision
 
-### D1 范围
+### D1 Scope
 
-- `tatum -f omf` 32 位节：`SEG sym` 的 **4 字节字段**（`dd seg sym`、
-  `mov eax, seg sym` 等）写 `LOC=13`（`0x9D` 记录）。
-- 16 位节：`SEG sym` 的 2 字节字段仍写 `LOC=2`，4 字节字段仍报
-  `AS020`（不跟随 NASM 的零扩展）。
-- 32 位节的 2 字节字段（`dw seg sym`）仍写 `LOC=2`。
-- 组目标（裸组名或 `SEG group`）的 4 字节形式仍报 `AS020`：平坦
-  PE32 不解析组 frame，组基址的 `LOC=13` 语义留待需要时另案。
-- 不做：4 GByte 段（SEGDEF 的 B 位）、加载器解析（`LOC=5/6`）、
-  组基址的 `LOC=13`、`LOC=13` 的 P=0 目标位移、16 位节的零扩展。
+- `tatum -f omf` 32-bit sections: the **4-byte field** of `SEG sym` (`dd seg sym`,
+  `mov eax, seg sym`, etc.) writes `LOC=13` (`0x9D` record).
+- 16-bit sections: the 2-byte field of `SEG sym` still writes `LOC=2`; a 4-byte field still reports
+  `AS020` (not following NASM's zero extension).
+- A 2-byte field in a 32-bit section (`dw seg sym`) still writes `LOC=2`.
+- A group target (bare group name or `SEG group`) in 4-byte form still reports `AS020`: flat
+  PE32 does not resolve group frames, and group-base `LOC=13` semantics wait for a case.
+- Not done: 4 GByte segments (SEGDEF's B bit), loader resolution (`LOC=5/6`),
+  group-base `LOC=13`, `LOC=13` with a P=0 target displacement, 16-bit zero extension.
 
-### D2 语法与接受面
+### D2 Syntax and acceptance surface
 
-- 仅 `--syntax nasm` + `-f omf` + `bits 32` 接受 4 字节字段的
-  `SEG sym`；`sym` 是本文件标签、节名、`extern` 或 `common` 符号。
-- 非 OMF、16 位节、组目标、8 位字段与 64 位字段保持既有诊断。
-- 默认方言与 `masm` 方言的 `SEG` 行为不变（`SEG` 只在 NASM 方言
-  解析，见 `syntax-v0.1.md` §9.7）。
+- Only `--syntax nasm` + `-f omf` + `bits 32` accepts a 4-byte-field
+  `SEG sym`; `sym` is a label in this file, a section name, an `extern` or `common` symbol.
+- Non-OMF, 16-bit sections, group targets, 8-bit and 64-bit fields keep their existing diagnostics.
+- The default and `masm` dialects keep their `SEG` behaviour (`SEG` parses only in
+  the NASM dialect, see `syntax-v0.1.md` §9.7).
 
-### D3 writer 编码
+### D3 Writer encoding
 
-- 新增内部重定位 `LANG_R_SEG32 = 1015`，只有 OMF writer 接受；
-  其它格式在 `reloc_add` 的统一关口的 `reloc_type_supported()` 报
-  `AS020`。
-- `omf_reloc_width()`：`LANG_R_SEG32` 为 4 字节；`LANG_R_SEG16` 仍 2。
-- FIXUPP：`LOC=13`、`M=1`、`P=1`（无 Target Displacement），字段写 0；
-  段目标 `FIXDAT=0x54`、外部目标 `0x56`；组目标在发射期已被拒。
-- 记录：32 位节写 `FIXUPP32(0x9D)`；1 KiB 分块把 4 字节字段整体
-  锁定，`LIDATA` 重复串旁路。
-- 汇编器的宽度升级放在既有 `hint == LANG_R_SEG16` 分支：宽度 2 保持
-  `SEG16`，宽度 4 且当前为 32 位时改用 `SEG32`；其余组合报 `AS020`。
-  `eval_seg()` 仍返回 `SEG16` 作为「段基址」提示，组目标不升级。
+- New internal relocation `LANG_R_SEG32 = 1015`, accepted only by the OMF writer;
+  other formats report `AS020` through `reloc_type_supported()` at the unified
+  `reloc_add` gate.
+- `omf_reloc_width()`: `LANG_R_SEG32` is 4 bytes; `LANG_R_SEG16` stays 2.
+- FIXUPP: `LOC=13`, `M=1`, `P=1` (no Target Displacement), field written as 0;
+  segment target `FIXDAT=0x54`, external target `0x56`; group targets are already rejected at emit.
+- Records: 32-bit sections write `FIXUPP32(0x9D)`; 1 KiB chunking pins the 4-byte
+  field as a whole and bypasses `LIDATA` repeat strings.
+- The assembler's width promotion sits in the existing `hint == LANG_R_SEG16` branch: width 2 keeps
+  `SEG16`, width 4 in 32-bit mode switches to `SEG32`; other combinations report `AS020`.
+  `eval_seg()` still returns `SEG16` as the "segment base" hint; group targets do not promote.
 
-### D4 linker 读入面与回填
+### D4 Linker read surface and backfill
 
-- 32 位模块接受 `LOC=13`：字段 4 字节；`M=1`（`M=0` 报 `LK026`）；
-  `P=1`（`P=0` 报 `LK026`）。
-- frame：段内目标只接受 `FRAME=TARGET`（显式组/节 frame 报
-  `LK026`）；外部目标允许显式 frame 并忽略（与 `LOC=9` 的 M=1
-  规则一致）；组 frame（`0x55`）报 `LK026`。
-- 内部新增 `LINK_R_BASE32`（32 位基址，4 字节），与既有
-  `LINK_R_SEG32`（`LOC=2` 的选择子半条，2 字节）区分。
-- PE32 回填：`LINK_R_BASE32` 写 4 字节 0；`LINK_R_SEG32` 仍写
-  2 字节 0。`link_relocs_apply()` 的宽度判断同步。
-- 16 位模块的 `LOC=13` 仍报 `LK025`；`LK025` 文案在 32 位提示中
-  加入 `LOC=13`。
+- 32-bit modules accept `LOC=13`: 4-byte field; `M=1` (`M=0` reports `LK026`);
+  `P=1` (`P=0` reports `LK026`).
+- frame: a segment-local target accepts only `FRAME=TARGET` (an explicit group/section frame reports
+  `LK026`); an external target may carry an explicit frame, which is ignored (matching `LOC=9`'s M=1
+  rule); a group frame (`0x55`) reports `LK026`.
+- New internal `LINK_R_BASE32` (32-bit base, 4 bytes), distinct from the existing
+  `LINK_R_SEG32` (the selector half-fixup of `LOC=2`, 2 bytes).
+- PE32 backfill: `LINK_R_BASE32` writes 4 zero bytes; `LINK_R_SEG32` still writes
+  2 zero bytes. `link_relocs_apply()`'s width check follows.
+- A 16-bit module's `LOC=13` still reports `LK025`; the `LK025` wording gains
+  `LOC=13` in its 32-bit hint.
 
-### D5 与 NASM 的关系
+### D5 Relation to NASM
 
-- 同一源文件：`tatum -f omf` 写单条 `LOC=13`（4 字节字段）；
-  NASM 3.02 写 `LOC=2` 并警告零扩展，字段高 2 字节为 0。二者在
-  平坦 PE32 中语义等价：基址字段全 0。
-- 实测另有一点差异：`dd seg extvar`（外部符号）时，NASM 的
-  `LOC=2` target 写成**当前段**（`.text`），而 `tatum` 的 `LOC=13`
-  target 写成外部符号名。对拍脚本对外部目标只比较位置与角色，不
-  比较目标名。
-- `tatum-link` 已能接受 NASM 的 `LOC=2` 半条（ADR-0229 D4），
-  因此 NASM 的 `dd seg foo` 对象无需额外改动即可链接。
-- 对拍脚本按语义归一：单条 `LOC=13`（4 字节 0）等价于
-  `LOC=2`（2 字节 0）加「后续 2 字节为 0」。
-- NASM 不产 `LOC=13`，没有「NASM 写 13、tatum 读 13」的对拍；
-  该方向由单元测试的手工记录夹具覆盖。
+- Same source file: `tatum -f omf` writes a single `LOC=13` (4-byte field);
+  NASM 3.02 writes `LOC=2` with a zero-extension warning, high 2 bytes 0. In
+  flat PE32 the two are semantically equal: the base field is all 0.
+- One further measured difference: for `dd seg extvar` (an external symbol), NASM's
+  `LOC=2` target is written as the **current section** (`.text`), while `tatum`'s `LOC=13`
+  target is the external symbol name. The comparison script compares only location and role
+  for external targets, not the target name.
+- `tatum-link` already accepts NASM's `LOC=2` half-fixup (ADR-0229 D4),
+  so a NASM `dd seg foo` object links with no extra work.
+- The comparison script normalises semantically: a single `LOC=13` (4 bytes of 0) equals
+  `LOC=2` (2 bytes of 0) plus "the following 2 bytes are 0".
+- NASM never writes `LOC=13`, so there is no "NASM writes 13, tatum reads 13" comparison;
+  unit tests cover that direction with hand-built record fixtures.
 
-### D6 诊断
+### D6 Diagnostics
 
-- 不新增诊断码：`AS020`（格式/位宽/组目标不支持）、`LK025`
-  （16 位模块收到 `LOC=13`）、`LK026`（M/frame 形态）复用既有语义；
-  只更新 `LK025`/`LK026` 的文案描述并重新生成 `docs/diagnostics.md`。
+- No new diagnostic codes: `AS020` (format/width/group target unsupported), `LK025`
+  (a 16-bit module received `LOC=13`), `LK026` (M/frame shape) reuse existing semantics;
+  only the `LK025`/`LK026` wording is updated and `docs/diagnostics.md` regenerated.
 
-### D7 验证
+### D7 Verification
 
-- 单元测试：`test_lang_omf` 逐记录核对 `LOC=13` 的 `FIXDAT`、
-  `M`、字段宽度与 1 KiB 边界；`test_link_omf` 覆盖 `LOC=13`
-  的接受、M=0/P=0/组 frame 负例、16 位模块 `LK025` 与 PE32 回填。
-- 端到端：`omf32_writer.py` 增加 `dd seg sym` 夹具并做结构 Golden；
-  `omf32_link.py` 把 tatum 的 `LOC=13` 与 NASM 的 `LOC=2` 归一到
-  同一语义后链接为 PE32，比较产物；`test_lang_asm` 覆盖非 OMF 与
-  16 位节的拒绝（若夹具成本过高，改由 e2e 负例覆盖并在卡内记录）。
-- 全量 Debug/Release ctest 与五项门禁。
+- Unit tests: `test_lang_omf` checks `LOC=13`'s `FIXDAT`,
+  `M`, field width and the 1 KiB boundary record by record; `test_link_omf` covers `LOC=13`
+  acceptance, the M=0/P=0/group-frame negatives, a 16-bit module's `LK025` and PE32 backfill.
+- End to end: `omf32_writer.py` gains a `dd seg sym` fixture with a structural Golden;
+  `omf32_link.py` normalises tatum's `LOC=13` and NASM's `LOC=2` to one semantics
+  and links to PE32, comparing artifacts; `test_lang_asm` covers rejection for non-OMF
+  and 16-bit sections (if the fixture cost is too high, cover it with an e2e negative and note it on the card).
+- Full Debug/Release ctest and the five gates.
 
-## 3. 被否决的方案
+## 3. Rejected options
 
-| 方案 | 理由 |
+| Option | Reason |
 | --- | --- |
-| 跟随 NASM：4 字节字段写 `LOC=2` 零扩展 | 与 NASM 逐字节一致，但不产出规范 `LOC=13`；用户选定按规范单条 |
-| 只做 linker 接受、writer 不产 | 文档登记的 `LOC=13` 缺口不关闭 |
-| 组目标也写 `LOC=13` | 平坦 PE32 不解析组 frame，组基址语义未定义，扩大未验证面 |
-| 16 位节也允许 4 字节字段 | NASM 允许且警告，但 16 位段的基址只需 16 位；保持严格并登记偏离 |
-| 让 `LOC=13` 的 `P=0` 也接受 | 没有源级构造产生目标位移，接受未验证形态没有收益 |
-| 把 `LINK_R_SEG32` 直接扩展成 4 字节 | 会破坏 NASM 远调用对象 `LOC=2` 半条的 2 字节回填；新增类型更清晰 |
+| Follow NASM: write a 4-byte field as zero-extended `LOC=2` | Byte-identical to NASM, but never emits the spec `LOC=13`; the user chose the spec single fixup |
+| Accept it in the linker only, writer unchanged | The documented `LOC=13` gap stays open |
+| Also write `LOC=13` for group targets | Flat PE32 does not resolve group frames; group-base semantics are undefined, widening the unverified surface |
+| Also allow 4-byte fields in 16-bit sections | NASM allows it with a warning, but a 16-bit segment base needs only 16 bits; stay strict and log the deviation |
+| Also accept `P=0` for `LOC=13` | No source construct produces a target displacement; accepting an unverified shape gains nothing |
+| Widen `LINK_R_SEG32` to 4 bytes instead | It would break the 2-byte backfill of NASM far-call `LOC=2` half-fixups; a new type is clearer |
 
-## 4. 后果与复审
+## 4. Consequences and review
 
-- **正面**：`tatum -f omf` 的 32 位节能产出规范的 32 位基址修正，
-  交给外部 OMF-386 工具链；`tatum-link` 同时消费自产对象与 NASM 的
-  零扩展对象；16 位路径与既有字节零变化。
-- **负面**：`LOC=13` 与 NASM 的 `LOC=2` 零扩展在对象层不一致，依赖
-  对拍脚本的语义归一；平坦 PE32 中基址字段恒 0，只能做结构与字节
-  验证；组基址的 4 字节形式仍不支持。
-- **复审触发**：需要组目标的 `LOC=13`、`LOC=5/6` 加载器解析、
-  4 GByte 段、16 位节的零扩展，或 OMF-386 外部工具链要求
-  `LOC=13` 之外的基址形态。
+- **Positive**: `tatum -f omf` 32-bit sections emit a spec 32-bit base fixup for
+  external OMF-386 toolchains; `tatum-link` consumes both self-produced and NASM's
+  zero-extended objects; the 16-bit path and existing bytes change not at all.
+- **Negative**: `LOC=13` and NASM's zero-extended `LOC=2` differ at the object layer, relying on
+  the comparison script's semantic normalisation; in flat PE32 the base field is always 0, so only
+  structural and byte checks are possible; group-base 4-byte forms remain unsupported.
+- **Review triggers**: a need for group-target `LOC=13`, `LOC=5/6` loader resolution,
+  4 GByte segments, 16-bit zero extension, or an OMF-386 toolchain requiring a base
+  shape other than `LOC=13`.
