@@ -1,7 +1,7 @@
 ---
 title: Change-level terms into the glossary
 adr_id: ADR-0127
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -30,7 +30,7 @@ The previous audit already added an entry in `task-card.md` pointing to `change-
 
 Add one term row to `glossary.md` §3 "Engineering and verification":
 
-- **Term name**: change level (变更级别), values `L0`–`L3`.
+- **Term name**: change level, values `L0`–`L3`.
 - **Definition granularity**: one sentence of scope per level, plus an entry pointing to "see `change-control.md` §1 for the determination"; the full trigger list, ADR requirement, and confirmation method stay only in change-control §1.
 - **Forbidden usage**: priority, risk level.
 - **No new or adjusted levels**, no change to the `AGENTS.md` §5 quick reference, no change to the verification matrix.
@@ -43,7 +43,7 @@ The task card's `level` field and item 5 of `definition-of-ready.md` continue to
 | --- | --- |
 | Copy the full level table into the glossary | Creates a dual source of truth; `AGENTS.md` §6 requires each category of fact to have a single authority, and the glossary would inevitably drift when the level rules change |
 | Only add a pointer in `task-card.md`, no glossary entry | The task card is a template, not a term authority; `AGENTS.md` §7 explicitly requires terms to enter the glossary first, a pointer cannot replace an entry |
-| Use "change grade" (变更等级) as the term name | Inconsistent with the existing wording in `AGENTS.md` §5 and `change-control.md` §1, creating synonym drift |
+| Use "change grade" as the term name | Inconsistent with the existing wording in `AGENTS.md` §5 and `change-control.md` §1, creating synonym drift |
 
 ## 4. Consequences
 

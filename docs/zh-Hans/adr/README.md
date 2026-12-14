@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.195
+version: 1.196
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -114,7 +114,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0065](0065-xref-access.md) | 清单 xref 的访问分类（读/写/读改写/取地址） | Accepted | [摘要](digests/0051-0100.md#adr-0065) |
 | [ADR-0066](0066-disasm-throughput-nfr.md) | 反汇编吞吐的判据（NFR-08）与输出文本生成的改造 | Accepted | [摘要](digests/0051-0100.md#adr-0066) |
 | [ADR-0067](0067-clang-baseline-ubsan.md) | 引入 clang-cl 验证基线并落地 UBSan（陷… | Accepted | [摘要](digests/0051-0100.md#adr-0067) |
-| [ADR-0068](0068-number-overflow-mode.md) | 收窄点的语义与 --number-overflow 两档 | Accepted | [摘要](digests/0051-0100.md#adr-0068) |
+| [ADR-0068](0068-number-overflow-mode.md) | The semantics of narrowing sites and the two --number-overflow modes | Accepted | [摘要](digests/0051-0100.md#adr-0068) |
 | [ADR-0069](0069-quote-escape-semantics.md) | 引号字面量的转义语义对齐 NASM（单/双引号不转义，… | Accepted | [摘要](digests/0051-0100.md#adr-0069) |
 | [ADR-0070](0070-preproc-listing.md) | 传统前端（preproc）也支持 -l，输出预处理清单 | Accepted | [摘要](digests/0051-0100.md#adr-0070) |
 | [ADR-0071](0071-assemble-pipeline.md) | 传统前端一条命令走完「宏替换 + 汇编」，-E 单出宏… | Accepted | [摘要](digests/0051-0100.md#adr-0071) |

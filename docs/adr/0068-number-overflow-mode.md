@@ -1,7 +1,7 @@
 ---
-title: The semantics of narrowing sites and the two `--number-overflow` modes
+title: The semantics of narrowing sites and the two --number-overflow modes
 adr_id: ADR-0068
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -10,7 +10,7 @@ source_of_truth: true
 
 # ADR-0068 The semantics of narrowing sites and the two `--number-overflow` modes
 
-- **Status**: Accepted (funnyddq chose "丙" on 2026-11-22: the default stays `error`, a new `--number-overflow <error|warn>` is added, and the `warn` mode reproduces NASM's warning + truncation + still emits the artifact. Language-visible behavior + CLI contract + config item; per `process/change-control.md` §1 this is L2, needing an ADR + task card TC-102)
+- **Status**: Accepted (funnyddq chose "C" on 2026-11-22: the default stays error, a new `--number-overflow <error|warn>` is added, and the warn mode reproduces NASM's warning + truncation + still emits the artifact. Language-visible behavior + CLI contract + config item; per `process/change-control.md` §1 this is L2, needing an ADR + task card TC-102)
 - **Date**: 2026-11-22
 - **Scope**: `src/lang_asm.c` (range checks and data emission), `src/cli.c`, `src/config.c` / `src/config.h`, `include/tatum/tatum.h`, `src/lang_asm.h` / `src/lang_run.c`, `src/diag_codes.def` (new code `AS241`), `docs/syntax-v0.1.md` §9.7, `docs/keywords.md`, `docs/requirements.md` (FR-96), `docs/traceability.md`
 - **Related**: ADR-0031 (D2 no silent truncation), ADR-0039 (multi-error recovery), ADR-0051 (`%assign` pure numeric), ADR-0057 (suppression table), ADR-0061 (`trunc`), FR-72 / FR-80 / FR-91, TC-101
@@ -125,10 +125,10 @@ This also closes trunc's most dangerous spot: before the fix, `db trunc(X)` unde
 
 ## 4. Rejected approaches
 
-- **甲: change the default directly to warning + truncation** (fully aligning with NASM's default). It would overturn FR-72 / FR-80 ②'s "do not silently emit bytes with wrong values", and the default behavior change would silently alter existing users' artifact bytes; `trunc` would also be hollowed out (its sole reason to exist is "explicitly skip `AS023`"). Rejected.
-- **乙: only write the 64-bit model into the spec, add no switch**. It closes the semantics, but the real problem "source that passes NASM fails here" remains unsolved, equivalent to asking users to invent the `-Werror` convention we do not support. Rejected.
-- **丙′: only extend `trunc` to instruction operands** (making `mov al, trunc(300)` legal). This would upgrade `trunc` from "operand shell of data directives" to "general expression function", conflicting with ADR-0061 D4's "`trunc` is not an expression function, `db foo(1)` still reports `AS013`", and it still does not solve the batch scenario "I don't want to write `trunc` one by one". Rejected.
-- **丁: reuse `AS023` to emit a warning**. See D4: errors are not suppressible, and two levels for one code would cost the suppression table its static decidability. Rejected.
+- **A: change the default directly to warning + truncation** (fully aligning with NASM's default). It would overturn FR-72 / FR-80 ②'s "do not silently emit bytes with wrong values", and the default behavior change would silently alter existing users' artifact bytes; `trunc` would also be hollowed out (its sole reason to exist is "explicitly skip `AS023`"). Rejected.
+- **B: only write the 64-bit model into the spec, add no switch**. It closes the semantics, but the real problem "source that passes NASM fails here" remains unsolved, equivalent to asking users to invent the `-Werror` convention we do not support. Rejected.
+- **C′: only extend `trunc` to instruction operands** (making `mov al, trunc(300)` legal). This would upgrade `trunc` from "operand shell of data directives" to "general expression function", conflicting with ADR-0061 D4's "`trunc` is not an expression function, `db foo(1)` still reports `AS013`", and it still does not solve the batch scenario "I don't want to write `trunc` one by one". Rejected.
+- **D: reuse `AS023` to emit a warning**. See D4: errors are not suppressible, and two levels for one code would cost the suppression table its static decidability. Rejected.
 
 ## 5. Consequences
 

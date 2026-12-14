@@ -736,6 +736,25 @@
   to block 1. Keep the YAML title plain and quote it only for the colon. Source:
   `SESSION-20261215-03.md`.
 
+- **An early ADR may be "already English"**: `0068`/`0127` predate the batch series and had
+  been translated in substance, leaving only seven Chinese tokens (option labels, glosses).
+  Scan candidate files with a CJK regex on every line before treating one as untranslated —
+  a `diff` against the mirror says "differs" either way. Source: `SESSION-20261215-04.md`.
+
+- **Chinese numeral option labels render as `A`–`D`**: `甲`/`乙`/`丙`/`丁` follow the
+  `0100-warning-error-policy` precedent `- **A: …**`, with `丙′` → `C′`; the status line's
+  `chose "丙"` must use the same letter or the two disagree. Source: `SESSION-20261215-04.md`.
+
+- **A partial translation can carry surplus backticks**: `0068` wrapped `--number-overflow`
+  in the front-matter title and `error`/`warn` in the status line where the mirror writes
+  them bare, so it read 544 vs 538. The block checker localizes this in one pass; strip to the
+  mirror but leave the heading's spans alone. Source: `SESSION-20261215-04.md`.
+
+- **`docs/zh-Hans/adr/README.md` titles are English only from `0110`**: rows `0001`–`0109`
+  still show Chinese titles, so syncing one row in that range leaves a mixed run. Keep the
+  English title (the series standard) and note the row-set debt in the session record.
+  Source: `SESSION-20261215-04.md`.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

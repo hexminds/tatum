@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.431
+version: 0.432
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-15
 category: history
 source_of_truth: true
 ---
@@ -8479,3 +8479,31 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `gen_diag_codes --check`, `check_doc_cpu_names`, `check_insn_tables`, `check_lexer_dfa`,
   `check_doc_links`, `check_context_budget`, `gen_context_map --check`, `gen_ai_index --check`,
   `format.py --check` — all green.
+
+## 2026-12-15 ADR translation program closed: 0068 and 0127 (TC-362)
+
+- **Scope**: the last two Chinese ADR bodies, `0068-number-overflow-mode` (narrowing-site
+  semantics and the two `--number-overflow` modes) and `0127-change-level-glossary` (the
+  change-level glossary entry). Both were already English apart from seven Chinese tokens, so
+  this was fragment surgery: `0068` §4's option labels plus `chose "C"` in the status line, and
+  `0127`'s two parenthetical glosses. `docs/zh-Hans/adr/` untouched.
+- **Log gap.** This entry closes a gap rather than a batch: the last translation entry was batch
+  `0040–0049` (TC-342), so batches `0050`–`0235` were translated without individual log
+  entries. They are recorded in `.ai/task-cards/` and `.ai/sessions/` instead; this entry
+  summarizes the program end state rather than reconstructing nineteen missing entries.
+- **English is now complete**: 236 of 236 `docs/adr/*.md` bodies are English and
+  `docs/adr/README.md` (1.198) carries English titles in all 235 rows.
+- **Option labels render as `A`–`D`**: `0100-warning-error-policy` set the precedent
+  (`- **A: …**`), so the Chinese numeral labels in `0068` follow it and the primed variant
+  becomes `C'`.
+- **`0068` carried six surplus backticks** from its earlier partial pass: the front-matter
+  `title:` wrapped `--number-overflow` and the status line wrapped `error` and `warn`, while
+  the mirror writes all three bare. Dropping them restored per-block parity with the mirror;
+  the `# ADR-0068` heading keeps its spans because the mirror's heading has them.
+- **Index debt remains**: `docs/zh-Hans/adr/README.md` (1.196) carries English titles only from
+  `0110` onward; rows `0001`–`0109` still show the Chinese titles. Normalizing them is
+  mechanical but was out of scope here.
+- **Verification**: `check_docs`, `doc_version --check`, `gen_test_docs --check`,
+  `gen_ai_index --check`, `gen_diag_codes --check`, `gen_insn_tables --check`,
+  `check_lexer_dfa`, `check_insn_tables`, `check_doc_cpu_names`, `check_context_budget --boot`,
+  `git diff --check` — all green.
