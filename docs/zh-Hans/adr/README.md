@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.187
+version: 1.188
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -206,16 +206,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0157](0157-tbm-bextr.md) | P20 Batch 36: TBM BEXTR immediate form (XOP +id) | Accepted | [摘要](digests/0151-0200.md#adr-0157) |
 | [ADR-0158](0158-keylocker.md) | P20 Batch 37: Intel Key Locker (kl/aeskle/widekl) | Accepted | [摘要](digests/0151-0200.md#adr-0158) |
 | [ADR-0159](0159-amx.md) | P20 Batch 38: Intel AMX (tile registers and seven subfamilies) | Accepted | [摘要](digests/0151-0200.md#adr-0159) |
-| [ADR-0160](0160-amx-complex-tf32.md) | P20 第三十九批：Intel AMX-COMPLEX… | Accepted | [摘要](digests/0151-0200.md#adr-0160) |
-| [ADR-0161](0161-amx-avx512.md) | P20 第四十批：Intel AMX-AVX512（6… | Accepted | [摘要](digests/0151-0200.md#adr-0161) |
-| [ADR-0162](0162-asm86-rom-byte-identical.md) | 原生编译 IBM 5150 BIOS：--syntax… | Accepted | [摘要](digests/0151-0200.md#adr-0162) |
-| [ADR-0163](0163-asm86-v2-compat-profile.md) | ASM86 V2.0 兼容档 --compat asm… | Accepted | [摘要](digests/0151-0200.md#adr-0163) |
-| [ADR-0164](0164-avx512-evex-tail.md) | P20 第四十一批：AVX-512 EVEX 尾差（审… | Accepted | [摘要](digests/0151-0200.md#adr-0164) |
-| [ADR-0165](0165-sha512-sm3-sm4.md) | P20 第四十二批：SHA512 / SM3 / SM… | Accepted | [摘要](digests/0151-0200.md#adr-0165) |
-| [ADR-0166](0166-rao-int.md) | P20 第四十三批：Intel RAO-INT 指令族 | Accepted | [摘要](digests/0151-0200.md#adr-0166) |
-| [ADR-0167](0167-nasm-aliases-movsxd.md) | P20 第四十四批：NASM 别名与 movsxd r… | Accepted | [摘要](digests/0151-0200.md#adr-0167) |
-| [ADR-0168](0168-empty-data-and-standalone-oprefix.md) | P20 第四十五批：空数据声明、空 org 与独立 o… | Accepted | [摘要](digests/0151-0200.md#adr-0168) |
-| [ADR-0169](0169-future-isa-msr-and-bitrev.md) | P20 第四十六批：URDMSR/UWRMSR 与 A… | Accepted | [摘要](digests/0151-0200.md#adr-0169) |
+| [ADR-0160](0160-amx-complex-tf32.md) | P20 Batch 39: Intel AMX-COMPLEX and AMX-TF32 | Accepted | [摘要](digests/0151-0200.md#adr-0160) |
+| [ADR-0161](0161-amx-avx512.md) | P20 Batch 40: Intel AMX-AVX512 (6 mnemonics / 12 forms) | Accepted | [摘要](digests/0151-0200.md#adr-0161) |
+| [ADR-0162](0162-asm86-rom-byte-identical.md) | Natively assembling the IBM 5150 BIOS: --syntax asm86, absolute-segment ROM image and ASM86-compatible encoding | Accepted | [摘要](digests/0151-0200.md#adr-0162) |
+| [ADR-0163](0163-asm86-v2-compat-profile.md) | ASM86 V2.0 compatibility profile --compat asm86-v2 | Accepted | [摘要](digests/0151-0200.md#adr-0163) |
+| [ADR-0164](0164-avx512-evex-tail.md) | P20 Batch 41: AVX-512 EVEX tail gaps (audit candidate closure) | Accepted | [摘要](digests/0151-0200.md#adr-0164) |
+| [ADR-0165](0165-sha512-sm3-sm4.md) | P20 Batch 42: SHA512 / SM3 / SM4 instruction families | Accepted | [摘要](digests/0151-0200.md#adr-0165) |
+| [ADR-0166](0166-rao-int.md) | P20 Batch 43: Intel RAO-INT instruction family | Accepted | [摘要](digests/0151-0200.md#adr-0166) |
+| [ADR-0167](0167-nasm-aliases-movsxd.md) | P20 Batch 44: NASM aliases and the movsxd r32 gap | Accepted | [摘要](digests/0151-0200.md#adr-0167) |
+| [ADR-0168](0168-empty-data-and-standalone-oprefix.md) | P20 Batch 45: empty data declarations, empty org and standalone o16/o32 prefixes | Accepted | [摘要](digests/0151-0200.md#adr-0168) |
+| [ADR-0169](0169-future-isa-msr-and-bitrev.md) | P20 Batch 46: URDMSR/UWRMSR and AVX512BMM VBITREV | Accepted | [摘要](digests/0151-0200.md#adr-0169) |
 | [ADR-0170](0170-apx-push2-pop2-prelude.md) | APX PUSH2/POP2 族前置方案与首批 EVE… | Accepted | [摘要](digests/0151-0200.md#adr-0170) |
 | [ADR-0171](0171-apx-rex2-push-pop.md) | APX REX2 PUSH/POP 两条补码（ADR-… | Accepted | [摘要](digests/0151-0200.md#adr-0171) |
 | [ADR-0172](0172-apx-egpr.md) | APX EGPR R16–R31 接入（ADR-017… | Accepted | [摘要](digests/0151-0200.md#adr-0172) |

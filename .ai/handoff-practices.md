@@ -635,6 +635,12 @@
   Compare per-line shape (blank/heading/fence/bullet/table/text) against the mirror
   before indexing, then split the English to match. Source: `SESSION-20261214-03.md`.
 
+- **Per-line shape can differ even when a block's total line count matches**: an
+  auto-rewrapper that only fixes blocks of unequal length skips a block where one
+  bullet has one extra continuation line and a later bullet has one fewer (ADR-0168).
+  Compare each line's shape against the mirror, not just the block total; fix the
+  internal item split by hand. Source: `SESSION-20261214-04.md`.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

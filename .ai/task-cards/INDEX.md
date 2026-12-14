@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 352 张：Confirmed 194、Done 123、Completed 34、Complete 1。
+> 收录 353 张：Confirmed 195、Done 123、Completed 34、Complete 1。
 
 ## By Status
 
-### Confirmed（194）
+### Confirmed（195）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -204,6 +204,7 @@
 | TC-351 | Translate ADR 0130-0139 to English | L1 | 2026-12-14 | [TC-351-adr-batch-14.md](TC-351-adr-batch-14.md) |
 | TC-352 | ADR English translation batch 15 (0140-0149) | L1 | 2026-12-14 | [TC-352-adr-batch-15.md](TC-352-adr-batch-15.md) |
 | TC-353 | ADR English translation batch 16 (0150-0159) | L1 | 2026-12-14 | [TC-353-adr-batch-16.md](TC-353-adr-batch-16.md) |
+| TC-354 | ADR English translation batch 17 (0160-0169) | L1 | 2026-12-14 | [TC-354-adr-batch-17.md](TC-354-adr-batch-17.md) |
 
 ### Done（123）
 

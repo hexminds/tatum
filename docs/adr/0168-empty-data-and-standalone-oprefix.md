@@ -1,131 +1,131 @@
 ---
-title: P20 第四十五批：空数据声明、空 org 与独立 o16/o32 前缀
+title: P20 Batch 45: empty data declarations, empty org and standalone o16/o32 prefixes
 adr_id: ADR-0168
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
 source_of_truth: false
 ---
 
-# ADR-0168 P20 第四十五批：空数据声明、空 org 与独立 o16/o32 前缀
+# ADR-0168 P20 Batch 45: empty data declarations, empty org and standalone o16/o32 prefixes
 
-- **状态**：Accepted（2026-12-01T23:07:55+08:00 用户经选项卡片确认「按方案开工」；
-  2026-12-01T23:03:47+08:00 用户选定「伪指令/前缀批」方向）
-- **日期**：2026-12-01
-- **影响范围**：`src/lang_asm.c`、`tests/unit/test_lang_asm.c`、
-  `tests/compare_nasm/nasm_syntax_matrix.py`、`docs/syntax-v0.1.md`、
-  `docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、
-  `docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`.ai/sessions/`
-- **相关**：ADR-0115（覆盖审计）、ADR-0074（NASM 方言）、ADR-0009 D?（org 位置语义，
-  见 `syntax-v0.1.md` §9.2）、ADR-0020 D1（`want_size_prefix` 单点判据）
+- **Status**: Accepted (2026-12-01T23:07:55+08:00 user confirmed "start on the plan" via option card;
+  2026-12-01T23:03:47+08:00 user selected the "directive/prefix batch" direction)
+- **Date**: 2026-12-01
+- **Scope**: `src/lang_asm.c`, `tests/unit/test_lang_asm.c`,
+  `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/syntax-v0.1.md`,
+  `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`,
+  `docs/comparison/nasm-insn-coverage-audit-2026-11.md`, `.ai/sessions/`
+- **Related**: ADR-0115 (coverage audit), ADR-0074 (NASM dialect), ADR-0009 D? (org position semantics,
+  see `syntax-v0.1.md` §9.2), ADR-0020 D1 (`want_size_prefix` single-point criterion)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-P20 审计剩余 34 条候选里有 11 条集中在前端伪指令与语句前缀，本仓与 NASM 3.02
-的差别如下（NASM 3.02 `-f bin`、默认 `bits 64` 实测，`temp/probe-pseudo.txt`）：
+Of the 34 remaining P20 audit candidates, 11 cluster around front-end directives and statement prefixes. The differences between
+  this repo and NASM 3.02 are as follows (NASM 3.02 `-f bin`, default `bits 64` measurement, `temp/probe-pseudo.txt`):
 
-| 候选 | NASM | tatum | 本批决策 |
+| Candidate | NASM | tatum | This batch's decision |
 | --- | --- | --- | --- |
-| `db` / `dw` / `dd` / `dq`（无操作数） | 成功、0 字节、发 `db-empty` warning | `AS127` | D1：接受，0 字节 |
-| `dt` / `do` / `dy` / `dz`（无操作数） | 成功、0 字节、同上 warning | `AS121` | D1：接受，0 字节 |
-| `org`（无操作数） | 成功、0 字节、发 `pp-macro-params` warning | `AS143` | D2：接受，0 字节，不改变位置 |
-| `o16`（独立一行） | `66`（bits 32/64），0 字节（bits 16） | `AS121` | D3：接受，按模式发前缀字节 |
-| `o32`（独立一行） | `66`（bits 16），0 字节（bits 32/64） | `AS121` | D3：接受，按模式发前缀字节 |
+| `db` / `dw` / `dd` / `dq` (no operand) | success, 0 bytes, emits `db-empty` warning | `AS127` | D1: accept, 0 bytes |
+| `dt` / `do` / `dy` / `dz` (no operand) | success, 0 bytes, same warning | `AS121` | D1: accept, 0 bytes |
+| `org` (no operand) | success, 0 bytes, emits `pp-macro-params` warning | `AS143` | D2: accept, 0 bytes, position unchanged |
+| `o16` (on its own line) | `66` (bits 32/64), 0 bytes (bits 16) | `AS121` | D3: accept, emit prefix byte per mode |
+| `o32` (on its own line) | `66` (bits 16), 0 bytes (bits 32/64) | `AS121` | D3: accept, emit prefix byte per mode |
 
-11 条全是**前端行为**，不触及指令编码表、能力键或生成物；共同点是 NASM 对空
-声明/独立前缀只发 warning（非 error），而本仓此前一律报错。这些 warning 属于
-`db-empty` / `pp-macro-params` / `other`（冗余前缀），不是字节契约，本批不引入
-warning 码，只让产物与 NASM 逐字节一致（与既有「warning 不进判据」口径相同）。
+All 11 are **front-end behaviour** and do not touch the instruction encoding table, capability keys or generated artefacts; the common point is that
+  NASM emits only a warning (not an error) for empty declarations/standalone prefixes, while this repo previously always reported an error. These
+  warnings belong to `db-empty` / `pp-macro-params` / `other` (redundant prefix) and are not a byte contract; this batch introduces no warning
+  codes, only makes the output byte-for-byte identical to NASM (same as the existing "warnings are not part of the criterion" convention).
 
-## 2. 上游依据与实测字节
+## 2. Upstream basis and measured bytes
 
-NASM 3.02 `-f bin` 实测（`temp/probe-pseudo.py`）：
+NASM 3.02 `-f bin` measurement (`temp/probe-pseudo.py`):
 
-- 空声明：`db`/`dw`/`dd`/`dq`/`dt`/`do`/`dy`/`dz` 单独一行均为 0 字节，只发
-  `warning: no operand for data declaration [-w+db-empty]`。带整数操作数的 `dt 1`
-  等被 NASM 拒绝（`integer supplied as 80-bit data`），本仓维持现状。
-- `org` 单独一行 0 字节；`org 0x100` 之后再来一个无参 `org` 不改变已设的 origin；
-  `db 1` 之后的无参 `org` 也不报位置错误。NASM 的无参 `org` 是「多行宏没有取
-  0 参数」的 warning，等价于空语句。
-- 独立前缀：bits 64 下 `o16` = `66`、`o32` = 空；bits 16 下 `o16` = 空、
-  `o32` = `66`；bits 32 下 `o16` = `66`、`o32` = 空。这与本仓
-  `want_size_prefix(a, 2)` / `want_size_prefix(a, 4)` 的判据一致——独立前缀行
-  只在「请求宽度不等于本模式默认操作数宽度」时发 `0x66`。
-- 独立前缀**不持久**：`o16\nmov eax,1` = `66 b8 01 00 00 00`（`66` 只属前一行，
-  `mov eax,1` 仍按原宽度编）；`o32\nmov ax,1` = `66 b8 01 00`（`o32` 行不发字节，
-  第二行照常发 `66`）。因此不能把它实现成「改变后续指令默认尺寸」的状态位。
-- 重叠前缀：`o16` 连写两行 = `66 66`（逐行独立，不做去重）；`o16 o32` 同一行
-  NASM 报 `conflicting prefixes`，本批不覆盖同一行的多前缀写法。
-- 对照：`o64` 在 bits 64 下 NASM 自身触发
-  `instruction length changed during code generation (0 -> 1)` 的内部 panic；
-  `a16` 在 bits 64 下报 `impossible combination of address sizes`。这两条不在
-  审计候选，本批不跟进。
+- Empty declarations: `db`/`dw`/`dd`/`dq`/`dt`/`do`/`dy`/`dz` alone on a line are all 0 bytes, emitting only
+  `warning: no operand for data declaration [-w+db-empty]`. `dt 1` with an integer operand etc. is rejected by
+  NASM (`integer supplied as 80-bit data`), and this repo keeps the current behaviour.
+- `org` alone on a line is 0 bytes; another operandless `org` after `org 0x100` does not change the set origin;
+  an operandless `org` after `db 1` also reports no position error. NASM's operandless `org` is a "multiline
+  macro called with 0 arguments" warning, equivalent to an empty statement.
+- Standalone prefixes: under bits 64 `o16` = `66`, `o32` = empty; under bits 16 `o16` = empty,
+  `o32` = `66`; under bits 32 `o16` = `66`, `o32` = empty. This matches this repo's
+  `want_size_prefix(a, 2)` / `want_size_prefix(a, 4)` criterion — a standalone prefix line emits `0x66`
+  only when the requested width differs from the mode's default operand width.
+- A standalone prefix is **not persistent**: `o16\nmov eax,1` = `66 b8 01 00 00 00` (`66` belongs only to the first line,
+  `mov eax,1` still encodes at its original width); `o32\nmov ax,1` = `66 b8 01 00` (the `o32` line emits no byte, and the second
+  line emits `66` as usual). So it cannot be implemented as a state bit that "changes the default size of following instructions".
+- Overlapping prefixes: two consecutive `o16` lines = `66 66` (independent per line, no de-duplication); `o16 o32` on one line
+  reports `conflicting prefixes` in NASM, and this batch does not cover multiple prefixes on one line.
+- For comparison: under bits 64 NASM itself triggers an internal panic for `o64`
+  (`instruction length changed during code generation (0 -> 1)`), and `a16` under bits 64 reports
+  `impossible combination of address sizes`. Neither is an audit candidate, so this batch does not
+  follow up.
 
-## 3. 决策
+## 3. Decision
 
-**D1 空数据声明接受、0 字节**：在 `asm_data()` 的「无操作数」分支（AS127）改为
-成功并返回，不写任何字节、不抬 `max_align`、不改变 `seen_stmt`（保持「无输出
-语句」的清单口径）。四条既有 `db`/`dw`/`dd`/`dq` 与四条新登记的 `dt`/`do`/`dy`/`dz`
-共用这一分支。`dt`/`do`/`dy`/`dz` 只在「无操作数」时放行：带整数仍由 NASM 拒绝
-的同一理由报 `AS011`；带浮点/串的 80/128/256/512 位格式本仓不支持，维持现状
-（本批只消化审计候选的空写法，不扩成通用宽数据伪指令）。（2026-12-03 补记：
-ADR-0198 已另行扩展这四条伪指令的字符串写法；整数改报 `AS275`。ADR-0199
-已补上 `dt/do` 的 80/128 位浮点初值，`dy/dz` 的浮点仍报 `AS276`。本条
-「本批」的范围不变。）
+**D1 Accept empty data declarations, 0 bytes**: change `asm_data()`'s "no operand" branch (AS127) to success and
+return, writing no bytes, not raising `max_align` and not changing `seen_stmt` (keeping the "statement with no
+output" inventory convention). The four existing `db`/`dw`/`dd`/`dq` and four newly registered `dt`/`do`/`dy`/`dz`
+share this branch. `dt`/`do`/`dy`/`dz` are allowed only with "no operand": an integer still reports `AS011` for
+the same reason NASM rejects it; the 80/128/256/512-bit float/string formats are unsupported in this repo, so the
+status quo is kept (this batch only consumes the audit candidates' empty spelling, not a general wide-data
+directive). (2026-12-03 note: ADR-0198 has since extended the string spelling of these four directives; integers
+now report `AS275`. ADR-0198 has also added `dt/do` 80/128-bit float initialisers; `dy/dz` floats still report
+`AS276`. This item's "this batch" scope is unchanged.)
 
-**D2 空 `org` 接受、0 字节**：`asm_org()` 在「无操作数」分支不再报 `AS143`，改为
-直接成功返回，不设 origin、不置 `seen_org`、不检查是否首条语句；等价 NASM 的
-「空宏调用」。既有的 `org expr` 位置约束（首条、至多一次、flat binary）零变化。
+**D2 Accept empty `org`, 0 bytes** : `asm_org()`'s "no operand" branch no longer reports `AS143`, but returns success directly, without setting origin,
+  without setting `seen_org` and without checking whether it is the first statement; equivalent to NASM's "empty
+  macro call". The existing `org expr` position constraints (first, at most once, flat binary) are unchanged.
 
-**D3 独立 `o16`/`o32` 前缀**：在 `asm_body()` 识别 `head` 为 `o16`/`o32` 且该语句
-除前缀外无其他记号时，按 `want_size_prefix(a, 2)` / `(a, 4)` 决定是否向当前节
-直接写一个 `0x66`（第一趟只加长度、第二趟写字节），不设任何跨语句状态，不进入
-`insn_db_lookup()`。语句后跟指令的写法（`o16 nop`、`o16 mov ax,1`）仍按现状报
-`AS121`/`PA006`——那是「语句前缀修饰下一条指令」的语义，属于另一批（见 §4）。
-其它前缀词（`o64`/`a16`/`a32`/`osp`/`asp`）不在本批。
+**D3 Standalone `o16`/`o32` prefixes**: in `asm_body()`, when `head` is `o16`/`o32` and the statement has no other
+tokens besides the prefix, use `want_size_prefix(a, 2)` / `(a, 4)` to decide whether to write a `0x66` directly to
+the current section (pass 1 only adds length, pass 2 writes bytes), setting no cross-statement state and not entering
+`insn_db_lookup()`. Spelling with an instruction after the prefix (`o16 nop`, `o16 mov ax,1`) still reports
+`AS121`/`PA006` as before — that is the semantics of "a statement prefix modifying the next instruction", which
+belongs to another batch (see §4). Other prefix words (`o64`/`a16`/`a32`/`osp`/`asp`) are outside this batch.
 
-**D4 清单与诊断口径**：独立前缀产生的 `66` 计入 `LST_KIND_INSN`（与既有
-`rep`/段前缀一致，因为它是真实输出字节）；空数据/空 `org` 不产字节，维持
-`seen_stmt` 既有语义。不新增诊断码，**已登记码仍 504**；删去一处 `AS127` 与
-一处 `AS143` 调用点，`docs/diagnostics.md` 重新生成后调用点 **883→881**、
-覆盖率仍 100%。
+**D4 Inventory and diagnostic convention**: the `66` produced by a standalone prefix counts as `LST_KIND_INSN`
+(consistent with existing `rep`/segment prefixes, because it is real output bytes); empty data/empty `org` produce
+no bytes, keeping the existing `seen_stmt` semantics. No new diagnostic code is added; **registered codes remain 504**;
+one `AS127` and one `AS143` call site are removed, and after regenerating `docs/diagnostics.md` the call sites
+go **883→881**, with coverage still 100%.
 
-**D5 审计判读**：11 条候选全部转正，预期审计候选 34→**23**、两侧成功
-1244→**1255**、未定 599 不变；报告用 `--check` 逐字节复核。其余 23 条（APX、
-未来 ISA、NASM 怪例等）留后续批次。
+**D5 Audit interpretation**: all 11 candidates turn positive; expected candidates 34→**23**, both-sides-success
+1244→**1255**, undetermined unchanged at 599; verify the report byte-for-byte with `--check`. The remaining 23
+(APX, future ISA, NASM odd cases, etc.) are left to later batches.
 
-## 4. 被否决的方案
+## 4. Rejected alternatives
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 把 `o16`/`o32` 实现成「改下一条指令默认操作数尺寸」的状态位 | 实测不持久（`o16\nmov eax,1` 第二行仍按原尺寸编）；状态实现会多出 `66 66`，与 NASM 字节不符。本批只做独立前缀行 |
-| 同一行支持 `o16 o32` / 多前缀重叠 | NASM 自己对冲突前缀报错；冗余前缀只发 warning，不是字节契约，且需改前缀解析路径 |
-| 顺手实现 `o16 nop` 等「前缀修饰指令」 | 要改 `enc_insn_db()` 的形式匹配与 `want_size_prefix()` 的入参语义，影响所有指令族；超出本批「前端伪指令」范围，需另立 ADR/TC |
-| 把 `dt`/`do`/`dy`/`dz` 扩成通用宽数据伪指令（浮点 80/128 位、串 256/512 位） | 需要 80/128 位浮点位模式生成（`eval_float_bits` 当前只到 8 字节），是新能力；审计候选只覆盖空写法，按 ADR-0115 D5 不为「可能的候选」扩范围 |
-| 跟随 NASM 对空声明发 `db-empty` warning | 本批判据是「产物逐字节一致 + 退出码成功」；新增 warning 码会改诊断契约与 Golden，且与既有「warning 不进对拍判据」口径冲突 |
-| 跟进 `o64` / `a16` | NASM 自身 panic 或报地址尺寸不可能，不是本仓缺陷 |
+| Implement `o16`/`o32` as a state bit "changing the default operand size of the next instruction" | Measurement shows it is not persistent (`o16\nmov eax,1`'s second line still encodes at its original size); a state implementation would produce an extra `66 66`, disagreeing with NASM's bytes. This batch does standalone prefix lines only |
+| Support `o16 o32` / multiple overlapping prefixes on one line | NASM itself reports an error for conflicting prefixes; redundant prefixes only emit a warning, not a byte contract, and would require changing the prefix-parsing path |
+| Also implement `o16 nop` and similar "prefix modifying an instruction" | Would require changing `enc_insn_db()`'s form matching and the argument semantics of `want_size_prefix()`, affecting all instruction families; beyond this batch's "front-end directives" scope, needing a separate ADR/TC |
+| Expand `dt`/`do`/`dy`/`dz` into general wide-data directives (float 80/128-bit, string 256/512-bit) | Needs 80/128-bit float bit-pattern generation (`eval_float_bits` currently only goes to 8 bytes), a new capability; the audit candidates cover only empty spelling, so per ADR-0115 D5 no scope expansion for "possible candidates" |
+| Follow NASM in emitting a `db-empty` warning for empty declarations | This batch's criterion is "output byte-for-byte identical + success exit code"; adding a warning code would change the diagnostic contract and Golden, conflicting with the existing "warnings are not part of the comparison criterion" convention |
+| Follow up on `o64` / `a16` | NASM itself panics or reports an impossible address size, not a defect of this repo |
 
-## 5. 验证与风险
+## 5. Verification and risks
 
-- **红阶段**：11 条源码在当前二进制分别报 `AS121`/`AS127`/`AS143`；对拍矩阵
-  `tc228-*` 在 tatum 侧失败。
-- **正例**：空 8 条 + 空 `org` + 独立 `o16`/`o32` 的 bits 16/32/64 六形态 +
-  重叠两行 `o16\no16`。字节期望全部来自 §2 的 NASM 实测。
-- **负例**：`dt 1`、`do 1`（整数仍拒）、`o16 o32`（同行冲突）、
-  `o16 nop`（前缀修饰仍报 `AS121`）、`org 1` 后接第二条 `org`（既有 AS141）、
-  非 bin 格式下 `org`（既有 AS140）。
-- **字节守卫**：`db 1` / `dw 1` / `dd 1` / `dq 1`、`float 1.0` / `double 1.0`
-  的既有字节零变化；`mov ax, 1` 在三种位宽的 `66` 判定不变。
-- **矩阵**：新增 `tc228-*` 覆盖 11 条 + 六种位宽形态，全部 `same`；全量矩阵
-  无新增不符。
-- **审计**：重新生成报告，`--check` 复核；记录实测计数。
-- **全量**：Debug/Release 构建 0 warning、CTest 各 284/284；文档门禁全绿。
-- **风险**：`asm_data` 的空分支同时服务默认与 NASM 方言，须保持 `pass 1`/`pass 2`
-  行为一致（都不写字节）；`o16`/`o32` 的清单归类只影响 `-l` 统计口径，不影响字节。
+- - **Red phase** : the 11 sources currently report `AS121`/`AS127`/`AS143`;
+  the comparison matrix `tc228-*` fails on the tatum side.
+- - **Positive cases** : 8 empty declarations + empty `org` + six mode shapes of standalone
+  `o16`/`o32` + two overlapping lines `o16\no16`. Byte expectations all come from §2's NASM measurement.
+- - **Negative cases** : `dt 1`, `do 1` (integers still rejected), `o16 o32` (conflict
+  on one line), `o16 nop` (prefix modifying still reports `AS121`), `org 1` followed
+  by a second `org` (existing AS141), `org` in a non-bin format (existing AS140).
+- - **Byte guards** : existing bytes of `db 1` / `dw 1` / `dd 1` / `dq 1`,
+  `float 1.0` / `double 1.0` are unchanged; `mov ax, 1`'s `66` decision at three widths is unchanged.
+- - **Matrix** : add `tc228-*` covering the 11 items + six
+  width shapes, all `same`; no new mismatches in the full matrix.
+- - **Audit** : regenerate the report, verify byte-for-byte with `--check`; record measured counts.
+- - **Full run** : Debug/Release builds 0 warning, CTest 284/284 each; documentation gates all green.
+- - **Risks** : `asm_data`'s empty branch serves both default and NASM dialects, so `pass 1`/`pass 2`
+  behaviour must stay consistent (neither writes bytes); `o16`/`o32`'s inventory classification affects only `-l` statistics, not bytes.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- NASM 后续版本给空声明/`org` 改为 error，或给独立前缀定义持久语义时，重新取证。
-- 若要求 `o16 nop` 一类「前缀修饰指令」与 NASM 一致，另立 ADR/TC（改形式匹配）。
-- 若要求 `dt`/`do` 浮点初值（80/128 位），另立 ADR/TC 引入长双精度位模式生成。
+- - If a later NASM version changes empty declarations/`org` to errors, or defines persistent semantics for standalone prefixes, re-take evidence.
+- - If `o16 nop`-style "prefix modifying an instruction" is required to match NASM, open a separate ADR/TC (change form matching).
+- - If `dt`/`do` float initialisers (80/128-bit) are required, open a separate ADR/TC to introduce long-double bit-pattern generation.

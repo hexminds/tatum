@@ -1,39 +1,39 @@
 ---
-title: P20 第四十三批：Intel RAO-INT 指令族
+title: P20 Batch 43: Intel RAO-INT instruction family
 adr_id: ADR-0166
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
 source_of_truth: false
 ---
 
-# ADR-0166 P20 第四十三批：Intel RAO-INT 指令族
+# ADR-0166 P20 Batch 43: Intel RAO-INT instruction family
 
-- **状态**：Accepted（2026-12-01 用户经选项卡片选定「RAO-INT 指令族」）
-- **日期**：2026-12-01
-- **影响范围**：`tools/insns.dat`（8 行）、`tools/cpus.dat`（1 个 `[isa]` 键）、
-  `tools/xref_access.dat`（4 条）、`src/lang_insn_tables.h` 与
-  `src/lang_cpu_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、
-  `tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、
-  `docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、
-  `docs/development-status.md`、`docs/development-log.md`、
-  `docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`.ai/sessions/`
-- **相关**：ADR-0115（覆盖审计）、ADR-0001（数据驱动）、ADR-0002（行序首匹配）、
-  ADR-0065 D3（访存分类）
+- **Status**: Accepted (2026-12-01 user selected "RAO-INT instruction family" via option card)
+- **Date**: 2026-12-01
+- **Scope**: `tools/insns.dat` (8 lines), `tools/cpus.dat` (1 `[isa]` key),
+  `tools/xref_access.dat` (4 entries), `src/lang_insn_tables.h` and
+  `src/lang_cpu_tables.h` (regenerated), `tests/unit/test_lang_asm.c`,
+  `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`,
+  `docs/syntax-v0.1.md`, `docs/design-insn-tables.md`, `docs/plan/roadmap.md`,
+  `docs/development-status.md`, `docs/development-log.md`,
+  `docs/comparison/nasm-insn-coverage-audit-2026-11.md`, `.ai/sessions/`
+- **Related**: ADR-0115 (coverage audit), ADR-0001 (data-driven), ADR-0002 (first-match by line order),
+  ADR-0065 D3 (memory-access classification)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-P20 审计里 `aadd`/`aand`/`aor`/`axor` 四条候选被模板探出（`[eax], eax`），
-本仓全部报 `AS121`。它们是 **Intel RAO-INT**（Remote Atomic Operations）
-的四个助记符：以内存为读改写目的、GPR 为源，前缀区分四种运算。属于真实
-ISA 缺口，不是别名或语法糖。
+In the P20 audit, the four candidates `aadd`/`aand`/`aor`/`axor` were probed (`[eax], eax`) and all report
+`AS121` in this repo. They are the four mnemonics of **Intel RAO-INT** (Remote Atomic Operations):
+a memory read-modify-write destination with a GPR source, with the prefix distinguishing the four operations. They are a
+real ISA gap, not an alias or syntax sugar.
 
-## 2. 上游依据与实测字节
+## 2. Upstream basis and measured bytes
 
-NASM 3.02 `-f bin`、`bits 64` 实测，`iced-x86` 1.22 逐条解回一致：
+NASM 3.02 `-f bin`, `bits 64` measurement, decoded back identically by `iced-x86` 1.22:
 
-| 源码 | 字节 |
+| Source | Bytes |
 | --- | --- |
 | `aadd [rax], rax` | `48 0F 38 FC 00` |
 | `aadd [eax], eax` | `67 0F 38 FC 00` |
@@ -46,27 +46,27 @@ NASM 3.02 `-f bin`、`bits 64` 实测，`iced-x86` 1.22 逐条解回一致：
 | `aadd [rax+8], rbx` | `48 0F 38 FC 58 08` |
 | `axor [eax+16], ecx` | `67 F3 0F 38 FC 48 10` |
 
-判读：
+Reading:
 
-- 四个助记符共用一个操作码 `0F 38 FC`，仅强制前缀不同：`aadd` 无（NP）、
-  `aand` = `66`、`aor` = `F2`、`axor` = `F3`；与 `sha1msg1` 一类的传统
-  `0F 38` 映射同构。
-- 目的恒为**内存**，源为同宽 GPR；ModRM.reg 装源、rm 装目的，因此编码
-  规格用存储形式 `/s`。
-- 两种宽度各一行：`m32,r32` 与 `m64,r64`；64 位行的 REX.W 由 `SSE.W`
-  显式给出（与 `crc32` 的 `SSE.W.F2...` 同例），不靠操作数宽度推断。
-- 模式口径：NASM 3.02 在 `bits 32`/`bits 16` 下报 "instruction not
-  supported in 32-bit mode"，但 LLVM 的 `i686` MC 测试覆盖 `aaddl`，
-  iced-x86 在 16/32/64 三种模式下都能解码。本批按「编码无模式限制」处理，
-  不新增 SSE 的 `B64` 机制；`rao-int` 键的 `min_bits` 取 32（与
-  `movdir` 同口径），仅用于 `cpu` 型号表的一致性校验。
-- `aadd [rax], eax` 这类「64 位地址 + 32 位操作数」是合法的 32 位形态
-  （`0F 38 FC 00`）：内存宽度由源操作数推出，`m32`/`m64` 的前缀可省略。
-  本仓与 NASM/iced 一致编成 32 位运算，不另行要求 `dword` 前缀。
+- - The four mnemonics share one opcode `0F 38 FC`, differing only
+  in mandatory prefix: `aadd` none (NP), `aand` = `66`, `aor` = `F2`,
+  `axor` = `F3`; isomorphic to the legacy `0F 38` mapping of `sha1msg1`.
+- - The destination is always **memory** , the source a same-width GPR; ModRM.reg holds the
+  source and rm the destination, so the encoding spec uses the store form `/s`.
+- - One line per width: `m32,r32` and `m64,r64`; the 64-bit line's REX.W is
+  given explicitly by `SSE.W` (as in `crc32`'s `SSE.W.F2...`), not inferred from operand width.
+- - Mode convention: NASM 3.02 under `bits 32`/`bits 16` reports "instruction not supported
+  in 32-bit mode", but LLVM's `i686` MC tests cover `aaddl`, and iced-x86 decodes
+  in all three modes (16/32/64). This batch treats "encoding has no mode restriction",
+  without adding SSE's `B64` mechanism; the `rao-int` key's `min_bits` is 32 (consistent
+  with `movdir`), used only for consistency checks in the `cpu` model table.
+- - `aadd [rax], eax` (64-bit address + 32-bit operand) is a legal 32-bit form (`0F 38
+  FC 00`): memory width is inferred from the source operand, so the `m32`/`m64` prefix may be
+  omitted. This repo encodes a 32-bit operation consistently with NASM/iced, without additionally requiring a `dword` prefix.
 
-## 3. 决策
+## 3. Decision
 
-**D1 追加 8 行数据**
+**D1 Append 8 data lines**
 
 ```text
 aadd  m32,r32  SSE.NP.0F38:FC/s     rao-int
@@ -79,54 +79,54 @@ axor  m32,r32  SSE.F3.0F38:FC/s     rao-int
 axor  m64,r64  SSE.W.F3.0F38:FC/s   rao-int
 ```
 
-**D2 追加能力键**
+**D2 Append the capability key**
 
 ```text
 rao-int  RAO-INT  i686  ortho  32   # CPUID.(EAX=7,ECX=1):EAX[3]
 ```
 
-只追加到 `[isa]` 末尾。父级取 `i686`：编码基于 `0F 38`，任何支持 RAO-INT
-的处理器都必然具备 P6 基线；这样 `cpu rao-int` 可单独启用，也能通过
-`cpu` 的基线一致性检查。现有型号没有 RAO-INT 的逐项证据，按「不推测补录
-型号」政策不挂任何型号；测试用 `cpu rao-int` 显式启用。
+Only appended to the end of `[isa]`. The parent is `i686`: the encoding is based on `0F 38`, and any processor
+supporting RAO-INT necessarily has the P6 baseline; thus `cpu rao-int` can be enabled alone and also passes
+the `cpu` baseline consistency check. Current models have no per-item RAO-INT evidence, so per the "do not
+speculatively add models" policy no model is attached; tests enable it explicitly with `cpu rao-int`.
 
-**D3 访存分类**：四个形式的目的都是内存且先读后写，`xref_access.dat`
-追加 `aadd x r`、`aand x r`、`aor x r`、`axor x r`。
+**D3 Memory-access classification**: all four forms have a memory destination that is read then written;
+append `aadd x r`, `aand x r`, `aor x r`, `axor x r` to `xref_access.dat`.
 
-**D4 零代码改动**：编码、匹配、反汇编全部复用既有 SSE 路径、`/s` 存储
-形式与 `m32`/`m64` 类型词；生成器、`lang_asm.c`、`lang_disasm.c` 均不改。
+**D4 Zero code changes**: encoding, matching and disassembly all reuse the existing SSE paths, `/s` store form
+and `m32`/`m64` type words; the generator, `lang_asm.c` and `lang_disasm.c` are unchanged.
 
-## 4. 被否决的方案
+## 4. Rejected alternatives
 
-| 方案 | 否决理由 |
+| Alternative | Reason for rejection |
 | --- | --- |
-| 跟随 NASM 把 RAO-INT 限制为 64 位 | LLVM 的 i686 测试与 iced 的 16/32 位解码都表明编码无模式限制；SSE 编码种类也没有 `B64` 旗标，为此新增机制不值 |
-| 用 `r32/m32` 允许寄存器目的 | SDM 与 NASM 都只接受内存目的；`r32/m32` 会错误放行 `aadd eax, ebx` |
-| 用 `memg` 共享源宽度 | 行为与 `m32`/`m64` 接近，但 `memg` 专为 `lea` 的「只取地址」语义设计，复用会让访存分类与宽度推断更难读；保持两个 `m` 行更直白 |
-| 把四个助记符压成一条 `$group` 模板 | 前缀不同、操作码相同虽适合模板，但四条各只有两个宽度行、没有重复结构，模板收益低于可读性成本 |
-| 要求内存必须写 `dword`/`qword` 前缀 | `m32`/`m64` 的既有语义是「宽度前缀可省略」，由源操作数定宽；另行加限制会与其他 `mK` 行不一致 |
-| 把 `rao-int` 挂到 `sapphirerapids` 或 `graniterapids` | 无逐项证据，且这两个型号当前未在 `[cpu]` 中登记；违反「不推测补录型号」 |
-| 顺带补 APX 的 `push2`/`pop2` | 需要 REX2 前缀与新的编码路径，超出本批范围，另立批次 |
+| Follow NASM in restricting RAO-INT to 64-bit | LLVM's i686 tests and iced's 16/32-bit decoding both show no mode restriction on the encoding; the SSE encoding kind has no `B64` flag either, so a new mechanism is not worth it |
+| Use `r32/m32` to allow a register destination | The SDM and NASM both accept only a memory destination; `r32/m32` would wrongly allow `aadd eax, ebx` |
+| Use `memg` to share the source width | Behaviour is close to `m32`/`m64`, but `memg` is designed for `lea`'s "address only" semantics; reuse would make classification and width inference harder to read; two `m` lines are more direct |
+| Compress the four mnemonics into one `$group` template | Different prefixes with the same opcode suit a template, but each has only two width lines with no repeated structure, so the template's benefit is below its readability cost |
+| Require an explicit `dword`/`qword` prefix on memory | The existing semantics of `m32`/`m64` are "width prefix may be omitted", with width from the source operand; an added restriction would be inconsistent with other `mK` lines |
+| Attach `rao-int` to `sapphirerapids` or `graniterapids` | No per-item evidence, and neither model is currently registered in `[cpu]`; violates "do not speculatively add models" |
+| Also add APX's `push2`/`pop2` | Requires a REX2 prefix and a new encoding path, out of this batch's scope; separate batch |
 
-## 5. 验证与风险
+## 5. Verification and risks
 
-- **红阶段**：四个助记符在当前二进制全部报 `AS121`。
-- **正例**：上表 10 条字节各一条单测，另加 `aadd [rax], eax` /
-  `aand [rax], eax` 两条 32 位形态，覆盖 32/64 位、四种前缀、`disp8`
-  与高位寄存器；另加 `cpu rao-int` 能力键正例。
-- **负例**：`aadd eax, ebx`（目的必须是内存）、`aadd [rax], ax`
-  （无 16 位形式）、三操作数、缺能力键。
-- **反汇编**：每个助记符至少两条 DecCase（32/64 位）与整段往返。
-- **矩阵**：新增 `tc226-*` 覆盖 8 个形式，全部 `same`。
-- **审计**：重跑 `audit_insn_coverage.py`，候选 43→**39**、两侧成功
-  1235→**1239**（四个候选转正），未定 599 不变；报告用 `--check` 复核。
-- **生成物**：形式 3511→**3519**、助记符 1700→**1704**、能力键 100→**101**、
-  类型词 91 不变；`insns.dat` 4272→**4284** 行（8 行数据 + 4 行注释）。
-- **风险**：新键追加在 `[isa]` 末尾，既有位序不变；四个助记符不与既有行冲突。
+- - **Red phase** : all four mnemonics currently report `AS121`.
+- - **Positive cases** : one unit test per byte string in the table above (10), plus
+  `aadd [rax], eax` / `aand [rax], eax` as two 32-bit forms, covering 32/64-bit, four prefixes,
+  `disp8` and high registers; plus a positive case for the `cpu rao-int` capability key.
+- - **Negative cases** : `aadd eax, ebx` (destination must be memory), `aadd
+  [rax], ax` (no 16-bit form), three operands, missing capability key.
+- - **Disassembly** : at least two DecCases per mnemonic (32/64-bit) and full round-trip.
+- - **Matrix** : add `tc226-*` covering the 8 forms, all `same`.
+- - **Audit** : rerun `audit_insn_coverage.py`, candidates 43→**39**, both-sides-success 1235→**1239** (four candidates
+  turn positive), undetermined stays 599; verify the report with `--check`.
+- - **Generated artefacts** : forms 3511→**3519**, mnemonics 1700→**1704**, capability keys 100→**101**, type words
+  91 unchanged; `insns.dat` 4272→**4284** lines (8 data lines + 4 comment lines).
+- - **Risks** : the new key is appended at the end of `[isa]`, so existing bit order is unchanged; the four mnemonics do not conflict with existing lines.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- Intel SDM 明确 RAO-INT 的模式限制（若为 64 位专用），另立批次补 SSE 的
-  `B64` 支持并收紧本批。
-- 有型号数据手册明确列出 `rao-int` 时，按证据挂型号（另卡）。
-- APX 正式落地时，`push2`/`pop2` 等另立批次。
+- When the Intel SDM clarifies RAO-INT's mode restriction (if it is 64-bit only), open a batch to add the SSE
+  `B64` support and tighten this batch.
+- When a model datasheet explicitly lists `rao-int`, attach models per evidence (separate card).
+- When APX lands formally, `push2`/`pop2` etc. get a separate batch.
