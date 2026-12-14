@@ -1,7 +1,7 @@
 ---
 adr_id: ADR-0205
 title: VEX MAP7 与 MSR imm32 形式的编码支持
-version: 1.0
+version: 1.1
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03

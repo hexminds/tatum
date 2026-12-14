@@ -1,7 +1,7 @@
 ---
 title: PCLMULQDQ 别名族（4 个传统名与 4 个 VEX 名）
 adr_id: ADR-0121
-version: 1.3
+version: 1.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

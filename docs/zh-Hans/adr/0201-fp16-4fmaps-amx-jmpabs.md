@@ -1,7 +1,7 @@
 ---
 title: FP16 复数/4FMAPS/4VNNIW/AMX 转置与 APX JMPABS
 adr_id: ADR-0201
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03

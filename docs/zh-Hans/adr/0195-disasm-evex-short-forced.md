@@ -1,7 +1,7 @@
 ---
 title: 反汇编对 EVEX 128/256 位强制形式输出 {evex}
 adr_id: ADR-0195
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

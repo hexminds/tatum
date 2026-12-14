@@ -1,7 +1,7 @@
 ---
 title: 标准宏包（`%use`、能力谓词与六个内嵌包）
 adr_id: ADR-0081
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

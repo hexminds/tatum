@@ -1,7 +1,7 @@
 ---
 title: P20 第二十批：AVX-512 FP16 遗留非转换指令
 adr_id: ADR-0140
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

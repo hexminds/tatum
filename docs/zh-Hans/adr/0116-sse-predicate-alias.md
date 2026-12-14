@@ -1,7 +1,7 @@
 ---
 title: SSE 谓词比较助记符别名
 adr_id: ADR-0116
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

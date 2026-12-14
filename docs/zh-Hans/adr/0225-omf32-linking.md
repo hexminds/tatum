@@ -1,7 +1,7 @@
 ---
 title: 32 位 OMF 读入与 PE32 链接（L2）
 adr_id: ADR-0225
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11

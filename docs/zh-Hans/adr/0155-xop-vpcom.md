@@ -1,7 +1,7 @@
 ---
 title: P20 第三十四批：XOP 比较族（VPCOM）
 adr_id: ADR-0155
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

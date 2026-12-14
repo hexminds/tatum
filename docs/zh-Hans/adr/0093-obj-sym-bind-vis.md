@@ -1,7 +1,7 @@
 ---
 title: 对象格式符号 bind/visibility 与 Mach-O private_extern
 adr_id: ADR-0093
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

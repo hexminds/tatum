@@ -1,7 +1,7 @@
 ---
 title: 粘贴队列饱和时整行丢弃并显式告知
 adr_id: ADR-0111
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

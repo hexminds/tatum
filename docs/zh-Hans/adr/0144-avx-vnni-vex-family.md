@@ -1,7 +1,7 @@
 ---
 title: "P20 第二十三批：AVX-VNNI VEX 族"
 adr_id: ADR-0144
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

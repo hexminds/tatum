@@ -1,7 +1,7 @@
 ---
 title: NASM `[warning]` 汇编期警告开关在 --syntax=nasm 下支持
 adr_id: ADR-0211
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

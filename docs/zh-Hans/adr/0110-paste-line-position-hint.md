@@ -1,7 +1,7 @@
 ---
 title: 粘贴排队行显示行首位置提示（1/3）
 adr_id: ADR-0110
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

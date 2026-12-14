@@ -1,7 +1,7 @@
 ---
 title: Windows raw 输入改用 VT 字节流以支持括号粘贴
 adr_id: ADR-0108
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

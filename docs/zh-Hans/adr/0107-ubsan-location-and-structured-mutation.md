@@ -1,7 +1,7 @@
 ---
 title: UBSan 源码行定位与 libFuzzer 结构化变异
 adr_id: ADR-0107
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

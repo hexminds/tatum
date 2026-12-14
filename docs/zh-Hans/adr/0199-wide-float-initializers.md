@@ -1,7 +1,7 @@
 ---
 title: dt/do 的 80/128 位浮点初值
 adr_id: ADR-0199
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03

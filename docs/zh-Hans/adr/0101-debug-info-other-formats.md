@@ -1,7 +1,7 @@
 ---
 title: 汇编前端 -g 调试信息的其它目标格式（Mach-O DWARF / win CodeView 8）
 adr_id: ADR-0101
-version: 1.2
+version: 1.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

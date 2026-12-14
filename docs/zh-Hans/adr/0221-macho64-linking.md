@@ -1,7 +1,7 @@
 ---
 title: Mach-O 64 可执行文件链接（静态与 libSystem 动态）
 adr_id: ADR-0221
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

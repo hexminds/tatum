@@ -1,7 +1,7 @@
 ---
 title: ELF64 可执行文件链接（静态与 glibc 动态）
 adr_id: ADR-0220
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

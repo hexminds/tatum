@@ -1,7 +1,7 @@
 ---
 title: P20 第三十六批：TBM 的 BEXTR 立即数形式（XOP +id）
 adr_id: ADR-0157
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

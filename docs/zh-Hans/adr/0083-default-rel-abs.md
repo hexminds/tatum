@@ -1,7 +1,7 @@
 ---
 title: NASM `default rel|abs` 全局寻址默认值
 adr_id: ADR-0083
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

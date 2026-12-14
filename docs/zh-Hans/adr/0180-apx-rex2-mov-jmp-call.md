@@ -1,7 +1,7 @@
 ---
 title: APX 批次七：`mov`/`jmp`/`call` 的 REX2 扩面
 adr_id: ADR-0180
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

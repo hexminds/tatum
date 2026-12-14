@@ -1,7 +1,7 @@
 ---
 title: APX 批次十：传统一元与移位指令的 REX2 扩面
 adr_id: ADR-0183
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

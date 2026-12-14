@@ -1,7 +1,7 @@
 ---
 title: 32 位 OMF 目标文件写出（L2）
 adr_id: ADR-0224
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11

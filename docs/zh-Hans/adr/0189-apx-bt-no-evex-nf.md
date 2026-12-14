@@ -1,7 +1,7 @@
 ---
 title: APX 批次十六：bt 族没有 EVEX/NF 形状（关闭留白）
 adr_id: ADR-0189
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

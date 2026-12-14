@@ -1,7 +1,7 @@
 ---
 title: 调试产物消费者兼容性修复（ELF aranges / COFF 符号表 / CodeView）
 adr_id: ADR-0102
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

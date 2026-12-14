@@ -1,7 +1,7 @@
 ---
 title: OMF 远指针重定位：LOC=11 / LOC=3（L2）
 adr_id: ADR-0229
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11

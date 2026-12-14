@@ -1,7 +1,7 @@
 ---
 title: MASM 方言完整化：批次计划与边界（L2/L3）
 adr_id: ADR-0231
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11

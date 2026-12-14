@@ -1,7 +1,7 @@
 ---
 title: P20 第三十批：x87 零操作数隐式形式
 adr_id: ADR-0151
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

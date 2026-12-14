@@ -1,7 +1,7 @@
 ---
 title: 内存操作数缺显式尺寸时的诊断优先级
 adr_id: ADR-0120
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

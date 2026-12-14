@@ -1,7 +1,7 @@
 ---
 title: 最低 CMake 版本升至 3.23
 adr_id: ADR-0216
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

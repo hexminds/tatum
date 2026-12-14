@@ -1,7 +1,7 @@
 ---
 title: P20 第二十七批：AVX10.2 饱和转换与 AVX-512F 无符号转换补码
 adr_id: ADR-0148
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

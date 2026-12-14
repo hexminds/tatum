@@ -1,7 +1,7 @@
 ---
 title: 补齐 VPCLMULQDQ 的 EVEX 128/256 位形式
 adr_id: ADR-0194
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

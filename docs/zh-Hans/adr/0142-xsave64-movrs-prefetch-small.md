@@ -1,7 +1,7 @@
 ---
 title: P20 第二十二批：XSAVE64 遗留与 MOVRS/PREFETCHI 访存小族
 adr_id: ADR-0142
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

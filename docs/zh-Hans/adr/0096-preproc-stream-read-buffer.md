@@ -1,7 +1,7 @@
 ---
 title: 预处理器可切换流式读入与缓冲区扩容
 adr_id: ADR-0096
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

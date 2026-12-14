@@ -1,7 +1,7 @@
 ---
 title: 勘误 Key Locker 宽形式的范围陈述（已实现，不再列为非目标）
 adr_id: ADR-0207
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

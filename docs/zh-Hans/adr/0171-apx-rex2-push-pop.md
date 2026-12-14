@@ -1,7 +1,7 @@
 ---
 title: APX REX2 PUSH/POP 两条补码（ADR-0170 批次二）
 adr_id: ADR-0171
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

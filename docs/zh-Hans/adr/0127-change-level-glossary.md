@@ -1,7 +1,7 @@
 ---
 title: 变更级别术语入表
 adr_id: ADR-0127
-version: 0.3
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

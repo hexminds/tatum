@@ -1,7 +1,7 @@
 ---
 title: 汇编前端 -g DWARF 调试信息（第一阶段：ELF32/ELF64）
 adr_id: ADR-0099
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

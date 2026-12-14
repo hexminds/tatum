@@ -1,7 +1,7 @@
 ---
 title: CpuFeat 能力掩码扩容到 128 位（两个字）
 adr_id: ADR-0125
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

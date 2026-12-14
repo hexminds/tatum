@@ -1,7 +1,7 @@
 ---
 title: P20 第四十五批：空数据声明、空 org 与独立 o16/o32 前缀
 adr_id: ADR-0168
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03

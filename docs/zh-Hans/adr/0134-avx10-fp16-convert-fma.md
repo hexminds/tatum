@@ -1,7 +1,7 @@
 ---
 title: P20 第十四批：AVX512-FP16 向量转换与 FMA 族
 adr_id: ADR-0134
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

@@ -1,7 +1,7 @@
 ---
 title: VEX 遗留移动与 MXCSR 状态族（vmovhlps 等 10 个助记符）
 adr_id: ADR-0123
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

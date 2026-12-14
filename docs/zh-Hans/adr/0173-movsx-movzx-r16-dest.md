@@ -1,7 +1,7 @@
 ---
 title: movsx / movzx 的 r16 目的形式
 adr_id: ADR-0173
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

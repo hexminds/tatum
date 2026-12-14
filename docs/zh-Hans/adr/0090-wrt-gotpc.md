@@ -1,7 +1,7 @@
 ---
 title: NASM ELF wrt ..gotpc 修饰
 adr_id: ADR-0090
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

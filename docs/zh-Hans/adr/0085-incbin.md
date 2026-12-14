@@ -1,7 +1,7 @@
 ---
 title: NASM incbin 读入外部二进制文件
 adr_id: ADR-0085
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

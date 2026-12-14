@@ -1,7 +1,7 @@
 ---
 title: tatum-dbg 条件断点与内存观察点
 adr_id: ADR-0114
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

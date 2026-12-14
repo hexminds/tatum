@@ -1,7 +1,7 @@
 ---
 title: --syntax masm 简化段模型（首批 tiny/small）
 adr_id: ADR-0218
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

@@ -1,7 +1,7 @@
 ---
 title: APX 条件比较与条件测试 ccmp/ctest（map4 SCC 编码）
 adr_id: ADR-0196
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

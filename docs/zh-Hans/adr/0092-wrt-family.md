@@ -1,7 +1,7 @@
 ---
 title: NASM ELF wrt 远端修饰（..gotoff/..got/..plt/..sym）
 adr_id: ADR-0092
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

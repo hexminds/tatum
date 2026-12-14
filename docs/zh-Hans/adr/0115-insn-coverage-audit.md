@@ -1,7 +1,7 @@
 ---
 title: 指令覆盖审计的判据与语料
 adr_id: ADR-0115
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

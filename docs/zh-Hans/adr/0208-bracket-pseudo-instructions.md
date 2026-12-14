@@ -1,7 +1,7 @@
 ---
 title: NASM 方括号伪指令（映射型 7 个）在 --syntax=nasm 下支持
 adr_id: ADR-0208
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

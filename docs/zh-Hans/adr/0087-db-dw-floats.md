@@ -1,7 +1,7 @@
 ---
 title: NASM db/dw 的 8/16 位浮点字面量
 adr_id: ADR-0087
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

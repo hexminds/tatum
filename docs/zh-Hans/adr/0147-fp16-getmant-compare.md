@@ -1,7 +1,7 @@
 ---
 title: P20 第二十六批：AVX-512 FP16 收尾补码（getmant / compare）
 adr_id: ADR-0147
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

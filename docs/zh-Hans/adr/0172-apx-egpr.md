@@ -1,7 +1,7 @@
 ---
 title: APX EGPR R16–R31 接入（ADR-0170 批次三）
 adr_id: ADR-0172
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

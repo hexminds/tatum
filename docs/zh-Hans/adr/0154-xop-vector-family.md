@@ -1,7 +1,7 @@
 ---
 title: P20 第三十三批：XOP 向量族（VFRCZ/VPHADD/VPHSUB/VPROT/VPSHA/VPSHL）
 adr_id: ADR-0154
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

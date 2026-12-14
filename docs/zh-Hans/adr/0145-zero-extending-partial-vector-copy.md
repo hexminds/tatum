@@ -1,7 +1,7 @@
 ---
 title: "P20 第二十四批：零扩展部分向量拷贝"
 adr_id: ADR-0145
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

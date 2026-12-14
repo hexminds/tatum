@@ -1,7 +1,7 @@
 ---
 title: Mach-O %pragma macho subsections_via_symbols 与跳转短形择优的联动
 adr_id: ADR-0094
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

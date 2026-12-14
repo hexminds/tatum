@@ -1,7 +1,7 @@
 ---
 title: 系统/虚拟化/厂商扩展的支持范围
 adr_id: ADR-0202
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

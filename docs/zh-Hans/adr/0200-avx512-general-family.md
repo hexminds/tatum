@@ -1,7 +1,7 @@
 ---
 title: AVX-512 通用族补口（VPCMP/VPTEST/VPERM/BLEND/最值/广播）
 adr_id: ADR-0200
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03

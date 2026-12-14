@@ -1,7 +1,7 @@
 ---
 title: tatum-dbg 的 raw-mode 行编辑器与实时语法高亮
 adr_id: ADR-0104
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

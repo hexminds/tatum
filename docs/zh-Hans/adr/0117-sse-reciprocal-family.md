@@ -1,7 +1,7 @@
 ---
 title: SSE/VEX 近似倒数与倒数平方根补码
 adr_id: ADR-0117
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

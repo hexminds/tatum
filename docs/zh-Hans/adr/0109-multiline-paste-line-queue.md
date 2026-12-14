@@ -1,7 +1,7 @@
 ---
 title: 多行粘贴按行排队，不再合并为一行
 adr_id: ADR-0109
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

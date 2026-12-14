@@ -1,7 +1,7 @@
 ---
 title: APX 批次九：`test`/`imul`/`mul`/`div`/`idiv` 与 `mov cr/dr` 的 REX2 扩面
 adr_id: ADR-0182
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

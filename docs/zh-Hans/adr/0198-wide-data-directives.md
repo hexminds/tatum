@@ -1,7 +1,7 @@
 ---
 title: 宽数据伪指令 dt/do/dy/dz 与保留伪指令 rest/reso/resy/resz
 adr_id: ADR-0198
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03

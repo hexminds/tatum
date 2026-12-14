@@ -1,7 +1,7 @@
 ---
 title: OMF 归档工具 tatum-ar（L2）
 adr_id: ADR-0226
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11

@@ -1,7 +1,7 @@
 ---
 adr_id: ADR-0203
 title: 外部工具缺陷台账移入 docs/external-tools
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

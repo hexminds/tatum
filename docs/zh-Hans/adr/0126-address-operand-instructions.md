@@ -1,7 +1,7 @@
 ---
 title: 操作数即地址的三条指令（umonitor、movdir64b、enqcmd/enqcmds）
 adr_id: ADR-0126
-version: 1.2
+version: 1.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

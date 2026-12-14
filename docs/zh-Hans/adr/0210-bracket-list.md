@@ -1,7 +1,7 @@
 ---
 title: NASM `[list]` 清单开关在 --syntax=nasm 下支持
 adr_id: ADR-0210
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

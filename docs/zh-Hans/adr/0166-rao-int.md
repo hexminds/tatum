@@ -1,7 +1,7 @@
 ---
 title: P20 第四十三批：Intel RAO-INT 指令族
 adr_id: ADR-0166
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

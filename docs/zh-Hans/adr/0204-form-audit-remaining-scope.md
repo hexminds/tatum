@@ -1,7 +1,7 @@
 ---
 adr_id: ADR-0204
 title: 形式级审计剩余 reject 的口径修正
-version: 1.0
+version: 1.1
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03

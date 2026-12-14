@@ -1,7 +1,7 @@
 ---
 title: P20 第三十二批：XOP 编码种类地基与 TBM/LWP 指令族
 adr_id: ADR-0153
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

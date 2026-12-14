@@ -1,7 +1,7 @@
 ---
 title: P20 第十七批：AVX512-BF16 转换与 AVX-NE-CONVERT
 adr_id: ADR-0137
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

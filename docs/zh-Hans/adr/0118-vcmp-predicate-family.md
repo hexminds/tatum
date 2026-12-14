@@ -1,7 +1,7 @@
 ---
 title: vcmp 谓词别名全族（解析式别名入口）
 adr_id: ADR-0118
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

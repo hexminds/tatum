@@ -1,7 +1,7 @@
 ---
 title: P20 第四十一批：AVX-512 EVEX 尾差（审计候选收口）
 adr_id: ADR-0164
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

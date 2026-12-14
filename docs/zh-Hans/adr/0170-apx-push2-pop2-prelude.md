@@ -1,7 +1,7 @@
 ---
 title: APX PUSH2/POP2 族前置方案与首批 EVEX map4 补码
 adr_id: ADR-0170
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

@@ -1,7 +1,7 @@
 ---
 title: 警告分级（-W/-w 选项族与 warning→error 提升）
 adr_id: ADR-0100
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

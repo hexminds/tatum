@@ -1,7 +1,7 @@
 ---
 title: 新增 --syntax masm 独立 MASM 兼容方言（首批）
 adr_id: ADR-0217
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

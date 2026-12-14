@@ -1,7 +1,7 @@
 ---
 title: 系统新指令小族（rdpid/cldemote/movdiri/ptwrite/senduipi/umwait/tpause/lkgs，8 个助记符）
 adr_id: ADR-0124
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

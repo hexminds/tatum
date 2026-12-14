@@ -1,7 +1,7 @@
 ---
 title: AVX-512 整数补口（VNNI、VBMI2、BITALG/VPOPCNTDQ、DQ 位逻辑与 vpermw）
 adr_id: ADR-0129
-version: 1.2
+version: 1.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

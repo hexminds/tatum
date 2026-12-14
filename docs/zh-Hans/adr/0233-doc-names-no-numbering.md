@@ -1,7 +1,7 @@
 ---
 title: 移除基线文档数字编号，改用语义化文档名
 adr_id: ADR-0233
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12

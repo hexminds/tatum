@@ -1,7 +1,7 @@
 ---
 title: 覆盖率引导 fuzz：libFuzzer 的进程内 harness
 adr_id: ADR-0105
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

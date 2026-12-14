@@ -1,7 +1,7 @@
 ---
 title: ASM86 V2.0 兼容档 --compat asm86-v2
 adr_id: ADR-0163
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

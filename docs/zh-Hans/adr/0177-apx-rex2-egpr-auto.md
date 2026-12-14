@@ -1,7 +1,7 @@
 ---
 title: APX 批次四：`{rex2}` 与 EGPR 自动选择（前缀模式与 R2OK 行标志）
 adr_id: ADR-0177
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

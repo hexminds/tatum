@@ -1,7 +1,7 @@
 ---
 title: 清单（-l）的展开链与空字节行增强
 adr_id: ADR-0106
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

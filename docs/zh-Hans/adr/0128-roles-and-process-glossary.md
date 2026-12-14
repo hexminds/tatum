@@ -1,7 +1,7 @@
 ---
 title: 文档角色模型与流程术语表
 adr_id: ADR-0128
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

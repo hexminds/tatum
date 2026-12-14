@@ -1,7 +1,7 @@
 ---
 title: 为 tatum 与 tatum-dbg 增加终端配色与可配置主题
 adr_id: ADR-0103
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

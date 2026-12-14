@@ -1,7 +1,7 @@
 ---
 title: 收窄点的语义与 --number-overflow 两档
 adr_id: ADR-0068
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

@@ -1,7 +1,7 @@
 ---
 title: P20 第四十四批：NASM 别名与 movsxd r32 补口
 adr_id: ADR-0167
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

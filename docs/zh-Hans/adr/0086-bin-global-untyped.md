@@ -1,7 +1,7 @@
 ---
 title: NASM -f bin 下接受无类型 global/extern
 adr_id: ADR-0086
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

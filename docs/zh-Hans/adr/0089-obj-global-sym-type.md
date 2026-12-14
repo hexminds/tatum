@@ -1,7 +1,7 @@
 ---
 title: 对象格式下接受 NASM global sym:function
 adr_id: ADR-0089
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

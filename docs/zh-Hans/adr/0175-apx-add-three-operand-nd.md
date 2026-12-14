@@ -1,7 +1,7 @@
 ---
 title: APX 三操作数 ND 形式（add 批次二：role=4/5 与 NOOPT 行标志）
 adr_id: ADR-0175
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

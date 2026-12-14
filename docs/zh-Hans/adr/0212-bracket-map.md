@@ -1,7 +1,7 @@
 ---
 title: NASM `[map]` 映射文件在 --syntax=nasm 下支持
 adr_id: ADR-0212
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

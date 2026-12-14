@@ -1,7 +1,7 @@
 ---
 title: 补齐 AMD FMA4 无数字助记符（VEX /is4 四操作数）
 adr_id: ADR-0197
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03

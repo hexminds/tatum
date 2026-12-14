@@ -1,7 +1,7 @@
 ---
 title: P20 第四十六批：URDMSR/UWRMSR 与 AVX512BMM VBITREV
 adr_id: ADR-0169
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

@@ -1,7 +1,7 @@
 ---
 title: APX 批次十三：push/pop 段寄存器（fs/gs）的 REX2 支持
 adr_id: ADR-0186
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

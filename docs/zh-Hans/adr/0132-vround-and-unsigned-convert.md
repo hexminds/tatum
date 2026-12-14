@@ -1,7 +1,7 @@
 ---
 title: P20 第十二批补口：VEX 修约（vroundss/sd、vroundps/pd）与 EVEX 无符号转换（vcvt{t,}{ss,sd}2usi）
 adr_id: ADR-0132
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

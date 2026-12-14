@@ -1,7 +1,7 @@
 ---
 title: `push imm` 的显式操作数尺寸（word/dword/qword）
 adr_id: ADR-0214
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

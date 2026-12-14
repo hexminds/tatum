@@ -1,7 +1,7 @@
 ---
 title: 诊断位置的源映射（把 lang 阶段的行号换成源行）
 adr_id: ADR-0095
-version: 1.4
+version: 1.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

@@ -1,7 +1,7 @@
 ---
 title: 文档索引架构治理（L3 结构改进）
 adr_id: ADR-0232
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

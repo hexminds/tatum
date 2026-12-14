@@ -1,7 +1,7 @@
 ---
 title: NASM 方括号内段超越 `[es:di]`
 adr_id: ADR-0084
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

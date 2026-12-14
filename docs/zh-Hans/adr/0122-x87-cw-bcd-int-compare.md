@@ -1,7 +1,7 @@
 ---
 title: x87 控制字与 BCD/整数比较族（含 WAIT 前缀序与 m80 类型词）
 adr_id: ADR-0122
-version: 1.3
+version: 1.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

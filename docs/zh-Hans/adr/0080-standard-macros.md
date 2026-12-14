@@ -1,7 +1,7 @@
 ---
 title: 标准宏（`__?…?__` 内置宏族、`struc NAME, base`、`alignb`、`sectalign`）
 adr_id: ADR-0080
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

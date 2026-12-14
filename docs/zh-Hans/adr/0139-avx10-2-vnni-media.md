@@ -1,7 +1,7 @@
 ---
 title: P20 第十九批：AVX10.2 整数 VNNI 与媒体指令
 adr_id: ADR-0139
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

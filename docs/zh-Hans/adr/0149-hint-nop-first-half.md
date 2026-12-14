@@ -1,7 +1,7 @@
 ---
 title: P20 第二十八批：HINT_NOP 保留 NOP 族补口（hint_nop1～hint_nop20）
 adr_id: ADR-0149
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

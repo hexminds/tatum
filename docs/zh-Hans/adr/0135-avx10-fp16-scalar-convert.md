@@ -1,7 +1,7 @@
 ---
 title: P20 第十五批：AVX512-FP16 标量转换
 adr_id: ADR-0135
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

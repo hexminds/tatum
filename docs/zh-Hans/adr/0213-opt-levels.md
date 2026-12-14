@@ -1,7 +1,7 @@
 ---
 title: NASM -O0/-O1 编码档次（三档择优模型）
 adr_id: ADR-0213
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

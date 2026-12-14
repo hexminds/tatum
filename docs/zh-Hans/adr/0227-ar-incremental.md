@@ -1,7 +1,7 @@
 ---
 title: tatum-ar 增量操作：r 合并与 d 删除（L2）
 adr_id: ADR-0227
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-11

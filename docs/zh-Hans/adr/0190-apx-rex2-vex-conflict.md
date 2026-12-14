@@ -1,7 +1,7 @@
 ---
 title: APX 批次十七：`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突诊断（关闭留白）
 adr_id: ADR-0190
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

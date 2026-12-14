@@ -1,7 +1,7 @@
 ---
 title: tatum-link 32 位三格式链接（PE32 / ELF32 / Mach-O 32）（L2）
 adr_id: ADR-0222
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

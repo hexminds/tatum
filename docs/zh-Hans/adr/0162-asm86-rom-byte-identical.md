@@ -1,7 +1,7 @@
 ---
 title: 原生编译 IBM 5150 BIOS：--syntax asm86、绝对段 ROM 映像与 ASM86 兼容编码
 adr_id: ADR-0162
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

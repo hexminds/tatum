@@ -1,7 +1,7 @@
 ---
 title: P20 第十八批：AVX10.2 浮点非转换专用项
 adr_id: ADR-0138
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

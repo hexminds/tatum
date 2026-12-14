@@ -1,7 +1,7 @@
 ---
 title: NASM `[absolute]` 绝对空间在 --syntax=nasm 下支持（常量式实现）
 adr_id: ADR-0209
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

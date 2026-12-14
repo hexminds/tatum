@@ -1,7 +1,7 @@
 ---
 title: APX 批次十五：8/16 位 EGPR 名字（r16w–r31w、r16b–r31b）
 adr_id: ADR-0188
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

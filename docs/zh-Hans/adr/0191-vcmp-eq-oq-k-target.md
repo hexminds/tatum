@@ -1,7 +1,7 @@
 ---
 title: NASM 方言：`vcmpeq_oq*` 的 k 目标形式（关闭接受缺口）
 adr_id: ADR-0191
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

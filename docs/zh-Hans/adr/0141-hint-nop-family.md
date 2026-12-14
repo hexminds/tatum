@@ -1,7 +1,7 @@
 ---
 title: P20 第二十一批：HINT_NOP 保留多字节 NOP 族
 adr_id: ADR-0141
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

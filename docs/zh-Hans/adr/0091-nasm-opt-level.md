@@ -1,7 +1,7 @@
 ---
 title: NASM -O 优化级别开关
 adr_id: ADR-0091
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

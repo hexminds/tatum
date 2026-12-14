@@ -1,7 +1,7 @@
 ---
 title: P20 第三十九批：Intel AMX-COMPLEX 与 AMX-TF32
 adr_id: ADR-0160
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

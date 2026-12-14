@@ -1,7 +1,7 @@
 ---
 title: 宪章能力表现状校准与反汇编非目标修正（L3）
 adr_id: ADR-0228
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

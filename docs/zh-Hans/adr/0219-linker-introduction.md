@@ -1,7 +1,7 @@
 ---
 title: 引入 tatum-link 链接器（L3）
 adr_id: ADR-0219
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

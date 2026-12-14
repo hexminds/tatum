@@ -1,7 +1,7 @@
 ---
 title: P20 第十六批：AVX10.1/10.2 FP16/FP8 转换扩展
 adr_id: ADR-0136
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

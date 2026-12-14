@@ -1,7 +1,7 @@
 ---
 title: "P20 前置决策：NASM {vex} 语句前缀"
 adr_id: ADR-0143
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

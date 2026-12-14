@@ -1,7 +1,7 @@
 ---
 title: APX 批次八：传统 `push`/`pop` 的 REX2 扩面
 adr_id: ADR-0181
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

@@ -1,7 +1,7 @@
 ---
 title: P20 第二十九批：掩码 VMOVW 加载形式
 adr_id: ADR-0150
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

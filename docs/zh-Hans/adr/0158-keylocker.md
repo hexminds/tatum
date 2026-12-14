@@ -1,7 +1,7 @@
 ---
 title: P20 第三十七批：Intel Key Locker（kl/aeskle/widekl）
 adr_id: ADR-0158
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

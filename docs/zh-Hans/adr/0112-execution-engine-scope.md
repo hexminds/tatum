@@ -1,7 +1,7 @@
 ---
 title: 界定机器码执行引擎的范围与启动条件
 adr_id: ADR-0112
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13

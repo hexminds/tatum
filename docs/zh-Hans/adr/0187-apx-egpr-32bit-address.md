@@ -1,7 +1,7 @@
 ---
 title: APX 批次十四：32 位 EGPR 地址（r16d–r31d 与 0x67）
 adr_id: ADR-0187
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

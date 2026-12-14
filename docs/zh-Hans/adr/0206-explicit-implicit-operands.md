@@ -1,7 +1,7 @@
 ---
 adr_id: ADR-0206
 title: 显式写出隐式操作数的 24 条形式（blendv/mwait 族）
-version: 1.0
+version: 1.1
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03

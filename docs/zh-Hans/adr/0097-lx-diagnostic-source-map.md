@@ -1,7 +1,7 @@
 ---
 title: 让词法诊断报源坐标（补 ADR-0095 的 LX… gap）
 adr_id: ADR-0097
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

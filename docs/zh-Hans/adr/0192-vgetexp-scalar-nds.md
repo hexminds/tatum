@@ -1,7 +1,7 @@
 ---
 title: 标量 `vgetexpss`/`vgetexpsd` 改为 SDM 的三操作数 NDS
 adr_id: ADR-0192
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

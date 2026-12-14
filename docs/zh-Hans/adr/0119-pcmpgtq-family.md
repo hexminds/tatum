@@ -1,7 +1,7 @@
 ---
 title: pcmpgtq 全族（SSE4.2 与 VEX）补码
 adr_id: ADR-0119
-version: 1.1
+version: 1.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

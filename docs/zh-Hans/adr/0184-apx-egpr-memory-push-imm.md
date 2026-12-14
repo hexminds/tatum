@@ -1,7 +1,7 @@
 ---
 title: APX 批次十一：EGPR 内存基址/变址与 push 立即数
 adr_id: ADR-0184
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02

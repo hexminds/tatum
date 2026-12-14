@@ -1,7 +1,7 @@
 ---
 title: tatum-dbg 调试命令集扩展（内存、断点、标志位）
 adr_id: ADR-0113
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

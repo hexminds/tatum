@@ -1,7 +1,7 @@
 ---
 title: `push imm` 的操作数尺寸表达与反汇编往返
 adr_id: ADR-0215
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10

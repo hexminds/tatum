@@ -1,7 +1,7 @@
 ---
 title: 宏体诊断补宏定义处附注（补 ADR-0095 的 D5 gap）
 adr_id: ADR-0098
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01

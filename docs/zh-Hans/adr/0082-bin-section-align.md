@@ -1,7 +1,7 @@
 ---
 title: `-f bin` 多节按 NASM 对齐拼接
 adr_id: ADR-0082
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-01
