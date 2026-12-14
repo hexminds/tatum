@@ -33,9 +33,9 @@ ADR-0219 D5 第 5 阶段要求在 16 位目标格式落地后输出 MZ EXE 与 `
   位 writer 由 ADR-0224 扩展，链接器读入仍受本 ADR 约束。
   32 位 OMF 的读入与 PE32 输出由 ADR-0225 另行扩展，16 位路径不变。
 - 记录：`THEADR(0x80)`、`LNAMES(0x96)`、`SEGDEF(0x98)`、
-  `GRPDEF(0x9A)`、`EXTDEF(0x8C)`、`PUBDEF(0x90)`、`LEDATA(0xA0)`、
-  `LIDATA(0xA2)`、`FIXUPP(0x9C)`、`MODEND(0x8A)`；忽略 `COMENT(0x88)`
-  等非语义记录。
+  `GRPDEF(0x9A)`、`EXTDEF(0x8C)`、`PUBDEF(0x90)`、
+  `LEDATA(0xA0)`、`LIDATA(0xA2)`、`FIXUPP(0x9C)`、
+  `MODEND(0x8A)`；忽略 `COMENT(0x88)` 等非语义记录。
 - 批次 2 前不支持 `GRPDEF`；批次 3 支持（D9）；批次 5 支持 `COMDEF`（D11）；
   批次 6 在唯一组时把公共符号并入该组（D12）；批次 7 支持 16 位 `LIDATA` 读写（D13）；
   批次 8 支持读取 Microsoft Library 归档（D14）。

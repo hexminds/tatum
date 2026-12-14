@@ -25,13 +25,13 @@ APX 条件族里，`ccmp<cc>`（条件比较）与 `ctest<cc>`（条件测试）
 是尚未实现的一族。它们把 4 位的条件码（SCC）与 4 位的默认标志值（DFV）
 都塞进 EVEX 前缀，字节布局与普通的 APX map4 形式不同：
 
-- XED `apx-evex-enc.txt:66-69`：`APX_CC_EVEX_BYTE3_ENC()`，byte3 =
-  `0b000 d ssss`，`d` 是 ND，`ssss` 是 SCC。
+- XED `apx-evex-enc.txt:66-69`：`APX_CC_EVEX_BYTE3_ENC()`，
+  byte3 = `0b000 d ssss`，`d` 是 ND，`ssss` 是 SCC。
 - XED `apx-evex-dec.txt:46-70`：
   `DFV_PARSER()` 把 `VEXDEST3/210` 直接映射为 DFV（0..15，位序 OF,SF,ZF,CF）；
   `EVAPX_SCC_DFV()` 清掉 aaa/V4/NF/BCRC 后按 SCC 解释 byte3。
-- XED `apx-f-isa.xed.txt` 的 `CCMPB` / `CTESTNZ` 模式串是
-  `MAP4`、`SCC2`/`SCC5`、`VL128`、`mode64`。
+- XED `apx-f-isa.xed.txt` 的 `CCMPB` / `CTESTNZ` 模式串是 `MAP4`、
+  `SCC2`/`SCC5`、`VL128`、`mode64`。
 - NASM 3.02 `x86/insns.dat:963-970` 同样用 `evex.scc.dfv.l0.m4`。
 
 > **纠正一处既有记录**：`docs/comparison/intelxed-crosscheck-2026-12.md`

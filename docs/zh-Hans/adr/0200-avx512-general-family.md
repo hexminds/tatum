@@ -47,9 +47,9 @@ source_of_truth: false
 - `vpcmp*`：`k,vzx,vzx/mvzx,imm8`（`.TFV`）；`d/ud` 加
   `k,vzx,m32bcst,imm8`（`.T4`），`q/uq` 加 `m64bcst`（`.T8`）。
 - `vptestm{b,w}`、`vptestnm{b,w}` 无广播；`vptestnmd/mq` 各加广播行。
-- `vpermb`、`vpermi2b/w`、`vpermt2b/w`、`vblendm*`、`vpblendm*`、
-  `vpabsq`、`vpmin/max{s,u}q`、`vpshufbitqmb`、`vpandnd` 用 `vzx`
-  形式加 SDM 允许的广播行。
+- `vpermb`、`vpermi2b/w`、`vpermt2b/w`、`vblendm*`、
+  `vpblendm*`、`vpabsq`、`vpmin/max{s,u}q`、
+  `vpshufbitqmb`、`vpandnd` 用 `vzx` 形式加 SDM 允许的广播行。
 - `vshuff32x4/64x2` 只有 256/512 位：
   用显式 `ymm`/`zmm` 两档，不写 `vzx`，避免多收 128 位。
 - `vbroadcastf32x2/f64x2/i32x2/i64x2/f32x4/i32x4`

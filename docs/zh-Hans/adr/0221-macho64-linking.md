@@ -84,11 +84,11 @@ ADR-0219 已授权 `tatum-link` 分五阶段落地，第 1 阶段（TC-308）
 - 每个导入在 `__TEXT,__stubs` 生成 6 字节 `FF 25 disp32` 桩，
   指向 `__DATA,__got` 的 8 字节槽；采用**立即绑定**，
   `__got` 槽由 dyld 在加载时写为真实地址。
-- 发 `LC_LOAD_DYLIB`（libSystem）与 `LC_DYLD_INFO_ONLY` 的 bind
-  opcodes：`SET_DYLIB_ORDINAL_IMM`、`SET_SYMBOL_TRAILING_FLAGS_IMM`、
-  `SET_TYPE_IMM(BIND_TYPE_POINTER)`、`SET_SEGMENT_AND_OFFSET_ULEB`
-  （`__DATA,__got` 槽）、`DO_BIND`、`DONE`；lazy bind、weak bind 与
-  export trie 不写。
+- 发 `LC_LOAD_DYLIB`（libSystem）与 `LC_DYLD_INFO_ONLY` 的 bind opcodes：
+  `SET_DYLIB_ORDINAL_IMM`、`SET_SYMBOL_TRAILING_FLAGS_IMM`、
+  `SET_TYPE_IMM(BIND_TYPE_POINTER)`、
+  `SET_SEGMENT_AND_OFFSET_ULEB`（`__DATA,__got` 槽）、
+  `DO_BIND`、`DONE`；lazy bind、weak bind 与 export trie 不写。
 - `__LINKEDIT` 保存 bind opcodes 与代码签名；
   节与段的文件偏移按页对齐，地址与文件偏移同余。
 

@@ -124,8 +124,8 @@ SDM 的 `VGETEXPSS` 是 `xmm1, xmm2, xmm3/m32`、
 - 现状：`tools/insns.dat` 的 `vgetexpss`/`vgetexpsd` 两行、
   `tools/xref_access.dat` 的对应两条、
   `tests/unit/test_lang_asm.c` 的 TC-048 用例。
-- 取证：NASM 3.02 `-f bin`（`temp/tc255/*.asm`，不入库）与 iced-x86
-  1.22 回读，字节见 §1、§2。
+- 取证：NASM 3.02 `-f bin`（`temp/tc255/*.asm`，
+  不入库）与 iced-x86 1.22 回读，字节见 §1、§2。
 - 关闭对象：ADR-0146 D4 的「旧 `vgetexpss`/`vgetexpsd` 的两操作数口径与字节不动」、
   `comparison/nasm-gap-analysis` §7 的对应行、
   `development-status.md` 未完成事项中的「标量两操作数口径」行。

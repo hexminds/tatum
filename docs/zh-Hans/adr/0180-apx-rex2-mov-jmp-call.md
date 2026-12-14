@@ -63,9 +63,14 @@ source_of_truth: false
 
 **D3 — 反汇编补两处，通用 REX2 解码不改。**
 1. `/o` 操作码寄存器的 bit4 目前只从 `rex_b()` 取（bit3），
-   `D5 10 B8 …` 会被解成 `rax`；改为 `(opc & 7) | rex_b() |
-   (rex2 ? payload & 0x10 : 0)`。
-2. `idz` 零扩展形式（`B8+rd id`：W=0、64 位目的、值 0..0xFFFFFFFF）在 REX2 下允许解码：`imm_len(10) = 4`；`f->imm == 10` 且 `c->rex2` 时跳过 `width_ok(8)`，改判「无 `0x66` 且无 `REX.W`」，文本用 64 位寄存器名（EGPR 只注册了 `r16`–`r31` 的 r64 名字）。重编落回同一条 `idz` 行，字节不变。非 REX2 的 `B8` 仍由 `gpr32,imm` 行先命中，`mov eax, 1` 的既有输出不变。
+   `D5 10 B8 …` 会被解成 `rax`；
+   改为 `(opc & 7) | rex_b() |(rex2 ? payload & 0x10 : 0)`。
+2. `idz` 零扩展形式（`B8+rd id`：W=0、64 位目的、值 0..0xFFFFFFFF）
+   在 REX2 下允许解码：`imm_len(10) = 4`；
+   `f->imm == 10` 且 `c->rex2` 时跳过 `width_ok(8)`，
+   改判「无 `0x66` 且无 `REX.W`」，文本用 64 位寄存器名（EGPR 只注册了
+   `r16`–`r31` 的 r64 名字）。重编落回同一条 `idz` 行，字节不变。
+   非 REX2 的 `B8` 仍由 `gpr32,imm` 行先命中，`mov eax, 1` 的既有输出不变。
 
 **D4 — 诊断零新增。** `mov rax, [r16]` 仍 `AS264`（EGPR 作内存基址/变址留白）；
 `mov r16, ds`、`mov ds, r16` 分别报 `AS106`/`AS105`（操作数形状类；

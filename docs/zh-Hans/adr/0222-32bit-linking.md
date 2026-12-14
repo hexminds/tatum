@@ -36,9 +36,9 @@ ADR-0219 D5 第 4 阶段要求补齐 32 位三格式。
 
 ### D2 PE32（COFF i386 → PE32）
 
-- 输入：`IMAGE_FILE_MACHINE_I386`（`0x014C`）COFF 对象；重定位接受
-  `DIR32`（`0x0006`）、`DIR32NB`（`0x0007`）、`REL32`（`0x0014`）、
-  `SECTION`（`0x000A`）、`SECREL`（`0x000B`）。
+- 输入：`IMAGE_FILE_MACHINE_I386`（`0x014C`）COFF 对象；
+  重定位接受 `DIR32`（`0x0006`）、`DIR32NB`（`0x0007`）、
+  `REL32`（`0x0014`）、`SECTION`（`0x000A`）、`SECREL`（`0x000B`）。
 - 输出：PE32 可选头 magic `0x10B`、可选头 `0xE0`、`BaseOfData`、
   32 位 `ImageBase`、数据目录从 `+96` 开始；默认基址 `0x400000`。
 - 导入：ILT/IAT 槽与终止项均 4 字节；`hint/name` RVA 按 4 字节写；

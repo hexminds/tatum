@@ -82,10 +82,10 @@ ELF64 ET_REL 链接为 Linux x86-64 可执行文件，并按 D4 的要求接入�
 - 采用**立即绑定**：`.dynamic` 写入 `DT_FLAGS = DF_BIND_NOW` 与 `DT_BIND_NOW`，
   不实现惰性绑定的 `PLT0` 与 `GOT[1]/GOT[2]` 协议；
   `.got.plt` 仍保留 3 个保留槽，`DT_PLTGOT` 指向其首地址。
-- `.dynamic` 条目：`DT_NEEDED`、`DT_STRTAB`、`DT_SYMTAB`、`DT_STRSZ`、
-  `DT_SYMENT`、`DT_JMPREL`、`DT_PLTRELSZ`、`DT_PLTREL = DT_RELA`、
-  `DT_PLTGOT`、`DT_FLAGS`、`DT_BIND_NOW`，`DT_NULL` 结束；
-  `.rela.dyn` 为空时不写 `DT_RELA`/`DT_RELASZ`。
+- `.dynamic` 条目：`DT_NEEDED`、`DT_STRTAB`、`DT_SYMTAB`、
+  `DT_STRSZ`、`DT_SYMENT`、`DT_JMPREL`、`DT_PLTRELSZ`、
+  `DT_PLTREL = DT_RELA`、`DT_PLTGOT`、`DT_FLAGS`、`DT_BIND_NOW`，
+  `DT_NULL` 结束；`.rela.dyn` 为空时不写 `DT_RELA`/`DT_RELASZ`。
 - 不生成 `DT_HASH`/`DT_GNU_HASH`：可执行文件不导出符号供他人查找，
   加载器处理 `JUMP_SLOT` 按索引取符号，不需要哈希表。
 - `DT_NEEDED` 使用解析后的库文件名（如 `libc.so.6`），

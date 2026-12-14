@@ -24,8 +24,8 @@ source_of_truth: false
 批次七（ADR-0180 D5）把 `M0=1` 的 0F 映射 REX2 与
 `test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr` 列为留白。现状：
 
-- `{rex2} test rax, rbx`、`{rex2} imul rax, rbx`、`{rex2} mul rax` 等
-  报 `AS267`；`test rax, r16`、`imul rax, r16`、`mul r16` 报 `AS269`；
+- `{rex2} test rax, rbx`、`{rex2} imul rax, rbx`、`{rex2} mul rax` 等报 `AS267`；
+  `test rax, r16`、`imul rax, r16`、`mul r16` 报 `AS269`；
 - `{rex2} mov cr0, rax` 报 `AS105`（`mov` 虽已有 `r2ok` 行，但 `cr/dr`
   行未标）；
 - 反汇编 `parse_rex2()` 明确拒绝 `payload & 0x80`（M0=1），

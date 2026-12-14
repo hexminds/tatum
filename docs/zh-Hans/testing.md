@@ -379,8 +379,8 @@ DFA 数据源的一致性：在临时目录用 `tools/lexer-dfa.json` 重新生�
 `docs/syntax-v0.1.md` §2.5 的 AUTOGEN 区域逐字节一致；
 未知字符类、缺少见证、孤立状态等非法数据必须被干净拒绝。
 
-`lexer_dfa_diff`（[diff_lexer_dfa.py](..
-/tests/lexer_diff/diff_lexer_dfa.py)）
+`lexer_dfa_diff`
+（[diff_lexer_dfa.py](.. /tests/lexer_diff/diff_lexer_dfa.py)）
 是**语料差分测试**：对语料中每条见证输入（覆盖 DFA 全部转移边与错误路径），
 真 `tatum --frontend=lang --dump-tokens`
 的输出必须与 `lexer-dfa.js` 的 δ 解释器输出逐字节一致（含记号行列与诊断文案），
@@ -466,8 +466,8 @@ ADR-0107 §8.2）。因此「fuzz 零发现」
 的准确含义是**那轮没有崩溃、没有越界读写、没有 UAF**，
 **不含内存泄漏**；Linux / macOS 的 fuzz 树未在本机验证。
 
-`diag_codes_check`（[gen_diag_c
-odes.py](../tests/gen_diag_codes.py)）
+`diag_codes_check`
+（[gen_diag_c odes.py](../tests/gen_diag_codes.py)）
 校验诊断错误码表与源码的一致性（ADR-0056 D6）。
 单一数据源是 `src/diag_codes.def`（每行
 `DIAG_CODE(码, 级别, 描述)`），

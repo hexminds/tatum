@@ -14,8 +14,8 @@ source_of_truth: false
   开工」，授权范围 = 本 ADR D1–D8 与 TC-239 的设计方案）
 - **日期**：2026-12-02
 - **影响范围（确认后）**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
-  `src/lang_insn_tables.h`（重生成）、`src/lang_asm.c`、`src/lang_disasm.c`、
-  `src/diag_codes.def`、`tests/`、`docs/`
+  `src/lang_insn_tables.h`（重生成）、`src/lang_asm.c`、
+  `src/lang_disasm.c`、`src/diag_codes.def`、`tests/`、`docs/`
 - **相关**：ADR-0174（APX `add` 首批与批次划分 D7）、ADR-0175（批次二与 §6）、
   ADR-0176（批次三与 §6）、ADR-0172（EGPR 与 REX2 payload）、
   ADR-0171（REX2 kind=12）、ADR-0054（取证层级）、ADR-0002/0003（行序与生成物）
@@ -109,9 +109,12 @@ NASM 对 `add rax, r16` 也给 `D5 48 01 C0`。按 ADR-0002（行序即语义）
 
 **D4 — 形式选择规则。**
 - `enc_rex2`：只允许 `r2ok` 且 `nops` 匹配的形式；无此类形式报新诊断。
-- 出现 EGPR（GPR 操作数 `code >= 16`）且未显式 `{evex}`/`{nf}`：跳过所有「非 EVEX 且非 `r2ok`」的形式，让同签名的 `r2ok` 传统行接住；EVEX 三操作数形式仍可命中（EGPR 走 map4 的 P0/P2 扩展位）。
+- 出现 EGPR（GPR 操作数 `code >= 16`）且未显式 `{evex}`/`{nf}`：
+  跳过所有「非 EVEX 且非 `r2ok`」的形式，让同签名的 `r2ok` 传统行接住；
+  EVEX 三操作数形式仍可命中（EGPR 走 map4 的 P0/P2 扩展位）。
 - 无装饰符、无 EGPR：行为与字节完全不变（`add rax, rbx` 仍 `48 01 D8`）。
-- 装饰符过滤后若存在同个数但无可用形式，必须显式报错，不能落到 `expect_nops` 的静默零字节路径（BUG-021 同类）。
+- 装饰符过滤后若存在同个数但无可用形式，必须显式报错，
+  不能落到 `expect_nops` 的静默零字节路径（BUG-021 同类）。
 
 **D5 — 编码：REX 换成 D5 payload。** `emit_gpr_form()` 在
 `enc_rex2 || 有 EGPR` 时：
@@ -122,14 +125,18 @@ NASM 对 `add rax, r16` 也给 `D5 48 01 C0`。按 ADR-0002（行序即语义）
 5. EGPR 只支持 `width == 8`（`regs.dat` 只注册 r16–r31 的 r64 名字）。
 
 **D6 — 反汇编按通用 REX2 解码，且只认 `r2ok` 形式。**
-- `parse_rex2()` 从「仅 08/09/18/19 + 50–5F」扩到通用 payload：合成
-  `c->rex = 0x40 | W/R3/X3/B3`，`c->ext4_r/ext4_x` 承载 R4/B4，沿用既有
-  `decode_modrm()`；本批只接受 `M0 == 0`（0F 映射留白）。
-- 桶分类：通用 REX2 走 class 0（传统桶）；操作码 `50–5F` 且 payload `W=1`、其余扩展位为 0 时走 class 4（`pushp`/`popp` 的 kind 12）。
-- 候选过滤：REX2 下只有 `r2ok` 形式与 kind 12 可参与；内存操作数若带 `B4/X4`（EGPR 基址/变址）直接退 `db`，不发不可重编文本。
-- 渲染：`render_reg_or_mem()` 在 `c->rex2` 时走 `render_reg_apx()`；kind 4 的 REX2 文本**恒带 `{rex2} ` 前缀**（即使操作数全是 r0–r15），保证重编字节不变；kind 12 的 `pushp`/`popp` 不加装饰符（语义本身即 REX2）。
-- `render_kind12()` 追加 payload 形状校验，避免把 `D5 00 50`（REX2
-  `push rax`）误渲染成 `pushp`。
+- `parse_rex2()` 从「仅 08/09/18/19 + 50–5F」扩到通用 payload：
+  合成 `c->rex = 0x40 | W/R3/X3/B3`，`c->ext4_r/ext4_x` 承载 R4/B4，
+  沿用既有 `decode_modrm()`；本批只接受 `M0 == 0`（0F 映射留白）。
+- 桶分类：通用 REX2 走 class 0（传统桶）；操作码 `50–5F` 且 payload `W=1`、
+  其余扩展位为 0 时走 class 4（`pushp`/`popp` 的 kind 12）。
+- 候选过滤：REX2 下只有 `r2ok` 形式与 kind 12 可参与；
+  内存操作数若带 `B4/X4`（EGPR 基址/变址）直接退 `db`，不发不可重编文本。
+- 渲染：`render_reg_or_mem()` 在 `c->rex2` 时走 `render_reg_apx()`；
+  kind 4 的 REX2 文本**恒带 `{rex2} ` 前缀**（即使操作数全是 r0–r15），
+  保证重编字节不变；kind 12 的 `pushp`/`popp` 不加装饰符（语义本身即 REX2）。
+- `render_kind12()` 追加 payload 形状校验，
+  避免把 `D5 00 50`（REX2 `push rax`）误渲染成 `pushp`。
 
 **D7 — 非 `add` 的 EGPR 一律报错，不再静默截断。** `mov rax, r16`、
 `push r16`、`jmp r16` 等未标 `R2OK` 的形式收到 GPR
@@ -138,8 +145,10 @@ NASM 对 `add rax, r16` 也给 `D5 48 01 C0`。按 ADR-0002（行序即语义）
 `add rax, r16` 自动走 REX2（D4/D5），是唯一新增的 EGPR 正例。
 
 **D8 — 诊断与留白。**
-- 新增 4 个诊断码：`{rex2}` 无对应形式、`{rex2}` 与 `{evex}`/`{nf}` 冲突、`{rex2}` 非 64 位模式、EGPR 无 REX2 形式（编号按 `AS267` 起顺延）。
-- 留白：M0/0F 映射的 REX2、EGPR 作内存基址/变址（仍 `AS264`）、`mov`/`push`/`jmp` 等族的 REX2、`{rex2}` 与 `{vex}` 的组合语义。
+- 新增 4 个诊断码：`{rex2}` 无对应形式、`{rex2}` 与 `{evex}`/`{nf}` 冲突、
+  `{rex2}` 非 64 位模式、EGPR 无 REX2 形式（编号按 `AS267` 起顺延）。
+- 留白：M0/0F 映射的 REX2、EGPR 作内存基址/变址（仍 `AS264`）、
+  `mov`/`push`/`jmp` 等族的 REX2、`{rex2}` 与 `{vex}` 的组合语义。
 
 ## 4. 被否决的方案与理由
 
@@ -179,8 +188,8 @@ NASM 对 `add rax, r16` 也给 `D5 48 01 C0`。按 ADR-0002（行序即语义）
 - **往返**：`D5 08 01 D8` ⇄ `{rex2} add rax, rbx`、
   `D5 48 01 C0` ⇄ `{rex2} add rax, r16`、
   `66 D5 00 05 34 12` ⇄ `{rex2} add ax, 0x1234`、
-  `D5 08 83 C1 7F` ⇄ `{rex2} add rcx, 0x7f`，重编字节一致；
-  `D5 00 50` / `D5 88 AF C3` 仍退 `db`。
+  `D5 08 83 C1 7F` ⇄ `{rex2} add rcx, 0x7f`，
+  重编字节一致；`D5 00 50` / `D5 88 AF C3` 仍退 `db`。
 - **门禁**：生成器 `--check`、`check_insn_tables.py`、
   审计 `--check`（形式数不变）、Debug/Release 全量 CTest、
   0 warning、三判据不退化、文档门禁与 `git diff --check`。

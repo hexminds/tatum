@@ -11,11 +11,18 @@ source_of_truth: false
 
 # 新增指令开发指南
 
-> **性质**：操作手册，不替代强制规范。与 [`AGENTS.md`](../AGENTS.md) 冲突时，以 [`AGENTS.md`](../AGENTS.md) 为准。
+> **性质**：操作手册，不替代强制规范。与 [`AGENTS.md`](../AGENTS.md) 冲突时，
+> 以 [`AGENTS.md`](../AGENTS.md) 为准。
 >
-> **适用范围**：向 `tools/insns.dat` 新增或修改 x86 指令形式，包括纯数据行、新操作数类型词、新编码种类；也适用于寄存器表与扩展键的相关改动。
+> **适用范围**：向 `tools/insns.dat` 新增或修改 x86 指令形式，
+> 包括纯数据行、新操作数类型词、新编码种类；
+> 也适用于寄存器表与扩展键的相关改动。
 >
-> **相关文档**：[`docs/design-insn-tables.md`](design-insn-tables.md)（三层边界与批次技术记录）、[`docs/testing.md`](testing.md)（测试策略）、[`docs/syntax-v0.1.md`](syntax-v0.1.md) §9（用户可见行为）、[`docs/development-status.md`](development-status.md)（当前数字与未完成事项）。
+> **相关文档**：[`docs/design-insn-tables.md`](design-insn-tables.md)
+> （三层边界与批次技术记录）、[`docs/testing.md`](testing.md)（测试策略）、
+> [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9（用户可见行为）、
+> [`docs/development-status.md`](development-status.md)
+> （当前数字与未完成事项）。
 
 ## 读者与阅读路径
 
@@ -280,7 +287,8 @@ EVEX 常用组合：
 
 1. **VEX 优先**：xmm/ymm 无装饰符时，
    NASM 与 Tatum 都优先选 VEX；要测 EVEX，必须加 `{k}` 等装饰符。
-2. **扩展归属反直觉**：EVEX 的 `vandps/pd`、`vandnps/pd`、`vorps/pd`、`vxorps/pd` 属 avx512dq，不是 avx512f。
+2. **扩展归属反直觉**：EVEX 的 `vandps/pd`、`vandnps/pd`、
+   `vorps/pd`、`vxorps/pd` 属 avx512dq，不是 avx512f。
 3. **元素宽度决定扩展**：`vpunpckl/h dq/qdq` 处理 dword/qword，
    属 avx512f；只有 bw/wd 属 avx512bw。
 4. **元组名混淆**：extract/insert f64x2 的 NASM `t2` 是 16 字节，

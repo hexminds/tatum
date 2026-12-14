@@ -24,8 +24,8 @@ source_of_truth: false
 批次五收口后，APX 的 NF/EVEX 数据行只覆盖 `add` 与
 `arith`（`or`/`and`/`sub`/`xor`/`adc`/`sbb`）。一元与移位族仍只有传统编码：
 
-- `inc {evex} rax`、`neg {evex} rax`、`not {evex} rax`、`shl {evex} rax, 1`
-  均报 `AS266`；
+- `inc {evex} rax`、`neg {evex} rax`、
+  `not {evex} rax`、`shl {evex} rax, 1` 均报 `AS266`；
 - `inc {nf} rax`、`neg {nf} rax`、`shl {nf} rax, 1` 同样报 `AS266`；
 - `test {evex} rax, rbx` 也报 `AS266`，但 NASM 3.02 同样拒绝。
 
@@ -67,8 +67,8 @@ source_of_truth: false
 | `inc {evex} r16` | `62 fc fc 08 ff c0` | EGPR |
 | `inc {evex} spl` | `62 f4 7c 08 fe c4` | low8 |
 
-**移位族**（`/N`：`rol`=0、`ror`=1、`rcl`=2、`rcr`=3、`shl`/`sal`=4、
-`shr`=5、`sar`=7）
+**移位族**（`/N`：`rol`=0、`ror`=1、`rcl`=2、
+`rcr`=3、`shl`/`sal`=4、`shr`=5、`sar`=7）
 
 | 源码 | NASM 3.02 | 形状 |
 | --- | --- | --- |
@@ -119,15 +119,16 @@ source_of_truth: false
 `imul`/`mul`/`div`/`idiv` 也不在本批（见 D9）。
 
 **D4 — 数据布局。**
-- `$group incdec {inc:0, dec:1}`：在现有 4 条模板之后追加 4 条 EVEX 模板
-  （8/16/32/64 位，`FE /p` 与 `FF /p`，`NFOK`+`SEL`）。
-- `$group negnot {neg:3, not:2}` 拆成显式行：`neg` 2 条传统 + 4 条 EVEX
-  （`NFOK`+`SEL`），`not` 2 条传统 + 4 条 EVEX（仅 `SEL`）。
-- `$group shift4 {shl:4, shr:5, sar:7}` 与 `$group rot
-  {rol:0, ror:1, rcl:2, rcr:3}`：各在现有 6 条模板之后追加 12 条 EVEX
-  模板（全部 `NFOK`+`SEL`）。
+- `$group incdec {inc:0, dec:1}`：在现有 4 条模板之后追加 4 条 EVEX 模板（8/16/32/64 位，
+  `FE /p` 与 `FF /p`，`NFOK`+`SEL`）。
+- `$group negnot {neg:3, not:2}` 拆成显式行：
+  `neg` 2 条传统 + 4 条 EVEX（`NFOK`+`SEL`），`not` 2 条传统 + 4 条 EVEX（仅 `SEL`）。
+- `$group shift4 {shl:4, shr:5, sar:7}` 与
+  `$group rot{rol:0, ror:1, rcl:2, rcr:3}`：
+  各在现有 6 条模板之后追加 12 条 EVEX 模板（全部 `NFOK`+`SEL`）。
 - `sal` 不是组宏成员（与 `shl` 同编码），按同一行序追加 12 条 EVEX 行。
-- 所有 EVEX 行都排在同一助记符的传统行之后（生成器强制），且计数 1 的 `D0/D1` 行排在 imm8 的 `C0/C1` 行之前（NASM 择优）。
+- 所有 EVEX 行都排在同一助记符的传统行之后（生成器强制），
+  且计数 1 的 `D0/D1` 行排在 imm8 的 `C0/C1` 行之前（NASM 择优）。
 
 **D5 — 移位 12 个形状。
 ** 每个移位助记符按三档计数各 4 个宽度：
@@ -187,9 +188,9 @@ source_of_truth: false
 
 ## 5. 验证方式
 
-- **红阶段**：`inc {evex} rax`、`neg {evex} rax`、`not {evex} rax`、
-  `shl {evex} rax, 1`、`sal {evex} rax, 1`、`inc {nf} rax` 全部按现状
-  固化 `AS266`。
+- **红阶段**：`inc {evex} rax`、`neg {evex} rax`、
+  `not {evex} rax`、`shl {evex} rax, 1`、
+  `sal {evex} rax, 1`、`inc {nf} rax` 全部按现状固化 `AS266`。
 - **绿阶段逐字节**：§2 表全部与 NASM 相同；覆盖一元 4 条 × 8/16/32/64 位与内存、
   移位 8 条 × 三档计数 × 四宽度、EGPR（`inc {evex} r16`、
   `shl {evex} r16, cl`）、low8。

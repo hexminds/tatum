@@ -10,7 +10,9 @@ source_of_truth: false
 
 # 形式级缺口审计：NASM 每个操作数签名 vs tatum
 
-> **本文件是只读取证快照，不是当前行为的权威来源。** 行为以 [`../syntax-v0.1.md`](../syntax-v0.1.md)、`design-*.md`、代码与 `tests/` 为准。本文回答的是「2026-12-03 这次形式级审计量到了什么」。
+> **本文件是只读取证快照，不是当前行为的权威来源。
+> ** 行为以 [`../syntax-v0.1.md`](../syntax-v0.1.md)、
+> `design-*.md`、代码与 `tests/` 为准。本文回答的是「2026-12-03 这次形式级审计量到了什么」。
 >
 > 取证时点：2026-12-03。被测：`build/bin/Release/tatum.exe`。
 > 复现脚本：[`../../tools/probes/insn_form_census.py`](../../tools/probes/insn_form_census.py)。
@@ -170,7 +172,8 @@ same 10683→10753，reject 187→117，diff 仍为 20。
 
 TC-290 按 ADR-0204 修正本节的分类：原先写成「64 宽松 + 24 非目标
 + 29 后续卡」，但 §4.2 已判定 AMX 的 32 位 `AS234` 与 `pop cs`
-属 NASM 宽松/超范围，不能同时算进后续卡；且 `pop cs` 被写进宽松清单却未计入那 64 条。实测 117 条按 §4.2 口径应归为：
+属 NASM 宽松/超范围，不能同时算进后续卡；
+且 `pop cs` 被写进宽松清单却未计入那 64 条。实测 117 条按 §4.2 口径应归为：
 
 - **NASM 宽松别名（86 条）**：原 64 条（`bswap ax`、
   `pextrw/pinsrw` 与 `vpextr*/vpinsr*` 的 8/16/64 位 GPR、

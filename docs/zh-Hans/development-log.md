@@ -614,8 +614,8 @@ source_of_truth: true
   - **顺带发现 BUG-012**：`enc_desc_rm` 只按 `w == 8` 发 REX.W、从不为 16 位发 `66`，于是 `sldt ax`/`str ax`/`smsw ax` 与各自 32 位写法编出同一串字节；NASM 3.02 对前两条发 `66`，iced-x86 1.22.0 把 `0F 00 C0` 解码为 `sldt eax`（写 EAX、清 RAX 高位）。
 - **修改范围**：`docs/design-insn-tables.md`（§3 一条补充 + §5 新增「E」条）、`docs/plan/roadmap.md`（§2.3、§7）、`docs/development-status.md`、`docs/development-log.md`、`.ai/bug-log.md`（BUG-012）。**代码、数据、测试零改动。**
 - **新增测试**：无（纯文档；按 AGENTS §6.1 不要求重跑构建与 ctest）。
-- **执行命令/结果**：`python tests/check_docs.py`、`python tests/gen_test_docs.py --check`、`python tests/check_doc_cpu_names.py`、`python tests/doc_version.py
-  --check`、`python tests/check_insn_tables.py` 全部通过。
+- **执行命令/结果**：`python tests/check_docs.py`、`python tests/gen_test_docs.py --check`、
+  `python tests/check_doc_cpu_names.py`、`python tests/doc_version.py--check`、`python tests/check_insn_tables.py` 全部通过。
 - **证据采集方式**：`temp/e/probe_e.py` 把生成器的 `DAT_PATH` 指向临时数据文件后直接调 `parse()`，用生成器自身的校验回答「这行能不能写」；字节三向对照用 tatum CLI（`--frontend=lang`）、NASM 3.02 与 iced-x86 1.22.0 解码。
 - **遗留问题**：BUG-012 待决策（修复会改 3 条既有字节断言，属行为变更）；E2/E3 若重启迁移，前置条件已写入 `design-insn-tables.md` §5。
 - **详情**：`docs/design-insn-tables.md` §5「2026-11-18：E …」条。
@@ -4860,8 +4860,8 @@ GitHub Actions 的 `docs-deploy` 连续因 Billing/限额在数秒内失败，�
 - `docs-ci.yml`、`ci.yml` 与 `README.md` 同步说明：文档校验仍可由 `docs-ci` 承担，文档中心发布统一走 hexminds.com，Actions 账单/限额不是发布阻塞，也不作为成功判据；
 - 主机、账号、密钥不入库，发布后把提交哈希与校验结果写进 status 或交接记录。
 
-验证：`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py
---check`、`check_doc_links.py`、YAML 解析；不跑 CTest。
+验证：`check_docs.py`、`gen_test_docs.py --check`、
+`doc_version.py--check`、`check_doc_links.py`、YAML 解析；不跑 CTest。
 
 ### 2026-11-30 文档：社区说明文档（TC-182）
 
@@ -5384,10 +5384,10 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 新增 `avx512bmm` 能力键（双父级 `avx512f,avx512vl`，不挂型号；必须追加在 `[isa]` 末尾），`xref_access.dat` 记 `vbitrev w r`；编码器、反汇编器、词法层与诊断码零改动。父级从草案的 `avx512f` 修正为双父级：`vzx` 含 xmm/ymm，单父级会在 `cpu avx512bmm` 下报需 AVX-512VL，与 `avx10-1` 同构；已回写 ADR、卡与相关文档。
 - 验证：红阶段 12 项汇编失败、矩阵 `tc229-*` 11 条不符；绿阶段 `test_lang_asm` 12815→**12848**、`test_lang_disasm` 7763→**7816**，矩阵 1296→**1307**（1283 `same`、不符 0）；审计两侧成功 1255→**1258**、候选 23→**20**、未定 599，`--check` 一致；助记符 1704→**1707**、形式 3520→**3523**、键 101→**102**、`insns.dat` 4287→**4292** 行；Debug/Release 各 **284/284**、0 warning。
 - 偏离与留白：草案父级修正已同步文档（非未记录偏离）；`UWRMSR imm32,reg64` / `URDMSR reg64,imm32` 因 imm 在前、本仓形式模型不能表达且审计模板未覆盖，维持留白；APX push2 族另开 ADR/TC。
-- 版本：`development-status.md` 2.128→2.129、`development-log.md` 0.310→0.311、
-  `plan/roadmap.md` 0.154→0.155、`design-insn-tables.md` 0.96→0.97、
-  `syntax-v0.1.md` 1.52→1.53、ADR 索引 1.94→1.95、ADR-0169 0.1→0.3（Accepted）、
-  审计报告 0.7→0.8。
+- 版本：`development-status.md` 2.128→2.129、
+  `development-log.md` 0.310→0.311、`plan/roadmap.md` 0.154→0.155、
+  `design-insn-tables.md` 0.96→0.97、`syntax-v0.1.md` 1.52→1.53、
+  ADR 索引 1.94→1.95、ADR-0169 0.1→0.3（Accepted）、审计报告 0.7→0.8。
 
 ## 2026-12-02 P20 第四十七批首批：APX EVEX map4 四条（TC-230 / ADR-0170）
 
@@ -5461,8 +5461,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **原登记已过期**：`comparison/README.md` 的取证环境表写 `14.51.36260.0`，本次按实测改为 `14.52.37029.0`，并把「MASM 换大版本须重跑探针」那条触发条件标成已发生。
 - 能力探针（`temp/probe_masm.py`，每例单条语句 → `ml64 /c` → `dumpbin /disasm`，15 例）四条结论：① **已支持 APX 首批**，`push2 rax, rbx` = `62 f4 7c 18 ff f3`、`push2p` = `62 f4 fc 18 ff f3`、`pop2` = `62 f4 7c 18 8f c3`、`pushp rax` = `d5 08 50`、`popp rax` = `d5 08 58`，与 ADR-0170/0171 的字节表一致。② **三操作数的字段分配与 NASM 相反但都合法**：`add rax, rbx, rcx` NASM 为 `62 f4 fc 18 03 d9`（reg=op1、rm=op2），MASM 为 `62 f4 fc 18 01 cb`（rm=op1、reg=op2）；`add rax, rbx, 1` MASM 为 `62 f4 fc 18 83 c3 01`（vvvv=op0、rm=op1、`/0` + imm8）——这是 ADR-0174 §6 批次二与立即数形状的一手参考，但不能把任一家的分配当规范。③ **EGPR 自动选 REX2**：`add rax, r16` = `d5 18 03 c0`、`mov r16, rax` = `d5 48 8b c0`、`push2 r16, rbx` = `62 f4 7c 10 ff f3`（vvvv bit4 落 P2 bit3，与 ADR-0172 一致）——本仓当前把 `add rax, r16` 静默截断成 `r8`，候选修复的目标字节有了。④ **不支持装饰符**：`add {nf} rax, rbx` → `A2008`、`push2 rax{k5}, rbx` → `A2150`；且拒 `movsx ax, bx`/`movzx ax, ax`（`A2070`），而 SDM Vol.2B、NASM 3.02 与 `66 0F BF C3` 三方一致——**MASM 缺某形式不构成「该形式不存在」的证据**（ADR-0173 的教训在第二个实现上再验一次）。
 - 登记为 **S-11**（`docs/reference/sources.md` §2），定位与 S-09（XED）同层：结构旁证、**不进三判据**、不作字节基线（INV-01 的判据仍是 S-02 逐字节相同）、语法不接受。§1 增第 7 条「第二个独立汇编器只作结构旁证」，写清三条限制（不作基线、语法不收、缺形式不等于不存在）；§5 记版本号取横幅、无校验和、不得成为脚本或 CI 的硬依赖（用 `ML64_EXE`/`DUMPBIN_EXE` 环境变量，缺失时跳过）。
-- 版本：`sources.md` 0.12→0.13、`comparison/README.md` 0.11→0.12、`development-log.md` 0.318→0.319、
-  `development-status.md` 2.136→2.137（计数表 ID 引用 4776→4788）。
+- 版本：`sources.md` 0.12→0.13、`comparison/README.md` 0.11→0.12、
+  `development-log.md` 0.318→0.319、`development-status.md` 2.136→2.137（计数表 ID 引用 4776→4788）。
 - 验证：`check_docs` / `doc_version --check` / `check_doc_cpu_names` / `gen_test_docs --check` / `git diff --check` 全绿；纯文档改动，未重跑构建与 ctest。
 - 行序修正：来源表按编号升序排列，S-11 首次插入时误落在 S-10 之前（编辑锚点取在 S-10 行），已调回 S-10 之后。**编号只表示登记先后**，不表示证据等级或分类；分类由「用于」与「可信度」两列表达。新增来源一律取当前最大号 +1 并追加在表末。
 
@@ -5952,8 +5952,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 反汇编 `parse_rex2()` 扩为通用 map0 REX2（`M0=1` 留白），合成 `rex` + `ext4_r/ext4_x`；通用 REX2 走 class 0 传统桶，kind 4 文本恒带 `{rex2} `，EGPR 内存（B4/X4）与 `D5 00 50` 继续退 `db`。
 - 取证发现 ADR-0175 §6 的 `add rax, r16` 目标字节 `D5 18 03 C0` 与 tatum 的 `01/s` 首选行序及 NASM 3.02 实测 `D5 48 01 C0` 不一致；按 ADR-0002/ADR-0054 采用 NASM 字节，旧 ADR 冻结不改，差异登记在 ADR-0177 §2（未自行「顺手统一」）。
 - 验证：`test_lang_asm` **13211**、`test_lang_disasm` **8436**；矩阵 **1419**（1368 `same`、1383 条 NASM 通过、不符 0）；形式 3561 / 助记符 1713 / 键 103 不变；诊断码 507→**511**、覆盖率 892/892；审计 1268/10/599 与 `--check` 一致；Debug/Release 各 **284/284**、0 warning。
-- 版本：`development-status.md` 2.142、`development-log.md` 0.324、`syntax-v0.1.md` 1.61、
-  `design-insn-tables.md` 0.105、`adr/README.md` 1.107。
+- 版本：`development-status.md` 2.142、`development-log.md` 0.324、
+  `syntax-v0.1.md` 1.61、`design-insn-tables.md` 0.105、`adr/README.md` 1.107。
 
 ## 2026-12-02：APX `arith` 其余成员的 EVEX 与 REX2 扩面（TC-240 / ADR-0178）
 
@@ -5987,8 +5987,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   与 EXPECT 不符 0）；iced 276 例 0 mismatch；审计 `--check` 一致；
   Debug/Release 各 **284/284**、0 warning。
 - 版本：`adr/README.md` 1.108、`syntax-v0.1.md` 1.62、
-  `design-insn-tables.md` 0.106、`development-status.md` 2.143、
-  `development-log.md` 0.325。
+  `design-insn-tables.md` 0.106、
+  `development-status.md` 2.143、`development-log.md` 0.325。
 
 ## 2026-12-02：APX `mov`/`jmp`/`call` 的 REX2 扩面（TC-242 / ADR-0180）
 
@@ -6003,8 +6003,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   1513 条 NASM 通过、与 EXPECT 不符 0，含 3 条 `gap`）；iced 全绿；
   审计 `--check` 一致；Debug/Release 各 **284/284**、0 warning。
 - 版本：`adr/README.md` 1.109、`syntax-v0.1.md` 1.63、
-  `design-insn-tables.md` 0.107、`development-status.md` 2.144、
-  `development-log.md` 0.326。
+  `design-insn-tables.md` 0.107、
+  `development-status.md` 2.144、`development-log.md` 0.326。
 
 ## 2026-12-02：传统 `push`/`pop` 的 REX2 扩面（TC-243 / ADR-0181）
 
@@ -6019,8 +6019,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   与 EXPECT 不符 0）；iced 276 例 0 mismatch；审计 `--check` 一致；
   Debug/Release 各 **284/284**、0 warning。
 - 版本：`adr/README.md` 1.110、`syntax-v0.1.md` 1.64、
-  `design-insn-tables.md` 0.108、`development-status.md` 2.145、
-  `development-log.md` 0.327。
+  `design-insn-tables.md` 0.108、
+  `development-status.md` 2.145、`development-log.md` 0.327。
 
 ## 2026-12-02：REX2 的 M0=1 0F 映射与同族扩面（TC-244 / ADR-0182）
 
@@ -6038,8 +6038,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   1562 条 NASM 通过、与 EXPECT 不符 0）；iced 276 例 0 mismatch；
   审计 `--check` 一致；Debug/Release 各 **284/284**、0 warning。
 - 版本：`adr/README.md` 1.111、`syntax-v0.1.md` 1.65、
-  `design-insn-tables.md` 0.109、`development-status.md` 2.146、
-  `development-log.md` 0.328。
+  `design-insn-tables.md` 0.109、
+  `development-status.md` 2.146、`development-log.md` 0.328。
 
 ## 2026-12-02：传统一元与移位的 REX2 扩面（TC-245 / ADR-0183）
 
@@ -6057,8 +6057,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   1606 条 NASM 通过、与 EXPECT 不符 0）；iced 276 例 0 mismatch；
   审计 `--check` 一致；Debug/Release 各 **284/284**、0 warning。
 - 版本：`adr/README.md` 1.112、`syntax-v0.1.md` 1.66、
-  `design-insn-tables.md` 0.110、`development-status.md` 2.147、
-  `development-log.md` 0.329。
+  `design-insn-tables.md` 0.110、
+  `development-status.md` 2.147、`development-log.md` 0.329。
 
 ## 2026-12-02：EGPR 内存基址/变址与 push 立即数（TC-246 / ADR-0184）
 
@@ -6068,18 +6068,18 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 反汇编：`parse_rex2()` 记 payload bit4/bit5，
   `decode_modrm()` 在 SIB/无 SIB 基址与变址上补位，`render_mem()` 在 REX2 下用 `render_reg_apx()`；
   `mod=00 rm=101 + B4` 与 SIB base=101 + B4 拒解。
-- 字节：`{rex2} mov rax, [r16]` = `D5 18 8B 00`、`[r20]` =
-  `D5 18 8B 04 24`、`[r16+r20*2]` = `D5 38 8B 04 60`、`push qword [r16]`
-  = `D5 10 FF 30`、`{rex2} push 1` = `D5 00 6A 01`、`{rex2} push 0x1234`
-  = `D5 00 68 34 12 00 00`。
+- 字节：`{rex2} mov rax, [r16]` = `D5 18 8B 00`、
+  `[r20]` = `D5 18 8B 04 24`、`[r16+r20*2]` = `D5 38 8B 04 60`、
+  `push qword [r16]` = `D5 10 FF 30`、`{rex2} push 1` = `D5 00 6A 01`、
+  `{rex2} push 0x1234` = `D5 00 68 34 12 00 00`。
 - 留白与偏离：`lea` 等未标 `R2OK` 的形式仍报 `AS264`（形式级）；`shld`/`shrd`、`bt` 族、段寄存器 `push`/`pop` 与 32 位 EGPR 地址另批。
 - 验证：`test_lang_asm` 13723→**13785**、
   `test_lang_disasm` 9732→ **9946**；矩阵 1654→**1685**（1611 `same`、
   1636 条 NASM 通过、与 EXPECT 不符 0）；iced 276 例 0 mismatch；
   审计 `--check` 一致；Debug/Release 各 **284/284**、0 warning。
 - 版本：`adr/README.md` 1.113、`syntax-v0.1.md` 1.67、
-  `design-insn-tables.md` 0.111、`development-status.md` 2.148、
-  `development-log.md` 0.330。
+  `design-insn-tables.md` 0.111、
+  `development-status.md` 2.148、`development-log.md` 0.330。
 
 ## 2026-12-02：`lea` 与 `shld`/`shrd`/`bt` 族的 REX2 扩面（TC-247 / ADR-0185）
 
@@ -6088,11 +6088,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `shld`/`shrd` 的 `0F A5/AD` 与 `0F A4/AC+ib` 共 4 行。
   `R2OK` 形式 188→**201**，形式 3853 / 助记符 1713 / 能力键 103 不变。
 - 纯数据行：编码器与反汇编零改动。四族都是 kind 4 的传统 GPR 形式；`/s` 的 reg/rm 两侧、`BA/4..7` 的 imm8、`shld`/`shrd` 的 `cl`/imm 都在既有 REX2 路径里；EGPR 的 bit4 进 payload 的 R4/B4/X4，`66` 仍在 `D5` 之前。
-- 字节：`{rex2} lea rax, [rbx]` = `D5 08 8D 03`、`lea rax, [r16]` =
-  `D5 18 8D 00`、`lea r16, [r31]` = `D5 59 8D 07`、`bt qword [r16], rax`
-  = `D5 98 A3 00`、`bt qword [r16], 3` = `D5 98 BA 20 03`、
-  `shld qword [r16], rax, cl` = `D5 98 A5 00`、`shrd r16, rax, cl` =
-  `D5 98 AD C0`。
+- 字节：`{rex2} lea rax, [rbx]` = `D5 08 8D 03`、
+  `lea rax, [r16]` = `D5 18 8D 00`、`lea r16, [r31]` = `D5 59 8D 07`、
+  `bt qword [r16], rax` = `D5 98 A3 00`、
+  `bt qword [r16], 3` = `D5 98 BA 20 03`、`shld qword [r16], rax, cl`
+  = `D5 98 A5 00`、`shrd r16, rax, cl` = `D5 98 AD C0`。
 - 反汇编：`D5 8D` 与 `D5 0F A3/AB/B3/BB/BA/A4/A5/AC/AD`
   现在按 `R2OK` 形式解成带 `{rex2}` 的可重编文本。
 - 留白与偏离：`push`/`pop` 段寄存器、`bt` 族的 APX EVEX/NF 形状、32 位 EGPR 地址与 `{rex2}` + `{vex}`/`{evex}` 组合另批。
@@ -6101,8 +6101,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   与 EXPECT 不符 0）；iced 276 例 0 mismatch；
   `check_insn_tables.py` 通过；Debug/Release 各 **284/284**、0 warning。
 - 版本：`adr/README.md` 1.114、`syntax-v0.1.md` 1.68、
-  `design-insn-tables.md` 0.112、`development-status.md` 2.149、
-  `development-log.md` 0.331。
+  `design-insn-tables.md` 0.112、
+  `development-status.md` 2.149、`development-log.md` 0.331。
 
 ## 2026-12-02：段寄存器 push/pop 的 REX2（TC-248 / ADR-0186）
 
@@ -6120,8 +6120,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   与 EXPECT 不符 0）；iced 276 例 0 mismatch；
   `check_insn_tables.py` 通过；Debug/Release 各 **284/284**、0 warning。
 - 版本：`adr/README.md` 1.115、`syntax-v0.1.md` 1.69、
-  `design-insn-tables.md` 0.113、`development-status.md` 2.150、
-  `development-log.md` 0.332。
+  `design-insn-tables.md` 0.113、
+  `development-status.md` 2.150、`development-log.md` 0.332。
 
 ## 2026-12-02：32 位 EGPR 地址（TC-249 / ADR-0187）
 
@@ -6139,8 +6139,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   与 EXPECT 不符 0）；iced 276 例 0 mismatch；
   `check_insn_tables.py` 通过；Debug/Release 各 **284/284**、0 warning。
 - 版本：`adr/README.md` 1.116、`syntax-v0.1.md` 1.70、
-  `design-insn-tables.md` 0.114、`development-status.md` 2.151、
-  `development-log.md` 0.333。
+  `design-insn-tables.md` 0.114、
+  `development-status.md` 2.151、`development-log.md` 0.333。
 
 ## 2026-12-02：8/16 位 EGPR 名字（TC-250 / ADR-0188）
 
@@ -6155,25 +6155,25 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   与 EXPECT 不符 0）；iced 276 例 0 mismatch；
   `check_insn_tables.py` 通过；Debug/Release 各 **284/284**、0 warning。
 - 版本：`adr/README.md` 1.117、`syntax-v0.1.md` 1.71、
-  `design-insn-tables.md` 0.115、`development-status.md` 2.152、
-  `development-log.md` 0.334。
+  `design-insn-tables.md` 0.115、
+  `development-status.md` 2.152、`development-log.md` 0.334。
 
 ## 2026-12-02：`bt` 族没有 EVEX/NF 形状（TC-251 / ADR-0189）
 
 - 取证：Intel APX 规范 355828-007US Rev 7.0 §3.1.5 是完整的 EVEX-promoted 清单（p. 62 起）；`ICLASS` 列没有 BT/BTS/BTR/BTC，全文检索这四个词与 `0F A3`/`AB`/`B3`/`BB` 均 0 命中；NASM 3.02 同样拒绝 `{evex} bt`。
 - 结论：`bt` 族没有 APX EVEX/NF 形状，唯一 APX 路径是 REX2（ADR-0185）。
   不改 `insns.dat`/`regs.dat`/`src/`/生成物。
-- 拒绝面：`{evex} bt`、`bt {nf}`、`{nf} btc`、`{evex} bts …`、
-  `{evex} btr` 继续由 `AS266` 拒绝；`{rex2} bt rax, rbx` =
-  `D5 88 A3 D8` 不变。
+- 拒绝面：`{evex} bt`、`bt {nf}`、`{nf} btc`、
+  `{evex} bts …`、`{evex} btr` 继续由 `AS266` 拒绝；
+  `{rex2} bt rax, rbx` = `D5 88 A3 D8` 不变。
 - 测试：`test_lang_asm` 14007→**14019**（5 条 `AS266` 负例 + 1 条 REX2 回归）；
   矩阵 1752→**1757**（`tc251-*` 5 条全部 `nasm_err`）。
 - 关闭留白：ADR-0183 D5、ADR-0185 D5、
   ADR-0187 D4 与 status 的「未开工」项由 ADR-0189 取代；
   syntax §9.7 与 design-insn-tables 同步。
 - 版本：`adr/README.md` 1.118、`syntax-v0.1.md` 1.72、
-  `design-insn-tables.md` 0.116、`development-status.md` 2.153、
-  `development-log.md` 0.335。
+  `design-insn-tables.md` 0.116、
+  `development-status.md` 2.153、`development-log.md` 0.335。
 
 ## 2026-12-02：P20 审计剩余 10 条候选定性（TC-252）
 
@@ -6197,8 +6197,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   ADR-0188 D4 的「`{rex2}` 与 `{vex}`/`{evex}` 组合」由 ADR-0190 取代；
   syntax §9.7、design-insn-tables 与 status 同步。不改数据表、生成表与编码字节。
 - 版本：`adr/README.md` 1.119、`syntax-v0.1.md` 1.73、
-  `design-insn-tables.md` 0.117、`development-status.md` 2.155、
-  `development-log.md` 0.337。
+  `design-insn-tables.md` 0.117、
+  `development-status.md` 2.155、`development-log.md` 0.337。
 
 ## 2026-12-02：`vcmpeq_oq*` 的 k 目标形式（TC-254 / ADR-0191）
 
@@ -6271,8 +6271,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 测试：`test_lang_disasm` 10726→**10771**（新增 6 条、
   3 条转正）；`test_lang_asm` 仍 **14060**；矩阵仍 **1806**（汇编侧未变，
   不符 0）；Debug/Release CTest 各 **284/284**。
-- 版本：`adr/README.md` 1.124、`adr/0195` 0.1、`design-disassembler.md`
-  0.22、`development-status.md` 2.162、`development-log.md` 0.342。
+- 版本：`adr/README.md` 1.124、`adr/0195` 0.1、`design-disassembler.md` 0.22、
+  `development-status.md` 2.162、`development-log.md` 0.342。
 
 ## 2026-12-02：APX 条件族 `ccmp`/`ctest` 的 map4 SCC 编码（TC-259 / ADR-0196）
 
@@ -6357,11 +6357,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - 方案：拆成 3 个 `.c` 加 `src/lang_disasm_internal.h`：`lang_disasm.c` 保留公共入口、输出缓冲与清单行；`lang_disasm_decode.c` 负责候选索引、前缀/ModRM/SIB 解码与宽度/立即数长度；`lang_disasm_render.c` 负责寄存器名、各 kind 渲染与 VEX/EVEX 装饰符。函数体原样搬移。
 - 必要适配：`INSN_FORMS`/`INSN_DEFS` 在生成头里是 `static`，每个编译单元各有一份副本；`evex_vex_shadow()` 用 `ef - INSN_FORMS` 求形式下标，只有与传入指针同属一个副本才成立。因此把 `{evex}` 判定（连同 `evex_vex_op_ok()`）留在 `lang_disasm.c`，由 render 侧调用。无行为变化。
 - 不变项：`lang_disasm.h`、数据表、`{evex}` 判定结果、`db 0xXX` 退化与往返判据均未改。
-- 验证：Debug/Release 全量 CTest 各 **286/286**；`test_lang_disasm`
-  （11073 检查）、`unit_python`、`unit_dbg`、`nasm_diff_8086`、
-  `iced_check_8086` 全绿；`check_insn_tables.py`、
-  `gen_test_docs.py --check`、`gen_diag_codes.py --check`、
-  `check_docs.py` 通过。
+- 验证：Debug/Release 全量 CTest 各 **286/286**；
+  `test_lang_disasm`（11073 检查）、`unit_python`、
+  `unit_dbg`、`nasm_diff_8086`、`iced_check_8086` 全绿；
+  `check_insn_tables.py`、`gen_test_docs.py --check`、
+  `gen_diag_codes.py --check`、`check_docs.py` 通过。
 - 版本：`05-high-level-design.md` 0.20→0.21、`development-status.md`
   2.166→2.167、`development-log.md` 0.346→0.347。
 
@@ -6475,8 +6475,8 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 
 - 问题：2026-11 审计把 599 条「模板未命中」记为「未定」，被误读为已覆盖；TC-278 卡从普查分类名推断别名映射，产生 `vldqqu`→`vmovdqu`、无数字 FMA4 当 123/132 别名、置换名需重排三处事实错误。
 - 修正：审计报告加「未定桶≠已支持」风险结论；探测报告补三判据边界；路线图补「VEX 化旧 SSE」独立编码轴；任务卡规则新增「覆盖/审计卡须写判据+未定桶」「别名/映射卡须引 NASM 数据行」；普查报告加 §4.1 取证更正与 §4.2 后续复核；TC-278 卡加勘误。零源码/数据行/生成物改动。
-- 验证：`check_docs.py`、`doc_version.py --check`、`gen_test_docs.py --check`、
-  `git diff --check` 通过。
+- 验证：`check_docs.py`、`doc_version.py --check`、
+  `gen_test_docs.py --check`、`git diff --check` 通过。
 
 ## 2026-12-03：TC-278 残留收口（VEX 旧名宽度与 UD reg,rm）
 
@@ -6560,10 +6560,10 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - `skinit` 用 `FIXED.m64`，`invlpga` 不加 `m64`（32 位 NASM 也可编）；`vmgexit` 只收 `F2 0F01C1`。`invpcid` 两行同编码、`r64` 在前，64 位反汇编优先 `rax`；64 位接受 `invpcid eax` 是有意放宽。
 - 非目标族写入 `01-charter.md` §3：MPX、RTM/HLE、Cyrix EMMI/SMM、
   VIA PadLock、287/LOADALL、AMD LWP、Intel FRED/UINTR/MSRLIST/
-  TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS、`getsec`、`rsm`、
-  `pcommit`、Key Locker 宽形式、`udb/udw`；维持 `AS121`。
-- 能力键新增 9 个：`invpcid`、`serialize`、`wbnoinvd`、`svm`、`sgx`、
-  `sev`（父 `svm`）、`clzero`、`monitorx`、`rdpru`，106→115；
+  TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS、`getsec`、
+  `rsm`、`pcommit`、Key Locker 宽形式、`udb/udw`；维持 `AS121`。
+- 能力键新增 9 个：`invpcid`、`serialize`、`wbnoinvd`、`svm`、
+  `sgx`、`sev`（父 `svm`）、`clzero`、`monitorx`、`rdpru`，106→115；
   `syntax-v0.1.md` 1.85→1.86、`01-charter.md` 0.7→0.8。
 - 验证：生成表 1838→1859 助记符 / 4107→4129 形式；保留表 489→470；
   矩阵 2040→2071（`tc277-*` 31 条：22 `same`、1 `diff`、8 `gap`）、
@@ -6933,9 +6933,9 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **同步**：`tests/test-cases.cmake` 新增条目并重生成
   `docs/test-cases.md`（289 条含 `fuzz_short`）；`testing.md` 0.37→0.38、
   status 2.206→2.207、本文件 0.392→0.393；`docs/web/**` 零改动。
-- **验证**：`check_docs.py --selftest`、`gen_test_docs.py --check`、
-  `doc_version.py --check`、`check_context_budget.py` 全过；
-  `git diff --check` 无输出。
+- **验证**：`check_docs.py --selftest`、
+  `gen_test_docs.py --check`、`doc_version.py --check`、
+  `check_context_budget.py` 全过；`git diff --check` 无输出。
 - **提交**：本轮改动尚未提交（未获授权）。
 
 ## 2026-12-10T23:59:00+08:00 TC-305 最低 CMake 版本升至 3.23
@@ -6950,9 +6950,9 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **同步**：ADR-0216（新）、ADR README 1.143→1.144、tech-selection
   0.4→0.5、operations 0.43→0.44、sources 0.14→0.15、onboarding
   0.2→0.3、status 2.207→2.208、本文件 0.393→0.394。
-- **验证**：`check_docs.py --selftest`、`gen_test_docs.py --check`、
-  `doc_version.py --check`、`check_context_budget.py` 全过；
-  `git diff --check` 无输出。
+- **验证**：`check_docs.py --selftest`、
+  `gen_test_docs.py --check`、`doc_version.py --check`、
+  `check_context_budget.py` 全过；`git diff --check` 无输出。
 - **提交**：本轮改动尚未提交（未获授权）。
 
 ## 2026-12-10T14:30:00+08:00 TC-306 新增 `--syntax masm` 基础兼容批

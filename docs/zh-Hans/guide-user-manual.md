@@ -11,11 +11,23 @@ source_of_truth: false
 
 # Tatum 用户手册
 
-> **性质**：面向使用者的功能说明与示例集，不是规范。语法细节的权威出处是 [`syntax-v0.1.md`](./syntax-v0.1.md)，宏语义是 [`macro-system.md`](./macro-system.md)，preproc 前端的关键字是 [`keywords.md`](./keywords.md)。本手册与它们冲突时以规范为准，并应报告冲突而不是自行统一。
+> **性质**：面向使用者的功能说明与示例集，不是规范。
+> 语法细节的权威出处是 [`syntax-v0.1.md`](./syntax-v0.1.md)，
+> 宏语义是 [`macro-system.md`](./macro-system.md)，
+> preproc 前端的关键字是
+> [`keywords.md`](./keywords.md)。
+> 本手册与它们冲突时以规范为准，并应报告冲突而不是自行统一。
 >
-> **示例约定**：手册中每个示例都可用本仓的工具链原样复现。代码块的「产物」一律指 `-f bin` 下的输出字节（十六进制、大写、空格分隔），除非显式写了 `-f elf64` / `-f win64` / `-f macho64` / `-f elf32` / `-f win32` / `-f macho32` / `-f omf` 或 `--emit-asm`。所有示例由 `tools/um/um_check.py`（开发期脚本，不进 CTest）批量跑过，输出的字节与诊断与文中一致。
+> **示例约定**：手册中每个示例都可用本仓的工具链原样复现。代码块的「产物」
+> 一律指 `-f bin` 下的输出字节（十六进制、大写、空格分隔），
+> 除非显式写了 `-f elf64` / `-f win64`
+> /`-f macho64` / `-f elf32` / `-f win32`
+> / `-f macho32` / `-f omf` 或 `--emit-asm`。
+> 所有示例由 `tools/um/um_check.py`（开发期脚本，
+> 不进 CTest）批量跑过，输出的字节与诊断与文中一致。
 >
-> **版本对应**：Tatum 0.1.0，`insns.dat` 3094 行（含注释）/ 2465 个形式 / 1205 个助记符（2026-11-27）。
+> **版本对应**：Tatum 0.1.0，`insns.dat` 3094 行（含注释）
+> / 2465 个形式 / 1205 个助记符（2026-11-27）。
 
 ## 怎么读这本书
 
@@ -2422,7 +2434,10 @@ ASLR、PIE、copy relocation、符号版本、
 
 ## A.4 保留的寄存器名
 
-`al cl dl bl ah ch dh bh spl bpl sil dil`、`ax cx dx bx sp bp si di`、`eax ecx edx ebx esp ebp esi edi`、`rax rcx rdx rbx rsp rbp rsi rdi`、`r8`–`r15`（含 `b`/`w`/`d` 后缀）、`es cs ss ds`、`xmm0`–`xmm15`、`ymm0`–`ymm15`、`zmm0`–`zmm31`、`k0`–`k7`、`st`/`st(0)`–`st(7)`。
+`al cl dl bl ah ch dh bh spl bpl sil dil`、`ax cx dx bx sp bp si di`、
+`eax ecx edx ebx esp ebp esi edi`、`rax rcx rdx rbx rsp rbp rsi rdi`、
+`r8`–`r15`（含 `b`/`w`/`d` 后缀）、`es cs ss ds`、`xmm0`–`xmm15`、
+`ymm0`–`ymm15`、`zmm0`–`zmm31`、`k0`–`k7`、`st`/`st(0)`–`st(7)`。
 
 ## A.5 当前**不支持**的关键字
 

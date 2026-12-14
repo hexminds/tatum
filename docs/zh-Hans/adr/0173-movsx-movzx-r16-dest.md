@@ -32,9 +32,9 @@ tatum 拒绝），其中 4 条同源：
 
 根因有两处，都在数据/源码层，不是编码器能力不足：
 
-1. `tools/insns.dat` 里 `movsx` 有 `gpr16,rm8`、`gpr32,rm16`、`gpr64,rm16`，
-   但没有 **`gpr16,rm16`**；`movzx` 同形（`gpr16,rm8`、`gpr32,rm16`、
-   `gpr64,rm16`，缺 `gpr16,rm16`）。
+1. `tools/insns.dat` 里 `movsx` 有 `gpr16,rm8`、`gpr32,rm16`、
+   `gpr64,rm16`，但没有 **`gpr16,rm16`**；`movzx` 同形（`gpr16,rm8`、
+   `gpr32,rm16`、`gpr64,rm16`，缺 `gpr16,rm16`）。
 2. `src/lang_asm.c` 的宽度别名分支里有一段硬编码拒绝（约 8975 行），
    注释写「movsxw/movzxw 的 16 位目标：SDM 没有 r16,r/m16 形式」。
    这句断言**不成立**：SDM Vol.2B 的 MOVSX / MOVZX

@@ -17,8 +17,8 @@ Accepted（2026-12-03，用户选定按 ADR-0204 的 7 条口径补码）。
 ## 背景
 
 - NASM 3.02 的 `x86/insns.dat` 有三条 imm32 形式使用 VEX MAP7：
-  `rdmsr r64,imm32`（`vex+.128.f2.m7.w0 f6 /0 id`，`LONG`）、
-  `urdmsr r64,imm32`（`f2.m7.w0 f8 /0 id`）、
+  `rdmsr r64,imm32`（`vex+.128.f2.m7.w0 f6 /0 id`，
+  `LONG`）、`urdmsr r64,imm32`（`f2.m7.w0 f8 /0 id`）、
   `uwrmsr imm32,r64`（`f3.m7.w0 f8 /0 id`）。
 - tatum 生成器只登记 VEX 映射 `0F/0F38/0F3A/M5/M6`，`+id` 只许 XOP；
   反汇编 `parse_vex()` 只收 map 1/2/3/5/6。三者均落 `AS081`/`AS105`。

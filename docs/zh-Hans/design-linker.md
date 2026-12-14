@@ -229,8 +229,8 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - `test_link_macho`：MH_OBJECT 合并、符号偏移、
   pcrel 加数归一化、`BRANCH`/`UNSIGNED` 重定位、MH_EXECUTE 布局、
   `LC_MAIN`、签名结构与可复现性；`LK018/LK021/LK010`。
-- `test_link_macho_dyn`：假 MH_DYLIB 导出、`__stubs`/`__got`、立即绑定
-  opcodes、`LC_LOAD_DYLIB`/`LC_DYLD_INFO_ONLY`；`LK017/LK019/LK020`。
+- `test_link_macho_dyn`：假 MH_DYLIB 导出、`__stubs`/`__got`、立即绑定 opcodes、
+  `LC_LOAD_DYLIB`/`LC_DYLD_INFO_ONLY`；`LK017/LK019/LK020`。
 - `macho64_e2e`：所有宿主做结构检查（段、入口、签名、
   首页哈希），macOS 追加 `-l system` 动态检查与静态/动态运行（退出码 42）；
   非 macOS 以 77 退出按跳过处理。
@@ -266,10 +266,10 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   解释器由 `--dynamic-linker` 指定，默认 `/lib64/ld-linux-x86-64.so.2`。
 - `.got.plt` 前 3 个槽保留，导入槽从第 4 个开始；
   每个导入的 `.plt` 桩为 `FF 25 <disp32>`，指向对应 GOT 槽。
-- `.dynamic` 写 `DT_NEEDED`、`DT_PLTGOT`、`DT_STRTAB`、`DT_SYMTAB`、
-  `DT_STRSZ`、`DT_SYMENT`、`DT_PLTRELSZ`、`DT_PLTREL`、`DT_JMPREL`、
-  `DT_BIND_NOW`、`DT_FLAGS(DF_BIND_NOW)` 与 `DT_NULL`；不写 `DT_RELA`
-  系列（没有 `.rela.dyn`）。
+- `.dynamic` 写 `DT_NEEDED`、`DT_PLTGOT`、`DT_STRTAB`、
+  `DT_SYMTAB`、`DT_STRSZ`、`DT_SYMENT`、`DT_PLTRELSZ`、
+  `DT_PLTREL`、`DT_JMPREL`、`DT_BIND_NOW`、
+  `DT_FLAGS(DF_BIND_NOW)` 与 `DT_NULL`；不写 `DT_RELA` 系列（没有 `.rela.dyn`）。
 - 共享库搜索：先 `-L` 目录，再 `/lib64`、`/usr/lib64`、
   `/lib/x86_64-linux-gnu`、`/usr/lib/x86_64-linux-gnu`、`/lib`、
   `/usr/lib`；候选名为原名、`lib<name>.so`、`lib<name>.so.6`、

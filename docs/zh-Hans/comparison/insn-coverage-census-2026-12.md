@@ -10,7 +10,10 @@ source_of_truth: false
 
 # 指令助记符普查：NASM 3.02 / MASM 14.52 vs tatum
 
-> **本文件是只读取证快照，不是当前行为的权威来源。** 行为以 [`../syntax-v0.1.md`](../syntax-v0.1.md)、`design-*.md`、代码与 `tests/` 为准；回归数字只由 [`../development-status.md`](../development-status.md) 维护。本文回答的是「2026-12-02 这次普查量到了什么」。
+> **本文件是只读取证快照，不是当前行为的权威来源。** 行为以
+> [`../syntax-v0.1.md`](../syntax-v0.1.md)、`design-*.md`、
+> 代码与 `tests/` 为准；回归数字只由 [`../development-status.md`](../development-status.md)
+> 维护。本文回答的是「2026-12-02 这次普查量到了什么」。
 >
 > 取证时点：2026-12-02。被测：`build/bin/Release/tatum.exe`。
 > 复现脚本：[`../../tools/probes/insn_census.py`](../../tools/probes/insn_census.py)。

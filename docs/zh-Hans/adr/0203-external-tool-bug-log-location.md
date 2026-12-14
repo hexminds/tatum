@@ -25,9 +25,9 @@ Accepted（2026-12-03，用户选定目录结构与「直接删除旧路径」�
 
 ## 决策
 
-1. 新建 `docs/external-tools/`，NASM 缺陷台账移到
-   `docs/external-tools/nasm-bugs.md`，加文档 frontmatter，
-   `source_of_truth: true`。
+1. 新建 `docs/external-tools/`，
+   NASM 缺陷台账移到 `docs/external-tools/nasm-bugs.md`，
+   加文档 frontmatter，`source_of_truth: true`。
 2. 目录按外部工具扩展；以后 iced-x86 等工具的缺陷可平级新增，
    文件名 `<tool>-bugs.md`。
 3. 原 `.ai/nasm-bugs.md` **直接删除**，不留存根；

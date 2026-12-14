@@ -12,9 +12,9 @@ source_of_truth: true
 
 - **状态**：Accepted（2026-12-01 funnyddq 确认「确认，开始实现」）
 - **日期**：2026-12-01
-- **影响范围**：`include/tatum/tatum.h`（`syntax`/`compat` 字段）、`src/cli.c`、`src/config.c`、
-  `src/lang_lexer.c`、`src/lang_parser.c`、`src/lang_asm.c`、`src/lang_run.c`、
-  `src/lang_disasm.c`（如需）、`src/diag_codes.def`、`docs/`、`tests/`
+- **影响范围**：`include/tatum/tatum.h`（`syntax`/`compat` 字段）、`src/cli.c`、
+  `src/config.c`、`src/lang_lexer.c`、`src/lang_parser.c`、`src/lang_asm.c`、
+  `src/lang_run.c`、`src/lang_disasm.c`（如需）、`src/diag_codes.def`、`docs/`、`tests/`
 - **相关**：ADR-0074（`--syntax=nasm` 先例）、ADR-0002（首匹配与数据行序）、
   ADR-0012（8086 短编码与分支松弛）、ADR-0003（生成物）、`tools/bios-port/README.md`、
   `docs/comparison/bios-5150-port-report.md`
@@ -78,8 +78,8 @@ source_of_truth: true
 - `ORG expr`（9）；
 - `ASSUME seg:segname,…` / `ASSUME NOTHING`（36）；
 - `DB` / `DW` / `DD`，含 `n DUP(?)`（8）与单引号字符串；
-- 操作数：`seg:expr`、`seg:sym[reg]`、`seg:[reg+disp]`、`BYTE PTR`、`WORD PTR`、
-  `DWORD PTR`、`OFFSET`、`SHORT`、`NEAR`、`FAR`；
+- 操作数：`seg:expr`、`seg:sym[reg]`、`seg:[reg+disp]`、`BYTE PTR`、
+  `WORD PTR`、`DWORD PTR`、`OFFSET`、`SHORT`、`NEAR`、`FAR`；
 - `END` 结束模块。
 
 语义要点（与 Tatum 默认方言不同，全部只在 asm86 模式下生效）：

@@ -14,8 +14,8 @@ source_of_truth: false
   2026-12-02T02:23:34+08:00 确认「按方案开工」；
   2026-12-02T03:05:00+08:00 实施完成，删去「待写码」措辞）
 - **日期**：2026-12-02
-- **影响范围**：`tools/regs.dat`、`src/lang_asm.c`、`src/lang_disasm.c`、
-  生成表、`tests/`、`docs/`
+- **影响范围**：`tools/regs.dat`、`src/lang_asm.c`、
+  `src/lang_disasm.c`、生成表、`tests/`、`docs/`
 - **相关**：ADR-0170（三批边界与 D6）、ADR-0171（REX2 两条）、
   ADR-0054（取证层级）、ADR-0003（生成物）、ADR-0115（候选不等于缺陷）
 
@@ -144,8 +144,8 @@ base/index（只限宽度 1/2/4/8 的通用寄存器，VSIB 的向量变址本�
   实测 23 项汇编失败、8 项反汇编失败、11 条矩阵不符。
 - 绿阶段逐字节期望：§2 表所有行，另加 `pushp r24`、`popp r16`、
   `push2 rax,r16` 与 `push2 r16,rax` 的边界。
-- 负例：`push2 r16d,r17d`、`pushp r16w`、`bits 32`、`cpu x86-64`
-  下的 R16–R31、`push2 [r16]`、`pushp r16, r17`。
+- 负例：`push2 r16d,r17d`、`pushp r16w`、`bits 32`、
+  `cpu x86-64` 下的 R16–R31、`push2 [r16]`、`pushp r16, r17`。
 - 门禁：生成物 `--check`、审计 `--check`、Debug/Release CTest 284/284 且 0 warning、
   三判据不退化、文档门禁与 `git diff --check`。
 - 绿阶段实测：`test_lang_asm` 12911→**12949**、

@@ -18,7 +18,8 @@ source_of_truth: false
   20 KB）与 `.ai/sessions/` 最新一份交接。
 - **按章节读**：先用本表定位起始行，
   再用 `Read` 的 `offset`/`limit` 读 1–3 段，单次不超过 150 行。
-- **禁止整读**：`development-log.md`、`test-cases.md`、`tests/test-cases.cmake`、`tools/insns.dat`、`src/lang_*tables.h`、Golden 与任何生成物。
+- **禁止整读**：`development-log.md`、`test-cases.md`、`tests/test-cases.cmake`、
+  `tools/insns.dat`、`src/lang_*tables.h`、Golden 与任何生成物。
 - **收录粒度**：默认到二级标题；
   `design-insn-tables.md` 到三级（它最大且最常被按批次查阅）。
   更细的锚点用 `grep -n '^### ' <doc>` 定位。

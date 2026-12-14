@@ -10,9 +10,12 @@ source_of_truth: true
 
 # NASM 外部工具缺陷台账（NASM Bug Log）
 
-> 本文件只记录 NASM 等外部工具自身的缺陷（非本仓代码缺陷）。编号沿用 `.ai/bug-log.md` 的项目级 BUG-NNN 序列，保证历史引用不变；编号一经分配永不改号、永不复用。
+> 本文件只记录 NASM 等外部工具自身的缺陷（非本仓代码缺陷）。
+> 编号沿用 `.ai/bug-log.md` 的项目级 BUG-NNN 序列，
+> 保证历史引用不变；编号一经分配永不改号、永不复用。
 >
-> 条目格式与 `.ai/bug-log.md` 相同：现象 / 触发条件 / 根因 / 修复 / 验证 / 教训。本文件 append-only。
+> 条目格式与 `.ai/bug-log.md` 相同：
+> 现象 / 触发条件 / 根因 / 修复 / 验证 / 教训。本文件 append-only。
 
 ## BUG-015 NASM 3.02 的两个编码缺陷：`smsw` 漏发 `0x66`、描述符族 64 位形式丢 `REX.W`
 
@@ -240,9 +243,9 @@ source_of_truth: true
   1. `tmmultf32ps tmm0, tmm1, tmm2` → `C4 E2 69 48 C1`；
   2. `tdpbf8ps tmm0, tmm1, tmm2` → `C4 E5 68 FD C1`；
   3. `ttransposed tmm0, tmm1` → `C4 E2 7A 5F C1`。
-  同族的 `tcmmimfp16ps`/`tcmmrlfp16ps`、`tdpfp16ps`、`tdpbf16ps`、
-  `tileloaddrs` 在 `bits 16`/`bits 32` 下均被正确拒绝
-  （`instruction not supported in ... mode`）。
+     同族的 `tcmmimfp16ps`/`tcmmrlfp16ps`、`tdpfp16ps`、
+     `tdpbf16ps`、`tileloaddrs` 在 `bits 16`/`bits 32`
+     下均被正确拒绝（`instruction not supported in ... mode`）。
 - **判责依据**：SDM Vol.2A 的 AMX 章节规定这些指令只在 64
   位模式合法（`tmm` 寄存器只存在于 64 位模式）；
   NASM 手册 F.1.102 中 `TCMMIMFP16PS`/`TCMMRLFP16PS` 带 `LONG,PROT,X86_64`，
@@ -366,8 +369,8 @@ source_of_truth: true
   ——**不是本仓代码缺陷**。由 ADR-0204 的复审触发条件（形式审计的
   21 条 AMX 32 位 `AS234`）引出，用户选定只读复审后登记。
 - **现象**（`nasm -f bin`，`bits 32` 下 rc=0、无告警，`bits 64` 下同样接受）：
-  1. `t2rpntlvwz0 tmm0,[eax]` → `c4 e2 78 6e 04 20`；
-     `t2rpntlvwz0rs`、`tconjtfp16 tmm0,tmm1`、`tdpbf8ps tmm0,tmm1,tmm2`、
+  1. `t2rpntlvwz0 tmm0,[eax]` → `c4 e2 78 6e 04 20`；`t2rpntlvwz0rs`、
+     `tconjtfp16 tmm0,tmm1`、`tdpbf8ps tmm0,tmm1,tmm2`、
      `tmmultf32ps tmm0,tmm1,tmm2`、`ttransposed tmm0,tmm1` 同样接受。
   2. 这 21 条恰好是形式审计里 tatum 报 `AS234` 的那 21 条：
      `t2rpntlvwz*` 8 条、`tconj*`/`tt*` 9 条、

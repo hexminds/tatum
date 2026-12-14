@@ -32,8 +32,8 @@ ADR-0202（2026-12-03）的 D2 把「Key Locker 宽形式」
 - `tools/cpus.dat` 第 137 行定义 `widekl`，
   并挂在 `tigerlake`/`alderlake`/`raptorlake` 三个型号预设上；
 - 语法矩阵 `tc216-aesencwide128kl`、`tc216-aesdecwide128kl`、
-  `tc216-aesencwide256kl`、`tc216-aesdecwide256kl`、`tc216-bits32-wide`
-  逐字节等于 NASM 3.02。
+  `tc216-aesencwide256kl`、`tc216-aesdecwide256kl`、
+  `tc216-bits32-wide` 逐字节等于 NASM 3.02。
 
 实测（2026-12-10，NASM 3.02 与本仓 Release 构建）：
 

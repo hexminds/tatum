@@ -47,8 +47,8 @@ source_of_truth: false
   操作数签名、编码字段、操作数个数），
   并给至少一条逐字节对拍；不得仅凭助记符命名推断别名关系。
 - 涉及受控文档时，卡内列出本轮升版的目标文件；一次任务只做一轮 `+0.1`，
-  对应一次提交（[`document-versioning.md`
-  ](document-versioning.md)）。
+  对应一次提交
+  （[`document-versioning.md` ](document-versioning.md)）。
 - 实现与方案不一致时，**先改方案**（并在「偏离项」
   写明改动原因），不得按实现回填方案让两者「看起来一致」。
 - 收口时在卡末填「实际改动 / 偏离项」，

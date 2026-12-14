@@ -11,9 +11,15 @@ source_of_truth: true
 
 # 角色与职责
 
-> 本文件定义项目**内部**的读者/贡献者角色，回答三件事：谁负责什么、谁有什么决策权、进入项目先读什么。角色是「帽子」不是编制：按 [`process/ai-workflow.md`](./process/ai-workflow.md) §1，当前由 funnyddq 与 AI 协作承担，一个人可以同时戴多顶帽子。
+> 本文件定义项目**内部**的读者/贡献者角色，回答三件事：
+> 谁负责什么、谁有什么决策权、进入项目先读什么。角色是「帽子」
+> 不是编制：按
+> [`process/ai-workflow.md`](./process/ai-workflow.md) §1，
+> 当前由 funnyddq 与 AI 协作承担，一个人可以同时戴多顶帽子。
 >
-> 术语定义见 [`glossary.md`](./glossary.md) §5；权限分级见 [`../AGENTS.md`](../AGENTS.md) §4；外部用户角色见 [`requirements.md`](./requirements.md) §3，不要与本文件混用。
+> 术语定义见 [`glossary.md`](./glossary.md) §5；
+> 权限分级见 [`../AGENTS.md`](../AGENTS.md) §4；
+> 外部用户角色见 [`requirements.md`](./requirements.md) §3，不要与本文件混用。
 
 ## 1. 角色总表
 

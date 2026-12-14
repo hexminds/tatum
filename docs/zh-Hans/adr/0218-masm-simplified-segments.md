@@ -14,8 +14,8 @@ source_of_truth: true
   同日确认按本 ADR 开工）
 - **前置**：ADR-0217（`--syntax masm` 基础兼容批）
 - **影响范围**：`src/lang_asm_directive.c`、`src/lang_asm.c`、
-  `src/lang_asm_output.c`、`src/lang_asm_internal.h`、`src/diag_codes.def`、
-  `tests/`、`docs/`
+  `src/lang_asm_output.c`、`src/lang_asm_internal.h`、
+  `src/diag_codes.def`、`tests/`、`docs/`
 
 ## 1. 背景
 

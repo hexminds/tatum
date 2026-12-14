@@ -16,8 +16,8 @@ source_of_truth: true
 - **影响范围**：`include/tatum/tatum.h`、`src/cli_args.c`、`src/cli_run.c`、
   `src/lang_run.c`、`src/lang_lexer.c`、`src/lang_parser.c`、
   `src/lang_asm.c`、`src/lang_asm_directive.c`、`src/lang_asm_data.c`、
-  `src/lang_asm_symbol.c`、`src/lang_asm_eval.c`、`src/lang_asm_output.c`、
-  `src/diag_codes.def`、`tests/unit/`、`docs/`
+  `src/lang_asm_symbol.c`、`src/lang_asm_eval.c`、
+  `src/lang_asm_output.c`、`src/diag_codes.def`、`tests/unit/`、`docs/`
 - **相关**：ADR-0162（`--syntax asm86` 先例与白名单）、
   ADR-0163（`--compat asm86-v2`）、ADR-0074（`--syntax nasm` 形态）、
   ADR-0002（首匹配与数据行序）、AGENTS.md §5（L2 需 ADR）

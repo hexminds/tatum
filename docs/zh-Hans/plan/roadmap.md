@@ -10,9 +10,12 @@ source_of_truth: true
 
 # 开发路线图
 
-> 本文件是**阶段与任务组安排的唯一出处**。风险登记见 [`risks.md`](./risks.md)；当前快照见 [`../development-status.md`](../development-status.md)；完整编年见 [`../development-log.md`](../development-log.md)。
+> 本文件是**阶段与任务组安排的唯一出处**。风险登记见 [`risks.md`](./risks.md)；
+> 当前快照见 [`../development-status.md`](../development-status.md)；
+> 完整编年见 [`../development-log.md`](../development-log.md)。
 >
-> 本文件不复制运行数字（用例数、形式数会漂移），也不写实施记录。
+> 本文件不复制运行数字（用例数、
+> 形式数会漂移），也不写实施记录。
 
 约定：一个任务组是一个独立会话单元；组内批次按顺序推进，
 每批次以独立提交结束。本文件是工作安排，
@@ -132,8 +135,8 @@ TC-031（ADR-0030）随后清掉三条挂账的小问题：`xchg r64` 的短形�
 符号表桶数动态扩容、`global` 应用与重定位下标的排序二分（三档大输入 −36%～−47%，
 产物零变化）。TC-035（ADR-0034）收掉同批的最后一条纯按名查表路径——`--list`
 的 xref 去重（10 万引用 10.658s → 0.212s，清单产物逐字节不变），
-并把该轮的分析稿转正为受控报告 [`../comparison/nasm-gap-analysis-2026-11.md`](../c
-omparison/nasm-gap-analysis-2026-11.md)，
+并把该轮的分析稿转正为受控报告
+[`../comparison/nasm-gap-analysis-2026-11.md`](../c omparison/nasm-gap-analysis-2026-11.md)，
 确立「对比/对拍类文档一律进 `comparison/`」的登记规则。TC-036（ADR-0035）
 收掉同批最后一条局部路径——`#const` 作用域查找改混合策略（> 16 项建开放寻址索引、
 宏帧保持线性），16k 常量 0.713s → 0.042s，解析结果零变化。TC-037（ADR-0036）
@@ -188,8 +191,12 @@ W1 转换、`vextractf64x2`/`vinsertf64x2`、`vrange*`。
 靠行序只能命中一行；`BC<N>` 让「N 相符」成为匹配的一部分，LL 仍由每行显式声明。
 
 已完成：
-- F 族收窄：`vcvttpd2udq`/`vcvtpd2udq`/`vcvttpd2dq`/`vcvtpd2dq`/ `vcvtpd2ps` 的 EVEX 三宽度 + 内存 + 广播；顺带修正 VEX 收窄行（`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq`）把无宽度前缀内存默认成 256 位的静默错编码（NASM 为 128 位）。
-- DQ 族：`vcvttps2qq`/`vcvtps2qq`/`vcvttps2uqq`/`vcvtps2uqq`（源半宽加宽）与 `vcvtqq2ps`/`vcvtuqq2ps`（收窄）各三宽度 + 内存 + 三档广播。
+- F 族收窄：`vcvttpd2udq`/`vcvtpd2udq`/`vcvttpd2dq`/`vcvtpd2dq`/`vcvtpd2ps`
+  的 EVEX 三宽度 + 内存 + 广播；
+  顺带修正 VEX 收窄行（`vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq`）
+  把无宽度前缀内存默认成 256 位的静默错编码（NASM 为 128 位）。
+- DQ 族：`vcvttps2qq`/`vcvtps2qq`/`vcvttps2uqq`/`vcvtps2uqq`（源半宽加宽）
+  与 `vcvtqq2ps`/`vcvtuqq2ps`（收窄）各三宽度 + 内存 + 三档广播。
 - F 族加宽：`vcvtudq2pd`/`vcvtdq2pd` 的 EVEX 三宽度 + 内存 + 广播。
 - `vfpclassps`/`vfpclasspd` 的 `{1toN}` 广播行（BC4/8/16 与 BC2/4/8）。
 

@@ -10,9 +10,14 @@ source_of_truth: false
 
 # Intel XED 作为交叉验证来源
 
-> **本文件是对比与取证参考，不是行为事实的权威来源。** 与 [`../design-insn-tables.md`](../design-insn-tables.md)、[`../syntax-v0.1.md`](../syntax-v0.1.md) 冲突时以那几份为准；落地决策另立 ADR（ADR-0008）。
+> **本文件是对比与取证参考，不是行为事实的权威来源。
+> ** 与 [`../design-insn-tables.md`](../design-insn-tables.md)、
+> [`../syntax-v0.1.md`](../syntax-v0.1.md) 冲突时以那几份为准；
+> 落地决策另立 ADR（ADR-0008）。
 >
-> **判据不变**：三判据（NASM 语法矩阵、宏矩阵、语料）仍是与 NASM 3.02 逐字节相同。XED **不进判据**，只作第三种旁证——当 NASM 的行为可疑、或需要判断「这是 NASM 的怪癖还是 x86 的结构约束」时，用它裁决语义。
+> **判据不变**：三判据（NASM 语法矩阵、宏矩阵、语料）仍是与 NASM 3.02 逐字节相同。
+> XED **不进判据**，只作第三种旁证——当 NASM 的行为可疑、
+> 或需要判断「这是 NASM 的怪癖还是 x86 的结构约束」时，用它裁决语义。
 
 ## 0. 结论
 
