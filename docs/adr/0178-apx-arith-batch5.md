@@ -1,47 +1,47 @@
 ---
-title: APX 批次五：`arith` 其余成员的 EVEX 形式与 REX2 扩面
+title: "APX batch five: EVEX forms and REX2 expansion for the remaining arith members"
 adr_id: ADR-0178
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
 source_of_truth: false
 ---
 
-# ADR-0178 APX 批次五：`arith` 其余成员的 EVEX 形式
+# ADR-0178 APX batch five: EVEX forms for the remaining `arith` members
 
-- **状态**：Accepted（2026-12-02 起草并确认；授权范围 = D1–D9 与 TC-240）
-- **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/insns.dat`、`src/lang_insn_tables.h`（重生成）、
-  `tests/`、`docs/`；预计不改 `src/lang_asm.c` / `src/lang_disasm.c`
-- **相关**：ADR-0174（`NFOK`/`SEL`/`{evex}`/`{nf}`）、ADR-0175（NDD3/NDM/`NOOPT`）、
-  ADR-0176（`ibs`/`iz` 与批次划分）、ADR-0177（`R2OK` 与前缀替换）、
-  ADR-0002/0003（行序与生成物）、ADR-0054（取证层级）
+- **Status** : Accepted (drafted and confirmed 2026-12-02; authorisation scope = D1–D9 and TC-240)
+- **Date** : 2026-12-02
+- **Affected scope (after confirmation)** : `tools/insns.dat` , `src/lang_insn_tables.h` (regenerated), `tests/` ,
+  `docs/` ; no change expected to `src/lang_asm.c` / `src/lang_disasm.c`
+- **Related** : ADR-0174 (`NFOK`/`SEL`/`{evex}`/`{nf}`), ADR-0175 (NDD3/NDM/`NOOPT`), ADR-0176 (`ibs`/`iz`
+  and batch division), ADR-0177 (`R2OK` and prefix replacement), ADR-0002/0003
+  (row order and generated artefacts), ADR-0054 (evidence hierarchy)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-ADR-0176 §6 把批次五定为「`arith` 其余成员按 NF 能力分组」：
-`or`/`and`/`sub`/`xor` 带 `NFOK`，`adc`/`sbb`/`cmp` 不带。现状是 `add`
-已有 30 条 APX EVEX 行与 11 条 `R2OK` 传统行，其余 7 条仍只有传统编码：
+ADR-0176 §6 defines batch five as "grouping the remaining `arith` members by NF capability":
+  `or` /`and`/`sub`/`xor` with `NFOK` , `adc` /`sbb`/`cmp` without. Currently `add` has 30 APX EVEX
+  rows and 11 `R2OK` traditional rows, while the other 7 have only legacy encoding:
 
-- `or {evex} rax, rbx`、`adc {evex} rax, rbx` 等 6 条报 `AS266`；
-- 6 条的 `{nf}` 同样报 `AS266`；
-- 7 条的 `{rex2}` 报 `AS267`（没有 `R2OK` 形式）；
-- `cmp {evex} rax, rbx` 报 `AS266`。
+- `or {evex} rax, rbx` , `adc {evex} rax, rbx` and 6 others report `AS266` ;
+- `{nf}` on the 6 likewise reports `AS266` ;
+- `{rex2}` on the 7 reports `AS267` (no `R2OK` form);
+- `cmp {evex} rax, rbx` reports `AS266` .
 
-2026-12-02 用 NASM 3.02 `-f bin`（`bits 64`）逐字节复核后发现，
-ADR-0176 §6 的分组措辞需要收紧：**`cmp` 没有 EVEX 形式**，而 `adc`/`sbb`
-有 EVEX 形式但不接受 `{nf}`。因此批次五实际是「6 条 EVEX + 7 条 REX2」，
-`cmp` 只扩 REX2。
+Byte-for-byte re-verification with NASM 3.02 `-f bin` (`bits 64`) on 2026-12-02 showed that ADR-0176
+  §6's grouping wording must be tightened: **`cmp` has no EVEX form** , while `adc` /`sbb` have EVEX
+  forms but do not accept `{nf}` . So batch five is actually
+  "6 EVEX + 7 REX2", with `cmp` getting only the REX2 expansion.
 
-## 2. 上游依据与实测字节
+## 2. Upstream basis and measured bytes
 
-判据：NASM 3.02 `-f bin`（`bits 64`）逐字节实测，探针
-`temp/probe_b5*.asm`（不入库）。取证层级按 ADR-0054，字节以 NASM 为准。
+Criterion: NASM 3.02 `-f bin` (`bits 64`) byte-for-byte measurement, probes `temp/probe_b5*.asm`
+  (not committed). Evidence hierarchy per ADR-0054, bytes follow NASM.
 
-**六条 EVEX 的两操作数、三操作数与立即数**
+**Two-operand, three-operand and immediate forms of the six EVEX members**
 
-| 源码 | NASM 3.02 | 形状 |
+| Source | NASM 3.02 | Shape |
 | --- | --- | --- |
 | `or {evex} rax, rbx` | `62 f4 fc 08 0b c3` | `0b/r` |
 | `and {evex} rax, rbx` | `62 f4 fc 08 23 c3` | `23/r` |
@@ -49,7 +49,7 @@ ADR-0176 §6 的分组措辞需要收紧：**`cmp` 没有 EVEX 形式**，而 `a
 | `xor {evex} rax, rbx` | `62 f4 fc 08 33 c3` | `33/r` |
 | `adc {evex} rax, rbx` | `62 f4 fc 08 13 c3` | `13/r` |
 | `sbb {evex} rax, rbx` | `62 f4 fc 08 1b c3` | `1b/r` |
-| `or rax, rbx, rcx` | `62 f4 fc 18 0b d9` | NDD3，`vvvv=op0` |
+| `or rax, rbx, rcx` | `62 f4 fc 18 0b d9` | NDD3, `vvvv=op0` |
 | `and rax, rbx, rcx` | `62 f4 fc 18 23 d9` | NDD3 |
 | `sub rax, rbx, rcx` | `62 f4 fc 18 2b d9` | NDD3 |
 | `xor rax, rbx, rcx` | `62 f4 fc 18 33 d9` | NDD3 |
@@ -62,22 +62,22 @@ ADR-0176 §6 的分组措辞需要收紧：**`cmp` 没有 EVEX 形式**，而 `a
 | `adc {evex} rax, 1` | `62 f4 fc 08 83 d0 01` | `83 /2+ibs` |
 | `sbb {evex} rax, 1` | `62 f4 fc 08 83 d8 01` | `83 /3+ibs` |
 
-**`{nf}` 能力**
+**`{nf}` capability**
 
-| 源码 | NASM 3.02 |
+| Source | NASM 3.02 |
 | --- | --- |
 | `or {nf} rax, rbx` | `62 f4 fc 0c 0b c3` |
 | `and {nf} rax, rbx` | `62 f4 fc 0c 23 c3` |
 | `sub {nf} rax, rbx` | `62 f4 fc 0c 2b c3` |
 | `xor {nf} rax, rbx` | `62 f4 fc 0c 33 c3` |
 | `or {nf} rax, 1` | `62 f4 fc 0c 83 c8 01` |
-| `adc {nf} rax, rbx` | 拒绝（`{nf} not available`） |
-| `sbb {nf} rax, rbx` | 拒绝（`{nf} not available`） |
-| `cmp {nf} rax, rbx` | 拒绝（`{nf} not available`） |
+| `adc {nf} rax, rbx` | rejected (`{nf} not available`) |
+| `sbb {nf} rax, rbx` | rejected (`{nf} not available`) |
+| `cmp {nf} rax, rbx` | rejected (`{nf} not available`) |
 
 **REX2**
 
-| 源码 | NASM 3.02 |
+| Source | NASM 3.02 |
 | --- | --- |
 | `or {rex2} rax, rbx` | `d5 08 09 d8` |
 | `and {rex2} rax, rbx` | `d5 08 21 d8` |
@@ -94,166 +94,166 @@ ADR-0176 §6 的分组措辞需要收紧：**`cmp` 没有 EVEX 形式**，而 `a
 | `or {rex2} rcx, 0x80` | `d5 08 81 c9 80 00 00 00` |
 | `or {rex2} ax, bx` | `66 d5 00 09 d8` |
 
-**被拒绝的形状**
+**Rejected shapes**
 
-| 源码 | NASM 3.02 |
+| Source | NASM 3.02 |
 | --- | --- |
-| `cmp {evex} rax, rbx` | 拒绝（`instruction not encodable with {evex} prefix`） |
-| `cmp {evex} rax, 1` | 拒绝（同上） |
+| `cmp {evex} rax, rbx` | rejected (`instruction not encodable with {evex} prefix`) |
+| `cmp {evex} rax, 1` | rejected (same) |
 
-**与 ADR-0176 §6 的口径差异**：ADR-0176 §6 把 `cmp` 放在「不带 `NFOK`」
-组，读起来仍属批次五的 EVEX 范围；实测 `cmp {evex}` 在寄存器与立即数两种
-形状上均被 NASM 拒绝。本 ADR 据此把批次五收窄为 6 条 EVEX，`cmp` 只扩
-REX2。ADR-0176 已 Accepted，按 AGENTS §10 不改旧文，差异在此与 TC-240
-登记。
+**Policy difference from ADR-0176 §6** : ADR-0176 §6 puts `cmp` in the "without `NFOK` " group, which reads as
+  still within batch five's EVEX scope; measurement shows `cmp {evex}` is rejected by NASM in
+  both register and immediate shapes. This ADR therefore narrows batch five to 6 EVEX
+  forms and gives `cmp` only the REX2 expansion. ADR-0176 is Accepted and, per AGENTS
+  §10, old text is not edited; the difference is registered here and in TC-240.
 
-## 3. 决策
+## 3. Decisions
 
-**D1 — 批次五 EVEX 范围 = 6 条，每条 30 个形状。**
-`or`/`and`/`sub`/`xor`/`adc`/`sbb` 各 30 行，形状与 `add` 完全同构：
-两操作数寄存器/内存 8、三操作数 NDD3 4、三操作数 NDM 4、两操作数立即数 7、
-三操作数立即数 7。合计新增 180 形式，形式数 **3561 → 3741**。
+**D1 — Batch five EVEX scope = 6 forms, 30 shapes each.** `or` /`and`/`sub`/`xor`/`adc`/`sbb` get 30 rows each, with shapes fully
+  isomorphic to `add` : 8 two-operand register/memory, 4 three-operand
+  NDD3, 4 three-operand NDM, 7 two-operand immediate, 7 three-operand
+  immediate. 180 new forms total, form count **3561 → 3741** .
 
-**D2 — NF 能力分组。**
-`or`/`and`/`sub`/`xor` 的 30 行带 `NFOK`；`adc`/`sbb` 的 30 行不带 `NFOK`。
-`{nf}` 在 `adc`/`sbb` 上报既有 `AS265`（有 EVEX 形式但不能抑制标志）。
+**D2 — NF capability grouping.** The 30 rows of `or` /`and`/`sub`/`xor` carry `NFOK` ; the 30
+  rows of `adc` /`sbb` do not. `{nf}` on `adc` /`sbb` reports
+  the existing `AS265` (EVEX form exists but flags cannot be suppressed).
 
-**D3 — `cmp` 不新增 EVEX 形式。**
-`cmp {evex}` / `cmp {nf}` 继续报 `AS266`（无 EVEX 形式）。`cmp` 只扩 REX2。
+**D3 — No new EVEX forms for `cmp`.** `cmp {evex}` / `cmp {nf}` continue to report `AS266` (no
+  EVEX form). `cmp` gets only the REX2 expansion.
 
-**D4 — `R2OK` 扩到 7 条 `arith` 的传统 11 行。**
-`or`/`adc`/`sbb`/`and`/`sub`/`xor`/`cmp` 各 11 行，共 77 行加
-`GPR.R2OK.NONE:...`；不新增形式。`{rex2}` 与 EGPR 自动选择沿用
-ADR-0177 D4/D5。未标 `R2OK` 的其它族行为不变（`mov rax, r16` 仍 `AS269`）。
+**D4 — `R2OK` expanded to 7 `arith` members' 11 traditional rows each.** `or` /`adc`/`sbb`/`and`/`sub`/`xor`/`cmp` get 11 rows each, 77 total
+  marked `GPR.R2OK.NONE:...` ; no new forms. `{rex2}` and EGPR
+  auto-selection follow ADR-0177 D4/D5. Other families not marked `R2OK`
+  are unchanged (`mov rax, r16` still `AS269` ).
 
-**D5 — 数据布局：拆成三个块，保证同一助记符的形式连续（INV-04）。**
+**D5 — Data layout: split into three blocks, keeping forms of one mnemonic consecutive (INV-04).** The existing `$group arith {or, adc, sbb, and, sub, xor, cmp}` with 11 templates is replaced by:
 
-现有 `$group arith {or, adc, sbb, and, sub, xor, cmp}` 与 11 条模板被替换为：
+The existing `$group arith {or, adc, sbb, and, sub, xor, cmp}` with 11 templates is replaced by:
 
-1. `$group arithnf {or:08, and:20, sub:28, xor:30}` + 41 条模板
-   （11 条传统 + 30 条 EVEX，EVEX 行带 `NFOK`）；
-2. `$group arithcc {adc:10, sbb:18}` + 41 条模板
-   （11 条传统 + 30 条 EVEX，EVEX 行不带 `NFOK`）；
-3. `cmp` 的 11 条传统行显式书写（带 `R2OK`），不新增 EVEX。
+1. `$group arithnf {or:08, and:20, sub:28, xor:30}` + 41 templates (11 traditional +
+   30 EVEX, EVEX rows with `NFOK` );
+2. `$group arithcc {adc:10, sbb:18}` + 41 templates (11 traditional +
+   30 EVEX, EVEX rows without `NFOK` );
+3. `cmp` 's 11 traditional rows written explicitly (with `R2OK` ), no EVEX.
 
-模板内的 opcode 用 `{p}` / `{p+1}` / `{p+2}` / `{p+3}`；立即数组号必须用
-`{p//8:X}`（`or` = `/1`、`adc` = `/2`、`sbb` = `/3`、`and` = `/4`、
-`sub` = `/5`、`xor` = `/6`、`cmp` = `/7`），**不可像 `add` 一样写死 `/0`**。
+Opcodes inside templates use `{p}` / `{p+1}` / `{p+2}` / `{p+3}` ; immediate group numbers must
+  use `{p//8:X}` (`or` = `/1` , `adc` = `/2` , `sbb` = `/3` , `and` =
+  `/4` , `sub` = `/5` , `xor` = `/6` , `cmp` = `/7` ), **not hard-coded `/0` as for `add`** .
 
-EVEX 段内行序镜像 `add` 的 30 行：
+The EVEX section's row order mirrors `add` 's 30 rows:
 
-| 段 | 形状 | 类型词示例 | 编码 | 行数 |
+| Section | Shape | Type-word example | Encoding | Rows |
 | --- | --- | --- | --- | --- |
-| 2op r,r/m | 8 位 | `gpr8,r8/m8` | `{p+2}/r` | 1 |
+| 2op r,r/m | 8-bit | `gpr8,r8/m8` | `{p+2}/r` | 1 |
 | 2op r,r/m | 16/32/64 | `gpr16,r16/m16` … | `{p+3}/r` | 3 |
-| 2op m,r | 8 位 | `m8,gpr8` | `{p}/s` | 1 |
+| 2op m,r | 8-bit | `m8,gpr8` | `{p}/s` | 1 |
 | 2op m,r | 16/32/64 | `m16,gpr16` … | `{p+1}/s` | 3 |
-| 3op NDD3 | 8 位 | `gpr8,r8,r8/m8` | `{p+2}/r` | 1 |
+| 3op NDD3 | 8-bit | `gpr8,r8,r8/m8` | `{p+2}/r` | 1 |
 | 3op NDD3 | 16/32/64 | `gpr16,r16,r16/m16` … | `{p+3}/r` | 3 |
-| 3op NDM | 8 位 | `gpr8,m8,r8` | `{p}/r` | 1 |
+| 3op NDM | 8-bit | `gpr8,m8,r8` | `{p}/r` | 1 |
 | 3op NDM | 16/32/64 | `gpr16,m16,r16` … | `{p+1}/r` | 3 |
-| 2op imm | 8 位 | `r8/m8!,imm8` | `80/{p//8:X}+ib` | 1 |
+| 2op imm | 8-bit | `r8/m8!,imm8` | `80/{p//8:X}+ib` | 1 |
 | 2op imm | 16/32/64 `ibs` | `r16/m16!,imm` … | `83/{p//8:X}+ibs` | 3 |
 | 2op imm | 16/32/64 `iz` | `r16/m16!,imm` … | `81/{p//8:X}+iz` | 3 |
-| 3op imm | 8 位 | `gpr8,r8/m8,imm8` | `80/{p//8:X}+ib` | 1 |
+| 3op imm | 8-bit | `gpr8,r8/m8,imm8` | `80/{p//8:X}+ib` | 1 |
 | 3op imm | 16/32/64 `ibs` | `gpr16,r16/m16,imm` … | `83/{p//8:X}+ibs` | 3 |
 | 3op imm | 16/32/64 `iz` | `gpr16,r16/m16,imm` … | `81/{p//8:X}+iz` | 3 |
 
-2op 行带 `SEL`；2op imm 行带 `SEL`；3op 行不带 `SEL`；3op imm 行带
-`NOOPT`。`83` 在 `81` 之前。`NFOK` 只出现在 `arithnf` 组的 30 行。
+2op rows carry `SEL` ; 2op imm rows carry `SEL` ; 3op rows do not carry `SEL` ; 3op imm
+  rows carry `NOOPT` . `83` comes before `81` . `NFOK` appears only on the 30 rows of the `arithnf` group.
 
-**D6 — 编码器零改动（预期）。**
-EVEX 路径复用 `SEL`/`NFOK`/`NOOPT`/role 4/5/`ibs`/`iz`；REX2 路径复用
-ADR-0177 的 `R2OK` 与 `D5 payload`。若实测出现 C 代码缺口，按任务卡
-「偏离项」先改方案再改代码，不在本卡擅自扩容。
+**D6 — Zero encoder changes (expected).** The EVEX path reuses `SEL` /`NFOK`/`NOOPT`/roles 4/5/`ibs`/`iz`; the REX2 path
+  reuses ADR-0177's `R2OK` and `D5 payload` . If measurement reveals a
+  C-code gap, change the design in the card's "deviations" section
+  before touching code; do not expand scope in this card.
 
-**D7 — 反汇编零改动（预期）。**
-新行自动进入 `insns.dat` 驱动的候选索引；`{nf}` 由 `aaa` bit2 渲染，
-`{rex2}` 由 `r2ok` + REX2 路径渲染。逐条验证往返，重点覆盖
-`strict word/dword` 立即数、`{nf}` 与 `{rex2}` 文本。
+**D7 — Zero disassembler changes (expected).** New rows automatically enter the `insns.dat` -driven candidate index;
+  `{nf}` is rendered from `aaa` bit2 and `{rex2}` from the
+  `r2ok` + REX2 path. Verify round trips case by
+  case, focusing on `strict word/dword` immediates and `{nf}` /`{rex2}` text.
 
-**D8 — 诊断零新增。**
-沿用 `AS265`（`{nf}` 无 `NFOK` 形式）、`AS266`（无 EVEX 形式）、
-`AS267`–`AS270`（REX2）、`AS166`（high-byte）、`AS264`（EGPR 内存）。
-负例必须钉住：`adc {nf}` / `sbb {nf}` → `AS265`；
-`cmp {evex}` / `cmp {nf}` → `AS266`；`or {rex2} ah, al` → `AS166`；
-`or rax, [r16]` → `AS264`；`mov rax, r16` → `AS269`（本批不变）。
+**D8 — No new diagnostics.** Reuse `AS265` (`{nf}` with no `NFOK` form), `AS266`
+  (no EVEX form), `AS267` –`AS270` (REX2), `AS166` (high-byte), `AS264`
+  (EGPR memory). Negatives must pin: `adc {nf}` / `sbb {nf}`
+  → `AS265` ; `cmp {evex}` / `cmp {nf}` → `AS266`
+  ; `or {rex2} ah, al` → `AS166` ; `or rax, [r16]` → `AS264`
+  ; `mov rax, r16` → `AS269` (unchanged in this batch).
 
-**D9 — 留白。**
-`cmp` 的 EVEX；`test`；`inc`/`dec`/`neg`/`not`/`shl` 等其它整数提升成员；
-REX2 的 `mov`/`push`/`jmp` 族、M0=1 的 0F 映射、EGPR 内存基址/变址；
-均按族另开 ADR/TC。
+**D9 — Gaps.** EVEX for `cmp` ; `test` ; other
+  integer-promotion members `inc` /`dec`/`neg`/`not`/`shl`; REX2 for `mov` /`push`/`jmp`,
+  M0=1 0F map, EGPR memory base/index —
+  each gets a separate ADR/TC by family.
 
-## 4. 被否决的方案与理由
+## 4. Rejected alternatives and reasons
 
-| 方案 | 否决理由 |
+| Alternative | Reason rejected |
 | --- | --- |
-| 保留一个 `$group arith`，给 7 条统一加 30 条 EVEX 模板 | `$group` 没有逐成员能力位；统一加 `NFOK` 会让 `adc`/`sbb` 错误接受 `{nf}`，不加则 `or`/`and`/`sub`/`xor` 失去 `{nf}`，两种情况都与 NASM 字节不符。 |
-| 6 条各写 30 行显式数据（共 180 行） | 与 `add` 的 30 行重复，且 opcode 与 `/N` 要手工推导 180 次；组模板把 `{p}` 与 `{p//8:X}` 收在一处。 |
-| 给 `cmp` 补 EVEX NF 形式 | NASM 3.02 对 `cmp {evex} rax, rbx` 与 `cmp {evex} rax, 1` 均拒绝，没有可对拍的字节契约；SDM 的 `cmp` 也没有 EVEX 形式。 |
-| REX2 扩面拆到下一张卡 | `add` 已能用 REX2 而 `sub`/`cmp` 不能，同一 `arith` 族行为不一致；且 `R2OK` 只是同一批数据行的标志，拆卡只增加一次全量回归。 |
-| 给 `$group` 增加逐成员能力位 | 生成器与模板语法都要改，属额外的 L2 改动；当前 6 条只需按 NF 能力分成两组，成本更低。 |
+| Keep a single `$group arith` and add 30 EVEX templates to all 7 members | `$group` has no per-member capability bit; adding `NFOK` uniformly would make `adc`/`sbb` wrongly accept `{nf}`, not adding it would deprive `or`/`and`/`sub`/`xor` of `{nf}` — both mismatch NASM bytes. |
+| Write 30 explicit rows for each of the 6 (180 rows total) | Duplicates `add`'s 30 rows and requires deriving opcodes and `/N` by hand 180 times; the group template collects `{p}` and `{p//8:X}` in one place. |
+| Add EVEX NF forms to `cmp` | NASM 3.02 rejects both `cmp {evex} rax, rbx` and `cmp {evex} rax, 1`, so there is no byte contract to compare against; SDM's `cmp` also has no EVEX form. |
+| Split REX2 expansion into the next card | `add` can already use REX2 while `sub`/`cmp` cannot, making the `arith` family inconsistent; `R2OK` is just a flag on the same batch's rows, so splitting adds another full regression. |
+| Add per-member capability bits to `$group` | Both generator and template syntax must change, an extra L2 change; the 6 members only need splitting into two groups by NF capability, at lower cost. |
 
-## 5. 验证方式
+## 5. Verification
 
-- **红阶段**（实现前）：`or {evex} rax, rbx`、`adc {evex} rax, rbx`、
-  `cmp {evex} rax, rbx`、`or {nf} rax, rbx`、`or {rex2} rax, rbx`
-  全部按现状固化（`AS266` / `AS267`）。
-- **绿阶段逐字节**：§2 表全部与 NASM 相同；覆盖 6 条 × 两操作数/NDD3/
-  NDM/立即数、8/16/32/64 位、`0x7f`/`0x80` 择优、`{nf}` 四条、`{rex2}`
-  七条、内存与 EGPR。
-- **负例**：`adc {nf}` / `sbb {nf}` → `AS265`；
-  `cmp {evex}` / `cmp {nf}` → `AS266`；`{rex2}` + `{evex}` → `AS268`；
-  `bits 32` 的 `{rex2}` → `AS270`；`or {rex2} ah, al` → `AS166`；
-  `or rax, [r16]` → `AS264`；`mov rax, r16` → `AS269`（本批不变）。
-- **往返**：EVEX 反汇编文本重编字节不变（含 `{nf}`、NDD3、NDM、
-  `strict word/dword`）；REX2 文本恒带 `{rex2}` 且重编字节不变；
-  `cmp {rex2}` 往返。
-- **门禁**：`gen_insn_tables.py --check`、`check_insn_tables.py`、
-  审计 `--check`（形式数 3561 → 3741，报告需同步）、Debug/Release 全量
-  CTest、`nasm_syntax_matrix.py`、`iced_check.py`、文档门禁与
-  `git diff --check`。
+- **Red phase** (before implementation): fix current state
+  for `or {evex} rax, rbx` , `adc {evex} rax, rbx` , `cmp {evex} rax, rbx` ,
+  `or {nf} rax, rbx` , `or {rex2} rax, rbx` (`AS266` / `AS267` ).
+- **Green phase byte-for-byte** : all §2 rows identical to NASM; cover
+  6 members × two-operand/NDD3/NDM/immediate, 8/16/32/64 bits, `0x7f` /`0x80` selection,
+  four `{nf}` cases, seven `{rex2}` cases, memory and EGPR.
+- **Negatives** : `adc {nf}` / `sbb {nf}` → `AS265` ; `cmp {evex}` /
+  `cmp {nf}` → `AS266` ; `{rex2}` + `{evex}` → `AS268` ; `{rex2}`
+  under `bits 32` → `AS270` ; `or {rex2} ah, al` → `AS166` ; `or rax, [r16]`
+  → `AS264` ; `mov rax, r16` → `AS269` (unchanged in this batch).
+- **Round trips** : EVEX disassembly text re-encodes byte-identically (including
+  `{nf}` , NDD3, NDM, `strict word/dword` ); REX2 text always
+  carries `{rex2}` and re-encodes byte-identically; `cmp {rex2}` round trip.
+- **Gates** : `gen_insn_tables.py --check` , `check_insn_tables.py` , audit
+  `--check` (form count 3561 → 3741, report must
+  be synced), full Debug/Release CTest, `nasm_syntax_matrix.py` ,
+  `iced_check.py` , documentation gates and `git diff --check` .
 
-## 6. 后果
+## 6. Consequences
 
-**正面**
+**Positive**
 
-- `arith` 6 条获得与 `add` 同形的 APX EVEX 支持；`{nf}` 按指令的
-  读标志/写标志语义正确区分。
-- 7 条 `arith` 的 REX2 行为一致，`sub r16, rax` 不再报 `AS267`。
-- 数据驱动，C 代码零改动，反汇编随唯一数据源自动获得解码。
+- The 6 `arith` members gain APX EVEX support isomorphic to `add`
+  ; `{nf}` is correctly distinguished by each instruction's flag read/write semantics.
+- The 7 `arith` members have consistent REX2 behaviour; `sub r16, rax` no longer reports `AS267` .
+- Data-driven, zero C-code changes, and the disassembler automatically gains decoding from the single data source.
 
-**负面**
+**Negative**
 
-- 生成表整体重写（新增 180 个形式），审计报告数字与生成物 diff 增大。
-- `$group arith` 必须拆成三块，行序与注释要重新组织；模板里的 `/N`
-  用 `{p//8:X}`，写错不会在生成期报错，只会在逐字节对拍中暴露。
-- `adc`/`sbb` 与 `or`/`and`/`sub`/`xor` 分成两组后，将来新增 `arith`
-  成员必须先判定 NF 能力再决定放哪组，维护者需要知道这条规则。
+- The generated table is rewritten wholesale (180 new forms) and the audit report figures and generated diff grow.
+- `$group arith` must split into three blocks, with row order and comments reorganised; `/N` in templates uses
+  `{p//8:X}` , and a mistake is not caught at generation time but only in byte-for-byte comparison.
+- After splitting `adc` /`sbb` and `or` /`and`/`sub`/`xor` into two groups, future `arith` members must first
+  be judged for NF capability to decide which group; maintainers need to know this rule.
 
-## 7. 复审触发条件
+## 7. Review triggers
 
-- SDM 或 NASM 后续版本给 `cmp` 增加 EVEX 形式。
-- `$group` 模板新增逐成员能力位，使三块可以合并。
-- 其它整数提升成员（`inc`/`dec`/`neg`/`not`/`shl` 等）出现与 `arith`
-  不同的 NF/NDD 形状，需要重新划分组。
+- A later SDM or NASM version gives `cmp` an EVEX form.
+- `$group` templates gain per-member capability bits, allowing the three blocks to be merged.
+- Other integer-promotion members (`inc`/`dec`/`neg`/`not`/`shl` etc.) show NF/NDD
+  shapes different from `arith` , requiring re-grouping.
 
-## 8. 与既有 ADR 的关系
+## 8. Relationship to existing ADRs
 
-- **ADR-0174**：`NFOK`/`SEL`/`{evex}`/`{nf}` 语义不变；本 ADR 只把
-  `NFOK` 扩到 `or`/`and`/`sub`/`xor`。
-- **ADR-0175**：NDD3/NDM（role 4/5）与 `NOOPT` 语义不变；本 ADR 把两种
-  形状复用到 6 条。
-- **ADR-0176**：`ibs`/`iz`、`rN/mN!` 类型词与 `strict` 往返不变；本 ADR
-  落地其 §6 的批次五并收窄 `cmp`。
-- **ADR-0177**：`R2OK` 与前缀替换不变；本 ADR 把 `R2OK` 从 `add` 扩到
-  其余 7 条 `arith`。
-- **ADR-0002/0003**：不新增编码种类、不改行序语义；生成物一律重生成。
+- **ADR-0174** : `NFOK` /`SEL`/`{evex}`/`{nf}` semantics unchanged; this
+  ADR only extends `NFOK` to `or` /`and`/`sub`/`xor`.
+- **ADR-0175** : NDD3/NDM (roles 4/5) and `NOOPT` semantics
+  unchanged; this ADR reuses both shapes across 6 members.
+- **ADR-0176** : `ibs` /`iz`, `rN/mN!` type words and `strict` round trip
+  unchanged; this ADR lands its §6 batch five and narrows `cmp` .
+- **ADR-0177** : `R2OK` and prefix replacement unchanged; this ADR
+  extends `R2OK` from `add` to the remaining 7 `arith` members.
+- **ADR-0002/0003** : no new encoding kind, no change to row-order semantics; generated artefacts are always regenerated.
 
-## 9. 依据
+## 9. Basis
 
 - `docs/adr/0174-apx-integer-nf-add.md` §2/§3/§6
 - `docs/adr/0175-apx-add-three-operand-nd.md` §3
 - `docs/adr/0176-apx-add-immediate-shapes.md` §3/§6
 - `docs/adr/0177-apx-rex2-egpr-auto.md` §3
-- NASM 3.02 `-f bin` 实测（探针不入库）
+- NASM 3.02 `-f bin` measurement (probes not committed)

@@ -1,55 +1,55 @@
 ---
-title: movsx / movzx 的 r16 目的形式
+title: r16 destination forms of movsx / movzx
 adr_id: ADR-0173
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
 source_of_truth: false
 ---
 
-# ADR-0173 `movsx` / `movzx` 的 r16 目的形式
+# ADR-0173 r16 destination forms of `movsx` / `movzx`
 
-- **状态**：Accepted（2026-12-02T07:19:04+08:00 起草，
-  2026-12-02T07:24:50+08:00 用户经选项卡片确认「按方案开工」；可以写实现代码）
-- **日期**：2026-12-02
-- **影响范围**：`tools/insns.dat`、`src/lang_asm.c`、生成表、`tests/`、`docs/`
-- **相关**：ADR-0115（候选不等于缺陷）、ADR-0054（取证层级）、
-  ADR-0003（生成物）、ADR-0122（x87 宽度词与缺省宽度偏离）、
-  ADR-0167（`movsx` 宽度别名）
+- **Status** : Accepted (2026-12-02T07:19:04+08:00 drafted, 2026-12-02T07:24:50+08:00 the user confirmed "start work
+  on the plan" via option cards; implementation code may be written)
+- **Date** : 2026-12-02
+- **Affected scope** : `tools/insns.dat` , `src/lang_asm.c` , generated tables, `tests/` , `docs/`
+- **Related** : ADR-0115 (a candidate is not a
+  defect), ADR-0054 (evidence hierarchy), ADR-0003 (generated artefacts), ADR-0122 (x87
+  width words and default-width deviation), ADR-0167 (`movsx` width aliases)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-TC-230/231/232 之后覆盖审计剩 14 条候选（NASM 接受、tatum 拒绝），
-其中 4 条同源：
+After TC-230/231/232 the coverage audit has 14 candidates left (accepted by
+  NASM, rejected by tatum), of which 4 share a root cause:
 
-| 源码 | tatum 现状 |
+| Source | tatum current state |
 | --- | --- |
-| `movsx ax, bx` | `AS105`：operand 2 of 'movsx' must be a 8-bit general register |
-| `movsxw ax, bx` | `AS105`：operand 1 of 'movsxw' must be a 32-bit or 64-bit general register |
-| `movzx ax, bx` | `AS105`：operand 2 of 'movzx' must be a 8-bit general register |
-| `movzxw ax, bx` | `AS105`：operand 1 of 'movzxw' must be a 32-bit or 64-bit general register |
+| `movsx ax, bx` | `AS105`: operand 2 of 'movsx' must be a 8-bit general register |
+| `movsxw ax, bx` | `AS105`: operand 1 of 'movsxw' must be a 32-bit or 64-bit general register |
+| `movzx ax, bx` | `AS105`: operand 2 of 'movzx' must be a 8-bit general register |
+| `movzxw ax, bx` | `AS105`: operand 1 of 'movzxw' must be a 32-bit or 64-bit general register |
 
-根因有两处，都在数据/源码层，不是编码器能力不足：
+There are two root causes, both at the data/source layer, not a lack of encoder capability:
 
-1. `tools/insns.dat` 里 `movsx` 有 `gpr16,rm8`、`gpr32,rm16`、`gpr64,rm16`，
-   但没有 **`gpr16,rm16`**；`movzx` 同形（`gpr16,rm8`、`gpr32,rm16`、
-   `gpr64,rm16`，缺 `gpr16,rm16`）。
-2. `src/lang_asm.c` 的宽度别名分支里有一段硬编码拒绝（约 8975 行），
-   注释写「movsxw/movzxw 的 16 位目标：SDM 没有 r16,r/m16 形式」。
-   这句断言**不成立**：SDM Vol.2B 的 MOVSX / MOVZX 条目明确列出
-   `0F BF /r` = MOVSX r16, r/m16 与 `0F B7 /r` = MOVZX r16, r/m16
-   （16 位操作数尺寸，`66` 前缀选择）。NASM 手册附录 F 同样列出该形态，
-   审计模板正是从那里生成的。
+1. In `tools/insns.dat` , `movsx` has `gpr16,rm8` , `gpr32,rm16`
+   , `gpr64,rm16` but no **`gpr16,rm16`** ; `movzx` is the
+   same (`gpr16,rm8`, `gpr32,rm16` , `gpr64,rm16` , missing `gpr16,rm16` ).
+2. In the width-alias branch of `src/lang_asm.c` there is a hard-coded rejection (around
+   line 8975) whose comment says "movsxw/movzxw 16-bit destination: SDM has no r16,r/m16 form".
+   That assertion is **false** : the SDM Vol.2B MOVSX / MOVZX entries explicitly
+   list `0F BF /r` = MOVSX r16, r/m16 and `0F B7 /r` = MOVZX r16, r/m16
+   (16-bit operand size, selected by the `66` prefix). NASM's manual Appendix F
+   lists the same form, which is where the audit template came from.
 
-按 ADR-0054 的证据层级（硬件实测 > 手册 > 参考实现 > 解码器），
-三方证据一致指向「这是真形式」，属 ADR-0115 意义上的真缺口。
+Under ADR-0054's evidence hierarchy (hardware measurement > manual > reference implementation > decoder), the three-way evidence
+  agrees that this is a real form, and therefore a real gap in the ADR-0115 sense.
 
-## 2. 取证（NASM 3.02，`-f bin`）
+## 2. Forensics (NASM 3.02, `-f bin` )
 
-探针 `temp/probe_movsx16.py`、`temp/probe_rest14.py`。
+Probes `temp/probe_movsx16.py` , `temp/probe_rest14.py` .
 
-| 源码 | 字节 |
+| Source | Bytes |
 | --- | --- |
 | `bits 64` `movsx ax, bx` | `66 0f bf c3` |
 | `bits 64` `movzx ax, bx` | `66 0f b7 c3` |
@@ -59,112 +59,112 @@ TC-230/231/232 之后覆盖审计剩 14 条候选（NASM 接受、tatum 拒绝�
 | `bits 64` `movsx ax, word [rbx]` | `66 0f bf 03` |
 | `bits 64` `movzx ax, word [rbx]` | `66 0f b7 03` |
 | `bits 64` `movsx r8w, r9w` | `66 45 0f bf c1` |
-| `bits 16` `movsx ax, bx` | `0f bf c3`（无 `66`） |
+| `bits 16` `movsx ax, bx` | `0f bf c3` (no `66`) |
 | `bits 32` `movsx ax, bx` | `66 0f bf c3` |
-| `bits 64` `movsx ax, [rbx]` | 拒：invalid operand sizes |
+| `bits 64` `movsx ax, [rbx]` | rejected: invalid operand sizes |
 
-要点：`66` 前缀随「模式默认操作数尺寸 ≠ 16」出现，与既有 `gpr16` 形式
-（`movsx ax, bl` = `66 0f be c3`）的规则完全一致；`movsxw`/`movzxw`
-只是把**源**宽度固定成 2 的源码层别名，字节与 `movsx ax, bx` 相同。
-裸内存 `movsx ax, [rbx]` 在 NASM 侧同样被拒（rm8 与 rm16 两种源都可能），
-说明本批不需要放宽宽度推断。
+The key point: the `66` prefix appears whenever "the mode's default operand size ≠ 16",
+  exactly matching the existing `gpr16` rule (`movsx ax, bl` = `66 0f be c3` ); `movsxw` /`movzxw` merely
+  fix the **source** width to 2 at the source level, with the same bytes
+  as `movsx ax, bx` . Bare memory `movsx ax, [rbx]` is likewise rejected by NASM (both rm8 and
+  rm16 sources are possible), so this batch does not need to relax width inference.
 
-## 3. 设计决策
+## 3. Design decisions
 
-**D1 — 加两条数据行，位置紧贴同助记符现有形式。**
+**D1 — Add two data rows, placed next to the existing forms of the same mnemonic.**
 
 ```text
 movsx       gpr16,rm16        GPR.0F:BF/r              i386
 movzx       gpr16,rm16        GPR.0F:B7/r              i386
 ```
 
-生成器要求同一助记符的形式相邻：`movsx` 插在 `gpr16,rm8` 之后、
-`gpr32,rm16` 之前；`movzx` 同位置。三档目的宽度（16/32/64）因此按
-「8 位源块 + 16 位源块」两段排列，行序语义不变（INV-04）。
+The generator requires forms of the same mnemonic to be consecutive: `movsx` goes after `gpr16,rm8` and
+  before `gpr32,rm16` ; `movzx` at the same position. The three destination widths (16/32/64) are thus arranged
+  in two sections "8-bit source block + 16-bit source block", with row-order semantics unchanged (INV-04).
 
-**D2 — 删掉 `lang_asm.c` 里的硬编码拒绝。** 那段代码的前提（SDM 无
-该形式）已被 §2 推翻；保留它会让「数据表有形式、汇编器却拒」自相矛盾，
-也会让 `movsxw`/`movzxw` 这两个别名继续报错。删除后 `movsxw ax, bx`
-走别名改写（源宽固定 2）→ 落到新行 `gpr16,rm16` → 与 NASM 同字节。
-别名分支里其余校验（内存源宽度改写、`AS120` 尺寸不匹配）保持不动。
+**D2 — Remove the hard-coded rejection in `lang_asm.c`.** The premise of that code (no SDM form) is refuted by §2; keeping it
+  would make "the table has a form but the assembler rejects it" self-contradictory and would
+  keep `movsxw` /`movzxw` failing. After removal `movsxw ax, bx` goes through alias rewriting (source width fixed
+  to 2) → the new `gpr16,rm16` row → the same bytes as NASM. The
+  other checks in the alias branch (memory-source width rewriting, `AS120` size mismatch) are unchanged.
 
-**D3 — 反汇编预期自动修复，但要单列往返用例。** 现状 `66 0f bf c3`
-在第一趟（按 `width_ok` 严格比对）没有 `gpr16,rm16` 行可命中，落到第二趟
-（把 `66` 当纯前缀）匹配 `gpr32,rm16`，输出 `movsx eax, bx`——重编得到
-`0f bf c3`，**往返断裂**。新行补上后第一趟即以 `width_ok(2)` 命中，
-输出 `movsx ax, bx`。这是本批顺带修掉的缺陷，必须进往返用例
-（`66 0F BF C3` 与 `0F BF C3` 两向都要测）。
+**D3 — Disassembly should fix itself, but a dedicated round-trip case is required.** Currently `66 0f bf c3` has no `gpr16,rm16` row to match in the first pass
+  (strict `width_ok` comparison), so it falls to the second pass (treating `66` as
+  a bare prefix), matches `gpr32,rm16` , outputs `movsx eax, bx` — re-encoding gives `0f bf c3` ,
+  **a broken round trip** . With the new row the first pass hits with `width_ok(2)` and
+  outputs `movsx ax, bx` . This is a defect fixed along the way and
+  must enter the round-trip cases (both directions of `66 0F BF C3` and `0F BF C3` ).
 
-**D4 — 裸内存仍要求显式宽度词。** `movsx ax, [rbx]` 继续报 `AS119`：
-加了 `rm16` 之后目的 16 位有两种源宽可用，必须显式 `byte`/`word`。
-与 NASM 的拒收口径一致（NASM 报 invalid operand sizes），不引入
-「按目的宽度猜源宽度」的推断。
+**D4 — Bare memory still requires an explicit width word.** `movsx ax, [rbx]` continues to report `AS119` : with `rm16` added there
+  are two possible source widths for a 16-bit destination, so `byte`
+  /`word` must be explicit. This matches NASM's rejection (invalid operand sizes)
+  and introduces no "guess source width from destination width" inference.
 
-**D5 — 审计预期 14→10。** 四条候选关闭；两侧成功 1264→1268。
-不新增助记符、不新增能力键；形式数 3529→3531。
+**D5 — Audit expected 14→10.** Four candidates close; both-sides-success 1264→1268. No
+  new mnemonics or capability keys; forms 3529→3531.
 
-**D6 — 不动相邻三族。** 同批剩余候选分三类，本批不碰：
-`cvtsi2s*`/`vcvtsi2s*` 的内存无宽度缺省（与 ADR-0122 D6 的
-「不跟随 NASM 的 32 位缺省」是同一口径问题，须单独决策）；x87
-`fiadd`/`ficom` 的缺省宽度（已登记偏离）；`bswap ax` / `lea eax,1` /
-`movabs eax,1` / `jmpe` 四条 NASM 特例（逐条另案取证：前三条是 NASM
-的放宽或改写，`jmpe` 是真指令 `0F 00 /6`，需单独评估）。
+**D6 — Do not touch the three adjacent families.** The remaining candidates split into three groups that this batch does not
+  touch: `cvtsi2s*` /`vcvtsi2s*` memory without a width default (same policy question as ADR-0122
+  D6's "not following NASM's 32-bit default", needing a separate decision); x87 `fiadd` /`ficom`
+  default width (already registered deviation); and four NASM odd cases `bswap ax` / `lea eax,1`
+  / `movabs eax,1` / `jmpe` (forensics case by case: the first three are NASM
+  relaxations or rewrites, `jmpe` is a real instruction `0F 00 /6` needing separate evaluation).
 
-## 4. 被否决的方案与理由
+## 4. Rejected alternatives and reasons
 
-- **只加数据行、保留汇编器拒绝**：`movsx ax, bx` 会通过而
-  `movsxw ax, bx` 仍被硬编码拦下，两者字节相同却一收一拒，自相矛盾。
-- **只删硬编码、不加数据行**：`movsxw ax, bx` 会退化成
-  「operand 2 must be 8-bit」的误导报错，问题没解决。
-- **把 `movsx ax, bx` 改写成别的等价编码**（如经 `xchg` 或改用 32 位
-  目的再截断）：字节与 NASM 不符，破坏逐字节对拍判据。
-- **按目的宽度自动推断内存源宽度**（`movsx ax, [rbx]` 取 word）：
-  NASM 本身也不这么做，且会与既有 `AS119` 的显式宽度约定冲突。
-- **把四族并成一批**：`cvtsi2s*` 一族要改「缺省宽度」政策（与
-  ADR-0122 D6 正面冲突），混批会让红/绿阶段无法定位失败层。
+- **Data rows only, keep the assembler rejection** : `movsx ax, bx` would pass while `movsxw ax, bx` is still blocked by
+  the hard-coded check; same bytes, one accepted and one rejected — self-contradictory.
+- **Remove the hard-coded check only** : `movsxw ax, bx` would degrade into a misleading "operand
+  2 must be 8-bit" error; the problem is unsolved.
+- **Rewrite `movsx ax, bx` into another equivalent encoding** (e.g. via `xchg` or a 32-bit destination then
+  truncate): bytes differ from NASM, breaking the byte-for-byte criterion.
+- **Infer memory source width from destination width** (`movsx ax, [rbx]` → word): NASM does not do
+  this, and it conflicts with the existing `AS119` explicit-width convention.
+- **Merge the four families into one batch** : `cvtsi2s*` would require changing the "default width" policy (in direct conflict
+  with ADR-0122 D6); mixing batches would prevent red/green phases from isolating the failing layer.
 
-## 5. 负面后果
+## 5. Negative consequences
 
-- 形式数 +2，生成表 `lang_insn_tables.h` 的 `first_form` 之后整体位移，
-  diff 规模由生成器决定，须以 `gen_insn_tables.py --check` 确认。
-- `AS119` 的提示文案由「最佳候选」的 `size_hint` 单值给出，
-  `movsx ax, [rbx]` 之后仍只提示 `add byte`，而 `word` 也可接受。
-  文案改进属 L0，另案处理，不在本批改判据。
-- `movsx`/`movzx` 的目的 16 位形式在 32/64 位模式下会发 `0x66`；
-  若有既有 golden 用例覆盖这两个助记符的 66 形态，文本可能变化，
-  须在实施时逐条核对而不是改 golden 迁就。
+- Form count +2; everything after `first_form` in `lang_insn_tables.h` shifts, so the diff
+  size is determined by the generator and must be confirmed with `gen_insn_tables.py --check` .
+- `AS119` 's hint text is given by a single `size_hint` value from the "best
+  candidate"; after `movsx ax, [rbx]` it will still hint only `add byte` , while `word` is also acceptable.
+  Improving the text is L0 and handled separately, not a criterion change in this batch.
+- The 16-bit destination forms of `movsx` /`movzx` emit `0x66` in 32/64-bit modes; any existing
+  golden covering the 66 form of these mnemonics may change text, which must be checked
+  case by case at implementation time rather than by editing the golden to fit.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- 若以后发现 `movsxd r16, r/m16`（`63 /r` 的 16 位操作数形态）确有
-  编码，需另开 ADR：`63 /r` 在传统模式下是 `ARPL r/m16, r16`，
-  与本批不同族。
-- 若 `AS119` 改为枚举全部可接受宽度词，§5 第二条的两个文档说明要同步。
-- 若审计模板升级后 `movsx ax, bx` 不再出现（TEMPLATE_VERSION 变化），
-  需重新确认候选集合再判断本批是否仍然成立。
+- If `movsxd r16, r/m16` (the 16-bit operand form of `63 /r` ) is
+  later found to have an encoding, open a separate ADR: `63 /r`
+  is `ARPL r/m16, r16` in legacy mode, a different family from this batch.
+- If `AS119` changes to enumerate all acceptable width words, the two documentation notes in §5 must be synced.
+- If the audit template is upgraded so `movsx ax, bx` no longer appears (TEMPLATE_VERSION
+  change), reconfirm the candidate set before deciding whether this batch still holds.
 
-## 7. 验证方式
+## 7. Verification
 
-- 红阶段：先加 `tc233-*` 矩阵正例与 `test_lang_asm.c` /
-  `test_lang_disasm.c` 用例，确认四条仍失败、`66 0F BF C3` 仍解成
-  `movsx eax, bx`。
-- 绿阶段逐字节期望：§2 表全部行；另加 `movsx ax, byte [rbx]`
-  `66 0f be 03`、`movzxw ax, word [rbx]` `66 0f b7 03`。
-- 负例：`movsx ax, [rbx]`（`AS119`）、`movsxw ax, bl`（`AS120`）、
-  `movsx ax, eax`（宽度不符）、`bits 32` 下的 `r8w` 写法。
-- 往返：`66 0F BF C3` ↔ `movsx ax, bx`、`0F BF C3` ↔
-  `movsx eax, bx`、`66 0F B7 C3` ↔ `movzx ax, bx`。
-- 门禁：生成物 `--check`、审计 `--check`（候选 14→10）、
-  Debug/Release CTest 284/284 且 0 warning、三判据不退化、
-  文档门禁与 `git diff --check`。
-- 红阶段实测：8 项汇编失败、16 项反汇编失败（其中两条是
-  `66 0F BF C3` / `66 45 0F BF C1` 的往返断裂）、9 条矩阵不符。
-- 绿阶段实测：`test_lang_asm` 12949→**12981**、`test_lang_disasm`
-  8023→**8090**；矩阵 1330→**1340**（1316 `same`、1320 条 NASM 通过、
-  不符 0）；审计 1264/14/599→**1268/10/599** 且 `--check` 一致；
-  形式 3529→**3531**、`insns.dat` 4302→**4307** 行、助记符 1713 与
-  能力键 103 不变；诊断调用点 882→**881**（删掉一处 `AS105` 调用点，
-  覆盖率仍 100%）、诊断码仍 505。
-- 实施期一并翻转两条同源错误的旧断言：`movzx ax, ax`（NASM 编
-  `66 0F B7 C0`，同宽扩展无意义但编码合法）与 `movsxw`/`movzxw ax, bx`
-  （正是本 ADR 要修的那条）。两处注释都引用了「SDM 无该形式」这一错误前提。
+- Red phase: first add `tc233-*` matrix positives plus
+  `test_lang_asm.c` / `test_lang_disasm.c` cases, confirming the four still
+  fail and `66 0F BF C3` still decodes to `movsx eax, bx` .
+- Green phase byte-for-byte: all rows of the §2
+  table; plus `movsx ax, byte [rbx]` `66 0f be 03` and `movzxw ax, word [rbx]` `66 0f b7 03` .
+- Negatives: `movsx ax, [rbx]` (`AS119`), `movsxw ax, bl` (`AS120`), `movsx ax, eax` (width
+  mismatch), the `r8w` form under `bits 32` .
+- Round trips: `66 0F BF C3` ⇄ `movsx ax, bx` , `0F BF C3`
+  ⇄ `movsx eax, bx` , `66 0F B7 C3` ⇄ `movzx ax, bx` .
+- Gates: generated artefacts `--check` , audit `--check` (candidates
+  14→10), 284/284 Debug/Release CTest with 0 warnings, no regression
+  in the three criteria, documentation gates and `git diff --check` .
+- Red phase measurements: 8 assembly failures, 16 disassembly failures (two of which
+  are broken round trips of `66 0F BF C3` / `66 45 0F BF C1` ), 9 matrix mismatches.
+- Green phase measurements: `test_lang_asm` 12949→**12981**, `test_lang_disasm` 8023→**8090**; matrix
+  1330→**1340** (1316 `same` , 1320 NASM-accepted, 0 mismatches); audit
+  1264/14/599→**1268/10/599** with consistent `--check` ; forms 3529→**3531**, `insns.dat` 4302→**4307**
+  lines, mnemonics 1713 and capability keys 103 unchanged;
+  diagnostic call sites 882→**881** (one `AS105` call site
+  removed, coverage still 100%), diagnostic codes still 505.
+- During implementation also flip two old assertions with the same wrong premise: `movzx ax, ax` (NASM encodes
+  `66 0F B7 C0` ; same-width extension is meaningless but legal) and `movsxw` /`movzxw ax, bx` (exactly the
+  case this ADR fixes). Both comments cite the false premise "SDM has no such form".

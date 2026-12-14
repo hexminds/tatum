@@ -641,6 +641,14 @@
   Compare each line's shape against the mirror, not just the block total; fix the
   internal item split by hand. Source: `SESSION-20261214-04.md`.
 
+- **Numbered lists and heading+bullet blocks break naive rewrappers**: in the
+  ADR-0170–0179 batch, a rewrapper that counts `- ` items but not `1. ` items left
+  three lists miscounted, and a blank line inserted between a `**Dx — …**` heading
+  and its bullets split one mirror block into two (49 vs 48 blocks). Before
+  indexing, compare both the bullet shape (`- ` *and* `\d+. `) and the block
+  boundaries (a heading followed without a blank line is one block) against the
+  mirror; rejoin or split by hand. Source: `SESSION-20261214-05.md`.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

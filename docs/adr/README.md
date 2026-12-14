@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.191
+version: 1.192
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -216,16 +216,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0167](0167-nasm-aliases-movsxd.md) | P20 Batch 44: NASM aliases and the movsxd r32 gap | Accepted | [摘要](digests/0151-0200.md#adr-0167) |
 | [ADR-0168](0168-empty-data-and-standalone-oprefix.md) | P20 Batch 45: empty data declarations, empty org and standalone o16/o32 prefixes | Accepted | [摘要](digests/0151-0200.md#adr-0168) |
 | [ADR-0169](0169-future-isa-msr-and-bitrev.md) | P20 Batch 46: URDMSR/UWRMSR and AVX512BMM VBITREV | Accepted | [摘要](digests/0151-0200.md#adr-0169) |
-| [ADR-0170](0170-apx-push2-pop2-prelude.md) | APX PUSH2/POP2 族前置方案与首批 EVE… | Accepted | [摘要](digests/0151-0200.md#adr-0170) |
-| [ADR-0171](0171-apx-rex2-push-pop.md) | APX REX2 PUSH/POP 两条补码（ADR-… | Accepted | [摘要](digests/0151-0200.md#adr-0171) |
-| [ADR-0172](0172-apx-egpr.md) | APX EGPR R16–R31 接入（ADR-017… | Accepted | [摘要](digests/0151-0200.md#adr-0172) |
-| [ADR-0173](0173-movsx-movzx-r16-dest.md) | movsx / movzx 的 r16 目的形式 | Accepted | [摘要](digests/0151-0200.md#adr-0173) |
-| [ADR-0174](0174-apx-integer-nf-add.md) | APX 整数提升族前置方案与 `add` 首批（含 N… | Accepted | [摘要](digests/0151-0200.md#adr-0174) |
-| [ADR-0175](0175-apx-add-three-operand-nd.md) | APX 三操作数 ND 形式（add 批次二：role… | Accepted | [摘要](digests/0151-0200.md#adr-0175) |
-| [ADR-0176](0176-apx-add-immediate-shapes.md) | APX 批次三：`add` 的立即数形状（EVEX m… | Accepted | [摘要](digests/0151-0200.md#adr-0176) |
-| [ADR-0177](0177-apx-rex2-egpr-auto.md) | APX 批次四：`{rex2}` 与 EGPR 自动选… | Accepted | [摘要](digests/0151-0200.md#adr-0177) |
-| [ADR-0178](0178-apx-arith-batch5.md) | APX 批次五：`arith` 其余成员的 EVEX … | Accepted | [摘要](digests/0151-0200.md#adr-0178) |
-| [ADR-0179](0179-apx-unary-shift-batch6.md) | APX 批次六：一元与移位整数提升的 EVEX 形式 | Accepted | [摘要](digests/0151-0200.md#adr-0179) |
+| [ADR-0170](0170-apx-push2-pop2-prelude.md) | APX PUSH2/POP2 family prerequisite plan and first batch of EVEX map4 gap-fill | Accepted | [摘要](digests/0151-0200.md#adr-0170) |
+| [ADR-0171](0171-apx-rex2-push-pop.md) | APX REX2 PUSH/POP gap-fill (ADR-0170 batch two) | Accepted | [摘要](digests/0151-0200.md#adr-0171) |
+| [ADR-0172](0172-apx-egpr.md) | APX EGPR R16–R31 integration (ADR-0170 batch three) | Accepted | [摘要](digests/0151-0200.md#adr-0172) |
+| [ADR-0173](0173-movsx-movzx-r16-dest.md) | r16 destination forms of movsx / movzx | Accepted | [摘要](digests/0151-0200.md#adr-0173) |
+| [ADR-0174](0174-apx-integer-nf-add.md) | APX integer promotion family prerequisite plan and first add batch (including NF and {evex} selection) | Accepted | [摘要](digests/0151-0200.md#adr-0174) |
+| [ADR-0175](0175-apx-add-three-operand-nd.md) | APX three-operand ND forms (add batch two: role=4/5 and the NOOPT line flag) | Accepted | [摘要](digests/0151-0200.md#adr-0175) |
+| [ADR-0176](0176-apx-add-immediate-shapes.md) | APX batch three: add immediate forms (trailing ibs/iz immediates on EVEX map4) | Accepted | [摘要](digests/0151-0200.md#adr-0176) |
+| [ADR-0177](0177-apx-rex2-egpr-auto.md) | APX batch four: {rex2} and EGPR auto-selection (prefix mode and the R2OK line flag) | Accepted | [摘要](digests/0151-0200.md#adr-0177) |
+| [ADR-0178](0178-apx-arith-batch5.md) | APX batch five: EVEX forms and REX2 expansion for the remaining arith members | Accepted | [摘要](digests/0151-0200.md#adr-0178) |
+| [ADR-0179](0179-apx-unary-shift-batch6.md) | APX batch six: EVEX forms for unary and shift integer promotion | Accepted | [摘要](digests/0151-0200.md#adr-0179) |
 | [ADR-0180](0180-apx-rex2-mov-jmp-call.md) | APX 批次七：`mov`/`jmp`/`call` … | Accepted | [摘要](digests/0151-0200.md#adr-0180) |
 | [ADR-0181](0181-apx-rex2-push-pop.md) | APX 批次八：传统 `push`/`pop` 的 R… | Accepted | [摘要](digests/0151-0200.md#adr-0181) |
 | [ADR-0182](0182-apx-rex2-0f-map-families.md) | APX 批次九：`test`/`imul`/`mul`… | Accepted | [摘要](digests/0151-0200.md#adr-0182) |

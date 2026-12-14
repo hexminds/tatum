@@ -1,218 +1,218 @@
 ---
-title: APX 三操作数 ND 形式（add 批次二：role=4/5 与 NOOPT 行标志）
+title: "APX three-operand ND forms (add batch two: role=4/5 and the NOOPT line flag)"
 adr_id: ADR-0175
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
 source_of_truth: false
 ---
 
-# ADR-0175 APX 三操作数 ND 形式（`add` 批次二：role=4/5 与 NOOPT 行标志）
+# ADR-0175 APX three-operand ND forms (`add` batch two: role=4/5 and the NOOPT line flag)
 
-- **状态**：Accepted（2026-12-02T09:20:00+08:00 起草；2026-12-02T09:23:00+08:00
-  用户经选项卡片确认「确认，开工」，TC-236 同时置 Confirmed；同日 09:23 实施后
-  按实测修订 D5、D6 与 §7 的兜底口径，见两处「实施修订」段）
-- **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
-  `src/lang_insn_tables.h`（重生成）、`src/lang_asm.c`、`src/lang_disasm.c`、
-  `tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、
-  `tests/compare_nasm/nasm_syntax_matrix.py`、`docs/`
-- **相关**：ADR-0174（APX `add` 首批、`{evex}`/`{nf}`、`NFOK`/`SEL`）、
-  ADR-0074 D3（NASM 可省略操作数）、ADR-0170（map4）、另立 ADR（待起草：
-  立即数形状）、ADR-0002（行序即语义）、ADR-0003（生成物）
+- **Status** : Accepted (2026-12-02T09:20:00+08:00 drafted; 2026-12-02T09:23:00+08:00 the user confirmed "confirmed, start work" via option cards,
+  TC-236 set Confirmed at the same time; the same day at 09:23, after implementation, D5,
+  D6 and §7's fallback were revised per measurement — see the two "implementation revision" paragraphs)
+- **Date** : 2026-12-02
+- **Affected scope (after confirmation)** : `tools/insns.dat` ,
+  `tools/gen_insn_tables.py` , `src/lang_insn_tables.h` (regenerated), `src/lang_asm.c`
+  , `src/lang_disasm.c` , `tests/unit/test_lang_asm.c` ,
+  `tests/unit/test_lang_disasm.c` , `tests/compare_nasm/nasm_syntax_matrix.py` , `docs/`
+- **Related** : ADR-0174 (APX `add` first batch, `{evex}` /`{nf}`, `NFOK` /`SEL`),
+  ADR-0074 D3 (NASM may omit operands), ADR-0170 (map4), separate ADR (to be
+  drafted: immediate shapes), ADR-0002 (row order is semantics), ADR-0003 (generated artefacts)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-ADR-0174 §6 把 APX 整数提升拆成四批，本 ADR 是**批次二**：`add` 的三操作数
-ND 形式。首批已落地的两操作数形式（`62 f4 fc 08 03 c3`）用 `EVEX.b = 0`、
-`vvvv` 为保留值；三操作数形式则 `EVEX.b = 1`，`vvvv` 承载**第一操作数**
-（ND = New Data Destination），ModRM 的两个位置分别给第二、第三操作数。
+ADR-0174 §6 split APX integer promotion into four batches; this ADR is **batch two** : the three-operand ND
+  form of `add` . The two-operand form already landed in batch one (`62 f4 fc 08 03
+  c3`) uses `EVEX.b = 0` with vvvv reserved; the three-operand form instead has `EVEX.b = 1` and vvvv carries the
+  **first operand** (ND = New Data Destination), with ModRM's two positions giving the second and third operands.
 
-现有 role 词汇表只有四个值（`0` 保留、`1` NDS、`2` NDD、`3` NDS3），
-其中没有一个能表达「`vvvv = op0` 且 `reg = op1` 且 `rm = op2`」——role=2 表达
-`vvvv = op0`，但编码器把 `reg` 固定给 `op0`（`reg_idx = 0`），三操作数下会
-把 `op0` 同时写进 `vvvv` 与 `reg`，发出两个位置的 `rax`。role=3 表达
-`vvvv = op2`、`rm = op1`，方向也不同。
+The existing role vocabulary has only four values (`0` reserved, `1` NDS, `2` NDD, `3`
+  NDS3), none of which expresses "vvvv = op0 and reg = op1 and rm =
+  op2" — role=2 expresses `vvvv = op0` , but the encoder fixes `reg` to `op0` (`reg_idx =
+  0`), so under three operands it writes `op0` into both vvvv and reg, emitting
+  `rax` in two positions. role=3 expresses `vvvv = op2` , `rm = op1` , also the wrong direction.
 
-第二个问题是**静默失效面**：ADR-0074 D3 的「NASM 可省略操作数」规则按
-「存在 `nops == n + 1` 且 `role != 0` 的形式」触发。一旦 `add` 有了三操作数
-且 `role != 0` 的行，**`add rax, rbx`（两操作数）在 nasm 方言下会被补成
-`add rax, rax, rbx` 并命中 APX 三操作数行**，发出 `62 f4 fc 18 03 c3` 而
-NASM 给的是 `48 01 d8`。这不是「参数不同」而是整条字节错，且没有任何诊断。
+The second problem is a **silent failure surface** : ADR-0074 D3's "NASM may
+  omit operands" rule triggers on "there exists a form with `nops == n + 1`
+  and `role != 0` ". Once `add` has a three-operand `role != 0` row, **`add rax, rbx` (two operands) in the nasm dialect would be expanded to `add rax, rax, rbx` and hit the APX three-operand row**
+  , emitting `62 f4 fc 18 03 c3` while NASM gives `48 01 d8` . This is not
+  "different arguments" but an entirely wrong byte stream, with no diagnostic.
 
-## 2. 上游依据与实测字节
+## 2. Upstream basis and measured bytes
 
-判据：NASM 3.02 `-f bin`（`bits 64`）逐字节实测，探针 `temp/probe_apx_nd.py`
-（不入库）。取证层级按 ADR-0054，无硬件实测，字节契约以 NASM 为准。
+Criterion: NASM 3.02 `-f bin` (`bits 64`) byte-for-byte measurement, probe `temp/probe_apx_nd.py` (not committed).
+  Evidence hierarchy per ADR-0054, no hardware measurement, byte contract follows NASM.
 
-| 源码 | NASM 3.02 | 位置分配 |
+| Source | NASM 3.02 | Position assignment |
 | --- | --- | --- |
-| `add rax, rbx, rcx` | `62 f4 fc 18 03 d9` | `vvvv=op0`（rax）、`reg=op1`（rbx）、`rm=op2`（rcx） |
-| `add eax, ebx, ecx` | `62 f4 7c 18 03 d9` | 同上，无 W、pp=NP |
+| `add rax, rbx, rcx` | `62 f4 fc 18 03 d9` | `vvvv=op0` (rax), `reg=op1` (rbx), `rm=op2` (rcx) |
+| `add eax, ebx, ecx` | `62 f4 7c 18 03 d9` | same, no W, pp=NP |
 | `add ax, bx, cx` | `62 f4 7d 18 03 d9` | pp=66 |
-| `add al, bl, cl` | `62 f4 7c 18 02 d9` | 8 位改用 `02`（`add r8, r/m8`） |
-| `add rax, rbx, [rcx]` | `62 f4 fc 18 03 19` | `rm` 为内存，`/r` 同形 |
-| `add rax, rbx, [rcx+0x7f]` | `62 f4 fc 18 03 59 7f` | disp8 不压缩（tuple 缺省） |
-| `add rax, [rbx], rcx` | `62 f4 fc 18 01 0b` | `rm=op1`（内存）、`reg=op2`、`01`（`add r/m, r`） |
-| `add al, [rbx], cl` | `62 f4 7c 18 00 0b` | 8 位改用 `00` |
-| `add {nf} rax, rbx, rcx` | `62 f4 fc 1c 03 d9` | `aaa` bit2=1，其余同 |
-| `add {nf} rax, [rbx], rcx` | `62 f4 fc 1c 01 0b` | NF 与 NDM 正交 |
-| `add {nf} al, bl, cl` | `62 f4 7c 1c 02 d9` | 8 位 NF |
-| `add [rax], rbx, rcx` | — | **NASM 拒绝**（目的必须是寄存器） |
-| `add rax, rbx` | `48 01 d8` | 传统编码，必须继续选中它 |
+| `add al, bl, cl` | `62 f4 7c 18 02 d9` | 8-bit uses `02` (`add r8, r/m8`) |
+| `add rax, rbx, [rcx]` | `62 f4 fc 18 03 19` | `rm` is memory, `/r` same form |
+| `add rax, rbx, [rcx+0x7f]` | `62 f4 fc 18 03 59 7f` | disp8 not compressed (tuple default) |
+| `add rax, [rbx], rcx` | `62 f4 fc 18 01 0b` | `rm=op1` (memory), `reg=op2`, `01` (`add r/m, r`) |
+| `add al, [rbx], cl` | `62 f4 7c 18 00 0b` | 8-bit uses `00` |
+| `add {nf} rax, rbx, rcx` | `62 f4 fc 1c 03 d9` | `aaa` bit2=1, rest same |
+| `add {nf} rax, [rbx], rcx` | `62 f4 fc 1c 01 0b` | NF orthogonal to NDM |
+| `add {nf} al, bl, cl` | `62 f4 7c 1c 02 d9` | 8-bit NF |
+| `add [rax], rbx, rcx` | — | **NASM rejects** (destination must be a register) |
+| `add rax, rbx` | `48 01 d8` | legacy encoding, must keep matching it |
 
-**位分解**（`62 f4 fc 18 03 d9`）：`P2 = 0x18` → `b = 1`（ND）、`V' = 1`、
-`aaa = 000`；`P1 = 0xfc` → `W = 1`、`vvvv = 1111`（取反即 0 = rax）、`pp = NP`。
-`{nf}` 版 `P2 = 0x1c`，只多 `aaa` 的 bit2。
+**Bit breakdown** (`62 f4 fc 18 03 d9`): `P2 = 0x18` → `b = 1` (ND), `V' = 1` ,
+  `aaa = 000` ; `P1 = 0xfc` → `W = 1` , `vvvv = 1111` (inverted gives 0 = rax),
+  `pp = NP` . The `{nf}` version has `P2 = 0x1c` , only adding `aaa` bit2.
 
-## 3. 决策
+## 3. Decisions
 
-**D1 — role 扩到 5，语义按「谁进哪里」定义。**
+**D1 — Roles extended to 5, semantics defined as "who goes where".**
 
-| role | 名称 | vvvv | ModRM.reg | ModRM.rm | 典型来源 |
+| role | name | vvvv | ModRM.reg | ModRM.rm | typical source |
 | --- | --- | --- | --- | --- | --- |
-| 0 | 保留 | — | op0 | op1（或末位） | 传统形式、APX 两操作数 |
-| 1 | NDS | op1 | op0 | op1 之后 | VEX 三操作数 |
-| 2 | NDD | op0 | op0 | 末位 | `push2`、`vpslld`（imm8） |
-| 3 | NDS3 | op2 | op0 | op1 | BMI2 `shlx` 一类 |
-| **4** | **NDD3** | **op0** | **op1** | **op2** | **本批：`add r, r, r/m`** |
-| **5** | **NDM** | **op0** | **op2** | **op1** | **本批：`add r, m, r`** |
+| 0 | reserved | — | op0 | op1 (or last) | legacy forms, APX two-operand |
+| 1 | NDS | op1 | op0 | after op1 | VEX three-operand |
+| 2 | NDD | op0 | op0 | last | `push2`, `vpslld` (imm8) |
+| 3 | NDS3 | op2 | op0 | op1 | BMI2 `shlx` class |
+| **4** | **NDD3** | **op0** | **op1** | **op2** | **this batch: `add r, r, r/m`** |
+| **5** | **NDM** | **op0** | **op2** | **op1** | **this batch: `add r, m, r`** |
 
-role=4 与 role=2 的差别只在 `reg` 从 `op0` 移到 `op1`；role=5 再把 `rm` 从
-末位前移一位。四个位置互不重叠，不存在「同一操作数进两处」。
+role=4 differs from role=2 only in `reg` moving from `op0` to `op1` ; role=5 further moves `rm` one
+  position forward from last. The four positions do not overlap, so "one operand into two places" cannot occur.
 
-**D2 — 编码器按 role 查索引表，不写下标算术。** 现有
-`rm_idx = (role == 3) ? last - 1 : last` 与 `reg_idx = store ? last : 0` 改成
-一张静态表（role → `reg_idx/rm_idx/vvvv_idx` 的取值规则），role 4 取
-`reg_idx = 1`，role 5 取 `rm_idx = last - 1、reg_idx = last`。这样新增 role 时
-只改表，不改条件链；也避免「role==4」出现在五个不同函数里。
+**D2 — Encoder looks up an index table by role, no subscript arithmetic.** The existing `rm_idx = (role == 3) ? last - 1 : last` and `reg_idx = store ? last : 0` become a static table
+  (role → rules for `reg_idx/rm_idx/vvvv_idx` ); role 4 takes `reg_idx = 1`
+  , role 5 takes `rm_idx = last - 1, reg_idx = last` . Adding a role
+  then changes only the table, not the condition chain,
+  and "role==4" does not appear in five different functions.
 
-**D3 — `EVEX.b` 的推导扩到 role 4/5。** ADR-0174 D2 的判据是
-`kind == EVEX && role == NDD && map == M4`，本批改为「role ∈ {NDD, NDD3, NDM}
-且 map4」——三者都是 ND 形式，`b` 必须为 1。`vprold` 一类 AVX-512 的 NDD
-组形式仍被 `map == M4` 挡在外面。
+**D3 — `EVEX.b` derivation extended to roles 4/5.** ADR-0174 D2's criterion is `kind == EVEX && role == NDD && map == M4` ; this batch changes it
+  to "role ∈ {NDD, NDD3, NDM} and map4" — all three
+  are ND forms and `b` must be 1. AVX-512 NDD group
+  forms such as `vprold` are still excluded by `map == M4` .
 
-**D4 — 数据行 8 条（4 宽度 × 2 形状）。** 装载（role=4）：`02`（8 位）/`03`
-（16/32/64 位，`66` 与 `W` 区分宽度）；NDM（role=5）：`00` / `01`。全部带
-`EVEX.LIG.NFOK.NM.NP.M4`（16 位加 `66`、64 位加 `W`）。**不加 `SEL`**：本批
-形式靠操作数个数选中，两操作数走不到这里；`SEL` 留给「同签名同个数」的
-两操作数 APX 行。形式 3539 → **3547**，助记符 1713 与能力键 103 不变。
+**D4 — 8 data rows (4 widths × 2 shapes).** Load (role=4): `02` (8-bit) / `03` (16/32/64-bit, width distinguished by `66` and `W` );
+  NDM (role=5): `00` / `01` . All carry `EVEX.LIG.NFOK.NM.NP.M4` (16-bit plus `66` , 64-bit
+  plus `W` ). **No `SEL`** : this batch's forms are selected by operand count and
+  two-operand forms cannot reach them; `SEL` is reserved for two-operand APX rows with the
+  same signature. Forms 3539 → **3547** , mnemonics 1713 and capability keys 103 unchanged.
 
-**D5 — 新行标志 `NOOPT`，并把省略规则收窄。** ADR-0074 D3 的触发条件追加
-`&& !f->noopt`。理由见 §1 第二条：不加这个守卫，`add rax, rbx` 会静默发
-APX 字节。**不能靠行序解决**——省略规则在匹配**之前**改写操作数列表，行序
-根本不参与；也不能靠 `SEL`——`SEL` 的语义是「只由装饰符选中」，而本批形式
-正是**不需要**装饰符就要被选中的。
+**D5 — New row flag `NOOPT`, and narrowing the omission rule.** ADR-0074 D3's trigger gains `&& !f->noopt` . Reason in §1 item 2:
+  without this guard `add rax, rbx` silently emits APX bytes. **It cannot be solved by row order** — the omission
+  rule rewrites the operand list *before* matching, so row order does not
+  participate; nor by `SEL` — `SEL` means "selected only by a
+  decorator", while this batch's forms must be selected **without** a decorator.
 
-*实施修订*：漏标兜底原写作「`role != 0` 且三操作数且 `op0` 是 GPR 类型」，
-实测会误伤 BMI2——`bzhi`/`sarx`/`shlx` 的 `r32,r32/m32,r32` 正是「role=3 +
-三操作数 + `op0` 是 GPR」，而它们**合法依赖**可省略规则（`shlx rax, rbx`
-在 NASM 里就等于 `shlx rax, rax, rbx`）。兜底条件改为「`kind == EVEX &&
-map == M4 && role != 0 && 操作数 ≥ 3`」——APX 专有，不碰 VEX 的既有语义。
+*Implementation revision*: the missing-flag fallback was first written as "role != 0 and three operands and
+  `op0` is a GPR type", which measurement showed wrongly hits BMI2 — `bzhi` /`sarx`/`shlx`'s `r32,r32/m32,r32` is
+  exactly "role=3 + three operands + `op0` is GPR", and they **legitimately rely** on the omission rule
+  (`shlx rax, rbx` equals `shlx rax, rax, rbx` in NASM). The fallback becomes "kind == EVEX && map ==
+  M4 && role != 0 && operands ≥ 3" — APX-specific, not touching VEX's existing semantics.
 
-**D6 — 反汇编同样按表取索引，渲染顺序即操作数顺序。**
-*实施修订（同一决策的补充）*：`render_kind6()` 里 `bcst = c->evex_b &&
-rm_mem` 会把 ND 形式的内存操作数当成广播——`add rax, [rbx], rcx`
-（`62 f4 fc 18 01 0b`）的 `b=1` 且 `rm` 是内存，于是要求 `m64` 带 BC 标记，
-整条退成 5 字节 `db`。判据改为 `bcst = c->evex_b && rm_mem && !f->evexb`：
-ND 形式的 `b` 是「新数据目的」，与广播无关（与 `rnd` 早已排除 `f->evexb`
-同口径）。 `render_kind6()` 的
-`reg_idx/rm_idx/vvvv_idx` 换成与 D2 相同的表；三操作数逐位渲染，`i == rm_idx`
-的那一位按内存/寄存器渲染。**三操作数不渲染 `{evex}`**：`evexb = 1` 已经把
-「这是 ND 形式」写进字节，重编时按三个操作数自选，往返自洽（ADR-0174 D6 的
-`f->nops <= 2` 条件因此不动）。
+**D6 — Disassembly also takes indices from the table, render order is operand order.** *Implementation revision (supplement to the same decision)*: in `render_kind6()` , `bcst = c->evex_b && rm_mem` would
+  treat an ND form's memory operand as a broadcast — `add rax, [rbx], rcx` (`62 f4
+  fc 18 01 0b`) has `b=1` and memory `rm` , so it requires
+  a BC mark on `m64` and the whole thing falls back to a
+  5-byte `db` . The criterion becomes `bcst = c->evex_b && rm_mem && !f->evexb` : an ND form's `b`
+  means "new data destination", unrelated to broadcast (the same `f->evexb` exclusion already
+  applies to `rnd` ). `render_kind6()` 's `reg_idx/rm_idx/vvvv_idx` switch to the same table
+  as D2; three operands are rendered position by position, with the `i == rm_idx`
+  position rendered as memory/register. **Three operands do not render `{evex}`** : `evexb = 1` already writes "this is an
+  ND form" into the bytes and re-encoding selects by three operands, so
+  the round trip is self-consistent (ADR-0174 D6's `f->nops <= 2` condition is therefore unchanged).
 
-**D7 — 生成器校验按 role 收紧。**
+**D7 — Generator validation tightened by role.**
 
-- role=4：操作数恰 3 个、`op1` 必须是寄存器类型（进 `ModRM.reg`）、`op2`
-  必须是 r/m 可用类型；不允许 `/s`、不允许 `+ib`。
-- role=5：同前，但 `op1` 必须是 r/m 可用类型、`op2` 必须是寄存器类型。
-- 两者都要求 `map == M4`（ND 只存在于 APX），否则报错——防止把 role 4/5
-  误用到 VEX 行。
+- role=4: exactly 3 operands, `op1` must be a register type (goes into `ModRM.reg`
+  ), `op2` must be an r/m-capable type; no `/s` , no `+ib` .
+- role=5: same, but `op1` must be r/m-capable and `op2` must be a register type.
+- Both require `map == M4` (ND exists only in APX), otherwise an
+  error — preventing roles 4/5 from being misused on VEX rows.
 
-**D8 — 立即数形状不进本批。** `add rax, rbx, 1`（`62 f4 fc 18 83 c3 01`）与
-两操作数的 `add {evex} rax, 1`（`62 f4 fc 08 83 c0 01`）共用「map4 上的
-`+ib`/`+iz` 编码路径」，且 `iz` 需要按操作数宽度推 imm 宽度。与本批混做会让
-红阶段同时出现两种失败原因，无法分层定位。另立 ADR 单独处理。
+**D8 — Immediate shapes are not in this batch.** `add rax, rbx, 1` (`62 f4 fc 18 83 c3 01`) and the two-operand `add {evex} rax, 1` (`62 f4
+  fc 08 83 c0 01`) share the "+ib/+iz encoding path on map4", and `iz`
+  needs the immediate width derived from operand width. Mixing them in would produce two
+  failure causes in the red phase, preventing layered diagnosis. A separate ADR handles them.
 
-## 4. 否决方案
+## 4. Rejected alternatives
 
-- **用 role=3（NDS3）承载三操作数**：NDS3 是 `op2 → vvvv`、`rm = op1`、
-  `reg = op0`，实测字节是 `op0 → vvvv`、`reg = op1`、`rm = op2`，方向相反。
-  强行复用会让 `add rax, rbx, rcx` 发出 `rcx` 在 `vvvv` 的字节，两侧都过不了
-  逐字节判据。
-- **不加 `NOOPT`，靠「`add` 的两操作数行在前」挡住**：省略规则在匹配前改写
-  操作数列表，`add rax, rbx` 会变成三个操作数（`rax, rax, rbx`），两操作数行
-  因个数不符直接跳过——行序无能为力，且失败是静默的（发出合法但语义不同的
-  字节），属于 INV-04 明令禁止的隐式依赖。
-- **把 `add rax, [rbx], rcx` 拆成「寄存器 + 内存」两条形式**：`rm` 的类型词
-  本身就同时接受寄存器与内存（`r64/m64` 与 `m64` 已在首批验证），拆行只会
-  放大 diff。
-- **顺手把 `{rex2}` 与本批一起做**：`add rax, r16, rbx` = `62 e4 fc 18 03 c3`
-  已经能解出（vvvv 的 bit4 走 P2 bit3），但 EGPR 自动选 REX2 是独立缺陷
-  （`add rax, r16` 静默截断成 `r8`），混批会让「三操作数」与「EGPR」两种失败
-  交织。仍归批次四。
+- **Using role=3 (NDS3) for three operands** : NDS3 is `op2 → vvvv` , `rm = op1` , `reg = op0` ,
+  while the measured bytes are `op0 → vvvv` , `reg = op1` , `rm = op2` —
+  the opposite direction. Forcing reuse would make `add rax, rbx, rcx` emit bytes with
+  `rcx` in vvvv, failing the byte-for-byte criterion on both sides.
+- **No `NOOPT`, relying on "add's two-operand rows come first"** : the omission rule rewrites the operand list before matching, so
+  `add rax, rbx` becomes three operands (`rax, rax, rbx`), and two-operand rows are skipped on
+  count — row order cannot help, and the failure is silent (legal
+  bytes with different semantics), explicitly forbidden by INV-04 as an implicit dependency.
+- **Splitting `add rax, [rbx], rcx` into "register + memory" two forms** : the `rm` type word already accepts
+  both register and memory (`r64/m64` and `m64` were verified
+  in batch one), splitting rows only enlarges the diff.
+- **Doing `{rex2}` together with this batch** : `add rax, r16, rbx` = `62 e4 fc 18 03 c3` already decodes (vvvv's bit4 goes
+  through P2 bit3), but EGPR auto-REX2 is an independent defect
+  (`add rax, r16` silently truncates to `r8` ); mixing would
+  entangle "three operands" and "EGPR" failures. It stays batch four.
 
-## 5. 验证方式
+## 5. Verification
 
-- **红阶段**（未改代码前）：`add rax, rbx, rcx`、`add rax, [rbx], rcx`、
-  `add al, [rbx], cl` 三条分别报「操作数过多」类诊断；`add rax, rbx` 仍
-  `48 01 d8`。确认三种写法当前确实全拒，不是「碰巧过」。
-- **绿阶段**：§2 表中 8 条形状与 NASM 逐字节相同；`{nf}` 三种组合
-  （role=4、role=5、8 位）逐字节相同；`add rax, rbx` **回归必须仍为
-  `48 01 d8`**（`NOOPT` 守卫生效的唯一外部证据）；`push2`/`pop2` 四条不变。
-- **往返**：`62 f4 fc 18 03 d9` ⇄ `add rax, rbx, rcx`、
-  `62 f4 fc 18 01 0b` ⇄ `add rax, [rbx], rcx`、
-  `62 f4 7c 1c 02 d9` ⇄ `{nf} add al, bl, cl`，重编后逐字节一致。
-- **四判据**：语法矩阵（新增正例 8 条 + 回归 `add rax, rbx` + 负例
-  `add [rax], rbx, rcx` 记 `nasm_err`）、Debug/Release 全量 CTest、
-  审计 `--check`、`check_insn_tables.py`；另加宏矩阵与语料两条不退化。
-- **反例守卫**：`add [rax], rbx, rcx` 必须被拒（NASM 也拒），不能因为
-  role=5 允许 `op1` 为内存就把它放过去——目的恒为寄存器。
-- **实施结果（2026-12-02T09:23）**：红阶段四种写法全报 `AS081`
-  （`instruction 'add' expects 2 operands, got 3`）；绿阶段 §2 表八条形状
-  与 `{nf}` 三种组合全部逐字节相同，`add rax, r16, rbx` = `62 e4 fc 18 03 c3`
-  顺带成立（EGPR 走 vvvv 的 bit4，属批次四的意外收获，未单独建卡）；
-  `add rax, rbx` 在两种方言下都是 `48 01 d8`（`NOOPT` 生效）；往返三例闭合；
-  `test_lang_asm` 13026→**13071**、`test_lang_disasm` 8140→**8219**；
-  矩阵 1355→**1370**（1335 逐字节相同、1340 条 NASM 通过、不符 0）；
-  形式 3539→**3547**、助记符 1713 / 能力键 103 不变；Debug/Release 各
-  **284/284**、0 warning；审计 1268/10/599 与 `--check` 逐字节一致；
-  宏矩阵 186（183 same）、语料 71/71。
+- **Red phase** (before code changes): `add rax, rbx, rcx` , `add rax, [rbx], rcx` , `add al, [rbx], cl` each
+  report an "too many operands" class diagnostic; `add rax, rbx` is still `48 01 d8`
+  . Confirm all three spellings currently fail, not "passing by accident".
+- **Green phase** : the 8 shapes in the §2 table byte-identical to
+  NASM; the three `{nf}` combinations (role=4, role=5, 8-bit) byte-identical; `add rax, rbx` **regression must still be `48 01 d8`** (the
+  only external evidence that `NOOPT` works); the four `push2` /`pop2` rows unchanged.
+- **Round trip** : `62 f4 fc 18 03 d9` ⇄ `add rax, rbx, rcx`
+  , `62 f4 fc 18 01 0b` ⇄ `add rax, [rbx], rcx` , `62 f4 7c 1c 02 d9`
+  ⇄ `{nf} add al, bl, cl` , byte-identical after re-encoding.
+- **Four criteria** : syntax matrix (8 new positives + regression `add rax, rbx` +
+  negative `add [rax], rbx, rcx` labelled `nasm_err` ), full Debug/Release CTest, audit `--check` ,
+  `check_insn_tables.py` ; plus no regression in the macro matrix and corpus.
+- **Counter-example guard** : `add [rax], rbx, rcx` must be rejected (NASM rejects it too); role=5 allowing `op1`
+  to be memory must not let it through — destination is always a register.
+- **Implementation result (2026-12-02T09:23)** : red phase all four spellings report `AS081`
+  ("instruction 'add' expects 2 operands, got 3"); green phase all
+  8 shapes in §2 and all three `{nf}` combinations byte-identical;
+  `add rax, r16, rbx` = `62 e4 fc 18 03 c3` works incidentally (EGPR via vvvv bit4, an
+  uncarded windfall of batch four); `add rax, rbx` is `48 01 d8` in both
+  dialects (`NOOPT` effective); three round trips close; `test_lang_asm` 13026→**13071**, `test_lang_disasm`
+  8140→**8219**; matrix 1355→**1370** (1335 byte-identical, 1340 NASM-accepted, 0 mismatches); forms
+  3539→**3547**, mnemonics 1713 / capability keys 103 unchanged; 284/284 in
+  both Debug and Release, 0 warnings; audit 1268/10/599 with byte-identical
+  `--check` ; macro matrix 186 (183 same), corpus 71/71.
 
-## 6. 后续批次
+## 6. Later batches
 
-1. **批次三（另立 ADR）**：`add` 的立即数形状——两操作数 `+ib`/`+iz`（8 位
-   `80 /0`、16/32/64 位 `83 /0` 与 `81 /0`）与三操作数 `+ib`/`+iz`
-   （`83 c3 01` / `81 c3 …`），含 `{nf}` 组合。
-2. **批次四**：`{rex2}` 与 EGPR 自动选择，含 `add rax, r16` 静默截断成 `r8`
-   的独立缺陷（目标字节 `d5 18 03 c0`，S-11 实测）。
-3. **批次五**：`arith` 其余成员按 NF 能力分组（`or`/`and`/`sub`/`xor` 带
-   `NFOK`，`adc`/`sbb`/`cmp` 不带）。
+1. **Batch three (separate ADR)** : `add` 's immediate shapes — two-operand `+ib` /`+iz`
+   (8-bit `80 /0` , 16/32/64-bit `83 /0` and `81 /0` ) and three-operand `+ib`
+   /`+iz` (`83 c3 01` / `81 c3 …` ), including `{nf}` combinations.
+2. **Batch four** : `{rex2}` and EGPR auto-selection, including the independent defect of
+   `add rax, r16` silently truncating to `r8` (target bytes `d5 18 03 c0` , S-11 measurement).
+3. **Batch five** : the remaining `arith` members grouped by
+   NF capability (`or`/`and`/`sub`/`xor` with `NFOK` , `adc` /`sbb`/`cmp` without).
 
-## 7. 负面后果
+## 7. Negative consequences
 
-- role 从 4 个变 6 个，编码器与反汇编各多一张索引表；表的正确性只能靠
-  「每条 role 至少有一条数据行」来保证——本批只有 role 4/5 的 `add` 用例，
-  role 3 仍是唯一覆盖 NDS3 的路径，改动索引表时必须连带回归 BMI2 的
-  `shlx`/`shrx`/`sarx`/`bzhi` 四条。
-- `NOOPT` 是**负向**标志：新加三操作数 GPR 形式时忘了标，就会重新打开
-  「两操作数被补成三操作数」的静默失效面。缓解：生成器对 APX 的
-  「`map4` + 三操作数 + `role != 0`」**强制要求 `NOOPT`**（漏标即报错）；
-  代价是这条兜底只能覆盖 APX——非 APX 的 GPR 三操作数形式（若将来出现）仍需
-  人判断，因为 BMI2 的同类形状是**合法**依赖该规则的。
-- 三操作数形式让 `add` 的形式数从 19 涨到 27，审计模板里 `add` 的候选计数
-  会变；审计报告需按流程重生成并 `--check`。
-- 反汇编新增三操作数渲染路径，`render_kind6()` 的索引表与编码器不再共享
-  同一份 C 代码——两处必须同步改，否则会出现「编得出、解不回」。
+- Roles grow from 4 to 6, adding an index table each in encoder and disassembler;
+  table correctness can only be guaranteed by "every role has at least one data row"
+  — this batch has only role 4/5 `add` cases, and role 3 remains the only
+  path covering NDS3, so changing the index table must also regress BMI2's `shlx` /`shrx`/`sarx`/`bzhi` rows.
+- `NOOPT` is a **negative** flag: forgetting it on a new three-operand GPR form reopens
+  the "two operands expanded to three" silent failure surface. Mitigation: the generator **requires `NOOPT`** for APX's
+  "map4 + three operands + role != 0" (missing flag is an error); the cost
+  is that this fallback covers only APX — non-APX three-operand GPR forms (if any in
+  future) still need human judgement, because BMI2's similar shapes **legitimately** rely on the rule.
+- Three-operand forms raise `add` 's form count from 19 to 27 and change the audit template's
+  candidate count for `add` ; the audit report must be regenerated per process and `--check` verified.
+- The new three-operand rendering path means `render_kind6()` 's index table no longer shares the same
+  C code as the encoder — both must change together or "encodable but undecodable" results.
 
-## 8. 与既有 ADR 的关系
+## 8. Relationship to existing ADRs
 
-- **ADR-0174**：本 ADR 落地其 §6 的批次二；D3 扩写其 D2（`b` 推导的 role
-  集合），D4 的数据行与 §2 的字节表续接其 §2。ADR-0174 的 D4「role=4/5 先
-  定义不用」在本 ADR 中被取代为「与数据行同批落地」。
-- **ADR-0074 D3**：本 ADR 的 `NOOPT` 是对该规则触发条件的**收窄**，不改其
-  语义（向量形式的可省略操作数行为不变）。
-- **ADR-0002/0003**：新增行的落点仍受「同助记符相邻」「EVEX 在非 EVEX 之后」
-  约束；生成物一律重生成，不手改。
+- **ADR-0174** : this ADR lands its §6 batch two; D3 extends its D2 (the role
+  set for `b` derivation), and D4's data rows and §2's byte table continue its §2. ADR-0174's
+  D4 "role=4/5 declared but unused" is superseded here by "landed together with the data rows".
+- **ADR-0074 D3** : this ADR's `NOOPT` **narrows** that rule's trigger
+  without changing its semantics (vector forms' omissible-operand behaviour is unchanged).
+- **ADR-0002/0003** : new rows still obey "consecutive for one mnemonic"
+  and "EVEX after non-EVEX"; generated artefacts are always regenerated, never hand-edited.
