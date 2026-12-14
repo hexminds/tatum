@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.439
+version: 0.440
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7712,3 +7712,17 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `tatum --syntax masm -f win64` assembled all 49,102 lines of
   `matum/bootstrap/stage1.asm` into a 388,808-byte COFF object file; `test_lang_asm` (14869 checks)
   and Debug/Release suites passed.
+
+
+## 2026-12-15 Fix COFF64 REL32_1..5 and MASM win64 bare-symbol RIP-relative (TC-368 / BUG-054, BUG-055)
+
+- **Scope**: `src/lang_asm_mem_encode.c`, `src/lang_obj_coff.c`, `src/link/link_coff.c`,
+  `src/lang_asm_parse.c`, `tests/unit/test_lang_asm.c`, `.ai/bug-log.md`.
+- **Behaviour**: `resolve_rip_fixes()` now subtracts trailing immediate bytes `tail` from
+  `addend`; `lang_obj_coff.c` maps `tail=1..5` to `COFF_REL_AMD64_REL32_1..5` (`0x0005..0x0009`);
+  `link_coff.c` decodes `0x0005..0x0009` in 64-bit COFF objects; `lang_asm_parse.c` sets
+  `op->rip_rel = true` for bare MASM data symbols in 64-bit object mode (`lea rdx, sym`).
+- **Verification**: Debug/Release `ctest` (`test_lang_asm`, `test_lang_obj`, `test_link_coff`,
+  `test_link_pe`, `test_link_merge`) and `matum` `MATUM_TOOLCHAIN=tatum .\test.ps1 -Category asm`
+  (`12/12 PASS`, including `asm/test_inline_asm`). Cross-repo inbox
+  `.workbuddy/inbox/20261215-matum-rel32-1-and-lea-rip.md` removed.

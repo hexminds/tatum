@@ -234,6 +234,16 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
                 ok = false;
                 break;
             }
+            if (is64 && rel->type == LANG_R_X86_64_PC32 && body[i] &&
+                (size_t)rel->offset + 4 <= s->bytes.len) {
+                const unsigned char *p = body[i] + rel->offset;
+                int32_t disp = (int32_t)((uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+                                         ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24));
+                int64_t tail = ((int64_t)disp - 4) - rel->addend;
+                if (tail >= 1 && tail <= 5) {
+                    ctype = (uint16_t)(COFF_REL_AMD64_REL32 + tail);
+                }
+            }
             /* ADR-0102 D3：只有 CodeView 的 SECTION/SECREL 字段需要写回
              * 加数；普通 REL32/ADDR32 的加数由 COFF 重定位语义隐含，写了
              * 会改变既有普通对象字节（win64_coff_struct 对拍）。 */
@@ -346,6 +356,16 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
                              fmt_name, rel->type);
                 ok = false;
                 break;
+            }
+            if (is64 && rel->type == LANG_R_X86_64_PC32 && body[i] &&
+                (size_t)rel->offset + 4 <= s->bytes.len) {
+                const unsigned char *p = body[i] + rel->offset;
+                int32_t disp = (int32_t)((uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+                                         ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24));
+                int64_t tail = ((int64_t)disp - 4) - rel->addend;
+                if (tail >= 1 && tail <= 5) {
+                    ctype = (uint16_t)(COFF_REL_AMD64_REL32 + tail);
+                }
             }
             put_u32(out, rel->offset);
             put_u32(out, ir2coff[rel->sym]);

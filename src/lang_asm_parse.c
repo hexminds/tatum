@@ -878,6 +878,10 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
         op->scale = 1;
         op->disp = e;
         op->disp_has_symbol = expr_has_symbol(a, e);
+        if (a->masm && a->bits == 64 && lang_fmt_is_obj(a->format) && op->disp_has_symbol &&
+            !expr_has_wrt(e)) {
+            op->rip_rel = true;
+        }
         if (!op->width && !a->asm86_no_width) {
             op->width = asm86_width_of_expr(a, e);
         }

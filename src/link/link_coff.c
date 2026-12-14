@@ -23,6 +23,11 @@ enum {
     COFF_REL_ADDR32 = 0x0002,
     COFF_REL_ADDR32NB = 0x0003,
     COFF_REL_REL32 = 0x0004,
+    COFF_REL_REL32_1 = 0x0005,
+    COFF_REL_REL32_2 = 0x0006,
+    COFF_REL_REL32_3 = 0x0007,
+    COFF_REL_REL32_4 = 0x0008,
+    COFF_REL_REL32_5 = 0x0009,
     COFF_REL_SECTION = 0x000A,
     COFF_REL_SECREL = 0x000B,
     /* i386 类型（ADR-0222 D2）。 */
@@ -137,25 +142,50 @@ static uint32_t out_flags(const char *canon) {
 }
 
 static bool map_reloc(uint16_t type, bool is64, LinkRelocKind *kind, size_t *width) {
-    switch (type) {
-    case COFF_REL_ADDR64:
-        if (!is64) {
+    if (is64) {
+        switch (type) {
+        case COFF_REL_ADDR64:
+            *kind = LINK_R_ADDR64;
+            *width = 8;
+            return true;
+        case COFF_REL_ADDR32:
+            *kind = LINK_R_ADDR32;
+            *width = 4;
+            return true;
+        case COFF_REL_ADDR32NB:
+            *kind = LINK_R_ADDR32NB;
+            *width = 4;
+            return true;
+        case COFF_REL_REL32:
+        case COFF_REL_REL32_1:
+        case COFF_REL_REL32_2:
+        case COFF_REL_REL32_3:
+        case COFF_REL_REL32_4:
+        case COFF_REL_REL32_5:
+            *kind = LINK_R_REL32;
+            *width = 4;
+            return true;
+        case COFF_REL_SECTION:
+            *kind = LINK_R_SECTION;
+            *width = 2;
+            return true;
+        case COFF_REL_SECREL:
+            *kind = LINK_R_SECREL;
+            *width = 4;
+            return true;
+        default:
             return false;
         }
-        *kind = LINK_R_ADDR64;
-        *width = 8;
-        return true;
-    case COFF_REL_ADDR32:
+    }
+    switch (type) {
     case COFF_REL_I386_DIR32:
         *kind = LINK_R_ADDR32;
         *width = 4;
         return true;
-    case COFF_REL_ADDR32NB:
     case COFF_REL_I386_DIR32NB:
         *kind = LINK_R_ADDR32NB;
         *width = 4;
         return true;
-    case COFF_REL_REL32:
     case COFF_REL_I386_REL32:
         *kind = LINK_R_REL32;
         *width = 4;
@@ -422,6 +452,9 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
                 addend = (int64_t)link_rd64(ms->data + at);
             } else if (width == 4) {
                 addend = (int32_t)link_rd32(ms->data + at);
+                if (is64 && type >= COFF_REL_REL32_1 && type <= COFF_REL_REL32_5) {
+                    addend -= (int64_t)(type - COFF_REL_REL32);
+                }
             } else {
                 addend = (int16_t)link_rd16(ms->data + at);
             }

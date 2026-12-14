@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.439
+version: 0.440
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -7708,3 +7708,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `asm86_no_width`。
 - **验证**：`tatum --syntax masm -f win64` 完整汇编 `matum/bootstrap/stage1.asm`（49,102 行 →
   388,808 字节 COFF）；`test_lang_asm`（14869 检查）与 Debug/Release 测试套件全部通过。
+
+
+## 2026-12-15 修复 COFF64 REL32_1..5 与 MASM win64 裸符号 RIP 相对寻址（TC-368 / BUG-054、BUG-055）
+
+- **范围**：`src/lang_asm_mem_encode.c`、`src/lang_obj_coff.c`、`src/link/link_coff.c`、
+  `src/lang_asm_parse.c`、`tests/unit/test_lang_asm.c`、`.ai/bug-log.md`。
+- **行为**：`resolve_rip_fixes()` 扣除尾随立即数字节数 `tail`；`lang_obj_coff.c` 按
+  `tail=1..5` 发射 `0x0005..0x0009`；`link_coff.c` 在 64 位下解码 `0x0005..0x0009`；
+  `lang_asm_parse.c` 为 64 位 MASM 对象模式下的裸数据符号置 `op->rip_rel = true`。
+- **验证**：Debug/Release `ctest` 及 `matum` `MATUM_TOOLCHAIN=tatum .\test.ps1 -Category asm`
+  （`12/12 PASS`，含 `asm/test_inline_asm`）全部通过；已删除跨仓交接单。

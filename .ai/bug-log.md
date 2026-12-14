@@ -814,3 +814,24 @@
   `0xC3`。
 - **验证（已补）**：`dos_omf_e2e.py` 在 tatum 与 NASM 两路均通过；重新生成的 `app.exe` 偏移 16 为 `C3`，`call` 返回后执行 `mov ax,4C00;int 21h` 正常退出。
 - **教训**：结构 Golden 不能代替调用约定自检；夹具若宣称可运行，必须保证 call/ret 配对，DOS 下错配会直接跑飞。
+
+## BUG-054 COFF64 `REL32` with trailing immediate bytes omits `REL32_1..5` adjustment
+
+- **日期**：2026-12-15T05:51:00+08:00
+- **类别**：本项目缺陷（COFF64 重定位生成与 `tatum-link` 解析）。
+- **现象**：在 `win64` COFF 输出中执行 `add dword ptr [matum_g_value], 1`（`83 05 <disp32> 01`）并用 `tatum-link` 链接后，运行时把 `1` 加到了 `matum_g_value` 的第 2 字节（`1234` 变成 `1490 = 1234 + 256`）。
+- **触发条件**：x86-64 `RIP`-relative 内存操作数后紧跟 `imm8`/`imm16`/`imm32`（例如 `add dword ptr [sym], 1`、`mov dword ptr [sym], 42`）并输出 `-f win64` COFF。
+- **根因**：
+  1. `src/lang_asm_mem_encode.c` 的 `resolve_rip_fixes()` 对 `LANG_R_X86_64_PC32` 硬编码 `addend = field - 4`，未扣除 `disp32` 之后的尾随立即数字节数 `tail`。
+  2. `src/lang_obj_coff.c` 的 `coff_reloc_type()` 将所有 `LANG_R_X86_64_PC32` 一律映射为 `IMAGE_REL_AMD64_REL32`（`0x0004`），未按 `tail = 1..5` 映射为 `IMAGE_REL_AMD64_REL32_1..5`（`0x0005..0x0009`）。
+  3. `src/link/link_coff.c` 未识别 `COFF_REL_REL32_1..5`（`0x0005..0x0009`）。
+- **修复（2026-12-15，TC-368）**：`resolve_rip_fixes()` 按 `tail = b->len - (pfx_len + fx->off + 4)` 计算 `addend = field - 4 - tail`；`lang_obj_coff.c` 在 `win64` 下按 `tail = 1..5` 发射 `0x0004 + tail`；`link_coff.c` 接受 `0x0005..0x0009` 并在 `addend` 中减去对应 `tail`。
+
+## BUG-055 `--syntax=masm -f win64` bare data symbol (`lea rdx, sym`) encodes as `ADDR32` instead of `RIP`-relative
+
+- **日期**：2026-12-15T05:51:00+08:00
+- **类别**：本项目缺陷（MASM 64 位内存操作数解析）。
+- **现象**：`--syntax=masm -f win64` 下 `lea rdx, sym` 编成 `48 8D 14 25 <disp32>`（`ADDR32` SIB），导致 `tatum-link` 在默认 `--image-base 0x140000000` 报 `LK008: ADDR32 relocation overflows in '.text'`。
+- **触发条件**：`--syntax=masm` + 64 位对象格式（`-f win64`）+ 不带方括号的裸数据符号（`lea rdx, sym` / `mov rax, sym`）。
+- **根因**：`src/lang_asm_parse.c` 的 `asm86` 裸数据符号分支只置了 `op->kind = OP_MEM` 和 `op->disp`，漏掉了像 `src/lang_asm_mem.c` 那样在 `a->bits == 64 && lang_fmt_is_obj(a->format)` 时置 `op->rip_rel = true`。
+- **修复（2026-12-15，TC-368）**：在 `src/lang_asm_parse.c` 裸数据符号路径上，当 `a->masm && a->bits == 64 && lang_fmt_is_obj(a->format)`（且非 `wrt` 绝对修饰）时置 `op->rip_rel = true`。

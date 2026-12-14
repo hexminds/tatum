@@ -405,8 +405,12 @@ bool resolve_rip_fixes(Asm *a, SBuf *b, int pfx_len) {
                 }
                 disp = field;
             } else if (has_reloc) {
-                /* 字段写用户位移；加数 = 字段值 − 4。 */
-                if (!reloc_add(a, a->cur, off, LANG_R_X86_64_PC32, name, sec_idx, field - 4,
+                /* Field holds user disp; addend = field - 4 - trailing imm bytes. */
+                int64_t tail = (int64_t)b->len - ((int64_t)pfx_len + (int64_t)fx->off + 4);
+                if (tail < 0) {
+                    tail = 0;
+                }
+                if (!reloc_add(a, a->cur, off, LANG_R_X86_64_PC32, name, sec_idx, field - 4 - tail,
                                fx->line, fx->col)) {
                     return false;
                 }

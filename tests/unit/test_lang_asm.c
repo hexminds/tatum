@@ -22614,6 +22614,33 @@ static void run_tests(void) {
             const unsigned char want_lea[] = {0x41, 0x8D, 0x06, 0x00, 0x00};
             asm_ok_opt("b BYTE 65\nlea ax, b\n", &mo, want_lea, sizeof want_lea);
         }
+
+        /* TC-368 / BUG-054 & BUG-055: win64 COFF REL32_1..5 on trailing immediates and
+         * RIP-relative encoding for bare MASM symbols in 64-bit object mode. */
+        {
+            LangAsmOptions m64 = {0};
+            m64.masm = 1;
+            m64.format = LANG_FMT_WIN64;
+            SBuf out;
+            const char *src =
+                ".code\n"
+                "EXTERN g_val:DWORD\n"
+                "lea rdx, g_val\n"
+                "add dword ptr [g_val], 1\n"
+                "END\n";
+            bool ok = asm_src_opt(src, &m64, &out);
+            CHECK(ok);
+            /* lea rdx, [rip+0] = 48 8D 15 00 00 00 00 (7 bytes)
+             * add dword ptr [rip+0], 1 = 83 05 00 00 00 00 01 (7 bytes) */
+            const unsigned char want_text[14] = {
+                0x48, 0x8D, 0x15, 0x00, 0x00, 0x00, 0x00,
+                0x83, 0x05, 0x00, 0x00, 0x00, 0x00, 0x01};
+            CHECK(out.len == sizeof want_text);
+            if (out.len == sizeof want_text) {
+                CHECK(memcmp(out.data, want_text, sizeof want_text) == 0);
+            }
+            sbuf_free(&out);
+        }
     }
 
     /* TC-228 / ADR-0168：空数据声明、空 org 与独立 o16/o32 前缀。
