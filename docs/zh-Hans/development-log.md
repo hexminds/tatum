@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.440
+version: 0.442
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-15
 category: history
 source_of_truth: true
 ---
@@ -7719,3 +7719,20 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `lang_asm_parse.c` 为 64 位 MASM 对象模式下的裸数据符号置 `op->rip_rel = true`。
 - **验证**：Debug/Release `ctest` 及 `matum` `MATUM_TOOLCHAIN=tatum .\test.ps1 -Category asm`
   （`12/12 PASS`，含 `asm/test_inline_asm`）全部通过；已删除跨仓交接单。
+
+## 2026-12-15 修复 `tatum-link` `resolve_dll()` 在 `-L <dir> -l <dll>` 下的 UAF（TC-369 / BUG-056）
+
+- **范围**：`src/link/link_main.c`、`tests/link/pe64_e2e.py`、`.ai/bug-log.md`。
+- **行为**：`resolve_dll()` 的 `-L` 搜索循环在 `file_exists(q)` 为真时直接 `return q;`，不再先 `free(q)` 再返回悬垂指针。
+- **验证**：`tests/link/pe64_e2e.py` 修复前失败、修复后 Debug/Release 均通过；`ctest -R "test_link_|link_pe"`
+  （Debug/Release 各 10/10）及无 Windows SDK `.lib` 的 `matum` `bootstrap_test`（`10 / 10`）与
+  `stage2.exe` 链接（`rc=0`）均通过。
+
+## 2026-12-15 同步 `docs/diagnostics.md` 与更新 `test_simplified_model_rejection`（TC-370）
+
+- **范围**：`docs/diagnostics.md`、`tests/unit_tests.py`。
+- **行为**：由 `src/diag_codes.def` 重新生成 `docs/diagnostics.md`（568 个码 / 1490/1490 覆盖率），
+  并将 `TestMasmSyntax.test_simplified_model_rejection` 更新为 `.model bogus`（对齐 `TC-365`）。
+- **验证**：`tests/gen_diag_codes.py --check`、Debug `ctest`（308/309 通过；`web_demo_smoke` 打印
+  `10/10` 全部通过后在 Edge 清理处超时）与 Release `ctest -E "^web_demo_smoke$"`（308/308 通过；
+  3 项非 Windows E2E 跳过）。

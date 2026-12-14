@@ -282,7 +282,10 @@ static char *resolve_dll(const StrList *paths, const char *name) {
         bool ok = file_exists(p) || file_exists(q);
         free(p);
         if (ok) {
-            char *res = file_exists(q) ? q : join3(paths->items[i], "/", name);
+            if (file_exists(q)) {
+                return q;
+            }
+            char *res = join3(paths->items[i], "/", name);
             free(q);
             return res;
         }

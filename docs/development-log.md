@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.440
+version: 0.442
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7726,3 +7726,22 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `test_link_pe`, `test_link_merge`) and `matum` `MATUM_TOOLCHAIN=tatum .\test.ps1 -Category asm`
   (`12/12 PASS`, including `asm/test_inline_asm`). Cross-repo inbox
   `.workbuddy/inbox/20261215-matum-rel32-1-and-lea-rip.md` removed.
+
+## 2026-12-15 Fix `tatum-link` `resolve_dll()` use-after-free on `-L <dir> -l <dll>` (TC-369 / BUG-056)
+
+- **Scope**: `src/link/link_main.c`, `tests/link/pe64_e2e.py`, `.ai/bug-log.md`.
+- **Behaviour**: `resolve_dll()` now returns `q` directly when `file_exists(q)` is true in the
+  `-L` search loop instead of freeing `q` and returning a dangling pointer.
+- **Verification**: `tests/link/pe64_e2e.py` failed before fix and passed in Debug/Release after fix;
+  `ctest -R "test_link_|link_pe"` (10/10 Debug & Release) and SDK-free `matum` `bootstrap_test`
+  (`10 / 10 ALL TESTS PASSED`) + `stage2.exe` linking (`rc=0`) passed.
+
+## 2026-12-15 Sync `docs/diagnostics.md` and update `test_simplified_model_rejection` (TC-370)
+
+- **Scope**: `docs/diagnostics.md`, `tests/unit_tests.py`.
+- **Behaviour**: Regenerated `docs/diagnostics.md` from `src/diag_codes.def` (`568` codes / `1490/1490`
+  coverage) and updated `TestMasmSyntax.test_simplified_model_rejection` to `.model bogus` (aligned
+  with `TC-365` / `ADR-0236` `.model compact` support).
+- **Verification**: `tests/gen_diag_codes.py --check`, Debug `ctest` (308/309 passed; `web_demo_smoke`
+  printed `10/10` pass then timed out on Edge cleanup), and Release `ctest -E "^web_demo_smoke$"`
+  (308/308 passed; 3 non-Windows E2E skipped).

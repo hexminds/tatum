@@ -835,3 +835,12 @@
 - **触发条件**：`--syntax=masm` + 64 位对象格式（`-f win64`）+ 不带方括号的裸数据符号（`lea rdx, sym` / `mov rax, sym`）。
 - **根因**：`src/lang_asm_parse.c` 的 `asm86` 裸数据符号分支只置了 `op->kind = OP_MEM` 和 `op->disp`，漏掉了像 `src/lang_asm_mem.c` 那样在 `a->bits == 64 && lang_fmt_is_obj(a->format)` 时置 `op->rip_rel = true`。
 - **修复（2026-12-15，TC-368）**：在 `src/lang_asm_parse.c` 裸数据符号路径上，当 `a->masm && a->bits == 64 && lang_fmt_is_obj(a->format)`（且非 `wrt` 绝对修饰）时置 `op->rip_rel = true`。
+
+## BUG-056 `tatum-link` `resolve_dll()` frees `q` before returning it on `-L <dir> -l <dll>`
+
+- **日期**：2026-12-15T06:57:00+08:00
+- **类别**：本项目缺陷（`tatum-link` DLL 路径解析 UAF / 双重释放）。
+- **现象**：传入 `-L C:\Windows\System32 -l kernel32`（不经 Windows SDK `.lib`）时，Debug 版报 `error[LK006]: cannot open DLL` 且路径打印乱码，Release 版以 `-1073740940`（`0xC0000374`，`STATUS_HEAP_CORRUPTION`）崩溃。
+- **触发条件**：`tatum-link` 传入 `-L <dir> -l <dll>` 且 `<dir>/<dll>.dll` 存在。
+- **根因**：`src/link/link_main.c` `resolve_dll()` 的 `-L` 循环内写为 `char *res = file_exists(q) ? q : join3(paths->items[i], "/", name); free(q); return res;`，当 `file_exists(q)` 为真时先释放 `q` 再返回悬垂指针 `q`，随后 `link_dll_load_file()` 读取已释放内存并在 `main()` 结尾再次 `free(path)` 触发堆破坏。
+- **修复（2026-12-15，TC-369）**：改为与下方 `SystemRoot/System32` 分支一致：`if (file_exists(q)) return q;` 提前返回，仅在走无后缀路径分支时 `free(q)`。

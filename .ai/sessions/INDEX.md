@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 361 份：当前 190 份，归档 171 份。
+> 收录 362 份：当前 191 份，归档 171 份。
 
-### 2026-12（190 份）
+### 2026-12（191 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-15 | `SESSION-20261215-11` | Phase P23 Plan, `matum` Bootstrap Verification, and `TC-369` (`BUG-056`) | [SESSION-20261215-11.md](SESSION-20261215-11.md) |
 | 2026-12-15 | `SESSION-20261215-10` | Fix COFF64 REL32_1..5 and MASM win64 bare-symbol RIP-relative | [SESSION-20261215-10.md](SESSION-20261215-10.md) |
 | 2026-12-15 | `SESSION-20261215-09` | MASM CLI gate, typed data directives, and matum stage1.asm verification | [SESSION-20261215-09.md](SESSION-20261215-09.md) |
 | 2026-12-15 | `SESSION-20261215-08` | MASM Stage 4 HLL, OPTION, and ML64 SEH | [SESSION-20261215-08.md](SESSION-20261215-08.md) |

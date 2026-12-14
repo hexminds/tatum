@@ -3362,7 +3362,7 @@ class TestMasmSyntax(TatumTestCase):
         self.assertEqual(data, bytes.fromhex("3412b80000bb0000b90000ba0000"))
 
     def test_simplified_model_rejection(self):
-        proc, data = self._asm([".model compact"], *self.MASM)
+        proc, data = self._asm([".model bogus"], *self.MASM)
         self.assertEqual(proc.returncode, 1)
         self.assertIn("AS282", proc.stderr)
         self.assertIn("unsupported MASM memory model", proc.stderr)

@@ -1,10 +1,10 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.249
+version: 2.251
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-15
 category: overview
 source_of_truth: true
 ---
@@ -56,6 +56,10 @@ source_of_truth: true
   `bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
+| --- | --- | --- |
+| 2026-12-15 | TC-370 | 通过 `tests/gen_diag_codes.py` 重新生成 `docs/diagnostics.md`（568 个码 / 1490/1490 覆盖率），并将 `tests/unit_tests.py` 的 `test_simplified_model_rejection` 更新为 `.model bogus`（对齐 `TC-365`）；Debug/Release `ctest` 除 `web_demo_smoke` 外 308/308 全部通过（3 项非 Windows E2E 跳过） |
+| --- | --- | --- |
+| 2026-12-15 | TC-369 / BUG-056 | 修复 `tatum-link` `resolve_dll()`（`src/link/link_main.c`）在 `-L <dir>` 命中 `<dir>/<name>.dll` 时的 UAF / `0xC0000374` 堆破坏；在 `tests/link/pe64_e2e.py` 新增 `-L <SystemRoot>/System32 -l kernel32` 端到端用例；Debug/Release `test_link_*`/`link_pe*`（10/10）与无 Windows SDK `.lib` 的 `matum` `bootstrap_test`、`stage2.exe` 链接均通过 |
 | --- | --- | --- |
 | 2026-12-15 | TC-368 / BUG-054, BUG-055 | COFF64 `REL32_1..5` 与 MASM `win64` 裸符号 `RIP`-relative 修复：`resolve_rip_fixes()`（`src/lang_asm_mem_encode.c`）扣除尾随立即数字节数 `tail`；`src/lang_obj_coff.c` 按 `tail=1..5` 发射 `0x0005..0x0009`；`src/link/link_coff.c` 在 64 位下解码 `0x0005..0x0009`；`src/lang_asm_parse.c` 为 64 位 MASM 对象模式下的裸数据符号置 `op->rip_rel = true`；通过 Debug/Release `ctest` 与 `matum` `test.ps1 -Category asm`（`12/12 PASS`） |
 | 2026-12-15 | TC-367 / ADR-0236 | MASM CLI 与类型名数据伪指令：`src/cli_run.c` 放开 `--syntax=masm` 支持 `-f omf`/`win32`/`win64`；`src/lang_asm_directive.c` 新增 `BYTE`/`WORD`/`DWORD`/`QWORD`/`TBYTE`/`OWORD`/`REAL4`/`REAL8`/`REAL10` 等数据伪指令（避开 `PTR`）；`src/lang_asm_encode.c` 将 `lea` 加入 `asm86_no_width`；已实测完整汇编 `matum/bootstrap/stage1.asm`（49,102 行 → 388,808 字节 `win64` COFF）与 `test_lang_asm` 14867 → 14869 检查 |

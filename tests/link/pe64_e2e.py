@@ -136,6 +136,19 @@ def main():
             print("link_pe64_e2e: 退出码 %d，期望 42" % p.returncode)
             return 1
 
+        # 显式 -L 搜索目录命中 <dir>/<name>.dll（BUG-056 回归）。
+        sys32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+        exe_l = tmp / "app_L.exe"
+        p = run([args.link, "-o", str(exe_l), "-e", "start",
+                 "-L", str(sys32), "-l", "kernel32", str(obj)])
+        if p.returncode != 0:
+            print("link_pe64_e2e: -L 链接失败\n%s\n%s" % (p.stdout, p.stderr))
+            return 1
+        p = run([str(exe_l)])
+        if p.returncode != 42:
+            print("link_pe64_e2e: -L 退出码 %d，期望 42" % p.returncode)
+            return 1
+
         # 负例：未定义符号。
         bad = tmp / "bad.asm"
         bad.write_text("bits 64\nglobal start\nextern Missing\n"
