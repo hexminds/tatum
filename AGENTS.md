@@ -1,7 +1,7 @@
 ---
 title: tatum AI 协作契约
 doc_id: AGENTS
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -142,6 +142,8 @@ L2/L3 必须先有 `Accepted` 的 ADR，卡内方案只写实现取向。实现�
 > **工具私有记忆不作为事实源**：`.workbuddy/` 是 WorkBuddy 本机私有上下文，其它 AI 不保证可见，也不参与本契约。需要跨 AI 复用的事实必须落在上表所列 `docs/` 或 `.ai/` 位置；已落账的 WorkBuddy 笔记属派生副本，不作权威。Claude Code 的会话记录在本机 `~/.claude/projects/<转义仓库路径>/`，需要恢复时在仓库目录运行 `claude --resume`；仓库内不再维护会话索引。
 >
 > **跨 AI 接手要点**统一写进 [`.ai/handoff-practices.md`](.ai/handoff-practices.md)：它是「症状 → 判据 → 权威出处」的排障索引，不是事实源；每轮交接同步，新学到的坑先补它再写交接记录，不写进工具本机私有记忆便算完成。
+>
+> **不改它库，跨仓需求走交接单**：本仓之外的一切仓对本会话**只读**（可读文件、可跑只读命令，不得编辑/新建/删除/改名，不得 `git add`/`commit`）。**唯一例外：允许在对方 `.ai/inbox/` 下新建交接单**（替代原 `.workbuddy/inbox/`），约束是只增不删、不改对方已有文件、不动该目录外任何路径。交接单按「事实 → 依据（路径/行号/提交号）→ 请求事项 → 验收建议 → 回执方式」五段写；对方处理完删除来单。同仓并发工作线同样适用：先发 `.ai/inbox/`，不直接改。
 
 ## 7. 术语红线
 

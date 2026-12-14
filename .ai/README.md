@@ -8,6 +8,7 @@
 | `sessions/` | 会话交接记录（每轮结束或上下文切换时写入） | 最近 30 天 + 每阶段最后一份 |
 | `bug-log.md` | Bug 台账（现象 / 根因 / 修复 / 验证 / 教训），只收本仓代码缺陷 | append-only，永久保留 |
 | `handoff-practices.md` | 跨 AI 接手要点：实操陷阱的「症状 → 判据 → 权威出处」索引，**不是事实源** | 每轮交接增量同步，长期保留 |
+| `inbox/` | 跨仓需求与同仓并发工作线交接单（五段：事实/依据/请求/验收/回执） | 处理完即删 |
 
 外部工具（NASM 等）自身的缺陷不在本目录，见
 [`docs/external-tools/nasm-bugs.md`](../docs/external-tools/nasm-bugs.md)（ADR-0203）。
@@ -28,7 +29,7 @@ AI 辅助开发最大的漂移来源不是代码，而是**上下文丢失**：�
 
 ## 与 `.workbuddy/` 的分工
 
-`.workbuddy/`（工作区记忆、跨仓来单 `inbox/`）是 **AI 工具的本机运行时**，已被 `.gitignore` 排除，**不要**把它改回受控：
+`.workbuddy/`（本机工作区记忆）是 **AI 工具的本机运行时**，已被 `.gitignore` 排除，**不要**把它改回受控（跨仓来单统一走受控目录 `.ai/inbox/`，不再放 `.workbuddy/inbox/`）：
 
 - 它按会话自动追加、按 30 天蒸馏重写，与「append-only + 可追溯」的评审要求相反；入库只会产生无锚点的提交噪声。
 - 它与 `docs/development-log.md`（编年）、`docs/operations.md` §3（本机环境坑）内容重叠，入库即造成双事实源，而 `tests/check_docs.py` 不读该目录，漂移无人能查。
