@@ -1,136 +1,136 @@
 ---
-title: NASM 方括号伪指令（映射型 7 个）在 --syntax=nasm 下支持
+title: NASM bracket pseudo-instructions (7 mapping forms) supported under --syntax=nasm
 adr_id: ADR-0208
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
 source_of_truth: false
 ---
 
-# ADR-0208 NASM 方括号伪指令（映射型 7 个）在 `--syntax=nasm` 下支持
+# ADR-0208 NASM bracket pseudo-instructions (7 mapping forms) under `--syntax=nasm`
 
-- **状态**：Accepted（2026-12-10 用户选择「实现方括号伪指令」，并选定首批
-  「7 个映射型」）
-- **日期**：2026-12-10
-- **影响范围**：`src/lang_asm.c`（语句分派）、`src/diag_codes.def`
-  （新增 `AS277`）、`docs/diagnostics.md`（生成物）、
-  `tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、
-  `tests/test-cases.cmake`、`docs/adr/0074-nasm-syntax-mode.md` §4.2
-- **相关**：ADR-0074（NASM 方言）、ADR-0083（`default rel|abs`）、
-  ADR-0168（`org` 的位置约束）、TC-293（缺口登记）、TC-294（本卡）
+- **Status**: Accepted (2026-12-10 the user chose "implement bracket directives" and picked the first batch of
+  "7 mapping forms")
+- **Date**: 2026-12-10
+- **Impact**: `src/lang_asm.c` (statement dispatch), `src/diag_codes.def`
+  (new `AS277`), `docs/diagnostics.md` (generated),
+  `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`,
+  `tests/test-cases.cmake`, `docs/adr/0074-nasm-syntax-mode.md` §4.2
+- **Related**: ADR-0074 (NASM dialect), ADR-0083 (`default rel|abs`),
+  ADR-0168 (`org` position constraints), TC-293 (gap registration), TC-294 (this card)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-NASM 的旧式伪指令可以写成 `[bits 64]`、`[section .text]`、
-`[default rel]` 等方括号形式，语义与不带方括号的写法相同。tatum 在
-`--syntax=nasm` 下把语句首的 `[` 当作非法语句，报：
+NASM's legacy directives can also be written in brackets — `[bits 64]`, `[section .text]`,
+`[default rel]` and so on — with the same meaning as the unbracketed spelling. Under
+`--syntax=nasm` tatum treats a statement-initial `[` as an illegal statement and reports:
 
 ```
 error[AS165]: expected label, directive or instruction, got '['
 ```
 
-TC-293 已把这一族逐条登记到 ADR-0074 §4.2，并用矩阵
-`bracket-bits`/`bracket-org`/`bracket-section`/`bracket-default` 的
-`gap:AS165` 标签锁住。现在要把其中能直接映射到既有伪指令处理器的
-7 个转正，同时保留不能映射的 4 个为登记缺口。
+TC-293 registered this family item by item in ADR-0074 §4.2 and pinned it with the
+`bracket-bits`/`bracket-org`/`bracket-section`/`bracket-default` matrix rows
+labelled `gap:AS165`. This card promotes the 7 that map directly onto existing
+directive handlers, keeping the 4 that do not map as registered gaps.
 
-NASM 3.02 实测（2026-12-10）确认了三条边界：
+A NASM 3.02 measurement (2026-12-10) confirmed three boundaries:
 
-| 写法 | NASM 行为 |
+| Spelling | NASM behaviour |
 | --- | --- |
-| `[bits 64]` / `[org 0x100]` / `[section .text]` / `[global f]` / `[extern puts]` / `[cpu 8086]` / `[default rel]` | 接受，与不带方括号等价 |
-| `[bits 64] db 1` | 拒绝：`garbage found on line after directive` |
-| `[bits 64` | 拒绝：`invalid directive line` |
-| `[db 1]` | 拒绝：`unrecognized directive [db]` |
-| `foo: [bits 64]` | 拒绝：`instruction expected, found '['` |
-| `[absolute 0]` + `dd 1` | 接受（数据落绝对空间） |
-| `[map all x.map]` / `[list -]` / `[warning +all]` | 接受（不影响目标字节） |
-| `[error "x"]` | 按用户意图报错（`rc=1`），不是「接受的伪指令」 |
+| `[bits 64]` / `[org 0x100]` / `[section .text]` / `[global f]` / `[extern puts]` / `[cpu 8086]` / `[default rel]` | accepted, equivalent to the unbracketed form |
+| `[bits 64] db 1` | rejected: `garbage found on line after directive` |
+| `[bits 64` | rejected: `invalid directive line` |
+| `[db 1]` | rejected: `unrecognized directive [db]` |
+| `foo: [bits 64]` | rejected: `instruction expected, found '['` |
+| `[absolute 0]` + `dd 1` | accepted (the data lands in the absolute space) |
+| `[map all x.map]` / `[list -]` / `[warning +all]` | accepted (does not affect the target bytes) |
+| `[error "x"]` | fails as the user intended (`rc=1`); not an "accepted directive" |
 
-## 2. 决策
+## 2. Decision
 
-### D1 只在 `--syntax=nasm` 下识别，首批 7 个
+### D1 Recognised only under `--syntax=nasm`, first batch of 7
 
-语句首（标签之后、指令之前）出现 `[` 时，按方括号伪指令处理；内层
-伪指令名必须是以下 7 个之一（大小写不敏感），并递归交给既有处理器：
+When a statement-initial `[` appears (after the label, before the instruction) it is handled as a bracket directive; the inner
+directive name must be one of the following 7 (case-insensitive) and is dispatched recursively to the existing handler:
 
-`bits`、`org`、`section`、`global`、`extern`、`cpu`、`default`。
+`bits`, `org`, `section`, `global`, `extern`, `cpu`, `default`.
 
-默认 `tatum` 方言完全不变，`[bits 64]` 仍报 `AS165`。
+The default `tatum` dialect is entirely unchanged, and `[bits 64]` still reports `AS165`.
 
-### D2 语法边界与 NASM 对齐
+### D2 Syntax boundaries aligned with NASM
 
-- 必须有配对的 `]`。语句分组层（`lang_parser.c` 的 `parse_raw`）已经
-  把 `[` 纳入分组深度，缺失 `]` 在到达汇编层之前就报 `PA011`
-  `unterminated '{' in statement`；本层不重复造码。
-- `]` 之后不得再有记号；有则报 `AS277`（对应 NASM 的
-  `directive-garbage-eol`）。
-- 空括号 `[]` 报 `AS277`。
-- 方括号伪指令不能带标签前缀（NASM 同样拒绝），仍由既有标签/语句
-  分派报错。
-- 不做嵌套解析：以第一个 `]` 为结束符；伪指令参数里不引入新的括号
-  语法。
+- A matching `]` is required. The statement-grouping layer (`parse_raw` in `lang_parser.c`) already
+  counts `[` into its group depth, so a missing `]` reports `PA011`
+  `unterminated '{' in statement` before the assembly layer is reached; this layer adds no second code.
+- No token may follow `]`; otherwise `AS277` is reported (matching NASM's
+  `directive-garbage-eol`).
+- An empty bracket pair `[]` reports `AS277`.
+- A bracket directive cannot carry a label prefix (NASM rejects that too); the existing label/statement
+  dispatch still reports it.
+- No nested parsing: the first `]` ends the form, and no new bracket
+  syntax is introduced inside directive arguments.
 
-### D3 诊断
+### D3 Diagnostics
 
-新增 `AS277`：`方括号伪指令非法（缺少 ']'、']' 后有残留、空括号或未识别）`。
-其中缺少 `]` 由语句分组层的 `PA011` 先行拦截，`AS277` 实际覆盖空括号、
-`]` 后残留与未识别名字。支持列表内的伪指令沿用各处理器原有诊断（如
-`AS140`「org 需要 flat binary」），不改文案。未识别名字报 `AS277` 并点名，
-不落到 `AS121 unsupported instruction`，避免把伪指令写成指令。
+New `AS277`: `illegal bracket directive (missing ']', trailing text after ']', empty brackets or unrecognised name)`.
+The missing-`]` case is intercepted earlier by the grouping layer's `PA011`, so `AS277` actually covers empty brackets,
+trailing text after `]` and unrecognised names. Directives in the supported list keep their handlers' existing diagnostics (for example
+`AS140` "org requires flat binary") with unchanged wording. An unrecognised name reports `AS277` and names the culprit,
+rather than falling to `AS121 unsupported instruction`, so a directive is not mistaken for an instruction.
 
-### D4 其余项继续登记为缺口
+### D4 The rest stay registered as gaps
 
-`[absolute]`（需要绝对段语义）、`[map]`/`[list]`/`[warning]`（需要
-映射文件/清单/警告开关）不在首批，继续在 ADR-0074 §4.2 与矩阵里以
-`gap:AS277` 登记。`[error]` 是 NASM 的用户错误触发伪指令，本身就会
-让汇编失败，不列入「NASM 接受而 tatum 拒绝」的缺口。
+`[absolute]` (needs absolute-segment semantics) and `[map]`/`[list]`/`[warning]` (need
+map-file/listing/warning switches) are not in the first batch and stay registered as
+`gap:AS277` in ADR-0074 §4.2 and the matrix. `[error]` is NASM's user-error trigger directive, which by design
+makes the assembly fail, so it is not a "NASM accepts, tatum rejects" gap.
 
-### D5 验证
+### D5 Verification
 
-- 矩阵：7 个支持项转 `same`；4 个剩余项保持 `gap:AS277`；
-  3 个非法写法（残留、未闭合、未识别）登记为 `nasm_err`。
-- 单元测试：逐字节对照 NASM 3.02 的 7 组输入，外加 `AS277` 负例与
-  tatum 方言仍报 `AS165`。
-- 完整 Debug/Release CTest 与文档门禁。
+- Matrix: the 7 supported items become `same`; the 4 remaining items keep `gap:AS277`;
+  the 3 illegal spellings (trailing text, unterminated, unrecognised) are registered as `nasm_err`.
+- Unit tests: byte-for-byte comparison against NASM 3.02 for the 7 inputs, plus `AS277` negatives and
+  the tatum dialect still reporting `AS165`.
+- Full Debug/Release CTest and documentation gates.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 在词法层直接丢弃语句首的 `[`/`]` | 词法层不知道语句边界，也无法区分 `[es:di]` 操作数与伪指令；会把宏展开文本与预处理输出一起改掉 |
-| 一次实现全部 11 个 | `[absolute]` 要引入绝对段，`[map]`/`[list]`/`[warning]` 要新增输出与抑制设施；改动面与验证量远超本次目标 |
-| 把方括号伪指令当无操作接受 | 会静默丢失 `bits`/`org`/`section` 的布局语义，比拒收更危险（ADR-0074 §5 的 `diff:` 教训） |
-| 复用 `AS165` 报所有括号错误 | 缺失 `]`、残留记号、未识别名字是不同修复动作，混在一个码里会削弱诊断分辨力（ADR-0056 D8） |
+| Drop the statement-initial `[`/`]` in the lexer | The lexer does not know statement boundaries and cannot tell an `[es:di]` operand from a directive; it would also alter macro-expansion text and preprocessor output |
+| Implement all 11 at once | `[absolute]` needs an absolute segment, and `[map]`/`[list]`/`[warning]` need new output and suppression facilities; the change and verification surface far exceeds this goal |
+| Accept bracket directives as no-ops | Silently loses the layout semantics of `bits`/`org`/`section`, which is more dangerous than rejecting them (the `diff:` lesson in ADR-0074 §5) |
+| Reuse `AS165` for every bracket error | A missing `]`, trailing tokens and an unrecognised name need different fixes; one code weakens diagnostic resolution (ADR-0056 D8) |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- 常见 NASM 源码里的 `[bits 64]` 一类写法可直接汇编，且与不带括号
-  的写法逐字节相同。
-- 缺口从「整族未实现」收窄到 4 个有明确理由的项，登记更准确。
+- Common NASM source such as `[bits 64]` assembles directly and is byte-identical to the spelling
+  without brackets.
+- The gap narrows from "the whole family unimplemented" to 4 items with clear reasons, so the registration is more accurate.
 
-**负面**
+**Negative**
 
-- 方括号形式不能带标签前缀（与 NASM 一致，但比不带括号的写法窄）。
-- 新增一个诊断码，`docs/diagnostics.md` 与覆盖率门禁需要同步。
-- `[absolute]` 与输出类伪指令仍不可用；使用它们的 NASM 源码继续失败。
+- The bracket form cannot carry a label prefix (consistent with NASM, but narrower than the unbracketed spelling).
+- One new diagnostic code, so `docs/diagnostics.md` and the coverage gate need syncing.
+- `[absolute]` and the output-class directives are still unavailable; NASM sources that use them keep failing.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-满足任一条件时重新评估本决策：
+Re-evaluate this decision when any of the following holds:
 
-- 出现使用 `[absolute]` 的真实源码需求，且绝对段语义有明确用例；
-- 需要支持 `[map]`/`[list]`/`[warning]` 的产物级行为；
-- NASM 后续版本改变方括号伪指令的语法边界（如允许嵌套或尾随语句）。
+- A real source need for `[absolute]` appears, with clear cases for absolute-segment semantics;
+- output-level behaviour of `[map]`/`[list]`/`[warning]` needs supporting;
+- a later NASM version changes the bracket-directive syntax boundaries (for example allowing nesting or trailing statements).
 
-## 6. 依据
+## 6. Grounds
 
-- NASM 3.02 实测（2026-12-10）：见 §1 的表与 `nasm -f bin` 返回码。
-- ADR-0074 §4.2 的方括号伪指令登记行（TC-293）。
-- 既有伪指令处理器：`asm_bits`/`asm_org`/`asm_section`/
-  `asm_global_extern`/`asm_cpu`/`asm_default`（`src/lang_asm_directive.c`、
-  `src/lang_asm_symbol.c`）。
-- 诊断分级规则：ADR-0056 D8。
+- NASM 3.02 measurement (2026-12-10): the table in §1 and `nasm -f bin` return codes.
+- The bracket-directive registration rows in ADR-0074 §4.2 (TC-293).
+- Existing directive handlers: `asm_bits`/`asm_org`/`asm_section`/
+  `asm_global_extern`/`asm_cpu`/`asm_default` (`src/lang_asm_directive.c`,
+  `src/lang_asm_symbol.c`).
+- Diagnostic grading rules: ADR-0056 D8.

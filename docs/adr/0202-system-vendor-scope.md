@@ -1,117 +1,117 @@
 ---
-title: 系统/虚拟化/厂商扩展的支持范围
+title: Support scope for system, virtualisation and vendor extensions
 adr_id: ADR-0202
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: false
 ---
 
-# ADR-0202 系统/虚拟化/厂商扩展的支持范围
+# ADR-0202 Support scope for system, virtualisation and vendor extensions
 
-- **状态**：Accepted（2026-12-03 用户选择「按卡内建议开工」）
-- **日期**：2026-12-03
-- **影响范围**：`tools/insns.dat`、`tools/cpus.dat`、
-  `tools/xref_access.dat`、测试、`docs/charter.md` §3、
+- **Status**: Accepted (2026-12-03 the user chose "start per the in-card recommendations")
+- **Date**: 2026-12-03
+- **Impact**: `tools/insns.dat`, `tools/cpus.dat`,
+  `tools/xref_access.dat`, tests, `docs/charter.md` §3,
   `docs/syntax-v0.1.md` §9
-- **相关**：ADR-0074 §4.2（NASM 方言未支持项）、ADR-0126
-  （地址尺寸前缀）、ADR-0201（上一批普查收口）
+- **Related**: ADR-0074 §4.2 (unsupported NASM-dialect items), ADR-0126
+  (address-size prefixes), ADR-0201 (the previous census closure)
 
-## 1. 背景
+## 1. Background
 
-2026-12 普查中系统/虚拟化/SGX/SEV、RTM、MPX、Cyrix、PadLock、
-AMD LWP 等族共约 64 条仍为 `reject`。TC-273 已把静默 0 字节统一为
-`AS121`，但没有回答「哪些要有意支持、哪些是有意不支持」。本 ADR
-给出逐族结论，避免零散补码与「待定」遗留。
+In the 2026-12 census about 64 rows across the system/virtualisation/SGX/SEV, RTM, MPX, Cyrix, PadLock
+and AMD LWP families were still `reject`. TC-273 unified the silent zero-byte case into
+`AS121`, but did not answer "which of these should be supported deliberately and which deliberately not". This ADR
+gives a per-family verdict, so that no scattered patches or "pending" leftovers remain.
 
-## 2. 决策
+## 2. Decision
 
-### D1 支持：21 个助记符 / 22 行
+### D1 Supported: 21 mnemonics / 22 rows
 
-全部复用既有 `FIXED` 规格；`invpcid` 复用既有 `SSE` 规格。
+All reuse the existing `FIXED` specification; `invpcid` reuses the existing `SSE` specification.
 
-| 族 | 助记符 | 编码 | 能力键 |
+| Family | Mnemonics | Encoding | Capability key |
 | --- | --- | --- | --- |
-| Intel 系统 | `serialize` | `FIXED.0F01E8` | `serialize` |
-| Intel 系统 | `invpcid r32,m128` / `r64,m128` | `SSE.66.0F38:82/r` ×2 | `invpcid` |
-| Intel 系统 | `wbnoinvd` | `FIXED.F30F09` | `wbnoinvd` |
+| Intel system | `serialize` | `FIXED.0F01E8` | `serialize` |
+| Intel system | `invpcid r32,m128` / `r64,m128` | `SSE.66.0F38:82/r` ×2 | `invpcid` |
+| Intel system | `wbnoinvd` | `FIXED.F30F09` | `wbnoinvd` |
 | AMD SVM | `vmrun` / `vmmcall` / `vmload` / `vmsave` | `0F01D8/D9/DA/DB` | `svm` |
-| AMD SVM | `stgi` / `clgi` / `skinit` / `invlpga` | `0F01DC/DD/DE/DF`；`skinit` 用 `m64` | `svm` |
-| AMD SVM | `vmgexit` | `F2 0F01C1`（NASM 首个形式） | `svm` |
+| AMD SVM | `stgi` / `clgi` / `skinit` / `invlpga` | `0F01DC/DD/DE/DF`; `skinit` uses `m64` | `svm` |
+| AMD SVM | `vmgexit` | `F2 0F01C1` (NASM's first form) | `svm` |
 | Intel SGX | `encls` / `enclu` / `enclv` | `0F01CF/D7/C0` | `sgx` |
-| AMD SEV | `rmpadjust` / `pvalidate` | `F3 0F01FE` / `F2 0F01FF` | `sev`（父 `svm`） |
-| AMD 其它 | `clzero` / `rdpru` / `mwaitx` / `monitorx` | `0F01FC/FD/FB/FA` | `clzero` / `rdpru` / `monitorx` |
+| AMD SEV | `rmpadjust` / `pvalidate` | `F3 0F01FE` / `F2 0F01FF` | `sev` (parent `svm`) |
+| Other AMD | `clzero` / `rdpru` / `mwaitx` / `monitorx` | `0F01FC/FD/FB/FA` | `clzero` / `rdpru` / `monitorx` |
 
-取向：
+Approach:
 
-- `0F 01` 组不新增编码种类；`skinit`/`invlpga` 用 `FIXED.m64` 限定
-  长模式。
-- `vmgexit` 的 `F3 0F01C1` 变体不单独建行：同一助记符两个等长编码
-  会让首匹配语义依赖书写顺序；只收 NASM 的首个形式，另一种写法
-  报 `AS121`。
-- `invpcid` 的 `r32`/`r64` 两行靠操作数宽度自然门控；不新增
-  `SSE` 的模式标志。`r32` 在 64 位下仍可编码（NASM 标 `NOLONG`，
-  这是有意放宽，见 D3）。
-- 能力键按 CPUID 位独立：`svm` 不复用 `vmx`；`sev` 的父级是 `svm`。
+- The `0F 01` group adds no new encoding kind; `skinit`/`invlpga` use `FIXED.m64` to restrict
+  them to long mode.
+- The `F3 0F01C1` variant of `vmgexit` gets no separate row: two equal-length encodings of one mnemonic
+  would make the first-match semantics depend on write order; only NASM's first form is accepted, and the other spelling
+  reports `AS121`.
+- The two `invpcid` rows `r32`/`r64` are gated naturally by operand width; no new
+  `SSE` mode flag is added. `r32` still encodes in 64-bit mode (NASM marks it `NOLONG`;
+  this is a deliberate relaxation, see D3).
+- Capability keys follow CPUID bits independently: `svm` does not reuse `vmx`; `sev`'s parent is `svm`.
 
-### D2 非目标
+### D2 Non-goals
 
-维持 `AS121`，不写数据行；在 charter §3 登记：
+Keep `AS121`, write no data rows; record in charter §3:
 
-| 族 | 助记符（代表） | 理由 |
+| Family | Mnemonics (representative) | Reason |
 | --- | --- | --- |
-| MPX | `bndcl/bndcn/bndcu/bndldx/bndmk/bndmov/bndstx` | Intel 已弃用 |
-| RTM/HLE | `xbegin/xend/xabort/xtest` | 用户确认非目标；无事务内存需求 |
-| Cyrix EMMI/SMM | `paddsiw/paveb/pmachriw/pmulhr*`、`rdshr/wrshr`、`rsdc/svdc` | 历史 CPU，无实机可验 |
-| VIA PadLock | `montmul/xsha1/xsha256/xstore/xcrypt*` | 厂商扩展，无实机可验 |
-| 287 / LOADALL | `loadall/loadall286` | 未公开/历史 |
-| AMD LWP | `lwpins/lwpval` | 用户确认非目标 |
-| Intel 新/专用 | FRED `erets/eretu`、UINTR `clui/stui/testui/uiret`、MSRLIST、`wrmsrns`、TSXLDTRK、`hreset`、`pconfig`、`pbndkb`、`getsec`、`rsm`、`pcommit` | 无编译器需求；另开卡 |
-| Key Locker 宽形式 | `aesdecwide128/256kl`、`aesencwide128/256kl` | ~~窄形式已有；宽形式依赖新宽度类型词~~ **由 ADR-0207 勘误：TC-216 / ADR-0158 已实现** |
-| 未公开 | `udb/udw` | 语义未公开 |
+| MPX | `bndcl/bndcn/bndcu/bndldx/bndmk/bndmov/bndstx` | deprecated by Intel |
+| RTM/HLE | `xbegin/xend/xabort/xtest` | the user confirmed it is a non-goal; no transactional-memory need |
+| Cyrix EMMI/SMM | `paddsiw/paveb/pmachriw/pmulhr*`, `rdshr/wrshr`, `rsdc/svdc` | historical CPUs, no hardware to verify against |
+| VIA PadLock | `montmul/xsha1/xsha256/xstore/xcrypt*` | vendor extension, no hardware to verify against |
+| 287 / LOADALL | `loadall/loadall286` | undocumented/historical |
+| AMD LWP | `lwpins/lwpval` | the user confirmed it is a non-goal |
+| New/proprietary Intel | FRED `erets/eretu`, UINTR `clui/stui/testui/uiret`, MSRLIST, `wrmsrns`, TSXLDTRK, `hreset`, `pconfig`, `pbndkb`, `getsec`, `rsm`, `pcommit` | no compiler need; separate card |
+| Key Locker wide forms | `aesdecwide128/256kl`, `aesencwide128/256kl` | ~~the narrow forms exist; the wide forms need a new width-type word~~ **erratum by ADR-0207: already implemented by TC-216 / ADR-0158** |
+| Undocumented | `udb/udw` | semantics undocumented |
 
-### D3 兼容性与已知放宽
+### D3 Compatibility and known relaxations
 
-- `invpcid eax,[rbx]` 在 64 位下 tatum 接受而 NASM 拒绝（`NOLONG`）。
-  SDM 的寄存器形式由 REX.W 选择，接受 `r32` 不会产生歧义；登记为
-  有意放宽，不因此给 `SSE` 增加模式标志。
-- 新增 9 个能力键只追加在 `[isa]` 末尾，不改既有键位序；不挂任何
-  型号预设，`cpu <key>` 显式启用。
-- `--show-config` 不含 ISA 键，Golden 预计不变。
+- `invpcid eax,[rbx]` in 64-bit mode is accepted by tatum and rejected by NASM (`NOLONG`).
+  The SDM selects the register form by REX.W, so accepting `r32` is unambiguous; it is recorded as
+  a deliberate relaxation, and no `SSE` mode flag is added for it.
+- The nine new capability keys are appended only at the end of `[isa]` and leave the existing key order untouched; they are attached to no
+  model preset and are enabled explicitly by `cpu <key>`.
+- `--show-config` holds no ISA keys, so the golden is expected to be unchanged.
 
-### D4 验证
+### D4 Verification
 
-- 支持族在 `bits 64` 下逐字节等于 NASM（`nasm_syntax_matrix.py`
-  的 `tc277-*`）。
-- 非目标族用 `gap:` 标签锁住代表写法：MPX、RTM、Cyrix、PadLock、
-  LOADALL、LWP、Intel 新扩展。
-- `unit_tests.py` 字节金标准与门控负例；完整 Debug/Release CTest。
+- The supported families are byte-identical to NASM under `bits 64` (`tc277-*` in
+  `nasm_syntax_matrix.py`).
+- The non-goal families are pinned by `gap:` labels on their representative spellings: MPX, RTM, Cyrix, PadLock,
+  LOADALL, LWP, the new Intel extensions.
+- `unit_tests.py` byte goldens and gating negatives; full Debug/Release CTest.
 
-## 3. 备选方案
+## 3. Alternatives
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 全部实现 | MPX/Cyrix/PadLock/287 无现代硬件可验，维护成本高于收益 |
-| 保持静默 0 字节 | 源文件「成功」但丢指令，最危险（TC-273 已修） |
-| 只报错不做范围决策 | 用户无法区分「有意不支持」与「漏实现」 |
-| `svm` 合并进 `vmx` | 不同 CPUID 位，合并会让门控失真 |
-| 给 `SSE` 增加 `N64`/`B64` | 为两条 `invpcid` 引入生成器语义，代价大于收益 |
+| Implement everything | MPX/Cyrix/PadLock/287 cannot be verified on modern hardware; maintenance cost exceeds the benefit |
+| Keep the silent zero bytes | The source "succeeds" while the instruction is dropped, which is the most dangerous option (fixed by TC-273) |
+| Report errors without a scope decision | Users cannot tell "deliberately unsupported" from "missed implementation" |
+| Merge `svm` into `vmx` | Different CPUID bits; merging would distort gating |
+| Add `N64`/`B64` to `SSE` | Introduces generator semantics for two `invpcid` rows; the cost exceeds the benefit |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**：21 个系统/虚拟化助记符可用；非目标族有明确诊断与文档；
-能力键与 CPUID 对应关系保持清晰。
+**Positive**: 21 system/virtualisation mnemonics become usable; the non-goal families have explicit diagnostics and documentation;
+the mapping between capability keys and CPUID bits stays clear.
 
-**负面**：`vmgexit` 只支持一个编码变体；`invpcid r32` 在 64 位是
-放宽；非目标族以后若要支持需重新开卡并改 `gap:` 标签。
+**Negative**: `vmgexit` supports one encoding variant only; `invpcid r32` is a
+relaxation in 64-bit mode; supporting a non-goal family later needs a new card and a `gap:` label change.
 
-**复审触发**：① 出现 FRED/UINTR 等新系统的实际编译需求；
-② ~~Key Locker 宽形式需要宽度类型词~~（由 ADR-0207 勘误：TC-216 /
-ADR-0158 已实现）；③ `vmgexit` 需要第二个编码。
+**Review triggers**: (1) a real compilation need appears for FRED/UINTR or another new system;
+(2) ~~Key Locker wide forms need a width-type word~~ (erratum by ADR-0207: already implemented by TC-216 /
+ADR-0158); (3) `vmgexit` needs a second encoding.
 
-## 5. 验收
+## 5. Acceptance
 
-支持族逐字节等于 NASM；非目标族全部 `AS121` 且有 `gap:` 用例；
-9 个能力键可在 `cpu` 行启停；完整 Debug/Release CTest 与文档门禁
-通过。
+The supported families are byte-identical to NASM; every non-goal family reports `AS121` and has a `gap:` case;
+the nine capability keys can be enabled and disabled on a `cpu` line; full Debug/Release CTest and documentation gates
+pass.

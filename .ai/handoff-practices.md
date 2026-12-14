@@ -668,6 +668,34 @@
   surrounding quotes or the tables render the quotes literally.
   Source: `SESSION-20261214-07.md`.
 
+- **Front-matter key order varies between ADRs**: `0203`–`0206` put `adr_id` before
+  `title` while the rest put `title` first. Copy the mirror's key order when rewriting
+  the block; `check_docs` only reads the values and will not flag a reordering.
+  Source: `SESSION-20261214-08.md`.
+
+- **Inline code spans are markup, not prose**: the mirror writes `reject`, `+id` and
+  `tatum` bare in several places. Wrapping them in backticks "for consistency" leaves the
+  block shapes identical but the per-file backtick count different (0200/0205/0208), which
+  the batch's parity check flags. Translate the text, copy the markup.
+  Source: `SESSION-20261214-08.md`.
+
+- **`Path.write_text` on Windows rewrites LF as CRLF**: a Python helper that reads and
+  rewrites an index (README/digest) with `write_text(text)` emits CRLF under the default
+  `newline=None`, and `* text=auto eol=lf` then warns CRLF→LF on every later git command.
+  Write `"\n".join(...)` through `write_bytes`, or pass `newline="\n"`.
+  Source: `SESSION-20261214-08.md`, `.gitattributes`.
+
+- **A batch can span two digest volumes**: the range boundary (0200/0201) splits the rows
+  between `digests/0151-0200.md` and `digests/0201-0232.md`, so both volumes need the
+  title sync and a version bump, not just the one named by the batch's last number.
+  Source: `SESSION-20261214-08.md`.
+
+- **Do not invent one house section layout for a batch**: `0200`/`0201`/`0207`–`0209` use
+  `- **Status**` plus numbered sections, `0202` uses `## 2. Decision` with `### Dx` and an
+  "Approach:" lead-in, and `0203`–`0206` use `## Status` / `## Decision` / `## Negative
+  consequences` / `## Grounds`. Read each mirror's heading set before translating.
+  Source: `SESSION-20261214-08.md`.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

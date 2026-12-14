@@ -1,55 +1,55 @@
 ---
 adr_id: ADR-0203
-title: 外部工具缺陷台账移入 docs/external-tools
-version: 1.1
+title: Move the external-tool defect log into docs/external-tools
+version: 1.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0203 外部工具缺陷台账移入 `docs/external-tools/`
+# ADR-0203 Move the external-tool defect log into `docs/external-tools/`
 
-## 状态
+## Status
 
-Accepted（2026-12-03，用户选定目录结构与「直接删除旧路径」）。
+Accepted (2026-12-03; the user chose the directory layout and "delete the old path outright").
 
-## 背景
+## Background
 
-- `AGENTS.md` §2.9 与 §6 把 NASM 等外部工具缺陷登记在
-  `.ai/nasm-bugs.md`，编号沿用项目级 `BUG-NNN`。
-- `.ai/` 的定位是 AI 协作运行时记录（任务卡、交接、本仓缺陷台账），
-  外部工具缺陷是**长期受控事实**，与运行时记录的生命周期不同。
-- `docs/` 已有 `comparison/`（外部对比报告）与 `compatibility/`
-  （编码兼容性报告），但没有存放外部工具缺陷台账的位置。
+- `AGENTS.md` §2.9 and §6 record external-tool defects such as NASM bugs in
+  `.ai/nasm-bugs.md`, reusing the project-level `BUG-NNN` numbering.
+- `.ai/` is the runtime record of AI collaboration (task cards, handoffs, this repo's own defect log),
+  while external-tool defects are **long-lived controlled facts** with a different lifecycle.
+- `docs/` already holds `comparison/` (external comparison reports) and `compatibility/`
+  (encoding compatibility reports), but has no place for the external-tool defect log.
 
-## 决策
+## Decision
 
-1. 新建 `docs/external-tools/`，NASM 缺陷台账移到
-   `docs/external-tools/nasm-bugs.md`，加文档 frontmatter，
-   `source_of_truth: true`。
-2. 目录按外部工具扩展；以后 iced-x86 等工具的缺陷可平级新增，
-   文件名 `<tool>-bugs.md`。
-3. 原 `.ai/nasm-bugs.md` **直接删除**，不留存根；同步更新
-   `AGENTS.md`、`docs/index.md`、流程文档、来源表、测试脚本
-   `check_docs.py` 与当前任务卡/交接中的引用。
-4. `BUG-NNN` 编号序列、条目格式与 append-only 规则不变；
-   `.ai/bug-log.md` 继续只收本仓代码缺陷。
-5. 历史记录（`development-log.md`、既有 ADR、既有交接）不回写；
-   它们描述当时的事实，由本 ADR 与新的编年条目说明迁移。
+1. Create `docs/external-tools/` and move the NASM defect log to
+   `docs/external-tools/nasm-bugs.md`, giving it document front matter with
+   `source_of_truth: true`.
+2. The directory grows per external tool; defects of tools such as iced-x86 can later be added at the same level,
+   named `<tool>-bugs.md`.
+3. The old `.ai/nasm-bugs.md` is **deleted outright**, with no stub left behind; update
+   `AGENTS.md`, `docs/index.md`, the process documents, the source table, the test script
+   `check_docs.py` and the references in the current task cards and handoffs in step.
+4. The `BUG-NNN` numbering sequence, entry format and append-only rule are unchanged;
+   `.ai/bug-log.md` continues to hold this repo's code defects only.
+5. Historical records (`development-log.md`, existing ADRs, existing handoffs) are not rewritten;
+   they describe the facts of their time, and this ADR plus the new chronicle entry explain the move.
 
-## 被否决的方案
+## Rejected options
 
-- **放在 `docs/comparison/`**：该目录约定为 `source_of_truth: false`
-  的对比报告，与 append-only 台账的权威性冲突。
-- **按工具建 `docs/nasm/bugs.md`**：只有一个文件时目录偏重，
-  查找路径也不如 `external-tools/` 直观。
-- **在 `.ai/nasm-bugs.md` 留跳转存根**：产生第二个非事实源文件，
-  与仓库「不留兼容层」的取向不一致。
+- **Put it under `docs/comparison/`**: that directory is by convention for comparison reports with
+  `source_of_truth: false`, which clashes with the authority of an append-only log.
+- **Create `docs/nasm/bugs.md` per tool**: a directory for a single file is top-heavy,
+  and the lookup path is less obvious than `external-tools/`.
+- **Leave a redirect stub at `.ai/nasm-bugs.md`**: that creates a second non-authoritative file,
+  inconsistent with the repository's "no compatibility layers" stance.
 
-## 影响
+## Impact
 
-- `docs/index.md` §1.2 登记新文档，§1.8 删除旧行。
-- `tests/check_docs.py` 的 `BUG-NNN` 定义源改为新路径。
-- 所有指向旧路径的 Markdown 链接同步更新，`check_docs` 必须通过。
-- 工具与脚本不依赖该文件路径，无需其他改动。
+- `docs/index.md` §1.2 registers the new document and §1.8 drops the old row.
+- The `BUG-NNN` definition source in `tests/check_docs.py` moves to the new path.
+- Every Markdown link to the old path is updated in step, and `check_docs` must pass.
+- Tools and scripts do not depend on that path, so nothing else changes.

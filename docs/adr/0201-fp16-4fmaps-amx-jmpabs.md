@@ -1,154 +1,154 @@
 ---
-title: FP16 复数/4FMAPS/4VNNIW/AMX 转置与 APX JMPABS
+title: FP16 complex / 4FMAPS / 4VNNIW / AMX transpose and APX JMPABS
 adr_id: ADR-0201
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-03
 source_of_truth: false
 ---
 
-# ADR-0201 FP16 复数/4FMAPS/4VNNIW/AMX 转置与 APX JMPABS
+# ADR-0201 FP16 complex / 4FMAPS / 4VNNIW / AMX transpose and APX JMPABS
 
-- **状态**：Accepted（2026-12-03 用户选择「确认开工」）
-- **日期**：2026-12-03
-- **影响范围**：`tools/insns.dat`（26 行）、`tools/cpus.dat`、
-  `tools/xref_access.dat`、`tools/gen_insn_tables.py`、
-  `src/lang_asm_encode.c`、`src/lang_disasm*.c/.h`、生成物、`tests/`、`docs/`
-- **相关**：ADR-0053（反汇编共用数据表）、ADR-0125（能力掩码 128 位）、
-  ADR-0129（EVEX 元组）、ADR-0133（FP16 map5/6）、ADR-0171（REX2 kind 12）、
-  ADR-0177（REX2 前缀替换）、ADR-0200（上一批普查收口）
+- **Status**: Accepted (2026-12-03 the user chose "confirm and start")
+- **Date**: 2026-12-03
+- **Impact**: `tools/insns.dat` (26 rows), `tools/cpus.dat`,
+  `tools/xref_access.dat`, `tools/gen_insn_tables.py`,
+  `src/lang_asm_encode.c`, `src/lang_disasm*.c/.h`, generated artefacts, `tests/`, `docs/`
+- **Related**: ADR-0053 (shared disassembly data table), ADR-0125 (128-bit capability mask),
+  ADR-0129 (EVEX tuples), ADR-0133 (FP16 map5/6), ADR-0171 (REX2 kind 12),
+  ADR-0177 (REX2 prefix replacement), ADR-0200 (the previous census closure)
 
-## 1. 背景
+## 1. Background
 
-2026-12 普查把 NASM 3.02 的助记符与 tatum 逐字节比对后，FP16 复数、
-4FMAPS/4VNNIW、AMX 转置/复数与 APX `jmpabs` 仍为 `reject`。用
-`temp/probes/insn_census_after_tc275.json` 复核后，实际缺口为
-**23 个助记符 / 26 行**：
+The 2026-12 census compared the NASM 3.02 mnemonics with tatum byte for byte and left
+FP16 complex, 4FMAPS/4VNNIW, AMX transpose/complex and APX `jmpabs` as `reject`. Re-checking with
+`temp/probes/insn_census_after_tc275.json` put the real gap at
+**23 mnemonics / 26 rows**:
 
-| 族 | 助记符 | 行数 | 依据 |
+| Family | Mnemonics | Rows | Basis |
 | --- | --- | ---: | --- |
-| FP16 复数加法 | `vfmaddcph/csh`、`vfcmaddcph/csh` | 6 | NASM `evex.nds.*.f2/f3.map6 56/57` |
-| FP16 指数缩放 | `vendscaleph/sh` | 3 | NASM `0f3a 08/0a` |
-| 4FMAPS | `v4fmaddps/ss`、`v4fnmaddps/ss` | 4 | NASM `evex.dds f2 0f38 9a/aa/9b/ab` |
+| FP16 complex add | `vfmaddcph/csh`, `vfcmaddcph/csh` | 6 | NASM `evex.nds.*.f2/f3.map6 56/57` |
+| FP16 exponent scaling | `vendscaleph/sh` | 3 | NASM `0f3a 08/0a` |
+| 4FMAPS | `v4fmaddps/ss`, `v4fnmaddps/ss` | 4 | NASM `evex.dds f2 0f38 9a/aa/9b/ab` |
 | 4VNNIW | `vp4dpwssd/s` | 2 | NASM `evex.dds f2 0f38 52/53` |
-| AMX 转置/复数 | `t2rpntlvwz0rs/0rst1/1rs/1rst1`、`tconjtfp16`、`tconjtcmmimfp16ps`、`ttcmmimfp16ps`、`ttcmmrlfp16ps`、`ttdpfp16ps`、`ttmmultf32ps` | 10 | NASM `vex.128.*`，`NEVER` |
+| AMX transpose/complex | `t2rpntlvwz0rs/0rst1/1rs/1rst1`, `tconjtfp16`, `tconjtcmmimfp16ps`, `ttcmmimfp16ps`, `ttcmmrlfp16ps`, `ttdpfp16ps`, `ttmmultf32ps` | 10 | NASM `vex.128.*`, `NEVER` |
 | APX | `jmpabs` | 1 | NASM `[i: a64 np rex2 a1 iq]` |
 
-除 `jmpabs` 外，全部能在既有 EVEX/VEX 规格里表达；`jmpabs` 是新的
-REX2 立即数形状。
+Except for `jmpabs`, all of them fit the existing EVEX/VEX specifications; `jmpabs` is a new
+REX2 immediate shape.
 
-## 2. 决策
+## 2. Decision
 
-### D1 FP16 复数与指数缩放：只加助记符行
+### D1 FP16 complex and exponent scaling: mnemonic rows only
 
-- `vfmaddcph`/`vfcmaddcph`：`vzx,vzx,vzx/mvzx` +
-  `EVEX.NDS.ER.F2|F3.M6:56/r.TFV`，广播行 `vzx,vzx,m32bcst` +
-  `...56/r.T4`；`ER` 仅 512 位成立，既有 `!lig && l != 2` 规则拒绝
-  128/256 的舍入，与 NASM 实测一致。
-- `vfmaddcsh`/`vfcmaddcsh`：`xmm,xmm,xmm/m32` +
-  `EVEX.NDS.LIG.ER.F2|F3.M6:57/r.T4`。
-- `vendscaleph`：`vzx,vzx/mvzx,imm8` +
-  `EVEX.NP.0F3A:08/r+ib.TFV`，广播行 `vzx,m16bcst,imm8` + `.T2`；
-  与既有 `vrndscaleph` 同编码。
-- `vendscalesh`：`xmm,xmm,xmm/m16,imm8` +
-  `EVEX.NDS.LIG.NP.0F3A:0A/r+ib.T2`；与既有 `vrndscalesh` 同编码。
-- 不写 `SAE`：NASM 3.02 实测拒绝 `vendscaleph ..., {sae}`，与 SDM
-  表格的 `|sae` 标注不一致，按实测取严。
-- 2 操作数简写（`vfcmaddcph xmm0, xmm1`）由 ADR-0074 D3 的
-  NASM 可省略操作数规则自动覆盖，不写额外行。
+- `vfmaddcph`/`vfcmaddcph`: `vzx,vzx,vzx/mvzx` +
+  `EVEX.NDS.ER.F2|F3.M6:56/r.TFV`, broadcast row `vzx,vzx,m32bcst` +
+  `...56/r.T4`; `ER` holds only at 512 bits, and the existing `!lig && l != 2` rule rejects
+  rounding at 128/256, matching the NASM measurement.
+- `vfmaddcsh`/`vfcmaddcsh`: `xmm,xmm,xmm/m32` +
+  `EVEX.NDS.LIG.ER.F2|F3.M6:57/r.T4`.
+- `vendscaleph`: `vzx,vzx/mvzx,imm8` +
+  `EVEX.NP.0F3A:08/r+ib.TFV`, broadcast row `vzx,m16bcst,imm8` + `.T2`;
+  same encoding as the existing `vrndscaleph`.
+- `vendscalesh`: `xmm,xmm,xmm/m16,imm8` +
+  `EVEX.NDS.LIG.NP.0F3A:0A/r+ib.T2`; same encoding as the existing `vrndscalesh`.
+- No `SAE` is written: NASM 3.02 rejects `vendscaleph ..., {sae}` in practice, which disagrees
+  with the `|sae` annotation in the SDM table, so the measurement wins and is the stricter reading.
+- Two-operand shorthands (`vfcmaddcph xmm0, xmm1`) are covered automatically by the NASM
+  optional-operand rule of ADR-0074 D3; no extra rows are written.
 
-### D2 4FMAPS/4VNNIW：固定 128 位内存 + T16
+### D2 4FMAPS/4VNNIW: fixed 128-bit memory + T16
 
-三操作数 `NDS`，第二个 `zmm`/`xmm` 进 vvvv，内存恒 `m128`：
+Three-operand `NDS`; the second `zmm`/`xmm` goes to vvvv and memory is always `m128`:
 
-- `v4fmaddps`：`zmm,zmm,m128` + `EVEX.NDS.L2.F2.0F38:9A/r.T16`
-- `v4fnmaddps`：同形，操作码 `AA`
-- `v4fmaddss`：`xmm,xmm,m128` + `EVEX.NDS.LIG.F2.0F38:9B/r.T16`
-- `v4fnmaddss`：同形，操作码 `AB`
-- `vp4dpwssd`：`zmm,zmm,m128` + `EVEX.NDS.L2.F2.0F38:52/r.T16`
-- `vp4dpwssds`：同形，操作码 `53`
+- `v4fmaddps`: `zmm,zmm,m128` + `EVEX.NDS.L2.F2.0F38:9A/r.T16`
+- `v4fnmaddps`: same shape, opcode `AA`
+- `v4fmaddss`: `xmm,xmm,m128` + `EVEX.NDS.LIG.F2.0F38:9B/r.T16`
+- `v4fnmaddss`: same shape, opcode `AB`
+- `vp4dpwssd`: `zmm,zmm,m128` + `EVEX.NDS.L2.F2.0F38:52/r.T16`
+- `vp4dpwssds`: same shape, opcode `53`
 
-NASM 数据行的 `|rs4` 只表示第二个源是寄存器，不改变 vvvv 的编码；
-`[rax+0x10]`/`[rax+0x20]` 实测 disp8 为 `1`/`2`，故元组取 `T16`。
+`|rs4` in the NASM data line only says the second source is a register and does not change the vvvv encoding;
+`[rax+0x10]`/`[rax+0x20]` measure disp8 as `1`/`2`, so the tuple is `T16`.
 
-### D3 AMX：沿用既有 VEX 规格
+### D3 AMX: keep the existing VEX specification
 
-- `t2rpntlvwz{0,1}rs[*t1]`：`tmm,m512sib` +
-  `VEX.B64.L0.NP|66.M5:F8/F9/r`。map5 已由 AMX-FP8 引入。
-- `tconjtfp16`：`tmm,tmm` + `VEX.B64.L0.66.0F38:6B/r`。
-- `tconjtcmmimfp16ps`：`tmm,tmm,tmm` + `VEX.B64.NDS3.L0.NP.0F38:6B/r`。
-- `ttcmmimfp16ps` / `ttcmmrlfp16ps`：`NDS3`，`F2` / `F3`，`6B`。
-- `ttdpfp16ps`：`NDS3`，`F2`，`6C`（既有 `ttdpbf16ps` 是 `F3 6C`）。
-- `ttmmultf32ps`：`NDS3`，`NP`，`48`。
-- 全部复用现有 `amx-transpose` 键与 `B64` 长模式约束。
+- `t2rpntlvwz{0,1}rs[*t1]`: `tmm,m512sib` +
+  `VEX.B64.L0.NP|66.M5:F8/F9/r`. map5 was already introduced by AMX-FP8.
+- `tconjtfp16`: `tmm,tmm` + `VEX.B64.L0.66.0F38:6B/r`.
+- `tconjtcmmimfp16ps`: `tmm,tmm,tmm` + `VEX.B64.NDS3.L0.NP.0F38:6B/r`.
+- `ttcmmimfp16ps` / `ttcmmrlfp16ps`: `NDS3`, `F2` / `F3`, `6B`.
+- `ttdpfp16ps`: `NDS3`, `F2`, `6C` (the existing `ttdpbf16ps` is `F3 6C`).
+- `ttmmultf32ps`: `NDS3`, `NP`, `48`.
+- All reuse the existing `amx-transpose` key and the `B64` long-mode constraint.
 
-### D4 APX JMPABS：第十三种编码种类
+### D4 APX JMPABS: the thirteenth encoding kind
 
-`jmpabs imm` 编码为 `D5 00 A1 <imm64>`：REX2 payload 为 0（无寄存器、
-W=0），操作码 `A1`，后跟 8 字节小端绝对地址，仅 64 位模式。
+`jmpabs imm` encodes as `D5 00 A1 <imm64>`: the REX2 payload is 0 (no register,
+W=0), the opcode is `A1`, eight little-endian absolute-address bytes follow, 64-bit mode only.
 
-- 数据行：`jmpabs imm REX2.A1+io apx`。
-- 生成器：新增 `ENC_REX2_IMM_RE = ^REX2\.(<opc>)\+io$`，产出 `kind=13`、
-  `map=0`、`nops=1`、`imm=8`；校验操作数恰为 `imm`。
-- 编码器：新增 `emit_rex2_imm_form()`；发 `D5 00 <opc>` 后用 `put_le`
-  写 8 字节，值经 `eval_maybe_symbol(..., REF_ACC_ADDR)` 求值。
-- 匹配：kind 13 与 kind 12 一样只在 64 位模式可选；非 64 位落既有
-  `AS121`。
-- 反汇编：`parse_rex2()` 识别 `payload==0 && opc==0xA1` 时置
-  `rex2_kind13`；`BUCKET_CLASSES` 5→6，kind 13 独占 class 5；
-  `render_kind13()` 读 8 字节并输出 `jmpabs 0x…`。
+- Data row: `jmpabs imm REX2.A1+io apx`.
+- Generator: new `ENC_REX2_IMM_RE = ^REX2\.(<opc>)\+io$`, producing `kind=13`,
+  `map=0`, `nops=1`, `imm=8`; checks that the operand is exactly `imm`.
+- Encoder: new `emit_rex2_imm_form()`; emits `D5 00 <opc>` and then writes eight bytes with `put_le`,
+  the value evaluated through `eval_maybe_symbol(..., REF_ACC_ADDR)`.
+- Matching: kind 13, like kind 12, is selectable only in 64-bit mode; elsewhere it falls to the existing
+  `AS121`.
+- Disassembly: `parse_rex2()` sets `rex2_kind13` when it sees `payload==0 && opc==0xA1`;
+  `BUCKET_CLASSES` goes 5→6 and kind 13 owns class 5;
+  `render_kind13()` reads eight bytes and prints `jmpabs 0x…`.
 
-### D5 能力键与访问分类
+### D5 Capability keys and access classes
 
-- `tools/cpus.dat` 在 `[isa]` 末尾追加 `avx5124fmaps`、`avx5124vnniw`
-  （父级 `avx512f`），104→106 键；不挂任何现有型号，位序只追加。
-- `tools/xref_access.dat` 追加 16 条：FP16 复数 `- - r`、
-  `vendscaleph - r -`、`vendscalesh - - r -`、4FMAPS/4VNNIW `- - r`、
-  4 条 `t2rpnt…rs` 为 `w r`。纯寄存器 AMX 与 `jmpabs` 不登记。
-- `--show-config` 输出的是预处理配置，不含 ISA 键；仍跑 Golden 确认不变。
+- `tools/cpus.dat` appends `avx5124fmaps`, `avx5124vnniw` at the end of `[isa]`
+  (parent `avx512f`), 104→106 keys; attached to no existing model, bit order appended only.
+- `tools/xref_access.dat` gains 16 rows: FP16 complex `- - r`,
+  `vendscaleph - r -`, `vendscalesh - - r -`, 4FMAPS/4VNNIW `- - r`,
+  and the four `t2rpnt…rs` rows as `w r`. Register-only AMX and `jmpabs` are not registered.
+- `--show-config` prints the preprocessor configuration and holds no ISA keys; the golden is still run to confirm it is unchanged.
 
-### D6 验证
+### D6 Verification
 
-- 重新生成 + `check_insn_tables.py` + `gen_nasm_unimplemented.py --check`。
-- `nasm_syntax_matrix.py --filter tc276`：FP16 三宽度/掩码/广播/ER，
-  4FMAPS/4VNNIW 的 `[reg]` 与 `disp8`，AMX 10 条，`jmpabs` 两条值。
-- `tests/unit/test_lang_asm.c` 字节金标准与 `bits 32`/能力负例；
-  `tests/unit/test_lang_disasm.c` 覆盖 `jmpabs` 往返。
-- iced-x86 不识别 `jmpabs` 与部分 AMX 时登记为工具缺口。
-- 完整 Debug/Release CTest 与文档门禁。
+- Regenerate + `check_insn_tables.py` + `gen_nasm_unimplemented.py --check`.
+- `nasm_syntax_matrix.py --filter tc276`: FP16 three widths/mask/broadcast/ER,
+  4FMAPS/4VNNIW `[reg]` and `disp8`, the ten AMX rows, two `jmpabs` values.
+- `tests/unit/test_lang_asm.c` byte goldens plus `bits 32`/capability negatives;
+  `tests/unit/test_lang_disasm.c` covers the `jmpabs` round trip.
+- iced-x86 not recognising `jmpabs` or part of AMX is recorded as a tool gap.
+- Full Debug/Release CTest and documentation gates.
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| `jmpabs` 写成 `GPR.A1/n+io` | GPR 路径按传统 REX 规则发射，拿不到强制 `D5 00`，也无法表达「必须 REX2」 |
-| `jmpabs` 在反汇编里走手写 `try_*` 特判 | 与 kind 12 分裂成两套，绕过桶索引的首匹配语义 |
-| 4FMAPS/4VNNIW 用 `memg`/共享宽度 | 内存恒为 128 位，与目的宽度无关；`memg` 会接受错误宽度 |
-| 4FMAPS 元组用 `TFV` | 512 位目的下 `TFV` 给 N=64，与实测 N=16 不符 |
-| 给 `vendscaleph` 加 `SAE` | NASM 3.02 实测拒绝裸 `{sae}`，加了会与对拍不一致 |
-| 按 NASM 源码整表生成 | 违反 INV-05，且会带入 NASM 私有别名 |
+| Write `jmpabs` as `GPR.A1/n+io` | The GPR path emits under the legacy REX rules, cannot force `D5 00`, and cannot express "REX2 is mandatory" |
+| Special-case `jmpabs` in disassembly with a hand-written `try_*` | Splits into two systems with kind 12 and bypasses the bucket index's first-match semantics |
+| Use `memg`/shared widths for 4FMAPS/4VNNIW | Memory is always 128 bits, independent of destination width; `memg` would accept wrong widths |
+| Use `TFV` for the 4FMAPS tuple | `TFV` gives N=64 at 512-bit destinations, which contradicts the measured N=16 |
+| Add `SAE` to `vendscaleph` | NASM 3.02 rejects bare `{sae}` in practice, so adding it would break the comparison |
+| Generate the whole table from the NASM source | Violates INV-05 and would import NASM-private aliases |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**：普查中本卡 23 个助记符收口；FP16 复数加法与 4FMAPS/4VNNIW
-可用；AMX 转置/复数的剩余名字补齐；APX 增加第一条立即数形式，
-kind 13 为后续 REX2 立即数指令留出通用通道。
+**Positive**: the 23 mnemonics of this card close in the census; FP16 complex addition and 4FMAPS/4VNNIW
+become usable; the remaining AMX transpose/complex names are filled in; APX gains its first immediate
+form, and kind 13 leaves a general channel for later REX2 immediate instructions.
 
-**负面**：反汇编多一个桶分类（5→6）与一条 REX2 形状判定；新增
-`jmpabs` 需要生成器/编码器/反汇编器三处同步，且反汇编的 payload 判定
-必须限定 `opc==0xA1`，否则会把普通 REX2 字节误认。
+**Negative**: disassembly gains one bucket class (5→6) and one REX2 shape test; the new
+`jmpabs` must be synced across generator, encoder and disassembler, and the disassembly payload test
+must be limited to `opc==0xA1`, or ordinary REX2 bytes would be misread.
 
-**已知未做**：EVEX 仍只允许 64 位（`AS234`），32/16 位的 FP16/4FMAPS
-与 NASM 的差异是既有偏离；`jmpabs` 的 `near`/`abs` 修饰词未单独
-解析（NASM 的两个数据行编码相同）。
+**Known not done**: EVEX still allows 64-bit only (`AS234`); the 32/16-bit FP16/4FMAPS
+difference from NASM is a pre-existing deviation; the `near`/`abs` qualifiers of `jmpabs` are not parsed
+separately (NASM's two data rows encode identically).
 
-**复审触发**：① 出现第二种 REX2 立即数指令（kind 13 的 `+io` 需要
-泛化）；② AMX 转置新增地图或前缀组合；③ NASM 修正 4FMAPS 的 `rs4`
-语义或 FP16 的 `SAE` 接受面。
+**Review triggers**: (1) a second REX2 immediate instruction appears (kind 13's `+io` needs
+generalising); (2) AMX transpose gains a new map or prefix combination; (3) NASM corrects the `rs4`
+semantics of 4FMAPS or the `SAE` acceptance surface of FP16.
 
-## 5. 验收
+## 5. Acceptance
 
-23 个助记符在 `bits 64` 下逐字节等于 NASM；`jmpabs` 汇编/反汇编往返
-一致且 `bits 32` 拒绝；两新键可由 `cpu` 启停；既有 Golden 不变；
-Debug/Release CTest 全绿。
+The 23 mnemonics are byte-identical to NASM under `bits 64`; `jmpabs` assembles and disassembles
+round-trip consistently and `bits 32` rejects it; both new keys can be enabled and disabled by `cpu`; existing goldens unchanged;
+Debug/Release CTest green.

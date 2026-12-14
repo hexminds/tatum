@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.194
+version: 1.195
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -246,16 +246,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0197](0197-amd-fma4-is4.md) | Complete the AMD FMA4 digit-less mnemonics (VEX `/is4` four-operand) | Accepted | [摘要](digests/0151-0200.md#adr-0197) |
 | [ADR-0198](0198-wide-data-directives.md) | Wide data directives dt/do/dy/dz and the reserve directives rest/reso/resy/resz | Accepted | [摘要](digests/0151-0200.md#adr-0198) |
 | [ADR-0199](0199-wide-float-initializers.md) | The 80/128-bit float initialisers of dt/do | Accepted | [摘要](digests/0151-0200.md#adr-0199) |
-| [ADR-0200](0200-avx512-general-family.md) | AVX-512 通用族补口（VPCMP/VPTEST/… | Accepted | [摘要](digests/0151-0200.md#adr-0200) |
-| [ADR-0201](0201-fp16-4fmaps-amx-jmpabs.md) | FP16 复数/4FMAPS/4VNNIW/AMX 转… | Accepted | [摘要](digests/0201-0232.md#adr-0201) |
-| [ADR-0202](0202-system-vendor-scope.md) | 系统/虚拟化/厂商扩展的支持范围 | Accepted | [摘要](digests/0201-0232.md#adr-0202) |
-| [ADR-0203](0203-external-tool-bug-log-location.md) | 外部工具缺陷台账移入 docs/external-to… | Accepted | [摘要](digests/0201-0232.md#adr-0203) |
-| [ADR-0204](0204-form-audit-remaining-scope.md) | 形式级审计剩余 reject 的口径修正 | Accepted | [摘要](digests/0201-0232.md#adr-0204) |
-| [ADR-0205](0205-vex-map7-msr-immediate.md) | VEX MAP7 与 MSR imm32 形式的编码支持 | Accepted | [摘要](digests/0201-0232.md#adr-0205) |
-| [ADR-0206](0206-explicit-implicit-operands.md) | 显式写出隐式操作数的 24 条形式（blendv/mw… | Accepted | [摘要](digests/0201-0232.md#adr-0206) |
-| [ADR-0207](0207-key-locker-wide-scope.md) | 勘误 Key Locker 宽形式的范围陈述（已实现，… | Accepted | [摘要](digests/0201-0232.md#adr-0207) |
-| [ADR-0208](0208-bracket-pseudo-instructions.md) | NASM 方括号伪指令（映射型 7 个）在 --syn… | Accepted | [摘要](digests/0201-0232.md#adr-0208) |
-| [ADR-0209](0209-absolute-space.md) | NASM `[absolute]` 绝对空间在 --s… | Accepted | [摘要](digests/0201-0232.md#adr-0209) |
+| [ADR-0200](0200-avx512-general-family.md) | AVX-512 general-family closure (VPCMP/VPTEST/VPERM/BLEND/min-max/broadcast) | Accepted | [摘要](digests/0151-0200.md#adr-0200) |
+| [ADR-0201](0201-fp16-4fmaps-amx-jmpabs.md) | FP16 complex / 4FMAPS / 4VNNIW / AMX transpose and APX JMPABS | Accepted | [摘要](digests/0201-0232.md#adr-0201) |
+| [ADR-0202](0202-system-vendor-scope.md) | Support scope for system, virtualisation and vendor extensions | Accepted | [摘要](digests/0201-0232.md#adr-0202) |
+| [ADR-0203](0203-external-tool-bug-log-location.md) | Move the external-tool defect log into docs/external-tools | Accepted | [摘要](digests/0201-0232.md#adr-0203) |
+| [ADR-0204](0204-form-audit-remaining-scope.md) | Correcting the accounting for the remaining form-audit rejects | Accepted | [摘要](digests/0201-0232.md#adr-0204) |
+| [ADR-0205](0205-vex-map7-msr-immediate.md) | Encoding support for VEX MAP7 and the MSR imm32 forms | Accepted | [摘要](digests/0201-0232.md#adr-0205) |
+| [ADR-0206](0206-explicit-implicit-operands.md) | The 24 forms that spell out implicit operands (blendv/mwait families) | Accepted | [摘要](digests/0201-0232.md#adr-0206) |
+| [ADR-0207](0207-key-locker-wide-scope.md) | Erratum: the scope statement about Key Locker wide forms (implemented, no longer a non-goal) | Accepted | [摘要](digests/0201-0232.md#adr-0207) |
+| [ADR-0208](0208-bracket-pseudo-instructions.md) | NASM bracket pseudo-instructions (7 mapping forms) supported under --syntax=nasm | Accepted | [摘要](digests/0201-0232.md#adr-0208) |
+| [ADR-0209](0209-absolute-space.md) | NASM `[absolute]` space supported under --syntax=nasm (constant-based implementation) | Accepted | [摘要](digests/0201-0232.md#adr-0209) |
 | [ADR-0210](0210-bracket-list.md) | NASM `[list]` 清单开关在 --synta… | Accepted | [摘要](digests/0201-0232.md#adr-0210) |
 | [ADR-0211](0211-bracket-warning.md) | NASM `[warning]` 汇编期警告开关在 -… | Accepted | [摘要](digests/0201-0232.md#adr-0211) |
 | [ADR-0212](0212-bracket-map.md) | NASM `[map]` 映射文件在 --syntax… | Accepted | [摘要](digests/0201-0232.md#adr-0212) |
