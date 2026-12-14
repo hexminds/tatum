@@ -33,15 +33,9 @@ source_of_truth: true
 
 **配置步骤**
 
-1. **编译器与 CMake**：安装 Visual Studio 2019+（验证用 VS 18 2026）
-   并勾选「Desktop development with C++」；CMake 可用 VS 安装器自带组件，
-   或独立安装包，确认 `cmake --version` ≥ 3.23。
-2. **Python**：安装 python.org 的 3.9+，勾选「Add Python to PATH」；也可
-   只用 `py` launcher（`py -3 --version`）。CMake 在**配置时**探测解释器，
-   需要指定时用 `-DPython3_EXECUTABLE=<python.exe 绝对路径>`（见 §1.5）。
-3. **NASM**：从 `https://www.nasm.us` 取 3.02 的 win64 zip，解压到
-   `~\tools\nasm-3.02`，把该目录加进用户 PATH（系统属性 → 环境变量，或
-   PowerShell）：
+1. **编译器与 CMake**：安装 Visual Studio 2019+（验证用 VS 18 2026）并勾选「Desktop development with C++」；CMake 可用 VS 安装器自带组件，或独立安装包，确认 `cmake --version` ≥ 3.23。
+2. **Python**：安装 python.org 的 3.9+，勾选「Add Python to PATH」；也可只用 `py` launcher（`py -3 --version`）。CMake 在**配置时**探测解释器，需要指定时用 `-DPython3_EXECUTABLE=<python.exe 绝对路径>`（见 §1.5）。
+3. **NASM**：从 `https://www.nasm.us` 取 3.02 的 win64 zip，解压到 `~\tools\nasm-3.02`，把该目录加进用户 PATH（系统属性 → 环境变量，或 PowerShell）：
    ```powershell
    [Environment]::SetEnvironmentVariable('Path', "$env:Path;$env:USERPROFILE\tools\nasm-3.02", 'User')
    ```
@@ -52,8 +46,7 @@ source_of_truth: true
    py -3 -c "import iced_x86; print(iced_x86.__file__)"
    ```
    PATH 里有 `python` 时也可用 `python -m pip`，但必须与 CMake 探测到的解释器是同一个（见 §1.5）。
-5. **Node.js（可选）**：装 LTS 并确认 `node --version`；缺失时
-   `lexer_dfa_diff` SKIP 77。
+5. **Node.js（可选）**：装 LTS 并确认 `node --version`；缺失时 `lexer_dfa_diff` SKIP 77。
 
 > PowerShell 与 Git Bash 的 PATH 不一定一致。若 ctest 里对拍用例 SKIP，先在**同一个终端**执行 `nasm -v` 与 `py -3 -c "import iced_x86"`，确认工具对 ctest 可见。
 
@@ -72,20 +65,13 @@ source_of_truth: true
 **配置步骤**
 
 1. **编译器与 CMake**：GCC 9+（验证用 GCC 15.2.0）或 Clang 10+，CMake ≥ 3.23，均走发行版包管理器。GCC 14+ 把 `-Wimplicit-function-declaration` 等升级为 error，本项目已适配（见 §3 的严格 C11 条目）。
-2. **Python**：用系统 3.9+（验证用 3.14.4）。脚本仅用标准库，唯一例外是
-   `iced_check_8086` 需要 iced-x86（§1.5）。CTest 的解释器由 CMakeCache
-   的 `Python3_EXECUTABLE` 绝对路径锁定，**与调用 `ctest` 时 shell 的
-   `python3` 版本无关**；换解释器用 `cmake -S . -B <tree>
-   -DPython3_EXECUTABLE=$(command -v python3)` 重配并重建。
+2. **Python**：用系统 3.9+（验证用 3.14.4）。脚本仅用标准库，唯一例外是 `iced_check_8086` 需要 iced-x86（§1.5）。CTest 的解释器由 CMakeCache 的 `Python3_EXECUTABLE` 绝对路径锁定，**与调用 `ctest` 时 shell 的 `python3` 版本无关**；换解释器用 `cmake -S . -B <tree> -DPython3_EXECUTABLE=$(command -v python3)` 重配并重建。
 3. **NASM**：优先用发行版包；若版本不是 3.02 而对拍标签不符，从 `https://www.nasm.us` 取 3.02 二进制或源码构建，放到 `~/tools/nasm-3.02/bin`，并在 `~/.bashrc` 末尾加：
    ```sh
    export PATH="$HOME/tools/nasm-3.02/bin:$PATH"
    ```
-   `nasm_unimplemented_gen` 还要 NASM 源码的 `x86/insns.dat`，默认位置
-   `~/github/netwide-assembler/nasm/x86/insns.dat`；换位置时用
-   `--nasm-insns` 指定，缺失时该用例 SKIP 77。
-4. **iced-x86**：Ubuntu 26.04 起 pip 受 PEP 668 保护，`--user` 也会被拒，
-   需显式放行（只写 `~/.local/lib/python3.14/site-packages`，不动系统目录）：
+   `nasm_unimplemented_gen` 还要 NASM 源码的 `x86/insns.dat`，默认位置 `~/github/netwide-assembler/nasm/x86/insns.dat`；换位置时用 `--nasm-insns` 指定，缺失时该用例 SKIP 77。
+4. **iced-x86**：Ubuntu 26.04 起 pip 受 PEP 668 保护，`--user` 也会被拒，需显式放行（只写 `~/.local/lib/python3.14/site-packages`，不动系统目录）：
    ```sh
    python3 -m pip install --user --break-system-packages iced-x86==1.22.0
    python3 -c "import iced_x86; print(iced_x86.__file__)"
@@ -123,10 +109,8 @@ source_of_truth: true
      bash -ic 'cd <repo> && <cmd>'
    ```
    `env -i` 去掉注入，`bash -ic` 的 `-i` 越过 `.bashrc` 守卫。Windows 在 PowerShell 里直接设 `$env:Path`，或用 `py -3` / 完整路径调用。
-2. **显式给 PATH**：脚本里 `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"`
-   后再调用 ctest；不要指望 `source ~/.bashrc`（交互守卫会早退）。
-3. **对齐 shim**：测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）；
-   具体注入变量见 §3 的 safe-delete 条目。
+2. **显式给 PATH**：脚本里 `export PATH="$HOME/tools/nasm-3.02/bin:$PATH"` 后再调用 ctest；不要指望 `source ~/.bashrc`（交互守卫会早退）。
+3. **对齐 shim**：测试前 `unset PYTHONPATH`（`tools/build.sh` 已固化）；具体注入变量见 §3 的 safe-delete 条目。
 
 ### 1.5 对拍依赖的统一解决
 

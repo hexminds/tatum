@@ -279,7 +279,9 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0230](0230-omf-seg32-loc13.md) | OMF 32 位段基址重定位：LOC=13（L2） | Accepted | [摘要](digests/0201-0232.md#adr-0230) |
 | [ADR-0231](0231-masm-completeness.md) | MASM 方言完整化：批次计划与边界（L2/L3） | Accepted | [摘要](digests/0201-0232.md#adr-0231) |
 | [ADR-0232](0232-docs-index-architecture.md) | 文档索引架构治理（L3 结构改进） | Accepted | [摘要](digests/0201-0232.md#adr-0232) |
-| [ADR-0233](0233-doc-names-no-numbering.md) | 移除基线文档数字编号，改用语义化文档名 | Accepted | [摘要](digests/0201-0232.md#adr-0233) |
+| [ADR-0233](0233-doc-names-no-numbering.md) | 移除基线文档数字编号，改用语义化文档名 | Accepted | [摘要](digests/0233-0282.md#adr-0233) |
+| [ADR-0234](0234-bilingual-docs-english-source.md) | 双语文档站：英文为事实源 | Accepted | [摘要](digests/0233-0282.md#adr-0234) |
+| [ADR-0235](0235-format-gate-and-generated-ai-indexes.md) | 提交门禁强制 clang-format，并生成 .ai 索引 | Accepted | [摘要](digests/0233-0282.md#adr-0235) |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则
