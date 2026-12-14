@@ -1,43 +1,43 @@
 ---
-title: APX 批次八：传统 `push`/`pop` 的 REX2 扩面
+title: "APX batch eight: REX2 expansion for legacy `push`/`pop`"
 adr_id: ADR-0181
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
 source_of_truth: false
 ---
 
-# ADR-0181 APX 批次八：传统 `push`/`pop` 的 REX2 扩面
+# ADR-0181 APX batch eight: REX2 expansion for legacy `push`/`pop`
 
-- **状态**：Accepted（2026-12-02T12:55:44+08:00 用户确认「确认开工」；
-  范围来自 ADR-0180 D5 留白清单第 4 项）
-- **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/insns.dat`、`src/lang_insn_tables.h`
-  （重生成）、`tests/`、`docs/`；预期不改 `src/lang_asm.c` /
-  `src/lang_disasm.c`
-- **相关**：ADR-0180 D5（留白清单）、ADR-0177（`R2OK` 与通用 REX2）、
-  ADR-0171（`pushp`/`popp` 的 kind=12）、ADR-0172（EGPR 与 `AS264`）、
-  ADR-0002/0003（行序与生成物）、ADR-0054（取证层级）
+- **Status**: Accepted (2026-12-02T12:55:44+08:00 the user confirmed
+  "confirm start work"; the scope comes from item 4 of the gap list in ADR-0180 D5)
+- **Date**: 2026-12-02
+- **Affected scope (after confirmation)**: `tools/insns.dat`,
+  `src/lang_insn_tables.h` (regenerated), `tests/`, `docs/`;
+  no change expected to `src/lang_asm.c` / `src/lang_disasm.c`
+- **Related**: ADR-0180 D5 (gap list), ADR-0177 (`R2OK` and generic REX2),
+  ADR-0171 (kind=12 of `pushp`/`popp`), ADR-0172 (EGPR and `AS264`),
+  ADR-0002/0003 (row order and generated artefacts), ADR-0054 (evidence hierarchy)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-ADR-0180 D5 把「传统 `push`/`pop` 行的 REX2」列为留白：NASM 3.02 的
-`push r16` 编 `D5 10 50`、`{rex2} push rax` 编 `D5 00 50`，而本仓这两条
-分别报 `AS269` 与 `AS267`；反汇编 `D5 00 50` / `D5 10 50` 退 `db`。
+ADR-0180 D5 left "REX2 for the legacy `push`/`pop` rows" as a gap: NASM 3.02 encodes
+`push r16` as `D5 10 50` and `{rex2} push rax` as `D5 00 50`, while this repo reports `AS269`
+and `AS267` for the two, and the disassembler falls back to `db` for `D5 00 50` / `D5 10 50`.
 
-本仓已有 `pushp`/`popp`（ADR-0171 的 kind=12）走 `D5 <payload> 50+r`，
-但它的 payload 恒为 W=1（`pushp rax` = `D5 08 50`、`pushp r16` =
-`D5 18 50`），与 NASM 的传统 `push`（W=0）是**不同的编码**。本批只把
-传统 `push`/`pop` 的既有数据行打开，不碰 `pushp`/`popp`。
+This repo already has `pushp`/`popp` (kind=12 of ADR-0171) going through
+`D5 <payload> 50+r`, but their payload is always W=1 (`pushp rax` = `D5 08 50`, `pushp r16`
+= `D5 18 50`), which is a **different encoding** from NASM's legacy `push` (W=0). This
+batch only opens the existing data rows of legacy `push`/`pop` and does not touch `pushp`/`popp`.
 
-## 2. 取证（NASM 3.02，`-f bin`，`bits 64`）
+## 2. Upstream basis and measured bytes (NASM 3.02, `-f bin`, `bits 64`)
 
-探针 `temp/probe_push_rex2*.asm`，产物 `temp/probe_push_rex2*.{bin,lst}`。
+Probe `temp/probe_push_rex2*.asm`, output `temp/probe_push_rex2*.{bin,lst}`.
 
-| 源码 | 字节 | 说明 |
+| Source | Bytes | Note |
 | --- | --- | --- |
-| `push rax` / `push r8` / `push r15` | `50` / `41 50` / `41 57` | 传统基线 |
+| `push rax` / `push r8` / `push r15` | `50` / `41 50` / `41 57` | legacy baseline |
 | `push r16` / `push r24` | `D5 10 50` / `D5 11 50` | B4 / B3+B4 |
 | `pop r16` | `D5 10 58` | |
 | `{rex2} push rax` / `{rex2} pop rax` | `D5 00 50` / `D5 00 58` | W=0 |
@@ -48,25 +48,25 @@ ADR-0180 D5 把「传统 `push`/`pop` 行的 REX2」列为留白：NASM 3.02 的
 | `{rex2} pop qword [rax]` | `D5 00 8F 00` | `8F /0` |
 | `{rex2} push word [rax]` | `66 D5 00 FF 30` | D16 |
 | `{rex2} pop word [rax]` | `66 D5 00 8F 00` | D16 |
-| `pushp rax` / `pushp r16` | `D5 08 50` / `D5 18 50` | kind=12，W=1 |
+| `pushp rax` / `pushp r16` | `D5 08 50` / `D5 18 50` | kind=12, W=1 |
 
-由此确认：
+This confirms:
 
-- 传统 `push`/`pop` 的 REX2 payload **W 恒 0**（D64/D16 使然），
-  寄存器号 bit3/bit4 分别进 payload 的 B3/B4；`/o` 的操作码低 3 位
-  仍取寄存器号低 3 位。
-- 与 `pushp`/`popp` 的分界就是 payload bit3（W）：W=0 是传统
-  `push`/`pop`，W=1 是 `pushp`/`popp`；两套字节空间不重叠。
-- 内存形式 `FF /6` 与 `8F /0` 的 payload 只随基址/变址变化；EGPR
-  基址（`push qword [r16]` = `D5 10 FF 30`）仍触发现有 `AS264`。
-- 立即数形式不在本批：`{rex2} push 1` = `D5 00 6A 01`、
-  `{rex2} push word 1` = `66 D5 00 6A 01`。
+- The REX2 payload of legacy `push`/`pop` has **W always 0** (forced by
+  D64/D16), and register bits 3/4 enter payload `B3`/`B4` respectively; the
+  low 3 bits of the `/o` opcode still take the register number's low 3 bits.
+- The boundary with `pushp`/`popp` is exactly payload bit3 (W): W=0 is
+  legacy `push`/`pop`, W=1 is `pushp`/`popp`; the two byte spaces do not overlap.
+- For the memory forms `FF /6` and `8F /0` the payload varies only with base/index;
+  an EGPR base (`push qword [r16]` = `D5 10 FF 30`) still trips the existing `AS264`.
+- Immediate forms are out of scope: `{rex2} push 1` =
+  `D5 00 6A 01`, `{rex2} push word 1` = `66 D5 00 6A 01`.
 
-## 3. 决策
+## 3. Decisions
 
-**D1 — 只给 8 条传统行加 `R2OK`，不新增形式。**
+**D1 — mark only the 8 legacy rows with `R2OK`, no new forms.**
 
-| 行 | 编码 |
+| Row | Encoding |
 | --- | --- |
 | `push gpr16` | `GPR.R2OK.NONE:50/o` |
 | `push gpr64` | `GPR.R2OK.D64.NONE:50/o` |
@@ -77,88 +77,88 @@ ADR-0180 D5 把「传统 `push`/`pop` 行的 REX2」列为留白：NASM 3.02 的
 | `pop m16` | `GPR.R2OK.D16.NONE:8F/0` |
 | `pop m64` | `GPR.R2OK.D64.B64.NONE:8F/0` |
 
-`push gpr32`/`m32` 与 `pop gpr32`/`m32` 是 `N64`（只在非 64 位模式
-可达），而 REX2 只在 64 位模式存在，故不标。段寄存器的 `FIXED` 行、
-立即数行也不标。形式数、助记符数、能力键数均不变。
+`push gpr32`/`m32` and `pop gpr32`/`m32` are `N64` (reachable only outside 64-bit mode) and REX2
+exists only in 64-bit mode, so they are not marked. The `FIXED` segment-register rows and the
+immediate rows are not marked either. Form count, mnemonic count and capability-key count all stay unchanged.
 
-**D2 — 编码继续复用 `emit_gpr_form()` 的通用 REX2 分支。**
-payload 的 W 位由 `width == 8 && !f->d64` 给出：这 8 行都带 `D64`
-或 `D16`，因此 W=0 与 NASM 一致。`/o` 的寄存器号已进操作码低 3 位，
-B3/B4 从 `reg->code` 取；内存行按 `/6`、`/0` 走既有 `emit_modrm()`。
-预期零 C 改动；若红阶段发现通用路径缺分支，按任务卡约定停下补方案，
-不得直接改 C。
+**D2 — encoding keeps reusing the generic REX2 branch of `emit_gpr_form()`.**
+The payload W bit comes from `width == 8 && !f->d64`: all 8 rows carry `D64` or `D16`,
+so W=0 matches NASM. The `/o` register number already sits in the low 3 bits of the
+opcode and `B3`/`B4` come from `reg->code`; memory rows go through the existing
+`emit_modrm()` via `/6` and `/0`. Zero C changes are expected; if the red phase finds the
+generic path missing a branch, stop and revise the plan per the task card instead of editing C directly.
 
-**D3 — 反汇编复用通用 REX2 路径，不新增分支。**
-`parse_rex2()` 已把 payload 合成为 REX 字段；非 kind12 的 `D5` 走
-class 0 的传统桶，并已有「通用 REX2 只放行 `f->r2ok`」的门禁
-（ADR-0177 D6）。`/o` 的 payload.B4（ADR-0180 D3）与
-`width_ok()` 的 D64/D16 规则已经就绪，因此 `D5 00 50` →
-`{rex2} push rax`、`D5 10 50` → `{rex2} push r16`、
-`66 D5 00 FF 30` → `{rex2} push word [rax]`。kind12 的 W=1 判定
-保持不变，`D5 08/09` 仍归 `pushp`/`popp`。
+**D3 — the disassembler reuses the generic REX2 path, no new branch.**
+`parse_rex2()` already synthesises the REX fields from the payload;
+a non-kind12 `D5` goes into the class-0 legacy bucket and already has
+the gate "generic REX2 admits only `f->r2ok`" (ADR-0177 D6).
+Payload.B4 for `/o` (ADR-0180 D3) and the D64/D16 rules of `width_ok()`
+are in place, so `D5 00 50` → `{rex2} push rax`, `D5 10 50` →
+`{rex2} push r16` and `66 D5 00 FF 30` → `{rex2} push word [rax]`. The W=1
+decision for kind12 is unchanged, and `D5 08/09` still belong to `pushp`/`popp`.
 
-**D4 — 与 `pushp`/`popp` 的边界写死为 payload bit3。**
-传统 `push`/`pop` 的 REX2 一律 W=0；`pushp`/`popp` 一律 W=1。
-本批不修改 kind=12 的识别条件，也不把两者合并成一条数据行。
+**D4 — the boundary with `pushp`/`popp` is fixed at payload bit3.**
+Legacy `push`/`pop` REX2 is always W=0 and `pushp`/`popp` always W=1. This batch
+neither changes the kind=12 recognition condition nor merges the two into a single data row.
 
-**D5 — 诊断零新增。**
-`push r16`/`pop r16` 由 `AS269` 转正；`push qword [r16]` 仍报
-`AS264`（EGPR 内存基址留白）；`{rex2} push 1` 在 8 行转正后不再报
-`AS267`，落到形状不符的既有多匹配诊断（按实测登记矩阵 `gap`）。
+**D5 — no new diagnostics.**
+`push r16`/`pop r16` move from `AS269` to accepted; `push qword [r16]` still reports `AS264` (EGPR
+memory base left open); once the 8 rows are accepted `{rex2} push 1` no longer reports `AS267` and
+falls to the existing multi-match diagnostic for a shape mismatch (registered as `gap` per measurement).
 
-**D6 — 留白。**
-`push`/`pop` 的立即数形式（含既有 `push word 1` 的 `0x66` 缺口）、
-段寄存器行、EGPR 内存基址/变址（`AS264`）、32 位模式下的 REX2
-（硬件不存在）、`{rex2}` 与 `{vex}` 的组合。以上均另开 ADR/TC。
-2026-12-10 补：`push imm` 的 `0x66` 缺口已由 TC-302 / ADR-0214
-关闭**汇编侧**；反汇编仍不渲染 `push imm` 的操作数尺寸，往返缺口保留。
-**2026-12-10 再补**：往返缺口已由 ADR-0215 / TC-303 关闭——默认方言
-接受 `push word/dword`，`strict word/qword` 在 `push` 上放开，反汇编
-对带 `0x66` 的 `6A/68` 输出尺寸词，`66 6A/68` 可逐字节重编。
+**D6 — left open.**
+The immediate forms of `push`/`pop` (including the existing `0x66` gap of `push word 1`), the
+segment-register rows, EGPR memory base/index (`AS264`), REX2 under 32-bit mode (it does not
+exist in hardware), and combining `{rex2}` with `{vex}`. All of these get their own ADR/TC. Added
+2026-12-10: the `0x66` gap of `push imm` has already been closed on the **assembly side** by
+TC-302 / ADR-0214; the disassembler still does not render the operand size of `push imm`, so the
+round-trip gap remains. **Added again 2026-12-10**: the round-trip gap has been closed by ADR-0215 /
+TC-303 — the default dialect accepts `push word/dword`, `strict word/qword` is allowed on `push`, and
+the disassembler emits the size word for `6A/68` carrying `0x66`, so `66 6A/68` re-encodes byte by byte.
 
-## 4. 备选方案与否决理由
+## 4. Rejected alternatives and reasons
 
-| 方案 | 否决理由 |
+| Alternative | Reason rejected |
 | --- | --- |
-| 为 REX2 复制一套 `push`/`pop` 数据行 | 与 ADR-0180 §3 同理：同操作码、同立即数形状，复制行会改形式数与生成物 diff，且失去行序/宽度规则的自动复用。 |
-| 把传统 `push`/`pop` 并进 `pushp`/`popp` 的 kind=12 | 两者 payload 的 W 位语义相反（传统 W=0、`pushp` W=1），合并后无法同时表达；kind=12 的严格 payload 校验也会被放宽。 |
-| 本批连 `push`/`pop` 立即数一起做 | `push word 1` 的 `0x66` 本仓尚未发出且反汇编不渲 `word`，属既有往返缺口；混进来会让本批的失败层无法定位。 |
-| 给 `gpr32`/`m32` 也标 `R2OK` | 这些行是 `N64`，在 64 位模式不可达，而 REX2 只在 64 位模式存在，标了也没有可编路径。 |
-| 本批把段寄存器与 EGPR 内存基址一起放开 | 需要先决定 `FIXED` 行如何携带 REX2 前缀、以及 `AS264` 的放宽口径，属独立决策。 |
+| Duplicate a set of `push`/`pop` data rows for REX2 | Same as ADR-0180 §3: same opcode and same immediate shape, so duplicating rows would change the form count and the generated diff and lose the automatic reuse of row order and width rules. |
+| Fold legacy `push`/`pop` into kind=12 of `pushp`/`popp` | The payload W bit has opposite meaning in the two (legacy W=0, `pushp` W=1), so a merged form cannot express both; the strict payload validation of kind=12 would also have to be relaxed. |
+| Take the immediate forms of `push`/`pop` along in this batch | `push word 1` does not emit `0x66` in this repo and the disassembler does not render `word`, which is an existing round-trip gap; mixing it in would make the red-phase failure layer impossible to localise. |
+| Mark `gpr32`/`m32` with `R2OK` as well | Those rows are `N64` and unreachable in 64-bit mode, while REX2 exists only in 64-bit mode, so marking them creates no encodable path. |
+| Open segment registers and EGPR memory base together in this batch | It first requires deciding how `FIXED` rows carry the REX2 prefix and how `AS264` is relaxed, which is a separate decision. |
 
-## 5. 后果
+## 5. Consequences
 
-**正面**
+**Positive**
 
-- `push`/`pop` 的寄存器（16/64 位）与内存（16/64 位）形式接受
-  `{rex2}` 与 EGPR 自动选择，`push r16` 不再报错。
-- 改动集中在数据行的 8 个标志位；生成表 diff 可逐行核对。
-- 反汇编把 `D5 00/01/10/11 … 50–5F` 与 `D5 00 FF/8F` 解成可重编文本，
-  与 NASM 字节一致。
+- The register (16/64-bit) and memory (16/64-bit) forms of `push`/`pop`
+  accept `{rex2}` and automatic EGPR selection, and `push r16` no longer errors.
+- The change is concentrated in 8 flag bits of data rows; the generated-table diff can be checked row by row.
+- The disassembler decodes `D5 00/01/10/11 … 50–5F` and
+  `D5 00 FF/8F` into re-encodable text, matching NASM bytes.
 
-**负面**
+**Negative**
 
-- `InsnForm` 的 `r2ok` 置 1 的形式从 102 增加到 110，生成表 diff 扩大。
-- 通用 REX2 解码会接受一些非规范 payload（如 `/o` 形式里无意义的
-  X3/R3 位），重编回的是规范字节；这与既有 `mov` 的 `/o` 行为一致，
-  但本批把该口径扩大到 16 个操作码。
-- `push`/`pop` 的立即数、段寄存器与 EGPR 内存基址仍与 NASM 有差异，
-  需在 `syntax-v0.1.md` §9.7 与矩阵标签中登记。
+- The number of forms with `InsnForm`'s `r2ok` set rises from 102 to 110, widening the generated-table diff.
+- Generic REX2 decoding accepts some non-canonical payloads (such as meaningless
+  X3/R3 bits in `/o` forms) and re-encodes to canonical bytes; this matches the
+  existing `/o` behaviour of `mov`, but this batch extends that definition to 16 opcodes.
+- The immediate forms, segment registers and EGPR memory base of `push`/`pop` still
+  differ from NASM and must be registered in `syntax-v0.1.md` §9.7 and in the matrix labels.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- SDM / NASM 后续版本改变传统 `push`/`pop` 的 REX2 编码（届时改 D1/D2）。
-- `push`/`pop` 立即数形式或 `push word 1` 的 `0x66` 缺口被单独修复
-  （届时从 D6 移出并更新矩阵标签）。**2026-12-10：汇编侧已由
-  TC-302 / ADR-0214 关闭；反汇编渲染已由 ADR-0215 / TC-303 关闭，
-  该条复审触发已满足。**
-- EGPR 内存基址（`AS264`）放开时，`push [r16]` 类字节的判据需要重定。
+- A later SDM / NASM version changes the REX2 encoding of legacy `push`/`pop` (then change D1/D2).
+- The immediate forms of `push`/`pop`, or the `0x66` gap of `push word 1`, are
+  fixed separately (then move them out of D6 and update the matrix
+  labels).
+  **2026-12-10: the assembly side has been closed by TC-302 / ADR-0214 and disassembler rendering by ADR-0215 / TC-303, so this review trigger is satisfied.**
+- When EGPR memory base (`AS264`) is relaxed, the byte criterion for `push [r16]`-style encodings must be redefined.
 
-## 7. 依据
+## 7. Basis
 
-- 现状与留白：ADR-0180 D5、ADR-0177 D6/D8、
-  `docs/development-status.md`「下一步」第 1 条。
-- 既有机制：`tools/insns.dat` 的 `R2OK`、`src/lang_asm.c` 的
-  `emit_gpr_form()`、`src/lang_disasm.c` 的 `parse_rex2()` /
-  `render_kind4()`。
-- 取证：NASM 3.02 `-f bin` 实测（`temp/probe_push_rex2*.asm`，不入库）。
+- Current state and gaps: ADR-0180 D5, ADR-0177 D6/D8,
+  item 1 under "Next steps" in `docs/development-status.md`.
+- Existing mechanism: `R2OK` in
+  `tools/insns.dat`, `emit_gpr_form()` in `src/lang_asm.c`,
+  `parse_rex2()` / `render_kind4()` in `src/lang_disasm.c`.
+- Evidence: NASM 3.02 `-f bin` measurements (`temp/probe_push_rex2*.asm`, not committed).

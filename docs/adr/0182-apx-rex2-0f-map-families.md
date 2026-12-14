@@ -1,190 +1,190 @@
 ---
-title: APX 批次九：`test`/`imul`/`mul`/`div`/`idiv` 与 `mov cr/dr` 的 REX2 扩面
+title: "APX batch nine: REX2 expansion for `test`/`imul`/`mul`/`div`/`idiv` and `mov cr/dr`"
 adr_id: ADR-0182
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
 source_of_truth: false
 ---
 
-# ADR-0182 APX 批次九：REX2 的 M0=1 0F 映射与同族行扩面
+# ADR-0182 APX batch nine: the REX2 `M0=1` 0F map and same-family row expansion
 
-- **状态**：Accepted（2026-12-02 用户选定「全族 20 行」与「2 操作数
-  `imul` 择短登记为 diff」后确认开工；授权范围 = 本 ADR D1–D7 与 TC-244）
-- **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
-  `src/lang_insn_tables.h`（重生成）、`src/lang_disasm.c`、`tests/`、`docs/`
-- **相关**：ADR-0180 D5（留白清单）、ADR-0177（`R2OK`、`{rex2}`、
-  通用 REX2 解码）、ADR-0181（`push`/`pop` 的 REX2）、ADR-0172
-  （EGPR 与 `AS264`）、ADR-0002/0003（行序与生成物）、ADR-0054（取证层级）
+- **Status**: Accepted (2026-12-02 the user selected "all 20 rows of the family" and "register the
+  two-operand `imul` short selection as diff", then confirmed start; authorisation scope = D1–D7 of this ADR and TC-244)
+- **Date**: 2026-12-02
+- **Affected scope (after confirmation)**: `tools/insns.dat`,
+  `tools/gen_insn_tables.py`, `src/lang_insn_tables.h` (regenerated), `src/lang_disasm.c`, `tests/`, `docs/`
+- **Related**: ADR-0180 D5 (gap list), ADR-0177 (`R2OK`, `{rex2}`, generic
+  REX2 decoding), ADR-0181 (REX2 for `push`/`pop`), ADR-0172 (EGPR and `AS264`),
+  ADR-0002/0003 (row order and generated artefacts), ADR-0054 (evidence hierarchy)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-批次七（ADR-0180 D5）把 `M0=1` 的 0F 映射 REX2 与 `test`/`imul`/
-`mul`/`div`/`idiv`、`mov cr/dr` 列为留白。现状：
+Batch seven (ADR-0180 D5) left the REX2 of the `M0=1` 0F map together
+with `test`/`imul`/`mul`/`div`/`idiv` and `mov cr/dr` as gaps. Current state:
 
-- `{rex2} test rax, rbx`、`{rex2} imul rax, rbx`、`{rex2} mul rax` 等
-  报 `AS267`；`test rax, r16`、`imul rax, r16`、`mul r16` 报 `AS269`；
-- `{rex2} mov cr0, rax` 报 `AS105`（`mov` 虽已有 `r2ok` 行，但 `cr/dr`
-  行未标）；
-- 反汇编 `parse_rex2()` 明确拒绝 `payload & 0x80`（M0=1），因此
-  `D5 88 AF C3`（`{rex2} imul rax, rbx`）与 `D5 80 22 C0`
-  （`{rex2} mov cr0, rax`）只能退 `db`。
+- `{rex2} test rax, rbx`, `{rex2} imul rax, rbx`, `{rex2} mul rax` and the like
+  report `AS267`; `test rax, r16`, `imul rax, r16` and `mul r16` report `AS269`;
+- `{rex2} mov cr0, rax` reports `AS105` (`mov` already
+  has `r2ok` rows, but the `cr/dr` rows are unmarked);
+- the disassembler's `parse_rex2()` explicitly rejects
+  `payload & 0x80` (M0=1), so `D5 88 AF C3` (`{rex2} imul rax, rbx`)
+  and `D5 80 22 C0` (`{rex2} mov cr0, rax`) can only fall back to `db`.
 
-本批是 `development-status.md`「下一步」第 1 条的按族扩面，不新增编码
-种类、不新增形式、不新增诊断码。
+This batch is the per-family expansion of item 1 under "Next steps" in
+`development-status.md`; it adds no encoding kind, no new forms and no new diagnostic code.
 
-## 2. 取证（NASM 3.02，`-f bin`，`bits 64`）
+## 2. Upstream basis and measured bytes (NASM 3.02, `-f bin`, `bits 64`)
 
-探针 `temp/probe_rex2_0f*.asm`，产物 `temp/probe_rex2_0f*.{bin,lst}`
-（不入库）。
+Probe `temp/probe_rex2_0f*.asm`, output
+`temp/probe_rex2_0f*.{bin,lst}` (not committed).
 
-| 源码 | 字节 | 说明 |
+| Source | Bytes | Note |
 | --- | --- | --- |
 | `{rex2} test rax, rbx` | `D5 08 85 D8` | map0 `85/s` |
 | `test rax, r16` | `D5 48 85 C0` | R4 |
 | `test r16, rax` | `D5 18 85 C0` | B4 |
-| `{rex2} test rax, 1` | `D5 08 F7 C0 01 00 00 00` | 走 `F7/0`，不走 `A9` |
-| `{rex2} test al, 1` | `D5 00 F6 C0 01` | 走 `F6/0`，不走 `A8` |
-| `{rex2} test ax, 1` | `66 D5 00 F7 C0 01 00` | `iz` 2 字节 |
-| `{rex2} test qword [rax], 1` | `D5 08 F7 00 01 00 00 00` | 内存目的 |
-| `{rex2} imul rax, rbx` | `D5 88 AF C3` | **M0=1** 的 `0F AF/r` |
+| `{rex2} test rax, 1` | `D5 08 F7 C0 01 00 00 00` | uses `F7/0`, not `A9` |
+| `{rex2} test al, 1` | `D5 00 F6 C0 01` | uses `F6/0`, not `A8` |
+| `{rex2} test ax, 1` | `66 D5 00 F7 C0 01 00` | `iz`, 2 bytes |
+| `{rex2} test qword [rax], 1` | `D5 08 F7 00 01 00 00 00` | memory destination |
+| `{rex2} imul rax, rbx` | `D5 88 AF C3` | `0F AF/r` with **M0=1** |
 | `imul rax, r16` | `D5 98 AF C0` | M0+W+B4 |
 | `imul r16, rax` | `D5 C8 AF C0` | M0+W+R4 |
 | `{rex2} imul r16, r17` | `D5 D8 AF C1` | M0+W+R4+B4 |
-| `{rex2} imul ax, bx` | `66 D5 80 AF C3` | M0，无 W |
-| `{rex2} imul rax, qword [rbx]` | `D5 88 AF 03` | 0F 映射内存源 |
+| `{rex2} imul ax, bx` | `66 D5 80 AF C3` | M0, no W |
+| `{rex2} imul rax, qword [rbx]` | `D5 88 AF 03` | 0F-map memory source |
 | `{rex2} imul rax` | `D5 08 F7 E8` | map0 `F7 /5` |
-| `{rex2} imul rax, 1` | `D5 08 6B C0 01` | NASM 择短 `6B/ibs` |
-| `{rex2} imul rax, rbx, 1` | `D5 08 6B C3 01` | 三操作数择短 |
+| `{rex2} imul rax, 1` | `D5 08 6B C0 01` | NASM picks the short `6B/ibs` |
+| `{rex2} imul rax, rbx, 1` | `D5 08 6B C3 01` | three-operand short form |
 | `{rex2} imul r16, 0x1234` | `D5 58 69 C0 34 12 00 00` | R4+B4+W |
 | `{rex2} mul rax` / `mul r16` | `D5 08 F7 E0` / `D5 18 F7 E0` | `F7 /4` |
 | `{rex2} div r16` | `D5 18 F7 F0` | `F7 /6` |
 | `{rex2} idiv r16` | `D5 18 F7 F8` | `F7 /7` |
-| `{rex2} mov cr0, rax` | `D5 80 22 C0` | **M0=1**，W=0 |
+| `{rex2} mov cr0, rax` | `D5 80 22 C0` | **M0=1**, W=0 |
 | `mov cr0, r16` | `D5 90 22 C0` | M0+B4 |
 | `{rex2} mov rax, cr0` | `D5 80 20 C0` | M0 |
 | `{rex2} mov r16, cr0` | `D5 90 20 C0` | M0+B4 |
 | `{rex2} mov dr0, rax` | `D5 80 23 C0` | `0F 23 /r` |
 
-由此确认：
+This confirms:
 
-- M0=1 时 `D5 payload` 后直接跟 **0F 映射的操作码**，不再有 `0F` 字节；
-  payload 的 W 仍按操作数宽度给（`mov cr/dr` 恒 W=0）。
-- `test`/`imul` 的立即数与单操作数形式都在 map0；只有
-  `imul gprW,gprmW`（`0F AF`）与 `mov cr/dr`（`0F 20`–`23`）是 M0=1。
-- NASM 在 REX2 下把 `test rax, imm` / `test al, imm` 编到 `F7/0` /
-  `F6/0`，不用累加器短形式 `A9` / `A8`；非 REX2 的 `test rax, 1` 仍是
-  `48 A9 …`。
+- With M0=1 the `D5 payload` is followed directly by the **0F-map opcode**, with
+  no `0F` byte; the payload W still follows operand width (`mov cr/dr` always W=0).
+- The immediate and single-operand forms of `test`/`imul` all live in map0;
+  only `imul gprW,gprmW` (`0F AF`) and `mov cr/dr` (`0F 20`–`23`) are M0=1.
+- Under REX2 NASM encodes `test rax, imm` / `test al, imm`
+  as `F7/0` / `F6/0` rather than the short accumulator
+  forms `A9` / `A8`; a non-REX2 `test rax, 1` is still `48 A9 …`.
 
-## 3. 决策
+## 3. Decisions
 
-**D1 — 只给 20 条既有行加 `R2OK`，不新增形式。**
+**D1 — mark only the 20 existing rows with `R2OK`, no new forms.**
 
-| 族 | 行 | 编码 |
+| Family | Row | Encoding |
 | --- | --- | --- |
-| `test` | `gprm8,gpr8` / `gprmW,gprW` | `84/s`、`85/s` |
-| `test` | `gprm8,imm` / `gprmW,imm` | `F6/0+ib`、`F7/0+iz` |
-| `imul` | `gprm8` / `gprmW` | `F6/5`、`F7/5` |
-| `imul` | `gprW,gprmW` | `0F AF/r`（M0=1） |
-| `imul` | `gprW,gprmW,imm`（两条）/ `gprW,imm` | `6B/r+ibs`、`69/r+iz` |
-| `mul` | `gprm8` / `gprmW` | `F6/4`、`F7/4` |
-| `div` | `gprm8` / `gprmW` | `F6/6`、`F7/6` |
-| `idiv` | `gprm8` / `gprmW` | `F6/7`、`F7/7` |
-| `mov cr/dr` | 四条 `gpr64` 行 | `0F 20`–`23` |
+| `test` | `gprm8,gpr8` / `gprmW,gprW` | `84/s`, `85/s` |
+| `test` | `gprm8,imm` / `gprmW,imm` | `F6/0+ib`, `F7/0+iz` |
+| `imul` | `gprm8` / `gprmW` | `F6/5`, `F7/5` |
+| `imul` | `gprW,gprmW` | `0F AF/r` (M0=1) |
+| `imul` | `gprW,gprmW,imm` (two rows) / `gprW,imm` | `6B/r+ibs`, `69/r+iz` |
+| `mul` | `gprm8` / `gprmW` | `F6/4`, `F7/4` |
+| `div` | `gprm8` / `gprmW` | `F6/6`, `F7/6` |
+| `idiv` | `gprm8` / `gprmW` | `F6/7`, `F7/7` |
+| `mov cr/dr` | four `gpr64` rows | `0F 20`–`23` |
 
-`test` 的 `A8/f+ib` 与 `A9/f+iw/id` 累加器行**不标**：REX2 下让
-`F6/0`、`F7/0` 接住，与 NASM 字节一致；非 REX2 的既有字节不变。
-`mov` 的 `gpr32,cr/dr` 四条是 `N64`（64 位模式不可达），REX2 只在
-64 位模式存在，故不标。`mov gpr32,tr`/`tr,gpr32` 与 `tr` 的 r64
-不存在，也不在本批。形式数、助记符数、能力键数均不变。
+The `A8/f+ib` and `A9/f+iw/id` accumulator rows of `test` are **not marked**: under REX2
+`F6/0`/`F7/0` take them, matching NASM bytes; existing non-REX2 bytes are unchanged. The four
+`gpr32,cr/dr` rows of `mov` are `N64` (unreachable in 64-bit mode) and REX2 exists only in
+64-bit mode, so they are not marked. `mov gpr32,tr`/`tr,gpr32` and the r64 form of `tr` do not
+exist and are out of scope too. Form count, mnemonic count and capability-key count all stay unchanged.
 
-**D2 — 编码器零改动；生成器放开 `R2OK` 的 map0 限制。**
-`emit_gpr_form()` 的通用 REX2 分支已按 `f->map != 0` 置 payload bit7，
-并在 `rex2` 时跳过 `0x0F`；`/o`、`/N`、`/r`、`/s`、立即数形状与
-`mov cr/dr` 的 D64/W 规则全部复用。`gen_insn_tables.py` 里
-「`R2OK` 只允许 `NONE`（map0）」的校验是 ADR-0177 时代因反汇编未实现
-M0=1 而加的防御；本批 D3 落地后该前提消失，校验改为允许 `NONE` 与
-`0F` 两种映射。`src/lang_asm.c` 预期零改动；若红阶段证明编码器需要
-改，先停下补方案。
+**D2 — zero encoder changes; the generator relaxes the map0 restriction on `R2OK`.**
+The generic REX2 branch of `emit_gpr_form()` already sets payload bit7 per `f->map != 0`
+and skips `0x0F` under `rex2`; `/o`, `/N`, `/r`, `/s`, the immediate shapes and the D64/W
+rules of `mov cr/dr` are all reused. The validation in `gen_insn_tables.py` that "`R2OK`
+allows only `NONE` (map0)" was a guard added in the ADR-0177 era because the disassembler
+did not implement M0=1; once D3 of this batch lands that premise disappears, so the
+validation is relaxed to allow both the `NONE` and `0F` maps. `src/lang_asm.c` is expected to
+change zero lines; if the red phase proves the encoder must change, stop and revise the plan first.
 
-**D3 — 反汇编接受 M0=1。**
-`parse_rex2()` 去掉「`payload & 0x80` 直接失败」，改为
-`c->map = 1`、`c->opc = <payload 后第一个字节>`；其余合成 REX 字段、
-`ext4_r`/`ext4_x`、`r2ok` 门禁与 `{rex2}` 渲染不变。M0=1 不会命中
-kind 12（其形状校验要求 payload 不含 bit7），`D5 88/98/C8/D8 AF …`
-与 `D5 80/90 20–23 …` 因此能解成可重编文本。
+**D3 — the disassembler accepts M0=1.**
+`parse_rex2()` drops the "fail immediately on `payload & 0x80`" rule and instead
+sets `c->map = 1` with `c->opc = <the first byte after the payload>`; the remaining
+REX field synthesis, `ext4_r`/`ext4_x`, the `r2ok` gate and `{rex2}` rendering are
+unchanged. M0=1 never hits kind 12 (its shape validation requires a payload without
+bit7), so `D5 88/98/C8/D8 AF …` and `D5 80/90 20–23 …` decode into re-encodable text.
 
-**D4 — `test` 的累加器短形式在 REX2 下不参与选择。**
-`A8`/`A9` 行不标 `R2OK`，`{rex2}` 与 EGPR 的匹配阶段会跳过它们，
-落到 `F6/0`/`F7/0`；这与 NASM 3.02 的 REX2 字节一致，也保证
-`test rax, 1`（非 REX2，`48 A9 …`）的既有字节零变化。
+**D4 — the accumulator short forms of `test` do not take part in REX2 selection.**
+The `A8`/`A9` rows are not marked `R2OK`, so matching for `{rex2}` and EGPR
+skips them and falls to `F6/0`/`F7/0`; this matches NASM 3.02's REX2 bytes
+and keeps the existing bytes of `test rax, 1` (non-REX2, `48 A9 …`) unchanged.
 
-**D5 — `mov cr/dr` 只开 `gpr64` 四条，W 恒 0。**
-`GPR.D64` 使 payload 的 W=0，M0=1 提供 0F 映射；`cr`/`dr` 编号恒
-0–7，`R3`/`R4` 不参与；GPR 侧的 bit3/bit4 进 `B3`/`B4`。
-`mov cr0, r16` 与 `mov r16, cr0` 因此可用，EGPR 自动选择沿用既有
-`R2OK` 规则。
+**D5 — `mov cr/dr` opens only the four `gpr64` rows, with W always 0.**
+`GPR.D64` makes payload W=0 and M0=1 supplies the 0F map; `cr`/`dr`
+numbers are always 0–7 so `R3`/`R4` never participate, while GPR-side
+bits 3/4 enter `B3`/`B4`. `mov cr0, r16` and `mov r16, cr0` therefore
+become available, and automatic EGPR selection follows the existing `R2OK` rules.
 
-**D6 — 诊断零新增。**
-本批转正 `AS267`/`AS269` 的上述族；`test r16, [rax]` 一类 EGPR
-内存基址仍报 `AS264`；`push`/`pop` 立即数与段寄存器、`{rex2}` 与
-`{vex}` 的组合继续留白。`{rex2}` 无形式、非 64 位、high-byte 的
-既有诊断不变。
+**D6 — no new diagnostics.**
+This batch accepts the families above from `AS267`/`AS269`; EGPR memory base such as
+`test r16, [rax]` still reports `AS264`; the immediate and segment-register forms of
+`push`/`pop`, and combining `{rex2}` with `{vex}`, stay open. The existing
+diagnostics for "no form for `{rex2}`", non-64-bit mode and high-byte registers are unchanged.
 
-**D7 — 2 操作数 `imul gprW,imm` 的择短差异登记为 diff。**
-tatum 对 `imul rax, 1` 既发 `69/iz`（7 字节），NASM 发 `6B/ibs`
-（4 字节）；该差异与本批 REX2 无关，用户已确认不在本批修复。矩阵把
-`{rex2} imul rax, 1` 登记为 `diff` 并在 `syntax-v0.1.md` §9.7 写明。
+**D7 — the short-selection difference of two-operand `imul gprW,imm` is registered as a diff.**
+For `imul rax, 1` tatum emits `69/iz` (7 bytes) while NASM emits `6B/ibs` (4 bytes); the
+difference is unrelated to this batch's REX2 work and the user has confirmed it is not fixed
+here. The matrix registers `{rex2} imul rax, 1` as `diff` and `syntax-v0.1.md` §9.7 states it.
 
-## 4. 备选方案与否决理由
+## 4. Rejected alternatives and reasons
 
-| 方案 | 否决理由 |
+| Alternative | Reason rejected |
 | --- | --- |
-| 为 M0=1 复制一套 REX2 数据行 | 与 ADR-0177 D1 同理：同操作码、同 ModRM，只差前缀；复制会改形式数与生成物 diff，并让行序/宽度规则失去自动复用。 |
-| 只开 `imul 0F AF` 与 `mov cr/dr`（6 行） | `test`/`mul`/`div`/`idiv` 的 map0 行只差一个标志位，同一族拆两批会让矩阵与文档反复改动，且用户已选定全族。 |
-| 给 `test` 的 `A8`/`A9` 也标 `R2OK` | REX2 下 tatum 会发 `D5 08 A9 …`，与 NASM 的 `D5 08 F7 C0 …` 不同；还要额外处理累加器短形式的反汇编择优。 |
-| 给 `mov` 的 `gpr32,cr/dr` 也标 `R2OK` | 这四行是 `N64`，64 位模式不可达；REX2 只在 64 位模式存在，标了没有可编路径。 |
-| 本批顺带修复 2 操作数 `imul` 的 `6B` 择短 | 会改既有非 REX2 字节（`48 69 C0 …` → `48 6B C0 …`），属独立编码择优问题；用户已确认登记 diff。 |
-| 反汇编继续拒绝 M0=1 | 自己发出的 `D5 88 AF …` / `D5 80 22 …` 解不回可重编文本，破坏 ADR-0174 D6 的往返约束。 |
-| 生成器继续拒绝 `R2OK` + `0F` | 该限制的理由是「反汇编未实现 M0=1」；本批 D3 已补上，继续保留会让 `imul 0F AF` 与 `mov cr/dr` 无法打标。 |
+| Duplicate a set of REX2 data rows for M0=1 | Same as ADR-0177 D1: same opcode and same ModRM, differing only in the prefix; duplication would change the form count and the generated diff and lose the automatic reuse of row order and width rules. |
+| Open only `imul 0F AF` and `mov cr/dr` (6 rows) | The map0 rows of `test`/`mul`/`div`/`idiv` differ by a single flag bit; splitting one family across two batches would make the matrix and docs change repeatedly, and the user has already selected the whole family. |
+| Mark `A8`/`A9` of `test` with `R2OK` too | Under REX2 tatum would emit `D5 08 A9 …`, which differs from NASM's `D5 08 F7 C0 …`; the disassembler would also need extra selection logic for the accumulator short form. |
+| Mark the `gpr32,cr/dr` rows of `mov` with `R2OK` too | Those four rows are `N64` and unreachable in 64-bit mode, while REX2 exists only in 64-bit mode, so marking them creates no encodable path. |
+| Fix the `6B` short selection of two-operand `imul` in this batch | It would change existing non-REX2 bytes (`48 69 C0 …` → `48 6B C0 …`), which is a separate encoding-selection problem; the user has confirmed registering it as a diff. |
+| Keep the disassembler rejecting M0=1 | The bytes this repo emits (`D5 88 AF …` / `D5 80 22 …`) would not decode back to re-encodable text, breaking the round-trip constraint of ADR-0174 D6. |
+| Keep the generator rejecting `R2OK` + `0F` | That restriction existed because "the disassembler does not implement M0=1"; D3 of this batch supplies it, and keeping the rule would make it impossible to mark `imul 0F AF` and `mov cr/dr`. |
 
-## 5. 后果
+## 5. Consequences
 
-**正面**
+**Positive**
 
-- `test`/`imul`/`mul`/`div`/`idiv` 与 `mov cr/dr` 的传统形式接受
-  `{rex2}` 与 EGPR 自动选择；`imul rax, r16`、`mul r16`、
-  `mov cr0, r16` 不再报错。
-- 编码器零改动，改动集中在 20 个数据行标志位与反汇编的一处 M0 判定。
-- 反汇编把 `D5 <M0> …` 的 0F 映射字节解成可重编文本，与 NASM 字节
-  一致。
+- The legacy forms of `test`/`imul`/`mul`/`div`/`idiv` and
+  `mov cr/dr` accept `{rex2}` and automatic EGPR selection, so
+  `imul rax, r16`, `mul r16` and `mov cr0, r16` no longer error.
+- The encoder changes zero lines; the change is concentrated in 20 data-row flag bits plus one M0 decision in the disassembler.
+- The disassembler decodes the 0F-map bytes of
+  `D5 <M0> …` into re-encodable text, matching NASM bytes.
 
-**负面**
+**Negative**
 
-- `InsnForm` 的 `r2ok` 形式从 110 增加到 130，生成表 diff 扩大。
-- M0=1 解码放开后，任意 `D5 80–FF xx` 都会进入 0F 桶；靠 `r2ok`
-  过滤控制影响面，仍需 fuzz/往返用例确认不会误认。
-- 2 操作数 `imul` 立即数与 NASM 的择短差异在 REX2 下同样存在，
-  需在矩阵与 `syntax-v0.1.md` §9.7 登记。
-- `test` 的 `A8`/`A9` 行保持非 REX2，多一条「哪些行可 REX2」的
-  行级例外，后续扩张时要记得不要顺手标记。
+- The number of `r2ok` forms of `InsnForm` rises from 110 to 130, widening the generated-table diff.
+- With M0=1 decoding open, any `D5 80–FF xx` enters the 0F bucket; the `r2ok` filter bounds
+  the impact surface, but fuzz and round-trip cases must still confirm nothing is misidentified.
+- The short-selection difference between the two-operand `imul` immediate and NASM
+  also exists under REX2 and must be registered in the matrix and in `syntax-v0.1.md` §9.7.
+- The `A8`/`A9` rows of `test` stay non-REX2, adding one more row-level exception to
+  "which rows may use REX2" that later expansions must remember not to mark casually.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- SDM / NASM 后续版本改变 REX2 的 M0 语义或 `test` 在 REX2 下的
-  形式选择（届时改 D3/D4）。
-- 2 操作数 `imul` 的 `6B` 择短被单独修复（届时把 D7 的 diff 翻成
-  `same`）。
-- EGPR 内存基址（`AS264`）放开时，本族内存形式的 REX2 字节判据需重定。
-- `mov cr/dr` 的 `gpr32` 行或 `tr` 族在未来版本获得 REX2 路径。
+- A later SDM / NASM version changes the M0 semantics of REX2
+  or the form selection of `test` under REX2 (then change D3/D4).
+- The `6B` short selection of two-operand `imul` is
+  fixed separately (then flip D7's diff to `same`).
+- When EGPR memory base (`AS264`) is relaxed, the REX2 byte criterion for the memory forms of these families must be redefined.
+- The `gpr32` rows of `mov cr/dr`, or the `tr` family, gain a REX2 path in a future version.
 
-## 7. 依据
+## 7. Basis
 
-- 现状与留白：ADR-0180 D5、ADR-0177 D6/D8、
-  `docs/development-status.md`「下一步」第 1 条。
-- 既有机制：`tools/insns.dat` 的 `R2OK`、`src/lang_asm.c` 的
-  `emit_gpr_form()`（M0 与 `0x0F` 跳过）、`src/lang_disasm.c` 的
-  `parse_rex2()` / `render_reg_apx()`。
-- 取证：NASM 3.02 `-f bin` 实测（`temp/probe_rex2_0f*.asm`，不入库）。
+- Current state and gaps: ADR-0180 D5, ADR-0177 D6/D8,
+  item 1 under "Next steps" in `docs/development-status.md`.
+- Existing mechanism: `R2OK` in `tools/insns.dat`,
+  `emit_gpr_form()` in `src/lang_asm.c` (M0 and the `0x0F`
+  skip), `parse_rex2()` / `render_reg_apx()` in `src/lang_disasm.c`.
+- Evidence: NASM 3.02 `-f bin` measurements (`temp/probe_rex2_0f*.asm`, not committed).

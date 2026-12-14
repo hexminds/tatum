@@ -1,132 +1,132 @@
 ---
-title: APX 批次七：`mov`/`jmp`/`call` 的 REX2 扩面
+title: "APX batch seven: REX2 expansion for `mov`/`jmp`/`call`"
 adr_id: ADR-0180
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
 source_of_truth: false
 ---
 
-# ADR-0180 APX 批次七：`mov`/`jmp`/`call` 的 REX2 扩面
+# ADR-0180 APX batch seven: REX2 expansion for `mov`/`jmp`/`call`
 
-- **状态**：Accepted（2026-12-02 起草并确认；授权范围 = D1–D5 与 TC-242）
-- **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/insns.dat`、`src/lang_asm.c`、
-  `src/lang_disasm.c`、`src/lang_insn_tables.h`（重生成）、`tests/`、`docs/`
-- **相关**：ADR-0177（`R2OK`、`{rex2}`、通用 REX2 解码）、ADR-0171/0172
-  （REX2 payload 与 EGPR）、ADR-0176（`rN/mN!`）、ADR-0032（`mov r64, imm32`
-  零扩展短形式）、ADR-0002/0003（行序与生成物）、ADR-0054（取证层级）
+- **Status**: Accepted (drafted and confirmed 2026-12-02; authorisation scope = D1–D5 and TC-242)
+- **Date**: 2026-12-02
+- **Affected scope (after confirmation)**: `tools/insns.dat`, `src/lang_asm.c`,
+  `src/lang_disasm.c`, `src/lang_insn_tables.h` (regenerated), `tests/`, `docs/`
+- **Related**: ADR-0177 (`R2OK`, `{rex2}`, generic REX2 decoding), ADR-0171/0172 (REX2
+  payload and EGPR), ADR-0176 (`rN/mN!`), ADR-0032 (`mov r64, imm32` zero-extending short
+  form), ADR-0002/0003 (row order and generated artefacts), ADR-0054 (evidence hierarchy)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-批次四（ADR-0177）把 REX2 做成「同一传统形式的 REX 前缀替换」，并用
-数据行标志 `R2OK` 限定哪些形式可达。批次五（ADR-0178）把 `R2OK` 从
-`add` 扩到七条 `arith`，共 77 条传统行；批次六（ADR-0179）没有再动
-REX2。此后 `mov`、`jmp`、`call` 的传统行仍未标 `R2OK`：
+Batch four (ADR-0177) made REX2 a "REX prefix replacement for the same legacy form" and used
+the data-row flag `R2OK` to restrict which forms are reachable. Batch five (ADR-0178) extended
+`R2OK` from `add` to seven `arith` families, 77 legacy rows in total; batch six (ADR-0179) did
+not touch REX2 again. Since then the legacy rows of `mov`, `jmp` and `call` still carry no `R2OK`:
 
-- `{rex2} mov rax, rbx` 报 `AS267`，`mov rax, r16` 报 `AS269`，
-  而 NASM 3.02 分别编 `D5 08 89 D8`、`D5 48 89 C0`；
-- `jmp r16` / `call r16` 同样报 `AS269`，NASM 编 `D5 10 FF E0` /
-  `D5 10 FF D0`；
-- 反汇编已经把通用 REX2 限定在 `r2ok` 形式，但只要这些行没有标，
-  `D5` 字节只能退 `db`。
+- `{rex2} mov rax, rbx` reports `AS267` and `mov rax, r16` reports
+  `AS269`, while NASM 3.02 encodes them as `D5 08 89 D8` and `D5 48 89 C0`;
+- `jmp r16` / `call r16` likewise report `AS269`,
+  while NASM encodes `D5 10 FF E0` / `D5 10 FF D0`;
+- the disassembler already restricts generic REX2 to `r2ok` forms, but as
+  long as these rows stay unmarked the `D5` bytes can only fall back to `db`.
 
-本批是 `development-status.md`「下一步」第 1 条的按族扩面，不新增编码
-种类、不新增装饰符、不新增诊断码。
+This batch is the per-family expansion of item 1 under "Next steps" in
+`development-status.md`; it adds no encoding kind, no decorator and no diagnostic code.
 
-## 2. 决策
+## 2. Decisions
 
-**D1 — 只加数据行标志 `R2OK`，不新增形式。**
-`insns.dat` 的 14 条传统 GPR 行改写成 `GPR.R2OK...`：
+**D1 — add only the data-row flag `R2OK`, no new forms.**
+The 14 legacy GPR rows of `insns.dat` are rewritten as `GPR.R2OK...`:
 
-| 行 | 编码 | 覆盖 |
+| Row | Encoding | Coverage |
 | --- | --- | --- |
-| `mov gprm8,gpr8` / `mov gprmW,gprW` | `88/s`、`89/s` | 寄存器与内存目的 |
-| `mov gpr8,gprm8` / `mov gprW,gprmW` | `8A/r`、`8B/r` | 寄存器目的 |
-| `mov gpr8,imm` / `gpr16,imm` / `gpr32,imm` | `B0/o+ib`、`B8/o+iw`、`B8/o+id` | 8/16/32 位立即数 |
-| `mov gpr64,imm`（三条） | `B8/o+idz`、`C7/0+iz`、`B8/o+io` | 64 位立即数三档 |
-| `mov gprm8,imm` / `gprmW,imm` | `C6/0+ib`、`C7/0+iz` | 内存目的立即数 |
-| `jmp rm64` / `call rm64` | `FF/4`、`FF/2` | 近间接分支 |
+| `mov gprm8,gpr8` / `mov gprmW,gprW` | `88/s`, `89/s` | register and memory destination |
+| `mov gpr8,gprm8` / `mov gprW,gprmW` | `8A/r`, `8B/r` | register destination |
+| `mov gpr8,imm` / `gpr16,imm` / `gpr32,imm` | `B0/o+ib`, `B8/o+iw`, `B8/o+id` | 8/16/32-bit immediate |
+| `mov gpr64,imm` (three rows) | `B8/o+idz`, `C7/0+iz`, `B8/o+io` | 64-bit immediate, three tiers |
+| `mov gprm8,imm` / `gprmW,imm` | `C6/0+ib`, `C7/0+iz` | memory-destination immediate |
+| `jmp rm64` / `call rm64` | `FF/4`, `FF/2` | near indirect branch |
 
-形式数、助记符数、能力键数均不变。`mov` 的段/控制/调试寄存器行、
-`moffs` 行不进本批；`jmp`/`call` 的 `imm`（`BR` 行）与 `far` 形式也不进。
+Form count, mnemonic count and capability-key count all stay unchanged. The segment, control and debug register rows
+and the `moffs` rows of `mov` do not enter this batch, nor do the `imm` (`BR` rows) and `far` forms of `jmp`/`call`.
 
-**D2 — 编码继续复用 `emit_gpr_form()` 的 REX2 分支。**
-`/o` 形式的寄存器号已在 `rmop` 里，payload 的 `B3/B4` 从它取；`mov`
-的 `idz` 形状维持「不发 `REX.W`」。唯一需要新增判断的路径是 elf64 的
-`mov r64, sym` 特例（`emit_gpr_form()` 在进入通用路径前直接发
-`0x48|B, B8+rd, imm64 + 重定位`）：当 `{rex2}` 或寄存器 `code >= 16`
-时改发 `D5 <0x08|B3|B4>` + `B8+rd` + 同一 8 字节字段与同一重定位类型
-（NASM 实测：`mov rax, sym` = `48 B8 …`、`mov r16, sym` = `D5 18 B8 …`）。
-不改通用路径的字节。
+**D2 — encoding keeps reusing the REX2 branch of `emit_gpr_form()`.**
+For `/o` forms the register number already lives in `rmop`, and payload `B3/B4` are
+taken from it; the `idz` shape of `mov` keeps "no `REX.W` emitted". The only path
+needing a new test is the elf64 `mov r64, sym` special case (`emit_gpr_form()` emits
+`0x48|B, B8+rd, imm64 + relocation` directly before entering the generic path): when
+`{rex2}` is present or the register `code >= 16`, emit `D5 <0x08|B3|B4>` + `B8+rd` +
+the same 8-byte field with the same relocation type (NASM measurement: `mov rax, sym` =
+`48 B8 …`, `mov r16, sym` = `D5 18 B8 …`). The bytes of the generic path are untouched.
 
-**D3 — 反汇编补两处，通用 REX2 解码不改。**
-1. `/o` 操作码寄存器的 bit4 目前只从 `rex_b()` 取（bit3），
-   `D5 10 B8 …` 会被解成 `rax`；改为 `(opc & 7) | rex_b() |
-   (rex2 ? payload & 0x10 : 0)`。
-2. `idz` 零扩展形式（`B8+rd id`：W=0、64 位目的、值 0..0xFFFFFFFF）在
-   REX2 下允许解码：`imm_len(10) = 4`；`f->imm == 10` 且 `c->rex2` 时
-   跳过 `width_ok(8)`，改判「无 `0x66` 且无 `REX.W`」，文本用 64 位
-   寄存器名（EGPR 只注册了 `r16`–`r31` 的 r64 名字）。重编落回同一条
-   `idz` 行，字节不变。非 REX2 的 `B8` 仍由 `gpr32,imm` 行先命中，
-   `mov eax, 1` 的既有输出不变。
+**D3 — two disassembler fixes; generic REX2 decoding unchanged.**
+1. The bit4 of the `/o` opcode register is currently taken only
+  from `rex_b()` (bit3), so `D5 10 B8 …` decodes as `rax`;
+  change it to `(opc & 7) | rex_b() | (rex2 ? payload & 0x10 : 0)`.
+2. The `idz` zero-extending form (`B8+rd id`: W=0, 64-bit destination, value
+  0..0xFFFFFFFF) becomes decodable under REX2: `imm_len(10) = 4`; when `f->imm == 10`
+  and `c->rex2`, skip `width_ok(8)` and instead require "no `0x66` and no `REX.W`",
+  then render the 64-bit register name (EGPR registers only `r16`–`r31` as r64 names).
+  Re-encoding lands on the same `idz` row with identical bytes. A non-REX2 `B8` is still
+  hit first by the `gpr32,imm` row, so the existing output of `mov eax, 1` is unchanged.
 
-**D4 — 诊断零新增。**
-`mov rax, [r16]` 仍 `AS264`（EGPR 作内存基址/变址留白）；`mov r16, ds`、
-`mov ds, r16` 分别报 `AS106`/`AS105`（操作数形状类；NASM 接受，见 D5）；
-`{rex2} jmp rel` 因 `jmp` 现在有同操作数个数的 `r2ok` 形式，不再报
-`AS267`，落到形状不符的既有多匹配诊断（实测 `AS105`），矩阵登记 `gap`。
+**D4 — no new diagnostics.**
+`mov rax, [r16]` still reports `AS264` (EGPR as memory base/index is left open); `mov r16, ds` and
+`mov ds, r16` report `AS106`/`AS105` (operand-shape class; NASM accepts them, see D5); `{rex2} jmp rel` no
+longer reports `AS267` because `jmp` now has an `r2ok` form with the same operand count, and falls to the
+existing multi-match diagnostic for a shape mismatch (measured `AS105`), registered as `gap` in the matrix.
 
-**D5 — 留白。**
-`M0=1` 的 0F 映射 REX2（`test`/`imul`/`mul`/`div`/`idiv`、
-`mov cr/dr`）；EGPR 作内存基址/变址（`AS264`）；`mov` 的段寄存器
-（`mov ds, r16`）与 `moffs` 行；传统 `push`/`pop` 行的 REX2
-（NASM 的 `push r16` = `D5 10 50` 与本仓 `pushp` 的 `D5 18 50`
-不同，另批）；`{rex2}` 与 `{vex}` 的组合。以上都按族另开 ADR/TC。
+**D5 — left open.**
+REX2 for the `M0=1` 0F map (`test`/`imul`/`mul`/`div`/`idiv`, `mov cr/dr`);
+EGPR as memory base/index (`AS264`); the segment-register rows of `mov`
+(`mov ds, r16`) and its `moffs` rows; REX2 for the legacy `push`/`pop` rows
+(NASM's `push r16` = `D5 10 50` differs from this repo's `pushp` = `D5 18 50`, hence
+another batch); combining `{rex2}` with `{vex}`. Each gets a separate ADR/TC per family.
 
-## 3. 备选方案与否决理由
+## 3. Rejected alternatives and reasons
 
-| 方案 | 否决理由 |
+| Alternative | Reason rejected |
 | --- | --- |
-| 为 `mov`/`jmp`/`call` 复制一套 REX2 数据行 | REX2 与 REX 同操作码、同立即数形状，复制行会让形式数、审计与生成物 diff 全部变化，且 14 条 × 宽度的形状要再对齐一次；前缀替换让行序与择优规则自动复用。 |
-| 不给反汇编补 `idz`，让 `mov r16, 1` 走 `C7/iz` | 本仓会发 `D5 10 B8 …`（与 NASM 相同），但自己发出的字节解不回可重编文本，破坏 ADR-0174 D6 的往返约束；改用 `C7` 则每条多 3 字节且与 NASM 字节不同。 |
-| 给 EGPR 注册 `r16b`/`r16w`/`r16d` 名字来解 `idz` | `tools/regs.dat` 明确拒收这三个名字，加入会让其它指令误收高位 GPR；本批只解 `idz` 这一种「文本写 r16、字节写 32 位目的」的形状。 |
-| 本批把段寄存器行也标 `R2OK` | NASM 接受 `mov ds, r16` / `mov r16, ds`，但 `r64/m16` 的共享宽度与 `mov r16, ds` 的可表达性需要单独定口径，混进来会让本批同时改匹配与宽度规则。 |
-| 本批连 `push`/`pop` 一起做 | NASM 的传统 `push`/`pop` REX2（`D5 10 50`）与本仓 `pushp`/`popp`（`D5 18 50`，W=1）形状不同，要先决定两条路径的关系，属独立决策。 |
+| Duplicate a set of REX2 data rows for `mov`/`jmp`/`call` | REX2 shares the opcode and immediate shape with REX, so duplicating rows would change the form count, the audit and the generated diff, and the 14 × width shapes would have to be aligned again; prefix replacement reuses row order and selection rules automatically. |
+| Leave `idz` undecoded and let `mov r16, 1` go through `C7/iz` | This repo emits `D5 10 B8 …` (same as NASM), but its own bytes would not decode back to re-encodable text, breaking the round-trip constraint of ADR-0174 D6; switching to `C7` would add 3 bytes per instruction and differ from NASM. |
+| Register `r16b`/`r16w`/`r16d` names to decode `idz` | `tools/regs.dat` explicitly rejects those three names, and adding them would make other instructions accept high GPRs; this batch decodes only the `idz` shape where the text names r16 and the bytes carry a 32-bit destination. |
+| Mark the segment-register rows `R2OK` in this batch | NASM accepts `mov ds, r16` / `mov r16, ds`, but the shared width of `r64/m16` and the expressibility of `mov r16, ds` need their own definition; mixing them in would make this batch change matching and width rules at once. |
+| Take `push`/`pop` along in this batch | NASM's legacy `push`/`pop` REX2 (`D5 10 50`) has a different shape from this repo's `pushp`/`popp` (`D5 18 50`, W=1), so the relation between the two paths must be decided first, which is a separate decision. |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- `mov`（寄存器/内存/全部立即数形状）、`jmp`、`call` 与 `arith` 一样
-  接受 `{rex2}` 与 EGPR 自动选择，`mov rax, r16` 不再报错或静默截断。
-- 数据行是主要改动，编码器只多一处 movabs 特例，反汇编只多两处
-  定位/宽度判断。
-- `mov r16, 1` 与 NASM 逐字节相同（`D5 10 B8 01 00 00 00`）。
+- `mov` (register, memory and every immediate shape), `jmp` and `call` accept `{rex2}` and
+  automatic EGPR selection like `arith`, and `mov rax, r16` no longer errors or silently truncates.
+- Data rows are the main change: the encoder gains one movabs
+  special case and the disassembler two positioning/width tests.
+- `mov r16, 1` is byte-identical to NASM (`D5 10 B8 01 00 00 00`).
 
-**负面**
+**Negative**
 
-- `InsnForm` 的 `r2ok` 置 1 的形式从 88 增加到 102（本批 +14），
-  生成表 diff 扩大；ADR-0178 里「共 77 行」的口径漏计了 `add` 的 11 行，
-  实际基线是 88，本批以生成表实测数为准。
-- 反汇编多一条 `idz` 专用宽度路径，宽度判定从「一条 `width_ok`」变成
-  两处口径，后续改 `idz` 时必须同步。
-- `mov r16, ds`、`mov [r16], rax`、`{rex2} jmp rel` 与 NASM 仍有差异，
-  需在 `syntax-v0.1.md` §9.7 与矩阵标签中登记。
+- The number of forms with `InsnForm`'s `r2ok` set rises from 88 to 102 (+14 here),
+  widening the generated-table diff; the "77 rows in total" wording in ADR-0178 missed `add`'s
+  11 rows, so the real baseline is 88 and this batch takes the measured generated-table count.
+- The disassembler gains an `idz`-specific width path, so width decisions move from a
+  single `width_ok` to two definitions that must be kept in sync when `idz` changes later.
+- `mov r16, ds`, `mov [r16], rax` and `{rex2} jmp rel` still differ from
+  NASM and must be registered in `syntax-v0.1.md` §9.7 and in the matrix labels.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-- SDM / NASM 后续版本改变 `mov r64, imm32` 零扩展形式或 REX2 `idz`
-  的编码（届时改 D2/D3 与矩阵标签）。
-- 段寄存器或 `push`/`pop` 的 REX2 口径确定（届时从 D5 移出另开卡）。
-- 反汇编 `idz` 路径与 `r16b/w/d` 名字的取舍发生变化。
+- A later SDM / NASM version changes the `mov r64, imm32` zero-extending
+  form or the REX2 `idz` encoding (then change D2/D3 and the matrix labels).
+- The REX2 definition for segment registers or `push`/`pop` is settled (then move it out of D5 into its own card).
+- The trade-off between the disassembler `idz` path and the `r16b/w/d` names changes.
 
-## 6. 依据
+## 6. Basis
 
-- 现状与留白：`docs/adr/0177-apx-rex2-egpr-auto.md` D6–D8、
-  `docs/development-status.md`「下一步」第 1 条。
-- 既有机制：`src/lang_asm.c` `emit_gpr_form()`（REX2 前缀分支与
-  movabs 特例）、`src/lang_disasm.c` `parse_rex2()` / `render_kind4()`。
-- 取证：NASM 3.02 `-f bin` / `-f elf64` 实测（`temp/probe_rex2_mov*.py`，
-  不入库）；字节表见 TC-242。
+- Current state and gaps: `docs/adr/0177-apx-rex2-egpr-auto.md`
+  D6–D8, item 1 under "Next steps" in `docs/development-status.md`.
+- Existing mechanism: `emit_gpr_form()` in `src/lang_asm.c` (REX2 prefix branch
+  and movabs special case), `parse_rex2()` / `render_kind4()` in `src/lang_disasm.c`.
+- Evidence: NASM 3.02 `-f bin` / `-f elf64` measurements
+  (`temp/probe_rex2_mov*.py`, not committed); the byte table is in TC-242.

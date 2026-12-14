@@ -649,6 +649,14 @@
   boundaries (a heading followed without a blank line is one block) against the
   mirror; rejoin or split by hand. Source: `SESSION-20261214-05.md`.
 
+- **The mirror is inconsistent about "heading on its own line"**: in ADR-0180–0186 the
+  `**Dx — …**` bold heading sits on its own line and the body starts on the next, while
+  ADR-0187–0189 put heading and body on one line (and ADR-0188 D1 alone reverts to a
+  standalone heading). A fixed splitter/joiner therefore flips item counts per file.
+  Read the mirror's block and item split first, then make the English match that file's
+  actual shape — the item count, not a style rule, is what the parity check enforces.
+  Source: `SESSION-20261214-06.md`.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

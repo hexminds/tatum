@@ -1,122 +1,122 @@
 ---
-title: APX 批次十三：push/pop 段寄存器（fs/gs）的 REX2 支持
+title: "APX batch thirteen: REX2 support for `push`/`pop` of segment registers (fs/gs)"
 adr_id: ADR-0186
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-02
 source_of_truth: false
 ---
 
-# ADR-0186 APX 批次十三：`push`/`pop` 段寄存器（fs/gs）的 REX2 支持
+# ADR-0186 APX batch thirteen: REX2 support for `push`/`pop` of segment registers (fs/gs)
 
-- **状态**：Accepted（2026-12-02 用户要求「继续开发」；范围取
-  [`development-status.md`](../development-status.md)「下一步」第 1 项
-  与 ADR-0185 D5 的既有留白 = 本 ADR D1–D4 与 TC-248）
-- **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
-  `src/lang_insn_tables.h`（重生成）、`src/lang_asm.c`、
-  `src/lang_disasm.c`、`tests/`、`docs/`
-- **相关**：ADR-0185 D5（留白清单）、ADR-0181（传统 push/pop 的 REX2）、
-  ADR-0182 D2/D3（M0=1 的 0F 映射）、ADR-0177 D2/D4（`R2OK` 与匹配
-  过滤）、ADR-0017（fs/gs 的 push/pop 编码）、ADR-0002（行序）
+- **Status**: Accepted (2026-12-02 the user asked to "continue development"; the
+  scope follows item 1 under "Next steps" in
+  [`development-status.md`](../development-status.md) and the existing gap in ADR-0185 D5 = D1–D4 of this ADR and TC-248)
+- **Date**: 2026-12-02
+- **Affected scope (after confirmation)**: `tools/insns.dat`,
+  `tools/gen_insn_tables.py`, `src/lang_insn_tables.h`
+  (regenerated), `src/lang_asm.c`, `src/lang_disasm.c`, `tests/`, `docs/`
+- **Related**: ADR-0185 D5 (gap list), ADR-0181 (REX2 for legacy
+  push/pop), ADR-0182 D2/D3 (the M0=1 0F map), ADR-0177 D2/D4 (`R2OK` and
+  matching filter), ADR-0017 (push/pop encoding of fs/gs), ADR-0002 (row order)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-ADR-0185 D5 把 `push`/`pop` 的段寄存器继续留白。当前表现：
+ADR-0185 D5 left the segment registers of `push`/`pop` open. Current behaviour:
 
-- `{rex2} push fs` 报 `AS105`（`push` 的 R2OK 行只有 gpr16/gpr64/m16/
-  m64，`FIXED` 段寄存器行没有 `r2ok`）；
-- 反汇编 `D5 80 A0` 一类字节只能退 `db`。
+- `{rex2} push fs` reports `AS105` (the `R2OK` rows of `push` cover only
+  gpr16/gpr64/m16/m64, and the `FIXED` segment-register rows have no `r2ok`);
+- the disassembler can only fall back to `db` for bytes such as `D5 80 A0`.
 
-NASM 3.02 全部接受 fs/gs 的 REX2 写法，字节就是「同一传统形式换
-REX2 前缀」。es/cs/ss/ds 在长模式本就不可编码，NASM 在 64 位与
-32 位都拒绝 `{rex2} push es`。
+NASM 3.02 accepts the REX2 form of fs/gs, and the bytes are exactly "the same
+legacy form with the REX2 prefix replaced". es/cs/ss/ds are not encodable in long
+mode to begin with, and NASM rejects `{rex2} push es` in both 64-bit and 32-bit modes.
 
-## 2. 取证（NASM 3.02，`-f bin`，`bits 64`）
+## 2. Upstream basis and measured bytes (NASM 3.02, `-f bin`, `bits 64`)
 
-payload 位序：
-`M0=0x80 | R4=0x40 | X4=0x20 | B4=0x10 | W=0x08 | R3=0x04 | X3=0x02 | B3=0x01`。
+Payload bit order:
+`M0=0x80 | R4=0x40 | X4=0x20 | B4=0x10 | W=0x08 | R3=0x04 | X3=0x02 | B3=0x01`.
 
-| 源码 | 字节 | 说明 |
+| Source | Bytes | Note |
 | --- | --- | --- |
-| `{rex2} push fs` | `D5 80 A0` | M0=1，W=0 |
-| `{rex2} pop fs` | `D5 80 A1` | M0=1，W=0 |
-| `{rex2} push gs` | `D5 80 A8` | M0=1，W=0 |
-| `{rex2} pop gs` | `D5 80 A9` | M0=1，W=0 |
-| `{rex2} push es` | 拒绝 | 64 位与 32 位均拒绝 |
+| `{rex2} push fs` | `D5 80 A0` | M0=1, W=0 |
+| `{rex2} pop fs` | `D5 80 A1` | M0=1, W=0 |
+| `{rex2} push gs` | `D5 80 A8` | M0=1, W=0 |
+| `{rex2} pop gs` | `D5 80 A9` | M0=1, W=0 |
+| `{rex2} push es` | rejected | rejected in both 64-bit and 32-bit mode |
 
-结论：FIXED 形式 `0F A0/A1/A8/A9` 只换前缀；0F 映射由 payload 的
-M0 位表达，固定字节流里不再出现 `0F`；W 恒 0，R/X/B 全 0。
+Conclusion: the `FIXED` forms `0F A0/A1/A8/A9` only have their prefix replaced; the 0F map is expressed by
+the payload's M0 bit, so `0F` no longer appears in the fixed byte stream; W is always 0 and R/X/B are all 0.
 
-## 3. 决策
+## 3. Decisions
 
-**D1 — 四行加 `R2OK`。**
-`push fs`/`push gs`/`pop fs`/`pop gs` 的编码规格改为
-`FIXED.R2OK.0FA0/0FA8/0FA1/0FA9`。es/cs/ss/ds 的七行保持原样（`n64`，
-长模式拒绝）。`R2OK` 形式数 201→**205**，形式总数 3853 不变，助记符
-1713 不变。
+**D1 — mark four rows `R2OK`.**
+The encoding specifications of `push fs`/`push gs`/`pop fs`/`pop gs`
+become `FIXED.R2OK.0FA0/0FA8/0FA1/0FA9`. The seven rows of es/cs/ss/ds
+stay as they are (`n64`, rejected in long mode). The `R2OK` form count
+goes 201 → **205**, the total form count stays 3853 and mnemonics stay 1713.
 
-**D2 — 生成器把 `R2OK` 扩展为 FIXED 前缀旗标。**
-`ENC_FIXED_RE` 的前缀组加入 `R2OK`；FIXED 解析分支据此置
-`InsnForm.r2ok`。校验：`R2OK` 的固定字节必须以操作码开头，不能以
-`0x66`/`0xF2`/`0xF3` 或 `0x40..0x4F`（REX）开头——否则 payload 的
-M0 与固定字节的「首个操作码」判定会错位。`InsnForm.r2ok` 的注释由
-「kind=4」扩展为「kind=4/2」。
+**D2 — the generator extends `R2OK` to a `FIXED` prefix flag.**
+`R2OK` joins the prefix set of `ENC_FIXED_RE`, and the FIXED parsing branch sets
+`InsnForm.r2ok` accordingly. Validation: the fixed bytes of an `R2OK` row must
+start with an opcode and must not start with `0x66`/`0xF2`/`0xF3` or `0x40..0x4F`
+(REX) — otherwise the payload's M0 and the "first opcode" decision on the fixed bytes
+would be misaligned. The comment on `InsnForm.r2ok` is widened from "kind=4" to "kind=4/2".
 
-**D3 — 汇编器在 FIXED 发射路径加一个 REX2 分支。**
-`{rex2}` 预检与匹配过滤已保证只有 `r2ok` 的 FIXED 形式能走到
-`kind == 2`。发射顺序保持「`66`（若有）→ `D5` → payload → 固定字节」：
-payload = `0x80`（`fix[0] == 0x0F`）或 `0x00`；固定字节跳过开头的
-`0F`。两趟走同一段，长度一致。
+**D3 — the assembler adds one REX2 branch to the FIXED emission path.**
+The `{rex2}` pre-check and matching filter already guarantee that only an `r2ok`
+FIXED form reaches `kind == 2`. The emission order stays "`66` (if any) → `D5` →
+payload → fixed bytes": payload = `0x80` (`fix[0] == 0x0F`) or `0x00`, and the
+fixed bytes skip the leading `0F`. Both passes use the same code, so lengths agree.
 
-**D4 — 反汇编器在 `render_kind2()` 接受 REX2。**
-`parse_rex2()` 已解出 `c->rex2`/`c->rex2_payload`/`c->map`；外层候选
-过滤只放行 `f->r2ok`。`render_kind2()` 需：允许合成 REX（`c->rex2`
-时不再因 `c->rex >= 0` 拒绝）、按 `fixed_split()` 得到的 map 校验
-payload 恰为 `0x80`/`0x00`、文本前补 `{rex2} `。非 REX2 的 `0F A0`
-路径字节与文本零变化。
+**D4 — the disassembler accepts REX2 in `render_kind2()`.**
+`parse_rex2()` already produces `c->rex2`/`c->rex2_payload`/`c->map`, and the
+outer candidate filter admits only `f->r2ok`. `render_kind2()` must: allow a
+synthesised REX (no longer rejecting on `c->rex >= 0` when `c->rex2`), validate
+that the payload is exactly `0x80`/`0x00` against the map from `fixed_split()`, and
+prepend `{rex2} ` to the text. The non-REX2 `0F A0` path keeps identical bytes and text.
 
-## 4. 备选方案与否决理由
+## 4. Rejected alternatives and reasons
 
-| 方案 | 否决理由 |
+| Alternative | Reason rejected |
 | --- | --- |
-| 给 es/cs/ss/ds 也标 `R2OK` | 这四行 `n64` 在长模式本就不可用，NASM 也拒绝；标了会制造不可达或非法接受面。 |
-| 复制 REX2 专用数据行 | 同操作码、同操作数，只差前缀；复制会改形式数并失去行序复用（ADR-0177 D1 同理）。 |
-| 手改 `src/lang_insn_tables.h` | 违反 INV-02，生成物只能重新生成。 |
-| 反汇编继续对这批字节退 `db` | 汇编器已能发出这些字节，退 `db` 会破坏「产物可重编」的往返判据。 |
-| 把 `R2OK` 只当 GPR 旗标、另造 FIXED 专用旗标 | 语义同为「该传统形式支持 REX2 前缀替换」，另造旗标只会扩大生成器与 C 侧的分支面。 |
+| Mark es/cs/ss/ds `R2OK` as well | Those four rows are `n64` and already unusable in long mode, and NASM rejects them too; marking them would create an unreachable or illegally accepted surface. |
+| Duplicate REX2-specific data rows | Same opcode and same operands, differing only in the prefix; duplication would change the form count and lose row-order reuse (same as ADR-0177 D1). |
+| Hand-edit `src/lang_insn_tables.h` | Violates INV-02; generated artefacts may only be regenerated. |
+| Keep the disassembler falling back to `db` for these bytes | The assembler already emits them, and falling back to `db` breaks the "output can be re-encoded" round-trip criterion. |
+| Treat `R2OK` as a GPR-only flag and invent a separate FIXED flag | The semantics are the same — "this legacy form supports REX2 prefix replacement" — and a second flag would only widen the branching surface in the generator and the C side. |
 
-## 5. 后果
+## 5. Consequences
 
-**正面**
+**Positive**
 
-- `push`/`pop` 的 fs/gs 接受 `{rex2}`，NASM 写法可直接汇编；
-- 反汇编把 `D5 80 A0/A1/A8/A9` 解成可重编文本；
-- 段寄存器留白清空，REX2 的小形状只剩 32 位 EGPR 地址与 `bt` 族
-  APX EVEX/NF。
+- The fs/gs forms of `push`/`pop` accept `{rex2}`, so NASM source assembles directly;
+- the disassembler decodes `D5 80 A0/A1/A8/A9` into re-encodable text;
+- the segment-register gap is closed, leaving only 32-bit EGPR
+  addresses and the `bt` family's APX EVEX/NF among the small REX2 shapes.
 
-**负面**
+**Negative**
 
-- `R2OK` 从「仅 GPR」扩大到「GPR 或 FIXED」，生成器与注释需要同步
-  口径；FIXED 的 `R2OK` 还有「必须以操作码开头」的额外校验；
-- 反汇编原先按 `db` 输出的这批字节会变成指令文本，既有 Golden/测试
-  若登记过需同步。
+- `R2OK` widens from "GPR only" to "GPR or FIXED", so the generator and its comments must be
+  kept in step; the FIXED `R2OK` also carries the extra "must start with an opcode" validation;
+- bytes previously emitted as `db` become instruction text, so
+  existing Golden files or tests that registered them must be updated.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- SDM/NASM 后续版本改变段寄存器 push/pop 的 REX2 编码或允许 es/cs/
-  ss/ds 的 REX2 形状；
-- `0x67` 的 32 位 EGPR 地址或 `bt` 族 APX EVEX/NF 形状另开批次；
-- 反汇编对 `D5 80 A0` 一类字节的候选过滤或渲染规则变化。
+- A later SDM/NASM version changes the REX2 encoding of
+  segment-register push/pop or allows REX2 shapes for es/cs/ss/ds;
+- 32-bit EGPR addresses under `0x67` or the `bt` family's APX EVEX/NF shapes get their own batch;
+- the candidate filtering or rendering rules for bytes such as `D5 80 A0` change.
 
-## 7. 依据
+## 7. Basis
 
-- 留白：ADR-0185 D5、ADR-0184 D6、ADR-0183 D5。
-- 机制：`tools/insns.dat` 的 FIXED 规格与 `R2OK`；`tools/gen_insn_tables.py`
-  的 `ENC_FIXED_RE`；`src/lang_asm.c` 的 `kind == 2` 发射；
-  `src/lang_disasm.c` 的 `render_kind2()` / `fixed_split()` /
-  `parse_rex2()`。
-- 既有编码：ADR-0017（fs/gs 段寄存器与 `0F A0/A8`）；M0=1 的 0F 映射：
-  ADR-0182 D2/D3。
-- 取证：NASM 3.02 `-f bin` 实测（`temp/` 探针，不入库）。
+- Gaps: ADR-0185 D5, ADR-0184 D6, ADR-0183 D5.
+- Mechanism: the FIXED specification and `R2OK` in
+  `tools/insns.dat`; `ENC_FIXED_RE` in
+  `tools/gen_insn_tables.py`; `kind == 2` emission in `src/lang_asm.c`;
+  `render_kind2()` / `fixed_split()` / `parse_rex2()` in `src/lang_disasm.c`.
+- Existing encoding: ADR-0017 (the fs/gs segment
+  registers and `0F A0/A8`); the M0=1 0F map: ADR-0182 D2/D3.
+- Evidence: NASM 3.02 `-f bin` measurements (`temp/` probes, not committed).

@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.189
+version: 1.190
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -226,16 +226,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0177](0177-apx-rex2-egpr-auto.md) | APX batch four: {rex2} and EGPR auto-selection (prefix mode and the R2OK line flag) | Accepted | [摘要](digests/0151-0200.md#adr-0177) |
 | [ADR-0178](0178-apx-arith-batch5.md) | APX batch five: EVEX forms and REX2 expansion for the remaining arith members | Accepted | [摘要](digests/0151-0200.md#adr-0178) |
 | [ADR-0179](0179-apx-unary-shift-batch6.md) | APX batch six: EVEX forms for unary and shift integer promotion | Accepted | [摘要](digests/0151-0200.md#adr-0179) |
-| [ADR-0180](0180-apx-rex2-mov-jmp-call.md) | APX 批次七：`mov`/`jmp`/`call` … | Accepted | [摘要](digests/0151-0200.md#adr-0180) |
-| [ADR-0181](0181-apx-rex2-push-pop.md) | APX 批次八：传统 `push`/`pop` 的 R… | Accepted | [摘要](digests/0151-0200.md#adr-0181) |
-| [ADR-0182](0182-apx-rex2-0f-map-families.md) | APX 批次九：`test`/`imul`/`mul`… | Accepted | [摘要](digests/0151-0200.md#adr-0182) |
-| [ADR-0183](0183-apx-rex2-unary-shift.md) | APX 批次十：传统一元与移位指令的 REX2 扩面 | Accepted | [摘要](digests/0151-0200.md#adr-0183) |
-| [ADR-0184](0184-apx-egpr-memory-push-imm.md) | APX 批次十一：EGPR 内存基址/变址与 push… | Accepted | [摘要](digests/0151-0200.md#adr-0184) |
-| [ADR-0185](0185-apx-lea-bt-shift-rex2.md) | APX 批次十二：lea 与 shld/shrd/bt… | Accepted | [摘要](digests/0151-0200.md#adr-0185) |
-| [ADR-0186](0186-apx-rex2-segment-push-pop.md) | APX 批次十三：push/pop 段寄存器（fs/g… | Accepted | [摘要](digests/0151-0200.md#adr-0186) |
-| [ADR-0187](0187-apx-egpr-32bit-address.md) | APX 批次十四：32 位 EGPR 地址（r16d–… | Accepted | [摘要](digests/0151-0200.md#adr-0187) |
-| [ADR-0188](0188-apx-egpr-8bit-16bit-names.md) | APX 批次十五：8/16 位 EGPR 名字（r16… | Accepted | [摘要](digests/0151-0200.md#adr-0188) |
-| [ADR-0189](0189-apx-bt-no-evex-nf.md) | APX 批次十六：bt 族没有 EVEX/NF 形状（… | Accepted | [摘要](digests/0151-0200.md#adr-0189) |
+| [ADR-0180](0180-apx-rex2-mov-jmp-call.md) | APX batch seven: REX2 expansion for `mov`/`jmp`/`call` | Accepted | [摘要](digests/0151-0200.md#adr-0180) |
+| [ADR-0181](0181-apx-rex2-push-pop.md) | APX batch eight: REX2 expansion for legacy `push`/`pop` | Accepted | [摘要](digests/0151-0200.md#adr-0181) |
+| [ADR-0182](0182-apx-rex2-0f-map-families.md) | APX batch nine: REX2 expansion for `test`/`imul`/`mul`/`div`/`idiv` and `mov cr/dr` | Accepted | [摘要](digests/0151-0200.md#adr-0182) |
+| [ADR-0183](0183-apx-rex2-unary-shift.md) | APX batch ten: REX2 expansion for legacy unary and shift instructions | Accepted | [摘要](digests/0151-0200.md#adr-0183) |
+| [ADR-0184](0184-apx-egpr-memory-push-imm.md) | APX batch eleven: EGPR memory base/index and `push` immediates | Accepted | [摘要](digests/0151-0200.md#adr-0184) |
+| [ADR-0185](0185-apx-lea-bt-shift-rex2.md) | APX batch twelve: REX2 expansion for `lea` and the `shld`/`shrd`/`bt` families | Accepted | [摘要](digests/0151-0200.md#adr-0185) |
+| [ADR-0186](0186-apx-rex2-segment-push-pop.md) | APX batch thirteen: REX2 support for `push`/`pop` of segment registers (fs/gs) | Accepted | [摘要](digests/0151-0200.md#adr-0186) |
+| [ADR-0187](0187-apx-egpr-32bit-address.md) | APX batch fourteen: 32-bit EGPR addresses (`r16d`–`r31d` and `0x67`) | Accepted | [摘要](digests/0151-0200.md#adr-0187) |
+| [ADR-0188](0188-apx-egpr-8bit-16bit-names.md) | APX batch fifteen: 8/16-bit EGPR names (`r16w`–`r31w`, `r16b`–`r31b`) | Accepted | [摘要](digests/0151-0200.md#adr-0188) |
+| [ADR-0189](0189-apx-bt-no-evex-nf.md) | APX batch sixteen: the `bt` family has no EVEX/NF shapes (closing a gap) | Accepted | [摘要](digests/0151-0200.md#adr-0189) |
 | [ADR-0190](0190-apx-rex2-vex-conflict.md) | APX 批次十七：`{rex2}` 与 `{vex}`… | Accepted | [摘要](digests/0151-0200.md#adr-0190) |
 | [ADR-0191](0191-vcmp-eq-oq-k-target.md) | NASM 方言：`vcmpeq_oq*` 的 k 目标… | Accepted | [摘要](digests/0151-0200.md#adr-0191) |
 | [ADR-0192](0192-vgetexp-scalar-nds.md) | 标量 `vgetexpss`/`vgetexpsd` … | Accepted | [摘要](digests/0151-0200.md#adr-0192) |
