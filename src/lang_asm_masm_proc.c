@@ -256,6 +256,11 @@ bool masm_proc_begin(Asm *a, const LangIrStmt *s, size_t body) {
     int far = 0;
     MasmCallConv cc = MASM_CC_DEFAULT;
 
+    bool is_frame = false;
+    if (i < s->n && s->v[i].kind == LANG_TOK_IDENT && strcasecmp(s->v[i].text, "frame") == 0) {
+        is_frame = true;
+        i++;
+    }
     if (i < s->n && s->v[i].kind == LANG_TOK_IDENT) {
         if (strcasecmp(s->v[i].text, "far") == 0) {
             far = 1;
@@ -264,6 +269,11 @@ bool masm_proc_begin(Asm *a, const LangIrStmt *s, size_t body) {
             far = 0;
             i++;
         }
+    }
+    if (!is_frame && i < s->n && s->v[i].kind == LANG_TOK_IDENT &&
+        strcasecmp(s->v[i].text, "frame") == 0) {
+        is_frame = true;
+        i++;
     }
     if (i < s->n && s->v[i].kind == LANG_TOK_IDENT) {
         MasmCallConv parsed = parse_callconv(s->v[i].text);
@@ -344,6 +354,9 @@ bool masm_proc_begin(Asm *a, const LangIrStmt *s, size_t body) {
         a->masm_frame.local_bytes = 0;
         a->masm_frame.prologue_emitted = false;
         a->masm_frame.has_frame = (n_params > 0 || n_uses > 0);
+        a->masm_frame.is_seh_frame = is_frame;
+        a->masm_frame.seh_prolog_done = false;
+        a->masm_frame.n_seh_codes = 0;
 
         int64_t total_pbytes = 0;
         if (cc_is_ltr(eff)) {
@@ -560,6 +573,11 @@ bool masm_proto_stmt(Asm *a, const LangIrStmt *s, size_t body) {
     int far = 0;
     MasmCallConv cc = MASM_CC_DEFAULT;
 
+    bool is_frame = false;
+    if (i < s->n && s->v[i].kind == LANG_TOK_IDENT && strcasecmp(s->v[i].text, "frame") == 0) {
+        is_frame = true;
+        i++;
+    }
     if (i < s->n && s->v[i].kind == LANG_TOK_IDENT) {
         if (strcasecmp(s->v[i].text, "far") == 0) {
             far = 1;
@@ -568,6 +586,11 @@ bool masm_proto_stmt(Asm *a, const LangIrStmt *s, size_t body) {
             far = 0;
             i++;
         }
+    }
+    if (!is_frame && i < s->n && s->v[i].kind == LANG_TOK_IDENT &&
+        strcasecmp(s->v[i].text, "frame") == 0) {
+        is_frame = true;
+        i++;
     }
     if (i < s->n && s->v[i].kind == LANG_TOK_IDENT) {
         MasmCallConv parsed = parse_callconv(s->v[i].text);
@@ -726,6 +749,92 @@ bool masm_invoke_stmt(Asm *a, const LangIrStmt *s, size_t body) {
         }
     }
 
+    a->seen_stmt = true;
+    return true;
+}
+
+bool masm_seh_stmt(Asm *a, const LangIrStmt *s, size_t body, bool *handled) {
+    *handled = false;
+    const LangTok *h = &s->v[body];
+    const char *w = h->text;
+    if (h->kind != LANG_TOK_IDENT || w[0] != '.') {
+        return true;
+    }
+    bool is_pushreg = strcasecmp(w, ".pushreg") == 0;
+    bool is_alloc = strcasecmp(w, ".allocstack") == 0;
+    bool is_save = strcasecmp(w, ".savereg") == 0;
+    bool is_setframe = strcasecmp(w, ".setframe") == 0;
+    bool is_endprolog = strcasecmp(w, ".endprolog") == 0;
+    if (!is_pushreg && !is_alloc && !is_save && !is_setframe && !is_endprolog) {
+        return true;
+    }
+    *handled = true;
+    if (!a->masm || !a->masm_frame.active || !a->masm_frame.is_seh_frame) {
+        diag_error_c_at("AS282", a->file, h->line, h->col, "%s requires PROC FRAME", w);
+        return false;
+    }
+    if (is_pushreg) {
+        if (body + 1 >= s->n || s->v[body + 1].kind != LANG_TOK_IDENT) {
+            diag_error_c_at("AS282", a->file, h->line, h->col, ".PUSHREG requires a register");
+            return false;
+        }
+        const RegDef *r = reg_lookup(s->v[body + 1].text);
+        if (!r || r->width != 8) {
+            diag_error_c_at("AS282", a->file, s->v[body + 1].line, s->v[body + 1].col,
+                            ".PUSHREG requires a 64-bit register");
+            return false;
+        }
+        if (a->masm_frame.n_seh_codes + 2 <= sizeof a->masm_frame.seh_codes) {
+            a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = 0;
+            a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
+                (uint8_t)((r->code << 4) | 0); /* UWOP_PUSH_NONVOL = 0 */
+        }
+    } else if (is_alloc) {
+        if (body + 1 >= s->n) {
+            diag_error_c_at("AS282", a->file, h->line, h->col, ".ALLOCSTACK requires a size");
+            return false;
+        }
+        LangExpr *e = NULL;
+        if (!asm_parse_expr(a, s->v + body + 1, s->n - body - 1, &e)) {
+            return false;
+        }
+        int64_t sz = 0;
+        bool oks = asm_eval(a, e, &sz, REF_ACC_ADDR);
+        lang_expr_free(e);
+        if (!oks || sz <= 0 || (sz & 7) != 0) {
+            diag_error_c_at("AS282", a->file, h->line, h->col,
+                            ".ALLOCSTACK size must be a positive multiple of 8");
+            return false;
+        }
+        if (sz <= 128 && a->masm_frame.n_seh_codes + 2 <= sizeof a->masm_frame.seh_codes) {
+            uint8_t info = (uint8_t)((sz / 8) - 1);
+            a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = 0;
+            a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
+                (uint8_t)((info << 4) | 2); /* UWOP_ALLOC_SMALL = 2 */
+        }
+    } else if (is_endprolog) {
+        a->masm_frame.seh_prolog_done = true;
+        if (a->format == LANG_FMT_WIN64) {
+            int saved = a->cur;
+            int xsec = sec_ensure(a, ".xdata");
+            a->cur = xsec;
+            uint8_t ncodes = (uint8_t)(a->masm_frame.n_seh_codes / 2);
+            uint8_t hdr[4] = {1, 0, ncodes, 0};
+            masm_emit_raw(a, hdr, 4);
+            if (a->masm_frame.n_seh_codes > 0) {
+                masm_emit_raw(a, a->masm_frame.seh_codes, a->masm_frame.n_seh_codes);
+            }
+            if ((ncodes & 1) != 0) {
+                uint8_t pad[2] = {0, 0};
+                masm_emit_raw(a, pad, 2);
+            }
+            int psec = sec_ensure(a, ".pdata");
+            a->cur = psec;
+            uint8_t rf[12] = {0};
+            masm_emit_raw(a, rf, sizeof rf);
+            a->cur = saved;
+        }
+    }
     a->seen_stmt = true;
     return true;
 }

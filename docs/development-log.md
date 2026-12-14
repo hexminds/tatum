@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.437
+version: 0.438
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7686,4 +7686,17 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `.DOSSEG`/`.RADIX` and `PUBLIC`/`EXTERN`/`EXTRN`/`EXTERNDEF` object symbol registration are
   implemented for `-f omf`/`win32`/`win64`.
 - **Verification**: `test_lang_asm` (14856 checks), `test_lang_omf`, `test_lang_obj`,
+  `test_directives`, and `masm_pp_e2e` passed in both Debug and Release.
+
+
+## 2026-12-15 MASM Stage 4: HLL control flow, OPTION switches, and ML64 SEH (TC-366 / ADR-0237)
+
+- **Scope**: `src/lang_asm_masm_hll.c` (new), `src/lang_asm_masm_proc.c`, `src/lang_asm_directive.c`,
+  `src/lang_asm_internal.h`, `src/lang_asm_symbol.c`, `src/lang_asm_output.c`, `src/lang_asm.c`,
+  `src/CMakeLists.txt`, `tests/unit/test_lang_asm.c`.
+- **Behaviour**: Implemented `.IF`/`.ELSEIF`/`.ELSE`/`.ENDIF`, `.WHILE`/`.ENDW`, `.REPEAT`/
+  `.UNTIL`/`.UNTILCXZ`, `.BREAK`/`.CONTINUE`; `OPTION CASEMAP`/`DOTNAME`/`EXPR16`/`EXPR32`/`PROC`;
+  and ML64 `PROC FRAME` with `.PUSHREG`/`.ALLOCSTACK`/`.ENDPROLOG` emitting `.pdata`/`.xdata` in
+  `win64`.
+- **Verification**: `test_lang_asm` (14867 checks), `test_lang_omf`, `test_lang_obj`,
   `test_directives`, and `masm_pp_e2e` passed in both Debug and Release.

@@ -248,6 +248,10 @@ typedef struct {
     int masm_radix;           /* .RADIX default base (2..16, default 10) */
     bool masm_dosseg;         /* .DOSSEG ordering flag */
     const char *masm_entry;   /* END <entry> symbol if provided */
+    int masm_casemap;         /* OPTION CASEMAP: 0=ALL, 1=NONE, 2=NOTPUBLIC */
+    bool masm_dotname;        /* OPTION DOTNAME */
+    bool masm_expr32;         /* OPTION EXPR32 */
+    int masm_proc_vis;        /* OPTION PROC: 0=PUBLIC, 1=PRIVATE, 2=EXPORT */
     int compat_asm86;         /* 非 0：后端编码兼容（ADR-0162 D3），与
                                * asm86 正交；目前影响 reg,reg 方向位。 */
     int bin_gap_fill;         /* bin/ROM 输出里段内 `org` 空洞的填充字节：
@@ -374,7 +378,21 @@ typedef struct {
         size_t n_vars, cap_vars;
         int64_t param_bytes;
         int64_t local_bytes;
+        bool is_seh_frame;
+        bool seh_prolog_done;
+        uint8_t seh_codes[64];
+        size_t n_seh_codes;
     } masm_frame;
+    struct MasmHllFrame {
+        int kind; /* 0=IF, 1=WHILE, 2=REPEAT */
+        const char *lbl_start;
+        const char *lbl_next;
+        const char *lbl_cont;
+        const char *lbl_end;
+        bool seen_else;
+    } masm_hll[32];
+    int n_masm_hll;
+    int masm_hll_id;
     struct MasmProto {
         const char *name;
         int far;
@@ -1079,6 +1097,12 @@ void masm_emit_raw(Asm *a, const uint8_t *buf, size_t len);
 bool decl_add(Asm *a, const LangTok *t, bool is_global);
 bool asm_group(Asm *a, const LangIrStmt *s, size_t body);
 
+/* ---- MASM Stage 4: HLL, OPTION, SEH (ADR-0237 / TC-366) ---- */
+typedef struct MasmHllFrame MasmHllFrame;
+bool masm_hll_stmt(Asm *a, const LangIrStmt *s, size_t body, bool *handled);
+bool masm_option_stmt(Asm *a, const LangIrStmt *s, size_t body);
+bool masm_seh_stmt(Asm *a, const LangIrStmt *s, size_t body, bool *handled);
+
 /* ---- lang_asm_directive.c ---- */
 bool cpu_has(const Asm *a, CpuFeat feat);
 bool width_needs_i386(const Asm *a, int width);
@@ -1111,6 +1135,12 @@ void asm_finalize_obj(Asm *a, LangObj *obj);
 
 /* NASM `group` 声明（ADR-0223 D9）：只在 nasm + OMF 下有效。 */
 bool asm_group(Asm *a, const LangIrStmt *s, size_t body);
+
+/* ---- MASM Stage 4: HLL, OPTION, SEH (ADR-0237 / TC-366) ---- */
+typedef struct MasmHllFrame MasmHllFrame;
+bool masm_hll_stmt(Asm *a, const LangIrStmt *s, size_t body, bool *handled);
+bool masm_option_stmt(Asm *a, const LangIrStmt *s, size_t body);
+bool masm_seh_stmt(Asm *a, const LangIrStmt *s, size_t body, bool *handled);
 int asm_group_find(const Asm *a, const char *name);
 int asm_group_of_sec(const Asm *a, int sec);
 

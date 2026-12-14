@@ -148,7 +148,8 @@ bool asm_name_eq(const Asm *a, const char *x, const char *y) {
     if (!x || !y) {
         return false;
     }
-    return a->asm86 ? strcasecmp(x, y) == 0 : strcmp(x, y) == 0;
+    bool ci = a->asm86 && !(a->masm && a->masm_casemap == 1);
+    return ci ? strcasecmp(x, y) == 0 : strcmp(x, y) == 0;
 }
 
 /* 按方言查找符号：asm86/masm 先精确命中，未命中再做大小写折叠扫描；

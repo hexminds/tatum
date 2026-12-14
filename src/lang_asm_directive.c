@@ -1667,7 +1667,7 @@ static bool masm_reject_word(const char *w) {
     static const char *const words[] = {"macro",   "endm",  "rept",   "repeat", "irp",    "irpc",
                                         "while",   "if",    "ife",    "ifdef",  "ifndef", "ifb",
                                         "ifnb",    "ifidn", "ifidni", "else",   "elseif", "endif",
-                                        "include", "ddq",   "option", NULL};
+                                        "include", "ddq",   NULL};
     for (size_t i = 0; words[i]; i++) {
         if (strcasecmp(w, words[i]) == 0) {
             return true;
@@ -2449,7 +2449,20 @@ bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled) {
         if (strcasecmp(w, "even") == 0) {
             return masm_even(a);
         }
+        if (strcasecmp(w, "option") == 0) {
+            return masm_option_stmt(a, s, body);
+        }
         if (w[0] == '.') {
+            bool hll_handled = false;
+            bool hll_ok = masm_hll_stmt(a, s, body, &hll_handled);
+            if (hll_handled) {
+                return hll_ok;
+            }
+            bool seh_handled = false;
+            bool seh_ok = masm_seh_stmt(a, s, body, &seh_handled);
+            if (seh_handled) {
+                return seh_ok;
+            }
             diag_error_c_at("AS282", a->file, h->line, h->col, "unsupported MASM construct '%s'",
                             w);
             return false;

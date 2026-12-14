@@ -29,6 +29,7 @@ add_library(tatum_core STATIC
     lang_asm_symbol.c
     lang_asm_directive.c
     lang_asm_masm_proc.c
+    lang_asm_masm_hll.c
     lang_asm_output.c
     lang_disasm.c
     lang_disasm_decode.c

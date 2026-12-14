@@ -21964,8 +21964,6 @@ static void run_tests(void) {
         /* TC-326：`.FARDATA?` 与语句头保留字的诊断归口（ADR-0231 D2）。 */
         asm_fail_msg_opt(".model small\n.fardata?\nbuf db 1\n", &mo,
                          ".FARDATA?");
-        asm_fail_msg_opt("OPTION CASEMAP:NONE\n", &mo,
-                         "unsupported MASM construct");
         asm_fail_msg_opt("ENDIF\n", &mo, "unsupported MASM construct");
 
         /* TC-327：`name = expr` 可重定义数值等价（ADR-0231 D2）。 */
@@ -22544,6 +22542,69 @@ static void run_tests(void) {
             sbuf_free(&out);
         }
         asm_fail_msg_opt(".radix 20\n", &mo, "RADIX must be between 2 and 16");
+
+        /* TC-366 / ADR-0237 Stage 4: HLL (.IF/.WHILE/.REPEAT/.BREAK/.CONTINUE),
+         * OPTION switches, and ML64 PROC FRAME / SEH. */
+        {
+            /* .IF ax == 1 / .ELSE / .ENDIF:
+             * cmp ax, 1 (83 F8 01); jne +3 (75 03); nop (90); jmp +1 (EB 01); clc (F8) */
+            const unsigned char want[] = {0x83, 0xF8, 0x01, 0x75, 0x03, 0x90, 0xEB, 0x01, 0xF8};
+            asm_ok_opt(".IF ax == 1\n"
+                       "    nop\n"
+                       ".ELSE\n"
+                       "    clc\n"
+                       ".ENDIF\n",
+                       &mo, want, sizeof want);
+        }
+        {
+            /* .WHILE ax > 0 / .ENDW:
+             * cmp ax, 0 (83 F8 00); jle +3 (7E 03); dec ax (48); jmp -8 (EB F8) */
+            const unsigned char want[] = {0x83, 0xF8, 0x00, 0x7E, 0x03, 0x48, 0xEB, 0xF8};
+            asm_ok_opt(".WHILE ax > 0\n"
+                       "    dec ax\n"
+                       ".ENDW\n",
+                       &mo, want, sizeof want);
+        }
+        {
+            /* .REPEAT / .BREAK .IF ZERO? / .UNTIL ax == 5:
+             * inc ax (40); jz +5 (74 05); cmp ax, 5 (83 F8 05); jne -8 (75 F8) */
+            const unsigned char want[] = {0x40, 0x74, 0x05, 0x83, 0xF8, 0x05, 0x75, 0xF8};
+            asm_ok_opt(".REPEAT\n"
+                       "    inc ax\n"
+                       "    .BREAK .IF ZERO?\n"
+                       ".UNTIL ax == 5\n",
+                       &mo, want, sizeof want);
+        }
+        {
+            /* OPTION CASEMAP:NONE makes symbols case-sensitive. */
+            const unsigned char want[] = {0x90, 0x90};
+            asm_ok_opt("OPTION CASEMAP:NONE\nfoo: nop\nFOO: nop\n", &mo, want, sizeof want);
+        }
+        {
+            /* ML64 PROC FRAME + SEH unwind directives in win64 COFF. */
+            LangAsmOptions m64 = {0};
+            m64.masm = 1;
+            m64.format = LANG_FMT_WIN64;
+            SBuf out;
+            const char *src64 =
+                ".code\n"
+                "f PROC FRAME\n"
+                "    push rbp\n"
+                "    .PUSHREG rbp\n"
+                "    sub rsp, 32\n"
+                "    .ALLOCSTACK 32\n"
+                "    .ENDPROLOG\n"
+                "    add rsp, 32\n"
+                "    pop rbp\n"
+                "    ret\n"
+                "f ENDP\n"
+                "END\n";
+            bool ok64 = asm_src_opt(src64, &m64, &out);
+            CHECK(ok64);
+            CHECK(out.len > 0);
+            sbuf_free(&out);
+        }
+        asm_fail_msg_opt(".ENDIF\n", &mo, ".ENDIF without .IF");
     }
 
     /* TC-228 / ADR-0168：空数据声明、空 org 与独立 o16/o32 前缀。

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.437
+version: 0.438
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-12
@@ -7684,4 +7684,16 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   64 位 ML64 支持无 `.MODEL` 简化段；新增 `GROUP`/`.STARTUP`/`.EXIT`/`.DOSSEG`/`.RADIX` 与
   `PUBLIC`/`EXTERN`/`EXTRN`/`EXTERNDEF` 目标文件符号表登记（`-f omf`/`win32`/`win64`）。
 - **验证**：`test_lang_asm`（14856 检查）、`test_lang_omf`、`test_lang_obj`、`test_directives` 与
+  `masm_pp_e2e` 在 Debug 与 Release 下全部通过。
+
+
+## 2026-12-15 MASM 第四阶段：HLL 控制流、OPTION 开关与 ML64 SEH（TC-366 / ADR-0237）
+
+- **范围**：`src/lang_asm_masm_hll.c`（新增）、`src/lang_asm_masm_proc.c`、`src/lang_asm_directive.c`、
+  `src/lang_asm_internal.h`、`src/lang_asm_symbol.c`、`src/lang_asm_output.c`、`src/lang_asm.c`、
+  `src/CMakeLists.txt`、`tests/unit/test_lang_asm.c`。
+- **行为**：实现 `.IF`/`.ELSEIF`/`.ELSE`/`.ENDIF`、`.WHILE`/`.ENDW`、`.REPEAT`/`.UNTIL`/`.UNTILCXZ`、
+  `.BREAK`/`.CONTINUE`；`OPTION CASEMAP`/`DOTNAME`/`EXPR16`/`EXPR32`/`PROC`；以及 ML64 `PROC FRAME`
+  与 `.PUSHREG`/`.ALLOCSTACK`/`.ENDPROLOG`（`win64` 生成 `.pdata`/`.xdata`）。
+- **验证**：`test_lang_asm`（14867 检查）、`test_lang_omf`、`test_lang_obj`、`test_directives` 与
   `masm_pp_e2e` 在 Debug 与 Release 下全部通过。

@@ -682,6 +682,8 @@ static bool asm_pass(Asm *a, const LangIr *ir) {
     a->masm_frame.prologue_emitted = false;
     a->masm_frame.n_vars = 0;
     a->masm_frame.n_uses = 0;
+    a->n_masm_hll = 0;
+    a->masm_hll_id = 0;
     return true;
 }
 

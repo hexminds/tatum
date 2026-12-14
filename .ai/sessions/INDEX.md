@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 358 份：当前 187 份，归档 171 份。
+> 收录 359 份：当前 188 份，归档 171 份。
 
-### 2026-12（187 份）
+### 2026-12（188 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-15 | `SESSION-20261215-08` | MASM Stage 4 HLL, OPTION, and ML64 SEH | [SESSION-20261215-08.md](SESSION-20261215-08.md) |
 | 2026-12-15 | `SESSION-20261215-07` | MASM B6 segment models, startup directives, and object output | [SESSION-20261215-07.md](SESSION-20261215-07.md) |
 | 2026-12-15 | `SESSION-20261215-06` | MASM B5 procedure model and bilingual doc sync | [SESSION-20261215-06.md](SESSION-20261215-06.md) |
 | 2026-12-15 | `SESSION-20261215-05` | zh-Hans ADR index titles restored to Chinese | [SESSION-20261215-05.md](SESSION-20261215-05.md) |

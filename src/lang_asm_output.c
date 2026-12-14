@@ -56,6 +56,12 @@ void asm_init(Asm *a, const char *file, LangPool *pool, int *branch_near, bool *
     a->masm_radix = 10;
     a->masm_dosseg = false;
     a->masm_entry = NULL;
+    a->masm_casemap = 0;
+    a->masm_dotname = false;
+    a->masm_expr32 = false;
+    a->masm_proc_vis = 0;
+    a->n_masm_hll = 0;
+    a->masm_hll_id = 0;
     a->masm_types = NULL; /* TC-331：类型注册表，同上不 memset 需逐个置初值 */
     a->n_masm_types = 0;
     a->cap_masm_types = 0;
