@@ -1,221 +1,221 @@
 ---
-title: `push imm` 的显式操作数尺寸（word/dword/qword）
+title: `push imm` explicit operand size (word/dword/qword)
 adr_id: ADR-0214
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
-# ADR-0214 `push imm` 的显式操作数尺寸（word/dword/qword）
+# ADR-0214 `push imm` explicit operand size (word/dword/qword)
 
-- **状态**：Accepted（2026-12-10 用户确认，开工 TC-302）
-- **日期**：2026-12-10
-- **影响范围**：`tools/insns.dat`（两条 `push imm` 行加 `STK`）、
-  `tools/gen_insn_tables.py`（`STK` 旗标）、`src/lang_insn_tables.h`
-  （重生成）、`src/lang_asm_encode.c`（`insn_imm_selectable()` 与
-  `emit_gpr_form()`）、`src/diag_codes.def`（新增 `AS281`）及生成的
-  `src/diag_codes_table.h` / `docs/diagnostics.md`、`tests/`、`docs/`
-- **相关**：ADR-0025 D2/D3（`iz` 与 `ibs` 的既有口径）、ADR-0074 D3
-  （`decl_w` 的语义）、ADR-0181 D6（本缺口的登记处）、ADR-0213 §6
-  （`0x66` 缺口修掉后把 `bits 16` 的 `push dword` 纳入矩阵）、
+- **Status**: Accepted (2026-12-10, the user confirmed and started TC-302)
+- **Date**: 2026-12-10
+- **Impact**: `tools/insns.dat` (the two `push imm` rows gain `STK`),
+  `tools/gen_insn_tables.py` (the `STK` flag), `src/lang_insn_tables.h`
+  (regenerated), `src/lang_asm_encode.c` (`insn_imm_selectable()` and
+  `emit_gpr_form()`), `src/diag_codes.def` (new `AS281`) and the generated
+  `src/diag_codes_table.h` / `docs/diagnostics.md`, `tests/`, `docs/`
+- **Related**: ADR-0025 D2/D3 (`iz` and `ibs` policy), ADR-0074 D3
+  (the meaning of `decl_w`), ADR-0181 D6 (where this gap was registered), ADR-0213 §6
+  (add `bits 16` `push dword` to the matrix once the `0x66` gap is fixed),
   INV-01/02/03/07
 
-## 1. 背景与问题
+## 1. Background and problem
 
-`push imm` 当前只有两条立即数形式：
+`push imm` has only two immediate forms today:
 
 ```
 push imm  GPR.R2OK.NONE:6A/n+ibs  i80186
 push imm  GPR.R2OK.NONE:68/n+iz   i80186
 ```
 
-`iz` 的宽度由**模式默认**决定（bits 16 → 2 字节，bits 32/64 → 4 字节），
-而 NASM 的宽度声明（`push word/dword/qword <imm>`，解析为 `decl_w`）
-只被当成「立即数字段宽度」参与形式过滤。结果有三类偏差：
+`iz`'s width is decided by the **mode default** (bits 16 → 2 bytes, bits 32/64 → 4 bytes), while
+NASM's width declaration (`push word/dword/qword <imm>`, parsed as `decl_w`) only joins form
+filtering as "immediate field width". That leaves three kinds of deviation:
 
-1. **该发 `0x66` 不发**：`bits 16` 的 `push dword 1` 应为 `66 6A 01`，
-   当前是 `6A 01`；`bits 32`/`bits 64` 的 `push word 1` 应为 `66 6A 01`，
-   当前也是 `6A 01`。
-2. **该收却拒**：`bits 16` 的 `push word 0x1234`（`iz` 字段宽 2 = 声明宽 2，
-   本应命中）、`bits 32`/`bits 64` 的 `push word 0x1234`
-   （应为 `66 68 34 12`）都落成 `AS105`/`AS023`。
-3. **该拒却收**：`bits 16`/`bits 32` 的 `push qword 1` 当前静默编成
-   `6A 01`（长模式以外没有 64 位栈操作数）；`bits 64` 的 `push dword 5`
-   当前静默编成 `6A 05`（长模式没有 32 位栈操作数，按 qword 推出去了）。
+1. **Missing `0x66`**: `push dword 1` at `bits 16` should be `66 6A 01` and is `6A 01`;
+   `push word 1` at `bits 32`/`bits 64` should be `66 6A 01`, and here too
+   the current output is `6A 01`.
+2. **Should be accepted but is rejected**: `push word 0x1234` at `bits 16` (an `iz` field of 2 =
+   the declared width 2, so it should match) and `push word 0x1234` at `bits 32`/`bits 64`
+   (should be `66 68 34 12`) both land on `AS105`/`AS023`.
+3. **Should be rejected but is accepted**: `push qword 1` at `bits 16`/`bits 32` silently encodes
+   as `6A 01` (no 64-bit stack operand outside long mode); `push dword 5` at `bits 64` silently
+   encodes as `6A 05` (long mode has no 32-bit stack operand, so it was reasoned out as qword).
 
-根因是同一个：**对 `push imm` 来说，宽度声明指的是操作数尺寸（栈槽大小），
-不是立即数字段宽度**。`word` 的操作数是 2 字节、字段 `iw`；`dword` 的操作数
-是 4 字节、字段 `id`；`qword` 的操作数是 8 字节，但 `68` 只有 imm32 字段
-（按 32 位符号扩展写入）。
+The root cause is one thing: **for `push imm` the width declaration means the operand
+size (stack-slot size), not the immediate field width**. A `word` operand is 2 bytes with
+an `iw` field; a `dword` operand is 4 bytes with an `id` field; a `qword` operand is 8 bytes,
+but `68` only has an imm32 field (written sign-extended from 32 bits).
 
-## 2. 取证（NASM 3.02，`-f bin`，2026-12-10）
+## 2. Evidence (NASM 3.02, `-f bin`, 2026-12-10)
 
-探针 `temp/pushprobe/probe*.py`（stdlib，直接对比 `nasm` 与
-`build/bin/Debug/tatum.exe --syntax nasm` 的 hex）。下表左列是 NASM，
-右列是本 ADR 之前 tatum 的行为。
+Probe `temp/pushprobe/probe*.py` (stdlib; compares `nasm` against
+`build/bin/Debug/tatum.exe --syntax nasm` hex directly). The left column below is NASM, the
+right column is tatum's behaviour before this ADR.
 
 ### 2.1 `bits 16`
 
-| 源码 | NASM | tatum（现状） |
+| Source | NASM | tatum (status quo) |
 | --- | --- | --- |
 | `push word 0x1234` | `68 34 12` | `AS105` |
 | `push word 0x8000` | `68 00 80` | `AS105` |
-| `push dword 1` | `66 6A 01` | `6A 01`（缺 `66`） |
-| `push dword -1` | `66 6A FF` | `6A FF`（缺 `66`） |
+| `push dword 1` | `66 6A 01` | `6A 01` (missing `66`) |
+| `push dword -1` | `66 6A FF` | `6A FF` (missing `66`) |
 | `push dword 0xFFFFFFFF` | `66 6A FF` | `AS023` |
 | `push dword 0x12345678` | `66 68 78 56 34 12` | `AS023` |
 | `push dword 0x80000000` | `66 68 00 00 00 80` | `AS023` |
-| `push qword 1` | 报错（16 位模式不支持） | `6A 01`（静默接受） |
+| `push qword 1` | error (not supported in 16-bit mode) | `6A 01` (silently accepted) |
 
 ### 2.2 `bits 32`
 
-| 源码 | NASM | tatum（现状） |
+| Source | NASM | tatum (status quo) |
 | --- | --- | --- |
-| `push word 1` / `push word -1` | `66 6A 01` / `66 6A FF` | `6A 01` / `6A FF`（缺 `66`） |
+| `push word 1` / `push word -1` | `66 6A 01` / `66 6A FF` | `6A 01` / `6A FF` (missing `66`) |
 | `push word 0x1234` | `66 68 34 12` | `AS105` |
 | `push word 0xFFFF` | `66 6A FF` | `AS105` |
 | `push word 0x8000` | `66 68 00 80` | `AS105` |
-| `push word 0x12345678` | `66 68 78 56`（截断） | `AS105` |
-| `push qword 1` | 报错（32 位模式不支持） | `6A 01`（静默接受） |
+| `push word 0x12345678` | `66 68 78 56` (truncated) | `AS105` |
+| `push qword 1` | error (not supported in 32-bit mode) | `6A 01` (silently accepted) |
 
 ### 2.3 `bits 64`
 
-| 源码 | NASM | tatum（现状） |
+| Source | NASM | tatum (status quo) |
 | --- | --- | --- |
-| `push word 1` | `66 6A 01` | `6A 01`（缺 `66`） |
+| `push word 1` | `66 6A 01` | `6A 01` (missing `66`) |
 | `push word 0x1234` | `66 68 34 12` | `AS105` |
-| `push word 0x12345678` | `66 68 78 56`（截断） | `AS105` |
-| `push dword 5` | 报错（32 位操作数尺寸非法） | `6A 05`（静默接受） |
-| `push dword 0x7fffffff` | `68 FF FF FF 7F` | 同左 |
-| `push dword 0x80000000` | `68 00 00 00 80`（带越界警告） | 同左 |
-| `push qword 1` | `6A 01` | 同左 |
+| `push word 0x12345678` | `66 68 78 56` (truncated) | `AS105` |
+| `push dword 5` | error (illegal 32-bit operand size) | `6A 05` (silently accepted) |
+| `push dword 0x7fffffff` | `68 FF FF FF 7F` | same |
+| `push dword 0x80000000` | `68 00 00 00 80` (with out-of-range warning) | same |
+| `push qword 1` | `6A 01` | same |
 | `push qword 0x1234` | `68 34 12 00 00` | `AS105` |
 | `push qword 0xFFFF` | `68 FF FF 00 00` | `AS105` |
-| `push qword 0xFFFFFFFF` | `6A FF` | 同左 |
-| `push qword 0xFFFFFF80` | `6A 80` | 同左 |
-| `push qword 0x100000000` | `6A 00`（截断） | `AS023`（既有严格口径） |
+| `push qword 0xFFFFFFFF` | `6A FF` | same |
+| `push qword 0xFFFFFF80` | `6A 80` | same |
+| `push qword 0x100000000` | `6A 00` (truncated) | `AS023` (existing strict policy) |
 
-**NASM 自身的矛盾**：`bits 64` 下 `push dword 5` 报「instruction not valid
-with 32-bit operand size」，但 `push dword 0x7fffffff` / `push dword sym`
-却接受并编成 `68 id`（后者还带 `signed dword exceeds bounds` 警告）。同一
-声明在「值放得进 imm8」时才报错，说明它把操作数尺寸检查挂在了短形式选择
-之后。这属于 NASM 的缺陷，本仓不复制（登记为 BUG-055）。
+**NASM's own contradiction**: at `bits 64`, `push dword 5` reports "instruction not valid
+with 32-bit operand size", yet `push dword 0x7fffffff` / `push dword sym` are accepted and
+encoded as `68 id` (the latter even warns `signed dword exceeds bounds`). The same
+declaration errors only when "the value fits in imm8", so it hangs the operand-size check
+after short-form selection. That is a NASM defect, not copied here (logged as BUG-055).
 
-## 3. 决策
+## 3. Decision
 
-### D1 宽度声明对 `push imm` 是**操作数尺寸**
+### D1 The width declaration is an **operand size** for `push imm`
 
-| 声明 | 操作数尺寸 | 立即数字段 | bits 16 | bits 32 | bits 64 |
+| Declaration | Operand size | Immediate field | bits 16 | bits 32 | bits 64 |
 | --- | --- | --- | --- | --- | --- |
-| `byte` | 只允许 imm8 字段 | `ibs`（1 字节） | `6A ib` | `6A ib` | `6A ib` |
-| `word` | 2 | `iw`（2 字节） | `68 iw`（无前缀） | `66 68 iw` | `66 68 iw` |
-| `dword` | 4 | `id`（4 字节） | `66 68 id` | `68 id` | 报 `AS281` |
-| `qword` | 8 | `id`（4 字节，符号扩展） | 报 `AS185` | 报 `AS185` | `68 id`（无前缀） |
+| `byte` | only an imm8 field | `ibs` (1 byte) | `6A ib` | `6A ib` | `6A ib` |
+| `word` | 2 | `iw` (2 bytes) | `68 iw` (no prefix) | `66 68 iw` | `66 68 iw` |
+| `dword` | 4 | `id` (4 bytes) | `66 68 id` | `68 id` | reports `AS281` |
+| `qword` | 8 | `id` (4 bytes, sign-extended) | reports `AS185` | reports `AS185` | `68 id` (no prefix) |
 
-`6A` 短形式在任何声明下都优先（值可由 imm8 符号扩展到操作数尺寸时），
-`0x66` 仍由既有 `want_size_prefix()` 按最终操作数宽度发射。`byte` 只看
-`6A`，因为 `68` 没有 1 字节字段。
+`6A` short form wins under every declaration (when the value sign-extends from imm8 to the
+operand size), and `0x66` is still emitted by the existing `want_size_prefix()` from the final
+operand width. `byte` looks only at `6A`, because `68` has no 1-byte field.
 
-### D2 新增 GPR 数据旗标 `STK`
+### D2 New GPR data flag `STK`
 
-两条 `push imm` 行改为：
+The two `push imm` rows become:
 
 ```
 push imm  GPR.R2OK.STK.NONE:6A/n+ibs  i80186
 push imm  GPR.R2OK.STK.NONE:68/n+iz   i80186
 ```
 
-`STK` 的语义由数据行声明：**该形式的立即数宽度声明是操作数尺寸（栈槽），
-按 D1 解析**。编码器只按 `f->stk` 分支，不在 C 里判断助记符或操作码
-（INV-03）。形式数、助记符数、能力键数都不变。
+`STK`'s meaning is declared by the data row: **that form's immediate width declaration is
+the operand size (stack slot), parsed by D1**. The encoder branches only on `f->stk`, never on
+mnemonic or opcode in C (INV-03). Form, mnemonic and capability-key counts are unchanged.
 
-### D3 编码器改动点
+### D3 Encoder changes
 
-- `insn_imm_selectable()`：`f->stk` 且 `imm == iz` 时，`decl_w == 1` 直接
-  挡掉（没有 1 字节的 `68`）；`decl_w == 2` 的候选字段宽为 2，`decl_w == 4/8`
-  为 4。`f->stk` 且 `imm == ibs` 时，值域判据的目标宽度取
-  `decl_w == 1 ? 1 : (decl_w == 2 ? 2 : 4)`（`qword` 也只按 imm32 判，
-  与 NASM 的 `push qword 0xFFFFFFFF` = `6A FF` 一致）。
-- `emit_gpr_form()`：`f->stk` 且给了 `decl_w` 时把 `width` 设为声明值
-  （`decl_w == 8` 设为 4，避免发 `REX.W`；`68` 的字段上限就是 32 位）。
-  `decl_w == 8` 走非 64 位模式报 `AS185`；`bits 64` 且 `decl_w == 4`
-  报新增的 `AS281`。未给声明时保持现状（`iz` 取模式默认、`ibs` 的
-  目标宽度取模式默认）。
-- 值域仍走既有 `check_value`：`iz` 的 `bits` 按最终 `width` 推导
-  （2 → 16，4/8 → 32），超宽常量报 `AS023`，不引入 NASM 的静默截断。
+- `insn_imm_selectable()`: with `f->stk` and `imm == iz`, `decl_w == 1` is blocked outright
+  (no 1-byte `68`); a `decl_w == 2` candidate gets field width 2 and `decl_w == 4/8` get 4.
+  With `f->stk` and `imm == ibs`, the range target width is
+  `decl_w == 1 ? 1 : (decl_w == 2 ? 2 : 4)` (`qword` still judged on imm32, matching
+  NASM's `push qword 0xFFFFFFFF` = `6A FF`).
+- `emit_gpr_form()`: with `f->stk` and a `decl_w`, set `width` to the declared value
+  (`decl_w == 8` becomes 4, avoiding `REX.W`; `68`'s field tops out at 32 bits).
+  `decl_w == 8` reports `AS185` outside 64-bit mode; `bits 64` with `decl_w == 4`
+  reports the new `AS281`. Without a declaration the status quo holds (`iz` takes the mode
+  default, `ibs`' target width takes the mode default).
+- Range checks still go through the existing `check_value`: `iz`'s `bits` come from the final
+  `width` (2 → 16, 4/8 → 32), and an over-wide constant reports `AS023` — no silent NASM truncation.
 
-### D4 `bits 64` 的 `push dword` 一律拒收
+### D4 `push dword` at `bits 64` is always rejected
 
-不复制 NASM「短值报错、长值接受」的不一致行为：长模式没有 32 位栈操作数，
-声明 `dword` 就报 `AS281`，与 SDM 一致。`push dword 0x7fffffff` 这类写法
-在 NASM 能过，本仓改为要求写 `push 0x7fffffff` 或 `push qword 0x7fffffff`；
-矩阵按 `gap:` 登记。
+NASM's "error on short values, accept long ones" inconsistency is not copied: long mode has
+no 32-bit stack operand, so a `dword` declaration reports `AS281`, matching the SDM. Spellings
+like `push dword 0x7fffffff` pass on NASM, but here they must be written `push 0x7fffffff` or
+`push qword 0x7fffffff`; the matrix registers them with `gap:`.
 
-### D5 反汇编与往返不在本批
+### D5 Disassembly and round-trip are out of scope for this batch
 
-`66 6A 01` / `66 68 id` 的反汇编仍输出 `push 0x1`（`66` 由 `width_free`
-路径解析成操作数尺寸，但 tatum 语法没有表达 `push imm` 操作数尺寸的写法：
-`strict word` 只约束字段宽度，而 `iz` 在长模式字段恒为 4）。该往返缺口由
-ADR-0181 D6 登记，修它需要先设计 tatum 语法的尺寸表达，另开 ADR/TC。
-本批只把**汇编字节**与 NASM 对齐。
+Disassembly of `66 6A 01` / `66 68 id` still prints `push 0x1` (`66` is resolved into an
+operand size by the `width_free` path, but tatum's syntax has no way to express a `push imm`
+operand size: `strict word` only constrains the field width, and `iz` is always 4 bytes in
+long-mode fields). That round-trip gap is registered by ADR-0181 D6; fixing it needs a syntax
+design first, as a separate ADR/TC. This batch aligns only the **assembled bytes** with NASM.
 
-**2026-12-10 补**：往返缺口已由 ADR-0215 / TC-303 关闭——默认方言的
-裸宽度前缀对 `push imm` 也是操作数尺寸，`strict word/qword` 在 `iz`
-上放开；反汇编对带 `0x66` 的 `6A/68` 输出尺寸词（必要时叠加 `strict`），
-`66 6A/68` 可逐字节重编。D5 的「不在本批」结论仅适用于 TC-302。
+**Added 2026-12-10**: the round-trip gap is closed by ADR-0215 / TC-303 — the default
+dialect's bare width prefix is an operand size for `push imm` too, and `strict word/qword` are
+opened on `iz`; disassembly prints a size word for `6A/68` carrying `0x66` (with `strict` when
+needed), so `66 6A/68` re-assembles byte for byte. D5's "out of scope" holds for TC-302 only.
 
-### D6 诊断只新增 `AS281`
+### D6 Only `AS281` is added
 
-`AS281`：「该指令在 64 位模式下不支持 32 位操作数尺寸」。其余沿用
-`AS185`（该模式下不能用 64 位操作数）、`AS023`（值域）、`AS232`
-（没有与该位宽匹配的立即数形式，如 `push byte 0x1234`）。
+`AS281`: "this instruction does not support a 32-bit operand size in 64-bit mode". The rest
+reuse `AS185` (64-bit operand unusable in this mode), `AS023` (range) and `AS232` (no immediate
+form matches the width, e.g. `push byte 0x1234`).
 
-## 4. 备选方案与否决理由
+## 4. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 在 C 里按 `strcasecmp(d->mn, "push")` 特判 | 违反 INV-03；把指令语义写死在编码器里，后续同类形式无法复用。 |
-| 恢复 `B16`/`B32`/`B64` 三行 `iw`/`id`/`is` | ADR-0025 D3 已否决：同签名同操作数的多行被判歧义；且 `is` 是有符号 32 位，`push 0x80000000` 会错。 |
-| `qword` 直接把 `width` 设成 8 | `build_rex()` 会为 `width == 8 && !d64` 发 `REX.W`，`push qword 1` 变成 `48 6A 01`，与 NASM/硬件都不符。 |
-| 复制 NASM 的 `dword`-in-64 行为 | NASM 自身按值域在「报错/接受」间摇摆（BUG-055），不是可辩护的语义。 |
-| 本批连同反汇编渲染一起做 | tatum 语法尚无 `push imm` 操作数尺寸写法，需要新的语法决策；混入会让汇编字节的失败层无法定位。 |
-| 用 `strict word` 表达 `0x66` | `strict` 按契约只约束立即数字段宽度；`iz` 在 64 位字段恒 4，`strict word` 仍会落空。 |
+| Special-case in C on `strcasecmp(d->mn, "push")` | Violates INV-03; it hard-codes instruction semantics in the encoder, so later forms cannot reuse it. |
+| Restore the `B16`/`B32`/`B64` `iw`/`id`/`is` rows | ADR-0025 D3 already rejected it: rows sharing a signature and operand are ambiguous; and `is` is signed 32-bit, so `push 0x80000000` would go wrong. |
+| Set `width` to 8 directly for `qword` | `build_rex()` emits `REX.W` for `width == 8 && !d64`, turning `push qword 1` into `48 6A 01`, which matches neither NASM nor the hardware. |
+| Copy NASM's `dword`-in-64 behaviour | NASM itself vacillates between error and acceptance by value range (BUG-055), which is not a defensible semantics. |
+| Do disassembly rendering in this batch too | tatum's syntax has no `push imm` operand-size spelling yet, which needs a new syntax decision; mixing it in would leave the assembly-byte failures untraceable. |
+| Use `strict word` to express `0x66` | By contract `strict` only constrains the immediate field width; `iz` is always 4 bytes in 64-bit fields, so `strict word` still misses. |
 
-## 5. 后果
+## 5. Consequences
 
-**正面**
+**Positive**
 
-- `bits 16` 的 `push dword <imm>`、`bits 32`/`bits 64` 的 `push word <imm>`
-  三个模式的字节与 NASM 一致，`0x66` 缺口关闭。
-- `push word 0x1234` 不再误报 `AS105`；`push qword` 在 16/32 位、
-  `push dword` 在 64 位不再静默编成别的尺寸。
-- `STK` 是数据旗标，两条数据行即可表达四种声明；生成表只多一个字段。
+- `push dword <imm>` at `bits 16` and `push word <imm>` at `bits 32`/`bits 64` now match NASM
+  byte for byte, closing the `0x66` gap.
+- `push word 0x1234` no longer misreports `AS105`; `push qword` in 16/32-bit mode and
+  `push dword` in 64-bit mode no longer silently encode as another size.
+- `STK` is a data flag, so two data rows express four declarations; the generated table grows by one field.
 
-**负面**
+**Negative**
 
-- `push dword` 在 `bits 64` 从「静默接受」改为 `AS281`；依赖旧行为的源码
-  会开始报错（这是修正，不是兼容性承诺）。
-- 矩阵新增的 `push dword 0x7fffffff`（bits 64）等条目以 `gap:` 登记，
-  与 NASM 的缺陷行为保持可见差异。
-- `InsnForm` 增加 `stk` 字段，生成表 diff 扩大；反汇编不消费它。
+- `push dword` at `bits 64` moves from "silently accepted" to `AS281`; sources relying on the
+  old behaviour start erroring (this is a fix, not a compatibility promise).
+- New matrix entries such as `push dword 0x7fffffff` (bits 64) are registered with `gap:`,
+  keeping the difference from NASM's defect visible.
+- `InsnForm` gains a `stk` field, widening the generated-table diff; disassembly does not consume it.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- SDM 后续版本改变长模式 `PUSH imm` 的操作数尺寸规则（届时应同时改
-  D1/D4 与 `AS281`）。
-- NASM 修复 BUG-055 后按新行为重跑 `temp/pushprobe/probe*.py`，把矩阵里
-  的 `gap:` 标签逐条重判。
-- tatum 语法新增 `push imm` 操作数尺寸表达（届时按 D5 补反汇编与往返）。
-- `STK` 被第二条指令复用时，重新审视「宽度声明 = 操作数尺寸」是否仍成立。
+- A later SDM revision changes long-mode `PUSH imm` operand-size rules (then D1/D4 and `AS281`
+  change together).
+- After NASM fixes BUG-055, rerun `temp/pushprobe/probe*.py` and re-judge every `gap:` label
+  in the matrix.
+- tatum's syntax gains a `push imm` operand-size spelling (then add disassembly and round-trip per D5).
+- `STK` gets reused by a second instruction: revisit whether "width declaration = operand size" holds.
 
-## 7. 依据
+## 7. Grounds
 
-- 现状与数据行：`tools/insns.dat` 第 2510–2544 行、ADR-0025 D3、
-  ADR-0184 D4（`R2OK` 的加挂方式）。
-- `decl_w` 语义：`src/lang_asm_parse.c`（NASM 方言的宽度声明）、
-  ADR-0074 D3。
-- 取证：NASM 3.02 `-f bin` 实测，探针 `temp/pushprobe/probe*.py`；
-  NASM 自身矛盾登记为 BUG-055。
-- 既有登记：ADR-0181 D6、ADR-0213 §5/§6、ADR-0074 §4.2。
+- Status quo and data rows: `tools/insns.dat` lines 2510–2544, ADR-0025 D3,
+  ADR-0184 D4 (how `R2OK` is attached).
+- `decl_w` semantics: `src/lang_asm_parse.c` (NASM dialect width declarations),
+  ADR-0074 D3.
+- Evidence: NASM 3.02 `-f bin` measurement, probe `temp/pushprobe/probe*.py`;
+  NASM's own contradiction is logged as BUG-055.
+- Existing registrations: ADR-0181 D6, ADR-0213 §5/§6, ADR-0074 §4.2.

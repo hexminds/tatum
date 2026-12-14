@@ -1,130 +1,130 @@
 ---
-title: 引入 tatum-link 链接器（L3）
+title: Introduce the tatum-link linker (L3)
 adr_id: ADR-0219
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0219 引入 `tatum-link` 链接器（L3）
+# ADR-0219 Introduce the `tatum-link` linker (L3)
 
-- **状态**：Accepted（2026-12-10 用户确定交付形态、输出位宽 16/32/64 与
-  「接入系统库与动态链接」范围，首批选 Windows PE64，并确认按本 ADR 开工）。
-- **影响范围**：宪章 §3 非目标、构建与产物、CLI 契约（仅新工具）、诊断码、
-  模块分层、需求与追踪、验证矩阵。
-- **前置**：ADR-0045（win64 COFF）、ADR-0047（macho64）、ADR-0048（32 位
-  目标文件）、ADR-0056（诊断码）。
+- **Status**: Accepted (2026-12-10, the user fixed the delivery shape, the 16/32/64-bit output
+  widths and the "system libraries plus dynamic linking" scope, with Windows PE64 first).
+- **Impact**: charter §3 non-goals, build and artifacts, CLI contract (the new tool only),
+  diagnostic codes, module layering, requirements and traceability, the verification matrix.
+- **Prerequisites**: ADR-0045 (win64 COFF), ADR-0047 (macho64), ADR-0048 (32-bit object
+  files), ADR-0056 (diagnostic codes).
 
-## 1. 背景
+## 1. Background
 
-宪章 §3 第 2 条把「不做链接器与加载器」列为 Non-goal，现状只产出目标文件
-（ELF64/ELF32、COFF AMD64/i386、Mach-O 64/32），可执行文件交给系统链接器。
-用户 2026-12-10 明确要求提供自有链接器，支持 Windows / Linux / macOS，
-覆盖 16/32/64 位，并接入系统库与动态链接。
+Charter §3 item 2 lists "no linker or loader" as a non-goal, and today only object files are
+produced (ELF64/ELF32, COFF AMD64/i386, Mach-O 64/32), leaving executables to the system linker.
+On 2026-12-10 the user asked explicitly for a linker of our own, covering Windows / Linux / macOS
+and 16/32/64-bit, with system libraries and dynamic linking.
 
-当前还有一处能力缺口：仓库没有 16 位可重定位目标格式，16 位只有 `-f bin`
-成品（COM 布局由用户显式 `ORG` 决定）。因此 16 位链接必须先补目标格式。
+There is also a capability gap: the repository has no 16-bit relocatable object format, and 16-bit
+work only produces `-f bin` artifacts (COM layout from the user's explicit `ORG`), so 16-bit linking must first add one.
 
-## 2. 决策
+## 2. Decision
 
-### D1 交付形态
+### D1 Delivery shape
 
-- 新增独立可执行文件 `tatum-link`，与 `tatum`、`tatum-dbg` 同一 CMake 树，
-  链接 `tatum_core`，只依赖 C11 标准库（INV-05）。
-- `tatum` 与 `tatum-dbg` 的 CLI、产物与行为零变化；`tatum-link` 使用独立
-  选项表，复用 `src/opts.c` 的 GNU 风格解析器。
-- 不接受把链接器做成 `tatum` 子命令：那会改变既有 CLI 契约，也不利于
-  分阶段验证。
+- a new standalone executable `tatum-link`, in the same CMake tree as `tatum` and `tatum-dbg`,
+  linking `tatum_core` and depending only on the C11 standard library (INV-05).
+- `tatum` and `tatum-dbg` keep identical CLI, artifacts and behaviour; `tatum-link` uses its own
+  option table and reuses the GNU-style parser in `src/opts.c`.
+- making the linker a `tatum` subcommand is not accepted: it would change the existing CLI
+  contract and hurt staged verification.
 
-### D2 输入
+### D2 Input
 
-- 接受本汇编器产出的 `win64`/`win32` COFF、`elf64`/`elf32` ET_REL、
-  `macho64`/`macho32` 目标文件，以及 ABI 兼容的同类目标文件。
-- 每个阶段只接受该阶段对应的格式；跨格式混链直接报错，不做猜测转换。
-- 16 位输入来自后续 ADR 新增的 16 位目标格式（OMF 或 16 位 COFF），
-  在该格式落地前不提供 16 位链接。
+- accept the `win64`/`win32` COFF, `elf64`/`elf32` ET_REL and
+  `macho64`/`macho32` objects this assembler produces, plus ABI-compatible objects of the same kind.
+- each stage accepts only its own formats; mixing formats in one link is an error, with no guessed conversion.
+- 16-bit input comes from a later ADR's 16-bit object format (OMF or 16-bit COFF), and 16-bit
+  linking is unavailable until that format lands.
 
-### D3 输出
+### D3 Output
 
-- 可执行文件：PE32+（Windows x86-64）、ELF64（Linux x86-64）、
-  Mach-O 64（macOS x86-64）；后续补 PE32、ELF32、Mach-O 32；
-  16 位在目标格式落地后输出 MZ EXE 与 `.COM`。
-- 不产出共享库、导入库或静态库；不写调试信息（DWARF / CodeView / PDB）；
-  不做增量链接、LTO 或链接时优化。
+- executables: PE32+ (Windows x86-64), ELF64 (Linux x86-64),
+  Mach-O 64 (macOS x86-64); PE32, ELF32 and Mach-O 32 follow later;
+  16-bit emits MZ EXE and `.COM` once the object format lands.
+- no shared, import or static libraries; no debug info (DWARF / CodeView / PDB);
+  no incremental linking, LTO or link-time optimisation.
 
-### D4 链接能力
+### D4 Linking capability
 
-- 符号解析：全局/局部、弱符号、重复定义检测、未定义符号检测；语义沿用
-  各目标格式的绑定与可见性。
-- 动态链接：从 DLL / `.so` / `.dylib` 的导出表按名字解析未定义符号，
-  生成 IAT / PLT / stub 与相应重定位。PE 侧需跟随导出转发
-  （`DLL.Function`，如 `kernel32` → `KernelBase`），并设递归深度上限；
-  延迟加载与按序号导入后续评估。
-- 库搜索：命令行 `-L` 优先，其次平台默认目录（Windows
-  `%SystemRoot%\System32`，Linux 与 macOS 的系统库路径）。
-- 静态链接：同格式目标文件直接合并；归档库（`.a` / `.lib`）按需解析，
-  列为后续批次。
-- 入口由 `-e` 指定；不提供 CRT，不自动调用初始化函数或全局构造。
+- symbol resolution: global/local, weak symbols, duplicate-definition detection, undefined-symbol
+  detection; semantics follow each format's binding and visibility.
+- dynamic linking: resolve undefined symbols by name from the DLL / `.so` / `.dylib` export tables,
+  generating IAT / PLT / stub and the matching relocations. The PE side follows export forwarding
+  (`DLL.Function`, e.g. `kernel32` → `KernelBase`) with a recursion depth limit;
+  delay loading and ordinal imports are evaluated later.
+- library search: the command-line `-L` first, then the platform defaults (Windows
+  `%SystemRoot%\System32`, the system library paths on Linux and macOS).
+- static linking: same-format objects merge directly; archive libraries (`.a` / `.lib`) are
+  resolved on demand and scheduled for a later batch.
+- the entry point comes from `-e`; no CRT, no automatic init functions or global constructors.
 
-### D5 分阶段
+### D5 Stages
 
-1. **TC-308：Windows PE32+**。COFF AMD64 读入、符号合并、DLL 导出导入、
-   PE32+ 写出；固定基址、无 CRT、无 `.reloc`。
-2. **ELF64（Linux）**。静态链接与 glibc 动态链接（`PT_INTERP`、
-   `.dynamic`、PLT/GOT）。
-3. **Mach-O 64（macOS）**。dyld 绑定信息、stub/GOT、ad-hoc 签名策略。
-4. **32 位三格式**。PE32、ELF32、Mach-O 32。
-5. **16 位**。先新增 16 位目标格式 ADR，再实现 MZ EXE 与 `.COM`。
+1. **TC-308: Windows PE32+**. COFF AMD64 input, symbol merging, DLL export import,
+   PE32+ output; fixed base, no CRT, no `.reloc`.
+2. **ELF64 (Linux)**. Static linking and glibc dynamic linking (`PT_INTERP`,
+   `.dynamic`, PLT/GOT).
+3. **Mach-O 64 (macOS)**. dyld binding info, stub/GOT, ad-hoc signing policy.
+4. **32-bit, three formats**. PE32, ELF32, Mach-O 32.
+5. **16-bit**. Add the 16-bit object-format ADR first, then implement MZ EXE and `.COM`.
 
-每个阶段单独开任务卡，前一阶段的端到端验证通过后才进入下一阶段。
+Each stage gets its own task card, and the next starts only after the previous stage's end-to-end verification passes.
 
-### D6 CLI 与诊断契约
+### D6 CLI and diagnostic contract
 
-- `tatum-link` 退出码：`0` 成功、`1` 链接错误、`2` 用法错误。
-- 诊断走 stderr，格式沿用 `file:line:col: error|warning|note:`；stdout
-  只用于显式请求的信息（如 `--version`），不混入诊断。
-- 新增诊断前缀 `LK`，从 `LK001` 起，不占用既有 `AS/PA/CL/...` 号段；
-  所有码登记进 `diag_codes.def`，纳入 100% 覆盖率门禁；首批使用
-  LK001–LK011。
-- 公共契约只覆盖 `tatum-link` 自身；`tatum` 与 `tatum-dbg` 的 INV-07 契约
-  不受影响。
+- `tatum-link` exit codes: `0` success, `1` link error, `2` usage error.
+- diagnostics go to stderr in the `file:line:col: error|warning|note:` format; stdout
+  carries only explicitly requested information (e.g. `--version`), never diagnostics.
+- a new `LK` diagnostic prefix starting at `LK001`, leaving the existing `AS/PA/CL/...` ranges
+  alone; every code is registered in `diag_codes.def` and covered by the 100% gate; the first
+  batch uses LK001–LK011.
+- the public contract covers `tatum-link` only; `tatum` and `tatum-dbg` keep their INV-07
+  contracts unchanged.
 
-### D7 宪章修订（L3）
+### D7 Charter amendment (L3)
 
-- 宪章 §3 第 2 条由「不做链接器与加载器」改为「不做加载器；链接器由
-  ADR-0219 授权的 `tatum-link` 提供，范围以该 ADR 为准」。
-- 同步 §2 能力表、`requirements.md` 新增 FR、`high-level-design.md`
-  的模块边界、`traceability.md` 的追踪行与 `operations.md` 的产物清单。
-- 本 ADR 置 `Accepted` 之前不得修改宪章，也不得写实现代码。
+- charter §3 item 2 changes from "no linker or loader" to "no loader; the linker is the
+  `tatum-link` authorised by ADR-0219, scoped by that ADR".
+- update §2's capability table, the new FRs in `requirements.md`, the module boundaries in
+  `high-level-design.md`, the traceability rows in `traceability.md` and the artifact list in `operations.md`.
+- neither the charter nor any implementation code may change before this ADR is `Accepted`.
 
-### D8 验证
+### D8 Verification
 
-- 单元测试：目标文件读取、符号合并、重定位应用、导入表与可执行头写出。
-- 端到端：在对应宿主上「汇编 → 链接 → 运行」，断言退出码与导入行为。
-- 非宿主平台只做结构 Golden（Python 标准库解析头部与导入表），运行测试
-  以退出码 77 跳过；SKIP 不计为通过。
-- 可复现：时间戳字段写 0，不写入绝对路径；同一输入重复链接逐字节一致。
-- 每阶段按 `AGENTS.md` §2.2 的「编码器/核心代码」行执行完整 Debug/Release
-  ctest，并同步 `test-cases.md` 与文档门禁。
+- unit tests: object reading, symbol merging, relocation application, import table and executable header emission.
+- end-to-end: "assemble → link → run" on the matching host, asserting exit codes and import behaviour.
+- non-host platforms get structural goldens only (Python stdlib parsing headers and import tables); run tests
+  skip with exit code 77, and a SKIP does not count as a pass.
+- reproducible: timestamp fields are 0 and no absolute paths are written; re-linking the same input is byte-identical.
+- each stage runs the full Debug/Release ctest per the "encoder/core code" row of `AGENTS.md` §2.2,
+  and updates `test-cases.md` and the doc gates.
 
-## 3. 被否决的方案
+## 3. Rejected options
 
-| 方案 | 理由 |
+| Option | Why |
 | --- | --- |
-| 继续只产目标文件、调用系统链接器 | 用户明确要求自有链接器，且系统链接器的搜索路径与行为不可控 |
-| 把链接器做成 `tatum link` 子命令 | 改变既有 CLI 契约与单一职责，不利于分阶段测试与独立发布 |
-| 引入 libbfd / LLD / LLVM 作为链接核心 | 违反 INV-05（只允许 C11 标准库与 CMake） |
-| 先做 16 位、后做 64 位 | 16 位缺少可重定位目标格式，链路最长；PE64 可在本机闭环验证 |
-| 三平台 64 位一次性并行 | 动态链接细节差异大，风险集中，验证面不可控 |
-| 首版就做调试信息与共享库 | 超出「能链接并运行」的最小闭环，显著放大范围 |
+| Keep producing object files and calling the system linker | The user asked for a linker of our own, and the system linker's search paths and behaviour are not under our control |
+| Make the linker a `tatum link` subcommand | Changes the existing CLI contract and single responsibility, and hurts staged testing and separate releases |
+| Use libbfd / LLD / LLVM as the linking core | Violates INV-05 (C11 standard library and CMake only) |
+| Do 16-bit first, 64-bit later | 16-bit lacks a relocatable object format, making the chain the longest; PE64 can be verified end to end on this machine |
+| Do the three platforms' 64-bit targets in parallel at once | Dynamic-linking details differ widely, concentrating risk and making verification unmanageable |
+| Ship debug info and shared libraries in v1 | Beyond the minimal "link and run" loop, and it significantly enlarges the scope |
 
-## 4. 后果与复审
+## 4. Consequences and review
 
-- **正面**：项目具备从源码到可执行文件的完整闭环；系统库与动态链接行为
-  可控、可测试；后续 16/32/64 位共用一套符号合并与重定位核心。
-- **负面**：范围大、分阶段周期长；首版无调试信息、无共享库产出；Windows
-  首版固定基址且无 ASLR；macOS 产物可能需要 ad-hoc 签名才能执行。
-- **复审触发**：需要共享库/导入库、调试信息、延迟加载、归档库、ARM64
-  或其他架构，或系统库动态链接行为需要改变时。
+- **Positive**: the project gains a full source-to-executable loop; system libraries and dynamic
+  linking become controllable and testable, and later 16/32/64-bit work shares one relocation core.
+- **Negative**: large scope and a long staged schedule; v1 has no debug info and no shared libraries;
+  Windows v1 uses a fixed base with no ASLR; macOS artifacts may need ad-hoc signing to run.
+- **Review triggers**: when shared/import libraries, debug info, delay loading, archive libraries,
+  ARM64 or another architecture is needed, or system-library dynamic linking has to change.

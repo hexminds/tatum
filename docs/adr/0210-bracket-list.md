@@ -1,119 +1,119 @@
 ---
-title: NASM `[list]` 清单开关在 --syntax=nasm 下支持
+title: NASM `[list]` listing toggle supported under --syntax=nasm
 adr_id: ADR-0210
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
 source_of_truth: false
 ---
 
-# ADR-0210 NASM `[list]` 清单开关在 `--syntax=nasm` 下支持
+# ADR-0210 NASM `[list]` listing toggle under `--syntax=nasm`
 
-- **状态**：Accepted（2026-12-10 用户在剩余方括号缺口中选定 `[list]`）
-- **日期**：2026-12-10
-- **影响范围**：`src/lang_asm.c`（方括号白名单与清单记录）、
-  `src/lang_asm_internal.h`（`Asm.list_on`、`LstRec.listed`）、
-  `src/lang_asm_output.c`（初始化与渲染跳过）、
-  `src/lang_asm_directive.c`（`asm_list`）、`src/diag_codes.def`
-  （新增 `AS280`）、生成物 `docs/diagnostics.md`、
-  `tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、
-  `tests/test-cases.cmake`、`docs/adr/0074-nasm-syntax-mode.md` §4.2
-- **相关**：ADR-0074（NASM 方言）、ADR-0208（方括号伪指令）、
-  ADR-0209（`[absolute]`）、ADR-0063/0064/0106（清单）、TC-298（本卡）
+- **Status**: Accepted (2026-12-10, the user picked `[list]` from the remaining bracket gaps)
+- **Date**: 2026-12-10
+- **Impact**: `src/lang_asm.c` (bracket whitelist and listing recording),
+  `src/lang_asm_internal.h` (`Asm.list_on`, `LstRec.listed`),
+  `src/lang_asm_output.c` (initialisation and render skip),
+  `src/lang_asm_directive.c` (`asm_list`), `src/diag_codes.def`
+  (new `AS280`), the generated `docs/diagnostics.md`,
+  `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`,
+  `tests/test-cases.cmake`, `docs/adr/0074-nasm-syntax-mode.md` §4.2
+- **Related**: ADR-0074 (NASM dialect), ADR-0208 (bracket pseudo-instructions),
+  ADR-0209 (`[absolute]`), ADR-0063/0064/0106 (listing), TC-298 (this card)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-TC-294/TC-297 之后，`[map]`/`[list]`/`[warning]` 仍以 `AS277` 拒收，
-矩阵用 `bracket-gap-list` 等 `gap` 标签锁定。`[list]` 控制后续源码行是否
-进入 `-l` 清单，不改变目标字节；tatum 已有清单设施（`LstRec`、
-`render_listing`）与 `--list`，是最小的一步。
+After TC-294/TC-297, `[map]`/`[list]`/`[warning]` were still rejected as `AS277`,
+pinned by `gap` labels such as `bracket-gap-list`. `[list]` controls whether later
+source lines enter the `-l` listing without touching target bytes; tatum already
+has `LstRec`, `render_listing` and `--list`, so this is the smallest step.
 
-NASM 3.02 实测（2026-12-10）：
+NASM 3.02 measurement (2026-12-10):
 
-| 写法 | NASM 行为 |
+| Spelling | NASM behaviour |
 | --- | --- |
-| `[list -]` + `db 1` | 通过；`db 1` 不出现在清单里 |
-| `[list +]` + `db 1` | 通过；`db 1` 出现 |
-| `[list -]` 之后 `[list +]` | `[list -]` 行仍列出，`[list +]` 行本身不列出，其后恢复 |
+| `[list -]` + `db 1` | Accepted; `db 1` does not appear in the listing |
+| `[list +]` + `db 1` | Accepted; `db 1` appears |
+| `[list -]` then `[list +]` | The `[list -]` line is still listed, the `[list +]` line itself is not, and the lines after it resume |
 | `[list]` | `invalid parameter to [list] directive` |
-| `[list foo]` | 同上（无 `-l` 时也报） |
-| `[list +/-]` / `[list -x]` / `[list ++]` / `[list + -]` | 接受，只看参数首字符：`+` 开、`-` 关 |
-| `[list x-]` | 拒绝（首字符不是 `+`/`-`） |
-| `list -`（不带方括号） | **不是**伪指令：被当作标签 `list`，随后报 `instruction expected` |
-| `[LIST -]` | 与 `[list -]` 等价（伪指令名大小写不敏感） |
+| `[list foo]` | Same as above (reported even without `-l`) |
+| `[list +/-]` / `[list -x]` / `[list ++]` / `[list + -]` | Accepted; only the first character of the argument counts, `+` on and `-` off |
+| `[list x-]` | Rejected (the first character is neither `+` nor `-`) |
+| `list -` (no brackets) | **Not** a pseudo-instruction: taken as the label `list`, then `instruction expected` |
+| `[LIST -]` | Equivalent to `[list -]` (pseudo-instruction names are case-insensitive) |
 
-## 2. 决策
+## 2. Decision
 
-### D1 只接受方括号形式，只在 `--syntax=nasm` 下
+### D1 Bracket form only, and only under `--syntax=nasm`
 
-把 `list` 加入 ADR-0208 的方括号白名单。裸写 `list -` 不新增分派：
-NASM 自己也不认，默认方言与 NASM 方言都沿用原有「标签 + 未知语句」路径。
+Add `list` to the ADR-0208 bracket whitelist. Bare `list -` gets no new dispatch:
+NASM does not accept it either, so both dialects keep the "label plus unknown statement" path.
 
-### D2 参数判据：首个记号的首字符
+### D2 Argument rule: the first character of the first token
 
-内层切片至少有一个记号；取其首字符：`+` → 打开清单，`-` → 关闭清单，
-其余 → `AS280`。后续字符与多余记号忽略，与 NASM 实测一致
-（`+/-`、`-x`、`++`、`+ -` 均按首字符生效）。
+The inner slice holds at least one token; take its first character: `+` turns the
+listing on, `-` off, anything else gives `AS280`. Later characters and extra
+tokens are ignored, matching NASM (`+/-`, `-x`, `++`, `+ -` act by first character).
 
-### D3 可见性按语句开始时的状态
+### D3 Visibility follows the state at statement start
 
-每条语句在开始执行前记录当前 `list_on` 到 `LstRec.listed`：
+Each statement records the current `list_on` into `LstRec.listed` before it runs:
 
-- `[list -]` 这一行仍列出（开始时清单是开的）；
-- `[list +]` 这一行不列出（开始时清单是关的），其后的行恢复；
-- 只影响 `render_listing` 是否输出该行；地址、字节、段标记的算法不变，
-  符号区、交叉引用与统计仍覆盖整份文件。
+- the `[list -]` line is still listed (the listing is on when it starts);
+- the `[list +]` line is not listed (the listing is off when it starts), and later lines resume;
+- it only decides whether `render_listing` prints the line; the address, byte and
+  segment-marker algorithms stay as they are, along with symbols, xrefs and statistics.
 
-### D4 与 `--list` 无关地校验
+### D4 Validated independently of `--list`
 
-`[list]` 无论是否给了 `--list` 都执行参数校验并维护状态；只有渲染时
-才看 `listed`。这与 NASM 一致，也避免「有 `-l` 才报错」的行为分叉。
+`[list]` checks its argument and maintains state whether or not `--list` was given;
+only rendering consults `listed`, matching NASM and avoiding an error-only-with-`-l` fork.
 
-### D5 两趟一致
+### D5 Both passes agree
 
-`list_on` 在 `asm_init` 置真，第二趟开始前与其它位置类状态一起重置；
-`LstRec.listed` 在两趟都按同样规则写入，渲染使用第二趟的记录。
+`list_on` is set true in `asm_init` and reset with the other location-class state
+before the second pass; `LstRec.listed` is written alike in both, and rendering uses pass two.
 
-### D6 诊断
+### D6 Diagnostics
 
-新增 `AS280`：`[list] 参数非法（须以 '+' 或 '-' 开头）`。缺参数与首字符
-非法都由它覆盖，不复用 `AS277`（书写形式与参数语义的修复动作不同，
-ADR-0056 D8）。
+New `AS280`: `[list] argument invalid (must start with '+' or '-')`. A missing
+argument and an illegal first character are both covered by it, and `AS277` is not
+reused (a spelling fix and an argument-semantics fix are different, ADR-0056 D8).
 
-## 3. 备选方案与否决理由
+## 3. Alternatives and why they were rejected
 
-| 方案 | 否决理由 |
+| Option | Why rejected |
 | --- | --- |
-| 接受 `[list]` 但不改变清单输出 | 静默丢失用户意图，且无法与 NASM 对拍清单内容；比拒收更隐蔽 |
-| 只接受精确的 `+`/`-`，拒绝 `+/-`、`-x` 等 | NASM 接受这些写法，会凭空制造新的 `gap` 条目 |
-| 让 `[list -]` 连目标字节也跳过 | `[list -]` 只控制清单，不控制汇编；跳过字节会改变产物 |
-| 复用 `AS277` 报参数错误 | 书写形式非法与参数非法是不同修复动作，混码削弱诊断分辨力（ADR-0056 D8） |
+| Accept `[list]` but leave listing output unchanged | Silently drops the user's intent and makes listing content impossible to diff against NASM; more insidious than rejecting |
+| Accept only exact `+`/`-` and reject `+/-`, `-x` and the rest | NASM accepts those spellings, so rejecting them would manufacture new `gap` entries out of nothing |
+| Let `[list -]` skip target bytes too | `[list -]` controls only the listing, not assembly; skipping bytes would change the output |
+| Reuse `AS277` for the argument error | An illegal spelling and an illegal argument are different fixes, and mixing codes weakens diagnostic resolution (ADR-0056 D8) |
 
-## 4. 后果
+## 4. Consequences
 
-**正面**
+**Positive**
 
-- NASM 源码里的 `[list ±]` 可直接汇编，目标字节不变，清单行为对齐。
-- 方括号缺口从 3 个收窄到 2 个（`[map]`/`[warning]`）。
+- `[list ±]` in NASM sources assembles directly, target bytes are unchanged and listing output aligns.
+- The bracket gap narrows from three to two (`[map]`/`[warning]`).
 
-**负面**
+**Negative**
 
-- 新增一个诊断码与一个清单记录字段，`docs/diagnostics.md`、矩阵计数与
-  清单相关测试需要同步。
-- 参数后缀被忽略（与 NASM 一致），但不如严格校验直观；文档需写明。
+- One diagnostic code and one listing record field are added, so `docs/diagnostics.md`,
+  the matrix counts and the listing tests move together.
+- Argument suffixes are ignored (as in NASM), less obvious than strict validation.
 
-## 5. 复审触发条件
+## 5. Review triggers
 
-满足任一条件时重新评估本决策：
+Re-evaluate this decision when any of these holds:
 
-- 出现需要按参数后缀做区分的真实需求（如 NASM 后续版本改变 `+/-` 语义）；
-- 需要让 `[list]` 影响符号区、交叉引用或统计；
-- 需要支持裸写 `list`（目前 NASM 本身不支持）。
+- a real need appears to distinguish argument suffixes (e.g. a later NASM version changes `+/-` semantics);
+- `[list]` has to affect the symbol block, cross-references or statistics;
+- bare `list` has to be supported (NASM itself does not support it today).
 
-## 6. 依据
+## 6. Grounds
 
-- NASM 3.02 实测（2026-12-10）：见 §1 表格。
-- ADR-0208（方括号识别与 `AS277` 边界）、ADR-0209（白名单扩展先例）。
-- 清单实现：`LstRec`、`asm_stmt`、`render_listing`（ADR-0063/0064/0106）。
-- 诊断分级规则：ADR-0056 D8。
+- NASM 3.02 measurement (2026-12-10): see the table in §1.
+- ADR-0208 (bracket recognition and the `AS277` boundary), ADR-0209 (precedent for extending the whitelist).
+- Listing implementation: `LstRec`, `asm_stmt`, `render_listing` (ADR-0063/0064/0106).
+- Diagnostic-ranking rules: ADR-0056 D8.

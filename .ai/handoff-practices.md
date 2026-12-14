@@ -696,6 +696,21 @@
   consequences` / `## Grounds`. Read each mirror's heading set before translating.
   Source: `SESSION-20261214-08.md`.
 
+- **Block parity beats prose rhythm**: a faithful English rendering of a 4-line Chinese
+  paragraph usually comes out 5 lines, which shifts every later block. Re-wrap to the
+  mirror's physical line count and accept long single lines; check with a block-level
+  comparer, not only the whole-file line count. Source: `SESSION-20261215-01.md`.
+
+- **Backtick parity is per block, and trimming a wrap moves code spans**: when a paragraph
+  is re-wrapped, a span can migrate to another line or vanish. Compare per-block backtick
+  and `**` totals (not per file) and restore the span the mirror had. Source:
+  `SESSION-20261215-01.md`.
+
+- **The file-writing tool emits CRLF on Windows**: writing `docs/adr/*.md` here (rather than
+  through Python `write_bytes`) produces CRLF and trips `* text=auto eol=lf`. Normalize the
+  batch to LF by byte replacement before the gates and before committing. Source:
+  `SESSION-20261215-01.md`, `.gitattributes`.
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为

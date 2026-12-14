@@ -1,7 +1,7 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.192
+version: 1.193
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
@@ -256,16 +256,16 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0207](0207-key-locker-wide-scope.md) | Erratum: the scope statement about Key Locker wide forms (implemented, no longer a non-goal) | Accepted | [摘要](digests/0201-0232.md#adr-0207) |
 | [ADR-0208](0208-bracket-pseudo-instructions.md) | NASM bracket pseudo-instructions (7 mapping forms) supported under --syntax=nasm | Accepted | [摘要](digests/0201-0232.md#adr-0208) |
 | [ADR-0209](0209-absolute-space.md) | NASM `[absolute]` space supported under --syntax=nasm (constant-based implementation) | Accepted | [摘要](digests/0201-0232.md#adr-0209) |
-| [ADR-0210](0210-bracket-list.md) | NASM `[list]` 清单开关在 --synta… | Accepted | [摘要](digests/0201-0232.md#adr-0210) |
-| [ADR-0211](0211-bracket-warning.md) | NASM `[warning]` 汇编期警告开关在 -… | Accepted | [摘要](digests/0201-0232.md#adr-0211) |
-| [ADR-0212](0212-bracket-map.md) | NASM `[map]` 映射文件在 --syntax… | Accepted | [摘要](digests/0201-0232.md#adr-0212) |
-| [ADR-0213](0213-opt-levels.md) | NASM -O0/-O1 编码档次（三档择优模型） | Accepted | [摘要](digests/0201-0232.md#adr-0213) |
-| [ADR-0214](0214-push-imm-operand-size.md) | `push imm` 的显式操作数尺寸（word/dw… | Accepted | [摘要](digests/0201-0232.md#adr-0214) |
-| [ADR-0215](0215-push-imm-size-syntax-roundtrip.md) | `push imm` 的操作数尺寸表达与反汇编往返 | Accepted | [摘要](digests/0201-0232.md#adr-0215) |
-| [ADR-0216](0216-cmake-minimum-3.23.md) | 最低 CMake 版本升至 3.23 | Accepted | [摘要](digests/0201-0232.md#adr-0216) |
-| [ADR-0217](0217-masm-syntax-dialect.md) | 新增 --syntax masm 独立 MASM 兼容… | Accepted | [摘要](digests/0201-0232.md#adr-0217) |
-| [ADR-0218](0218-masm-simplified-segments.md) | --syntax masm 简化段模型（首批 tiny… | Accepted | [摘要](digests/0201-0232.md#adr-0218) |
-| [ADR-0219](0219-linker-introduction.md) | 引入 tatum-link 链接器（L3） | Accepted | [摘要](digests/0201-0232.md#adr-0219) |
+| [ADR-0210](0210-bracket-list.md) | NASM `[list]` listing toggle supported under --syntax=nasm | Accepted | [摘要](digests/0201-0232.md#adr-0210) |
+| [ADR-0211](0211-bracket-warning.md) | NASM `[warning]` assembler warning toggle supported under --syntax=nasm | Accepted | [摘要](digests/0201-0232.md#adr-0211) |
+| [ADR-0212](0212-bracket-map.md) | NASM `[map]` map file supported under --syntax=nasm | Accepted | [摘要](digests/0201-0232.md#adr-0212) |
+| [ADR-0213](0213-opt-levels.md) | NASM -O0/-O1 encoding levels (three-tier best-form model) | Accepted | [摘要](digests/0201-0232.md#adr-0213) |
+| [ADR-0214](0214-push-imm-operand-size.md) | `push imm` explicit operand size (word/dword/qword) | Accepted | [摘要](digests/0201-0232.md#adr-0214) |
+| [ADR-0215](0215-push-imm-size-syntax-roundtrip.md) | `push imm` operand-size expression and disassembly round-trip | Accepted | [摘要](digests/0201-0232.md#adr-0215) |
+| [ADR-0216](0216-cmake-minimum-3.23.md) | Minimum CMake version raised to 3.23 | Accepted | [摘要](digests/0201-0232.md#adr-0216) |
+| [ADR-0217](0217-masm-syntax-dialect.md) | Add a separate --syntax masm MASM compatibility dialect (first batch) | Accepted | [摘要](digests/0201-0232.md#adr-0217) |
+| [ADR-0218](0218-masm-simplified-segments.md) | --syntax masm simplified segment model (first batch, tiny/small) | Accepted | [摘要](digests/0201-0232.md#adr-0218) |
+| [ADR-0219](0219-linker-introduction.md) | Introduce the tatum-link linker (L3) | Accepted | [摘要](digests/0201-0232.md#adr-0219) |
 | [ADR-0220](0220-elf64-linking.md) | ELF64 可执行文件链接（静态与 glibc 动态） | Accepted | [摘要](digests/0201-0232.md#adr-0220) |
 | [ADR-0221](0221-macho64-linking.md) | Mach-O 64 可执行文件链接（静态与 libSy… | Accepted | [摘要](digests/0201-0232.md#adr-0221) |
 | [ADR-0222](0222-32bit-linking.md) | tatum-link 32 位三格式链接（PE32 /… | Accepted | [摘要](digests/0201-0232.md#adr-0222) |

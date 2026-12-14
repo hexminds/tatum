@@ -1,78 +1,78 @@
 ---
-title: 最低 CMake 版本升至 3.23
+title: Minimum CMake version raised to 3.23
 adr_id: ADR-0216
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-13
 source_of_truth: true
 ---
 
-# ADR-0216 最低 CMake 版本升至 3.23
+# ADR-0216 Minimum CMake version raised to 3.23
 
-- **状态**：Accepted（2026-12-10 用户要求「cmake 最低版本更新至 3.23」，
-  开工 TC-305）
-- **日期**：2026-12-10
-- **影响范围**：`CMakeLists.txt`、`docs/technology-selection.md`、
-  `docs/operations.md`、`docs/reference/sources.md`、
-  `docs/onboarding/01-environment.md`、`README.md`
-- **相关**：INV-01（规范与实现一致）、INV-05（只依赖标准库与 CMake）、
-  [`process/change-control.md`](../process/change-control.md) §1、
-  [`adr/README.md`](README.md) §1（构建与跨平台策略变化）
+- **Status**: Accepted (2026-12-10, the user asked for "raise the CMake minimum to 3.23",
+  starting TC-305)
+- **Date**: 2026-12-10
+- **Impact**: `CMakeLists.txt`, `docs/technology-selection.md`,
+  `docs/operations.md`, `docs/reference/sources.md`,
+  `docs/onboarding/01-environment.md`, `README.md`
+- **Related**: INV-01 (spec and implementation agree), INV-05 (standard library and CMake only),
+  [`process/change-control.md`](../process/change-control.md) §1,
+  [`adr/README.md`](README.md) §1 (build and cross-platform policy changes)
 
-## 1. 背景与问题
+## 1. Background and problem
 
-项目自建立起 `cmake_minimum_required(VERSION 3.16)`，文档也一直写「CMake
-≥ 3.16」。这个下限已经与实际验证环境脱节：
+Since the project started, `cmake_minimum_required(VERSION 3.16)` has been in place and the docs
+have said "CMake ≥ 3.16". That floor has drifted away from the environment actually verified:
 
-- Windows 验证机使用 Visual Studio 18 自带的 CMake，版本远高于 3.16；
-- Linux 验证环境是 Ubuntu 26.04，CMake 来自发行版包管理器；
-- macOS 走 Homebrew 或官网安装包。
+- the Windows verification machine uses the CMake bundled with Visual Studio 18, far newer than 3.16;
+- the Linux verification environment is Ubuntu 26.04, with CMake from the distribution packages;
+- macOS uses Homebrew or the vendor installer.
 
-下限过低并不会让旧机器受益，反而要求配置文件长期回避 3.16 之后的策略与
-诊断，并让下游按一个从未被验证过的版本准备环境。
+A low floor does not help old machines; it forces the configuration to keep avoiding post-3.16
+policies and diagnostics and makes downstream prepare on a version never verified.
 
-## 2. 决策
+## 2. Decision
 
-最低版本改为 **CMake 3.23**：
+The minimum becomes **CMake 3.23**:
 
-- `CMakeLists.txt` 的 `cmake_minimum_required` 置 `3.23`；
-- 对外文档统一为「CMake ≥ 3.23」：技术选型、运维（Windows / Linux /
-  macOS 三节）、外部参考资料、新人环境、README 徽章与正文。
+- `cmake_minimum_required` in `CMakeLists.txt` is set to `3.23`;
+- external docs say "CMake ≥ 3.23" everywhere: technology selection, operations (the Windows /
+  Linux / macOS sections), external references, onboarding environment, README badge and body.
 
-本决策**只提高下限**，不引入任何 3.23 专属命令，不改变现有构建逻辑、
-编译选项、生成物或测试行为。
+This decision **only raises the floor**: no 3.23-only command is introduced, and the build
+logic, compile options, artifacts and test behaviour are unchanged.
 
-## 3. 理由
+## 3. Rationale
 
-- 3.23 已覆盖 Windows / Linux / macOS 当前发行版与主流安装方式的默认
-  版本，升级不增加安装负担。
-- 与已经实际验证的 CMake 版本对齐，消除「文档下限远低于实测版本」的
-  长期漂移（INV-01）。
-- 提高下限后，配置文件可以按现代 CMake 的默认策略编写，减少为兼容
-  3.16 而保留的判断与绕行。
+- 3.23 covers the default versions of the current Windows / Linux / macOS releases and the
+  mainstream install paths, so raising it adds no installation burden.
+- It aligns with the CMake versions actually verified, removing the long drift where "the
+  documented floor is far below the measured version" (INV-01).
+- With a higher floor the configuration files can follow modern CMake default policies,
+  dropping the checks and workarounds kept for 3.16 compatibility.
 
-## 4. 被否决的方案与理由
+## 4. Rejected options and why
 
-- **保持 3.16**：用户明确要求升级；继续保留会维持文档与实测环境的漂移，
-  并迫使配置继续回避 3.16 之后的策略。
-- **直接跳到最新 4.x**：会把尚未升级 CMake 的开发机挡在门外；当前配置
-  不需要 4.x 能力，按最小够用原则选 3.23。
-- **只改 `CMakeLists.txt`、不改文档**：下游会按错误的「≥ 3.16」准备环境，
-  违反 INV-01；本决策要求六处文档一并同步。
+- **Keep 3.16**: the user asked explicitly for the raise; keeping it preserves the drift between
+  docs and the measured environment and forces the configuration to keep avoiding post-3.16 policies.
+- **Jump straight to the latest 4.x**: that locks out developer machines that have not upgraded
+  CMake; the current configuration needs no 4.x capability, so 3.23 is the minimum that suffices.
+- **Only change `CMakeLists.txt`, not the docs**: downstream would prepare on the wrong "≥ 3.16"
+  claim, violating INV-01; this decision requires all six documents to move together.
 
-## 5. 影响面与验证
+## 5. Impact and verification
 
-- 不改任何 C 源文件、编译选项、生成物或 CTest 行为；只改配置下限与
-  文档表述。
-- 验证：`cmake -S . -B build` 配置成功；完整 Debug CTest 通过；
-  `check_docs.py --selftest`、`gen_test_docs.py --check`、
-  `doc_version.py --check`、`check_context_budget.py` 全过；
-  `git diff --check` 无输出。
+- No C source file, compile option, artifact or CTest behaviour changes; only the configuration
+  floor and the doc wording.
+- Verification: `cmake -S . -B build` configures successfully; the full Debug CTest passes;
+  `check_docs.py --selftest`, `gen_test_docs.py --check`,
+  `doc_version.py --check` and `check_context_budget.py` all pass;
+  `git diff --check` prints nothing.
 
-## 6. 复审触发条件
+## 6. Review triggers
 
-- 项目开始使用 3.23 之后才提供的 CMake 特性，且需要继续提高下限时，
-  另开 ADR 取代本文件。
-- 下游出现必须支持 3.23 以下 CMake 的明确需求时，同样另开 ADR 记录
-  取舍，不原地改写本决策。
+- The project starts using a CMake feature introduced after 3.23 and the floor has to rise
+  again: open a new ADR that supersedes this file.
+- A downstream need appears to support CMake below 3.23: also open a new ADR recording the
+  trade-off instead of rewriting this decision in place.

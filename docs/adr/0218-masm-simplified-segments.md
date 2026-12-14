@@ -1,103 +1,103 @@
 ---
-title: --syntax masm 简化段模型（首批 tiny/small）
+title: --syntax masm simplified segment model (first batch, tiny/small)
 adr_id: ADR-0218
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-10
 source_of_truth: true
 ---
 
-# ADR-0218 `--syntax masm` 简化段模型（首批 tiny/small）
+# ADR-0218 `--syntax masm` simplified segment model (first batch: tiny/small)
 
-- **状态**：Accepted（2026-12-10 用户选定 MASM 下一批为「简化段模型」，
-  同日确认按本 ADR 开工）
-- **前置**：ADR-0217（`--syntax masm` 基础兼容批）
-- **影响范围**：`src/lang_asm_directive.c`、`src/lang_asm.c`、
-  `src/lang_asm_output.c`、`src/lang_asm_internal.h`、`src/diag_codes.def`、
-  `tests/`、`docs/`
+- **Status**: Accepted (2026-12-10, the user picked "simplified segment model" as MASM's next
+  batch and confirmed this ADR the same day)
+- **Prerequisite**: ADR-0217 (`--syntax masm` basic batch)
+- **Impact**: `src/lang_asm_directive.c`, `src/lang_asm.c`,
+  `src/lang_asm_output.c`, `src/lang_asm_internal.h`, `src/diag_codes.def`,
+  `tests/`, `docs/`
 
-## 1. 背景
+## 1. Background
 
-ADR-0217 首批只支持显式 `SEGMENT AT <段落>`。常见 MASM 源使用简化段
-伪指令（`.MODEL` + `.CODE`/`.DATA`/…），由链接器决定段基址。Tatum 的
-`masm` 目前 `-f bin`，没有链接器；必须给出一套**确定、可复现**的段
-排列规则，否则无法支持这类源。
+ADR-0217's first batch supports only explicit `SEGMENT AT <paragraph>`. Common MASM source uses the
+simplified segment directives (`.MODEL` plus `.CODE`/`.DATA`/…), leaving segment bases to the linker.
+Tatum's `masm` currently emits `-f bin` with no linker, so it must define a **deterministic,
+reproducible** segment arrangement or such sources cannot be supported.
 
-## 2. 决策
+## 2. Decision
 
-### D1 首批模型：tiny 与 small
+### D1 First-batch models: tiny and small
 
-- `.MODEL tiny [, 语言类型]` 与 `.MODEL small [, 语言类型]`；
-  语言类型（C/PASCAL/STDCALL/…）接受并忽略。
-- `compact/medium/large/huge` 报 `AS282`，留后续批次。
-- `.MODEL` 只能出现一次，且必须在任何代码/数据之前；否则 `AS282`。
+- `.MODEL tiny [, language-type]` and `.MODEL small [, language-type]`;
+  the language type (C/PASCAL/STDCALL/…) is accepted and ignored.
+- `compact/medium/large/huge` report `AS282` and are left to later batches.
+- `.MODEL` may appear only once and only before any code or data; otherwise `AS282`.
 
-### D2 简化段伪指令与映射
+### D2 Simplified segment directives and their mapping
 
-| 伪指令 | tiny | small |
+| Directive | tiny | small |
 | --- | --- | --- |
-| `.CODE [name]` | `_TEXT` | `_TEXT`；带 `name` 报 `AS282` |
+| `.CODE [name]` | `_TEXT` | `_TEXT`; a `name` reports `AS282` |
 | `.DATA` | `_TEXT` | `_DATA` |
-| `.DATA?` | `_TEXT` | `_BSS`（只允许未初始化数据） |
+| `.DATA?` | `_TEXT` | `_BSS` (uninitialised data only) |
 | `.CONST` | `_TEXT` | `CONST` |
-| `.STACK [n]` | 仅记录栈大小，不占文件 | `STACK`，默认 1024 字节，不产生文件字节 |
-| `.FARDATA [name]` | 报 `AS282` | `FAR_DATA` / `FAR_DATA_<name>` |
+| `.STACK [n]` | records the stack size only, no file bytes | `STACK`, default 1024 bytes, no file bytes |
+| `.FARDATA [name]` | reports `AS282` | `FAR_DATA` / `FAR_DATA_<name>` |
 
-未写 `.MODEL` 就使用上述伪指令报 `AS282`。简化段与显式
-`SEGMENT AT` 互斥：混用报 `AS282`。
+Using any of these directives without `.MODEL` reports `AS282`. Simplified segments and explicit
+`SEGMENT AT` are mutually exclusive: mixing them reports `AS282`.
 
-### D3 确定的 bin 布局
+### D3 Deterministic bin layout
 
-- 所有简化段都标为绝对段（`absolute = true`），由汇编器在**第一趟
-  之后、第二趟之前**分配段落基址；符号值仍是段内偏移，`SEG` 返回
-  段落基址。
-- 固定顺序：`_TEXT` → `_DATA` → `CONST` → `_BSS` → `STACK` →
-  `FAR_DATA*`；同角色按出现序。每个段从 16 字节边界开始，基址从 0
-  递增（`base = align16(cursor)`，`cursor = base + size`）。
-- `.DATA?`/`.STACK` 只占地址空间、不产生初始化字节；若其后还有段，
-  文件中的空洞按既有 `--rom-fill` 规则填充（默认 0x00）。
-- 不自动插入 PSP、EXE 头或 `ORG 100h`。tiny 的 COM 布局由用户显式
-  `ORG 100h` 决定，文件会包含该前缀；在文档中写明。
+- all simplified segments are marked absolute (`absolute = true`), and the assembler assigns
+  paragraph bases **after the first pass, before the second**; symbol values stay section-local
+  offsets, and `SEG` returns the paragraph base.
+- fixed order: `_TEXT` → `_DATA` → `CONST` → `_BSS` → `STACK` →
+  `FAR_DATA*`; within a role, source order. Each segment starts on a 16-byte boundary and bases grow
+  from 0 (`base = align16(cursor)`, `cursor = base + size`).
+- `.DATA?`/`.STACK` occupy address space and produce no initialised bytes; if a later segment
+  follows, the gap in the file is filled per the existing `--rom-fill` rule (0x00 by default).
+- no PSP, EXE header or `ORG 100h` is inserted. tiny's COM layout is the user's explicit
+  `ORG 100h`, and the file then contains that prefix; documented.
 
-### D4 预定义符号
+### D4 Predefined symbols
 
-分配基址后写入数值 `EQU`：
+After base assignment, numeric `EQU`s are written:
 
-- `@code` = `_TEXT` 段落值；
-- `@data` = `DGROUP` = tiny 的 `_TEXT` / small 的 `_DATA` 段落值；
-- `@stack` = tiny 的 `_TEXT` / small 的 `STACK` 段落值；
-- `@CodeSize` / `@DataSize` = 0（small/tiny 均为 near）；
-- `DGROUP` 作为 `@data` 的别名。
+- `@code` = `_TEXT`'s paragraph value;
+- `@data` = `DGROUP` = tiny's `_TEXT` / small's `_DATA` paragraph value;
+- `@stack` = tiny's `_TEXT` / small's `STACK` paragraph value;
+- `@CodeSize` / `@DataSize` = 0 (small/tiny are both near);
+- `DGROUP` as an alias of `@data`.
 
-`ASSUME` 仍按 ADR-0217 忽略，用户需自行装载 `DS`。
+`ASSUME` is still ignored per ADR-0217, so the user must load `DS` themselves.
 
-### D5 诊断
+### D5 Diagnostics
 
-- 不支持的模型、混用 `SEGMENT AT`、带名 `.CODE`、tiny 下的
-  `.FARDATA`、`.DATA?` 中的初始化数据、无 `.MODEL` 的简化段：
-  统一 `AS282`，带源位置。
-- `.STACK` 参数必须是常量；负数报 `AS263`。
+- unsupported models, mixing `SEGMENT AT`, a named `.CODE`, `.FARDATA` under tiny, initialised data
+  in `.DATA?`, and simplified segments without `.MODEL`:
+  all report `AS282` with a source location.
+- `.STACK`'s argument must be a constant; a negative value reports `AS263`.
 
-### D6 不做
+### D6 Out of scope
 
-对象格式、`GROUP` 伪指令、`compact/medium/large/huge`、语言类型语义、
-自动 PSP/EXE 头、`.FARDATA?`、`.MODEL` 的 `NEARSTACK/FARSTACK`
-修饰。
+Object formats, the `GROUP` directive, `compact/medium/large/huge`, language-type semantics,
+automatic PSP/EXE headers, `.FARDATA?`, and `.MODEL`'s `NEARSTACK/FARSTACK` modifiers
+are all out of scope.
 
-## 3. 被否决的方案
+## 3. Rejected options
 
-| 方案 | 理由 |
+| Option | Why |
 | --- | --- |
-| 按源文件出现顺序排段 | 同一份源在不同书写顺序下产物不同，违背 INV-08；MASM 链接器也按组/类排序 |
-| tiny 自动 `ORG 100h` | `-f bin` 会输出 0x100 字节前缀，且与显式 `ORG` 冲突；COM 语义应由用户决定 |
-| 简化段保持非绝对段 | `SEG` 无值、ROM 映像不收录，等于没实现 |
-| 首批直接做六种模型 | far code/data 需要新的操作数默认与多码段规则，风险远超本批 |
+| Order segments as they appear in the source | The same source would produce different output in a different writing order, violating INV-08; the MASM linker also sorts by group/class |
+| tiny inserts `ORG 100h` automatically | `-f bin` would emit a 0x100-byte prefix and clash with an explicit `ORG`; COM semantics should be the user's decision |
+| Leave simplified segments non-absolute | `SEG` has no value and the ROM image would not include them, which is the same as not implementing it |
+| Do all six models in the first batch | far code/data needs new operand defaults and multi-code-segment rules, far beyond this batch |
 
-## 4. 后果与复审
+## 4. Consequences and review
 
-- 正面：常见 small/tiny MASM 源可直接在 `-f bin` 下汇编，`SEG`/`@data`
-  可用。
-- 负面：布局是 Tatum 自定的确定性规则，不等于真实链接器产物；32/64
-  位下的简化段不在本批。
-- 复审触发：需要 far 模型、对象格式、PSP/EXE 头或 `.FARDATA?` 时。
+- Positive: everyday small/tiny MASM sources assemble directly under `-f bin`, and `SEG`/`@data`
+  are available.
+- Negative: the layout is Tatum's own deterministic rule and is not a real linker's output; 32/64-bit
+  simplified segments are not in this batch.
+- Review trigger: when a far model, object format, PSP/EXE header or `.FARDATA?` is needed.
