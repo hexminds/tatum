@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.442
+version: 0.443
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7736,3 +7736,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **验证**：`tests/gen_diag_codes.py --check`、Debug `ctest`（308/309 通过；`web_demo_smoke` 打印
   `10/10` 全部通过后在 Edge 清理处超时）与 Release `ctest -E "^web_demo_smoke$"`（308/308 通过；
   3 项非 Windows E2E 跳过）。
+
+## 2026-12-15 P23-M2 去 SDK 直接 DLL 链接审计与 `-l <name>.dll` 修复（TC-371）
+
+- **范围**：`src/link/link_main.c`、`tests/link/pe64_e2e.py`。
+- **行为**：将裸 `.dll` 后缀剥离统一进 `resolve_dll()`，使 `-l <name>.dll` 在 OMF 与 COFF/PE
+  下均能搜索 `-L` / `SystemRoot/System32` / 当前目录；补齐 COFF/PE DLL 加载失败时的 `link_dll_free`。
+- **验证**：`tests/link/pe64_e2e.py` 修复前失败（`LK006`），修复后 Debug/Release 均通过；
+  无 Windows SDK `.lib` 的 `matum` `stage2.exe`（`-L C:\Windows\System32 -l kernel32`）编译
+  `matumc.mtm` 产出 `stage2.asm == stage1.asm`（`rc=0`）；Debug 与 Release
+  `ctest -E "^web_demo_smoke$"` 均 308/308 通过（3 项非 Windows E2E 跳过）。

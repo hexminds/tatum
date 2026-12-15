@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.251
+version: 2.252
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -57,6 +57,8 @@ source_of_truth: true
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-15 | TC-371 | P23-M2 去 SDK 直接 DLL 链接审计与修复：在 `src/link/link_main.c` `resolve_dll()` 中统一处理裸 `-l <name>.dll`（同时覆盖 OMF 与 COFF/PE），补齐 COFF/PE DLL 加载失败释放；在 `tests/link/pe64_e2e.py` 新增 `-l kernel32.dll` 用例；验证无 SDK `matum` `stage2.exe` 不动点（`rc=0`，`stage2.asm == stage1.asm`）与 Debug/Release `ctest -E "^web_demo_smoke$"`（308/308） |
+| --- | --- | --- |
 | 2026-12-15 | TC-370 | 通过 `tests/gen_diag_codes.py` 重新生成 `docs/diagnostics.md`（568 个码 / 1490/1490 覆盖率），并将 `tests/unit_tests.py` 的 `test_simplified_model_rejection` 更新为 `.model bogus`（对齐 `TC-365`）；Debug/Release `ctest` 除 `web_demo_smoke` 外 308/308 全部通过（3 项非 Windows E2E 跳过） |
 | --- | --- | --- |
 | 2026-12-15 | TC-369 / BUG-056 | 修复 `tatum-link` `resolve_dll()`（`src/link/link_main.c`）在 `-L <dir>` 命中 `<dir>/<name>.dll` 时的 UAF / `0xC0000374` 堆破坏；在 `tests/link/pe64_e2e.py` 新增 `-L <SystemRoot>/System32 -l kernel32` 端到端用例；Debug/Release `test_link_*`/`link_pe*`（10/10）与无 Windows SDK `.lib` 的 `matum` `bootstrap_test`、`stage2.exe` 链接均通过 |
@@ -66,8 +68,6 @@ source_of_truth: true
 | 2026-12-15 | TC-366 / ADR-0237 | MASM 第四阶段：HLL 结构化控制流（`src/lang_asm_masm_hll.c`：`.IF`/`.ELSEIF`/`.ELSE`/`.ENDIF`、`.WHILE`/`.ENDW`、`.REPEAT`/`.UNTIL`/`.UNTILCXZ`、`.BREAK`/`.CONTINUE`）、`OPTION` 开关（`CASEMAP`、`DOTNAME`、`EXPR16`/`EXPR32`、`PROC`）与 ML64 `PROC FRAME`/SEH（`.PUSHREG`/`.ALLOCSTACK`/`.ENDPROLOG` 在 `win64` 生成 `.pdata`/`.xdata`）；`test_lang_asm` 14856 → 14867 检查 |
 | 2026-12-15 | TC-365 / ADR-0236 | MASM 完整化 B6：`.MODEL compact|medium|large|huge|flat`（`@CodeSize`/`@DataSize`、`flat` 切 32 位）、64 位 ML64 无 `.MODEL` 简化段、`GROUP`/`DGROUP`、`.STARTUP`/`.EXIT`/`.DOSSEG`/`.RADIX` 及 `--syntax masm` 目标文件输出（`-f omf`/`win32`/`win64` 与 `PUBLIC`/`EXTERN`/`EXTRN`/`EXTERNDEF`）；`test_lang_asm` 14845 → 14856 检查 |
 | 2026-12-15 | TC-364 / ADR-0231 | MASM 完整化 B5：过程模型（`src/lang_asm_masm_proc.c`）——`PROC` 形式参数、`LOCAL` 标量/数组/类型、`USES` 寄存器保存恢复、`C`/`STDCALL`/`PASCAL`/`SYSCALL` 调用约定、自动序言/尾声 `RET`、`PROTO` 与 `INVOKE`（含 `ADDR`）；宏外 `LOCAL` 经 `preproc_masm.c` 透传至汇编层；`test_lang_asm` 14809 → 14845 检查 |
-| 2026-12-12 | TC-331 / ADR-0231 | MASM 完整化 B4 之一：`STRUCT`/`STRUC`/`UNION`/`RECORD`/`TYPEDEF` 与 `MASK`/`WIDTH` 一元运算符、`type.field`/`var.field` 成员访问——类型注册表按名记 `kind`/`size` 与字段表，`STRUC` 字段顺序布局、`UNION` 取最大、`RECORD` 从最高位打包、`TYPEDEF` 递归解析目标类型；词法层修正 `.field` 边界切分；`test_lang_asm` 14789 → 14809 检查 |
-| 2026-12-11 | TC-330 / ADR-0231 | MASM 完整化 B4 之一：宽数据 `DF`/`DT`/`DO`/`DY`/`DZ`（6/10/16/32/64 字节）与浮点字面量——宽整数按 int64 符号位高位补 0/0xFF；`DD`/`DQ`/`DT`/`DO` 浮点复用 `eval_float_bits`/`lang_wide_float_bits`；`DF` 只开 MASM；`test_lang_asm` 14753 → 14789 检查 |
 
 
 ## 现状要点（计划依据）

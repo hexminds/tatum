@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 369 张：Confirmed 204、Done 123、Completed 41、Complete 1。
+> 收录 370 张：Confirmed 204、Done 123、Completed 42、Complete 1。
 
 ## By Status
 
@@ -343,7 +343,7 @@
 | TC-341 | Translate ADR 0030-0039 to English | L1 | 2026-12-13 | [TC-341-adr-batch-4.md](TC-341-adr-batch-4.md) |
 | TC-342 | Translate ADR 0040-0049 to English | L1 | 2026-12-13 | [TC-342-adr-batch-5.md](TC-342-adr-batch-5.md) |
 
-### Completed（41）
+### Completed（42）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -388,6 +388,7 @@
 | TC-368 | Fix COFF64 REL32_1..5 for trailing immediates and MASM win64 bare-symbol RIP-relative | L0 | 2026-12-15 | [TC-368-coff64-rel32n-and-masm-lea-rip.md](TC-368-coff64-rel32n-and-masm-lea-rip.md) |
 | TC-369 | Fix use-after-free in resolve_dll() when -L matches <dir>/<name>.dll | L0 | 2026-12-15 | [TC-369-link-resolve-dll-uaf.md](TC-369-link-resolve-dll-uaf.md) |
 | TC-370 | Regenerate docs/diagnostics.md and update obsolete .model compact rejection test | L0 | 2026-12-15 | [TC-370-sync-diag-docs-and-model-test.md](TC-370-sync-diag-docs-and-model-test.md) |
+| TC-371 | P23-M2 audit and fix bare -l <name>.dll search in PE/COFF linking | L0 | 2026-12-15 | [TC-371-link-dll-suffix-and-import-audit.md](TC-371-link-dll-suffix-and-import-audit.md) |
 
 ### Complete（1）
 

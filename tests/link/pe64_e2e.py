@@ -149,6 +149,18 @@ def main():
             print("link_pe64_e2e: -L 退出码 %d，期望 42" % p.returncode)
             return 1
 
+        # 裸 -l kernel32.dll（带 .dll 后缀，走 System32/-L 搜索，TC-371）。
+        exe_dll = tmp / "app_dll.exe"
+        p = run([args.link, "-o", str(exe_dll), "-e", "start",
+                 "-l", "kernel32.dll", str(obj)])
+        if p.returncode != 0:
+            print("link_pe64_e2e: -l kernel32.dll 链接失败\n%s\n%s" % (p.stdout, p.stderr))
+            return 1
+        p = run([str(exe_dll)])
+        if p.returncode != 42:
+            print("link_pe64_e2e: -l kernel32.dll 退出码 %d，期望 42" % p.returncode)
+            return 1
+
         # 负例：未定义符号。
         bad = tmp / "bad.asm"
         bad.write_text("bits 64\nglobal start\nextern Missing\n"

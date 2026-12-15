@@ -273,41 +273,51 @@ static char *resolve_macho_lib(const StrList *paths, const char *name) {
 }
 
 static char *resolve_dll(const StrList *paths, const char *name) {
-    if (strchr(name, '/') || strchr(name, '\\') || has_dll_suffix(name)) {
+    if (strchr(name, '/') || strchr(name, '\\')) {
         return file_exists(name) ? str_dup(name) : NULL;
     }
+    char *stem = str_dup(name);
+    size_t ln = strlen(stem);
+    if (ln > 4 && has_dll_suffix(stem)) {
+        stem[ln - 4] = '\0';
+    }
     for (size_t i = 0; i < paths->n; i++) {
-        char *p = join3(paths->items[i], "/", name);
+        char *p = join3(paths->items[i], "/", stem);
         char *q = join3(p, ".dll", "");
         bool ok = file_exists(p) || file_exists(q);
         free(p);
         if (ok) {
             if (file_exists(q)) {
+                free(stem);
                 return q;
             }
-            char *res = join3(paths->items[i], "/", name);
+            char *res = join3(paths->items[i], "/", stem);
             free(q);
+            free(stem);
             return res;
         }
         free(q);
     }
     const char *root = getenv("SystemRoot");
     if (root && root[0]) {
-        char *dir = join3(root, "/System32/", name);
+        char *dir = join3(root, "/System32/", stem);
         char *q = join3(dir, ".dll", "");
         bool ok = file_exists(dir) || file_exists(q);
         free(dir);
         if (ok) {
             if (file_exists(q)) {
+                free(stem);
                 return q;
             }
-            char *res = join3(root, "/System32/", name);
+            char *res = join3(root, "/System32/", stem);
             free(q);
+            free(stem);
             return res;
         }
         free(q);
     }
-    char *cur = join3(name, ".dll", "");
+    char *cur = join3(stem, ".dll", "");
+    free(stem);
     if (file_exists(cur)) {
         return cur;
     }
@@ -575,16 +585,7 @@ int main(int argc, char **argv) {
                 memset(dlls, 0, libs.n * sizeof *dlls);
                 for (size_t i = 0; ok && i < libs.n; i++) {
                     if (has_dll_suffix(libs.items[i])) {
-                        /* 无路径的 `-l foo.dll` 按导入名在 -L/System32/当前
-                         * 目录搜索；resolve_dll 只对无后缀名做搜索。 */
-                        char *lookup = str_dup(libs.items[i]);
-                        size_t ln = strlen(lookup);
-                        if (!strchr(lookup, '/') && !strchr(lookup, '\\') && ln > 4 &&
-                            has_dll_suffix(lookup)) {
-                            lookup[ln - 4] = '\0';
-                        }
-                        char *path = resolve_dll(&paths, lookup);
-                        free(lookup);
+                        char *path = resolve_dll(&paths, libs.items[i]);
                         if (!path) {
                             diag_error_c("LK006", libs.items[i], 0, "cannot find import DLL");
                             ok = false;
@@ -811,6 +812,8 @@ int main(int argc, char **argv) {
                     free(path);
                     if (ok) {
                         n_dlls++;
+                    } else {
+                        link_dll_free(&dlls[n_dlls]);
                     }
                 }
             }

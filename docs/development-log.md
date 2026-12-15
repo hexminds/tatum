@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.442
+version: 0.443
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7745,3 +7745,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `tests/gen_diag_codes.py --check`, Debug `ctest` (308/309 passed; `web_demo_smoke`
   printed `10/10` pass then timed out on Edge cleanup), and Release `ctest -E "^web_demo_smoke$"`
   (308/308 passed; 3 non-Windows E2E skipped).
+
+## 2026-12-15 P23-M2 SDK-free DLL linking audit & `-l <name>.dll` fix (TC-371)
+
+- **Scope**: `src/link/link_main.c`, `tests/link/pe64_e2e.py`.
+- **Behaviour**: Moved bare `.dll` suffix stripping into `resolve_dll()` so `-l <name>.dll` searches
+  `-L` / `SystemRoot/System32` / CWD uniformly across OMF and COFF/PE; freed `dlls[n_dlls]` on
+  COFF/PE DLL load failure.
+- **Verification**: `tests/link/pe64_e2e.py` failed before fix (`LK006`) and passed in Debug/Release
+  after fix; SDK-free `matum` `stage2.exe` (`-L C:\Windows\System32 -l kernel32`) compiled
+  `matumc.mtm` to `stage2.asm == stage1.asm` (`rc=0`); Debug and Release `ctest -E "^web_demo_smoke$"`
+  passed 308/308 (`elf64_e2e`/`macho64_e2e`/`elf32_e2e` skipped on Windows).
