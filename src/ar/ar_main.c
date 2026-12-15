@@ -141,13 +141,13 @@ static void members_reserve(ArMember **items, size_t *cap, size_t want) {
 
 /* 归档条目深拷贝成待打包成员：name/data 由 ArMember 持有，符号按既有
  * OMF 规则重新扫描（ADR-0227 D3）。 */
-static bool member_from_entry(const ArEntry *e, ArMember *m) {
+static bool member_from_entry(const ArEntry *e, ArMember *m, ArKind *kind) {
     memset(m, 0, sizeof *m);
     m->name = str_dup(e->name);
     m->data = (uint8_t *)tatum_xmalloc(e->len ? e->len : 1);
     memcpy(m->data, e->data, e->len);
     m->len = e->len;
-    if (!ar_omf_scan(e->name, m)) {
+    if (!ar_member_scan(e->name, m, kind)) {
         ar_member_free(m);
         return false;
     }
@@ -157,7 +157,7 @@ static bool member_from_entry(const ArEntry *e, ArMember *m) {
 /* 读出既有归档的普通成员（忽略 `/` 与 `//`）。归档不存在时：`r` 允许
  * 从零创建，`d` 报 AR004。 */
 static bool load_archive(const char *archive, bool must_exist, ArMember **items, size_t *n,
-                         size_t *cap) {
+                         size_t *cap, ArKind *kind) {
     if (!file_exists(archive)) {
         if (!must_exist) {
             return true;
@@ -172,7 +172,7 @@ static bool load_archive(const char *archive, bool must_exist, ArMember **items,
     members_reserve(items, cap, *n + a.n_entries);
     bool ok = true;
     for (size_t i = 0; i < a.n_entries; i++) {
-        if (!member_from_entry(&a.entries[i], &(*items)[*n])) {
+        if (!member_from_entry(&a.entries[i], &(*items)[*n], kind)) {
             ok = false;
             break;
         }
@@ -182,7 +182,7 @@ static bool load_archive(const char *archive, bool must_exist, ArMember **items,
     return ok;
 }
 
-static bool member_from_file(const char *path, ArMember *m) {
+static bool member_from_file(const char *path, ArMember *m, ArKind *kind) {
     memset(m, 0, sizeof *m);
     if (!read_file(path, &m->data, &m->len)) {
         diag_error_c("AR002", path, 0, "cannot read input object file");
@@ -195,7 +195,7 @@ static bool member_from_file(const char *path, ArMember *m) {
         ar_member_free(m);
         return false;
     }
-    if (!ar_omf_scan(path, m)) {
+    if (!ar_member_scan(path, m, kind)) {
         ar_member_free(m);
         return false;
     }
@@ -216,7 +216,8 @@ static size_t member_index(const ArMember *members, size_t n, const char *name) 
 static bool cmd_create(const char *archive, const StrList *inputs) {
     ArMember *members = NULL;
     size_t n = 0, cap = 0;
-    bool ok = load_archive(archive, false, &members, &n, &cap);
+    ArKind kind = AR_KIND_NONE;
+    bool ok = load_archive(archive, false, &members, &n, &cap, &kind);
 
     /* 合并按成员名替换，命令行内的同名 basename 必须先拒绝，否则会静默
      * 丢掉前一个输入。 */
@@ -233,7 +234,7 @@ static bool cmd_create(const char *archive, const StrList *inputs) {
 
     for (size_t i = 0; i < inputs->n && ok; i++) {
         ArMember m;
-        if (!member_from_file(inputs->items[i], &m)) {
+        if (!member_from_file(inputs->items[i], &m, &kind)) {
             ok = false;
             break;
         }
@@ -265,7 +266,8 @@ static bool cmd_create(const char *archive, const StrList *inputs) {
 static bool cmd_delete(const char *archive, const StrList *wanted) {
     ArMember *members = NULL;
     size_t n = 0, cap = 0;
-    bool ok = load_archive(archive, true, &members, &n, &cap);
+    ArKind kind = AR_KIND_NONE;
+    bool ok = load_archive(archive, true, &members, &n, &cap, &kind);
 
     bool *drop = (bool *)tatum_xmalloc((n ? n : 1) * sizeof *drop);
     memset(drop, 0, (n ? n : 1) * sizeof *drop);

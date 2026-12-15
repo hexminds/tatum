@@ -192,6 +192,7 @@ bool link_dll_has(const LinkDll *dll, const char *sym);
 
 /* 把仍未被定义的引用符号解析为导入：生成 IAT 槽与 .text 桩。
  * 返回 false 表示有符号无法解析（已报 LK005）。 */
+bool link_add_import(LinkImage *img, LinkSym *s, const char *dll_name, const char *export_name);
 bool link_imports_resolve(LinkImage *img, LinkDll *dlls, size_t n_dlls);
 
 /* 布局：分配各节 RVA/文件偏移，构造 .idata 的尺寸与偏移，
@@ -240,6 +241,7 @@ bool link_lib_load_mem(const char *name, const uint8_t *data, size_t len, LinkLi
 void link_lib_free(LinkLib *lib);
 /* 反复扫描各库符号表，按未定义符号拉取成员直到不动点（ADR-0223 D14）。 */
 bool link_lib_resolve_omf(LinkImage *img, LinkLib *libs, size_t n_libs);
+bool link_lib_resolve_coff(LinkImage *img, LinkLib *libs, size_t n_libs);
 
 /* 应用重定位（link_merge.c 或 link_pe.c）。 */
 bool link_relocs_apply(LinkImage *img);

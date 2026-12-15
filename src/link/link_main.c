@@ -788,12 +788,34 @@ int main(int argc, char **argv) {
                 ok = link_coff_load_file(inputs.items[i], &img);
             }
 
+            LinkLib *clibs = NULL;
+            size_t n_clibs = 0;
             LinkDll *dlls = NULL;
             size_t n_dlls = 0;
             if (ok && libs.n > 0) {
+                clibs = (LinkLib *)tatum_xmalloc(libs.n * sizeof *clibs);
+                memset(clibs, 0, libs.n * sizeof *clibs);
                 dlls = (LinkDll *)tatum_xmalloc(libs.n * sizeof *dlls);
                 memset(dlls, 0, libs.n * sizeof *dlls);
                 for (size_t i = 0; ok && i < libs.n; i++) {
+                    char *libpath = has_dll_suffix(libs.items[i])
+                                        ? NULL
+                                        : resolve_omf_lib(&paths, libs.items[i]);
+                    if (libpath) {
+                        ok = link_lib_load_file(libpath, &clibs[n_clibs]);
+                        free(libpath);
+                        if (ok) {
+                            n_clibs++;
+                        } else {
+                            link_lib_free(&clibs[n_clibs]);
+                        }
+                        continue;
+                    }
+                    if (has_lib_suffix(libs.items[i])) {
+                        diag_error_c("LK029", libs.items[i], 0, "cannot find static library");
+                        ok = false;
+                        break;
+                    }
                     char *path = resolve_dll(&paths, libs.items[i]);
                     if (!path) {
                         diag_error_c("LK006", libs.items[i], 0, "cannot find import DLL");
@@ -819,6 +841,9 @@ int main(int argc, char **argv) {
             }
 
             if (ok) {
+                ok = link_lib_resolve_coff(&img, clibs, n_clibs);
+            }
+            if (ok) {
                 ok = link_imports_resolve(&img, dlls, n_dlls);
             }
             if (ok) {
@@ -833,6 +858,10 @@ int main(int argc, char **argv) {
             if (ok) {
                 ok = link_pe_write_file(&img, subsystem, output);
             }
+            for (size_t i = 0; i < n_clibs; i++) {
+                link_lib_free(&clibs[i]);
+            }
+            free(clibs);
             for (size_t i = 0; i < n_dlls; i++) {
                 link_dll_free(&dlls[i]);
             }

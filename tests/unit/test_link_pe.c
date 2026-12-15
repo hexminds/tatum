@@ -276,6 +276,7 @@ static void test_pdata_seh(void) {
     Diag *prev = diag_bind(&d);
     LinkImage img;
     link_image_init(&img, 0x140000000ull);
+    img.bits = 64;
 
     int text = link_section_find_or_add(&img, ".text", 0x60000020u, 16, false);
     const uint8_t code[4] = {0xC3, 0x90, 0x90, 0x90};
@@ -320,11 +321,140 @@ static void test_pdata_seh(void) {
     diag_unbind(prev);
 }
 
+static size_t build_coff64_obj(uint8_t *buf, const char *def_name) {
+    /* Minimal COFF64 object: 1 .text section (1 byte ret=0xC3), 1 EXTERNAL sym at sec 1. */
+    memset(buf, 0, 0x200);
+    link_wr16(buf + 0, 0x8664); /* AMD64 */
+    link_wr16(buf + 2, 1);      /* nsec = 1 */
+    link_wr32(buf + 8, 0x60);   /* PointerToSymbolTable */
+    link_wr32(buf + 12, 1);     /* NumberOfSymbols = 1 */
+    /* Section header at 20..60 */
+    memcpy(buf + 20, ".text\0\0\0", 8);
+    link_wr32(buf + 20 + 16, 1);          /* SizeOfRawData = 1 */
+    link_wr32(buf + 20 + 20, 0x50);       /* PointerToRawData */
+    link_wr32(buf + 20 + 36, 0x60000020); /* CODE | EXECUTE | READ */
+    buf[0x50] = 0xC3;
+    /* Symbol at 0x60 (18 bytes); string table at 0x72 */
+    size_t nlen = strlen(def_name);
+    if (nlen <= 8) {
+        memcpy(buf + 0x60, def_name, nlen);
+    } else {
+        link_wr32(buf + 0x60 + 4, 4);
+        memcpy(buf + 0x72 + 4, def_name, nlen + 1);
+    }
+    link_wr16(buf + 0x60 + 12, 1); /* SectionNumber = 1 */
+    buf[0x60 + 16] = 2;            /* IMAGE_SYM_CLASS_EXTERNAL */
+    link_wr32(buf + 0x72, (uint32_t)(4 + (nlen > 8 ? nlen + 1 : 0)));
+    return 0x72 + (uint32_t)(4 + (nlen > 8 ? nlen + 1 : 0));
+}
+
+static size_t build_short_import(uint8_t *buf, const char *sym, const char *dll) {
+    memset(buf, 0, 0x100);
+    size_t slen = strlen(sym) + 1;
+    size_t dlen = strlen(dll) + 1;
+    link_wr16(buf + 0, 0x0000);
+    link_wr16(buf + 2, 0xFFFF);
+    link_wr16(buf + 6, 0x8664); /* AMD64 */
+    link_wr32(buf + 12, (uint32_t)(slen + dlen));
+    link_wr16(buf + 18, (uint16_t)((1 << 2) | 0)); /* code, name */
+    memcpy(buf + 20, sym, slen);
+    memcpy(buf + 20 + slen, dll, dlen);
+    return 20 + slen + dlen;
+}
+
+static void ar_put_hdr(SBuf *b, const char *name, size_t sz) {
+    char hdr[61];
+    snprintf(hdr, sizeof hdr, "%-16s0           0     0     100666  %-10zu`\n", name, sz);
+    sbuf_putn(b, hdr, 60);
+}
+
+static void test_coff_lib(void) {
+    Diag d;
+    diag_init(&d, noop_sink, NULL);
+    Diag *prev = diag_bind(&d);
+
+    uint8_t obj[0x200], imp[0x100];
+    size_t obj_len = build_coff64_obj(obj, "helper");
+    size_t imp_len = build_short_import(imp, "Exit", "fake.dll");
+
+    /* Build !<arch>\n with 1st linker member (`/`) + obj + short-import. */
+    SBuf libbuf;
+    sbuf_init(&libbuf);
+    sbuf_putn(&libbuf, "!<arch>\n", 8);
+    /* 1st linker member: 2 symbols ("helper", "Exit"). */
+    uint8_t lm[4 + 8 + 7 + 5] = {0};
+    lm[3] = 2;
+    size_t lm_hdr_off = libbuf.len;
+    ar_put_hdr(&libbuf, "/", sizeof lm);
+    size_t lm_data_off = libbuf.len;
+    sbuf_putn(&libbuf, (const char *)lm, sizeof lm);
+    if (sizeof lm & 1) sbuf_putc(&libbuf, '\n');
+
+    size_t obj_hdr_off = libbuf.len;
+    ar_put_hdr(&libbuf, "helper.obj/", obj_len);
+    sbuf_putn(&libbuf, (const char *)obj, obj_len);
+    if (obj_len & 1) sbuf_putc(&libbuf, '\n');
+
+    size_t imp_hdr_off = libbuf.len;
+    ar_put_hdr(&libbuf, "fake.dll/", imp_len);
+    sbuf_putn(&libbuf, (const char *)imp, imp_len);
+    if (imp_len & 1) sbuf_putc(&libbuf, '\n');
+
+    /* Patch 1st linker member BE offsets & names. */
+    uint8_t *p = (uint8_t *)libbuf.data + lm_data_off;
+    p[4] = (uint8_t)(obj_hdr_off >> 24);
+    p[5] = (uint8_t)(obj_hdr_off >> 16);
+    p[6] = (uint8_t)(obj_hdr_off >> 8);
+    p[7] = (uint8_t)obj_hdr_off;
+    p[8] = (uint8_t)(imp_hdr_off >> 24);
+    p[9] = (uint8_t)(imp_hdr_off >> 16);
+    p[10] = (uint8_t)(imp_hdr_off >> 8);
+    p[11] = (uint8_t)imp_hdr_off;
+    memcpy(p + 12, "helper\0Exit\0", 12);
+    (void)lm_hdr_off;
+
+    LinkLib lib;
+    CHECK(link_lib_load_mem("test.lib", (const uint8_t *)libbuf.data, libbuf.len, &lib));
+
+    LinkImage img;
+    link_image_init(&img, 0x140000000ull);
+    img.bits = 64;
+    int text = link_section_find_or_add(&img, ".text", 0x60000020u, 16, false);
+    const uint8_t code[16] = {0xE8, 0, 0, 0, 0, 0xE8, 0, 0, 0, 0, 0xC3};
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    CHECK(link_sym_add(&img, "start", text, 0, 1, true) >= 0);
+    int hsym = link_sym_add(&img, "helper", -1, 0, 1, false);
+    int esym = link_sym_add(&img, "Exit", -1, 0, 1, false);
+    img.syms[hsym].used = true;
+    img.syms[esym].used = true;
+    CHECK(link_reloc_add(&img, text, LINK_R_REL32, 1, 0, "helper", -1));
+    CHECK(link_reloc_add(&img, text, LINK_R_REL32, 6, 0, "Exit", -1));
+
+    CHECK(link_lib_resolve_coff(&img, &lib, 1));
+    CHECK(link_imports_resolve(&img, NULL, 0));
+    CHECK_I64(img.n_imports, 1);
+    CHECK(img.syms[hsym].sec >= 0);
+    CHECK(img.syms[esym].sec >= 0);
+    CHECK(link_layout(&img, "start"));
+    CHECK(link_import_fixup(&img));
+    CHECK(link_relocs_apply(&img));
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_pe_build(&img, 3, &out));
+    sbuf_free(&out);
+    sbuf_free(&libbuf);
+    link_lib_free(&lib);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_plain_pe();
     test_import();
     test_pe32();
     test_pdata_seh();
+    test_coff_lib();
 }
 
 TEST_MAIN()

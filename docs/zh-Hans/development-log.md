@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.445
+version: 0.446
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7767,3 +7767,16 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `docs/test-cases.md`（310 用例）；在 `roadmap.md`（`v0.172`）将 P23 标为已完成。
 - **验证**：Debug 与 Release `test_link_pe`、`link_pe64_e2e`、`test_docs_sync`（各 3/3）及
   全部文档、版本、索引与上下文预算门禁均通过。
+
+## 2026-12-15 P24-M5 COFF `.lib` 静态归档与导入库支持（ADR-0238 / TC-374）
+
+- **范围**：`src/ar/ar_internal.h`、`src/ar/ar_coff.c`、`src/ar/ar_main.c`、`src/link/link_internal.h`、
+  `src/link/link_import.c`、`src/link/link_lib.c`、`src/link/link_main.c`、`src/CMakeLists.txt`、
+  `tests/unit/CMakeLists.txt`、`tests/unit/test_link_pe.c`、`tests/unit/test_ar_lib.c`、
+  `tests/link/ar_e2e.py`、`tests/test-cases.cmake`、`docs/test-cases.md`、`docs/diagnostics.md`、
+  `docs/adr/0238-coff-archive-and-import-lib.md`、`docs/plan/roadmap.md`。
+- **行为**：`tatum-ar` 新增 COFF 目标文件符号扫描（`ar_coff_scan`）与 OMF/COFF 混放拦截（`AR008`）；
+  `tatum-link` 提取 `link_add_import()` 并实现 `link_lib_resolve_coff()`（COFF `.obj` 按需拉取与
+  `IMPORT_OBJECT_HEADER` short-import 解析）及 PE 模式 `-l` 先 `.lib` 后 `.dll` 搜索。
+- **验证**：Debug 与 Release `ctest -E "^web_demo_smoke$"` 均 308/308 通过（3 项非 Windows E2E
+  跳过）；全部文档、版本、索引、格式与上下文预算门禁均通过。

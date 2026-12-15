@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.172
+version: 0.173
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -36,6 +36,7 @@ language behavior is governed by design documents such as `../syntax-v0.1.md`.
 | P9 | Object file output | Complete (`-f elf64` / `-f win64` / `-f macho64` and symbol `type` all landed) |
 | P10 | 32-bit object file output | Complete (`-f elf32` / `-f win32` / `-f macho32`, each format forcing the matching bit width) |
 | P23 | `matum` full-chain self-hosting support (M1–M4): end-to-end verification, SDK-free DLL/.def imports, COFF64/PE32+ & SEH hardening, regression matrix | Complete (`TC-369`, `TC-371`, `TC-372`, `TC-373`) |
+| P24 | `matum` advanced self-hosting & multi-module support (M5–M8): COFF `.lib` archives/imports, COMDAT & large-frame SEH, cross-platform ELF64/Mach-O 64, `rom8086` | Planned (Windows first: M5 → M6 → M8; M7 deferred) |
 
 ## 2. Completed Phase (P8)
 
@@ -1077,3 +1078,16 @@ with no schedule promised, each needing its own design document before it starts
 | **M2** | SDK-free Windows DLL / `.def` imports: audit and complete direct system DLL export parsing (including forwarded exports) in `src/link/link_import.c`, plus `.def` / COFF import support if needed | L1/L2 | `tatum-link` links `matum` `stage2.exe` and test binaries using system DLLs without Windows SDK `LIB` `.lib` files |
 | **M3** | COFF64 / PE32+ & SEH runtime hardening: audit `IMAGE_REL_AMD64_*` (`ADDR32NB`/`SECREL`/`SECTION`), large-object section merging, and `.pdata`/`.xdata` Exception Directory emission in `link_coff.c` / `link_pe.c` | L1 | Debug & Release `ctest` pass; SEH unwind and cross-section relocation tests cover `matum`-scale objects |
 | **M4** | Regression matrix & documentation sync: distill representative MASM/COFF64/PE32+ patterns from M1–M3 into `tests/` unit and Golden cases; synchronize EN/ZH docs | L0 | All doc gates (`check_docs.py`, `doc_version.py --check`, `gen_ai_index.py --check`) and Debug/Release `ctest` pass |
+
+## 14. Phase P24: `matum` Advanced Self-Hosting & Multi-Module Support (M5–M8)
+
+> Goal: upgrade `tatum` from single-object x64 self-hosting to multi-module/static-library builds,
+> full large-frame SEH, and 16-bit `rom8086` coverage. **Windows platform work (M5 → M6 → M8) runs
+> first; M7 (Linux/macOS host verification) is deferred until an external Linux/macOS environment is available.**
+
+| Batch | Scope | Level | Status / Acceptance Criteria |
+| --- | --- | --- | --- |
+| **M5** | COFF `.lib` static archives & import libraries: `tatum-link` PE mode reads COFF `.lib` (`!<arch>\n` 1st/2nd linker members, `//` longnames, on-demand COFF `.obj` pull, and short-import headers); `tatum-ar` (`src/ar/`) packs/maintains COFF `.lib` (`r`/`d`/`t`/`x`) | L2 (ADR required) | `tatum-ar` packs `-f win64`/`win32` COFF `.obj`s into `.lib` consumed by `tatum-link -l` identically to direct `.obj` linking; standard COFF import `.lib`s link cleanly; Debug/Release `ctest` pass |
+| **M6** | Multi-module COFF64 COMDAT & large-frame SEH: `link_coff.c` supports `IMAGE_SCN_LNK_COMDAT` selection; `lang_asm_masm_proc.c` emits `UWOP_ALLOC_LARGE` (`.ALLOCSTACK > 128`), `.SAVEREG`, and `UWOP_SET_FPREG` (`.SETFRAME`); audit `link_pe.c` 96-section limit | L1 | Multi-`.obj` COMDAT merge unit tests and large-frame `PROC FRAME` runtime `RtlLookupFunctionEntry` E2E tests pass; Debug/Release `ctest` pass |
+| **M7** | Cross-platform self-hosting (Linux ELF64 / macOS Mach-O 64): open/align non-Windows target paths, complete CMake POSIX branches, and verify `elf64_e2e`/`macho64_e2e`/`elf32_e2e` on real Linux/macOS hosts | L2 (ADR required) | **Deferred** (pending Linux/macOS host; Windows M5/M6/M8 prioritized) |
+| **M8** | `matum` `rom8086` 16-bit alignment & regression close-out: cross-check `tatum --syntax=nasm -f bin` on `matum/tests/rom8086` (via `.ai/inbox/`), add P24 regression cases, and sync EN/ZH docs | L0/L1 | All 14 `matum` `rom8086` cases pass under `tatum` without external `nasm`; all doc gates and `ctest` pass |

@@ -466,6 +466,39 @@ static void test_names_and_parse_errors(void) {
     CHECK(diag_error_count() > before);
 }
 
+static void test_coff_scan(void) {
+    uint8_t obj[0x100];
+    memset(obj, 0, sizeof obj);
+    /* COFF64 header: AMD64, 1 section, 2 symbols (coff_fn defined in sec 1, undef_fn external). */
+    obj[0] = 0x64;
+    obj[1] = 0x86;
+    obj[2] = 1;
+    obj[8] = 0x40;  /* symoff */
+    obj[12] = 2;    /* nsyms */
+    memcpy(obj + 20, ".text\0\0\0", 8);
+    /* sym 0 at 0x40: "coff_fn" sec=1, class=2 */
+    memcpy(obj + 0x40, "coff_fn\0", 8);
+    obj[0x40 + 12] = 1;
+    obj[0x40 + 16] = 2;
+    /* sym 1 at 0x52: "undef_fn" sec=0, class=2 */
+    memcpy(obj + 0x52, "undef_fn", 8);
+    obj[0x52 + 16] = 2;
+    obj[0x64] = 4; /* string table size = 4 */
+
+    ArMember m;
+    memset(&m, 0, sizeof m);
+    m.name = str_dup("c.obj");
+    m.data = (uint8_t *)tatum_xmalloc(0x68);
+    memcpy(m.data, obj, 0x68);
+    m.len = 0x68;
+    ArKind kind = AR_KIND_NONE;
+    CHECK(ar_member_scan("c.obj", &m, &kind));
+    CHECK_I64(kind, AR_KIND_COFF);
+    CHECK_I64(m.n_syms, 1);
+    CHECK(strcmp(m.syms[0], "coff_fn") == 0);
+    ar_member_free(&m);
+}
+
 static void run_tests(void) {
     Diag d;
     diag_init(&d, NULL, NULL);
@@ -474,6 +507,7 @@ static void run_tests(void) {
     test_empty_archive();
     test_rebuild_after_parse();
     test_omf_scan();
+    test_coff_scan();
     test_duplicates();
     test_names_and_parse_errors();
 }

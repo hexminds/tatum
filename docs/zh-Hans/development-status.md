@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.255
+version: 2.256
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -27,7 +27,7 @@ source_of_truth: true
 > `tools/insns.dat`、`src/lang_*tables.h` 与任何生成物（`adr/README.md` 只读 §3 主表定位，
 > 摘要进 `adr/digests/` 分卷）；单次 `Read` 不超过 150 行。
 
-## 当前阶段：P23（已完成）——`matum` 全链路自举护航（M1–M4）
+## 当前阶段：P24（进行中）——`matum` 进阶自举与多模块护航（M5 已完成；M6/M8 待办；M7 暂缓）
 
 - **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 /
   elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、
@@ -59,6 +59,8 @@ source_of_truth: true
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-15 | TC-374 / ADR-0238 | P24-M5 COFF `.lib` 静态归档与导入库支持：新增 COFF `.obj` 符号扫描（`src/ar/ar_coff.c`，OMF/COFF 混放报 `AR008`），提取 `link_add_import()`（`src/link/link_import.c`），实现 `link_lib_resolve_coff()`（`src/link/link_lib.c`：COFF `.obj` 按需拉取 + `short import` 导入桩）与 PE `-l` `.lib` 解析（`src/link/link_main.c`）；新增 `test_coff_lib`、`test_coff_scan` 与 `ar_e2e.py` COFF64 端到端用例；Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 通过 |
+| --- | --- | --- |
 | 2026-12-15 | TC-373 | P23-M4 收尾：在 `tests/unit/test_link_pe.c` 新增 `test_pdata_seh()`，更新 `tests/test-cases.cmake` 中 `link_pe64_e2e` 描述并重生成 `docs/test-cases.md`（310 用例），在 `roadmap.md`（`v0.172`）将 P23 标为已完成；Debug/Release `test_link_pe`、`link_pe64_e2e`、`test_docs_sync` 与全部文档/预算门禁通过 |
 | --- | --- | --- |
 | 2026-12-15 | TC-372 | P23-M3 PE32+ SEH 与 `SECTION` 重定位：新增 `LANG_R_COFF_ADDR32NB`（`src/lang_obj.h`、`src/lang_obj_coff.c`），为 `PROC FRAME` 在 `.xdata` 写入 `SizeOfProlog` 并在 `.pdata` 发射 3 条 `ADDR32NB` 重定位（`src/lang_asm_masm_proc.c`），`link_coff.c`/`link_pe.c` 保留 `.pdata`/`.xdata` 独立只读节（`0x40000040`）、写入 PE32+ `DataDirectory[3]` 并按输出节序号映射 `LINK_R_SECTION`；验证 `RtlLookupFunctionEntry` 端到端（`tests/link/pe64_e2e.py`）与 Debug/Release `ctest -E "^web_demo_smoke$"`（308/308） |
@@ -71,7 +73,6 @@ source_of_truth: true
 | --- | --- | --- |
 | 2026-12-15 | TC-368 / BUG-054, BUG-055 | COFF64 `REL32_1..5` 与 MASM `win64` 裸符号 `RIP`-relative 修复：`resolve_rip_fixes()`（`src/lang_asm_mem_encode.c`）扣除尾随立即数字节数 `tail`；`src/lang_obj_coff.c` 按 `tail=1..5` 发射 `0x0005..0x0009`；`src/link/link_coff.c` 在 64 位下解码 `0x0005..0x0009`；`src/lang_asm_parse.c` 为 64 位 MASM 对象模式下的裸数据符号置 `op->rip_rel = true`；通过 Debug/Release `ctest` 与 `matum` `test.ps1 -Category asm`（`12/12 PASS`） |
 | 2026-12-15 | TC-367 / ADR-0236 | MASM CLI 与类型名数据伪指令：`src/cli_run.c` 放开 `--syntax=masm` 支持 `-f omf`/`win32`/`win64`；`src/lang_asm_directive.c` 新增 `BYTE`/`WORD`/`DWORD`/`QWORD`/`TBYTE`/`OWORD`/`REAL4`/`REAL8`/`REAL10` 等数据伪指令（避开 `PTR`）；`src/lang_asm_encode.c` 将 `lea` 加入 `asm86_no_width`；已实测完整汇编 `matum/bootstrap/stage1.asm`（49,102 行 → 388,808 字节 `win64` COFF）与 `test_lang_asm` 14867 → 14869 检查 |
-| 2026-12-15 | TC-366 / ADR-0237 | MASM 第四阶段：HLL 结构化控制流（`src/lang_asm_masm_hll.c`：`.IF`/`.ELSEIF`/`.ELSE`/`.ENDIF`、`.WHILE`/`.ENDW`、`.REPEAT`/`.UNTIL`/`.UNTILCXZ`、`.BREAK`/`.CONTINUE`）、`OPTION` 开关（`CASEMAP`、`DOTNAME`、`EXPR16`/`EXPR32`、`PROC`）与 ML64 `PROC FRAME`/SEH（`.PUSHREG`/`.ALLOCSTACK`/`.ENDPROLOG` 在 `win64` 生成 `.pdata`/`.xdata`）；`test_lang_asm` 14856 → 14867 检查 |
 
 
 ## 现状要点（计划依据）

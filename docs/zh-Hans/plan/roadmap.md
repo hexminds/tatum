@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.172
+version: 0.173
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -36,6 +36,7 @@ source_of_truth: true
 | P9 | 目标文件输出 | 已完成（`-f elf64` / `-f win64` / `-f macho64` 与符号 `type` 全部落地） |
 | P10 | 32 位目标文件输出 | 已完成（`-f elf32` / `-f win32` / `-f macho32`，格式强制对应位宽） |
 | P23 | `matum` 全链路自举护航（M1–M4）：端到端自举验证、去 SDK 导入库、COFF64/PE32+ 与 SEH 加固、入库回归矩阵 | 已完成（`TC-369`、`TC-371`、`TC-372`、`TC-373`） |
+| P24 | `matum` 进阶自举与多模块/跨平台护航（M5–M8）：COFF `.lib` 归档与导入库、COMDAT 与大栈帧 SEH、跨平台 ELF64/Mach-O 64、`rom8086` | 已规划（优先 Windows：M5 → M6 → M8；M7 暂缓） |
 
 ## 2. 已完成阶段（P8）
 
@@ -1075,3 +1076,14 @@ CLI 诊断现有 7 条失败用例覆盖：缺 lang 前端、
 | **M2** | 去 Windows SDK `.lib` 依赖（直接 DLL / `.def` 导入）：核查并补全 `src/link/link_import.c` 对系统 DLL 导出表（含转发导出）的直接解析，按需补齐 `.def` / COFF 导入支持 | L1/L2 | 不传入 Windows SDK `LIB` 路径，仅用 `tatum-link` + 系统 DLL 目录即可链接运行 `matum` `stage2.exe` 与测试集 |
 | **M3** | COFF64 / PE32+ 与 SEH 运行期加固：核查 `link_coff.c` / `link_pe.c` 对 `IMAGE_REL_AMD64_*`（`ADDR32NB`/`SECREL`/`SECTION`）、大对象合并及 `.pdata`/`.xdata` 异常目录生成的处理 | L1 | Debug / Release 全量 `ctest` 通过；SEH 展开与跨段重定位用例覆盖 `matum` 规模对象 |
 | **M4** | 入库回归矩阵与文档同步：将 M1–M3 暴露的代表性 MASM/COFF64/PE32+ 模式沉淀为 `tests/` 单元与 Golden 用例；同步中英文文档 | L0 | 全部文档门禁（`check_docs.py`、`doc_version.py --check`、`gen_ai_index.py --check`）与 Debug/Release `ctest` 全绿 |
+
+## 14. 阶段 P24：`matum` 进阶自举与多模块/跨平台护航（M5–M8）
+
+> 目标：将 `tatum` 从单文件 x64 自举升级到支撑**多模块/静态库编译、复杂大栈帧 SEH 与 16 位 `rom8086` 全替代**。**优先完成 Windows 平台批次（M5 → M6 → M8）；M7（Linux/macOS 实机验证）暂缓至具备外部宿主环境后启动。**
+
+| 批次 | 范围 | 级别 | 状态 / 验收标准 |
+| --- | --- | --- | --- |
+| **M5** | COFF `.lib` 静态归档与导入库支持：`tatum-link` PE 模式支持读取 COFF `.lib`（`!<arch>\n` 第 1/2 链接成员、`//` 长名表、COFF `.obj` 按需拉取与 `short import` 头）；`tatum-ar`（`src/ar/`）支持打包/维护 COFF `.lib`（`r`/`d`/`t`/`x`） | L2（需 ADR） | `tatum-ar` 打包 `-f win64`/`win32` COFF `.obj` 成 `.lib` 后可由 `tatum-link -l` 按需拉取，产物与直接传 `.obj` 一致；支持消费标准 COFF 导入库 `.lib`；Debug/Release `ctest` 全绿 |
+| **M6** | 多模块 COFF64 COMDAT 与大栈帧 SEH：`link_coff.c` 支持 `IMAGE_SCN_LNK_COMDAT` 选择规则；`lang_asm_masm_proc.c` 补齐 `UWOP_ALLOC_LARGE`（`.ALLOCSTACK > 128`）、`.SAVEREG` 与 `UWOP_SET_FPREG`（`.SETFRAME`）；核查 `link_pe.c` 96 节上限 | L1 | 多 `.obj` COMDAT 合并单测与大栈帧 `PROC FRAME` 运行时 `RtlLookupFunctionEntry` 端到端用例通过；Debug/Release `ctest` 全绿 |
+| **M7** | 跨平台自举通道（Linux ELF64 / macOS Mach-O 64）：打通非 Windows 目标格式路径、补齐 CMake POSIX 分支并在 Linux/macOS 实机验证 `elf64_e2e`/`macho64_e2e`/`elf32_e2e` | L2（需 ADR） | **暂缓**（待外部 Linux/macOS 宿主就绪后启动，优先完成 Windows 平台 M5/M6/M8） |
+| **M8** | `matum` `rom8086` 16 位对接与回归沉淀：用 `tatum --syntax=nasm -f bin` 对拍 `matum/tests/rom8086`（跨仓联动走 `.ai/inbox/`），沉淀 P24 回归用例并同步中英文文档 | L0/L1 | `matum` `rom8086` 14 个用例可在 `tatum` 下通过（不依赖外部 `nasm`）；`tatum` 全部文档门禁与 `ctest` 全绿 |

@@ -1,10 +1,10 @@
 ---
 title: 架构决策记录（ADR）索引与规则
 doc_id: ADR-INDEX
-version: 1.201
+version: 1.202
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-15
 source_of_truth: false
 ---
 
@@ -284,6 +284,7 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0235](0235-format-gate-and-generated-ai-indexes.md) | 提交门禁强制 clang-format，并生成 .ai 索引 | Accepted | [摘要](digests/0233-0282.md#adr-0235) |
 | [ADR-0236](0236-masm-b6-segments-and-objects.md) | MASM B6：段模型、启动伪指令与目标文件输出（L3） | Accepted | [摘要](digests/0233-0282.md#adr-0236) |
 | [ADR-0237](0237-masm-hll-option-seh.md) | MASM 第四阶段：HLL 控制流、OPTION 开关与 ML64 SEH（L2） | Accepted | [摘要](digests/0233-0282.md#adr-0237) |
+| [ADR-0238](0238-coff-archive-and-import-lib.md) | COFF `.lib` 静态归档与导入库支持（L2） | Accepted | — |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则

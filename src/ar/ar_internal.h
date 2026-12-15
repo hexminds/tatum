@@ -25,9 +25,21 @@ typedef struct {
     size_t n_syms, cap_syms;
 } ArMember;
 
+typedef enum {
+    AR_KIND_NONE = 0,
+    AR_KIND_OMF = 1,
+    AR_KIND_COFF = 2,
+} ArKind;
+
 /* OMF 记录框架校验，并把 PUBDEF/COMDEF 的符号名追加到 member->syms。
  * 同一成员内重复符号只记一次。失败时已报 AR002。 */
 bool ar_omf_scan(const char *path, ArMember *member);
+
+/* COFF (win32/win64) 目标文件校验，并把已定义外部符号追加到 member->syms。 */
+bool ar_coff_scan(const char *path, ArMember *member);
+
+/* 自动识别 OMF / COFF 并扫描符号；若 *kind 非 NONE 且与本次类型不一致则报 AR008。 */
+bool ar_member_scan(const char *path, ArMember *member, ArKind *kind);
 
 /* 追加一个符号（内部去重）；失败只可能来自分配失败（不会返回 false
  * 以外的路径，保留布尔形态供调用链使用）。 */

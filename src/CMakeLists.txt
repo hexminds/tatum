@@ -172,6 +172,7 @@ add_executable(tatum-ar
     ar/ar_main.c
     ar/ar_lib.c
     ar/ar_omf.c
+    ar/ar_coff.c
     opts.c)
 target_link_libraries(tatum-ar PRIVATE tatum_core)
 target_compile_definitions(tatum-ar PRIVATE TATUM_VERSION="${PROJECT_VERSION}")

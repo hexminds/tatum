@@ -428,3 +428,91 @@ bool link_lib_resolve_omf(LinkImage *img, LinkLib *libs, size_t n_libs) {
     }
     return true;
 }
+
+static bool coff_short_import(LinkImage *img, LinkSym *sym, const uint8_t *data, size_t len,
+                              const char *who) {
+    if (len < 20) {
+        return lib_bad(who, "truncated COFF short import");
+    }
+    uint16_t machine = link_rd16(data + 6);
+    uint16_t want = img->bits == 64 ? 0x8664u : 0x014Cu;
+    if (machine != want) {
+        return lib_bad(who, "COFF import library machine mismatch");
+    }
+    uint16_t flags = link_rd16(data + 18);
+    unsigned name_type = (unsigned)((flags >> 2) & 7u);
+    size_t pos = 20;
+    const char *imp_sym = NULL;
+    const char *dll_name = NULL;
+    if (!lib_next_name(who, data, len, &pos, &imp_sym) ||
+        !lib_next_name(who, data, len, &pos, &dll_name)) {
+        return false;
+    }
+    const char *exp_name = imp_sym;
+    char *owned = NULL;
+    /* IMPORT_OBJECT_NAME_NOPREFIX(2) / UNDECORATE(3): 去掉 32 位前导 '_' 与 '@n'。 */
+    if (name_type == 2 || name_type == 3) {
+        const char *s = exp_name;
+        if (s[0] == '_' || s[0] == '@' || s[0] == '?') {
+            s++;
+        }
+        owned = str_dup(s);
+        if (name_type == 3) {
+            char *at = strchr(owned, '@');
+            if (at) {
+                *at = '\0';
+            }
+        }
+        exp_name = owned;
+    }
+    bool ok = link_add_import(img, sym, dll_name, exp_name);
+    free(owned);
+    return ok;
+}
+
+bool link_lib_resolve_coff(LinkImage *img, LinkLib *libs, size_t n_libs) {
+    if (!img || (img->bits != 32 && img->bits != 64)) {
+        return true;
+    }
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (size_t i = 0; i < n_libs; i++) {
+            LinkLib *lib = &libs[i];
+            for (size_t s = 0; s < lib->n_syms; s++) {
+                int mi = lib->sym_member[s];
+                if (mi < 0 || (size_t)mi >= lib->n_members) {
+                    continue;
+                }
+                LinkLibMember *m = &lib->members[mi];
+                if (m->loaded) {
+                    continue;
+                }
+                int si = link_sym_find(img, lib->syms[s]);
+                if (si < 0 || img->syms[si].sec != -1 || !img->syms[si].used ||
+                    img->syms[si].common) {
+                    continue;
+                }
+                m->loaded = true;
+                const char *who = m->name[0] ? m->name : lib->path;
+                if (m->len >= 20 && link_rd16(m->data) == 0x0000u &&
+                    link_rd16(m->data + 2) == 0xFFFFu) {
+                    if (!coff_short_import(img, &img->syms[si], m->data, m->len, who)) {
+                        return false;
+                    }
+                    changed = true;
+                } else if (m->len >= 20 &&
+                           (link_rd16(m->data) == 0x8664u || link_rd16(m->data) == 0x014Cu)) {
+                    if (!link_coff_load_mem(who, m->data, m->len, img)) {
+                        return false;
+                    }
+                    changed = true;
+                } else {
+                    diag_error_c("LK030", who, 0, "library member is not COFF");
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}

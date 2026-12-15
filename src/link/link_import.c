@@ -341,8 +341,32 @@ static bool import_layout(LinkImage *img) {
     return true;
 }
 
+bool link_add_import(LinkImage *img, LinkSym *s, const char *dll_name, const char *export_name) {
+    int text = link_section_find_or_add(img, ".text", 0x60000020u, 16, false);
+    uint32_t thunk = link_align_up((uint32_t)img->secs[text].size, 16);
+    const uint8_t stub[6] = {0xFF, 0x25, 0, 0, 0, 0};
+    if (!link_section_append(img, text, stub, sizeof stub, 16)) {
+        diag_error_c("LK008", "tatum-link", 0, "cannot grow .text");
+        return false;
+    }
+    if (img->n_imports == img->cap_imports) {
+        size_t cap = img->cap_imports ? img->cap_imports * 2 : 16;
+        img->imports = (LinkImport *)tatum_xrealloc(img->imports, cap * sizeof *img->imports);
+        memset(img->imports + img->cap_imports, 0, (cap - img->cap_imports) * sizeof *img->imports);
+        img->cap_imports = cap;
+    }
+    LinkImport *imp = &img->imports[img->n_imports++];
+    memset(imp, 0, sizeof *imp);
+    imp->dll = str_dup(dll_name);
+    imp->name = str_dup(export_name ? export_name : s->name);
+    imp->hint = 0;
+    imp->thunk_off = thunk;
+    s->sec = text;
+    s->off = thunk;
+    return true;
+}
+
 bool link_imports_resolve(LinkImage *img, LinkDll *dlls, size_t n_dlls) {
-    int text = -1;
     for (size_t i = 0; i < img->n_syms; i++) {
         LinkSym *s = &img->syms[i];
         if (s->sec != -1 || !s->used) {
@@ -359,30 +383,9 @@ bool link_imports_resolve(LinkImage *img, LinkDll *dlls, size_t n_dlls) {
             diag_error_c("LK005", "tatum-link", 0, "undefined symbol '%s'", s->name);
             return false;
         }
-        if (text < 0) {
-            text = link_section_find_or_add(img, ".text", 0x60000020u, 16, false);
-        }
-        uint32_t thunk = link_align_up((uint32_t)img->secs[text].size, 16);
-        const uint8_t stub[6] = {0xFF, 0x25, 0, 0, 0, 0};
-        if (!link_section_append(img, text, stub, sizeof stub, 16)) {
-            diag_error_c("LK008", "tatum-link", 0, "cannot grow .text");
+        if (!link_add_import(img, s, hit->name, s->name)) {
             return false;
         }
-        if (img->n_imports == img->cap_imports) {
-            size_t cap = img->cap_imports ? img->cap_imports * 2 : 16;
-            img->imports = (LinkImport *)tatum_xrealloc(img->imports, cap * sizeof *img->imports);
-            memset(img->imports + img->cap_imports, 0,
-                   (cap - img->cap_imports) * sizeof *img->imports);
-            img->cap_imports = cap;
-        }
-        LinkImport *imp = &img->imports[img->n_imports++];
-        memset(imp, 0, sizeof *imp);
-        imp->dll = str_dup(hit->name);
-        imp->name = str_dup(s->name);
-        imp->hint = 0;
-        imp->thunk_off = thunk;
-        s->sec = text;
-        s->off = thunk;
     }
     return import_layout(img);
 }

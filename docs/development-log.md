@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.445
+version: 0.446
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7778,3 +7778,18 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `roadmap.md` (`v0.172`).
 - **Verification**: Debug & Release `test_link_pe`, `link_pe64_e2e`, `test_docs_sync` passed (3/3
   each); all doc, version, index, and context-budget gates passed.
+
+## 2026-12-15 P24-M5 COFF `.lib` static archives & import libraries (ADR-0238 / TC-374)
+
+- **Scope**: `src/ar/ar_internal.h`, `src/ar/ar_coff.c`, `src/ar/ar_main.c`, `src/link/link_internal.h`,
+  `src/link/link_import.c`, `src/link/link_lib.c`, `src/link/link_main.c`, `src/CMakeLists.txt`,
+  `tests/unit/CMakeLists.txt`, `tests/unit/test_link_pe.c`, `tests/unit/test_ar_lib.c`,
+  `tests/link/ar_e2e.py`, `tests/test-cases.cmake`, `docs/test-cases.md`, `docs/diagnostics.md`,
+  `docs/adr/0238-coff-archive-and-import-lib.md`, `docs/plan/roadmap.md`.
+- **Behaviour**: Added COFF object scanning (`ar_coff_scan`) and mixed OMF/COFF rejection (`AR008`)
+  in `tatum-ar`; extracted `link_add_import()` and implemented `link_lib_resolve_coff()` (on-demand
+  COFF `.obj` pulling + `IMPORT_OBJECT_HEADER` short-import handling) and PE `-l` `.lib` lookup
+  with fallback to `.dll` in `tatum-link`.
+- **Verification**: Debug & Release `ctest -E "^web_demo_smoke$"` passed 308/308 (`elf64_e2e`/
+  `macho64_e2e`/`elf32_e2e` skipped on Windows); all doc, version, index, format, and context-budget
+  gates passed.

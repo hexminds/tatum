@@ -445,6 +445,42 @@ def main():
             expect_error(ar(args.ar, ["r", tmp / "nodir" / "x.lib", app_obj]),
                          "AR003")
 
+            # COFF64 归档：tatum -f win64 -> tatum-ar r -> tatum-link -l（ADR-0238 / TC-374）。
+            c_fn = tmp / "c_fn.asm"
+            c_fn.write_text("bits 64\nglobal add_ten\nsection .text\n"
+                            "add_ten:\n    lea eax, [rcx + 10]\n    ret\n",
+                            encoding="utf-8")
+            c_fn_obj = tmp / "c_fn.obj"
+            assert run([args.tatum, "-f", "win64", "-o", str(c_fn_obj),
+                        str(c_fn)]).returncode == 0
+            c_lib = tmp / "calc.lib"
+            assert ar(args.ar, ["r", c_lib, c_fn_obj]).returncode == 0
+            p_t = ar(args.ar, ["t", c_lib])
+            assert p_t.returncode == 0 and "c_fn.obj" in p_t.stdout, p_t.stdout
+
+            # OMF 与 COFF 混放必须报 AR008 且不改写原归档。
+            before_c = c_lib.read_bytes()
+            expect_error(ar(args.ar, ["r", c_lib, app_obj]), "AR008")
+            assert c_lib.read_bytes() == before_c, "AR008 不应改写原归档"
+
+            if sys.platform == "win32":
+                c_main = tmp / "c_main.asm"
+                c_main.write_text(
+                    "bits 64\nglobal start\nextern add_ten\nextern ExitProcess\n"
+                    "section .text\nstart:\n    sub rsp, 40\n    mov ecx, 32\n"
+                    "    call add_ten\n    mov ecx, eax\n    call ExitProcess\n",
+                    encoding="utf-8")
+                c_main_obj = tmp / "c_main.obj"
+                assert run([args.tatum, "-f", "win64", "-o", str(c_main_obj),
+                            str(c_main)]).returncode == 0
+                c_exe = tmp / "c_app.exe"
+                p_lk = run([args.link, "-o", str(c_exe), "-e", "start",
+                            "-L", str(tmp), "-l", "calc", "-l", "kernel32",
+                            str(c_main_obj)])
+                assert p_lk.returncode == 0, p_lk.stderr
+                p_run = run([str(c_exe)])
+                assert p_run.returncode == 42, p_run.returncode
+
         print("ar_e2e: PASS")
         return 0
     except AssertionError as e:
