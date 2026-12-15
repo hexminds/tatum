@@ -1,3 +1,4 @@
+#include "outfile.h"
 #include "preproc_internal.h"
 
 /* preproc.c: PP 生命周期、公共入口、流/文件驱动、输出行与 %line 标记、诊断绑定。 */
@@ -887,7 +888,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
         out = stdout;
         if (emit_deps) {
             /* -M：预处理文本仅用于触发依赖收集，写入临时流后丢弃 */
-            out = tmpfile();
+            out = tatum_tmpfile();
             if (!out) {
                 diag_error_c("IO007", NULL, 0, "cannot create temporary file");
                 return 1;
@@ -1098,7 +1099,7 @@ static int run_stream(FILE *in, const char *input_name, const char *output,
  * 中间流不落盘；第一段失败立即返回，不级联到汇编阶段（ADR-0039 D2）。 */
 static int run_pipeline(FILE *in, const char *input_name, const char *output,
                         const TatumOptions *opt) {
-    FILE *mid = tmpfile();
+    FILE *mid = tatum_tmpfile_near(output ? output : input_name);
     if (!mid) {
         diag_error_c("IO007", NULL, 0, "cannot create temporary file");
         return 1;

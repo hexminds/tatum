@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.446
+version: 0.447
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7780,3 +7780,14 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `IMPORT_OBJECT_HEADER` short-import 解析）及 PE 模式 `-l` 先 `.lib` 后 `.dll` 搜索。
 - **验证**：Debug 与 Release `ctest -E "^web_demo_smoke$"` 均 308/308 通过（3 项非 Windows E2E
   跳过）；全部文档、版本、索引、格式与上下文预算门禁均通过。
+
+## 2026-12-15 修复 Windows `CreateProcessA` 下 `tmpfile()` 触发 `IO007`（TC-375 / BUG-057）
+
+- **范围**：`src/outfile.h`、`src/outfile.c`、`src/preproc.c`、`src/preproc_stdmac.c`、
+  `tests/unit_tests.py`、`.ai/bug-log.md`。
+- **行为**：在 `_WIN32` 新增 `tatum_tmpfile()` 与 `tatum_tmpfile_near(hint_path)`，按
+  `GetTempPathA` → `dirname(hint_path)` → `.` 依次通过 `GetTempFileNameA` +
+  `CreateFileA(FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE)` 创建临时流，替换
+  `src/preproc.c` 与 `src/preproc_stdmac.c` 中全部 3 处 `tmpfile()`。
+- **验证**：`test_tmpfile_minimal_env` 修复前报 `IO007` 失败、修复后 Debug/Release 均通过；
+  Debug 与 Release `ctest -E "^web_demo_smoke$"` 均 308/308 通过（3 项非 Windows E2E 跳过）。

@@ -11,6 +11,7 @@ const char *tatum_format_name(int format);
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdio.h>
 
 /* 判断两个路径是否指向同一文件；无法判断时返回 false。要求两个路径都已
  * 存在（POSIX 按 dev/inode、Windows 按规范化路径），因此不能用于「目标
@@ -36,5 +37,11 @@ bool outfile_write_text(const char *output, const char *data, size_t len);
 /* 与 outfile_write_text 相同，但按二进制写出：文件以 "wb" 打开，
  * Windows 下标准输出先切换为二进制模式，避免换行转换破坏内容。 */
 bool outfile_write_binary(const char *output, const void *data, size_t len);
+
+/* 创建自动清理的临时可读/写二进制流：Windows 走 GetTempPathA +
+ * FILE_FLAG_DELETE_ON_CLOSE，避免 UCRT tmpfile() 在非提权/CreateProcessA 下
+ * 试图写盘符根目录触发 IO007。 */
+FILE *tatum_tmpfile(void);
+FILE *tatum_tmpfile_near(const char *hint_path);
 
 #endif /* TATUM_OUTFILE_H */

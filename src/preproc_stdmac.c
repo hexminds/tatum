@@ -1,3 +1,4 @@
+#include "outfile.h"
 #include "preproc_internal.h"
 
 /* preproc_stdmac.c: 内置标准宏与 %use 包。 */
@@ -315,7 +316,7 @@ bool pp_load_use_package(PP *pp, const UsePkg *pkg) {
     while (pkg->lines[nlines]) {
         nlines++;
     }
-    FILE *sink = tmpfile();
+    FILE *sink = tatum_tmpfile();
     if (!sink) {
         diag_error_c("IO007", NULL, 0, "cannot create temporary file for macro package");
         return false;

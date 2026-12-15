@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.256
+version: 2.257
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -61,6 +61,7 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-15 | TC-375 / BUG-057 | Fixed Windows `IO007` under `CreateProcessA` / minimal env: added `tatum_tmpfile()` & `tatum_tmpfile_near()` (`src/outfile.h`, `src/outfile.c` using `GetTempPathA` → `dirname(hint)` → `"."` + `FILE_FLAG_DELETE_ON_CLOSE`) replacing all 3 `tmpfile()` calls (`src/preproc.c`, `src/preproc_stdmac.c`); added `test_tmpfile_minimal_env` (`tests/unit_tests.py`) and verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 | 2026-12-15 | TC-374 / ADR-0238 | P24-M5 COFF `.lib` static archives & import libraries: added COFF `.obj` scanning (`src/ar/ar_coff.c`, `AR008` on OMF/COFF mix), extracted `link_add_import()` (`src/link/link_import.c`), implemented `link_lib_resolve_coff()` (`src/link/link_lib.c`: COFF `.obj` pulling + short-import headers) and PE `-l` `.lib` lookup (`src/link/link_main.c`); added `test_coff_lib`, `test_coff_scan`, `ar_e2e.py` COFF64 E2E; verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 | 2026-12-15 | TC-373 | P23-M4 close-out: added `test_pdata_seh()` (`tests/unit/test_link_pe.c`), updated `link_pe64_e2e` in `tests/test-cases.cmake` and regenerated `docs/test-cases.md` (310 cases), marked Phase P23 Complete in `docs/plan/roadmap.md` (`v0.172`); verified Debug/Release `test_link_pe`, `link_pe64_e2e`, `test_docs_sync` and all doc/budget gates |
 | 2026-12-15 | TC-372 | P23-M3 PE32+ SEH & `SECTION` reloc: added `LANG_R_COFF_ADDR32NB` (`src/lang_obj.h`, `src/lang_obj_coff.c`), emitted `SizeOfProlog` and 3 `.pdata` `ADDR32NB` relocations for `PROC FRAME` (`src/lang_asm_masm_proc.c`), preserved `.pdata`/`.xdata` read-only (`0x40000040`) and emitted PE32+ `DataDirectory[3]` (`src/link/link_coff.c`, `src/link/link_pe.c`), mapped `LINK_R_SECTION` to 1-based output index, verified `RtlLookupFunctionEntry` E2E (`tests/link/pe64_e2e.py`) and Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
@@ -68,7 +69,6 @@ source_of_truth: true
 | 2026-12-15 | TC-370 | Synced `docs/diagnostics.md` via `tests/gen_diag_codes.py` (`568` codes / `1490/1490` coverage) and updated `TestMasmSyntax.test_simplified_model_rejection` (`tests/unit_tests.py`) to `.model bogus` (aligned with `TC-365`); verified Debug/Release `ctest` (308/308 non-`web_demo_smoke` passed, 3 Linux/macOS E2E skipped) |
 | 2026-12-15 | TC-369 / BUG-056 | Fixed `tatum-link` `resolve_dll()` use-after-free (`src/link/link_main.c`) when `-L <dir>` matches `<dir>/<name>.dll`, eliminating `0xC0000374` heap corruption; added `-L <SystemRoot>/System32 -l kernel32` E2E test in `tests/link/pe64_e2e.py`; verified `test_link_*`/`link_pe*` (10/10 Debug & Release) and SDK-free `matum` `bootstrap_test` + `stage2.exe` linking |
 | 2026-12-15 | TC-368 / BUG-054, BUG-055 | COFF64 `REL32_1..5` & MASM `win64` bare-symbol `RIP`-relative: `resolve_rip_fixes()` (`src/lang_asm_mem_encode.c`) subtracts trailing immediate bytes `tail` from `addend`; `src/lang_obj_coff.c` maps `tail=1..5` to `COFF_REL_AMD64_REL32_1..5` (`0x0005..0x0009`); `src/link/link_coff.c` decodes `0x0005..0x0009` in 64-bit mode; `src/lang_asm_parse.c` sets `op->rip_rel = true` for bare MASM symbols in 64-bit object mode; verified with Debug/Release `ctest` and `matum` `test.ps1 -Category asm` (`12/12 PASS`) |
-| 2026-12-15 | TC-367 / ADR-0236 | MASM CLI & typed data directives: `src/cli_run.c` opens `--syntax=masm` for `-f omf`/`win32`/`win64`; `src/lang_asm_directive.c` adds `BYTE`/`SBYTE`/`WORD`/`SWORD`/`DWORD`/`SDWORD`/`FWORD`/`QWORD`/`TBYTE`/`OWORD`/`REAL4`/`REAL8`/`REAL10` data directives (guarded against `PTR`); `src/lang_asm_encode.c` adds `lea` to `asm86_no_width`; verified by assembling `matum/bootstrap/stage1.asm` (49,102 lines → 388,808-byte `win64` COFF) and `test_lang_asm` 14867 → 14869 checks |
 
 
 ## Status Highlights (basis for planning)

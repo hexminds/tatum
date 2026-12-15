@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.446
+version: 0.447
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7793,3 +7793,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: Debug & Release `ctest -E "^web_demo_smoke$"` passed 308/308 (`elf64_e2e`/
   `macho64_e2e`/`elf32_e2e` skipped on Windows); all doc, version, index, format, and context-budget
   gates passed.
+
+## 2026-12-15 Fix Windows `tmpfile()` `IO007` under `CreateProcessA` (TC-375 / BUG-057)
+
+- **Scope**: `src/outfile.h`, `src/outfile.c`, `src/preproc.c`, `src/preproc_stdmac.c`,
+  `tests/unit_tests.py`, `.ai/bug-log.md`.
+- **Behaviour**: Added `tatum_tmpfile()` and `tatum_tmpfile_near(hint_path)` on `_WIN32` trying
+  `GetTempPathA`, `dirname(hint_path)`, and `"."` via `GetTempFileNameA` +
+  `CreateFileA(FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE)`, replacing all 3 `tmpfile()`
+  calls in `src/preproc.c` and `src/preproc_stdmac.c`.
+- **Verification**: `test_tmpfile_minimal_env` failed with `IO007` before the fix and passed in
+  Debug/Release after; Debug & Release `ctest -E "^web_demo_smoke$"` passed 308/308
+  (`elf64_e2e`/`macho64_e2e`/`elf32_e2e` skipped on Windows).

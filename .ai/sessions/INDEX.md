@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 366 份：当前 195 份，归档 171 份。
+> 收录 367 份：当前 196 份，归档 171 份。
 
-### 2026-12（195 份）
+### 2026-12（196 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-15 | `SESSION-20261215-16` | Fix Windows `tmpfile()` `IO007` under `CreateProcessA` (`TC-375` / `BUG-057`) | [SESSION-20261215-16.md](SESSION-20261215-16.md) |
 | 2026-12-15 | `SESSION-20261215-15` | P24-M5 COFF `.lib` Static Archives & Import Libraries (`ADR-0238` / `TC-374`) | [SESSION-20261215-15.md](SESSION-20261215-15.md) |
 | 2026-12-15 | `SESSION-20261215-14` | P23-M4 Regression Unit Test, `test-cases.md` Sync, & P23 Close-Out (`TC-373`) | [SESSION-20261215-14.md](SESSION-20261215-14.md) |
 | 2026-12-15 | `SESSION-20261215-13` | P23-M3 PE32+ Exception Directory & SEH `.pdata`/`.xdata` (`TC-372`) | [SESSION-20261215-13.md](SESSION-20261215-13.md) |

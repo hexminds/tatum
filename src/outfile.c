@@ -209,3 +209,71 @@ const char *tatum_format_name(int format) {
         return "bin";
     }
 }
+
+#ifdef _WIN32
+static FILE *win_tmpfile_in_dir(const char *dir) {
+    if (!dir || !dir[0]) {
+        return NULL;
+    }
+    char path[MAX_PATH];
+    if (GetTempFileNameA(dir, "tat", 0, path) == 0) {
+        return NULL;
+    }
+    HANDLE h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    if (h == INVALID_HANDLE_VALUE) {
+        DeleteFileA(path);
+        return NULL;
+    }
+    int fd = _open_osfhandle((intptr_t)h, _O_RDWR | _O_BINARY);
+    if (fd < 0) {
+        CloseHandle(h);
+        return NULL;
+    }
+    FILE *f = _fdopen(fd, "w+b");
+    if (!f) {
+        _close(fd);
+        return NULL;
+    }
+    return f;
+}
+#endif
+
+FILE *tatum_tmpfile_near(const char *hint_path) {
+#ifdef _WIN32
+    char dir[MAX_PATH];
+    DWORD n = GetTempPathA((DWORD)sizeof dir, dir);
+    if (n > 0 && n < sizeof dir) {
+        FILE *f = win_tmpfile_in_dir(dir);
+        if (f) {
+            return f;
+        }
+    }
+    if (hint_path && hint_path[0]) {
+        const char *slash = strrchr(hint_path, '/');
+        const char *bslash = strrchr(hint_path, '\\');
+        const char *sep = (!slash || (bslash && bslash > slash)) ? bslash : slash;
+        if (sep && (size_t)(sep - hint_path) < sizeof dir) {
+            size_t dlen = (size_t)(sep - hint_path);
+            if (dlen > 0) {
+                memcpy(dir, hint_path, dlen);
+                dir[dlen] = '\0';
+                FILE *f = win_tmpfile_in_dir(dir);
+                if (f) {
+                    return f;
+                }
+            }
+        }
+    }
+    FILE *cur = win_tmpfile_in_dir(".");
+    if (cur) {
+        return cur;
+    }
+    return tmpfile();
+#else
+    (void)hint_path;
+    return tmpfile();
+#endif
+}
+
+FILE *tatum_tmpfile(void) { return tatum_tmpfile_near(NULL); }

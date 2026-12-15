@@ -3375,6 +3375,22 @@ class TestMasmSyntax(TatumTestCase):
         # V2 兼容档把 reg,reg 方向位翻成 8B C3（ADR-0163 / 0162 D3）。
         self.assertEqual(data, bytes.fromhex("8bc3"))
 
+    def test_tmpfile_minimal_env(self):
+        # BUG-057: CreateProcessA 最小环境变量 + 根目录 CWD 下不触发 IO007。
+        assert BINARY is not None
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            obj = Path(d) / "t.obj"
+            src.write_text("bits 64\nmov rax, 1\n", encoding="utf-8")
+            env = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows")} if os.name == "nt" else {}
+            cwd = "C:\\" if os.name == "nt" else d
+            proc = subprocess.run(
+                [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
+                 "-o", str(obj), str(src)],
+                cwd=cwd, env=env, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(obj.exists())
+
     def test_object_format_rejected(self):
         assert BINARY is not None
         with tempfile.TemporaryDirectory() as d:

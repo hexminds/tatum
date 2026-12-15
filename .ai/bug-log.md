@@ -844,3 +844,12 @@
 - **触发条件**：`tatum-link` 传入 `-L <dir> -l <dll>` 且 `<dir>/<dll>.dll` 存在。
 - **根因**：`src/link/link_main.c` `resolve_dll()` 的 `-L` 循环内写为 `char *res = file_exists(q) ? q : join3(paths->items[i], "/", name); free(q); return res;`，当 `file_exists(q)` 为真时先释放 `q` 再返回悬垂指针 `q`，随后 `link_dll_load_file()` 读取已释放内存并在 `main()` 结尾再次 `free(path)` 触发堆破坏。
 - **修复（2026-12-15，TC-369）**：改为与下方 `SystemRoot/System32` 分支一致：`if (file_exists(q)) return q;` 提前返回，仅在走无后缀路径分支时 `free(q)`。
+
+## BUG-057 Windows `CreateProcessA` / minimal env causes `tmpfile()` to fail with `IO007`
+
+- **日期**：2026-12-15T10:12:00+08:00
+- **类别**：本项目缺陷（Windows `tmpfile()` 路径行为）。
+- **现象**：`matum` `compiler_mtm -o` 通过 `CreateProcessA` 直接拉起 `tatum.exe` 时，`tatum` 报 `error[IO007]: cannot create temporary file`；最小环境变量或工作目录在只读驱动器根目录时可稳定复现。
+- **触发条件**：Windows 下调用 `src/preproc.c`（2 处）或 `src/preproc_stdmac.c`（1 处）中的 MSVC CRT `tmpfile()`。
+- **根因**：MSVC UCRT `tmpfile()` 默认尝试在当前盘符根目录（如 `C:\`）创建临时文件，未回退到系统临时目录（`TMP`/`TEMP`/`USERPROFILE`/`Windows\Temp`），在非提权或 `CreateProcessA` 子进程环境下因权限失败返回 `NULL`。
+- **修复（2026-12-15，TC-375）**：在 `src/outfile.h` / `src/outfile.c` 新增 `tatum_tmpfile()`（`_WIN32` 下走 `GetTempPathA` + `GetTempFileNameA` + `CreateFileA(FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE)` + `_open_osfhandle` + `_fdopen(..., "w+b")`；非 Windows 保持 `tmpfile()`），并替换上述 3 处调用。
