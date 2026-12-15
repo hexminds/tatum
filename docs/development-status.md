@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.254
+version: 2.255
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -11,7 +11,7 @@ source_of_truth: true
 
 # Current Development Status
 
-> **Snapshot date: 2026-12-11**. This file is a **snapshot of current state** and keeps only facts
+> **Snapshot date: 2026-12-15**. This file is a **snapshot of current state** and keeps only facts
 > that are still valid; it is rewritten in full after each batch completes.
 > The complete history lives in [`development-log.md`](./development-log.md) (append-only, **never
 > read whole**; locate with `grep -n '^## '`); for document navigation see
@@ -27,7 +27,7 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P22 (maintainability) — `lang_asm`/`preproc` module split has landed
+## Current Phase: P23 (complete) — `matum` full-chain self-hosting support (M1–M4)
 
 - **Completed**: P8 instruction-table infrastructure; P9/P10 object files (elf64 / win64 / macho64 /
   elf32 / win32 / macho32); P12 disassembler (legacy / VEX / EVEX batches); P13 language alignment
@@ -52,8 +52,10 @@ source_of_truth: true
   pointers `LOC=11`/`LOC=3` (TC-324 / ADR-0229), 32-bit segment base `LOC=13` (TC-325 / ADR-0230),
   MASM completion B1/B2 (TC-326/TC-327 / ADR-0231) and B3 (TC-328), B4 nested `DUP` (TC-329),
   wide-data directives and float literals (TC-330), structures/types (TC-331), and the B5
-  procedure model (TC-364), B6 segment models/object output (TC-365 / ADR-0236), and Stage 4
-  HLL/OPTION/SEH (TC-366 / ADR-0237).
+  procedure model (TC-364), B6 segment models/object output (TC-365 / ADR-0236), Stage 4
+  HLL/OPTION/SEH (TC-366 / ADR-0237), MASM CLI/typed data (TC-367), COFF64 `REL32_1..5` and
+  `lea` RIP-relative (TC-368), and Phase P23 `matum` full-chain self-hosting support (M1–M4:
+  TC-369, TC-371, TC-372, TC-373).
 - **Not started**: none; the EVEX/NF shapes of the `bt` family were confirmed not to exist
   (ADR-0189).
 

@@ -56,13 +56,13 @@ the same source produces byte-identical output on every platform.
 | Diagnostics | 565 coded diagnostics (13 stage prefixes incl. `AS`/`LX`/`PA`/`PP`/`CL`/`DS`/`LK`/`AR`); warnings/notes suppressible by code or prefix, errors not suppressible |
 | Auxiliary output | `-l` listing (addresses, bytes, symbol table, cross-references), `-M` Make dependencies, `--emit-asm`, `--dump-tokens`, `--show-config` |
 | Configuration | `tatum.jsonc` (read by default, disable with `--no-config`) plus same-named CLI option overrides |
-| Linking | `tatum-link`: COFF/ELF/Mach-O and 16/32-bit OMF inputs, outputs PE32/PE32+, ELF32/ELF64, Mach-O 32/64, MZ EXE and `.COM`; PE DLL import stubs and OMF `-l` on-demand pulls (ADR-0219–ADR-0225) |
+| Linking | `tatum-link`: COFF/ELF/Mach-O and 16/32-bit OMF inputs, outputs PE32/PE32+, ELF32/ELF64, Mach-O 32/64, MZ EXE and `.COM`; PE DLL import stubs (including direct `-L`/`System32` `-l <name>[.dll]`), PE32+ SEH Exception Directory (`.pdata`/`.xdata`), and OMF `-l` on-demand pulls (ADR-0219–ADR-0225) |
 | Archiving | `tatum-ar`: `r` create/merge (in-place replacement of same-named members), `d` delete, `t` list, `x` extract; packs 16/32-bit OMF into Microsoft Library, consumed directly by `tatum-link -l` (ADR-0226/0227) |
 | Disassembly | `--disasm` handles flat binaries (16/32/64-bit); `tatum-dbg` is a DOS DEBUG-style interactive front end |
 | Terminal colors | diagnostics and `--disasm` colorizable by 17 roles; `./tatum-theme.jsonc` (JSONC) overrides any role's SGR; default `auto`, auto-disabled under pipes/redirection/`NO_COLOR` with byte-identical output (ADR-0103) |
 | Interactive line editing | `tatum-dbg` does its own line editing and **live highlighting**: arrow keys/Home/End/Ctrl-A-E-K-U-W, `↑` history, UTF-8 wide-character wrapping, bracketed paste; falls back to whole-line `fgets` when not a TTY (ADR-0104) |
 | NASM dialect | `--syntax nasm`: aligns with NASM 3.02 lexing and directives (`equ`, `section align=`, `[es:di]`, `default rel`, `wrt ..gotpc`, `struc`, `incbin`, etc.); deliberate deviations recorded in ADRs |
-| MASM dialect (first batch) | `--syntax masm`: ASM86 core + case-insensitive symbols, `PUBLIC`/`EXTRN`, `ALIGN`/`EVEN`, `n DUP(init)`, `SEG`/`TYPE`/`LENGTH`/`SIZE`, 16/32/64-bit switching; macros/conditional assembly/`.MODEL` deferred (ADR-0217) |
+| MASM dialect | `--syntax masm`: ASM86 core + case-insensitive symbols, `MACRO`/`LOCAL`/`FOR`/`FORC`/`REPEAT`/`IF`/`IFDEF`, `STRUCT`/`UNION`/`RECORD`/`TYPEDEF`, `PROC`/`LOCAL`/`USES`/`PROTO`/`INVOKE`/`ADDR`, `.MODEL`/simplified segments/`GROUP`, HLL (`.IF`/`.WHILE`/`.REPEAT`), `OPTION`, `PROC FRAME`/SEH (`.pdata`/`.xdata`), and `-f omf`/`win32`/`win64` object output (`ADR-0217`, `ADR-0231`, `ADR-0236`, `ADR-0237`) |
 
 ## Quick start
 
@@ -145,7 +145,7 @@ tatum-dbg                                 # interactive line-by-line assembly (D
 | --- | --- |
 | `-f, --format <fmt>` | `bin` (default) / `elf32` / `elf64` / `win32` / `win64` / `macho32` / `macho64` |
 | `--frontend <preproc\|lang\|asm>` | select front end; `-E` is the only entry point for expanded text |
-| `--syntax <tatum\|nasm\|asm86\|masm>` | default `tatum`; `nasm` switches to the NASM 3.02-aligned dialect, `asm86` to the ASM86/PCBIOS subset, `masm` to a basic MASM-compatible dialect |
+| `--syntax <tatum\|nasm\|asm86\|masm>` | default `tatum`; `nasm` switches to the NASM 3.02-aligned dialect, `asm86` to the ASM86/PCBIOS subset, `masm` to the MASM-compatible dialect |
 | `-g, --debug-info` | emit DWARF (ELF/Mach-O) or CodeView (COFF) debug info |
 | `-l, --list <file>` | write listing; `-` means stdout |
 | `-I` / `-D` / `-p` | include directory / predefined macro / meta-statement prefix |

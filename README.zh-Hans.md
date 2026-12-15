@@ -44,13 +44,13 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：`tatum` 完成宏预处�
 | 诊断 | 565 个带码诊断（`AS`/`LX`/`PA`/`PP`/`CL`/`DS`/`LK`/`AR` 等共 13 个阶段前缀）；warning/note 可按码或前缀抑制，error 不可抑制 |
 | 辅助输出 | `-l` 清单（地址、字节、符号表、交叉引用）、`-M` Make 依赖、`--emit-asm`、`--dump-tokens`、`--show-config` |
 | 配置 | `tatum.jsonc`（默认读取，`--no-config` 关闭）+ 同名命令行选项覆盖 |
-| 链接 | `tatum-link`：COFF/ELF/Mach-O 与 16/32 位 OMF 输入，输出 PE32/PE32+、ELF32/ELF64、Mach-O 32/64、MZ EXE 与 `.COM`；PE 的 DLL 导入桩与 OMF 的 `-l` 按需拉取（ADR-0219～ADR-0225） |
+| 链接 | `tatum-link`：COFF/ELF/Mach-O 与 16/32 位 OMF 输入，输出 PE32/PE32+、ELF32/ELF64、Mach-O 32/64、MZ EXE 与 `.COM`；PE 的 DLL 直接导入桩（含 `-L`/`System32` `-l <name>[.dll]`）、PE32+ SEH 异常目录（`.pdata`/`.xdata`）与 OMF 的 `-l` 按需拉取（ADR-0219～ADR-0225） |
 | 归档 | `tatum-ar`：`r` 创建或合并（同名成员原位替换）、`d` 删除、`t` 列成员、`x` 提取；把 16/32 位 OMF 打成 Microsoft Library，产物供 `tatum-link -l` 直接消费（ADR-0226/0227） |
 | 反汇编 | `--disasm` 处理 flat binary（16/32/64 位）；`tatum-dbg` 是 DOS DEBUG 风格的交互式前端 |
 | 终端配色 | 诊断与 `--disasm` 可按 17 个角色着色；`./tatum-theme.jsonc`（JSONC）覆盖任意角色的 SGR；默认 `auto`，管道/重定向/`NO_COLOR` 下自动关闭、输出逐字节不变（ADR-0103） |
 | 交互行编辑 | `tatum-dbg` 在终端里自己做行编辑与**实时高亮**：方向键/Home/End/Ctrl-A-E-K-U-W、`↑` 历史、UTF-8 宽字符折行、括号粘贴；非终端时整条退回 `fgets`（ADR-0104） |
 | NASM 方言 | `--syntax nasm`：对齐 NASM 3.02 的词法与伪指令（`equ`、`section align=`、`[es:di]`、`default rel`、`wrt ..gotpc`、`struc`、`incbin` 等），少数刻意偏离登记在 ADR |
-| MASM 方言（首批） | `--syntax masm`：ASM86 内核 + 大小写不敏感符号、`PUBLIC`/`EXTRN`、`ALIGN`/`EVEN`、`n DUP(初值)`、`SEG`/`TYPE`/`LENGTH`/`SIZE`、16/32/64 位切换；宏/条件汇编/`.MODEL` 留后续（ADR-0217） |
+| MASM 方言 | `--syntax masm`：ASM86 内核 + 大小写不敏感符号、`MACRO`/`LOCAL`/`FOR`/`FORC`/`REPEAT`/`IF`/`IFDEF`、`STRUCT`/`UNION`/`RECORD`/`TYPEDEF`、`PROC`/`LOCAL`/`USES`/`PROTO`/`INVOKE`/`ADDR`、`.MODEL`/简化段/`GROUP`、HLL（`.IF`/`.WHILE`/`.REPEAT`）、`OPTION`、`PROC FRAME`/SEH（`.pdata`/`.xdata`）及 `-f omf`/`win32`/`win64` 目标文件输出（`ADR-0217`、`ADR-0231`、`ADR-0236`、`ADR-0237`） |
 
 ## 快速开始
 
@@ -131,7 +131,7 @@ tatum-dbg                                 # 交互式逐行汇编（DEBUG 风格
 | --- | --- |
 | `-f, --format <fmt>` | `bin`（默认）/ `elf32` / `elf64` / `win32` / `win64` / `macho32` / `macho64` |
 | `--frontend <preproc\|lang\|asm>` | 选择前端；`-E` 是取展开文本的唯一入口 |
-| `--syntax <tatum\|nasm\|asm86\|masm>` | 默认 `tatum`；`nasm` 切换为 NASM 3.02 对齐方言，`asm86` 为 ASM86/PCBIOS 子集，`masm` 为基础 MASM 兼容方言 |
+| `--syntax <tatum\|nasm\|asm86\|masm>` | 默认 `tatum`；`nasm` 切换为 NASM 3.02 对齐方言，`asm86` 为 ASM86/PCBIOS 子集，`masm` 为 MASM 兼容方言 |
 | `-g, --debug-info` | 生成 DWARF（ELF/Mach-O）或 CodeView（COFF）调试信息 |
 | `-l, --list <file>` | 写清单；`-` 表示 stdout |
 | `-I` / `-D` / `-p` | 包含目录 / 预定义宏 / 元语句前缀 |

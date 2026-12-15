@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.254
+version: 2.255
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -11,7 +11,7 @@ source_of_truth: true
 
 # 当前开发状态
 
-> **快照日期：2026-12-11**。本文件是**当前状态快照**，
+> **快照日期：2026-12-15**。本文件是**当前状态快照**，
 > 只保留仍然有效的事实；每完成一个批次后整体重写。
 > 完整历史见 [`development-log.md`](./development-log.md)（append-only，
 > **禁止整读**，用 `grep -n '^## '` 定位）；
@@ -27,7 +27,7 @@ source_of_truth: true
 > `tools/insns.dat`、`src/lang_*tables.h` 与任何生成物（`adr/README.md` 只读 §3 主表定位，
 > 摘要进 `adr/digests/` 分卷）；单次 `Read` 不超过 150 行。
 
-## 当前阶段：P22（可维护性）`lang_asm`/`preproc` 模块拆分已收口
+## 当前阶段：P23（已完成）——`matum` 全链路自举护航（M1–M4）
 
 - **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 /
   elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、
@@ -51,7 +51,9 @@ source_of_truth: true
   OMF 归档工具 `tatum-ar`（TC-321 / ADR-0226）与增量操作（TC-322 / ADR-0227）、
   宪章能力表现状校准（TC-323 / ADR-0228）、OMF 远指针 `LOC=11`/`LOC=3`（TC-324 / ADR-0229）、
   32 位段基址 `LOC=13`（TC-325 / ADR-0230）、MASM 完整化 B1/B2（TC-326/TC-327 / ADR-0231）
-  与 B3（TC-328）、B4 的嵌套 `DUP`（TC-329）、宽数据伪指令/浮点字面量（TC-330）、结构/类型（TC-331）、B5 过程模型（TC-364）、B6 段模型/目标文件输出（TC-365 / ADR-0236）与第四阶段 HLL/OPTION/SEH（TC-366 / ADR-0237）。
+  与 B3（TC-328）、B4 的嵌套 `DUP`（TC-329）、宽数据伪指令/浮点字面量（TC-330）、结构/类型（TC-331）、B5 过程模型（TC-364）、B6 段模型/目标文件输出（TC-365 / ADR-0236）、第四阶段 HLL/OPTION/SEH（TC-366 / ADR-0237）、
+  MASM CLI 与类型名数据伪指令（TC-367）、COFF64 `REL32_1..5` 与 `lea` RIP 相对寻址（TC-368），
+  以及 P23 `matum` 全链路自举护航（M1–M4：TC-369、TC-371、TC-372、TC-373）。
 - **未开工**：无；
   `bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
