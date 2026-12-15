@@ -771,6 +771,45 @@ msg: db 'Hi', 0
         self.assertEqual(data[510:512], b"\x55\xaa", "签名必须在偏移 510")
         self.assertEqual(data[496:510], b"\x00" * 14, "填充必须是 0")
 
+    def test_rom8086_64k_bios(self):
+        """P24-M8 / rom8086：64KB 实模式 BIOS 镜像（port 0xE9 + 0xFFF0 远跳复位向量）。"""
+        bios_src = (
+            "bits 16\n"
+            "org 0\n"
+            "start:\n"
+            "    cli\n"
+            "    mov ax, cs\n"
+            "    mov ds, ax\n"
+            "    mov si, msg\n"
+            ".next:\n"
+            "    lodsb\n"
+            "    test al, al\n"
+            "    jz .done\n"
+            "    out 0xE9, al\n"
+            "    jmp .next\n"
+            ".done:\n"
+            "    nop\n"
+            "    jmp .done\n"
+            "msg: db 'MATUM-SMOKE', 10, 0\n"
+            "    times 0FFF0h - ($ - $$) db 0\n"
+            "    jmp 0F000h:start\n"
+            "    times 65536 - ($ - $$) db 0\n"
+        )
+        proc, data = self._asm(bios_src, "--syntax=nasm")
+        self.assertEqual(
+            proc.returncode,
+            0,
+            "tatum 退出码 %d\nstderr:\n%s" % (proc.returncode, proc.stderr),
+        )
+        self.assertIsNotNone(data)
+        self.assertEqual(len(data), 65536, "ROM 镜像必须是 65536 字节")
+        self.assertEqual(
+            data[0xFFF0:0xFFF5],
+            b"\xea\x00\x00\x00\xf0",
+            "0xFFF0 处必须是远跳 jmp 0F000h:0000h",
+        )
+        self.assertEqual(data[0xFFF5:], b"\x00" * 11, "复位向量后应零填充至 64KB")
+
     def test_mbr_survives_code_growth(self):
         """本卡的核心收益：把一条 2 字节指令换成 3 字节，产物仍是 512 字节。
 

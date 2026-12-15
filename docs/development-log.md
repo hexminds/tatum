@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.448
+version: 0.449
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7820,3 +7820,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `test_comdat()` and large-frame `PROC FRAME` E2E (`pe64_e2e.py`) failed before
   the fix and passed in Debug/Release after; Debug & Release `ctest -E "^web_demo_smoke$"` passed
   308/308 (`elf64_e2e`/`macho64_e2e`/`elf32_e2e` skipped on Windows).
+
+## 2026-12-15 P24-M8 `rom8086` 16-bit regression & Phase P24 Windows close-out (TC-377)
+
+- **Scope**: `tests/unit_tests.py`, `docs/plan/roadmap.md`, `docs/zh-Hans/plan/roadmap.md`,
+  `docs/development-status.md`, `docs/zh-Hans/development-status.md`,
+  `matum/.ai/inbox/TATUM-20261215-rom8086.md`.
+- **Behaviour**: Cross-checked `tatum --syntax=nasm -f bin` against all 14 `matum/tests/rom8086`
+  cases (including Bochs execution: `14/14 PASS`); added `test_rom8086_64k_bios` in `TestTimes`
+  (`tests/unit_tests.py`); wrote cross-repo handoff note `matum/.ai/inbox/TATUM-20261215-rom8086.md`;
+  marked P24 Windows scope complete (`M5`/`M6`/`M8`; `M7` deferred) in `docs/plan/roadmap.md`.
+- **Verification**: `matum/tests/rom8086/test.py` `14/14 PASS` under `tatum --syntax=nasm -f bin`;
+  Debug & Release `unit_python` and all doc/version/index/context-budget gates passed.

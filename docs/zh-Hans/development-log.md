@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.448
+version: 0.449
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7806,3 +7806,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **验证**：`test_comdat()` 与大栈帧 `PROC FRAME` 端到端用例（`pe64_e2e.py`）修复前失败、修复后
   Debug/Release 均通过；Debug 与 Release `ctest -E "^web_demo_smoke$"` 均 308/308 通过（3 项非
   Windows E2E 跳过）。
+
+## 2026-12-15 P24-M8 `rom8086` 16 位回归与 P24 Windows 收口（TC-377）
+
+- **范围**：`tests/unit_tests.py`、`docs/plan/roadmap.md`、`docs/zh-Hans/plan/roadmap.md`、
+  `docs/development-status.md`、`docs/zh-Hans/development-status.md`、
+  `matum/.ai/inbox/TATUM-20261215-rom8086.md`。
+- **行为**：实测 `tatum --syntax=nasm -f bin` 跑通 `matum/tests/rom8086` 全部 14 个用例（含 Bochs
+  运行：`14/14 PASS`）；在 `tests/unit_tests.py` `TestTimes` 新增 `test_rom8086_64k_bios`；在
+  `matum/.ai/inbox/TATUM-20261215-rom8086.md` 留下跨仓交接单；在 `docs/zh-Hans/plan/roadmap.md`
+  将 P24 Windows 范围标为已完成（`M5`/`M6`/`M8`；`M7` 暂缓）。
+- **验证**：`matum/tests/rom8086/test.py` 在 `tatum --syntax=nasm -f bin` 下 `14/14 PASS`；
+  Debug 与 Release `unit_python` 及全部文档、版本、索引与上下文预算门禁通过。

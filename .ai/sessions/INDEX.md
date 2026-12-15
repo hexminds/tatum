@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 368 份：当前 197 份，归档 171 份。
+> 收录 369 份：当前 198 份，归档 171 份。
 
-### 2026-12（197 份）
+### 2026-12（198 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-15 | `SESSION-20261215-18` | Session Handoff: SESSION-20261215-18 (TC-377 / P24-M8) | [SESSION-20261215-18.md](SESSION-20261215-18.md) |
 | 2026-12-15 | `SESSION-20261215-17` | Session Handoff: SESSION-20261215-17 (TC-376 / P24-M6) | [SESSION-20261215-17.md](SESSION-20261215-17.md) |
 | 2026-12-15 | `SESSION-20261215-16` | Fix Windows `tmpfile()` `IO007` under `CreateProcessA` (`TC-375` / `BUG-057`) | [SESSION-20261215-16.md](SESSION-20261215-16.md) |
 | 2026-12-15 | `SESSION-20261215-15` | P24-M5 COFF `.lib` Static Archives & Import Libraries (`ADR-0238` / `TC-374`) | [SESSION-20261215-15.md](SESSION-20261215-15.md) |
