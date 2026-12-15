@@ -151,8 +151,67 @@ static void test_read(void) {
     diag_unbind(prev);
 }
 
+static size_t build_comdat_obj(uint8_t *buf, uint8_t selection, const char *symname) {
+    /* 1 .text COMDAT section (4 bytes), 3 sym entries: sec + aux + global sym. */
+    memset(buf, 0, 0x200);
+    link_wr16(buf + 0, 0x8664); /* AMD64 */
+    link_wr16(buf + 2, 1);      /* nsec */
+    link_wr32(buf + 8, 0x50);   /* symoff */
+    link_wr32(buf + 12, 3);     /* nsyms */
+    memcpy(buf + 20, ".text\0\0\0", 8);
+    link_wr32(buf + 20 + 16, 4);                    /* SizeOfRawData */
+    link_wr32(buf + 20 + 20, 0x40);                 /* PointerToRawData */
+    link_wr32(buf + 20 + 36, 0x60001020u);          /* CODE | COMDAT | EXEC | READ */
+    buf[0x40] = 0x90;
+    buf[0x41] = 0x90;
+    buf[0x42] = 0x90;
+    buf[0x43] = 0xC3;
+    /* sym 0: section symbol ".text" + 1 aux */
+    memcpy(buf + 0x50, ".text\0\0\0", 8);
+    link_wr16(buf + 0x50 + 12, 1);
+    buf[0x50 + 16] = 3; /* STATIC */
+    buf[0x50 + 17] = 1; /* naux */
+    /* aux (sym 1 at 0x62): Selection at offset 14 */
+    buf[0x62 + 14] = selection;
+    /* sym 2 at 0x74: global COMDAT leader */
+    memcpy(buf + 0x74, symname, strlen(symname));
+    link_wr16(buf + 0x74 + 12, 1);
+    buf[0x74 + 16] = 2; /* EXTERNAL */
+    link_wr32(buf + 0x86, 4);
+    return 0x8A;
+}
+
+static void test_comdat(void) {
+    Diag d;
+    Capture cap = {0};
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    uint8_t a[0x200], b[0x200], nodup[0x200];
+    size_t alen = build_comdat_obj(a, 2 /* ANY */, "fn_com");
+    size_t blen = build_comdat_obj(b, 2 /* ANY */, "fn_com");
+    size_t nlen = build_comdat_obj(nodup, 1 /* NODUPLICATES */, "fn_com");
+
+    LinkImage img;
+    link_image_init(&img, 0x140000000);
+    CHECK(link_coff_load_mem("a.obj", a, alen, &img));
+    CHECK(link_coff_load_mem("b.obj", b, blen, &img));
+    CHECK_I64(cap.errors, 0);
+    /* Second COMDAT ANY copy dropped -> .text size stays 4, not 8/20. */
+    CHECK_I64(img.secs[0].size, 4);
+    CHECK(link_sym_find(&img, "fn_com") >= 0);
+
+    /* NODUPLICATES (1) against existing symbol must fail with LK004. */
+    CHECK(!link_coff_load_mem("n.obj", nodup, nlen, &img));
+    CHECK_STR(cap.last_code, "LK004");
+
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_read();
+    test_comdat();
 }
 
 TEST_MAIN()

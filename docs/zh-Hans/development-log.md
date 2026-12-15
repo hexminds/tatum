@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.447
+version: 0.448
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7791,3 +7791,18 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `src/preproc.c` 与 `src/preproc_stdmac.c` 中全部 3 处 `tmpfile()`。
 - **验证**：`test_tmpfile_minimal_env` 修复前报 `IO007` 失败、修复后 Debug/Release 均通过；
   Debug 与 Release `ctest -E "^web_demo_smoke$"` 均 308/308 通过（3 项非 Windows E2E 跳过）。
+
+## 2026-12-15 P24-M6 COFF64 COMDAT 选择与大栈帧 SEH 展开码（TC-376）
+
+- **范围**：`src/link/link_coff.c`、`src/link/link_pe.c`、`src/lang_asm_internal.h`、
+  `src/lang_asm_masm_proc.c`、`src/diag_codes_table.h`、`docs/diagnostics.md`、
+  `tests/unit/test_link_coff.c`、`tests/link/pe64_e2e.py`。
+- **行为**：移除 `src/link/link_coff.c` 对 `COFF_SEC_COMDAT` 的 `LK008` 拒绝，按符号表 `Selection`
+  实现 COMDAT 去重（`Selection != 1` 且 leader 已定义时丢弃重复节，`NODUPLICATES` 走 `LK004`）；
+  将 `src/link/link_pe.c` 的 96 节上限检查移至 `build_order()` 之后校验实际输出节数 `n`；在
+  `src/lang_asm_masm_proc.c` 补齐 `UWOP_ALLOC_LARGE`、`UWOP_SAVE_NONVOL`/`UWOP_SAVE_NONVOL_FAR`
+  （`.SAVEREG`）与 `UWOP_SET_FPREG`（`.SETFRAME`）；重生成 `docs/diagnostics.md`（`568` 码 /
+  `1497/1497`）。
+- **验证**：`test_comdat()` 与大栈帧 `PROC FRAME` 端到端用例（`pe64_e2e.py`）修复前失败、修复后
+  Debug/Release 均通过；Debug 与 Release `ctest -E "^web_demo_smoke$"` 均 308/308 通过（3 项非
+  Windows E2E 跳过）。

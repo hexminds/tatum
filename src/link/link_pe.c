@@ -115,13 +115,13 @@ static void ensure_sections(LinkImage *img) {
 
 bool link_layout(LinkImage *img, const char *entry) {
     ensure_sections(img);
-    if (img->n_secs > 96) {
-        diag_error_c("LK008", "tatum-link", 0, "too many sections for PE (%u)",
-                     (unsigned)img->n_secs);
-        return false;
-    }
     size_t *order = (size_t *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *order);
     size_t n = build_order(img, order);
+    if (n > 96) {
+        diag_error_c("LK008", "tatum-link", 0, "too many sections for PE (%u)", (unsigned)n);
+        free(order);
+        return false;
+    }
     uint32_t optsz = img->bits == 32 ? 0xE0 : 0xF0;
     uint32_t headers = 0x40 + 4 + 20 + optsz + 40 * (uint32_t)n;
     img->size_of_headers = link_align_up(headers, 0x200);

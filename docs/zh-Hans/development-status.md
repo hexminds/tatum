@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.257
+version: 2.258
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -27,7 +27,7 @@ source_of_truth: true
 > `tools/insns.dat`、`src/lang_*tables.h` 与任何生成物（`adr/README.md` 只读 §3 主表定位，
 > 摘要进 `adr/digests/` 分卷）；单次 `Read` 不超过 150 行。
 
-## 当前阶段：P24（进行中）——`matum` 进阶自举与多模块护航（M5 已完成；M6/M8 待办；M7 暂缓）
+## 当前阶段：P24（进行中）——`matum` 进阶自举与多模块护航（M5/M6 已完成；M8 待办；M7 暂缓）
 
 - **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 /
   elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、
@@ -59,6 +59,8 @@ source_of_truth: true
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-15 | TC-376 | P24-M6 COFF64 COMDAT 与大栈帧 SEH：实现 COMDAT `Selection` 去重（`src/link/link_coff.c`，`NODUPLICATES` 报 `LK004`），将 PE 96 节上限检查后移至实际输出节数 `n`（`src/link/link_pe.c`），补齐 `UWOP_ALLOC_LARGE`、`.SAVEREG` 与 `.SETFRAME` 展开码（`src/lang_asm_internal.h`、`src/lang_asm_masm_proc.c`）；重生成 `docs/diagnostics.md`（`1497/1497`）；新增 `test_comdat()` 与大栈帧 `PROC FRAME` 端到端用例（`pe64_e2e.py`）；Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 通过 |
+| --- | --- | --- |
 | 2026-12-15 | TC-375 / BUG-057 | 修复 Windows `CreateProcessA`/最小环境下 `tmpfile()` 触发 `IO007`：新增 `tatum_tmpfile()` 与 `tatum_tmpfile_near()`（`src/outfile.h`、`src/outfile.c`：按 `GetTempPathA` → `dirname(hint)` → `.` 依次尝试并带 `FILE_FLAG_DELETE_ON_CLOSE`），替换 `src/preproc.c` 与 `src/preproc_stdmac.c` 全部 3 处 `tmpfile()`；新增 `test_tmpfile_minimal_env`（`tests/unit_tests.py`），Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 通过 |
 | --- | --- | --- |
 | 2026-12-15 | TC-374 / ADR-0238 | P24-M5 COFF `.lib` 静态归档与导入库支持：新增 COFF `.obj` 符号扫描（`src/ar/ar_coff.c`，OMF/COFF 混放报 `AR008`），提取 `link_add_import()`（`src/link/link_import.c`），实现 `link_lib_resolve_coff()`（`src/link/link_lib.c`：COFF `.obj` 按需拉取 + `short import` 导入桩）与 PE `-l` `.lib` 解析（`src/link/link_main.c`）；新增 `test_coff_lib`、`test_coff_scan` 与 `ar_e2e.py` COFF64 端到端用例；Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 通过 |
@@ -72,8 +74,6 @@ source_of_truth: true
 | 2026-12-15 | TC-370 | 通过 `tests/gen_diag_codes.py` 重新生成 `docs/diagnostics.md`（568 个码 / 1490/1490 覆盖率），并将 `tests/unit_tests.py` 的 `test_simplified_model_rejection` 更新为 `.model bogus`（对齐 `TC-365`）；Debug/Release `ctest` 除 `web_demo_smoke` 外 308/308 全部通过（3 项非 Windows E2E 跳过） |
 | --- | --- | --- |
 | 2026-12-15 | TC-369 / BUG-056 | 修复 `tatum-link` `resolve_dll()`（`src/link/link_main.c`）在 `-L <dir>` 命中 `<dir>/<name>.dll` 时的 UAF / `0xC0000374` 堆破坏；在 `tests/link/pe64_e2e.py` 新增 `-L <SystemRoot>/System32 -l kernel32` 端到端用例；Debug/Release `test_link_*`/`link_pe*`（10/10）与无 Windows SDK `.lib` 的 `matum` `bootstrap_test`、`stage2.exe` 链接均通过 |
-| --- | --- | --- |
-| 2026-12-15 | TC-368 / BUG-054, BUG-055 | COFF64 `REL32_1..5` 与 MASM `win64` 裸符号 `RIP`-relative 修复：`resolve_rip_fixes()`（`src/lang_asm_mem_encode.c`）扣除尾随立即数字节数 `tail`；`src/lang_obj_coff.c` 按 `tail=1..5` 发射 `0x0005..0x0009`；`src/link/link_coff.c` 在 64 位下解码 `0x0005..0x0009`；`src/lang_asm_parse.c` 为 64 位 MASM 对象模式下的裸数据符号置 `op->rip_rel = true`；通过 Debug/Release `ctest` 与 `matum` `test.ps1 -Category asm`（`12/12 PASS`） |
 
 
 ## 现状要点（计划依据）

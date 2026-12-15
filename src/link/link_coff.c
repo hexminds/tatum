@@ -297,14 +297,63 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
             ok = false;
             break;
         }
-        if (cs[i].flags & COFF_SEC_COMDAT) {
-            diag_error_c("LK008", src, 0, "COMDAT section '%s' is not supported", cs[i].name);
-            ok = false;
-            break;
-        }
         if (coff_dropped(cs[i].name, cs[i].flags)) {
             cs[i].dropped = true;
             cs[i].merged = -1;
+            continue;
+        }
+    }
+
+    /* COMDAT 选择（IMAGE_SCN_LNK_COMDAT）：预扫符号表获取 Section Selection 与
+     * 首个外部 leader 符号；若非 NODUPLICATES(1) 且 leader 已在更早目标中定义，
+     * 整节丢弃（cs[i].dropped = true）。 */
+    if (ok && nsyms > 0) {
+        uint8_t *comdat_sel =
+            (uint8_t *)tatum_xmalloc((nsec ? (size_t)nsec : 1) * sizeof *comdat_sel);
+        char **comdat_sym = (char **)tatum_xmalloc((nsec ? (size_t)nsec : 1) * sizeof *comdat_sym);
+        memset(comdat_sel, 0, (nsec ? (size_t)nsec : 1) * sizeof *comdat_sel);
+        memset(comdat_sym, 0, (nsec ? (size_t)nsec : 1) * sizeof *comdat_sym);
+        for (uint32_t i = 0; i < nsyms;) {
+            const uint8_t *ent = data + symoff + (size_t)i * 18;
+            uint8_t naux = ent[17];
+            if ((size_t)i + 1 + naux > nsyms) {
+                break;
+            }
+            int16_t secnum = (int16_t)link_rd16(ent + 12);
+            uint8_t storage = ent[16];
+            if (secnum > 0 && (uint16_t)secnum <= nsec &&
+                (cs[secnum - 1].flags & COFF_SEC_COMDAT)) {
+                size_t si_sec = (size_t)(secnum - 1);
+                if (storage == 3 && naux >= 1 && comdat_sel[si_sec] == 0) {
+                    const uint8_t *aux = ent + 18;
+                    comdat_sel[si_sec] = aux[14];
+                } else if (storage == 2 && !comdat_sym[si_sec]) {
+                    comdat_sym[si_sec] = coff_name(ent, strtab, strsize);
+                }
+            }
+            i += 1 + naux;
+        }
+        for (uint16_t i = 0; i < nsec; i++) {
+            if (!(cs[i].flags & COFF_SEC_COMDAT) || cs[i].dropped || !comdat_sym[i]) {
+                continue;
+            }
+            if (comdat_sel[i] != 1) {
+                int existing = link_sym_find(img, comdat_sym[i]);
+                if (existing >= 0 && img->syms[existing].sec >= 0) {
+                    cs[i].dropped = true;
+                    cs[i].merged = -1;
+                }
+            }
+        }
+        for (uint16_t i = 0; i < nsec; i++) {
+            free(comdat_sym[i]);
+        }
+        free(comdat_sym);
+        free(comdat_sel);
+    }
+
+    for (uint16_t i = 0; ok && i < nsec; i++) {
+        if (cs[i].dropped) {
             continue;
         }
         const char *canon = coff_canon(cs[i].name, cs[i].flags);

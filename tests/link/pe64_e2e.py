@@ -212,6 +212,64 @@ def main():
             print("link_pe64_e2e: RtlLookupFunctionEntry 返回失败 rc=%d" % p.returncode)
             return 1
 
+        # 大栈帧 SEH：.ALLOCSTACK 256 (UWOP_ALLOC_LARGE) + .SAVEREG + .SETFRAME（TC-376）。
+        lseh = tmp / "lseh.asm"
+        lseh.write_text(
+            "EXTERN RtlLookupFunctionEntry:PROC\n"
+            "EXTERN ExitProcess:PROC\n"
+            "PUBLIC big_frame\n"
+            ".code\n"
+            "big_frame PROC FRAME\n"
+            "    push rbp\n"
+            "    .pushreg rbp\n"
+            "    sub rsp, 256\n"
+            "    .allocstack 256\n"
+            "    mov [rsp+240], rbx\n"
+            "    .savereg rbx, 240\n"
+            "    lea rbp, [rsp+16]\n"
+            "    .setframe rbp, 16\n"
+            "    .endprolog\n"
+            "    lea rcx, big_frame\n"
+            "    lea rdx, [rsp+32]\n"
+            "    xor r8, r8\n"
+            "    call RtlLookupFunctionEntry\n"
+            "    test rax, rax\n"
+            "    jz lseh_fail\n"
+            "    mov ecx, 0\n"
+            "    call ExitProcess\n"
+            "lseh_fail:\n"
+            "    mov ecx, 98\n"
+            "    call ExitProcess\n"
+            "big_frame ENDP\n"
+            "END\n",
+            encoding="utf-8",
+        )
+        lseh_obj = tmp / "lseh.obj"
+        lseh_exe = tmp / "lseh.exe"
+        assert run([args.tatum, "--syntax=masm", "-f", "win64", "-o", str(lseh_obj),
+                    str(lseh)]).returncode == 0
+        assert run([args.link, "-o", str(lseh_exe), "-e", "big_frame", "-l", "kernel32",
+                    str(lseh_obj)]).returncode == 0
+        lsdata = lseh_exe.read_bytes()
+        lspe = u32(lsdata, 0x3C)
+        lsopt = lspe + 24
+        l_exc_rva = u32(lsdata, lsopt + 112 + 24)
+        l_sh = lsopt + u16(lsdata, lspe + 20)
+        # Find .xdata and check CountOfCodes >= 5 (pushreg=1 + alloc_large=2 + savereg=2 + setframe=1 -> 6) and FrameRegister=5 (RBP), FrameOffset=1 (16/16).
+        xdata_rva = None
+        for i in range(u16(lsdata, lspe + 6)):
+            sec = lsdata[l_sh + i * 40:l_sh + (i + 1) * 40]
+            if sec[:6] == b".xdata":
+                xdata_rva = u32(sec, 12)
+                xoff = u32(sec, 20)
+                assert lsdata[xoff + 2] == 6, "期望 CountOfCodes=6，实际 %d" % lsdata[xoff + 2]
+                assert lsdata[xoff + 3] == 0x15, "期望 FrameOffset=1/Reg=5 (0x15)，实际 0x%02x" % lsdata[xoff + 3]
+        assert l_exc_rva != 0 and xdata_rva is not None
+        p = run([str(lseh_exe)])
+        if p.returncode != 0:
+            print("link_pe64_e2e: 大栈帧 RtlLookupFunctionEntry 失败 rc=%d" % p.returncode)
+            return 1
+
         # 负例：未定义符号。
         bad = tmp / "bad.asm"
         bad.write_text("bits 64\nglobal start\nextern Missing\n"

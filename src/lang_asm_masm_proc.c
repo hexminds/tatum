@@ -361,6 +361,8 @@ bool masm_proc_begin(Asm *a, const LangIrStmt *s, size_t body) {
         a->masm_frame.seh_begin_off =
             (uint32_t)(a->pass == 2 ? a->secs[a->masm_frame.seh_code_sec].bytes.len
                                     : a->secs[a->masm_frame.seh_code_sec].size);
+        a->masm_frame.seh_frame_reg = 0;
+        a->masm_frame.seh_frame_off = 0;
         a->masm_frame.n_seh_codes = 0;
 
         int64_t total_pbytes = 0;
@@ -793,6 +795,13 @@ bool masm_seh_stmt(Asm *a, const LangIrStmt *s, size_t body, bool *handled) {
         diag_error_c_at("AS282", a->file, h->line, h->col, "%s requires PROC FRAME", w);
         return false;
     }
+    uint32_t cur_code_off = (uint32_t)(a->pass == 2 ? a->secs[a->masm_frame.seh_code_sec].bytes.len
+                                                    : a->secs[a->masm_frame.seh_code_sec].size);
+    uint32_t prolog_diff = cur_code_off >= a->masm_frame.seh_begin_off
+                               ? (cur_code_off - a->masm_frame.seh_begin_off)
+                               : 0;
+    uint8_t prolog_off = prolog_diff > 255 ? 255 : (uint8_t)prolog_diff;
+
     if (is_pushreg) {
         if (body + 1 >= s->n || s->v[body + 1].kind != LANG_TOK_IDENT) {
             diag_error_c_at("AS282", a->file, h->line, h->col, ".PUSHREG requires a register");
@@ -805,7 +814,7 @@ bool masm_seh_stmt(Asm *a, const LangIrStmt *s, size_t body, bool *handled) {
             return false;
         }
         if (a->masm_frame.n_seh_codes + 2 <= sizeof a->masm_frame.seh_codes) {
-            a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = 0;
+            a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = prolog_off;
             a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
                 (uint8_t)((r->code << 4) | 0); /* UWOP_PUSH_NONVOL = 0 */
         }
@@ -826,28 +835,111 @@ bool masm_seh_stmt(Asm *a, const LangIrStmt *s, size_t body, bool *handled) {
                             ".ALLOCSTACK size must be a positive multiple of 8");
             return false;
         }
-        if (sz <= 128 && a->masm_frame.n_seh_codes + 2 <= sizeof a->masm_frame.seh_codes) {
-            uint8_t info = (uint8_t)((sz / 8) - 1);
-            a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = 0;
-            a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
-                (uint8_t)((info << 4) | 2); /* UWOP_ALLOC_SMALL = 2 */
+        if (sz <= 128) {
+            if (a->masm_frame.n_seh_codes + 2 <= sizeof a->masm_frame.seh_codes) {
+                uint8_t info = (uint8_t)((sz / 8) - 1);
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = prolog_off;
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
+                    (uint8_t)((info << 4) | 2); /* UWOP_ALLOC_SMALL = 2 */
+            }
+        } else if ((uint64_t)sz / 8 <= 0xFFFFull) {
+            if (a->masm_frame.n_seh_codes + 4 <= sizeof a->masm_frame.seh_codes) {
+                uint16_t units = (uint16_t)(sz / 8);
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = prolog_off;
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
+                    1; /* UWOP_ALLOC_LARGE, info=0 */
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = (uint8_t)(units & 0xFF);
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = (uint8_t)(units >> 8);
+            }
+        } else if ((uint64_t)sz <= 0xFFFFFFFFull) {
+            if (a->masm_frame.n_seh_codes + 6 <= sizeof a->masm_frame.seh_codes) {
+                uint32_t u32 = (uint32_t)sz;
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = prolog_off;
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
+                    (uint8_t)((1 << 4) | 1); /* UWOP_ALLOC_LARGE, info=1 */
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = (uint8_t)(u32 & 0xFF);
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = (uint8_t)((u32 >> 8) & 0xFF);
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
+                    (uint8_t)((u32 >> 16) & 0xFF);
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
+                    (uint8_t)((u32 >> 24) & 0xFF);
+            }
+        }
+    } else if (is_save || is_setframe) {
+        size_t comma = body + 2;
+        if (body + 3 >= s->n || s->v[body + 1].kind != LANG_TOK_IDENT ||
+            s->v[comma].kind != LANG_TOK_PUNCT || strcmp(s->v[comma].text, ",") != 0) {
+            diag_error_c_at("AS282", a->file, h->line, h->col, "%s requires <reg>, <offset>", w);
+            return false;
+        }
+        const RegDef *r = reg_lookup(s->v[body + 1].text);
+        if (!r || r->width != 8) {
+            diag_error_c_at("AS282", a->file, s->v[body + 1].line, s->v[body + 1].col,
+                            "%s requires a 64-bit register", w);
+            return false;
+        }
+        LangExpr *e = NULL;
+        if (!asm_parse_expr(a, s->v + comma + 1, s->n - comma - 1, &e)) {
+            return false;
+        }
+        int64_t off = 0;
+        bool oks = asm_eval(a, e, &off, REF_ACC_ADDR);
+        lang_expr_free(e);
+        if (is_save) {
+            if (!oks || off < 0 || (off & 7) != 0) {
+                diag_error_c_at("AS282", a->file, h->line, h->col,
+                                ".SAVEREG offset must be a non-negative multiple of 8");
+                return false;
+            }
+            if ((uint64_t)off / 8 <= 0xFFFFull) {
+                if (a->masm_frame.n_seh_codes + 4 <= sizeof a->masm_frame.seh_codes) {
+                    uint16_t units = (uint16_t)(off / 8);
+                    a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = prolog_off;
+                    a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
+                        (uint8_t)((r->code << 4) | 4); /* UWOP_SAVE_NONVOL = 4 */
+                    a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = (uint8_t)(units & 0xFF);
+                    a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = (uint8_t)(units >> 8);
+                }
+            } else if ((uint64_t)off <= 0xFFFFFFFFull) {
+                if (a->masm_frame.n_seh_codes + 6 <= sizeof a->masm_frame.seh_codes) {
+                    uint32_t u32 = (uint32_t)off;
+                    a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = prolog_off;
+                    a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
+                        (uint8_t)((r->code << 4) | 5); /* UWOP_SAVE_NONVOL_FAR = 5 */
+                    a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = (uint8_t)(u32 & 0xFF);
+                    a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
+                        (uint8_t)((u32 >> 8) & 0xFF);
+                    a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
+                        (uint8_t)((u32 >> 16) & 0xFF);
+                    a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] =
+                        (uint8_t)((u32 >> 24) & 0xFF);
+                }
+            }
+        } else {
+            if (!oks || off < 0 || off > 240 || (off & 15) != 0) {
+                diag_error_c_at("AS282", a->file, h->line, h->col,
+                                ".SETFRAME offset must be 0..240 and a multiple of 16");
+                return false;
+            }
+            a->masm_frame.seh_frame_reg = (uint8_t)(r->code & 0x0F);
+            a->masm_frame.seh_frame_off = (uint8_t)((off / 16) & 0x0F);
+            if (a->masm_frame.n_seh_codes + 2 <= sizeof a->masm_frame.seh_codes) {
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = prolog_off;
+                a->masm_frame.seh_codes[a->masm_frame.n_seh_codes++] = 3; /* UWOP_SET_FPREG = 3 */
+            }
         }
     } else if (is_endprolog) {
         a->masm_frame.seh_prolog_done = true;
         if (a->format == LANG_FMT_WIN64) {
             int saved = a->cur;
-            uint32_t cur_code_off =
-                (uint32_t)(a->pass == 2 ? a->secs[a->masm_frame.seh_code_sec].bytes.len
-                                        : a->secs[a->masm_frame.seh_code_sec].size);
-            uint32_t prolog_diff = cur_code_off >= a->masm_frame.seh_begin_off
-                                       ? (cur_code_off - a->masm_frame.seh_begin_off)
-                                       : 0;
-            uint8_t prolog_len = prolog_diff > 255 ? 255 : (uint8_t)prolog_diff;
+            uint8_t prolog_len = prolog_off;
             int xsec = sec_ensure(a, ".xdata");
             a->cur = xsec;
             uint32_t xoff = (uint32_t)(a->pass == 2 ? a->secs[xsec].bytes.len : a->secs[xsec].size);
             uint8_t ncodes = (uint8_t)(a->masm_frame.n_seh_codes / 2);
-            uint8_t hdr[4] = {1, prolog_len, ncodes, 0};
+            uint8_t frame_byte =
+                (uint8_t)((a->masm_frame.seh_frame_off << 4) | a->masm_frame.seh_frame_reg);
+            uint8_t hdr[4] = {1, prolog_len, ncodes, frame_byte};
             masm_emit_raw(a, hdr, 4);
             if (a->masm_frame.n_seh_codes > 0) {
                 masm_emit_raw(a, a->masm_frame.seh_codes, a->masm_frame.n_seh_codes);

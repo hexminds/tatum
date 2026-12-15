@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.447
+version: 0.448
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7805,3 +7805,18 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `test_tmpfile_minimal_env` failed with `IO007` before the fix and passed in
   Debug/Release after; Debug & Release `ctest -E "^web_demo_smoke$"` passed 308/308
   (`elf64_e2e`/`macho64_e2e`/`elf32_e2e` skipped on Windows).
+
+## 2026-12-15 P24-M6 COFF64 COMDAT selection & large-frame SEH unwind codes (TC-376)
+
+- **Scope**: `src/link/link_coff.c`, `src/link/link_pe.c`, `src/lang_asm_internal.h`,
+  `src/lang_asm_masm_proc.c`, `src/diag_codes_table.h`, `docs/diagnostics.md`,
+  `tests/unit/test_link_coff.c`, `tests/link/pe64_e2e.py`.
+- **Behaviour**: Removed `COFF_SEC_COMDAT` `LK008` rejection in `src/link/link_coff.c` and
+  implemented COMDAT `Selection` deduplication (`Selection != 1` drops duplicate sections when
+  leader symbol is already defined; `NODUPLICATES` hits `LK004`); moved the PE `> 96` section
+  check in `src/link/link_pe.c` to after `build_order()`; added `UWOP_ALLOC_LARGE`,
+  `UWOP_SAVE_NONVOL`/`UWOP_SAVE_NONVOL_FAR` (`.SAVEREG`), and `UWOP_SET_FPREG` (`.SETFRAME`) to
+  `src/lang_asm_masm_proc.c`; regenerated `docs/diagnostics.md` (`568` codes / `1497/1497`).
+- **Verification**: `test_comdat()` and large-frame `PROC FRAME` E2E (`pe64_e2e.py`) failed before
+  the fix and passed in Debug/Release after; Debug & Release `ctest -E "^web_demo_smoke$"` passed
+  308/308 (`elf64_e2e`/`macho64_e2e`/`elf32_e2e` skipped on Windows).

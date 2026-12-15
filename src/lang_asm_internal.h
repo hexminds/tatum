@@ -387,6 +387,8 @@ typedef struct {
         uint32_t seh_xdata_off;
         int seh_pdata_sec;
         uint32_t seh_pdata_off;
+        uint8_t seh_frame_reg;
+        uint8_t seh_frame_off;
         uint8_t seh_codes[64];
         size_t n_seh_codes;
     } masm_frame;
