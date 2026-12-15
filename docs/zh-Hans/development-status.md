@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.253
+version: 2.254
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -57,6 +57,8 @@ source_of_truth: true
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-15 | TC-373 | P23-M4 收尾：在 `tests/unit/test_link_pe.c` 新增 `test_pdata_seh()`，更新 `tests/test-cases.cmake` 中 `link_pe64_e2e` 描述并重生成 `docs/test-cases.md`（310 用例），在 `roadmap.md`（`v0.172`）将 P23 标为已完成；Debug/Release `test_link_pe`、`link_pe64_e2e`、`test_docs_sync` 与全部文档/预算门禁通过 |
+| --- | --- | --- |
 | 2026-12-15 | TC-372 | P23-M3 PE32+ SEH 与 `SECTION` 重定位：新增 `LANG_R_COFF_ADDR32NB`（`src/lang_obj.h`、`src/lang_obj_coff.c`），为 `PROC FRAME` 在 `.xdata` 写入 `SizeOfProlog` 并在 `.pdata` 发射 3 条 `ADDR32NB` 重定位（`src/lang_asm_masm_proc.c`），`link_coff.c`/`link_pe.c` 保留 `.pdata`/`.xdata` 独立只读节（`0x40000040`）、写入 PE32+ `DataDirectory[3]` 并按输出节序号映射 `LINK_R_SECTION`；验证 `RtlLookupFunctionEntry` 端到端（`tests/link/pe64_e2e.py`）与 Debug/Release `ctest -E "^web_demo_smoke$"`（308/308） |
 | --- | --- | --- |
 | 2026-12-15 | TC-371 | P23-M2 去 SDK 直接 DLL 链接审计与修复：在 `src/link/link_main.c` `resolve_dll()` 中统一处理裸 `-l <name>.dll`（同时覆盖 OMF 与 COFF/PE），补齐 COFF/PE DLL 加载失败释放；在 `tests/link/pe64_e2e.py` 新增 `-l kernel32.dll` 用例；验证无 SDK `matum` `stage2.exe` 不动点（`rc=0`，`stage2.asm == stage1.asm`）与 Debug/Release `ctest -E "^web_demo_smoke$"`（308/308） |
@@ -68,7 +70,6 @@ source_of_truth: true
 | 2026-12-15 | TC-368 / BUG-054, BUG-055 | COFF64 `REL32_1..5` 与 MASM `win64` 裸符号 `RIP`-relative 修复：`resolve_rip_fixes()`（`src/lang_asm_mem_encode.c`）扣除尾随立即数字节数 `tail`；`src/lang_obj_coff.c` 按 `tail=1..5` 发射 `0x0005..0x0009`；`src/link/link_coff.c` 在 64 位下解码 `0x0005..0x0009`；`src/lang_asm_parse.c` 为 64 位 MASM 对象模式下的裸数据符号置 `op->rip_rel = true`；通过 Debug/Release `ctest` 与 `matum` `test.ps1 -Category asm`（`12/12 PASS`） |
 | 2026-12-15 | TC-367 / ADR-0236 | MASM CLI 与类型名数据伪指令：`src/cli_run.c` 放开 `--syntax=masm` 支持 `-f omf`/`win32`/`win64`；`src/lang_asm_directive.c` 新增 `BYTE`/`WORD`/`DWORD`/`QWORD`/`TBYTE`/`OWORD`/`REAL4`/`REAL8`/`REAL10` 等数据伪指令（避开 `PTR`）；`src/lang_asm_encode.c` 将 `lea` 加入 `asm86_no_width`；已实测完整汇编 `matum/bootstrap/stage1.asm`（49,102 行 → 388,808 字节 `win64` COFF）与 `test_lang_asm` 14867 → 14869 检查 |
 | 2026-12-15 | TC-366 / ADR-0237 | MASM 第四阶段：HLL 结构化控制流（`src/lang_asm_masm_hll.c`：`.IF`/`.ELSEIF`/`.ELSE`/`.ENDIF`、`.WHILE`/`.ENDW`、`.REPEAT`/`.UNTIL`/`.UNTILCXZ`、`.BREAK`/`.CONTINUE`）、`OPTION` 开关（`CASEMAP`、`DOTNAME`、`EXPR16`/`EXPR32`、`PROC`）与 ML64 `PROC FRAME`/SEH（`.PUSHREG`/`.ALLOCSTACK`/`.ENDPROLOG` 在 `win64` 生成 `.pdata`/`.xdata`）；`test_lang_asm` 14856 → 14867 检查 |
-| 2026-12-15 | TC-365 / ADR-0236 | MASM 完整化 B6：`.MODEL compact|medium|large|huge|flat`（`@CodeSize`/`@DataSize`、`flat` 切 32 位）、64 位 ML64 无 `.MODEL` 简化段、`GROUP`/`DGROUP`、`.STARTUP`/`.EXIT`/`.DOSSEG`/`.RADIX` 及 `--syntax masm` 目标文件输出（`-f omf`/`win32`/`win64` 与 `PUBLIC`/`EXTERN`/`EXTRN`/`EXTERNDEF`）；`test_lang_asm` 14845 → 14856 检查 |
 
 
 ## 现状要点（计划依据）

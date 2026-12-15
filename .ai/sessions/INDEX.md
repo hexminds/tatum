@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 364 份：当前 193 份，归档 171 份。
+> 收录 365 份：当前 194 份，归档 171 份。
 
-### 2026-12（193 份）
+### 2026-12（194 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-15 | `SESSION-20261215-14` | P23-M4 Regression Unit Test, `test-cases.md` Sync, & P23 Close-Out (`TC-373`) | [SESSION-20261215-14.md](SESSION-20261215-14.md) |
 | 2026-12-15 | `SESSION-20261215-13` | P23-M3 PE32+ Exception Directory & SEH `.pdata`/`.xdata` (`TC-372`) | [SESSION-20261215-13.md](SESSION-20261215-13.md) |
 | 2026-12-15 | `SESSION-20261215-12` | P23-M2 SDK-Free Linking Audit & `-l <name>.dll` Fix (`TC-371`) | [SESSION-20261215-12.md](SESSION-20261215-12.md) |
 | 2026-12-15 | `SESSION-20261215-11` | Phase P23 Plan, `matum` Bootstrap Verification, and `TC-369` (`BUG-056`) | [SESSION-20261215-11.md](SESSION-20261215-11.md) |

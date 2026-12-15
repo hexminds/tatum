@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.171
+version: 0.172
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -35,7 +35,7 @@ source_of_truth: true
 | P8 | 指令集覆盖扩展与指令表基础设施收尾 | 已稳定 |
 | P9 | 目标文件输出 | 已完成（`-f elf64` / `-f win64` / `-f macho64` 与符号 `type` 全部落地） |
 | P10 | 32 位目标文件输出 | 已完成（`-f elf32` / `-f win32` / `-f macho32`，格式强制对应位宽） |
-| P23 | `matum` 全链路自举护航（M1–M4）：端到端自举验证、去 SDK 导入库、COFF64/PE32+ 与 SEH 加固、入库回归矩阵 | 已规划 |
+| P23 | `matum` 全链路自举护航（M1–M4）：端到端自举验证、去 SDK 导入库、COFF64/PE32+ 与 SEH 加固、入库回归矩阵 | 已完成（`TC-369`、`TC-371`、`TC-372`、`TC-373`） |
 
 ## 2. 已完成阶段（P8）
 

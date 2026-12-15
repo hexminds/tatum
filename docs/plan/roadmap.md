@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.171
+version: 0.172
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -35,7 +35,7 @@ language behavior is governed by design documents such as `../syntax-v0.1.md`.
 | P8 | Instruction-set coverage expansion and instruction-table infrastructure close-out | Stable |
 | P9 | Object file output | Complete (`-f elf64` / `-f win64` / `-f macho64` and symbol `type` all landed) |
 | P10 | 32-bit object file output | Complete (`-f elf32` / `-f win32` / `-f macho32`, each format forcing the matching bit width) |
-| P23 | `matum` full-chain self-hosting support (M1–M4): end-to-end verification, SDK-free DLL/.def imports, COFF64/PE32+ & SEH hardening, regression matrix | Planned |
+| P23 | `matum` full-chain self-hosting support (M1–M4): end-to-end verification, SDK-free DLL/.def imports, COFF64/PE32+ & SEH hardening, regression matrix | Complete (`TC-369`, `TC-371`, `TC-372`, `TC-373`) |
 
 ## 2. Completed Phase (P8)
 

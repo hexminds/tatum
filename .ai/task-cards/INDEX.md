@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 371 张：Confirmed 204、Done 123、Completed 43、Complete 1。
+> 收录 372 张：Confirmed 204、Done 123、Completed 44、Complete 1。
 
 ## By Status
 
@@ -343,7 +343,7 @@
 | TC-341 | Translate ADR 0030-0039 to English | L1 | 2026-12-13 | [TC-341-adr-batch-4.md](TC-341-adr-batch-4.md) |
 | TC-342 | Translate ADR 0040-0049 to English | L1 | 2026-12-13 | [TC-342-adr-batch-5.md](TC-342-adr-batch-5.md) |
 
-### Completed（43）
+### Completed（44）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -390,6 +390,7 @@
 | TC-370 | Regenerate docs/diagnostics.md and update obsolete .model compact rejection test | L0 | 2026-12-15 | [TC-370-sync-diag-docs-and-model-test.md](TC-370-sync-diag-docs-and-model-test.md) |
 | TC-371 | P23-M2 audit and fix bare -l <name>.dll search in PE/COFF linking | L0 | 2026-12-15 | [TC-371-link-dll-suffix-and-import-audit.md](TC-371-link-dll-suffix-and-import-audit.md) |
 | TC-372 | P23-M3 emit PE32+ Exception Directory for .pdata/.xdata SEH and fix SECTION reloc | L0 | 2026-12-15 | [TC-372-pe64-exception-dir-and-seh.md](TC-372-pe64-exception-dir-and-seh.md) |
+| TC-373 | P23-M4 regression unit test, test-cases doc sync, and close Phase P23 | L0 | 2026-12-15 | [TC-373-p23-m4-regression-and-closeout.md](TC-373-p23-m4-regression-and-closeout.md) |
 
 ### Complete（1）
 

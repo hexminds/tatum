@@ -270,10 +270,61 @@ static void test_pe32(void) {
     diag_unbind(prev);
 }
 
+static void test_pdata_seh(void) {
+    Diag d;
+    diag_init(&d, noop_sink, NULL);
+    Diag *prev = diag_bind(&d);
+    LinkImage img;
+    link_image_init(&img, 0x140000000ull);
+
+    int text = link_section_find_or_add(&img, ".text", 0x60000020u, 16, false);
+    const uint8_t code[4] = {0xC3, 0x90, 0x90, 0x90};
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    CHECK(link_sym_add(&img, "start", text, 0, 1, true) >= 0);
+
+    int xdata = link_section_find_or_add(&img, ".xdata", 0x40000040u, 4, false);
+    const uint8_t xbuf[4] = {1, 0, 0, 0};
+    CHECK(link_section_append(&img, xdata, xbuf, sizeof xbuf, 4));
+
+    int pdata = link_section_find_or_add(&img, ".pdata", 0x40000040u, 4, false);
+    const uint8_t pbuf[12] = {0};
+    CHECK(link_section_append(&img, pdata, pbuf, sizeof pbuf, 4));
+    CHECK(link_reloc_add(&img, pdata, LINK_R_ADDR32NB, 0, 0, "start", -1));
+    CHECK(link_reloc_add(&img, pdata, LINK_R_ADDR32NB, 4, 4, "start", -1));
+    CHECK(link_reloc_add(&img, pdata, LINK_R_ADDR32NB, 8, 0, NULL, xdata));
+
+    int data = link_section_find_or_add(&img, ".data", 0xC0000040u, 4, false);
+    const uint8_t dbuf[2] = {0};
+    CHECK(link_section_append(&img, data, dbuf, sizeof dbuf, 4));
+    CHECK(link_reloc_add(&img, data, LINK_R_SECTION, 0, 0, NULL, pdata));
+
+    CHECK(link_layout(&img, "start"));
+    CHECK(link_relocs_apply(&img));
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_pe_build(&img, 3, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    const size_t opt = 0x58;
+    uint32_t exc_rva = link_rd32(p + opt + 112 + 24);
+    uint32_t exc_sz = link_rd32(p + opt + 112 + 28);
+    CHECK_I64(exc_rva, img.secs[pdata].rva);
+    CHECK_I64(exc_sz, 12);
+    CHECK_I64(img.secs[pdata].flags, 0x40000040u);
+    CHECK_I64(img.secs[xdata].flags, 0x40000040u);
+    /* .pdata follows .text(1) and .data(2) in build_order -> 1-based index >= 3 */
+    CHECK(link_rd16(img.secs[data].data) >= 3);
+
+    sbuf_free(&out);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_plain_pe();
     test_import();
     test_pe32();
+    test_pdata_seh();
 }
 
 TEST_MAIN()

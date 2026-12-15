@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.444
+version: 0.445
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7768,3 +7768,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `tests/link/pe64_e2e.py` verified `DataDirectory[3]` and runtime
   `RtlLookupFunctionEntry` on Windows; Debug and Release `ctest -E "^web_demo_smoke$"` passed
   308/308 (`elf64_e2e`/`macho64_e2e`/`elf32_e2e` skipped on Windows).
+
+## 2026-12-15 P23-M4 regression unit test, `test-cases.md` sync, & P23 close-out (TC-373)
+
+- **Scope**: `tests/unit/test_link_pe.c`, `tests/test-cases.cmake`, `docs/test-cases.md`,
+  `docs/plan/roadmap.md`, `docs/zh-Hans/plan/roadmap.md`.
+- **Behaviour**: Added `test_pdata_seh()` in `test_link_pe.c`; updated `link_pe64_e2e` description
+  and regenerated `docs/test-cases.md` (`310` cases); marked Phase P23 (`M1`–`M4`) Complete in
+  `roadmap.md` (`v0.172`).
+- **Verification**: Debug & Release `test_link_pe`, `link_pe64_e2e`, `test_docs_sync` passed (3/3
+  each); all doc, version, index, and context-budget gates passed.

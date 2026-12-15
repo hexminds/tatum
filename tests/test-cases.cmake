@@ -2340,7 +2340,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME link_pe64_e2e
     GROUP "检查脚本"
-    PURPOSE "tatum-link Windows PE32+ 端到端（TC-308）：用 tatum -f win64 汇编夹具，链接时从 kernel32.dll 导出表解析 ExitProcess，运行产物并断言退出码 42，同时用 Python 标准库解析 PE 头与导入表确认 kernel32.dll/ExitProcess；负例覆盖未定义符号 LK005、重复定义 LK004、入口缺失 LK010、选项错误 LK009 与无输入 LK001"
+    PURPOSE "tatum-link Windows PE32+ 端到端（TC-308 / TC-369 / TC-371 / TC-372）：用 tatum -f win64 汇编夹具，链接时从 kernel32.dll 导出表解析 ExitProcess（含显式 -L System32 与裸 -l kernel32.dll），运行产物并断言退出码 42；另验证 MASM PROC FRAME 生成 .pdata/.xdata 与 PE32+ Exception Directory（DataDirectory[3]）及运行时 RtlLookupFunctionEntry；负例覆盖未定义符号 LK005、重复定义 LK004、入口缺失 LK010、选项错误 LK009 与无输入 LK001"
     CONDITIONS "tests/link/pe64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；仅 Windows 宿主运行，非 Windows 或缺少产物时以 77 退出按跳过处理"
     RESULTS "通过：退出码 0，正例退出码 42 且导入表正确、五条负例的退出码与诊断码符合；失败：产物无法加载、退出码不符或导入表/诊断码与期望不符"
 )
