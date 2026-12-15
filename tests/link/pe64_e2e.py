@@ -161,6 +161,57 @@ def main():
             print("link_pe64_e2e: -l kernel32.dll 退出码 %d，期望 42" % p.returncode)
             return 1
 
+        # SEH 异常目录与运行时 RtlLookupFunctionEntry 验证（P23-M3 / TC-372）。
+        seh = tmp / "seh.asm"
+        seh.write_text(
+            "EXTERN RtlLookupFunctionEntry:PROC\n"
+            "EXTERN ExitProcess:PROC\n"
+            "PUBLIC my_frame\n"
+            ".code\n"
+            "my_frame PROC FRAME\n"
+            "    push rbx\n"
+            "    .pushreg rbx\n"
+            "    sub rsp, 32\n"
+            "    .allocstack 32\n"
+            "    .endprolog\n"
+            "    lea rcx, my_frame\n"
+            "    lea rdx, [rsp+48]\n"
+            "    xor r8, r8\n"
+            "    call RtlLookupFunctionEntry\n"
+            "    test rax, rax\n"
+            "    jz seh_fail\n"
+            "    mov ecx, 0\n"
+            "    call ExitProcess\n"
+            "seh_fail:\n"
+            "    mov ecx, 99\n"
+            "    call ExitProcess\n"
+            "my_frame ENDP\n"
+            "END\n",
+            encoding="utf-8",
+        )
+        seh_obj = tmp / "seh.obj"
+        seh_exe = tmp / "seh.exe"
+        p = run([args.tatum, "--syntax=masm", "-f", "win64", "-o", str(seh_obj), str(seh)])
+        if p.returncode != 0:
+            print("link_pe64_e2e: SEH 汇编失败\n%s\n%s" % (p.stdout, p.stderr))
+            return 1
+        p = run([args.link, "-o", str(seh_exe), "-e", "my_frame", "-l", "kernel32",
+                 str(seh_obj)])
+        if p.returncode != 0:
+            print("link_pe64_e2e: SEH 链接失败\n%s\n%s" % (p.stdout, p.stderr))
+            return 1
+        sdata = seh_exe.read_bytes()
+        spe = u32(sdata, 0x3C)
+        sopt = spe + 24
+        exc_rva = u32(sdata, sopt + 112 + 24)
+        exc_size = u32(sdata, sopt + 112 + 28)
+        assert exc_rva != 0 and exc_size >= 12, (
+            "缺少 PE32+ Exception Directory: rva=0x%x size=%d" % (exc_rva, exc_size))
+        p = run([str(seh_exe)])
+        if p.returncode != 0:
+            print("link_pe64_e2e: RtlLookupFunctionEntry 返回失败 rc=%d" % p.returncode)
+            return 1
+
         # 负例：未定义符号。
         bad = tmp / "bad.asm"
         bad.write_text("bits 64\nglobal start\nextern Missing\n"

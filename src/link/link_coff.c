@@ -119,6 +119,12 @@ static const char *coff_canon(const char *name, uint32_t flags) {
         strcmp(name, ".const") == 0) {
         return ".rdata";
     }
+    if (strncmp(name, ".pdata", 6) == 0) {
+        return ".pdata";
+    }
+    if (strncmp(name, ".xdata", 6) == 0) {
+        return ".xdata";
+    }
     if (strncmp(name, ".data", 5) == 0) {
         return ".data";
     }
@@ -132,7 +138,8 @@ static uint32_t out_flags(const char *canon) {
     if (strcmp(canon, ".text") == 0) {
         return 0x60000020u;
     }
-    if (strcmp(canon, ".rdata") == 0) {
+    if (strcmp(canon, ".rdata") == 0 || strcmp(canon, ".pdata") == 0 ||
+        strcmp(canon, ".xdata") == 0) {
         return 0x40000040u;
     }
     if (strcmp(canon, ".bss") == 0) {

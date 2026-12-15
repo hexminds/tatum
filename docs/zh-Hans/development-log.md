@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.443
+version: 0.444
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7746,3 +7746,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   无 Windows SDK `.lib` 的 `matum` `stage2.exe`（`-L C:\Windows\System32 -l kernel32`）编译
   `matumc.mtm` 产出 `stage2.asm == stage1.asm`（`rc=0`）；Debug 与 Release
   `ctest -E "^web_demo_smoke$"` 均 308/308 通过（3 项非 Windows E2E 跳过）。
+
+## 2026-12-15 P23-M3 PE32+ 异常目录与 SEH `.pdata`/`.xdata`（TC-372）
+
+- **范围**：`src/lang_obj.h`、`src/lang_obj_coff.c`、`src/lang_asm_internal.h`、
+  `src/lang_asm_masm_proc.c`、`src/link/link_coff.c`、`src/link/link_pe.c`、`tests/link/pe64_e2e.py`。
+- **行为**：新增 `LANG_R_COFF_ADDR32NB = 1016` 及 COFF 加数回写；为 `PROC FRAME` 在 `.xdata`
+  写入 `SizeOfProlog` 并在 `.pdata` 发射 3 条 `ADDR32NB` 重定位；`link_coff.c`/`link_pe.c` 保留
+  `.pdata`/`.xdata` 独立只读节（`0x40000040`）、写入 PE32+ `DataDirectory[3]` 并按输出节序号映射
+  `LINK_R_SECTION`。
+- **验证**：`tests/link/pe64_e2e.py` 通过 `DataDirectory[3]` 与 Windows 运行时
+  `RtlLookupFunctionEntry` 校验；Debug 与 Release `ctest -E "^web_demo_smoke$"` 均 308/308
+  通过（3 项非 Windows E2E 跳过）。

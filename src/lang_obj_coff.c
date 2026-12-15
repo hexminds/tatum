@@ -80,6 +80,9 @@ static bool coff_reloc_type(uint32_t type, uint16_t *out) {
     case LANG_R_COFF_SECREL:
         *out = COFF_REL_AMD64_SECREL;
         return true;
+    case LANG_R_COFF_ADDR32NB:
+        *out = COFF_REL_AMD64_ADDR32NB;
+        return true;
     default:
         return false;
     }
@@ -103,6 +106,9 @@ static bool coff_reloc_type32(uint32_t type, uint16_t *out) {
         return true;
     case LANG_R_COFF_SECREL:
         *out = COFF_REL_I386_SECREL;
+        return true;
+    case LANG_R_COFF_ADDR32NB:
+        *out = 0x0007; /* IMAGE_REL_I386_DIR32NB */
         return true;
     default:
         return false;
@@ -247,7 +253,8 @@ static bool coff_write(const LangObj *obj, SBuf *out, bool is64) {
             /* ADR-0102 D3：只有 CodeView 的 SECTION/SECREL 字段需要写回
              * 加数；普通 REL32/ADDR32 的加数由 COFF 重定位语义隐含，写了
              * 会改变既有普通对象字节（win64_coff_struct 对拍）。 */
-            if (rel->type != LANG_R_COFF_SECTION && rel->type != LANG_R_COFF_SECREL) {
+            if (rel->type != LANG_R_COFF_SECTION && rel->type != LANG_R_COFF_SECREL &&
+                rel->type != LANG_R_COFF_ADDR32NB) {
                 continue;
             }
             uint32_t width = coff_addend_width(ctype, is64);

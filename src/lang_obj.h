@@ -69,6 +69,7 @@ enum {
     /* ADR-0230：32 位 OMF 的段基址修正（`SEG sym` 的 4 字节字段），
      * 写成 LOC=13；16 位字段仍用 LANG_R_SEG16。 */
     LANG_R_SEG32 = 1015,
+    LANG_R_COFF_ADDR32NB = 1016,
 };
 
 /* 重定位项：offset 为被重定位字段在节内的起始偏移；sym 为 LangObj.syms

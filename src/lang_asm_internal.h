@@ -380,6 +380,13 @@ typedef struct {
         int64_t local_bytes;
         bool is_seh_frame;
         bool seh_prolog_done;
+        bool seh_has_pdata;
+        int seh_code_sec;
+        uint32_t seh_begin_off;
+        int seh_xdata_sec;
+        uint32_t seh_xdata_off;
+        int seh_pdata_sec;
+        uint32_t seh_pdata_off;
         uint8_t seh_codes[64];
         size_t n_seh_codes;
     } masm_frame;

@@ -356,6 +356,11 @@ bool masm_proc_begin(Asm *a, const LangIrStmt *s, size_t body) {
         a->masm_frame.has_frame = (n_params > 0 || n_uses > 0);
         a->masm_frame.is_seh_frame = is_frame;
         a->masm_frame.seh_prolog_done = false;
+        a->masm_frame.seh_has_pdata = false;
+        a->masm_frame.seh_code_sec = sec_current(a);
+        a->masm_frame.seh_begin_off =
+            (uint32_t)(a->pass == 2 ? a->secs[a->masm_frame.seh_code_sec].bytes.len
+                                    : a->secs[a->masm_frame.seh_code_sec].size);
         a->masm_frame.n_seh_codes = 0;
 
         int64_t total_pbytes = 0;
@@ -508,6 +513,21 @@ bool masm_proc_endp(Asm *a, const LangIrStmt *s) {
     (void)s;
     if (a->masm && a->masm_frame.active) {
         masm_ensure_prologue(a);
+        if (a->pass == 2 && a->format == LANG_FMT_WIN64 && a->masm_frame.seh_has_pdata) {
+            int ln = (s && s->n > 0) ? s->v[0].line : 0;
+            int cl = (s && s->n > 0) ? s->v[0].col : 0;
+            uint32_t end_off = (uint32_t)a->secs[a->masm_frame.seh_code_sec].bytes.len;
+            reloc_add(a, a->masm_frame.seh_pdata_sec, a->masm_frame.seh_pdata_off + 0,
+                      LANG_R_COFF_ADDR32NB, "", a->masm_frame.seh_code_sec,
+                      (int64_t)a->masm_frame.seh_begin_off, ln, cl);
+            reloc_add(a, a->masm_frame.seh_pdata_sec, a->masm_frame.seh_pdata_off + 4,
+                      LANG_R_COFF_ADDR32NB, "", a->masm_frame.seh_code_sec, (int64_t)end_off, ln,
+                      cl);
+            reloc_add(a, a->masm_frame.seh_pdata_sec, a->masm_frame.seh_pdata_off + 8,
+                      LANG_R_COFF_ADDR32NB, "", a->masm_frame.seh_xdata_sec,
+                      (int64_t)a->masm_frame.seh_xdata_off, ln, cl);
+            a->masm_frame.seh_has_pdata = false;
+        }
         a->masm_frame.active = false;
         a->masm_frame.has_frame = false;
         a->masm_frame.prologue_emitted = false;
@@ -816,10 +836,18 @@ bool masm_seh_stmt(Asm *a, const LangIrStmt *s, size_t body, bool *handled) {
         a->masm_frame.seh_prolog_done = true;
         if (a->format == LANG_FMT_WIN64) {
             int saved = a->cur;
+            uint32_t cur_code_off =
+                (uint32_t)(a->pass == 2 ? a->secs[a->masm_frame.seh_code_sec].bytes.len
+                                        : a->secs[a->masm_frame.seh_code_sec].size);
+            uint32_t prolog_diff = cur_code_off >= a->masm_frame.seh_begin_off
+                                       ? (cur_code_off - a->masm_frame.seh_begin_off)
+                                       : 0;
+            uint8_t prolog_len = prolog_diff > 255 ? 255 : (uint8_t)prolog_diff;
             int xsec = sec_ensure(a, ".xdata");
             a->cur = xsec;
+            uint32_t xoff = (uint32_t)(a->pass == 2 ? a->secs[xsec].bytes.len : a->secs[xsec].size);
             uint8_t ncodes = (uint8_t)(a->masm_frame.n_seh_codes / 2);
-            uint8_t hdr[4] = {1, 0, ncodes, 0};
+            uint8_t hdr[4] = {1, prolog_len, ncodes, 0};
             masm_emit_raw(a, hdr, 4);
             if (a->masm_frame.n_seh_codes > 0) {
                 masm_emit_raw(a, a->masm_frame.seh_codes, a->masm_frame.n_seh_codes);
@@ -830,8 +858,14 @@ bool masm_seh_stmt(Asm *a, const LangIrStmt *s, size_t body, bool *handled) {
             }
             int psec = sec_ensure(a, ".pdata");
             a->cur = psec;
+            uint32_t poff = (uint32_t)(a->pass == 2 ? a->secs[psec].bytes.len : a->secs[psec].size);
             uint8_t rf[12] = {0};
             masm_emit_raw(a, rf, sizeof rf);
+            a->masm_frame.seh_xdata_sec = xsec;
+            a->masm_frame.seh_xdata_off = xoff;
+            a->masm_frame.seh_pdata_sec = psec;
+            a->masm_frame.seh_pdata_off = poff;
+            a->masm_frame.seh_has_pdata = true;
             a->cur = saved;
         }
     }

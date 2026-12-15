@@ -61,13 +61,30 @@ static uint32_t fixed_flags(const char *name, bool bss) {
     if (strcmp(name, ".text") == 0) {
         return 0x60000020u;
     }
-    if (strcmp(name, ".rdata") == 0) {
+    if (strcmp(name, ".rdata") == 0 || strcmp(name, ".pdata") == 0 || strcmp(name, ".xdata") == 0) {
         return 0x40000040u;
     }
     if (strcmp(name, ".bss") == 0 || bss) {
         return 0xC0000080u;
     }
     return 0xC0000040u;
+}
+
+static int pe_section_number(const LinkImage *img, int sec_idx) {
+    if (sec_idx < 0 || (size_t)sec_idx >= img->n_secs) {
+        return -1;
+    }
+    size_t *order = (size_t *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *order);
+    size_t n = build_order(img, order);
+    int num = -1;
+    for (size_t k = 0; k < n; k++) {
+        if ((int)order[k] == sec_idx) {
+            num = (int)(k + 1);
+            break;
+        }
+    }
+    free(order);
+    return num;
 }
 
 static void ensure_sections(LinkImage *img) {
@@ -233,11 +250,19 @@ bool link_relocs_apply(LinkImage *img) {
                 break;
             }
             case LINK_R_SECTION: {
-                if (rel->target_sec < 0 || rel->target_sec > 0xFFFF) {
+                int ts = rel->target_sec;
+                if (ts < 0 && rel->sym) {
+                    int si = link_sym_find(img, rel->sym);
+                    if (si >= 0) {
+                        ts = img->syms[si].sec;
+                    }
+                }
+                int num = pe_section_number(img, ts);
+                if (num < 1 || num > 0xFFFF) {
                     diag_error_c("LK008", "tatum-link", 0, "SECTION relocation is invalid");
                     return false;
                 }
-                link_wr16(field, (uint16_t)(rel->target_sec + 1));
+                link_wr16(field, (uint16_t)num);
                 break;
             }
             case LINK_R_SECREL: {
@@ -294,6 +319,7 @@ bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
     uint32_t size_of_uninit = 0;
     uint32_t base_of_code = 0;
     const LinkOutSection *idata = NULL;
+    const LinkOutSection *pdata = NULL;
     for (size_t k = 0; k < n; k++) {
         const LinkOutSection *s = &img->secs[order[k]];
         if (s->bss) {
@@ -308,6 +334,9 @@ bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
         }
         if (strcmp(s->name, ".idata") == 0) {
             idata = s;
+        }
+        if (strcmp(s->name, ".pdata") == 0) {
+            pdata = s;
         }
     }
 
@@ -396,6 +425,10 @@ bool link_pe_build(const LinkImage *img, uint16_t subsystem, SBuf *out) {
         link_wr32(opt + dd + 8 * 1 + 4, img->import_dir_size);
         link_wr32(opt + dd + 8 * 12, idata->rva + img->iat_off);
         link_wr32(opt + dd + 8 * 12 + 4, img->iat_size);
+    }
+    if (!is32 && pdata && pdata->size > 0) {
+        link_wr32(opt + dd + 8 * 3, pdata->rva);
+        link_wr32(opt + dd + 8 * 3 + 4, (uint32_t)pdata->size);
     }
     sbuf_putn(out, (const char *)opt, is32 ? 0xE0 : 0xF0);
 
