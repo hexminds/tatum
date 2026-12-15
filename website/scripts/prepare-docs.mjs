@@ -35,7 +35,7 @@ function quoteTitleLine(line) {
   const matched = /^(\s*title:\s*)(.+?)\s*$/.exec(line)
   if (!matched) return line
   const value = matched[2]
-  if (/^['"|>]/.test(value) || !/^[`@&*!%[\]{},#]/.test(value)) return line
+  if (/^['"|>]/.test(value) || (!/^[`@&*!%[\]{},#]/.test(value) && !/:\s/.test(value))) return line
   return `${matched[1]}'${value.replace(/'/g, "''")}'`
 }
 
