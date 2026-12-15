@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 376 张：Confirmed 204、Done 123、Completed 48、Complete 1。
+> 收录 377 张：Confirmed 204、Done 123、Completed 49、Complete 1。
 
 ## By Status
 
@@ -343,7 +343,7 @@
 | TC-341 | Translate ADR 0030-0039 to English | L1 | 2026-12-13 | [TC-341-adr-batch-4.md](TC-341-adr-batch-4.md) |
 | TC-342 | Translate ADR 0040-0049 to English | L1 | 2026-12-13 | [TC-342-adr-batch-5.md](TC-342-adr-batch-5.md) |
 
-### Completed（48）
+### Completed（49）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -395,6 +395,7 @@
 | TC-375 | Replace CRT tmpfile() with tatum_tmpfile() using GetTempPathA on Windows | L0 | 2026-12-15 | [TC-375-win32-tatum-tmpfile.md](TC-375-win32-tatum-tmpfile.md) |
 | TC-376 | P24-M6 COFF64 COMDAT selection and large-frame SEH unwind codes | L1 | 2026-12-15 | [TC-376-coff64-comdat-and-large-seh.md](TC-376-coff64-comdat-and-large-seh.md) |
 | TC-377 | P24-M8 rom8086 16-bit regression and Phase P24 Windows close-out | L0 | 2026-12-15 | [TC-377-p24-m8-rom8086-closeout.md](TC-377-p24-m8-rom8086-closeout.md) |
+| TC-378 | Add iretw, iretd, and iretq instruction forms to insns.dat | L1 | 2026-12-16 | [TC-378-iretq-iretd-iretw.md](TC-378-iretq-iretd-iretw.md) |
 
 ### Complete（1）
 

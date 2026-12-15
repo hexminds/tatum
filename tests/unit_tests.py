@@ -3374,6 +3374,33 @@ class TestMasmSyntax(TatumTestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(data, bytes.fromhex("b801000000"))
 
+    def test_masm_win64_iretq(self):
+        """TC-378: --syntax=masm -f win64 supports iretq (48 CF) while iret stays CF."""
+        assert BINARY is not None, "BINARY 未初始化"
+        src_text = (
+            ".code\n"
+            "foo PROC\n"
+            "    iret\n"
+            "    iretq\n"
+            "    ret\n"
+            "foo ENDP\n"
+            "END\n"
+        )
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            out = Path(d) / "t.obj"
+            src.write_text(src_text, encoding="utf-8", newline="\n")
+            proc = subprocess.run(
+                [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
+                 "-o", str(out), str(src)],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            raw = out.read_bytes()
+        # COFF64 .text starts right after 20-byte file header + 40-byte section header?
+        # Check exact opcode sequence cf 48 cf c3 is present in .obj.
+        self.assertIn(bytes.fromhex("cf48cfc3"), raw)
+
     def test_simplified_small_segments(self):
         # TC-307 / ADR-0218 D3：固定段序与 16 字节对齐基址。
         # 代码 21 字节 → _DATA 0x20 → CONST 0x30；.STACK/.DATA? 不占文件。

@@ -15418,6 +15418,15 @@ static void run_tests(void) {
                w, sizeof w);
     }
 
+    /* iretw / iretd / iretq (TC-378) */
+    asm_ok("bits 16\niretw\niretd\n", (const unsigned char *)"\xCF\x66\xCF", 3);
+    asm_ok("bits 32\niret\niretw\niretd\n",
+           (const unsigned char *)"\xCF\x66\xCF\xCF", 4);
+    asm_ok("bits 64\niret\niretw\niretd\niretq\n",
+           (const unsigned char *)"\xCF\x66\xCF\xCF\x48\xCF", 6);
+    asm_fail("bits 16\niretq\n");
+    asm_fail("bits 32\niretq\n");
+
     /* 字符串指令：16 位默认宽度不发 0x66；movsd 在 16 位模式要 0x66 */
     {
         static const unsigned char w[] = {

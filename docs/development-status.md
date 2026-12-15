@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.259
+version: 2.260
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -61,6 +61,7 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-16 | TC-378 | Added `iretw` (`FIXED.o16.CF`), `iretd` (`FIXED.o32.CF`), and `iretq` (`FIXED.m64.48CF`) to `tools/insns.dat`, regenerating `src/lang_insn_tables.h` (`1873` mnemonics, `4243` forms), `tools/nasm_unimplemented.dat`, and `src/lang_asm_reserved.h` (`459 missing`); added 16/32/64-bit unit tests (`tests/unit/test_lang_asm.c`) and `TestMasmSyntax.test_masm_win64_iretq` (`tests/unit_tests.py`); verified `check_insn_tables.py`, NASM/`iced-x86`, and Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 | 2026-12-15 | TC-377 | P24-M8 `rom8086` & P24 Windows close-out: verified all 14 `matum/tests/rom8086` cases pass under `tatum --syntax=nasm -f bin` + Bochs (`14/14 PASS`); added `test_rom8086_64k_bios` (`tests/unit_tests.py`), wrote cross-repo handoff `matum/.ai/inbox/TATUM-20261215-rom8086.md`, and marked P24 Windows complete in `docs/plan/roadmap.md` (`v0.174`, M7 deferred) |
 | 2026-12-15 | TC-376 | P24-M6 COFF64 COMDAT & large-frame SEH: implemented COMDAT `Selection` deduplication (`src/link/link_coff.c`, `NODUPLICATES` → `LK004`), moved PE `> 96` section check to emitted count `n` (`src/link/link_pe.c`), and added `UWOP_ALLOC_LARGE`, `.SAVEREG`, and `.SETFRAME` unwind codes (`src/lang_asm_internal.h`, `src/lang_asm_masm_proc.c`); regenerated `docs/diagnostics.md` (`1497/1497`); added `test_comdat()` and large-frame `PROC FRAME` E2E (`pe64_e2e.py`); verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 | 2026-12-15 | TC-375 / BUG-057 | Fixed Windows `IO007` under `CreateProcessA` / minimal env: added `tatum_tmpfile()` & `tatum_tmpfile_near()` (`src/outfile.h`, `src/outfile.c` using `GetTempPathA` → `dirname(hint)` → `"."` + `FILE_FLAG_DELETE_ON_CLOSE`) replacing all 3 `tmpfile()` calls (`src/preproc.c`, `src/preproc_stdmac.c`); added `test_tmpfile_minimal_env` (`tests/unit_tests.py`) and verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
@@ -68,7 +69,6 @@ source_of_truth: true
 | 2026-12-15 | TC-373 | P23-M4 close-out: added `test_pdata_seh()` (`tests/unit/test_link_pe.c`), updated `link_pe64_e2e` in `tests/test-cases.cmake` and regenerated `docs/test-cases.md` (310 cases), marked Phase P23 Complete in `docs/plan/roadmap.md` (`v0.172`); verified Debug/Release `test_link_pe`, `link_pe64_e2e`, `test_docs_sync` and all doc/budget gates |
 | 2026-12-15 | TC-372 | P23-M3 PE32+ SEH & `SECTION` reloc: added `LANG_R_COFF_ADDR32NB` (`src/lang_obj.h`, `src/lang_obj_coff.c`), emitted `SizeOfProlog` and 3 `.pdata` `ADDR32NB` relocations for `PROC FRAME` (`src/lang_asm_masm_proc.c`), preserved `.pdata`/`.xdata` read-only (`0x40000040`) and emitted PE32+ `DataDirectory[3]` (`src/link/link_coff.c`, `src/link/link_pe.c`), mapped `LINK_R_SECTION` to 1-based output index, verified `RtlLookupFunctionEntry` E2E (`tests/link/pe64_e2e.py`) and Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 | 2026-12-15 | TC-371 | P23-M2 SDK-free DLL linking audit & fix: unified bare `-l <name>.dll` suffix stripping in `resolve_dll()` (`src/link/link_main.c`) across OMF and COFF/PE, freed `dlls[n_dlls]` on COFF/PE load error, added `-l kernel32.dll` E2E check (`tests/link/pe64_e2e.py`), verified SDK-free `matum` `stage2.exe` fixed-point (`rc=0`, `stage2.asm == stage1.asm`) and Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
-| 2026-12-15 | TC-370 | Synced `docs/diagnostics.md` via `tests/gen_diag_codes.py` (`568` codes / `1490/1490` coverage) and updated `TestMasmSyntax.test_simplified_model_rejection` (`tests/unit_tests.py`) to `.model bogus` (aligned with `TC-365`); verified Debug/Release `ctest` (308/308 non-`web_demo_smoke` passed, 3 Linux/macOS E2E skipped) |
 
 
 ## Status Highlights (basis for planning)

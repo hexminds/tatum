@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.449
+version: 0.450
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7832,3 +7832,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   marked P24 Windows scope complete (`M5`/`M6`/`M8`; `M7` deferred) in `docs/plan/roadmap.md`.
 - **Verification**: `matum/tests/rom8086/test.py` `14/14 PASS` under `tatum --syntax=nasm -f bin`;
   Debug & Release `unit_python` and all doc/version/index/context-budget gates passed.
+
+## 2026-12-16 Add `iretw`, `iretd`, and `iretq` instruction forms (TC-378)
+
+- **Scope**: `tools/insns.dat`, `src/lang_insn_tables.h`, `tools/nasm_unimplemented.dat`,
+  `src/lang_asm_reserved.h`, `tests/unit/test_lang_asm.c`, `tests/unit_tests.py`.
+- **Behaviour**: Added `iretw` (`FIXED.o16.CF`), `iretd` (`FIXED.o32.CF`), and `iretq`
+  (`FIXED.m64.48CF`) immediately after `iret` (`FIXED.CF`), so `--syntax=masm -f win64` and
+  `--syntax=nasm`/`tatum` encode `iretq` as `48 CF` while keeping `iret` as `CF`.
+- **Verification**: `test_lang_asm` failed before the change and passed after;
+  `check_insn_tables.py`, NASM/`iced-x86` byte checks, and Debug & Release
+  `ctest -E "^web_demo_smoke$"` passed 308/308 (`elf64_e2e`/`macho64_e2e`/`elf32_e2e` skipped
+  on Windows).

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.449
+version: 0.450
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7818,3 +7818,13 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   将 P24 Windows 范围标为已完成（`M5`/`M6`/`M8`；`M7` 暂缓）。
 - **验证**：`matum/tests/rom8086/test.py` 在 `tatum --syntax=nasm -f bin` 下 `14/14 PASS`；
   Debug 与 Release `unit_python` 及全部文档、版本、索引与上下文预算门禁通过。
+
+## 2026-12-16 补齐 `iretw`、`iretd` 与 `iretq` 指令形式（TC-378）
+
+- **范围**：`tools/insns.dat`、`src/lang_insn_tables.h`、`tools/nasm_unimplemented.dat`、
+  `src/lang_asm_reserved.h`、`tests/unit/test_lang_asm.c`、`tests/unit_tests.py`。
+- **行为**：在 `iret`（`FIXED.CF`）之后新增 `iretw`（`FIXED.o16.CF`）、`iretd`（`FIXED.o32.CF`）与
+  `iretq`（`FIXED.m64.48CF`），使 `--syntax=masm -f win64` 与 `--syntax=nasm`/`tatum` 下
+  `iretq` 编码为 `48 CF`、`iret` 保持 `CF`。
+- **验证**：`test_lang_asm` 改前失败、改后通过；`check_insn_tables.py`、NASM/`iced-x86`
+  逐字节核对及 Debug/Release `ctest -E "^web_demo_smoke$"` 均 308/308 通过（3 项非 Windows E2E 跳过）。

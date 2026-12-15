@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.259
+version: 2.260
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -59,6 +59,8 @@ source_of_truth: true
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-16 | TC-378 | 在 `tools/insns.dat` 新增 `iretw`（`FIXED.o16.CF`）、`iretd`（`FIXED.o32.CF`）与 `iretq`（`FIXED.m64.48CF`），重新生成 `src/lang_insn_tables.h`（`1873` 助记符、`4243` 形式）、`tools/nasm_unimplemented.dat` 与 `src/lang_asm_reserved.h`（`459 missing`）；在 `tests/unit/test_lang_asm.c` 补齐 16/32/64 位单测并在 `tests/unit_tests.py` 新增 `TestMasmSyntax.test_masm_win64_iretq`；验证 `check_insn_tables.py`、NASM/`iced-x86` 与 Debug/Release `ctest -E "^web_demo_smoke$"`（308/308） |
+| --- | --- | --- |
 | 2026-12-15 | TC-377 | P24-M8 `rom8086` 与 P24 Windows 收口：实测 `matum/tests/rom8086` 全 14 例在 `tatum --syntax=nasm -f bin` + Bochs 下 `14/14 PASS`；在 `tests/unit_tests.py` 新增 `test_rom8086_64k_bios`，向 `matum/.ai/inbox/TATUM-20261215-rom8086.md` 发送跨仓交接单，并在 `docs/zh-Hans/plan/roadmap.md`（`v0.174`）将 P24 Windows 范围标为已完成（M7 暂缓） |
 | --- | --- | --- |
 | 2026-12-15 | TC-376 | P24-M6 COFF64 COMDAT 与大栈帧 SEH：实现 COMDAT `Selection` 去重（`src/link/link_coff.c`，`NODUPLICATES` 报 `LK004`），将 PE 96 节上限检查后移至实际输出节数 `n`（`src/link/link_pe.c`），补齐 `UWOP_ALLOC_LARGE`、`.SAVEREG` 与 `.SETFRAME` 展开码（`src/lang_asm_internal.h`、`src/lang_asm_masm_proc.c`）；重生成 `docs/diagnostics.md`（`1497/1497`）；新增 `test_comdat()` 与大栈帧 `PROC FRAME` 端到端用例（`pe64_e2e.py`）；Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 通过 |
@@ -72,8 +74,6 @@ source_of_truth: true
 | 2026-12-15 | TC-372 | P23-M3 PE32+ SEH 与 `SECTION` 重定位：新增 `LANG_R_COFF_ADDR32NB`（`src/lang_obj.h`、`src/lang_obj_coff.c`），为 `PROC FRAME` 在 `.xdata` 写入 `SizeOfProlog` 并在 `.pdata` 发射 3 条 `ADDR32NB` 重定位（`src/lang_asm_masm_proc.c`），`link_coff.c`/`link_pe.c` 保留 `.pdata`/`.xdata` 独立只读节（`0x40000040`）、写入 PE32+ `DataDirectory[3]` 并按输出节序号映射 `LINK_R_SECTION`；验证 `RtlLookupFunctionEntry` 端到端（`tests/link/pe64_e2e.py`）与 Debug/Release `ctest -E "^web_demo_smoke$"`（308/308） |
 | --- | --- | --- |
 | 2026-12-15 | TC-371 | P23-M2 去 SDK 直接 DLL 链接审计与修复：在 `src/link/link_main.c` `resolve_dll()` 中统一处理裸 `-l <name>.dll`（同时覆盖 OMF 与 COFF/PE），补齐 COFF/PE DLL 加载失败释放；在 `tests/link/pe64_e2e.py` 新增 `-l kernel32.dll` 用例；验证无 SDK `matum` `stage2.exe` 不动点（`rc=0`，`stage2.asm == stage1.asm`）与 Debug/Release `ctest -E "^web_demo_smoke$"`（308/308） |
-| --- | --- | --- |
-| 2026-12-15 | TC-370 | 通过 `tests/gen_diag_codes.py` 重新生成 `docs/diagnostics.md`（568 个码 / 1490/1490 覆盖率），并将 `tests/unit_tests.py` 的 `test_simplified_model_rejection` 更新为 `.model bogus`（对齐 `TC-365`）；Debug/Release `ctest` 除 `web_demo_smoke` 外 308/308 全部通过（3 项非 Windows E2E 跳过） |
 
 
 ## 现状要点（计划依据）

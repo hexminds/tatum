@@ -2781,6 +2781,9 @@ xlatb       void              FIXED.D7                 -
 salc        void              FIXED.n64.D6             -
 into        void              FIXED.CE                 -
 iret        void              FIXED.CF                 -
+iretw       void              FIXED.o16.CF             -
+iretd       void              FIXED.o32.CF             -
+iretq       void              FIXED.m64.48CF           -
 retf        void              FIXED.CB                 -
 retf        imm               GPR.NONE:CA/n+iw         -
 # pushf/popf 的模式默认宽度（ADR-0021 D3）：bits 16/32/64 都是 9C/9D。
