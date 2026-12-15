@@ -1,10 +1,10 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.54
+version: 0.55
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-15
 category: overview
 source_of_truth: true
 ---
@@ -13,7 +13,7 @@ source_of_truth: true
 
 > **本文件是文档地图，不是内容权威。** 每类事实的唯一出处见下表「单一事实源」列与 [`AGENTS.md`](../AGENTS.md) §6「单一事实源速查」。文档之间冲突时按 [`AGENTS.md`](../AGENTS.md) §1 的优先级处理：先停下来说明冲突的两个出处，不要自行「顺手统一」。
 
-文档框架按本项目需要组织：基线文档用 `00`–`09` 编号（编号即角色，改名不改号），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；决策的输入证据（外部依据登记、架构对比、编码兼容性说明、取证脚本）统一归 §1.5「依据与取证」，一律 `source_of_truth: false`，冲突时以被它引用的基线文档为准。本项目特有的文档单独成节登记，不占编号；测试与工具在 §1.6、§1.7 按真实目录登记，协作运行时在 §1.8。仓库根目录的 `CODE_OF_CONDUCT.md`、`COMMUNITY.md`、`CONTRIBUTING.md`、`SECURITY.md`、`SUPPORT.md` 是面向外部读者的门面文件，各有自身权威范围，不属于 `docs/` 受控文档集、不在本索引登记（社区平台/规则/决策路径的细项见 §1.2 的 `community.md`，入口导航见 `COMMUNITY.md`）；本索引与这些文件不互相覆盖。
+文档框架按本项目需要组织：基线文档采用无数字前缀的语义命名（文件名即角色，§1.1 保留旧编号映射供冻结账本查对），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；决策的输入证据（外部依据登记、架构对比、编码兼容性说明、取证脚本）统一归 §1.5「依据与取证」，一律 `source_of_truth: false`，冲突时以被它引用的基线文档为准。本项目特有的文档单独成节登记，不占编号；测试与工具在 §1.6、§1.7 按真实目录登记，协作运行时在 §1.8。仓库根目录的 `CODE_OF_CONDUCT.md`、`COMMUNITY.md`、`CONTRIBUTING.md`、`SECURITY.md`、`SUPPORT.md` 是面向外部读者的门面文件，各有自身权威范围，不属于 `docs/` 受控文档集、不在本索引登记（社区平台/规则/决策路径的细项见 §1.2 的 `community.md`，入口导航见 `COMMUNITY.md`）；本索引与这些文件不互相覆盖。
 
 本索引的登记边界：`docs/` 根目录的每份文档由 [`tests/check_docs.py`](../tests/check_docs.py) 强制登记到本索引 §1（含 §1.6 的两份生成物）；`adr/` 由 [`adr/README.md`](./adr/README.md) 逐份覆盖并由同一脚本校验；`comparison/` 由 [`comparison/README.md`](./comparison/README.md) 逐份覆盖并从本清单双向核对；`process/`、`plan/`、`reference/`、`onboarding/`、`external-tools/` 由本节表格逐份登记（依据类载体统一在 §1.5）。子目录各自的清单是本索引的**下钻入口**，两份清单交叉核对即可发现漏登记；下钻清单缺失时该目录视为未纳入受控文档集。
 
@@ -188,7 +188,7 @@ source_of_truth: true
 
 | 你要加的东西 | 放哪里 |
 | --- | --- |
-| 契约、规范、设计 | `docs/` 的 00–09 或 §1.2 |
+| 契约、规范、设计 | `docs/` §1.1（基线）或 §1.2 |
 | 决策理由 | `docs/adr/`，并更新 [`adr/README.md`](adr/README.md) |
 | 计划、流程 | `docs/plan/`、`docs/process/` |
 | 与外部实现的对比报告 | `docs/comparison/`；取证脚本放 `tools/probes/` |

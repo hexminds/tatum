@@ -1,10 +1,10 @@
 ---
 title: Collaboration Workflow and External Contributions
 doc_id: ONBOARDING-WORKFLOW
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-15
 source_of_truth: false
 ---
 
@@ -49,7 +49,7 @@ Stop conditions at each step:
 | L0 | Documentation wording, comments, formatting, added tests | Fix a typo in `glossary.md`; add an assertion that does not change behaviour | Task card optional; version bump + documentation gates |
 | L1 | Internal implementation detail, pure data rows, local refactors that keep the contract | Add a verified data row to `tools/insns.dat`; move a tool script into a subdirectory | Task card; no ADR |
 | L2 | Language-visible behaviour, public API/CLI, diagnostic text, generated-artifact contract, verification matrix | Rename an option in `tatum --help`; change a diagnostic's text; change a generated artifact's format | **Accepted ADR + Confirmed card** |
-| L3 | `AGENTS.md` red lines, architectural invariants, project positioning/non-goals, the documentation framework itself | Change the "does not produce an executable" non-goal; change the document-numbering rule | **ADR + explicit `OWNER` approval** |
+| L3 | `AGENTS.md` red lines, architectural invariants, project positioning/non-goals, the documentation framework itself | Change a project non-goal; change the document-naming/registration rule | **ADR + explicit `OWNER` approval** |
 
 When unclear, take the higher level. The full trigger list is [`../process/change-control.md`](../process/change-control.md) §1.
 

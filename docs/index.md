@@ -1,10 +1,10 @@
 ---
 title: Tatum Documentation Index
 doc_id: INDEX
-version: 0.54
+version: 0.55
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-15
 category: overview
 source_of_truth: true
 ---
@@ -188,7 +188,7 @@ The single source of truth for test strategy is [`testing.md`](./testing.md); th
 
 | What you want to add | Where |
 | --- | --- |
-| Contracts, specs, designs | `docs/` 00–09 or §1.2 |
+| Contracts, specs, designs | `docs/` §1.1 (baseline) or §1.2 |
 | Decision rationale | `docs/adr/`, and update [`adr/README.md`](adr/README.md) |
 | Plans, processes | `docs/plan/`, `docs/process/` |
 | Comparison reports with external implementations | `docs/comparison/`; forensic scripts in `tools/probes/` |

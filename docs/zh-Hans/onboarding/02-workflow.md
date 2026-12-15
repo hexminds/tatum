@@ -1,10 +1,10 @@
 ---
 title: 协作流程与外部贡献
 doc_id: ONBOARDING-WORKFLOW
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-15
 source_of_truth: false
 ---
 
@@ -49,7 +49,7 @@ source_of_truth: false
 | L0 | 文档措辞、注释、格式、补测试 | 修正 `glossary.md` 的错别字；补一条不改变行为的断言 | 任务卡可省略；升版 + 文档门禁 |
 | L1 | 内部实现细节、纯数据行、局部重构不改契约 | 在 `tools/insns.dat` 补一条已核对的数据行；把工具脚本移入子目录 | 任务卡；不需要 ADR |
 | L2 | 语言可见行为、公共 API/CLI、诊断文案、生成物契约、验证矩阵 | 改 `tatum --help` 的选项名；改一条诊断文案；改生成物格式 | **Accepted ADR + Confirmed 卡** |
-| L3 | `AGENTS.md` 红线、架构不变量、项目定位/Non-goals、文档框架本身 | 改「不生成可执行文件」的 Non-goal；改 00–09 编号规则 | **ADR + OWNER 明确批准** |
+| L3 | `AGENTS.md` 红线、架构不变量、项目定位/Non-goals、文档框架本身 | 改项目 Non-goal；改文档命名与登记规则 | **ADR + OWNER 明确批准** |
 
 判断不清按高一级。完整触发清单见 [`../process/change-control.md`](../process/change-control.md) §1。
 
