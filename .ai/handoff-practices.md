@@ -48,6 +48,7 @@
 - `test_link_omf` 的 `Capture.errors` 跨用例累计、不会自动清零；新用例若断言“加载/布局无诊断”，开头必须 `cap->errors = 0`，否则会继承上一用例故意触发的错误计数，看起来像新用例回归。出处：TC-316、`test_link_omf.c`。
 - 负例要真的会红：`nasm_err` 判据是「两侧都拒」，只看 NASM 返回码会把「NASM 拒、tatum 照编」判成通过（BUG-049）；补负例后要验证它能失败。出处：`docs/external-tools/nasm-bugs.md`、`docs/development-log.md` 搜 BUG-049。
 - 生成物只能重新生成再跑 `--check`，不得手改；审计报告重生成会打回 frontmatter 版本，`--bump` 后必须严格大于 HEAD 版本。受控文档改完统一升版，`check_docs` 的 ID 引用数等全部写完再取。出处：`AGENTS.md` §3、§8。
+- 门禁不查快照数字漂移：新增诊断调用点/指令行/测试后，同一轮必须重测并刷新中英 `development-status.md` 的现状要点、指标表（诊断覆盖率、`insns.dat` 行/形式/助记符、单测检查项数、文档/ID/ADR 计数、Windows SKIP 列表），以及中文镜像文档缺失的段落（`doc_version` 只查版本号，不查镜像内容）。计数来源：`check_docs` 首行、`gen_diag_codes.py --check`、`wc -l tools/insns.dat` 与生成表计数、各 `build-release/tests/unit/Release/test_*.exe` 末行。出处：TC-382、TC-383、`SESSION-20261217-06.md`。
 - C 注释里写 `res*/alignb` 会在 `*/` 处提前闭合注释，报「文件范围内找到 `{`」一类级联语法错误；改注释后先看第一条错误，别从后面的行号倒推。出处：TC-297。
 - Translating a status-bearing doc: translate narrative only, then diff the status
   column against the source-of-truth table (e.g. `traceability.md` vs

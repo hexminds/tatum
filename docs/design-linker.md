@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.19
+version: 0.20
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -225,9 +225,10 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
   `LK012`.
 - `test_link_elf_dyn`: fake ET_DYN export lookup, PLT/GOT/`.rela.plt`/
   `.dynamic` contents, missing symbol `LK015`, data symbol `LK017`, invalid library `LK014`.
-- `elf64_e2e` (Linux only): assemble → static link → run (exit code 42); then dynamically link glibc with
+- `elf64_e2e` (structural and CLI checks on all hosts; running the produced binary and the glibc dynamic part on Linux only): assemble → static link → inspect ELF layout (exit code 42 run on Linux); then dynamically link glibc with
   `-l c`, asserting `PT_INTERP`/`PT_DYNAMIC`, dynamic sections and
-  `DT_NEEDED`, and run (exit code 42); covers `LK005/LK009/LK010/LK012/LK013/LK014`.
+  `DT_NEEDED`, and run (exit code 42); covers high-half `--image-base`, `--lma-base` `p_paddr`
+  split, `LK008` base/LMA overflow, and `LK005/LK009/LK010/LK012/LK013/LK014`.
 - `test_link_macho`: MH_OBJECT merging, symbol offsets, pcrel addend normalization,
   `BRANCH`/`UNSIGNED` relocations, MH_EXECUTE layout, `LC_MAIN`, signature structure and
   reproducibility; `LK018/LK021/LK010`.

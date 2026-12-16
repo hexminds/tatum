@@ -1,10 +1,10 @@
 ---
 title: Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 doc_id: DESIGN-LINK
-version: 0.18
+version: 0.20
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-17
 category: design
 source_of_truth: true
 ---
@@ -194,7 +194,9 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 
 ## 8. 已知限制
 
-- 固定基址且不生成 `.reloc`，不启用 ASLR。
+- 固定基址且不生成 `.reloc`，不启用 ASLR。ELF 输出只有一个 VMA 基址
+  和至多一个线性 LMA 基址（`--lma-base`，ADR-0240）；没有链接脚本、
+  没有自定义节序，也没有逐段独立 LMA。
 - 不链接 CRT，入口由用户指定，不调用全局构造；
   需要 `ExitProcess` 一类系统 API 时显式 `-l kernel32`。
 - 不解析 PE 导入库（`.lib` 的 COFF 成员），
@@ -223,9 +225,10 @@ Mach-O 64 路径（按输入首 4 字节分派）：
   GOT 系列报 `LK016`，非 ET_REL 报 `LK012`。
 - `test_link_elf_dyn`：假 ET_DYN 的导出查询、PLT/GOT/`.rela.plt`/`.dynamic` 内容、
   缺符号 `LK015`、数据符号 `LK017`、非法库 `LK014`。
-- `elf64_e2e`（仅 Linux）：汇编 → 静态链接 → 运行（退出码 42）；
+- `elf64_e2e`（所有宿主运行结构与 CLI 检查；运行产物与 glibc 动态部分仅限 Linux）：汇编 → 静态链接 → 检查 ELF 布局（Linux 上运行断言退出码 42）；
   再以 `-l c` 动态链接 glibc，断言 `PT_INTERP`/`PT_DYNAMIC`、动态节与 `DT_NEEDED`，
-  运行（退出码 42）；覆盖 `LK005/LK009/LK010/LK012/LK013/LK014`。
+  运行（退出码 42）；覆盖高半核 `--image-base`、`--lma-base` 的 `p_paddr` 分离、
+  `LK008` 基址/LMA 溢出，以及 `LK005/LK009/LK010/LK012/LK013/LK014`。
 - `test_link_macho`：MH_OBJECT 合并、符号偏移、
   pcrel 加数归一化、`BRANCH`/`UNSIGNED` 重定位、MH_EXECUTE 布局、
   `LC_MAIN`、签名结构与可复现性；`LK018/LK021/LK010`。
@@ -259,6 +262,13 @@ Mach-O 64 路径（按输入首 4 字节分派）：
 - 默认 ImageBase `0x400000`，`--image-base` 可改，但必须 4 KiB 对齐（否则 `LK009`）；
   `vaddr = image_base + file_off`。节序：
   `.interp → .text → .plt → .rodata → .data →.got.plt → .dynsym → .dynstr → .rela.plt → .dynamic → .bss`。
+- 裸机 / 高半核镜像（ADR-0240）：`--image-base` 接受任意 64 位 4 KiB 对齐地址；
+  当 `image_base + image_end` 超出位宽上限（64 位 `2^64-1`、32 位 `0xFFFFFFFF`）时
+  链接以 `LK008` 失败，而不是静默回绕某个 `PT_LOAD` 地址。
+  `--lma-base <地址>`（仅静态 ELF；非 ELF 或带 `-l` 报 `LK009`）写出
+  `PT_LOAD` `p_paddr = lma_base + 偏移`，而 `p_vaddr` 保持 `image_base + 偏移`；
+  缺省时 `p_paddr = p_vaddr`。非 `PT_LOAD` 程序头始终 `p_paddr = p_vaddr`。
+  ELF32 适用同样规则。
 - 两个 `PT_LOAD`：R+X 段从文件 0 开始，覆盖头、`.interp`、`.text`、
   `.plt`、`.rodata`；R+W 段从下一个 0x1000 边界开始，覆盖 `.data`、
   `.got.plt`、动态节与 `.bss`。`.bss` 只计 `p_memsz`。

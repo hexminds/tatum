@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.265
+version: 2.266
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -88,7 +88,7 @@ source_of_truth: true
 
 ## 现状要点（计划依据）
 
-- **指令数据**：`tools/insns.dat` 4940 行 / 4240 形式 / 1870 助记符；
+- **指令数据**：`tools/insns.dat` 4949 行 / 4243 形式 / 1873 助记符；
   `cpus.dat` 的 `[isa]` 115 个键，能力掩码 128 位（两字，
   上限 128 键，只能在末尾追加）。
   仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。
@@ -110,7 +110,7 @@ source_of_truth: true
   残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
 - **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）
   与 preproc（NASM 与 MASM 方言）双前端；
-  诊断 **568 个码、1501/1501 调用点 100% 带码**，是硬门禁。
+  诊断 **568 个码、1506/1506 调用点 100% 带码**，是硬门禁。
 - **产物**：`tatum`（批处理）、`tatum-dbg`（交互式前端：
   `A/D/O/B/W/Q/?`、`R/T/G/E/P/F/C/M/U`）、`tatum-link`（链接）
   与 `tatum-ar`（归档，`r` 创建/合并、`d` 删除、`t`/`x`）。
@@ -175,14 +175,14 @@ source_of_truth: true
 
 | 指标 | 数值 |
 | --- | --- |
-| `insns.dat` | 4946 行；4240 形式；1870 助记符；115 能力键 |
+| `insns.dat` | 4949 行；4243 形式；1873 助记符；115 能力键 |
 | 操作数类型词 / 编码规格 | 101 / 13 类（VEX、EVEX、SSE、FIXED、X87、GPR、BR、FAR、MOFFS、ENTER、3DNOW、XOP、REX2） |
-| CTest | **309**（Debug/Release 均 309/309；`elf64_e2e`、`elf32_e2e` 与 `macho64_e2e` 在 Windows 按 77 SKIP；`masm_pp_e2e` 为 TC-328 新增）；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
+| CTest | **309** 个注册；Debug/Release `ctest -E "^web_demo_smoke$"` 308/308；`elf32_e2e` 与 `macho64_e2e` 在 Windows 按 77 SKIP（`elf64_e2e` 在所有宿主运行结构与 CLI 检查）；`masm_pp_e2e` 为 TC-328 新增；`fuzz_short` 只在 `-DTATUM_FUZZ=ON` 的 clang-cl 树注册，不计入 |
 | 可执行产物 | 4 个：`tatum`、`tatum-dbg`、`tatum-link`、`tatum-ar` |
-| 单元测试 | 31 个：`test_lang_asm` **14809**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_omf` 201、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_directives` 1564、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 27、`test_link_merge` 19、`test_link_pe` 77、`test_link_elf` 66、`test_link_elf_dyn` 94、`test_link_macho` 107、`test_link_macho_dyn` 39、`test_link_omf` 601、`test_ar_lib` 107 等（逐项口径见 `testing.md`） |
+| 单元测试 | 31 个：`test_lang_asm` **14890**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_omf` 201、`test_lang_pool` 2029、`test_lang_lexer` 311、`test_lang_parser` 251、`test_directives` 1564、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 43、`test_link_merge` 19、`test_link_pe` 155、`test_link_elf` 117、`test_link_elf_dyn` 94、`test_link_macho` 107、`test_link_macho_dyn` 39、`test_link_omf` 601、`test_ar_lib` 111 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 455 条、`tatum-dbg` 70 条 |
-| 诊断错误码 | **568** 个；覆盖率 **1501/1501（100%）**，硬门禁；`error` 不可抑制 |
-| 受控文档 / ID 引用 / ADR | 318 份 / 6499 处 / 239 条（另有 1 份模板、5 份摘要分卷） |
+| 诊断错误码 | **568** 个；覆盖率 **1506/1506（100%）**，硬门禁；`error` 不可抑制 |
+| 受控文档 / ID 引用 / ADR | 319 份 / 6516 处 / 240 条（另有 1 份模板、5 份摘要分卷） |
 | 需求 / 风险 | 103 FR + 8 NFR（全部在 `traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |

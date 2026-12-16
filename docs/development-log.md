@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.454
+version: 0.455
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -7915,3 +7915,17 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `--lma-base`, `LK008` wrap/LMA overflow and `LK009` misuse. Diagnostics call sites 1501 → 1506
   (568 codes, 100%).
 - **Verification**: Debug/Release `ctest -E "^web_demo_smoke$"` 308/308; all eight gates pass.
+
+## 2026-12-17 Reply to matum `iretq` inbox request and sync status/doc numbers (TC-378 / TC-383)
+
+- **Reply**: wrote `matum/.ai/inbox/2026-12-16-matum-iretq-native-reply.md` (cross-repo inbox
+  exception, create-only) confirming `iretq` has been supported since TC-378 (`73d92c4`,
+  Completed): `--syntax=nasm -f win64` encodes `iretq` as `48 CF` (identical to `db 0x48, 0xCF`),
+  `iret` stays `CF`; read-only observed matum `tests/x64_os/kernel/isr.asm` lines 98/101 already
+  use `iretq`.
+- **Doc sync**: refreshed stale snapshot numbers in EN/ZH `development-status.md` (diagnostics
+  `1506/1506`, `insns.dat` 4949 lines / 4243 forms / 1873 mnemonics, unit test check counts,
+  319 docs / 6516 ID refs / 240 ADRs, Windows skip list now only `elf32_e2e`/`macho64_e2e`);
+  mirrored the missing ADR-0240 bare-metal text and updated `elf64_e2e` test notes in EN/ZH
+  `design-linker.md` and `testing.md`.
+- **Verification**: no code or test change; all eight gates pass.

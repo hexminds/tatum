@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.265
+version: 2.266
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -70,7 +70,7 @@ source_of_truth: true
 
 ## Status Highlights (basis for planning)
 
-- **Instruction data**: `tools/insns.dat` 4940 lines / 4240 forms / 1870 mnemonics; `cpus.dat` has 115
+- **Instruction data**: `tools/insns.dat` 4949 lines / 4243 forms / 1873 mnemonics; `cpus.dat` has 115
   `[isa]` keys with a 128-bit capability mask (two words, 128-key ceiling, append-only at the end).
   Only `x87` and `avx512vl` still lack a `feat` data row. **Coverage gaps must be checked against both
   the data table and the hand-written dispatch table**: `insn_db_lookup()` consults the table before
@@ -92,7 +92,7 @@ source_of_truth: true
   text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
 - **Language front ends**: the `lang` front end (lexer / parser / executor / assembler / disassembler)
   and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **568 codes with
-  1501/1501 call sites (100%) carrying a code**, a hard gate.
+  1506/1506 call sites (100%) carrying a code**, a hard gate.
 - **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`,
   `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d`
   delete, `t`/`x`).
@@ -152,14 +152,14 @@ source_of_truth: true
 
 | Metric | Value |
 | --- | --- |
-| `insns.dat` | 4946 lines; 4240 forms; 1870 mnemonics; 115 capability keys |
+| `insns.dat` | 4949 lines; 4243 forms; 1873 mnemonics; 115 capability keys |
 | Operand type words / encoding specs | 101 / 13 kinds (VEX, EVEX, SSE, FIXED, X87, GPR, BR, FAR, MOFFS, ENTER, 3DNOW, XOP, REX2) |
-| CTest | **309** (309/309 in both Debug and Release; `elf64_e2e`, `elf32_e2e`, and `macho64_e2e` SKIP as 77 on Windows; `masm_pp_e2e` is new in TC-328); `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
+| CTest | **309** registered; Debug/Release `ctest -E "^web_demo_smoke$"` 308/308; `elf32_e2e` and `macho64_e2e` SKIP as 77 on Windows (`elf64_e2e` runs its structural and CLI checks on all hosts); `masm_pp_e2e` is new in TC-328; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
 | Executables | 4: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar` |
-| Unit tests | 31: `test_lang_asm` **14809**, `test_lang_disasm` **11175**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 264, `test_lang_parser` 251, `test_directives` 1564, `test_lang_exec` 146, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 3, `test_exec` 164, `test_link_coff` 27, `test_link_merge` 19, `test_link_pe` 77, `test_link_elf` 66, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` 107, and others (per-item definitions in `testing.md`) |
+| Unit tests | 31: `test_lang_asm` **14890**, `test_lang_disasm` **11175**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 311, `test_lang_parser` 251, `test_directives` 1564, `test_lang_exec` 146, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 3, `test_exec` 164, `test_link_coff` 43, `test_link_merge` 19, `test_link_pe` 155, `test_link_elf` 117, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` 111, and others (per-item definitions in `testing.md`) |
 | Python black box | `tatum` 455 cases, `tatum-dbg` 70 cases |
-| Diagnostic error codes | **568**; coverage **1501/1501 (100%)**, a hard gate; `error` cannot be suppressed |
-| Controlled docs / ID references / ADRs | 318 / 6499 / 239 (plus 1 template and 5 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
+| Diagnostic error codes | **568**; coverage **1506/1506 (100%)**, a hard gate; `error` cannot be suppressed |
+| Controlled docs / ID references / ADRs | 319 / 6516 / 240 (plus 1 template and 5 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
 | Requirements / risks | 103 FR + 8 NFR (all have rows in `traceability.md`); 9 RISK (7 active, 2 mitigated) |
 | Lexer differential corpus | 100 cases (`tests/lexer_diff/corpus.json`) |
 | Memory safety | ASan 3000 rounds with zero findings (`assemble=1970 disasm=1030`); UBSan trap and line-attribution modes never triggered; libFuzzer 20,000 rounds all green; no leak detection (Windows ASan has no LSan) |

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.454
+version: 0.455
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -7891,3 +7891,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   部分仍仅 Linux），覆盖高半核基址、`--lma-base`、`LK008` 回绕/LMA 溢出与 `LK009` 误用。
   诊断调用点 1501 → 1506（568 个码，100%）。
 - **验证**：Debug/Release `ctest -E "^web_demo_smoke$"` 308/308；八项门禁全部通过。
+
+## 2026-12-17 回复 matum `iretq` 交接单并同步状态/文档数字（TC-378 / TC-383）
+
+- **回执**：写入 `matum/.ai/inbox/2026-12-16-matum-iretq-native-reply.md`（跨仓 inbox 例外，只增不删），
+  确认 `iretq` 自 TC-378（`73d92c4`，已完成）起已支持：`--syntax=nasm -f win64` 将 `iretq`
+  编为 `48 CF`（与 `db 0x48, 0xCF` 逐字节相同），`iret` 仍为 `CF`；只读观察到 matum
+  `tests/x64_os/kernel/isr.asm` 第 98/101 行已改用 `iretq`。
+- **文档同步**：修正中英 `development-status.md` 过期快照数字（诊断 `1506/1506`、`insns.dat`
+  4949 行 / 4243 形式 / 1873 助记符、单测检查项数、319 文档 / 6516 处 ID 引用 / 240 条 ADR、
+  Windows 跳过项仅剩 `elf32_e2e`/`macho64_e2e`）；补齐中文 `design-linker.md` 遗漏的 ADR-0240
+  裸机段落，并更新中英 `design-linker.md` 与 `testing.md` 的 `elf64_e2e` 说明。
+- **验证**：无代码或测试改动；八项门禁全部通过。
