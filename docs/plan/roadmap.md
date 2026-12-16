@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.174
+version: 0.175
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -37,6 +37,7 @@ language behavior is governed by design documents such as `../syntax-v0.1.md`.
 | P10 | 32-bit object file output | Complete (`-f elf32` / `-f win32` / `-f macho32`, each format forcing the matching bit width) |
 | P23 | `matum` full-chain self-hosting support (M1–M4): end-to-end verification, SDK-free DLL/.def imports, COFF64/PE32+ & SEH hardening, regression matrix | Complete (`TC-369`, `TC-371`, `TC-372`, `TC-373`) |
 | P24 | `matum` advanced self-hosting & multi-module support (M5–M8): COFF `.lib` archives/imports, COMDAT & large-frame SEH, cross-platform ELF64/Mach-O 64, `rom8086` | Windows complete (`TC-374`, `TC-376`, `TC-377`; M7 deferred) |
+| P25 | `matum` self-hosting hardening & MASM/Win64 gap closure (M1–M3): downstream regression + site deploy, MASM x64 system/kernel instruction & directive audit, multi-module `.lib`/SEH stress coverage | Planned |
 
 ## 2. Completed Phase (P8)
 
@@ -1091,3 +1092,15 @@ with no schedule promised, each needing its own design document before it starts
 | **M6** | Multi-module COFF64 COMDAT & large-frame SEH: `link_coff.c` supports `IMAGE_SCN_LNK_COMDAT` selection; `lang_asm_masm_proc.c` emits `UWOP_ALLOC_LARGE` (`.ALLOCSTACK > 128`), `.SAVEREG`, and `UWOP_SET_FPREG` (`.SETFRAME`); audit `link_pe.c` 96-section limit | L1 | Multi-`.obj` COMDAT merge unit tests and large-frame `PROC FRAME` runtime `RtlLookupFunctionEntry` E2E tests pass; Debug/Release `ctest` pass |
 | **M7** | Cross-platform self-hosting (Linux ELF64 / macOS Mach-O 64): open/align non-Windows target paths, complete CMake POSIX branches, and verify `elf64_e2e`/`macho64_e2e`/`elf32_e2e` on real Linux/macOS hosts | L2 (ADR required) | **Deferred** (pending Linux/macOS host; Windows M5/M6/M8 prioritized) |
 | **M8** | `matum` `rom8086` 16-bit alignment & regression close-out: cross-check `tatum --syntax=nasm -f bin` on `matum/tests/rom8086` (via `.ai/inbox/`), add P24 regression cases, and sync EN/ZH docs | **Complete (`TC-377`)**: all 14 `matum` `rom8086` cases pass under `tatum --syntax=nasm -f bin` + Bochs (`14/14 PASS`), `test_rom8086_64k_bios` added, EN/ZH docs synced |
+
+## 15. Phase P25: `matum` Self-Hosting Hardening & MASM/Win64 Gap Closure (M1–M3)
+
+> Goal: close any remaining MASM/COFF64/PE32+ gaps uncovered by `matum` OS/kernel/multi-module
+> testing, keep `tatum.hexminds.com` synchronized, and harden multi-module `.lib` and large-frame
+> SEH linking.
+
+| Batch | Scope | Level | Status / Acceptance Criteria |
+| --- | --- | --- | --- |
+| **M1** | Downstream verification & docs site sync: run `matum` `bootstrap.ps1 -Toolchain tatum`, SDK-free linking, and full test suites against `build-release/bin/Release/` (`TC-376`–`TC-378`); deploy updated docs to `tatum.hexminds.com` | L0 | `matum` bootstrap fixed-point and all categories pass; `tatum.hexminds.com` HTTP 200 and synced past `73d92c4` |
+| **M2** | MASM x64 system/kernel instruction & directive audit: audit `--syntax=masm -f win64` for system/privileged instructions (`lgdt`/`lidt`/`ltr`/`invlpg`/`rdmsr`/`wrmsr`/`mov cr*`/`sysret`) and `EXTERNDEF`/`ALIGN`/struct/multi-module symbol boundaries; fix and add regression tests | L0/L1 | Every identified gap gets a failing TDD test first; Debug/Release `ctest -E "^web_demo_smoke$"` and `check_insn_tables.py` pass |
+| **M3** | Multi-module `.lib` / COFF64 linker stress & edge-case coverage: add mixed `.obj` + static `.lib` + import `.lib` linking, large-scale SEH `.pdata`/`.xdata`, and symbol-table edge cases (`tatum-ar` / `tatum-link`) | L0/L1 | New `test_link_coff` / `test_link_pe` / `pe64_e2e` regression tests pass; all doc and budget gates pass |

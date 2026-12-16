@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.260
+version: 2.261
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -27,7 +27,7 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P24 (Windows complete: M5/M6/M8 complete via TC-374/TC-376/TC-377; M7 deferred pending Linux/macOS host)
+## Current Phase: P25 (planned: M1–M3) — `matum` self-hosting hardening & MASM/Win64 gap closure (P24 Windows complete; M7 deferred)
 
 - **Completed**: P8 instruction-table infrastructure; P9/P10 object files (elf64 / win64 / macho64 /
   elf32 / win32 / macho32); P12 disassembler (legacy / VEX / EVEX batches); P13 language alignment

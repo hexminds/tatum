@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.174
+version: 0.175
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -37,6 +37,7 @@ source_of_truth: true
 | P10 | 32 位目标文件输出 | 已完成（`-f elf32` / `-f win32` / `-f macho32`，格式强制对应位宽） |
 | P23 | `matum` 全链路自举护航（M1–M4）：端到端自举验证、去 SDK 导入库、COFF64/PE32+ 与 SEH 加固、入库回归矩阵 | 已完成（`TC-369`、`TC-371`、`TC-372`、`TC-373`） |
 | P24 | `matum` 进阶自举与多模块/跨平台护航（M5–M8）：COFF `.lib` 归档与导入库、COMDAT 与大栈帧 SEH、跨平台 ELF64/Mach-O 64、`rom8086` | Windows 已完成（`TC-374`、`TC-376`、`TC-377`；M7 暂缓） |
+| P25 | `matum` 自举加固与 MASM/Win64 缺口清零（M1–M3）：下游联动实测与站点同步、MASM x64 系统/内核指令与伪指令审计、多模块 `.lib`/SEH 压力覆盖 | 已规划 |
 
 ## 2. 已完成阶段（P8）
 
@@ -1087,3 +1088,14 @@ CLI 诊断现有 7 条失败用例覆盖：缺 lang 前端、
 | **M6** | 多模块 COFF64 COMDAT 与大栈帧 SEH：`link_coff.c` 支持 `IMAGE_SCN_LNK_COMDAT` 选择规则；`lang_asm_masm_proc.c` 补齐 `UWOP_ALLOC_LARGE`（`.ALLOCSTACK > 128`）、`.SAVEREG` 与 `UWOP_SET_FPREG`（`.SETFRAME`）；核查 `link_pe.c` 96 节上限 | L1 | 多 `.obj` COMDAT 合并单测与大栈帧 `PROC FRAME` 运行时 `RtlLookupFunctionEntry` 端到端用例通过；Debug/Release `ctest` 全绿 |
 | **M7** | 跨平台自举通道（Linux ELF64 / macOS Mach-O 64）：打通非 Windows 目标格式路径、补齐 CMake POSIX 分支并在 Linux/macOS 实机验证 `elf64_e2e`/`macho64_e2e`/`elf32_e2e` | L2（需 ADR） | **暂缓**（待外部 Linux/macOS 宿主就绪后启动，优先完成 Windows 平台 M5/M6/M8） |
 | **M8** | `matum` `rom8086` 16 位对接与回归沉淀：用 `tatum --syntax=nasm -f bin` 对拍 `matum/tests/rom8086`（跨仓联动走 `.ai/inbox/`），沉淀 P24 回归用例并同步中英文文档 | **已完成（`TC-377`）**：`matum` `rom8086` 14 个用例在 `tatum --syntax=nasm -f bin` + Bochs 下 `14/14 PASS`，新增 `test_rom8086_64k_bios`，中英文文档已同步 |
+
+## 15. 阶段 P25：`matum` 自举加固与 MASM/Win64 缺口清零（M1–M3）
+
+> 目标：围绕 `matum` OS/内核/多模块测试暴露的 MASM/COFF64/PE32+ 边角进行收口，保持
+> `tatum.hexminds.com` 文档站点同步，并加固多模块 `.lib` 与大栈帧 SEH 链接覆盖。
+
+| 批次 | 范围 | 级别 | 状态 / 验收标准 |
+| --- | --- | --- | --- |
+| **M1** | 下游联动实测与文档站点同步：使用最新 `build-release/bin/Release/`（含 `TC-376`–`TC-378`）在 `matum` 实测 `bootstrap.ps1 -Toolchain tatum`、无 SDK 链接与全分类测试；部署最新文档到 `tatum.hexminds.com` | L0 | `matum` 自举不动点与全分类测试通过；`tatum.hexminds.com` HTTP 200 且内容同步至 `73d92c4` 之后版本 |
+| **M2** | MASM x64 系统/内核指令与伪指令审计：核查 `--syntax=masm -f win64` 下系统/特权指令（`lgdt`/`lidt`/`ltr`/`invlpg`/`rdmsr`/`wrmsr`/`mov cr*`/`sysret` 等）及 `EXTERNDEF`/`ALIGN`/结构体/多模块符号边界，逐项补齐并入库回归 | L0/L1 | 每项缺口先写失败测试（TDD）；Debug/Release `ctest -E "^web_demo_smoke$"` 与 `check_insn_tables.py` 全绿 |
+| **M3** | 多模块 `.lib` / COFF64 链接器压力与边界补齐：补充混合 `.obj` + 静态 `.lib` + 导入 `.lib` 链接、大规模 SEH `.pdata`/`.xdata` 与符号表边界用例（`tatum-ar` / `tatum-link`） | L0/L1 | 新增 `test_link_coff` / `test_link_pe` / `pe64_e2e` 回归用例全部通过；全部文档与预算门禁通过 |

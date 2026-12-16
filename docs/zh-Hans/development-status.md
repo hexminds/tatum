@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.260
+version: 2.261
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -27,7 +27,7 @@ source_of_truth: true
 > `tools/insns.dat`、`src/lang_*tables.h` 与任何生成物（`adr/README.md` 只读 §3 主表定位，
 > 摘要进 `adr/digests/` 分卷）；单次 `Read` 不超过 150 行。
 
-## 当前阶段：P24（Windows 已完成：M5/M6/M8 经 TC-374/TC-376/TC-377 收口；M7 暂缓至 Linux/macOS 宿主就绪）
+## 当前阶段：P25（已规划：M1–M3）——`matum` 自举加固与 MASM/Win64 缺口清零（P24 Windows 已完成；M7 暂缓）
 
 - **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 /
   elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、
