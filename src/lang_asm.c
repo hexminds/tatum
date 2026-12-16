@@ -653,12 +653,14 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
 }
 
 static bool asm_pass(Asm *a, const LangIr *ir) {
+    const char *primary_file = a->file;
     for (size_t i = 0; i < ir->n; i++) {
         /* 第二趟跳过第一趟已报过错的语句：否则同一条错误会输出两次。 */
         if (a->pass == 2 && a->failed_stmt && a->failed_stmt[i]) {
             continue;
         }
         a->cur_index = i;
+        a->file = ir->v[i].file ? ir->v[i].file : primary_file;
         if (!asm_stmt(a, &ir->v[i])) {
             if (a->failed_stmt) {
                 a->failed_stmt[i] = true;
@@ -667,11 +669,13 @@ static bool asm_pass(Asm *a, const LangIr *ir) {
              * 第二趟收值与未定义符号类）。失败语句不推进 sec.size——指令走
              * 临时 SBuf，失败即 0 字节。 */
             if (diag_over_limit()) {
+                a->file = primary_file;
                 return false;
             }
             continue;
         }
     }
+    a->file = primary_file;
     /* 绝对空间状态只在一趟内有效：松弛的分支求值发生在整趟之后，残留的
      * abs_depth 会把 `$`/`$$` 误算成绝对位置（ADR-0209 D7）。 */
     a->abs_depth = 0;

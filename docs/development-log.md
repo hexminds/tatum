@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.455
+version: 0.456
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -7929,3 +7929,20 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   mirrored the missing ADR-0240 bare-metal text and updated `elf64_e2e` test notes in EN/ZH
   `design-linker.md` and `testing.md`.
 - **Verification**: no code or test change; all eight gates pass.
+
+## 2026-12-17 P27-M1a: `lang` frontend `#include`, multi-file attribution, and `-M` (TC-384 / ADR-0241)
+
+- **ADR & Roadmap**: added Accepted `ADR-0241` freezing `#include "<path>"` (P27-M1a) and
+  `#import "<path>" [as alias]` with `::` static namespaces (P27-M1b); registered Phase P27
+  (M1a–M5) in `docs/plan/roadmap.md`.
+- **Change**: added `LANG_STMT_INCLUDE` (`src/lang_ast.*`, `src/lang_parser.c` `PA024`),
+  AST-level `#include` execution with `-I` search, `--max-include` (`EX057`), `EX058` include
+  trace notes, and `owned=true` child-module token safety (`src/lang_exec*.c`); added
+  `LangIrStmt.file` and `LangIr.deps` (`src/lang_ir.*`) for child-file attribution in
+  `lang_asm.c` and `; source <file>` transitions in `lang_asm_output.c`; enabled
+  `--frontend=lang -M` Makefile dependency output (`src/lang_run.c`, `src/cli_run.c`) matching
+  `preproc_dep.c` escaping and `.o` default target derivation.
+- **Tests**: `test_lang_parser` 251 → **271**, `test_lang_exec` 146 → **150**, added 6 black-box
+  tests (`TestLangIncludeAndDeps` in `tests/unit_tests.py`), updated `golden_lang_cli_dependencies`
+  for `ADR-0241 D2`; diagnostics 568 → **572** codes (`1515/1515`, 100%).
+- **Verification**: Debug/Release `ctest -E "^web_demo_smoke$"` 308/308; all repository gates pass.

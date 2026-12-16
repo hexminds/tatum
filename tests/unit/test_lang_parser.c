@@ -394,6 +394,20 @@ static void run_tests(void) {
         diag_reset();
     }
 
+    /* #include directive (ADR-0241 D1 / TC-384) */
+    {
+        LangModule inc_mod = parse_ok("#include \"defs.tasm\"\n");
+        CHECK(inc_mod.n == 1);
+        CHECK(inc_mod.v[0]->kind == LANG_STMT_INCLUDE);
+        CHECK(strcmp(inc_mod.v[0]->u.include.path, "\"defs.tasm\"") == 0);
+        lang_module_free(&inc_mod);
+    }
+    check_parse_fail("#include\n");
+    check_parse_fail("#include defs.tasm\n");
+    check_parse_fail("#include 'defs.tasm'\n");
+    check_parse_fail("#include `defs.tasm`\n");
+    check_parse_fail("#include \"defs.tasm\" extra\n");
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

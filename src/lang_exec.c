@@ -125,18 +125,240 @@ static bool exec_raw(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
     if (!subst_tokens(ex, scope, v, n, &out, &on, &changed)) {
         return false;
     }
-    if (!changed && on == n && !s->u.raw.owned) {
+    if (!changed && on == n && !s->u.raw.owned && ex->n_children == 0) {
         /* 一个标识符都没被替换：结果与输入逐记号相同，直接别名 AST 切片，
          * 不再为这条语句持有一份副本（ADR-0038 D3）。
          *
          * 只对**模块解析出的**语句成立：语句实参（宏的 `stmt` 参数）的数组
-         * 归 LangStmt 自己，宏帧结束就释放，IR 不能借用。 */
+         * 归 LangStmt 自己，宏帧结束就释放，IR 不能借用；加载过 #include 子
+         * 模块时子模块在 lang_exec 结束即释放，同样必须深拷贝记号数组。 */
         free(out);
-        lang_ir_push_slice(ex->ir, v, n, s->line, s->col);
+        lang_ir_push_slice_at(ex->ir, ex->file, v, n, s->line, s->col);
         return true;
     }
-    lang_ir_push(ex->ir, out, on, s->line, s->col);
+    lang_ir_push_at(ex->ir, ex->file, out, on, s->line, s->col);
     return true;
+}
+
+/* ================================================================
+ * #include (ADR-0241 D1)
+ * ================================================================ */
+
+static bool path_is_abs(const char *p) {
+    if (!p || !p[0]) {
+        return false;
+    }
+    if (p[0] == '/' || p[0] == '\\') {
+        return true;
+    }
+    if (((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':' &&
+        (p[2] == '/' || p[2] == '\\')) {
+        return true;
+    }
+    return false;
+}
+
+static bool probe_file(const char *path) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) {
+        return false;
+    }
+    fclose(fp);
+    return true;
+}
+
+static void sbuf_reset_buf(SBuf *b) {
+    b->len = 0;
+    if (b->data) {
+        b->data[0] = '\0';
+    }
+}
+
+static void join_dir_file(const char *dir, size_t dir_len, const char *rel, SBuf *out) {
+    sbuf_reset_buf(out);
+    if (dir_len > 0) {
+        sbuf_putn(out, dir, dir_len);
+        char last = dir[dir_len - 1];
+        if (last != '/' && last != '\\') {
+            sbuf_putc(out, '/');
+        }
+    }
+    sbuf_puts(out, rel);
+}
+
+/* Resolve #include path: absolute -> dir_of(cur_file) -> -I dirs (ADR-0241 D1). */
+static bool resolve_include_path(const Exec *ex, const char *rel, SBuf *resolved) {
+    sbuf_reset_buf(resolved);
+    if (path_is_abs(rel)) {
+        if (probe_file(rel)) {
+            sbuf_puts(resolved, rel);
+            return true;
+        }
+        return false;
+    }
+    if (ex->file && ex->file[0] != '<') {
+        const char *slash = NULL;
+        for (const char *p = ex->file; *p; p++) {
+            if (*p == '/' || *p == '\\') {
+                slash = p;
+            }
+        }
+        if (slash) {
+            join_dir_file(ex->file, (size_t)(slash - ex->file), rel, resolved);
+            if (probe_file(resolved->data)) {
+                return true;
+            }
+        } else if (probe_file(rel)) {
+            sbuf_puts(resolved, rel);
+            return true;
+        }
+    } else if (probe_file(rel)) {
+        sbuf_puts(resolved, rel);
+        return true;
+    }
+    if (ex->opt && ex->opt->include_dirs) {
+        for (int i = 0; i < ex->opt->n_include_dirs; i++) {
+            const char *dir = ex->opt->include_dirs[i];
+            if (!dir || !dir[0]) {
+                continue;
+            }
+            join_dir_file(dir, strlen(dir), rel, resolved);
+            if (probe_file(resolved->data)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool read_file_all(const char *path, SBuf *out) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) {
+        return false;
+    }
+    char buf[4096];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, fp)) > 0) {
+        sbuf_putn(out, buf, n);
+    }
+    bool ok = !ferror(fp);
+    fclose(fp);
+    return ok;
+}
+
+static bool push_inc_frame(Exec *ex, const char *file, int line, int col) {
+    if ((int)ex->n_inc_stack >= ex->max_include) {
+        return exec_fail(ex, line, col, "EX057", "#include nesting exceeds limit %d",
+                         ex->max_include);
+    }
+    if (ex->n_inc_stack == ex->cap_inc_stack) {
+        size_t ncap = ex->cap_inc_stack ? ex->cap_inc_stack * 2 : 8;
+        ex->inc_stack = (IncludeFrame *)exec_xrealloc(ex->inc_stack, ncap * sizeof *ex->inc_stack);
+        ex->cap_inc_stack = ncap;
+    }
+    ex->inc_stack[ex->n_inc_stack].file = file;
+    ex->inc_stack[ex->n_inc_stack].line = line;
+    ex->inc_stack[ex->n_inc_stack].col = col;
+    ex->n_inc_stack++;
+    return true;
+}
+
+static void pop_inc_frame(Exec *ex) {
+    if (ex->n_inc_stack > 0) {
+        ex->n_inc_stack--;
+    }
+}
+
+static LangModule *store_child_module(Exec *ex, LangModule *mod) {
+    if (ex->n_children == ex->cap_children) {
+        size_t ncap = ex->cap_children ? ex->cap_children * 2 : 8;
+        ex->children = (LangModule *)exec_xrealloc(ex->children, ncap * sizeof *ex->children);
+        ex->cap_children = ncap;
+    }
+    ex->children[ex->n_children] = *mod;
+    return &ex->children[ex->n_children++];
+}
+
+static bool exec_include(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
+    const char *raw = s->u.include.path;
+    size_t raw_len = raw ? strlen(raw) : 0;
+    if (raw_len < 2 || raw[0] != '"' || raw[raw_len - 1] != '"') {
+        return exec_fail(ex, s->line, s->col, "EX056", "invalid #include path");
+    }
+    size_t path_len = raw_len - 2;
+    if (path_len == 0) {
+        return exec_fail(ex, s->line, s->col, "EX056", "empty #include path");
+    }
+
+    char *rel = (char *)exec_xmalloc(path_len + 1);
+    memcpy(rel, raw + 1, path_len);
+    rel[path_len] = '\0';
+
+    SBuf resolved;
+    sbuf_init(&resolved);
+    if (!resolve_include_path(ex, rel, &resolved)) {
+        bool ok = exec_fail(ex, s->line, s->col, "EX056", "include file '%s' not found", rel);
+        free(rel);
+        sbuf_free(&resolved);
+        return ok;
+    }
+    free(rel);
+
+    const char *interned_path = lang_pool_intern(ex->pool, resolved.data, resolved.len);
+    sbuf_free(&resolved);
+
+    if (!push_inc_frame(ex, ex->file, s->line, s->col)) {
+        return false;
+    }
+
+    SBuf src;
+    sbuf_init(&src);
+    if (!read_file_all(interned_path, &src)) {
+        pop_inc_frame(ex);
+        sbuf_free(&src);
+        return exec_fail(ex, s->line, s->col, "EX056", "cannot read include file '%s'",
+                         interned_path);
+    }
+
+    lang_ir_add_dep(ex->ir, interned_path);
+
+    LangLexOptions lopt;
+    lang_lex_options_init(&lopt);
+    if (ex->opt) {
+        lopt.nasm = (ex->opt->syntax == TATUM_SYNTAX_NASM);
+        lopt.masm = (ex->opt->syntax == TATUM_SYNTAX_MASM);
+        lopt.asm86 = (ex->opt->syntax == TATUM_SYNTAX_ASM86 || lopt.masm);
+    }
+
+    LangTokVec tv;
+    lang_tokvec_init(&tv);
+    bool ok = lang_lex(interned_path, src.data ? src.data : "", &lopt, ex->pool, &tv);
+    sbuf_free(&src);
+    if (!ok) {
+        lang_tokvec_free(&tv);
+        pop_inc_frame(ex);
+        return false;
+    }
+
+    LangModule child;
+    ok = lang_parse(interned_path, &tv, &child);
+    lang_tokvec_free(&tv);
+    if (!ok) {
+        lang_module_free(&child);
+        pop_inc_frame(ex);
+        return false;
+    }
+
+    LangModule *stored = store_child_module(ex, &child);
+    const char *saved_file = ex->file;
+    ex->file = interned_path;
+    LangStmtList list;
+    list.v = stored->v;
+    list.n = stored->n;
+    ok = exec_list(ex, &list, scope, ctrl);
+    ex->file = saved_file;
+    pop_inc_frame(ex);
+    return ok;
 }
 
 static bool exec_while(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
@@ -450,6 +672,9 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
         *ctrl = CTRL_RETURN;
         return true;
 
+    case LANG_STMT_INCLUDE:
+        return exec_include(ex, s, scope, ctrl);
+
     case LANG_STMT_RAW:
         return exec_raw(ex, s, scope, ctrl);
     }
@@ -521,8 +746,12 @@ bool lang_exec(const char *file, const LangModule *mod, const TatumOptions *opt,
     ex.own_srcmap = out->srcmap.n == 0;
     ex.max_depth = (opt && opt->max_depth > 0) ? opt->max_depth : TATUM_DEFAULT_MAX_DEPTH;
     ex.max_rep = (opt && opt->max_rep > 0) ? opt->max_rep : TATUM_DEFAULT_MAX_REP;
+    ex.max_include = (opt && opt->max_include > 0) ? opt->max_include : TATUM_DEFAULT_MAX_INCLUDE;
     ex.serial = 1;
     scope_init(&ex.global, NULL);
+    if (file && file[0] && file[0] != '<') {
+        lang_ir_add_dep(out, lang_pool_intern(pool, file, strlen(file)));
+    }
 
     top.v = mod->v;
     top.n = mod->n;
@@ -535,6 +764,11 @@ bool lang_exec(const char *file, const LangModule *mod, const TatumOptions *opt,
 
     scope_free(&ex.global);
     free_defs(&ex);
+    for (size_t i = 0; i < ex.n_children; i++) {
+        lang_module_free(&ex.children[i]);
+    }
+    free(ex.children);
+    free(ex.inc_stack);
     free(ex.stack);
     /* 恢复后 IR 缺语句、结构不再可信，有错即失败，不交给汇编（D1）。 */
     return ok && diag_error_count() == before;

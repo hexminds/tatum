@@ -123,6 +123,7 @@ void lang_stmt_free(LangStmt *s) {
     case LANG_STMT_BREAK:
     case LANG_STMT_CONTINUE:
     case LANG_STMT_RETURN:
+    case LANG_STMT_INCLUDE:
         break;
     case LANG_STMT_RAW:
         /* 只有语句实参（lang_parse_stmt_tokens）的数组归本节点；

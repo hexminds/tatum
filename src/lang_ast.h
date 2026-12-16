@@ -81,6 +81,7 @@ typedef enum {
     LANG_STMT_BREAK,     /* #break */
     LANG_STMT_CONTINUE,  /* #continue */
     LANG_STMT_RETURN,    /* #return（不带值） */
+    LANG_STMT_INCLUDE,   /* #include "path" (ADR-0241 D1) */
     LANG_STMT_RAW        /* 普通语句：记号序列 */
 } LangStmtKind;
 
@@ -175,6 +176,9 @@ struct LangStmt {
             LangSeq seq;
             LangStmtList body;
         } for_stmt;
+        struct {              /* INCLUDE (ADR-0241 D1) */
+            const char *path; /* raw double-quoted token text, interned in LangPool */
+        } include;
         struct { /* RAW */
             LangTok *v;
             size_t n;

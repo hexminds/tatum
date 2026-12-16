@@ -1,10 +1,10 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.104
+version: 1.105
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-17
 category: design
 source_of_truth: true
 ---
@@ -682,7 +682,7 @@ dq 0x1234
 
 ### 9.5 Output and CLI
 
-- `--frontend=lang` assembles programs as flat binary by default (`-o` specifies the output file, default stdout). `--frontend=asm` (equivalent `-a/--assemble`) expands macros then assembles, with `-o` likewise an artifact; `-E/--preprocess` instead emits only expanded text (ADR-0071).
+- `--frontend=lang` assembles programs as flat binary by default (`-o` specifies the output file, default stdout). `--frontend=lang` supports AST-level `#include "<path>"` (double-quoted path resolved relative to the including file then `-I` directories, bounded by `--max-include`, non-idempotent, per ADR-0241 D1) and `-M`/`--dependencies` to emit deduplicated Makefile dependency rules (mutually exclusive with `--emit-asm`/`--dump-tokens`/`-l`; stdin requires `-o`, per ADR-0241 D2). `--frontend=asm` (equivalent `-a/--assemble`) expands macros then assembles, with `-o` likewise an artifact; `-E/--preprocess` instead emits only expanded text (ADR-0071).
 - `-f, --format <bin|elf64|win64|macho64|elf32|win32|macho32|omf>`: output format for assembling frontends (`lang` and `asm`), default bin. The seven formats other than `bin` produce relocatable object files (ELF64 `ET_REL` / COFF AMD64 / Mach-O x86-64 `MH_OBJECT`, i386 ELF32 / COFF / Mach-O, and 16-bit OMF, see ADR-0024, ADR-0045, ADR-0047, ADR-0048, ADR-0223), require an assembling frontend (otherwise `tatum: --format=<format> requires --frontend=lang or --assemble`), are mutually exclusive with `--emit-asm` (`tatum: --format=<format> and --emit-asm
   are mutually exclusive`), and invalid values report `tatum: invalid format '<value>' (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32', 'macho32' or 'omf')`. Object files are likewise written through
   `-o` or stdout (binary mode on Windows).

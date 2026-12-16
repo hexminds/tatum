@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.178
+version: 0.179
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -39,6 +39,7 @@ language behavior is governed by design documents such as `../syntax-v0.1.md`.
 | P24 | `matum` advanced self-hosting & multi-module support (M5–M8): COFF `.lib` archives/imports, COMDAT & large-frame SEH, cross-platform ELF64/Mach-O 64, `rom8086` | Windows complete (`TC-374`, `TC-376`, `TC-377`; M7 deferred) |
 | P25 | `matum` self-hosting hardening & MASM/Win64 gap closure (M1–M3): downstream regression + site deploy, MASM x64 system/kernel instruction & directive audit, multi-module `.lib`/SEH stress coverage | Complete (`TC-379`, `TC-380`, `TC-381`) |
 | P26 | Bare-metal ELF kernel linking (M1–M2): overflow-safe base/LMA checks, `--lma-base` VMA/LMA split, light linker script (outlook) | M1 complete (`TC-382`); M2 not started |
+| P27 | Modern `lang` frontend completion (M1a–M5): `#include` + `-M`, `#import` + `::` namespaces, `LangIrStmt` macro expansion chains, `reg`/`mem`/`imm` operand categories, optional `#ident`, and single-definition tables + in-memory pipeline | M1a complete (`TC-384` / `ADR-0241`); M1b–M5 not started |
 
 ## 2. Completed Phase (P8)
 
@@ -1116,3 +1117,20 @@ with no schedule promised, each needing its own design document before it starts
 | --- | --- | --- | --- |
 | **M1** | Bare-metal / high-half ELF kernel linking: width-aware overflow guard on `--image-base` / `--lma-base` (`LK008`), new `--lma-base` VMA/LMA split for static ELF (`PT_LOAD` `p_paddr = lma_base + offset`, `p_vaddr` unchanged), regression lock for high-half `--image-base`, all-host structural E2E checks | L2 (ADR required) | **Complete (`TC-382` / ADR-0240)**: high-half `--image-base 0xFFFFFFFF80100000` verified and locked; base wrap at `0xFFFFFFFFFFFFF000` and LMA overflow report `LK008`; `--lma-base` rejects non-ELF/dynamic/invalid values with `LK009`; `test_link_elf` 117/117, `elf64_e2e` structural all-host PASS, Debug/Release ctest -E "^web_demo_smoke$" 308/308 |
 | **M2** | Light linker script / custom section names and ordering (kept as an outlook; starts only on a consumer need) | L2 (ADR required) | **Not started** — review trigger ADR-0240 §5 |
+
+## 17. Phase P27: Modern `lang` Frontend Completion (M1a–M5)
+
+> Goal: upgrade `--frontend=lang` into a complete modern human-authored assembly frontend aligned
+> with the `matum` ecosystem (`#import` + `::` static namespaces, full macro traceback, operand
+> semantic contracts) while keeping `--syntax=nasm`/`masm` drop-in compatible for `matum` backend
+> interchangeability and introducing no Package manifests or assembly symbol mangling. Each batch
+> ends with its own commit after passing Debug/Release `ctest` and all repository gates.
+
+| Batch | Scope | Level | Status / Acceptance Criteria |
+| --- | --- | --- | --- |
+| **M1a** | Multi-file `#include "<path>"` AST-level fragment embedding (`-I` search, `--max-include`, shared `LangPool`, `owned=true` child tokens), per-statement `LangIrStmt.file` attribution (`lang_asm` / `-l` / `-g`), and `--frontend=lang -M` Makefile dependency output | L2 (`ADR-0241`) | **Complete (`TC-384` / `ADR-0241`)**: parser/exec/CLI/listing/dep tests + Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 pass |
+| **M1b** | `LANG_TOK_SCOPE` (`::`) in `tools/lexer-dfa.json` and `lang_lexer`, plus `#import "<path>" [as alias]` (idempotent, cycle-checked, declaration-only guardrail, isolated read-only namespace, `home_scope` lexical closure) | L2 (`ADR-0241`) | **Not started**: `check_lexer_dfa.py`, C/JS diff, namespace/closure/guardrail tests + Debug/Release `ctest` pass |
+| **M2** | `LangIrStmt` `#macro` expansion-chain pool (`LangExpNode` / `exp_id`), propagating `#macro` call/def stacks into `lang_asm` diagnostics, `-l` listings, and `-g` line tables alongside `%line` `LangSrcMap` | L2 (ADR required) | **Not started** |
+| **M3** | Operand semantic parameter categories (`reg` / `mem` / `imm`) and compile-time predicates (`is_reg` / `is_mem` / `is_imm`) reusing read-only `lang_cpu_tables` | L2 (ADR required) | **Not started** |
+| **M4** | Optional controlled hygienic identifier synthesis (`#ident(...)`, triggering `ADR-0049` §5 review) | L2 (ADR required) | **Optional / Not started** |
+| **M5** | Infrastructure optimization: single-definition `.c` tables for `lang_insn_tables`/`lang_cpu_tables`, in-memory `SBuf` `preproc → lang` pipeline eliminating temp file and early quiet lex pass, and expansion statement cap | L1 | **Not started** |

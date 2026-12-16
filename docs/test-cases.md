@@ -1351,9 +1351,9 @@ source_of_truth: false
 
 ### golden_lang_cli_dependencies
 
-- **测试目的**：验证 lang 前端不支持 -M 依赖生成：--frontend=lang 与 -M 同时给出时按用法错误拒绝（退出码 2）
+- **测试目的**：验证 lang 前端下 -M 与 --emit-asm 互斥（ADR-0241 D2）：同时给出时按用法错误拒绝（退出码 2）
 - **测试条件**：输入 <golden>/cases/lang_basic.tasm，附加参数 --frontend=lang、--emit-asm 与 -M；由 run_fail.cmake 驱动，EXPECT_RC=2
-- **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 --dependencies is not supported；失败：退出码为 0 或 1 表示选项组合未被拒绝，消息不匹配表示前端选项校验或诊断文案变化
+- **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 --dependencies and --emit-asm are mutually exclusive；失败：退出码为 0 或 1 表示互斥未被拒绝，消息不匹配表示前端选项校验或诊断文案变化
 
 ### golden_lang_cli_emit_without_lang
 

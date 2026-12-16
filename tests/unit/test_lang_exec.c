@@ -528,6 +528,10 @@ static void run_tests(void) {
     exec_fail_n("#macro m(a) {\n    db a\n}\n"
                 "m(1, 2)\nm(3, 4)\nm(5, 6)\nx = 1\n", 4);
 
+    /* #include error paths (ADR-0241 D1 / TC-384) */
+    exec_fail("#include \"\"\n");
+    exec_fail("#include \"definitely_missing_tc384.tasm\"\n");
+
     diag_reset();
     lang_pool_free(g_pool);
     g_pool = NULL;

@@ -1040,6 +1040,22 @@ static LangStmt *parse_raw(Parser *p) {
     return s;
 }
 
+/* #include "<path>" (ADR-0241 D1): double-quoted string literal only. */
+static LangStmt *parse_include(Parser *p, const LangTok *kw) {
+    const LangTok *path = cur(p);
+    if (path->kind != LANG_TOK_STRING || !path->text || path->text[0] != '"') {
+        fail(p, path, "PA024", "expected double-quoted path string after '#include'");
+        return NULL;
+    }
+    p->i++;
+    if (!expect_stmt_end(p)) {
+        return NULL;
+    }
+    LangStmt *s = new_stmt(LANG_STMT_INCLUDE, kw->line, kw->col);
+    s->u.include.path = path->text;
+    return s;
+}
+
 static bool parse_meta_stmt(Parser *p, LangStmt **out) {
     const LangTok *meta = cur(p);
     const LangTok *kw;
@@ -1076,6 +1092,8 @@ static bool parse_meta_stmt(Parser *p, LangStmt **out) {
         s = parse_simple(p, kw, LANG_STMT_CONTINUE);
     } else if (!strcmp(kw->text, "return")) {
         s = parse_simple(p, kw, LANG_STMT_RETURN);
+    } else if (!strcmp(kw->text, "include")) {
+        s = parse_include(p, kw);
     } else {
         return fail(p, kw, "PA022", "unknown directive '%s'", kw->text);
     }

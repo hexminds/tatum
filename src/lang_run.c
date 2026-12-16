@@ -106,6 +106,63 @@ static bool read_all(FILE *in, const char *name, SBuf *out) {
     return true;
 }
 
+static void lang_dep_escape(const char *path, SBuf *out) {
+    for (size_t i = 0; path[i]; i++) {
+        char c = path[i];
+        switch (c) {
+        case '\\':
+            sbuf_putc(out, '/');
+            break;
+        case ' ':
+            sbuf_puts(out, "\\ ");
+            break;
+        case '#':
+            sbuf_puts(out, "\\#");
+            break;
+        case '$':
+            sbuf_puts(out, "$$");
+            break;
+        case ':':
+            if (i == 1 &&
+                ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z'))) {
+                sbuf_putc(out, ':');
+            } else {
+                sbuf_puts(out, "\\:");
+            }
+            break;
+        default:
+            sbuf_putc(out, c);
+            break;
+        }
+    }
+}
+
+static char *lang_dep_default_target(const char *input) {
+    const char *base = input;
+    for (const char *p = input; *p; p++) {
+        if (*p == '/' || *p == '\\') {
+            base = p + 1;
+        }
+    }
+    const char *dot = strrchr(base, '.');
+    size_t len = (dot && dot != base) ? (size_t)(dot - base) : strlen(base);
+    SBuf b;
+    sbuf_init(&b);
+    sbuf_putn(&b, base, len);
+    sbuf_puts(&b, ".o");
+    return sbuf_steal(&b);
+}
+
+static void lang_build_dep_rule(const LangIr *ir, const char *target, SBuf *out) {
+    lang_dep_escape(target, out);
+    sbuf_putc(out, ':');
+    for (size_t i = 0; i < ir->n_deps; i++) {
+        sbuf_putc(out, ' ');
+        lang_dep_escape(ir->deps[i], out);
+    }
+    sbuf_putc(out, '\n');
+}
+
 int lang_run_stream(FILE *in, const char *input_name, const char *output, const TatumOptions *opt,
                     const TatumPragmas *pragmas) {
     const char *name = input_name ? input_name : "<stdin>";
@@ -114,9 +171,16 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output, const 
     diag_set_trace(lang_macro_defs_trace, NULL);
     lang_srcmap_set_active(NULL);
 
-    if (opt && opt->emit_dependencies) {
+    if (opt && opt->emit_dependencies && (opt->emit_asm || opt->dump_tokens || opt->list_file)) {
         lang_trace_clear();
-        diag_error_c("CL007", NULL, 0, "--dependencies is not supported by the lang frontend");
+        diag_error_c("CL006", NULL, 0,
+                     "--dependencies cannot be combined with --emit-asm, --dump-tokens or --list");
+        return 1;
+    }
+    if (opt && opt->emit_dependencies && (!input_name || strcmp(name, "<stdin>") == 0) && !output) {
+        lang_trace_clear();
+        diag_error_c("CL008", NULL, 0,
+                     "dependency output requires an output file when reading from standard input");
         return 1;
     }
     if (opt && opt->list_file && (opt->emit_asm || opt->dump_tokens)) {
@@ -205,7 +269,21 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output, const 
     /* exec 借走并清过 trace 槽；汇编阶段的诊断还要发附注。 */
     diag_set_trace(lang_macro_defs_trace, NULL);
 
-    if (ok && opt && opt->emit_asm) {
+    if (ok && opt && opt->emit_dependencies) {
+        /* ADR-0241 D2: emit Makefile dependency rule and skip assembly. */
+        char *def_target = NULL;
+        const char *target = output;
+        if (!target) {
+            def_target = lang_dep_default_target(name);
+            target = def_target;
+        }
+        SBuf rule;
+        sbuf_init(&rule);
+        lang_build_dep_rule(&ir, target, &rule);
+        ok = outfile_write_text(NULL, rule.data ? rule.data : "", rule.len);
+        sbuf_free(&rule);
+        free(def_target);
+    } else if (ok && opt && opt->emit_asm) {
         /* 诊断转储：规范化语句 IR 文本 */
         SBuf rendered;
         sbuf_init(&rendered);

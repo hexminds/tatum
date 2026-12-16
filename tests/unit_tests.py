@@ -4535,6 +4535,159 @@ class TestWarningErrorPolicy(TatumTestCase):
             self.assertFalse(out.exists(), "提升为 error 后不应产出文件")
 
 
+class TestLangIncludeAndDeps(unittest.TestCase):
+    """P27-M1a (ADR-0241 D1/D2 / TC-384): --frontend=lang #include and -M."""
+
+    def _run_lang(self, cwd: str, *args: str, stdin_text: str | None = None):
+        return subprocess.run(
+            [BINARY, "--no-config", "--frontend=lang", *args],
+            cwd=cwd,
+            input=stdin_text,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+
+    def test_include_relative_const_macro_and_bytes(self):
+        """#include resolves relative to including file and shares #const/#macro."""
+        with tempfile.TemporaryDirectory() as d:
+            sub = Path(d) / "sub"
+            sub.mkdir()
+            (sub / "defs.tasm").write_text(
+                "#const VAL = 0x2A\n"
+                "#macro emit_byte(v) {\n"
+                "    db v\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            main_f = sub / "main.tasm"
+            main_f.write_text(
+                "#include \"defs.tasm\"\n"
+                "bits 64\n"
+                "nop\n"
+                "emit_byte(VAL)\n",
+                encoding="utf-8",
+            )
+            out = Path(d) / "out.bin"
+            proc = self._run_lang(d, "-f", "bin", "-o", str(out), str(main_f))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(out.read_bytes(), bytes([0x90, 0x2A]))
+
+    def test_include_search_dir_nested_and_repeated(self):
+        """#include searches -I dirs, supports nesting, and is non-idempotent."""
+        with tempfile.TemporaryDirectory() as d:
+            inc = Path(d) / "inc"
+            inc.mkdir()
+            (inc / "leaf.tasm").write_text("db 0x11, 0x22\n", encoding="utf-8")
+            (inc / "mid.tasm").write_text("#include \"leaf.tasm\"\n", encoding="utf-8")
+            main_f = Path(d) / "main.tasm"
+            main_f.write_text(
+                "bits 64\n"
+                "#include \"mid.tasm\"\n"
+                "#include \"leaf.tasm\"\n",
+                encoding="utf-8",
+            )
+            out = Path(d) / "out.bin"
+            proc = self._run_lang(d, "-I", str(inc), "-f", "bin", "-o", str(out), str(main_f))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(out.read_bytes(), bytes([0x11, 0x22, 0x11, 0x22]))
+
+    def test_include_error_attribution_and_trace(self):
+        """Errors in included files report child filename/line + EX058 traceback."""
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "bad.tasm").write_text(
+                "nop\n"
+                "#const x = 1 / 0\n",
+                encoding="utf-8",
+            )
+            main_f = Path(d) / "main.tasm"
+            main_f.write_text("#include \"bad.tasm\"\n", encoding="utf-8")
+            out = Path(d) / "out.bin"
+            proc = self._run_lang(d, "-f", "bin", "-o", str(out), str(main_f))
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("bad.tasm:2:", proc.stderr)
+            self.assertIn("EX058", proc.stderr)
+            self.assertIn("main.tasm:1:", proc.stderr)
+
+    def test_include_asm_error_and_listing_source_switch(self):
+        """Assembly diagnostics and -l listings attribute child file paths."""
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "frag.tasm").write_text("nop\n", encoding="utf-8")
+            main_f = Path(d) / "main.tasm"
+            main_f.write_text(
+                "bits 64\n"
+                "nop\n"
+                "#include \"frag.tasm\"\n"
+                "ret\n",
+                encoding="utf-8",
+            )
+            out = Path(d) / "out.bin"
+            lst = Path(d) / "out.lst"
+            proc = self._run_lang(d, "-f", "bin", "-o", str(out), "-l", str(lst), str(main_f))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(out.read_bytes(), bytes([0x90, 0x90, 0xC3]))
+            lst_text = lst.read_text(encoding="utf-8")
+            self.assertIn("; source ", lst_text)
+            self.assertIn("frag.tasm", lst_text)
+
+            # Assembly-time error inside included file points to child file.
+            (Path(d) / "bad_asm.tasm").write_text("nop\ndb 300\n", encoding="utf-8")
+            main_err = Path(d) / "main_err.tasm"
+            main_err.write_text("bits 64\n#include \"bad_asm.tasm\"\n", encoding="utf-8")
+            proc2 = self._run_lang(d, "-f", "bin", "-o", str(out), str(main_err))
+            self.assertEqual(proc2.returncode, 1)
+            self.assertIn("bad_asm.tasm:2:", proc2.stderr)
+            self.assertIn("AS023", proc2.stderr)
+
+    def test_include_max_depth_and_missing(self):
+        """Cyclic #include hits --max-include (EX057); missing/empty hits EX056."""
+        with tempfile.TemporaryDirectory() as d:
+            loop_f = Path(d) / "loop.tasm"
+            loop_f.write_text("#include \"loop.tasm\"\n", encoding="utf-8")
+            out = Path(d) / "out.bin"
+            proc = self._run_lang(d, "--max-include=2", "-o", str(out), str(loop_f))
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("EX057", proc.stderr)
+
+            miss_f = Path(d) / "miss.tasm"
+            miss_f.write_text("#include \"no_such_file.tasm\"\n", encoding="utf-8")
+            proc2 = self._run_lang(d, "-o", str(out), str(miss_f))
+            self.assertEqual(proc2.returncode, 1)
+            self.assertIn("EX056", proc2.stderr)
+
+    def test_lang_dependencies_makefile_rule(self):
+        """--frontend=lang -M emits deduplicated Makefile dependency rules."""
+        with tempfile.TemporaryDirectory() as d:
+            inc = Path(d) / "inc"
+            inc.mkdir()
+            (inc / "a.tasm").write_text("db 1\n", encoding="utf-8")
+            (inc / "b.tasm").write_text("#include \"a.tasm\"\n", encoding="utf-8")
+            main_f = Path(d) / "app.tasm"
+            main_f.write_text(
+                "#include \"b.tasm\"\n"
+                "#include \"a.tasm\"\n",
+                encoding="utf-8",
+            )
+            proc = self._run_lang(d, "-I", str(inc), "-M", str(main_f))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(proc.stdout.startswith("app.o: "), proc.stdout)
+            self.assertIn("app.tasm", proc.stdout)
+            self.assertIn("b.tasm", proc.stdout)
+            self.assertEqual(proc.stdout.count("a.tasm"), 1, proc.stdout)
+            self.assertFalse((Path(d) / "app.bin").exists())
+
+            # Custom -o overrides dependency target name.
+            proc2 = self._run_lang(d, "-I", str(inc), "-M", "-o", "custom.obj", str(main_f))
+            self.assertEqual(proc2.returncode, 0, proc2.stderr)
+            self.assertTrue(proc2.stdout.startswith("custom.obj: "), proc2.stdout)
+
+            # Stdin + -M without -o is rejected with CL008 (rc=2).
+            proc3 = self._run_lang(d, "-M", "-", stdin_text="nop\n")
+            self.assertEqual(proc3.returncode, 2)
+            self.assertIn("CL008", proc3.stderr)
+
+
 INLINE_TEST_CLASSES = [
     TestDefine,
     TestMacro,
@@ -4561,6 +4714,7 @@ INLINE_TEST_CLASSES = [
     TestMasmSyntax,
     TestReportCommand,
     TestColorTheme,
+    TestLangIncludeAndDeps,
 ]
 
 
@@ -5410,7 +5564,7 @@ def generate_golden_test_class() -> type[unittest.TestCase]:
     )
     tests["test_fail_lang_cli_dependencies"] = _make_golden_fail_method(
         "cases/lang_basic.tasm",
-        r"--dependencies is not supported",
+        r"--dependencies and --emit-asm are mutually exclusive",
         args=["--frontend=lang", "--emit-asm", "-M"],
         expect_rc=2,
     )

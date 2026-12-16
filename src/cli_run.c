@@ -111,7 +111,7 @@ int cli_run(CliArgs *a) {
      * （--disasm / --show-config）：它们本来就该写 stdout 或不写文件。
      * 派生放在所有 -o/-l 冲突判定之前，下游只看见最终产物路径。 */
     if (!a->output && !a->output_stdout && !a->disasm && !a->emit_asm && !a->dump_tokens &&
-        !a->show_config && a->frontend != TATUM_FRONTEND_PREPROC) {
+        !a->dependencies && !a->show_config && a->frontend != TATUM_FRONTEND_PREPROC) {
         if (!a->input || strcmp(a->input, "-") == 0) {
             diag_tool_error_c("CL021", "cannot derive an output file name from standard "
                                        "input; use -o");
@@ -226,8 +226,13 @@ int cli_run(CliArgs *a) {
         usage(stderr);
         return 2;
     }
-    if (a->frontend == TATUM_FRONTEND_LANG && a->dependencies) {
-        diag_tool_error_c("CL007", "--dependencies is not supported by the lang frontend");
+    if (a->dependencies && a->emit_asm) {
+        diag_tool_error_c("CL006", "--dependencies and --emit-asm are mutually exclusive");
+        usage(stderr);
+        return 2;
+    }
+    if (a->dependencies && a->dump_tokens) {
+        diag_tool_error_c("CL006", "--dependencies and --dump-tokens are mutually exclusive");
         usage(stderr);
         return 2;
     }

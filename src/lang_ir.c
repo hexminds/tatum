@@ -43,6 +43,9 @@ void lang_ir_init(LangIr *ir) {
     ir->srcmap.v = NULL;
     ir->srcmap.n = 0;
     ir->srcmap.cap = 0;
+    ir->deps = NULL;
+    ir->n_deps = 0;
+    ir->cap_deps = 0;
 }
 
 void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line, const char *file, const char *chain,
@@ -127,9 +130,13 @@ void lang_ir_free(LangIr *ir) {
     ir->n = 0;
     ir->cap = 0;
     lang_srcmap_clear(&ir->srcmap); /* 标记文本借用池，只释放数组 */
+    free(ir->deps);
+    ir->deps = NULL;
+    ir->n_deps = 0;
+    ir->cap_deps = 0;
 }
 
-void lang_ir_push(LangIr *ir, LangTok *toks, size_t n, int line, int col) {
+void lang_ir_push_at(LangIr *ir, const char *file, LangTok *toks, size_t n, int line, int col) {
     if (n == 0) {
         lang_toklist_free(toks, n);
         return;
@@ -146,18 +153,49 @@ void lang_ir_push(LangIr *ir, LangTok *toks, size_t n, int line, int col) {
     }
     ir->v[ir->n].v = toks;
     ir->v[ir->n].n = n;
+    ir->v[ir->n].file = file;
     ir->v[ir->n].line = line;
     ir->v[ir->n].col = col;
     ir->v[ir->n].owned = true;
     ir->n++;
 }
 
-void lang_ir_push_slice(LangIr *ir, const LangTok *toks, size_t n, int line, int col) {
+void lang_ir_push(LangIr *ir, LangTok *toks, size_t n, int line, int col) {
+    lang_ir_push_at(ir, NULL, toks, n, line, col);
+}
+
+void lang_ir_push_slice_at(LangIr *ir, const char *file, const LangTok *toks, size_t n, int line,
+                           int col) {
     if (n == 0) {
         return;
     }
-    lang_ir_push(ir, (LangTok *)toks, n, line, col); /* 数组不归 IR */
+    lang_ir_push_at(ir, file, (LangTok *)toks, n, line, col); /* 数组不归 IR */
     ir->v[ir->n - 1].owned = false;
+}
+
+void lang_ir_push_slice(LangIr *ir, const LangTok *toks, size_t n, int line, int col) {
+    lang_ir_push_slice_at(ir, NULL, toks, n, line, col);
+}
+
+void lang_ir_add_dep(LangIr *ir, const char *path) {
+    if (!ir || !path || !path[0]) {
+        return;
+    }
+    for (size_t i = 0; i < ir->n_deps; i++) {
+        if (strcmp(ir->deps[i], path) == 0) {
+            return;
+        }
+    }
+    if (ir->n_deps == ir->cap_deps) {
+        size_t ncap = ir->cap_deps ? ir->cap_deps * 2 : 8;
+        const char **nd = (const char **)realloc(ir->deps, ncap * sizeof *nd);
+        if (!nd) {
+            diag_oom();
+        }
+        ir->deps = nd;
+        ir->cap_deps = ncap;
+    }
+    ir->deps[ir->n_deps++] = path;
 }
 
 void lang_ir_render(const LangIr *ir, SBuf *out) {

@@ -35,10 +35,10 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 
 | 指标 | 数值 |
 | --- | --- |
-| 诊断调用点总数 | 1506 |
-| 已打码调用点 | 1506 |
+| 诊断调用点总数 | 1515 |
+| 已打码调用点 | 1515 |
 | 覆盖率 | 100.0% |
-| 已登记码 | 568 |
+| 已登记码 | 572 |
 | 阶段前缀 | 13 / 13 |
 
 调用点按**实际决定诊断内容的点**计数：既包括 `diag_*` 直接调用，也包括带 `code` 参数并把它透传给 `diag_*_c` 的格式化辅助出口的调用点（当前是 `lang_parser.c` 的 `fail`、`lang_exec.c` 的 `exec_fail`、`expr.c` 的 `perr`）。后者的调用点握着码字面量却不是 `diag_*` 调用，漏计会让覆盖率严重失真（TC-075 补入，分母 496 → 586）。
@@ -55,7 +55,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `CL004` | error | 地址类选项无法解析（--base） |
 | `CL005` | error | 同一选项被重复指定（如两个 -o、两个 --list） |
 | `CL006` | error | 选项组合互斥（如 --config 与 --no-config、--list 与 --emit-asm） |
-| `CL007` | error | 选项依赖的前置选项未满足或该前端不支持（--emit-asm 要求 --frontend=lang、--dependencies 之于 lang 前端、从标准输入读入时 --dependencies 要求先给 -o） |
+| `CL007` | error | 选项依赖的前置选项未满足或该前端不支持（--emit-asm 要求 --frontend=lang、--dependencies 不可与 --assemble 联用、从标准输入读入时 --dependencies 要求先给 -o） |
 | `CL008` | error | 缺少必需的命令行参数（无输入文件、输出文件名或清单文件名称为空） |
 | `CL009` | error | 给出多个输入文件 |
 | `CL010` | error | 输出目标冲突（清单与产物指向同一路径、输入与输出是同一个文件） |
@@ -122,6 +122,7 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `PA021` | error | 井号之后缺指令名 |
 | `PA022` | error | 未知的井号指令名 |
 | `PA023` | error | 块外出现多余的右花括号 |
+| `PA024` | error | #include 或 #import 缺少双引号路径字符串 |
 
 ### EX — 执行、求值与宏展开
 
@@ -182,6 +183,9 @@ tatum: error[CL005]: <消息>               # 无文件上下文的工具级诊�
 | `EX053` | error | 表达式里的括号没有闭合 |
 | `EX054` | error | 条件表达式缺冒号（问号之后没有冒号） |
 | `EX055` | error | 字符常量里的转义序列非法（未闭合、未知转义或 \x 后不是两位十六进制） |
+| `EX056` | error | #include 或 #import 找不到目标文件、无法读取或路径为空 |
+| `EX057` | error | #include 嵌套层数超过 --max-include 上限 |
+| `EX058` | note | #include 或 #import 的包含链回溯附注 |
 
 ### PP — 预处理器
 

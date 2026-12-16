@@ -17,6 +17,7 @@
 typedef struct {
     LangTok *v; /* 元素文本借用驻留池（ADR-0037） */
     size_t n;
+    const char *file; /* source file path, interned in LangPool; NULL = primary input */
     int line;
     int col;
     bool owned; /* true = 数组归本语句；false = 别名 AST 切片（ADR-0038） */
@@ -72,6 +73,8 @@ typedef struct {
     LangIrStmt *v;
     size_t n, cap;
     LangSrcMap srcmap; /* 位置标记（ADR-0063 D4）；空表示输入没带标记 */
+    const char **deps; /* resolved #include/#import paths (ADR-0241 D2), interned in LangPool */
+    size_t n_deps, cap_deps;
 } LangIr;
 
 void lang_ir_init(LangIr *ir);
@@ -104,10 +107,16 @@ void lang_srcmap_build(const LangTokVec *tv, LangPool *pool, LangSrcMap *map);
 
 /* 追加一条语句并接管 toks 的所有权（n 为 0 时不追加，直接释放）。 */
 void lang_ir_push(LangIr *ir, LangTok *toks, size_t n, int line, int col);
+void lang_ir_push_at(LangIr *ir, const char *file, LangTok *toks, size_t n, int line, int col);
 
 /* 追加一条**别名**语句：数组归调用方（通常是 LangModule.toks），IR 不释放
  * 它。要求该数组晚于 ir 释放（ADR-0038 D5）。 */
 void lang_ir_push_slice(LangIr *ir, const LangTok *toks, size_t n, int line, int col);
+void lang_ir_push_slice_at(LangIr *ir, const char *file, const LangTok *toks, size_t n, int line,
+                           int col);
+
+/* Record a deduplicated dependency path (interned in LangPool) for -M output (ADR-0241 D2). */
+void lang_ir_add_dep(LangIr *ir, const char *path);
 
 /* 标记（`%line`）语句的解析状态（ADR-0095 D3）。判据只有这一份：建表
  * 阶段（`lang_run`）与执行器（`lang_exec`）都走 `lang_srcmark_parse()`，

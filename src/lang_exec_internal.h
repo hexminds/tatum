@@ -118,6 +118,12 @@ typedef struct {
 
 typedef struct {
     const char *file;
+    int line;
+    int col;
+} IncludeFrame;
+
+typedef struct {
+    const char *file;
     const TatumOptions *opt;
     LangPool *pool; /* 文本驻留池，借用其文本（ADR-0037） */
     LangIr *ir;
@@ -131,8 +137,13 @@ typedef struct {
     MacroCtx *mctx;
     CallFrame *stack;
     size_t n_stack, cap_stack;
+    IncludeFrame *inc_stack;
+    size_t n_inc_stack, cap_inc_stack;
+    LangModule *children;
+    size_t n_children, cap_children;
     int max_depth;
     int max_rep;
+    int max_include;
     int loop_depth;
     unsigned long serial;
 } Exec;

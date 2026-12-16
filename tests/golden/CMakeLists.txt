@@ -1330,7 +1330,7 @@ add_test(NAME golden_lang_cli_invalid_frontend
 set_tests_properties(golden_lang_cli_invalid_frontend PROPERTIES
     PASS_REGULAR_EXPRESSION "invalid frontend")
 
-# lang 前端不支持 -M
+# lang 前端：-M 与 --emit-asm 互斥（ADR-0241 D2）
 add_test(NAME golden_lang_cli_dependencies
     COMMAND ${CMAKE_COMMAND}
         -DEXE=$<TARGET_FILE:tatum>
@@ -1339,7 +1339,7 @@ add_test(NAME golden_lang_cli_dependencies
         -DEXPECT_RC=2
         -P ${GOLDEN_DIR}/run_fail.cmake)
 set_tests_properties(golden_lang_cli_dependencies PROPERTIES
-    PASS_REGULAR_EXPRESSION "--dependencies is not supported")
+    PASS_REGULAR_EXPRESSION "--dependencies and --emit-asm are mutually exclusive")
 
 # 执行期错误：同一作用域重复定义
 add_test(NAME golden_lang_redefinition

@@ -730,8 +730,8 @@ void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
     /* 地址列宽按文件末尾的位宽决定：同一份清单内列宽一致，便于逐行对照 */
     const int addr_w = (a->bits == 16) ? 4 : 8;
 
-    int last_sec = -2;                          /* -1 也合法：尚未进入任何段 */
-    const char *last_src = n_src ? src0 : NULL; /* 中途换源文件时打一行 */
+    int last_sec = -2;                             /* -1 也合法：尚未进入任何段 */
+    const char *last_src = n_src ? src0 : a->file; /* 中途换源文件时打一行 */
     for (size_t i = 0; i < ir->n; i++) {
         const LangIrStmt *s = &ir->v[i];
         const LstRec *r = &a->list[i];
@@ -747,9 +747,10 @@ void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
          * 上：sec = -1、无地址无字节。段号只在这里越界一次判定，下面沿用。 */
         const bool has_sec = r->sec >= 0 && (size_t)r->sec < a->n_secs;
 
-        if (mk && mk->file && (!last_src || strcmp(last_src, mk->file) != 0)) {
-            sbuf_printf(out, "; source %s\n", mk->file);
-            last_src = mk->file;
+        const char *row_file = (mk && mk->file) ? mk->file : s->file;
+        if (row_file && (!last_src || strcmp(last_src, row_file) != 0)) {
+            sbuf_printf(out, "; source %s\n", row_file);
+            last_src = row_file;
         }
 
         if (r->sec != last_sec) {

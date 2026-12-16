@@ -53,6 +53,10 @@ void exec_trace(void *user) {
         diag_note_c_at("EX015", f->file, f->line, f->col, "in expansion of %s '%s'",
                        f->is_expr ? "#expr" : "#macro", f->name);
     }
+    for (size_t i = ex->n_inc_stack; i > 0; i--) {
+        const IncludeFrame *f = &ex->inc_stack[i - 1];
+        diag_note_c_at("EX058", f->file, f->line, f->col, "included from '%s'", f->file);
+    }
     /* ADR-0098：exec 借用 trace 槽期间也要输出 `%line` 的 `#def` 附注。 */
     lang_srdefs_trace();
 }

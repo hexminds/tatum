@@ -21,7 +21,7 @@ DIAG_CODE(CL003, error, 数值型选项越界或非数字（--max-depth、--max-
 DIAG_CODE(CL004, error, 地址类选项无法解析（--base）)
 DIAG_CODE(CL005, error, 同一选项被重复指定（如两个 -o、两个 --list）)
 DIAG_CODE(CL006, error, 选项组合互斥（如 --config 与 --no-config、--list 与 --emit-asm）)
-DIAG_CODE(CL007, error, 选项依赖的前置选项未满足或该前端不支持（--emit-asm 要求 --frontend=lang、--dependencies 之于 lang 前端、从标准输入读入时 --dependencies 要求先给 -o）)
+DIAG_CODE(CL007, error, 选项依赖的前置选项未满足或该前端不支持（--emit-asm 要求 --frontend=lang、--dependencies 不可与 --assemble 联用、从标准输入读入时 --dependencies 要求先给 -o）)
 DIAG_CODE(CL008, error, 缺少必需的命令行参数（无输入文件、输出文件名或清单文件名称为空）)
 DIAG_CODE(CL009, error, 给出多个输入文件)
 DIAG_CODE(CL010, error, 输出目标冲突（清单与产物指向同一路径、输入与输出是同一个文件）)
@@ -79,6 +79,7 @@ DIAG_CODE(PA020, error, for 语句里缺 in 关键字)
 DIAG_CODE(PA021, error, 井号之后缺指令名)
 DIAG_CODE(PA022, error, 未知的井号指令名)
 DIAG_CODE(PA023, error, 块外出现多余的右花括号)
+DIAG_CODE(PA024, error, #include 或 #import 缺少双引号路径字符串)
 
 /* ---------------- EX：执行、求值与宏展开 ---------------- */
 DIAG_CODE(EX001, error, 数值字面量里出现与进制不符的数字字符)
@@ -136,6 +137,9 @@ DIAG_CODE(EX052, error, 表达式意外结束（缺操作数）)
 DIAG_CODE(EX053, error, 表达式里的括号没有闭合)
 DIAG_CODE(EX054, error, 条件表达式缺冒号（问号之后没有冒号）)
 DIAG_CODE(EX055, error, 字符常量里的转义序列非法（未闭合、未知转义或 \x 后不是两位十六进制）)
+DIAG_CODE(EX056, error, #include 或 #import 找不到目标文件、无法读取或路径为空)
+DIAG_CODE(EX057, error, #include 嵌套层数超过 --max-include 上限)
+DIAG_CODE(EX058, note, #include 或 #import 的包含链回溯附注)
 
 /* ---------------- SY：符号表 ---------------- */
 DIAG_CODE(SY001, error, 同一张符号表里重复定义同名符号)
