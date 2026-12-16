@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.452
+version: 0.453
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-17
 category: history
 source_of_truth: true
 ---
@@ -7861,3 +7861,17 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **验证**：`test_link_coff` 43/43、`test_link_pe` 155/155；Debug 与 Release 全量构建无新增警告；
   `ctest -E "^web_demo_smoke$"` 均 308/308；全部 8 项文档与预算门禁通过（`check_docs` 318 份 /
   6502 处引用 / 239 条 ADR）。路线图中 P25 的 M2–M3 已标记完成；M1（下游回归 + 文档站同步）待办。
+
+## 2026-12-17 P25-M1 下游回归与文档站同步（TC-381）
+
+- **准备**：重建 Release（`build-release/bin/Release/`），使下游实测包含 `TC-379`（原二进制早于
+  `src/lang_asm_parse.c` 改动）。因 `matum` 存在并发未提交改动且须遵守跨仓零写入，用 `git archive`
+  将 `matum` HEAD（`6d1ec18`）导出到 `temp/p25m1/matum`，并补拷 `x64_os` 套件所需的三个未跟踪
+  `.asm` 夹具（`boot/mbr.asm`、`boot/loader.asm`、`kernel/isr.asm`，被 matum 自身 `*.asm` 规则忽略）。
+- **结果**：L1 `bootstrap.ps1 -Toolchain tatum` 不动点 `stage1.asm == stage2.asm`
+  （`14553AE1…DD047`）；L2 `-Mode l2` 12/12 模块不动点（`l2_stage2 == l2_stage3`）；
+  无 SDK 链接 `tatum-link -L C:\Windows\System32 -l kernel32` `rc=0` 且 `stage2.asm` 哈希与
+  `stage1.asm` 一致；全量 `test.ps1`（`MATUM_TOOLCHAIN=tatum`）32 分类 **326/326** 通过。
+  首次运行 323/324、`x64_os/build_image` 失败，原因仅是归档副本缺上述夹具，并非产品缺陷。
+- **文档站**：重建 `website/`（`prepare-docs` 中文镜像 316 篇、`check_doc_links --site` 2836 条
+  链接通过）并部署到 `tatum.hexminds.com`；中英文路线图均已将 P25 M1–M3 标为完成。

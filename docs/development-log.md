@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.452
+version: 0.453
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -7881,3 +7881,19 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   with no new warnings; `ctest -E "^web_demo_smoke$"` 308/308 in both; all eight doc/budget gates
   pass (`check_docs` 318 docs / 6502 id refs / 239 ADRs). P25 M2–M3 marked complete in roadmap;
   M1 (downstream regression + site deploy) remains pending.
+
+## 2026-12-17 P25-M1 downstream regression & docs site sync (TC-381)
+
+- **Setup**: rebuilt Release (`build-release/bin/Release/`) so the downstream run includes `TC-379`
+  (the binaries predated `src/lang_asm_parse.c`). To respect the zero-write rule while `matum`
+  carried concurrent WIP, exported `matum` HEAD (`6d1ec18`) with `git archive` into
+  `temp/p25m1/matum`; copied the three untracked `.asm` fixtures (`boot/mbr.asm`, `boot/loader.asm`,
+  `kernel/isr.asm`, ignored by matum's own `*.asm` rule) needed by the `x64_os` suite.
+- **Result**: L1 `bootstrap.ps1 -Toolchain tatum` fixed point `stage1.asm == stage2.asm`
+  (`14553AE1…DD047`); L2 `-Mode l2` fixed point 12/12 modules (`l2_stage2 == l2_stage3`);
+  SDK-free link `tatum-link -L C:\Windows\System32 -l kernel32` `rc=0` with `stage2.asm` hash
+  identical to `stage1.asm`; full `test.ps1` **326/326** across 32 categories (`MATUM_TOOLCHAIN=tatum`).
+  The first run showed 323/324 with `x64_os/build_image` failing solely because the fixture `.asm`
+  files were absent from the archive copy — not a product defect.
+- **Docs site**: rebuilt `website/` (`prepare-docs` 316 zh pages, `check_doc_links --site` 2836
+  links OK) and deployed to `tatum.hexminds.com`; P25 M1–M3 all marked complete in EN/ZH roadmap.

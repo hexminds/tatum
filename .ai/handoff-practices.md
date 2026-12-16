@@ -431,6 +431,8 @@
 
 - **64 位模式下裸 `iret` 编 `CF` 是 SDM 语义，不是缺陷**：SDM Vol.2 IRET/IRETD/IRETQ 明言 64 位模式默认操作数为 32 位、REX.W 才升为 64 位（`iretq`=`48 CF`）；NASM 3.02 `BITS 64` 的 `iret` 也编 `CF`（与 tatum 逐字节一致），iced 解码 64 位 `CF`→`iretd`；ml64 的裸 `iret` 编 `66 CF`（16 位）。64 位中断返回必须显式写 `iretq`，别把 `iret` 改成 `48 CF`（会同时破坏 NASM 基线与 SDM 默认操作数大小语义）。出处：TC-378、SDM Vol.2、`SESSION-20261217-03.md`。
 
+- **跨仓回归不要往对方工作树写**：对 `matum` 做下游实测时若对方有并发 WIP，用 `git archive HEAD` 导出到本仓 `temp/` 再跑，既零写入又得到稳定基线；注意对方 `.gitignore` 可能忽略测试夹具（matum 的 `*.asm` 让 `tests/x64_os/boot/*.asm`、`kernel/isr.asm` 不随归档导出，`x64_os/build_image` 会假红），先从工作树补拷再判「夹具缺失，非产品缺陷」。出处：`SESSION-20261217-04.md`。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

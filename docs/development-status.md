@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.263
+version: 2.264
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -27,7 +27,7 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P25 (M2–M3 complete; M1 pending) — `matum` self-hosting hardening & MASM/Win64 gap closure (P24 Windows complete; M7 deferred)
+## Current Phase: P25 complete (M1–M3; `TC-379`–`TC-381`) — `matum` self-hosting hardening & MASM/Win64 gap closure (P24 Windows complete; M7 deferred)
 
 - **Completed**: P8 instruction-table infrastructure; P9/P10 object files (elf64 / win64 / macho64 /
   elf32 / win32 / macho32); P12 disassembler (legacy / VEX / EVEX batches); P13 language alignment
@@ -56,15 +56,15 @@ source_of_truth: true
   HLL/OPTION/SEH (TC-366 / ADR-0237), MASM CLI/typed data (TC-367), COFF64 `REL32_1..5` and
   `lea` RIP-relative (TC-368), and Phase P23 `matum` full-chain self-hosting support (M1–M4:
   TC-369, TC-371, TC-372, TC-373), P25-M2 MASM x64 audit and `(type PTR [reg]).field` (TC-379 / ADR-0239),
-  and P25-M3 linker stress coverage (TC-380: multi-function SEH, COFF long names, dual-lib).
-- **Not started**: P25-M1 (downstream regression + docs site sync); the EVEX/NF shapes of the `bt`
-  family were confirmed not to exist (ADR-0189).
+  P25-M3 linker stress coverage (TC-380), and P25-M1 downstream regression + site sync (TC-381).
+- **Not started**: the EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-17 | TC-381 | P25-M1 downstream regression + site sync (L0): Release rebuilt, `matum` 326/326, L1/L2 fixed point, SDK-free link, site deployed |
 | 2026-12-17 | TC-380 | P25-M3 linker stress coverage (L0, test-only): multi-function SEH `.pdata`, COFF long names, static+import dual-lib; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-379 / ADR-0239 | P25-M2 audit (all named targets supported) + `(type PTR [mem]).field` token rewrite in `parse_operand`; win64 bytes ML64-identical (`66 8B 43 02`); diagnostics 1497→1501; Debug/Release ctest 308/308 |
-| 2026-12-16 | TC-378 | Added `iretw` (`FIXED.o16.CF`), `iretd` (`FIXED.o32.CF`), and `iretq` (`FIXED.m64.48CF`) to `tools/insns.dat`, regenerating `src/lang_insn_tables.h` (`1873` mnemonics, `4243` forms), `tools/nasm_unimplemented.dat`, and `src/lang_asm_reserved.h` (`459 missing`); added 16/32/64-bit unit tests (`tests/unit/test_lang_asm.c`) and `TestMasmSyntax.test_masm_win64_iretq` (`tests/unit_tests.py`); verified `check_insn_tables.py`, NASM/`iced-x86`, and Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
+| 2026-12-16 | TC-378 | Added `iretw`/`iretd`/`iretq` forms to `tools/insns.dat` and regenerated tables; unit tests + `TestMasmSyntax.test_masm_win64_iretq`; Debug/Release ctest 308/308 |
 | 2026-12-15 | TC-377 | P24-M8 `rom8086` & P24 Windows close-out: verified all 14 `matum/tests/rom8086` cases pass under `tatum --syntax=nasm -f bin` + Bochs (`14/14 PASS`); added `test_rom8086_64k_bios` (`tests/unit_tests.py`), wrote cross-repo handoff `matum/.ai/inbox/TATUM-20261215-rom8086.md`, and marked P24 Windows complete in `docs/plan/roadmap.md` (`v0.174`, M7 deferred) |
 | 2026-12-15 | TC-376 | P24-M6 COFF64 COMDAT & large-frame SEH: implemented COMDAT `Selection` deduplication (`src/link/link_coff.c`, `NODUPLICATES` → `LK004`), moved PE `> 96` section check to emitted count `n` (`src/link/link_pe.c`), and added `UWOP_ALLOC_LARGE`, `.SAVEREG`, and `.SETFRAME` unwind codes (`src/lang_asm_internal.h`, `src/lang_asm_masm_proc.c`); regenerated `docs/diagnostics.md` (`1497/1497`); added `test_comdat()` and large-frame `PROC FRAME` E2E (`pe64_e2e.py`); verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 | 2026-12-15 | TC-375 / BUG-057 | Fixed Windows `IO007` under `CreateProcessA` / minimal env: added `tatum_tmpfile()` & `tatum_tmpfile_near()` (`src/outfile.h`, `src/outfile.c` using `GetTempPathA` → `dirname(hint)` → `"."` + `FILE_FLAG_DELETE_ON_CLOSE`) replacing all 3 `tmpfile()` calls (`src/preproc.c`, `src/preproc_stdmac.c`); added `test_tmpfile_minimal_env` (`tests/unit_tests.py`) and verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |

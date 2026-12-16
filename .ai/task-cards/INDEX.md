@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 379 张：Confirmed 204、Done 123、Completed 51、Complete 1。
+> 收录 380 张：Confirmed 204、Done 123、Completed 52、Complete 1。
 
 ## By Status
 
@@ -343,7 +343,7 @@
 | TC-341 | Translate ADR 0030-0039 to English | L1 | 2026-12-13 | [TC-341-adr-batch-4.md](TC-341-adr-batch-4.md) |
 | TC-342 | Translate ADR 0040-0049 to English | L1 | 2026-12-13 | [TC-342-adr-batch-5.md](TC-342-adr-batch-5.md) |
 
-### Completed（51）
+### Completed（52）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -398,6 +398,7 @@
 | TC-378 | Add iretw, iretd, and iretq instruction forms to insns.dat | L1 | 2026-12-16 | [TC-378-iretq-iretd-iretw.md](TC-378-iretq-iretd-iretw.md) |
 | TC-379 | Complete MASM typed-PTR member access (type PTR mem).field | L2 | 2026-12-17 | [TC-379-masm-typed-ptr-member.md](TC-379-masm-typed-ptr-member.md) |
 | TC-380 | P25-M3 linker stress & edge-case coverage (L0) | L0 | 2026-12-17 | [TC-380-p25-m3-linker-stress-coverage.md](TC-380-p25-m3-linker-stress-coverage.md) |
+| TC-381 | P25-M1 downstream regression & docs site sync (L0) | L0 | 2026-12-17 | [TC-381-p25-m1-downstream-regression-site-sync.md](TC-381-p25-m1-downstream-regression-site-sync.md) |
 
 ### Complete（1）
 

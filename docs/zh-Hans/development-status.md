@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.263
+version: 2.264
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -27,7 +27,7 @@ source_of_truth: true
 > `tools/insns.dat`、`src/lang_*tables.h` 与任何生成物（`adr/README.md` 只读 §3 主表定位，
 > 摘要进 `adr/digests/` 分卷）；单次 `Read` 不超过 150 行。
 
-## 当前阶段：P25（M2–M3 已完成；M1 待办）——`matum` 自举加固与 MASM/Win64 缺口清零（P24 Windows 已完成；M7 暂缓）
+## 当前阶段：P25 已完成（M1–M3；`TC-379`–`TC-381`）——`matum` 自举加固与 MASM/Win64 缺口清零（P24 Windows 已完成；M7 暂缓）
 
 - **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 /
   elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、
@@ -55,11 +55,13 @@ source_of_truth: true
   MASM CLI 与类型名数据伪指令（TC-367）、COFF64 `REL32_1..5` 与 `lea` RIP 相对寻址（TC-368），
   以及 P23 `matum` 全链路自举护航（M1–M4：TC-369、TC-371、TC-372、TC-373）、
   P25-M2 MASM x64 系统/内核审计（点名的指令与伪指令均已覆盖）及其发现的 `(type PTR [reg]).field` 缺口（TC-379 / ADR-0239），
-  以及 P25-M3 链接器压测覆盖（TC-380：多函数 SEH `.pdata`、COFF 长符号名、静态库+导入库双库）。
-- **未开工**：P25-M1（下游回归 + 文档站同步）；
-  `bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
+  P25-M3 链接器压测覆盖（TC-380：多函数 SEH `.pdata`、COFF 长符号名、静态库+导入库双库），
+  以及 P25-M1 下游回归与文档站同步（TC-381：`matum` 326/326、L1 固定点、无 SDK 链接、站点已部署）。
+- **未开工**：`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
+| --- | --- | --- |
+| 2026-12-17 | TC-381 | P25-M1 下游回归 + 文档站同步（L0）：重建含 TC-379 的 Release；`matum` HEAD 临时副本 L1/L2 固定点（`14553AE1…`）、无 SDK 链接 `rc=0`、32 分类 326/326；站点重建并部署 |
 | --- | --- | --- |
 | 2026-12-16 | TC-378 | 在 `tools/insns.dat` 新增 `iretw`（`FIXED.o16.CF`）、`iretd`（`FIXED.o32.CF`）与 `iretq`（`FIXED.m64.48CF`），重新生成 `src/lang_insn_tables.h`（`1873` 助记符、`4243` 形式）、`tools/nasm_unimplemented.dat` 与 `src/lang_asm_reserved.h`（`459 missing`）；在 `tests/unit/test_lang_asm.c` 补齐 16/32/64 位单测并在 `tests/unit_tests.py` 新增 `TestMasmSyntax.test_masm_win64_iretq`；验证 `check_insn_tables.py`、NASM/`iced-x86` 与 Debug/Release `ctest -E "^web_demo_smoke$"`（308/308） |
 | --- | --- | --- |
