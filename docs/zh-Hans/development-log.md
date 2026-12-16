@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.450
+version: 0.452
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
@@ -7845,3 +7845,19 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `check_insn_tables.py`、`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、
   `gen_ai_index.py --check`、`format.py --check`、`check_context_budget.py` 全部通过。重生成
   诊断文档（调用点 1497→1501，覆盖率 100%）。
+
+## 2026-12-17 P25-M3 链接器压测与边界覆盖（TC-380）
+
+- **审计（只读）**：P25-M3 三块均为真实覆盖空白。`test_pdata_seh` 只测单条 RUNTIME_FUNCTION 与单个
+  `.xdata`；`coff_name()` 支持两种长名形式但 COFF 单测只用 8 字节短名；既有库测试把 obj+import
+  塞进同一归档，从未在一次解析中传入两个独立库。
+- **新增覆盖（纯测试，无产品代码改动）**：`test_link_pe.c` 新增 `test_pdata_multi`（3 条
+  RUNTIME_FUNCTION / 2 个 `.xdata`，Exception Directory 大小 36，九处 ADDR32NB 字段核对，两次构建逐字节一致）
+  与 `test_coff_two_libs`（静态 obj 库 + short-import 库经 `n_libs=2` 同批解析）；`test_link_coff.c`
+  新增 `test_long_symbols`（`/offset` 与零前缀两种形式）；`pe64_e2e.py` 新增双 `PROC FRAME` 运行时
+  SEH 用例（两个函数均用 `RtlLookupFunctionEntry` 查表）。真实工具链核验 E2E 源：rc=0、`.pdata`
+  24 字节 / `.xdata` 16 字节。开发中唯一一次红灯是自写归档头夹具格式错误所致，改用 `ar_put_hdr`
+  后转绿——未发现产品缺陷。
+- **验证**：`test_link_coff` 43/43、`test_link_pe` 155/155；Debug 与 Release 全量构建无新增警告；
+  `ctest -E "^web_demo_smoke$"` 均 308/308；全部 8 项文档与预算门禁通过（`check_docs` 318 份 /
+  6502 处引用 / 239 条 ADR）。路线图中 P25 的 M2–M3 已标记完成；M1（下游回归 + 文档站同步）待办。

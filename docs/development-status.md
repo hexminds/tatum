@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.262
+version: 2.263
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -27,7 +27,7 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P25 (planned: M1–M3) — `matum` self-hosting hardening & MASM/Win64 gap closure (P24 Windows complete; M7 deferred)
+## Current Phase: P25 (M2–M3 complete; M1 pending) — `matum` self-hosting hardening & MASM/Win64 gap closure (P24 Windows complete; M7 deferred)
 
 - **Completed**: P8 instruction-table infrastructure; P9/P10 object files (elf64 / win64 / macho64 /
   elf32 / win32 / macho32); P12 disassembler (legacy / VEX / EVEX batches); P13 language alignment
@@ -55,12 +55,14 @@ source_of_truth: true
   procedure model (TC-364), B6 segment models/object output (TC-365 / ADR-0236), Stage 4
   HLL/OPTION/SEH (TC-366 / ADR-0237), MASM CLI/typed data (TC-367), COFF64 `REL32_1..5` and
   `lea` RIP-relative (TC-368), and Phase P23 `matum` full-chain self-hosting support (M1–M4:
-  TC-369, TC-371, TC-372, TC-373), P25-M2 MASM x64 audit and `(type PTR [reg]).field` (TC-379 / ADR-0239).
-- **Not started**: none; the EVEX/NF shapes of the `bt` family were confirmed not to exist
-  (ADR-0189).
+  TC-369, TC-371, TC-372, TC-373), P25-M2 MASM x64 audit and `(type PTR [reg]).field` (TC-379 / ADR-0239),
+  and P25-M3 linker stress coverage (TC-380: multi-function SEH, COFF long names, dual-lib).
+- **Not started**: P25-M1 (downstream regression + docs site sync); the EVEX/NF shapes of the `bt`
+  family were confirmed not to exist (ADR-0189).
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-17 | TC-380 | P25-M3 linker stress coverage (L0, test-only): multi-function SEH `.pdata`, COFF long names, static+import dual-lib; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-379 / ADR-0239 | P25-M2 audit (all named targets supported) + `(type PTR [mem]).field` token rewrite in `parse_operand`; win64 bytes ML64-identical (`66 8B 43 02`); diagnostics 1497→1501; Debug/Release ctest 308/308 |
 | 2026-12-16 | TC-378 | Added `iretw` (`FIXED.o16.CF`), `iretd` (`FIXED.o32.CF`), and `iretq` (`FIXED.m64.48CF`) to `tools/insns.dat`, regenerating `src/lang_insn_tables.h` (`1873` mnemonics, `4243` forms), `tools/nasm_unimplemented.dat`, and `src/lang_asm_reserved.h` (`459 missing`); added 16/32/64-bit unit tests (`tests/unit/test_lang_asm.c`) and `TestMasmSyntax.test_masm_win64_iretq` (`tests/unit_tests.py`); verified `check_insn_tables.py`, NASM/`iced-x86`, and Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 | 2026-12-15 | TC-377 | P24-M8 `rom8086` & P24 Windows close-out: verified all 14 `matum/tests/rom8086` cases pass under `tatum --syntax=nasm -f bin` + Bochs (`14/14 PASS`); added `test_rom8086_64k_bios` (`tests/unit_tests.py`), wrote cross-repo handoff `matum/.ai/inbox/TATUM-20261215-rom8086.md`, and marked P24 Windows complete in `docs/plan/roadmap.md` (`v0.174`, M7 deferred) |
@@ -108,12 +110,10 @@ source_of_truth: true
    three-way evidence in `docs/comparison/insn-form-gap-audit-2026-12.md` §1/§11 and ADR-0123/0204/0206.
    **No open items; do not re-review or fill codes for these 86** (filling AMX 32-bit needs a new ADR
    overturning §4.2).
-2. **REX2 expansion**: rows for `add`, the seven `arith` mnemonics, `mov`, `jmp`/`call`, `push`/`pop`
-   (including fs/gs segment registers), `test`/`imul`/`mul`/`div`/`idiv`, `mov cr/dr`, the eight
-   unary/shift families, `push imm`, plus `lea` and the `shld`/`shrd`/`bt` families are marked `R2OK`;
-   EGPR memory base/index is opened (ADR-0184, ADR-0185, ADR-0186), 32-bit EGPR addressing is opened
-   (ADR-0187), 8/16-bit EGPR names are opened (ADR-0188), and conflicts between `{rex2}` and
-   `{vex}`/`{evex}`/`{nf}` are unified as `AS268` (ADR-0190). REX2 acceptance surface has landed.
+2. **REX2 expansion landed**: `R2OK` forms across arithmetic/mov/jmp/call/push/pop/test/imul/div,
+   `mov cr/dr`, unary/shift, `push imm`, `lea`, `shld`/`shrd`/`bt`; EGPR memory, 32-bit addressing,
+   and 8/16-bit names opened (ADR-0184…0188); `{rex2}` vs `{vex}`/`{evex}`/`{nf}` unified as
+   `AS268` (ADR-0190). Details in `development-log.md`.
 2. **The `bt` family has no EVEX/NF shapes**: the APX specification Rev 7.0 §3.1.5 promotion list does
    not include this family; ADR-0189 closes the blank, and the `bt` family is REX2-only (ADR-0185).
 3. **The 10 remaining P20 candidates are characterized**: TC-252 judged each one as either an
@@ -165,7 +165,7 @@ source_of_truth: true
 | Unit tests | 31: `test_lang_asm` **14809**, `test_lang_disasm` **11175**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 264, `test_lang_parser` 251, `test_directives` 1564, `test_lang_exec` 146, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 3, `test_exec` 164, `test_link_coff` 27, `test_link_merge` 19, `test_link_pe` 77, `test_link_elf` 66, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` 107, and others (per-item definitions in `testing.md`) |
 | Python black box | `tatum` 455 cases, `tatum-dbg` 70 cases |
 | Diagnostic error codes | **568**; coverage **1501/1501 (100%)**, a hard gate; `error` cannot be suppressed |
-| Controlled docs / ID references / ADRs | 318 / 6500 / 239 (plus 1 template and 5 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
+| Controlled docs / ID references / ADRs | 318 / 6499 / 239 (plus 1 template and 5 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
 | Requirements / risks | 103 FR + 8 NFR (all have rows in `traceability.md`); 9 RISK (7 active, 2 mitigated) |
 | Lexer differential corpus | 100 cases (`tests/lexer_diff/corpus.json`) |
 | Memory safety | ASan 3000 rounds with zero findings (`assemble=1970 disasm=1030`); UBSan trap and line-attribution modes never triggered; libFuzzer 20,000 rounds all green; no leak detection (Windows ASan has no LSan) |

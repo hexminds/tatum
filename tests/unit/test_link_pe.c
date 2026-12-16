@@ -321,6 +321,82 @@ static void test_pdata_seh(void) {
     diag_unbind(prev);
 }
 
+/* P25-M3: a .pdata array with several RUNTIME_FUNCTION entries and two distinct
+ * .xdata unwind records. The Exception Directory must expose every entry, each
+ * ADDR32NB field must be relocated to the right RVA, and the build must be
+ * reproducible. */
+static void test_pdata_multi(void) {
+    Diag d;
+    diag_init(&d, noop_sink, NULL);
+    Diag *prev = diag_bind(&d);
+    LinkImage img;
+    link_image_init(&img, 0x140000000ull);
+    img.bits = 64;
+
+    /* Three functions, 8 bytes each, in .text. */
+    int text = link_section_find_or_add(&img, ".text", 0x60000020u, 16, false);
+    const uint8_t code[24] = {0xC3,0,0,0,0,0,0,0, 0xC3,0,0,0,0,0,0,0,
+                              0xC3,0,0,0,0,0,0,0};
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    CHECK(link_sym_add(&img, "f0", text, 0, 1, true) >= 0);
+    CHECK(link_sym_add(&img, "f1", text, 8, 1, true) >= 0);
+    CHECK(link_sym_add(&img, "f2", text, 16, 1, true) >= 0);
+
+    /* Two unwind records in .xdata (4 bytes each). */
+    int xdata = link_section_find_or_add(&img, ".xdata", 0x40000040u, 4, false);
+    const uint8_t xbuf[8] = {1,0,0,0, 2,0,0,0};
+    CHECK(link_section_append(&img, xdata, xbuf, sizeof xbuf, 4));
+
+    /* Three 12-byte RUNTIME_FUNCTIONs: {BeginAddress, EndAddress, UnwindData}.
+     * f0/f1 share xdata+0; f2 uses xdata+4. */
+    int pdata = link_section_find_or_add(&img, ".pdata", 0x40000040u, 4, false);
+    const uint8_t pbuf[36] = {0};
+    CHECK(link_section_append(&img, pdata, pbuf, sizeof pbuf, 4));
+    CHECK(link_reloc_add(&img, pdata, LINK_R_ADDR32NB, 0, 0, "f0", -1));
+    CHECK(link_reloc_add(&img, pdata, LINK_R_ADDR32NB, 4, 8, "f0", -1));
+    CHECK(link_reloc_add(&img, pdata, LINK_R_ADDR32NB, 8, 0, NULL, xdata));
+    CHECK(link_reloc_add(&img, pdata, LINK_R_ADDR32NB, 12, 0, "f1", -1));
+    CHECK(link_reloc_add(&img, pdata, LINK_R_ADDR32NB, 16, 8, "f1", -1));
+    CHECK(link_reloc_add(&img, pdata, LINK_R_ADDR32NB, 20, 0, NULL, xdata));
+    CHECK(link_reloc_add(&img, pdata, LINK_R_ADDR32NB, 24, 0, "f2", -1));
+    CHECK(link_reloc_add(&img, pdata, LINK_R_ADDR32NB, 28, 8, "f2", -1));
+    CHECK(link_reloc_add(&img, pdata, LINK_R_ADDR32NB, 32, 4, NULL, xdata));
+
+    CHECK(link_layout(&img, "f0"));
+    CHECK(link_relocs_apply(&img));
+
+    /* Every ADDR32NB field must carry the expected RVA (base subtracted). */
+    const uint8_t *pd = img.secs[pdata].data;
+    CHECK_I64(link_rd32(pd + 0), img.secs[text].rva);
+    CHECK_I64(link_rd32(pd + 4), img.secs[text].rva + 8);
+    CHECK_I64(link_rd32(pd + 8), img.secs[xdata].rva);
+    CHECK_I64(link_rd32(pd + 12), img.secs[text].rva + 8);
+    CHECK_I64(link_rd32(pd + 16), img.secs[text].rva + 16);
+    CHECK_I64(link_rd32(pd + 20), img.secs[xdata].rva);
+    CHECK_I64(link_rd32(pd + 24), img.secs[text].rva + 16);
+    CHECK_I64(link_rd32(pd + 28), img.secs[text].rva + 24);
+    CHECK_I64(link_rd32(pd + 32), img.secs[xdata].rva + 4);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_pe_build(&img, 3, &out));
+    const uint8_t *p = (const uint8_t *)out.data;
+    const size_t opt = 0x58;
+    CHECK_I64(link_rd32(p + opt + 112 + 24), img.secs[pdata].rva);
+    CHECK_I64(link_rd32(p + opt + 112 + 28), 36); /* all three entries */
+
+    SBuf out2;
+    sbuf_init(&out2);
+    CHECK(link_pe_build(&img, 3, &out2));
+    CHECK_I64(out.len, out2.len);
+    CHECK(memcmp(out.data, out2.data, out.len) == 0);
+
+    sbuf_free(&out2);
+    sbuf_free(&out);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static size_t build_coff64_obj(uint8_t *buf, const char *def_name) {
     /* Minimal COFF64 object: 1 .text section (1 byte ret=0xC3), 1 EXTERNAL sym at sec 1. */
     memset(buf, 0, 0x200);
@@ -449,12 +525,96 @@ static void test_coff_lib(void) {
     diag_unbind(prev);
 }
 
+/* Build a one-member COFF archive with a single first-linker-member symbol. */
+static void build_one_member_lib(SBuf *libbuf, const char *member_name,
+                                 const uint8_t *member, size_t mlen,
+                                 const char *sym) {
+    sbuf_init(libbuf);
+    sbuf_putn(libbuf, "!<arch>\n", 8);
+    size_t symlen = strlen(sym) + 1;
+    size_t lmsz = 4 + 4 + symlen; /* BE count + 1 BE offset + NUL-terminated name */
+    uint8_t lm[64] = {0};
+    lm[3] = 1; /* one symbol */
+    ar_put_hdr(libbuf, "/", lmsz);
+    size_t lm_data = libbuf->len;
+    sbuf_putn(libbuf, (const char *)lm, lmsz);
+    if (lmsz & 1) sbuf_putc(libbuf, '\n');
+    size_t mem_hdr = libbuf->len;
+    ar_put_hdr(libbuf, member_name, mlen);
+    sbuf_putn(libbuf, (const char *)member, mlen);
+    if (mlen & 1) sbuf_putc(libbuf, '\n');
+    /* Patch BE offset of the member and the symbol name. */
+    uint8_t *p = (uint8_t *)libbuf->data + lm_data;
+    p[4] = (uint8_t)(mem_hdr >> 24);
+    p[5] = (uint8_t)(mem_hdr >> 16);
+    p[6] = (uint8_t)(mem_hdr >> 8);
+    p[7] = (uint8_t)mem_hdr;
+    memcpy(p + 8, sym, symlen);
+}
+
+/* P25-M3: a static COFF object library and a separate short-import library are
+ * both pulled from (n_libs=2): the object member defines "helper" and the import
+ * member defines "Exit". Both calls must be relocated and the PE built. */
+static void test_coff_two_libs(void) {
+    Diag d;
+    diag_init(&d, noop_sink, NULL);
+    Diag *prev = diag_bind(&d);
+
+    uint8_t obj[0x200], imp[0x100];
+    size_t obj_len = build_coff64_obj(obj, "helper");
+    size_t imp_len = build_short_import(imp, "Exit", "fake.dll");
+    SBuf sta, dyn;
+    build_one_member_lib(&sta, "helper.obj/", obj, obj_len, "helper");
+    build_one_member_lib(&dyn, "fake.dll/", imp, imp_len, "Exit");
+
+    LinkLib libs[2];
+    CHECK(link_lib_load_mem("static.lib", (const uint8_t *)sta.data, sta.len, &libs[0]));
+    CHECK(link_lib_load_mem("import.lib", (const uint8_t *)dyn.data, dyn.len, &libs[1]));
+
+    LinkImage img;
+    link_image_init(&img, 0x140000000ull);
+    img.bits = 64;
+    int text = link_section_find_or_add(&img, ".text", 0x60000020u, 16, false);
+    const uint8_t code[16] = {0xE8,0,0,0,0, 0xE8,0,0,0,0, 0xC3};
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    CHECK(link_sym_add(&img, "start", text, 0, 1, true) >= 0);
+    int hsym = link_sym_add(&img, "helper", -1, 0, 1, false);
+    int esym = link_sym_add(&img, "Exit", -1, 0, 1, false);
+    img.syms[hsym].used = true;
+    img.syms[esym].used = true;
+    CHECK(link_reloc_add(&img, text, LINK_R_REL32, 1, 0, "helper", -1));
+    CHECK(link_reloc_add(&img, text, LINK_R_REL32, 6, 0, "Exit", -1));
+
+    CHECK(link_lib_resolve_coff(&img, libs, 2));
+    CHECK(link_imports_resolve(&img, NULL, 0));
+    CHECK_I64(img.n_imports, 1);
+    CHECK(img.syms[hsym].sec >= 0);
+    CHECK(img.syms[esym].sec >= 0);
+    CHECK(link_layout(&img, "start"));
+    CHECK(link_import_fixup(&img));
+    CHECK(link_relocs_apply(&img));
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_pe_build(&img, 3, &out));
+    sbuf_free(&out);
+
+    link_lib_free(&libs[0]);
+    link_lib_free(&libs[1]);
+    sbuf_free(&sta);
+    sbuf_free(&dyn);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_plain_pe();
     test_import();
     test_pe32();
     test_pdata_seh();
+    test_pdata_multi();
     test_coff_lib();
+    test_coff_two_libs();
 }
 
 TEST_MAIN()

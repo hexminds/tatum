@@ -270,6 +270,70 @@ def main():
             print("link_pe64_e2e: 大栈帧 RtlLookupFunctionEntry 失败 rc=%d" % p.returncode)
             return 1
 
+        # P25-M3: multi-function SEH — two PROC FRAME functions must yield two
+        # .pdata RUNTIME_FUNCTION entries, both discoverable at runtime.
+        mseh = tmp / "mseh.asm"
+        mseh.write_text(
+            "EXTERN RtlLookupFunctionEntry:PROC\n"
+            "EXTERN ExitProcess:PROC\n"
+            "PUBLIC frame_a\n"
+            "PUBLIC frame_b\n"
+            ".code\n"
+            "frame_a PROC FRAME\n"
+            "    push rbx\n"
+            "    .pushreg rbx\n"
+            "    sub rsp, 32\n"
+            "    .allocstack 32\n"
+            "    .endprolog\n"
+            "    lea rcx, frame_a\n"
+            "    lea rdx, [rsp+48]\n"
+            "    xor r8, r8\n"
+            "    call RtlLookupFunctionEntry\n"
+            "    test rax, rax\n"
+            "    jz mseh_fail\n"
+            "    lea rcx, frame_b\n"
+            "    lea rdx, [rsp+48]\n"
+            "    xor r8, r8\n"
+            "    call RtlLookupFunctionEntry\n"
+            "    test rax, rax\n"
+            "    jz mseh_fail\n"
+            "    mov ecx, 0\n"
+            "    call ExitProcess\n"
+            "mseh_fail:\n"
+            "    mov ecx, 97\n"
+            "    call ExitProcess\n"
+            "frame_a ENDP\n"
+            "frame_b PROC FRAME\n"
+            "    push rbp\n"
+            "    .pushreg rbp\n"
+            "    sub rsp, 48\n"
+            "    .allocstack 48\n"
+            "    .endprolog\n"
+            "    ret\n"
+            "frame_b ENDP\n"
+            "END\n",
+            encoding="utf-8",
+        )
+        mseh_obj = tmp / "mseh.obj"
+        mseh_exe = tmp / "mseh.exe"
+        assert run([args.tatum, "--syntax=masm", "-f", "win64", "-o", str(mseh_obj),
+                    str(mseh)]).returncode == 0
+        assert run([args.link, "-o", str(mseh_exe), "-e", "frame_a", "-l", "kernel32",
+                    str(mseh_obj)]).returncode == 0
+        mdata = mseh_exe.read_bytes()
+        mpe = u32(mdata, 0x3C)
+        mopt = mpe + 24
+        m_exc_rva = u32(mdata, mopt + 112 + 24)
+        m_exc_sz = u32(mdata, mopt + 112 + 28)
+        assert m_exc_rva != 0 and m_exc_sz >= 24, (
+            "期望两个 RUNTIME_FUNCTION（>=24 字节），实际 rva=0x%x size=%d"
+            % (m_exc_rva, m_exc_sz))
+        p = run([str(mseh_exe)])
+        if p.returncode != 0:
+            print("link_pe64_e2e: multi-function SEH RtlLookupFunctionEntry 失败 rc=%d"
+                  % p.returncode)
+            return 1
+
         # 负例：未定义符号。
         bad = tmp / "bad.asm"
         bad.write_text("bits 64\nglobal start\nextern Missing\n"

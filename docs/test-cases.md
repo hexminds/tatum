@@ -1635,9 +1635,9 @@ source_of_truth: false
 
 ### test_link_coff
 
-- **测试目的**：验证 tatum-link 的 COFF AMD64 读取（TC-308）：手工构造单节目标文件，断言节名/大小、REL32 重定位的偏移与符号名、未定义符号登记，以及机器类型不是 0x8664 时干净失败并报 LK003
+- **测试目的**：验证 tatum-link 的 COFF AMD64 读取（TC-308 / P25-M3）：手工构造单节目标文件，断言节名/大小、REL32 重定位的偏移与符号名、未定义符号登记，以及机器类型不是 0x8664 时干净失败并报 LK003；覆盖 COMDAT ANY 去重、长符号名的 /offset 与 00000000+offset 两种形式（符号表条目与重定位引用均解析为完整长名）
 - **测试条件**：tests/unit/test_link_coff.c 直接编译 src/link 下的非 main 源文件，链接 tatum_core；输入为内存中构造的 COFF 字节，不依赖外部文件
-- **可能出现的测试结果**：通过：17 项检查全部通过（节、重定位、符号与错误路径）；失败：读取结果或诊断码与期望不符，多为 COFF 布局或符号名解析回归
+- **可能出现的测试结果**：通过：43 项检查全部通过（节、重定位、符号、长名与错误路径）；失败：读取结果或诊断码与期望不符，多为 COFF 布局或符号名解析回归
 
 ### test_link_merge
 
@@ -1659,9 +1659,9 @@ source_of_truth: false
 
 ### test_link_pe
 
-- **测试目的**：验证 tatum-link 的 PE32+ 布局与写出（TC-308）：检查 MZ/PE 签名、AMD64 机器、PE32+ magic、入口 RVA、镜像基址、节表与文件偏移，断言两次构建逐字节一致；另构造带导出表的假 DLL，验证导入解析、IAT 槽、FF 25 跳转桩与调用点 REL32 重定位
-- **测试条件**：tests/unit/test_link_pe.c 直接构造 LinkImage 与最小 PE32+ DLL 字节，不依赖系统 DLL
-- **可能出现的测试结果**：通过：50 项检查全部通过；失败：头部字段、节偏移、导入表、桩或重定位不符，多为 PE 布局回归
+- **测试目的**：验证 tatum-link 的 PE32+ 布局与写出（TC-308 / P25-M3）：检查 MZ/PE 签名、AMD64 机器、PE32+ magic、入口 RVA、镜像基址、节表与文件偏移，断言两次构建逐字节一致；构造带导出表的假 DLL 验证导入解析、IAT 槽、FF 25 跳转桩与 REL32 重定位；覆盖单条与多条 RUNTIME_FUNCTION 的 SEH .pdata/.xdata（Exception Directory 覆盖全部条目、ADDR32NB 逐字段回填）以及独立 static COFF 库 + short-import 库的双库混合解析
+- **测试条件**：tests/unit/test_link_pe.c 直接构造 LinkImage 与最小 PE32+ DLL/COFF 库字节，不依赖系统 DLL
+- **可能出现的测试结果**：通过：155 项检查全部通过；失败：头部字段、节偏移、导入表、桩、SEH 条目或重定位不符，多为 PE 布局回归
 
 ### test_link_elf
 
@@ -1775,7 +1775,7 @@ source_of_truth: false
 
 ### link_pe64_e2e
 
-- **测试目的**：tatum-link Windows PE32+ 端到端（TC-308 / TC-369 / TC-371 / TC-372）：用 tatum -f win64 汇编夹具，链接时从 kernel32.dll 导出表解析 ExitProcess（含显式 -L System32 与裸 -l kernel32.dll），运行产物并断言退出码 42；另验证 MASM PROC FRAME 生成 .pdata/.xdata 与 PE32+ Exception Directory（DataDirectory[3]）及运行时 RtlLookupFunctionEntry；负例覆盖未定义符号 LK005、重复定义 LK004、入口缺失 LK010、选项错误 LK009 与无输入 LK001
+- **测试目的**：tatum-link Windows PE32+ 端到端（TC-308 / TC-369 / TC-371 / TC-372 / P25-M3）：用 tatum -f win64 汇编夹具，链接时从 kernel32.dll 导出表解析 ExitProcess（含显式 -L System32 与裸 -l kernel32.dll），运行产物并断言退出码 42；另验证 MASM PROC FRAME 生成 .pdata/.xdata 与 PE32+ Exception Directory（DataDirectory[3]）及运行时 RtlLookupFunctionEntry，含大栈帧 UWOP_ALLOC_LARGE 与两个 PROC FRAME 的多函数 SEH（Exception Directory 含两条以上条目、两个函数均可查表）；负例覆盖未定义符号 LK005、重复定义 LK004、入口缺失 LK010、选项错误 LK009 与无输入 LK001
 - **测试条件**：tests/link/pe64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；仅 Windows 宿主运行，非 Windows 或缺少产物时以 77 退出按跳过处理
 - **可能出现的测试结果**：通过：退出码 0，正例退出码 42 且导入表正确、五条负例的退出码与诊断码符合；失败：产物无法加载、退出码不符或导入表/诊断码与期望不符
 

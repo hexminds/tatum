@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.451
+version: 0.452
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -7862,3 +7862,22 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `check_insn_tables.py`, `check_docs.py`, `gen_test_docs.py --check`, `doc_version.py --check`,
   `gen_ai_index.py --check`, `format.py --check`, `check_context_budget.py` all pass. Diagnostics
   regenerated (call sites 1497→1501, 100% coverage).
+
+## 2026-12-17 P25-M3 linker stress & edge-case coverage (TC-380)
+
+- **Audit (read-only)**: the three P25-M3 areas were genuine coverage gaps. `test_pdata_seh`
+  exercised one RUNTIME_FUNCTION / one `.xdata`; `coff_name()` supports both long-name forms but
+  COFF unit tests used only 8-byte names; and the existing COFF-library tests packed object +
+  import into one archive, never passing two independent libraries to one resolution call.
+- **Coverage added (test-only, no product-code change)**: `test_link_pe.c` gains `test_pdata_multi`
+  (3 RUNTIME_FUNCTIONs / 2 `.xdata`, Exception Directory size 36, nine ADDR32NB fields checked,
+  byte-reproducible) and `test_coff_two_libs` (static obj lib + short-import lib via `n_libs=2`);
+  `test_link_coff.c` gains `test_long_symbols` (`/offset` and zero-prefix forms); `pe64_e2e.py`
+  gains a two-`PROC FRAME` runtime SEH case (both functions looked up via
+  `RtlLookupFunctionEntry`). Real-toolchain check of the E2E source: rc=0, `.pdata` 24 bytes /
+  `.xdata` 16 bytes. The single red during development was a self-inflicted bad archive-header
+  fixture, fixed by reusing `ar_put_hdr` — no product defect found.
+- **Verification**: `test_link_coff` 43/43, `test_link_pe` 155/155; Debug and Release full builds
+  with no new warnings; `ctest -E "^web_demo_smoke$"` 308/308 in both; all eight doc/budget gates
+  pass (`check_docs` 318 docs / 6502 id refs / 239 ADRs). P25 M2–M3 marked complete in roadmap;
+  M1 (downstream regression + site deploy) remains pending.

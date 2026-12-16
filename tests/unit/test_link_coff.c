@@ -151,6 +151,67 @@ static void test_read(void) {
     diag_unbind(prev);
 }
 
+/* P25-M3: a COFF symbol whose name exceeds 8 bytes uses the "/<strtab offset>"
+ * form; both the symbol table entry and its REL32 relocation must resolve to the
+ * full long name. The alternate <0,0,0,0><offset> form is checked too. */
+static void test_long_symbols(void) {
+    uint8_t buf[256];
+    size_t len = build_obj(buf, sizeof buf, 0x8664, 0x0004); /* sym name "Exit", strtab at 94 */
+    (void)len;
+
+    const char *longname = "VeryLongExternalSymbolName";
+    size_t nlen = strlen(longname);
+    /* Overwrite the 8-byte short name with "/4" (string table offset 4). */
+    memset(buf + 76, 0, 8);
+    buf[76] = '/';
+    buf[77] = '4';
+    /* String table: length = 4 + name + NUL, then the name at offset 4. */
+    put32(buf + 94, (uint32_t)(4 + nlen + 1));
+    memcpy(buf + 98, longname, nlen);
+    buf[98 + nlen] = 0;
+    size_t longlen = 98 + nlen + 1;
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x140000000);
+
+    CHECK(link_coff_load_mem("long.obj", buf, longlen, &img));
+    CHECK_I64(cap.errors, 0);
+    if (img.secs[0].n_relocs == 1) {
+        CHECK_STR(img.secs[0].relocs[0].sym, longname);
+    }
+    int si = link_sym_find(&img, longname);
+    CHECK(si >= 0);
+    if (si >= 0) {
+        CHECK_I64(img.syms[si].sec, -1);
+    }
+    /* The old short name must no longer resolve. */
+    CHECK(link_sym_find(&img, "Exit") < 0);
+    link_image_free(&img);
+
+    /* Alternate long-name form: four zero bytes followed by a 32-bit offset. */
+    uint8_t buf2[256];
+    size_t l2 = build_obj(buf2, sizeof buf2, 0x8664, 0x0004);
+    (void)l2;
+    memset(buf2 + 76, 0, 8);
+    put32(buf2 + 76 + 4, 4); /* offset 4 */
+    put32(buf2 + 94, (uint32_t)(4 + nlen + 1));
+    memcpy(buf2 + 98, longname, nlen);
+    buf2[98 + nlen] = 0;
+    LinkImage img2;
+    link_image_init(&img2, 0x140000000);
+    CHECK(link_coff_load_mem("long2.obj", buf2, longlen, &img2));
+    CHECK_I64(cap.errors, 0);
+    if (img2.secs[0].n_relocs == 1) {
+        CHECK_STR(img2.secs[0].relocs[0].sym, longname);
+    }
+    link_image_free(&img2);
+    diag_unbind(prev);
+}
+
 static size_t build_comdat_obj(uint8_t *buf, uint8_t selection, const char *symname) {
     /* 1 .text COMDAT section (4 bytes), 3 sym entries: sec + aux + global sym. */
     memset(buf, 0, 0x200);
@@ -212,6 +273,7 @@ static void test_comdat(void) {
 static void run_tests(void) {
     test_read();
     test_comdat();
+    test_long_symbols();
 }
 
 TEST_MAIN()

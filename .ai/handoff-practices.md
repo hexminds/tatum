@@ -117,6 +117,8 @@
 - 合并前要对既有归档每一条成员重跑 `ar_omf_scan`（外部 `lib.exe` 的 far `COMDEF` 会报 `AR002`）；命令行内同名 basename 必须在合并前单独判 `AR005`——`ar_lib_build` 的查重发生在替换之后，名字已唯一，覆盖不到。出处：ADR-0227 D3、TC-322。
 - 改写既有归档（`r` 合并、`d` 删除）必须先写同目录 `<archive>.tmp` 再 `outfile_commit`：直接覆盖时写到一半失败会毁掉用户唯一副本。出处：ADR-0227 D5。
 - 链接器的 `LK005` 是**未定义符号**，`LK029` 是静态库打不开或归档损坏；归档删掉成员后 `-l` 报的是 `LK005` 而不是 `LK029`。出处：TC-322、`diag_codes.def`、`tests/link/ar_e2e.py`。
+- 写 COFF 归档单测时**复用文件内 builder**（`ar_put_hdr` / `build_coff64_obj` / `build_short_import`），别手写归档头：一次红灯就是手写字段 `" /      "` 与 `ar_put_hdr` 产出的 `"/"` 名字域不一致导致 `link_lib_load_mem` 失败——是夹具假阴性，不是链接器缺陷。压测红灯先证夹具字节正确，再判产品缺陷。出处：TC-380、`tests/unit/test_link_pe.c`。
+- 多函数 SEH 不需要产品代码：`link_pe.c` 的 Exception Directory 就是 `.pdata` 的 RVA + size（`opt + dd + 8*3`），N 条 RUNTIME_FUNCTION 只需 N 个 ADDR32NB 重定位，链接器按节大小自动覆盖；测试断言 size == 12×N 并逐字段核对即可。出处：TC-380、`link_pe.c:429-431`。
 
 ## 6. 诊断
 
