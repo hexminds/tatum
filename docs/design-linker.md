@@ -1,10 +1,10 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.18
+version: 0.19
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-17
 category: design
 source_of_truth: true
 ---
@@ -194,7 +194,9 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
 
 ## 8. Known limitations
 
-- Fixed base address with no `.reloc` generated; ASLR not enabled.
+- Fixed base address with no `.reloc` generated; ASLR not enabled. ELF output has one VMA base
+  and at most one linear LMA base (`--lma-base`, ADR-0240); there is no linker script, no custom
+  section order and no per-segment LMA.
 - No CRT linking; entry is user-specified and global constructors are not called; to use system APIs such as
   `ExitProcess`, pass `-l kernel32` explicitly.
 - PE import libraries (`.lib` COFF members) are not parsed; the PE path only reads DLL export tables;
@@ -259,6 +261,13 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
 - Default ImageBase `0x400000`, changeable with `--image-base` but must be 4 KiB aligned
   (else `LK009`); `vaddr = image_base + file_off`. Section order: `.interp → .text → .plt → .rodata → .data →
   .got.plt → .dynsym → .dynstr → .rela.plt → .dynamic → .bss`.
+- Bare-metal / high-half images (ADR-0240): `--image-base` accepts any 64-bit 4 KiB-aligned
+  address; when `image_base + image_end` would exceed the width limit (64-bit `2^64-1`, 32-bit
+  `0xFFFFFFFF`) the link fails with `LK008` instead of silently wrapping a `PT_LOAD` address.
+  `--lma-base <address>` (static ELF only; non-ELF or `-l` present reports `LK009`) writes
+  `PT_LOAD` `p_paddr = lma_base + offset` while `p_vaddr` stays `image_base + offset`; without
+  the option `p_paddr = p_vaddr`. Non-`PT_LOAD` program headers always keep `p_paddr = p_vaddr`.
+  The same rules apply to ELF32.
 - Two `PT_LOAD` segments: the R+X segment starts at file 0, covering headers, `.interp`, `.text`,
   `.plt`, `.rodata`; the R+W segment starts at the next 0x1000 boundary, covering `.data`,
   `.got.plt`, dynamic sections and `.bss`. `.bss` counts only toward `p_memsz`.

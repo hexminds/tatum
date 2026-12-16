@@ -1,10 +1,11 @@
 #!/usr/bin/env python
-"""tatum-link Linux ELF64 端到端测试（TC-309）。
+"""tatum-link Linux ELF64 端到端测试（TC-309 / TC-382）。
 
 静态路径：tatum -f elf64 → tatum-link → 直接运行，断言退出码 42。
 动态路径：-l c 链接 glibc，断言 PT_INTERP/PT_DYNAMIC、.dynsym/.rela.plt
 与 DT_NEEDED，运行后退出码 42。
-非 Linux 宿主以 77 跳过；不把 SKIP 当通过。
+结构断言（ELF 头字段、负例诊断、高半核基址与 --lma-base 的 p_paddr，
+ADR-0240）在所有宿主运行；执行产物与 glibc 动态链接仅在 Linux 宿主运行。
 """
 
 import argparse
@@ -61,6 +62,7 @@ def parse_elf(data):
             "flags": u32(data, base + 4),
             "offset": u64(data, base + 8),
             "vaddr": u64(data, base + 16),
+            "paddr": u64(data, base + 24),
             "filesz": u64(data, base + 32),
             "memsz": u64(data, base + 40),
             "align": u64(data, base + 48),
@@ -141,22 +143,25 @@ def find_interp():
     return None
 
 
+def loads_of(elf):
+    return [ph for ph in elf["phdrs"] if ph["type"] == PT_LOAD]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tatum", required=True)
     ap.add_argument("--link", required=True)
     args = ap.parse_args()
 
-    if sys.platform != "linux":
-        print("elf64_e2e: 非 Linux 宿主，跳过")
-        return SKIP
     if not Path(args.tatum).is_file() or not Path(args.link).is_file():
         print("elf64_e2e: 缺少 tatum 或 tatum-link，跳过")
         return SKIP
+    linux = sys.platform == "linux"
 
     here = Path(__file__).resolve().parent / "fixtures"
     static_asm = here / "elf64_static_exit.asm"
     libc_asm = here / "elf64_libc_exit.asm"
+    pe_asm = here / "pe64_exit.asm"
     if not static_asm.is_file() or not libc_asm.is_file():
         print("elf64_e2e: 找不到夹具")
         return 1
@@ -181,10 +186,11 @@ def main():
         assert not any(ph["type"] == PT_INTERP for ph in elf["phdrs"]), \
             "静态产物不应有 PT_INTERP"
         assert section_by_name(elf, ".text") is not None
-        p = run([str(exe)])
-        if p.returncode != 42:
-            print("elf64_e2e: 静态退出码 %d，期望 42" % p.returncode)
-            return 1
+        if linux:
+            p = run([str(exe)])
+            if p.returncode != 42:
+                print("elf64_e2e: 静态退出码 %d，期望 42" % p.returncode)
+                return 1
 
         # 可复现：同一输入两次链接逐字节一致。
         exe2 = tmp / "app2"
@@ -192,36 +198,109 @@ def main():
         assert p.returncode == 0
         assert exe.read_bytes() == exe2.read_bytes(), "两次链接产物不一致"
 
-        # 动态：glibc。
-        dobj = tmp / "libc.o"
-        dexe = tmp / "libc_app"
-        assert run([args.tatum, "-f", "elf64", "-o", str(dobj),
-                    str(libc_asm)]).returncode == 0
-        cmd = [args.link, "-o", str(dexe), "-e", "_start", "-l", "c"]
-        interp = find_interp()
-        if interp:
-            cmd += ["--dynamic-linker", interp]
-        cmd.append(str(dobj))
-        p = run(cmd)
-        if p.returncode != 0:
-            print("elf64_e2e: 动态链接失败\n%s\n%s" % (p.stdout, p.stderr))
-            return 1
-        os.chmod(dexe, 0o755)
-        ddata = dexe.read_bytes()
-        delf = parse_elf(ddata)
-        assert any(ph["type"] == PT_INTERP for ph in delf["phdrs"]), \
-            "缺少 PT_INTERP"
-        assert any(ph["type"] == PT_DYNAMIC for ph in delf["phdrs"]), \
-            "缺少 PT_DYNAMIC"
-        for name in (".interp", ".plt", ".got.plt", ".dynsym", ".dynstr",
-                     ".rela.plt", ".dynamic"):
-            assert section_by_name(delf, name) is not None, "缺少 %s" % name
-        needed = dynamic_needed(ddata, delf)
-        assert any(n.startswith("libc.so") for n in needed), needed
-        p = run([str(dexe)])
-        if p.returncode != 42:
-            print("elf64_e2e: 动态退出码 %d，期望 42" % p.returncode)
-            return 1
+        # 裸机/高半核：默认 p_paddr == p_vaddr。
+        bm_src = tmp / "bare.asm"
+        bm_src.write_text(
+            "bits 64\nglobal _start\nsection .text\n_start:\n    ret\n"
+            "section .data\nval: dq 7\n", encoding="utf-8")
+        bm_obj = tmp / "bare.o"
+        assert run([args.tatum, "-f", "elf64", "-o", str(bm_obj),
+                    str(bm_src)]).returncode == 0
+        hi = "0xFFFFFFFF80100000"
+        bm_def = tmp / "bare_default.elf"
+        p = run([args.link, "-o", str(bm_def), "-e", "_start",
+                 "--image-base", hi, str(bm_obj)])
+        assert p.returncode == 0, p.stderr
+        def_elf = parse_elf(bm_def.read_bytes())
+        def_loads = loads_of(def_elf)
+        assert len(def_loads) == 2, def_loads
+        assert def_elf["entry"] >> 32 == 0xFFFFFFFF, hex(def_elf["entry"])
+        for ph in def_loads:
+            assert ph["vaddr"] == ph["paddr"], ph
+        assert def_loads[0]["vaddr"] == 0xFFFFFFFF80100000, hex(def_loads[0]["vaddr"])
+
+        # --lma-base：p_paddr 走物理基址，p_vaddr 保持高半核。
+        bm_elf = tmp / "bare_lma.elf"
+        p = run([args.link, "-o", str(bm_elf), "-e", "_start",
+                 "--image-base", hi, "--lma-base", "0x100000", str(bm_obj)])
+        assert p.returncode == 0, p.stderr
+        belf = parse_elf(bm_elf.read_bytes())
+        loads = loads_of(belf)
+        assert len(loads) == 2, loads
+        assert loads[0]["vaddr"] == 0xFFFFFFFF80100000, hex(loads[0]["vaddr"])
+        assert loads[0]["paddr"] == 0x100000, hex(loads[0]["paddr"])
+        assert loads[1]["vaddr"] == 0xFFFFFFFF80101000, hex(loads[1]["vaddr"])
+        assert loads[1]["paddr"] == 0x101000, hex(loads[1]["paddr"])
+        for ph in belf["phdrs"]:
+            if ph["type"] != PT_LOAD:
+                assert ph["paddr"] == ph["vaddr"], ph
+
+        # 负例：--image-base 越过 64 位回绕 → LK008。
+        p = run([args.link, "-o", str(tmp / "ovf.elf"), "-e", "_start",
+                 "--image-base", "0xFFFFFFFFFFFFF000", str(bm_obj)])
+        assert p.returncode == 1 and "LK008" in p.stderr, (p.returncode, p.stderr)
+
+        # 负例：--lma-base 越过 64 位 → LK008。
+        p = run([args.link, "-o", str(tmp / "ovf2.elf"), "-e", "_start",
+                 "--image-base", hi, "--lma-base", "0xFFFFFFFFFFFFF000",
+                 str(bm_obj)])
+        assert p.returncode == 1 and "LK008" in p.stderr, (p.returncode, p.stderr)
+
+        # 负例：--lma-base 非法数值 → LK009。
+        p = run([args.link, "-o", str(tmp / "badlma.elf"), "-e", "_start",
+                 "--lma-base", "notanumber", str(bm_obj)])
+        assert p.returncode == 2 and "LK009" in p.stderr, (p.returncode, p.stderr)
+
+        # 负例：--lma-base 用于动态 ELF（带 -l）→ LK009。
+        p = run([args.link, "-o", str(tmp / "dynlma.elf"), "-e", "_start",
+                 "--lma-base", "0x100000", "-l", "c", str(bm_obj)])
+        assert p.returncode == 2 and "LK009" in p.stderr, (p.returncode, p.stderr)
+
+        # 负例：--lma-base 用于非 ELF 输出 → LK009。
+        if pe_asm.is_file():
+            pe_obj = tmp / "pe.obj"
+            assert run([args.tatum, "-f", "win64", "-o", str(pe_obj),
+                        str(pe_asm)]).returncode == 0
+            p = run([args.link, "-o", str(tmp / "pe.exe"), "-e", "_start",
+                     "--lma-base", "0x100000", str(pe_obj)])
+            assert p.returncode == 2 and "LK009" in p.stderr, (p.returncode, p.stderr)
+
+        if linux:
+            # 动态：glibc。
+            dobj = tmp / "libc.o"
+            dexe = tmp / "libc_app"
+            assert run([args.tatum, "-f", "elf64", "-o", str(dobj),
+                        str(libc_asm)]).returncode == 0
+            cmd = [args.link, "-o", str(dexe), "-e", "_start", "-l", "c"]
+            interp = find_interp()
+            if interp:
+                cmd += ["--dynamic-linker", interp]
+            cmd.append(str(dobj))
+            p = run(cmd)
+            if p.returncode != 0:
+                print("elf64_e2e: 动态链接失败\n%s\n%s" % (p.stdout, p.stderr))
+                return 1
+            os.chmod(dexe, 0o755)
+            ddata = dexe.read_bytes()
+            delf = parse_elf(ddata)
+            assert any(ph["type"] == PT_INTERP for ph in delf["phdrs"]), \
+                "缺少 PT_INTERP"
+            assert any(ph["type"] == PT_DYNAMIC for ph in delf["phdrs"]), \
+                "缺少 PT_DYNAMIC"
+            for name in (".interp", ".plt", ".got.plt", ".dynsym", ".dynstr",
+                         ".rela.plt", ".dynamic"):
+                assert section_by_name(delf, name) is not None, "缺少 %s" % name
+            needed = dynamic_needed(ddata, delf)
+            assert any(n.startswith("libc.so") for n in needed), needed
+            p = run([str(dexe)])
+            if p.returncode != 42:
+                print("elf64_e2e: 动态退出码 %d，期望 42" % p.returncode)
+                return 1
+
+            # 负例：找不到动态库 LK014。
+            p = run([args.link, "-o", str(tmp / "nolib"), "-e", "_start",
+                     "-l", "tatum_no_such_lib", str(dobj)])
+            assert p.returncode == 1 and "LK014" in p.stderr, (p.returncode, p.stderr)
 
         # 负例：未定义符号 LK005。
         bad = tmp / "bad.asm"
@@ -262,11 +341,6 @@ def main():
         p = run([args.link, "-o", str(tmp / "badelf"), "-e", "_start",
                  str(badelf)])
         assert p.returncode == 1 and "LK012" in p.stderr, (p.returncode, p.stderr)
-
-        # 负例：找不到动态库 LK014。
-        p = run([args.link, "-o", str(tmp / "nolib"), "-e", "_start",
-                 "-l", "tatum_no_such_lib", str(dobj)])
-        assert p.returncode == 1 and "LK014" in p.stderr, (p.returncode, p.stderr)
 
     print("elf64_e2e: PASS")
     return 0

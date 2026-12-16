@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.453
+version: 0.454
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -7875,3 +7875,19 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   首次运行 323/324、`x64_os/build_image` 失败，原因仅是归档副本缺上述夹具，并非产品缺陷。
 - **文档站**：重建 `website/`（`prepare-docs` 中文镜像 316 篇、`check_doc_links --site` 2836 条
   链接通过）并部署到 `tatum.hexminds.com`；中英文路线图均已将 P25 M1–M3 标为完成。
+
+## 2026-12-17 P26-M1 裸机 ELF 内核链接：溢出护栏与 `--lma-base`（TC-382 / ADR-0240）
+
+- **审计**：`--syntax=nasm -f elf64` + `tatum-link --image-base 0xFFFFFFFF80100000` 已能产出合法
+  静态 ELF64（`e_entry`、`PT_LOAD p_vaddr`、`sh_addr` 均为 64 位，无 `PT_INTERP`/`PT_DYNAMIC`），
+  但 `--image-base 0xFFFFFFFFFFFFF000` 会让 R+W 的 `PT_LOAD` `p_vaddr` 静默回绕为 0，
+  且所有 `p_paddr` 恒等于 `p_vaddr`。
+- **改动**：`link_elf_layout()` 对 `image_base + image_end` 与 `lma_base + image_end` 越界报
+  `LK008`（ELF32 `0xFFFFFFFF`、ELF64 `UINT64_MAX`）；新增 `--lma-base <地址>`（仅静态 ELF；
+  非 ELF、带 `-l` 或数值非法报 `LK009`，退出码 2），写 `PT_LOAD p_paddr = lma_base + 偏移`，
+  `p_vaddr` 保持 `image_base + 偏移`；不带该选项的输出逐字节不变。
+- **测试**：`test_link_elf` 78 → **117** 项（`test_base_overflow`、`test_lma_split` 覆盖两种位宽
+  并锁定默认 paddr）；`elf64_e2e.py` 重构为全宿主运行结构与 CLI 断言（执行产物与 glibc 动态
+  部分仍仅 Linux），覆盖高半核基址、`--lma-base`、`LK008` 回绕/LMA 溢出与 `LK009` 误用。
+  诊断调用点 1501 → 1506（568 个码，100%）。
+- **验证**：Debug/Release `ctest -E "^web_demo_smoke$"` 308/308；八项门禁全部通过。

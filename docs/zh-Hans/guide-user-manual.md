@@ -1,10 +1,10 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.47
+version: 0.48
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-17
 category: guide
 source_of_truth: false
 ---
@@ -2375,7 +2375,8 @@ tatum-link -o app -e _start -l system app.o
 | `-l <name>` | PE：导入 DLL；ELF：共享库名；Mach-O：dylib 名。可重复 |
 | `-L <dir>` | 库搜索目录，可重复 |
 | `--subsystem console\|windows` | PE 子系统，默认 console；ELF/Mach-O 下报 `LK009` |
-| `--image-base <addr>` | 镜像基址；64 位默认 PE `0x140000000`、ELF `0x400000`、Mach-O `0x100000000`；32 位默认 PE `0x400000`、ELF `0x08048000`、Mach-O `0x1000` |
+| `--image-base <addr>` | 镜像基址；64 位默认 PE `0x140000000`、ELF `0x400000`、Mach-O `0x100000000`；32 位默认 PE `0x400000`、ELF `0x08048000`、Mach-O `0x1000`；ELF 镜像基址加镜像长度越过位宽时报 `LK008` |
+| `--lma-base <addr>` | 仅静态 ELF：`PT_LOAD` 段的物理加载地址（`p_paddr = addr + 段偏移`），`p_vaddr` 不变；非 ELF 输出或带 `-l` 时报 `LK009`，越过位宽报 `LK008` |
 | `--dynamic-linker <path>` | ELF 解释器，64 位默认 `/lib64/ld-linux-x86-64.so.2`，32 位默认 `/lib/ld-linux.so.2`；Mach-O 下报 `LK009` |
 
 ELF 共享库搜索顺序：`-L` 目录 → 64 位 `/lib64` → `/usr/lib64`

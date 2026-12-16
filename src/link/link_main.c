@@ -372,6 +372,8 @@ static void usage(void) {
            "  --image-base <address>    64-bit defaults: 0x140000000 (PE) / 0x400000 (ELF)\n"
            "                            / 0x100000000 (Mach-O); 32-bit: 0x400000 /\n"
            "                            0x08048000 / 0x1000\n"
+           "  --lma-base <address>      ELF static only: physical load address\n"
+           "                            (PT_LOAD p_paddr); defaults to --image-base\n"
            "  --dynamic-linker <path>   ELF interpreter\n"
            "                            default /lib64/ld-linux-x86-64.so.2 (64-bit)\n"
            "                            /lib/ld-linux.so.2 (32-bit)\n"
@@ -395,15 +397,18 @@ int main(int argc, char **argv) {
     Diag *prev = diag_bind(&d);
 
     static const OptSpec specs[] = {
-        {"output", 'o', true},       {"entry", 'e', true},   {"library", 'l', true},
-        {"libpath", 'L', true},      {"subsystem", 0, true}, {"image-base", 0, true},
-        {"dynamic-linker", 0, true}, {"help", 'h', false},   {"version", 0, false},
+        {"output", 'o', true},  {"entry", 'e', true},        {"library", 'l', true},
+        {"libpath", 'L', true}, {"subsystem", 0, true},      {"image-base", 0, true},
+        {"lma-base", 0, true},  {"dynamic-linker", 0, true}, {"help", 'h', false},
+        {"version", 0, false},
     };
     StrList inputs = {0}, libs = {0}, paths = {0};
     const char *output = NULL;
     const char *entry = NULL;
     uint64_t image_base = 0x140000000ull;
     bool image_base_given = false;
+    uint64_t lma_base = 0;
+    bool lma_base_given = false;
     uint16_t subsystem = 3;
     bool subsystem_given = false;
     const char *dynamic_linker = "/lib64/ld-linux-x86-64.so.2";
@@ -470,6 +475,13 @@ int main(int argc, char **argv) {
                 break;
             }
             image_base_given = true;
+        } else if (strcmp(name, "lma-base") == 0) {
+            if (!parse_u64(r.arg, &lma_base)) {
+                diag_error_c("LK009", "tatum-link", 0, "invalid LMA base '%s'", r.arg);
+                usage_error = true;
+                break;
+            }
+            lma_base_given = true;
         } else if (strcmp(name, "dynamic-linker") == 0) {
             dynamic_linker = r.arg;
             dynamic_linker_given = true;
@@ -517,6 +529,17 @@ int main(int argc, char **argv) {
         }
         if (!mixed && fmt == FMT_MACHO && dynamic_linker_given) {
             diag_error_c("LK009", "tatum-link", 0, "--dynamic-linker is only valid for ELF output");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && fmt != FMT_ELF && lma_base_given) {
+            diag_error_c("LK009", "tatum-link", 0, "--lma-base is only valid for ELF output");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && fmt == FMT_ELF && lma_base_given && libs.n > 0) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "--lma-base is only valid for static ELF output");
             usage_error = true;
             rc = 2;
         }
@@ -569,6 +592,10 @@ int main(int argc, char **argv) {
     if (!usage_error && !mixed) {
         LinkImage img;
         link_image_init(&img, image_base);
+        if (lma_base_given) {
+            img.lma_base = lma_base;
+            img.has_lma = true;
+        }
         bool ok = true;
         if (fmt == FMT_OMF && bits == 32) {
             for (size_t i = 0; ok && i < inputs.n; i++) {

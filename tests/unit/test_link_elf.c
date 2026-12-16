@@ -493,6 +493,184 @@ static void test_errors(void) {
     diag_unbind(prev);
 }
 
+static int add_data_section(LinkImage *img) {
+    int ds = link_section_find_or_add(img, ".data", 3 /* ALLOC|WRITE */, 8, false);
+    static const uint8_t payload[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    if (ds < 0 || !link_section_append(img, ds, payload, sizeof payload, 8)) {
+        return -1;
+    }
+    return ds;
+}
+
+/* 基址 + 镜像长度越过位宽时必须报 LK008，不能静默回绕（ADR-0240 D1）。 */
+static void test_base_overflow(void) {
+    uint8_t obj[4096];
+    const uint8_t code[] = {0xC3};
+    const ESym syms[] = {{"_start", 1, 0, 1, 2}};
+    size_t len = build_erel(obj, code, 1, syms, 1, NULL, 0);
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    /* ELF64：image_base + rw_start 回绕为 0。 */
+    link_image_init(&img, 0xFFFFFFFFFFFFF000ull);
+    CHECK(link_elf_load_mem("a.o", obj, len, &img));
+    CHECK(add_data_section(&img) >= 0);
+    CHECK(!link_elf_layout(&img, "_start", NULL));
+    CHECK_STR(cap.last_code, "LK008");
+    link_image_free(&img);
+
+    /* ELF64：可容纳时不报错（锁住边界）。 */
+    cap.errors = 0;
+    cap.last_code[0] = '\0';
+    link_image_init(&img, 0xFFFFFFFFFFFF0000ull);
+    CHECK(link_elf_load_mem("a.o", obj, len, &img));
+    CHECK(add_data_section(&img) >= 0);
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    CHECK_I64(cap.errors, 0);
+    link_image_free(&img);
+
+    /* ELF32：基址 0xFFFFF000 + rw_start 越过 32 位。 */
+    size_t len32 = build_erel32(obj, code, 1, syms, 1, NULL, 0);
+    link_image_init(&img, 0xFFFFF000ull);
+    CHECK(link_elf_load_mem("a32.o", obj, len32, &img));
+    CHECK(add_data_section(&img) >= 0);
+    CHECK(!link_elf_layout(&img, "_start", NULL));
+    CHECK_STR(cap.last_code, "LK008");
+    link_image_free(&img);
+
+    diag_unbind(prev);
+}
+
+/* VMA/LMA 分离：PT_LOAD 的 p_paddr = lma_base + 段偏移，p_vaddr 不变
+ * （ADR-0240 D2）；LMA 越过位宽同样报 LK008。 */
+static void test_lma_split(void) {
+    uint8_t obj[4096];
+    const uint8_t code[] = {0xC3};
+    const ESym syms[] = {{"_start", 1, 0, 1, 2}};
+    size_t len = build_erel(obj, code, 1, syms, 1, NULL, 0);
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    const uint64_t base = 0xFFFFFFFF80100000ull;
+    const uint64_t lma = 0x100000ull;
+
+    /* ELF64：默认 p_paddr == p_vaddr。 */
+    link_image_init(&img, base);
+    CHECK(link_elf_load_mem("k.o", obj, len, &img));
+    CHECK(add_data_section(&img) >= 0);
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_elf_build(&img, &out));
+    const uint8_t *e = (const uint8_t *)out.data;
+    uint64_t phoff = link_rd64(e + 32);
+    uint16_t phnum = link_rd16(e + 56);
+    int loads = 0;
+    for (uint16_t i = 0; i < phnum; i++) {
+        const uint8_t *ph = e + phoff + (size_t)i * 56;
+        if (link_rd32(ph) != 1) {
+            continue;
+        }
+        loads++;
+        uint64_t off = loads == 1 ? 0 : 0x1000;
+        CHECK(link_rd64(ph + 16) == base + off);
+        CHECK(link_rd64(ph + 24) == base + off);
+    }
+    CHECK_I64(loads, 2);
+    sbuf_free(&out);
+    link_image_free(&img);
+
+    /* ELF64：显式 LMA。 */
+    link_image_init(&img, base);
+    CHECK(link_elf_load_mem("k.o", obj, len, &img));
+    CHECK(add_data_section(&img) >= 0);
+    img.lma_base = lma;
+    img.has_lma = true;
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    sbuf_init(&out);
+    CHECK(link_elf_build(&img, &out));
+    e = (const uint8_t *)out.data;
+    CHECK_I64(e[4], 2);
+    CHECK(link_rd64(e + 24) == base + img.entry_rva);
+    phoff = link_rd64(e + 32);
+    phnum = link_rd16(e + 56);
+    loads = 0;
+    for (uint16_t i = 0; i < phnum; i++) {
+        const uint8_t *ph = e + phoff + (size_t)i * 56;
+        uint32_t type = link_rd32(ph);
+        if (type != 1) {
+            /* 非 PT_LOAD 头保持 p_paddr = p_vaddr。 */
+            CHECK(link_rd64(ph + 24) == link_rd64(ph + 16));
+            continue;
+        }
+        loads++;
+        uint64_t off = loads == 1 ? 0 : 0x1000;
+        CHECK(link_rd64(ph + 16) == base + off);
+        CHECK(link_rd64(ph + 24) == lma + off);
+    }
+    CHECK_I64(loads, 2);
+    sbuf_free(&out);
+    link_image_free(&img);
+
+    /* ELF64：LMA 越过 64 位 → LK008。 */
+    link_image_init(&img, base);
+    CHECK(link_elf_load_mem("k.o", obj, len, &img));
+    CHECK(add_data_section(&img) >= 0);
+    img.lma_base = 0xFFFFFFFFFFFFF000ull;
+    img.has_lma = true;
+    CHECK(!link_elf_layout(&img, "_start", NULL));
+    CHECK_STR(cap.last_code, "LK008");
+    link_image_free(&img);
+
+    /* ELF32：显式 LMA 与越过 32 位。 */
+    size_t len32 = build_erel32(obj, code, 1, syms, 1, NULL, 0);
+    link_image_init(&img, 0x80100000ull);
+    CHECK(link_elf_load_mem("k32.o", obj, len32, &img));
+    CHECK(add_data_section(&img) >= 0);
+    img.lma_base = 0x200000ull;
+    img.has_lma = true;
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    sbuf_init(&out);
+    CHECK(link_elf_build(&img, &out));
+    e = (const uint8_t *)out.data;
+    CHECK_I64(e[4], 1);
+    uint32_t phoff32 = link_rd32(e + 28);
+    uint16_t phnum32 = link_rd16(e + 44);
+    loads = 0;
+    for (uint16_t i = 0; i < phnum32; i++) {
+        const uint8_t *ph = e + phoff32 + (size_t)i * 32;
+        if (link_rd32(ph) != 1) {
+            continue;
+        }
+        loads++;
+        uint32_t off = loads == 1 ? 0 : 0x1000;
+        CHECK_I64(link_rd32(ph + 8), (uint32_t)(0x80100000u + off));
+        CHECK_I64(link_rd32(ph + 12), (uint32_t)(0x200000u + off));
+    }
+    CHECK_I64(loads, 2);
+    sbuf_free(&out);
+    link_image_free(&img);
+
+    link_image_init(&img, 0x80100000ull);
+    CHECK(link_elf_load_mem("k32.o", obj, len32, &img));
+    CHECK(add_data_section(&img) >= 0);
+    img.lma_base = 0xFFFFF000ull;
+    img.has_lma = true;
+    CHECK(!link_elf_layout(&img, "_start", NULL));
+    CHECK_STR(cap.last_code, "LK008");
+    link_image_free(&img);
+
+    diag_unbind(prev);
+}
+
 static void test_elf32(void) {
     uint8_t obj[4096];
     const uint8_t code[] = {0xB8, 0, 0, 0, 0,   /* mov eax, absval */
@@ -566,6 +744,8 @@ static void run_tests(void) {
     test_abs_relocs();
     test_local_names();
     test_errors();
+    test_base_overflow();
+    test_lma_split();
     test_elf32();
 }
 

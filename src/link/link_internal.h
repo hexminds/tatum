@@ -118,6 +118,10 @@ typedef struct {
     /* 目标位宽：0 未定、32、64（ADR-0222 D1）。首个输入定宽。 */
     unsigned bits;
     uint64_t image_base;
+    /* ELF 静态输出的物理加载地址（VMA/LMA 分离，ADR-0240 D2）；has_lma 为假时
+     * PT_LOAD 的 p_paddr 等于 p_vaddr。 */
+    uint64_t lma_base;
+    bool has_lma;
     uint32_t entry_rva;
     /* 16 位 OMF 的入口：输出节下标与该节内偏移（ADR-0223）。 */
     int entry_sec;

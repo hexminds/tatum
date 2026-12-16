@@ -2348,9 +2348,9 @@ tatum_case_descr(
 tatum_case_descr(
     NAME elf64_e2e
     GROUP "检查脚本"
-    PURPOSE "tatum-link Linux ELF64 端到端（TC-309）：用 tatum -f elf64 汇编夹具，静态链接后直接运行断言退出码 42，并检查 ET_EXEC、无 PT_INTERP 与两次链接逐字节一致；再以 -l c 动态链接 glibc，检查 PT_INTERP/PT_DYNAMIC、动态节与 DT_NEEDED 的 libc，运行断言退出码 42；负例覆盖未定义符号 LK005、入口缺失 LK010、--subsystem 误用 LK009、格式混用 LK013、损坏 ELF 头 LK012 与找不到动态库 LK014"
-    CONDITIONS "tests/link/elf64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；仅 Linux 宿主运行，非 Linux 或缺少产物时以 77 退出按跳过处理"
-    RESULTS "通过：退出码 0，静态与动态产物退出码均为 42、结构与动态表正确、六条负例的诊断码符合；失败：产物无法运行、结构与动态表不符或诊断码不符"
+    PURPOSE "tatum-link ELF64 端到端（TC-309 / TC-382）：用 tatum -f elf64 汇编夹具并静态链接，所有宿主检查 ET_EXEC、无 PT_INTERP、两次链接逐字节一致；Linux 宿主追加运行并断言退出码 42、以 -l c 动态链接 glibc 检查 PT_INTERP/PT_DYNAMIC、动态节与 DT_NEEDED 的 libc 以及 LK014。所有宿主还覆盖高半核 --image-base 与 --lma-base（默认 p_paddr == p_vaddr；显式 LMA 时 PT_LOAD p_paddr = lma_base + 段偏移而 p_vaddr 保持高半核；非 PT_LOAD 头不变）；负例覆盖未定义符号 LK005、入口缺失 LK010、--subsystem 误用 LK009、格式混用 LK013、损坏 ELF 头 LK012、基址/LMA 越过位宽 LK008 与 --lma-base 非法数值/动态 ELF/非 ELF 输出的 LK009"
+    CONDITIONS "tests/link/elf64_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；全部宿主的 ELF/PE 夹具由 tatum 现场汇编，结构断言所有宿主运行，运行产物与 glibc 动态链接仅 Linux"
+    RESULTS "通过：退出码 0，静态与动态产物结构与动态表正确、裸机基址/LMA 与各负例的诊断码符合（Linux 追加运行退出码 42）；失败：产物结构、p_paddr、诊断码或运行退出码与期望不符"
 )
 
 tatum_case_descr(

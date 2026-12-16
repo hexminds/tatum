@@ -178,10 +178,20 @@ bool link_elf_layout(LinkImage *img, const char *entry, const char *interp) {
     if (!set_section_offsets(img, ord, n, rw, &rx_end, &rw_start, &rw_file_end, &rw_mem_end)) {
         return false;
     }
+    /* 绝对地址不得超过目标位宽（ADR-0240 D1）：基址接近上限时不得静默回绕。 */
+    uint64_t limit = img->bits == 32 ? 0xFFFFFFFFull : UINT64_MAX;
+    uint64_t image_end = rw ? rw_mem_end : rx_end;
+    if (img->image_base > limit - image_end) {
+        diag_error_c("LK008", "tatum-link", 0, "image address overflows %u bits", img->bits);
+        return false;
+    }
+    if (img->has_lma && img->lma_base > limit - image_end) {
+        diag_error_c("LK008", "tatum-link", 0, "LMA address overflows %u bits", img->bits);
+        return false;
+    }
     (void)rx_end;
     (void)rw_start;
     (void)rw_file_end;
-    (void)rw_mem_end;
     int si = link_sym_find(img, entry);
     if (si < 0 || img->syms[si].sec < 0) {
         diag_error_c("LK010", "tatum-link", 0, "entry symbol '%s' is not defined", entry);
@@ -446,14 +456,14 @@ static void put_zero(SBuf *b, size_t n) {
 }
 
 static void put_ph(SBuf *b, uint32_t type, uint32_t flags, uint64_t off, uint64_t vaddr,
-                   uint64_t filesz, uint64_t memsz, uint64_t align) {
+                   uint64_t paddr, uint64_t filesz, uint64_t memsz, uint64_t align) {
     uint8_t ph[56];
     memset(ph, 0, sizeof ph);
     link_wr32(ph + 0, type);
     link_wr32(ph + 4, flags);
     link_wr64(ph + 8, off);
     link_wr64(ph + 16, vaddr);
-    link_wr64(ph + 24, vaddr); /* p_paddr */
+    link_wr64(ph + 24, paddr);
     link_wr64(ph + 32, filesz);
     link_wr64(ph + 40, memsz);
     link_wr64(ph + 48, align);
@@ -461,13 +471,13 @@ static void put_ph(SBuf *b, uint32_t type, uint32_t flags, uint64_t off, uint64_
 }
 
 static void put_ph32(SBuf *b, uint32_t type, uint32_t flags, uint32_t off, uint32_t vaddr,
-                     uint32_t filesz, uint32_t memsz, uint32_t align) {
+                     uint32_t paddr, uint32_t filesz, uint32_t memsz, uint32_t align) {
     uint8_t ph[32];
     memset(ph, 0, sizeof ph);
     link_wr32(ph + 0, type);
     link_wr32(ph + 4, off);
     link_wr32(ph + 8, vaddr);
-    link_wr32(ph + 12, vaddr); /* p_paddr */
+    link_wr32(ph + 12, paddr);
     link_wr32(ph + 16, filesz);
     link_wr32(ph + 20, memsz);
     link_wr32(ph + 24, flags);
@@ -476,12 +486,13 @@ static void put_ph32(SBuf *b, uint32_t type, uint32_t flags, uint32_t off, uint3
 }
 
 static void put_ph_any(SBuf *b, bool is32, uint32_t type, uint32_t flags, uint64_t off,
-                       uint64_t vaddr, uint64_t filesz, uint64_t memsz, uint64_t align) {
+                       uint64_t vaddr, uint64_t paddr, uint64_t filesz, uint64_t memsz,
+                       uint64_t align) {
     if (is32) {
-        put_ph32(b, type, flags, (uint32_t)off, (uint32_t)vaddr, (uint32_t)filesz, (uint32_t)memsz,
-                 (uint32_t)align);
+        put_ph32(b, type, flags, (uint32_t)off, (uint32_t)vaddr, (uint32_t)paddr, (uint32_t)filesz,
+                 (uint32_t)memsz, (uint32_t)align);
     } else {
-        put_ph(b, type, flags, off, vaddr, filesz, memsz, align);
+        put_ph(b, type, flags, off, vaddr, paddr, filesz, memsz, align);
     }
 }
 
@@ -568,24 +579,26 @@ bool link_elf_build(const LinkImage *img, SBuf *out) {
     }
     sbuf_putn(out, (const char *)eh, eh_len);
 
+    uint64_t load_paddr = img->has_lma ? img->lma_base : img->image_base;
     if (elf_dynamic(img) && interp >= 0) {
         const LinkOutSection *s = &img->secs[interp];
         put_ph_any(out, is32, ELF_PT_INTERP, ELF_PF_R, s->file_off, img->image_base + s->rva,
-                   s->size, s->size, 1);
+                   img->image_base + s->rva, s->size, s->size, 1);
     }
-    put_ph_any(out, is32, ELF_PT_LOAD, ELF_PF_R | ELF_PF_X, 0, img->image_base, rx_end, rx_end,
-               0x1000);
+    put_ph_any(out, is32, ELF_PT_LOAD, ELF_PF_R | ELF_PF_X, 0, img->image_base, load_paddr, rx_end,
+               rx_end, 0x1000);
     if (rw) {
         put_ph_any(out, is32, ELF_PT_LOAD, ELF_PF_R | ELF_PF_W, rw_start,
-                   img->image_base + rw_start, rw_file_end - rw_start, rw_mem_end - rw_start,
-                   0x1000);
+                   img->image_base + rw_start, load_paddr + rw_start, rw_file_end - rw_start,
+                   rw_mem_end - rw_start, 0x1000);
     }
     if (elf_dynamic(img) && dyn >= 0) {
         const LinkOutSection *s = &img->secs[dyn];
         put_ph_any(out, is32, ELF_PT_DYNAMIC, ELF_PF_R | ELF_PF_W, s->file_off,
-                   img->image_base + s->rva, s->size, s->size, is32 ? 4 : 8);
+                   img->image_base + s->rva, img->image_base + s->rva, s->size, s->size,
+                   is32 ? 4 : 8);
     }
-    put_ph_any(out, is32, ELF_PT_GNU_STACK, ELF_PF_R | ELF_PF_W, 0, 0, 0, 0, 0x10);
+    put_ph_any(out, is32, ELF_PT_GNU_STACK, ELF_PF_R | ELF_PF_W, 0, 0, 0, 0, 0, 0x10);
 
     for (size_t i = 0; i < n; i++) {
         const LinkOutSection *s = &img->secs[ord[i]];

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.453
+version: 0.454
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -7897,3 +7897,21 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   files were absent from the archive copy — not a product defect.
 - **Docs site**: rebuilt `website/` (`prepare-docs` 316 zh pages, `check_doc_links --site` 2836
   links OK) and deployed to `tatum.hexminds.com`; P25 M1–M3 all marked complete in EN/ZH roadmap.
+
+## 2026-12-17 P26-M1 bare-metal ELF kernel linking: overflow guard and `--lma-base` (TC-382 / ADR-0240)
+
+- **Audit**: `--syntax=nasm -f elf64` + `tatum-link --image-base 0xFFFFFFFF80100000` already
+  produces a valid static ELF64 with 64-bit `e_entry`, `PT_LOAD p_vaddr` and `sh_addr` (no
+  `PT_INTERP`/`PT_DYNAMIC`), but `--image-base 0xFFFFFFFFFFFFF000` silently wrapped the R+W
+  `PT_LOAD` `p_vaddr` to 0 and every `p_paddr` equaled `p_vaddr`.
+- **Change**: `link_elf_layout()` rejects `image_base + image_end` and `lma_base + image_end`
+  exceeding the width limit (ELF32 `0xFFFFFFFF`, ELF64 `UINT64_MAX`) with `LK008`; new
+  `--lma-base <address>` (static ELF only; non-ELF, `-l` or an invalid value reports `LK009`,
+  exit 2) writes `PT_LOAD p_paddr = lma_base + offset` while `p_vaddr` stays `image_base +
+  offset`; output without the option is byte-identical to before.
+- **Tests**: `test_link_elf` 78 → **117** checks (`test_base_overflow`, `test_lma_split` for both
+  widths plus the default paddr lock); `elf64_e2e.py` restructured so structural and CLI checks
+  run on every host (execution and glibc dynamic part stay Linux-only), covering high-half base,
+  `--lma-base`, `LK008` wrap/LMA overflow and `LK009` misuse. Diagnostics call sites 1501 → 1506
+  (568 codes, 100%).
+- **Verification**: Debug/Release `ctest -E "^web_demo_smoke$"` 308/308; all eight gates pass.

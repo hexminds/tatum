@@ -1,7 +1,7 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.177
+version: 0.178
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -38,6 +38,7 @@ source_of_truth: true
 | P23 | `matum` 全链路自举护航（M1–M4）：端到端自举验证、去 SDK 导入库、COFF64/PE32+ 与 SEH 加固、入库回归矩阵 | 已完成（`TC-369`、`TC-371`、`TC-372`、`TC-373`） |
 | P24 | `matum` 进阶自举与多模块/跨平台护航（M5–M8）：COFF `.lib` 归档与导入库、COMDAT 与大栈帧 SEH、跨平台 ELF64/Mach-O 64、`rom8086` | Windows 已完成（`TC-374`、`TC-376`、`TC-377`；M7 暂缓） |
 | P25 | `matum` 自举加固与 MASM/Win64 缺口清零（M1–M3）：下游联动实测与站点同步、MASM x64 系统/内核指令与伪指令审计、多模块 `.lib`/SEH 压力覆盖 | 已完成（`TC-379`、`TC-380`、`TC-381`） |
+| P26 | 裸机 ELF 内核链接（M1–M2）：基址/LMA 溢出护栏、`--lma-base` VMA/LMA 分离、轻量链接脚本（展望） | M1 已完成（`TC-382`）；M2 未开工 |
 
 ## 2. 已完成阶段（P8）
 
@@ -1099,3 +1100,13 @@ CLI 诊断现有 7 条失败用例覆盖：缺 lang 前端、
 | **M1** | 下游联动实测与文档站点同步：使用最新 `build-release/bin/Release/`（含 `TC-376`–`TC-378`）在 `matum` 实测 `bootstrap.ps1 -Toolchain tatum`、无 SDK 链接与全分类测试；部署最新文档到 `tatum.hexminds.com` | L0 | **已完成（`TC-381`）**：重建含 `TC-379` 的 Release；`matum` HEAD 导出到临时副本（零写入）：L1 自举不动点 `stage1.asm == stage2.asm`（`14553AE1…`）、L2 12/12 模块不动点、无 SDK `-L C:\Windows\System32 -l kernel32` 链接 `rc=0` 且哈希一致、全量测试 32 分类 **326/326**；文档站重建并部署 |
 | **M2** | MASM x64 系统/内核指令与伪指令审计：核查 `--syntax=masm -f win64` 下系统/特权指令（`lgdt`/`lidt`/`ltr`/`invlpg`/`rdmsr`/`wrmsr`/`mov cr*`/`sysret` 等）及 `EXTERNDEF`/`ALIGN`/结构体/多模块符号边界，逐项补齐并入库回归 | L0/L1 | **已完成（`TC-379` / ADR-0239）**：点名目标均已支持；`(type PTR [mem]).field` 缺口已修；Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 与 `check_insn_tables.py` 全绿 |
 | **M3** | 多模块 `.lib` / COFF64 链接器压力与边界补齐：补充混合 `.obj` + 静态 `.lib` + 导入 `.lib` 链接、大规模 SEH `.pdata`/`.xdata` 与符号表边界用例（`tatum-ar` / `tatum-link`） | L0/L1 | **已完成（`TC-380`）**：在 `test_link_coff` / `test_link_pe` / `pe64_e2e` 新增多函数 SEH `.pdata`、COFF 长符号名、双库解析用例；Debug/Release ctest 308/308、全部文档与预算门禁通过 |
+
+## 16. 阶段 P26：裸机 ELF 内核链接（M1–M2）
+
+> 目标：让 `tatum-link` 能为裸机与高半核目标产出静态 ELF 内核镜像（`matum` T-19 ②）：
+> 安全的基址处理、VMA/LMA 分离，以及仅在消费方明确需要时的轻量链接脚本。
+
+| 批次 | 范围 | 级别 | 状态 / 验收标准 |
+| --- | --- | --- | --- |
+| **M1** | 裸机 / 高半核 ELF 内核链接：`--image-base` / `--lma-base` 的位宽溢出护栏（`LK008`）、新 `--lma-base` 实现静态 ELF 的 VMA/LMA 分离（`PT_LOAD` `p_paddr = lma_base + 偏移`，`p_vaddr` 不变）、高半核 `--image-base` 回归锁定、全宿主结构端到端校验 | L2（需 ADR） | **已完成（`TC-382` / ADR-0240）**：验证并锁定高半核 `--image-base 0xFFFFFFFF80100000`；`0xFFFFFFFFFFFFF000` 回绕与 LMA 越界报 `LK008`；`--lma-base` 对非 ELF/动态/非法数值报 `LK009`；`test_link_elf` 117/117、`elf64_e2e` 全宿主结构 PASS、Debug/Release ctest -E "^web_demo_smoke$" 308/308 |
+| **M2** | 轻量链接脚本 / 自定义节名与节序（仅作展望，待消费方需求触发） | L2（需 ADR） | **未开工** —— 复核触发条件见 ADR-0240 §5 |

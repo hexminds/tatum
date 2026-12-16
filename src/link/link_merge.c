@@ -19,6 +19,7 @@ static char *link_dup(const char *s) { return str_dup(s ? s : ""); }
 void link_image_init(LinkImage *img, uint64_t image_base) {
     memset(img, 0, sizeof *img);
     img->image_base = image_base;
+    img->lma_base = image_base;
 }
 
 void link_image_free(LinkImage *img) {

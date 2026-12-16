@@ -119,6 +119,7 @@
 - 链接器的 `LK005` 是**未定义符号**，`LK029` 是静态库打不开或归档损坏；归档删掉成员后 `-l` 报的是 `LK005` 而不是 `LK029`。出处：TC-322、`diag_codes.def`、`tests/link/ar_e2e.py`。
 - 写 COFF 归档单测时**复用文件内 builder**（`ar_put_hdr` / `build_coff64_obj` / `build_short_import`），别手写归档头：一次红灯就是手写字段 `" /      "` 与 `ar_put_hdr` 产出的 `"/"` 名字域不一致导致 `link_lib_load_mem` 失败——是夹具假阴性，不是链接器缺陷。压测红灯先证夹具字节正确，再判产品缺陷。出处：TC-380、`tests/unit/test_link_pe.c`。
 - 多函数 SEH 不需要产品代码：`link_pe.c` 的 Exception Directory 就是 `.pdata` 的 RVA + size（`opt + dd + 8*3`），N 条 RUNTIME_FUNCTION 只需 N 个 ADDR32NB 重定位，链接器按节大小自动覆盖；测试断言 size == 12×N 并逐字段核对即可。出处：TC-380、`link_pe.c:429-431`。
+- `tatum-link` 新 CLI 选项的校验放进 `link_main.c` 按格式的校验块（非法组合 `LK009` + exit 2），布局期地址溢出才是 `LK008`（exit 1）：`--lma-base` 只在静态 ELF 生效，校验时动态性看 `libs.n > 0`（`-l` 导入在更后解析）；`LinkImage` 默认 `lma_base = image_base`、`has_lma = false` 保证缺省输出逐字节不变；溢出判断用无符号 `image_base > limit - image_end`，直接写 `base + end` 会回绕成 0。出处：TC-382、ADR-0240、`link_elf_out.c`。
 
 ## 6. 诊断
 

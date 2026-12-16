@@ -1,7 +1,7 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.264
+version: 2.265
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -27,7 +27,7 @@ source_of_truth: true
 > `tools/insns.dat`、`src/lang_*tables.h` 与任何生成物（`adr/README.md` 只读 §3 主表定位，
 > 摘要进 `adr/digests/` 分卷）；单次 `Read` 不超过 150 行。
 
-## 当前阶段：P25 已完成（M1–M3；`TC-379`–`TC-381`）——`matum` 自举加固与 MASM/Win64 缺口清零（P24 Windows 已完成；M7 暂缓）
+## 当前阶段：P26-M1 已完成（`TC-382`）——裸机 ELF 内核链接（P25 已完成；P24 Windows 已完成，M7 暂缓）
 
 - **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 /
   elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、
@@ -56,14 +56,16 @@ source_of_truth: true
   以及 P23 `matum` 全链路自举护航（M1–M4：TC-369、TC-371、TC-372、TC-373）、
   P25-M2 MASM x64 系统/内核审计（点名的指令与伪指令均已覆盖）及其发现的 `(type PTR [reg]).field` 缺口（TC-379 / ADR-0239），
   P25-M3 链接器压测覆盖（TC-380：多函数 SEH `.pdata`、COFF 长符号名、静态库+导入库双库），
-  以及 P25-M1 下游回归与文档站同步（TC-381：`matum` 326/326、L1 固定点、无 SDK 链接、站点已部署）。
-- **未开工**：`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
+  以及 P25-M1 下游回归与文档站同步（TC-381：`matum` 326/326、L1 固定点、无 SDK 链接、站点已部署）、
+  P26-M1 裸机/高半核 ELF 内核链接（TC-382 / ADR-0240：地址宽度溢出护栏与 `--lma-base` VMA/LMA 分离）。
+- **未开工**：P26-M2（轻量链接脚本/自定义节序，触发条件见 ADR-0240 §5）；`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
+| 2026-12-17 | TC-382 / ADR-0240 | P26-M1 裸机 ELF 内核链接：`--image-base`/`--lma-base` 位宽溢出护栏（`LK008`）、静态 ELF `--lma-base` VMA/LMA 分离（`PT_LOAD p_paddr = lma_base + 偏移`）、高半核基址回归锁定；`test_link_elf` 117/117、`elf64_e2e` 全宿主结构 PASS；诊断调用点 1501→1506；Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-381 | P25-M1 下游回归 + 文档站同步（L0）：重建含 TC-379 的 Release；`matum` HEAD 临时副本 L1/L2 固定点（`14553AE1…`）、无 SDK 链接 `rc=0`、32 分类 326/326；站点重建并部署 |
 | --- | --- | --- |
-| 2026-12-16 | TC-378 | 在 `tools/insns.dat` 新增 `iretw`（`FIXED.o16.CF`）、`iretd`（`FIXED.o32.CF`）与 `iretq`（`FIXED.m64.48CF`），重新生成 `src/lang_insn_tables.h`（`1873` 助记符、`4243` 形式）、`tools/nasm_unimplemented.dat` 与 `src/lang_asm_reserved.h`（`459 missing`）；在 `tests/unit/test_lang_asm.c` 补齐 16/32/64 位单测并在 `tests/unit_tests.py` 新增 `TestMasmSyntax.test_masm_win64_iretq`；验证 `check_insn_tables.py`、NASM/`iced-x86` 与 Debug/Release `ctest -E "^web_demo_smoke$"`（308/308） |
+| 2026-12-16 | TC-378 | `tools/insns.dat` 新增 `iretw`/`iretd`/`iretq`，重生成 `lang_insn_tables.h`（1873 助记符、4243 形式）、`nasm_unimplemented.dat` 与 `lang_asm_reserved.h`（459 missing）；补 16/32/64 位单测与 `TestMasmSyntax.test_masm_win64_iretq`；`check_insn_tables.py`、NASM/iced 与 Debug/Release ctest 308/308 通过 |
 | --- | --- | --- |
 | 2026-12-17 | TC-379 / ADR-0239 | P25-M2 MASM x64 系统/内核审计（点名指令与伪指令均已支持）及类型化指针成员访问缺口：在 `parse_operand`（`src/lang_asm_parse.c`）新增 `(type PTR [mem]).field` 记号改写，复用既有内存路径产出 `[mem+offset]`；16 位 `8B 47 02`、win64 `66 8B 43 02`（与 ML64 逐字节相同）。重生成 `docs/diagnostics.md`（调用点 1497→1501）；新增 C 与 Python 测试；Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 通过 |
 | --- | --- | --- |
@@ -166,7 +168,7 @@ source_of_truth: true
 | NASM 方言未支持项 | 均按 ADR-0074 §4.2 逐条登记：窄字段 `wrt`（`AS256`）、64 位 `[es:…]`（`AS056`）与 10 条审计候选、方括号伪指令 11 个全部支持（TC-294/297/298/299/300）；`-O0`/`-O1` 已按 ADR-0213 支持（TC-301）；`push imm` 的显式 `word`/`dword`/`qword` 尺寸已按 ADR-0214 支持（TC-302）；默认方言的表达、反汇编渲染与往返已由 ADR-0215 支持（TC-303）；`%pragma`、`wrt` 一族、ELF bind/visibility、Mach-O `private_extern`、`struc`、`vcmpeq_oq*` 的 k 目标形式已完成（TC-109/126/128/129/130/254） | ADR-0074 §4.2 |
 | 反汇编 4 条表达力边界 | 全部是 `rip-rel`；EVEX 128/256 的强制形式与 cpu 门控二义已由 `{evex}` 输出消除（ADR-0195） | `design-disassembler.md` §8/§8.1 |
 | 反汇编吞吐（判据已立） | NFR-08 已由 ADR-0066 立起，TC-098 已落地；四档现为 11.3 / 21.4 / 8.5 / 123.1 MB/s（改前 4.4 / 6.6 / 3.1 / 12.4）。判据只给口径、不设数值门槛；再往上须先说清「输出量本身就是成本」并立新需求 | `requirements.md` NFR-08；ADR-0066；`design-disassembler.md` §8.8；`plan/roadmap.md` |
-| 测试环境依赖 | **Linux（Ubuntu 26.04.1 / GCC 15.2.0，2026-12-05 实测）**：Debug/Release 全量构建零错误，CTest 各 **288/288**；9 项 NASM/iced 对拍曾因缺依赖 SKIP，补上 NASM 路径/源码与 iced-x86 后已全部 Passed；`lexer_dfa_diff` 因用户 PATH 无 Node 按 SKIP 77（带 Node 时 Passed），`unit_python` / `insn_tables_gen` 全 Passed。**Windows**：Node 已装 v22.23.4，`lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` 三项最近全 **Passed**（SKIP 77 仅是无 Node 时的兜底，本机未触发）；`lexer_diff/corpus.json` 不含 `\r` 是 `diff_lexer_dfa.py` 的有意口径（LF 由 `.gitattributes` 强制、比较前归一化 CRLF），非缺口。**网站演示器**的 10 个交互示例已由 CTest `web_demo_smoke` 自动回归（Node < 22 或无浏览器时 SKIP 77），不再有真人工项 | 全部自动化（依赖缺失 SKIP 77） |
+| 测试环境依赖 | **Linux（Ubuntu 26.04.1 / GCC 15.2.0，2026-12-05 实测）**：Debug/Release 全量构建零错误，CTest 各 **288/288**；补上 NASM/源码与 iced-x86 后 9 项 SKIP 转 Passed，`lexer_dfa_diff` 缺 Node 时 SKIP 77（带 Node 时 Passed）。**Windows**：Node v22.23.4 下 `lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` 全 **Passed**；`lexer_diff/corpus.json` 无 `\r` 是 `diff_lexer_dfa.py` 有意口径（LF 由 `.gitattributes` 强制），非缺口。网站演示器 10 个交互示例由 CTest `web_demo_smoke` 回归（缺 Node/浏览器时 SKIP 77） | 全部自动化（依赖缺失 SKIP 77） |
 | 文件卫生 | 2026-12-03 已补 12 个文本跟踪文件的末尾换行（`script.js` 尾部 4 空格一并剥掉）；3 个有意保留：`tests/fuzz/corpus/disasm-evex.bin`（二进制语料按字节契约）、`docs/adr/0159-amx.md` 与 `.ai/sessions/archive/2026-11/SESSION-20261121-02.md`（冻结历史，补换行会触发无意义升版）。其它克隆若仍是 CRLF，重新签出一次即可 | 已收口 |
 
 ## 关键数字（2026-12-11，数值均由命令实测）

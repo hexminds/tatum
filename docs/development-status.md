@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.264
+version: 2.265
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -27,7 +27,7 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P25 complete (M1–M3; `TC-379`–`TC-381`) — `matum` self-hosting hardening & MASM/Win64 gap closure (P24 Windows complete; M7 deferred)
+## Current Phase: P26-M1 complete (`TC-382`) — bare-metal ELF kernel linking (P25 complete; P24 Windows complete, M7 deferred)
 
 - **Completed**: P8 instruction-table infrastructure; P9/P10 object files (elf64 / win64 / macho64 /
   elf32 / win32 / macho32); P12 disassembler (legacy / VEX / EVEX batches); P13 language alignment
@@ -37,17 +37,8 @@ source_of_truth: true
   glibc dynamic (TC-309 / ADR-0220), Mach-O 64 static and libSystem dynamic (TC-310 / ADR-0221), the
   three 32-bit formats PE32/ELF32/Mach-O 32 (TC-311 / ADR-0222), 16-bit DOS OMF → MZ EXE/`.COM`
   (TC-312 / ADR-0223) plus Microsoft Library on-demand pulls (TC-318), the 32-bit OMF writer (TC-319 /
-  ADR-0224), the first seventeen P21 APX batches (TC-230…TC-237, TC-239…TC-251, TC-253), the k-destination
-  form of the NASM-dialect `vcmpeq_oq*` (TC-254), three-operand NDS for scalar `vgetexpss/sd` (TC-255),
-  three-operand NDS for scalar `vreduce*`/`vrndscale*` and `NOOPT` for scalar `vgetmant*`/`vgetexpsh`
-  (TC-256), EVEX 128/256-bit VPCLMULQDQ (TC-257), `{evex}` output for forced EVEX 128/256 forms in the
-  disassembler (TC-258), map4 SCC encoding for the APX conditional family `ccmp`/`ctest` (TC-259),
-  responsibility-based splitting of `lang_asm.c` and other modules plus memory-primitive cleanup
-  (TC-260–TC-272, split list in the table below), AMD FMA4 digitless names (TC-280), wide-data and
-  reserved pseudo-instructions (TC-279), 80/128-bit float initializers for `dt/do` (TC-281), the
-  AVX-512 general family (TC-275), FP16/AMX/`jmpabs` (TC-276), system/virtualization scope decision
-  (TC-277), the sweep for residual VEX blend/3DNow/x87/AVX512BMM (TC-282), form-level audit and
-  follow-up filling (TC-283…TC-288), the OMF archiver `tatum-ar` (TC-321 / ADR-0226) with incremental
+  ADR-0224), the P21/P20 coverage and splitting batches (TC-230…TC-288),
+  the OMF archiver `tatum-ar` (TC-321 / ADR-0226) with incremental
   operations (TC-322 / ADR-0227), charter capability-table calibration (TC-323 / ADR-0228), OMF far
   pointers `LOC=11`/`LOC=3` (TC-324 / ADR-0229), 32-bit segment base `LOC=13` (TC-325 / ADR-0230),
   MASM completion B1/B2 (TC-326/TC-327 / ADR-0231) and B3 (TC-328), B4 nested `DUP` (TC-329),
@@ -56,11 +47,14 @@ source_of_truth: true
   HLL/OPTION/SEH (TC-366 / ADR-0237), MASM CLI/typed data (TC-367), COFF64 `REL32_1..5` and
   `lea` RIP-relative (TC-368), and Phase P23 `matum` full-chain self-hosting support (M1–M4:
   TC-369, TC-371, TC-372, TC-373), P25-M2 MASM x64 audit and `(type PTR [reg]).field` (TC-379 / ADR-0239),
-  P25-M3 linker stress coverage (TC-380), and P25-M1 downstream regression + site sync (TC-381).
-- **Not started**: the EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
+  P25-M3 linker stress coverage (TC-380), P25-M1 downstream regression + site sync (TC-381), and
+  P26-M1 bare-metal ELF kernel linking: width overflow guard + `--lma-base` VMA/LMA split (TC-382 / ADR-0240).
+- **Not started**: P26-M2 (light linker script / custom section order, trigger ADR-0240 §5); the
+  EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-17 | TC-382 / ADR-0240 | P26-M1 bare-metal ELF kernel linking: `--image-base`/`--lma-base` width overflow guard (`LK008`), `--lma-base` VMA/LMA split for static ELF (`PT_LOAD p_paddr = lma_base + offset`), high-half base regression lock; `test_link_elf` 117/117, `elf64_e2e` structural all-host PASS; diagnostics 1501→1506; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-381 | P25-M1 downstream regression + site sync (L0): Release rebuilt, `matum` 326/326, L1/L2 fixed point, SDK-free link, site deployed |
 | 2026-12-17 | TC-380 | P25-M3 linker stress coverage (L0, test-only): multi-function SEH `.pdata`, COFF long names, static+import dual-lib; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-379 / ADR-0239 | P25-M2 audit (all named targets supported) + `(type PTR [mem]).field` token rewrite in `parse_operand`; win64 bytes ML64-identical (`66 8B 43 02`); diagnostics 1497→1501; Debug/Release ctest 308/308 |
