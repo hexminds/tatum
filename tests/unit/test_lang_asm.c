@@ -22173,6 +22173,28 @@ static void run_tests(void) {
                        &mo, want, sizeof want);
         }
 
+        /* TC-379 / ADR-0239：显式类型指针的成员访问 `(type PTR mem).field`。
+         * 16 位 `mov ax,(Point PTR [bx]).y` = 8B 47 02（mov ax,[bx+2]，
+         * NASM 逐字节核对）；缺显式类型时 base.field 仍各自工作。 */
+        {
+            const unsigned char want[] = {
+                0x01, 0x00, 0x02, 0x00, /* p Point <1, 2> */
+                0x8B, 0x47, 0x02        /* MOV AX, (Point PTR [bx]).y = [bx+2] */
+            };
+            asm_ok_opt("Point STRUCT\n"
+                       "  x DW 1\n"
+                       "  y DW 2\n"
+                       "Point ENDS\n"
+                       "p Point <1, 2>\n"
+                       "MOV AX, (Point PTR [bx]).y\n",
+                       &mo, want, sizeof want);
+        }
+
+        /* TC-379 负例：未知类型/未知字段沿用既有诊断码。 */
+        asm_fail_msg_opt("MOV AX, (NoSuch PTR [bx]).x\n", &mo, "undefined type 'NoSuch'");
+        asm_fail_msg_opt("P STRUCT\n  x DW 1\nP ENDS\nMOV AX, (P PTR [bx]).z\n", &mo,
+                         "type 'P' has no field 'z'");
+
         /* 负例：ENDS 名不匹配、RECORD 总位宽超 32、字段重复、
          * MASK/WIDTH 非记录字段。 */
         asm_fail_msg_opt("P STRUCT\n  x DW 1\nQ ENDS\n", &mo,

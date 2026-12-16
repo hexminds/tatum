@@ -146,6 +146,7 @@
 - MASM 简化段的引导点（`.MODEL`/`.DATA?`）：`scan_ident` 要**先吞一个前导 `.` 再把 `.` 排除出标识符正文**。让 `.` 留在字符集里会把 `.DATA?` 合成一个记号（`?` 分支失效）；只让 `@` 进字符集而不管 `.` 则 `.MODEL` 变零长度记号原地打转，表现为 `IO001 out of memory`。出处：TC-307、ADR-0218。
 - `.MODEL` 的预定义 `@code/@data/@stack/DGROUP` 必须在**第一趟**就作为常量可见（值可先占位 0）。解析器用「EQU 是否存在」区分立即数与裸数据符号；等到第二趟前才建立会让第一趟把 `mov bx, DGROUP` 估成内存操作数（4 字节），第二趟发 3 字节，段长与产物对不上。出处：TC-307。
 - tiny 的 `.DATA?` 与 `.DATA/.CODE` 都复用 `_TEXT`，不能靠 `Section.masm_role` 判定「只允许未初始化数据」；需要独立的当前上下文标志（`Asm.masm_bss`），并在每个简化段伪指令处复位。出处：TC-307。
+- MASM 结构成员访问当内存操作数时是**记号改写**，不是表达式求值：`parse_operand` 先把 `symbol[reg]` 与 `(type PTR [mem]).field` 改写成 `[ ... + offset ]` 记号序列，`parse_mem_flat` 再拆 base/index/disp。`type.field`/`var.field` 才走 `LANG_EXPR_MEMBER` 求值。加新 MASM 内存语法先看 `lang_asm_parse.c:parse_operand` 与 `lang_asm_mem.c:parse_mem`，别急着加 `LANG_EXPR_*` 节点（四处 switch 白改）。另：词法把 `.field` 合成单个 IDENT `.y`，模式匹配要同时收 `IDENT ".name"` 与 `PUNCT "."`+IDENT。出处：TC-379、ADR-0239。
 
 ## 8. 取证与外部参考
 

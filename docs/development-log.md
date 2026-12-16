@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.450
+version: 0.451
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-17
 category: history
 source_of_truth: true
 ---
@@ -7844,3 +7844,21 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `check_insn_tables.py`, NASM/`iced-x86` byte checks, and Debug & Release
   `ctest -E "^web_demo_smoke$"` passed 308/308 (`elf64_e2e`/`macho64_e2e`/`elf32_e2e` skipped
   on Windows).
+
+## 2026-12-17 P25-M2 audit and typed-PTR member access (TC-379 / ADR-0239)
+
+- **Scope**: `src/lang_asm_parse.c`, `docs/diagnostics.md`, `tests/unit/test_lang_asm.c`,
+  `tests/unit_tests.py`, plus ADR/card/status/log records.
+- **Audit**: `--syntax=masm -f win64` already supports every named P25-M2 system/privileged
+  instruction and directive (`lgdt`/`lidt`/`ltr`/`invlpg`/`rdmsr`/`wrmsr`/`mov cr*`/`sysret`,
+  `EXTERNDEF`/`ALIGN`/`STRUCT`/`UNION`/`RECORD`, multi-module symbols). `sysretq` remains
+  intentionally unregistered (SDM-name criterion in `insns.dat`).
+- **Behaviour**: added `(type PTR [mem]).field` member access for MASM — a token rewrite in
+  `parse_operand` folds the field offset into the existing memory operand (`[mem+offset]`), so
+  `(Point PTR [bx]).y` = `8B 47 02` and, under win64, `(Point PTR [rbx]).y` = `66 8B 43 02`
+  (identical to ML64 14.52). Closes the last unfulfilled item in TC-331's verification plan.
+- **Verification**: TDD red before green; `test_lang_asm` 14890 checks, the new win64 Python case,
+  and Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 (3 non-Windows E2E skipped);
+  `check_insn_tables.py`, `check_docs.py`, `gen_test_docs.py --check`, `doc_version.py --check`,
+  `gen_ai_index.py --check`, `format.py --check`, `check_context_budget.py` all pass. Diagnostics
+  regenerated (call sites 1497→1501, 100% coverage).

@@ -614,6 +614,99 @@ static bool parse_operand(Asm *a, const LangTok *v, size_t n, Operand *op) {
                         "'strict' requires an immediate operand");
         return false;
     }
+    /* MASM 显式类型指针的成员访问 `(type PTR [mem]).field`（TC-379 /
+     * ADR-0239）：等价于 `[mem+field_offset]`。记号形状固定为
+     * `( IDENT PTR [ ... ] ) . IDENT`，把 `(type PTR` 与 `).field` 剥掉，
+     * 在 `]` 后插入 `+ <offset>`，再交给通用地址解析。字段偏移按
+     * struct/union 布局查表（typedef 链递归解析）；未知类型/字段沿用
+     * AS012/AS282。别的形状原样落到下面的既有路径。 */
+    if (a->masm && is_punct(&v[i], "(") && i + 4 < n && v[i + 1].kind == LANG_TOK_IDENT &&
+        v[i + 2].kind == LANG_TOK_IDENT && strcasecmp(v[i + 2].text, "ptr") == 0 &&
+        is_punct(&v[i + 3], "[")) {
+        const char *tname = v[i + 1].text;
+        MasmType *mt = masm_type_find(a, tname);
+        for (int depth = 0; mt && mt->kind == MASM_TY_TYPEDEF && mt->target && depth < 32;
+             depth++) {
+            mt = masm_type_find(a, mt->target);
+        }
+        if (!mt) {
+            diag_error_c_at("AS012", a->file, v[i + 1].line, v[i + 1].col, "undefined type '%s'",
+                            tname);
+            return false;
+        }
+        /* 找匹配的 `]`，再要求紧跟 `)` `.` IDENT。 */
+        size_t close = i + 3; /* 从 '[' 开始计深度 */
+        int brdepth = 0;
+        for (; close < n; close++) {
+            if (is_punct(&v[close], "[")) {
+                brdepth++;
+            } else if (is_punct(&v[close], "]")) {
+                brdepth--;
+                if (brdepth == 0) {
+                    break;
+                }
+            }
+        }
+        if (close >= n || close + 2 >= n || !is_punct(&v[close], "]") ||
+            !is_punct(&v[close + 1], ")")) {
+            diag_error_c_at("PA007", a->file, v[i].line, v[i].col,
+                            "expected '(type PTR [mem]).field'");
+            return false;
+        }
+        /* 字段名：`IDENT ".y"`（词合并后）或 `PUNCT "."` + `IDENT "y"`。 */
+        const char *fname = NULL;
+        int fline = v[close + 1].line;
+        int fcol = v[close + 1].col;
+        if (v[close + 2].kind == LANG_TOK_IDENT && v[close + 2].text[0] == '.') {
+            fname = v[close + 2].text + 1;
+            fline = v[close + 2].line;
+            fcol = v[close + 2].col;
+        } else if (close + 3 < n && is_punct(&v[close + 2], ".") &&
+                   v[close + 3].kind == LANG_TOK_IDENT) {
+            fname = v[close + 3].text;
+            fline = v[close + 3].line;
+            fcol = v[close + 3].col;
+        }
+        if (!fname || !*fname) {
+            diag_error_c_at("PA007", a->file, v[i].line, v[i].col,
+                            "expected '(type PTR [mem]).field'");
+            return false;
+        }
+        const MasmField *f = masm_field_find(a, mt, fname);
+        if (!f) {
+            diag_error_c_at("AS282", a->file, fline, fcol, "type '%s' has no field '%s'", tname,
+                            fname);
+            return false;
+        }
+        /* 构造 `[ mem... + offset ]`（i+3 是 '['，close 是 ']'）。 */
+        size_t inner = close - (i + 4); /* 方括号内记号数 */
+        char nbuf[32];
+        snprintf(nbuf, sizeof nbuf, "%lld", (long long)f->offset);
+        LangTok *tmp = (LangTok *)xmalloc((inner + 4) * sizeof *tmp);
+        size_t m = 0;
+        tmp[m++] = v[i + 3]; /* '[' */
+        for (size_t k = i + 4; k < close; k++) {
+            tmp[m++] = v[k]; /* mem 记号 */
+        }
+        tmp[m].kind = LANG_TOK_PUNCT;
+        tmp[m].text = "+";
+        tmp[m].line = v[close].line;
+        tmp[m].col = v[close].col;
+        m++;
+        tmp[m].kind = LANG_TOK_NUMBER;
+        tmp[m].text = lang_pool_intern(a->pool, nbuf, strlen(nbuf));
+        tmp[m].line = v[close + 3].line;
+        tmp[m].col = v[close + 3].col;
+        m++;
+        tmp[m].kind = LANG_TOK_PUNCT;
+        tmp[m].text = "]";
+        tmp[m].line = v[close].line;
+        tmp[m].col = v[close].col;
+        m++;
+        bool okm = parse_mem(a, tmp, m, op);
+        free(tmp);
+        return okm;
+    }
     /* ASM86 的 `symbol[reg]`（MASM 把符号写在方括号外）：等价于
      * `[symbol+reg]`。插入一个顶层 `+` 再交给通用地址解析（ADR-0162）。 */
     if (a->asm86 && v[i].kind == LANG_TOK_IDENT && i + 1 < n && is_punct(&v[i + 1], "[")) {

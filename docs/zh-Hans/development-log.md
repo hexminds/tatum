@@ -7828,3 +7828,20 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `iretq` 编码为 `48 CF`、`iret` 保持 `CF`。
 - **验证**：`test_lang_asm` 改前失败、改后通过；`check_insn_tables.py`、NASM/`iced-x86`
   逐字节核对及 Debug/Release `ctest -E "^web_demo_smoke$"` 均 308/308 通过（3 项非 Windows E2E 跳过）。
+
+## 2026-12-17 P25-M2 审计与类型化指针成员访问（TC-379 / ADR-0239）
+
+- **范围**：`src/lang_asm_parse.c`、`docs/diagnostics.md`、`tests/unit/test_lang_asm.c`、
+  `tests/unit_tests.py`，以及 ADR/任务卡/状态/日志等记录文件。
+- **审计**：`--syntax=masm -f win64` 已支持 P25-M2 点名的全部系统/特权指令与伪指令
+  （`lgdt`/`lidt`/`ltr`/`invlpg`/`rdmsr`/`wrmsr`/`mov cr*`/`sysret`、`EXTERNDEF`/`ALIGN`/
+  `STRUCT`/`UNION`/`RECORD`、多模块符号）。`sysretq` 仍按 `insns.dat` 的 SDM 命名判据有意不登记。
+- **行为**：为 MASM 新增 `(type PTR [mem]).field` 成员访问——在 `parse_operand` 中以记号改写把字段偏移
+  折叠进既有内存操作数（`[mem+offset]`），使 `(Point PTR [bx]).y` = `8B 47 02`、win64 下
+  `(Point PTR [rbx]).y` = `66 8B 43 02`（与 ML64 14.52 逐字节相同）。补齐 TC-331 验证计划中
+  最后一项未落地内容。
+- **验证**：TDD 先红后绿；`test_lang_asm` 14890 项、新增 win64 Python 用例、Debug/Release
+  `ctest -E "^web_demo_smoke$"` 均 308/308 通过（3 项非 Windows E2E 跳过）；
+  `check_insn_tables.py`、`check_docs.py`、`gen_test_docs.py --check`、`doc_version.py --check`、
+  `gen_ai_index.py --check`、`format.py --check`、`check_context_budget.py` 全部通过。重生成
+  诊断文档（调用点 1497→1501，覆盖率 100%）。

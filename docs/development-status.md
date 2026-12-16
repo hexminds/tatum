@@ -1,17 +1,17 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.261
+version: 2.262
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-17
 category: overview
 source_of_truth: true
 ---
 
 # Current Development Status
 
-> **Snapshot date: 2026-12-15**. This file is a **snapshot of current state** and keeps only facts
+> **Snapshot date: 2026-12-17**. This file is a **snapshot of current state** and keeps only facts
 > that are still valid; it is rewritten in full after each batch completes.
 > The complete history lives in [`development-log.md`](./development-log.md) (append-only, **never
 > read whole**; locate with `grep -n '^## '`); for document navigation see
@@ -55,12 +55,13 @@ source_of_truth: true
   procedure model (TC-364), B6 segment models/object output (TC-365 / ADR-0236), Stage 4
   HLL/OPTION/SEH (TC-366 / ADR-0237), MASM CLI/typed data (TC-367), COFF64 `REL32_1..5` and
   `lea` RIP-relative (TC-368), and Phase P23 `matum` full-chain self-hosting support (M1–M4:
-  TC-369, TC-371, TC-372, TC-373).
+  TC-369, TC-371, TC-372, TC-373), P25-M2 MASM x64 audit and `(type PTR [reg]).field` (TC-379 / ADR-0239).
 - **Not started**: none; the EVEX/NF shapes of the `bt` family were confirmed not to exist
   (ADR-0189).
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-17 | TC-379 / ADR-0239 | P25-M2 audit (all named targets supported) + `(type PTR [mem]).field` token rewrite in `parse_operand`; win64 bytes ML64-identical (`66 8B 43 02`); diagnostics 1497→1501; Debug/Release ctest 308/308 |
 | 2026-12-16 | TC-378 | Added `iretw` (`FIXED.o16.CF`), `iretd` (`FIXED.o32.CF`), and `iretq` (`FIXED.m64.48CF`) to `tools/insns.dat`, regenerating `src/lang_insn_tables.h` (`1873` mnemonics, `4243` forms), `tools/nasm_unimplemented.dat`, and `src/lang_asm_reserved.h` (`459 missing`); added 16/32/64-bit unit tests (`tests/unit/test_lang_asm.c`) and `TestMasmSyntax.test_masm_win64_iretq` (`tests/unit_tests.py`); verified `check_insn_tables.py`, NASM/`iced-x86`, and Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 | 2026-12-15 | TC-377 | P24-M8 `rom8086` & P24 Windows close-out: verified all 14 `matum/tests/rom8086` cases pass under `tatum --syntax=nasm -f bin` + Bochs (`14/14 PASS`); added `test_rom8086_64k_bios` (`tests/unit_tests.py`), wrote cross-repo handoff `matum/.ai/inbox/TATUM-20261215-rom8086.md`, and marked P24 Windows complete in `docs/plan/roadmap.md` (`v0.174`, M7 deferred) |
 | 2026-12-15 | TC-376 | P24-M6 COFF64 COMDAT & large-frame SEH: implemented COMDAT `Selection` deduplication (`src/link/link_coff.c`, `NODUPLICATES` → `LK004`), moved PE `> 96` section check to emitted count `n` (`src/link/link_pe.c`), and added `UWOP_ALLOC_LARGE`, `.SAVEREG`, and `.SETFRAME` unwind codes (`src/lang_asm_internal.h`, `src/lang_asm_masm_proc.c`); regenerated `docs/diagnostics.md` (`1497/1497`); added `test_comdat()` and large-frame `PROC FRAME` E2E (`pe64_e2e.py`); verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
@@ -95,21 +96,18 @@ source_of_truth: true
   text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
 - **Language front ends**: the `lang` front end (lexer / parser / executor / assembler / disassembler)
   and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **568 codes with
-  1436/1436 call sites (100%) carrying a code**, a hard gate.
+  1501/1501 call sites (100%) carrying a code**, a hard gate.
 - **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`,
   `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d`
   delete, `t`/`x`).
 
 ## Next Steps (recommended order)
 
-1. **The form-level audit is formally closed (Accepted, 2026-12-03)**: after TC-283's form-level
-   audit was filled in batch by batch through TC-284…TC-288, TC-290, and TC-291, every real gap among
-   the 337 candidates is gone; final measurement is same **10784** / reject **86** / diff 20 /
-   nasm_fail 156. All remaining 86 are NASM lenient aliases (including 21 AMX 32-bit cases / BUG-054,
-   `pop cs`, and relaxed r64/r8/r16 source widths); each family has three-way evidence and the
-   conclusion is frozen in `docs/comparison/insn-form-gap-audit-2026-12.md` §1/§11 (status: Accepted)
-   and ADR-0123/0204/0206. **No open items; do not re-review or fill codes for these 86 cases again**;
-   filling AMX 32-bit codes would first require a new ADR overturning §4.2.
+1. **Form-level audit closed (Accepted, 2026-12-03)**: all real gaps among 337 candidates gone (final
+   same 10784 / reject 86 / diff 20 / nasm_fail 156); the 86 are NASM-lenient aliases with frozen
+   three-way evidence in `docs/comparison/insn-form-gap-audit-2026-12.md` §1/§11 and ADR-0123/0204/0206.
+   **No open items; do not re-review or fill codes for these 86** (filling AMX 32-bit needs a new ADR
+   overturning §4.2).
 2. **REX2 expansion**: rows for `add`, the seven `arith` mnemonics, `mov`, `jmp`/`call`, `push`/`pop`
    (including fs/gs segment registers), `test`/`imul`/`mul`/`div`/`idiv`, `mov cr/dr`, the eight
    unary/shift families, `push imm`, plus `lea` and the `shld`/`shrd`/`bt` families are marked `R2OK`;
@@ -166,8 +164,8 @@ source_of_truth: true
 | Executables | 4: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar` |
 | Unit tests | 31: `test_lang_asm` **14809**, `test_lang_disasm` **11175**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 264, `test_lang_parser` 251, `test_directives` 1564, `test_lang_exec` 146, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 3, `test_exec` 164, `test_link_coff` 27, `test_link_merge` 19, `test_link_pe` 77, `test_link_elf` 66, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` 107, and others (per-item definitions in `testing.md`) |
 | Python black box | `tatum` 455 cases, `tatum-dbg` 70 cases |
-| Diagnostic error codes | **568**; coverage **1436/1436 (100%)**, a hard gate; `error` cannot be suppressed |
-| Controlled docs / ID references / ADRs | 312 / 6401 / 234 (plus 1 template and 5 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
+| Diagnostic error codes | **568**; coverage **1501/1501 (100%)**, a hard gate; `error` cannot be suppressed |
+| Controlled docs / ID references / ADRs | 318 / 6500 / 239 (plus 1 template and 5 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
 | Requirements / risks | 103 FR + 8 NFR (all have rows in `traceability.md`); 9 RISK (7 active, 2 mitigated) |
 | Lexer differential corpus | 100 cases (`tests/lexer_diff/corpus.json`) |
 | Memory safety | ASan 3000 rounds with zero findings (`assemble=1970 disasm=1030`); UBSan trap and line-attribution modes never triggered; libFuzzer 20,000 rounds all green; no leak detection (Windows ASan has no LSan) |

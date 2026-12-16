@@ -1,17 +1,17 @@
 ---
 title: 当前开发状态
 doc_id: STATUS
-version: 2.261
+version: 2.262
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-17
 category: overview
 source_of_truth: true
 ---
 
 # 当前开发状态
 
-> **快照日期：2026-12-15**。本文件是**当前状态快照**，
+> **快照日期：2026-12-17**。本文件是**当前状态快照**，
 > 只保留仍然有效的事实；每完成一个批次后整体重写。
 > 完整历史见 [`development-log.md`](./development-log.md)（append-only，
 > **禁止整读**，用 `grep -n '^## '` 定位）；
@@ -53,13 +53,16 @@ source_of_truth: true
   32 位段基址 `LOC=13`（TC-325 / ADR-0230）、MASM 完整化 B1/B2（TC-326/TC-327 / ADR-0231）
   与 B3（TC-328）、B4 的嵌套 `DUP`（TC-329）、宽数据伪指令/浮点字面量（TC-330）、结构/类型（TC-331）、B5 过程模型（TC-364）、B6 段模型/目标文件输出（TC-365 / ADR-0236）、第四阶段 HLL/OPTION/SEH（TC-366 / ADR-0237）、
   MASM CLI 与类型名数据伪指令（TC-367）、COFF64 `REL32_1..5` 与 `lea` RIP 相对寻址（TC-368），
-  以及 P23 `matum` 全链路自举护航（M1–M4：TC-369、TC-371、TC-372、TC-373）。
+  以及 P23 `matum` 全链路自举护航（M1–M4：TC-369、TC-371、TC-372、TC-373）、
+  P25-M2 MASM x64 系统/内核审计（点名的指令与伪指令均已覆盖）及其发现的 `(type PTR [reg]).field` 缺口（TC-379 / ADR-0239）。
 - **未开工**：无；
   `bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
 | --- | --- | --- |
 | 2026-12-16 | TC-378 | 在 `tools/insns.dat` 新增 `iretw`（`FIXED.o16.CF`）、`iretd`（`FIXED.o32.CF`）与 `iretq`（`FIXED.m64.48CF`），重新生成 `src/lang_insn_tables.h`（`1873` 助记符、`4243` 形式）、`tools/nasm_unimplemented.dat` 与 `src/lang_asm_reserved.h`（`459 missing`）；在 `tests/unit/test_lang_asm.c` 补齐 16/32/64 位单测并在 `tests/unit_tests.py` 新增 `TestMasmSyntax.test_masm_win64_iretq`；验证 `check_insn_tables.py`、NASM/`iced-x86` 与 Debug/Release `ctest -E "^web_demo_smoke$"`（308/308） |
+| --- | --- | --- |
+| 2026-12-17 | TC-379 / ADR-0239 | P25-M2 MASM x64 系统/内核审计（点名指令与伪指令均已支持）及类型化指针成员访问缺口：在 `parse_operand`（`src/lang_asm_parse.c`）新增 `(type PTR [mem]).field` 记号改写，复用既有内存路径产出 `[mem+offset]`；16 位 `8B 47 02`、win64 `66 8B 43 02`（与 ML64 逐字节相同）。重生成 `docs/diagnostics.md`（调用点 1497→1501）；新增 C 与 Python 测试；Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 通过 |
 | --- | --- | --- |
 | 2026-12-15 | TC-377 | P24-M8 `rom8086` 与 P24 Windows 收口：实测 `matum/tests/rom8086` 全 14 例在 `tatum --syntax=nasm -f bin` + Bochs 下 `14/14 PASS`；在 `tests/unit_tests.py` 新增 `test_rom8086_64k_bios`，向 `matum/.ai/inbox/TATUM-20261215-rom8086.md` 发送跨仓交接单，并在 `docs/zh-Hans/plan/roadmap.md`（`v0.174`）将 P24 Windows 范围标为已完成（M7 暂缓） |
 | --- | --- | --- |
@@ -100,7 +103,7 @@ source_of_truth: true
   残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
 - **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）
   与 preproc（NASM 与 MASM 方言）双前端；
-  诊断 **568 个码、1436/1436 调用点 100% 带码**，是硬门禁。
+  诊断 **568 个码、1501/1501 调用点 100% 带码**，是硬门禁。
 - **产物**：`tatum`（批处理）、`tatum-dbg`（交互式前端：
   `A/D/O/B/W/Q/?`、`R/T/G/E/P/F/C/M/U`）、`tatum-link`（链接）
   与 `tatum-ar`（归档，`r` 创建/合并、`d` 删除、`t`/`x`）。
@@ -171,8 +174,8 @@ source_of_truth: true
 | 可执行产物 | 4 个：`tatum`、`tatum-dbg`、`tatum-link`、`tatum-ar` |
 | 单元测试 | 31 个：`test_lang_asm` **14809**、`test_lang_disasm` **11175**、`test_lang_obj` 713、`test_lang_omf` 201、`test_lang_pool` 2029、`test_lang_lexer` 264、`test_lang_parser` 251、`test_directives` 1564、`test_lang_exec` 146、`test_lineedit` 256、`test_theme` 162、`test_diag` 133、`test_config` 329、`test_console` 3、`test_exec` 164、`test_link_coff` 27、`test_link_merge` 19、`test_link_pe` 77、`test_link_elf` 66、`test_link_elf_dyn` 94、`test_link_macho` 107、`test_link_macho_dyn` 39、`test_link_omf` 601、`test_ar_lib` 107 等（逐项口径见 `testing.md`） |
 | Python 黑盒 | `tatum` 455 条、`tatum-dbg` 70 条 |
-| 诊断错误码 | **568** 个；覆盖率 **1436/1436（100%）**，硬门禁；`error` 不可抑制 |
-| 受控文档 / ID 引用 / ADR | 311 份 / 6393 处 / 233 条（另有 1 份模板、5 份摘要分卷） |
+| 诊断错误码 | **568** 个；覆盖率 **1501/1501（100%）**，硬门禁；`error` 不可抑制 |
+| 受控文档 / ID 引用 / ADR | 318 份 / 6500 处 / 239 条（另有 1 份模板、5 份摘要分卷） |
 | 需求 / 风险 | 103 FR + 8 NFR（全部在 `traceability.md` 有行）；9 条 RISK（7 活跃、2 已缓解） |
 | 词法差分语料 | 100 条（`tests/lexer_diff/corpus.json`） |
 | 内存安全 | ASan 3000 轮零发现（`assemble=1970 disasm=1030`）；UBSan 陷阱与行定位两模式零触发；libFuzzer 2 万轮全绿；无泄漏检测（Windows ASan 无 LSan） |

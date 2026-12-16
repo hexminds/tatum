@@ -3401,6 +3401,34 @@ class TestMasmSyntax(TatumTestCase):
         # Check exact opcode sequence cf 48 cf c3 is present in .obj.
         self.assertIn(bytes.fromhex("cf48cfc3"), raw)
 
+    def test_masm_typed_ptr_member_win64(self):
+        """TC-379 / ADR-0239: (type PTR [reg]).field emits ML64-identical bytes."""
+        assert BINARY is not None, "BINARY 未初始化"
+        src_text = (
+            "Point STRUCT\n"
+            "  x DW 1\n"
+            "  y DW 2\n"
+            "Point ENDS\n"
+            ".code\n"
+            "foo PROC\n"
+            "  mov ax, (Point PTR [rbx]).y\n"
+            "  ret\n"
+            "foo ENDP\n"
+            "END\n"
+        )
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "t.asm"
+            out = Path(d) / "t.obj"
+            src.write_text(src_text, encoding="utf-8", newline="\n")
+            proc = subprocess.run(
+                [BINARY, "--no-config", "--syntax=masm", "-f", "win64",
+                 "-o", str(out), str(src)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            raw = out.read_bytes()
+        # ML64 14.52: mov ax,(Point PTR [rbx]).y -> 66 8B 43 02 (word ptr [rbx+2]).
+        self.assertIn(bytes.fromhex("668b4302"), raw)
+
     def test_simplified_small_segments(self):
         # TC-307 / ADR-0218 D3：固定段序与 16 字节对齐基址。
         # 代码 21 字节 → _DATA 0x20 → CONST 0x30；.STACK/.DATA? 不占文件。
