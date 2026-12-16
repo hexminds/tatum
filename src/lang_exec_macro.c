@@ -55,7 +55,8 @@ void exec_trace(void *user) {
     }
     for (size_t i = ex->n_inc_stack; i > 0; i--) {
         const IncludeFrame *f = &ex->inc_stack[i - 1];
-        diag_note_c_at("EX058", f->file, f->line, f->col, "included from '%s'", f->file);
+        diag_note_c_at("EX058", f->file, f->line, f->col,
+                       f->is_import ? "imported from '%s'" : "included from '%s'", f->file);
     }
     /* ADR-0098：exec 借用 trace 槽期间也要输出 `%line` 的 `#def` 附注。 */
     lang_srdefs_trace();
@@ -75,6 +76,41 @@ bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n, LangTok *
     b.pool = ex->pool;
     for (size_t i = 0; i < n; i++) {
         const LangTok *t = &in[i];
+        if (t->kind == LANG_TOK_IDENT && i + 1 < n && in[i + 1].kind == LANG_TOK_SCOPE) {
+            /* Qualified `alias::NAME` reference (ADR-0241 D3.3): resolve an exported #const. */
+            if (i + 2 >= n || in[i + 2].kind != LANG_TOK_IDENT) {
+                tb_free(&b);
+                return exec_fail(ex, t->line, t->col, "EX063", "expected identifier after '::'");
+            }
+            if (i + 3 < n && in[i + 3].kind == LANG_TOK_SCOPE) {
+                tb_free(&b);
+                return exec_fail(ex, t->line, t->col, "EX063",
+                                 "transitive namespace access is not allowed");
+            }
+            const char *member = in[i + 2].text;
+            ImportMod *m = scope_lookup_alias(scope, t->text);
+            if (!m) {
+                tb_free(&b);
+                return exec_fail(ex, t->line, t->col, "EX063", "unknown namespace alias '%s'",
+                                 t->text);
+            }
+            const Binding *mb = module_find_const(m, member);
+            if (!mb) {
+                tb_free(&b);
+                return exec_fail(ex, t->line, t->col, "EX063", "unknown exported constant '%s::%s'",
+                                 t->text, member);
+            }
+            {
+                char tmp[32];
+                snprintf(tmp, sizeof tmp, "%lld", (long long)mb->val.i);
+                tb_push(&b, LANG_TOK_NUMBER, tmp, t->line, t->col);
+                if (changed) {
+                    *changed = true;
+                }
+            }
+            i += 2;
+            continue;
+        }
         if (t->kind != LANG_TOK_IDENT) {
             tb_push_clone(&b, t, t->line, t->col);
             continue;
@@ -108,6 +144,10 @@ bool subst_tokens(Exec *ex, Scope *scope, const LangTok *in, size_t n, LangTok *
             if (changed) {
                 *changed = true;
             }
+            break;
+        case LVAL_IMPORT:
+            /* An alias on its own is not a token substitute; keep the identifier. */
+            tb_push_clone(&b, t, t->line, t->col);
             break;
         case LVAL_STMT:
             tb_free(&b);
@@ -319,43 +359,49 @@ static bool validate_macro(Exec *ex, const LangStmt *def, MacroDef *out) {
 
 bool register_macro(Exec *ex, const LangStmt *def) {
     MacroDefNode *n = (MacroDefNode *)exec_xmalloc(sizeof *n);
+    MacroDefNode **head = ex->cur_mod ? &ex->cur_mod->macros : &ex->macros;
 
     n->d.name = def->u.macro_def.name;
     n->d.def = def;
     n->d.locals = NULL;
     n->d.n_locals = 0;
+    n->d.owner = ex->cur_mod;
+    n->d.home_scope = ex->cur_mod ? &ex->cur_mod->scope : &ex->global;
     if (!validate_macro(ex, def, &n->d)) {
         free(n);
         return false;
     }
-    n->next = ex->macros;
-    ex->macros = n;
+    n->next = *head;
+    *head = n;
     return true;
 }
 
 void register_expr(Exec *ex, const LangStmt *def) {
     ExprDefNode *n = (ExprDefNode *)exec_xmalloc(sizeof *n);
+    ExprDefNode **head = ex->cur_mod ? &ex->cur_mod->exprs : &ex->exprs;
 
     n->d.name = def->u.expr_def.name;
     n->d.def = def;
-    n->next = ex->exprs;
-    ex->exprs = n;
+    n->d.owner = ex->cur_mod;
+    n->d.home_scope = ex->cur_mod ? &ex->cur_mod->scope : &ex->global;
+    n->next = *head;
+    *head = n;
 }
 
 /* ================================================================
  * 宏调用
  * ================================================================ */
 
-bool macro_call_span(const LangTok *v, size_t n, size_t *close) {
+bool macro_call_span_at(const LangTok *v, size_t n, size_t open, size_t *close) {
     int depth = 0;
 
-    if (n < 3 || v[0].kind != LANG_TOK_IDENT) {
+    if (open >= n) {
         return false;
     }
-    if (v[1].kind != LANG_TOK_PUNCT || strcmp(v[1].text, "(") != 0) {
+    if (v[open].kind != LANG_TOK_PUNCT || strcmp(v[open].text, "(") != 0) {
         return false;
     }
-    for (size_t i = 1; i < n; i++) {
+    for (size_t i = open; i < n; i++) {
         if (v[i].kind != LANG_TOK_PUNCT) {
             continue;
         }
@@ -373,6 +419,13 @@ bool macro_call_span(const LangTok *v, size_t n, size_t *close) {
         }
     }
     return false;
+}
+
+bool macro_call_span(const LangTok *v, size_t n, size_t *close) {
+    if (n < 3 || v[0].kind != LANG_TOK_IDENT) {
+        return false;
+    }
+    return macro_call_span_at(v, n, 1, close);
 }
 
 /* 按顶层逗号切分 [v, v+n)。trailing 表示末尾存在多余逗号。 */
@@ -696,7 +749,7 @@ bool call_macro(Exec *ex, const MacroDef *m, Scope *caller, const LangTok *toks,
     }
 
     Scope frame;
-    scope_init(&frame, &ex->global);
+    scope_init(&frame, m->home_scope ? m->home_scope : &ex->global);
     bool ok = true;
     for (size_t i = 0; i < n_fixed && ok; i++) {
         ok = bind_macro_arg(ex, &frame, caller, &params[i], i < n_args ? args[i].v : NULL,
@@ -731,9 +784,12 @@ bool call_macro(Exec *ex, const MacroDef *m, Scope *caller, const LangTok *toks,
     ex->mctx = &ctx;
 
     int saved_loop = ex->loop_depth;
+    ImportMod *saved_mod = ex->cur_mod;
     Ctrl ctrl = CTRL_NORMAL;
     ex->loop_depth = 0;
+    ex->cur_mod = m->owner;
     ok = exec_block(ex, &def->u.macro_def.body, &frame, &ctrl);
+    ex->cur_mod = saved_mod;
     ex->loop_depth = saved_loop;
     ex->mctx = ctx.prev;
 

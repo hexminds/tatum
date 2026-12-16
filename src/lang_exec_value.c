@@ -26,6 +26,7 @@ static void lval_free(LVal *v) {
         break;
     case LVAL_NAME:
     case LVAL_LOCAL: /* text 借用池，不释放 */
+    case LVAL_IMPORT:
         break;
     case LVAL_STMT:
         if (v->stmt_owned) {
@@ -190,6 +191,44 @@ static bool scope_has_local(const Scope *s, const char *name) {
     return false;
 }
 
+/* 仅在本作用域内查找（不沿 parent 链），供别名冲突检测等使用。 */
+Binding *scope_find_local(Scope *s, const char *name) {
+    if (scope_has_local(s, name)) {
+        if (s->tab) {
+            const ScopeSlot *p = scope_tab_find(s, name);
+            return p ? &s->v[p->slot] : NULL;
+        }
+        for (size_t i = 0; i < s->n; i++) {
+            if (strcmp(s->v[i].name, name) == 0) {
+                return &s->v[i];
+            }
+        }
+        return NULL;
+    }
+    return NULL;
+}
+
+const Binding *scope_find_local_const(const Scope *s, const char *name) {
+    if (s->tab) {
+        const ScopeSlot *p = scope_tab_find(s, name);
+        return p ? &s->v[p->slot] : NULL;
+    }
+    for (size_t i = 0; i < s->n; i++) {
+        if (strcmp(s->v[i].name, name) == 0) {
+            return &s->v[i];
+        }
+    }
+    return NULL;
+}
+
+ImportMod *scope_lookup_alias(Scope *scope, const char *name) {
+    const Binding *b = scope_lookup(scope, name);
+    if (b && b->val.kind == LVAL_IMPORT) {
+        return b->val.import;
+    }
+    return NULL;
+}
+
 bool scope_define(Scope *s, const char *name, bool is_const, LVal val) {
     if (scope_has_local(s, name)) {
         return false;
@@ -252,8 +291,37 @@ void tb_free(TokBuf *b) {
  * 定义查找
  * ================================================================ */
 
+const MacroDef *module_find_macro(const ImportMod *m, const char *name) {
+    for (const MacroDefNode *n = m ? m->macros : NULL; n; n = n->next) {
+        if (strcmp(n->d.name, name) == 0) {
+            return &n->d;
+        }
+    }
+    return NULL;
+}
+
+const ExprDef *module_find_expr(const ImportMod *m, const char *name) {
+    for (const ExprDefNode *n = m ? m->exprs : NULL; n; n = n->next) {
+        if (strcmp(n->d.name, name) == 0) {
+            return &n->d;
+        }
+    }
+    return NULL;
+}
+
+const Binding *module_find_const(const ImportMod *m, const char *name) {
+    if (!m) {
+        return NULL;
+    }
+    const Binding *b = scope_find_local_const(&m->scope, name);
+    if (b && b->is_const && b->val.kind == LVAL_INT) {
+        return b;
+    }
+    return NULL;
+}
+
 const MacroDef *find_macro(const Exec *ex, const char *name) {
-    for (const MacroDefNode *n = ex->macros; n; n = n->next) {
+    for (const MacroDefNode *n = ex->cur_mod ? ex->cur_mod->macros : ex->macros; n; n = n->next) {
         if (strcmp(n->d.name, name) == 0) {
             return &n->d;
         }
@@ -262,7 +330,7 @@ const MacroDef *find_macro(const Exec *ex, const char *name) {
 }
 
 const ExprDef *find_expr(const Exec *ex, const char *name) {
-    for (const ExprDefNode *n = ex->exprs; n; n = n->next) {
+    for (const ExprDefNode *n = ex->cur_mod ? ex->cur_mod->exprs : ex->exprs; n; n = n->next) {
         if (strcmp(n->d.name, name) == 0) {
             return &n->d;
         }

@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.267
+version: 2.268
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -27,33 +27,25 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P27-M1a complete (`TC-384` / `ADR-0241`) — modern `lang` frontend `#include` & `-M` (P26-M1 complete; P25 complete; P24 Windows complete, M7 deferred)
+## Current Phase: P27-M1b complete (`TC-385` / `ADR-0241`) — modern `lang` frontend `#import` & `::` namespaces (P26-M1 complete; P25 complete; P24 Windows complete, M7 deferred)
 
-- **Completed**: P8 instruction-table infrastructure; P9/P10 object files (elf64 / win64 / macho64 /
-  elf32 / win32 / macho32); P12 disassembler (legacy / VEX / EVEX batches); P13 language alignment
-  decision batch; P15 interactive front end `tatum-dbg`; P18 execution and debugging commands; P19
-  instruction coverage audit; P20 instruction coverage (including AMX, Key Locker, SHA512/SM3/SM4,
-  RAO-INT, future ISA); linker `tatum-link` first PE32+ batch (TC-308 / ADR-0219), ELF64 static and
-  glibc dynamic (TC-309 / ADR-0220), Mach-O 64 static and libSystem dynamic (TC-310 / ADR-0221), the
-  three 32-bit formats PE32/ELF32/Mach-O 32 (TC-311 / ADR-0222), 16-bit DOS OMF → MZ EXE/`.COM`
-  (TC-312 / ADR-0223) plus Microsoft Library on-demand pulls (TC-318), the 32-bit OMF writer (TC-319 /
-  ADR-0224), the P21/P20 coverage and splitting batches (TC-230…TC-288),
-  the OMF archiver `tatum-ar` (TC-321 / ADR-0226) with incremental
-  operations (TC-322 / ADR-0227), charter capability-table calibration (TC-323 / ADR-0228), OMF far
-  pointers `LOC=11`/`LOC=3` (TC-324 / ADR-0229), 32-bit segment base `LOC=13` (TC-325 / ADR-0230),
-  MASM completion B1/B2 (TC-326/TC-327 / ADR-0231) and B3 (TC-328), B4 nested `DUP` (TC-329),
-  wide-data directives and float literals (TC-330), structures/types (TC-331), and the B5
-  procedure model (TC-364), B6 segment models/object output (TC-365 / ADR-0236), Stage 4
-  HLL/OPTION/SEH (TC-366 / ADR-0237), MASM CLI/typed data (TC-367), COFF64 `REL32_1..5` and
-  `lea` RIP-relative (TC-368), and Phase P23 `matum` full-chain self-hosting support (M1–M4:
-  TC-369, TC-371, TC-372, TC-373), P25-M2 MASM x64 audit and `(type PTR [reg]).field` (TC-379 / ADR-0239),
-  P25-M3 linker stress coverage (TC-380), P25-M1 downstream regression + site sync (TC-381), and
-  P26-M1 bare-metal ELF kernel linking: width overflow guard + `--lma-base` VMA/LMA split (TC-382 / ADR-0240).
-- **Not started**: P26-M2 (light linker script / custom section order, trigger ADR-0240 §5); the
-  EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
+- **Completed**: P8 instruction-table infrastructure; P9/P10 object files (`elf64`/`win64`/
+  `macho64`/`elf32`/`win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`;
+  P18 execution/debugging; P19/P20 coverage/audit; P23 `matum` self-hosting (TC-369, TC-371–373);
+  P24 Windows (TC-374, TC-376, TC-377; M7 deferred); P25 (TC-379–TC-381); P26-M1 bare-metal ELF
+  kernel linking (TC-382 / ADR-0240); P27-M1a `lang` `#include` + file attribution + `-M`
+  (TC-384 / ADR-0241); P27-M1b `lang` `#import` + `::` static namespaces (TC-385 / ADR-0241).
+  Also landed: `tatum-link` and `tatum-ar` (TC-321/TC-322 / ADR-0226/0227), MASM B1–B6
+  (TC-326–TC-330, TC-364–TC-368 / ADR-0231/0236/0237), OMF formats/linker (ADR-0223/0224/0225),
+  and coverage/splitting batches TC-230…TC-288.
+- **Not started**: P26-M2 (light linker script / custom section order, trigger ADR-0240 §5); P27-M2–M5
+  (`LangIrStmt` macro expansion chains, `reg`/`mem`/`imm` operand categories, optional `#ident`,
+  single-definition tables + in-memory pipeline); the EVEX/NF shapes of the `bt` family were confirmed
+  not to exist (ADR-0189).
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-17 | TC-385 / ADR-0241 | P27-M1b `lang` `#import "<path>" [as alias]` (idempotent canonical cache, `EX059`–`EX063`, `home_scope` closure) + `SCOPE` `::` token/DFA; `test_lang_lexer` 330, `test_lang_parser` 322, `TestLangImportNamespaces` 5/5; 578 codes / 1543/1543; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-384 / ADR-0241 | P27-M1a `lang` frontend `#include "<path>"` (AST-level inclusion, `-I` search, `--max-include` / `EX057`, child-file `LangIrStmt.file` attribution in `lang_asm`/`-l`, `EX058` include trace) and `--frontend=lang -M` Makefile dependency output; `test_lang_parser` 271, `test_lang_exec` 150, `TestLangIncludeAndDeps` 6/6; diagnostics 572 codes / 1515/1515; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-382 / ADR-0240 | P26-M1 bare-metal ELF kernel linking: `--image-base`/`--lma-base` width overflow guard (`LK008`), `--lma-base` VMA/LMA split for static ELF (`PT_LOAD p_paddr = lma_base + offset`), high-half base regression lock; `test_link_elf` 117/117, `elf64_e2e` structural all-host PASS; diagnostics 1501→1506; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-381 | P25-M1 downstream regression + site sync (L0): Release rebuilt, `matum` 326/326, L1/L2 fixed point, SDK-free link, site deployed |
@@ -92,8 +84,8 @@ source_of_truth: true
   VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual
   text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
 - **Language front ends**: the `lang` front end (lexer / parser / executor / assembler / disassembler)
-  and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **568 codes with
-  1506/1506 call sites (100%) carrying a code**, a hard gate.
+  and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **578 codes with
+  1543/1543 call sites (100%) carrying a code**, a hard gate.
 - **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`,
   `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d`
   delete, `t`/`x`).
@@ -149,7 +141,7 @@ source_of_truth: true
 | Test-environment dependencies | **Linux (Ubuntu 26.04.1 / GCC 15.2.0, measured 2026-12-05)**: Debug/Release full builds have zero errors and CTest is **288/288** in each; 9 NASM/iced cross-checks previously SKIPped for missing dependencies and all Passed once the NASM path/source and iced-x86 were supplied; `lexer_dfa_diff` SKIPs 77 because the user's PATH has no Node (Passed with Node), while `unit_python` / `insn_tables_gen` all Passed. **Windows**: Node v22.23.4 is installed and `lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` all recently **Passed** (SKIP 77 is only the no-Node fallback and did not trigger here); `lexer_diff/corpus.json` containing no `\r` is the intended contract of `diff_lexer_dfa.py` (LF enforced by `.gitattributes`, CRLF normalized before comparison), not a gap. The website demo's 10 interactive examples are now auto-regressed by the CTest `web_demo_smoke` (SKIP 77 when Node < 22 or no browser), so there are no genuine manual items left | Fully automated (SKIP 77 when dependencies are missing) |
 | File hygiene | On 2026-12-03, trailing newlines were added to 12 tracked text files (the 4 trailing spaces at the end of `script.js` were stripped as well); 3 are intentionally left alone: `tests/fuzz/corpus/disasm-evex.bin` (binary corpus governed by a byte contract), `docs/adr/0159-amx.md`, and `.ai/sessions/archive/2026-11/SESSION-20261121-02.md` (frozen history; adding a newline would trigger a meaningless version bump). Other clones still on CRLF just need one fresh checkout | Closed |
 
-## Key Numbers (2026-12-11, all values measured by command)
+## Key Numbers (2026-12-17, all values measured by command)
 
 | Metric | Value |
 | --- | --- |
@@ -157,12 +149,12 @@ source_of_truth: true
 | Operand type words / encoding specs | 101 / 13 kinds (VEX, EVEX, SSE, FIXED, X87, GPR, BR, FAR, MOFFS, ENTER, 3DNOW, XOP, REX2) |
 | CTest | **309** registered; Debug/Release `ctest -E "^web_demo_smoke$"` 308/308; `elf32_e2e` and `macho64_e2e` SKIP as 77 on Windows (`elf64_e2e` runs its structural and CLI checks on all hosts); `masm_pp_e2e` is new in TC-328; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
 | Executables | 4: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar` |
-| Unit tests | 31: `test_lang_asm` **14890**, `test_lang_disasm` **11175**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 311, `test_lang_parser` 271, `test_directives` 1564, `test_lang_exec` 150, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 3, `test_exec` 164, `test_link_coff` 43, `test_link_merge` 19, `test_link_pe` 155, `test_link_elf` 117, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` 111, and others (per-item definitions in `testing.md`) |
-| Python black box | `tatum` 461 cases, `tatum-dbg` 70 cases |
-| Diagnostic error codes | **572**; coverage **1515/1515 (100%)**, a hard gate; `error` cannot be suppressed |
-| Controlled docs / ID references / ADRs | 320 / 6545 / 241 (plus 1 template and 5 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
+| Unit tests | 31: `test_lang_asm` **14890**, `test_lang_disasm` **11175**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 330, `test_lang_parser` 322, `test_directives` 1564, `test_lang_exec` 150, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 3, `test_exec` 164, `test_link_coff` 43, `test_link_merge` 19, `test_link_pe` 155, `test_link_elf` 117, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` 111, and others (per-item definitions in `testing.md`) |
+| Python black box | `tatum` 479 cases, `tatum-dbg` 70 cases |
+| Diagnostic error codes | **578**; coverage **1543/1543 (100%)**, a hard gate; `error` cannot be suppressed |
+| Controlled docs / ID references / ADRs | 320 / 6539 / 241 (plus 1 template and 5 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
 | Requirements / risks | 103 FR + 8 NFR (all have rows in `traceability.md`); 9 RISK (7 active, 2 mitigated) |
-| Lexer differential corpus | 100 cases (`tests/lexer_diff/corpus.json`) |
+| Lexer differential corpus | 107 cases (`tests/lexer_diff/corpus.json`) |
 | Memory safety | ASan 3000 rounds with zero findings (`assemble=1970 disasm=1030`); UBSan trap and line-attribution modes never triggered; libFuzzer 20,000 rounds all green; no leak detection (Windows ASan has no LSan) |
 | Memory stress | Floor 9.7 MB; source text ×19; 9.9 MB within the `%rep` ceiling; disassembly ×2 |
 | Disassembler throughput | `roundtrip` 4.7 MB/s, `known-repeat` 7.2, `random` 3.4, `prefix-dense` 13.1 (median of 5 Release runs; baselines only, no targets) |

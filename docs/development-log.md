@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.456
+version: 0.457
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -7946,3 +7946,32 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   tests (`TestLangIncludeAndDeps` in `tests/unit_tests.py`), updated `golden_lang_cli_dependencies`
   for `ADR-0241 D2`; diagnostics 568 → **572** codes (`1515/1515`, 100%).
 - **Verification**: Debug/Release `ctest -E "^web_demo_smoke$"` 308/308; all repository gates pass.
+
+## 2026-12-17 P27-M1b: `lang` frontend `#import` modules, `::` static namespaces, and `SCOPE` token (TC-385 / ADR-0241)
+
+- **Change**: added `LANG_TOK_SCOPE` (`::`) to `src/lang_lexer.h`/`src/lang_lexer.c`,
+  `tools/lexer-dfa.json` (`COLON` state + `colon` class) and `tools/gen_lexer_dfa.py`, then
+  regenerated `docs/web/js/lexer-dfa.js`, `tests/lexer_diff/corpus.json` (105 → **107** cases),
+  `docs/img/lexer-dfa.svg`, and the `docs/syntax-v0.1.md` §2.5 AUTOGEN block.
+- **Parser/AST**: added `LANG_STMT_IMPORT` (`{path, alias}`), `LANG_EXPR_SCOPE`, and qualified
+  `LANG_EXPR_CALL` (`ns`/`chained`) in `src/lang_ast.*`; `parse_import` accepts only a
+  double-quoted path (`PA024`) and optional `as <ident>` (`PA025`); `parse_atom` parses
+  `alias::NAME` and `alias::macro(...)`.
+- **Execution**: `src/lang_exec*.c` added `ImportMod` isolated module scopes, canonical-path
+  idempotent cache (`\`→`/`, `.`/`..` collapse, `_fullpath`/`realpath`, `_WIN32` lowercase),
+  active-import cycle detection (`EX060`), filename-stem default alias (`EX059`),
+  declaration-only guardrail (`EX061`, `extern`/`type`/`equ` only), same-scope alias collisions
+  (`EX062`), top-scope non-transitive exports (`#const`/`#expr`/`#macro`, `EX063`), and
+  `home_scope` lexical closure for imported `#macro`/`#expr`; `-M` records imported paths; slice
+  aliasing now also requires `ex->n_imports == 0`.
+- **Diagnostics**: added `PA025`, `EX059`–`EX063` in `src/diag_codes.def` and regenerated
+  `src/diag_codes_table.h` / `docs/diagnostics.md`: 572 → **578** codes, coverage
+  1515/1515 → **1543/1543 (100%)**.
+- **Tests**: red phase `test_lang_lexer` 13/330 checks failed, `test_lang_parser` failed at
+  `imp.n == 1` then aborted, `TestLangImportNamespaces` 5 tests failed (12 assertion failures,
+  `PA022: unknown directive 'import'`); green phase `test_lang_lexer` 311 → **330**,
+  `test_lang_parser` 271 → **322**, `test_lang_exec` **150**, `TestLangImportNamespaces` **5/5**,
+  `unit_tests.py` 474 → **479**.
+- **Verification**: `check_lexer_dfa.py` OK, `gen_diag_codes.py --check` OK, Debug/Release
+  `ctest -E "^web_demo_smoke$"` 308/308, all repository gates pass; serial MSBuild `-j 1` needed
+  after parallel linking corrupted `tatum_core.lib` (`LNK1235`).

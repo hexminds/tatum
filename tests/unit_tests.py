@@ -4688,6 +4688,254 @@ class TestLangIncludeAndDeps(unittest.TestCase):
             self.assertIn("CL008", proc3.stderr)
 
 
+class TestLangImportNamespaces(unittest.TestCase):
+    """P27-M1b (ADR-0241 D3 / TC-385): #import + :: namespaces."""
+
+    def _run(self, cwd: str, *args: str):
+        return subprocess.run(
+            [BINARY, "--no-config", "--frontend=lang", *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+
+    def _write(self, base: Path, rel: str, text: str) -> Path:
+        p = base / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8", newline="\n")
+        return p
+
+    def _build(self, d: str, main_f: Path, *extra: str):
+        out = Path(d) / "out.bin"
+        proc = self._run(d, "-f", "bin", "-o", str(out), *extra, str(main_f))
+        return proc, (out.read_bytes() if out.exists() else b"")
+
+    def test_import_exports_expr_macro_and_closure(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            self._write(base, "lib/sub.tasm", "#const SUBVAL = 0x07\n")
+            self._write(
+                base,
+                "lib/os.tasm",
+                "#const MAGIC = 0x2A\n"
+                "#var hidden = 99\n"
+                "#expr twice(v: value) = v * 2\n"
+                "#import \"sub.tasm\" as sub\n"
+                "#macro emit_pair(v) {\n"
+                "    db v, MAGIC\n"
+                "}\n"
+                "#macro emit_sub() {\n"
+                "    db sub::SUBVAL\n"
+                "}\n",
+            )
+            self._write(
+                base,
+                "main.tasm",
+                "bits 64\n"
+                "#import \"lib/os.tasm\" as os\n"
+                "#const doubled = os::twice(3)\n"
+                "db os::MAGIC\n"
+                "db doubled\n"
+                "os::emit_pair(1)\n"
+                "os::emit_sub()\n",
+            )
+            proc, data = self._build(d, base / "main.tasm")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(data, bytes([0x2A, 0x06, 0x01, 0x2A, 0x07]))
+
+            # Default alias comes from the filename stem.
+            self._write(base, "defs.tasm", "#const VAL = 0x2A\n")
+            self._write(base, "defmain.tasm", "#import \"defs.tasm\"\ndb defs::VAL\n")
+            proc2, data2 = self._build(d, base / "defmain.tasm")
+            self.assertEqual(proc2.returncode, 0, proc2.stderr)
+            self.assertEqual(data2, bytes([0x2A]))
+
+            # -I search directory works for #import too.
+            self._write(base, "inc/ext.tasm", "#const EXT = 0x55\n")
+            self._write(base, "incmain.tasm", "#import \"ext.tasm\"\ndb ext::EXT\n")
+            proc3, data3 = self._build(d, base / "incmain.tasm", "-I", str(base / "inc"))
+            self.assertEqual(proc3.returncode, 0, proc3.stderr)
+            self.assertEqual(data3, bytes([0x55]))
+
+    def test_import_idempotent_and_dependencies(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            self._write(base, "decl.tasm", "COUNT equ 3\n#const K = 5\n")
+            main_f = self._write(
+                base,
+                "app.tasm",
+                "#import \"decl.tasm\" as d\n"
+                "#import \"decl.tasm\" as d\n"
+                "#import \"decl.tasm\" as d2\n"
+                "db d::K\n",
+            )
+            # -M lists the import dependency once (deduplicated by exact path).
+            proc = self._run(d, "-M", str(main_f))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertTrue(proc.stdout.startswith("app.o: "), proc.stdout)
+            self.assertEqual(proc.stdout.count("decl.tasm"), 1, proc.stdout)
+
+            # Re-import is a no-op: declarative statement emitted only once.
+            proc2 = self._run(d, "--syntax=nasm", "--emit-asm", str(main_f))
+            self.assertEqual(proc2.returncode, 0, proc2.stderr)
+            self.assertEqual(proc2.stdout.count("COUNT equ 3"), 1, proc2.stdout)
+
+            proc3, data = self._build(d, main_f, "--syntax=nasm")
+            self.assertEqual(proc3.returncode, 0, proc3.stderr)
+            self.assertEqual(data, bytes([5]))
+
+    def test_import_declarative_guardrail(self):
+        disallowed = {
+            "insn": "nop\n",
+            "data": "db 1\n",
+            "section": "section .text\n",
+            "label": "foo:\n",
+            "global": "global foo\n",
+            "org": "org 0\n",
+            "through_include": "#include \"emit.tasm\"\n",
+        }
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            self._write(base, "emit.tasm", "nop\n")
+            for name, body in disallowed.items():
+                with self.subTest(case=name):
+                    self._write(base, f"bad_{name}.tasm", body)
+                    main_f = self._write(
+                        base, f"main_{name}.tasm",
+                        f"bits 64\n#import \"bad_{name}.tasm\" as b\nnop\n")
+                    proc, _ = self._build(d, main_f)
+                    self.assertEqual(proc.returncode, 1, name)
+                    self.assertIn("EX061", proc.stderr, name)
+
+            # Allowed declarative statements enter IR once and can be used later.
+            self._write(
+                base, "ok.tasm",
+                "extern ext_sym\n"
+                "type ext_sym function\n"
+                "COUNT equ 7\n")
+            main_ok = self._write(
+                base, "main_ok.tasm",
+                "bits 64\n#import \"ok.tasm\" as ok\nnop\ndb COUNT\n")
+            proc = self._run(d, "--syntax=nasm", "--emit-asm", str(main_ok))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout.count("extern ext_sym"), 1, proc.stdout)
+            self.assertEqual(proc.stdout.count("type ext_sym function"), 1, proc.stdout)
+            self.assertEqual(proc.stdout.count("COUNT equ 7"), 1, proc.stdout)
+
+            self._write(base, "equ_only.tasm", "COUNT equ 7\n")
+            main_equ = self._write(
+                base, "main_equ.tasm",
+                "bits 64\n#import \"equ_only.tasm\" as eq\ndb COUNT\n")
+            proc, data = self._build(d, main_equ, "--syntax=nasm")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(data, bytes([7]))
+
+    def test_import_error_diagnostics(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            out = Path(d) / "out.bin"
+
+            # Missing file / empty path -> EX056.
+            miss = self._write(base, "m1.tasm", "#import \"nope_missing.tasm\"\n")
+            p = self._run(d, "-f", "bin", "-o", str(out), str(miss))
+            self.assertEqual(p.returncode, 1)
+            self.assertIn("EX056", p.stderr)
+
+            empty = self._write(base, "m2.tasm", "#import \"\"\n")
+            p = self._run(d, "-f", "bin", "-o", str(out), str(empty))
+            self.assertEqual(p.returncode, 1)
+            self.assertIn("EX056", p.stderr)
+
+            # Invalid default alias stem -> EX059.
+            self._write(base, "bad-name.tasm", "#const X = 1\n")
+            badstem = self._write(base, "m3.tasm", "#import \"bad-name.tasm\"\n")
+            p = self._run(d, "-f", "bin", "-o", str(out), str(badstem))
+            self.assertEqual(p.returncode, 1)
+            self.assertIn("EX059", p.stderr)
+
+            # Direct and indirect cycles -> EX060 + EX058 trace.
+            self._write(base, "self.tasm", "#import \"self.tasm\" as s\n")
+            selfcycle = self._write(base, "m4.tasm", "#import \"self.tasm\" as s\n")
+            p = self._run(d, "-f", "bin", "-o", str(out), str(selfcycle))
+            self.assertEqual(p.returncode, 1)
+            self.assertIn("EX060", p.stderr)
+
+            self._write(base, "ca.tasm", "#import \"cb.tasm\" as b\n")
+            self._write(base, "cb.tasm", "#import \"ca.tasm\" as a\n")
+            cycle = self._write(base, "m5.tasm", "#import \"ca.tasm\" as a\n")
+            p = self._run(d, "-f", "bin", "-o", str(out), str(cycle))
+            self.assertEqual(p.returncode, 1)
+            self.assertIn("EX060", p.stderr)
+            self.assertIn("EX058", p.stderr)
+            self.assertIn("imported from", p.stderr)
+
+            # Parser errors for malformed #import.
+            bad_syntax = self._write(base, "m6.tasm", "#import \"x.tasm\" as\n")
+            p = self._run(d, "-f", "bin", "-o", str(out), str(bad_syntax))
+            self.assertEqual(p.returncode, 1)
+            self.assertIn("PA025", p.stderr)
+
+            bad_path = self._write(base, "m7.tasm", "#import x.tasm\n")
+            p = self._run(d, "-f", "bin", "-o", str(out), str(bad_path))
+            self.assertEqual(p.returncode, 1)
+            self.assertIn("PA024", p.stderr)
+
+    def test_import_collisions_scope_and_unknown_members(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            self._write(base, "lib.tasm", "#const X = 1\n#var hidden = 2\n")
+            self._write(base, "other.tasm", "#const Y = 3\n")
+            self._write(base, "wraps.tasm", "#import \"lib.tasm\" as inner\n")
+
+            def fail_case(name: str, src: str, code: str):
+                f = self._write(base, name, src)
+                p = self._run(d, "-f", "bin", "-o", str(Path(d) / "o.bin"), str(f))
+                self.assertEqual(p.returncode, 1, name)
+                self.assertIn(code, p.stderr, name)
+
+            # Alias collides with #const / existing alias (EX062).
+            fail_case("c1.tasm",
+                      "#const a = 1\n#import \"lib.tasm\" as a\ndb a\n", "EX062")
+            fail_case("c2.tasm",
+                      "#import \"lib.tasm\" as a\n#import \"other.tasm\" as a\ndb a::X\n", "EX062")
+
+            # Inner block may shadow an outer alias.
+            ok_shadow = self._write(
+                base, "s1.tasm",
+                "#import \"lib.tasm\" as a\n"
+                "#if (1) {\n"
+                "    #import \"other.tasm\" as a\n"
+                "    db a::Y\n"
+                "}\n"
+                "db a::X\n")
+            p = self._run(d, "-f", "bin", "-o", str(Path(d) / "s1.bin"), str(ok_shadow))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertEqual((Path(d) / "s1.bin").read_bytes(), bytes([3, 1]))
+
+            # Block-scoped alias is not visible outside its block (EX063).
+            fail_case("s2.tasm",
+                      "bits 64\n#if (1) {\n    #import \"lib.tasm\" as a\n}\ndb a::X\n",
+                      "EX063")
+
+            # Unknown alias / unknown member / #var private / transitive access.
+            fail_case("u1.tasm", "#import \"lib.tasm\" as a\ndb nope::X\n", "EX063")
+            fail_case("u2.tasm", "#import \"lib.tasm\" as a\ndb a::MISSING\n", "EX063")
+            fail_case("u3.tasm", "#import \"lib.tasm\" as a\ndb a::hidden\n", "EX063")
+            fail_case("u4.tasm", "#import \"wraps.tasm\" as w\ndb w::inner::X\n", "EX063")
+
+            # Qualified #expr call with unknown member / transitive call.
+            fail_case("u5.tasm", "#import \"lib.tasm\" as a\n#const v = a::no_such()\n", "EX063")
+
+            # Imported macro invoked by importer may emit instructions (guardrail off).
+            self._write(base, "gen.tasm", "#macro two_nops() {\n    nop\n    nop\n}\n")
+            gm = self._write(base, "gm.tasm", "#import \"gen.tasm\" as g\ng::two_nops()\n")
+            p = self._run(d, "-f", "bin", "-o", str(Path(d) / "gm.bin"), str(gm))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertEqual((Path(d) / "gm.bin").read_bytes(), bytes([0x90, 0x90]))
+
+
 INLINE_TEST_CLASSES = [
     TestDefine,
     TestMacro,
@@ -4715,6 +4963,7 @@ INLINE_TEST_CLASSES = [
     TestReportCommand,
     TestColorTheme,
     TestLangIncludeAndDeps,
+    TestLangImportNamespaces,
 ]
 
 

@@ -29,7 +29,8 @@ typedef enum {
     LANG_EXPR_WRT,     /* NASM 后缀修饰 expr wrt ..gotpc（仅汇编层构造） */
     LANG_EXPR_UNARY,   /* 一元 + - ~ ! */
     LANG_EXPR_BINARY,  /* 二元运算，u.binary.op 保存运算符原文 */
-    LANG_EXPR_MEMBER   /* MASM 后缀 base.field（ADR-0231 B4） */
+    LANG_EXPR_MEMBER,  /* MASM 后缀 base.field（ADR-0231 B4） */
+    LANG_EXPR_SCOPE    /* alias::NAME 命名空间成员（ADR-0241 D3.3） */
 } LangExprKind;
 
 struct LangExpr {
@@ -39,9 +40,11 @@ struct LangExpr {
     union {
         const char *text; /* NUMBER / FLOAT / STRING / IDENT（借用池） */
         struct {
+            const char *ns; /* NULL = 非限定；否则为 #import 别名 */
             const char *name;
             LangExpr **args;
             size_t n_args;
+            bool chained; /* a::b::c 传递访问：求值期报 EX063 */
         } call;
         struct {
             const char *special; /* 特殊符号名（借用记号池） */
@@ -60,6 +63,11 @@ struct LangExpr {
             LangExpr *base;    /* 成员归属：变量或类型名 */
             const char *field; /* 字段名（借用池） */
         } member;
+        struct {
+            const char *ns;   /* 别名；chained 时可为首个别名 */
+            const char *name; /* 成员名 */
+            bool chained;     /* 出现多于一段 ::：求值期报 EX063 */
+        } scope;
     } u;
 };
 
@@ -82,6 +90,7 @@ typedef enum {
     LANG_STMT_CONTINUE,  /* #continue */
     LANG_STMT_RETURN,    /* #return（不带值） */
     LANG_STMT_INCLUDE,   /* #include "path" (ADR-0241 D1) */
+    LANG_STMT_IMPORT,    /* #import "path" [as alias] (ADR-0241 D3.1) */
     LANG_STMT_RAW        /* 普通语句：记号序列 */
 } LangStmtKind;
 
@@ -179,6 +188,10 @@ struct LangStmt {
         struct {              /* INCLUDE (ADR-0241 D1) */
             const char *path; /* raw double-quoted token text, interned in LangPool */
         } include;
+        struct {               /* IMPORT (ADR-0241 D3.1) */
+            const char *path;  /* raw double-quoted token text, interned in LangPool */
+            const char *alias; /* interned alias identifier, or NULL for default stem */
+        } import;
         struct { /* RAW */
             LangTok *v;
             size_t n;

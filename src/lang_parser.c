@@ -324,8 +324,47 @@ static bool parse_atom(Parser *p, LangExpr **out) {
     }
 
     if (t->kind == LANG_TOK_IDENT) {
+        if (peek(p, 1)->kind == LANG_TOK_SCOPE) {
+            /* alias::NAME / alias::f(args) (ADR-0241 D3.3) */
+            const LangTok *member = peek(p, 2);
+            if (member->kind != LANG_TOK_IDENT) {
+                return fail(p, member, "PA002", "expected identifier after '::'");
+            }
+            const char *ns = t->text;
+            const char *name = member->text;
+            p->i += 3;
+            bool chained = false;
+            while (cur(p)->kind == LANG_TOK_SCOPE) {
+                const LangTok *next = peek(p, 1);
+                if (next->kind != LANG_TOK_IDENT) {
+                    return fail(p, next, "PA002", "expected identifier after '::'");
+                }
+                chained = true;
+                p->i += 2;
+            }
+            if (is_punct(cur(p), "(")) {
+                LangExpr *e = new_expr(LANG_EXPR_CALL, t->line, t->col);
+                e->u.call.ns = ns;
+                e->u.call.name = name;
+                e->u.call.chained = chained;
+                p->i++; /* '(' */
+                if (!parse_call_args(p, &e->u.call.args, &e->u.call.n_args)) {
+                    lang_expr_free(e);
+                    return false;
+                }
+                *out = e;
+                return true;
+            }
+            LangExpr *e = new_expr(LANG_EXPR_SCOPE, t->line, t->col);
+            e->u.scope.ns = ns;
+            e->u.scope.name = name;
+            e->u.scope.chained = chained;
+            *out = e;
+            return true;
+        }
         if (is_punct(peek(p, 1), "(")) {
             LangExpr *e = new_expr(LANG_EXPR_CALL, t->line, t->col);
+            e->u.call.ns = NULL;
             e->u.call.name = t->text;
             p->i += 2; /* 标识符与 '(' */
             if (!parse_call_args(p, &e->u.call.args, &e->u.call.n_args)) {
@@ -1056,6 +1095,39 @@ static LangStmt *parse_include(Parser *p, const LangTok *kw) {
     return s;
 }
 
+/* #import "<path>" [as <alias>] (ADR-0241 D3.1): double-quoted path only. */
+static LangStmt *parse_import(Parser *p, const LangTok *kw) {
+    const LangTok *path = cur(p);
+    if (path->kind != LANG_TOK_STRING || !path->text || path->text[0] != '"') {
+        fail(p, path, "PA024", "expected double-quoted path string after '#import'");
+        return NULL;
+    }
+    p->i++;
+    const char *alias = NULL;
+    if (!at_stmt_end(p)) {
+        if (!is_ident(cur(p), "as")) {
+            fail(p, cur(p), "PA025", "unexpected token '%s' after '#import' path", cur(p)->text);
+            return NULL;
+        }
+        p->i++;
+        const LangTok *alias_tok = cur(p);
+        if (alias_tok->kind != LANG_TOK_IDENT) {
+            fail(p, alias_tok, "PA025", "expected identifier after '#import ... as'");
+            return NULL;
+        }
+        alias = alias_tok->text;
+        p->i++;
+        if (!at_stmt_end(p)) {
+            fail(p, cur(p), "PA025", "unexpected token '%s' after '#import' alias", cur(p)->text);
+            return NULL;
+        }
+    }
+    LangStmt *s = new_stmt(LANG_STMT_IMPORT, kw->line, kw->col);
+    s->u.import.path = path->text;
+    s->u.import.alias = alias;
+    return s;
+}
+
 static bool parse_meta_stmt(Parser *p, LangStmt **out) {
     const LangTok *meta = cur(p);
     const LangTok *kw;
@@ -1094,6 +1166,8 @@ static bool parse_meta_stmt(Parser *p, LangStmt **out) {
         s = parse_simple(p, kw, LANG_STMT_RETURN);
     } else if (!strcmp(kw->text, "include")) {
         s = parse_include(p, kw);
+    } else if (!strcmp(kw->text, "import")) {
+        s = parse_import(p, kw);
     } else {
         return fail(p, kw, "PA022", "unknown directive '%s'", kw->text);
     }

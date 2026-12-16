@@ -21,7 +21,8 @@
  *   - 语句边界：() 与 [] 共用一个深度计数器 d；d==0 时换行产生
  *     LANG_TOK_NEWLINE（() 与 [] 内换行不产生）；; 产生 LANG_TOK_SEMI；
  *     {} 不参与计数，内部换行仍然产生边界记号。
- *   - 多字符运算符：.. << >> <= >= == != && ||，以及变参后缀 ...。
+ *   - 多字符运算符：.. << >> <= >= == != && ||、`::`（LANG_TOK_SCOPE），
+ *     以及变参后缀 ...。
  */
 
 #include "lang_pool.h"
@@ -40,7 +41,8 @@ typedef enum {
     LANG_TOK_FLOAT,   /* 浮点字面量（原文保留，仅数据伪指令接受） */
     LANG_TOK_STRING,  /* 字符串字面量（含引号原文） */
     LANG_TOK_META,    /* 元语句前缀（默认 '#'） */
-    LANG_TOK_PUNCT    /* 标点与运算符 */
+    LANG_TOK_PUNCT,   /* 标点与运算符 */
+    LANG_TOK_SCOPE    /* `::` 静态命名空间限定符（ADR-0241 D3.1） */
 } LangTokKind;
 
 typedef struct {
@@ -94,7 +96,7 @@ bool lang_lex(const char *file, const char *text, const LangLexOptions *opt, Lan
 
 /* 调试转储：把记号流渲染为每记号一行的文本（--dump-tokens）。
  * 格式：<line>:<col> <KIND> "<escaped text>"；KIND 取 IDENT / NUMBER /
- * FLOAT / STRING / META / SEMI / PUNCT / NEWLINE / EOF；转义 \\ \"
+ * FLOAT / STRING / META / SEMI / PUNCT / SCOPE / NEWLINE / EOF；转义 \\ \"
  * \n \r \t，其余字节原样。EOF 行形如 "<line>:<col> EOF \"\""。 */
 void lang_lex_dump_tokens(const LangTokVec *tv, SBuf *out);
 

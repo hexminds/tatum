@@ -80,6 +80,7 @@ DIAG_CODE(PA021, error, 井号之后缺指令名)
 DIAG_CODE(PA022, error, 未知的井号指令名)
 DIAG_CODE(PA023, error, 块外出现多余的右花括号)
 DIAG_CODE(PA024, error, #include 或 #import 缺少双引号路径字符串)
+DIAG_CODE(PA025, error, #import 路径之后出现非 as 记号、as 后缺标识符或别名后有多余记号)
 
 /* ---------------- EX：执行、求值与宏展开 ---------------- */
 DIAG_CODE(EX001, error, 数值字面量里出现与进制不符的数字字符)
@@ -138,8 +139,13 @@ DIAG_CODE(EX053, error, 表达式里的括号没有闭合)
 DIAG_CODE(EX054, error, 条件表达式缺冒号（问号之后没有冒号）)
 DIAG_CODE(EX055, error, 字符常量里的转义序列非法（未闭合、未知转义或 \x 后不是两位十六进制）)
 DIAG_CODE(EX056, error, #include 或 #import 找不到目标文件、无法读取或路径为空)
-DIAG_CODE(EX057, error, #include 嵌套层数超过 --max-include 上限)
+DIAG_CODE(EX057, error, #include 或 #import 嵌套层数超过 --max-include 上限)
 DIAG_CODE(EX058, note, #include 或 #import 的包含链回溯附注)
+DIAG_CODE(EX059, error, #import 省略别名时由文件名派生的默认别名不是合法标识符)
+DIAG_CODE(EX060, error, 检测到循环 #import（包括自导入与间接循环）)
+DIAG_CODE(EX061, error, #import 导入的文件里出现非声明式语句（指令、数据、标签、节切换等）)
+DIAG_CODE(EX062, error, #import 别名与当前作用域已有的别名、#const、#var、#expr 或 #macro 冲突)
+DIAG_CODE(EX063, error, 未知命名空间别名、未导出的成员或跨命名空间的传递访问（a::b::X）)
 
 /* ---------------- SY：符号表 ---------------- */
 DIAG_CODE(SY001, error, 同一张符号表里重复定义同名符号)

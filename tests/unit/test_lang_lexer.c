@@ -429,6 +429,24 @@ static void run_tests(void) {
     check_fail_n("@ \\", 2);
     check_recover("a @ b", 3); /* IDENT + IDENT + EOF */
 
+    /* ADR-0241 D3.1: `::` is a single SCOPE token; single `:` stays PUNCT */
+    CHECK(lex("os::VAL", &tv) == 4);
+    check_tok(&tv.v[0], LANG_TOK_IDENT, "os");
+    check_tok(&tv.v[1], LANG_TOK_SCOPE, "::");
+    check_tok(&tv.v[2], LANG_TOK_IDENT, "VAL");
+    lang_tokvec_free(&tv);
+
+    CHECK(lex("a : b ::c", &tv) == 6);
+    check_tok(&tv.v[1], LANG_TOK_PUNCT, ":");
+    check_tok(&tv.v[3], LANG_TOK_SCOPE, "::");
+    check_tok(&tv.v[4], LANG_TOK_IDENT, "c");
+    lang_tokvec_free(&tv);
+
+    CHECK(lex(":::", &tv) == 3);
+    check_tok(&tv.v[0], LANG_TOK_SCOPE, "::");
+    check_tok(&tv.v[1], LANG_TOK_PUNCT, ":");
+    lang_tokvec_free(&tv);
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

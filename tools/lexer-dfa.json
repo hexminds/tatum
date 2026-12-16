@@ -235,6 +235,14 @@
       "desc": "已消费 '..'：第三个 '.' 为变参后缀 ...（优先于 ..），否则区间运算符"
     },
     {
+      "id": "COLON",
+      "name": "冒号后",
+      "group": "op",
+      "x": 300,
+      "y": 600,
+      "desc": "已消费一个 ':'：次字符为 ':' 合成 SCOPE 记号，否则回退为单字符 PUNCT"
+    },
+    {
       "id": "LT",
       "name": "<",
       "group": "op",
@@ -441,6 +449,33 @@
       "action": {},
       "record": true,
       "witness": "|"
+    },
+    {
+      "from": "START",
+      "to": "COLON",
+      "on": "colon",
+      "action": {},
+      "record": true,
+      "witness": "::"
+    },
+    {
+      "from": "COLON",
+      "to": "START",
+      "on": "colon",
+      "action": {
+        "emit": "SCOPE"
+      },
+      "witness": "::"
+    },
+    {
+      "from": "COLON",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "peek": true,
+      "witness": ":"
     },
     {
       "from": "START",

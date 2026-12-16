@@ -26,6 +26,9 @@
   `build/src/tatum_core.dir/Debug/*.obj` 后重建；`LNK1209` 删该目标 `.pdb`
   与 `.tlog`；`LNK1168` 多半是活会话占着 `tatum-dbg.exe`。**别删整棵构建树。**
   出处：`docs/operations.md` §3。
+- 并行 `cmake --build`（未显式限 `-j`）会让多个目标同时链接写同一静态库，复现上条
+  `LNK1235`；删 lib 后加 `-j 1` 串行重建即可通过（`-- /m:1` 会被 CMake 当成项目名报错）。
+  出处：TC-385、`SESSION-20261217-08.md`。
 - 判断构建是否卡死：看 `build` 下近三分钟有没有新 `.exe`；生成/配置阶段超过 30 秒或 MSBuild 长时间无输出，先怀疑跑在沙箱里而不是机器慢。
 - 外部工具走环境变量（`NASM_EXE`/`ML64_EXE`/`DUMPBIN_EXE`/`READELF`/`NASMDOC_PDF`/`BOCHS`），缺失时脚本按 SKIP 处理。文档与脚本禁止写含用户名的绝对路径；文档写 `~/...`，脚本用 `Path.home()` 或环境变量。出处：`docs/reference/sources.md` §1 第 5 条。
 - MASM 探针三坑：Git Bash 需 `MSYS2_ARG_CONV_EXCL='*'`（否则 `/c` 被转成
@@ -151,6 +154,9 @@
 - `.MODEL` 的预定义 `@code/@data/@stack/DGROUP` 必须在**第一趟**就作为常量可见（值可先占位 0）。解析器用「EQU 是否存在」区分立即数与裸数据符号；等到第二趟前才建立会让第一趟把 `mov bx, DGROUP` 估成内存操作数（4 字节），第二趟发 3 字节，段长与产物对不上。出处：TC-307。
 - tiny 的 `.DATA?` 与 `.DATA/.CODE` 都复用 `_TEXT`，不能靠 `Section.masm_role` 判定「只允许未初始化数据」；需要独立的当前上下文标志（`Asm.masm_bss`），并在每个简化段伪指令处复位。出处：TC-307。
 - MASM 结构成员访问当内存操作数时是**记号改写**，不是表达式求值：`parse_operand` 先把 `symbol[reg]` 与 `(type PTR [mem]).field` 改写成 `[ ... + offset ]` 记号序列，`parse_mem_flat` 再拆 base/index/disp。`type.field`/`var.field` 才走 `LANG_EXPR_MEMBER` 求值。加新 MASM 内存语法先看 `lang_asm_parse.c:parse_operand` 与 `lang_asm_mem.c:parse_mem`，别急着加 `LANG_EXPR_*` 节点（四处 switch 白改）。另：词法把 `.field` 合成单个 IDENT `.y`，模式匹配要同时收 `IDENT ".name"` 与 `PUNCT "."`+IDENT。出处：TC-379、ADR-0239。
+- 给 lexer DFA 加新字符类时要同时改 `tools/gen_lexer_dfa.py` 的 `VALID_CLASSES`、`VALID_KINDS` 与 **`SPECIFIC`**：漏进 `SPECIFIC` 会被归入 `other` 并报 unexpected character（`colon` 即如此）；C 侧另补 `lang_tok_kind_name` 的 `case` 让 `--dump-tokens` 打出 `SCOPE`。出处：TC-385、`tools/gen_lexer_dfa.py`。
+- `lang` 的 `LANG_STMT_RAW` 零替换切片别名（ADR-0038）只保证自带子模块 AST 存活：`#import` 的 `ImportMod` 在 `lang_exec` 返回时释放，切片条件必须加 `ex->n_imports == 0`，否则 `--emit-asm`/汇编阶段读已释放 AST 崩溃（0xC0000005）。出处：TC-385、`src/lang_exec.c`、`SESSION-20261217-08.md`。
+- 命名空间导出规则落地时要按既有层次判可用位置：`alias::NAME` 在普通语句里只替换导出 `#const`，`db alias::expr(...)` 报 `EX063 unknown exported constant`；导出 `#expr` 只能用于宏层（`#const v = alias::expr(...)`），导出 `#macro` 可作顶层调用语句。导入文件的 `equ` 归属其文件，导入者不能当跨文件符号引用。出处：TC-385、`docs/syntax-v0.1.md` §4.7/§8.2。
 
 ## 8. 取证与外部参考
 

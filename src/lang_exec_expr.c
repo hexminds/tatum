@@ -33,6 +33,25 @@ bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
         return binding_as_value(ex, b, e->line, e->col, out);
     }
 
+    case LANG_EXPR_SCOPE: {
+        if (e->u.scope.chained) {
+            return exec_fail(ex, e->line, e->col, "EX063",
+                             "transitive namespace access is not allowed");
+        }
+        ImportMod *m = scope_lookup_alias(scope, e->u.scope.ns);
+        if (!m) {
+            return exec_fail(ex, e->line, e->col, "EX063", "unknown namespace alias '%s'",
+                             e->u.scope.ns);
+        }
+        const Binding *mb = module_find_const(m, e->u.scope.name);
+        if (!mb) {
+            return exec_fail(ex, e->line, e->col, "EX063", "unknown exported constant '%s::%s'",
+                             e->u.scope.ns, e->u.scope.name);
+        }
+        *out = mb->val.i;
+        return true;
+    }
+
     case LANG_EXPR_CALL:
         return eval_call(ex, e, scope, out);
 
@@ -179,6 +198,7 @@ static bool bind_expr_param(Exec *ex, Scope *frame, Scope *caller, const LangPar
 }
 
 static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
+    const char *ns = e->u.call.ns;
     const char *name = e->u.call.name;
     const LangParam *params;
     size_t n_params;
@@ -186,15 +206,31 @@ static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
     size_t n_fixed;
     bool variadic = false;
     const LangStmt *def;
+    const ExprDef *d = NULL;
     size_t n_args = e->u.call.n_args;
 
-    if (strcmp(name, "defined") == 0 || strcmp(name, "is_macro") == 0) {
-        return eval_special_form(ex, e, scope, out);
+    if (e->u.call.chained) {
+        return exec_fail(ex, e->line, e->col, "EX063",
+                         "transitive namespace access is not allowed");
     }
-
-    const ExprDef *d = find_expr(ex, name);
-    if (!d) {
-        return exec_fail(ex, e->line, e->col, "EX028", "undefined function '%s'", name);
+    if (ns) {
+        ImportMod *m = scope_lookup_alias(scope, ns);
+        if (!m) {
+            return exec_fail(ex, e->line, e->col, "EX063", "unknown namespace alias '%s'", ns);
+        }
+        d = module_find_expr(m, name);
+        if (!d) {
+            return exec_fail(ex, e->line, e->col, "EX063", "unknown exported #expr '%s::%s'", ns,
+                             name);
+        }
+    } else {
+        if (strcmp(name, "defined") == 0 || strcmp(name, "is_macro") == 0) {
+            return eval_special_form(ex, e, scope, out);
+        }
+        d = find_expr(ex, name);
+        if (!d) {
+            return exec_fail(ex, e->line, e->col, "EX028", "undefined function '%s'", name);
+        }
     }
     def = d->def;
     params = def->u.expr_def.params;
@@ -226,7 +262,7 @@ static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
     }
 
     Scope frame;
-    scope_init(&frame, &ex->global);
+    scope_init(&frame, d->home_scope ? d->home_scope : &ex->global);
     bool ok = true;
     for (size_t i = 0; i < n_fixed && ok; i++) {
         const LangExpr *arg = i < n_args ? e->u.call.args[i] : NULL;
@@ -238,7 +274,10 @@ static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
     }
 
     if (ok) {
+        ImportMod *saved = ex->cur_mod;
+        ex->cur_mod = d->owner;
         ok = eval_expr(ex, def->u.expr_def.value, &frame, out);
+        ex->cur_mod = saved;
     }
     scope_free(&frame);
     pop_frame(ex);

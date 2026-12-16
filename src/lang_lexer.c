@@ -239,6 +239,12 @@ static bool match_two_char(const char *p, size_t *len) {
             return true;
         }
         break;
+    case ':':
+        if (p[1] == ':') {
+            *len = 2;
+            return true;
+        }
+        break;
     case '<':
         if (p[1] == '<' || p[1] == '=' || p[1] == '>') {
             *len = 2;
@@ -911,7 +917,10 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool, LangTokVec *o
 
         size_t op_len = 0;
         if (match_two_char(lx.p, &op_len)) {
-            push_tok(&lx, out, LANG_TOK_PUNCT, lx.p, op_len, line, col);
+            push_tok(&lx, out,
+                     op_len == 2 && lx.p[0] == ':' && lx.p[1] == ':' ? LANG_TOK_SCOPE
+                                                                     : LANG_TOK_PUNCT,
+                     lx.p, op_len, line, col);
             lx.p += op_len;
             continue;
         }
@@ -959,6 +968,8 @@ static const char *lang_tok_kind_name(LangTokKind kind) {
         return "META";
     case LANG_TOK_PUNCT:
         return "PUNCT";
+    case LANG_TOK_SCOPE:
+        return "SCOPE";
     }
     return "?";
 }

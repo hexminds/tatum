@@ -94,6 +94,19 @@ static bool exec_src_marker(Exec *ex, const LangStmt *s) {
     return ok;
 }
 
+static bool raw_is_declarative(const LangTok *v, size_t n) {
+    if (n == 0) {
+        return true;
+    }
+    if (v[0].kind != LANG_TOK_IDENT) {
+        return false;
+    }
+    if (strcasecmp(v[0].text, "extern") == 0 || strcasecmp(v[0].text, "type") == 0) {
+        return true;
+    }
+    return n >= 2 && v[1].kind == LANG_TOK_IDENT && strcasecmp(v[1].text, "equ") == 0;
+}
+
 static bool exec_raw(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
     const LangTok *v = s->u.raw.v;
     size_t n = s->u.raw.n;
@@ -111,6 +124,25 @@ static bool exec_raw(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
         }
     }
 
+    /* Qualified macro call: alias::macro(...) (ADR-0241 D3.3). */
+    if (n >= 5 && v[0].kind == LANG_TOK_IDENT && v[1].kind == LANG_TOK_SCOPE &&
+        v[2].kind == LANG_TOK_IDENT && v[3].kind == LANG_TOK_PUNCT && strcmp(v[3].text, "(") == 0) {
+        size_t qclose = 0;
+        if (macro_call_span_at(v, n, 3, &qclose)) {
+            ImportMod *m = scope_lookup_alias(scope, v[0].text);
+            if (!m) {
+                return exec_fail(ex, s->line, s->col, "EX063", "unknown namespace alias '%s'",
+                                 v[0].text);
+            }
+            const MacroDef *qm = module_find_macro(m, v[2].text);
+            if (!qm) {
+                return exec_fail(ex, s->line, s->col, "EX063", "unknown exported macro '%s::%s'",
+                                 v[0].text, v[2].text);
+            }
+            return call_macro(ex, qm, scope, v, 3, qclose, s->line, s->col);
+        }
+    }
+
     /* 宏调用：NAME(...)，且右括号位于语句末尾；被同名绑定遮蔽时不展开 */
     if (macro_call_span(v, n, &close) && scope_lookup(scope, v[0].text) == NULL) {
         const MacroDef *m = find_macro(ex, v[0].text);
@@ -125,7 +157,12 @@ static bool exec_raw(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
     if (!subst_tokens(ex, scope, v, n, &out, &on, &changed)) {
         return false;
     }
-    if (!changed && on == n && !s->u.raw.owned && ex->n_children == 0) {
+    if (ex->loading_import && !raw_is_declarative(out, on)) {
+        lang_toklist_free(out, on);
+        return exec_fail(ex, s->line, s->col, "EX061",
+                         "only extern/type/equ declarations are allowed in an imported file");
+    }
+    if (!changed && on == n && !s->u.raw.owned && ex->n_children == 0 && ex->n_imports == 0) {
         /* 一个标识符都没被替换：结果与输入逐记号相同，直接别名 AST 切片，
          * 不再为这条语句持有一份副本（ADR-0038 D3）。
          *
@@ -246,9 +283,12 @@ static bool read_file_all(const char *path, SBuf *out) {
     return ok;
 }
 
-static bool push_inc_frame(Exec *ex, const char *file, int line, int col) {
+static bool push_inc_frame(Exec *ex, const char *file, const char *canon, bool is_import, int line,
+                           int col) {
     if ((int)ex->n_inc_stack >= ex->max_include) {
-        return exec_fail(ex, line, col, "EX057", "#include nesting exceeds limit %d",
+        return exec_fail(ex, line, col, "EX057",
+                         is_import ? "#import nesting exceeds limit %d"
+                                   : "#include nesting exceeds limit %d",
                          ex->max_include);
     }
     if (ex->n_inc_stack == ex->cap_inc_stack) {
@@ -257,6 +297,8 @@ static bool push_inc_frame(Exec *ex, const char *file, int line, int col) {
         ex->cap_inc_stack = ncap;
     }
     ex->inc_stack[ex->n_inc_stack].file = file;
+    ex->inc_stack[ex->n_inc_stack].canon = canon;
+    ex->inc_stack[ex->n_inc_stack].is_import = is_import;
     ex->inc_stack[ex->n_inc_stack].line = line;
     ex->inc_stack[ex->n_inc_stack].col = col;
     ex->n_inc_stack++;
@@ -307,7 +349,7 @@ static bool exec_include(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) 
     const char *interned_path = lang_pool_intern(ex->pool, resolved.data, resolved.len);
     sbuf_free(&resolved);
 
-    if (!push_inc_frame(ex, ex->file, s->line, s->col)) {
+    if (!push_inc_frame(ex, ex->file, NULL, false, s->line, s->col)) {
         return false;
     }
 
@@ -359,6 +401,289 @@ static bool exec_include(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) 
     ex->file = saved_file;
     pop_inc_frame(ex);
     return ok;
+}
+
+/* ================================================================
+ * #import (ADR-0241 D3)
+ * ================================================================ */
+
+/* Canonical path key: normalize separators, make absolute when the platform
+ * canonicalizer is available, collapse '.'/'..', and ASCII-lowercase on Windows. */
+static void canonicalize_path(const char *path, SBuf *out) {
+    char *abs = NULL;
+#ifdef _WIN32
+    abs = _fullpath(NULL, path, 0);
+#else
+    abs = realpath(path, NULL);
+#endif
+    const char *src = abs ? abs : path;
+    SBuf sl;
+    sbuf_init(&sl);
+    for (const char *p = src; *p; p++) {
+        sbuf_putc(&sl, *p == '\\' ? '/' : *p);
+    }
+    const char *s = sl.data ? sl.data : "";
+    size_t n = sl.len;
+    size_t *marks = (size_t *)exec_xmalloc((n / 2 + 2) * sizeof *marks);
+    size_t nm = 0, i = 0;
+    SBuf res;
+    sbuf_init(&res);
+    bool drive =
+        n >= 2 && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z')) && s[1] == ':';
+    if (drive) {
+        sbuf_putc(&res, s[0]);
+        sbuf_putc(&res, '/');
+        i = (n >= 3 && s[2] == '/') ? 3 : 2;
+    } else if (n > 0 && s[0] == '/') {
+        sbuf_putc(&res, '/');
+        i = 1;
+    }
+    while (i < n) {
+        while (i < n && s[i] == '/') {
+            i++;
+        }
+        size_t st = i;
+        while (i < n && s[i] != '/') {
+            i++;
+        }
+        size_t ln = i - st;
+        if (ln == 0 || (ln == 1 && s[st] == '.')) {
+            continue;
+        }
+        if (ln == 2 && s[st] == '.' && s[st + 1] == '.') {
+            if (nm > 0) {
+                res.len = marks[--nm];
+                res.data[res.len] = '\0';
+            }
+            continue;
+        }
+        marks[nm++] = res.len;
+        if (res.len > 0 && res.data[res.len - 1] != '/') {
+            sbuf_putc(&res, '/');
+        }
+        sbuf_putn(&res, s + st, ln);
+    }
+    if (res.len == 0) {
+        sbuf_putc(&res, '/');
+    }
+    free(marks);
+    sbuf_free(&sl);
+    free(abs);
+#ifdef _WIN32
+    for (size_t k = 0; k < res.len; k++) {
+        if (res.data[k] >= 'A' && res.data[k] <= 'Z') {
+            res.data[k] = (char)(res.data[k] - 'A' + 'a');
+        }
+    }
+#endif
+    *out = res;
+}
+
+/* Derive the default alias from the filename stem; false if not a legal identifier. */
+static bool derive_import_alias(const char *path, SBuf *out) {
+    const char *base = path;
+    for (const char *p = path; *p; p++) {
+        if (*p == '/' || *p == '\\') {
+            base = p + 1;
+        }
+    }
+    const char *dot = strrchr(base, '.');
+    size_t len = (dot && dot != base) ? (size_t)(dot - base) : strlen(base);
+    if (len == 0) {
+        return false;
+    }
+    char c0 = base[0];
+    if (!((c0 >= 'A' && c0 <= 'Z') || (c0 >= 'a' && c0 <= 'z') || c0 == '_')) {
+        return false;
+    }
+    for (size_t k = 1; k < len; k++) {
+        char c = base[k];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              c == '_')) {
+            return false;
+        }
+    }
+    sbuf_putn(out, base, len);
+    return true;
+}
+
+static ImportMod *find_import(const Exec *ex, const char *canon) {
+    for (size_t i = 0; i < ex->n_imports; i++) {
+        if (strcmp(ex->imports[i]->canon, canon) == 0) {
+            return ex->imports[i];
+        }
+    }
+    return NULL;
+}
+
+static ImportMod *new_import(Exec *ex, const char *canon, const char *path) {
+    ImportMod *m = (ImportMod *)exec_xmalloc(sizeof *m);
+    memset(m, 0, sizeof *m);
+    m->canon = canon;
+    m->path = path;
+    scope_init(&m->scope, NULL);
+    lang_module_init(&m->module);
+    if (ex->n_imports == ex->cap_imports) {
+        size_t ncap = ex->cap_imports ? ex->cap_imports * 2 : 8;
+        ex->imports = (ImportMod **)exec_xrealloc(ex->imports, ncap * sizeof *ex->imports);
+        ex->cap_imports = ncap;
+    }
+    ex->imports[ex->n_imports++] = m;
+    return m;
+}
+
+static bool import_active_cycle(const Exec *ex, const char *canon) {
+    for (size_t i = ex->n_inc_stack; i > 0; i--) {
+        const IncludeFrame *f = &ex->inc_stack[i - 1];
+        if (f->is_import && f->canon && strcmp(f->canon, canon) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool bind_import_alias(Exec *ex, Scope *scope, const char *alias, ImportMod *mod, int line,
+                              int col) {
+    Binding *existing = scope_find_local(scope, alias);
+    if (existing) {
+        /* Re-importing the same module under the same alias in the same scope is idempotent. */
+        if (existing->val.kind == LVAL_IMPORT && existing->val.import == mod) {
+            return true;
+        }
+        return exec_fail(ex, line, col, "EX062",
+                         "import alias '%s' collides with an existing name in this scope", alias);
+    }
+    if (find_macro(ex, alias) || find_expr(ex, alias)) {
+        return exec_fail(ex, line, col, "EX062",
+                         "import alias '%s' collides with an existing name in this scope", alias);
+    }
+    LVal val;
+    memset(&val, 0, sizeof val);
+    val.kind = LVAL_IMPORT;
+    val.import = mod;
+    if (!scope_define(scope, alias, true, val)) {
+        return exec_fail(ex, line, col, "EX062",
+                         "import alias '%s' collides with an existing name in this scope", alias);
+    }
+    return true;
+}
+
+static bool exec_import(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
+    const char *raw = s->u.import.path;
+    size_t raw_len = raw ? strlen(raw) : 0;
+    if (raw_len < 2 || raw[0] != '"' || raw[raw_len - 1] != '"') {
+        return exec_fail(ex, s->line, s->col, "EX056", "invalid #import path");
+    }
+    size_t path_len = raw_len - 2;
+    if (path_len == 0) {
+        return exec_fail(ex, s->line, s->col, "EX056", "empty #import path");
+    }
+
+    char *rel = (char *)exec_xmalloc(path_len + 1);
+    memcpy(rel, raw + 1, path_len);
+    rel[path_len] = '\0';
+
+    SBuf resolved;
+    sbuf_init(&resolved);
+    if (!resolve_include_path(ex, rel, &resolved)) {
+        bool ok = exec_fail(ex, s->line, s->col, "EX056", "import file '%s' not found", rel);
+        free(rel);
+        sbuf_free(&resolved);
+        return ok;
+    }
+    free(rel);
+
+    const char *interned_path = lang_pool_intern(ex->pool, resolved.data, resolved.len);
+
+    SBuf key;
+    sbuf_init(&key);
+    canonicalize_path(interned_path, &key);
+    const char *canon = lang_pool_intern(ex->pool, key.data ? key.data : "", key.len);
+    sbuf_free(&key);
+    sbuf_free(&resolved);
+
+    if (import_active_cycle(ex, canon)) {
+        return exec_fail(ex, s->line, s->col, "EX060", "cyclic #import of '%s'", interned_path);
+    }
+
+    const char *alias = s->u.import.alias;
+    if (!alias) {
+        SBuf derived;
+        sbuf_init(&derived);
+        if (!derive_import_alias(interned_path, &derived)) {
+            sbuf_free(&derived);
+            return exec_fail(ex, s->line, s->col, "EX059",
+                             "cannot derive a valid identifier alias from import file '%s'",
+                             interned_path);
+        }
+        alias = lang_pool_intern(ex->pool, derived.data ? derived.data : "", derived.len);
+        sbuf_free(&derived);
+    }
+
+    ImportMod *mod = find_import(ex, canon);
+    if (mod) {
+        lang_ir_add_dep(ex->ir, interned_path);
+    } else {
+        if (!push_inc_frame(ex, ex->file, canon, true, s->line, s->col)) {
+            return false;
+        }
+        SBuf src;
+        sbuf_init(&src);
+        if (!read_file_all(interned_path, &src)) {
+            pop_inc_frame(ex);
+            sbuf_free(&src);
+            return exec_fail(ex, s->line, s->col, "EX056", "cannot read import file '%s'",
+                             interned_path);
+        }
+        lang_ir_add_dep(ex->ir, interned_path);
+
+        LangLexOptions lopt;
+        lang_lex_options_init(&lopt);
+        if (ex->opt) {
+            lopt.nasm = (ex->opt->syntax == TATUM_SYNTAX_NASM);
+            lopt.masm = (ex->opt->syntax == TATUM_SYNTAX_MASM);
+            lopt.asm86 = (ex->opt->syntax == TATUM_SYNTAX_ASM86 || lopt.masm);
+        }
+
+        LangTokVec tv;
+        lang_tokvec_init(&tv);
+        bool ok = lang_lex(interned_path, src.data ? src.data : "", &lopt, ex->pool, &tv);
+        sbuf_free(&src);
+        if (!ok) {
+            lang_tokvec_free(&tv);
+            pop_inc_frame(ex);
+            return false;
+        }
+
+        mod = new_import(ex, canon, interned_path);
+        ok = lang_parse(interned_path, &tv, &mod->module);
+        lang_tokvec_free(&tv);
+        if (!ok) {
+            lang_module_free(&mod->module);
+            pop_inc_frame(ex);
+            return false;
+        }
+
+        const char *saved_file = ex->file;
+        ImportMod *saved_mod = ex->cur_mod;
+        bool saved_loading = ex->loading_import;
+        ex->file = interned_path;
+        ex->cur_mod = mod;
+        ex->loading_import = true;
+        LangStmtList list;
+        list.v = mod->module.v;
+        list.n = mod->module.n;
+        ok = exec_list(ex, &list, &mod->scope, ctrl);
+        ex->file = saved_file;
+        ex->cur_mod = saved_mod;
+        ex->loading_import = saved_loading;
+        pop_inc_frame(ex);
+        if (!ok) {
+            return false;
+        }
+    }
+
+    return bind_import_alias(ex, scope, alias, mod, s->line, s->col);
 }
 
 static bool exec_while(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
@@ -675,6 +1000,9 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
     case LANG_STMT_INCLUDE:
         return exec_include(ex, s, scope, ctrl);
 
+    case LANG_STMT_IMPORT:
+        return exec_import(ex, s, scope, ctrl);
+
     case LANG_STMT_RAW:
         return exec_raw(ex, s, scope, ctrl);
     }
@@ -714,22 +1042,23 @@ bool exec_block(Exec *ex, const LangStmtList *list, Scope *parent, Ctrl *ctrl) {
  * 入口与清理
  * ================================================================ */
 
-static void free_defs(Exec *ex) {
-    MacroDefNode *m = ex->macros;
+static void free_def_lists(MacroDefNode *m, ExprDefNode *e) {
     while (m) {
         MacroDefNode *next = m->next;
         free(m->d.locals); /* 名字全部借用池 */
         free(m);
         m = next;
     }
-    ex->macros = NULL;
-
-    ExprDefNode *e = ex->exprs;
     while (e) {
         ExprDefNode *next = e->next;
         free(e); /* 名字借用池 */
         e = next;
     }
+}
+
+static void free_defs(Exec *ex) {
+    free_def_lists(ex->macros, ex->exprs);
+    ex->macros = NULL;
     ex->exprs = NULL;
 }
 
@@ -768,6 +1097,14 @@ bool lang_exec(const char *file, const LangModule *mod, const TatumOptions *opt,
         lang_module_free(&ex.children[i]);
     }
     free(ex.children);
+    for (size_t i = 0; i < ex.n_imports; i++) {
+        ImportMod *m = ex.imports[i];
+        free_def_lists(m->macros, m->exprs);
+        scope_free(&m->scope);
+        lang_module_free(&m->module);
+        free(m);
+    }
+    free(ex.imports);
     free(ex.inc_stack);
     free(ex.stack);
     /* 恢复后 IR 缺语句、结构不再可信，有错即失败，不交给汇编（D1）。 */

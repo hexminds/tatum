@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.179
+version: 0.180
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -39,7 +39,7 @@ language behavior is governed by design documents such as `../syntax-v0.1.md`.
 | P24 | `matum` advanced self-hosting & multi-module support (M5–M8): COFF `.lib` archives/imports, COMDAT & large-frame SEH, cross-platform ELF64/Mach-O 64, `rom8086` | Windows complete (`TC-374`, `TC-376`, `TC-377`; M7 deferred) |
 | P25 | `matum` self-hosting hardening & MASM/Win64 gap closure (M1–M3): downstream regression + site deploy, MASM x64 system/kernel instruction & directive audit, multi-module `.lib`/SEH stress coverage | Complete (`TC-379`, `TC-380`, `TC-381`) |
 | P26 | Bare-metal ELF kernel linking (M1–M2): overflow-safe base/LMA checks, `--lma-base` VMA/LMA split, light linker script (outlook) | M1 complete (`TC-382`); M2 not started |
-| P27 | Modern `lang` frontend completion (M1a–M5): `#include` + `-M`, `#import` + `::` namespaces, `LangIrStmt` macro expansion chains, `reg`/`mem`/`imm` operand categories, optional `#ident`, and single-definition tables + in-memory pipeline | M1a complete (`TC-384` / `ADR-0241`); M1b–M5 not started |
+| P27 | Modern `lang` frontend completion (M1a–M5): `#include` + `-M`, `#import` + `::` namespaces, `LangIrStmt` macro expansion chains, `reg`/`mem`/`imm` operand categories, optional `#ident`, and single-definition tables + in-memory pipeline | M1a–M1b complete (`TC-384`, `TC-385` / `ADR-0241`); M2–M5 not started |
 
 ## 2. Completed Phase (P8)
 
@@ -1129,7 +1129,7 @@ with no schedule promised, each needing its own design document before it starts
 | Batch | Scope | Level | Status / Acceptance Criteria |
 | --- | --- | --- | --- |
 | **M1a** | Multi-file `#include "<path>"` AST-level fragment embedding (`-I` search, `--max-include`, shared `LangPool`, `owned=true` child tokens), per-statement `LangIrStmt.file` attribution (`lang_asm` / `-l` / `-g`), and `--frontend=lang -M` Makefile dependency output | L2 (`ADR-0241`) | **Complete (`TC-384` / `ADR-0241`)**: parser/exec/CLI/listing/dep tests + Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 pass |
-| **M1b** | `LANG_TOK_SCOPE` (`::`) in `tools/lexer-dfa.json` and `lang_lexer`, plus `#import "<path>" [as alias]` (idempotent, cycle-checked, declaration-only guardrail, isolated read-only namespace, `home_scope` lexical closure) | L2 (`ADR-0241`) | **Not started**: `check_lexer_dfa.py`, C/JS diff, namespace/closure/guardrail tests + Debug/Release `ctest` pass |
+| **M1b** | `LANG_TOK_SCOPE` (`::`) in `tools/lexer-dfa.json` and `lang_lexer`, plus `#import "<path>" [as alias]` (idempotent, cycle-checked, declaration-only guardrail, isolated read-only namespace, `home_scope` lexical closure) | L2 (`ADR-0241`) | **Complete (`TC-385` / `ADR-0241`)**: `check_lexer_dfa.py` + C/JS diff, namespace/closure/guardrail tests (`test_lang_lexer` 330, `test_lang_parser` 322, `test_lang_exec` 150, `TestLangImportNamespaces` 5/5) + Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 pass |
 | **M2** | `LangIrStmt` `#macro` expansion-chain pool (`LangExpNode` / `exp_id`), propagating `#macro` call/def stacks into `lang_asm` diagnostics, `-l` listings, and `-g` line tables alongside `%line` `LangSrcMap` | L2 (ADR required) | **Not started** |
 | **M3** | Operand semantic parameter categories (`reg` / `mem` / `imm`) and compile-time predicates (`is_reg` / `is_mem` / `is_imm`) reusing read-only `lang_cpu_tables` | L2 (ADR required) | **Not started** |
 | **M4** | Optional controlled hygienic identifier synthesis (`#ident(...)`, triggering `ADR-0049` §5 review) | L2 (ADR required) | **Optional / Not started** |

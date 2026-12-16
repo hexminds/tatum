@@ -242,6 +242,14 @@
       "desc": "已消费 '..'：第三个 '.' 为变参后缀 ...（优先于 ..），否则区间运算符"
     },
     {
+      "id": "COLON",
+      "name": "冒号后",
+      "group": "op",
+      "x": 300,
+      "y": 600,
+      "desc": "已消费一个 ':'：次字符为 ':' 合成 SCOPE 记号，否则回退为单字符 PUNCT"
+    },
+    {
       "id": "LT",
       "name": "<",
       "group": "op",
@@ -448,6 +456,33 @@
       "action": {},
       "record": true,
       "witness": "|"
+    },
+    {
+      "from": "START",
+      "to": "COLON",
+      "on": "colon",
+      "action": {},
+      "record": true,
+      "witness": "::"
+    },
+    {
+      "from": "COLON",
+      "to": "START",
+      "on": "colon",
+      "action": {
+        "emit": "SCOPE"
+      },
+      "witness": "::"
+    },
+    {
+      "from": "COLON",
+      "to": "START",
+      "on": "else",
+      "action": {
+        "emit": "PUNCT"
+      },
+      "peek": true,
+      "witness": ":"
     },
     {
       "from": "START",
@@ -1380,10 +1415,11 @@
 };
 
   /* 注意：不含 backslash —— 反斜杠不属于任何具体字符类（不在 is_punct
-   * 中），必须落进 other 由 START 报 unexpected character。 */
+   * 中），必须落进 other 由 START 报 unexpected character。
+   * colon 独立成类：`::` 合成 SCOPE，单个 `:` 回退为 PUNCT。 */
   var SPECIFIC = ['newline', 'ws', 'slash', 'star', 'quote', 'backtick',
-                  'semi', 'meta', 'dot', 'lt', 'gt', 'eq', 'bang', 'amp',
-                  'pipe', 'punct', 'id_start', 'digit'];
+                  'semi', 'meta', 'dot', 'colon', 'lt', 'gt', 'eq', 'bang',
+                  'amp', 'pipe', 'punct', 'id_start', 'digit'];
 
   function isIdStart(ch) {
     var c = ch.charCodeAt(0);
@@ -1417,6 +1453,7 @@
       case 'semi': return ch === ';';
       case 'meta': return ch === DATA.meta_prefix;
       case 'dot': return ch === '.';
+      case 'colon': return ch === ':';
       case 'lt': return ch === '<';
       case 'gt': return ch === '>';
       case 'eq': return ch === '=';
@@ -1425,7 +1462,7 @@
       case 'pipe': return ch === '|';
       case 'punct_open': return ch === '(' || ch === '[';
       case 'punct_close': return ch === ')' || ch === ']';
-      case 'punct': return '+-*/%&|^~!<>=?:,.{}()[]$'.indexOf(ch) !== -1;
+      case 'punct': return '+-*/%&|^~!<>=?,{}()[]$'.indexOf(ch) !== -1;
       case 'id_start': return isIdStart(ch);
       case 'id_char': return isIdStart(ch) || (c >= 48 && c <= 57);
       case 'digit': return c >= 48 && c <= 57;

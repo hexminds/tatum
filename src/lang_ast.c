@@ -40,6 +40,8 @@ void lang_expr_free(LangExpr *e) {
     case LANG_EXPR_MEMBER:
         lang_expr_free(e->u.member.base);
         break;
+    case LANG_EXPR_SCOPE:
+        break;
     }
     free(e);
 }
@@ -124,6 +126,7 @@ void lang_stmt_free(LangStmt *s) {
     case LANG_STMT_CONTINUE:
     case LANG_STMT_RETURN:
     case LANG_STMT_INCLUDE:
+    case LANG_STMT_IMPORT:
         break;
     case LANG_STMT_RAW:
         /* 只有语句实参（lang_parse_stmt_tokens）的数组归本节点；

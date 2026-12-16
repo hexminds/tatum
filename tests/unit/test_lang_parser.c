@@ -64,6 +64,10 @@ static void render_expr(const LangExpr *e, SBuf *b) {
         sbuf_puts(b, e->u.text);
         break;
     case LANG_EXPR_CALL:
+        if (e->u.call.ns) {
+            sbuf_puts(b, e->u.call.ns);
+            sbuf_puts(b, "::");
+        }
         sbuf_puts(b, e->u.call.name);
         sbuf_putc(b, '(');
         for (size_t i = 0; i < e->u.call.n_args; i++) {
@@ -73,6 +77,13 @@ static void render_expr(const LangExpr *e, SBuf *b) {
             render_expr(e->u.call.args[i], b);
         }
         sbuf_putc(b, ')');
+        break;
+    case LANG_EXPR_SCOPE:
+        if (e->u.scope.ns) {
+            sbuf_puts(b, e->u.scope.ns);
+            sbuf_puts(b, "::");
+        }
+        sbuf_puts(b, e->u.scope.name);
         break;
     case LANG_EXPR_UNARY:
         sbuf_putc(b, '(');
@@ -407,6 +418,47 @@ static void run_tests(void) {
     check_parse_fail("#include 'defs.tasm'\n");
     check_parse_fail("#include `defs.tasm`\n");
     check_parse_fail("#include \"defs.tasm\" extra\n");
+
+    /* #import directive (ADR-0241 D3.1 / TC-385) */
+    {
+        LangModule imp = parse_ok("#import \"os.tasm\"\n");
+        CHECK(imp.n == 1);
+        CHECK(imp.v[0]->kind == LANG_STMT_IMPORT);
+        CHECK_STR(imp.v[0]->u.import.path, "\"os.tasm\"");
+        CHECK(imp.v[0]->u.import.alias == NULL);
+        lang_module_free(&imp);
+
+        LangModule imp_alias = parse_ok("#import \"os.tasm\" as os\n");
+        CHECK(imp_alias.n == 1);
+        CHECK(imp_alias.v[0]->kind == LANG_STMT_IMPORT);
+        CHECK_STR(imp_alias.v[0]->u.import.path, "\"os.tasm\"");
+        CHECK_STR(imp_alias.v[0]->u.import.alias, "os");
+        lang_module_free(&imp_alias);
+    }
+    check_parse_fail("#import\n");
+    check_parse_fail("#import os.tasm\n");
+    check_parse_fail("#import 'os.tasm'\n");
+    check_parse_fail("#import `os.tasm`\n");
+    check_parse_fail("#import \"os.tasm\" as\n");
+    check_parse_fail("#import \"os.tasm\" as 1\n");
+    check_parse_fail("#import \"os.tasm\" as os extra\n");
+    check_parse_fail("#import \"os.tasm\" extra\n");
+
+    /* Qualified expressions: alias::NAME and alias::f(...) (ADR-0241 D3.3) */
+    {
+        LangModule q = parse_ok("#const x = os::VAL + 1\n");
+        CHECK(q.n == 1);
+        CHECK(q.v[0]->kind == LANG_STMT_CONST);
+        check_expr(q.v[0]->u.binding.value, "(+ os::VAL 1)");
+        lang_module_free(&q);
+
+        LangModule qc = parse_ok("#const x = os::add(1, 2)\n");
+        CHECK(qc.n == 1);
+        check_expr(qc.v[0]->u.binding.value, "os::add(1,2)");
+        lang_module_free(&qc);
+    }
+    check_parse_fail("#const x = os::\n");
+    check_parse_fail("#const x = ::VAL\n");
 
     lang_pool_free(g_pool);
     g_pool = NULL;

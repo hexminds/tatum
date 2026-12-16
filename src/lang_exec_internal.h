@@ -26,6 +26,7 @@
  * ================================================================ */
 
 typedef struct Scope Scope;
+typedef struct ImportMod ImportMod;
 
 typedef enum {
     LVAL_INT,    /* 编译期整数：const/var/value 参数/循环变量 */
@@ -33,7 +34,8 @@ typedef enum {
     LVAL_EXPR,   /* 未求值的表达式：tokens 参数的实参 */
     LVAL_NAME,   /* 单个标识符：ident 参数 */
     LVAL_LOCAL,  /* #local 的新鲜名 */
-    LVAL_STMT    /* 单条语句：stmt 参数 */
+    LVAL_STMT,   /* 单条语句：stmt 参数 */
+    LVAL_IMPORT  /* #import 别名绑定（val.import） */
 } LValKind;
 
 typedef struct {
@@ -48,6 +50,7 @@ typedef struct {
     const char *text; /* LVAL_NAME / LVAL_LOCAL，借用驻留池 */
     LangStmt *stmt;
     bool stmt_owned;
+    ImportMod *import; /* LVAL_IMPORT */
 } LVal;
 
 typedef struct {
@@ -85,6 +88,8 @@ typedef struct {
     const LangStmt *def;
     LocalDecl *locals;
     size_t n_locals;
+    Scope *home_scope; /* defining file's top scope (ADR-0241 D3.3) */
+    ImportMod *owner;  /* imported module, NULL for the primary input */
 } MacroDef;
 
 typedef struct MacroDefNode {
@@ -95,12 +100,25 @@ typedef struct MacroDefNode {
 typedef struct {
     const char *name;
     const LangStmt *def;
+    Scope *home_scope; /* defining file's top scope (ADR-0241 D3.3) */
+    ImportMod *owner;  /* imported module, NULL for the primary input */
 } ExprDef;
 
 typedef struct ExprDefNode {
     ExprDef d;
     struct ExprDefNode *next;
 } ExprDefNode;
+
+/* 一个已加载的 #import 模块：独立顶层作用域 + 自己的宏/表达式定义 + 存活到
+ * lang_exec 返回的 AST（宏定义体指向它）。缓存键为规范化路径。 */
+struct ImportMod {
+    const char *canon; /* canonical dedup key (interned) */
+    const char *path;  /* resolved display path (interned) */
+    Scope scope;       /* isolated module top-level scope */
+    MacroDefNode *macros;
+    ExprDefNode *exprs;
+    LangModule module; /* owns parsed AST/token vector for macro bodies */
+};
 
 typedef struct MacroCtx {
     const MacroDef *def;
@@ -118,6 +136,8 @@ typedef struct {
 
 typedef struct {
     const char *file;
+    const char *canon; /* canonical key for active #import frames; NULL for #include */
+    bool is_import;
     int line;
     int col;
 } IncludeFrame;
@@ -141,6 +161,10 @@ typedef struct {
     size_t n_inc_stack, cap_inc_stack;
     LangModule *children;
     size_t n_children, cap_children;
+    ImportMod **imports; /* loaded #import modules, freed at lang_exec end */
+    size_t n_imports, cap_imports;
+    ImportMod *cur_mod;  /* active module for unqualified macro/expr lookup */
+    bool loading_import; /* executing an #import'ed module's top level (EX061 guard) */
     int max_depth;
     int max_rep;
     int max_include;
@@ -195,6 +219,12 @@ Binding *scope_find(Scope *s, const char *name);
 bool scope_define(Scope *s, const char *name, bool is_const, LVal val);
 bool define_value(Exec *ex, Scope *scope, const char *name, bool is_const, LVal val, int line,
                   int col);
+Binding *scope_find_local(Scope *s, const char *name);
+const Binding *scope_find_local_const(const Scope *s, const char *name);
+ImportMod *scope_lookup_alias(Scope *scope, const char *name);
+const MacroDef *module_find_macro(const ImportMod *m, const char *name);
+const ExprDef *module_find_expr(const ImportMod *m, const char *name);
+const Binding *module_find_const(const ImportMod *m, const char *name);
 void tb_push(TokBuf *b, LangTokKind kind, const char *text, int line, int col);
 void tb_push_clone(TokBuf *b, const LangTok *t, int line, int col);
 void tb_free(TokBuf *b);
@@ -216,6 +246,7 @@ LocalDecl *exec_decl_find(LocalDecl *v, size_t n, const char *name);
 bool register_macro(Exec *ex, const LangStmt *def);
 void register_expr(Exec *ex, const LangStmt *def);
 bool macro_call_span(const LangTok *v, size_t n, size_t *close);
+bool macro_call_span_at(const LangTok *v, size_t n, size_t open, size_t *close);
 TokSlice *exec_split_args(const LangTok *v, size_t n, size_t *out_n, bool *trailing);
 bool call_macro(Exec *ex, const MacroDef *m, Scope *caller, const LangTok *toks, size_t open,
                 size_t close, int line, int col);

@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 383 张：Confirmed 204、Done 123、Completed 55、Complete 1。
+> 收录 384 张：Confirmed 205、Done 123、Completed 55、Complete 1。
 
 ## By Status
 
-### Confirmed（204）
+### Confirmed（205）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -214,6 +214,7 @@
 | TC-361 | ADR English translation batch 24 (0230-0233, 0235) | L1 | 2026-12-15 | [TC-361-adr-batch-24.md](TC-361-adr-batch-24.md) |
 | TC-362 | ADR English translation batch 25 (0068, 0127) and program closure | L1 | 2026-12-15 | [TC-362-adr-batch-25.md](TC-362-adr-batch-25.md) |
 | TC-363 | Restore Chinese titles in the zh-Hans ADR index | L1 | 2026-12-15 | [TC-363-zh-index-titles.md](TC-363-zh-index-titles.md) |
+| TC-385 | P27-M1b: lang `#import` isolated compile-time namespaces, `::` scope token, and declaration-only guardrail | L2 | 2026-12-17 | [TC-385-p27-m1b-lang-import.md](TC-385-p27-m1b-lang-import.md) |
 
 ### Done（123）
 

@@ -1,7 +1,7 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.105
+version: 1.106
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -59,7 +59,7 @@ source_of_truth: true
 ### 2.4 Identifiers and Literals
 
 - Identifiers: `[A-Za-z_][A-Za-z0-9_]*`, ASCII only.
-- Multi-character operators: `..` (range), `...` (variadic suffix), `<<` `>>` `<=` `>=` `==` `!=` `<>` `&&` `||`, matched longest-first with `...` taking priority over `..`. `=` and `<>` are NASM's "equal / not equal" spellings (ADR-0075 D7), synonymous with `==` `!=`; both expression paths (preprocessor and lang) recognize them and both `--syntax` settings accept them.
+- Multi-character operators: `..` (range), `...` (variadic suffix), `::` (static namespace qualifier, tokenized as a single `SCOPE` token ahead of single `:`), `<<` `>>` `<=` `>=` `==` `!=` `<>` `&&` `||`, matched longest-first with `...` taking priority over `..`. `=` and `<>` are NASM's "equal / not equal" spellings (ADR-0075 D7), synonymous with `==` `!=`; both expression paths (preprocessor and lang) recognize them and both `--syntax` settings accept them.
 - Numeric literals:
   - Decimal, such as `123`;
   - Hex `0x`/`0X`, binary `0b`/`0B`, octal `0o`/`0O`, such as `0x1F`, `0b1010`, `0o17`; at least one valid digit must follow the base prefix, otherwise it is an invalid numeric literal (such as `0x`, `0b2`, `0o8`);
@@ -128,6 +128,7 @@ The lexer (`src/lang_lexer.c`) is equivalent to the following **single-counter d
 | `OCT` | 八进制 | number | 八进制数字；尾随标识符字符（如 0o8）报非法数字字面量 |
 | `DOT1` | 点 | op | 已消费 '.'：再一个 '.' 为区间 ..，否则单字符标点 |
 | `DOT2` | 双点 | op | 已消费 '..'：第三个 '.' 为变参后缀 ...（优先于 ..），否则区间运算符 |
+| `COLON` | 冒号后 | op | 已消费一个 ':'：次字符为 ':' 合成 SCOPE 记号，否则回退为单字符 PUNCT |
 | `LT` | < | op | 已消费 '<'：<< 或 <= 或单字符 |
 | `GT` | > | op | 已消费 '>'：>> 或 >= 或单字符 |
 | `EQ` | = | op | 已消费 '='：== 或单字符 |
@@ -158,6 +159,9 @@ The lexer (`src/lang_lexer.c`) is equivalent to the following **single-counter d
 | `START` | `bang` | — | `any` | — | `BANG` | `"!"` |
 | `START` | `amp` | — | `any` | — | `AMP` | `"&"` |
 | `START` | `pipe` | — | `any` | — | `PIPE` | `"|"` |
+| `START` | `colon` | — | `any` | — | `COLON` | `"::"` |
+| `COLON` | `colon` | — | `any` | 发 `SCOPE` | `START` | `"::"` |
+| `COLON` | `else` | — | `any` | 发 `PUNCT` 不消费 | `START` | `":"` |
 | `START` | `punct_open` | — | `any` | 发 `PUNCT` `d+1` | `START` | `"("` |
 | `START` | `punct_close` | — | `>0` | 发 `PUNCT` `d-1` | `START` | `"(]"` |
 | `START` | `punct_close` | — | `0` | 发 `PUNCT` | `START` | `")"` |
@@ -431,6 +435,22 @@ done:
 - Each macro expansion frame owns an independent `#var` instance; modification inside a macro does not affect the caller.
 - Redefining `#const`/`#var` in the same scope is an error; an inner block may shadow an outer binding of the same name and the outer binding is restored after the block.
 
+### 4.7 `#import` and Static Namespaces
+
+```text
+#import "lib/os.tasm" as os
+#const mask = os::MASK
+os::emit_pair(1)
+```
+
+- `#import "<path>" [as <ident>]` loads another `lang` file as an isolated compile-time module. Paths resolve in the same order as `#include` (absolute path, directory of the importing file, then `-I` directories): an empty, missing, or unreadable path reports `EX056`; nesting shares the `--max-include` limit (`EX057`); trace notes read `imported from '<file>'` (`EX058`). The path must be a double-quoted string (`PA024`); after it only `as <ident>` is allowed (`PA025`).
+- Omitting `as` derives the default alias from the filename stem; a stem that is not an ASCII identifier reports `EX059`.
+- Canonical identity normalizes `\` to `/`, collapses `.` and `..` segments, and lowercases on Windows; re-importing the same file reuses the cached module without re-executing it (idempotent), and re-binding the same alias to the same module in one scope is a no-op. Importing a file already on the active import stack reports a cycle (`EX060`).
+- An imported file runs in its own top scope and must be declaration-only: only meta-statements (`#const`, `#var`, `#expr`, `#macro`, control flow, nested `#import`) and `extern`, `type`, `<ident> equ` raw declarations are allowed; any instruction, data/space directive, label, or state directive reports `EX061`. `#include` inside an imported file is subject to the same guardrail. Allowed declarative statements enter statement IR once and are attributed to the imported file.
+- Exports are only the top-scope `#const`, `#expr`, and `#macro` of the imported file; `#var` stays private and nested imports are not transitively re-exported. `alias::NAME` reads an exported `#const` (also inside normal statements, where it substitutes its decimal text), `alias::macro(...)` calls an exported macro, and `alias::expr(...)` evaluates an exported `#expr` in macro-layer expressions; unknown aliases, unknown or non-exported members, chained `a::b::X`, and transitive calls report `EX063`.
+- The alias binds in the current lexical scope: a collision in the same scope with an alias, `#const`, `#var`, `#expr`, or `#macro` reports `EX062`; an inner `{}` block may shadow an outer alias.
+- Lexical closure: an imported `#macro` or `#expr` executes with the defining file's top scope as the parent of its call frame (`home_scope`), so its free names resolve against its own file's constants, helpers, and nested imports; arguments are still evaluated in the caller's context.
+
 ## 5. Control Flow
 
 ### 5.1 Conditionals
@@ -514,7 +534,7 @@ call_helper()          // helper exists at execution time, expansion succeeds
 | Item | Default | Config key |
 | --- | --- | --- |
 | Macro expansion depth | 256 | `max-depth` |
-| `#include` nesting | 64 | `max-include` |
+| `#include` / `#import` nesting | 64 | `max-include` |
 | Iterations per single loop | 1,000,000 | `max-rep` |
 
 - The per-loop iteration limit constrains the `n` of `#repeat (n)`, the iteration count of `#while`, and the element count of `#for`.
@@ -682,7 +702,7 @@ dq 0x1234
 
 ### 9.5 Output and CLI
 
-- `--frontend=lang` assembles programs as flat binary by default (`-o` specifies the output file, default stdout). `--frontend=lang` supports AST-level `#include "<path>"` (double-quoted path resolved relative to the including file then `-I` directories, bounded by `--max-include`, non-idempotent, per ADR-0241 D1) and `-M`/`--dependencies` to emit deduplicated Makefile dependency rules (mutually exclusive with `--emit-asm`/`--dump-tokens`/`-l`; stdin requires `-o`, per ADR-0241 D2). `--frontend=asm` (equivalent `-a/--assemble`) expands macros then assembles, with `-o` likewise an artifact; `-E/--preprocess` instead emits only expanded text (ADR-0071).
+- `--frontend=lang` assembles programs as flat binary by default (`-o` specifies the output file, default stdout). `--frontend=lang` supports AST-level `#include "<path>"` (double-quoted path resolved relative to the including file then `-I` directories, bounded by `--max-include`, non-idempotent, per ADR-0241 D1), isolated declaration-only `#import "<path>" [as <alias>]` modules with `alias::NAME` / `alias::macro(...)` static namespaces (§4.7, ADR-0241 D3), and `-M`/`--dependencies` to emit deduplicated Makefile dependency rules including both `#include` and `#import` paths (mutually exclusive with `--emit-asm`/`--dump-tokens`/`-l`; stdin requires `-o`, per ADR-0241 D2). `--frontend=asm` (equivalent `-a/--assemble`) expands macros then assembles, with `-o` likewise an artifact; `-E/--preprocess` instead emits only expanded text (ADR-0071).
 - `-f, --format <bin|elf64|win64|macho64|elf32|win32|macho32|omf>`: output format for assembling frontends (`lang` and `asm`), default bin. The seven formats other than `bin` produce relocatable object files (ELF64 `ET_REL` / COFF AMD64 / Mach-O x86-64 `MH_OBJECT`, i386 ELF32 / COFF / Mach-O, and 16-bit OMF, see ADR-0024, ADR-0045, ADR-0047, ADR-0048, ADR-0223), require an assembling frontend (otherwise `tatum: --format=<format> requires --frontend=lang or --assemble`), are mutually exclusive with `--emit-asm` (`tatum: --format=<format> and --emit-asm
   are mutually exclusive`), and invalid values report `tatum: invalid format '<value>' (expected 'bin', 'elf64', 'win64', 'macho64', 'elf32', 'win32', 'macho32' or 'omf')`. Object files are likewise written through
   `-o` or stdout (binary mode on Windows).
