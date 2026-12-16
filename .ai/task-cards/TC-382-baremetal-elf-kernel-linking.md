@@ -2,10 +2,11 @@
 card_id: TC-382
 title: Bare-metal ELF kernel linking — address overflow guard and `--lma-base` VMA/LMA split
 level: L2
-status: Confirmed
+status: Completed
 owner: funnyddq
 created: 2026-12-17
 confirmed: 2026-12-17
+completed: 2026-12-17
 related_adr: [ADR-0220, ADR-0222, ADR-0240]
 related_task: [P26-M1]
 related_inv: [INV-01, INV-07]
@@ -167,7 +168,7 @@ one LMA. Details in ADR-0240 §3.
       module tests + full Debug/Release ctest
 - [x] Generated artifacts regenerated and `--check` passes
 - [x] Controlled documents bumped once (`+0.1`)
-- [ ] Commit message has type prefix and number anchor (pending commit authorization)
+- [x] Commit message has type prefix and number anchor (`91d4e7a`)
 - [x] No new compiler warnings
 
 ## Documents to Sync

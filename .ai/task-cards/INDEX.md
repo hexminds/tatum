@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 382 张：Confirmed 205、Done 123、Completed 53、Complete 1。
+> 收录 382 张：Confirmed 204、Done 123、Completed 54、Complete 1。
 
 ## By Status
 
-### Confirmed（205）
+### Confirmed（204）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -214,7 +214,6 @@
 | TC-361 | ADR English translation batch 24 (0230-0233, 0235) | L1 | 2026-12-15 | [TC-361-adr-batch-24.md](TC-361-adr-batch-24.md) |
 | TC-362 | ADR English translation batch 25 (0068, 0127) and program closure | L1 | 2026-12-15 | [TC-362-adr-batch-25.md](TC-362-adr-batch-25.md) |
 | TC-363 | Restore Chinese titles in the zh-Hans ADR index | L1 | 2026-12-15 | [TC-363-zh-index-titles.md](TC-363-zh-index-titles.md) |
-| TC-382 | Bare-metal ELF kernel linking — address overflow guard and `--lma-base` VMA/LMA split | L2 | 2026-12-17 | [TC-382-baremetal-elf-kernel-linking.md](TC-382-baremetal-elf-kernel-linking.md) |
 
 ### Done（123）
 
@@ -344,7 +343,7 @@
 | TC-341 | Translate ADR 0030-0039 to English | L1 | 2026-12-13 | [TC-341-adr-batch-4.md](TC-341-adr-batch-4.md) |
 | TC-342 | Translate ADR 0040-0049 to English | L1 | 2026-12-13 | [TC-342-adr-batch-5.md](TC-342-adr-batch-5.md) |
 
-### Completed（53）
+### Completed（54）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -400,6 +399,7 @@
 | TC-379 | Complete MASM typed-PTR member access (type PTR mem).field | L2 | 2026-12-17 | [TC-379-masm-typed-ptr-member.md](TC-379-masm-typed-ptr-member.md) |
 | TC-380 | P25-M3 linker stress & edge-case coverage (L0) | L0 | 2026-12-17 | [TC-380-p25-m3-linker-stress-coverage.md](TC-380-p25-m3-linker-stress-coverage.md) |
 | TC-381 | P25-M1 downstream regression & docs site sync (L0) | L0 | 2026-12-17 | [TC-381-p25-m1-downstream-regression-site-sync.md](TC-381-p25-m1-downstream-regression-site-sync.md) |
+| TC-382 | Bare-metal ELF kernel linking — address overflow guard and `--lma-base` VMA/LMA split | L2 | 2026-12-17 | [TC-382-baremetal-elf-kernel-linking.md](TC-382-baremetal-elf-kernel-linking.md) |
 | TC-383 | Reply to matum iretq inbox request and sync stale status/doc numbers | L0 | 2026-12-17 | [TC-383-iretq-inbox-reply-and-status-sync.md](TC-383-iretq-inbox-reply-and-status-sync.md) |
 
 ### Complete（1）
