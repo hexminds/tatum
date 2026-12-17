@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 387 张：Confirmed 206、Done 123、Completed 57、Complete 1。
+> 收录 388 张：Confirmed 207、Done 123、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（206）
+### Confirmed（207）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -216,6 +216,7 @@
 | TC-363 | Restore Chinese titles in the zh-Hans ADR index | L1 | 2026-12-15 | [TC-363-zh-index-titles.md](TC-363-zh-index-titles.md) |
 | TC-385 | P27-M1b: lang `#import` isolated compile-time namespaces, `::` scope token, and declaration-only guardrail | L2 | 2026-12-17 | [TC-385-p27-m1b-lang-import.md](TC-385-p27-m1b-lang-import.md) |
 | TC-388 | P27-M5 infrastructure optimizations — single-definition tables, in-memory SBuf preproc→lang pipeline, expansion statement cap | L1 | 2026-12-17 | [TC-388-p27-m5-infrastructure-optimizations.md](TC-388-p27-m5-infrastructure-optimizations.md) |
+| TC-389 | P27-M4 closure — `#ident(...)` hygienic identifier synthesis not included (decision-only ADR) | L2 | 2026-12-17 | [TC-389-p27-m4-ident-not-included.md](TC-389-p27-m4-ident-not-included.md) |
 
 ### Done（123）
 

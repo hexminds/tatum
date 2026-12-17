@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.210
+version: 1.211
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -290,6 +290,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0241](0241-lang-include-and-import.md) | Lang frontend multi-file inclusion: `#include` fragment embedding and `#import` compile-time namespaces (L2) | Accepted | — |
 | [ADR-0242](0242-lang-macro-expansion-chain.md) | Lang `#macro` expansion-chain pool and traceback propagation into asm diagnostics, listings, and debug line tables (L2) | Accepted | — |
 | [ADR-0243](0243-lang-operand-parameter-categories.md) | Lang operand semantic parameter categories (`reg` / `mem` / `imm`) and compile-time predicates (`is_reg` / `is_mem` / `is_imm`) (L2) | Accepted | — |
+| [ADR-0244](0244-lang-ident-synthesis-not-included.md) | P27-M4: hygienic identifier synthesis (`#ident(...)`) not included; design frozen with review triggers (L2) | Accepted | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules

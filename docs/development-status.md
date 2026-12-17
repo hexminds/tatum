@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.271
+version: 2.272
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -27,7 +27,7 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P27-M5 complete (`TC-388`) — single-definition tables, in-memory `preproc → lang` pipeline, IR statement cap
+## Current Phase: P27 closed (`TC-388`, `TC-389`) — P27-M5 infrastructure landed; P27-M4 closed as not included
 
 - **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/
   `win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20
@@ -35,13 +35,15 @@ source_of_truth: true
   TC-377; M7 deferred); P25 (TC-379–TC-381); P26-M1 bare-metal ELF (TC-382 / ADR-0240);
   P27-M1a/M1b `lang` `#include` + `-M` + `#import`/`::` (TC-384, TC-385 / ADR-0241); P27-M2
   `#macro` expansion chains (TC-386 / ADR-0242); P27-M3 operand categories/predicates (TC-387 /
-  ADR-0243); P27-M5 single-definition tables + in-memory pipeline + `EX068` cap (TC-388). Also:
+  ADR-0243); P27-M5 single-definition tables + in-memory pipeline + `EX068` cap (TC-388); P27-M4
+  closed as not included (TC-389 / ADR-0244). Also:
   `tatum-link`/`tatum-ar` (ADR-0226/0227), MASM B1–B6 (ADR-0231/0236/0237), OMF (ADR-0223/0225).
-- **Not started**: P26-M2 (light linker script / custom section order, trigger ADR-0240 §5); P27-M4
-  (optional `#ident`); the EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
+- **Not started**: P26-M2 (light linker script / custom section order, trigger ADR-0240 §5); the
+  EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-17 | TC-389 / ADR-0244 | P27-M4 closed (decision-only): `#ident(...)` hygienic identifier synthesis not included — `#local` + `#for` covers per-expansion names, no consumer for per-iteration synthesis (matum corpus: zero `%+`/`%%`/`&`/`LOCAL`); design frozen in ADR-0244 Appendix A with review triggers; docs only, CTest unchanged at 308 |
 | 2026-12-17 | TC-388 | P27-M5: single-definition `lang_*_tables.{c,h}`, `PP.out_mem` + `SBuf` pipeline sink + `lang_run_text()` (no temp file), `LangIr.max_stmts` / `EX068` / `exec_list()` stop; early quiet lex pass retained (lex-stage `LX…` remap); `test_lang_exec` 305; 584 codes / 1554/1554; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-387 / ADR-0243 | P27-M3 `lang` operand categories (`reg`/`mem`/`imm`, macro-only `PA026`, `EX064`–`EX066`, verbatim `LVAL_TOKENS`) + predicates (`is_reg`/`is_mem`/`is_imm`, `EX067`), shared `lang_operand_classify()` over `lang_cpu_tables`; `test_lang_parser` 396, `test_lang_exec` 296, `TestLangOperandCategories` 5/5, `tests/unit_tests.py` 492; 583 codes / 1555/1555; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-386 / ADR-0242 | P27-M2 `lang` `#macro` expansion-chain pool (`LangExpNode`/`exp_id`), `lang_asm` `EX015`/`PP105` notes, `-l` `#name (file:line)` chains, shared DWARF/CodeView `lang_ir_debug_line` call-line mapping, cross-file macro `def_file` attribution; `test_lang_exec` 174, `test_lang_asm` 14899, `TestLangMacroExpansionChain` 4/4 + ELF/CodeView row tests; 578 codes / 1545/1545; Debug/Release ctest 308/308 |
@@ -55,8 +57,6 @@ source_of_truth: true
 | 2026-12-15 | TC-377 | P24-M8 `rom8086` & P24 Windows close-out: verified all 14 `matum/tests/rom8086` cases pass under `tatum --syntax=nasm -f bin` + Bochs (`14/14 PASS`); added `test_rom8086_64k_bios` (`tests/unit_tests.py`), wrote cross-repo handoff `matum/.ai/inbox/TATUM-20261215-rom8086.md`, and marked P24 Windows complete in `docs/plan/roadmap.md` (`v0.174`, M7 deferred) |
 | 2026-12-15 | TC-376 | P24-M6 COFF64 COMDAT & large-frame SEH: COMDAT `Selection` dedup (`link_coff.c`, `NODUPLICATES` → `LK004`), PE `>96` section check on emitted count, `UWOP_ALLOC_LARGE`/`.SAVEREG`/`.SETFRAME` unwind codes (`lang_asm_masm_proc.c`); `test_comdat()` + large-frame `PROC FRAME` E2E (`pe64_e2e.py`); Debug/Release ctest 308/308 |
 | 2026-12-15 | TC-375 / BUG-057 | Fixed Windows `IO007` under `CreateProcessA` / minimal env: added `tatum_tmpfile()` & `tatum_tmpfile_near()` (`src/outfile.h`, `src/outfile.c` using `GetTempPathA` → `dirname(hint)` → `"."` + `FILE_FLAG_DELETE_ON_CLOSE`) replacing all 3 `tmpfile()` calls (`src/preproc.c`, `src/preproc_stdmac.c`); added `test_tmpfile_minimal_env` (`tests/unit_tests.py`) and verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
-| 2026-12-15 | TC-374 / ADR-0238 | P24-M5 COFF `.lib` static archives & import libraries: added COFF `.obj` scanning (`src/ar/ar_coff.c`, `AR008` on OMF/COFF mix), extracted `link_add_import()` (`src/link/link_import.c`), implemented `link_lib_resolve_coff()` (`src/link/link_lib.c`: COFF `.obj` pulling + short-import headers) and PE `-l` `.lib` lookup (`src/link/link_main.c`); added `test_coff_lib`, `test_coff_scan`, `ar_e2e.py` COFF64 E2E; verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
-| 2026-12-15 | TC-373 | P23-M4 close-out: added `test_pdata_seh()` (`tests/unit/test_link_pe.c`), updated `link_pe64_e2e` in `tests/test-cases.cmake` and regenerated `docs/test-cases.md` (310 cases), marked Phase P23 Complete in `docs/plan/roadmap.md` (`v0.172`); verified Debug/Release `test_link_pe`, `link_pe64_e2e`, `test_docs_sync` and all doc/budget gates |
 | 2026-12-15 | TC-372 | P23-M3 PE32+ SEH & `SECTION` reloc: added `LANG_R_COFF_ADDR32NB` (`src/lang_obj.h`, `src/lang_obj_coff.c`), emitted `SizeOfProlog` and 3 `.pdata` `ADDR32NB` relocations for `PROC FRAME` (`src/lang_asm_masm_proc.c`), preserved `.pdata`/`.xdata` read-only (`0x40000040`) and emitted PE32+ `DataDirectory[3]` (`src/link/link_coff.c`, `src/link/link_pe.c`), mapped `LINK_R_SECTION` to 1-based output index, verified `RtlLookupFunctionEntry` E2E (`tests/link/pe64_e2e.py`) and Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 | 2026-12-15 | TC-371 | P23-M2 SDK-free DLL linking audit & fix: unified bare `-l <name>.dll` suffix stripping in `resolve_dll()` (`src/link/link_main.c`) across OMF and COFF/PE, freed `dlls[n_dlls]` on COFF/PE load error, added `-l kernel32.dll` E2E check (`tests/link/pe64_e2e.py`), verified SDK-free `matum` `stage2.exe` fixed-point (`rc=0`, `stage2.asm == stage1.asm`) and Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 

@@ -1,7 +1,7 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.108
+version: 1.109
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -1105,8 +1105,9 @@ The assembler supports common x86-64 integer and floating subsets, with destinat
 | `%assign` | `#var` + assignment |
 | `%%name`, `%local` | Explicit `#local` (block scope) |
 | `%rotate`, `%00`, `%?` etc. | **Not included** (ADR-0049): `#for` covers `%rotate`'s main use; `%00`/`%?` depend on `%+` and `%imacro`, which lang lacks |
+| `%+`-class token pasting | **Not included** (ADR-0049 / ADR-0244): no general pasting operator; the hygienic `#ident(...)` alternative is designed but deferred (ADR-0244 Appendix A) |
 | String macro directives | **Not included** (ADR-0049): compile-time values are only int64 and there is no string-shaped value to concatenate |
 
 ## 11. Open Questions
 
-There are no open questions within the new language syntax scope of this specification. Escape sequences, character constants, `$`, `align`, and `res*` are settled in sections 2.4, 4.2.1, and 9.2. The alignment items in the section 10 table are all settled: `%rotate`, `%00`, `%?`, and string macro directives are **not included** per ADR-0049, because the capability either has an equivalent mechanism in lang (`#for`, `#local`) or lacks a prerequisite mechanism (`%+` token concatenation and `%imacro`'s case-insensitive matching). Reopening requires a new proposal and a new ADR.
+There are no open questions within the new language syntax scope of this specification. Escape sequences, character constants, `$`, `align`, and `res*` are settled in sections 2.4, 4.2.1, and 9.2. The alignment items in the section 10 table are all settled: `%rotate`, `%00`, `%?`, string macro directives, and general `%+`-class token pasting are **not included** per ADR-0049 and ADR-0244, because the capability either has an equivalent mechanism in lang (`#for`, `#local`) or lacks a prerequisite mechanism (`%+` token concatenation and `%imacro`'s case-insensitive matching); the hygienic `#ident(...)` alternative is designed but deferred because no consumer exists (ADR-0244 Appendix A). Reopening requires a new proposal and a new ADR.

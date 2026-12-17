@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.460
+version: 0.461
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -8070,3 +8070,26 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `gen_diag_codes.py --check` OK (584 codes / 1554/1554), Debug/Release
   `ctest -E "^web_demo_smoke$"` 308/308, all repository gates pass; only the pre-existing
   `preproc_masm.c` C4100 warning in both trees.
+
+## 2026-12-17 P27-M4: `#ident(...)` hygienic identifier synthesis not included (TC-389 / ADR-0244)
+
+- **Decision batch**: `ADR-0244` (Accepted) closes the roadmap's last optional P27 item. `#local`
+  keeps one fresh name per macro expansion × declaration point, so it cannot serve per-iteration
+  distinct names; the proposed `#ident(...)` would have been a narrow splicing form
+  (identifier/non-negative-integer parts, `..@<expansion>.<parts>` hygiene prefix, macro-body only,
+  `EX069`/`EX070`).
+- **Evidence**: read-only inspection of `matum/**/*.asm` found zero `%+`, `%%name`, `&`
+  concatenation, or `LOCAL`; the `lang` frontend has no external corpus. NASM/MASM only offer
+  unrestricted pasting (`%+`/`&`) and per-invocation labels (`%%`/`LOCAL`), not hygienic synthesis.
+- **Rejudgment**: ADR-0049 §5 trigger 2 is consumed by ADR-0244; D2/D3 remain "not included"
+  (even under the frozen design `#ident` would auto-supply the prefix and macro names need no value).
+  ADR-0049 itself is untouched.
+- **Frozen design**: ADR-0244 Appendix A records semantics, examples, diagnostics, namespace choice,
+  implementation sketch, and verification matrix, so a future reopen starts from a concrete proposal.
+  Review triggers: two real occurrences of the per-iteration workaround exceeding three lines, a
+  downstream generator needing synthesized symbol names, a `#local` granularity change, or lang
+  gaining string values / general splicing for other reasons.
+- **Docs**: `syntax-v0.1.md` §10 gains a `%+`-class pasting row and §11 records P27-M4 settled;
+  roadmap §1/§17 mark M4 closed; status and this log updated. No `src/`, `tests/`, generated-artifact,
+  or `docs/zh-Hans/` change; CTest stays 308.
+
