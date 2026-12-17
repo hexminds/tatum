@@ -1,10 +1,10 @@
 ---
 title: Tatum Architecture
 doc_id: ARCH
-version: 0.40
+version: 0.41
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-17
 category: design
 source_of_truth: true
 ---
@@ -260,3 +260,49 @@ Diagnostic rules:
 - Return value: 0 success; 1 a diagnostic error occurred (including unopenable input, input=output, syntax/macro errors, output write failure).
 - Allocation failure is fatal: `diag_oom()` reports `out of memory` through the current context and terminates the process with exit code 2, never returning.
 
+
+## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading
+
+Tatum's two front ends deliberately use different source-reading models because their language
+models differ fundamentally:
+
+- **`lang` front end (whole-file continuous character stream)**: `lang_run_stream()` (`src/lang_run.c`)
+  reads the entire input via `read_all()` (4 KiB `fread` loop) into one NUL-terminated heap `SBuf`,
+  then hands the contiguous `const char *` buffer to `lang_lex()` (`src/lang_lexer.c`). The lexer
+  advances a single pointer `lx.p` with a bracket depth counter `lx.depth` (`()`/`[]` suppress
+  `NEWLINE` boundaries), produces a full `LangTokVec` (interning text in `LangPool`, ADR-0037),
+  frees `src`, and transfers `LangTokVec` ownership to `lang_parse()` for zero-copy slice aliasing
+  (ADR-0038).
+- **`preproc` front end (line-oriented semantics with optional ring-buffer I/O)**: `preproc`
+  (`src/preproc_source.c`) processes logical lines (matching NASM's line-oriented `pp_getline()`
+  model), using `fgets` by default or an opt-in ring buffer (`--read-buffer`, ADR-0096) that batches
+  `fread` calls and slices logical lines without moving buffered bytes.
+- **`tatum-dbg` interactive front end**: decouples interaction from lexing by collecting lines in
+  the REPL shell and passing the assembled session buffer to `lang_run_image()` as a whole-buffer
+  in-memory stream (ADR-0052).
+
+### 9.1 Three-Way Trade-Off Matrix
+
+"Stream reading" encompasses two distinct designs — **whole-file buffer** and **incremental chunked
+stream** — which trade off differently against **line-oriented reading** (NASM):
+
+| Dimension | Whole-file stream (`lang`) | Incremental chunked stream | Line-oriented reading (NASM / `preproc`) |
+| --- | --- | --- | --- |
+| Multi-line syntax (`/* */`, `(\n)`, `{}` blocks) | **Native**: newlines are ordinary stream tokens; no `\` continuation needed | **Supported**, but requires cross-chunk lexer state and partial-token stitching | **Constrained**: assumes one line = one statement; multi-line constructs need `\` continuation or out-of-band state (`LexState`) |
+| Lexer throughput & cache locality | **Highest**: linear bulk `fread`, raw `*p++` loop terminated by `\0` sentinel, no chunk-wrap checks | **High**: batched syscalls, but every advance checks buffer bounds / ring wrap | **Moderate**: per-line buffer copies; multiplied by pass count when combined with NASM-style multi-pass re-expansion |
+| Peak memory on huge inputs | **Highest**: full source + full `LangTokVec` + AST + IR resident simultaneously (measured ~19× source size) | **Lowest**: `O(chunk size)` memory independent of file size | **Very low**: `O(line length + active macro stack)`; handles million-line `%rep` without materializing full text |
+| Interactive / pipe responsiveness | **Low**: must reach EOF before lexing starts | **Good**: advances per chunk | **Best**: emits a statement on every newline |
+| Source diagnostics & future snippet rendering | **Best**: retaining `src` until diagnostics finish enables Clang/Rustc-style source-line excerpts and multi-line spans at near-zero cost | **Harder**: overwritten chunks require re-seeking or separate line caching | **Local only**: current line is handy, but multi-line errors (unclosed `{` / `/*`) lose opening-line text |
+| Implementation complexity | **Lowest**: cleanly maps to the formal one-counter DFA (`tools/lexer-dfa.json`) with zero cross-chunk edge cases | **Highest**: cross-chunk multi-byte sequences, long-token growth, and ring-wrap boundaries are error-prone | **Moderate**: simple per line, but accumulates special-case state for every cross-line construct |
+
+### 9.2 Architectural Takeaway for `lang`
+
+1. **Keep whole-file stream for `lang`**: human-authored assembly files are typically kilobytes to a
+   few megabytes; whole-file reading keeps `lang_lexer` formally verifiable, fast, and free of
+   cross-chunk bugs while supporting full block/multi-line syntax and future source-snippet
+   diagnostics.
+2. **Do not regress `lang` to line-oriented or chunked lexing for extreme inputs**: instead, bound
+   worst-case memory via explicit input/expansion ceilings (`docs/security-privacy.md` §2.1) and
+   multi-file modular compilation (`#include` / `#import`, ADR-0241; separate `.o`/`.obj` linking).
+3. **Preserve interactive decoupling**: keep REPL/line-by-line UX in outer shells (`tatum-dbg`) rather
+   than complicating the core `lang` lexer.
