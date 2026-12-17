@@ -1,7 +1,7 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.107
+version: 1.108
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -332,6 +332,7 @@ The lexer (`src/lang_lexer.c`) is equivalent to the following **single-counter d
 - All except unary operators are left-associative.
 - There is no ternary operator and no comma operator.
 - `defined(name)` and `is_macro(name)` are parsed as ordinary calls: the argument is exactly one identifier. `defined(name)` returns `1` when `name` is a `#const`/`#var`/`#expr` binding; `is_macro(name)` returns `1` when `name` is a macro; otherwise `0`.
+- The reserved operand predicates `is_reg(operand)`, `is_mem(operand)`, and `is_imm(operand)` capture their raw operand token slice (up to the matching `)` at delimiter depth zero, balancing nested `()`/`[]`), substitute any parameter/`#const`/`#var` bindings from the current scope, then classify the result with the shared operand classifier. Each returns `1` when the operand matches its category and `0` otherwise. An empty argument or one with a top-level comma is an error (`EX067`).
 - `#expr` does not support variadics: definition or invocation is an error.
 
 ### 4.3 `#macro`
@@ -361,6 +362,9 @@ The lexer (`src/lang_lexer.c`) is equivalent to the following **single-counter d
 | `ident` | Exactly one identifier | Use the name passed at the call site, without idempotent renaming |
 | `value` | One expression | Evaluate at the call site, use by value in the body |
 | `stmt` | Exactly one statement | Substitute by statement structure |
+| `reg` | Single register name (`ax`/`rax`/`xmm0`/…) | Substitute verbatim, like `tokens` after the check |
+| `mem` | Optional segment prefix (`es:`/`cs:`/…) + `[`…`]` spanning the whole slice with non-empty interior | Substitute verbatim, like `tokens` after the check |
+| `imm` | Non-empty slice with no `[`/`]`/`,` and no segment prefix | Substitute verbatim, like `tokens` after the check |
 
 ```text
 #macro counter(name: ident, init: value) {
@@ -377,8 +381,8 @@ emit(mov rax; mov rbx)  // invocation error: expected stmt
 
 - `ident` only checks "is an identifier" and preserves call-site context; it does not gensym. Names invented inside the macro are handled by `#local`.
 - The only difference between `value` and `tokens` is evaluation: use `tokens` when the raw expression text is needed.
-- Operand categories (`register`, `mem`, `imm`, etc.) are deferred until the instruction semantic layer exists.
-- Formal defaults are written `name[: class] = <tokens>` and stored as token sequences. Parameters with defaults must be contiguous at the end of the list, followed only by a variadic. When an argument is omitted, the default is used and processed under that parameter's category semantics (`value` evaluated at the call site, `tokens` substituted verbatim).
+- The operand categories `reg`/`mem`/`imm` are **macro-only**: they are rejected on `#expr` parameters with `PA026`. They are shape checks, not semantic evaluation — a `mem`/`imm` argument may still reference symbols, `$`/`$$`, or parenthesized arithmetic that is only resolved later by the assembler. The accepted slice is substituted verbatim (`LVAL_TOKENS`), exactly like `tokens`. Wrong shapes report `EX064`/`EX065`/`EX066` at the call statement.
+- Formal defaults are written `name[: class] = <tokens>` and stored as token sequences. Parameters with defaults must be contiguous at the end of the list, followed only by a variadic. When an argument is omitted, the default is used and processed under that parameter's category semantics (`value` evaluated at the call site, `tokens` substituted verbatim, `reg`/`mem`/`imm` checked by the same classifier at the same call site).
 - Macro-call recognition: a normal statement is expanded as a macro call only when it starts with an identifier immediately followed by `(`, the matching `)` is at the end of the statement, and that identifier is not shadowed by any binding; otherwise it stays a normal statement.
 - If the last fixed formal parameter is `stmt` with no variadic, that argument swallows all remaining tokens, so `emit(mov rax, 1)` is one argument rather than two.
 - A variadic is written `name...`, must be the last parameter, and may carry neither a category annotation nor a default.

@@ -26,6 +26,7 @@ void lang_expr_free(LangExpr *e) {
             lang_expr_free(e->u.call.args[i]);
         }
         free(e->u.call.args);
+        free(e->u.call.raw); /* ADR-0243 D3: raw predicate operand array */
         break;
     case LANG_EXPR_WRT:
         lang_expr_free(e->u.wrt.expr);

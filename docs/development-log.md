@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.458
+version: 0.459
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -8005,3 +8005,33 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `ctest -E "^web_demo_smoke$"` 308/308, all repository gates pass; build logs only the
   pre-existing `preproc_masm.c` C4100 warning; Debug tree needed a serial `-j 1` rebuild after
   stale `tatum_core.lib` (`LNK1235`).
+
+## 2026-12-17 P27-M3: `lang` operand parameter categories (`reg`/`mem`/`imm`) and predicates (`is_reg`/`is_mem`/`is_imm`) (TC-387 / ADR-0243)
+
+- **ADR & Task Card**: drafted `ADR-0243` (L2, Proposed) freezing the operand parameter categories
+  and predicate semantics; approved (`Accepted`, v0.2) and created `TC-387` (red-phase tests
+  first).
+- **Classifier**: added `lang_operand_classify()` (`src/lang_exec_macro.c`, declared in
+  `src/lang_exec_internal.h`) as the single source of truth over read-only `lang_cpu_tables`;
+  `REG` = a single register identifier, `MEM` = optional segment prefix (`lang_is_segment_register`,
+  `src/lang_asm.h` / `src/lang_asm_names.c`) + `[...]` spanning the whole slice with non-empty
+  interior, `IMM` = non-reg/non-mem slice with no `[`/`]`/`,`. Both parameter binding and predicate
+  evaluation route through this one function, guaranteeing agreement by construction.
+- **Parser**: `param_class()` recognizes `reg`/`mem`/`imm` and `parse_params()` rejects them on
+  `#expr` definitions (`PA026`); `LANG_PARAM_REG`/`LANG_PARAM_MEM`/`LANG_PARAM_IMM` enumerators and
+  `LangExpr.u.call.raw`/`n_raw` fields in `src/lang_ast.h`; `parse_predicate_operand()` captures
+  raw operand tokens up to the matching `)` at delimiter depth zero (balancing nested `()`/`[]`).
+- **Execution**: `bind_macro_arg()` validates `reg`/`mem`/`imm` at the call site (`EX064`–`EX066`)
+  and substitutes verbatim (`LVAL_TOKENS`), identical to `tokens`; `eval_operand_predicate()` and
+  `operand_pred_class()` implement `is_reg`/`is_mem`/`is_imm` (empty arg or top-level comma →
+  `EX067`), substituting parameter/`#const`/`#var` bindings from the current scope before
+  classifying; `bind_expr_param()` defensively rejects operand categories on `#expr`.
+- **Diagnostics**: registered `PA026`, `EX064`–`EX067` (`src/diag_codes.def` /
+  `src/diag_codes_table.h`); regenerated `docs/diagnostics.md` via `gen_diag_codes.py` (578 → **583**
+  codes / 1545 → **1555/1555**).
+- **Tests**: red phase `test_lang_parser` / `test_lang_exec` and `TestLangOperandCategories` failing
+  first; green phase `test_lang_parser` **396**, `test_lang_exec` **296**, `TestLangOperandCategories`
+  **5/5** (compiled bytes, diagnostics, traceback, arity), full `tests/unit_tests.py` **492**
+  (487 → 492).
+- **Verification**: `gen_diag_codes.py --check` OK (583 codes / 1555/1555), Debug/Release
+  `ctest -E "^web_demo_smoke$"` 308/308, all repository gates pass.

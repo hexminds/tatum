@@ -5094,6 +5094,235 @@ class TestLangMacroExpansionChain(unittest.TestCase):
             self.assertNotIn("#emit", p.stdout)
 
 
+class TestLangOperandCategories(unittest.TestCase):
+    """P27-M3 (ADR-0243 D1-D5 / TC-387): lang operand categories and predicates."""
+
+    def _run(self, cwd: str, *args: str):
+        return subprocess.run(
+            [BINARY, "--no-config", "--frontend=lang", *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+
+    def _write(self, base: Path, rel: str, text: str) -> Path:
+        p = base / rel
+        p.write_text(text, encoding="utf-8", newline="\n")
+        return p
+
+    def test_categories_compile_and_emit_bytes(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            main_f = self._write(
+                base,
+                "main.tasm",
+                "bits 64\n"
+                "#macro load(dst: reg, src: mem, off: imm) {\n"
+                "    mov dst, src\n"
+                "    db off\n"
+                "}\n"
+                "section .text\n"
+                "load(rax, [rbp - 8], 0x2A)\n"
+                "load(R15, [rsi], 0x20 + 1)\n"
+                "load(rax, fs:[rsi], 7)\n",
+            )
+            out = base / "o.bin"
+            p = self._run(d, "-f", "bin", "-o", str(out), str(main_f))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertEqual(
+                out.read_bytes(),
+                bytes.fromhex(
+                    "48 8b 45 f8 2a "
+                    "4c 8b 3e 21 "
+                    "64 48 8b 06 07"
+                ),
+            )
+
+    def test_predicates_compile_and_drive_bytes(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            main_f = self._write(
+                base,
+                "main.tasm",
+                "bits 64\n"
+                "section .text\n"
+                "#macro classify(x: tokens) {\n"
+                "    #const r = is_reg(x)\n"
+                "    #const m = is_mem(x)\n"
+                "    #const i = is_imm(x)\n"
+                "    db r, m, i\n"
+                "}\n"
+                "#const lit = is_mem([rax + (1 << 2)])\n"
+                "#const num = is_imm(sym + 4)\n"
+                "#const bad = is_reg(sym)\n"
+                "#const seg_mem = is_mem(fs:[rsi])\n"
+                "#var v = 5\n"
+                "#const vv = is_imm(v)\n"
+                "#if (is_reg(rax)) {\n"
+                "    db 0x42\n"
+                "} #else {\n"
+                "    db 0\n"
+                "}\n"
+                "db lit, num, bad, seg_mem, vv\n"
+                "classify(rax)\n"
+                "classify([rbp - 8])\n"
+                "classify(5)\n",
+            )
+            out = base / "o.bin"
+            p = self._run(d, "-f", "bin", "-o", str(out), str(main_f))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertEqual(
+                out.read_bytes(),
+                bytes([0x42, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
+            )
+
+    def _assert_category_error(
+        self,
+        base: Path,
+        name: str,
+        param_cls: str,
+        arg: str,
+        code: str,
+        phrase: str,
+        default: str | None = None,
+    ):
+        if default is None:
+            signature = f"v: {param_cls}"
+            call = f"need({arg})"
+        else:
+            signature = f"v: {param_cls} = {default}"
+            call = "need()"
+        f = self._write(
+            base,
+            name,
+            "bits 64\n"
+            f"#macro need({signature}) {{\n"
+            "    db v\n"
+            "}\n"
+            "section .text\n"
+            f"{call}\n",
+        )
+        p = self._run(base, "-f", "bin", "-o", str(base / "o.bin"), str(f))
+        self.assertEqual(p.returncode, 1, f"{name}:\n{p.stderr}")
+        self.assertIn(
+            f"{name}:6:1: error[{code}]: parameter 'v' expects {phrase}",
+            p.stderr,
+            name,
+        )
+
+    def test_category_mismatch_diagnostics(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            cases = [
+                ("reg_mem.tasm", "reg", "[rbp - 8]", "EX064", "a register"),
+                ("reg_imm.tasm", "reg", "5", "EX064", "a register"),
+                ("mem_reg.tasm", "mem", "rax", "EX065", "a memory operand"),
+                ("mem_imm.tasm", "mem", "5", "EX065", "a memory operand"),
+                ("mem_badseg.tasm", "mem", "es:rax", "EX065", "a memory operand"),
+                ("mem_trail.tasm", "mem", "[rax] + 1", "EX065", "a memory operand"),
+                ("imm_mem.tasm", "imm", "[rax]", "EX066", "an immediate operand"),
+                ("imm_reg.tasm", "imm", "rax", "EX066", "an immediate operand"),
+                ("imm_seg.tasm", "imm", "es:[bx]", "EX066", "an immediate operand"),
+                ("imm_comma.tasm", "imm", "(1, 2)", "EX066", "an immediate operand"),
+            ]
+            for name, cls, arg, code, phrase in cases:
+                with self.subTest(case=name):
+                    self._assert_category_error(base, name, cls, arg, code, phrase)
+            defaults = [
+                ("def_reg.tasm", "reg", "[rax]", "EX064", "a register"),
+                ("def_mem.tasm", "mem", "rax", "EX065", "a memory operand"),
+                ("def_imm.tasm", "imm", "[rax]", "EX066", "an immediate operand"),
+            ]
+            for name, cls, default, code, phrase in defaults:
+                with self.subTest(case=name):
+                    self._assert_category_error(
+                        base, name, cls, "", code, phrase, default=default
+                    )
+
+    def test_nested_category_error_has_expansion_trace(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            f = self._write(
+                base,
+                "trace.tasm",
+                "bits 64\n"
+                "#macro need_reg(v: reg) {\n"
+                "    db v\n"
+                "}\n"
+                "#macro forward(x: tokens) {\n"
+                "    need_reg(x)\n"
+                "}\n"
+                "section .text\n"
+                "forward([rbp - 8])\n",
+            )
+            p = self._run(base, "-f", "bin", "-o", str(base / "o.bin"), str(f))
+            self.assertEqual(p.returncode, 1)
+            err = p.stderr
+            self.assertIn(
+                "trace.tasm:6:5: error[EX064]: parameter 'v' expects a register",
+                err,
+            )
+            inner = "trace.tasm:6:5: note[EX015]: in expansion of #macro 'need_reg'"
+            outer = "trace.tasm:9:1: note[EX015]: in expansion of #macro 'forward'"
+            self.assertIn(inner, err)
+            self.assertIn(outer, err)
+            self.assertLess(err.index(inner), err.index(outer))
+
+    def test_operand_class_and_predicate_arity_errors(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            for cls in ("reg", "mem", "imm"):
+                name = f"expr_{cls}.tasm"
+                f = self._write(base, name, f"#expr bad(v: {cls}) = v\n")
+                p = self._run(base, "-f", "bin", "-o", str(base / "o.bin"), str(f))
+                self.assertEqual(p.returncode, 1, cls)
+                self.assertIn(
+                    f"{name}:1:14: error[PA026]: operand parameter class "
+                    f"'{cls}' is only allowed on #macro",
+                    p.stderr,
+                    cls,
+                )
+            preds = [
+                ("is_reg()", "is_reg"),
+                ("is_mem(1, 2)", "is_mem"),
+                ("is_imm(1, 2)", "is_imm"),
+            ]
+            for call, name in preds:
+                fname = f"pred_{name}.tasm"
+                f = self._write(base, fname, f"#const a = {call}\n")
+                p = self._run(base, "-f", "bin", "-o", str(base / "o.bin"), str(f))
+                self.assertEqual(p.returncode, 1, name)
+                self.assertIn(
+                    f"{fname}:1:12: error[EX067]: {name}() expects one operand",
+                    p.stderr,
+                    name,
+                )
+
+            var_f = self._write(
+                base,
+                "varargs.tasm",
+                "bits 64\n"
+                "#macro check(xs...) {\n"
+                "    #const c = is_reg(xs)\n"
+                "    db c\n"
+                "}\n"
+                "section .text\n"
+                "check(1, 2)\n",
+            )
+            p = self._run(base, "-f", "bin", "-o", str(base / "o.bin"), str(var_f))
+            self.assertEqual(p.returncode, 1)
+            self.assertIn(
+                "varargs.tasm:3:16: error[EX067]: is_reg() expects one operand",
+                p.stderr,
+            )
+            self.assertIn(
+                "varargs.tasm:7:1: note[EX015]: in expansion of #macro 'check'",
+                p.stderr,
+            )
+
+
 INLINE_TEST_CLASSES = [
     TestDefine,
     TestMacro,
@@ -5123,6 +5352,7 @@ INLINE_TEST_CLASSES = [
     TestLangIncludeAndDeps,
     TestLangImportNamespaces,
     TestLangMacroExpansionChain,
+    TestLangOperandCategories,
 ]
 
 

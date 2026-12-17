@@ -81,6 +81,7 @@ DIAG_CODE(PA022, error, 未知的井号指令名)
 DIAG_CODE(PA023, error, 块外出现多余的右花括号)
 DIAG_CODE(PA024, error, #include 或 #import 缺少双引号路径字符串)
 DIAG_CODE(PA025, error, #import 路径之后出现非 as 记号、as 后缺标识符或别名后有多余记号)
+DIAG_CODE(PA026, error, 操作数参数类（reg/mem/imm）只允许用在 #macro 参数上)
 
 /* ---------------- EX：执行、求值与宏展开 ---------------- */
 DIAG_CODE(EX001, error, 数值字面量里出现与进制不符的数字字符)
@@ -146,6 +147,10 @@ DIAG_CODE(EX060, error, 检测到循环 #import（包括自导入与间接循环
 DIAG_CODE(EX061, error, #import 导入的文件里出现非声明式语句（指令、数据、标签、节切换等）)
 DIAG_CODE(EX062, error, #import 别名与当前作用域已有的别名、#const、#var、#expr 或 #macro 冲突)
 DIAG_CODE(EX063, error, 未知命名空间别名、未导出的成员或跨命名空间的传递访问（a::b::X）)
+DIAG_CODE(EX064, error, reg 参数实参或默认值不是寄存器)
+DIAG_CODE(EX065, error, mem 参数实参或默认值不是内存操作数)
+DIAG_CODE(EX066, error, imm 参数实参或默认值不是立即数操作数)
+DIAG_CODE(EX067, error, is_reg/is_mem/is_imm 的实参为空或含顶层逗号)
 
 /* ---------------- SY：符号表 ---------------- */
 DIAG_CODE(SY001, error, 同一张符号表里重复定义同名符号)

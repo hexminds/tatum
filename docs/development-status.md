@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.269
+version: 2.270
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -27,7 +27,7 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P27-M2 complete (`TC-386` / `ADR-0242`) — native `lang` `#macro` expansion-chain pool and traceback propagation (P26-M1 complete; P25 complete; P24 Windows complete, M7 deferred)
+## Current Phase: P27-M3 complete (`TC-387` / `ADR-0243`) — `lang` operand categories (`reg`/`mem`/`imm`) + predicates (`is_reg`/`is_mem`/`is_imm`)
 
 - **Completed**: P8 instruction-table infrastructure; P9/P10 object files (`elf64`/`win64`/
   `macho64`/`elf32`/`win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`;
@@ -35,16 +35,18 @@ source_of_truth: true
   P24 Windows (TC-374, TC-376, TC-377; M7 deferred); P25 (TC-379–TC-381); P26-M1 bare-metal ELF
   kernel linking (TC-382 / ADR-0240); P27-M1a `lang` `#include` + file attribution + `-M`
   (TC-384 / ADR-0241); P27-M1b `lang` `#import` + `::` static namespaces (TC-385 / ADR-0241);
-  P27-M2 `lang` `#macro` expansion-chain pool + asm/listing/debug propagation (TC-386 / ADR-0242).
+  P27-M2 `lang` `#macro` expansion-chain pool + asm/listing/debug propagation (TC-386 / ADR-0242);
+  P27-M3 `lang` operand categories (`reg`/`mem`/`imm`) + predicates (TC-387 / ADR-0243).
   Also landed: `tatum-link` and `tatum-ar` (TC-321/TC-322 / ADR-0226/0227), MASM B1–B6
   (TC-326–TC-330, TC-364–TC-368 / ADR-0231/0236/0237), OMF formats/linker (ADR-0223/0224/0225),
   and coverage/splitting batches TC-230…TC-288.
-- **Not started**: P26-M2 (light linker script / custom section order, trigger ADR-0240 §5); P27-M3–M5
-  (`reg`/`mem`/`imm` operand categories, optional `#ident`, single-definition tables + in-memory
-  pipeline); the EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
+- **Not started**: P26-M2 (light linker script / custom section order, trigger ADR-0240 §5); P27-M4–M5
+  (optional `#ident`, single-definition tables + in-memory pipeline); the EVEX/NF shapes of the
+  `bt` family were confirmed not to exist (ADR-0189).
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-17 | TC-387 / ADR-0243 | P27-M3 `lang` operand categories (`reg`/`mem`/`imm`, macro-only `PA026`, `EX064`–`EX066`, verbatim `LVAL_TOKENS`) + predicates (`is_reg`/`is_mem`/`is_imm`, `EX067`), shared `lang_operand_classify()` over `lang_cpu_tables`; `test_lang_parser` 396, `test_lang_exec` 296, `TestLangOperandCategories` 5/5, `tests/unit_tests.py` 492; 583 codes / 1555/1555; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-386 / ADR-0242 | P27-M2 `lang` `#macro` expansion-chain pool (`LangExpNode`/`exp_id`), `lang_asm` `EX015`/`PP105` notes, `-l` `#name (file:line)` chains, shared DWARF/CodeView `lang_ir_debug_line` call-line mapping, cross-file macro `def_file` attribution; `test_lang_exec` 174, `test_lang_asm` 14899, `TestLangMacroExpansionChain` 4/4 + ELF/CodeView row tests; 578 codes / 1545/1545; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-385 / ADR-0241 | P27-M1b `lang` `#import "<path>" [as alias]` (idempotent canonical cache, `EX059`–`EX063`, `home_scope` closure) + `SCOPE` `::` token/DFA; `test_lang_lexer` 330, `test_lang_parser` 322, `TestLangImportNamespaces` 5/5; 578 codes / 1543/1543; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-384 / ADR-0241 | P27-M1a `lang` frontend `#include "<path>"` (AST-level inclusion, `-I` search, `--max-include` / `EX057`, child-file `LangIrStmt.file` attribution in `lang_asm`/`-l`, `EX058` include trace) and `--frontend=lang -M` Makefile dependency output; `test_lang_parser` 271, `test_lang_exec` 150, `TestLangIncludeAndDeps` 6/6; diagnostics 572 codes / 1515/1515; Debug/Release ctest 308/308 |
@@ -54,7 +56,7 @@ source_of_truth: true
 | 2026-12-17 | TC-379 / ADR-0239 | P25-M2 audit (all named targets supported) + `(type PTR [mem]).field` token rewrite in `parse_operand`; win64 bytes ML64-identical (`66 8B 43 02`); diagnostics 1497→1501; Debug/Release ctest 308/308 |
 | 2026-12-16 | TC-378 | Added `iretw`/`iretd`/`iretq` forms to `tools/insns.dat` and regenerated tables; unit tests + `TestMasmSyntax.test_masm_win64_iretq`; Debug/Release ctest 308/308 |
 | 2026-12-15 | TC-377 | P24-M8 `rom8086` & P24 Windows close-out: verified all 14 `matum/tests/rom8086` cases pass under `tatum --syntax=nasm -f bin` + Bochs (`14/14 PASS`); added `test_rom8086_64k_bios` (`tests/unit_tests.py`), wrote cross-repo handoff `matum/.ai/inbox/TATUM-20261215-rom8086.md`, and marked P24 Windows complete in `docs/plan/roadmap.md` (`v0.174`, M7 deferred) |
-| 2026-12-15 | TC-376 | P24-M6 COFF64 COMDAT & large-frame SEH: implemented COMDAT `Selection` deduplication (`src/link/link_coff.c`, `NODUPLICATES` → `LK004`), moved PE `> 96` section check to emitted count `n` (`src/link/link_pe.c`), and added `UWOP_ALLOC_LARGE`, `.SAVEREG`, and `.SETFRAME` unwind codes (`src/lang_asm_internal.h`, `src/lang_asm_masm_proc.c`); regenerated `docs/diagnostics.md` (`1497/1497`); added `test_comdat()` and large-frame `PROC FRAME` E2E (`pe64_e2e.py`); verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
+| 2026-12-15 | TC-376 | P24-M6 COFF64 COMDAT & large-frame SEH: COMDAT `Selection` dedup (`link_coff.c`, `NODUPLICATES` → `LK004`), PE `>96` section check on emitted count, `UWOP_ALLOC_LARGE`/`.SAVEREG`/`.SETFRAME` unwind codes (`lang_asm_masm_proc.c`); `test_comdat()` + large-frame `PROC FRAME` E2E (`pe64_e2e.py`); Debug/Release ctest 308/308 |
 | 2026-12-15 | TC-375 / BUG-057 | Fixed Windows `IO007` under `CreateProcessA` / minimal env: added `tatum_tmpfile()` & `tatum_tmpfile_near()` (`src/outfile.h`, `src/outfile.c` using `GetTempPathA` → `dirname(hint)` → `"."` + `FILE_FLAG_DELETE_ON_CLOSE`) replacing all 3 `tmpfile()` calls (`src/preproc.c`, `src/preproc_stdmac.c`); added `test_tmpfile_minimal_env` (`tests/unit_tests.py`) and verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 | 2026-12-15 | TC-374 / ADR-0238 | P24-M5 COFF `.lib` static archives & import libraries: added COFF `.obj` scanning (`src/ar/ar_coff.c`, `AR008` on OMF/COFF mix), extracted `link_add_import()` (`src/link/link_import.c`), implemented `link_lib_resolve_coff()` (`src/link/link_lib.c`: COFF `.obj` pulling + short-import headers) and PE `-l` `.lib` lookup (`src/link/link_main.c`); added `test_coff_lib`, `test_coff_scan`, `ar_e2e.py` COFF64 E2E; verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 | 2026-12-15 | TC-373 | P23-M4 close-out: added `test_pdata_seh()` (`tests/unit/test_link_pe.c`), updated `link_pe64_e2e` in `tests/test-cases.cmake` and regenerated `docs/test-cases.md` (310 cases), marked Phase P23 Complete in `docs/plan/roadmap.md` (`v0.172`); verified Debug/Release `test_link_pe`, `link_pe64_e2e`, `test_docs_sync` and all doc/budget gates |
@@ -85,8 +87,8 @@ source_of_truth: true
   VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual
   text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
 - **Language front ends**: the `lang` front end (lexer / parser / executor / assembler / disassembler)
-  and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **578 codes with
-  1545/1545 call sites (100%) carrying a code**, a hard gate.
+  and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **583 codes with
+  1555/1555 call sites (100%) carrying a code**, a hard gate.
 - **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`,
   `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d`
   delete, `t`/`x`).

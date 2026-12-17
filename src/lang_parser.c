@@ -45,7 +45,7 @@ static bool parse_stmt_list(Parser *p, StmtVec *out, bool in_block);
 static bool parse_block(Parser *p, LangStmtList *out);
 static bool parse_expr(Parser *p, LangExpr **out);
 static bool parse_unary(Parser *p, LangExpr **out);
-static bool parse_params(Parser *p, LangParam **out, size_t *out_n);
+static bool parse_params(Parser *p, bool allow_operand, LangParam **out, size_t *out_n);
 static bool parse_if_tail(Parser *p, LangStmt *node);
 
 /* ---------------- 记号访问与诊断 ---------------- */
@@ -250,6 +250,66 @@ static bool parse_call_args(Parser *p, LangExpr ***out_args, size_t *out_n) {
     return true;
 }
 
+/* ADR-0243 D3: reserved operand predicates capture their raw token operand. */
+static bool is_operand_predicate(const char *name) {
+    return !strcmp(name, "is_reg") || !strcmp(name, "is_mem") || !strcmp(name, "is_imm");
+}
+
+#define PRED_OPERAND_MAX_DEPTH 64
+
+/* Captures tokens up to the closing ')' that matches the already-consumed
+ * '('. Nested () and [] are balanced; the ')' at depth zero ends the capture.
+ * An empty operand yields n_raw == 0 (reported as EX067 at evaluation). */
+static bool parse_predicate_operand(Parser *p, LangTok **out, size_t *out_n) {
+    LangTok *v = NULL;
+    size_t n = 0;
+    size_t cap = 0;
+    char stack[PRED_OPERAND_MAX_DEPTH];
+    size_t depth = 0;
+
+    for (;;) {
+        const LangTok *t = cur(p);
+
+        if (t->kind == LANG_TOK_EOF || is_sep(t)) {
+            lang_toklist_free(v, n);
+            return fail(p, t, "PA009", "unterminated predicate operand");
+        }
+        if (is_punct(t, "(") || is_punct(t, "[")) {
+            if (depth == PRED_OPERAND_MAX_DEPTH) {
+                lang_toklist_free(v, n);
+                return fail(p, t, "PA009", "predicate operand nesting too deep");
+            }
+            stack[depth++] = t->text[0];
+            tokvec_push(&v, &n, &cap, t);
+            p->i++;
+            continue;
+        }
+        if (is_punct(t, ")") || is_punct(t, "]")) {
+            if (depth == 0) {
+                if (t->text[0] == ']') {
+                    lang_toklist_free(v, n);
+                    return fail(p, t, "PA007", "expected ')'");
+                }
+                p->i++;
+                *out = v;
+                *out_n = n;
+                return true;
+            }
+            char want = t->text[0] == ')' ? '(' : '[';
+            if (stack[depth - 1] != want) {
+                lang_toklist_free(v, n);
+                return fail(p, t, "PA007", "mismatched '%s' in predicate operand", t->text);
+            }
+            depth--;
+            tokvec_push(&v, &n, &cap, t);
+            p->i++;
+            continue;
+        }
+        tokvec_push(&v, &n, &cap, t);
+        p->i++;
+    }
+}
+
 static bool parse_atom(Parser *p, LangExpr **out) {
     const LangTok *t = cur(p);
 
@@ -367,7 +427,12 @@ static bool parse_atom(Parser *p, LangExpr **out) {
             e->u.call.ns = NULL;
             e->u.call.name = t->text;
             p->i += 2; /* 标识符与 '(' */
-            if (!parse_call_args(p, &e->u.call.args, &e->u.call.n_args)) {
+            if (is_operand_predicate(t->text)) {
+                if (!parse_predicate_operand(p, &e->u.call.raw, &e->u.call.n_raw)) {
+                    lang_expr_free(e);
+                    return false;
+                }
+            } else if (!parse_call_args(p, &e->u.call.args, &e->u.call.n_args)) {
                 lang_expr_free(e);
                 return false;
             }
@@ -559,6 +624,18 @@ static bool param_class(const char *name, LangParamClass *out) {
         *out = LANG_PARAM_STMT;
         return true;
     }
+    if (!strcmp(name, "reg")) {
+        *out = LANG_PARAM_REG;
+        return true;
+    }
+    if (!strcmp(name, "mem")) {
+        *out = LANG_PARAM_MEM;
+        return true;
+    }
+    if (!strcmp(name, "imm")) {
+        *out = LANG_PARAM_IMM;
+        return true;
+    }
     return false;
 }
 
@@ -600,7 +677,7 @@ static bool parse_default_tokens(Parser *p, LangTok **out, size_t *out_n) {
     return true;
 }
 
-static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
+static bool parse_params(Parser *p, bool allow_operand, LangParam **out, size_t *out_n) {
     LangParam *arr = NULL;
     size_t n = 0;
     bool seen_default = false;
@@ -649,6 +726,12 @@ static bool parse_params(Parser *p, LangParam **out, size_t *out_n) {
                 if (cls_tok->kind != LANG_TOK_IDENT || !param_class(cls_tok->text, &prm.cls)) {
                     lang_params_free(arr, n);
                     return fail(p, cls_tok, "PA017", "unknown parameter class '%s'", cls_tok->text);
+                }
+                if (!allow_operand && prm.cls >= LANG_PARAM_REG) {
+                    lang_params_free(arr, n);
+                    return fail(p, cls_tok, "PA026",
+                                "operand parameter class '%s' is only allowed on #macro",
+                                cls_tok->text);
                 }
                 p->i++;
             }
@@ -968,8 +1051,8 @@ static LangStmt *parse_expr_def(Parser *p, const LangTok *kw) {
     p->i++;
     s = new_stmt(LANG_STMT_EXPR_DEF, kw->line, kw->col);
     s->u.expr_def.name = name_tok->text;
-    if (!parse_params(p, &s->u.expr_def.params, &s->u.expr_def.n_params) || !expect_punct(p, "=") ||
-        !parse_expr(p, &s->u.expr_def.value) || !expect_stmt_end(p)) {
+    if (!parse_params(p, false, &s->u.expr_def.params, &s->u.expr_def.n_params) ||
+        !expect_punct(p, "=") || !parse_expr(p, &s->u.expr_def.value) || !expect_stmt_end(p)) {
         lang_stmt_free(s);
         return NULL;
     }
@@ -987,7 +1070,7 @@ static LangStmt *parse_macro_def(Parser *p, const LangTok *kw) {
     p->i++;
     s = new_stmt(LANG_STMT_MACRO_DEF, kw->line, kw->col);
     s->u.macro_def.name = name_tok->text;
-    if (!parse_params(p, &s->u.macro_def.params, &s->u.macro_def.n_params) ||
+    if (!parse_params(p, true, &s->u.macro_def.params, &s->u.macro_def.n_params) ||
         !parse_block(p, &s->u.macro_def.body)) {
         lang_stmt_free(s);
         return NULL;

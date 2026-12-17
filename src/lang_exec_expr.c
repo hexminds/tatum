@@ -111,9 +111,81 @@ bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
  * #expr 调用
  * ================================================================ */
 
+/* ADR-0243 D3: reserved operand predicates share the D2 classifier. */
+static bool operand_pred_class(const char *name, LangOperandClass *want) {
+    if (strcmp(name, "is_reg") == 0) {
+        *want = LANG_OPERAND_REG;
+        return true;
+    }
+    if (strcmp(name, "is_mem") == 0) {
+        *want = LANG_OPERAND_MEM;
+        return true;
+    }
+    if (strcmp(name, "is_imm") == 0) {
+        *want = LANG_OPERAND_IMM;
+        return true;
+    }
+    return false;
+}
+
+/* True when the operand carries a comma outside any nested ()/[]/{}. */
+static bool has_top_level_comma(const LangTok *v, size_t n) {
+    int depth = 0;
+
+    for (size_t i = 0; i < n; i++) {
+        if (v[i].kind != LANG_TOK_PUNCT) {
+            continue;
+        }
+        const char *t = v[i].text;
+        if (strcmp(t, "(") == 0 || strcmp(t, "[") == 0 || strcmp(t, "{") == 0) {
+            depth++;
+        } else if (strcmp(t, ")") == 0 || strcmp(t, "]") == 0 || strcmp(t, "}") == 0) {
+            if (depth > 0) {
+                depth--;
+            }
+        } else if (depth == 0 && strcmp(t, ",") == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool predicate_arity_fail(Exec *ex, const LangExpr *e) {
+    return exec_fail(ex, e->line, e->col, "EX067", "%s() expects one operand", e->u.call.name);
+}
+
+/* RAW operand tokens are substituted through the current scope (so macro
+ * parameters and #const/#var expand to their token text), then classified
+ * with the same classifier as macro argument binding. */
+static bool eval_operand_predicate(Exec *ex, const LangExpr *e, Scope *scope, LangOperandClass want,
+                                   int64_t *out) {
+    LangTok *sub = NULL;
+    size_t sn = 0;
+    bool hit;
+
+    if (e->u.call.n_raw == 0) {
+        return predicate_arity_fail(ex, e);
+    }
+    if (!subst_tokens(ex, scope, e->u.call.raw, e->u.call.n_raw, &sub, &sn, NULL)) {
+        return false;
+    }
+    if (sn == 0 || has_top_level_comma(sub, sn)) {
+        lang_toklist_free(sub, sn);
+        return predicate_arity_fail(ex, e);
+    }
+    hit = lang_operand_classify(sub, sn) == want;
+    lang_toklist_free(sub, sn);
+    *out = hit ? 1 : 0;
+    return true;
+}
+
 static bool eval_special_form(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
     const char *name = e->u.call.name;
+    LangOperandClass want;
 
+    if (operand_pred_class(name, &want)) {
+        return eval_operand_predicate(ex, e, scope, want, out);
+    }
     if (strcmp(name, "defined") != 0 && strcmp(name, "is_macro") != 0) {
         return false;
     }
@@ -193,6 +265,14 @@ static bool bind_expr_param(Exec *ex, Scope *frame, Scope *caller, const LangPar
                          "parameter '%s' expects a statement, which is not "
                          "valid in an expression",
                          p->name);
+    case LANG_PARAM_REG:
+    case LANG_PARAM_MEM:
+    case LANG_PARAM_IMM:
+        /* Rejected at parse time with PA026 (ADR-0243 D1); defensive only. */
+        if (owns_arg) {
+            lang_expr_free((LangExpr *)arg);
+        }
+        return exec_fail(ex, line, col, "EX022", "unsupported parameter class");
     }
     return define_value(ex, frame, p->name, true, val, line, col);
 }
@@ -224,7 +304,9 @@ static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
                              name);
         }
     } else {
-        if (strcmp(name, "defined") == 0 || strcmp(name, "is_macro") == 0) {
+        LangOperandClass pred;
+        if (strcmp(name, "defined") == 0 || strcmp(name, "is_macro") == 0 ||
+            operand_pred_class(name, &pred)) {
             return eval_special_form(ex, e, scope, out);
         }
         d = find_expr(ex, name);

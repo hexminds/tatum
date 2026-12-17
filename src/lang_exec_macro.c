@@ -1,6 +1,61 @@
 #include "lang_exec_internal.h"
 
+#include "lang_asm.h"
+
 /* lang_exec_macro.c: 宏定义校验/注册、实参绑定、展开帧与回溯。 */
+
+/* ================================================================
+ * 操作数类别分类器（ADR-0243 D2）
+ * ================================================================ */
+
+static bool tok_is_punct(const LangTok *t, const char *text) {
+    return t->kind == LANG_TOK_PUNCT && strcmp(t->text, text) == 0;
+}
+
+/* 纯语法形状判定：只看记号类别与只读寄存器表，不分配、不报诊断。
+ * REG 单记号寄存器名；MEM `[expr]` / `sreg:[expr]`（括号须配对到末尾）；
+ * IMM 非空且无方括号/逗号、不以段寄存器 `:` 前缀开头；其余 NONE。 */
+LangOperandClass lang_operand_classify(const LangTok *v, size_t n) {
+    size_t start = 0;
+
+    if (!v || n == 0) {
+        return LANG_OPERAND_NONE;
+    }
+    if (n == 1 && v[0].kind == LANG_TOK_IDENT && lang_is_register(v[0].text)) {
+        return LANG_OPERAND_REG;
+    }
+    if (n >= 2 && v[0].kind == LANG_TOK_IDENT && tok_is_punct(&v[1], ":") &&
+        lang_is_segment_register(v[0].text)) {
+        start = 2;
+    }
+    if (start + 2 < n && tok_is_punct(&v[start], "[") && tok_is_punct(&v[n - 1], "]")) {
+        int depth = 0;
+        bool balanced = true;
+        for (size_t k = start; k < n; k++) {
+            if (tok_is_punct(&v[k], "[")) {
+                depth++;
+            } else if (tok_is_punct(&v[k], "]")) {
+                depth--;
+                if (depth < 0 || (depth == 0 && k != n - 1)) {
+                    balanced = false;
+                    break;
+                }
+            }
+        }
+        if (balanced && depth == 0) {
+            return LANG_OPERAND_MEM;
+        }
+    }
+    if (start > 0) {
+        return LANG_OPERAND_NONE; /* 段寄存器 ':' 前缀后不是合法内存操作数 */
+    }
+    for (size_t k = 0; k < n; k++) {
+        if (tok_is_punct(&v[k], "[") || tok_is_punct(&v[k], "]") || tok_is_punct(&v[k], ",")) {
+            return LANG_OPERAND_NONE;
+        }
+    }
+    return LANG_OPERAND_IMM;
+}
 
 /* ================================================================
  * 展开栈
@@ -660,6 +715,42 @@ static bool bind_macro_arg(Exec *ex, Scope *frame, Scope *caller, const LangPara
         val.kind = LVAL_STMT;
         val.stmt = st;
         val.stmt_owned = true;
+        return define_value(ex, frame, p->name, true, val, line, col);
+    }
+
+    case LANG_PARAM_REG:
+    case LANG_PARAM_MEM:
+    case LANG_PARAM_IMM: {
+        /* ADR-0243 D1: substitute in the caller scope, then validate the
+         * accepted raw token slice with the shared classifier. */
+        LangOperandClass want = p->cls == LANG_PARAM_REG   ? LANG_OPERAND_REG
+                                : p->cls == LANG_PARAM_MEM ? LANG_OPERAND_MEM
+                                                           : LANG_OPERAND_IMM;
+        LangTok *sub = NULL;
+        size_t sn = 0;
+        LVal val;
+
+        if (!subst_tokens(ex, caller, v, n, &sub, &sn, NULL)) {
+            return false;
+        }
+        if (lang_operand_classify(sub, sn) != want) {
+            lang_toklist_free(sub, sn);
+            if (p->cls == LANG_PARAM_REG) {
+                return exec_fail(ex, line, col, "EX064", "parameter '%s' expects a register",
+                                 p->name);
+            }
+            if (p->cls == LANG_PARAM_MEM) {
+                return exec_fail(ex, line, col, "EX065", "parameter '%s' expects a memory operand",
+                                 p->name);
+            }
+            return exec_fail(ex, line, col, "EX066", "parameter '%s' expects an immediate operand",
+                             p->name);
+        }
+        memset(&val, 0, sizeof val);
+        val.kind = LVAL_TOKENS;
+        val.toks = sub;
+        val.n_toks = sn;
+        val.toks_owned = true;
         return define_value(ex, frame, p->name, true, val, line, col);
     }
     }

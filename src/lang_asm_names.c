@@ -377,6 +377,11 @@ bool lang_is_register(const char *name) {
     return name != NULL && name[0] != '\0' && reg_lookup(name) != NULL;
 }
 
+bool lang_is_segment_register(const char *name) {
+    const RegDef *r = name != NULL && name[0] != '\0' ? reg_lookup(name) : NULL;
+    return r != NULL && r->sreg;
+}
+
 bool lang_is_mnemonic(const char *name) {
     if (name == NULL || name[0] == '\0') {
         return false;

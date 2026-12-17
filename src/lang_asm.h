@@ -122,5 +122,8 @@ bool lang_asm_assemble(const char *file, LangIr *ir, const LangAsmOptions *opt, 
  * tools/insns.dat 生成，新增指令时两者自动同步。 */
 bool lang_is_register(const char *name);
 bool lang_is_mnemonic(const char *name);
+/* Segment-register name check (ADR-0243 D2): es/cs/ss/ds/fs/gs per REGS[].
+ * Read-only, case-insensitive, no CPU check, no diagnostics. */
+bool lang_is_segment_register(const char *name);
 
 #endif /* TATUM_LANG_ASM_H */

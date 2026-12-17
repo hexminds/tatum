@@ -8,16 +8,24 @@
 
 static Diag g_diag;
 
+/* Last error diagnostic captured for red-phase assertions (ADR-0243 D4). */
+static char g_err_code[8];
+static char g_err_msg[256];
+static int g_err_line;
+static int g_err_col;
+
 static void quiet_sink(void *user, int level, const char *code,
                        const char *file, int line,
                        int col, const char *message) {
-    (void)code;
     (void)user;
-    (void)level;
     (void)file;
-    (void)line;
-    (void)col;
-    (void)message;
+    if (level != DIAG_ERROR) {
+        return;
+    }
+    snprintf(g_err_code, sizeof g_err_code, "%s", code ? code : "");
+    snprintf(g_err_msg, sizeof g_err_msg, "%s", message ? message : "");
+    g_err_line = line;
+    g_err_col = col;
 }
 
 /* 文本驻留池：整份单测共用一个，晚于所有 AST 释放（ADR-0037）。 */
@@ -50,6 +58,32 @@ static void check_parse_fail(const char *src) {
     diag_reset();
     CHECK(!lang_parse("<test>", &tv, &m));
     CHECK(diag_error_count() == 1);
+    lang_module_free(&m);
+    lang_tokvec_free(&tv);
+    diag_reset();
+}
+
+/* Assert one parse error with exact code, message, and source position. */
+static void check_parse_fail_code(const char *src, const char *code,
+                                  int line, int col, const char *msg) {
+    LangLexOptions opt;
+    LangTokVec     tv;
+    LangModule     m;
+
+    memset(g_err_code, 0, sizeof g_err_code);
+    memset(g_err_msg, 0, sizeof g_err_msg);
+    g_err_line = 0;
+    g_err_col = 0;
+    lang_lex_options_init(&opt);
+    lang_tokvec_init(&tv);
+    CHECK(lang_lex("<test>", src, &opt, g_pool, &tv));
+    diag_reset();
+    CHECK(!lang_parse("<test>", &tv, &m));
+    CHECK(diag_error_count() == 1);
+    CHECK_STR(g_err_code, code);
+    CHECK_I64(g_err_line, line);
+    CHECK_I64(g_err_col, col);
+    CHECK_STR(g_err_msg, msg);
     lang_module_free(&m);
     lang_tokvec_free(&tv);
     diag_reset();
@@ -459,6 +493,98 @@ static void run_tests(void) {
     }
     check_parse_fail("#const x = os::\n");
     check_parse_fail("#const x = ::VAL\n");
+
+    /* Operand parameter categories (ADR-0243 D1 / TC-387). */
+    m = parse_ok("#macro ops(r: reg, m: mem, i: imm) {\n"
+                 "    mov r, m\n"
+                 "    db i\n"
+                 "}\n");
+    CHECK(m.n == 1);
+    if (m.n == 1 && m.v[0]->kind == LANG_STMT_MACRO_DEF) {
+        CHECK(m.v[0]->u.macro_def.n_params == 3);
+        CHECK(m.v[0]->u.macro_def.params[0].cls == LANG_PARAM_REG);
+        CHECK(m.v[0]->u.macro_def.params[1].cls == LANG_PARAM_MEM);
+        CHECK(m.v[0]->u.macro_def.params[2].cls == LANG_PARAM_IMM);
+        CHECK(m.v[0]->u.macro_def.params[0].n_defaults == 0);
+    }
+    lang_module_free(&m);
+
+    m = parse_ok("#macro ops2(r: reg = rax, m: mem = [rbp], i: imm = 0) {}\n");
+    CHECK(m.n == 1);
+    if (m.n == 1 && m.v[0]->kind == LANG_STMT_MACRO_DEF) {
+        CHECK(m.v[0]->u.macro_def.n_params == 3);
+        CHECK(m.v[0]->u.macro_def.params[0].n_defaults == 1);
+        CHECK_STR(m.v[0]->u.macro_def.params[0].defaults[0].text, "rax");
+        CHECK(m.v[0]->u.macro_def.params[1].n_defaults == 3);
+        CHECK_STR(m.v[0]->u.macro_def.params[1].defaults[0].text, "[");
+        CHECK_STR(m.v[0]->u.macro_def.params[1].defaults[1].text, "rbp");
+        CHECK_STR(m.v[0]->u.macro_def.params[1].defaults[2].text, "]");
+        CHECK(m.v[0]->u.macro_def.params[2].n_defaults == 1);
+        CHECK_STR(m.v[0]->u.macro_def.params[2].defaults[0].text, "0");
+    }
+    lang_module_free(&m);
+
+    /* PA026: operand classes are macro-only and rejected on #expr definitions. */
+    check_parse_fail_code("#expr bad(v: reg) = v\n", "PA026", 1, 14,
+                          "operand parameter class 'reg' is only allowed on #macro");
+    check_parse_fail_code("#expr bad(v: mem) = v\n", "PA026", 1, 14,
+                          "operand parameter class 'mem' is only allowed on #macro");
+    check_parse_fail_code("#expr bad(v: imm) = v\n", "PA026", 1, 14,
+                          "operand parameter class 'imm' is only allowed on #macro");
+
+    /* Predicate calls capture raw operand tokens (ADR-0243 D3). */
+    m = parse_ok("#const a = is_reg(rax)\n"
+                 "#const b = is_mem([rbp - 8])\n"
+                 "#const c = is_imm(sym + (1 << 2))\n"
+                 "#const d = is_reg()\n");
+    CHECK(m.n == 4);
+    if (m.n == 4) {
+        const LangExpr *e0 = m.v[0]->u.binding.value;
+        const LangExpr *e1 = m.v[1]->u.binding.value;
+        const LangExpr *e2 = m.v[2]->u.binding.value;
+        const LangExpr *e3 = m.v[3]->u.binding.value;
+
+        CHECK(e0->kind == LANG_EXPR_CALL);
+        CHECK_STR(e0->u.call.name, "is_reg");
+        CHECK(e0->u.call.ns == NULL);
+        CHECK(e0->u.call.n_args == 0);
+        CHECK(e0->u.call.n_raw == 1);
+        if (e0->u.call.n_raw == 1) {
+            CHECK_STR(e0->u.call.raw[0].text, "rax");
+        }
+
+        CHECK(e1->kind == LANG_EXPR_CALL);
+        CHECK_STR(e1->u.call.name, "is_mem");
+        CHECK(e1->u.call.n_args == 0);
+        CHECK(e1->u.call.n_raw == 5);
+        if (e1->u.call.n_raw == 5) {
+            CHECK_STR(e1->u.call.raw[0].text, "[");
+            CHECK_STR(e1->u.call.raw[1].text, "rbp");
+            CHECK_STR(e1->u.call.raw[2].text, "-");
+            CHECK_STR(e1->u.call.raw[3].text, "8");
+            CHECK_STR(e1->u.call.raw[4].text, "]");
+        }
+
+        CHECK(e2->kind == LANG_EXPR_CALL);
+        CHECK_STR(e2->u.call.name, "is_imm");
+        CHECK(e2->u.call.n_args == 0);
+        CHECK(e2->u.call.n_raw == 7);
+        if (e2->u.call.n_raw == 7) {
+            CHECK_STR(e2->u.call.raw[0].text, "sym");
+            CHECK_STR(e2->u.call.raw[1].text, "+");
+            CHECK_STR(e2->u.call.raw[2].text, "(");
+            CHECK_STR(e2->u.call.raw[3].text, "1");
+            CHECK_STR(e2->u.call.raw[4].text, "<<");
+            CHECK_STR(e2->u.call.raw[5].text, "2");
+            CHECK_STR(e2->u.call.raw[6].text, ")");
+        }
+
+        CHECK(e3->kind == LANG_EXPR_CALL);
+        CHECK_STR(e3->u.call.name, "is_reg");
+        CHECK(e3->u.call.n_args == 0);
+        CHECK(e3->u.call.n_raw == 0);
+    }
+    lang_module_free(&m);
 
     lang_pool_free(g_pool);
     g_pool = NULL;

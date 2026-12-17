@@ -238,7 +238,17 @@ const LocalDecl *find_local(const MacroDef *m, const char *name);
 /* ---- lang_exec_expr.c ---- */
 bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out);
 
+/* ADR-0243 D2: syntactic operand categories shared by macro argument checks
+ * and is_reg()/is_mem()/is_imm() predicates. */
+typedef enum {
+    LANG_OPERAND_NONE = 0,
+    LANG_OPERAND_REG,
+    LANG_OPERAND_MEM,
+    LANG_OPERAND_IMM
+} LangOperandClass;
+
 /* ---- lang_exec_macro.c ---- */
+LangOperandClass lang_operand_classify(const LangTok *v, size_t n);
 bool push_frame(Exec *ex, const char *name, bool is_expr, int line, int col);
 void pop_frame(Exec *ex);
 void exec_trace(void *user);

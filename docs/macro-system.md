@@ -1,10 +1,10 @@
 ---
 title: Macro System Specification
 doc_id: MACRO
-version: 0.23
+version: 0.24
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-17
 category: design
 source_of_truth: true
 ---
@@ -768,6 +768,12 @@ emit(mov rax; mov rbx)  // invocation error: expected stmt
 ```
 
 Conclusion: **A** (four categories). Operand categories depend on the instruction semantic layer, so defer them until the encoder is in place.
+
+> **P27-M3 follow-up (ADR-0243)**: with the encoder in place, the deferred operand
+> categories were added as **macro-only** shape checks `reg`/`mem`/`imm` (rejected on
+> `#expr` parameters with `PA026`), plus the reserved predicates `is_reg`/`is_mem`/`is_imm`
+> that reuse the same read-only `lang_cpu_tables`-backed classifier. See
+> [`syntax-v0.1.md`](syntax-v0.1.md) §4.2.1/§4.4 and [`adr/0243-lang-operand-parameter-categories.md`](adr/0243-lang-operand-parameter-categories.md).
 
 #### Decision 11: Mutable State
 

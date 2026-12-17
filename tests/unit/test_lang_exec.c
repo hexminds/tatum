@@ -18,19 +18,27 @@
 
 static Diag g_diag;
 
+/* Last error captured for ADR-0243 diagnostic assertions. */
+static char g_err_code[8];
+static char g_err_msg[256];
+static int g_err_line;
+static int g_err_col;
+
 /* 文本驻留池：整份单测共用一个，晚于记号/AST/IR 释放（ADR-0037）。 */
 static LangPool *g_pool;
 
 static void quiet_sink(void *user, int level, const char *code,
                        const char *file, int line,
                        int col, const char *message) {
-    (void)code;
     (void)user;
-    (void)level;
     (void)file;
-    (void)line;
-    (void)col;
-    (void)message;
+    if (level != DIAG_ERROR) {
+        return;
+    }
+    snprintf(g_err_code, sizeof g_err_code, "%s", code ? code : "");
+    snprintf(g_err_msg, sizeof g_err_msg, "%s", message ? message : "");
+    g_err_line = line;
+    g_err_col = col;
 }
 
 /* 执行源码并渲染 IR；失败时 out 仍处于已初始化状态。 */
@@ -115,6 +123,26 @@ static void exec_fail_n(const char *src, int n) {
     memset(&opt, 0, sizeof opt);
     CHECK(!exec_src(src, &opt, &out));
     CHECK(diag_error_count() == n);
+    sbuf_free(&out);
+}
+
+/* Assert one execution diagnostic with exact code, message, and position. */
+static void exec_fail_diag(const char *src, const char *code, int line, int col,
+                           const char *msg) {
+    TatumOptions opt;
+    SBuf         out;
+
+    memset(&opt, 0, sizeof opt);
+    memset(g_err_code, 0, sizeof g_err_code);
+    memset(g_err_msg, 0, sizeof g_err_msg);
+    g_err_line = 0;
+    g_err_col = 0;
+    CHECK(!exec_src(src, &opt, &out));
+    CHECK(diag_error_count() == 1);
+    CHECK_STR(g_err_code, code);
+    CHECK_I64(g_err_line, line);
+    CHECK_I64(g_err_col, col);
+    CHECK_STR(g_err_msg, msg);
     sbuf_free(&out);
 }
 
@@ -232,6 +260,209 @@ static void run_expansion_pool_tests(void) {
             lang_module_free(&mod);
         }
     }
+}
+
+/* ADR-0243 D1-D3 / TC-387: operand parameter categories and predicates. */
+static void run_operand_category_tests(void) {
+    /* Positive binding: reg/mem/imm substitute the accepted raw token slice. */
+    exec_ok("#macro load(dst: reg, src: mem, off: imm) {\n"
+            "    mov dst, src\n"
+            "    db off\n"
+            "}\n"
+            "load(rax, [rbp - 8], sym + 4)\n"
+            "load(R15, es:[bx], $ - $$)\n"
+            "load(rax, fs:[rsi], (1 << 2))\n",
+            "mov rax , [ rbp - 8 ]\n"
+            "db sym + 4\n"
+            "mov R15 , es : [ bx ]\n"
+            "db $ - $ $\n"
+            "mov rax , fs : [ rsi ]\n"
+            "db ( 1 << 2 )\n");
+
+    /* Defaults are caller-scope tokens validated by the same classifier. */
+    exec_ok("#macro defaults(dst: reg = rax, src: mem = [rbp], off: imm = 7) {\n"
+            "    mov dst, src\n"
+            "    db off\n"
+            "}\n"
+            "defaults()\n"
+            "defaults(r15, fs:[rsi], 0x20 + 1)\n",
+            "mov rax , [ rbp ]\n"
+            "db 7\n"
+            "mov r15 , fs : [ rsi ]\n"
+            "db 0x20 + 1\n");
+
+    /* Outer parameters forwarded to inner operand parameters are substituted
+     * in the caller scope before classification (not classified as names). */
+    exec_ok("#macro inner(r: reg, m: mem, i: imm) {\n"
+            "    mov r, m\n"
+            "    db i\n"
+            "}\n"
+            "#macro outer(a: reg, b: mem, c: imm) {\n"
+            "    inner(a, b, c)\n"
+            "}\n"
+            "outer(rbx, [rsp + 8], sym - 1)\n",
+            "mov rbx , [ rsp + 8 ]\n"
+            "db sym - 1\n");
+
+    /* Accepted operand bindings may be substituted more than once. */
+    exec_ok("#macro twice(m: mem) {\n"
+            "    mov rax, m\n"
+            "    mov rbx, m\n"
+            "}\n"
+            "twice([rbp + 8])\n",
+            "mov rax , [ rbp + 8 ]\n"
+            "mov rbx , [ rbp + 8 ]\n");
+
+    /* Shared classifier on literal and nested operand shapes. */
+    exec_ok("#const a = is_reg(rax)\n"
+            "#const b = is_reg(R15)\n"
+            "#const c = is_reg(not_a_reg)\n"
+            "#const d = is_mem([rbp - 8])\n"
+            "#const e = is_mem(es:[bx])\n"
+            "#const f = is_mem([rax + (1 << 2)])\n"
+            "#const g = is_mem(rax)\n"
+            "#const h = is_imm(17)\n"
+            "#const i = is_imm(sym + 4)\n"
+            "#const j = is_imm($ - $$)\n"
+            "#const k = is_imm([rax])\n"
+            "#const l = is_imm((1, 2))\n"
+            "#const m = is_imm(es:rax)\n"
+            "#const n = is_mem(fs:rax)\n"
+            "#const o = is_reg((rax))\n"
+            "db a, b, c, d, e, f, g, h, i, j, k, l, m, n, o\n",
+            "db 1 , 1 , 0 , 1 , 1 , 1 , 0 , 1 , 1 , 1 , 0 , 0 , 0 , 0 , 0\n");
+
+    /* Parameter bindings, #const/#var substitution, #if, and #expr bodies. */
+    exec_ok("#macro classify(x: tokens, r: reg) {\n"
+            "    #const q_reg = is_reg(x)\n"
+            "    #const q_r = is_reg(r)\n"
+            "    #const q_mem = is_mem(x)\n"
+            "    #const q_imm = is_imm(x)\n"
+            "    db q_reg, q_r, q_mem, q_imm\n"
+            "}\n"
+            "classify([rbp - 8], rax)\n"
+            "#const five = 5\n"
+            "#const five_imm = is_imm(five)\n"
+            "#var v = 6\n"
+            "#const v_imm = is_imm(v)\n"
+            "#const nested = is_imm((five + 1))\n"
+            "#if (is_mem([rax])) {\n"
+            "    db 0xAA\n"
+            "} #else {\n"
+            "    db 0\n"
+            "}\n"
+            "#expr lit() = is_reg(rcx)\n"
+            "#const expr_res = lit()\n"
+            "db five_imm, v_imm, nested, expr_res\n",
+            "db 0 , 1 , 1 , 0\n"
+            "db 0xAA\n"
+            "db 1 , 1 , 1 , 1\n");
+
+    /* Default mismatch reports the category error at the call site. */
+    exec_fail_diag("#macro bad(v: reg = [rax]) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "bad()\n",
+                   "EX064", 4, 1, "parameter 'v' expects a register");
+    exec_fail_diag("#macro bad(v: mem = rax) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "bad()\n",
+                   "EX065", 4, 1, "parameter 'v' expects a memory operand");
+    exec_fail_diag("#macro bad(v: imm = [rax]) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "bad()\n",
+                   "EX066", 4, 1, "parameter 'v' expects an immediate operand");
+
+    /* reg rejects memory and immediate operands. */
+    exec_fail_diag("#macro need_reg(v: reg) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "need_reg([rbp - 8])\n",
+                   "EX064", 4, 1, "parameter 'v' expects a register");
+    exec_fail_diag("#macro need_reg(v: reg) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "need_reg(5)\n",
+                   "EX064", 4, 1, "parameter 'v' expects a register");
+
+    /* mem rejects registers, immediates, malformed segment prefixes, and
+     * trailing tokens after the closing bracket. */
+    exec_fail_diag("#macro need_mem(v: mem) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "need_mem(rax)\n",
+                   "EX065", 4, 1, "parameter 'v' expects a memory operand");
+    exec_fail_diag("#macro need_mem(v: mem) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "need_mem(5)\n",
+                   "EX065", 4, 1, "parameter 'v' expects a memory operand");
+    exec_fail_diag("#macro need_mem(v: mem) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "need_mem(es:rax)\n",
+                   "EX065", 4, 1, "parameter 'v' expects a memory operand");
+    exec_fail_diag("#macro need_mem(v: mem) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "need_mem([rax] + 1)\n",
+                   "EX065", 4, 1, "parameter 'v' expects a memory operand");
+
+    /* imm rejects registers, memory operands, segment prefixes, and commas
+     * even inside parentheses. */
+    exec_fail_diag("#macro need_imm(v: imm) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "need_imm([rax])\n",
+                   "EX066", 4, 1, "parameter 'v' expects an immediate operand");
+    exec_fail_diag("#macro need_imm(v: imm) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "need_imm(rax)\n",
+                   "EX066", 4, 1, "parameter 'v' expects an immediate operand");
+    exec_fail_diag("#macro need_imm(v: imm) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "need_imm(es:[bx])\n",
+                   "EX066", 4, 1, "parameter 'v' expects an immediate operand");
+    exec_fail_diag("#macro need_imm(v: imm) {\n"
+                   "    db v\n"
+                   "}\n"
+                   "need_imm((1, 2))\n",
+                   "EX066", 4, 1, "parameter 'v' expects an immediate operand");
+
+    /* Predicate argument errors (EX067): empty or top-level comma. */
+    exec_fail_diag("#const a = is_reg()\n",
+                   "EX067", 1, 12, "is_reg() expects one operand");
+    exec_fail_diag("#const a = is_mem(1, 2)\n",
+                   "EX067", 1, 12, "is_mem() expects one operand");
+    exec_fail_diag("#const a = is_imm(1, 2)\n",
+                   "EX067", 1, 12, "is_imm() expects one operand");
+
+    /* A variadic tokens binding introduces a top-level comma into a
+     * predicate; the error is attributed to the predicate call inside the
+     * macro body and carries the call-site EX015 note. */
+    exec_fail_diag("#macro check(xs...) {\n"
+                   "    #const c = is_reg(xs)\n"
+                   "    db c\n"
+                   "}\n"
+                   "check(1, 2)\n",
+                   "EX067", 2, 16, "is_reg() expects one operand");
+
+    /* A value-class #expr parameter is evaluated to an integer, so predicates
+     * see a number token; it remains valid inside #expr bodies. */
+    exec_ok("#expr isfive(v: value) = is_imm(v)\n"
+            "#const x = isfive(5)\n"
+            "db x\n",
+            "db 1\n");
+
+    /* A tokens-class #expr parameter remains an expression value (LVAL_EXPR),
+     * not raw tokens: applying a predicate to it follows existing EX032. */
+    exec_fail_diag("#expr pred_param(v: tokens) = is_imm(v)\n"
+                   "#const x = pred_param(5)\n",
+                   "EX032", 1, 38, "'v' cannot be substituted as tokens");
 }
 
 static void run_tests(void) {
@@ -650,6 +881,9 @@ static void run_tests(void) {
 
     /* ADR-0242 D1 / TC-386 expansion-chain pool */
     run_expansion_pool_tests();
+
+    /* ADR-0243 D1-D3 / TC-387 operand categories and predicates */
+    run_operand_category_tests();
 
     diag_reset();
     lang_pool_free(g_pool);

@@ -1,8 +1,8 @@
 ---
 title: "Lang operand semantic parameter categories and compile-time predicates (L2)"
 adr_id: ADR-0243
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
 category: decision
@@ -11,7 +11,7 @@ source_of_truth: true
 
 # ADR-0243 Lang operand semantic parameter categories and compile-time predicates (L2)
 
-- **Status**: Proposed (2026-12-17; P27-M3, awaiting approval)
+- **Status**: Accepted (2026-12-17, approved by user; TC-387 implements P27-M3)
 - **Date**: 2026-12-17
 - **Scope**: `--frontend=lang` only (`src/lang_ast.{h,c}`, `src/lang_parser.c`,
   `src/lang_exec_internal.h`, `src/lang_exec_macro.c`, `src/lang_exec_expr.c`, `src/lang_asm.h`,

@@ -44,7 +44,9 @@ struct LangExpr {
             const char *name;
             LangExpr **args;
             size_t n_args;
-            bool chained; /* a::b::c 传递访问：求值期报 EX063 */
+            bool chained; /* a::b::c transitive access: report EX063 at evaluation */
+            LangTok *raw; /* predicate raw operand tokens (ADR-0243 D3); AST-owned */
+            size_t n_raw; /* token texts borrow from the pool */
         } call;
         struct {
             const char *special; /* 特殊符号名（借用记号池） */
@@ -99,7 +101,10 @@ typedef enum {
     LANG_PARAM_TOKENS,
     LANG_PARAM_IDENT,
     LANG_PARAM_VALUE,
-    LANG_PARAM_STMT
+    LANG_PARAM_STMT,
+    LANG_PARAM_REG, /* operand semantic categories (ADR-0243 D1, macro-only) */
+    LANG_PARAM_MEM,
+    LANG_PARAM_IMM
 } LangParamClass;
 
 typedef struct {
