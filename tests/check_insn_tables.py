@@ -5,8 +5,8 @@
 检查内容：
 
 1. 一致性：在临时目录用当前数据（insns.dat、cpus.dat、regs.dat）
-   重新生成指令表与 CPU 能力表，分别与 src/lang_insn_tables.h、
-   src/lang_cpu_tables.h 逐字节比较。防止生成器修改后忘记重新生成，
+   重新生成指令表与 CPU 能力表，分别与 src/lang_insn_tables.{c,h}、
+   src/lang_cpu_tables.{c,h} 逐字节比较。防止生成器修改后忘记重新生成，
    也防止重新生成命令静默产生损坏的表（如 Form 构造参数错位导致
    GPR/分支行字段整体移位、头文件仍可编译的情况）。
 2. 校验路径：对若干非法数据行，生成器必须以干净的错误消息退出
@@ -33,7 +33,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 HEADER = ROOT / "src" / "lang_insn_tables.h"
+SOURCE = ROOT / "src" / "lang_insn_tables.c"
 CPU_HEADER = ROOT / "src" / "lang_cpu_tables.h"
+CPU_SOURCE = ROOT / "src" / "lang_cpu_tables.c"
 
 GEN_FILES = ("gen_insn_tables.py", "gen_cpu_tables.py", "insns.dat",
              "cpus.dat", "regs.dat", "xref_access.dat")
@@ -214,31 +216,36 @@ def _run_gen(tools_dir: Path,
     )
 
 
-def check_regen(gen_name: str, committed: Path, out_name: str,
+def check_regen(gen_name: str, outputs: list[tuple[Path, str]],
                 regen_cmd: str) -> list[str]:
-    """在临时目录用真实数据运行生成器，与已提交头文件逐字节比较。"""
+    """在临时目录用真实数据运行生成器，与已提交 .c/.h 逐字节比较。"""
     with tempfile.TemporaryDirectory() as td:
         t = Path(td)
         _copy_tools(t)
         proc = _run_gen(t / "tools", gen_name)
         if proc.returncode != 0:
             return ["%s failed on %s:\n%s" % (gen_name, TOOLS.name, proc.stderr)]
-        generated = (t / "src" / out_name).read_bytes()
-        if generated != committed.read_bytes():
-            return [
-                "regenerated output of %s differs from %s; run '%s' and "
-                "commit the result" % (gen_name, committed.name, regen_cmd)
-            ]
+        for committed, out_name in outputs:
+            generated = (t / "src" / out_name).read_bytes()
+            if generated != committed.read_bytes():
+                return [
+                    "regenerated output of %s differs from %s; run '%s' and "
+                    "commit the result" % (gen_name, committed.name, regen_cmd)
+                ]
     return []
 
 
 def check_insn_consistency() -> list[str]:
-    return check_regen("gen_insn_tables.py", HEADER, "lang_insn_tables.h",
+    return check_regen("gen_insn_tables.py",
+                       [(HEADER, "lang_insn_tables.h"),
+                        (SOURCE, "lang_insn_tables.c")],
                        "python tools/gen_insn_tables.py")
 
 
 def check_cpu_consistency() -> list[str]:
-    return check_regen("gen_cpu_tables.py", CPU_HEADER, "lang_cpu_tables.h",
+    return check_regen("gen_cpu_tables.py",
+                       [(CPU_HEADER, "lang_cpu_tables.h"),
+                        (CPU_SOURCE, "lang_cpu_tables.c")],
                        "python tools/gen_cpu_tables.py")
 
 
@@ -290,19 +297,26 @@ def check_cpu_feat_capacity() -> list[str]:
         else:
             header = (t / "src" / "lang_cpu_tables.h").read_text(
                 encoding="utf-8")
-            wants = []
+            source = (t / "src" / "lang_cpu_tables.c").read_text(
+                encoding="utf-8")
+            wants_hdr = []
+            wants_src = []
             for i in (0, 2):
                 bit = base + i
-                wants.append(
+                wants_hdr.append(
                     "#define CPU_FEAT_ZZFEAT%d cpu_feat_bit(%d)"
                     % (bit, bit))
-                wants.append(
+                wants_src.append(
                     '{"zzfeat%d", {{0x0000000000000000ull, 0x%016xull}}, %d},'
                     % (bit, 1 << (bit % 64), (bit // 64) * 64))
-            for want in wants:
+            for want in wants_hdr:
                 if want not in header:
                     problems.append(
-                        "128-bit mask output lacks '%s'" % want)
+                        "128-bit mask header lacks '%s'" % want)
+            for want in wants_src:
+                if want not in source:
+                    problems.append(
+                        "128-bit mask source lacks '%s'" % want)
 
     extra129 = ["zzfeat%d ZZFEAT%d - ext 64" % (i, i)
                 for i in range(base, 129)]
@@ -367,7 +381,7 @@ def check_good_row(desc: str, row: str, expect: str | None) -> list[str]:
             problems.append("%s: generator rejected valid row '%s': %s"
                             % (desc, row, proc.stderr.strip()))
         if expect is not None and proc.returncode == 0:
-            generated = (t / "src" / "lang_insn_tables.h").read_text(
+            generated = (t / "src" / "lang_insn_tables.c").read_text(
                 encoding="utf-8")
             if expect not in generated:
                 problems.append("%s: output lacks '%s'" % (desc, expect))
@@ -422,7 +436,7 @@ def main() -> int:
         sys.stderr.write("check_insn_tables: %s\n" % problem)
     if problems:
         return 1
-    print("generated tables: both headers match, %d invalid rows rejected, "
+    print("generated tables: both .c/.h match, %d invalid rows rejected, "
           "%d valid rows accepted" % (len(BAD_ROWS), len(GOOD_ROWS)))
     return 0
 

@@ -168,8 +168,54 @@ static void lang_build_dep_rule(const LangIr *ir, const char *target, SBuf *out)
     sbuf_putc(out, '\n');
 }
 
+/* 两个入口共用的选项校验：失败时已报诊断并清掉 trace 槽。 */
+static bool lang_run_bad_opts(const char *name, const char *input_name, const char *output,
+                              const TatumOptions *opt) {
+    if (opt && opt->emit_dependencies && (opt->emit_asm || opt->dump_tokens || opt->list_file)) {
+        lang_trace_clear();
+        diag_error_c("CL006", NULL, 0,
+                     "--dependencies cannot be combined with --emit-asm, --dump-tokens or --list");
+        return true;
+    }
+    if (opt && opt->emit_dependencies && (!input_name || strcmp(name, "<stdin>") == 0) && !output) {
+        lang_trace_clear();
+        diag_error_c("CL008", NULL, 0,
+                     "dependency output requires an output file when reading from standard input");
+        return true;
+    }
+    if (opt && opt->list_file && (opt->emit_asm || opt->dump_tokens)) {
+        lang_trace_clear();
+        diag_error_c("CL006", NULL, 0,
+                     "--list cannot be combined with --emit-asm or "
+                     "--dump-tokens");
+        return true;
+    }
+    return false;
+}
+
 int lang_run_stream(FILE *in, const char *input_name, const char *output, const TatumOptions *opt,
                     const TatumPragmas *pragmas) {
+    const char *name = input_name ? input_name : "<stdin>";
+
+    if (lang_run_bad_opts(name, input_name, output, opt)) {
+        return 1;
+    }
+
+    SBuf src;
+    sbuf_init(&src);
+    if (!read_all(in, name, &src)) {
+        sbuf_free(&src);
+        return 1;
+    }
+    int rc = lang_run_text(input_name, src.data ? src.data : "", output, opt, pragmas);
+    sbuf_free(&src);
+    return rc;
+}
+
+/* 内存入口：两段流水线的第二段直接把预处理结果交过来，不再经过临时文件
+ * 与 `read_all`。文本只在本次调用期间借用，调用方负责释放。 */
+int lang_run_text(const char *input_name, const char *text, const char *output,
+                  const TatumOptions *opt, const TatumPragmas *pragmas) {
     const char *name = input_name ? input_name : "<stdin>";
 
     diag_reset();
@@ -177,31 +223,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output, const 
     lang_srcmap_set_active(NULL);
     lang_exp_set_active(NULL, 0);
 
-    if (opt && opt->emit_dependencies && (opt->emit_asm || opt->dump_tokens || opt->list_file)) {
-        lang_trace_clear();
-        diag_error_c("CL006", NULL, 0,
-                     "--dependencies cannot be combined with --emit-asm, --dump-tokens or --list");
-        return 1;
-    }
-    if (opt && opt->emit_dependencies && (!input_name || strcmp(name, "<stdin>") == 0) && !output) {
-        lang_trace_clear();
-        diag_error_c("CL008", NULL, 0,
-                     "dependency output requires an output file when reading from standard input");
-        return 1;
-    }
-    if (opt && opt->list_file && (opt->emit_asm || opt->dump_tokens)) {
-        lang_trace_clear();
-        diag_error_c("CL006", NULL, 0,
-                     "--list cannot be combined with --emit-asm or "
-                     "--dump-tokens");
-        return 1;
-    }
-
-    SBuf src;
-    sbuf_init(&src);
-    if (!read_all(in, name, &src)) {
-        lang_trace_clear();
-        sbuf_free(&src);
+    if (lang_run_bad_opts(name, input_name, output, opt)) {
         return 1;
     }
 
@@ -220,18 +242,17 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output, const 
      * 表里的文件/链字符串仍借用 pool，因此 pool 留到最后释放。 */
     LangSrcMap early = {0};
     bool have_early = false;
-    if (src_has_line_marker(src.data)) {
-        have_early = lang_srcmap_build_early(name, src.data ? src.data : "", &lopt, pool, &early);
+    if (src_has_line_marker(text)) {
+        have_early = lang_srcmap_build_early(name, text, &lopt, pool, &early);
         if (have_early) {
             diag_set_remap(lang_diag_remap, &early);
         }
     }
-    bool ok = lang_lex(name, src.data ? src.data : "", &lopt, pool, &toks);
+    bool ok = lang_lex(name, text ? text : "", &lopt, pool, &toks);
     diag_set_remap(NULL, NULL); /* 早表窗口结束，后续诊断查正式表 */
     if (have_early) {
         lang_srcmap_clear(&early);
     }
-    sbuf_free(&src);
     if (opt && opt->dump_tokens) {
         /* 调试转储：词法后立即输出记号流（词法失败也转储已扫到的部分），
          * 不继续解析与汇编 */

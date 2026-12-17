@@ -161,6 +161,8 @@ void lang_ir_init(LangIr *ir) {
     ir->exp_pool.v = NULL;
     ir->exp_pool.n = 0;
     ir->exp_pool.cap = 0;
+    ir->max_stmts = LANG_IR_MAX_STMTS;
+    ir->overflow = false;
 }
 
 void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line, const char *file, const char *chain,
@@ -255,8 +257,27 @@ void lang_ir_free(LangIr *ir) {
     ir->exp_pool.cap = 0;
 }
 
+/* 语句硬上限（P27-M5）：达到后只报一次 EX068 并置 overflow，执行器看到
+ * overflow 即停止遍历。位置取溢出语句的源坐标（已由调用方的 remap 钩子
+ * 换算），满足 INV-06。返回 true 表示本条不能再追加。 */
+static bool lang_ir_cap_hit(LangIr *ir, const char *file, int line, int col) {
+    if (ir->n < ir->max_stmts) {
+        return false;
+    }
+    if (!ir->overflow) {
+        ir->overflow = true;
+        diag_error_c_at("EX068", file, line, col,
+                        "IR statement limit exceeded (%zu); expansion stopped", ir->max_stmts);
+    }
+    return true;
+}
+
 void lang_ir_push_at(LangIr *ir, const char *file, LangTok *toks, size_t n, int line, int col) {
     if (n == 0) {
+        lang_toklist_free(toks, n);
+        return;
+    }
+    if (lang_ir_cap_hit(ir, file, line, col)) {
         lang_toklist_free(toks, n);
         return;
     }
@@ -286,11 +307,20 @@ void lang_ir_push(LangIr *ir, LangTok *toks, size_t n, int line, int col) {
 
 void lang_ir_push_slice_at(LangIr *ir, const char *file, const LangTok *toks, size_t n, int line,
                            int col) {
+    size_t before;
+
     if (n == 0) {
         return;
     }
+    /* 别名语句的数组归调用方：达到上限时不能走 push_at 的释放路径。 */
+    if (lang_ir_cap_hit(ir, file, line, col)) {
+        return;
+    }
+    before = ir->n;
     lang_ir_push_at(ir, file, (LangTok *)toks, n, line, col); /* 数组不归 IR */
-    ir->v[ir->n - 1].owned = false;
+    if (ir->n > before) {
+        ir->v[ir->n - 1].owned = false;
+    }
 }
 
 void lang_ir_push_slice(LangIr *ir, const LangTok *toks, size_t n, int line, int col) {

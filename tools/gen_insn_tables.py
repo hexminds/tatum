@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""生成指令模式表（src/lang_insn_tables.h）。
+"""生成指令模式表（src/lang_insn_tables.h 与 src/lang_insn_tables.c）。
 
 数据源：tools/insns.dat（语法见该文件头部注释）。每条指令的每个
 操作数形式对应一行模式，由 lang_asm.c 中的模式引擎匹配并编码，
@@ -21,7 +21,8 @@ from gen_cpu_tables import FEATURES, feat_init, feat_mask
 
 TOOLS_DIR = Path(__file__).resolve().parent
 DAT_PATH = TOOLS_DIR / "insns.dat"
-OUT_PATH = TOOLS_DIR.parent / "src" / "lang_insn_tables.h"
+OUT_HDR = TOOLS_DIR.parent / "src" / "lang_insn_tables.h"
+OUT_SRC = TOOLS_DIR.parent / "src" / "lang_insn_tables.c"
 # 清单交叉引用的访问分类表（ADR-0065 D3）：与 insns.dat 配对，
 # 缺项/字母个数不符/可访存位置写 `-` 一律拒绝生成。
 ACC_PATH = TOOLS_DIR / "xref_access.dat"
@@ -1959,6 +1960,10 @@ HEADER = """\
  * 指令模式数据库：每条指令的每个操作数形式对应一行模式，由
  * lang_asm.c 中的模式引擎匹配并编码。新增或调整指令形式时只需
  * 修改 tools/insns.dat 并重新运行生成器。
+ *
+ * 数组定义与查找函数单一定义于 lang_insn_tables.c（ADR-0029），本头只暴露
+ * 枚举、结构体定义与 extern 声明；表长度见 INSN_FORMS_COUNT /
+ * INSN_DEFS_COUNT 宏（不再用 sizeof 取 extern 数组长度）。
  */
 #ifndef TATUM_LANG_INSN_TABLES_H
 #define TATUM_LANG_INSN_TABLES_H
@@ -2083,57 +2088,83 @@ typedef struct {
 """
 
 
-def generate(forms: list[Form], accs: list[int]) -> str:
-    lines = [HEADER]
+SOURCE = """\
+/* 自动生成文件，请勿手工编辑。
+ * 生成器：tools/gen_insn_tables.py（数据源：tools/insns.dat）
+ * 重新生成：python tools/gen_insn_tables.py
+ *
+ * 单一定义（ADR-0029）：操作数类型描述符、指令形式、助记符索引与
+ * 查找函数。对外声明见 lang_insn_tables.h。
+ */
+#include "lang_insn_tables.h"
+
+"""
+
+
+def generate(forms: list[Form], accs: list[int]) -> tuple[str, str]:
+    hdr = [HEADER]
+    src = [SOURCE]
 
     # 操作数类型词枚举：取值顺序即 TYPE_WORDS 声明顺序（表数据依赖
     # 数值稳定，只允许追加词条）。
-    lines.append("/* 操作数类型词：与 tools/insns.dat 中的词汇一一对应。\n"
-                 " * 声明顺序即取值顺序，只允许追加、不得重排或删除。 */\n")
-    lines.append("enum {\n")
+    hdr.append("/* 操作数类型词：与 tools/insns.dat 中的词汇一一对应。\n"
+               " * 声明顺序即取值顺序，只允许追加、不得重排或删除。 */\n")
+    hdr.append("enum {\n")
     for word, (ident, comment, *_rest) in TYPE_WORDS.items():
-        lines.append("    %s, /* %s：%s */\n" % (ident, word, comment))
-    lines.append("    INSN_OP_MAX\n};\n\n")
+        hdr.append("    %s, /* %s：%s */\n" % (ident, word, comment))
+    hdr.append("    INSN_OP_MAX\n};\n\n")
 
     # 操作数类型描述符：匹配与诊断全部由本表驱动；新增类型词只需在
     # 生成器词汇表（TYPE_WORDS）中登记并重新生成，lang_asm.c 无需改动。
-    lines.append("/* 操作数类型描述符。kind/flags/err 取值的含义与匹配、"
-                 "诊断行为见 lang_asm.c 的 match_insn_op 与\n"
-                 " * report_match_error 注释。 */\n")
-    lines.append("typedef struct {\n"
-                 "    unsigned char kind;      /* 0=寄存器/内存、1=gpr 族、"
-                 "2=固定寄存器、3=st、4=st0、5=立即数、6=掩码寄存器、"
-                 "7=MMX、8=段寄存器、9=固定段寄存器、10=远指针立即数、"
-                 "11=绝对地址内存（moffs） */\n"
-                 "    unsigned short flags;    /* 1=向量寄存器、2=仅寄存器、"
-                 "4=仅内存、8=固定源、16=拒绝 8 位、32=内存必须显式宽度、"
-                 "64=向量含 zmm、128=广播、256=VSIB、"
-                 "512=必须写 far 修饰符、1024=不参与共享宽度 */\n"
-                 "    signed char   reg_w;     /* 固定寄存器宽度（0=共享向量"
-                 "宽度；gpr 族的期望宽度；-1=不允许寄存器） */\n"
-                 "    unsigned char reg_code;  /* 固定寄存器编码 */\n"
-                 "    signed char   mem_w;     /* 0=不允许内存；-1=随 L；"
-                 "-2=任意；>0=固定宽度 */\n"
-                 "    unsigned char err_kind;  /* MATCH_KIND 诊断类别 */\n"
-                 "    unsigned char err_width; /* MATCH_WIDTH 诊断类别 */\n"
-                 "    unsigned char size_hint; /* MATCH_NEED_SIZE 宽度提示 */\n"
-                 "    unsigned char idx_w;     /* VSIB 变址寄存器宽度；"
-                 "0=非 VSIB */\n"
-                 "} InsnOpDesc;\n\n")
-    lines.append("static const InsnOpDesc INSN_OP_DESCS[INSN_OP_MAX] = {\n")
+    hdr.append("/* 操作数类型描述符。kind/flags/err 取值的含义与匹配、"
+               "诊断行为见 lang_asm.c 的 match_insn_op 与\n"
+               " * report_match_error 注释。 */\n")
+    hdr.append("typedef struct {\n"
+               "    unsigned char kind;      /* 0=寄存器/内存、1=gpr 族、"
+               "2=固定寄存器、3=st、4=st0、5=立即数、6=掩码寄存器、"
+               "7=MMX、8=段寄存器、9=固定段寄存器、10=远指针立即数、"
+               "11=绝对地址内存（moffs） */\n"
+               "    unsigned short flags;    /* 1=向量寄存器、2=仅寄存器、"
+               "4=仅内存、8=固定源、16=拒绝 8 位、32=内存必须显式宽度、"
+               "64=向量含 zmm、128=广播、256=VSIB、"
+               "512=必须写 far 修饰符、1024=不参与共享宽度 */\n"
+               "    signed char   reg_w;     /* 固定寄存器宽度（0=共享向量"
+               "宽度；gpr 族的期望宽度；-1=不允许寄存器） */\n"
+               "    unsigned char reg_code;  /* 固定寄存器编码 */\n"
+               "    signed char   mem_w;     /* 0=不允许内存；-1=随 L；"
+               "-2=任意；>0=固定宽度 */\n"
+               "    unsigned char err_kind;  /* MATCH_KIND 诊断类别 */\n"
+               "    unsigned char err_width; /* MATCH_WIDTH 诊断类别 */\n"
+               "    unsigned char size_hint; /* MATCH_NEED_SIZE 宽度提示 */\n"
+               "    unsigned char idx_w;     /* VSIB 变址寄存器宽度；"
+               "0=非 VSIB */\n"
+               "} InsnOpDesc;\n\n")
+
+    hdr.append("/* 表长度（由生成器固定）：extern 数组不能用 sizeof，"
+               "请用这些宏。 */\n")
+    hdr.append("#define INSN_FORMS_COUNT %d\n" % len(forms))
+    hdr.append("#define INSN_DEFS_COUNT %d\n\n"
+               % len({f.mn for f in forms}))
+    hdr.append("extern const InsnOpDesc INSN_OP_DESCS[INSN_OP_MAX];\n")
+    hdr.append("extern const InsnForm INSN_FORMS[INSN_FORMS_COUNT];\n")
+    hdr.append("extern const InsnDef INSN_DEFS[INSN_DEFS_COUNT];\n\n")
+    hdr.append("const InsnDef *insn_db_lookup(const char *mn);\n")
+    hdr.append("\n#endif /* TATUM_LANG_INSN_TABLES_H */\n")
+
+    src.append("const InsnOpDesc INSN_OP_DESCS[INSN_OP_MAX] = {\n")
     for word, (_ident, _comment, kind, flags, reg_w, reg_code, mem_w,
                err_kind, err_width, size_hint) in TYPE_WORDS.items():
-        lines.append("    { %d, %d, %d, %d, %d, %d, %d, %d, %d }, /* %s */\n"
-                     % (kind, flags, reg_w, reg_code, mem_w, err_kind,
-                        err_width, size_hint, VSIB_INDEX_W.get(word, 0), word))
-    lines.append("};\n\n")
+        src.append("    { %d, %d, %d, %d, %d, %d, %d, %d, %d }, /* %s */\n"
+                   % (kind, flags, reg_w, reg_code, mem_w, err_kind,
+                      err_width, size_hint, VSIB_INDEX_W.get(word, 0), word))
+    src.append("};\n\n")
 
     # 同助记符分组：imm_short 要跨形式看（forms 已按助记符连续排列）。
     mn_groups: dict[str, list[int]] = {}
     for idx, f in enumerate(forms):
         mn_groups.setdefault(f.mn, []).append(idx)
 
-    lines.append("static const InsnForm INSN_FORMS[] = {\n")
+    src.append("const InsnForm INSN_FORMS[INSN_FORMS_COUNT] = {\n")
     for fidx, f in enumerate(forms):
         ops = [OPERAND_TYPES[o] for o in f.ops] + ["0"] * (4 - len(f.ops))
         fix = ["0x%02X" % b for b in f.fix] + ["0"] * (4 - len(f.fix))
@@ -2149,7 +2180,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
         stk_init = ".stk = 1, " if f.stk else ""
         # C99 designated initializers：字段按名字绑定，新增/删除字段不会
         # 造成静默错位（2026-11-10 的 Form 构造错位事故即由位置绑定引起）。
-        lines.append("    { .nops = %d, .ops = {%s}, .pp = %d, .map = %d, "
+        src.append("    { .nops = %d, .ops = {%s}, .pp = %d, .map = %d, "
                      ".opc = 0x%02X, .role = %d, .ext = 0x%02X, .ib = %d, "
                      ".ibw = %d, "
                      ".w = %d, .l = 0x%02X, .store = %d, .kind = %d, "
@@ -2186,7 +2217,7 @@ def generate(forms: list[Form], accs: list[int]) -> str:
                         evexb_init + nfok_init + sel_init + noopt_init +
                         scc_init + r2ok_init + opt2_init + stk_init, feat_expr(f.feat),
                         f.mn))
-    lines.append("};\n\n")
+    src.append("};\n\n")
 
     # INSN_DEFS 按助记符（忽略大小写）排序，供二分查找；first_form 仍
     # 指向 INSN_FORMS 中该助记符的起始下标（形式顺序不变）。
@@ -2203,13 +2234,13 @@ def generate(forms: list[Form], accs: list[int]) -> str:
         index += n
         i += n
     defs.sort(key=lambda d: d[0].lower())
-    lines.append("static const InsnDef INSN_DEFS[] = {\n")
+    src.append("const InsnDef INSN_DEFS[INSN_DEFS_COUNT] = {\n")
     for mn, feat, index, n in defs:
-        lines.append('    { .mn = "%s", .feat = %s, .first_form = %d, '
+        src.append('    { .mn = "%s", .feat = %s, .first_form = %d, '
                      ".n_forms = %d },\n" % (mn, feat, index, n))
-    lines.append("};\n\n")
+    src.append("};\n\n")
 
-    lines.append("""\
+    src.append("""\
 /* 助记符比较：忽略大小写，返回 <0 / 0 / >0。 */
 static int insn_mn_cmp(const char *a, const char *b) {
     for (;;) {
@@ -2232,9 +2263,9 @@ static int insn_mn_cmp(const char *a, const char *b) {
 
 /* 助记符查找：INSN_DEFS 按助记符（忽略大小写）排序，生成器保证
  * 无重复，二分查找。 */
-static const InsnDef *insn_db_lookup(const char *mn) {
+const InsnDef *insn_db_lookup(const char *mn) {
     size_t lo = 0;
-    size_t hi = sizeof INSN_DEFS / sizeof INSN_DEFS[0];
+    size_t hi = INSN_DEFS_COUNT;
 
     while (lo < hi) {
         size_t mid = lo + (hi - lo) / 2;
@@ -2250,21 +2281,20 @@ static const InsnDef *insn_db_lookup(const char *mn) {
     }
     return NULL;
 }
-
-#endif /* TATUM_LANG_INSN_TABLES_H */
 """)
 
-    return "".join(lines)
+    return "".join(hdr), "".join(src)
 
 
 def main() -> int:
     forms = parse()
     accs = pack_xref_acc(forms)
-    text = generate(forms, accs)
-    OUT_PATH.write_text(text, encoding="utf-8", newline="\n")
+    header, source = generate(forms, accs)
+    OUT_HDR.write_text(header, encoding="utf-8", newline="\n")
+    OUT_SRC.write_text(source, encoding="utf-8", newline="\n")
     mnemonics = len({f.mn for f in forms})
-    print("generated %s: %d mnemonics, %d forms"
-          % (OUT_PATH.as_posix(), mnemonics, len(forms)))
+    print("generated %s + %s: %d mnemonics, %d forms"
+          % (OUT_HDR.as_posix(), OUT_SRC.as_posix(), mnemonics, len(forms)))
     return 0
 
 

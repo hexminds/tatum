@@ -29,7 +29,9 @@ ROOT = Path(__file__).resolve().parent.parent
 EXCLUDE = {
     "src/diag_codes_table.h",  # tests/gen_diag_codes.py
     "src/lang_cpu_tables.h",  # tools/gen_cpu_tables.py
+    "src/lang_cpu_tables.c",  # tools/gen_cpu_tables.py
     "src/lang_insn_tables.h",  # tools/gen_insn_tables.py
+    "src/lang_insn_tables.c",  # tools/gen_insn_tables.py
     "src/lang_asm_reserved.h",  # tools/gen_nasm_unimplemented.py
     "src/nasm_use_pkgs.h",  # 逐字内嵌的 NASM 宏包
 }

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.459
+version: 0.460
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -8035,3 +8035,38 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   (487 → 492).
 - **Verification**: `gen_diag_codes.py --check` OK (583 codes / 1555/1555), Debug/Release
   `ctest -E "^web_demo_smoke$"` 308/308, all repository gates pass.
+
+## 2026-12-17 P27-M5: single-definition tables, in-memory `preproc → lang` pipeline, IR statement cap (TC-388)
+
+- **Task card & deviation**: created `TC-388` (L1). The card's draft "delete the early quiet lex
+  pass" item was withdrawn before implementation: `LX001`–`LX004` are emitted during the main lex,
+  and `lang_srcmap_build_early()` is the only mechanism that maps them back to source coordinates
+  with `%line` markers (existing guard cases such as
+  `TestLexSourceMap.test_lex_and_exec_share_source_line`);
+  deleting it would change observable diagnostics. The card records the deviation and the early pass
+  stays; the remaining M5 scope is unchanged.
+- **Single-definition tables**: `tools/gen_cpu_tables.py` / `tools/gen_insn_tables.py` now emit a
+  `.c` (non-`static` array definitions + accessors) plus a header with `extern` declarations; only
+  `static inline` capability-bit helpers stay in `lang_cpu_tables.h`. Added
+  `src/lang_cpu_tables.c` / `src/lang_insn_tables.c` to `tatum_core`, extended
+  `tests/check_insn_tables.py` to byte-compare both `.c`/`.h`, and excluded the generated `.c`
+  files from `tools/format.py`.
+- **In-memory pipeline**: `PP` gained `SBuf *out_mem`; `pp_out_text`/`pp_out_putc`/`pp_out_printf`
+  prefer `pp->out` (the `%use` package loader still redirects to a discard stream) and write memory
+  otherwise. `run_stream_into()` takes an optional `SBuf *sink_mem`; `run_pipeline()` no longer
+  creates `tatum_tmpfile_near()` or `fseek`s and instead hands the `SBuf` to the new
+  `lang_run_text()` (text body split out of `lang_run_stream()`, validations shared).
+- **Statement cap**: `LangIr.max_stmts` (`LANG_IR_MAX_STMTS` = 10,000,000) + `overflow`;
+  `lang_ir_push_at()` drops overflowing statements and emits `EX068` once at the statement's
+  remapped coordinates; `lang_ir_push_slice_at()` checks the cap before taking the borrowed-array
+  path (no free of AST-owned tokens); `exec_list()` stops when `overflow` is set.
+- **Diagnostics**: registered `EX068` (`src/diag_codes.def`) and regenerated `docs/diagnostics.md`
+  via `gen_diag_codes.py` (583 → **584** codes / 1554/1554).
+- **Tests**: cap red phase observed first — with the cap check disabled, `test_lang_exec` reported
+  **7 of 305 checks failed** (`ir.n` 3≠2, no `EX068`); restored cap → **305 checks pass**
+  (296 → 305). Table byte-check red phase: one appended byte made `check_insn_tables.py` fail, then
+  regeneration restored a byte-identical `.c`/`.h` pair and the check passed. Early-pass guard cases
+  (`TestLexSourceMap`, `TestDiagSourceMap`) unchanged and green.
+- **Verification**: `gen_diag_codes.py --check` OK (584 codes / 1554/1554), Debug/Release
+  `ctest -E "^web_demo_smoke$"` 308/308, all repository gates pass; only the pre-existing
+  `preproc_masm.c` C4100 warning in both trees.

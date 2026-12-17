@@ -151,6 +151,7 @@ DIAG_CODE(EX064, error, reg 参数实参或默认值不是寄存器)
 DIAG_CODE(EX065, error, mem 参数实参或默认值不是内存操作数)
 DIAG_CODE(EX066, error, imm 参数实参或默认值不是立即数操作数)
 DIAG_CODE(EX067, error, is_reg/is_mem/is_imm 的实参为空或含顶层逗号)
+DIAG_CODE(EX068, error, IR 语句总数超过硬上限（#repeat 与宏展开失控）)
 
 /* ---------------- SY：符号表 ---------------- */
 DIAG_CODE(SY001, error, 同一张符号表里重复定义同名符号)

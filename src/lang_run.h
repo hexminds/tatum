@@ -20,6 +20,12 @@
 int lang_run_stream(FILE *in, const char *input_name, const char *output, const TatumOptions *opt,
                     const TatumPragmas *pragmas);
 
+/* 内存版入口：text 是预处理已经产出的中间文本（以 NUL 结尾），本次调用
+ * 只借用、不接管所有权。两段流水线用它把第一段的 SBuf 直接交给第二段，
+ * 不再经过临时文件。其余语义与 lang_run_stream 完全一致。 */
+int lang_run_text(const char *input_name, const char *text, const char *output,
+                  const TatumOptions *opt, const TatumPragmas *pragmas);
+
 /* 内存装配结果：flat binary 字节 + 逐语句地址与字节（ADR-0052 D5）。
  * 供交互式前端（`tatum-dbg`）逐行回显；bytes 与 spans 均归本结构所有。 */
 typedef struct {

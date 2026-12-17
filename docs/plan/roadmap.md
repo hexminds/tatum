@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.182
+version: 0.183
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -39,7 +39,7 @@ language behavior is governed by design documents such as `../syntax-v0.1.md`.
 | P24 | `matum` advanced self-hosting & multi-module support (M5–M8): COFF `.lib` archives/imports, COMDAT & large-frame SEH, cross-platform ELF64/Mach-O 64, `rom8086` | Windows complete (`TC-374`, `TC-376`, `TC-377`; M7 deferred) |
 | P25 | `matum` self-hosting hardening & MASM/Win64 gap closure (M1–M3): downstream regression + site deploy, MASM x64 system/kernel instruction & directive audit, multi-module `.lib`/SEH stress coverage | Complete (`TC-379`, `TC-380`, `TC-381`) |
 | P26 | Bare-metal ELF kernel linking (M1–M2): overflow-safe base/LMA checks, `--lma-base` VMA/LMA split, light linker script (outlook) | M1 complete (`TC-382`); M2 not started |
-| P27 | Modern `lang` frontend completion (M1a–M5): `#include` + `-M`, `#import` + `::` namespaces, `LangIrStmt` macro expansion chains, `reg`/`mem`/`imm` operand categories, optional `#ident`, and single-definition tables + in-memory pipeline | M1a–M3 complete (`TC-384`, `TC-385` / `ADR-0241`; `TC-386` / `ADR-0242`; `TC-387` / `ADR-0243`); M4–M5 not started |
+| P27 | Modern `lang` frontend completion (M1a–M5): `#include` + `-M`, `#import` + `::` namespaces, `LangIrStmt` macro expansion chains, `reg`/`mem`/`imm` operand categories, optional `#ident`, and single-definition tables + in-memory pipeline | M1a–M3, M5 complete (`TC-384`, `TC-385` / `ADR-0241`; `TC-386` / `ADR-0242`; `TC-387` / `ADR-0243`; `TC-388`); M4 (optional `#ident`) not started |
 
 ## 2. Completed Phase (P8)
 
@@ -1133,4 +1133,4 @@ with no schedule promised, each needing its own design document before it starts
 | **M2** | `LangIrStmt` `#macro` expansion-chain pool (`LangExpNode` / `exp_id`), propagating `#macro` call/def stacks into `lang_asm` diagnostics, `-l` listings, and `-g` line tables alongside `%line` `LangSrcMap` | L2 (`ADR-0242`) | **Complete (`TC-386` / `ADR-0242`)**: `LangExpNode`/`LangIr.exp_pool`/`LangIrStmt.exp_id`, `lang_asm` `EX015`/`PP105` notes, `-l` `#name (file:line)` chains (8-level cap), shared `lang_ir_debug_line` DWARF/CodeView resolver; `test_lang_exec` 174, `test_lang_asm` 14899, `TestLangMacroExpansionChain` 4/4 + ELF/CodeView row tests; Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 |
 | **M3** | Operand semantic parameter categories (`reg` / `mem` / `imm`) and compile-time predicates (`is_reg` / `is_mem` / `is_imm`) reusing read-only `lang_cpu_tables` | L2 (`ADR-0243`) | **Complete (`TC-387` / `ADR-0243`)**: shared `lang_operand_classify()` as single source of truth for both parameter binding and predicates, `reg`/`mem`/`imm` macro-only categories (`PA026`, `EX064`–`EX066`, verbatim `LVAL_TOKENS` substitution), raw-token-capturing `is_reg`/`is_mem`/`is_imm` (`EX067`), segment-register helper; `test_lang_parser` 396, `test_lang_exec` 296, `TestLangOperandCategories` 5/5; 583 codes / 1555/1555; Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 |
 | **M4** | Optional controlled hygienic identifier synthesis (`#ident(...)`, triggering `ADR-0049` §5 review) | L2 (ADR required) | **Optional / Not started** |
-| **M5** | Infrastructure optimization: single-definition `.c` tables for `lang_insn_tables`/`lang_cpu_tables`, in-memory `SBuf` `preproc → lang` pipeline eliminating temp file and early quiet lex pass, and expansion statement cap | L1 | **Not started** |
+| **M5** | Infrastructure optimization: single-definition `.c` tables for `lang_insn_tables`/`lang_cpu_tables`, in-memory `SBuf` `preproc → lang` pipeline eliminating the temp file (early quiet lex pass retained — see below), and expansion statement cap | L1 | **Complete (`TC-388`)**: `lang_cpu_tables.{c,h}` / `lang_insn_tables.{c,h}` split into one definition per table + `extern` header (`check_insn_tables.py` byte-checks both `.c`/`.h`), `PP.out_mem` + `run_stream_into(..., SBuf*)` + new `lang_run_text()` remove `tatum_tmpfile_near()` from the pipeline, `LangIr.max_stmts` (`LANG_IR_MAX_STMTS`, 10,000,000) + `EX068` + `exec_list()` stop; the early quiet lex pass is **retained** because it is the only remap mechanism for lex-stage `LX…` diagnostics with `%line` markers (existing LX-coordinate guard cases); `test_lang_exec` 305, 584 codes / 1554/1554; Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 |

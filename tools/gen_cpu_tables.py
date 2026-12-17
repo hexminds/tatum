@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""生成 CPU 能力表（src/lang_cpu_tables.h）。
+"""生成 CPU 能力表（src/lang_cpu_tables.h 与 src/lang_cpu_tables.c）。
 
 数据模型参考 NASM 的 insns.dat（每行指令标注所需 CPU 指令集）：
 处理器型号与指令集级别映射到“已启用的扩展集合”。指令自身所需的
@@ -11,7 +11,7 @@
 1. 新增或调整指令集扩展、CPU 型号：修改 tools/cpus.dat。
 2. 新增或调整寄存器：修改 tools/regs.dat。
 3. 新增指令的扩展要求：修改 tools/insns.dat（见 gen_insn_tables.py）。
-4. 运行 `python tools/gen_cpu_tables.py` 重新生成头文件。
+4. 运行 `python tools/gen_cpu_tables.py` 重新生成头文件与源文件。
 
 生成文件纳入源码树，正常构建不依赖 Python；只有修改数据时才需要
 重新生成。生成结果使用 LF 换行，保证跨平台一致。
@@ -22,7 +22,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-OUT_PATH = Path(__file__).resolve().parent.parent / "src" / "lang_cpu_tables.h"
+OUT_HDR = Path(__file__).resolve().parent.parent / "src" / "lang_cpu_tables.h"
+OUT_SRC = Path(__file__).resolve().parent.parent / "src" / "lang_cpu_tables.c"
 
 # 能力掩码容量：两个 64 位字（128 位）。位 N 位于 w[N / 64] 的第 N % 64 位。
 MASK_WORDS = 2
@@ -336,6 +337,9 @@ HEADER = """\
  * 扩展闭包展开。max_bits 小于 64 的型号在 64 位输出下会被 cpu 伪指令
  * 拒绝；data_bus/addr_bus 等参考字段只存在于数据文件，不参与判断。
  * 寄存器表（RegDef/REGS[]）由 regs.dat 提供。
+ *
+ * 数组定义与查找函数单一定义于 lang_cpu_tables.c（ADR-0029），本头只暴露
+ * CpuFeat 位操作辅助函数（static inline）与查找/显示函数的 extern 声明。
  */
 #ifndef TATUM_LANG_CPU_TABLES_H
 #define TATUM_LANG_CPU_TABLES_H
@@ -400,76 +404,104 @@ static inline bool cpu_feat_contains(CpuFeat all, CpuFeat need) {
 """
 
 
-def generate() -> str:
-    lines = [HEADER]
+SOURCE = """\
+/* 自动生成文件，请勿手工编辑。
+ * 生成器：tools/gen_cpu_tables.py（数据源：tools/cpus.dat、tools/regs.dat）
+ * 重新生成：python tools/gen_cpu_tables.py
+ *
+ * 单一定义（ADR-0029）：处理器型号表、指令集级别表、寄存器表、
+ * 寄存器名索引与查找/显示函数。对外声明见 lang_cpu_tables.h。
+ */
+#include "lang_cpu_tables.h"
+
+"""
+
+
+def generate() -> tuple[str, str]:
+    hdr = [HEADER]
+    src = [SOURCE]
 
     for i, (key, _) in enumerate(FEATURES):
-        lines.append("#define %s cpu_feat_bit(%d)\n" % (feat_ident(key), i))
-    lines.append("\n")
+        hdr.append("#define %s cpu_feat_bit(%d)\n" % (feat_ident(key), i))
+    hdr.append("\n")
 
-    lines.append("typedef struct {\n"
-                 "    const char *name;\n"
-                 "    CpuFeat     feat;\n"
-                 "    unsigned    max_bits;\n"
-                 "} CpuDef;\n\n")
+    hdr.append("typedef struct {\n"
+               "    const char *name;\n"
+               "    CpuFeat     feat;\n"
+               "    unsigned    max_bits;\n"
+               "} CpuDef;\n\n")
 
-    lines.append("/* 处理器型号（含别名行）。查找时忽略大小写、'-'、'_' 与 '.'。 */\n")
-    lines.append("static const CpuDef CPU_DEFS[] = {\n")
+    hdr.append("typedef struct {\n"
+               "    const char *name;\n"
+               "    int         code;      /* 0..31（16..31 仅 EVEX 编码可用） */\n"
+               "    int         width;     /* 字节数：1/2/4/8 通用；"
+               "16/32/64 向量；0 特殊（掩码/MMX） */\n"
+               "    bool        high8;     /* ah/ch/dh/bh：不允许 REX */\n"
+               "    bool        force_rex; /* spl/bpl/sil/dil：必须带 "
+               "REX */\n"
+               "    bool        mmx;       /* mm0-mm7：宽度 0 的 MMX 寄存器，"
+               "与 k 区分 */\n"
+               "    bool        sreg;      /* es/cs/ss/ds/fs/gs：宽度 2 的"
+               "段寄存器，编码域独立 */\n"
+               "    bool        creg;      /* cr0/cr2-cr4/cr8：宽度 0 的控制"
+               "寄存器，编码在 ModRM.reg */\n"
+               "    bool        dreg;      /* dr0-dr7：宽度 0 的调试寄存器 */\n"
+               "    bool        treg;      /* tr3-tr7：宽度 0 的测试寄存器 */\n"
+               "    bool        tmm;       /* tmm0-tmm7：宽度 0 的 tile 寄存器"
+               "（AMX），与 k/mm 区分 */\n"
+               "    CpuFeat     cpu;       /* 最低可用的能力位（fs/gs = "
+               "CPU_FEAT_I386）；0 = 无要求 */\n"
+               "} RegDef;\n\n")
+
+    hdr.append("/* 寄存器表长度（由生成器按 regs.dat 行数固定）。 */\n")
+    hdr.append("#define REGS_COUNT %d\n\n" % len(REGS))
+    hdr.append("/* 表定义与查找函数单一定义于 lang_cpu_tables.c"
+               "（ADR-0029）。 */\n")
+    hdr.append("extern const RegDef REGS[REGS_COUNT];\n")
+    hdr.append("extern const uint16_t REG_NAME_ORDER[REGS_COUNT];\n\n")
+    hdr.append("char cpu_fold(char c);\n")
+    hdr.append("bool cpu_name_eq(const char *a, const char *b);\n")
+    hdr.append("const CpuDef *cpu_lookup(const char *name);\n")
+    hdr.append("const CpuDef *cpu_isa_lookup(const char *name);\n")
+    hdr.append("const char *cpu_feat_name(CpuFeat feat, char *buf,"
+               " size_t cap);\n")
+    hdr.append("\n#endif /* TATUM_LANG_CPU_TABLES_H */\n")
+
+    src.append("/* 处理器型号（含别名行）。查找时忽略大小写、'-'、'_' 与 '.'。 */\n")
+    src.append("static const CpuDef CPU_DEFS[] = {\n")
     for c in CPUS:
         for name in [c["name"]] + c["aliases"]:
-            lines.append('    {"%s", %s, %d},\n'
-                         % (name, feat_init(c["feat"]), c["max_bits"]))
-    lines.append("};\n\n")
+            src.append('    {"%s", %s, %d},\n'
+                       % (name, feat_init(c["feat"]), c["max_bits"]))
+    src.append("};\n\n")
 
-    lines.append("/* 指令集级别：与处理器模式无关，max_bits 恒为 64。 */\n")
-    lines.append("static const CpuDef ISA_DEFS[] = {\n")
+    src.append("/* 指令集级别：与处理器模式无关，max_bits 恒为 64。 */\n")
+    src.append("static const CpuDef ISA_DEFS[] = {\n")
     for key in ISA_ORDER:
-        lines.append('    {"%s", %s, 64},\n'
-                     % (key, feat_init(isa_mask(key))))
-    lines.append("};\n\n")
+        src.append('    {"%s", %s, 64},\n'
+                   % (key, feat_init(isa_mask(key))))
+    src.append("};\n\n")
 
-    lines.append("typedef struct {\n"
-                 "    const char *name;\n"
-                 "    int         code;      /* 0..31（16..31 仅 EVEX 编码可用） */\n"
-                 "    int         width;     /* 字节数：1/2/4/8 通用；"
-                 "16/32/64 向量；0 特殊（掩码/MMX） */\n"
-                 "    bool        high8;     /* ah/ch/dh/bh：不允许 REX */\n"
-                 "    bool        force_rex; /* spl/bpl/sil/dil：必须带 "
-                 "REX */\n"
-                 "    bool        mmx;       /* mm0-mm7：宽度 0 的 MMX 寄存器，"
-                 "与 k 区分 */\n"
-                 "    bool        sreg;      /* es/cs/ss/ds/fs/gs：宽度 2 的"
-                 "段寄存器，编码域独立 */\n"
-                 "    bool        creg;      /* cr0/cr2-cr4/cr8：宽度 0 的控制"
-                 "寄存器，编码在 ModRM.reg */\n"
-                 "    bool        dreg;      /* dr0-dr7：宽度 0 的调试寄存器 */\n"
-                 "    bool        treg;      /* tr3-tr7：宽度 0 的测试寄存器 */\n"
-                 "    bool        tmm;       /* tmm0-tmm7：宽度 0 的 tile 寄存器"
-                 "（AMX），与 k/mm 区分 */\n"
-                 "    CpuFeat     cpu;       /* 最低可用的能力位（fs/gs = "
-                 "CPU_FEAT_I386）；0 = 无要求 */\n"
-                 "} RegDef;\n\n")
-
-    lines.append("/* 寄存器表（数据源：tools/regs.dat），按声明顺序排列；\n"
-                 " * 按名字查找走 REG_NAME_ORDER 的二分（ADR-0029），"
-                 "不扫描本表。 */\n")
-    lines.append("static const RegDef REGS[] = {\n")
+    src.append("/* 寄存器表（数据源：tools/regs.dat），按声明顺序排列；\n"
+               " * 按名字查找走 REG_NAME_ORDER 的二分（ADR-0029），"
+               "不扫描本表。 */\n")
+    src.append("const RegDef REGS[REGS_COUNT] = {\n")
     for r in REGS:
-        lines.append('    {"%s", %d, %d, %s, %s, %s, %s, %s, %s, %s, %s, %s},\n'
-                     % (r["name"], r["code"], r["width"],
-                        "true" if r["high8"] else "false",
-                        "true" if r["force_rex"] else "false",
-                        "true" if r["mmx"] else "false",
-                        "true" if r["sreg"] else "false",
-                        "true" if r["creg"] else "false",
-                        "true" if r["dreg"] else "false",
-                        "true" if r["treg"] else "false",
-                        "true" if r["tmm"] else "false",
-                        # 寄存器门控只取该键自身的一位，不展开父级闭包
-                        # （与 regs.dat 的历史语义一致：fs/gs 只要求 i386 位）。
-                        feat_init(1 << BIT[r["cpu"]]) if r["cpu"]
-                        else feat_init(0)))
-    lines.append("};\n\n")
+        src.append('    {"%s", %d, %d, %s, %s, %s, %s, %s, %s, %s, %s, %s},\n'
+                   % (r["name"], r["code"], r["width"],
+                      "true" if r["high8"] else "false",
+                      "true" if r["force_rex"] else "false",
+                      "true" if r["mmx"] else "false",
+                      "true" if r["sreg"] else "false",
+                      "true" if r["creg"] else "false",
+                      "true" if r["dreg"] else "false",
+                      "true" if r["treg"] else "false",
+                      "true" if r["tmm"] else "false",
+                      # 寄存器门控只取该键自身的一位，不展开父级闭包
+                      # （与 regs.dat 的历史语义一致：fs/gs 只要求 i386 位）。
+                      feat_init(1 << BIT[r["cpu"]]) if r["cpu"]
+                      else feat_init(0)))
+    src.append("};\n\n")
 
     # 寄存器名索引（ADR-0029）：REGS[] 保持声明序供读者按 regs.dat 对照，
     # 运行期查找走这张按名字升序的下标表做二分。名字已由 load_regs 校验为
@@ -479,16 +511,16 @@ def generate() -> str:
         fail("regs.dat has %d registers; REG_NAME_ORDER is uint16_t"
              % len(REGS), path=REGS_PATH)
     order = sorted(range(len(REGS)), key=lambda i: REGS[i]["name"])
-    lines.append("/* 寄存器名索引：按名字升序排列的 REGS[] 下标，供二分查找"
-                 "（ADR-0029）。\n"
-                 " * 由生成器按 reg_name_cmp 的 ASCII 折叠序排序，不要手改。 */\n")
-    lines.append("static const uint16_t REG_NAME_ORDER[] = {\n")
+    src.append("/* 寄存器名索引：按名字升序排列的 REGS[] 下标，供二分查找"
+               "（ADR-0029）。\n"
+               " * 由生成器按 reg_name_cmp 的 ASCII 折叠序排序，不要手改。 */\n")
+    src.append("const uint16_t REG_NAME_ORDER[REGS_COUNT] = {\n")
     for start in range(0, len(order), 12):
-        lines.append("    " + ", ".join(str(i) for i in order[start:start + 12])
-                     + ",\n")
-    lines.append("};\n\n")
+        src.append("    " + ", ".join(str(i) for i in order[start:start + 12])
+                   + ",\n")
+    src.append("};\n\n")
 
-    lines.append(r"""static char cpu_fold(char c) {
+    src.append(r"""char cpu_fold(char c) {
     return (char)((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
 }
 
@@ -497,7 +529,7 @@ static bool cpu_ignored(char c) {
 }
 
 /* CPU 名比较：大小写不敏感，且忽略 '-'、'_' 与 '.'。 */
-static bool cpu_name_eq(const char *a, const char *b) {
+bool cpu_name_eq(const char *a, const char *b) {
     size_t i = 0, j = 0;
 
     for (;;) {
@@ -519,7 +551,7 @@ static bool cpu_name_eq(const char *a, const char *b) {
 }
 
 /* 处理器型号查找（含别名）。 */
-static const CpuDef *cpu_lookup(const char *name) {
+const CpuDef *cpu_lookup(const char *name) {
     for (size_t i = 0; i < sizeof CPU_DEFS / sizeof CPU_DEFS[0]; i++) {
         if (cpu_name_eq(CPU_DEFS[i].name, name)) {
             return &CPU_DEFS[i];
@@ -529,7 +561,7 @@ static const CpuDef *cpu_lookup(const char *name) {
 }
 
 /* 指令集级别查找；级别与处理器模式无关，可用于任意输出模式。 */
-static const CpuDef *cpu_isa_lookup(const char *name) {
+const CpuDef *cpu_isa_lookup(const char *name) {
     for (size_t i = 0; i < sizeof ISA_DEFS / sizeof ISA_DEFS[0]; i++) {
         if (cpu_name_eq(ISA_DEFS[i].name, name)) {
             return &ISA_DEFS[i];
@@ -545,9 +577,9 @@ static const char *const CPU_FEAT_NAMES[] = {
 """)
 
     for key, display in FEATURES:
-        lines.append('    "%s",\n' % display)
+        src.append('    "%s",\n' % display)
 
-    lines.append(r"""};
+    src.append(r"""};
 
 static const char *cpu_feat_single_name(unsigned bit) {
     if (bit < sizeof CPU_FEAT_NAMES / sizeof CPU_FEAT_NAMES[0]) {
@@ -559,7 +591,7 @@ static const char *cpu_feat_single_name(unsigned bit) {
 /* 能力显示名。单键原样返回静态名；组合位用 " and " 连接写入 buf
  * （数据行的 feat 列允许 `a+b`，如 vaes+avx512f）。buf 为 NULL 或容量
  * 不足时退回笼统描述，不截断出半个名字。 */
-static const char *cpu_feat_name(CpuFeat feat, char *buf, size_t cap) {
+const char *cpu_feat_name(CpuFeat feat, char *buf, size_t cap) {
     const char *first = NULL;
     size_t k = 0;
     int n = 0;
@@ -602,19 +634,19 @@ static const char *cpu_feat_name(CpuFeat feat, char *buf, size_t cap) {
     }
     return (n == 1) ? first : buf;
 }
-
-#endif /* TATUM_LANG_CPU_TABLES_H */
 """)
 
-    return "".join(lines)
+    return "".join(hdr), "".join(src)
 
 
 def main() -> int:
     validate()
-    text = generate()
-    OUT_PATH.write_text(text, encoding="utf-8", newline="\n")
-    print("generated %s: %d features, %d cpus, %d registers"
-          % (OUT_PATH.as_posix(), len(FEATURES), len(CPUS), len(REGS)))
+    header, source = generate()
+    OUT_HDR.write_text(header, encoding="utf-8", newline="\n")
+    OUT_SRC.write_text(source, encoding="utf-8", newline="\n")
+    print("generated %s + %s: %d features, %d cpus, %d registers"
+          % (OUT_HDR.as_posix(), OUT_SRC.as_posix(), len(FEATURES),
+             len(CPUS), len(REGS)))
     return 0
 
 

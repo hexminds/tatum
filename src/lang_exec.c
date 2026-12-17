@@ -1020,13 +1020,26 @@ static bool exec_list(Exec *ex, const LangStmtList *list, Scope *scope, Ctrl *ct
     *ctrl = CTRL_NORMAL;
     for (size_t i = 0; i < list->n; i++) {
         Ctrl c;
+        /* 语句硬上限（P27-M5）：EX068 已由 lang_ir_push_at 报出，这里停止
+         * 整趟执行，不再继续展开后续语句。 */
+        if (ex->ir->overflow) {
+            return false;
+        }
         if (!exec_stmt(ex, list->v[i], scope, &c)) {
+            /* 语句硬上限（P27-M5）：溢出后停止整趟执行，不再继续展开。 */
+            if (ex->ir->overflow) {
+                return false;
+            }
             /* 恢复（ADR-0039 D4）：跳过这条语句继续。可行前提是失败路径
              * 都已 scope_free/pop_frame 解退（call_macro 逐路径检查）。 */
             if (diag_over_limit()) {
                 return false;
             }
             continue;
+        }
+        /* 溢出发生在最后一条语句时，循环不会再回到顶部检查。 */
+        if (ex->ir->overflow) {
+            return false;
         }
         if (c != CTRL_NORMAL) {
             *ctrl = c;

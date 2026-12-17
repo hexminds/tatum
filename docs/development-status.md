@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.270
+version: 2.271
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -27,25 +27,22 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P27-M3 complete (`TC-387` / `ADR-0243`) — `lang` operand categories (`reg`/`mem`/`imm`) + predicates (`is_reg`/`is_mem`/`is_imm`)
+## Current Phase: P27-M5 complete (`TC-388`) — single-definition tables, in-memory `preproc → lang` pipeline, IR statement cap
 
-- **Completed**: P8 instruction-table infrastructure; P9/P10 object files (`elf64`/`win64`/
-  `macho64`/`elf32`/`win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`;
-  P18 execution/debugging; P19/P20 coverage/audit; P23 `matum` self-hosting (TC-369, TC-371–373);
-  P24 Windows (TC-374, TC-376, TC-377; M7 deferred); P25 (TC-379–TC-381); P26-M1 bare-metal ELF
-  kernel linking (TC-382 / ADR-0240); P27-M1a `lang` `#include` + file attribution + `-M`
-  (TC-384 / ADR-0241); P27-M1b `lang` `#import` + `::` static namespaces (TC-385 / ADR-0241);
-  P27-M2 `lang` `#macro` expansion-chain pool + asm/listing/debug propagation (TC-386 / ADR-0242);
-  P27-M3 `lang` operand categories (`reg`/`mem`/`imm`) + predicates (TC-387 / ADR-0243).
-  Also landed: `tatum-link` and `tatum-ar` (TC-321/TC-322 / ADR-0226/0227), MASM B1–B6
-  (TC-326–TC-330, TC-364–TC-368 / ADR-0231/0236/0237), OMF formats/linker (ADR-0223/0224/0225),
-  and coverage/splitting batches TC-230…TC-288.
-- **Not started**: P26-M2 (light linker script / custom section order, trigger ADR-0240 §5); P27-M4–M5
-  (optional `#ident`, single-definition tables + in-memory pipeline); the EVEX/NF shapes of the
-  `bt` family were confirmed not to exist (ADR-0189).
+- **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/
+  `win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20
+  coverage/audit; P23 `matum` self-hosting (TC-369, TC-371–373); P24 Windows (TC-374, TC-376,
+  TC-377; M7 deferred); P25 (TC-379–TC-381); P26-M1 bare-metal ELF (TC-382 / ADR-0240);
+  P27-M1a/M1b `lang` `#include` + `-M` + `#import`/`::` (TC-384, TC-385 / ADR-0241); P27-M2
+  `#macro` expansion chains (TC-386 / ADR-0242); P27-M3 operand categories/predicates (TC-387 /
+  ADR-0243); P27-M5 single-definition tables + in-memory pipeline + `EX068` cap (TC-388). Also:
+  `tatum-link`/`tatum-ar` (ADR-0226/0227), MASM B1–B6 (ADR-0231/0236/0237), OMF (ADR-0223/0225).
+- **Not started**: P26-M2 (light linker script / custom section order, trigger ADR-0240 §5); P27-M4
+  (optional `#ident`); the EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-17 | TC-388 | P27-M5: single-definition `lang_*_tables.{c,h}`, `PP.out_mem` + `SBuf` pipeline sink + `lang_run_text()` (no temp file), `LangIr.max_stmts` / `EX068` / `exec_list()` stop; early quiet lex pass retained (lex-stage `LX…` remap); `test_lang_exec` 305; 584 codes / 1554/1554; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-387 / ADR-0243 | P27-M3 `lang` operand categories (`reg`/`mem`/`imm`, macro-only `PA026`, `EX064`–`EX066`, verbatim `LVAL_TOKENS`) + predicates (`is_reg`/`is_mem`/`is_imm`, `EX067`), shared `lang_operand_classify()` over `lang_cpu_tables`; `test_lang_parser` 396, `test_lang_exec` 296, `TestLangOperandCategories` 5/5, `tests/unit_tests.py` 492; 583 codes / 1555/1555; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-386 / ADR-0242 | P27-M2 `lang` `#macro` expansion-chain pool (`LangExpNode`/`exp_id`), `lang_asm` `EX015`/`PP105` notes, `-l` `#name (file:line)` chains, shared DWARF/CodeView `lang_ir_debug_line` call-line mapping, cross-file macro `def_file` attribution; `test_lang_exec` 174, `test_lang_asm` 14899, `TestLangMacroExpansionChain` 4/4 + ELF/CodeView row tests; 578 codes / 1545/1545; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-385 / ADR-0241 | P27-M1b `lang` `#import "<path>" [as alias]` (idempotent canonical cache, `EX059`–`EX063`, `home_scope` closure) + `SCOPE` `::` token/DFA; `test_lang_lexer` 330, `test_lang_parser` 322, `TestLangImportNamespaces` 5/5; 578 codes / 1543/1543; Debug/Release ctest 308/308 |

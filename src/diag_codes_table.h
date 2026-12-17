@@ -133,6 +133,7 @@ static const DiagCodeEntry DIAG_CODE_TABLE[] = {
     {"EX065", DIAG_ERROR},
     {"EX066", DIAG_ERROR},
     {"EX067", DIAG_ERROR},
+    {"EX068", DIAG_ERROR},
     {"SY001", DIAG_ERROR},
     {"SY002", DIAG_NOTE},
     {"OB001", DIAG_ERROR},
@@ -590,6 +591,6 @@ static const DiagCodeEntry DIAG_CODE_TABLE[] = {
     {"AR008", DIAG_ERROR},
 };
 
-#define DIAG_CODE_TABLE_LEN 583
+#define DIAG_CODE_TABLE_LEN 584
 
 #endif /* TATUM_DIAG_CODES_TABLE_H */

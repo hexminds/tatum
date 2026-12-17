@@ -58,6 +58,8 @@
   `requirements.md`). `check_docs` checks ID coverage, not status equality, so a
   mismatch passes the gate silently. Move explanatory detail to another column
   rather than appending it to the status cell. Source: `requirements.md` §6.
+- `lang_srcmap_build_early()` 是 `LX001`–`LX004` 的唯一源坐标重映射机制：词法诊断在主词法趟内发出，此时正式 srcmap 还没建；删早表会让 `%line` 带标记输入的错误行号退回中间流行号（`:2:1` → `:4:1`），`TestLexSourceMap` / `TestDiagSourceMap` / `TestLangIncludeAndDeps` 的相关用例会红。改 preproc→lang 交付方式时保留早表，或先在主词法趟内实现等价的增量建表并证明坐标逐字不变。出处：TC-388、`docs/development-log.md`。
+- `PP` 的输出出口有两个：`pp->out`（`FILE*`）非空时优先，`%use` 包加载靠临时重定向它来丢弃输出；为 NULL 时写 `pp->out_mem`（两段流水线的 `SBuf`）。新增写输出代码一律走 `pp_out_text`/`pp_out_putc`/`pp_out_printf`，直接 `fputs(pp->out)` 会在内存流水线里空指针或丢内容。出处：TC-388、`src/preproc.c`。
 - After translating a doc, remove any stale fixup rule in
   `website/scripts/prepare-docs.mjs` that targets a phrase from the old language;
   it keeps warning "fixup target changed, skipping" on every site build. Source:

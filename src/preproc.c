@@ -1,6 +1,8 @@
 #include "outfile.h"
 #include "preproc_internal.h"
 
+#include <stdarg.h>
+
 /* preproc.c: PP 生命周期、公共入口、流/文件驱动、输出行与 %line 标记、诊断绑定。 */
 
 static void pp_diag_trace(void *user);
@@ -41,6 +43,7 @@ void pp_init(PP *pp, FILE *out) {
     pp->line_file = NULL;
     pp->cur_path = NULL;
     pp->out = out;
+    pp->out_mem = NULL;
     pp->include_depth = 0;
     pp->fatal = false;
     pp->line_changed = false;
@@ -454,11 +457,63 @@ static void track_section(PP *pp, const TokVec *tv) {
     tv_free(&rest);
 }
 
+/* 统一输出出口（ADR-0071 D3）：pp->out 非空写文件——`%use` 包执行期间会
+ * 临时把它指向丢弃用的临时流；为 NULL 时写内存出口 out_mem，两段流水线
+ * 的中间结果不再经过临时文件。 */
+static void pp_out_text(PP *pp, const char *text, size_t n) {
+    if (pp->out) {
+        (void)fwrite(text, 1, n, pp->out);
+    } else {
+        sbuf_putn(pp->out_mem, text, n);
+    }
+}
+
+static void pp_out_putc(PP *pp, char c) {
+    if (pp->out) {
+        (void)fputc(c, pp->out);
+    } else {
+        sbuf_putc(pp->out_mem, c);
+    }
+}
+
+/* SBuf 只有 printf 变体，这里按需把变参格式化一次：栈缓冲够用就直接拼，
+ * 超长（很长的展开链或文件名）才回退到堆缓冲。 */
+static void pp_out_printf(PP *pp, const char *fmt, ...) {
+    char stack_buf[512];
+    va_list ap;
+    va_list ap2;
+    int n;
+
+    va_start(ap, fmt);
+    if (pp->out) {
+        vfprintf(pp->out, fmt, ap);
+        va_end(ap);
+        return;
+    }
+    va_copy(ap2, ap);
+    n = vsnprintf(stack_buf, sizeof stack_buf, fmt, ap);
+    if (n > 0) {
+        if ((size_t)n < sizeof stack_buf) {
+            sbuf_putn(pp->out_mem, stack_buf, (size_t)n);
+        } else {
+            char *heap = (char *)malloc((size_t)n + 1);
+            if (!heap) {
+                diag_oom();
+            }
+            (void)vsnprintf(heap, (size_t)n + 1, fmt, ap2);
+            sbuf_putn(pp->out_mem, heap, (size_t)n);
+            free(heap);
+        }
+    }
+    va_end(ap2);
+    va_end(ap);
+}
+
 /* 写一条输出语句，并在开清单时同步记一行。 */
 static void pp_write_line(PP *pp, const char *text) {
-    fputs(text, pp->out);
+    pp_out_text(pp, text, strlen(text));
     listing_line(pp, text);
-    fputc('\n', pp->out);
+    pp_out_putc(pp, '\n');
 }
 
 static void mark_output_line(PP *pp, const char *file, int line);
@@ -500,10 +555,10 @@ static void mark_output_line(PP *pp, const char *file, int line) {
     }
     bool have_chain = pp->src_chain && pp->src_chain[0];
     if (have_chain || defs_text[0] != '\0' || ats_text[0] != '\0') {
-        fprintf(pp->out, "%%line %d \"%s\" %s%s%s\n", pp->src_line, pp->src_file,
-                have_chain ? pp->src_chain : "", ats_text, defs_text);
+        pp_out_printf(pp, "%%line %d \"%s\" %s%s%s\n", pp->src_line, pp->src_file,
+                      have_chain ? pp->src_chain : "", ats_text, defs_text);
     } else {
-        fprintf(pp->out, "%%line %d \"%s\"\n", pp->src_line, pp->src_file);
+        pp_out_printf(pp, "%%line %d \"%s\"\n", pp->src_line, pp->src_file);
     }
     free(pp->last_marker_file);
     pp->last_marker_file = str_dup(pp->src_file ? pp->src_file : "");
@@ -616,9 +671,9 @@ static bool exec_line(PP *pp, Src *src, const char *file, int line_no, int def_l
          * MASM 的代入可能把整行消掉，此时不能再写原文（ADR-0231 D3）。 */
         mark_output_line(pp, file, line_no);
         if (!in_macro_body && !pp->line_changed) {
-            fputs(text, pp->out);
+            pp_out_text(pp, text, strlen(text));
         }
-        fputc('\n', pp->out);
+        pp_out_putc(pp, '\n');
         tv_free(&tv);
         return true;
     }
@@ -867,14 +922,16 @@ bool pp_define_cmdline(PP *pp, const char *def) {
 
 /* 打开输出并初始化预处理器；input_name 只影响诊断与 %include 搜索。
  *
- * `sink` 非 NULL 时直接往它写，跳过「临时文件 + 成功后替换」的落盘逻辑
- * 与 `-M` 分支——调用方（`run_pipeline()`）负责关闭与回收。这条路径
- * 只用于「预处理结果喂给下一段」：用户可见的产物一律走 `output`。 */
+ * `sink` / `sink_mem` 至多一个非 NULL：前者往调用方给的流写，后者把预处理
+ * 结果攒进内存 SBuf。两者都跳过「临时文件 + 成功后替换」的落盘逻辑与
+ * `-M` 分支——调用方负责回收。这条路径只用于「预处理结果喂给下一段」：
+ * 用户可见的产物一律走 `output`。 */
 static int run_stream_into(FILE *in, const char *input_name, const char *output, FILE *sink,
-                           const TatumOptions *opt, int pass, TatumPragmas *pragmas) {
+                           SBuf *sink_mem, const TatumOptions *opt, int pass,
+                           TatumPragmas *pragmas) {
     diag_reset();
 
-    bool emit_deps = !sink && opt && opt->emit_dependencies != 0;
+    bool emit_deps = !sink && !sink_mem && opt && opt->emit_dependencies != 0;
     if (emit_deps && !output && (!input_name || strcmp(input_name, "<stdin>") == 0)) {
         diag_error_c("CL007", NULL, 0,
                      "dependency output requires an output file "
@@ -884,7 +941,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
 
     FILE *out = sink;
     char *temp_path = NULL;
-    if (!sink) {
+    if (!sink && !sink_mem) {
         out = stdout;
         if (emit_deps) {
             /* -M：预处理文本仅用于触发依赖收集，写入临时流后丢弃 */
@@ -906,6 +963,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
 
     PP pp;
     pp_init(&pp, out);
+    pp.out_mem = sink_mem;
     /* 标准宏族要报的构建期事实（ADR-0080 D1）：格式名与趟号。趟号由调用方
      * 给定——只预处理是 3，`asm` 流水线的第一段也按**终趟** 2 报，这样
      * `db __?PASS?__` 的字节与 NASM 的终趟一致。 */
@@ -1054,6 +1112,13 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
         return (ok && wrote) ? 0 : 1;
     }
 
+    /* 内存中间结果：SBuf 写入不失败（失败时 diag_oom 直接退出），只回传
+     * 预处理本身的成败。 */
+    if (sink_mem) {
+        sbuf_free(&listing);
+        return ok ? 0 : 1;
+    }
+
     if (output) {
         if (ferror(out)) {
             diag_error_c("IO004", NULL, 0, "cannot write output file '%s'", output);
@@ -1092,19 +1157,14 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
  * 流水线之前完全一致。 */
 static int run_stream(FILE *in, const char *input_name, const char *output,
                       const TatumOptions *opt) {
-    return run_stream_into(in, input_name, output, NULL, opt, 3, NULL);
+    return run_stream_into(in, input_name, output, NULL, NULL, opt, 3, NULL);
 }
 
-/* 两段串联（ADR-0071 D3）：预处理写进临时流，再交给 lang 阶段。
- * 中间流不落盘；第一段失败立即返回，不级联到汇编阶段（ADR-0039 D2）。 */
+/* 两段串联（ADR-0071 D3）：预处理写进内存 SBuf，再交给 lang 阶段。
+ * 中间结果不落盘、也不经过临时文件；第一段失败立即返回，不级联到汇编
+ * 阶段（ADR-0039 D2）。 */
 static int run_pipeline(FILE *in, const char *input_name, const char *output,
                         const TatumOptions *opt) {
-    FILE *mid = tatum_tmpfile_near(output ? output : input_name);
-    if (!mid) {
-        diag_error_c("IO007", NULL, 0, "cannot create temporary file");
-        return 1;
-    }
-
     /* 第一段：只做预处理。行标记恒开（ADR-0071 D4）——汇编清单与符号表的
      * 行号要回指源文件；清单属于汇编阶段，这里必须清空。 */
     TatumOptions pp_opt = *opt;
@@ -1119,21 +1179,19 @@ static int run_pipeline(FILE *in, const char *input_name, const char *output,
      * 进程里，结构体放在栈上就够，不需要全局。 */
     TatumPragmas pragmas = {0};
 
-    int rc = run_stream_into(in, input_name, NULL, mid, &pp_opt, 2, &pragmas);
-    if (rc == 0 && fseek(mid, 0, SEEK_SET) != 0) {
-        diag_error_c("IO005", NULL, 0, "cannot rewind the temporary file");
-        rc = 1;
-    }
+    SBuf mid;
+    sbuf_init(&mid);
+    int rc = run_stream_into(in, input_name, NULL, NULL, &mid, &pp_opt, 2, &pragmas);
     if (rc != 0) {
-        fclose(mid);
+        sbuf_free(&mid);
         return rc;
     }
 
     /* 第二段：输入名仍是源文件——诊断与清单表头都按用户的视角写。 */
     TatumOptions ln_opt = *opt;
     ln_opt.frontend = TATUM_FRONTEND_LANG;
-    rc = lang_run_stream(mid, input_name, output, &ln_opt, &pragmas);
-    fclose(mid);
+    rc = lang_run_text(input_name, mid.data ? mid.data : "", output, &ln_opt, &pragmas);
+    sbuf_free(&mid);
     return rc;
 }
 

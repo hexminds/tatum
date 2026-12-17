@@ -465,6 +465,42 @@ static void run_operand_category_tests(void) {
                    "EX032", 1, 38, "'v' cannot be substituted as tokens");
 }
 
+/* P27-M5 / TC-388: IR 语句硬上限。把 max_stmts 调小后，第 3 条语句被丢弃
+ * 并只报一条 EX068（位置为溢出语句的源坐标），exec 随即以失败结束。 */
+static void run_statement_cap_tests(void) {
+    LangLexOptions lex_opt;
+    LangTokVec     tv;
+    LangModule     mod;
+    LangIr         ir;
+    TatumOptions   opt;
+
+    memset(&opt, 0, sizeof opt);
+    memset(g_err_code, 0, sizeof g_err_code);
+    memset(g_err_msg, 0, sizeof g_err_msg);
+    g_err_line = 0;
+    g_err_col = 0;
+
+    lang_lex_options_init(&lex_opt);
+    lang_tokvec_init(&tv);
+    diag_reset();
+    CHECK(lang_lex("<test>", "nop\nnop\nnop\n", &lex_opt, g_pool, &tv));
+    CHECK(lang_parse("<test>", &tv, &mod));
+    lang_tokvec_free(&tv);
+
+    lang_ir_init(&ir);
+    ir.max_stmts = 2;
+    CHECK(!lang_exec("<test>", &mod, &opt, g_pool, &ir));
+    CHECK(ir.overflow);
+    CHECK(ir.n == 2);
+    CHECK(diag_error_count() == 1);
+    CHECK_STR(g_err_code, "EX068");
+    CHECK_I64(g_err_line, 3);
+    CHECK_I64(g_err_col, 1);
+
+    lang_ir_free(&ir);
+    lang_module_free(&mod);
+}
+
 static void run_tests(void) {
     TatumOptions opt;
 
@@ -884,6 +920,9 @@ static void run_tests(void) {
 
     /* ADR-0243 D1-D3 / TC-387 operand categories and predicates */
     run_operand_category_tests();
+
+    /* P27-M5 / TC-388 IR statement cap */
+    run_statement_cap_tests();
 
     diag_reset();
     lang_pool_free(g_pool);

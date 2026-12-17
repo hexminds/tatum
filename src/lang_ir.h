@@ -87,6 +87,11 @@ typedef struct {
     size_t n, cap;
 } LangSrcMap;
 
+/* IR 语句硬上限（P27-M5）：与链接器的安全上限同量级，防止 `#repeat` 与
+ * 宏展开组合失控时无限追加语句。LangIr.max_stmts 初始化为它；单元测试可
+ * 调小该字段以确定性地触发上限。 */
+#define LANG_IR_MAX_STMTS 10000000
+
 typedef struct {
     LangIrStmt *v;
     size_t n, cap;
@@ -94,6 +99,8 @@ typedef struct {
     const char **deps; /* resolved #include/#import paths (ADR-0241 D2), interned in LangPool */
     size_t n_deps, cap_deps;
     LangExpPool exp_pool; /* ADR-0242 D1: native `#macro` expansion-chain nodes */
+    size_t max_stmts;     /* 语句硬上限（LANG_IR_MAX_STMTS，测试可调小） */
+    bool overflow;        /* 已达上限：后续语句丢弃，执行器停止 */
 } LangIr;
 
 void lang_ir_init(LangIr *ir);
