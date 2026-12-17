@@ -6,7 +6,7 @@
 # 语句头，不再被当作无冒号标签静默吞掉（报 AS121）。
 # 已排除 NASM 的 Jcc/SETcc/SETccZU 条件占位模板（NASM 视其为普通标识符）。
 #
-# nasm_mnemonics=1993 tatum_mnemonics=1873 missing=459
+# nasm_mnemonics=1993 tatum_mnemonics=1874 missing=459
 
 bb0_reset
 bb1_reset

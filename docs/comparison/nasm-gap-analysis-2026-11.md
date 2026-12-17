@@ -1,10 +1,10 @@
 ---
 title: Tatum vs NASM Gap Analysis and Improvement Landing Report (2026-11)
 doc_id: COMPARE-NASM-GAPS
-version: 2.0
+version: 2.1
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-17
 source_of_truth: false
 ---
 
@@ -302,7 +302,7 @@ cmake --build temp/build-rel --config Release
 | `vreducess xmm3, xmm4, 3` (shorthand where destination doubles as the middle operand) | Accepted, vvvv=destination (`62 F3 65 08 57 DC 03`) | **Tatum has aligned** (ADR-0193): the old row pinned vvvv to 0 (`62 F3 7D …`), silently swapping the source when the destination was not `xmm0`; the shorthand is now kept as three-operand NDS, expanded with vvvv=destination, bytes matching NASM; the same for `vrndscaless/sd` and the two FP16 entries |
 | `vreducess xmm0, xmm1, 1` (the old three-operand spelling) | **Rejects** (SDM/NASM require four operands) | **Tatum also rejects** (`AS081`, expects 4 operands), corrected by ADR-0193 |
 | `vgetmantss xmm0, xmm1, 3` (shorthand omitting the middle operand) | **Rejects** (`invalid combination of opcode and operands`) | **Tatum also rejects** (ADR-0193 marks scalar `vgetmant*`/`vgetexpsh` as `NOOPT`); the four-operand spelling is byte-identical to NASM |
-| `sysretq` | Not recognized (treated as an orphan label, 0 bytes + `label-orphan` warning) | Not a criterion: Tatum narrows mnemonic names per the SDM (SYSRET is only `sysret`), regardless of whether NASM recognizes it |
+| `sysretq` | Not recognized (treated as an orphan label, 0 bytes + `label-orphan` warning) | **Tatum registers it** (P28-M1 / TC-390, 2026-12-17) as `48 0F 07`, rejected outside 64-bit mode; bare `sysret` stays `0F 07`. This is a temporary exception to the earlier SDM-only naming convention (planned replacement: the `o64` standalone prefix after P28): the OS return path writes `sysretq`, and an unregistered name would emit zero bytes. Bytes follow the SDM and iced-x86; NASM 3.02 is not a naming criterion |
 | `pmulhrw mm1, mm2` (3DNow! `0F 0F /r B7`) | **Does not recognize this spelling** (`instruction expected`) — 3.x keeps only AMD's `pmulhrwa`, same bytes `0F 0F CA B7` | **Tatum registers it** (`0F 0F CA B7`): 3DNow! is not in the SDM, and the authority is AMD APM Vol 3 (`pmulhrw`); the byte baseline matches NASM's `pmulhrwa` byte for byte (re-verified 2026-11-20, see §7.1) |
 | `cpu athlon` (NASM's `cpu` directive) | Does not recognize this model name (`unknown CPU type or flag`) | Irrelevant to this implementation (the two cpu name tables were never the same) |
 

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.461
+version: 0.462
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -8093,3 +8093,24 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   roadmap §1/§17 mark M4 closed; status and this log updated. No `src/`, `tests/`, generated-artifact,
   or `docs/zh-Hans/` change; CTest stays 308.
 
+
+## 2026-12-17 P28-M1: `sysretq` + 64-bit FPU/XSAVE audit (TC-390)
+
+- **Batch**: PLAN-P28 §3 M1, L1. `tools/insns.dat` gains one row, `sysretq void FIXED.m64.480F07
+  x86-64`; bare `sysret` stays `FIXED.0F07`. The disassembler already ranks `FIXED` rows first
+  (`48 CF` → `iretq`), so no C change was needed.
+- **Temporary exception**: TC-046 deliberately left `sysretq` out under a "mnemonic names follow the
+  SDM" convention. PLAN-P28 requires it because an OS Ring-0 → Ring-3 return path writes `sysretq`,
+  and an unregistered name is accepted as an orphan label that emits zero bytes. `syntax-v0.1.md` §9,
+  the `insns.dat` comment, and the archived NASM gap report mark it as temporary; the recorded
+  follow-up (roadmap §12, decision B2) replaces it after P28 with an `o64` standalone prefix, which
+  emits the same `48 0F 07` without a non-SDM name. NASM 3.02 still warns `label-orphan`, so the byte
+  criterion is the SDM plus iced-x86.
+- **Audit**: all eight 64-bit FPU/XSAVE rows (`fxsave64`/`fxrstor64`/`xsave64`/`xrstor64`/
+  `xsaveopt64`/`xsavec64`/`xsaves64`/`xrstors64`) were already registered; only `xrstor64` lacked
+  assembler and disassembler coverage. Tests now pin `48 0F 07` (64-bit) with `bits 16/32`
+  rejection, `0F 07` → `sysret`, `48 0F 07` → `sysretq`, and `48 0F AE 28` → `xrstor64 [rax]`.
+- **Verification**: red phase observed (`unsupported instruction 'sysretq'`, `db 0x48, 0x0F, 0x07`),
+  then green; tables regenerated (1874 mnemonics / 4244 forms); `check_insn_tables.py`, `nasm_diff.py`,
+  `iced_check.py` pass; Debug and Release `ctest -E "^web_demo_smoke$"` 308/308 each; document gates
+  green.

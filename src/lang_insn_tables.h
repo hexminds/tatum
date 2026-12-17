@@ -252,8 +252,8 @@ typedef struct {
 } InsnOpDesc;
 
 /* 表长度（由生成器固定）：extern 数组不能用 sizeof，请用这些宏。 */
-#define INSN_FORMS_COUNT 4243
-#define INSN_DEFS_COUNT 1873
+#define INSN_FORMS_COUNT 4244
+#define INSN_DEFS_COUNT 1874
 
 extern const InsnOpDesc INSN_OP_DESCS[INSN_OP_MAX];
 extern const InsnForm INSN_FORMS[INSN_FORMS_COUNT];

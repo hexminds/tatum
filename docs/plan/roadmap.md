@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.185
+version: 0.186
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -40,7 +40,7 @@ language behavior is governed by design documents such as `../syntax-v0.1.md`.
 | P25 | `matum` self-hosting hardening & MASM/Win64 gap closure (M1–M3): downstream regression + site deploy, MASM x64 system/kernel instruction & directive audit, multi-module `.lib`/SEH stress coverage | Complete (`TC-379`, `TC-380`, `TC-381`) |
 | P26 | Bare-metal ELF kernel linking (M1–M2): overflow-safe base/LMA checks, `--lma-base` VMA/LMA split, light linker script (outlook) | M1 complete (`TC-382`); M2 not started |
 | P27 | Modern `lang` frontend completion (M1a–M5): `#include` + `-M`, `#import` + `::` namespaces, `LangIrStmt` macro expansion chains, `reg`/`mem`/`imm` operand categories, optional `#ident`, and single-definition tables + in-memory pipeline | M1a–M3, M5 complete (`TC-384`, `TC-385` / `ADR-0241`; `TC-386` / `ADR-0242`; `TC-387` / `ADR-0243`; `TC-388`); M4 closed by `ADR-0244` (not included) |
-| P28 | OS kernel & Ring-3 Shell toolchain enablement (M1–M5, details in [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)): `sysretq`/64-bit context insns, linker boundary symbols, `--oformat=binary` & light section order, ELF64 `.symtab`/DWARF passthrough, ELF64 `.a` archives | Planned (not started) |
+| P28 | OS kernel & Ring-3 Shell toolchain enablement (M1–M5, details in [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)): `sysretq`/64-bit context insns, linker boundary symbols, `--oformat=binary` & light section order, ELF64 `.symtab`/DWARF passthrough, ELF64 `.a` archives | M1 complete (`TC-390`); M2–M5 not started |
 
 ## 2. Completed Phase (P8)
 
@@ -1069,6 +1069,16 @@ with no schedule promised, each needing its own design document before it starts
     §8.4 attributed the gap to `render_kind4`, which the isolation experiment overturned). Going further
     first requires arguing that "output volume is itself the cost" — **establish the requirement before
     touching it**.
+- **`o64` standalone prefix (recorded 2026-12-17; after P28)**: replace the temporary `sysretq` alias
+  with the NASM-family `o64` prefix statement, a sibling of the existing standalone `o16`/`o32` lines
+  (TC-228 / ADR-0168), so `bits 64` + `o64` + `sysret` emits `48 0F 07` without a non-SDM mnemonic.
+  Evidence: NASM `o64 sysret` on one line emits `48 0F 07`, while NASM's **standalone** `o64` panics
+  (`instruction length changed during code generation`), so the standalone model also fixes a NASM
+  compatibility hole; today `o64` reports `AS121`, and `{vex}`/`{evex}`/`{rex2}` cannot inject REX.W
+  into a `FIXED` row (`AS259`/`AS266`/`AS267`). **Deferred so P28-M2 keeps ADR number 0245**: a new
+  ADR now would take 0245 and force M2–M5 to renumber, making the P28 plan's `0245` reference
+  misleading (no automated check fails). Needs L2 + ADR when started; until then `sysretq` is a
+  documented temporary exception.
 
 ## 13. Phase P23: `matum` Full-Chain Self-Hosting Support (M1–M4)
 
@@ -1145,7 +1155,7 @@ with no schedule promised, each needing its own design document before it starts
 
 | Batch | Scope | Level | Status / Acceptance Criteria |
 | --- | --- | :---: | --- |
-| **M1** | 64-bit OS privileged instruction fill: `sysretq` (`FIXED.m64.480F07`) + audit of 64-bit FPU/XSAVE forms (`fxsave64`/`fxrstor64`/`xsave64`/`xrstor64`) | L1 | **Not started** (`p28-os-kernel-toolchain.md` §3 M1) |
+| **M1** | 64-bit OS privileged instruction fill: `sysretq` (`FIXED.m64.480F07`) + audit of 64-bit FPU/XSAVE forms (`fxsave64`/`fxrstor64`/`xsave64`/`xrstor64`) | L1 | **Complete** (`TC-390`): `sysretq` registered as `48 0F 07` (64-bit only), all eight FPU/XSAVE 64-bit rows audited, `xrstor64` test gap closed |
 | **M2** | `tatum-link` linker-synthesized boundary symbols (`__image_start`, `__text_*`, `__rodata_*`, `__data_*`, `__bss_*`, `_end`, `__kernel_end`) with `PROVIDE` override semantics | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M2) |
 | **M3** | `tatum-link` flat binary output (`--oformat=binary`) & light section ordering (`--section-first`, `--keep-section`), closing P26-M2 / ADR-0240 §5 | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M3) |
 | **M4** | `tatum-link` ELF64 `.symtab`/`.strtab` emission and DWARF `.debug_*` passthrough/relocation for QEMU + GDB source-level kernel debugging | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M4) |

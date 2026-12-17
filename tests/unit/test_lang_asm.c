@@ -14009,6 +14009,15 @@ static void run_tests(void) {
         const unsigned char w[] = {0x0F, 0x07};
         asm_ok("sysret\n", w, sizeof w);
     }
+    /* P28-M1 (TC-390): `sysretq` is `48 0F 07`, 64-bit mode only; bare `sysret`
+     * stays `0F 07`. TC-046 left the name out under the SDM-only rule; this is a
+     * temporary exception until the `o64` standalone prefix replaces it. */
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0x07};
+        asm_ok("sysretq\n", w, sizeof w);
+    }
+    asm_fail_msg("bits 32\nsysretq\n", "only available in 64-bit mode");
+    asm_fail_msg("bits 16\nsysretq\n", "only available in 64-bit mode");
     {
         const unsigned char w[] = {0xF3, 0x0F, 0x1E, 0xFA};
         asm_ok("cpu cet\nendbr64\n", w, sizeof w);
@@ -14028,6 +14037,12 @@ static void run_tests(void) {
     {
         const unsigned char w[] = {0x48, 0x0F, 0xAE, 0x20};
         asm_ok("xsave64 [rax]\n", w, sizeof w);
+    }
+    /* P28-M1 (TC-390): `xrstor64` was already in the table but had no assembler
+     * case; the 64-bit FPU context-switch audit adds one. */
+    {
+        const unsigned char w[] = {0x48, 0x0F, 0xAE, 0x28};
+        asm_ok("xrstor64 [rax]\n", w, sizeof w);
     }
     {
         const unsigned char w[] = {0x0F, 0xC7, 0x28};
@@ -14087,10 +14102,8 @@ static void run_tests(void) {
         const unsigned char w[] = {0x66, 0x0F, 0x38, 0xF5, 0x18};
         asm_ok("bits 32\ncpu cet\nwrussd [eax], ebx\n", w, sizeof w);
     }
-    /* `sysretq` 刻意不登记：助记符名以 SDM 为准（SYSRET 只有 `sysret`，
-     * `sysretq` 是 GAS/AT&T 侧的自造名），同 `tr0`/`cr1` 的判据——NASM 只是
-     * 逐字节对拍的基线，不是命名标准。它在本实现里会被当作**标签定义**
-     * 接受（裸名后不跟操作数即标签），故不写成负例断言。 */
+    /* `sysretq` registration and mode negatives live in the system-instruction
+     * block above (TC-390); no "deliberately unregistered" assertion remains. */
     /* x87 环境/状态块、FCMOVcc 与 FXSAVE/MXCSR（TC-047）：字节全部取自
      * NASM 3.02 实测。三处新组合：X87 /m 的内存操作数首次用不限宽的
      * `m`（块尺寸随操作数尺寸变，源码不写宽度前缀）、WAIT 形式

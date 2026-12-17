@@ -1,10 +1,10 @@
 ---
 title: Instruction Form Table Design Evolution Record
 doc_id: DESIGN-INSN
-version: 0.132
+version: 0.133
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-17
 category: design
 source_of_truth: true
 ---
@@ -466,7 +466,7 @@ So `kind=10` and the spec `3DNOW.<ss>/r` are added:
 
 **Two incidental criteria.** `femms` is `0F 0E` (no ModRM, no suffix) and uses existing `FIXED`; `prefetch` is AMD's `0F 0D /0` and uses existing `SSE`, gated by `amd3dnow` rather than `sse` (Intel still has no `/0` encoding). `pmulhrw` is the only entry without NASM cross-checking — NASM 3.02 no longer recognizes the mnemonic and bytes are confirmed by iced-x86 readback; the mnemonic set follows AMD APM and NASM is only the byte-for-byte baseline.
 
-**Result**: mnemonics 1172 → **1198**, forms 2423 → **2449**, `test_lang_asm` 8361 → **8435**; `tatum_err` of the coverage probe 51 → **2** (`sysretq` deliberately unregistered, `vgetexpss` three-operand deliberately rejected), closing the gap inventory established by TC-044.
+**Result**: mnemonics 1172 → **1198**, forms 2423 → **2449**, `test_lang_asm` 8361 → **8435**; `tatum_err` of the coverage probe 51 → **2** (`sysretq` deliberately unregistered at the time, `vgetexpss` three-operand deliberately rejected), closing the gap inventory established by TC-044. (On 2026-12-17, P28-M1 / TC-390 registered `sysretq` as the 64-bit `48 0F 07` form as a temporary exception to the naming convention of that round — planned replacement: the `o64` standalone prefix, roadmap §12 — so the surviving probe entry is only the `vgetexpss` three-operand spelling.)
 
 ### 2026-11-18: Symbolic Evaluation of Far Pointers (TC-028 / ADR-0027)
 

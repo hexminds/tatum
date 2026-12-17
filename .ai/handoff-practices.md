@@ -85,6 +85,7 @@
 - 前缀与模式：`0x66` 唯一判据 `want_size_prefix()`；`0x67` 与段前缀在语句级发射，改发射点要连带改 `body_shift` / `resolve_rip_fixes`；地址尺寸由操作数决定，别照抄 `want_size_prefix`，否则 `mov rax,[rbx]` 多发 `0x67`。`0x9B`（WAIT）必须发在段超越与 `0x67` 之前，且 `SBuf.data` 是 `char *`，判首字节要转 `unsigned char`。
 - APX/AVX-512 易混标志：`EVEX.b` 在 map4 是 ND（旧的「恒为 1」标志已撤），`aaa` bit2 才是 NF；`NFOK` 允许、`SEL` 只由显式装饰符选中、`NOOPT` 关闭 NASM 省略操作数规则（否则 `add rax, rbx` 静默补成三操作数）、`LIG` 防止 GPR 被推成 LL=0 误触 AVX-512VL 门控。反汇编只在 map4 解释 NF，`bcst` 判据要排除 `f->evexb`，`rnd` 同理。出处：`docs/design-insn-tables.md` 搜 `NOOPT` / `NFOK`，ADR-0170、0174、0175。
 - `cpus.dat` 新键追加 `[isa]` 段末、型号行只在行尾追加，且必须在 `syntax` §9.3 登记；`check_doc_cpu_names.py` 会把该节反引号词当 CPU 名校验。
+- `FIXED.m64.<bytes>` 一行同时给「仅长模式」门控与字面 REX.W 字节；反汇编对 FIXED 行按 rank 0 优先，补 `sysretq` 这类名字只需一行数据、C 零改动。若新行撤销了旧命名约定（如 TC-046 的「助记符名以 SDM 为准」），同一批必须改 `insns.dat` 注释、`syntax-v0.1` §9、`design-insn-tables` 与归档对比报告的旧说法，别留下两套口径。出处：TC-390 / PLAN-P28 §3 M1、ADR-0001。
 
 ## 4. 反汇编与往返
 
