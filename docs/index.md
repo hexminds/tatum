@@ -1,10 +1,10 @@
 ---
 title: Tatum Documentation Index
 doc_id: INDEX
-version: 0.55
+version: 0.56
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-17
 category: overview
 source_of_truth: true
 ---
@@ -94,6 +94,7 @@ Registered in three groups by responsibility. Grouping changes only presentation
 | Path | Content | Status | Single source of truth |
 | --- | --- | --- | --- |
 | [`plan/roadmap.md`](./plan/roadmap.md) | Phases, task groups, scope boundaries, execution order, acceptance criteria, future outlook | Accepted | **Yes (plan)** |
+| [`plan/p28-os-kernel-toolchain.md`](./plan/p28-os-kernel-toolchain.md) | Phase P28 detailed development plan for OS kernel & Ring-3 Shell toolchain enablement (M1–M5, AI handoff ready) | Accepted | **Yes (plan)** |
 | [`plan/risks.md`](./plan/risks.md) | Risk register (RISK-01–09), mitigations, review rules | Accepted | **Yes (risks)** |
 | [`process/ai-workflow.md`](./process/ai-workflow.md) | Task lifecycle, context-loading matrix, task cards and handoff linkage | Accepted | **Yes (process)** |
 | [`process/task-card.md`](./process/task-card.md) | Task-card template and authorization-boundary rules | Accepted | No (template) |

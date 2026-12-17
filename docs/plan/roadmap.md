@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.184
+version: 0.185
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -40,6 +40,7 @@ language behavior is governed by design documents such as `../syntax-v0.1.md`.
 | P25 | `matum` self-hosting hardening & MASM/Win64 gap closure (M1–M3): downstream regression + site deploy, MASM x64 system/kernel instruction & directive audit, multi-module `.lib`/SEH stress coverage | Complete (`TC-379`, `TC-380`, `TC-381`) |
 | P26 | Bare-metal ELF kernel linking (M1–M2): overflow-safe base/LMA checks, `--lma-base` VMA/LMA split, light linker script (outlook) | M1 complete (`TC-382`); M2 not started |
 | P27 | Modern `lang` frontend completion (M1a–M5): `#include` + `-M`, `#import` + `::` namespaces, `LangIrStmt` macro expansion chains, `reg`/`mem`/`imm` operand categories, optional `#ident`, and single-definition tables + in-memory pipeline | M1a–M3, M5 complete (`TC-384`, `TC-385` / `ADR-0241`; `TC-386` / `ADR-0242`; `TC-387` / `ADR-0243`; `TC-388`); M4 closed by `ADR-0244` (not included) |
+| P28 | OS kernel & Ring-3 Shell toolchain enablement (M1–M5, details in [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)): `sysretq`/64-bit context insns, linker boundary symbols, `--oformat=binary` & light section order, ELF64 `.symtab`/DWARF passthrough, ELF64 `.a` archives | Planned (not started) |
 
 ## 2. Completed Phase (P8)
 
@@ -1134,3 +1135,18 @@ with no schedule promised, each needing its own design document before it starts
 | **M3** | Operand semantic parameter categories (`reg` / `mem` / `imm`) and compile-time predicates (`is_reg` / `is_mem` / `is_imm`) reusing read-only `lang_cpu_tables` | L2 (`ADR-0243`) | **Complete (`TC-387` / `ADR-0243`)**: shared `lang_operand_classify()` as single source of truth for both parameter binding and predicates, `reg`/`mem`/`imm` macro-only categories (`PA026`, `EX064`–`EX066`, verbatim `LVAL_TOKENS` substitution), raw-token-capturing `is_reg`/`is_mem`/`is_imm` (`EX067`), segment-register helper; `test_lang_parser` 396, `test_lang_exec` 296, `TestLangOperandCategories` 5/5; 583 codes / 1555/1555; Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 |
 | **M4** | Optional controlled hygienic identifier synthesis (`#ident(...)`, triggering `ADR-0049` §5 review) | L2 (ADR required) | **Closed (`ADR-0244`, decision-only)**: not included — `#local` + `#for` covers per-expansion names, the per-iteration case has no consumer (matum corpus: zero `%+`/`%%`/`&`/`LOCAL`), and the full design is frozen in ADR-0244 Appendix A with review triggers; zero code/test change |
 | **M5** | Infrastructure optimization: single-definition `.c` tables for `lang_insn_tables`/`lang_cpu_tables`, in-memory `SBuf` `preproc → lang` pipeline eliminating the temp file (early quiet lex pass retained — see below), and expansion statement cap | L1 | **Complete (`TC-388`)**: `lang_cpu_tables.{c,h}` / `lang_insn_tables.{c,h}` split into one definition per table + `extern` header (`check_insn_tables.py` byte-checks both `.c`/`.h`), `PP.out_mem` + `run_stream_into(..., SBuf*)` + new `lang_run_text()` remove `tatum_tmpfile_near()` from the pipeline, `LangIr.max_stmts` (`LANG_IR_MAX_STMTS`, 10,000,000) + `EX068` + `exec_list()` stop; the early quiet lex pass is **retained** because it is the only remap mechanism for lex-stage `LX…` diagnostics with `%line` markers (existing LX-coordinate guard cases); `test_lang_exec` 305, 584 codes / 1554/1554; Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 |
+
+## 18. Phase P28: OS Kernel & User-Mode Shell Toolchain Enablement (M1–M5)
+
+> Goal: close the remaining five toolchain gaps needed for `matum` T-20–T-22 (practical x86-64 OS
+> kernel with PMM/VMM/high-half/multitasking + standalone Ring-3 command-line Shell). Detailed
+> specifications, contracts, verification plans, and AI handoff protocol live in
+> [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md).
+
+| Batch | Scope | Level | Status / Acceptance Criteria |
+| --- | --- | :---: | --- |
+| **M1** | 64-bit OS privileged instruction fill: `sysretq` (`FIXED.m64.480F07`) + audit of 64-bit FPU/XSAVE forms (`fxsave64`/`fxrstor64`/`xsave64`/`xrstor64`) | L1 | **Not started** (`p28-os-kernel-toolchain.md` §3 M1) |
+| **M2** | `tatum-link` linker-synthesized boundary symbols (`__image_start`, `__text_*`, `__rodata_*`, `__data_*`, `__bss_*`, `_end`, `__kernel_end`) with `PROVIDE` override semantics | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M2) |
+| **M3** | `tatum-link` flat binary output (`--oformat=binary`) & light section ordering (`--section-first`, `--keep-section`), closing P26-M2 / ADR-0240 §5 | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M3) |
+| **M4** | `tatum-link` ELF64 `.symtab`/`.strtab` emission and DWARF `.debug_*` passthrough/relocation for QEMU + GDB source-level kernel debugging | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M4) |
+| **M5** | ELF64 `.a` static archives in `tatum-ar` (`ar_elf.c`) and on-demand member pulling in `tatum-link` (`libuser.a` for Ring-3 Shell & user apps) | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M5) |
