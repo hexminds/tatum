@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 383 份：当前 212 份，归档 171 份。
+> 收录 384 份：当前 213 份，归档 171 份。
 
-### 2026-12（212 份）
+### 2026-12（213 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-17 | `SESSION-20261217-14` | Session Handoff: SESSION-20261217-14 (TC-391 / P28-M2 / ADR-0245) | [SESSION-20261217-14.md](SESSION-20261217-14.md) |
 | 2026-12-17 | `SESSION-20261217-13` | Session Handoff: SESSION-20261217-13 (TC-390 / P28-M1) | [SESSION-20261217-13.md](SESSION-20261217-13.md) |
 | 2026-12-17 | `SESSION-20261217-12` | Session Handoff: SESSION-20261217-12 (TC-389 / P27-M4) | [SESSION-20261217-12.md](SESSION-20261217-12.md) |
 | 2026-12-17 | `SESSION-20261217-11` | Session Handoff: SESSION-20261217-11 (TC-388 / P27-M5) | [SESSION-20261217-11.md](SESSION-20261217-11.md) |

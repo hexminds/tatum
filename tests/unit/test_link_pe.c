@@ -607,6 +607,65 @@ static void test_coff_two_libs(void) {
     diag_unbind(prev);
 }
 
+/* TC-391 / ADR-0245: boundary symbols resolve from the PE layout; empty
+ * .rdata/.data/.bss keep the zero-length rule at the end of .text. */
+static void test_boundary_pe64(void) {
+    LinkImage img;
+    Diag d;
+    diag_init(&d, noop_sink, NULL);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x140000000);
+    img.coff = true; /* 模拟 COFF 输入：边界符号只在该格式合成（ADR-0245 D5） */
+
+    int text = link_section_find_or_add(&img, ".text", 0x60000020u, 16, false);
+    CHECK(text >= 0);
+    uint8_t code[24] = {0};
+    code[23] = 0xC3;
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    CHECK(link_sym_add(&img, "start", text, 0, 1, true) >= 0);
+    CHECK(link_sym_add(&img, "__text_end", -1, 0, 1, false) >= 0);
+    CHECK(link_sym_add(&img, "__bss_start", -1, 0, 1, false) >= 0);
+    CHECK(link_sym_add(&img, "_end", -1, 0, 1, false) >= 0);
+    CHECK(link_reloc_add(&img, text, LINK_R_ADDR64, 0, 0, "__text_end", -1));
+    CHECK(link_reloc_add(&img, text, LINK_R_ADDR64, 8, 0, "__bss_start", -1));
+    CHECK(link_reloc_add(&img, text, LINK_R_ADDR64, 16, 0, "_end", -1));
+
+    CHECK(link_layout(&img, "start"));
+    CHECK(link_relocs_apply(&img));
+    const uint8_t *p = img.secs[text].data;
+    uint64_t te = 0x140000000ull + img.secs[text].rva + img.secs[text].size;
+    CHECK(link_rd64(p + 0) == te);
+    CHECK(link_rd64(p + 8) == te);   /* empty .bss */
+    CHECK(link_rd64(p + 16) == te);  /* _end */
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+/* A user definition wins over the synthesized candidate, silently (no LK004). */
+static void test_boundary_pe32_override(void) {
+    LinkImage img;
+    Diag d;
+    diag_init(&d, noop_sink, NULL);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x400000);
+    img.bits = 32;
+    img.coff = true;
+
+    int text = link_section_find_or_add(&img, ".text", 0x60000020u, 16, false);
+    CHECK(text >= 0);
+    uint8_t code[5] = {0, 0, 0, 0, 0xC3};
+    CHECK(link_section_append(&img, text, code, sizeof code, 16));
+    CHECK(link_sym_add(&img, "start", text, 0, 1, true) >= 0);
+    CHECK(link_sym_add(&img, "__bss_start", -2, 0x1234, 1, true) >= 0);
+    CHECK(link_reloc_add(&img, text, LINK_R_ADDR32, 0, 0, "__bss_start", -1));
+
+    CHECK(link_layout(&img, "start"));
+    CHECK(link_relocs_apply(&img));
+    CHECK(link_rd32(img.secs[text].data + 0) == 0x1234);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_plain_pe();
     test_import();
@@ -615,6 +674,8 @@ static void run_tests(void) {
     test_pdata_multi();
     test_coff_lib();
     test_coff_two_libs();
+    test_boundary_pe64();
+    test_boundary_pe32_override();
 }
 
 TEST_MAIN()

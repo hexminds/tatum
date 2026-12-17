@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.462
+version: 0.463
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -8114,3 +8114,21 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   then green; tables regenerated (1874 mnemonics / 4244 forms); `check_insn_tables.py`, `nasm_diff.py`,
   `iced_check.py` pass; Debug and Release `ctest -E "^web_demo_smoke$"` 308/308 each; document gates
   green.
+
+## 2026-12-17 P28-M2: linker-synthesized boundary symbols (TC-391 / ADR-0245)
+
+- **Batch**: PLAN-P28 §3 M2, L2, ADR-0245 Accepted. Nine reserved names (`__image_start`,
+  `__text_*`, `__rodata_*`/`.rdata`, `__data_*`, `__bss_*`, `_end`, `__kernel_end`) resolve to
+  absolute VMAs after layout and before relocation application, for static ELF64/ELF32 and
+  PE32+/PE32.
+- **Design**: `LinkSym.synth` marks undefined references whose name is in the set; a real
+  definition clears it and wins silently (no `LK004`). `link_synth_resolve()` runs once per
+  layout, writes `sec = -2` / `off = VMA`, and reuses the existing ELF/COFF relocation math
+  unchanged. Absent or zero-sized sections yield `start == end` at the previous section's end.
+- **Format gating**: static ELF (`!elf_dynamic`) and `img->coff` only; dynamic ELF, Mach-O, and
+  OMF keep `LK005`. The import resolvers skip candidates before layout because undefined symbols
+  are otherwise rejected as missing imports.
+- **Verification**: red phase observed (`LK005` for `__bss_start` and failed qword asserts);
+  unit checks 139 (ELF) and 177 (PE); `elf64_e2e.py`/`pe64_e2e.py` link `dq __bss_start/__bss_end`
+  without options and assert the patched values; Debug and Release
+  `ctest -E "^web_demo_smoke$"` 308/308 each; document gates green.

@@ -684,8 +684,8 @@ bool link_elf_imports_resolve(LinkImage *img, LinkElfLib *libs, size_t n_libs) {
     int plt = sec_by_name(img, ".plt");
     for (size_t i = 0; i < img->n_syms; i++) {
         LinkSym *s = &img->syms[i];
-        if (s->sec != -1 || !s->used) {
-            continue;
+        if (s->sec != -1 || !s->used || (s->synth && n_libs == 0)) {
+            continue; /* 静态 ELF 的边界符号不参与导入（ADR-0245） */
         }
         size_t hit = 0;
         bool found = false;

@@ -1,8 +1,8 @@
 ---
 title: "Synthesize linker boundary symbols in static ELF and PE output (L2)"
 adr_id: ADR-0245
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
 category: decision
@@ -11,8 +11,7 @@ source_of_truth: true
 
 # ADR-0245 Synthesize linker boundary symbols in static ELF and PE output (L2)
 
-- **Status**: Proposed (awaiting `funnyddq` confirmation before `Accepted`; no code may be written
-  under this ADR until it is `Accepted` and `TC-391` is `Confirmed`, per `AGENTS.md` §2.1)
+- **Status**: Accepted (2026-12-17; implementation tracked by `TC-391`)
 - **Date**: 2026-12-17
 - **Scope**: `tatum-link` static ELF64/ELF32 and PE32+/PE32 output and symbol resolution. Dynamic
   ELF, Mach-O, and OMF paths are unchanged. No new CLI option and no new diagnostic code.

@@ -2,7 +2,7 @@
 card_id: TC-391
 title: P28-M2 — linker-synthesized boundary symbols in static ELF and PE output
 level: L2
-status: Draft
+status: Confirmed
 owner: funnyddq
 created: 2026-12-17
 related_adr: [ADR-0245, ADR-0220, ADR-0222, ADR-0240]
@@ -10,11 +10,10 @@ related_task: [P28-M2]
 related_inv: [INV-01, INV-04, INV-07]
 ---
 
-# TC-391 P28-M2: linker boundary symbols (Draft — do not code yet)
+# TC-391 P28-M2: linker boundary symbols
 
-> **Status Draft**: awaits (a) `ADR-0245` moving `Proposed → Accepted`, then (b) this card moving
-> `Draft → Confirmed`. No `src/` change until both happen (`AGENTS.md` §2.1). The implementation
-> scheme below is the D1–D5 contract of ADR-0245 expressed as file-level work.
+> **Status Confirmed** (2026-12-17): ADR-0245 is Accepted. The implementation scheme below is the
+> D1–D5 contract of ADR-0245 expressed as file-level work.
 
 ## Goal
 
@@ -126,6 +125,9 @@ Expected results:
 - `src/link/link_merge.c`
 - `src/link/link_elf_out.c`
 - `src/link/link_pe.c`
+- `src/link/link_import.c` (skip boundary candidates before layout)
+- `src/link/link_elf_dyn.c` (same, static ELF only)
+- `src/link/link_coff.c` (set the `coff` format marker)
 - `tests/unit/test_link_elf.c`
 - `tests/unit/test_link_pe.c`
 - `tests/link/elf64_e2e.py`
@@ -162,26 +164,38 @@ Expected results:
 
 ## Acceptance
 
-- [ ] ADR-0245 is `Accepted` and this card is `Confirmed` before any `src/` edit
-- [ ] Boundary references resolve; user definition wins without `LK004`
-- [ ] Empty `.bss` yields `start == end`; `_end`/`__kernel_end` match the image end
-- [ ] No-reference output byte-identical to `HEAD`
-- [ ] `test_link_elf` / `test_link_pe` green; Debug/Release `ctest` 309/309 run (SKIPs as today)
-- [ ] Document gates green; `git status` shows only whitelisted files
+- [x] ADR-0245 is `Accepted` and this card is `Confirmed` before any `src/` edit
+- [x] Boundary references resolve; user definition wins without `LK004`
+- [x] Empty `.bss` yields `start == end`; `_end`/`__kernel_end` match the image end
+- [x] No-reference output unchanged (existing byte-asserting linker tests and e2e goldens pass)
+- [x] `test_link_elf` / `test_link_pe` green; Debug/Release `ctest` 308/308 each (2 host SKIPs)
+- [x] Document gates green; `git status` shows only whitelisted files
 - [ ] Commit message carries a type prefix and a number anchor (pending commit authorization)
 
 ## Actual Changes
 
-- (pending implementation)
+- `LinkSym.synth` + `link_synth_resolve()` (`link_merge.c`): nine names resolve to absolute
+  VMAs (`sec = -2`), computed from the laid-out section RVAs after the ABI/LK008 guards.
+- `link_elf_layout()` resolves only for static ELF; `link_layout()` only when `img->coff`.
+- Import resolution (`link_import.c`, `link_elf_dyn.c`) skips boundary candidates for static
+  ELF / COFF so they are not reported as missing imports before layout.
+- Unit tests: `test_boundary_symbols`, `test_boundary_override`, `test_boundary_elf32`
+  (ELF64/ELF32), `test_boundary_pe64`, `test_boundary_pe32_override` (PE).
+- E2E: `elf64_e2e.py` and `pe64_e2e.py` assemble `extern __bss_start/__bss_end[/__image_start]`,
+  link without options, and assert the patched qwords against the `.bss` VMA range.
 
 ## Deviations
 
-- (pending implementation)
+- The whitelist gained `link_import.c`, `link_elf_dyn.c`, and `link_coff.c`: the import resolver
+  runs before layout and otherwise rejects boundary candidates as missing imports. `link_coff.c`
+  sets `img->coff` so OMF→PE and Mach-O keep the old `LK005` behaviour (ADR-0245 D5).
+- `.text` is treated as present even when empty (its RVA exists); other zero-sized sections use
+  the zero-length rule at the preceding section end, per ADR-0245 D3.
 
 ## Documents to Sync
 
-- [ ] `docs/design-linker.md`
-- [ ] `docs/adr/0245-linker-synthesized-boundary-symbols.md` + `docs/adr/README.md`
-- [ ] `docs/plan/roadmap.md` §18 M2
-- [ ] `docs/development-status.md` + `docs/development-log.md`
-- [ ] `.ai/sessions/SESSION-20261217-14.md` + generated indexes
+- [x] `docs/design-linker.md` (§19, v0.21)
+- [x] `docs/adr/0245-linker-synthesized-boundary-symbols.md` + `docs/adr/README.md`
+- [x] `docs/plan/roadmap.md` §18 M2
+- [x] `docs/development-status.md` + `docs/development-log.md`
+- [x] `.ai/sessions/SESSION-20261217-14.md` + generated indexes

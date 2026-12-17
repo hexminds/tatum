@@ -83,6 +83,8 @@ typedef struct {
     bool strong;
     bool used; /* 至少被一条重定位引用 */
     bool common;
+    /* 未定义时先登记为边界符号候选（ADR-0245 D2）；真实定义到达时清除。 */
+    bool synth;
     uint32_t common_size;
     uint32_t common_align;
 } LinkSym;
@@ -129,6 +131,8 @@ typedef struct {
     uint32_t size_of_image;
     uint32_t size_of_headers;
     unsigned n_inputs; /* 已读入的目标文件数，用于局部符号唯一名 */
+    /* 输入含 COFF（PE 目标）；边界符号只在该格式合成（ADR-0245 D5）。 */
+    bool coff;
     /* 导入目录在 .idata 内的位置；无导入时为 0。 */
     uint32_t import_dir_off;
     uint32_t import_dir_size;
@@ -173,6 +177,8 @@ int link_sym_find(const LinkImage *img, const char *name);
 bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off, int64_t addend,
                     const char *sym, int target_sec);
 int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bind, bool strong);
+/* 边界符号解析（ADR-0245 D4）：布局完成后、应用重定位前调用。 */
+void link_synth_resolve(LinkImage *img);
 /* OMF 公共符号（ADR-0223 D11）：未定义状态合并 size/align；已定义则忽略。 */
 int link_sym_add_common(LinkImage *img, const char *name, uint32_t size, uint32_t align);
 char *link_sym_local_name(unsigned obj_index, unsigned raw_index);

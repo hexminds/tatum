@@ -212,6 +212,7 @@ static bool map_reloc(uint16_t type, bool is64, LinkRelocKind *kind, size_t *wid
 
 bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkImage *img) {
     const char *src = name ? name : "tatum-link";
+    img->coff = true;
     if (!data || len < 20) {
         diag_error_c("LK002", src, 0, "file is too small to be a COFF object");
         return false;

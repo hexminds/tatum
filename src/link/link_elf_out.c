@@ -192,6 +192,9 @@ bool link_elf_layout(LinkImage *img, const char *entry, const char *interp) {
     (void)rx_end;
     (void)rw_start;
     (void)rw_file_end;
+    if (!elf_dynamic(img)) {
+        link_synth_resolve(img);
+    }
     int si = link_sym_find(img, entry);
     if (si < 0 || img->syms[si].sec < 0) {
         diag_error_c("LK010", "tatum-link", 0, "entry symbol '%s' is not defined", entry);

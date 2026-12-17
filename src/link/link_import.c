@@ -369,8 +369,8 @@ bool link_add_import(LinkImage *img, LinkSym *s, const char *dll_name, const cha
 bool link_imports_resolve(LinkImage *img, LinkDll *dlls, size_t n_dlls) {
     for (size_t i = 0; i < img->n_syms; i++) {
         LinkSym *s = &img->syms[i];
-        if (s->sec != -1 || !s->used) {
-            continue;
+        if (s->sec != -1 || !s->used || (s->synth && img->coff)) {
+            continue; /* PE 边界符号由布局后解析，不参与导入（ADR-0245） */
         }
         LinkDll *hit = NULL;
         for (size_t d = 0; d < n_dlls; d++) {

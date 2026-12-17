@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.20
+version: 0.21
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -553,3 +553,29 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
   (`AR007`); a named member not found reports `AR008`.
 - Not doing: `u`/`q`/`s` (archive time fields are fixed at `0`, so there is no mtime to compare),
   COFF/ELF/Mach-O members, cross-member duplicate common symbols.
+
+## 19. Linker-synthesized boundary symbols (TC-391 / ADR-0245)
+
+Static ELF64/ELF32 and PE32+/PE32 output recognizes nine reserved names and resolves them after
+section layout, before relocations are applied. A name is synthesized only when an input object
+references it and no input object defines it (`PROVIDE` semantics); a user definition wins silently
+(no `LK004`), and there is no CLI option.
+
+| Name | Value |
+| --- | --- |
+| `__image_start` | `--image-base` |
+| `__text_start` / `__text_end` | `.text` VMA range |
+| `__rodata_start` / `__rodata_end` | `.rodata` (ELF) / `.rdata` (PE) VMA range |
+| `__data_start` / `__data_end` | `.data` VMA range |
+| `__bss_start` / `__bss_end` | `.bss` VMA range |
+| `_end`, `__kernel_end` | end of the in-memory image (`.bss` end when present) |
+
+- Values are absolute VMAs (`image_base + RVA`); the resolver stores them as absolute symbols
+  (`sec = -2`, `off = value`), so the existing ELF/COFF relocation math is reused unchanged.
+- A section that is absent or zero-sized yields `start == end` at the end of the preceding present
+  section in the canonical order (`.text → .rodata/.rdata → .data → .bss`), keeping kernel loops
+  and `rep stosb` safe no-ops.
+- `LinkSym.synth` marks a candidate; a real definition arriving later clears it. Dynamic ELF,
+  Mach-O, and OMF do not call the resolver, so boundary references there still report `LK005`.
+- Output without boundary references is byte-identical: no symbol table is emitted by these paths,
+  and no section sizes change.

@@ -739,6 +739,110 @@ static void test_elf32(void) {
     diag_unbind(prev);
 }
 
+/* TC-391 / ADR-0245: boundary symbols referenced from .text. With no other
+ * sections the zero-length rule puts every range at the end of .text. */
+static void test_boundary_symbols(void) {
+    uint8_t obj[4096];
+    uint8_t code[32];
+    memset(code, 0, sizeof code);
+    const ESym syms[] = {{"_start", 1, 0, 1, 2},
+                         {"__text_start", 0, 0, 1, 1},
+                         {"__text_end", 0, 0, 1, 1},
+                         {"__bss_start", 0, 0, 1, 1},
+                         {"__bss_end", 0, 0, 1, 1},
+                         {"_end", 0, 0, 1, 1}};
+    const ERel rels[] = {{0, 2, 1, 0}, {8, 3, 1, 0}, {16, 4, 1, 0}, {24, 5, 1, 0}};
+    size_t len = build_erel(obj, code, sizeof code, syms, 6, rels, 4);
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x400000);
+    CHECK(link_elf_load_mem("b.o", obj, len, &img));
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    CHECK(link_elf_relocs_apply(&img));
+    int text = -1;
+    for (size_t i = 0; i < img.n_secs; i++) {
+        if (strcmp(img.secs[i].name, ".text") == 0) {
+            text = (int)i;
+        }
+    }
+    CHECK(text >= 0);
+    uint64_t ts = 0x400000ull + img.secs[text].rva;
+    uint64_t te = ts + img.secs[text].size;
+    const uint8_t *p = img.secs[text].data;
+    CHECK(link_rd64(p + 0) == ts);
+    CHECK(link_rd64(p + 8) == te);
+    CHECK(link_rd64(p + 16) == te); /* empty .bss */
+    CHECK(link_rd64(p + 24) == te); /* _end */
+    CHECK_I64(cap.errors, 0);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+/* A user definition wins over the synthesized candidate, silently (no LK004). */
+static void test_boundary_override(void) {
+    uint8_t obj[4096];
+    uint8_t code[16];
+    memset(code, 0, sizeof code);
+    const ESym syms[] = {{"_start", 1, 0, 1, 2}, {"__bss_start", 0xFFF1, 0x1234, 1, 1}};
+    const ERel rels[] = {{8, 2, 1, 0}};
+    size_t len = build_erel(obj, code, sizeof code, syms, 2, rels, 1);
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x400000);
+    CHECK(link_elf_load_mem("o.o", obj, len, &img));
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    CHECK(link_elf_relocs_apply(&img));
+    int text = link_sym_find(&img, "_start");
+    CHECK(text >= 0);
+    const uint8_t *p = img.secs[img.syms[text].sec].data;
+    CHECK(link_rd64(p + 8) == 0x1234);
+    CHECK_I64(cap.errors, 0);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+static void test_boundary_elf32(void) {
+    uint8_t obj[4096];
+    uint8_t code[12] = {0xB8, 0, 0, 0, 0, 0xB8, 0, 0, 0, 0, 0xC3, 0};
+    const ESym syms[] = {{"_start", 1, 0, 1, 2},
+                         {"__bss_start", 0, 0, 1, 1},
+                         {"__bss_end", 0, 0, 1, 1}};
+    const ERel rels[] = {{1, 2, 1, 0}, {6, 3, 1, 0}};
+    size_t len = build_erel32(obj, code, sizeof code, syms, 3, rels, 2);
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x08048000);
+    CHECK(link_elf_load_mem("b32.o", obj, len, &img));
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    CHECK(link_elf_relocs_apply(&img));
+    int text = -1;
+    for (size_t i = 0; i < img.n_secs; i++) {
+        if (strcmp(img.secs[i].name, ".text") == 0) {
+            text = (int)i;
+        }
+    }
+    CHECK(text >= 0);
+    uint32_t te = 0x08048000u + img.secs[text].rva + (uint32_t)img.secs[text].size;
+    const uint8_t *p = img.secs[text].data;
+    CHECK(link_rd32(p + 1) == te);
+    CHECK(link_rd32(p + 6) == te);
+    CHECK_I64(cap.errors, 0);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_merge_pc32();
     test_abs_relocs();
@@ -747,6 +851,9 @@ static void run_tests(void) {
     test_base_overflow();
     test_lma_split();
     test_elf32();
+    test_boundary_symbols();
+    test_boundary_override();
+    test_boundary_elf32();
 }
 
 TEST_MAIN()

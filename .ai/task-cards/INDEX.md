@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 390 张：Confirmed 208、Done 123、Completed 57、Complete 1、Draft 1。
+> 收录 390 张：Confirmed 209、Done 123、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（208）
+### Confirmed（209）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -218,6 +218,7 @@
 | TC-388 | P27-M5 infrastructure optimizations — single-definition tables, in-memory SBuf preproc→lang pipeline, expansion statement cap | L1 | 2026-12-17 | [TC-388-p27-m5-infrastructure-optimizations.md](TC-388-p27-m5-infrastructure-optimizations.md) |
 | TC-389 | P27-M4 closure — `#ident(...)` hygienic identifier synthesis not included (decision-only ADR) | L2 | 2026-12-17 | [TC-389-p27-m4-ident-not-included.md](TC-389-p27-m4-ident-not-included.md) |
 | TC-390 | P28-M1 — register `sysretq` and audit 64-bit FPU/XSAVE context instructions | L1 | 2026-12-17 | [TC-390-p28-m1-sysretq-64bit-context.md](TC-390-p28-m1-sysretq-64bit-context.md) |
+| TC-391 | P28-M2 — linker-synthesized boundary symbols in static ELF and PE output | L2 | 2026-12-17 | [TC-391-p28-m2-linker-boundary-symbols.md](TC-391-p28-m2-linker-boundary-symbols.md) |
 
 ### Done（123）
 
@@ -414,9 +415,3 @@
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
 | TC-216 | P20 第三十七批：Intel Key Locker（kl/aeskle/widekl） | L2 | 2026-12-01 | [TC-216-keylocker.md](TC-216-keylocker.md) |
-
-### Draft（1）
-
-| Card | Title | Level | Created | Location |
-| --- | --- | --- | --- | --- |
-| TC-391 | P28-M2 — linker-synthesized boundary symbols in static ELF and PE output | L2 | 2026-12-17 | [TC-391-p28-m2-linker-boundary-symbols.md](TC-391-p28-m2-linker-boundary-symbols.md) |

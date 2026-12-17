@@ -373,6 +373,40 @@ def main():
         assert p.returncode == 2 and "LK001" in p.stderr, (p.returncode,
                                                            p.stderr)
 
+        # TC-391 / ADR-0245：边界符号默认生效，无需任何选项。
+        bnd = tmp / "bnd.asm"
+        bnd.write_text(
+            "bits 64\nglobal start\nextern __bss_start\nextern __bss_end\n"
+            "section .text\nstart:\n"
+            "    dq __bss_start\n    dq __bss_end\n"
+            "    ret\nsection .bss\n    resb 16\n", encoding="utf-8")
+        bndobj = tmp / "bnd.obj"
+        assert run([args.tatum, "-f", "win64", "-o", str(bndobj),
+                    str(bnd)]).returncode == 0
+        bndexe = tmp / "bnd.exe"
+        assert run([args.link, "-o", str(bndexe), "-e", "start",
+                    str(bndobj)]).returncode == 0
+        bdata = bndexe.read_bytes()
+        bpe = u32(bdata, 0x3C)
+        bopt = bpe + 24
+        boptsz = u16(bdata, bpe + 20)
+        bnsec = u16(bdata, bpe + 6)
+        bsh = bopt + boptsz
+        btext = bbss = None
+        for i in range(bnsec):
+            b = bsh + i * 40
+            nm = bdata[b:b + 8].rstrip(b"\0").decode("ascii", "replace")
+            sec = {"rva": u32(bdata, b + 12), "raw": u32(bdata, b + 20),
+                   "vsize": u32(bdata, b + 8)}
+            if nm == ".text":
+                btext = sec
+            elif nm == ".bss":
+                bbss = sec
+        assert btext and bbss, "缺少 .text/.bss"
+        bimg = u64(bdata, bopt + 24)
+        assert u64(bdata, btext["raw"]) == bimg + bbss["rva"]
+        assert u64(bdata, btext["raw"] + 8) == bimg + bbss["rva"] + bbss["vsize"]
+
     print("link_pe64_e2e: PASS")
     return 0
 

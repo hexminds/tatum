@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.186
+version: 0.187
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -1156,7 +1156,7 @@ with no schedule promised, each needing its own design document before it starts
 | Batch | Scope | Level | Status / Acceptance Criteria |
 | --- | --- | :---: | --- |
 | **M1** | 64-bit OS privileged instruction fill: `sysretq` (`FIXED.m64.480F07`) + audit of 64-bit FPU/XSAVE forms (`fxsave64`/`fxrstor64`/`xsave64`/`xrstor64`) | L1 | **Complete** (`TC-390`): `sysretq` registered as `48 0F 07` (64-bit only), all eight FPU/XSAVE 64-bit rows audited, `xrstor64` test gap closed |
-| **M2** | `tatum-link` linker-synthesized boundary symbols (`__image_start`, `__text_*`, `__rodata_*`, `__data_*`, `__bss_*`, `_end`, `__kernel_end`) with `PROVIDE` override semantics | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M2) |
+| **M2** | `tatum-link` linker-synthesized boundary symbols (`__image_start`, `__text_*`, `__rodata_*`, `__data_*`, `__bss_*`, `_end`, `__kernel_end`) with `PROVIDE` override semantics | L2 (ADR required) | **Complete** (`TC-391` / ADR-0245): resolved after layout for static ELF and COFF→PE; user definition wins; zero-length ranges; no CLI, no new code |
 | **M3** | `tatum-link` flat binary output (`--oformat=binary`) & light section ordering (`--section-first`, `--keep-section`), closing P26-M2 / ADR-0240 §5 | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M3) |
 | **M4** | `tatum-link` ELF64 `.symtab`/`.strtab` emission and DWARF `.debug_*` passthrough/relocation for QEMU + GDB source-level kernel debugging | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M4) |
 | **M5** | ELF64 `.a` static archives in `tatum-ar` (`ar_elf.c`) and on-demand member pulling in `tatum-link` (`libuser.a` for Ring-3 Shell & user apps) | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M5) |

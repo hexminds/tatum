@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.273
+version: 2.274
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -27,7 +27,7 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P28-M1 landed (`TC-390`) — `sysretq` + 64-bit FPU/XSAVE audit; P27 closed
+## Current Phase: P28-M2 landed (`TC-391` / ADR-0245) — linker boundary symbols; P28-M1 done
 
 - **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/
   `win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20
@@ -36,18 +36,19 @@ source_of_truth: true
   P27-M1a/M1b `lang` `#include` + `-M` + `#import`/`::` (TC-384, TC-385 / ADR-0241); P27-M2
   `#macro` expansion chains (TC-386 / ADR-0242); P27-M3 operand categories/predicates (TC-387 /
   ADR-0243); P27-M5 single-definition tables + in-memory pipeline + `EX068` cap (TC-388); P27-M4
-  closed as not included (TC-389 / ADR-0244); P28-M1 `sysretq` + 64-bit FPU/XSAVE audit (TC-390).
-  Also:
+  closed as not included (TC-389 / ADR-0244); P28-M1 `sysretq` + 64-bit FPU/XSAVE audit (TC-390);
+  P28-M2 linker-synthesized boundary symbols in static ELF/PE (TC-391 / ADR-0245). Also:
   `tatum-link`/`tatum-ar` (ADR-0226/0227), MASM B1–B6 (ADR-0231/0236/0237), OMF (ADR-0223/0225).
-- **Not started**: P28-M2–M5 (linker boundary symbols, `--oformat=binary` + light section order,
-  ELF64 `.symtab`/DWARF passthrough, ELF64 `.a` archives); P26-M2 is folded into P28-M3 (ADR-0240
-  §5 trigger); the EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
+- **Not started**: P28-M3–M5 (`--oformat=binary` + light section order, ELF64 `.symtab`/DWARF
+  passthrough, ELF64 `.a` archives); P26-M2 is folded into P28-M3 (ADR-0240 §5 trigger); the
+  EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
 - **Deferred**: the `o64` standalone prefix (recorded in `plan/roadmap.md` §12, after P28) replaces
-  the temporary `sysretq` alias and restores the SDM-only naming rule; it needs an ADR and must keep
-  0245 free for P28-M2.
+  the temporary `sysretq` alias and restores the SDM-only naming rule; it needs an ADR with the next
+  free number after ADR-0245.
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-17 | TC-391 / ADR-0245 | P28-M2 (L2): nine boundary symbols (`__image_start`, section ranges, `_end`/`__kernel_end`) resolved after layout in static ELF64/32 and PE32+/32 with `PROVIDE` semantics (`synth` flag; user definition wins; zero-length ranges for absent sections; no CLI, no new code); import resolver skips candidates; unit checks 139 (ELF) / 177 (PE); e2e ELF64+PE64; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-390 | P28-M1 (L1): `sysretq` registered as `FIXED.m64.480F07` (`48 0F 07`, 64-bit only; bare `sysret` stays `0F 07`), superseding the TC-046 SDM-only naming convention per PLAN-P28 §3 M1; audit confirmed all eight 64-bit FPU/XSAVE rows present and closed the `xrstor64` test gap; asm/disasm round-trip tests; `test_lang_asm` 14907, `test_lang_disasm` 11193; 1874 mnemonics / 4244 forms; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-389 / ADR-0244 | P27-M4 closed (decision-only): `#ident(...)` hygienic identifier synthesis not included — `#local` + `#for` covers per-expansion names, no consumer for per-iteration synthesis (matum corpus: zero `%+`/`%%`/`&`/`LOCAL`); design frozen in ADR-0244 Appendix A with review triggers; docs only, CTest unchanged at 308 |
 | 2026-12-17 | TC-388 | P27-M5: single-definition `lang_*_tables.{c,h}`, `PP.out_mem` + `SBuf` pipeline sink + `lang_run_text()` (no temp file), `LangIr.max_stmts` / `EX068` / `exec_list()` stop; early quiet lex pass retained (lex-stage `LX…` remap); `test_lang_exec` 305; 584 codes / 1554/1554; Debug/Release ctest 308/308 |

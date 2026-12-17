@@ -132,6 +132,21 @@ bool link_section_append(LinkImage *img, int sec, const void *data, size_t len, 
     return true;
 }
 
+/* ADR-0245 D1：链接器合成边界符号的保留名。 */
+static bool link_synth_name(const char *name) {
+    static const char *const names[] = {
+        "__image_start", "__text_start", "__text_end",   "__rodata_start",
+        "__rodata_end",  "__data_start", "__data_end",   "__bss_start",
+        "__bss_end",     "_end",         "__kernel_end",
+    };
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+        if (strcmp(name, names[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 int link_sym_find(const LinkImage *img, const char *name) {
     if (!img || !name) {
         return -1;
@@ -161,6 +176,7 @@ int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bi
                     s->bind = bind;
                     s->strong = true;
                     s->common = false;
+                    s->synth = false; /* 真实定义取代边界候选（ADR-0245 D2） */
                 }
             } else {
                 s->sec = sec;
@@ -168,6 +184,7 @@ int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bi
                 s->bind = bind;
                 s->strong = strong;
                 s->common = false; /* 真实定义取代先前的公共声明 */
+                s->synth = false;
             }
         }
         if (bind == 2 && s->bind != 2 && s->sec < 0) {
@@ -188,7 +205,104 @@ int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bi
     s->off = off;
     s->bind = bind;
     s->strong = strong;
+    /* 未定义引用先登记为边界候选；无引用的名字不会被解析。 */
+    s->synth = sec == -1 && link_synth_name(name);
     return (int)img->n_syms++;
+}
+
+/* 按名字找输出节（b 为格式别名，例如 PE 的 .rdata）。 */
+static int link_sec_find_name(const LinkImage *img, const char *a, const char *b) {
+    for (size_t i = 0; i < img->n_secs; i++) {
+        if ((a && strcmp(img->secs[i].name, a) == 0) || (b && strcmp(img->secs[i].name, b) == 0)) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+void link_synth_resolve(LinkImage *img) {
+    bool any = false;
+    for (size_t i = 0; i < img->n_syms; i++) {
+        if (img->syms[i].synth && !img->syms[i].common) {
+            any = true;
+            break;
+        }
+    }
+    if (!any) {
+        return;
+    }
+    uint64_t base = img->image_base;
+    uint64_t cursor = base + img->size_of_headers;
+    int t = link_sec_find_name(img, ".text", NULL);
+    int ro = link_sec_find_name(img, ".rodata", ".rdata");
+    int da = link_sec_find_name(img, ".data", NULL);
+    int bs = link_sec_find_name(img, ".bss", NULL);
+
+    /* .text 即使为空也保留布局位置；其余节 size==0 视为缺失（ADR-0245 D3）。 */
+    uint64_t ts, te, rs, re, ds, de, bss, bse;
+    bool present = t >= 0 && (img->secs[t].size > 0 || img->secs[t].rva != 0);
+    if (present) {
+        ts = base + img->secs[t].rva;
+        te = ts + img->secs[t].size;
+    } else {
+        ts = te = cursor;
+    }
+    cursor = te;
+    present = ro >= 0 && img->secs[ro].size > 0;
+    if (present) {
+        rs = base + img->secs[ro].rva;
+        re = rs + img->secs[ro].size;
+    } else {
+        rs = re = cursor;
+    }
+    cursor = re;
+    present = da >= 0 && img->secs[da].size > 0;
+    if (present) {
+        ds = base + img->secs[da].rva;
+        de = ds + img->secs[da].size;
+    } else {
+        ds = de = cursor;
+    }
+    cursor = de;
+    present = bs >= 0 && img->secs[bs].size > 0;
+    if (present) {
+        bss = base + img->secs[bs].rva;
+        bse = bss + img->secs[bs].size;
+    } else {
+        bss = bse = cursor;
+    }
+    cursor = bse;
+
+    for (size_t i = 0; i < img->n_syms; i++) {
+        LinkSym *s = &img->syms[i];
+        if (!s->synth || s->common) {
+            continue;
+        }
+        uint64_t v;
+        if (strcmp(s->name, "__image_start") == 0) {
+            v = base;
+        } else if (strcmp(s->name, "__text_start") == 0) {
+            v = ts;
+        } else if (strcmp(s->name, "__text_end") == 0) {
+            v = te;
+        } else if (strcmp(s->name, "__rodata_start") == 0) {
+            v = rs;
+        } else if (strcmp(s->name, "__rodata_end") == 0) {
+            v = re;
+        } else if (strcmp(s->name, "__data_start") == 0) {
+            v = ds;
+        } else if (strcmp(s->name, "__data_end") == 0) {
+            v = de;
+        } else if (strcmp(s->name, "__bss_start") == 0) {
+            v = bss;
+        } else if (strcmp(s->name, "__bss_end") == 0) {
+            v = bse;
+        } else {
+            v = cursor; /* _end / __kernel_end */
+        }
+        s->sec = -2;
+        s->off = v;
+    }
 }
 
 /* OMF 公共符号（ADR-0223 D11）：多次声明取最大 size 与最严对齐；已有

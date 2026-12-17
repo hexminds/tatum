@@ -342,6 +342,31 @@ def main():
                  str(badelf)])
         assert p.returncode == 1 and "LK012" in p.stderr, (p.returncode, p.stderr)
 
+        # TC-391 / ADR-0245：边界符号默认生效，无需任何选项。
+        bnd = tmp / "bnd.asm"
+        bnd.write_text(
+            "bits 64\nglobal _start\nextern __bss_start\nextern __bss_end\n"
+            "extern __image_start\nsection .text\n_start:\n"
+            "    dq __bss_start\n    dq __bss_end\n    dq __image_start\n"
+            "    ret\nsection .bss\n    resb 16\n", encoding="utf-8")
+        bndobj = tmp / "bnd.o"
+        assert run([args.tatum, "-f", "elf64", "-o", str(bndobj),
+                    str(bnd)]).returncode == 0
+        bndexe = tmp / "bnd.elf"
+        assert run([args.link, "-o", str(bndexe), "-e", "_start",
+                    str(bndobj)]).returncode == 0
+        bdata = bndexe.read_bytes()
+        belf = parse_elf(bdata)
+        btext = section_by_name(belf, ".text")
+        bbss = section_by_name(belf, ".bss")
+        assert btext and bbss, "缺少 .text/.bss"
+        boff = btext["offset"]
+        assert u64(bdata, boff) == bbss["addr"], hex(u64(bdata, boff))
+        assert u64(bdata, boff + 8) == bbss["addr"] + bbss["size"], \
+            hex(u64(bdata, boff + 8))
+        loadv = min(ph["vaddr"] for ph in belf["phdrs"] if ph["type"] == PT_LOAD)
+        assert u64(bdata, boff + 16) == loadv, hex(u64(bdata, boff + 16))
+
     print("elf64_e2e: PASS")
     return 0
 
