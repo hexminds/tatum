@@ -365,6 +365,7 @@ bool register_macro(Exec *ex, const LangStmt *def) {
     n->d.def = def;
     n->d.locals = NULL;
     n->d.n_locals = 0;
+    n->d.def_file = ex->file ? lang_pool_intern(ex->pool, ex->file, strlen(ex->file)) : NULL;
     n->d.owner = ex->cur_mod;
     n->d.home_scope = ex->cur_mod ? &ex->cur_mod->scope : &ex->global;
     if (!validate_macro(ex, def, &n->d)) {
@@ -748,6 +749,24 @@ bool call_macro(Exec *ex, const MacroDef *m, Scope *caller, const LangTok *toks,
         return false;
     }
 
+    /* ADR-0242 D1: record one expansion-chain node per invocation after the
+     * frame was pushed; every exit restores exp_cur before pop_frame. */
+    int saved_exp = ex->exp_cur;
+    LangExpNode node;
+    node.name = m->name ? lang_pool_intern(ex->pool, m->name, strlen(m->name)) : NULL;
+    node.call_file = ex->file ? lang_pool_intern(ex->pool, ex->file, strlen(ex->file)) : NULL;
+    node.call_line = line;
+    node.call_col = col;
+    const char *def_file = m->def_file ? m->def_file : ex->file;
+    node.def_file = def_file ? lang_pool_intern(ex->pool, def_file, strlen(def_file)) : NULL;
+    node.def_line = def->line;
+    node.def_col = def->col;
+    node.parent = saved_exp;
+    int exp_id = lang_exp_push(ex->ir, &node);
+    if (exp_id > 0) {
+        ex->exp_cur = exp_id;
+    }
+
     Scope frame;
     scope_init(&frame, m->home_scope ? m->home_scope : &ex->global);
     bool ok = true;
@@ -760,6 +779,7 @@ bool call_macro(Exec *ex, const MacroDef *m, Scope *caller, const LangTok *toks,
     }
     free(args);
     if (!ok) {
+        ex->exp_cur = saved_exp;
         scope_free(&frame);
         pop_frame(ex);
         return false;
@@ -788,10 +808,17 @@ bool call_macro(Exec *ex, const MacroDef *m, Scope *caller, const LangTok *toks,
     Ctrl ctrl = CTRL_NORMAL;
     ex->loop_depth = 0;
     ex->cur_mod = m->owner;
+    /* ADR-0242 D1: statements emitted by the body carry the definition file. */
+    const char *saved_file = ex->file;
+    if (m->def_file) {
+        ex->file = m->def_file;
+    }
     ok = exec_block(ex, &def->u.macro_def.body, &frame, &ctrl);
+    ex->file = saved_file;
     ex->cur_mod = saved_mod;
     ex->loop_depth = saved_loop;
     ex->mctx = ctx.prev;
+    ex->exp_cur = saved_exp;
 
     free(ctx.fresh); /* 名字借用池 */
     scope_free(&frame);

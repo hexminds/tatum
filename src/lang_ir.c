@@ -15,8 +15,120 @@
 #endif
 
 static LANG_IR_TLS const LangSrcMark *t_active_mark;
+static LANG_IR_TLS const LangIr *t_active_ir;
+static LANG_IR_TLS int t_active_exp;
 
 void lang_srcmap_set_active(const LangSrcMark *mk) { t_active_mark = mk; }
+
+bool lang_srcmap_active_has_macro(void) {
+    const LangSrcMark *mk = t_active_mark;
+    return mk && (mk->in_macro || mk->chain != NULL || mk->defs.n > 0);
+}
+
+int lang_exp_push(LangIr *ir, const LangExpNode *node) {
+    if (!ir || !node) {
+        return 0;
+    }
+    if (ir->exp_pool.n == ir->exp_pool.cap) {
+        size_t ncap = ir->exp_pool.cap ? ir->exp_pool.cap * 2 : 8;
+        LangExpNode *nv = (LangExpNode *)realloc(ir->exp_pool.v, ncap * sizeof *nv);
+        if (!nv) {
+            diag_oom();
+        }
+        ir->exp_pool.v = nv;
+        ir->exp_pool.cap = ncap;
+    }
+    ir->exp_pool.v[ir->exp_pool.n] = *node;
+    ir->exp_pool.n++;
+    return (int)ir->exp_pool.n;
+}
+
+const LangExpNode *lang_exp_node(const LangIr *ir, int exp_id) {
+    if (!ir || exp_id <= 0 || (size_t)exp_id > ir->exp_pool.n) {
+        return NULL;
+    }
+    return &ir->exp_pool.v[exp_id - 1];
+}
+
+void lang_exp_set_active(const LangIr *ir, int exp_id) {
+    if (!ir || exp_id <= 0) {
+        t_active_ir = NULL;
+        t_active_exp = 0;
+        return;
+    }
+    t_active_ir = ir;
+    t_active_exp = exp_id;
+}
+
+void lang_ir_set_exp(LangIr *ir, int exp_id) {
+    if (ir && ir->n > 0) {
+        ir->v[ir->n - 1].exp_id = exp_id;
+    }
+}
+
+static void exp_defs_trace(const LangIr *ir, int exp_id) {
+    const LangExpNode *n = lang_exp_node(ir, exp_id);
+    if (!n) {
+        return;
+    }
+    if (n->parent > 0) {
+        exp_defs_trace(ir, n->parent);
+    }
+    diag_note_c_at("PP105", n->def_file, n->def_line, 0, "from macro '%s' defined here",
+                   n->name ? n->name : "?");
+}
+
+void lang_exp_trace(void) {
+    const LangIr *ir = t_active_ir;
+    int id = t_active_exp;
+    if (!ir || id <= 0 || !lang_exp_node(ir, id)) {
+        return;
+    }
+    /* Pool coordinates are already source coordinates: detach the remap hook
+     * while emitting notes (same technique as lang_srdefs_trace). */
+    DiagRemapFn saved = NULL;
+    void *saved_user = NULL;
+    diag_get_remap(&saved, &saved_user);
+    diag_set_remap(NULL, NULL);
+    for (int cur = id; cur > 0;) {
+        const LangExpNode *n = lang_exp_node(ir, cur);
+        if (!n) {
+            break;
+        }
+        diag_note_c_at("EX015", n->call_file, n->call_line, n->call_col,
+                       "in expansion of #macro '%s'", n->name ? n->name : "?");
+        cur = n->parent;
+    }
+    exp_defs_trace(ir, id);
+    diag_set_remap(saved, saved_user);
+}
+
+int lang_ir_debug_line(const LangIr *ir, size_t stmt_index) {
+    if (!ir || stmt_index >= ir->n) {
+        return 0;
+    }
+    const LangIrStmt *s = &ir->v[stmt_index];
+    const LangSrcMark *mk = lang_srcmap_find(&ir->srcmap, s->line);
+    if (mk && mk->src_line > 0) {
+        return mk->src_line;
+    }
+    if (s->exp_id > 0) {
+        const LangExpNode *n = lang_exp_node(ir, s->exp_id);
+        const LangExpNode *outer = n;
+        while (n && n->parent > 0) {
+            const LangExpNode *p = lang_exp_node(ir, n->parent);
+            if (!p) {
+                break;
+            }
+            n = p;
+            outer = p;
+        }
+        if (outer && outer->call_line > 0) {
+            return outer->call_line;
+        }
+    }
+    return s->line;
+}
 
 void lang_srdefs_trace(void) {
     const LangSrcMark *mk = t_active_mark;
@@ -46,6 +158,9 @@ void lang_ir_init(LangIr *ir) {
     ir->deps = NULL;
     ir->n_deps = 0;
     ir->cap_deps = 0;
+    ir->exp_pool.v = NULL;
+    ir->exp_pool.n = 0;
+    ir->exp_pool.cap = 0;
 }
 
 void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line, const char *file, const char *chain,
@@ -134,6 +249,10 @@ void lang_ir_free(LangIr *ir) {
     ir->deps = NULL;
     ir->n_deps = 0;
     ir->cap_deps = 0;
+    free(ir->exp_pool.v);
+    ir->exp_pool.v = NULL;
+    ir->exp_pool.n = 0;
+    ir->exp_pool.cap = 0;
 }
 
 void lang_ir_push_at(LangIr *ir, const char *file, LangTok *toks, size_t n, int line, int col) {
@@ -157,6 +276,7 @@ void lang_ir_push_at(LangIr *ir, const char *file, LangTok *toks, size_t n, int 
     ir->v[ir->n].line = line;
     ir->v[ir->n].col = col;
     ir->v[ir->n].owned = true;
+    ir->v[ir->n].exp_id = 0;
     ir->n++;
 }
 

@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 384 张：Confirmed 205、Done 123、Completed 55、Complete 1。
+> 收录 385 张：Confirmed 205、Done 123、Completed 56、Complete 1。
 
 ## By Status
 
@@ -344,7 +344,7 @@
 | TC-341 | Translate ADR 0030-0039 to English | L1 | 2026-12-13 | [TC-341-adr-batch-4.md](TC-341-adr-batch-4.md) |
 | TC-342 | Translate ADR 0040-0049 to English | L1 | 2026-12-13 | [TC-342-adr-batch-5.md](TC-342-adr-batch-5.md) |
 
-### Completed（55）
+### Completed（56）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -403,6 +403,7 @@
 | TC-382 | Bare-metal ELF kernel linking — address overflow guard and `--lma-base` VMA/LMA split | L2 | 2026-12-17 | [TC-382-baremetal-elf-kernel-linking.md](TC-382-baremetal-elf-kernel-linking.md) |
 | TC-383 | Reply to matum iretq inbox request and sync stale status/doc numbers | L0 | 2026-12-17 | [TC-383-iretq-inbox-reply-and-status-sync.md](TC-383-iretq-inbox-reply-and-status-sync.md) |
 | TC-384 | P27-M1a: lang frontend `#include`, multi-file source attribution, and `-M` dependency output | L2 | 2026-12-17 | [TC-384-p27-m1a-lang-include.md](TC-384-p27-m1a-lang-include.md) |
+| TC-386 | P27-M2: lang `#macro` expansion-chain pool and traceback propagation into asm diagnostics, listings, and `-g` line tables | L2 | 2026-12-17 | [TC-386-p27-m2-lang-macro-expansion-chain.md](TC-386-p27-m2-lang-macro-expansion-chain.md) |
 
 ### Complete（1）
 

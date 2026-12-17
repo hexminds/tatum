@@ -3685,6 +3685,23 @@ class TestDwarfDebugInfo(TatumTestCase):
         self.assertIn(6, lines, "ret 的源行未进行表: %r" % rows)
         self.assertEqual(sum(1 for k, _ in rows if k == "end"), 1)
 
+    def test_elf64_lang_macro_line_maps_to_call_site(self):
+        """ADR-0242 D4 / TC-386: lang 宏体语句的行表行号取最外层调用行。"""
+        src = ("#macro emit(v) {\n"
+               "    db v\n"
+               "}\n"
+               "bits 64\n"
+               "section .text\n"
+               "emit(0x42)\n"
+               "ret\n")
+        proc, data = self._compile("elf64", "--frontend=lang", source=src)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        rows = self._line_rows(data, True)
+        lines = [v for kind, v in rows if kind == "line"]
+        self.assertIn(6, lines, "宏展开语句应映射到调用行 6: %r" % rows)
+        self.assertIn(7, lines, "ret 源行 7 不应丢失: %r" % rows)
+        self.assertNotIn(2, lines, "宏体定义行 2 不应进入行表: %r" % rows)
+
     def test_elf32_has_dwarf_sections(self):
         proc, data = self._compile(
             "elf32", source=self.SRC.replace("bits 64", "bits 32"))
@@ -4423,6 +4440,26 @@ class TestWinDebugInfo(TestDwarfDebugInfo):
         self.assertEqual(f2[28:32], b"\x05\x00\x00\x80")
         self.assertEqual(f2[36:40], b"\x06\x00\x00\x80")
 
+    def test_win64_lang_macro_line_maps_to_call_site(self):
+        """ADR-0242 D4 / TC-386: CodeView 行记录同样取最外层调用行。"""
+        src = ("#macro emit(v) {\n"
+               "    db v\n"
+               "}\n"
+               "bits 64\n"
+               "section .text\n"
+               "emit(0x42)\n"
+               "ret\n")
+        proc, data = self._compile("win64", "--frontend=lang", source=src)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        secs = self._coff_sections(data)
+        blob = data[secs[".debug$S"][1]:secs[".debug$S"][1] + secs[".debug$S"][0]]
+        _, subs = self._cv_subsections(blob)
+        f2 = subs[0xf2]
+        self.assertEqual(len(f2), 40)
+        first = struct.unpack_from("<I", f2, 28)[0] & 0x7fffffff
+        last = struct.unpack_from("<I", f2, 36)[0] & 0x7fffffff
+        self.assertEqual((first, last), (6, 7))
+
     def test_win64_label32_segment_is_u16(self):
         proc, data = self._compile("win64")
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -4936,6 +4973,127 @@ class TestLangImportNamespaces(unittest.TestCase):
             self.assertEqual((Path(d) / "gm.bin").read_bytes(), bytes([0x90, 0x90]))
 
 
+class TestLangMacroExpansionChain(unittest.TestCase):
+    """P27-M2 (ADR-0242 D1-D4 / TC-386): lang #macro expansion-chain propagation."""
+
+    def _run(self, cwd: str, *args: str):
+        return subprocess.run(
+            [BINARY, "--no-config", "--frontend=lang", *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+
+    def _write(self, base: Path, rel: str, text: str) -> Path:
+        p = base / rel
+        p.write_text(text, encoding="utf-8", newline="\n")
+        return p
+
+    def test_asm_diag_traceback_inner_outer_and_defs(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            main_f = self._write(
+                base,
+                "main.tasm",
+                "bits 64\n"
+                "#macro inner(v) {\n"
+                "    db v\n"
+                "}\n"
+                "#macro outer(x) {\n"
+                "    inner(x)\n"
+                "}\n"
+                "section .text\n"
+                "outer(300)\n",
+            )
+            p = self._run(d, "-f", "bin", "-o", str(base / "o.bin"), str(main_f))
+            self.assertEqual(p.returncode, 1)
+            err = p.stderr
+            self.assertIn("main.tasm:3:5: error[AS023]", err)
+            inner_call = "main.tasm:6:5: note[EX015]: in expansion of #macro 'inner'"
+            outer_call = "main.tasm:9:1: note[EX015]: in expansion of #macro 'outer'"
+            self.assertIn(inner_call, err)
+            self.assertIn(outer_call, err)
+            self.assertLess(err.index(inner_call), err.index(outer_call))
+            outer_def = "main.tasm:5: note[PP105]: from macro 'outer' defined here"
+            inner_def = "main.tasm:2: note[PP105]: from macro 'inner' defined here"
+            self.assertIn(outer_def, err)
+            self.assertIn(inner_def, err)
+            self.assertLess(err.index(outer_def), err.index(inner_def))
+
+    def test_cross_file_macro_definition_file_attribution(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            self._write(
+                base,
+                "defs.tasm",
+                "#macro emit(v) {\n"
+                "    db v\n"
+                "}\n",
+            )
+            main_f = self._write(
+                base,
+                "main.tasm",
+                "bits 64\n"
+                "#include \"defs.tasm\"\n"
+                "section .text\n"
+                "emit(300)\n",
+            )
+            p = self._run(d, "-f", "bin", "-o", str(base / "o.bin"), str(main_f))
+            self.assertEqual(p.returncode, 1)
+            err = p.stderr
+            self.assertIn("defs.tasm:2:5: error[AS023]", err)
+            self.assertIn("main.tasm:4:1: note[EX015]: in expansion of #macro 'emit'", err)
+            self.assertIn("defs.tasm:1: note[PP105]: from macro 'emit' defined here", err)
+
+    def test_listing_chain_for_native_macro(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            main_f = self._write(
+                base,
+                "main.tasm",
+                "bits 64\n"
+                "#macro inner(v) {\n"
+                "    db v\n"
+                "}\n"
+                "#macro outer(x) {\n"
+                "    inner(x)\n"
+                "}\n"
+                "section .text\n"
+                "outer(0x42)\n",
+            )
+            out = base / "o.bin"
+            lst = base / "o.lst"
+            p = self._run(d, "-f", "bin", "-o", str(out), "-l", str(lst), str(main_f))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertEqual(out.read_bytes(), bytes([0x42]))
+            text = lst.read_text(encoding="utf-8")
+            self.assertIn("    3  00000000  42", text)
+            self.assertIn(
+                f"db 0x42  ; <- #inner ({main_f}:6) <- #outer ({main_f}:9)",
+                text,
+            )
+
+    def test_emit_asm_unchanged_for_macro_call(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            main_f = self._write(
+                base,
+                "main.tasm",
+                "bits 64\n"
+                "#macro emit(v) {\n"
+                "    db v\n"
+                "}\n"
+                "section .text\n"
+                "emit(0x42)\n",
+            )
+            p = self._run(d, "--emit-asm", str(main_f))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertEqual(p.stdout, "bits 64\nsection . text\ndb 0x42\n")
+            self.assertNotIn("#emit", p.stdout)
+
+
 INLINE_TEST_CLASSES = [
     TestDefine,
     TestMacro,
@@ -4964,6 +5122,7 @@ INLINE_TEST_CLASSES = [
     TestColorTheme,
     TestLangIncludeAndDeps,
     TestLangImportNamespaces,
+    TestLangMacroExpansionChain,
 ]
 
 

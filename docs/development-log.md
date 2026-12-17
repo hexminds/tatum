@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.457
+version: 0.458
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -7975,3 +7975,33 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: `check_lexer_dfa.py` OK, `gen_diag_codes.py --check` OK, Debug/Release
   `ctest -E "^web_demo_smoke$"` 308/308, all repository gates pass; serial MSBuild `-j 1` needed
   after parallel linking corrupted `tatum_core.lib` (`LNK1235`).
+
+## 2026-12-17 P27-M2: `lang` `#macro` expansion-chain pool and traceback propagation (TC-386 / ADR-0242)
+
+- **ADR & Task Card**: drafted `ADR-0242` (L2, Proposed) freezing a native `LangExpNode` /
+  `exp_id` pool on `LangIr`, `lang_asm` diagnostic `EX015`/`PP105` notes, `-l` `#name (file:line)`
+  chains, and `-g` DWARF/CodeView call-line mapping; approved (`Accepted`, v0.2) and created
+  `TC-386` (red-phase tests first).
+- **Execution / IR**: added `LangExpNode` / `LangExpPool` and `LangIrStmt.exp_id`
+  (`src/lang_ir.h`), `lang_exp_push` / `lang_exp_node` / `lang_ir_set_exp`, active-node TLS +
+  `lang_exp_trace()` and `lang_ir_debug_line()` (`src/lang_ir.c`); `MacroDef.def_file` and
+  `Exec.exp_cur` (`src/lang_exec_internal.h`); `call_macro` records one node per invocation
+  (call/def coordinates + parent), switches `ex->file` to the defining file for the body, and
+  stamps emitted statements; `#expr` frames are not recorded.
+- **Propagation**: `asm_pass` binds the active node per statement (and relaxation branch checks
+  bind `rec->stmt`), `lang_run`'s trace hook falls back to the native pool when no active `%line`
+  mark carries macro metadata, `render_listing` appends native chains capped at 8 levels, and
+  both DWARF and CodeView emitters resolve lines through `lang_ir_debug_line`.
+- **Diagnostics docs**: no new diagnostic codes; new call sites in `src/lang_ir.c` raised
+  coverage 1543/1543 → **1545/1545**; regenerated `docs/diagnostics.md` via `gen_diag_codes.py`.
+- **Tests**: red phase `test_lang_exec` 2/174 checks failed, `test_lang_asm` 5/14899 checks
+  failed, `TestLangMacroExpansionChain` 3/4 failed, ELF/CodeView line rows still `[2, 7]`; two
+  hand-derived red expectations were corrected to the documented contract (listing base row line
+  2 not 3; `def_col` 2 from the existing `macro` token `LangStmt` per ADR-0242 D1). Green phase
+  `test_lang_exec` **174** (150 → 174), `test_lang_asm` **14899**, `TestLangMacroExpansionChain`
+  **4/4**, ELF row tests **3/3**, Win64 CodeView row test **1/1**, full `tests/unit_tests.py`
+  **487** (479 → 487).
+- **Verification**: `gen_diag_codes.py --check` OK (578 codes / 1545/1545), Debug/Release
+  `ctest -E "^web_demo_smoke$"` 308/308, all repository gates pass; build logs only the
+  pre-existing `preproc_masm.c` C4100 warning; Debug tree needed a serial `-j 1` rebuild after
+  stale `tatum_core.lib` (`LNK1235`).

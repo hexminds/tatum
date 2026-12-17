@@ -24401,6 +24401,85 @@ static void run_tests(void) {
         asm_fail("ccmpp {dfv=} rax, rbx\n");
     }
 
+    /* ---------------- 原生 #macro 展开链清单（ADR-0242 D3 / TC-386） ----------------
+     * 行号/文件仍是宏体语句自身坐标；链由内向外、每层 `#name (file:line)`，
+     * 最多 8 层后写 ` <- ...`。 */
+    {
+        SBuf lst;
+        bool ok = asm_listing("#macro emit(v) {\n"
+                              "    db v\n"
+                              "}\n"
+                              "bits 64\n"
+                              "section .text\n"
+                              "emit(0x42)\n",
+                              LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+        const char *l = list_nth_line(t, 5);
+
+        CHECK(ok);
+        CHECK(l && strncmp(l, "    2  00000000  42", 19) == 0);
+        CHECK(line_ends_with(l, "db 0x42  ; <- #emit (<test>:6)"));
+        sbuf_free(&lst);
+    }
+    {
+        SBuf lst;
+        bool ok = asm_listing("bits 64\n"
+                              "#macro inner(v) {\n"
+                              "    db v\n"
+                              "}\n"
+                              "#macro outer(x) {\n"
+                              "    inner(x)\n"
+                              "}\n"
+                              "section .text\n"
+                              "outer(0x42)\n",
+                              LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+
+        CHECK(ok);
+        CHECK(strstr(t, "db 0x42  ; <- #inner (<test>:6) <- #outer (<test>:9)") != NULL);
+        sbuf_free(&lst);
+    }
+    {
+        SBuf lst;
+        bool ok = asm_listing("bits 64\n"
+                              "#macro m1() {\n"
+                              "    db 1\n"
+                              "}\n"
+                              "#macro m2() {\n"
+                              "    m1()\n"
+                              "}\n"
+                              "#macro m3() {\n"
+                              "    m2()\n"
+                              "}\n"
+                              "#macro m4() {\n"
+                              "    m3()\n"
+                              "}\n"
+                              "#macro m5() {\n"
+                              "    m4()\n"
+                              "}\n"
+                              "#macro m6() {\n"
+                              "    m5()\n"
+                              "}\n"
+                              "#macro m7() {\n"
+                              "    m6()\n"
+                              "}\n"
+                              "#macro m8() {\n"
+                              "    m7()\n"
+                              "}\n"
+                              "#macro m9() {\n"
+                              "    m8()\n"
+                              "}\n"
+                              "m9()\n",
+                              LANG_FMT_BIN, &lst, NULL);
+        const char *t = lst.data ? lst.data : "";
+
+        CHECK(ok);
+        CHECK(strstr(t, "db 1  ; <- #m1 (<test>:6)") != NULL);
+        CHECK(strstr(t, "#m8 (<test>:27) <- ...") != NULL);
+        CHECK(strstr(t, "#m9") == NULL);
+        sbuf_free(&lst);
+    }
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

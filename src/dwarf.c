@@ -236,7 +236,7 @@ static void emit_info(SBuf *b, SBuf *str, DwarfRelocs *rs, const LangObj *obj, i
 }
 
 /* 行表：每条产生字节的语句一条 set_address + advance_line + copy。 */
-static void emit_line(SBuf *b, DwarfRelocs *rs, const LangAsmSpans *spans, const LangSrcMap *srcmap,
+static void emit_line(SBuf *b, DwarfRelocs *rs, const LangAsmSpans *spans, const LangIr *ir,
                       const char *name, uint32_t sym, int text_sec, uint64_t text_size, bool is64,
                       DwarfFlavor flavor) {
     size_t unit_start = b->len;
@@ -267,13 +267,7 @@ static void emit_line(SBuf *b, DwarfRelocs *rs, const LangAsmSpans *spans, const
             if (sp->len == 0 || sp->sec != text_sec) {
                 continue;
             }
-            int src_line = sp->line;
-            if (srcmap) {
-                const LangSrcMark *mk = lang_srcmap_find(srcmap, sp->line);
-                if (mk && mk->src_line > 0) {
-                    src_line = mk->src_line;
-                }
-            }
+            int src_line = (ir && i < ir->n) ? lang_ir_debug_line(ir, i) : sp->line;
             put_u8(b, 0);
             put_uleb(b, (uint64_t)(is64 ? 9 : 5));
             put_u8(b, DW_LNE_SET_ADDRESS);
@@ -340,8 +334,8 @@ static bool commit_section(LangObj *obj, const char *name, const SBuf *data,
     return true;
 }
 
-bool dwarf_emit_elf(LangObj *obj, const LangAsmSpans *spans, const LangSrcMap *srcmap,
-                    const char *name, bool is64) {
+bool dwarf_emit_elf(LangObj *obj, const LangAsmSpans *spans, const LangIr *ir, const char *name,
+                    bool is64) {
     static const DwarfRelocs empty = {0};
     if (!obj || !name) {
         return false;
@@ -365,7 +359,7 @@ bool dwarf_emit_elf(LangObj *obj, const LangAsmSpans *spans, const LangSrcMap *s
 
     emit_abbrev(&abbrev, DF_ELF);
     emit_info(&info, NULL, &ri, obj, sec, name, sym, text_size, is64, DF_ELF);
-    emit_line(&line, &rl, spans, srcmap, name, sym, sec, text_size, is64, DF_ELF);
+    emit_line(&line, &rl, spans, ir, name, sym, sec, text_size, is64, DF_ELF);
     emit_aranges(&aranges, &ra, sym, text_size, is64);
 
     bool ok = commit_section(obj, ".debug_abbrev", &abbrev, &empty) &&
@@ -383,8 +377,8 @@ bool dwarf_emit_elf(LangObj *obj, const LangAsmSpans *spans, const LangSrcMap *s
     return ok;
 }
 
-bool dwarf_emit_macho(LangObj *obj, const LangAsmSpans *spans, const LangSrcMap *srcmap,
-                      const char *name, bool is64) {
+bool dwarf_emit_macho(LangObj *obj, const LangAsmSpans *spans, const LangIr *ir, const char *name,
+                      bool is64) {
     static const DwarfRelocs empty = {0};
     if (!obj || !name) {
         return false;
@@ -407,7 +401,7 @@ bool dwarf_emit_macho(LangObj *obj, const LangAsmSpans *spans, const LangSrcMap 
 
     emit_abbrev(&abbrev, DF_MACHO);
     emit_info(&info, &str, &ri, obj, sec, name, sym, text_size, is64, DF_MACHO);
-    emit_line(&line, &rl, spans, srcmap, name, sym, sec, text_size, is64, DF_MACHO);
+    emit_line(&line, &rl, spans, ir, name, sym, sec, text_size, is64, DF_MACHO);
 
     /* 4 节均不挂重定位：地址字段在 emit 阶段已写死为节内偏移。 */
     bool ok = commit_section(obj, ".debug_abbrev", &abbrev, &empty) &&

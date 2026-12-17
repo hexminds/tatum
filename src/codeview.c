@@ -181,11 +181,10 @@ static bool commit_section(LangObj *obj, const char *name, const SBuf *data, con
     return true;
 }
 
-bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans, const LangSrcMap *srcmap,
-                       const char *name, bool is64) {
+bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans, const LangIr *ir, const char *name,
+                       bool is64) {
     static const CvRelocs empty = {0};
     (void)is64;
-    (void)srcmap;
 
     if (!obj || !name) {
         return false;
@@ -253,13 +252,7 @@ bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans, const LangSrcMap
                 if (sp->len == 0 || sp->sec != text_sec) {
                     continue;
                 }
-                int src_line = sp->line;
-                if (srcmap) {
-                    const LangSrcMark *mk = lang_srcmap_find(srcmap, sp->line);
-                    if (mk && mk->src_line > 0) {
-                        src_line = mk->src_line;
-                    }
-                }
+                int src_line = (ir && i < ir->n) ? lang_ir_debug_line(ir, i) : sp->line;
                 if (!first) {
                     put_u32(&s, (uint32_t)sp->addr); /* 段内地址增量 */
                 }

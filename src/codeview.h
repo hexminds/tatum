@@ -15,8 +15,8 @@
 #include <stdbool.h>
 
 /* 成功返回 true 且 obj 追加 .debug$S / .debug$T；失败不改 obj。
- * spans 可为 NULL。 */
-bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans, const LangSrcMap *srcmap,
-                       const char *name, bool is64);
+ * spans 可为 NULL。ir 提供语句行号解析（`lang_ir_debug_line`，ADR-0242 D4）。 */
+bool codeview_emit_win(LangObj *obj, const LangAsmSpans *spans, const LangIr *ir, const char *name,
+                       bool is64);
 
 #endif /* TATUM_CODEVIEW_H */

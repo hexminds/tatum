@@ -706,6 +706,32 @@ static size_t smap_sources(const LangSrcMap *m, const char **first) {
     return n;
 }
 
+/* ADR-0242 D3: render a native `#macro` expansion chain inner -> outer for
+ * listing rows, capped at 8 rendered levels with a trailing ` <- ...`. */
+#define LST_EXP_CHAIN_MAX 8
+
+static void render_exp_chain(const LangIr *ir, int exp_id, SBuf *out) {
+    int id = exp_id;
+    size_t shown = 0;
+    while (id > 0) {
+        const LangExpNode *n = lang_exp_node(ir, id);
+        if (!n) {
+            break;
+        }
+        if (shown == LST_EXP_CHAIN_MAX) {
+            sbuf_puts(out, " <- ...");
+            break;
+        }
+        if (shown) {
+            sbuf_puts(out, " <- ");
+        }
+        sbuf_printf(out, "#%s (%s:%d)", n->name ? n->name : "?", n->call_file ? n->call_file : "?",
+                    n->call_line);
+        shown++;
+        id = n->parent;
+    }
+}
+
 void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
     const LangSrcMap *smap = &ir->srcmap;
     const char *src0 = NULL;
@@ -822,6 +848,17 @@ void render_listing(const Asm *a, const LangIr *ir, SBuf *out) {
                  * 之后，不参与列对齐——末列追加不影响前面的列。 */
                 if (mk && mk->chain) {
                     sbuf_printf(out, "  ; <- %s", mk->chain);
+                } else if (s->exp_id != 0) {
+                    /* ADR-0242 D3: native expansion chain when no `%line`
+                     * chain exists (or the mark has no chain to fall back on). */
+                    SBuf chain;
+                    sbuf_init(&chain);
+                    render_exp_chain(ir, s->exp_id, &chain);
+                    if (chain.len > 0) {
+                        sbuf_puts(out, "  ; <- ");
+                        sbuf_putn(out, chain.data, chain.len);
+                    }
+                    sbuf_free(&chain);
                 }
             }
             sbuf_putc(out, '\n');

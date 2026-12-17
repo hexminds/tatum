@@ -88,8 +88,9 @@ typedef struct {
     const LangStmt *def;
     LocalDecl *locals;
     size_t n_locals;
-    Scope *home_scope; /* defining file's top scope (ADR-0241 D3.3) */
-    ImportMod *owner;  /* imported module, NULL for the primary input */
+    const char *def_file; /* defining file (ADR-0242 D1), interned in LangPool */
+    Scope *home_scope;    /* defining file's top scope (ADR-0241 D3.3) */
+    ImportMod *owner;     /* imported module, NULL for the primary input */
 } MacroDef;
 
 typedef struct MacroDefNode {
@@ -170,6 +171,7 @@ typedef struct {
     int max_include;
     int loop_depth;
     unsigned long serial;
+    int exp_cur; /* ADR-0242 D1: innermost active LangExpNode id (0 = none) */
 } Exec;
 
 typedef enum { CTRL_NORMAL, CTRL_BREAK, CTRL_CONTINUE, CTRL_RETURN } Ctrl;

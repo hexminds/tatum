@@ -1,8 +1,8 @@
 ---
 title: "Lang `#macro` expansion-chain pool and traceback propagation into asm diagnostics, listings, and debug line tables (L2)"
 adr_id: ADR-0242
-version: 0.1
-status: Proposed
+version: 0.2
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
 category: decision
@@ -11,7 +11,7 @@ source_of_truth: true
 
 # ADR-0242 Lang `#macro` expansion-chain pool and traceback propagation into asm diagnostics, listings, and debug line tables (L2)
 
-- **Status**: Proposed (awaiting user approval before the P27-M2 task card is created)
+- **Status**: Accepted (2026-12-17, approved by user; TC-386 implements P27-M2)
 - **Date**: 2026-12-17
 - **Scope**: `--frontend=lang` only (`src/lang_ir.{h,c}`, `src/lang_exec_internal.h`, `src/lang_exec.c`, `src/lang_exec_macro.c`, `src/lang_asm.c`, `src/lang_asm_output.c`, `src/dwarf.c`, `src/codeview.c`, `src/lang_run.c`, tests). Does not change `--frontend=asm`/`--frontend=preproc` behaviour, `--emit-asm`, CLI options, diagnostic code allocation, or generated object bytes (except `-g` line numbers for `lang` macro-expanded statements).
 - **Related**: `docs/plan/roadmap.md` §17 P27-M2, ADR-0063 / ADR-0064 / ADR-0106 (`%line` source positions and expansion chains), ADR-0098 (`PP105` definition-site note), ADR-0095 (single source-position criterion), ADR-0037 / ADR-0038 / ADR-0039 (text pool, slice aliasing, error recovery), ADR-0070 / ADR-0071 (two listing kinds and assemble pipeline), ADR-0099 / ADR-0101 (`-g` DWARF/CodeView line tables), ADR-0241 (`#include` / `#import` file attribution).

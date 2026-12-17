@@ -171,9 +171,15 @@ static bool exec_raw(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
          * 模块时子模块在 lang_exec 结束即释放，同样必须深拷贝记号数组。 */
         free(out);
         lang_ir_push_slice_at(ex->ir, ex->file, v, n, s->line, s->col);
+        if (on > 0 && ex->exp_cur > 0) {
+            lang_ir_set_exp(ex->ir, ex->exp_cur);
+        }
         return true;
     }
     lang_ir_push_at(ex->ir, ex->file, out, on, s->line, s->col);
+    if (on > 0 && ex->exp_cur > 0) {
+        lang_ir_set_exp(ex->ir, ex->exp_cur);
+    }
     return true;
 }
 

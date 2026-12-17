@@ -21,7 +21,25 @@ typedef struct {
     int line;
     int col;
     bool owned; /* true = 数组归本语句；false = 别名 AST 切片（ADR-0038） */
+    int exp_id; /* ADR-0242: 1-based `#macro` invocation node; 0 = not expanded */
 } LangIrStmt;
+
+/* ADR-0242 D1: one node per native `lang` `#macro` invocation. Strings are
+ * interned in LangPool and borrowed; `parent` is the enclosing node id
+ * (0 = top level); `exp_id` indexes `v[id - 1]`. */
+typedef struct {
+    const char *name;
+    const char *call_file;
+    int call_line, call_col;
+    const char *def_file;
+    int def_line, def_col;
+    int parent;
+} LangExpNode;
+
+typedef struct {
+    LangExpNode *v;
+    size_t n, cap;
+} LangExpPool;
 
 /* 源位置标记（ADR-0063）：preproc 的 `%line <行> "<文件>" ["<宏名>"]` 在
  * `pp_line` 这一行声明「此后语句在源里的位置」。`macro` 为 NULL 表示不在
@@ -75,10 +93,37 @@ typedef struct {
     LangSrcMap srcmap; /* 位置标记（ADR-0063 D4）；空表示输入没带标记 */
     const char **deps; /* resolved #include/#import paths (ADR-0241 D2), interned in LangPool */
     size_t n_deps, cap_deps;
+    LangExpPool exp_pool; /* ADR-0242 D1: native `#macro` expansion-chain nodes */
 } LangIr;
 
 void lang_ir_init(LangIr *ir);
 void lang_ir_free(LangIr *ir);
+
+/* ADR-0242 D1: append an expansion-chain node, returning its 1-based id
+ * (0 only when ir is NULL). Strings must already be interned in LangPool;
+ * the node array is owned by LangIr and freed in lang_ir_free. */
+int lang_exp_push(LangIr *ir, const LangExpNode *node);
+
+/* Resolve an exp_id to its pool node, or NULL when out of range. */
+const LangExpNode *lang_exp_node(const LangIr *ir, int exp_id);
+
+/* ADR-0242 D2: thread-local active node bound by the assembler per statement;
+ * lang_exp_trace() emits EX015 (inner->outer call sites) followed by PP105
+ * (outer->inner definition sites) with the diagnostic remap hook detached. */
+void lang_exp_set_active(const LangIr *ir, int exp_id);
+void lang_exp_trace(void);
+
+/* True when the currently active `%line` mark already carries macro metadata
+ * (in_macro, chain, or non-empty defs); callers then prefer it over the pool. */
+bool lang_srcmap_active_has_macro(void);
+
+/* ADR-0242 D4: single debug line resolver for statement `stmt_index`:
+ * matching `%line` src_line > 0, else outermost call line for macro-expanded
+ * statements, else the statement's own line. */
+int lang_ir_debug_line(const LangIr *ir, size_t stmt_index);
+
+/* Stamp the most recently appended statement with an expansion node id. */
+void lang_ir_set_exp(LangIr *ir, int exp_id);
 
 /* 位置标记表（只在带 `%line` 的输入上非空）。 */
 void lang_srcmap_push(LangSrcMap *m, int pp_line, int src_line, const char *file, const char *chain,

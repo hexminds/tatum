@@ -661,7 +661,10 @@ static bool asm_pass(Asm *a, const LangIr *ir) {
         }
         a->cur_index = i;
         a->file = ir->v[i].file ? ir->v[i].file : primary_file;
-        if (!asm_stmt(a, &ir->v[i])) {
+        lang_exp_set_active(ir, ir->v[i].exp_id);
+        bool stmt_ok = asm_stmt(a, &ir->v[i]);
+        lang_exp_set_active(NULL, 0);
+        if (!stmt_ok) {
             if (a->failed_stmt) {
                 a->failed_stmt[i] = true;
             }
@@ -688,6 +691,7 @@ static bool asm_pass(Asm *a, const LangIr *ir) {
     a->masm_frame.n_uses = 0;
     a->n_masm_hll = 0;
     a->masm_hll_id = 0;
+    lang_exp_set_active(NULL, 0);
     return true;
 }
 
@@ -735,7 +739,7 @@ bool expr_refs_extern(const Asm *a, const LangExpr *e) {
 /* 判定分支位移：逐个检查 short 分支的目标是否落在 rel8 内，放不下就升级
  * 布局（单调增长，保证收敛）：cpu 有 386 时升级为近分支（1），没有时升级
  * 为展开（2，短跳 + jmp rel16）。*changed 表示本轮是否新增了非短分支。 */
-static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
+static bool relax_check_branches(Asm *a, const LangIr *ir, int *branch_near, bool *changed) {
     bool ok = true;
 
     *changed = false;
@@ -755,7 +759,11 @@ static bool relax_check_branches(Asm *a, int *branch_near, bool *changed) {
         }
         a->cur_override = (int64_t)(a->org_base + a->secs[rec->sec].file_off + rec->off);
         int64_t target;
-        if (!asm_eval(a, rec->target, &target, REF_ACC_ADDR)) {
+        bool bound = ir && rec->stmt < ir->n;
+        lang_exp_set_active(ir, bound ? ir->v[rec->stmt].exp_id : 0);
+        bool eval_ok = asm_eval(a, rec->target, &target, REF_ACC_ADDR);
+        lang_exp_set_active(NULL, 0);
+        if (!eval_ok) {
             /* 恢复（ADR-0039 D5）：累计而不是首错返回，让同一轮里的
              * 多个未定义分支目标一次报全。 */
             ok = false;
@@ -835,7 +843,7 @@ static bool relax_step(const char *file, LangPool *pool, const LangIr *ir, int *
      * 分支；两者都写 branch_near，相位槽用 3 与默认的 0/1/2 区分。 */
     asm86_phase_check(out, branch_near, changed);
     bool rel_changed = false;
-    if (!relax_check_branches(out, branch_near, &rel_changed)) {
+    if (!relax_check_branches(out, ir, branch_near, &rel_changed)) {
         return false;
     }
     *changed = *changed || rel_changed;
@@ -969,6 +977,7 @@ bool lang_asm_assemble(const char *file, LangIr *ir, const LangAsmOptions *opt, 
      * `loop`/`jcxz` 一族不走本表，两者都不受影响（实测见 ADR-0094 §2.4）。 */
     bool ssvs = opt && opt->macho_subsections_via_symbols != 0;
     /* MASM 匿名标号在进入两趟之前改写一次（ADR-0231 D5、TC-327）。 */
+    lang_exp_set_active(NULL, 0);
     if (opt && opt->masm && !masm_rewrite_anon(file, ir, pool)) {
         return false;
     }
@@ -1191,5 +1200,6 @@ bool lang_asm_assemble(const char *file, LangIr *ir, const LangAsmOptions *opt, 
     if (diag_error_count() > errs0) {
         ok = false;
     }
+    lang_exp_set_active(NULL, 0);
     return ok;
 }

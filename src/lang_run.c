@@ -21,6 +21,7 @@
 static void lang_trace_clear(void) {
     diag_set_trace(NULL, NULL);
     lang_srcmap_set_active(NULL);
+    lang_exp_set_active(NULL, 0);
 }
 
 /* 诊断位置重映射（ADR-0095 D1/D4）：中间流每个输出行前都有一行 `%line`，
@@ -47,10 +48,14 @@ static void lang_diag_remap(void *user, const char **file, int *line, int *col) 
 }
 
 /* ADR-0098：pp 写出的 `#def` 三元组在这里变成用户可见的 PP105。
- * defs 是 inner→outer 存的，打印按 NASM 的 outer→inner 逆序。 */
+ * defs 是 inner→outer 存的，打印按 NASM 的 outer→inner 逆序。
+ * ADR-0242 D2：未带 `%line` 宏元数据时改由原生展开链池产出 EX015/PP105。 */
 static void lang_macro_defs_trace(void *user) {
     (void)user;
     lang_srdefs_trace();
+    if (!lang_srcmap_active_has_macro()) {
+        lang_exp_trace();
+    }
 }
 
 /* ADR-0097 D1：`LX…` 在 lex 内发出，正式位置表要等 lex 结束才建。带
@@ -170,6 +175,7 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output, const 
     diag_reset();
     diag_set_trace(lang_macro_defs_trace, NULL);
     lang_srcmap_set_active(NULL);
+    lang_exp_set_active(NULL, 0);
 
     if (opt && opt->emit_dependencies && (opt->emit_asm || opt->dump_tokens || opt->list_file)) {
         lang_trace_clear();
@@ -374,15 +380,15 @@ int lang_run_stream(FILE *in, const char *input_name, const char *output, const 
             switch (aopt.format) {
             case LANG_FMT_ELF32:
             case LANG_FMT_ELF64:
-                ok = dwarf_emit_elf(&obj, &spans, &ir.srcmap, name, dbg64);
+                ok = dwarf_emit_elf(&obj, &spans, &ir, name, dbg64);
                 break;
             case LANG_FMT_MACHO32:
             case LANG_FMT_MACHO64:
-                ok = dwarf_emit_macho(&obj, &spans, &ir.srcmap, name, dbg64);
+                ok = dwarf_emit_macho(&obj, &spans, &ir, name, dbg64);
                 break;
             case LANG_FMT_WIN32:
             case LANG_FMT_WIN64:
-                ok = codeview_emit_win(&obj, &spans, &ir.srcmap, name, dbg64);
+                ok = codeview_emit_win(&obj, &spans, &ir, name, dbg64);
                 break;
             default:
                 break;
@@ -466,6 +472,7 @@ bool lang_run_image(const char *name, const char *src, LangRunImage *img) {
     diag_reset();
     diag_set_trace(lang_macro_defs_trace, NULL);
     lang_srcmap_set_active(NULL);
+    lang_exp_set_active(NULL, 0);
 
     LangPool *pool = lang_pool_new();
 

@@ -118,6 +118,122 @@ static void exec_fail_n(const char *src, int n) {
     sbuf_free(&out);
 }
 
+/* 执行源码并保留 IR/AST 供 ADR-0242 展开链池断言使用（调用方释放）。 */
+static bool exec_pool_ir(const char *src, LangModule *mod, LangIr *ir) {
+    LangLexOptions lex_opt;
+    LangTokVec     tv;
+    TatumOptions   opt;
+
+    memset(&opt, 0, sizeof opt);
+    lang_lex_options_init(&lex_opt);
+    lang_tokvec_init(&tv);
+    diag_reset();
+    if (!lang_lex("<test>", src, &lex_opt, g_pool, &tv)) {
+        lang_tokvec_free(&tv);
+        return false;
+    }
+    if (!lang_parse("<test>", &tv, mod)) {
+        lang_tokvec_free(&tv);
+        return false;
+    }
+    lang_tokvec_free(&tv);
+    lang_ir_init(ir);
+    return lang_exec("<test>", mod, &opt, g_pool, ir);
+}
+
+/* ADR-0242 D1 / TC-386: 原生 #macro 调用记录结构化展开链池，
+ * 嵌套语句共享最内层节点并通过 parent 还原外层调用。 */
+static void run_expansion_pool_tests(void) {
+    {
+        LangModule mod;
+        LangIr     ir;
+        const char *src = "#macro inner(v) {\n" /* 1 */
+                          "    db v\n"          /* 2 */
+                          "}\n"                 /* 3 */
+                          "#macro outer(x) {\n" /* 4 */
+                          "    inner(x)\n"      /* 5 */
+                          "}\n"                 /* 6 */
+                          "outer(0x42)\n";      /* 7 */
+        bool ok = exec_pool_ir(src, &mod, &ir);
+
+        CHECK(ok);
+        if (ok) {
+            CHECK(ir.n == 1);
+            CHECK(ir.exp_pool.n == 2);
+            if (ir.n == 1 && ir.exp_pool.n == 2) {
+                const LangIrStmt *s = &ir.v[0];
+                CHECK(s->exp_id > 0 && (size_t)s->exp_id <= ir.exp_pool.n);
+                if (s->exp_id > 0 && (size_t)s->exp_id <= ir.exp_pool.n) {
+                    const LangExpNode *in = &ir.exp_pool.v[s->exp_id - 1];
+                    CHECK(in->name && strcmp(in->name, "inner") == 0);
+                    CHECK(in->call_file && strcmp(in->call_file, "<test>") == 0);
+                    CHECK(in->call_line == 5 && in->call_col == 5);
+                    CHECK(in->def_file && strcmp(in->def_file, "<test>") == 0);
+                    CHECK(in->def_line == 1 && in->def_col == 2);
+                    CHECK(in->parent > 0 && (size_t)in->parent <= ir.exp_pool.n);
+                    if (in->parent > 0 && (size_t)in->parent <= ir.exp_pool.n) {
+                        const LangExpNode *out = &ir.exp_pool.v[in->parent - 1];
+                        CHECK(out->name && strcmp(out->name, "outer") == 0);
+                        CHECK(out->call_line == 7 && out->call_col == 1);
+                        CHECK(out->def_line == 4 && out->def_col == 2);
+                        CHECK(out->parent == 0);
+                    }
+                }
+            }
+            lang_ir_free(&ir);
+            lang_module_free(&mod);
+        }
+    }
+    {
+        LangModule mod;
+        LangIr     ir;
+        const char *src = "#macro emit(v) {\n" /* 1 */
+                          "    db v\n"          /* 2 */
+                          "}\n"                 /* 3 */
+                          "emit(1)\n"           /* 4 */
+                          "emit(2)\n";          /* 5 */
+        bool ok = exec_pool_ir(src, &mod, &ir);
+
+        CHECK(ok);
+        if (ok) {
+            CHECK(ir.n == 2);
+            CHECK(ir.exp_pool.n == 2);
+            if (ir.n == 2 && ir.exp_pool.n == 2) {
+                int id0 = ir.v[0].exp_id;
+                int id1 = ir.v[1].exp_id;
+                CHECK(id0 > 0 && id1 > 0 && id0 != id1);
+                if (id0 > 0 && id1 > 0 && (size_t)id0 <= ir.exp_pool.n &&
+                    (size_t)id1 <= ir.exp_pool.n) {
+                    CHECK(ir.exp_pool.v[id0 - 1].call_line == 4);
+                    CHECK(ir.exp_pool.v[id1 - 1].call_line == 5);
+                }
+            }
+            lang_ir_free(&ir);
+            lang_module_free(&mod);
+        }
+    }
+    {
+        /* #expr 调用不产出 IR 语句，也不进展开链池。 */
+        LangModule mod;
+        LangIr     ir;
+        const char *src = "#expr twice(v: value) = v * 2\n"
+                          "#const x = twice(3)\n"
+                          "db x\n";
+        bool ok = exec_pool_ir(src, &mod, &ir);
+
+        CHECK(ok);
+        if (ok) {
+            CHECK(ir.n == 1);
+            CHECK(ir.exp_pool.n == 0);
+            if (ir.n == 1) {
+                CHECK(ir.v[0].exp_id == 0);
+            }
+            lang_ir_free(&ir);
+            lang_module_free(&mod);
+        }
+    }
+}
+
 static void run_tests(void) {
     TatumOptions opt;
 
@@ -531,6 +647,9 @@ static void run_tests(void) {
     /* #include error paths (ADR-0241 D1 / TC-384) */
     exec_fail("#include \"\"\n");
     exec_fail("#include \"definitely_missing_tc384.tasm\"\n");
+
+    /* ADR-0242 D1 / TC-386 expansion-chain pool */
+    run_expansion_pool_tests();
 
     diag_reset();
     lang_pool_free(g_pool);
