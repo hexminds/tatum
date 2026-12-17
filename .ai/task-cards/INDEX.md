@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 389 张：Confirmed 208、Done 123、Completed 57、Complete 1。
+> 收录 390 张：Confirmed 208、Done 123、Completed 57、Complete 1、Draft 1。
 
 ## By Status
 
@@ -414,3 +414,9 @@
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
 | TC-216 | P20 第三十七批：Intel Key Locker（kl/aeskle/widekl） | L2 | 2026-12-01 | [TC-216-keylocker.md](TC-216-keylocker.md) |
+
+### Draft（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-391 | P28-M2 — linker-synthesized boundary symbols in static ELF and PE output | L2 | 2026-12-17 | [TC-391-p28-m2-linker-boundary-symbols.md](TC-391-p28-m2-linker-boundary-symbols.md) |
