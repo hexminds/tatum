@@ -377,6 +377,9 @@ static void usage(void) {
            "  --dynamic-linker <path>   ELF interpreter\n"
            "                            default /lib64/ld-linux-x86-64.so.2 (64-bit)\n"
            "                            /lib/ld-linux.so.2 (32-bit)\n"
+           "  --oformat <fmt>           output format; only 'binary' (flat raw image)\n"
+           "  --section-first <name>    place section first, keep its name (repeatable,\n"
+           "                            binary output only)\n"
            "  -h, --help                show this help\n"
            "  --version                 show version\n");
 }
@@ -397,12 +400,12 @@ int main(int argc, char **argv) {
     Diag *prev = diag_bind(&d);
 
     static const OptSpec specs[] = {
-        {"output", 'o', true},  {"entry", 'e', true},        {"library", 'l', true},
-        {"libpath", 'L', true}, {"subsystem", 0, true},      {"image-base", 0, true},
-        {"lma-base", 0, true},  {"dynamic-linker", 0, true}, {"help", 'h', false},
-        {"version", 0, false},
+        {"output", 'o', true},      {"entry", 'e', true},        {"library", 'l', true},
+        {"libpath", 'L', true},     {"subsystem", 0, true},      {"image-base", 0, true},
+        {"lma-base", 0, true},      {"dynamic-linker", 0, true}, {"oformat", 0, true},
+        {"section-first", 0, true}, {"help", 'h', false},        {"version", 0, false},
     };
-    StrList inputs = {0}, libs = {0}, paths = {0};
+    StrList inputs = {0}, libs = {0}, paths = {0}, section_first = {0};
     const char *output = NULL;
     const char *entry = NULL;
     uint64_t image_base = 0x140000000ull;
@@ -413,6 +416,7 @@ int main(int argc, char **argv) {
     bool subsystem_given = false;
     const char *dynamic_linker = "/lib64/ld-linux-x86-64.so.2";
     bool dynamic_linker_given = false;
+    bool binary_output = false;
     bool usage_error = false;
 
     OptParser p;
@@ -485,6 +489,15 @@ int main(int argc, char **argv) {
         } else if (strcmp(name, "dynamic-linker") == 0) {
             dynamic_linker = r.arg;
             dynamic_linker_given = true;
+        } else if (strcmp(name, "oformat") == 0) {
+            if (strcmp(r.arg, "binary") != 0) {
+                diag_error_c("LK009", "tatum-link", 0, "unknown output format '%s'", r.arg);
+                usage_error = true;
+                break;
+            }
+            binary_output = true;
+        } else if (strcmp(name, "section-first") == 0) {
+            strlist_add(&section_first, r.arg);
         }
     }
 
@@ -492,7 +505,7 @@ int main(int argc, char **argv) {
         if (!output) {
             diag_error_c("LK009", "tatum-link", 0, "missing -o output");
             usage_error = true;
-        } else if (!entry) {
+        } else if (!entry && !binary_output) {
             diag_error_c("LK009", "tatum-link", 0, "missing -e entry symbol");
             usage_error = true;
         } else if (inputs.n == 0) {
@@ -556,8 +569,43 @@ int main(int argc, char **argv) {
                 rc = 2;
             }
         }
+        if (!mixed && !usage_error && !binary_output && section_first.n > 0) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "--section-first is only valid for --oformat=binary");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && !usage_error && binary_output && (fmt == FMT_MACHO || fmt == FMT_OMF)) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "--oformat=binary accepts only ELF and COFF objects");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && !usage_error && binary_output && libs.n > 0) {
+            diag_error_c("LK009", "tatum-link", 0, "--oformat=binary does not accept -l libraries");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && !usage_error && binary_output && dynamic_linker_given) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "--oformat=binary does not accept --dynamic-linker");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && !usage_error && binary_output && subsystem_given) {
+            diag_error_c("LK009", "tatum-link", 0, "--oformat=binary does not accept --subsystem");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && !usage_error && binary_output && lma_base_given) {
+            diag_error_c("LK009", "tatum-link", 0, "--oformat=binary does not accept --lma-base");
+            usage_error = true;
+            rc = 2;
+        }
         if (!mixed && !usage_error && !image_base_given) {
-            if (fmt == FMT_COFF) {
+            if (binary_output) {
+                image_base = 0;
+            } else if (fmt == FMT_COFF) {
                 image_base = bits == 32 ? 0x400000 : 0x140000000ull;
             } else if (fmt == FMT_ELF) {
                 image_base = bits == 32 ? 0x08048000 : 0x400000;
@@ -567,16 +615,18 @@ int main(int argc, char **argv) {
                 image_base = bits == 32 ? 0x1000 : 0x100000000ull;
             }
         }
-        if (!mixed && !usage_error && fmt == FMT_ELF && bits == 32 && !dynamic_linker_given) {
+        if (!mixed && !usage_error && !binary_output && fmt == FMT_ELF && bits == 32 &&
+            !dynamic_linker_given) {
             dynamic_linker = "/lib/ld-linux.so.2";
         }
-        if (!mixed && !usage_error && (fmt == FMT_COFF || fmt == FMT_OMF) && bits == 32 &&
-            image_base > 0xFFFFFFFFull) {
+        if (!mixed && !usage_error && !binary_output && (fmt == FMT_COFF || fmt == FMT_OMF) &&
+            bits == 32 && image_base > 0xFFFFFFFFull) {
             diag_error_c("LK009", "tatum-link", 0, "PE32 image base must fit in 32 bits");
             usage_error = true;
             rc = 2;
         }
-        if (!mixed && !usage_error && fmt == FMT_ELF && (image_base & 0xFFF) != 0) {
+        if (!mixed && !usage_error && !binary_output && fmt == FMT_ELF &&
+            (image_base & 0xFFF) != 0) {
             diag_error_c("LK009", "tatum-link", 0, "ELF image base must be 4 KiB aligned");
             usage_error = true;
             rc = 2;
@@ -596,8 +646,47 @@ int main(int argc, char **argv) {
             img.lma_base = lma_base;
             img.has_lma = true;
         }
+        if (binary_output && section_first.n > 0) {
+            img.n_section_first = section_first.n;
+            img.section_first = (char **)tatum_xmalloc(section_first.n * sizeof *img.section_first);
+            for (size_t i = 0; i < section_first.n; i++) {
+                img.section_first[i] = str_dup(section_first.items[i]);
+            }
+        }
         bool ok = true;
-        if (fmt == FMT_OMF && bits == 32) {
+        if (binary_output && fmt == FMT_ELF) {
+            for (size_t i = 0; ok && i < inputs.n; i++) {
+                ok = link_elf_load_file(inputs.items[i], &img);
+            }
+            if (ok) {
+                ok = link_elf_imports_resolve(&img, NULL, 0);
+            }
+            if (ok) {
+                ok = link_bin_layout(&img, entry);
+            }
+            if (ok) {
+                ok = link_elf_relocs_apply(&img);
+            }
+            if (ok) {
+                ok = link_bin_write_file(&img, output);
+            }
+        } else if (binary_output) {
+            for (size_t i = 0; ok && i < inputs.n; i++) {
+                ok = link_coff_load_file(inputs.items[i], &img);
+            }
+            if (ok) {
+                ok = link_imports_resolve(&img, NULL, 0);
+            }
+            if (ok) {
+                ok = link_bin_layout(&img, entry);
+            }
+            if (ok) {
+                ok = link_relocs_apply(&img);
+            }
+            if (ok) {
+                ok = link_bin_write_file(&img, output);
+            }
+        } else if (fmt == FMT_OMF && bits == 32) {
             for (size_t i = 0; ok && i < inputs.n; i++) {
                 ok = link_omf_load_file(inputs.items[i], &img);
             }
@@ -901,6 +990,7 @@ int main(int argc, char **argv) {
     strlist_free(&inputs);
     strlist_free(&libs);
     strlist_free(&paths);
+    strlist_free(&section_first);
     if (rc == 0 && diag_error_count() > 0) {
         rc = 1;
     }

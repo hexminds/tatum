@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.187
+version: 0.188
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -40,7 +40,7 @@ language behavior is governed by design documents such as `../syntax-v0.1.md`.
 | P25 | `matum` self-hosting hardening & MASM/Win64 gap closure (M1–M3): downstream regression + site deploy, MASM x64 system/kernel instruction & directive audit, multi-module `.lib`/SEH stress coverage | Complete (`TC-379`, `TC-380`, `TC-381`) |
 | P26 | Bare-metal ELF kernel linking (M1–M2): overflow-safe base/LMA checks, `--lma-base` VMA/LMA split, light linker script (outlook) | M1 complete (`TC-382`); M2 not started |
 | P27 | Modern `lang` frontend completion (M1a–M5): `#include` + `-M`, `#import` + `::` namespaces, `LangIrStmt` macro expansion chains, `reg`/`mem`/`imm` operand categories, optional `#ident`, and single-definition tables + in-memory pipeline | M1a–M3, M5 complete (`TC-384`, `TC-385` / `ADR-0241`; `TC-386` / `ADR-0242`; `TC-387` / `ADR-0243`; `TC-388`); M4 closed by `ADR-0244` (not included) |
-| P28 | OS kernel & Ring-3 Shell toolchain enablement (M1–M5, details in [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)): `sysretq`/64-bit context insns, linker boundary symbols, `--oformat=binary` & light section order, ELF64 `.symtab`/DWARF passthrough, ELF64 `.a` archives | M1 complete (`TC-390`); M2–M5 not started |
+| P28 | OS kernel & Ring-3 Shell toolchain enablement (M1–M5, details in [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)): `sysretq`/64-bit context insns, linker boundary symbols, `--oformat=binary` & light section order, ELF64 `.symtab`/DWARF passthrough, ELF64 `.a` archives | M1–M3 complete (`TC-390`, `TC-391`, `TC-392`); M4–M5 not started |
 
 ## 2. Completed Phase (P8)
 
@@ -1157,6 +1157,6 @@ with no schedule promised, each needing its own design document before it starts
 | --- | --- | :---: | --- |
 | **M1** | 64-bit OS privileged instruction fill: `sysretq` (`FIXED.m64.480F07`) + audit of 64-bit FPU/XSAVE forms (`fxsave64`/`fxrstor64`/`xsave64`/`xrstor64`) | L1 | **Complete** (`TC-390`): `sysretq` registered as `48 0F 07` (64-bit only), all eight FPU/XSAVE 64-bit rows audited, `xrstor64` test gap closed |
 | **M2** | `tatum-link` linker-synthesized boundary symbols (`__image_start`, `__text_*`, `__rodata_*`, `__data_*`, `__bss_*`, `_end`, `__kernel_end`) with `PROVIDE` override semantics | L2 (ADR required) | **Complete** (`TC-391` / ADR-0245): resolved after layout for static ELF and COFF→PE; user definition wins; zero-length ranges; no CLI, no new code |
-| **M3** | `tatum-link` flat binary output (`--oformat=binary`) & light section ordering (`--section-first`, `--keep-section`), closing P26-M2 / ADR-0240 §5 | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M3) |
+| **M3** | `tatum-link` flat binary output (`--oformat=binary`) & light section ordering (`--section-first`; `--keep-section` deferred per ADR-0246 D5), closing P26-M2 / ADR-0240 §5 | L2 (ADR required) | **Complete** (`TC-392` / ADR-0246): `--oformat=binary` for static ELF64/ELF32 & COFF64/COFF32 lays out `.text`→`.rodata`/`.rdata`→`.data`→`.bss` from `--image-base` (default 0), omits `.bss` bytes, resolves ADR-0245 boundary symbols, and rejects `-l`/`--dynamic-linker`/Mach-O/OMF/`--subsystem`/`--lma-base` with LK009; `--section-first` forces a named section (e.g. `.multiboot`) to file offset 0 |
 | **M4** | `tatum-link` ELF64 `.symtab`/`.strtab` emission and DWARF `.debug_*` passthrough/relocation for QEMU + GDB source-level kernel debugging | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M4) |
 | **M5** | ELF64 `.a` static archives in `tatum-ar` (`ar_elf.c`) and on-demand member pulling in `tatum-link` (`libuser.a` for Ring-3 Shell & user apps) | L2 (ADR required) | **Not started** (`p28-os-kernel-toolchain.md` §3 M5) |

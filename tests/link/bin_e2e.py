@@ -1,0 +1,171 @@
+#!/usr/bin/env python
+"""tatum-link 平二进制输出端到端测试（TC-392 / ADR-0246）。
+
+所有宿主做结构/字节 Golden，不涉及宿主运行：用 tatum -f elf64 现场汇编夹具，
+tatum-link --oformat=binary 链接为平镜像，逐字节核对 .text/.rodata/.data 的
+布局顺序、对齐填充、绝对重定位回填与 .bss 省略；再以 --section-first .multiboot
+把 Multiboot2 magic 顶到文件偏移 0；最后核对 --oformat=binary 的负例门禁
+（-l/--dynamic-linker/--subsystem/--lma-base/Mach-O/OMF 以 LK009 退出码 2，
+缺失的 --section-first 节以 LK009 退出码 1）。
+"""
+
+import argparse
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SKIP = 77
+
+
+def le64(v):
+    return struct.pack("<Q", v)
+
+
+def run(cmd):
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tatum", required=True)
+    ap.add_argument("--link", required=True)
+    args = ap.parse_args()
+
+    if not Path(args.tatum).is_file() or not Path(args.link).is_file():
+        print("bin_e2e: 缺少 tatum 或 tatum-link，跳过")
+        return SKIP
+
+    with tempfile.TemporaryDirectory(prefix="tatum-link-bin-") as tmp:
+        tmp = Path(tmp)
+
+        def asm(name, text):
+            path = tmp / name
+            path.write_text(text, encoding="utf-8")
+            obj = tmp / (name + ".o")
+            p = run([args.tatum, "-f", "elf64", "-o", str(obj), str(path)])
+            assert p.returncode == 0, "汇编 %s 失败\n%s\n%s" % (name, p.stdout, p.stderr)
+            return obj
+
+        def link(out, *extra, objs):
+            cmd = [args.link, "--oformat=binary", "-o", str(out), *extra]
+            cmd += [str(o) for o in objs]
+            return run(cmd)
+
+        # 两个模块：a.o 只有 .text；b.o 有 .rodata/.data/.bss 且以绝对地址
+        # 引用 _start（跨模块重定位）。合并后布局应为
+        #   .text(1B) @0 → pad 7 → .rodata(3B) @8 → pad 5 → .data(8B) @16
+        # 其中 .data 回填 image_base + rva(_start)=0；.bss(16B) 只占内存。
+        a = asm("a.asm", "bits 64\nsection .text\nglobal _start\n_start:\n    ret\n")
+        b = asm(
+            "b.asm",
+            "bits 64\nextern _start\n"
+            "section .rodata\nconst: db 0xAA, 0xBB, 0xCC\n"
+            "section .data\nptr: dq _start\n"
+            "section .bss\nbuf: resb 16\n",
+        )
+
+        # 低半核 0x100000：绝对地址回填为 0x100000。
+        lo = tmp / "lo.bin"
+        p = link(lo, "--image-base", "0x100000", objs=[a, b])
+        assert p.returncode == 0, "低半核链接失败\n%s\n%s" % (p.stdout, p.stderr)
+        data = lo.read_bytes()
+        want = (b"\xC3" + b"\x00" * 7 + b"\xAA\xBB\xCC" + b"\x00" * 5
+                + le64(0x100000))
+        assert data == want, "低半核镜像不符：%s" % data.hex()
+        # .bss 不写文件：镜像长度止于 .data 结尾（24），不含 16B 的 .bss。
+        assert len(data) == 24, "镜像应不含 .bss 字节，实际 %d" % len(data)
+
+        # 高半核 0xFFFFFFFF80100000：布局不变，仅 .data 绝对地址不同。
+        hi = tmp / "hi.bin"
+        p = link(hi, "--image-base", "0xFFFFFFFF80100000", objs=[a, b])
+        assert p.returncode == 0, "高半核链接失败\n%s\n%s" % (p.stdout, p.stderr)
+        hdata = hi.read_bytes()
+        hwant = (b"\xC3" + b"\x00" * 7 + b"\xAA\xBB\xCC" + b"\x00" * 5
+                 + le64(0xFFFFFFFF80100000))
+        assert hdata == hwant, "高半核镜像不符：%s" % hdata.hex()
+
+        # 可复现：同一输入两次链接逐字节一致。
+        lo2 = tmp / "lo2.bin"
+        p = link(lo2, "--image-base", "0x100000", objs=[a, b])
+        assert p.returncode == 0
+        assert lo.read_bytes() == lo2.read_bytes(), "两次链接产物不一致"
+
+        # --section-first .multiboot：magic 0xE85250D6 位于文件偏移 0。
+        # 布局：.multiboot(4B) @0 → pad 12（.text 对齐 16）→ .text(1B) @16
+        # → pad 7 → .data(8B) @24，其中 .data 回填 _end = image_base+32。
+        mb = asm(
+            "mb.asm",
+            "bits 64\nextern _end\n"
+            "section .multiboot\nmb_magic: dd 0xE85250D6\n"
+            "section .text\nglobal _start\n_start:\n    ret\n"
+            "section .data\npend: dq _end\n",
+        )
+        mbin = tmp / "mb.bin"
+        p = link(mbin, "--image-base", "0x100000", "--section-first",
+                 ".multiboot", objs=[mb])
+        assert p.returncode == 0, "section-first 链接失败\n%s\n%s" % (p.stdout, p.stderr)
+        mdata = mbin.read_bytes()
+        assert mdata[:4] == b"\xD6\x50\x52\xE8", \
+            "Multiboot2 magic 应在偏移 0：%s" % mdata[:4].hex()
+        mwant = (b"\xD6\x50\x52\xE8" + b"\x00" * 12 + b"\xC3" + b"\x00" * 7
+                 + le64(0x100020))
+        assert mdata == mwant, "section-first 镜像不符：%s" % mdata.hex()
+        assert len(mdata) == 32, "section-first 镜像长度应为 32，实际 %d" % len(mdata)
+
+        # 负例：-l 库、--dynamic-linker、--subsystem、--lma-base → LK009/2。
+        for label, extra in (
+            ("-l", ["-l", "nosuchlib"]),
+            ("--dynamic-linker", ["--dynamic-linker", "/x"]),
+            ("--subsystem", ["--subsystem", "console"]),
+            ("--lma-base", ["--lma-base", "0x1000"]),
+        ):
+            p = link(tmp / "neg.bin", *extra, objs=[a])
+            assert p.returncode == 2 and "LK009" in p.stderr, \
+                "%s 应报 LK009/2：rc=%d %s" % (label, p.returncode, p.stderr)
+
+        # 负例：Mach-O / OMF 输入被拒 → LK009/2。
+        mo = tmp / "mo.asm"
+        mo.write_text("bits 64\nglobal _start\nsection .text\n_start:\n    ret\n",
+                      encoding="utf-8")
+        moobj = tmp / "mo.o"
+        p = run([args.tatum, "-f", "macho64", "-o", str(moobj), str(mo)])
+        assert p.returncode == 0
+        p = link(tmp / "mo.bin", objs=[moobj])
+        assert p.returncode == 2 and "LK009" in p.stderr, \
+            "Mach-O 输入应报 LK009/2：rc=%d %s" % (p.returncode, p.stderr)
+
+        oo = tmp / "omf.asm"
+        oo.write_text("bits 16\nsection .text\nglobal start\nstart:\n    ret\n",
+                      encoding="utf-8")
+        ooobj = tmp / "omf.o"
+        p = run([args.tatum, "-f", "omf", "-o", str(ooobj), str(oo)])
+        assert p.returncode == 0
+        p = link(tmp / "omf.bin", objs=[ooobj])
+        assert p.returncode == 2 and "LK009" in p.stderr, \
+            "OMF 输入应报 LK009/2：rc=%d %s" % (p.returncode, p.stderr)
+
+        # 负例：--section-first 名字未命中任何节 → LK009（语义错误，退出码 1）。
+        p = link(tmp / "miss.bin", "--section-first", ".nope", objs=[a])
+        assert p.returncode == 1 and "LK009" in p.stderr, \
+            "缺失 --section-first 节应报 LK009/1：rc=%d %s" % (p.returncode, p.stderr)
+
+        # -e 对 binary 可选：不带 -e 已在上文正例通过；带 -e 也能解析。
+        p = run([args.link, "--oformat=binary", "-o", str(tmp / "entry.bin"),
+                 "-e", "_start", str(a)])
+        assert p.returncode == 0, "-e 应可解析入口：%s" % p.stderr
+
+        # 未带 --oformat=binary 时 --section-first 被拒 → LK009/2。
+        p = run([args.link, "-o", str(tmp / "nosf.bin"), "-e", "_start",
+                 "--section-first", ".text", str(a)])
+        assert p.returncode == 2 and "LK009" in p.stderr, \
+            "无 --oformat=binary 的 --section-first 应报 LK009/2：rc=%d %s" % (
+                p.returncode, p.stderr)
+
+    print("bin_e2e: 平二进制正例与负例全部通过")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

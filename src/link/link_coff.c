@@ -358,6 +358,9 @@ bool link_coff_load_mem(const char *name, const uint8_t *data, size_t len, LinkI
             continue;
         }
         const char *canon = coff_canon(cs[i].name, cs[i].flags);
+        if (link_sec_is_first(img, cs[i].name)) {
+            canon = cs[i].name;
+        }
         uint32_t align = coff_align(cs[i].flags);
         int merged = link_section_find_or_add(img, canon, out_flags(canon), align, cs[i].bss);
         cs[i].merged = merged;

@@ -54,6 +54,10 @@ void link_image_free(LinkImage *img) {
         free(img->needed[i]);
     }
     free(img->needed);
+    for (size_t i = 0; i < img->n_section_first; i++) {
+        free(img->section_first[i]);
+    }
+    free(img->section_first);
     free(img->bind_data);
     memset(img, 0, sizeof *img);
 }
@@ -218,6 +222,19 @@ static int link_sec_find_name(const LinkImage *img, const char *a, const char *b
         }
     }
     return -1;
+}
+
+/* --section-first（ADR-0246 D4）：输入节名命中列表时保留原名并置前。 */
+bool link_sec_is_first(const LinkImage *img, const char *name) {
+    if (!name) {
+        return false;
+    }
+    for (size_t i = 0; i < img->n_section_first; i++) {
+        if (strcmp(img->section_first[i], name) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void link_synth_resolve(LinkImage *img) {

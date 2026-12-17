@@ -141,6 +141,9 @@ typedef struct {
     /* ELF64 动态链接（TC-309）：DT_NEEDED 的库名，按首次使用顺序。 */
     char **needed;
     size_t n_needed, cap_needed;
+    /* --section-first（ADR-0246 D4）：保留原名并置前的节名（binary 专用）。 */
+    char **section_first;
+    size_t n_section_first;
     /* Mach-O 链接（TC-310）：dyld 立即绑定 opcodes 与 ad-hoc 签名位置。 */
     uint8_t *bind_data;
     size_t bind_size;
@@ -182,6 +185,8 @@ void link_synth_resolve(LinkImage *img);
 /* OMF 公共符号（ADR-0223 D11）：未定义状态合并 size/align；已定义则忽略。 */
 int link_sym_add_common(LinkImage *img, const char *name, uint32_t size, uint32_t align);
 char *link_sym_local_name(unsigned obj_index, unsigned raw_index);
+/* --section-first（ADR-0246 D4）：判断节名是否在保留置前列表中。 */
+bool link_sec_is_first(const LinkImage *img, const char *name);
 
 /* OMF 组（link_merge.c，ADR-0223 D9）。 */
 int link_group_find_or_add(LinkImage *img, const char *name);
@@ -224,6 +229,11 @@ bool link_omf32_alloc_commons(LinkImage *img, const char *file);
 /* MZ EXE / .COM 写出（link_mz.c）。 */
 bool link_mz_build(const LinkImage *img, bool com, SBuf *out);
 bool link_mz_write_file(const LinkImage *img, bool com, const char *path);
+
+/* 平二进制输出（ADR-0246）：布局与写出（link_bin.c）。 */
+bool link_bin_layout(LinkImage *img, const char *entry);
+bool link_bin_build(const LinkImage *img, SBuf *out);
+bool link_bin_write_file(const LinkImage *img, const char *path);
 
 /* Microsoft Library 归档（link_lib.c，ADR-0223 D14）：只读，成员为
  * 16 位 OMF。hdr_off 是成员头在文件内的起点（字典偏移即此值）。 */

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.463
+version: 0.464
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -8132,3 +8132,27 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   unit checks 139 (ELF) and 177 (PE); `elf64_e2e.py`/`pe64_e2e.py` link `dq __bss_start/__bss_end`
   without options and assert the patched values; Debug and Release
   `ctest -E "^web_demo_smoke$"` 308/308 each; document gates green.
+
+## 2026-12-17 P28-M3: flat binary output & section ordering (TC-392 / ADR-0246)
+
+- **Batch**: PLAN-P28 §3 M3, L2, ADR-0246 Accepted. `--oformat=binary` emits a raw flat image for
+  static ELF64/ELF32 and COFF64/COFF32; repeatable `--section-first <name>` forces a named section
+  to the front so a boot header (Multiboot2 magic `0xE85250D6`) sits at file offset `0`.
+- **Design**: a new `src/link/link_bin.c` orders sections (D3) — `--section-first` names in CLI
+  order, then `.text → .rodata`/`.rdata` → `.data` → `.bss`, then any remaining non-empty section —
+  and assigns `rva`/`file_off` with `file_off == rva` (no page padding). `.bss` advances the image
+  size but writes no file bytes. The ELF64/ELF32 and COFF64 readers keep a section's real name when
+  it is in `img->section_first` (opt-in), so custom names survive for ordering; the default fold is
+  unchanged. Relocations reuse `link_elf_relocs_apply()`/`link_relocs_apply()` and
+  `link_synth_resolve()` (ADR-0245) with the same `image_base + rva + off` math.
+- **Format gating**: `--oformat=binary` accepts only `FMT_ELF`/`FMT_COFF`; it rejects
+  `-l`/`--dynamic-linker`, `--subsystem`, `--lma-base`, Mach-O, and OMF with `LK009` (exit 2).
+  `-e` is optional; a given but undefined entry reports `LK010`. `--section-first` is binary-only
+  (LK009 exit 2 otherwise); a missing `--section-first` name reports `LK009` (exit 1, a post-load
+  semantic error, consistent with `LK008`/`LK010` in the binary branch).
+- **Verification**: red phase observed (missing `link_bin_layout`/`link_bin_write_file` symbols,
+  unknown `--oformat`/`--section-first` → LK009); `test_link_bin` 85 checks (order, `.bss`
+  omission, `--section-first`, boundary symbols, ELF32/COFF64, gates); `bin_e2e.py` structural
+  byte goldens (low `0x100000` / high-half `0xFFFFFFFF80100000`, Multiboot2 magic at offset 0,
+  `.bss` omitted, all negative gates) on all hosts; Debug/Release `ctest -E "^web_demo_smoke$"`
+  310/310 each; document gates green.

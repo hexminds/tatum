@@ -189,6 +189,17 @@ if(Python3_Interpreter_FOUND)
                 --ar $<TARGET_FILE:tatum-ar>)
     set_tests_properties(ar_e2e PROPERTIES TIMEOUT 120)
 
+    # tatum-link 平二进制输出端到端（TC-392 / ADR-0246）：所有宿主做结构/字节
+    # Golden——ELF64 低/高半核基址、--section-first 顶置 Multiboot2 magic、
+    # .bss 省略与负例门禁（-l/--dynamic-linker/--subsystem/--lma-base/Mach-O/
+    # OMF 报 LK009 退出码 2，缺失 --section-first 节报 LK009 退出码 1）。
+    add_test(NAME bin_e2e
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/link/bin_e2e.py
+                --tatum $<TARGET_FILE:tatum>
+                --link $<TARGET_FILE:tatum-link>)
+    set_tests_properties(bin_e2e PROPERTIES TIMEOUT 120)
+
     # MASM 方言预处理器端到端（TC-328 / ADR-0231 B3）：8 个正例逐字节比对
     # 手工推导的产物（宏/默认值/VARARG/LOCAL/`&`/条件/重复块/文本等价/
     # INCLUDE），8 个负例断言 AS286–AS288。

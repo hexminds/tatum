@@ -1669,6 +1669,12 @@ source_of_truth: false
 - **测试条件**：tests/unit/test_link_elf.c 直接编译 src/link 下的非 main 源文件，输入为内存中手工构造的 ELF64 字节，不依赖外部工具
 - **可能出现的测试结果**：通过：全部检查通过；失败：合并偏移、重定位结果、ELF 头或诊断码与期望不符，多为 ELF 读写或布局回归
 
+### test_link_bin
+
+- **测试目的**：验证 tatum-link 平二进制输出（TC-392 / ADR-0246）：ELF64/ELF32/COFF64 输入下按 .text→.rodata/.rdata→.data→.bss 固定顺序布局、rva==file_off、.bss 不写文件字节、--section-first 顶置与缺失节报 LK009、ADR-0245 边界符号（__bss_start/__bss_end/_end 等）在 binary 下的解析，以及 -e 入口与 LK008 越界门禁
+- **测试条件**：tests/unit/test_link_bin.c 直接编译 src/link 下的非 main 源文件，输入为内存中手工构造的 ELF64/ELF32/COFF64 字节，不依赖外部工具
+- **可能出现的测试结果**：通过：85 项检查全部通过；失败：节顺序、RVA/文件偏移、.bss 省略、边界符号或诊断码与期望不符，多为平二进制布局回归
+
 ### test_link_elf_dyn
 
 - **测试目的**：验证 tatum-link 的 ELF64 动态链接（TC-309）：从含 .dynsym 的假 ET_DYN 按名查导出，校验 PLT 桩、.got.plt 槽、.dynsym 条目、.rela.plt 的 JUMP_SLOT、.dynamic 的 DT_NEEDED/DT_STRTAB/DT_SYMTAB/DT_JMPREL/DT_BIND_NOW 与逐字节可复现；缺符号报 LK015，数据符号报 LK017，非法动态库报 LK014
@@ -1772,6 +1778,12 @@ source_of_truth: false
 - **测试目的**：tatum-ar 归档端到端（TC-321 / ADR-0226，TC-322 / ADR-0227，TC-374 / ADR-0238）：用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l 拉取，断言与直接传多个 .obj 的链接产物逐字节相同；另覆盖 tatum -f win64 生成 COFF64 对象打入 .lib 并由 tatum-link -l 拉取运行（Windows 宿主），以及 OMF 与 COFF 混放报 AR008 且不改写原归档；核对两个链接成员的符号与成员偏移、t 的成员清单、x 的还原字节、// 长名表、16/32 位成员混放与两次归档逐字节一致；增量段验证分批 r 合并、同名成员原位替换、d 删除、删空归档（140 字节）与失败不改写归档；负例覆盖 AR001（用法，退出码 2）、AR002、AR003、AR004、AR005、AR006、AR008
 - **测试条件**：tests/link/ar_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link --ar <构建目录>/tatum-ar；所有宿主做结构与字节比较，不设运行断言
 - **可能出现的测试结果**：通过：退出码 0，归档结构、t/x、长名、可复现性、合并/替换/删除与链接结果均相符；失败：字典偏移、符号顺序、成员名、成员顺序、链接回填或诊断码与期望不符
+
+### bin_e2e
+
+- **测试目的**：tatum-link 平二进制输出端到端（TC-392 / ADR-0246）：用 tatum -f elf64 现场汇编两模块夹具并 --oformat=binary 链接，逐字节核对 .text/.rodata/.data 布局顺序与绝对重定位回填（低半核 0x100000 与高半核 0xFFFFFFFF80100000）、.bss 省略与两次链接逐字节一致；--section-first .multiboot 把 magic 0xE85250D6 顶到文件偏移 0；负例覆盖 -l/--dynamic-linker/--subsystem/--lma-base/Mach-O/OMF（LK009 退出码 2）、缺失 --section-first 节（LK009 退出码 1）与无 --oformat=binary 时误用 --section-first（LK009 退出码 2）
+- **测试条件**：tests/link/bin_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构/字节 Golden，不设运行断言
+- **可能出现的测试结果**：通过：退出码 0，正例字节与推导值一致、负例诊断码与退出码符合；失败：镜像字节、节顺序、重定位回填、.bss 省略或诊断码与期望不符
 
 ### link_pe64_e2e
 

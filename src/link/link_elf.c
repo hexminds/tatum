@@ -220,6 +220,23 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len, LinkIma
         map[i].out = -1;
     }
 
+    /* --section-first（ADR-0246 D4）：需要真实节名时解析段名字符串表。 */
+    const uint8_t *shstr = NULL;
+    size_t shstr_size = 0;
+    if (img->n_section_first > 0) {
+        uint16_t shstrndx = link_rd16(data + 50);
+        if (shstrndx != 0 && shstrndx < shnum &&
+            in_range(shoff, (size_t)shstrndx * shentsize + shentsize, len)) {
+            const uint8_t *ssh = data + shoff + (size_t)shstrndx * shentsize;
+            uint32_t so = sh32_off(ssh);
+            uint32_t ss = sh32_size(ssh);
+            if (in_range(so, ss, len)) {
+                shstr = data + so;
+                shstr_size = ss;
+            }
+        }
+    }
+
     /* 1. 可分配节归并。 */
     for (uint16_t i = 1; i < shnum; i++) {
         const uint8_t *sh = data + shoff + (size_t)i * shentsize;
@@ -237,6 +254,10 @@ static bool elf32_load(const char *src, const uint8_t *data, size_t len, LinkIma
             return false;
         }
         const char *canon = elf_canon(sh);
+        const char *in_name = shstr ? elf_str(shstr, link_rd32(sh), shstr_size) : NULL;
+        if (in_name && link_sec_is_first(img, in_name)) {
+            canon = in_name;
+        }
         uint32_t align = sh32_align(sh);
         if (align == 0) {
             align = 1;
@@ -518,6 +539,23 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len, LinkIm
         map[i].out = -1;
     }
 
+    /* --section-first（ADR-0246 D4）：需要真实节名时解析段名字符串表。 */
+    const uint8_t *shstr = NULL;
+    size_t shstr_size = 0;
+    if (img->n_section_first > 0) {
+        uint16_t shstrndx = link_rd16(data + 62);
+        if (shstrndx != 0 && shstrndx < shnum &&
+            in_range((size_t)shoff, (size_t)shstrndx * shentsize + shentsize, len)) {
+            const uint8_t *ssh = data + shoff + (size_t)shstrndx * shentsize;
+            uint64_t so = sh_off(ssh);
+            uint64_t ss = sh_size(ssh);
+            if (so <= len && ss <= len - so) {
+                shstr = data + so;
+                shstr_size = (size_t)ss;
+            }
+        }
+    }
+
     /* 1. 可分配节归并。 */
     for (uint16_t i = 1; i < shnum; i++) {
         const uint8_t *sh = data + shoff + (size_t)i * shentsize;
@@ -540,6 +578,10 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len, LinkIm
             return false;
         }
         const char *canon = elf_canon(sh);
+        const char *in_name = shstr ? elf_str(shstr, link_rd32(sh), shstr_size) : NULL;
+        if (in_name && link_sec_is_first(img, in_name)) {
+            canon = in_name;
+        }
         uint32_t align = (uint32_t)sh_align(sh);
         if (align == 0) {
             align = 1;

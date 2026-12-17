@@ -2298,6 +2298,14 @@ tatum_case_descr(
 )
 
 tatum_case_descr(
+    NAME bin_e2e
+    GROUP "检查脚本"
+    PURPOSE "tatum-link 平二进制输出端到端（TC-392 / ADR-0246）：用 tatum -f elf64 现场汇编两模块夹具并 --oformat=binary 链接，逐字节核对 .text/.rodata/.data 布局顺序与绝对重定位回填（低半核 0x100000 与高半核 0xFFFFFFFF80100000）、.bss 省略与两次链接逐字节一致；--section-first .multiboot 把 magic 0xE85250D6 顶到文件偏移 0；负例覆盖 -l/--dynamic-linker/--subsystem/--lma-base/Mach-O/OMF（LK009 退出码 2）、缺失 --section-first 节（LK009 退出码 1）与无 --oformat=binary 时误用 --section-first（LK009 退出码 2）"
+    CONDITIONS "tests/link/bin_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构/字节 Golden，不设运行断言"
+    RESULTS "通过：退出码 0，正例字节与推导值一致、负例诊断码与退出码符合；失败：镜像字节、节顺序、重定位回填、.bss 省略或诊断码与期望不符"
+)
+
+tatum_case_descr(
     NAME test_link_pe
     GROUP "单元测试"
     PURPOSE "验证 tatum-link 的 PE32+ 布局与写出（TC-308 / P25-M3）：检查 MZ/PE 签名、AMD64 机器、PE32+ magic、入口 RVA、镜像基址、节表与文件偏移，断言两次构建逐字节一致；构造带导出表的假 DLL 验证导入解析、IAT 槽、FF 25 跳转桩与 REL32 重定位；覆盖单条与多条 RUNTIME_FUNCTION 的 SEH .pdata/.xdata（Exception Directory 覆盖全部条目、ADDR32NB 逐字段回填）以及独立 static COFF 库 + short-import 库的双库混合解析"
@@ -2311,6 +2319,14 @@ tatum_case_descr(
     PURPOSE "验证 tatum-link 的 ELF64 ET_REL 读取与静态链接（TC-309）：构造带 PC32/64/32/32S/16/8 重定位的 ET_REL，校验节合并、局部符号唯一名、符号偏移、ET_EXEC 头字段、入口地址与逐字节可复现；GOT 系列重定位报 LK016，非 ET_REL 或非 ELF 报 LK012"
     CONDITIONS "tests/unit/test_link_elf.c 直接编译 src/link 下的非 main 源文件，输入为内存中手工构造的 ELF64 字节，不依赖外部工具"
     RESULTS "通过：全部检查通过；失败：合并偏移、重定位结果、ELF 头或诊断码与期望不符，多为 ELF 读写或布局回归"
+)
+
+tatum_case_descr(
+    NAME test_link_bin
+    GROUP "单元测试"
+    PURPOSE "验证 tatum-link 平二进制输出（TC-392 / ADR-0246）：ELF64/ELF32/COFF64 输入下按 .text→.rodata/.rdata→.data→.bss 固定顺序布局、rva==file_off、.bss 不写文件字节、--section-first 顶置与缺失节报 LK009、ADR-0245 边界符号（__bss_start/__bss_end/_end 等）在 binary 下的解析，以及 -e 入口与 LK008 越界门禁"
+    CONDITIONS "tests/unit/test_link_bin.c 直接编译 src/link 下的非 main 源文件，输入为内存中手工构造的 ELF64/ELF32/COFF64 字节，不依赖外部工具"
+    RESULTS "通过：85 项检查全部通过；失败：节顺序、RVA/文件偏移、.bss 省略、边界符号或诊断码与期望不符，多为平二进制布局回归"
 )
 
 tatum_case_descr(

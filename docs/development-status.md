@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.274
+version: 2.275
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -27,7 +27,7 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P28-M2 landed (`TC-391` / ADR-0245) — linker boundary symbols; P28-M1 done
+## Current Phase: P28-M3 landed (`TC-392` / ADR-0246) — flat binary output; P28-M1/M2 done
 
 - **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/
   `win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20
@@ -37,17 +37,19 @@ source_of_truth: true
   `#macro` expansion chains (TC-386 / ADR-0242); P27-M3 operand categories/predicates (TC-387 /
   ADR-0243); P27-M5 single-definition tables + in-memory pipeline + `EX068` cap (TC-388); P27-M4
   closed as not included (TC-389 / ADR-0244); P28-M1 `sysretq` + 64-bit FPU/XSAVE audit (TC-390);
-  P28-M2 linker-synthesized boundary symbols in static ELF/PE (TC-391 / ADR-0245). Also:
+  P28-M2 linker-synthesized boundary symbols in static ELF/PE (TC-391 / ADR-0245); P28-M3 flat
+  binary output + light section ordering (TC-392 / ADR-0246). Also:
   `tatum-link`/`tatum-ar` (ADR-0226/0227), MASM B1–B6 (ADR-0231/0236/0237), OMF (ADR-0223/0225).
-- **Not started**: P28-M3–M5 (`--oformat=binary` + light section order, ELF64 `.symtab`/DWARF
-  passthrough, ELF64 `.a` archives); P26-M2 is folded into P28-M3 (ADR-0240 §5 trigger); the
-  EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
+- **Not started**: P28-M4–M5 (ELF64 `.symtab`/DWARF passthrough, ELF64 `.a` archives); P26-M2 was
+  folded into P28-M3 (ADR-0240 §5 trigger, now complete); the EVEX/NF shapes of the `bt` family
+  were confirmed not to exist (ADR-0189).
 - **Deferred**: the `o64` standalone prefix (recorded in `plan/roadmap.md` §12, after P28) replaces
   the temporary `sysretq` alias and restores the SDM-only naming rule; it needs an ADR with the next
-  free number after ADR-0245.
+  free number after ADR-0246.
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-17 | TC-392 / ADR-0246 | P28-M3 (L2): `--oformat=binary` flat image for static ELF64/32 & COFF64/32 — sections laid out `.text`→`.rodata`/`.rdata`→`.data`→`.bss` from `--image-base` (default 0) with `file_off == rva`, `.bss` omitted from the file; repeatable `--section-first` forces a named section to offset 0 (Multiboot2 magic verified); ADR-0245 boundary symbols resolve unchanged; `-l`/`--dynamic-linker`/`--subsystem`/`--lma-base`/Mach-O/OMF rejected (LK009 exit 2), missing `--section-first` section (LK009 exit 1); unit 85 checks + `bin_e2e` structural all-host; Debug/Release ctest 310/310 |
 | 2026-12-17 | TC-391 / ADR-0245 | P28-M2 (L2): nine boundary symbols (`__image_start`, section ranges, `_end`/`__kernel_end`) resolved after layout in static ELF64/32 and PE32+/32 with `PROVIDE` semantics (`synth` flag; user definition wins; zero-length ranges for absent sections; no CLI, no new code); import resolver skips candidates; unit checks 139 (ELF) / 177 (PE); e2e ELF64+PE64; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-390 | P28-M1 (L1): `sysretq` registered as `FIXED.m64.480F07` (`48 0F 07`, 64-bit only; bare `sysret` stays `0F 07`), superseding the TC-046 SDM-only naming convention per PLAN-P28 §3 M1; audit confirmed all eight 64-bit FPU/XSAVE rows present and closed the `xrstor64` test gap; asm/disasm round-trip tests; `test_lang_asm` 14907, `test_lang_disasm` 11193; 1874 mnemonics / 4244 forms; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-389 / ADR-0244 | P27-M4 closed (decision-only): `#ident(...)` hygienic identifier synthesis not included — `#local` + `#for` covers per-expansion names, no consumer for per-iteration synthesis (matum corpus: zero `%+`/`%%`/`&`/`LOCAL`); design frozen in ADR-0244 Appendix A with review triggers; docs only, CTest unchanged at 308 |
@@ -60,10 +62,6 @@ source_of_truth: true
 | 2026-12-17 | TC-381 | P25-M1 downstream regression + site sync (L0): Release rebuilt, `matum` 326/326, L1/L2 fixed point, SDK-free link, site deployed |
 | 2026-12-17 | TC-380 | P25-M3 linker stress coverage (L0, test-only): multi-function SEH `.pdata`, COFF long names, static+import dual-lib; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-379 / ADR-0239 | P25-M2 audit (all named targets supported) + `(type PTR [mem]).field` token rewrite in `parse_operand`; win64 bytes ML64-identical (`66 8B 43 02`); diagnostics 1497→1501; Debug/Release ctest 308/308 |
-| 2026-12-16 | TC-378 | Added `iretw`/`iretd`/`iretq` forms to `tools/insns.dat` and regenerated tables; unit tests + `TestMasmSyntax.test_masm_win64_iretq`; Debug/Release ctest 308/308 |
-| 2026-12-15 | TC-377 | P24-M8 `rom8086` & P24 Windows close-out: verified all 14 `matum/tests/rom8086` cases pass under `tatum --syntax=nasm -f bin` + Bochs (`14/14 PASS`); added `test_rom8086_64k_bios` (`tests/unit_tests.py`), wrote cross-repo handoff `matum/.ai/inbox/TATUM-20261215-rom8086.md`, and marked P24 Windows complete in `docs/plan/roadmap.md` (`v0.174`, M7 deferred) |
-| 2026-12-15 | TC-376 | P24-M6 COFF64 COMDAT & large-frame SEH: COMDAT `Selection` dedup (`link_coff.c`, `NODUPLICATES` → `LK004`), PE `>96` section check on emitted count, `UWOP_ALLOC_LARGE`/`.SAVEREG`/`.SETFRAME` unwind codes (`lang_asm_masm_proc.c`); `test_comdat()` + large-frame `PROC FRAME` E2E (`pe64_e2e.py`); Debug/Release ctest 308/308 |
-| 2026-12-15 | TC-375 / BUG-057 | Fixed Windows `IO007` under `CreateProcessA` / minimal env: added `tatum_tmpfile()` & `tatum_tmpfile_near()` (`src/outfile.h`, `src/outfile.c` using `GetTempPathA` → `dirname(hint)` → `"."` + `FILE_FLAG_DELETE_ON_CLOSE`) replacing all 3 `tmpfile()` calls (`src/preproc.c`, `src/preproc_stdmac.c`); added `test_tmpfile_minimal_env` (`tests/unit_tests.py`) and verified Debug/Release `ctest -E "^web_demo_smoke$"` (308/308) |
 
 
 
@@ -90,8 +88,8 @@ source_of_truth: true
   VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual
   text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
 - **Language front ends**: the `lang` front end (lexer / parser / executor / assembler / disassembler)
-  and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **583 codes with
-  1555/1555 call sites (100%) carrying a code**, a hard gate.
+  and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **584 codes with
+  1569/1569 call sites (100%) carrying a code**, a hard gate.
 - **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`,
   `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d`
   delete, `t`/`x`).
@@ -153,11 +151,11 @@ source_of_truth: true
 | --- | --- |
 | `insns.dat` | 4950 lines; 4244 forms; 1874 mnemonics; 115 capability keys |
 | Operand type words / encoding specs | 101 / 13 kinds (VEX, EVEX, SSE, FIXED, X87, GPR, BR, FAR, MOFFS, ENTER, 3DNOW, XOP, REX2) |
-| CTest | **309** registered; Debug/Release `ctest -E "^web_demo_smoke$"` 308/308; `elf32_e2e` and `macho64_e2e` SKIP as 77 on Windows (`elf64_e2e` runs its structural and CLI checks on all hosts); `masm_pp_e2e` is new in TC-328; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
+| CTest | **311** registered; Debug/Release `ctest -E "^web_demo_smoke$"` 310/310; `elf32_e2e` and `macho64_e2e` SKIP as 77 on Windows (`elf64_e2e` runs its structural and CLI checks on all hosts); `masm_pp_e2e` is new in TC-328; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
 | Executables | 4: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar` |
 | Unit tests | 31: `test_lang_asm` **14907**, `test_lang_disasm` **11193**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 330, `test_lang_parser` 322, `test_directives` 1564, `test_lang_exec` **174**, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 3, `test_exec` 164, `test_link_coff` 43, `test_link_merge` 19, `test_link_pe` 155, `test_link_elf` 117, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` 111, and others (per-item definitions in `testing.md`) |
 | Python black box | `tatum` **487** cases, `tatum-dbg` 70 cases |
-| Diagnostic error codes | **578**; coverage **1545/1545 (100%)**, a hard gate; `error` cannot be suppressed |
+| Diagnostic error codes | **584**; coverage **1569/1569 (100%)**, a hard gate; `error` cannot be suppressed |
 | Controlled docs / ID references / ADRs | 321 / 6583 / 242 (plus 1 template and 5 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
 | Requirements / risks | 103 FR + 8 NFR (all have rows in `traceability.md`); 9 RISK (7 active, 2 mitigated) |
 | Lexer differential corpus | 107 cases (`tests/lexer_diff/corpus.json`) |

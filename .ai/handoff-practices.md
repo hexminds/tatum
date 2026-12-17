@@ -71,6 +71,11 @@
 - 文档索引漂移高发在 `check_docs.py` 的盲区：它只强制 `docs/` 根目录逐份登记与 `adr/` 索引覆盖，不查 `comparison/`、`process/` 等子目录的清单完整性，也不查索引自述与表格的一致性。审计任何子目录时按「实际文件集 vs 清单链接集」双向做差集最快；起草新 ADR 时必须同步登记 `adr/README.md`，否则门禁会因索引不覆盖而红。出处：ADR-0232 D5、TC-333、提交 `da1f544`。
 - ADR 文件 frontmatter 与 `adr/README.md` 索引的 `status` 列会各自漂移：`ADR-0176` 文件 Proposed / 索引 Accepted，`ADR-0054` 两侧 Proposed 却已落地。判断某 ADR 是否有约束力前必须双向比对两处状态，并以文件 frontmatter 为准、索引为线索。出处：ADR-0232 D3、SESSION-20261212-03。
 - Newly created `.c`/`.h` files are skipped by `python tools/format.py` until staged with `git add` (it scans tracked files), while `.githooks/pre-commit` runs `clang-format --check --staged` on all staged files; always `git add` new C/H files first, run `python tools/format.py`, and re-stage before `git commit`. Source: `AGENTS.md` §9, `docs/c-coding-style.md` §9.
+- 新增 CTest 用例（`add_test`）后必须同步在 `tests/test-cases.cmake` 加一条
+  `tatum_case_descr` 说明，否则 `test_docs_sync` 门禁（在 `gen_test_docs.py --check`
+  之外多一层 `docs/test-cases.md` 对齐）会红；说明与注册集合双向一致，跑
+  `python tests/gen_test_docs.py` 重新生成后再 `--check`。出处：TC-392、
+  `tests/test-cases.cmake`。
 
 ## 3. 指令表与编码器
 

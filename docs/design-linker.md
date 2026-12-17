@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.21
+version: 0.22
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -579,3 +579,26 @@ references it and no input object defines it (`PROVIDE` semantics); a user defin
   Mach-O, and OMF do not call the resolver, so boundary references there still report `LK005`.
 - Output without boundary references is byte-identical: no symbol table is emitted by these paths,
   and no section sizes change.
+
+## 20. Flat binary output and section ordering (TC-392 / ADR-0246)
+
+`--oformat=binary` (value `binary` only) emits a raw flat image for static ELF64/ELF32 and
+COFF64/COFF32 inputs. There are no headers, section tables, or symbol tables: `image_base`
+(default `0`) is the in-memory address of file offset `0`, so every non-`.bss` section has
+`file_off == rva`, and a relocation's absolute address is `image_base + sec->rva + off`.
+
+- **Section order (ADR-0246 D3)**: sections named by repeatable `--section-first <name>` come
+  first in command-line order; then the fixed fold `.text → .rodata`/`.rdata` → `.data` → `.bss`;
+  any other non-empty section is appended in first-seen order. A `--section-first` name that does
+  not match any input section fails with `LK009` (exit 1, a post-load semantic error).
+- **Layout**: each section's `rva` is `align_up(cursor, sec->align)`; `.bss` advances the cursor
+  (into `size_of_image`) but contributes no file bytes, so the image is truncated at the last
+  non-`.bss` byte.
+- **Relocations and boundary symbols**: the binary branch reuses `link_elf_relocs_apply()` /
+  `link_relocs_apply()` and `link_synth_resolve()` (§19), so ADR-0245 boundary symbols resolve to
+  the same absolute VMAs.
+- **Gating**: `--oformat=binary` accepts only `FMT_ELF`/`FMT_COFF` and rejects `-l`/
+  `--dynamic-linker`, `--subsystem`, `--lma-base`, Mach-O, and OMF with `LK009` (exit 2). `-e` is
+  optional (a given but undefined entry still reports `LK010`); 32-bit overflow still reports
+  `LK008`. `--section-first` is binary-only: without `--oformat=binary` it reports `LK009`
+  (exit 2), so ELF/PE/Mach-O/OMF outputs stay byte-identical.
