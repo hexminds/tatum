@@ -1,10 +1,10 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.215
+version: 1.216
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 source_of_truth: false
 ---
 
@@ -294,6 +294,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0245](0245-linker-synthesized-boundary-symbols.md) | P28-M2: linker-synthesized boundary symbols (`__image_start`, section ranges, `_end`) with `PROVIDE`-style override in static ELF and PE output (L2) | Accepted | — |
 | [ADR-0246](0246-flat-binary-output-and-section-ordering.md) | P28-M3: tatum-link flat binary output (`--oformat=binary`) and light section ordering (L2) | Accepted | — |
 | [ADR-0247](0247-elf64-symtab-dwarf-passthrough.md) | P28-M4: tatum-link ELF64 `.symtab`/`.strtab` emission and DWARF `.debug_*` passthrough (L2) | Accepted | — |
+| [ADR-0248](0248-elf64-static-archives.md) | P28-M5: ELF64 `.a` static archives in `tatum-ar` and on-demand pulling in `tatum-link` (L2) | Accepted | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules
