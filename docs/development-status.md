@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.279
+version: 2.281
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -27,24 +27,27 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P29 in progress (M1 complete) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete
+## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete
 
 - **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/
   `win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20
   coverage/audit; P23–P25 `matum` self-hosting (TC-369, TC-371–TC-381; P24 M7 deferred);
   P26-M1 bare-metal ELF (TC-382 / ADR-0240); P27-M1–M5 `lang` frontend (TC-384–TC-388 /
   ADR-0241–0243; M4 closed by ADR-0244); P28-M1–M5 `sysretq`, boundary symbols, flat binary,
-  ELF64 `.symtab`/DWARF, ELF64 `.a` (TC-390–TC-394 / ADR-0245–0248). Also: `tatum-link`/
+  ELF64 `.symtab`/DWARF, ELF64 `.a` (TC-390–TC-394 / ADR-0245–0248); P29-M1–M3 cross-repo
+  receipts, downstream-consumption guard, gap-intake protocol (TC-395–TC-397). Also: `tatum-link`/
   `tatum-ar` (ADR-0226/0227), MASM B1–B6 (ADR-0231/0236/0237), OMF (ADR-0223/0225).
 - **Not started**: none in P28; P26-M2 was folded into P28-M3 (ADR-0240 §5 trigger, now
   complete); the EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
 - **Deferred**: the `o64` standalone prefix (recorded in `plan/roadmap.md` §12, after P28) replaces
-  the temporary `sysretq` alias and restores the SDM-only naming rule; it needs an ADR with the next
-  free number after ADR-0248.
-- **Next phase**: P29 ([`plan/p29-os-kernel-shell-support.md`](./plan/p29-os-kernel-shell-support.md)) — tatum-side support for the joint OS kernel & Ring-3 Shell phase; M1 complete (`TC-395`), M2–M3 not started.
+  the temporary `sysretq` alias and restores the SDM-only naming rule; it is covered by ADR-0249
+  (`o64` standalone prefix, Proposed, not yet Accepted).
+- **Next phase**: None committed — P29 (M1–M3, `TC-395`–`TC-397`) is complete; next active items: ADR-0249 (`o64` standalone prefix, Proposed) + `matum` gap intake via §3.3.
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-18 | TC-397 | P29-M3 (L0): toolchain-gap intake & standby protocol close-out — §3.3 review passed (intake chain `inbox → triage → L1/L2 → P29-Mxx → receipt` complete, standby candidates carry no committed batch numbers, no §3.3 wording gap); `roadmap.md` §1/§19 → complete; `development-status.md` + `development-log.md` synced; docs only, no `src/`/`tests/`/`matum/` change |
+| 2026-12-18 | TC-396 | P29-M2 (L1): downstream-consumption regression guard — per-shape coverage verdicts in `p29-...md` §1.1.1 (high-half, flat-binary + `.multiboot`-first, boundary symbols, ELF64 `.symtab`/DWARF, ELF64 `.a` covered); one consolidated fixture added to `tests/link/bin_e2e.py` (multi-`.o` + high-half `--image-base` + `--section-first .multiboot` + `_end`/cross-module `_start`, `.bss` omitted, 56 B); `.a`-pull + flat-binary N/A (`LK009`/ADR-0246 D2, §10 deviation); test-only, no CLI change; Debug/Release ctest pass |
 | 2026-12-18 | TC-395 | P29-M1 (L0): cross-repo completion receipt to `matum/.ai/inbox/2026-12-18-tatum-t19e-highhalf-link-reply.md` for `T-19e` high-half / ELF64 freestanding linking (`TC-382`/`TC-391`/`TC-392`/`TC-393`/`TC-394`); P29 §1.1 `T-19e` row now points at it; docs only |
 | 2026-12-18 | TC-394 / ADR-0248 | P28-M5 (L2): `tatum-ar` handles ELF64 `ET_REL` members and writes GNU/SVR4 archives (single `/` index, `//` name/\n long names, `name/` or `/offset` fields, mixed kinds `AR008`); `tatum-link -l` on static ELF64 falls back from `.so` to `lib<name>.a` and pulls referenced members to a fixed point (`LK014`/`LK030`); six diagnostic descriptions generalized, no new codes; `test_ar_lib` 159, `test_link_elf` 208; Debug/Release ctest pass |
 | 2026-12-17 | TC-393 / ADR-0247 | P28-M4 (L2): opt-in `-g`/`--emit-symtab` on `tatum-link` for static ELF64 — merged `.symtab`/`.strtab` (null first, local then global, real names, final VMAs, `sh_link`→`.strtab`, `sh_info`=first non-local) plus non-alloc `.debug_*` passthrough (concatenated, `sh_addr=0`, `R_X86_64_64/32` fields relocated to final VMAs); default output byte-identical (separate `link_elf_build_debug` path); `-g` with `-l`/ELF32/PE/Mach-O/OMF/`--oformat=binary` rejected (LK009 exit 2); `test_elf64_emit_debug`/`test_elf64_emit_debug_off` added, `test_link_elf` 178 checks; Debug/Release `test_link_elf` pass |
@@ -55,12 +58,6 @@ source_of_truth: true
 | 2026-12-17 | TC-388 | P27-M5: single-definition `lang_*_tables.{c,h}`, `PP.out_mem` + `SBuf` pipeline sink + `lang_run_text()` (no temp file), `LangIr.max_stmts` / `EX068` / `exec_list()` stop; early quiet lex pass retained (lex-stage `LX…` remap); `test_lang_exec` 305; 584 codes / 1554/1554; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-387 / ADR-0243 | P27-M3 `lang` operand categories (`reg`/`mem`/`imm`, macro-only `PA026`, `EX064`–`EX066`, verbatim `LVAL_TOKENS`) + predicates (`is_reg`/`is_mem`/`is_imm`, `EX067`), shared `lang_operand_classify()` over `lang_cpu_tables`; `test_lang_parser` 396, `test_lang_exec` 296, `TestLangOperandCategories` 5/5, `tests/unit_tests.py` 492; 583 codes / 1555/1555; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-386 / ADR-0242 | P27-M2 `lang` `#macro` expansion-chain pool (`LangExpNode`/`exp_id`), `lang_asm` `EX015`/`PP105` notes, `-l` `#name (file:line)` chains, shared DWARF/CodeView `lang_ir_debug_line` call-line mapping, cross-file macro `def_file` attribution; `test_lang_exec` 174, `test_lang_asm` 14899, `TestLangMacroExpansionChain` 4/4 + ELF/CodeView row tests; 578 codes / 1545/1545; Debug/Release ctest 308/308 |
-| 2026-12-17 | TC-385 / ADR-0241 | P27-M1b `lang` `#import "<path>" [as alias]` (idempotent canonical cache, `EX059`–`EX063`, `home_scope` closure) + `SCOPE` `::` token/DFA; `test_lang_lexer` 330, `test_lang_parser` 322, `TestLangImportNamespaces` 5/5; 578 codes / 1543/1543; Debug/Release ctest 308/308 |
-| 2026-12-17 | TC-384 / ADR-0241 | P27-M1a `lang` frontend `#include "<path>"` (AST-level inclusion, `-I` search, `--max-include` / `EX057`, child-file `LangIrStmt.file` attribution in `lang_asm`/`-l`, `EX058` include trace) and `--frontend=lang -M` Makefile dependency output; `test_lang_parser` 271, `test_lang_exec` 150, `TestLangIncludeAndDeps` 6/6; diagnostics 572 codes / 1515/1515; Debug/Release ctest 308/308 |
-| 2026-12-17 | TC-382 / ADR-0240 | P26-M1 bare-metal ELF kernel linking: `--image-base`/`--lma-base` width overflow guard (`LK008`), `--lma-base` VMA/LMA split for static ELF (`PT_LOAD p_paddr = lma_base + offset`), high-half base regression lock; `test_link_elf` 117/117, `elf64_e2e` structural all-host PASS; diagnostics 1501→1506; Debug/Release ctest 308/308 |
-| 2026-12-17 | TC-379 / ADR-0239 | P25-M2 audit (all named targets supported) + `(type PTR [mem]).field` token rewrite in `parse_operand`; win64 bytes ML64-identical (`66 8B 43 02`); diagnostics 1497→1501; Debug/Release ctest 308/308 |
-
-
 
 ## Status Highlights (basis for planning)
 

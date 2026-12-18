@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.467
+version: 0.469
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -8231,3 +8231,52 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `doc_version.py --check`, `gen_ai_index.py --check`, and `check_context_budget.py --boot` green;
   `development-status.md` stayed size-neutral (24538 B / 24576 B cap) by retiring two already-logged
   P25 rows while adding the `TC-395` row.
+
+## 2026-12-18 P29-M2: downstream-consumption regression guard (TC-396)
+
+- **Batch**: PLAN-P29 §3 M2, L0/L1. Guards the exact `matum` link shape P28's per-feature tests never
+  combined: a **multi-`.o`** bare-metal link that is **simultaneously** high-half, flat-binary,
+  `.multiboot`-first, and boundary-symbol-referencing. Test-only: no CLI option, no output default,
+  no `src/` change.
+- **Audit**: per-shape coverage verdicts recorded in `p29-os-kernel-shell-support.md` §1.1.1 —
+  high-half/low-half base, flat binary + `--section-first`, boundary symbols, ELF64 `.symtab`/DWARF,
+  and ELF64 `.a` pull are each already **covered** by `elf64_e2e.py` / `ar_e2e.py` / `test_link_elf.c`.
+  The only uncovered shape was the consolidated multi-`.o` combination.
+- **Fixture**: one consolidated block added to `tests/link/bin_e2e.py` (TC-396) — `boot.o` (`.multiboot`
+  magic + `.text` `_start`) + `kern.o` (`.text` `kmain` + `.data` `dq _end`/`dq _start` + `.bss`) linked
+  at high-half `--image-base 0xFFFFFFFF80100000` with `--section-first .multiboot`; asserts magic at
+  offset 0, per-input `.text` `ret` slots, `le64(_end)=base+0x48`, `le64(_start)=base+0x10`, and file
+  length 56 (`.bss` omitted). Expected bytes are **hand-derived** from ADR-0246 D3 + ADR-0245 and
+  confirmed byte-identical on Debug and Release (INV-08).
+- **Deviation (`AGENTS.md` §10)**: §3.2's literal wording also lists "pulls members from a `.a`", but
+  that combination is **structurally unreachable** — `--oformat=binary` rejects `-l` with `LK009`
+  (ADR-0246 D2), and a `.a` member is only pulled through `-l`. Recorded in §1.1.1 as *not applicable*
+  rather than silently dropped; the `.a`-pull aspect stays covered by the ELF64 `.a` e2e/unit tests.
+- **Docs**: `p29-os-kernel-shell-support.md` 0.2 → 0.3 (§1.1.1); `roadmap.md` 0.192 → 0.193 (§1, §19);
+  `development-status.md` 2.279 → 2.280 (phase/next-phase lines + `TC-396` row; kept within the
+  24576 B cap by retiring the already-logged `TC-382`/`TC-379` rows).
+- **Verification**: `bin_e2e` (all host), full Debug/Release
+  `ctest -E "^web_demo_smoke$" --output-on-failure`; `nasm_diff`/`iced_check` unaffected (no encoding
+  change).
+
+## 2026-12-18 P29-M3: toolchain-gap intake & standby protocol close-out (TC-397)
+
+- **Batch**: PLAN-P29 §3 M3, L0. Closes out P29 by reviewing the toolchain-gap intake protocol in
+  `p29-os-kernel-shell-support.md` §3.3 against the batch's verification criteria. The intake chain is
+  complete and the standby candidate list carries no committed batch numbers, so no new protocol
+  wording, encoding, or linker work is opened. Documentation only: no `src/`, `tests/`, CLI, or
+  `matum/` change.
+- **Review**: §3.3 records the full intake path (`matum/.ai/inbox/` request → `tatum` L0/L1/L2 triage →
+  L1 task card or L2 `Accepted` ADR + task card → new `P29-Mxx` batch → receipt back to `matum`) and a
+  standby candidate list (additional privileged/OS instructions, a light linker-script or
+  `--keep-section` follow-up, new `.a`/loader features for `T-22b`). The list is illustrative only and
+  carries no committed batch numbers, matching the M3 "Deliverable" and "Verification" criteria
+  (`check_docs.py`; no batch number until a request exists).
+- **Docs**: `roadmap.md` 0.193 → 0.194 (§1 → "M1–M3 complete (`TC-395`, `TC-396`, `TC-397`)"; §19 M3 →
+  "Complete (`TC-397`)"). `development-status.md` 2.280 → 2.281 (Current Phase → "P29 complete (M1–M3)",
+  Next phase → "None committed", Deferred bullet now points at ADR-0249, added the `TC-397` row; kept
+  within the 24576 B cap by retiring the already-logged `TC-384`/`TC-385` rows). No
+  `p29-os-kernel-shell-support.md` version change (content already final at 0.3).
+- **Verification**: documentation gates only (verification matrix "pure docs" row) — `check_docs.py`,
+  `doc_version.py --check`, `gen_ai_index.py --check`, and `check_context_budget.py --boot` green;
+  no code/build/`ctest` change.
