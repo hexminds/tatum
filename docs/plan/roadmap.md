@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.190
+version: 0.191
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -41,6 +41,7 @@ language behavior is governed by design documents such as `../syntax-v0.1.md`.
 | P26 | Bare-metal ELF kernel linking (M1–M2): overflow-safe base/LMA checks, `--lma-base` VMA/LMA split, light linker script (outlook) | M1 complete (`TC-382`); M2 not started |
 | P27 | Modern `lang` frontend completion (M1a–M5): `#include` + `-M`, `#import` + `::` namespaces, `LangIrStmt` macro expansion chains, `reg`/`mem`/`imm` operand categories, optional `#ident`, and single-definition tables + in-memory pipeline | M1a–M3, M5 complete (`TC-384`, `TC-385` / `ADR-0241`; `TC-386` / `ADR-0242`; `TC-387` / `ADR-0243`; `TC-388`); M4 closed by `ADR-0244` (not included) |
 | P28 | OS kernel & Ring-3 Shell toolchain enablement (M1–M5, details in [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)): `sysretq`/64-bit context insns, linker boundary symbols, `--oformat=binary` & light section order, ELF64 `.symtab`/DWARF passthrough, ELF64 `.a` archives | M1–M5 complete (`TC-390`, `TC-391`, `TC-392`, `TC-393`, `TC-394` / `ADR-0248`) |
+| P29 | Joint OS kernel & Ring-3 Shell delivery — tatum-side support & coordination (M1–M3, details in [`p29-os-kernel-shell-support.md`](./p29-os-kernel-shell-support.md)): cross-repo capability reconciliation & completion receipts, downstream-consumption regression guard, toolchain-gap intake protocol | Planned (M1–M3 not started) |
 
 ## 2. Completed Phase (P8)
 
@@ -1160,3 +1161,18 @@ with no schedule promised, each needing its own design document before it starts
 | **M3** | `tatum-link` flat binary output (`--oformat=binary`) & light section ordering (`--section-first`; `--keep-section` deferred per ADR-0246 D5), closing P26-M2 / ADR-0240 §5 | L2 (ADR required) | **Complete** (`TC-392` / ADR-0246): `--oformat=binary` for static ELF64/ELF32 & COFF64/COFF32 lays out `.text`→`.rodata`/`.rdata`→`.data`→`.bss` from `--image-base` (default 0), omits `.bss` bytes, resolves ADR-0245 boundary symbols, and rejects `-l`/`--dynamic-linker`/Mach-O/OMF/`--subsystem`/`--lma-base` with LK009; `--section-first` forces a named section (e.g. `.multiboot`) to file offset 0 |
 | **M4** | `tatum-link` ELF64 `.symtab`/`.strtab` emission and DWARF `.debug_*` passthrough/relocation for QEMU + GDB source-level kernel debugging | L2 (ADR required) | **Complete** (`TC-393` / ADR-0247): opt-in `-g`/`--emit-symtab` emits a merged `.symtab`/`.strtab` and non-alloc relocated `.debug_*` for static ELF64; default output byte-identical; `-l`/ELF32/PE/Mach-O/OMF/binary rejected with LK009 |
 | **M5** | ELF64 `.a` static archives in `tatum-ar` (`ar_elf.c`) and on-demand member pulling in `tatum-link` (`libuser.a` for Ring-3 Shell & user apps) | L2 (ADR required) | **Complete** (`TC-394` / ADR-0248): `tatum-ar` accepts ELF64 `ET_REL` members and writes GNU/SVR4 archives (single `/` index, `//` `name/\n` long names, `name/` or `/offset` fields; mixed kinds `AR008`); `tatum-link -l` on static ELF64 falls back from `.so` to `lib<name>.a`, pulls only referenced members to a fixed point (`LK014`/`LK030`), output equals direct link; diagnostics descriptions generalized, no new codes |
+
+## 19. Phase P29: OS Kernel & Ring-3 Shell Joint Delivery — Tatum-Side Support & Coordination (M1–M3)
+
+> Goal: support `matum`'s joint delivery of an x86-64 OS kernel + Ring-3 Shell (its `T-19c`–`T-22b`)
+> without owning the OS/Shell code. Detailed specifications, the slice↔capability reconciliation
+> matrix, and the AI handoff protocol live in
+> [`p29-os-kernel-shell-support.md`](./p29-os-kernel-shell-support.md). P28 delivered the toolchain
+> capabilities; P29 reconciles, evidences, and regression-guards them, and defines how new
+> toolchain gaps are taken in.
+
+| Batch | Scope | Level | Status / Acceptance Criteria |
+| --- | --- | :---: | --- |
+| **M1** | Cross-repo capability reconciliation & completion receipts: maintain the slice↔capability matrix and write receipts to `matum/.ai/inbox/` for satisfied requests (first: `T-19e` high-half / ELF64 freestanding linking) | L0 | **Not started**: matrix seeded in `p29-os-kernel-shell-support.md` §1.1; receipts under `matum/.ai/inbox/` only; no `matum/` file edited outside that directory |
+| **M2** | Downstream-consumption regression guard: audit P28 e2e/unit coverage against the exact `matum` link shapes (multi-`.o`, high-half, flat-binary, `.multiboot`-first, boundary symbols, `.a` pull); add one consolidated fixture only if a shape is uncovered | L0/L1 | **Not started**: coverage verdicts recorded in §1.1; no new CLI; full Debug/Release `ctest` green |
+| **M3** | Toolchain-gap intake & standby batch protocol: `matum/.ai/inbox/` request → triage → L1 task card or L2 ADR + task card → new `P29-Mxx` batch → receipt; standby candidate list with no committed batch numbers | L0 | **Not started**: protocol recorded in `p29-os-kernel-shell-support.md` §3.3 |

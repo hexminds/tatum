@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.277
+version: 2.278
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -27,7 +27,7 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P28-M5 landed (`TC-394` / ADR-0248) — ELF64 `.a` static archives; P28 complete
+## Current Phase: P29 planned — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete
 
 - **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/
   `win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20
@@ -41,6 +41,7 @@ source_of_truth: true
 - **Deferred**: the `o64` standalone prefix (recorded in `plan/roadmap.md` §12, after P28) replaces
   the temporary `sysretq` alias and restores the SDM-only naming rule; it needs an ADR with the next
   free number after ADR-0248.
+- **Next phase**: P29 ([`plan/p29-os-kernel-shell-support.md`](./plan/p29-os-kernel-shell-support.md)) — tatum-side support for the joint OS kernel & Ring-3 Shell phase; M1–M3 not started.
 
 | Date | Card | Content |
 | --- | --- | --- |
