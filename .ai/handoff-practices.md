@@ -76,6 +76,11 @@
   之外多一层 `docs/test-cases.md` 对齐）会红；说明与注册集合双向一致，跑
   `python tests/gen_test_docs.py` 重新生成后再 `--check`。出处：TC-392、
   `tests/test-cases.cmake`。
+- 快照贴近上限时，批次状态更新要「体积中性」：`docs/development-status.md` 逼近 24 KB
+  上限（英文事实源，`check_context_budget.py` 判红）时别直接追加新行；把已在
+  `development-log.md` 落账的旧历史行从快照里退役（快照只留当前有效事实），用腾出的
+  空间放本轮新行，编辑前后各量一次 `(Get-Item).Length` 确认字节数不变。出处：TC-395、
+  `tools/check_context_budget.py`。
 
 ## 3. 指令表与编码器
 

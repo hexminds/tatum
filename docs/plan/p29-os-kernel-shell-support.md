@@ -1,7 +1,7 @@
 ---
 title: "Phase P29 Development Plan: OS Kernel & Ring-3 Shell Joint Delivery — Tatum-Side Support & Coordination"
 doc_id: PLAN-P29
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -54,7 +54,7 @@ evidence only (they are not validated by the doc gate).
 | --- | --- | --- | --- |
 | **T-19c** function pointers (stage 1) | Indirect `call r/m64` encoding already present in the instruction tables | — | Available (no `tatum` change) |
 | **T-19d** freestanding heap hooks (stage 1) | `--target=x64-freestanding` link contract + linker boundary symbols | TC-391 / ADR-0245 | Available |
-| **T-19e** high-half / ELF64 freestanding linking (stage 1) | `--image-base` / `--lma-base` VMA/LMA split; boundary symbols; `--oformat=binary` + `--section-first`; ELF64 `.symtab`/DWARF | TC-382 / ADR-0240; TC-391 / ADR-0245; TC-392 / ADR-0246; TC-393 / ADR-0247 | **Delivered — receipt owed (§3.1)** |
+| **T-19e** high-half / ELF64 freestanding linking (stage 1) | `--image-base` / `--lma-base` VMA/LMA split; boundary symbols; `--oformat=binary` + `--section-first`; ELF64 `.symtab`/DWARF | TC-382 / ADR-0240; TC-391 / ADR-0245; TC-392 / ADR-0246; TC-393 / ADR-0247 | **Delivered** — receipt sent 2026-12-18 (`matum/.ai/inbox/2026-12-18-tatum-t19e-highhalf-link-reply.md`) |
 | **T-20a** exception trampolines (stage 2) | `lidt`, `iretq`, `mov cr*` | TC-378 (`iretq`) | Available |
 | **T-20b** physical page-frame allocator (stage 2) | Boundary symbols + flat binary output | TC-391 / ADR-0245; TC-392 / ADR-0246 | Delivered |
 | **T-20c** dynamic VMM + kernel heap (stage 2) | `invlpg`, `mov cr3`, boundary symbols | — | Available |
@@ -66,10 +66,10 @@ evidence only (they are not validated by the doc gate).
 
 **Reconciliation note.** `matum`'s own cross-repo table (`os-kernel-plan.md` §4) still lists the
 high-half / ELF64 freestanding linker request (its `T-19e`) as *pending*. Phase P26-M2 plus P28-M2/M3/M4
-already delivered that capability. Closing this stale cross-repo status with a completion receipt is
-the first P29 action (§3.1). Until the receipt is written and acknowledged, this is an open
-cross-repo inconsistency and is handled per [`AGENTS.md`](../../AGENTS.md) §10, not by editing
-`matum/`.
+already delivered that capability, so on 2026-12-18 (`TC-395` / P29-M1) `tatum` sent a completion
+receipt to `matum/.ai/inbox/2026-12-18-tatum-t19e-highhalf-link-reply.md` asking `matum` to flip that
+row. This stays an open cross-repo inconsistency, handled per [`AGENTS.md`](../../AGENTS.md) §10, until
+`matum` acknowledges; `tatum` must not edit `matum/` outside `.ai/inbox/`.
 
 ### 1.2 Non-Goals
 

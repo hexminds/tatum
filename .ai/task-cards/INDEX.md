@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 393 张：Confirmed 212、Done 123、Completed 57、Complete 1。
+> 收录 394 张：Confirmed 213、Done 123、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（212）
+### Confirmed（213）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -222,6 +222,7 @@
 | TC-392 | P28-M3 — tatum-link flat binary output and light section ordering | L2 | 2026-12-17 | [TC-392-p28-m3-flat-binary-section-order.md](TC-392-p28-m3-flat-binary-section-order.md) |
 | TC-393 | P28-M4 — tatum-link ELF64 .symtab/.strtab emission and DWARF .debug_* passthrough | L2 | 2026-12-17 | [TC-393-p28-m4-elf64-symtab-dwarf.md](TC-393-p28-m4-elf64-symtab-dwarf.md) |
 | TC-394 | P28-M5 — ELF64 .a static archives in tatum-ar and on-demand pulling in tatum-link | L2 | 2026-12-18 | [TC-394-p28-m5-elf64-static-archives.md](TC-394-p28-m5-elf64-static-archives.md) |
+| TC-395 | P29-M1 — cross-repo reconciliation and completion receipts (matum T-19e and the T-20–T-22 toolchain matrix) | L0 | 2026-12-18 | [TC-395-p29-m1-cross-repo-reconciliation-receipts.md](TC-395-p29-m1-cross-repo-reconciliation-receipts.md) |
 
 ### Done（123）
 

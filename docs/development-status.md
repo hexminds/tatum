@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.278
+version: 2.279
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -27,7 +27,7 @@ source_of_truth: true
 > `adr/README.md`, read only the §3 master table to locate entries; digests live in
 > `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
-## Current Phase: P29 planned — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete
+## Current Phase: P29 in progress (M1 complete) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete
 
 - **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/
   `win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20
@@ -41,10 +41,11 @@ source_of_truth: true
 - **Deferred**: the `o64` standalone prefix (recorded in `plan/roadmap.md` §12, after P28) replaces
   the temporary `sysretq` alias and restores the SDM-only naming rule; it needs an ADR with the next
   free number after ADR-0248.
-- **Next phase**: P29 ([`plan/p29-os-kernel-shell-support.md`](./plan/p29-os-kernel-shell-support.md)) — tatum-side support for the joint OS kernel & Ring-3 Shell phase; M1–M3 not started.
+- **Next phase**: P29 ([`plan/p29-os-kernel-shell-support.md`](./plan/p29-os-kernel-shell-support.md)) — tatum-side support for the joint OS kernel & Ring-3 Shell phase; M1 complete (`TC-395`), M2–M3 not started.
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-18 | TC-395 | P29-M1 (L0): cross-repo completion receipt to `matum/.ai/inbox/2026-12-18-tatum-t19e-highhalf-link-reply.md` for `T-19e` high-half / ELF64 freestanding linking (`TC-382`/`TC-391`/`TC-392`/`TC-393`/`TC-394`); P29 §1.1 `T-19e` row now points at it; docs only |
 | 2026-12-18 | TC-394 / ADR-0248 | P28-M5 (L2): `tatum-ar` handles ELF64 `ET_REL` members and writes GNU/SVR4 archives (single `/` index, `//` name/\n long names, `name/` or `/offset` fields, mixed kinds `AR008`); `tatum-link -l` on static ELF64 falls back from `.so` to `lib<name>.a` and pulls referenced members to a fixed point (`LK014`/`LK030`); six diagnostic descriptions generalized, no new codes; `test_ar_lib` 159, `test_link_elf` 208; Debug/Release ctest pass |
 | 2026-12-17 | TC-393 / ADR-0247 | P28-M4 (L2): opt-in `-g`/`--emit-symtab` on `tatum-link` for static ELF64 — merged `.symtab`/`.strtab` (null first, local then global, real names, final VMAs, `sh_link`→`.strtab`, `sh_info`=first non-local) plus non-alloc `.debug_*` passthrough (concatenated, `sh_addr=0`, `R_X86_64_64/32` fields relocated to final VMAs); default output byte-identical (separate `link_elf_build_debug` path); `-g` with `-l`/ELF32/PE/Mach-O/OMF/`--oformat=binary` rejected (LK009 exit 2); `test_elf64_emit_debug`/`test_elf64_emit_debug_off` added, `test_link_elf` 178 checks; Debug/Release `test_link_elf` pass |
 | 2026-12-17 | TC-392 / ADR-0246 | P28-M3 (L2): `--oformat=binary` flat image for static ELF64/32 & COFF64/32 — sections laid out `.text`→`.rodata`/`.rdata`→`.data`→`.bss` from `--image-base` (default 0) with `file_off == rva`, `.bss` omitted from the file; repeatable `--section-first` forces a named section to offset 0 (Multiboot2 magic verified); ADR-0245 boundary symbols resolve unchanged; `-l`/`--dynamic-linker`/`--subsystem`/`--lma-base`/Mach-O/OMF rejected (LK009 exit 2), missing `--section-first` section (LK009 exit 1); unit 85 checks + `bin_e2e` structural all-host; Debug/Release ctest 310/310 |
@@ -57,8 +58,6 @@ source_of_truth: true
 | 2026-12-17 | TC-385 / ADR-0241 | P27-M1b `lang` `#import "<path>" [as alias]` (idempotent canonical cache, `EX059`–`EX063`, `home_scope` closure) + `SCOPE` `::` token/DFA; `test_lang_lexer` 330, `test_lang_parser` 322, `TestLangImportNamespaces` 5/5; 578 codes / 1543/1543; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-384 / ADR-0241 | P27-M1a `lang` frontend `#include "<path>"` (AST-level inclusion, `-I` search, `--max-include` / `EX057`, child-file `LangIrStmt.file` attribution in `lang_asm`/`-l`, `EX058` include trace) and `--frontend=lang -M` Makefile dependency output; `test_lang_parser` 271, `test_lang_exec` 150, `TestLangIncludeAndDeps` 6/6; diagnostics 572 codes / 1515/1515; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-382 / ADR-0240 | P26-M1 bare-metal ELF kernel linking: `--image-base`/`--lma-base` width overflow guard (`LK008`), `--lma-base` VMA/LMA split for static ELF (`PT_LOAD p_paddr = lma_base + offset`), high-half base regression lock; `test_link_elf` 117/117, `elf64_e2e` structural all-host PASS; diagnostics 1501→1506; Debug/Release ctest 308/308 |
-| 2026-12-17 | TC-381 | P25-M1 downstream regression + site sync (L0): Release rebuilt, `matum` 326/326, L1/L2 fixed point, SDK-free link, site deployed |
-| 2026-12-17 | TC-380 | P25-M3 linker stress coverage (L0, test-only): multi-function SEH `.pdata`, COFF long names, static+import dual-lib; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-379 / ADR-0239 | P25-M2 audit (all named targets supported) + `(type PTR [mem]).field` token rewrite in `parse_operand`; win64 bytes ML64-identical (`66 8B 43 02`); diagnostics 1497→1501; Debug/Release ctest 308/308 |
 
 

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.466
+version: 0.467
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -8211,3 +8211,23 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   direct link, unreferenced member not pulled, bad member `LK030`); `ar_e2e.py` new ELF64 section
   (structure, `t`/`x`/`d`, reproducibility, static `-L -l` link equality, `LK005`, `LK030`,
   `AR008`) passes; `elf64_e2e.py`/`elf32_e2e.py` pass; Debug/Release full `ctest` pass.
+
+## 2026-12-18 P29-M1: cross-repo reconciliation & completion receipts (TC-395)
+
+- **Batch**: PLAN-P29 §3 M1, L0. Reconciles the `tatum` × `matum` toolchain status for the joint OS
+  kernel / Ring-3 Shell phase by sending a completion receipt for work P28 (and P26-M2) already
+  delivered. Documentation plus one cross-repo handoff note; no code, CLI, or generated artifact.
+- **Receipt**: `matum/.ai/inbox/2026-12-18-tatum-t19e-highhalf-link-reply.md` (tatum → matum) carries
+  the five contract sections and cites evidence by anchor: high-half base + VMA/LMA split `TC-382` /
+  ADR-0240, boundary symbols `TC-391` / ADR-0245, flat binary + `--section-first` `TC-392` /
+  ADR-0246, ELF64 `.symtab`/DWARF `TC-393` / ADR-0247, ELF64 `.a` `TC-394` / ADR-0248, `sysretq`
+  `TC-390`, and `iretq`/`iretd`/`iretw` `TC-378`. It asks `matum` to flip `os-kernel-plan.md` §4
+  `T-19e` from pending to delivered.
+- **`tatum` docs**: `p29-os-kernel-shell-support.md` §1.1 `T-19e` row changed from "receipt owed" to
+  the receipt filename; the reconciliation note records the open cross-repo inconsistency
+  (`AGENTS.md` §10) until `matum` acknowledges. `roadmap.md` §1 and §19 mark M1 complete. No `matum/`
+  path is created or edited outside the new inbox note (`AGENTS.md` §6).
+- **Verification**: documentation gates only (verification matrix "pure docs" row) — `check_docs.py`,
+  `doc_version.py --check`, `gen_ai_index.py --check`, and `check_context_budget.py --boot` green;
+  `development-status.md` stayed size-neutral (24538 B / 24576 B cap) by retiring two already-logged
+  P25 rows while adding the `TC-395` row.
