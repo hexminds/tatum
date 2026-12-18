@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.282
+version: 2.283
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -146,7 +146,7 @@ source_of_truth: true
 | --- | --- |
 | `insns.dat` | 4945 lines; 4243 forms; 1873 mnemonics; 115 capability keys |
 | Operand type words / encoding specs | 101 / 13 kinds (VEX, EVEX, SSE, FIXED, X87, GPR, BR, FAR, MOFFS, ENTER, 3DNOW, XOP, REX2) |
-| CTest | **311** registered; Debug/Release `ctest -E "^web_demo_smoke$"` 310/310; `elf32_e2e` and `macho64_e2e` SKIP as 77 on Windows (`elf64_e2e` runs its structural and CLI checks on all hosts); `masm_pp_e2e` is new in TC-328; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
+| CTest | **311** registered; Debug/Release full `ctest` 311/311 (0 failed, `web_demo_smoke` passes under `-j 8`, TC-399); `elf32_e2e` and `macho64_e2e` SKIP as 77 on Windows; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
 | Executables | 4: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar` |
 | Unit tests | 31: `test_lang_asm` **14915**, `test_lang_disasm` **11193**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 330, `test_lang_parser` 322, `test_directives` 1564, `test_lang_exec` **174**, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 3, `test_exec` 164, `test_link_coff` 43, `test_link_merge` 19, `test_link_pe` 155, `test_link_elf` **208**, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` **159**, and others (per-item definitions in `testing.md`) |
 | Python black box | `tatum` **487** cases, `tatum-dbg` 70 cases |

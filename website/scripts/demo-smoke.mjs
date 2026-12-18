@@ -29,6 +29,13 @@ const shotDir = path.join(repoRoot, '.screenshots', 'demo-smoke')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// 并行 CTest（ctest -j）下无头浏览器启动与页面加载会被其它重负载用例拖慢，
+// 所有等待统一用宽松的总时限，避免偶发超时把整轮 CTest 染红。
+const BROWSER_START_TIMEOUT_MS = 30000
+const CONNECT_TIMEOUT_MS = 30000
+const READY_TIMEOUT_MS = 60000
+const CDP_TIMEOUT_MS = 60000
+
 function findBrowser() {
   const envPaths = [process.env.TATUM_DEMO_BROWSER, process.env.CHROME_PATH].filter(Boolean)
   const winPaths = [
@@ -71,7 +78,14 @@ class CDP {
   send(method, params = {}) {
     const id = this.nextId++
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        reject(new Error(`CDP 调用超时（${CDP_TIMEOUT_MS}ms）：${method}`))
+      }, CDP_TIMEOUT_MS)
+      this.pending.set(id, {
+        resolve: (value) => { clearTimeout(timer); resolve(value) },
+        reject: (err) => { clearTimeout(timer); reject(err) }
+      })
       this.ws.send(JSON.stringify({ id, method, params }))
     })
   }
@@ -92,7 +106,8 @@ class CDP {
 
 async function connect(port) {
   let targets = []
-  for (let i = 0; i < 50; i++) {
+  const deadline = Date.now() + CONNECT_TIMEOUT_MS
+  while (Date.now() < deadline) {
     try {
       const res = await fetch(`http://127.0.0.1:${port}/json/list`)
       targets = await res.json()
@@ -103,23 +118,62 @@ async function connect(port) {
     await sleep(100)
   }
   const target = targets.find((t) => t.type === 'page')
-  if (!target) throw new Error('无头浏览器没有可用的 page target')
+  if (!target) throw new Error(`无头浏览器没有可用的 page target（port=${port}）`)
   const ws = new WebSocket(target.webSocketDebuggerUrl)
   await new Promise((resolve, reject) => {
-    ws.addEventListener('open', resolve, { once: true })
-    ws.addEventListener('error', () => reject(new Error('CDP WebSocket 连接失败')), { once: true })
+    const timer = setTimeout(
+      () => reject(new Error(`CDP WebSocket 连接超时（${CONNECT_TIMEOUT_MS}ms）`)),
+      CONNECT_TIMEOUT_MS
+    )
+    ws.addEventListener('open', () => { clearTimeout(timer); resolve() }, { once: true })
+    ws.addEventListener('error', () => {
+      clearTimeout(timer)
+      reject(new Error('CDP WebSocket 连接失败'))
+    }, { once: true })
   })
   return new CDP(ws)
 }
 
 async function waitReady(cdp) {
-  for (let i = 0; i < 200; i++) {
-    const ok = await cdp.evaluate(`(function(){ return document.readyState === 'complete' &&
-      !!window.TATUM_LEXER_DFA && !!document.getElementById('lexer-sim'); })()`)
-    if (ok) return
+  // 就绪条件只依赖演示器自身的脚本与 DOM：页面头部引用了 Google Fonts 外链样式，
+  // 在断网/代理受限/并行负载下 `load` 事件可能长时间不触发（readyState 停在
+  // interactive），以 readyState === 'complete' 判就绪会把外网抖动变成假失败。
+  const deadline = Date.now() + READY_TIMEOUT_MS
+  let lastError = null
+  while (Date.now() < deadline) {
+    try {
+      const ok = await cdp.evaluate(`(function(){
+        return document.readyState !== 'loading' &&
+          !!window.TATUM_LEXER_DFA && !!window.TATUM_LEXER_DFA.data &&
+          !!document.getElementById('lexer-sim') &&
+          !!document.getElementById('sim-input') &&
+          !!document.getElementById('sim-preset');
+      })()`)
+      if (ok) return
+      lastError = null
+    } catch (err) {
+      // 导航过程中执行上下文可能尚未建立，继续轮询
+      lastError = err
+    }
     await sleep(100)
   }
-  throw new Error('页面加载超时：演示器脚本未就绪')
+  let snapshot = 'unavailable'
+  try {
+    snapshot = JSON.stringify(await cdp.evaluate(`(function(){
+      return {
+        readyState: document.readyState,
+        hasDfa: !!window.TATUM_LEXER_DFA,
+        hasSim: !!document.getElementById('lexer-sim'),
+        hasPreset: !!document.getElementById('sim-preset')
+      };
+    })()`))
+  } catch {
+    // 保留 unavailable
+  }
+  const tail = lastError ? `；最后一次错误：${lastError.message}` : ''
+  throw new Error(
+    `页面加载超时（${READY_TIMEOUT_MS}ms）：演示器脚本未就绪，页面状态 ${snapshot}${tail}`
+  )
 }
 
 async function screenshot(cdp, name) {
@@ -158,6 +212,10 @@ const args = [
   '--no-first-run',
   '--no-default-browser-check',
   '--disable-extensions',
+  '--no-proxy-server',
+  // 演示器页面头部引用了 Google Fonts 外链；测试里直接让域名解析失败，
+  // 避免断网/代理抖动拖住 load 事件，让结果与网络环境无关。
+  '--host-resolver-rules=MAP * ~NOTFOUND',
   '--remote-allow-origins=*',
   '--remote-debugging-port=0',
   `--user-data-dir=${profileDir}`,
@@ -173,14 +231,15 @@ const failures = []
 try {
   let port = 0
   const portFile = path.join(profileDir, 'DevToolsActivePort')
-  for (let i = 0; i < 100 && !port; i++) {
+  const portDeadline = Date.now() + BROWSER_START_TIMEOUT_MS
+  while (Date.now() < portDeadline && !port) {
     if (fs.existsSync(portFile)) {
       const first = fs.readFileSync(portFile, 'utf8').split(/\r?\n/)[0]
       port = Number.parseInt(first, 10) || 0
     }
     if (!port) await sleep(100)
   }
-  if (!port) throw new Error('读取 DevToolsActivePort 超时')
+  if (!port) throw new Error(`读取 DevToolsActivePort 超时（${BROWSER_START_TIMEOUT_MS}ms）`)
 
   const cdp = await connect(port)
   ws = cdp.ws
@@ -292,4 +351,7 @@ try {
   } catch {
     // 临时目录残留不影响断言结果
   }
+  // 兜底：若 WebSocket 关闭握手或浏览器残留子进程仍拖住事件循环，强制退出，
+  // 避免 CTest 撞到 300 秒用例上限（历史上出现过断言全过后卡在 Edge 清理）。
+  setTimeout(() => process.exit(process.exitCode || 0), 5000).unref()
 }

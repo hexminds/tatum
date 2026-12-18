@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.470
+version: 0.471
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -8315,3 +8315,11 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `development-log.md` 0.469 → 0.470.
 - **Verification**: `test_lang_asm`/`test_lang_disasm` green; `check_insn_tables.py`,
   `nasm_diff.py`, `iced_check.py`, `nasm_syntax_matrix.py` green; Debug/Release `ctest` green.
+
+## 2026-12-18 `web_demo_smoke` CTest stability fix (TC-399)
+
+- **Scope**: `website/scripts/demo-smoke.mjs` (test harness only; no product code, CLI or diagnostic change).
+- **Root cause**: `docs/web/index.html` links Google Fonts; `waitReady()` required `document.readyState === 'complete'` with a 20 s cap, so under parallel CTest (`-j`) the stalled external stylesheet left the page at `interactive` and failed the case; standalone runs passed.
+- **Fix**: launch the headless browser with `--no-proxy-server` and `--host-resolver-rules=MAP * ~NOTFOUND`; readiness checks only `TATUM_LEXER_DFA` plus the demo DOM; deadline-based waits 30 s start / 30 s connect / 60 s ready; 60 s timeout per CDP call; timeout errors include a page snapshot; unref'd 5 s forced-exit guard after cleanup.
+- **Verification**: `node website/scripts/demo-smoke.mjs` 10/10 PASS (~2.1 s); Debug and Release full `ctest -j 8` both **311 registered, 100% passed, 0 failed** (2 Windows platform skips: `elf32_e2e`, `macho64_e2e`); all doc/budget gates green.
+- **Docs**: `development-status.md` 2.282 → 2.283; `development-log.md` 0.470 → 0.471.

@@ -853,3 +853,13 @@
 - **触发条件**：Windows 下调用 `src/preproc.c`（2 处）或 `src/preproc_stdmac.c`（1 处）中的 MSVC CRT `tmpfile()`。
 - **根因**：MSVC UCRT `tmpfile()` 默认尝试在当前盘符根目录（如 `C:\`）创建临时文件，未回退到系统临时目录（`TMP`/`TEMP`/`USERPROFILE`/`Windows\Temp`），在非提权或 `CreateProcessA` 子进程环境下因权限失败返回 `NULL`。
 - **修复（2026-12-15，TC-375）**：在 `src/outfile.h` / `src/outfile.c` 新增 `tatum_tmpfile()`（`_WIN32` 下走 `GetTempPathA` + `GetTempFileNameA` + `CreateFileA(FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE)` + `_open_osfhandle` + `_fdopen(..., "w+b")`；非 Windows 保持 `tmpfile()`），并替换上述 3 处调用。
+
+## BUG-058 `web_demo_smoke` 在并行 CTest 下因外链字体阻塞 `load` 而超时假失败
+
+- **日期**：2026-12-18T16:25:00+08:00
+- **类别**：本项目缺陷（测试脚本 `website/scripts/demo-smoke.mjs`）。
+- **现象**：并行运行全量 CTest（`-j`）时 `web_demo_smoke` 报「页面加载超时：演示器脚本未就绪」失败，单独运行脚本 10/10 通过。
+- **触发条件**：`docs/web/index.html` 头部引用 `fonts.googleapis.com` 外链样式表；脚本 `waitReady()` 以 `document.readyState === 'complete'` 判就绪，且等待上限只有 20 秒。
+- **根因**：无头浏览器加载外链样式受网络/代理与并行负载影响，`load` 事件长时间不触发，`readyState` 停在 `interactive`；另有 CDP 调用无超时、清理阶段 WebSocket 关闭可能拖住事件循环的历史问题。
+- **修复（2026-12-18，TC-399）**：`website/scripts/demo-smoke.mjs` 启动参数加 `--no-proxy-server` 与 `--host-resolver-rules=MAP * ~NOTFOUND` 阻断外链；就绪条件改为只看 `TATUM_LEXER_DFA` 与演示器 DOM；等待统一放宽为 30/30/60 秒并给每个 CDP 调用加 60 秒超时；超时诊断输出页面快照；清理后留 5 秒 unref 强制退出兜底。
+- **验证**：Debug / Release 全量 `ctest -j 8` 均 311 项注册、100% passed、0 failed（2 项 Windows 平台跳过）。

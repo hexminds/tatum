@@ -459,6 +459,8 @@
 
 - **GNU/SVR4 与 Microsoft Library 共用 `!<arch>\n` 容器，靠 `/` 成员个数判别**：1 个 `/` = GNU（单符号索引），2 个 = MS（双链接成员）。长名表终止符两种都要认：MS/旧版为 NUL，GNU 为 `name/\n`；漏掉后者会让链接器把相邻长名拼成一个成员名或报 LK029。`tatum-ar` 用 `ArKind` 决定写出布局，空归档按解析时的 `gnu` 标志保留风格。出处：TC-394 / ADR-0248、`SESSION-20261218-01.md`。
 
+- **无头冒烟不要依赖外链资源完成 `load`**：`docs/web/index.html` 引用 Google Fonts，`waitReady()` 若要求 `document.readyState === 'complete'`，断网/代理/并行负载下会 20 秒超时假失败；用 `--host-resolver-rules=MAP * ~NOTFOUND` 阻断外链，就绪只看页面自身脚本与 DOM。出处：TC-399、`SESSION-20261218-05.md`。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

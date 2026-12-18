@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 397 张：Confirmed 215、Done 124、Completed 57、Complete 1。
+> 收录 398 张：Confirmed 215、Done 125、Completed 57、Complete 1。
 
 ## By Status
 
@@ -226,7 +226,7 @@
 | TC-396 | P29-M2 — downstream consumption regression guard (one consolidated bare-metal link fixture) | L1 | 2026-12-18 | [TC-396-p29-m2-downstream-consumption-regression-guard.md](TC-396-p29-m2-downstream-consumption-regression-guard.md) |
 | TC-397 | P29-M3 — toolchain-gap intake & standby batch protocol close-out (L0, docs only) | L0 | 2026-12-18 | [TC-397-p29-m3-gap-intake-standby-protocol.md](TC-397-p29-m3-gap-intake-standby-protocol.md) |
 
-### Done（124）
+### Done（125）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -354,6 +354,7 @@
 | TC-341 | Translate ADR 0030-0039 to English | L1 | 2026-12-13 | [TC-341-adr-batch-4.md](TC-341-adr-batch-4.md) |
 | TC-342 | Translate ADR 0040-0049 to English | L1 | 2026-12-13 | [TC-342-adr-batch-5.md](TC-342-adr-batch-5.md) |
 | TC-398 | Introduce the `o64` prefix statement and retire the `sysretq` alias | L2 | 2026-12-18 | [TC-398-o64-prefix-and-sysretq-retire.md](TC-398-o64-prefix-and-sysretq-retire.md) |
+| TC-399 | Stabilize web_demo_smoke under parallel CTest | L0 | 2026-12-18 | [TC-399-web-demo-smoke-ctest-stability.md](TC-399-web-demo-smoke-ctest-stability.md) |
 
 ### Completed（57）
 
