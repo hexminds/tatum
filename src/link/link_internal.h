@@ -282,6 +282,8 @@ void link_lib_free(LinkLib *lib);
 /* 反复扫描各库符号表，按未定义符号拉取成员直到不动点（ADR-0223 D14）。 */
 bool link_lib_resolve_omf(LinkImage *img, LinkLib *libs, size_t n_libs);
 bool link_lib_resolve_coff(LinkImage *img, LinkLib *libs, size_t n_libs);
+/* ELF64 静态归档按需拉取（ADR-0248 D5）。 */
+bool link_lib_resolve_elf(LinkImage *img, LinkLib *libs, size_t n_libs);
 
 /* 应用重定位（link_merge.c 或 link_pe.c）。 */
 bool link_relocs_apply(LinkImage *img);

@@ -1,10 +1,10 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.23
+version: 0.24
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 category: design
 source_of_truth: true
 ---
@@ -554,7 +554,7 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
 - `x` writes only the basename, rejecting empty names, `.`/`..` and member names containing path separators
   (`AR007`); a named member not found reports `AR008`.
 - Not doing: `u`/`q`/`s` (archive time fields are fixed at `0`, so there is no mtime to compare),
-  COFF/ELF/Mach-O members, cross-member duplicate common symbols.
+  Mach-O members, cross-member duplicate common symbols (ELF64 members are covered in §22).
 
 ## 19. Linker-synthesized boundary symbols (TC-391 / ADR-0245)
 
@@ -629,3 +629,37 @@ COFF64/COFF32 inputs. There are no headers, section tables, or symbol tables: `i
   code path is untouched.
 - **Gating (ADR-0247 D2)**: `-g` with `-l`/`--dynamic-linker`, ELF32, COFF/PE, Mach-O, OMF, or
   `--oformat=binary` reports `LK009` (exit 2), so a debug request never silently degrades.
+
+## 22. ELF64 `.a` static archives (TC-394 / ADR-0248)
+
+`tatum-ar` accepts ELF64 `ET_REL` x86-64 (little-endian) members in addition to OMF and COFF.
+One archive is one flavor: mixing ELF with OMF or COFF reports `AR008`, and the mix message
+lists all three kinds.
+
+- **Member validation and index (`ar_elf.c`)**: the ELF header, section-header table, and
+  `SHT_SYMTAB` (with its `sh_link` `SHT_STRTAB`) are validated; a malformed object or non-ELF64
+  class reports `AR002`. The symbol index collects defined (`st_shndx != SHN_UNDEF`)
+  `STB_GLOBAL`/`STB_WEAK` symbols that are neither `STT_SECTION` nor `STT_FILE`; `SHN_ABS` and
+  `SHN_COMMON` count as defined.
+- **GNU/SVR4 writer (`ar_lib.c`, `kind = AR_KIND_ELF`)**: global header, a single `/` symbol-index
+  member (big-endian count, big-endian member-header offsets, NUL-terminated names in member then
+  symbol order), an optional `//` long-name table with `name/\n` entries when a name exceeds 15
+  bytes, then members. A short member name is written as `name/`, a long one as `/offset`; odd
+  bodies are padded with `\n`. Header fields stay deterministic (spaces for date/uid/gid/mode,
+  decimal size). `AR_KIND_NONE`/OMF keeps the Microsoft two-linker-member layout byte-for-byte.
+- **Reader and flavor**: `ar_lib_parse_mem` sets `ArArchive.gnu` when the container has exactly
+  one `/` linker member and accepts both NUL-terminated and GNU `name/\n` long-name entries.
+  `tatum-ar r`/`d` keep the flavor through an emptied archive, so an emptied ELF archive stays
+  GNU layout.
+- **`tatum-link -l` resolution (ELF64 only)**: shared-object search runs first unchanged; when no
+  shared object is found, an explicit path or `.a` name is used directly, otherwise `lib<name>.a`
+  is searched in the `-L` directories and then the current directory. Missing both reports `LK014`
+  (message: cannot find shared object or static archive). ELF32 keeps the shared-only search.
+- **On-demand pulling (`link_lib_resolve_elf`)**: the existing Microsoft Library reader loads the
+  GNU container; the resolver iterates archive symbols to a fixed point and pulls a member when
+  its symbol is undefined (`sec == -1`), referenced by a relocation (`used`), and not common. A
+  member must be ELF64 `ET_REL` or the link fails with `LK030`; loaded members go through
+  `link_elf_load_mem`. Order: input objects, archive pull, dynamic imports, layout/fixup/relocs/
+  write.
+- **Limitations**: no `/SYM64/`, no archives above 4 GiB, no ELF32 archives, duplicate public
+  symbols across members stay `AR006`, and `-g` with any `-l` stays `LK009`.

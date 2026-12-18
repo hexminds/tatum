@@ -255,7 +255,7 @@ bool link_lib_load_mem(const char *name, const uint8_t *data, size_t len, LinkLi
     const char *file = name ? name : "tatum-link";
     memset(out, 0, sizeof *out);
     if (len < 8 || memcmp(data, "!<arch>\n", 8) != 0) {
-        return lib_bad(file, "not a Microsoft Library archive");
+        return lib_bad(file, "not an archive");
     }
     out->buf = (uint8_t *)tatum_xmalloc(len ? len : 1);
     memcpy(out->buf, data, len);
@@ -328,7 +328,13 @@ bool link_lib_load_mem(const char *name, const uint8_t *data, size_t len, LinkLi
         const char *s = (const char *)longdata + loff;
         size_t max = longlen - loff;
         size_t nl = 0;
-        while (nl < max && s[nl]) {
+        while (nl < max) {
+            if (s[nl] == '\0') {
+                break;
+            }
+            if (s[nl] == '/' && nl + 1 < max && s[nl + 1] == '\n') {
+                break; /* GNU/SVR4 长名条目 `name/\n`（ADR-0248 D3） */
+            }
             nl++;
         }
         if (nl == max) {
@@ -468,6 +474,54 @@ static bool coff_short_import(LinkImage *img, LinkSym *sym, const uint8_t *data,
     bool ok = link_add_import(img, sym, dll_name, exp_name);
     free(owned);
     return ok;
+}
+
+/* ELF64 静态归档按需拉取（ADR-0248 D5）：反复扫描各库符号表，若索引符号
+ * 是未定义且被重定位引用（used）、非公共，则拉取其所在成员并读入
+ * LinkImage，直到不动点。 */
+bool link_lib_resolve_elf(LinkImage *img, LinkLib *libs, size_t n_libs) {
+    if (!img || img->bits != 64) {
+        return true;
+    }
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (size_t i = 0; i < n_libs; i++) {
+            LinkLib *lib = &libs[i];
+            for (size_t s = 0; s < lib->n_syms; s++) {
+                int mi = lib->sym_member[s];
+                if (mi < 0 || (size_t)mi >= lib->n_members) {
+                    continue;
+                }
+                LinkLibMember *m = &lib->members[mi];
+                if (m->loaded) {
+                    continue;
+                }
+                int si = link_sym_find(img, lib->syms[s]);
+                if (si < 0 || img->syms[si].sec != -1 || !img->syms[si].used ||
+                    img->syms[si].common) {
+                    continue;
+                }
+                const char *who = m->name[0] ? m->name : lib->path;
+                if (m->len < 64 ||
+                    memcmp(m->data,
+                           "\x7f"
+                           "ELF",
+                           4) != 0 ||
+                    m->data[4] != 2 || m->data[5] != 1 || link_rd16(m->data + 16) != 1 ||
+                    link_rd16(m->data + 18) != 62) {
+                    diag_error_c("LK030", who, 0, "library member is not an ELF64 ET_REL object");
+                    return false;
+                }
+                m->loaded = true;
+                if (!link_elf_load_mem(who, m->data, m->len, img)) {
+                    return false;
+                }
+                changed = true;
+            }
+        }
+    }
+    return true;
 }
 
 bool link_lib_resolve_coff(LinkImage *img, LinkLib *libs, size_t n_libs) {

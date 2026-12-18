@@ -178,6 +178,9 @@ static bool load_archive(const char *archive, bool must_exist, ArMember **items,
         }
         (*n)++;
     }
+    if (ok && *kind == AR_KIND_NONE && a.gnu) {
+        *kind = AR_KIND_ELF; /* 空 GNU 归档重建时保持 GNU 布局 */
+    }
     ar_archive_free(&a);
     return ok;
 }
@@ -251,7 +254,7 @@ static bool cmd_create(const char *archive, const StrList *inputs) {
     uint8_t *out = NULL;
     size_t out_len = 0;
     if (ok) {
-        ok = ar_lib_build(members, n, &out, &out_len);
+        ok = ar_lib_build(members, n, kind, &out, &out_len);
     }
     if (ok) {
         ok = write_file(archive, out, out_len);
@@ -297,7 +300,7 @@ static bool cmd_delete(const char *archive, const StrList *wanted) {
     uint8_t *out = NULL;
     size_t out_len = 0;
     if (ok) {
-        ok = ar_lib_build(members, n, &out, &out_len);
+        ok = ar_lib_build(members, n, kind, &out, &out_len);
     }
     if (ok) {
         ok = write_file(archive, out, out_len);

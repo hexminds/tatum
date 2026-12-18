@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.465
+version: 0.466
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 category: history
 source_of_truth: true
 ---
@@ -8179,3 +8179,35 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   (`.symtab`/`.debug_*` absent, `.text` still at index 1); Debug/Release `test_link_elf` pass;
   full Debug `ctest` 310/311 with the sole `diag_codes_check` failure pre-existing at HEAD
   (unrelated to this batch).
+
+## 2026-12-18 P28-M5: ELF64 `.a` static archives + on-demand pulling (TC-394 / ADR-0248)
+
+- **Batch**: PLAN-P28 §3 M5, L2, ADR-0248 Accepted. `tatum-ar` accepts ELF64 `ET_REL` members
+  and writes GNU/SVR4 archives; `tatum-link -l` on static ELF64 falls back from shared objects to
+  `lib<name>.a` and pulls only the members that define currently unresolved referenced symbols.
+- **`tatum-ar`**: new `src/ar/ar_elf.c` validates the ELF64 header, section-header table, and
+  `SHT_SYMTAB`/`sh_link` string table and collects defined global/weak non-section/non-file
+  symbols (`AR002` on malformed or non-ELF64, mixed kinds `AR008`). `ar_lib_build()` gains an
+  `ArKind` parameter: `AR_KIND_ELF` writes GNU/SVR4 layout (single `/` big-endian symbol index,
+  optional `//` `name/\n` long-name table, `name/` or `/offset` member fields, deterministic
+  headers, 4 GiB cap); `AR_KIND_NONE`/OMF keeps the Microsoft two-linker-member layout byte for
+  byte. The reader sets `ArArchive.gnu` from the `/` member count and accepts both NUL-terminated
+  and GNU `name/\n` long-name entries; `r`/`d` preserve the flavor through an emptied archive.
+- **`tatum-link`**: ELF branch resolves `-l` to a shared object first (unchanged), then (ELF64
+  only) to a static archive: explicit path or `.a` suffix direct, otherwise `lib<name>.a` in
+  `-L` directories then the current directory; missing both reports `LK014`. The existing
+  Microsoft Library reader parses the GNU container (`name/\n` long names). New
+  `link_lib_resolve_elf()` loops over archive symbols to a fixed point and pulls a member when
+  its symbol is undefined, referenced (`used`), and not common; a member must be ELF64 `ET_REL`
+  (`LK030`) and is loaded with `link_elf_load_mem()`. Order: inputs → archive pull → dynamic
+  imports → layout/fixup/relocs/write.
+- **Diagnostics**: no new codes; descriptions of `AR002`, `AR004`, `AR008`, `LK014`, `LK029`,
+  `LK030` in `src/diag_codes.def` generalized to cover ELF archives; `docs/diagnostics.md`
+  regenerated (584 codes, coverage 1577/1577). Also fixed the pre-existing `diag_codes_check`
+  drift (`docs/diagnostics.md` held the stale 1569 count).
+- **Verification**: red phase observed (ELF member rejected, `-l user` failed `LK014` before
+  implementation); `test_ar_lib` 111→159 checks (ELF scan, GNU build/parse, empty archive, mix
+  `AR008`); `test_link_elf` 178→208 checks (fixed-point pull `main→fa→fb`, byte-identical to
+  direct link, unreferenced member not pulled, bad member `LK030`); `ar_e2e.py` new ELF64 section
+  (structure, `t`/`x`/`d`, reproducibility, static `-L -l` link equality, `LK005`, `LK030`,
+  `AR008`) passes; `elf64_e2e.py`/`elf32_e2e.py` pass; Debug/Release full `ctest` pass.

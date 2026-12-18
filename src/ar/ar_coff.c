@@ -96,19 +96,30 @@ bool ar_member_scan(const char *path, ArMember *member, ArKind *kind) {
     ArKind detected = AR_KIND_NONE;
     if (member->data[0] == 0x80) {
         detected = AR_KIND_OMF;
+    } else if (member->len >= 4 && memcmp(member->data,
+                                          "\x7f"
+                                          "ELF",
+                                          4) == 0) {
+        detected = AR_KIND_ELF;
     } else if (member->len >= 20 &&
                (rd16(member->data) == 0x8664u || rd16(member->data) == 0x014Cu)) {
         detected = AR_KIND_COFF;
     } else {
-        return bad_coff(path, "input is neither OMF nor COFF object");
+        return bad_coff(path, "input is neither OMF, COFF nor ELF64 object");
     }
     if (kind && *kind != AR_KIND_NONE && *kind != detected) {
         diag_error_c("AR008", path ? path : "tatum-ar", 0,
-                     "cannot mix OMF and COFF members in one archive");
+                     "cannot mix OMF, COFF and ELF64 members in one archive");
         return false;
     }
     if (kind) {
         *kind = detected;
     }
-    return detected == AR_KIND_OMF ? ar_omf_scan(path, member) : ar_coff_scan(path, member);
+    if (detected == AR_KIND_OMF) {
+        return ar_omf_scan(path, member);
+    }
+    if (detected == AR_KIND_ELF) {
+        return ar_elf_scan(path, member);
+    }
+    return ar_coff_scan(path, member);
 }

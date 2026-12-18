@@ -29,6 +29,7 @@ typedef enum {
     AR_KIND_NONE = 0,
     AR_KIND_OMF = 1,
     AR_KIND_COFF = 2,
+    AR_KIND_ELF = 3,
 } ArKind;
 
 /* OMF 记录框架校验，并把 PUBDEF/COMDEF 的符号名追加到 member->syms。
@@ -37,6 +38,9 @@ bool ar_omf_scan(const char *path, ArMember *member);
 
 /* COFF (win32/win64) 目标文件校验，并把已定义外部符号追加到 member->syms。 */
 bool ar_coff_scan(const char *path, ArMember *member);
+
+/* ELF64 ET_REL 目标文件校验，并把已定义的全局/弱符号追加到 member->syms。 */
+bool ar_elf_scan(const char *path, ArMember *member);
 
 /* 自动识别 OMF / COFF 并扫描符号；若 *kind 非 NONE 且与本次类型不一致则报 AR008。 */
 bool ar_member_scan(const char *path, ArMember *member, ArKind *kind);
@@ -48,8 +52,11 @@ bool ar_member_add_sym(ArMember *member, const char *name);
 void ar_member_free(ArMember *member);
 
 /* 归档写出：成员顺序即命令行顺序。跨成员同名成员报 AR005、跨成员
- * 重复符号报 AR006。成功时 *out 由调用方 free。 */
-bool ar_lib_build(ArMember *members, size_t n_members, uint8_t **out, size_t *out_len);
+ * 重复符号报 AR006。kind=AR_KIND_ELF 写 GNU/SVR4 布局（单个 `/`
+ * 符号索引、`//` 长名表 name/\n、成员名 name/ 或 /offset），其余
+ * 写 Microsoft Library 双链接成员布局（ADR-0248 D2）。成功时 *out
+ * 由调用方 free。 */
+bool ar_lib_build(ArMember *members, size_t n_members, ArKind kind, uint8_t **out, size_t *out_len);
 
 /* 归档读取：entries 指向 buf 内部，buf 由调用方 free（见
  * ar_archive_free）。 */
@@ -64,6 +71,7 @@ typedef struct {
     size_t size;
     ArEntry *entries;
     size_t n_entries, cap_entries;
+    bool gnu; /* 单个 `/` 链接成员：GNU/SVR4 布局（ADR-0248 D3） */
 } ArArchive;
 
 bool ar_lib_parse_mem(const char *name, const uint8_t *data, size_t len, ArArchive *out);

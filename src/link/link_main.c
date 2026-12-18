@@ -214,6 +214,39 @@ static char *resolve_elf_lib(const StrList *paths, const char *name, unsigned bi
     return found;
 }
 
+/* 静态 ELF64 归档（ADR-0248 D4）：带路径分隔符按路径；否则在 -L 目录与
+ * 当前目录依次尝试 `lib<name>.a` 与 `<name>.a`。 */
+static char *resolve_elf_archive(const StrList *paths, const char *name) {
+    if (strchr(name, '/') || strchr(name, '\\')) {
+        return file_exists(name) ? str_dup(name) : NULL;
+    }
+    char *cand[2];
+    size_t n = strlen(name) + 16;
+    cand[0] = (char *)tatum_xmalloc(n);
+    snprintf(cand[0], n, "lib%s.a", name);
+    cand[1] = (char *)tatum_xmalloc(n);
+    snprintf(cand[1], n, "%s.a", name);
+    char *found = NULL;
+    for (size_t d = 0; !found && d < paths->n; d++) {
+        for (int c = 0; c < 2 && !found; c++) {
+            char *p = join3(paths->items[d], "/", cand[c]);
+            if (file_exists(p)) {
+                found = p;
+            } else {
+                free(p);
+            }
+        }
+    }
+    for (int c = 0; c < 2 && !found; c++) {
+        if (file_exists(cand[c])) {
+            found = str_dup(cand[c]);
+        }
+    }
+    free(cand[0]);
+    free(cand[1]);
+    return found;
+}
+
 static char *resolve_macho_lib(const StrList *paths, const char *name) {
     if (strchr(name, '/') || strchr(name, '\\')) {
         return file_exists(name) ? str_dup(name) : NULL;
@@ -848,25 +881,46 @@ int main(int argc, char **argv) {
             }
             LinkElfLib *elibs = NULL;
             size_t n_elibs = 0;
+            LinkLib *alibs = NULL;
+            size_t n_alibs = 0;
             if (ok && libs.n > 0) {
                 elibs = (LinkElfLib *)tatum_xmalloc(libs.n * sizeof *elibs);
                 memset(elibs, 0, libs.n * sizeof *elibs);
+                alibs = (LinkLib *)tatum_xmalloc(libs.n * sizeof *alibs);
+                memset(alibs, 0, libs.n * sizeof *alibs);
                 for (size_t i = 0; ok && i < libs.n; i++) {
                     char *path = resolve_elf_lib(&paths, libs.items[i], img.bits);
-                    if (!path) {
-                        diag_error_c("LK014", libs.items[i], 0, "cannot find shared object");
-                        ok = false;
-                        break;
+                    if (path) {
+                        const char *bn = base_name(path);
+                        ok = link_elf_lib_load_file(path, bn, &elibs[n_elibs]);
+                        free(path);
+                        if (ok) {
+                            n_elibs++;
+                        } else {
+                            link_elf_lib_free(&elibs[n_elibs]);
+                        }
+                        continue;
                     }
-                    const char *bn = base_name(path);
-                    ok = link_elf_lib_load_file(path, bn, &elibs[n_elibs]);
-                    free(path);
-                    if (ok) {
-                        n_elibs++;
-                    } else {
-                        link_elf_lib_free(&elibs[n_elibs]);
+                    char *apath =
+                        img.bits == 64 ? resolve_elf_archive(&paths, libs.items[i]) : NULL;
+                    if (apath) {
+                        ok = link_lib_load_file(apath, &alibs[n_alibs]);
+                        free(apath);
+                        if (ok) {
+                            n_alibs++;
+                        } else {
+                            link_lib_free(&alibs[n_alibs]);
+                        }
+                        continue;
                     }
+                    diag_error_c("LK014", libs.items[i], 0,
+                                 "cannot find shared object or static archive");
+                    ok = false;
+                    break;
                 }
+            }
+            if (ok) {
+                ok = link_lib_resolve_elf(&img, alibs, n_alibs);
             }
             if (ok) {
                 ok = link_elf_imports_resolve(&img, elibs, n_elibs);
@@ -887,6 +941,10 @@ int main(int argc, char **argv) {
                 link_elf_lib_free(&elibs[i]);
             }
             free(elibs);
+            for (size_t i = 0; i < n_alibs; i++) {
+                link_lib_free(&alibs[i]);
+            }
+            free(alibs);
         } else if (fmt == FMT_MACHO) {
             for (size_t i = 0; ok && i < inputs.n; i++) {
                 ok = link_macho_load_file(inputs.items[i], &img);

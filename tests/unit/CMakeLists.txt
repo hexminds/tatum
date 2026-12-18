@@ -32,6 +32,7 @@ endforeach()
 set(TATUM_AR_TEST_SOURCES
     ${PROJECT_SOURCE_DIR}/src/ar/ar_omf.c
     ${PROJECT_SOURCE_DIR}/src/ar/ar_coff.c
+    ${PROJECT_SOURCE_DIR}/src/ar/ar_elf.c
     ${PROJECT_SOURCE_DIR}/src/ar/ar_lib.c)
 foreach(t test_ar_lib)
     add_executable(${t} ${t}.c ${TATUM_AR_TEST_SOURCES})

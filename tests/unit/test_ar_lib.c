@@ -177,7 +177,7 @@ static void test_build_and_parse(void) {
 
     uint8_t *ar = NULL;
     size_t ar_len = 0;
-    CHECK(ar_lib_build(members, 3, &ar, &ar_len));
+    CHECK(ar_lib_build(members, 3, AR_KIND_OMF, &ar, &ar_len));
     CHECK(ar_len > 8);
     CHECK(memcmp(ar, "!<arch>\n", 8) == 0);
 
@@ -247,7 +247,7 @@ static void test_build_and_parse(void) {
     /* 同一批输入重建必须逐字节相同。 */
     uint8_t *ar2 = NULL;
     size_t ar2_len = 0;
-    CHECK(ar_lib_build(members, 3, &ar2, &ar2_len));
+    CHECK(ar_lib_build(members, 3, AR_KIND_OMF, &ar2, &ar2_len));
     CHECK_I64(ar2_len, ar_len);
     CHECK(memcmp(ar2, ar, ar_len) == 0);
     free(ar2);
@@ -262,7 +262,7 @@ static void test_build_and_parse(void) {
 static void test_empty_archive(void) {
     uint8_t *ar = NULL;
     size_t ar_len = 0;
-    CHECK(ar_lib_build(NULL, 0, &ar, &ar_len));
+    CHECK(ar_lib_build(NULL, 0, AR_KIND_OMF, &ar, &ar_len));
     CHECK_I64(ar_len, 8 + 60 + 4 + 60 + 8);
     CHECK(memcmp(ar, "!<arch>\n", 8) == 0);
 
@@ -299,7 +299,7 @@ static void test_rebuild_after_parse(void) {
 
     uint8_t *ar = NULL;
     size_t ar_len = 0;
-    CHECK(ar_lib_build(members, 2, &ar, &ar_len));
+    CHECK(ar_lib_build(members, 2, AR_KIND_OMF, &ar, &ar_len));
 
     ArArchive parsed;
     CHECK(ar_lib_parse_mem("x.lib", ar, ar_len, &parsed));
@@ -318,7 +318,7 @@ static void test_rebuild_after_parse(void) {
 
     uint8_t *ar2 = NULL;
     size_t ar2_len = 0;
-    CHECK(ar_lib_build(rebuilt, 2, &ar2, &ar2_len));
+    CHECK(ar_lib_build(rebuilt, 2, AR_KIND_OMF, &ar2, &ar2_len));
     CHECK_I64(ar2_len, ar_len);
     CHECK(memcmp(ar2, ar, ar_len) == 0);
 
@@ -426,7 +426,7 @@ static void test_duplicates(void) {
     uint8_t *ar = NULL;
     size_t ar_len = 0;
     int before = diag_error_count();
-    CHECK(!ar_lib_build(members, 2, &ar, &ar_len));
+    CHECK(!ar_lib_build(members, 2, AR_KIND_OMF, &ar, &ar_len));
     CHECK(diag_error_count() > before);
     CHECK(ar == NULL);
     ar_member_free(&members[0]);
@@ -439,7 +439,7 @@ static void test_duplicates(void) {
     CHECK(ar_omf_scan("a.obj", &members[0]));
     CHECK(ar_omf_scan("b.obj", &members[1]));
     before = diag_error_count();
-    CHECK(!ar_lib_build(members, 2, &ar, &ar_len));
+    CHECK(!ar_lib_build(members, 2, AR_KIND_OMF, &ar, &ar_len));
     CHECK(diag_error_count() > before);
     ar_member_free(&members[0]);
     ar_member_free(&members[1]);
@@ -499,6 +499,191 @@ static void test_coff_scan(void) {
     ar_member_free(&m);
 }
 
+/* 生成最小 ELF64 ET_REL：SHT_SYMTAB（foo 全局、wk 弱，均定义；ext 未定义；
+ * loc 局部）与字符串表（ADR-0248 D1）。返回长度。 */
+static size_t build_elf64_rel(uint8_t *buf) {
+    memset(buf, 0, 1024);
+    buf[0] = 0x7F;
+    buf[1] = 'E';
+    buf[2] = 'L';
+    buf[3] = 'F';
+    buf[4] = 2; /* ELFCLASS64 */
+    buf[5] = 1; /* ELFDATA2LSB */
+    buf[6] = 1;
+    put16(buf + 16, 1);  /* ET_REL */
+    put16(buf + 18, 62); /* EM_X86_64 */
+    put16(buf + 20, 1);
+    const size_t symoff = 128, str_off = 256, shoff = 272;
+    put16(buf + 52, 64);
+    put16(buf + 58, 64);
+    put16(buf + 60, 3);
+    buf[40] = (uint8_t)shoff;
+    buf[41] = (uint8_t)(shoff >> 8);
+    /* 符号表：null + foo + wk + ext + loc。 */
+    const struct {
+        const char *name;
+        unsigned bind, type;
+        unsigned shndx;
+    } syms[] = {{"foo", 1, 2, 1}, {"wk", 2, 0, 1}, {"ext", 1, 0, 0}, {"loc", 0, 1, 1}};
+    size_t sp = 1;
+    for (size_t i = 0; i < 4; i++) {
+        uint8_t *s = buf + symoff + (i + 1) * 24;
+        s[0] = (uint8_t)sp;
+        s[4] = (uint8_t)((syms[i].bind << 4) | syms[i].type);
+        put16(s + 6, (uint16_t)syms[i].shndx);
+        memcpy(buf + str_off + sp, syms[i].name, strlen(syms[i].name) + 1);
+        sp += strlen(syms[i].name) + 1;
+    }
+    uint8_t *symsh = buf + shoff + 64;
+    symsh[4] = 2; /* SHT_SYMTAB */
+    symsh[24] = (uint8_t)symoff;
+    symsh[32] = 5 * 24;
+    symsh[40] = 2; /* sh_link -> strtab */
+    symsh[48] = 8;
+    symsh[56] = 24;
+    uint8_t *strsh = buf + shoff + 128;
+    strsh[4] = 3; /* SHT_STRTAB */
+    strsh[24] = (uint8_t)str_off; /* 256 → 低字节 0，故写 64 位地址需拆字节 */
+    strsh[25] = (uint8_t)(str_off >> 8);
+    strsh[32] = (uint8_t)(sp);
+    strsh[48] = 1;
+    return shoff + 3 * 64;
+}
+
+static void elf_member(ArMember *m, const char *name, const uint8_t *elf, size_t len) {
+    memset(m, 0, sizeof *m);
+    m->name = str_dup(name);
+    m->data = (uint8_t *)tatum_xmalloc(len);
+    memcpy(m->data, elf, len);
+    m->len = len;
+}
+
+static void test_elf_scan(void) {
+    uint8_t elf[1024];
+    size_t len = build_elf64_rel(elf);
+    ArMember m;
+    elf_member(&m, "e.o", elf, len);
+    ArKind kind = AR_KIND_NONE;
+    CHECK(ar_member_scan("e.o", &m, &kind));
+    CHECK_I64(kind, AR_KIND_ELF);
+    CHECK_I64(m.n_syms, 2);
+    CHECK_STR(m.syms[0], "foo");
+    CHECK_STR(m.syms[1], "wk");
+
+    /* 混放 OMF 成员报 AR008。 */
+    Buf b;
+    make_member(&b, "pub", NULL, NULL);
+    ArMember omf;
+    member_copy(&omf, "o.obj", &b);
+    int before = diag_error_count();
+    CHECK(!ar_member_scan("o.obj", &omf, &kind));
+    CHECK(diag_error_count() > before);
+    ar_member_free(&omf);
+    ar_member_free(&m);
+
+    /* ELF32 或截断的 ELF 拒绝为 AR002。 */
+    elf[4] = 1;
+    elf_member(&m, "e32.o", elf, len);
+    before = diag_error_count();
+    CHECK(!ar_elf_scan("e32.o", &m));
+    CHECK(diag_error_count() > before);
+    ar_member_free(&m);
+
+    elf[4] = 2;
+    elf_member(&m, "trunc.o", elf, 40);
+    before = diag_error_count();
+    CHECK(!ar_elf_scan("trunc.o", &m));
+    CHECK(diag_error_count() > before);
+    ar_member_free(&m);
+}
+
+static void test_elf_build_and_parse(void) {
+    uint8_t elf[1024];
+    size_t len = build_elf64_rel(elf);
+    ArMember members[2];
+    elf_member(&members[0], "a.o", elf, len);
+    elf_member(&members[1], "long_member_name.o", elf, len);
+    CHECK(ar_elf_scan("a.o", &members[0]));
+    CHECK(ar_elf_scan("long_member_name.o", &members[1]));
+    /* 第二个成员不导出符号，避开 AR006 跨成员重复符号。 */
+    for (size_t i = 0; i < members[1].n_syms; i++) {
+        free(members[1].syms[i]);
+    }
+    members[1].n_syms = 0;
+
+    uint8_t *ar = NULL;
+    size_t ar_len = 0;
+    CHECK(ar_lib_build(members, 2, AR_KIND_ELF, &ar, &ar_len));
+    CHECK(ar_len > 8);
+    CHECK(memcmp(ar, "!<arch>\n", 8) == 0);
+
+    Hdr idx, lng, m1, m2;
+    read_hdr(ar, 8, &idx);
+    CHECK_STR(idx.name, "/");
+    CHECK_I64(idx.size, 4 + 4 * 2 + 7); /* foo + wk */
+    const uint8_t *fp = ar + idx.data_off;
+    CHECK_I64(rd32be(fp), 2);
+    unsigned off0 = rd32be(fp + 4), off1 = rd32be(fp + 8);
+    CHECK_I64(off0, off1);
+    const char *names = (const char *)fp + 4 + 8;
+    CHECK_STR(names, "foo");
+    CHECK_STR(names + 4, "wk");
+
+    read_hdr(ar, next_off(8, idx.size), &lng);
+    CHECK_STR(lng.name, "//");
+    CHECK_I64(lng.size, strlen("long_member_name.o") + 2);
+    CHECK(memcmp(ar + lng.data_off, "long_member_name.o/\n", lng.size) == 0);
+
+    unsigned off2 = (unsigned)next_off(off0, len);
+    read_hdr(ar, off0, &m1);
+    read_hdr(ar, off2, &m2);
+    CHECK_STR(m1.name, "a.o/");
+    CHECK_STR(m2.name, "/0");
+    CHECK_I64(off0, next_off(next_off(8, idx.size), lng.size));
+    CHECK_I64(m1.size, len);
+    CHECK(memcmp(ar + m1.data_off, elf, len) == 0);
+    CHECK_I64(m2.size, len);
+
+    ArArchive parsed;
+    CHECK(ar_lib_parse_mem("libx.a", ar, ar_len, &parsed));
+    CHECK(parsed.gnu);
+    CHECK_I64(parsed.n_entries, 2);
+    CHECK_STR(parsed.entries[0].name, "a.o");
+    CHECK_STR(parsed.entries[1].name, "long_member_name.o");
+    CHECK_I64(parsed.entries[1].len, len);
+    CHECK(memcmp(parsed.entries[1].data, elf, len) == 0);
+    ar_archive_free(&parsed);
+
+    /* 同一批输入重建逐字节相同。 */
+    uint8_t *ar2 = NULL;
+    size_t ar2_len = 0;
+    CHECK(ar_lib_build(members, 2, AR_KIND_ELF, &ar2, &ar2_len));
+    CHECK_I64(ar2_len, ar_len);
+    CHECK(memcmp(ar2, ar, ar_len) == 0);
+    free(ar2);
+    free(ar);
+
+    /* 空 ELF 归档：仅全局头 + 单 `/` 成员（大小 4）。 */
+    uint8_t *ear = NULL;
+    size_t e_len = 0;
+    CHECK(ar_lib_build(NULL, 0, AR_KIND_ELF, &ear, &e_len));
+    CHECK_I64(e_len, 8 + 60 + 4);
+    Hdr eh;
+    read_hdr(ear, 8, &eh);
+    CHECK_STR(eh.name, "/");
+    CHECK_I64(eh.size, 4);
+    ArArchive ep;
+    CHECK(ar_lib_parse_mem("empty.a", ear, e_len, &ep));
+    CHECK(ep.gnu);
+    CHECK_I64(ep.n_entries, 0);
+    ar_archive_free(&ep);
+    free(ear);
+
+    for (size_t i = 0; i < 2; i++) {
+        ar_member_free(&members[i]);
+    }
+}
+
 static void run_tests(void) {
     Diag d;
     diag_init(&d, NULL, NULL);
@@ -510,6 +695,8 @@ static void run_tests(void) {
     test_coff_scan();
     test_duplicates();
     test_names_and_parse_errors();
+    test_elf_scan();
+    test_elf_build_and_parse();
 }
 
 TEST_MAIN()

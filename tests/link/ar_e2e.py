@@ -76,9 +76,13 @@ def parse_archive(data):
         if name.startswith("/") and name[1:].isdigit():
             noff = int(name[1:])
             assert noff < len(longdata), "长名偏移越界"
-            end = longdata.find(b"\0", noff)
-            assert end >= 0, "长名缺少结束符"
-            name = longdata[noff:end].decode("ascii")
+            end_nul = longdata.find(b"\0", noff)
+            end_gnu = longdata.find(b"/\n", noff)
+            cands = [e for e in (end_nul, end_gnu) if e >= 0]
+            assert cands, "长名缺少结束符"
+            name = longdata[noff:min(cands)].decode("ascii")
+        elif name.endswith("/"):
+            name = name[:-1]
         members.append((name, body, off))
     return specials, members
 
@@ -391,6 +395,100 @@ def main():
             p = ar(args.ar, ["r", sym_lib, sym_a_obj])
             assert p.returncode == 0, "符号归档失败：\n%s" % p.stderr
             expect_error(ar(args.ar, ["r", sym_lib, sym_b_obj]), "AR006")
+
+            # ELF64 静态归档（ADR-0248）：tatum -f elf64 → tatum-ar r →
+            # tatum-link -L -l，拉取结果与直接链接逐字节相同。
+            e_main_asm = tmp / "e_main.asm"
+            e_main_asm.write_text(
+                "bits 64\nglobal _start\nextern fa\nsection .text\n"
+                "_start:\n    call fa\n    ret\n", encoding="utf-8")
+            e_liba_asm = tmp / "e_liba.asm"
+            e_liba_asm.write_text(
+                "bits 64\nglobal fa\nsection .text\n"
+                "fa:\n    mov eax, 42\n    ret\n", encoding="utf-8")
+            e_libb_asm = tmp / "e_libb.asm"
+            e_libb_asm.write_text(
+                "bits 64\nglobal fb\nsection .text\n"
+                "fb:\n    mov eax, 7\n    ret\n", encoding="utf-8")
+            e_main_obj = tmp / "e_main.o"
+            e_liba_obj = tmp / "e_liba.o"
+            e_libb_obj = tmp / "e_libb.o"
+            for src, obj in ((e_main_asm, e_main_obj), (e_liba_asm, e_liba_obj),
+                             (e_libb_asm, e_libb_obj)):
+                p = run([args.tatum, "-f", "elf64", "-o", str(obj), str(src)])
+                assert p.returncode == 0, "ELF64 汇编失败：\n%s\n%s" % (p.stdout, p.stderr)
+
+            elf_lib = tmp / "libuser.a"
+            p = ar(args.ar, ["r", elf_lib, e_liba_obj, e_libb_obj])
+            assert p.returncode == 0, "ELF 归档失败：\n%s\n%s" % (p.stdout, p.stderr)
+            edata = elf_lib.read_bytes()
+            especials, emembers = parse_archive(edata)
+            assert len(especials) == 1, "GNU 归档应只有一个 '/' 符号索引成员"
+            assert [m[0] for m in emembers] == ["e_liba.o", "e_libb.o"], \
+                "ELF 成员名不符：%r" % [m[0] for m in emembers]
+            ecount, eoffs, esyms = parse_first_linker(especials[0])
+            assert ecount == 2 and esyms == ["fa", "fb"], (ecount, esyms)
+            assert eoffs == [emembers[0][2], emembers[1][2]], eoffs
+            assert edata.find(b"e_liba.o/") >= 0, "成员名字段应以 '/' 结束"
+            p = ar(args.ar, ["r", tmp / "libuser_again.a", e_liba_obj, e_libb_obj])
+            assert p.returncode == 0
+            assert (tmp / "libuser_again.a").read_bytes() == edata, \
+                "两次 ELF 归档应逐字节相同"
+            p = ar(args.ar, ["t", elf_lib])
+            assert p.stdout == "e_liba.o\ne_libb.o\n", repr(p.stdout)
+            edir = tmp / "elfx"
+            edir.mkdir()
+            p = ar(args.ar, ["x", elf_lib], cwd=edir)
+            assert p.returncode == 0, p.stderr
+            assert (edir / "e_liba.o").read_bytes() == e_liba_obj.read_bytes()
+
+            e_direct = tmp / "e_direct.elf"
+            p = run([args.link, "-o", str(e_direct), "-e", "_start",
+                     str(e_main_obj), str(e_liba_obj)])
+            assert p.returncode == 0, "ELF 直接链接失败：\n%s\n%s" % (p.stdout, p.stderr)
+            e_via = tmp / "e_via.elf"
+            p = run([args.link, "-o", str(e_via), "-e", "_start", "-L", str(tmp),
+                     "-l", "user", str(e_main_obj)])
+            assert p.returncode == 0, "ELF 归档链接失败：\n%s\n%s" % (p.stdout, p.stderr)
+            assert e_via.read_bytes() == e_direct.read_bytes(), \
+                "ELF 归档按需拉取结果应与直接链接逐字节相同（未引用成员不得拉取）"
+
+            # 删除成员后重新链接：缺 fa 时靠 lib 内 e_liba.o 仍可解析；
+            # 删掉 e_liba.o 后报 LK005。
+            p = ar(args.ar, ["d", elf_lib, "e_libb.o"])
+            assert p.returncode == 0, p.stderr
+            p = ar(args.ar, ["t", elf_lib])
+            assert p.stdout == "e_liba.o\n", repr(p.stdout)
+            e_via2 = tmp / "e_via2.elf"
+            p = run([args.link, "-o", str(e_via2), "-e", "_start", "-L", str(tmp),
+                     "-l", "user", str(e_main_obj)])
+            assert p.returncode == 0 and e_via2.read_bytes() == e_via.read_bytes()
+            p = ar(args.ar, ["d", elf_lib, "e_liba.o"])
+            assert p.returncode == 0, p.stderr
+            p = run([args.link, "-o", str(tmp / "e_missing.elf"), "-e", "_start",
+                     "-L", str(tmp), "-l", "user", str(e_main_obj)])
+            assert p.returncode != 0 and "LK005" in p.stderr, p.stderr
+
+            # 成员体损坏（非 ELF）：被引用时拉取报 LK030。
+            bad_ar = bytearray(edata)
+            _, bmembers = parse_archive(edata)
+            boff = bmembers[0][2]
+            blen = len(bmembers[0][1])
+            bad_ar[boff + 60:boff + 60 + blen] = b"\xAA" * blen
+            baddir = tmp / "baddir"
+            baddir.mkdir()
+            (baddir / "libbad.a").write_bytes(bytes(bad_ar))
+            p = run([args.link, "-o", str(tmp / "e_bad.elf"), "-e", "_start",
+                     "-L", str(baddir), "-l", "bad", str(e_main_obj)])
+            assert p.returncode != 0 and "LK030" in p.stderr, p.stderr
+
+            # ELF 与 OMF 混放报 AR008 且不改写原归档。
+            p = ar(args.ar, ["r", tmp / "libuser_again.a", e_liba_obj])
+            assert p.returncode == 0
+            before_e = (tmp / "libuser_again.a").read_bytes()
+            expect_error(ar(args.ar, ["r", tmp / "libuser_again.a", app_obj]),
+                         "AR008")
+            assert (tmp / "libuser_again.a").read_bytes() == before_e
 
             # 负例：用法（2）与运行期（1）分开。
             expect_error(ar(args.ar, []), "AR001", rc=2)

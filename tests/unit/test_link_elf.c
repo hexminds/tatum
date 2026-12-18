@@ -1148,6 +1148,190 @@ static void test_elf64_emit_debug_off(void) {
     diag_unbind(prev);
 }
 
+/* ---- ELF64 静态归档按需拉取（ADR-0248 D5） ---- */
+
+static void ar_hdr(uint8_t *p, const char *field, size_t size) {
+    memset(p, ' ', 60);
+    memcpy(p, field, strlen(field));
+    char tmp[16];
+    int n = snprintf(tmp, sizeof tmp, "%zu", size);
+    memcpy(p + 48, tmp, (size_t)n);
+    p[58] = '`';
+    p[59] = '\n';
+}
+
+static void ar_be32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);
+    p[3] = (uint8_t)v;
+}
+
+/* 生成 GNU/SVR4 归档（短成员名）：单个 `/` 符号索引指向成员头。 */
+static size_t build_gnu_ar(uint8_t *buf, const char *const *names, const uint8_t *const *datas,
+                           const size_t *lens, size_t nmemb, const char *const *sym_names,
+                           const size_t *sym_member, size_t nsyms) {
+    memset(buf, 0, 8192);
+    memcpy(buf, "!<arch>\n", 8);
+    size_t index_len = 4 + 4 * nsyms;
+    for (size_t i = 0; i < nsyms; i++) {
+        index_len += strlen(sym_names[i]) + 1;
+    }
+    size_t moff[8];
+    size_t pos = 8 + 60 + index_len + (index_len & 1);
+    for (size_t i = 0; i < nmemb; i++) {
+        moff[i] = pos;
+        pos += 60 + lens[i] + (lens[i] & 1);
+    }
+    ar_hdr(buf + 8, "/", index_len);
+    uint8_t *idx = buf + 8 + 60;
+    ar_be32(idx, (uint32_t)nsyms);
+    for (size_t i = 0; i < nsyms; i++) {
+        ar_be32(idx + 4 + 4 * i, (uint32_t)moff[sym_member[i]]);
+    }
+    size_t namepos = 4 + 4 * nsyms;
+    for (size_t i = 0; i < nsyms; i++) {
+        memcpy(idx + namepos, sym_names[i], strlen(sym_names[i]) + 1);
+        namepos += strlen(sym_names[i]) + 1;
+    }
+    if (index_len & 1) {
+        buf[8 + 60 + index_len] = '\n';
+    }
+    for (size_t i = 0; i < nmemb; i++) {
+        char field[32];
+        snprintf(field, sizeof field, "%s/", names[i]);
+        ar_hdr(buf + moff[i], field, lens[i]);
+        memcpy(buf + moff[i] + 60, datas[i], lens[i]);
+        if (lens[i] & 1) {
+            buf[moff[i] + 60 + lens[i]] = '\n';
+        }
+    }
+    return pos;
+}
+
+static void test_elf_archive_pull(void) {
+    /* main 引用 fa；liba 定义 fa、引用 fb；libb 定义 fb。 */
+    uint8_t main_o[4096], liba_o[4096], libb_o[4096];
+    const uint8_t call_fa[] = {0xE8, 0, 0, 0, 0, 0xC3};
+    const uint8_t call_fb[] = {0xE8, 0, 0, 0, 0, 0xC3};
+    const uint8_t ret[] = {0xC3};
+    const ESym main_syms[] = {{"_start", 1, 0, 1, 2}, {"fa", 0, 0, 1, 2}};
+    const ERel main_rels[] = {{1, 2, 2, -4}};
+    const ESym liba_syms[] = {{"fa", 1, 0, 1, 2}, {"fb", 0, 0, 1, 2}};
+    const ERel liba_rels[] = {{1, 2, 2, -4}};
+    const ESym libb_syms[] = {{"fb", 1, 0, 1, 2}};
+    size_t len_main = build_erel(main_o, call_fa, sizeof call_fa, main_syms, 2, main_rels, 1);
+    size_t len_a = build_erel(liba_o, call_fb, sizeof call_fb, liba_syms, 2, liba_rels, 1);
+    size_t len_b = build_erel(libb_o, ret, sizeof ret, libb_syms, 1, NULL, 0);
+
+    const char *const names[] = {"liba.o", "libb.o"};
+    const uint8_t *const datas[] = {liba_o, libb_o};
+    const size_t lens[] = {len_a, len_b};
+    const char *const sym_names[] = {"fa", "fb"};
+    const size_t sym_member[] = {0, 1};
+    uint8_t ar[8192];
+    size_t ar_len = build_gnu_ar(ar, names, datas, lens, 2, sym_names, sym_member, 2);
+
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    LinkImage img;
+    link_image_init(&img, 0x400000);
+    CHECK(link_elf_load_mem("main.o", main_o, len_main, &img));
+    LinkLib lib;
+    CHECK(link_lib_load_mem("libx.a", ar, ar_len, &lib));
+    CHECK(link_lib_resolve_elf(&img, &lib, 1));
+    CHECK_I64(cap.errors, 0);
+    CHECK(lib.members[0].loaded);
+    CHECK(lib.members[1].loaded);
+    int fa = link_sym_find(&img, "fa");
+    int fb = link_sym_find(&img, "fb");
+    CHECK(fa >= 0 && img.syms[fa].sec >= 0);
+    CHECK(fb >= 0 && img.syms[fb].sec >= 0);
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    CHECK(link_elf_fixup(&img));
+    CHECK(link_elf_relocs_apply(&img));
+    SBuf via;
+    sbuf_init(&via);
+    CHECK(link_elf_build(&img, &via));
+    link_lib_free(&lib);
+    link_image_free(&img);
+
+    /* 直接链接三个对象：产物必须逐字节相同。 */
+    LinkImage direct;
+    link_image_init(&direct, 0x400000);
+    CHECK(link_elf_load_mem("main.o", main_o, len_main, &direct));
+    CHECK(link_elf_load_mem("liba.o", liba_o, len_a, &direct));
+    CHECK(link_elf_load_mem("libb.o", libb_o, len_b, &direct));
+    CHECK(link_elf_layout(&direct, "_start", NULL));
+    CHECK(link_elf_fixup(&direct));
+    CHECK(link_elf_relocs_apply(&direct));
+    SBuf ref;
+    sbuf_init(&ref);
+    CHECK(link_elf_build(&direct, &ref));
+    CHECK_I64(via.len, ref.len);
+    CHECK(via.len > 0 && memcmp(via.data, ref.data, via.len) == 0);
+    sbuf_free(&via);
+    sbuf_free(&ref);
+    link_image_free(&direct);
+    diag_unbind(prev);
+}
+
+static void test_elf_archive_unused_and_bad_member(void) {
+    uint8_t main_o[4096], lib_o[4096];
+    const uint8_t ret[] = {0xC3};
+    const ESym main_syms[] = {{"_start", 1, 0, 1, 2}, {"used_unused", 0, 0, 1, 2}};
+    const ESym lib_syms[] = {{"unused", 1, 0, 1, 2}};
+    size_t len_main = build_erel(main_o, ret, sizeof ret, main_syms, 2, NULL, 0);
+    size_t len_lib = build_erel(lib_o, ret, sizeof ret, lib_syms, 1, NULL, 0);
+    const char *const names[] = {"lib.o"};
+    const uint8_t *const datas[] = {lib_o};
+    const size_t lens[] = {len_lib};
+    const char *const sym_names[] = {"unused"};
+    const size_t sym_member[] = {0};
+    (void)datas;
+    (void)lens;
+
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    /* 未被引用的成员不拉取；即使成员体不是 ELF 也不报错。 */
+    static const uint8_t junk[] = {0xAB, 0xAB, 0xAB, 0xAB};
+    const uint8_t *const jdatas[] = {junk};
+    const size_t jlens[] = {sizeof junk};
+    uint8_t bad[8192];
+    size_t bad_len = build_gnu_ar(bad, names, jdatas, jlens, 1, sym_names, sym_member, 1);
+
+    LinkImage img;
+    link_image_init(&img, 0x400000);
+    CHECK(link_elf_load_mem("main.o", main_o, len_main, &img));
+    LinkLib lib;
+    CHECK(link_lib_load_mem("libx.a", bad, bad_len, &lib));
+    CHECK(link_lib_resolve_elf(&img, &lib, 1));
+    CHECK_I64(cap.errors, 0);
+    CHECK(!lib.members[0].loaded);
+    link_lib_free(&lib);
+    link_image_free(&img);
+
+    /* 被引用成员的体不是 ELF64 ET_REL → LK030。 */
+    const uint8_t call_code[] = {0xE8, 0, 0, 0, 0};
+    const ESym need_syms[] = {{"_start", 1, 0, 1, 2}, {"unused", 0, 0, 1, 2}};
+    const ERel need_rels[] = {{0, 2, 2, -4}};
+    len_main = build_erel(main_o, call_code, sizeof call_code, need_syms, 2, need_rels, 1);
+    link_image_init(&img, 0x400000);
+    CHECK(link_elf_load_mem("main.o", main_o, len_main, &img));
+    CHECK(link_lib_load_mem("libx.a", bad, bad_len, &lib));
+    CHECK(!link_lib_resolve_elf(&img, &lib, 1));
+    CHECK_STR(cap.last_code, "LK030");
+    link_lib_free(&lib);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_merge_pc32();
     test_abs_relocs();
@@ -1161,6 +1345,8 @@ static void run_tests(void) {
     test_boundary_elf32();
     test_elf64_emit_debug();
     test_elf64_emit_debug_off();
+    test_elf_archive_pull();
+    test_elf_archive_unused_and_bad_member();
 }
 
 TEST_MAIN()
