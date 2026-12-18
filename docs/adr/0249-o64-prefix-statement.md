@@ -1,7 +1,7 @@
 ---
 title: "Introduce the o64 prefix statement and retire the sysretq alias (L2)"
 adr_id: ADR-0249
-version: 0.1
+version: 0.2
 status: Proposed
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -115,3 +115,28 @@ row) and for instructions whose encoding already computes REX.W from operand wid
 - SDM: `SYSRET` = `REX.W + 0F 07` in 64-bit mode.
 - `src/diag_codes.def` `AS185` (64-bit operands unavailable in this mode) and `AS270` (`{rex2}`
   requires 64-bit mode) — the precedent for erroring on REX.W outside long mode.
+
+## 7. Design review notes (2026-12-18)
+
+An interactive design review of `o64` against the ADR-0168 D3 `o16`/`o32` prefixes closed with the
+following conclusions, recorded here as deferred/scope-bound decisions (no code is added for them by
+this ADR):
+
+- **`o16`/`o32` prefix-modifies-instruction stays deferred (ADR-0168 §4).** `o16 nop` still reports
+  `AS121`/`PA006`. It is implementable: the encoding path already threads decoration requests through
+  `enc_insn_db` (`force_vex`, `enc_evex`/`enc_nf`, `enc_rex2`), so a "force operand size" request can
+  be threaded the same way. The cost is cross-cutting, because each instruction family derives its
+  default width differently (`emit_gpr_form` shares it from operands, `FIXED` rows have none, far
+  pointers use `OPF_MEM_MODE`). Open a dedicated TC only when NASM parity or a `matum` request
+  requires it.
+
+- **`o64` generalization is not mandatory.** For operand-typed instructions REX.W is already derived
+  from operand width (`add rax, rbx` emits REX.W naturally), so an explicit `o64` prefix is redundant
+  there. `o64` is uniquely valuable only for `FIXED` rows — no operand, hence no width to derive
+  REX.W from — such as `sysret`. This confirms D3's bound: do not extend `o64` to every instruction
+  family except through the two review triggers in §5.
+
+- **`bits 64` default operand width is 32, not 64.** This is why `o32` emits no byte under `bits 64`
+  and why `o64` (REX.W) is needed to force 64-bit operands. `o16`/`o32` are mode-universal because
+  `0x66` is a valid operand-size override in every mode; `o64` maps to REX.W, which exists only in
+  long mode, so it reports `AS185` under `bits 16`/`32` (D1).
