@@ -559,11 +559,16 @@ ENC_LEGACY_RE = re.compile(
 #   R2OK 该形式支持 APX REX2 前缀替换（ADR-0186）：固定字节必须以操作码
 #        开头（不能是 0x66/F2/F3 或 REX 0x40-0x4F），汇编器据此发
 #        `D5 <payload>` 并跳过固定字节里的 0x0F（M0=1 的 0F 映射）。
+#   O64OK 该形式接受 `o64` 前缀的 REX.W 注入（ADR-0249）：汇编器在固定
+#         字节前发 0x48，反汇编端对残余 REX.W（0x48）回显 `o64 `。默认
+#         关闭——只有标了 O64OK 的行（v1 仅 sysret）才响应，避免 `48 90`
+#         被影子匹配成 `o64 nop`。
 # 前缀**可组合**（`FIXED.o32.n64.60` = 32 位操作数且 64 位模式拒绝）：
-# 各前缀彼此正交，o16/o32 管 0x66、m64/n64 管模式、R2OK 管 REX2 前缀替换，
-# 判定仍在原有两处（另加 R2OK 的操首字节校验）。
+# 各前缀彼此正交，o16/o32 管 0x66、m64/n64 管模式、R2OK 管 REX2 前缀替换、
+# O64OK 管 `o64` 的 REX.W 注入，判定仍在原有两处（另加 R2OK 的操首字节
+# 校验）。
 ENC_FIXED_RE = re.compile(
-    r"^FIXED\.((?:(?:o16|o32|m64|n64|R2OK|ASMONLY)\.)*)((?:[0-9A-Fa-f]{2}){1,4})"
+    r"^FIXED\.((?:(?:o16|o32|m64|n64|R2OK|O64OK|ASMONLY)\.)*)((?:[0-9A-Fa-f]{2}){1,4})"
     r"(?:\.(rep|repc))?$"
 )
 
@@ -877,7 +882,8 @@ class Form:
                  ia: int = 0, suffix: int = 0, is4: int = 0,
                  ibw: int = 1, r0: int = 0, evexb: int = 0,
                  nfok: int = 0, sel: int = 0, noopt: int = 0,
-                 r2ok: int = 0, scc: int = 0, imm_lead: int = 0,
+                 r2ok: int = 0, o64ok: int = 0, scc: int = 0,
+                 imm_lead: int = 0,
                  no_disasm: int = 0, opt2: int = 0) -> None:
         self.mn = mn
         self.ops = ops
@@ -917,6 +923,7 @@ class Form:
         self.noopt = noopt
         self.scc = scc
         self.r2ok = r2ok
+        self.o64ok = o64ok
         self.opt2 = opt2
         self.op16 = op16
         self.op32 = op32
@@ -1167,6 +1174,7 @@ def parse() -> list[Form]:
         noopt = 0
         scc = 0
         r2ok = 0
+        o64ok = 0
         opt2 = 0
         imm = 0
         suffix = 0
@@ -1357,6 +1365,7 @@ def parse() -> list[Form]:
                         op32 = 1 if "o32" in pfx else 0
                         only64 = 1 if "m64" in pfx else 0
                         n64 = 1 if "n64" in pfx else 0
+                        o64ok = 1 if "O64OK" in pfx else 0
                         # R2OK（ADR-0186）：FIXED 形式支持 REX2 前缀替换。
                         # 固定字节必须以操作码开头——payload 的 M0 位与
                         # 「跳过 0x0F」都依赖 fix[0] 是操作码，前缀字节会
@@ -1881,6 +1890,7 @@ def parse() -> list[Form]:
                           evexb=1 if (kind == 6 and role in ROLE_APX_ND and
                                      map_ == MAP["M4"]) else 0,
                           nfok=nfok, sel=sel, noopt=noopt, r2ok=r2ok,
+                          o64ok=o64ok,
                           scc=scc, imm_lead=imm_lead,
                           no_disasm=no_disasm, opt2=opt2))
 
@@ -2010,6 +2020,9 @@ typedef struct {
     unsigned char only64; /* kind=2：仅 64 位模式可编码（CDQE/CQO/SWAPGS） */
     unsigned char n64;    /* kind=2：非 64 位模式才可编码（push/pop 段寄存器的
                            * 单字节形式：64 位下非法，16/32 位合法） */
+    unsigned char o64ok;  /* kind=2：接受 `o64` 前缀的 REX.W 注入（ADR-0249）。
+                           * 汇编器在固定字节前发 0x48；反汇编端对残余 REX.W
+                           * （0x48）回显 `o64 `。默认关闭（v1 仅 sysret）。 */
     unsigned char b16;    /* kind=4：仅 bits 16 可选（push imm 的 iw 形式） */
     unsigned char b32;    /* kind=4：仅 bits 32 可选（push imm 的 id 形式） */
     unsigned char b64;    /* kind=4：仅 64 位模式可选（push imm 的 is 形式） */
@@ -2174,6 +2187,7 @@ def generate(forms: list[Form], accs: list[int]) -> tuple[str, str]:
         noopt_init = ".noopt = 1, " if f.noopt else ""
         scc_init = ".scc = 1, " if f.scc else ""
         r2ok_init = ".r2ok = 1, " if f.r2ok else ""
+        o64ok_init = ".o64ok = 1, " if f.o64ok else ""
         imm_lead_init = ".imm_lead = 1, " if f.imm_lead else ""
         no_disasm_init = ".no_disasm = 1, " if f.no_disasm else ""
         opt2_init = ".opt2 = 1, " if f.opt2 else ""
@@ -2215,7 +2229,8 @@ def generate(forms: list[Form], accs: list[int]) -> tuple[str, str]:
                         imm_short_flag(f, forms, mn_groups[f.mn]),
                         accs[fidx], imm_lead_init + no_disasm_init +
                         evexb_init + nfok_init + sel_init + noopt_init +
-                        scc_init + r2ok_init + opt2_init + stk_init, feat_expr(f.feat),
+                        scc_init + r2ok_init + o64ok_init + opt2_init + stk_init,
+                        feat_expr(f.feat),
                         f.mn))
     src.append("};\n\n")
 

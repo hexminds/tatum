@@ -2,7 +2,7 @@
 card_id: TC-398
 title: Introduce the `o64` prefix statement and retire the `sysretq` alias
 level: L2
-status: Draft
+status: Done
 owner: funnyddq
 created: 2026-12-18
 related_adr: [ADR-0249, ADR-0168, ADR-0020, ADR-0074]
@@ -66,6 +66,9 @@ data-row removal. ADR-0249 authorizes this L2 and its scope (including the disas
     `o16`/`o32` branch.
   - Prefix-on-instruction (`o64 <insn>`, `body + 1 < s->n`): report `AS185` under `bits 16`/`32`,
     then set `a->enc_o64 = 1`, advance `body`, and re-dispatch to the instruction.
+- `src/lang_asm_symbol.c` (`nasm_directive_or_prefix_word`): add `"o64"` to the directive/prefix
+  word list, otherwise NASM dialect's colon-less label detection treats `o64` in `o64 sysret`
+  (and standalone `o64`) as a bare label, and the statement never reaches `asm_body`.
 - `src/lang_asm_encode.c` (FIXED branch, `kind == 2`): when `a->enc_o64 && f->o64ok`, emit `0x48`
   before the fixed-byte loop (and before the `enc_rex2` replacement, which is mutually exclusive).
   Operand-typed and non-`o64ok` FIXED forms ignore `enc_o64` (ADR-0249 D3 bound — no new diagnostic).
@@ -138,14 +141,15 @@ Instruction-table row of `AGENTS.md` §2.2:
 
 - `src/lang_asm_internal.h`
 - `src/lang_asm.c`
+- `src/lang_asm_symbol.c`
 - `src/lang_asm_encode.c`
 - `src/lang_disasm_render.c`
 - `tools/gen_insn_tables.py`
 - `tools/insns.dat`
 - `src/lang_insn_tables.c`
 - `src/lang_insn_tables.h`
-- `tools/nasm_unimplemented.dat` (regenerated, expected unchanged)
-- `src/lang_asm_reserved.h` (regenerated, expected unchanged)
+- `tools/nasm_unimplemented.dat` (regenerated; mnemonic list unchanged, count comment `1874`→`1873`)
+- `src/lang_asm_reserved.h` (regenerated; mnemonic list unchanged, count comment `1874`→`1873`)
 - `tests/unit/test_lang_asm.c`
 - `tests/unit/test_lang_disasm.c`
 - `tests/compare_nasm/nasm_syntax_matrix.py`
@@ -154,7 +158,9 @@ Instruction-table row of `AGENTS.md` §2.2:
 - `docs/plan/roadmap.md`
 - `docs/development-status.md`
 - `docs/development-log.md`
+- `docs/diagnostics.md` (regenerated; coverage count `1577`→`1579` from two reused-code call sites `AS185`/`AS279`, code count stays 584)
 - `.ai/task-cards/TC-398-o64-prefix-and-sysretq-retire.md`
+- `.ai/handoff-practices.md` (AGENTS.md §8 step 8; §6 diag pitfall for reused-code call-site drift)
 - `.ai/sessions/SESSION-20261218-*.md`
 - `.ai/task-cards/INDEX.md` (generated)
 - `.ai/sessions/INDEX.md` (generated)
@@ -165,7 +171,7 @@ Instruction-table row of `AGENTS.md` §2.2:
 - No edits to `docs/zh-Hans/` (build-time mirror).
 - No `o64` width-rewrite generalization for operand-typed forms (ADR-0249 D3 bound).
 - No `o16`/`o32` prefix-modifies-instruction work (stays deferred per ADR-0168 §4).
-- No C changes under `src/` beyond the four listed source files and the two generated table files.
+- No C changes under `src/` beyond the five listed source files and the two generated table files.
 - General prohibitions in `AGENTS.md` §8.
 
 ## Test Plan (fill in before implementation)
@@ -181,15 +187,27 @@ Instruction-table row of `AGENTS.md` §2.2:
   - `{64, "0F 07", "sysret"}` and `{64, "48 0F 07", "o64 sysret"}` (round-trip).
   - regression guard: `{64, "48 90", "xchg rax,rax"}` still holds.
 - Red phase expected: `AS121` for `o64`, `db 0x48, 0x0F, 0x07` for the disassembler row.
-- No CTest registration change (`tests/test-cases.cmake` untouched); CTest count stays 309.
+- No CTest registration change (`tests/test-cases.cmake` untouched); 311 registered, 310 run with
+  `ctest -E "^web_demo_smoke$"` (Debug and Release both 310/310).
 
 ## Acceptance
 
-- [ ] `bits 64` standalone `o64` → `48`; `bits 16`/`32` → `AS185`.
-- [ ] `bits 64` `o64 sysret` → `48 0F 07`; `bits 16`/`32` → `AS185`.
-- [ ] `sysret` unchanged (`0F 07`); `sysretq` removed (`AS121`).
-- [ ] Disassembler `48 0F 07` → `o64 sysret` round-trip; `48 90` → `xchg rax,rax` unchanged.
-- [ ] `check_insn_tables.py`, `nasm_diff.py`, `iced_check.py`, matrix row pass.
-- [ ] Debug and Release `ctest -E "^web_demo_smoke$"` green.
-- [ ] Document gates green; `git status` shows only whitelisted files.
-- [ ] Commit message carries a type prefix and a number anchor (pending commit authorization).
+- [x] `bits 64` standalone `o64` → `48`; `bits 16`/`32` → `AS185`.
+- [x] `bits 64` `o64 sysret` → `48 0F 07`; `bits 16`/`32` → `AS185`.
+- [x] `sysret` unchanged (`0F 07`); `sysretq` removed (`AS121`).
+- [x] Disassembler `48 0F 07` → `o64 sysret` round-trip; `48 90` → `xchg rax,rax` unchanged.
+- [x] `check_insn_tables.py`, `nasm_diff.py`, `iced_check.py`, matrix row pass.
+- [x] Debug and Release `ctest -E "^web_demo_smoke$"` green (310/310 both).
+- [x] Document gates green; `git status` shows only whitelisted files.
+- [x] Commit message carries a type prefix and a number anchor (authorized by roadmap §1/§11:
+      "each batch ends with its own commit").
+
+## Actual Changes / Deviations
+
+- `docs/diagnostics.md` was regenerated (added to the whitelist): the two reused-code call sites
+  (`AS185` for `bits 16`/`32`, `AS279` for `o64` inside absolute space) raised the coded call-site
+  count `1577`→`1579` with the code count unchanged at 584, so `diag_codes_check` red until the doc
+  was regenerated. No new diagnostic code.
+- `docs/development-status.md` re-trimmed to fit the 24576 B cap: the now-superseded `TC-390` row was
+  shortened (its `sysretq` content is retired by this card).
+- No other deviation from the design proposal.

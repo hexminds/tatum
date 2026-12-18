@@ -1641,6 +1641,12 @@ static bool emit_insn_form(Asm *a, const InsnDef *d, const InsnForm *f, OperandL
         if (f->op32 && a->bits == 16) {
             put8(b, 0x66);
         }
+        if (a->enc_o64 && f->o64ok) {
+            /* ADR-0249：`o64` 前缀注入 REX.W（0x48）。只对 O64OK 标记的
+             * FIXED 形式生效（v1 仅 sysret），避免 `o64 nop` 之类把 0x48
+             * 强加给 GPR 形式；`o64` 已在 asm_body 按 bits 64 放行。 */
+            put8(b, 0x48);
+        }
         if (a->enc_rex2) {
             /* ADR-0186：R2OK FIXED 的 REX2 前缀替换。payload 的 M0 位表示
              * 0x0F 映射；固定字节里不再出现 0F。匹配过滤已保证只有 r2ok

@@ -143,6 +143,7 @@
 ## 6. 诊断
 
 - 码是必需契约：新增调用点必须带码，`diag_codes_check` 按覆盖率判红；接口名是 `diag_error_c_at`（码在前、位置在后），不是 `diag_error_at_c`。填完码先看生成器的分母有没有变（写错接口名时分母从 586 掉到 394）。
+- **复用已有码加新调用点也会漂移**：`docs/diagnostics.md` 的覆盖率计数随调用点变，哪怕码数不变——新增一个带码调用点（无新码）就会让 `diag_codes_check` 判红。此时重跑 `python tests/gen_diag_codes.py` 重新生成 `docs/diagnostics.md`，并把该生成物补进任务卡白名单（「无新诊断码」≠「不改 `docs/diagnostics.md`」）。出处：TC-398（`AS185`/`AS279` 复用致 1577→1579）。
 - 前缀按模块划分（`CL`/`IO`/`LX`/`PA`/`EX`/`PP`/`AS`/`SY`/`OB`/`DS`/`DB`）。码族按**修复动作**划分：同义同修复合并，动作不同拆码（ADR-0056 D8）。
 - `warning`/`note` 可按码或前缀抑制，三来源并集且只做加法；`error` 不可抑制。被抑制的诊断原地丢弃，`Diag.suppressed` 单独计数；汇总行绕过抑制表。
 - 出口侧诊断不共用 `diag.c` 渲染器：`disasm_sink` 与 `dbg_sink` 各自实现。DS 坐标用 `line` 承载字节偏移，空位置写 `-1` 不能写 `0`（偏移 0 合法）。`tatum-dbg` 的 `main()` 顶部就 `diag_init` + `diag_bind`，否则参数错误会被渲染成 `tatum:` 前缀。裸 `fprintf(stderr, ...)` 只允许在 `*_sink` 内。

@@ -1785,6 +1785,8 @@ CASES = [
     ('tc228-o32-16', 'bits 16\no32\n'),
     ('tc228-o16-twice', 'bits 64\no16\no16\n'),
     ('tc228-o16-not-persistent', 'bits 64\no16\nmov eax, 1\n'),
+    # TC-398 / ADR-0249：`o64 sysret` 与 NASM 逐字节对拍（48 0F 07）。
+    ('tc398-o64-sysret', 'bits 64\no64 sysret\n'),
     ('tc229-urdmsr-rax-rbx', 'bits 64\nurdmsr rax, rbx\n'),
     ('tc229-urdmsr-rbx-rax', 'bits 64\nurdmsr rbx, rax\n'),
     ('tc229-uwrmsr-rax-rbx', 'bits 64\nuwrmsr rax, rbx\n'),

@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.469
+version: 0.470
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -8280,3 +8280,38 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Verification**: documentation gates only (verification matrix "pure docs" row) — `check_docs.py`,
   `doc_version.py --check`, `gen_ai_index.py --check`, and `check_context_budget.py --boot` green;
   no code/build/`ctest` change.
+
+## 2026-12-18 `o64` prefix statement + `sysretq` retirement (TC-398 / ADR-0249)
+
+- **Batch**: ADR-0249 Accepted, L2. Adds the `o64` prefix statement and retires the temporary
+  `sysretq` alias (P28-M1 / TC-390), restoring the SDM-only mnemonic naming rule. `o64` maps to
+  REX.W (`0x48`) and is legal only in 64-bit long mode. Scope is deliberately bounded (ADR-0249 D3):
+  no width-rewrite generalization for operand-typed forms, and `o16`/`o32`
+  prefix-modifies-instruction stays deferred (ADR-0168 §4).
+- **Encoding**: `o64` standalone is a prefix statement that emits `0x48`; `o64 sysret` emits
+  `48 0F 07`. A new `O64OK` form flag (`tools/gen_insn_tables.py` regex + `o64ok` field;
+  `tools/insns.dat` `FIXED.O64OK.0F07`; `InsnForm.o64ok`) marks which FIXED rows accept the
+  prefix, so residual `0x48` byte-stream prefixes are not reclassified — `48 90` still
+  disassembles to `xchg rax, rax`. `sysret` itself is unchanged (`0F 07`).
+- **Assembler**: `src/lang_asm.c` parses `o64` as a sibling of the existing standalone `o16`/`o32`
+  lines; `bits 16`/`bits 32` report `AS185` (reused), standalone `o64` emits `0x48`, and
+  `o64 <insn>` sets `enc_o64` (`src/lang_asm_internal.h`, same level as `enc_rex2`) then continues
+  into `do_insn`. The FIXED encoder (`src/lang_asm_encode.c`) emits `0x48` when
+  `enc_o64 && f->o64ok`, after `o16`/`o32` prefix emission and before the `enc_rex2` branch.
+  `src/lang_asm_symbol.c` adds `"o64"` to the NASM directive/prefix whitelist so the NASM dialect
+  recognizes it as a prefix rather than an orphan label. `sysretq` now reports `AS121`.
+- **Disassembler**: `src/lang_disasm_render.c` (`render_kind2`) lets `o64ok` rows through when
+  `c->rex == 0x48`, marking the prefix and printing `o64 ` before the mnemonic; other residual REX
+  handling is unchanged.
+- **Tables**: `src/lang_insn_tables.{c,h}` regenerated (`sysret` `o64ok=1`, no `sysretq`; 4243 forms /
+  1873 mnemonics). `tools/nasm_unimplemented.dat` + `src/lang_asm_reserved.h` regenerated — mnemonic
+  list unchanged, count comment `tatum_mnemonics 1874 → 1873`.
+- **Tests**: `test_lang_asm` 14907 → 14915 (standalone `o64` → `0x48`, `o64 sysret` → `48 0F 07`,
+  `bits 16`/`bits 32` `AS185`, `sysret` unchanged, `sysretq` `AS121`); `test_lang_disasm` 11193
+  (`48 0F 07` → `o64 sysret`, `0F 07` → `sysret`, `48 90` → `xchg rax, rax` regression guard).
+  `nasm_syntax_matrix.py` gains `tc398-o64-sysret` (`bits 64\no64 sysret\n` byte-identical to NASM).
+- **Docs**: `syntax-v0.1.md` 1.110 → 1.111; `design-insn-tables.md` 0.133 → 0.134; `roadmap.md`
+  0.194 → 0.195 (§12 deferred item → Complete; §1 M1 note); `development-status.md` 2.281 → 2.282;
+  `development-log.md` 0.469 → 0.470.
+- **Verification**: `test_lang_asm`/`test_lang_disasm` green; `check_insn_tables.py`,
+  `nasm_diff.py`, `iced_check.py`, `nasm_syntax_matrix.py` green; Debug/Release `ctest` green.

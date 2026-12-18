@@ -234,6 +234,7 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
     a->enc_evex = 0;
     a->enc_nf = 0;
     a->enc_rex2 = 0;
+    a->enc_o64 = 0;
     a->enc_scc = -1;
     a->enc_dfv = 0;
     a->enc_dfv_set = 0;
@@ -324,6 +325,41 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         a->cur_kind = LST_KIND_INSN;
         a->seen_stmt = true;
         return true;
+    }
+    /* `o64` 前缀（ADR-0249 D1）：修饰指令（`o64 sysret`）或独立成句。
+     * 与 o16/o32 不同，o64 只在长模式合法（16/32 位复用 AS185），且恒为
+     * REX.W（0x48）——没有「等于模式默认宽度即省略」的豁免。 */
+    if (strcasecmp(head->text, "o64") == 0) {
+        if (a->bits != 64) {
+            diag_error_c_at("AS185", a->file, head->line, head->col,
+                            "64-bit operand is not available in %d-bit mode", a->bits);
+            return false;
+        }
+        if (body + 1 >= s->n) {
+            /* 独立成句：只发 0x48。 */
+            if (!check_nobits_write(a, s->line, s->col)) {
+                return false;
+            }
+            if (a->abs_depth > 0) {
+                diag_error_c_at("AS279", a->file, s->line, s->col,
+                                "'o64' cannot emit bytes in absolute space");
+                return false;
+            }
+            int osec = sec_current(a);
+            if (a->pass == 1) {
+                a->secs[osec].size += 1;
+            } else {
+                sbuf_putc(&a->secs[osec].bytes, 0x48);
+            }
+            a->cur_kind = LST_KIND_INSN;
+            a->seen_stmt = true;
+            return true;
+        }
+        /* 修饰指令：置 enc_o64，剥掉前缀后落到下方指令分派。 */
+        a->enc_o64 = 1;
+        body += 1;
+        head = &s->v[body];
+        goto do_insn;
     }
     /* NASM 方言的 `name equ expr`（无冒号，ADR-0074 D3）。 */
     if (a->nasm && body + 1 < s->n && s->v[body + 1].kind == LANG_TOK_IDENT &&

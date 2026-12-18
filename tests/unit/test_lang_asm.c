@@ -14009,15 +14009,22 @@ static void run_tests(void) {
         const unsigned char w[] = {0x0F, 0x07};
         asm_ok("sysret\n", w, sizeof w);
     }
-    /* P28-M1 (TC-390): `sysretq` is `48 0F 07`, 64-bit mode only; bare `sysret`
-     * stays `0F 07`. TC-046 left the name out under the SDM-only rule; this is a
-     * temporary exception until the `o64` standalone prefix replaces it. */
+    /* TC-398 + ADR-0249：`sysretq` 退役，`o64 sysret`（`48 0F 07`）为替代；
+     * 裸 `sysret` 仍为 `0F 07`。`o64` 独立成句发 `0x48`，仅在 64 位模式合法
+     * （16/32 位复用 AS185）。 */
     {
         const unsigned char w[] = {0x48, 0x0F, 0x07};
-        asm_ok("sysretq\n", w, sizeof w);
+        asm_ok("bits 64\no64 sysret\n", w, sizeof w);
     }
-    asm_fail_msg("bits 32\nsysretq\n", "only available in 64-bit mode");
-    asm_fail_msg("bits 16\nsysretq\n", "only available in 64-bit mode");
+    {
+        const unsigned char w[] = {0x48};
+        asm_ok("bits 64\no64\n", w, sizeof w);
+    }
+    asm_fail("bits 32\no64\n");
+    asm_fail("bits 16\no64\n");
+    asm_fail("bits 32\no64 sysret\n");
+    asm_fail("bits 16\no64 sysret\n");
+    asm_fail_msg("bits 64\nsysretq\n", "unsupported instruction 'sysretq'");
     {
         const unsigned char w[] = {0xF3, 0x0F, 0x1E, 0xFA};
         asm_ok("cpu cet\nendbr64\n", w, sizeof w);
@@ -14102,8 +14109,8 @@ static void run_tests(void) {
         const unsigned char w[] = {0x66, 0x0F, 0x38, 0xF5, 0x18};
         asm_ok("bits 32\ncpu cet\nwrussd [eax], ebx\n", w, sizeof w);
     }
-    /* `sysretq` registration and mode negatives live in the system-instruction
-     * block above (TC-390); no "deliberately unregistered" assertion remains. */
+    /* `o64 sysret` registration and mode negatives live in the system-instruction
+     * block above (TC-398); no "deliberately unregistered" assertion remains. */
     /* x87 环境/状态块、FCMOVcc 与 FXSAVE/MXCSR（TC-047）：字节全部取自
      * NASM 3.02 实测。三处新组合：X87 /m 的内存操作数首次用不限宽的
      * `m`（块尺寸随操作数尺寸变，源码不写宽度前缀）、WAIT 形式

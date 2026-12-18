@@ -55,6 +55,9 @@ typedef struct {
     unsigned char only64; /* kind=2：仅 64 位模式可编码（CDQE/CQO/SWAPGS） */
     unsigned char n64;    /* kind=2：非 64 位模式才可编码（push/pop 段寄存器的
                            * 单字节形式：64 位下非法，16/32 位合法） */
+    unsigned char o64ok;  /* kind=2：接受 `o64` 前缀的 REX.W 注入（ADR-0249）。
+                           * 汇编器在固定字节前发 0x48；反汇编端对残余 REX.W
+                           * （0x48）回显 `o64 `。默认关闭（v1 仅 sysret）。 */
     unsigned char b16;    /* kind=4：仅 bits 16 可选（push imm 的 iw 形式） */
     unsigned char b32;    /* kind=4：仅 bits 32 可选（push imm 的 id 形式） */
     unsigned char b64;    /* kind=4：仅 64 位模式可选（push imm 的 is 形式） */
@@ -252,8 +255,8 @@ typedef struct {
 } InsnOpDesc;
 
 /* 表长度（由生成器固定）：extern 数组不能用 sizeof，请用这些宏。 */
-#define INSN_FORMS_COUNT 4244
-#define INSN_DEFS_COUNT 1874
+#define INSN_FORMS_COUNT 4243
+#define INSN_DEFS_COUNT 1873
 
 extern const InsnOpDesc INSN_OP_DESCS[INSN_OP_MAX];
 extern const InsnForm INSN_FORMS[INSN_FORMS_COUNT];

@@ -2620,17 +2620,12 @@ sti         void              FIXED.FB                 -
 #
 # FIXED 的多字节写法在这里首次用到 4 字节：`FIXED.F30F1EFA` 就是
 # `F3 0F 1E FA`。`m64` 前缀表示「只在长模式可编」，`48` 是 REX.W
-# （`sysretq` 与 `sysret` 只差这一个字节）。
-sysret      void              FIXED.0F07               -
-# `sysretq` (P28-M1 / TC-390): REX.W variant, 64-bit mode only. TC-046 left it
-# unregistered under the "mnemonic names follow the SDM" rule (the SDM lists SYSRET
-# only; `sysretq` is a GAS/AT&T spelling). PLAN-P28 section 3 M1 asked for it because
-# an OS Ring-0 -> Ring-3 return path writes `sysretq`, and an unregistered name is
-# parsed as an orphan label that silently emits zero bytes. NASM 3.02 does not know
-# the name either, so the byte criterion is the SDM plus iced-x86.
-# TEMPORARY EXCEPTION: after P28 this row is to be replaced by the `o64` standalone
-# prefix (roadmap section 12), restoring the SDM-only naming rule.
-sysretq     void              FIXED.m64.480F07         x86-64
+# （`o64 sysret` 与 `sysret` 只差这一个字节，见下方 O64OK 说明）。
+sysret      void              FIXED.O64OK.0F07         -
+# `sysretq`（P28-M1 / TC-390）的临时别名行已于 ADR-0249 / TC-398 退役：
+# 64 位长模式下的 REX.W 拼写改由 `o64 sysret` 承担（`o64` 前缀 + O64OK
+# 行注入 0x48），恢复「助记符命名以 SDM 为准」的规则——SDM 只列 SYSRET，
+# `sysretq` 是 GAS/AT&T 拼写。字节判定仍是 SDM 加 iced-x86。
 clac        void              FIXED.0F01CA             -
 stac        void              FIXED.0F01CB             -
 # icebp 与 int1 是同一个操作码 F1 的两个名字（NASM 两个都收）。

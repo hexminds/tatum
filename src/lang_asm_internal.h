@@ -517,6 +517,9 @@ typedef struct {
      * 换成 APX REX2（`D5 payload`）。与 `{evex}`/`{nf}` 互斥。
      * `asm_body()` 每句开头清零，避免跨语句泄漏。 */
     unsigned char enc_rex2;
+    /* `o64`（ADR-0249）：只允许 O64OK 的 FIXED 形式命中，并在固定字节前
+     * 注入 REX.W（0x48）。`asm_body()` 每句开头清零，避免跨语句泄漏。 */
+    unsigned char enc_o64;
     /* 默认方言的立即数宽度前缀放行（ADR-0215 D4）：当前助记符存在 STK
      * 形式时为 1，`parse_operand()` 据此接受 `push word 1` 一类写法。
      * `asm_body()` 每句按助记符重设，不跨语句泄漏。 */

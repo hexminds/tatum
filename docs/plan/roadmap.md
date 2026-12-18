@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.194
+version: 0.195
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -1070,16 +1070,16 @@ with no schedule promised, each needing its own design document before it starts
     §8.4 attributed the gap to `render_kind4`, which the isolation experiment overturned). Going further
     first requires arguing that "output volume is itself the cost" — **establish the requirement before
     touching it**.
-- **`o64` standalone prefix (recorded 2026-12-17; after P28)**: replace the temporary `sysretq` alias
-  with the NASM-family `o64` prefix statement, a sibling of the existing standalone `o16`/`o32` lines
-  (TC-228 / ADR-0168), so `bits 64` + `o64` + `sysret` emits `48 0F 07` without a non-SDM mnemonic.
-  Evidence: NASM `o64 sysret` on one line emits `48 0F 07`, while NASM's **standalone** `o64` panics
-  (`instruction length changed during code generation`), so the standalone model also fixes a NASM
-  compatibility hole; today `o64` reports `AS121`, and `{vex}`/`{evex}`/`{rex2}` cannot inject REX.W
-  into a `FIXED` row (`AS259`/`AS266`/`AS267`). **Deferred so P28-M2 keeps ADR number 0245**: a new
-  ADR now would take 0245 and force M2–M5 to renumber, making the P28 plan's `0245` reference
-  misleading (no automated check fails). Needs L2 + ADR when started; until then `sysretq` is a
-  documented temporary exception.
+- **`o64` standalone prefix (recorded 2026-12-17; after P28; **Complete — TC-398 / ADR-0249**, 2026-12-18)**:
+  replace the temporary `sysretq` alias with the NASM-family `o64` prefix statement, a sibling of the
+  existing standalone `o16`/`o32` lines (TC-228 / ADR-0168), so `bits 64` + `o64` + `sysret` emits
+  `48 0F 07` without a non-SDM mnemonic. Landed as: `o64` maps to REX.W (`0x48`), legal only in 64-bit
+  long mode (`AS185` under `bits 16`/`bits 32`), standalone `o64` emits `0x48`, and `o64 sysret` emits
+  `48 0F 07`; the `O64OK` form flag limits `o64` to explicitly marked FIXED rows so `48 90` still
+  disassembles to `xchg rax, rax`; `sysretq` is retired (reports `AS121`). Scope bound (ADR-0249 D3):
+  no width-rewrite generalization for operand-typed forms, and `o16`/`o32` prefix-modifies-instruction
+  stays deferred (ADR-0168 §4). NASM 3.02's standalone `o64` still panics, so the matrix covers only
+  the `o64 sysret` byte match.
 
 ## 13. Phase P23: `matum` Full-Chain Self-Hosting Support (M1–M4)
 
@@ -1156,7 +1156,7 @@ with no schedule promised, each needing its own design document before it starts
 
 | Batch | Scope | Level | Status / Acceptance Criteria |
 | --- | --- | :---: | --- |
-| **M1** | 64-bit OS privileged instruction fill: `sysretq` (`FIXED.m64.480F07`) + audit of 64-bit FPU/XSAVE forms (`fxsave64`/`fxrstor64`/`xsave64`/`xrstor64`) | L1 | **Complete** (`TC-390`): `sysretq` registered as `48 0F 07` (64-bit only), all eight FPU/XSAVE 64-bit rows audited, `xrstor64` test gap closed |
+| **M1** | 64-bit OS privileged instruction fill: `sysretq` (`FIXED.m64.480F07`) + audit of 64-bit FPU/XSAVE forms (`fxsave64`/`fxrstor64`/`xsave64`/`xrstor64`) | L1 | **Complete** (`TC-390`): `sysretq` registered as `48 0F 07` (64-bit only), all eight FPU/XSAVE 64-bit rows audited, `xrstor64` test gap closed — `sysretq` was the temporary exception and is retired by `TC-398` / ADR-0249 in favor of the `o64` prefix |
 | **M2** | `tatum-link` linker-synthesized boundary symbols (`__image_start`, `__text_*`, `__rodata_*`, `__data_*`, `__bss_*`, `_end`, `__kernel_end`) with `PROVIDE` override semantics | L2 (ADR required) | **Complete** (`TC-391` / ADR-0245): resolved after layout for static ELF and COFF→PE; user definition wins; zero-length ranges; no CLI, no new code |
 | **M3** | `tatum-link` flat binary output (`--oformat=binary`) & light section ordering (`--section-first`; `--keep-section` deferred per ADR-0246 D5), closing P26-M2 / ADR-0240 §5 | L2 (ADR required) | **Complete** (`TC-392` / ADR-0246): `--oformat=binary` for static ELF64/ELF32 & COFF64/COFF32 lays out `.text`→`.rodata`/`.rdata`→`.data`→`.bss` from `--image-base` (default 0), omits `.bss` bytes, resolves ADR-0245 boundary symbols, and rejects `-l`/`--dynamic-linker`/Mach-O/OMF/`--subsystem`/`--lma-base` with LK009; `--section-first` forces a named section (e.g. `.multiboot`) to file offset 0 |
 | **M4** | `tatum-link` ELF64 `.symtab`/`.strtab` emission and DWARF `.debug_*` passthrough/relocation for QEMU + GDB source-level kernel debugging | L2 (ADR required) | **Complete** (`TC-393` / ADR-0247): opt-in `-g`/`--emit-symtab` emits a merged `.symtab`/`.strtab` and non-alloc relocated `.debug_*` for static ELF64; default output byte-identical; `-l`/ELF32/PE/Mach-O/OMF/binary rejected with LK009 |

@@ -122,10 +122,11 @@ static const DecCase DEC_CASES[] = {
     {16, "FA", "cli", false},
     {16, "F4", "hlt", false},
     {64, "0F 05", "syscall", false},
-    /* P28-M1 (TC-390): bare `sysret` and REX.W `sysretq` must decode and
-     * round-trip separately; `xrstor64` (`0F AE /5`) had no disassembler case. */
+    /* TC-398 + ADR-0249: bare `sysret` (`0F 07`) and REX.W `o64 sysret`
+     * (`48 0F 07`) must decode and round-trip separately; `sysretq` is retired;
+     * `xrstor64` (`0F AE /5`) had no disassembler case. */
     {64, "0F 07", "sysret", false},
-    {64, "48 0F 07", "sysretq", false},
+    {64, "48 0F 07", "o64 sysret", false},
     {64, "48 0F AE 28", "xrstor64 [rax]", false},
     {16, "F1", "icebp", false},
 

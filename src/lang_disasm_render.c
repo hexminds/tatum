@@ -617,8 +617,15 @@ static bool render_kind2(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     if (!pf2 && c->repne) {
         return false;
     }
+    /* ADR-0249：残余 REX.W（0x48，R/X/B=0）且行标记 O64OK、长模式下放行，
+     * 回显 `o64 `；其余残余 REX 保持拒绝——`48 90` 仍归 xchg rax,rax。 */
+    bool o64 = false;
     if (!prex && c->rex >= 0 && !c->rex2) {
-        return false; /* REX2 的合成 REX 由 payload 校验，不按 0x4x 前缀比 */
+        if (f->o64ok && c->bits == 64 && c->rex == 0x48) {
+            o64 = true;
+        } else {
+            return false; /* REX2 的合成 REX 由 payload 校验，不按 0x4x 前缀比 */
+        }
     }
     /* o16/o32 决定 0x66 的存在与否：编码器在模式与形式宽度不一致时才发，
      * 所以这里按「实际有没有 0x66」反查。**`REX.W` 优先于 `0x66`**，
@@ -657,6 +664,11 @@ static bool render_kind2(Ctx *c, const InsnForm *f, const InsnDef *d, Out *o) {
     /* REX2 文本恒带 `{rex2}`，保证重编字节不变（ADR-0186）。 */
     if (c->rex2) {
         out_str(o, "{rex2} ");
+    }
+    /* `o64` 前缀（ADR-0249）：残余 REX.W 已在上面放行，回显保证重编
+     * 字节不变（`48 0F 07` → `o64 sysret` → `48 0F 07`）。 */
+    if (o64) {
+        out_str(o, "o64 ");
     }
     out_str(o, d->mn);
     /* FIXED 形式的操作数编在固定字节里，文本上大多可省（`fnstsw` 与

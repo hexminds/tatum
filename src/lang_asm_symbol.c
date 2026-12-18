@@ -875,14 +875,14 @@ bool define_label(Asm *a, const char *name, int line, int col) {
  * 语句级前缀也在表内：`rep stosb` 里的 `rep` 不能被当成无冒号标签。 */
 bool nasm_directive_or_prefix_word(const char *w) {
     static const char *const dirs[] = {
-        "times",  "global",    "extern", "type",     "group", "org",    "section",  "align",
-        "alignb", "sectalign", "bits",   "cpu",      "db",    "dw",     "dd",       "dq",
-        "dt",     "ddq",       "do",     "dy",       "dz",    "incbin", "resb",     "resw",
-        "resd",   "resq",      "rest",   "resdq",    "reso",  "resy",   "resz",     "float",
-        "double", "default",   "common", "absolute", "group", "static", "struc",    "endstruc",
-        "istruc", "iend",      "at",     "rep",      "repe",  "repz",   "repne",    "repnz",
-        "lock",   "wait",      "o16",    "o32",      "a16",   "a32",    "xacquire", "xrelease",
-        "bnd",    NULL};
+        "times",    "global",    "extern", "type",     "group", "org",    "section", "align",
+        "alignb",   "sectalign", "bits",   "cpu",      "db",    "dw",     "dd",      "dq",
+        "dt",       "ddq",       "do",     "dy",       "dz",    "incbin", "resb",    "resw",
+        "resd",     "resq",      "rest",   "resdq",    "reso",  "resy",   "resz",    "float",
+        "double",   "default",   "common", "absolute", "group", "static", "struc",   "endstruc",
+        "istruc",   "iend",      "at",     "rep",      "repe",  "repz",   "repne",   "repnz",
+        "lock",     "wait",      "o16",    "o32",      "o64",   "a16",    "a32",     "xacquire",
+        "xrelease", "bnd",       NULL};
     for (size_t k = 0; dirs[k]; k++) {
         if (strcasecmp(w, dirs[k]) == 0) {
             return true;

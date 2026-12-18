@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 397 张：Confirmed 215、Done 123、Completed 57、Complete 1、Draft 1。
+> 收录 397 张：Confirmed 215、Done 124、Completed 57、Complete 1。
 
 ## By Status
 
@@ -226,7 +226,7 @@
 | TC-396 | P29-M2 — downstream consumption regression guard (one consolidated bare-metal link fixture) | L1 | 2026-12-18 | [TC-396-p29-m2-downstream-consumption-regression-guard.md](TC-396-p29-m2-downstream-consumption-regression-guard.md) |
 | TC-397 | P29-M3 — toolchain-gap intake & standby batch protocol close-out (L0, docs only) | L0 | 2026-12-18 | [TC-397-p29-m3-gap-intake-standby-protocol.md](TC-397-p29-m3-gap-intake-standby-protocol.md) |
 
-### Done（123）
+### Done（124）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -353,6 +353,7 @@
 | TC-340 | Translate ADR 0020-0029 to English | L1 | 2026-12-13 | [TC-340-adr-batch-3.md](TC-340-adr-batch-3.md) |
 | TC-341 | Translate ADR 0030-0039 to English | L1 | 2026-12-13 | [TC-341-adr-batch-4.md](TC-341-adr-batch-4.md) |
 | TC-342 | Translate ADR 0040-0049 to English | L1 | 2026-12-13 | [TC-342-adr-batch-5.md](TC-342-adr-batch-5.md) |
+| TC-398 | Introduce the `o64` prefix statement and retire the `sysretq` alias | L2 | 2026-12-18 | [TC-398-o64-prefix-and-sysretq-retire.md](TC-398-o64-prefix-and-sysretq-retire.md) |
 
 ### Completed（57）
 
@@ -421,9 +422,3 @@
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
 | TC-216 | P20 第三十七批：Intel Key Locker（kl/aeskle/widekl） | L2 | 2026-12-01 | [TC-216-keylocker.md](TC-216-keylocker.md) |
-
-### Draft（1）
-
-| Card | Title | Level | Created | Location |
-| --- | --- | --- | --- | --- |
-| TC-398 | Introduce the `o64` prefix statement and retire the `sysretq` alias | L2 | 2026-12-18 | [TC-398-o64-prefix-and-sysretq-retire.md](TC-398-o64-prefix-and-sysretq-retire.md) |
