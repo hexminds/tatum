@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 396 张：Confirmed 215、Done 123、Completed 57、Complete 1。
+> 收录 397 张：Confirmed 215、Done 123、Completed 57、Complete 1、Draft 1。
 
 ## By Status
 
@@ -421,3 +421,9 @@
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
 | TC-216 | P20 第三十七批：Intel Key Locker（kl/aeskle/widekl） | L2 | 2026-12-01 | [TC-216-keylocker.md](TC-216-keylocker.md) |
+
+### Draft（1）
+
+| Card | Title | Level | Created | Location |
+| --- | --- | --- | --- | --- |
+| TC-398 | Introduce the `o64` prefix statement and retire the `sysretq` alias | L2 | 2026-12-18 | [TC-398-o64-prefix-and-sysretq-retire.md](TC-398-o64-prefix-and-sysretq-retire.md) |
