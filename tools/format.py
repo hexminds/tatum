@@ -186,12 +186,6 @@ def main(argv: list[str]) -> int:
     ap.add_argument("files", nargs="*", help="可选：限定文件（相对仓库根）")
     args = ap.parse_args(argv)
 
-    tool = find_clang_tidy() if args.tidy else find_clang_format()
-    if not tool:
-        name = "clang-tidy" if args.tidy else "clang-format"
-        print(f"format: 未找到 {name}；安装 LLVM 后重试", file=sys.stderr)
-        return 2
-
     if args.files:
         files = [f for f in args.files if f not in EXCLUDE and f.endswith((".c", ".h"))]
     elif args.staged:
@@ -202,6 +196,12 @@ def main(argv: list[str]) -> int:
     if not files:
         print("✓ 没有需要处理的文件")
         return 0
+
+    tool = find_clang_tidy() if args.tidy else find_clang_format()
+    if not tool:
+        name = "clang-tidy" if args.tidy else "clang-format"
+        print(f"format: 未找到 {name}；安装 LLVM 后重试", file=sys.stderr)
+        return 2
 
     if args.tidy:
         return run_tidy(files, tool)

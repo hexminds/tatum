@@ -1,10 +1,10 @@
 ---
 title: C Coding Style
 doc_id: STYLE
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-18
 category: quality
 source_of_truth: true
 ---
@@ -585,9 +585,10 @@ before asking for review, and treat every finding as a question to answer, not a
 
 - `.githooks/pre-commit` runs `python tools/format.py --check --staged`. Only the files in the
   commit are checked, so the hook stays fast and an untouched file cannot block unrelated work.
-- If clang-format is missing on the machine, the script exits 2 and the hook downgrades that to a
-  warning instead of rejecting the commit. Install LLVM and run the formatter afterwards; the CI
-  job will still catch it.
+- If staged C/H files exist but clang-format is missing on the machine, the script exits 2 and the
+  hook treats that as a failure too, so the commit cannot skip the format test. Install LLVM and
+  re-commit. A commit with no C/H files does not need clang-format (`tools/format.py` returns 0
+  before looking for the tool).
 - `.github/workflows/ci.yml` runs the full `--check` over every managed file on a pinned
   clang-format, so a bypassed local hook cannot land non-conforming code.
 - Bypassing the hook with `--no-verify` is a violation (`AGENTS.md` §8). If the gate is red, run

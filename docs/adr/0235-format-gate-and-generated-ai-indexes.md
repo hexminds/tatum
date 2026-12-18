@@ -1,10 +1,10 @@
 ---
 title: Enforce clang-format in the commit gate and generate the .ai indexes
 adr_id: ADR-0235
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-18
 source_of_truth: false
 ---
 
@@ -54,7 +54,8 @@ Both become "one source of truth + one command + one gate".
 - One-off reformat of 122 files (7,281+/9,827−, a net 2,546 lines removed), as a separate pure-format commit,
   not mixed with functional changes.
 - Layered gates: the commit hook checks only **staged** C/H files (milliseconds, not blocking unrelated work); CI runs `--check` on everything
-  and pins clang-format at 23.1.4. When the tool is missing locally the hook degrades to a warning (exit code 2) instead of refusing the commit.
+  and pins clang-format at 23.1.4. When staged C/H files exist but the tool is missing locally, the hook refuses the commit (exit code 2 is
+  treated as a failure, not a warning).
 
 **Indexes**
 

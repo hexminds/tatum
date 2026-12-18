@@ -61,11 +61,14 @@ run_check "check_context_budget" tools/check_context_budget.py
 run_check "check_context_budget --boot" tools/check_context_budget.py --boot
 
 # clang-format 只查本次提交暂存的 C/H 文件，避免历史文件一次性拖慢提交。
-# 退出码 2 表示本机没装 clang-format：降级为警告，不拦提交（理由见 DoD §3）。
+# 有暂存 C/H 文件却查不了（本机没装 clang-format，退出码 2）同样拦提交，
+# 保证提交前一定测过格式（docs/c-coding-style.md §9.5）；无 C/H 文件时 format.py 直接返回 0。
 fmt_out=$("$PY" tools/format.py --check --staged 2>&1)
 fmt_status=$?
 if [ "$fmt_status" -eq 2 ]; then
-    echo "⚠ clang-format 未安装，跳过格式检查（先装 LLVM，再跑 python tools/format.py）"
+    echo "✗ clang-format --check --staged（clang-format 未安装）" >&2
+    echo "$fmt_out" >&2
+    fail=1
 elif [ "$fmt_status" -ne 0 ]; then
     echo "✗ clang-format --check --staged" >&2
     echo "$fmt_out" >&2
