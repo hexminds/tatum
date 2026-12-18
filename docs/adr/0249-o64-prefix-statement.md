@@ -1,8 +1,8 @@
 ---
 title: "Introduce the o64 prefix statement and retire the sysretq alias (L2)"
 adr_id: ADR-0249
-version: 0.2
-status: Proposed
+version: 0.4
+status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
 category: decision
@@ -11,10 +11,14 @@ source_of_truth: false
 
 # ADR-0249 Introduce the `o64` prefix statement and retire the `sysretq` alias (L2)
 
-- **Status**: Proposed (2026-12-18)
+- **Status**: Accepted (2026-12-18)
 - **Date**: 2026-12-18
-- **Scope**: `src/lang_asm.c`, `src/lang_asm_encode.c` (REX.W injection path), `tools/insns.dat`,
-  `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/syntax-v0.1.md`,
+- **Scope**: `src/lang_asm.c` (`o64` statement branch), `src/lang_asm_internal.h` (`enc_o64` field),
+  `src/lang_asm_encode.c` (REX.W injection path), `src/lang_disasm_render.c` (`o64` round-trip
+  emission), `tools/insns.dat` (`O64OK` eligibility flag + `sysretq` removal),
+  `tools/gen_insn_tables.py` (`O64OK` form-flag parser), `src/lang_insn_tables.{c,h}` (regenerated),
+  `tests/unit/test_lang_asm.c`,
+  `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/syntax-v0.1.md`,
   `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`.
 - **Related**: ADR-0168 (standalone `o16`/`o32` prefixes), ADR-0020 D1 (`want_size_prefix` single
   point), ADR-0074 (NASM dialect), TC-390 / P28-M1 (the `sysretq` temporary exception), roadmap §12
@@ -140,3 +144,9 @@ this ADR):
   and why `o64` (REX.W) is needed to force 64-bit operands. `o16`/`o32` are mode-universal because
   `0x66` is a valid operand-size override in every mode; `o64` maps to REX.W, which exists only in
   long mode, so it reports `AS185` under `bits 16`/`32` (D1).
+- **Disassembler round-trip is in scope (scope correction).** Removing `sysretq` leaves `48 0F 07`
+  with no matching `FIXED` row: `render_kind2` rejects a `FIXED` row that carries a residual REX.W
+  (`!prex && c->rex >= 0`), so `48 0F 07` would degrade to `db`. The `o64` eligibility flag on
+  `sysret` therefore has a disassembler counterpart — an `o64`-eligible `FIXED` row with a residual
+  REX.W of exactly `0x48` renders `o64 <mn>`. Eligibility is data-driven and default-off so the
+  injection cannot shadow GPR forms: `48 90` must stay `xchg rax,rax`, not become `o64 nop`.
