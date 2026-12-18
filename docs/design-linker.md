@@ -1,7 +1,7 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.22
+version: 0.23
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -295,7 +295,9 @@ format follows `file:line:col: error|warning|note:`, with `tatum-link` as the ps
 - `PLT32` for imported functions points to the `.plt` stub after symbol resolution, so it uses
   the same formula as ordinary PC32; calls to exported functions do not go through the GOT.
 - Overflow and out-of-bounds writes report `LK008`; undefined symbols report `LK005` during import resolution.
-- No `.symtab` is emitted; the section header table and `.shstrtab` are at the end of the file and not in any segment.
+- No `.symtab` is emitted by default; the section header table and `.shstrtab` are at the end of the
+  file and not in any segment. Opt-in `-g`/`--emit-symtab` adds `.symtab`/`.strtab` and `.debug_*`
+  passthrough (§21).
 
 ## 13. Mach-O 64 reading and merging
 
@@ -602,3 +604,28 @@ COFF64/COFF32 inputs. There are no headers, section tables, or symbol tables: `i
   optional (a given but undefined entry still reports `LK010`); 32-bit overflow still reports
   `LK008`. `--section-first` is binary-only: without `--oformat=binary` it reports `LK009`
   (exit 2), so ELF/PE/Mach-O/OMF outputs stay byte-identical.
+
+## 21. ELF64 `.symtab`/`.strtab` and DWARF `.debug_*` passthrough (TC-393 / ADR-0247)
+
+`-g` / `--emit-symtab` (synonyms, no value) is opt-in on `tatum-link` for **static ELF64
+`ET_EXEC`** only. Default is off, so every existing output is byte-identical without the flag.
+
+- **Input side (ELF64 reader, under `emit_debug`)**: a second pass after the alloc-section pass maps
+  each input section whose real name starts with `.debug_` (`SHT_PROGBITS`, non-`SHF_ALLOC`) as a
+  new non-alloc output section with `flags = 0`, `align = 1` and `debug = true`; malformed
+  out-of-range debug sections report `LK012`. The symbol pass additionally records every
+  non-`STT_SECTION` symbol (name, bind, type, resolved `sec`/`off`, size) into `img->dbg_syms`.
+- **Relocations**: the existing `.rela.debug_*` tables are processed by the unchanged relocation pass
+  once their targets are mapped; tatum DWARF only uses `R_X86_64_64`/`R_X86_64_32` against the
+  `.text` section symbol, so `DW_AT_low_pc`/`DW_AT_high_pc`/`DW_LNE_set_address`/aranges `low_pc`
+  fields resolve to final VMAs. Debug sections are never relocation targets, so `rva = 0` is safe.
+- **Output side (ELF64 writer, under `emit_debug`)**: a separate code path emits, after the alloc
+  sections and before `.shstrtab`, the `.debug_*` sections (non-alloc, `sh_addr = 0`,
+  `SHT_PROGBITS`, `sh_addralign = 1`), then `.symtab` (`SHT_SYMTAB`, `sh_link` → `.strtab`,
+  `sh_info` = first non-local index, `sh_entsize = 24`) and `.strtab` (`SHT_STRTAB`), and updates
+  `e_shnum`/`e_shstrndx`. `.symtab` starts with a null entry, then local then global entries, each
+  with `st_value = image_base + sec->rva + off` (defined) / `off` (abs) / `0` (undef) and
+  `st_shndx` = the output section-header index (or `SHN_ABS`/`SHN_UNDEF`). The non-`emit_debug`
+  code path is untouched.
+- **Gating (ADR-0247 D2)**: `-g` with `-l`/`--dynamic-linker`, ELF32, COFF/PE, Mach-O, OMF, or
+  `--oformat=binary` reports `LK009` (exit 2), so a debug request never silently degrades.

@@ -58,6 +58,10 @@ void link_image_free(LinkImage *img) {
         free(img->section_first[i]);
     }
     free(img->section_first);
+    for (size_t i = 0; i < img->n_dbg_syms; i++) {
+        free(img->dbg_syms[i].name);
+    }
+    free(img->dbg_syms);
     free(img->bind_data);
     memset(img, 0, sizeof *img);
 }
@@ -358,6 +362,26 @@ char *link_sym_local_name(unsigned obj_index, unsigned raw_index) {
     char tmp[64];
     snprintf(tmp, sizeof tmp, "@%u.%u", obj_index, raw_index);
     return link_dup(tmp);
+}
+
+int link_dbg_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bind, int type,
+                     uint64_t size) {
+    if (img->n_dbg_syms == img->cap_dbg_syms) {
+        size_t cap = img->cap_dbg_syms ? img->cap_dbg_syms * 2 : 32;
+        img->dbg_syms = (LinkDbgSym *)tatum_xrealloc(img->dbg_syms, cap * sizeof *img->dbg_syms);
+        memset(img->dbg_syms + img->cap_dbg_syms, 0,
+               (cap - img->cap_dbg_syms) * sizeof *img->dbg_syms);
+        img->cap_dbg_syms = cap;
+    }
+    LinkDbgSym *s = &img->dbg_syms[img->n_dbg_syms];
+    memset(s, 0, sizeof *s);
+    s->name = link_dup(name);
+    s->sec = sec;
+    s->off = off;
+    s->bind = bind;
+    s->type = type;
+    s->size = size;
+    return (int)img->n_dbg_syms++;
 }
 
 bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off, int64_t addend,

@@ -132,6 +132,31 @@ def dynamic_needed(data, elf):
     return out
 
 
+def symtab_entries(data, elf):
+    """解析 .symtab/.strtab，返回每个符号的 name/bind/type/shndx/value/size。"""
+    sym = section_by_name(elf, ".symtab")
+    strt = section_by_name(elf, ".strtab")
+    if not sym or not strt:
+        return []
+    strtab = data[strt["offset"]:strt["offset"] + strt["size"]]
+    entsize = sym["entsize"]
+    out = []
+    for i in range(sym["size"] // entsize):
+        base = sym["offset"] + i * entsize
+        name_off = u32(data, base)
+        end = strtab.index(b"\0", name_off)
+        info = data[base + 4]
+        out.append({
+            "name": strtab[name_off:end].decode("ascii", "replace"),
+            "bind": info >> 4,
+            "type": info & 0xF,
+            "shndx": u16(data, base + 6),
+            "value": u64(data, base + 8),
+            "size": u64(data, base + 16),
+        })
+    return out
+
+
 def run(cmd, cwd=None):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
 
@@ -197,6 +222,74 @@ def main():
         p = run([args.link, "-o", str(exe2), "-e", "_start", str(obj)])
         assert p.returncode == 0
         assert exe.read_bytes() == exe2.read_bytes(), "两次链接产物不一致"
+
+        # TC-393 / ADR-0247：-g/--emit-symtab 结构用例。
+        dbg_obj = tmp / "dbg.o"
+        assert run([args.tatum, "-g", "-f", "elf64", "-o", str(dbg_obj),
+                    str(static_asm)]).returncode == 0
+        dbg_exe = tmp / "dbg.elf"
+        p = run([args.link, "-g", "-o", str(dbg_exe), "-e", "_start",
+                 str(dbg_obj)])
+        assert p.returncode == 0, p.stderr
+        dbg_data = dbg_exe.read_bytes()
+        dbg_elf = parse_elf(dbg_data)
+        assert section_by_name(dbg_elf, ".symtab") is not None
+        assert section_by_name(dbg_elf, ".strtab") is not None
+        for name in (".debug_abbrev", ".debug_info", ".debug_line",
+                     ".debug_aranges"):
+            sh = section_by_name(dbg_elf, name)
+            assert sh is not None, "缺少 %s" % name
+            assert sh["flags"] == 0 and sh["addr"] == 0, name
+            assert sh["size"] > 0, name
+        sym = section_by_name(dbg_elf, ".symtab")
+        strt = section_by_name(dbg_elf, ".strtab")
+        assert sym["link"] == dbg_elf["sections"].index(strt), sym["link"]
+        assert sym["entsize"] == 24, sym["entsize"]
+        entries = symtab_entries(dbg_data, dbg_elf)
+        by_name = {e["name"]: e for e in entries}
+        assert "_start" in by_name, "缺少 _start 符号"
+        assert by_name["_start"]["value"] == dbg_elf["entry"], \
+            (by_name["_start"]["value"], dbg_elf["entry"])
+        assert by_name["_start"]["bind"] == 1, by_name["_start"]["bind"]
+        text_idx = dbg_elf["sections"].index(section_by_name(dbg_elf, ".text"))
+        assert by_name["_start"]["shndx"] == text_idx, by_name["_start"]["shndx"]
+        # 重定位回填：入口 VMA 应落入 DW_AT_low_pc / DW_LNE_set_address / aranges。
+        entry_le = struct.pack("<Q", dbg_elf["entry"])
+        for name in (".debug_info", ".debug_line", ".debug_aranges"):
+            sh = section_by_name(dbg_elf, name)
+            blob = dbg_data[sh["offset"]:sh["offset"] + sh["size"]]
+            assert blob.find(entry_le) >= 0, "%s 未回填入口 VMA" % name
+
+        # 负例：-g 与动态 ELF（-l）→ LK009。
+        p = run([args.link, "-g", "-o", str(tmp / "gdyn.elf"), "-e", "_start",
+                 "-l", "c", str(obj)])
+        assert p.returncode == 2 and "LK009" in p.stderr, (p.returncode, p.stderr)
+
+        # 负例：-g 与 ELF32 → LK009。
+        e32_asm = here / "elf32_static_exit.asm"
+        if e32_asm.is_file():
+            e32_obj = tmp / "e32.o"
+            assert run([args.tatum, "-f", "elf32", "-o", str(e32_obj),
+                        str(e32_asm)]).returncode == 0
+            p = run([args.link, "-g", "-o", str(tmp / "ge32.elf"), "-e",
+                     "_start", str(e32_obj)])
+            assert p.returncode == 2 and "LK009" in p.stderr, \
+                (p.returncode, p.stderr)
+
+        # 负例：-g 与 COFF/PE → LK009。
+        if pe_asm.is_file():
+            gpe_obj = tmp / "gpe.obj"
+            assert run([args.tatum, "-f", "win64", "-o", str(gpe_obj),
+                        str(pe_asm)]).returncode == 0
+            p = run([args.link, "-g", "-o", str(tmp / "gpe.exe"), "-e",
+                     "_start", str(gpe_obj)])
+            assert p.returncode == 2 and "LK009" in p.stderr, \
+                (p.returncode, p.stderr)
+
+        # 负例：-g 与 --oformat=binary → LK009。
+        p = run([args.link, "-g", "--oformat=binary", "-o", str(tmp / "gbin"),
+                 "-e", "_start", str(obj)])
+        assert p.returncode == 2 and "LK009" in p.stderr, (p.returncode, p.stderr)
 
         # 裸机/高半核：默认 p_paddr == p_vaddr。
         bm_src = tmp / "bare.asm"

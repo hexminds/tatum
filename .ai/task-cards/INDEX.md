@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 391 张：Confirmed 210、Done 123、Completed 57、Complete 1。
+> 收录 392 张：Confirmed 211、Done 123、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（210）
+### Confirmed（211）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -220,6 +220,7 @@
 | TC-390 | P28-M1 — register `sysretq` and audit 64-bit FPU/XSAVE context instructions | L1 | 2026-12-17 | [TC-390-p28-m1-sysretq-64bit-context.md](TC-390-p28-m1-sysretq-64bit-context.md) |
 | TC-391 | P28-M2 — linker-synthesized boundary symbols in static ELF and PE output | L2 | 2026-12-17 | [TC-391-p28-m2-linker-boundary-symbols.md](TC-391-p28-m2-linker-boundary-symbols.md) |
 | TC-392 | P28-M3 — tatum-link flat binary output and light section ordering | L2 | 2026-12-17 | [TC-392-p28-m3-flat-binary-section-order.md](TC-392-p28-m3-flat-binary-section-order.md) |
+| TC-393 | P28-M4 — tatum-link ELF64 .symtab/.strtab emission and DWARF .debug_* passthrough | L2 | 2026-12-17 | [TC-393-p28-m4-elf64-symtab-dwarf.md](TC-393-p28-m4-elf64-symtab-dwarf.md) |
 
 ### Done（123）
 

@@ -380,6 +380,8 @@ static void usage(void) {
            "  --oformat <fmt>           output format; only 'binary' (flat raw image)\n"
            "  --section-first <name>    place section first, keep its name (repeatable,\n"
            "                            binary output only)\n"
+           "  -g, --emit-symtab         emit .debug_* sections and .symtab/.strtab\n"
+           "                            (static 64-bit ELF output only)\n"
            "  -h, --help                show this help\n"
            "  --version                 show version\n");
 }
@@ -403,7 +405,8 @@ int main(int argc, char **argv) {
         {"output", 'o', true},      {"entry", 'e', true},        {"library", 'l', true},
         {"libpath", 'L', true},     {"subsystem", 0, true},      {"image-base", 0, true},
         {"lma-base", 0, true},      {"dynamic-linker", 0, true}, {"oformat", 0, true},
-        {"section-first", 0, true}, {"help", 'h', false},        {"version", 0, false},
+        {"section-first", 0, true}, {"emit-symtab", 'g', false}, {"help", 'h', false},
+        {"version", 0, false},
     };
     StrList inputs = {0}, libs = {0}, paths = {0}, section_first = {0};
     const char *output = NULL;
@@ -417,6 +420,7 @@ int main(int argc, char **argv) {
     const char *dynamic_linker = "/lib64/ld-linux-x86-64.so.2";
     bool dynamic_linker_given = false;
     bool binary_output = false;
+    bool emit_debug = false;
     bool usage_error = false;
 
     OptParser p;
@@ -498,6 +502,8 @@ int main(int argc, char **argv) {
             binary_output = true;
         } else if (strcmp(name, "section-first") == 0) {
             strlist_add(&section_first, r.arg);
+        } else if (strcmp(name, "emit-symtab") == 0) {
+            emit_debug = true;
         }
     }
 
@@ -553,6 +559,29 @@ int main(int argc, char **argv) {
         if (!mixed && fmt == FMT_ELF && lma_base_given && libs.n > 0) {
             diag_error_c("LK009", "tatum-link", 0,
                          "--lma-base is only valid for static ELF output");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && emit_debug && fmt != FMT_ELF) {
+            diag_error_c("LK009", "tatum-link", 0, "--emit-symtab is only valid for ELF output");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && emit_debug && fmt == FMT_ELF && bits != 64) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "--emit-symtab is only valid for 64-bit ELF output");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && emit_debug && libs.n > 0) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "--emit-symtab is only valid for static ELF output");
+            usage_error = true;
+            rc = 2;
+        }
+        if (!mixed && emit_debug && binary_output) {
+            diag_error_c("LK009", "tatum-link", 0,
+                         "--emit-symtab is not valid with --oformat=binary");
             usage_error = true;
             rc = 2;
         }
@@ -645,6 +674,9 @@ int main(int argc, char **argv) {
         if (lma_base_given) {
             img.lma_base = lma_base;
             img.has_lma = true;
+        }
+        if (emit_debug) {
+            img.emit_debug = true;
         }
         if (binary_output && section_first.n > 0) {
             img.n_section_first = section_first.n;

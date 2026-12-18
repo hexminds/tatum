@@ -62,6 +62,7 @@ typedef struct {
     uint32_t flags;
     uint32_t align;
     bool bss;
+    bool debug;    /* .debug_* 非可分配节（ADR-0247 D4），仅 -g 时写出 */
     uint8_t *data; /* 拥有所有权；bss 为 NULL */
     size_t size;
     uint32_t rva;
@@ -108,6 +109,17 @@ typedef struct {
     size_t n_secs, cap_secs;
 } LinkGroup;
 
+/* .symtab 符号（ADR-0247 D3）：-g 静态 ELF64 时按输入顺序登记，
+ * 写出时局部在前、全局/弱在后。type 保留输入 ELF 的 STT_* 低 4 位。 */
+typedef struct {
+    char *name; /* 真实符号名（拥有所有权） */
+    int sec;    /* >=0 输出节；-1 未定义；-2 绝对（off 即值） */
+    uint64_t off;
+    int bind; /* 0 局部、1 全局、2 弱 */
+    int type; /* STT_NOTYPE=0、STT_OBJECT=1、STT_FUNC=2 等 */
+    uint64_t size;
+} LinkDbgSym;
+
 typedef struct {
     LinkOutSection *secs;
     size_t n_secs, cap_secs;
@@ -144,6 +156,11 @@ typedef struct {
     /* --section-first（ADR-0246 D4）：保留原名并置前的节名（binary 专用）。 */
     char **section_first;
     size_t n_section_first;
+    /* -g/--emit-symtab（ADR-0247）：静态 ELF64 时写出 .debug_* 与
+     * .symtab/.strtab；其他格式/位宽/动态链接均被校验拒绝。 */
+    bool emit_debug;
+    LinkDbgSym *dbg_syms;
+    size_t n_dbg_syms, cap_dbg_syms;
     /* Mach-O 链接（TC-310）：dyld 立即绑定 opcodes 与 ad-hoc 签名位置。 */
     uint8_t *bind_data;
     size_t bind_size;
@@ -187,6 +204,9 @@ int link_sym_add_common(LinkImage *img, const char *name, uint32_t size, uint32_
 char *link_sym_local_name(unsigned obj_index, unsigned raw_index);
 /* --section-first（ADR-0246 D4）：判断节名是否在保留置前列表中。 */
 bool link_sec_is_first(const LinkImage *img, const char *name);
+/* .symtab 符号登记（ADR-0247 D3）：仅在 img->emit_debug 时调用。 */
+int link_dbg_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bind, int type,
+                     uint64_t size);
 
 /* OMF 组（link_merge.c，ADR-0223 D9）。 */
 int link_group_find_or_add(LinkImage *img, const char *name);

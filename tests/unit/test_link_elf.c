@@ -314,6 +314,149 @@ static size_t build_erel32(uint8_t *buf, const uint8_t *code, size_t code_len,
     return shoff + nsh * 40;
 }
 
+/* 生成含 .text、.debug_info 与 .rela.debug_info 的 x86-64 ET_REL。
+ * 符号表：[1] .text 节符号（STT_SECTION），随后是调用者提供的命名符号；
+ * rels 为 .rela.debug_info 重定位，sym=1 指向 .text 节符号。 */
+static size_t build_erel_dbg(uint8_t *buf, const uint8_t *code, size_t code_len,
+                             const uint8_t *dbg, size_t dbg_len, const ESym *syms,
+                             size_t nsyms, const ERel *rels, size_t nrels) {
+    memset(buf, 0, 8192);
+    const size_t nsh = 7; /* NULL + .text + .debug_info + .rela.debug_info + .symtab +
+                             .strtab + .shstrtab */
+
+    size_t code_off = 64;
+    size_t debug_off = code_off + code_len;
+    size_t rela_off = align8(debug_off + dbg_len);
+    size_t nsym_all = nsyms + 2; /* NULL + .text 节符号 + 命名符号 */
+    size_t sym_off = align8(rela_off + nrels * 24);
+    size_t str_off = sym_off + nsym_all * 24;
+
+    uint32_t *name_off = (uint32_t *)tatum_xmalloc(nsym_all * sizeof *name_off);
+    uint32_t  cur = 1;
+    name_off[0] = 0;
+    name_off[1] = 0; /* .text 节符号：空名 */
+    for (size_t i = 0; i < nsyms; i++) {
+        name_off[i + 2] = cur;
+        cur += (uint32_t)strlen(syms[i].name) + 1;
+    }
+    size_t str_len = cur;
+    size_t shstr_off = str_off + str_len;
+
+    uint32_t text_name = 1;
+    uint32_t dbg_name = text_name + (uint32_t)strlen(".text") + 1;
+    uint32_t rela_name = dbg_name + (uint32_t)strlen(".debug_info") + 1;
+    uint32_t symtab_name = rela_name + (uint32_t)strlen(".rela.debug_info") + 1;
+    uint32_t strtab_name = symtab_name + (uint32_t)strlen(".symtab") + 1;
+    uint32_t shstr_name = strtab_name + (uint32_t)strlen(".strtab") + 1;
+    size_t shstr_len = shstr_name + strlen(".shstrtab") + 1;
+    size_t shoff = align8(shstr_off + shstr_len);
+
+    buf[0] = 0x7F;
+    buf[1] = 'E';
+    buf[2] = 'L';
+    buf[3] = 'F';
+    buf[4] = 2;
+    buf[5] = 1;
+    buf[6] = 1;
+    put16(buf + 16, 1);  /* ET_REL */
+    put16(buf + 18, 62); /* EM_X86_64 */
+    put32(buf + 20, 1);
+    put64(buf + 40, shoff);
+    put16(buf + 52, 64);
+    put16(buf + 58, 64);
+    put16(buf + 60, (uint16_t)nsh);
+    put16(buf + 62, 6); /* shstrndx = .shstrtab */
+
+    memcpy(buf + code_off, code, code_len);
+    memcpy(buf + debug_off, dbg, dbg_len);
+    for (size_t i = 0; i < nrels; i++) {
+        uint8_t *p = buf + rela_off + i * 24;
+        put64(p, rels[i].off);
+        put64(p + 8, ((uint64_t)rels[i].sym << 32) | rels[i].type);
+        put64(p + 16, (uint64_t)rels[i].addend);
+    }
+    /* [1] .text 节符号（STT_SECTION）。 */
+    uint8_t *secsym = buf + sym_off + 24;
+    put32(secsym, 0);
+    secsym[4] = 3;       /* local, STT_SECTION */
+    put16(secsym + 6, 1); /* shndx = .text */
+    put64(secsym + 8, 0);
+    put64(secsym + 16, 0);
+    for (size_t i = 0; i < nsyms; i++) {
+        uint8_t *p = buf + sym_off + (i + 2) * 24;
+        put32(p, name_off[i + 2]);
+        p[4] = (uint8_t)((syms[i].bind << 4) | syms[i].type);
+        put16(p + 6, syms[i].shndx);
+        put64(p + 8, syms[i].value);
+    }
+    for (size_t i = 0; i < nsyms; i++) {
+        strcpy((char *)buf + str_off + name_off[i + 2], syms[i].name);
+    }
+    char *ss = (char *)buf + shstr_off;
+    ss[0] = '\0';
+    strcpy(ss + text_name, ".text");
+    strcpy(ss + dbg_name, ".debug_info");
+    strcpy(ss + rela_name, ".rela.debug_info");
+    strcpy(ss + symtab_name, ".symtab");
+    strcpy(ss + strtab_name, ".strtab");
+    strcpy(ss + shstr_name, ".shstrtab");
+
+    uint8_t *sh = buf + shoff;
+    /* [1] .text */
+    put32(sh + 64 + 0, text_name);
+    put32(sh + 64 + 4, 1);
+    put64(sh + 64 + 8, 0x6); /* ALLOC | EXECINSTR */
+    put64(sh + 64 + 24, code_off);
+    put64(sh + 64 + 32, code_len);
+    put64(sh + 64 + 48, 16);
+    /* [2] .debug_info */
+    put32(sh + 128 + 0, dbg_name);
+    put32(sh + 128 + 4, 1);
+    put64(sh + 128 + 24, debug_off);
+    put64(sh + 128 + 32, dbg_len);
+    put64(sh + 128 + 48, 1);
+    /* [3] .rela.debug_info */
+    put32(sh + 192 + 0, rela_name);
+    put32(sh + 192 + 4, 4); /* SHT_RELA */
+    put64(sh + 192 + 24, rela_off);
+    put64(sh + 192 + 32, (uint64_t)nrels * 24);
+    put32(sh + 192 + 40, 4); /* sh_link = .symtab */
+    put32(sh + 192 + 44, 2); /* sh_info = .debug_info */
+    put64(sh + 192 + 48, 8);
+    put64(sh + 192 + 56, 24);
+    /* [4] .symtab */
+    uint32_t first_global = (uint32_t)nsym_all;
+    for (size_t i = 0; i < nsyms; i++) {
+        if (syms[i].bind != 0) {
+            first_global = (uint32_t)(i + 2);
+            break;
+        }
+    }
+    put32(sh + 256 + 0, symtab_name);
+    put32(sh + 256 + 4, 2); /* SHT_SYMTAB */
+    put64(sh + 256 + 24, sym_off);
+    put64(sh + 256 + 32, (uint64_t)nsym_all * 24);
+    put32(sh + 256 + 40, 5); /* sh_link = .strtab */
+    put32(sh + 256 + 44, first_global);
+    put64(sh + 256 + 48, 8);
+    put64(sh + 256 + 56, 24);
+    /* [5] .strtab */
+    put32(sh + 320 + 0, strtab_name);
+    put32(sh + 320 + 4, 3);
+    put64(sh + 320 + 24, str_off);
+    put64(sh + 320 + 32, str_len);
+    put64(sh + 320 + 48, 1);
+    /* [6] .shstrtab */
+    put32(sh + 384 + 0, shstr_name);
+    put32(sh + 384 + 4, 3);
+    put64(sh + 384 + 24, shstr_off);
+    put64(sh + 384 + 32, shstr_len);
+    put64(sh + 384 + 48, 1);
+
+    free(name_off);
+    return shoff + nsh * 64;
+}
+
 typedef struct {
     int  errors;
     char last_code[8];
@@ -331,6 +474,27 @@ static void capture_sink(void *user, int level, const char *code,
         c->errors++;
     }
     snprintf(c->last_code, sizeof c->last_code, "%s", code ? code : "");
+}
+
+/* 在已生成的输出 ELF 里按名字定位节头下标，找不到返回 -1。 */
+static int out_find_sh(const uint8_t *e, const char *name) {
+    uint64_t shoff = link_rd64(e + 40);
+    uint16_t shentsize = link_rd16(e + 58);
+    uint16_t shnum = link_rd16(e + 60);
+    uint16_t shstrndx = link_rd16(e + 62);
+    if (shstrndx >= shnum) {
+        return -1;
+    }
+    const uint8_t *shstr =
+        e + link_rd64(e + shoff + (size_t)shstrndx * shentsize + 24);
+    for (uint16_t i = 0; i < shnum; i++) {
+        const uint8_t *sh = e + shoff + (size_t)i * shentsize;
+        const char *nm = (const char *)(shstr + link_rd32(sh + 0));
+        if (strcmp(nm, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
 }
 
 static void test_merge_pc32(void) {
@@ -843,6 +1007,147 @@ static void test_boundary_elf32(void) {
     diag_unbind(prev);
 }
 
+/* TC-393 / ADR-0247：-g 输出 .symtab/.strtab，保留并重定位 .debug_* 非可分配节。 */
+static void test_elf64_emit_debug(void) {
+    uint8_t obj[8192];
+    uint8_t code[16];
+    memset(code, 0, sizeof code); /* _start@0, foo@8 */
+    const uint8_t dbg[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    const ESym syms[] = {{"_start", 1, 0, 1, 2}, {"foo", 1, 8, 0, 2}};
+    const ERel rels[] = {{0, 1, 1 /* R_X86_64_64 */, 8}};
+    size_t len = build_erel_dbg(obj, code, sizeof code, dbg, sizeof dbg, syms, 2, rels, 1);
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x400000);
+    img.emit_debug = true;
+    CHECK(link_elf_load_mem("d.o", obj, len, &img));
+    CHECK_I64(cap.errors, 0);
+
+    int dbg_sec = -1, text = -1;
+    for (size_t i = 0; i < img.n_secs; i++) {
+        if (strcmp(img.secs[i].name, ".debug_info") == 0) {
+            dbg_sec = (int)i;
+        }
+        if (strcmp(img.secs[i].name, ".text") == 0) {
+            text = (int)i;
+        }
+    }
+    CHECK(dbg_sec >= 0);
+    CHECK(text >= 0);
+    CHECK(img.secs[dbg_sec].debug);
+    CHECK_I64(img.secs[dbg_sec].flags, 0);
+    CHECK_I64(img.secs[dbg_sec].size, 8);
+    CHECK_I64(img.n_dbg_syms, 2);
+
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    CHECK(link_elf_relocs_apply(&img));
+    uint64_t foo_vma = 0x400000ull + img.secs[text].rva + 8;
+    CHECK(link_rd64(img.secs[dbg_sec].data + 0) == foo_vma);
+
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_elf_build(&img, &out));
+    const uint8_t *e = (const uint8_t *)out.data;
+    CHECK(e[0] == 0x7F && e[1] == 'E');
+    int sh_dbg = out_find_sh(e, ".debug_info");
+    int sh_sym = out_find_sh(e, ".symtab");
+    int sh_str = out_find_sh(e, ".strtab");
+    int sh_text = out_find_sh(e, ".text");
+    CHECK(sh_dbg >= 0);
+    CHECK(sh_sym >= 0);
+    CHECK(sh_str >= 0);
+    CHECK(sh_text >= 0);
+
+    uint64_t shoff = link_rd64(e + 40);
+    uint16_t shentsize = link_rd16(e + 58);
+
+    /* .debug_info 非可分配：PROGBITS、flags=0、sh_addr=0。 */
+    const uint8_t *dsh = e + shoff + (size_t)sh_dbg * shentsize;
+    CHECK_I64(link_rd32(dsh + 4), 1);  /* SHT_PROGBITS */
+    CHECK_I64(link_rd64(dsh + 8), 0);  /* flags */
+    CHECK_I64(link_rd64(dsh + 16), 0); /* sh_addr */
+
+    /* .symtab：SHT_SYMTAB、sh_link 指向 .strtab、sh_entsize=24。 */
+    const uint8_t *ssh = e + shoff + (size_t)sh_sym * shentsize;
+    CHECK_I64(link_rd32(ssh + 4), 2);        /* SHT_SYMTAB */
+    CHECK_I64(link_rd32(ssh + 40), sh_str);  /* sh_link = .strtab */
+    CHECK_I64(link_rd64(ssh + 56), 24);      /* sh_entsize */
+
+    /* foo 与 _start 的最终 VMA、节下标与绑定。 */
+    uint64_t sym_off = link_rd64(ssh + 24);
+    uint64_t sym_size = link_rd64(ssh + 32);
+    size_t nsym = (size_t)(sym_size / 24);
+    const uint8_t *strtab =
+        e + link_rd64(e + shoff + (size_t)sh_str * shentsize + 24);
+    bool found_foo = false, found_start = false;
+    for (size_t i = 0; i < nsym; i++) {
+        const uint8_t *se = e + sym_off + i * 24;
+        const char *nm = (const char *)(strtab + link_rd32(se));
+        uint64_t v = link_rd64(se + 8);
+        uint16_t sndx = link_rd16(se + 6);
+        if (strcmp(nm, "foo") == 0) {
+            found_foo = true;
+            CHECK(v == foo_vma);
+            CHECK_I64(sndx, sh_text);
+        } else if (strcmp(nm, "_start") == 0) {
+            found_start = true;
+            CHECK(v == 0x400000ull + img.secs[text].rva);
+            CHECK_I64(sndx, sh_text);
+        }
+    }
+    CHECK(found_foo);
+    CHECK(found_start);
+
+    sbuf_free(&out);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
+/* 未开 -g 时 .debug_* 与 .symtab 均不参与链接，输出不含它们（原路径字节不变）。 */
+static void test_elf64_emit_debug_off(void) {
+    uint8_t obj[8192];
+    uint8_t code[16];
+    memset(code, 0, sizeof code);
+    const uint8_t dbg[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    const ESym syms[] = {{"_start", 1, 0, 1, 2}, {"foo", 1, 8, 0, 2}};
+    const ERel rels[] = {{0, 1, 1 /* R_X86_64_64 */, 8}};
+    size_t len = build_erel_dbg(obj, code, sizeof code, dbg, sizeof dbg, syms, 2, rels, 1);
+
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+    link_image_init(&img, 0x400000);
+    CHECK(link_elf_load_mem("d.o", obj, len, &img));
+    CHECK_I64(img.n_dbg_syms, 0);
+    int dbg_sec = -1;
+    for (size_t i = 0; i < img.n_secs; i++) {
+        if (strcmp(img.secs[i].name, ".debug_info") == 0) {
+            dbg_sec = (int)i;
+        }
+    }
+    CHECK_I64(dbg_sec, -1);
+
+    CHECK(link_elf_layout(&img, "_start", NULL));
+    CHECK(link_elf_relocs_apply(&img));
+    SBuf out;
+    sbuf_init(&out);
+    CHECK(link_elf_build(&img, &out));
+    const uint8_t *e = (const uint8_t *)out.data;
+    CHECK_I64(out_find_sh(e, ".symtab"), -1);
+    CHECK_I64(out_find_sh(e, ".debug_info"), -1);
+    CHECK_I64(out_find_sh(e, ".text"), 1);
+    CHECK_I64(cap.errors, 0);
+    sbuf_free(&out);
+    link_image_free(&img);
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_merge_pc32();
     test_abs_relocs();
@@ -854,6 +1159,8 @@ static void run_tests(void) {
     test_boundary_symbols();
     test_boundary_override();
     test_boundary_elf32();
+    test_elf64_emit_debug();
+    test_elf64_emit_debug_off();
 }
 
 TEST_MAIN()

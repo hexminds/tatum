@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.464
+version: 0.465
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-17
@@ -8156,3 +8156,26 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   byte goldens (low `0x100000` / high-half `0xFFFFFFFF80100000`, Multiboot2 magic at offset 0,
   `.bss` omitted, all negative gates) on all hosts; Debug/Release `ctest -E "^web_demo_smoke$"`
   310/310 each; document gates green.
+
+## 2026-12-17 P28-M4: ELF64 `.symtab`/`.strtab` + DWARF passthrough (TC-393 / ADR-0247)
+
+- **Batch**: PLAN-P28 §3 M4, L2, ADR-0247 Accepted. Opt-in `-g`/`--emit-symtab` on `tatum-link`
+  for static ELF64 `ET_EXEC` emits a merged `.symtab`/`.strtab` and preserves + concatenates +
+  relocates the input `.debug_abbrev`/`.debug_info`/`.debug_line`/`.debug_aranges` sections as
+  non-alloc sections (outside `PT_LOAD`), so `gdb -ex "symbol-file kernel.elf"` resolves names.
+- **Design**: the ELF64 reader, only under `emit_debug`, runs a second pass mapping `.debug_*`
+  (`SHT_PROGBITS`, non-`SHF_ALLOC`) sections with `flags=0`/`align=1`/`debug=true` (malformed →
+  `LK012`) and records every non-`STT_SECTION` symbol into `img->dbg_syms`. The relocation pass is
+  unchanged: `.rela.debug_*` tables resolve their `R_X86_64_64`/`R_X86_64_32` fields against the
+  `.text` section symbol to final VMAs. A separate `link_elf_build_debug` code path in the ELF64
+  writer emits `.debug_*` → `.symtab` → `.strtab` after the alloc sections (null entry first, then
+  local, then global; `sh_link`→`.strtab`, `sh_info` = first non-local, `sh_entsize=24`) and bumps
+  `e_shnum`/`e_shstrndx`; the non-`emit_debug` path is untouched so default output is byte-identical.
+- **Gating**: `-g` with `-l`/`--dynamic-linker`, ELF32, COFF/PE, Mach-O, OMF, or
+  `--oformat=binary` reports `LK009` (exit 2); no new diagnostic code.
+- **Verification**: red phase observed (`.symtab`/`.debug_*` absent, `.debug_*` dropped at load);
+  `test_link_elf` extended with `test_elf64_emit_debug` (symtab local+global final VMA/`st_shndx`,
+  `.debug_*` non-alloc `sh_addr=0`, relocated `low_pc`) and `test_elf64_emit_debug_off`
+  (`.symtab`/`.debug_*` absent, `.text` still at index 1); Debug/Release `test_link_elf` pass;
+  full Debug `ctest` 310/311 with the sole `diag_codes_check` failure pre-existing at HEAD
+  (unrelated to this batch).
