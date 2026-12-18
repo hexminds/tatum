@@ -902,8 +902,8 @@ tatum_case_descr(
 tatum_case_descr(
     NAME golden_cli_default_derives_bin
     GROUP "正常用例"
-    PURPOSE "验证默认调用（不给 -o、不给 --frontend）就出产物：先宏替换再汇编，产物名由输入名派生（ADR-0072 D1/D2）"
-    CONDITIONS "输入 <golden>/cases/default_derive.tasm（%define + bits 16 + 标签 + 分支，自包含无 %include），进程 cwd 是独立目录，以绝对路径传入；run_default.cmake 断言 <stem>.bin 出现并按 HEX 比字节"
+    PURPOSE "验证默认调用（不给 -o、不给 --frontend）就出产物：默认前端是 lang，直接汇编，产物名由输入名派生（ADR-0072 D1/D2）"
+    CONDITIONS "输入 <golden>/cases/default_derive.tasm（bits 16 + 标签 + 分支，自包含无宏），进程 cwd 是独立目录，以绝对路径传入；run_default.cmake 断言 <stem>.bin 出现并按 HEX 比字节"
     RESULTS "通过：cwd 下生成 default_derive.bin 且十六进制等于 03ebfd（证明派生产物落在 cwd 而不是输入所在目录）；失败：没有产物、命名不是 .bin，或字节不同"
 )
 
@@ -1763,7 +1763,7 @@ tatum_case_descr(
     NAME golden_lang_cli_emit_without_lang
     GROUP "错误用例"
     PURPOSE "验证 --emit-asm 只适用于会汇编的前端：显式给 --frontend=preproc 时按用法错误拒绝（退出码 2）"
-    CONDITIONS "输入 <golden>/cases/lang_basic.tasm，附加参数 --frontend=preproc 与 --emit-asm（ADR-0072 起默认是 asm，必须显式选 preproc 才构成该错误）；由 run_fail.cmake 驱动，EXPECT_RC=2"
+    CONDITIONS "输入 <golden>/cases/lang_basic.tasm，附加参数 --frontend=preproc 与 --emit-asm（默认是 lang，必须显式选 preproc 才构成该错误）；由 run_fail.cmake 驱动，EXPECT_RC=2"
     RESULTS "通过：退出码 2 且 stderr 匹配 --emit-asm requires --frontend=lang or --assemble；失败：退出码为 0 或 1 表示前端选项校验未生效，消息不匹配表示诊断文案或选项依赖规则变化"
 )
 

@@ -88,7 +88,7 @@ int cli_run(CliArgs *a) {
     }
     /* -E 就是要「只到宏替换」（ADR-0071 D5 / ADR-0072 D1）：它自己选定
      * preproc，与显式要求汇编的写法冲突（--assemble 或 --frontend=asm|lang）；
-     * 与默认值不冲突——默认虽是 asm，-E 是显式点名的另一个模式。 */
+     * 与默认值不冲突——默认虽是 lang，-E 是显式点名的另一个模式。 */
     if (a->preprocess_only) {
         if (a->assemble || (a->frontend_given && a->frontend != TATUM_FRONTEND_PREPROC)) {
             diag_tool_error_c("CL006", "--preprocess (-E) cannot be combined with an "

@@ -181,7 +181,7 @@ def main():
             for fn, content in files.items():
                 (d / fn).write_text(content, encoding="utf-8", newline="\n")
             out = d / "out.bin"
-            r = run([args.tatum, "--syntax", "masm", "-f", "bin",
+            r = run([args.tatum, "-a", "--syntax", "masm", "-f", "bin",
                      "-o", str(out), "a.asm"], d)
             if r.returncode != 0:
                 failures.append("%s: rc=%d\n%s%s" %
@@ -196,7 +196,7 @@ def main():
             d = tmp / name
             d.mkdir()
             (d / "a.asm").write_text(src, encoding="utf-8", newline="\n")
-            r = run([args.tatum, "--syntax", "masm", "-f", "bin",
+            r = run([args.tatum, "-a", "--syntax", "masm", "-f", "bin",
                      "-o", "out.bin", "a.asm"], d)
             if r.returncode == 0:
                 failures.append("%s: expected failure, got rc=0" % name)

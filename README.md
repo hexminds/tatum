@@ -47,7 +47,7 @@ the same source produces byte-identical output on every platform.
 
 | Area | Description |
 | --- | --- |
-| Three front ends | `asm` (default, expand macros then assemble), `preproc` (`-E`, expanded text only), `lang` (assemble already-expanded text only) |
+| Three front ends | `lang` (default, assemble already-expanded text), `preproc` (`-E`, expanded text only), `asm` (expand macros then assemble) |
 | Macro system | `%define`, `%macro`, `%assign`, `%rep`, `%include`, conditional assembly, context stack, string directives, preprocessor functions and predicates |
 | Instruction encoding | 16 / 32 / 64-bit modes; legacy map + VEX + EVEX; main AVX-512F body with BW/DQ/CD/VL extensions, mask registers, tuple types, gather/scatter; x87, SSE, 3DNow!, `0F` multi-byte maps |
 | CPU gating | capability tiers such as `cpu 8086` / `286` / `386`; out-of-range instructions rejected by tier |

@@ -1,10 +1,10 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.104
+version: 1.105
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-18
 category: design
 source_of_truth: true
 ---
@@ -15,7 +15,7 @@ source_of_truth: true
 >
 > 状态：设计草案；词法（`src/lang_lexer.c`）、语法分析（`src/lang_ast.c`、`src/lang_parser.c`）、执行器（`src/lang_exec.c`、`src/lang_ir.c`、`src/lang_run.c`）、汇编器（`src/lang_asm.c`、`src/lang_symbol.c`）、x86-64 常用整数子集指令编码与 CLI 接入已实现。
 >
-> 本文描述 `exp/modern-macro` 分支上的目标语言。仓库同时保留 `%` 前缀的宏预处理器（见 [`docs/keywords.md`](keywords.md)），两者互相独立；新语言前端需显式指定 `--frontend=lang`（输入须已展开），默认前端是 `asm`——一条命令走完宏替换与汇编、默认把程序汇编为 flat binary（ADR-0072），`--emit-asm` 输出语句 IR 的规范化文本（诊断转储）。
+> 本文描述 `exp/modern-macro` 分支上的目标语言。仓库同时保留 `%` 前缀的宏预处理器（见 [`docs/keywords.md`](keywords.md)），两者互相独立；新语言前端是默认前端（`--frontend=lang`，输入须已展开），默认把程序汇编为 flat binary；`--frontend=asm` 一条命令走完宏替换与汇编（ADR-0072，原默认），`--emit-asm` 输出语句 IR 的规范化文本（诊断转储）。
 >
 > 本文只记录已经确定的设计；尚未确定的部分集中列在第 11 节，并以 `TBD` 标注，不得在实现中自行选择。
 

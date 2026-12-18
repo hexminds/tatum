@@ -301,7 +301,7 @@ def ctest_command(name, ctest, build_dir, config):
 # 那两个脚本在「没点名前端或执行模式」时补的是 `-E`（`--preprocess` 的短形式，
 # ADR-0072 起取展开文本的唯一入口）。这里若漏了这条补全，报告就会显示一条
 # **从未执行过**的命令——2026-11-22 用户照报告复现 golden_define_basic 时发现
-# 少了 `-E`（默认前端已是 asm，少了它跑的是汇编而不是文本展开）。
+# 少了 `-E`（默认前端已是 lang，少了它跑的是汇编而不是文本展开）。
 FRONTEND_GIVEN_RE = re.compile(
     r"--frontend|--assemble|--preprocess|--emit-asm|--dump-tokens|--disasm"
     r"|(^| )-a( |$)|(^| )-E( |$)")

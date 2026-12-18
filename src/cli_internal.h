@@ -74,7 +74,7 @@ typedef struct {
     bool no_theme;
     bool show_colors;
     bool show_suppressed; /* ADR-0059：末尾补一条抑制统计 */
-    int frontend;         /* 默认 asm（ADR-0072 D1） */
+    int frontend;         /* 默认 lang（仅汇编：输入须已展开） */
     bool frontend_given;
     bool assemble;
     bool preprocess_only;

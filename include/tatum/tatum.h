@@ -90,7 +90,7 @@ extern "C" {
 #define TATUM_COMPAT_ASM86_V2 2
 
 /* 前端选择（TatumOptions.frontend）。0 是结构体零值（% 前缀预处理器）；
- * CLI 的默认值是 TATUM_FRONTEND_ASM，见 ADR-0072。 */
+ * CLI 的默认值是 TATUM_FRONTEND_LANG（仅汇编：输入须已展开）。 */
 #define TATUM_FRONTEND_PREPROC 0
 #define TATUM_FRONTEND_LANG 1 /* 只汇编：输入须已经预处理 */
 #define TATUM_FRONTEND_ASM 2  /* 预处理 + 汇编：一条命令走完两段（ADR-0071） */
@@ -179,9 +179,9 @@ typedef struct TatumOptions {
                                    * 或 TATUM_NUMBER_OVERFLOW_WARN，仅
                                    * lang 前端（ADR-0068） */
     int frontend;                 /* TATUM_FRONTEND_PREPROC（零值）、
-                                   * TATUM_FRONTEND_LANG（只汇编）或
-                                   * TATUM_FRONTEND_ASM（预处理 + 汇编，
-                                   * CLI 默认，ADR-0071/0072） */
+                                   * TATUM_FRONTEND_LANG（只汇编，
+                                   * CLI 默认）或 TATUM_FRONTEND_ASM
+                                   * （预处理 + 汇编，ADR-0071/0072） */
     int syntax;                   /* TATUM_SYNTAX_TATUM（零值，默认）、
                                    * TATUM_SYNTAX_NASM 或
                                    * TATUM_SYNTAX_ASM86，仅汇编前端
@@ -229,9 +229,9 @@ typedef struct TatumOptions {
 } TatumOptions;
 
 /* 处理 input 源文件，宏展开结果写入 output（NULL 表示 stdout）。
- * opt->frontend 选择前端：零值走 % 前缀预处理器（CLI 默认是
- * TATUM_FRONTEND_ASM，ADR-0072）；TATUM_FRONTEND_LANG
- * 使用新语言前端（emit_asm 非 0 时渲染 IR，否则汇编为 flat binary）。
+ * opt->frontend 选择前端：零值走 % 前缀预处理器；
+ * TATUM_FRONTEND_LANG（CLI 默认）使用新语言前端
+ * （emit_asm 非 0 时渲染 IR，否则汇编为 flat binary）。
  * 输出先写入同目录临时文件，成功后才替换 output；失败时不会破坏已有
  * 的 output。input 与 output 指向同一文件时直接报错。
  * 返回 0 表示成功；非 0 表示出现诊断错误。

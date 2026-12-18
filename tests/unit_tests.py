@@ -144,7 +144,7 @@ def _normalize_line_endings(text: str) -> str:
 
 # 这些参数一旦出现，说明调用方自己选定了前端或执行模式；断言「比预处理文本」
 # 的助手与 golden 生成器据此决定是否补 `-E` / `--frontend=preproc`
-# （ADR-0072 D7：默认前端已翻到 asm）。
+# （默认前端是 lang，仍出产物，故需补 -E 取展开文本）。
 MODE_ARGS = (
     "-E",
     "--preprocess",
@@ -175,7 +175,7 @@ def _file_to_hex(path: Path) -> str:
 class TatumTestCase(unittest.TestCase):
     """黑盒测试基类：经 stdin 送入源码，捕获 stdout/stderr。
 
-    ADR-0072 起默认前端是 `asm`（出产物），而本助手的语义是「比预处理
+    默认前端是 `lang`（出产物），而本助手的语义是「比预处理
     文本」，因此默认补一个 `-E`；调用方自己点名了前端或模式（下列参数）时
     不再补——那说明这条用例要测的就是那条路径。
     """
@@ -830,17 +830,16 @@ msg: db 'Hi', 0
 
 
 class TestDefaultFrontend(TatumTestCase):
-    """默认前端是汇编流水线：不给选项就出产物（ADR-0072 / TC-106）。
+    """默认前端是 lang（仅汇编）：不给选项就出产物。
 
     这几条绕开 `run_tatum()`（它默认补 `-E`），直接起进程——要测的正是
-    「什么都不给」时的行为。
+    「什么都不给」时的行为。lang 要求输入已展开，故用例源码不含 `%` 宏。
     """
 
     SRC16 = (
-        "%define N 3\n"
         "bits 16\n"
         "start:\n"
-        "    db N\n"
+        "    db 3\n"
         "    jmp start\n"
     )
 
@@ -1105,7 +1104,7 @@ class TestReportCommand(unittest.TestCase):
 
     2026-11-22 用户照 `tests/report/cases/golden_define_basic.html` 复现时发现
     命令里没有 `-E`：报告只照抄 ctest 的 `-D` 参数，没复现 harness 内部补的
-    默认前端。ADR-0072 起默认前端是 `asm`，少了 `-E` 跑的是「汇编」而不是这套
+    默认前端。默认前端是 `lang`，少了 `-E` 跑的是「汇编」而不是这套
     golden 要比较的「文本展开」——显示的是一条从未执行过的命令。
     """
 
@@ -1157,7 +1156,7 @@ class TestReportCommand(unittest.TestCase):
 class TestDiagSourceMap(TatumTestCase):
     """诊断报源坐标（ADR-0095 / TC-131，修 BUG-025）。
 
-    默认前端 `asm` 的中间流每个输出行前都有一行 `%line`，所以 lang 阶段
+    `asm` 前端的中间流每个输出行前都有一行 `%line`，所以 lang 阶段
     拿到的行号是**中间流行号**（约 2× 源行）、`%include` 里出错还报成主
     文件名。这组用例直接起进程（要读真实 stderr 的位置字段），断言的都是
     「源坐标」这个事实，不依赖具体实现。
@@ -5401,7 +5400,7 @@ def _explicit_mode(args) -> bool:
 def _with_preproc_default(args) -> list[str]:
     """golden 用例比的是预处理文本：没点名前端就显式补 preproc。
 
-    默认前端自 ADR-0072 起是 `asm`，不补这一条就会把「期望展开文本」的用例
+    默认前端是 `lang`，不补这一条就会把「期望展开文本」的用例
     变成「期望二进制」——那属于换了一条用例，不是换默认值该付的代价。
     """
     args = list(args or [])

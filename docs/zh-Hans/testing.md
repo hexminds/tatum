@@ -1,10 +1,10 @@
 ---
 title: 测试策略与测试规范
 doc_id: TESTING
-version: 0.50
+version: 0.51
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-18
 category: quality
 source_of_truth: true
 ---
@@ -203,7 +203,7 @@ BUG-015），所以字节差先解码判责，再决定改谁。
 - 期望：`tests/golden/expected/<name>.asm`。
 - 驱动：`run_case.cmake`。
   ARGS 没点名前端或执行模式时**先补
-  `-E`**（ADR-0072 起默认前端是 `asm`，
+  `-E`**（默认前端是 `lang`，
   会真的汇编出产物，而这套用例比较的是预处理展开文本），
   再以 `-o <构建目录>/<name>.out` 运行 `tatum <case>`，
   随后比较输出与期望文件。`-E` 与 `--frontend=preproc` 同义，

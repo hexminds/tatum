@@ -149,7 +149,7 @@ void usage(FILE *fp) {
                 "                           (implies --frontend=preproc)\n"
                 "      --frontend <preproc|lang|asm>\n"
                 "                           select the processing frontend"
-                " (default: asm)\n"
+                " (default: lang)\n"
                 "                           preproc = expand macros only, lang = only\n"
                 "                           assemble already-expanded input, asm =\n"
                 "                           preprocess then assemble in one run\n"
@@ -454,7 +454,7 @@ void cli_args_init(CliArgs *a) {
     a->compat = TATUM_COMPAT_NONE;
     a->rom_fill = -1;
     a->color_mode = TATUM_COLOR_AUTO;
-    a->frontend = TATUM_FRONTEND_ASM;
+    a->frontend = TATUM_FRONTEND_LANG;
     a->disasm_bits = 16;
     a->format = TATUM_FORMAT_BIN;
 }

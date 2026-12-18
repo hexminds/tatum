@@ -1,17 +1,17 @@
 ---
 title: Tatum Macro Language Reference
 doc_id: KEYWORDS
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-18
 category: design
 source_of_truth: true
 ---
 
 # Tatum Macro Language Reference (M6)
 
-Tatum is a macro preprocessor for assembly languages. It borrows macro semantics from m4 and NASM and emits plain text for consumption by a downstream assembler. The tool itself includes an assembly stage: by default a single command performs "macro expansion + assembly" and produces artifacts (ADR-0072). The macro language described here is visible on its own under `-E`.
+Tatum is a macro preprocessor for assembly languages. It borrows macro semantics from m4 and NASM and emits plain text for consumption by a downstream assembler. The tool itself includes an assembly stage: by default a single command assembles already-expanded input (`--frontend=lang`) and produces artifacts; `--frontend=asm` runs macro expansion plus assembly in one pass (the former default, ADR-0072). The macro language described here is visible on its own under `-E`.
 
 ## 1. Lexical Rules
 
@@ -730,8 +730,8 @@ tatum [options] <input>
       --line-markers        Emit %line source-position markers before output lines
   -M, --dependencies        Emit Make dependency rules instead of artifacts (implies preproc)
       --frontend <preproc|lang|asm>
-                           Select frontend (default asm: expand macros, then assemble)
-  -a, --assemble            Explicitly select the default pipeline (equivalent to --frontend=asm)
+                           Select frontend (default lang: assemble already-expanded input)
+  -a, --assemble            Explicitly select the asm pipeline (equivalent to --frontend=asm)
   -E, --preprocess          Only expand macros and emit expanded text (the sole entry point for expanded text)
       --emit-asm            For assembling frontends: dump statement IR as normalized assembly text
                            instead of assembling
@@ -742,7 +742,7 @@ tatum [options] <input>
   --                        End option parsing
 ```
 
-- The default frontend is `asm` (ADR-0072): without `--frontend`, "expand macros, then assemble" runs in one command and produces artifacts. To get **only** macro-expanded text you must pass `-E` explicitly.
+- The default frontend is `lang` (only assembles already-expanded input; changed from `asm` on 2026-12-18, superseding ADR-0072): without `--frontend`, `tatum a.tasm` assembles already-expanded input and produces artifacts. To get macro-expanded text you must pass `-E` (preproc) or `--frontend=asm` explicitly.
 - Without `-o`, the artifact name is derived from the input name and written to the **current directory**: strip the last extension of the input name and append the format suffix — `-f bin` → `.bin`, `elf32`/`elf64`/`macho32`/`macho64` → `.o`, `win32`/`win64`/`omf` → `.obj`. `tatum sub/a.tasm` writes `a.bin` in the cwd, not `sub/`. If the derived name equals the input name, "input and output are the same file" is rejected. Standard input (`-`) has no name to derive from and requires an explicit `-o` (`CL021`); `-o -` is an explicit stdout and bypasses derivation. `-E`, `--emit-asm`, `--dump-tokens`, `--disasm`, and `--show-config` do not derive names (they are meant to write to stdout or not write a file).
 - `-M` belongs to the preprocessing stage only: with no explicit frontend it falls back to `preproc` and dependency rules still go to stdout or `-o`; combining it with `-a`/`--frontend=asm|lang` is a usage error.
 - `--color` affects only **human-readable output**: diagnostics (stderr) and `--disasm` lines (stdout). Data outputs — `-o` artifacts, `-l` listings, `-E` expanded text, `--emit-asm`, `--dump-tokens`, `-M` dependencies, and `--show-config` JSON — are always plain text and never contain SGR sequences. When color is off (pipe, redirection, `NO_COLOR`, `TERM=dumb`, console without VT), output is byte-identical to the pre-color behavior. The role table, theme file format, and precedence are documented in `adr/0103-terminal-color-theme.md` and `reference/tatum-dbg.md` §8.
@@ -766,10 +766,10 @@ tatum [options] <input>
 - `--show-config default` prints the version's built-in default configuration; `--show-config actual` prints the effective configuration after merging "command line > config file > built-in defaults". Both are JSON on stdout and exit immediately without an input file; the format is identical to the config file syntax and can be fed back as a config. Invalid values are usage errors (exit code 2).
 - `--branch-relax` accepts only `auto` or `none` (default `auto`) and applies only to `--frontend=lang`: `auto` relaxes direct `jmp`/`jcc` displacements to the shortest feasible form (rel8, upgrading to rel32 if needed); `none` performs no relaxation and always uses rel32. Invalid values are usage errors (exit code 2).
 - `--number-overflow` accepts only `error` or `warn` (default `error`) and applies only to `--frontend=lang` (ADR-0068). Under `error`, an out-of-range value at a **narrowing point** reports `AS023` and is rejected; under `warn`, family A (fixed field width where truncation is the semantics: data items, immediate fields, 8-bit immediates, 8-bit port numbers) instead reports `AS241`, keeps the low bits of the field width, still emits the artifact, and exits 0, with bytes identical to `trunc(...)`/`&` masking. Family B (value range participates in form selection: feasible range of sign-extended imm8, `AS200`, `AS201`, `AS205`, `EX011`) is unaffected and always an error. Invalid values are usage errors (exit code 2).
-- `--frontend` accepts `preproc`, `lang`, or `asm` (default `asm`); invalid values are usage errors (exit code 2). The three values correspond to three **stages** with no implicit switching (ADR-0071 / ADR-0072):
+- `--frontend` accepts `preproc`, `lang`, or `asm` (default `lang`); invalid values are usage errors (exit code 2). The three values correspond to three **stages** with no implicit switching (ADR-0071 / ADR-0072):
   - `preproc`: macro expansion only, emitting expanded text. `-E/--preprocess` is the explicit spelling of the same thing and the **sole** entry point for expanded text — defaults will not select it for you.
-  - `lang`: assembly only; input **must already be preprocessed** (feeding unexpanded `%define` reports `AS165`).
-  - `asm`: one command runs both stages (preproc → lang). It is the **default**; `-a/--assemble` is the explicit spelling. Giving both with the same value is not a conflict; combining them with `preproc`/`lang` is a usage error.
+  - `lang`: assembly only; input **must already be preprocessed** (feeding unexpanded `%define` reports `AS165`). It is the **default**; without `--frontend` a command assembles already-expanded input.
+  - `asm`: one command runs both stages (preproc → lang); `-a/--assemble` is the explicit spelling. Giving both with the same value is not a conflict; combining them with `preproc`/`lang` is a usage error.
 
   `lang` and `asm` assemble programs as flat binaries by default (data pseudo-ops `db`/`dw`/`dd`/`dq`/`float`/`double` (`db` accepts double-quoted strings, single quotes and backquotes are character constants), `resb`/`resw`/`resd`/`resq` reserving space, `align` alignment, `times` repeating a statement, `$` current position, `$$` current section start, `org`/`section`/`cpu`/`bits` pseudo-ops (`bits 16` emits 16-bit code), labels and symbol resolution, a common x86-64 integer subset, common SSE/SSE2 scalar packed floating point, packed integers, SSE3/SSSE3/SSE4 extensions, AVX/AVX2 VEX floating-point, conversion, comparison, shuffle, permute, masked move and packed integer subsets, string instructions with rep/repe/repne prefixes, lock and atomic instructions, system information instructions, bit count/CRC/byte order, random numbers, port I/O, system registers and descriptor instructions, and x87 floating-point encoding; see `docs/syntax-v0.1.md` section 9), are mutually exclusive with `-M/--dependencies`; with `--emit-asm`, they instead emit normalized statement IR text (one statement per line, single spaces between tokens) without generating a binary; `--emit-asm` is a usage error under the `preproc` frontend (exit code 2) and applies to the assembly stage under `asm`.
 - `-l, --list <file>` writes the listing to `<file>`, with **two content classes by frontend**: assembling frontends (`lang` and `asm`) produce an **assembly listing** — per-statement line number, address within section, machine-code bytes, and normalized source, plus sections for symbols, cross-references, and statistics, formatted as in `docs/syntax-v0.1.md` §9.5.1; under `asm`, line numbers point back to the **source file** and carry macro expansion chains (line markers are always enabled internally in the pipeline), while under `lang` they are line numbers of the input text itself. The `preproc` frontend (`-E` or `--frontend=preproc`) produces a **preprocessor listing** — line numbers, expanded statements, macro expansion chains, and file-switch markers, **without addresses or bytes**, formatted as in §9.5.2. Preprocessing has no section layout or encoding, so it does not pretend to provide them (ADR-0070). It is mutually exclusive with `--emit-asm`, `--dump-tokens`, and `-M/--dependencies`, and may not point at the same file as `-o`; `-l -` requires exclusive use of stdout, so no artifact may also write stdout (no conflict with default derivation to a file, but a conflict with `-E` or `-o -`).

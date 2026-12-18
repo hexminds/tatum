@@ -623,8 +623,8 @@ source_of_truth: false
 
 ### golden_cli_default_derives_bin
 
-- **测试目的**：验证默认调用（不给 -o、不给 --frontend）就出产物：先宏替换再汇编，产物名由输入名派生（ADR-0072 D1/D2）
-- **测试条件**：输入 <golden>/cases/default_derive.tasm（%define + bits 16 + 标签 + 分支，自包含无 %include），进程 cwd 是独立目录，以绝对路径传入；run_default.cmake 断言 <stem>.bin 出现并按 HEX 比字节
+- **测试目的**：验证默认调用（不给 -o、不给 --frontend）就出产物：默认前端是 lang，直接汇编，产物名由输入名派生（ADR-0072 D1/D2）
+- **测试条件**：输入 <golden>/cases/default_derive.tasm（bits 16 + 标签 + 分支，自包含无宏），进程 cwd 是独立目录，以绝对路径传入；run_default.cmake 断言 <stem>.bin 出现并按 HEX 比字节
 - **可能出现的测试结果**：通过：cwd 下生成 default_derive.bin 且十六进制等于 03ebfd（证明派生产物落在 cwd 而不是输入所在目录）；失败：没有产物、命名不是 .bin，或字节不同
 
 ### golden_lang_cli_branch_auto
@@ -1358,7 +1358,7 @@ source_of_truth: false
 ### golden_lang_cli_emit_without_lang
 
 - **测试目的**：验证 --emit-asm 只适用于会汇编的前端：显式给 --frontend=preproc 时按用法错误拒绝（退出码 2）
-- **测试条件**：输入 <golden>/cases/lang_basic.tasm，附加参数 --frontend=preproc 与 --emit-asm（ADR-0072 起默认是 asm，必须显式选 preproc 才构成该错误）；由 run_fail.cmake 驱动，EXPECT_RC=2
+- **测试条件**：输入 <golden>/cases/lang_basic.tasm，附加参数 --frontend=preproc 与 --emit-asm（默认是 lang，必须显式选 preproc 才构成该错误）；由 run_fail.cmake 驱动，EXPECT_RC=2
 - **可能出现的测试结果**：通过：退出码 2 且 stderr 匹配 --emit-asm requires --frontend=lang or --assemble；失败：退出码为 0 或 1 表示前端选项校验未生效，消息不匹配表示诊断文案或选项依赖规则变化
 
 ### golden_lang_cli_invalid_frontend
@@ -1886,4 +1886,3 @@ source_of_truth: false
 - **测试目的**：校验文档框架一致性：AGENTS.md 与 docs 下受控文档的 frontmatter 字段完整且取值合法、doc_id 全局唯一、ADR 文件名与 adr_id 一致且编号从 0001 起连续、adr/README.md 索引覆盖全部 ADR、相对 Markdown 链接目标存在、docs/index.md 登记全部根级文档；并自检校验逻辑能检出注入的错误（缺字段、adr_id 不一致、坏链、ADR 编号缺号）
 - **测试条件**：tests/check_docs.py --selftest，只读检查仓库文档并在临时目录构造最小仓库做负例自检；CTest 在找到 Python 解释器时注册，未找到则跳过
 - **可能出现的测试结果**：通过：退出码 0，输出 check_docs OK 与 selftest 4/4；失败：存在 frontmatter、编号、索引或链接问题，或自检未能检出注入的错误（说明校验逻辑失效）
-

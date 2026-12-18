@@ -160,9 +160,9 @@ Tatum 是一个单二进制的汇编工具，内含\textbf{两个互斥的前端
 \toprule
 前端 & 选项 & 输入语言与用途 \\
 \midrule
-preproc & 默认（\texttt{--frontend=preproc}） & 以 \texttt{\%} 开头的 NASM 风格预处理器；\\
+preproc & \texttt{--frontend=preproc} & 以 \texttt{\%} 开头的 NASM 风格预处理器；\\
         &                                & 宏预处理与文本生成，可作通用预处理器 \\
-lang    & \tc{--frontend=lang}        & 本手册描述的自有语言；\\
+lang    & 默认（\tc{--frontend=lang}） & 本手册描述的自有语言；\\
         &                                & 汇编：宏、伪指令、指令编码、输出 \\
 \bottomrule
 \end{tabularx}
@@ -172,8 +172,8 @@ preproc 前端不认 \verb|#const|，lang 前端不认 \verb|%define|。选错�
 典型症状是把源码原样抄进输出文件——因为 preproc 前端只是文本处理器。
 
 \begin{code}
-tatum --frontend lang -f bin -o boot.bin boot.asm    # 汇编
-tatum pre.txt -o out.txt                             # 预处理（默认前端）
+tatum --frontend lang -f bin -o boot.bin boot.asm    # 汇编（默认前端）
+tatum -E pre.txt -o out.txt                          # 预处理（显式 -E）
 \end{code}
 
 \section{第一个程序}
@@ -306,7 +306,7 @@ tatum [options] <input>
 \toprule
 选项 & 说明 & 缺省 \\
 \midrule
-\tc{--frontend <preproc|lang>} & 选择前端 & \tc{preproc} \\
+\tc{--frontend <preproc|lang>} & 选择前端 & \tc{lang} \\
 \tc{-I, --include <dir>} & 追加 \texttt{\%include} 搜索目录（可重复） & 无 \\
 \tc{-D, --define <name[=v]>} & 预定义宏（可重复，默认值 \tc{1}） & 无 \\
 \tc{-p, --prefix <char>} & preproc 前端的指令前缀字符（只对该前端生效） & \texttt{\%} \\
@@ -2297,8 +2297,9 @@ in.asm:4:9: error: undefined symbol 'msg'
 
 \section{何时用它}
 
-preproc 是\textbf{默认}前端，只做文本替换与生成，不认识汇编语句：它的输出
-就是一段文本，除非你把输出再接给 \verb|lang| 前端，否则不会产生机器码。
+lang 是\textbf{默认}前端（输入须已展开）；preproc 只做文本替换与生成，
+不认识汇编语句：它的输出就是一段文本，除非你把输出再接给会汇编的前端，
+否则不会产生机器码。
 它适合：
 
 \begin{itemize}
@@ -2306,8 +2307,8 @@ preproc 是\textbf{默认}前端，只做文本替换与生成，不认识汇编
   \item 处理历史遗留的 \verb|%| 宏脚本。
 \end{itemize}
 
-写汇编一律用 \verb|--frontend=lang|。混用的后果很直观——源码会被原样抄进
-输出文件。
+写汇编用默认的 lang 前端（输入须已展开）。混用的后果很直观——源码会被原样
+抄进输出文件。
 
 \section{最小示例}
 

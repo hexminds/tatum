@@ -1,10 +1,10 @@
 ---
 title: Test Strategy and Test Specification
 doc_id: TESTING
-version: 0.50
+version: 0.51
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-18
 category: quality
 source_of_truth: true
 ---
@@ -202,7 +202,7 @@ through its PUBLIC include directories.
 - Input: `tests/golden/cases/<name>.tasm`.
 - Expected: `tests/golden/expected/<name>.asm`.
 - Driver: `run_case.cmake`. When ARGS does not name a frontend or execution
-  mode, **add `-E` first** (since ADR-0072 the default frontend is `asm` and
+  mode, **add `-E` first** (the default frontend is `lang` and
   would actually assemble an artifact, while these cases compare preprocessed
   expansion text), then run `tatum <case>` with
   `-o <build dir>/<name>.out` and compare output with the expected file.

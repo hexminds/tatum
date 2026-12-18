@@ -1,10 +1,10 @@
 ---
 title: Tatum 用户手册
 doc_id: GUIDE-USER
-version: 0.48
+version: 0.49
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 category: guide
 source_of_truth: false
 ---
@@ -51,13 +51,13 @@ Tatum 是一个单二进制的汇编工具，
 
 | 前端 | 选项 | 输入语言 | 用途 |
 | --- | --- | --- | --- |
-| asm（默认） | 不给选项，或 `-a`/`--frontend=asm` | 两种都行：先展开 `%` 宏，再汇编 | 一条命令出产物，日常用法 |
+| lang（默认） | 不给选项，或 `--frontend=lang` | 本手册描述的自有语言，输入**须已展开** | 只汇编，默认入口 |
+| asm | `-a` / `--frontend=asm` | 两种都行：先展开 `%` 宏，再汇编 | 一条命令跑完两段，日常用法 |
 | preproc | `-E` / `--frontend=preproc` | 以 `%` 开头的 NASM 风格预处理器 | 只出展开文本，或作通用预处理器 |
-| lang | `--frontend=lang` | 本手册描述的自有语言，输入**须已展开** | 只汇编，喂给流水线第二段 |
 
 `asm` 只是「先 preproc 再 lang」
-的串联，不引入第三套语法；`-E` 就是原来的默认行为，
-现在必须点名。两种语法**语义完全独立**：
+的串联，不引入第三套语法。默认前端是 `lang`（只汇编已展开的输入）；
+`-E` 只出展开文本，`-a`/`--frontend=asm` 显式点名「preproc 再 lang」流水线。两种语法**语义完全独立**：
 preproc 不认 `#const`，lang 不认 `%define`。
 选错前端的典型症状是把源码原样抄进输出文件。
 
@@ -193,7 +193,7 @@ I/O 错误等）；`2` 致命（命令行用法错误或内存分配失败）；
 
 | 选项 | 说明 | 缺省 |
 | --- | --- | --- |
-| `--frontend <preproc\|lang\|asm>` | 选择前端 | `asm` |
+| `--frontend <preproc\|lang\|asm>` | 选择前端 | `lang` |
 | `-I, --include <dir>` | 追加 `%include` 搜索目录（可重复） | 无 |
 | `-D, --define <name[=v]>` | 预定义宏（可重复，默认值 `1`） | 无 |
 | `-p, --prefix <char>` | preproc 前端的指令前缀字符（只对该前端生效） | `%` |
@@ -253,7 +253,7 @@ echo 'db 1, 2, 3' | tatum --no-config --frontend lang -f bin - -o out.bin
 tatum --no-config --frontend lang -f elf64 -o m.o m.asm
 ```
 
-`-f elf64` 要求会汇编的前端（默认 `asm` 或显式 `--frontend=lang`），
+`-f elf64` 要求会汇编的前端（默认 `lang` 或显式 `--frontend=asm`），
 否则报
 `tatum: error[CL007]: --format=elf64 requires --frontend=langor --assemble`；
 与 `--emit-asm` 互斥（报 `CL006`）。
@@ -2175,15 +2175,15 @@ warn.s:1:1: error[PP072]: hello
 
 preproc 是三个前端之一，只做文本替换与生成，不认识汇编语句：
 它的输出就是一段文本，除非你把输出再接给会汇编的前端，
-否则不会产生机器码。**默认前端是 `asm`**（先 preproc、
-再 lang）；
-只跑 preproc 必须点名 `-E` 或 `--frontend=preproc`。它适合：
+否则不会产生机器码。**默认前端是 `lang`**（只汇编）；
+只跑 preproc 必须点名 `-E` 或 `--frontend=preproc`，
+`--frontend=asm` 一条命令先 preproc 再 lang。它适合：
 
 - 给别的工具生成配置/表格/代码文本；
 - 处理历史遗留的 `%` 宏脚本。
 
-日常写汇编直接用默认 `asm` 前端；
-已有展开好的输入才用 `--frontend=lang`。
+日常写汇编直接用默认 `lang` 前端（输入须已展开）；
+含 `%` 宏的源码用 `--frontend=asm`。
 把含 `%` 宏的源码直接喂给 `lang` 会原样抄进输出文件——这是选错前端的典型症状。
 
 ## 10.2 最小示例

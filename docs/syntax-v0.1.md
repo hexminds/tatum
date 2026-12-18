@@ -1,7 +1,7 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.111
+version: 1.112
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -15,7 +15,7 @@ source_of_truth: true
 >
 > Status: design draft; the lexer (`src/lang_lexer.c`), parser (`src/lang_ast.c`, `src/lang_parser.c`), executor (`src/lang_exec.c`, `src/lang_ir.c`, `src/lang_run.c`), assembler (`src/lang_asm.c`, `src/lang_symbol.c`), instruction encoding for a common x86-64 integer subset, and CLI integration have been implemented.
 >
-> This document describes the target language on the `exp/modern-macro` branch. The repository also retains the `%`-prefixed macro preprocessor (see [`docs/keywords.md`](keywords.md)); the two are independent. The new-language frontend requires an explicit `--frontend=lang` (input must already be expanded). The default frontend is `asm` — one command performs macro expansion plus assembly and assembles the program as flat binary by default (ADR-0072); `--emit-asm` outputs normalized statement IR text (a diagnostic dump).
+> This document describes the target language on the `exp/modern-macro` branch. The repository also retains the `%`-prefixed macro preprocessor (see [`docs/keywords.md`](keywords.md)); the two are independent. The new-language frontend is the default (`--frontend=lang`; input must already be expanded) and assembles the program as flat binary by default. `--frontend=asm` runs macro expansion plus assembly in one command (ADR-0072, the former default); `--emit-asm` outputs normalized statement IR text (a diagnostic dump).
 >
 > This document records only decisions that have been made. Undecided items are collected in section 11 and marked `TBD`; implementations must not choose on their own.
 

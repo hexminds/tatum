@@ -1,10 +1,10 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.48
+version: 0.49
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 category: guide
 source_of_truth: false
 ---
@@ -51,12 +51,14 @@ pipelines**:
 
 | Frontend | Option | Input language | Purpose |
 | --- | --- | --- | --- |
-| asm (default) | no option, or `-a`/`--frontend=asm` | Either: expand `%` macros first, then assemble | One command to output, everyday use |
+| lang (default) | no option, or `--frontend=lang` | The native language described in this manual; input **must already be expanded** | Assembly only, the default entry point |
+| asm | `-a`/`--frontend=asm` | Either: expand `%` macros first, then assemble | One command to run both stages, everyday use |
 | preproc | `-E` / `--frontend=preproc` | NASM-style preprocessor based on `%` | Expansion text only, or general-purpose preprocessing |
-| lang | `--frontend=lang` | The native language described in this manual; input **must already be expanded** | Assembly only, feeding the second pipeline stage |
 
 `asm` is just "preproc then lang" chained together and introduces no third
-syntax; `-E` is the original default behavior and must now be named explicitly.
+syntax. The default frontend is `lang` (assemble already-expanded input);
+`-E` yields expansion text only, and `-a`/`--frontend=asm` names the
+preproc-then-lang pipeline explicitly.
 The two syntaxes are **semantically independent**: preproc does not understand
 `#const`, and lang does not understand `%define`. Choosing the wrong frontend
 typically copies the source verbatim into the output file.
@@ -193,7 +195,7 @@ for the code table.
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `--frontend <preproc\|lang\|asm>` | Select the frontend | `asm` |
+| `--frontend <preproc\|lang\|asm>` | Select the frontend | `lang` |
 | `-I, --include <dir>` | Append a `%include` search directory (repeatable) | None |
 | `-D, --define <name[=v]>` | Predefine a macro (repeatable, default value `1`) | None |
 | `-p, --prefix <char>` | Directive prefix char for the preproc frontend (that frontend only) | `%` |
@@ -253,8 +255,8 @@ echo 'db 1, 2, 3' | tatum --no-config --frontend lang -f bin - -o out.bin
 tatum --no-config --frontend lang -f elf64 -o m.o m.asm
 ```
 
-`-f elf64` requires an assembling frontend (default `asm` or explicit
-`--frontend=lang`), otherwise it reports
+`-f elf64` requires an assembling frontend (the default `lang` or explicit
+`--frontend=asm`), otherwise it reports
 `tatum: error[CL007]: --format=elf64 requires --frontend=lang
 or --assemble`; it is mutually exclusive with `--emit-asm` (reports `CL006`).
 The same rule applies to all six object formats, with `elf64` replaced by the
@@ -2176,14 +2178,16 @@ Common diagnostics (original text, for searching):
 preproc is one of three frontends and does only text substitution and
 generation; it does not understand assembly statements: its output is text,
 and no machine code is produced unless the output is fed to an assembling
-frontend. **The default frontend is `asm`** (preproc then lang); running only
-preproc requires `-E` or `--frontend=preproc` explicitly. It is suited to:
+frontend. **The default frontend is `lang`** (assemble only); running only
+preproc requires `-E` or `--frontend=preproc` explicitly, and `--frontend=asm`
+runs preproc then lang in one pass. It is suited to:
 
 - Generating configuration/table/code text for other tools;
 - Processing legacy `%` macro scripts.
 
-For everyday assembly use the default `asm` frontend; use `--frontend=lang`
-only for already-expanded input. Feeding `%`-macro source directly to `lang`
+For everyday assembly use the default `lang` frontend (on already-expanded
+input); use `--frontend=asm` for `%`-macro source. Feeding `%`-macro source
+directly to `lang`
 copies it verbatim into the output — the classic wrong-frontend symptom.
 
 ## 10.2 Minimal example
