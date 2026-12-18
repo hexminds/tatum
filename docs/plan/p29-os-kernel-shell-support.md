@@ -1,7 +1,7 @@
 ---
 title: "Phase P29 Development Plan: OS Kernel & Ring-3 Shell Joint Delivery — Tatum-Side Support & Coordination"
 doc_id: PLAN-P29
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -70,6 +70,30 @@ already delivered that capability, so on 2026-12-18 (`TC-395` / P29-M1) `tatum` 
 receipt to `matum/.ai/inbox/2026-12-18-tatum-t19e-highhalf-link-reply.md` asking `matum` to flip that
 row. This stays an open cross-repo inconsistency, handled per [`AGENTS.md`](../../AGENTS.md) §10, until
 `matum` acknowledges; `tatum` must not edit `matum/` outside `.ai/inbox/`.
+
+#### 1.1.1 Downstream link-shape coverage (P29-M2 audit)
+
+Per §3.2, each link shape the matrix relies on is audited against the existing e2e/unit suites and a
+verdict recorded. **Covered** = an existing assertion exercises the shape; **N/A** = the shape cannot
+be expressed (see the deviation note below).
+
+| Link shape | Verdict | Test evidence |
+| --- | --- | --- |
+| High-half / low-half VMA base (`--image-base`) | Covered | `tests/link/elf64_e2e.py` (`bare.asm`), `tests/unit/test_link_elf.c` `test_lma_split` |
+| Flat binary + `--section-first .multiboot` at offset 0 | Covered | `tests/link/bin_e2e.py` (single `.o`, low base) |
+| Boundary symbols (`_end` / `__bss_start` / `__bss_end` / `__image_start`) | Covered | `tests/link/elf64_e2e.py` (TC-391), `tests/unit/test_link_elf.c` `test_boundary_symbols` |
+| ELF64 `.symtab` / `.strtab` + DWARF passthrough | Covered | `tests/link/elf64_e2e.py` (TC-393), `tests/unit/test_link_elf.c` `test_elf64_emit_debug` |
+| ELF64 `.a` member pull | Covered | `tests/link/ar_e2e.py` (TC-394), `tests/unit/test_link_elf.c` `test_elf_archive_pull` |
+| Multi-`.o` + high-half + `.multiboot`-first + boundary-symbol, consolidated | **Covered (added)** | `tests/link/bin_e2e.py` (TC-396 / P29-M2) |
+| Flat binary that also pulls members from a `.a` | **N/A** | Impossible: `--oformat=binary` rejects `-l` with `LK009` (ADR-0246 D2) |
+
+**Deviation note (P29-M2, `AGENTS.md` §10).** §3.2's problem statement lists "…and pulls members
+from a `.a`" as one of the shapes to guard. That combination is **structurally unreachable**: a flat
+binary rejects `-l` / dynamic imports (`LK009`, ADR-0246 D2), and a `.a` member is only pulled
+through `-l`. The consolidated fixture therefore guards every expressible part of the shape
+(multi-`.o` high-half + `.multiboot`-first + boundary symbols), and the `.a`-pull aspect stays
+covered separately by the ELF64 `.a` e2e/unit tests above. Recorded here per `AGENTS.md` §10 rather
+than silently dropping it.
 
 ### 1.2 Non-Goals
 

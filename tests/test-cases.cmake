@@ -2300,7 +2300,7 @@ tatum_case_descr(
 tatum_case_descr(
     NAME bin_e2e
     GROUP "检查脚本"
-    PURPOSE "tatum-link 平二进制输出端到端（TC-392 / ADR-0246）：用 tatum -f elf64 现场汇编两模块夹具并 --oformat=binary 链接，逐字节核对 .text/.rodata/.data 布局顺序与绝对重定位回填（低半核 0x100000 与高半核 0xFFFFFFFF80100000）、.bss 省略与两次链接逐字节一致；--section-first .multiboot 把 magic 0xE85250D6 顶到文件偏移 0；负例覆盖 -l/--dynamic-linker/--subsystem/--lma-base/Mach-O/OMF（LK009 退出码 2）、缺失 --section-first 节（LK009 退出码 1）与无 --oformat=binary 时误用 --section-first（LK009 退出码 2）"
+    PURPOSE "tatum-link 平二进制输出端到端（TC-392 / ADR-0246）：用 tatum -f elf64 现场汇编两模块夹具并 --oformat=binary 链接，逐字节核对 .text/.rodata/.data 布局顺序与绝对重定位回填（低半核 0x100000 与高半核 0xFFFFFFFF80100000）、.bss 省略与两次链接逐字节一致；--section-first .multiboot 把 magic 0xE85250D6 顶到文件偏移 0；另含 P29-M2 / TC-396 合并护栏——多 .o + 高半核 + --section-first .multiboot + 边界符号 _end 与跨模块 _start 回填的唯一组合逐字节锁定；负例覆盖 -l/--dynamic-linker/--subsystem/--lma-base/Mach-O/OMF（LK009 退出码 2）、缺失 --section-first 节（LK009 退出码 1）与无 --oformat=binary 时误用 --section-first（LK009 退出码 2）"
     CONDITIONS "tests/link/bin_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link；所有宿主做结构/字节 Golden，不设运行断言"
     RESULTS "通过：退出码 0，正例字节与推导值一致、负例诊断码与退出码符合；失败：镜像字节、节顺序、重定位回填、.bss 省略或诊断码与期望不符"
 )

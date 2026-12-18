@@ -7,6 +7,10 @@ tatum-link --oformat=binary 链接为平镜像，逐字节核对 .text/.rodata/.
 把 Multiboot2 magic 顶到文件偏移 0；最后核对 --oformat=binary 的负例门禁
 （-l/--dynamic-linker/--subsystem/--lma-base/Mach-O/OMF 以 LK009 退出码 2，
 缺失的 --section-first 节以 LK009 退出码 1）。
+
+另含 P29-M2 / TC-396 的下游消费护栏：把 matum 真实引导链接的多个特征合并成一个
+夹具——多 .o + 高半核基址 + .multiboot 顶置 + 边界符号（_end）与跨模块符号（_start）
+回填——逐字节锁定布局与 .bss 省略。
 """
 
 import argparse
@@ -113,6 +117,43 @@ def main():
                  + le64(0x100020))
         assert mdata == mwant, "section-first 镜像不符：%s" % mdata.hex()
         assert len(mdata) == 32, "section-first 镜像长度应为 32，实际 %d" % len(mdata)
+
+        # TC-396 / P29-M2：下游消费护栏——多 .o + 高半核 + .multiboot 顶置 +
+        # 边界符号的唯一组合（matum 真实引导链接形态）。boot.o 提供 .multiboot 与
+        # _start，kern.o 提供 kmain 与以 _end/_start 绝对地址回填的 .data；两个
+        # .text 输入各自按 16 对齐，.bss 只占内存不写文件。按 ADR-0246 D3 手工推导：
+        #   .multiboot(4B)@0 → pad → .text@16(boot C3) → .text@32(kern C3)
+        #   → pad → .data@40(dq _end, dq _start) → .bss@56(16B，仅内存)
+        # 故 _end = base+72 = 0x...0048，_start = base+16 = 0x...0010，文件长 56。
+        kbase = "0xFFFFFFFF80100000"
+        boot = asm(
+            "boot.asm",
+            "bits 64\nglobal _start\n"
+            "section .multiboot\nmb_magic: dd 0xE85250D6\n"
+            "section .text\n_start:\n    ret\n",
+        )
+        kern = asm(
+            "kern.asm",
+            "bits 64\nglobal kmain\nextern _end\nextern _start\n"
+            "section .text\nkmain:\n    ret\n"
+            "section .data\nendptr: dq _end\nstartptr: dq _start\n"
+            "section .bss\n    resb 16\n",
+        )
+        kbin = tmp / "kernel.bin"
+        p = link(kbin, "--image-base", kbase, "--section-first",
+                 ".multiboot", objs=[boot, kern])
+        assert p.returncode == 0, "合并形态链接失败\n%s\n%s" % (p.stdout, p.stderr)
+        kdata = kbin.read_bytes()
+        assert kdata[:4] == b"\xD6\x50\x52\xE8", \
+            "Multiboot2 magic 应在偏移 0：%s" % kdata[:4].hex()
+        kwant = (b"\xD6\x50\x52\xE8" + b"\x00" * 12
+                 + b"\xC3" + b"\x00" * 15
+                 + b"\xC3" + b"\x00" * 7
+                 + le64(0xFFFFFFFF80100000 + 72)
+                 + le64(0xFFFFFFFF80100000 + 16))
+        assert kdata == kwant, "合并形态镜像不符：%s" % kdata.hex()
+        # .bss（16B）不写文件：文件止于 .data 结尾（56）。
+        assert len(kdata) == 56, "合并形态镜像应止于 .data（56B），实际 %d" % len(kdata)
 
         # 负例：-l 库、--dynamic-linker、--subsystem、--lma-base → LK009/2。
         for label, extra in (
