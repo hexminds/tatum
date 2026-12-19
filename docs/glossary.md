@@ -1,10 +1,10 @@
 ---
 title: Glossary
 doc_id: GLOSSARY
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-19
 category: overview
 source_of_truth: true
 ---
@@ -60,7 +60,7 @@ source_of_truth: true
 
 1. Consult this table first when writing docs; register a row for a concept before using it if it is absent.
 2. Code identifiers use English and map one-to-one to terms in this table (e.g. `insn_form`, `isa_key`).
-3. When two words appear for one concept, **do not unify them yourself**: point out both sources, handle per `AGENTS.md` §10, and leave a trace in the handoff record.
+3. When two words appear for one concept, do not unify them; handle it per `AGENTS.md` §10.
 4. The glossary does not include general programming concepts (e.g. "pointer", "struct").
 
 ## 5. Collaboration and process

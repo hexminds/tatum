@@ -1,10 +1,10 @@
 ---
 title: Roles and Responsibilities
 doc_id: ROLES
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-19
 category: overview
 source_of_truth: true
 ---
@@ -92,5 +92,5 @@ by the FR/NFR entries in `requirements.md`.
    once approval rights or red lines change, treat it as L3.
 3. This file does not bind specific names; the current staffing map is kept in `development-status.md`
    and the handoff records under `.ai/sessions/`, so personnel changes must not invalidate this file.
-4. If a role description conflicts with `AGENTS.md` §4 or `change-control.md` §1, stop and record per
-   `AGENTS.md` §10 rather than reconciling it on your own.
+4. If a role description conflicts with `AGENTS.md` §4 or `change-control.md` §1, handle it per
+   `AGENTS.md` §10.

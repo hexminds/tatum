@@ -5,7 +5,7 @@ version: 0.9
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-15
-category: quality
+category: overview
 source_of_truth: true
 ---
 

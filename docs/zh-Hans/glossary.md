@@ -1,10 +1,10 @@
 ---
 title: 术语表
 doc_id: GLOSSARY
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-19
 category: overview
 source_of_truth: true
 ---
@@ -60,7 +60,7 @@ source_of_truth: true
 
 1. 写文档时先查本表；表里没有的概念先登记一行再使用。
 2. 代码标识符用英文，与表中术语一一对应（如 `insn_form`、`isa_key`）。
-3. 发现同一概念出现两个词时，**不要自行统一**：指出两处出处，按 `AGENTS.md` §10 处理，并在交接记录里留痕。
+3. 发现同一概念出现两个词时，不要统一；按 `AGENTS.md` §10 处理。
 4. 术语表本身不收录通用编程概念（如「指针」「结构体」）。
 
 ## 5. 协作与流程

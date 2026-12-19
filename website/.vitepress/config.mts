@@ -199,6 +199,16 @@ function allDocs(locale: LocaleKey, sub: string, exclude: string[] = []) {
     .sort((a, b) => a.localeCompare(b, 'en'))
 }
 
+/** 按显式顺序排列；未列入 order 的文档回退到字母序并排在末尾。 */
+function orderBy(names: string[], order: string[]): string[] {
+  const rank = new Map(order.map((name, index) => [name, index]))
+  return [...names].sort((a, b) => {
+    const ra = rank.get(a) ?? Number.MAX_SAFE_INTEGER
+    const rb = rank.get(b) ?? Number.MAX_SAFE_INTEGER
+    return ra !== rb ? ra - rb : a.localeCompare(b, 'en')
+  })
+}
+
 const ADR_VOLUMES = [
   { from: 1, to: 50 },
   { from: 51, to: 100 },
@@ -259,6 +269,28 @@ const docsVersion = readDocsVersion()
 
 const CATEGORY_KEYS = ['overview', 'design', 'quality', 'guide', 'history']
 
+// 侧栏阅读顺序与 index.md §1.1/§1.2 同源（基线 → 设计 → 质量 → 指南 → 编年）；
+// 未列入的新文档仍会按字母序出现在所属分类末尾。
+const ROOT_ORDER = [
+  'index.md', 'charter.md', 'glossary.md', 'requirements.md',
+  'technology-selection.md', 'traceability.md', 'security-privacy.md',
+  'roles.md', 'community.md', 'development-status.md', 'context-map.md',
+  'high-level-design.md', 'language-specification.md', 'syntax-v0.1.md',
+  'keywords.md', 'macro-system.md', 'design-insn-tables.md',
+  'design-object-files.md', 'design-linker.md', 'design-assembler-passes.md',
+  'design-text-pool.md', 'design-disassembler.md', 'design-execution-engine.md',
+  'operations.md', 'testing.md', 'c-coding-style.md', 'test-cases.md',
+  'diagnostics.md',
+  'guide-onboarding.md', 'guide-add-instruction.md', 'guide-user-manual.md',
+  'development-log.md', 'development-plan.md'
+]
+
+// plan/ 侧栏顺序与 index.md §1.4 同源。
+const PLAN_ORDER = [
+  'roadmap.md', 'p28-os-kernel-toolchain.md', 'p29-os-kernel-shell-support.md',
+  'risks.md'
+]
+
 /**
  * 根侧栏按源文档的 frontmatter.category 分组生成，缺省 category 视为漏登记：
  * 构建期抛错，强制每份 docs/ 根文档都有归属。分类维度与 index.md §1.1 同源。
@@ -277,7 +309,7 @@ function rootSidebar(locale: LocaleKey) {
   }
   return CATEGORY_KEYS.filter((key) => grouped.has(key)).map((key) => ({
     text: s.category[key],
-    items: docItems(locale, '', grouped.get(key)!)
+    items: docItems(locale, '', orderBy(grouped.get(key)!, ROOT_ORDER))
   }))
 }
 
@@ -303,7 +335,7 @@ function sidebar(locale: LocaleKey) {
       ...adrGroups(locale)
     ],
     [`/${p}plan/`]: [
-      { text: s.sidebar.plan, items: docItems(locale, 'plan', allDocs(locale, 'plan')) }
+      { text: s.sidebar.plan, items: docItems(locale, 'plan', orderBy(allDocs(locale, 'plan'), PLAN_ORDER)) }
     ],
     [`/${p}process/`]: [
       { text: s.sidebar.process, items: docItems(locale, 'process', allDocs(locale, 'process')) }

@@ -1,10 +1,10 @@
 ---
 title: 角色与职责
 doc_id: ROLES
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-19
 category: overview
 source_of_truth: true
 ---
@@ -93,4 +93,4 @@ source_of_truth: true
 3. 本文件不绑定具体姓名；当前人员映射由 `development-status.md`
    与 `.ai/sessions/` 交接记录维护，人员变动不应导致本文件失效。
 4. 发现角色描述与 `AGENTS.md` §4 或 `change-control.md` §1 冲突时，
-   按 `AGENTS.md` §10 停手记录，不要自行统一。
+   按 `AGENTS.md` §10 处理。

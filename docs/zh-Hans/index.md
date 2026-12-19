@@ -1,19 +1,19 @@
 ---
 title: Tatum 文档索引
 doc_id: INDEX
-version: 0.55
+version: 0.58
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-19
 category: overview
 source_of_truth: true
 ---
 
 # 文档索引
 
-> **本文件是文档地图，不是内容权威。** 每类事实的唯一出处见下表「单一事实源」列与 [`AGENTS.md`](../AGENTS.md) §6「单一事实源速查」。文档之间冲突时按 [`AGENTS.md`](../AGENTS.md) §1 的优先级处理：先停下来说明冲突的两个出处，不要自行「顺手统一」。
+> **本文件是文档地图，不是内容权威。** 每类事实的唯一出处见下表「单一事实源」列与 [`AGENTS.md`](../AGENTS.md) §6「单一事实源速查」。文档之间冲突时按 [`AGENTS.md`](../AGENTS.md) §1 的优先级处理。
 
-文档框架按本项目需要组织：基线文档采用无数字前缀的语义命名（文件名即角色，§1.1 保留旧编号映射供冻结账本查对），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；决策的输入证据（外部依据登记、架构对比、编码兼容性说明、取证脚本）统一归 §1.5「依据与取证」，一律 `source_of_truth: false`，冲突时以被它引用的基线文档为准。本项目特有的文档单独成节登记，不占编号；测试与工具在 §1.6、§1.7 按真实目录登记，协作运行时在 §1.8。仓库根目录的 `CODE_OF_CONDUCT.md`、`COMMUNITY.md`、`CONTRIBUTING.md`、`SECURITY.md`、`SUPPORT.md` 是面向外部读者的门面文件，各有自身权威范围，不属于 `docs/` 受控文档集、不在本索引登记（社区平台/规则/决策路径的细项见 §1.2 的 `community.md`，入口导航见 `COMMUNITY.md`）；本索引与这些文件不互相覆盖。
+文档框架按本项目需要组织：基线文档采用语义命名（文件名即角色），其余按用途分入 `adr/`、`plan/`、`process/`、`reference/`；决策的输入证据（外部依据登记、架构对比、编码兼容性说明、取证脚本）统一归 §1.5「依据与取证」，一律 `source_of_truth: false`，冲突时以被它引用的基线文档为准。本项目特有的文档单独成节登记；测试与工具在 §1.6、§1.7 按真实目录登记，协作运行时在 §1.8。仓库根目录的 `CODE_OF_CONDUCT.md`、`COMMUNITY.md`、`CONTRIBUTING.md`、`SECURITY.md`、`SUPPORT.md` 是面向外部读者的门面文件，各有自身权威范围，不属于 `docs/` 受控文档集、不在本索引登记（社区平台/规则/决策路径的细项见 §1.2 的 `community.md`，入口导航见 `COMMUNITY.md`）；本索引与这些文件不互相覆盖。
 
 本索引的登记边界：`docs/` 根目录的每份文档由 [`tests/check_docs.py`](../tests/check_docs.py) 强制登记到本索引 §1（含 §1.6 的两份生成物）；`adr/` 由 [`adr/README.md`](./adr/README.md) 逐份覆盖并由同一脚本校验；`comparison/` 由 [`comparison/README.md`](./comparison/README.md) 逐份覆盖并从本清单双向核对；`process/`、`plan/`、`reference/`、`onboarding/`、`external-tools/` 由本节表格逐份登记（依据类载体统一在 §1.5）。子目录各自的清单是本索引的**下钻入口**，两份清单交叉核对即可发现漏登记；下钻清单缺失时该目录视为未纳入受控文档集。
 
@@ -32,14 +32,12 @@ source_of_truth: true
 | [`requirements.md`](./requirements.md) | 104 条 FR + 8 条 NFR、编号与粒度规则、状态定义 | Accepted | **是（需求编号）** |
 | [`technology-selection.md`](./technology-selection.md) | 构建与语言选型、工具脚本、外部核对工具、依赖清单、暂不引入 | Accepted | **是（选型结论）** |
 | [`high-level-design.md`](./high-level-design.md) | 模块划分、记号模型、展开引擎、存储、公共 API 与诊断 | Accepted | **是（架构）** |
-| 低层设计（11 份） | [`language-specification.md`](./language-specification.md)、[`syntax-v0.1.md`](./syntax-v0.1.md)、[`keywords.md`](./keywords.md)、[`macro-system.md`](./macro-system.md)、[`design-insn-tables.md`](./design-insn-tables.md)、[`design-object-files.md`](./design-object-files.md)、[`design-linker.md`](./design-linker.md)、[`design-assembler-passes.md`](./design-assembler-passes.md)、[`design-text-pool.md`](./design-text-pool.md)、[`design-disassembler.md`](./design-disassembler.md)、[`design-execution-engine.md`](./design-execution-engine.md) | 低层设计：翻译单元与输出契约、语言行为、关键字、宏语义、指令表、目标文件、趟结构与松弛复用、文本所有权、反汇编、离线执行引擎（按主题拆分，不合并为单文件） | Accepted / Draft（见各文件） | **是（各主题契约，Draft 者除外）** |
+| 低层设计（11 份）：<br>[`language-specification.md`](./language-specification.md)、[`syntax-v0.1.md`](./syntax-v0.1.md)、[`keywords.md`](./keywords.md)、[`macro-system.md`](./macro-system.md)<br>[`design-insn-tables.md`](./design-insn-tables.md)、[`design-object-files.md`](./design-object-files.md)、[`design-linker.md`](./design-linker.md)、[`design-assembler-passes.md`](./design-assembler-passes.md)<br>[`design-text-pool.md`](./design-text-pool.md)、[`design-disassembler.md`](./design-disassembler.md)、[`design-execution-engine.md`](./design-execution-engine.md) | 翻译单元与输出契约、语言行为、关键字、宏语义、指令表、目标文件、趟结构与松弛复用、文本所有权、反汇编、离线执行引擎（按主题拆分，不合并为单文件） | Accepted / Draft（见各文件） | **是（各主题契约，Draft 者除外）** |
 | [`traceability.md`](./traceability.md) | FR/NFR → 设计 → ADR → 实现 → 测试全链路矩阵；覆盖缺口 | Accepted | **是（需求覆盖）** |
 | [`security-privacy.md`](./security-privacy.md) | 信任边界、威胁模型 T-01～T-10、资源上限、文件系统边界、安全缺口 | Accepted | **是（安全与隐私）** |
 | [`operations.md`](./operations.md) | 环境要求、构建命令、本机限制、发布与回滚、备份风险 | Accepted | **是（构建与运维）** |
 
 **低层设计为何拆成多份**：本项目的低层契约分为语言行为、宏语义、指令表、目标文件、执行引擎等互不重叠的主题，合成一份会到 5000 行以上，且每次改动都冲突。因此按主题拆成上表 11 份，文件名即主题名；成熟度由各文件 frontmatter 的 `status` 表达，不决定归属。
-
-**旧编号 → 新名映射**（冻结台账中仍见旧名，供查阅）：`00-index.md`→`index.md`、`01-charter.md`→`charter.md`、`02-glossary.md`→`glossary.md`、`03-requirements.md`→`requirements.md`、`04-tech-selection.md`→`technology-selection.md`、`05-high-level-design.md`→`high-level-design.md`、`07-traceability.md`→`traceability.md`、`08-security-privacy.md`→`security-privacy.md`、`09-operations.md`→`operations.md`；原 `06` 组无编号前缀，文件名不变。另有两处缩写改名：`language-spec.md`→`language-specification.md`、`tech-selection.md`→`technology-selection.md`（同上）。决策见 [`ADR-0233`](./adr/0233-doc-names-no-numbering.md)。
 
 ### 1.2 增补文档（本项目特有）
 
@@ -226,8 +224,6 @@ ADR 另有 `Proposed` / `Superseded` / `Rejected`，见 [`adr/README.md`](adr/RE
 
 **回溯说明**：本文件与 `process/`、`adr/` 中标注 `Accepted` 的文档，是 2026-11-15 按既有实现与既有规范回溯整理的结果，不是新决策；其内容均可在 [`AGENTS.md`](../AGENTS.md)、[`development-log.md`](development-log.md) 或设计文档中找到出处。
 
-**2026-11-18 改名说明**：基线文档改为 `01`–`09` 编号命名，全仓引用已同步更新。历史记录（[`development-log.md`](development-log.md) 旧条目与 `.ai/sessions/` 旧交接）中的旧文件名保留原样，只作历史事实，不再指向现存文件。
-
 ## 4. Frontmatter 约定
 
 [`AGENTS.md`](../AGENTS.md) 与 `docs/**/*.md`（除 `superpowers/`）必须带：
@@ -250,12 +246,12 @@ source_of_truth: true | false
 2. 修改 `Accepted` 文档的实质内容时**同时**更新 `version`（+0.1）与 `last_reviewed`。
 3. 生成物（[`test-cases.md`](test-cases.md)）的 frontmatter 由生成器输出，**不得手改**；改头部格式须改 `tests/gen_test_docs.py`。
 4. 模板文件（[`adr/0000-template.md`](adr/0000-template.md)）的占位 `doc_id` 跳过唯一性检查。
-5. 编号只用于基线文档；新增的增补文档不占编号，直接在 §1.2 登记。
+5. 新增的增补文档直接在 §1.2 登记。
 6. `source_of_truth: true` 的判定口径：该问题是**全仓唯一可裁决的出处**，且状态为 `Accepted` 或 `Deprecated`。`Draft` / `Archived` 一律标 `false`，转 `Accepted` 时再升 `true`。`tests/check_docs.py` 强制检查此约束。
 
 ## 5. 维护规则
 
-1. 新增文档：在本文件 §1 登记一行，补齐 frontmatter；基线编号不复用，增补文档不编号。
+1. 新增文档：在本文件 §1 登记一行，补齐 frontmatter。
 2. 新增 ADR：更新 [`adr/README.md`](adr/README.md) 索引，编号四位递增、永不复用。
 3. 废弃文档：标 `Deprecated` 并指向替代者，**不删除**。
 4. 运行数字（用例数、形式数、检查项数）只在 [`development-status.md`](development-status.md) 维护，且必须由命令实测（[`AGENTS.md`](../AGENTS.md) §6）。

@@ -1,7 +1,8 @@
 ---
 title: Tatum Documentation Index
 doc_id: INDEX
-version: 0.58
+
+version: 0.61
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -11,9 +12,9 @@ source_of_truth: true
 
 # Documentation Index
 
-> **This file is a document map, not a content authority.** The single source of truth for each class of fact is in the "Single source of truth" column below and [`AGENTS.md`](../AGENTS.md) §6 "Single source of truth quick reference". When documents conflict, follow the priority in [`AGENTS.md`](../AGENTS.md) §1: stop and state the two conflicting sources, do not "quietly unify" them yourself.
+> **This file is a document map, not a content authority.** The single source of truth for each class of fact is in the "Single source of truth" column below and [`AGENTS.md`](../AGENTS.md) §6 "Single source of truth quick reference". When documents conflict, follow the priority in [`AGENTS.md`](../AGENTS.md) §1.
 
-The document framework is organized for this project: baseline documents use semantic names without numeric prefixes (the name carries the role; §1.1 records the old-name mapping for frozen ledgers), the rest are grouped by purpose into `adr/`, `plan/`, `process/`, `reference/`; the input evidence for decisions (external-source registry, architecture comparisons, encoding-compatibility notes, forensic scripts) is registered centrally in §1.5 "Evidence and forensics", all with `source_of_truth: false`, and conflicts are resolved in favor of the baseline document that cites them. Project-specific documents are registered in their own section without a number; tests and tools are registered by real directory in §1.6 and §1.7, and collaboration runtime in §1.8. The repo-root files `CODE_OF_CONDUCT.md`, `COMMUNITY.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md` are front-door files for external readers, each with its own authority scope; they are not part of the `docs/` controlled set and are not registered in this index (details of community platforms/rules/decision paths are in `community.md` §1.2, entry navigation in `COMMUNITY.md`); this index and those files do not override each other.
+The document framework is organized for this project: baseline documents use semantic names (the name carries the role), the rest are grouped by purpose into `adr/`, `plan/`, `process/`, `reference/`; the input evidence for decisions (external-source registry, architecture comparisons, encoding-compatibility notes, forensic scripts) is registered centrally in §1.5 "Evidence and forensics", all with `source_of_truth: false`, and conflicts are resolved in favor of the baseline document that cites them. Project-specific documents are registered in their own section; tests and tools are registered by real directory in §1.6 and §1.7, and collaboration runtime in §1.8. The repo-root files `CODE_OF_CONDUCT.md`, `COMMUNITY.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md` are front-door files for external readers, each with its own authority scope; they are not part of the `docs/` controlled set and are not registered in this index (details of community platforms/rules/decision paths are in `community.md` §1.2, entry navigation in `COMMUNITY.md`); this index and those files do not override each other.
 
 Registration boundary of this index: every document in the `docs/` root is required by [`tests/check_docs.py`](../tests/check_docs.py) to be registered in §1 of this index (including the two generated artifacts in §1.6); `adr/` is covered document by document by [`adr/README.md`](./adr/README.md) and checked by the same script; `comparison/` is covered document by document by [`comparison/README.md`](./comparison/README.md) and cross-checked against this list; `process/`, `plan/`, `reference/`, `onboarding/`, `external-tools/` are registered document by document in the tables of this section (evidence-type carriers are registered uniformly in §1.5). Each subdirectory's own list is a **drill-down entry** of this index; cross-checking the two lists reveals missing registrations; a missing drill-down list means that directory is not part of the controlled document set.
 
@@ -32,14 +33,12 @@ Reader/contributor role abbreviations: **OWNER** = project owner; **A** = AI Age
 | [`requirements.md`](./requirements.md) | 105 FR + 8 NFR, numbering and granularity rules, status definitions | Accepted | **Yes (requirement numbering)** |
 | [`technology-selection.md`](./technology-selection.md) | Build/language selection, tool scripts, external cross-check tools, dependency list, deferred items | Accepted | **Yes (selection conclusions)** |
 | [`high-level-design.md`](./high-level-design.md) | Module layout, token model, expansion engine, storage, public API and diagnostics | Accepted | **Yes (architecture)** |
-| Low-level design (11 parts) | [`language-specification.md`](./language-specification.md), [`syntax-v0.1.md`](./syntax-v0.1.md), [`keywords.md`](./keywords.md), [`macro-system.md`](./macro-system.md), [`design-insn-tables.md`](./design-insn-tables.md), [`design-object-files.md`](./design-object-files.md), [`design-linker.md`](./design-linker.md), [`design-assembler-passes.md`](./design-assembler-passes.md), [`design-text-pool.md`](./design-text-pool.md), [`design-disassembler.md`](./design-disassembler.md), [`design-execution-engine.md`](./design-execution-engine.md) | Low-level design: translation unit and output contract, language behavior, keywords, macro semantics, instruction tables, object files, pass structure and relaxation reuse, text ownership, disassembly, offline execution engine (split by topic, not merged into a single file) | Accepted / Draft (see each file) | **Yes (per-topic contracts, except Draft)** |
+| Low-level design (11 parts):<br>[`language-specification.md`](./language-specification.md), [`syntax-v0.1.md`](./syntax-v0.1.md), [`keywords.md`](./keywords.md), [`macro-system.md`](./macro-system.md)<br>[`design-insn-tables.md`](./design-insn-tables.md), [`design-object-files.md`](./design-object-files.md), [`design-linker.md`](./design-linker.md), [`design-assembler-passes.md`](./design-assembler-passes.md)<br>[`design-text-pool.md`](./design-text-pool.md), [`design-disassembler.md`](./design-disassembler.md), [`design-execution-engine.md`](./design-execution-engine.md) | Translation unit and output contract, language behavior, keywords, macro semantics, instruction tables, object files, pass structure and relaxation reuse, text ownership, disassembly, offline execution engine (split by topic, not merged into a single file) | Accepted / Draft (see each file) | **Yes (per-topic contracts, except Draft)** |
 | [`traceability.md`](./traceability.md) | Full-chain matrix FR/NFR → design → ADR → implementation → test; coverage gaps | Accepted | **Yes (requirement coverage)** |
 | [`security-privacy.md`](./security-privacy.md) | Trust boundaries, threat model T-01–T-10, resource limits, filesystem boundary, security gaps | Accepted | **Yes (security and privacy)** |
 | [`operations.md`](./operations.md) | Environment requirements, build commands, local limits, release and rollback, backup risks | Accepted | **Yes (build and operations)** |
 
 **Why low-level design is split into several documents**: this project's low-level contracts fall into non-overlapping topics such as language behavior, macro semantics, instruction tables, object files and execution engine; merging them would exceed 5000 lines and every change would conflict. Hence the 11 topic-based documents above, each filename being its topic name; maturity is expressed by each file's frontmatter `status` and does not determine placement.
-
-**Old-number → new-name mapping** (old names still appear in frozen ledgers, for reference): `00-index.md`→`index.md`, `01-charter.md`→`charter.md`, `02-glossary.md`→`glossary.md`, `03-requirements.md`→`requirements.md`, `04-tech-selection.md`→`technology-selection.md`, `05-high-level-design.md`→`high-level-design.md`, `07-traceability.md`→`traceability.md`, `08-security-privacy.md`→`security-privacy.md`, `09-operations.md`→`operations.md`; the original `06` group had no number prefix and its filenames are unchanged. Two abbreviation renames: `language-spec.md`→`language-specification.md`, `tech-selection.md`→`technology-selection.md` (same as above). Decision in [`ADR-0233`](./adr/0233-doc-names-no-numbering.md).
 
 ### 1.2 Supplemental documents (project-specific)
 
@@ -226,9 +225,7 @@ The single source of truth for test strategy is [`testing.md`](./testing.md); th
 
 ADRs additionally have `Proposed` / `Superseded` / `Rejected`, see [`adr/README.md`](adr/README.md) §2; ADRs do not use `Archived` (they have `Superseded`/`Deprecated`).
 
-**Retroactive note**: this file and the documents marked `Accepted` in `process/` and `adr/` were compiled retroactively on 2026-11-15 from existing implementation and existing specs; they are not new decisions, and their content can be traced in [`AGENTS.md`](../AGENTS.md) — sorry, [`AGENTS.md`](../AGENTS.md), [`development-log.md`](development-log.md) or design documents.
-
-**2026-11-18 rename note**: baseline documents were renamed to `01`–`09` numbering and all repo references were updated. Old filenames in historical records ([`development-log.md`](development-log.md) old entries and `.ai/sessions/` old handoffs) are kept as-is as historical facts and no longer point to existing files.
+**Retroactive note**: this file and the documents marked `Accepted` in `process/` and `adr/` were compiled retroactively on 2026-11-15 from existing implementation and existing specs; they are not new decisions, and their content can be traced in [`AGENTS.md`](../AGENTS.md), [`development-log.md`](development-log.md) or design documents.
 
 ## 4. Frontmatter conventions
 
@@ -252,12 +249,12 @@ Rules:
 2. When substantive content of an `Accepted` document changes, **simultaneously** update `version` (+0.1) and `last_reviewed`.
 3. Generated artifacts ([`test-cases.md`](test-cases.md)) have frontmatter emitted by the generator and **must not be hand-edited**; changing the header format requires editing `tests/gen_test_docs.py`.
 4. Template files ([`adr/0000-template.md`](adr/0000-template.md)) have placeholder `doc_id` skipped from uniqueness checks.
-5. Numbering is only for baseline documents; new supplemental documents take no number and are registered directly in §1.2.
+5. New supplemental documents are registered directly in §1.2.
 6. Criterion for `source_of_truth: true`: the issue has **one decisive source in the whole repo**, and the status is `Accepted` or `Deprecated`. `Draft` / `Archived` are always `false`, raised to `true` on promotion to `Accepted`. `tests/check_docs.py` enforces this constraint.
 
 ## 5. Maintenance rules
 
-1. New document: register a row in §1 of this file and complete the frontmatter; baseline numbers are never reused, supplemental documents take no number.
+1. New document: register a row in §1 of this file and complete the frontmatter.
 2. New ADR: update the [`adr/README.md`](adr/README.md) index, number incremented in four digits, never reused.
 3. Deprecated document: mark `Deprecated` and point to its replacement, **do not delete**.
 4. Runtime numbers (case counts, form counts, check-item counts) are maintained only in [`development-status.md`](development-status.md) and must be measured by commands ([`AGENTS.md`](../AGENTS.md) §6).
