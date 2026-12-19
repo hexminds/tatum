@@ -2,11 +2,11 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 401 张：Confirmed 218、Done 125、Completed 57、Complete 1。
+> 收录 402 张：Confirmed 219、Done 125、Completed 57、Complete 1。
 
 ## By Status
 
-### Confirmed（218）
+### Confirmed（219）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -226,8 +226,9 @@
 | TC-396 | P29-M2 — downstream consumption regression guard (one consolidated bare-metal link fixture) | L1 | 2026-12-18 | [TC-396-p29-m2-downstream-consumption-regression-guard.md](TC-396-p29-m2-downstream-consumption-regression-guard.md) |
 | TC-397 | P29-M3 — toolchain-gap intake & standby batch protocol close-out (L0, docs only) | L0 | 2026-12-18 | [TC-397-p29-m3-gap-intake-standby-protocol.md](TC-397-p29-m3-gap-intake-standby-protocol.md) |
 | TC-400 | Add Tier A assembly-time operand and target introspection builtins | L2 | 2026-12-19 | [TC-400-assembly-time-operand-and-target-introspection.md](TC-400-assembly-time-operand-and-target-introspection.md) |
-| TC-401 | Add Tier B/C layout introspection and zero-byte static assertions | L2 | 2026-12-19 | [TC-401-assembly-time-layout-introspection-and-static-assert.md](TC-401-assembly-time-layout-introspection-and-static-assert.md) |
-| TC-402 | Emit opt-in runtime introspection metadata sections and boundary symbols | L2 | 2026-12-19 | [TC-402-runtime-introspection-metadata-sections.md](TC-402-runtime-introspection-metadata-sections.md) |
+| TC-401 | Add Tier B/C introspection and zero-byte layout assertions | L2 | 2026-12-19 | [TC-401-assembly-time-layout-introspection-and-static-assert.md](TC-401-assembly-time-layout-introspection-and-static-assert.md) |
+| TC-402 | Emit opt-in label-range metadata sections and boundary symbols | L2 | 2026-12-19 | [TC-402-runtime-introspection-metadata-sections.md](TC-402-runtime-introspection-metadata-sections.md) |
+| TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 
 ### Done（125）
 
