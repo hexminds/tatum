@@ -183,6 +183,23 @@ static bool exec_raw(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
     return true;
 }
 
+/* #assert (cond, "message") (ADR-0250 D3): 只做绑定替换，不展开宏；条件以
+ * 记号切片下沉 IR，由汇编器在第二趟结束、最终布局稳定后求值。允许出现在
+ * #import 声明文件里（零字节、只读性质，与 extern/type/equ 声明一致）。 */
+static bool exec_assert(Exec *ex, const LangStmt *s, Scope *scope) {
+    LangTok *out = NULL;
+    size_t on = 0;
+
+    if (!subst_tokens(ex, scope, s->u.assert_stmt.cond, s->u.assert_stmt.n_cond, &out, &on, NULL)) {
+        return false;
+    }
+    lang_ir_push_assert_at(ex->ir, ex->file, out, on, s->u.assert_stmt.msg, s->line, s->col);
+    if (on > 0 && ex->exp_cur > 0) {
+        lang_ir_set_exp(ex->ir, ex->exp_cur);
+    }
+    return true;
+}
+
 /* ================================================================
  * #include (ADR-0241 D1)
  * ================================================================ */
@@ -1008,6 +1025,9 @@ static bool exec_stmt(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) {
 
     case LANG_STMT_IMPORT:
         return exec_import(ex, s, scope, ctrl);
+
+    case LANG_STMT_ASSERT:
+        return exec_assert(ex, s, scope);
 
     case LANG_STMT_RAW:
         return exec_raw(ex, s, scope, ctrl);

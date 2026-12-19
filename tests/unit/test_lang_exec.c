@@ -596,6 +596,19 @@ static void run_tier_a_introspection_tests(void) {
                    "    db 0\n"
                    "}\n",
                    "EX069", 1, 6, "builtin requires assembly context");
+
+    /* TC-401: the Tier B/C names (ADR-0250 D2/D3) are rejected in
+     * expansion-time expressions as well. */
+    exec_fail_diag("#if (__SECTION__ == 1) {\n"
+                   "    db 1\n"
+                   "}\n",
+                   "EX069", 1, 6, "builtin requires assembly context");
+    exec_fail_diag("#const a = cpu_has(\"avx2\")\n",
+                   "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = sym_kind(x)\n",
+                   "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = section_of(x)\n",
+                   "EX069", 1, 12, "builtin requires assembly context");
 }
 
 /* P27-M5 / TC-388: IR 语句硬上限。把 max_stmts 调小后，第 3 条语句被丢弃

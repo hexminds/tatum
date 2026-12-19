@@ -1215,6 +1215,73 @@ static LangStmt *parse_import(Parser *p, const LangTok *kw) {
     return s;
 }
 
+/* #assert (cond, "message") (ADR-0250 D3): 条件以记号切片原样保留，由执行期
+ * 做绑定替换后作为断言节点下沉 IR；消息必须是双引号字符串。 */
+static LangStmt *parse_assert(Parser *p, const LangTok *kw) {
+    LangStmt *s = new_stmt(LANG_STMT_ASSERT, kw->line, kw->col);
+
+    if (!expect_punct(p, "(")) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    const size_t start = p->i;
+    int depth = 0; /* () / [] / {} 嵌套深度；顶层逗号是条件与消息的分界 */
+    for (;;) {
+        const LangTok *t = cur(p);
+        if (t->kind == LANG_TOK_EOF || (is_sep(t) && depth == 0)) {
+            fail(p, t, "PA024", "expected ',' and a message string in '#assert'");
+            lang_stmt_free(s);
+            return NULL;
+        }
+        if (depth == 0 && is_punct(t, ",")) {
+            break;
+        }
+        if (depth == 0 && is_punct(t, ")")) {
+            fail(p, t, "PA024", "expected ',' and a message string in '#assert'");
+            lang_stmt_free(s);
+            return NULL;
+        }
+        if (is_punct(t, "(") || is_punct(t, "[") || is_punct(t, "{")) {
+            depth++;
+        } else if (depth > 0 && (is_punct(t, ")") || is_punct(t, "]") || is_punct(t, "}"))) {
+            depth--;
+        }
+        p->i++;
+    }
+
+    const size_t n_cond = p->i - start;
+    if (n_cond == 0) {
+        fail(p, cur(p), "PA002", "expected expression in '#assert'");
+        lang_stmt_free(s);
+        return NULL;
+    }
+    LangTok *cond = (LangTok *)malloc(n_cond * sizeof *cond);
+    if (!cond) {
+        diag_oom();
+    }
+    for (size_t k = 0; k < n_cond; k++) {
+        clone_tok(&cond[k], &p->v[start + k]);
+    }
+    s->u.assert_stmt.cond = cond;
+    s->u.assert_stmt.n_cond = n_cond;
+
+    p->i++; /* 消费 ',' */
+    const LangTok *msg = cur(p);
+    if (msg->kind != LANG_TOK_STRING || !msg->text || msg->text[0] != '"') {
+        fail(p, msg, "PA024", "expected double-quoted message string in '#assert'");
+        lang_stmt_free(s);
+        return NULL;
+    }
+    p->i++;
+    s->u.assert_stmt.msg = msg->text;
+
+    if (!expect_punct(p, ")") || !expect_stmt_end(p)) {
+        lang_stmt_free(s);
+        return NULL;
+    }
+    return s;
+}
+
 static bool parse_meta_stmt(Parser *p, LangStmt **out) {
     const LangTok *meta = cur(p);
     const LangTok *kw;
@@ -1255,6 +1322,8 @@ static bool parse_meta_stmt(Parser *p, LangStmt **out) {
         s = parse_include(p, kw);
     } else if (!strcmp(kw->text, "import")) {
         s = parse_import(p, kw);
+    } else if (!strcmp(kw->text, "assert")) {
+        s = parse_assert(p, kw);
     } else {
         return fail(p, kw, "PA022", "unknown directive '%s'", kw->text);
     }

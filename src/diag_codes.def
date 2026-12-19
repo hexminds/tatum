@@ -153,6 +153,8 @@ DIAG_CODE(EX066, error, imm 参数实参或默认值不是立即数操作数)
 DIAG_CODE(EX067, error, 操作数谓词或自省内建函数的实参为空或含顶层逗号（如 is_reg()、op_size()）)
 DIAG_CODE(EX068, error, IR 语句总数超过硬上限（#repeat 与宏展开失控）)
 DIAG_CODE(EX069, error, 汇编期自省内建函数用在汇编上下文之外（如 #if __BITS__ == 64）)
+DIAG_CODE(EX070, error, 自省内建函数用在当前汇编上下文不可用的位置（布局后内建只允许在 #assert，字符串值只允许在 #assert 的 == / != 里比较）)
+DIAG_CODE(EX071, error, #assert 断言失败（条件为假）)
 
 /* ---------------- SY：符号表 ---------------- */
 DIAG_CODE(SY001, error, 同一张符号表里重复定义同名符号)

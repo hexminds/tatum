@@ -620,6 +620,12 @@ do_insn:
 static bool asm_stmt_inner(Asm *a, const LangIrStmt *s) {
     bool ok = true;
     a->cur_kind = LST_KIND_OTHER;
+    /* #assert is zero-byte (ADR-0250 D3): pass 1 records its position for
+     * `$`/`$$` (in asm_pass); the condition is evaluated after pass 2. */
+    if (s->is_assert) {
+        a->seen_stmt = true;
+        return true;
+    }
     /* 只有指令发射期才有「形式的访问串」；数据伪指令、分支目标、计数
      * 表达式里的引用一律按 `A`（取地址/取值）记（ADR-0065 D4）。 */
     a->cur_ol = NULL;
@@ -688,12 +694,19 @@ static bool asm_stmt(Asm *a, const LangIrStmt *s) {
     return true;
 }
 
-static bool asm_pass(Asm *a, const LangIr *ir) {
+static bool asm_pass(Asm *a, LangIr *ir) {
     const char *primary_file = a->file;
     for (size_t i = 0; i < ir->n; i++) {
         /* 第二趟跳过第一趟已报过错的语句：否则同一条错误会输出两次。 */
         if (a->pass == 2 && a->failed_stmt && a->failed_stmt[i]) {
             continue;
+        }
+        if (a->pass == 1 && ir->v[i].is_assert) {
+            /* Record the assertion position without creating a section: an
+             * assertion before any section directive belongs to default ".text"
+             * at offset 0. */
+            ir->v[i].assert_sec = a->cur;
+            ir->v[i].assert_off = a->cur >= 0 ? a->secs[a->cur].size : 0;
         }
         a->cur_index = i;
         a->file = ir->v[i].file ? ir->v[i].file : primary_file;
@@ -855,7 +868,7 @@ static LstRec *list_new(size_t nstmt) {
  * 这一轮产出的布局**可能是最终布局**（`*changed` 为假时），所以 Asm 交给
  * 调用方而不是就地销毁：末轮直接当第一趟用（ADR-0036）。清单与 xref 也
  * 必须在这一轮内就绪，否则复用时清单没有语句地址。 */
-static bool relax_step(const char *file, LangPool *pool, const LangIr *ir, int *branch_near,
+static bool relax_step(const char *file, LangPool *pool, LangIr *ir, int *branch_near,
                        bool *failed_stmt, LangAsmFormat format, int number_overflow, int max_rep,
                        int nasm, int asm86, int masm, int compat_asm86, int opt_level,
                        int bin_gap_fill, const char *const *include_dirs, int n_include_dirs,
@@ -1201,6 +1214,11 @@ bool lang_asm_assemble(const char *file, LangIr *ir, const LangAsmOptions *opt, 
         a.cpu_name = "all";
         a.pass = 2;
         ok = asm_pass(&a, ir);
+    }
+    /* #assert conditions run once, after the final layout (ADR-0250 D3).
+     * Earlier errors would only produce noisy follow-up failures. */
+    if (ok && diag_error_count() == errs0) {
+        ok = asm_eval_asserts(&a, ir);
     }
     if (ok && listing) {
         render_listing(&a, ir, listing);

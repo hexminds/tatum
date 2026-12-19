@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.474
+version: 0.475
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -8348,3 +8348,28 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   (2 Windows platform skips: `elf32_e2e`, `macho64_e2e`).
 - **Docs**: `syntax-v0.1` 1.114 → 1.115, `keywords` 0.31 → 0.32, `ADR-0250` 0.4 → 0.5,
   `development-status` 2.285 → 2.286, `development-log` 0.473 → 0.474.
+
+## 2026-12-19 TC-401 Tier B/C introspection and `#assert` (ADR-0250)
+
+- **Scope**: `--frontend=lang` default dialect only; no encoder, CLI, output-format or data-table
+  change. Default emitted bytes are unchanged when no new name or `#assert` is used.
+- **Change**: `#assert (cond, "message")` is parsed as a meta-statement and lowered to a zero-byte
+  IR node (`is_assert`, `assert_msg`, pass-1 `assert_sec`/`assert_off`). Tier B `__BITS__`,
+  `cpu_has("name")` and Tier C `sym_kind(name)` / `section_of(name)` resolve in the assembly
+  evaluator (`asm_eval`, `asm_eval_refs` and the assertion evaluator); `__SECTION__` and
+  `section_of` are string-valued and compare only with `==`/`!=` inside `#assert`. Assertions run
+  once after pass 2; `$`/`$$` use the recorded pass-1 position. `EX070` reports wrong-context
+  use, `EX071` reports a failed assertion with the message; Tier B/C at expansion time stays
+  `EX069`. New `test_lang_asm` and `test_lang_exec` cases cover values, string comparison,
+  `$`/`$$`, macros, failure positions and the diagnostic precedence.
+- **Deviation**: `src/lang_asm_output.c` (`asm_init`) was added to the card whitelist during
+  implementation: `asm_init` does not memset the `Asm` struct, so the new `in_assert` /
+  `assert_sec` / `assert_off` fields must be initialized explicitly or they are stack garbage.
+- **Verification**: `test_lang_exec` 385 checks, `test_lang_asm` 14972 checks; full Debug and
+  Release `ctest -j 8` both 311 registered, 100% passed, 0 failed (2 Windows skips:
+  `elf32_e2e`, `macho64_e2e`). `gen_diag_codes` regenerated: 587 codes / 1603/1603 call sites.
+  Doc gates (`check_docs`, `doc_version --check`, `gen_test_docs --check`, `gen_ai_index --check`,
+  `check_context_budget`) green.
+- **Docs**: `syntax-v0.1` 1.115 → 1.116, `keywords` 0.32 → 0.33, `development-status`
+  2.286 → 2.287, `development-log` 0.474 → 0.475; `diagnostics.md` and
+  `diag_codes_table.h` regenerated.

@@ -482,6 +482,13 @@ typedef struct {
     int64_t cur_override;
     bool has_cur_override;
 
+    /* #assert 求值上下文（ADR-0250 D3/D4）：第二趟结束后逐条求值断言条件。
+     * in_assert 为真时 `$`/`$$` 改用第一趟记录的 assert_sec/assert_off 位置，
+     * 且 sym_kind/section_of 等布局后内建可用。 */
+    bool in_assert;
+    int assert_sec;      /* 当前断言第一趟记录的节下标；-1 = 尚未定位 */
+    uint64_t assert_off; /* 当前断言第一趟记录的节内偏移 */
+
     /* 第二趟编码期间积累的 RIP 相对位移回填项 */
     RipFix *rip_fixes;
     size_t n_rip_fixes, cap_rip_fixes;
@@ -927,6 +934,12 @@ bool wrt_field(Asm *a, const char *special, bool pc, int width, bool signed_disp
                uint32_t off, uint32_t *type, int64_t *field, int64_t *addend, int line, int col);
 bool asm_parse_int(const Asm *a, const char *s, int64_t *out);
 bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc);
+/* #assert 条件求值（ADR-0250 D3）：把已绑定的记号切片解析为表达式并在
+ * 断言上下文里求值；条件为假时报 EX071。msg 为 NULL 时用通用文案。 */
+bool asm_assert_cond(Asm *a, const LangTok *v, size_t n, const char *msg, int line, int col);
+/* Evaluate every #assert IR node after pass 2 (ADR-0250 D3); returns false if
+ * any assertion failed. */
+bool asm_eval_asserts(Asm *a, const LangIr *ir);
 bool eval_write(Asm *a, const LangExpr *e, int64_t *field, bool *has_reloc, const char **name,
                 int *sec_idx, RefAccess acc, bool pc_rel, const char **wrt, uint32_t *reloc_hint);
 uint32_t reloc_type_for_width(int w);

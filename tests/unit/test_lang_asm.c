@@ -298,21 +298,59 @@ static void asm_fail_n(const char *src, int n) {
  * 多错误恢复（ADR-0039 D5）之后一次汇编可能报多条，「最后一条」不再是
  * 断言目标，故整批累积。 */
 static char g_last_diag[8192];
+static char g_last_code[16];
+static int g_last_line;
+static int g_last_col;
 
 static void capture_sink(void *user, int level, const char *code,
                          const char *file, int line,
                          int col, const char *message) {
-    (void)code;
     size_t n;
     (void)user;
     (void)level;
     (void)file;
-    (void)line;
-    (void)col;
+    if (g_last_diag[0] == '\0' && code) {
+        snprintf(g_last_code, sizeof g_last_code, "%s", code);
+        g_last_line = line;
+        g_last_col = col;
+    }
     n = strlen(g_last_diag);
     if (n + 2 < sizeof g_last_diag) {
         snprintf(g_last_diag + n, sizeof g_last_diag - n, "%s\n", message);
     }
+}
+
+/* Assemble and require one diagnostic with the given code and source position. */
+static void asm_fail_code_pos_opt(const char *src, const LangAsmOptions *aopt,
+                                  const char *code, int line, int col,
+                                  const char *needle) {
+    SBuf out;
+
+    g_last_diag[0] = '\0';
+    g_last_code[0] = '\0';
+    g_last_line = 0;
+    g_last_col = 0;
+    diag_init(&g_diag, capture_sink, NULL);
+    diag_bind(&g_diag);
+    bool ok = asm_src_opt(src, aopt, &out);
+    diag_init(&g_diag, quiet_sink, NULL);
+    diag_bind(&g_diag);
+
+    CHECK(!ok);
+    CHECK(strcmp(g_last_code, code) == 0);
+    CHECK(g_last_line == line && g_last_col == col);
+    g_checks++;
+    if (strstr(g_last_diag, needle) == NULL) {
+        g_failures++;
+        fprintf(stderr, "FAIL %s:%d: diagnostic mismatch\n  got: %s\n  want: %s\n",
+                __FILE__, __LINE__, g_last_diag, needle);
+    }
+    sbuf_free(&out);
+}
+
+static void asm_fail_code_pos(const char *src, const char *code, int line, int col,
+                              const char *needle) {
+    asm_fail_code_pos_opt(src, NULL, code, line, col, needle);
 }
 
 static void asm_fail_msg_opt(const char *src, const LangAsmOptions *aopt,
@@ -24498,6 +24536,106 @@ static void run_tests(void) {
         CHECK(strstr(t, "#m8 (<test>:27) <- ...") != NULL);
         CHECK(strstr(t, "#m9") == NULL);
         sbuf_free(&lst);
+    }
+
+    /* ---------------- TC-401 / ADR-0250 D2-D4: Tier B/C and #assert ---------------- */
+    {
+        /* Tier B numeric value in a data operand and in an assertion. */
+        const unsigned char b64[] = {0x90, 0x40};
+        asm_ok("bits 64\nnop\n#assert (__BITS__ == 64, \"bits\")\n"
+               "db __BITS__\n",
+               b64, sizeof b64);
+        const unsigned char b16[] = {0x10};
+        asm_ok("bits 16\n#assert (__BITS__ == 16, \"bits\")\n"
+               "db __BITS__\n",
+               b16, sizeof b16);
+
+        /* cpu_has follows the current cpu directive; no directive allows all. */
+        asm_ok("bits 64\n#assert (cpu_has(\"avx2\") == 1, \"default\")\n", NULL, 0);
+        asm_ok("bits 16\ncpu 8086\n#assert (cpu_has(\"avx2\") == 0, \"no avx2\")\n"
+               "#assert (cpu_has(\"i8086\") == 1, \"8086\")\n",
+               NULL, 0);
+        asm_ok("bits 16\ncpu 286\n#assert (cpu_has(\"i286\") == 1, \"286\")\n", NULL, 0);
+        asm_fail_code_pos("bits 64\n#assert (cpu_has(\"not_a_feature\") == 1, \"x\")\n",
+                          "EX028", 2, 10, "unknown ISA feature");
+
+        /* __SECTION__ / section_of() string comparisons. */
+        asm_ok("section .data\n#assert (__SECTION__ == \".data\", \"cur\")\n"
+               "section .rodata\n"
+               "#assert (__SECTION__ != \".data\" && __SECTION__ == \".rodata\", \"cur2\")\n",
+               NULL, 0);
+
+        /* sym_kind: label / undefined / extern / equ; section_of: label /
+         * undefined / extern / equ. */
+        asm_ok("section .text\nstart:\n nop\n"
+               "#assert (sym_kind(start) == 1, \"label\")\n"
+               "#assert (sym_kind(nope) == 0, \"undef\")\n"
+               "#assert (section_of(start) == \".text\", \"sec\")\n"
+               "#assert (section_of(nope) == \"\", \"undef sec\")\n",
+               (const unsigned char *)"\x90", 1);
+        {
+            LangAsmOptions aopt;
+            memset(&aopt, 0, sizeof aopt);
+            aopt.format = LANG_FMT_ELF64;
+            aopt.nasm = 1;
+            SBuf out;
+            bool ok = asm_src_opt("x equ 5\nextern ext\nsection .data\n"
+                                  "lbl: dd 1\n"
+                                  "#assert (sym_kind(x) == 2, \"equ\")\n"
+                                  "#assert (sym_kind(ext) == 3, \"extern\")\n"
+                                  "#assert (section_of(lbl) == \".data\", \"data\")\n"
+                                  "#assert (section_of(x) == \"\", \"equ sec\")\n"
+                                  "#assert (section_of(ext) == \"\", \"ext sec\")\n",
+                                  &aopt, &out);
+            CHECK(ok);
+            sbuf_free(&out);
+        }
+
+        /* $/$$ use the position recorded for the assertion in pass 1;
+         * forward labels participate in ranges. */
+        asm_ok("section .text\nstart:\n nop\n"
+               "#assert (start - $$ == 0, \"start\")\n"
+               "#assert ($ - start == 1, \"dollar\")\n"
+               "end:\n"
+               "#assert (end - start == 1, \"range\")\n",
+               (const unsigned char *)"\x90", 1);
+
+        /* A failing assertion reports EX071 with its source position and
+         * message; a missing message fails at parse time. */
+        asm_fail_code_pos("section .text\nstart:\n nop\n"
+                          "#assert (start == 1, \"boom\")\n",
+                          "EX071", 4, 2, "assertion failed: boom");
+        asm_fail_code_pos("#assert (1 == 1)\n", "PA024", 1, 16,
+                          "expected ',' and a message string");
+
+        /* Tier C and string values are rejected outside #assert (EX070). */
+        asm_fail_code_pos("section .text\nstart:\n nop\ndb sym_kind(start)\n",
+                          "EX070", 4, 4, "'sym_kind' is only allowed inside '#assert'");
+        asm_fail_code_pos("section .text\nstart:\n nop\ndb section_of(start)\n",
+                          "EX070", 4, 4, "'section_of' is string-valued");
+        asm_fail_code_pos("section .text\n\ndb __SECTION__\n", "EX070", 3, 4,
+                          "'__SECTION__' is string-valued");
+        asm_fail_code_pos("section .text\n#assert (__SECTION__ == 1, \"x\")\n", "EX070", 2, 22,
+                          "only be compared with another string");
+
+        /* Tier B/C names in expansion-time conditionals report EX069. */
+        asm_fail_code_pos("#if (__BITS__ == 64) {\n    db 1\n}\n", "EX069", 1, 6,
+                          "builtin requires assembly context");
+        asm_fail_code_pos("#if (cpu_has(\"avx2\") == 1) {\n    db 1\n}\n", "EX069", 1, 6,
+                          "builtin requires assembly context");
+
+        /* #assert works inside a macro body; failure keeps the call site. */
+        asm_ok("#macro chk(n) {\n"
+               "    #assert (n == 1, \"n1\")\n"
+               "    db n\n"
+               "}\n"
+               "chk(1)\n",
+               (const unsigned char *)"\x01", 1);
+        asm_fail_msg("#macro chk(n) {\n"
+                     "    #assert (n == 1, \"n1\")\n"
+                     "}\n"
+                     "chk(2)\n",
+                     "assertion failed: n1");
     }
 
     lang_pool_free(g_pool);

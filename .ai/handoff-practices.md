@@ -464,7 +464,11 @@
 
 - **lang 前端上下文内建常量用 `__UPPER__` 而非 `@` 前缀**：默认 tatum 方言的 `is_id_start` 不含 `@`（只在 NASM/MASM 方言合法），写 `@file` 会直接 `LX004 unexpected character`；`__FILE__`/`__LINE__` 与 preproc 内建宏同名同义，新常量 `__ARCH__`/`__ENDIAN__`/`__ABI__` 自然同族。出处：ADR-0250 §7、TC-400、`SESSION-20261219-01.md`。
 
-- **lang 表达式内建在原始语句里不会被求值**：`db op_size(eax)` 会原样渲染成记号，查询函数必须放在 `#const`/`#if` 等表达式位置；且 `#if` 条件必须写 `#if (expr) {`，裸标识符后跟 `{` 会报 `PA004 expected '('`。出处：TC-400、`SESSION-20261219-01.md`。
+- **lang 表达式内建在原始语句里不会被求值**：`db op_size(eax)` 会原样渲染成记号，查询函数必须放在 `#const`/`#if` 等表达式位置；且 `#if` 条件必须写 `#if (expr) {`，裸标识符后跟 `{` 会报 `PA004 expected '('`。出处：TC-400、`SESSION-20261219-01.md`。Tier B/C 名字是例外：它们在汇编求值器（`lang_asm_eval.c`）里解析，可用于数据/指令操作数与 `#assert`。
+
+- **改 `Asm` 结构体字段必须同时改 `asm_init`**：`asm_init` 不 memset，只逐个字段赋值；漏掉新字段会拿到栈上垃圾（MSVC Debug 为 `0xCC`），表现为开关恒真或位置为负。`lang_asm_internal.h` 与 `lang_asm_output.c` 必须成对改。出处：`docs/design-assembler-passes.md`、TC-401、`SESSION-20261219-03.md`。
+
+- **`#assert` 求值发生在第二趟之后，不在语句分派里**：`asm_stmt_inner` 对断言节点只记零字节，条件由 `asm_eval_asserts` 逐条求值；断言内 `$`/`$$` 用第一趟记录的 `assert_sec`/`assert_off`，不要依赖当时的 `a->cur`。字符串值（`__SECTION__`、`section_of`）只走断言求值器的 `==`/`!=`，普通 `asm_eval` 的 `LANG_EXPR_IDENT`/`CALL` 分支对它们报 `EX070`。出处：ADR-0250 D3/D4、TC-401。
 
 ## 9. 本文件维护
 

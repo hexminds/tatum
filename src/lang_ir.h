@@ -20,8 +20,12 @@ typedef struct {
     const char *file; /* source file path, interned in LangPool; NULL = primary input */
     int line;
     int col;
-    bool owned; /* true = 数组归本语句；false = 别名 AST 切片（ADR-0038） */
-    int exp_id; /* ADR-0242: 1-based `#macro` invocation node; 0 = not expanded */
+    bool owned;             /* true = 数组归本语句；false = 别名 AST 切片（ADR-0038） */
+    int exp_id;             /* ADR-0242: 1-based `#macro` invocation node; 0 = not expanded */
+    bool is_assert;         /* #assert 零字节节点（ADR-0250 D3） */
+    const char *assert_msg; /* raw double-quoted message text, interned in LangPool */
+    int assert_sec;         /* pass-1 时断言所在节下标；布局前为 -1 */
+    uint64_t assert_off;    /* pass-1 时断言在节内的偏移 */
 } LangIrStmt;
 
 /* ADR-0242 D1: one node per native `lang` `#macro` invocation. Strings are
@@ -166,6 +170,10 @@ void lang_ir_push_at(LangIr *ir, const char *file, LangTok *toks, size_t n, int 
 void lang_ir_push_slice(LangIr *ir, const LangTok *toks, size_t n, int line, int col);
 void lang_ir_push_slice_at(LangIr *ir, const char *file, const LangTok *toks, size_t n, int line,
                            int col);
+
+/* 追加一条 #assert 节点（ADR-0250 D3）：接管 toks 所有权，零字节、不发射。 */
+void lang_ir_push_assert_at(LangIr *ir, const char *file, LangTok *toks, size_t n, const char *msg,
+                            int line, int col);
 
 /* Record a deduplicated dependency path (interned in LangPool) for -M output (ADR-0241 D2). */
 void lang_ir_add_dep(LangIr *ir, const char *path);

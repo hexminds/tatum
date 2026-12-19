@@ -42,6 +42,9 @@ void asm_init(Asm *a, const char *file, LangPool *pool, int *branch_near, bool *
     a->istruc_base = 0;
     a->istruc_size = 0;
     a->istruc_start = 0;
+    a->in_assert = false; /* #assert context (ADR-0250 D3); asm_init does not memset */
+    a->assert_sec = -1;
+    a->assert_off = 0;
     a->pass = 1;
     a->format = format;
     a->number_overflow = number_overflow;

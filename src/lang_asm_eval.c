@@ -298,6 +298,98 @@ bool asm_parse_int(const Asm *a, const char *s, int64_t *out) {
     return a->nasm ? lang_parse_int_nasm(s, out) : lang_parse_int(s, out);
 }
 
+/* ================================================================
+ * Assembly-time and layout-time introspection (ADR-0250 D2-D4)
+ * ================================================================ */
+
+/* Section name visible to __SECTION__ / section_of() at an assertion site.
+ * An assertion before any section directive belongs to the default ".text". */
+static const char *intro_section_name(const Asm *a, int sec) {
+    if (sec >= 0 && (size_t)sec < a->n_secs && a->secs[sec].name) {
+        return a->secs[sec].name;
+    }
+    return ".text";
+}
+
+/* Tier B/C names in a numeric context. Returns 1 = handled, 0 = not an
+ * introspection builtin, -1 = rejected (diagnostic already reported). */
+static int intro_eval_ident(Asm *a, const LangExpr *e, int64_t *out) {
+    if (strcmp(e->u.text, "__BITS__") == 0) {
+        *out = a->bits;
+        return 1;
+    }
+    if (strcmp(e->u.text, "__SECTION__") == 0) {
+        diag_error_c_at("EX070", a->file, e->line, e->col,
+                        "'__SECTION__' is string-valued and can only be compared inside '#assert'");
+        return -1;
+    }
+    return 0;
+}
+
+static int intro_eval_call(Asm *a, const LangExpr *e, int64_t *out) {
+    const char *fn = e->u.call.name;
+    if (e->u.call.ns != NULL || e->u.call.chained) {
+        return 0;
+    }
+    if (strcmp(fn, "cpu_has") == 0) {
+        if (e->u.call.n_args != 1 || e->u.call.args[0]->kind != LANG_EXPR_STRING) {
+            diag_error_c_at("EX024", a->file, e->line, e->col,
+                            "cpu_has() expects one string literal");
+            return -1;
+        }
+        const char *lit = e->u.call.args[0]->u.text;
+        size_t n = strlen(lit);
+        if (n < 3 || lit[0] != '"' || lit[n - 1] != '"') {
+            diag_error_c_at("EX024", a->file, e->line, e->col,
+                            "cpu_has() expects one string literal");
+            return -1;
+        }
+        char key[64];
+        if (n - 2 >= sizeof key) {
+            diag_error_c_at("EX028", a->file, e->line, e->col, "unknown ISA feature");
+            return -1;
+        }
+        memcpy(key, lit + 1, n - 2);
+        key[n - 2] = '\0';
+        const CpuDef *d = cpu_isa_lookup(key);
+        if (!d) {
+            diag_error_c_at("EX028", a->file, e->line, e->col, "unknown ISA feature '%s'", key);
+            return -1;
+        }
+        *out = cpu_has(a, d->feat) ? 1 : 0;
+        return 1;
+    }
+    if (strcmp(fn, "sym_kind") == 0) {
+        if (!a->in_assert) {
+            diag_error_c_at("EX070", a->file, e->line, e->col,
+                            "'sym_kind' is only allowed inside '#assert'");
+            return -1;
+        }
+        if (e->u.call.n_args != 1 || e->u.call.args[0]->kind != LANG_EXPR_IDENT) {
+            diag_error_c_at("EX024", a->file, e->line, e->col, "sym_kind() expects one identifier");
+            return -1;
+        }
+        const char *name = e->u.call.args[0]->u.text;
+        int64_t dummy = 0;
+        if (asm_equ_find(a, name, &dummy)) {
+            *out = 2; /* Equ */
+        } else if (decl_find(a->extern_decls, a->n_externs, name)) {
+            *out = 3; /* Extern */
+        } else if (asm_sym_find(a, name)) {
+            *out = 1; /* Label */
+        } else {
+            *out = 0; /* Undefined */
+        }
+        return 1;
+    }
+    if (strcmp(fn, "section_of") == 0) {
+        diag_error_c_at("EX070", a->file, e->line, e->col,
+                        "'section_of' is string-valued and can only be compared inside '#assert'");
+        return -1;
+    }
+    return 0;
+}
+
 bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
     switch (e->kind) {
     case LANG_EXPR_NUMBER:
@@ -325,6 +417,13 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
     }
 
     case LANG_EXPR_CURRENT: {
+        /* Inside #assert, `$` is the position recorded in pass 1 (ADR-0250 D3). */
+        if (a->in_assert) {
+            int sec = a->assert_sec;
+            uint64_t base = a->org_base + (sec >= 0 ? a->secs[sec].file_off : 0);
+            *out = (int64_t)(base + a->assert_off);
+            return true;
+        }
         /* 绝对空间里 `$` 是绝对位置（ADR-0209 D2）。 */
         if (a->abs_depth > 0) {
             *out = a->abs_base + a->abs_off;
@@ -343,6 +442,11 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
     }
 
     case LANG_EXPR_SECBASE: {
+        if (a->in_assert) {
+            int sec = a->assert_sec;
+            *out = (int64_t)(a->org_base + (sec >= 0 ? a->secs[sec].file_off : 0));
+            return true;
+        }
         /* 绝对空间里 `$$` 是空间基址（ADR-0209 D2）。 */
         if (a->abs_depth > 0) {
             *out = a->abs_base;
@@ -357,6 +461,10 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
     }
 
     case LANG_EXPR_IDENT: {
+        int intro = intro_eval_ident(a, e, out);
+        if (intro != 0) {
+            return intro > 0;
+        }
         int64_t cv;
         if (asm_equ_find(a, e->u.text, &cv)) {
             *out = cv; /* `equ` 常量是纯数值，不记符号引用也不产生重定位 */
@@ -378,10 +486,15 @@ bool asm_eval(Asm *a, const LangExpr *e, int64_t *out, RefAccess acc) {
         return true;
     }
 
-    case LANG_EXPR_CALL:
+    case LANG_EXPR_CALL: {
+        int intro = intro_eval_call(a, e, out);
+        if (intro != 0) {
+            return intro > 0;
+        }
         diag_error_c_at("AS013", a->file, e->line, e->col,
                         "function calls are not supported in assembly operands");
         return false;
+    }
 
     case LANG_EXPR_WRT:
         if (!nasm_wrt_check(a, e->u.wrt.special, e->line, e->col)) {
@@ -624,6 +737,12 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out, RefAccess acc
     }
 
     case LANG_EXPR_CURRENT: {
+        if (a->in_assert) {
+            int sec = a->assert_sec;
+            uint64_t base = a->org_base + (sec >= 0 ? a->secs[sec].file_off : 0);
+            out->value = (int64_t)(base + a->assert_off);
+            return true;
+        }
         int sec = sec_current(a);
         uint64_t off = (a->pass == 1) ? a->secs[sec].size : a->secs[sec].bytes.len;
         out->refs[0].is_section = true;
@@ -634,6 +753,11 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out, RefAccess acc
     }
 
     case LANG_EXPR_SECBASE: {
+        if (a->in_assert) {
+            int sec = a->assert_sec;
+            out->value = (int64_t)(a->org_base + (sec >= 0 ? a->secs[sec].file_off : 0));
+            return true;
+        }
         int sec = sec_current(a);
         out->refs[0].is_section = true;
         out->refs[0].coef = 1;
@@ -643,6 +767,10 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out, RefAccess acc
     }
 
     case LANG_EXPR_IDENT: {
+        int intro = intro_eval_ident(a, e, &out->value);
+        if (intro != 0) {
+            return intro > 0;
+        }
         int64_t cv;
         if (asm_equ_find(a, e->u.text, &cv)) {
             out->value = cv; /* 常量：纯数值，不贡献 refs */
@@ -663,10 +791,15 @@ static bool asm_eval_refs(Asm *a, const LangExpr *e, SymRefs *out, RefAccess acc
         out->n_refs = 1;
         return true;
 
-    case LANG_EXPR_CALL:
+    case LANG_EXPR_CALL: {
+        int intro = intro_eval_call(a, e, &out->value);
+        if (intro != 0) {
+            return intro > 0;
+        }
         diag_error_c_at("AS013", a->file, e->line, e->col,
                         "function calls are not supported in assembly operands");
         return false;
+    }
 
     case LANG_EXPR_WRT:
         if (!asm_eval_refs(a, e->u.wrt.expr, out, acc)) {
@@ -1229,12 +1362,20 @@ bool reloc_add(Asm *a, int sec, uint32_t off, uint32_t type, const char *name, i
 bool expr_has_symbol(const Asm *a, const LangExpr *e) {
     switch (e->kind) {
     case LANG_EXPR_IDENT: {
+        if (strcmp(e->u.text, "__BITS__") == 0) {
+            return false;
+        }
         int64_t cv;
         return !asm_equ_find(a, e->u.text, &cv);
     }
+    case LANG_EXPR_CALL:
+        if (e->u.call.ns == NULL && !e->u.call.chained &&
+            (strcmp(e->u.call.name, "cpu_has") == 0 || strcmp(e->u.call.name, "sym_kind") == 0)) {
+            return false;
+        }
+        return true;
     case LANG_EXPR_CURRENT:
     case LANG_EXPR_SECBASE:
-    case LANG_EXPR_CALL:
         return true;
     case LANG_EXPR_WRT:
         /* 修饰不影响「是否引用符号」（ADR-0090）：第一趟仍要按最宽形式
@@ -1355,4 +1496,194 @@ bool check_value(Asm *a, int64_t v, int bits, bool signed_only, int line, int co
         return true;
     }
     return true;
+}
+
+/* ================================================================
+ * #assert evaluation after the final layout (ADR-0250 D3/D4)
+ * ================================================================ */
+
+/* String side of an assertion comparison: returns 1 when the expression is
+ * string-valued (decoded literal, __SECTION__, section_of), 0 when it is not,
+ * -1 on error. The caller frees *out. */
+static int assert_string_value(Asm *a, const LangExpr *e, char **out) {
+    *out = NULL;
+    if (e->kind == LANG_EXPR_STRING) {
+        LangTok t;
+        t.kind = LANG_TOK_STRING;
+        t.text = e->u.text;
+        t.line = e->line;
+        t.col = e->col;
+        unsigned char *bytes = NULL;
+        size_t n = 0;
+        char quote = 0;
+        if (!decode_quoted(a, &t, &bytes, &n, &quote)) {
+            return -1;
+        }
+        if (quote != '"') {
+            free(bytes);
+            diag_error_c_at("EX070", a->file, e->line, e->col,
+                            "string comparison in '#assert' requires double-quoted strings");
+            return -1;
+        }
+        char *s = (char *)xmalloc(n + 1);
+        if (n > 0) {
+            memcpy(s, bytes, n);
+        }
+        s[n] = '\0';
+        free(bytes);
+        *out = s;
+        return 1;
+    }
+    if (e->kind == LANG_EXPR_IDENT && strcmp(e->u.text, "__SECTION__") == 0) {
+        const char *name = intro_section_name(a, a->assert_sec);
+        size_t len = strlen(name);
+        char *s = (char *)xmalloc(len + 1);
+        memcpy(s, name, len + 1);
+        *out = s;
+        return 1;
+    }
+    if (e->kind == LANG_EXPR_CALL && e->u.call.ns == NULL && !e->u.call.chained &&
+        strcmp(e->u.call.name, "section_of") == 0) {
+        if (e->u.call.n_args != 1 || e->u.call.args[0]->kind != LANG_EXPR_IDENT) {
+            diag_error_c_at("EX024", a->file, e->line, e->col,
+                            "section_of() expects one identifier");
+            return -1;
+        }
+        const char *name = e->u.call.args[0]->u.text;
+        const char *secname = "";
+        int64_t dummy = 0;
+        if (!asm_equ_find(a, name, &dummy) && !decl_find(a->extern_decls, a->n_externs, name)) {
+            const LangSymbol *sym = asm_sym_find(a, name);
+            if (sym && sym->section >= 0 && (size_t)sym->section < a->n_secs) {
+                secname = a->secs[sym->section].name;
+            }
+        }
+        size_t len = strlen(secname);
+        char *s = (char *)xmalloc(len + 1);
+        memcpy(s, secname, len + 1);
+        *out = s;
+        return 1;
+    }
+    return 0;
+}
+
+/* Assertion evaluator: adds string equality and short-circuit logic on top of
+ * the numeric assembly evaluator (asm_eval). */
+static bool assert_eval(Asm *a, const LangExpr *e, int64_t *out) {
+    if (e->kind == LANG_EXPR_UNARY && strcmp(e->u.unary.op, "!") == 0) {
+        int64_t v = 0;
+        if (!assert_eval(a, e->u.unary.operand, &v)) {
+            return false;
+        }
+        *out = v == 0 ? 1 : 0;
+        return true;
+    }
+    if (e->kind == LANG_EXPR_BINARY) {
+        const char *op = e->u.binary.op;
+        if (strcmp(op, "&&") == 0 || strcmp(op, "||") == 0) {
+            int64_t l = 0, r = 0;
+            if (!assert_eval(a, e->u.binary.lhs, &l)) {
+                return false;
+            }
+            if (strcmp(op, "&&") == 0 && l == 0) {
+                *out = 0;
+                return true;
+            }
+            if (strcmp(op, "||") == 0 && l != 0) {
+                *out = 1;
+                return true;
+            }
+            if (!assert_eval(a, e->u.binary.rhs, &r)) {
+                return false;
+            }
+            *out = r != 0 ? 1 : 0;
+            return true;
+        }
+        if (strcmp(op, "==") == 0 || strcmp(op, "!=") == 0) {
+            char *ls = NULL, *rs = NULL;
+            int lk = assert_string_value(a, e->u.binary.lhs, &ls);
+            if (lk < 0) {
+                return false;
+            }
+            int rk = assert_string_value(a, e->u.binary.rhs, &rs);
+            if (rk < 0) {
+                free(ls);
+                return false;
+            }
+            if (lk || rk) {
+                if (lk != rk) {
+                    free(ls);
+                    free(rs);
+                    diag_error_c_at("EX070", a->file, e->line, e->col,
+                                    "string-valued introspection can only be compared with "
+                                    "another string");
+                    return false;
+                }
+                bool eq = strcmp(ls, rs) == 0;
+                *out = (strcmp(op, "==") == 0) ? (eq ? 1 : 0) : (eq ? 0 : 1);
+                free(ls);
+                free(rs);
+                return true;
+            }
+            free(ls);
+            free(rs);
+        }
+    }
+    return asm_eval(a, e, out, REF_ACC_ADDR);
+}
+
+bool asm_assert_cond(Asm *a, const LangTok *v, size_t n, const char *msg, int line, int col) {
+    LangExpr *e = NULL;
+    if (!asm_parse_expr(a, v, n, &e)) {
+        return false;
+    }
+    int64_t val = 0;
+    bool ok = assert_eval(a, e, &val);
+    lang_expr_free(e);
+    if (!ok) {
+        return false;
+    }
+    if (val != 0) {
+        return true;
+    }
+    size_t mlen = msg ? strlen(msg) : 0;
+    if (mlen >= 2 && msg[0] == '"' && msg[mlen - 1] == '"') {
+        size_t inner = mlen - 2;
+        char *txt = (char *)xmalloc(inner + 32);
+        snprintf(txt, inner + 32, "assertion failed: %.*s", (int)inner, msg + 1);
+        diag_error_c_at("EX071", a->file, line, col, "%s", txt);
+        free(txt);
+    } else {
+        diag_error_c_at("EX071", a->file, line, col, "assertion failed");
+    }
+    return false;
+}
+
+bool asm_eval_asserts(Asm *a, const LangIr *ir) {
+    const char *primary = a->file;
+    bool ok = true;
+    for (size_t i = 0; i < ir->n; i++) {
+        const LangIrStmt *s = &ir->v[i];
+        if (!s->is_assert) {
+            continue;
+        }
+        if (a->failed_stmt && a->failed_stmt[i]) {
+            continue;
+        }
+        a->file = s->file ? s->file : primary;
+        lang_exp_set_active(ir, s->exp_id);
+        a->in_assert = true;
+        a->assert_sec = s->assert_sec;
+        a->assert_off = s->assert_off;
+        if (!asm_assert_cond(a, s->v, s->n, s->assert_msg, s->line, s->col)) {
+            ok = false;
+        }
+        a->in_assert = false;
+        lang_exp_set_active(NULL, 0);
+        if (diag_over_limit()) {
+            break;
+        }
+    }
+    a->file = primary;
+    return ok;
 }

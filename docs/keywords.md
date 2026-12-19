@@ -1,7 +1,7 @@
 ---
 title: Tatum Macro Language Reference
 doc_id: KEYWORDS
-version: 0.32
+version: 0.33
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -112,7 +112,7 @@ Signed int64 arithmetic (computed internally as uint64, with wrapping and no und
 - `&&`, `||`, and `?:` **evaluate both sides** (matching NASM's simple evaluation semantics), so expressions must be pure (they are in this language and have no side effects).
 - `%` is both the modulo operator and the directive prefix: an isolated `%` in an expression is recognized as modulo.
 - A bare identifier in an expression must be a defined macro (expanded before evaluation); identifiers still present after expansion report "undefined identifier".
-- The lang frontend's Tier A introspection builtins (ADR-0250) are `is_label`, `op_size`, `reg_class`, `reg_id`, `has_isa`, and the string constants `__FILE__`, `__LINE__`, `__ARCH__`, `__ENDIAN__`, `__ABI__`. They evaluate at expansion time with no assembler state; `op_size` returns bits. Details and value ranges are in [`syntax-v0.1.md`](syntax-v0.1.md) §4.2.1.
+- The lang frontend's Tier A introspection builtins (ADR-0250) are `is_label`, `op_size`, `reg_class`, `reg_id`, `has_isa`, and the string constants `__FILE__`, `__LINE__`, `__ARCH__`, `__ENDIAN__`, `__ABI__`. They evaluate at expansion time with no assembler state; `op_size` returns bits. Tier B names (`__BITS__`, `__SECTION__`, `cpu_has`) evaluate in assembly expressions, and Tier C names (`sym_kind`, `section_of`) only inside the zero-byte `#assert (cond, "message")` statement after the final layout. Using a Tier B/C name at expansion time reports `EX069`; Tier C or a string value outside `#assert` reports `EX070`; a failed assertion reports `EX071`. Details and value ranges are in [`syntax-v0.1.md`](syntax-v0.1.md) §4.2.1.
 
 ## 3. Single-Line Macro Directives
 

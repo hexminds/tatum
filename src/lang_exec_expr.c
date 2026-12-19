@@ -35,10 +35,8 @@ const char *introspect_string(const Exec *ex, const char *name) {
 
 bool introspect_assembly_context(const char *name) {
     return strcmp(name, "__BITS__") == 0 || strcmp(name, "__SECTION__") == 0 ||
-           strcmp(name, "__PROC__") == 0 || strcmp(name, "sizeof") == 0 ||
-           strcmp(name, "alignof") == 0 || strcmp(name, "offsetof") == 0 ||
-           strcmp(name, "sym_kind") == 0 || strcmp(name, "section_of") == 0 ||
-           strcmp(name, "code_size") == 0;
+           strcmp(name, "cpu_has") == 0 || strcmp(name, "sym_kind") == 0 ||
+           strcmp(name, "section_of") == 0;
 }
 
 /* A string-valued expression is either a string literal or an immutable

@@ -93,6 +93,7 @@ typedef enum {
     LANG_STMT_RETURN,    /* #return（不带值） */
     LANG_STMT_INCLUDE,   /* #include "path" (ADR-0241 D1) */
     LANG_STMT_IMPORT,    /* #import "path" [as alias] (ADR-0241 D3.1) */
+    LANG_STMT_ASSERT,    /* #assert (cond, "message") (ADR-0250 D3) */
     LANG_STMT_RAW        /* 普通语句：记号序列 */
 } LangStmtKind;
 
@@ -197,6 +198,11 @@ struct LangStmt {
             const char *path;  /* raw double-quoted token text, interned in LangPool */
             const char *alias; /* interned alias identifier, or NULL for default stem */
         } import;
+        struct {           /* ASSERT (ADR-0250 D3) */
+            LangTok *cond; /* 条件记号切片；数组归本条语句，文本借用池 */
+            size_t n_cond;
+            const char *msg; /* raw double-quoted token text, interned in LangPool */
+        } assert_stmt;
         struct { /* RAW */
             LangTok *v;
             size_t n;

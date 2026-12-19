@@ -298,7 +298,21 @@ void lang_ir_push_at(LangIr *ir, const char *file, LangTok *toks, size_t n, int 
     ir->v[ir->n].col = col;
     ir->v[ir->n].owned = true;
     ir->v[ir->n].exp_id = 0;
+    ir->v[ir->n].is_assert = false;
+    ir->v[ir->n].assert_msg = NULL;
+    ir->v[ir->n].assert_sec = -1;
+    ir->v[ir->n].assert_off = 0;
     ir->n++;
+}
+
+void lang_ir_push_assert_at(LangIr *ir, const char *file, LangTok *toks, size_t n, const char *msg,
+                            int line, int col) {
+    size_t before = ir->n;
+    lang_ir_push_at(ir, file, toks, n, line, col);
+    if (ir->n > before) {
+        ir->v[ir->n - 1].is_assert = true;
+        ir->v[ir->n - 1].assert_msg = msg;
+    }
 }
 
 void lang_ir_push(LangIr *ir, LangTok *toks, size_t n, int line, int col) {

@@ -129,6 +129,9 @@ void lang_stmt_free(LangStmt *s) {
     case LANG_STMT_INCLUDE:
     case LANG_STMT_IMPORT:
         break;
+    case LANG_STMT_ASSERT:
+        free((void *)s->u.assert_stmt.cond);
+        break;
     case LANG_STMT_RAW:
         /* 只有语句实参（lang_parse_stmt_tokens）的数组归本节点；
          * 模块解析出的普通语句别名 m->toks，由 lang_module_free 释放。 */
