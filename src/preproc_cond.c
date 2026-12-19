@@ -313,7 +313,7 @@ static const char *const ASM_DIR_NAMES[] = {
     "resb",   "resw",      "resd",   "resq",   "rest",    "reso",  "resy",     "resz",
     "float",  "double",    "global", "extern", "type",    "org",   "section",  "align",
     "alignb", "sectalign", "bits",   "cpu",    "default", "struc", "endstruc", "istruc",
-    "at",     "iend",      "equ",    "incbin", NULL};
+    "at",     "iend",      "equ",    "incbin", "reflect", NULL};
 
 static bool dir_in_list(const char *const *list, const char *name) {
     for (size_t i = 0; list[i]; i++) {

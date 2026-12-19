@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 402 张：Confirmed 219、Done 125、Completed 57、Complete 1。
+> 收录 403 张：Confirmed 219、Done 126、Completed 57、Complete 1。
 
 ## By Status
 
@@ -230,7 +230,7 @@
 | TC-402 | Emit opt-in label-range metadata sections and boundary symbols | L2 | 2026-12-19 | [TC-402-runtime-introspection-metadata-sections.md](TC-402-runtime-introspection-metadata-sections.md) |
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 
-### Done（125）
+### Done（126）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -359,6 +359,7 @@
 | TC-342 | Translate ADR 0040-0049 to English | L1 | 2026-12-13 | [TC-342-adr-batch-5.md](TC-342-adr-batch-5.md) |
 | TC-398 | Introduce the `o64` prefix statement and retire the `sysretq` alias | L2 | 2026-12-18 | [TC-398-o64-prefix-and-sysretq-retire.md](TC-398-o64-prefix-and-sysretq-retire.md) |
 | TC-399 | Stabilize web_demo_smoke under parallel CTest | L0 | 2026-12-18 | [TC-399-web-demo-smoke-ctest-stability.md](TC-399-web-demo-smoke-ctest-stability.md) |
+| TC-404 | Add `reflect` to the `%ifdirective` assembly-directive table | L1 | 2026-12-19 | [TC-404-ifdirective-reflect-sync.md](TC-404-ifdirective-reflect-sync.md) |
 
 ### Completed（57）
 

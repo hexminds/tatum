@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.288
+version: 2.289
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -46,7 +46,8 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
-| 2026-12-19 | TC-402 / ADR-0251 | Runtime introspection metadata (L2): `reflect start, end` in the default tatum dialect emits 24-byte records (`u64 start`, `u64 end`, `u32 name_off`, `u32 flags=0`) into read-only alloc `.tatum.symtab` with per-object deduplicated names in `.tatum.strtab`; pass-1 sizes + pass-2 records; `-f bin` direct addresses, `elf64`/`win64` object relocations (`R_X86_64_64`/`ADDR64`); `AS289`–`AS294` for shape/undefined/extern/cross-section/`end < start`/unsupported format, `AS242` under `times`; linker merges both sections in input order, adjusts `name_off` by source strtab base (`LK008` on malformed), synthesizes `__tatum_symtab_start/end` + `__tatum_strtab_start/end`, rejects dynamic ELF (`LK009`); output order `.text → .rodata/.rdata → .tatum.symtab → .tatum.strtab → .data → .bss` (PE names truncate to `.tatum.s`); `test_lang_asm` 15075, `test_link_bin` 138, `test_link_merge` 43; 593 codes / 1617/1617; ctest 311/311 |
+| 2026-12-19 | TC-404 / ADR-0078 | `%ifdirective reflect` → 1 (L1 drift fix): `"reflect"` added to `ASM_DIR_NAMES`; `test_directives` 1572; ctest 311/311 |
+| 2026-12-19 | TC-402 / ADR-0251 | Runtime introspection metadata (L2): `reflect start, end` in the default tatum dialect emits 24-byte records (`u64 start`, `u64 end`, `u32 name_off`, `u32 flags=0`) into read-only alloc `.tatum.symtab` with per-object deduplicated names in `.tatum.strtab`; pass-1 sizes + pass-2 records; `-f bin` direct addresses, `elf64`/`win64` object relocations (`R_X86_64_64`/`ADDR64`); `AS289`–`AS294` for shape/undefined/extern/cross-section/`end < start`/unsupported format, `AS242` under `times`; linker merges both sections in input order, adjusts `name_off` by source strtab base (`LK008` on malformed), synthesizes `__tatum_symtab_start/end` + `__tatum_strtab_start/end`, rejects dynamic ELF (`LK009`); `test_lang_asm` 15075, `test_link_bin` 138, `test_link_merge` 43; 593 codes / 1617/1617; ctest 311/311 |
 | 2026-12-19 | TC-401 / ADR-0250 | Tier B/C introspection + `#assert`: `__BITS__`/`__SECTION__`/`cpu_has()` in assembly expressions; `sym_kind()`/`section_of()` in `#assert` only; `EX070`/`EX071`, `EX069` at expansion time; `test_lang_asm` 14972, `test_lang_exec` 385; 587 codes / 1603/1603; ctest 311/311 |
 | 2026-12-19 | TC-403 / ADR-0250 0.5 | `op_size` returns bits (`rax`→64, `xmm0`→128; non-registers, zero-width rows, x87 `st(i)`→0); `test_lang_exec` 361; ctest 311/311; bytes unchanged |
 | 2026-12-18 | TC-398 / ADR-0249 | `o64` prefix statement + `sysretq` retirement (L2): `o64` maps to REX.W (`0x48`), legal only in 64-bit long mode (`AS185` under `bits 16`/`bits 32`); standalone `o64` emits `0x48`, and `o64 sysret` emits `48 0F 07`; the new `O64OK` form flag limits `o64` to explicitly marked FIXED rows so `48 90` still disassembles to `xchg rax, rax`; `sysretq` retired (reports `AS121`); no width-rewrite generalization for operand-typed forms (ADR-0249 D3); `test_lang_asm` 14915, `test_lang_disasm` 11193; NASM matrix `tc398-o64-sysret` byte-identical |

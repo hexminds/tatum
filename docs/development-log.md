@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.476
+version: 0.477
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -8410,3 +8410,18 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Docs**: `syntax-v0.1` 1.116 → 1.117, `design-object-files` 0.29 → 0.30, `keywords` 0.33 →
   0.34, `development-status` 2.287 → 2.288, `development-log` 0.475 → 0.476; `diagnostics.md`
   and `diag_codes_table.h` regenerated.
+
+## 2026-12-19 TC-404 %ifdirective reflect capability sync (ADR-0078)
+
+- **Scope**: `%ifdirective`/`%ifndirective` capability query only; no `asm_body()` change, no
+  dialect-aware logic, no output-byte / CLI / API change.
+- **Change**: appended `"reflect"` to the `ASM_DIR_NAMES` assembly-directive name table in
+  `src/preproc_cond.c` so the capability query matches the `asm_body()` dispatch chain (default
+  tatum dialect), closing the ADR-0078 D2 sync drift left by TC-402.
+- **Deviation**: none; classification L1 (sync-drift fix only), whitelist unchanged.
+- **Verification**: red phase `test_directives` 2 of 1572 checks failed (the two new
+  `%ifdirective`/`%ifndirective reflect` cases). Green: `test_directives` 1572 checks; full
+  Debug and Release `ctest -j 8`: 311 registered, 100% passed, 0 failed (2 Windows skips:
+  `elf32_e2e`, `macho64_e2e`). Doc gates green.
+- **Docs**: `development-status` 2.288 → 2.289, `development-log` 0.476 → 0.477; indexes
+  regenerated.

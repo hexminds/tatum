@@ -2079,6 +2079,9 @@ static void run_tests(void) {
     run_ok("%ifdirective resy\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
     run_ok("%ifdirective resz\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
     run_ok("%ifdirective mov\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");
+    /* ADR-0251：`reflect` 在默认 tatum 方言的分派链上，能力回答必须同步（TC-404）。 */
+    run_ok("%ifdirective reflect\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
+    run_ok("%ifndirective reflect\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");
     /* 无参 → 假；引号串先解码再判；只看第一个记号 */
     run_ok("%ifdirective\ndb 1\n%else\ndb 2\n%endif\n", "db 2\n");
     run_ok("%ifdirective \"%ifndef\"\ndb 1\n%else\ndb 2\n%endif\n", "db 1\n");
