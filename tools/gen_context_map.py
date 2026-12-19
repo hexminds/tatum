@@ -47,7 +47,7 @@ doc_id: DOC-CONTEXT-MAP
 version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-19
 category: overview
 source_of_truth: false
 ---
@@ -68,7 +68,7 @@ not a source of truth; content and line numbers follow each document.
   `grep -n '^### ' <doc>`.
 - **`development-log.md` is not listed here**: it has nearly 200 sections and is appended batch by
   batch; locate by date or card number with `grep -nE '^## ' docs/development-log.md`.
-- **Line numbers drift**: this table was generated from measurements taken on 2026-12-13. Line
+- **Line numbers drift**: this table was generated from measurements taken on 2026-12-19. Line
   numbers may shift after documents change; when a heading is unchanged, relocate it with
   `grep -n '^## ' <doc>`.
 

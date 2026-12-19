@@ -1,10 +1,10 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-19
 category: overview
 source_of_truth: false
 ---
@@ -25,7 +25,7 @@ not a source of truth; content and line numbers follow each document.
   `grep -n '^### ' <doc>`.
 - **`development-log.md` is not listed here**: it has nearly 200 sections and is appended batch by
   batch; locate by date or card number with `grep -nE '^## ' docs/development-log.md`.
-- **Line numbers drift**: this table was generated from measurements taken on 2026-12-13. Line
+- **Line numbers drift**: this table was generated from measurements taken on 2026-12-19. Line
   numbers may shift after documents change; when a heading is unchanged, relocate it with
   `grep -n '^## ' <doc>`.
 
@@ -58,29 +58,29 @@ To look up by change type see §1; to locate by section see §2.
 
 ## 2. Document Section Index
 
-### `docs/index.md` — 30 KB / 266 lines
+### `docs/index.md` — 31 KB / 268 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Document map` | 20 | 20.8 |
-| `## 2. Reading order` | 200 | 2.7 |
-| `## 3. Document status` | 216 | 1.5 |
-| `## 4. Frontmatter conventions` | 231 | 1.3 |
-| `## 5. Maintenance rules` | 256 | 1.4 |
+| `## 1. Document map` | 20 | 21.3 |
+| `## 2. Reading order` | 202 | 2.7 |
+| `## 3. Document status` | 218 | 1.5 |
+| `## 4. Frontmatter conventions` | 233 | 1.3 |
+| `## 5. Maintenance rules` | 258 | 1.4 |
 
-### `docs/development-status.md` — 23 KB / 226 lines
+### `docs/development-status.md` — 24 KB / 214 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## Current Phase: P22 (maintainability) — `lang_asm`/`preproc` module split has landed` | 30 | 6.0 |
-| `## Status Highlights (basis for planning)` | 70 | 2.2 |
-| `## Next Steps (recommended order)` | 99 | 3.4 |
-| `## Open Items and Known Issues (unclosed items only)` | 138 | 5.3 |
-| `## Key Numbers (2026-12-11, all values measured by command)` | 155 | 2.6 |
-| `## Build and Test Commands` | 175 | 1.9 |
-| `## Document Map and Maintenance Rules` | 217 | 0.6 |
+| `## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete` | 30 | 7.0 |
+| `## Status Highlights (basis for planning)` | 63 | 2.2 |
+| `## Next Steps (recommended order)` | 92 | 2.8 |
+| `## Open Items and Known Issues (unclosed items only)` | 126 | 5.3 |
+| `## Key Numbers (2026-12-19, all values measured by command)` | 143 | 2.7 |
+| `## Build and Test Commands` | 163 | 1.9 |
+| `## Document Map and Maintenance Rules` | 205 | 0.6 |
 
-### `docs/high-level-design.md` — 61 KB / 263 lines
+### `docs/high-level-design.md` — 65 KB / 309 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
@@ -92,8 +92,9 @@ To look up by change type see §1; to locate by section see §2.
 | `## 6. Testing` | 221 | 2.0 |
 | `## 7. Cross-platform conventions` | 226 | 2.1 |
 | `## 8. Public API and diagnostics` | 245 | 1.8 |
+| `## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading` | 264 | 4.4 |
 
-### `docs/design-insn-tables.md` — 319 KB / 2407 lines
+### `docs/design-insn-tables.md` — 319 KB / 2409 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
@@ -103,7 +104,7 @@ To look up by change type see §1; to locate by section see §2.
 | `### Strengths and Weaknesses` | 53 | 4.1 |
 | `## 4. Improvement Plan and Status` | 76 | 8.3 |
 | `### 4.1 C3 VSIB (gather/scatter) Design Notes` | 101 | 5.0 |
-| `## 5. Implementation Record` | 163 | 210.9 |
+| `## 5. Implementation Record` | 163 | 211.4 |
 | `### 2026-11-30: EVEX map 5/6 Foundation and AVX10 FP16/BF16 (TC-189 / ADR-0133)` | 165 | 3.1 |
 | `### 2026-11-30: AVX512-FP16 Vector Conversions and FMA (TC-190/TC-191 / ADR-0134)` | 183 | 3.5 |
 | `### 2026-11-30: AVX512-FP16 Scalar Conversions (TC-192 / ADR-0135)` | 205 | 2.1 |
@@ -121,7 +122,7 @@ To look up by change type see §1; to locate by section see §2.
 | `### 2026-11-20: Explicit Annotations Allowed for Memory Operands with Unique Width (TC-069 / ADR-0054 D7)` | 375 | 2.9 |
 | `### 2026-11-20: 32/64-bit Forms of Segment-Register Transfers (TC-067 / ADR-0018 D3/D4)` | 403 | 3.6 |
 | `### 2026-11-20: `8C`'s Memory Form Pulled Back to `m16` (TC-068 / ADR-0018 follow-up)` | 428 | 2.6 |
-| `### 2026-11-19: 3DNow!'s "Suffix imm8" Encoding Kind (TC-049 / ADR-0043)` | 447 | 2.7 |
+| `### 2026-11-19: 3DNow!'s "Suffix imm8" Encoding Kind (TC-049 / ADR-0043)` | 447 | 3.2 |
 | `### 2026-11-18: Symbolic Evaluation of Far Pointers (TC-028 / ADR-0027)` | 471 | 1.5 |
 | `### 2026-11-18: Three Tails of the 80286 System-Instruction Family (TC-027 / ADR-0026)` | 484 | 2.9 |
 | `### 2026-11-19: Encoding-Length Optimization (TC-033 / ADR-0032)` | 511 | 2.7 |
@@ -129,112 +130,112 @@ To look up by change type see §1; to locate by section see §2.
 | `### 2026-11-19: Cleaning Up Existing Small Issues (TC-031 / ADR-0030)` | 545 | 2.2 |
 | `### 2026-11-18: Short Forms and Immediate-Width Optimization (TC-026 / ADR-0025)` | 559 | 2.6 |
 | `### 2026-11-18: `bits 32` Mode Foundation (TC-024 / ADR-0024, S5a)` | 580 | 3.7 |
-| `### 2026-11-18: Three Width-Follows-Mode Places in `bits 32` (TC-025 / ADR-0024 §8, S5b)` | 618 | 2.6 |
-| `### 2026-11-18: Control/Debug/Test Registers (TC-022 / ADR-0022)` | 643 | 3.5 |
-| `### 2026-11-18: 386-New Instructions (TC-021 / ADR-0021)` | 669 | 3.1 |
-| `### 2026-11-18: 32-bit Operand Size (TC-020 / ADR-0020)` | 704 | 6.5 |
-| `### 2026-11-18: `enter`'s Dual-Immediate Form (TC-019 / ADR-0019)` | 771 | 2.0 |
-| `### 2026-11-18: Operand-Width Semantics of `8C`/`8E` (TC-018 / ADR-0018)` | 797 | 2.2 |
-| `### 2026-11-18: `moffs` Accepts Symbolic Offsets (TC-016 / ADR-0016)` | 827 | 1.5 |
-| `### 2026-11-18: `fs`/`gs` and Register-Level CPU Tiers (TC-017 / ADR-0017)` | 840 | 2.1 |
-| `### 2026-11-18: `FIXED.n64` Non-64-bit Restriction (TC-014 / BUG-014)` | 858 | 2.3 |
-| `### 2026-11-18: Upfront `0F` Gating and Long Conditional-Branch Expansion (TC-010 / ADR-0012 D2/D3)` | 878 | 3.4 |
-| `### 2026-11-18: G3 8086 Short Encodings and Aliases (TC-009 / ADR-0012)` | 896 | 4.0 |
-| `### 2026-11-18: Bare Memory for `push`/`pop` under `bits 16` (TC-007 / BUG-013)` | 918 | 1.9 |
-| `### 2026-11-18: G2 Wrap-Up for 16-bit Near-Indirect `jmp`/`call` (TC-006)` | 937 | 2.2 |
-| `### 2026-11-18: G2 Segment Overrides and Far Pointers (TC-002 / ADR-0009)` | 958 | 4.0 |
-| `### 2026-11-18: G5 Filling in Missing 8086 Mnemonics and Aliases (TC-005)` | 984 | 2.0 |
-| `### 2026-11-18: G5 `i80186` Capability Tier and 186-Only Form Gating (TC-003)` | 999 | 2.3 |
-| `### 2026-11-18: G5 Implicit-1 Forms (`n1` Suffix + `D0`/`D1`, TC-004)` | 1018 | 2.2 |
-| `### 2026-11-18: G1 16-bit Mode (`bits 16`) and 8086 Base Instructions` | 1037 | 3.0 |
-| `### 2026-11-18: E Hand-Written Encoder Migration Assessment (Conclusion: Defer All Three Classes)` | 1062 | 7.2 |
-| `### 2026-11-17: D6 MMX (New Register Class `mm`, Implemented After Assessment)` | 1113 | 4.0 |
-| `### 2026-11-17: D5 SSE4a (New `+ib2` Dual Immediate)` | 1131 | 3.2 |
-| `### 2026-11-17: D4 BMI2 (New `NDS3` Role)` | 1149 | 3.0 |
-| `### 2026-11-17: D3 AES-NI and VAES (Combined Capability Keys, DAG Closure)` | 1163 | 3.9 |
-| `### 2026-11-17: D2 F16C Half-to-Single Precision Conversion (VEX + EVEX)` | 1182 | 4.3 |
-| `### 2026-11-16: D1 FMA3 VEX and EVEX Forms (P8 follow-up, first D slice)` | 1198 | 4.6 |
-| `### 2026-11-16: B5 EVEX Forms of Scalar Conversions (P8 follow-up, sixth slice)` | 1218 | 3.1 |
-| `### 2026-11-15: B5 EVEX Forms of Scalar Compares `vcomis*`/`vucomis*` (P8 follow-up)` | 1234 | 2.4 |
-| `### 2026-11-16: B5 k-Destination Compare Forms (P8 follow-up, seventh slice)` | 1247 | 3.3 |
-| `### 2026-11-15: B5 `vpmovsx/zx` Half-Width Source Extending Moves (P8 follow-up)` | 1262 | 2.9 |
-| `### 2026-11-15: B5 Shuffle/Unpack EVEX Forms and dword Variable Shifts (P8 follow-up)` | 1276 | 2.9 |
-| `### 2026-11-15: B5 Packed-Integer EVEX Forms (P8 follow-up)` | 1292 | 2.4 |
-| `### 2026-11-15: B5 EVEX Forms of Data Movement and Broadcast (P8 follow-up)` | 1306 | 2.5 |
-| `### 2026-11-15: B4 Embedded Rounding/SAE, ER Family, PF Family, Scalar Range (P8)` | 1321 | 3.6 |
-| `### 2026-11-15: C3 Gather/Scatter (VSIB, P8)` | 1336 | 2.8 |
-| `### 2026-11-15: B2.5 Lower-Half DQ Family and vfpclass Broadcast (P8)` | 1351 | 1.9 |
-| `### 2026-11-15: B2.5 Half-Width Narrowing Conversions + Broadcast Count in Matching (P8)` | 1364 | 2.8 |
-| `### 2026-11-15: B3 AVX-512VL Gating (P8)` | 1375 | 2.0 |
-| `### 2026-11-11: B2.1–B2.4 AVX-512BW/DQ Data Batches (P8)` | 1387 | 2.7 |
-| `### 2026-11-11: B1.7 Mask↔Vector Moves (P8)` | 1398 | 1.8 |
-| `### 2026-11-11: C1 Mask Register Instructions (P8)` | 1408 | 1.9 |
-| `### 2026-11-11: C2 Tuple/Memory-Destination Type Words + B1.1/B1.4 (P8)` | 1417 | 2.6 |
-| `### 2026-11-10: B1.5/B1.6 AVX-512 Arithmetic Extensions and CD Count/Conflict Detection (P8)` | 1427 | 1.4 |
-| `### 2026-11-10: B1.3 AVX-512 Ternary Logic and Shuffles (P8)` | 1433 | 1.6 |
-| `### 2026-11-10: B1.2 AVX-512 Shifts and Rotates (P8)` | 1440 | 1.0 |
-| `### 2026-11-10: D9 `insns.dat` Header Guide to "Scope of Changes for New Instructions"` | 1446 | 0.8 |
-| `### 2026-11-10: C8 Fourth Batch (Scalar EVEX and Embedded Rounding/SAE)` | 1452 | 1.2 |
-| `### 2026-11-10: C8 Third Batch (Broadcast `{1toN}`, W1 Fix)` | 1459 | 1.3 |
-| `### 2026-11-10: C8 Second Batch (Mask Destinations, Conversions, TFV Tuple)` | 1466 | 1.8 |
-| `### 2026-11-10: C8 First Batch of EVEX/AVX-512` | 1475 | 2.5 |
-| `### 2026-11-10: C7 Short-Immediate Forms + Range Fallback + `strict`` | 1490 | 1.7 |
-| `### 2026-11-10: B5 Type-Word Semantics Table-Driven + B6 Group-Macro Expansion` | 1500 | 2.3 |
-| `### 2026-11-10: Review-Found Fixes + Regression Test Reinforcement` | 1507 | 1.9 |
-| `### 2026-11-10: A1–A4` | 1520 | 2.1 |
-| `### 2026-11-30: AVX-512 FP16 Leftover Non-Conversions (TC-197 / ADR-0140)` | 1530 | 1.5 |
-| `### 2026-11-30: HINT_NOP Reserved NOP Family (TC-198 / ADR-0141)` | 1539 | 1.2 |
-| `### 2026-11-30: XSAVE64 and MOVRS/PREFETCH Memory-Access Mini-Family (TC-199 / ADR-0142)` | 1545 | 1.6 |
-| `### 2026-12-01: NASM `{vex}` Statement Prefix (TC-200 / ADR-0143)` | 1554 | 1.4 |
-| `## 2026-12-01: AVX-VNNI VEX Family (TC-201 / ADR-0144)` | 1561 | 1.4 |
-| `## 2026-12-01: Zero-Extending Partial Vector Copies (TC-202 / ADR-0145)` | 1568 | 1.5 |
-| `## 2026-12-01: AVX-512 FP16 Leftover Non-Conversions, Second Batch (TC-203 / ADR-0146)` | 1575 | 2.1 |
-| `## 2026-12-01: HINT_NOP First Half (TC-206 / ADR-0149)` | 1584 | 1.3 |
-| `## 2026-12-01: Masked VMOVW Load (TC-207 / ADR-0150)` | 1590 | 0.9 |
-| `## 2026-12-01: x87 Zero-Operand Implicit Forms (TC-208 / ADR-0151)` | 1597 | 1.4 |
-| `## 2026-12-01: XOP Encoding Kind Foundation and TBM/LWP (TC-210 / ADR-0153)` | 1605 | 2.6 |
-| `## 2026-12-01: XOP Compare Family (TC-213 / ADR-0155)` | 1614 | 1.8 |
-| `## 2026-12-01: XOP /is4 Four-Operand Family (TC-214 / ADR-0156)` | 1623 | 2.6 |
-| `## 2026-12-01: XOP Vector Family (TC-212 / ADR-0154)` | 1632 | 2.2 |
-| `## 2026-12-01: HINT_NOP Wrap-Up (TC-209 / ADR-0152)` | 1642 | 1.2 |
-| `## 2026-12-01: TBM `bextr` Immediate Form (TC-215 / ADR-0157)` | 1649 | 2.4 |
-| `## 2026-12-01: Intel Key Locker (TC-216 / ADR-0158)` | 1658 | 2.5 |
-| `## 2026-12-01: Intel AMX (TC-217 / ADR-0159)` | 1668 | 2.4 |
-| `## 2026-12-01: Intel AMX-COMPLEX and AMX-TF32 (TC-218 / ADR-0160)` | 1678 | 1.5 |
-| `## 2026-12-01: Intel AMX-AVX512 (TC-219 / ADR-0161)` | 1685 | 1.6 |
-| `## 2026-12-01: SHA512 / SM3 / SM4 (TC-225 / ADR-0165)` | 1694 | 1.9 |
-| `## 2026-12-01: Intel RAO-INT (TC-226 / ADR-0166)` | 1703 | 1.5 |
-| `## 2026-12-01: NASM Aliases and `movsxd r32` (TC-227 / ADR-0167)` | 1711 | 1.7 |
-| `## 2026-12-01: Three Future ISA Items: MSR Access and Bit Reverse (TC-229 / ADR-0169)` | 1718 | 1.7 |
-| `## 2026-12-02: Four APX EVEX map4 Forms (TC-230 / ADR-0170)` | 1726 | 1.6 |
-| `## 2026-12-02: Two APX REX2 Forms (TC-231 / ADR-0171)` | 1733 | 1.8 |
-| `## 2026-12-02: APX EGPR R16–R31 (TC-232 / ADR-0172)` | 1740 | 2.5 |
-| `## 2026-12-02: r16 Destination Forms of `movsx` / `movzx` (TC-233 / ADR-0173)` | 1748 | 2.8 |
-| `## 2026-12-02: EVEX Forms of APX Integer `add` and `{evex}`/`{nf}` (TC-235 / ADR-0174)` | 1789 | 3.4 |
-| `## 2026-12-02: APX Three-Operand ND and `NOOPT` (TC-236 / ADR-0175)` | 1837 | 2.6 |
-| `## 2026-12-02: Automatic REX2 and EGPR Selection (TC-239 / ADR-0177)` | 1874 | 2.8 |
-| `## 2026-12-02: EVEX and REX2 Expansion for the Remaining APX arith Members (TC-240 / ADR-0178)` | 1914 | 1.5 |
-| `## 2026-12-02: APX Unary and Shift EVEX Forms (TC-241 / ADR-0179)` | 1930 | 1.6 |
-| `## 2026-12-02: REX2 Expansion for APX `mov`/`jmp`/`call` (TC-242 / ADR-0180)` | 1947 | 1.6 |
-| `## 2026-12-02: REX2 Expansion for Legacy `push`/`pop` (TC-243 / ADR-0181)` | 1968 | 1.1 |
-| `## 2026-12-02: REX2 M0=1 0F Map and Same-Family Expansion (TC-244 / ADR-0182)` | 1984 | 1.5 |
-| `## 2026-12-02: REX2 Expansion for Legacy Unary and Shift Forms (TC-245 / ADR-0183)` | 2004 | 1.4 |
-| `## 2026-12-02: EGPR Memory Bases/Indices and Push Immediates (TC-246 / ADR-0184)` | 2022 | 2.1 |
-| `## 2026-12-02: REX2 Expansion for `lea` and the `shld`/`shrd`/`bt` Families (TC-247 / ADR-0185)` | 2043 | 1.4 |
-| `## 2026-12-02: REX2 for Segment-Register Push/Pop (TC-248 / ADR-0186)` | 2061 | 17.3 |
-| `### TC-249 / ADR-0187: 32-bit EGPR Addresses (`r16d`–`r31d` and `0x67`)` | 2081 | 1.6 |
-| `### TC-250 / ADR-0188: 8/16-bit EGPR Names (`r16w`–`r31w`, `r16b`–`r31b`)` | 2104 | 1.6 |
-| `### TC-251 / ADR-0189: The `bt` Family Has No EVEX/NF Form (Leftover Closed)` | 2129 | 1.2 |
-| `### TC-253 / ADR-0190: Closing the Conflict Diagnostic for `{rex2}` with `{vex}`/`{evex}`/`{nf}`` | 2148 | 1.7 |
-| `### TC-254 / ADR-0191: k-Destination Forms of `vcmpeq_oq*` (Acceptance Gap Closed)` | 2172 | 1.5 |
-| `### TC-255 / ADR-0192: Scalar `vgetexpss`/`vgetexpsd` Changed to Three-Operand NDS` | 2195 | 1.5 |
-| `### TC-256 / ADR-0193: Scalar `vreduce*`/`vrndscale*` Changed to Three-Operand NDS` | 2219 | 1.4 |
-| `### TC-257 / ADR-0194: EVEX 128/256-bit Forms of VPCLMULQDQ` | 2241 | 1.4 |
-| `### TC-259 / ADR-0196: map4 SCC for the APX Conditional Family `ccmp`/`ctest`` | 2263 | 1.9 |
-| `### TC-280 / ADR-0197: AMD FMA4 Unsuffixed Names (VEX `/is4` Four-Operand)` | 2293 | 2.0 |
-| `## 2026-12-03: APX REX2 Immediate and FP16/4FMAPS/AMX Coverage (TC-276 / ADR-0201)` | 2323 | 2.1 |
-| `## 2026-12-03: Scope Decision for System/Virtualization/Vendor Extensions (TC-277 / ADR-0202)` | 2354 | 1.7 |
-| `## 2026-12-10: Explicit Operand Size for `push imm` (TC-302 / ADR-0214)` | 2381 | 1.7 |
+| `### 2026-11-18: Three Width-Follows-Mode Places in `bits 32` (TC-025 / ADR-0024 §8, S5b)` | 619 | 2.6 |
+| `### 2026-11-18: Control/Debug/Test Registers (TC-022 / ADR-0022)` | 644 | 3.5 |
+| `### 2026-11-18: 386-New Instructions (TC-021 / ADR-0021)` | 670 | 3.1 |
+| `### 2026-11-18: 32-bit Operand Size (TC-020 / ADR-0020)` | 705 | 6.5 |
+| `### 2026-11-18: `enter`'s Dual-Immediate Form (TC-019 / ADR-0019)` | 772 | 2.0 |
+| `### 2026-11-18: Operand-Width Semantics of `8C`/`8E` (TC-018 / ADR-0018)` | 798 | 2.2 |
+| `### 2026-11-18: `moffs` Accepts Symbolic Offsets (TC-016 / ADR-0016)` | 828 | 1.5 |
+| `### 2026-11-18: `fs`/`gs` and Register-Level CPU Tiers (TC-017 / ADR-0017)` | 841 | 2.1 |
+| `### 2026-11-18: `FIXED.n64` Non-64-bit Restriction (TC-014 / BUG-014)` | 859 | 2.3 |
+| `### 2026-11-18: Upfront `0F` Gating and Long Conditional-Branch Expansion (TC-010 / ADR-0012 D2/D3)` | 879 | 3.4 |
+| `### 2026-11-18: G3 8086 Short Encodings and Aliases (TC-009 / ADR-0012)` | 897 | 4.0 |
+| `### 2026-11-18: Bare Memory for `push`/`pop` under `bits 16` (TC-007 / BUG-013)` | 919 | 1.9 |
+| `### 2026-11-18: G2 Wrap-Up for 16-bit Near-Indirect `jmp`/`call` (TC-006)` | 938 | 2.2 |
+| `### 2026-11-18: G2 Segment Overrides and Far Pointers (TC-002 / ADR-0009)` | 959 | 4.0 |
+| `### 2026-11-18: G5 Filling in Missing 8086 Mnemonics and Aliases (TC-005)` | 985 | 2.0 |
+| `### 2026-11-18: G5 `i80186` Capability Tier and 186-Only Form Gating (TC-003)` | 1000 | 2.3 |
+| `### 2026-11-18: G5 Implicit-1 Forms (`n1` Suffix + `D0`/`D1`, TC-004)` | 1019 | 2.2 |
+| `### 2026-11-18: G1 16-bit Mode (`bits 16`) and 8086 Base Instructions` | 1038 | 3.0 |
+| `### 2026-11-18: E Hand-Written Encoder Migration Assessment (Conclusion: Defer All Three Classes)` | 1063 | 7.2 |
+| `### 2026-11-17: D6 MMX (New Register Class `mm`, Implemented After Assessment)` | 1114 | 4.0 |
+| `### 2026-11-17: D5 SSE4a (New `+ib2` Dual Immediate)` | 1132 | 3.2 |
+| `### 2026-11-17: D4 BMI2 (New `NDS3` Role)` | 1150 | 3.0 |
+| `### 2026-11-17: D3 AES-NI and VAES (Combined Capability Keys, DAG Closure)` | 1164 | 3.9 |
+| `### 2026-11-17: D2 F16C Half-to-Single Precision Conversion (VEX + EVEX)` | 1183 | 4.3 |
+| `### 2026-11-16: D1 FMA3 VEX and EVEX Forms (P8 follow-up, first D slice)` | 1199 | 4.6 |
+| `### 2026-11-16: B5 EVEX Forms of Scalar Conversions (P8 follow-up, sixth slice)` | 1219 | 3.1 |
+| `### 2026-11-15: B5 EVEX Forms of Scalar Compares `vcomis*`/`vucomis*` (P8 follow-up)` | 1235 | 2.4 |
+| `### 2026-11-16: B5 k-Destination Compare Forms (P8 follow-up, seventh slice)` | 1248 | 3.3 |
+| `### 2026-11-15: B5 `vpmovsx/zx` Half-Width Source Extending Moves (P8 follow-up)` | 1263 | 2.9 |
+| `### 2026-11-15: B5 Shuffle/Unpack EVEX Forms and dword Variable Shifts (P8 follow-up)` | 1277 | 2.9 |
+| `### 2026-11-15: B5 Packed-Integer EVEX Forms (P8 follow-up)` | 1293 | 2.4 |
+| `### 2026-11-15: B5 EVEX Forms of Data Movement and Broadcast (P8 follow-up)` | 1307 | 2.5 |
+| `### 2026-11-15: B4 Embedded Rounding/SAE, ER Family, PF Family, Scalar Range (P8)` | 1322 | 3.6 |
+| `### 2026-11-15: C3 Gather/Scatter (VSIB, P8)` | 1337 | 2.8 |
+| `### 2026-11-15: B2.5 Lower-Half DQ Family and vfpclass Broadcast (P8)` | 1352 | 1.9 |
+| `### 2026-11-15: B2.5 Half-Width Narrowing Conversions + Broadcast Count in Matching (P8)` | 1365 | 2.8 |
+| `### 2026-11-15: B3 AVX-512VL Gating (P8)` | 1376 | 2.0 |
+| `### 2026-11-11: B2.1–B2.4 AVX-512BW/DQ Data Batches (P8)` | 1388 | 2.7 |
+| `### 2026-11-11: B1.7 Mask↔Vector Moves (P8)` | 1399 | 1.8 |
+| `### 2026-11-11: C1 Mask Register Instructions (P8)` | 1409 | 1.9 |
+| `### 2026-11-11: C2 Tuple/Memory-Destination Type Words + B1.1/B1.4 (P8)` | 1418 | 2.6 |
+| `### 2026-11-10: B1.5/B1.6 AVX-512 Arithmetic Extensions and CD Count/Conflict Detection (P8)` | 1428 | 1.4 |
+| `### 2026-11-10: B1.3 AVX-512 Ternary Logic and Shuffles (P8)` | 1434 | 1.6 |
+| `### 2026-11-10: B1.2 AVX-512 Shifts and Rotates (P8)` | 1441 | 1.0 |
+| `### 2026-11-10: D9 `insns.dat` Header Guide to "Scope of Changes for New Instructions"` | 1447 | 0.8 |
+| `### 2026-11-10: C8 Fourth Batch (Scalar EVEX and Embedded Rounding/SAE)` | 1453 | 1.2 |
+| `### 2026-11-10: C8 Third Batch (Broadcast `{1toN}`, W1 Fix)` | 1460 | 1.3 |
+| `### 2026-11-10: C8 Second Batch (Mask Destinations, Conversions, TFV Tuple)` | 1467 | 1.8 |
+| `### 2026-11-10: C8 First Batch of EVEX/AVX-512` | 1476 | 2.5 |
+| `### 2026-11-10: C7 Short-Immediate Forms + Range Fallback + `strict`` | 1491 | 1.7 |
+| `### 2026-11-10: B5 Type-Word Semantics Table-Driven + B6 Group-Macro Expansion` | 1501 | 2.3 |
+| `### 2026-11-10: Review-Found Fixes + Regression Test Reinforcement` | 1508 | 1.9 |
+| `### 2026-11-10: A1–A4` | 1521 | 2.1 |
+| `### 2026-11-30: AVX-512 FP16 Leftover Non-Conversions (TC-197 / ADR-0140)` | 1531 | 1.5 |
+| `### 2026-11-30: HINT_NOP Reserved NOP Family (TC-198 / ADR-0141)` | 1540 | 1.2 |
+| `### 2026-11-30: XSAVE64 and MOVRS/PREFETCH Memory-Access Mini-Family (TC-199 / ADR-0142)` | 1546 | 1.6 |
+| `### 2026-12-01: NASM `{vex}` Statement Prefix (TC-200 / ADR-0143)` | 1555 | 1.4 |
+| `## 2026-12-01: AVX-VNNI VEX Family (TC-201 / ADR-0144)` | 1562 | 1.4 |
+| `## 2026-12-01: Zero-Extending Partial Vector Copies (TC-202 / ADR-0145)` | 1569 | 1.5 |
+| `## 2026-12-01: AVX-512 FP16 Leftover Non-Conversions, Second Batch (TC-203 / ADR-0146)` | 1576 | 2.1 |
+| `## 2026-12-01: HINT_NOP First Half (TC-206 / ADR-0149)` | 1585 | 1.3 |
+| `## 2026-12-01: Masked VMOVW Load (TC-207 / ADR-0150)` | 1591 | 0.9 |
+| `## 2026-12-01: x87 Zero-Operand Implicit Forms (TC-208 / ADR-0151)` | 1598 | 1.4 |
+| `## 2026-12-01: XOP Encoding Kind Foundation and TBM/LWP (TC-210 / ADR-0153)` | 1606 | 2.6 |
+| `## 2026-12-01: XOP Compare Family (TC-213 / ADR-0155)` | 1615 | 1.8 |
+| `## 2026-12-01: XOP /is4 Four-Operand Family (TC-214 / ADR-0156)` | 1624 | 2.6 |
+| `## 2026-12-01: XOP Vector Family (TC-212 / ADR-0154)` | 1633 | 2.2 |
+| `## 2026-12-01: HINT_NOP Wrap-Up (TC-209 / ADR-0152)` | 1643 | 1.2 |
+| `## 2026-12-01: TBM `bextr` Immediate Form (TC-215 / ADR-0157)` | 1650 | 2.4 |
+| `## 2026-12-01: Intel Key Locker (TC-216 / ADR-0158)` | 1659 | 2.5 |
+| `## 2026-12-01: Intel AMX (TC-217 / ADR-0159)` | 1669 | 2.4 |
+| `## 2026-12-01: Intel AMX-COMPLEX and AMX-TF32 (TC-218 / ADR-0160)` | 1679 | 1.5 |
+| `## 2026-12-01: Intel AMX-AVX512 (TC-219 / ADR-0161)` | 1686 | 1.6 |
+| `## 2026-12-01: SHA512 / SM3 / SM4 (TC-225 / ADR-0165)` | 1695 | 1.9 |
+| `## 2026-12-01: Intel RAO-INT (TC-226 / ADR-0166)` | 1704 | 1.5 |
+| `## 2026-12-01: NASM Aliases and `movsxd r32` (TC-227 / ADR-0167)` | 1712 | 1.7 |
+| `## 2026-12-01: Three Future ISA Items: MSR Access and Bit Reverse (TC-229 / ADR-0169)` | 1719 | 1.7 |
+| `## 2026-12-02: Four APX EVEX map4 Forms (TC-230 / ADR-0170)` | 1727 | 1.6 |
+| `## 2026-12-02: Two APX REX2 Forms (TC-231 / ADR-0171)` | 1734 | 1.8 |
+| `## 2026-12-02: APX EGPR R16–R31 (TC-232 / ADR-0172)` | 1741 | 2.5 |
+| `## 2026-12-02: r16 Destination Forms of `movsx` / `movzx` (TC-233 / ADR-0173)` | 1750 | 2.8 |
+| `## 2026-12-02: EVEX Forms of APX Integer `add` and `{evex}`/`{nf}` (TC-235 / ADR-0174)` | 1791 | 3.4 |
+| `## 2026-12-02: APX Three-Operand ND and `NOOPT` (TC-236 / ADR-0175)` | 1839 | 2.6 |
+| `## 2026-12-02: Automatic REX2 and EGPR Selection (TC-239 / ADR-0177)` | 1876 | 2.8 |
+| `## 2026-12-02: EVEX and REX2 Expansion for the Remaining APX arith Members (TC-240 / ADR-0178)` | 1916 | 1.5 |
+| `## 2026-12-02: APX Unary and Shift EVEX Forms (TC-241 / ADR-0179)` | 1932 | 1.6 |
+| `## 2026-12-02: REX2 Expansion for APX `mov`/`jmp`/`call` (TC-242 / ADR-0180)` | 1949 | 1.6 |
+| `## 2026-12-02: REX2 Expansion for Legacy `push`/`pop` (TC-243 / ADR-0181)` | 1970 | 1.1 |
+| `## 2026-12-02: REX2 M0=1 0F Map and Same-Family Expansion (TC-244 / ADR-0182)` | 1986 | 1.5 |
+| `## 2026-12-02: REX2 Expansion for Legacy Unary and Shift Forms (TC-245 / ADR-0183)` | 2006 | 1.4 |
+| `## 2026-12-02: EGPR Memory Bases/Indices and Push Immediates (TC-246 / ADR-0184)` | 2024 | 2.1 |
+| `## 2026-12-02: REX2 Expansion for `lea` and the `shld`/`shrd`/`bt` Families (TC-247 / ADR-0185)` | 2045 | 1.4 |
+| `## 2026-12-02: REX2 for Segment-Register Push/Pop (TC-248 / ADR-0186)` | 2063 | 17.3 |
+| `### TC-249 / ADR-0187: 32-bit EGPR Addresses (`r16d`–`r31d` and `0x67`)` | 2083 | 1.6 |
+| `### TC-250 / ADR-0188: 8/16-bit EGPR Names (`r16w`–`r31w`, `r16b`–`r31b`)` | 2106 | 1.6 |
+| `### TC-251 / ADR-0189: The `bt` Family Has No EVEX/NF Form (Leftover Closed)` | 2131 | 1.2 |
+| `### TC-253 / ADR-0190: Closing the Conflict Diagnostic for `{rex2}` with `{vex}`/`{evex}`/`{nf}`` | 2150 | 1.7 |
+| `### TC-254 / ADR-0191: k-Destination Forms of `vcmpeq_oq*` (Acceptance Gap Closed)` | 2174 | 1.5 |
+| `### TC-255 / ADR-0192: Scalar `vgetexpss`/`vgetexpsd` Changed to Three-Operand NDS` | 2197 | 1.5 |
+| `### TC-256 / ADR-0193: Scalar `vreduce*`/`vrndscale*` Changed to Three-Operand NDS` | 2221 | 1.4 |
+| `### TC-257 / ADR-0194: EVEX 128/256-bit Forms of VPCLMULQDQ` | 2243 | 1.4 |
+| `### TC-259 / ADR-0196: map4 SCC for the APX Conditional Family `ccmp`/`ctest`` | 2265 | 1.9 |
+| `### TC-280 / ADR-0197: AMD FMA4 Unsuffixed Names (VEX `/is4` Four-Operand)` | 2295 | 2.0 |
+| `## 2026-12-03: APX REX2 Immediate and FP16/4FMAPS/AMX Coverage (TC-276 / ADR-0201)` | 2325 | 2.1 |
+| `## 2026-12-03: Scope Decision for System/Virtualization/Vendor Extensions (TC-277 / ADR-0202)` | 2356 | 1.7 |
+| `## 2026-12-10: Explicit Operand Size for `push imm` (TC-302 / ADR-0214)` | 2383 | 1.7 |
 
 ### `docs/design-disassembler.md` — 56 KB / 561 lines
 
@@ -251,7 +252,7 @@ To look up by change type see §1; to locate by section see §2.
 | `## 9. Exits` | 545 | 0.7 |
 | `## 10. Acceptance` | 554 | 1.4 |
 
-### `docs/design-object-files.md` — 41 KB / 400 lines
+### `docs/design-object-files.md` — 44 KB / 410 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
@@ -266,24 +267,25 @@ To look up by change type see §1; to locate by section see §2.
 | `## 9. 32-bit object files (elf32 / win32 / macho32)` | 293 | 6.0 |
 | `## 10. OMF (16/32-bit, omf, ADR-0223 / ADR-0224)` | 380 | 7.5 |
 | `## 11. Open items` | 397 | 0.1 |
+| `## 12. Reflect metadata sections (`.tatum.symtab` / `.tatum.strtab`, ADR-0251 / TC-402)` | 401 | 3.0 |
 
-### `docs/syntax-v0.1.md` — 238 KB / 1091 lines
+### `docs/syntax-v0.1.md` — 251 KB / 1129 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Design Goals` | 22 | 0.4 |
-| `## 2. Lexing` | 29 | 20.9 |
-| `## 3. Statements and Blocks` | 271 | 0.8 |
-| `## 4. Definitions` | 279 | 7.9 |
-| `## 5. Control Flow` | 434 | 2.0 |
-| `## 6. Name Resolution and Hygiene` | 491 | 1.2 |
-| `## 7. Recursion and Limits` | 508 | 0.6 |
-| `## 8. Execution and Output` | 522 | 4.3 |
-| `## 9. Assembly Statements and Symbol Resolution` | 557 | 197.4 |
-| `## 10. Differences from the Current Implementation` | 1073 | 0.8 |
-| `## 11. Open Questions` | 1088 | 0.6 |
+| `## 2. Lexing` | 29 | 21.3 |
+| `## 3. Statements and Blocks` | 275 | 1.5 |
+| `## 4. Definitions` | 284 | 14.3 |
+| `## 5. Control Flow` | 464 | 2.0 |
+| `## 6. Name Resolution and Hygiene` | 521 | 1.2 |
+| `## 7. Recursion and Limits` | 538 | 0.6 |
+| `## 8. Execution and Output` | 552 | 4.6 |
+| `## 9. Assembly Statements and Symbol Resolution` | 587 | 201.8 |
+| `## 10. Differences from the Current Implementation` | 1110 | 1.0 |
+| `## 11. Open Questions` | 1126 | 0.8 |
 
-### `docs/macro-system.md` — 69 KB / 1057 lines
+### `docs/macro-system.md` — 69 KB / 1063 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
@@ -296,29 +298,29 @@ To look up by change type see §1; to locate by section see §2.
 | `## 7. Diagnostics and Error Handling` | 574 | 0.5 |
 | `## 8. Constants and Limits` | 581 | 0.6 |
 | `## 9. Known Limitations` | 592 | 0.6 |
-| `## 10. New-Language Design Record (`exp/modern-macro` draft)` | 599 | 18.8 |
+| `## 10. New-Language Design Record (`exp/modern-macro` draft)` | 599 | 19.3 |
 
-### `docs/keywords.md` — 68 KB / 882 lines
+### `docs/keywords.md` — 70 KB / 884 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Lexical Rules` | 16 | 5.3 |
-| `## 2. Expressions` | 87 | 1.2 |
-| `## 3. Single-Line Macro Directives` | 116 | 16.3 |
-| `## 4. Multi-Line Macros and Loops` | 418 | 10.4 |
-| `## 5. File Inclusion` | 582 | 2.0 |
-| `## 6. Conditional Directives` | 624 | 5.3 |
-| `## 7. Command Line` | 683 | 22.8 |
-| `## 8. Output Rules` | 855 | 2.4 |
-| `## 9. Recursion Protection` | 865 | 0.6 |
-| `## 10. Current Limitations (M6)` | 871 | 1.2 |
+| `## 2. Expressions` | 87 | 2.3 |
+| `## 3. Single-Line Macro Directives` | 118 | 16.3 |
+| `## 4. Multi-Line Macros and Loops` | 420 | 10.4 |
+| `## 5. File Inclusion` | 584 | 2.0 |
+| `## 6. Conditional Directives` | 626 | 5.3 |
+| `## 7. Command Line` | 685 | 23.0 |
+| `## 8. Output Rules` | 857 | 2.4 |
+| `## 9. Recursion Protection` | 867 | 0.6 |
+| `## 10. Current Limitations (M6)` | 873 | 1.2 |
 
 ### `docs/testing.md` — 51 KB / 634 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Goals and scope` | 17 | 0.6 |
-| `## 1.1 Change classification and verification matrix` | 33 | 4.2 |
+| `## 1.1 Change classification and verification matrix` | 33 | 4.3 |
 | `## 2. Test directory organization` | 64 | 5.3 |
 | `## 3. Unit tests` | 157 | 16.1 |
 | `## 4. Golden tests` | 198 | 18.4 |
@@ -352,22 +354,29 @@ To look up by change type see §1; to locate by section see §2.
 | `## 4. Diagnostics and exit codes` | 54 | 1.3 |
 | `## 5. Boundary with the downstream assembler` | 63 | 0.6 |
 
-### `docs/plan/roadmap.md` — 94 KB / 1062 lines
+### `docs/plan/roadmap.md` — 113 KB / 1179 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Phase Overview` | 24 | 1.4 |
-| `## 2. Completed Phase (P8)` | 39 | 9.2 |
-| `## 3. Task Group A: Documentation and Data Consistency Close-out (Complete)` | 149 | 0.7 |
-| `## 4. Task Group B: AVX-512 Pure-Data Batches` | 161 | 9.6 |
-| `## 5. Task Group C: New Encoding Capabilities (Layer ②/③ changes)` | 295 | 3.9 |
-| `## 6. Task Group D: VEX-Era Gaps (D1–D6 all complete)` | 357 | 9.9 |
-| `## 7. Task Group E: Hand-Written Encoder Migration Assessment (Complete, 2026-11-18)` | 484 | 1.9 |
-| `## 8. Task Group G: 16-Bit Mode and 8086 Support (G1, G2, G3, G5, G6 complete)` | 504 | 3.0 |
-| `## 9. Task Group H: Development Tool Output (H1 complete)` | 523 | 1.6 |
-| `## 10. Task Group F: Performance Improvements (Complete)` | 544 | 0.8 |
-| `## 11. Common Execution Rules per Batch` | 556 | 1.2 |
-| `## 12. Outlook for Later Phases and Phases in Progress` | 574 | 50.0 |
+| `## 1. Phase Overview` | 24 | 3.3 |
+| `## 2. Completed Phase (P8)` | 46 | 9.2 |
+| `## 3. Task Group A: Documentation and Data Consistency Close-out (Complete)` | 157 | 0.7 |
+| `## 4. Task Group B: AVX-512 Pure-Data Batches` | 169 | 9.6 |
+| `## 5. Task Group C: New Encoding Capabilities (Layer ②/③ changes)` | 304 | 3.9 |
+| `## 6. Task Group D: VEX-Era Gaps (D1–D6 all complete)` | 366 | 9.9 |
+| `## 7. Task Group E: Hand-Written Encoder Migration Assessment (Complete, 2026-11-18)` | 494 | 1.9 |
+| `## 8. Task Group G: 16-Bit Mode and 8086 Support (G1, G2, G3, G5, G6 complete)` | 514 | 3.0 |
+| `## 9. Task Group H: Development Tool Output (H1 complete)` | 533 | 1.6 |
+| `## 10. Task Group F: Performance Improvements (Complete)` | 554 | 0.8 |
+| `## 11. Common Execution Rules per Batch` | 566 | 1.2 |
+| `## 12. Outlook for Later Phases and Phases in Progress` | 585 | 50.9 |
+| `## 13. Phase P23: `matum` Full-Chain Self-Hosting Support (M1–M4)` | 1084 | 1.7 |
+| `## 14. Phase P24: `matum` Advanced Self-Hosting & Multi-Module Support (M5–M8)` | 1097 | 2.0 |
+| `## 15. Phase P25: `matum` Self-Hosting Hardening & MASM/Win64 Gap Closure (M1–M3)` | 1110 | 1.9 |
+| `## 16. Phase P26: Bare-Metal ELF Kernel Linking (M1–M2)` | 1122 | 1.2 |
+| `## 17. Phase P27: Modern `lang` Frontend Completion (M1a–M5)` | 1133 | 4.1 |
+| `## 18. Phase P28: OS Kernel & User-Mode Shell Toolchain Enablement (M1–M5)` | 1150 | 2.8 |
+| `## 19. Phase P29: OS Kernel & Ring-3 Shell Joint Delivery — Tatum-Side Support & Coordination (M1–M3)` | 1165 | 2.1 |
 
 ### `docs/plan/risks.md` — 7 KB / 70 lines
 
@@ -378,25 +387,25 @@ To look up by change type see §1; to locate by section see §2.
 | `## 3. Review Rules` | 52 | 0.6 |
 | `## 4. Closed` | 64 | 0.4 |
 
-### `docs/requirements.md` — 53 KB / 205 lines
+### `docs/requirements.md` — 54 KB / 212 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Numbering and granularity` | 19 | 0.4 |
-| `## 2. Status definitions` | 27 | 0.4 |
-| `## 3. Roles and scenarios` | 36 | 0.4 |
-| `## 4. Functional requirements` | 44 | 48.8 |
-| `## 5. Non-functional requirements` | 185 | 1.8 |
-| `## 6. Maintenance rules` | 198 | 0.6 |
+| `## 1. Numbering and granularity` | 19 | 1.0 |
+| `## 2. Status definitions` | 31 | 0.5 |
+| `## 3. Roles and scenarios` | 43 | 0.4 |
+| `## 4. Functional requirements` | 51 | 48.8 |
+| `## 5. Non-functional requirements` | 192 | 1.8 |
+| `## 6. Maintenance rules` | 205 | 0.6 |
 
-### `docs/traceability.md` — 53 KB / 161 lines
+### `docs/traceability.md` — 53 KB / 163 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Functional requirements matrix` | 34 | 36.6 |
-| `## 2. Non-functional requirements matrix` | 132 | 1.4 |
-| `## 3. Coverage gaps` | 145 | 0.4 |
-| `## 4. Maintenance rules` | 153 | 0.7 |
+| `## 1. Functional requirements matrix` | 35 | 36.6 |
+| `## 2. Non-functional requirements matrix` | 134 | 1.4 |
+| `## 3. Coverage gaps` | 147 | 0.4 |
+| `## 4. Maintenance rules` | 155 | 0.7 |
 
 ### `docs/security-privacy.md` — 20 KB / 174 lines
 

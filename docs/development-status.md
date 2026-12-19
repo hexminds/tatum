@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.289
+version: 2.290
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -62,7 +62,7 @@ source_of_truth: true
 
 ## Status Highlights (basis for planning)
 
-- **Instruction data**: `tools/insns.dat` 4945 lines / 4243 forms / 1873 mnemonics; `cpus.dat` has 115
+- **Instruction data**: `tools/insns.dat` 4947 lines / 4243 forms / 1873 mnemonics; `cpus.dat` has 115
   `[isa]` keys with a 128-bit capability mask (two words, 128-key ceiling, append-only at the end).
   Only `x87` and `avx512vl` still lack a `feat` data row. **Coverage gaps must be checked against both
   the data table and the hand-written dispatch table**: `insn_db_lookup()` consults the table before
@@ -140,25 +140,25 @@ source_of_truth: true
 | Test-environment dependencies | **Linux (Ubuntu 26.04.1 / GCC 15.2.0, measured 2026-12-05)**: Debug/Release full builds have zero errors and CTest is **288/288** in each; 9 NASM/iced cross-checks previously SKIPped for missing dependencies and all Passed once the NASM path/source and iced-x86 were supplied; `lexer_dfa_diff` SKIPs 77 because the user's PATH has no Node (Passed with Node), while `unit_python` / `insn_tables_gen` all Passed. **Windows**: Node v22.23.4 is installed and `lexer_dfa_diff` / `nasm_diff_8086` / `iced_check_8086` all recently **Passed** (SKIP 77 is only the no-Node fallback and did not trigger here); `lexer_diff/corpus.json` containing no `\r` is the intended contract of `diff_lexer_dfa.py` (LF enforced by `.gitattributes`, CRLF normalized before comparison), not a gap. The website demo's 10 interactive examples are now auto-regressed by the CTest `web_demo_smoke` (SKIP 77 when Node < 22 or no browser), so there are no genuine manual items left | Fully automated (SKIP 77 when dependencies are missing) |
 | File hygiene | On 2026-12-03, trailing newlines were added to 12 tracked text files (the 4 trailing spaces at the end of `script.js` were stripped as well); 3 are intentionally left alone: `tests/fuzz/corpus/disasm-evex.bin` (binary corpus governed by a byte contract), `docs/adr/0159-amx.md`, and `.ai/sessions/archive/2026-11/SESSION-20261121-02.md` (frozen history; adding a newline would trigger a meaningless version bump). Other clones still on CRLF just need one fresh checkout | Closed |
 
-## Key Numbers (2026-12-17, all values measured by command)
+## Key Numbers (2026-12-19, all values measured by command)
 
 | Metric | Value |
 | --- | --- |
-| `insns.dat` | 4945 lines; 4243 forms; 1873 mnemonics; 115 capability keys |
+| `insns.dat` | 4947 lines; 4243 forms; 1873 mnemonics; 115 capability keys |
 | Operand type words / encoding specs | 101 / 13 kinds (VEX, EVEX, SSE, FIXED, X87, GPR, BR, FAR, MOFFS, ENTER, 3DNOW, XOP, REX2) |
 | CTest | **311** registered; Debug/Release full `ctest` 311/311 (0 failed, `web_demo_smoke` passes under `-j 8`, TC-399); `elf32_e2e` and `macho64_e2e` SKIP as 77 on Windows; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
 | Executables | 4: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar` |
-| Unit tests | 31: `test_lang_asm` **14972**, `test_lang_disasm` **11193**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 330, `test_lang_parser` 322, `test_directives` 1564, `test_lang_exec` **385**, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 3, `test_exec` 164, `test_link_coff` 43, `test_link_merge` 19, `test_link_pe` 155, `test_link_elf` **208**, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` **159**, and others (per-item definitions in `testing.md`) |
-| Python black box | `tatum` **487** cases, `tatum-dbg` 70 cases |
-| Diagnostic error codes | **587**; coverage **1603/1603 (100%)**, a hard gate; `error` cannot be suppressed |
-| Controlled docs / ID references / ADRs | 328 / 6749 / 248 (plus 1 template and 6 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
-| Requirements / risks | 103 FR + 8 NFR (all have rows in `traceability.md`); 9 RISK (7 active, 2 mitigated) |
+| Unit tests | 32: `test_lang_asm` **15075**, `test_lang_disasm` **11193**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 330, `test_lang_parser` 419, `test_directives` 1572, `test_lang_exec` **385**, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 3, `test_exec` 164, `test_link_coff` 43, `test_link_merge` 43, `test_link_pe` 177, `test_link_elf` **208**, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` **159**, and others (per-item definitions in `testing.md`) |
+| Python black box | `tatum` **492** cases, `tatum-dbg` 70 cases |
+| Diagnostic error codes | **593**; coverage **1617/1617 (100%)**, a hard gate; `error` cannot be suppressed |
+| Controlled docs / ID references / ADRs | 329 / 6865 / 251 (plus 1 template and 6 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
+| Requirements / risks | 105 FR + 8 NFR (all have rows in `traceability.md`); 10 RISK (7 active, 3 mitigated) |
 | Lexer differential corpus | 107 cases (`tests/lexer_diff/corpus.json`) |
 | Memory safety | ASan 3000 rounds with zero findings (`assemble=1970 disasm=1030`); UBSan trap and line-attribution modes never triggered; libFuzzer 20,000 rounds all green; no leak detection (Windows ASan has no LSan) |
 | Memory stress | Floor 9.7 MB; source text ×19; 9.9 MB within the `%rep` ceiling; disassembly ×2 |
-| Disassembler throughput | `roundtrip` 4.7 MB/s, `known-repeat` 7.2, `random` 3.4, `prefix-dense` 13.1 (median of 5 Release runs; baselines only, no targets) |
-| `AGENTS.md` size | 174 lines / 12.9 KB (contract form in ADR-0008; `tools/check_context_budget.py` ceiling is 16 KB) |
-| Source formatting | `.clang-format` (LLVM + 4 spaces, `ColumnLimit: 100`, `Attach`) and `.clang-tidy` are tracked; `tools/format.py` manages **136** files, excluding 7 generated/verbatim headers; the first full sweep (2026-12-13) rewrote 122 files (7,281+/9,827−, net −2,546 lines) and CTest stayed 309/309; clang-format pinned at **23.1.4** |
+| Disassembler throughput | `roundtrip` 11.3 MB/s, `known-repeat` 21.4, `random` 8.5, `prefix-dense` 123.1 (median of 5 Release runs; baselines only, no targets) |
+| `AGENTS.md` size | 184 lines / 15.9 KB (contract form in ADR-0008; `tools/check_context_budget.py` ceiling is 16 KB) |
+| Source formatting | `.clang-format` (LLVM + 4 spaces, `ColumnLimit: 100`, `Attach`) and `.clang-tidy` are tracked; `tools/format.py` manages **137** files, excluding 7 generated/verbatim headers; the first full sweep (2026-12-13) rewrote 122 files (7,281+/9,827−, net −2,546 lines) and CTest stayed 309/309; clang-format pinned at **23.1.4** |
 
 ## Build and Test Commands
 

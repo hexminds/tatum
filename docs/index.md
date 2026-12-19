@@ -1,10 +1,10 @@
 ---
 title: Tatum Documentation Index
 doc_id: INDEX
-version: 0.57
+version: 0.58
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-19
 category: overview
 source_of_truth: true
 ---
@@ -29,7 +29,7 @@ Reader/contributor role abbreviations: **OWNER** = project owner; **A** = AI Age
 | [`index.md`](./index.md) | This file: document map, reading order, status definitions, frontmatter conventions, maintenance rules | Accepted | **Yes (map)** |
 | [`charter.md`](./charter.md) | Vision, what we do, Non-goals, principles, invariants INV-01–08, success metrics, security-boundary summary | Accepted | **Yes (scope and invariants)** |
 | [`glossary.md`](./glossary.md) | Unique term definitions and prohibited usages | Accepted | **Yes (terms)** |
-| [`requirements.md`](./requirements.md) | 104 FR + 8 NFR, numbering and granularity rules, status definitions | Accepted | **Yes (requirement numbering)** |
+| [`requirements.md`](./requirements.md) | 105 FR + 8 NFR, numbering and granularity rules, status definitions | Accepted | **Yes (requirement numbering)** |
 | [`technology-selection.md`](./technology-selection.md) | Build/language selection, tool scripts, external cross-check tools, dependency list, deferred items | Accepted | **Yes (selection conclusions)** |
 | [`high-level-design.md`](./high-level-design.md) | Module layout, token model, expansion engine, storage, public API and diagnostics | Accepted | **Yes (architecture)** |
 | Low-level design (11 parts) | [`language-specification.md`](./language-specification.md), [`syntax-v0.1.md`](./syntax-v0.1.md), [`keywords.md`](./keywords.md), [`macro-system.md`](./macro-system.md), [`design-insn-tables.md`](./design-insn-tables.md), [`design-object-files.md`](./design-object-files.md), [`design-linker.md`](./design-linker.md), [`design-assembler-passes.md`](./design-assembler-passes.md), [`design-text-pool.md`](./design-text-pool.md), [`design-disassembler.md`](./design-disassembler.md), [`design-execution-engine.md`](./design-execution-engine.md) | Low-level design: translation unit and output contract, language behavior, keywords, macro semantics, instruction tables, object files, pass structure and relaxation reuse, text ownership, disassembly, offline execution engine (split by topic, not merged into a single file) | Accepted / Draft (see each file) | **Yes (per-topic contracts, except Draft)** |
