@@ -586,6 +586,58 @@ static void run_tests(void) {
     }
     lang_module_free(&m);
 
+    /* TC-400 / ADR-0250 D1: Tier A names are recognized at parse time.
+     * Raw-operand builtins capture the token slice like ADR-0243 predicates;
+     * has_isa keeps its string argument as a normal expression argument. */
+    m = parse_ok("#const a = op_size(rax)\n"
+                 "#const b = reg_class(xmm0)\n"
+                 "#const c = reg_id(rax)\n"
+                 "#const d = is_label(foo)\n"
+                 "#const e = has_isa(\"avx2\")\n"
+                 "#const f = __FILE__\n");
+    CHECK(m.n == 6);
+    if (m.n == 6) {
+        const LangExpr *e0 = m.v[0]->u.binding.value;
+        const LangExpr *e1 = m.v[1]->u.binding.value;
+        const LangExpr *e2 = m.v[2]->u.binding.value;
+        const LangExpr *e3 = m.v[3]->u.binding.value;
+        const LangExpr *e4 = m.v[4]->u.binding.value;
+        const LangExpr *e5 = m.v[5]->u.binding.value;
+
+        CHECK(e0->kind == LANG_EXPR_CALL);
+        CHECK_STR(e0->u.call.name, "op_size");
+        CHECK(e0->u.call.n_args == 0 && e0->u.call.n_raw == 1);
+        if (e0->u.call.n_raw == 1) {
+            CHECK_STR(e0->u.call.raw[0].text, "rax");
+        }
+
+        CHECK(e1->kind == LANG_EXPR_CALL);
+        CHECK_STR(e1->u.call.name, "reg_class");
+        CHECK(e1->u.call.n_args == 0 && e1->u.call.n_raw == 1);
+
+        CHECK(e2->kind == LANG_EXPR_CALL);
+        CHECK_STR(e2->u.call.name, "reg_id");
+        CHECK(e2->u.call.n_args == 0 && e2->u.call.n_raw == 1);
+
+        CHECK(e3->kind == LANG_EXPR_CALL);
+        CHECK_STR(e3->u.call.name, "is_label");
+        CHECK(e3->u.call.n_args == 0 && e3->u.call.n_raw == 1);
+
+        CHECK(e4->kind == LANG_EXPR_CALL);
+        CHECK_STR(e4->u.call.name, "has_isa");
+        CHECK(e4->u.call.n_args == 1);
+        if (e4->u.call.n_args == 1) {
+            CHECK(e4->u.call.args[0]->kind == LANG_EXPR_STRING);
+            CHECK_STR(e4->u.call.args[0]->u.text, "\"avx2\"");
+        }
+
+        /* @-prefixed constants are identifiers at parse time; the executor
+         * assigns their values in ADR-0250 Tier A. */
+        CHECK(e5->kind == LANG_EXPR_IDENT);
+        CHECK_STR(e5->u.text, "__FILE__");
+    }
+    lang_module_free(&m);
+
     lang_pool_free(g_pool);
     g_pool = NULL;
 }

@@ -382,6 +382,48 @@ bool lang_is_segment_register(const char *name) {
     return r != NULL && r->sreg;
 }
 
+/* ADR-0250 D1: register metadata for Tier A introspection. One read-only
+ * table (REGS via reg_lookup); no new name list. Class numbering is fixed by
+ * ADR-0250 §D1 and must not be reordered. */
+int lang_reg_width(const char *name) {
+    const RegDef *r = name != NULL && name[0] != '\0' ? reg_lookup(name) : NULL;
+    return r ? r->width : 0;
+}
+
+int lang_reg_class(const char *name) {
+    const RegDef *r = name != NULL && name[0] != '\0' ? reg_lookup(name) : NULL;
+    if (!r) {
+        return 0;
+    }
+    if (r->sreg) {
+        return 5;
+    }
+    if (r->creg || r->dreg || r->treg || r->tmm) {
+        return 6;
+    }
+    if (r->mmx) {
+        return 3;
+    }
+    if (r->width == 0) {
+        return 4; /* k-registers: zero width, no other special flag */
+    }
+    if (r->width >= 16) {
+        return 2; /* vector: xmm/ymm/zmm */
+    }
+    return 1; /* 1/2/4/8-byte GPR */
+}
+
+int64_t lang_reg_id(const char *name) {
+    const RegDef *r = name != NULL && name[0] != '\0' ? reg_lookup(name) : NULL;
+    if (!r) {
+        return 0;
+    }
+    /* Class discriminator in the high bits keeps rax and xmm0 distinct even
+     * though both have code 0; the low bits allow rax/eax (code 0) to compare
+     * equal. high8 halves carry different codes in regs.dat already. */
+    return ((int64_t)lang_reg_class(name) << 8) | (r->code & 0xFF);
+}
+
 bool lang_is_mnemonic(const char *name) {
     if (name == NULL || name[0] == '\0') {
         return false;

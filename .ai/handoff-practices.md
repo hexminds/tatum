@@ -461,6 +461,10 @@
 
 - **无头冒烟不要依赖外链资源完成 `load`**：`docs/web/index.html` 引用 Google Fonts，`waitReady()` 若要求 `document.readyState === 'complete'`，断网/代理/并行负载下会 20 秒超时假失败；用 `--host-resolver-rules=MAP * ~NOTFOUND` 阻断外链，就绪只看页面自身脚本与 DOM。出处：TC-399、`SESSION-20261218-05.md`。
 
+- **lang 前端上下文内建常量用 `__UPPER__` 而非 `@` 前缀**：默认 tatum 方言的 `is_id_start` 不含 `@`（只在 NASM/MASM 方言合法），写 `@file` 会直接 `LX004 unexpected character`；`__FILE__`/`__LINE__` 与 preproc 内建宏同名同义，新常量 `__ARCH__`/`__ENDIAN__`/`__ABI__` 自然同族。出处：ADR-0250 §7、TC-400、`SESSION-20261219-01.md`。
+
+- **lang 表达式内建在原始语句里不会被求值**：`db op_size(eax)` 会原样渲染成记号，查询函数必须放在 `#const`/`#if` 等表达式位置；且 `#if` 条件必须写 `#if (expr) {`，裸标识符后跟 `{` 会报 `PA004 expected '('`。出处：TC-400、`SESSION-20261219-01.md`。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

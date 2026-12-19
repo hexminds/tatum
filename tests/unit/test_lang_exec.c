@@ -465,6 +465,134 @@ static void run_operand_category_tests(void) {
                    "EX032", 1, 38, "'v' cannot be substituted as tokens");
 }
 
+/* TC-400 / ADR-0250 D1: Tier A expansion-time introspection builtins.
+ * Expected values come from tools/regs.dat (width/code/flags), tools/cpus.dat
+ * feature keys, and ADR-0080 D2 call-site semantics for source position. */
+static void run_tier_a_introspection_tests(void) {
+    /* is_label is a shape predicate: a forward label is still a label. */
+    exec_ok("#const a = is_label(foo)\n"
+            "#const b = is_label(rax)\n"
+            "#const c = is_label([rax])\n"
+            "#const d = is_label(17)\n"
+            "#const e = is_label(Foo)\n"
+            "db a, b, c, d, e\n",
+            "db 1 , 0 , 0 , 0 , 1\n");
+
+    /* op_size reads RegDef.width; 0 means not applicable. */
+    exec_ok("#const a = op_size(rax)\n"
+            "#const b = op_size(eax)\n"
+            "#const c = op_size(ax)\n"
+            "#const d = op_size(al)\n"
+            "#const e = op_size(xmm0)\n"
+            "#const f = op_size([rax])\n"
+            "#const g = op_size(17)\n"
+            "db a, b, c, d, e, f, g\n",
+            "db 8 , 4 , 2 , 1 , 16 , 0 , 0\n");
+
+    /* reg_class: 1 GPR, 2 vector, 3 x87/MMX, 4 mask, 5 segment,
+     * 6 control/debug/test/tile, 0 other. */
+    exec_ok("#const a = reg_class(rax)\n"
+            "#const b = reg_class(xmm0)\n"
+            "#const c = reg_class(mm0)\n"
+            "#const d = reg_class(k1)\n"
+            "#const e = reg_class(es)\n"
+            "#const f = reg_class(cr0)\n"
+            "#const g = reg_class(17)\n"
+            "db a, b, c, d, e, f, g\n",
+            "db 1 , 2 , 3 , 4 , 5 , 6 , 0\n");
+
+    /* reg_id is stable across widths of the same register; class and high8
+     * discriminators keep unrelated registers distinct. */
+    exec_ok("#const a = reg_id(rax) == reg_id(eax)\n"
+            "#const b = reg_id(rax) == reg_id(xmm0)\n"
+            "#const c = reg_id(al) == reg_id(ah)\n"
+            "#const d = reg_id([rax])\n"
+            "#const e = reg_id(not_a_reg)\n"
+            "db a, b, c, d, e\n",
+            "db 1 , 0 , 0 , 0 , 0\n");
+
+    /* __LINE__ uses the call site, not the macro definition site. It is an
+     * expression builtin (ADR-0250 D1), so it is read in a #const body. */
+    exec_ok("#macro here() {\n"
+            "    #const here_line = __LINE__\n"
+            "    db here_line\n"
+            "}\n"
+            "here()\n",
+            "db 5\n");
+
+    /* Immutable string constants are observable in #if comparisons. */
+    exec_ok("#if (__FILE__ == \"<test>\") {\n"
+            "    db 1\n"
+            "} #else {\n"
+            "    db 0\n"
+            "}\n",
+            "db 1\n");
+    exec_ok("#if (__ARCH__ == \"x86\" && __ENDIAN__ == \"little\") {\n"
+            "    db 1\n"
+            "} #else {\n"
+            "    db 0\n"
+            "}\n",
+            "db 1\n");
+    exec_ok("#if (__ABI__ == \"baremetal\") {\n"
+            "    db 1\n"
+            "} #else {\n"
+            "    db 0\n"
+            "}\n",
+            "db 1\n");
+
+    /* __ABI__ and has_isa are derived from the immutable format baseline. */
+    {
+        TatumOptions opt;
+
+        memset(&opt, 0, sizeof opt);
+        opt.format = TATUM_FORMAT_WIN64;
+        exec_ok_opt("#if (__ABI__ == \"win64\") {\n"
+                    "    db 1\n"
+                    "} #else {\n"
+                    "    db 0\n"
+                    "}\n", &opt, "db 1\n");
+        exec_ok_opt("#const a = has_isa(\"sse2\")\n"
+                    "#const b = has_isa(\"avx2\")\n"
+                    "db a, b\n", &opt, "db 1 , 0\n");
+    }
+    exec_ok("#const a = has_isa(\"sse2\")\n"
+            "db a\n",
+            "db 0\n");
+
+    /* Tier A builtins compose with typed macro parameters. Query calls are
+     * compile-time expressions, so they are read through #const bindings. */
+    exec_ok("#macro emit(r: reg) {\n"
+            "    #const sz = op_size(r)\n"
+            "    #const cls = reg_class(r)\n"
+            "    db sz, cls\n"
+            "}\n"
+            "emit(eax)\n"
+            "emit(xmm0)\n",
+            "db 4 , 1\n"
+            "db 16 , 2\n");
+
+    /* Arity errors reuse EX067 from ADR-0243. */
+    exec_fail_diag("#const a = op_size()\n",
+                   "EX067", 1, 12, "op_size() expects one operand");
+    exec_fail_diag("#const a = reg_class(rax, rbx)\n",
+                   "EX067", 1, 12, "reg_class() expects one operand");
+    exec_fail_diag("#const a = has_isa()\n",
+                   "EX024", 1, 12, "has_isa() expects one string literal");
+    exec_fail_diag("#const a = has_isa(\"avx2\", \"sse2\")\n",
+                   "EX024", 1, 12, "has_isa() expects one string literal");
+
+    /* An unknown ISA key is rejected at expansion time. */
+    exec_fail("#const a = has_isa(\"not_a_feature\")\n");
+
+    /* Tier B/C names cannot steer an expansion-time conditional (ADR-0250 D2/D3). */
+    exec_fail_diag("#if (__BITS__ == 64) {\n"
+                   "    db 1\n"
+                   "} #else {\n"
+                   "    db 0\n"
+                   "}\n",
+                   "EX069", 1, 6, "builtin requires assembly context");
+}
+
 /* P27-M5 / TC-388: IR 语句硬上限。把 max_stmts 调小后，第 3 条语句被丢弃
  * 并只报一条 EX068（位置为溢出语句的源坐标），exec 随即以失败结束。 */
 static void run_statement_cap_tests(void) {
@@ -920,6 +1048,9 @@ static void run_tests(void) {
 
     /* ADR-0243 D1-D3 / TC-387 operand categories and predicates */
     run_operand_category_tests();
+
+    /* ADR-0250 D1 / TC-400 Tier A expansion-time introspection */
+    run_tier_a_introspection_tests();
 
     /* P27-M5 / TC-388 IR statement cap */
     run_statement_cap_tests();

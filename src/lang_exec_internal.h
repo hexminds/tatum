@@ -238,6 +238,14 @@ const LocalDecl *find_local(const MacroDef *m, const char *name);
 /* ---- lang_exec_expr.c ---- */
 bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out);
 
+/* ADR-0250 D1: Tier A introspection. `introspect_string` returns the immutable
+ * value for `__FILE__`/`__ARCH__`/`__ENDIAN__`/`__ABI__` (caller supplies the
+ * source file and format from `ex`), or NULL when the name is not a string
+ * constant. `introspect_assembly_context` is true for Tier B/C names that are
+ * rejected in expansion-time contexts with EX069. */
+const char *introspect_string(const Exec *ex, const char *name);
+bool introspect_assembly_context(const char *name);
+
 /* ADR-0243 D2: syntactic operand categories shared by macro argument checks
  * and is_reg()/is_mem()/is_imm() predicates. */
 typedef enum {

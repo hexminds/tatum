@@ -15,7 +15,7 @@ related_inv: [INV-01, INV-06]
 
 ## Goal
 
-After this task, an assembly source in `--frontend=lang` can read `@bits`, `@section`, `@proc`,
+After this task, an assembly source in `--frontend=lang` can read `__BITS__`, `__SECTION__`, `__PROC__`,
 current-CPU `has_isa(name)`, `sizeof`/`alignof`/`offsetof` (Tier B), and check `sym_kind`,
 `section_of` and `code_size { ... }` (Tier C) through a zero-byte `#static_assert` that runs after
 final layout. Layout-dependent builtins cannot affect code size, so no oscillation is possible.

@@ -1,7 +1,7 @@
 ---
 title: "Assembly-time introspection primitives with a three-tier evaluation discipline (L2)"
 adr_id: ADR-0250
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -11,7 +11,8 @@ source_of_truth: false
 
 # ADR-0250 Assembly-time introspection primitives with a three-tier evaluation discipline (L2)
 
-- **Status**: Accepted (2026-12-19, owner approved the draft after review)
+- **Status**: Accepted (2026-12-19, owner approved the draft after review; 0.3 renames the
+  context constants from `@`-prefixed to the `__UPPER__` family — see §7)
 - **Date**: 2026-12-19
 - **Scope**: `--frontend=lang` expression evaluation (`src/lang_exec_expr.c`,
   `src/lang_parser.c`, `src/lang_asm_eval.c`, `src/lang_asm_directive.c`),
@@ -67,8 +68,8 @@ immutable CLI/target configuration only; never `Asm` state.
 | `reg_class(op)` | integer class: `1` GPR, `2` vector, `3` x87/MMX, `4` mask, `5` segment, `6` control/debug/test/tile, `0` other | `RegDef` flags |
 | `reg_id(op)` | stable numeric id (`code` plus class discriminator) for comparing two registers; `0` for non-registers | `RegDef.code` |
 | `defined(name)`, `is_macro(name)` | existing compile-time binding queries | `docs/syntax-v0.1.md` §334 |
-| `@file`, `@line` | call-site source position, same semantics as `__FILE__`/`__LINE__` | ADR-0080 D2 |
-| `@arch`, `@endian`, `@abi` | immutable strings: `x86`, `little`, and `win64`/`sysv`/`baremetal` derived from output format and dynamic-linker setting | CLI config |
+| `__FILE__`, `__LINE__` | call-site source position; same values as the preprocessor builtins of the same name (ADR-0080 D2) | ADR-0080 D2 |
+| `__ARCH__`, `__ENDIAN__`, `__ABI__` | immutable strings: `x86`, `little`, and `win64`/`sysv`/`baremetal` derived from output format and dynamic-linker setting | CLI config |
 | `has_isa(name)` | `1` when `name` is in the CPU capability set selected by the CLI (`--cpu` or format baseline); mid-file `cpu` directives do **not** affect this value | `tools/cpus.dat`, `CpuFeat` |
 
 `is_label` is deliberately a *shape* predicate: a forward label is still a label. Existence checks
@@ -80,15 +81,15 @@ Available where an `Asm` instance exists. Values reflect state at that statement
 
 | Builtin | Meaning | Basis |
 | --- | --- | --- |
-| `@bits` | current `a->bits` (16/32/64) | `Asm.bits` |
-| `@section` | current section name (`".text"` when unnamed) | `Asm.cur` |
-| `@proc` | name of the innermost active MASM `PROC`, empty string otherwise | `Asm.proc[]` |
+| `__BITS__` | current `a->bits` (16/32/64) | `Asm.bits` |
+| `__SECTION__` | current section name (`".text"` when unnamed) | `Asm.cur` |
+| `__PROC__` | name of the innermost active MASM `PROC`, empty string otherwise | `Asm.proc[]` |
 | `has_isa(name)` | current `a->cpu_feat` capability set (the `cpu` directive is visible) | `cpu_has()` |
 | `sizeof(T)`, `alignof(T)`, `offsetof(T, field)` | values from the `MasmType` registry | `MasmType`/`MasmField` |
 
 These depend only on state established by *earlier* directives (or by type definitions, whose
 layout is fixed when declared). They cannot oscillate. Using a Tier B builtin in a Tier A context
-(e.g. `#if @bits == 64`) reports a new diagnostic `EX069` at the use site: "builtin requires
+(e.g. `#if __BITS__ == 64`) reports a new diagnostic `EX069` at the use site: "builtin requires
 assembly context".
 
 ### D3 Tier C — layout-dependent (evaluated after the final layout pass)
@@ -149,8 +150,8 @@ Re-evaluate this decision when any of the following holds:
 - A consumer writes `#if` against a Tier B or Tier C builtin more than once, or asks for
   `code_size` to select an encoding form; then reconsider a guarded fixed-point model.
 - Atalanta (or another kernel consumer) requires `file:line` rather than `RIP` in a panic report;
-  then `@file`/`@line` must be carried into emitted debug metadata, not just macro expansion.
-- A second architecture or a big-endian target is added; then `@arch`/`@endian` stop being
+  then `__FILE__`/`__LINE__` must be carried into emitted debug metadata, not just macro expansion.
+- A second architecture or a big-endian target is added; then `__ARCH__`/`__ENDIAN__` stop being
   constants.
 - A downstream corpus shows a real need for these builtins in `--syntax=nasm`/`--syntax=masm`;
   then open a separate ADR for dialect parity.
@@ -165,3 +166,16 @@ Re-evaluate this decision when any of the following holds:
 - `src/lang_asm.c` §`relax_step` / `AS238`: existing non-convergence guard for layout iteration.
 - Atalanta `docs/adr/0004-boot-panic-protocol.md` §4 (read-only consumer context): panic source
   location is `RIP` only because no assembly-time symbol primitive exists.
+
+## 7. Revision — context constant naming (0.3)
+
+`@file`/`@line`/`@arch`/`@endian`/`@abi` (Tier A) and `@bits`/`@section`/`@proc` (Tier B) are
+renamed to `__FILE__`, `__LINE__`, `__ARCH__`, `__ENDIAN__`, `__ABI__`, `__BITS__`, `__SECTION__`
+and `__PROC__`. Tier semantics and values are unchanged; only the spelling changes.
+
+Reason: the default tatum dialect's identifier start set (`is_id_start` in `src/lang_lexer.c`)
+excludes `@`, so the `@` forms produce `LX004` and cannot be parsed without changing the lexer and
+its NASM/MASM dialect boundary. The `__UPPER__` family matches the existing preprocessor builtins
+`__FILE__`/`__LINE__`/`__COUNTER__` (`src/macro.h`), needs no lexer change, and makes an
+assembly-time constant visually distinct from a function-style builtin such as `op_size()`.
+Decision owner: funnyddq, 2026-12-19. Implementation follows this spelling under TC-400/TC-401.

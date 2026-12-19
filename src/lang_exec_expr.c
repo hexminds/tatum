@@ -1,8 +1,98 @@
 #include "lang_exec_internal.h"
 
+#include "lang_asm.h"
+#include "lang_cpu_tables.h"
+
 /* lang_exec_expr.c: 表达式求值、特殊形式与 #expr 调用。 */
 
 static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out);
+
+/* ADR-0250 D1/D2: immutable context constants. Expansion-time code may read
+ * the target strings; assembly-context-only names are rejected with EX069. */
+const char *introspect_string(const Exec *ex, const char *name) {
+    if (strcmp(name, "__FILE__") == 0) {
+        return ex->file;
+    }
+    if (strcmp(name, "__ARCH__") == 0) {
+        return "x86";
+    }
+    if (strcmp(name, "__ENDIAN__") == 0) {
+        return "little";
+    }
+    if (strcmp(name, "__ABI__") == 0) {
+        int fmt = ex->opt ? ex->opt->format : TATUM_FORMAT_BIN;
+        if (fmt == TATUM_FORMAT_WIN64 || fmt == TATUM_FORMAT_WIN32) {
+            return "win64";
+        }
+        if (fmt == TATUM_FORMAT_ELF64 || fmt == TATUM_FORMAT_ELF32 || fmt == TATUM_FORMAT_MACHO64 ||
+            fmt == TATUM_FORMAT_MACHO32) {
+            return "sysv";
+        }
+        return "baremetal";
+    }
+    return NULL;
+}
+
+bool introspect_assembly_context(const char *name) {
+    return strcmp(name, "__BITS__") == 0 || strcmp(name, "__SECTION__") == 0 ||
+           strcmp(name, "__PROC__") == 0 || strcmp(name, "sizeof") == 0 ||
+           strcmp(name, "alignof") == 0 || strcmp(name, "offsetof") == 0 ||
+           strcmp(name, "sym_kind") == 0 || strcmp(name, "section_of") == 0 ||
+           strcmp(name, "code_size") == 0;
+}
+
+/* A string-valued expression is either a string literal or an immutable
+ * context constant. Both are compared byte-for-byte in `==`/`!=`; all other
+ * operators keep the existing int64-only rules (a string alone is EX020). */
+static bool expr_string_value(const Exec *ex, const LangExpr *e, const char **out) {
+    if (e->kind == LANG_EXPR_STRING) {
+        const char *t = e->u.text;
+        size_t n = strlen(t);
+        if (n >= 2 && t[0] == '"' && t[n - 1] == '"') {
+            *out = t + 1;
+            return true;
+        }
+        return false;
+    }
+    if (e->kind == LANG_EXPR_IDENT) {
+        const char *s = introspect_string(ex, e->u.text);
+        if (s) {
+            *out = s;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Compare two string-valued expressions for `==`/`!=`. Returns false when
+ * either side is not a string expression (fall through to integer rules). */
+static bool eval_string_compare(const Exec *ex, const LangExpr *e, const char *op, int64_t *out) {
+    const char *l = NULL;
+    const char *r = NULL;
+    size_t ln = 0;
+    size_t rn = 0;
+
+    if ((strcmp(op, "==") != 0 && strcmp(op, "!=") != 0) ||
+        !expr_string_value(ex, e->u.binary.lhs, &l) ||
+        !expr_string_value(ex, e->u.binary.rhs, &r)) {
+        return false;
+    }
+    /* Literals borrow their token text (quoted); constants are NUL-terminated.
+     * Trim a trailing quote only for literals. */
+    const LangExpr *le = e->u.binary.lhs;
+    const LangExpr *re = e->u.binary.rhs;
+    ln = strlen(l);
+    rn = strlen(r);
+    if (le->kind == LANG_EXPR_STRING && ln > 0 && l[ln - 1] == '"') {
+        ln--;
+    }
+    if (re->kind == LANG_EXPR_STRING && rn > 0 && r[rn - 1] == '"') {
+        rn--;
+    }
+    bool eq = ln == rn && memcmp(l, r, ln) == 0;
+    *out = strcmp(op, "==") == 0 ? (eq ? 1 : 0) : (eq ? 0 : 1);
+    return true;
+}
 
 bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
     switch (e->kind) {
@@ -26,8 +116,22 @@ bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
         return exec_fail(ex, e->line, e->col, "EX021", "'$' is only available during assembly");
 
     case LANG_EXPR_IDENT: {
+        if (strcmp(e->u.text, "__LINE__") == 0) {
+            /* ADR-0080 D2: a macro body reports the call-site line, which is
+             * the innermost active expansion frame. */
+            *out = ex->n_stack ? ex->stack[ex->n_stack - 1].line : e->line;
+            return true;
+        }
         const Binding *b = scope_lookup(scope, e->u.text);
         if (!b) {
+            if (introspect_assembly_context(e->u.text)) {
+                return exec_fail(ex, e->line, e->col, "EX069", "builtin requires assembly context");
+            }
+            const char *s = introspect_string(ex, e->u.text);
+            if (s) {
+                return exec_fail(ex, e->line, e->col, "EX020",
+                                 "string constant '%s' is only valid in comparisons", e->u.text);
+            }
             return exec_fail(ex, e->line, e->col, "EX007", "undefined identifier '%s'", e->u.text);
         }
         return binding_as_value(ex, b, e->line, e->col, out);
@@ -70,6 +174,10 @@ bool eval_expr(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
     case LANG_EXPR_BINARY: {
         const char *op = e->u.binary.op;
         int64_t l, r;
+
+        if (eval_string_compare(ex, e, op, out)) {
+            return true;
+        }
 
         if (!eval_expr(ex, e->u.binary.lhs, scope, &l)) {
             return false;
@@ -179,12 +287,119 @@ static bool eval_operand_predicate(Exec *ex, const LangExpr *e, Scope *scope, La
     return true;
 }
 
+/* ADR-0250 D1: Tier A query builtins. All take one raw operand slice; values
+ * come from the read-only REGS/ISA tables, never from assembler state. */
+typedef enum { QUERY_IS_LABEL, QUERY_OP_SIZE, QUERY_REG_CLASS, QUERY_REG_ID } QueryKind;
+
+static bool query_kind(const char *name, QueryKind *kind) {
+    if (!strcmp(name, "is_label")) {
+        *kind = QUERY_IS_LABEL;
+        return true;
+    }
+    if (!strcmp(name, "op_size")) {
+        *kind = QUERY_OP_SIZE;
+        return true;
+    }
+    if (!strcmp(name, "reg_class")) {
+        *kind = QUERY_REG_CLASS;
+        return true;
+    }
+    if (!strcmp(name, "reg_id")) {
+        *kind = QUERY_REG_ID;
+        return true;
+    }
+    return false;
+}
+
+static bool eval_query_builtin(Exec *ex, const LangExpr *e, Scope *scope, QueryKind k,
+                               int64_t *out) {
+    LangTok *sub = NULL;
+    size_t sn = 0;
+
+    if (e->u.call.n_raw == 0) {
+        return predicate_arity_fail(ex, e);
+    }
+    if (!subst_tokens(ex, scope, e->u.call.raw, e->u.call.n_raw, &sub, &sn, NULL)) {
+        return false;
+    }
+    if (sn == 0 || has_top_level_comma(sub, sn)) {
+        lang_toklist_free(sub, sn);
+        return predicate_arity_fail(ex, e);
+    }
+    /* A query operand is one identifier token; anything else is "not a
+     * register/label" and yields 0 (no diagnostic, per ADR-0250 D1). */
+    bool single_ident = sn == 1 && sub[0].kind == LANG_TOK_IDENT;
+    const char *name = single_ident ? sub[0].text : NULL;
+    switch (k) {
+    case QUERY_IS_LABEL:
+        *out = single_ident && !lang_is_register(name) ? 1 : 0;
+        break;
+    case QUERY_OP_SIZE:
+        *out = lang_reg_width(name);
+        break;
+    case QUERY_REG_CLASS:
+        *out = lang_reg_class(name);
+        break;
+    case QUERY_REG_ID:
+        *out = lang_reg_id(name);
+        break;
+    }
+    lang_toklist_free(sub, sn);
+    return true;
+}
+
+/* has_isa(name): the requested ISA key must exist in tools/cpus.dat and be
+ * contained in the immutable baseline selected by the output format. Mid-file
+ * `cpu` directives are intentionally invisible here (ADR-0250 D2 tier split). */
+static bool eval_has_isa(Exec *ex, const LangExpr *e, int64_t *out) {
+    if (e->u.call.n_args != 1 || e->u.call.args[0]->kind != LANG_EXPR_STRING) {
+        return exec_fail(ex, e->line, e->col, "EX024", "has_isa() expects one string literal");
+    }
+    const char *lit = e->u.call.args[0]->u.text;
+    size_t n = strlen(lit);
+    if (n < 2 || lit[0] != '"' || lit[n - 1] != '"' || n == 2) {
+        return exec_fail(ex, e->line, e->col, "EX024", "has_isa() expects one string literal");
+    }
+    char key[64];
+    if (n - 2 >= sizeof key) {
+        return exec_fail(ex, e->line, e->col, "EX028", "unknown ISA feature");
+    }
+    memcpy(key, lit + 1, n - 2);
+    key[n - 2] = '\0';
+
+    const CpuDef *d = cpu_isa_lookup(key);
+    if (!d) {
+        return exec_fail(ex, e->line, e->col, "EX028", "unknown ISA feature '%s'", key);
+    }
+    int fmt = ex->opt ? ex->opt->format : TATUM_FORMAT_BIN;
+    const char *baseline_name;
+    if (fmt == TATUM_FORMAT_WIN64 || fmt == TATUM_FORMAT_ELF64 || fmt == TATUM_FORMAT_MACHO64) {
+        baseline_name = "x86-64";
+    } else if (fmt == TATUM_FORMAT_ELF32 || fmt == TATUM_FORMAT_WIN32 ||
+               fmt == TATUM_FORMAT_MACHO32) {
+        baseline_name = "i386";
+    } else {
+        baseline_name = "i8086";
+    }
+    const CpuDef *baseline = cpu_isa_lookup(baseline_name);
+    CpuFeat have = baseline ? baseline->feat : cpu_feat_zero();
+    *out = cpu_feat_contains(have, d->feat) ? 1 : 0;
+    return true;
+}
+
 static bool eval_special_form(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
     const char *name = e->u.call.name;
     LangOperandClass want;
+    QueryKind qk;
 
     if (operand_pred_class(name, &want)) {
         return eval_operand_predicate(ex, e, scope, want, out);
+    }
+    if (query_kind(name, &qk)) {
+        return eval_query_builtin(ex, e, scope, qk, out);
+    }
+    if (!strcmp(name, "has_isa")) {
+        return eval_has_isa(ex, e, out);
     }
     if (strcmp(name, "defined") != 0 && strcmp(name, "is_macro") != 0) {
         return false;
@@ -305,9 +520,13 @@ static bool eval_call(Exec *ex, const LangExpr *e, Scope *scope, int64_t *out) {
         }
     } else {
         LangOperandClass pred;
+        QueryKind qk;
         if (strcmp(name, "defined") == 0 || strcmp(name, "is_macro") == 0 ||
-            operand_pred_class(name, &pred)) {
+            !strcmp(name, "has_isa") || operand_pred_class(name, &pred) || query_kind(name, &qk)) {
             return eval_special_form(ex, e, scope, out);
+        }
+        if (introspect_assembly_context(name)) {
+            return exec_fail(ex, e->line, e->col, "EX069", "builtin requires assembly context");
         }
         d = find_expr(ex, name);
         if (!d) {

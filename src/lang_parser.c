@@ -250,9 +250,13 @@ static bool parse_call_args(Parser *p, LangExpr ***out_args, size_t *out_n) {
     return true;
 }
 
-/* ADR-0243 D3: reserved operand predicates capture their raw token operand. */
+/* ADR-0243 D3 / ADR-0250 D1: reserved operand predicates and query builtins
+ * capture their raw token operand so the executor can classify it without
+ * evaluating the slice as an integer expression. */
 static bool is_operand_predicate(const char *name) {
-    return !strcmp(name, "is_reg") || !strcmp(name, "is_mem") || !strcmp(name, "is_imm");
+    return !strcmp(name, "is_reg") || !strcmp(name, "is_mem") || !strcmp(name, "is_imm") ||
+           !strcmp(name, "is_label") || !strcmp(name, "op_size") || !strcmp(name, "reg_class") ||
+           !strcmp(name, "reg_id");
 }
 
 #define PRED_OPERAND_MAX_DEPTH 64

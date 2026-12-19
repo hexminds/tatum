@@ -1,10 +1,10 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.283
+version: 2.285
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-19
 category: overview
 source_of_truth: true
 ---
@@ -83,8 +83,8 @@ source_of_truth: true
   VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual
   text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
 - **Language front ends**: the `lang` front end (lexer / parser / executor / assembler / disassembler)
-  and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **584 codes with
-  1577/1577 call sites (100%) carrying a code**, a hard gate.
+  and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **585 codes with
+  1586/1586 call sites (100%) carrying a code**, a hard gate.
 - **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`,
   `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d`
   delete, `t`/`x`).

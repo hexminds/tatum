@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.471
+version: 0.473
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-19
 category: history
 source_of_truth: true
 ---
@@ -8323,3 +8323,12 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Fix**: launch the headless browser with `--no-proxy-server` and `--host-resolver-rules=MAP * ~NOTFOUND`; readiness checks only `TATUM_LEXER_DFA` plus the demo DOM; deadline-based waits 30 s start / 30 s connect / 60 s ready; 60 s timeout per CDP call; timeout errors include a page snapshot; unref'd 5 s forced-exit guard after cleanup.
 - **Verification**: `node website/scripts/demo-smoke.mjs` 10/10 PASS (~2.1 s); Debug and Release full `ctest -j 8` both **311 registered, 100% passed, 0 failed** (2 Windows platform skips: `elf32_e2e`, `macho64_e2e`); all doc/budget gates green.
 - **Docs**: `development-status.md` 2.282 → 2.283; `development-log.md` 0.470 → 0.471.
+
+## 2026-12-19 TC-400 Tier A assembly-time introspection builtins (ADR-0250 0.3)
+
+- **Scope**: `lang` frontend expression evaluation only; no encoder, CLI, output-format or generated-instruction-table change. Default bytes unchanged.
+- **Builtins**: `is_label`, `op_size`, `reg_class`, `reg_id` (raw-operand queries over the generated `REGS[]` table), `has_isa("key")` (CLI format baseline), `__FILE__`/`__LINE__` (call-site), `__ARCH__`/`__ENDIAN__`/`__ABI__` (immutable strings valid only in `==`/`!=`). Tier B/C names in expansion-time expressions report the new `EX069`.
+- **Naming decision**: context constants use the `__UPPER__` family, not `@`-prefixed names, because the default tatum dialect lexer rejects `@` (`LX004`); documented in ADR-0250 §7.
+- **Diagnostics**: EX067 description generalized to cover query builtins; EX069 added; `docs/diagnostics.md` and `src/diag_codes_table.h` regenerated — 585 codes / 1586/1586 call sites.
+- **Tests**: red phase `test_lang_exec` 22/350 + `test_lang_parser` 6/418 checks failed; green phase both pass (`test_lang_exec` 361, `test_lang_parser` 422). Full Debug/Release `ctest -j 8` both 311 registered, 100% passed, 0 failed. Nine doc/gate checks green.
+- **Documents**: `development-status` 2.283 → 2.285, `development-log` 0.471 → 0.473; `syntax-v0.1` 1.112 → 1.114, `keywords` 0.29 → 0.31.

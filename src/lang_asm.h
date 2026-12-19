@@ -126,4 +126,18 @@ bool lang_is_mnemonic(const char *name);
  * Read-only, case-insensitive, no CPU check, no diagnostics. */
 bool lang_is_segment_register(const char *name);
 
+/* ADR-0250 D1: read-only register metadata for assembly-time introspection.
+ * All values come from the generated REGS[] table via reg_lookup(); there is
+ * no second name table. Return 0 when `name` is not a register.
+ *
+ *   lang_reg_width(name)  byte width (RegDef.width), 0 for special registers
+ *   lang_reg_class(name)  1 GPR / 2 vector / 3 x87-MMX / 4 mask / 5 segment /
+ *                         6 control-debug-test-tile, 0 for non-registers
+ *   lang_reg_id(name)     stable id (code plus a class discriminator) for
+ *                         comparing two spellings of the same register
+ */
+int lang_reg_width(const char *name);
+int lang_reg_class(const char *name);
+int64_t lang_reg_id(const char *name);
+
 #endif /* TATUM_LANG_ASM_H */
