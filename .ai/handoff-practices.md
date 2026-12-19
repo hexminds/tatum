@@ -161,6 +161,7 @@
 - `tatum-dbg` 会话 = 前导行 + 语句文本，每提交一行整段重汇编、出错行回滚；跨行前向引用不可用（同一行内可以），别当 bug 修。逐语句字节走 `LangAsmSpans`，bytes 是副本；借 `LangObj` 节缓冲会拿到悬垂指针。提示符只在终端输出；诊断是 `<dbg>:<会话序号>:<列>`。出处：ADR-0052、`docs/reference/tatum-dbg.md`。
 - NASM 方括号伪指令的配对由 `lang_parser.c` 的 `parse_raw` 分组深度负责：缺失 `]` 报 `PA011`，汇编层只处理已配对后的残留/空括号/未识别（`AS277`）。加新括号语法先看这两层，别只在 `lang_asm.c` 里补。出处：ADR-0208、TC-294。
 - `[absolute]` 的标签按 `equ` 常量处理（ADR-0209 D6）：对象格式里没有 `*ABS*` 符号，`global`/`type` 指向它会报 `AS162`/`AS164`；数值用法与 bin 产物逐字节相同。改绝对空间先看 `define_label`、`asm_res`、`asm_align_ex` 与 `asm_body` 的发射拦截四处，它们分属不同文件。
+- `op_size` 一类寄存器元数据只能来自 `REGS[]`：x87 `st(i)` 在 `lang_asm_parse.c` 本地解析、不在表里，MMX `mm0`–`mm7` 与掩码寄存器共享编码域所以 `width = 0`；两者都返回 0，别按“80/64 位”写期望值。要真实位宽先改 `tools/regs.dat` 并确认不会破坏 `reg_class` 的零宽判类。出处：ADR-0250 §D1/§9、TC-403。
 - `[list]` 只有方括号形式（裸写 `list` 在 NASM 里是标签）；可见性在 `asm_stmt` 执行前采样到 `LstRec.listed`，所以 `[list -]` 行可见、`[list +]` 行隐藏。改清单过滤先看 `asm_stmt` 与 `render_listing` 两处，别在 `asm_list` 里改渲染。出处：ADR-0210、TC-298。
 - `[warning]` 的类别名会被词法拆成 `number` `-` `overflow`，必须把剩余记号拼接后再比；覆盖字段是 -1/0/1/2 四态，不能写成 bool。出处：ADR-0211。
 - `[map]` 的文本在输出层 `render_map`，写文件在 `lang_run.c`，汇编器不碰文件系统。`[map]`/`[list]`/`[warning]` 不置 `seen_stmt`，否则其后的 `org` 会被 `AS142` 拒收。出处：ADR-0212、TC-300。

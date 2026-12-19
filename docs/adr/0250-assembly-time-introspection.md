@@ -1,7 +1,7 @@
 ---
 title: "Assembly-time introspection primitives with a three-tier evaluation discipline (L2)"
 adr_id: ADR-0250
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -12,9 +12,10 @@ source_of_truth: false
 # ADR-0250 Assembly-time introspection primitives with a three-tier evaluation discipline (L2)
 
 - **Status**: Accepted (2026-12-19; 0.3 renamed the context constants to the `__UPPER__` family;
-  0.4 narrows the decision to the default tatum dialect of `--frontend=lang`, changes `op_size`
-  to bits, splits `has_isa`/`cpu_has`, introduces `#assert`, and retires type/layout queries and
-  `code_size`).
+  0.4 narrowed the decision to the default tatum dialect of `--frontend=lang`, changed `op_size`
+  to bits, split `has_isa`/`cpu_has`, introduced `#assert`, and retired type/layout queries and
+  `code_size`; 0.5 corrects the `op_size` examples so x87 `st(i)` and zero-width table entries
+  return 0).
 - **Date**: 2026-12-19
 - **Scope**: `--frontend=lang`, default tatum dialect only: `src/lang_parser.c`,
   `src/lang_exec*.c`, `src/lang_asm_eval.c`, `src/lang_asm.c`, `src/lang_ir.*`,
@@ -67,7 +68,7 @@ slice plus immutable CLI/target configuration only; never `Asm` state.
 | --- | --- | --- |
 | `is_reg`, `is_mem`, `is_imm` | operand shape predicates | ADR-0243 D2 |
 | `is_label(op)` | `1` when the operand is exactly one identifier that is not a register name (declaration is not checked) | `lang_is_register()` |
-| `op_size(op)` | operand width **in bits** from `RegDef.width * 8` (`rax`→64, `al`→8, `xmm0`→128, `st0`→80); `0` for non-registers and widthless special registers | `tools/regs.dat` |
+| `op_size(op)` | operand width **in bits** from `RegDef.width * 8` (`rax`→64, `al`→8, `xmm0`→128); `0` for non-registers, zero-width table entries (mask/MMX) and x87 `st(i)`, which is parsed locally and is not in the generated table | `tools/regs.dat` |
 | `reg_class(op)` | integer class: `1` GPR, `2` vector, `3` x87/MMX, `4` mask, `5` segment, `6` control/debug/test/tile, `0` other | `RegDef` flags |
 | `reg_id(op)` | stable numeric id (`code` plus a class discriminator) for comparing two registers; `0` for non-registers. `reg_id` comparisons are meaningful only after an `is_reg` guard, because two non-registers also compare equal at `0` | `RegDef.code` |
 | `defined(name)`, `is_macro(name)` | compile-time binding queries (not assembler symbols) | `docs/syntax-v0.1.md` §9.1 |
@@ -226,9 +227,9 @@ closely. 0.4 corrects the scope and the builtin set:
 
 - **Scope**: only the default tatum dialect of `--frontend=lang`. Other frontends
   (`--frontend=asm`/`preproc`) and other dialects (`--syntax nasm|masm|asm86`) are explicitly out.
-- **`op_size` is in bits**, not bytes: `rax`→64, `al`→8, `xmm0`→128, `st0`→80, non-register→0.
-  Tatum's size vocabulary (`bits`, `byte`/`word`/`dword`/`qword`) is bit-based; byte values are
-  `op_size(x) / 8`.
+- **`op_size` is in bits**, not bytes: `rax`→64, `al`→8, `xmm0`→128, non-register→0;
+  zero-width table entries (mask/MMX) and x87 `st(i)` also return 0 because they are outside the
+  width-bearing `REGS[]` rows. Byte values are `op_size(x) / 8`.
 - **`has_isa` / `cpu_has` split**: `has_isa(name)` remains the immutable CLI/format baseline
   (Tier A); the current `cpu` directive is queried with `cpu_has(name)` (Tier B). The same name
   no longer means two different things in two tiers.
@@ -245,3 +246,12 @@ closely. 0.4 corrects the scope and the builtin set:
 - **Card impact**: TC-400's `op_size` value is corrected under TC-403; TC-401 drops the type and
   `code_size` work and implements Tier B/C plus `#assert`; TC-402 is revised separately by
   ADR-0251 0.3. No emitted bytes change when the new names and `#assert` are not used.
+
+## 9. Revision — `op_size` table coverage (0.5)
+
+TC-403's red phase showed that `st0` is not a `tools/regs.dat` row: x87 registers are parsed
+locally in `lang_asm_parse.c`, and MMX entries (`mm0`–`mm7`) deliberately carry `width = 0`
+because they share the encoding domain with mask registers. Therefore `op_size` cannot report
+80 for `st0` or 64 for `mm0` without changing the register table's meaning. 0.5 removes the
+incorrect `st0`→80 example: `op_size` returns 0 for non-registers, zero-width table entries and
+x87 `st(i)`. The value is still `RegDef.width * 8` for every width-bearing row.

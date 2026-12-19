@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.473
+version: 0.474
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -8332,3 +8332,19 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Diagnostics**: EX067 description generalized to cover query builtins; EX069 added; `docs/diagnostics.md` and `src/diag_codes_table.h` regenerated — 585 codes / 1586/1586 call sites.
 - **Tests**: red phase `test_lang_exec` 22/350 + `test_lang_parser` 6/418 checks failed; green phase both pass (`test_lang_exec` 361, `test_lang_parser` 422). Full Debug/Release `ctest -j 8` both 311 registered, 100% passed, 0 failed. Nine doc/gate checks green.
 - **Documents**: `development-status` 2.283 → 2.285, `development-log` 0.471 → 0.473; `syntax-v0.1` 1.112 → 1.114, `keywords` 0.29 → 0.31.
+
+## 2026-12-19 TC-403 op_size returns bits (ADR-0250 0.5)
+
+- **Scope**: Tier A builtin value only (`src/lang_exec_expr.c`); no encoder, CLI, output-format,
+  generated table or other-frontend change. Default bytes unchanged.
+- **Change**: `op_size` converts `RegDef.width` (bytes) to bits at the builtin boundary
+  (`lang_reg_width(name) * 8`): `rax`→64, `eax`→32, `ax`→16, `al`→8, `xmm0`→128, `ymm0`→256,
+  `zmm0`→512; non-registers and widthless rows return 0.
+- **Deviation found in the red phase**: `st0` and `mm0` are not width-bearing `REGS[]` rows
+  (x87 is parsed locally; MMX entries carry `width = 0` because they share the mask encoding
+  domain), so both return 0. ADR-0250 is corrected to 0.5 and the `st0`→80 example is removed.
+- **Verification**: red phase `test_lang_exec` 2/361 checks failed; green phase passes (361
+  checks). Full Debug and Release `ctest -j 8` both 311 registered, 100% passed, 0 failed
+  (2 Windows platform skips: `elf32_e2e`, `macho64_e2e`).
+- **Docs**: `syntax-v0.1` 1.114 → 1.115, `keywords` 0.31 → 0.32, `ADR-0250` 0.4 → 0.5,
+  `development-status` 2.285 → 2.286, `development-log` 0.473 → 0.474.

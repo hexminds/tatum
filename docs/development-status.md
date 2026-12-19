@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.285
+version: 2.286
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -46,6 +46,7 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-19 | TC-403 / ADR-0250 0.5 | `op_size` returns bits instead of bytes (`rax`→64, `xmm0`→128; non-registers, zero-width rows and x87 `st(i)`→0); docs + `test_lang_exec` updated; red phase 2/361 checks, green phase 361; Debug/Release ctest 311/311; no emitted-byte change |
 | 2026-12-18 | TC-398 / ADR-0249 | `o64` prefix statement + `sysretq` retirement (L2): `o64` maps to REX.W (`0x48`), legal only in 64-bit long mode (`AS185` under `bits 16`/`bits 32`); standalone `o64` emits `0x48`, and `o64 sysret` emits `48 0F 07`; the new `O64OK` form flag limits `o64` to explicitly marked FIXED rows so `48 90` still disassembles to `xchg rax, rax`; `sysretq` retired (reports `AS121`); no width-rewrite generalization for operand-typed forms (ADR-0249 D3); `test_lang_asm` 14915, `test_lang_disasm` 11193; NASM matrix `tc398-o64-sysret` byte-identical |
 | 2026-12-18 | TC-397 | P29-M3 (L0): toolchain-gap intake & standby protocol close-out — §3.3 review passed (intake chain `inbox → triage → L1/L2 → P29-Mxx → receipt` complete, standby candidates carry no committed batch numbers, no §3.3 wording gap); `roadmap.md` §1/§19 → complete; `development-status.md` + `development-log.md` synced; docs only, no `src/`/`tests/`/`matum/` change |
 | 2026-12-18 | TC-396 | P29-M2 (L1): downstream-consumption regression guard — per-shape coverage verdicts in `p29-...md` §1.1.1 (high-half, flat-binary + `.multiboot`-first, boundary symbols, ELF64 `.symtab`/DWARF, ELF64 `.a` covered); one consolidated fixture added to `tests/link/bin_e2e.py` (multi-`.o` + high-half `--image-base` + `--section-first .multiboot` + `_end`/cross-module `_start`, `.bss` omitted, 56 B); `.a`-pull + flat-binary N/A (`LK009`/ADR-0246 D2, §10 deviation); test-only, no CLI change; Debug/Release ctest pass |
@@ -58,7 +59,6 @@ source_of_truth: true
 | 2026-12-17 | TC-389 / ADR-0244 | P27-M4 closed (decision-only): `#ident(...)` hygienic identifier synthesis not included — `#local` + `#for` covers per-expansion names, no consumer for per-iteration synthesis (matum corpus: zero `%+`/`%%`/`&`/`LOCAL`); design frozen in ADR-0244 Appendix A with review triggers; docs only, CTest unchanged at 308 |
 | 2026-12-17 | TC-388 | P27-M5: single-definition `lang_*_tables.{c,h}`, `PP.out_mem` + `SBuf` pipeline sink + `lang_run_text()` (no temp file), `LangIr.max_stmts` / `EX068` / `exec_list()` stop; early quiet lex pass retained (lex-stage `LX…` remap); `test_lang_exec` 305; 584 codes / 1554/1554; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-387 / ADR-0243 | P27-M3 `lang` operand categories (`reg`/`mem`/`imm`, macro-only `PA026`, `EX064`–`EX066`, verbatim `LVAL_TOKENS`) + predicates (`is_reg`/`is_mem`/`is_imm`, `EX067`), shared `lang_operand_classify()` over `lang_cpu_tables`; `test_lang_parser` 396, `test_lang_exec` 296, `TestLangOperandCategories` 5/5, `tests/unit_tests.py` 492; 583 codes / 1555/1555; Debug/Release ctest 308/308 |
-| 2026-12-17 | TC-386 / ADR-0242 | P27-M2 `lang` `#macro` expansion-chain pool (`LangExpNode`/`exp_id`), `lang_asm` `EX015`/`PP105` notes, `-l` `#name (file:line)` chains, shared DWARF/CodeView `lang_ir_debug_line` call-line mapping, cross-file macro `def_file` attribution; `test_lang_exec` 174, `test_lang_asm` 14899, `TestLangMacroExpansionChain` 4/4 + ELF/CodeView row tests; 578 codes / 1545/1545; Debug/Release ctest 308/308 |
 
 ## Status Highlights (basis for planning)
 

@@ -335,7 +335,9 @@ static bool eval_query_builtin(Exec *ex, const LangExpr *e, Scope *scope, QueryK
         *out = single_ident && !lang_is_register(name) ? 1 : 0;
         break;
     case QUERY_OP_SIZE:
-        *out = lang_reg_width(name);
+        /* ADR-0250 D1: operand width in bits (RegDef.width is bytes); 0 for
+         * non-registers and widthless special registers. */
+        *out = (int64_t)lang_reg_width(name) * 8;
         break;
     case QUERY_REG_CLASS:
         *out = lang_reg_class(name);

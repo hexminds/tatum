@@ -1,7 +1,7 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.114
+version: 1.115
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -333,7 +333,7 @@ The lexer (`src/lang_lexer.c`) is equivalent to the following **single-counter d
 - There is no ternary operator and no comma operator.
 - `defined(name)` and `is_macro(name)` are parsed as ordinary calls: the argument is exactly one identifier. `defined(name)` returns `1` when `name` is a `#const`/`#var`/`#expr` binding; `is_macro(name)` returns `1` when `name` is a macro; otherwise `0`.
 - The reserved operand predicates `is_reg(operand)`, `is_mem(operand)`, and `is_imm(operand)` capture their raw operand token slice (up to the matching `)` at delimiter depth zero, balancing nested `()`/`[]`), substitute any parameter/`#const`/`#var` bindings from the current scope, then classify the result with the shared operand classifier. Each returns `1` when the operand matches its category and `0` otherwise. An empty argument or one with a top-level comma is an error (`EX067`).
-- **Tier A introspection builtins** (ADR-0250, `--frontend=lang`) are evaluated at expansion time with no assembler state and emit no bytes. `is_label(operand)` returns `1` for a single non-register identifier (existence is not checked). `op_size(operand)`, `reg_class(operand)`, and `reg_id(operand)` read the generated register table: width in bytes (0 for special registers), class (`1` GPR, `2` vector, `3` x87/MMX, `4` mask, `5` segment, `6` control/debug/test/tile, `0` non-register), and a stable id (`code` plus a class discriminator, `0` for non-registers). All four capture the raw operand slice like an operand predicate; empty arguments and top-level commas report `EX067`.
+- **Tier A introspection builtins** (ADR-0250, `--frontend=lang`) are evaluated at expansion time with no assembler state and emit no bytes. `is_label(operand)` returns `1` for a single non-register identifier (existence is not checked). `op_size(operand)`, `reg_class(operand)`, and `reg_id(operand)` read the generated register table: width **in bits** (`rax`→64, `al`→8, `xmm0`→128; `0` for non-registers, table entries with zero width (mask and MMX), and x87 `st(i)`, which is parsed locally and is not in the generated table; divide by 8 for bytes), class (`1` GPR, `2` vector, `3` x87/MMX, `4` mask, `5` segment, `6` control/debug/test/tile, `0` non-register), and a stable id (`code` plus a class discriminator, `0` for non-registers). All four capture the raw operand slice like an operand predicate; empty arguments and top-level commas report `EX067`.
 - `__FILE__` and `__LINE__` are call-site builtins with the same semantics as the preprocessor macros: `__LINE__` yields the innermost expansion call-site line, `__FILE__` is a string constant. `__ARCH__` (`"x86"`), `__ENDIAN__` (`"little"`), and `__ABI__` (`"win64"`, `"sysv"`, or `"baremetal"` from the output format) are immutable string constants. String constants are valid only in `==`/`!=` comparisons; using one as an integer value reports `EX020`. `has_isa("name")` returns `1` when the ISA key exists in `tools/cpus.dat` and is contained in the output-format baseline; mid-file `cpu` directives do not affect it.
 - Tier B/C names (`__BITS__`, `__SECTION__`, `__PROC__`, `sizeof`, `alignof`, `offsetof`, `sym_kind`, `section_of`, `code_size`) are not available in expansion-time expressions; using one here reports `EX069` ("builtin requires assembly context").
 - `#expr` does not support variadics: definition or invocation is an error.

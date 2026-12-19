@@ -478,16 +478,21 @@ static void run_tier_a_introspection_tests(void) {
             "db a, b, c, d, e\n",
             "db 1 , 0 , 0 , 0 , 1\n");
 
-    /* op_size reads RegDef.width; 0 means not applicable. */
+    /* op_size returns the operand width in bits (RegDef.width * 8); 0 means
+     * not applicable, including table entries with width 0 (k/mmx) and x87
+     * st(i), which is parsed locally and is not in the generated table. */
     exec_ok("#const a = op_size(rax)\n"
             "#const b = op_size(eax)\n"
             "#const c = op_size(ax)\n"
             "#const d = op_size(al)\n"
             "#const e = op_size(xmm0)\n"
-            "#const f = op_size([rax])\n"
-            "#const g = op_size(17)\n"
-            "db a, b, c, d, e, f, g\n",
-            "db 8 , 4 , 2 , 1 , 16 , 0 , 0\n");
+            "#const f = op_size(ymm0)\n"
+            "#const g = op_size(zmm0)\n"
+            "#const h = op_size(k1)\n"
+            "#const i = op_size([rax])\n"
+            "#const j = op_size(17)\n"
+            "dw a, b, c, d, e, f, g, h, i, j\n",
+            "dw 64 , 32 , 16 , 8 , 128 , 256 , 512 , 0 , 0 , 0\n");
 
     /* reg_class: 1 GPR, 2 vector, 3 x87/MMX, 4 mask, 5 segment,
      * 6 control/debug/test/tile, 0 other. */
@@ -564,12 +569,12 @@ static void run_tier_a_introspection_tests(void) {
     exec_ok("#macro emit(r: reg) {\n"
             "    #const sz = op_size(r)\n"
             "    #const cls = reg_class(r)\n"
-            "    db sz, cls\n"
+            "    dw sz, cls\n"
             "}\n"
             "emit(eax)\n"
             "emit(xmm0)\n",
-            "db 4 , 1\n"
-            "db 16 , 2\n");
+            "dw 32 , 1\n"
+            "dw 128 , 2\n");
 
     /* Arity errors reuse EX067 from ADR-0243. */
     exec_fail_diag("#const a = op_size()\n",
