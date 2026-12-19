@@ -111,6 +111,29 @@ def section_by_name(elf, name):
     return None
 
 
+def fake_dso_bytes():
+    """最小 ELF64 ET_DYN：只有 .dynsym（导出 foo）与 .dynstr 两个节，
+    用于在无 glibc 的宿主上触发动态 ELF 链接路径（TC-402）。"""
+
+    def shdr(typ, off, size, link=0, info=0, entsize=0, align=1):
+        return struct.pack("<IIQQQQIIQQ", 0, typ, 0, 0, off, size, link, info, align, entsize)
+
+    dynsym = (struct.pack("<IBBHQQ", 0, 0, 0, 0, 0, 0)
+              + struct.pack("<IBBHQQ", 1, 0x12, 0, 1, 0, 0))
+    dynstr = b"\0foo\0"
+    shoff = 256
+    hdr = struct.pack("<4sBBBBB7sHHIQQQIHHHHHH", b"\x7fELF", 2, 1, 1, 0, 0,
+                      b"\0" * 7, 3, 62, 1, 0, 0, shoff, 0, 64, 0, 0, 64, 3, 0)
+    data = bytearray(hdr)
+    data += dynsym
+    data += dynstr
+    data += b"\0" * (shoff - len(data))
+    data += shdr(0, 0, 0)
+    data += shdr(11, 64, 48, link=2, info=1, entsize=24, align=8)
+    data += shdr(3, 112, 8, align=1)
+    return bytes(data)
+
+
 def dynamic_needed(data, elf):
     dyn = section_by_name(elf, ".dynamic")
     dynstr = section_by_name(elf, ".dynstr")
@@ -459,6 +482,107 @@ def main():
             hex(u64(bdata, boff + 8))
         loadv = min(ph["vaddr"] for ph in belf["phdrs"] if ph["type"] == PT_LOAD)
         assert u64(bdata, boff + 16) == loadv, hex(u64(bdata, boff + 16))
+
+        # TC-402 / ADR-0251：reflect 元数据跨对象合并、name_off 修正与四个边界符号。
+        ra = tmp / "refl_a.asm"
+        ra.write_text(
+            "bits 64\nglobal _start\n"
+            "section .text\n_start:\n    ret\nalpha:\n    nop\nalpha_end:\n    ret\n"
+            "reflect alpha, alpha_end\n", encoding="utf-8")
+        rb = tmp / "refl_b.asm"
+        rb.write_text(
+            "bits 64\nglobal beta\n"
+            "extern __tatum_symtab_start\nextern __tatum_symtab_end\n"
+            "extern __tatum_strtab_start\nextern __tatum_strtab_end\n"
+            "section .text\nbeta:\n    nop\nbeta_end:\n    nop\n"
+            "reflect beta, beta_end\n"
+            "section .data\nwalk:\n"
+            "    dq __tatum_symtab_start\n    dq __tatum_symtab_end\n"
+            "    dq __tatum_strtab_start\n    dq __tatum_strtab_end\n", encoding="utf-8")
+        rao = tmp / "refl_a.o"
+        rbo = tmp / "refl_b.o"
+        for src, obj in ((ra, rao), (rb, rbo)):
+            p = run([args.tatum, "-f", "elf64", "-o", str(obj), str(src)])
+            assert p.returncode == 0, "reflect 汇编失败\n%s\n%s" % (p.stdout, p.stderr)
+        refl_elf = tmp / "refl.elf"
+        p = run([args.link, "-o", str(refl_elf), "-e", "_start", str(rao), str(rbo)])
+        assert p.returncode == 0, "reflect 链接失败\n%s\n%s" % (p.stdout, p.stderr)
+        rdata = refl_elf.read_bytes()
+        relf = parse_elf(rdata)
+        rsym = section_by_name(relf, ".tatum.symtab")
+        rstr = section_by_name(relf, ".tatum.strtab")
+        rtext = section_by_name(relf, ".text")
+        rdat = section_by_name(relf, ".data")
+        assert rsym and rstr and rtext and rdat, "缺少 reflect 节"
+        assert rsym["flags"] == 2 and rstr["flags"] == 2, (rsym["flags"], rstr["flags"])
+        assert rsym["size"] == 48 and rstr["size"] == 11, (rsym["size"], rstr["size"])
+        assert rsym["addr"] < rstr["addr"] < rdat["addr"]
+        assert rdata[rstr["offset"]:rstr["offset"] + rstr["size"]] == b"alpha\x00beta\x00"
+        so = rsym["offset"]
+        assert u64(rdata, so) == rtext["addr"] + 1, hex(u64(rdata, so))
+        assert u64(rdata, so + 8) == rtext["addr"] + 2, hex(u64(rdata, so + 8))
+        assert u32(rdata, so + 16) == 0 and u32(rdata, so + 20) == 0
+        assert u64(rdata, so + 24) == rtext["addr"] + 16, hex(u64(rdata, so + 24))
+        assert u64(rdata, so + 32) == rtext["addr"] + 17, hex(u64(rdata, so + 32))
+        assert u32(rdata, so + 40) == 6 and u32(rdata, so + 44) == 0
+        do = rdat["offset"]
+        assert [u64(rdata, do + k * 8) for k in range(4)] == [
+            rsym["addr"], rsym["addr"] + rsym["size"],
+            rstr["addr"], rstr["addr"] + rstr["size"]]
+
+        # 负例：不支持的输出格式在汇编时报 AS294 并点名格式。
+        for fmt, bits in (("macho64", 64), ("elf32", 32), ("win32", 32), ("macho32", 32)):
+            fsrc = tmp / ("refl_bad_%s.asm" % fmt)
+            fsrc.write_text(
+                "bits %d\nsection .text\nfoo:\n    nop\nreflect foo, foo\n" % bits,
+                encoding="utf-8")
+            p = run([args.tatum, "-f", fmt, "-o", str(tmp / ("refl_bad_%s.o" % fmt)),
+                     str(fsrc)])
+            assert p.returncode == 1 and "AS294" in p.stderr and fmt in p.stderr, \
+                (fmt, p.returncode, p.stderr)
+
+        # 负例：动态 ELF（-l）与 reflect 互斥 → LK009；无 reflect 的对照可链接。
+        dso = tmp / "fake.so"
+        dso.write_bytes(fake_dso_bytes())
+        dyn_a = tmp / "refl_dyn.asm"
+        dyn_a.write_text(
+            "bits 64\nglobal _start\nextern foo\nsection .text\n"
+            "_start:\n    call foo\n    ret\n"
+            "alpha:\n    nop\nalpha_end:\n    nop\n"
+            "reflect alpha, alpha_end\n", encoding="utf-8")
+        dyn_b = tmp / "refl_dyn_plain.asm"
+        dyn_b.write_text(
+            "bits 64\nglobal _start\nextern foo\nsection .text\n"
+            "_start:\n    call foo\n    ret\n", encoding="utf-8")
+        dyn_ao = tmp / "refl_dyn.o"
+        dyn_bo = tmp / "refl_dyn_plain.o"
+        for src, obj in ((dyn_a, dyn_ao), (dyn_b, dyn_bo)):
+            p = run([args.tatum, "-f", "elf64", "-o", str(obj), str(src)])
+            assert p.returncode == 0, "动态用例汇编失败\n%s\n%s" % (p.stdout, p.stderr)
+        p = run([args.link, "-o", str(tmp / "refl_dyn.elf"), "-e", "_start",
+                 "-L", str(tmp), "-l", "fake.so", str(dyn_ao)])
+        assert p.returncode == 1 and "LK009" in p.stderr, \
+            (p.returncode, p.stderr)
+        p = run([args.link, "-o", str(tmp / "refl_dyn_plain.elf"), "-e", "_start",
+                 "-L", str(tmp), "-l", "fake.so", str(dyn_bo)])
+        assert p.returncode == 0, "对照动态链接失败\n%s\n%s" % (p.stdout, p.stderr)
+
+        # 负例：畸形 reflect 元数据（name_off 越界）→ LK008（退出码 1）。
+        bad = bytearray(rao.read_bytes())
+        bshoff = u64(bad, 40)
+        bshnum = u16(bad, 60)
+        bshstr = u16(bad, 62)
+        bsh = [struct.unpack_from("<IIQQQQIIQQ", bad, bshoff + i * 64) for i in range(bshnum)]
+        btab = bsh[bshstr][4]
+        for s in bsh:
+            nm_end = bad.index(b"\0", btab + s[0])
+            if bad[btab + s[0]:nm_end] == b".tatum.symtab":
+                struct.pack_into("<I", bad, s[4] + 16, 0xFFFF)
+        badobj = tmp / "refl_bad_nameoff.o"
+        badobj.write_bytes(bytes(bad))
+        p = run([args.link, "-o", str(tmp / "refl_bad.elf"), "-e", "_start",
+                 str(badobj), str(rbo)])
+        assert p.returncode == 1 and "LK008" in p.stderr, (p.returncode, p.stderr)
 
     print("elf64_e2e: PASS")
     return 0

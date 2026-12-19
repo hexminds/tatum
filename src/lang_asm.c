@@ -85,7 +85,7 @@ static bool times_body_forbidden(const char *t) {
            strcasecmp(t, "align") == 0 || strcasecmp(t, "bits") == 0 || strcasecmp(t, "cpu") == 0 ||
            strcasecmp(t, "global") == 0 || strcasecmp(t, "extern") == 0 ||
            strcasecmp(t, "type") == 0 || strcasecmp(t, "common") == 0 ||
-           strcasecmp(t, "times") == 0;
+           strcasecmp(t, "reflect") == 0 || strcasecmp(t, "times") == 0;
 }
 
 /* `times <count> <statement>`（ADR-0073 D1 / D3 / D4 / D5）。
@@ -491,6 +491,12 @@ bool asm_body(Asm *a, const LangIrStmt *s, size_t body) {
         bool ok2 = asm_section(a, s, body + 1);
         a->seen_stmt = true;
         return ok2;
+    }
+    /* reflect 元数据（ADR-0251）：默认 tatum 方言专有，其他方言仍按未知语句
+     * 报 AS121。 */
+    if (!a->nasm && !a->asm86 && !a->masm && strcasecmp(head->text, "reflect") == 0) {
+        a->cur_kind = LST_KIND_DATA;
+        return asm_reflect(a, s, body + 1);
     }
     if (strcasecmp(head->text, "align") == 0) {
         bool ok2 = asm_align(a, s, body + 1);

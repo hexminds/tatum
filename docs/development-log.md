@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.475
+version: 0.476
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -8373,3 +8373,40 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Docs**: `syntax-v0.1` 1.115 → 1.116, `keywords` 0.32 → 0.33, `development-status`
   2.286 → 2.287, `development-log` 0.474 → 0.475; `diagnostics.md` and
   `diag_codes_table.h` regenerated.
+
+## 2026-12-19 TC-402 runtime introspection metadata sections (ADR-0251)
+
+- **Scope**: `--frontend=lang` default tatum dialect only; no CLI option, no encoder change, no
+  `-g`/`--emit-symtab` change; with no `reflect` directive every output stays byte-identical.
+- **Change**: `reflect start, end` is dispatched in `asm_body` (default dialect only; NASM/MASM
+  keep `AS121`) and implemented in `asm_reflect` (`lang_asm_directive.c`): pass 1 lazily creates
+  `.tatum.symtab` (align 8) and `.tatum.strtab` (align 1) as read-only alloc `PROGBITS`, reserves
+  24 bytes per record and interns the `start` name; pass 2 validates both labels and writes
+  `u64 start`, `u64 end`, `u32 name_off`, `u32 flags=0`. `-f bin` writes final addresses; `-f
+  elf64` / `-f win64` write zero fields plus `R_X86_64_64` / `ADDR64` relocations. New codes
+  `AS289`–`AS294` (shape, undefined, extern, cross-section, `end < start`, unsupported format
+  naming the format); `times reflect` reports `AS242`. New `Asm` fields initialized in
+  `asm_init` and freed in `asm_dispose`. Linker: `link_sec_is_first` preserves `.tatum.symtab` /
+  `.tatum.strtab` names, the ELF64 reader parses the section-name string table unconditionally,
+  `link_section_append` records per-input chunks, and `link_tatum_merge` (called from the
+  ELF64/PE/binary layouts right before `link_synth_resolve`) adds each object's string-table
+  base to its `name_off` values (no cross-object dedup; malformed input → `LK008`). Four boundary
+  names (`__tatum_symtab_start/end`, `__tatum_strtab_start/end`) extend ADR-0245; dynamic ELF
+  (`-l`) with a metadata section reports `LK009` (exit 1). Output order is `.text →
+  .rodata/.rdata → .tatum.symtab → .tatum.strtab → .data → .bss` in ELF64, PE32+ and flat
+  binary; PE section headers truncate both names to `.tatum.s`.
+- **Deviation**: `src/lang_asm_output.c` (`asm_init`/`asm_dispose`), `src/link/link_elf_out.c`,
+  `src/link/link_bin.c`, `tests/unit/test_link_bin.c`, `tests/unit/test_link_merge.c`,
+  `docs/keywords.md`, and the actual e2e script names (`elf64_e2e.py`, `pe64_e2e.py`) were added
+  to the card whitelist during implementation. The preprocessor is not touched, so
+  `%ifdirective reflect` still answers 0 (follow-up).
+- **Verification**: red phase `test_lang_asm` 34 of 15026 checks failed (all new cases:
+  `AS121 unsupported instruction 'reflect'`). Green: `test_lang_asm` 15075 checks,
+  `test_link_bin` 138, `test_link_merge` 43; `bin_e2e`, `elf64_e2e`, `pe64_e2e` pass (two-object
+  links with adjusted `name_off`, boundary symbols, dynamic-ELF `LK009`, malformed `LK008`,
+  `AS294` for macho64/elf32/win32/macho32). `gen_diag_codes` regenerated: 593 codes /
+  1617/1617 call sites. Full Debug and Release `ctest -j 8`: 311 registered, 100% passed, 0
+  failed (2 Windows skips: `elf32_e2e`, `macho64_e2e`). Doc gates green.
+- **Docs**: `syntax-v0.1` 1.116 → 1.117, `design-object-files` 0.29 → 0.30, `keywords` 0.33 →
+  0.34, `development-status` 2.287 → 2.288, `development-log` 0.475 → 0.476; `diagnostics.md`
+  and `diag_codes_table.h` regenerated.

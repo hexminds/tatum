@@ -407,6 +407,71 @@ static void asm_ok_diag_opt(const char *src, const LangAsmOptions *aopt,
     sbuf_free(&out);
 }
 
+/* Assemble into a LangObj without writing it (TC-402): lets a test inspect
+ * section contents, attributes and relocations directly. */
+static bool asm_src_obj(const char *src, const LangAsmOptions *aopt, LangObj *obj) {
+    LangLexOptions lex_opt;
+    LangTokVec tv;
+    LangModule mod;
+    LangIr ir;
+    TatumOptions opt;
+    bool ok;
+
+    memset(&opt, 0, sizeof opt);
+    lang_lex_options_init(&lex_opt);
+    if (aopt && aopt->nasm) {
+        opt.syntax = TATUM_SYNTAX_NASM;
+        lex_opt.nasm = 1;
+    }
+    if (aopt && aopt->masm) {
+        opt.syntax = TATUM_SYNTAX_MASM;
+        lex_opt.asm86 = 1;
+        lex_opt.masm = 1;
+    } else if (aopt && aopt->asm86) {
+        opt.syntax = TATUM_SYNTAX_ASM86;
+        lex_opt.asm86 = 1;
+    }
+    lang_tokvec_init(&tv);
+    diag_reset();
+    if (!lang_lex("<test>", src, &lex_opt, g_pool, &tv)) {
+        lang_tokvec_free(&tv);
+        return false;
+    }
+    if (!lang_parse("<test>", &tv, &mod)) {
+        lang_module_free(&mod);
+        lang_tokvec_free(&tv);
+        return false;
+    }
+    lang_tokvec_free(&tv);
+    lang_ir_init(&ir);
+    ok = lang_exec("<test>", &mod, &opt, g_pool, &ir);
+    if (ok) {
+        lang_obj_init(obj);
+        ok = lang_asm_assemble("<test>", &ir, aopt, g_pool, obj);
+    }
+    lang_ir_free(&ir);
+    lang_module_free(&mod);
+    return ok;
+}
+
+static LangObjSection *obj_find_sec(LangObj *obj, const char *name) {
+    for (size_t i = 0; i < obj->n_secs; i++) {
+        if (strcmp(obj->secs[i].name, name) == 0) {
+            return &obj->secs[i];
+        }
+    }
+    return NULL;
+}
+
+static uint32_t obj_rd32(const char *p) {
+    return (uint32_t)(unsigned char)p[0] | ((uint32_t)(unsigned char)p[1] << 8) |
+           ((uint32_t)(unsigned char)p[2] << 16) | ((uint32_t)(unsigned char)p[3] << 24);
+}
+
+static uint64_t obj_rd64(const char *p) {
+    return (uint64_t)obj_rd32(p) | ((uint64_t)obj_rd32(p + 4) << 32);
+}
+
 static void run_tests(void) {
     g_pool = lang_pool_new();
     diag_init(&g_diag, quiet_sink, NULL);
@@ -24636,6 +24701,224 @@ static void run_tests(void) {
                      "}\n"
                      "chk(2)\n",
                      "assertion failed: n1");
+    }
+
+    /* ---------------- TC-402 / ADR-0251: reflect metadata ---------------- */
+    {
+        LangAsmOptions aopt;
+        LangObj obj;
+        SBuf out;
+        bool ok;
+
+        /* ELF64: 24-byte record, two R_X86_64_64 relocations, deduplicated
+         * string table, read-only alloc sections. */
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_ELF64;
+        ok = asm_src_obj("bits 64\nsection .text\nglobal foo\nfoo:\n    nop\nfoo_end:\n"
+                         "reflect foo, foo_end\n",
+                         &aopt, &obj);
+        CHECK(ok);
+        if (ok) {
+            LangObjSection *sym = obj_find_sec(&obj, ".tatum.symtab");
+            LangObjSection *str = obj_find_sec(&obj, ".tatum.strtab");
+            CHECK(sym != NULL && str != NULL);
+            if (sym && str) {
+                CHECK(sym->size == 24 && sym->bytes.len == 24);
+                CHECK(sym->align == 8);
+                CHECK(sym->type == LANG_SEC_PROGBITS);
+                CHECK(sym->flags == ELF64_SHF_ALLOC);
+                CHECK(str->size == 4 && str->bytes.len == 4);
+                CHECK(str->align == 1);
+                CHECK(memcmp(str->bytes.data, "foo\0", 4) == 0);
+                CHECK(obj_rd32(sym->bytes.data + 16) == 0);
+                CHECK(obj_rd32(sym->bytes.data + 20) == 0);
+                CHECK(obj_rd64(sym->bytes.data + 0) == 0);
+                CHECK(obj_rd64(sym->bytes.data + 8) == 0);
+                CHECK(sym->n_relocs == 2);
+                if (sym->n_relocs == 2) {
+                    CHECK(sym->relocs[0].offset == 0);
+                    CHECK(sym->relocs[0].type == LANG_R_X86_64_64);
+                    CHECK(sym->relocs[0].addend == 0);
+                    CHECK(sym->relocs[1].offset == 8);
+                    CHECK(sym->relocs[1].type == LANG_R_X86_64_64);
+                    CHECK(strcmp(obj.syms[sym->relocs[0].sym].name, "foo") == 0);
+                    CHECK(strcmp(obj.syms[sym->relocs[1].sym].name, "foo_end") == 0);
+                }
+            }
+            lang_obj_free(&obj);
+        }
+
+        /* String dedup within one object and per-record name offsets. */
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_ELF64;
+        ok = asm_src_obj("bits 64\nsection .text\nalpha:\n    nop\nalpha_end:\nbeta:\n"
+                         "    nop\nbeta_end:\nreflect alpha, alpha_end\n"
+                         "reflect beta, beta_end\nreflect alpha, beta_end\n",
+                         &aopt, &obj);
+        CHECK(ok);
+        if (ok) {
+            LangObjSection *sym = obj_find_sec(&obj, ".tatum.symtab");
+            LangObjSection *str = obj_find_sec(&obj, ".tatum.strtab");
+            CHECK(sym != NULL && str != NULL);
+            if (sym && str) {
+                CHECK(sym->size == 72);
+                CHECK(str->size == 11);
+                CHECK(memcmp(str->bytes.data, "alpha\0beta\0", 11) == 0);
+                CHECK(obj_rd32(sym->bytes.data + 16) == 0);
+                CHECK(obj_rd32(sym->bytes.data + 24 + 16) == 6);
+                CHECK(obj_rd32(sym->bytes.data + 48 + 16) == 0);
+                CHECK(sym->n_relocs == 6);
+                if (sym->n_relocs == 6) {
+                    static const uint32_t roff[] = {0, 8, 24, 32, 48, 56};
+                    for (size_t r = 0; r < 6; r++) {
+                        CHECK(sym->relocs[r].offset == roff[r]);
+                    }
+                }
+            }
+            lang_obj_free(&obj);
+        }
+
+        /* Flat binary: start/end are resolved directly, no relocations. */
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_BIN;
+        ok = asm_src_opt("bits 64\nsection .text\nfoo:\n    nop\nfoo_end:\n"
+                         "reflect foo, foo_end\n",
+                         &aopt, &out);
+        CHECK(ok);
+        {
+            static const unsigned char want[] = {0x90, 0, 0, 0, 0, 0,   0,   0,   0, 1,
+                                                 0,    0, 0, 0, 0, 0,   0,   0,   0, 0,
+                                                 0,    0, 0, 0, 0, 'f', 'o', 'o', 0};
+            CHECK(out.len == sizeof want);
+            if (out.len == sizeof want) {
+                CHECK(memcmp(out.data, want, sizeof want) == 0);
+            }
+        }
+        sbuf_free(&out);
+
+        /* reflect does not switch the current section: a later nop stays in
+         * .text at offset 1, while the record keeps the [0,1) range. */
+        ok = asm_src_opt("bits 64\nsection .text\nfoo:\n    nop\nfoo_end:\n"
+                         "reflect foo, foo_end\n    nop\n",
+                         &aopt, &out);
+        CHECK(ok);
+        {
+            static const unsigned char want[] = {0x90, 0x90, 0, 0, 0, 0, 0,   0,   0,   0,
+                                                 1,    0,    0, 0, 0, 0, 0,   0,   0,   0,
+                                                 0,    0,    0, 0, 0, 0, 'f', 'o', 'o', 0};
+            CHECK(out.len == sizeof want);
+            if (out.len == sizeof want) {
+                CHECK(memcmp(out.data, want, sizeof want) == 0);
+            }
+        }
+        sbuf_free(&out);
+
+        /* Empty range (start == end) is allowed. */
+        ok = asm_src_opt("bits 64\nsection .text\nfoo:\nreflect foo, foo\n", &aopt, &out);
+        CHECK(ok);
+        CHECK(out.len == 28);
+        if (out.len == 28) {
+            bool zeros = true;
+            for (size_t k = 0; k < 24; k++) {
+                if (out.data[k] != 0) {
+                    zeros = false;
+                }
+            }
+            CHECK(zeros);
+            CHECK(memcmp(out.data + 24, "foo\0", 4) == 0);
+        }
+        sbuf_free(&out);
+
+        /* Local label operands resolve to the full name and record it. */
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_ELF64;
+        ok = asm_src_obj("bits 64\nsection .text\nmain:\n    nop\n.l:\n    nop\n.m:\n"
+                         "reflect .l, .m\n",
+                         &aopt, &obj);
+        CHECK(ok);
+        if (ok) {
+            LangObjSection *sym = obj_find_sec(&obj, ".tatum.symtab");
+            LangObjSection *str = obj_find_sec(&obj, ".tatum.strtab");
+            CHECK(sym != NULL && str != NULL);
+            if (sym && str) {
+                CHECK(str->size == 7);
+                CHECK(memcmp(str->bytes.data, "main.l\0", 7) == 0);
+                CHECK(sym->n_relocs == 2);
+                if (sym->n_relocs == 2) {
+                    CHECK(strcmp(obj.syms[sym->relocs[0].sym].name, "main.l") == 0);
+                    CHECK(strcmp(obj.syms[sym->relocs[1].sym].name, "main.m") == 0);
+                }
+            }
+            lang_obj_free(&obj);
+        }
+
+        /* win64 (COFF AMD64) carries the same record and 64-bit relocations. */
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_WIN64;
+        ok = asm_src_obj("bits 64\nsection .text\nfoo:\n    nop\nfoo_end:\n"
+                         "reflect foo, foo_end\n",
+                         &aopt, &obj);
+        CHECK(ok);
+        if (ok) {
+            LangObjSection *sym = obj_find_sec(&obj, ".tatum.symtab");
+            LangObjSection *str = obj_find_sec(&obj, ".tatum.strtab");
+            CHECK(sym != NULL && str != NULL);
+            if (sym && str) {
+                CHECK(sym->size == 24 && str->size == 4);
+                CHECK(sym->n_relocs == 2);
+                if (sym->n_relocs == 2) {
+                    CHECK(sym->relocs[0].type == LANG_R_X86_64_64);
+                    CHECK(sym->relocs[1].type == LANG_R_X86_64_64);
+                }
+            }
+            lang_obj_free(&obj);
+        }
+
+        /* Negative paths: operand shape, undefined/extern operands,
+         * cross-section pair, end < start, unsupported formats. */
+        asm_fail_code_pos("bits 64\nsection .text\nfoo:\nreflect foo\n", "AS289", 4, 1,
+                          "reflect requires two label operands");
+        asm_fail_code_pos("bits 64\nsection .text\nfoo:\nreflect foo, 1 + 2\n", "AS289", 4, 1,
+                          "reflect requires two label operands");
+        asm_fail_code_pos("bits 64\nsection .text\nfoo:\nreflect foo, missing\n", "AS290", 4, 14,
+                          "is not a label defined in this object");
+        {
+            LangAsmOptions eopt;
+            memset(&eopt, 0, sizeof eopt);
+            eopt.format = LANG_FMT_ELF64;
+            asm_fail_code_pos_opt("bits 64\nextern ext\nsection .text\nfoo:\n"
+                                  "reflect foo, ext\n",
+                                  &eopt, "AS291", 5, 14, "is extern");
+        }
+        asm_fail_code_pos("bits 64\nsection .text\nfoo:\nsection .data\nbar:\n"
+                          "section .text\nreflect foo, bar\n",
+                          "AS292", 7, 14, "different sections");
+        asm_fail_code_pos("bits 64\nsection .text\nfirst:\n    nop\nsecond:\n"
+                          "reflect second, first\n",
+                          "AS293", 6, 17, "precedes");
+        {
+            LangAsmOptions mopt;
+            memset(&mopt, 0, sizeof mopt);
+            mopt.format = LANG_FMT_MACHO64;
+            asm_fail_code_pos_opt("bits 64\nsection .text\nfoo:\nreflect foo, foo\n", &mopt,
+                                  "AS294", 4, 1, "macho64");
+            memset(&mopt, 0, sizeof mopt);
+            mopt.format = LANG_FMT_ELF32;
+            asm_fail_code_pos_opt("bits 32\nsection .text\nfoo:\nreflect foo, foo\n", &mopt,
+                                  "AS294", 4, 1, "elf32");
+            memset(&mopt, 0, sizeof mopt);
+            mopt.format = LANG_FMT_OMF;
+            asm_fail_code_pos_opt("bits 16\nsection .text\nfoo:\nreflect foo, foo\n", &mopt,
+                                  "AS294", 4, 1, "omf");
+            /* NASM / MASM dialects keep the shared frontend unchanged. */
+            memset(&mopt, 0, sizeof mopt);
+            mopt.format = LANG_FMT_ELF64;
+            mopt.nasm = 1;
+            asm_fail_code_pos_opt("bits 64\nsection .text\nfoo:\nreflect foo, foo\n", &mopt,
+                                  "AS121", 4, 1, "reflect");
+        }
+        asm_fail_code_pos("bits 64\nsection .text\nfoo:\ntimes 2 reflect foo, foo\n", "AS242", 4, 9,
+                          "cannot repeat 'reflect'");
     }
 
     lang_pool_free(g_pool);

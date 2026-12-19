@@ -204,6 +204,58 @@ def main():
             "无 --oformat=binary 的 --section-first 应报 LK009/2：rc=%d %s" % (
                 p.returncode, p.stderr)
 
+        # TC-402 / ADR-0251：reflect 元数据在平二进制下的整镜像 Golden。
+        # obj1：.text = C3 90 C3（_start@0, alpha@1, alpha_end@2）；obj2：.text =
+        # 90 90（beta@0, beta_end@1，按 16 对齐到合并 .text 偏移 16），.data
+        # 四个 qword 引用边界符号。合并布局：.text@0(18B) → pad 6 →
+        # .tatum.symtab@24(2×24B) → .tatum.strtab@72(11B) → pad 5 →
+        # .data@88(32B)，镜像共 120 字节。
+        ra = asm(
+            "refl_a.asm",
+            "bits 64\nglobal _start\n"
+            "section .text\n_start:\n    ret\nalpha:\n    nop\nalpha_end:\n    ret\n"
+            "reflect alpha, alpha_end\n",
+        )
+        rb = asm(
+            "refl_b.asm",
+            "bits 64\nglobal beta\n"
+            "extern __tatum_symtab_start\nextern __tatum_symtab_end\n"
+            "extern __tatum_strtab_start\nextern __tatum_strtab_end\n"
+            "section .text\nbeta:\n    nop\nbeta_end:\n    nop\n"
+            "reflect beta, beta_end\n"
+            "section .data\nwalk:\n"
+            "    dq __tatum_symtab_start\n    dq __tatum_symtab_end\n"
+            "    dq __tatum_strtab_start\n    dq __tatum_strtab_end\n",
+        )
+        refl_bin = tmp / "refl.bin"
+        p = link(refl_bin, objs=[ra, rb])
+        assert p.returncode == 0, "reflect 链接失败\n%s\n%s" % (p.stdout, p.stderr)
+        rdata = refl_bin.read_bytes()
+        rwant = (b"\xC3\x90\xC3" + b"\x00" * 13 + b"\x90\x90" + b"\x00" * 6
+                 + le64(1) + le64(2) + struct.pack("<II", 0, 0)
+                 + le64(16) + le64(17) + struct.pack("<II", 6, 0)
+                 + b"alpha\x00beta\x00" + b"\x00" * 5
+                 + le64(24) + le64(72) + le64(72) + le64(83))
+        assert rdata == rwant, "reflect 镜像不符：%s" % rdata.hex()
+        assert len(rdata) == 120, "reflect 镜像应为 120 字节，实际 %d" % len(rdata)
+
+        # 负例：畸形 reflect 元数据（name_off 越界）→ LK008（退出码 1）。
+        bad = bytearray(ra.read_bytes())
+        bshoff = struct.unpack_from("<Q", bad, 40)[0]
+        bshnum = struct.unpack_from("<H", bad, 60)[0]
+        bshstr = struct.unpack_from("<H", bad, 62)[0]
+        bsh = [struct.unpack_from("<IIQQQQIIQQ", bad, bshoff + i * 64)
+               for i in range(bshnum)]
+        btab = bsh[bshstr][4]
+        for s in bsh:
+            nm_end = bad.index(b"\0", btab + s[0])
+            if bad[btab + s[0]:nm_end] == b".tatum.symtab":
+                struct.pack_into("<I", bad, s[4] + 16, 0xFFFF)
+        badobj = tmp / "refl_bad.o"
+        badobj.write_bytes(bytes(bad))
+        p = link(tmp / "refl_bad.bin", objs=[badobj, rb])
+        assert p.returncode == 1 and "LK008" in p.stderr, (p.returncode, p.stderr)
+
     print("bin_e2e: 平二进制正例与负例全部通过")
     return 0
 

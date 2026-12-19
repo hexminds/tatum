@@ -489,6 +489,17 @@ typedef struct {
     int assert_sec;      /* 当前断言第一趟记录的节下标；-1 = 尚未定位 */
     uint64_t assert_off; /* 当前断言第一趟记录的节内偏移 */
 
+    /* reflect 元数据（ADR-0251）：.tatum.symtab/.tatum.strtab 的惰性节句柄与
+     * 单目标内的名字驻留表（第一趟建立，第二趟查用）。asm_init 不 memset，
+     * 这几个字段必须在 asm_init 里显式置初值。 */
+    int tatum_symtab; /* .tatum.symtab 节下标；-1 = 尚未创建 */
+    int tatum_strtab; /* .tatum.strtab 节下标；-1 = 尚未创建 */
+    struct {
+        const char *name; /* 驻留池中的名字，借用 */
+        uint32_t off;     /* 在 .tatum.strtab 内的偏移 */
+    } *tatum_strs;
+    size_t n_tatum_strs, cap_tatum_strs;
+
     /* 第二趟编码期间积累的 RIP 相对位移回填项 */
     RipFix *rip_fixes;
     size_t n_rip_fixes, cap_rip_fixes;
@@ -1144,6 +1155,8 @@ bool asm_map(Asm *a, const LangIrStmt *s, size_t body);
 void render_map(const Asm *a, const char *output_name, SBuf *out);
 bool asm_org(Asm *a, const LangIrStmt *s, size_t body);
 bool asm_section(Asm *a, const LangIrStmt *s, size_t body);
+/* `reflect start, end`（ADR-0251）：向 .tatum.symtab 追加一条 24 字节记录。 */
+bool asm_reflect(Asm *a, const LangIrStmt *s, size_t body);
 bool asm86_stmt(Asm *a, const LangIrStmt *s, bool *handled);
 
 /* ---- lang_asm_output.c ---- */

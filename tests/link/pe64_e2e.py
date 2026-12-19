@@ -407,6 +407,73 @@ def main():
         assert u64(bdata, btext["raw"]) == bimg + bbss["rva"]
         assert u64(bdata, btext["raw"] + 8) == bimg + bbss["rva"] + bbss["vsize"]
 
+        # TC-402 / ADR-0251：静态 PE32+ 下的 reflect 元数据合并与边界符号。
+        # PE 节头名字字段只有 8 字节，两节都截断为 ".tatum.s"，按固定顺序
+        # （.text → .tatum.symtab → .tatum.strtab → .data）区分。
+        rsrc_a = tmp / "refl_a.asm"
+        rsrc_a.write_text(
+            "bits 64\nglobal start\n"
+            "section .text\nstart:\n    nop\nfoo:\n    nop\nfoo_end:\n    ret\n"
+            "reflect foo, foo_end\n", encoding="utf-8")
+        rsrc_b = tmp / "refl_b.asm"
+        rsrc_b.write_text(
+            "bits 64\nglobal beta\n"
+            "extern __tatum_symtab_start\nextern __tatum_symtab_end\n"
+            "extern __tatum_strtab_start\nextern __tatum_strtab_end\n"
+            "section .text\nbeta:\n    nop\nbeta_end:\n    nop\n"
+            "reflect beta, beta_end\n"
+            "section .data\nwalk:\n"
+            "    dq __tatum_symtab_start\n    dq __tatum_symtab_end\n"
+            "    dq __tatum_strtab_start\n    dq __tatum_strtab_end\n", encoding="utf-8")
+        ra_obj = tmp / "refl_a.obj"
+        rb_obj = tmp / "refl_b.obj"
+        for src, obj in ((rsrc_a, ra_obj), (rsrc_b, rb_obj)):
+            p = run([args.tatum, "-f", "win64", "-o", str(obj), str(src)])
+            if p.returncode != 0:
+                print("link_pe64_e2e: reflect 汇编失败\n%s\n%s" % (p.stdout, p.stderr))
+                return 1
+        rexe = tmp / "refl.exe"
+        p = run([args.link, "-o", str(rexe), "-e", "start", str(ra_obj), str(rb_obj)])
+        assert p.returncode == 0, "reflect PE 链接失败\n%s\n%s" % (p.stdout, p.stderr)
+        rdata = rexe.read_bytes()
+        rpe = u32(rdata, 0x3C)
+        ropt = rpe + 24
+        roptsz = u16(rdata, rpe + 20)
+        rnsec = u16(rdata, rpe + 6)
+        rsh = ropt + roptsz
+        rimg = u64(rdata, ropt + 24)
+        secs = []
+        for i in range(rnsec):
+            b = rsh + i * 40
+            secs.append({
+                "name": rdata[b:b + 8].rstrip(b"\0").decode("ascii", "replace"),
+                "rva": u32(rdata, b + 12),
+                "raw": u32(rdata, b + 20),
+                "vsize": u32(rdata, b + 8),
+                "chars": u32(rdata, b + 36),
+            })
+        names = [s["name"] for s in secs]
+        assert names == [".text", ".tatum.s", ".tatum.s", ".data"], names
+        rtext = secs[0]
+        rsym = secs[1]
+        rstr = secs[2]
+        rdat = secs[3]
+        assert rsym["chars"] == 0x40000040 and rstr["chars"] == 0x40000040, \
+            (hex(rsym["chars"]), hex(rstr["chars"]))
+        assert rsym["vsize"] == 48 and rstr["vsize"] == 9, (rsym["vsize"], rstr["vsize"])
+        assert rdata[rstr["raw"]:rstr["raw"] + rstr["vsize"]] == b"foo\x00beta\x00"
+        so = rsym["raw"]
+        assert u64(rdata, so) == rimg + rtext["rva"] + 1, hex(u64(rdata, so))
+        assert u64(rdata, so + 8) == rimg + rtext["rva"] + 2
+        assert u32(rdata, so + 16) == 0 and u32(rdata, so + 20) == 0
+        assert u64(rdata, so + 24) == rimg + rtext["rva"] + 16, hex(u64(rdata, so + 24))
+        assert u64(rdata, so + 32) == rimg + rtext["rva"] + 17
+        assert u32(rdata, so + 40) == 4 and u32(rdata, so + 44) == 0
+        doff = rdat["raw"]
+        assert [u64(rdata, doff + k * 8) for k in range(4)] == [
+            rimg + rsym["rva"], rimg + rsym["rva"] + rsym["vsize"],
+            rimg + rstr["rva"], rimg + rstr["rva"] + rstr["vsize"]]
+
     print("link_pe64_e2e: PASS")
     return 0
 

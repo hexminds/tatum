@@ -39,11 +39,11 @@ enum {
     ELF_PF_R = 0x4
 };
 
-static const char *const k_order[] = {".interp",   ".text",    ".plt",     ".rodata",
-                                      ".data",     ".got.plt", ".dynsym",  ".dynstr",
-                                      ".rela.plt", ".rel.plt", ".dynamic", ".bss"};
+static const char *const k_order[] = {
+    ".interp",  ".text",   ".plt",    ".rodata",   ".tatum.symtab", ".tatum.strtab", ".data",
+    ".got.plt", ".dynsym", ".dynstr", ".rela.plt", ".rel.plt",      ".dynamic",      ".bss"};
 #define ORDER_N (sizeof k_order / sizeof k_order[0])
-#define RW_FIRST 4 /* ".data" 在 k_order 中的下标 */
+#define RW_FIRST 6 /* ".data" 在 k_order 中的下标 */
 
 static int sec_by_name(const LinkImage *img, const char *name) {
     for (size_t i = 0; i < img->n_secs; i++) {
@@ -158,6 +158,13 @@ static bool set_section_offsets(LinkImage *img, const int *ord, size_t n, bool r
 }
 
 bool link_elf_layout(LinkImage *img, const char *entry, const char *interp) {
+    /* ADR-0251 D5：动态 ELF 不支持 reflect 元数据（静态链接与边界符号是其前提）。 */
+    if (elf_dynamic(img) &&
+        (sec_by_name(img, ".tatum.symtab") >= 0 || sec_by_name(img, ".tatum.strtab") >= 0)) {
+        diag_error_c("LK009", "tatum-link", 0,
+                     "'.tatum.symtab' is not supported with dynamic ELF output");
+        return false;
+    }
     if (elf_dynamic(img)) {
         int ip = sec_by_name(img, ".interp");
         if (ip < 0) {
@@ -194,6 +201,9 @@ bool link_elf_layout(LinkImage *img, const char *entry, const char *interp) {
     (void)rw_start;
     (void)rw_file_end;
     if (!elf_dynamic(img)) {
+        if (!link_tatum_merge(img)) {
+            return false;
+        }
         link_synth_resolve(img);
     }
     int si = link_sym_find(img, entry);

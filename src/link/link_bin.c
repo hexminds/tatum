@@ -12,8 +12,9 @@
  *
  * 无 ELF/PE 头、无节表、无符号表。image_base 固定为文件起点的内存地址
  * （默认 0），文件偏移与 RVA 完全重合：非 .bss 节的 file_off == rva。
- * 节按 --section-first 列表优先、其余按 .text → .rodata/.rdata → .data →
- * .bss 的固定顺序排列，.bss 只占内存不写文件字节。 */
+ * 节按 --section-first 列表优先、其余按 .text → .rodata/.rdata →
+ * .tatum.symtab/.tatum.strtab → .data → .bss 的固定顺序排列，.bss 只占内存
+ * 不写文件字节。 */
 
 static int bin_sec_by_name(const LinkImage *img, const char *name) {
     for (size_t i = 0; i < img->n_secs; i++) {
@@ -42,7 +43,8 @@ static void bin_put_zero(SBuf *out, size_t n) {
 
 /* 收集要写出的节下标（按布局顺序）；空节不占空间、不写出。 */
 static size_t bin_collect(const LinkImage *img, size_t *order) {
-    static const char *const fixed[] = {".text", ".rodata", ".rdata", ".data", ".bss"};
+    static const char *const fixed[] = {".text",         ".rodata", ".rdata", ".tatum.symtab",
+                                        ".tatum.strtab", ".data",   ".bss"};
     bool *used = (bool *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *used);
     memset(used, 0, (img->n_secs ? img->n_secs : 1) * sizeof *used);
     size_t n = 0;
@@ -116,7 +118,11 @@ bool link_bin_layout(LinkImage *img, const char *entry) {
         free(order);
         return false;
     }
-    /* 布局后解析边界符号（ADR-0245）；binary 恒为静态链接。 */
+    /* 布局后合并 reflect 元数据并解析边界符号（ADR-0251 / ADR-0245）；binary 恒为静态链接。 */
+    if (!link_tatum_merge(img)) {
+        free(order);
+        return false;
+    }
     link_synth_resolve(img);
     if (entry) {
         int si = link_sym_find(img, entry);

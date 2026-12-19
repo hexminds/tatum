@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.287
+version: 2.288
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -11,7 +11,7 @@ source_of_truth: true
 
 # Current Development Status
 
-> **Snapshot date: 2026-12-18**. This file is a **snapshot of current state** and keeps only facts
+> **Snapshot date: 2026-12-19**. This file is a **snapshot of current state** and keeps only facts
 > that are still valid; it is rewritten in full after each batch completes.
 > The complete history lives in [`development-log.md`](./development-log.md) (append-only, **never
 > read whole**; locate with `grep -n '^## '`); for document navigation see
@@ -46,6 +46,7 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-19 | TC-402 / ADR-0251 | Runtime introspection metadata (L2): `reflect start, end` in the default tatum dialect emits 24-byte records (`u64 start`, `u64 end`, `u32 name_off`, `u32 flags=0`) into read-only alloc `.tatum.symtab` with per-object deduplicated names in `.tatum.strtab`; pass-1 sizes + pass-2 records; `-f bin` direct addresses, `elf64`/`win64` object relocations (`R_X86_64_64`/`ADDR64`); `AS289`–`AS294` for shape/undefined/extern/cross-section/`end < start`/unsupported format, `AS242` under `times`; linker merges both sections in input order, adjusts `name_off` by source strtab base (`LK008` on malformed), synthesizes `__tatum_symtab_start/end` + `__tatum_strtab_start/end`, rejects dynamic ELF (`LK009`); output order `.text → .rodata/.rdata → .tatum.symtab → .tatum.strtab → .data → .bss` (PE names truncate to `.tatum.s`); `test_lang_asm` 15075, `test_link_bin` 138, `test_link_merge` 43; 593 codes / 1617/1617; ctest 311/311 |
 | 2026-12-19 | TC-401 / ADR-0250 | Tier B/C introspection + `#assert`: `__BITS__`/`__SECTION__`/`cpu_has()` in assembly expressions; `sym_kind()`/`section_of()` in `#assert` only; `EX070`/`EX071`, `EX069` at expansion time; `test_lang_asm` 14972, `test_lang_exec` 385; 587 codes / 1603/1603; ctest 311/311 |
 | 2026-12-19 | TC-403 / ADR-0250 0.5 | `op_size` returns bits (`rax`→64, `xmm0`→128; non-registers, zero-width rows, x87 `st(i)`→0); `test_lang_exec` 361; ctest 311/311; bytes unchanged |
 | 2026-12-18 | TC-398 / ADR-0249 | `o64` prefix statement + `sysretq` retirement (L2): `o64` maps to REX.W (`0x48`), legal only in 64-bit long mode (`AS185` under `bits 16`/`bits 32`); standalone `o64` emits `0x48`, and `o64 sysret` emits `48 0F 07`; the new `O64OK` form flag limits `o64` to explicitly marked FIXED rows so `48 90` still disassembles to `xchg rax, rax`; `sysretq` retired (reports `AS121`); no width-rewrite generalization for operand-typed forms (ADR-0249 D3); `test_lang_asm` 14915, `test_lang_disasm` 11193; NASM matrix `tc398-o64-sysret` byte-identical |
@@ -57,9 +58,6 @@ source_of_truth: true
 | 2026-12-17 | TC-392 / ADR-0246 | P28-M3 (L2): `--oformat=binary` flat image for static ELF64/32 & COFF64/32 — sections laid out `.text`→`.rodata`/`.rdata`→`.data`→`.bss` from `--image-base` (default 0) with `file_off == rva`, `.bss` omitted from the file; repeatable `--section-first` forces a named section to offset 0 (Multiboot2 magic verified); ADR-0245 boundary symbols resolve unchanged; `-l`/`--dynamic-linker`/`--subsystem`/`--lma-base`/Mach-O/OMF rejected (LK009 exit 2), missing `--section-first` section (LK009 exit 1); unit 85 checks + `bin_e2e` structural all-host; Debug/Release ctest 310/310 |
 | 2026-12-17 | TC-391 / ADR-0245 | P28-M2 (L2): nine boundary symbols (`__image_start`, section ranges, `_end`/`__kernel_end`) resolved after layout in static ELF64/32 and PE32+/32 with `PROVIDE` semantics (`synth` flag; user definition wins; zero-length ranges for absent sections; no CLI, no new code); import resolver skips candidates; unit checks 139 (ELF) / 177 (PE); e2e ELF64+PE64; Debug/Release ctest 308/308 |
 | 2026-12-17 | TC-390 | P28-M1 (L1): `sysretq` registered as `FIXED.m64.480F07` (retired by TC-398); audited all eight 64-bit FPU/XSAVE rows and closed the `xrstor64` gap; Debug/Release ctest 308/308 |
-| 2026-12-17 | TC-389 / ADR-0244 | P27-M4 closed (decision-only): `#ident(...)` hygienic identifier synthesis not included — `#local` + `#for` covers per-expansion names, no consumer for per-iteration synthesis (matum corpus: zero `%+`/`%%`/`&`/`LOCAL`); design frozen in ADR-0244 Appendix A with review triggers; docs only, CTest unchanged at 308 |
-| 2026-12-17 | TC-388 | P27-M5: single-definition `lang_*_tables.{c,h}`, `PP.out_mem` + `SBuf` pipeline sink + `lang_run_text()` (no temp file), `LangIr.max_stmts` / `EX068` / `exec_list()` stop; early quiet lex pass retained (lex-stage `LX…` remap); `test_lang_exec` 305; 584 codes / 1554/1554; Debug/Release ctest 308/308 |
-| 2026-12-17 | TC-387 / ADR-0243 | P27-M3 `lang` operand categories (`reg`/`mem`/`imm`, macro-only `PA026`, `EX064`–`EX066`, verbatim `LVAL_TOKENS`) + predicates (`is_reg`/`is_mem`/`is_imm`, `EX067`), shared `lang_operand_classify()` over `lang_cpu_tables`; `test_lang_parser` 396, `test_lang_exec` 296, `TestLangOperandCategories` 5/5, `tests/unit_tests.py` 492; 583 codes / 1555/1555; Debug/Release ctest 308/308 |
 
 ## Status Highlights (basis for planning)
 
@@ -84,8 +82,8 @@ source_of_truth: true
   VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual
   text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
 - **Language front ends**: the `lang` front end (lexer / parser / executor / assembler / disassembler)
-  and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **585 codes with
-  1586/1586 call sites (100%) carrying a code**, a hard gate.
+  and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **593 codes with
+  1617/1617 call sites (100%) carrying a code**, a hard gate.
 - **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`,
   `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d`
   delete, `t`/`x`).

@@ -31,7 +31,8 @@ void link_wr64(uint8_t *p, uint64_t v) {
 }
 
 static size_t build_order(const LinkImage *img, size_t *order) {
-    static const char *fixed[] = {".text", ".rdata", ".data", ".bss", ".idata"};
+    static const char *fixed[] = {".text", ".rdata", ".tatum.symtab", ".tatum.strtab",
+                                  ".data", ".bss",   ".idata"};
     bool *used = (bool *)tatum_xmalloc((img->n_secs ? img->n_secs : 1) * sizeof *used);
     memset(used, 0, (img->n_secs ? img->n_secs : 1) * sizeof *used);
     size_t n = 0;
@@ -61,7 +62,8 @@ static uint32_t fixed_flags(const char *name, bool bss) {
     if (strcmp(name, ".text") == 0) {
         return 0x60000020u;
     }
-    if (strcmp(name, ".rdata") == 0 || strcmp(name, ".pdata") == 0 || strcmp(name, ".xdata") == 0) {
+    if (strcmp(name, ".rdata") == 0 || strcmp(name, ".pdata") == 0 || strcmp(name, ".xdata") == 0 ||
+        strcmp(name, ".tatum.symtab") == 0 || strcmp(name, ".tatum.strtab") == 0) {
         return 0x40000040u;
     }
     if (strcmp(name, ".bss") == 0 || bss) {
@@ -148,6 +150,10 @@ bool link_layout(LinkImage *img, const char *entry) {
         return false;
     }
     if (img->coff) {
+        if (!link_tatum_merge(img)) {
+            free(order);
+            return false;
+        }
         link_synth_resolve(img);
     }
     int si = link_sym_find(img, entry);

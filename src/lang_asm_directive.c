@@ -655,6 +655,192 @@ bool asm_section(Asm *a, const LangIrStmt *s, size_t body) {
 }
 
 /* ================================================================
+ * reflect 元数据（ADR-0251）
+ * ================================================================ */
+
+/* 惰性创建 .tatum.symtab（对齐 8）与 .tatum.strtab（对齐 1）：两者都是
+ * 只读、可分配的 PROGBITS 节。创建顺序固定为 symtab → strtab，保证平二进制
+ * 输出里的节序稳定。 */
+static void tatum_ensure_sections(Asm *a) {
+    if (a->tatum_symtab >= 0) {
+        return;
+    }
+    int sym = sec_ensure(a, ".tatum.symtab");
+    Section *ss = &a->secs[sym];
+    ss->type = LANG_SEC_PROGBITS;
+    ss->flags = ELF64_SHF_ALLOC;
+    ss->attr_align = 8;
+    ss->max_align = 8;
+    int str = sec_ensure(a, ".tatum.strtab");
+    Section *st = &a->secs[str];
+    st->type = LANG_SEC_PROGBITS;
+    st->flags = ELF64_SHF_ALLOC;
+    st->attr_align = 1;
+    st->max_align = 1;
+    a->tatum_symtab = sym;
+    a->tatum_strtab = str;
+}
+
+/* 在名字驻留表里查找；add 为真且未命中时追加到 .tatum.strtab 末尾（第一趟
+ * 只累计节大小，第二趟按同一顺序写出字符串字节）。 */
+static bool tatum_str_lookup(Asm *a, const char *name, bool add, uint32_t *out_off) {
+    for (size_t i = 0; i < a->n_tatum_strs; i++) {
+        if (strcmp(a->tatum_strs[i].name, name) == 0) {
+            *out_off = a->tatum_strs[i].off;
+            return true;
+        }
+    }
+    if (!add) {
+        return false;
+    }
+    uint32_t off = (uint32_t)a->secs[a->tatum_strtab].size;
+    if (a->n_tatum_strs == a->cap_tatum_strs) {
+        size_t ncap = a->cap_tatum_strs ? a->cap_tatum_strs * 2 : 8;
+        a->tatum_strs = xrealloc(a->tatum_strs, ncap * sizeof *a->tatum_strs);
+        a->cap_tatum_strs = ncap;
+    }
+    a->tatum_strs[a->n_tatum_strs].name = name;
+    a->tatum_strs[a->n_tatum_strs].off = off;
+    a->n_tatum_strs++;
+    a->secs[a->tatum_strtab].size = (uint64_t)off + strlen(name) + 1;
+    *out_off = off;
+    return true;
+}
+
+/* 把一个 reflect 操作数切片解析为标签名：先合并 `.name` 局部引用，再要求
+ * 恰好是一个标识符记号。名字驻留进池；失败时报 AS289（位置语义由调用方
+ * 统一用语句起点）。 */
+static const char *reflect_label_name(Asm *a, const LangIrStmt *s, Slice sl, int *line, int *col) {
+    const LangTok *merged = NULL;
+    size_t m = 0;
+    bool owned = false;
+    if (!merge_local_refs(a, s->v + sl.start, sl.len, &merged, &m, &owned)) {
+        return NULL;
+    }
+    const char *name = NULL;
+    if (m == 1 && merged[0].kind == LANG_TOK_IDENT) {
+        *line = merged[0].line;
+        *col = merged[0].col;
+        name = lang_pool_intern(a->pool, merged[0].text, strlen(merged[0].text));
+    }
+    if (owned) {
+        free((void *)merged);
+    }
+    if (!name) {
+        diag_error_c_at("AS289", a->file, s->line, s->col, "reflect requires two label operands");
+    }
+    return name;
+}
+
+/* 在最终符号表里解析一个 reflect 标签；未定义或非标签报 AS290，extern 声明报
+ * AS291。 */
+static const LangSymbol *reflect_resolve(Asm *a, const char *name, int line, int col) {
+    const LangSymbol *sym = asm_sym_find(a, name);
+    if (sym && sym->section >= 0) {
+        return sym;
+    }
+    if (decl_find(a->extern_decls, a->n_externs, name)) {
+        diag_error_c_at("AS291", a->file, line, col,
+                        "reflect operand '%s' is extern, not defined in this object", name);
+        return NULL;
+    }
+    diag_error_c_at("AS290", a->file, line, col,
+                    "reflect operand '%s' is not a label defined in this object", name);
+    return NULL;
+}
+
+/* `reflect start, end`（ADR-0251）：第一趟在 .tatum.symtab 预留 24 字节并把
+ * 名字驻留进 .tatum.strtab；第二趟校验标签并写出记录（对象格式写两条 64 位
+ * 绝对重定位，平二进制直接写最终地址）。不切换当前节。 */
+bool asm_reflect(Asm *a, const LangIrStmt *s, size_t body) {
+    if (a->format != LANG_FMT_BIN && a->format != LANG_FMT_ELF64 && a->format != LANG_FMT_WIN64) {
+        diag_error_c_at("AS294", a->file, s->line, s->col,
+                        "'reflect' is not supported for %s output", lang_fmt_name(a->format));
+        return false;
+    }
+    Slice *slices = NULL;
+    size_t count = 0;
+    if (!split_operands(a, s->v, s->n, body, s->line, s->col, &slices, &count)) {
+        return false;
+    }
+    if (count != 2) {
+        diag_error_c_at("AS289", a->file, s->line, s->col, "reflect requires two label operands");
+        free(slices);
+        return false;
+    }
+    int l0 = 0, c0 = 0, l1 = 0, c1 = 0;
+    const char *sname = reflect_label_name(a, s, slices[0], &l0, &c0);
+    const char *ename = sname ? reflect_label_name(a, s, slices[1], &l1, &c1) : NULL;
+    free(slices);
+    if (!sname || !ename) {
+        return false;
+    }
+    tatum_ensure_sections(a);
+    int ts = a->tatum_symtab;
+    int st = a->tatum_strtab;
+    if (a->pass == 1) {
+        uint32_t noff = 0;
+        tatum_str_lookup(a, sname, true, &noff);
+        a->secs[ts].size += 24;
+        a->seen_stmt = true;
+        return true;
+    }
+    const LangSymbol *ls = reflect_resolve(a, sname, l0, c0);
+    const LangSymbol *le = ls ? reflect_resolve(a, ename, l1, c1) : NULL;
+    if (!ls || !le) {
+        return false;
+    }
+    if (ls->section != le->section) {
+        diag_error_c_at("AS292", a->file, l1, c1,
+                        "reflect labels are in different sections ('%s' in '%s', '%s' in '%s')",
+                        sname, a->secs[ls->section].name, ename, a->secs[le->section].name);
+        return false;
+    }
+    if (le->offset < ls->offset) {
+        diag_error_c_at("AS293", a->file, l1, c1,
+                        "reflect end label '%s' precedes start label '%s'", ename, sname);
+        return false;
+    }
+    uint32_t noff = 0;
+    if (!tatum_str_lookup(a, sname, false, &noff)) {
+        tatum_str_lookup(a, sname, true, &noff); /* 只有第一趟失败时才会走到 */
+    }
+    uint32_t rec = (uint32_t)a->secs[ts].bytes.len;
+    if (a->format == LANG_FMT_BIN) {
+        uint64_t v0 = ls->base + a->secs[ls->section].file_off + ls->offset;
+        uint64_t v1 = le->base + a->secs[le->section].file_off + le->offset;
+        for (int k = 0; k < 8; k++) {
+            sbuf_putc(&a->secs[ts].bytes, (char)((v0 >> (8 * k)) & 0xFF));
+        }
+        for (int k = 0; k < 8; k++) {
+            sbuf_putc(&a->secs[ts].bytes, (char)((v1 >> (8 * k)) & 0xFF));
+        }
+    } else {
+        if (!reloc_add(a, ts, rec, LANG_R_X86_64_64, sname, -1, 0, l0, c0)) {
+            return false;
+        }
+        if (!reloc_add(a, ts, rec + 8, LANG_R_X86_64_64, ename, -1, 0, l1, c1)) {
+            return false;
+        }
+        for (int k = 0; k < 16; k++) {
+            sbuf_putc(&a->secs[ts].bytes, 0);
+        }
+    }
+    for (int k = 0; k < 4; k++) {
+        sbuf_putc(&a->secs[ts].bytes, (char)((noff >> (8 * k)) & 0xFF));
+    }
+    for (int k = 0; k < 4; k++) {
+        sbuf_putc(&a->secs[ts].bytes, 0);
+    }
+    /* 第二趟按第一趟相同顺序补写字符串字节：只有本次出现正是该名字的首次
+     * 出现（偏移等于当前长度）时才追加。 */
+    if (a->secs[st].bytes.len == noff) {
+        sbuf_putn(&a->secs[st].bytes, sname, strlen(sname) + 1);
+    }
+    return true;
+}
+
+/* ================================================================
  * ASM86/MASM 子集（ADR-0162）
  *
  * PCBIOS.ASM 的构造只有：`name SEGMENT AT n` / `ENDS`、`PROC/ENDP`、

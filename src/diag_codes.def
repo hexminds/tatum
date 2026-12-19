@@ -562,6 +562,12 @@ DIAG_CODE(AS285, error, `common` 声明无效（非 nasm+omf、size/align 越界
 DIAG_CODE(AS286, error, MASM 的 `.ERR` 族伪指令按条件触发（消息由源提供，ADR-0231 D3）)
 DIAG_CODE(AS287, error, MASM 预处理构造非法（`MACRO`/`ENDM`/`REPT`/`IF` 的配对、签名与位置，ADR-0231 D3）)
 DIAG_CODE(AS288, error, MASM 条件表达式不是常量或无法求值（ADR-0231 D3）)
+DIAG_CODE(AS289, error, `reflect` 需要两个标签操作数（个数不对或不是标签名，ADR-0251）)
+DIAG_CODE(AS290, error, `reflect` 的标签未在本目标中定义（未定义或不是标签）)
+DIAG_CODE(AS291, error, `reflect` 的操作数声明为 extern，未在本目标中定义)
+DIAG_CODE(AS292, error, `reflect` 的起始与结束标签不在同一节)
+DIAG_CODE(AS293, error, `reflect` 的结束标签位于起始标签之前)
+DIAG_CODE(AS294, error, `reflect` 的输出格式不支持（仅 -f bin / elf64 / win64）)
 
 /* ---------------- DS：反汇编 ---------------- */
 DIAG_CODE(DS001, warning, 反汇编时没有任何指令形式匹配这段字节（这段可能根本不是代码）)

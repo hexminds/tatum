@@ -109,6 +109,15 @@ typedef struct {
     size_t n_secs, cap_secs;
 } LinkGroup;
 
+/* reflect 元数据分块（ADR-0251）：每个输入对象追加 .tatum.symtab /
+ * .tatum.strtab 时记下输出节内起点与所属输入对象编号（img->n_inputs），
+ * link_tatum_merge() 按同一编号配对后修正每条记录的 name_off。 */
+typedef struct {
+    uint32_t base;  /* 输出节内起始偏移 */
+    size_t len;     /* 本次追加的字节数 */
+    unsigned input; /* 所属输入对象的编号 */
+} LinkTatumChunk;
+
 /* .symtab 符号（ADR-0247 D3）：-g 静态 ELF64 时按输入顺序登记，
  * 写出时局部在前、全局/弱在后。type 保留输入 ELF 的 STT_* 低 4 位。 */
 typedef struct {
@@ -166,6 +175,12 @@ typedef struct {
     size_t bind_size;
     uint32_t sig_off;
     uint32_t sig_size;
+    /* reflect 元数据合并（ADR-0251）：按输入对象分块的节范围。 */
+    LinkTatumChunk *tatum_symtab_chunks;
+    size_t n_tatum_symtab_chunks, cap_tatum_symtab_chunks;
+    LinkTatumChunk *tatum_strtab_chunks;
+    size_t n_tatum_strtab_chunks, cap_tatum_strtab_chunks;
+    bool tatum_merged;
 } LinkImage;
 
 /* 一个已加载 DLL 的导出名集合。 */
@@ -199,6 +214,9 @@ bool link_reloc_add(LinkImage *img, int sec, LinkRelocKind kind, uint32_t off, i
 int link_sym_add(LinkImage *img, const char *name, int sec, uint64_t off, int bind, bool strong);
 /* 边界符号解析（ADR-0245 D4）：布局完成后、应用重定位前调用。 */
 void link_synth_resolve(LinkImage *img);
+/* reflect 元数据合并（ADR-0251 D6）：把每个输入对象的 .tatum.strtab 基址加到
+ * 该对象 .tatum.symtab 记录的 name_off 上；须在布局完成后、重定位前调用。 */
+bool link_tatum_merge(LinkImage *img);
 /* OMF 公共符号（ADR-0223 D11）：未定义状态合并 size/align；已定义则忽略。 */
 int link_sym_add_common(LinkImage *img, const char *name, uint32_t size, uint32_t align);
 char *link_sym_local_name(unsigned obj_index, unsigned raw_index);

@@ -539,10 +539,11 @@ bool link_elf_load_mem(const char *name, const uint8_t *data, size_t len, LinkIm
         map[i].out = -1;
     }
 
-    /* --section-first（ADR-0246 D4）/ -g（ADR-0247）：需要真实节名时解析段名字符串表。 */
+    /* 节名字符串表：--section-first（ADR-0246 D4）、-g（ADR-0247）与
+     * .tatum.* 保留名（ADR-0251）都需要真实节名，所以无条件解析。 */
     const uint8_t *shstr = NULL;
     size_t shstr_size = 0;
-    if (img->n_section_first > 0 || img->emit_debug) {
+    {
         uint16_t shstrndx = link_rd16(data + 62);
         if (shstrndx != 0 && shstrndx < shnum &&
             in_range((size_t)shoff, (size_t)shstrndx * shentsize + shentsize, len)) {

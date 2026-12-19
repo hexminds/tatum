@@ -1,10 +1,10 @@
 ---
 title: Tatum Object File Output Design (ELF64 and COFF)
 doc_id: DESIGN-OBJ
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-19
 category: design
 source_of_truth: true
 ---
@@ -397,3 +397,13 @@ The same source is fed to all three formats and compared structurally with NASM'
 ## 11. Open items
 
 - None (CLI and test plan finalized with §6; the three 32-bit formats are in §9).
+
+## 12. Reflect metadata sections (`.tatum.symtab` / `.tatum.strtab`, ADR-0251 / TC-402)
+
+- **Scope**: default tatum dialect only; `-f bin`, `-f elf64` and `-f win64` emit the sections on demand; `macho64`, `elf32`, `win32`, `macho32` and `omf` report `AS294` and dynamic ELF (`-l`) reports `LK009`. No `reflect` directive means neither section exists and output bytes are unchanged.
+- **Assembler emission**: `reflect start, end` creates `.tatum.symtab` (align 8) and `.tatum.strtab` (align 1) lazily as `PROGBITS` with alloc and read-only attributes. Pass 1 reserves 24 bytes per record and interns the `start` label name (NUL-terminated, deduplicated per object); pass 2 validates both labels and writes the record. `.tatum.symtab` holds back-to-back 24-byte little-endian records: `u64 start` VMA, `u64 end` VMA, `u32 name_off` into `.tatum.strtab`, `u32 flags` (0). In `-f bin` the addresses are final; in object output they are `R_X86_64_64` (ELF64) / `ADDR64` (COFF) relocations with addend 0 and name the two labels. `reflect` does not switch the current section.
+- **Object sections**: `.tatum.symtab` and `.tatum.strtab` keep their own names in ELF64 and COFF objects (the ELF64 reader always parses the section-name string table and `link_sec_is_first` preserves both names). `reflect` is invalid for 32-bit, Mach-O and OMF objects, so only ELF64 and COFF64 inputs carry them.
+- **Linker merge**: `link_section_append` records the output offset, length and input-object index of every `.tatum.*` chunk. After layout, `link_tatum_merge` pairs each `.tatum.symtab` chunk with the `.tatum.strtab` chunk of the same input object, verifies the chunk length is a multiple of 24 and each `name_off` lies inside that object's string table, and adds the source string table's base in the merged section to `name_off`. Record order follows section concatenation order; strings are not deduplicated across objects. Malformed metadata reports `LK008`.
+- **Boundary symbols**: `__tatum_symtab_start`, `__tatum_symtab_end`, `__tatum_strtab_start` and `__tatum_strtab_end` extend the ADR-0245 `PROVIDE` set and resolve to final VMAs in static ELF64, static PE32+ and `--oformat=binary`; a missing section yields a zero-length range at 0 and a user definition wins.
+- **Output order and names**: `.text → .rodata/.rdata → .tatum.symtab → .tatum.strtab → .data → .bss` in ELF64 (`k_order`), PE32+ (`build_order`) and flat binary (`bin_collect`). Both sections are read-only (`SHF_ALLOC` in ELF64; `0x40000040` in PE32+). PE section headers keep only 8 bytes of a name, so both appear as `.tatum.s`; consumers locate them through the boundary symbols.
+- **Verification**: `tests/unit/test_lang_asm.c` (records, relocations, dedup, local labels, `AS289`–`AS294`, `AS242`), `tests/unit/test_link_bin.c` / `tests/unit/test_link_merge.c` (order, merge offsets, boundary symbols, `LK008`), and `tests/link/bin_e2e.py` / `elf64_e2e.py` / `pe64_e2e.py` (two-object links in all three formats, dynamic-ELF rejection, malformed input).

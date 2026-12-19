@@ -441,12 +441,118 @@ static void test_bin_reject_gates(void) {
     diag_unbind(prev);
 }
 
+/* reflect 元数据（ADR-0251）：.tatum.symtab/.tatum.strtab 排在 .rdata
+ * 之后、.data 之前；name_off 按来源对象的 strtab 基址修正；四个边界符号
+ * 解析到节起止。 */
+static void test_bin_tatum_metadata(void) {
+    LinkImage img;
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    link_image_init(&img, 0);
+    img.bits = 64;
+    uint8_t rec0[24], rec1[24];
+    memset(rec0, 0, sizeof rec0);
+    memset(rec1, 0, sizeof rec1);
+    put32(rec1 + 16, 0); /* beta 在第二个输入 strtab 内的偏移（首名） */
+    const uint8_t text[3] = {0x90, 0x90, 0xC3};
+    const uint8_t data[32] = {0};
+    CHECK(add_sec(&img, ".text", 6, 16, false, text, sizeof text) >= 0);
+    CHECK(add_sec(&img, ".data", 3, 8, false, data, sizeof data) >= 0);
+    img.n_inputs = 0;
+    CHECK(add_sec(&img, ".tatum.symtab", 2, 8, false, rec0, sizeof rec0) >= 0);
+    CHECK(add_sec(&img, ".tatum.strtab", 2, 1, false, (const uint8_t *)"alpha\0", 6) >= 0);
+    img.n_inputs = 1;
+    CHECK(add_sec(&img, ".tatum.symtab", 2, 8, false, rec1, sizeof rec1) >= 0);
+    CHECK(add_sec(&img, ".tatum.strtab", 2, 1, false, (const uint8_t *)"beta\0", 5) >= 0);
+
+    int da = sec_idx(&img, ".data");
+    CHECK(da >= 0);
+    CHECK(link_sym_add(&img, "_start", 0, 0, 1, true) >= 0);
+    CHECK(link_sym_add(&img, "__tatum_symtab_start", -1, 0, 1, false) >= 0);
+    CHECK(link_sym_add(&img, "__tatum_symtab_end", -1, 0, 1, false) >= 0);
+    CHECK(link_sym_add(&img, "__tatum_strtab_start", -1, 0, 1, false) >= 0);
+    CHECK(link_sym_add(&img, "__tatum_strtab_end", -1, 0, 1, false) >= 0);
+    CHECK(link_reloc_add(&img, da, LINK_R_ADDR64, 0, 0, "__tatum_symtab_start", -1));
+    CHECK(link_reloc_add(&img, da, LINK_R_ADDR64, 8, 0, "__tatum_symtab_end", -1));
+    CHECK(link_reloc_add(&img, da, LINK_R_ADDR64, 16, 0, "__tatum_strtab_start", -1));
+    CHECK(link_reloc_add(&img, da, LINK_R_ADDR64, 24, 0, "__tatum_strtab_end", -1));
+
+    CHECK(link_bin_layout(&img, "_start"));
+    CHECK(link_elf_relocs_apply(&img));
+    CHECK_I64(cap.errors, 0);
+
+    int t = sec_idx(&img, ".text");
+    int ts = sec_idx(&img, ".tatum.symtab");
+    int tst = sec_idx(&img, ".tatum.strtab");
+    CHECK(t >= 0 && ts >= 0 && tst >= 0 && da >= 0);
+    if (t >= 0 && ts >= 0 && tst >= 0 && da >= 0) {
+        /* 布局：.text@0(3)、.tatum.symtab@8(48)、.tatum.strtab@56(11)、.data@72(32)。 */
+        CHECK_I64(img.secs[t].rva, 0);
+        CHECK_I64(img.secs[ts].rva, 8);
+        CHECK_I64(img.secs[tst].rva, 56);
+        CHECK_I64(img.secs[da].rva, 72);
+        CHECK(link_rd32(img.secs[ts].data + 16) == 0);
+        CHECK(link_rd32(img.secs[ts].data + 24 + 16) == 6); /* 0 + 第二个 strtab 基址 6 */
+        CHECK(memcmp(img.secs[tst].data, "alpha\0beta\0", 11) == 0);
+    }
+    static const char *const names[4] = {"__tatum_symtab_start", "__tatum_symtab_end",
+                                         "__tatum_strtab_start", "__tatum_strtab_end"};
+    static const uint64_t vals[4] = {8, 56, 56, 67};
+    for (int i = 0; i < 4; i++) {
+        int si = link_sym_find(&img, names[i]);
+        CHECK(si >= 0);
+        if (si >= 0) {
+            CHECK_I64(img.syms[si].sec, -2);
+            CHECK(img.syms[si].off == vals[i]);
+        }
+    }
+    if (da >= 0) {
+        for (int i = 0; i < 4; i++) {
+            CHECK(link_rd64(img.secs[da].data + (size_t)i * 8) == vals[i]);
+        }
+    }
+    link_image_free(&img);
+
+    /* 畸形输入：记录长度不是 24 的倍数 → LK008。 */
+    LinkImage bad;
+    link_image_init(&bad, 0);
+    bad.bits = 64;
+    CHECK(add_sec(&bad, ".text", 6, 16, false, text, sizeof text) >= 0);
+    bad.n_inputs = 0;
+    CHECK(add_sec(&bad, ".tatum.symtab", 2, 8, false, rec0, 25) >= 0);
+    CHECK(add_sec(&bad, ".tatum.strtab", 2, 1, false, (const uint8_t *)"alpha\0", 6) >= 0);
+    CHECK(!link_bin_layout(&bad, NULL));
+    CHECK_STR(cap.last_code, "LK008");
+    link_image_free(&bad);
+
+    /* 畸形输入：name_off 超出所属对象的 strtab → LK008。 */
+    LinkImage oob;
+    link_image_init(&oob, 0);
+    oob.bits = 64;
+    uint8_t badrec[24];
+    memset(badrec, 0, sizeof badrec);
+    put32(badrec + 16, 6);
+    CHECK(add_sec(&oob, ".text", 6, 16, false, text, sizeof text) >= 0);
+    oob.n_inputs = 0;
+    CHECK(add_sec(&oob, ".tatum.symtab", 2, 8, false, badrec, sizeof badrec) >= 0);
+    CHECK(add_sec(&oob, ".tatum.strtab", 2, 1, false, (const uint8_t *)"alpha\0", 6) >= 0);
+    CHECK(!link_bin_layout(&oob, NULL));
+    CHECK_STR(cap.last_code, "LK008");
+    link_image_free(&oob);
+
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_bin_layout_order();
     test_bin_omit_bss();
     test_bin_section_first();
     test_bin_section_first_missing();
     test_bin_boundary_symbols();
+    test_bin_tatum_metadata();
     test_bin_elf32();
     test_bin_coff64();
     test_bin_reject_gates();

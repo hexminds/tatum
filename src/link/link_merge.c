@@ -62,6 +62,8 @@ void link_image_free(LinkImage *img) {
         free(img->dbg_syms[i].name);
     }
     free(img->dbg_syms);
+    free(img->tatum_symtab_chunks);
+    free(img->tatum_strtab_chunks);
     free(img->bind_data);
     memset(img, 0, sizeof *img);
 }
@@ -110,12 +112,34 @@ int link_section_find_or_add(LinkImage *img, const char *name, uint32_t flags, u
     return (int)img->n_secs++;
 }
 
+/* 记录 reflect 元数据节的一次追加（ADR-0251）：按输入对象编号分块，
+ * 供 link_tatum_merge() 配对修正 name_off。 */
+static void link_tatum_chunk_add(LinkImage *img, bool strtab, uint32_t base, size_t len) {
+    LinkTatumChunk **arr = strtab ? &img->tatum_strtab_chunks : &img->tatum_symtab_chunks;
+    size_t *n = strtab ? &img->n_tatum_strtab_chunks : &img->n_tatum_symtab_chunks;
+    size_t *cap = strtab ? &img->cap_tatum_strtab_chunks : &img->cap_tatum_symtab_chunks;
+    if (*n == *cap) {
+        size_t ncap = *cap ? *cap * 2 : 4;
+        *arr = (LinkTatumChunk *)tatum_xrealloc(*arr, ncap * sizeof **arr);
+        *cap = ncap;
+    }
+    (*arr)[*n].base = base;
+    (*arr)[*n].len = len;
+    (*arr)[*n].input = img->n_inputs;
+    (*n)++;
+}
+
 bool link_section_append(LinkImage *img, int sec, const void *data, size_t len, size_t align) {
     if (sec < 0 || (size_t)sec >= img->n_secs) {
         return false;
     }
     LinkOutSection *s = &img->secs[sec];
     size_t base = (size_t)link_align_up((uint32_t)s->size, align ? (uint32_t)align : 1u);
+    if (strcmp(s->name, ".tatum.symtab") == 0) {
+        link_tatum_chunk_add(img, false, (uint32_t)base, len);
+    } else if (strcmp(s->name, ".tatum.strtab") == 0) {
+        link_tatum_chunk_add(img, true, (uint32_t)base, len);
+    }
     if (s->bss) {
         s->size = base + len;
         return true;
@@ -140,12 +164,18 @@ bool link_section_append(LinkImage *img, int sec, const void *data, size_t len, 
     return true;
 }
 
-/* ADR-0245 D1：链接器合成边界符号的保留名。 */
+/* ADR-0245 D1：链接器合成边界符号的保留名；ADR-0251 D3 追加四个
+ * reflect 元数据边界名。 */
 static bool link_synth_name(const char *name) {
     static const char *const names[] = {
-        "__image_start", "__text_start", "__text_end",   "__rodata_start",
-        "__rodata_end",  "__data_start", "__data_end",   "__bss_start",
-        "__bss_end",     "_end",         "__kernel_end",
+        "__image_start",      "__text_start",
+        "__text_end",         "__rodata_start",
+        "__rodata_end",       "__data_start",
+        "__data_end",         "__bss_start",
+        "__bss_end",          "_end",
+        "__kernel_end",       "__tatum_symtab_start",
+        "__tatum_symtab_end", "__tatum_strtab_start",
+        "__tatum_strtab_end",
     };
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
         if (strcmp(name, names[i]) == 0) {
@@ -228,10 +258,14 @@ static int link_sec_find_name(const LinkImage *img, const char *a, const char *b
     return -1;
 }
 
-/* --section-first（ADR-0246 D4）：输入节名命中列表时保留原名并置前。 */
+/* 保留原名的节：--section-first 列表（ADR-0246 D4）加上 reflect 元数据节
+ * （ADR-0251，永远保留独立节，不折叠进 .rodata/.rdata）。 */
 bool link_sec_is_first(const LinkImage *img, const char *name) {
     if (!name) {
         return false;
+    }
+    if (strcmp(name, ".tatum.symtab") == 0 || strcmp(name, ".tatum.strtab") == 0) {
+        return true;
     }
     for (size_t i = 0; i < img->n_section_first; i++) {
         if (strcmp(img->section_first[i], name) == 0) {
@@ -239,6 +273,74 @@ bool link_sec_is_first(const LinkImage *img, const char *name) {
         }
     }
     return false;
+}
+
+/* reflect 元数据合并（ADR-0251 D6）：同一输入对象的 .tatum.strtab 在合并后的
+ * 字符串表里的基址加到该对象每条记录的 name_off 上；记录顺序即输入顺序。 */
+bool link_tatum_merge(LinkImage *img) {
+    if (img->tatum_merged) {
+        return true;
+    }
+    img->tatum_merged = true;
+    if (img->n_tatum_symtab_chunks == 0) {
+        return true;
+    }
+    int sym_idx = -1;
+    for (size_t i = 0; i < img->n_secs; i++) {
+        if (strcmp(img->secs[i].name, ".tatum.symtab") == 0) {
+            sym_idx = (int)i;
+            break;
+        }
+    }
+    if (sym_idx < 0) {
+        diag_error_c("LK008", "tatum-link", 0, "missing '.tatum.symtab' section");
+        return false;
+    }
+    LinkOutSection *sym = &img->secs[sym_idx];
+    for (size_t c = 0; c < img->n_tatum_symtab_chunks; c++) {
+        const LinkTatumChunk *ch = &img->tatum_symtab_chunks[c];
+        if (ch->len % 24 != 0) {
+            diag_error_c("LK008", "tatum-link", 0,
+                         "malformed .tatum.symtab section (size %zu is not a multiple of 24)",
+                         ch->len);
+            return false;
+        }
+        const LinkTatumChunk *st = NULL;
+        for (size_t k = 0; k < img->n_tatum_strtab_chunks; k++) {
+            if (img->tatum_strtab_chunks[k].input == ch->input) {
+                st = &img->tatum_strtab_chunks[k];
+                break;
+            }
+        }
+        if (!st) {
+            diag_error_c("LK008", "tatum-link", 0,
+                         ".tatum.symtab input has no matching .tatum.strtab section");
+            return false;
+        }
+        if (!sym->data || (uint64_t)ch->base + ch->len > sym->size) {
+            diag_error_c("LK008", "tatum-link", 0,
+                         ".tatum.symtab chunk lies outside the merged section");
+            return false;
+        }
+        for (size_t off = 0; off < ch->len; off += 24) {
+            uint8_t *rec = sym->data + ch->base + off;
+            uint32_t noff = link_rd32(rec + 16);
+            if (noff >= st->len) {
+                diag_error_c("LK008", "tatum-link", 0,
+                             ".tatum.symtab name offset %u is outside the object's string table",
+                             (unsigned)noff);
+                return false;
+            }
+            uint64_t adj = (uint64_t)noff + st->base;
+            if (adj > 0xFFFFFFFFull) {
+                diag_error_c("LK008", "tatum-link", 0,
+                             ".tatum.symtab name offset overflows 32 bits");
+                return false;
+            }
+            link_wr32(rec + 16, (uint32_t)adj);
+        }
+    }
+    return true;
 }
 
 void link_synth_resolve(LinkImage *img) {
@@ -258,6 +360,17 @@ void link_synth_resolve(LinkImage *img) {
     int ro = link_sec_find_name(img, ".rodata", ".rdata");
     int da = link_sec_find_name(img, ".data", NULL);
     int bs = link_sec_find_name(img, ".bss", NULL);
+    int tst = link_sec_find_name(img, ".tatum.symtab", NULL);
+    int tstr = link_sec_find_name(img, ".tatum.strtab", NULL);
+    uint64_t tss = 0, tse = 0, strs = 0, stre = 0;
+    if (tst >= 0 && img->secs[tst].size > 0) {
+        tss = base + img->secs[tst].rva;
+        tse = tss + img->secs[tst].size;
+    }
+    if (tstr >= 0 && img->secs[tstr].size > 0) {
+        strs = base + img->secs[tstr].rva;
+        stre = strs + img->secs[tstr].size;
+    }
 
     /* .text 即使为空也保留布局位置；其余节 size==0 视为缺失（ADR-0245 D3）。 */
     uint64_t ts, te, rs, re, ds, de, bss, bse;
@@ -318,6 +431,14 @@ void link_synth_resolve(LinkImage *img) {
             v = bss;
         } else if (strcmp(s->name, "__bss_end") == 0) {
             v = bse;
+        } else if (strcmp(s->name, "__tatum_symtab_start") == 0) {
+            v = tss;
+        } else if (strcmp(s->name, "__tatum_symtab_end") == 0) {
+            v = tse;
+        } else if (strcmp(s->name, "__tatum_strtab_start") == 0) {
+            v = strs;
+        } else if (strcmp(s->name, "__tatum_strtab_end") == 0) {
+            v = stre;
         } else {
             v = cursor; /* _end / __kernel_end */
         }

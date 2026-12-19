@@ -159,8 +159,75 @@ static void test_merge(void) {
     diag_unbind(prev);
 }
 
+/* reflect 元数据合并（ADR-0251）：按输入对象配对 .tatum.symtab /
+ * .tatum.strtab，把来源对象的 strtab 基址加到 name_off；跨对象不去重；
+ * 畸形输入报 LK008；重复调用幂等。 */
+static void test_tatum_merge(void) {
+    Capture cap = {0};
+    Diag d;
+    diag_init(&d, capture_sink, &cap);
+    Diag *prev = diag_bind(&d);
+
+    LinkImage img;
+    link_image_init(&img, 0);
+    uint8_t rec[24];
+    memset(rec, 0, sizeof rec);
+    int sym = link_section_find_or_add(&img, ".tatum.symtab", 2, 8, false);
+    int str = link_section_find_or_add(&img, ".tatum.strtab", 2, 1, false);
+    CHECK(sym >= 0 && str >= 0);
+    img.n_inputs = 0;
+    CHECK(link_section_append(&img, sym, rec, 24, 8));
+    CHECK(link_section_append(&img, str, "one\0", 4, 1));
+    img.n_inputs = 1;
+    CHECK(link_section_append(&img, sym, rec, 24, 8));
+    CHECK(link_section_append(&img, str, "one\0", 4, 1));
+    CHECK(link_tatum_merge(&img));
+    CHECK(link_tatum_merge(&img)); /* 幂等 */
+    CHECK_I64(cap.errors, 0);
+    CHECK_I64(img.secs[sym].size, 48);
+    CHECK_I64(img.secs[str].size, 8);
+    CHECK(link_rd32(img.secs[sym].data + 16) == 0);
+    CHECK(link_rd32(img.secs[sym].data + 24 + 16) == 4); /* 0 + 第二个 strtab 基址 */
+    CHECK(memcmp(img.secs[str].data, "one\0one\0", 8) == 0);
+    link_image_free(&img);
+
+    /* 长度不是 24 的倍数 → LK008。 */
+    LinkImage bad;
+    link_image_init(&bad, 0);
+    int bsym = link_section_find_or_add(&bad, ".tatum.symtab", 2, 8, false);
+    int bstr = link_section_find_or_add(&bad, ".tatum.strtab", 2, 1, false);
+    CHECK(bsym >= 0 && bstr >= 0);
+    bad.n_inputs = 0;
+    CHECK(link_section_append(&bad, bsym, rec, 12, 8));
+    CHECK(link_section_append(&bad, bstr, "one\0", 4, 1));
+    CHECK(!link_tatum_merge(&bad));
+    CHECK_STR(cap.last_code, "LK008");
+    link_image_free(&bad);
+
+    /* 某输入只有 symtab 没有 strtab → LK008。 */
+    LinkImage miss;
+    link_image_init(&miss, 0);
+    int msym = link_section_find_or_add(&miss, ".tatum.symtab", 2, 8, false);
+    CHECK(msym >= 0);
+    miss.n_inputs = 3;
+    CHECK(link_section_append(&miss, msym, rec, 24, 8));
+    CHECK(!link_tatum_merge(&miss));
+    CHECK_STR(cap.last_code, "LK008");
+    link_image_free(&miss);
+
+    /* 没有任何 reflect 节时是空操作。 */
+    LinkImage none;
+    link_image_init(&none, 0);
+    CHECK(link_tatum_merge(&none));
+    CHECK_STR(cap.last_code, "LK008"); /* 没有新诊断 */
+    link_image_free(&none);
+
+    diag_unbind(prev);
+}
+
 static void run_tests(void) {
     test_merge();
+    test_tatum_merge();
 }
 
 TEST_MAIN()

@@ -470,6 +470,14 @@
 
 - **`#assert` 求值发生在第二趟之后，不在语句分派里**：`asm_stmt_inner` 对断言节点只记零字节，条件由 `asm_eval_asserts` 逐条求值；断言内 `$`/`$$` 用第一趟记录的 `assert_sec`/`assert_off`，不要依赖当时的 `a->cur`。字符串值（`__SECTION__`、`section_of`）只走断言求值器的 `==`/`!=`，普通 `asm_eval` 的 `LANG_EXPR_IDENT`/`CALL` 分支对它们报 `EX070`。出处：ADR-0250 D3/D4、TC-401。
 
+- **`.tatum.*` 元数据节要在 ELF64 读取器里先拿节名才能保留独立节**：`link_sec_is_first` 只认名字，而 ELF64 读取器原先只在 `--section-first` 或 `-g` 时才解析 `shstrtab`，不放开的话 `.tatum.symtab` 会被 `elf_canon` 折进 `.rodata` 并丢掉合并。已改为无条件解析（`link_elf.c`）；COFF 侧靠 `link_sec_is_first` 覆盖 `coff_canon`，无需改 `link_coff.c`。出处：ADR-0251 D6、TC-402。
+
+- **跨对象 `name_off` 调整按输入对象编号配对，不按节名全局猜**：`link_section_append` 用 `img->n_inputs` 记每个 `.tatum.symtab`/`.tatum.strtab` 分块的 `{base,len,input}`，`link_tatum_merge` 按同一 `input` 配对并加上该对象 strtab 在合并后节里的基址；记录不去重。`link_tatum_merge` 必须在布局函数里、`link_synth_resolve` 之前调用（后者在没有边界符号引用时提前返回，放它内部会漏跑）。出处：ADR-0251 D6、TC-402。
+
+- **PE 节头名只有 8 字节，`.tatum.symtab` 与 `.tatum.strtab` 都截断成 `.tatum.s`**：PE 侧别按节名区分这两节，按固定节序（`.text → .tatum.symtab → .tatum.strtab → .data`）或边界符号定位；ELF 的节名完整保留。出处：TC-402、`pe64_e2e.py`。
+
+- **两趟指令的字符串表要在第二趟按第一趟同序补写**：`reflect` 第一趟只累计 `.tatum.strtab` 大小（名字驻留表给偏移），第二趟只有在 `bytes.len == name_off`（即该名字首次出现）时才追加 NUL 结尾字符串，否则去重项会重复追加或偏移错位。分支松弛每轮重建 `Asm`，驻留名字靠 `lang_pool_intern` 去重，不需要跨轮状态。出处：ADR-0251 D1、TC-402。
+
 ## 9. 本文件维护
 
 - **加什么**：本轮踩过、下一轮大概率再踩、且不是决策事实的操作陷阱。格式为「触发场景 → 症状 → 判据/排查顺序 → 权威出处」，一条不超过三行。

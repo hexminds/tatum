@@ -45,6 +45,11 @@ void asm_init(Asm *a, const char *file, LangPool *pool, int *branch_near, bool *
     a->in_assert = false; /* #assert context (ADR-0250 D3); asm_init does not memset */
     a->assert_sec = -1;
     a->assert_off = 0;
+    a->tatum_symtab = -1; /* reflect metadata (ADR-0251): lazy sections */
+    a->tatum_strtab = -1;
+    a->tatum_strs = NULL;
+    a->n_tatum_strs = 0;
+    a->cap_tatum_strs = 0;
     a->pass = 1;
     a->format = format;
     a->number_overflow = number_overflow;
@@ -193,6 +198,9 @@ void asm_dispose(Asm *a) {
     free(a->extra_nop);
     a->extra_nop = NULL;
     a->n_extra_nop = a->cap_extra_nop = 0;
+    free(a->tatum_strs); /* 名字借用驻留池（ADR-0251） */
+    a->tatum_strs = NULL;
+    a->n_tatum_strs = a->cap_tatum_strs = 0;
     lang_symtab_free(&a->syms); /* last_label 借用池，不释放 */
     for (size_t k = 0; k < a->n_sym_order; k++) {
         free(a->sym_order[k].name);
