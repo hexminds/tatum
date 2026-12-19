@@ -1,10 +1,10 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.218
+version: 1.220
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-19
 source_of_truth: false
 ---
 
@@ -296,6 +296,8 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0247](0247-elf64-symtab-dwarf-passthrough.md) | P28-M4: tatum-link ELF64 `.symtab`/`.strtab` emission and DWARF `.debug_*` passthrough (L2) | Accepted | — |
 | [ADR-0248](0248-elf64-static-archives.md) | P28-M5: ELF64 `.a` static archives in `tatum-ar` and on-demand pulling in `tatum-link` (L2) | Accepted | — |
 | [ADR-0249](0249-o64-prefix-statement.md) | `o64` standalone prefix statement and retire the `sysretq` alias (L2) | Accepted | — |
+| [ADR-0250](0250-assembly-time-introspection.md) | Assembly-time introspection primitives with a three-tier evaluation discipline (L2) | Accepted | — |
+| [ADR-0251](0251-runtime-introspection-metadata.md) | Opt-in runtime introspection metadata sections (L2) | Accepted | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules
