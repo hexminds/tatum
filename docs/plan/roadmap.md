@@ -1,10 +1,10 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.195
+version: 0.196
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-20
 source_of_truth: true
 ---
 
@@ -1070,6 +1070,9 @@ with no schedule promised, each needing its own design document before it starts
     §8.4 attributed the gap to `render_kind4`, which the isolation experiment overturned). Going further
     first requires arguing that "output volume is itself the cost" — **establish the requirement before
     touching it**.
+  - **`lang` front-end macro/`#expr` name hashing (deferred — ADR-0035 D4)**: a linear scan over the
+    typical few dozen macro definitions is negligible, so hashing `MacroDefNode`/`ExprDefNode` lookups
+    waits for measurements on a huge macro library before it is opened.
 - **`o64` standalone prefix (recorded 2026-12-17; after P28; **Complete — TC-398 / ADR-0249**, 2026-12-18)**:
   replace the temporary `sysretq` alias with the NASM-family `o64` prefix statement, a sibling of the
   existing standalone `o16`/`o32` lines (TC-228 / ADR-0168), so `bits 64` + `o64` + `sysret` emits

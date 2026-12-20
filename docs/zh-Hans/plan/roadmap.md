@@ -1,10 +1,10 @@
 ---
 title: 开发路线图
 doc_id: PLAN-ROADMAP
-version: 0.178
+version: 0.179
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-20
 source_of_truth: true
 ---
 
@@ -1067,6 +1067,8 @@ CLI 诊断现有 7 条失败用例覆盖：缺 lang 前端、
     组扩展族那条 4–6 倍差距已由 TC-090 的 `form_def` 平坦查表吃掉，
     **没有第二个热点藏在后面**（`design-disassembler.md` §8.5/§8.6；
     §8.4 把差距记在 `render_kind4` 名下，已被隔离实验推翻）。再往上走要先说清「输出量本身就是成本」，**先立需求再动**。
+  - **`lang` 前端宏/`#expr` 名哈希（已搁置 — ADR-0035 D4）**：典型的几十个宏定义下线性扫描可忽略，
+    故 `MacroDefNode`/`ExprDefNode` 查找的哈希化需待超大型宏库的实测触发后另开。
 
 ## 13. 阶段 P23：`matum` 全链路自举护航（M1–M4）
 
