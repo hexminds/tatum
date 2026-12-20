@@ -24703,6 +24703,127 @@ static void run_tests(void) {
                      "assertion failed: n1");
     }
 
+    /* ---------------- TC-407 / ADR-0255: seven new introspection builtins ---------------- */
+    {
+        LangAsmOptions aopt;
+        SBuf out;
+        bool ok;
+
+        /* __CPU__: string-valued, defaults to "all" and follows `cpu`. */
+        asm_ok("bits 64\n#assert (__CPU__ == \"all\", \"default\")\n", NULL, 0);
+        asm_ok("bits 16\ncpu 8086\n#assert (__CPU__ == \"8086\", \"cpu\")\n", NULL, 0);
+        asm_fail_code_pos("bits 64\n#assert (__CPU__ == 1, \"x\")\n", "EX070", 2, 18,
+                          "only be compared with another string");
+
+        /* __SECTION_FLAGS__: Tier B, ELF64 SHF vocabulary (text=6, data=3,
+         * rodata=2, bss=3); default .text before any section directive. */
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_ELF64;
+        aopt.nasm = 1;
+        ok = asm_src_opt("section .text\n#assert (__SECTION_FLAGS__ == 6, \"text\")\n"
+                         "section .data\n#assert (__SECTION_FLAGS__ == 3, \"data\")\n"
+                         "section .rodata\n#assert (__SECTION_FLAGS__ == 2, \"rodata\")\n"
+                         "section .bss\n#assert (__SECTION_FLAGS__ == 3, \"bss\")\n",
+                         &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+        ok = asm_src_opt("bits 64\n#assert (__SECTION_FLAGS__ == 6, \"pre\")\n", &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+        /* Tier B numeric value is usable in a data operand (tatum bin: ALLOC). */
+        asm_ok("db __SECTION_FLAGS__\n", (const unsigned char *)"\x02", 1);
+
+        /* __SECTION_ALIGN__: Tier C, max(attr_align, max_align). */
+        ok = asm_src_opt("section .text\n#assert (__SECTION_ALIGN__ == 16, \"text\")\n"
+                         "section .data\n#assert (__SECTION_ALIGN__ == 8, \"data\")\n",
+                         &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+        ok = asm_src_opt("bits 64\n#assert (__SECTION_ALIGN__ == 16, \"pre\")\n", &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+
+        /* sym_type / sym_bind / sym_vis / sym_global (Tier C). */
+        ok = asm_src_opt("bits 64\n"
+                         "global foo:function\n"
+                         "global w:weak\n"
+                         "global h:hidden\n"
+                         "global p:protected\n"
+                         "global i:internal\n"
+                         "global bar:data\n"
+                         "section .text\n"
+                         "foo:\n nop\n"
+                         "w:\n nop\n"
+                         "h:\n nop\n"
+                         "p:\n nop\n"
+                         "i:\n nop\n"
+                         "section .data\n"
+                         "bar: dd 1\n"
+                         "#assert (sym_type(foo) == 2, \"func\")\n"
+                         "#assert (sym_type(bar) == 1, \"object\")\n"
+                         "#assert (sym_bind(foo) == 1, \"global bind\")\n"
+                         "#assert (sym_global(foo) == 1, \"global\")\n"
+                         "#assert (sym_bind(w) == 2, \"weak\")\n"
+                         "#assert (sym_vis(w) == 0, \"weak default vis\")\n"
+                         "#assert (sym_vis(h) == 2, \"hidden\")\n"
+                         "#assert (sym_vis(p) == 3, \"protected\")\n"
+                         "#assert (sym_vis(i) == 1, \"internal\")\n"
+                         "#assert (sym_vis(foo) == 0, \"default vis\")\n"
+                         "#assert (sym_global(h) == 1, \"hidden global\")\n"
+                         "#assert (sym_type(nope) == 0, \"undef type\")\n"
+                         "#assert (sym_bind(nope) == 0, \"undef bind\")\n"
+                         "#assert (sym_vis(nope) == 0, \"undef vis\")\n"
+                         "#assert (sym_global(nope) == 0, \"undef global\")\n",
+                         &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+
+        /* Local (non-exported) label: derived bind stays LOCAL. */
+        ok = asm_src_opt("bits 64\nsection .text\nlocal_lbl:\n nop\n"
+                         "#assert (sym_bind(local_lbl) == 0, \"local\")\n"
+                         "#assert (sym_global(local_lbl) == 0, \"local global\")\n"
+                         "#assert (sym_type(local_lbl) == 0, \"local notype\")\n"
+                         "#assert (sym_vis(local_lbl) == 0, \"local vis\")\n",
+                         &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+
+        /* equ has no symbol record; extern keeps its undefined record. */
+        ok = asm_src_opt("bits 64\nx equ 5\nextern ext\nsection .data\n"
+                         "#assert (sym_type(x) == 0, \"equ type\")\n"
+                         "#assert (sym_bind(x) == 0, \"equ bind\")\n"
+                         "#assert (sym_vis(x) == 0, \"equ vis\")\n"
+                         "#assert (sym_global(x) == 0, \"equ global\")\n"
+                         "#assert (sym_type(ext) == 0, \"extern type\")\n"
+                         "#assert (sym_bind(ext) == 1, \"extern bind\")\n"
+                         "#assert (sym_global(ext) == 1, \"extern global\")\n",
+                         &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+
+        /* Wrong arity / argument type. */
+        asm_fail_msg("bits 64\nsection .text\nstart:\n nop\n"
+                     "#assert (sym_type(start, 1) == 2, \"x\")\n",
+                     "sym_type() expects one identifier");
+        asm_fail_msg("bits 64\nsection .text\nstart:\n nop\n"
+                     "#assert (sym_type(\"s\") == 2, \"x\")\n",
+                     "sym_type() expects one identifier");
+
+        /* Tier C names rejected outside #assert (EX070). */
+        asm_fail_code_pos("section .text\nstart:\n nop\ndb sym_type(start)\n", "EX070", 4, 4,
+                          "'sym_type' is only allowed inside '#assert'");
+        asm_fail_code_pos("section .text\nstart:\n nop\ndb sym_bind(start)\n", "EX070", 4, 4,
+                          "'sym_bind' is only allowed inside '#assert'");
+        asm_fail_code_pos("section .text\nstart:\n nop\ndb sym_vis(start)\n", "EX070", 4, 4,
+                          "'sym_vis' is only allowed inside '#assert'");
+        asm_fail_code_pos("section .text\nstart:\n nop\ndb sym_global(start)\n", "EX070", 4, 4,
+                          "'sym_global' is only allowed inside '#assert'");
+        asm_fail_code_pos("section .text\nstart:\n nop\ndb __SECTION_ALIGN__\n", "EX070", 4, 4,
+                          "'__SECTION_ALIGN__' is only allowed inside '#assert'");
+        asm_fail_code_pos("section .text\nstart:\n nop\ndb __CPU__\n", "EX070", 4, 4,
+                          "'__CPU__' is string-valued and can only be compared inside '#assert'");
+    }
+
     /* ---------------- TC-402 / ADR-0251: reflect metadata ---------------- */
     {
         LangAsmOptions aopt;

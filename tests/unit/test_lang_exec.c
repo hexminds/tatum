@@ -516,6 +516,31 @@ static void run_tier_a_introspection_tests(void) {
             "db a, b, c, d, e\n",
             "db 1 , 0 , 0 , 0 , 0\n");
 
+    /* is_mnemonic is a pure name-shape predicate over the shared ISA table:
+     * one identifier naming a mnemonic, case-insensitive, no capability check,
+     * no diagnostic. Non-identifiers (memory, number) yield 0. */
+    exec_ok("#const a = is_mnemonic(mov)\n"
+            "#const b = is_mnemonic(MOV)\n"
+            "#const c = is_mnemonic(nop)\n"
+            "#const d = is_mnemonic(rax)\n"
+            "#const e = is_mnemonic(not_a_mnemonic)\n"
+            "#const f = is_mnemonic([rax])\n"
+            "#const g = is_mnemonic(17)\n"
+            "db a, b, c, d, e, f, g\n",
+            "db 1 , 1 , 1 , 0 , 0 , 0 , 0\n");
+
+    /* is_segment_register mirrors the highlighter's segment-register predicate:
+     * one identifier naming a segment register (RegDef.sreg). */
+    exec_ok("#const a = is_segment_register(es)\n"
+            "#const b = is_segment_register(GS)\n"
+            "#const c = is_segment_register(cs)\n"
+            "#const d = is_segment_register(rax)\n"
+            "#const e = is_segment_register(mov)\n"
+            "#const f = is_segment_register(17)\n"
+            "#const g = is_segment_register([rax])\n"
+            "db a, b, c, d, e, f, g\n",
+            "db 1 , 1 , 1 , 0 , 0 , 0 , 0\n");
+
     /* __LINE__ uses the call site, not the macro definition site. It is an
      * expression builtin (ADR-0250 D1), so it is read in a #const body. */
     exec_ok("#macro here() {\n"
@@ -581,6 +606,10 @@ static void run_tier_a_introspection_tests(void) {
                    "EX067", 1, 12, "op_size() expects one operand");
     exec_fail_diag("#const a = reg_class(rax, rbx)\n",
                    "EX067", 1, 12, "reg_class() expects one operand");
+    exec_fail_diag("#const a = is_mnemonic()\n",
+                   "EX067", 1, 12, "is_mnemonic() expects one operand");
+    exec_fail_diag("#const a = is_segment_register(es, gs)\n",
+                   "EX067", 1, 12, "is_segment_register() expects one operand");
     exec_fail_diag("#const a = has_isa()\n",
                    "EX024", 1, 12, "has_isa() expects one string literal");
     exec_fail_diag("#const a = has_isa(\"avx2\", \"sse2\")\n",
@@ -608,6 +637,20 @@ static void run_tier_a_introspection_tests(void) {
     exec_fail_diag("#const a = sym_kind(x)\n",
                    "EX069", 1, 12, "builtin requires assembly context");
     exec_fail_diag("#const a = section_of(x)\n",
+                   "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = sym_type(x)\n",
+                   "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = sym_bind(x)\n",
+                   "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = sym_vis(x)\n",
+                   "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = sym_global(x)\n",
+                   "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = __SECTION_FLAGS__\n",
+                   "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = __SECTION_ALIGN__\n",
+                   "EX069", 1, 12, "builtin requires assembly context");
+    exec_fail_diag("#const a = __CPU__\n",
                    "EX069", 1, 12, "builtin requires assembly context");
 }
 

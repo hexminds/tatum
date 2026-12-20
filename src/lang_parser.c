@@ -256,7 +256,8 @@ static bool parse_call_args(Parser *p, LangExpr ***out_args, size_t *out_n) {
 static bool is_operand_predicate(const char *name) {
     return !strcmp(name, "is_reg") || !strcmp(name, "is_mem") || !strcmp(name, "is_imm") ||
            !strcmp(name, "is_label") || !strcmp(name, "op_size") || !strcmp(name, "reg_class") ||
-           !strcmp(name, "reg_id");
+           !strcmp(name, "reg_id") || !strcmp(name, "is_mnemonic") ||
+           !strcmp(name, "is_segment_register");
 }
 
 #define PRED_OPERAND_MAX_DEPTH 64

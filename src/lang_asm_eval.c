@@ -311,6 +311,37 @@ static const char *intro_section_name(const Asm *a, int sec) {
     return ".text";
 }
 
+/* Section a Tier B/C section-attribute name observes. Outside #assert this is
+ * the current section (sec_current creates the default ".text" like `$`/`$$`);
+ * inside #assert it is the pass-1 recorded section, or NULL for an assertion
+ * before any section directive (the default ".text" is then observed without
+ * materializing it, so a #assert never changes section order). */
+static const Section *intro_section(Asm *a) {
+    if (a->in_assert) {
+        if (a->assert_sec >= 0 && (size_t)a->assert_sec < a->n_secs) {
+            return &a->secs[a->assert_sec];
+        }
+        return NULL;
+    }
+    return &a->secs[sec_current(a)];
+}
+
+/* Default flags/attr_align for a fresh ".text", mirroring sec_ensure's
+ * per-format initialization (ADR-0255 D2/D3). Used when an #assert before any
+ * section directive queries section attributes. */
+static void intro_text_defaults(const Asm *a, uint32_t *flags, uint64_t *align) {
+    if (lang_fmt_is_obj(a->format)) {
+        LangSecType stype;
+        sec_default_attrs(".text", &stype, flags, align);
+    } else if (a->nasm) {
+        *flags = ELF64_SHF_ALLOC | ELF64_SHF_EXECINSTR;
+        *align = 4;
+    } else {
+        *flags = ELF64_SHF_ALLOC;
+        *align = 1;
+    }
+}
+
 /* Tier B/C names in a numeric context. Returns 1 = handled, 0 = not an
  * introspection builtin, -1 = rejected (diagnostic already reported). */
 static int intro_eval_ident(Asm *a, const LangExpr *e, int64_t *out) {
@@ -323,7 +354,60 @@ static int intro_eval_ident(Asm *a, const LangExpr *e, int64_t *out) {
                         "'__SECTION__' is string-valued and can only be compared inside '#assert'");
         return -1;
     }
+    if (strcmp(e->u.text, "__CPU__") == 0) {
+        diag_error_c_at("EX070", a->file, e->line, e->col,
+                        "'__CPU__' is string-valued and can only be compared inside '#assert'");
+        return -1;
+    }
+    if (strcmp(e->u.text, "__SECTION_FLAGS__") == 0) {
+        const Section *s = intro_section(a);
+        if (s) {
+            *out = (int64_t)s->flags;
+        } else {
+            uint32_t flags;
+            uint64_t align;
+            intro_text_defaults(a, &flags, &align);
+            *out = (int64_t)flags;
+        }
+        return 1;
+    }
+    if (strcmp(e->u.text, "__SECTION_ALIGN__") == 0) {
+        if (!a->in_assert) {
+            diag_error_c_at("EX070", a->file, e->line, e->col,
+                            "'__SECTION_ALIGN__' is only allowed inside '#assert'");
+            return -1;
+        }
+        const Section *s = intro_section(a);
+        uint64_t attr_align;
+        uint64_t max_align;
+        if (s) {
+            attr_align = s->attr_align;
+            max_align = s->max_align;
+        } else {
+            uint32_t flags;
+            intro_text_defaults(a, &flags, &attr_align);
+            max_align = 1;
+        }
+        /* Mirror asm_finalize_obj's os->align: attr_align for NASM -f bin,
+         * otherwise max(attr_align, max_align) (ADR-0255 D3). */
+        bool bin_section_align = a->nasm && a->format == LANG_FMT_BIN;
+        *out = bin_section_align ? (int64_t)attr_align
+                                 : (int64_t)(attr_align > max_align ? attr_align : max_align);
+        return 1;
+    }
     return 0;
+}
+
+/* Final symbol record for a name in Asm.sym_order, or NULL. Equ constants and
+ * undefined names have no LangObjSym record, so they resolve to NULL (ADR-0255
+ * D3: those report 0 for the whole metadata family). */
+static const LangObjSym *intro_sym_rec(const Asm *a, const char *name) {
+    for (size_t i = 0; i < a->n_sym_order; i++) {
+        if (asm_name_eq(a, a->sym_order[i].name, name)) {
+            return &a->sym_order[i];
+        }
+    }
+    return NULL;
 }
 
 static int intro_eval_call(Asm *a, const LangExpr *e, int64_t *out) {
@@ -379,6 +463,35 @@ static int intro_eval_call(Asm *a, const LangExpr *e, int64_t *out) {
             *out = 1; /* Label */
         } else {
             *out = 0; /* Undefined */
+        }
+        return 1;
+    }
+    if (strcmp(fn, "sym_type") == 0 || strcmp(fn, "sym_bind") == 0 || strcmp(fn, "sym_vis") == 0 ||
+        strcmp(fn, "sym_global") == 0) {
+        if (!a->in_assert) {
+            diag_error_c_at("EX070", a->file, e->line, e->col,
+                            "'%s' is only allowed inside '#assert'", fn);
+            return -1;
+        }
+        if (e->u.call.n_args != 1 || e->u.call.args[0]->kind != LANG_EXPR_IDENT) {
+            diag_error_c_at("EX024", a->file, e->line, e->col, "%s() expects one identifier", fn);
+            return -1;
+        }
+        const char *name = e->u.call.args[0]->u.text;
+        const LangObjSym *rec = intro_sym_rec(a, name);
+        if (strcmp(fn, "sym_type") == 0) {
+            *out = rec ? (int64_t)rec->sym_type : 0;
+        } else if (strcmp(fn, "sym_bind") == 0) {
+            /* Derived binding, matching asm_finalize_obj / lang_obj_add_sym:
+             * explicit non-LOCAL bind wins, else GLOBAL iff exported. */
+            *out = rec ? (rec->bind != LANG_BIND_LOCAL ? (int64_t)rec->bind
+                                                       : (rec->global ? (int64_t)LANG_BIND_GLOBAL
+                                                                      : (int64_t)LANG_BIND_LOCAL))
+                       : 0;
+        } else if (strcmp(fn, "sym_vis") == 0) {
+            *out = rec ? (int64_t)rec->vis : 0;
+        } else {
+            *out = rec ? (rec->global ? 1 : 0) : 0;
         }
         return 1;
     }
@@ -1536,6 +1649,14 @@ static int assert_string_value(Asm *a, const LangExpr *e, char **out) {
     }
     if (e->kind == LANG_EXPR_IDENT && strcmp(e->u.text, "__SECTION__") == 0) {
         const char *name = intro_section_name(a, a->assert_sec);
+        size_t len = strlen(name);
+        char *s = (char *)xmalloc(len + 1);
+        memcpy(s, name, len + 1);
+        *out = s;
+        return 1;
+    }
+    if (e->kind == LANG_EXPR_IDENT && strcmp(e->u.text, "__CPU__") == 0) {
+        const char *name = a->cpu_name;
         size_t len = strlen(name);
         char *s = (char *)xmalloc(len + 1);
         memcpy(s, name, len + 1);

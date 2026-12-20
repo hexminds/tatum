@@ -36,7 +36,10 @@ const char *introspect_string(const Exec *ex, const char *name) {
 bool introspect_assembly_context(const char *name) {
     return strcmp(name, "__BITS__") == 0 || strcmp(name, "__SECTION__") == 0 ||
            strcmp(name, "cpu_has") == 0 || strcmp(name, "sym_kind") == 0 ||
-           strcmp(name, "section_of") == 0;
+           strcmp(name, "section_of") == 0 || strcmp(name, "__CPU__") == 0 ||
+           strcmp(name, "__SECTION_FLAGS__") == 0 || strcmp(name, "__SECTION_ALIGN__") == 0 ||
+           strcmp(name, "sym_type") == 0 || strcmp(name, "sym_bind") == 0 ||
+           strcmp(name, "sym_vis") == 0 || strcmp(name, "sym_global") == 0;
 }
 
 /* A string-valued expression is either a string literal or an immutable
@@ -287,7 +290,14 @@ static bool eval_operand_predicate(Exec *ex, const LangExpr *e, Scope *scope, La
 
 /* ADR-0250 D1: Tier A query builtins. All take one raw operand slice; values
  * come from the read-only REGS/ISA tables, never from assembler state. */
-typedef enum { QUERY_IS_LABEL, QUERY_OP_SIZE, QUERY_REG_CLASS, QUERY_REG_ID } QueryKind;
+typedef enum {
+    QUERY_IS_LABEL,
+    QUERY_OP_SIZE,
+    QUERY_REG_CLASS,
+    QUERY_REG_ID,
+    QUERY_IS_MNEMONIC,
+    QUERY_IS_SEGREG
+} QueryKind;
 
 static bool query_kind(const char *name, QueryKind *kind) {
     if (!strcmp(name, "is_label")) {
@@ -304,6 +314,14 @@ static bool query_kind(const char *name, QueryKind *kind) {
     }
     if (!strcmp(name, "reg_id")) {
         *kind = QUERY_REG_ID;
+        return true;
+    }
+    if (!strcmp(name, "is_mnemonic")) {
+        *kind = QUERY_IS_MNEMONIC;
+        return true;
+    }
+    if (!strcmp(name, "is_segment_register")) {
+        *kind = QUERY_IS_SEGREG;
         return true;
     }
     return false;
@@ -342,6 +360,12 @@ static bool eval_query_builtin(Exec *ex, const LangExpr *e, Scope *scope, QueryK
         break;
     case QUERY_REG_ID:
         *out = lang_reg_id(name);
+        break;
+    case QUERY_IS_MNEMONIC:
+        *out = single_ident && lang_is_mnemonic(name) ? 1 : 0;
+        break;
+    case QUERY_IS_SEGREG:
+        *out = single_ident && lang_is_segment_register(name) ? 1 : 0;
         break;
     }
     lang_toklist_free(sub, sn);
