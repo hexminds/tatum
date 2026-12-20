@@ -1,0 +1,194 @@
+{
+    "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+    "name": "Tatum",
+    "scopeName": "source.tatum",
+    "fileTypes": [
+        "ttm"
+    ],
+    "patterns": [
+        {
+            "name": "comment.block.documentation.tatum",
+            "begin": "/\\*\\*",
+            "end": "\\*/",
+            "patterns": [
+                {
+                    "include": "#doc-tag"
+                }
+            ]
+        },
+        {
+            "name": "comment.block.tatum",
+            "begin": "/\\*",
+            "end": "\\*/"
+        },
+        {
+            "name": "comment.line.documentation.tatum",
+            "begin": "///",
+            "end": "$",
+            "patterns": [
+                {
+                    "include": "#doc-tag"
+                }
+            ]
+        },
+        {
+            "name": "comment.line.double-slash.tatum",
+            "begin": "//",
+            "end": "$"
+        },
+        {
+            "name": "string.quoted.backtick.tatum",
+            "begin": "`",
+            "end": "`",
+            "patterns": [
+                {
+                    "include": "#escape"
+                }
+            ]
+        },
+        {
+            "name": "string.quoted.double.tatum",
+            "begin": "\"",
+            "end": "\""
+        },
+        {
+            "name": "string.quoted.single.tatum",
+            "begin": "'",
+            "end": "'"
+        },
+        {
+            "match": "#(?:if|elseif|else|while|repeat|for|break|continue|return)\\b",
+            "name": "keyword.control.tatum"
+        },
+        {
+            "match": "#(?:const|var|expr|macro|local|import|include|assert)\\b",
+            "name": "keyword.other.meta.tatum"
+        },
+        {
+            "match": "^[ \\t]*(\\.[A-Za-z_][A-Za-z0-9_]*)[ \\t]*(?=:)",
+            "captures": {
+                "1": {
+                    "name": "entity.name.label.local.tatum"
+                }
+            }
+        },
+        {
+            "match": "^[ \\t]*([A-Za-z_][A-Za-z0-9_]*)[ \\t]*(?=:)",
+            "captures": {
+                "1": {
+                    "name": "entity.name.function.tatum"
+                }
+            }
+        },
+        {
+            "match": "\\$\\$?",
+            "name": "constant.language.position.tatum"
+        },
+        {
+            "match": "(?i)\\b(?:r10b|r10d|r10w|r11b|r11d|r11w|r12b|r12d|r12w|r13b|r13d|r13w|r14b|r14d|r14w|r15b|r15d|r15w|bpl|dil|eax|ebp|ebx|ecx|edi|edx|esi|esp|r10|r11|r12|r13|r14|r15|r8b|r8d|r8w|r9b|r9d|r9w|rax|rbp|rbx|rcx|rdi|rdx|rsi|rsp|sil|spl|ah|al|ax|bh|bl|bp|bx|ch|cl|cx|dh|di|dl|dx|r8|r9|si|sp)\\b",
+            "name": "variable.other.register.tatum"
+        },
+        {
+            "match": "(?i)\\b(?:cs|ds|es|fs|gs|ss)\\b",
+            "name": "variable.other.register.tatum"
+        },
+        {
+            "match": "(?i)\\b(?:cr[0-9]+|dr[0-9]+|tr[0-9]+)\\b",
+            "name": "variable.other.register.tatum"
+        },
+        {
+            "match": "(?i)\\b(?:xmm|ymm|zmm)(?:[0-9]|[12][0-9]|3[01])\\b",
+            "name": "variable.other.register.tatum"
+        },
+        {
+            "match": "(?i)\\bk[0-7]\\b",
+            "name": "variable.other.register.tatum"
+        },
+        {
+            "match": "(?i)\\bmm[0-7]\\b",
+            "name": "variable.other.register.tatum"
+        },
+        {
+            "match": "(?i)\\bst[0-7]?\\b",
+            "name": "variable.other.register.tatum"
+        },
+        {
+            "match": "(?i)\\b(?:bnd[0-3]|tmm[0-7])\\b",
+            "name": "variable.other.register.tatum"
+        },
+        {
+            "match": "(?i)\\b(?:ip|eip|rip)\\b",
+            "name": "variable.other.register.tatum"
+        },
+        {
+            "match": "\\b0[xX][0-9a-fA-F]+\\b",
+            "name": "constant.numeric.tatum"
+        },
+        {
+            "match": "\\b0[bB][01]+\\b",
+            "name": "constant.numeric.tatum"
+        },
+        {
+            "match": "\\b0[oO][0-7]+\\b",
+            "name": "constant.numeric.tatum"
+        },
+        {
+            "match": "\\b[0-9]+[tT][oO][0-9]+\\b",
+            "name": "constant.numeric.tatum"
+        },
+        {
+            "match": "\\b(?:[0-9]+\\.[0-9]+(?:[eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+)\\b",
+            "name": "constant.numeric.tatum"
+        },
+        {
+            "match": "\\b[0-9]+\\b",
+            "name": "constant.numeric.tatum"
+        },
+        {
+            "match": "(?i)\\b(?:reflect|section|extern|global|align|times|bits|type|cpu|equ|org)\\b",
+            "name": "keyword.control.directive.tatum"
+        },
+        {
+            "match": "(?i)\\b(?:double|float|resb|resd|reso|resq|rest|resw|resy|resz|db|dd|do|dq|dt|dw|dy|dz)\\b",
+            "name": "storage.type.tatum"
+        },
+        {
+            "match": "(?i)\\b(?:strict|dword|oword|qword|short|tword|yword|zword|byte|near|word|abs|far|rel)\\b",
+            "name": "storage.modifier.tatum"
+        },
+        {
+            "match": "(?i)\\b(?:repne|repnz|lock|repe|repz|a16|a32|o16|o32|o64|rep)\\b",
+            "name": "keyword.operator.prefix.tatum"
+        },
+        {
+            "match": "::",
+            "name": "keyword.operator.namespace.tatum"
+        },
+        {
+            "match": "\\.\\.",
+            "name": "keyword.operator.range.tatum"
+        },
+        {
+            "match": "(?:<<|>>|==|!=|<=|>=|&&|\\|\\||[-+*/%<>&|^~!])",
+            "name": "keyword.operator.tatum"
+        },
+        {
+            "match": "(?i)\\b(?:section_of|is_macro|sym_kind|defined|is_imm|is_mem|is_reg)\\b",
+            "name": "support.function.builtin.tatum"
+        },
+        {
+            "match": "(?i)\\b(?:tconjtcmmimfp16ps|vgf2p8affineinvqb|gf2p8affineinvqb|vaeskeygenassist|vbmacxor16x16x16|aesdecwide128kl|aesdecwide256kl|aesencwide128kl|aesencwide256kl|aeskeygenassist|t2rpntlvwz0rst1|t2rpntlvwz1rst1|tcvtrowps2bf16h|tcvtrowps2bf16l|vbmacor16x16x16|vbroadcastf32x2|vbroadcastf32x4|vbroadcastf32x8|vbroadcastf64x2|vbroadcastf64x4|vbroadcasti32x2|vbroadcasti32x4|vbroadcasti32x8|vbroadcasti64x2|vbroadcasti64x4|vcvtbiasph2bf8s|vcvtbiasph2hf8s|vpbroadcastmb2q|vpbroadcastmw2d|vbcstnebf162ps|vbroadcastf128|vbroadcasti128|vcmpfalse_oqpd|vcmpfalse_oqps|vcmpfalse_oqsd|vcmpfalse_oqss|vcmpfalse_ospd|vcmpfalse_osps|vcmpfalse_ossd|vcmpfalse_osss|vcvtbiasph2bf8|vcvtbiasph2hf8|vcvtne2ps2bf16|vcvtneebf162ps|vcvtneobf162ps|vcvttbf162iubs|vfmaddsub123pd|vfmaddsub123ps|vfmaddsub132pd|vfmaddsub132ph|vfmaddsub132ps|vfmaddsub213pd|vfmaddsub213ph|vfmaddsub213ps|vfmaddsub231pd|vfmaddsub231ph|vfmaddsub231ps|vfmaddsub312pd|vfmaddsub312ps|vfmaddsub321pd|vfmaddsub321ps|vfmsubadd123pd|vfmsubadd123ps|vfmsubadd132pd|vfmsubadd132ph|vfmsubadd132ps|vfmsubadd213pd|vfmsubadd213ph|vfmsubadd213ps|vfmsubadd231pd|vfmsubadd231ph|vfmsubadd231ps|vfmsubadd312pd|vfmsubadd312ps|vfmsubadd321pd|vfmsubadd321ps|vfnmadd132bf16|vfnmadd213bf16|vfnmadd231bf16|vfnmsub132bf16|vfnmsub213bf16|vfnmsub231bf16|vgf2p8affineqb|vpmultishiftqb|vscatterpf0dpd|vscatterpf0dps|vscatterpf0qpd|vscatterpf0qps|vscatterpf1dpd|vscatterpf1dps|vscatterpf1qpd|vscatterpf1qps|gf2p8affineqb|t2rpntlvwz0rs|t2rpntlvwz0t1|t2rpntlvwz1rs|t2rpntlvwz1t1|tcvtrowps2phh|tcvtrowps2phl|tileloaddrst1|ttcmmimfp16ps|ttcmmrlfp16ps|vbcstnebf16ps|vcmptrue_uqpd|vcmptrue_uqps|vcmptrue_uqsd|vcmptrue_uqss|vcmptrue_uspd|vcmptrue_usps|vcmptrue_ussd|vcmptrue_usss|vcmpunord_qpd|vcmpunord_qps|vcmpunord_qsd|vcmpunord_qss|vcmpunord_spd|vcmpunord_sps|vcmpunord_ssd|vcmpunord_sss|vcvtbf162iubs|vcvtneps2bf16|vcvttbf162ibs|vextractf32x4|vextractf32x8|vextractf64x2|vextractf64x4|vextracti32x4|vextracti32x8|vextracti64x2|vextracti64x4|vfmadd132bf16|vfmadd213bf16|vfmadd231bf16|vfmsub132bf16|vfmsub213bf16|vfmsub231bf16|vgatherpf0dpd|vgatherpf0dps|vgatherpf0qpd|vgatherpf0qps|vgatherpf1dpd|vgatherpf1dps|vgatherpf1qpd|vgatherpf1qps|vp2intersectd|vp2intersectq|vpclmulhqhqdq|vpclmulhqlqdq|vpclmullqhqdq|vpclmullqlqdq|vrndscalebf16|encodekey128|encodekey256|pclmulhqhqdq|pclmulhqlqdq|pclmullqhqdq|pclmullqlqdq|prefetchrst2|tcmmimfp16ps|tcmmrlfp16ps|ttmmultf32ps|vbcstnesh2ps|vbroadcastsd|vbroadcastss|vcmpneq_oqpd|vcmpneq_oqps|vcmpneq_oqsd|vcmpneq_oqss|vcmpneq_ospd|vcmpneq_osps|vcmpneq_ossd|vcmpneq_osss|vcmpneq_uqpd|vcmpneq_uqps|vcmpneq_uqsd|vcmpneq_uqss|vcmpneq_uspd|vcmpneq_usps|vcmpneq_ussd|vcmpneq_usss|vcmpnge_uqpd|vcmpnge_uqps|vcmpnge_uqsd|vcmpnge_uqss|vcmpnge_uspd|vcmpnge_usps|vcmpnge_ussd|vcmpnge_usss|vcmpngt_uqpd|vcmpngt_uqps|vcmpngt_uqsd|vcmpngt_uqss|vcmpngt_uspd|vcmpngt_usps|vcmpngt_ussd|vcmpngt_usss|vcmpnle_uqpd|vcmpnle_uqps|vcmpnle_uqsd|vcmpnle_uqss|vcmpnle_uspd|vcmpnle_usps|vcmpnle_ussd|vcmpnle_usss|vcmpnlt_uqpd|vcmpnlt_uqps|vcmpnlt_uqsd|vcmpnlt_uqss|vcmpnlt_uspd|vcmpnlt_usps|vcmpnlt_ussd|vcmpnlt_usss|vcvt2ph2bf8s|vcvt2ph2hf8s|vcvtbf162ibs|vcvtneeph2ps|vcvtneoph2ps|vcvttpd2udqs|vcvttpd2uqqs|vcvttph2iubs|vcvttps2iubs|vcvttps2udqs|vcvttps2uqqs|vcvttsd2usis|vcvttss2usis|vextractf128|vextracti128|vfnmadd123pd|vfnmadd123ps|vfnmadd123sd|vfnmadd123ss|vfnmadd132pd|vfnmadd132ph|vfnmadd132ps|vfnmadd132sd|vfnmadd132sh|vfnmadd132ss|vfnmadd213pd|vfnmadd213ph|vfnmadd213ps|vfnmadd213sd|vfnmadd213sh|vfnmadd213ss|vfnmadd231pd|vfnmadd231ph|vfnmadd231ps|vfnmadd231sd|vfnmadd231sh|vfnmadd231ss|vfnmadd312pd|vfnmadd312ps|vfnmadd312sd|vfnmadd312ss|vfnmadd321pd|vfnmadd321ps|vfnmadd321sd|vfnmadd321ss|vfnmsub123pd|vfnmsub123ps|vfnmsub123sd|vfnmsub123ss|vfnmsub132pd|vfnmsub132ph|vfnmsub132ps|vfnmsub132sd|vfnmsub132sh|vfnmsub132ss|vfnmsub213pd|vfnmsub213ph|vfnmsub213ps|vfnmsub213sd|vfnmsub213sh|vfnmsub213ss|vfnmsub231pd|vfnmsub231ph|vfnmsub231ps|vfnmsub231sd|vfnmsub231sh|vfnmsub231ss|vfnmsub312pd|vfnmsub312ps|vfnmsub312sd|vfnmsub312ss|vfnmsub321pd|vfnmsub321ps|vfnmsub321sd|vfnmsub321ss|vfpclassbf16|vgetmantbf16|vinsertf32x4|vinsertf32x8|vinsertf64x2|vinsertf64x4|vinserti32x4|vinserti32x8|vinserti64x2|vinserti64x4|vpbroadcastb|vpbroadcastd|vpbroadcastq|vpbroadcastw|vpshufbitqmb|vsha512rnds2|aesdec128kl|aesdec256kl|aesenc128kl|aesenc256kl|prefetchit0|prefetchit1|prefetchnta|prefetchwt1|saveprevssp|sha256rnds2|t2rpntlvwz0|t2rpntlvwz1|tcvtrowd2ps|tileloaddrs|tileloaddt1|tilerelease|tmmultf32ps|ttransposed|vaesdeclast|vaesenclast|vcmpeq_oqpd|vcmpeq_oqps|vcmpeq_oqsd|vcmpeq_oqss|vcmpeq_ospd|vcmpeq_osps|vcmpeq_ossd|vcmpeq_osss|vcmpeq_uqpd|vcmpeq_uqps|vcmpeq_uqsd|vcmpeq_uqss|vcmpeq_uspd|vcmpeq_usps|vcmpeq_ussd|vcmpeq_usss|vcmpfalsepd|vcmpfalseps|vcmpfalsesd|vcmpfalsess|vcmpge_oqpd|vcmpge_oqps|vcmpge_oqsd|vcmpge_oqss|vcmpge_ospd|vcmpge_osps|vcmpge_ossd|vcmpge_osss|vcmpgt_oqpd|vcmpgt_oqps|vcmpgt_oqsd|vcmpgt_oqss|vcmpgt_ospd|vcmpgt_osps|vcmpgt_ossd|vcmpgt_osss|vcmple_oqpd|vcmple_oqps|vcmple_oqsd|vcmple_oqss|vcmple_ospd|vcmple_osps|vcmple_ossd|vcmple_osss|vcmplt_oqpd|vcmplt_oqps|vcmplt_oqsd|vcmplt_oqss|vcmplt_ospd|vcmplt_osps|vcmplt_ossd|vcmplt_osss|vcmpord_qpd|vcmpord_qps|vcmpord_qsd|vcmpord_qss|vcmpord_spd|vcmpord_sps|vcmpord_ssd|vcmpord_sss|vcmpunordpd|vcmpunordps|vcmpunordsd|vcmpunordss|vcompresspd|vcompressps|vcvt2ph2bf8|vcvt2ph2hf8|vcvt2ps2phx|vcvtph2bf8s|vcvtph2hf8s|vcvtph2iubs|vcvtps2iubs|vcvttpd2dqs|vcvttpd2qqs|vcvttpd2udq|vcvttpd2uqq|vcvttph2ibs|vcvttph2udq|vcvttph2uqq|vcvttps2dqs|vcvttps2ibs|vcvttps2qqs|vcvttps2udq|vcvttps2uqq|vcvttsd2sis|vcvttsd2usi|vcvttsh2usi|vcvttss2sis|vcvttss2usi|vendscaleph|vendscalesh|vfixupimmpd|vfixupimmps|vfixupimmsd|vfixupimmss|vfmadd123pd|vfmadd123ps|vfmadd123sd|vfmadd123ss|vfmadd132pd|vfmadd132ph|vfmadd132ps|vfmadd132sd|vfmadd132sh|vfmadd132ss|vfmadd213pd|vfmadd213ph|vfmadd213ps|vfmadd213sd|vfmadd213sh|vfmadd213ss|vfmadd231pd|vfmadd231ph|vfmadd231ps|vfmadd231sd|vfmadd231sh|vfmadd231ss|vfmadd312pd|vfmadd312ps|vfmadd312sd|vfmadd312ss|vfmadd321pd|vfmadd321ps|vfmadd321sd|vfmadd321ss|vfmaddsubpd|vfmaddsubps|vfmsub123pd|vfmsub123ps|vfmsub123sd|vfmsub123ss|vfmsub132pd|vfmsub132ph|vfmsub132ps|vfmsub132sd|vfmsub132sh|vfmsub132ss|vfmsub213pd|vfmsub213ph|vfmsub213ps|vfmsub213sd|vfmsub213sh|vfmsub213ss|vfmsub231pd|vfmsub231ph|vfmsub231ps|vfmsub231sd|vfmsub231sh|vfmsub231ss|vfmsub312pd|vfmsub312ps|vfmsub312sd|vfmsub312ss|vfmsub321pd|vfmsub321ps|vfmsub321sd|vfmsub321ss|vfmsubaddpd|vfmsubaddps|vgetexpbf16|vinsertf128|vinserti128|vmaskmovdqu|vminmaxbf16|vpcompressb|vpcompressd|vpcompressq|vpcompressw|vpconflictd|vpconflictq|vphminposuw|vpmadd52huq|vpmadd52luq|vpscatterdd|vpscatterdq|vpscatterqd|vpscatterqq|vpunpckhqdq|vpunpcklqdq|vreducebf16|vrndscalepd|vrndscaleph|vrndscaleps|vrndscalesd|vrndscalesh|vrndscaless|vscalefbf16|vscatterdpd|vscatterdps|vscatterqpd|vscatterqps|vsha512msg1|vsha512msg2|aesdeclast|aesenclast|clflushopt|cmpunordpd|cmpunordps|cmpunordsd|cmpunordss|cmpxchg16b|hint_nop10|hint_nop11|hint_nop12|hint_nop13|hint_nop14|hint_nop15|hint_nop16|hint_nop17|hint_nop18|hint_nop19|hint_nop20|hint_nop21|hint_nop22|hint_nop23|hint_nop24|hint_nop25|hint_nop26|hint_nop27|hint_nop28|hint_nop29|hint_nop30|hint_nop31|hint_nop32|hint_nop33|hint_nop34|hint_nop35|hint_nop36|hint_nop37|hint_nop38|hint_nop39|hint_nop40|hint_nop41|hint_nop42|hint_nop43|hint_nop44|hint_nop45|hint_nop46|hint_nop47|hint_nop48|hint_nop49|hint_nop50|hint_nop51|hint_nop52|hint_nop53|hint_nop54|hint_nop55|hint_nop56|hint_nop57|hint_nop58|hint_nop59|hint_nop60|hint_nop61|hint_nop62|hint_nop63|loadall286|maskmovdqu|phminposuw|prefetcht0|prefetcht1|prefetcht2|punpckhqdq|punpcklqdq|sha256msg1|sha256msg2|tconjtfp16|tilemovrow|tilestored|ttdpbf16ps|ttdpfp16ps|v4fnmaddps|v4fnmaddss|vcmptruepd|vcmptrueps|vcmptruesd|vcmptruess|vcomisbf16|vcvthf82ph|vcvtpd2udq|vcvtpd2uqq|vcvtph2bf8|vcvtph2hf8|vcvtph2ibs|vcvtph2psx|vcvtph2udq|vcvtph2uqq|vcvtps2ibs|vcvtps2phx|vcvtps2udq|vcvtps2uqq|vcvtsd2usi|vcvtsh2usi|vcvtss2usi|vcvttpd2dq|vcvttpd2qq|vcvttph2dq|vcvttph2qq|vcvttph2uw|vcvttps2dq|vcvttps2qq|vcvttsd2si|vcvttsh2si|vcvttss2si|vcvtudq2pd|vcvtudq2ph|vcvtudq2ps|vcvtuqq2pd|vcvtuqq2ph|vcvtuqq2ps|vcvtusi2sd|vcvtusi2sh|vcvtusi2ss|vextractps|vfcmaddcph|vfcmaddcsh|vfpclasspd|vfpclassph|vfpclassps|vfpclasssd|vfpclasssh|vfpclassss|vgatherdpd|vgatherdps|vgatherqpd|vgatherqps|vgetmantpd|vgetmantph|vgetmantps|vgetmantsd|vgetmantsh|vgetmantss|vgf2p8mulb|vmaskmovpd|vmaskmovps|vp4dpwssds|vpclmulqdq|vpcmpestri|vpcmpestrm|vpcmpistri|vpcmpistrm|vpcmpnequb|vpcmpnequd|vpcmpnequq|vpcmpnequw|vpcmpngtub|vpcmpngtud|vpcmpngtuq|vpcmpngtuw|vpcmpnleub|vpcmpnleud|vpcmpnleuq|vpcmpnleuw|vpcmpnltub|vpcmpnltud|vpcmpnltuq|vpcmpnltuw|vperm2f128|vperm2i128|vpgatherdd|vpgatherdq|vpgatherqd|vpgatherqq|vpmacssdqh|vpmacssdql|vpmadcsswd|vpmaddubsw|vpmaskmovd|vpmaskmovq|vpternlogd|vpternlogq|vpunpckhbw|vpunpckhdq|vpunpckhwd|vpunpcklbw|vpunpckldq|vpunpcklwd|vrsqrt14pd|vrsqrt14ps|vrsqrt14sd|vrsqrt14ss|vrsqrt28pd|vrsqrt28ps|vrsqrt28sd|vrsqrt28ss|vrsqrtbf16|vshuff32x4|vshuff64x2|vshufi32x4|vshufi64x2|vzeroupper|xsaveopt64|bb0_reset|bb1_reset|cmpxchg8b|cpu_write|cvttpd2dq|cvttpd2pi|cvttps2dq|cvttps2pi|cvttsd2si|cvttss2si|extractps|fxrstor64|gf2p8mulb|hint_nop0|hint_nop1|hint_nop2|hint_nop3|hint_nop4|hint_nop5|hint_nop6|hint_nop7|hint_nop8|hint_nop9|ldtilecfg|loadiwkey|movdir64b|pclmulqdq|pcmpestri|pcmpestrm|pcmpistri|pcmpistrm|pmaddubsw|prefetchw|punpckhbw|punpckhdq|punpckhwd|punpcklbw|punpckldq|punpcklwd|pvalidate|rdmsrlist|rmpadjust|serialize|sha1nexte|sha1rnds4|sttilecfg|tdpbf16ps|tdpbhf8ps|tdpfp16ps|tdphbf8ps|tileloadd|v4fmaddps|v4fmaddss|vaddsubpd|vaddsubps|vblendmpd|vblendmps|vblendvpd|vblendvps|vcmpneqpd|vcmpneqps|vcmpneqsd|vcmpneqss|vcmpngepd|vcmpngeps|vcmpngesd|vcmpngess|vcmpngtpd|vcmpngtps|vcmpngtsd|vcmpngtss|vcmpnlepd|vcmpnleps|vcmpnlesd|vcmpnless|vcmpnltpd|vcmpnltps|vcmpnltsd|vcmpnltss|vcmpordpd|vcmpordps|vcmpordsd|vcmpordss|vcvtdq2pd|vcvtdq2ph|vcvtdq2ps|vcvtpd2dq|vcvtpd2ph|vcvtpd2ps|vcvtpd2qq|vcvtph2dq|vcvtph2pd|vcvtph2ps|vcvtph2qq|vcvtph2uw|vcvtps2dq|vcvtps2pd|vcvtps2ph|vcvtps2qq|vcvtqq2pd|vcvtqq2ph|vcvtqq2ps|vcvtsd2sh|vcvtsd2si|vcvtsd2ss|vcvtsh2sd|vcvtsh2si|vcvtsh2ss|vcvtsi2sd|vcvtsi2sh|vcvtsi2ss|vcvtss2sd|vcvtss2sh|vcvtss2si|vcvttph2w|vcvtuw2ph|vdbpsadbw|vdpbf16ps|vexpandpd|vexpandps|vfcmulcph|vfcmulcsh|vfmaddcph|vfmaddcsh|vfnmaddpd|vfnmaddps|vfnmaddsd|vfnmaddss|vfnmsubpd|vfnmsubps|vfnmsubsd|vfnmsubss|vgetexppd|vgetexpph|vgetexpps|vgetexpsd|vgetexpsh|vgetexpss|vinsertps|vminmaxpd|vminmaxph|vminmaxps|vminmaxsd|vminmaxsh|vminmaxss|vmovdqa32|vmovdqa64|vmovdqu16|vmovdqu32|vmovdqu64|vmovmskpd|vmovmskps|vmovntdqa|vmovshdup|vmovsldup|vp4dpwssd|vpackssdw|vpacksswb|vpackusdw|vpackuswb|vpblendmb|vpblendmd|vpblendmq|vpblendmw|vpblendvb|vpcmpequb|vpcmpequd|vpcmpequq|vpcmpequw|vpcmpgeub|vpcmpgeud|vpcmpgeuq|vpcmpgeuw|vpcmpgtub|vpcmpgtud|vpcmpgtuq|vpcmpgtuw|vpcmpleub|vpcmpleud|vpcmpleuq|vpcmpleuw|vpcmpltub|vpcmpltud|vpcmpltuq|vpcmpltuw|vpcmpneqb|vpcmpneqd|vpcmpneqq|vpcmpneqw|vpcmpngtb|vpcmpngtd|vpcmpngtq|vpcmpngtw|vpcmpnleb|vpcmpnled|vpcmpnleq|vpcmpnlew|vpcmpnltb|vpcmpnltd|vpcmpnltq|vpcmpnltw|vpdpbssds|vpdpbsuds|vpdpbusds|vpdpbuuds|vpdpwssds|vpdpwsuds|vpdpwusds|vpdpwuuds|vpermi2pd|vpermi2ps|vpermilpd|vpermilps|vpermt2pd|vpermt2ps|vpexpandb|vpexpandd|vpexpandq|vpexpandw|vphaddubd|vphaddubq|vphaddubw|vphaddudq|vphadduwd|vphadduwq|vpmacsdqh|vpmacsdql|vpmacssdd|vpmacsswd|vpmacssww|vpmadcswd|vpmovmskb|vpmovsxbd|vpmovsxbq|vpmovsxbw|vpmovsxdq|vpmovsxwd|vpmovsxwq|vpmovusdb|vpmovusdw|vpmovusqb|vpmovusqd|vpmovusqw|vpmovuswb|vpmovzxbd|vpmovzxbq|vpmovzxbw|vpmovzxdq|vpmovzxwd|vpmovzxwq|vpmulhrsw|vptestnmb|vptestnmd|vptestnmq|vptestnmw|vreducepd|vreduceph|vreduceps|vreducesd|vreducesh|vreducess|vscalefpd|vscalefph|vscalefps|vscalefsd|vscalefsh|vscalefss|vsm3rnds2|vsm4rnds4|vsqrtbf16|vunpckhpd|vunpckhps|vunpcklpd|vunpcklps|wrmsrlist|xcryptcbc|xcryptcfb|xcryptctr|xcryptecb|xcryptofb|xresldtrk|xrstors64|xsusldtrk|addsubpd|addsubps|blendvpd|blendvps|cldemote|clrssbsy|cmpneqpd|cmpneqps|cmpneqsd|cmpneqss|cmpnlepd|cmpnleps|cmpnlesd|cmpnless|cmpnltpd|cmpnltps|cmpnltsd|cmpnltss|cmpordpd|cmpordps|cmpordsd|cmpordss|cpu_read|cvtdq2pd|cvtdq2ps|cvtpd2dq|cvtpd2pi|cvtpd2ps|cvtpi2pd|cvtpi2ps|cvtps2dq|cvtps2pd|cvtps2pi|cvtsd2si|cvtsd2ss|cvtsi2sd|cvtsi2ss|cvtss2sd|cvtss2si|fcmovnbe|fxsave64|insertps|kortestb|kortestd|kortestq|kortestw|kshiftlb|kshiftld|kshiftlq|kshiftlw|kshiftrb|kshiftrd|kshiftrq|kshiftrw|kunpckbw|kunpckdq|kunpckwd|maskmovq|monitorx|movmskpd|movmskps|movntdqa|movshdup|movsldup|packssdw|packsswb|packusdw|packuswb|pblendvb|pfrcpit1|pfrcpit2|pfrsqit1|pfrsqrtv|pmachriw|pmovmskb|pmovsxbd|pmovsxbq|pmovsxbw|pmovsxdq|pmovsxwd|pmovsxwq|pmovzxbd|pmovzxbq|pmovzxbw|pmovzxdq|pmovzxwd|pmovzxwq|pmulhriw|pmulhrsw|pmulhrwa|pmulhrwc|prefetch|rdfsbase|rdgsbase|rstorssp|senduipi|setssbsy|sha1msg1|sha1msg2|smintold|sysenter|tdpbf8ps|tdphf8ps|tilezero|umonitor|unpckhpd|unpckhps|unpcklpd|unpcklps|vaddbf16|vblendpd|vblendps|vcmpbf16|vcmpeqpd|vcmpeqps|vcmpeqsd|vcmpeqss|vcmpgepd|vcmpgeps|vcmpgesd|vcmpgess|vcmpgtpd|vcmpgtps|vcmpgtsd|vcmpgtss|vcmplepd|vcmpleps|vcmplesd|vcmpless|vcmpltpd|vcmpltps|vcmpltsd|vcmpltss|vcvtph2w|vcvtw2ph|vdivbf16|vfmaddpd|vfmaddps|vfmaddsd|vfmaddss|vfmsubpd|vfmsubps|vfmsubsd|vfmsubss|vfmulcph|vfmulcsh|vldmxcsr|vmaxbf16|vminbf16|vmlaunch|vmovddup|vmovdqu8|vmovhlps|vmovlhps|vmovntdq|vmovntpd|vmovntps|vmovntqq|vmpsadbw|vmresume|vmulbf16|vpaddusb|vpaddusw|vpalignr|vpblendd|vpblendw|vpcmpeqb|vpcmpeqd|vpcmpeqq|vpcmpeqw|vpcmpgeb|vpcmpged|vpcmpgeq|vpcmpgew|vpcmpgtb|vpcmpgtd|vpcmpgtq|vpcmpgtw|vpcmpleb|vpcmpled|vpcmpleq|vpcmplew|vpcmpltb|vpcmpltd|vpcmpltq|vpcmpltw|vpdpbssd|vpdpbsud|vpdpbusd|vpdpbuud|vpdpwssd|vpdpwsud|vpdpwusd|vpdpwuud|vpermi2b|vpermi2d|vpermi2q|vpermi2w|vpermt2b|vpermt2d|vpermt2q|vpermt2w|vphaddbd|vphaddbq|vphaddbw|vphadddq|vphaddsw|vphaddwd|vphaddwq|vphsubbw|vphsubdq|vphsubsw|vphsubwd|vplzcntd|vplzcntq|vpmacsdd|vpmacswd|vpmacsww|vpmaddwd|vpmovb2m|vpmovd2m|vpmovm2b|vpmovm2d|vpmovm2q|vpmovm2w|vpmovq2m|vpmovsdb|vpmovsdw|vpmovsqb|vpmovsqd|vpmovsqw|vpmovswb|vpmovw2m|vpmulhuw|vpmuludq|vpopcntb|vpopcntd|vpopcntq|vpopcntw|vpshldvd|vpshldvq|vpshldvw|vpshrdvd|vpshrdvq|vpshrdvw|vpshufhw|vpshuflw|vpsubusb|vpsubusw|vptestmb|vptestmd|vptestmq|vptestmw|vrangepd|vrangeps|vrangesd|vrangess|vrcp14pd|vrcp14ps|vrcp14sd|vrcp14ss|vrcp28pd|vrcp28ps|vrcp28sd|vrcp28ss|vrcpbf16|vroundpd|vroundps|vroundsd|vroundss|vrsqrtph|vrsqrtps|vrsqrtsh|vrsqrtss|vsm3msg1|vsm3msg2|vsm4key4|vstmxcsr|vsubbf16|vucomisd|vucomish|vucomiss|vucomxsd|vucomxsh|vucomxss|vzeroall|wbnoinvd|wrfsbase|wrgsbase|xrstor64|xsavec64|xsaveopt|xsaves64|blcfill|blendpd|blendps|blsfill|clflush|cmovnae|cmovnbe|cmovnge|cmovnle|cmpeqpd|cmpeqps|cmpeqsd|cmpeqss|cmplepd|cmpleps|cmplesd|cmpless|cmpltpd|cmpltps|cmpltsd|cmpltss|cmpxchg|endbr32|endbr64|enqcmds|fcmovbe|fcmovnb|fcmovne|fcmovnu|fdecstp|fincstp|fnstenv|frndint|fsincos|fucomip|fucompp|fxrstor|fxtract|fyl2xp1|incsspd|incsspq|insertq|invlpga|invpcid|invvpid|ldmxcsr|loadall|monitor|montmul|movddup|movdiri|movdq2q|movhlps|movlhps|movntdq|movntpd|movntps|movntsd|movntss|movq2dq|mpsadbw|paddsiw|paddusb|paddusw|palignr|pavgusb|pblendw|pcmpeqb|pcmpeqd|pcmpeqq|pcmpeqw|pcmpgtb|pcmpgtd|pcmpgtq|pcmpgtw|pcommit|pconfig|pdistib|pfcmpeq|pfcmpge|pfcmpgt|pfpnacc|pfrsqrt|phaddsw|phsubsw|pmaddwd|pmulhrw|pmulhuw|pmuludq|pmvgezb|pshufhw|pshuflw|psubsiw|psubusb|psubusw|ptwrite|roundpd|roundps|roundsd|roundss|rsqrtps|rsqrtss|stmxcsr|syscall|sysexit|tdpbssd|tdpbsud|tdpbusd|tdpbuud|ucomisd|ucomiss|vaesdec|vaesenc|vaesimc|valignd|valignq|vandnpd|vandnps|vbitrev|vcomisd|vcomish|vcomiss|vcomxsd|vcomxsh|vcomxss|vdpphps|vexp2pd|vexp2ps|vfrczpd|vfrczps|vfrczsd|vfrczss|vhaddpd|vhaddps|vhsubpd|vhsubps|vmclear|vmgexit|vmmcall|vmovapd|vmovaps|vmovdqa|vmovdqu|vmovhpd|vmovhps|vmovlpd|vmovlps|vmovqqa|vmovqqu|vmovupd|vmovups|vmptrld|vmptrst|vmwrite|vpaddsb|vpaddsw|vpandnd|vpandnq|vpcmpub|vpcmpud|vpcmpuq|vpcmpuw|vpcomub|vpcomud|vpcomuq|vpcomuw|vpermpd|vpermps|vpextrb|vpextrd|vpextrq|vpextrw|vphaddd|vphaddw|vphsubd|vphsubw|vpinsrb|vpinsrd|vpinsrq|vpinsrw|vpmaxsb|vpmaxsd|vpmaxsq|vpmaxsw|vpmaxub|vpmaxud|vpmaxuq|vpmaxuw|vpminsb|vpminsd|vpminsq|vpminsw|vpminub|vpminud|vpminuq|vpminuw|vpmovdb|vpmovdw|vpmovqb|vpmovqd|vpmovqw|vpmovwb|vpmuldq|vpmulhw|vpmulld|vpmullq|vpmullw|vprolvd|vprolvq|vprorvd|vprorvq|vpsadbw|vpshldd|vpshldq|vpshldw|vpshrdd|vpshrdq|vpshrdw|vpshufb|vpshufd|vpsignb|vpsignd|vpsignw|vpslldq|vpsllvd|vpsllvq|vpsllvw|vpsravd|vpsravq|vpsravw|vpsrldq|vpsrlvd|vpsrlvq|vpsrlvw|vpsubsb|vpsubsw|vshufpd|vshufps|vsqrtpd|vsqrtph|vsqrtps|vsqrtsd|vsqrtsh|vsqrtss|vtestpd|vtestps|wrmsrns|xrstors|xsave64|xsha256|aesdec|aesenc|aesimc|andnpd|andnps|blcmsk|blsmsk|bndldx|bndmov|bndstx|clzero|cmovae|cmovbe|cmovge|cmovle|cmovna|cmovnb|cmovnc|cmovne|cmovng|cmovnl|cmovno|cmovnp|cmovns|cmovnz|cmovpe|cmovpo|comisd|comiss|enqcmd|fcmovb|fcmove|fcmovu|fcomip|fcompp|fdivrp|ffreep|ficomp|fidivr|fisttp|fisubr|fldenv|fldl2e|fldl2t|fldlg2|fldln2|fnclex|fndisi|fninit|fnsave|fnstcw|fnstsw|fpatan|fprem1|frstor|fscale|fsetpm|fstenv|fsubrp|fucomi|fucomp|fxsave|getsec|haddpd|haddps|hreset|hsubpd|hsubps|incbin|invept|invlpg|jmpabs|kandnb|kandnd|kandnq|kandnw|ktestb|ktestd|ktestq|ktestw|kxnorb|kxnord|kxnorq|kxnorw|lfence|llwpcb|loopne|loopnz|lwpins|lwpval|mfence|movabs|movapd|movaps|movdqa|movdqu|movhpd|movhps|movlpd|movlps|movnti|movntq|movsxb|movsxd|movsxw|movupd|movups|mwaitx|paddsb|paddsw|pbndkb|pextrb|pextrd|pextrq|pextrw|pfnacc|pfrcpv|pfsubr|phaddd|phaddw|phsubd|phsubw|pinsrb|pinsrd|pinsrq|pinsrw|pmaxsb|pmaxsd|pmaxsw|pmaxub|pmaxud|pmaxuw|pminsb|pminsd|pminsw|pminub|pminud|pminuw|pmuldq|pmulhw|pmulld|pmullw|pmvlzb|pmvnzb|popcnt|psadbw|pshufb|pshufd|pshufw|psignb|psignd|psignw|pslldq|psrldq|psubsb|psubsw|pswapd|push2p|pushad|pushfd|pushfq|pushfw|rdpkru|rdrand|rdseed|rdsspd|rdsspq|rdtscp|setnae|setnbe|setnge|setnle|sfence|shufpd|shufps|skinit|slwpcb|sqrtpd|sqrtps|sqrtsd|sqrtss|swapgs|sysret|t1mskc|testui|tpause|umwait|urdmsr|uwrmsr|vaddpd|vaddph|vaddps|vaddsd|vaddsh|vaddss|vandpd|vandps|vcmppd|vcmpph|vcmpps|vcmpsd|vcmpsh|vcmpss|vdivpd|vdivph|vdivps|vdivsd|vdivsh|vdivss|vlddqu|vldqqu|vmaxpd|vmaxph|vmaxps|vmaxsd|vmaxsh|vmaxss|vmcall|vmfunc|vminpd|vminph|vminps|vminsd|vminsh|vminss|vmload|vmovsd|vmovsh|vmovss|vmread|vmsave|vmulpd|vmulph|vmulps|vmulsd|vmulsh|vmulss|vmxoff|vpabsb|vpabsd|vpabsq|vpabsw|vpaddb|vpaddd|vpaddq|vpaddw|vpandd|vpandn|vpandq|vpavgb|vpavgw|vpcmov|vpcmpb|vpcmpd|vpcmpq|vpcmpw|vpcomb|vpcomd|vpcomq|vpcomw|vpermb|vpermd|vpermq|vpermw|vpperm|vprold|vprolq|vprord|vprorq|vprotb|vprotd|vprotq|vprotw|vpshab|vpshad|vpshaq|vpshaw|vpshlb|vpshld|vpshlq|vpshlw|vpslld|vpsllq|vpsllw|vpsrad|vpsraq|vpsraw|vpsrld|vpsrlq|vpsrlw|vpsubb|vpsubd|vpsubq|vpsubw|vptest|vpxord|vpxorq|vrcpph|vrcpps|vrcpsh|vrcpss|vsubpd|vsubph|vsubps|vsubsd|vsubsh|vsubss|vxorpd|vxorps|wbinvd|wrpkru|wrussd|wrussq|xabort|xgetbv|xrstor|xsavec|xsaves|xsetbv|xstore|addpd|addps|addsd|addss|andpd|andps|bextr|blcic|blsic|bndcl|bndcn|bndcu|bndmk|brkpt|bswap|cmova|cmovb|cmovc|cmove|cmovg|cmovl|cmovo|cmovp|cmovs|cmovz|cmppd|cmpps|cmpsd|cmpss|cpuid|crc32|ctest|divpd|divps|divsd|divss|dmint|encls|enclu|enclv|enter|erets|eretu|extrq|f2xm1|faddp|fbstp|fclex|fcomi|fcomp|fdisi|fdivp|fdivr|femms|ffree|fiadd|ficom|fidiv|fimul|finit|fistp|fisub|fldcw|fldpi|fmulp|fneni|fprem|fptan|fsave|fsqrt|fstcw|fstsw|fsubp|fsubr|fucom|fwait|fyl2x|icebp|int01|int03|iretd|iretq|iretw|jecxz|jrcxz|kaddb|kaddd|kaddq|kaddw|kandb|kandd|kandq|kandw|kmovb|kmovd|kmovq|kmovw|knotb|knotd|knotq|knotw|kxorb|kxord|kxorq|kxorw|lddqu|leave|loope|loopz|lzcnt|maxpd|maxps|maxsd|maxss|minpd|minps|minsd|minss|movbe|movrs|movsd|movss|movsx|movzx|mulpd|mulps|mulsd|mulss|mwait|outsb|outsd|outsw|pabsb|pabsd|pabsw|paddb|paddd|paddq|paddw|pandn|pause|paveb|pavgb|pavgw|pf2id|pf2iw|pfacc|pfadd|pfmax|pfmin|pfmul|pfrcp|pfsub|pi2fd|pi2fw|pmagw|pmvzb|pop2p|popad|popfd|popfq|popfw|pslld|psllq|psllw|psrad|psraw|psrld|psrlq|psrlw|psubb|psubd|psubq|psubw|ptest|push2|pusha|pushf|pushp|rcpps|rcpss|rdmsr|rdpid|rdpmc|rdpru|rdshr|rdtsc|rsldt|setae|setbe|setge|setle|setna|setnb|setnc|setne|setng|setnl|setno|setnp|setns|setnz|setpe|setpo|smint|subpd|subps|subsd|subss|svldt|tzcnt|tzmsk|uiret|vdppd|vdpps|vmovd|vmovq|vmovw|vmrun|vmxon|vorpd|vorps|vpand|vpord|vporq|vpxor|wrmsr|wrshr|wrssd|wrssq|xlatb|xorpd|xorps|xsave|xsha1|xtest|aadd|aand|adcx|adox|andn|arpl|axor|blci|blcs|blsi|blsr|bzhi|call|ccmp|cdqe|clac|clgi|clts|clui|clwb|cwde|dppd|dpps|emms|fabs|fadd|fbld|fchs|fcom|fcos|fdiv|feni|fild|fist|fld1|fldz|fmul|fnop|fsin|fstp|fsub|ftst|fxam|fxch|idiv|imul|insb|insd|insw|int1|int3|into|invd|iret|jcxz|jnae|jnbe|jnge|jnle|korb|kord|korq|korw|lahf|lkgs|lmsw|loop|movd|movq|mulx|nop2|orpd|orps|pand|pdep|pext|pop2|popa|popf|popp|push|pxor|resb|resd|reso|resq|rest|resw|resy|resz|retf|retn|rorx|rsdc|rsts|sahf|salc|sarx|seta|setb|setc|sete|setg|setl|seto|setp|sets|setz|shld|shlx|shrd|shrx|smsw|stac|stgi|stui|svdc|svts|test|ud2a|ud2b|verr|verw|vpor|wait|xadd|xchg|xend|xlat|aaa|aad|aam|aas|adc|add|and|aor|bsf|bsr|btc|btr|bts|cbw|cdq|clc|cld|cli|cmc|cmp|cqo|cwd|daa|das|dec|div|equ|fld|fst|hlt|inc|int|jae|jbe|jge|jle|jmp|jna|jnb|jnc|jne|jng|jnl|jno|jnp|jns|jnz|jpe|jpo|lar|lds|lea|les|lfs|lgs|lsl|lss|mov|mul|neg|nop|not|pop|por|rcl|rcr|rdm|ret|rol|ror|rsm|sal|sar|sbb|shl|shr|stc|std|sti|sub|ud0|ud1|ud2|udb|udw|xor|bt|db|dd|do|dq|dt|dw|dy|dz|ja|jb|jc|je|jg|jl|jo|jp|js|jz|or)\\b",
+            "name": "keyword.operator.instruction.tatum"
+        }
+    ],
+    "repository": {
+        "doc-tag": {
+            "match": "@[A-Za-z][A-Za-z0-9_]*",
+            "name": "keyword.other.tag.tatum"
+        },
+        "escape": {
+            "match": "\\\\.",
+            "name": "constant.character.escape.tatum"
+        }
+    }
+}

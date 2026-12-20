@@ -1,0 +1,35 @@
+{
+  "name": "tatum",
+  "displayName": "Tatum Language Support",
+  "description": "Syntax highlighting for Tatum (.ttm) assembly language files.",
+  "version": "0.1.0",
+  "publisher": "hexminds",
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "tatum",
+        "aliases": [
+          "Tatum",
+          "tatum"
+        ],
+        "extensions": [
+          ".ttm"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "tatum",
+        "scopeName": "source.tatum",
+        "path": "./syntaxes/tatum.tmLanguage.json"
+      }
+    ]
+  }
+}
