@@ -2,7 +2,7 @@
 title: Tatum Documentation Index
 doc_id: INDEX
 
-version: 0.62
+version: 0.63
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-20
@@ -83,6 +83,7 @@ Registered in three groups by responsibility. Grouping changes only presentation
 | [`c-coding-style.md`](./c-coding-style.md) | C coding style, naming, memory and function-design conventions | Accepted | **Yes (code style)** |
 | [`external-tools/nasm-bugs.md`](./external-tools/nasm-bugs.md) | Bug ledger for NASM and other external tools (append-only, BUG-NNN numbering; ADR-0203) | Accepted | **Yes (external-tool bugs)** |
 | [`design-execution-engine.md`](./design-execution-engine.md) | Offline execution-engine design: 16/32/64 register model, 64 KiB flat memory, integer whitelist, flag semantics, single-step and `R`/`T`/`G` command contract, DB012/DB013 semantics (ADR-0112 authorization, TC-159/160 implementation); §8.1 adds `E`/`P`/`F` and unified `D` data source (ADR-0113 / TC-161); §8.2 adds `C` conditional breakpoints and `M` write-only watchpoints (ADR-0114 / TC-162) | Draft | No (Draft is not binding) |
+| [`design-pass-architecture.md`](./design-pass-architecture.md) | Pass-count design rationale: why two passes plus monotonic branch relaxation suffice versus NASM's multi-pass-to-convergence model; NASM multi-pass evidence, single relaxation dimension, the eliminated "EA size changed" dimension (ADR-0163), deferred layout-dependent introspection (ADR-0250), and the convergence guard | Draft | No (Draft is not binding) |
 
 ### 1.3 Decisions
 
