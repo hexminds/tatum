@@ -29,6 +29,11 @@
   9. 索引自述一致性：`index.md` 中「低层设计（N 份）」的数字
      必须与 §1.1 表格低层设计行的 `.md` 链接数一致。
 
+  10. 搁置项追踪：ADR 正文出现「Not in this batch」段落（本仓库对
+      「本批不做的搁置项」的统一标记）时，该 ADR 的 `ADR-NNNN` 必须
+      出现在 `docs/plan/roadmap.md`（阶段/任务组/搁置项的唯一真值源）中，
+      否则校验失败。
+
 退出码：0 = 全部通过；1 = 存在问题（逐条打印）。
 """
 
@@ -436,6 +441,32 @@ def check_self_claims(root: Path) -> tuple[int, list[str]]:
     return 1, []
 
 
+def check_deferred_tracking(root: Path) -> tuple[int, list[str]]:
+    """ADR 中「Not in this batch」搁置项必须在 roadmap.md 保留指针。"""
+    errors: list[str] = []
+    adr_dir = root / "docs" / "adr"
+    if not adr_dir.is_dir():
+        return 0, []
+    roadmap = root / "docs" / "plan" / "roadmap.md"
+    roadmap_text = roadmap.read_text(encoding="utf-8") if roadmap.is_file() else ""
+    checked = 0
+    for path in sorted(adr_dir.glob("*.md")):
+        if path.name == "README.md":
+            continue
+        match = ADR_FILE_RE.match(path.name)
+        if not match or int(match.group(1)) == 0:
+            continue
+        if "Not in this batch" not in path.read_text(encoding="utf-8"):
+            continue
+        checked += 1
+        token = f"ADR-{int(match.group(1)):04d}"
+        if token not in roadmap_text:
+            errors.append(
+                f"docs/plan/roadmap.md: {path.name} 含「Not in this batch」但未引用 {token}"
+            )
+    return checked, errors
+
+
 def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
     files = controlled_files(root)
     errors: list[str] = []
@@ -492,6 +523,8 @@ def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
     errors.extend(subdir_errors)
     claims, claim_errors = check_self_claims(root)
     errors.extend(claim_errors)
+    deferred, deferred_errors = check_deferred_tracking(root)
+    errors.extend(deferred_errors)
 
     stats = {
         "docs": len(files),
@@ -503,6 +536,7 @@ def run(root: Path) -> tuple[bool, list[str], dict[str, int]]:
         "indexed": indexed,
         "subdir": subdir_count,
         "claims": claims,
+        "deferred": deferred,
     }
     return (not errors), errors, stats
 
@@ -540,12 +574,15 @@ def _build_fixture(root: Path) -> None:
     (root / "docs" / "index.md").write_text(
         _fm("index", "INDEX")
         + "见 a.md、charter.md、requirements.md、traceability.md、"
-        "plan/risks.md。\n低层设计（1 份）\n| 低层设计（1 份） | [a.md](a.md) |\n",
+        "plan/risks.md、plan/roadmap.md。\n低层设计（1 份）\n| 低层设计（1 份） | [a.md](a.md) |\n",
         encoding="utf-8",
     )
     (root / "docs" / "plan").mkdir(parents=True)
     (root / "docs" / "plan" / "risks.md").write_text(
         _fm("risks", "PLAN-RISKS") + "| RISK-01 | 样例风险 |\n", encoding="utf-8"
+    )
+    (root / "docs" / "plan" / "roadmap.md").write_text(
+        _fm("roadmap", "PLAN-ROADMAP") + "见 ADR-0002。\n", encoding="utf-8"
     )
     (root / "docs" / "comparison").mkdir(parents=True)
     (root / "docs" / "comparison" / "README.md").write_text(
@@ -582,7 +619,7 @@ def _build_fixture(root: Path) -> None:
         _fm("one", None, "ADR-0001"), encoding="utf-8"
     )
     (root / "docs" / "adr" / "0002-two.md").write_text(
-        _fm("two", None, "ADR-0002"), encoding="utf-8"
+        _fm("two", None, "ADR-0002") + "Not in this batch\n", encoding="utf-8"
     )
 
 
@@ -660,6 +697,12 @@ def _selftest() -> list[str]:
             "status=Draft 不得标",
             lambda t: t.replace("status: Accepted", "status: Draft"),
         ),
+        (
+            "搁置项缺 roadmap 指针",
+            "docs/adr/0001-one.md",
+            "未引用 ADR-0001",
+            lambda t: t + "Not in this batch\n",
+        ),
     ]
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -716,7 +759,8 @@ def main(argv: list[str] | None = None) -> int:
             f"check_docs: OK ({stats['docs']} docs, {stats['ids']} unique ids, "
             f"{stats['links']} links, {stats['refs']} id refs, "
             f"{stats['traced']} requirements traced, "
-            f"{stats['adrs']} ADRs, {stats['indexed']} indexed)"
+            f"{stats['adrs']} ADRs, {stats['indexed']} indexed, "
+            f"{stats['deferred']} deferred tracked)"
         )
 
     rc = 0 if ok else 1
@@ -731,7 +775,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  - {item}")
             rc = 1
         else:
-            print("check_docs selftest: OK (12 类错误均被检出)")
+            print("check_docs selftest: OK (13 类错误均被检出)")
     return rc
 
 
