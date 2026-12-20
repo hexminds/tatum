@@ -1,10 +1,10 @@
 ---
 title: Project Charter
 doc_id: CHARTER
-version: 1.2
+version: 1.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-20
 category: overview
 source_of_truth: true
 ---
@@ -19,23 +19,30 @@ source_of_truth: true
 
 ## 1. Vision
 
-To build an x86 assembly language that is **clear in syntax, explainable in behavior
-and easy to extend**, together with an assembler that reliably produces object files on
-Windows / Linux / macOS. We do not seek syntax compatibility with existing assemblers;
-we seek that the same source produces the same bytes on every platform.
+To build an x86 assembler toolchain — a language that is **clear in syntax, explainable
+in behavior and easy to extend**, together with an assembler, disassembler, linker and
+archiver that reliably produce byte-identical objects and executables on
+Windows / Linux / macOS. The toolchain offers three front ends (`lang` by default,
+`preproc` via `-E`, `asm` as a two-stage pipeline) and, beside the native `tatum`
+dialect, a NASM- and a MASM-aligned dialect. We do not seek a compatibility layer with
+existing assemblers; we seek that the same source produces the same bytes on every
+platform, judged byte-for-byte where a dialect is offered.
 
 ## 2. What we do
 
 | Capability | Current status | Authoritative doc |
 | --- | --- | --- |
+| Language front ends: `lang` (default, assemble already-expanded text), `preproc` (`-E`), `asm` (expand then assemble); dialects `--syntax tatum|nasm|asm86|masm` | Implemented | [`high-level-design.md`](high-level-design.md), [`language-specification.md`](language-specification.md), [`keywords.md`](keywords.md) |
 | Preprocessing language: macros, conditionals, includes, context stack | Implemented | [`keywords.md`](keywords.md), [`macro-system.md`](macro-system.md) |
 | Lexing and DFA documentation | Implemented | [`syntax-v0.1.md`](syntax-v0.1.md) §2.5 |
 | Instruction-table-driven encoding (incl. AVX-512, APX and historical instruction families; scale measured from `tools/insns.dat`, see [`development-status.md`](development-status.md)) | Implemented | [`design-insn-tables.md`](design-insn-tables.md), [`syntax-v0.1.md`](syntax-v0.1.md) §9 |
 | AVX-512F body, masks, tuple types | Implemented | [`syntax-v0.1.md`](syntax-v0.1.md) §9 |
-| Object-file output: ELF64/ELF32, COFF (win64/win32), Mach-O 64/32, 16/32-bit OMF | Implemented | [`design-object-files.md`](design-object-files.md) |
+| Assembly-time and runtime introspection: three-tier evaluation primitives and opt-in runtime metadata sections | Implemented | [ADR-0250](adr/0250-assembly-time-introspection.md), [ADR-0251](adr/0251-runtime-introspection-metadata.md) |
+| Object-file output: raw binary, ELF64/ELF32, COFF (win64/win32), Mach-O 64/32, 16/32-bit OMF | Implemented | [`design-object-files.md`](design-object-files.md) |
 | Linking: PE32+/PE32, ELF64/ELF32 (static and glibc dynamic), Mach-O 64/32 (static and libSystem dynamic) | Implemented | [`design-linker.md`](design-linker.md), [ADR-0219](adr/0219-linker-introduction.md) |
 | Linking: 16-bit OMF → MZ/`.COM`, 32-bit OMF → PE32, Microsoft Library on-demand pulls | Implemented | [`design-linker.md`](design-linker.md), [ADR-0223](adr/0223-omf-dos-linking.md)–[ADR-0225](adr/0225-omf32-linking.md) |
-| Archiver `tatum-ar`: create/merge, delete, list members, extract | Implemented | [`design-linker.md`](design-linker.md) §18, [ADR-0226](adr/0226-ar-archive-writer.md), [ADR-0227](adr/0227-ar-incremental.md) |
+| Linking: synthesized boundary symbols, flat binary output, ELF64 `.symtab`/DWARF passthrough | Implemented | [`design-linker.md`](design-linker.md), [ADR-0245](adr/0245-linker-synthesized-boundary-symbols.md)–[ADR-0247](adr/0247-elf64-symtab-dwarf-passthrough.md) |
+| Archiver `tatum-ar`: create/merge, delete, list members, extract; OMF and ELF64 `.a` archives | Implemented | [`design-linker.md`](design-linker.md) §18, [ADR-0226](adr/0226-ar-archive-writer.md), [ADR-0227](adr/0227-ar-incremental.md), [ADR-0248](adr/0248-elf64-static-archives.md) |
 | Disassembly: `--disasm` and `tatum-dbg`'s `U`, sharing `insns.dat` with the assembler | Implemented | [`design-disassembler.md`](design-disassembler.md), [ADR-0053](adr/0053-disassembler-shared-tables.md) |
 | Offline finite-subset interpretation and interactive front end `tatum-dbg` | Implemented | [`design-execution-engine.md`](design-execution-engine.md), [ADR-0052](adr/0052-interactive-assembler-frontend.md) |
 | Unified configuration system and `--show-config` | Implemented | [`keywords.md`](keywords.md) §7 |
@@ -58,11 +65,12 @@ authorization plus an `Accepted` ADR:
 4. **No JIT / host native code generation.** The assembler remains an offline tool;
    offline finite-subset interpretation is authorized separately by ADR-0112, scoped in
    [`design-execution-engine.md`](design-execution-engine.md).
-5. **No IDE / graphical interface.** The demo under `docs/web/` is for doc
-   visualization only, not a product.
+5. **No IDE / graphical interface.** The VitePress site under `website/` mirrors
+   `docs/` for documentation; it is documentation, not a product UI.
 6. **No third-party runtime dependencies.** See INV-05.
 7. **No partial historical/vendor instruction families.** MPX (`bnd*`), RTM/HLE
-   (`xbegin` family), Cyrix EMMI/SMM, VIA PadLock, 287/LOADALL, AMD LWP, and Intel
+   (`xbegin` family), Cyrix EMMI/SMM, VIA PadLock, 287/LOADALL, AMD LWP data
+   instructions (`lwpins`/`lwpval`), and Intel
    FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS, TXT `getsec`, SMM `rsm`,
    the removed `pcommit` and undocumented `udb/udw` are not encoded; assembling them
    reports `AS121` as unknown mnemonics. Scope and rationale are in
@@ -101,16 +109,17 @@ L3 change and requires an ADR explaining why an exception is worthwhile.
 
 ## 6. Success metrics
 
-| Metric | Current baseline | How judged |
-| --- | --- | --- |
-| Debug / Release ctest | 215 / 215 | `ctest --test-dir build -C <cfg>` |
-| `test_lang_asm` check items | 3726 | stdout of that test |
-| Build warnings | 0 | `grep -ci warning` on the build log |
-| Generated-artifact idempotence | zero diff after regeneration | `git status --short` |
-| Instruction coverage | 853 mnemonics / 1462 forms | `tools/insns.dat` count |
+| Metric | How judged |
+| --- | --- |
+| Debug / Release ctest | `ctest --test-dir build -C <cfg>` |
+| `test_lang_asm` check items | stdout of that test |
+| Build warnings | `grep -ci warning` on the build log |
+| Generated-artifact idempotence | zero diff after regeneration (`git status --short`) |
+| Instruction coverage | `tools/insns.dat` count |
 
-Numbers are maintained only in [`development-status.md`](development-status.md); this
-table records baselines and is not updated to chase them.
+Current numbers live only in [`development-status.md`](development-status.md) (see
+[`AGENTS.md`](../AGENTS.md) §6); this table records the metrics and how they are judged,
+not running numbers.
 
 ## 7. Security and privacy boundary
 
@@ -127,10 +136,15 @@ Three boundaries:
 3. **No privilege escalation:** read/write only files the runner specified; never
    silently overwrite or write outside the user's directory.
 
-Honest conclusion on the current security posture: **there is no systematic memory-safety
-verification** (no sanitizer build, no fuzz targets, no stress baseline) — a known gap.
+Honest conclusion on the current security posture: **partial memory-safety verification
+only**. Crashes, out-of-bounds and common undefined behaviors are covered by an ASan
+build, UBSan builds (trap and source-line-location modes), deterministic mutation fuzz
+and coverage-guided in-process fuzz, plus a quantified stress baseline. Still absent:
+leak detection (Windows ASan has no LSan), fuzz and ASan active together, and any input
+size ceiling — memory still grows linearly with input. We may therefore claim "crashes,
+out-of-bounds and common undefined behaviors are covered", not "memory safety verified".
 
-The full threat model (T-01–T-10), resource-limit table, filesystem boundary, diagnostic
+The full threat model (T-01–T-11), resource-limit table, filesystem boundary, diagnostic
 injection risk and security-test checklist are in [`security-privacy.md`](./security-privacy.md);
 this file keeps only the three boundaries and does not repeat the detail.
 
