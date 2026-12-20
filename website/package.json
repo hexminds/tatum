@@ -5,7 +5,7 @@
   "type": "module",
   "description": "tatum 文档中心（VitePress）",
   "scripts": {
-    "docs:dev": "node scripts/prepare-docs.mjs && vitepress dev",
+    "docs:dev": "node scripts/prepare-docs.mjs --watch",
     "docs:build": "node scripts/prepare-docs.mjs && vitepress build",
     "docs:preview": "vitepress preview",
     "demo:smoke": "node scripts/demo-smoke.mjs"

@@ -11,6 +11,11 @@
  *  3. 把仓库根 AGENTS.md 改写为镜像根契约页；docs/ 之外的链接改 GitHub。
  * 副本是生成物，已加入 .gitignore，每次构建前重建。
  *
+ * 用法：
+ *   node scripts/prepare-docs.mjs          一次性镜像（docs:build 的预步骤）
+ *   node scripts/prepare-docs.mjs --watch  监听 docs/ 与仓库根 AGENTS.md，
+ *                                          变化时重建镜像并启动 vitepress dev（docs:dev）
+ *
  * 两遍镜像共用同一套改写逻辑，链接解析基准始终是英文源 docs/：译文是整树
  * 复制，其中的相对链接文本仍按 docs/ 布局书写，只有落地目录不同。判定
  * 「是否在文档内 / 是否目录 / 是否越界到仓库根」都按源布局解析，改写后的
@@ -19,6 +24,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { spawn } from 'node:child_process'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const websiteDir = path.resolve(scriptDir, '..')
@@ -217,29 +223,52 @@ function mirror(from, to, srcDir) {
   copyDir(from, to, srcDir)
 }
 
-fs.rmSync(targetDir, { recursive: true, force: true })
-// 英文遍：docs/ → .docs/（排除 zh-Hans 子目录，它在中文遍单独镜像）
-mirror(sourceDir, targetDir, sourceDir)
-// 中文遍：docs/zh-Hans/ → .docs/zh-Hans/。链接仍按英文源布局解析（见文件头）。
-if (fs.existsSync(zhSourceDir)) {
-  mirror(zhSourceDir, zhTargetDir, sourceDir)
-  // 译文沿用源的 img/ 相对引用（如 syntax-v0.1.md → img/lexer-dfa.svg），
-  // 但 docs/zh-Hans/ 本身没有该资源目录，从源 docs/ 补入以保持站内可直达。
-  const srcImg = path.join(sourceDir, 'img')
-  if (fs.existsSync(srcImg)) fs.cpSync(srcImg, path.join(zhTargetDir, 'img'), { recursive: true })
-}
-// 仓库根的 AGENTS.md 来自仓库根，作为镜像根的契约页；链接以仓库根为基准改写。
-const agentsSource = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8')
-fs.writeFileSync(path.join(targetDir, 'AGENTS.md'), rewriteAgentsSource(agentsSource), 'utf8')
+function build() {
+  rewrittenLinks = 0
+  fs.rmSync(targetDir, { recursive: true, force: true })
+  // 英文遍：docs/ → .docs/（排除 zh-Hans 子目录，它在中文遍单独镜像）
+  mirror(sourceDir, targetDir, sourceDir)
+  // 中文遍：docs/zh-Hans/ → .docs/zh-Hans/。链接仍按英文源布局解析（见文件头）。
+  if (fs.existsSync(zhSourceDir)) {
+    mirror(zhSourceDir, zhTargetDir, sourceDir)
+    // 译文沿用源的 img/ 相对引用（如 syntax-v0.1.md → img/lexer-dfa.svg），
+    // 但 docs/zh-Hans/ 本身没有该资源目录，从源 docs/ 补入以保持站内可直达。
+    const srcImg = path.join(sourceDir, 'img')
+    if (fs.existsSync(srcImg)) fs.cpSync(srcImg, path.join(zhTargetDir, 'img'), { recursive: true })
+  }
+  // 仓库根的 AGENTS.md 来自仓库根，作为镜像根的契约页；链接以仓库根为基准改写。
+  const agentsSource = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8')
+  fs.writeFileSync(path.join(targetDir, 'AGENTS.md'), rewriteAgentsSource(agentsSource), 'utf8')
 
-const count = (dir) =>
-  fs.readdirSync(dir, { withFileTypes: true }).reduce((sum, entry) => {
-    const p = path.join(dir, entry.name)
-    return sum + (entry.isDirectory() ? count(p) : entry.name.endsWith('.md') ? 1 : 0)
-  }, 0)
+  const count = (dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).reduce((sum, entry) => {
+      const p = path.join(dir, entry.name)
+      return sum + (entry.isDirectory() ? count(p) : entry.name.endsWith('.md') ? 1 : 0)
+    }, 0)
 
-console.log(`[prepare-docs] 英文镜像 ${path.relative(websiteDir, targetDir)}（${count(targetDir)} 篇，含 AGENTS.md）`)
-if (fs.existsSync(zhTargetDir)) {
-  console.log(`[prepare-docs] 中文镜像 ${path.relative(websiteDir, zhTargetDir)}（${count(zhTargetDir)} 篇）`)
+  console.log(`[prepare-docs] 英文镜像 ${path.relative(websiteDir, targetDir)}（${count(targetDir)} 篇，含 AGENTS.md）`)
+  if (fs.existsSync(zhTargetDir)) {
+    console.log(`[prepare-docs] 中文镜像 ${path.relative(websiteDir, zhTargetDir)}（${count(zhTargetDir)} 篇）`)
+  }
+  console.log(`[prepare-docs] 站外链接改写 ${rewrittenLinks} 处 → ${repoUrl} 的 ${repoBranch} 分支`)
 }
-console.log(`[prepare-docs] 站外链接改写 ${rewrittenLinks} 处 → ${repoUrl} 的 ${repoBranch} 分支`)
+
+build()
+
+// --watch：docs:dev 的实时镜像模式。VitePress 只监控 .docs/ 生成物、不监控 docs/ 源，
+// 因此在 docs/ 与仓库根 AGENTS.md 变化时重建镜像，VitePress 会因 .docs/ 更新而热刷新。
+if (process.argv.includes('--watch')) {
+  let timer = null
+  const scheduleRebuild = () => {
+    clearTimeout(timer)
+    timer = setTimeout(build, 120)
+  }
+  // recursive 在 Windows/macOS 生效；Linux 下该选项被忽略、仅监听顶层目录。
+  fs.watch(sourceDir, { recursive: true }, scheduleRebuild)
+  fs.watch(path.join(repoRoot, 'AGENTS.md'), scheduleRebuild)
+  console.log('[prepare-docs] --watch：监听 docs/ 与仓库根 AGENTS.md，改动后自动重建镜像')
+
+  const vitepressBin = path.join(websiteDir, 'node_modules', 'vitepress', 'bin', 'vitepress.js')
+  const child = spawn(process.execPath, [vitepressBin, 'dev'], { cwd: websiteDir, stdio: 'inherit' })
+  child.on('exit', (code) => process.exit(code ?? 0))
+}
