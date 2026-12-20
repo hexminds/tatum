@@ -1,10 +1,10 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.118
+version: 1.119
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-20
 category: design
 source_of_truth: true
 ---
@@ -289,7 +289,9 @@ The lexer (`src/lang_lexer.c`) is equivalent to the following **single-counter d
 Documentation comments bind to the next top-level documentable declaration (`#const`, `#var`,
 `#expr`, `#macro`, ordinary label) or to an explicit `@target <name>`. Recognised tags are
 `@brief`, `@param <name>[: <class>] <desc>`, `@return <type> <desc>`, `@type <type> <desc>`,
-`@clobber`, `@writes`, `@emits`, `@note`, `@see`, `@deprecated` and `@target`. `<class>` is one of
+`@clobber`, `@writes`, `@emits`, `@note`, `@see`, `@deprecated`, `@target`, `@author`,
+`@version`, `@since`, `@license`, `@copyright`, `@commit`, `@tag`, `@branch`, `@ci`, `@todo`,
+`@bug`, `@warning`, `@example`, `@repo`, `@url`, `@issue`, `@pr`, `@workflow` and `@job`. `<class>` is one of
 the parameter categories in §4.4; `#expr` result types are `int64`, `bool` or `address` and are
 documentation refinements, not a type system. `@param` names/classes are checked against the
 declaration (`DC002`), `@return` on a non-`#expr` reports `DC003`, and an unbound comment reports

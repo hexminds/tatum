@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>loader.ttm API</title>
+<style>
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: #f0f0f0; }
+td ul { margin: 4px 0; padding-left: 18px; }
+td div { margin: 2px 0; }
+</style></head>
+<body>
+<h1>loader.ttm API</h1>
+<nav><a href="#BOOT_INFO_ADDR">BOOT_INFO_ADDR</a> <a href="#PE_STAGE_ADDR">PE_STAGE_ADDR</a> <a href="#KERNEL_BASE">KERNEL_BASE</a> <a href="#PML4_ADDR">PML4_ADDR</a> <a href="#loader_start">loader_start</a> <a href="#pm32_entry">pm32_entry</a> <a href="#lm64_entry">lm64_entry</a></nav>
+<table>
+<thead>
+<tr><th>Name</th><th>Loc</th><th>Type</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr id="BOOT_INFO_ADDR">
+<td><code>BOOT_INFO_ADDR</code><br><small>const</small></td>
+<td>14:2</td>
+<td>int64</td>
+<td>Boot information block (E820 map + entry count) passed to the kernel.<div><strong>License</strong>: MIT</div>
+<div><strong>Copyright</strong>: 2025 Hexminds</div>
+<div><strong>Todo</strong>: Extend to include ACPI RSDP pointer.</div>
+</td>
+</tr>
+<tr id="PE_STAGE_ADDR">
+<td><code>PE_STAGE_ADDR</code><br><small>const</small></td>
+<td>19:2</td>
+<td>int64</td>
+<td>Physical load address of the raw PE64 kernel image.</td>
+</tr>
+<tr id="KERNEL_BASE">
+<td><code>KERNEL_BASE</code><br><small>const</small></td>
+<td>24:2</td>
+<td>int64</td>
+<td>Preferred kernel image base used when mapping sections.</td>
+</tr>
+<tr id="PML4_ADDR">
+<td><code>PML4_ADDR</code><br><small>const</small></td>
+<td>29:2</td>
+<td>int64</td>
+<td>Base of the four-level page tables (PML4/PDPT/PD).</td>
+</tr>
+<tr id="loader_start">
+<td><code>loader_start</code><br><small>label</small></td>
+<td>50:1</td>
+<td>address</td>
+<td>Stage-2 loader entry, loaded at 0x7E00 by the MBR.<div><strong>Author</strong>: Hexminds</div>
+<div><strong>Version</strong>: 1.0.0</div>
+<div><strong>Commit</strong>: 9f3a1c2</div>
+<div><strong>Tag</strong>: v0.3.0</div>
+<div><strong>Branch</strong>: main</div>
+<div><strong>CI</strong>: github-actions</div>
+<div><strong>Repo</strong>: github.com/hexminds/atalanta</div>
+<div><strong>URL</strong>: docs.hexminds.dev/boot</div>
+<div><strong>Issue</strong>: #7</div>
+<div><strong>PR</strong>: #12</div>
+<div><strong>Job</strong>: build-linux</div>
+<div><strong>Note</strong>: Probes E820, enables A20, and transitions to 64-bit long mode.</div>
+</td>
+</tr>
+<tr id="pm32_entry">
+<td><code>pm32_entry</code><br><small>label</small></td>
+<td>117:1</td>
+<td>address</td>
+<td>32-bit protected-mode entry after the GDT switch.</td>
+</tr>
+<tr id="lm64_entry">
+<td><code>lm64_entry</code><br><small>label</small></td>
+<td>181:1</td>
+<td>address</td>
+<td>64-bit long-mode entry; maps the PE64 kernel and calls kernel_main.<div><strong>Clobber</strong>: rax rbx rcx rdx rsi rdi r8-r15</div>
+</td>
+</tr>
+</tbody>
+</table>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>mbr.ttm API</title>
+<style>
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: #f0f0f0; }
+td ul { margin: 4px 0; padding-left: 18px; }
+td div { margin: 2px 0; }
+</style></head>
+<body>
+<h1>mbr.ttm API</h1>
+<nav><a href="#start">start</a> <a href="#read_lba">read_lba</a> <a href="#disk_err">disk_err</a> <a href="#boot_drive">boot_drive</a> <a href="#kernel_sectors">kernel_sectors</a></nav>
+<table>
+<thead>
+<tr><th>Name</th><th>Loc</th><th>Type</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr id="start">
+<td><code>start</code><br><small>label</small></td>
+<td>24:1</td>
+<td>address</td>
+<td>First-stage bootloader entry, loaded at 0x7C00 by the BIOS.<div><strong>Author</strong>: Hexminds</div>
+<div><strong>Version</strong>: 1.0.0</div>
+<div><strong>Since</strong>: 2024-06</div>
+<div><strong>Commit</strong>: 9f3a1c2</div>
+<div><strong>Branch</strong>: main</div>
+<div><strong>Repo</strong>: github.com/hexminds/atalanta</div>
+<div><strong>Workflow</strong>: ci.yml</div>
+<div><strong>Note</strong>: Runs in 16-bit real mode; the boot drive number arrives in DL.</div>
+</td>
+</tr>
+<tr id="read_lba">
+<td><code>read_lba</code><br><small>label</small></td>
+<td>69:1</td>
+<td>address</td>
+<td>Read CX sectors from LBA (SI) into ES:DI via BIOS CHS int 0x13.<div><strong>CI</strong>: local-make</div>
+<div><strong>Warning</strong>: CX must not exceed a single track (18 sectors).</div>
+<div><strong>Clobber</strong>: ax bx cx dx si di</div>
+<div><strong>Note</strong>: Floppy geometry is 80 cylinders, 2 heads, 18 sectors per track.</div>
+</td>
+</tr>
+<tr id="disk_err">
+<td><code>disk_err</code><br><small>label</small></td>
+<td>107:1</td>
+<td>address</td>
+<td>Disk-read failure handler: prints '!' to the debug port and halts.</td>
+</tr>
+<tr id="boot_drive">
+<td><code>boot_drive</code><br><small>label</small></td>
+<td>119:1</td>
+<td>address</td>
+<td>Saved BIOS boot drive number (DL).</td>
+</tr>
+<tr id="kernel_sectors">
+<td><code>kernel_sectors</code><br><small>label</small></td>
+<td>129:1</td>
+<td>address</td>
+<td>Kernel sector count, patched at offset 0x1FC by tools/build_os.py.<div><strong>Deprecated</strong>: Never hand-edit; the build driver overwrites it from kernel size.</div>
+</td>
+</tr>
+</tbody>
+</table>
+</body>
+</html>

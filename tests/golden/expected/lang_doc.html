@@ -1,44 +1,83 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>lang_doc.tasm API</title></head>
+<head><meta charset="utf-8"><title>lang_doc.tasm API</title>
+<style>
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: #f0f0f0; }
+td ul { margin: 4px 0; padding-left: 18px; }
+td div { margin: 2px 0; }
+</style></head>
 <body>
 <h1>lang_doc.tasm API</h1>
 <nav><a href="#MAX">MAX</a> <a href="#cursor">cursor</a> <a href="#align_up">align_up</a> <a href="#emit_mov">emit_mov</a> <a href="#start">start</a></nav>
-<section id="MAX">
-<h2>MAX <small>const</small> <span>5:2</span></h2>
-<p>Maximum buffer size.</p>
-<p><strong>Type</strong>: int64</p>
-</section>
-<section id="cursor">
-<h2>cursor <small>var</small> <span>11:2</span></h2>
-<p>Current cursor value.</p>
-<p><strong>Type</strong>: int64</p>
-</section>
-<section id="align_up">
-<h2>align_up <small>expr</small> <span>20:2</span></h2>
-<p>Align a value up to a power-of-two boundary.</p>
-<p><strong>Parameters</strong>:</p>
-<ul>
+<table>
+<thead>
+<tr><th>Name</th><th>Loc</th><th>Type</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr id="MAX">
+<td><code>MAX</code><br><small>const</small></td>
+<td>9:2</td>
+<td>int64</td>
+<td>Maximum buffer size.<div><strong>Author</strong>: Jane Doe</div>
+<div><strong>Version</strong>: 1.0.0</div>
+<div><strong>Since</strong>: 2024-01-15</div>
+<div><strong>Todo</strong>: Review upper bound.</div>
+</td>
+</tr>
+<tr id="cursor">
+<td><code>cursor</code><br><small>var</small></td>
+<td>18:2</td>
+<td>int64</td>
+<td>Current cursor value.<div><strong>License</strong>: MIT</div>
+<div><strong>Copyright</strong>: 2025 Hexminds</div>
+<div><strong>Bug</strong>: Reset on overflow is missing.</div>
+</td>
+</tr>
+<tr id="align_up">
+<td><code>align_up</code><br><small>expr</small></td>
+<td>32:2</td>
+<td>&mdash;</td>
+<td>Align a value up to a power-of-two boundary.<ul>
 <li><code>value</code> (<code>value</code>): base value</li>
 <li><code>align</code> (<code>value</code>): power-of-two alignment</li>
 </ul>
-<p><strong>Returns</strong>: <code>int64</code> - aligned value</p>
-<p><strong>Note</strong>: Caller must pass a power of two.</p>
-</section>
-<section id="emit_mov">
-<h2>emit_mov <small>macro</small> <span>28:2</span></h2>
-<p>Emit a 32-bit mov.</p>
-<p><strong>Parameters</strong>:</p>
-<ul>
+<div><strong>Returns</strong>: <code>int64</code> - aligned value</div>
+<div><strong>Commit</strong>: a1b2c3d</div>
+<div><strong>Tag</strong>: v1.2.0</div>
+<div><strong>Branch</strong>: main</div>
+<div><strong>Warning</strong>: align must be a power of two.</div>
+<div><strong>Example</strong>: align_up(5, 8) == 8</div>
+<div><strong>Note</strong>: Caller must pass a power of two.</div>
+</td>
+</tr>
+<tr id="emit_mov">
+<td><code>emit_mov</code><br><small>macro</small></td>
+<td>45:2</td>
+<td>&mdash;</td>
+<td>Emit a 32-bit mov.<ul>
 <li><code>dst</code> (<code>reg</code>): destination register</li>
 <li><code>imm</code> (<code>imm</code>): immediate operand</li>
 </ul>
-<p><strong>Emits</strong>: mov r/m32, imm32</p>
-</section>
-<section id="start">
-<h2>start <small>label</small> <span>36:1</span></h2>
-<p>Entry point.</p>
-<p><strong>Type</strong>: address</p>
-</section>
+<div><strong>CI</strong>: github-actions</div>
+<div><strong>Repo</strong>: github.com/hexminds/tatum</div>
+<div><strong>URL</strong>: docs.tatum.dev/lang-doc</div>
+<div><strong>Issue</strong>: #42</div>
+<div><strong>PR</strong>: #99</div>
+<div><strong>Emits</strong>: mov r/m32, imm32</div>
+</td>
+</tr>
+<tr id="start">
+<td><code>start</code><br><small>label</small></td>
+<td>56:1</td>
+<td>address</td>
+<td>Entry point.<div><strong>Author</strong>: Jane Doe</div>
+<div><strong>Workflow</strong>: ci.yml</div>
+<div><strong>Job</strong>: build-linux</div>
+</td>
+</tr>
+</tbody>
+</table>
 </body>
 </html>

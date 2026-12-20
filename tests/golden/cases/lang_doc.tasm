@@ -1,12 +1,19 @@
 /**
  * @brief Maximum buffer size.
  * @type int64
+ * @author Jane Doe
+ * @version 1.0.0
+ * @since 2024-01-15
+ * @todo Review upper bound.
  */
 #const MAX = 64
 
 /**
  * @brief Current cursor value.
  * @type int64
+ * @license MIT
+ * @copyright 2025 Hexminds
+ * @bug Reset on overflow is missing.
  */
 #var cursor = 0
 
@@ -16,6 +23,11 @@
  * @param align: value  power-of-two alignment
  * @return int64 aligned value
  * @note Caller must pass a power of two.
+ * @commit a1b2c3d
+ * @tag v1.2.0
+ * @branch main
+ * @warning align must be a power of two.
+ * @example align_up(5, 8) == 8
  */
 #expr align_up(value: value, align: value) = (value + align - 1) & ~(align - 1)
 
@@ -24,6 +36,11 @@
  * @param dst: reg  destination register
  * @param imm: imm  immediate operand
  * @emits mov r/m32, imm32
+ * @ci github-actions
+ * @repo github.com/hexminds/tatum
+ * @url docs.tatum.dev/lang-doc
+ * @issue #42
+ * @pr #99
  */
 #macro emit_mov(dst: reg, imm: imm) {
     mov dst, imm
@@ -32,6 +49,9 @@
 /**
  * @brief Entry point.
  * @type address
+ * @author Jane Doe
+ * @workflow ci.yml
+ * @job build-linux
  */
 start:
     db 1

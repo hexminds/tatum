@@ -1,0 +1,244 @@
+// boot/loader.ttm — Stage 2 loader (loaded at 0x7E00, 4 sectors = 2048 bytes)
+// 1. Probes E820 memory map into 0x5000
+// 2. Enables A20, enters 32-bit protected mode
+// 3. Sets up 4-level identity paging (0..16 MiB via 2MiB pages) -> 64-bit long mode
+// 4. Maps PE64 kernel from phys 0x10000 to ImageBase 0x100000 and calls kernel_main(0x5000)
+
+/**
+ * @brief Boot information block (E820 map + entry count) passed to the kernel.
+ * @type int64
+ * @license MIT
+ * @copyright 2025 Hexminds
+ * @todo Extend to include ACPI RSDP pointer.
+ */
+#const BOOT_INFO_ADDR = 0x5000
+/**
+ * @brief Physical load address of the raw PE64 kernel image.
+ * @type int64
+ */
+#const PE_STAGE_ADDR  = 0x10000
+/**
+ * @brief Preferred kernel image base used when mapping sections.
+ * @type int64
+ */
+#const KERNEL_BASE    = 0x100000
+/**
+ * @brief Base of the four-level page tables (PML4/PDPT/PD).
+ * @type int64
+ */
+#const PML4_ADDR      = 0x90000
+
+bits 16
+org 0x7E00
+
+/**
+ * @brief Stage-2 loader entry, loaded at 0x7E00 by the MBR.
+ * @type address
+ * @note Probes E820, enables A20, and transitions to 64-bit long mode.
+ * @author Hexminds
+ * @version 1.0.0
+ * @commit 9f3a1c2
+ * @tag v0.3.0
+ * @branch main
+ * @ci github-actions
+ * @repo github.com/hexminds/atalanta
+ * @url docs.hexminds.dev/boot
+ * @issue #7
+ * @pr #12
+ * @job build-linux
+ */
+loader_start:
+    cli
+    xor ax, ax
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov sp, 0x7C00
+
+    mov al, 'L'
+    out 0xE9, al
+
+    // ---- 1. E820 memory map probe into 0x5000 ----
+    mov dword [BOOT_INFO_ADDR], 0       // e820_count = 0
+    mov dword [BOOT_INFO_ADDR + 4], 0   // reserved = 0
+    mov di, BOOT_INFO_ADDR + 8
+    xor ebx, ebx
+    xor bp, bp
+.e820_loop:
+    mov eax, 0xE820
+    mov edx, 0x534D4150                 // 'SMAP'
+    mov ecx, 24
+    mov dword es:[di + 20], 1
+    int 0x15
+    jc .e820_done
+    cmp eax, 0x534D4150
+    jne .e820_done
+    inc bp
+    add di, 24
+    cmp bp, 64
+    jae .e820_done
+    test ebx, ebx
+    jnz .e820_loop
+.e820_done:
+    mov [BOOT_INFO_ADDR], bp
+
+    // ---- 2. Enable A20 via Fast A20 (port 0x92) ----
+    in al, 0x92
+    or al, 2
+    and al, 0xFE
+    out 0x92, al
+
+    // ---- 3. Load GDT and switch to 32-bit Protected Mode ----
+    lgdt [gdt_desc]
+    mov eax, cr0
+    or eax, 1
+    mov cr0, eax
+    jmp 0x08:pm32_entry
+
+// ---- GDT ----
+align 8
+gdt_start:
+    dq 0x0000000000000000   // 0x00: Null
+    dq 0x00CF9A000000FFFF   // 0x08: 32-bit Code
+    dq 0x00CF92000000FFFF   // 0x10: 32/64-bit Data
+    dq 0x00209A0000000000   // 0x18: 64-bit Code (L=1, D=0)
+gdt_end:
+
+gdt_desc:
+    dw gdt_end - gdt_start - 1
+    dd gdt_start
+
+// ---- 32-bit Protected Mode ----
+bits 32
+/**
+ * @brief 32-bit protected-mode entry after the GDT switch.
+ * @type address
+ */
+pm32_entry:
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov fs, ax
+    mov gs, ax
+    mov ss, ax
+    mov esp, 0x8F000
+
+    mov al, '3'
+    out 0xE9, al
+
+    // Zero 12 KiB for PML4 (0x90000), PDPT (0x91000), PD (0x92000)
+    mov edi, PML4_ADDR
+    xor eax, eax
+    mov ecx, 3072           // 3072 * 4 = 12288 bytes
+    rep stosd
+
+    // PML4[0] -> PDPT (Present + Write)
+    mov dword [PML4_ADDR], PML4_ADDR + 0x1003
+    // PDPT[0] -> PD (Present + Write)
+    mov dword [PML4_ADDR + 0x1000], PML4_ADDR + 0x2003
+
+    // PD[0..7]: 8 x 2MiB identity-mapped pages (0..16 MiB)
+    mov edi, PML4_ADDR + 0x2000
+    mov eax, 0x00000083     // Present + Write + PS (2MiB)
+    mov ecx, 8
+.pd_loop:
+    mov [edi], eax
+    mov dword [edi + 4], 0
+    add eax, 0x200000
+    add edi, 8
+    dec ecx
+    jnz .pd_loop
+
+    // Load CR3
+    mov eax, PML4_ADDR
+    mov cr3, eax
+
+    // Enable CR4.PAE (bit 5)
+    mov eax, cr4
+    or eax, 0x20
+    mov cr4, eax
+
+    // Enable IA32_EFER.LME (bit 8)
+    mov ecx, 0xC0000080
+    rdmsr
+    or eax, 0x100
+    wrmsr
+
+    // Enable CR0.PG (bit 31)
+    mov eax, cr0
+    or eax, 0x80000000
+    mov cr0, eax
+
+    jmp 0x18:lm64_entry
+
+// ---- 64-bit Long Mode ----
+bits 64
+/**
+ * @brief 64-bit long-mode entry; maps the PE64 kernel and calls kernel_main.
+ * @type address
+ * @clobber rax rbx rcx rdx rsi rdi r8-r15
+ */
+lm64_entry:
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov fs, ax
+    mov gs, ax
+    mov ss, ax
+    mov rsp, 0x200000
+
+    mov al, '6'
+    out 0xE9, al
+
+    // Parse PE64 at PE_STAGE_ADDR (0x10000) and map sections to KERNEL_BASE (0x100000)
+    mov rsi, PE_STAGE_ADDR
+    mov eax, dword [rsi + 0x3C]     // e_lfanew
+    lea rbx, [rsi + rax]            // NT headers ('PE\0\0')
+    movzx r12d, word [rbx + 6]      // NumberOfSections
+    movzx r13d, word [rbx + 20]     // SizeOfOptionalHeader
+    mov r14d, dword [rbx + 24 + 16] // AddressOfEntryPoint (RVA)
+    lea r15, [rbx + 24 + r13]       // First IMAGE_SECTION_HEADER
+
+.sec_loop:
+    test r12d, r12d
+    jz .sec_done
+
+    // Zero VirtualSize bytes at KERNEL_BASE + VirtualAddress
+    mov edi, dword [r15 + 12]       // VirtualAddress
+    add rdi, KERNEL_BASE
+    mov ecx, dword [r15 + 8]        // VirtualSize
+    xor eax, eax
+    rep stosb
+
+    // Copy SizeOfRawData bytes from PE_STAGE_ADDR + PointerToRawData
+    mov ecx, dword [r15 + 16]       // SizeOfRawData
+    test ecx, ecx
+    jz .sec_next
+    mov esi, dword [r15 + 20]       // PointerToRawData
+    add rsi, PE_STAGE_ADDR
+    mov edi, dword [r15 + 12]       // VirtualAddress
+    add rdi, KERNEL_BASE
+    rep movsb
+
+.sec_next:
+    add r15, 40
+    dec r12d
+    jmp .sec_loop
+
+.sec_done:
+    mov al, 'K'
+    out 0xE9, al
+
+    // Call kernel_main(BOOT_INFO_ADDR) using Win64 ABI
+    mov rcx, BOOT_INFO_ADDR
+    sub rsp, 32
+    mov rax, KERNEL_BASE
+    add rax, r14
+    call rax
+
+.halt64:
+    cli
+    hlt
+    jmp .halt64
+
+times 2048 - ($ - $$) db 0

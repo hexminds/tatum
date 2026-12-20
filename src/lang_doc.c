@@ -11,6 +11,25 @@ typedef struct {
     const char *return_type;
     const char *return_desc;
     const char *target;
+    const char *author;
+    const char *version;
+    const char *since;
+    const char *license;
+    const char *copyright;
+    const char *commit;
+    const char *vcs_tag;
+    const char *branch;
+    const char *ci;
+    const char *todo;
+    const char *bug;
+    const char *warning;
+    const char *example;
+    const char *repo;
+    const char *url;
+    const char *issue;
+    const char *pr;
+    const char *workflow;
+    const char *job;
     LangDocParam *params;
     size_t n_params, cap_params;
     LangDocTag *tags;
@@ -165,6 +184,44 @@ static void parse_doc(ParsedDoc *pd, LangPool *pool, const LangDoc *doc) {
                         te++;
                     }
                     pd->target = intern_n(pool, value, (size_t)(te - value));
+                } else if (strcmp(key, "author") == 0) {
+                    pd->author = intern_n(pool, value, vn);
+                } else if (strcmp(key, "version") == 0) {
+                    pd->version = intern_n(pool, value, vn);
+                } else if (strcmp(key, "since") == 0) {
+                    pd->since = intern_n(pool, value, vn);
+                } else if (strcmp(key, "license") == 0) {
+                    pd->license = intern_n(pool, value, vn);
+                } else if (strcmp(key, "copyright") == 0) {
+                    pd->copyright = intern_n(pool, value, vn);
+                } else if (strcmp(key, "commit") == 0) {
+                    pd->commit = intern_n(pool, value, vn);
+                } else if (strcmp(key, "tag") == 0) {
+                    pd->vcs_tag = intern_n(pool, value, vn);
+                } else if (strcmp(key, "branch") == 0) {
+                    pd->branch = intern_n(pool, value, vn);
+                } else if (strcmp(key, "ci") == 0) {
+                    pd->ci = intern_n(pool, value, vn);
+                } else if (strcmp(key, "todo") == 0) {
+                    pd->todo = intern_n(pool, value, vn);
+                } else if (strcmp(key, "bug") == 0) {
+                    pd->bug = intern_n(pool, value, vn);
+                } else if (strcmp(key, "warning") == 0) {
+                    pd->warning = intern_n(pool, value, vn);
+                } else if (strcmp(key, "example") == 0) {
+                    pd->example = intern_n(pool, value, vn);
+                } else if (strcmp(key, "repo") == 0) {
+                    pd->repo = intern_n(pool, value, vn);
+                } else if (strcmp(key, "url") == 0) {
+                    pd->url = intern_n(pool, value, vn);
+                } else if (strcmp(key, "issue") == 0) {
+                    pd->issue = intern_n(pool, value, vn);
+                } else if (strcmp(key, "pr") == 0) {
+                    pd->pr = intern_n(pool, value, vn);
+                } else if (strcmp(key, "workflow") == 0) {
+                    pd->workflow = intern_n(pool, value, vn);
+                } else if (strcmp(key, "job") == 0) {
+                    pd->job = intern_n(pool, value, vn);
                 } else {
                     LangDocTag tag;
                     tag.key = intern_n(pool, key_start, (size_t)(ke - key_start));
@@ -367,6 +424,25 @@ bool lang_doc_build(const char *module, const LangDocVec *docs, const LangModule
         item.value_type = pd.value_type;
         item.return_type = pd.return_type;
         item.return_desc = pd.return_desc;
+        item.author = pd.author;
+        item.version = pd.version;
+        item.since = pd.since;
+        item.license = pd.license;
+        item.copyright = pd.copyright;
+        item.commit = pd.commit;
+        item.vcs_tag = pd.vcs_tag;
+        item.branch = pd.branch;
+        item.ci = pd.ci;
+        item.todo = pd.todo;
+        item.bug = pd.bug;
+        item.warning = pd.warning;
+        item.example = pd.example;
+        item.repo = pd.repo;
+        item.url = pd.url;
+        item.issue = pd.issue;
+        item.pr = pd.pr;
+        item.workflow = pd.workflow;
+        item.job = pd.job;
         item.params = pd.params;
         item.n_params = pd.n_params;
         item.tags = pd.tags;
@@ -481,6 +557,44 @@ void lang_doc_render_json(const LangDocModel *model, SBuf *out) {
         }
         sbuf_puts(out, "      \"return_type\": ");
         json_nullable(out, it->return_type);
+        sbuf_puts(out, ",\n      \"author\": ");
+        json_nullable(out, it->author);
+        sbuf_puts(out, ",\n      \"version\": ");
+        json_nullable(out, it->version);
+        sbuf_puts(out, ",\n      \"since\": ");
+        json_nullable(out, it->since);
+        sbuf_puts(out, ",\n      \"license\": ");
+        json_nullable(out, it->license);
+        sbuf_puts(out, ",\n      \"copyright\": ");
+        json_nullable(out, it->copyright);
+        sbuf_puts(out, ",\n      \"commit\": ");
+        json_nullable(out, it->commit);
+        sbuf_puts(out, ",\n      \"tag\": ");
+        json_nullable(out, it->vcs_tag);
+        sbuf_puts(out, ",\n      \"branch\": ");
+        json_nullable(out, it->branch);
+        sbuf_puts(out, ",\n      \"ci\": ");
+        json_nullable(out, it->ci);
+        sbuf_puts(out, ",\n      \"todo\": ");
+        json_nullable(out, it->todo);
+        sbuf_puts(out, ",\n      \"bug\": ");
+        json_nullable(out, it->bug);
+        sbuf_puts(out, ",\n      \"warning\": ");
+        json_nullable(out, it->warning);
+        sbuf_puts(out, ",\n      \"example\": ");
+        json_nullable(out, it->example);
+        sbuf_puts(out, ",\n      \"repo\": ");
+        json_nullable(out, it->repo);
+        sbuf_puts(out, ",\n      \"url\": ");
+        json_nullable(out, it->url);
+        sbuf_puts(out, ",\n      \"issue\": ");
+        json_nullable(out, it->issue);
+        sbuf_puts(out, ",\n      \"pr\": ");
+        json_nullable(out, it->pr);
+        sbuf_puts(out, ",\n      \"workflow\": ");
+        json_nullable(out, it->workflow);
+        sbuf_puts(out, ",\n      \"job\": ");
+        json_nullable(out, it->job);
         sbuf_puts(out, ",\n      \"tags\": ");
         if (it->n_tags == 0) {
             sbuf_puts(out, "[]\n");
@@ -530,6 +644,63 @@ void lang_doc_render_markdown(const LangDocModel *model, SBuf *out) {
         if (it->return_type) {
             sbuf_printf(out, "- Returns: `%s` - %s\n", it->return_type, nz(it->return_desc));
         }
+        if (it->author) {
+            sbuf_printf(out, "- Author: %s\n", it->author);
+        }
+        if (it->version) {
+            sbuf_printf(out, "- Version: %s\n", it->version);
+        }
+        if (it->since) {
+            sbuf_printf(out, "- Since: %s\n", it->since);
+        }
+        if (it->license) {
+            sbuf_printf(out, "- License: %s\n", it->license);
+        }
+        if (it->copyright) {
+            sbuf_printf(out, "- Copyright: %s\n", it->copyright);
+        }
+        if (it->commit) {
+            sbuf_printf(out, "- Commit: %s\n", it->commit);
+        }
+        if (it->vcs_tag) {
+            sbuf_printf(out, "- Tag: %s\n", it->vcs_tag);
+        }
+        if (it->branch) {
+            sbuf_printf(out, "- Branch: %s\n", it->branch);
+        }
+        if (it->ci) {
+            sbuf_printf(out, "- CI: %s\n", it->ci);
+        }
+        if (it->todo) {
+            sbuf_printf(out, "- Todo: %s\n", it->todo);
+        }
+        if (it->bug) {
+            sbuf_printf(out, "- Bug: %s\n", it->bug);
+        }
+        if (it->warning) {
+            sbuf_printf(out, "- Warning: %s\n", it->warning);
+        }
+        if (it->example) {
+            sbuf_printf(out, "- Example: %s\n", it->example);
+        }
+        if (it->repo) {
+            sbuf_printf(out, "- Repo: %s\n", it->repo);
+        }
+        if (it->url) {
+            sbuf_printf(out, "- URL: %s\n", it->url);
+        }
+        if (it->issue) {
+            sbuf_printf(out, "- Issue: %s\n", it->issue);
+        }
+        if (it->pr) {
+            sbuf_printf(out, "- PR: %s\n", it->pr);
+        }
+        if (it->workflow) {
+            sbuf_printf(out, "- Workflow: %s\n", it->workflow);
+        }
+        if (it->job) {
+            sbuf_printf(out, "- Job: %s\n", it->job);
+        }
         for (size_t j = 0; j < it->n_tags; j++) {
             sbuf_printf(out, "- ");
             title_tag(out, it->tags[j].key);
@@ -563,10 +734,27 @@ static void html_text(SBuf *out, const char *s) {
     }
 }
 
+static void html_label(SBuf *out, const char *label, const char *text) {
+    sbuf_puts(out, "<div><strong>");
+    sbuf_puts(out, label);
+    sbuf_puts(out, "</strong>: ");
+    html_text(out, text);
+    sbuf_puts(out, "</div>\n");
+}
+
 void lang_doc_render_html(const LangDocModel *model, SBuf *out) {
-    sbuf_puts(out, "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>");
+    sbuf_puts(out, "<!DOCTYPE html>\n"
+                   "<html lang=\"en\">\n"
+                   "<head><meta charset=\"utf-8\"><title>");
     html_text(out, model->module);
-    sbuf_puts(out, " API</title></head>\n<body>\n<h1>");
+    sbuf_puts(out, " API</title>\n<style>\n"
+                   "table { border-collapse: collapse; width: 100%; }\n"
+                   "th, td { border: 1px solid #ccc; padding: 6px 10px; "
+                   "text-align: left; vertical-align: top; }\n"
+                   "th { background: #f0f0f0; }\n"
+                   "td ul { margin: 4px 0; padding-left: 18px; }\n"
+                   "td div { margin: 2px 0; }\n"
+                   "</style></head>\n<body>\n<h1>");
     html_text(out, model->module);
     sbuf_puts(out, " API</h1>\n<nav>");
     for (size_t i = 0; i < model->n; i++) {
@@ -575,23 +763,29 @@ void lang_doc_render_html(const LangDocModel *model, SBuf *out) {
             sbuf_putc(out, ' ');
         }
     }
-    sbuf_puts(out, "</nav>\n");
+    sbuf_puts(out, "</nav>\n<table>\n<thead>\n"
+                   "<tr><th>Name</th><th>Loc</th><th>Type</th><th>Description</th></tr>\n"
+                   "</thead>\n<tbody>\n");
     for (size_t i = 0; i < model->n; i++) {
         const LangDocItem *it = &model->v[i];
-        sbuf_printf(out, "<section id=\"%s\">\n<h2>%s <small>%s</small> <span>%d:%d</span></h2>\n",
-                    it->name, it->name, kind_name(it->kind), it->line, it->col);
-        if (it->brief) {
-            sbuf_puts(out, "<p>");
-            html_text(out, it->brief);
-            sbuf_puts(out, "</p>\n");
-        }
+        sbuf_printf(out, "<tr id=\"%s\">\n<td><code>", it->name);
+        html_text(out, it->name);
+        sbuf_puts(out, "</code><br><small>");
+        html_text(out, kind_name(it->kind));
+        sbuf_puts(out, "</small></td>\n");
+        sbuf_printf(out, "<td>%d:%d</td>\n", it->line, it->col);
+        sbuf_puts(out, "<td>");
         if (it->value_type) {
-            sbuf_puts(out, "<p><strong>Type</strong>: ");
             html_text(out, it->value_type);
-            sbuf_puts(out, "</p>\n");
+        } else {
+            sbuf_puts(out, "&mdash;");
+        }
+        sbuf_puts(out, "</td>\n<td>");
+        if (it->brief) {
+            html_text(out, it->brief);
         }
         if (it->n_params) {
-            sbuf_puts(out, "<p><strong>Parameters</strong>:</p>\n<ul>\n");
+            sbuf_puts(out, "<ul>\n");
             for (size_t j = 0; j < it->n_params; j++) {
                 sbuf_puts(out, "<li><code>");
                 html_text(out, it->params[j].name);
@@ -604,20 +798,77 @@ void lang_doc_render_html(const LangDocModel *model, SBuf *out) {
             sbuf_puts(out, "</ul>\n");
         }
         if (it->return_type) {
-            sbuf_puts(out, "<p><strong>Returns</strong>: <code>");
+            sbuf_puts(out, "<div><strong>Returns</strong>: <code>");
             html_text(out, it->return_type);
             sbuf_puts(out, "</code> - ");
             html_text(out, it->return_desc);
-            sbuf_puts(out, "</p>\n");
+            sbuf_puts(out, "</div>\n");
+        }
+        if (it->author) {
+            html_label(out, "Author", it->author);
+        }
+        if (it->version) {
+            html_label(out, "Version", it->version);
+        }
+        if (it->since) {
+            html_label(out, "Since", it->since);
+        }
+        if (it->license) {
+            html_label(out, "License", it->license);
+        }
+        if (it->copyright) {
+            html_label(out, "Copyright", it->copyright);
+        }
+        if (it->commit) {
+            html_label(out, "Commit", it->commit);
+        }
+        if (it->vcs_tag) {
+            html_label(out, "Tag", it->vcs_tag);
+        }
+        if (it->branch) {
+            html_label(out, "Branch", it->branch);
+        }
+        if (it->ci) {
+            html_label(out, "CI", it->ci);
+        }
+        if (it->todo) {
+            html_label(out, "Todo", it->todo);
+        }
+        if (it->bug) {
+            html_label(out, "Bug", it->bug);
+        }
+        if (it->warning) {
+            html_label(out, "Warning", it->warning);
+        }
+        if (it->example) {
+            html_label(out, "Example", it->example);
+        }
+        if (it->repo) {
+            html_label(out, "Repo", it->repo);
+        }
+        if (it->url) {
+            html_label(out, "URL", it->url);
+        }
+        if (it->issue) {
+            html_label(out, "Issue", it->issue);
+        }
+        if (it->pr) {
+            html_label(out, "PR", it->pr);
+        }
+        if (it->workflow) {
+            html_label(out, "Workflow", it->workflow);
+        }
+        if (it->job) {
+            html_label(out, "Job", it->job);
         }
         for (size_t j = 0; j < it->n_tags; j++) {
-            sbuf_puts(out, "<p><strong>");
+            sbuf_puts(out, "<div><strong>");
             title_tag(out, it->tags[j].key);
             sbuf_puts(out, "</strong>: ");
             html_text(out, it->tags[j].text);
-            sbuf_puts(out, "</p>\n");
+            sbuf_puts(out, "</div>\n");
         }
-        sbuf_puts(out, "</section>\n");
+        sbuf_puts(out, "</td>\n</tr>\n");
     }
-    sbuf_puts(out, "</body>\n</html>\n");
+    sbuf_puts(out, "</tbody>\n</table>\n</body>\n</html>\n");
 }

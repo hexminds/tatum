@@ -1,0 +1,131 @@
+// boot/mbr.ttm — 16-bit floppy bootloader (LBA 0, loaded at 0x7C00)
+// Floppy geometry: 80 cylinders, 2 heads, 18 sectors/track (1.44 MiB).
+// Loads Stage 2 (loader.bin, LBA 1..4 -> 0x7E00) and the Kernel PE64 (LBA 5.. ->
+// 0x10000). The kernel sector count is patched into this boot sector at offset
+// 0x1FC by tools/build_os.py, so the kernel size is not capped by a fixed window.
+// Reads use BIOS CHS (int 0x13 AH=0x02), one sector at a time so a read never
+// crosses a track boundary.
+
+bits 16
+org 0x7C00
+
+/**
+ * @brief First-stage bootloader entry, loaded at 0x7C00 by the BIOS.
+ * @type address
+ * @note Runs in 16-bit real mode; the boot drive number arrives in DL.
+ * @author Hexminds
+ * @version 1.0.0
+ * @since 2024-06
+ * @commit 9f3a1c2
+ * @branch main
+ * @repo github.com/hexminds/atalanta
+ * @workflow ci.yml
+ */
+start:
+    cli
+    xor ax, ax
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov sp, 0x7C00
+    sti
+
+    mov [boot_drive], dl
+
+    // Print 'M' to Bochs 0xE9 debug port
+    mov al, 'M'
+    out 0xE9, al
+
+    // Load Stage 2 loader (4 sectors from LBA 1 -> 0x0000:0x7E00)
+    mov di, 0x7E00
+    mov si, 1
+    mov cx, 4
+    call read_lba
+
+    // Load Kernel PE64 (kernel_sectors from LBA 5 -> 0x1000:0x0000 = phys 0x10000)
+    mov ax, 0x1000
+    mov es, ax
+    xor di, di
+    mov si, 5
+    mov cx, word [kernel_sectors]
+    call read_lba
+
+    mov al, 'B'
+    out 0xE9, al
+
+    mov dl, [boot_drive]
+    jmp 0x0000:0x7E00
+
+// read_lba: read CX sectors starting at LBA (SI) into ES:DI.
+// Floppy CHS = 80 cylinders, 2 heads, 18 sectors per track.
+/**
+ * @brief Read CX sectors from LBA (SI) into ES:DI via BIOS CHS int 0x13.
+ * @type address
+ * @clobber ax bx cx dx si di
+ * @note Floppy geometry is 80 cylinders, 2 heads, 18 sectors per track.
+ * @ci local-make
+ * @warning CX must not exceed a single track (18 sectors).
+ */
+read_lba:
+.loop:
+    push cx
+    // LBA -> CHS: track = LBA / 18, sector = (LBA % 18) + 1
+    mov ax, si
+    xor dx, dx
+    mov bx, 18
+    div bx              // AX = track, DX = sector offset (0..17)
+    mov cl, dl
+    inc cl              // CL = sector (1..18)
+    // cylinder = track / 2, head = track % 2
+    xor dx, dx
+    mov bx, 2
+    div bx              // AX = cylinder (0..79), DX = head (0..1)
+    mov ch, al          // CH = cylinder
+    mov dh, dl          // DH = head
+    mov dl, [boot_drive]
+    mov bx, di          // int 0x13 AH=0x02 reads into ES:BX (not ES:DI)
+    mov al, 1           // read one sector
+    mov ah, 0x02
+    int 0x13
+    jc disk_err
+
+    add di, 512
+    jnc .adv_lba
+    mov ax, es
+    add ax, 0x1000
+    mov es, ax
+.adv_lba:
+    inc si
+    pop cx
+    loop .loop
+    ret
+
+/**
+ * @brief Disk-read failure handler: prints '!' to the debug port and halts.
+ * @type address
+ */
+disk_err:
+    mov al, '!'
+    out 0xE9, al
+.halt:
+    cli
+    hlt
+    jmp .halt
+
+/**
+ * @brief Saved BIOS boot drive number (DL).
+ * @type address
+ */
+boot_drive: db 0
+
+// kernel_sectors (offset 0x1FC): number of kernel sectors to load, patched by
+// tools/build_os.py from the kernel's actual byte size. Never hand-edited.
+times (0x1FC - ($ - $$)) db 0
+/**
+ * @brief Kernel sector count, patched at offset 0x1FC by tools/build_os.py.
+ * @type address
+ * @deprecated Never hand-edit; the build driver overwrites it from kernel size.
+ */
+kernel_sectors: dw 0
+times (0x1FE - ($ - $$)) db 0
+dw 0xAA55

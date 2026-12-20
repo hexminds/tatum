@@ -1,7 +1,7 @@
 ---
 title: "Add Javadoc-style documentation comments to the lang frontend (L2)"
 adr_id: ADR-0253
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-20
@@ -59,7 +59,9 @@ byte-for-byte unchanged, but records documentation spans for a new CLI dump mode
   separate owned `LangDocModel`, so AST lifecycle and existing tests are untouched.
 - **D4 — Tags and validation.** Support `@brief`, `@param <name>[: <class>] <desc>`,
   `@return <type> <desc>`, `@type <type> <desc>`, `@clobber`, `@writes`, `@emits`, `@note`,
-  `@see`, `@deprecated`. Parameter classes are the existing `LangParamClass` names
+  `@see`, `@deprecated`, `@author`, `@version`, `@since`, `@license`, `@copyright`,
+  `@commit`, `@tag`, `@branch`, `@ci`, `@todo`, `@bug`, `@warning`, `@example`, `@repo`,
+  `@url`, `@issue`, `@pr`, `@workflow`, `@job`. Parameter classes are the existing `LangParamClass` names
   (`tokens` / `ident` / `value` / `stmt` / `reg` / `mem` / `imm`); `#expr` documented result types
   are `int64`, `bool`, `address` (documentation refinements, not a type system). Unknown tags are
   preserved verbatim. New non-fatal warnings: `DC001` orphan doc, `DC002` unknown parameter name
