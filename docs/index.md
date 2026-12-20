@@ -2,10 +2,10 @@
 title: Tatum Documentation Index
 doc_id: INDEX
 
-version: 0.61
+version: 0.62
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-20
 category: overview
 source_of_truth: true
 ---
@@ -33,10 +33,16 @@ Reader/contributor role abbreviations: **OWNER** = project owner; **A** = AI Age
 | [`requirements.md`](./requirements.md) | 105 FR + 8 NFR, numbering and granularity rules, status definitions | Accepted | **Yes (requirement numbering)** |
 | [`technology-selection.md`](./technology-selection.md) | Build/language selection, tool scripts, external cross-check tools, dependency list, deferred items | Accepted | **Yes (selection conclusions)** |
 | [`high-level-design.md`](./high-level-design.md) | Module layout, token model, expansion engine, storage, public API and diagnostics | Accepted | **Yes (architecture)** |
-| Low-level design (11 parts):<br>[`language-specification.md`](./language-specification.md), [`syntax-v0.1.md`](./syntax-v0.1.md), [`keywords.md`](./keywords.md), [`macro-system.md`](./macro-system.md)<br>[`design-insn-tables.md`](./design-insn-tables.md), [`design-object-files.md`](./design-object-files.md), [`design-linker.md`](./design-linker.md), [`design-assembler-passes.md`](./design-assembler-passes.md)<br>[`design-text-pool.md`](./design-text-pool.md), [`design-disassembler.md`](./design-disassembler.md), [`design-execution-engine.md`](./design-execution-engine.md) | Translation unit and output contract, language behavior, keywords, macro semantics, instruction tables, object files, pass structure and relaxation reuse, text ownership, disassembly, offline execution engine (split by topic, not merged into a single file) | Accepted / Draft (see each file) | **Yes (per-topic contracts, except Draft)** |
+| Low-level design (11 parts, listed below) | Translation unit and output contract, language behavior, keywords, macro semantics, instruction tables, object files, pass structure and relaxation reuse, text ownership, disassembly, offline execution engine (split by topic, not merged into a single file) | Accepted / Draft (see each file) | **Yes (per-topic contracts, except Draft)** |
 | [`traceability.md`](./traceability.md) | Full-chain matrix FR/NFR → design → ADR → implementation → test; coverage gaps | Accepted | **Yes (requirement coverage)** |
 | [`security-privacy.md`](./security-privacy.md) | Trust boundaries, threat model T-01–T-10, resource limits, filesystem boundary, security gaps | Accepted | **Yes (security and privacy)** |
 | [`operations.md`](./operations.md) | Environment requirements, build commands, local limits, release and rollback, backup risks | Accepted | **Yes (build and operations)** |
+
+The 11 low-level design documents (topic-based):
+
+- [`language-specification.md`](./language-specification.md), [`syntax-v0.1.md`](./syntax-v0.1.md), [`keywords.md`](./keywords.md), [`macro-system.md`](./macro-system.md)
+- [`design-insn-tables.md`](./design-insn-tables.md), [`design-object-files.md`](./design-object-files.md), [`design-linker.md`](./design-linker.md), [`design-assembler-passes.md`](./design-assembler-passes.md)
+- [`design-text-pool.md`](./design-text-pool.md), [`design-disassembler.md`](./design-disassembler.md), [`design-execution-engine.md`](./design-execution-engine.md)
 
 **Why low-level design is split into several documents**: this project's low-level contracts fall into non-overlapping topics such as language behavior, macro semantics, instruction tables, object files and execution engine; merging them would exceed 5000 lines and every change would conflict. Hence the 11 topic-based documents above, each filename being its topic name; maturity is expressed by each file's frontmatter `status` and does not determine placement.
 

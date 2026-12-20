@@ -32,12 +32,18 @@ source_of_truth: true
 | [`requirements.md`](./requirements.md) | 104 条 FR + 8 条 NFR、编号与粒度规则、状态定义 | Accepted | **是（需求编号）** |
 | [`technology-selection.md`](./technology-selection.md) | 构建与语言选型、工具脚本、外部核对工具、依赖清单、暂不引入 | Accepted | **是（选型结论）** |
 | [`high-level-design.md`](./high-level-design.md) | 模块划分、记号模型、展开引擎、存储、公共 API 与诊断 | Accepted | **是（架构）** |
-| 低层设计（11 份）：<br>[`language-specification.md`](./language-specification.md)、[`syntax-v0.1.md`](./syntax-v0.1.md)、[`keywords.md`](./keywords.md)、[`macro-system.md`](./macro-system.md)<br>[`design-insn-tables.md`](./design-insn-tables.md)、[`design-object-files.md`](./design-object-files.md)、[`design-linker.md`](./design-linker.md)、[`design-assembler-passes.md`](./design-assembler-passes.md)<br>[`design-text-pool.md`](./design-text-pool.md)、[`design-disassembler.md`](./design-disassembler.md)、[`design-execution-engine.md`](./design-execution-engine.md) | 翻译单元与输出契约、语言行为、关键字、宏语义、指令表、目标文件、趟结构与松弛复用、文本所有权、反汇编、离线执行引擎（按主题拆分，不合并为单文件） | Accepted / Draft（见各文件） | **是（各主题契约，Draft 者除外）** |
+| 低层设计（11 份，见下方清单） | 翻译单元与输出契约、语言行为、关键字、宏语义、指令表、目标文件、趟结构与松弛复用、文本所有权、反汇编、离线执行引擎（按主题拆分，不合并为单文件） | Accepted / Draft（见各文件） | **是（各主题契约，Draft 者除外）** |
 | [`traceability.md`](./traceability.md) | FR/NFR → 设计 → ADR → 实现 → 测试全链路矩阵；覆盖缺口 | Accepted | **是（需求覆盖）** |
 | [`security-privacy.md`](./security-privacy.md) | 信任边界、威胁模型 T-01～T-10、资源上限、文件系统边界、安全缺口 | Accepted | **是（安全与隐私）** |
 | [`operations.md`](./operations.md) | 环境要求、构建命令、本机限制、发布与回滚、备份风险 | Accepted | **是（构建与运维）** |
 
-**低层设计为何拆成多份**：本项目的低层契约分为语言行为、宏语义、指令表、目标文件、执行引擎等互不重叠的主题，合成一份会到 5000 行以上，且每次改动都冲突。因此按主题拆成上表 11 份，文件名即主题名；成熟度由各文件 frontmatter 的 `status` 表达，不决定归属。
+低层设计 11 份（按主题）：
+
+- [`language-specification.md`](./language-specification.md)、[`syntax-v0.1.md`](./syntax-v0.1.md)、[`keywords.md`](./keywords.md)、[`macro-system.md`](./macro-system.md)
+- [`design-insn-tables.md`](./design-insn-tables.md)、[`design-object-files.md`](./design-object-files.md)、[`design-linker.md`](./design-linker.md)、[`design-assembler-passes.md`](./design-assembler-passes.md)
+- [`design-text-pool.md`](./design-text-pool.md)、[`design-disassembler.md`](./design-disassembler.md)、[`design-execution-engine.md`](./design-execution-engine.md)
+
+**低层设计为何拆成多份**：本项目的低层契约分为语言行为、宏语义、指令表、目标文件、执行引擎等互不重叠的主题，合成一份会到 5000 行以上，且每次改动都冲突。因此按主题拆成上述 11 份，文件名即主题名；成熟度由各文件 frontmatter 的 `status` 表达，不决定归属。
 
 ### 1.2 增补文档（本项目特有）
 
