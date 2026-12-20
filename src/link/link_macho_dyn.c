@@ -365,7 +365,7 @@ bool link_macho_lib_load_mem(const char *name, const uint8_t *data, size_t len, 
 }
 
 bool link_macho_lib_load_file(const char *path, const char *name, LinkMachLib *out) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (!f) {
         memset(out, 0, sizeof *out);
         out->name = str_dup(name ? name : path);

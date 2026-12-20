@@ -46,11 +46,17 @@ add_executable(test_opts test_opts.c ${PROJECT_SOURCE_DIR}/src/opts.c)
 target_include_directories(test_opts PRIVATE ${PROJECT_SOURCE_DIR}/src)
 add_test(NAME test_opts COMMAND test_opts)
 
-# 配置解析模块（独立于核心库，直接编译 config.c 与其共享的 JSONC 原语）
+# 配置解析模块（独立于核心库，直接编译 config.c 与其共享的 JSONC 原语）。
+# config.c 走 fopen_utf8（compat.c，ADR-0252）打开 UTF-8 路径，故一并编译
+# compat.c；其 Windows 侧 CommandLineToArgvW 依赖 shell32。
 add_executable(test_config test_config.c ${PROJECT_SOURCE_DIR}/src/config.c
-                                 ${PROJECT_SOURCE_DIR}/src/jsonc.c)
+                                 ${PROJECT_SOURCE_DIR}/src/jsonc.c
+                                 ${PROJECT_SOURCE_DIR}/src/compat.c)
 target_include_directories(test_config PRIVATE ${PROJECT_SOURCE_DIR}/src
                                                 ${PROJECT_SOURCE_DIR}/include)
+if(WIN32)
+    target_link_libraries(test_config PRIVATE shell32)
+endif()
 add_test(NAME test_config COMMAND test_config)
 
 # NASM 测试套件移植的宏/预处理器用例（CTest 分类标签 macro）

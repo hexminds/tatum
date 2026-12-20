@@ -1,5 +1,6 @@
 add_library(tatum_core STATIC
     alloc.c
+    compat.c
     strutil.c
     diag.c
     theme.c
@@ -74,6 +75,12 @@ target_include_directories(tatum_core PUBLIC
 # （BUG-052 / TC-292）。Windows 侧不需要，也不应引入这个依赖。
 if(NOT MSVC)
     target_link_libraries(tatum_core PUBLIC m)
+endif()
+
+# compat.c 在 Windows 下用 CommandLineToArgvW（shell32）取宽命令行转 UTF-8
+# （ADR-0252）；kernel32 已随 CRT 引入，shell32 需显式链接。
+if(WIN32)
+    target_link_libraries(tatum_core PUBLIC shell32)
 endif()
 
 # 覆盖率引导 fuzz（ADR-0105 D5）：核心库只插桩、不链 libFuzzer 运行时——运行时

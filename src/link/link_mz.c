@@ -157,7 +157,7 @@ bool link_mz_write_file(const LinkImage *img, bool com, const char *path) {
         diag_error_c("LK011", path ? path : "tatum-link", 0, "cannot build MZ image");
         return false;
     }
-    FILE *f = fopen(path, "wb");
+    FILE *f = fopen_utf8(path, "wb");
     if (!f) {
         sbuf_free(&out);
         diag_error_c("LK011", path ? path : "tatum-link", 0, "cannot open output file");

@@ -847,11 +847,7 @@ static char *pf_abs_if_exists(const char *path) {
     if (!file_exists(path)) {
         return NULL;
     }
-#ifdef _WIN32
-    return _fullpath(NULL, path, 0);
-#else
-    return realpath(path, NULL);
-#endif
+    return tatum_fullpath_utf8(path);
 }
 
 static bool pf_realpath(PP *pp, const char *file, TokVec *tv, size_t pos, size_t end,

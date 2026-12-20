@@ -13,6 +13,7 @@
  * 诊断统一走 diag_*_c，码段 LK001–LK011；文件级错误传输入路径，工具级
  * 错误传 "tatum-link"。 */
 
+#include "compat.h"
 #include "strutil.h"
 
 #include <stdbool.h>

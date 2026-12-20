@@ -1018,7 +1018,7 @@ static unsigned omf_scan_bits(const char *file, const uint8_t *data, size_t len)
 }
 
 bool link_omf_sniff_bits(const char *path, unsigned *bits) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (!f) {
         return false;
     }
@@ -1219,7 +1219,7 @@ bool link_omf_load_mem(const char *name, const uint8_t *data, size_t len, LinkIm
 }
 
 bool link_omf_load_file(const char *path, LinkImage *img) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (!f) {
         diag_error_c("LK002", path, 0, "cannot open object file");
         return false;

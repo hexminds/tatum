@@ -845,7 +845,7 @@ static void pp_do_stream(PP *pp, FILE *fp, const char *name) {
 }
 
 bool pp_do_file(PP *pp, const char *path) {
-    FILE *fp = fopen(path, "r");
+    FILE *fp = fopen_utf8(path, "r");
     if (!fp) {
         diag_error_c("IO006", NULL, 0, "cannot open input file '%s'", path);
         return false;
@@ -952,7 +952,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
             }
         } else if (output) {
             temp_path = outfile_temp_path(output);
-            out = fopen(temp_path, "w");
+            out = fopen_utf8(temp_path, "w");
             if (!out) {
                 diag_error_c("IO003", NULL, 0, "cannot open output file '%s'", output);
                 free(temp_path);
@@ -1066,7 +1066,7 @@ static int run_stream_into(FILE *in, const char *input_name, const char *output,
         if (ok) {
             if (output) {
                 temp_path = outfile_temp_path(output);
-                FILE *df = fopen(temp_path, "w");
+                FILE *df = fopen_utf8(temp_path, "w");
                 if (!df) {
                     diag_error_c("IO003", NULL, 0, "cannot open output file '%s'", output);
                     ok = false;
@@ -1289,7 +1289,7 @@ int tatum_run_file(const char *input, const char *output, const TatumOptions *op
         finish_diag(prev, opt);
         return 1;
     }
-    FILE *in = fopen(input, "r");
+    FILE *in = fopen_utf8(input, "r");
     if (!in) {
         diag_error_c("IO006", NULL, 0, "cannot open input file '%s'", input);
         finish_diag(prev, opt);

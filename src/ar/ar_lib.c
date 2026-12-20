@@ -591,7 +591,7 @@ bool ar_lib_parse_mem(const char *name, const uint8_t *data, size_t len, ArArchi
 }
 
 static bool ar_read_file(const char *path, uint8_t **out, size_t *out_len) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (!f) {
         return false;
     }

@@ -1025,7 +1025,7 @@ bool link_elf_write_file(const LinkImage *img, const char *path) {
         diag_error_c("LK011", path ? path : "tatum-link", 0, "cannot build ELF image");
         return false;
     }
-    FILE *f = fopen(path, "wb");
+    FILE *f = fopen_utf8(path, "wb");
     if (!f) {
         sbuf_free(&out);
         diag_error_c("LK011", path ? path : "tatum-link", 0, "cannot open output file");

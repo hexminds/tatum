@@ -557,12 +557,12 @@ bool asm_incbin(Asm *a, const LangIrStmt *s, size_t body) {
 
     FILE *f = NULL;
     if (ok) {
-        f = fopen(name, "rb");
+        f = fopen_utf8(name, "rb");
         for (int i = 0; !f && i < a->n_include_dirs; i++) {
             size_t len = strlen(a->include_dirs[i]) + 1 + raw_n + 1;
             char *cand = (char *)xmalloc(len);
             snprintf(cand, len, "%s/%s", a->include_dirs[i], name);
-            f = fopen(cand, "rb");
+            f = fopen_utf8(cand, "rb");
             free(cand);
         }
         if (!f) {

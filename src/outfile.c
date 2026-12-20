@@ -1,5 +1,6 @@
 #include "outfile.h"
 
+#include "compat.h"
 #include "diag.h"
 #include "strutil.h"
 #include "tatum/tatum.h"
@@ -26,14 +27,26 @@ bool outfile_same(const char *a, const char *b) {
         return false;
     }
 #ifdef _WIN32
-    /* Windows 的 stat 不提供可靠的 inode，改用规范化路径比较 */
-    struct _stat64 sa;
-    struct _stat64 sb;
-    if (_stat64(a, &sa) != 0 || _stat64(b, &sb) != 0) {
+    /* Windows 的 stat 不提供可靠的 inode，改用规范化路径比较。路径是 UTF-8，
+     * 走宽接口避免非 ASCII 路径在 ANSI 代码页下丢失字符（ADR-0252）。 */
+    wchar_t *wa = tatum_utf8_to_wide(a);
+    wchar_t *wb = tatum_utf8_to_wide(b);
+    if (!wa || !wb) {
+        free(wa);
+        free(wb);
         return false;
     }
-    char *fa = _fullpath(NULL, a, 0);
-    char *fb = _fullpath(NULL, b, 0);
+    struct _stat64 sa;
+    struct _stat64 sb;
+    if (_wstat64(wa, &sa) != 0 || _wstat64(wb, &sb) != 0) {
+        free(wa);
+        free(wb);
+        return false;
+    }
+    free(wa);
+    free(wb);
+    char *fa = tatum_fullpath_utf8(a);
+    char *fb = tatum_fullpath_utf8(b);
     bool same = fa && fb && _stricmp(fa, fb) == 0;
     free(fa);
     free(fb);
@@ -68,8 +81,8 @@ bool outfile_same_path(const char *a, const char *b) {
     /* 两者至少有一个尚不存在：只能按规范化后的名字比较，否则首次输出时
      * 同名保护会失效（清单会覆盖刚写好的二进制）。 */
 #ifdef _WIN32
-    char *fa = _fullpath(NULL, a, 0);
-    char *fb = _fullpath(NULL, b, 0);
+    char *fa = tatum_fullpath_utf8(a);
+    char *fb = tatum_fullpath_utf8(b);
     bool same = fa && fb && _stricmp(fa, fb) == 0;
     free(fa);
     free(fb);
@@ -87,29 +100,10 @@ char *outfile_temp_path(const char *output) {
     return sbuf_steal(&b);
 }
 
-#ifdef _WIN32
-/* 将窄路径转换为宽路径；失败返回 NULL。 */
-static wchar_t *win_wide_path(const char *path) {
-    int n = MultiByteToWideChar(CP_ACP, 0, path, -1, NULL, 0);
-    if (n <= 0) {
-        return NULL;
-    }
-    wchar_t *w = (wchar_t *)malloc((size_t)n * sizeof(wchar_t));
-    if (!w) {
-        diag_oom();
-    }
-    if (MultiByteToWideChar(CP_ACP, 0, path, -1, w, n) <= 0) {
-        free(w);
-        return NULL;
-    }
-    return w;
-}
-#endif
-
 bool outfile_commit(const char *temp, const char *output) {
 #ifdef _WIN32
-    wchar_t *wt = win_wide_path(temp);
-    wchar_t *wo = win_wide_path(output);
+    wchar_t *wt = tatum_utf8_to_wide(temp);
+    wchar_t *wo = tatum_utf8_to_wide(output);
     bool ok = false;
     if (wt && wo) {
         ok = MoveFileExW(wt, wo, MOVEFILE_REPLACE_EXISTING) != 0;
@@ -132,7 +126,7 @@ bool outfile_write_text(const char *output, const char *data, size_t len) {
     }
 
     char *temp = outfile_temp_path(output);
-    FILE *f = fopen(temp, "w");
+    FILE *f = fopen_utf8(temp, "w");
     if (!f) {
         diag_error_c("IO003", NULL, 0, "cannot open output file '%s'", output);
         free(temp);
@@ -167,7 +161,7 @@ bool outfile_write_binary(const char *output, const void *data, size_t len) {
     }
 
     char *temp = outfile_temp_path(output);
-    FILE *f = fopen(temp, "wb");
+    FILE *f = fopen_utf8(temp, "wb");
     if (!f) {
         diag_error_c("IO003", NULL, 0, "cannot open output file '%s'", output);
         free(temp);
@@ -215,14 +209,20 @@ static FILE *win_tmpfile_in_dir(const char *dir) {
     if (!dir || !dir[0]) {
         return NULL;
     }
-    char path[MAX_PATH];
-    if (GetTempFileNameA(dir, "tat", 0, path) == 0) {
+    wchar_t *wdir = tatum_utf8_to_wide(dir);
+    if (!wdir) {
         return NULL;
     }
-    HANDLE h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+    wchar_t wpath[MAX_PATH];
+    if (GetTempFileNameW(wdir, L"tat", 0, wpath) == 0) {
+        free(wdir);
+        return NULL;
+    }
+    free(wdir);
+    HANDLE h = CreateFileW(wpath, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
                            FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
     if (h == INVALID_HANDLE_VALUE) {
-        DeleteFileA(path);
+        DeleteFileW(wpath);
         return NULL;
     }
     int fd = _open_osfhandle((intptr_t)h, _O_RDWR | _O_BINARY);
@@ -241,26 +241,34 @@ static FILE *win_tmpfile_in_dir(const char *dir) {
 
 FILE *tatum_tmpfile_near(const char *hint_path) {
 #ifdef _WIN32
-    char dir[MAX_PATH];
-    DWORD n = GetTempPathA((DWORD)sizeof dir, dir);
-    if (n > 0 && n < sizeof dir) {
-        FILE *f = win_tmpfile_in_dir(dir);
-        if (f) {
-            return f;
+    wchar_t wdir[MAX_PATH];
+    DWORD n = GetTempPathW((DWORD)(sizeof wdir / sizeof wdir[0]), wdir);
+    if (n > 0 && n < (DWORD)(sizeof wdir / sizeof wdir[0])) {
+        char *dir = tatum_wide_to_utf8(wdir);
+        if (dir) {
+            FILE *f = win_tmpfile_in_dir(dir);
+            free(dir);
+            if (f) {
+                return f;
+            }
         }
     }
     if (hint_path && hint_path[0]) {
         const char *slash = strrchr(hint_path, '/');
         const char *bslash = strrchr(hint_path, '\\');
         const char *sep = (!slash || (bslash && bslash > slash)) ? bslash : slash;
-        if (sep && (size_t)(sep - hint_path) < sizeof dir) {
+        if (sep) {
             size_t dlen = (size_t)(sep - hint_path);
             if (dlen > 0) {
-                memcpy(dir, hint_path, dlen);
-                dir[dlen] = '\0';
-                FILE *f = win_tmpfile_in_dir(dir);
-                if (f) {
-                    return f;
+                char *dir = (char *)malloc(dlen + 1);
+                if (dir) {
+                    memcpy(dir, hint_path, dlen);
+                    dir[dlen] = '\0';
+                    FILE *f = win_tmpfile_in_dir(dir);
+                    free(dir);
+                    if (f) {
+                        return f;
+                    }
                 }
             }
         }

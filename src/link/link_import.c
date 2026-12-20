@@ -183,7 +183,7 @@ static bool in_range_safe(size_t off, size_t len, size_t total) {
 }
 
 bool link_dll_load_file(const char *path, const char *name, LinkDll *out) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (!f) {
         diag_error_c("LK006", path, 0, "cannot open DLL");
         return false;

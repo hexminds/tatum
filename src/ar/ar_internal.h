@@ -11,6 +11,8 @@
  *
  * 诊断前缀 AR001–AR008。 */
 
+#include "compat.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

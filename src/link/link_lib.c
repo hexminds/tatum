@@ -364,7 +364,7 @@ bool link_lib_load_mem(const char *name, const uint8_t *data, size_t len, LinkLi
 }
 
 bool link_lib_load_file(const char *path, LinkLib *out) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (!f) {
         diag_error_c("LK029", path, 0, "cannot open library file");
         memset(out, 0, sizeof *out);

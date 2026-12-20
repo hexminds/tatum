@@ -449,7 +449,7 @@ static char *dir_of(const char *path) {
 }
 
 bool file_exists(const char *path) {
-    FILE *fp = fopen(path, "r");
+    FILE *fp = fopen_utf8(path, "r");
     if (!fp) {
         return false;
     }

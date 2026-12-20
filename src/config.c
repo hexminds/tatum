@@ -1,5 +1,6 @@
 #include "config.h"
 
+#include "compat.h"
 #include "diag_suppress.h" /* 抑制规格校验（ADR-0057）：与 CLI 共用同一套判据 */
 #include "jsonc.h"         /* 扁平 JSONC 扫描原语（TC-266，与 theme.c 共用） */
 
@@ -1031,7 +1032,7 @@ ConfigStatus config_load_file(const char *path, TatumConfig *cfg, ConfigError *e
         err->message[0] = '\0';
     }
 
-    FILE *fp = fopen(path, "rb");
+    FILE *fp = fopen_utf8(path, "rb");
     if (!fp) {
         if (errno == ENOENT) {
             return CONFIG_NOT_FOUND;

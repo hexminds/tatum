@@ -382,7 +382,7 @@ ThemeStatus theme_parse_text(const char *text, TatumTheme *t, ThemeError *err) {
 }
 
 ThemeStatus theme_load_file(const char *path, TatumTheme *t, ThemeError *err) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (!f) {
         if (err) {
             err->line = 0;

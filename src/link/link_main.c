@@ -35,7 +35,7 @@ static void strlist_free(StrList *l) {
 }
 
 static bool file_exists(const char *path) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (f) {
         fclose(f);
         return true;
@@ -76,7 +76,7 @@ static bool has_com_suffix(const char *path) {
 }
 
 static InputFmt sniff_format(const char *path) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (!f) {
         return FMT_COFF;
     }
@@ -102,7 +102,7 @@ static InputFmt sniff_format(const char *path) {
 }
 
 static bool is_elf_class_file(const char *path, unsigned bits) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (!f) {
         return false;
     }
@@ -114,7 +114,7 @@ static bool is_elf_class_file(const char *path, unsigned bits) {
 }
 
 static unsigned sniff_bits(const char *path) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (!f) {
         return 0;
     }
@@ -429,7 +429,7 @@ static bool parse_u64(const char *s, uint64_t *out) {
     return true;
 }
 
-int main(int argc, char **argv) {
+static int link_main_run(int argc, char **argv) {
     Diag d;
     diag_init(&d, NULL, NULL);
     Diag *prev = diag_bind(&d);
@@ -1085,5 +1085,13 @@ int main(int argc, char **argv) {
         rc = 1;
     }
     diag_unbind(prev);
+    return rc;
+}
+
+int main(int argc, char **argv) {
+    int n = 0;
+    char **av = tatum_argv_utf8(argc, argv, &n);
+    int rc = link_main_run(n, av);
+    tatum_argv_free(av);
     return rc;
 }

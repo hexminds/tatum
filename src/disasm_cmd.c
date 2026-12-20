@@ -12,6 +12,7 @@
 
 #include "disasm_cmd.h"
 
+#include "compat.h"
 #include "diag.h"
 #include "lang_disasm.h"
 
@@ -77,7 +78,7 @@ static int read_all(const char *path, unsigned char **out, size_t *out_n) {
     if (strcmp(path, "-") == 0) {
         fp = stdin;
     } else {
-        fp = fopen(path, "rb");
+        fp = fopen_utf8(path, "rb");
         close_it = true;
     }
     if (!fp) {

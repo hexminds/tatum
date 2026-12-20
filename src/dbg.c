@@ -1405,7 +1405,7 @@ static void cmd_go(Dbg *d, const char *args) {
 
 static void cmd_write(Dbg *d, const char *args) {
     const char *path = *args ? args : DBG_DEFAULT_FILE;
-    FILE *f = fopen(path, "wb");
+    FILE *f = fopen_utf8(path, "wb");
 
     if (!f) {
         diag_error_c("DB006", NULL, 0, "cannot open '%s' for writing", path);
@@ -1694,7 +1694,7 @@ static void cmd_loop(Dbg *d) {
  * （`TATUM_DEFAULT_MAX_ERRORS`）的规矩。 */
 static Diag g_diag;
 
-int main(int argc, char **argv) {
+static int dbg_main_run(int argc, char **argv) {
     bool want_help = false;
     bool want_version = false;
 
@@ -1824,4 +1824,12 @@ int main(int argc, char **argv) {
     sbuf_free(&d.body);
     sbuf_free(&d.image);
     return 0;
+}
+
+int main(int argc, char **argv) {
+    int n = 0;
+    char **av = tatum_argv_utf8(argc, argv, &n);
+    int rc = dbg_main_run(n, av);
+    tatum_argv_free(av);
+    return rc;
 }

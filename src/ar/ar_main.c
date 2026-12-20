@@ -56,7 +56,7 @@ static const char *base_name(const char *path) {
 }
 
 static bool read_file(const char *path, uint8_t **out, size_t *out_len) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (!f) {
         return false;
     }
@@ -82,7 +82,7 @@ static bool read_file(const char *path, uint8_t **out, size_t *out_len) {
 }
 
 static bool file_exists(const char *path) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = fopen_utf8(path, "rb");
     if (!f) {
         return false;
     }
@@ -94,7 +94,7 @@ static bool file_exists(const char *path) {
  * （ADR-0227 D5）。 */
 static bool write_file(const char *path, const uint8_t *data, size_t len) {
     char *tmp = outfile_temp_path(path);
-    FILE *f = fopen(tmp, "wb");
+    FILE *f = fopen_utf8(tmp, "wb");
     if (!f) {
         diag_error_c("AR003", path, 0, "cannot open archive for writing");
         free(tmp);
@@ -350,7 +350,7 @@ static bool cmd_extract(const char *archive, const StrList *wanted) {
             ok = false;
             break;
         }
-        FILE *f = fopen(e->name, "wb");
+        FILE *f = fopen_utf8(e->name, "wb");
         if (!f) {
             diag_error_c("AR007", e->name, 0, "cannot create extracted file");
             ok = false;
@@ -386,7 +386,7 @@ static void usage(void) {
            "  --version                 show version\n");
 }
 
-int main(int argc, char **argv) {
+static int ar_main_run(int argc, char **argv) {
     Diag d;
     diag_init(&d, NULL, NULL);
     Diag *prev = diag_bind(&d);
@@ -487,5 +487,13 @@ int main(int argc, char **argv) {
     int rc = usage_error ? 2 : (ok ? 0 : 1);
     strlist_free(&operands);
     diag_unbind(prev);
+    return rc;
+}
+
+int main(int argc, char **argv) {
+    int n = 0;
+    char **av = tatum_argv_utf8(argc, argv, &n);
+    int rc = ar_main_run(n, av);
+    tatum_argv_free(av);
     return rc;
 }

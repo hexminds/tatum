@@ -366,21 +366,7 @@ static bool cond_dir(PP *pp, const char *file, const TokVec *sub, bool negate) {
 
 /* 文件存在且是普通文件。不能只看 fopen：目录在 Windows 上打不开、在类 Unix
  * 上能打开，两种平台会给出不同答案（`%iffile "sub/"` 实测是 0）。 */
-static bool file_is_readable(const char *path) {
-#ifdef _WIN32
-    struct _stat64 st;
-    if (_stat64(path, &st) != 0) {
-        return false;
-    }
-    return (st.st_mode & _S_IFREG) != 0;
-#else
-    struct stat st;
-    if (stat(path, &st) != 0) {
-        return false;
-    }
-    return S_ISREG(st.st_mode);
-#endif
-}
+static bool file_is_readable(const char *path) { return tatum_stat_isreg(path); }
 
 /* `%iffile` / `%isfile()`：实参必须是引号字符串（手册 5.7.12：**不搜索**
  * include 路径，要搜就用 `%pathsearch()` 包一层）。多余记号告警 `PP089`

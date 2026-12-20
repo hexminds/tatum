@@ -219,7 +219,7 @@ static bool path_is_abs(const char *p) {
 }
 
 static bool probe_file(const char *path) {
-    FILE *fp = fopen(path, "rb");
+    FILE *fp = fopen_utf8(path, "rb");
     if (!fp) {
         return false;
     }
@@ -292,7 +292,7 @@ static bool resolve_include_path(const Exec *ex, const char *rel, SBuf *resolved
 }
 
 static bool read_file_all(const char *path, SBuf *out) {
-    FILE *fp = fopen(path, "rb");
+    FILE *fp = fopen_utf8(path, "rb");
     if (!fp) {
         return false;
     }
@@ -433,12 +433,7 @@ static bool exec_include(Exec *ex, const LangStmt *s, Scope *scope, Ctrl *ctrl) 
 /* Canonical path key: normalize separators, make absolute when the platform
  * canonicalizer is available, collapse '.'/'..', and ASCII-lowercase on Windows. */
 static void canonicalize_path(const char *path, SBuf *out) {
-    char *abs = NULL;
-#ifdef _WIN32
-    abs = _fullpath(NULL, path, 0);
-#else
-    abs = realpath(path, NULL);
-#endif
+    char *abs = tatum_fullpath_utf8(path);
     const char *src = abs ? abs : path;
     SBuf sl;
     sbuf_init(&sl);
