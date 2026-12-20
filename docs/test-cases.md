@@ -1817,7 +1817,7 @@ source_of_truth: false
 
 ### ar_e2e
 
-- **测试目的**：tatum-ar 归档端到端（TC-321 / ADR-0226，TC-322 / ADR-0227，TC-374 / ADR-0238）：用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l 拉取，断言与直接传多个 .obj 的链接产物逐字节相同；另覆盖 tatum -f win64 生成 COFF64 对象打入 .lib 并由 tatum-link -l 拉取运行（Windows 宿主），以及 OMF 与 COFF 混放报 AR008 且不改写原归档；核对两个链接成员的符号与成员偏移、t 的成员清单、x 的还原字节、// 长名表、16/32 位成员混放与两次归档逐字节一致；增量段验证分批 r 合并、同名成员原位替换、d 删除、删空归档（140 字节）与失败不改写归档；负例覆盖 AR001（用法，退出码 2）、AR002、AR003、AR004、AR005、AR006、AR008；ELF64 段（ADR-0248）验证 tatum -f elf64 对象打包为 GNU/SVR4 归档、单 `/` 符号索引、t/x/d、可复现性、tatum-link -L -l 按需拉取与直接链接逐字节相同、缺符号 LK005、成员损坏 LK030 与 ELF/OMF 混放 AR008
+- **测试目的**：tatum-ar 归档端到端（TC-321 / ADR-0226，TC-322 / ADR-0227，TC-374 / ADR-0238，ADR-0254）：用 tatum -f omf 汇编 16/32 位夹具，tatum-ar r 打包后由 tatum-link -l 拉取，断言与直接传多个 .obj 的链接产物逐字节相同；另覆盖 tatum -f win64 生成 COFF64 对象打入 .lib 并由 tatum-link -l 拉取运行（Windows 宿主），以及 OMF 与 COFF 混放报 AR008 且不改写原归档；核对两个链接成员的符号与成员偏移、t 的成员清单、x 的还原字节、// 长名表、16/32 位成员混放与两次归档逐字节一致；增量段验证分批 r 合并、同名成员原位替换、d 删除、删空归档（140 字节）与失败不改写归档；q/s 段（ADR-0254）验证 q 追加与同名/命令行内重名报 AR005、s 篡改索引后重建为规范字节、s 保持空 Microsoft/GNU 归档布局；负例覆盖 AR001（用法，退出码 2）、AR002、AR003、AR004、AR005、AR006、AR008；ELF64 段（ADR-0248）验证 tatum -f elf64 对象打包为 GNU/SVR4 归档、单 `/` 符号索引、t/x/d、可复现性、tatum-link -L -l 按需拉取与直接链接逐字节相同、缺符号 LK005、成员损坏 LK030 与 ELF/OMF 混放 AR008
 - **测试条件**：tests/link/ar_e2e.py --tatum <构建目录>/tatum --link <构建目录>/tatum-link --ar <构建目录>/tatum-ar；所有宿主做结构与字节比较，不设运行断言
 - **可能出现的测试结果**：通过：退出码 0，归档结构、t/x、长名、可复现性、合并/替换/删除与链接结果均相符；失败：字典偏移、符号顺序、成员名、成员顺序、链接回填或诊断码与期望不符
 

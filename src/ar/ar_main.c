@@ -14,9 +14,11 @@
 #define TATUM_VERSION "0.1.0"
 #endif
 
-/* ar_main.c: tatum-ar 的子命令与退出码（ADR-0226 D2 / ADR-0227 D2）。
+/* ar_main.c: tatum-ar 的子命令与退出码（ADR-0226 D2 / ADR-0227 D2 / ADR-0254 D2）。
  *
  *   r <archive> <object>...   归档不存在则创建；存在则合并（同名原位替换）
+ *   q <archive> <object>...   追加成员；同名直接报错、绝不覆盖
+ *   s <archive>               重扫成员符号并重建符号索引（ranlib）
  *   d <archive> <member>...   删除指定成员
  *   t <archive>               列出成员名
  *   x <archive> [member...]   提取成员到当前目录
@@ -215,8 +217,9 @@ static size_t member_index(const ArMember *members, size_t n, const char *name) 
 }
 
 /* `r`：归档不存在则创建，存在则合并；同名成员原位替换，新成员追加到
- * 末尾（ADR-0227 D3）。 */
-static bool cmd_create(const char *archive, const StrList *inputs) {
+ * 末尾（ADR-0227 D3）。
+ * `q`：同上，但同名成员直接报 AR005、绝不覆盖（ADR-0254 D3）。 */
+static bool cmd_merge(const char *archive, const StrList *inputs, bool replace) {
     ArMember *members = NULL;
     size_t n = 0, cap = 0;
     ArKind kind = AR_KIND_NONE;
@@ -243,6 +246,13 @@ static bool cmd_create(const char *archive, const StrList *inputs) {
         }
         size_t hit = member_index(members, n, m.name);
         if (hit < n) {
+            if (!replace) {
+                diag_error_c("AR005", "tatum-ar", 0,
+                             "archive already has member '%s' (use r to replace)", m.name);
+                ar_member_free(&m);
+                ok = false;
+                break;
+            }
             ar_member_free(&members[hit]);
             members[hit] = m;
         } else {
@@ -250,6 +260,27 @@ static bool cmd_create(const char *archive, const StrList *inputs) {
             members[n++] = m;
         }
     }
+
+    uint8_t *out = NULL;
+    size_t out_len = 0;
+    if (ok) {
+        ok = ar_lib_build(members, n, kind, &out, &out_len);
+    }
+    if (ok) {
+        ok = write_file(archive, out, out_len);
+    }
+    free(out);
+    members_free(members, n);
+    return ok;
+}
+
+/* `s`：重扫成员符号并重建符号索引，原子写回（等价 ranlib；ADR-0254 D4）。
+ * 不增删成员，归档必须已存在（AR004）。 */
+static bool cmd_reindex(const char *archive) {
+    ArMember *members = NULL;
+    size_t n = 0, cap = 0;
+    ArKind kind = AR_KIND_NONE;
+    bool ok = load_archive(archive, true, &members, &n, &cap, &kind);
 
     uint8_t *out = NULL;
     size_t out_len = 0;
@@ -379,6 +410,8 @@ static bool cmd_extract(const char *archive, const StrList *wanted) {
 
 static void usage(void) {
     printf("Usage: tatum-ar r <archive> <object>...\n"
+           "       tatum-ar q <archive> <object>...\n"
+           "       tatum-ar s <archive>\n"
            "       tatum-ar d <archive> <member>...\n"
            "       tatum-ar t <archive>\n"
            "       tatum-ar x <archive> [member...]\n"
@@ -449,8 +482,27 @@ static int ar_main_run(int argc, char **argv) {
                 for (size_t i = 2; i < operands.n; i++) {
                     strlist_add(&inputs, operands.items[i]);
                 }
-                ok = cmd_create(archive, &inputs);
+                ok = cmd_merge(archive, &inputs, true);
                 strlist_free(&inputs);
+            }
+        } else if (strcmp(cmd, "q") == 0) {
+            if (operands.n < 3) {
+                diag_error_c("AR001", "tatum-ar", 0, "q requires at least one object file");
+                usage_error = true;
+            } else {
+                StrList inputs = {0};
+                for (size_t i = 2; i < operands.n; i++) {
+                    strlist_add(&inputs, operands.items[i]);
+                }
+                ok = cmd_merge(archive, &inputs, false);
+                strlist_free(&inputs);
+            }
+        } else if (strcmp(cmd, "s") == 0) {
+            if (operands.n != 2) {
+                diag_error_c("AR001", "tatum-ar", 0, "s takes exactly one archive");
+                usage_error = true;
+            } else {
+                ok = cmd_reindex(archive);
             }
         } else if (strcmp(cmd, "d") == 0) {
             if (operands.n < 3) {

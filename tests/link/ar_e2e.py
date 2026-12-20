@@ -110,6 +110,21 @@ def parse_second_linker(body):
     return nmemb, offs, nsym, idx, [n.decode("ascii") for n in names[:-1]]
 
 
+def special_offsets(data):
+    """返回 [(名字, 数据偏移, 长度)]，仅限 '/' 与 '//' 链接成员。"""
+    out = []
+    pos = 8
+    while pos < len(data):
+        h = data[pos:pos + 60]
+        assert h[58:60] == b"`\n", "成员头结束符不符"
+        name = _name(h[:16])
+        size = int(h[48:58].decode("ascii").strip())
+        if name in ("/", "//"):
+            out.append((name, pos + 60, size))
+        pos += 60 + size + (size & 1)
+    return out
+
+
 def build_simple_archive(members):
     """手拼 Microsoft Library：两个空链接成员 + 普通成员（成员体任意）。"""
     out = bytearray(b"!<arch>\n")
@@ -489,6 +504,107 @@ def main():
             expect_error(ar(args.ar, ["r", tmp / "libuser_again.a", app_obj]),
                          "AR008")
             assert (tmp / "libuser_again.a").read_bytes() == before_e
+
+            # q/s（ADR-0254）：q 追加、同名报错；s 重建符号索引。
+            q_lib = tmp / "q.lib"
+            p = ar(args.ar, ["q", q_lib, inc_main_obj, inc_extra_obj])
+            assert p.returncode == 0, "q 归档失败：\n%s" % p.stderr
+            r_lib = tmp / "r_same.lib"
+            p = ar(args.ar, ["r", r_lib, inc_main_obj, inc_extra_obj])
+            assert p.returncode == 0, "r 归档失败：\n%s" % p.stderr
+            assert q_lib.read_bytes() == r_lib.read_bytes(), \
+                "q 与 r 对同批无重名输入应逐字节相同"
+
+            # q 分批追加不同名成员：追加到末尾、不覆盖。
+            q2 = tmp / "q2.lib"
+            p = ar(args.ar, ["q", q2, inc_main_obj])
+            assert p.returncode == 0, "q 首次归档失败：\n%s" % p.stderr
+            p = ar(args.ar, ["q", q2, inc_extra_obj])
+            assert p.returncode == 0, "q 追加失败：\n%s" % p.stderr
+            _, q2_members = parse_archive(q2.read_bytes())
+            assert [m[0] for m in q2_members] == ["inc_main.obj", "inc_extra.obj"], \
+                "q 追加后的成员顺序不符"
+
+            # q 与既有成员同名：AR005 且不改写归档。
+            q_before = q2.read_bytes()
+            expect_error(ar(args.ar, ["q", q2, inc_main_obj]), "AR005")
+            assert q2.read_bytes() == q_before, "q 同名失败不应改写归档"
+
+            # q 命令行内重名 basename：AR005（与 r 一致）。
+            qd1 = tmp / "qd1"
+            qd2 = tmp / "qd2"
+            qd1.mkdir()
+            qd2.mkdir()
+            (qd1 / "same.obj").write_bytes(inc_main_obj.read_bytes())
+            (qd2 / "same.obj").write_bytes(inc_extra_obj.read_bytes())
+            expect_error(ar(args.ar, ["q", tmp / "qdup.lib",
+                                      qd1 / "same.obj", qd2 / "same.obj"]),
+                         "AR005")
+
+            # s：篡改符号索引后重建为规范字节（等于重新 r 打包）。
+            s_lib = tmp / "s.lib"
+            p = ar(args.ar, ["r", s_lib, inc_main_obj, inc_extra_obj])
+            assert p.returncode == 0, "s 归档准备失败：\n%s" % p.stderr
+            canonical = s_lib.read_bytes()
+            s_offs = special_offsets(canonical)
+            assert s_offs and s_offs[0][0] == "/", "应存在 '/' 链接成员"
+            tampered = bytearray(canonical)
+            soff, sln = s_offs[0][1], s_offs[0][2]
+            tampered[soff:soff + sln] = b"\x00" * sln
+            s_repair = tmp / "s_repair.lib"
+            s_repair.write_bytes(bytes(tampered))
+            p = ar(args.ar, ["s", s_repair])
+            assert p.returncode == 0, "s 重建失败：\n%s" % p.stderr
+            assert s_repair.read_bytes() == canonical, \
+                "s 重建后应与规范字节一致"
+
+            # s：GNU 归档篡改索引后重建为规范字节。
+            gs_lib = tmp / "gs.a"
+            p = ar(args.ar, ["r", gs_lib, e_liba_obj])
+            assert p.returncode == 0, p.stderr
+            g_canonical = gs_lib.read_bytes()
+            g_offs = special_offsets(g_canonical)
+            assert g_offs and g_offs[0][0] == "/", "GNU 应存在 '/' 索引成员"
+            gtampered = bytearray(g_canonical)
+            goff, gln = g_offs[0][1], g_offs[0][2]
+            gtampered[goff:goff + gln] = b"\x00" * gln
+            g_repair = tmp / "gs_repair.a"
+            g_repair.write_bytes(bytes(gtampered))
+            p = ar(args.ar, ["s", g_repair])
+            assert p.returncode == 0, "GNU s 重建失败：\n%s" % p.stderr
+            assert g_repair.read_bytes() == g_canonical, \
+                "GNU s 重建后应与规范字节一致"
+
+            # s 保持空归档布局：Microsoft 双链接成员、GNU 单 '/' 索引。
+            ms_empty = tmp / "ms_empty.lib"
+            p = ar(args.ar, ["r", ms_empty, inc_main_obj])
+            assert p.returncode == 0, p.stderr
+            p = ar(args.ar, ["d", ms_empty, "inc_main.obj"])
+            assert p.returncode == 0, p.stderr
+            ms_empty_before = ms_empty.read_bytes()
+            assert len(ms_empty_before) == 140, "空 Microsoft 归档应为 140 字节"
+            p = ar(args.ar, ["s", ms_empty])
+            assert p.returncode == 0, "空 MS 归档 s 失败：\n%s" % p.stderr
+            assert ms_empty.read_bytes() == ms_empty_before, \
+                "s 应保持空 Microsoft 归档布局不变"
+
+            gnu_empty = tmp / "gnu_empty.a"
+            p = ar(args.ar, ["r", gnu_empty, e_liba_obj])
+            assert p.returncode == 0, p.stderr
+            p = ar(args.ar, ["d", gnu_empty, "e_liba.o"])
+            assert p.returncode == 0, p.stderr
+            gspecials, gmembers = parse_archive(gnu_empty.read_bytes())
+            assert len(gspecials) == 1 and gmembers == [], "空 GNU 归档应只有单 '/' 索引"
+            gnu_empty_before = gnu_empty.read_bytes()
+            p = ar(args.ar, ["s", gnu_empty])
+            assert p.returncode == 0, "空 GNU 归档 s 失败：\n%s" % p.stderr
+            assert gnu_empty.read_bytes() == gnu_empty_before, \
+                "s 应保持空 GNU 归档布局不变"
+
+            # q/s 负例：q 无对象 → AR001/2；s 无归档 → AR001/2；s 归档缺失 → AR004/1。
+            expect_error(ar(args.ar, ["q", tmp / "noarg.lib"]), "AR001", rc=2)
+            expect_error(ar(args.ar, ["s"]), "AR001", rc=2)
+            expect_error(ar(args.ar, ["s", tmp / "nosuch_s.lib"]), "AR004")
 
             # 负例：用法（2）与运行期（1）分开。
             expect_error(ar(args.ar, []), "AR001", rc=2)

@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.223
+version: 1.224
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-20
@@ -300,6 +300,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0251](0251-runtime-introspection-metadata.md) | Opt-in runtime introspection metadata sections (L2) | Accepted | — |
 | [ADR-0252](0252-utf8-cross-platform-support.md) | UTF-8 end-to-end cross-platform support: paths, command line, and console (L2) | Accepted | — |
 | [ADR-0253](0253-lang-doc-comments.md) | Add Javadoc-style documentation comments to the lang frontend (L2) | Accepted | — |
+| [ADR-0254](0254-ar-quick-append-and-reindex.md) | 	atum-ar quick append (q) and symbol-index rebuild (s) (L2) | Accepted | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules
