@@ -747,6 +747,24 @@ source_of_truth: false
 - **测试条件**：输入 tests/golden/cases/lang_dump_tokens.tasm；参数 --frontend=lang --dump-tokens；驱动 run_case；期望 tests/golden/expected/lang_dump_tokens.dump
 - **可能出现的测试结果**：通过：退出码 0 且转储输出与期望逐行一致；失败：记号种类、原文转义或行列位置与实现不符（多为词法行为回归或转储格式漂移）
 
+### golden_lang_doc_json
+
+- **测试目的**：验证 --emit-doc json 把 lang 文档注释渲染为稳定 JSON：常量、变量、#expr 形参类别与返回类型、#macro 副作用标签、标签的源位置均来自 AST
+- **测试条件**：输入 tests/golden/cases/lang_doc.tasm 参数 --frontend=lang --emit-doc json 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.json
+- **可能出现的测试结果**：通过 退出码 0 且标准输出逐字节一致 失败 说明文档模型或 JSON 渲染漂移
+
+### golden_lang_doc_markdown
+
+- **测试目的**：验证 --emit-doc markdown 把同一文档模型渲染为 API Markdown 包括参数列表 返回类型与标签段
+- **测试条件**：输入 tests/golden/cases/lang_doc.tasm 参数 --frontend=lang --emit-doc markdown 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.markdown
+- **可能出现的测试结果**：通过 退出码 0 且标准输出逐字节一致 失败 说明 Markdown 渲染格式漂移
+
+### golden_lang_doc_html
+
+- **测试目的**：验证 --emit-doc html 输出自包含单页 HTML 每条目带锚点 参数列表与源位置
+- **测试条件**：输入 tests/golden/cases/lang_doc.tasm 参数 --frontend=lang --emit-doc html 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.html
+- **可能出现的测试结果**：通过 退出码 0 且标准输出逐字节一致 失败 说明 HTML 转义或版式漂移
+
 ### golden_disasm_unknown_bytes
 
 - **测试目的**：验证反汇编的未识别字节会开口（ADR-0058 D2/D4）：四类原因各一个 DS 码，默认开、按类只报首条、运行末尾一行汇总，同时 stdout 与改动前逐字节相同
@@ -1415,6 +1433,24 @@ source_of_truth: false
 - **测试条件**：输入 <golden>/fail_cases/fail_rep_too_large.tasm（%rep 0x7fffffffffffffff 内含 nop），附加参数 --max-rep=10；由 run_fail.cmake 驱动，未设置 EXPECT_RC，仅要求退出码非零
 - **可能出现的测试结果**：通过：退出码非零且 stderr 匹配 exceeds limit；失败：退出码为 0 表示迭代上限未生效，消息不匹配表示限额检查或诊断文案变化
 
+### golden_lang_doc_bad_format
+
+- **测试目的**：验证 --emit-doc 的取值只接受 html markdown json 其他值按 CL001 用法错误拒绝
+- **测试条件**：输入 tests/golden/cases/lang_doc.tasm 参数 --frontend=lang --emit-doc bogus 驱动 run_fail EXPECT_RC=2
+- **可能出现的测试结果**：通过 退出码 2 且 stderr 含 invalid doc format 失败 说明格式枚举未校验
+
+### golden_lang_doc_wrong_frontend
+
+- **测试目的**：验证 --emit-doc 仅允许 lang 前端 显式 --frontend=asm 时按 CL007 用法错误拒绝
+- **测试条件**：输入 tests/golden/cases/lang_doc.tasm 参数 --frontend=asm --emit-doc html 驱动 run_fail EXPECT_RC=2
+- **可能出现的测试结果**：通过 退出码 2 且 stderr 含 requires --frontend=lang 失败 说明前端约束缺失
+
+### golden_lang_doc_conflict
+
+- **测试目的**：验证 --emit-doc 与 --dump-tokens 互斥 按 CL006 用法错误拒绝
+- **测试条件**：输入 tests/golden/cases/lang_doc.tasm 参数 --frontend=lang --emit-doc html --dump-tokens 驱动 run_fail EXPECT_RC=2
+- **可能出现的测试结果**：通过 退出码 2 且 stderr 含 mutually exclusive 失败 说明互斥校验缺失
+
 ### golden_lang_multi_lex
 
 - **测试目的**：验证词法层多错误恢复（ADR-0039 D2）：两处未结束字符串与一处非法字符各报一条、共三条，而不是在第一条处终止；恢复过程中不产生次生诊断
@@ -1632,6 +1668,12 @@ source_of_truth: false
 - **测试目的**：由 NASM 测试套件（BSD-2-Clause）改写的宏/预处理器用例：%imacro、%macro 参数范围/默认值/%0、空实参与 %rotate、%ifmacro/%ifnmacro、%if/%elif/%ifidn、%iftoken/%ifempty、%ifenv、%+ 拼接、%rep/%exitrep、%xdefine 时机、嵌套 %include；以 CTest 标签 macro 独立分类
 - **测试条件**：tests/unit/nasm_macros/test_nasm_macros.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行（可用 ctest -L macro 单独筛选）
 - **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印具体条件与行号，表示与 NASM 行为对齐的宏语义回归
+
+### test_lang_doc
+
+- **测试目的**：验证 lang 文档注释的 span 捕获 行注释与块注释 记号流不变 文档模型挂载与渲染 以及 DC001 DC002 DC003 校验
+- **测试条件**：可执行 test_lang_doc 由 tests/unit/CMakeLists.txt 注册 直接调用 lang_lex lang_parse 与 lang_doc_*
+- **可能出现的测试结果**：通过 全部 CHECK 通过 失败 说明词法侧通道改变了记号流或文档模型未与 AST 对齐
 
 ### test_link_coff
 

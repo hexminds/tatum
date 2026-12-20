@@ -12,6 +12,7 @@ add_library(tatum_core STATIC
     lexer.c
     lang_pool.c
     lang_lexer.c
+    lang_doc.c
     lang_ast.c
     lang_parser.c
     lang_ir.c

@@ -1,0 +1,37 @@
+/**
+ * @brief Maximum buffer size.
+ * @type int64
+ */
+#const MAX = 64
+
+/**
+ * @brief Current cursor value.
+ * @type int64
+ */
+#var cursor = 0
+
+/**
+ * @brief Align a value up to a power-of-two boundary.
+ * @param value: value  base value
+ * @param align: value  power-of-two alignment
+ * @return int64 aligned value
+ * @note Caller must pass a power of two.
+ */
+#expr align_up(value: value, align: value) = (value + align - 1) & ~(align - 1)
+
+/**
+ * @brief Emit a 32-bit mov.
+ * @param dst: reg  destination register
+ * @param imm: imm  immediate operand
+ * @emits mov r/m32, imm32
+ */
+#macro emit_mov(dst: reg, imm: imm) {
+    mov dst, imm
+}
+
+/**
+ * @brief Entry point.
+ * @type address
+ */
+start:
+    db 1

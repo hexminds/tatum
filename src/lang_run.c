@@ -4,6 +4,7 @@
 #include "diag.h"
 #include "dwarf.h"
 #include "lang_asm.h"
+#include "lang_doc.h"
 #include "lang_exec.h"
 #include "lang_lexer.h"
 #include "lang_obj.h"
@@ -190,6 +191,14 @@ static bool lang_run_bad_opts(const char *name, const char *input_name, const ch
                      "--dump-tokens");
         return true;
     }
+    if (opt && opt->emit_doc >= 0 &&
+        (opt->emit_asm || opt->dump_tokens || opt->list_file || opt->emit_dependencies)) {
+        lang_trace_clear();
+        diag_error_c("CL006", NULL, 0,
+                     "--emit-doc cannot be combined with --emit-asm, "
+                     "--dump-tokens, --list or --dependencies");
+        return true;
+    }
     return false;
 }
 
@@ -238,6 +247,13 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
     lopt.masm = (opt && opt->syntax == TATUM_SYNTAX_MASM);
     lopt.asm86 = (opt && (opt->syntax == TATUM_SYNTAX_ASM86 || lopt.masm));
 
+    /* ADR-0253 D2: documentation spans are collected only in doc mode. */
+    LangDocVec docs;
+    lang_docvec_init(&docs);
+    if (opt && opt->emit_doc >= 0) {
+        lopt.docs = &docs;
+    }
+
     /* 早表只活到正式 lex 结束（ADR-0097 D2）：试扫用的记号数组随即释放，
      * 表里的文件/链字符串仍借用 pool，因此 pool 留到最后释放。 */
     LangSrcMap early = {0};
@@ -263,12 +279,14 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
         sbuf_free(&d);
         lang_trace_clear();
         lang_tokvec_free(&toks);
+        lang_docvec_free(&docs);
         lang_pool_free(pool);
         return (ok && wok) ? 0 : 1;
     }
     if (!ok) {
         lang_trace_clear();
         lang_tokvec_free(&toks);
+        lang_docvec_free(&docs);
         lang_pool_free(pool);
         return 1;
     }
@@ -288,8 +306,33 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
         lang_trace_clear();         /* ADR-0098：附注钩子也要清 */
         lang_module_free(&mod);
         lang_ir_free(&ir);
+        lang_docvec_free(&docs);
         lang_pool_free(pool);
         return 1;
+    }
+
+    if (opt && opt->emit_doc >= 0) {
+        LangDocModel model;
+        SBuf rendered;
+        bool built = lang_doc_build(name, &docs, &mod, pool, &model);
+        sbuf_init(&rendered);
+        if (opt->emit_doc == TATUM_DOC_JSON) {
+            lang_doc_render_json(&model, &rendered);
+        } else if (opt->emit_doc == TATUM_DOC_MARKDOWN) {
+            lang_doc_render_markdown(&model, &rendered);
+        } else {
+            lang_doc_render_html(&model, &rendered);
+        }
+        bool wok = outfile_write_text(output, rendered.data ? rendered.data : "", rendered.len);
+        sbuf_free(&rendered);
+        lang_doc_model_free(&model);
+        diag_set_remap(NULL, NULL);
+        lang_trace_clear();
+        lang_docvec_free(&docs);
+        lang_module_free(&mod);
+        lang_ir_free(&ir);
+        lang_pool_free(pool);
+        return (built && wok) ? 0 : 1;
     }
 
     ok = lang_exec(name, &mod, opt, pool, &ir);
@@ -470,6 +513,7 @@ int lang_run_text(const char *input_name, const char *text, const char *output,
     lang_trace_clear();
     lang_ir_free(&ir);
     lang_module_free(&mod);
+    lang_docvec_free(&docs);
     lang_pool_free(pool); /* 最后一个借用者释放后才回收文本 */
     return ok ? 0 : 1;
 }

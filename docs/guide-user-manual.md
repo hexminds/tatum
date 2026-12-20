@@ -1,7 +1,7 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.49
+version: 0.50
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-18
@@ -184,6 +184,7 @@ for the code table.
 | `-l, --list <file>` | Write a listing; `-` is standard output | Not written |
 | `--emit-asm` | Dump normalized statement IR text only, no binary | Off |
 | `--dump-tokens` | Dump the lexical token stream only | Off |
+| `--emit-doc <html\|markdown\|json>` | Lang frontend: scan doc comments and write an API reference instead of assembling (ADR-0253) | Off |
 | `-M, --dependencies` | Output Make dependency rules instead of the artifact | Off |
 | `--line-markers` | Prefix output lines with `%line` markers (preproc) | Off |
 | `--color <auto\|always\|never>` | Coloring mode for diagnostics and `--disasm` lines; data output is never colored (ADR-0103) | `auto` (by stream; pipes are always plain text) |
@@ -432,6 +433,12 @@ db 1   /* block comment */ , 2
 ```
 
 Output: `01 02 03`. Newlines inside block comments **do not** end a statement.
+
+The lang frontend also recognises documentation comments `/** ... */` and `///` (ADR-0253). They
+still produce no tokens or bytes, but `tatum --emit-doc html file.tasm` collects them into an API
+page with parameter names/classes and `#expr` result types. Run
+`tatum --emit-doc json file.tasm` for the machine-readable model; `-o` writes to a file instead of
+standard output. The preproc frontend keeps its own configurable comment rules and is unaffected.
 
 ## 3.3 Line continuation
 

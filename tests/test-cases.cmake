@@ -2083,6 +2083,55 @@ tatum_case_descr(
     RESULTS "通过：退出码 0 且转储输出与期望逐行一致；失败：记号种类、原文转义或行列位置与实现不符（多为词法行为回归或转储格式漂移）")
 
 tatum_case_descr(
+    NAME golden_lang_doc_bad_format
+    GROUP "错误用例"
+    PURPOSE "验证 --emit-doc 的取值只接受 html markdown json 其他值按 CL001 用法错误拒绝"
+    CONDITIONS "输入 tests/golden/cases/lang_doc.tasm 参数 --frontend=lang --emit-doc bogus 驱动 run_fail EXPECT_RC=2"
+    RESULTS "通过 退出码 2 且 stderr 含 invalid doc format 失败 说明格式枚举未校验")
+
+tatum_case_descr(
+    NAME golden_lang_doc_wrong_frontend
+    GROUP "错误用例"
+    PURPOSE "验证 --emit-doc 仅允许 lang 前端 显式 --frontend=asm 时按 CL007 用法错误拒绝"
+    CONDITIONS "输入 tests/golden/cases/lang_doc.tasm 参数 --frontend=asm --emit-doc html 驱动 run_fail EXPECT_RC=2"
+    RESULTS "通过 退出码 2 且 stderr 含 requires --frontend=lang 失败 说明前端约束缺失")
+
+tatum_case_descr(
+    NAME golden_lang_doc_conflict
+    GROUP "错误用例"
+    PURPOSE "验证 --emit-doc 与 --dump-tokens 互斥 按 CL006 用法错误拒绝"
+    CONDITIONS "输入 tests/golden/cases/lang_doc.tasm 参数 --frontend=lang --emit-doc html --dump-tokens 驱动 run_fail EXPECT_RC=2"
+    RESULTS "通过 退出码 2 且 stderr 含 mutually exclusive 失败 说明互斥校验缺失")
+
+tatum_case_descr(
+    NAME golden_lang_doc_json
+    GROUP "正常用例"
+    PURPOSE "验证 --emit-doc json 把 lang 文档注释渲染为稳定 JSON：常量、变量、#expr 形参类别与返回类型、#macro 副作用标签、标签的源位置均来自 AST"
+    CONDITIONS "输入 tests/golden/cases/lang_doc.tasm 参数 --frontend=lang --emit-doc json 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.json"
+    RESULTS "通过 退出码 0 且标准输出逐字节一致 失败 说明文档模型或 JSON 渲染漂移")
+
+tatum_case_descr(
+    NAME golden_lang_doc_markdown
+    GROUP "正常用例"
+    PURPOSE "验证 --emit-doc markdown 把同一文档模型渲染为 API Markdown 包括参数列表 返回类型与标签段"
+    CONDITIONS "输入 tests/golden/cases/lang_doc.tasm 参数 --frontend=lang --emit-doc markdown 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.markdown"
+    RESULTS "通过 退出码 0 且标准输出逐字节一致 失败 说明 Markdown 渲染格式漂移")
+
+tatum_case_descr(
+    NAME golden_lang_doc_html
+    GROUP "正常用例"
+    PURPOSE "验证 --emit-doc html 输出自包含单页 HTML 每条目带锚点 参数列表与源位置"
+    CONDITIONS "输入 tests/golden/cases/lang_doc.tasm 参数 --frontend=lang --emit-doc html 驱动 run_case 的 CAPTURE_STDOUT 模式 期望 tests/golden/expected/lang_doc.html"
+    RESULTS "通过 退出码 0 且标准输出逐字节一致 失败 说明 HTML 转义或版式漂移")
+
+tatum_case_descr(
+    NAME test_lang_doc
+    GROUP "单元测试"
+    PURPOSE "验证 lang 文档注释的 span 捕获 行注释与块注释 记号流不变 文档模型挂载与渲染 以及 DC001 DC002 DC003 校验"
+    CONDITIONS "可执行 test_lang_doc 由 tests/unit/CMakeLists.txt 注册 直接调用 lang_lex lang_parse 与 lang_doc_*"
+    RESULTS "通过 全部 CHECK 通过 失败 说明词法侧通道改变了记号流或文档模型未与 AST 对齐")
+
+tatum_case_descr(
     NAME golden_lang_multi_lex
     GROUP "错误用例"
     PURPOSE "验证词法层多错误恢复（ADR-0039 D2）：两处未结束字符串与一处非法字符各报一条、共三条，而不是在第一条处终止；恢复过程中不产生次生诊断"

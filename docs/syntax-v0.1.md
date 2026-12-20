@@ -1,7 +1,7 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.117
+version: 1.118
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -41,6 +41,7 @@ source_of_truth: true
 - Comments:
   - `//` line comment, running to end of line;
   - `/* ... */` block comment, non-nesting and may span lines.
+- Documentation comments (ADR-0253, lang frontend only): `/** ... */` block and `///` line forms are discarded from the token stream like ordinary comments, but their spans are recorded in a side channel for `--emit-doc`. They do not affect statement boundaries, diagnostics or emitted bytes.
 - Comments count as whitespace for lexing: newlines inside a block comment do not end a statement.
 - The lexer uses a single depth counter d to decide whether a newline ends a statement: `(` and `[` unconditionally increment d; `)` and `]` decrement d only when d > 0 (d never goes negative and this is not an error; the closing bracket still produces a token). Both bracket kinds **share one** counter, so `(]` cancels out.
 - A newline produces a statement-boundary token only when d == 0; `{}` does not participate in the count, so a newline inside a block still ends a statement.
@@ -282,6 +283,17 @@ The lexer (`src/lang_lexer.c`) is equivalent to the following **single-counter d
 - `#assert (cond, "message")` is a zero-byte meta-statement (ADR-0250 D3). It may appear at top level, inside blocks, inside macro bodies (one assertion per expansion, at the call-site position) and in `#import` declaration files. Expansion substitutes `#const`/`#var`/parameter bindings into `cond`; the residual expression is evaluated once after the second pass, when final symbol values and section names exist. `$` and `$$` inside `cond` use the position recorded for the assertion in pass 1. A false condition reports `EX071` with the assertion position and the message; the message must be a double-quoted string (`PA024` otherwise). Because assertions run after layout and emit no bytes, they cannot change instruction sizes and cannot oscillate.
 
 ## 4. Definitions
+
+### 4.0 Documentation comments
+
+Documentation comments bind to the next top-level documentable declaration (`#const`, `#var`,
+`#expr`, `#macro`, ordinary label) or to an explicit `@target <name>`. Recognised tags are
+`@brief`, `@param <name>[: <class>] <desc>`, `@return <type> <desc>`, `@type <type> <desc>`,
+`@clobber`, `@writes`, `@emits`, `@note`, `@see`, `@deprecated` and `@target`. `<class>` is one of
+the parameter categories in §4.4; `#expr` result types are `int64`, `bool` or `address` and are
+documentation refinements, not a type system. `@param` names/classes are checked against the
+declaration (`DC002`), `@return` on a non-`#expr` reports `DC003`, and an unbound comment reports
+`DC001`. These are warnings; `--emit-doc` renders the collected model as HTML, Markdown or JSON.
 
 ### 4.1 `#const`
 

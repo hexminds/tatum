@@ -17,10 +17,49 @@ typedef struct {
     bool masm;              /* 按 MASM 方言扫描（ADR-0217） */
     bool quiet;             /* 静默试扫：不报 LX…（ADR-0097 D1） */
     const char *file;
-    LangPool *pool; /* 记号文本驻留于此（ADR-0037） */
+    LangPool *pool;   /* 记号文本驻留于此（ADR-0037） */
+    LangDocVec *docs; /* ADR-0253 D2：文档注释侧通道，可为 NULL */
 } Lexer;
 
 /* ---------------- 记号向量 ---------------- */
+
+void lang_docvec_init(LangDocVec *docs) {
+    docs->v = NULL;
+    docs->n = 0;
+    docs->cap = 0;
+}
+
+void lang_docvec_free(LangDocVec *docs) {
+    /* text 借用驻留池，这里只释放数组 */
+    free(docs->v);
+    docs->v = NULL;
+    docs->n = 0;
+    docs->cap = 0;
+}
+
+static void push_doc(Lexer *lx, int line, int col, int end_line, int end_col, int is_block,
+                     const char *s, size_t n) {
+    LangDoc d;
+    if (!lx->docs) {
+        return;
+    }
+    d.line = line;
+    d.col = col;
+    d.end_line = end_line;
+    d.end_col = end_col;
+    d.is_block = is_block;
+    d.text = lang_pool_intern(lx->pool, s, n);
+    if (lx->docs->n == lx->docs->cap) {
+        size_t ncap = lx->docs->cap ? lx->docs->cap * 2 : 8;
+        LangDoc *nv = (LangDoc *)realloc(lx->docs->v, ncap * sizeof(LangDoc));
+        if (!nv) {
+            diag_oom();
+        }
+        lx->docs->v = nv;
+        lx->docs->cap = ncap;
+    }
+    lx->docs->v[lx->docs->n++] = d;
+}
 
 void lang_tokvec_init(LangTokVec *tv) {
     tv->v = NULL;
@@ -66,6 +105,7 @@ void lang_lex_options_init(LangLexOptions *opt) {
     opt->asm86 = false;
     opt->masm = false;
     opt->quiet = false;
+    opt->docs = NULL;
 }
 
 /* ---------------- 字符分类 ---------------- */
@@ -698,6 +738,55 @@ static bool scan_block_comment(Lexer *lx) {
     return true;
 }
 
+/* ADR-0253 D2：`///` 行文档注释。内容取前导三斜杠之后到行尾，
+ * 消费范围与普通 `//` 相同，因此记号流完全一致。 */
+static bool scan_doc_line(Lexer *lx) {
+    const int line = lx->line;
+    const int col = (int)(lx->p - lx->line_start) + 1;
+    const char *start = lx->p + 3;
+    const char *p = start;
+
+    while (*p && *p != '\n' && *p != '\r') {
+        p++;
+    }
+    push_doc(lx, line, col, line, (int)(p - lx->line_start) + 1, 0, start, (size_t)(p - start));
+    lx->p = p;
+    return true;
+}
+
+/* ADR-0253 D2: block documentation comment starting with slash-star-star.
+ * It closes at the first star-slash pair; trailing extra stars are stripped so
+ * the preproc-style double-star closing form is also accepted. Unterminated
+ * input reports LX002 and is swallowed to EOF, like ordinary block comments. */
+static bool scan_doc_block(Lexer *lx) {
+    const int line = lx->line;
+    const int col = (int)(lx->p - lx->line_start) + 1;
+    const char *start = lx->p + 3;
+    const char *p = start;
+
+    while (*p) {
+        if (p[0] == '*' && p[1] == '/') {
+            break;
+        }
+        if (*p == '\n' || *p == '\r') {
+            p = advance_newline(lx, p);
+        } else {
+            p++;
+        }
+    }
+    if (!*p && !lx->quiet) {
+        diag_error_c_at("LX002", lx->file, line, col, "unterminated block comment");
+    }
+    const char *end_text = p;
+    while (end_text > start && end_text[-1] == '*') {
+        end_text--;
+    }
+    push_doc(lx, line, col, lx->line, (int)(p - lx->line_start) + 1, 1, start,
+             (size_t)(end_text - start));
+    lx->p = *p ? p + 2 : p;
+    return true;
+}
+
 /* 大小写不敏感地比较一个小写单词（MASM `COMMENT`）。 */
 static bool masm_word_ci(const char *p, const char *w) {
     for (; *w; p++, w++) {
@@ -774,6 +863,7 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool, LangTokVec *o
     lx.quiet = opt->quiet;
     lx.file = file;
     lx.pool = pool;
+    lx.docs = opt->docs;
 
     /* 跳过 UTF-8 BOM，避免把 BOM 当作非法字符 */
     if ((unsigned char)lx.p[0] == 0xEF && (unsigned char)lx.p[1] == 0xBB &&
@@ -800,6 +890,19 @@ static bool scan_source(const LangLexOptions *opt, LangPool *pool, LangTokVec *o
             continue;
         }
 
+        /* ADR-0253 D1/D2: doc comments are recognised before ordinary ones. */
+        if (c == '/' && lx.p[1] == '/' && lx.p[2] == '/') {
+            if (!scan_doc_line(&lx)) {
+                return false;
+            }
+            continue;
+        }
+        if (c == '/' && lx.p[1] == '*' && lx.p[2] == '*' && lx.p[3] != '/') {
+            if (!scan_doc_block(&lx)) {
+                return false;
+            }
+            continue;
+        }
         if (c == '/' && lx.p[1] == '/') {
             if (!scan_line_comment(&lx, 2)) {
                 return false;

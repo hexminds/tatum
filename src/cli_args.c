@@ -58,6 +58,7 @@ static const OptSpec OPTIONS[] = {
     {"preprocess", 'E', false},
     {"emit-asm", 0, false},
     {"dump-tokens", 0, false},
+    {"emit-doc", 0, true},
     {"list", 'l', true},
     {"disasm", 0, false},
     {"disasm-bits", 0, true},
@@ -187,6 +188,9 @@ void usage(FILE *fp) {
                 "      --dump-tokens        assembling frontends: dump the token stream"
                 " after\n"
                 "                           lexing\n"
+                "      --emit-doc <html|markdown|json>\n"
+                "                           lang frontend: scan documentation comments\n"
+                "                           and write an API reference instead of assembling\n"
                 "      --disasm             disassemble a flat binary instead of "
                 "assembling\n"
                 "      --disasm-bits <n>    disassembly mode width: 16, 32 or 64 "
@@ -457,6 +461,7 @@ void cli_args_init(CliArgs *a) {
     a->frontend = TATUM_FRONTEND_LANG;
     a->disasm_bits = 16;
     a->format = TATUM_FORMAT_BIN;
+    a->emit_doc = -1;
 }
 
 int cli_parse_args(CliArgs *a, int argc, char **argv) {
@@ -593,6 +598,22 @@ int cli_parse_args(CliArgs *a, int argc, char **argv) {
             }
             if (r.name && strcmp(r.name, "dump-tokens") == 0) {
                 a->dump_tokens = true;
+                break;
+            }
+            if (r.name && strcmp(r.name, "emit-doc") == 0) {
+                if (strcmp(r.arg, "html") == 0) {
+                    a->emit_doc = TATUM_DOC_HTML;
+                } else if (strcmp(r.arg, "markdown") == 0) {
+                    a->emit_doc = TATUM_DOC_MARKDOWN;
+                } else if (strcmp(r.arg, "json") == 0) {
+                    a->emit_doc = TATUM_DOC_JSON;
+                } else {
+                    diag_tool_error_c("CL001",
+                                      "invalid doc format '%s' (expected html, markdown or json)",
+                                      r.arg);
+                    usage(stderr);
+                    return 2;
+                }
                 break;
             }
             if (r.name && strcmp(r.name, "frontend") == 0) {
@@ -954,11 +975,12 @@ int cli_parse_args(CliArgs *a, int argc, char **argv) {
             usage(stderr);
             return 2;
         }
-        if (a->output || a->list_file || a->emit_asm || a->dump_tokens || a->show_config ||
-            a->assemble || a->preprocess_only) {
-            diag_tool_error_c("CL006",
-                              "--disasm does not combine with "
-                              "-o/--list/--emit-asm/--dump-tokens/--show-config/--assemble/-E");
+        if (a->output || a->list_file || a->emit_asm || a->dump_tokens || a->emit_doc >= 0 ||
+            a->show_config || a->assemble || a->preprocess_only) {
+            diag_tool_error_c(
+                "CL006",
+                "--disasm does not combine with "
+                "-o/--list/--emit-asm/--dump-tokens/--emit-doc/--show-config/--assemble/-E");
             usage(stderr);
             return 2;
         }

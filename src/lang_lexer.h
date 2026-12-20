@@ -60,6 +60,25 @@ typedef struct {
     int masm;
 } LangTokVec;
 
+/* 文档注释片段（ADR-0253 D2）：由词法侧通道记录，不进入记号流。
+ * text 借用 LangPool，line/col 为 '/**' 或 '///' 起点，end_* 为结束符起点。 */
+typedef struct {
+    int line;
+    int col;
+    int end_line;
+    int end_col;
+    int is_block; /* 1 = block form, 0 = line form */
+    const char *text;
+} LangDoc;
+
+typedef struct {
+    LangDoc *v;
+    size_t n, cap;
+} LangDocVec;
+
+void lang_docvec_init(LangDocVec *docs);
+void lang_docvec_free(LangDocVec *docs);
+
 typedef struct {
     char meta_prefix; /* 元语句前缀，0 表示使用默认 '#' */
     bool nasm;        /* 非 0：按 NASM 方言词法扫描（ADR-0074 D2） */
@@ -68,6 +87,7 @@ typedef struct {
     /* ADR-0097 D1：仅供 lang_run 建早表时的静默试扫；库调用方必须保持
      * false，否则会丢掉 LX001–LX004 诊断。 */
     bool quiet;
+    LangDocVec *docs; /* 非 NULL 时记录文档注释 span，默认为 NULL */
 } LangLexOptions;
 
 void lang_tokvec_init(LangTokVec *tv);

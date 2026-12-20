@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>lang_doc.tasm API</title></head>
+<body>
+<h1>lang_doc.tasm API</h1>
+<nav><a href="#MAX">MAX</a> <a href="#cursor">cursor</a> <a href="#align_up">align_up</a> <a href="#emit_mov">emit_mov</a> <a href="#start">start</a></nav>
+<section id="MAX">
+<h2>MAX <small>const</small> <span>5:2</span></h2>
+<p>Maximum buffer size.</p>
+<p><strong>Type</strong>: int64</p>
+</section>
+<section id="cursor">
+<h2>cursor <small>var</small> <span>11:2</span></h2>
+<p>Current cursor value.</p>
+<p><strong>Type</strong>: int64</p>
+</section>
+<section id="align_up">
+<h2>align_up <small>expr</small> <span>20:2</span></h2>
+<p>Align a value up to a power-of-two boundary.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><code>value</code> (<code>value</code>): base value</li>
+<li><code>align</code> (<code>value</code>): power-of-two alignment</li>
+</ul>
+<p><strong>Returns</strong>: <code>int64</code> - aligned value</p>
+<p><strong>Note</strong>: Caller must pass a power of two.</p>
+</section>
+<section id="emit_mov">
+<h2>emit_mov <small>macro</small> <span>28:2</span></h2>
+<p>Emit a 32-bit mov.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><code>dst</code> (<code>reg</code>): destination register</li>
+<li><code>imm</code> (<code>imm</code>): immediate operand</li>
+</ul>
+<p><strong>Emits</strong>: mov r/m32, imm32</p>
+</section>
+<section id="start">
+<h2>start <small>label</small> <span>36:1</span></h2>
+<p>Entry point.</p>
+<p><strong>Type</strong>: address</p>
+</section>
+</body>
+</html>

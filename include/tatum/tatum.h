@@ -105,6 +105,11 @@ extern "C" {
 #define TATUM_FORMAT_MACHO32 6 /* Mach-O i386（ADR-0048），仅 bits 32 */
 #define TATUM_FORMAT_OMF 7     /* 16 位 DOS OMF（ADR-0223），仅 bits 16 */
 
+/* 文档注释渲染格式（TatumOptions.emit_doc，ADR-0253 D5）。 */
+#define TATUM_DOC_HTML 0
+#define TATUM_DOC_MARKDOWN 1
+#define TATUM_DOC_JSON 2
+
 typedef struct {
     int is_block;                        /* 0：行注释；1：块注释 */
     int keep;                            /* 非 0：保留原文；0：移除 */
@@ -201,6 +206,8 @@ typedef struct TatumOptions {
                                   * 汇编文本；0：汇编为 flat binary（默认） */
     int dump_tokens;             /* 非 0：lang 前端词法后转储记号流
                                   * （调试），不继续解析与汇编 */
+    int emit_doc;                /* -1：关闭；否则 TATUM_DOC_HTML / MARKDOWN / JSON
+                                  * （ADR-0253 D5），仅 lang 前端有效 */
     int format;                  /* TATUM_FORMAT_BIN（默认）、
                                   * TATUM_FORMAT_ELF64 / WIN64 / MACHO64
                                   * 或 ELF32 / WIN32 / MACHO32 / OMF（后七

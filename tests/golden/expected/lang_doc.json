@@ -1,0 +1,92 @@
+{
+  "module": "lang_doc.tasm",
+  "items": [
+    {
+      "kind": "const",
+      "name": "MAX",
+      "line": 5,
+      "col": 2,
+      "brief": "Maximum buffer size.",
+      "value_type": "int64",
+      "params": [],
+      "return_type": null,
+      "tags": []
+    },
+    {
+      "kind": "var",
+      "name": "cursor",
+      "line": 11,
+      "col": 2,
+      "brief": "Current cursor value.",
+      "value_type": "int64",
+      "params": [],
+      "return_type": null,
+      "tags": []
+    },
+    {
+      "kind": "expr",
+      "name": "align_up",
+      "line": 20,
+      "col": 2,
+      "brief": "Align a value up to a power-of-two boundary.",
+      "value_type": null,
+      "params": [
+        {
+          "name": "value",
+          "class": "value",
+          "desc": "base value"
+        },
+        {
+          "name": "align",
+          "class": "value",
+          "desc": "power-of-two alignment"
+        }
+      ],
+      "return_type": "int64",
+      "tags": [
+        {
+          "key": "note",
+          "text": "Caller must pass a power of two."
+        }
+      ]
+    },
+    {
+      "kind": "macro",
+      "name": "emit_mov",
+      "line": 28,
+      "col": 2,
+      "brief": "Emit a 32-bit mov.",
+      "value_type": null,
+      "params": [
+        {
+          "name": "dst",
+          "class": "reg",
+          "desc": "destination register"
+        },
+        {
+          "name": "imm",
+          "class": "imm",
+          "desc": "immediate operand"
+        }
+      ],
+      "return_type": null,
+      "tags": [
+        {
+          "key": "emits",
+          "text": "mov r/m32, imm32"
+        }
+      ]
+    },
+    {
+      "kind": "label",
+      "name": "start",
+      "line": 36,
+      "col": 1,
+      "brief": "Entry point.",
+      "value_type": "address",
+      "params": [],
+      "return_type": null,
+      "tags": []
+    }
+  ]
+}

@@ -111,7 +111,8 @@ int cli_run(CliArgs *a) {
      * （--disasm / --show-config）：它们本来就该写 stdout 或不写文件。
      * 派生放在所有 -o/-l 冲突判定之前，下游只看见最终产物路径。 */
     if (!a->output && !a->output_stdout && !a->disasm && !a->emit_asm && !a->dump_tokens &&
-        !a->dependencies && !a->show_config && a->frontend != TATUM_FRONTEND_PREPROC) {
+        a->emit_doc < 0 && !a->dependencies && !a->show_config &&
+        a->frontend != TATUM_FRONTEND_PREPROC) {
         if (!a->input || strcmp(a->input, "-") == 0) {
             diag_tool_error_c("CL021", "cannot derive an output file name from standard "
                                        "input; use -o");
@@ -134,6 +135,24 @@ int cli_run(CliArgs *a) {
     }
     if (a->frontend == TATUM_FRONTEND_PREPROC && a->dump_tokens) {
         diag_tool_error_c("CL007", "--dump-tokens requires --frontend=lang or --assemble");
+        usage(stderr);
+        return 2;
+    }
+    if (a->emit_doc >= 0 && a->frontend != TATUM_FRONTEND_LANG) {
+        diag_tool_error_c("CL007", "--emit-doc requires --frontend=lang");
+        usage(stderr);
+        return 2;
+    }
+    if (a->emit_doc >= 0 &&
+        (a->emit_asm || a->dump_tokens || a->preprocess_only || a->list_file || a->dependencies)) {
+        diag_tool_error_c("CL006", "--emit-doc is mutually exclusive with "
+                                   "--emit-asm/--dump-tokens/-E/--list/--dependencies");
+        usage(stderr);
+        return 2;
+    }
+    if (a->emit_doc >= 0 && a->format != TATUM_FORMAT_BIN) {
+        diag_tool_error_c("CL006", "--format=%s and --emit-doc are mutually exclusive",
+                          tatum_format_name(a->format));
         usage(stderr);
         return 2;
     }
@@ -276,6 +295,7 @@ int cli_run(CliArgs *a) {
     opt.rom_checksum = a->rom_checksum;
     opt.emit_asm = a->emit_asm ? 1 : 0;
     opt.dump_tokens = a->dump_tokens ? 1 : 0;
+    opt.emit_doc = a->emit_doc;
     opt.format = a->format;
     opt.list_file = a->list_file;
     const char *suppress_ptrs[TATUM_MAX_SUPPRESS];

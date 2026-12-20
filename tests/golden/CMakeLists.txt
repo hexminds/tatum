@@ -1634,6 +1634,49 @@ add_test(NAME golden_lang_dump_tokens
         "-DARGS=--frontend=lang;--dump-tokens"
         -P ${GOLDEN_DIR}/run_case.cmake)
 
+# --emit-doc：lang 前端文档注释的三种渲染（TC-405 / ADR-0253）
+foreach(fmt json markdown html)
+    add_test(NAME golden_lang_doc_${fmt}
+        COMMAND ${CMAKE_COMMAND}
+            -DEXE=$<TARGET_FILE:tatum>
+            "-DARGS=--frontend=lang;--emit-doc;${fmt}"
+            -DARGS_POST=${GOLDEN_DIR}/cases/lang_doc.tasm
+            -DEXPECTED=${GOLDEN_DIR}/expected/lang_doc.${fmt}
+            -DCAPTURE_STDOUT=1
+            -P ${GOLDEN_DIR}/run_case.cmake)
+endforeach()
+
+# --emit-doc 失败路径：格式非法、前端不支持、与转储模式互斥
+add_test(NAME golden_lang_doc_bad_format
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_doc.tasm
+        "-DARGS=--frontend=lang;--emit-doc;bogus"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_doc_bad_format PROPERTIES
+    PASS_REGULAR_EXPRESSION "invalid doc format")
+
+add_test(NAME golden_lang_doc_wrong_frontend
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_doc.tasm
+        "-DARGS=--frontend=asm;--emit-doc;html"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_doc_wrong_frontend PROPERTIES
+    PASS_REGULAR_EXPRESSION "--emit-doc requires --frontend=lang")
+
+add_test(NAME golden_lang_doc_conflict
+    COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:tatum>
+        -DCASE=${GOLDEN_DIR}/cases/lang_doc.tasm
+        "-DARGS=--frontend=lang;--emit-doc;html;--dump-tokens"
+        -DEXPECT_RC=2
+        -P ${GOLDEN_DIR}/run_fail.cmake)
+set_tests_properties(golden_lang_doc_conflict PROPERTIES
+    PASS_REGULAR_EXPRESSION "mutually exclusive")
+
 # 词法错误时 --dump-tokens 仍输出已扫到的部分记号（stdout），再报错退出
 add_test(NAME golden_lang_dump_tokens_err
     COMMAND ${CMAKE_COMMAND}

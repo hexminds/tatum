@@ -1,17 +1,17 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.290
+version: 2.291
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-20
 category: overview
 source_of_truth: true
 ---
 
 # Current Development Status
 
-> **Snapshot date: 2026-12-19**. This file is a **snapshot of current state** and keeps only facts
+> **Snapshot date: 2026-12-20**. This file is a **snapshot of current state** and keeps only facts
 > that are still valid; it is rewritten in full after each batch completes.
 > The complete history lives in [`development-log.md`](./development-log.md) (append-only, **never
 > read whole**; locate with `grep -n '^## '`); for document navigation see
@@ -46,8 +46,8 @@ source_of_truth: true
 
 | Date | Card | Content |
 | --- | --- | --- |
+| 2026-12-20 | TC-405 / ADR-0253 | Lang-only doc comments via lexer side channel; `--emit-doc` renders API model; `DC001`–`DC003`; 596 codes / 1627/1627; ctest 317/318 (pre-existing `test_console` env failure) |
 | 2026-12-19 | TC-404 / ADR-0078 | `%ifdirective reflect` → 1 (L1 drift fix): `"reflect"` added to `ASM_DIR_NAMES`; `test_directives` 1572; ctest 311/311 |
-| 2026-12-19 | TC-402 / ADR-0251 | Runtime introspection metadata (L2): `reflect start, end` in the default tatum dialect emits 24-byte records (`u64 start`, `u64 end`, `u32 name_off`, `u32 flags=0`) into read-only alloc `.tatum.symtab` with per-object deduplicated names in `.tatum.strtab`; pass-1 sizes + pass-2 records; `-f bin` direct addresses, `elf64`/`win64` object relocations (`R_X86_64_64`/`ADDR64`); `AS289`–`AS294` for shape/undefined/extern/cross-section/`end < start`/unsupported format, `AS242` under `times`; linker merges both sections in input order, adjusts `name_off` by source strtab base (`LK008` on malformed), synthesizes `__tatum_symtab_start/end` + `__tatum_strtab_start/end`, rejects dynamic ELF (`LK009`); `test_lang_asm` 15075, `test_link_bin` 138, `test_link_merge` 43; 593 codes / 1617/1617; ctest 311/311 |
 | 2026-12-19 | TC-401 / ADR-0250 | Tier B/C introspection + `#assert`: `__BITS__`/`__SECTION__`/`cpu_has()` in assembly expressions; `sym_kind()`/`section_of()` in `#assert` only; `EX070`/`EX071`, `EX069` at expansion time; `test_lang_asm` 14972, `test_lang_exec` 385; 587 codes / 1603/1603; ctest 311/311 |
 | 2026-12-19 | TC-403 / ADR-0250 0.5 | `op_size` returns bits (`rax`→64, `xmm0`→128; non-registers, zero-width rows, x87 `st(i)`→0); `test_lang_exec` 361; ctest 311/311; bytes unchanged |
 | 2026-12-18 | TC-398 / ADR-0249 | `o64` prefix statement + `sysretq` retirement (L2): `o64` maps to REX.W (`0x48`), legal only in 64-bit long mode (`AS185` under `bits 16`/`bits 32`); standalone `o64` emits `0x48`, and `o64 sysret` emits `48 0F 07`; the new `O64OK` form flag limits `o64` to explicitly marked FIXED rows so `48 90` still disassembles to `xchg rax, rax`; `sysretq` retired (reports `AS121`); no width-rewrite generalization for operand-typed forms (ADR-0249 D3); `test_lang_asm` 14915, `test_lang_disasm` 11193; NASM matrix `tc398-o64-sysret` byte-identical |
@@ -83,8 +83,9 @@ source_of_truth: true
   VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual
   text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
 - **Language front ends**: the `lang` front end (lexer / parser / executor / assembler / disassembler)
-  and preproc (NASM and MASM dialects) form a dual front end; diagnostics cover **593 codes with
-  1617/1617 call sites (100%) carrying a code**, a hard gate.
+  and preproc (NASM and MASM dialects) form a dual front end; lang-only doc comments feed
+  `--emit-doc` (ADR-0253). Diagnostics cover **596 codes with 1627/1627 call sites (100%)
+  carrying a code**, a hard gate.
 - **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`,
   `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d`
   delete, `t`/`x`).
@@ -146,11 +147,11 @@ source_of_truth: true
 | --- | --- |
 | `insns.dat` | 4947 lines; 4243 forms; 1873 mnemonics; 115 capability keys |
 | Operand type words / encoding specs | 101 / 13 kinds (VEX, EVEX, SSE, FIXED, X87, GPR, BR, FAR, MOFFS, ENTER, 3DNOW, XOP, REX2) |
-| CTest | **311** registered; Debug/Release full `ctest` 311/311 (0 failed, `web_demo_smoke` passes under `-j 8`, TC-399); `elf32_e2e` and `macho64_e2e` SKIP as 77 on Windows; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
+| CTest | **318** registered; Debug/Release full `ctest` 317/318 (1 pre-existing environment failure: `test_console` CP_UTF8 assertion); `web_demo_smoke` passes under `-j 8`, TC-399; `elf32_e2e` and `macho64_e2e` SKIP as 77 on Windows; `fuzz_short` is registered only in `-DTATUM_FUZZ=ON` clang-cl trees and is not counted |
 | Executables | 4: `tatum`, `tatum-dbg`, `tatum-link`, `tatum-ar` |
 | Unit tests | 32: `test_lang_asm` **15075**, `test_lang_disasm` **11193**, `test_lang_obj` 713, `test_lang_omf` 201, `test_lang_pool` 2029, `test_lang_lexer` 330, `test_lang_parser` 419, `test_directives` 1572, `test_lang_exec` **385**, `test_lineedit` 256, `test_theme` 162, `test_diag` 133, `test_config` 329, `test_console` 3, `test_exec` 164, `test_link_coff` 43, `test_link_merge` 43, `test_link_pe` 177, `test_link_elf` **208**, `test_link_elf_dyn` 94, `test_link_macho` 107, `test_link_macho_dyn` 39, `test_link_omf` 601, `test_ar_lib` **159**, and others (per-item definitions in `testing.md`) |
 | Python black box | `tatum` **492** cases, `tatum-dbg` 70 cases |
-| Diagnostic error codes | **593**; coverage **1617/1617 (100%)**, a hard gate; `error` cannot be suppressed |
+| Diagnostic error codes | **596**; coverage **1627/1627 (100%)**, a hard gate; `error` cannot be suppressed |
 | Controlled docs / ID references / ADRs | 329 / 6865 / 251 (plus 1 template and 6 digest volumes; `docs/zh-Hans/` is a translation mirror and is not counted) |
 | Requirements / risks | 105 FR + 8 NFR (all have rows in `traceability.md`); 10 RISK (7 active, 3 mitigated) |
 | Lexer differential corpus | 107 cases (`tests/lexer_diff/corpus.json`) |

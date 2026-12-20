@@ -80,6 +80,7 @@ typedef struct {
     bool preprocess_only;
     bool emit_asm;
     bool dump_tokens;
+    int emit_doc; /* -1：关闭；否则 TATUM_DOC_* （ADR-0253 D5） */
     const char *list_file;
     char *derived_output; /* 派生产物名（ADR-0072 D2），需 free */
     bool output_stdout;   /* -o - ：用户点名要 stdout，不派生 */

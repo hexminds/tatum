@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.477
+version: 0.478
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -8425,3 +8425,29 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   `elf32_e2e`, `macho64_e2e`). Doc gates green.
 - **Docs**: `development-status` 2.288 → 2.289, `development-log` 0.476 → 0.477; indexes
   regenerated.
+
+## 2026-12-20 TC-405 lang-only documentation comments and --emit-doc (ADR-0253)
+
+- **Scope**: lang frontend only. `/** ... */` block and `///` line comments are recorded in a
+  lexer side channel; token stream, assembled bytes, lexer DFA and preproc comment rules are
+  unchanged. `--emit-doc <html|markdown|json>` renders an API model for `#const`, `#var`, `#expr`,
+  `#macro` and ordinary labels.
+- **Change**: added `LangDocVec` to `LangLexOptions`, new `src/lang_doc.{c,h}` for tag parsing,
+  binding (`@target` or adjacency), `DC001`–`DC003` validation and three renderers, and wired
+  `--emit-doc` through CLI/options/lang_run. Tag set covers `@brief`, `@param <name>[: <class>]`,
+  `@return <type>`, `@type`, `@clobber`, `@writes`, `@emits`, `@note`, `@see`, `@deprecated`.
+- **Deviation**: whitelist expanded three times with explicit card notes — Golden registration
+  lives in `tests/golden/CMakeLists.txt`; `tests/gen_diag_codes.py` owns the `DC` prefix registry;
+  `src/compat.c` needed a minimal `windows.h`-before-`shellapi.h` include-order fix because the
+  regenerated build tree could not compile the pre-existing ADR-0252 code with the current
+  Windows SDK. All three were recorded before the corresponding edits.
+- **Verification**: red phase `golden_lang_doc_html` against the pre-existing binary ended with
+  exit 2 / `CL011 unrecognized option '--emit-doc'`. Green: `test_lang_doc` 29 checks, three new
+  Goldens (json/markdown/html), `golden_lang_dump_tokens`, `lexer_dfa_gen` and `lexer_dfa_diff`
+  all pass. `gen_diag_codes` regenerated: 596 codes / 1627/1627 call sites. Full Debug and Release
+  `ctest -j 16`: 318 registered, 317 passed, 1 pre-existing environment failure (`test_console`
+  `after == CP_UTF8`), 2 Windows skips (`elf32_e2e`, `macho64_e2e`). Doc gates green.
+- **Docs**: `syntax-v0.1` 1.117 → 1.118, `guide-user-manual` 0.49 → 0.50, `high-level-design`
+  0.42 → 0.43, `development-status` 2.290 → 2.291, `development-log` 0.477 → 0.478,
+  `adr/README` 1.222 → 1.223 (status sync); `ADR-0253` 0.1 → 0.2 (Proposed → Accepted);
+  `diagnostics.md`, `diag_codes_table.h`, `test-cases.md` and AI indexes regenerated.

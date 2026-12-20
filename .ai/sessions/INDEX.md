@@ -3,12 +3,13 @@
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——新交接记录写完后重跑生成器。
 > 定位：`grep -n '^### ' .ai/sessions/INDEX.md` 直接跳到月份。
 > **不要整读**本文件（约 60 KB）：用 grep 找条，只打开命中的那一份。
-> 收录 396 份：当前 225 份，归档 171 份。
+> 收录 397 份：当前 226 份，归档 171 份。
 
-### 2026-12（225 份）
+### 2026-12（226 份）
 
 | Date | Session | Topic | Location |
 | --- | --- | --- | --- |
+| 2026-12-20 | `SESSION-20261220-01` | Session 2026-12-20-01 — TC-405 lang documentation comments and --emit-doc | [SESSION-20261220-01.md](SESSION-20261220-01.md) |
 | 2026-12-19 | `SESSION-20261219-05` | Session 2026-12-19-05 — TC-404 %ifdirective reflect capability sync | [SESSION-20261219-05.md](SESSION-20261219-05.md) |
 | 2026-12-19 | `SESSION-20261219-04` | Session 2026-12-19-04 — TC-402 runtime introspection metadata sections (ADR-0251) | [SESSION-20261219-04.md](SESSION-20261219-04.md) |
 | 2026-12-19 | `SESSION-20261219-03` | Session 2026-12-19-03 — TC-401 Tier B/C introspection and #assert (continuation) | [SESSION-20261219-03.md](SESSION-20261219-03.md) |
