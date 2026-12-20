@@ -1,7 +1,7 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.196
+version: 0.197
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-20
@@ -1073,6 +1073,11 @@ with no schedule promised, each needing its own design document before it starts
   - **`lang` front-end macro/`#expr` name hashing (deferred — ADR-0035 D4)**: a linear scan over the
     typical few dozen macro definitions is negligible, so hashing `MacroDefNode`/`ExprDefNode` lookups
     waits for measurements on a huge macro library before it is opened.
+  - **MASM dialect constructs deferred (ADR-0217 D4)**: the `--syntax masm` first batch does not cover
+    macros/conditional assembly (`MACRO`/`ENDM`, `IF`/`ELSEIF`/`ENDIF`), `INCLUDE`/`INCLUDELIB`,
+    `.MODEL` and the simplified segments, `STRUCT`/`UNION`/`RECORD`/`TYPEDEF`, `PROC` parameters/
+    `LOCAL`/`INVOKE`, or `SEGMENT` linker attributes without `AT` — all report `AS282` until a later
+    batch opens them.
 - **`o64` standalone prefix (recorded 2026-12-17; after P28; **Complete — TC-398 / ADR-0249**, 2026-12-18)**:
   replace the temporary `sysretq` alias with the NASM-family `o64` prefix statement, a sibling of the
   existing standalone `o16`/`o32` lines (TC-228 / ADR-0168), so `bits 64` + `o64` + `sysret` emits

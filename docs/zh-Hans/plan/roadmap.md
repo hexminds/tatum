@@ -39,6 +39,9 @@ source_of_truth: true
 | P24 | `matum` 进阶自举与多模块/跨平台护航（M5–M8）：COFF `.lib` 归档与导入库、COMDAT 与大栈帧 SEH、跨平台 ELF64/Mach-O 64、`rom8086` | Windows 已完成（`TC-374`、`TC-376`、`TC-377`；M7 暂缓） |
 | P25 | `matum` 自举加固与 MASM/Win64 缺口清零（M1–M3）：下游联动实测与站点同步、MASM x64 系统/内核指令与伪指令审计、多模块 `.lib`/SEH 压力覆盖 | 已完成（`TC-379`、`TC-380`、`TC-381`） |
 | P26 | 裸机 ELF 内核链接（M1–M2）：基址/LMA 溢出护栏、`--lma-base` VMA/LMA 分离、轻量链接脚本（展望） | M1 已完成（`TC-382`）；M2 未开工 |
+| P27 | 现代 `lang` 前端补全（M1a–M5）：`#include` + `-M`、`#import` + `::` 命名空间、`LangIrStmt` 宏展开链、`reg`/`mem`/`imm` 操作数类别、可选 `#ident`，以及单定义表 + 内存管道 | M1a–M3、M5 已完成（`TC-384`、`TC-385` / `ADR-0241`；`TC-386` / `ADR-0242`；`TC-387` / `ADR-0243`；`TC-388`）；M4 由 `ADR-0244` 收口（未纳入） |
+| P28 | OS 内核与 Ring-3 Shell 工具链使能（M1–M5，详见 [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)）：`sysretq`/64 位上下文指令、链接器边界符号、`--oformat=binary` 与轻量节序、ELF64 `.symtab`/DWARF 透传、ELF64 `.a` 归档 | M1–M5 已完成（`TC-390`、`TC-391`、`TC-392`、`TC-393`、`TC-394` / `ADR-0248`） |
+| P29 | OS 内核与 Ring-3 Shell 联合交付——Tatum 侧支持与协同（M1–M3，详见 [`p29-os-kernel-shell-support.md`](./p29-os-kernel-shell-support.md)）：跨仓能力对齐与完成回执、下游消费回归护栏、工具链缺口接入协议 | M1–M3 已完成（`TC-395`、`TC-396`、`TC-397`） |
 
 ## 2. 已完成阶段（P8）
 
@@ -1069,6 +1072,10 @@ CLI 诊断现有 7 条失败用例覆盖：缺 lang 前端、
     §8.4 把差距记在 `render_kind4` 名下，已被隔离实验推翻）。再往上走要先说清「输出量本身就是成本」，**先立需求再动**。
   - **`lang` 前端宏/`#expr` 名哈希（已搁置 — ADR-0035 D4）**：典型的几十个宏定义下线性扫描可忽略，
     故 `MacroDefNode`/`ExprDefNode` 查找的哈希化需待超大型宏库的实测触发后另开。
+  - **MASM 方言构造已搁置（ADR-0217 D4）**：`--syntax masm` 首批不含宏/条件汇编（`MACRO`/`ENDM`、
+    `IF`/`ELSEIF`/`ENDIF`）、`INCLUDE`/`INCLUDELIB`、`.MODEL` 与简化段、`STRUCT`/`UNION`/`RECORD`/
+    `TYPEDEF`、`PROC` 参数/`LOCAL`/`INVOKE`，以及无 `AT` 的 `SEGMENT` 链接器属性——这些一律报
+    `AS282`，待后续批次放开。
 
 ## 13. 阶段 P23：`matum` 全链路自举护航（M1–M4）
 
@@ -1112,3 +1119,47 @@ CLI 诊断现有 7 条失败用例覆盖：缺 lang 前端、
 | --- | --- | --- | --- |
 | **M1** | 裸机 / 高半核 ELF 内核链接：`--image-base` / `--lma-base` 的位宽溢出护栏（`LK008`）、新 `--lma-base` 实现静态 ELF 的 VMA/LMA 分离（`PT_LOAD` `p_paddr = lma_base + 偏移`，`p_vaddr` 不变）、高半核 `--image-base` 回归锁定、全宿主结构端到端校验 | L2（需 ADR） | **已完成（`TC-382` / ADR-0240）**：验证并锁定高半核 `--image-base 0xFFFFFFFF80100000`；`0xFFFFFFFFFFFFF000` 回绕与 LMA 越界报 `LK008`；`--lma-base` 对非 ELF/动态/非法数值报 `LK009`；`test_link_elf` 117/117、`elf64_e2e` 全宿主结构 PASS、Debug/Release ctest -E "^web_demo_smoke$" 308/308 |
 | **M2** | 轻量链接脚本 / 自定义节名与节序（仅作展望，待消费方需求触发） | L2（需 ADR） | **未开工** —— 复核触发条件见 ADR-0240 §5 |
+
+## 17. 阶段 P27：现代 `lang` 前端补全（M1a–M5）
+
+> 目标：把 `--frontend=lang` 升级为完整的现代手写汇编前端，与 `matum` 生态对齐（`#import` + `::`
+> 静态命名空间、完整宏回溯、操作数语义契约），同时保持 `--syntax=nasm`/`masm` 对 `matum` 后端可互换的
+> 即插即用兼容，且不引入 Package 清单或汇编符号改写。每批次在通过 Debug/Release `ctest` 与全部仓库
+> 门禁后以独立提交结束。
+
+| 批次 | 范围 | 级别 | 状态 / 验收标准 |
+| --- | --- | --- | --- |
+| **M1a** | 多文件 `#include "<path>"` AST 级片段内嵌（`-I` 搜索、`--max-include`、共享 `LangPool`、`owned=true` 子 token）、逐语句 `LangIrStmt.file` 归属（`lang_asm` / `-l` / `-g`），以及 `--frontend=lang -M` Makefile 依赖输出 | L2（`ADR-0241`） | **已完成（`TC-384` / `ADR-0241`）**：解析器/执行器/CLI/列表/依赖测试 + Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 通过 |
+| **M1b** | `tools/lexer-dfa.json` 与 `lang_lexer` 中的 `LANG_TOK_SCOPE`（`::`），以及 `#import "<path>" [as alias]`（幂等、环检测、仅声明护栏、隔离只读命名空间、`home_scope` 词法闭包） | L2（`ADR-0241`） | **已完成（`TC-385` / `ADR-0241`）**：`check_lexer_dfa.py` + C/JS 差异、命名空间/闭包/护栏测试（`test_lang_lexer` 330、`test_lang_parser` 322、`test_lang_exec` 150、`TestLangImportNamespaces` 5/5）+ Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 通过 |
+| **M2** | `LangIrStmt` `#macro` 展开链池（`LangExpNode` / `exp_id`），把 `#macro` 调用/定义栈传播进 `lang_asm` 诊断、`-l` 列表与 `-g` 行表，与 `%line` `LangSrcMap` 并列 | L2（`ADR-0242`） | **已完成（`TC-386` / `ADR-0242`）**：`LangExpNode`/`LangIr.exp_pool`/`LangIrStmt.exp_id`、`lang_asm` `EX015`/`PP105` 附注、`-l` `#name (file:line)` 链（8 级上限）、共享 `lang_ir_debug_line` DWARF/CodeView 解析器；`test_lang_exec` 174、`test_lang_asm` 14899、`TestLangMacroExpansionChain` 4/4 + ELF/CodeView 行测试；Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 |
+| **M3** | 操作数语义参数类别（`reg` / `mem` / `imm`）与编译期谓词（`is_reg` / `is_mem` / `is_imm`），复用只读 `lang_cpu_tables` | L2（`ADR-0243`） | **已完成（`TC-387` / `ADR-0243`）**：共享 `lang_operand_classify()` 作为参数绑定与谓词的唯一真值源、`reg`/`mem`/`imm` 仅宏类别（`PA026`、`EX064`–`EX066`、逐字 `LVAL_TOKENS` 替换）、捕获原始 token 的 `is_reg`/`is_mem`/`is_imm`（`EX067`）、段寄存器辅助；`test_lang_parser` 396、`test_lang_exec` 296、`TestLangOperandCategories` 5/5；583 编码 / 1555/1555；Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 |
+| **M4** | 可选、受控的卫生标识符合成（`#ident(...)`，触发 `ADR-0049` §5 复核） | L2（需 ADR） | **收口（`ADR-0244`，仅决策）**：未纳入——`#local` + `#for` 已覆盖逐展开命名，逐迭代场景无消费方（matum 语料：零 `%+`/`%%`/`&`/`LOCAL`），完整设计冻结在 ADR-0244 附录 A 并附复核触发器；零代码/测试改动 |
+| **M5** | 基础设施优化：`lang_insn_tables`/`lang_cpu_tables` 单定义 `.c` 表、内存 `SBuf` `preproc → lang` 管道（消除临时文件，保留早期静默词法趟——见下），以及展开语句上限 | L1 | **已完成（`TC-388`）**：`lang_cpu_tables.{c,h}` / `lang_insn_tables.{c,h}` 拆为每表一个定义 + `extern` 头（`check_insn_tables.py` 对两个 `.c`/`.h` 字节校验）、`PP.out_mem` + `run_stream_into(..., SBuf*)` + 新增 `lang_run_text()` 从管道移除 `tatum_tmpfile_near()`、`LangIr.max_stmts`（`LANG_IR_MAX_STMTS`，10,000,000）+ `EX068` + `exec_list()` 停止；早期静默词法趟被**保留**，因为它是带 `%line` 标记的词法级 `LX…` 诊断的唯一重映射机制（既有 LX 坐标护栏用例）；`test_lang_exec` 305、584 编码 / 1554/1554；Debug/Release `ctest -E "^web_demo_smoke$"` 308/308 |
+
+## 18. 阶段 P28：OS 内核与用户态 Shell 工具链使能（M1–M5）
+
+> 目标：补齐 `matum` T-20–T-22（实用 x86-64 OS 内核，含 PMM/VMM/高半核/多任务 + 独立 Ring-3 命令行
+> Shell）所需的剩余五个工具链缺口。详细规格、契约、验证计划与 AI 交接协议见
+> [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)。
+
+| 批次 | 范围 | 级别 | 状态 / 验收标准 |
+| --- | --- | --- | --- |
+| **M1** | 64 位 OS 特权指令补齐：`sysretq`（`FIXED.m64.480F07`）+ 64 位 FPU/XSAVE 形式审计（`fxsave64`/`fxrstor64`/`xsave64`/`xrstor64`） | L1 | **已完成（`TC-390`）**：`sysretq` 注册为 `48 0F 07`（仅 64 位）、全部八条 FPU/XSAVE 64 位行已审计、`xrstor64` 测试缺口已闭——`sysretq` 曾是临时例外，已由 `TC-398` / ADR-0249 退役，改用 `o64` 前缀 |
+| **M2** | `tatum-link` 链接器合成边界符号（`__image_start`、`__text_*`、`__rodata_*`、`__data_*`、`__bss_*`、`_end`、`__kernel_end`），带 `PROVIDE` 覆盖语义 | L2（需 ADR） | **已完成（`TC-391` / ADR-0245）**：对静态 ELF 与 COFF→PE 在布局后解析；用户定义优先；零长度区间；无 CLI、无新代码 |
+| **M3** | `tatum-link` 扁平二进制输出（`--oformat=binary`）与轻量节序（`--section-first`；`--keep-section` 按 ADR-0246 D5 搁置），收口 P26-M2 / ADR-0240 §5 | L2（需 ADR） | **已完成（`TC-392` / ADR-0246）**：静态 ELF64/ELF32 与 COFF64/COFF32 的 `--oformat=binary` 从 `--image-base`（默认 0）按 `.text`→`.rodata`/`.rdata`→`.data`→`.bss` 布局，省略 `.bss` 字节，解析 ADR-0245 边界符号，并以 `LK009` 拒绝 `-l`/`--dynamic-linker`/Mach-O/OMF/`--subsystem`/`--lma-base`；`--section-first` 把指定节（如 `.multiboot`）强制放到文件偏移 0 |
+| **M4** | `tatum-link` ELF64 `.symtab`/`.strtab` 发射与 DWARF `.debug_*` 透传/重定位，用于 QEMU + GDB 源码级内核调试 | L2（需 ADR） | **已完成（`TC-393` / ADR-0247）**：可选 `-g`/`--emit-symtab` 发射合并的 `.symtab`/`.strtab` 与静态 ELF64 的非 alloc 重定位 `.debug_*`；默认输出逐字节一致；`-l`/ELF32/PE/Mach-O/OMF/binary 以 `LK009` 拒绝 |
+| **M5** | `tatum-ar`（`ar_elf.c`）中的 ELF64 `.a` 静态归档与 `tatum-link` 中的按需成员拉取（Ring-3 Shell 与用户应用的 `libuser.a`） | L2（需 ADR） | **已完成（`TC-394` / `ADR-0248`）**：`tatum-ar` 接受 ELF64 `ET_REL` 成员并写出 GNU/SVR4 归档（单个 `/` 索引、`//` `name/\n` 长名、`name/` 或 `/offset` 字段；混合类型 `AR008`）；静态 ELF64 的 `tatum-link -l` 从 `.so` 回退到 `lib<name>.a`，仅拉取被引用成员至不动点（`LK014`/`LK030`），输出与直接链接一致；诊断描述泛化，无新编码 |
+
+## 19. 阶段 P29：OS 内核与 Ring-3 Shell 联合交付——Tatum 侧支持与协同（M1–M3）
+
+> 目标：支持 `matum` 的 x86-64 OS 内核 + Ring-3 Shell 联合交付（其 `T-19c`–`T-22b`），而不拥有
+> OS/Shell 代码。详细规格、切片↔能力对齐矩阵与 AI 交接协议见
+> [`p29-os-kernel-shell-support.md`](./p29-os-kernel-shell-support.md)。P28 交付了工具链能力；P29
+> 对它们进行对齐、取证与回归护栏，并定义新工具链缺口的接入方式。
+
+| 批次 | 范围 | 级别 | 状态 / 验收标准 |
+| --- | --- | --- | --- |
+| **M1** | 跨仓能力对齐与完成回执：维护切片↔能力矩阵，并对已满足的请求向 `matum/.ai/inbox/` 写入回执（首个：`T-19e` 高半核 / ELF64 独立链接） | L0 | **已完成（`TC-395`）** 2026-12-18：`T-19e` 回执写入 `matum/.ai/inbox/2026-12-18-tatum-t19e-highhalf-link-reply.md`；`p29-os-kernel-shell-support.md` §1.1 矩阵已同步；除该回执外未触碰 `matum/` 路径 |
+| **M2** | 下游消费回归护栏：按精确的 `matum` 链接形态（多 `.o`、高半核、扁平二进制、`.multiboot` 优先、边界符号、`.a` 拉取）审计 P28 e2e/单元覆盖；仅当某形态未覆盖时新增一个整合夹具 | L0/L1 | **已完成（`TC-396`）**：逐形态结论记录在 `p29-os-kernel-shell-support.md` §1.1.1；在 `tests/link/bin_e2e.py` 新增一个整合夹具（多 `.o` + 高半核 + `.multiboot` 优先 + 边界符号）；`.a`-拉取 + 扁平二进制组合为 N/A（`LK009`、ADR-0246 D2、§10 偏差）；无新 CLI；Debug/Release `ctest` 全绿 |
+| **M3** | 工具链缺口接入与待命批次协议：`matum/.ai/inbox/` 请求 → 分诊 → L1 任务卡或 L2 ADR + 任务卡 → 新 `P29-Mxx` 批次 → 回执；待命候选清单不绑定批次号 | L0 | **已完成（`TC-397`）** 2026-12-18：§3.3 复核通过——接入链完整、待命清单不携带已承诺批次号；§1/§19 + 状态 + 日志已同步；仅文档 |
+
