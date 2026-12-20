@@ -103,7 +103,7 @@ generated-artifact contract, or the verification matrix. No new ADR is required.
 - [x] Full verification run per `AGENTS.md` §2.2 row "new/modified CTest case" (Debug/Release ctest 318/318; doc gates green)
 - [x] Generated artifacts regenerated and passing their check scripts (`docs/test-cases.md`, AI indexes)
 - [x] Controlled documents bumped and this card did only one `+0.1` round
-- [ ] Commit message contains a type prefix and a number anchor (pending commit authorization)
+- [x] Commit message contains a type prefix and a number anchor: `b9cacccf`
 - [x] No new compiler warnings
 
 ## Documents to Sync
@@ -126,4 +126,5 @@ generated-artifact contract, or the verification matrix. No new ADR is required.
 - Red/green evidence: red `after == CP_UTF8` (1/4 checks); green `5 checks passed`, Debug/Release
   ctest 318/318.
 - Version bumps: `docs/development-status.md` 2.291 → 2.292; `docs/development-log.md` 0.478 → 0.479.
-- Unresolved: commit and push are pending explicit authorization.
+- Commit: `b9cacccf test(console): TC-406 align test_console with ADR-0252`; pushed to
+  `origin/master` after the follow-up documentation correction.
