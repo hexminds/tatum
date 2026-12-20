@@ -1,7 +1,7 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.119
+version: 1.120
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-20
@@ -354,6 +354,203 @@ declaration (`DC002`), `@return` on a non-`#expr` reports `DC003`, and an unboun
 - **Tier C layout-dependent names** (`sym_kind(name)`, `section_of(name)`) are evaluated only after the final layout, inside `#assert`. `sym_kind` returns `0` Undefined, `1` Label, `2` Equ, `3` Extern; `section_of` returns the final section name as a string, or `""` for undefined, Equ and Extern symbols. Tier C names outside `#assert` report `EX070`. String values participate only in `==`/`!=` and must be compared with another string (else `EX070`).
 - Tier B/C names are not available in expansion-time expressions (`#if`, `#const`, `#var`, `#expr`, macro bodies); using one there reports `EX069` ("builtin requires assembly context").
 - `#expr` does not support variadics: definition or invocation is an error.
+
+#### 4.2.2 Introspection Builtins Reference
+
+This subsection shows a typical application for each introspection builtin from §4.2.1,
+grouped by tier. Semantics, value ranges and error codes are specified in §4.2.1 and are not
+repeated here. Every builtin reads state the frontend already holds, so a program that emits
+none of them produces byte-identical output (ADR-0250 "zero-inflation").
+
+**Tier A — expansion-time.** Evaluated by the macro expander with no assembler state; usable in
+`#if`, `#const`, `#var`, `#expr`, and macro bodies.
+
+`is_reg(op)` / `is_mem(op)` / `is_imm(op)` — classify an operand's shape so a single macro can
+specialize per form. `is_reg` and `is_imm` classify syntactically (no context); `is_mem` needs
+the current bitness to disambiguate a bare `[disp32]`.
+
+```text
+; 场景：一个 load 宏按源操作数形态选择编码。
+#macro load(dst: value, src: value) {
+    #if is_reg(dst) && is_imm(src)
+        mov dst, src          ; reg, imm
+    #elif is_reg(dst) && is_mem(src)
+        mov dst, src          ; reg, mem
+    #elif is_mem(dst) && is_reg(src)
+        mov dst, src          ; mem, reg
+    #endif
+}
+```
+
+`is_label(op)` — `1` for a single non-register identifier (existence is not checked), so a macro
+can tell a symbol from a register even before the symbol is defined.
+
+```text
+; 场景：lea 只能取内存/符号地址，寄存器需回退为 mov。
+#macro lea_of(dst: value, src: value) {
+    #if is_label(src)
+        lea dst, [src]        ; 符号地址
+    #elif is_mem(src)
+        lea dst, src          ; 已成形内存操作数
+    #else
+        mov dst, src          ; 寄存器：直接传送
+    #endif
+}
+```
+
+`op_size(op)` — register width in bits, `0` for non-registers (and zero-width table entries).
+Divide by 8 for bytes.
+
+```text
+; 场景：按寄存器宽度选择数据伪指令宽度，为后续存储留出槽位。
+#macro emit_slot(reg: value) {
+    #const n = op_size(reg) / 8
+    #if n == 8
+        dq 0
+    #elif n == 4
+        dd 0
+    #elif n == 2
+        dw 0
+    #elif n == 1
+        db 0
+    #endif
+}
+```
+
+`reg_class(op)` — register class (`1` GPR, `2` vector, `3` x87/MMX, `4` mask, `5` segment,
+`6` control/debug/test/tile, `0` non-register). Guards a macro to a register family.
+
+```text
+; 场景：向量路径只在 src 是向量寄存器时展开。
+#macro xmm_only(reg: value) {
+    #if reg_class(reg) == 2
+        pxor reg, reg
+    #endif
+}
+```
+
+`reg_id(op)` — stable numeric id (`code` plus a class discriminator, `0` for non-registers) for
+comparing two registers without string comparison; meaningful only after an `is_reg` guard.
+
+```text
+; 场景：dst 与 src 是同一寄存器时跳过复制，避免自覆盖。
+#macro move_if_distinct(dst: value, src: value) {
+    #if is_reg(dst) && is_reg(src) && reg_id(dst) == reg_id(src)
+        ; 同一寄存器，无需移动
+    #else
+        mov dst, src
+    #endif
+}
+```
+
+`defined(name)` / `is_macro(name)` — feature probing in `#if` to gate optional code paths.
+
+```text
+; 场景：可选功能开关——只有定义了对应常量才展开调试代码。
+#const ENABLE_DEBUG = 1
+#if defined(ENABLE_DEBUG)
+    int3
+#endif
+```
+
+`__FILE__` / `__LINE__` — call-site provenance. `__FILE__` is a string constant (usable only in
+`==`/`!=` comparisons), `__LINE__` is the innermost expansion call-site line.
+
+```text
+; 场景：把宏调用点行号编码进数据，事后可定位来源。
+#macro stamp() {
+    db (__LINE__ & 0xFF)
+}
+
+; 场景：按源文件名启用特定行为。
+#if __FILE__ == "boot.asm"
+    ; 仅 boot.asm 启用
+#endif
+```
+
+`__ARCH__` / `__ENDIAN__` / `__ABI__` — immutable target/format constants for conditional code
+generation. `__ARCH__` is `"x86"`, `__ENDIAN__` is `"little"`, `__ABI__` is `"win64"`, `"sysv"`
+or `"baremetal"` derived from the output format.
+
+```text
+; 场景：按 ABI 选择调用序列。
+#if __ABI__ == "win64"
+    ; Windows x64：rcx/rdx/r8/r9
+#elif __ABI__ == "sysv"
+    ; SysV：rdi/rsi/rdx/rcx/r8/r9
+#endif
+```
+
+`has_isa("name")` — `1` when the ISA key exists in `tools/cpus.dat` and is in the output-format
+baseline; mid-file `cpu` directives do not affect it.
+
+```text
+; 场景：目标格式基线含 AVX2 时才启用优化路径。
+#if has_isa("avx2")
+    vpaddd ymm0, ymm0, ymm0
+#endif
+```
+
+**Tier B — assembly-time.** Evaluated where an assembler state exists (data/instruction operands,
+`equ`, and `#assert`).
+
+`__BITS__` — current `bits` value (16/32/64).
+
+```text
+; 场景：断言 64 位模式，并把当前位宽写入数据。
+#assert (__BITS__ == 64, "this file requires 64-bit mode")
+db __BITS__              ; 汇编期求值为 64
+```
+
+`__SECTION__` — current section name as a string (default `".text"`), usable only in `#assert`
+`==`/`!=` comparisons.
+
+```text
+#assert (__SECTION__ == ".text", "cold code must live in .text")
+```
+
+`cpu_has("name")` — `1` when the ISA key exists in `tools/cpus.dat` and is allowed by the
+current `cpu` directive (unrestricted when none was given); an unknown key reports `EX028`.
+
+```text
+; 场景：断言当前 cpu 指令允许 SSE2（区别于目标基线的 has_isa）。
+#assert (cpu_has("sse2"), "sse2 required by the current cpu directive")
+```
+
+**Tier C — layout-time.** Evaluated only after the final layout, inside `#assert`.
+
+`sym_kind(name)` — final symbol kind: `0` Undefined, `1` Label, `2` Equ, `3` Extern.
+
+```text
+; 场景：断言入口被真正定义成了标签，而非未定义或 extern。
+#assert (sym_kind(_start) == 1, "_start must be a defined label")
+
+; 场景：断言某符号是本地定义而非 extern。
+#assert (sym_kind(foo) != 3, "foo must not be extern here")
+```
+
+`section_of(name)` — final section name as a string (`""` for undefined/Equ/Extern), usable only
+in `#assert` `==`/`!=` comparisons.
+
+```text
+; 场景：断言处理函数最终落在 .text 节。
+#assert (section_of(handler) == ".text", "handler must be in .text")
+```
+
+The `#assert` statement itself is the zero-byte gate for both Tier C names and layout invariants
+(§3). Because it runs after layout and emits no bytes, it cannot change instruction sizes or
+oscillate.
+
+```text
+; 场景：断言一段代码块不超过 127 字节，以便别处使用短跳转。
+start:
+    ; ...
+#assert (end - start <= 127, "block exceeds short-jump range")
+end:
+
+; 场景：断言当前地址 16 字节对齐。
+#assert (($ & 0xF) == 0, "must be 16-byte aligned")
+```
 
 ### 4.3 `#macro`
 
