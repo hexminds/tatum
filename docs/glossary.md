@@ -1,10 +1,10 @@
 ---
 title: Glossary
 doc_id: GLOSSARY
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-20
 category: overview
 source_of_truth: true
 ---
@@ -88,3 +88,15 @@ glossary does not keep a second copy.
 | **permission zone** | The three-tier (green/yellow/red) autonomy and confirmation boundary; see `AGENTS.md` §4. | "permission level" |
 | **commit authorization** | The allowed sources and scope for commit/push; see `AGENTS.md` §9. | "commit permission" |
 | **document version bump** | When a controlled document's body changes, the minor `version` increases by `+0.1`; no second bump in the same commit. See [`process/document-versioning.md`](./process/document-versioning.md). | "change version number" |
+
+## 6. Charter and scope
+
+These terms carry project-specific operational meaning and are used across the docs; the
+detailed background and rationale live in [`charter.md`](./charter.md).
+
+| Term | Definition | Prohibited |
+| --- | --- | --- |
+| **scope** | What the project does and does not do: the positive boundary is [`charter.md`](./charter.md) §2, the negative boundary is §3 (non-goals). | "feature list" |
+| **non-goal** | An explicitly out-of-scope direction; adding, removing or changing one requires L3 authorization plus an `Accepted` ADR ([`charter.md`](./charter.md) §3). | "won't-do", "out of scope" (as a heading noun) |
+| **invariant** | A property that no change may break (`INV-01`…`INV-08`); violating one is treated as an L3 change ([`charter.md`](./charter.md) §5). | "rule", "guarantee" |
+| **charter** | The document that is the single source of truth for scope and invariants; it states "what / what-not / what must never break", while [`AGENTS.md`](../AGENTS.md) states "how"; on conflict the charter wins. | "manifesto", "mission statement" |

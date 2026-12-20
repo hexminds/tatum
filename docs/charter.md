@@ -1,7 +1,7 @@
 ---
 title: Project Charter
 doc_id: CHARTER
-version: 1.3
+version: 1.4
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-20
@@ -16,6 +16,30 @@ source_of_truth: true
 > and what must never break"; [`AGENTS.md`](../AGENTS.md) says "how to do it concretely
 > and how to verify it". If the two conflict, the charter wins and the conflict is
 > recorded as a deviation in the handoff record.
+
+## Background: the terms this charter uses
+
+This charter is a **scope contract**, not a narrative, so a few terms carry most of its
+weight. Each is an established software-engineering idea, reused here with a
+project-specific meaning; the canonical one-line definitions are in
+[`glossary.md`](glossary.md), and this section gives the background only.
+
+- **Scope** comes from project management, where a *scope statement* fixes what is in and
+  out of scope before work begins. Here "scope" is the union of §2 (what we do) and §3
+  (what we deliberately do not).
+- **Non-goal** is the explicit negative half of scope: a direction we have chosen not to
+  pursue. §3 makes each one an L3 decision, so they cannot be dropped quietly.
+- **Invariant** comes from *Design by Contract* (Bertrand Meyer, Eiffel): a condition
+  that must hold at all times — e.g. a class invariant "size is never negative". Here
+  each `INV-xx` in §5 is a property that no change may break.
+- **Single source of truth** comes from data governance: one authoritative place for a
+  class of facts, everything else only references it. Here the charter is that place for
+  scope and invariants, and [`AGENTS.md`](../AGENTS.md) for "how".
+- **Charter** echoes a *project charter*: a short authorising document that fixes what a
+  project is for and what it will not do.
+
+Reading path: §2 (what we do), §3 (what we do not), §5 (what must never break) — the
+three together are the project's contract.
 
 ## 1. Vision
 
@@ -32,7 +56,7 @@ platform, judged byte-for-byte where a dialect is offered.
 
 | Capability | Current status | Authoritative doc |
 | --- | --- | --- |
-| Language front ends: `lang` (default, assemble already-expanded text), `preproc` (`-E`), `asm` (expand then assemble); dialects `--syntax tatum|nasm|asm86|masm` | Implemented | [`high-level-design.md`](high-level-design.md), [`language-specification.md`](language-specification.md), [`keywords.md`](keywords.md) |
+| Language front ends: `lang` (default, assemble already-expanded text), `preproc` (`-E`), `asm` (expand then assemble); dialects `--syntax tatum\|nasm\|asm86\|masm` | Implemented | [`high-level-design.md`](high-level-design.md), [`language-specification.md`](language-specification.md), [`keywords.md`](keywords.md) |
 | Preprocessing language: macros, conditionals, includes, context stack | Implemented | [`keywords.md`](keywords.md), [`macro-system.md`](macro-system.md) |
 | Lexing and DFA documentation | Implemented | [`syntax-v0.1.md`](syntax-v0.1.md) §2.5 |
 | Instruction-table-driven encoding (incl. AVX-512, APX and historical instruction families; scale measured from `tools/insns.dat`, see [`development-status.md`](development-status.md)) | Implemented | [`design-insn-tables.md`](design-insn-tables.md), [`syntax-v0.1.md`](syntax-v0.1.md) §9 |

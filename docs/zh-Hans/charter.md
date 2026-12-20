@@ -1,10 +1,10 @@
 ---
 title: 项目宪章
 doc_id: CHARTER
-version: 1.2
+version: 1.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-20
 category: overview
 source_of_truth: true
 ---
@@ -17,56 +17,79 @@ source_of_truth: true
 > [`AGENTS.md`](../AGENTS.md) 说「具体怎么做、
 > 怎么验证」。两者冲突时以宪章为准，并把冲突登记到交接记录的偏离项。
 
+## 背景：本宪章使用的术语
+
+本宪章是一份**范围契约**而非叙事文本，因此少数几个术语承载了它的绝大部分分量。
+每个术语都是既有的软件工程概念，在此被赋予项目特定的含义；
+其规范性的一行定义见 [`glossary.md`](glossary.md)，本节只交代背景。
+
+- **范围（Scope）** 源自项目管理：*范围说明书*在开工前就固定「做什么、不做什么」。
+  此处 "scope" 即 §2（我们做什么）与 §3（我们刻意不做什么）的并集。
+- **不目标（Non-goal）** 是范围明确的负向半边：我们选择不追求的方向。
+  §3 把每一条都设为 L3 决策，因此它们不能被悄悄放弃。
+- **不变量（Invariant）** 源自*契约式设计*（Bertrand Meyer，Eiffel）：
+  一个必须始终成立的条件——例如类不变量「size 永不为负」。
+  此处 §5 的每条 `INV-xx` 都是任何变更都不得破坏的性质。
+- **唯一出处（Single source of truth）** 源自数据治理：
+  某类事实只有一个权威存放处，其它地方只能引用。
+  此处宪章就是范围与不变量的那个权威存放处，[`AGENTS.md`](../AGENTS.md) 则是「怎么做」的权威存放处。
+- **宪章（Charter）** 呼应*项目章程*：一份简短的授权文件，
+  固定项目的用途与它不会去做的事。
+
+阅读路径：§2（做什么）、§3（不做什么）、§5（什么永远不能破）——
+三者合起来就是本项目的契约。
+
 ## 1. 愿景
 
-做一门**语法清晰、行为可解释、易于扩展**的 x86 汇编语言，
-以及一个能在 Windows / Linux / macOS 上稳定产出目标文件的汇编器。
-不追求与既有汇编器语法兼容；
-追求同一份源码在任何平台上产生同一份字节。
+构建一套 x86 汇编工具链——一门**语法清晰、行为可解释、易于扩展**的语言，
+配上一个汇编器、反汇编器、链接器与归档器，在 Windows / Linux / macOS 上
+稳定产出字节一致的目标文件与可执行文件。工具链提供三个前端
+（默认 `lang`、经 `-E` 触发的 `preproc`、作为两阶段流水线的 `asm`），
+除原生 `tatum` 方言外，还提供对齐 NASM 与对齐 MASM 的方言。
+我们追求的不是与既有汇编器的兼容层；
+而是在提供某方言的平台上，同一份源码产出相同的字节，逐字节判定。
 
 ## 2. 做什么
 
 | 能力 | 当前状态 | 权威文档 |
 | --- | --- | --- |
+| 语言前端：`lang`（默认，汇编已展开文本）、`preproc`（`-E`）、`asm`（先展开再汇编）；方言 `--syntax tatum\|nasm\|asm86\|masm` | 已实现 | [`high-level-design.md`](high-level-design.md)、[`language-specification.md`](language-specification.md)、[`keywords.md`](keywords.md) |
 | 预处理语言：宏、条件、包含、上下文栈 | 已实现 | [`keywords.md`](keywords.md)、[`macro-system.md`](macro-system.md) |
 | 词法分析与 DFA 文档化 | 已实现 | [`syntax-v0.1.md`](syntax-v0.1.md) §2.5 |
 | 指令表驱动的编码（含 AVX-512、APX 与历史指令族；规模由 `tools/insns.dat` 实测，见 [`development-status.md`](development-status.md)） | 已实现 | [`design-insn-tables.md`](design-insn-tables.md)、[`syntax-v0.1.md`](syntax-v0.1.md) §9 |
 | AVX-512F 主体、掩码、元组类型 | 已实现 | [`syntax-v0.1.md`](syntax-v0.1.md) §9 |
-| 目标文件输出：ELF64/ELF32、COFF（win64/win32）、Mach-O 64/32、16/32 位 OMF | 已实现 | [`design-object-files.md`](design-object-files.md) |
+| 汇编期与运行时内省：三层求值原语与可选的运行时元数据节 | 已实现 | [ADR-0250](adr/0250-assembly-time-introspection.md)、[ADR-0251](adr/0251-runtime-introspection-metadata.md) |
+| 目标文件输出：裸二进制、ELF64/ELF32、COFF（win64/win32）、Mach-O 64/32、16/32 位 OMF | 已实现 | [`design-object-files.md`](design-object-files.md) |
 | 链接：PE32+/PE32、ELF64/ELF32（静态与 glibc 动态）、Mach-O 64/32（静态与 libSystem 动态） | 已实现 | [`design-linker.md`](design-linker.md)、[ADR-0219](adr/0219-linker-introduction.md) |
 | 链接：16 位 OMF → MZ/`.COM`、32 位 OMF → PE32、Microsoft Library 按需拉取 | 已实现 | [`design-linker.md`](design-linker.md)、[ADR-0223](adr/0223-omf-dos-linking.md)～[ADR-0225](adr/0225-omf32-linking.md) |
-| 归档工具 `tatum-ar`：创建/合并、删除、列成员、提取 | 已实现 | [`design-linker.md`](design-linker.md) §18、[ADR-0226](adr/0226-ar-archive-writer.md)、[ADR-0227](adr/0227-ar-incremental.md) |
+| 链接：合成边界符号、平铺二进制输出、ELF64 `.symtab`/DWARF 透传 | 已实现 | [`design-linker.md`](design-linker.md)、[ADR-0245](adr/0245-linker-synthesized-boundary-symbols.md)～[ADR-0247](adr/0247-elf64-symtab-dwarf-passthrough.md) |
+| 归档工具 `tatum-ar`：创建/合并、删除、列成员、提取；OMF 与 ELF64 `.a` 归档 | 已实现 | [`design-linker.md`](design-linker.md) §18、[ADR-0226](adr/0226-ar-archive-writer.md)、[ADR-0227](adr/0227-ar-incremental.md)、[ADR-0248](adr/0248-elf64-static-archives.md) |
 | 反汇编：`--disasm` 与 `tatum-dbg` 的 `U`，与汇编器共享 `insns.dat` | 已实现 | [`design-disassembler.md`](design-disassembler.md)、[ADR-0053](adr/0053-disassembler-shared-tables.md) |
 | 离线有限子集解释执行与交互式前端 `tatum-dbg` | 已实现 | [`design-execution-engine.md`](design-execution-engine.md)、[ADR-0052](adr/0052-interactive-assembler-frontend.md) |
 | 统一配置系统与 `--show-config` | 已实现 | [`keywords.md`](keywords.md) §7 |
 
 ## 3. 不做什么（Non-goals）
 
-以下方向**明确不做**；
-要改变需 L3 授权 + `Accepted` ADR：
+以下方向**明确不做**；要改变需 L3 授权 + `Accepted` ADR：
 
-1. **不做 NASM 语法兼容层。
-   ** 可参考其设计，但不以其行为为本项目标准。
-2. **不做加载器。** 链接器由
-   [ADR-0219](adr/0219-linker-introduction.md) 授权的 `tatum-link` 提供，
-   范围以该 ADR 为准；其余链接需求仍可交给系统链接器。
+1. **不做 NASM 语法兼容层。** 可参考其设计，但不以其行为为本项目标准。
+2. **不做加载器。** 链接由 [ADR-0219](adr/0219-linker-introduction.md) 授权的
+   `tatum-link` 提供，范围以该 ADR 为准；其余链接需求仍可交给系统链接器。
 3. **不做独立的通用反汇编器产品。** 反汇编能力限定为与汇编器共享 `insns.dat` 的表逆用、
    `--disasm` 输出与 `tatum-dbg` 的 `U` 转储，
    范围以 [ADR-0053](adr/0053-disassembler-shared-tables.md)
-   / [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md)
-   为准；编码可逆性不作为独立产品目标。
+   / [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md) 为准；编码可逆性不作为独立产品目标。
 4. **不做 JIT / 宿主原生代码生成。** 汇编器仍是离线工具；
    离线有限子集的解释执行由 ADR-0112 单独授权，
    范围见 [`design-execution-engine.md`](design-execution-engine.md)。
-5. **不做 IDE / 图形界面。
-   ** `docs/web/` 下的演示器只用于文档可视化，不是产品。
+5. **不做 IDE / 图形界面。** `website/` 下的 VitePress 站点将 `docs/`
+   镜像用于文档展示；它是文档，不是产品 UI。
 6. **不引入第三方运行时依赖。** 见 INV-05。
 7. **不做部分历史/厂商指令族。** MPX（`bnd*`）、RTM/HLE（`xbegin` 一族）、
-   Cyrix EMMI/SMM、VIA PadLock、287/LOADALL、AMD LWP，
+   Cyrix EMMI/SMM、VIA PadLock、287/LOADALL、AMD LWP 数据指令（`lwpins`/`lwpval`），
    以及 Intel FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS、
    TXT `getsec`、SMM `rsm`、已移除的 `pcommit` 与未公开 `udb/udw` 不提供编码，
-   汇编时按未知助记符报 `AS121`；
-   范围与理由见 [ADR-0202](adr/0202-system-vendor-scope.md)。
+   汇编时按未知助记符报 `AS121`；范围与理由见 [ADR-0202](adr/0202-system-vendor-scope.md)。
 
 ## 4. 原则
 
@@ -78,10 +101,8 @@ source_of_truth: true
    [`high-level-design.md`](high-level-design.md) §7）。
 6. 未经验证不得声称完成。
 
-原则 1–3 在 [`AGENTS.md`](../AGENTS.md)
-§8 的禁止项中有对应条款；宪章在此重申，
-是因为它们约束的是**取舍**（要不要为兼容性牺牲正确性），
-而不只是编码风格。
+原则 1–3 在 [`AGENTS.md`](../AGENTS.md) §8 的禁止项中有对应条款；宪章在此重申，
+是因为它们约束的是**取舍**（要不要为兼容性牺牲正确性），而不只是编码风格。
 
 ## 5. 不变量
 
@@ -101,38 +122,38 @@ source_of_truth: true
 
 ## 6. 成功指标
 
-| 指标 | 当前基线 | 判定方式 |
-| --- | --- | --- |
-| Debug / Release ctest | 215 / 215 | `ctest --test-dir build -C <cfg>` |
-| `test_lang_asm` 检查项 | 3726 | 运行该测试的 stdout |
-| 构建告警 | 0 | 构建日志 `grep -ci warning` |
-| 生成物幂等 | 重新生成后零 diff | `git status --short` |
-| 指令覆盖 | 853 助记符 / 1462 形式 | `tools/insns.dat` 统计 |
+| 指标 | 判定方式 |
+| --- | --- |
+| Debug / Release ctest | `ctest --test-dir build -C <cfg>` |
+| `test_lang_asm` 检查项 | 运行该测试的 stdout |
+| 构建告警 | 构建日志 `grep -ci warning` |
+| 生成物幂等 | 重新生成后零 diff（`git status --short`） |
+| 指令覆盖 | `tools/insns.dat` 统计 |
 
-数字只在 [`development-status.md`](development-status.md)
-维护，本表写基线，不追着改。
+当前数字只维护在 [`development-status.md`](development-status.md)（见
+[`AGENTS.md`](../AGENTS.md) §6）；本表只记录指标及其判定方式，不记录运行中的数字。
 
 ## 7. 安全与隐私边界
 
-汇编器处理的是**不可信输入**（任意 `.asm` 文件都可能含超长行、
-深层嵌套宏、循环包含或畸形字节），
-但**不执行**被汇编的代码、不联网、无账户。
+汇编器处理的是**不可信输入**（任意 `.asm` 文件都可能含超长行、深层嵌套宏、
+循环包含或畸形字节），但**不执行**被汇编的代码、不联网、无账户。
 
 三条边界：
 
-1. **不越界**：
-   畸形输入不得导致越界读写或未定义行为。
-2. **不失控**：宏深度、包含层数、
-   `%rep` 迭代都有显式上限，超限即诊断退出。
-3. **不越权**：只读写运行者指定的文件，
-   不静默覆盖、不写用户目录之外。
+1. **不越界**：畸形输入不得导致越界读写或未定义行为。
+2. **不失控**：宏深度、包含层数、`%rep` 迭代都有显式上限，超限即诊断退出。
+3. **不越权**：只读写运行者指定的文件，不静默覆盖、不写用户目录之外。
 
-安全现状的诚实结论：**没有系统化的内存安全验证**（无 sanitizer 构建、
-无 fuzz 目标、无压力基线），属已知缺口。
+对当前安全状况的诚实结论：**仅部分内存安全验证**。崩溃、越界与常见未定义行为
+由 ASan 构建、UBSan 构建（trap 与源码行号两种模式）、确定性变异 fuzz 与
+覆盖率引导的进程内 fuzz，外加量化的压力基线所覆盖。仍缺：泄漏检测
+（Windows ASan 无 LSan）、fuzz 与 ASan 同时启用，以及任何输入规模上限——
+内存仍随输入线性增长。因此我们只能说「崩溃、越界与常见未定义行为已覆盖」，
+不能说「内存安全已验证」。
 
-完整威胁模型（T-01～T-10）、资源上限表、文件系统边界、
-诊断注入风险与安全测试清单见
-[`security-privacy.md`](./security-privacy.md)——本文件只保留这三条边界，不重复细节。
+完整威胁模型（T-01～T-11）、资源上限表、文件系统边界、诊断注入风险与
+安全测试清单见 [`security-privacy.md`](./security-privacy.md)——本文件只保留这三条边界，
+不重复细节。
 
 ## 8. 与其它文档的关系
 

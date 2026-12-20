@@ -1,10 +1,10 @@
 ---
 title: 术语表
 doc_id: GLOSSARY
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-20
 category: overview
 source_of_truth: true
 ---
@@ -88,3 +88,15 @@ source_of_truth: true
 | **权限区**（permission zone） | 绿区/黄区/红区三级自主与确认边界；定义见 `AGENTS.md` §4。 | 「权限等级」 |
 | **提交授权**（commit authorization） | 允许执行提交/推送的来源与范围；定义见 `AGENTS.md` §9。 | 「提交许可」 |
 | **文档版本升级** | 受控文档正文变更时 `version` 次版本 `+0.1`，同一提交不得二次升级；定义见 [`process/document-versioning.md`](./process/document-versioning.md)。 | 「改版本号」 |
+
+## 6. 宪章与范围
+
+这些术语带有项目特定的操作含义，贯穿各文档；详细的背景与理由见
+[`charter.md`](./charter.md)。
+
+| 术语 | 定义 | 禁止用法 |
+| --- | --- | --- |
+| **范围**（scope） | 项目做什么与不做什么：正向边界是 [`charter.md`](./charter.md) §2，负向边界是 §3（non-goals）。 | 「功能清单」 |
+| **不目标**（non-goal） | 明确排除在外的方向；增删改任一条都需 L3 授权 + `Accepted` ADR（[`charter.md`](./charter.md) §3）。 | 「不做」「范围外」（作标题名词时） |
+| **不变量**（invariant） | 任何变更都不得破坏的性质（`INV-01`…`INV-08`）；违反其一即视为 L3 变更（[`charter.md`](./charter.md) §5）。 | 「规则」「保证」 |
+| **宪章**（charter） | 作为范围与不变量唯一出处的文档；它陈述「做什么 / 不做什么 / 什么永远不能破」，而 [`AGENTS.md`](../AGENTS.md) 陈述「怎么做」；冲突时以宪章为准。 | 「宣言」「使命声明」 |
