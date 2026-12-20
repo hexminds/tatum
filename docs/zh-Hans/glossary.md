@@ -97,6 +97,6 @@ source_of_truth: true
 | 术语 | 定义 | 禁止用法 |
 | --- | --- | --- |
 | **范围**（scope） | 项目做什么与不做什么：正向边界是 [`charter.md`](./charter.md) §2，负向边界是 §3（non-goals）。 | 「功能清单」 |
-| **不目标**（non-goal） | 明确排除在外的方向；增删改任一条都需 L3 授权 + `Accepted` ADR（[`charter.md`](./charter.md) §3）。 | 「不做」「范围外」（作标题名词时） |
+| **不做什么**（non-goal） | 明确排除在外的方向；增删改任一条都需 L3 授权 + `Accepted` ADR（[`charter.md`](./charter.md) §3）。 | 「范围外」 |
 | **不变量**（invariant） | 任何变更都不得破坏的性质（`INV-01`…`INV-08`）；违反其一即视为 L3 变更（[`charter.md`](./charter.md) §5）。 | 「规则」「保证」 |
 | **宪章**（charter） | 作为范围与不变量唯一出处的文档；它陈述「做什么 / 不做什么 / 什么永远不能破」，而 [`AGENTS.md`](../AGENTS.md) 陈述「怎么做」；冲突时以宪章为准。 | 「宣言」「使命声明」 |

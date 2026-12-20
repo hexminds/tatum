@@ -1,7 +1,7 @@
 ---
 title: 项目宪章
 doc_id: CHARTER
-version: 1.5
+version: 1.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-20
@@ -15,7 +15,7 @@ source_of_truth: true
 > 与 [`AGENTS.md`](../AGENTS.md) 的分工：
 > 宪章说「做什么、不做什么、什么永远不能破」，
 > [`AGENTS.md`](../AGENTS.md) 说「具体怎么做、
-> 怎么验证」。两者冲突时以宪章为准，并把冲突登记到交接记录的偏离项。
+> 怎么验证」。两者冲突时以宪章为准。
 
 ## 背景：本宪章使用的术语
 
@@ -28,9 +28,9 @@ source_of_truth: true
   项目要交付什么、不交付什么，正是为了之后能识别「范围蔓延」。范围说明书分两半：
   正向清单（交付物）与负向清单（排除项）。此处 "scope" 即 §2（我们做什么）与
   §3（我们刻意不做什么）的并集。
-- **不目标（Non-goal）** 是范围明确的负向半边：我们选择不追求的方向，写下来是为了
+- **不做什么（Non-goal）** 是范围明确的负向半边：我们选择不追求的方向，写下来是为了
   之后不再反复争论。明确写出「不做什么」是工程文档的常见做法——例如 Rust RFC 流程
-  要求提案者写明该提案「不做什么」，以此防范范围蔓延。§3 把每条不目标设为 L3 决策，
+  要求提案者写明该提案「不做什么」，以此防范范围蔓延。§3 把每条 Non-goal 设为 L3 决策，
   因此它们不能被悄悄放弃。
 - **不变量（Invariant）** 源自*契约式设计*（Bertrand Meyer，Eiffel）：
   一个必须始终成立的条件——例如类不变量「size 永不为负」。
@@ -80,20 +80,23 @@ source_of_truth: true
 
 以下方向**明确不做**；要改变需 L3 授权 + `Accepted` ADR：
 
-1. **不做 NASM 语法兼容层。** 可参考其设计，但不以其行为为本项目标准。
+1. **不做与现有汇编器的兼容层。** 提供 NASM 与 MASM 对齐方言（`--syntax nasm|masm`），
+   但绝不是逐 bug 兼容层；不以其它汇编器的行为为本项目标准。
 2. **不做加载器。** 链接由 [ADR-0219](adr/0219-linker-introduction.md) 授权的
-   `tatum-link` 提供，范围以该 ADR 为准；其余链接需求仍可交给系统链接器。
-3. **不做独立的通用反汇编器产品。** 反汇编能力限定为与汇编器共享 `insns.dat` 的表逆用、
-   `--disasm` 输出与 `tatum-dbg` 的 `U` 转储，
-   范围以 [ADR-0053](adr/0053-disassembler-shared-tables.md)
-   / [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md) 为准；编码可逆性不作为独立产品目标。
-4. **不做 JIT / 宿主原生代码生成。** 汇编器仍是离线工具；
-   离线有限子集的解释执行由 ADR-0112 单独授权，
-   范围见 [`design-execution-engine.md`](design-execution-engine.md)。
+   `tatum-link` 全权提供；加载并运行可执行文件是宿主操作系统的职责，不属于工具链。
+3. **不做独立的通用反汇编器。** 反汇编只为还原出「重新汇编后逐字节一致」的文本
+   （`--disasm`、`tatum-dbg` 的 `U`），与汇编器共享 `insns.dat`——不做符号化、
+   控制流分析、16 位目标文件支持或 NASM/MASM 双语输出；范围以
+   [ADR-0053](adr/0053-disassembler-shared-tables.md)
+   / [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md) 与
+   [`design-disassembler.md`](design-disassembler.md) 为准。
+4. **不做 JIT / 宿主原生代码生成。** 执行仅为离线解释（`tatum-dbg`，整数子集），
+   绝不 JIT 或调用宿主 CPU 执行——跨平台确定性（INV-08）不允许；
+   由 ADR-0112 授权，范围见 [`design-execution-engine.md`](design-execution-engine.md)。
 5. **不做 IDE / 图形界面。** `website/` 下的 VitePress 站点将 `docs/`
    镜像用于文档展示；它是文档，不是产品 UI。
 6. **不引入第三方运行时依赖。** 见 INV-05。
-7. **不做部分历史/厂商指令族。** MPX（`bnd*`）、RTM/HLE（`xbegin` 一族）、
+7. **不做特定的历史/厂商指令族。** MPX（`bnd*`）、RTM/HLE（`xbegin` 一族）、
    Cyrix EMMI/SMM、VIA PadLock、287/LOADALL、AMD LWP 数据指令（`lwpins`/`lwpval`），
    以及 Intel FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS、
    TXT `getsec`、SMM `rsm`、已移除的 `pcommit` 与未公开 `udb/udw` 不提供编码，

@@ -1,7 +1,7 @@
 ---
 title: Project Charter
 doc_id: CHARTER
-version: 1.5
+version: 1.6
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-20
@@ -14,8 +14,7 @@ source_of_truth: true
 > This file is the **single source of truth for scope and invariants**. Division of
 > labour with [`AGENTS.md`](../AGENTS.md): the charter says "what to do, what not to do,
 > and what must never break"; [`AGENTS.md`](../AGENTS.md) says "how to do it concretely
-> and how to verify it". If the two conflict, the charter wins and the conflict is
-> recorded as a deviation in the handoff record.
+> and how to verify it". If the two conflict, the charter wins.
 
 ## Background: the terms this charter uses
 
@@ -88,23 +87,27 @@ platform, judged byte-for-byte where a dialect is offered.
 The following directions are **explicitly out of scope**; changing them requires L3
 authorization plus an `Accepted` ADR:
 
-1. **No NASM syntax compatibility layer.** Its design may inform ours, but its behavior
-   is not our standard.
-2. **No loader.** Linking is provided by `tatum-link` as authorized by
-   [ADR-0219](adr/0219-linker-introduction.md), scoped by that ADR; other linking needs
-   may still go to the system linker.
-3. **No standalone general-purpose disassembler product.** Disassembly is limited to
-   reverse use of the tables shared with the assembler, `--disasm` output and the
-   `tatum-dbg` `U` dump, scoped by [ADR-0053](adr/0053-disassembler-shared-tables.md) /
-   [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md); encoding reversibility is not an
-   independent product goal.
-4. **No JIT / host native code generation.** The assembler remains an offline tool;
-   offline finite-subset interpretation is authorized separately by ADR-0112, scoped in
+1. **No compatibility layer with existing assemblers.** NASM- and MASM-aligned dialects
+   are offered (`--syntax nasm|masm`), but never a bug-for-bug compatibility layer;
+   another assembler's behavior is not our standard.
+2. **No loader.** Linking is fully in-house via `tatum-link`, authorized by
+   [ADR-0219](adr/0219-linker-introduction.md); loading and running executables is the
+   host OS's job, not the toolchain's.
+3. **No standalone general-purpose disassembler.** Disassembly exists only to restore
+   text that reassembles byte-for-byte (`--disasm`, `tatum-dbg` `U`), sharing `insns.dat`
+   with the assembler — no symbolication, control-flow analysis, 16-bit object support or
+   NASM/MASM dual syntax; scoped by
+   [ADR-0053](adr/0053-disassembler-shared-tables.md) /
+   [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md) and
+   [`design-disassembler.md`](design-disassembler.md).
+4. **No JIT / host native code generation.** Execution is offline interpretation only
+   (`tatum-dbg`, integer subset), never JIT or host-CPU execution — cross-platform
+   determinism (INV-08) rules it out; scoped by ADR-0112 and
    [`design-execution-engine.md`](design-execution-engine.md).
 5. **No IDE / graphical interface.** The VitePress site under `website/` mirrors
    `docs/` for documentation; it is documentation, not a product UI.
 6. **No third-party runtime dependencies.** See INV-05.
-7. **No partial historical/vendor instruction families.** MPX (`bnd*`), RTM/HLE
+7. **No specific historical/vendor instruction families.** MPX (`bnd*`), RTM/HLE
    (`xbegin` family), Cyrix EMMI/SMM, VIA PadLock, 287/LOADALL, AMD LWP data
    instructions (`lwpins`/`lwpval`), and Intel
    FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS, TXT `getsec`, SMM `rsm`,
