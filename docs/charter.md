@@ -1,7 +1,7 @@
 ---
 title: Project Charter
 doc_id: CHARTER
-version: 1.4
+version: 1.5
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-20
@@ -22,21 +22,33 @@ source_of_truth: true
 This charter is a **scope contract**, not a narrative, so a few terms carry most of its
 weight. Each is an established software-engineering idea, reused here with a
 project-specific meaning; the canonical one-line definitions are in
-[`glossary.md`](glossary.md), and this section gives the background only.
+[`glossary.md`](glossary.md), and this section gives the background only. The deeper
+treatment of the underlying theory — in particular *Design by Contract* — is in
+*Appendix A* below.
 
-- **Scope** comes from project management, where a *scope statement* fixes what is in and
-  out of scope before work begins. Here "scope" is the union of §2 (what we do) and §3
-  (what we deliberately do not).
+- **Scope** comes from project management. In the PMI *PMBOK Guide*, a *scope statement*
+  fixes what a project will and will not deliver *before* work starts, precisely so that
+  "scope creep" can be recognised later. A scope statement has two halves: the positive
+  list (deliverables) and the negative list (exclusions). Here "scope" is the union of §2
+  (what we do) and §3 (what we deliberately do not).
 - **Non-goal** is the explicit negative half of scope: a direction we have chosen not to
-  pursue. §3 makes each one an L3 decision, so they cannot be dropped quietly.
+  pursue, written down so it cannot be re-litigated later. Naming non-goals is a common
+  engineering convention — the Rust RFC process, for example, asks authors to state what
+  a proposal *does not* do, as a guard against scope creep. §3 makes each non-goal an L3
+  decision, so they cannot be dropped quietly.
 - **Invariant** comes from *Design by Contract* (Bertrand Meyer, Eiffel): a condition
   that must hold at all times — e.g. a class invariant "size is never negative". Here
-  each `INV-xx` in §5 is a property that no change may break.
+  each `INV-xx` in §5 is a property that no change may break. The full idea, including
+  its three obligations and an Eiffel example, is in *Appendix A*.
 - **Single source of truth** comes from data governance: one authoritative place for a
-  class of facts, everything else only references it. Here the charter is that place for
-  scope and invariants, and [`AGENTS.md`](../AGENTS.md) for "how".
-- **Charter** echoes a *project charter*: a short authorising document that fixes what a
-  project is for and what it will not do.
+  class of facts, everything else only references it. The classic instance is
+  master-data management, where a customer's address lives in exactly one system and
+  every other system refers to it instead of copying it. Here the charter is that place
+  for scope and invariants, and [`AGENTS.md`](../AGENTS.md) for "how".
+- **Charter** echoes a *project charter*: the short authorising document that gives a
+  project its mandate — why it exists, what it may do, what it may not. Open-source
+  foundations use the same device (e.g. CNCF project charters) to fix a project's scope
+  and governance in writing. This file plays that role for the toolchain.
 
 Reading path: §2 (what we do), §3 (what we do not), §5 (what must never break) — the
 three together are the project's contract.
@@ -179,3 +191,54 @@ this file keeps only the three boundaries and does not repeat the detail.
 - Concrete rules and verification commands → [`AGENTS.md`](../AGENTS.md).
 - Terminology → [`glossary.md`](glossary.md); selection rationale →
   [`technology-selection.md`](technology-selection.md) and `adr/`.
+
+## Appendix A: Design by Contract
+
+The term **invariant** is borrowed from *Design by Contract* (DbC), introduced by
+Bertrand Meyer and first embodied in the language Eiffel. DbC frames every software
+component as a **contract** between a caller and a callee, made of three obligations:
+
+1. **Precondition** — what the *caller* must guarantee before the operation runs.
+2. **Postcondition** — what the *callee* guarantees once it finishes.
+3. **Class invariant** — what both sides may assume holds at every stable state, i.e.
+   before and after every public operation.
+
+The canonical example is a bounded stack:
+
+```eiffel
+class STACK [G]
+    capacity: INTEGER
+    count: INTEGER
+    top: G
+    push (x: G)
+        require          -- precondition
+            count < capacity
+        ensure           -- postcondition
+            count = old count + 1
+            top = x
+    pop
+        require
+            count > 0
+        ensure
+            count = old count - 1
+    invariant            -- class invariant
+        0 <= count and count <= capacity
+end
+```
+
+The contract's value is that it assigns responsibility: a violated precondition is the
+*caller's* bug, a violated postcondition or invariant is the *callee's* bug. That
+assignment of blame is the point — a contract turns "undefined behaviour" into "a named
+party is responsible".
+
+This charter adopts only the third element — the **invariant** — and lifts it from a
+single class to the whole project. Each `INV-xx` in §5 is a project-level invariant: a
+property that must hold at every stable state of the codebase, i.e. at every accepted
+change. Breaking one is therefore not a defect to fix later but a **contract breach**,
+which is why §5 treats it as an L3 change that needs an ADR explaining why the exception
+is worthwhile.
+
+Preconditions and postconditions are deliberately not adopted here as charter machinery;
+their operational equivalent lives in [`AGENTS.md`](../AGENTS.md) as the preconditions
+and verifications attached to every task (for example "run the documentation gates before
+committing").
