@@ -1611,9 +1611,9 @@ source_of_truth: false
 
 ### test_console
 
-- **测试目的**：验证控制台代码页对齐（TC-147）：把 Windows 控制台的输出（以及输入，若 stdin 是控制台）代码页切到 UTF-8，且对重定向的流一点不碰——调用前后 GetConsoleOutputCP() 要么不变、要么正好是 CP_UTF8（不出现第三种值），返回值与实际状态一致，重复调用幂等（恒返回 false）；POSIX 上恒为 false
-- **测试条件**：tests/unit/test_console.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行；进程是否挂控制台由运行环境决定（stdout 是管道、stdin 可能仍是控制台），故只断言性质不写死期望值
-- **可能出现的测试结果**：通过：退出码 0，全部 CHECK 断言通过；失败：断言失败并打印失败行号，表示代码页被改成 UTF-8 之外的值、返回值与实际状态不符，或重复调用仍在改动
+- **测试目的**：验证控制台代码页对齐（TC-147 / ADR-0252）：Windows 下 stdout/stderr 只对控制台句柄设 _O_U8TEXT，输出代码页前后不变；stdin 是控制台时把输入代码页切到 CP_UTF8，否则保持原值；第一次调用返回 true（尽力而为），之后恒 false；POSIX 上恒为 false
+- **测试条件**：tests/unit/test_console.c 编译为独立可执行文件，链接 tatum_core，无输入文件与命令行参数，由 CTest 直接执行；先用 GetConsoleMode 判断 stdin 是否控制台，再按 ADR-0252 的输入/输出契约断言性质
+- **可能出现的测试结果**：通过：退出码 0，5 项 CHECK 断言全部通过；失败：断言失败并打印失败行号，表示输出代码页被改动、输入代码页未按 stdin 是否控制台取值、首次或重复调用返回值不符，或 POSIX 下返回 true
 
 ### test_lang_disasm
 

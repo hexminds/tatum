@@ -863,3 +863,27 @@
 - **根因**：无头浏览器加载外链样式受网络/代理与并行负载影响，`load` 事件长时间不触发，`readyState` 停在 `interactive`；另有 CDP 调用无超时、清理阶段 WebSocket 关闭可能拖住事件循环的历史问题。
 - **修复（2026-12-18，TC-399）**：`website/scripts/demo-smoke.mjs` 启动参数加 `--no-proxy-server` 与 `--host-resolver-rules=MAP * ~NOTFOUND` 阻断外链；就绪条件改为只看 `TATUM_LEXER_DFA` 与演示器 DOM；等待统一放宽为 30/30/60 秒并给每个 CDP 调用加 60 秒超时；超时诊断输出页面快照；清理后留 5 秒 unref 强制退出兜底。
 - **验证**：Debug / Release 全量 `ctest -j 8` 均 311 项注册、100% passed、0 failed（2 项 Windows 平台跳过）。
+
+## BUG-059 `test_console` 仍按 TC-147 旧契约断言输出代码页，与 ADR-0252 冲突
+
+- **日期**：2026-12-20T16:15:59+08:00
+- **类别**：本项目缺陷（测试契约未随 ADR 同步）。
+- **现象**：Windows 全量 `ctest` 中 `test_console` 稳定失败：`FAIL tests/unit/test_console.c:39: after == CP_UTF8`，1/4 checks failed。
+- **触发条件**：任意 Windows CTest 运行；TC-405 全量验收首次记录为既有失败，实为 ADR-0252 落地后遗留的旧断言。
+- **根因**：`tests/unit/test_console.c` 写于 TC-147 / BUG-026 时代，检查 `GetConsoleOutputCP()` 是否切到 65001；而 ADR-0252 D3 已改为「输出只设 `_O_U8TEXT` 流模式、永不改输出代码页，只有输入侧 `SetConsoleCP(CP_UTF8)` 是全局状态」。`src/console.c` 与 `src/console.h` 已按新契约实现，测试没有跟着改。
+- **影响**：仅测试红，不影响产物字节、CLI、运行时编码行为或真终端回执；但它掩盖了真正的契约（输出 CP 不变、输入 CP 仅在 stdin 为控制台时变），使全量门禁长期留 1 项失败。
+- **修复**：**已修（TC-406，2026-12-20）**：测试改为先判断 `stdin` 是否控制台，再断言输入 CP：`GetConsoleCP()` 在控制台 stdin 下为 `CP_UTF8`、否则保持原值；同时显式断言 `GetConsoleOutputCP()` 前后不变。POSIX 路径保持空操作断言。未改 `src/console.{c,h}`。
+- **验证**：Debug/Release `ctest -R '^test_console$'` 通过；全量 Debug/Release `ctest -j 16` 318/318（2 项 Windows 平台跳过）。
+- **教训**：ADR 改变平台边界契约后，旧测试可能仍钉着被否决的方案；判责要先读 Accepted ADR 与实现头的纪律条款，别按测试名或历史 bug 台账推断实现。
+
+## BUG-060 Windows SDK 下 `shellapi.h` 先于 `windows.h` 导致全树构建失败
+
+- **日期**：2026-12-20T16:15:59+08:00
+- **类别**：本项目缺陷（构建阻塞，Windows SDK 头文件顺序）。
+- **现象**：当前 Windows SDK（10.0.26100.0）编译 `src/compat.c` 时报 `shellapi.h(114,1): error C2061: syntax error: identifier 'STDAPICALLTYPE'`，随后 `C1003` 停止编译；Debug 构建 rc=1。
+- **触发条件**：`src/compat.c` 在 `_WIN32` 分支中先包含 `<shellapi.h>` 再包含 `<windows.h>`；`STDAPICALLTYPE` / `DECLSPEC_IMPORT` 尚未定义。
+- **根因**：包含顺序违背 Win32 SDK 的前置依赖；`<shellapi.h>` 依赖 `<windows.h>` 先提供基础类型与调用约定宏。该回归在 TC-405 会话中曾临时修过，但当前 HEAD 仍保留旧顺序。
+- **影响**：所有包含 `compat.c` 的目标（核心库与 `test_config`）无法构建，因而任何 CTest 验证都无法进行；不影响源码语义或产物设计。
+- **修复**：**已修（TC-406，2026-12-20）**：把 `<windows.h>` 移到 `<shellapi.h>` 之前，保留 `WIN32_LEAN_AND_MEAN` / `NOMINMAX`，不改其他逻辑。
+- **验证**：Debug/Release 全树构建零错误，全量 CTest 318/318。
+- **教训**：Windows SDK 头文件顺序本身就是构建契约；`shellapi.h` 必须晚于 `windows.h`。遇到 MSVC 大量 `STDAPICALLTYPE` / `DECLSPEC_IMPORT` 语法错误，先查包含顺序而不是怀疑 SDK 损坏。

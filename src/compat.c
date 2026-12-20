@@ -6,9 +6,14 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <windows.h>
+#endif
+
+/* Separate include block on purpose: shellapi.h needs windows.h first, and
+ * clang-format sorts within a block but does not sort across blocks. */
+#ifdef _WIN32
 #include <shellapi.h>
 #include <sys/stat.h>
-#include <windows.h>
 #else
 #include <sys/stat.h>
 #endif

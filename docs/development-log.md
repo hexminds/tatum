@@ -1,7 +1,7 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.478
+version: 0.479
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -8451,3 +8451,23 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
   0.42 → 0.43, `development-status` 2.290 → 2.291, `development-log` 0.477 → 0.478,
   `adr/README` 1.222 → 1.223 (status sync); `ADR-0253` 0.1 → 0.2 (Proposed → Accepted);
   `diagnostics.md`, `diag_codes_table.h`, `test-cases.md` and AI indexes regenerated.
+
+## 2026-12-20 TC-406 align `test_console` with ADR-0252 (BUG-059 / BUG-060)
+
+- **Scope**: test-only correction, plus a build-blocker include-order repair. No runtime behavior,
+  CLI, public API, or generated-artifact contract changes.
+- **Change**: `tests/unit/test_console.c` now detects console `stdin` with `GetConsoleMode`, asserts
+  that `GetConsoleOutputCP()` is unchanged, that `GetConsoleCP()` becomes `CP_UTF8` only for console
+  `stdin`, and that the first Windows call returns `true` while later calls return `false`. POSIX keeps
+  the no-op assertion. `src/compat.c` puts `<windows.h>` in an include block ahead of `<shellapi.h>`
+  so the current Windows SDK compiles; a comment explains why the blocks are split.
+- **Deviation**: whitelist expanded to include `tests/test-cases.cmake` and its generated
+  `docs/test-cases.md`, because the old test description still encoded the pre-ADR-0252 output-code-page
+  contract. The card was updated before those edits.
+- **Verification**: red phase `ctest --test-dir build -C Debug -R '^test_console$' --output-on-failure`
+  failed at `tests/unit/test_console.c:39: after == CP_UTF8` (1/4 checks). Green: the same command
+  passes with 5 checks; full Debug and Release `ctest -j 16` both report 318/318 with two Windows
+  platform skips (`elf32_e2e`, `macho64_e2e`).
+- **Docs**: `.ai/bug-log.md` records BUG-059 (stale test contract) and BUG-060 (SDK include order);
+  `.ai/handoff-practices.md` gains the ADR/stale-test pitfall; `development-status` 2.291 → 2.292,
+  `development-log` 0.478 → 0.479, `test-cases.md` and AI indexes regenerated.

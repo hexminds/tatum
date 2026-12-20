@@ -39,6 +39,10 @@
   `reference/sources.md`、`onboarding/01-environment.md`、`README.md`
   徽章与正文；ADR 索引与 status 的关键数字（文档数/ADR 数）也要跟。
   出处：ADR-0216、TC-305。
+- On Windows SDK 10.0.26100.0, `<shellapi.h>` must follow `<windows.h>`: otherwise
+  `STDAPICALLTYPE` / `DECLSPEC_IMPORT` are undefined and the whole tree fails to compile.
+  `clang-format off` does **not** suppress include sorting here; keep `<windows.h>` in an
+  earlier include block instead. Source: BUG-060, TC-406.
 
 ## 2. 测试与门禁
 
@@ -81,6 +85,11 @@
   `development-log.md` 落账的旧历史行从快照里退役（快照只留当前有效事实），用腾出的
   空间放本轮新行，编辑前后各量一次 `(Get-Item).Length` 确认字节数不变。出处：TC-395、
   `tools/check_context_budget.py`。
+- When an Accepted ADR changes a platform-boundary contract, audit tests written for the
+  superseded implementation: a stale test can keep asserting the rejected behavior and leave
+  the suite red (e.g. `test_console` still checked `GetConsoleOutputCP()` after ADR-0252 moved
+  output to `_O_U8TEXT`). Read the ADR and the module header before changing the test. Source:
+  ADR-0252 D3, TC-406, BUG-059.
 
 ## 3. 指令表与编码器
 

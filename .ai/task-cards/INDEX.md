@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 404 张：Confirmed 219、Done 127、Completed 57、Complete 1。
+> 收录 405 张：Confirmed 219、Done 128、Completed 57、Complete 1。
 
 ## By Status
 
@@ -230,7 +230,7 @@
 | TC-402 | Emit opt-in label-range metadata sections and boundary symbols | L2 | 2026-12-19 | [TC-402-runtime-introspection-metadata-sections.md](TC-402-runtime-introspection-metadata-sections.md) |
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 
-### Done（127）
+### Done（128）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -361,6 +361,7 @@
 | TC-399 | Stabilize web_demo_smoke under parallel CTest | L0 | 2026-12-18 | [TC-399-web-demo-smoke-ctest-stability.md](TC-399-web-demo-smoke-ctest-stability.md) |
 | TC-404 | Add `reflect` to the `%ifdirective` assembly-directive table | L1 | 2026-12-19 | [TC-404-ifdirective-reflect-sync.md](TC-404-ifdirective-reflect-sync.md) |
 | TC-405 | Add lang-only documentation comments and --emit-doc | L2 | 2026-12-20 | [TC-405-lang-doc-comments.md](TC-405-lang-doc-comments.md) |
+| TC-406 | Align test_console with the ADR-0252 console contract | L0 | 2026-12-20 | [TC-406-lang-console-test.md](TC-406-lang-console-test.md) |
 
 ### Completed（57）
 
