@@ -6,9 +6,9 @@ Tatum 当前只有 GitHub 官方支持渠道；没有官方微信群、Discord�
 
 | 问题 | 先读 |
 | --- | --- |
-| 安装、构建、首次运行、环境报错 | [`docs/onboarding/01-environment.md`](docs/onboarding/01-environment.md) |
-| 不知道改动级别、怎么开任务卡 | [`docs/onboarding/02-workflow.md`](docs/onboarding/02-workflow.md) |
-| 代码地图与调试入口 | [`docs/onboarding/03-codebase-tour.md`](docs/onboarding/03-codebase-tour.md) |
+| 安装、构建、首次运行、环境报错 | [`docs/onboarding/environment.md`](docs/onboarding/environment.md) |
+| 不知道改动级别、怎么开任务卡 | [`docs/onboarding/workflow.md`](docs/onboarding/workflow.md) |
+| 代码地图与调试入口 | [`docs/onboarding/codebase-tour.md`](docs/onboarding/codebase-tour.md) |
 | CLI、配置、退出码 | [`docs/operations.md`](docs/operations.md) |
 | 诊断码 | [`docs/diagnostics.md`](docs/diagnostics.md) |
 | 术语 | [`docs/glossary.md`](docs/glossary.md) |

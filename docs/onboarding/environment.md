@@ -251,4 +251,4 @@ The full troubleshooting table is in [`../operations.md`](../operations.md) §3.
 - [ ] the three documentation gates have run;
 - [ ] when a build error appears, you check §7 and `operations.md` §3 before touching compiler options or skipping tests.
 
-Next: [`02-workflow.md`](./02-workflow.md).
+Next: [`workflow.md`](./workflow.md).

@@ -36,7 +36,7 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 
 ### Day 2 Environment Check
 
-- **Read**: [`docs/onboarding/01-environment.md`](01-environment.md) §1–§3.
+- **Read**: [`docs/onboarding/environment.md`](environment.md) §1–§3.
 - **Do**:
 
   ```sh
@@ -52,7 +52,7 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 
 ### Day 3 First Debug Build
 
-- **Read**: [`01-environment.md`](01-environment.md) §4; [`docs/operations.md`](../operations.md) §2.
+- **Read**: [`environment.md`](environment.md) §4; [`docs/operations.md`](../operations.md) §2.
 - **Do**:
 
   ```sh
@@ -66,7 +66,7 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 ### Day 4 First Run
 
 - **Read**: the "first program" and "produce a 64-bit ELF object" sections of [`README.md`](README.md).
-- **Do**: create `hi.asm` per [`01-environment.md`](01-environment.md) §5, run it and verify `48 69`; then run `-E` and `-f elf64 -l` once each.
+- **Do**: create `hi.asm` per [`environment.md`](environment.md) §5, run it and verify `48 69`; then run `-E` and `-f elf64 -l` once each.
 - **Deliver**: the hex dump of `hi.bin`, and the `mov`/`ret` lines of `hello.lst`.
 - **Check**: you can explain which part of `B8 3C 00 00 00` is the opcode and which is the immediate.
 
@@ -94,7 +94,7 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 
 ### Day 7 First L0: Fix a Real Small Problem
 
-- **Read**: [`02-workflow.md`](02-workflow.md) §3.1, §8.
+- **Read**: [`workflow.md`](workflow.md) §3.1, §8.
 - **Do**: find a typo or a dead link and change one controlled document:
 
   ```sh
@@ -112,7 +112,7 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 
 ### Day 8 The Main Pipeline
 
-- **Read**: [`docs/high-level-design.md`](../high-level-design.md) §1; [`03-codebase-tour.md`](03-codebase-tour.md) §2.
+- **Read**: [`docs/high-level-design.md`](../high-level-design.md) §1; [`codebase-tour.md`](codebase-tour.md) §2.
 - **Do**: without looking at the documents, draw from memory `preproc → lang_lexer → lang_parser →
   lang_ast/IR → lang_exec or lang_asm → lang_obj`.
 - **Deliver**: a photo or text version of the hand-drawn diagram.
@@ -225,7 +225,7 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 
 ### Day 23 Write an L1 Task Card
 
-- **Read**: [`task-card.md`](../process/task-card.md); [`02-workflow.md`](02-workflow.md) §4.
+- **Read**: [`task-card.md`](../process/task-card.md); [`workflow.md`](workflow.md) §4.
 - **Do**: pick a low-risk L1 (add a verified data row, add a Golden description, change an internal path in a tool script) and write a complete card: goal, basis, level, the five design elements, whitelist, verification method.
 - **Deliver**: a draft at `.ai/task-cards/TC-<three digits>-<slug>.md`; do not implement yet.
 - **Check**: ask `OWNER`/your mentor to confirm `status: Confirmed` before writing code.
@@ -258,7 +258,7 @@ The daily structure is fixed: **read (30–50 min) → do (60–90 min) → reco
 
 ### Day 27 Self-Review and Commit
 
-- **Read**: [`02-workflow.md`](02-workflow.md) §8.4; [`definition-of-done.md`](../process/definition-of-done.md) §3.
+- **Read**: [`workflow.md`](workflow.md) §8.4; [`definition-of-done.md`](../process/definition-of-done.md) §3.
 - **Do**: run through the review checklist item by item; once authorized, commit in the required format.
 - **Deliver**: the commit message plus a verification summary.
 - **Check**: the commit message carries the TC/ADR anchor; no `--no-verify`.
@@ -312,4 +312,4 @@ If you only have an hour a day, stretch the 30 days into 6 weeks: week 1 covers 
 - Try reviewing an ADR, writing the impact surface, the rejected options and the verification gaps;
 - If you are on the architecture track, read `high-level-design` and the `design-*` documents and start maintaining your own module map.
 
-The onboarding material itself needs maintenance too: when you find an outdated command, a dead link or inconsistent terminology, fix it through the L0 process in [`02-workflow.md`](./02-workflow.md), not just by mentioning it in chat.
+The onboarding material itself needs maintenance too: when you find an outdated command, a dead link or inconsistent terminology, fix it through the L0 process in [`workflow.md`](./workflow.md), not just by mentioning it in chat.

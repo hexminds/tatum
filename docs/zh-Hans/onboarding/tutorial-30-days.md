@@ -36,7 +36,7 @@ source_of_truth: false
 
 ### Day 2 环境检查
 
-- **读**：[`docs/onboarding/01-environment.md`](01-environment.md) §1–§3。
+- **读**：[`docs/onboarding/environment.md`](environment.md) §1–§3。
 - **做**：
 
   ```sh
@@ -52,7 +52,7 @@ source_of_truth: false
 
 ### Day 3 第一次 Debug 构建
 
-- **读**：[`01-environment.md`](01-environment.md) §4；[`docs/operations.md`](../operations.md) §2。
+- **读**：[`environment.md`](environment.md) §4；[`docs/operations.md`](../operations.md) §2。
 - **做**：
 
   ```sh
@@ -66,7 +66,7 @@ source_of_truth: false
 ### Day 4 第一次运行
 
 - **读**：[`README.md`](README.md) 的「第一个程序」「生成 64 位 ELF 目标文件」。
-- **做**：按 [`01-environment.md`](01-environment.md) §5 创建 `hi.asm`，运行并核对 `48 69`；再跑一次 `-E` 与 `-f elf64 -l`。
+- **做**：按 [`environment.md`](environment.md) §5 创建 `hi.asm`，运行并核对 `48 69`；再跑一次 `-E` 与 `-f elf64 -l`。
 - **交付**：`hi.bin` 的十六进制、`hello.lst` 的 `mov`/`ret` 两行。
 - **检查**：能解释 `B8 3C 00 00 00` 中哪部分是操作码、哪部分是立即数。
 
@@ -94,7 +94,7 @@ source_of_truth: false
 
 ### Day 7 第一次 L0：修一个真实小问题
 
-- **读**：[`02-workflow.md`](02-workflow.md) §3.1、§8。
+- **读**：[`workflow.md`](workflow.md) §3.1、§8。
 - **做**：找一个错别字或失效链接，只改一个受控文档：
 
   ```sh
@@ -112,7 +112,7 @@ source_of_truth: false
 
 ### Day 8 主流水线
 
-- **读**：[`docs/high-level-design.md`](../high-level-design.md) §1；[`03-codebase-tour.md`](03-codebase-tour.md) §2。
+- **读**：[`docs/high-level-design.md`](../high-level-design.md) §1；[`codebase-tour.md`](codebase-tour.md) §2。
 - **做**：不看文档，凭记忆画 `preproc → lang_lexer → lang_parser →
   lang_ast/IR → lang_exec 或 lang_asm → lang_obj`。
 - **交付**：手绘图拍照/文本版。
@@ -225,7 +225,7 @@ source_of_truth: false
 
 ### Day 23 写一张 L1 任务卡
 
-- **读**：[`task-card.md`](../process/task-card.md)；[`02-workflow.md`](02-workflow.md) §4。
+- **读**：[`task-card.md`](../process/task-card.md)；[`workflow.md`](workflow.md) §4。
 - **做**：选一个低风险 L1（补一条已核对的数据行、补一个 Golden 说明、改一个工具脚本的内部路径），写完整卡：目标、依据、级别、设计五要素、白名单、验证方式。
 - **交付**：`.ai/task-cards/TC-<三位>-<slug>.md` 草稿；先不要实现。
 - **检查**：请 `OWNER`/导师确认 `status: Confirmed` 后再写代码。
@@ -258,7 +258,7 @@ source_of_truth: false
 
 ### Day 27 自评审与提交
 
-- **读**：[`02-workflow.md`](02-workflow.md) §8.4；[`definition-of-done.md`](../process/definition-of-done.md) §3。
+- **读**：[`workflow.md`](workflow.md) §8.4；[`definition-of-done.md`](../process/definition-of-done.md) §3。
 - **做**：按评审清单逐条自查；获授权后按提交格式提交。
 - **交付**：提交信息 + 验证摘要。
 - **检查**：提交信息含 TC/ADR 锚点；没有 `--no-verify`。
@@ -312,4 +312,4 @@ npm run docs:build
 - 尝试评审一个 ADR，写出影响面、被否决方案与验证缺口；
 - 若走架构路线，读 `high-level-design` 与 `design-*` 文档，开始维护一张自己的模块图。
 
-入门材料本身也要维护：发现命令过期、链接失效或术语不一致，按 [`02-workflow.md`](./02-workflow.md) 的 L0 流程修，不要只在聊天里说。
+入门材料本身也要维护：发现命令过期、链接失效或术语不一致，按 [`workflow.md`](./workflow.md) 的 L0 流程修，不要只在聊天里说。

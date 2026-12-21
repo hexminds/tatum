@@ -1,10 +1,10 @@
 ---
 title: Onboarding Guide
 doc_id: GUIDE-ONBOARDING
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 category: guide
 source_of_truth: false
 ---
@@ -39,10 +39,10 @@ Tatum is **proprietary software**; external contributors should first read
 | Document | Question it answers | When to read |
 | --- | --- | --- |
 | [`onboarding/README.md`](./onboarding/README.md) | Whether I may contribute and which route to take | Day one |
-| [`onboarding/01-environment.md`](./onboarding/01-environment.md) | What to install, how to build, how to run the first program and handle errors | Day one |
-| [`onboarding/02-workflow.md`](./onboarding/02-workflow.md) | Change levels, task cards, TDD, verification, commit/review and external contribution | Before the first change |
-| [`onboarding/03-codebase-tour.md`](./onboarding/03-codebase-tour.md) | Where the code lives, how the pipeline flows and which module takes a change | First code read |
-| [`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md) | What to do and deliver each day for 30 days | For a systematic walkthrough |
+| [`onboarding/environment.md`](./onboarding/environment.md) | What to install, how to build, how to run the first program and handle errors | Day one |
+| [`onboarding/workflow.md`](./onboarding/workflow.md) | Change levels, task cards, TDD, verification, commit/review and external contribution | Before the first change |
+| [`onboarding/codebase-tour.md`](./onboarding/codebase-tour.md) | Where the code lives, how the pipeline flows and which module takes a change | First code read |
+| [`onboarding/tutorial-30-days.md`](./onboarding/tutorial-30-days.md) | What to do and deliver each day for 30 days | For a systematic walkthrough |
 
 ## 3. Shortest closed loop (about 60 minutes)
 
@@ -58,18 +58,18 @@ python tests/doc_version.py --check
 ```
 
 If any step fails, consult §7 of
-[`onboarding/01-environment.md`](./onboarding/01-environment.md) first. Do not
+[`onboarding/environment.md`](./onboarding/environment.md) first. Do not
 skip steps or hide the problem by changing compiler options.
 
 ## 4. Choose a route
 
 | Route | Reading order | First exercise |
 | --- | --- | --- |
-| Developer `D` | This page → `onboarding/01` → `03` → `02` → `testing` | Make an L0 documentation fix, then pick up an L1 card |
-| Test `T` | This page → `onboarding/01` → `testing` → `02` → `03` | Run CTest in both configurations and add a negative-case assertion |
-| Architecture/review `ARCH`/`REV` | This page → `onboarding/03` → `02` → `charter` → `high-level-design` → `adr/` | Review an ADR and write its impact and rejection points |
-| Docs/release `DOC`/`REL` | This page → `onboarding/01` → `02` → `operations` → `index` | Run the document gates and fix an index gap |
-| External collaborator `CONTRIB` | This page → `CONTRIBUTING` → `onboarding/02` §9 → `01` | Confirm authorization first, then execute the card |
+| Developer `D` | This page → `onboarding/environment` → `codebase-tour` → `workflow` → `testing` | Make an L0 documentation fix, then pick up an L1 card |
+| Test `T` | This page → `onboarding/environment` → `testing` → `workflow` → `codebase-tour` | Run CTest in both configurations and add a negative-case assertion |
+| Architecture/review `ARCH`/`REV` | This page → `onboarding/codebase-tour` → `workflow` → `charter` → `high-level-design` → `adr/` | Review an ADR and write its impact and rejection points |
+| Docs/release `DOC`/`REL` | This page → `onboarding/environment` → `workflow` → `operations` → `index` | Run the document gates and fix an index gap |
+| External collaborator `CONTRIB` | This page → `CONTRIBUTING` → `onboarding/workflow` §9 → `environment` | Confirm authorization first, then execute the card |
 
 Responsibilities and decision rights are in [`roles.md`](./roles.md).
 
@@ -87,7 +87,7 @@ Responsibilities and decision rights are in [`roles.md`](./roles.md).
    update status/log, and write a handoff record.
 
 Detailed steps and examples are in
-[`onboarding/02-workflow.md`](./onboarding/02-workflow.md).
+[`onboarding/workflow.md`](./onboarding/workflow.md).
 
 ## 6. Ten forbidden actions
 
@@ -124,6 +124,6 @@ Detailed steps and examples are in
       scope.
 
 After choosing a route, go directly to
-[`onboarding/01-environment.md`](./onboarding/01-environment.md); for a
+[`onboarding/environment.md`](./onboarding/environment.md); for a
 systematic study, follow
-[`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md).
+[`onboarding/tutorial-30-days.md`](./onboarding/tutorial-30-days.md).

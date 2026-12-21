@@ -4844,10 +4844,10 @@ ADR-0124 推迟的 `umonitor`、`movdir64b`、`enqcmd`/`enqcmds` 共同点是**�
 以新人视角把入门内容从单页扩成 `docs/onboarding/` 五篇：
 
 - `README.md`：许可边界、角色路线、四份主文档、60 分钟最短闭环；
-- `01-environment.md`：环境检查、Windows/Linux 构建、首次运行、首次测试、常见环境坑与 IDE 建议；
-- `02-workflow.md`：L0–L3 例子、任务卡样例、DoR 六问、TDD 红绿、验证矩阵、收尾/提交/评审、外部贡献与缺陷报告；
-- `03-codebase-tour.md`：目录地图、主流水线、`mov eax, 60` 追踪、按改动类型找入口、调试命令；
-- `04-tutorial-30-days.md`：30 天逐日目标/阅读/操作/交付，每周验收与 capstone。
+- `environment.md`：环境检查、Windows/Linux 构建、首次运行、首次测试、常见环境坑与 IDE 建议；
+- `workflow.md`：L0–L3 例子、任务卡样例、DoR 六问、TDD 红绿、验证矩阵、收尾/提交/评审、外部贡献与缺陷报告；
+- `codebase-tour.md`：目录地图、主流水线、`mov eax, 60` 追踪、按改动类型找入口、调试命令；
+- `tutorial-30-days.md`：30 天逐日目标/阅读/操作/交付，每周验收与 capstone。
 
 `guide-onboarding.md` 改为入口页，避免与详细内容重复；新增根目录 `CONTRIBUTING.md`，明确 Tatum 为专有软件、外部贡献需书面授权、当前无公开 CLA/DCO/PR 流程；README 的「参与开发」与文档中心导航/侧栏接入 `onboarding/`。未改代码、测试、生成物与验证矩阵。验证：`check_docs.py`（194 docs / 128 ADRs）、`gen_test_docs.py--check`、`doc_version.py --check`、`check_doc_links.py`、站点构建与站点链接检查；不跑 CTest。
 
@@ -5129,7 +5129,7 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 
 - `docs/guide-add-instruction.md`：`../00-index.md` → `00-index.md`、`../testing.md` → `testing.md`（该文件在 `docs/` 根，`../` 会指向仓库根）；两处同时改为可点击链接。
 - `docs/process/task-card.md`：`../AGENTS.md` → `../../AGENTS.md`（`docs/process/` 上两级才是仓库根，与同文件 §2.2/§8 的写法一致），改为链接。
-- `docs/onboarding/04-tutorial-30-days.md` 的 `temp/onboarding-journal.md` **不是错误路径**：原文明确「`temp/` 不入库」，它是本地学习记录，保持行内代码、不转链接。
+- `docs/onboarding/tutorial-30-days.md` 的 `temp/onboarding-journal.md` **不是错误路径**：原文明确「`temp/` 不入库」，它是本地学习记录，保持行内代码、不转链接。
 - 验证：`check_docs` OK（213 docs / 844 links / 4173 id refs / 146 ADRs）；`doc_version --check` OK（4 份已升级）；`gen_test_docs --check` OK；`check_doc_links` OK。
 - 版本变化：`guide-add-instruction.md` 0.23→0.24、`process/task-card.md` 0.5→0.6、`development-status.md` 2.102→2.103、`development-log.md` 0.284→0.285。
 
@@ -6943,7 +6943,7 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **决策**：ADR-0216（Accepted，2026-12-10 用户要求）。最低构建工具版本由 CMake 3.16 升至 **3.23**；只提高下限，不引入 3.23 专属命令，构建逻辑、编译选项、生成物与测试行为零变化。备选「保持 3.16」「跳到 4.x」「只改配置不改文档」均被否决，理由见 ADR-0216 §4。
 - **实现**：`CMakeLists.txt` 的 `cmake_minimum_required` 改 3.23；
   同步 `04-tech-selection.md`、`09-operations.md`（Windows/Linux/macOS）、
-  `reference/sources.md` S-05、`onboarding/01-environment.md`、
+  `reference/sources.md` S-05、`onboarding/environment.md`、
   `README.md` 徽章与正文。顺带把三平台文档与 `04-tech-selection.md`
   的 Node 行补上 `web_demo_smoke`（TC-304 引入的第二处 Node 依赖）。
 - **测试**：`cmake -S . -B build` 配置成功；完整 Debug CTest **288/288**；全仓 `3.16` 只剩历史叙述（ADR-0216 背景、状态行、任务卡与归档会话）中的引用。
@@ -7445,15 +7445,15 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 
 ## 2026-12-13 入门文档集译为英文（docs/onboarding，5 个文件）
 
-- **范围**：`README.md`、`01-environment.md`、`02-workflow.md`、
-  `03-codebase-tour.md` 与 `04-tutorial-30-days.md` 是英文树里最后几份仍是中文的阅读路径文档。
+- **范围**：`README.md`、`environment.md`、`workflow.md`、
+  `codebase-tour.md` 与 `tutorial-30-days.md` 是英文树里最后几份仍是中文的阅读路径文档。
   五个文件现在都是英文；`docs/zh-Hans/onboarding/` 镜像保留中文正文。
 - **清掉过期编号**：路线表与阅读顺序表仍指向 ADR-0233 之前的标签（`01-charter`、
   `05`、`06 组设计文档`、`07`、`00-index`、`02-glossary`、
   `09-operations`）。两个语言版本都改成指向真实存在的文件（`charter`、
   `high-level-design`、`design-*`、`traceability`、
   `index`、`glossary`、`operations`），使路线行成为可直接点开的知识，而不是密码本。
-- **钩子描述订正**：`01-environment.md` §3 与 `02-workflow.md`
+- **钩子描述订正**：`environment.md` §3 与 `workflow.md`
   §8.3 仍把 pre-commit 钩子写成三道文档门禁；
   自 TC-338 起它还跑 `tools/format.py --check --staged`。两个语言版本都已更新。
 - **对齐**：五个文件与镜像在行数、标题、围栏、条目、表格行与空行计数上完全一致；

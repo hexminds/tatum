@@ -15,7 +15,7 @@ source_of_truth: true
 - **日期**：2026-12-10
 - **影响范围**：`CMakeLists.txt`、`docs/technology-selection.md`、
   `docs/operations.md`、`docs/reference/sources.md`、
-  `docs/onboarding/01-environment.md`、`README.md`
+  `docs/onboarding/environment.md`、`README.md`
 - **相关**：INV-01（规范与实现一致）、INV-05（只依赖标准库与 CMake）、
   [`process/change-control.md`](../process/change-control.md) §1、
   [`adr/README.md`](README.md) §1（构建与跨平台策略变化）

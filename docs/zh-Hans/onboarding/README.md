@@ -20,7 +20,7 @@ Tatum 是**专有软件**，不是开源项目。根目录 [`LICENSE`](../../LIC
 - 外部开发者如果要克隆、构建、运行、提交代码或文档，必须先取得 Hexminds Corporation 的**书面授权**；仓库当前没有公开的 CLA、DCO、Issue 模板或 PR 流程。
 - 任何提交都会按 `LICENSE` §3 处理；不要提交你无权授权的代码、文档、语料或二进制。
 
-> 未获授权时：可以读本索引与 `01`–`03` 的阅读路径，但不要执行构建、不要复制代码到其它项目，也不要开 PR。获授权后，从 `01-environment.md` 开始执行。
+> 未获授权时：可以读本索引与 `environment`–`codebase-tour` 的阅读路径，但不要执行构建、不要复制代码到其它项目，也不要开 PR。获授权后，从 `environment.md` 开始执行。
 
 ## 1. 五分钟：Tatum 是什么
 
@@ -40,20 +40,20 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：**一个可执行文件**
 
 | 路线 | 你主要做什么 | 必读顺序 | 第一个可验证动作 |
 | --- | --- | --- | --- |
-| 开发者 `D` | 实现、修缺陷、补测试 | 本页 → `01` → `03` → `02` → `testing` | 跑通 Debug 构建与全量 CTest，做一次 L0 |
-| 测试人员 `T` | 用例、对拍、回归、报告 | 本页 → `01` → `testing` → `02` → `03` | 跑一次双配置 CTest，补一个负例断言 |
-| 架构/评审 `ARCH`/`REV` | 设计、ADR、评审 | 本页 → `03` → `02` → `charter` → `high-level-design` → `adr/` | 评审一个 ADR，写影响面与否决项 |
-| 文档/发布 `DOC`/`REL` | 文档、版本、发布 | 本页 → `01` → `02` → `operations` → `index` | 跑一轮文档门禁，修一个索引缺口 |
-| 外部合作者 `CONTRIB` | 在书面授权范围内贡献 | 本页 → `02` 的「外部贡献」 → `01` | 先确认授权与范围，再按卡执行 |
+| 开发者 `D` | 实现、修缺陷、补测试 | 本页 → `environment` → `codebase-tour` → `workflow` → `testing` | 跑通 Debug 构建与全量 CTest，做一次 L0 |
+| 测试人员 `T` | 用例、对拍、回归、报告 | 本页 → `environment` → `testing` → `workflow` → `codebase-tour` | 跑一次双配置 CTest，补一个负例断言 |
+| 架构/评审 `ARCH`/`REV` | 设计、ADR、评审 | 本页 → `codebase-tour` → `workflow` → `charter` → `high-level-design` → `adr/` | 评审一个 ADR，写影响面与否决项 |
+| 文档/发布 `DOC`/`REL` | 文档、版本、发布 | 本页 → `environment` → `workflow` → `operations` → `index` | 跑一轮文档门禁，修一个索引缺口 |
+| 外部合作者 `CONTRIB` | 在书面授权范围内贡献 | 本页 → `workflow` 的「外部贡献」 → `environment` | 先确认授权与范围，再按卡执行 |
 
 ## 3. 四份主文档
 
 | 文档 | 回答什么问题 | 什么时候读 |
 | --- | --- | --- |
-| [`01-environment.md`](./01-environment.md) | 我要装什么、怎么构建、怎么跑第一个程序、报错怎么办 | 第一天 |
-| [`02-workflow.md`](./02-workflow.md) | 改动分几级、任务卡怎么写、先写什么测试、怎么提交/评审 | 第一次改东西之前 |
-| [`03-codebase-tour.md`](./03-codebase-tour.md) | 代码在哪、流水线怎么走、不同改动该进哪个模块 | 第一次读代码 |
-| [`04-tutorial-30-days.md`](./04-tutorial-30-days.md) | 30 天每天做什么、交付什么、怎么验收 | 想系统走一遍时 |
+| [`environment.md`](./environment.md) | 我要装什么、怎么构建、怎么跑第一个程序、报错怎么办 | 第一天 |
+| [`workflow.md`](./workflow.md) | 改动分几级、任务卡怎么写、先写什么测试、怎么提交/评审 | 第一次改东西之前 |
+| [`codebase-tour.md`](./codebase-tour.md) | 代码在哪、流水线怎么走、不同改动该进哪个模块 | 第一次读代码 |
+| [`tutorial-30-days.md`](./tutorial-30-days.md) | 30 天每天做什么、交付什么、怎么验收 | 想系统走一遍时 |
 
 ## 4. 现在在哪
 
@@ -83,7 +83,7 @@ python tests/gen_test_docs.py --check
 python tests/doc_version.py --check
 ```
 
-预期：构建退出码 0；CTest 全绿（缺 NASM/iced-x86 时相关用例 SKIP 77）；三条文档门禁都打印 OK。任何一步失败，先看 `01-environment.md` §7 的排错表，不要跳过。
+预期：构建退出码 0；CTest 全绿（缺 NASM/iced-x86 时相关用例 SKIP 77）；三条文档门禁都打印 OK。任何一步失败，先看 `environment.md` §7 的排错表，不要跳过。
 
 ## 6. 工作怎么流转（只记四件事）
 
@@ -92,7 +92,7 @@ python tests/doc_version.py --check
 3. **正确性改动先写失败测试**；纯文档按文档门禁验证。
 4. **收尾不是说完就完**：勾 DoD、升版受控文档、更新 `development-status.md`、追加 `development-log.md`、写交接记录。
 
-详细步骤与例子见 [`02-workflow.md`](./02-workflow.md)。
+详细步骤与例子见 [`workflow.md`](./workflow.md)。
 
 ## 7. 遇到问题找谁
 
@@ -103,7 +103,7 @@ python tests/doc_version.py --check
 | 不确定改动级别、要不要 ADR | [`../process/change-control.md`](../process/change-control.md) §1 |
 | 不知道怎么开卡、卡里写什么 | [`../process/task-card.md`](../process/task-card.md) |
 | 不知道跑哪些验证 | [`../testing.md`](../testing.md) §1.1 |
-| 构建/测试报错 | [`01-environment.md`](./01-environment.md) §7、[`../operations.md`](../operations.md) §3 |
+| 构建/测试报错 | [`environment.md`](./environment.md) §7、[`../operations.md`](../operations.md) §3 |
 | 文档之间冲突 | `AGENTS.md` §10：停止、记录、说明两个出处、等决策 |
 | 外部贡献/许可 | [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md)、[`../../LICENSE`](../../LICENSE) |
 
@@ -117,4 +117,4 @@ python tests/doc_version.py --check
 - [ ] 能独立开一张 L1 任务卡，按验证矩阵收尾；
 - [ ] 外部合作者能说清许可边界与自己被授权的范围。
 
-接下来：按 [`04-tutorial-30-days.md`](./04-tutorial-30-days.md) 走 30 天，或直接做 [`02-workflow.md`](./02-workflow.md) §4 的 L0 练习。
+接下来：按 [`tutorial-30-days.md`](./tutorial-30-days.md) 走 30 天，或直接做 [`workflow.md`](./workflow.md) §4 的 L0 练习。

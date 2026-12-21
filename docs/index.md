@@ -2,10 +2,10 @@
 title: Tatum Documentation Index
 doc_id: INDEX
 
-version: 0.64
+version: 0.65
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-21
 category: overview
 source_of_truth: true
 ---
@@ -67,10 +67,10 @@ Registered in three groups by responsibility. Grouping changes only presentation
 | [`community.md`](./community.md) | Community platforms, discussion categories, participation rules, decision paths and official channels (GitHub only) | Accepted | **Yes (community rules)** |
 | [`guide-onboarding.md`](./guide-onboarding.md) | Newcomer entry page: route, shortest closed loop and ten forbidden zones; detail in `onboarding/` | Accepted | No (guide) |
 | [`onboarding/README.md`](./onboarding/README.md) | Onboarding index: license boundary, role routes, four main docs and completion markers | Accepted | No (guide) |
-| [`onboarding/01-environment.md`](./onboarding/01-environment.md) | Environment setup, first build, first run/test and troubleshooting | Accepted | No (guide) |
-| [`onboarding/02-workflow.md`](./onboarding/02-workflow.md) | Change tiering, task cards, DoR/DoD, TDD, verification matrix, commit/review and external contribution | Accepted | No (guide) |
-| [`onboarding/03-codebase-tour.md`](./onboarding/03-codebase-tour.md) | Code map, main pipeline, finding an entry by change type, tracing `mov eax, 60` | Accepted | No (guide) |
-| [`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md) | 30-day daily plan, weekly acceptance and capstone | Accepted | No (guide) |
+| [`onboarding/environment.md`](./onboarding/environment.md) | Environment setup, first build, first run/test and troubleshooting | Accepted | No (guide) |
+| [`onboarding/workflow.md`](./onboarding/workflow.md) | Change tiering, task cards, DoR/DoD, TDD, verification matrix, commit/review and external contribution | Accepted | No (guide) |
+| [`onboarding/codebase-tour.md`](./onboarding/codebase-tour.md) | Code map, main pipeline, finding an entry by change type, tracing `mov eax, 60` | Accepted | No (guide) |
+| [`onboarding/tutorial-30-days.md`](./onboarding/tutorial-30-days.md) | 30-day daily plan, weekly acceptance and capstone | Accepted | No (guide) |
 | [`guide-add-instruction.md`](./guide-add-instruction.md) | Flow, checklists and pitfall library (1–50) for adding an instruction | Accepted | No (guide) |
 | [`guide-user-manual.md`](./guide-user-manual.md) | User manual: CLI, macros and meta-statements, pseudo-ops, operands and addressing, output and limits, each with reproducible examples | Draft | No (manual) |
 

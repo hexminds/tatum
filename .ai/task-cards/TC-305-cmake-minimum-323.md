@@ -42,7 +42,7 @@ L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1
    - `docs/operations.md`：Windows / Linux / macOS 三节的最低版本与
      配置步骤。
    - `docs/reference/sources.md` S-05。
-   - `docs/onboarding/01-environment.md` §1 工具表。
+   - `docs/onboarding/environment.md` §1 工具表。
    - `README.md` 徽章与「快速开始」环境要求。
    - `docs/development-status.md`、`docs/development-log.md`、
      `.ai/sessions/`、`.ai/handoff-practices.md`、本卡。
@@ -64,7 +64,7 @@ L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1
 - `CMakeLists.txt`
 - `docs/adr/0216-cmake-minimum-3.23.md`（新）、`docs/adr/README.md`
 - `docs/technology-selection.md`、`docs/operations.md`、
-  `docs/reference/sources.md`、`docs/onboarding/01-environment.md`
+  `docs/reference/sources.md`、`docs/onboarding/environment.md`
 - `README.md`
 - `docs/development-status.md`、`docs/development-log.md`
 - `.ai/sessions/`、`.ai/handoff-practices.md`、本卡
@@ -96,7 +96,7 @@ L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1
 
 - [ ] ADR-0216（新）与 ADR 索引
 - [ ] `technology-selection.md`、`operations.md`、`reference/sources.md`、
-      `onboarding/01-environment.md`、`README.md`
+      `onboarding/environment.md`、`README.md`
 - [ ] `development-status.md`、`development-log.md`、交接记录
 
 ## 实际改动 / 偏离项（完成后填写）
@@ -107,7 +107,7 @@ L2：最低构建工具版本属于构建与跨平台策略，按 ADR README §1
 - `docs/adr/0216-cmake-minimum-3.23.md`（新，Accepted）：背景、决策、
   三条被否决方案与复审触发；`docs/adr/README.md` 索引新增 0216。
 - 文档统一为 ≥ 3.23：`technology-selection.md` §1、`operations.md`
-  三平台、`reference/sources.md` S-05、`onboarding/01-environment.md`
+  三平台、`reference/sources.md` S-05、`onboarding/environment.md`
   §1、`README.md` 徽章与「快速开始」。
 - `development-status.md`、`development-log.md`、
   `.ai/handoff-practices.md`、`.ai/sessions/SESSION-20261210-12.md`、

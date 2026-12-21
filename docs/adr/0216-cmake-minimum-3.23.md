@@ -1,10 +1,10 @@
 ---
 title: Minimum CMake version raised to 3.23
 adr_id: ADR-0216
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -15,7 +15,7 @@ source_of_truth: true
 - **Date**: 2026-12-10
 - **Impact**: `CMakeLists.txt`, `docs/technology-selection.md`,
   `docs/operations.md`, `docs/reference/sources.md`,
-  `docs/onboarding/01-environment.md`, `README.md`
+  `docs/onboarding/environment.md`, `README.md`
 - **Related**: INV-01 (spec and implementation agree), INV-05 (standard library and CMake only),
   [`process/change-control.md`](../process/change-control.md) §1,
   [`adr/README.md`](README.md) §1 (build and cross-platform policy changes)

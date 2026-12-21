@@ -31,11 +31,11 @@ L1。新增指南与站点入口，不改语言行为、公共 API/CLI、诊断�
 
 1. **改动点与文件**：
    - 新增 `docs/onboarding/README.md`：入门索引、法律边界、路线图；
-   - 新增 `docs/onboarding/01-environment.md`：环境、构建、首次运行、
+   - 新增 `docs/onboarding/environment.md`：环境、构建、首次运行、
      首次测试、排错；
-   - 新增 `docs/onboarding/02-workflow.md`：角色、L0–L3 示例、任务卡、DoR/DoD、TDD、验证矩阵、提交/评审、外部贡献；
-   - 新增 `docs/onboarding/03-codebase-tour.md`：目录地图、流水线、按改动类型找入口、`mov eax, 60` 追踪示例；
-   - 新增 `docs/onboarding/04-tutorial-30-days.md`：30 天逐日计划与
+   - 新增 `docs/onboarding/workflow.md`：角色、L0–L3 示例、任务卡、DoR/DoD、TDD、验证矩阵、提交/评审、外部贡献；
+   - 新增 `docs/onboarding/codebase-tour.md`：目录地图、流水线、按改动类型找入口、`mov eax, 60` 追踪示例；
+   - 新增 `docs/onboarding/tutorial-30-days.md`：30 天逐日计划与
      验收物；
    - 新增根目录 `CONTRIBUTING.md`：外部贡献者最短路径与许可提示；
    - `docs/guide-onboarding.md` 改为入门索引（详细内容移入
@@ -58,10 +58,10 @@ L1。新增指南与站点入口，不改语言行为、公共 API/CLI、诊断�
 ## 允许改动的文件（白名单）
 
 - `docs/onboarding/README.md`
-- `docs/onboarding/01-environment.md`
-- `docs/onboarding/02-workflow.md`
-- `docs/onboarding/03-codebase-tour.md`
-- `docs/onboarding/04-tutorial-30-days.md`
+- `docs/onboarding/environment.md`
+- `docs/onboarding/workflow.md`
+- `docs/onboarding/codebase-tour.md`
+- `docs/onboarding/tutorial-30-days.md`
 - `docs/guide-onboarding.md`
 - `docs/index.md`
 - `README.md`

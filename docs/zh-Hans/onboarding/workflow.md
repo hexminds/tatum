@@ -264,7 +264,7 @@ Tatum 是**专有软件**，根目录 [`LICENSE`](../../LICENSE) 是唯一授权
 获授权后的最短路径：
 
 ```text
-读 CONTRIBUTING.md → 确认授权范围 → 按 02 的 L0/L1 流程开卡
+读 CONTRIBUTING.md → 确认授权范围 → 按 workflow 的 L0/L1 流程开卡
 → 在约定分支实现 → 跑验证矩阵 → 提交给约定评审人
 ```
 
@@ -293,4 +293,4 @@ Tatum 是**专有软件**，根目录 [`LICENSE`](../../LICENSE) 是唯一授权
 - [ ] 能按验证矩阵选出自己改动要跑的命令；
 - [ ] 能说清内部提交授权与外部许可边界。
 
-下一步：[`03-codebase-tour.md`](./03-codebase-tour.md)。
+下一步：[`codebase-tour.md`](./codebase-tour.md)。

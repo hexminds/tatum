@@ -36,7 +36,7 @@
   出处：`docs/reference/sources.md`、`docs/comparison/`。
 - 改最低工具版本（如 CMake）时，`CMakeLists.txt` 只是源头，还要同步
   `technology-selection.md`、`operations.md`（三平台各一处）、
-  `reference/sources.md`、`onboarding/01-environment.md`、`README.md`
+  `reference/sources.md`、`onboarding/environment.md`、`README.md`
   徽章与正文；ADR 索引与 status 的关键数字（文档数/ADR 数）也要跟。
   出处：ADR-0216、TC-305。
 - On Windows SDK 10.0.26100.0, `<shellapi.h>` must follow `<windows.h>`: otherwise

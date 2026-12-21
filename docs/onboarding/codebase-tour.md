@@ -154,8 +154,8 @@ python tests/unit_tests.py -k <substring>
 
 | Role | Read in week one | Read in week two |
 | --- | --- | --- |
-| Developer | `README` → `01` → `high-level-design` §1 → `syntax-v0.1` §2–§9 | `lang_asm.c` → `design-insn-tables` → `design-object-files` |
-| Tester | `testing` → `tests/AGENTS.md` → `03` | `compare_nasm` → `golden` → `fuzz` |
+| Developer | `README` → `environment` → `high-level-design` §1 → `syntax-v0.1` §2–§9 | `lang_asm.c` → `design-insn-tables` → `design-object-files` |
+| Tester | `testing` → `tests/AGENTS.md` → `codebase-tour` | `compare_nasm` → `golden` → `fuzz` |
 | Architecture/review | `charter` → `high-level-design` → the `design-*` documents | `adr/README` → the relevant ADR → `traceability` |
 | Docs/release | `index` → `glossary` → `document-versioning` | `operations` → `website/` |
 
@@ -165,4 +165,4 @@ python tests/unit_tests.py -k <substring>
 2. **Read the tests before the implementation**: a Golden or differential case usually states "what correct means" more clearly than the implementation does.
 3. **Read the single source of truth first**: behaviour is defined in `syntax-v0.1`/`macro-system`/ `design-*`; where implementation and comment disagree, the document wins; when you find a conflict, stop and record it per `AGENTS.md` §10.
 
-Next: [`04-tutorial-30-days.md`](./04-tutorial-30-days.md).
+Next: [`tutorial-30-days.md`](./tutorial-30-days.md).

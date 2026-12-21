@@ -154,8 +154,8 @@ python tests/unit_tests.py -k <子串>
 
 | 角色 | 第一周读 | 第二周读 |
 | --- | --- | --- |
-| 开发者 | `README` → `01` → `high-level-design` §1 → `syntax-v0.1` §2–§9 | `lang_asm.c` → `design-insn-tables` → `design-object-files` |
-| 测试 | `testing` → `tests/AGENTS.md` → `03` | `compare_nasm` → `golden` → `fuzz` |
+| 开发者 | `README` → `environment` → `high-level-design` §1 → `syntax-v0.1` §2–§9 | `lang_asm.c` → `design-insn-tables` → `design-object-files` |
+| 测试 | `testing` → `tests/AGENTS.md` → `codebase-tour` | `compare_nasm` → `golden` → `fuzz` |
 | 架构/评审 | `charter` → `high-level-design` → `design-*` 文档 | `adr/README` → 相关 ADR → `traceability` |
 | 文档/发布 | `index` → `glossary` → `document-versioning` | `operations` → `website/` |
 
@@ -165,4 +165,4 @@ python tests/unit_tests.py -k <子串>
 2. **先看测试，再看实现**：Golden/差分用例通常比实现更清楚地说明「什么是正确」。
 3. **先看单一事实源**：行为定义在 `syntax-v0.1`/`macro-system`/ `design-*`，实现与注释冲突时以文档为准；发现冲突按 `AGENTS.md` §10 停手记录。
 
-下一步：[`04-tutorial-30-days.md`](./04-tutorial-30-days.md)。
+下一步：[`tutorial-30-days.md`](./tutorial-30-days.md)。

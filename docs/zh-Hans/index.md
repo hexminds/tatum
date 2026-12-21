@@ -66,10 +66,10 @@ source_of_truth: true
 | [`community.md`](./community.md) | 社区平台、讨论分类、参与规则、决策路径与官方渠道（GitHub only） | Accepted | **是（社区规则）** |
 | [`guide-onboarding.md`](./guide-onboarding.md) | 新人上手入口页：路线、最短闭环与十条禁区；详细内容见 `onboarding/` | Accepted | 否（指南） |
 | [`onboarding/README.md`](./onboarding/README.md) | 入门索引：许可边界、角色路线、四份主文档与完成标志 | Accepted | 否（指南） |
-| [`onboarding/01-environment.md`](./onboarding/01-environment.md) | 环境准备、首次构建、首次运行/测试与排错 | Accepted | 否（指南） |
-| [`onboarding/02-workflow.md`](./onboarding/02-workflow.md) | 变更分级、任务卡、DoR/DoD、TDD、验证矩阵、提交/评审与外部贡献 | Accepted | 否（指南） |
-| [`onboarding/03-codebase-tour.md`](./onboarding/03-codebase-tour.md) | 代码地图、主流水线、按改动类型找入口、`mov eax, 60` 追踪 | Accepted | 否（指南） |
-| [`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md) | 30 天逐日计划、每周验收与 capstone | Accepted | 否（指南） |
+| [`onboarding/environment.md`](./onboarding/environment.md) | 环境准备、首次构建、首次运行/测试与排错 | Accepted | 否（指南） |
+| [`onboarding/workflow.md`](./onboarding/workflow.md) | 变更分级、任务卡、DoR/DoD、TDD、验证矩阵、提交/评审与外部贡献 | Accepted | 否（指南） |
+| [`onboarding/codebase-tour.md`](./onboarding/codebase-tour.md) | 代码地图、主流水线、按改动类型找入口、`mov eax, 60` 追踪 | Accepted | 否（指南） |
+| [`onboarding/tutorial-30-days.md`](./onboarding/tutorial-30-days.md) | 30 天逐日计划、每周验收与 capstone | Accepted | 否（指南） |
 | [`guide-add-instruction.md`](./guide-add-instruction.md) | 新增指令的流程、检查清单与陷阱库（1–50） | Accepted | 否（指南） |
 | [`guide-user-manual.md`](./guide-user-manual.md) | 用户手册：命令行、宏与元语句、伪指令、操作数与寻址、输出与限制，逐条带可复现示例 | Draft | 否（手册） |
 

@@ -39,10 +39,10 @@ Tatum 是**专有软件**；外部开发者先读
 | 文档 | 回答什么问题 | 什么时候读 |
 | --- | --- | --- |
 | [`onboarding/README.md`](./onboarding/README.md) | 我能不能做、该走哪条路线 | 第一天 |
-| [`onboarding/01-environment.md`](./onboarding/01-environment.md) | 装什么、怎么构建、怎么跑第一个程序、报错怎么办 | 第一天 |
-| [`onboarding/02-workflow.md`](./onboarding/02-workflow.md) | 改动分几级、任务卡、TDD、验证、提交/评审、外部贡献 | 第一次改东西前 |
-| [`onboarding/03-codebase-tour.md`](./onboarding/03-codebase-tour.md) | 代码在哪、流水线怎么走、改动进哪个模块 | 第一次读代码 |
-| [`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md) | 30 天每天做什么、交付什么 | 想系统走一遍 |
+| [`onboarding/environment.md`](./onboarding/environment.md) | 装什么、怎么构建、怎么跑第一个程序、报错怎么办 | 第一天 |
+| [`onboarding/workflow.md`](./onboarding/workflow.md) | 改动分几级、任务卡、TDD、验证、提交/评审、外部贡献 | 第一次改东西前 |
+| [`onboarding/codebase-tour.md`](./onboarding/codebase-tour.md) | 代码在哪、流水线怎么走、改动进哪个模块 | 第一次读代码 |
+| [`onboarding/tutorial-30-days.md`](./onboarding/tutorial-30-days.md) | 30 天每天做什么、交付什么 | 想系统走一遍 |
 
 ## 3. 最短闭环（约 60 分钟）
 
@@ -58,18 +58,18 @@ python tests/doc_version.py --check
 ```
 
 任何一步失败，先看
-[`onboarding/01-environment.md`](./onboarding/01-environment.md)
+[`onboarding/environment.md`](./onboarding/environment.md)
 §7，不要跳过或改编译器选项掩盖问题。
 
 ## 4. 选择路线
 
 | 路线 | 阅读顺序 | 第一个练习 |
 | --- | --- | --- |
-| 开发者 `D` | 本页 → `onboarding/01` → `03` → `02` → `testing` | L0 文档修正，然后领一张 L1 卡 |
-| 测试 `T` | 本页 → `onboarding/01` → `testing` → `02` → `03` | 跑双配置 CTest，补一个负例断言 |
-| 架构/评审 `ARCH`/`REV` | 本页 → `onboarding/03` → `02` → `charter` → `05` → `adr/` | 评审一个 ADR，写影响面与否决项 |
-| 文档/发布 `DOC`/`REL` | 本页 → `onboarding/01` → `02` → `09` → `index` | 跑文档门禁，修一个索引缺口 |
-| 外部合作者 `CONTRIB` | 本页 → `CONTRIBUTING` → `onboarding/02` §9 → `01` | 先确认授权，再按卡执行 |
+| 开发者 `D` | 本页 → `onboarding/environment` → `codebase-tour` → `workflow` → `testing` | L0 文档修正，然后领一张 L1 卡 |
+| 测试 `T` | 本页 → `onboarding/environment` → `testing` → `workflow` → `codebase-tour` | 跑双配置 CTest，补一个负例断言 |
+| 架构/评审 `ARCH`/`REV` | 本页 → `onboarding/codebase-tour` → `workflow` → `charter` → `05` → `adr/` | 评审一个 ADR，写影响面与否决项 |
+| 文档/发布 `DOC`/`REL` | 本页 → `onboarding/environment` → `workflow` → `09` → `index` | 跑文档门禁，修一个索引缺口 |
+| 外部合作者 `CONTRIB` | 本页 → `CONTRIBUTING` → `onboarding/workflow` §9 → `environment` | 先确认授权，再按卡执行 |
 
 职责与决策权见 [`roles.md`](./roles.md)。
 
@@ -87,7 +87,7 @@ python tests/doc_version.py --check
    更新 status/log、写交接记录。
 
 详细步骤与例子见
-[`onboarding/02-workflow.md`](./onboarding/02-workflow.md)。
+[`onboarding/workflow.md`](./onboarding/workflow.md)。
 
 ## 6. 十条禁区
 
@@ -124,6 +124,6 @@ python tests/doc_version.py --check
   外部合作者能说清许可边界与被授权范围。
 
 选择一条路线后，直接进入
-[`onboarding/01-environment.md`](./onboarding/01-environment.md)；
+[`onboarding/environment.md`](./onboarding/environment.md)；
 想系统学习就按
-[`onboarding/04-tutorial-30-days.md`](./onboarding/04-tutorial-30-days.md) 执行。
+[`onboarding/tutorial-30-days.md`](./onboarding/tutorial-30-days.md) 执行。

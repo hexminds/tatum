@@ -251,4 +251,4 @@ python tests/doc_version.py --check
 - [ ] 三条文档门禁跑过；
 - [ ] 遇到构建错误时，能先查 §7 与 `operations.md` §3，而不是改编译器选项或跳过测试。
 
-下一步：[`02-workflow.md`](./02-workflow.md)。
+下一步：[`workflow.md`](./workflow.md)。

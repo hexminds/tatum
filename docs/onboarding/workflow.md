@@ -264,7 +264,7 @@ Tatum is **proprietary software**; the root [`LICENSE`](../../LICENSE) is the on
 The shortest path once authorized:
 
 ```text
-read CONTRIBUTING.md → confirm the authorized scope → open a card via the L0/L1 process in 02
+read CONTRIBUTING.md → confirm the authorized scope → open a card via the L0/L1 process in workflow
 → implement on the agreed branch → run the verification matrix → submit to the agreed reviewer
 ```
 
@@ -293,4 +293,4 @@ Do not just write "the assembler errors out"; without a minimal input and an exp
 - [ ] You can pick the commands your change needs from the verification matrix;
 - [ ] You can state the internal commit authorization and the external license boundary.
 
-Next: [`03-codebase-tour.md`](./03-codebase-tour.md).
+Next: [`codebase-tour.md`](./codebase-tour.md).

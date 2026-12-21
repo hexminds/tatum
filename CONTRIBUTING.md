@@ -75,10 +75,10 @@ Tatum 是 **HexMinds Corporation 的专有软件**。本文件是外部读者与
 | 获取帮助 | [`SUPPORT.md`](SUPPORT.md) |
 | 安全报告 | [`SECURITY.md`](SECURITY.md) |
 | 行为准则 | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) |
-| 环境、构建、首次运行 | [`docs/onboarding/01-environment.md`](docs/onboarding/01-environment.md) |
-| 变更分级、任务卡、TDD、评审 | [`docs/onboarding/02-workflow.md`](docs/onboarding/02-workflow.md) |
-| 代码地图与流水线 | [`docs/onboarding/03-codebase-tour.md`](docs/onboarding/03-codebase-tour.md) |
-| 30 天计划 | [`docs/onboarding/04-tutorial-30-days.md`](docs/onboarding/04-tutorial-30-days.md) |
+| 环境、构建、首次运行 | [`docs/onboarding/environment.md`](docs/onboarding/environment.md) |
+| 变更分级、任务卡、TDD、评审 | [`docs/onboarding/workflow.md`](docs/onboarding/workflow.md) |
+| 代码地图与流水线 | [`docs/onboarding/codebase-tour.md`](docs/onboarding/codebase-tour.md) |
+| 30 天计划 | [`docs/onboarding/tutorial-30-days.md`](docs/onboarding/tutorial-30-days.md) |
 | 角色与决策权 | [`docs/roles.md`](docs/roles.md) |
 | 术语 | [`docs/glossary.md`](docs/glossary.md) |
 | 测试与验证矩阵 | [`docs/testing.md`](docs/testing.md) |
