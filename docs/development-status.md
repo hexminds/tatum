@@ -1,10 +1,10 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.295
+version: 2.296
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 category: overview
 source_of_truth: true
 ---
@@ -43,7 +43,7 @@ source_of_truth: true
 
 - **Instruction data**: `tools/insns.dat` 4947 lines / 4243 forms / 1873 mnemonics; `cpus.dat` has 115 `[isa]` keys with a 128-bit capability mask (two words, 128-key ceiling, append-only at the end). Only `x87` and `avx512vl` still lack a `feat` data row. **Coverage gaps must be checked against both the data table and the hand-written dispatch table**: `insn_db_lookup()` consults the table before the hand-written dispatch, so registering in both places shadows the hand-written implementation (ADR-0026 §6).
 - **Still handled by the hand-written encoder**: `in`/`out`, descriptor instructions (sgdt/sidt/lgdt/lidt/invlpg, sldt/str/lldt/ltr/verr/verw, smsw/lmsw), string instructions (movs/stos/lods/cmps/scas in b/w/d/q), and the remaining 13 members of the 80286 family. The E-batch assessment concluded that none of the three categories should migrate for now (`design-insn-tables.md` §5).
-- **Modes and gating**: `bits 16`/`bits 32`/`bits 64` are all usable, and 8086 / 286 / 386 capability gating is closed at mnemonic level; the 16/32-bit corners have no substantive gaps, and relocation does not exist under the current output formats. A shift count of 1 encoded as `D0`/`D1` is not a gap. Two **equivalent encodings** are deliberately not done (`xchg` register directions, `rep` with the `0x66` bit order), see `syntax-v0.1.md` §9.7.
+- **Modes and gating**: `bits 16`/`bits 32`/`bits 64` are all usable, and 8086 / 286 / 386 capability gating is closed at mnemonic level; the 16/32-bit corners have no substantive gaps, and relocation does not exist under the current output formats. A shift count of 1 encoded as `D0`/`D1` is not a gap. Two **equivalent encodings** are deliberately not done (`xchg` register directions, `rep` with the `0x66` bit order), see `syntax-v0.1.md` §9.6.
 - **Encoding coverage**: AVX-512 F/BW/DQ/CD/ER/PF and VL gating, and mask/broadcast/rounding decorator permissions, are all verified against the SDM; 13 encoding specifications including VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
 - **Language front ends**: three frontend values on one binary — `lang` (default; lexer / parser / executor / assembler / disassembler), `preproc` (NASM and MASM dialects, `%` macros), and `asm` (`--assemble` / `--frontend=asm`, preproc chained into lang in memory); lang-only doc comments feed `--emit-doc` (ADR-0253). Diagnostics cover **596 codes with 1627/1627 call sites (100%) carrying a code**, a hard gate.
 - **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`, `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d` delete, `t`/`x`).
@@ -63,7 +63,7 @@ source_of_truth: true
 | Item | Current state | Where it went |
 | --- | --- | --- |
 | 16-bit OMF extensions | `-f omf` with MZ/COM, `SEG`/groups/`COMDEF`/`LIDATA`/library on-demand pulls are in place (ADR-0223); the 32-bit OMF writer (ADR-0224), linker read-in → PE32 (ADR-0225), the archiver `tatum-ar` (ADR-0226/0227), far pointers `LOC=3/11` (ADR-0229), and 32-bit segment base `LOC=13` (ADR-0230) are in place; still not done (non-goals per ADR-0257): 4 GByte segments, group-base `LOC=13`, `LOC=5/6` loader resolution, LE/LX/PharLap; and Mach-O archive members (FR-105); `u`/`q`/`s` and COFF/ELF members are done (ADR-0254/0238/0248) | ADR-0257 (non-goals), ADR-0224/0225/0226/0227/0229/0230/0238/0248/0254 review triggers |
-| Optional listing (`-l`) enhancements | Full expansion chains, `%rep` rounds, and `nobits` `res*`/`align` length display are all landed per ADR-0063/0064/0106 | `syntax-v0.1.md` §9.7 |
+| Optional listing (`-l`) enhancements | Full expansion chains, `%rep` rounds, and `nobits` `res*`/`align` length display are all landed per ADR-0063/0064/0106 | `syntax-v0.1.md` §9.6 |
 | E2/E3 migration (if restarted) | Requires dropping the "diagnostics unchanged" premise and updating 6 assertions in step | `design-insn-tables.md` §5 |
 | Merging GPR and memory on the EVEX side of `vmovq` | No length difference (the EVEX prefix is a fixed 4 bytes); only the W bit differs | ADR-0042 D4 explicitly declines |
 | Memory safety | ASan / UBSan (traps + line attribution) / coverage-guided fuzz (ADR-0105 / TC-145) / structured mutation (TC-148's `LLVMFuzzerCustomMutator`, with TC-149 verifying takeover) / stress baselines are all in place. **Real gaps**: fuzz inputs and ASan cannot be active in the same tree (the local LLVM only has dynamic ASan, and mixing them makes libFuzzer crash spuriously; corpora must be replayed in the ASan tree, see `operations.md`); no leak detection (Windows ASan has no LSan); no input-size ceiling (T-02) | `security-privacy.md` §2; ADR-0055 §6, ADR-0105 §7.2 |

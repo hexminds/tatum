@@ -1,10 +1,10 @@
 ---
 title: Definition of Ready (DoR)
 doc_id: PROC-DOR
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 source_of_truth: true
 ---
 
@@ -46,7 +46,7 @@ Condition 1 is the one most often skipped and the most expensive. "Make `vcvttpd
 ## 4. Four Things That Look Ready but Are Not
 
 1. **A mnemonic without forms.** You know `vcvtqq2ps` should be supported but have not listed its operand-form combinations — so you cannot write data rows or judge whether it is "fully supported".
-2. **Forms without gating.** The encoding is implemented but no `isa` key is attached, so `vaddps xmm1, xmm2, xmm3` is also accepted under `cpu avx512f` (see the B3 gap in [`syntax-v0.1.md`](../syntax-v0.1.md) §9.7). This kind of "fake coverage" is harder to find in production than a missing implementation.
+2. **Forms without gating.** The encoding is implemented but no `isa` key is attached, so `vaddps xmm1, xmm2, xmm3` is also accepted under `cpu avx512f` (see the B3 gap in [`syntax-v0.1.md`](../syntax-v0.1.md) §9.6). This kind of "fake coverage" is harder to find in production than a missing implementation.
 3. **An implementation without a Golden.** Using the implementation under test as its own expected value is no verification at all (explicitly forbidden by [`../testing.md`](../testing.md) §7).
 4. **A scope that says "while we're at it".** Phrasing like "while we're here, unify the tuple words" makes the scope undecidable; split it out or write it into Non-goals before starting.
 

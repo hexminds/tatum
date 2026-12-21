@@ -2,7 +2,7 @@
 
 > 生成物：`python tools/gen_ai_index.py`。**不要手工编辑**——卡片状态改完后重跑生成器。
 > 本索引只读 `status` 字段，不改变任何卡的状态。
-> 收录 407 张：Confirmed 220、Done 129、Completed 57、Complete 1。
+> 收录 408 张：Confirmed 220、Done 130、Completed 57、Complete 1。
 
 ## By Status
 
@@ -231,7 +231,7 @@
 | TC-403 | Return operand widths in bits from op_size | L2 | 2026-12-19 | [TC-403-op-size-bits.md](TC-403-op-size-bits.md) |
 | TC-407 | Extend lang-frontend introspection with symbol metadata, mnemonic/segment-register queries, __CPU__ and section attributes | L2 | 2026-12-20 | [TC-407-lang-introspection-symbol-meta-and-section-attrs.md](TC-407-lang-introspection-symbol-meta-and-section-attrs.md) |
 
-### Done（129）
+### Done（130）
 
 | Card | Title | Level | Created | Location |
 | --- | --- | --- | --- | --- |
@@ -364,6 +364,7 @@
 | TC-405 | Add lang-only documentation comments and --emit-doc | L2 | 2026-12-20 | [TC-405-lang-doc-comments.md](TC-405-lang-doc-comments.md) |
 | TC-406 | Align test_console with the ADR-0252 console contract | L0 | 2026-12-20 | [TC-406-lang-console-test.md](TC-406-lang-console-test.md) |
 | TC-408 | Close FR-104 and record the remaining tatum-link boundary items as non-goals | L2 | 2026-12-21 | [TC-408-fr104-linker-scope-closeout.md](TC-408-fr104-linker-scope-closeout.md) |
+| TC-409 | Split the output/CLI and three-frontend contract out of syntax-v0.1 into design-frontends.md | L2 | 2026-12-21 | [TC-409-frontends-doc-split.md](TC-409-frontends-doc-split.md) |
 
 ### Completed（57）
 

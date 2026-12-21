@@ -1,7 +1,7 @@
 ---
 title: Tatum Object File Output Design (ELF64 and COFF)
 doc_id: DESIGN-OBJ
-version: 0.30
+version: 0.31
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-19
@@ -156,7 +156,8 @@ The expression evaluator is upgraded to produce "constant value + symbol referen
 
 **Documentation sync checklist** (AGENTS.md §9, updated with code at implementation time):
 
-- [`docs/syntax-v0.1.md`](syntax-v0.1.md): §9.3 section-attribute syntax and default rules, §9.4 symbol resolution (global/extern, relocations), §9.5 CLI (`-f`), §9.7 limitations (org vs flat boundary).
+- [`docs/syntax-v0.1.md`](syntax-v0.1.md): §9.3 section-attribute syntax and default rules, §9.4 symbol resolution (global/extern, relocations), §9.6 limitations (org vs flat boundary).
+- [`docs/design-frontends.md`](design-frontends.md): §2 output and CLI (`-f`).
 - [`docs/high-level-design.md`](high-level-design.md): module list gains `lang_obj` (output generation).
 - [`docs/plan/roadmap.md`](plan/roadmap.md) §12: P9 changes from "outlook" to in-progress/completion record.
 - [`docs/testing.md`](testing.md): test-scale numbers synchronized.
@@ -239,7 +240,7 @@ Two notes on PC-relative: ELF's addend is "field − 4" (formula `S + A − P`),
 
 `vmsize = last section addr + last section size`; `filesize` covers all bytes from `fileoff` to the end of the last progbits section (including alignment padding before the first section). The section header's `align` field holds `log2(section align)`; a `zerofill` section has `offset = 0`.
 
-Only one bit of the header's `flags` is ever set: `MH_SUBSECTIONS_VIA_SYMBOLS` (`0x2000`) when `%pragma macho subsections_via_symbols` (ADR-0094) was written, otherwise always 0. The same pragma also disables short-branch selection per NASM semantics (all `jmp`/`jcc` use near forms, see [`syntax-v0.1.md`](syntax-v0.1.md) §9.5); the two are halves of the same switch, and the writer only looks at the object's `macho_subsections_via_symbols` field. Same for macho32.
+Only one bit of the header's `flags` is ever set: `MH_SUBSECTIONS_VIA_SYMBOLS` (`0x2000`) when `%pragma macho subsections_via_symbols` (ADR-0094) was written, otherwise always 0. The same pragma also disables short-branch selection per NASM semantics (all `jmp`/`jcc` use near forms, see [`design-frontends.md`](design-frontends.md) §2); the two are halves of the same switch, and the writer only looks at the object's `macho_subsections_via_symbols` field. Same for macho32.
 
 ### 8.2 Section name mapping
 

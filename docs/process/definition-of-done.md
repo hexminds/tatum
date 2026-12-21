@@ -1,10 +1,10 @@
 ---
 title: Definition of Done (DoD)
 doc_id: PROC-DOD
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 source_of_truth: true
 ---
 
@@ -77,7 +77,7 @@ ctest --test-dir build -C Release --output-on-failure
       measured evidence
 - [ ] [`development-status.md`](../development-status.md) was rewritten in full (not appended to), with
       key numbers measured by command
-- [ ] The matching entries in the known-gap table of [`syntax-v0.1.md`](../syntax-v0.1.md) §9.7 are
+- [ ] The matching entries in the known-gap table of [`syntax-v0.1.md`](../syntax-v0.1.md) §9.6 are
       deleted or updated
 - [ ] User acceptance passed; failed items return to "open items" rather than being marked complete
 

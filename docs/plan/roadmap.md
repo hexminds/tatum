@@ -1,10 +1,10 @@
 ---
 title: Development Roadmap
 doc_id: PLAN-ROADMAP
-version: 0.199
+version: 0.200
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 source_of_truth: true
 ---
 
@@ -79,14 +79,14 @@ Execution order: A → (B1 in parallel with C1/C2) → B2/B3 → C3 → B4 → D
 
 - **A1**: complete the EVEX specification in the `insns.dat` header (NDS/NDD/W/L0-L2, `+ib`, the `.T4…TFV` tuples, decorators and encoding bits) and the AVX-512 type words; "six kinds" becomes "seven kinds".
 - **A2**: implement D9, "the scope of changes a new instruction involves": ① pure data ② new type word ③ new encoding kind; the register table is independent of the three layers (only `regs.dat` changes).
-- **A3**: fix stale wording in `syntax-v0.1.md` §9.7.
+- **A3**: fix stale wording in `syntax-v0.1.md` §9.6.
 - **A4**: clean up leftover golden temporary files and check the driver scripts' failure-path cleanup.
 
 All four are done; details are in the group A entries of `../development-log.md`.
 
 ## 4. Task Group B: AVX-512 Pure-Data Batches
 
-**Common acceptance** (every B1–B4 batch): at least one positive case per new form (`test_lang_asm`), with bytes cross-checked against both NASM and iced-x86; decorator combinations and disp8 boundaries at all three widths (xmm/ymm/zmm) must be covered; negative cases cover wrong decorator positions, width mismatches, `cpu` not enabled, and broadcast N mismatches; after finishing, sync `syntax-v0.1.md` §9.6 and the implementation record.
+**Common acceptance** (every B1–B4 batch): at least one positive case per new form (`test_lang_asm`), with bytes cross-checked against both NASM and iced-x86; decorator combinations and disp8 boundaries at all three widths (xmm/ymm/zmm) must be covered; negative cases cover wrong decorator positions, width mismatches, `cpu` not enabled, and broadcast N mismatches; after finishing, sync `syntax-v0.1.md` §9.5 and the implementation record.
 
 ### B1 AVX-512F Completion (B1.1–B1.7 done)
 
@@ -274,7 +274,7 @@ register-level `cpu` tiers added the same day by TC-017 / ADR-0017) |
 | --- | --- | --- |
 | H1 | Listing: `-l/--list <file>` writes a listing file (`-` for standard output), showing per statement the line number, section offset, machine-code bytes, and normalized source; with a header and section-switch markers, continuation beyond 8 bytes; address column width follows the bit width; `--frontend=lang` only, mutually exclusive with `--emit-asm`/`--dump-tokens`, and must not share a file with `-o` or both be stdout | ✅ Complete (2026-11-18) |
 
-**Boundary**: the listing is derived output and takes no part in layout decisions; `LangAsmOptions.listing` being NULL costs nothing extra (no record array is allocated). The format is defined in `../syntax-v0.1.md` §9.5.1. Not done: the symbol-table/cross-reference appendix.
+**Boundary**: the listing is derived output and takes no part in layout decisions; `LangAsmOptions.listing` being NULL costs nothing extra (no record array is allocated). The format is defined in `../design-frontends.md` §2.1. Not done: the symbol-table/cross-reference appendix.
 
 **Follow-up test record (same day)**: testing after H1 landed found that same-file protection did not work for "a target file not yet created" (`outfile_same` depends on both stat calls succeeding), so `-o a.bin -l a.bin` let the listing overwrite the binary; `outfile_same_path` was added and pinned by the golden `golden_lang_list_same_output`. The CLI diagnostics now have 7 failing-case covers: missing lang front end, `--emit-asm`/`--dump-tokens` exclusivity, same stdout, same file, duplicate `-l`, and empty file name.
 
@@ -292,7 +292,7 @@ Operating steps and verification commands are in [`../guide-add-instruction.md`]
 1. **Data batch flow**: edit `insns.dat` → regenerate → check the diff contains only the expected changes → `check_insn_tables.py` → write the failing case first → implement → full test suite.
 2. **Cross-checking**: cross-check against both NASM and iced-x86; EVEX rows cover all three widths and the disp8 boundaries. 8086/16-bit-related changes run the checked-in matrix `tests/compare_nasm/nasm_diff.py` (CTest: `nasm_diff_8086`), and the expected labels in the script are updated once a gap is fixed.
 3. **Test coverage**: positive cases, negative cases, interactions (decorator × width × prefix), and regressions.
-4. **Document sync**: `syntax-v0.1.md` §9.6/§9.7, the implementation record in `design-insn-tables.md`, and `high-level-design.md` (when module capabilities change).
+4. **Document sync**: `syntax-v0.1.md` §9.5/§9.6, the implementation record in `design-insn-tables.md`, and `high-level-design.md` (when module capabilities change).
 5. **Commit**: one independent commit per batch, in the format of `AGENTS.md` §9.
 6. **Report**: output per `../process/definition-of-done.md` §7.
 

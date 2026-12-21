@@ -1,10 +1,10 @@
 ---
 title: Tatum External References
 doc_id: REF-SOURCES
-version: 0.17
+version: 0.18
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-22
 source_of_truth: false
 ---
 
@@ -42,13 +42,13 @@ This file registers Tatum's **external basis**: where the specifications come fr
 
 | Conclusion | Basis | Where it lands |
 | --- | --- | --- |
-| 16-bit addressing has only 8 rm forms, with no SIB and no scaling | S-01 (Table 2-2) | [`syntax-v0.1.md`](../syntax-v0.1.md) §9.6, [`design-insn-tables.md`](../design-insn-tables.md) §5 |
+| 16-bit addressing has only 8 rm forms, with no SIB and no scaling | S-01 (Table 2-2) | [`syntax-v0.1.md`](../syntax-v0.1.md) §9.5, [`design-insn-tables.md`](../design-insn-tables.md) §5 |
 | `mod=00, rm=110` is a disp16 absolute address, not `[bp]`; `[bp]` requires `mod=01` + `disp8=0` | S-01 + S-02 measurement | Same as above (the first implementation round also added a displacement to `[bp+si]`; cross-checking caught it) |
-| With a default 16-bit operand size, a 16-bit operand emits no `0x66` | S-01 + S-02 | [`syntax-v0.1.md`](../syntax-v0.1.md) §9.6 |
+| With a default 16-bit operand size, a 16-bit operand emits no `0x66` | S-01 + S-02 | [`syntax-v0.1.md`](../syntax-v0.1.md) §9.5 |
 | `loop`/`jcxz` have only rel8 and do not participate in branch relaxation | S-01 | [`design-insn-tables.md`](../design-insn-tables.md) §5 (G1) |
 | Segment registers have width 2 but an independent encoding domain and cannot be treated as general-purpose registers | S-01 (`8C`/`8E`, `06`/`0E`…) | [`design-insn-tables.md`](../design-insn-tables.md) §5, [`guide-add-instruction.md`](../guide-add-instruction.md) pitfall 50 |
 | Any encoding choice that differs from this project is written into the cross-check difference classification, never silently accepted | S-02 | [`development-log.md`](../development-log.md) G1 entry (122 cases: 114 identical, 7 equivalent, 1 mnemonic difference) |
-| NASM 3.02 emits no `0x66` for `smsw r16` (becoming `smsw eax` under the 32/64-bit default width), and the descriptor family's 64-bit forms omit `REX.W` (`sldt rax` → `sldt eax`); both are silent with no warning | S-02 measurement + S-03 decode adjudication (BUG-015) | [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md) BUG-015, [`syntax-v0.1.md`](../syntax-v0.1.md) §9.7, ADR-0011 §3 |
+| NASM 3.02 emits no `0x66` for `smsw r16` (becoming `smsw eax` under the 32/64-bit default width), and the descriptor family's 64-bit forms omit `REX.W` (`sldt rax` → `sldt eax`); both are silent with no warning | S-02 measurement + S-03 decode adjudication (BUG-015) | [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md) BUG-015, [`syntax-v0.1.md`](../syntax-v0.1.md) §9.6, ADR-0011 §3 |
 | NASM 3.02 silently assembles `movdir64b eax, [bx]`'s `[bx]` as `[edi]` in `bits 16` (still evaluating a 16-bit base after emitting `0x67`), and wrongly rejects the legal `enqcmd eax, [ebx]` in `bits 32` (`invalid 16-bit effective address`) | S-02 measurement + S-03 decode adjudication (BUG-033) | [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md) BUG-033, ADR-0126 §1 |
 | NASM 3.02 rejects `{rn-sae}` for `vcvt{s,d}2usi` and `{sae}` for `vcvtt{s,d}2usi` (`not an expected decorator`), but the raw bytes match tatum; iced-x86 decodes the corresponding decorators from the same bytes | S-02 measurement + S-03 decode adjudication (BUG-038) | [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md) BUG-038, ADR-0132 §1/§D4 |
 | NASM 3.02 compresses the disp8 of AVX512-FP16 `vmaxsh`/`vminsh`/`vsqrtsh` scalar forms and of all `*ph` `m16bcst` broadcasts using a 4-byte tuple (the SDM says 2 bytes), so `+2` degrades to disp32 and `+4` is encoded as disp8=01; tatum encodes `01`/`02` per T2, and iced-x86 reads the addresses back correctly | S-02 measurement + S-03 decode adjudication (BUG-040) | [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md) BUG-040, ADR-0133 §1/§D2 |

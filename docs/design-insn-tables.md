@@ -1,10 +1,10 @@
 ---
 title: Instruction Form Table Design Evolution Record
 doc_id: DESIGN-INSN
-version: 0.134
+version: 0.135
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-22
 category: design
 source_of_truth: true
 ---
@@ -554,7 +554,7 @@ A pre-existing **criterion error** is fixed at the same time: `imm8_ext_fits()` 
 
 **Result**: forms 2266 → **2268**, type words 81 → **82**, mnemonics unchanged at 1061; `test_lang_asm` 7980 → **8008**; case-by-case across three modes matches NASM 3.02 (`xchg rax, rbx`, `les eax, dword [eax]`, `les ax, word [eax]`).
 
-**Not done**: `xchg` register direction (`86 D8` vs `86 C3`, equivalent and same length) and the order of `rep` with `0x66`/`0x67` (requiring refactoring prefix emission and `body_shift`); see ADR-0030 D3/D4, deviations registered in `syntax` §9.7.
+**Not done**: `xchg` register direction (`86 D8` vs `86 C3`, equivalent and same length) and the order of `rep` with `0x66`/`0x67` (requiring refactoring prefix emission and `body_shift`); see ADR-0030 D3/D4, deviations registered in `syntax` §9.6.
 
 ### 2026-11-18: Short Forms and Immediate-Width Optimization (TC-026 / ADR-0025)
 
@@ -950,7 +950,7 @@ looks only at "operand signature + immediate code", not at `B16`/`B64`/`D16`/`D6
    width == 8` error in `emit_gpr_form`, terminating the whole statement (emission failure does not fall back to later forms).
    This is the root cause of `jmp [bx]` previously reporting `64-bit operand is not available in 16-bit
    mode`.
-2. `m16` must come **after** `mfar`: the matcher only validates "forms requiring `far` must have `far` written", **not the reverse**. If `m16` came first, `jmp far word [bx]` would be taken by it and `far` silently lost. The root cause is registered as the same class of problem as `BUG-013`, see `syntax-v0.1.md` §9.7.
+2. `m16` must come **after** `mfar`: the matcher only validates "forms requiring `far` must have `far` written", **not the reverse**. If `m16` came first, `jmp far word [bx]` would be taken by it and `far` silently lost. The root cause is registered as the same class of problem as `BUG-013`, see `syntax-v0.1.md` §9.6.
 
 **Verification**: `test_lang_asm` 6766 cases all green (+54 this batch); all 28 NASM 3.02 cases byte-identical (including `jmp [bp]`=FF 66 00, `jmp [bp+si]`=FF 22, `jmp [0x1234]`=FF 26 34 12, `jmp far word [bx]`=FF 2F, `les ax,
 far word [bx]`=C4 07); golden `lang_indirect_near` (28 bytes) passes;
@@ -1058,7 +1058,7 @@ iced-x86 1.22.0 verifies 16-bit disassembly with no residual bytes and correct n
 
 **Verification**: `test_lang_asm` 6504 cases (94 new); Debug/Release ctest 215/215; NASM 3.02 `[BITS 16]` cross-check of 122 cases, 114 byte-identical, 7 where Tatum uniformly chose a generic form (`inc ax` uses `FF C0`, `xchg ax, bx` uses `87 D8`, `shl ax, 1` uses `C1 E0 01`, `mov al, [disp16]` uses ModRM, `add ax, imm16` uses `81 /0`), and one where Tatum does not support NASM's `short` keyword (automatic relaxation achieves the same effect).
 
-**Not done** (already written in `syntax-v0.1.md` §9.7): segment overrides, far pointers (`jmp seg:off`/`les`/`lds`), `enter`, and 8086 short encodings. (Segment overrides/far pointers were filled by TC-002 and TC-006, short encodings by TC-009 (G3 above) on 2026-11-18; `enter` remains undone.)
+**Not done** (already written in `syntax-v0.1.md` §9.6): segment overrides, far pointers (`jmp seg:off`/`les`/`lds`), `enter`, and 8086 short encodings. (Segment overrides/far pointers were filled by TC-002 and TC-006, short encodings by TC-009 (G3 above) on 2026-11-18; `enter` remains undone.)
 
 ### 2026-11-18: E Hand-Written Encoder Migration Assessment (Conclusion: Defer All Three Classes)
 
@@ -1107,7 +1107,7 @@ So `sldt ax` writes **EAX**, clearing the upper 48 bits of RAX; NASM and iced bo
 | `bits 16` | `0F 00 C0` | `66 0F 00 C0` | error | `0F 00 07` (`[bx]`) |
 | `bits 64` | `66 0F 00 C0` | `0F 00 C0` | `48 0F 00 C0` | `0F 00 00` |
 
-`smsw ax` emitting `66` under `bits 64` is a **deliberate deviation from NASM** (NASM omits it and `0F 01 E0` is actually `smsw eax`), recorded in `syntax-v0.1.md` §9.7. The basis for "memory emits nothing" is that the opcode fixes memory access at r/m16 and `66` affects only register destinations; when adding this rule, do not extend it to `enc_desc_mem` (the sgdt family's memory width comes from an explicit prefix and is unrelated).
+`smsw ax` emitting `66` under `bits 64` is a **deliberate deviation from NASM** (NASM omits it and `0F 01 E0` is actually `smsw eax`), recorded in `syntax-v0.1.md` §9.6. The basis for "memory emits nothing" is that the opcode fixes memory access at r/m16 and `66` affects only register destinations; when adding this rule, do not extend it to `enc_desc_mem` (the sgdt family's memory width comes from an explicit prefix and is unrelated).
 
 **Why all three choose "do not migrate"**: the shared cost of the three hand-written paths is not encoding itself but **diagnostic quality**. Hand-written messages (`'in' accumulator must be al, ax or eax`, `'in' port register must be dx`, `operand size mismatch in 'sgdt'`, `'smsw' requires a 16-bit register or memory operand`) are closer to what the user wrote wrong than the generic engine's "operand N of 'x' must be …"; generic-engine diagnostics are formatted uniformly from type words' `E_*` classes (a B5 result), and aligning these few sentences would require adding "custom message ids" to data rows — a larger change than migration itself. If migration is restarted later, the precondition is either allowing diagnostic changes and updating goldens, or first adding a data-driven message hook to the generic engine.
 
@@ -1126,7 +1126,7 @@ So `sldt ax` writes **EAX**, clearing the upper 48 bits of RAX; NASM and iced bo
   6. `emms` is the fixed bytes `0F 77` with no operands.
   7. `maskmovq`'s destination memory is implicit `[rdi]` (iced-x86 puts it in position 0 and counts it in op_count; the source writes only two mm operands).
 - **One data-layout constraint**: the generator requires forms of the same mnemonic to be **contiguous**, so the 55 mnemonics shared with xmm (movd/movq/paddb/…) cannot be grouped into a new section and must be inserted after their respective xmm forms; only the 15 MMX-only mnemonics stay in the D6 section at the end of the file. Recorded as guide pitfall 46.
-- **Gating data unchanged**: `mmx` in `cpus.dat` remains an independent key (parent `-`, not on the sse ladder), so `cpu sse2` alone cannot encode `paddb mm0, mm1`; use `cpu mmx` or a model carrying the bit. This batch does not change that existing semantics and only documents it in `syntax` §9.7.
+- **Gating data unchanged**: `mmx` in `cpus.dat` remains an independent key (parent `-`, not on the sse ladder), so `cpu sse2` alone cannot encode `paddb mm0, mm1`; use `cpu mmx` or a model carrying the bit. This batch does not change that existing semantics and only documents it in `syntax` §9.6.
 - **Verification**: NASM 3.02 cross-check **188 cases, 0 differences** (including three "Tatum stricter" one-sided assertions and 16 gating cases); iced-x86 1.22.0 decodes 25 cases all consistent; 13 historical cross-check suites totaling 1500 cases all 0 differences (1688 cases in total); `test_lang_asm` 6292→**6410**; Debug/Release ctest both **215/215**, zero warnings.
 
 ### 2026-11-17: D5 SSE4a (New `+ib2` Dual Immediate)
@@ -1360,7 +1360,7 @@ So `sldt ax` writes **EAX**, clearing the upper 48 bits of RAX; NASM and iced bo
   - `vfpclassps` (`EVEX.66.0F3A:66/r+ib`, W0) and `vfpclasspd` (W1): add `{1to4}/{1to8}/{1to16}` and `{1to2}/{1to4}/{1to8}` broadcast rows. A k destination has no vector operand from which to infer width, so previously only the 128-bit form could be encoded.
 - **Validation-rule correction**: for half-width conversions the broadcast count equals "source width ÷ element bytes", not vector width, so `enc_insn_db`'s derived check "N × element == 16<<LL" does not hold for these rows (it would reject a valid `{1to4}` and allow an out-of-range `{1to8}`). Changed to skip the derived check when `f->bcst` is nonzero — the count is already fixed at match time by `BC<N>`.
 - **Tests**: 32 new cases (each width, `{k}{z}`, disp8 compression, three broadcast tiers, three VL-gating negatives, three broadcast-count negatives), all bytes verified against NASM 3.02 (76 comparisons, 0 differences); `test_lang_asm` 3798 → 3862; suite 215/215.
-- **Documentation**: syntax §9.7 coverage updated (FR-31 → implemented); requirements/traceability FR-31 → implemented and removed from the gap table; guide-add-instruction pitfall 11 already covers this class of problem.
+- **Documentation**: syntax §9.6 coverage updated (FR-31 → implemented); requirements/traceability FR-31 → implemented and removed from the gap table; guide-add-instruction pitfall 11 already covers this class of problem.
 
 ### 2026-11-15: B2.5 Half-Width Narrowing Conversions + Broadcast Count in Matching (P8)
 
@@ -1371,7 +1371,7 @@ So `sldt ax` writes **EAX**, clearing the upper 48 bits of RAX; NASM and iced bo
 - **Data (narrowing family, 5 mnemonics, 25 rows)**: `vcvttpd2udq`/`vcvtpd2udq` (`0F:78/79`, W1, NP), `vcvttpd2dq`/`vcvtpd2dq` (`0F:E6`, W1, pp=66/F2), and `vcvtpd2ps` (`0F:5A`, W1, pp=66), each with L2/L1/L0 rows + memory + three broadcast rows; `vcvtpd2ps` previously had only L2 and L0 and lacked L1.
 - **Fix in passing**: the VEX narrowing rows of `vcvtpd2ps`/`vcvtpd2dq`/`vcvttpd2dq` were written `xmm,mvx` (L1), which defaulted a memory source with no width prefix to 256 bits while NASM gives 128 bits (`c5 f9 5a 48 20` vs Tatum's `c5 fd 5a 48 20`) — silently wrong bytes. Changed to `xmm,xmm/m128` first and `xmm,ymm/m256` second, with the existing unit case `vcvtpd2ps xmm0, [rax]` expectation corrected accordingly.
 - **Tests**: 24 new cases (all shapes at three widths, memory disp8 compression, three broadcast tiers, two broadcast-count negatives, VL-gating negative, VEX fallback, zmm-destination negative), all bytes verified against NASM 3.02; `test_lang_asm` 3754 → 3798; suite 215/215.
-- **Documentation**: `insns.dat` header gains `BC<N>`; `guide-add-instruction` gains the flag row and pitfall 11; syntax §9.7 coverage updated; requirements/traceability FR-31 → partial.
+- **Documentation**: `insns.dat` header gains `BC<N>`; `guide-add-instruction` gains the flag row and pitfall 11; syntax §9.6 coverage updated; requirements/traceability FR-31 → partial.
 
 ### 2026-11-15: B3 AVX-512VL Gating (P8)
 
@@ -1383,7 +1383,7 @@ So `sldt ax` writes **EAX**, clearing the upper 48 bits of RAX; NASM and iced bo
   xmm1, xmm2, xmm3`) hit the VEX row first by order and do not enter this check; with no declared
   `cpu`, `cpu_allows` is always true, preserving existing behavior.
 - **Tests**: 15 new cases (VEX fallback, 512 bits not requiring VL, scalar exemption, five VL negatives, four VL positive byte checks, an `avx512vl`-without-BW negative, and no-cpu exemption); 86 existing cases change `cpu avx512f/dq/bw/cd` to `avx512vl`/`skylake-avx512` — the old spelling described the unrealistic "DQ without VL" target, and the new one matches hardware. All bytes re-verified against NASM 3.02. `test_lang_asm` 3670 → 3754 checks; full suite 215/215 Debug/Release.
-- **Documentation**: `syntax-v0.1.md` §9.7 adds the AVX-512VL rule and two exceptions and removes this gap.
+- **Documentation**: `syntax-v0.1.md` §9.6 adds the AVX-512VL rule and two exceptions and removes this gap.
 
 ### 2026-11-11: B2.1–B2.4 AVX-512BW/DQ Data Batches (P8)
 
@@ -1403,7 +1403,7 @@ So `sldt ax` writes **EAX**, clearing the upper 48 bits of RAX; NASM and iced bo
 - **Data**: four rows — `vpmovm2d`/`vpmovm2q` (`vzx,k`, opcode 38) and `vpmovd2m`/`vpmovq2m` (`k,vzx`, opcode 39); F3.0F38, D→W0 and Q→W1; LL follows vector operand width (xmm/ymm/zmm); requires avx512dq. Forms 1358→1362, mnemonics 829→833, type words still 57.
 - **xmm/ymm gating**: both families' xmm/ymm forms additionally need avx512vl on real hardware; this batch registers avx512dq uniformly per existing convention, leaving VL gating to B3.
 - **Tests**: 14 positives + 11 negatives (failure confirmed first); all 14 positive forms' expected bytes double-checked against local NASM 3.02 and iced-x86 1.22.0 (covering xmm/ymm/zmm, zmm16/zmm31, and k0..k7); negatives cover extension gating, operand kind/count, no memory forms, and decorator rejection. `test_lang_asm` 3246→3296 checks; full suite Debug/Release 214/214.
-- **Documentation**: `syntax-v0.1.md` §9.6/§9.7 and `high-level-design.md` synchronized.
+- **Documentation**: `syntax-v0.1.md` §9.5/§9.6 and `high-level-design.md` synchronized.
 - **Follow-up**: B2 adds `vpmovm2b/w` and `vpmovb2m/w2m` (avx512bw).
 
 ### 2026-11-11: C1 Mask Register Instructions (P8)
@@ -1423,7 +1423,7 @@ So `sldt ax` writes **EAX**, clearing the upper 48 bits of RAX; NASM and iced bo
 - **B1.4 data**: four compress/expand rows (ps T4, pd T8, destination/source may be register or memory); 18 narrowing-store mnemonics with six rows each (three source widths × register/memory destination): `vpmovdb`/`vpmovdw`/`vpmovqb`/`vpmovqd`/`vpmovqw`/`vpmovwb` and the `vpmovs*`/`vpmovus*` saturating variants, with destination memory width narrowing with the source (QV/HV/OV). Total forms 1167→1291, mnemonics 750→778.
 - **Tests**: 51 positives + 9 negatives (failure confirmed first; double-checked byte-for-byte against local NASM 3.02 and iced-x86 across 69 cross cases), covering three widths, disp8 boundaries (including non-multiples of N for T2/T4/T8/T16/T32), masked stores, register/memory destinations, `{z}` and mask-position errors, and cpu gating; `test_lang_asm` 2898→3018 checks; full suite Debug/Release 214/214.
 - **Leftover/follow-up**: EVEX forms of `vpmovsx`/`vpmovzx` and the B2/B3 families are not in this batch; xmm/ymm EVEX forms are still not gated by `avx512vl` (B3 will handle uniformly); fixed-element-count tuples such as T1S4/T1S8 will be registered if B2 conversions need them.
-- **Documentation**: `syntax-v0.1.md` §§9.6/9.7 and the §9.3 decorator description synchronized; this record archived.
+- **Documentation**: `syntax-v0.1.md` §9.5/§9.6 and the §9.3 decorator description synchronized; this record archived.
 
 ### 2026-11-10: B1.5/B1.6 AVX-512 Arithmetic Extensions and CD Count/Conflict Detection (P8)
 
@@ -1491,12 +1491,12 @@ So `sldt ax` writes **EAX**, clearing the upper 48 bits of RAX; NASM and iced bo
 ### 2026-11-10: C7 Short-Immediate Forms + Range Fallback + `strict`
 
 - **Data**: `IMM_CODES` renumbered (sorted by range width, adding `ibs` as the sign-extended imm8 short form with value 3); ten short-form rows added to `insns.dat` (eight `$arith` `83/N+ibs` templates, `push 6A/n+ibs`, `imul 6B/r+ibs`), total forms 1005 → 1015.
-- **Matching semantics** (`insn_imm_selectable`, documented in syntax-v0.1.md §9.6):
+- **Matching semantics** (`insn_imm_selectable`, documented in syntax-v0.1.md §9.5):
   - The `ibs` short form matches only when the immediate is a **constant** and its range is satisfied; expressions containing symbol references (including `$`) are always skipped → the wide form is always available, two-pass lengths are stable, and statement size is independent of symbol values;
   - `strict byte/word/dword/qword` (parsed in `parse_operand`, adding `Operand.strict`) matches only immediate forms of the corresponding encoding width; `strict` is allowed only on immediate operands; a standalone `strict` identifier is still treated as an ordinary symbol.
 - **Semantic changes (planned)**: `add eax, 5` → `83 C0 05` (was `81`), `push 33` → `6A 21` (was `68`), `imul eax, ebx, 5` → `6B C3 05` (was `69`); symbolic immediate behavior unchanged (always wide form). Existing tests and golden expectations (`lang_basic.hex`) updated to the new semantics and verified byte-for-byte.
 - **Tests**: 27 unit cases added/updated (short-form selection, out-of-range fallback, symbolic-immediate determinism, all `strict` combinations and error paths), failure confirmed first; `tests/check_insn_tables.py` and the full suite (199/199) guarantee no regression.
-- **Documentation**: §9.6 of `docs/syntax-v0.1.md` rewritten for immediate-form selection rules with a new `strict` description; this record synchronized.
+- **Documentation**: §9.5 of `docs/syntax-v0.1.md` rewritten for immediate-form selection rules with a new `strict` description; this record synchronized.
 
 ### 2026-11-10: B5 Type-Word Semantics Table-Driven + B6 Group-Macro Expansion
 

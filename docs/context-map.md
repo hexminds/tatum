@@ -1,24 +1,33 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-19
 category: overview
 source_of_truth: false
 ---
 
 # Context Map
 
-This file answers one question: **which sections should I read for this task**. It is navigation, not a source of truth; content and line numbers follow each document.
+This file answers one question: **which sections should I read for this task**. It is navigation,
+not a source of truth; content and line numbers follow each document.
 
-- **The only must-read-whole documents**: [`development-status.md`](./development-status.md) (≤ 24 KB) and the latest handoff under `.ai/sessions/`.
-- **Read by section**: locate the start line in this table first, then read 1–3 sections with `Read`'s `offset`/`limit`, never more than 150 lines at a time.
-- **Never read whole**: `development-log.md`, `test-cases.md`, `tests/test-cases.cmake`, `tools/insns.dat`, `src/lang_*tables.h`, Golden files, and any generated artifact.
-- **Granularity**: level-two headings by default; `design-insn-tables.md` goes to level three (it is the largest document and is most often consulted batch by batch). For finer anchors use `grep -n '^### ' <doc>`.
-- **`development-log.md` is not listed here**: it has nearly 200 sections and is appended batch by batch; locate by date or card number with `grep -nE '^## ' docs/development-log.md`.
-- **Line numbers drift**: this table was generated from measurements taken on 2026-12-19. Line numbers may shift after documents change; when a heading is unchanged, relocate it with `grep -n '^## ' <doc>`.
+- **The only must-read-whole documents**: [`development-status.md`](./development-status.md) (≤ 24 KB)
+  and the latest handoff under `.ai/sessions/`.
+- **Read by section**: locate the start line in this table first, then read 1–3 sections with `Read`'s
+  `offset`/`limit`, never more than 150 lines at a time.
+- **Never read whole**: `development-log.md`, `test-cases.md`, `tests/test-cases.cmake`,
+  `tools/insns.dat`, `src/lang_*tables.h`, Golden files, and any generated artifact.
+- **Granularity**: level-two headings by default; `design-insn-tables.md` goes to level three (it is
+  the largest document and is most often consulted batch by batch). For finer anchors use
+  `grep -n '^### ' <doc>`.
+- **`development-log.md` is not listed here**: it has nearly 200 sections and is appended batch by
+  batch; locate by date or card number with `grep -nE '^## ' docs/development-log.md`.
+- **Line numbers drift**: this table was generated from measurements taken on 2026-12-19. Line
+  numbers may shift after documents change; when a heading is unchanged, relocate it with
+  `grep -n '^## ' <doc>`.
 
 ## 1. Reading Recipes by Task Type
 
@@ -36,7 +45,8 @@ This file answers one question: **which sections should I read for this task**. 
 
 ## 1.1 Reading Paths by Role
 
-Since the numbering was removed (ADR-0233), reading order is no longer implied by file-name prefixes; this section states it:
+Since the numbering was removed (ADR-0233), reading order is no longer implied by file-name prefixes;
+this section states it:
 
 | Role | Path |
 | --- | --- |
@@ -48,41 +58,41 @@ To look up by change type see §1; to locate by section see §2.
 
 ## 2. Document Section Index
 
-### `docs/index.md` — 31 KB / 268 lines
+### `docs/index.md` — 30 KB / 274 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Document map` | 20 | 21.3 |
-| `## 2. Reading order` | 202 | 2.7 |
-| `## 3. Document status` | 218 | 1.5 |
-| `## 4. Frontmatter conventions` | 233 | 1.3 |
-| `## 5. Maintenance rules` | 258 | 1.4 |
+| `## 1. Document map` | 21 | 21.5 |
+| `## 2. Reading order` | 210 | 2.7 |
+| `## 3. Document status` | 226 | 1.1 |
+| `## 4. Frontmatter conventions` | 239 | 1.2 |
+| `## 5. Maintenance rules` | 264 | 1.3 |
 
-### `docs/development-status.md` — 24 KB / 214 lines
-
-| Section | Start line | Approx. KB |
-| --- | --- | --- |
-| `## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete` | 30 | 7.0 |
-| `## Status Highlights (basis for planning)` | 63 | 2.2 |
-| `## Next Steps (recommended order)` | 92 | 2.8 |
-| `## Open Items and Known Issues (unclosed items only)` | 126 | 5.3 |
-| `## Key Numbers (2026-12-19, all values measured by command)` | 143 | 2.7 |
-| `## Build and Test Commands` | 163 | 1.9 |
-| `## Document Map and Maintenance Rules` | 205 | 0.6 |
-
-### `docs/high-level-design.md` — 65 KB / 309 lines
+### `docs/development-status.md` — 24 KB / 149 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Module layout` | 14 | 32.2 |
-| `## 2. Token model (lexer)` | 67 | 3.3 |
-| `## 3. Expansion engine (preproc)` | 94 | 17.2 |
-| `## 4. Expression evaluation (expr)` | 200 | 0.8 |
-| `## 5. Storage (macro)` | 211 | 1.1 |
-| `## 6. Testing` | 221 | 2.0 |
-| `## 7. Cross-platform conventions` | 226 | 2.1 |
-| `## 8. Public API and diagnostics` | 245 | 1.8 |
-| `## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading` | 264 | 4.4 |
+| `## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete` | 18 | 6.5 |
+| `## Status Highlights (basis for planning)` | 42 | 2.3 |
+| `## Next Steps (recommended order)` | 51 | 2.7 |
+| `## Open Items and Known Issues (unclosed items only)` | 61 | 5.5 |
+| `## Key Numbers (2026-12-19, all values measured by command)` | 78 | 2.7 |
+| `## Build and Test Commands` | 98 | 1.9 |
+| `## Document Map and Maintenance Rules` | 140 | 0.6 |
+
+### `docs/high-level-design.md` — 66 KB / 317 lines
+
+| Section | Start line | Approx. KB |
+| --- | --- | --- |
+| `## 1. Module layout` | 14 | 32.3 |
+| `## 2. Token model (lexer)` | 67 | 3.7 |
+| `## 3. Expansion engine (preproc)` | 99 | 17.2 |
+| `## 4. Expression evaluation (expr)` | 205 | 0.8 |
+| `## 5. Storage (macro)` | 216 | 1.1 |
+| `## 6. Testing` | 226 | 2.0 |
+| `## 7. Cross-platform conventions` | 231 | 2.1 |
+| `## 8. Public API and diagnostics` | 250 | 1.8 |
+| `## 9. Source Input Models: Whole-File Stream vs. Chunked Stream vs. Line-Oriented Reading` | 269 | 4.7 |
 
 ### `docs/design-insn-tables.md` — 319 KB / 2409 lines
 
@@ -242,7 +252,7 @@ To look up by change type see §1; to locate by section see §2.
 | `## 9. Exits` | 545 | 0.7 |
 | `## 10. Acceptance` | 554 | 1.4 |
 
-### `docs/design-object-files.md` — 44 KB / 410 lines
+### `docs/design-object-files.md` — 44 KB / 411 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
@@ -251,35 +261,42 @@ To look up by change type see §1; to locate by section see §2.
 | `## 3. Language syntax and semantics design (finalized)` | 43 | 6.9 |
 | `## 4. Output generation architecture (option D6 expanded)` | 114 | 1.4 |
 | `## 5. ELF64 writer details` | 128 | 2.1 |
-| `## 6. Test plan and CLI` | 139 | 2.5 |
-| `## 7. COFF (win64) writer details` | 164 | 4.6 |
-| `## 8. Mach-O (macho64) writer details` | 224 | 5.8 |
-| `## 9. 32-bit object files (elf32 / win32 / macho32)` | 293 | 6.0 |
-| `## 10. OMF (16/32-bit, omf, ADR-0223 / ADR-0224)` | 380 | 7.5 |
-| `## 11. Open items` | 397 | 0.1 |
-| `## 12. Reflect metadata sections (`.tatum.symtab` / `.tatum.strtab`, ADR-0251 / TC-402)` | 401 | 3.0 |
+| `## 6. Test plan and CLI` | 139 | 2.6 |
+| `## 7. COFF (win64) writer details` | 165 | 4.6 |
+| `## 8. Mach-O (macho64) writer details` | 225 | 5.8 |
+| `## 9. 32-bit object files (elf32 / win32 / macho32)` | 294 | 6.0 |
+| `## 10. OMF (16/32-bit, omf, ADR-0223 / ADR-0224)` | 381 | 7.5 |
+| `## 11. Open items` | 398 | 0.1 |
+| `## 12. Reflect metadata sections (`.tatum.symtab` / `.tatum.strtab`, ADR-0251 / TC-402)` | 402 | 3.0 |
 
-### `docs/syntax-v0.1.md` — 251 KB / 1129 lines
+### `docs/design-frontends.md` — 43 KB / 286 lines
+
+| Section | Start line | Approx. KB |
+| --- | --- | --- |
+| `## 1. Frontend Architecture` | 18 | 2.2 |
+| `## 2. Output and CLI` | 49 | 40.3 |
+
+### `docs/syntax-v0.1.md` — 227 KB / 1272 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Design Goals` | 22 | 0.4 |
-| `## 2. Lexing` | 29 | 21.3 |
-| `## 3. Statements and Blocks` | 275 | 1.5 |
-| `## 4. Definitions` | 284 | 14.3 |
-| `## 5. Control Flow` | 464 | 2.0 |
-| `## 6. Name Resolution and Hygiene` | 521 | 1.2 |
-| `## 7. Recursion and Limits` | 538 | 0.6 |
-| `## 8. Execution and Output` | 552 | 4.6 |
-| `## 9. Assembly Statements and Symbol Resolution` | 587 | 201.8 |
-| `## 10. Differences from the Current Implementation` | 1110 | 1.0 |
-| `## 11. Open Questions` | 1126 | 0.8 |
+| `## 2. Lexing` | 29 | 21.6 |
+| `## 3. Statements and Blocks` | 276 | 1.5 |
+| `## 4. Definitions` | 285 | 30.6 |
+| `## 5. Control Flow` | 845 | 2.0 |
+| `## 6. Name Resolution and Hygiene` | 902 | 1.2 |
+| `## 7. Recursion and Limits` | 919 | 0.6 |
+| `## 8. Execution and Output` | 933 | 4.7 |
+| `## 9. Assembly Statements and Symbol Resolution` | 968 | 161.4 |
+| `## 10. Differences from the Current Implementation` | 1253 | 1.0 |
+| `## 11. Open Questions` | 1269 | 0.8 |
 
-### `docs/macro-system.md` — 69 KB / 1063 lines
+### `docs/macro-system.md` — 70 KB / 1065 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Scope` | 14 | 0.4 |
+| `## 1. Scope` | 14 | 1.2 |
 | `## 2. Data Structures` | 20 | 4.4 |
 | `## 3. Single-Line Macros` | 61 | 34.4 |
 | `## 4. Multi-Line Macros` | 482 | 7.1 |
@@ -288,14 +305,14 @@ To look up by change type see §1; to locate by section see §2.
 | `## 7. Diagnostics and Error Handling` | 574 | 0.5 |
 | `## 8. Constants and Limits` | 581 | 0.6 |
 | `## 9. Known Limitations` | 592 | 0.6 |
-| `## 10. New-Language Design Record (`exp/modern-macro` draft)` | 599 | 19.3 |
+| `## 10. New-Language (`lang`) Design Record` | 599 | 19.9 |
 
 ### `docs/keywords.md` — 70 KB / 884 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Lexical Rules` | 16 | 5.3 |
-| `## 2. Expressions` | 87 | 2.3 |
+| `## 2. Expressions` | 87 | 2.7 |
 | `## 3. Single-Line Macro Directives` | 118 | 16.3 |
 | `## 4. Multi-Line Macros and Loops` | 420 | 10.4 |
 | `## 5. File Inclusion` | 584 | 2.0 |
@@ -305,88 +322,88 @@ To look up by change type see §1; to locate by section see §2.
 | `## 9. Recursion Protection` | 867 | 0.6 |
 | `## 10. Current Limitations (M6)` | 873 | 1.2 |
 
-### `docs/testing.md` — 51 KB / 634 lines
+### `docs/testing.md` — 51 KB / 620 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Goals and scope` | 17 | 0.6 |
-| `## 1.1 Change classification and verification matrix` | 33 | 4.3 |
-| `## 2. Test directory organization` | 64 | 5.3 |
-| `## 3. Unit tests` | 157 | 16.1 |
-| `## 4. Golden tests` | 198 | 18.4 |
-| `## 5. Reports` | 504 | 1.6 |
-| `## 6. Execution` | 539 | 2.3 |
-| `## 7. Requirements for new tests` | 597 | 1.1 |
-| `## 8. Cross-platform notes` | 620 | 0.8 |
+| `## 1. Goals and scope` | 16 | 1.0 |
+| `## 1.1 Change classification and verification matrix` | 30 | 4.3 |
+| `## 2. Test directory organization` | 50 | 5.3 |
+| `## 3. Unit tests` | 143 | 16.1 |
+| `## 4. Golden tests` | 184 | 18.4 |
+| `## 5. Reports` | 490 | 1.6 |
+| `## 6. Execution` | 525 | 2.3 |
+| `## 7. Requirements for new tests` | 583 | 1.1 |
+| `## 8. Cross-platform notes` | 606 | 0.8 |
 
-### `docs/guide-add-instruction.md` — 36 KB / 680 lines
-
-| Section | Start line | Approx. KB |
-| --- | --- | --- |
-| `## Readers and reading paths` | 27 | 0.7 |
-| `## 1. Purpose and scope` | 41 | 0.5 |
-| `## 2. General strategy` | 52 | 0.8 |
-| `## 3. Prerequisites and baseline` | 68 | 0.5 |
-| `## 4. Operating steps` | 79 | 6.0 |
-| `## 5. Encoding fact quick reference` | 243 | 2.0 |
-| `## 6. Common traps (measured in B2)` | 291 | 22.9 |
-| `## 7. Manual development checklist [Human]` | 626 | 0.9 |
-| `## 8. AI collaboration [Agent]` | 655 | 0.7 |
-| `## 9. References` | 671 | 0.4 |
-
-### `docs/language-specification.md` — 8 KB / 72 lines
+### `docs/guide-add-instruction.md` — 36 KB / 649 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Document positioning and implementation status` | 14 | 1.1 |
-| `## 2. Translation unit` | 32 | 0.6 |
-| `## 3. Output contract` | 39 | 3.8 |
-| `## 4. Diagnostics and exit codes` | 54 | 1.3 |
-| `## 5. Boundary with the downstream assembler` | 63 | 0.6 |
+| `## Readers and reading paths` | 20 | 0.7 |
+| `## 1. Purpose and scope` | 31 | 0.5 |
+| `## 2. General strategy` | 37 | 0.8 |
+| `## 3. Prerequisites and baseline` | 45 | 0.5 |
+| `## 4. Operating steps` | 52 | 6.0 |
+| `## 5. Encoding fact quick reference` | 212 | 2.0 |
+| `## 6. Common traps (measured in B2)` | 260 | 22.9 |
+| `## 7. Manual development checklist [Human]` | 595 | 0.9 |
+| `## 8. AI collaboration [Agent]` | 624 | 0.7 |
+| `## 9. References` | 640 | 0.4 |
 
-### `docs/plan/roadmap.md` — 113 KB / 1179 lines
-
-| Section | Start line | Approx. KB |
-| --- | --- | --- |
-| `## 1. Phase Overview` | 24 | 3.3 |
-| `## 2. Completed Phase (P8)` | 46 | 9.2 |
-| `## 3. Task Group A: Documentation and Data Consistency Close-out (Complete)` | 157 | 0.7 |
-| `## 4. Task Group B: AVX-512 Pure-Data Batches` | 169 | 9.6 |
-| `## 5. Task Group C: New Encoding Capabilities (Layer ②/③ changes)` | 304 | 3.9 |
-| `## 6. Task Group D: VEX-Era Gaps (D1–D6 all complete)` | 366 | 9.9 |
-| `## 7. Task Group E: Hand-Written Encoder Migration Assessment (Complete, 2026-11-18)` | 494 | 1.9 |
-| `## 8. Task Group G: 16-Bit Mode and 8086 Support (G1, G2, G3, G5, G6 complete)` | 514 | 3.0 |
-| `## 9. Task Group H: Development Tool Output (H1 complete)` | 533 | 1.6 |
-| `## 10. Task Group F: Performance Improvements (Complete)` | 554 | 0.8 |
-| `## 11. Common Execution Rules per Batch` | 566 | 1.2 |
-| `## 12. Outlook for Later Phases and Phases in Progress` | 585 | 50.9 |
-| `## 13. Phase P23: `matum` Full-Chain Self-Hosting Support (M1–M4)` | 1084 | 1.7 |
-| `## 14. Phase P24: `matum` Advanced Self-Hosting & Multi-Module Support (M5–M8)` | 1097 | 2.0 |
-| `## 15. Phase P25: `matum` Self-Hosting Hardening & MASM/Win64 Gap Closure (M1–M3)` | 1110 | 1.9 |
-| `## 16. Phase P26: Bare-Metal ELF Kernel Linking (M1–M2)` | 1122 | 1.2 |
-| `## 17. Phase P27: Modern `lang` Frontend Completion (M1a–M5)` | 1133 | 4.1 |
-| `## 18. Phase P28: OS Kernel & User-Mode Shell Toolchain Enablement (M1–M5)` | 1150 | 2.8 |
-| `## 19. Phase P29: OS Kernel & Ring-3 Shell Joint Delivery — Tatum-Side Support & Coordination (M1–M3)` | 1165 | 2.1 |
-
-### `docs/plan/risks.md` — 7 KB / 70 lines
+### `docs/language-specification.md` — 8 KB / 70 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Risk List` | 21 | 4.4 |
-| `## 2. Technical Requirements (Expanding the Mitigations)` | 36 | 1.1 |
-| `## 3. Review Rules` | 52 | 0.6 |
-| `## 4. Closed` | 64 | 0.4 |
+| `## 1. Document positioning and implementation status` | 14 | 1.3 |
+| `## 2. Translation unit` | 30 | 0.6 |
+| `## 3. Output contract` | 37 | 3.8 |
+| `## 4. Diagnostics and exit codes` | 52 | 1.3 |
+| `## 5. Boundary with the downstream assembler` | 61 | 0.6 |
 
-### `docs/requirements.md` — 54 KB / 212 lines
+### `docs/plan/roadmap.md` — 112 KB / 426 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
-| `## 1. Numbering and granularity` | 19 | 1.0 |
-| `## 2. Status definitions` | 31 | 0.5 |
-| `## 3. Roles and scenarios` | 43 | 0.4 |
-| `## 4. Functional requirements` | 51 | 48.8 |
-| `## 5. Non-functional requirements` | 192 | 1.8 |
-| `## 6. Maintenance rules` | 205 | 0.6 |
+| `## 1. Phase Overview` | 19 | 3.3 |
+| `## 2. Completed Phase (P8)` | 41 | 9.2 |
+| `## 3. Task Group A: Documentation and Data Consistency Close-out (Complete)` | 78 | 0.7 |
+| `## 4. Task Group B: AVX-512 Pure-Data Batches` | 87 | 9.5 |
+| `## 5. Task Group C: New Encoding Capabilities (Layer ②/③ changes)` | 142 | 3.9 |
+| `## 6. Task Group D: VEX-Era Gaps (D1–D6 all complete)` | 176 | 9.8 |
+| `## 7. Task Group E: Hand-Written Encoder Migration Assessment (Complete, 2026-11-18)` | 238 | 1.9 |
+| `## 8. Task Group G: 16-Bit Mode and 8086 Support (G1, G2, G3, G5, G6 complete)` | 252 | 3.0 |
+| `## 9. Task Group H: Development Tool Output (H1 complete)` | 269 | 1.6 |
+| `## 10. Task Group F: Performance Improvements (Complete)` | 281 | 0.8 |
+| `## 11. Common Execution Rules per Batch` | 288 | 1.2 |
+| `## 12. Outlook for Later Phases and Phases in Progress` | 299 | 50.7 |
+| `## 13. Phase P23: `matum` Full-Chain Self-Hosting Support (M1–M4)` | 351 | 1.7 |
+| `## 14. Phase P24: `matum` Advanced Self-Hosting & Multi-Module Support (M5–M8)` | 362 | 2.0 |
+| `## 15. Phase P25: `matum` Self-Hosting Hardening & MASM/Win64 Gap Closure (M1–M3)` | 373 | 1.9 |
+| `## 16. Phase P26: Bare-Metal ELF Kernel Linking (M1–M2)` | 383 | 1.2 |
+| `## 17. Phase P27: Modern `lang` Frontend Completion (M1a–M5)` | 392 | 4.1 |
+| `## 18. Phase P28: OS Kernel & User-Mode Shell Toolchain Enablement (M1–M5)` | 405 | 2.8 |
+| `## 19. Phase P29: OS Kernel & Ring-3 Shell Joint Delivery — Tatum-Side Support & Coordination (M1–M3)` | 417 | 2.1 |
+
+### `docs/plan/risks.md` — 7 KB / 51 lines
+
+| Section | Start line | Approx. KB |
+| --- | --- | --- |
+| `## 1. Risk List` | 17 | 4.4 |
+| `## 2. Technical Requirements (Expanding the Mitigations)` | 32 | 1.1 |
+| `## 3. Review Rules` | 41 | 0.6 |
+| `## 4. Closed` | 48 | 0.4 |
+
+### `docs/requirements.md` — 54 KB / 204 lines
+
+| Section | Start line | Approx. KB |
+| --- | --- | --- |
+| `## 1. Numbering and granularity` | 16 | 1.0 |
+| `## 2. Status definitions` | 26 | 0.5 |
+| `## 3. Roles and scenarios` | 37 | 0.4 |
+| `## 4. Functional requirements` | 45 | 49.0 |
+| `## 5. Non-functional requirements` | 184 | 1.8 |
+| `## 6. Maintenance rules` | 197 | 0.6 |
 
 ### `docs/traceability.md` — 53 KB / 163 lines
 
@@ -397,20 +414,20 @@ To look up by change type see §1; to locate by section see §2.
 | `## 3. Coverage gaps` | 147 | 0.4 |
 | `## 4. Maintenance rules` | 155 | 0.7 |
 
-### `docs/security-privacy.md` — 20 KB / 174 lines
+### `docs/security-privacy.md` — 20 KB / 173 lines
 
 | Section | Start line | Approx. KB |
 | --- | --- | --- |
 | `## 1. Security goals and trust boundaries` | 16 | 1.4 |
 | `## 2. Threat model` | 36 | 10.2 |
-| `## 3. Resource constraints and denial of service` | 84 | 0.8 |
-| `## 4. Filesystem boundary` | 96 | 1.4 |
-| `## 5. Diagnostic output and terminal injection` | 118 | 0.7 |
-| `## 6. Data and privacy` | 124 | 0.4 |
-| `## 7. Dependency supply chain` | 131 | 0.7 |
-| `## 8. Security test checklist` | 140 | 2.2 |
-| `## 9. Review triggers` | 155 | 1.7 |
-| `## 10. Related` | 167 | 0.4 |
+| `## 3. Resource constraints and denial of service` | 83 | 0.8 |
+| `## 4. Filesystem boundary` | 95 | 1.4 |
+| `## 5. Diagnostic output and terminal injection` | 117 | 0.7 |
+| `## 6. Data and privacy` | 123 | 0.4 |
+| `## 7. Dependency supply chain` | 130 | 0.7 |
+| `## 8. Security test checklist` | 139 | 2.2 |
+| `## 9. Review triggers` | 154 | 1.7 |
+| `## 10. Related` | 166 | 0.4 |
 
 ### `docs/operations.md` — 45 KB / 452 lines
 

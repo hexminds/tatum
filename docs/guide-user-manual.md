@@ -1,7 +1,7 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.51
+version: 0.52
 status: Draft
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -184,7 +184,7 @@ for the code table.
 | `--config <file>` | Load a configuration file | `./tatum.jsonc` |
 | `--no-config` | Do not load the default configuration file | — |
 | `--show-config <default\|actual>` | Print built-in defaults or effective configuration (JSON) | — |
-| `--syntax <tatum\|nasm\|asm86\|masm>` | Assembly language dialect: nasm is NASM-compatible ([`syntax-v0.1.md`](syntax-v0.1.md) §9.5.3, ADR-0074), asm86 is the frozen ASM86/PCBIOS subset (ADR-0162), masm is a basic MASM-compatible dialect ([`syntax-v0.1.md`](syntax-v0.1.md) §9.5.4, ADR-0217; includes ADR-0218's simplified `.MODEL tiny\|small` segments; full work in ADR-0231) | `tatum` |
+| `--syntax <tatum\|nasm\|asm86\|masm>` | Assembly language dialect: nasm is NASM-compatible ([`design-frontends.md`](design-frontends.md) §2.3, ADR-0074), asm86 is the frozen ASM86/PCBIOS subset (ADR-0162), masm is a basic MASM-compatible dialect ([`design-frontends.md`](design-frontends.md) §2.4, ADR-0217; includes ADR-0218's simplified `.MODEL tiny\|small` segments; full work in ADR-0231) | `tatum` |
 
 **Lexing and expansion (mainly affects the preproc frontend)**
 

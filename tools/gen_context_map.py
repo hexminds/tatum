@@ -25,6 +25,7 @@ DOCS = [
     ("docs/design-insn-tables.md", 3),
     ("docs/design-disassembler.md", 2),
     ("docs/design-object-files.md", 2),
+    ("docs/design-frontends.md", 2),
     ("docs/syntax-v0.1.md", 2),
     ("docs/macro-system.md", 2),
     ("docs/keywords.md", 2),

@@ -1,10 +1,10 @@
 ---
 title: "Adding Instructions: Development Guide"
 doc_id: GUIDE-INSN
-version: 0.29
+version: 0.30
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 category: guide
 source_of_truth: false
 ---
@@ -189,7 +189,7 @@ the total check count:
 
 ### 4.7 Documents and numbers
 
-- [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9.6 instruction coverage, §9.7 known
+- [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9.5 instruction coverage, §9.6 known
   gaps;
 - [`docs/design-insn-tables.md`](design-insn-tables.md) §5: append this batch's
   implementation record;
@@ -644,5 +644,5 @@ guide.
 - [`docs/design-insn-tables.md`](design-insn-tables.md) §2 (three-layer
   boundary), §5 (batch records)
 - [`docs/testing.md`](testing.md) §7 (new test requirements)
-- [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9.6/§9.7 (instruction coverage and
+- [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9.5/§9.6 (instruction coverage and
   known gaps)

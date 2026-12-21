@@ -1,10 +1,10 @@
 ---
 title: NASM External Tool Defect Log
 doc_id: NASM-BUGS
-version: 1.5
+version: 1.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 source_of_truth: true
 ---
 
@@ -52,7 +52,7 @@ source_of_truth: true
   to "differential only, never a standard":
   - This project judges by SDM + iced-x86. ADR-0011 decision 3 already records `smsw ax`
     emitting `66` and `smsw rax` keeping `REX.W` as a **deliberate deviation**, in
-    `docs/syntax-v0.1.md` §9.7 (TC-008 is Done); this round adds that `sldt rax`
+    `docs/syntax-v0.1.md` §9.6 (TC-008 is Done); this round adds that `sldt rax`
     belongs to the same deviation.
   - The S-02 row in `docs/reference/sources.md` and §3 "key conclusions" each gain a
     pointer, so newcomers do not "fix" tatum back to NASM behaviour.
