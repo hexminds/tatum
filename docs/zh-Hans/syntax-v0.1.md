@@ -1,21 +1,21 @@
 ---
 title: Tatum 语言语法规范 v0.1
 doc_id: SYNTAX
-version: 1.105
+version: 1.106
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-21
 category: design
 source_of_truth: true
 ---
 
-# Tatum 语言语法规范 v0.1（设计草案）
+# Tatum 语言语法规范 v0.1
 
 > **读者**：开发者、测试人员、AI Agent（强制约束见 [`AGENTS.md`](../AGENTS.md)）。
 >
-> 状态：设计草案；词法（`src/lang_lexer.c`）、语法分析（`src/lang_ast.c`、`src/lang_parser.c`）、执行器（`src/lang_exec.c`、`src/lang_ir.c`、`src/lang_run.c`）、汇编器（`src/lang_asm.c`、`src/lang_symbol.c`）、x86-64 常用整数子集指令编码与 CLI 接入已实现。
+> 状态：已接受（Accepted）；词法（`src/lang_lexer.c`）、语法分析（`src/lang_ast.c`、`src/lang_parser.c`）、执行器（`src/lang_exec.c`、`src/lang_ir.c`、`src/lang_run.c`）、汇编器（`src/lang_asm.c`、`src/lang_symbol.c`）、x86-64 常用整数子集指令编码与 CLI 接入已实现。
 >
-> 本文描述 `exp/modern-macro` 分支上的目标语言。仓库同时保留 `%` 前缀的宏预处理器（见 [`docs/keywords.md`](keywords.md)），两者互相独立；新语言前端是默认前端（`--frontend=lang`，输入须已展开），默认把程序汇编为 flat binary；`--frontend=asm` 一条命令走完宏替换与汇编（ADR-0072，原默认），`--emit-asm` 输出语句 IR 的规范化文本（诊断转储）。
+> 本文规范 `lang` 前端。仓库同时保留 `%` 前缀的宏预处理器前端（`--frontend=preproc`，见 [`docs/keywords.md`](keywords.md)）；preproc 与 lang 两个前端是互相独立的实现。lang 前端是默认前端（`--frontend=lang`，输入须已展开），默认把程序汇编为 flat binary；`--frontend=asm` 一条命令在内存中串联宏替换与汇编（ADR-0071），原默认（ADR-0072），不引入第三套语言；`--emit-asm` 输出语句 IR 的规范化文本（诊断转储）。
 >
 > 本文只记录已经确定的设计；尚未确定的部分集中列在第 11 节，并以 `TBD` 标注，不得在实现中自行选择。
 
@@ -1070,7 +1070,7 @@ far 模型与对象格式）统一报 `AS282`，带源位置。
 
 ## 10. 与现有实现的差异
 
-| 现有实现 | 本草案 |
+| 现有实现 | 本规范 |
 | --- | --- |
 | `%` 指令前缀 | `#`，可配置 |
 | 行透传与字节恒等 | 全解析 + 语句 IR |
@@ -1085,4 +1085,4 @@ far 模型与对象格式）统一报 `AS282`，带源位置。
 
 ## 11. 未决事项
 
-本节新语言语法范围内暂无未决事项。转义序列、字符常量、`$`、`align` 与 `res*` 已在第 2.4、4.2.1 与 9.2 节定案。第 10 节表中的对齐项已全部定案：`%rotate`、`%00`、`%?` 与字符串宏指令均按 ADR-0049 **不纳入**，依据是该能力在 lang 里已有等价机制（`#for`、`#local`）或缺少前提机制（`%+` 记号拼接、`%imacro` 的大小写不敏感匹配）。要重开须新提案并新开 ADR。
+本节 lang 前端语法范围内暂无未决事项。转义序列、字符常量、`$`、`align` 与 `res*` 已在第 2.4、4.2.1 与 9.2 节定案。第 10 节表中的对齐项已全部定案：`%rotate`、`%00`、`%?` 与字符串宏指令均按 ADR-0049 **不纳入**，依据是该能力在 lang 里已有等价机制（`#for`、`#local`）或缺少前提机制（`%+` 记号拼接、`%imacro` 的大小写不敏感匹配）。要重开须新提案并新开 ADR。

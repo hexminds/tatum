@@ -1,7 +1,7 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.123
+version: 1.124
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -9,13 +9,13 @@ category: design
 source_of_truth: true
 ---
 
-# Tatum Language Syntax Specification v0.1 (Design Draft)
+# Tatum Language Syntax Specification v0.1
 
 > **Audience**: developers, testers, AI agents (mandatory constraints in [`AGENTS.md`](../AGENTS.md)).
 >
-> Status: design draft; the lexer (`src/lang_lexer.c`), parser (`src/lang_ast.c`, `src/lang_parser.c`), executor (`src/lang_exec.c`, `src/lang_ir.c`, `src/lang_run.c`), assembler (`src/lang_asm.c`, `src/lang_symbol.c`), instruction encoding for a common x86-64 integer subset, and CLI integration have been implemented.
+> Status: Accepted; the lexer (`src/lang_lexer.c`), parser (`src/lang_ast.c`, `src/lang_parser.c`), executor (`src/lang_exec.c`, `src/lang_ir.c`, `src/lang_run.c`), assembler (`src/lang_asm.c`, `src/lang_symbol.c`), instruction encoding for a common x86-64 integer subset, and CLI integration have been implemented.
 >
-> This document describes the target language on the `exp/modern-macro` branch. The repository also retains the `%`-prefixed macro preprocessor (see [`docs/keywords.md`](keywords.md)); the two are independent. The new-language frontend is the default (`--frontend=lang`; input must already be expanded) and assembles the program as flat binary by default. `--frontend=asm` runs macro expansion plus assembly in one command (ADR-0072, the former default); `--emit-asm` outputs normalized statement IR text (a diagnostic dump).
+> This document specifies the `lang` frontend. The repository also retains the `%`-prefixed macro preprocessor frontend (`--frontend=preproc`; see [`docs/keywords.md`](keywords.md)); the preproc and lang frontends are independent implementations. The lang frontend is the default (`--frontend=lang`; input must already be expanded) and assembles the program as flat binary by default. `--frontend=asm` runs macro expansion plus assembly in one command (ADR-0071), the former default (ADR-0072), adding no third language; `--emit-asm` outputs normalized statement IR text (a diagnostic dump).
 >
 > This document records only decisions that have been made. Undecided items are collected in section 11 and marked `TBD`; implementations must not choose on their own.
 
@@ -1490,7 +1490,7 @@ The assembler supports common x86-64 integer and floating subsets, with destinat
 
 ## 10. Differences from the Current Implementation
 
-| Current implementation | This draft |
+| Current implementation | This specification |
 | --- | --- |
 | `%` directive prefix | `#`, configurable |
 | Line pass-through and byte identity | Full parsing + statement IR |
@@ -1506,4 +1506,4 @@ The assembler supports common x86-64 integer and floating subsets, with destinat
 
 ## 11. Open Questions
 
-There are no open questions within the new language syntax scope of this specification. Escape sequences, character constants, `$`, `align`, and `res*` are settled in sections 2.4, 4.2.1, and 9.2. The alignment items in the section 10 table are all settled: `%rotate`, `%00`, `%?`, string macro directives, and general `%+`-class token pasting are **not included** per ADR-0049 and ADR-0244, because the capability either has an equivalent mechanism in lang (`#for`, `#local`) or lacks a prerequisite mechanism (`%+` token concatenation and `%imacro`'s case-insensitive matching); the hygienic `#ident(...)` alternative is designed but deferred because no consumer exists (ADR-0244 Appendix A). Reopening requires a new proposal and a new ADR.
+There are no open questions within the lang-frontend syntax scope of this specification. Escape sequences, character constants, `$`, `align`, and `res*` are settled in sections 2.4, 4.2.1, and 9.2. The alignment items in the section 10 table are all settled: `%rotate`, `%00`, `%?`, string macro directives, and general `%+`-class token pasting are **not included** per ADR-0049 and ADR-0244, because the capability either has an equivalent mechanism in lang (`#for`, `#local`) or lacks a prerequisite mechanism (`%+` token concatenation and `%imacro`'s case-insensitive matching); the hygienic `#ident(...)` alternative is designed but deferred because no consumer exists (ADR-0244 Appendix A). Reopening requires a new proposal and a new ADR.
