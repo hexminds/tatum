@@ -1,8 +1,6 @@
 # 参与 Tatum
 
-Tatum 是 **HexMinds Corporation 的专有软件**。本文件是外部读者与内部
-开发者的最短入口；完整入门材料在 [`docs/onboarding/`](docs/onboarding/)，
-社区规则在 [`docs/community.md`](docs/community.md)。
+Tatum 是 **HexMinds Corporation 的专有软件**。本文件是外部读者与内部开发者的最短入口；完整入门材料在 [`docs/onboarding/`](docs/onboarding/)，社区规则在 [`docs/community.md`](docs/community.md)。
 
 ## 1. 先读许可
 
@@ -27,10 +25,7 @@ Tatum 是 **HexMinds Corporation 的专有软件**。本文件是外部读者与
 - 要求维护者代为实现、代写测试或承诺路线图；
 - 在公开渠道披露未修复的安全漏洞或他人敏感信息。
 
-渠道与规则见 [`SUPPORT.md`](SUPPORT.md)、
-[`docs/community.md`](docs/community.md) 与
-[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。「GitHub 能 Fork」不等于
-许可允许贡献，也不等于项目接收外部代码。
+渠道与规则见 [`SUPPORT.md`](SUPPORT.md)、[`docs/community.md`](docs/community.md) 与[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。「GitHub 能 Fork」不等于许可允许贡献，也不等于项目接收外部代码。
 
 ## 3. 内部开发者
 
@@ -45,8 +40,7 @@ Tatum 是 **HexMinds Corporation 的专有软件**。本文件是外部读者与
 - [ ] 红阶段失败原因正确，绿阶段通过；
 - [ ] 生成物只从源头生成，对应 `--check` 通过；
 - [ ] 受控文档已升版，`doc_version.py --check` 通过；
-- [ ] 新增/修改 CTest 已同步 `tests/test-cases.cmake` 并重生成
-      `docs/test-cases.md`；
+- [ ] 新增/修改 CTest 已同步 `tests/test-cases.cmake` 并重生成`docs/test-cases.md`；
 - [ ] `development-status.md`、`development-log.md`、交接记录已更新；
 - [ ] 提交信息符合 `<type>(<scope>): <编号锚点> <描述>`。
 

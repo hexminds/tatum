@@ -36,9 +36,7 @@ NASM 3.02 `-f bin`、`bits 64` 逐字节实测（本地 `temp/probe-zeroext.py`�
 
 前缀解读：`62 f1` 是 EVEX map 0F，`62 f5` 是 EVEX MAP5（ADR-0133）；P2 的 `7e`/`7d` 分别是 F3/66，W=0、vvvv 保留、P3=`08` 表示无掩码/广播。即向量源形式与 r/m 源形式**靠 pp 区分**，opcode 分别是 `0F:7E` 与 `M5:6E`（装载）/ `M5:7E`（存储），不是新增映射。
 
-NASM 同时拒绝 `vmovd xmm0{k1},eax`、`vmovd dword [rax]{k1},xmm0`、
-`vmovw xmm0{k1},xmm1` 与 `vmovw word [rax]{k1},xmm0`（`mask notpermitted on this operand`），
-但接受 `vmovw xmm0{k1},ax`（`62 f5 7d 09 6e c0`）。本批不覆盖最后这一条，见 §3、§4。
+NASM 同时拒绝 `vmovd xmm0{k1},eax`、`vmovd dword [rax]{k1},xmm0`、`vmovw xmm0{k1},xmm1` 与 `vmovw word [rax]{k1},xmm0`（`mask notpermitted on this operand`），但接受 `vmovw xmm0{k1},ax`（`62 f5 7d 09 6e c0`）。本批不覆盖最后这一条，见 §3、§4。
 
 ## 2. 决策
 

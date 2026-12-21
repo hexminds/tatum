@@ -1,10 +1,10 @@
 ---
 title: Debug artifact consumer compatibility fixes (ELF aranges / COFF symbol table / CodeView)
 adr_id: ADR-0102
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -30,9 +30,7 @@ ADR-0101 §4.1 already records the consumer-side revisit: Mach-O passes, ELF and
 
 `emit_aranges()` keeps `put_patch_addr()` for `low_pc`; for `high_pc` it writes `text_size` directly with no relocation. The criterion matches NASM 3.02: in an unlinked object `(low_pc,high_pc)` must not both be 0, or LLVM treats the first table entry as a premature terminator. The address-field criteria for `.debug_info` / `.debug_line` are unchanged.
 
-After the header, always pad to 16 bytes so the first entry lands on a multiple of the **entry size (8 bytes)**. The 32-bit header is also 12 bytes; previously only the 64-bit case was padded, so ELF32 entries started at offset 12 and LLVM reported `address range table at offset 0x0 has length
-that is not a multiple of the tuple size` (it still falls back to `.debug_line`
-for line numbers, so it was "usable with a warning"). NASM 3.02 pads 4 zeros here for both elf32/elf64.
+After the header, always pad to 16 bytes so the first entry lands on a multiple of the **entry size (8 bytes)**. The 32-bit header is also 12 bytes; previously only the 64-bit case was padded, so ELF32 entries started at offset 12 and LLVM reported `address range table at offset 0x0 has length that is not a multiple of the tuple size` (it still falls back to `.debug_line` for line numbers, so it was "usable with a warning"). NASM 3.02 pads 4 zeros here for both elf32/elf64.
 
 ### D2 COFF: no empty first symbol in the symbol table, add `.file` under `-g`
 
@@ -90,8 +88,7 @@ The source and field-level assertions landed in TC-140 / TC-141, and every evide
 
 1. **ELF64**: `tatum -f elf64 -g` → `llvm-symbolizer --obj=… 0x0 0x1 0x2 0x5 0x6` prints `t.asm:5:0` ×3, `t.asm:6:0`, `??:0:0`, with no premature-terminator warning.
 2. **ELF32**: the same criterion prints `t32.asm:5:0` / `t32.asm:6:0` with no `not a multiple of the tuple size` warning (see the alignment fix added to D1).
-3. **win64**: `link.exe -DEBUG -ENTRY:_start -SUBSYSTEM:CONSOLE` rc=0 (no `LNK1235` / `LNK4209`); `llvm-symbolizer --obj=t64.exe
-   0x140001000…0x140001006` prints `t.asm:5:0` / `t.asm:6:0`.
+3. **win64**: `link.exe -DEBUG -ENTRY:_start -SUBSYSTEM:CONSOLE` rc=0 (no `LNK1235` / `LNK4209`); `llvm-symbolizer --obj=t64.exe 0x140001000…0x140001006` prints `t.asm:5:0` / `t.asm:6:0`.
 4. **win32**: `dumpbin -SYMBOLS` parses structurally (`.file` first, correct section symbols and aux lengths); `link.exe -MACHINE:X86 -ENTRY:start` rc=0, and `llvm-symbolizer --obj=t32.exe 0x401000 0x401005` prints `t32.asm:5:0` / `t32.asm:6:0`. This goes beyond D5's "at least dumpbin".
 5. **Gates**: Debug / Release CTest each 280/280; `unit_tests.py` 397 cases (384 before, plus 13 new consumer field assertions); `test_lang_obj` 702 items (720 before, minus the 18 byte assertions for the empty first symbol); diagnostic call sites 803→805; ELF/Mach-O bytes without `-g` unchanged (all goldens green).
 

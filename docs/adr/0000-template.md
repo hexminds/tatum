@@ -17,8 +17,7 @@ source_of_truth: false
 
 ## 1. Background and problem
 
-<What problem forced this decision? State the constraints and the limits of the current
-implementation. A reader without context should be able to understand the problem.>
+<What problem forced this decision? State the constraints and the limits of the current implementation. A reader without context should be able to understand the problem.>
 
 ## 2. Decision
 

@@ -1,28 +1,22 @@
 ---
 title: tatum-ar incremental operations: r merge and d delete (L2)
 adr_id: ADR-0227
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
 # ADR-0227 tatum-ar incremental operations: `r` merge and `d` delete (L2)
 
-- **Status**: Accepted (2026-12-11, the user chose to skip `u`, allow an empty archive, replace
-  same-named members in place, and confirmed work under this ADR).
-- **Impact**: `tatum-ar` only: `r` changes from "rebuild from scratch" to "create when missing,
-  merge when present", and `d` is added. `t`/`x`, the archive layout, the diagnostic codes and the other three executable
-  targets are unchanged.
+- **Status**: Accepted (2026-12-11, the user chose to skip `u`, allow an empty archive, replace same-named members in place, and confirmed work under this ADR).
+- **Impact**: `tatum-ar` only: `r` changes from "rebuild from scratch" to "create when missing, merge when present", and `d` is added. `t`/`x`, the archive layout, the diagnostic codes and the other three executable targets are unchanged.
 - **Prerequisites**: ADR-0226 (archive writing and reading, `AR001`–`AR008`).
 
 ## 1. Background
 
-ADR-0226 fixed `r` as a from-scratch rebuild, which by design could not add members to or replace
-implementations inside an existing archive: every adjustment meant rewriting all object files on the command line, and no member could be deleted.
-`tatum -f omf` → `tatum-ar r` → `tatum-link -l` was closed, but the archive itself was not
-maintainable.
+ADR-0226 fixed `r` as a from-scratch rebuild, which by design could not add members to or replace implementations inside an existing archive: every adjustment meant rewriting all object files on the command line, and no member could be deleted. `tatum -f omf` → `tatum-ar r` → `tatum-link -l` was closed, but the archive itself was not maintainable.
 
 ## 2. Decision
 
@@ -30,9 +24,7 @@ maintainable.
 
 - `r`: creates the archive when it does not exist (same behaviour as ADR-0226) and merges when it does.
 - New `d`: deletes the named members from an existing archive.
-- No `u`, `q` or `s`. `u` is skipped because the archive's time, uid, gid and mode fields are always
-  written as `0` (ADR-0226 D3), leaving members no mtime to compare; writing timestamps for `u` would
-  break INV-08's byte-for-byte reproducibility. The user chose to skip it.
+- No `u`, `q` or `s`. `u` is skipped because the archive's time, uid, gid and mode fields are always written as `0` (ADR-0226 D3), leaving members no mtime to compare; writing timestamps for `u` would break INV-08's byte-for-byte reproducibility. The user chose to skip it.
 
 ### D2 CLI contract
 

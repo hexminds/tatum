@@ -33,9 +33,7 @@ source_of_truth: false
 | 预处理读入层（文件源） | `src/preproc.c` 的 `read_logical_line_line()` / `read_logical_line_stream()` | 物理行以 `\` 结尾（必须是行尾最后一个字符）则删 `\` 并与下一物理行**直接拼接**；`\` 后有空白不续行；剥尾 `\r\n`；块注释未闭合时由 `src_next()` 继续取行并以 `\n` 拼接 |
 | lang 词法层 | `src/lang_lexer.c`（`test_lang_lexer.c:254` 覆盖） | `()` / `[]` 内换行不结束语句（单一深度计数器 d）；`{}` 内换行仍结束语句；**不认 `\` 续行符**，见到反斜杠报 `LX004` |
 
-推论：默认 `--frontend=asm` 先过预处理层，`\` 在到达 lang 之前已被合并，所以 `mov eax, \` + 下一行 `1` 可用；`--frontend=lang` 直接吃源码时同一写法报 `LX004`。`--syntax` 与 `--frontend` 正交：
-`--syntax=nasm` 不改续行机制，两档方言下 `\` 续行都由预处理层处理。手册[`../guide-user-manual.md`](../guide-user-manual.md) §3.3 与 [`../syntax-v0.1.md`](../syntax-v0.1.md) §2.3 写的「没有反斜杠续行」
-指的是 **lang 方言自身的词法规则**，不是默认 `asm` 流水线的行为——两处描述各自成立，但读者容易误读为「默认也不能写 `\`」。[`../keywords.md`](../keywords.md) §1.6「`\` 之后有空白则不续行」同属预处理层口径，与本次实测一致。
+推论：默认 `--frontend=asm` 先过预处理层，`\` 在到达 lang 之前已被合并，所以 `mov eax, \` + 下一行 `1` 可用；`--frontend=lang` 直接吃源码时同一写法报 `LX004`。`--syntax` 与 `--frontend` 正交：`--syntax=nasm` 不改续行机制，两档方言下 `\` 续行都由预处理层处理。手册[`../guide-user-manual.md`](../guide-user-manual.md) §3.3 与 [`../syntax-v0.1.md`](../syntax-v0.1.md) §2.3 写的「没有反斜杠续行」指的是 **lang 方言自身的词法规则**，不是默认 `asm` 流水线的行为——两处描述各自成立，但读者容易误读为「默认也不能写 `\`」。[`../keywords.md`](../keywords.md) §1.6「`\` 之后有空白则不续行」同属预处理层口径，与本次实测一致。
 
 ## 2. 实测证据
 

@@ -1,10 +1,10 @@
 ---
 title: "80386 instruction-set completion (stage four: 32-bit addressing)"
 adr_id: ADR-0023
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -56,9 +56,7 @@ Today "address size = code mode": the parser accepts only `bx/bp/si/di` under `b
 None of these is "missing 32-bit addressing", but all three sit in the code this stage must touch, and left alone they would be amplified by the 32-bit addressing cases.
 
 1. **`[rax+rsp]` silently drops the index**: Tatum gives `48 8B 04 20` - the SIB index field is 4, and 4 means "no index" in SIB, so it decodes back to `[rax]`. NASM gives `48 8B 04 04` (base=rsp, index=rax). **The same wrong encoding would appear identically on `[eax+esp]`** (32-bit addressing uses the same SIB table).
-2. **`[rax+r12*2]` is wrongly rejected**: Tatum reports `rsp/r12 cannot be an index
-   register`. The test is written as `(code & 7) == 4`, conflating r12 with rsp.
-   In fact r12 is perfectly legal as an index (`REX.X` supplies the fourth bit; NASM gives `4a 8B 04 60`); only `code == 4` (esp/rsp) means "no index".
+2. **`[rax+r12*2]` is wrongly rejected**: Tatum reports `rsp/r12 cannot be an index register`. The test is written as `(code & 7) == 4`, conflating r12 with rsp. In fact r12 is perfectly legal as an index (`REX.X` supplies the fourth bit; NASM gives `4a 8B 04 60`); only `code == 4` (esp/rsp) means "no index".
 3. **The hand-written encoding paths drop the segment prefix**: `bits 16` / `cpu 386` / `sgdt fs:[bx]` gives `0F 01 07` where NASM gives `64 0F 01 07`. The cause is that `emit_seg_prefix` is called only inside `enc_insn_db` (the data-table path); the hand-written paths (`enc_desc_mem`/`enc_desc_rm`/`enc_moffs` and others) never look at `op->seg`. **Inserting `0x67` the same way would reproduce this defect.**
 
 ## 2. Decision

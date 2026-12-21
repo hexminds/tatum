@@ -1,10 +1,10 @@
 ---
 title: P20 Batch 39: Intel AMX-COMPLEX and AMX-TF32
 adr_id: ADR-0160
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -12,23 +12,12 @@ source_of_truth: false
 
 - **Status**: Accepted (2026-12-01 user confirmed "confirmed, start implementation")
 - **Date**: 2026-12-01
-- **Scope**: `tools/insns.dat` (3 lines), `tools/cpus.dat` (2 `[isa]` keys),
-  `tools/xref_access.dat` (3 entries), `src/lang_insn_tables.h` and
-  `src/lang_cpu_tables.h` (regenerated), `tests/unit/test_lang_asm.c`,
-  `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`,
-  `.ai/nasm-bugs.md` (BUG-045), `docs/design-insn-tables.md`, `docs/syntax-v0.1.md`,
-  `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`,
-  `docs/comparison/nasm-insn-coverage-audit-2026-11.md`, `.ai/sessions/`
-- **Related**: ADR-0159 (previous AMX batch, basis of this one), ADR-0001 (data-driven),
-  ADR-0002 (first-match by line order), ADR-0032 (VEX batch convention), ADR-0044 (capability-key convention),
-  ADR-0065 D3 (memory-access classification)
+- **Scope**: `tools/insns.dat` (3 lines), `tools/cpus.dat` (2 `[isa]` keys), `tools/xref_access.dat` (3 entries), `src/lang_insn_tables.h` and `src/lang_cpu_tables.h` (regenerated), `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `.ai/nasm-bugs.md` (BUG-045), `docs/design-insn-tables.md`, `docs/syntax-v0.1.md`, `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`, `docs/comparison/nasm-insn-coverage-audit-2026-11.md`, `.ai/sessions/`
+- **Related**: ADR-0159 (previous AMX batch, basis of this one), ADR-0001 (data-driven), ADR-0002 (first-match by line order), ADR-0032 (VEX batch convention), ADR-0044 (capability-key convention), ADR-0065 D3 (memory-access classification)
 
 ## 1. Background and problem
 
-ADR-0159 / TC-217 added 25 AMX forms, but based on the probing conclusion at the time left AMX-COMPLEX
-(`tcmmimfp16ps`, `tcmmrlfp16ps`) out of scope, on the grounds that "NASM 3.02 does not recognise these mnemonics,
-so no evidence can be obtained". This round re-tested with the same NASM 3.02 (`compiled on Jun 28 2026`):
-**that premise does not hold**: all three active instructions assemble, and `ndisasm` decodes them back verbatim.
+ADR-0159 / TC-217 added 25 AMX forms, but based on the probing conclusion at the time left AMX-COMPLEX (`tcmmimfp16ps`, `tcmmrlfp16ps`) out of scope, on the grounds that "NASM 3.02 does not recognise these mnemonics, so no evidence can be obtained". This round re-tested with the same NASM 3.02 (`compiled on Jun 28 2026`): **that premise does not hold**: all three active instructions assemble, and `ndisasm` decodes them back verbatim.
 
 The NASM manual F.1.102 was also found to mark the three instructions as:
 
@@ -40,14 +29,9 @@ So this batch covers **3 mnemonics / 3 forms**:
 1. AMX-COMPLEX: `tcmmimfp16ps`, `tcmmrlfp16ps`;
 2. AMX-TF32: `tmmultf32ps`.
 
-**Correction to an existing ADR**: the last row of the table in ADR-0159 §4 and the third item of §6 were based on
-earlier probing results, and their factual premise has now been disproved. This ADR fulfils the "separate card"
-mentioned in §6 and corrects that premise; no encoding decision or registered byte of ADR-0159 changes, nor is its historical body rewritten.
+**Correction to an existing ADR**: the last row of the table in ADR-0159 §4 and the third item of §6 were based on earlier probing results, and their factual premise has now been disproved. This ADR fulfils the "separate card" mentioned in §6 and corrects that premise; no encoding decision or registered byte of ADR-0159 changes, nor is its historical body rewritten.
 
-**NASM metadata gap**: `TMMULTF32PS` (along with the existing `TDPBF8PS` and `TTRANSPOSED`) is accepted
-by NASM 3.02 under `bits 16`/`bits 32` and emits the same bytes as `bits 64`, while AMX is only legal
-in 64-bit mode per the SDM. This batch follows the SDM and the existing `B64` convention, and registers
-BUG-045; **NASM's acceptance range is not used as the mode criterion**.
+**NASM metadata gap**: `TMMULTF32PS` (along with the existing `TDPBF8PS` and `TTRANSPOSED`) is accepted by NASM 3.02 under `bits 16`/`bits 32` and emits the same bytes as `bits 64`, while AMX is only legal in 64-bit mode per the SDM. This batch follows the SDM and the existing `B64` convention, and registers BUG-045; **NASM's acceptance range is not used as the mode criterion**.
 
 ## 2. Upstream basis and measured bytes
 
@@ -61,17 +45,11 @@ BUG-045; **NASM's acceptance range is not used as the mode criterion**.
 
 Reading:
 
-- All three are three-operand, with encoding roles identical to the existing `NDS3`:
-  `ModRM.reg`=destination (op0), `ModRM.rm`=second source (op1), `VEX.vvvv`=third source (op2).
-- `tcmmimfp16ps` and `tcmmrlfp16ps` share opcode `6C`, distinguished only by the mandatory prefix;
-  `tmmultf32ps` uses opcode `48`. None conflicts with the existing `ttdpbf16ps` (`6C` + F3).
+- All three are three-operand, with encoding roles identical to the existing `NDS3`: `ModRM.reg`=destination (op0), `ModRM.rm`=second source (op1), `VEX.vvvv`=third source (op2).
+- `tcmmimfp16ps` and `tcmmrlfp16ps` share opcode `6C`, distinguished only by the mandatory prefix; `tmmultf32ps` uses opcode `48`. None conflicts with the existing `ttdpbf16ps` (`6C` + F3).
 - `ndisasm -b 64` decodes the three byte strings back to the three mnemonics verbatim, with no ambiguity.
-- NASM boundaries: `tmm8` reports `symbol 'tmm8' not defined`; two operands, a memory operand,
-  or `xmm` involvement all report `invalid combination of opcode and operands`;
-  `tcmm*` under `bits 16`/`bits 32` reports `instruction not supported in ... mode`;
-  **`tmmultf32ps` is accepted under `bits 16`/`bits 32`** (NASM metadata lacks `LONG`, BUG-045).
-- Third-party cross-check: iced-x86 1.22 predates these encodings and was not used as a criterion; the criteria are
-  "the SDM Vol.2A AMX encoding tables + NASM measured bytes + `ndisasm` round-trip".
+- NASM boundaries: `tmm8` reports `symbol 'tmm8' not defined`; two operands, a memory operand, or `xmm` involvement all report `invalid combination of opcode and operands`; `tcmm*` under `bits 16`/`bits 32` reports `instruction not supported in ... mode`; **`tmmultf32ps` is accepted under `bits 16`/`bits 32`** (NASM metadata lacks `LONG`, BUG-045).
+- Third-party cross-check: iced-x86 1.22 predates these encodings and was not used as a criterion; the criteria are "the SDM Vol.2A AMX encoding tables + NASM measured bytes + `ndisasm` round-trip".
 
 ## 3. Decision
 

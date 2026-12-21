@@ -1,25 +1,19 @@
 ---
 title: "Scalar `vgetexpss`/`vgetexpsd` become the SDM three-operand NDS"
 adr_id: ADR-0192
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0192 Scalar `vgetexpss`/`vgetexpsd` become the SDM three-operand NDS
 
-- **Status**: Accepted (2026-12-02 the user asked to "continue development"; scope
-  = D1–D4 of this ADR and TC-255; supersedes the part of ADR-0146 D4 that says
-  "the two-operand convention of the existing `vgetexpss/sd` stays unchanged")
+- **Status**: Accepted (2026-12-02 the user asked to "continue development"; scope = D1–D4 of this ADR and TC-255; supersedes the part of ADR-0146 D4 that says "the two-operand convention of the existing `vgetexpss/sd` stays unchanged")
 - **Date**: 2026-12-02
-- **Impact (after confirmation)**: `tools/insns.dat`, `tools/xref_access.dat`,
-  `src/lang_insn_tables.h` (regenerated), `tests/`, `docs/`; the operand signature and encoding
-  of two existing data rows change (the old two-operand spelling no longer produces bytes)
-- **Related**: ADR-0146 D4 (`vgetexpsh` as three-operand; the old two rows evaluated
-  separately), ADR-0048 (AVX-512 gap-fill, first registration of `vgetexpss/sd`), ADR-0065
-  D2 (xref access classification), ADR-0074 §4.2 (NASM acceptance-surface differences)
+- **Impact (after confirmation)**: `tools/insns.dat`, `tools/xref_access.dat`, `src/lang_insn_tables.h` (regenerated), `tests/`, `docs/`; the operand signature and encoding of two existing data rows change (the old two-operand spelling no longer produces bytes)
+- **Related**: ADR-0146 D4 (`vgetexpsh` as three-operand; the old two rows evaluated separately), ADR-0048 (AVX-512 gap-fill, first registration of `vgetexpss/sd`), ADR-0065 D2 (xref access classification), ADR-0074 §4.2 (NASM acceptance-surface differences)
 
 ## 1. Background and problem
 

@@ -1,10 +1,10 @@
 ---
 title: P20 Batch 41: AVX-512 EVEX tail gaps (audit candidate closure)
 adr_id: ADR-0164
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -12,21 +12,12 @@ source_of_truth: false
 
 - **Status**: Accepted (2026-12-01 user selected "AVX-512 EVEX tail gaps" via option card)
 - **Date**: 2026-12-01
-- **Scope**: `tools/insns.dat` (6 widened lines + 4 new lines), `tools/xref_access.dat`
-  (one `vpsraq` entry), `src/lang_insn_tables.h` (regenerated),
-  `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`,
-  `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/design-insn-tables.md`,
-  `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`,
-  `docs/comparison/nasm-insn-coverage-audit-2026-11.md`, `.ai/sessions/`
-- **Related**: ADR-0115 (coverage audit), ADR-0002 (first-match by line order), ADR-0001 (data-driven),
-  ADR-0065 D3 (memory-access classification), ADR-0133 (EVEX convention)
+- **Scope**: `tools/insns.dat` (6 widened lines + 4 new lines), `tools/xref_access.dat` (one `vpsraq` entry), `src/lang_insn_tables.h` (regenerated), `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/design-insn-tables.md`, `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`, `docs/comparison/nasm-insn-coverage-audit-2026-11.md`, `.ai/sessions/`
+- **Related**: ADR-0115 (coverage audit), ADR-0002 (first-match by line order), ADR-0001 (data-driven), ADR-0065 D3 (memory-access classification), ADR-0133 (EVEX convention)
 
 ## 1. Background and problem
 
-The P20 coverage audit (ADR-0115) left 47 candidates. Checking each with NASM 3.02 and this repo's binary,
-the vast majority are NASM syntax sugar, data declarations, prefix directives or odd cases (the APX
-instruction family, the `movsxb` alias family, `do/dy/dz`, `bswap ax`, `lea eax, 1`,
-`jmpe`, etc.) and are outside this project's gap criterion. The real architectural gaps are concentrated in AVX-512 EVEX:
+The P20 coverage audit (ADR-0115) left 47 candidates. Checking each with NASM 3.02 and this repo's binary, the vast majority are NASM syntax sugar, data declarations, prefix directives or odd cases (the APX instruction family, the `movsxb` alias family, `do/dy/dz`, `bswap ax`, `lea eax, 1`, `jmpe`, etc.) and are outside this project's gap criterion. The real architectural gaps are concentrated in AVX-512 EVEX:
 
 | Symptom | Current state |
 | --- | --- |
@@ -61,16 +52,11 @@ NASM 3.02 `-f bin`, `bits 64` measurement (field-by-field consistent with the SD
 
 Reading:
 
-- The register forms of the six moves share **opcode and prefix** with the existing memory forms; only
-  `ModRM.mod=11`. At the data layer it suffices to widen the source from `mvzx` to `vzx/mvzx` — no new line
-  and no encoder change is needed.
-- `vpalignr`'s EVEX encoding is `EVEX.NDS.66.0F3A.W0 0F /r ib`, with a full-vector tuple
-  (`[rax+64]` → `disp8=1`), so write `.TFV`; `vzx` accepts `{k}{z}` automatically.
-- The count source of variable-count shifts is **`xmm/m128`**, not the same width as the data: `[rax+16]` →
-  `disp8=1`, i.e. a 16-byte scale; so write `.T16`, not `.TFV` or `m512bcst`.
+- The register forms of the six moves share **opcode and prefix** with the existing memory forms; only `ModRM.mod=11`. At the data layer it suffices to widen the source from `mvzx` to `vzx/mvzx` — no new line and no encoder change is needed.
+- `vpalignr`'s EVEX encoding is `EVEX.NDS.66.0F3A.W0 0F /r ib`, with a full-vector tuple (`[rax+64]` → `disp8=1`), so write `.TFV`; `vzx` accepts `{k}{z}` automatically.
+- The count source of variable-count shifts is **`xmm/m128`**, not the same width as the data: `[rax+16]` → `disp8=1`, i.e. a 16-byte scale; so write `.T16`, not `.TFV` or `m512bcst`.
 - `vpsraq` has no VEX form; all three EVEX lines attach to the existing `avx512f`.
-- The two-operand shorthand `vpsraq xmm0, xmm1` is covered automatically by the existing NASM-dialect
-  "omit the middle operand" rule (the `ol->n + 1` branch of `lang_asm.c`, ADR-0074 D3), with no new code.
+- The two-operand shorthand `vpsraq xmm0, xmm1` is covered automatically by the existing NASM-dialect "omit the middle operand" rule (the `ol->n + 1` branch of `lang_asm.c`, ADR-0074 D3), with no new code.
 
 ## 3. Decision
 

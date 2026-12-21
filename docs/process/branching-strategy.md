@@ -1,28 +1,24 @@
 ---
 title: Branching and Commit Strategy
 doc_id: PROC-BRANCH
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
 # Branching and Commit Strategy
 
-> This file defines the branch model, commit granularity, and push rules. The authoritative commit
-> message format is in [`AGENTS.md`](../../AGENTS.md) §9; this file adds the branch-level conventions.
+> This file defines the branch model, commit granularity, and push rules. The authoritative commit message format is in [`AGENTS.md`](../../AGENTS.md) §9; this file adds the branch-level conventions.
 
 ## 1. Current State
 
 - A single branch `master`, with no remote protection rules and no CI.
 - One person pair-programming with AI, keeping a linear history.
-- `origin/master` lags the local branch by a fair amount; pushing happens only after explicit user
-  authorization.
+- `origin/master` lags the local branch by a fair amount; pushing happens only after explicit user authorization.
 
-These are descriptions of the facts, not an ideal state. The reason there is no "main + PR" process:
-the project has no second person reviewing code, so a PR would just be approving one's own work. The
-gates earn their keep through local hooks and ctest.
+These are descriptions of the facts, not an ideal state. The reason there is no "main + PR" process: the project has no second person reviewing code, so a PR would just be approving one's own work. The gates earn their keep through local hooks and ctest.
 
 ## 2. Default Workflow
 

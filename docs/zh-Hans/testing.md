@@ -11,30 +11,24 @@ source_of_truth: true
 
 # 测试策略与测试规范
 
-> **读者**：测试人员、开发者；
-> AI Agent 按本文件与 `AGENTS.md` §2.2 执行。
+> **读者**：测试人员、开发者；AI Agent 按本文件与 `AGENTS.md` §2.2 执行。
 
 ## 1. 目标与范围
 
-测试用于验证 Tatum
-宏预处理器在以下方面的行为：
+测试用于验证 Tatum宏预处理器在以下方面的行为：
 
 - 词法分析与记号分类。
 - 表达式求值与错误检测。
 - 宏存储、单行宏展开与多行宏执行。
-- 条件指令、`%include`、
-  `%depend`、上下文栈与字符串宏指令。
+- 条件指令、`%include`、`%depend`、上下文栈与字符串宏指令。
 - 诊断信息的内容与源位置。
 - 命令行解析、输出文件安全与退出码。
 
-任何代码修改都必须按 §1.1 的验证矩阵执行构建与测试，
-并在修改报告中如实说明测试结果。
+任何代码修改都必须按 §1.1 的验证矩阵执行构建与测试，并在修改报告中如实说明测试结果。
 
 ## 1.1 变更分级与验证矩阵
 
-「每次修改都要验证」不等于「所有修改都跑同一套」。
-按变更类型执行下表的必做项；
-未列出的项目仍按 `process/ai-workflow.md` §2 的流程执行。
+「每次修改都要验证」不等于「所有修改都跑同一套」。按变更类型执行下表的必做项；未列出的项目仍按 `process/ai-workflow.md` §2 的流程执行。
 
 | 变更类型 | 除构建外的必做验证 |
 | --- | --- |
@@ -48,18 +42,9 @@ source_of_truth: true
 | 链接器核心（读入/合并/布局/导入/写出） | 先写失败测试；`test_link_coff`、`test_link_merge`、`test_link_pe`、`test_link_elf`、`test_link_elf_dyn`、`test_link_macho`、`test_link_macho_dyn`（均含 32 位用例）与 `test_link_omf`（16/32 位 OMF 读取/合并/布局/回填，含 `LOC=2` 段基址、`LOC=3/11` 远指针、MZ 重定位表与 `LIDATA` 展开）；宿主平台端到端 `link_pe64_e2e`/`link_pe32_e2e`（运行仅 Windows）、`elf64_e2e`/`elf32_e2e`（ELF64 在所有宿主运行结构与 CLI 检查；ELF64 执行与 ELF32 仅 Linux，ELF32 动态另需 i386 glibc 与解释器）、`macho64_e2e`/`macho32_e2e`（结构检查所有宿主，Mach-O 64 运行仅 macOS，Mach-O 32 只做结构）与 `dos_omf_e2e`（OMF→MZ/.COM 结构 Golden，附可选 NASM 互操作），非宿主平台 SKIP 77，SKIP 不计通过；新增 LK 诊断码时 `gen_diag_codes.py --check`；完整 Debug/Release ctest 与文档门禁 |
 | sanitizer / fuzz 入口（`tests/fuzz/`、`-DTATUM_SANITIZE`、`-DTATUM_FUZZ`） | 常规树：完整 Debug/Release ctest（含 `fuzz_smoke` 短跑，两条出口都在内）；ASan 树：`cmake -S . -B build-asan -DTATUM_SANITIZE=address` + `--target tatum` 后以 `fuzz_smoke --iterations 3000` 长跑；fuzz 树：`cmake -S . -B <dir> -G Ninja -DCMAKE_C_COMPILER=<clang-cl> -DTATUM_FUZZ=ON` 后 `--target fuzz_tatum`，CTest 里跑 `fuzz_short`（2 万轮）；另加 UBSan report 树：`-DTATUM_SANITIZE=undefined-report` 后构建 `ubsan_probe`，人工核对源码行号（ADR-0107 §8.1）；报告须写明本轮覆盖项与未覆盖项（ADR-0055 §2 D7/D8、ADR-0105 §7.2、ADR-0107 §8）。**本机注意**：MSVC 工具链升级后 `-DTATUM_FUZZ=ON` 树已不可链接，原版 harness 同样失败，修复归 TC-149（ADR-0107 §8.2） |
 
-纯文档指仅修改文档/注释文本，不改变程序逻辑、
-配置、测试或生成物。纯文档改动不要求新增测试，
-也**不要求重跑构建或 ctest**；
-但相关文档检查脚本必须通过。只要改动了测试、
-生成物、配置或代码，就必须按对应行执行完整验证；
-涉及生成物（含文档 AUTOGEN 区域、
-`docs/test-cases.md` 等，
-清单见 `index.md` §1.4）的改动不属于纯文档。
+纯文档指仅修改文档/注释文本，不改变程序逻辑、配置、测试或生成物。纯文档改动不要求新增测试，也**不要求重跑构建或 ctest**；但相关文档检查脚本必须通过。只要改动了测试、生成物、配置或代码，就必须按对应行执行完整验证；涉及生成物（含文档 AUTOGEN 区域、`docs/test-cases.md` 等，清单见 `index.md` §1.4）的改动不属于纯文档。
 
-验证矩阵是「跑哪些验证」的唯一出处；变更级别（L0–L3，
-决定要不要 ADR 与任务卡）
-见 `process/change-control.md` §1，两者独立，不要混用。
+验证矩阵是「跑哪些验证」的唯一出处；变更级别（L0–L3，决定要不要 ADR 与任务卡）见 `process/change-control.md` §1，两者独立，不要混用。
 
 ## 2. 测试目录组织
 

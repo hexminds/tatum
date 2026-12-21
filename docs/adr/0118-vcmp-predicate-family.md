@@ -1,10 +1,10 @@
 ---
 title: The full vcmp predicate-alias family (a parsed alias entry point)
 adr_id: ADR-0118
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -22,13 +22,9 @@ The TC-163 audit candidates include 144 `vcmp*` aliases (`vcmpeqps`, `vcmplt_osp
 A read-only probe (`temp/`, 332 "alias vs base instruction + imm8" pairs) gives three facts:
 
 1. **imm8 is exactly the SDM predicate number**: `EQ_OQ=0 … TRUE_US=31`, consistent across the four types (`ps`/`pd`/`ss`/`sd`), with short names (`eq`/`lt`/`le`/`unord`/`neq`/`nlt`/`nle`/`ord`/`false`/`true`/`ge`/`gt`/`nge`/`ngt`) equivalent to the corresponding canonical names (`eq`≡`EQ_OQ`, `lt`≡`LT_OS` …). All 302 pairs are byte-identical.
-2. **Legacy SSE aliases recognise only the 8 short names** (imm 0–7): `cmpgeps`/`cmptrueps`/`cmpfalseps` and 21 other groups (24 in total) are rejected by NASM 3.02 (`invalid combination of
-   opcode and operands`), showing that the legacy `cmpps` immediate only accepts 0–7.
+2. **Legacy SSE aliases recognise only the 8 short names** (imm 0–7): `cmpgeps`/`cmptrueps`/`cmpfalseps` and 21 other groups (24 in total) are rejected by NASM 3.02 (`invalid combination of opcode and operands`), showing that the legacy `cmpps` immediate only accepts 0–7.
 3. **NASM 3.02 itself rejects the VEX forms of `vcmpeq_oq*`** (6 groups), but accepts k-destination (EVEX) forms such as `vcmpeq_oqps k1, xmm0, xmm1`; the VEX forms of the other 45 tokens are all accepted and byte-identical to the base instruction.
-4. **k-destination forms become available automatically with the base instruction**: after injecting imm8 they are encoded by the EVEX form of `vcmpps k, vzx, vzx,
-   imm8`, and `vcmpeqps k1, xmm0, xmm1`=`62 F1 7C 08 C2 C9 00` is
-   consistent with NASM (likewise `vcmpnle_uqpd k2, ymm0, ymm1`, `vcmptrue_usss k3, xmm0,
-   xmm1`), with no extra operand-class checks.
+4. **k-destination forms become available automatically with the base instruction**: after injecting imm8 they are encoded by the EVEX form of `vcmpps k, vzx, vzx, imm8`, and `vcmpeqps k1, xmm0, xmm1`=`62 F1 7C 08 C2 C9 00` is consistent with NASM (likewise `vcmpnle_uqpd k2, ymm0, ymm1`, `vcmptrue_usss k3, xmm0, xmm1`), with no extra operand-class checks.
 
 ## 2. Decisions
 
@@ -37,8 +33,7 @@ A read-only probe (`temp/`, 332 "alias vs base instruction + imm8" pairs) gives 
   - recognise a `cmp` or `vcmp` prefix, take the trailing `ps`/`pd`/`ss`/`sd` as the type, and the middle as the predicate token (case-insensitive);
   - a 46-entry predicate table (32 canonical names + 14 short names), whose value is the imm8;
   - the legacy family accepts only the 8 short names; the VEX family accepts 45 of the 46 entries;
-  - under the NASM dialect the VEX family also accepts the two-operand form with the middle omitted (`vcmpeqps xmm0,
-    xmm1`), consistent with the existing policy for the base `vcmpps`; the tatum dialect requires three operands;
+  - under the NASM dialect the VEX family also accepts the two-operand form with the middle omitted (`vcmpeqps xmm0, xmm1`), consistent with the existing policy for the base `vcmpps`; the tatum dialect requires three operands;
   - after successful parsing, inject imm8 into the operand list and take the existing encoding path of the base `cmpps/pd/ss/sd` and `vcmpps/pd/ss/sd`. Zero changes to `insns.dat`, the generator and disassembly.
 - **D3 Acceptance surface aligned with NASM**: NASM 3.02 rejects the VEX form of `eq_oq` (xmm/ymm destination), and tatum rejects it too with the existing `AS121`; its k-destination form (`vcmpeq_oqps k1, xmm0, xmm1`) is accepted by NASM and was once registered as a **known acceptance gap**, now closed by ADR-0191 / TC-254 (mask destinations only, encoding reusing the base instruction's EVEX form). The other 45 tokens match NASM in both shapes.
 - **D4 Criteria follow the current three sets**: add the new names to `nasm_syntax_matrix.py`'s `CASES` under the "NASM accepts" subset (the probe's 302 pairs already proved feasibility); unit tests add negative cases (legacy family with an `_os` suffix, unknown token, VEX `EQ_OQ`, k destination, misspelled type).

@@ -1,27 +1,22 @@
 ---
 title: Form-Level Gap Audit (2026-12-03)
 doc_id: COMPARE-INSN-FORM-GAP
-version: 0.11
+version: 0.12
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # Form-Level Gap Audit: Each NASM Operand Signature vs tatum
 
-> **This document is a read-only evidence snapshot, not an authoritative source for current behavior.** Behavior follows
-> [`../syntax-v0.1.md`](../syntax-v0.1.md), `design-*.md`, the code and
-> `tests/`. This document answers "what the 2026-12-03 form-level audit measured".
+> **This document is a read-only evidence snapshot, not an authoritative source for current behavior.** Behavior follows [`../syntax-v0.1.md`](../syntax-v0.1.md), `design-*.md`, the code and `tests/`. This document answers "what the 2026-12-03 form-level audit measured".
 >
-> Evidence timestamp: 2026-12-03. Under test: `build/bin/Release/tatum.exe`.
-> Reproduction script: [`../../tools/probes/insn_form_census.py`](../../tools/probes/insn_form_census.py).
+> Evidence timestamp: 2026-12-03. Under test: `build/bin/Release/tatum.exe`. Reproduction script: [`../../tools/probes/insn_form_census.py`](../../tools/probes/insn_form_census.py).
 
 ## 1. Summary of Conclusions (Closed Out 2026-12-03)
 
-> This audit was closed out by TC-291: of the 337 candidate gaps, every real gap has been filled, and the
-> remaining 86 `gap_reject` rows were confirmed by three-way evidence to be NASM permissiveness, **with no open items**.
-> The table below keeps the initial-run (earlier on 2026-12-03) conclusions as historical evidence; current numbers are in §11.
+> This audit was closed out by TC-291: of the 337 candidate gaps, every real gap has been filled, and the remaining 86 `gap_reject` rows were confirmed by three-way evidence to be NASM permissiveness, **with no open items**. The table below keeps the initial-run (earlier on 2026-12-03) conclusions as historical evidence; current numbers are in §11.
 
 | Question | Initial conclusion (TC-283) | Closing conclusion (TC-291) |
 | --- | --- | --- |
@@ -32,18 +27,11 @@ source_of_truth: false
 
 ## 2. Criteria and Corpus
 
-- Input: lines in NASM 3.02 `x86/insns.dat` whose **mnemonic already appears** in
-  [`../../tools/insns.dat`](../../tools/insns.dat), **4063 signatures** in total.
-- Generation: each signature maps to concrete registers/memory/immediates; `rm`/`xmmrm` classes also generate
-  register and memory variants, `*`-marked optional sources additionally generate omitted variants; decorators
-  (`|mask`/`|z`/`|b32`/`|sae`/`|er`/`|to`) are stripped and an undecorated source is generated.
-- Bit width: one pass each for `bits 64` and `bits 32` by default; signatures containing a 64-bit GPR token or an
-  **EVEX encoding** run only under `bits 64` (this repository restricts EVEX to long mode, and
-  `bits 32` reports `AS234`).
-- Exclusions: direct branches (`jmp`/`jcc`/`call`/`loop*`) are covered by the existing cross-check cases;
-  `meta`/pseudo-instructions are not in the corpus.
-- Decision: assemble once with NASM and once with tatum, then compare byte by byte; a tatum rejection or differing bytes is a
-  candidate gap. Byte differences must then be adjudicated per bit width by decoding with iced-x86.
+- Input: lines in NASM 3.02 `x86/insns.dat` whose **mnemonic already appears** in [`../../tools/insns.dat`](../../tools/insns.dat), **4063 signatures** in total.
+- Generation: each signature maps to concrete registers/memory/immediates; `rm`/`xmmrm` classes also generate register and memory variants, `*`-marked optional sources additionally generate omitted variants; decorators (`|mask`/`|z`/`|b32`/`|sae`/`|er`/`|to`) are stripped and an undecorated source is generated.
+- Bit width: one pass each for `bits 64` and `bits 32` by default; signatures containing a 64-bit GPR token or an **EVEX encoding** run only under `bits 64` (this repository restricts EVEX to long mode, and `bits 32` reports `AS234`).
+- Exclusions: direct branches (`jmp`/`jcc`/`call`/`loop*`) are covered by the existing cross-check cases; `meta`/pseudo-instructions are not in the corpus.
+- Decision: assemble once with NASM and once with tatum, then compare byte by byte; a tatum rejection or differing bytes is a candidate gap. Byte differences must then be adjudicated per bit width by decoding with iced-x86.
 
 ## 3. Ledger (2026-12-03)
 

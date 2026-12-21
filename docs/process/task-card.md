@@ -1,58 +1,34 @@
 ---
 title: Task Card Template and Rules
 doc_id: PROCESS-TASK-CARD
-version: 1.0
+version: 1.1
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # Task Card
 
-A task card is the **authorization boundary** of one implementation task: what may be changed, on what
-basis, what the plan is, and what counts as done. It is not a to-do list. Name it
-`TC-<three-digit index>-<slug>.md`, keep it in `.ai/task-cards/`, and retain it permanently.
+A task card is the **authorization boundary** of one implementation task: what may be changed, on what basis, what the plan is, and what counts as done. It is not a to-do list. Name it `TC-<three-digit index>-<slug>.md`, keep it in `.ai/task-cards/`, and retain it permanently.
 
 ## 1. Rules
 
-- Green-zone actions (running checks, adding tests, document wording, formatting) need no card;
-  **in the yellow zone and above, no implementation code may be written without a card at
-  `status: Confirmed`** (permission tiers in [`AGENTS.md`](../../AGENTS.md) §4, no code without a card
-  in §2).
-- The L0–L3 meaning of `level` and how it is judged are in [`change-control.md`](change-control.md) §1;
-  a card records only the conclusion and does not restate the leveling rules.
-- Card status: `Draft` = approach undecided or not authorized; `Confirmed` = approved, implementation
-  code may be written; `Done` = accepted and archived; `Abandoned` = dropped, with the reason and a
-  replacement card written at the end of the card.
-- **The "design proposal" section is mandatory before coding.** If it cannot be filled in, DoR has not
-  passed ([`definition-of-ready.md`](definition-of-ready.md) §5) and work must not start.
-- One card is in principle **1 module + 1 class of change**; cross-module changes are split into
-  several cards.
-- "Files allowed to change" is a whitelist; going beyond it must be stated explicitly in the handoff
-  record.
-- "Acceptance" must cite the matching row of the verification matrix in [`AGENTS.md`](../../AGENTS.md)
-  §2.2 and must not be silently downgraded.
-- L2/L3 tasks must carry an `Accepted` ADR number or work must not start; the card's "design proposal"
-  states the implementation approach only and does not restate the ADR's rationale.
-- When generated artifacts are involved, the card lists "generator + check script"; only the source may
-  be changed, never the artifact (ADR-0003).
-- **TDD evidence is an acceptance item**: the card records "red-phase command + failure count" and
-  "green-phase command + pass count"; without evidence the tests are treated as not written first.
-- **Coverage/audit cards**: acceptance must state "criterion + undecided bucket". Mnemonics the template
-  does not match and that cannot be judged may only be recorded as "undecided" and never counted as
-  "supported"; the conclusion must report the undecided count alongside, and "few candidate gaps" must
-  not be equated with "complete coverage".
-- **Alias/mapping cards**: the design proposal must cite the matching data row in NASM's
-  `x86/insns.dat` (mnemonic, operand signature, encoding fields, operand count) and give at least one
-  byte-for-byte cross-check; alias relationships must not be inferred from mnemonic naming alone.
-- When controlled documents are involved, the card lists the files to bump this round; one task does
-  exactly one `+0.1` round, corresponding to one commit
-  ([`document-versioning.md`](document-versioning.md)).
-- When the implementation differs from the proposal, **change the proposal first** (and record why under
-  "deviations"); never back-fill the proposal from the implementation to make them "look consistent".
-- At close-out, fill in "actual changes / deviations" at the end of the card so it corroborates the
-  handoff record.
+- Green-zone actions (running checks, adding tests, document wording, formatting) need no card; **in the yellow zone and above, no implementation code may be written without a card at `status: Confirmed`** (permission tiers in [`AGENTS.md`](../../AGENTS.md) §4, no code without a card in §2).
+- The L0–L3 meaning of `level` and how it is judged are in [`change-control.md`](change-control.md) §1; a card records only the conclusion and does not restate the leveling rules.
+- Card status: `Draft` = approach undecided or not authorized; `Confirmed` = approved, implementation code may be written; `Done` = accepted and archived; `Abandoned` = dropped, with the reason and a replacement card written at the end of the card.
+- **The "design proposal" section is mandatory before coding.** If it cannot be filled in, DoR has not passed ([`definition-of-ready.md`](definition-of-ready.md) §5) and work must not start.
+- One card is in principle **1 module + 1 class of change**; cross-module changes are split into several cards.
+- "Files allowed to change" is a whitelist; going beyond it must be stated explicitly in the handoff record.
+- "Acceptance" must cite the matching row of the verification matrix in [`AGENTS.md`](../../AGENTS.md) §2.2 and must not be silently downgraded.
+- L2/L3 tasks must carry an `Accepted` ADR number or work must not start; the card's "design proposal" states the implementation approach only and does not restate the ADR's rationale.
+- When generated artifacts are involved, the card lists "generator + check script"; only the source may be changed, never the artifact (ADR-0003).
+- **TDD evidence is an acceptance item**: the card records "red-phase command + failure count" and "green-phase command + pass count"; without evidence the tests are treated as not written first.
+- **Coverage/audit cards**: acceptance must state "criterion + undecided bucket". Mnemonics the template does not match and that cannot be judged may only be recorded as "undecided" and never counted as "supported"; the conclusion must report the undecided count alongside, and "few candidate gaps" must not be equated with "complete coverage".
+- **Alias/mapping cards**: the design proposal must cite the matching data row in NASM's `x86/insns.dat` (mnemonic, operand signature, encoding fields, operand count) and give at least one byte-for-byte cross-check; alias relationships must not be inferred from mnemonic naming alone.
+- When controlled documents are involved, the card lists the files to bump this round; one task does exactly one `+0.1` round, corresponding to one commit ([`document-versioning.md`](document-versioning.md)).
+- When the implementation differs from the proposal, **change the proposal first** (and record why under "deviations"); never back-fill the proposal from the implementation to make them "look consistent".
+- At close-out, fill in "actual changes / deviations" at the end of the card so it corroborates the handoff record.
 
 ## 2. Template
 

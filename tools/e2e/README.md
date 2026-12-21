@@ -2,15 +2,11 @@
 
 用公开的、规模过万行的 NASM 项目验证「真实程序能不能走通」，而不是逐条指令的回归门禁。除 `nasm_syntax_corpus.py` 已注册为 CTest `nasm_corpus_syntax` 外，其余脚本手动运行，不进常规门禁：判据是「与同版本 NASM 产物逐字节相同」，依赖外部 NASM 与本机可执行文件；与 `tests/compare_nasm/` 的逐例矩阵是两条线。
 
-结果与结论见
-[`docs/comparison/libjpeg-turbo-corpus-2026-11.md`](../../docs/comparison/libjpeg-turbo-corpus-2026-11.md)。
+结果与结论见[`docs/comparison/libjpeg-turbo-corpus-2026-11.md`](../../docs/comparison/libjpeg-turbo-corpus-2026-11.md)。
 
 ## 输入材料（已入库）
 
-语料是 libjpeg-turbo 的 SIMD 汇编原样副本，位置
-[`tests/corpus/libjpeg-turbo-simd/`](../../tests/corpus/libjpeg-turbo-simd/UPSTREAM.md)
-（98 文件 / 1,449,400 字节，提交 `ab2cb1a9`，**zlib License**）。版本、许可、
-取用范围与内容树 sha256 见该目录的 `UPSTREAM.md`；更换提交时连报告数字一起改。
+语料是 libjpeg-turbo 的 SIMD 汇编原样副本，位置[`tests/corpus/libjpeg-turbo-simd/`](../../tests/corpus/libjpeg-turbo-simd/UPSTREAM.md)（98 文件 / 1,449,400 字节，提交 `ab2cb1a9`，**zlib License**）。版本、许可、取用范围与内容树 sha256 见该目录的 `UPSTREAM.md`；更换提交时连报告数字一起改。
 
 | 项 | 说明 |
 | --- | --- |

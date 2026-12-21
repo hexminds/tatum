@@ -10,20 +10,13 @@ source_of_truth: true
 
 # AI 协作流程
 
-> **与 [`AGENTS.md`](../../AGENTS.md) 的关系**：
-> [`AGENTS.md`](../../AGENTS.md) 是契约摘要（优先级、权限、分级、红线），
-> 本文件是**流程的操作展开**：任务生命周期、上下文加载、收尾动作。冲突以 [`AGENTS.md`](../../AGENTS.md) 为准；
-> 本文件不新增约束。验证矩阵在 [`../testing.md`](../testing.md) §1.1，
-> 完成判据在 [`definition-of-done.md`](definition-of-done.md)。
-> [`AGENTS.md`](../../AGENTS.md) §2 指向本文件。
+> **与 [`AGENTS.md`](../../AGENTS.md) 的关系**：[`AGENTS.md`](../../AGENTS.md) 是契约摘要（优先级、权限、分级、红线），本文件是**流程的操作展开**：任务生命周期、上下文加载、收尾动作。冲突以 [`AGENTS.md`](../../AGENTS.md) 为准；本文件不新增约束。验证矩阵在 [`../testing.md`](../testing.md) §1.1，完成判据在 [`definition-of-done.md`](definition-of-done.md)。[`AGENTS.md`](../../AGENTS.md) §2 指向本文件。
 
 ## 1. 角色与权限
 
-本项目由单人（funnyddq）与 AI 协作完成，
-权限差异体现在「AI 能自己决定什么」：
+本项目由单人（funnyddq）与 AI 协作完成，权限差异体现在「AI 能自己决定什么」：
 
-角色代号、职责边界、阅读路径与决策权见 [`../roles.md`](../roles.md)；
-本节只保留 AI 的权限分级。
+角色代号、职责边界、阅读路径与决策权见 [`../roles.md`](../roles.md)；本节只保留 AI 的权限分级。
 
 | 级别 | 可自主执行 | 必须先获得确认 |
 | --- | --- | --- |
@@ -31,8 +24,7 @@ source_of_truth: true
 | 🟡 黄区 | 在已批准的任务组内实现、内部重构、补数据行、写文档草稿 | 任务组范围或验收标准变更 |
 | 🔴 红区 | 起草提案 | 改 [`AGENTS.md`](../../AGENTS.md) 红线、改语言可见行为、改公共 API/CLI 契约、改验证矩阵、删除文档、改生成物契约、git 历史操作 |
 
-判断不清按高一级处理。
-红区动作无论是否已在计划中，都要先确认。
+判断不清按高一级处理。红区动作无论是否已在计划中，都要先确认。
 
 ## 2. 任务生命周期
 

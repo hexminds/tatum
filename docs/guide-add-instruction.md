@@ -1,28 +1,21 @@
 ---
 title: "Adding Instructions: Development Guide"
 doc_id: GUIDE-INSN
-version: 0.28
+version: 0.29
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-21
 category: guide
 source_of_truth: false
 ---
 
 # Adding Instructions: Development Guide
 
-> **Nature**: an operations manual, not a substitute for mandatory rules. If it
-> conflicts with [`AGENTS.md`](../AGENTS.md), [`AGENTS.md`](../AGENTS.md) wins.
+> **Nature**: an operations manual, not a substitute for mandatory rules. If it conflicts with [`AGENTS.md`](../AGENTS.md), [`AGENTS.md`](../AGENTS.md) wins.
 >
-> **Scope**: adding or modifying x86 instruction forms in `tools/insns.dat`,
-> including pure data rows, new operand type words and new encoding kinds. It
-> also applies to related changes in the register tables and capability keys.
+> **Scope**: adding or modifying x86 instruction forms in `tools/insns.dat`, including pure data rows, new operand type words and new encoding kinds. It also applies to related changes in the register tables and capability keys.
 >
-> **Related documents**: [`docs/design-insn-tables.md`](design-insn-tables.md)
-> (three-layer boundary and batch records), [`docs/testing.md`](testing.md)
-> (test strategy), [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9 (user-visible
-> behavior), [`docs/development-status.md`](development-status.md) (current
-> numbers and open items).
+> **Related documents**: [`docs/design-insn-tables.md`](design-insn-tables.md) (three-layer boundary and batch records), [`docs/testing.md`](testing.md) (test strategy), [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9 (user-visible behavior), [`docs/development-status.md`](development-status.md) (current numbers and open items).
 
 ## Readers and reading paths
 
@@ -33,48 +26,28 @@ source_of_truth: false
 | AI Agent | §2, §3, §4, §5, §6, §7, §8 | Mandatory constraints still come from [`AGENTS.md`](../AGENTS.md) |
 | Encoding lookup only | §5, §6 | Data-row fields, tuple conversion and common traps |
 
-Only sections with a clear reader distinction are marked `[Human]` or `[Agent]`;
-unmarked sections apply to both. The project-level "role → document" index is in
-[`index.md`](index.md) §1 under "Quick lookup by role"; this table covers only
-the add-instruction flow.
+Only sections with a clear reader distinction are marked `[Human]` or `[Agent]`; unmarked sections apply to both. The project-level "role → document" index is in [`index.md`](index.md) §1 under "Quick lookup by role"; this table covers only the add-instruction flow.
 
 ## 1. Purpose and scope
 
-This guide answers one question: **given a new instruction (or instruction
-family), in what order, with which commands, and checking which points can it be
-added correctly and verifiably to this project?**
+This guide answers one question: **given a new instruction (or instruction family), in what order, with which commands, and checking which points can it be added correctly and verifiably to this project?**
 
-It describes the operating flow only. Language behavior is governed by
-[`docs/syntax-v0.1.md`](syntax-v0.1.md), mandatory testing requirements by
-[`testing.md`](testing.md) §1.1, and the encoding data format by the header
-comments in `tools/insns.dat`.
+It describes the operating flow only. Language behavior is governed by [`docs/syntax-v0.1.md`](syntax-v0.1.md), mandatory testing requirements by [`testing.md`](testing.md) §1.1, and the encoding data format by the header comments in `tools/insns.dat`.
 
 ## 2. General strategy
 
-1. **Facts first**: encoding, feature requirements and tuples always come from
-   local NASM assembly results, NASM source data and iced-x86 decoding, never
-   from memory.
-2. **Classify first**: if data alone suffices, change data only; touch the
-   generator and C code only when a new type word or encoding kind is truly
-   required.
-3. **Tests first**: write the NASM-generated expected bytes as a test, confirm
-   RED, then change the data rows.
-4. **Advance in small batches**: split a family into verifiable sub-batches and
-   run the relevant tests before full regression for each one.
-5. **Synchronize on finish**: regenerate artifacts, update the specification /
-   design / status / log, measure numbers and include verification results in
-   the commit message.
+1. **Facts first**: encoding, feature requirements and tuples always come from local NASM assembly results, NASM source data and iced-x86 decoding, never from memory.
+2. **Classify first**: if data alone suffices, change data only; touch the generator and C code only when a new type word or encoding kind is truly required.
+3. **Tests first**: write the NASM-generated expected bytes as a test, confirm RED, then change the data rows.
+4. **Advance in small batches**: split a family into verifiable sub-batches and run the relevant tests before full regression for each one.
+5. **Synchronize on finish**: regenerate artifacts, update the specification / design / status / log, measure numbers and include verification results in the commit message.
 
 ## 3. Prerequisites and baseline
 
-- Have read all of [`docs/development-status.md`](development-status.md) and the
-  current task group in the plan.
-- `git status` is clean; if uncommitted changes exist, establish ownership first
-  and never overwrite them.
-- Build Debug and run the full ctest using the commands in status; do not begin
-  unless everything is green.
-- Confirm the instruction is not already in a "completed batch"; status, log
-  and git history are authoritative.
+- Have read all of [`docs/development-status.md`](development-status.md) and the current task group in the plan.
+- `git status` is clean; if uncommitted changes exist, establish ownership first and never overwrite them.
+- Build Debug and run the full ctest using the commands in status; do not begin unless everything is green.
+- Confirm the instruction is not already in a "completed batch"; status, log and git history are authoritative.
 
 ## 4. Operating steps
 
@@ -82,13 +55,9 @@ comments in `tools/insns.dat`.
 
 Three independent sources, all required:
 
-1. **NASM source data** (static reference):
-   `~/github/netwide-assembler/nasm/x86/insns.dat`
-2. **Local NASM assembly** (dynamic fact):
-   `~/AppData/Local/Programs/NASM/nasm.exe`
-3. **iced-x86 decoding** (third-party cross-check): Python package
-   `iced-x86` (currently 1.22.0; the module has no `__version__` attribute, use
-   `pip show iced-x86`).
+1. **NASM source data** (static reference): `~/github/netwide-assembler/nasm/x86/insns.dat`
+2. **Local NASM assembly** (dynamic fact): `~/AppData/Local/Programs/NASM/nasm.exe`
+3. **iced-x86 decoding** (third-party cross-check): Python package `iced-x86` (currently 1.22.0; the module has no `__version__` attribute, use `pip show iced-x86`).
 
 Facts to record:
 

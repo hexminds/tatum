@@ -10,13 +10,9 @@ source_of_truth: false
 
 # 指令助记符普查：NASM 3.02 / MASM 14.52 vs tatum
 
-> **本文件是只读取证快照，不是当前行为的权威来源。** 行为以
-> [`../syntax-v0.1.md`](../syntax-v0.1.md)、`design-*.md`、
-> 代码与 `tests/` 为准；回归数字只由 [`../development-status.md`](../development-status.md)
-> 维护。本文回答的是「2026-12-02 这次普查量到了什么」。
+> **本文件是只读取证快照，不是当前行为的权威来源。** 行为以[`../syntax-v0.1.md`](../syntax-v0.1.md)、`design-*.md`、代码与 `tests/` 为准；回归数字只由 [`../development-status.md`](../development-status.md)维护。本文回答的是「2026-12-02 这次普查量到了什么」。
 >
-> 取证时点：2026-12-02。被测：`build/bin/Release/tatum.exe`。
-> 复现脚本：[`../../tools/probes/insn_census.py`](../../tools/probes/insn_census.py)。
+> 取证时点：2026-12-02。被测：`build/bin/Release/tatum.exe`。复现脚本：[`../../tools/probes/insn_census.py`](../../tools/probes/insn_census.py)。
 
 ## 1. 结论摘要
 
@@ -31,11 +27,8 @@ source_of_truth: false
 
 - 候选全集：NASM 3.02 源码 `x86/insns.dat`，**1996 个助记符**。
 - tatum 集合：[`../../tools/insns.dat`](../../tools/insns.dat) 展开 `$group` 后 **1715 个助记符**。
-- 模板：无操作数、GPR8/16/32/64、MMX、XMM/YMM/ZMM、K、
-  BND、TMM、段/控制/调试寄存器、显式宽度内存、立即数、`{k}`/`{z}`、
-  广播、`xmm0, k1`、`k1, xmm0, xmm1, 1`、`$` 等。
-- 每助记符在 `bits 16/32/64` 各取 NASM **第一个成功形式**，
-  再跑 `tatum --syntax nasm -f bin`，**逐字节比较**输出。
+- 模板：无操作数、GPR8/16/32/64、MMX、XMM/YMM/ZMM、K、BND、TMM、段/控制/调试寄存器、显式宽度内存、立即数、`{k}`/`{z}`、广播、`xmm0, k1`、`k1, xmm0, xmm1, 1`、`$` 等。
+- 每助记符在 `bits 16/32/64` 各取 NASM **第一个成功形式**，再跑 `tatum --syntax nasm -f bin`，**逐字节比较**输出。
 - 只读探针：不改指令表、测试或产品代码。脚本不进 CTest。
 
 ## 3. 总账（2026-12-02）
@@ -49,8 +42,7 @@ source_of_truth: false
 | 模板未命中（`no_accept`） | 6 |
 | **NASM 能编、tatum 不能（`diff` + `reject`）** | **363** |
 
-`no_accept` 6 条：`equ`、`incbin`（伪指令，tatum 由预处理/数据层支持）；
-`rsldt`/`rsts`/`svldt`/`svts`（NASM 自身标 `NEVER`，本机 NASM 也拒收）。
+`no_accept` 6 条：`equ`、`incbin`（伪指令，tatum 由预处理/数据层支持）；`rsldt`/`rsts`/`svldt`/`svts`（NASM 自身标 `NEVER`，本机 NASM 也拒收）。
 
 ## 4. 缺口分类（363 条）
 
@@ -92,9 +84,7 @@ TC-273 把 77 条静默 0 字节改为 `AS121`；TC-274 与 TC-278 合计把约 
 
 ## 5. 最严重的一类：静默输出 0 字节（77 条）
 
-`--syntax nasm` 把未识别的**无操作数**助记符当标签：
-退出码 0，但不发射任何字节。同一源码在 `lang` 前端会正常报 `AS121`。
-这意味着源文件「汇编成功」而指令被丢弃。
+`--syntax nasm` 把未识别的**无操作数**助记符当标签：退出码 0，但不发射任何字节。同一源码在 `lang` 前端会正常报 `AS121`。这意味着源文件「汇编成功」而指令被丢弃。
 
 | 源码 | NASM 字节 | tatum |
 | --- | --- | --- |
@@ -109,9 +99,7 @@ TC-273 把 77 条静默 0 字节改为 `AS121`；TC-274 与 TC-278 合计把约 
 | `xend` | `0F 01 D5` | 空 |
 | `wbnoinvd` | `F3 0F 09` | 空 |
 
-77 条集中在：x87 无操作数/287、系统/虚拟化/SGX/SEV/PadLock、
-RTM、Cyrix、VIA PadLock、`loadall` 一族、`ud0/ud1`、
-别名（`brkpt`、`int01/03`、`nop2`）。完整名单见脚本输出 `diff` 段。
+77 条集中在：x87 无操作数/287、系统/虚拟化/SGX/SEV/PadLock、RTM、Cyrix、VIA PadLock、`loadall` 一族、`ud0/ud1`、别名（`brkpt`、`int01/03`、`nop2`）。完整名单见脚本输出 `diff` 段。
 
 ## 6. 16 / 32 / 64 位分别看
 
@@ -121,33 +109,21 @@ RTM、Cyrix、VIA PadLock、`loadall` 一族、`ud0/ud1`、
 | 32 位 | 通用缺口之外，主要是 MPX、Cyrix EMMI、`salc`、`ud0/ud1`、系统/VM 指令。**地址尺寸与 32 位编码本身无缺口。** |
 | 64 位 | 缺口最多：AVX-512 若干整族、VEX 化的旧 SSE、APX `jmpabs`、RTM、SGX/SEV/SVM、系统指令。 |
 
-结论：`bits`、`0x66/0x67`、REX2、
-EVEX 等**模式引擎没有发现缺口**，缺的是助记符/编码族覆盖。
+结论：`bits`、`0x66/0x67`、REX2、EVEX 等**模式引擎没有发现缺口**，缺的是助记符/编码族覆盖。
 
 ## 7. 与 MASM 14.52 的抽样对拍
 
 用 `ml64 14.52.37025` 测试同一批语句，MASM **接受**而 tatum 拒绝的有：
 
-`movntps/pd`、`vpcmpb`、`vpermb`、`vpermi2b`、`vpabsq`、`vptestmb`、
-`vblendmps`、`vshuff32x4`、`vpandnd`、`vpmovmskb`、`vphminposuw`、
-`vpextrb`、`serialize`、`wbnoinvd`、`xabort`、`xtest`、`vfcmaddcph`、
-`jmpabs`、`bndcl`、`lwpins`、`clzero`、`rdpru`、`encls`。
+`movntps/pd`、`vpcmpb`、`vpermb`、`vpermi2b`、`vpabsq`、`vptestmb`、`vblendmps`、`vshuff32x4`、`vpandnd`、`vpmovmskb`、`vphminposuw`、`vpextrb`、`serialize`、`wbnoinvd`、`xabort`、`xtest`、`vfcmaddcph`、`jmpabs`、`bndcl`、`lwpins`、`clzero`、`rdpru`、`encls`。
 
-因此这些不是「NASM 方言偏好」，而是对两家主流汇编器都存在的功能缺口。
-MASM 的独有面是 `PROC`/`STRUCT`/`INVOKE`/`ASSUME`/`TYPEDEF`
-等宏与伪指令，不是指令编码；
-tatum 定位是 NASM 方言 + 自有 `lang`，不承诺 MASM 语法。
+因此这些不是「NASM 方言偏好」，而是对两家主流汇编器都存在的功能缺口。MASM 的独有面是 `PROC`/`STRUCT`/`INVOKE`/`ASSUME`/`TYPEDEF`等宏与伪指令，不是指令编码；tatum 定位是 NASM 方言 + 自有 `lang`，不承诺 MASM 语法。
 
 ## 8. 与现有审计的关系
 
-- [`nasm-insn-coverage-audit-2026-11.md`](./nasm-insn-coverage-audit-2026-11.md)
-  的 10 条候选仍然成立；本报告不推翻它，
-  只是把 599 条「未定」里的一批变成了可判定项。
-- [`instruction-coverage-probe-2026-11.md`](./instruction-coverage-probe-2026-11.md)
-  的「现行三判据下完备」仍然成立；本报告说明该结论的**判据边界**，
-  不能外推成「NASM 全助记符覆盖」。
-- 本文的数字与 `development-status.md` 的回归数字不是同一套口径，
-  不得互相覆盖。
+- [`nasm-insn-coverage-audit-2026-11.md`](./nasm-insn-coverage-audit-2026-11.md)的 10 条候选仍然成立；本报告不推翻它，只是把 599 条「未定」里的一批变成了可判定项。
+- [`instruction-coverage-probe-2026-11.md`](./instruction-coverage-probe-2026-11.md)的「现行三判据下完备」仍然成立；本报告说明该结论的**判据边界**，不能外推成「NASM 全助记符覆盖」。
+- 本文的数字与 `development-status.md` 的回归数字不是同一套口径，不得互相覆盖。
 
 ## 9. 复现
 

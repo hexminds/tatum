@@ -1,10 +1,10 @@
 ---
 title: "Standard macro packages (`%use`, capability predicates and six embedded packages)"
 adr_id: ADR-0081
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -23,8 +23,7 @@ NASM 3.02's `%use` is not `%include`: package source is compiled into the binary
 
 ## 2. Measured facts (nasm 3.02)
 
-Commands were run under `temp/tc117/`; `nasm -v` = `NASM version 3.02 compiled on
-Jun 28 2026`. Evidence scripts only read NASM source, without modifying its repository.
+Commands were run under `temp/tc117/`; `nasm -v` = `NASM version 3.02 compiled on Jun 28 2026`. Evidence scripts only read NASM source, without modifying its repository.
 
 ### 2.1 `%use` and capability predicates
 

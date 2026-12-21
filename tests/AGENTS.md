@@ -1,7 +1,6 @@
 # 测试代码编写规范
 
-> 测试策略、验证矩阵与判据的唯一出处是 [`../docs/testing.md`](../docs/testing.md)。
-> 本文件只给目录地图、入口命令与新增测试的落点，不复制策略正文。
+> 测试策略、验证矩阵与判据的唯一出处是 [`../docs/testing.md`](../docs/testing.md)。本文件只给目录地图、入口命令与新增测试的落点，不复制策略正文。
 
 ## 目录地图
 
@@ -24,8 +23,7 @@
 | `tests/unit_tests*.py` | `tatum`、`tatum-dbg`、反汇编出口的黑盒测试 | CTest `unit_python`/`unit_dbg`/`unit_disasm` |
 | `tests/Logo` | `unit_tests.py` 启动时打印的终端字标 | **不要删除** |
 
-根目录 `Logo` 是已入库的 HEXMINDS TATUM 品牌字标，与 `tests/Logo` 内容
-不同、用途不同，两者都保留。
+根目录 `Logo` 是已入库的 HEXMINDS TATUM 品牌字标，与 `tests/Logo` 内容不同、用途不同，两者都保留。
 
 ## 新增测试放哪里
 
@@ -43,11 +41,7 @@
 
 ## 约定
 
-- 新增或修改 CTest 用例必须同步 `tests/test-cases.cmake`，再跑
-  `gen_test_docs.py --check`。
-- 依赖外部 NASM/iced-x86 的用例在工具缺失时以 77 退出（SKIP），不要
-  把环境缺失伪装成失败或成功。
-- 不得为通过测试放宽判据、删用例、改 Golden 或跳过测试
-  （`AGENTS.md` §8）。
-- 外部行为判责按 `docs/testing.md` §2 的口径：先按位宽用 iced-x86 解码，
-  不默认 NASM 那侧对。
+- 新增或修改 CTest 用例必须同步 `tests/test-cases.cmake`，再跑`gen_test_docs.py --check`。
+- 依赖外部 NASM/iced-x86 的用例在工具缺失时以 77 退出（SKIP），不要把环境缺失伪装成失败或成功。
+- 不得为通过测试放宽判据、删用例、改 Golden 或跳过测试（`AGENTS.md` §8）。
+- 外部行为判责按 `docs/testing.md` §2 的口径：先按位宽用 iced-x86 解码，不默认 NASM 那侧对。

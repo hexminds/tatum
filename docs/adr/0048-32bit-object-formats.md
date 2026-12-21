@@ -1,10 +1,10 @@
 ---
 title: Add 32-bit object file output (elf32 / win32 / macho32)
 adr_id: ADR-0048
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -73,9 +73,7 @@ Same names as NASM, `LangAsmFormat` gains `LANG_FMT_ELF32`/`LANG_FMT_WIN32`/`LAN
 | `R_X86_64_PLT32` | `R_386_PC32`(2) (i386 has no PLT32 semantic difference) | `REL32`(0x14) | `VANILLA` + `pcrel=1` |
 | `R_X86_64_8` / `16` | `R_386_8`(22) / `R_386_16`(20) | **errors at emission** (same as NASM) | `VANILLA` + len=0/1 |
 
-`dq sym` is **rejected** in 32-bit formats (`<fmt> has no 64-bit relocation; use 'dd' or a
-64-bit output format`). The first draft wrote "split into two 32-bit relocations", but NASM 3.02 measured under
-`-f elf32`/`-f win32`/`-f macho32` all **emit only one 32-bit relocation and warn `64-bit unsigned relocation zero-extended from 32 bits`** — it treats `dq`'s high 4 bytes as a zero extension without relocation. Copying that would silently drop the symbol in the high bits; splitting into two would again make "one source two bit-widths" a project-specific implicit convention. Chose the third path: **reject at emission**, turning "cannot be expressed here" into an explicit diagnostic (the same trade-off as D2). Still only adjudicate format support at the single `reloc_add()` gate (the lesson of ADR-0047 D5).
+`dq sym` is **rejected** in 32-bit formats (`<fmt> has no 64-bit relocation; use 'dd' or a 64-bit output format`). The first draft wrote "split into two 32-bit relocations", but NASM 3.02 measured under `-f elf32`/`-f win32`/`-f macho32` all **emit only one 32-bit relocation and warn `64-bit unsigned relocation zero-extended from 32 bits`** — it treats `dq`'s high 4 bytes as a zero extension without relocation. Copying that would silently drop the symbol in the high bits; splitting into two would again make "one source two bit-widths" a project-specific implicit convention. Chose the third path: **reject at emission**, turning "cannot be expressed here" into an explicit diagnostic (the same trade-off as D2). Still only adjudicate format support at the single `reloc_add()` gate (the lesson of ADR-0047 D5).
 
 **A symbol inside an absolute address is also a source of `R_X86_64_32`**: `mov eax,[g]` under bits 32 hits the `A0–A3` (moffs) row, and the offset field goes through relocation the same way (NASM measured `a1 00000000` + `R_386_32`). The first draft missed this (`emit_moffs_form` previously only accepted constant offsets), fixed during implementation, otherwise `mov eax,[g]` would report `undefined symbol` under the 32-bit formats.
 

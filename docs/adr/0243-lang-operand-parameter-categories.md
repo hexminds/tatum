@@ -1,10 +1,10 @@
 ---
 title: "Lang operand semantic parameter categories and compile-time predicates (L2)"
 adr_id: ADR-0243
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-21
 category: decision
 source_of_truth: true
 ---
@@ -13,48 +13,22 @@ source_of_truth: true
 
 - **Status**: Accepted (2026-12-17, approved by user; TC-387 implements P27-M3)
 - **Date**: 2026-12-17
-- **Scope**: `--frontend=lang` only (`src/lang_ast.{h,c}`, `src/lang_parser.c`,
-  `src/lang_exec_internal.h`, `src/lang_exec_macro.c`, `src/lang_exec_expr.c`, `src/lang_asm.h`,
-  `src/lang_asm_names.c`, `src/diag_codes.def`, tests). Does not change `--frontend=asm` /
-  `--frontend=preproc`, `--syntax=nasm`/`masm` operand parsing, the instruction encoder, CLI
-  options, or generated object bytes.
-- **Related**: `docs/plan/roadmap.md` §17 P27-M3, `docs/syntax-v0.1.md` §4.2.1/§4.4 (parameter
-  categories deferred until the instruction semantic layer), ADR-0029 (register-name binary
-  search), ADR-0035 / ADR-0037 / ADR-0038 (scopes, text pool, slice aliasing), ADR-0056
-  (diagnostic codes), ADR-0241 (`#import` namespaces), ADR-0242 (`#macro` expansion-chain pool).
+- **Scope**: `--frontend=lang` only (`src/lang_ast.{h,c}`, `src/lang_parser.c`, `src/lang_exec_internal.h`, `src/lang_exec_macro.c`, `src/lang_exec_expr.c`, `src/lang_asm.h`, `src/lang_asm_names.c`, `src/diag_codes.def`, tests). Does not change `--frontend=asm` / `--frontend=preproc`, `--syntax=nasm`/`masm` operand parsing, the instruction encoder, CLI options, or generated object bytes.
+- **Related**: `docs/plan/roadmap.md` §17 P27-M3, `docs/syntax-v0.1.md` §4.2.1/§4.4 (parameter categories deferred until the instruction semantic layer), ADR-0029 (register-name binary search), ADR-0035 / ADR-0037 / ADR-0038 (scopes, text pool, slice aliasing), ADR-0056 (diagnostic codes), ADR-0241 (`#import` namespaces), ADR-0242 (`#macro` expansion-chain pool).
 
 ## 1. Background and problem
 
-`--frontend=lang` macro parameters currently have four closed categories: `tokens` (default),
-`ident`, `value`, and `stmt` (`docs/syntax-v0.1.md` §4.4). The instruction semantic layer and
-its read-only register table (`src/lang_cpu_tables.h`, `tools/regs.dat` → `lang_is_register()`)
-now exist, but macro authors still cannot state or test what kind of **operand** a parameter
-accepts:
+`--frontend=lang` macro parameters currently have four closed categories: `tokens` (default), `ident`, `value`, and `stmt` (`docs/syntax-v0.1.md` §4.4). The instruction semantic layer and its read-only register table (`src/lang_cpu_tables.h`, `tools/regs.dat` → `lang_is_register()`) now exist, but macro authors still cannot state or test what kind of **operand** a parameter accepts:
 
-- A macro such as `#macro load(dst, src) { mov dst, src }` accepts `load(rax, [rbp - 8])`,
-  `load(rax, 5)`, and `load(rax, rbx)` identically; passing a register where a memory operand
-  is required, or a memory operand where a register is required, only fails later in
-  `lang_asm` with a generic operand diagnostic at the macro-body location. The signature does
-  not document which operand form is expected, and the error does not identify the call site
-  contraction (only the expansion-chain notes added by ADR-0242).
-- There is no compile-time way to branch on the shape of a token parameter in `#if` / `#expr`.
-  Generic templates that want to wrap an immediate in `[...]`, choose a different encoding
-  form, or reject registers cannot inspect whether a `tokens` argument is a register, a memory
-  operand, or an immediate expression.
-- `docs/syntax-v0.1.md` §4.4 explicitly deferred operand categories until the instruction
-  semantic layer existed; `docs/macro-system.md` Decision 10 recorded the same deferral. P27-M3
-  in `docs/plan/roadmap.md` §17 is the planned batch for closing that gap using the read-only
-  `lang_cpu_tables` interface rather than a second register-name list.
+- A macro such as `#macro load(dst, src) { mov dst, src }` accepts `load(rax, [rbp - 8])`, `load(rax, 5)`, and `load(rax, rbx)` identically; passing a register where a memory operand is required, or a memory operand where a register is required, only fails later in `lang_asm` with a generic operand diagnostic at the macro-body location. The signature does not document which operand form is expected, and the error does not identify the call site contraction (only the expansion-chain notes added by ADR-0242).
+- There is no compile-time way to branch on the shape of a token parameter in `#if` / `#expr`. Generic templates that want to wrap an immediate in `[...]`, choose a different encoding form, or reject registers cannot inspect whether a `tokens` argument is a register, a memory operand, or an immediate expression.
+- `docs/syntax-v0.1.md` §4.4 explicitly deferred operand categories until the instruction semantic layer existed; `docs/macro-system.md` Decision 10 recorded the same deferral. P27-M3 in `docs/plan/roadmap.md` §17 is the planned batch for closing that gap using the read-only `lang_cpu_tables` interface rather than a second register-name list.
 
-The classification must stay at the **macro layer** and remain syntactic: `lang_exec` runs
-before assembly/layout, has no `Asm` state, and must not duplicate encoder operand parsing.
-The register table is read-only data already shared with the assembler and theme classifier.
+The classification must stay at the **macro layer** and remain syntactic: `lang_exec` runs before assembly/layout, has no `Asm` state, and must not duplicate encoder operand parsing. The register table is read-only data already shared with the assembler and theme classifier.
 
 ## 2. Decision
 
-Add three operand semantic parameter categories (`reg`, `mem`, `imm`) to `#macro` parameters
-and three compile-time predicates (`is_reg`, `is_mem`, `is_imm`) to expressions, both backed by
-one token-shape classifier that reuses the read-only `lang_cpu_tables` register table.
+Add three operand semantic parameter categories (`reg`, `mem`, `imm`) to `#macro` parameters and three compile-time predicates (`is_reg`, `is_mem`, `is_imm`) to expressions, both backed by one token-shape classifier that reuses the read-only `lang_cpu_tables` register table.
 
 ### D1 Parameter categories `reg` / `mem` / `imm` (macro-only)
 
@@ -70,40 +44,16 @@ Extend the closed category set in `docs/syntax-v0.1.md` §4.4 from four to seven
 | `mem` | One operand classified `mem` (D2) | Substituted verbatim as token sequence |
 | `imm` | One operand classified `imm` (D2) | Substituted verbatim as token sequence |
 
-- **Syntax**: `#macro NAME(p: reg, m: mem, i: imm) { ... }`; `reg`/`mem`/`imm` are added to
-  `LANG_PARAM_TOKENS`/`IDENT`/`VALUE`/`STMT` in `src/lang_ast.h` and to `param_class()` in
-  `src/lang_parser.c`. Unknown class names still report `PA017`.
-- **Macro-only**: operand categories describe statement/operand substitution, which `#expr`
-  (value-only expressions) cannot express. Using `reg`/`mem`/`imm` on an `#expr` definition
-  reports the new parse error `PA026` at the class token (rather than silently accepting a
-  dead category or reusing the misleading `PA017`). `parse_params()` takes a flag for whether
-  operand classes are allowed (`parse_macro_def` true, `parse_expr_def` false).
-- **Invocation check**: in `bind_macro_arg()` (`src/lang_exec_macro.c`), the argument token
-  slice is first substituted through the caller scope with the same `subst_tokens()` pass as
-  `tokens` (so forwarding a parameter from an outer macro works), then classified by D2. On a
-  match the validated token list is bound as `LVAL_TOKENS` (`toks_owned = true`), exactly like
-  a `tokens` parameter, so inside the body substitution is verbatim and the same tokens are
-  emitted. On mismatch report `EX064` (`reg`), `EX065` (`mem`) or `EX066` (`imm`) at the macro
-  call statement's `line`/`col`, naming the parameter; the message templates are
-  `parameter '<name>' expects a register`, `parameter '<name>' expects a memory operand`, and
-  `parameter '<name>' expects an immediate operand`.
-- **Defaults**: `name: reg = rax`, `name: mem = [rbp]`, `name: imm = 0` follow the existing
-  default rules (`docs/syntax-v0.1.md` §4.4): defaults remain token sequences, are contiguous
-  at the tail, are substituted in the caller scope when the argument is omitted, and are then
-  validated by the same classifier (a mismatching default reports the same `EX064`–`EX066` at
-  the call site). Variadic parameters still cannot carry a category or default.
-- **No evaluation**: `reg`/`mem`/`imm` never evaluate their argument. `value` remains the way
-  to obtain a compile-time integer; `imm` preserves symbols, `$`, relocatable expressions, and
-  raw expression text for the assembler.
-- **Argument splitting**: operand categories are fixed parameters and use the existing
-  top-level comma split, except that `stmt` remains the only category with the trailing
-  "swallow all remaining tokens" rule.
+- **Syntax**: `#macro NAME(p: reg, m: mem, i: imm) { ... }`; `reg`/`mem`/`imm` are added to `LANG_PARAM_TOKENS`/`IDENT`/`VALUE`/`STMT` in `src/lang_ast.h` and to `param_class()` in `src/lang_parser.c`. Unknown class names still report `PA017`.
+- **Macro-only**: operand categories describe statement/operand substitution, which `#expr` (value-only expressions) cannot express. Using `reg`/`mem`/`imm` on an `#expr` definition reports the new parse error `PA026` at the class token (rather than silently accepting a dead category or reusing the misleading `PA017`). `parse_params()` takes a flag for whether operand classes are allowed (`parse_macro_def` true, `parse_expr_def` false).
+- **Invocation check**: in `bind_macro_arg()` (`src/lang_exec_macro.c`), the argument token slice is first substituted through the caller scope with the same `subst_tokens()` pass as `tokens` (so forwarding a parameter from an outer macro works), then classified by D2. On a match the validated token list is bound as `LVAL_TOKENS` (`toks_owned = true`), exactly like a `tokens` parameter, so inside the body substitution is verbatim and the same tokens are emitted. On mismatch report `EX064` (`reg`), `EX065` (`mem`) or `EX066` (`imm`) at the macro call statement's `line`/`col`, naming the parameter; the message templates are `parameter '<name>' expects a register`, `parameter '<name>' expects a memory operand`, and `parameter '<name>' expects an immediate operand`.
+- **Defaults**: `name: reg = rax`, `name: mem = [rbp]`, `name: imm = 0` follow the existing default rules (`docs/syntax-v0.1.md` §4.4): defaults remain token sequences, are contiguous at the tail, are substituted in the caller scope when the argument is omitted, and are then validated by the same classifier (a mismatching default reports the same `EX064`–`EX066` at the call site). Variadic parameters still cannot carry a category or default.
+- **No evaluation**: `reg`/`mem`/`imm` never evaluate their argument. `value` remains the way to obtain a compile-time integer; `imm` preserves symbols, `$`, relocatable expressions, and raw expression text for the assembler.
+- **Argument splitting**: operand categories are fixed parameters and use the existing top-level comma split, except that `stmt` remains the only category with the trailing "swallow all remaining tokens" rule.
 
 ### D2 Shared classifier: `lang_operand_classify()`
 
-Define one internal classifier (declared in `src/lang_exec_internal.h`, implemented in
-`src/lang_exec_macro.c`) returning `NONE` / `REG` / `MEM` / `IMM` from a `(const LangTok *v,
-size_t n)` token slice:
+Define one internal classifier (declared in `src/lang_exec_internal.h`, implemented in `src/lang_exec_macro.c`) returning `NONE` / `REG` / `MEM` / `IMM` from a `(const LangTok *v, size_t n)` token slice:
 
 ```c
 typedef enum {

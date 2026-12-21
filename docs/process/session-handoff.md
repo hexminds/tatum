@@ -1,10 +1,10 @@
 ---
 title: Session Handoff Protocol
 doc_id: PROCESS-SESSION-HANDOFF
-version: 0.10
+version: 0.11
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -12,15 +12,9 @@ source_of_truth: true
 
 ## 1. Why It Is Mandatory
 
-An AI's context does not carry over between sessions. **Code stays; reasons do not.** Without a handoff
-record the next session can only read the code, so rejected proposals get raised again, temporary
-decisions get mistaken for architectural constraints, and finished work gets confused with unfinished
-work.
+An AI's context does not carry over between sessions. **Code stays; reasons do not.** Without a handoff record the next session can only read the code, so rejected proposals get raised again, temporary decisions get mistaken for architectural constraints, and finished work gets confused with unfinished work.
 
-This project previously delegated part of that job to [`docs/development-log.md`](../development-log.md)
-(batch-level chronicle) and [`docs/development-status.md`](../development-status.md) (snapshot), but
-neither records **the temporary decisions and deviations inside a single session**. The handoff record
-covers that layer.
+This project previously delegated part of that job to [`docs/development-log.md`](../development-log.md) (batch-level chronicle) and [`docs/development-status.md`](../development-status.md) (snapshot), but neither records **the temporary decisions and deviations inside a single session**. The handoff record covers that layer.
 
 ## 2. Division of Labour with Existing Documents
 
@@ -33,8 +27,7 @@ covers that layer.
 | [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md) | Practical-pitfall index for the next AI (symptom → criterion → authoritative source, **not a source of truth**) | Per-session deltas | Synced at handoff |
 | [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md) | Defects in external tools such as NASM | One external-tool bug | Appended |
 
-Each fact is written in one place only: the handoff record holds this session's detail, and the log only
-cites the handoff's id rather than repeating it.
+Each fact is written in one place only: the handoff record holds this session's detail, and the log only cites the handoff's id rather than repeating it.
 
 ## 3. When to Write
 
@@ -46,13 +39,9 @@ cites the handoff's id rather than repeating it.
 | Stopping to wait for a user decision | Mandatory; state who decides what |
 | Question only, no file changed | May be skipped |
 
-Name it `SESSION-<YYYYMMDD>-<two-digit index>.md`, keep it in `.ai/sessions/`, and commit it rather than
-ignoring it.
+Name it `SESSION-<YYYYMMDD>-<two-digit index>.md`, keep it in `.ai/sessions/`, and commit it rather than ignoring it.
 
-**Timestamp format (mandatory)**: any recorded "moment" uses ISO 8601 with seconds and offset
-`YYYY-MM-DDTHH:MM:SS+08:00`, and ranges are written `<start> ~ <end>`. Date-only fields (frontmatter
-`date`, task-card `created`) stay `YYYY-MM-DD`. Historical records are not rewritten; the rule only
-binds new records.
+**Timestamp format (mandatory)**: any recorded "moment" uses ISO 8601 with seconds and offset `YYYY-MM-DDTHH:MM:SS+08:00`, and ranges are written `<start> ~ <end>`. Date-only fields (frontmatter `date`, task-card `created`) stay `YYYY-MM-DD`. Historical records are not rewritten; the rule only binds new records.
 
 Status values:
 

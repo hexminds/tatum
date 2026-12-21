@@ -1,10 +1,10 @@
 ---
 title: "P20 prerequisite decision: NASM {vex} statement prefix"
 adr_id: ADR-0143
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -44,9 +44,7 @@ NASM 3.02 manual §8.11 states that `{vex}` forces VEX encoding, while `LATEVEX`
 
 3. **Encoding selection**: pass `force_vex` and the prefix source location as local parameters through `encode_insn()` → `dispatch_insn()` → `enc_insn_db()`; do not write them into `Operand` or the global `Asm` state, to avoid polluting the two-pass assembly. At the entry of `enc_insn_db()`, first scan whether the mnemonic has any `.kind == 0` form; if not, report `AS259` immediately. The match loop skips forms with `.kind != 0`; VEX forms still follow INV-04 first-match, and the emission stage is unchanged.
 
-4. **Diagnostics**: add `AS259` (error): "the NASM `{vex}` prefix cannot be used for this instruction or position". Two message texts share the code: `'{vex}' requires a VEX-encoded form
-   of '%s'` and `'{vex}' must directly precede an instruction`.
-   Regenerate `src/diag_codes_table.h` and `docs/diagnostics.md` with `tests/gen_diag_codes.py`; do not reuse `AS074`, because `{vex}` is not a decorator and reporting "unknown decorator" would direct the user toward operand syntax.
+4. **Diagnostics**: add `AS259` (error): "the NASM `{vex}` prefix cannot be used for this instruction or position". Two message texts share the code: `'{vex}' requires a VEX-encoded form of '%s'` and `'{vex}' must directly precede an instruction`. Regenerate `src/diag_codes_table.h` and `docs/diagnostics.md` with `tests/gen_diag_codes.py`; do not reuse `AS074`, because `{vex}` is not a decorator and reporting "unknown decorator" would direct the user toward operand syntax.
 
 5. **Not doing**: `{evex}`, `LATEVEX`, `NOEVEX`, new CPU keys, data rows in `tools/insns.dat` / `tools/xref_access.dat`, the generated instruction tables, and the 16 mnemonics / 32 forms of AVX-VNNI; these land in separate later ADRs/TCs.
 

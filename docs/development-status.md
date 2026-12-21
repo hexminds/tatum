@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.293
+version: 2.294
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -11,37 +11,15 @@ source_of_truth: true
 
 # Current Development Status
 
-> **Snapshot date: 2026-12-20**. This file is a **snapshot of current state** and keeps only facts
-> that are still valid; it is rewritten in full after each batch completes.
-> The complete history lives in [`development-log.md`](./development-log.md) (append-only, **never
-> read whole**; locate with `grep -n '^## '`); for document navigation see
-> [`context-map.md`](./context-map.md); the document map is maintained only by
-> [`index.md`](./index.md).
+> **Snapshot date: 2026-12-20**. This file is a **snapshot of current state** and keeps only facts that are still valid; it is rewritten in full after each batch completes. The complete history lives in [`development-log.md`](./development-log.md) (append-only, **never read whole**; locate with `grep -n '^## '`); for document navigation see [`context-map.md`](./context-map.md); the document map is maintained only by [`index.md`](./index.md).
 >
-> **Session-start reading (P0)**: **first run** `python tools/check_context_budget.py --boot`
-> (estimates loaded tokens; exit code 1 above 20,000 — if over the limit, report the number to the
-> user first) → all of this file → the latest record under `.ai/sessions/` (check
-> [`INDEX.md`](../.ai/sessions/INDEX.md) first) → use `context-map.md` to locate task-relevant
-> sections → read only 1–3 sections. Never read whole: `development-log.md`, `adr/README.md`,
-> `test-cases.md`, `tools/insns.dat`, `src/lang_*tables.h`, and any generated artifact (for
-> `adr/README.md`, read only the §3 master table to locate entries; digests live in
-> `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
+> **Session-start reading (P0)**: **first run** `python tools/check_context_budget.py --boot` (estimates loaded tokens; exit code 1 above 20,000 — if over the limit, report the number to the user first) → all of this file → the latest record under `.ai/sessions/` (check [`INDEX.md`](../.ai/sessions/INDEX.md) first) → use `context-map.md` to locate task-relevant sections → read only 1–3 sections. Never read whole: `development-log.md`, `adr/README.md`, `test-cases.md`, `tools/insns.dat`, `src/lang_*tables.h`, and any generated artifact (for `adr/README.md`, read only the §3 master table to locate entries; digests live in `adr/digests/` volumes); a single `Read` never exceeds 150 lines.
 
 ## Current Phase: P29 complete (M1–M3) — joint OS kernel & Ring-3 Shell delivery (tatum-side support); P28 complete
 
-- **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/
-  `win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20
-  coverage/audit; P23–P25 `matum` self-hosting (TC-369, TC-371–TC-381; P24 M7 deferred);
-  P26-M1 bare-metal ELF (TC-382 / ADR-0240); P27-M1–M5 `lang` frontend (TC-384–TC-388 /
-  ADR-0241–0243; M4 closed by ADR-0244); P28-M1–M5 `sysretq`, boundary symbols, flat binary,
-  ELF64 `.symtab`/DWARF, ELF64 `.a` (TC-390–TC-394 / ADR-0245–0248); P29-M1–M3 cross-repo
-  receipts, downstream-consumption guard, gap-intake protocol (TC-395–TC-397). Also: `tatum-link`/
-  `tatum-ar` (ADR-0226/0227), MASM B1–B6 (ADR-0231/0236/0237), OMF (ADR-0223/0225).
-- **Not started**: none in P28; P26-M2 was folded into P28-M3 (ADR-0240 §5 trigger, now
-  complete); the EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
-- **Deferred**: the `o16`/`o32` prefix-modifies-instruction work stays deferred (ADR-0168 §4); the
-  `o64` standalone prefix was delivered by TC-398 / ADR-0249 (2026-12-18), replacing the temporary
-  `sysretq` alias and restoring the SDM-only naming rule.
+- **Completed**: P8 instruction tables; P9/P10 object files (`elf64`/`win64`/`macho64`/`elf32`/ `win32`/`macho32`); P12 disassembler; P13 alignment; P15 `tatum-dbg`; P18 debugging; P19/P20 coverage/audit; P23–P25 `matum` self-hosting (TC-369, TC-371–TC-381; P24 M7 deferred); P26-M1 bare-metal ELF (TC-382 / ADR-0240); P27-M1–M5 `lang` frontend (TC-384–TC-388 / ADR-0241–0243; M4 closed by ADR-0244); P28-M1–M5 `sysretq`, boundary symbols, flat binary, ELF64 `.symtab`/DWARF, ELF64 `.a` (TC-390–TC-394 / ADR-0245–0248); P29-M1–M3 cross-repo receipts, downstream-consumption guard, gap-intake protocol (TC-395–TC-397). Also: `tatum-link`/ `tatum-ar` (ADR-0226/0227), MASM B1–B6 (ADR-0231/0236/0237), OMF (ADR-0223/0225).
+- **Not started**: none in P28; P26-M2 was folded into P28-M3 (ADR-0240 §5 trigger, now complete); the EVEX/NF shapes of the `bt` family were confirmed not to exist (ADR-0189).
+- **Deferred**: the `o16`/`o32` prefix-modifies-instruction work stays deferred (ADR-0168 §4); the `o64` standalone prefix was delivered by TC-398 / ADR-0249 (2026-12-18), replacing the temporary `sysretq` alias and restoring the SDM-only naming rule.
 - **Next phase**: None committed — P29 (M1–M3, `TC-395`–`TC-397`) is complete; next active item: `matum` gap intake via §3.3.
 
 | Date | Card | Content |
@@ -63,67 +41,22 @@ source_of_truth: true
 
 ## Status Highlights (basis for planning)
 
-- **Instruction data**: `tools/insns.dat` 4947 lines / 4243 forms / 1873 mnemonics; `cpus.dat` has 115
-  `[isa]` keys with a 128-bit capability mask (two words, 128-key ceiling, append-only at the end).
-  Only `x87` and `avx512vl` still lack a `feat` data row. **Coverage gaps must be checked against both
-  the data table and the hand-written dispatch table**: `insn_db_lookup()` consults the table before
-  the hand-written dispatch, so registering in both places shadows the hand-written implementation
-  (ADR-0026 §6).
-- **Still handled by the hand-written encoder**: `in`/`out`, descriptor instructions
-  (sgdt/sidt/lgdt/lidt/invlpg, sldt/str/lldt/ltr/verr/verw, smsw/lmsw), string instructions
-  (movs/stos/lods/cmps/scas in b/w/d/q), and the remaining 13 members of the 80286 family. The E-batch
-  assessment concluded that none of the three categories should migrate for now
-  (`design-insn-tables.md` §5).
-- **Modes and gating**: `bits 16`/`bits 32`/`bits 64` are all usable, and 8086 / 286 / 386 capability
-  gating is closed at mnemonic level; the 16/32-bit corners have no substantive gaps, and relocation
-  does not exist under the current output formats. A shift count of 1 encoded as `D0`/`D1` is not a
-  gap. Two **equivalent encodings** are deliberately not done (`xchg` register directions, `rep` with
-  the `0x66` bit order), see `syntax-v0.1.md` §9.7.
-- **Encoding coverage**: AVX-512 F/BW/DQ/CD/ER/PF and VL gating, and mask/broadcast/rounding
-  decorator permissions, are all verified against the SDM; 13 encoding specifications including
-  VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual
-  text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
-- **Language front ends**: the `lang` front end (lexer / parser / executor / assembler / disassembler)
-  and preproc (NASM and MASM dialects) form a dual front end; lang-only doc comments feed
-  `--emit-doc` (ADR-0253). Diagnostics cover **596 codes with 1627/1627 call sites (100%)
-  carrying a code**, a hard gate.
-- **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`,
-  `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d`
-  delete, `t`/`x`).
+- **Instruction data**: `tools/insns.dat` 4947 lines / 4243 forms / 1873 mnemonics; `cpus.dat` has 115 `[isa]` keys with a 128-bit capability mask (two words, 128-key ceiling, append-only at the end). Only `x87` and `avx512vl` still lack a `feat` data row. **Coverage gaps must be checked against both the data table and the hand-written dispatch table**: `insn_db_lookup()` consults the table before the hand-written dispatch, so registering in both places shadows the hand-written implementation (ADR-0026 §6).
+- **Still handled by the hand-written encoder**: `in`/`out`, descriptor instructions (sgdt/sidt/lgdt/lidt/invlpg, sldt/str/lldt/ltr/verr/verw, smsw/lmsw), string instructions (movs/stos/lods/cmps/scas in b/w/d/q), and the remaining 13 members of the 80286 family. The E-batch assessment concluded that none of the three categories should migrate for now (`design-insn-tables.md` §5).
+- **Modes and gating**: `bits 16`/`bits 32`/`bits 64` are all usable, and 8086 / 286 / 386 capability gating is closed at mnemonic level; the 16/32-bit corners have no substantive gaps, and relocation does not exist under the current output formats. A shift count of 1 encoded as `D0`/`D1` is not a gap. Two **equivalent encodings** are deliberately not done (`xchg` register directions, `rep` with the `0x66` bit order), see `syntax-v0.1.md` §9.7.
+- **Encoding coverage**: AVX-512 F/BW/DQ/CD/ER/PF and VL gating, and mask/broadcast/rounding decorator permissions, are all verified against the SDM; 13 encoding specifications including VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
+- **Language front ends**: the `lang` front end (lexer / parser / executor / assembler / disassembler) and preproc (NASM and MASM dialects) form a dual front end; lang-only doc comments feed `--emit-doc` (ADR-0253). Diagnostics cover **596 codes with 1627/1627 call sites (100%) carrying a code**, a hard gate.
+- **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`, `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d` delete, `t`/`x`).
 
 ## Next Steps (recommended order)
 
-1. **Form-level audit closed (Accepted, 2026-12-03)**: all real gaps among 337 candidates gone (final
-   same 10784 / reject 86 / diff 20 / nasm_fail 156); the 86 are NASM-lenient aliases with frozen
-   three-way evidence in `docs/comparison/insn-form-gap-audit-2026-12.md` §1/§11 and ADR-0123/0204/0206.
-   **No open items; do not re-review or fill codes for these 86** (filling AMX 32-bit needs a new ADR
-   overturning §4.2).
-2. **REX2 expansion landed**: `R2OK` forms across arithmetic/mov/jmp/call/push/pop/test/imul/div,
-   `mov cr/dr`, unary/shift, `push imm`, `lea`, `shld`/`shrd`/`bt`; EGPR memory, 32-bit addressing,
-   and 8/16-bit names opened (ADR-0184…0188); `{rex2}` vs `{vex}`/`{evex}`/`{nf}` unified as
-   `AS268` (ADR-0190). Details in `development-log.md`.
-2. **The `bt` family has no EVEX/NF shapes**: the APX specification Rev 7.0 §3.1.5 promotion list does
-   not include this family; ADR-0189 closes the blank, and the `bt` family is REX2-only (ADR-0185).
-3. **The 10 remaining P20 candidates are characterized**: TC-252 judged each one as either an
-   intentional deviation or out of scope, recorded in ADR-0074 §4.2 and locked by the `gap:` labels on
-   the `tc252-*` matrix rows; filling any of them later requires a new ADR/TC with byte-level criteria.
-4. **Maintainability**: there are no known equal-length gaps on the instruction-set side; the 4 residual
-   disassembler expressiveness boundaries (all rip-rel) are no longer treated as work items.
-   `lang_asm.c`, `preproc.c`, `lang_obj.c`, `lang_disasm.c`, `lang_exec.c`, and `cli.c` have been split
-   by responsibility (TC-260–TC-265), the duplicated scanners in `config`/`theme` are merged (TC-266),
-   and this round's extraction of the allocator, the UTF-8 encoder, and the two large files has landed
-   (TC-267–TC-270).
-5. **16-bit DOS linking (ADR-0219 D5 stage 5)**: `-f omf` and the MZ EXE/`.COM` linking batches 1–8 are
-   landed (ADR-0223 D7–D14: segment base and MZ relocation, `group`/`GRPDEF`, group reordering,
-   `COMDEF`, unique-group common folding, `LIDATA`, Microsoft Library on-demand pulls); the 32-bit OMF
-   writer (ADR-0224) and linker read-in → PE32 (ADR-0225) are both in place; archiving is produced by
-   the standalone tool `tatum-ar` (ADR-0226).
-6. **Source formatting is now enforced**: `.clang-format` and `.clang-tidy` live in the repo,
-   `tools/format.py` is the single entry point (`--check`, `--check --staged`, `--tidy`), the
-   pre-commit hook checks only staged C/H files, and `ci.yml` runs the full sweep on a pinned
-   clang-format 23.1.4. Five files are excluded by design: the four generated headers
-   (`diag_codes_table.h`, `lang_cpu_tables.h`, `lang_insn_tables.h`, `lang_asm_reserved.h`) and
-   `nasm_use_pkgs.h`, which embeds NASM `macros/*.mac` verbatim. Rules: `c-coding-style.md` §5, §9.
+1. **Form-level audit closed (Accepted, 2026-12-03)**: all real gaps among 337 candidates gone (final same 10784 / reject 86 / diff 20 / nasm_fail 156); the 86 are NASM-lenient aliases with frozen three-way evidence in `docs/comparison/insn-form-gap-audit-2026-12.md` §1/§11 and ADR-0123/0204/0206. **No open items; do not re-review or fill codes for these 86** (filling AMX 32-bit needs a new ADR overturning §4.2).
+2. **REX2 expansion landed**: `R2OK` forms across arithmetic/mov/jmp/call/push/pop/test/imul/div, `mov cr/dr`, unary/shift, `push imm`, `lea`, `shld`/`shrd`/`bt`; EGPR memory, 32-bit addressing, and 8/16-bit names opened (ADR-0184…0188); `{rex2}` vs `{vex}`/`{evex}`/`{nf}` unified as `AS268` (ADR-0190). Details in `development-log.md`.
+2. **The `bt` family has no EVEX/NF shapes**: the APX specification Rev 7.0 §3.1.5 promotion list does not include this family; ADR-0189 closes the blank, and the `bt` family is REX2-only (ADR-0185).
+3. **The 10 remaining P20 candidates are characterized**: TC-252 judged each one as either an intentional deviation or out of scope, recorded in ADR-0074 §4.2 and locked by the `gap:` labels on the `tc252-*` matrix rows; filling any of them later requires a new ADR/TC with byte-level criteria.
+4. **Maintainability**: there are no known equal-length gaps on the instruction-set side; the 4 residual disassembler expressiveness boundaries (all rip-rel) are no longer treated as work items. `lang_asm.c`, `preproc.c`, `lang_obj.c`, `lang_disasm.c`, `lang_exec.c`, and `cli.c` have been split by responsibility (TC-260–TC-265), the duplicated scanners in `config`/`theme` are merged (TC-266), and this round's extraction of the allocator, the UTF-8 encoder, and the two large files has landed (TC-267–TC-270).
+5. **16-bit DOS linking (ADR-0219 D5 stage 5)**: `-f omf` and the MZ EXE/`.COM` linking batches 1–8 are landed (ADR-0223 D7–D14: segment base and MZ relocation, `group`/`GRPDEF`, group reordering, `COMDEF`, unique-group common folding, `LIDATA`, Microsoft Library on-demand pulls); the 32-bit OMF writer (ADR-0224) and linker read-in → PE32 (ADR-0225) are both in place; archiving is produced by the standalone tool `tatum-ar` (ADR-0226).
+6. **Source formatting is now enforced**: `.clang-format` and `.clang-tidy` live in the repo, `tools/format.py` is the single entry point (`--check`, `--check --staged`, `--tidy`), the pre-commit hook checks only staged C/H files, and `ci.yml` runs the full sweep on a pinned clang-format 23.1.4. Five files are excluded by design: the four generated headers (`diag_codes_table.h`, `lang_cpu_tables.h`, `lang_insn_tables.h`, `lang_asm_reserved.h`) and `nasm_use_pkgs.h`, which embeds NASM `macros/*.mac` verbatim. Rules: `c-coding-style.md` §5, §9.
 
 ## Open Items and Known Issues (unclosed items only)
 

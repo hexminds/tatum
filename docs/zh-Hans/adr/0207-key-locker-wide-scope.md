@@ -12,28 +12,17 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-10 用户选择「修正文档不一致」）
 - **日期**：2026-12-10
-- **影响范围**：`docs/charter.md` §3、`docs/adr/0202-system-vendor-scope.md`
-  D2 与复审触发、`docs/design-insn-tables.md` 的 2026-12-03 记录、
-  `docs/adr/README.md` 索引、
-  `tests/compare_nasm/nasm_syntax_matrix.py`（只读复核，不改 Key Locker 用例）
-- **相关**：ADR-0158（Key Locker 实现）、
-  ADR-0202（系统/厂商扩展范围）、TC-216、TC-277、TC-293
+- **影响范围**：`docs/charter.md` §3、`docs/adr/0202-system-vendor-scope.md` D2 与复审触发、`docs/design-insn-tables.md` 的 2026-12-03 记录、`docs/adr/README.md` 索引、`tests/compare_nasm/nasm_syntax_matrix.py`（只读复核，不改 Key Locker 用例）
+- **相关**：ADR-0158（Key Locker 实现）、ADR-0202（系统/厂商扩展范围）、TC-216、TC-277、TC-293
 
 ## 1. 背景与问题
 
-ADR-0202（2026-12-03）的 D2 把「Key Locker 宽形式」
-列为非目标，理由写作「窄形式已有；宽形式依赖新宽度类型词」。
-但 ADR-0158（2026-12-01，TC-216）已经补齐了这条依赖：
+ADR-0202（2026-12-03）的 D2 把「Key Locker 宽形式」列为非目标，理由写作「窄形式已有；宽形式依赖新宽度类型词」。但 ADR-0158（2026-12-01，TC-216）已经补齐了这条依赖：
 
-- `tools/insns.dat` 第 3496–3499 行有 `aesencwide128kl m384`、
-  `aesdecwide128kl m384`、`aesencwide256kl m512`、
-  `aesdecwide256kl m512` 四行，能力键为 `kl+aeskle+widekl`；
+- `tools/insns.dat` 第 3496–3499 行有 `aesencwide128kl m384`、`aesdecwide128kl m384`、`aesencwide256kl m512`、`aesdecwide256kl m512` 四行，能力键为 `kl+aeskle+widekl`；
 - `tools/insns.dat` 第 3492 行起的窄形式使用同一批 `m384`/`m512` 类型词；
-- `tools/cpus.dat` 第 137 行定义 `widekl`，
-  并挂在 `tigerlake`/`alderlake`/`raptorlake` 三个型号预设上；
-- 语法矩阵 `tc216-aesencwide128kl`、`tc216-aesdecwide128kl`、
-  `tc216-aesencwide256kl`、`tc216-aesdecwide256kl`、
-  `tc216-bits32-wide` 逐字节等于 NASM 3.02。
+- `tools/cpus.dat` 第 137 行定义 `widekl`，并挂在 `tigerlake`/`alderlake`/`raptorlake` 三个型号预设上；
+- 语法矩阵 `tc216-aesencwide128kl`、`tc216-aesdecwide128kl`、`tc216-aesencwide256kl`、`tc216-aesdecwide256kl`、`tc216-bits32-wide` 逐字节等于 NASM 3.02。
 
 实测（2026-12-10，NASM 3.02 与本仓 Release 构建）：
 

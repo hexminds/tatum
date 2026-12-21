@@ -1,25 +1,19 @@
 ---
 title: Roles and Responsibilities
 doc_id: ROLES
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 category: overview
 source_of_truth: true
 ---
 
 # Roles and Responsibilities
 
-> This file defines the project's **internal** reader/contributor roles and answers three questions:
-> who is responsible for what, who holds which decision rights, and what to read first when joining
-> the project. Roles are "hats", not headcount: per
-> [`process/ai-workflow.md`](./process/ai-workflow.md) §1, the work is currently carried out by
-> funnyddq collaborating with AI, and one person can wear several hats at once.
+> This file defines the project's **internal** reader/contributor roles and answers three questions: who is responsible for what, who holds which decision rights, and what to read first when joining the project. Roles are "hats", not headcount: per [`process/ai-workflow.md`](./process/ai-workflow.md) §1, the work is currently carried out by funnyddq collaborating with AI, and one person can wear several hats at once.
 >
-> Terminology is defined in [`glossary.md`](./glossary.md) §5; permission tiers in
-> [`../AGENTS.md`](../AGENTS.md) §4; external user roles in [`requirements.md`](./requirements.md) §3
-> — do not conflate those with this file.
+> Terminology is defined in [`glossary.md`](./glossary.md) §5; permission tiers in [`../AGENTS.md`](../AGENTS.md) §4; external user roles in [`requirements.md`](./requirements.md) §3 — do not conflate those with this file.
 
 ## 1. Role Table
 
@@ -38,9 +32,7 @@ source_of_truth: true
 | `PERF` | Performance / benchmarking lead (as needed) | Performance baselines, benchmark scripts, regression explanations; may fold into `REL`/`ARCH` | Advisory judgement on performance regressions |
 | `OPS` | Operations (as needed) | Servers, site, deployment environments, certificates; may fold into `REL` | Advisory on operational changes |
 
-`PERF` and `OPS` currently have no dedicated people and are covered by `REL`/`ARCH`; split them out
-only when a dedicated owner or cross-environment operations need arises, so the role table does not
-balloon.
+`PERF` and `OPS` currently have no dedicated people and are covered by `REL`/`ARCH`; split them out only when a dedicated owner or cross-environment operations need arises, so the role table does not balloon.
 
 ## 2. Reading Paths and First Task
 
@@ -59,16 +51,11 @@ balloon.
 
 ## 3. Decision-Rights Boundaries
 
-- **L0/L1**: `D`/`T`/`DOC` act autonomously within the task-card allowlist; `A` follows the green/yellow
-  zone rules in `AGENTS.md` §4.
-- **L2**: requires an `Accepted` ADR and a `Confirmed` task card; `ARCH` performs architecture review,
-  `OWNER` approves, and `A` must not accept an ADR on its own.
-- **L3**: in addition to an ADR, requires explicit `OWNER` approval; `ARCH` can only advise and cannot
-  mark L3 `Accepted` alone.
-- **Security and release**: opinions from `SEC`/`REL` are blocking recommendations, not substitutes for
-  `OWNER`'s final decision; the final release decision still belongs to `OWNER`.
-- When roles conflict or a boundary is unclear, follow `AGENTS.md` §4: "when in doubt, treat it one
-  level higher".
+- **L0/L1**: `D`/`T`/`DOC` act autonomously within the task-card allowlist; `A` follows the green/yellow zone rules in `AGENTS.md` §4.
+- **L2**: requires an `Accepted` ADR and a `Confirmed` task card; `ARCH` performs architecture review, `OWNER` approves, and `A` must not accept an ADR on its own.
+- **L3**: in addition to an ADR, requires explicit `OWNER` approval; `ARCH` can only advise and cannot mark L3 `Accepted` alone.
+- **Security and release**: opinions from `SEC`/`REL` are blocking recommendations, not substitutes for `OWNER`'s final decision; the final release decision still belongs to `OWNER`.
+- When roles conflict or a boundary is unclear, follow `AGENTS.md` §4: "when in doubt, treat it one level higher".
 
 ## 4. Difference from External User Roles
 
@@ -80,17 +67,11 @@ The three roles in `requirements.md` §3 are **product users**:
 | Macro library author | Multi-line macros, conditional assembly, local labels, and recursion protection |
 | Toolchain integrator | CLI contract, ELF64 output, and build-pipeline stability |
 
-They are not project contributor roles and need not read `process/`; likewise, internal roles should
-not treat external user expectations as implementation constraints — requirements are still governed
-by the FR/NFR entries in `requirements.md`.
+They are not project contributor roles and need not read `process/`; likewise, internal roles should not treat external user expectations as implementation constraints — requirements are still governed by the FR/NFR entries in `requirements.md`.
 
 ## 5. Maintenance Rules
 
-1. Adding, removing, or renaming a role is L2 and requires an `Accepted` ADR, updating this file,
-   `index.md` §2, `process/ai-workflow.md` §1, and `glossary.md` §5 in the same batch.
-2. Adjusting role duties without changing decision-rights boundaries may go through an L1 task card;
-   once approval rights or red lines change, treat it as L3.
-3. This file does not bind specific names; the current staffing map is kept in `development-status.md`
-   and the handoff records under `.ai/sessions/`, so personnel changes must not invalidate this file.
-4. If a role description conflicts with `AGENTS.md` §4 or `change-control.md` §1, handle it per
-   `AGENTS.md` §10.
+1. Adding, removing, or renaming a role is L2 and requires an `Accepted` ADR, updating this file, `index.md` §2, `process/ai-workflow.md` §1, and `glossary.md` §5 in the same batch.
+2. Adjusting role duties without changing decision-rights boundaries may go through an L1 task card; once approval rights or red lines change, treat it as L3.
+3. This file does not bind specific names; the current staffing map is kept in `development-status.md` and the handoff records under `.ai/sessions/`, so personnel changes must not invalidate this file.
+4. If a role description conflicts with `AGENTS.md` §4 or `change-control.md` §1, handle it per `AGENTS.md` §10.

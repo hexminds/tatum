@@ -1,10 +1,10 @@
 ---
 title: NASM `[list]` listing toggle supported under --syntax=nasm
 adr_id: ADR-0210
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -12,22 +12,12 @@ source_of_truth: false
 
 - **Status**: Accepted (2026-12-10, the user picked `[list]` from the remaining bracket gaps)
 - **Date**: 2026-12-10
-- **Impact**: `src/lang_asm.c` (bracket whitelist and listing recording),
-  `src/lang_asm_internal.h` (`Asm.list_on`, `LstRec.listed`),
-  `src/lang_asm_output.c` (initialisation and render skip),
-  `src/lang_asm_directive.c` (`asm_list`), `src/diag_codes.def`
-  (new `AS280`), the generated `docs/diagnostics.md`,
-  `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`,
-  `tests/test-cases.cmake`, `docs/adr/0074-nasm-syntax-mode.md` §4.2
-- **Related**: ADR-0074 (NASM dialect), ADR-0208 (bracket pseudo-instructions),
-  ADR-0209 (`[absolute]`), ADR-0063/0064/0106 (listing), TC-298 (this card)
+- **Impact**: `src/lang_asm.c` (bracket whitelist and listing recording), `src/lang_asm_internal.h` (`Asm.list_on`, `LstRec.listed`), `src/lang_asm_output.c` (initialisation and render skip), `src/lang_asm_directive.c` (`asm_list`), `src/diag_codes.def` (new `AS280`), the generated `docs/diagnostics.md`, `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `tests/test-cases.cmake`, `docs/adr/0074-nasm-syntax-mode.md` §4.2
+- **Related**: ADR-0074 (NASM dialect), ADR-0208 (bracket pseudo-instructions), ADR-0209 (`[absolute]`), ADR-0063/0064/0106 (listing), TC-298 (this card)
 
 ## 1. Background and problem
 
-After TC-294/TC-297, `[map]`/`[list]`/`[warning]` were still rejected as `AS277`,
-pinned by `gap` labels such as `bracket-gap-list`. `[list]` controls whether later
-source lines enter the `-l` listing without touching target bytes; tatum already
-has `LstRec`, `render_listing` and `--list`, so this is the smallest step.
+After TC-294/TC-297, `[map]`/`[list]`/`[warning]` were still rejected as `AS277`, pinned by `gap` labels such as `bracket-gap-list`. `[list]` controls whether later source lines enter the `-l` listing without touching target bytes; tatum already has `LstRec`, `render_listing` and `--list`, so this is the smallest step.
 
 NASM 3.02 measurement (2026-12-10):
 
@@ -47,14 +37,11 @@ NASM 3.02 measurement (2026-12-10):
 
 ### D1 Bracket form only, and only under `--syntax=nasm`
 
-Add `list` to the ADR-0208 bracket whitelist. Bare `list -` gets no new dispatch:
-NASM does not accept it either, so both dialects keep the "label plus unknown statement" path.
+Add `list` to the ADR-0208 bracket whitelist. Bare `list -` gets no new dispatch: NASM does not accept it either, so both dialects keep the "label plus unknown statement" path.
 
 ### D2 Argument rule: the first character of the first token
 
-The inner slice holds at least one token; take its first character: `+` turns the
-listing on, `-` off, anything else gives `AS280`. Later characters and extra
-tokens are ignored, matching NASM (`+/-`, `-x`, `++`, `+ -` act by first character).
+The inner slice holds at least one token; take its first character: `+` turns the listing on, `-` off, anything else gives `AS280`. Later characters and extra tokens are ignored, matching NASM (`+/-`, `-x`, `++`, `+ -` act by first character).
 
 ### D3 Visibility follows the state at statement start
 
@@ -62,24 +49,19 @@ Each statement records the current `list_on` into `LstRec.listed` before it runs
 
 - the `[list -]` line is still listed (the listing is on when it starts);
 - the `[list +]` line is not listed (the listing is off when it starts), and later lines resume;
-- it only decides whether `render_listing` prints the line; the address, byte and
-  segment-marker algorithms stay as they are, along with symbols, xrefs and statistics.
+- it only decides whether `render_listing` prints the line; the address, byte and segment-marker algorithms stay as they are, along with symbols, xrefs and statistics.
 
 ### D4 Validated independently of `--list`
 
-`[list]` checks its argument and maintains state whether or not `--list` was given;
-only rendering consults `listed`, matching NASM and avoiding an error-only-with-`-l` fork.
+`[list]` checks its argument and maintains state whether or not `--list` was given; only rendering consults `listed`, matching NASM and avoiding an error-only-with-`-l` fork.
 
 ### D5 Both passes agree
 
-`list_on` is set true in `asm_init` and reset with the other location-class state
-before the second pass; `LstRec.listed` is written alike in both, and rendering uses pass two.
+`list_on` is set true in `asm_init` and reset with the other location-class state before the second pass; `LstRec.listed` is written alike in both, and rendering uses pass two.
 
 ### D6 Diagnostics
 
-New `AS280`: `[list] argument invalid (must start with '+' or '-')`. A missing
-argument and an illegal first character are both covered by it, and `AS277` is not
-reused (a spelling fix and an argument-semantics fix are different, ADR-0056 D8).
+New `AS280`: `[list] argument invalid (must start with '+' or '-')`. A missing argument and an illegal first character are both covered by it, and `AS277` is not reused (a spelling fix and an argument-semantics fix are different, ADR-0056 D8).
 
 ## 3. Alternatives and why they were rejected
 
@@ -99,8 +81,7 @@ reused (a spelling fix and an argument-semantics fix are different, ADR-0056 D8)
 
 **Negative**
 
-- One diagnostic code and one listing record field are added, so `docs/diagnostics.md`,
-  the matrix counts and the listing tests move together.
+- One diagnostic code and one listing record field are added, so `docs/diagnostics.md`, the matrix counts and the listing tests move together.
 - Argument suffixes are ignored (as in NASM), less obvious than strict validation.
 
 ## 5. Review triggers

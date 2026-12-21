@@ -1,61 +1,41 @@
 ---
 title: Add a separate --syntax masm MASM compatibility dialect (first batch)
 adr_id: ADR-0217
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
 # ADR-0217 Add a separate `--syntax masm` MASM compatibility dialect (first batch)
 
-- **Status**: Accepted (2026-12-10, the user asked to "add a `--syntax masm` compat
-  implementation", choosing separate extended dialect / basic batch / 16/32/64-bit)
+- **Status**: Accepted (2026-12-10, the user asked to "add a `--syntax masm` compat implementation", choosing separate extended dialect / basic batch / 16/32/64-bit)
 - **Date**: 2026-12-10
-- **Impact**: `include/tatum/tatum.h`, `src/cli_args.c`, `src/cli_run.c`,
-  `src/lang_run.c`, `src/lang_lexer.c`, `src/lang_parser.c`,
-  `src/lang_asm.c`, `src/lang_asm_directive.c`, `src/lang_asm_data.c`,
-  `src/lang_asm_symbol.c`, `src/lang_asm_eval.c`, `src/lang_asm_output.c`,
-  `src/diag_codes.def`, `tests/unit/`, `docs/`
-- **Related**: ADR-0162 (the `--syntax asm86` precedent and whitelist), ADR-0163
-  (`--compat asm86-v2`), ADR-0074 (the `--syntax nasm` shape), ADR-0002
-  (first match and data-row order), AGENTS.md §5 (L2 needs an ADR)
+- **Impact**: `include/tatum/tatum.h`, `src/cli_args.c`, `src/cli_run.c`, `src/lang_run.c`, `src/lang_lexer.c`, `src/lang_parser.c`, `src/lang_asm.c`, `src/lang_asm_directive.c`, `src/lang_asm_data.c`, `src/lang_asm_symbol.c`, `src/lang_asm_eval.c`, `src/lang_asm_output.c`, `src/diag_codes.def`, `tests/unit/`, `docs/`
+- **Related**: ADR-0162 (the `--syntax asm86` precedent and whitelist), ADR-0163 (`--compat asm86-v2`), ADR-0074 (the `--syntax nasm` shape), ADR-0002 (first match and data-row order), AGENTS.md §5 (L2 needs an ADR)
 
 ## 1. Background and problem
 
-`--syntax asm86` is the **frozen subset** ADR-0162 introduced for the IBM 5150 BIOS: only the
-constructs `PCBIOS.ASM` uses, and it requires `-f bin` with 16-bit. It is not a general MASM dialect:
+`--syntax asm86` is the **frozen subset** ADR-0162 introduced for the IBM 5150 BIOS: only the constructs `PCBIOS.ASM` uses, and it requires `-f bin` with 16-bit. It is not a general MASM dialect:
 
-- when the user passes `--syntax masm`, the CLI reports `CL001` outright
-  (`expected 'tatum', 'nasm' or 'asm86'`);
-- `.MODEL`, macros, conditional assembly, `INCLUDE`, the `SEG`/`TYPE` operators,
-  `n DUP(init)`, `ALIGN`/`EVEN` and other common MASM constructs are all unavailable;
-- case-insensitive symbol names are ADR-0162 D1's promise, but the implementation only uses
-  `strcasecmp` for mnemonics, registers and directives; labels and `EQU` still use `strcmp`.
+- when the user passes `--syntax masm`, the CLI reports `CL001` outright (`expected 'tatum', 'nasm' or 'asm86'`);
+- `.MODEL`, macros, conditional assembly, `INCLUDE`, the `SEG`/`TYPE` operators, `n DUP(init)`, `ALIGN`/`EVEN` and other common MASM constructs are all unavailable;
+- case-insensitive symbol names are ADR-0162 D1's promise, but the implementation only uses `strcasecmp` for mnemonics, registers and directives; labels and `EQU` still use `strcmp`.
 
-The user has confirmed: add a **separate dialect** `--syntax masm`, implementing only the "basic
-compatibility batch" at first, with 16/32/64-bit support; `asm86` is not renamed to `masm`, and
-macros, conditional assembly, `.MODEL` and simplified segments stay out of this batch.
+The user has confirmed: add a **separate dialect** `--syntax masm`, implementing only the "basic compatibility batch" at first, with 16/32/64-bit support; `asm86` is not renamed to `masm`, and macros, conditional assembly, `.MODEL` and simplified segments stay out of this batch.
 
 ## 2. Decision
 
 ### D1 Add a fourth dialect value `masm`
 
-- `TATUM_SYNTAX_MASM = 3`, CLI value `masm`;
-  `--syntax <tatum|nasm|asm86|masm>`, default still `tatum`.
-- `masm` reuses `asm86`'s lexer / expression / operand and absolute-section semantics core, but
-  they are **different dialects**: `asm86`'s behaviour (16-bit, `-f bin`, whitelist, diagnostics) does not change.
+- `TATUM_SYNTAX_MASM = 3`, CLI value `masm`; `--syntax <tatum|nasm|asm86|masm>`, default still `tatum`.
+- `masm` reuses `asm86`'s lexer / expression / operand and absolute-section semantics core, but they are **different dialects**: `asm86`'s behaviour (16-bit, `-f bin`, whitelist, diagnostics) does not change.
 - internal flags split into two layers:
-  - `Asm.asm86`: dialect-family flag, true for both `asm86` and `masm`, controlling
-    `;` comments, numeric suffixes, `OFFSET`/`NOT`, bare data symbols as memory, `SEGMENT AT`
-    and other shared semantics;
-  - `Asm.masm`: extended-dialect flag, true only under `--syntax masm`, controlling the new
-    constructs from D3 and the AS282 diagnostic.
-- `--compat asm86|asm86-v2` and `--rom-size/--rom-fill/--rom-checksum` are orthogonal to
-  `masm`: the former is allowed, the latter requires `masm + -f bin`.
-- `masm` **still allows only `-f bin`** in this batch (`CL006`), same as `asm86`; object
-  formats and the linker model of `SEGMENT` without `AT` are left to later batches.
+  - `Asm.asm86`: dialect-family flag, true for both `asm86` and `masm`, controlling `;` comments, numeric suffixes, `OFFSET`/`NOT`, bare data symbols as memory, `SEGMENT AT` and other shared semantics;
+  - `Asm.masm`: extended-dialect flag, true only under `--syntax masm`, controlling the new constructs from D3 and the AS282 diagnostic.
+- `--compat asm86|asm86-v2` and `--rom-size/--rom-fill/--rom-checksum` are orthogonal to `masm`: the former is allowed, the latter requires `masm + -f bin`.
+- `masm` **still allows only `-f bin`** in this batch (`CL006`), same as `asm86`; object formats and the linker model of `SEGMENT` without `AT` are left to later batches.
 
 ### D2 Bit width: 16/32/64 decided by format and processor directives
 
@@ -71,16 +51,13 @@ Switches allowed in the first batch:
 
 - `.8086` / `.186` / `.286`: switch to 16-bit, emitting no bytes;
 - `.386` / `.486` / `.586` / `.686`: switch to 32-bit, emitting no bytes;
-- `bits 16|32|64`: still available as Tatum extensions, with the same rules as the default
-  dialect's `asm_bits()` (the format demand wins, conflicts report the existing diagnostic).
+- `bits 16|32|64`: still available as Tatum extensions, with the same rules as the default dialect's `asm_bits()` (the format demand wins, conflicts report the existing diagnostic).
 
-`asm86`'s "force 16-bit" is unchanged; `masm`'s 16-bit default only affects `-f bin` sources
-that write no processor directive.
+`asm86`'s "force 16-bit" is unchanged; `masm`'s 16-bit default only affects `-f bin` sources that write no processor directive.
 
 ### D3 New constructs in the first batch (whitelist)
 
-On top of the `asm86` whitelist, add the following; every other MASM construct reports `AS282`
-with a source location, never silently:
+On top of the `asm86` whitelist, add the following; every other MASM construct reports `AS282` with a source location, never silently:
 
 | Category | Added | Semantics |
 | --- | --- | --- |
@@ -94,13 +71,11 @@ with a source location, never silently:
 | Position | `$` | offset within the current section; evaluated by the existing `LANG_EXPR_CURRENT` |
 | End | `END [start]` | `start` is accepted and ignored (`-f bin` has no entry-point concept) |
 
-`DUP(init)`, `LENGTH` and `SIZE` need an element width and an outer count recorded per data
-label; extend the `asm86_width` table with a length table, leaving the symbol-table layout intact.
+`DUP(init)`, `LENGTH` and `SIZE` need an element width and an outer count recorded per data label; extend the `asm86_width` table with a length table, leaving the symbol-table layout intact.
 
 ### D4 Not in this batch (reports `AS282`)
 
-- `MACRO/ENDM/LOCAL/REPT/IRP/IRPC/WHILE` and `IF/IFE/IFDEF/IFNDEF/IFB/
-  IFNB/IFIDN/IFIDNI/ELSE/ELSEIF/ENDIF`;
+- `MACRO/ENDM/LOCAL/REPT/IRP/IRPC/WHILE` and `IF/IFE/IFDEF/IFNDEF/IFB/ IFNB/IFIDN/IFIDNI/ELSE/ELSEIF/ENDIF`;
 - `INCLUDE`/`INCLUDELIB`;
 - `.MODEL` and the `.CODE/.DATA/.DATA?/.STACK/.CONST/.FARDATA` simplified segments;
 - `STRUCT/STRUC/UNION/RECORD/TYPEDEF/MASK/WIDTH`;
@@ -108,19 +83,13 @@ label; extend the `asm86_width` table with a length table, leaving the symbol-ta
 - `SEGMENT` linker attributes without `AT`, `GROUP`/`DGROUP`;
 - floating-point literals, nested `DUP`, `SEG` on non-absolute symbols.
 
-These constructs report `AS282 unsupported MASM construct '<construct>' in the implemented subset`
-whenever they appear in `masm` source, instead of falling back to the generic `AS121`/`PA006`.
-`asm86`'s diagnostics stay as they are (not unified in this batch).
+These constructs report `AS282 unsupported MASM construct '<construct>' in the implemented subset` whenever they appear in `masm` source, instead of falling back to the generic `AS121`/`PA006`. `asm86`'s diagnostics stay as they are (not unified in this batch).
 
 ### D5 Diagnostics and contract
 
-- New `AS282` (error): a statement or modifier outside the MASM subset; regenerate
-  `src/diag_codes_table.h`, `docs/diagnostics.md` and the diagnostic-coverage gate.
-- The `--syntax` values and the `--compat` / `--rom-*` combinations are part of the public CLI
-  contract (INV-07): update usage, the help golden, `syntax-v0.1.md`,
-  `keywords.md` and `guide-user-manual.md`.
-- Default dialect and `--syntax nasm` bytes, symbol values and diagnostics do not change;
-  `asm86` only gains case-insensitive lookup (identical source produces identical output).
+- New `AS282` (error): a statement or modifier outside the MASM subset; regenerate `src/diag_codes_table.h`, `docs/diagnostics.md` and the diagnostic-coverage gate.
+- The `--syntax` values and the `--compat` / `--rom-*` combinations are part of the public CLI contract (INV-07): update usage, the help golden, `syntax-v0.1.md`, `keywords.md` and `guide-user-manual.md`.
+- Default dialect and `--syntax nasm` bytes, symbol values and diagnostics do not change; `asm86` only gains case-insensitive lookup (identical source produces identical output).
 
 ## 3. Rejected options and why
 
@@ -136,19 +105,15 @@ whenever they appear in `masm` source, instead of falling back to the generic `A
 
 **Positive**
 
-- `--syntax masm` goes from nonexistent to a usable separate dialect covering the everyday
-  16/32/64-bit MASM syntax skeleton; `asm86`'s byte-for-byte acceptance is unaffected.
+- `--syntax masm` goes from nonexistent to a usable separate dialect covering the everyday 16/32/64-bit MASM syntax skeleton; `asm86`'s byte-for-byte acceptance is unaffected.
 - Case insensitivity fulfils ADR-0162 D1's promise, removing the spec/implementation drift.
 - The new constructs live in `a->masm` branches of `asm86_stmt`, so default/nasm paths do not change.
 
 **Negative / risks**
 
-- `masm` is still not full MASM: macros, conditional assembly, `.MODEL` and the linker model are
-  missing and must be labelled "first batch".
-- `SEG/TYPE/LENGTH/SIZE` semantics are narrowed by this ADR (`SEG` only for absolute sections),
-  differing from full MASM, and must be spelled out in `syntax-v0.1.md`.
-- Case insensitivity changes `asm86`'s duplicate-definition decisions; symbols differing only in
-  case move from "two symbols" to `SY001`, an intended behaviour fix.
+- `masm` is still not full MASM: macros, conditional assembly, `.MODEL` and the linker model are missing and must be labelled "first batch".
+- `SEG/TYPE/LENGTH/SIZE` semantics are narrowed by this ADR (`SEG` only for absolute sections), differing from full MASM, and must be spelled out in `syntax-v0.1.md`.
+- Case insensitivity changes `asm86`'s duplicate-definition decisions; symbols differing only in case move from "two symbols" to `SY001`, an intended behaviour fix.
 - A new diagnostic code and help text need golden updates and the diagnostic-coverage gate.
 
 ## 5. Review triggers
@@ -161,8 +126,6 @@ whenever they appear in `masm` source, instead of falling back to the generic `A
 ## 6. Grounds
 
 - The user's 2026-12-10 choice: separate extended dialect, basic compatibility batch, 16/32/64-bit.
-- ADR-0162 §D1/D2 (asm86 lexer and whitelist), ADR-0163 (`--compat` orthogonality),
-  ADR-0074 (the `--syntax` shape).
-- `docs/comparison/masm-matching-model-2026-11.md` (evidence on MASM's size gates and
-  operator behaviour).
+- ADR-0162 §D1/D2 (asm86 lexer and whitelist), ADR-0163 (`--compat` orthogonality), ADR-0074 (the `--syntax` shape).
+- `docs/comparison/masm-matching-model-2026-11.md` (evidence on MASM's size gates and operator behaviour).
 - AGENTS.md §5 L2 and INV-01/INV-07.

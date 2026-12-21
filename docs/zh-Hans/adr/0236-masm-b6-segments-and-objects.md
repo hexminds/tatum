@@ -12,21 +12,16 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-15 用户批准）
 - **日期**：2026-12-15
-- **范围**：`--syntax masm` 段模型（`.MODEL`、`GROUP`、`.STARTUP`、`.EXIT`、`.DOSSEG`、`.RADIX`）、
-  符号声明（`PUBLIC`、`EXTERN`/`EXTRN`、`EXTERNDEF`、`END [entry]`）以及目标文件输出
-  （`-f omf`、`-f win32`、`-f win64`）与 `tatum-link` 联调。
+- **范围**：`--syntax masm` 段模型（`.MODEL`、`GROUP`、`.STARTUP`、`.EXIT`、`.DOSSEG`、`.RADIX`）、符号声明（`PUBLIC`、`EXTERN`/`EXTRN`、`EXTERNDEF`、`END [entry]`）以及目标文件输出（`-f omf`、`-f win32`、`-f win64`）与 `tatum-link` 联调。
 - **前序**：ADR-0217、ADR-0218、ADR-0223、ADR-0224、ADR-0225、ADR-0231（D2/D6）。
 
 ## 1. 背景
 
-`ADR-0231` D2/D6 将 B6 留待独立 L3 ADR 决策（B1–B5 仅覆盖 `-f bin` 与 `.MODEL tiny|small`）。
-真实 MASM 6.11 与 ML64 源码需要：
+`ADR-0231` D2/D6 将 B6 留待独立 L3 ADR 决策（B1–B5 仅覆盖 `-f bin` 与 `.MODEL tiny|small`）。真实 MASM 6.11 与 ML64 源码需要：
 1. 完整 `.MODEL` 变体（`compact`、`medium`、`large`、`huge`、`flat`）与 `GROUP`/`DGROUP`。
 2. 程序启动与基数伪指令（`.STARTUP`、`.EXIT`、`.DOSSEG`、`.RADIX`）。
-3. 目标文件输出（`-f omf` 16/32 位、`-f win32`、`-f win64`），将 `PUBLIC`/`EXTERN`/`EXTERNDEF`
-   接入目标文件符号表，并支持 `END [entry]` 与 `tatum-link` 链接。
-4. 64 位目标模式（`-f win64`，ML64 语义）下，简化段（`.code`/`.data`/`.data?`/`.const`）
-   无需 `.MODEL` 即可直接使用。
+3. 目标文件输出（`-f omf` 16/32 位、`-f win32`、`-f win64`），将 `PUBLIC`/`EXTERN`/`EXTERNDEF`接入目标文件符号表，并支持 `END [entry]` 与 `tatum-link` 链接。
+4. 64 位目标模式（`-f win64`，ML64 语义）下，简化段（`.code`/`.data`/`.data?`/`.const`）无需 `.MODEL` 即可直接使用。
 
 ## 2. 决策
 

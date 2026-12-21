@@ -1,19 +1,17 @@
 ---
 title: Glossary
 doc_id: GLOSSARY
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-21
 category: overview
 source_of_truth: true
 ---
 
 # Glossary
 
-> The **single source of truth for term definitions**. The same concept must use the
-> same word in docs, code and commit messages; only one synonym is kept and the rest
-> are listed as "prohibited". Register a new term before using it.
+> The **single source of truth for term definitions**. The same concept must use the same word in docs, code and commit messages; only one synonym is kept and the rest are listed as "prohibited". Register a new term before using it.
 
 ## 1. Instructions and encoding
 
@@ -65,9 +63,7 @@ source_of_truth: true
 
 ## 5. Collaboration and process
 
-This chapter gives only the term index and prohibited-word constraints; the full rules,
-checklists and state machines are maintained solely in the referenced process docs; the
-glossary does not keep a second copy.
+This chapter gives only the term index and prohibited-word constraints; the full rules, checklists and state machines are maintained solely in the referenced process docs; the glossary does not keep a second copy.
 
 | Term | Definition | Prohibited |
 | --- | --- | --- |
@@ -91,8 +87,7 @@ glossary does not keep a second copy.
 
 ## 6. Charter and scope
 
-These terms carry project-specific operational meaning and are used across the docs; the
-detailed background and rationale live in [`charter.md`](./charter.md).
+These terms carry project-specific operational meaning and are used across the docs; the detailed background and rationale live in [`charter.md`](./charter.md).
 
 | Term | Definition | Prohibited |
 | --- | --- | --- |

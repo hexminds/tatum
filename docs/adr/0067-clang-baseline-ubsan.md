@@ -1,10 +1,10 @@
 ---
 title: Adopt a clang-cl validation baseline and land UBSan in trap mode
 adr_id: ADR-0067
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -34,9 +34,7 @@ So this round is not "install a compiler and start running", but **first prove t
    - switching to `/MD` still misses `QueryVirtualMemoryInformation` and `CommandLineToArgvW`, and after adding `shell32.lib`/`kernel32.lib` it misses `__coe_win::ContinueOnError`;
    - that library's build path is `D:\a\_work\1\s\src\vctools\asan\…`, i.e. **built on the Microsoft side**, depending on MSVC-private `__coe_win` support symbols that **are not shipped with the LLVM package** (checking each `lib/clang/23/lib/windows/*.lib` finds none); MSVC's own `lib/x64` has only `clang_rt.asan*` and `clang_rt.fuzzer*`, **no ubsan**.
 6. **Trap mode holds**: `-fsanitize=undefined -fsanitize-trap=undefined` links no runtime and coexists with the static CRT; a probe (`int x = INT_MAX; x = x + 1;`) hits an illegal instruction when run (SIGILL, exit code 132), which disassembles to `ud1` (`67 0F B9 00`). `ud1` counts in the Tatum binary: **803 in the instrumented tree / 0 in the regular tree** — instrumentation genuinely takes effect. That tree passes the full CTest suite **262/262**, with **zero triggers**.
-7. **libFuzzer's runtime does exist**: the clang package ships `clang_rt.fuzzer{,_interceptors,
-   _no_main}-x86_64.lib`, and MSVC's `lib/x64` ships `clang_rt.fuzzer_{MT,MD}{,d}-x86_64.lib`.
-   "There is no libFuzzer on Windows" is wrong — what is missing is an **in-process harness**, not the library.
+7. **libFuzzer's runtime does exist**: the clang package ships `clang_rt.fuzzer{,_interceptors, _no_main}-x86_64.lib`, and MSVC's `lib/x64` ships `clang_rt.fuzzer_{MT,MD}{,d}-x86_64.lib`. "There is no libFuzzer on Windows" is wrong — what is missing is an **in-process harness**, not the library.
 
 ## 3. Decision
 

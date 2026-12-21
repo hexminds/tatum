@@ -1,33 +1,21 @@
 ---
 title: Tatum User Manual
 doc_id: GUIDE-USER
-version: 0.50
+version: 0.51
 status: Draft
 owner: funnyddq
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-21
 category: guide
 source_of_truth: false
 ---
 
 # Tatum User Manual
 
-> **Nature**: a user-facing collection of features and examples, not a
-> specification. The authority for syntax details is [`syntax-v0.1.md`](./syntax-v0.1.md),
-> for macro semantics [`macro-system.md`](./macro-system.md), and for preproc
-> frontend keywords [`keywords.md`](./keywords.md). If this manual conflicts with
-> them, the specification wins and the conflict should be reported rather than
-> quietly reconciled.
+> **Nature**: a user-facing collection of features and examples, not a specification. The authority for syntax details is [`syntax-v0.1.md`](./syntax-v0.1.md), for macro semantics [`macro-system.md`](./macro-system.md), and for preproc frontend keywords [`keywords.md`](./keywords.md). If this manual conflicts with them, the specification wins and the conflict should be reported rather than quietly reconciled.
 >
-> **Example convention**: every example in this manual can be reproduced as-is
-> with this repository's toolchain. "Output" in a code block always means the
-> bytes under `-f bin` (hexadecimal, uppercase, space-separated), unless
-> `-f elf64` / `-f win64` / `-f macho64` / `-f elf32` / `-f win32` / `-f macho32` /
-> `-f omf` or `--emit-asm` is explicitly written. All examples were run in bulk
-> by `tools/um/um_check.py` (a development-time script, not in CTest), and the
-> output bytes and diagnostics match the text.
+> **Example convention**: every example in this manual can be reproduced as-is with this repository's toolchain. "Output" in a code block always means the bytes under `-f bin` (hexadecimal, uppercase, space-separated), unless `-f elf64` / `-f win64` / `-f macho64` / `-f elf32` / `-f win32` / `-f macho32` / `-f omf` or `--emit-asm` is explicitly written. All examples were run in bulk by `tools/um/um_check.py` (a development-time script, not in CTest), and the output bytes and diagnostics match the text.
 >
-> **Version correspondence**: Tatum 0.1.0, `insns.dat` 3094 lines (including
-> comments) / 2465 forms / 1205 mnemonics (2026-11-27).
+> **Version correspondence**: Tatum 0.1.0, `insns.dat` 3094 lines (including comments) / 2465 forms / 1205 mnemonics (2026-11-27).
 
 ## How to read this book
 
@@ -46,8 +34,7 @@ source_of_truth: false
 
 ## 1.1 What Tatum is
 
-Tatum is a single-binary assembly tool with **three frontend choices and two
-pipelines**:
+Tatum is a single-binary assembly tool with **three frontend choices and two pipelines**:
 
 | Frontend | Option | Input language | Purpose |
 | --- | --- | --- | --- |
@@ -55,13 +42,7 @@ pipelines**:
 | asm | `-a`/`--frontend=asm` | Either: expand `%` macros first, then assemble | One command to run both stages, everyday use |
 | preproc | `-E` / `--frontend=preproc` | NASM-style preprocessor based on `%` | Expansion text only, or general-purpose preprocessing |
 
-`asm` is just "preproc then lang" chained together and introduces no third
-syntax. The default frontend is `lang` (assemble already-expanded input);
-`-E` yields expansion text only, and `-a`/`--frontend=asm` names the
-preproc-then-lang pipeline explicitly.
-The two syntaxes are **semantically independent**: preproc does not understand
-`#const`, and lang does not understand `%define`. Choosing the wrong frontend
-typically copies the source verbatim into the output file.
+`asm` is just "preproc then lang" chained together and introduces no third syntax. The default frontend is `lang` (assemble already-expanded input); `-E` yields expansion text only, and `-a`/`--frontend=asm` names the preproc-then-lang pipeline explicitly. The two syntaxes are **semantically independent**: preproc does not understand `#const`, and lang does not understand `%define`. Choosing the wrong frontend typically copies the source verbatim into the output file.
 
 ```bash
 tatum boot.asm                     # default: assemble, output boot.bin (derived from input name without -o)

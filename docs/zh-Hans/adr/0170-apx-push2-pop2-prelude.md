@@ -10,34 +10,20 @@ source_of_truth: false
 
 # ADR-0170 APX PUSH2/POP2 族前置方案与首批 EVEX map4 补码
 
-- **状态**：Accepted（2026-12-02T00:27:19+08:00
-  用户经选项卡片选定「APX push2 前置方案」，2026-12-02T00:51:35+08:00 确认「按方案开工」；
-  2026-12-02T01:04:33+08:00 首批 TC-230 实施完成，
-  全量验证通过；本 ADR 定范围与批次，首批只做 EVEX map4 四条）
+- **状态**：Accepted（2026-12-02T00:27:19+08:00用户经选项卡片选定「APX push2 前置方案」，2026-12-02T00:51:35+08:00 确认「按方案开工」；2026-12-02T01:04:33+08:00 首批 TC-230 实施完成，全量验证通过；本 ADR 定范围与批次，首批只做 EVEX map4 四条）
 - **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/cpus.dat`、`tools/insns.dat`、
-  `tools/xref_access.dat`、`tools/regs.dat`、两张生成表、`tools/gen_insn_tables.py`、
-  `src/lang_asm.c`、`src/lang_disasm.c`、`tests/`、`docs/`
-- **相关**：ADR-0115（审计 D5：候选不等于缺陷）、ADR-0054（取证层级）、
-  ADR-0003（生成物）、ADR-0065（xref）、ADR-0133（EVEX map5/6）、
-  ADR-0153（新编码 kind）、ADR-0143（NASM 显式前缀）
+- **影响范围（确认后）**：`tools/cpus.dat`、`tools/insns.dat`、`tools/xref_access.dat`、`tools/regs.dat`、两张生成表、`tools/gen_insn_tables.py`、`src/lang_asm.c`、`src/lang_disasm.c`、`tests/`、`docs/`
+- **相关**：ADR-0115（审计 D5：候选不等于缺陷）、ADR-0054（取证层级）、ADR-0003（生成物）、ADR-0065（xref）、ADR-0133（EVEX map5/6）、ADR-0153（新编码 kind）、ADR-0143（NASM 显式前缀）
 
 ## 1. 背景与问题
 
-覆盖审计剩余 20 条候选中，6 条是 APX 栈操作：
-`push2` / `pop2` /`push2p` / `pop2p` / `pushp` / `popp`。
-它们是唯一尚未实现的真实指令族；其余 14 条是 NASM 缺省宽度推断或已判读的怪例/有意偏离（另批处理或登记）。
+覆盖审计剩余 20 条候选中，6 条是 APX 栈操作：`push2` / `pop2` /`push2p` / `pop2p` / `pushp` / `popp`。它们是唯一尚未实现的真实指令族；其余 14 条是 NASM 缺省宽度推断或已判读的怪例/有意偏离（另批处理或登记）。
 
-2026-12-01 的取证已判定：这 6 条不是「纯数据行」
-补码——它们跨两套编码（EVEX map4 与 REX2），并依赖 APX 的 EGPR R16–R31。
-用户当时选择先做未来 ISA 三条；本轮重新选中 APX 族，但要求先出前置方案，
-故本 ADR 先定边界与批次，首批只做风险最低的 EVEX map4 四条。
+2026-12-01 的取证已判定：这 6 条不是「纯数据行」补码——它们跨两套编码（EVEX map4 与 REX2），并依赖 APX 的 EGPR R16–R31。用户当时选择先做未来 ISA 三条；本轮重新选中 APX 族，但要求先出前置方案，故本 ADR 先定边界与批次，首批只做风险最低的 EVEX map4 四条。
 
 ## 2. 上游依据与实测字节
 
-判据：NASM 3.02 `-f bin`（`bits 64`）逐字节实测；
-取证层级按 ADR-0054，无硬件实测，字节契约以 NASM 为准。
-探针落在 `temp/probe_apx*.py`，原始产物在 `temp/probe-apx/`。
+判据：NASM 3.02 `-f bin`（`bits 64`）逐字节实测；取证层级按 ADR-0054，无硬件实测，字节契约以 NASM 为准。探针落在 `temp/probe_apx*.py`，原始产物在 `temp/probe-apx/`。
 
 | 源码 | NASM 3.02 字节 | 编码归属 |
 | --- | --- | --- |
@@ -50,30 +36,16 @@ source_of_truth: false
 
 交叉验证（只变一个操作数）：
 
-- `push2 rbx, rax` = `62 f4 64 18 ff f0`：P1 从 `7c` 变 `64`，
-  说明**首操作数在 vvvv**（NDD），第二操作数在 ModRM.rm；
-  `push2 rax, rbx` 的 P1=`7c`（vvvv 保留值 `1111` → rax），ModRM=`f3`（`/6`，rm=rbx）。
+- `push2 rbx, rax` = `62 f4 64 18 ff f0`：P1 从 `7c` 变 `64`，说明**首操作数在 vvvv**（NDD），第二操作数在 ModRM.rm；`push2 rax, rbx` 的 P1=`7c`（vvvv 保留值 `1111` → rax），ModRM=`f3`（`/6`，rm=rbx）。
 - `pop2 rbx, rax` = `62 f4 64 18 8f c0`：同构，`/0` 固定组。
-- `push2p` / `pop2p` 相对 `push2` / `pop2`
-  只把 P1 的 W 位从 0 置 1（`7c` → `fc`），
-  map 仍是 4——**本族不需要 map12**，更正此前「map4/map12」的粗口径。
-- `{evex} push2` 字节与默认一致；
-  `{rex2} push2` 被 NASM 拒绝。`{rex2} pushp` 字节与默认一致；
-  `{evex} pushp` 被拒绝。显式前缀是可选装饰，不纳入首批。
-- EGPR 例子：`push2 r16, r17` = `62 fc 7c 10 ff f1`、
-  `pushp r16` = `d5 18 50`、`popp r31` = `d5 19 5f`。
-  现有 EVEX 前缀生成器已经能写 P0 高位与 P2.V' 的 bit4，
-  **缺的是 regs.dat 里的 r16–r31 名字与门控**，不是 EVEX 字段本身。
-- tatum 现状：六条均报 `AS121`；`r16`/`r17`/`r31`（含 `r16d`/`r16w`）
-  词法层不收；`cpus.dat` 无 `apx` 键；生成器 `MAP` 与 `ENC_EVEX_RE` 无 `M4`；
-  反汇编 `parse_evex()` 明确拒绝 `mm == 4`。
+- `push2p` / `pop2p` 相对 `push2` / `pop2`只把 P1 的 W 位从 0 置 1（`7c` → `fc`），map 仍是 4——**本族不需要 map12**，更正此前「map4/map12」的粗口径。
+- `{evex} push2` 字节与默认一致；`{rex2} push2` 被 NASM 拒绝。`{rex2} pushp` 字节与默认一致；`{evex} pushp` 被拒绝。显式前缀是可选装饰，不纳入首批。
+- EGPR 例子：`push2 r16, r17` = `62 fc 7c 10 ff f1`、`pushp r16` = `d5 18 50`、`popp r31` = `d5 19 5f`。现有 EVEX 前缀生成器已经能写 P0 高位与 P2.V' 的 bit4，**缺的是 regs.dat 里的 r16–r31 名字与门控**，不是 EVEX 字段本身。
+- tatum 现状：六条均报 `AS121`；`r16`/`r17`/`r31`（含 `r16d`/`r16w`）词法层不收；`cpus.dat` 无 `apx` 键；生成器 `MAP` 与 `ENC_EVEX_RE` 无 `M4`；反汇编 `parse_evex()` 明确拒绝 `mm == 4`。
 
 ## 3. 设计决策
 
-**D1 — 分三批，首批只做 EVEX map4 四条。** TC-230 补 `push2`
-/ `pop2` / `push2p` / `pop2p` 的传统 64 位 GPR（R0–R15）
-形式；`pushp` / `popp` 的 REX2 路径与 EGPR R16–R31 各另开 ADR/TC。
-首批消化审计候选 4 条（20→16），不改 `pushp`/`popp` 的 `AS121`。
+**D1 — 分三批，首批只做 EVEX map4 四条。** TC-230 补 `push2` / `pop2` / `push2p` / `pop2p` 的传统 64 位 GPR（R0–R15）形式；`pushp` / `popp` 的 REX2 路径与 EGPR R16–R31 各另开 ADR/TC。首批消化审计候选 4 条（20→16），不改 `pushp`/`popp` 的 `AS121`。
 
 **D2 — 首批四行数据，角色是 NDD + 固定组。** 追加到 `tools/insns.dat`：
 

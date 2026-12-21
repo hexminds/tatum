@@ -11,15 +11,11 @@ source_of_truth: true
 
 # 社区
 
-> 本文是 Tatum 社区平台、规则与参与方式的唯一事实源。
-> 根目录 [`COMMUNITY.md`](../COMMUNITY.md) 只是入口摘要；
-> 两者冲突时以本文为准。
+> 本文是 Tatum 社区平台、规则与参与方式的唯一事实源。根目录 [`COMMUNITY.md`](../COMMUNITY.md) 只是入口摘要；两者冲突时以本文为准。
 
 ## 1. 定位
 
-Tatum 是 **HexMinds Corporation 开发与维护的专有软件**，
-不是开源项目。源码采用 [`LICENSE`](../LICENSE) 的专有许可；
-社区可以阅读、讨论和报告问题，但**当前不接收外部代码贡献**。
+Tatum 是 **HexMinds Corporation 开发与维护的专有软件**，不是开源项目。源码采用 [`LICENSE`](../LICENSE) 的专有许可；社区可以阅读、讨论和报告问题，但**当前不接收外部代码贡献**。
 
 当前只运营 GitHub 一个官方平台：
 
@@ -30,9 +26,7 @@ Tatum 是 **HexMinds Corporation 开发与维护的专有软件**，
 | 仓库所有者（GitHub 资料页） | 私密报告安全漏洞（私有库不提供 Private vulnerability reporting） | 官方 |
 | 微信群 / Discord / QQ / Telegram | — | **暂不建立** |
 
-没有官方微信群、Discord、QQ 群或 Telegram 群。
-任何自称官方但不在本页列出的群组都不代表 Tatum；
-发现冒用请通过 GitHub 联系仓库所有者。
+没有官方微信群、Discord、QQ 群或 Telegram 群。任何自称官方但不在本页列出的群组都不代表 Tatum；发现冒用请通过 GitHub 联系仓库所有者。
 
 ## 2. 去哪里说什么
 
@@ -47,10 +41,7 @@ Tatum 是 **HexMinds Corporation 开发与维护的专有软件**，
 | 报告安全漏洞 | 仓库所有者 GitHub 资料页的私密联系方式 | 公开 Issue / Discussions |
 | 举报骚扰或歧视 | 见 [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) | 安全漏洞通道 |
 
-Issues 只提供「Bug 报告」与「文档问题」两个模板；
-空白 Issue 已关闭。Bug 报告至少给：版本/提交、平台、命令、
-最小输入、期望、实际、退出码、stdout/stderr、是否稳定复现。
-没有最小输入与期望输出，维护者无法判断是缺陷、用法问题还是环境问题。
+Issues 只提供「Bug 报告」与「文档问题」两个模板；空白 Issue 已关闭。Bug 报告至少给：版本/提交、平台、命令、最小输入、期望、实际、退出码、stdout/stderr、是否稳定复现。没有最小输入与期望输出，维护者无法判断是缺陷、用法问题还是环境问题。
 
 ## 3. Discussions 分类
 
@@ -65,9 +56,7 @@ Issues 只提供「Bug 报告」与「文档问题」两个模板；
 | Show and Tell | Discussion | 用户作品与实验展示 |
 | Polls | Poll | 社区投票；结果只是输入，不代替决策 |
 
-公告由维护者发布；Q&A 的问题如果最终确认是缺陷，应转到 Issue 跟踪。
-分类由仓库维护者在 GitHub Settings → Features → Discussions 中启用；
-本页只规定用途，不代替平台设置。
+公告由维护者发布；Q&A 的问题如果最终确认是缺陷，应转到 Issue 跟踪。分类由仓库维护者在 GitHub Settings → Features → Discussions 中启用；本页只规定用途，不代替平台设置。
 
 ## 4. 讨论如何变成决策
 

@@ -10,29 +10,19 @@ source_of_truth: false
 
 # Intel XED 作为交叉验证来源
 
-> **本文件是对比与取证参考，不是行为事实的权威来源。
-> ** 与 [`../design-insn-tables.md`](../design-insn-tables.md)、
-> [`../syntax-v0.1.md`](../syntax-v0.1.md) 冲突时以那几份为准；
-> 落地决策另立 ADR（ADR-0008）。
+> **本文件是对比与取证参考，不是行为事实的权威来源。** 与 [`../design-insn-tables.md`](../design-insn-tables.md)、[`../syntax-v0.1.md`](../syntax-v0.1.md) 冲突时以那几份为准；落地决策另立 ADR（ADR-0008）。
 >
-> **判据不变**：三判据（NASM 语法矩阵、宏矩阵、语料）仍是与 NASM 3.02 逐字节相同。
-> XED **不进判据**，只作第三种旁证——当 NASM 的行为可疑、
-> 或需要判断「这是 NASM 的怪癖还是 x86 的结构约束」时，用它裁决语义。
+> **判据不变**：三判据（NASM 语法矩阵、宏矩阵、语料）仍是与 NASM 3.02 逐字节相同。XED **不进判据**，只作第三种旁证——当 NASM 的行为可疑、或需要判断「这是 NASM 的怪癖还是 x86 的结构约束」时，用它裁决语义。
 
 ## 0. 结论
 
 XED 对本项目的价值集中在三处，**都不涉及抄数据或改架构**：
 
-1. **字段重解释的规则化表述**：APX 把 EVEX 的 b/aaa 位重新定义成 ND/NF，
-   XED 用命名规则（`EVAPX()`、`APX_EVEX_BYTE3_ENC()`）+ 显式
-   `error` 分支写清「旧语义 → 新语义 → 清理动作 → 拒绝条件」，可直接当核对清单。
-2. **编码决策的边角规则**：ModRM/SIB 的补位移、必 SIB、
-   r16–r31 的 REXB/REXB4 落点，XED 写成「匹配条件 → 动作」表，适合反查用例覆盖。
-3. **失败时的全属性对照**：XED 测试在往返不一致时打印 EASZ/EOSZ/MAP/
-   DISP_WIDTH/POS_* 等内部字段，可直接借来改造本项目的审计诊断。
+1. **字段重解释的规则化表述**：APX 把 EVEX 的 b/aaa 位重新定义成 ND/NF，XED 用命名规则（`EVAPX()`、`APX_EVEX_BYTE3_ENC()`）+ 显式`error` 分支写清「旧语义 → 新语义 → 清理动作 → 拒绝条件」，可直接当核对清单。
+2. **编码决策的边角规则**：ModRM/SIB 的补位移、必 SIB、r16–r31 的 REXB/REXB4 落点，XED 写成「匹配条件 → 动作」表，适合反查用例覆盖。
+3. **失败时的全属性对照**：XED 测试在往返不一致时打印 EASZ/EOSZ/MAP/ DISP_WIDTH/POS_* 等内部字段，可直接借来改造本项目的审计诊断。
 
-不可借：数据分片、uISA 中间层、
-ICLASS/IFORM/DISASM 三层命名（理由见 §4.3）。
+不可借：数据分片、uISA 中间层、ICLASS/IFORM/DISASM 三层命名（理由见 §4.3）。
 
 ## 1. 来源、版本与只读约定
 
@@ -44,8 +34,7 @@ ICLASS/IFORM/DISASM 三层命名（理由见 §4.3）。
 | 许可 | Apache-2.0（本项目为专有许可，见 §4.3 红线） |
 | 上游 | <https://github.com/intelxed/xed> |
 
-文中行号即该检出中的行号。上游会漂移，
-§5 给了按内容 grep 的检索式，复查时以检索式为准。
+文中行号即该检出中的行号。上游会漂移，§5 给了按内容 grep 的检索式，复查时以检索式为准。
 
 ## 2. 能提供什么、不能提供什么
 
@@ -75,9 +64,7 @@ ICLASS/IFORM/DISASM 三层命名（理由见 §4.3）。
 
 ### 3.2 发现 A：map4 未禁掩码装饰符（真缺陷）
 
-APX 的 `aaa` 低两位必须为 0，bit2 才是 NF；
-因此 `{k1}`–`{k7}` 在 APX 指令上不成立。
-XED 在 `EVAPX()` 里把这条写成硬拒绝（`MASK=0` / `MASK=4`，其余 `error`）。
+APX 的 `aaa` 低两位必须为 0，bit2 才是 NF；因此 `{k1}`–`{k7}` 在 APX 指令上不成立。XED 在 `EVAPX()` 里把这条写成硬拒绝（`MASK=0` / `MASK=4`，其余 `error`）。
 
 本项目四条 map4 行没有 `NM`，于是：
 

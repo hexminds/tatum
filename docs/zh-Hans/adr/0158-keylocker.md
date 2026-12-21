@@ -17,8 +17,7 @@ source_of_truth: false
 
 ## 1. 背景与问题
 
-`docs/comparison/nasm-insn-coverage-audit-2026-11.md`
-的候选缺口里有 11 条 Key Locker 助记符，NASM 3.02 全部接受、tatum 全部报 `AS121`：
+`docs/comparison/nasm-insn-coverage-audit-2026-11.md`的候选缺口里有 11 条 Key Locker 助记符，NASM 3.02 全部接受、tatum 全部报 `AS121`：
 
 ```
 encodekey128 encodekey256 loadiwkey

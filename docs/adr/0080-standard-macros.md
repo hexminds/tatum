@@ -1,10 +1,10 @@
 ---
 title: "Standard macros (`__?…?__` builtin macro family, `struc NAME, base`, `alignb`, `sectalign`)"
 adr_id: ADR-0080
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -23,8 +23,7 @@ The description when the card was filed (`docs/comparison/nasm-macro-gap-2026-11
 
 ## 2. Measured facts (nasm 3.02)
 
-All commands were run under `temp/tc115/`; `nasm -v` = `NASM version 3.02 compiled on
-Jun 28 2026`.
+All commands were run under `temp/tc115/`; `nasm -v` = `NASM version 3.02 compiled on Jun 28 2026`.
 
 ### 2.1 Values, types and "whether it can go straight into `db`"
 

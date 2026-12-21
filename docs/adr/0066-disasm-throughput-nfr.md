@@ -1,10 +1,10 @@
 ---
 title: "The disassembly-throughput criterion (NFR-08) and the rework of output-text generation"
 adr_id: ADR-0066
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -50,9 +50,7 @@ The target is "≥1.4×" rather than "halved": with `out` halved, total cycles d
 - **One `fwrite` per whole line**: the three `fprintf` calls become one write, removing format-string parsing;
 - **The `; rip-rel` suffix and the newline** go into the buffer too.
 
-The buffer upper bound is computed from the worst case: address 16 + 2 + byte column 15×3 + 2 + text 192 + suffix 12
-< 272, so a 320-byte stack buffer is used. Text is **bounded-copied** against `ins->text`'s 192 limit,
-without relying on `strlen` (preventing a silent overrun if `text` ever stops being NUL-terminated).
+The buffer upper bound is computed from the worst case: address 16 + 2 + byte column 15×3 + 2 + text 192 + suffix 12 < 272, so a 320-byte stack buffer is used. Text is **bounded-copied** against `ins->text`'s 192 limit, without relying on `strlen` (preventing a silent overrun if `text` ever stops being NUL-terminated).
 
 **Landing corrected one assumption in D3 (version 0.2)**: it originally said "worst case 15 bytes", treating "an x86 instruction is ≤15 bytes" as a **row-length** upper bound. Measurement disproved it — a `db` degradation row merges the whole input into one line when prefixes are dense (`prefix-dense` 16 MiB becomes a single line), and a fixed-size buffer walked off the stack (`0xC0000409`, caught by `/GS`). Changing to **flushing the byte-column tail in chunks** left the byte sequence unchanged (§8.8 gives a hash comparison of a 50 MB single line). **Lesson: the upper bound of `len` can only come from `lang_disasm_one()`'s return contract, not from "an instruction is at most 15 bytes"**.
 

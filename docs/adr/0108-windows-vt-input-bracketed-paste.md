@@ -1,10 +1,10 @@
 ---
 title: Switching Windows raw input to a VT byte stream to support bracketed paste
 adr_id: ADR-0108
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -25,9 +25,7 @@ This is not a matcher bug: `ESC_TABLE` already has `[200~` / `[201~`, and the PO
 
 ## 2. Evidence (investigation, no code changed)
 
-1. `src/lineedit.c`: `le_term_init()` only changes `LINE_INPUT | ECHO_INPUT |
-   PROCESSED_INPUT`, without `ENABLE_VIRTUAL_TERMINAL_INPUT`;
-   `le_read_key()`'s Windows branch reads only `INPUT_RECORD` and tries `esc_feed()` only for `ch == 0x1B`.
+1. `src/lineedit.c`: `le_term_init()` only changes `LINE_INPUT | ECHO_INPUT | PROCESSED_INPUT`, without `ENABLE_VIRTUAL_TERMINAL_INPUT`; `le_read_key()`'s Windows branch reads only `INPUT_RECORD` and tries `esc_feed()` only for `ch == 0x1B`.
 2. Microsoft Learn "High-Level console modes" and "SetConsoleMode": `ENABLE_VIRTUAL_TERMINAL_INPUT` (`0x0200`) makes the virtual-terminal engine convert user input into console VT sequences, which applications can obtain via `ReadFile` / `ReadConsole`.
 3. microsoft/terminal PR #15155 (2023-04-26): ConHost adds bracketed paste, but "only applies when VT input mode is enabled", and explicitly filters ESC characters to prevent bypassing the brackets—i.e., the native input-record path cannot get `ESC[200~`.
 4. zellij PR #5335 provides a similar measurement: on the native `INPUT_RECORD` / crossterm `ReadConsoleInput` path, bracketed-paste sequences are invisible and multi-line pastes execute line by line; after switching to the VT byte path, applications such as WSL bash and vim correctly receive multi-line pastes.

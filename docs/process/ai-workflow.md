@@ -1,29 +1,22 @@
 ---
 title: AI Collaboration Workflow
 doc_id: PROCESS-AI-WORKFLOW
-version: 0.15
+version: 0.16
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
 # AI Collaboration Workflow
 
-> **Relation to [`AGENTS.md`](../../AGENTS.md)**: [`AGENTS.md`](../../AGENTS.md) is the contract
-> summary (priorities, permissions, levels, red lines); this file is the **operational expansion** of
-> the process: task lifecycle, context loading, and wrap-up actions. [`AGENTS.md`](../../AGENTS.md)
-> wins on conflict; this file adds no constraints. The verification matrix is in
-> [`../testing.md`](../testing.md) §1.1 and the completion criteria in
-> [`definition-of-done.md`](definition-of-done.md). [`AGENTS.md`](../../AGENTS.md) §2 points here.
+> **Relation to [`AGENTS.md`](../../AGENTS.md)**: [`AGENTS.md`](../../AGENTS.md) is the contract summary (priorities, permissions, levels, red lines); this file is the **operational expansion** of the process: task lifecycle, context loading, and wrap-up actions. [`AGENTS.md`](../../AGENTS.md) wins on conflict; this file adds no constraints. The verification matrix is in [`../testing.md`](../testing.md) §1.1 and the completion criteria in [`definition-of-done.md`](definition-of-done.md). [`AGENTS.md`](../../AGENTS.md) §2 points here.
 
 ## 1. Roles and Permissions
 
-The project is built by one person (funnyddq) working with AI, so the permission distinction shows up
-as "what the AI may decide on its own":
+The project is built by one person (funnyddq) working with AI, so the permission distinction shows up as "what the AI may decide on its own":
 
-Role codes, responsibility boundaries, reading paths, and decision rights are in
-[`../roles.md`](../roles.md); this section only keeps the AI permission tiers.
+Role codes, responsibility boundaries, reading paths, and decision rights are in [`../roles.md`](../roles.md); this section only keeps the AI permission tiers.
 
 | Tier | May act autonomously | Must get confirmation first |
 | --- | --- | --- |
@@ -31,8 +24,7 @@ Role codes, responsibility boundaries, reading paths, and decision rights are in
 | 🟡 Yellow zone | Implement inside an approved task group, internal refactoring, add data rows, write document drafts | Changes to task-group scope or acceptance criteria |
 | 🔴 Red zone | Draft proposals | Changing the [`AGENTS.md`](../../AGENTS.md) red lines, changing language-visible behavior, changing public API/CLI contracts, changing the verification matrix, deleting documents, changing generated-artifact contracts, git history operations |
 
-When in doubt, treat it as one level higher. Red-zone actions need confirmation whether or not they are
-already in the plan.
+When in doubt, treat it as one level higher. Red-zone actions need confirmation whether or not they are already in the plan.
 
 ## 2. Task Lifecycle
 

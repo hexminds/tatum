@@ -1,10 +1,10 @@
 ---
 title: 16-bit operands of descriptor-table instructions must emit 0x66
 adr_id: ADR-0011
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -50,8 +50,7 @@ These two are not "one prefix too many or too few" style issues: **the destinati
 
 ## 3. Alternatives and why they were rejected
 
-- **(A) Migrate the E2 family to the data tables and express it as `GPR.N66.0F:00/N`**: measured (`design-insn-tables.md` §E2 evaluation) the row parses, but `N66` is a **suppression** switch with no **forced** emission switch, so a migrated `sldt ax` still has `gw=0` and emits no `66`; moreover the `r16/m16` memory branch would record `gw` as 2 (emitting more, not less) while the register branch sets no `gw` at all — the migration target itself cannot express "emit for registers, not for memory". Doing it would first require adding a "force `66`" flag and a "width source" dichotomy to the generic engine, which is an extension of the ADR-0001 three-layer boundary. Rejected: the cost far exceeds the benefit, and the hand-written text (`'smsw' requires a 16-bit register
-  or memory operand`) would degrade into the generic format, breaking INV-01's existing commitment on diagnostics.
+- **(A) Migrate the E2 family to the data tables and express it as `GPR.N66.0F:00/N`**: measured (`design-insn-tables.md` §E2 evaluation) the row parses, but `N66` is a **suppression** switch with no **forced** emission switch, so a migrated `sldt ax` still has `gw=0` and emits no `66`; moreover the `r16/m16` memory branch would record `gw` as 2 (emitting more, not less) while the register branch sets no `gw` at all — the migration target itself cannot express "emit for registers, not for memory". Doing it would first require adding a "force `66`" flag and a "width source" dichotomy to the generic engine, which is an extension of the ADR-0001 three-layer boundary. Rejected: the cost far exceeds the benefit, and the hand-written text (`'smsw' requires a 16-bit register or memory operand`) would degrade into the generic format, breaking INV-01's existing commitment on diagnostics.
 - **(B) Align with NASM and keep `smsw ax` as `0F 01 E0`**: this amounts to accepting "the source says 16-bit while the bytes say 32-bit". Rejected: it directly contradicts the project goal (the bytes must execute on the target CPU), and within the same function `smsw rax` is already more correct than NASM, so the two would contradict each other.
 - **(C) Implement the general rule "non-default width emits 66" in `emit_gpr_form`/the generic path**: the direction is right (`in`/`out` each implemented it separately), but it would also affect every form that goes through `emit_gpr_form` — `push`/`pop`/`jmp`/`call`/`les` and others — which already express the width source precisely with `D16`/`B16`/`NO66`; unifying them at once is a separate refactor (L2, needing its own item). Rejected: this change fixes BUG-012 only and does not carry a drive-by refactor.
 - **(D) Emit `66` without adding the 64-bit register guard**: `smsw rax` under `bits 16` would still be silently demoted to 16 bits. Rejected: that leaves a "no error but wrong semantics" path, which would need another card next time.

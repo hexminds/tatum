@@ -10,16 +10,10 @@ source_of_truth: false
 
 # ADR-0192 标量 `vgetexpss`/`vgetexpsd` 改为 SDM 的三操作数 NDS
 
-- **状态**：Accepted（2026-12-02 用户要求「继续开发」；
-  范围 = 本 ADR D1–D4 与 TC-255；
-  取代 ADR-0146 D4 中「既有 `vgetexpss/sd` 的两操作数口径不动」的部分）
+- **状态**：Accepted（2026-12-02 用户要求「继续开发」；范围 = 本 ADR D1–D4 与 TC-255；取代 ADR-0146 D4 中「既有 `vgetexpss/sd` 的两操作数口径不动」的部分）
 - **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/insns.dat`、`tools/xref_access.dat`、
-  `src/lang_insn_tables.h`（重新生成）、`tests/`、
-  `docs/`；改两条既有数据行的操作数签名与编码（旧两操作数写法的字节不再产生）
-- **相关**：ADR-0146 D4（`vgetexpsh` 按三操作数，旧两条另案评估）、
-  ADR-0048（AVX-512 补口，`vgetexpss/sd` 首次登记）、
-  ADR-0065 D2（xref 访问分类）、ADR-0074 §4.2（NASM 接受面差异）
+- **影响范围（确认后）**：`tools/insns.dat`、`tools/xref_access.dat`、`src/lang_insn_tables.h`（重新生成）、`tests/`、`docs/`；改两条既有数据行的操作数签名与编码（旧两操作数写法的字节不再产生）
+- **相关**：ADR-0146 D4（`vgetexpsh` 按三操作数，旧两条另案评估）、ADR-0048（AVX-512 补口，`vgetexpss/sd` 首次登记）、ADR-0065 D2（xref 访问分类）、ADR-0074 §4.2（NASM 接受面差异）
 
 ## 1. 背景与问题
 

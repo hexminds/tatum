@@ -12,21 +12,12 @@ source_of_truth: true
 
 - **状态**：Accepted（2026-12-10 用户确认，开工 TC-303）
 - **日期**：2026-12-10
-- **影响范围**：`src/lang_asm_parse.c`（默认方言放行 `push imm` 的宽度前缀）、
-  `src/lang_asm_internal.h`（`Asm` 的语句级标志）、
-  `src/lang_asm_encode.c`（`insn_imm_selectable()` / `emit_gpr_form()`）、
-  `src/lang_disasm_render.c`（`render_imm()`）、`tests/`、`docs/`
-- **相关**：ADR-0214 D1/D5（本 ADR 关闭其 D5 留白）、
-  ADR-0181 D6（同一缺口的登记处）、ADR-0025 D2/D3（`iz`/`strict` 的既有口径）、
-  ADR-0054 D8（`imm_short` 与 `strict` 的渲染判据）、
-  ADR-0074 D3（NASM 的立即数宽度声明）、INV-01/02/03/07
+- **影响范围**：`src/lang_asm_parse.c`（默认方言放行 `push imm` 的宽度前缀）、`src/lang_asm_internal.h`（`Asm` 的语句级标志）、`src/lang_asm_encode.c`（`insn_imm_selectable()` / `emit_gpr_form()`）、`src/lang_disasm_render.c`（`render_imm()`）、`tests/`、`docs/`
+- **相关**：ADR-0214 D1/D5（本 ADR 关闭其 D5 留白）、ADR-0181 D6（同一缺口的登记处）、ADR-0025 D2/D3（`iz`/`strict` 的既有口径）、ADR-0054 D8（`imm_short` 与 `strict` 的渲染判据）、ADR-0074 D3（NASM 的立即数宽度声明）、INV-01/02/03/07
 
 ## 1. 背景与问题
 
-TC-302 / ADR-0214 关闭了 `push imm` 的**汇编侧**：
-NASM 方言下 `push word/dword/qword <imm>` 按操作数尺寸编码，
-`bits 16` 的 `push dword` 与 `bits 32/64` 的 `push word` 发对 `0x66`。
-之后 tatum 能产出此前产不出的字节，反汇编却仍无法表达它们，往返因此断裂：
+TC-302 / ADR-0214 关闭了 `push imm` 的**汇编侧**：NASM 方言下 `push word/dword/qword <imm>` 按操作数尺寸编码，`bits 16` 的 `push dword` 与 `bits 32/64` 的 `push word` 发对 `0x66`。之后 tatum 能产出此前产不出的字节，反汇编却仍无法表达它们，往返因此断裂：
 
 | 字节 | 现有反汇编文本 | 重编结果 | 差异 |
 | --- | --- | --- | --- |
@@ -36,15 +27,10 @@ NASM 方言下 `push word/dword/qword <imm>` 按操作数尺寸编码，
 
 根因有两条：
 
-1. **默认方言没有操作数尺寸的写法**：宽度前缀只接受内存操作数，
-   `push word 1` 报 `AS055`；`strict word` 在 `push`
-   上匹配不到任何形式（`iz` 的字段宽只有 2/4，`6A` 是 1），于是 `66 68 …` 无法表达。
-2. **反汇编不渲染尺寸**：`66 6A/68` 的 `w = opsz/8` 已算出 2（bits 32/64）
-   或 4（bits 16），但 `render_imm()` 只在 `imm_short`
-   的值域条件成立时写 `strict <w>`，没有「操作数尺寸」这一层输出。
+1. **默认方言没有操作数尺寸的写法**：宽度前缀只接受内存操作数，`push word 1` 报 `AS055`；`strict word` 在 `push`上匹配不到任何形式（`iz` 的字段宽只有 2/4，`6A` 是 1），于是 `66 68 …` 无法表达。
+2. **反汇编不渲染尺寸**：`66 6A/68` 的 `w = opsz/8` 已算出 2（bits 32/64）或 4（bits 16），但 `render_imm()` 只在 `imm_short`的值域条件成立时写 `strict <w>`，没有「操作数尺寸」这一层输出。
 
-ADR-0214 D5 已把该缺口登记为「需先设计 tatum 语法的尺寸表达，
-另开 ADR/TC」；本 ADR 就是那份设计。
+ADR-0214 D5 已把该缺口登记为「需先设计 tatum 语法的尺寸表达，另开 ADR/TC」；本 ADR 就是那份设计。
 
 ## 2. 取证
 
@@ -68,16 +54,13 @@ ADR-0214 D5 已把该缺口登记为「需先设计 tatum 语法的尺寸表达�
 | `bits 64` `push strict dword 33` | `68 21 00 00 00`（既有合法行为） |
 | `bits 64` `push strict qword 33` | `AS105` |
 
-反汇编：`66 6A 01` → `push 0x1`，`66 68 34 12` → `push 0x1234`
-（bits 16/32/64 均如此）。
+反汇编：`66 6A 01` → `push 0x1`，`66 68 34 12` → `push 0x1234`（bits 16/32/64 均如此）。
 
 ## 3. 决策
 
 ### D1 裸宽度前缀在 `push imm` 上是**操作数尺寸**（两方言统一）
 
-默认方言与 NASM 方言一致：`push word/dword/qword <imm>` 的宽度词是栈槽大小，
-不是立即数字段宽度。语义沿用 ADR-0214 D1 的尺寸表；
-实现仍由数据行的 `STK` 旗标驱动（INV-03），不在 C 里按助记符特判。
+默认方言与 NASM 方言一致：`push word/dword/qword <imm>` 的宽度词是栈槽大小，不是立即数字段宽度。语义沿用 ADR-0214 D1 的尺寸表；实现仍由数据行的 `STK` 旗标驱动（INV-03），不在 C 里按助记符特判。
 
 | 声明 | bits 16 | bits 32 | bits 64 |
 | --- | --- | --- | --- |
@@ -88,8 +71,7 @@ ADR-0214 D5 已把该缺口登记为「需先设计 tatum 语法的尺寸表达�
 
 ### D2 `strict <w>` 保持「立即数字段宽度」，在 STK 的 `iz` 形式放开
 
-`strict` 的既有定义不变（钉住立即数字段宽度，ADR-0025 D3）。
-对 `push imm` 的 `iz` 形式放开三个声明：
+`strict` 的既有定义不变（钉住立即数字段宽度，ADR-0025 D3）。对 `push imm` 的 `iz` 形式放开三个声明：
 
 | `strict` 声明 | 含义 | 编码 |
 | --- | --- | --- |
@@ -98,56 +80,36 @@ ADR-0214 D5 已把该缺口登记为「需先设计 tatum 语法的尺寸表达�
 | `strict dword` | `id` 字段 | `68 id`；bits 16 加 `66` |
 | `strict qword` | 操作数 8、字段仍是 `id` | `68 id`（无 `REX.W`）；非 64 位报 `AS185` |
 
-关键点：`strict dword` 在 `bits 64` **保持合法**（`68 id`
-是 qword 栈操作上的 4 字节字段），不套用 D1 的 `AS281`；
-`AS281` 只约束 **操作数尺寸声明**（裸宽度/NASM 的 `decl_w`）。
+关键点：`strict dword` 在 `bits 64` **保持合法**（`68 id`是 qword 栈操作上的 4 字节字段），不套用 D1 的 `AS281`；`AS281` 只约束 **操作数尺寸声明**（裸宽度/NASM 的 `decl_w`）。
 
-`strict word` 是 `66 68 iw` 的唯一写法：当值放得进 `int8` 时，
-裸 `word` 会择优走 `6A`，字节与 `68 iw` 不同。
+`strict word` 是 `66 68 iw` 的唯一写法：当值放得进 `int8` 时，裸 `word` 会择优走 `6A`，字节与 `68 iw` 不同。
 
 ### D3 反汇编输出规则
 
 `render_imm()` 对 `f->stk` 的形式：
 
-1. 若有 `0x66`，先写操作数尺寸词（`n == 2` → `word`，
-   `n == 4` → `dword`）；`0x66` 是「非模式默认尺寸」
-   的唯一触发条件，因此 `bits 64` 的 `68 id`（操作数默认 4）
-   与 `bits 16` 的 `68 iw`（默认 2）不会被写成 `dword`/`word`。
-2. 既有 `imm_short` 判据（长立即数且值在 `int8`）
-   仍输出 `strict <w>`；与第 1 条同时成立时只写一次 `strict word/dword`，
-   不出现 `word strict word` 这种叠加。
+1. 若有 `0x66`，先写操作数尺寸词（`n == 2` → `word`，`n == 4` → `dword`）；`0x66` 是「非模式默认尺寸」的唯一触发条件，因此 `bits 64` 的 `68 id`（操作数默认 4）与 `bits 16` 的 `68 iw`（默认 2）不会被写成 `dword`/`word`。
+2. 既有 `imm_short` 判据（长立即数且值在 `int8`）仍输出 `strict <w>`；与第 1 条同时成立时只写一次 `strict word/dword`，不出现 `word strict word` 这种叠加。
 
-例：`66 6A 01` → `push word 0x1`；`66 68 01 00` →
-`push strict word 0x1`；`66 68 34 12` → `push word 0x1234`。
+例：`66 6A 01` → `push word 0x1`；`66 68 01 00` → `push strict word 0x1`；`66 68 34 12` → `push word 0x1234`。
 
 ### D4 解析器放行条件按数据判定
 
-默认方言下，立即数带宽度前缀只在**该助记符存在 STK 形式**时放行；
-其余助记符（如 `add eax, word 1`）仍报 `AS055`。
-判定用 `insn_db_lookup()` 扫描该助记符的形式表，不按字符串特判 `push`。
-寄存器操作数带宽度前缀仍拒绝（既有 `AS055`/`AS059`）。
+默认方言下，立即数带宽度前缀只在**该助记符存在 STK 形式**时放行；其余助记符（如 `add eax, word 1`）仍报 `AS055`。判定用 `insn_db_lookup()` 扫描该助记符的形式表，不按字符串特判 `push`。寄存器操作数带宽度前缀仍拒绝（既有 `AS055`/`AS059`）。
 
-实现上由 `asm_body()` 在 `parse_operands()` 之前设置一个语句级标志（`Asm` 字段），
-`parse_operand()` 读取它；标志不进入操作数模型，
-也不改变 `Operand.decl_w` 的方言含义。
+实现上由 `asm_body()` 在 `parse_operands()` 之前设置一个语句级标志（`Asm` 字段），`parse_operand()` 读取它；标志不进入操作数模型，也不改变 `Operand.decl_w` 的方言含义。
 
 ### D5 编码器只按 `f->stk` 分支
 
 - `insn_imm_selectable()`：
-  - `iz` + 操作数尺寸声明（`decl_w` 或默认方言的 `width`）：
-    `byte` 挡掉，`word` 取字段宽 2，`dword`/`qword` 取 4；
+  - `iz` + 操作数尺寸声明（`decl_w` 或默认方言的 `width`）：`byte` 挡掉，`word` 取字段宽 2，`dword`/`qword` 取 4；
   - `iz` + `strict`：字段宽 2/4 放行；8 只在 64 位放行；
-  - `ibs` + 操作数尺寸声明：`imm8_ext_fits()` 的目标宽度取
-    `1/2/4`（`qword` 仍按 4，`68` 的字段上限就是 32 位）。
-- `emit_gpr_form()`：操作数尺寸声明决定 `width`（`qword` 内部记 4，
-  避免 `REX.W`），非 64 位 `qword` 报 `AS185`，64 位 `dword` 报 `AS281`；
-  `strict` 只决定字段宽（2/4/8→4），`strict qword` 非 64 位报 `AS185`。
-  `0x66` 仍由 `want_size_prefix()` 按最终宽度发射。
+  - `ibs` + 操作数尺寸声明：`imm8_ext_fits()` 的目标宽度取`1/2/4`（`qword` 仍按 4，`68` 的字段上限就是 32 位）。
+- `emit_gpr_form()`：操作数尺寸声明决定 `width`（`qword` 内部记 4，避免 `REX.W`），非 64 位 `qword` 报 `AS185`，64 位 `dword` 报 `AS281`；`strict` 只决定字段宽（2/4/8→4），`strict qword` 非 64 位报 `AS185`。`0x66` 仍由 `want_size_prefix()` 按最终宽度发射。
 
 ### D6 诊断零新增
 
-沿用 `AS055`（宽度前缀只接受内存/立即数）、`AS185`、
-`AS281`、`AS023`、`AS105`。不新增诊断码，不改既有文案。
+沿用 `AS055`（宽度前缀只接受内存/立即数）、`AS185`、`AS281`、`AS023`、`AS105`。不新增诊断码，不改既有文案。
 
 ## 4. 备选方案与否决理由
 
@@ -163,34 +125,24 @@ ADR-0214 D5 已把该缺口登记为「需先设计 tatum 语法的尺寸表达�
 
 **正面**
 
-- `66 6A/68` 能被 tatum 默认方言表达，
-  反汇编文本可逐字节重编；ADR-0214 D5 / ADR-0181 D6 的缺口收口，
-  §8.1 的「4 条 rip-rel」边界不再扩大。
-- 默认方言与 NASM 方言对 `push imm` 的尺寸语义一致，
-  文档只需一套尺寸表。
+- `66 6A/68` 能被 tatum 默认方言表达，反汇编文本可逐字节重编；ADR-0214 D5 / ADR-0181 D6 的缺口收口，§8.1 的「4 条 rip-rel」边界不再扩大。
+- 默认方言与 NASM 方言对 `push imm` 的尺寸语义一致，文档只需一套尺寸表。
 - 解析器放行条件由数据表决定，新增同类形式无需改 C。
 
 **负面**
 
-- `Asm` 增加一个语句级标志；`insn_imm_selectable()`
-  与 `emit_gpr_form()` 的 STK 分支各增加一层宽度来源判断。
+- `Asm` 增加一个语句级标志；`insn_imm_selectable()`与 `emit_gpr_form()` 的 STK 分支各增加一层宽度来源判断。
 - `push strict word` 从报 `AS105` 变为合法（新能力，非回退）。
-- 反汇编输出在带 `0x66` 时多一个尺寸词，
-  `--disasm` 的文本 Golden 与 `tatum-dbg` 的 `U` 输出需要同步。
+- 反汇编输出在带 `0x66` 时多一个尺寸词，`--disasm` 的文本 Golden 与 `tatum-dbg` 的 `U` 输出需要同步。
 
 ## 6. 复审触发条件
 
 - SDM / NASM 后续版本改变 `push imm` 的尺寸语义或 `0x66` 行为。
-- `STK` 旗标被复用到 `push` 以外的助记符（届时重新审视
-  D4 的放行范围与 D2 的 `strict` 映射）。
+- `STK` 旗标被复用到 `push` 以外的助记符（届时重新审视D4 的放行范围与 D2 的 `strict` 映射）。
 - 默认方言全面放行立即数宽度前缀（届时 D4 的局部放行被取代）。
 
 ## 7. 依据
 
-- 缺口登记：ADR-0214 D5、ADR-0181 D6、
-  `docs/development-status.md`「未完成事项」的 NASM 方言行。
-- 既有机制：`tools/insns.dat` 的 `STK`、`src/lang_asm_encode.c` 的
-  `insn_imm_selectable()` / `emit_gpr_form()`、
-  `src/lang_disasm_render.c` 的 `render_imm()`、`src/lang_asm_parse.c` 的宽度前缀解析。
-- 取证：NASM 3.02 `-f bin` 与
-  `tatum --disasm` 实测（2026-12-10，临时探针不入库）。
+- 缺口登记：ADR-0214 D5、ADR-0181 D6、`docs/development-status.md`「未完成事项」的 NASM 方言行。
+- 既有机制：`tools/insns.dat` 的 `STK`、`src/lang_asm_encode.c` 的`insn_imm_selectable()` / `emit_gpr_form()`、`src/lang_disasm_render.c` 的 `render_imm()`、`src/lang_asm_parse.c` 的宽度前缀解析。
+- 取证：NASM 3.02 `-f bin` 与`tatum --disasm` 实测（2026-12-10，临时探针不入库）。

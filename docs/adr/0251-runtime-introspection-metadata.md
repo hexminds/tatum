@@ -1,55 +1,34 @@
 ---
 title: "Opt-in runtime introspection metadata sections (L2)"
 adr_id: ADR-0251
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 category: decision
 source_of_truth: false
 ---
 
 # ADR-0251 Opt-in runtime introspection metadata sections (L2)
 
-- **Status**: Accepted (2026-12-19; 0.3 replaces `reflect_proc <name>` with the label-pair
-  directive `reflect start, end`, makes `start`/`end` relocatable, defines linker-aware
-  `.tatum.strtab` merging, retires `emit_layout`, and keeps four boundary symbols).
+- **Status**: Accepted (2026-12-19; 0.3 replaces `reflect_proc <name>` with the label-pair directive `reflect start, end`, makes `start`/`end` relocatable, defines linker-aware `.tatum.strtab` merging, retires `emit_layout`, and keeps four boundary symbols).
 - **Date**: 2026-12-19
-- **Scope**: `--frontend=lang`, default tatum dialect: `src/lang_asm_directive.c`,
-  `src/lang_asm_data.c`, `src/lang_asm_output.c`, `src/lang_asm.c`, `src/lang_ir.*`,
-  `src/link/link_merge.c` and related linker files, `src/diag_codes.def`,
-  `docs/design-object-files.md`, `docs/syntax-v0.1.md`, new unit and e2e tests. No new CLI
-  option; no byte change to any existing output when the directive is absent.
-- **Related**: ADR-0245 (fixed boundary-symbol set and `PROVIDE` semantics), ADR-0246 §D5
-  (`--keep-section` deferred), ADR-0247 (`-g`/`--emit-symtab` is ELF64-only and independent),
-  ADR-0250 (assembly-time introspection tiers), TC-402 (implementation card, to be revised).
-  Consumer context: Atalanta ADR-0004 §4 rejects in-kernel DWARF/CodeView parsing and needs a
-  PC→function map for panic stack traces.
+- **Scope**: `--frontend=lang`, default tatum dialect: `src/lang_asm_directive.c`, `src/lang_asm_data.c`, `src/lang_asm_output.c`, `src/lang_asm.c`, `src/lang_ir.*`, `src/link/link_merge.c` and related linker files, `src/diag_codes.def`, `docs/design-object-files.md`, `docs/syntax-v0.1.md`, new unit and e2e tests. No new CLI option; no byte change to any existing output when the directive is absent.
+- **Related**: ADR-0245 (fixed boundary-symbol set and `PROVIDE` semantics), ADR-0246 §D5 (`--keep-section` deferred), ADR-0247 (`-g`/`--emit-symtab` is ELF64-only and independent), ADR-0250 (assembly-time introspection tiers), TC-402 (implementation card, to be revised). Consumer context: Atalanta ADR-0004 §4 rejects in-kernel DWARF/CodeView parsing and needs a PC→function map for panic stack traces.
 
 ## 1. Background and problem
 
-A bare-metal kernel cannot call a host debugger and cannot parse ELF/DWARF at runtime. Atalanta's
-boot panic protocol therefore prints a raw `RIP` and explicitly rejects in-kernel DWARF/CodeView
-parsing. The missing piece is a *format-independent, fixed-record* metadata table that the
-assembler emits only when asked, and that the linker can expose through plain symbols.
+A bare-metal kernel cannot call a host debugger and cannot parse ELF/DWARF at runtime. Atalanta's boot panic protocol therefore prints a raw `RIP` and explicitly rejects in-kernel DWARF/CodeView parsing. The missing piece is a *format-independent, fixed-record* metadata table that the assembler emits only when asked, and that the linker can expose through plain symbols.
 
-The lang frontend has labels, sections, `equ`/`extern` symbols and `-f bin`/ELF/PE/Mach-O output.
-It has no user-visible procedure or struct type, so the metadata must be expressed in terms of
-**label ranges**, not MASM `PROC` or `MasmType`. The existing pieces are: custom sections with
-attributes (`section`), a fixed set of linker-synthesized boundary symbols (ADR-0245), the
-two-pass assembler with relocations, and `-g`/`--emit-symtab` as an independent ELF64-only debug
-path (ADR-0247). What does not exist is a directive that turns a label range into a deterministic
-read-only section plus boundary symbols usable without any host support.
+The lang frontend has labels, sections, `equ`/`extern` symbols and `-f bin`/ELF/PE/Mach-O output. It has no user-visible procedure or struct type, so the metadata must be expressed in terms of **label ranges**, not MASM `PROC` or `MasmType`. The existing pieces are: custom sections with attributes (`section`), a fixed set of linker-synthesized boundary symbols (ADR-0245), the two-pass assembler with relocations, and `-g`/`--emit-symtab` as an independent ELF64-only debug path (ADR-0247). What does not exist is a directive that turns a label range into a deterministic read-only section plus boundary symbols usable without any host support.
 
-The default-zero-inflation requirement is hard: a consumer that writes no `reflect` directive
-must get byte-identical output, including golden images, flat-binary layouts and NASM matrices.
+The default-zero-inflation requirement is hard: a consumer that writes no `reflect` directive must get byte-identical output, including golden images, flat-binary layouts and NASM matrices.
 
 ## 2. Decision
 
 ### D1 `reflect start, end` emits one label-range record
 
-`reflect` is a **bare directive** (it emits bytes, unlike `#`-prefixed meta-statements) with two
-label operands:
+`reflect` is a **bare directive** (it emits bytes, unlike `#`-prefixed meta-statements) with two label operands:
 
 ```text
 reflect start, end

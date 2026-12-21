@@ -10,21 +10,14 @@ source_of_truth: false
 
 # ADR-0171 APX REX2 PUSH/POP 两条补码
 
-- **状态**：Accepted（2026-12-02T01:30:17+08:00
-  用户经选项卡片选定「REX2 pushp/popp」，
-  2026-12-02T01:32:14+08:00 确认「按方案开工」；可以写实现代码）
+- **状态**：Accepted（2026-12-02T01:30:17+08:00用户经选项卡片选定「REX2 pushp/popp」，2026-12-02T01:32:14+08:00 确认「按方案开工」；可以写实现代码）
 - **日期**：2026-12-02
-- **影响范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、
-  `src/lang_asm.c`、`src/lang_disasm.c`、生成表、`tests/`、`docs/`
-- **相关**：ADR-0170（三批边界与 D5 新 kind 的约定）、ADR-0054（取证层级）、
-  ADR-0153（新编码 kind 的拆批先例）、ADR-0115（候选不等于缺陷）
+- **影响范围**：`tools/insns.dat`、`tools/gen_insn_tables.py`、`src/lang_asm.c`、`src/lang_disasm.c`、生成表、`tests/`、`docs/`
+- **相关**：ADR-0170（三批边界与 D5 新 kind 的约定）、ADR-0054（取证层级）、ADR-0153（新编码 kind 的拆批先例）、ADR-0115（候选不等于缺陷）
 
 ## 1. 背景与问题
 
-ADR-0170 首批（TC-230，`bfb642a`）已补 EVEX map4 四条，
-审计候选 20→16。剩余两条 APX 候选是单操作数 `pushp r64` 与 `popp r64`，
-走 REX2 `D5` 前缀，不能由 map4 的形式表达。本 ADR 只处理 R0–R15；
-EGPR R16–R31 仍按 ADR-0170 D6 留批次三。
+ADR-0170 首批（TC-230，`bfb642a`）已补 EVEX map4 四条，审计候选 20→16。剩余两条 APX 候选是单操作数 `pushp r64` 与 `popp r64`，走 REX2 `D5` 前缀，不能由 map4 的形式表达。本 ADR 只处理 R0–R15；EGPR R16–R31 仍按 ADR-0170 D6 留批次三。
 
 ## 2. 取证（NASM 3.02，`-f bin`，`bits 64`）
 
@@ -41,28 +34,16 @@ EGPR R16–R31 仍按 ADR-0170 D6 留批次三。
 
 由此得出两条编码公式：
 
-- payload = `0x08 | R`，其中 `R = (reg & 8) >> 3`：bit3 是 W（64 位操作数恒 1），
-  bit0 是 reg 的 bit3。**本批只接受 payload `08`/`09`**。
+- payload = `0x08 | R`，其中 `R = (reg & 8) >> 3`：bit3 是 W（64 位操作数恒 1），bit0 是 reg 的 bit3。**本批只接受 payload `08`/`09`**。
 - 操作码 = `0x50 | (reg & 7)`（`pushp`）/ `0x58 | (reg & 7)`（`popp`）。
 
-交叉证据（本批不实现，只用来确定字段含义，避免批次三返工）：`pushp r16`=`d5 18 50`、
-`pushp r24`=`d5 19 50`、`popp r31`=`d5 19 5f`，
-说明 payload bit4 是 reg 的 bit4（R'），bit3 恒为 1。
-反解式为 `reg = (opc & 7) | ((payload & 1) << 3) | (((payload >> 4) & 1) << 4)`。
+交叉证据（本批不实现，只用来确定字段含义，避免批次三返工）：`pushp r16`=`d5 18 50`、`pushp r24`=`d5 19 50`、`popp r31`=`d5 19 5f`，说明 payload bit4 是 reg 的 bit4（R'），bit3 恒为 1。反解式为 `reg = (opc & 7) | ((payload & 1) << 3) | (((payload >> 4) & 1) << 4)`。
 
-边界取证：`{rex2} pushp rax` 与默认字节相同；`{evex} pushp rax` 被拒。
-`pushp eax` / `pushp ax` / `pushp [rax]` / `pushp 1` / `pushp` 均被拒。
-`bits 32` 下 `pushp rax` 报「instruction not supported in 32-bit mode」。
-`pushp rax, rbx` 被 NASM 编成 `62 f4 fc 18 ff f3`（即 `push2p` 的改名），
-`popp rax, rbx` 同理；审计用例只含单操作数，本 ADR 不接这个别名。
+边界取证：`{rex2} pushp rax` 与默认字节相同；`{evex} pushp rax` 被拒。`pushp eax` / `pushp ax` / `pushp [rax]` / `pushp 1` / `pushp` 均被拒。`bits 32` 下 `pushp rax` 报「instruction not supported in 32-bit mode」。`pushp rax, rbx` 被 NASM 编成 `62 f4 fc 18 ff f3`（即 `push2p` 的改名），`popp rax, rbx` 同理；审计用例只含单操作数，本 ADR 不接这个别名。
 
 ## 3. 设计决策
 
-**D1 — 新编码 kind=12（`REX2`），只做单操作数 R0–R15。**
-在 `tools/gen_insn_tables.py` 新增编码模板
-`REX2.<base>/r`（如 `REX2.50/r`）与 `kind=12`；
-`InsnForm.opc` 存基操作码 `0x50`/`0x58`，寄存器号由操作数提供。编码器分支只在 64 位模式生效，
-并检查 `reg->code < 16`，防止批次三之前把 R16+ 静默截成 R0–R15。
+**D1 — 新编码 kind=12（`REX2`），只做单操作数 R0–R15。**在 `tools/gen_insn_tables.py` 新增编码模板`REX2.<base>/r`（如 `REX2.50/r`）与 `kind=12`；`InsnForm.opc` 存基操作码 `0x50`/`0x58`，寄存器号由操作数提供。编码器分支只在 64 位模式生效，并检查 `reg->code < 16`，防止批次三之前把 R16+ 静默截成 R0–R15。
 
 **D2 — 两条数据行挂既有 `apx` 键。**
 

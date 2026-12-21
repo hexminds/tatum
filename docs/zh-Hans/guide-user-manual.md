@@ -11,23 +11,11 @@ source_of_truth: false
 
 # Tatum 用户手册
 
-> **性质**：面向使用者的功能说明与示例集，不是规范。
-> 语法细节的权威出处是 [`syntax-v0.1.md`](./syntax-v0.1.md)，
-> 宏语义是 [`macro-system.md`](./macro-system.md)，
-> preproc 前端的关键字是
-> [`keywords.md`](./keywords.md)。
-> 本手册与它们冲突时以规范为准，并应报告冲突而不是自行统一。
+> **性质**：面向使用者的功能说明与示例集，不是规范。语法细节的权威出处是 [`syntax-v0.1.md`](./syntax-v0.1.md)，宏语义是 [`macro-system.md`](./macro-system.md)，preproc 前端的关键字是[`keywords.md`](./keywords.md)。本手册与它们冲突时以规范为准，并应报告冲突而不是自行统一。
 >
-> **示例约定**：手册中每个示例都可用本仓的工具链原样复现。代码块的「产物」
-> 一律指 `-f bin` 下的输出字节（十六进制、大写、空格分隔），
-> 除非显式写了 `-f elf64` / `-f win64`
-> /`-f macho64` / `-f elf32` / `-f win32`
-> / `-f macho32` / `-f omf` 或 `--emit-asm`。
-> 所有示例由 `tools/um/um_check.py`（开发期脚本，
-> 不进 CTest）批量跑过，输出的字节与诊断与文中一致。
+> **示例约定**：手册中每个示例都可用本仓的工具链原样复现。代码块的「产物」一律指 `-f bin` 下的输出字节（十六进制、大写、空格分隔），除非显式写了 `-f elf64` / `-f win64` /`-f macho64` / `-f elf32` / `-f win32` / `-f macho32` / `-f omf` 或 `--emit-asm`。所有示例由 `tools/um/um_check.py`（开发期脚本，不进 CTest）批量跑过，输出的字节与诊断与文中一致。
 >
-> **版本对应**：Tatum 0.1.0，`insns.dat` 3094 行（含注释）
-> / 2465 个形式 / 1205 个助记符（2026-11-27）。
+> **版本对应**：Tatum 0.1.0，`insns.dat` 3094 行（含注释）/ 2465 个形式 / 1205 个助记符（2026-11-27）。
 
 ## 怎么读这本书
 
@@ -46,8 +34,7 @@ source_of_truth: false
 
 ## 1.1 Tatum 是什么
 
-Tatum 是一个单二进制的汇编工具，
-内含**三个前端取值、两条流水线**：
+Tatum 是一个单二进制的汇编工具，内含**三个前端取值、两条流水线**：
 
 | 前端 | 选项 | 输入语言 | 用途 |
 | --- | --- | --- | --- |
@@ -55,11 +42,7 @@ Tatum 是一个单二进制的汇编工具，
 | asm | `-a` / `--frontend=asm` | 两种都行：先展开 `%` 宏，再汇编 | 一条命令跑完两段，日常用法 |
 | preproc | `-E` / `--frontend=preproc` | 以 `%` 开头的 NASM 风格预处理器 | 只出展开文本，或作通用预处理器 |
 
-`asm` 只是「先 preproc 再 lang」
-的串联，不引入第三套语法。默认前端是 `lang`（只汇编已展开的输入）；
-`-E` 只出展开文本，`-a`/`--frontend=asm` 显式点名「preproc 再 lang」流水线。两种语法**语义完全独立**：
-preproc 不认 `#const`，lang 不认 `%define`。
-选错前端的典型症状是把源码原样抄进输出文件。
+`asm` 只是「先 preproc 再 lang」的串联，不引入第三套语法。默认前端是 `lang`（只汇编已展开的输入）；`-E` 只出展开文本，`-a`/`--frontend=asm` 显式点名「preproc 再 lang」流水线。两种语法**语义完全独立**：preproc 不认 `#const`，lang 不认 `%define`。选错前端的典型症状是把源码原样抄进输出文件。
 
 ```bash
 tatum boot.asm                     # 默认：汇编，产物 boot.bin（无 -o 时按输入名派生）

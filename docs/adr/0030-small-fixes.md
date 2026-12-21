@@ -1,10 +1,10 @@
 ---
 title: "Pre-existing encoding/listing cleanups (xchg short form, les explicit width, listing seg:off)"
 adr_id: ADR-0030
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -85,8 +85,7 @@ Both are legal encodings of `xchg al, bl`, **the same length and the same meanin
 ## 6. References
 
 - `tools/insns.dat`: the four `xchg` rows (the `90/o` short form and `/s`, `/r` on `86`/`87`), `les gprW,mfarld`.
-- `tools/gen_insn_tables.py`: the `mfarld` type word (`F_MEM_ONLY | F_NOSHARE |
-  F_FAR_OK`, `mem_w = 2`).
+- `tools/gen_insn_tables.py`: the `mfarld` type word (`F_MEM_ONLY | F_NOSHARE | F_FAR_OK`, `mem_w = 2`).
 - `src/lang_asm.c`: `encode_insn`'s prefix group (`rep/lock` → segment override → `0x67` → `0x66`/REX inside the instruction body) and `body_shift`.
 - The deviation entries in `docs/syntax-v0.1.md` §9.7.
 - The user picking "miscellaneous small cleanups" from the "next steps" card on 2026-11-19.

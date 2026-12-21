@@ -1,10 +1,10 @@
 ---
 title: Reject label-definition names that the operand position would claim first
 adr_id: ADR-0015
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -109,9 +109,7 @@ This table is the single statement of truth for both implementation and document
 
 ## 6. Implementation order
 
-1. `lang_asm.c`: the `label_name_operand_word()` predicate (`reg_lookup ||
-   width_prefix || st`) + the top-level `name:` call site in `asm_labels` (`.name:`
-   local labels exempt).
+1. `lang_asm.c`: the `label_name_operand_word()` predicate (`reg_lookup || width_prefix || st`) + the top-level `name:` call site in `asm_labels` (`.name:` local labels exempt).
 2. Unit tests (15 negative / 13 positive + text and column numbers).
 3. Documents: add one rule and its criterion to `syntax-v0.1.md` §9.1, and note in `keywords.md` that "names the operand position claims first must not be used as label names".
 4. The card is TC-015.

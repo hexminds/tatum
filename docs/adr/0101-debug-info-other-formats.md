@@ -1,10 +1,10 @@
 ---
 title: Other object formats for assembler frontend `-g` debug info (Mach-O DWARF / win CodeView 8)
 adr_id: ADR-0101
-version: 1.3
+version: 1.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -19,9 +19,7 @@ source_of_truth: false
 
 ### 1.1 NASM 3.02 `-g` non-ELF paths measured
 
-Source `a64.asm` = `bits 64 / section .text / global _start / _start: mov eax,1; ret /
-section .data / dq 0x1234`, with a 32-bit counterpart `bits 32` + `dd`.
-`nasm -f <fmt> -g` compared with no `-g` (COFF/Mach-O section tables read directly in Python):
+Source `a64.asm` = `bits 64 / section .text / global _start / _start: mov eax,1; ret / section .data / dq 0x1234`, with a 32-bit counterpart `bits 32` + `dd`. `nasm -f <fmt> -g` compared with no `-g` (COFF/Mach-O section tables read directly in Python):
 
 | Format | No `-g` | Added by `-g` | Note |
 | --- | --- | --- | --- |

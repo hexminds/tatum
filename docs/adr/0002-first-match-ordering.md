@@ -1,10 +1,10 @@
 ---
 title: Instruction matching uses first-match, with data row order expressing precedence
 adr_id: ADR-0002
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -54,14 +54,7 @@ Use **first-match**: try rows in `insns.dat` order and let the first form that m
 - Silent mis-encodings caused by row order recur in review (≥2 times).
 - The number of forms grows past reliable manual checking of row order (for example more than 30 forms for a single mnemonic).
 
-> **Addendum (2026-11-20, ADR-0054 Proposed)**: the first trigger above has in fact fired twice — TC-018 (`8C` omitting `66` under `bits 64`, a silent bad encoding) and TC-067 (the store width of `mov
-> [rax], es` can only be determined from row order and comments). ADR-0054 **does not overturn this ADR's
-> conclusion** (row order remains the only truth, a `priority` field is still refused); it only adds two things: it writes the
-> match / select / encode responsibility boundary as an explicit criterion, and it builds a witness suite for
-> **width-free operand shapes** (bare memory, immediates) asserting the actual bytes — so a row-order change that moves
-> these defaults goes red. It tried and rejected heavier options (a pairwise combinability table: measured 632 → 379 pairs,
-> mostly false positives; run-time size intersection: the data lacks a "which sizes this form allows" column). If the witness
-> suite still misses a real regression, the scoring option in §3 of this ADR is to be re-evaluated.
+> **Addendum (2026-11-20, ADR-0054 Proposed)**: the first trigger above has in fact fired twice — TC-018 (`8C` omitting `66` under `bits 64`, a silent bad encoding) and TC-067 (the store width of `mov [rax], es` can only be determined from row order and comments). ADR-0054 **does not overturn this ADR's conclusion** (row order remains the only truth, a `priority` field is still refused); it only adds two things: it writes the match / select / encode responsibility boundary as an explicit criterion, and it builds a witness suite for **width-free operand shapes** (bare memory, immediates) asserting the actual bytes — so a row-order change that moves these defaults goes red. It tried and rejected heavier options (a pairwise combinability table: measured 632 → 379 pairs, mostly false positives; run-time size intersection: the data lacks a "which sizes this form allows" column). If the witness suite still misses a real regression, the scoring option in §3 of this ADR is to be re-evaluated.
 
 ## 6. Basis
 

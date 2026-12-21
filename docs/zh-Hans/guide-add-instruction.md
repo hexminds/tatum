@@ -11,18 +11,11 @@ source_of_truth: false
 
 # 新增指令开发指南
 
-> **性质**：操作手册，不替代强制规范。与 [`AGENTS.md`](../AGENTS.md) 冲突时，
-> 以 [`AGENTS.md`](../AGENTS.md) 为准。
+> **性质**：操作手册，不替代强制规范。与 [`AGENTS.md`](../AGENTS.md) 冲突时，以 [`AGENTS.md`](../AGENTS.md) 为准。
 >
-> **适用范围**：向 `tools/insns.dat` 新增或修改 x86 指令形式，
-> 包括纯数据行、新操作数类型词、新编码种类；
-> 也适用于寄存器表与扩展键的相关改动。
+> **适用范围**：向 `tools/insns.dat` 新增或修改 x86 指令形式，包括纯数据行、新操作数类型词、新编码种类；也适用于寄存器表与扩展键的相关改动。
 >
-> **相关文档**：[`docs/design-insn-tables.md`](design-insn-tables.md)
-> （三层边界与批次技术记录）、[`docs/testing.md`](testing.md)（测试策略）、
-> [`docs/syntax-v0.1.md`](syntax-v0.1.md) §9（用户可见行为）、
-> [`docs/development-status.md`](development-status.md)
-> （当前数字与未完成事项）。
+> **相关文档**：[`docs/design-insn-tables.md`](design-insn-tables.md)（三层边界与批次技术记录）、[`docs/testing.md`](testing.md)（测试策略）、[`docs/syntax-v0.1.md`](syntax-v0.1.md) §9（用户可见行为）、[`docs/development-status.md`](development-status.md)（当前数字与未完成事项）。
 
 ## 读者与阅读路径
 
@@ -33,48 +26,28 @@ source_of_truth: false
 | AI Agent | §2、§3、§4、§5、§6、§7、§8 | 强制约束仍以 [`AGENTS.md`](../AGENTS.md) 为准 |
 | 只想查编码 | §5、§6 | 数据行字段、元组换算、常见陷阱 |
 
-下文只在明显区分读者的章节标注 `〔人工〕` 或 `〔Agent〕`；
-未标注的章节对两者通用。
-项目级的“角色 → 文档”索引见 [`index.md`](index.md) §1 的“按角色速查”，
-本表只覆盖新增指令流程。
+下文只在明显区分读者的章节标注 `〔人工〕` 或 `〔Agent〕`；未标注的章节对两者通用。项目级的“角色 → 文档”索引见 [`index.md`](index.md) §1 的“按角色速查”，本表只覆盖新增指令流程。
 
 ## 1. 目的与范围
 
-本指南回答一个问题：**拿到一条（或一族）
-新指令后，按什么顺序、用什么命令、检查哪些点，
-才能把它正确、可验证地加入本项目。**
+本指南回答一个问题：**拿到一条（或一族）新指令后，按什么顺序、用什么命令、检查哪些点，才能把它正确、可验证地加入本项目。**
 
-它只描述操作流程；语言行为以
-[`docs/syntax-v0.1.md`](syntax-v0.1.md) 为准，
-测试强制要求以 [`testing.md`](testing.md) §1.1 为准，
-编码数据格式以 `tools/insns.dat` 头部注释为准。
+它只描述操作流程；语言行为以[`docs/syntax-v0.1.md`](syntax-v0.1.md) 为准，测试强制要求以 [`testing.md`](testing.md) §1.1 为准，编码数据格式以 `tools/insns.dat` 头部注释为准。
 
 ## 2. 总策略
 
-1. **事实先行**：编码、扩展要求、
-   元组一律以本机 NASM 汇编结果、
-   NASM 源码数据和 iced-x86 解码为准，不凭记忆。
-2. **先定层级**：能只改数据就只改数据；
-   确实需要新类型词或新编码种类时，
-   才动生成器和 C 代码。
-3. **测试先行**：先把 NASM 生成的期望字节写成测试，
-   确认 RED，再改数据行。
-4. **小批推进**：一族指令拆成可验证的子批，
-   每批先跑相关测试，再跑完整回归。
-5. **收尾同步**：生成物重新生成、
-   规范/设计/status/log 更新、
-   数字实测、提交信息带验证结果。
+1. **事实先行**：编码、扩展要求、元组一律以本机 NASM 汇编结果、NASM 源码数据和 iced-x86 解码为准，不凭记忆。
+2. **先定层级**：能只改数据就只改数据；确实需要新类型词或新编码种类时，才动生成器和 C 代码。
+3. **测试先行**：先把 NASM 生成的期望字节写成测试，确认 RED，再改数据行。
+4. **小批推进**：一族指令拆成可验证的子批，每批先跑相关测试，再跑完整回归。
+5. **收尾同步**：生成物重新生成、规范/设计/status/log 更新、数字实测、提交信息带验证结果。
 
 ## 3. 前置条件与基线
 
-- 已读 [`docs/development-status.md`](development-status.md)
-  全文，以及计划中当前任务组。
-- `git status` 干净；
-  若有未提交改动，先确认归属，不得覆盖。
-- 按 status 中的命令构建 Debug 并跑完整 ctest；
-  未全绿不开始。
-- 确认所加指令不在“已完成批次”中；
-  以 status、log 与 git 历史为准。
+- 已读 [`docs/development-status.md`](development-status.md)全文，以及计划中当前任务组。
+- `git status` 干净；若有未提交改动，先确认归属，不得覆盖。
+- 按 status 中的命令构建 Debug 并跑完整 ctest；未全绿不开始。
+- 确认所加指令不在“已完成批次”中；以 status、log 与 git 历史为准。
 
 ## 4. 操作步骤
 
@@ -82,13 +55,9 @@ source_of_truth: false
 
 三路交叉，缺一不可：
 
-1. **NASM 源码数据**（静态参考）：
-   `~/github/netwide-assembler/nasm/x86/insns.dat`
-2. **本机 NASM 实际汇编**（动态事实）：
-   `~/AppData/Local/Programs/NASM/nasm.exe`
-3. **iced-x86 解码**（第三方复核）：
-   Python 包 `iced-x86`（当前 1.22.0；
-   模块没有 `__version__` 属性，用 `pip show iced-x86` 查）。
+1. **NASM 源码数据**（静态参考）：`~/github/netwide-assembler/nasm/x86/insns.dat`
+2. **本机 NASM 实际汇编**（动态事实）：`~/AppData/Local/Programs/NASM/nasm.exe`
+3. **iced-x86 解码**（第三方复核）：Python 包 `iced-x86`（当前 1.22.0；模块没有 `__version__` 属性，用 `pip show iced-x86` 查）。
 
 需要记录的事实：
 

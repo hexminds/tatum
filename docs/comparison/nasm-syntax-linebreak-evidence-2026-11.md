@@ -1,10 +1,10 @@
 ---
 title: Evidence Report on Line-Continuation Handling and Remaining NASM Compatibility Gaps (2026-11-29)
 doc_id: COMPARE-LB-NASM
-version: 0.5
+version: 0.6
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -33,9 +33,7 @@ The project splits newline handling across two layers that are independent of ea
 | Preprocessor read-in layer (file source) | `read_logical_line_line()` / `read_logical_line_stream()` in `src/preproc.c` | If a physical line ends with `\` (which must be the last character on the line), the `\` is removed and the next physical line is **concatenated directly**; whitespace after the `\` means no continuation; trailing `\r\n` is stripped; when a block comment is left open, `src_next()` keeps taking lines and joins them with `\n` |
 | lang lexer layer | `src/lang_lexer.c` (covered by `test_lang_lexer.c:254`) | A newline inside `()` / `[]` does not end the statement (single depth counter d); a newline inside `{}` still ends it; the `\` continuation character is **not recognized** and a backslash reports `LX004` |
 
-Corollary: with the default `--frontend=asm` the preprocessor layer runs first, and `\` is already merged before reaching lang, so `mov eax, \` + `1` on the next line works; `--frontend=lang`, consuming source directly, reports `LX004` for the same text. `--syntax` and `--frontend` are orthogonal: `--syntax=nasm` does not change the continuation mechanism, and under either dialect `\
-` continuations are handled by the preprocessor layer. The wording in
-[`../guide-user-manual.md`](../guide-user-manual.md) §3.3 and [`../syntax-v0.1.md`](../syntax-v0.1.md) §2.3 refers to the **lexical rules of the lang dialect itself**, not to the behavior of the default `asm` pipeline — both descriptions hold on their own terms, but readers easily misread them as "the default cannot use `\` either". [`../keywords.md`](../keywords.md) §1.6's "whitespace after `\` means no continuation" is likewise preprocessor-layer scope and agrees with this measurement.
+Corollary: with the default `--frontend=asm` the preprocessor layer runs first, and `\` is already merged before reaching lang, so `mov eax, \` + `1` on the next line works; `--frontend=lang`, consuming source directly, reports `LX004` for the same text. `--syntax` and `--frontend` are orthogonal: `--syntax=nasm` does not change the continuation mechanism, and under either dialect `\ ` continuations are handled by the preprocessor layer. The wording in [`../guide-user-manual.md`](../guide-user-manual.md) §3.3 and [`../syntax-v0.1.md`](../syntax-v0.1.md) §2.3 refers to the **lexical rules of the lang dialect itself**, not to the behavior of the default `asm` pipeline — both descriptions hold on their own terms, but readers easily misread them as "the default cannot use `\` either". [`../keywords.md`](../keywords.md) §1.6's "whitespace after `\` means no continuation" is likewise preprocessor-layer scope and agrees with this measurement.
 
 ## 2. Measured Evidence
 

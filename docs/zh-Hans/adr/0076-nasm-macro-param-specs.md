@@ -94,9 +94,9 @@ source_of_truth: true
 - 判据：`j%+1` 在 `%1`=`Z` 时出 `jz`（小写），`j%-1` 在 `nz` 时出 `jz`、在 `e` 时出 `jne`（**不是** `jnz`）。
 - 15 对反向表（逐条量自 `nasm -E`，不是「加/去 `n` 前缀」这种推断）：
 
-  `o↔no`、`b↔nb`、`c↔nc`、`nae↔ae`、`e↔ne`、`z↔nz`、`be↔nbe`、`na↔a`、`s↔ns`、`p↔np`、`pe↔po`、`l↔nl`、`nge↔ge`、`le↔nle`、`ng↔g`
+`o↔no`、`b↔nb`、`c↔nc`、`nae↔ae`、`e↔ne`、`z↔nz`、`be↔nbe`、`na↔a`、`s↔ns`、`p↔np`、`pe↔po`、`l↔nl`、`nge↔ge`、`le↔nle`、`ng↔g`
 
-  注意 `nae→ae`、`na→a`（去 `n` 是真的去 `n`）、`pe↔po`（不是 `np`）——按「加/去 n」实现会错三对。
+注意 `nae→ae`、`na→a`（去 `n` 是真的去 `n`）、`pe↔po`（不是 `np`）——按「加/去 n」实现会错三对。
 - 非条件码报新码 **`PP078`**。
 - 宏体里 `%-`+数字**恒为条件码形式**：`db 6 %-1` 在 NASM 里也报「不是条件码」，不当作取模减。故词法上不需要上下文判断。
 - 只在**多行宏体**里生效（与 NASM 一致）；`%+` 在 `%define` 体里仍是记号粘贴（ADR-0075 之前的行为不变）。

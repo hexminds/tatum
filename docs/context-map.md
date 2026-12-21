@@ -1,33 +1,24 @@
 ---
 title: Context Map
 doc_id: DOC-CONTEXT-MAP
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 category: overview
 source_of_truth: false
 ---
 
 # Context Map
 
-This file answers one question: **which sections should I read for this task**. It is navigation,
-not a source of truth; content and line numbers follow each document.
+This file answers one question: **which sections should I read for this task**. It is navigation, not a source of truth; content and line numbers follow each document.
 
-- **The only must-read-whole documents**: [`development-status.md`](./development-status.md) (≤ 24 KB)
-  and the latest handoff under `.ai/sessions/`.
-- **Read by section**: locate the start line in this table first, then read 1–3 sections with `Read`'s
-  `offset`/`limit`, never more than 150 lines at a time.
-- **Never read whole**: `development-log.md`, `test-cases.md`, `tests/test-cases.cmake`,
-  `tools/insns.dat`, `src/lang_*tables.h`, Golden files, and any generated artifact.
-- **Granularity**: level-two headings by default; `design-insn-tables.md` goes to level three (it is
-  the largest document and is most often consulted batch by batch). For finer anchors use
-  `grep -n '^### ' <doc>`.
-- **`development-log.md` is not listed here**: it has nearly 200 sections and is appended batch by
-  batch; locate by date or card number with `grep -nE '^## ' docs/development-log.md`.
-- **Line numbers drift**: this table was generated from measurements taken on 2026-12-19. Line
-  numbers may shift after documents change; when a heading is unchanged, relocate it with
-  `grep -n '^## ' <doc>`.
+- **The only must-read-whole documents**: [`development-status.md`](./development-status.md) (≤ 24 KB) and the latest handoff under `.ai/sessions/`.
+- **Read by section**: locate the start line in this table first, then read 1–3 sections with `Read`'s `offset`/`limit`, never more than 150 lines at a time.
+- **Never read whole**: `development-log.md`, `test-cases.md`, `tests/test-cases.cmake`, `tools/insns.dat`, `src/lang_*tables.h`, Golden files, and any generated artifact.
+- **Granularity**: level-two headings by default; `design-insn-tables.md` goes to level three (it is the largest document and is most often consulted batch by batch). For finer anchors use `grep -n '^### ' <doc>`.
+- **`development-log.md` is not listed here**: it has nearly 200 sections and is appended batch by batch; locate by date or card number with `grep -nE '^## ' docs/development-log.md`.
+- **Line numbers drift**: this table was generated from measurements taken on 2026-12-19. Line numbers may shift after documents change; when a heading is unchanged, relocate it with `grep -n '^## ' <doc>`.
 
 ## 1. Reading Recipes by Task Type
 
@@ -45,8 +36,7 @@ not a source of truth; content and line numbers follow each document.
 
 ## 1.1 Reading Paths by Role
 
-Since the numbering was removed (ADR-0233), reading order is no longer implied by file-name prefixes;
-this section states it:
+Since the numbering was removed (ADR-0233), reading order is no longer implied by file-name prefixes; this section states it:
 
 | Role | Path |
 | --- | --- |

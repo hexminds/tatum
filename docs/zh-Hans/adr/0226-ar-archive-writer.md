@@ -10,32 +10,21 @@ source_of_truth: true
 
 # ADR-0226 OMF 归档工具 tatum-ar（L2）
 
-- **状态**：Accepted（2026-12-11 用户选定 `r`/`t`/`x` 三个子命令、
-  `r` 总是从零重建、跨成员重复公共符号报错）。
-- **影响范围**：新增可执行目标 `tatum-ar` 与诊断前缀 `AR`；
-  Microsoft Library 归档的写出与读取；`tatum`、
-  `tatum-dbg`、`tatum-link` 的 CLI 与产物不变。
-- **前置**：ADR-0223（Microsoft Library 读取与 OMF 按需拉取）、
-  ADR-0224（32 位 OMF writer）、ADR-0225（32 位 OMF 读入）。
+- **状态**：Accepted（2026-12-11 用户选定 `r`/`t`/`x` 三个子命令、`r` 总是从零重建、跨成员重复公共符号报错）。
+- **影响范围**：新增可执行目标 `tatum-ar` 与诊断前缀 `AR`；Microsoft Library 归档的写出与读取；`tatum`、`tatum-dbg`、`tatum-link` 的 CLI 与产物不变。
+- **前置**：ADR-0223（Microsoft Library 读取与 OMF 按需拉取）、ADR-0224（32 位 OMF writer）、ADR-0225（32 位 OMF 读入）。
 
 ## 1. 背景
 
-`tatum -f omf` 能产出 16/32 位 OMF，
-`tatum-link -l` 能按需拉取 Microsoft Library 成员（ADR-0223 D14），
-但本仓库没有归档工具：想用库只能由用户手工拼归档或依赖外部 `lib.exe`/`llvm-lib`。
-`tatum -f omf` → 归档 → `tatum-link -l` 的链路缺一段。
+`tatum -f omf` 能产出 16/32 位 OMF，`tatum-link -l` 能按需拉取 Microsoft Library 成员（ADR-0223 D14），但本仓库没有归档工具：想用库只能由用户手工拼归档或依赖外部 `lib.exe`/`llvm-lib`。`tatum -f omf` → 归档 → `tatum-link -l` 的链路缺一段。
 
 ## 2. 决策
 
 ### D1 范围
 
-- 新增独立可执行目标 `tatum-ar`，只处理 Microsoft Library（`!<arch>` 归档），
-  成员必须是 16 或 32 位 OMF 目标文件；
-  同一归档允许 16/32 混放（归档只是容器，位宽约束由链接器在拉取时判定，`LK023`）。
-- 子命令：`r` 创建归档、`t` 列出成员、`x` 提取成员。不做替换/删除/ 合并（`d`、
-  `q`、`s` 等），不做 COFF/ELF/Mach-O 成员。
-- `r` 总是从零重建：不读取既有归档，目标文件存在则覆盖。
-  文件内容只由本次命令行给出的成员及其顺序决定（可复现）。
+- 新增独立可执行目标 `tatum-ar`，只处理 Microsoft Library（`!<arch>` 归档），成员必须是 16 或 32 位 OMF 目标文件；同一归档允许 16/32 混放（归档只是容器，位宽约束由链接器在拉取时判定，`LK023`）。
+- 子命令：`r` 创建归档、`t` 列出成员、`x` 提取成员。不做替换/删除/ 合并（`d`、`q`、`s` 等），不做 COFF/ELF/Mach-O 成员。
+- `r` 总是从零重建：不读取既有归档，目标文件存在则覆盖。文件内容只由本次命令行给出的成员及其顺序决定（可复现）。
 
 ### D2 CLI 契约
 

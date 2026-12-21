@@ -1,10 +1,10 @@
 ---
 title: The PCLMULQDQ alias family (4 legacy names and 4 VEX names)
 adr_id: ADR-0121
-version: 1.4
+version: 1.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -53,7 +53,7 @@ Basis for judging this an omission, not an intentional deviation:
   | `pclmul` + `lq` + `hq` + `dq` | `0x10` |
   | `pclmul` + `hq` + `hq` + `dq` | `0x11` |
 
-  Registered as a static 8-entry table (4 legacy names + 4 `v`-prefixed names), no prefix parsing: the name shape is fixed with no type suffix, so a table is more direct and greppable than parsing.
+Registered as a static 8-entry table (4 legacy names + 4 `v`-prefixed names), no prefix parsing: the name shape is fixed with no type suffix, so a table is more direct and greppable than parsing.
 - **D4 Operand counts**: legacy names take 2 operands (+ injected imm8 = 3, aligned with `pclmulqdq xmm,xmm/m128,imm8`); VEX names take 3 (+ imm8 = 4). The two-operand VEX spelling (`vpclmulhqhqdq xmm0, xmm1`) is accepted only under `--syntax nasm`, filled in by `enc_insn_db()`'s existing "omit the middle and use the destination" rule (ADR-0074 D3); the tatum dialect rejects it with `AS081`, consistent with the `vcmp` alias approach. An explicitly written third-operand imm8 (`pclmulhqhqdq xmm0, xmm1, 0x11`) is always rejected — the alias takes no immediate operand, same as NASM.
 - **D5 `lang_is_mnemonic()` recognises them too**: the colouring classifier reuses this table, avoiding a second "an alias is not an instruction" list for help/highlighting (ADR-0103 D6).
 - **D6 Criteria**: 4 legacy + 5 VEX (including `zmm` and the `--syntax nasm` two-operand form) join `nasm_syntax_matrix.py`; unit tests cover bytes, the two-operand form being rejected in the tatum dialect, an explicit imm8 being rejected, and `cpu 8086` capability gating; after the audit report is regenerated the 8 candidates disappear (334→326).

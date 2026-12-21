@@ -11,23 +11,14 @@ source_of_truth: false
 
 # 上下文定位图
 
-本文件回答一个问题：**这个任务该读哪几段**。
-它是导航，不是事实源；内容与行号以各文档为准。
+本文件回答一个问题：**这个任务该读哪几段**。它是导航，不是事实源；内容与行号以各文档为准。
 
-- **唯一必读全文**：[`development-status.md`](./development-status.md)（≤
-  20 KB）与 `.ai/sessions/` 最新一份交接。
-- **按章节读**：先用本表定位起始行，
-  再用 `Read` 的 `offset`/`limit` 读 1–3 段，单次不超过 150 行。
-- **禁止整读**：`development-log.md`、`test-cases.md`、`tests/test-cases.cmake`、
-  `tools/insns.dat`、`src/lang_*tables.h`、Golden 与任何生成物。
-- **收录粒度**：默认到二级标题；
-  `design-insn-tables.md` 到三级（它最大且最常被按批次查阅）。
-  更细的锚点用 `grep -n '^### ' <doc>` 定位。
-- **`development-log.md` 不在此表**：它近 200 节、按批次追加，
-  回溯时用 `grep -nE '^## ' docs/development-log.md` 按日期或卡片号定位。
-- **行号会漂移**：本表按 2026-12-02 实测生成；
-  文档改动后行号可能偏移，
-  标题不变时用 `grep -n '^## ' <doc>` 重新定位。
+- **唯一必读全文**：[`development-status.md`](./development-status.md)（≤ 20 KB）与 `.ai/sessions/` 最新一份交接。
+- **按章节读**：先用本表定位起始行，再用 `Read` 的 `offset`/`limit` 读 1–3 段，单次不超过 150 行。
+- **禁止整读**：`development-log.md`、`test-cases.md`、`tests/test-cases.cmake`、`tools/insns.dat`、`src/lang_*tables.h`、Golden 与任何生成物。
+- **收录粒度**：默认到二级标题；`design-insn-tables.md` 到三级（它最大且最常被按批次查阅）。更细的锚点用 `grep -n '^### ' <doc>` 定位。
+- **`development-log.md` 不在此表**：它近 200 节、按批次追加，回溯时用 `grep -nE '^## ' docs/development-log.md` 按日期或卡片号定位。
+- **行号会漂移**：本表按 2026-12-02 实测生成；文档改动后行号可能偏移，标题不变时用 `grep -n '^## ' <doc>` 重新定位。
 
 ## 1. 按任务类型的读法
 
@@ -45,8 +36,7 @@ source_of_truth: false
 
 ## 1.1 按角色的阅读路径
 
-编号移除后（ADR-0233），
-阅读顺序不再由文件名编号暗示，改由本节给出：
+编号移除后（ADR-0233），阅读顺序不再由文件名编号暗示，改由本节给出：
 
 | 角色 | 路径 |
 | --- | --- |

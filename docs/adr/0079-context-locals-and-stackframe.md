@@ -1,10 +1,10 @@
 ---
 title: "Context-local names and stack-frame directives (`%$`/`%$$`, `%pop name`, `%stacksize`/`%arg`/`%local`)"
 adr_id: ADR-0079
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -31,8 +31,7 @@ source_of_truth: true
 
 ## 2. Measured facts (nasm 3.02, `-f bin` bytes + `-E` text + error messages)
 
-All commands were run under `temp/tc115/`; `nasm -v` = `NASM version 3.02 compiled on
-Jun 28 2026`.
+All commands were run under `temp/tc115/`; `nasm -v` = `NASM version 3.02 compiled on Jun 28 2026`.
 
 ### 2.1 `%$` / `%$$` mean "N `$`s walk up N levels"
 

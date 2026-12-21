@@ -1,35 +1,25 @@
 ---
 title: "Phase P28 Development Plan: OS Kernel & User-Mode Shell Toolchain Enablement"
 doc_id: PLAN-P28
-version: 0.1
+version: 0.2
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-21
 category: plan
 source_of_truth: true
 ---
 
 # Phase P28 Development Plan: OS Kernel & User-Mode Shell Toolchain Enablement
 
-> **Audience**: any human or AI contributor picking up Phase P28 batches in `tatum`.
-> **Authoritative rules**: follow [`AGENTS.md`](../../AGENTS.md) at all times (English for all new
-> code/comments/ADRs/task cards/handoffs/commits; `Proposed → Accepted` ADR before L2 code;
-> `Confirmed` task card before Yellow-zone code; TDD red-before-green; full Debug/Release `ctest`
-> and pre-commit gates).
+> **Audience**: any human or AI contributor picking up Phase P28 batches in `tatum`. **Authoritative rules**: follow [`AGENTS.md`](../../AGENTS.md) at all times (English for all new code/comments/ADRs/task cards/handoffs/commits; `Proposed → Accepted` ADR before L2 code; `Confirmed` task card before Yellow-zone code; TDD red-before-green; full Debug/Release `ctest` and pre-commit gates).
 
 ---
 
 ## 1. Goal and Downstream Alignment (`matum` T-19 – T-22)
 
-`tatum` already provides ~90% of the assembler and linker primitives needed for x86-64 bare-metal OS
-development (`bits 16/32/64`, privileged instructions such as `lgdt`/`lidt`/`ltr`/`invlpg`/
-`rdmsr`/`wrmsr`/`mov cr*`/`swapgs`/`syscall`/`iretq`/`cli`/`sti`/`hlt`/`fxsave`/`xsave`, `lock`
-atomics and `mfence`/`lfence`/`sfence`, and static ELF64 high-half `--image-base` + `--lma-base` +
-`R_X86_64_32S` relocations from `TC-382` / ADR-0240). `matum` T-18 already boots a minimal x64
-kernel and prototype Shell in Bochs.
+`tatum` already provides ~90% of the assembler and linker primitives needed for x86-64 bare-metal OS development (`bits 16/32/64`, privileged instructions such as `lgdt`/`lidt`/`ltr`/`invlpg`/ `rdmsr`/`wrmsr`/`mov cr*`/`swapgs`/`syscall`/`iretq`/`cli`/`sti`/`hlt`/`fxsave`/`xsave`, `lock` atomics and `mfence`/`lfence`/`sfence`, and static ELF64 high-half `--image-base` + `--lma-base` + `R_X86_64_32S` relocations from `TC-382` / ADR-0240). `matum` T-18 already boots a minimal x64 kernel and prototype Shell in Bochs.
 
-Phase P28 closes the **remaining five concrete toolchain gaps** that block building a practical,
-multi-tasking x86-64 OS kernel and standalone Ring-3 command-line Shell (`matum` T-20 → T-22):
+Phase P28 closes the **remaining five concrete toolchain gaps** that block building a practical, multi-tasking x86-64 OS kernel and standalone Ring-3 command-line Shell (`matum` T-20 → T-22):
 
 | `matum` OS Milestone | Required `tatum` Capability | P28 Batch |
 | --- | --- | --- |
@@ -43,8 +33,7 @@ multi-tasking x86-64 OS kernel and standalone Ring-3 command-line Shell (`matum`
 - No full GNU `ld` linker-script language or Turing-complete expression engine inside `tatum-link`.
 - No C standard library or OS runtime inside `tatum` (belongs to `matum` / OS repo).
 - No dynamic ELF64 loader or PIC runtime inside the OS kernel; P28-M5 targets static `.a` archives.
-- No changes to existing default outputs when new options/symbols are unused (byte-for-byte
-  backwards compatibility).
+- No changes to existing default outputs when new options/symbols are unused (byte-for-byte backwards compatibility).
 
 ---
 

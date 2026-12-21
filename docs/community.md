@@ -1,25 +1,21 @@
 ---
 title: Community
 doc_id: COMMUNITY
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 category: overview
 source_of_truth: true
 ---
 
 # Community
 
-> This file is the single source of truth for Tatum's community platforms, rules, and ways to take
-> part. The root [`COMMUNITY.md`](../COMMUNITY.md) is only an entry-point summary; this file wins if
-> the two conflict.
+> This file is the single source of truth for Tatum's community platforms, rules, and ways to take part. The root [`COMMUNITY.md`](../COMMUNITY.md) is only an entry-point summary; this file wins if the two conflict.
 
 ## 1. Positioning
 
-Tatum is **proprietary software developed and maintained by HexMinds Corporation**, not an open-source
-project. The source code is under the proprietary license in [`LICENSE`](../LICENSE); the community may
-read, discuss, and report issues, but **external code contributions are not accepted at this time**.
+Tatum is **proprietary software developed and maintained by HexMinds Corporation**, not an open-source project. The source code is under the proprietary license in [`LICENSE`](../LICENSE); the community may read, discuss, and report issues, but **external code contributions are not accepted at this time**.
 
 Only one official platform is operated today, GitHub:
 
@@ -30,9 +26,7 @@ Only one official platform is operated today, GitHub:
 | Repository owner (GitHub profile page) | Private reporting of security vulnerabilities (private repositories do not offer Private vulnerability reporting) | Official |
 | WeChat group / Discord / QQ / Telegram | — | **Not established for now** |
 
-There is no official WeChat group, Discord, QQ group, or Telegram group. Any group claiming to be
-official but not listed on this page does not represent Tatum; if you find impersonation, contact the
-repository owner through GitHub.
+There is no official WeChat group, Discord, QQ group, or Telegram group. Any group claiming to be official but not listed on this page does not represent Tatum; if you find impersonation, contact the repository owner through GitHub.
 
 ## 2. Where to Say What
 
@@ -47,10 +41,7 @@ repository owner through GitHub.
 | Report a security vulnerability | The private contact on the repository owner's GitHub profile | Public Issue / Discussions |
 | Report harassment or discrimination | See [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) | The security vulnerability channel |
 
-Issues offer only two templates, "Bug report" and "Documentation issue"; blank issues are disabled. A
-bug report must at least give: version/commit, platform, command, minimal input, expected, actual, exit
-code, stdout/stderr, and whether it reproduces reliably. Without a minimal input and expected output,
-maintainers cannot tell a defect from a usage problem or an environment problem.
+Issues offer only two templates, "Bug report" and "Documentation issue"; blank issues are disabled. A bug report must at least give: version/commit, platform, command, minimal input, expected, actual, exit code, stdout/stderr, and whether it reproduces reliably. Without a minimal input and expected output, maintainers cannot tell a defect from a usage problem or an environment problem.
 
 ## 3. Discussion Categories
 
@@ -65,9 +56,7 @@ Use GitHub's default categories and do not create extra ones:
 | Show and Tell | Discussion | User projects and experiments |
 | Polls | Poll | Community polls; results are input only and do not replace decisions |
 
-Announcements are posted by maintainers; a Q&A question that turns out to be a defect should move to
-an Issue for tracking. Categories are enabled by the repository maintainer under GitHub Settings →
-Features → Discussions; this page only defines their purpose and does not replace platform settings.
+Announcements are posted by maintainers; a Q&A question that turns out to be a defect should move to an Issue for tracking. Categories are enabled by the repository maintainer under GitHub Settings → Features → Discussions; this page only defines their purpose and does not replace platform settings.
 
 ## 4. How Discussions Become Decisions
 

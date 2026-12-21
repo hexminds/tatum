@@ -12,18 +12,12 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-03 用户要求补上 TC-279 登记的浮点缺口）
 - **日期**：2026-12-03
-- **影响范围**：`src/lang_wide_float.c`（新增）、`src/lang_asm_data.c`、
-  `src/lang_asm_internal.h`、`src/CMakeLists.txt`、`src/diag_codes.def`、
-  `docs/syntax-v0.1.md`、`docs/diagnostics.md`（生成）、`tests/`、`docs/`
-- **相关**：ADR-0198 D5（登记缺口）、ADR-0074（NASM 方言判据）、
-  ADR-0031 D6（节对齐）、INV-01/03/08
+- **影响范围**：`src/lang_wide_float.c`（新增）、`src/lang_asm_data.c`、`src/lang_asm_internal.h`、`src/CMakeLists.txt`、`src/diag_codes.def`、`docs/syntax-v0.1.md`、`docs/diagnostics.md`（生成）、`tests/`、`docs/`
+- **相关**：ADR-0198 D5（登记缺口）、ADR-0074（NASM 方言判据）、ADR-0031 D6（节对齐）、INV-01/03/08
 
 ## 1. 背景
 
-ADR-0198 D5 把 `dt/do` 的 80/128 位浮点初值登记为缺口，
-`dt 1.0` 报 `AS276`。缺口的原因是现有 `eval_float_bits` 只覆盖 1/2/4/8 字节，
-而用 `strtod`/`long double` 近似会在 Windows（`long double` 仅 53 位）
-与 NASM 产生静默字节差，违反 INV-08。
+ADR-0198 D5 把 `dt/do` 的 80/128 位浮点初值登记为缺口，`dt 1.0` 报 `AS276`。缺口的原因是现有 `eval_float_bits` 只覆盖 1/2/4/8 字节，而用 `strtod`/`long double` 近似会在 Windows（`long double` 仅 53 位）与 NASM 产生静默字节差，违反 INV-08。
 
 NASM 3.02 实测（2026-12-03）给出了明确的接受面与字节：
 
@@ -39,10 +33,7 @@ NASM 3.02 实测（2026-12-03）给出了明确的接受面与字节：
 | `do 1e4933` | `00 … 00 ff 7f`（Inf） |
 | `dt/do -0.0` | 保留符号位 |
 
-另发现 NASM 缺陷：对超过最大有限值、按 IEEE 应舍入为 Inf 的十进制字面量（如 `dt 2e4932`、
-`do 2e4932`），NASM 3.02 写出 `exp=0x7FFF` 加非规范尾数的 NaN 形状，
-而不是 Inf；`dt 1e4933` 又恰好写对。本仓按 IEEE 写 Inf，
-登记进 `.ai/nasm-bugs.md`（BUG-052）并在矩阵中标 `diff:`。
+另发现 NASM 缺陷：对超过最大有限值、按 IEEE 应舍入为 Inf 的十进制字面量（如 `dt 2e4932`、`do 2e4932`），NASM 3.02 写出 `exp=0x7FFF` 加非规范尾数的 NaN 形状，而不是 Inf；`dt 1e4933` 又恰好写对。本仓按 IEEE 写 Inf，登记进 `.ai/nasm-bugs.md`（BUG-052）并在矩阵中标 `diff:`。
 
 ## 2. 决策
 

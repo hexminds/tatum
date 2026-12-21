@@ -1,10 +1,10 @@
 ---
 title: P20 Batch 43: Intel RAO-INT instruction family
 adr_id: ADR-0166
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -12,22 +12,12 @@ source_of_truth: false
 
 - **Status**: Accepted (2026-12-01 user selected "RAO-INT instruction family" via option card)
 - **Date**: 2026-12-01
-- **Scope**: `tools/insns.dat` (8 lines), `tools/cpus.dat` (1 `[isa]` key),
-  `tools/xref_access.dat` (4 entries), `src/lang_insn_tables.h` and
-  `src/lang_cpu_tables.h` (regenerated), `tests/unit/test_lang_asm.c`,
-  `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`,
-  `docs/syntax-v0.1.md`, `docs/design-insn-tables.md`, `docs/plan/roadmap.md`,
-  `docs/development-status.md`, `docs/development-log.md`,
-  `docs/comparison/nasm-insn-coverage-audit-2026-11.md`, `.ai/sessions/`
-- **Related**: ADR-0115 (coverage audit), ADR-0001 (data-driven), ADR-0002 (first-match by line order),
-  ADR-0065 D3 (memory-access classification)
+- **Scope**: `tools/insns.dat` (8 lines), `tools/cpus.dat` (1 `[isa]` key), `tools/xref_access.dat` (4 entries), `src/lang_insn_tables.h` and `src/lang_cpu_tables.h` (regenerated), `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/syntax-v0.1.md`, `docs/design-insn-tables.md`, `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`, `docs/comparison/nasm-insn-coverage-audit-2026-11.md`, `.ai/sessions/`
+- **Related**: ADR-0115 (coverage audit), ADR-0001 (data-driven), ADR-0002 (first-match by line order), ADR-0065 D3 (memory-access classification)
 
 ## 1. Background and problem
 
-In the P20 audit, the four candidates `aadd`/`aand`/`aor`/`axor` were probed (`[eax], eax`) and all report
-`AS121` in this repo. They are the four mnemonics of **Intel RAO-INT** (Remote Atomic Operations):
-a memory read-modify-write destination with a GPR source, with the prefix distinguishing the four operations. They are a
-real ISA gap, not an alias or syntax sugar.
+In the P20 audit, the four candidates `aadd`/`aand`/`aor`/`axor` were probed (`[eax], eax`) and all report `AS121` in this repo. They are the four mnemonics of **Intel RAO-INT** (Remote Atomic Operations): a memory read-modify-write destination with a GPR source, with the prefix distinguishing the four operations. They are a real ISA gap, not an alias or syntax sugar.
 
 ## 2. Upstream basis and measured bytes
 
@@ -48,21 +38,11 @@ NASM 3.02 `-f bin`, `bits 64` measurement, decoded back identically by `iced-x86
 
 Reading:
 
-- - The four mnemonics share one opcode `0F 38 FC`, differing only
-  in mandatory prefix: `aadd` none (NP), `aand` = `66`, `aor` = `F2`,
-  `axor` = `F3`; isomorphic to the legacy `0F 38` mapping of `sha1msg1`.
-- - The destination is always **memory** , the source a same-width GPR; ModRM.reg holds the
-  source and rm the destination, so the encoding spec uses the store form `/s`.
-- - One line per width: `m32,r32` and `m64,r64`; the 64-bit line's REX.W is
-  given explicitly by `SSE.W` (as in `crc32`'s `SSE.W.F2...`), not inferred from operand width.
-- - Mode convention: NASM 3.02 under `bits 32`/`bits 16` reports "instruction not supported
-  in 32-bit mode", but LLVM's `i686` MC tests cover `aaddl`, and iced-x86 decodes
-  in all three modes (16/32/64). This batch treats "encoding has no mode restriction",
-  without adding SSE's `B64` mechanism; the `rao-int` key's `min_bits` is 32 (consistent
-  with `movdir`), used only for consistency checks in the `cpu` model table.
-- - `aadd [rax], eax` (64-bit address + 32-bit operand) is a legal 32-bit form (`0F 38
-  FC 00`): memory width is inferred from the source operand, so the `m32`/`m64` prefix may be
-  omitted. This repo encodes a 32-bit operation consistently with NASM/iced, without additionally requiring a `dword` prefix.
+- - The four mnemonics share one opcode `0F 38 FC`, differing only in mandatory prefix: `aadd` none (NP), `aand` = `66`, `aor` = `F2`, `axor` = `F3`; isomorphic to the legacy `0F 38` mapping of `sha1msg1`.
+- - The destination is always **memory** , the source a same-width GPR; ModRM.reg holds the source and rm the destination, so the encoding spec uses the store form `/s`.
+- - One line per width: `m32,r32` and `m64,r64`; the 64-bit line's REX.W is given explicitly by `SSE.W` (as in `crc32`'s `SSE.W.F2...`), not inferred from operand width.
+- - Mode convention: NASM 3.02 under `bits 32`/`bits 16` reports "instruction not supported in 32-bit mode", but LLVM's `i686` MC tests cover `aaddl`, and iced-x86 decodes in all three modes (16/32/64). This batch treats "encoding has no mode restriction", without adding SSE's `B64` mechanism; the `rao-int` key's `min_bits` is 32 (consistent with `movdir`), used only for consistency checks in the `cpu` model table.
+- - `aadd [rax], eax` (64-bit address + 32-bit operand) is a legal 32-bit form (`0F 38 FC 00`): memory width is inferred from the source operand, so the `m32`/`m64` prefix may be omitted. This repo encodes a 32-bit operation consistently with NASM/iced, without additionally requiring a `dword` prefix.
 
 ## 3. Decision
 

@@ -1,10 +1,10 @@
 ---
 title: P20 Batch 12 gap-fill: VEX rounding (vroundss/sd, vroundps/pd) and EVEX unsigned conversion (vcvt{t,}{ss,sd}2usi)
 adr_id: ADR-0132
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -64,9 +64,7 @@ Five encodings that must be pinned down:
 4. **Truncating forms use `SAE`, non-truncating forms use `ER`**: iced decodes `{rne-sae}` for the non-truncating `vcvtsd2usi` (the RC bit can change rounding) and `{sae}` for `vcvttsd2usi`; the opcodes are `79` and `78` respectively.
 5. **The W bit only distinguishes destination width**: W0 = `r32`, W1 = `r64`; the source element width is determined by the mnemonic (`ss`/`sd`), not by W.
 
-**An NASM 3.02 defect found during probing (BUG-038)**: the `{er}`/`{sae}` decorators of the 8 `vcvt*2usi` above are rejected by NASM, which reports `{{rn-sae}} is not an expected
-decorator` / `{{sae}} is not an expected decorator`; after setting the EVEX `b` bit
-(bit 4 of P2) to 1, iced-x86 clearly decodes `{rne-sae}` and `{sae}`. That is, the decorators are legal at the byte level and NASM's decorator table missed the registration. Per this project's criteria, responsibility is judged by SDM + iced, with NASM only as a byte baseline; this defect is recorded in BUG-038 of `.ai/bug-log.md`, and the matrix does not treat decorator syntax as a `same` case.
+**An NASM 3.02 defect found during probing (BUG-038)**: the `{er}`/`{sae}` decorators of the 8 `vcvt*2usi` above are rejected by NASM, which reports `{{rn-sae}} is not an expected decorator` / `{{sae}} is not an expected decorator`; after setting the EVEX `b` bit (bit 4 of P2) to 1, iced-x86 clearly decodes `{rne-sae}` and `{sae}`. That is, the decorators are legal at the byte level and NASM's decorator table missed the registration. Per this project's criteria, responsibility is judged by SDM + iced, with NASM only as a byte baseline; this defect is recorded in BUG-038 of `.ai/bug-log.md`, and the matrix does not treat decorator syntax as a `same` case.
 
 ## 2. Decision
 

@@ -1,10 +1,10 @@
 ---
 title: NASM `[map]` map file supported under --syntax=nasm
 adr_id: ADR-0212
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -12,22 +12,12 @@ source_of_truth: false
 
 - **Status**: Accepted (2026-12-10, the user asked to close the `[map]` gap)
 - **Date**: 2026-12-10
-- **Impact**: `src/lang_asm.c` (whitelist and dispatch),
-  `src/lang_asm_internal.h` (`Asm.map_*`), `src/lang_asm_output.c`
-  (`render_map`), `src/lang_asm.h` (`LangAsmOptions`' `map` /
-  `map_path_out` / `output_name`), `src/lang_run.c` (writing the map file),
-  `src/lang_asm_directive.c` (`asm_map`), `docs/security-privacy.md`
-  (files the source may write), `tests/unit/test_lang_asm.c`,
-  `tests/compare_nasm/nasm_syntax_matrix.py`,
-  `docs/adr/0074-nasm-syntax-mode.md` §4.2
-- **Related**: ADR-0074 (NASM dialect), ADR-0208 (bracket pseudo-instructions),
-  ADR-0210/0211 (same batch of gaps), TC-300 (this card)
+- **Impact**: `src/lang_asm.c` (whitelist and dispatch), `src/lang_asm_internal.h` (`Asm.map_*`), `src/lang_asm_output.c` (`render_map`), `src/lang_asm.h` (`LangAsmOptions`' `map` / `map_path_out` / `output_name`), `src/lang_run.c` (writing the map file), `src/lang_asm_directive.c` (`asm_map`), `docs/security-privacy.md` (files the source may write), `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/adr/0074-nasm-syntax-mode.md` §4.2
+- **Related**: ADR-0074 (NASM dialect), ADR-0208 (bracket pseudo-instructions), ADR-0210/0211 (same batch of gaps), TC-300 (this card)
 
 ## 1. Background and problem
 
-`[map]` makes NASM emit a map file at assembly time (section layout and symbol
-addresses). tatum has no map artifact, so since TC-294 it is rejected as `AS277` and
-logged as a gap. NASM 3.02 measurement (2026-12-10):
+`[map]` makes NASM emit a map file at assembly time (section layout and symbol addresses). tatum has no map artifact, so since TC-294 it is rejected as `AS277` and logged as a gap. NASM 3.02 measurement (2026-12-10):
 
 | Spelling | NASM behaviour |
 | --- | --- |
@@ -39,9 +29,7 @@ logged as a gap. NASM 3.02 measurement (2026-12-10):
 | `[map a b c]` | Accepted, extra tokens ignored |
 | `[map "q.map"]` | The name keeps the quotes literally; failing to open is an error |
 
-The map body follows NASM's own text format: `- NASM Map file -`, source and output
-files, program origin, section summary (Vstart/Start/Stop/Length/Class/Name), and with
-`all` per-section detail plus symbols grouped by section (Real/Virtual/Name).
+The map body follows NASM's own text format: `- NASM Map file -`, source and output files, program origin, section summary (Vstart/Start/Stop/Length/Class/Name), and with `all` per-section detail plus symbols grouped by section (Real/Virtual/Name).
 
 ## 2. Decision
 

@@ -1,10 +1,10 @@
 ---
 title: "The 80/128-bit float initialisers of dt/do"
 adr_id: ADR-0199
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -12,18 +12,12 @@ source_of_truth: false
 
 - **Status**: Accepted (2026-12-03 the user asked to close the float gap registered by TC-279)
 - **Date**: 2026-12-03
-- **Impact**: `src/lang_wide_float.c` (new), `src/lang_asm_data.c`,
-  `src/lang_asm_internal.h`, `src/CMakeLists.txt`, `src/diag_codes.def`,
-  `docs/syntax-v0.1.md`, `docs/diagnostics.md` (generated), `tests/`, `docs/`
-- **Related**: ADR-0198 D5 (the gap registration), ADR-0074 (NASM
-  dialect criterion), ADR-0031 D6 (section alignment), INV-01/03/08
+- **Impact**: `src/lang_wide_float.c` (new), `src/lang_asm_data.c`, `src/lang_asm_internal.h`, `src/CMakeLists.txt`, `src/diag_codes.def`, `docs/syntax-v0.1.md`, `docs/diagnostics.md` (generated), `tests/`, `docs/`
+- **Related**: ADR-0198 D5 (the gap registration), ADR-0074 (NASM dialect criterion), ADR-0031 D6 (section alignment), INV-01/03/08
 
 ## 1. Background
 
-ADR-0198 D5 registered the 80/128-bit float initialisers of `dt/do` as a gap, with `dt 1.0`
-reporting `AS276`. The reason for the gap was that the existing `eval_float_bits` covers
-only 1/2/4/8 bytes, while approximating with `strtod`/`long double` would produce silent
-byte differences from NASM on Windows (`long double` has only 53 bits), violating INV-08.
+ADR-0198 D5 registered the 80/128-bit float initialisers of `dt/do` as a gap, with `dt 1.0` reporting `AS276`. The reason for the gap was that the existing `eval_float_bits` covers only 1/2/4/8 bytes, while approximating with `strtod`/`long double` would produce silent byte differences from NASM on Windows (`long double` has only 53 bits), violating INV-08.
 
 The NASM 3.02 measurement (2026-12-03) gives a clear acceptance surface and bytes:
 
@@ -39,10 +33,7 @@ The NASM 3.02 measurement (2026-12-03) gives a clear acceptance surface and byte
 | `do 1e4933` | `00 … 00 ff 7f` (Inf) |
 | `dt/do -0.0` | the sign bit is preserved |
 
-Another finding is a NASM defect: for decimal literals above the largest finite value, which IEEE
-would round to Inf (`dt 2e4932`, `do 2e4932`), NASM 3.02 writes a NaN shape with `exp=0x7FFF` plus a
-non-canonical mantissa instead of Inf, while `dt 1e4933` happens to be written correctly. This repo
-writes Inf per IEEE, registers the defect in `.ai/nasm-bugs.md` (BUG-052) and marks `diff:` in the matrix.
+Another finding is a NASM defect: for decimal literals above the largest finite value, which IEEE would round to Inf (`dt 2e4932`, `do 2e4932`), NASM 3.02 writes a NaN shape with `exp=0x7FFF` plus a non-canonical mantissa instead of Inf, while `dt 1e4933` happens to be written correctly. This repo writes Inf per IEEE, registers the defect in `.ai/nasm-bugs.md` (BUG-052) and marks `diff:` in the matrix.
 
 ## 2. Decision
 

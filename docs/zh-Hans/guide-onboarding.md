@@ -11,28 +11,19 @@ source_of_truth: false
 
 # 新人上手
 
-> 这是入门材料的入口页；
-> 详细内容已归纳到
-> [`onboarding/`](./onboarding/README.md)。
-> 本页只回答「先读哪、怎么走」，不复制环境、流程与逐日计划。
+> 这是入门材料的入口页；详细内容已归纳到[`onboarding/`](./onboarding/README.md)。本页只回答「先读哪、怎么走」，不复制环境、流程与逐日计划。
 
 ## 1. 五分钟：项目是什么
 
-Tatum 是一个用 C11 实现的 x86 汇编工具链：
-一个可执行文件完成宏预处理、汇编、目标文件生成与反汇编，
-不引入第三方运行时依赖，
-Windows / Linux / macOS 构建同一份字节。
+Tatum 是一个用 C11 实现的 x86 汇编工具链：一个可执行文件完成宏预处理、汇编、目标文件生成与反汇编，不引入第三方运行时依赖，Windows / Linux / macOS 构建同一份字节。
 
 先读三处，不要展开：
 
-1. [`../README.md`](../README.md) 的「能力」
-   「已知限制」。
+1. [`../README.md`](../README.md) 的「能力」「已知限制」。
 2. [`charter.md`](./charter.md) §1–§3：范围、原则、Non-goals。
 3. [`glossary.md`](./glossary.md)：术语的唯一出处。
 
-Tatum 是**专有软件**；外部开发者先读
-[`../CONTRIBUTING.md`](../CONTRIBUTING.md) 与
-[`onboarding/README.md`](./onboarding/README.md) §0 的许可边界。
+Tatum 是**专有软件**；外部开发者先读[`../CONTRIBUTING.md`](../CONTRIBUTING.md) 与[`onboarding/README.md`](./onboarding/README.md) §0 的许可边界。
 
 ## 2. 入门材料
 

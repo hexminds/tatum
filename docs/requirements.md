@@ -1,7 +1,7 @@
 ---
 title: Requirements and Acceptance Criteria
 doc_id: REQ
-version: 0.11
+version: 0.12
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -11,18 +11,13 @@ source_of_truth: true
 
 # Requirements and Acceptance Criteria
 
-> This file is the **single source of truth for requirements**. The mapping from
-> requirements to implementation is in [`traceability.md`](traceability.md); the detail
-> of language behavior remains in [`syntax-v0.1.md`](syntax-v0.1.md) and
-> [`keywords.md`](keywords.md), which this file does not duplicate.
+> This file is the **single source of truth for requirements**. The mapping from requirements to implementation is in [`traceability.md`](traceability.md); the detail of language behavior remains in [`syntax-v0.1.md`](syntax-v0.1.md) and [`keywords.md`](keywords.md), which this file does not duplicate.
 
 ## 1. Numbering and granularity
 
 - `FR-NN` = functional requirement, numbered from `FR-01`, never reused.
-- `NFR-NN` = non-functional requirement (cross-cutting qualities such as cross-platform,
-  dependencies, warnings, reproducibility).
-- Requirement descriptions are maintained only in the tables below; `traceability.md`
-  references IDs but never restates the requirement text.
+- `NFR-NN` = non-functional requirement (cross-cutting qualities such as cross-platform, dependencies, warnings, reproducibility).
+- Requirement descriptions are maintained only in the tables below; `traceability.md` references IDs but never restates the requirement text.
 - Granularity rule: **one FR must be provable by a named set of CTest cases**. If it cannot be, it is a wish rather than an FR; if it splits into two independent failure modes, make it two FRs.
 - Why not number per instruction: `insns.dat` already has over a thousand mnemonics and over two thousand forms, so per-instruction numbering would produce a matrix of thousands of unmaintainable rows. Instruction coverage is grouped by **encoding family** (VEX / EVEX / BW / DQ / CD …); adding an instruction inside a family adds no FR, it is only registered in the coverage table of `syntax-v0.1.md` §9.
 
@@ -37,8 +32,7 @@ source_of_truth: true
 | `Not implemented` | Not yet implemented; tracked in `development-status.md`. |
 | `Deprecated` | Requirement withdrawn; preserved for history. |
 
-Entries marked `Partial` or `Not implemented` must have a matching row in the open-items table of
-`development-status.md`, otherwise the records are inconsistent.
+Entries marked `Partial` or `Not implemented` must have a matching row in the open-items table of `development-status.md`, otherwise the records are inconsistent.
 
 ## 3. Roles and scenarios
 
@@ -50,9 +44,7 @@ Entries marked `Partial` or `Not implemented` must have a matching row in the op
 
 ## 4. Functional requirements
 
-Numbers are never reused; when a requirement is withdrawn it is marked `Deprecated` and
-its replacement is recorded. Field-level detail is in the authoritative docs referenced
-by each row.
+Numbers are never reused; when a requirement is withdrawn it is marked `Deprecated` and its replacement is recorded. Field-level detail is in the authoritative docs referenced by each row.
 
 ### 4.1 Preprocessing language
 

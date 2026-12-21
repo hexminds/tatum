@@ -62,6 +62,4 @@ Tatum 社区致力于为所有人提供无骚扰、无歧视的参与环境，�
 
 ## 归属
 
-本准则参考 [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/)
-的结构，并按 Tatum 的专有许可、GitHub-only 社区与举报渠道做了中文适配。
-Contributor Covenant 采用 CC BY 4.0 许可。
+本准则参考 [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/)的结构，并按 Tatum 的专有许可、GitHub-only 社区与举报渠道做了中文适配。Contributor Covenant 采用 CC BY 4.0 许可。

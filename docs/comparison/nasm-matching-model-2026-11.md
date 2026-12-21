@@ -1,10 +1,10 @@
 ---
 title: NASM Instruction Matching Model Investigation (2026-11)
 doc_id: COMPARE-NASM-MATCHING
-version: 0.5
+version: 0.6
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -32,9 +32,7 @@ Origin: someone proposed splitting instruction matching into three stages — "h
 2. **Actual behavior = the first full match in the table wins.** `matches()` returns only `MERR_*` or `MOK_GOOD` (all or nothing); the comparison in `find_match()` (from line 2932) is `if (m > merr)` — **strictly greater**, so an earlier match is never displaced by a tied one, and it `break`s immediately on `MOK_GOOD`.
 3. **NASM's real strength is not scoring but "intersecting size constraints + uniqueness test".** After `smsize = msize_mask`, each operand does `smsize &= isize[i]`, and the conclusion requires `is_power2(smsize)`: an empty intersection reports `MERR_OPSIZEMISMATCH`, and a **non-unique** one reports `MERR_OPSIZEMISSING`. That is the true embodiment of "a tie must not quietly take the first match" — except it operates on the **operand size** dimension, not the template dimension.
 4. **The ordering contract is maintained by hand through comments, with no generator validation whatsoever.** `insns.dat` states line-order rules in "must"/"must be the last" language in at least six places (lines 22, 286, 340, 1011, 1259, 1577), and **most of them serve the disassembler's table walk**, not encoding.
-5. **NASM stuffs encoding decisions into the matching layer and admits it is a hack.** The comment above `jmp_match()` reads `/* This is a real hack. The jcc8 or jmp8 byte code must come
-   first. */`; whether rel8 is usable depends on `delta` and `calcsize_speculative()`
-   (copying the instruction and suppressing the error stack to trial-compute a length), and on the first pass it "optimistically" `return MOK_GOOD` for unknown symbols. This is the **empirical cost** of "not separating matching from encoding".
+5. **NASM stuffs encoding decisions into the matching layer and admits it is a hack.** The comment above `jmp_match()` reads `/* This is a real hack. The jcc8 or jmp8 byte code must come first. */`; whether rel8 is usable depends on `delta` and `calcsize_speculative()` (copying the instruction and suppressing the error stack to trial-compute a length), and on the first pass it "optimistically" `return MOK_GOOD` for unknown symbols. This is the **empirical cost** of "not separating matching from encoding".
 6. **Length optimization is file-level multi-pass, decoupled from template selection.** `-Ox` is defined as "minimize branch offsets and signed immediate bytes, overriding size specification unless the `strict` keyword has been used"; at the single-instruction level there is **no** "trial-assemble all candidates and take the shortest".
 
 In one sentence: what is worth copying is **intersection, uniqueness testing, graded error codes, and decoupling choice from matching**; what is not worth copying is **scoring** — in NASM it is an unverified reserved enum, and copying it would add a scoring layer to this repo with no reference implementation.

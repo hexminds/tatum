@@ -1,10 +1,10 @@
 ---
 title: "Multi-line macro parameter specs aligned with NASM (`MIN+`/`MIN-*` greedy and unbounded, `%{A:B}` ranges, `%+N`/`%-N` condition codes, `%unimacro`, default-padding conventions)"
 adr_id: ADR-0076
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -94,9 +94,9 @@ Side effect: the **referencable upper bound** of `%N` is still `max_params` (D4)
 - Criterion: `j%+1` yields `jz` (lowercase) when `%1`=`Z`, and `j%-1` yields `jz` for `nz` and `jne` for `e` (**not** `jnz`).
 - 15 inversion pairs (measured one by one from `nasm -E`, not inferred as "add/remove the `n` prefix"):
 
-  `o↔no`, `b↔nb`, `c↔nc`, `nae↔ae`, `e↔ne`, `z↔nz`, `be↔nbe`, `na↔a`, `s↔ns`, `p↔np`, `pe↔po`, `l↔nl`, `nge↔ge`, `le↔nle`, `ng↔g`
+`o↔no`, `b↔nb`, `c↔nc`, `nae↔ae`, `e↔ne`, `z↔nz`, `be↔nbe`, `na↔a`, `s↔ns`, `p↔np`, `pe↔po`, `l↔nl`, `nge↔ge`, `le↔nle`, `ng↔g`
 
-  Note `nae→ae`, `na→a` (removing `n` really is removing `n`), and `pe↔po` (not `np`)—implementing "add/remove n" would get three pairs wrong.
+Note `nae→ae`, `na→a` (removing `n` really is removing `n`), and `pe↔po` (not `np`)—implementing "add/remove n" would get three pairs wrong.
 - A non-condition-code reports the new code **`PP078`**.
 - Inside a macro body, `%-`+digit is **always the condition-code form**: `db 6 %-1` also reports "not a condition code" in NASM, not treated as mod-minus. So no context judgment is needed in the lexer.
 - Takes effect **only in multi-line macro bodies** (consistent with NASM); `%+` in a `%define` body is still token pasting (the behavior before ADR-0075 is unchanged).

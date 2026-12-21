@@ -1,10 +1,10 @@
 ---
 title: P20 Batch 37: Intel Key Locker (kl/aeskle/widekl)
 adr_id: ADR-0158
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -17,8 +17,7 @@ source_of_truth: false
 
 ## 1. Background and problem
 
-The candidate gaps in `docs/comparison/nasm-insn-coverage-audit-2026-11.md` include 11 Key Locker mnemonics,
-NASM 3.02 accepts all of them and tatum reports `AS121` for all:
+The candidate gaps in `docs/comparison/nasm-insn-coverage-audit-2026-11.md` include 11 Key Locker mnemonics, NASM 3.02 accepts all of them and tatum reports `AS121` for all:
 
 ```
 encodekey128 encodekey256 loadiwkey

@@ -7,17 +7,11 @@
 
 # Tatum
 
-[![License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](docs/development-status.md)
+[![License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE) [![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](docs/development-status.md)
 
-[![Build Status](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=build)](https://github.com/hexminds/tatum/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=tests)](https://github.com/hexminds/tatum/actions/workflows/ci.yml)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=build)](https://github.com/hexminds/tatum/actions/workflows/ci.yml) [![Tests](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=tests)](https://github.com/hexminds/tatum/actions/workflows/ci.yml)
 
-![Language: C](https://img.shields.io/badge/language-C-orange.svg)
-![C Standard](https://img.shields.io/badge/C-C11-orange.svg)
-![Language: Python](https://img.shields.io/badge/language-Python-blue.svg)
-![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.23-blue.svg)
-![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
+![Language: C](https://img.shields.io/badge/language-C-orange.svg) ![C Standard](https://img.shields.io/badge/C-C11-orange.svg) ![Language: Python](https://img.shields.io/badge/language-Python-blue.svg) ![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.23-blue.svg) ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
 
 Tatum 是一个用 C11 实现的 x86 汇编工具链：`tatum` 完成宏预处理、汇编、目标文件生成与反汇编，`tatum-dbg` 提供交互式前端，`tatum-link` 负责链接，`tatum-ar` 负责把 OMF 目标文件打成 Microsoft Library。不引入第三方运行时依赖，可在 Windows / Linux / macOS 上构建使用。设计目标是同一份源码在任何平台上产出同一份字节。
 
@@ -27,9 +21,7 @@ Tatum 是一个用 C11 实现的 x86 汇编工具链：`tatum` 完成宏预处�
 - 状态快照：2026-12-11 — 1870 个助记符 / 4240 个编码形式、8 种输出格式、565 个带码诊断、CTest 308 项。当前进度见 [`docs/development-status.md`](docs/development-status.md)。
 - 文档中心：<https://tatum.hexminds.com>
 - 社区：见 [`COMMUNITY.md`](COMMUNITY.md)。首期只运营 GitHub Discussions/ Issues；当前不接收外部代码贡献，安全漏洞走私密报告。
-- 参与开发：先读 [`CONTRIBUTING.md`](CONTRIBUTING.md)、
-  [`docs/onboarding/README.md`](docs/onboarding/README.md) 与
-  [`docs/roles.md`](docs/roles.md)。外部开发者先确认许可与书面授权边界。
+- 参与开发：先读 [`CONTRIBUTING.md`](CONTRIBUTING.md)、[`docs/onboarding/README.md`](docs/onboarding/README.md) 与[`docs/roles.md`](docs/roles.md)。外部开发者先确认许可与书面授权边界。
 
 ## 能力
 

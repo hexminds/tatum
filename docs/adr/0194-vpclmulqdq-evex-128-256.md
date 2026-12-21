@@ -1,24 +1,19 @@
 ---
 title: "Complete the EVEX 128/256-bit forms of VPCLMULQDQ"
 adr_id: ADR-0194
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0194 Complete the EVEX 128/256-bit forms of VPCLMULQDQ
 
-- **Status**: Accepted (2026-12-02 the user asked to
-  "continue development"; scope = this ADR and TC-257)
+- **Status**: Accepted (2026-12-02 the user asked to "continue development"; scope = this ADR and TC-257)
 - **Date**: 2026-12-02
-- **Impact (after confirmation)**: `tools/insns.dat`, `src/lang_insn_tables.h` (regenerated),
-  `tests/`, `docs/`; only one EVEX data row changes its operand from `zmm` to `vzx`,
-  with the encoding spec, capability keys and the VEX row of `pclmulqdq` unchanged
-- **Related**: ADR-0121 (the PCLMULQDQ alias family), TC-135 (first
-  registration of the EVEX 512-bit `vpclmulqdq`), ADR-0074 (NASM
-  dialect), ADR-0026 §6 (table lookup precedes hand-written dispatch)
+- **Impact (after confirmation)**: `tools/insns.dat`, `src/lang_insn_tables.h` (regenerated), `tests/`, `docs/`; only one EVEX data row changes its operand from `zmm` to `vzx`, with the encoding spec, capability keys and the VEX row of `pclmulqdq` unchanged
+- **Related**: ADR-0121 (the PCLMULQDQ alias family), TC-135 (first registration of the EVEX 512-bit `vpclmulqdq`), ADR-0074 (NASM dialect), ADR-0026 §6 (table lookup precedes hand-written dispatch)
 
 ## 1. Background and problem
 

@@ -1,7 +1,7 @@
 ---
 title: "Default frontend switched to the assembly pipeline: one command produces the artifact"
 adr_id: ADR-0072
-version: 0.6
+version: 0.7
 status: Superseded
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -22,8 +22,7 @@ When ADR-0071 was closed, "the default frontend does not move" was written as a 
 
 > `tatum a.tasm` now outputs the macro-expansion result directly, different from before.
 
-First check "whether it was broken". Compare the binary built before TC-103 (`build-clang/bin/Release/
-tatum.exe`, 2026-11-22 02:15) with the HEAD binary byte by byte on the same input:
+First check "whether it was broken". Compare the binary built before TC-103 (`build-clang/bin/Release/ tatum.exe`, 2026-11-22 02:15) with the HEAD binary byte by byte on the same input:
 
 ```
 $ tatum a.tasm            # three inputs: single macro, with comments and %rep, no macro

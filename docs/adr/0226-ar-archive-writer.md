@@ -1,41 +1,30 @@
 ---
 title: The OMF archiver tatum-ar (L2)
 adr_id: ADR-0226
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
 # ADR-0226 The OMF archiver tatum-ar (L2)
 
-- **Status**: Accepted (2026-12-11, the user chose the `r`/`t`/`x` subcommands, `r`
-  always rebuilding from scratch, and an error on duplicate common symbols across members).
-- **Impact**: a new executable target `tatum-ar` and the `AR` diagnostic prefix; writing and reading
-  Microsoft Library archives; the CLI and artifacts of `tatum`, `tatum-dbg` and `tatum-link` are
-  unchanged.
-- **Prerequisites**: ADR-0223 (Microsoft Library reading and OMF on-demand pulling), ADR-0224
-  (32-bit OMF writer), ADR-0225 (32-bit OMF reading).
+- **Status**: Accepted (2026-12-11, the user chose the `r`/`t`/`x` subcommands, `r` always rebuilding from scratch, and an error on duplicate common symbols across members).
+- **Impact**: a new executable target `tatum-ar` and the `AR` diagnostic prefix; writing and reading Microsoft Library archives; the CLI and artifacts of `tatum`, `tatum-dbg` and `tatum-link` are unchanged.
+- **Prerequisites**: ADR-0223 (Microsoft Library reading and OMF on-demand pulling), ADR-0224 (32-bit OMF writer), ADR-0225 (32-bit OMF reading).
 
 ## 1. Background
 
-`tatum -f omf` can produce 16/32-bit OMF and `tatum-link -l` can pull Microsoft Library
-members on demand (ADR-0223 D14), but the repository has no archiver: to use a library the user had to
-assemble an archive by hand or rely on external `lib.exe`/`llvm-lib`. The chain `tatum -f omf`
-→ archive → `tatum-link -l` had a missing link.
+`tatum -f omf` can produce 16/32-bit OMF and `tatum-link -l` can pull Microsoft Library members on demand (ADR-0223 D14), but the repository has no archiver: to use a library the user had to assemble an archive by hand or rely on external `lib.exe`/`llvm-lib`. The chain `tatum -f omf` → archive → `tatum-link -l` had a missing link.
 
 ## 2. Decision
 
 ### D1 Scope
 
-- A new standalone executable target `tatum-ar`, handling Microsoft Library (`!<arch>`
-  archives) only, whose members must be 16- or 32-bit OMF object files; one archive may mix 16/32
-  (the archive is just a container, and the linker enforces the width when pulling, `LK023`).
-- Subcommands: `r` creates an archive, `t` lists members, `x` extracts members. No replace/delete/
-  merge (`d`, `q`, `s` and so on), and no COFF/ELF/Mach-O members.
-- `r` always rebuilds from scratch: it reads no existing archive and overwrites the target file. The file content is decided only by
-  the members given on this command line and their order (reproducible).
+- A new standalone executable target `tatum-ar`, handling Microsoft Library (`!<arch>` archives) only, whose members must be 16- or 32-bit OMF object files; one archive may mix 16/32 (the archive is just a container, and the linker enforces the width when pulling, `LK023`).
+- Subcommands: `r` creates an archive, `t` lists members, `x` extracts members. No replace/delete/ merge (`d`, `q`, `s` and so on), and no COFF/ELF/Mach-O members.
+- `r` always rebuilds from scratch: it reads no existing archive and overwrites the target file. The file content is decided only by the members given on this command line and their order (reproducible).
 
 ### D2 CLI contract
 

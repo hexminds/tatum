@@ -23,10 +23,7 @@ ADR-0089 把对象格式的 `global sym:type` 接进 `TypeDecl`，但把 ELF 的
 
 ### 2.1 每个符号只允许一个特殊词
 
-`global foo:weak`、`global foo:hidden` 等都只带**一个**特殊词。`globalfoo:weak+hidden`、
-`global foo:function:weak`、`global foo:function:hidden` 在 ELF 下均报
-`expression syntax error`（解析层就拒绝）。同一符号分两行声明两个不同的特殊词，
-NASM 报 ``symbol `foo' has inconsistent attributes `weak' and `hidden'``。同一特殊词重复声明幂等。
+`global foo:weak`、`global foo:hidden` 等都只带**一个**特殊词。`globalfoo:weak+hidden`、`global foo:function:weak`、`global foo:function:hidden` 在 ELF 下均报`expression syntax error`（解析层就拒绝）。同一符号分两行声明两个不同的特殊词，NASM 报 ``symbol `foo' has inconsistent attributes `weak' and `hidden'``。同一特殊词重复声明幂等。
 
 ### 2.2 ELF32 / ELF64 落点（`st_info` / `st_other`，实测）
 
@@ -49,8 +46,7 @@ NASM 报 ``symbol `foo' has inconsistent attributes `weak' and `hidden'``。同�
 
 - 只接受 `private_extern`：定义的符号 `n_type = 0x1F`（`N_SECT 0x0E | N_EXT 0x01 | N_PEXT 0x10`）。
 - **未定义**的 `extern bar:private_extern` 实测 `n_type = 0x01`（`N_UNDF | N_EXT`，**不带** `N_PEXT`）——`N_PEXT` 只对已定义符号发射。
-- 其余类型词（`function`/`data`/`weak`/`hidden`…）在 Mach-O 下 `unrecognised
-  symbol type`。
+- 其余类型词（`function`/`data`/`weak`/`hidden`…）在 Mach-O 下 `unrecognised symbol type`。
 
 ### 2.4 COFF（win32 / win64）
 
@@ -65,8 +61,7 @@ NASM 报 ``symbol `foo' has inconsistent attributes `weak' and `hidden'``。同�
   - Mach-O：只接受 `private_extern` → 已定义符号置 `N_PEXT`；其余 `AS255`。
 - **D3 一符号一特殊属性**：每个符号最多一个特殊属性。同词重复幂等；不同词（含类型词与 bind/visibility 词交叉）报新码 **`AS257`** `symbol '%s' has inconsistent attributes '%s' and '%s'`。类型词之间的冲突（`function` vs `data`）沿用既有 **`AS160`**，避免改动既有诊断。
 - **D4 模型扩展**：`LangObjSym` 增加 `bind`（LOCAL/GLOBAL/WEAK，取值对齐 `STB_*`）、`vis`（DEFAULT/INTERNAL/HIDDEN/PROTECTED，取值对齐 `STV_*`）与 `private_extern`。`LangSymType` 增加 `LANG_SYM_IFUNC = 10`（对齐 `STT_GNU_IFUNC`）。`LangObjSym.global` 布尔保留：它继续决定「LOCAL 组 / 非 LOCAL 组」的排序与 COFF 的 StorageClass；ELF 的 `st_info` 绑定位改读 `bind`。`lang_obj_add_sym()` 由 `global` 派生默认 bind，调用方再按声明覆盖。
-- **D5 排序与 `sh_info`**：`weak`/`gnu_ifunc` 只能出现在 `global`/`extern` 声明上，故其 `global` 布尔为真，
-  自然落在非 LOCAL 组；`sh_info = 首个非 LOCAL 符号` 的既有算法无需改。ELF 要求 LOCAL 在前，得到满足。
+- **D5 排序与 `sh_info`**：`weak`/`gnu_ifunc` 只能出现在 `global`/`extern` 声明上，故其 `global` 布尔为真，自然落在非 LOCAL 组；`sh_info = 首个非 LOCAL 符号` 的既有算法无需改。ELF 要求 LOCAL 在前，得到满足。
 - **D6 数据路径不变**：特殊词只进符号表字段，不产节字节、不改重定位、不改 `-l` 清单的符号区口径（清单读 `LangObjSym.name/global`，本卡不扩清单输出）。`gnu_ifunc` 在 COFF/Mach-O 被拒，故不会流到只认 `DT_FCN` 的 COFF writer。
 
 ## 4. 替代方案

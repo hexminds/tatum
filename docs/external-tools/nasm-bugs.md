@@ -1,45 +1,29 @@
 ---
 title: NASM External Tool Defect Log
 doc_id: NASM-BUGS
-version: 1.4
+version: 1.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
 # NASM External Tool Defect Log (NASM Bug Log)
 
-> This file records defects in external tools such as NASM only (not defects in this repository's code).
-> Numbering follows the project-level BUG-NNN sequence in `.ai/bug-log.md`, so historical references stay valid;
-> once assigned, a number is never changed and never reused.
+> This file records defects in external tools such as NASM only (not defects in this repository's code). Numbering follows the project-level BUG-NNN sequence in `.ai/bug-log.md`, so historical references stay valid; once assigned, a number is never changed and never reused.
 >
-> The entry format matches `.ai/bug-log.md`: symptom / trigger / root cause / fix / verification / lessons.
-> This file is append-only.
+> The entry format matches `.ai/bug-log.md`: symptom / trigger / root cause / fix / verification / lessons. This file is append-only.
 
 ## BUG-015 Two encoding defects in NASM 3.02: `smsw` omits `0x66`, and the 64-bit descriptor forms lose `REX.W`
 
 - **Date**: 2026-11-18T07:10:30+08:00
-- **Category**: Environment / external tool (S-02 NASM 3.02, `nasm -v` reports
-  `NASM version 3.02 compiled on Jun 28 2026`) — **not a defect in this repository's code**.
-  It is logged because an unreliable differential baseline makes later judgements come down on the wrong side.
+- **Category**: Environment / external tool (S-02 NASM 3.02, `nasm -v` reports `NASM version 3.02 compiled on Jun 28 2026`) — **not a defect in this repository's code**. It is logged because an unreliable differential baseline makes later judgements come down on the wrong side.
 - **Symptom** (`bits 64` unless noted):
-  1. `smsw ax` encodes to `0F 01 E0`. In 64-bit mode that string is `smsw eax` (iced decodes it
-     as such), i.e. the source says 16-bit and the output switches to a 32-bit destination; `smsw ax`/`smsw eax`/
-     `smsw rax` all **encode to the very same three bytes**. The same defect exists under `bits 32`
-     (`smsw ax` → `0F 01 E0`, i.e. `smsw eax`).
-  2. `sldt rax` encodes to `0F 00 C0` (no `REX.W`) and iced decodes it as `sldt eax`;
-     `smsw rax` likewise encodes to `0F 01 E0` (`smsw eax`). Both are **silent downgrades**,
-     not errors.
-  3. The 16-bit forms in the same family are correct: `sldt ax` = `66 0F 00 C0`, `str ax` =
-     `66 0F 00 C8` (all three widths 16/32/64 are right) — so the defect is **local**, not
-     "the whole family omits `66`".
-  4. The memory forms are correct too: `smsw word [rax]` and `smsw [rax]` are both `0F 01 20`
-     (SDM: SMSW's m16 is independent of operand size and never encodes a 32/64-bit width).
-  5. None of the above produces a **warning**, and `-w+all` still exits 0; while `lmsw rax`,
-     `smsw dword [rax]` do error (`invalid combination of opcode and
-     operands` / `invalid operand sizes for instruction`), so validation only runs on
-     some paths.
+  1. `smsw ax` encodes to `0F 01 E0`. In 64-bit mode that string is `smsw eax` (iced decodes it as such), i.e. the source says 16-bit and the output switches to a 32-bit destination; `smsw ax`/`smsw eax`/ `smsw rax` all **encode to the very same three bytes**. The same defect exists under `bits 32` (`smsw ax` → `0F 01 E0`, i.e. `smsw eax`).
+  2. `sldt rax` encodes to `0F 00 C0` (no `REX.W`) and iced decodes it as `sldt eax`; `smsw rax` likewise encodes to `0F 01 E0` (`smsw eax`). Both are **silent downgrades**, not errors.
+  3. The 16-bit forms in the same family are correct: `sldt ax` = `66 0F 00 C0`, `str ax` = `66 0F 00 C8` (all three widths 16/32/64 are right) — so the defect is **local**, not "the whole family omits `66`".
+  4. The memory forms are correct too: `smsw word [rax]` and `smsw [rax]` are both `0F 01 20` (SDM: SMSW's m16 is independent of operand size and never encodes a 32/64-bit width).
+  5. None of the above produces a **warning**, and `-w+all` still exits 0; while `lmsw rax`, `smsw dword [rax]` do error (`invalid combination of opcode and operands` / `invalid operand sizes for instruction`), so validation only runs on some paths.
 - **Trigger / reproduction**:
   ```
   printf 'bits 64\nsmsw ax\nsmsw eax\nsmsw rax\nsldt rax\n' > n.asm

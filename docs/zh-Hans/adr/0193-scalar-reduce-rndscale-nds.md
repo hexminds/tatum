@@ -10,23 +10,14 @@ source_of_truth: false
 
 # ADR-0193 标量 `vreduce*`/`vrndscale*` 改为三操作数 NDS，并收口标量 `vgetmant*`/`vgetexpsh` 的省略中位
 
-- **状态**：Accepted（2026-12-02 用户要求「继续开发」；范围 = 本 ADR D1–D4 与 TC-256；
-  修订 ADR-0192 §5 负面中「`vreduce*`/`vrndscale*` 仍是两操作数」一句，
-  以及 ADR-0140（TC-197）对 `vreducesh`/`vrndscalesh` 的 vvvv 保留口径）
+- **状态**：Accepted（2026-12-02 用户要求「继续开发」；范围 = 本 ADR D1–D4 与 TC-256；修订 ADR-0192 §5 负面中「`vreduce*`/`vrndscale*` 仍是两操作数」一句，以及 ADR-0140（TC-197）对 `vreducesh`/`vrndscalesh` 的 vvvv 保留口径）
 - **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/insns.dat`、
-  `tools/xref_access.dat`、`src/lang_insn_tables.h`（重新生成）、
-  `tests/`、`docs/`；改六条既有数据行的操作数签名与编码（旧三操作数写法的字节不再产生），
-  另给四条标量行加 `NOOPT`（收窄 NASM 方言的省略中位展开）
-- **相关**：ADR-0192（`vgetexpss/sd` 的三操作数修正；
-  本批补齐同类）、ADR-0140（FP16 归约/缩放首次登记的两操作数口径）、
-  ADR-0131（标量 `vgetmant` 首次登记）、
-  ADR-0074 D3（NASM 可省略操作数）、ADR-0065 D2（xref 访问分类）
+- **影响范围（确认后）**：`tools/insns.dat`、`tools/xref_access.dat`、`src/lang_insn_tables.h`（重新生成）、`tests/`、`docs/`；改六条既有数据行的操作数签名与编码（旧三操作数写法的字节不再产生），另给四条标量行加 `NOOPT`（收窄 NASM 方言的省略中位展开）
+- **相关**：ADR-0192（`vgetexpss/sd` 的三操作数修正；本批补齐同类）、ADR-0140（FP16 归约/缩放首次登记的两操作数口径）、ADR-0131（标量 `vgetmant` 首次登记）、ADR-0074 D3（NASM 可省略操作数）、ADR-0065 D2（xref 访问分类）
 
 ## 1. 背景与问题
 
-`vreducess/sd`、`vrndscaless/sd` 与 FP16 的
-`vreducesh`/`vrndscalesh` 自登记起按**三操作数**建模（目的、源、imm8），EVEX.vvvv 保留：
+`vreducess/sd`、`vrndscaless/sd` 与 FP16 的`vreducesh`/`vrndscalesh` 自登记起按**三操作数**建模（目的、源、imm8），EVEX.vvvv 保留：
 
 ```
 vreducess   xmm,xmm/m32,imm8  EVEX.LIG.66.0F3A:57/r+ib.T4

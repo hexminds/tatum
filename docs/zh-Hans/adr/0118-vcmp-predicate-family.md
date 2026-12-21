@@ -22,13 +22,9 @@ TC-163 审计的候选里有 144 个 `vcmp*` 别名（`vcmpeqps`、`vcmplt_osps`
 只读探针（`temp/`，332 组「别名 vs 基础指令 + imm8」）给出三条事实：
 
 1. **imm8 就是 SDM 的谓词编号**：`EQ_OQ=0 … TRUE_US=31`，四种类型（`ps`/`pd`/`ss`/`sd`）一致，短名（`eq`/`lt`/`le`/`unord`/`neq`/ `nlt`/`nle`/`ord`/`false`/`true`/`ge`/`gt`/`nge`/`ngt`）等价于对应的规范名（`eq`≡`EQ_OQ`、`lt`≡`LT_OS` …）。302 组逐字节相同。
-2. **传统 SSE 别名只认 8 个短名**（imm 0–7）：`cmpgeps`/`cmptrueps`/ `cmpfalseps` 等 24 组被 NASM
-   3.02 拒绝（`invalid combination ofopcode and operands`），说明传统 `cmpps` 的立即数只有 0–7 有效。
+2. **传统 SSE 别名只认 8 个短名**（imm 0–7）：`cmpgeps`/`cmptrueps`/ `cmpfalseps` 等 24 组被 NASM 3.02 拒绝（`invalid combination ofopcode and operands`），说明传统 `cmpps` 的立即数只有 0–7 有效。
 3. **`vcmpeq_oq*` 的 VEX 形式 NASM 3.02 本身拒绝**（6 组），但它接受 `vcmpeq_oqps k1, xmm0, xmm1` 这类 **k 目标（EVEX）** 写法；其余 45 个 token 的 VEX 形式全部接受并与基础指令逐字节相同。
-4. **k 目标形式随基础指令自动可用**：注入 imm8 后由 `vcmpps k, vzx, vzx,imm8` 的 EVEX 形式编码，
-   `vcmpeqps k1, xmm0, xmm1`=`62 F1 7C 08 C2 C9 00`
-   与 NASM 一致（`vcmpnle_uqpd k2, ymm0, ymm1`、
-   `vcmptrue_usss k3, xmm0,xmm1` 同样一致），不需要额外的操作数类别判断。
+4. **k 目标形式随基础指令自动可用**：注入 imm8 后由 `vcmpps k, vzx, vzx,imm8` 的 EVEX 形式编码，`vcmpeqps k1, xmm0, xmm1`=`62 F1 7C 08 C2 C9 00`与 NASM 一致（`vcmpnle_uqpd k2, ymm0, ymm1`、`vcmptrue_usss k3, xmm0,xmm1` 同样一致），不需要额外的操作数类别判断。
 
 ## 2. 决策
 
@@ -37,8 +33,7 @@ TC-163 审计的候选里有 144 个 `vcmp*` 别名（`vcmpeqps`、`vcmplt_osps`
   - 识别 `cmp` 或 `vcmp` 前缀，取尾部 `ps`/`pd`/`ss`/`sd` 作类型，中间部分作谓词 token（大小写不敏感）；
   - 谓词表 46 项（32 规范名 + 14 短名），值即 imm8；
   - 传统族只接受 8 个短名，VEX 族接受 46 项中的 45 项；
-  - VEX 族在 NASM 方言下还接受省略中位的两操作数写法（`vcmpeqps xmm0,xmm1`），
-    与基础 `vcmpps` 的既有口径一致；tatum 方言要求三操作数；
+  - VEX 族在 NASM 方言下还接受省略中位的两操作数写法（`vcmpeqps xmm0,xmm1`），与基础 `vcmpps` 的既有口径一致；tatum 方言要求三操作数；
   - 解析成功后向操作数表注入 imm8，走基础 `cmpps/pd/ss/sd` 与 `vcmpps/pd/ss/sd` 的既有编码路径。`insns.dat`、生成器、反汇编零改动。
 - **D3 接受面与 NASM 对齐**：`eq_oq` 的 VEX 形式（xmm/ymm 目标）NASM 3.02 拒绝，tatum 同样拒绝并落既有 `AS121`；它的 k 目标形式（`vcmpeq_oqps k1, xmm0, xmm1`）NASM 接受，曾登记为**已知接受缺口**，已由 ADR-0191 / TC-254 收口（只接受掩码目的，编码复用基础指令的 EVEX 形式）。其余 45 个 token 的两种形状均与 NASM 一致。
 - **D4 判据沿用现行三套**：新增名字按「NASM 接受」的子集加入 `nasm_syntax_matrix.py` 的 `CASES`（探针 302 组已证可行）；单测加负例（传统族写 `_os` 后缀、未知 token、VEX 的 `EQ_OQ`、k 目标、拼错类型）。

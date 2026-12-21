@@ -12,21 +12,12 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-01 用户经选项卡片选定「AVX-512 EVEX 尾差」）
 - **日期**：2026-12-01
-- **影响范围**：`tools/insns.dat`（6 行扩宽 + 4 行新增）、`tools/xref_access.dat`（`vpsraq` 一条）、
-  `src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、
-  `tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、
-  `docs/design-insn-tables.md`、`docs/plan/roadmap.md`、
-  `docs/development-status.md`、`docs/development-log.md`、
-  `docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`.ai/sessions/`
-- **相关**：ADR-0115（覆盖审计）、ADR-0002（行序首匹配）、
-  ADR-0001（数据驱动）、ADR-0065 D3（访存分类）、ADR-0133（EVEX 口径）
+- **影响范围**：`tools/insns.dat`（6 行扩宽 + 4 行新增）、`tools/xref_access.dat`（`vpsraq` 一条）、`src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、`docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`.ai/sessions/`
+- **相关**：ADR-0115（覆盖审计）、ADR-0002（行序首匹配）、ADR-0001（数据驱动）、ADR-0065 D3（访存分类）、ADR-0133（EVEX 口径）
 
 ## 1. 背景与问题
 
-P20 覆盖审计（ADR-0115）剩余 47 条候选。逐条用 NASM 3.02 与本仓二进制复核后，
-绝大多数是 NASM 语法糖、数据声明、前缀伪指令或怪例（APX 指令族、
-`movsxb` 一类别名、`do/dy/dz`、`bswap ax`、`lea eax, 1`、
-`jmpe` 等），不属于本项目的缺口口径。真正的架构缺口集中在 AVX-512 EVEX：
+P20 覆盖审计（ADR-0115）剩余 47 条候选。逐条用 NASM 3.02 与本仓二进制复核后，绝大多数是 NASM 语法糖、数据声明、前缀伪指令或怪例（APX 指令族、`movsxb` 一类别名、`do/dy/dz`、`bswap ax`、`lea eax, 1`、`jmpe` 等），不属于本项目的缺口口径。真正的架构缺口集中在 AVX-512 EVEX：
 
 | 现象 | 现状 |
 | --- | --- |
@@ -61,16 +52,11 @@ NASM 3.02 `-f bin`、`bits 64` 实测（与 SDM Vol.2 编码表逐字段一致�
 
 判读：
 
-- 六个 move 的寄存器形态与既有内存形态**同操作码、同前缀**，
-  只是 `ModRM.mod=11`；
-  数据层把源操作数由 `mvzx` 放开为 `vzx/mvzx` 即可，不需要新行，也不需要编码器改动。
-- `vpalignr` 的 EVEX 编码为 `EVEX.NDS.66.0F3A.W0 0F /r ib`，
-  元组为全向量（`[rax+64]` → `disp8=1`），因此写 `.TFV`；`vzx` 自动接受 `{k}{z}`。
-- 可变计数移位的计数源是 **`xmm/m128`**，不是与数据同宽：`[rax+16]` → `disp8=1`，
-  即 16 字节刻度；因此写 `.T16`，不能写 `.TFV` 或 `m512bcst`。
+- 六个 move 的寄存器形态与既有内存形态**同操作码、同前缀**，只是 `ModRM.mod=11`；数据层把源操作数由 `mvzx` 放开为 `vzx/mvzx` 即可，不需要新行，也不需要编码器改动。
+- `vpalignr` 的 EVEX 编码为 `EVEX.NDS.66.0F3A.W0 0F /r ib`，元组为全向量（`[rax+64]` → `disp8=1`），因此写 `.TFV`；`vzx` 自动接受 `{k}{z}`。
+- 可变计数移位的计数源是 **`xmm/m128`**，不是与数据同宽：`[rax+16]` → `disp8=1`，即 16 字节刻度；因此写 `.T16`，不能写 `.TFV` 或 `m512bcst`。
 - `vpsraq` 没有 VEX 形态，三条 EVEX 行都挂既有 `avx512f`。
-- `vpsraq xmm0, xmm1` 的两操作数简写由既有 NASM 方言「省略中位」
-  规则（`lang_asm.c` 的 `ol->n + 1` 分支，ADR-0074 D3）自动覆盖，不新增代码。
+- `vpsraq xmm0, xmm1` 的两操作数简写由既有 NASM 方言「省略中位」规则（`lang_asm.c` 的 `ol->n + 1` 分支，ADR-0074 D3）自动覆盖，不新增代码。
 
 ## 3. 决策
 

@@ -12,23 +12,12 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-01 用户确认「确认，开始实现」）
 - **日期**：2026-12-01
-- **影响范围**：`tools/insns.dat`（3 行）、`tools/cpus.dat`（2 个 `[isa]` 键）、
-  `tools/xref_access.dat`（3 条）、`src/lang_insn_tables.h` 与 `src/lang_cpu_tables.h`（重新生成）、
-  `tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、
-  `tests/compare_nasm/nasm_syntax_matrix.py`、`.ai/nasm-bugs.md`（BUG-045）、
-  `docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`docs/plan/roadmap.md`、
-  `docs/development-status.md`、`docs/development-log.md`、
-  `docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`.ai/sessions/`
-- **相关**：ADR-0159（上一批 AMX，本批基础）、ADR-0001（数据驱动）、
-  ADR-0002（行序首匹配）、ADR-0032（VEX 批次口径）、
-  ADR-0044（能力键口径）、ADR-0065 D3（访存分类）
+- **影响范围**：`tools/insns.dat`（3 行）、`tools/cpus.dat`（2 个 `[isa]` 键）、`tools/xref_access.dat`（3 条）、`src/lang_insn_tables.h` 与 `src/lang_cpu_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`.ai/nasm-bugs.md`（BUG-045）、`docs/design-insn-tables.md`、`docs/syntax-v0.1.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、`docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`.ai/sessions/`
+- **相关**：ADR-0159（上一批 AMX，本批基础）、ADR-0001（数据驱动）、ADR-0002（行序首匹配）、ADR-0032（VEX 批次口径）、ADR-0044（能力键口径）、ADR-0065 D3（访存分类）
 
 ## 1. 背景与问题
 
-ADR-0159 / TC-217 已补 25 条 AMX 形式，
-但按当时的探测结论把 AMX-COMPLEX（`tcmmimfp16ps`、`tcmmrlfp16ps`）留在范围外，
-理由是「NASM 3.02 不认这些助记符，无法取证」。本轮重新用同一份 NASM 3.02（`compiled on Jun 28 2026`）
-实测，**该前提不成立**：三条活跃指令全部可以汇编，且 `ndisasm` 能原样解回。
+ADR-0159 / TC-217 已补 25 条 AMX 形式，但按当时的探测结论把 AMX-COMPLEX（`tcmmimfp16ps`、`tcmmrlfp16ps`）留在范围外，理由是「NASM 3.02 不认这些助记符，无法取证」。本轮重新用同一份 NASM 3.02（`compiled on Jun 28 2026`）实测，**该前提不成立**：三条活跃指令全部可以汇编，且 `ndisasm` 能原样解回。
 
 同时发现 NASM 手册 F.1.102 把三条指令标为：
 
@@ -40,14 +29,9 @@ ADR-0159 / TC-217 已补 25 条 AMX 形式，
 1. AMX-COMPLEX：`tcmmimfp16ps`、`tcmmrlfp16ps`；
 2. AMX-TF32：`tmmultf32ps`。
 
-**对既有 ADR 的更正**：ADR-0159 §4 表格最后一行与 §6 第三条基于早先的探测结果，
-其事实前提已证伪。本 ADR 完成 §6 所说的「另立卡」，并更正该事实前提；
-ADR-0159 的任何编码决策与已登记字节均不改变，也不改写其历史正文。
+**对既有 ADR 的更正**：ADR-0159 §4 表格最后一行与 §6 第三条基于早先的探测结果，其事实前提已证伪。本 ADR 完成 §6 所说的「另立卡」，并更正该事实前提；ADR-0159 的任何编码决策与已登记字节均不改变，也不改写其历史正文。
 
-**NASM 元数据缺口**：`TMMULTF32PS`（以及既有的 `TDPBF8PS`、
-`TTRANSPOSED`）在 NASM 3.02 中被 `bits 16`/`bits 32` 接受并编出与 `bits 64` 相同的字节，
-而 AMX 按 SDM 只在 64 位模式合法。本批按 SDM 与既有 `B64` 口径处理，
-并登记 BUG-045；**不以 NASM 的接受范围作为模式判据**。
+**NASM 元数据缺口**：`TMMULTF32PS`（以及既有的 `TDPBF8PS`、`TTRANSPOSED`）在 NASM 3.02 中被 `bits 16`/`bits 32` 接受并编出与 `bits 64` 相同的字节，而 AMX 按 SDM 只在 64 位模式合法。本批按 SDM 与既有 `B64` 口径处理，并登记 BUG-045；**不以 NASM 的接受范围作为模式判据**。
 
 ## 2. 上游依据与实测字节
 
@@ -61,17 +45,11 @@ ADR-0159 的任何编码决策与已登记字节均不改变，也不改写其�
 
 判读：
 
-- 三条都是 3 操作数，编码角色与既有 `NDS3` 完全一致：`ModRM.reg`=目的（op0）、
-  `ModRM.rm`=第二源（op1）、`VEX.vvvv`=第三源（op2）。
-- `tcmmimfp16ps` 与 `tcmmrlfp16ps` 共用操作码 `6C`，只靠强制前缀区分；
-  `tmmultf32ps` 用操作码 `48`。三者与既有 `ttdpbf16ps`（`6C` + F3）都不冲突。
+- 三条都是 3 操作数，编码角色与既有 `NDS3` 完全一致：`ModRM.reg`=目的（op0）、`ModRM.rm`=第二源（op1）、`VEX.vvvv`=第三源（op2）。
+- `tcmmimfp16ps` 与 `tcmmrlfp16ps` 共用操作码 `6C`，只靠强制前缀区分；`tmmultf32ps` 用操作码 `48`。三者与既有 `ttdpbf16ps`（`6C` + F3）都不冲突。
 - `ndisasm -b 64` 对三串字节原样解回上述三个助记符，无歧义。
-- NASM 边界：`tmm8` 报 `symbol 'tmm8' not defined`；两操作数、内存操作数、
-  `xmm` 参与均报 `invalid combination of opcode and operands`；
-  `tcmm*` 在 `bits 16`/`bits 32` 下报 `instruction not supported in ... mode`；
-  **`tmmultf32ps` 在 `bits 16`/`bits 32` 下被接受**（NASM 元数据缺 `LONG`，BUG-045）。
-- 第三方复核：iced-x86 1.22 早于这些编码，未作为判据；
-  判据为「SDM Vol.2A 的 AMX 编码表 + NASM 实测字节 + `ndisasm` 往返」。
+- NASM 边界：`tmm8` 报 `symbol 'tmm8' not defined`；两操作数、内存操作数、`xmm` 参与均报 `invalid combination of opcode and operands`；`tcmm*` 在 `bits 16`/`bits 32` 下报 `instruction not supported in ... mode`；**`tmmultf32ps` 在 `bits 16`/`bits 32` 下被接受**（NASM 元数据缺 `LONG`，BUG-045）。
+- 第三方复核：iced-x86 1.22 早于这些编码，未作为判据；判据为「SDM Vol.2A 的 AMX 编码表 + NASM 实测字节 + `ndisasm` 往返」。
 
 ## 3. 决策
 

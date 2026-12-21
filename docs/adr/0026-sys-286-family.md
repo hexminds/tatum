@@ -1,10 +1,10 @@
 ---
 title: "The 80286 system-instruction family: LAR / LSL / ARPL (the other 13 are already on hand-written paths)"
 adr_id: ADR-0026
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -17,9 +17,7 @@ source_of_truth: true
 
 ## 1. Context and problem
 
-ADR-0024 §7.5 recorded that "`arpl`/`lar`/`lsl` are `unsupported
-instruction` in any mode". A review of the whole family confirms that **those three really are missing and the other 13 have long been implemented**
-— the six `0F 00` forms and `smsw`/`lmsw` go through `enc_desc_rm()`, `0F 01 /0../3` and `invlpg` through `enc_desc_mem()`, all hand-written in `src/lang_asm.c` and never passing through `tools/insns.dat`.
+ADR-0024 §7.5 recorded that "`arpl`/`lar`/`lsl` are `unsupported instruction` in any mode". A review of the whole family confirms that **those three really are missing and the other 13 have long been implemented** — the six `0F 00` forms and `smsw`/`lmsw` go through `enc_desc_rm()`, `0F 01 /0../3` and `invlpg` through `enc_desc_mem()`, all hand-written in `src/lang_asm.c` and never passing through `tools/insns.dat`.
 
 | Opcode | Mnemonics | Introduced | Current state here (measured 2026-11-18) |
 | --- | --- | --- | --- |

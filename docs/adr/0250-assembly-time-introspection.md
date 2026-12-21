@@ -1,68 +1,39 @@
 ---
 title: "Assembly-time introspection primitives with a three-tier evaluation discipline (L2)"
 adr_id: ADR-0250
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 category: decision
 source_of_truth: false
 ---
 
 # ADR-0250 Assembly-time introspection primitives with a three-tier evaluation discipline (L2)
 
-- **Status**: Accepted (2026-12-19; 0.3 renamed the context constants to the `__UPPER__` family;
-  0.4 narrowed the decision to the default tatum dialect of `--frontend=lang`, changed `op_size`
-  to bits, split `has_isa`/`cpu_has`, introduced `#assert`, and retired type/layout queries and
-  `code_size`; 0.5 corrects the `op_size` examples so x87 `st(i)` and zero-width table entries
-  return 0).
+- **Status**: Accepted (2026-12-19; 0.3 renamed the context constants to the `__UPPER__` family; 0.4 narrowed the decision to the default tatum dialect of `--frontend=lang`, changed `op_size` to bits, split `has_isa`/`cpu_has`, introduced `#assert`, and retired type/layout queries and `code_size`; 0.5 corrects the `op_size` examples so x87 `st(i)` and zero-width table entries return 0).
 - **Date**: 2026-12-19
-- **Scope**: `--frontend=lang`, default tatum dialect only: `src/lang_parser.c`,
-  `src/lang_exec*.c`, `src/lang_asm_eval.c`, `src/lang_asm.c`, `src/lang_ir.*`,
-  `src/diag_codes.def`, docs and tests. No change to `--frontend=asm`/`preproc`, to
-  `--syntax nasm|masm|asm86`, to the encoder, to the CLI, or to emitted bytes when no new
-  builtin is used.
-- **Related**: ADR-0243 (operand predicates and the shared token classifier), ADR-0080 D2
-  (`__FILE__`/`__LINE__` semantics), ADR-0241 (imports), ADR-0242 (expansion chains),
-  `docs/design-assembler-passes.md` (pass structure), TC-400 (Tier A implementation),
-  TC-401/TC-402 (to be revised under this ADR), TC-403 (Tier A corrections). Consumer context:
-  Atalanta ADR-0004 reports panic location as bare `RIP` because no symbol/source primitive
-  exists today.
+- **Scope**: `--frontend=lang`, default tatum dialect only: `src/lang_parser.c`, `src/lang_exec*.c`, `src/lang_asm_eval.c`, `src/lang_asm.c`, `src/lang_ir.*`, `src/diag_codes.def`, docs and tests. No change to `--frontend=asm`/`preproc`, to `--syntax nasm|masm|asm86`, to the encoder, to the CLI, or to emitted bytes when no new builtin is used.
+- **Related**: ADR-0243 (operand predicates and the shared token classifier), ADR-0080 D2 (`__FILE__`/`__LINE__` semantics), ADR-0241 (imports), ADR-0242 (expansion chains), `docs/design-assembler-passes.md` (pass structure), TC-400 (Tier A implementation), TC-401/TC-402 (to be revised under this ADR), TC-403 (Tier A corrections). Consumer context: Atalanta ADR-0004 reports panic location as bare `RIP` because no symbol/source primitive exists today.
 
 ## 1. Background and problem
 
-`--frontend=lang` macros can already inspect operand shape: ADR-0243 added
-`is_reg`/`is_mem`/`is_imm`, and `defined()`/`is_macro()` answer compile-time binding questions
-(`docs/syntax-v0.1.md` §4.2.1). TC-400 added register metadata and target constants. The next
-questions a macro or a static check wants to ask are:
+`--frontend=lang` macros can already inspect operand shape: ADR-0243 added `is_reg`/`is_mem`/`is_imm`, and `defined()`/`is_macro()` answer compile-time binding questions (`docs/syntax-v0.1.md` §4.2.1). TC-400 added register metadata and target constants. The next questions a macro or a static check wants to ask are:
 
 1. what the current assembler state is (`bits`, current section, current `cpu`);
 2. what the final symbol/section layout is (does a symbol exist, which section is it in).
 
-The lang frontend's data sources are limited and already read-only: the generated register table
-(`tools/regs.dat` → `RegDef`), `Asm` state (`bits`, `cur`, `cpu_feat`, section table), the final
-symbol table, and immutable CLI configuration. The frontend has **no user-visible type system**
-and **no procedure construct**; `MasmType`/`MasmField` and `PROC` belong to the MASM dialect and
-are not part of the default tatum language. A design that exposes them would either make the
-default dialect depend on a different dialect or invent a parallel type system, both of which
-violate INV-01/INV-03.
+The lang frontend's data sources are limited and already read-only: the generated register table (`tools/regs.dat` → `RegDef`), `Asm` state (`bits`, `cur`, `cpu_feat`, section table), the final symbol table, and immutable CLI configuration. The frontend has **no user-visible type system** and **no procedure construct**; `MasmType`/`MasmField` and `PROC` belong to the MASM dialect and are not part of the default tatum language. A design that exposes them would either make the default dialect depend on a different dialect or invent a parallel type system, both of which violate INV-01/INV-03.
 
-The central risk is evaluation time. Token-shape and immutable-target queries can be answered
-during macro expansion (`lang_exec`), before any bytes exist. Layout-dependent queries need the
-assembler's final state. If such a query is allowed to steer a `#if` that changes an
-instruction's size, the assembler can oscillate: the condition changes the length, the length
-changes a label, the label changes the condition. This is the same non-convergence class already
-guarded for branch relaxation (`AS238`, `src/lang_asm.c` §`relax_step`).
+The central risk is evaluation time. Token-shape and immutable-target queries can be answered during macro expansion (`lang_exec`), before any bytes exist. Layout-dependent queries need the assembler's final state. If such a query is allowed to steer a `#if` that changes an instruction's size, the assembler can oscillate: the condition changes the length, the length changes a label, the label changes the condition. This is the same non-convergence class already guarded for branch relaxation (`AS238`, `src/lang_asm.c` §`relax_step`).
 
 ## 2. Decision
 
-Adopt three explicitly named tiers plus one zero-byte assertion statement. A builtin belongs to
-exactly one tier; using it in the wrong context is a diagnostic, not a silent re-evaluation.
+Adopt three explicitly named tiers plus one zero-byte assertion statement. A builtin belongs to exactly one tier; using it in the wrong context is a diagnostic, not a silent re-evaluation.
 
 ### D1 Tier A — expansion-time (evaluated in `lang_exec`)
 
-Available in `#if`, `#expr`, `#var`, `#const` and macro bodies. Dependencies: argument token
-slice plus immutable CLI/target configuration only; never `Asm` state.
+Available in `#if`, `#expr`, `#var`, `#const` and macro bodies. Dependencies: argument token slice plus immutable CLI/target configuration only; never `Asm` state.
 
 | Builtin | Meaning | Basis |
 | --- | --- | --- |
@@ -76,8 +47,7 @@ slice plus immutable CLI/target configuration only; never `Asm` state.
 | `__ARCH__`, `__ENDIAN__`, `__ABI__` | immutable strings: `x86`, `little`, and `win64`/`sysv`/`baremetal` derived from output format and dynamic-linker setting | CLI config |
 | `has_isa(name)` | `1` when `name` is in the CPU capability set selected by the CLI (`--cpu` or format baseline); mid-file `cpu` directives do **not** affect this value. For the current `cpu` directive use Tier B `cpu_has` | `tools/cpus.dat`, `CpuFeat` |
 
-`is_label` is deliberately a *shape* predicate: a forward label is still a label. Existence checks
-belong to Tier C (`sym_kind`), which avoids the "is it defined yet?" ordering trap.
+`is_label` is deliberately a *shape* predicate: a forward label is still a label. Existence checks belong to Tier C (`sym_kind`), which avoids the "is it defined yet?" ordering trap.
 
 ### D2 Tier B — assembly-time (evaluated in `lang_asm` expression positions)
 
@@ -89,10 +59,7 @@ Available where an `Asm` instance exists. Values reflect state at that statement
 | `__SECTION__` | current section name (`".text"` when unnamed); string-valued and therefore usable only in `#assert` string comparisons | `Asm.cur` |
 | `cpu_has(name)` | `1` when `name` is in the current `a->cpu_feat` capability set (the `cpu` directive is visible) | `cpu_has()` |
 
-These depend only on state established by *earlier* directives, so they cannot oscillate. Tier B
-numeric names may appear in data pseudo-op operands and `#assert`; the string-valued
-`__SECTION__` may appear only in `#assert` equality/inequality comparisons. Using a Tier B name
-in an expansion-time expression reports `EX069` ("builtin requires assembly context").
+These depend only on state established by *earlier* directives, so they cannot oscillate. Tier B numeric names may appear in data pseudo-op operands and `#assert`; the string-valued `__SECTION__` may appear only in `#assert` equality/inequality comparisons. Using a Tier B name in an expansion-time expression reports `EX069` ("builtin requires assembly context").
 
 ### D3 Tier C — layout-dependent (evaluated after the final layout pass)
 
@@ -101,9 +68,7 @@ in an expansion-time expression reports `EX069` ("builtin requires assembly cont
 | `sym_kind(name)` | `0` Undefined, `1` Label, `2` Equ (`equ`/MASM `=`), `3` Extern |
 | `section_of(name)` | final section name as a string; `""` for undefined, `equ` and `extern` symbols |
 
-`section_of` is string-valued and participates only in `#assert` `==`/`!=` comparisons.
-`sym_kind` is the existence query: `sym_kind(x) != 0`. `defined()` remains compile-time-only and
-must not be used as an assembler-symbol existence test.
+`section_of` is string-valued and participates only in `#assert` `==`/`!=` comparisons. `sym_kind` is the existence query: `sym_kind(x) != 0`. `defined()` remains compile-time-only and must not be used as an assembler-symbol existence test.
 
 Tier C names are valid **only** inside the new zero-byte statement:
 

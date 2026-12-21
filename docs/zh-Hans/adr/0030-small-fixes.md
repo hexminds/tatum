@@ -85,8 +85,7 @@ source_of_truth: true
 ## 6. 依据
 
 - `tools/insns.dat`：`xchg` 四行（`90/o` 短形式与 `86`/`87` 的 `/s`、`/r`）、`les gprW,mfarld`。
-- `tools/gen_insn_tables.py`：`mfarld` 类型词（`F_MEM_ONLY | F_NOSHARE |
-  F_FAR_OK`，`mem_w = 2`）。
+- `tools/gen_insn_tables.py`：`mfarld` 类型词（`F_MEM_ONLY | F_NOSHARE | F_FAR_OK`，`mem_w = 2`）。
 - `src/lang_asm.c`：`encode_insn` 的前缀组（`rep/lock` → 段超越 → `0x67` → 指令体里的 `0x66`/REX）与 `body_shift`。
 - `docs/syntax-v0.1.md` §9.7 的偏离条目。
 - 用户 2026-11-19 在「下一步」卡片中选「零散小问题清理」。

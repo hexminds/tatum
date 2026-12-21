@@ -1,20 +1,16 @@
 ---
 title: NASM -O optimization-level switch
 adr_id: ADR-0091
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
 # ADR-0091 NASM `-O` optimization-level switch
 
-> **Erratum and supersession (2026-12-10, ADR-0213)**: D2/D5/D6 have been superseded by ADR-0213 —
-> `-O0`/`-O1` now encode per NASM's three levels and no longer report `CL022`. D1/D3/D4 remain valid
-> (short option only, value parsing, last one wins; `CL022` is kept only for "illegal value").
-> In the §2.2 table, the `-O1` column for `mov rax, 1` is wrong (it originally read `B8 01 00 00 00`);
-> the same version of NASM 3.02 measures `48 B8 01 …` (10 bytes), and ADR-0213 §2.1 is authoritative.
+> **Erratum and supersession (2026-12-10, ADR-0213)**: D2/D5/D6 have been superseded by ADR-0213 — `-O0`/`-O1` now encode per NASM's three levels and no longer report `CL022`. D1/D3/D4 remain valid (short option only, value parsing, last one wins; `CL022` is kept only for "illegal value"). In the §2.2 table, the `-O1` column for `mov rax, 1` is wrong (it originally read `B8 01 00 00 00`); the same version of NASM 3.02 measures `48 B8 01 …` (10 bytes), and ADR-0213 §2.1 is authoritative.
 
 - **Status**: Accepted (2026-11-24; TC-127)
 - **Date**: 2026-11-24

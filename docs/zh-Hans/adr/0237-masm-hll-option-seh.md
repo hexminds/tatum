@@ -12,25 +12,19 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-15 用户批准）
 - **日期**：2026-12-15
-- **范围**：`--syntax masm` HLL 伪指令（`.IF`/`.ELSEIF`/`.ELSE`/`.ENDIF`、`.WHILE`/`.ENDW`、
-  `.REPEAT`/`.UNTIL`/`.UNTILCXZ`、`.BREAK`/`.CONTINUE`）、`OPTION` 开关（`CASEMAP`、`DOTNAME`、
-  `EXPR16`/`EXPR32`、`PROC`）以及 ML64 `PROC FRAME` / SEH 展开伪指令。
+- **范围**：`--syntax masm` HLL 伪指令（`.IF`/`.ELSEIF`/`.ELSE`/`.ENDIF`、`.WHILE`/`.ENDW`、`.REPEAT`/`.UNTIL`/`.UNTILCXZ`、`.BREAK`/`.CONTINUE`）、`OPTION` 开关（`CASEMAP`、`DOTNAME`、`EXPR16`/`EXPR32`、`PROC`）以及 ML64 `PROC FRAME` / SEH 展开伪指令。
 - **前序**：ADR-0231（D7）、ADR-0236。
 
 ## 1. 背景
 
-`ADR-0231` D7 将 HLL 结构化控制流、`OPTION` 开关表与 ML64 SEH 留待后续复审；B1–B6 落地后，
-本阶段补齐上述 MASM 6.11 / ML64 兼容能力。
+`ADR-0231` D7 将 HLL 结构化控制流、`OPTION` 开关表与 ML64 SEH 留待后续复审；B1–B6 落地后，本阶段补齐上述 MASM 6.11 / ML64 兼容能力。
 
 ## 2. 决策
 
 ### D1 HLL 结构化控制流
 
-- 在汇编层新增 `src/lang_asm_masm_hll.c`，实现 `.IF`/`.ELSEIF`/`.ELSE`/`.ENDIF`、`.WHILE`/`.ENDW`、
-  `.REPEAT`/`.UNTIL`/`.UNTILCXZ` 与 `.BREAK`/`.CONTINUE`（支持 `.IF cond` 后缀），复用
-  `asm_encode_synthetic` 与唯一标号（`@@HLL_...`）参与两趟分支松弛。
-- 支持条件：`==`、`!=`、`<`、`<=`、`>`、`>=`、`&`、`!`、`&&`、`||` 及 `ZERO?`/`CARRY?`/
-  `SIGN?`/`OVERFLOW?`/`PARITY?` 标志谓词。
+- 在汇编层新增 `src/lang_asm_masm_hll.c`，实现 `.IF`/`.ELSEIF`/`.ELSE`/`.ENDIF`、`.WHILE`/`.ENDW`、`.REPEAT`/`.UNTIL`/`.UNTILCXZ` 与 `.BREAK`/`.CONTINUE`（支持 `.IF cond` 后缀），复用`asm_encode_synthetic` 与唯一标号（`@@HLL_...`）参与两趟分支松弛。
+- 支持条件：`==`、`!=`、`<`、`<=`、`>`、`>=`、`&`、`!`、`&&`、`||` 及 `ZERO?`/`CARRY?`/ `SIGN?`/`OVERFLOW?`/`PARITY?` 标志谓词。
 
 ### D2 `OPTION` 开关
 
@@ -42,8 +36,7 @@ source_of_truth: false
 
 ### D3 ML64 `PROC FRAME` 与 SEH
 
-- 在 64 位 COFF（`-f win64`）模式下支持 `PROC FRAME` 及 `.ALLOCSTACK`、`.PUSHREG`、`.SAVEREG`、
-  `.SETFRAME`、`.ENDPROLOG`，生成 `.pdata` 与 `.xdata` 展开表。
+- 在 64 位 COFF（`-f win64`）模式下支持 `PROC FRAME` 及 `.ALLOCSTACK`、`.PUSHREG`、`.SAVEREG`、`.SETFRAME`、`.ENDPROLOG`，生成 `.pdata` 与 `.xdata` 展开表。
 
 ## 3. 被否决方案
 

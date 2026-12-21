@@ -10,21 +10,14 @@ source_of_truth: false
 
 # ADR-0208 NASM 方括号伪指令（映射型 7 个）在 `--syntax=nasm` 下支持
 
-- **状态**：Accepted（2026-12-10 用户选择「实现方括号伪指令」，
-  并选定首批「7 个映射型」）
+- **状态**：Accepted（2026-12-10 用户选择「实现方括号伪指令」，并选定首批「7 个映射型」）
 - **日期**：2026-12-10
-- **影响范围**：`src/lang_asm.c`（语句分派）、`src/diag_codes.def`（新增 `AS277`）、
-  `docs/diagnostics.md`（生成物）、`tests/unit/test_lang_asm.c`、
-  `tests/compare_nasm/nasm_syntax_matrix.py`、
-  `tests/test-cases.cmake`、`docs/adr/0074-nasm-syntax-mode.md` §4.2
-- **相关**：ADR-0074（NASM 方言）、ADR-0083（`default rel|abs`）、
-  ADR-0168（`org` 的位置约束）、TC-293（缺口登记）、TC-294（本卡）
+- **影响范围**：`src/lang_asm.c`（语句分派）、`src/diag_codes.def`（新增 `AS277`）、`docs/diagnostics.md`（生成物）、`tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`tests/test-cases.cmake`、`docs/adr/0074-nasm-syntax-mode.md` §4.2
+- **相关**：ADR-0074（NASM 方言）、ADR-0083（`default rel|abs`）、ADR-0168（`org` 的位置约束）、TC-293（缺口登记）、TC-294（本卡）
 
 ## 1. 背景与问题
 
-NASM 的旧式伪指令可以写成 `[bits 64]`、`[section .text]`、
-`[default rel]` 等方括号形式，语义与不带方括号的写法相同。
-tatum 在 `--syntax=nasm` 下把语句首的 `[` 当作非法语句，报：
+NASM 的旧式伪指令可以写成 `[bits 64]`、`[section .text]`、`[default rel]` 等方括号形式，语义与不带方括号的写法相同。tatum 在 `--syntax=nasm` 下把语句首的 `[` 当作非法语句，报：
 
 ```
 error[AS165]: expected label, directive or instruction, got '['

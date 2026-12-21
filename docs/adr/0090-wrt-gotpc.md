@@ -1,10 +1,10 @@
 ---
 title: NASM ELF wrt ..gotpc modifier
 adr_id: ADR-0090
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -17,9 +17,7 @@ source_of_truth: true
 
 ## 1. Background
 
-ADR-0074 §4.2 registered ELF modifiers such as `wrt ..gotpc` as a P16 long-tail gap. Tatum currently treats `wrt` as a stray token at the lexer/expression stage and reports `PA006: unexpected token
-'wrt' after expression`; NASM 3.02 accepts it as a PIC relocation
-modifier under the ELF output formats. This card covers `..gotpc` only; the sibling modifiers `..gotoff`, `..got`, `..plt` and `..sym` are out of scope and stay registered as gaps.
+ADR-0074 §4.2 registered ELF modifiers such as `wrt ..gotpc` as a P16 long-tail gap. Tatum currently treats `wrt` as a stray token at the lexer/expression stage and reports `PA006: unexpected token 'wrt' after expression`; NASM 3.02 accepts it as a PIC relocation modifier under the ELF output formats. This card covers `..gotpc` only; the sibling modifiers `..gotoff`, `..got`, `..plt` and `..sym` are out of scope and stay registered as gaps.
 
 The object-format criterion is not a whole-file byte-for-byte match (timestamps, `.file` symbols and symbol order differ), but **section bytes + relocation type + symbol + addend** matching NASM.
 
@@ -53,23 +51,18 @@ Measured samples (all with `extern sym`):
 - ELF64 `dd sym+4 wrt ..gotpc`: addend `4`; `mov eax, sym wrt ..gotpc` at field offset 1 → addend `1`; `lea rax, [sym wrt ..gotpc]` at field offset 3 → addend `3`.
 - ELF64 `call sym wrt ..gotpc`: addend `-4`.
 - Local symbols defined in this file follow the same formula: for ELF32 `mov eax,[sym wrt ..gotpc]`, with `sym` at section offset 5, the field is written as `6`; for ELF64 the addend equals symbol offset + field offset. The relocation symbol falls on the section symbol per the existing ADR-0074 D3 convention.
-- ELF64 `call sym+4 wrt ..gotpc` is rejected by NASM (`invalid access to an external
-  symbol`); `call` to a local symbol defined in this file triggers NASM's own panic, and neither is part of
-  this card's compatibility surface.
+- ELF64 `call sym+4 wrt ..gotpc` is rejected by NASM (`invalid access to an external symbol`); `call` to a local symbol defined in this file triggers NASM's own panic, and neither is part of this card's compatibility surface.
 - **PC-relative memory**: `lea rax, [rel sym wrt ..gotpc]` yields `R_X86_64_GOTPCREL` with field 0 and addend `-4` — the same convention as `call`/`jmp` (`temp/gotpc/probe2.py`).
 - **Implicit absolute**: `mov eax, [sym wrt ..gotpc]` and an explicit `[abs ...]` both yield `R_X86_64_GOTPC32`, encoded as absolute disp32 (`8B 04 25 …`), because NASM's implicit default is `abs` (it only emits a `-w+implicit-abs-deprecated` warning).
 - **Constants and narrow fields**: `dd 5 wrt ..gotpc` is accepted by NASM with the modifier **silently ignored** (`05 00 00 00`, no relocation); `db`/`dw sym wrt ..gotpc` and `mov rax, sym wrt ..gotpc` are also accepted, but stuff a 32-bit GOTPC relocation into a 1/2/8-byte field — NASM does not validate field width here and produces a broken object.
 
 ### 2.4 Source evidence
 
-NASM 3.02 `output/outelf.c` (`temp/gotpc/outelf.c`): for ELF32, `OUT_ADDRESS` performs `addr += s->len` and attaches `R_386_GOTPC` when `wrt == elf_gotpc_sect + 1`; ELF64 takes the same path, attaching `R_X86_64_GOTPC32` and zeroing the field; for ELF64, `OUT_REL4ADR` handles `..gotpc` via `elf_add_gsym_reloc(..., R_X86_64_GOTPCREL,
-true)`. The measured output is the criterion; the source only explains the formula.
+NASM 3.02 `output/outelf.c` (`temp/gotpc/outelf.c`): for ELF32, `OUT_ADDRESS` performs `addr += s->len` and attaches `R_386_GOTPC` when `wrt == elf_gotpc_sect + 1`; ELF64 takes the same path, attaching `R_X86_64_GOTPC32` and zeroing the field; for ELF64, `OUT_REL4ADR` handles `..gotpc` via `elf_add_gsym_reloc(..., R_X86_64_GOTPCREL, true)`. The measured output is the criterion; the source only explains the formula.
 
 ## 3. Decision
 
-- **D1 Scope**: recognize `wrt
-  ..gotpc` only under `--syntax=nasm` **and** `elf32`/`elf64`. The default tatum dialect does not accept `wrt` and still reports `PA006`; for non-ELF formats, nasm
-  mode recognizes it and the assembly layer reports `AS256`, a rejection just like NASM's "special symbol not defined", not silently an ordinary expression.
+- **D1 Scope**: recognize `wrt ..gotpc` only under `--syntax=nasm` **and** `elf32`/`elf64`. The default tatum dialect does not accept `wrt` and still reports `PA006`; for non-ELF formats, nasm mode recognizes it and the assembly layer reports `AS256`, a rejection just like NASM's "special symbol not defined", not silently an ordinary expression.
 - **D2 Syntax**: `expr wrt ..gotpc` is a postfix modifier whose right side accepts only the lowercase `..gotpc` (matching NASM); `..gotoff`/`..got`/`..plt`/`..sym` and any other word report `AS256` and are registered as gaps. The left-hand expression reuses the existing "at most one symbol reference" evaluation convention (ADR-0074 D3), so constant offsets such as `sym+4` are legal.
 - **D3 Context dispatch**:
   - Non-PC-relative 32-bit fields (data directives, instruction immediates, absolute memory disp32, moffs offsets): ELF32 emits `R_386_GOTPC` and writes the addend into the field; ELF64 emits `R_X86_64_GOTPC32`, writes 0 to the field and sets addend = evaluated field + field offset within the section.

@@ -1,27 +1,23 @@
 ---
 title: r16 destination forms of movsx / movzx
 adr_id: ADR-0173
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0173 r16 destination forms of `movsx` / `movzx`
 
-- **Status** : Accepted (2026-12-02T07:19:04+08:00 drafted, 2026-12-02T07:24:50+08:00 the user confirmed "start work
-  on the plan" via option cards; implementation code may be written)
+- **Status** : Accepted (2026-12-02T07:19:04+08:00 drafted, 2026-12-02T07:24:50+08:00 the user confirmed "start work on the plan" via option cards; implementation code may be written)
 - **Date** : 2026-12-02
 - **Affected scope** : `tools/insns.dat` , `src/lang_asm.c` , generated tables, `tests/` , `docs/`
-- **Related** : ADR-0115 (a candidate is not a
-  defect), ADR-0054 (evidence hierarchy), ADR-0003 (generated artefacts), ADR-0122 (x87
-  width words and default-width deviation), ADR-0167 (`movsx` width aliases)
+- **Related** : ADR-0115 (a candidate is not a defect), ADR-0054 (evidence hierarchy), ADR-0003 (generated artefacts), ADR-0122 (x87 width words and default-width deviation), ADR-0167 (`movsx` width aliases)
 
 ## 1. Background and problem
 
-After TC-230/231/232 the coverage audit has 14 candidates left (accepted by
-  NASM, rejected by tatum), of which 4 share a root cause:
+After TC-230/231/232 the coverage audit has 14 candidates left (accepted by NASM, rejected by tatum), of which 4 share a root cause:
 
 | Source | tatum current state |
 | --- | --- |
@@ -32,18 +28,10 @@ After TC-230/231/232 the coverage audit has 14 candidates left (accepted by
 
 There are two root causes, both at the data/source layer, not a lack of encoder capability:
 
-1. In `tools/insns.dat` , `movsx` has `gpr16,rm8` , `gpr32,rm16`
-   , `gpr64,rm16` but no **`gpr16,rm16`** ; `movzx` is the
-   same (`gpr16,rm8`, `gpr32,rm16` , `gpr64,rm16` , missing `gpr16,rm16` ).
-2. In the width-alias branch of `src/lang_asm.c` there is a hard-coded rejection (around
-   line 8975) whose comment says "movsxw/movzxw 16-bit destination: SDM has no r16,r/m16 form".
-   That assertion is **false** : the SDM Vol.2B MOVSX / MOVZX entries explicitly
-   list `0F BF /r` = MOVSX r16, r/m16 and `0F B7 /r` = MOVZX r16, r/m16
-   (16-bit operand size, selected by the `66` prefix). NASM's manual Appendix F
-   lists the same form, which is where the audit template came from.
+1. In `tools/insns.dat` , `movsx` has `gpr16,rm8` , `gpr32,rm16` , `gpr64,rm16` but no **`gpr16,rm16`** ; `movzx` is the same (`gpr16,rm8`, `gpr32,rm16` , `gpr64,rm16` , missing `gpr16,rm16` ).
+2. In the width-alias branch of `src/lang_asm.c` there is a hard-coded rejection (around line 8975) whose comment says "movsxw/movzxw 16-bit destination: SDM has no r16,r/m16 form". That assertion is **false** : the SDM Vol.2B MOVSX / MOVZX entries explicitly list `0F BF /r` = MOVSX r16, r/m16 and `0F B7 /r` = MOVZX r16, r/m16 (16-bit operand size, selected by the `66` prefix). NASM's manual Appendix F lists the same form, which is where the audit template came from.
 
-Under ADR-0054's evidence hierarchy (hardware measurement > manual > reference implementation > decoder), the three-way evidence
-  agrees that this is a real form, and therefore a real gap in the ADR-0115 sense.
+Under ADR-0054's evidence hierarchy (hardware measurement > manual > reference implementation > decoder), the three-way evidence agrees that this is a real form, and therefore a real gap in the ADR-0115 sense.
 
 ## 2. Forensics (NASM 3.02, `-f bin` )
 
@@ -63,11 +51,7 @@ Probes `temp/probe_movsx16.py` , `temp/probe_rest14.py` .
 | `bits 32` `movsx ax, bx` | `66 0f bf c3` |
 | `bits 64` `movsx ax, [rbx]` | rejected: invalid operand sizes |
 
-The key point: the `66` prefix appears whenever "the mode's default operand size ≠ 16",
-  exactly matching the existing `gpr16` rule (`movsx ax, bl` = `66 0f be c3` ); `movsxw` /`movzxw` merely
-  fix the **source** width to 2 at the source level, with the same bytes
-  as `movsx ax, bx` . Bare memory `movsx ax, [rbx]` is likewise rejected by NASM (both rm8 and
-  rm16 sources are possible), so this batch does not need to relax width inference.
+The key point: the `66` prefix appears whenever "the mode's default operand size ≠ 16", exactly matching the existing `gpr16` rule (`movsx ax, bl` = `66 0f be c3` ); `movsxw` /`movzxw` merely fix the **source** width to 2 at the source level, with the same bytes as `movsx ax, bx` . Bare memory `movsx ax, [rbx]` is likewise rejected by NASM (both rm8 and rm16 sources are possible), so this batch does not need to relax width inference.
 
 ## 3. Design decisions
 

@@ -1,29 +1,23 @@
 ---
 title: Tatum Development Plan (split up)
 doc_id: PLAN
-version: 0.7
+version: 0.8
 status: Deprecated
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 category: history
 source_of_truth: false
 ---
 
 # Tatum Development Plan (split up)
 
-> **This file is deprecated (2026-11-15)**. Its content was split into two documents; read those
-> instead:
+> **This file is deprecated (2026-11-15)**. Its content was split into two documents; read those instead:
 >
-> - **Phases, task groups, scope boundaries, execution order, outlook** →
->   [`plan/roadmap.md`](./plan/roadmap.md) (sole location)
-> - **Risk register and review rules** → [`plan/risks.md`](./plan/risks.md)
+> - **Phases, task groups, scope boundaries, execution order, outlook** →   [`plan/roadmap.md`](./plan/roadmap.md) (sole location) - **Risk register and review rules** → [`plan/risks.md`](./plan/risks.md)
 >
-> This file is kept only so existing references keep working (`AGENTS.md` §9.1, `docs/charter.md`,
-> `.ai/task-cards/README.md`, and others still reference the plan at this path). **Content is no
-> longer maintained here** — do not add sections; put new content in the two files under `plan/`.
+> This file is kept only so existing references keep working (`AGENTS.md` §9.1, `docs/charter.md`, `.ai/task-cards/README.md`, and others still reference the plan at this path). **Content is no longer maintained here** — do not add sections; put new content in the two files under `plan/`.
 >
-> For the current state snapshot see [`development-status.md`](./development-status.md); for the
-> full chronicle see [`development-log.md`](./development-log.md).
+> For the current state snapshot see [`development-status.md`](./development-status.md); for the full chronicle see [`development-log.md`](./development-log.md).
 
 ## Split Mapping
 

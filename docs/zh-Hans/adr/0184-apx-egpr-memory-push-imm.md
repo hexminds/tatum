@@ -10,35 +10,24 @@ source_of_truth: false
 
 # ADR-0184 APX 批次十一：EGPR 内存基址/变址与 push 立即数
 
-- **状态**：Accepted（2026-12-02 用户要求「继续按 ADR-0183 D5 推进
-  EGPR 内存基址和 push/pop 立即数支持」；授权范围 = 本 ADR D1–D6 与 TC-246）
+- **状态**：Accepted（2026-12-02 用户要求「继续按 ADR-0183 D5 推进EGPR 内存基址和 push/pop 立即数支持」；授权范围 = 本 ADR D1–D6 与 TC-246）
 - **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/insns.dat`、`src/lang_insn_tables.h`（重生成）、
-  `src/lang_asm.c`、`src/lang_disasm.c`、
-  `tests/`、`docs/`；改动汇编器与反汇编器（与 TC-245 的纯数据行不同）
-- **相关**：ADR-0183 D5（留白清单）、ADR-0177（通用 REX2）、
-  ADR-0172 D7（`AS264` 的旧限制）、ADR-0180 D3/D4、ADR-0002（行序）、
-  ADR-0032 D2（`[reg*s]` 地址压缩）、ADR-0054（取证层级）
+- **影响范围（确认后）**：`tools/insns.dat`、`src/lang_insn_tables.h`（重生成）、`src/lang_asm.c`、`src/lang_disasm.c`、`tests/`、`docs/`；改动汇编器与反汇编器（与 TC-245 的纯数据行不同）
+- **相关**：ADR-0183 D5（留白清单）、ADR-0177（通用 REX2）、ADR-0172 D7（`AS264` 的旧限制）、ADR-0180 D3/D4、ADR-0002（行序）、ADR-0032 D2（`[reg*s]` 地址压缩）、ADR-0054（取证层级）
 
 ## 1. 背景与问题
 
-ADR-0172 D7 规定 EGPR（r16–r31）不能作内存基址/变址，
-编码入口以 `AS264` 统一拒绝；ADR-0181 D6 / ADR-0182 D6 / ADR-0183
-D5 把「EGPR 内存基址/变址」与「`push`/`pop` 立即数」继续留白。当前表现：
+ADR-0172 D7 规定 EGPR（r16–r31）不能作内存基址/变址，编码入口以 `AS264` 统一拒绝；ADR-0181 D6 / ADR-0182 D6 / ADR-0183 D5 把「EGPR 内存基址/变址」与「`push`/`pop` 立即数」继续留白。当前表现：
 
-- `{rex2} mov rax, [r16]`、`inc qword [r16]`、`shl qword [r16], 1`
-  报 `AS264`；
+- `{rex2} mov rax, [r16]`、`inc qword [r16]`、`shl qword [r16], 1`报 `AS264`；
 - `{rex2} push 1` 报 `AS105`（无匹配形式）；
 - 反汇编遇到 `D5 18 8B 00` 一类字节只能退 `db`。
 
-NASM 3.02 全部接受。本批按 ADR-0183 D5 的留白清单，
-放开**已标 `R2OK` 的传统 GPR 形式**的 EGPR 基址/变址，
-并给 `push imm` 两行加 `R2OK`；不新增形式、不新增编码种类、不新增诊断码。
+NASM 3.02 全部接受。本批按 ADR-0183 D5 的留白清单，放开**已标 `R2OK` 的传统 GPR 形式**的 EGPR 基址/变址，并给 `push imm` 两行加 `R2OK`；不新增形式、不新增编码种类、不新增诊断码。
 
 ## 2. 取证（NASM 3.02，`-f bin`，`bits 64`）
 
-探针 `temp/egpr_probe_*.asm`（不入库）。payload 位序：
-`M0=0x80 | R4=0x40 | X4=0x20 | B4=0x10 | W=0x08 | R3=0x04 | X3=0x02 | B3=0x01`。
+探针 `temp/egpr_probe_*.asm`（不入库）。payload 位序：`M0=0x80 | R4=0x40 | X4=0x20 | B4=0x10 | W=0x08 | R3=0x04 | X3=0x02 | B3=0x01`。
 
 | 源码 | 字节 | 说明 |
 | --- | --- | --- |
@@ -69,48 +58,21 @@ NASM 3.02 全部接受。本批按 ADR-0183 D5 的留白清单，
 | `{rex2} push 0xffffffff` | `D5 00 6A FF` | ibs（符号扩展能还原） |
 | `lea rax, [r16]` | `D5 18 8D 00` | **本批留白**（lea 未标 R2OK） |
 
-结论：EGPR 基址/变址就是「同一传统形式换 REX2 前缀」，
-低 3 位仍在 ModRM/SIB，bit4 进 payload；
-`[reg*2]` 的既有地址压缩（ADR-0032 D2）与基址低 3 位=5 的 disp8 强制规则原样复用。
+结论：EGPR 基址/变址就是「同一传统形式换 REX2 前缀」，低 3 位仍在 ModRM/SIB，bit4 进 payload；`[reg*2]` 的既有地址压缩（ADR-0032 D2）与基址低 3 位=5 的 disp8 强制规则原样复用。
 
 ## 3. 决策
 
-**D1 — EGPR 内存基址/变址只对 `R2OK` 传统 GPR 形式放开。**
-不改数据行；`AS264` 的入口拦截删除，改由匹配阶段的 `r2ok` 过滤兜底。
-内存 EGPR 在形式级仍按 `AS264` 拒收（该形式没有承载 bit4 的 B4/X4），
-寄存器 EGPR 未命中 `R2OK` 形式按 `AS269`。`lea`、
-`shld`/`shrd`、`bt` 族等未标 `R2OK` 的形式继续拒收。
+**D1 — EGPR 内存基址/变址只对 `R2OK` 传统 GPR 形式放开。**不改数据行；`AS264` 的入口拦截删除，改由匹配阶段的 `r2ok` 过滤兜底。内存 EGPR 在形式级仍按 `AS264` 拒收（该形式没有承载 bit4 的 B4/X4），寄存器 EGPR 未命中 `R2OK` 形式按 `AS269`。`lea`、`shld`/`shrd`、`bt` 族等未标 `R2OK` 的形式继续拒收。
 
-**D2 — 编码：B4/X4 进 payload。**
-`mem_analyze()` 的 `rex_b`/`rex_x` 仍只表示 bit3；
-payload 追加 `0x10`（基址 bit4）与 `0x20`（变址 bit4）。
-ModRM/SIB 只写低 3 位，`emit_modrm()` 不变。r20/r28（低 3 位=4）
-可作变址：`code == 4` 的拒绝只针对 rsp/r12，沿用既有判据。
+**D2 — 编码：B4/X4 进 payload。** `mem_analyze()` 的 `rex_b`/`rex_x` 仍只表示 bit3；payload 追加 `0x10`（基址 bit4）与 `0x20`（变址 bit4）。ModRM/SIB 只写低 3 位，`emit_modrm()` 不变。r20/r28（低 3 位=4）可作变址：`code == 4` 的拒绝只针对 rsp/r12，沿用既有判据。
 
-**D3 — 触发条件扩到内存基址/变址。** `{rex2}` 或任一操作数为 EGPR 寄存器，
-或内存基址/变址为 EGPR 时走 REX2。匹配阶段对内存 EGPR 只放行「kind 4（GPR）
-且 `r2ok`」的形式；EVEX/VEX/SSE 形式没有 EGPR 基址编码位，
-必须跳过而不是静默截断。
-EGPR 内存的 APX 能力门控复用 `reg_cpu_allows()`（`AS085`）。
+**D3 — 触发条件扩到内存基址/变址。** `{rex2}` 或任一操作数为 EGPR 寄存器，或内存基址/变址为 EGPR 时走 REX2。匹配阶段对内存 EGPR 只放行「kind 4（GPR）且 `r2ok`」的形式；EVEX/VEX/SSE 形式没有 EGPR 基址编码位，必须跳过而不是静默截断。EGPR 内存的 APX 能力门控复用 `reg_cpu_allows()`（`AS085`）。
 
-**D4 — `push imm` 两行加 `R2OK`。**
-`push imm GPR.NONE:6A/n+ibs` 与 `push imm GPR.NONE:68/n+iz`。
-W=0：`ibs` 行宽度推导为 0，`iz` 行按 `imm_target_width()` 得 4（bits 64），
-都不触发 REX.W。`pop` 没有立即数形式，不改；段寄存器行继续留白。
+**D4 — `push imm` 两行加 `R2OK`。** `push imm GPR.NONE:6A/n+ibs` 与 `push imm GPR.NONE:68/n+iz`。W=0：`ibs` 行宽度推导为 0，`iz` 行按 `imm_target_width()` 得 4（bits 64），都不触发 REX.W。`pop` 没有立即数形式，不改；段寄存器行继续留白。
 
-**D5 — 反汇编解 B4/X4。** `parse_rex2()` 把
-payload bit4 记为内存基址 bit4、bit5 记为变址 bit4；
-`decode_modrm()` 在 SIB/无 SIB 基址与变址上补这两位，
-变址字段低 3 位=4 时按 X4 判定是否为 EGPR 变址。
-`render_mem()` 在 REX2 上下文用 `render_reg_apx()` 渲染 r16–r31。
-非 `r2ok` 形式仍由候选过滤退 `db`；
-`mod=00 rm=101 + B4` 与 SIB base=101 + B4 直接拒解，避免丢掉无法重编的位。
+**D5 — 反汇编解 B4/X4。** `parse_rex2()` 把payload bit4 记为内存基址 bit4、bit5 记为变址 bit4；`decode_modrm()` 在 SIB/无 SIB 基址与变址上补这两位，变址字段低 3 位=4 时按 X4 判定是否为 EGPR 变址。`render_mem()` 在 REX2 上下文用 `render_reg_apx()` 渲染 r16–r31。非 `r2ok` 形式仍由候选过滤退 `db`；`mod=00 rm=101 + B4` 与 SIB base=101 + B4 直接拒解，避免丢掉无法重编的位。
 
-**D6 — 留白。** `lea`、`shld`/`shrd`、
-`bt`/`bts`/`btr`/`btc` 的 EGPR 内存形式；
-`push`/`pop` 的段寄存器与 `pop` 立即数（不存在）；
-`0x67` 下的 32 位 EGPR 地址（数据表没有 `r16d` 一类名字）；
-`{rex2}` 与 `{vex}`/`{evex}` 的组合。以上另开 ADR/TC。
+**D6 — 留白。** `lea`、`shld`/`shrd`、`bt`/`bts`/`btr`/`btc` 的 EGPR 内存形式；`push`/`pop` 的段寄存器与 `pop` 立即数（不存在）；`0x67` 下的 32 位 EGPR 地址（数据表没有 `r16d` 一类名字）；`{rex2}` 与 `{vex}`/`{evex}` 的组合。以上另开 ADR/TC。
 
 ## 4. 备选方案与否决理由
 
@@ -126,18 +88,14 @@ payload bit4 记为内存基址 bit4、bit5 记为变址 bit4；
 
 **正面**
 
-- `mov`/arith/`test`/`imul`/一元与移位/`push`/`pop`
-  等已标 `R2OK` 的族全部接受 EGPR 基址/变址与 `{rex2} push imm`；
-- 汇编器只多两条 payload 位与一处 EGPR 检测，
-  反汇编只多两位与一处渲染分派；
+- `mov`/arith/`test`/`imul`/一元与移位/`push`/`pop`等已标 `R2OK` 的族全部接受 EGPR 基址/变址与 `{rex2} push imm`；
+- 汇编器只多两条 payload 位与一处 EGPR 检测，反汇编只多两位与一处渲染分派；
 - 反汇编把 `D5` 的 EGPR 内存字节解成可重编文本。
 
 **负面**
 
-- 「EGPR 内存只对 R2OK 形式可用」是行级口径，
-  `lea rax, [r16]` 仍报 `AS269`，需要按族继续扩面；
-- `AS264` 不再由入口发出，
-  改为在形式级拒收内存 EGPR（`lea rax, [r16]` 等），诊断语义不变；
+- 「EGPR 内存只对 R2OK 形式可用」是行级口径，`lea rax, [r16]` 仍报 `AS269`，需要按族继续扩面；
+- `AS264` 不再由入口发出，改为在形式级拒收内存 EGPR（`lea rax, [r16]` 等），诊断语义不变；
 - 反汇编需要额外拒解 `mod=00 rm=101 + B4` 一类无法重编的组合。
 
 ## 6. 复审触发条件
@@ -151,8 +109,6 @@ payload bit4 记为内存基址 bit4、bit5 记为变址 bit4；
 
 - 留白：ADR-0183 D5、ADR-0182 D6、ADR-0181 D6、ADR-0177 D8。
 - 旧限制：ADR-0172 D7（`AS264`）。
-- 机制：`src/lang_asm.c` 的 `mem_analyze()` / `emit_gpr_form()`，
-  `src/lang_disasm.c` 的 `parse_rex2()` / `decode_modrm()` /
-  `render_mem()`。
+- 机制：`src/lang_asm.c` 的 `mem_analyze()` / `emit_gpr_form()`，`src/lang_disasm.c` 的 `parse_rex2()` / `decode_modrm()` / `render_mem()`。
 - 地址压缩：ADR-0032 D2。
 - 取证：NASM 3.02 `-f bin` 实测（`temp/egpr_probe_*.asm`，不入库）。

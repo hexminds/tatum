@@ -1,19 +1,17 @@
 ---
 title: Technology Selection
 doc_id: TECH
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-21
 category: overview
 source_of_truth: true
 ---
 
 # Technology Selection
 
-> Records **conclusions** and rationale; the full reasoning of each decision is in `adr/`.
-> This file only states "what we use, why, and what we don't introduce", so that each new
-> session does not have to re-argue from scratch.
+> Records **conclusions** and rationale; the full reasoning of each decision is in `adr/`. This file only states "what we use, why, and what we don't introduce", so that each new session does not have to re-argue from scratch.
 
 ## 1. Build and language
 
@@ -31,8 +29,7 @@ source_of_truth: true
 | Lexer DFA documentation | `tools/gen_lexer_dfa.py` produces JS + SVG + the doc AUTOGEN region | Lets the spec and implementation share one DFA dataset, avoiding drift between diagram and code |
 | JS side of differential tests and demo | **Node.js (optional)** | Used for C/JS lexer differential and headless smoke of the web demo (`lexer_dfa_diff`, `web_demo_smoke`); SKIP 77 when absent or too old, not a failure ([`index.md`](index.md) §1.4) |
 
-Scripts must not introduce `pip install` dependencies — INV-05 requires that a fresh clone
-just runs.
+Scripts must not introduce `pip install` dependencies — INV-05 requires that a fresh clone just runs.
 
 ## 3. External cross-check tools (not build dependencies)
 
@@ -41,8 +38,7 @@ just runs.
 | **NASM** | Generate reference bytecode to verify encoding correctness | Version recorded in test comments or [`development-log.md`](development-log.md) |
 | **iced-x86** | Independent decoder to verify encodings are explainable | On conflict with NASM, Intel SDM is authoritative and the difference is recorded |
 
-These two tools are **for verification only** and do not participate in the build; when
-absent, the relevant tests must report explicitly or skip, never pass silently.
+These two tools are **for verification only** and do not participate in the build; when absent, the relevant tests must report explicitly or skip, never pass silently.
 
 ## 4. Dependency list
 
@@ -50,8 +46,7 @@ absent, the relevant tests must report explicitly or skip, never pass silently.
 - **Build time:** CMake, a C compiler.
 - **Development time:** Python 3, Node.js (optional), NASM / iced-x86 (optional, for cross-checking).
 
-Introducing any new dependency requires a pass over this table with justification; adding a
-third-party runtime dependency is an L3 change (INV-05).
+Introducing any new dependency requires a pass over this table with justification; adding a third-party runtime dependency is an L3 change (INV-05).
 
 ## 5. Not introduced (yet)
 
@@ -65,8 +60,6 @@ third-party runtime dependency is an L3 change (INV-05).
 
 ## 6. Version policy
 
-- The software version is maintained in `CMakeLists.txt` at
-  `project(tatum VERSION x.y.z)`, currently `0.1.0`.
-- The version is not bumped without user confirmation; a bump is an L2 change and must
-  sync the key figures in [`docs/index.md`](index.md) and [`development-status.md`](development-status.md).
+- The software version is maintained in `CMakeLists.txt` at `project(tatum VERSION x.y.z)`, currently `0.1.0`.
+- The version is not bumped without user confirmation; a bump is an L2 change and must sync the key figures in [`docs/index.md`](index.md) and [`development-status.md`](development-status.md).
 - The external release form is not yet defined (see §5 "Packaging/installer").

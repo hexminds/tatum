@@ -1,30 +1,23 @@
 ---
 title: APX REX2 PUSH/POP gap-fill (ADR-0170 batch two)
 adr_id: ADR-0171
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0171 APX REX2 PUSH/POP gap-fill
 
-- **Status** : Accepted (2026-12-02T01:30:17+08:00 the user chose "REX2
-  pushp/popp" via option cards; 2026-12-02T01:32:14+08:00 confirmed "start work
-  on the plan"; implementation code may be written)
+- **Status** : Accepted (2026-12-02T01:30:17+08:00 the user chose "REX2 pushp/popp" via option cards; 2026-12-02T01:32:14+08:00 confirmed "start work on the plan"; implementation code may be written)
 - **Date** : 2026-12-02
-- **Affected scope** : `tools/insns.dat` , `tools/gen_insn_tables.py` , `src/lang_asm.c`
-  , `src/lang_disasm.c` , generated tables, `tests/` , `docs/`
-- **Related** : ADR-0170 (three-batch boundary and the D5 new-kind agreement), ADR-0054 (evidence hierarchy), ADR-0153 (precedent
-  for splitting a new encoding kind into batches), ADR-0115 (a candidate is not a defect)
+- **Affected scope** : `tools/insns.dat` , `tools/gen_insn_tables.py` , `src/lang_asm.c` , `src/lang_disasm.c` , generated tables, `tests/` , `docs/`
+- **Related** : ADR-0170 (three-batch boundary and the D5 new-kind agreement), ADR-0054 (evidence hierarchy), ADR-0153 (precedent for splitting a new encoding kind into batches), ADR-0115 (a candidate is not a defect)
 
 ## 1. Background and problem
 
-The first ADR-0170 batch (TC-230, `bfb642a` ) filled the four EVEX map4 rows, reducing audit
-  candidates from 20 to 16. The remaining two APX candidates are the single-operand `pushp r64` and
-  `popp r64` , which take the REX2 `D5` prefix and cannot be expressed by map4
-  forms. This ADR handles only R0–R15; EGPR R16–R31 remains batch three per ADR-0170 D6.
+The first ADR-0170 batch (TC-230, `bfb642a` ) filled the four EVEX map4 rows, reducing audit candidates from 20 to 16. The remaining two APX candidates are the single-operand `pushp r64` and `popp r64` , which take the REX2 `D5` prefix and cannot be expressed by map4 forms. This ADR handles only R0–R15; EGPR R16–R31 remains batch three per ADR-0170 D6.
 
 ## 2. Forensics (NASM 3.02, `-f bin` , `bits 64` )
 
@@ -41,28 +34,16 @@ Probe `temp/probe_rex2.py` , artefacts `temp/probe-rex2/` .
 
 Two encoding formulas follow:
 
-- payload = `0x08 | R` , where `R = (reg & 8) >> 3` : bit3 is W
-  (always 1 for 64-bit operands), bit0 is reg's bit3. **This batch accepts only payload `08`/`09`** .
+- payload = `0x08 | R` , where `R = (reg & 8) >> 3` : bit3 is W (always 1 for 64-bit operands), bit0 is reg's bit3. **This batch accepts only payload `08`/`09`** .
 - opcode = `0x50 | (reg & 7)` (`pushp`) / `0x58 | (reg & 7)` (`popp`).
 
-Cross-evidence (not implemented in this batch, only to determine field meaning
-  and avoid batch-three rework): `pushp r16` =`d5 18 50`, `pushp r24` =`d5 19
-  50`, `popp r31` =`d5 19 5f`, showing payload bit4 is reg's bit4
-  (R') and bit3 is always 1. The inverse is `reg = (opc & 7) | ((payload & 1) << 3) | (((payload >> 4) & 1) << 4)` .
+Cross-evidence (not implemented in this batch, only to determine field meaning and avoid batch-three rework): `pushp r16` =`d5 18 50`, `pushp r24` =`d5 19 50`, `popp r31` =`d5 19 5f`, showing payload bit4 is reg's bit4 (R') and bit3 is always 1. The inverse is `reg = (opc & 7) | ((payload & 1) << 3) | (((payload >> 4) & 1) << 4)` .
 
-Boundary forensics: `{rex2} pushp rax` has the same bytes as the default; `{evex} pushp rax` is rejected. `pushp eax`
-  / `pushp ax` / `pushp [rax]` / `pushp 1` / `pushp` are all rejected. Under `bits 32` ,
-  `pushp rax` reports "instruction not supported in 32-bit mode". `pushp rax, rbx` is encoded by NASM as
-  `62 f4 fc 18 ff f3` (a rename of `push2p` ), and likewise for `popp rax, rbx` ; the audit cases
-  contain only the single-operand form, so this ADR does not take that alias.
+Boundary forensics: `{rex2} pushp rax` has the same bytes as the default; `{evex} pushp rax` is rejected. `pushp eax` / `pushp ax` / `pushp [rax]` / `pushp 1` / `pushp` are all rejected. Under `bits 32` , `pushp rax` reports "instruction not supported in 32-bit mode". `pushp rax, rbx` is encoded by NASM as `62 f4 fc 18 ff f3` (a rename of `push2p` ), and likewise for `popp rax, rbx` ; the audit cases contain only the single-operand form, so this ADR does not take that alias.
 
 ## 3. Design decisions
 
-**D1 — New encoding kind=12 (`REX2`), single-operand R0–R15 only.** Add encoding template `REX2.<base>/r` (e.g. `REX2.50/r` ) and `kind=12` to
-  `tools/gen_insn_tables.py` ; `InsnForm.opc` stores the base opcode `0x50` /`0x58`, and
-  the register number comes from the operand. The encoder branch
-  only takes effect in 64-bit mode and checks `reg->code < 16` ,
-  preventing silent truncation of R16+ to R0–R15 before batch three.
+**D1 — New encoding kind=12 (`REX2`), single-operand R0–R15 only.** Add encoding template `REX2.<base>/r` (e.g. `REX2.50/r` ) and `kind=12` to `tools/gen_insn_tables.py` ; `InsnForm.opc` stores the base opcode `0x50` /`0x58`, and the register number comes from the operand. The encoder branch only takes effect in 64-bit mode and checks `reg->code < 16` , preventing silent truncation of R16+ to R0–R15 before batch three.
 
 **D2 — Two data rows on the existing `apx` key.**
 

@@ -1,10 +1,10 @@
 ---
 title: "P20 Batch 24: Zero-extending partial vector copy"
 adr_id: ADR-0145
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -36,9 +36,7 @@ NASM 3.02 `-f bin`, `bits 64` byte-for-byte measurements (local `temp/probe-zero
 
 Prefix reading: `62 f1` is EVEX map 0F and `62 f5` is EVEX MAP5 (ADR-0133); `7e`/`7d` in P2 are F3/66 respectively, W=0, vvvv reserved, P3=`08` means no mask/broadcast. In other words vector-source and r/m-source forms are **distinguished by pp**, with opcodes `0F:7E` and `M5:6E` (load) / `M5:7E` (store); this is not a new mapping.
 
-NASM also rejects `vmovd xmm0{k1},eax`, `vmovd dword [rax]{k1},xmm0`, `vmovw xmm0{k1},xmm1` and `vmovw word [rax]{k1},xmm0` (`mask not
-permitted on this operand`), but accepts `vmovw xmm0{k1},ax`
-(`62 f5 7d 09 6e c0`). The last case is not covered by this batch; see §3 and §4.
+NASM also rejects `vmovd xmm0{k1},eax`, `vmovd dword [rax]{k1},xmm0`, `vmovw xmm0{k1},xmm1` and `vmovw word [rax]{k1},xmm0` (`mask not permitted on this operand`), but accepts `vmovw xmm0{k1},ax` (`62 f5 7d 09 6e c0`). The last case is not covered by this batch; see §3 and §4.
 
 ## 2. Decisions
 

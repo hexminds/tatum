@@ -12,22 +12,12 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-01 用户经选项卡片选定「RAO-INT 指令族」）
 - **日期**：2026-12-01
-- **影响范围**：`tools/insns.dat`（8 行）、`tools/cpus.dat`（1 个 `[isa]` 键）、
-  `tools/xref_access.dat`（4 条）、`src/lang_insn_tables.h` 与
-  `src/lang_cpu_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、
-  `tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、
-  `docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、
-  `docs/development-status.md`、`docs/development-log.md`、
-  `docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`.ai/sessions/`
-- **相关**：ADR-0115（覆盖审计）、ADR-0001（数据驱动）、
-  ADR-0002（行序首匹配）、ADR-0065 D3（访存分类）
+- **影响范围**：`tools/insns.dat`（8 行）、`tools/cpus.dat`（1 个 `[isa]` 键）、`tools/xref_access.dat`（4 条）、`src/lang_insn_tables.h` 与`src/lang_cpu_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、`docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`.ai/sessions/`
+- **相关**：ADR-0115（覆盖审计）、ADR-0001（数据驱动）、ADR-0002（行序首匹配）、ADR-0065 D3（访存分类）
 
 ## 1. 背景与问题
 
-P20 审计里 `aadd`/`aand`/`aor`/`axor` 四条候选被模板探出（`[eax], eax`），
-本仓全部报 `AS121`。它们是 **Intel RAO-INT**（Remote
-Atomic Operations）的四个助记符：以内存为读改写目的、
-GPR 为源，前缀区分四种运算。属于真实 ISA 缺口，不是别名或语法糖。
+P20 审计里 `aadd`/`aand`/`aor`/`axor` 四条候选被模板探出（`[eax], eax`），本仓全部报 `AS121`。它们是 **Intel RAO-INT**（Remote Atomic Operations）的四个助记符：以内存为读改写目的、GPR 为源，前缀区分四种运算。属于真实 ISA 缺口，不是别名或语法糖。
 
 ## 2. 上游依据与实测字节
 
@@ -48,21 +38,11 @@ NASM 3.02 `-f bin`、`bits 64` 实测，`iced-x86` 1.22 逐条解回一致：
 
 判读：
 
-- 四个助记符共用一个操作码 `0F 38 FC`，仅强制前缀不同：`aadd` 无（NP）、
-  `aand` = `66`、`aor` = `F2`、`axor` = `F3`；
-  与 `sha1msg1` 一类的传统 `0F 38` 映射同构。
-- 目的恒为**内存**，源为同宽 GPR；ModRM.reg 装源、
-  rm 装目的，因此编码规格用存储形式 `/s`。
-- 两种宽度各一行：`m32,r32` 与 `m64,r64`；
-  64 位行的 REX.W 由 `SSE.W` 显式给出（与 `crc32` 的 `SSE.W.F2...` 同例），不靠操作数宽度推断。
-- 模式口径：NASM 3.02 在 `bits 32`/`bits 16` 下报 "instruction
-  not supported in 32-bit mode"，但 LLVM 的 `i686` MC 测试覆盖 `aaddl`，
-  iced-x86 在 16/32/64 三种模式下都能解码。本批按「编码无模式限制」
-  处理，不新增 SSE 的 `B64` 机制；`rao-int` 键的 `min_bits`
-  取 32（与 `movdir` 同口径），仅用于 `cpu` 型号表的一致性校验。
-- `aadd [rax], eax` 这类「64 位地址 + 32 位操作数」
-  是合法的 32 位形态（`0F 38 FC 00`）：内存宽度由源操作数推出，`m32`/`m64` 的前缀可省略。
-  本仓与 NASM/iced 一致编成 32 位运算，不另行要求 `dword` 前缀。
+- 四个助记符共用一个操作码 `0F 38 FC`，仅强制前缀不同：`aadd` 无（NP）、`aand` = `66`、`aor` = `F2`、`axor` = `F3`；与 `sha1msg1` 一类的传统 `0F 38` 映射同构。
+- 目的恒为**内存**，源为同宽 GPR；ModRM.reg 装源、rm 装目的，因此编码规格用存储形式 `/s`。
+- 两种宽度各一行：`m32,r32` 与 `m64,r64`；64 位行的 REX.W 由 `SSE.W` 显式给出（与 `crc32` 的 `SSE.W.F2...` 同例），不靠操作数宽度推断。
+- 模式口径：NASM 3.02 在 `bits 32`/`bits 16` 下报 "instruction not supported in 32-bit mode"，但 LLVM 的 `i686` MC 测试覆盖 `aaddl`，iced-x86 在 16/32/64 三种模式下都能解码。本批按「编码无模式限制」处理，不新增 SSE 的 `B64` 机制；`rao-int` 键的 `min_bits`取 32（与 `movdir` 同口径），仅用于 `cpu` 型号表的一致性校验。
+- `aadd [rax], eax` 这类「64 位地址 + 32 位操作数」是合法的 32 位形态（`0F 38 FC 00`）：内存宽度由源操作数推出，`m32`/`m64` 的前缀可省略。本仓与 NASM/iced 一致编成 32 位运算，不另行要求 `dword` 前缀。
 
 ## 3. 决策
 

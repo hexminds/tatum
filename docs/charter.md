@@ -1,67 +1,33 @@
 ---
 title: Project Charter
 doc_id: CHARTER
-version: 1.6
+version: 1.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-21
 category: overview
 source_of_truth: true
 ---
 
 # Project Charter
 
-> This file is the **single source of truth for scope and invariants**. Division of
-> labour with [`AGENTS.md`](../AGENTS.md): the charter says "what to do, what not to do,
-> and what must never break"; [`AGENTS.md`](../AGENTS.md) says "how to do it concretely
-> and how to verify it". If the two conflict, the charter wins.
+> This file is the **single source of truth for scope and invariants**. Division of labour with [`AGENTS.md`](../AGENTS.md): the charter says "what to do, what not to do, and what must never break"; [`AGENTS.md`](../AGENTS.md) says "how to do it concretely and how to verify it". If the two conflict, the charter wins.
 
 ## Background: the terms this charter uses
 
-This charter is a **scope contract**, not a narrative, so a few terms carry most of its
-weight. Each is an established software-engineering idea, reused here with a
-project-specific meaning; the canonical one-line definitions are in
-[`glossary.md`](glossary.md), and this section gives the background only. The deeper
-treatment of the underlying theory — in particular *Design by Contract* — is in
-*Appendix A* below.
+This charter is a **scope contract**, not a narrative, so a few terms carry most of its weight. Each is an established software-engineering idea, reused here with a project-specific meaning; the canonical one-line definitions are in [`glossary.md`](glossary.md), and this section gives the background only. The deeper treatment of the underlying theory — in particular *Design by Contract* — is in *Appendix A* below.
 
-- **Scope** comes from project management. In the PMI *PMBOK Guide*, a *scope statement*
-  fixes what a project will and will not deliver *before* work starts, precisely so that
-  "scope creep" can be recognised later. A scope statement has two halves: the positive
-  list (deliverables) and the negative list (exclusions). Here "scope" is the union of §2
-  (what we do) and §3 (what we deliberately do not).
-- **Non-goal** is the explicit negative half of scope: a direction we have chosen not to
-  pursue, written down so it cannot be re-litigated later. Naming non-goals is a common
-  engineering convention — the Rust RFC process, for example, asks authors to state what
-  a proposal *does not* do, as a guard against scope creep. §3 makes each non-goal an L3
-  decision, so they cannot be dropped quietly.
-- **Invariant** comes from *Design by Contract* (Bertrand Meyer, Eiffel): a condition
-  that must hold at all times — e.g. a class invariant "size is never negative". Here
-  each `INV-xx` in §5 is a property that no change may break. The full idea, including
-  its three obligations and an Eiffel example, is in *Appendix A*.
-- **Single source of truth** comes from data governance: one authoritative place for a
-  class of facts, everything else only references it. The classic instance is
-  master-data management, where a customer's address lives in exactly one system and
-  every other system refers to it instead of copying it. Here the charter is that place
-  for scope and invariants, and [`AGENTS.md`](../AGENTS.md) for "how".
-- **Charter** echoes a *project charter*: the short authorising document that gives a
-  project its mandate — why it exists, what it may do, what it may not. Open-source
-  foundations use the same device (e.g. CNCF project charters) to fix a project's scope
-  and governance in writing. This file plays that role for the toolchain.
+- **Scope** comes from project management. In the PMI *PMBOK Guide*, a *scope statement* fixes what a project will and will not deliver *before* work starts, precisely so that "scope creep" can be recognised later. A scope statement has two halves: the positive list (deliverables) and the negative list (exclusions). Here "scope" is the union of §2 (what we do) and §3 (what we deliberately do not).
+- **Non-goal** is the explicit negative half of scope: a direction we have chosen not to pursue, written down so it cannot be re-litigated later. Naming non-goals is a common engineering convention — the Rust RFC process, for example, asks authors to state what a proposal *does not* do, as a guard against scope creep. §3 makes each non-goal an L3 decision, so they cannot be dropped quietly.
+- **Invariant** comes from *Design by Contract* (Bertrand Meyer, Eiffel): a condition that must hold at all times — e.g. a class invariant "size is never negative". Here each `INV-xx` in §5 is a property that no change may break. The full idea, including its three obligations and an Eiffel example, is in *Appendix A*.
+- **Single source of truth** comes from data governance: one authoritative place for a class of facts, everything else only references it. The classic instance is master-data management, where a customer's address lives in exactly one system and every other system refers to it instead of copying it. Here the charter is that place for scope and invariants, and [`AGENTS.md`](../AGENTS.md) for "how".
+- **Charter** echoes a *project charter*: the short authorising document that gives a project its mandate — why it exists, what it may do, what it may not. Open-source foundations use the same device (e.g. CNCF project charters) to fix a project's scope and governance in writing. This file plays that role for the toolchain.
 
-Reading path: §2 (what we do), §3 (what we do not), §5 (what must never break) — the
-three together are the project's contract.
+Reading path: §2 (what we do), §3 (what we do not), §5 (what must never break) — the three together are the project's contract.
 
 ## 1. Vision
 
-To build an x86 assembler toolchain — a language that is **clear in syntax, explainable
-in behavior and easy to extend**, together with an assembler, disassembler, linker and
-archiver that reliably produce byte-identical objects and executables on
-Windows / Linux / macOS. The toolchain offers three front ends (`lang` by default,
-`preproc` via `-E`, `asm` as a two-stage pipeline) and, beside the native `tatum`
-dialect, a NASM- and a MASM-aligned dialect. We do not seek a compatibility layer with
-existing assemblers; we seek that the same source produces the same bytes on every
-platform, judged byte-for-byte where a dialect is offered.
+To build an x86 assembler toolchain — a language that is **clear in syntax, explainable in behavior and easy to extend**, together with an assembler, disassembler, linker and archiver that reliably produce byte-identical objects and executables on Windows / Linux / macOS. The toolchain offers three front ends (`lang` by default, `preproc` via `-E`, `asm` as a two-stage pipeline) and, beside the native `tatum` dialect, a NASM- and a MASM-aligned dialect. We do not seek a compatibility layer with existing assemblers; we seek that the same source produces the same bytes on every platform, judged byte-for-byte where a dialect is offered.
 
 ## 2. What we do
 
@@ -84,36 +50,15 @@ platform, judged byte-for-byte where a dialect is offered.
 
 ## 3. What we do not do (Non-goals)
 
-The following directions are **explicitly out of scope**; changing them requires L3
-authorization plus an `Accepted` ADR:
+The following directions are **explicitly out of scope**; changing them requires L3 authorization plus an `Accepted` ADR:
 
-1. **No compatibility layer with existing assemblers.** NASM- and MASM-aligned dialects
-   are offered (`--syntax nasm|masm`), but never a bug-for-bug compatibility layer;
-   another assembler's behavior is not our standard.
-2. **No loader.** Linking is fully in-house via `tatum-link`, authorized by
-   [ADR-0219](adr/0219-linker-introduction.md); loading and running executables is the
-   host OS's job, not the toolchain's.
-3. **No standalone general-purpose disassembler.** Disassembly exists only to restore
-   text that reassembles byte-for-byte (`--disasm`, `tatum-dbg` `U`), sharing `insns.dat`
-   with the assembler — no symbolication, control-flow analysis, 16-bit object support or
-   NASM/MASM dual syntax; scoped by
-   [ADR-0053](adr/0053-disassembler-shared-tables.md) /
-   [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md) and
-   [`design-disassembler.md`](design-disassembler.md).
-4. **No JIT / host native code generation.** Execution is offline interpretation only
-   (`tatum-dbg`, integer subset), never JIT or host-CPU execution — cross-platform
-   determinism (INV-08) rules it out; scoped by ADR-0112 and
-   [`design-execution-engine.md`](design-execution-engine.md).
-5. **No IDE / graphical interface.** The VitePress site under `website/` mirrors
-   `docs/` for documentation; it is documentation, not a product UI.
+1. **No compatibility layer with existing assemblers.** NASM- and MASM-aligned dialects are offered (`--syntax nasm|masm`), but never a bug-for-bug compatibility layer; another assembler's behavior is not our standard.
+2. **No loader.** Linking is fully in-house via `tatum-link`, authorized by [ADR-0219](adr/0219-linker-introduction.md); loading and running executables is the host OS's job, not the toolchain's.
+3. **No standalone general-purpose disassembler.** Disassembly exists only to restore text that reassembles byte-for-byte (`--disasm`, `tatum-dbg` `U`), sharing `insns.dat` with the assembler — no symbolication, control-flow analysis, 16-bit object support or NASM/MASM dual syntax; scoped by [ADR-0053](adr/0053-disassembler-shared-tables.md) / [ADR-0058](adr/0058-disassembler-dbg-diagnostics.md) and [`design-disassembler.md`](design-disassembler.md).
+4. **No JIT / host native code generation.** Execution is offline interpretation only (`tatum-dbg`, integer subset), never JIT or host-CPU execution — cross-platform determinism (INV-08) rules it out; scoped by ADR-0112 and [`design-execution-engine.md`](design-execution-engine.md).
+5. **No IDE / graphical interface.** The VitePress site under `website/` mirrors `docs/` for documentation; it is documentation, not a product UI.
 6. **No third-party runtime dependencies.** See INV-05.
-7. **No specific historical/vendor instruction families.** MPX (`bnd*`), RTM/HLE
-   (`xbegin` family), Cyrix EMMI/SMM, VIA PadLock, 287/LOADALL, AMD LWP data
-   instructions (`lwpins`/`lwpval`), and Intel
-   FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS, TXT `getsec`, SMM `rsm`,
-   the removed `pcommit` and undocumented `udb/udw` are not encoded; assembling them
-   reports `AS121` as unknown mnemonics. Scope and rationale are in
-   [ADR-0202](adr/0202-system-vendor-scope.md).
+7. **No specific historical/vendor instruction families.** MPX (`bnd*`), RTM/HLE (`xbegin` family), Cyrix EMMI/SMM, VIA PadLock, 287/LOADALL, AMD LWP data instructions (`lwpins`/`lwpval`), and Intel FRED/UINTR/MSRLIST/TSXLDTRK/HRESET/PCONFIG/PBNDKB/WRMSRNS, TXT `getsec`, SMM `rsm`, the removed `pcommit` and undocumented `udb/udw` are not encoded; assembling them reports `AS121` as unknown mnemonics. Scope and rationale are in [ADR-0202](adr/0202-system-vendor-scope.md).
 
 ## 4. Principles
 
@@ -121,19 +66,14 @@ authorization plus an `Accepted` ADR:
 2. Simplicity takes priority over unnecessary abstraction.
 3. Explicit behavior takes priority over implicit behavior.
 4. Consistency across features: the same concept behaves the same under different mnemonics.
-5. Cross-platform implementations take priority; platform differences must be explicitly
-   isolated (see [`high-level-design.md`](high-level-design.md) §7).
+5. Cross-platform implementations take priority; platform differences must be explicitly isolated (see [`high-level-design.md`](high-level-design.md) §7).
 6. Nothing may be claimed complete without verification.
 
-Principles 1–3 have corresponding clauses in the prohibitions of
-[`AGENTS.md`](../AGENTS.md) §8; the charter restates them here because they constrain
-**trade-offs** (whether to sacrifice correctness for compatibility), not just coding
-style.
+Principles 1–3 have corresponding clauses in the prohibitions of [`AGENTS.md`](../AGENTS.md) §8; the charter restates them here because they constrain **trade-offs** (whether to sacrifice correctness for compatibility), not just coding style.
 
 ## 5. Invariants
 
-Invariants are properties that **no change may break**. Violating one is treated as an
-L3 change and requires an ADR explaining why an exception is worthwhile.
+Invariants are properties that **no change may break**. Violating one is treated as an L3 change and requires an ADR explaining why an exception is worthwhile.
 
 | ID | Invariant | Guaranteed by |
 | --- | --- | --- |
@@ -156,55 +96,36 @@ L3 change and requires an ADR explaining why an exception is worthwhile.
 | Generated-artifact idempotence | zero diff after regeneration (`git status --short`) |
 | Instruction coverage | `tools/insns.dat` count |
 
-Current numbers live only in [`development-status.md`](development-status.md) (see
-[`AGENTS.md`](../AGENTS.md) §6); this table records the metrics and how they are judged,
-not running numbers.
+Current numbers live only in [`development-status.md`](development-status.md) (see [`AGENTS.md`](../AGENTS.md) §6); this table records the metrics and how they are judged, not running numbers.
 
 ## 7. Security and privacy boundary
 
-The assembler handles **untrusted input** (any `.asm` file may contain overlong lines,
-deeply nested macros, circular includes or malformed bytes), but **does not execute** the
-code it assembles, does not access the network and has no accounts.
+The assembler handles **untrusted input** (any `.asm` file may contain overlong lines, deeply nested macros, circular includes or malformed bytes), but **does not execute** the code it assembles, does not access the network and has no accounts.
 
 Three boundaries:
 
-1. **No out-of-bounds:** malformed input must not cause out-of-bounds reads/writes or
-   undefined behavior.
-2. **No runaway:** macro depth, include depth and `%rep` iterations have explicit limits;
-   exceeding them exits with a diagnostic.
-3. **No privilege escalation:** read/write only files the runner specified; never
-   silently overwrite or write outside the user's directory.
+1. **No out-of-bounds:** malformed input must not cause out-of-bounds reads/writes or undefined behavior.
+2. **No runaway:** macro depth, include depth and `%rep` iterations have explicit limits; exceeding them exits with a diagnostic.
+3. **No privilege escalation:** read/write only files the runner specified; never silently overwrite or write outside the user's directory.
 
-Honest conclusion on the current security posture: **partial memory-safety verification
-only**. Crashes, out-of-bounds and common undefined behaviors are covered by an ASan
-build, UBSan builds (trap and source-line-location modes), deterministic mutation fuzz
-and coverage-guided in-process fuzz, plus a quantified stress baseline. Still absent:
-leak detection (Windows ASan has no LSan), fuzz and ASan active together, and any input
-size ceiling — memory still grows linearly with input. We may therefore claim "crashes,
-out-of-bounds and common undefined behaviors are covered", not "memory safety verified".
+Honest conclusion on the current security posture: **partial memory-safety verification only**. Crashes, out-of-bounds and common undefined behaviors are covered by an ASan build, UBSan builds (trap and source-line-location modes), deterministic mutation fuzz and coverage-guided in-process fuzz, plus a quantified stress baseline. Still absent: leak detection (Windows ASan has no LSan), fuzz and ASan active together, and any input size ceiling — memory still grows linearly with input. We may therefore claim "crashes, out-of-bounds and common undefined behaviors are covered", not "memory safety verified".
 
-The full threat model (T-01–T-11), resource-limit table, filesystem boundary, diagnostic
-injection risk and security-test checklist are in [`security-privacy.md`](./security-privacy.md);
-this file keeps only the three boundaries and does not repeat the detail.
+The full threat model (T-01–T-11), resource-limit table, filesystem boundary, diagnostic injection risk and security-test checklist are in [`security-privacy.md`](./security-privacy.md); this file keeps only the three boundaries and does not repeat the detail.
 
 ## 8. Relationship to other documents
 
 - Scope changes → edit this file §2/§3 and adjust task groups in [`plan/roadmap.md`](plan/roadmap.md).
 - Invariant changes → an `Accepted` ADR is required first, then edit this table.
 - Concrete rules and verification commands → [`AGENTS.md`](../AGENTS.md).
-- Terminology → [`glossary.md`](glossary.md); selection rationale →
-  [`technology-selection.md`](technology-selection.md) and `adr/`.
+- Terminology → [`glossary.md`](glossary.md); selection rationale → [`technology-selection.md`](technology-selection.md) and `adr/`.
 
 ## Appendix A: Design by Contract
 
-The term **invariant** is borrowed from *Design by Contract* (DbC), introduced by
-Bertrand Meyer and first embodied in the language Eiffel. DbC frames every software
-component as a **contract** between a caller and a callee, made of three obligations:
+The term **invariant** is borrowed from *Design by Contract* (DbC), introduced by Bertrand Meyer and first embodied in the language Eiffel. DbC frames every software component as a **contract** between a caller and a callee, made of three obligations:
 
 1. **Precondition** — what the *caller* must guarantee before the operation runs.
 2. **Postcondition** — what the *callee* guarantees once it finishes.
-3. **Class invariant** — what both sides may assume holds at every stable state, i.e.
-   before and after every public operation.
+3. **Class invariant** — what both sides may assume holds at every stable state, i.e. before and after every public operation.
 
 The canonical example is a bounded stack:
 

@@ -1,44 +1,33 @@
 ---
 title: "APX batch eleven: EGPR memory base/index and `push` immediates"
 adr_id: ADR-0184
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0184 APX batch eleven: EGPR memory base/index and `push` immediates
 
-- **Status**: Accepted (2026-12-02 the user asked to "continue per ADR-0183 D5 with EGPR
-  memory base and push/pop immediate support"; authorisation scope = D1–D6 of this ADR and TC-246)
+- **Status**: Accepted (2026-12-02 the user asked to "continue per ADR-0183 D5 with EGPR memory base and push/pop immediate support"; authorisation scope = D1–D6 of this ADR and TC-246)
 - **Date**: 2026-12-02
-- **Affected scope (after confirmation)**: `tools/insns.dat`,
-  `src/lang_insn_tables.h` (regenerated), `src/lang_asm.c`, `src/lang_disasm.c`, `tests/`,
-  `docs/`; this changes the assembler and disassembler (unlike the pure data-row work of TC-245)
-- **Related**: ADR-0183 D5 (gap list), ADR-0177 (generic REX2), ADR-0172
-  D7 (the old `AS264` restriction), ADR-0180 D3/D4, ADR-0002 (row order),
-  ADR-0032 D2 (`[reg*s]` address compression), ADR-0054 (evidence hierarchy)
+- **Affected scope (after confirmation)**: `tools/insns.dat`, `src/lang_insn_tables.h` (regenerated), `src/lang_asm.c`, `src/lang_disasm.c`, `tests/`, `docs/`; this changes the assembler and disassembler (unlike the pure data-row work of TC-245)
+- **Related**: ADR-0183 D5 (gap list), ADR-0177 (generic REX2), ADR-0172 D7 (the old `AS264` restriction), ADR-0180 D3/D4, ADR-0002 (row order), ADR-0032 D2 (`[reg*s]` address compression), ADR-0054 (evidence hierarchy)
 
 ## 1. Background and problem
 
-ADR-0172 D7 rules that an EGPR (r16–r31) cannot serve as a memory base/index, and the
-encoding entry rejects it uniformly with `AS264`; ADR-0181 D6 / ADR-0182 D6 / ADR-0183
-D5 kept "EGPR memory base/index" and "`push`/`pop` immediates" open. Current behaviour:
+ADR-0172 D7 rules that an EGPR (r16–r31) cannot serve as a memory base/index, and the encoding entry rejects it uniformly with `AS264`; ADR-0181 D6 / ADR-0182 D6 / ADR-0183 D5 kept "EGPR memory base/index" and "`push`/`pop` immediates" open. Current behaviour:
 
-- `{rex2} mov rax, [r16]`,
-  `inc qword [r16]` and `shl qword [r16], 1` report `AS264`;
+- `{rex2} mov rax, [r16]`, `inc qword [r16]` and `shl qword [r16], 1` report `AS264`;
 - `{rex2} push 1` reports `AS105` (no matching form);
 - the disassembler can only fall back to `db` for bytes such as `D5 18 8B 00`.
 
-NASM 3.02 accepts all of them. Following the gap list in ADR-0183 D5, this batch
-opens EGPR base/index for the **legacy GPR forms already marked `R2OK`** and marks the
-two `push imm` rows `R2OK`; it adds no forms, no encoding kinds and no diagnostic codes.
+NASM 3.02 accepts all of them. Following the gap list in ADR-0183 D5, this batch opens EGPR base/index for the **legacy GPR forms already marked `R2OK`** and marks the two `push imm` rows `R2OK`; it adds no forms, no encoding kinds and no diagnostic codes.
 
 ## 2. Upstream basis and measured bytes (NASM 3.02, `-f bin`, `bits 64`)
 
-Probe `temp/egpr_probe_*.asm` (not committed). Payload bit order:
-`M0=0x80 | R4=0x40 | X4=0x20 | B4=0x10 | W=0x08 | R3=0x04 | X3=0x02 | B3=0x01`.
+Probe `temp/egpr_probe_*.asm` (not committed). Payload bit order: `M0=0x80 | R4=0x40 | X4=0x20 | B4=0x10 | W=0x08 | R3=0x04 | X3=0x02 | B3=0x01`.
 
 | Source | Bytes | Note |
 | --- | --- | --- |
@@ -69,48 +58,21 @@ Probe `temp/egpr_probe_*.asm` (not committed). Payload bit order:
 | `{rex2} push 0xffffffff` | `D5 00 6A FF` | ibs (sign extension round-trips) |
 | `lea rax, [r16]` | `D5 18 8D 00` | **left open by this batch** (`lea` is not marked `R2OK`) |
 
-Conclusion: an EGPR base/index is "the same legacy form with the REX2 prefix"; the low 3
-bits still live in ModRM/SIB and bit4 goes into the payload; the existing `[reg*s]` address
-compression (ADR-0032 D2) and the forced disp8 when the base's low 3 bits = 5 are reused unchanged.
+Conclusion: an EGPR base/index is "the same legacy form with the REX2 prefix"; the low 3 bits still live in ModRM/SIB and bit4 goes into the payload; the existing `[reg*s]` address compression (ADR-0032 D2) and the forced disp8 when the base's low 3 bits = 5 are reused unchanged.
 
 ## 3. Decisions
 
-**D1 — EGPR memory base/index is opened only for legacy GPR forms marked `R2OK`.**
-No data row changes; the entry interception of `AS264` is deleted and the `r2ok` filter in the
-matching phase takes over. A memory EGPR is still rejected at form level with `AS264` (that
-form has no B4/X4 to carry bit4), and a register EGPR that misses an `R2OK` form reports
-`AS269`. Forms not marked `R2OK`, such as `lea`, `shld`/`shrd` and the `bt` family, are still rejected.
+**D1 — EGPR memory base/index is opened only for legacy GPR forms marked `R2OK`.** No data row changes; the entry interception of `AS264` is deleted and the `r2ok` filter in the matching phase takes over. A memory EGPR is still rejected at form level with `AS264` (that form has no B4/X4 to carry bit4), and a register EGPR that misses an `R2OK` form reports `AS269`. Forms not marked `R2OK`, such as `lea`, `shld`/`shrd` and the `bt` family, are still rejected.
 
-**D2 — encoding: B4/X4 enter the payload.**
-`mem_analyze()`'s `rex_b`/`rex_x` still mean bit3 only; the payload gains
-`0x10` (base bit4) and `0x20` (index bit4). ModRM/SIB only write the low 3 bits
-and `emit_modrm()` is unchanged. r20/r28 (low 3 bits = 4) may serve as an index:
-the `code == 4` rejection covers only rsp/r12, following the existing criterion.
+**D2 — encoding: B4/X4 enter the payload.** `mem_analyze()`'s `rex_b`/`rex_x` still mean bit3 only; the payload gains `0x10` (base bit4) and `0x20` (index bit4). ModRM/SIB only write the low 3 bits and `emit_modrm()` is unchanged. r20/r28 (low 3 bits = 4) may serve as an index: the `code == 4` rejection covers only rsp/r12, following the existing criterion.
 
-**D3 — the trigger condition extends to memory base/index.**
-REX2 is used when `{rex2}` is present, or any operand is an EGPR register, or the memory
-base/index is an EGPR. At matching time a memory EGPR admits only forms of "kind 4 (GPR) and
-`r2ok`"; EVEX/VEX/SSE forms have no EGPR base encoding bit and must be skipped rather than
-silently truncated. The APX capability gate for an EGPR memory operand reuses `reg_cpu_allows()` (`AS085`).
+**D3 — the trigger condition extends to memory base/index.** REX2 is used when `{rex2}` is present, or any operand is an EGPR register, or the memory base/index is an EGPR. At matching time a memory EGPR admits only forms of "kind 4 (GPR) and `r2ok`"; EVEX/VEX/SSE forms have no EGPR base encoding bit and must be skipped rather than silently truncated. The APX capability gate for an EGPR memory operand reuses `reg_cpu_allows()` (`AS085`).
 
-**D4 — mark the two `push imm` rows `R2OK`.**
-`push imm GPR.NONE:6A/n+ibs` and `push imm GPR.NONE:68/n+iz`. W=0: the `ibs` row derives
-width 0, the `iz` row gets 4 from `imm_target_width()` (bits 64), and neither triggers
-REX.W. `pop` has no immediate form so it is unchanged, and the segment-register rows stay open.
+**D4 — mark the two `push imm` rows `R2OK`.** `push imm GPR.NONE:6A/n+ibs` and `push imm GPR.NONE:68/n+iz`. W=0: the `ibs` row derives width 0, the `iz` row gets 4 from `imm_target_width()` (bits 64), and neither triggers REX.W. `pop` has no immediate form so it is unchanged, and the segment-register rows stay open.
 
-**D5 — the disassembler decodes B4/X4.**
-`parse_rex2()` records payload bit4 as memory base bit4 and bit5 as index bit4;
-`decode_modrm()` adds those two bits to the base and index in both the SIB and no-SIB
-cases, and when the index field's low 3 bits = 4 it uses X4 to decide whether the index is
-an EGPR. `render_mem()` renders r16–r31 with `render_reg_apx()` in a REX2 context. Forms that
-are not `r2ok` still fall back to `db` via candidate filtering; `mod=00 rm=101 + B4` and SIB
-base=101 + B4 are rejected outright so that a bit which cannot be re-encoded is never dropped.
+**D5 — the disassembler decodes B4/X4.** `parse_rex2()` records payload bit4 as memory base bit4 and bit5 as index bit4; `decode_modrm()` adds those two bits to the base and index in both the SIB and no-SIB cases, and when the index field's low 3 bits = 4 it uses X4 to decide whether the index is an EGPR. `render_mem()` renders r16–r31 with `render_reg_apx()` in a REX2 context. Forms that are not `r2ok` still fall back to `db` via candidate filtering; `mod=00 rm=101 + B4` and SIB base=101 + B4 are rejected outright so that a bit which cannot be re-encoded is never dropped.
 
-**D6 — left open.**
-The EGPR memory forms of `lea`, `shld`/`shrd` and `bt`/`bts`/`btr`/`btc`;
-the segment registers of `push`/`pop` and `pop` immediates (which do not
-exist); 32-bit EGPR addresses under `0x67` (the data table has no `r16d`-style
-name); and combining `{rex2}` with `{vex}`/`{evex}`. Each gets a separate ADR/TC.
+**D6 — left open.** The EGPR memory forms of `lea`, `shld`/`shrd` and `bt`/`bts`/`btr`/`btc`; the segment registers of `push`/`pop` and `pop` immediates (which do not exist); 32-bit EGPR addresses under `0x67` (the data table has no `r16d`-style name); and combining `{rex2}` with `{vex}`/`{evex}`. Each gets a separate ADR/TC.
 
 ## 4. Rejected alternatives and reasons
 
@@ -126,18 +88,14 @@ name); and combining `{rex2}` with `{vex}`/`{evex}`. Each gets a separate ADR/TC
 
 **Positive**
 
-- Every family already marked `R2OK` — `mov`/arith/`test`/`imul`/unary
-  and shifts/`push`/`pop` — accepts an EGPR base/index and `{rex2} push imm`;
-- the assembler gains only two payload bits and one EGPR
-  detection, and the disassembler only two bits plus one rendering dispatch;
+- Every family already marked `R2OK` — `mov`/arith/`test`/`imul`/unary and shifts/`push`/`pop` — accepts an EGPR base/index and `{rex2} push imm`;
+- the assembler gains only two payload bits and one EGPR detection, and the disassembler only two bits plus one rendering dispatch;
 - the disassembler decodes the `D5` EGPR memory bytes into re-encodable text.
 
 **Negative**
 
-- "EGPR memory is available only for `R2OK` forms" is a row-level rule, so
-  `lea rax, [r16]` still reports `AS269` and the expansion must continue family by family;
-- `AS264` is no longer emitted at the entry but rejects memory EGPR at form
-  level (`lea rax, [r16]` and the like); the diagnostic semantics are unchanged;
+- "EGPR memory is available only for `R2OK` forms" is a row-level rule, so `lea rax, [r16]` still reports `AS269` and the expansion must continue family by family;
+- `AS264` is no longer emitted at the entry but rejects memory EGPR at form level (`lea rax, [r16]` and the like); the diagnostic semantics are unchanged;
 - the disassembler must additionally refuse combinations such as `mod=00 rm=101 + B4` that cannot be re-encoded.
 
 ## 6. Review triggers
@@ -151,8 +109,6 @@ name); and combining `{rex2}` with `{vex}`/`{evex}`. Each gets a separate ADR/TC
 
 - Gaps: ADR-0183 D5, ADR-0182 D6, ADR-0181 D6, ADR-0177 D8.
 - Old restriction: ADR-0172 D7 (`AS264`).
-- Mechanism: `mem_analyze()` / `emit_gpr_form()`
-  in `src/lang_asm.c`, `parse_rex2()` /
-  `decode_modrm()` / `render_mem()` in `src/lang_disasm.c`.
+- Mechanism: `mem_analyze()` / `emit_gpr_form()` in `src/lang_asm.c`, `parse_rex2()` / `decode_modrm()` / `render_mem()` in `src/lang_disasm.c`.
 - Address compression: ADR-0032 D2.
 - Evidence: NASM 3.02 `-f bin` measurements (`temp/egpr_probe_*.asm`, not committed).

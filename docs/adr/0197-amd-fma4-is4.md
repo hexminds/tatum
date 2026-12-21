@@ -1,10 +1,10 @@
 ---
 title: "Complete the AMD FMA4 digit-less mnemonics (VEX `/is4` four-operand)"
 adr_id: ADR-0197
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -12,18 +12,12 @@ source_of_truth: false
 
 - **Status**: Accepted (2026-12-03 the user confirmed implementation per this plan)
 - **Date**: 2026-12-03
-- **Impact**: `tools/insns.dat`, `tools/cpus.dat`, `tools/xref_access.dat`,
-  `tools/gen_insn_tables.py`, `src/lang_insn_tables.h` (regenerated),
-  `src/lang_asm.c`, `src/lang_disasm.c`, `tests/`, `docs/`
-- **Related**: ADR-0001 (data-driven), ADR-0002 (first match), ADR-0003
-  (generated artefacts), ADR-0074 (NASM syntax), INV-01/03/04, FR-20 (three-layer
-  boundary), FR-33 (VEX-era gaps), FR-56 (the whole FMA3 family), TC-278 (FMA
-  permuted aliases), `docs/design-insn-tables.md` §2, `docs/syntax-v0.1.md` §9
+- **Impact**: `tools/insns.dat`, `tools/cpus.dat`, `tools/xref_access.dat`, `tools/gen_insn_tables.py`, `src/lang_insn_tables.h` (regenerated), `src/lang_asm.c`, `src/lang_disasm.c`, `tests/`, `docs/`
+- **Related**: ADR-0001 (data-driven), ADR-0002 (first match), ADR-0003 (generated artefacts), ADR-0074 (NASM syntax), INV-01/03/04, FR-20 (three-layer boundary), FR-33 (VEX-era gaps), FR-56 (the whole FMA3 family), TC-278 (FMA permuted aliases), `docs/design-insn-tables.md` §2, `docs/syntax-v0.1.md` §9
 
 ## 1. Background and problem
 
-After TC-278 closed the FMA `123/312/321` permuted names as
-pure renames, a census still found 20 mnemonics that `reject`:
+After TC-278 closed the FMA `123/312/321` permuted names as pure renames, a census still found 20 mnemonics that `reject`:
 
 ```
 vfmaddps  vfmaddpd  vfmaddss  vfmaddsd

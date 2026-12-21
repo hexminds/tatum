@@ -10,15 +10,10 @@ source_of_truth: false
 
 # ADR-0194 补齐 VPCLMULQDQ 的 EVEX 128/256 位形式
 
-- **状态**：Accepted（2026-12-02 用户要求「继续开发」；
-  范围 = 本 ADR 与 TC-257）
+- **状态**：Accepted（2026-12-02 用户要求「继续开发」；范围 = 本 ADR 与 TC-257）
 - **日期**：2026-12-02
-- **影响范围（确认后）**：`tools/insns.dat`、`src/lang_insn_tables.h`（重新生成）、
-  `tests/`、`docs/`；只把一条 EVEX 数据行的操作数从 `zmm` 改为 `vzx`，
-  不改编码规格、能力键与 `pclmulqdq` 的 VEX 行
-- **相关**：ADR-0121（PCLMULQDQ 别名族）、
-  TC-135（EVEX 512 位 `vpclmulqdq` 首次登记）、
-  ADR-0074（NASM 方言）、ADR-0026 §6（表查先于手写分派）
+- **影响范围（确认后）**：`tools/insns.dat`、`src/lang_insn_tables.h`（重新生成）、`tests/`、`docs/`；只把一条 EVEX 数据行的操作数从 `zmm` 改为 `vzx`，不改编码规格、能力键与 `pclmulqdq` 的 VEX 行
+- **相关**：ADR-0121（PCLMULQDQ 别名族）、TC-135（EVEX 512 位 `vpclmulqdq` 首次登记）、ADR-0074（NASM 方言）、ADR-0026 §6（表查先于手写分派）
 
 ## 1. 背景与问题
 

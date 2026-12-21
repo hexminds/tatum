@@ -1,36 +1,23 @@
 ---
 title: "Phase P29 Development Plan: OS Kernel & Ring-3 Shell Joint Delivery — Tatum-Side Support & Coordination"
 doc_id: PLAN-P29
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-21
 category: plan
 source_of_truth: true
 ---
 
 # Phase P29 Development Plan: OS Kernel & Ring-3 Shell Joint Delivery — Tatum-Side Support & Coordination
 
-> **Audience**: any human or AI contributor supporting the joint `tatum` × `matum` phase that
-> delivers an x86-64 OS kernel and a Ring-3 command-line Shell.
-> **Authoritative rules**: follow [`AGENTS.md`](../../AGENTS.md) at all times (English for all new
-> code/comments/ADRs/task cards/handoffs/commits; `Proposed → Accepted` ADR before L2 code;
-> `Confirmed` task card before Yellow-zone code; TDD red-before-green; full Debug/Release `ctest`
-> and pre-commit gates).
-> **Scope note**: this plan is the **tatum-side support and coordination plan**. The OS/Shell work
-> itself is owned by `matum` and broken down in its own plan (`matum/documents/plan/os-kernel-plan.md`,
-> `doc_id: OS_KERNEL_PLAN`); this file does not restate those slices, it records how `tatum`
-> supports, evidences, and guards them.
+> **Audience**: any human or AI contributor supporting the joint `tatum` × `matum` phase that delivers an x86-64 OS kernel and a Ring-3 command-line Shell. **Authoritative rules**: follow [`AGENTS.md`](../../AGENTS.md) at all times (English for all new code/comments/ADRs/task cards/handoffs/commits; `Proposed → Accepted` ADR before L2 code; `Confirmed` task card before Yellow-zone code; TDD red-before-green; full Debug/Release `ctest` and pre-commit gates). **Scope note**: this plan is the **tatum-side support and coordination plan**. The OS/Shell work itself is owned by `matum` and broken down in its own plan (`matum/documents/plan/os-kernel-plan.md`, `doc_id: OS_KERNEL_PLAN`); this file does not restate those slices, it records how `tatum` supports, evidences, and guards them.
 
 ---
 
 ## 1. Goal and Joint-Phase Alignment (`matum` T-19c – T-22b)
 
-Phase P28 (see [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)) closed the five concrete
-toolchain gaps needed to build a practical x86-64 bare-metal OS kernel and a standalone Ring-3
-command-line Shell. P28 is complete. Phase P29 starts when the two repositories move from
-"toolchain enablement" to **joint delivery**: `matum` writes the kernel/Shell code and runs the Bochs
-acceptance suite; `tatum` supports that work without owning it.
+Phase P28 (see [`p28-os-kernel-toolchain.md`](./p28-os-kernel-toolchain.md)) closed the five concrete toolchain gaps needed to build a practical x86-64 bare-metal OS kernel and a standalone Ring-3 command-line Shell. P28 is complete. Phase P29 starts when the two repositories move from "toolchain enablement" to **joint delivery**: `matum` writes the kernel/Shell code and runs the Bochs acceptance suite; `tatum` supports that work without owning it.
 
 Division of labor for the joint phase:
 
@@ -39,16 +26,11 @@ Division of labor for the joint phase:
 | `matum` | OS kernel + Ring-3 Shell source, compiler/target behavior, Bochs acceptance, its own ADRs/task cards | `tatum` toolchain internals |
 | `tatum` | Toolchain-gap intake and delivery, cross-repo receipts, downstream-consumption regression, `tatum` doc/status sync | OS/Shell code, `matum` files (except `matum/.ai/inbox/` notes) |
 
-**Deliverable of the joint phase**: an x86-64 kernel boots into a Ring-3 Shell that runs user ELF64
-programs, with every `tatum` capability it relies on reconciled, evidenced, and regression-guarded on
-the `tatum` side.
+**Deliverable of the joint phase**: an x86-64 kernel boots into a Ring-3 Shell that runs user ELF64 programs, with every `tatum` capability it relies on reconciled, evidenced, and regression-guarded on the `tatum` side.
 
 ### 1.1 `matum` slice ↔ `tatum` capability reconciliation
 
-The matrix below maps each `matum` slice (from `matum/documents/plan/os-kernel-plan.md` §3) to the
-`tatum` capability it relies on, its evidence, and its current `tatum` status. Keep it current; a
-`matum` slice change or a `tatum` capability change updates this table. `TC-NNN` numbers are cited as
-evidence only (they are not validated by the doc gate).
+The matrix below maps each `matum` slice (from `matum/documents/plan/os-kernel-plan.md` §3) to the `tatum` capability it relies on, its evidence, and its current `tatum` status. Keep it current; a `matum` slice change or a `tatum` capability change updates this table. `TC-NNN` numbers are cited as evidence only (they are not validated by the doc gate).
 
 | `matum` slice (stage) | `tatum` capability relied on | Evidence | Status |
 | --- | --- | --- | --- |
@@ -64,18 +46,11 @@ evidence only (they are not validated by the doc gate).
 | **T-22a** PCI enumeration / block driver (stage 4) | Port I/O (`in`/`out`) | — | Available |
 | **T-22b** filesystem + ELF64 loader + Shell extension (stage 4) | ELF64 user-program production, `.a` static archives, `.symtab` | TC-394 / ADR-0248; TC-393 / ADR-0247 | Delivered |
 
-**Reconciliation note.** `matum`'s own cross-repo table (`os-kernel-plan.md` §4) still lists the
-high-half / ELF64 freestanding linker request (its `T-19e`) as *pending*. Phase P26-M2 plus P28-M2/M3/M4
-already delivered that capability, so on 2026-12-18 (`TC-395` / P29-M1) `tatum` sent a completion
-receipt to `matum/.ai/inbox/2026-12-18-tatum-t19e-highhalf-link-reply.md` asking `matum` to flip that
-row. This stays an open cross-repo inconsistency, handled per [`AGENTS.md`](../../AGENTS.md) §10, until
-`matum` acknowledges; `tatum` must not edit `matum/` outside `.ai/inbox/`.
+**Reconciliation note.** `matum`'s own cross-repo table (`os-kernel-plan.md` §4) still lists the high-half / ELF64 freestanding linker request (its `T-19e`) as *pending*. Phase P26-M2 plus P28-M2/M3/M4 already delivered that capability, so on 2026-12-18 (`TC-395` / P29-M1) `tatum` sent a completion receipt to `matum/.ai/inbox/2026-12-18-tatum-t19e-highhalf-link-reply.md` asking `matum` to flip that row. This stays an open cross-repo inconsistency, handled per [`AGENTS.md`](../../AGENTS.md) §10, until `matum` acknowledges; `tatum` must not edit `matum/` outside `.ai/inbox/`.
 
 #### 1.1.1 Downstream link-shape coverage (P29-M2 audit)
 
-Per §3.2, each link shape the matrix relies on is audited against the existing e2e/unit suites and a
-verdict recorded. **Covered** = an existing assertion exercises the shape; **N/A** = the shape cannot
-be expressed (see the deviation note below).
+Per §3.2, each link shape the matrix relies on is audited against the existing e2e/unit suites and a verdict recorded. **Covered** = an existing assertion exercises the shape; **N/A** = the shape cannot be expressed (see the deviation note below).
 
 | Link shape | Verdict | Test evidence |
 | --- | --- | --- |
@@ -87,22 +62,14 @@ be expressed (see the deviation note below).
 | Multi-`.o` + high-half + `.multiboot`-first + boundary-symbol, consolidated | **Covered (added)** | `tests/link/bin_e2e.py` (TC-396 / P29-M2) |
 | Flat binary that also pulls members from a `.a` | **N/A** | Impossible: `--oformat=binary` rejects `-l` with `LK009` (ADR-0246 D2) |
 
-**Deviation note (P29-M2, `AGENTS.md` §10).** §3.2's problem statement lists "…and pulls members
-from a `.a`" as one of the shapes to guard. That combination is **structurally unreachable**: a flat
-binary rejects `-l` / dynamic imports (`LK009`, ADR-0246 D2), and a `.a` member is only pulled
-through `-l`. The consolidated fixture therefore guards every expressible part of the shape
-(multi-`.o` high-half + `.multiboot`-first + boundary symbols), and the `.a`-pull aspect stays
-covered separately by the ELF64 `.a` e2e/unit tests above. Recorded here per `AGENTS.md` §10 rather
-than silently dropping it.
+**Deviation note (P29-M2, `AGENTS.md` §10).** §3.2's problem statement lists "…and pulls members from a `.a`" as one of the shapes to guard. That combination is **structurally unreachable**: a flat binary rejects `-l` / dynamic imports (`LK009`, ADR-0246 D2), and a `.a` member is only pulled through `-l`. The consolidated fixture therefore guards every expressible part of the shape (multi-`.o` high-half + `.multiboot`-first + boundary symbols), and the `.a`-pull aspect stays covered separately by the ELF64 `.a` e2e/unit tests above. Recorded here per `AGENTS.md` §10 rather than silently dropping it.
 
 ### 1.2 Non-Goals
 
 - No OS kernel or Shell code inside `tatum` (that is `matum`'s deliverable).
-- No new instruction encodings, linker features, CLI options, or output-format changes **unless** a
-  `matum/.ai/inbox/` request opens a batch (then L2 + `Accepted` ADR; see §3.3).
+- No new instruction encodings, linker features, CLI options, or output-format changes **unless** a `matum/.ai/inbox/` request opens a batch (then L2 + `Accepted` ADR; see §3.3).
 - No change to P28 default outputs; existing byte-for-byte behavior stays.
-- No editing of any file under `matum/` other than creating handoff notes in `matum/.ai/inbox/`
-  ([`AGENTS.md`](../../AGENTS.md) §6).
+- No editing of any file under `matum/` other than creating handoff notes in `matum/.ai/inbox/` ([`AGENTS.md`](../../AGENTS.md) §6).
 
 ---
 

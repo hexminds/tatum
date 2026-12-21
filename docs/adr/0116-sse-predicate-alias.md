@@ -1,10 +1,10 @@
 ---
 title: SSE predicate-comparison mnemonic aliases
 adr_id: ADR-0116
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -24,9 +24,7 @@ A pre-probe (`temp/`, read-only) measured all 20 aliases under `bits 16/32/64`: 
 ## 2. Decisions
 
 - **D1 Scope covers only the 20 predicate aliases**: `cc ∈ {eq, lt, le, unord, ord}` × `{ps, pd, ss, sd}`. Do not add the `movsx`/`movzx` family, the 350 new VEX/EVEX instructions, or reopen the coverage audit for them.
-- **D2 Rewrite aliases at the source level; do not change encoding specs**. Reuse the existing hand-written dispatch-family pattern in `src/lang_asm.c` (`STR_INSNS` / `string_lookup()` / `enc_string()`): add a static `CmpPredDef` table `{alias, base mnemonic, imm8,
-  CPU feature}`, recognise the alias at the same dispatch point in `asm_stmt_inner()`, inject one imm8 operand at the end of the built
-  `OperandList`, and take the normal table encoding path. Zero changes to `tools/insns.dat` and `tools/gen_insn_tables.py`.
+- **D2 Rewrite aliases at the source level; do not change encoding specs**. Reuse the existing hand-written dispatch-family pattern in `src/lang_asm.c` (`STR_INSNS` / `string_lookup()` / `enc_string()`): add a static `CmpPredDef` table `{alias, base mnemonic, imm8, CPU feature}`, recognise the alias at the same dispatch point in `asm_stmt_inner()`, inject one imm8 operand at the end of the built `OperandList`, and take the normal table encoding path. Zero changes to `tools/insns.dat` and `tools/gen_insn_tables.py`.
 - **D3 Criteria follow the current three sets; no new ones**. Add these 20 to the existing `CASES` in `tests/compare_nasm/nasm_syntax_matrix.py` (there is only one case table, shared by the probe and the matrix); the criterion is that `tatum -f bin` and `nasm 3.02 -f bin` are byte-identical; unit tests add positive cases in all three modes plus negative cases (wrong operand count, insufficient CPU, misspelled alias). `lang_is_mnemonic()` recognises the new aliases too, keeping highlight classification consistent with assembly acceptance.
 - **D4 Disassembly output is unchanged**. Disassembly still renders the base mnemonic plus imm8, so P12's criterion "disassembly text can reassemble to the same bytes" is unaffected; aliases only go in, never out.
 - **D5 Diagnostics and listing keep the alias as written**. Errors point at the alias written in the source, and the listing's source column is not rewritten; CPU gating reuses the base instruction's `sse`/`sse2` markers, adding no codes (reusing the existing `AS` insufficient-capability diagnostic).

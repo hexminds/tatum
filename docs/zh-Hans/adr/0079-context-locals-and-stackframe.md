@@ -31,8 +31,7 @@ source_of_truth: true
 
 ## 2. 实测事实（nasm 3.02，`-f bin` 字节 + `-E` 文本 + 错误文案）
 
-命令均在 `temp/tc115/` 下跑过；`nasm -v` = `NASM version 3.02 compiled on
-Jun 28 2026`。
+命令均在 `temp/tc115/` 下跑过；`nasm -v` = `NASM version 3.02 compiled on Jun 28 2026`。
 
 ### 2.1 `%$` / `%$$` 是「N 个 `$` 上溯 N 层」
 

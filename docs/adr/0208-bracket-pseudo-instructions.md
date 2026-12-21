@@ -1,30 +1,23 @@
 ---
 title: NASM bracket pseudo-instructions (7 mapping forms) supported under --syntax=nasm
 adr_id: ADR-0208
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0208 NASM bracket pseudo-instructions (7 mapping forms) under `--syntax=nasm`
 
-- **Status**: Accepted (2026-12-10 the user chose "implement bracket directives" and picked the first batch of
-  "7 mapping forms")
+- **Status**: Accepted (2026-12-10 the user chose "implement bracket directives" and picked the first batch of "7 mapping forms")
 - **Date**: 2026-12-10
-- **Impact**: `src/lang_asm.c` (statement dispatch), `src/diag_codes.def`
-  (new `AS277`), `docs/diagnostics.md` (generated),
-  `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`,
-  `tests/test-cases.cmake`, `docs/adr/0074-nasm-syntax-mode.md` §4.2
-- **Related**: ADR-0074 (NASM dialect), ADR-0083 (`default rel|abs`),
-  ADR-0168 (`org` position constraints), TC-293 (gap registration), TC-294 (this card)
+- **Impact**: `src/lang_asm.c` (statement dispatch), `src/diag_codes.def` (new `AS277`), `docs/diagnostics.md` (generated), `tests/unit/test_lang_asm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `tests/test-cases.cmake`, `docs/adr/0074-nasm-syntax-mode.md` §4.2
+- **Related**: ADR-0074 (NASM dialect), ADR-0083 (`default rel|abs`), ADR-0168 (`org` position constraints), TC-293 (gap registration), TC-294 (this card)
 
 ## 1. Background and problem
 
-NASM's legacy directives can also be written in brackets — `[bits 64]`, `[section .text]`,
-`[default rel]` and so on — with the same meaning as the unbracketed spelling. Under
-`--syntax=nasm` tatum treats a statement-initial `[` as an illegal statement and reports:
+NASM's legacy directives can also be written in brackets — `[bits 64]`, `[section .text]`, `[default rel]` and so on — with the same meaning as the unbracketed spelling. Under `--syntax=nasm` tatum treats a statement-initial `[` as an illegal statement and reports:
 
 ```
 error[AS165]: expected label, directive or instruction, got '['

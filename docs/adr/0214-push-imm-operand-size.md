@@ -1,10 +1,10 @@
 ---
 title: `push imm` explicit operand size (word/dword/qword)
 adr_id: ADR-0214
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -12,15 +12,8 @@ source_of_truth: true
 
 - **Status**: Accepted (2026-12-10, the user confirmed and started TC-302)
 - **Date**: 2026-12-10
-- **Impact**: `tools/insns.dat` (the two `push imm` rows gain `STK`),
-  `tools/gen_insn_tables.py` (the `STK` flag), `src/lang_insn_tables.h`
-  (regenerated), `src/lang_asm_encode.c` (`insn_imm_selectable()` and
-  `emit_gpr_form()`), `src/diag_codes.def` (new `AS281`) and the generated
-  `src/diag_codes_table.h` / `docs/diagnostics.md`, `tests/`, `docs/`
-- **Related**: ADR-0025 D2/D3 (`iz` and `ibs` policy), ADR-0074 D3
-  (the meaning of `decl_w`), ADR-0181 D6 (where this gap was registered), ADR-0213 §6
-  (add `bits 16` `push dword` to the matrix once the `0x66` gap is fixed),
-  INV-01/02/03/07
+- **Impact**: `tools/insns.dat` (the two `push imm` rows gain `STK`), `tools/gen_insn_tables.py` (the `STK` flag), `src/lang_insn_tables.h` (regenerated), `src/lang_asm_encode.c` (`insn_imm_selectable()` and `emit_gpr_form()`), `src/diag_codes.def` (new `AS281`) and the generated `src/diag_codes_table.h` / `docs/diagnostics.md`, `tests/`, `docs/`
+- **Related**: ADR-0025 D2/D3 (`iz` and `ibs` policy), ADR-0074 D3 (the meaning of `decl_w`), ADR-0181 D6 (where this gap was registered), ADR-0213 §6 (add `bits 16` `push dword` to the matrix once the `0x66` gap is fixed), INV-01/02/03/07
 
 ## 1. Background and problem
 

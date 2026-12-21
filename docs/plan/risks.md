@@ -1,22 +1,18 @@
 ---
 title: Risk Register
 doc_id: PLAN-RISKS
-version: 0.14
+version: 0.15
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
 # Risk Register
 
-> This file is the sole source for risk registration and review rules. The roadmap and task-group
-> arrangements are in [`roadmap.md`](./roadmap.md).
+> This file is the sole source for risk registration and review rules. The roadmap and task-group arrangements are in [`roadmap.md`](./roadmap.md).
 >
-> Registration rules: a `RISK-NN` number is never reused once assigned; **a closed risk is never
-> deleted** — its status changes to "closed" with the closing basis written down. Risks do not restate
-> defects — defects that have occurred go into [`.ai/bug-log.md`](../../.ai/bug-log.md); only things that
-> have not happened yet but might are recorded here.
+> Registration rules: a `RISK-NN` number is never reused once assigned; **a closed risk is never deleted** — its status changes to "closed" with the closing basis written down. Risks do not restate defects — defects that have occurred go into [`.ai/bug-log.md`](../../.ai/bug-log.md); only things that have not happened yet but might are recorded here.
 
 ## 1. Risk List
 
@@ -35,35 +31,20 @@ source_of_truth: true
 
 ## 2. Technical Requirements (Expanding the Mitigations)
 
-1. **Row-order check**: for each new instruction batch, construct at least one pair of "no decorator /
-   decorator" inputs and confirm the former hits VEX and the latter EVEX, with bytes matching NASM.
+1. **Row-order check**: for each new instruction batch, construct at least one pair of "no decorator / decorator" inputs and confirm the former hits VEX and the latter EVEX, with bytes matching NASM.
 2. **Tuple boundaries**: for each new tuple take three displacement groups: 0, ±127/N, and ±127/N±1.
-3. **Combination-key semantics**: if `avx+aes` is introduced, first pin down the `cpu` directive's
-   transitivity (does enabling `skylake` satisfy it?) before changing the generator and the
-   `lang_cpu_tables` structure.
-4. **VSIB bit layout**: check bit by bit against the SDM's EVEX tables; inferring by "it looks like"
-   is forbidden.
-5. **Document sync**: a behavior change must update the §9.6 table, the §9.7 gap table, and the
-   implementation record together; missing any one counts as incomplete.
-6. **Three-cpu gating**: a mixed VEX/EVEX family must be tested on three cpus — "only the VEX-side
-   extension", "only the EVEX-side extension", and "both" — and note that the same mnemonic may select
-   different forms on different cpus (so expected bytes are not unique).
+3. **Combination-key semantics**: if `avx+aes` is introduced, first pin down the `cpu` directive's transitivity (does enabling `skylake` satisfy it?) before changing the generator and the `lang_cpu_tables` structure.
+4. **VSIB bit layout**: check bit by bit against the SDM's EVEX tables; inferring by "it looks like" is forbidden.
+5. **Document sync**: a behavior change must update the §9.6 table, the §9.7 gap table, and the implementation record together; missing any one counts as incomplete.
+6. **Three-cpu gating**: a mixed VEX/EVEX family must be tested on three cpus — "only the VEX-side extension", "only the EVEX-side extension", and "both" — and note that the same mnemonic may select different forms on different cpus (so expected bytes are not unique).
 
 ## 3. Review Rules
 
-- **At the start of each batch**: read this table, confirm which risks the batch touches, and write them
-  into the task card or handoff record.
-- **At the end of each phase**: judge each status (active / mitigated / closed), and a closure must state
-  its basis.
-- **New risks**: take the current maximum + 1; the entry is effective once added, and requirement-style
-  risks are never deleted.
-- **Division of labour with defects**: once a risk "has occurred" it moves to
-  [`.ai/bug-log.md`](../../.ai/bug-log.md), this table's status changes to "closed", and it points at the
-  `BUG-NNN`.
+- **At the start of each batch**: read this table, confirm which risks the batch touches, and write them into the task card or handoff record.
+- **At the end of each phase**: judge each status (active / mitigated / closed), and a closure must state its basis.
+- **New risks**: take the current maximum + 1; the entry is effective once added, and requirement-style risks are never deleted.
+- **Division of labour with defects**: once a risk "has occurred" it moves to [`.ai/bug-log.md`](../../.ai/bug-log.md), this table's status changes to "closed", and it points at the `BUG-NNN`.
 
 ## 4. Closed
 
-None yet (RISK-07 is "mitigated": the cause remains, but the handling is now fixed in
-[`../operations.md`](../operations.md) §3 and `BUG-001`–`BUG-003` are closed; RISK-08 is "mitigated":
-ASan + mutation fuzz have landed (ADR-0055), but UBSan and libFuzzer are still missing, with the residual
-gap registered in [`../security-privacy.md`](../security-privacy.md) §2 T-01).
+None yet (RISK-07 is "mitigated": the cause remains, but the handling is now fixed in [`../operations.md`](../operations.md) §3 and `BUG-001`–`BUG-003` are closed; RISK-08 is "mitigated": ASan + mutation fuzz have landed (ADR-0055), but UBSan and libFuzzer are still missing, with the residual gap registered in [`../security-privacy.md`](../security-privacy.md) §2 T-01).

@@ -1,10 +1,10 @@
 ---
 title: "Correctness gaps closed (imm64, rax accumulator, aliases, 64-bit segment override, ELF alignment, character constants)"
 adr_id: ADR-0031
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -53,9 +53,7 @@ Immediates containing symbolic references are not judged in the match phase (the
 
 ### D3 The `rax` accumulator short form (P3)
 
-New rows `$arith rax,imm GPR.NONE:{p+5}/f+id` and `test rax,imm
-GPR.NONE:A9/f+id`. Their position matches the `eax` rows: after `83` (sign-extended imm8) and
-before `81` (generic iz). The `/f` form takes its operand width from the fixed register operand (`OPK_FIXREG`'s `reg_w = 8`), and `REX.W` is emitted by the existing `width == 8 && !f->d64` test, so no new encoding kind is needed.
+New rows `$arith rax,imm GPR.NONE:{p+5}/f+id` and `test rax,imm GPR.NONE:A9/f+id`. Their position matches the `eax` rows: after `83` (sign-extended imm8) and before `81` (generic iz). The `/f` form takes its operand width from the fixed register operand (`OPK_FIXREG`'s `reg_w = 8`), and `REX.W` is emitted by the existing `width == 8 && !f->d64` test, so no new encoding kind is needed.
 
 Effect: `add rax, 0x1234` 7 → 6 bytes, `test rax, 0x1234` 7 → 6 bytes, byte-identical to NASM; `add rax, 1` is still `48 83 C0 01` (the `83` form comes first).
 
@@ -76,9 +74,7 @@ Effect: `add rax, 0x1234` 7 → 6 bytes, `test rax, 0x1234` 7 → 6 bytes, byte-
 
 Long mode recognises only two overrides, `FS`/`GS` (`64`/`65`), and they are the only way to express TLS and per-CPU access. The syntax stays the existing "outside the brackets" form (`fs:[0x28]`); `[fs:rbx]` keeps erroring with a pointer to the rewrite — `parse_mem`'s override model is untouched.
 
-`cs:`/`ds:`/`es:`/`ss:` are errors in 64-bit mode: `segment override 'ds:' has no effect in 64-bit mode (only fs: and gs: are
-recognized)`. **Deviation from NASM**, which encodes them happily, because the SDM is explicit that these four segments are ignored in long
-mode and the emitted prefix only makes the reader believe it has an effect.
+`cs:`/`ds:`/`es:`/`ss:` are errors in 64-bit mode: `segment override 'ds:' has no effect in 64-bit mode (only fs: and gs: are recognized)`. **Deviation from NASM**, which encodes them happily, because the SDM is explicit that these four segments are ignored in long mode and the emitted prefix only makes the reader believe it has an effect.
 
 ### D6 ELF64 section alignment follows the content (P6)
 

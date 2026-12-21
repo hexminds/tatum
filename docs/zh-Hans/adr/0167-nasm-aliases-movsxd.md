@@ -12,22 +12,12 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-01 用户经选项卡片选定「别名与小补口批」）
 - **日期**：2026-12-01
-- **影响范围**：`src/lang_asm.c`（别名解析与 `lang_is_mnemonic`）、
-  `tools/insns.dat`（1 行）、`src/lang_insn_tables.h`（重新生成）、
-  `tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、
-  `tests/compare_nasm/nasm_syntax_matrix.py`、
-  `docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、
-  `docs/plan/roadmap.md`、`docs/development-status.md`、
-  `docs/development-log.md`、`docs/comparison/nasm-insn-coverage-audit-2026-11.md`、
-  `.ai/nasm-bugs.md`、`.ai/sessions/`
-- **相关**：ADR-0115（覆盖审计）、ADR-0001（数据驱动）、
-  ADR-0002（行序首匹配）、ADR-0031 D4（movsxd 别名）、
-  ADR-0074 D3（NASM 方言的宽度声明）、ADR-0118 / ADR-0121（源码层别名先例）
+- **影响范围**：`src/lang_asm.c`（别名解析与 `lang_is_mnemonic`）、`tools/insns.dat`（1 行）、`src/lang_insn_tables.h`（重新生成）、`tests/unit/test_lang_asm.c`、`tests/unit/test_lang_disasm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`docs/syntax-v0.1.md`、`docs/design-insn-tables.md`、`docs/plan/roadmap.md`、`docs/development-status.md`、`docs/development-log.md`、`docs/comparison/nasm-insn-coverage-audit-2026-11.md`、`.ai/nasm-bugs.md`、`.ai/sessions/`
+- **相关**：ADR-0115（覆盖审计）、ADR-0001（数据驱动）、ADR-0002（行序首匹配）、ADR-0031 D4（movsxd 别名）、ADR-0074 D3（NASM 方言的宽度声明）、ADR-0118 / ADR-0121（源码层别名先例）
 
 ## 1. 背景与问题
 
-P20 审计剩余 39 条候选里，有 7 条是 NASM 的**源码层别名或小补口**，
-本仓全部报 `AS121`（或对 `movsxd` 报 `AS105`）：
+P20 审计剩余 39 条候选里，有 7 条是 NASM 的**源码层别名或小补口**，本仓全部报 `AS121`（或对 `movsxd` 报 `AS105`）：
 
 | 候选 | 性质 |
 | --- | --- |
@@ -64,17 +54,11 @@ NASM 3.02 `-f bin`、`bits 64` 实测；`iced-x86` 1.22 逐条解回：
 
 判读：
 
-- `movsxb`/`movsxw`/`movzxb`/`movzxw` 只固定**源**宽度，
-  其余与 `movsx`/`movzx` 完全同构；内存源不需要显式宽度词（别名自带宽度），寄存器源必须是同宽 GPR。
+- `movsxb`/`movsxw`/`movzxb`/`movzxw` 只固定**源**宽度，其余与 `movsx`/`movzx` 完全同构；内存源不需要显式宽度词（别名自带宽度），寄存器源必须是同宽 GPR。
 - `salx` 与 `vbcstnebf16ps` 是纯改名，操作数个数与类型、CPU 门控、字节全同基础指令。
-- `movsxd eax, ebx` 是 SDM 明列的 `MOVSXD r32, r/m32`（`63 /r`、
-  无 `REX.W`，仅 64 位模式）；本仓此前只有 `gpr64` 形式，故 32 位目标被 `AS105` 拒绝。
-- 反例（不作为本批依据）：`bswap ax` 被 NASM 编成 `86 C4`（`xchg al, ah`）；
-  `jmpe ax` 被编成 `66 0F 00 F0`，iced-x86 解为 `(bad)`。
-  二者是 NASM 缺陷，记入 `.ai/nasm-bugs.md`，本仓维持拒绝。
-- `movsx ax, bx` / `movzx ax, bx`（`66 0F BF/B7`）
-  虽被 NASM 与 iced 接受，但 Intel SDM 没有 `MOVSX/MOVZX r16, r/m16` 形式；
-  本仓以 SDM 为设计标准，不登记该形式（见 §4）。
+- `movsxd eax, ebx` 是 SDM 明列的 `MOVSXD r32, r/m32`（`63 /r`、无 `REX.W`，仅 64 位模式）；本仓此前只有 `gpr64` 形式，故 32 位目标被 `AS105` 拒绝。
+- 反例（不作为本批依据）：`bswap ax` 被 NASM 编成 `86 C4`（`xchg al, ah`）；`jmpe ax` 被编成 `66 0F 00 F0`，iced-x86 解为 `(bad)`。二者是 NASM 缺陷，记入 `.ai/nasm-bugs.md`，本仓维持拒绝。
+- `movsx ax, bx` / `movzx ax, bx`（`66 0F BF/B7`）虽被 NASM 与 iced 接受，但 Intel SDM 没有 `MOVSX/MOVZX r16, r/m16` 形式；本仓以 SDM 为设计标准，不登记该形式（见 §4）。
 
 ## 3. 决策
 

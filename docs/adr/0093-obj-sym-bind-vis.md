@@ -1,10 +1,10 @@
 ---
 title: Object-format symbol bind/visibility and Mach-O private_extern
 adr_id: ADR-0093
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -23,10 +23,7 @@ ADR-0089 wired object-format `global sym:type` into `TypeDecl`, but uniformly re
 
 ### 2.1 Each symbol allows only one special word
 
-`global foo:weak`, `global foo:hidden` etc. carry only **one** special word. `global
-foo:weak+hidden`, `global foo:function:weak`, `global foo:function:hidden`
-are all rejected with `expression syntax error` under ELF (rejected at the parse layer). If the same symbol declares two different special words on two lines, NASM reports ``symbol `foo' has inconsistent attributes `weak' and `hidden'``.
-Repeated declaration of the same special word is idempotent.
+`global foo:weak`, `global foo:hidden` etc. carry only **one** special word. `global foo:weak+hidden`, `global foo:function:weak`, `global foo:function:hidden` are all rejected with `expression syntax error` under ELF (rejected at the parse layer). If the same symbol declares two different special words on two lines, NASM reports ``symbol `foo' has inconsistent attributes `weak' and `hidden'``. Repeated declaration of the same special word is idempotent.
 
 ### 2.2 ELF32 / ELF64 placement (`st_info` / `st_other`, measured)
 
@@ -49,8 +46,7 @@ Repeated declaration of the same special word is idempotent.
 
 - Only `private_extern` is accepted: a defined symbol gets `n_type = 0x1F` (`N_SECT 0x0E | N_EXT 0x01 | N_PEXT 0x10`).
 - An **undefined** `extern bar:private_extern` measures `n_type = 0x01` (`N_UNDF | N_EXT`, **without** `N_PEXT`) — `N_PEXT` is emitted only for defined symbols.
-- The other type words (`function`/`data`/`weak`/`hidden`…) give `unrecognised
-  symbol type` under Mach-O.
+- The other type words (`function`/`data`/`weak`/`hidden`…) give `unrecognised symbol type` under Mach-O.
 
 ### 2.4 COFF (win32 / win64)
 
@@ -65,8 +61,7 @@ Repeated declaration of the same special word is idempotent.
   - Mach-O: only `private_extern` is accepted → set `N_PEXT` on a defined symbol; everything else reports `AS255`.
 - **D3 One special attribute per symbol**: each symbol has at most one special attribute. The same word repeated is idempotent; different words (including a type word crossed with a bind/visibility word) report the new code **`AS257`** `symbol '%s' has inconsistent attributes '%s' and '%s'`. Conflicts between type words (`function` vs `data`) keep the existing **`AS160`**, to avoid changing existing diagnostics.
 - **D4 Model extension**: `LangObjSym` gains `bind` (LOCAL/GLOBAL/WEAK, values aligned with `STB_*`), `vis` (DEFAULT/INTERNAL/HIDDEN/PROTECTED, values aligned with `STV_*`) and `private_extern`. `LangSymType` gains `LANG_SYM_IFUNC = 10` (aligned with `STT_GNU_IFUNC`). The `LangObjSym.global` boolean is kept: it still decides the "LOCAL group / non-LOCAL group" ordering and COFF's StorageClass; ELF's `st_info` binding position now reads `bind`. `lang_obj_add_sym()` derives a default bind from `global`, which callers then override per declaration.
-- **D5 Ordering and `sh_info`**: `weak`/`gnu_ifunc` can only appear on `global`/`extern` declarations, so their `global` boolean is true and they naturally fall in the non-LOCAL group; the existing algorithm of `sh_info = first
-  non-LOCAL symbol` needs no change. ELF's requirement that LOCAL come first is satisfied.
+- **D5 Ordering and `sh_info`**: `weak`/`gnu_ifunc` can only appear on `global`/`extern` declarations, so their `global` boolean is true and they naturally fall in the non-LOCAL group; the existing algorithm of `sh_info = first non-LOCAL symbol` needs no change. ELF's requirement that LOCAL come first is satisfied.
 - **D6 Data path unchanged**: special words enter only symbol-table fields, produce no section bytes, change no relocations, and do not change the symbol-region convention of the `-l` listing (the listing reads `LangObjSym.name/global`, and this card does not extend listing output). `gnu_ifunc` is rejected on COFF/Mach-O, so it never reaches the COFF writer that only recognizes `DT_FCN`.
 
 ## 4. Alternatives

@@ -1,25 +1,20 @@
 ---
 title: TDD Policy
 doc_id: PROC-TDD
-version: 1.0
+version: 1.1
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
 # TDD Policy
 
-> This file describes the **concrete form** of test-first work here. The authoritative rules are
-> [`AGENTS.md`](../../AGENTS.md) §2.2 and [`../testing.md`](../testing.md) §1.1; this file adds "what a
-> red phase looks like in this project", and §8 is the full treatment of failures.
+> This file describes the **concrete form** of test-first work here. The authoritative rules are [`AGENTS.md`](../../AGENTS.md) §2.2 and [`../testing.md`](../testing.md) §1.1; this file adds "what a red phase looks like in this project", and §8 is the full treatment of failures.
 
 ## 1. Why a Separate Document
 
-The textbook red-green-refactor cycle assumes the thing under test is a function you can call at will.
-Most of Tatum's work is a **data-driven encoding table**: the behavior to test is decided jointly by the
-rows in `tools/insns.dat`, the gating in `tools/cpus.dat`, and the encoder's match order. Applying the
-textbook form directly yields a fake red phase such as "write an empty test that is bound to pass".
+The textbook red-green-refactor cycle assumes the thing under test is a function you can call at will. Most of Tatum's work is a **data-driven encoding table**: the behavior to test is decided jointly by the rows in `tools/insns.dat`, the gating in `tools/cpus.dat`, and the encoder's match order. Applying the textbook form directly yields a fake red phase such as "write an empty test that is bound to pass".
 
 ## 2. Scope
 
@@ -34,34 +29,22 @@ textbook form directly yields a fake red phase such as "write an empty test that
 
 ## 3. Three Requirements of the Red Phase
 
-1. **Name the failing case.** The report must state the case name (e.g. `unit_lang_asm/vex_vl_gating`)
-   and the assertion difference; never just "the test failed".
-2. **The failure must be attributable.** If it is red because the test itself is wrong (copied expected
-   value, missing registration), that is process noise: fix it and then enter the green phase; never
-   count noise as progress.
-3. **Do not add skipped cases.** Writing `SKIP` first and filling in the feature later means there was no
-   red phase.
+1. **Name the failing case.** The report must state the case name (e.g. `unit_lang_asm/vex_vl_gating`) and the assertion difference; never just "the test failed".
+2. **The failure must be attributable.** If it is red because the test itself is wrong (copied expected value, missing registration), that is process noise: fix it and then enter the green phase; never count noise as progress.
+3. **Do not add skipped cases.** Writing `SKIP` first and filling in the feature later means there was no red phase.
 
 ## 4. Check Scripts Must Be Tested Too
 
-`tests/check_*.py` are gates, and a broken gate is more dangerous than no gate — it creates the illusion
-of "already verified". Therefore:
+`tests/check_*.py` are gates, and a broken gate is more dangerous than no gate — it creates the illusion of "already verified". Therefore:
 
-- `check_docs.py` has `--selftest`: it builds a minimal repository in a temporary directory and injects
-  each class of error (missing `doc_id`, `adr_id` not matching the filename, broken link, ADR number gap,
-  reference to an undefined ID) to confirm each is detected.
-- Adding a gate rule requires adding a self-test case at the same time, otherwise the rule is not
-  effectively live.
-- A failing self-test means the gate is broken: log it as a defect in [`.ai/bug-log.md`](../../.ai/bug-log.md);
-  defects in external tools such as NASM go to [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md).
+- `check_docs.py` has `--selftest`: it builds a minimal repository in a temporary directory and injects each class of error (missing `doc_id`, `adr_id` not matching the filename, broken link, ADR number gap, reference to an undefined ID) to confirm each is detected.
+- Adding a gate rule requires adding a self-test case at the same time, otherwise the rule is not effectively live.
+- A failing self-test means the gate is broken: log it as a defect in [`.ai/bug-log.md`](../../.ai/bug-log.md); defects in external tools such as NASM go to [`external-tools/nasm-bugs.md`](../external-tools/nasm-bugs.md).
 
 ## 5. Green Phase and Refactoring
 
-- The green phase makes the **minimal change that passes the failing case** and does not refactor
-  unrelated code along the way ([`AGENTS.md`](../../AGENTS.md) §8: no changes unrelated to the task).
-- During refactoring, Golden files and cases **must not change**. A changed Golden means changed
-  behavior, which is not refactoring, and [`change-control.md`](change-control.md) decides whether an ADR
-  is needed.
+- The green phase makes the **minimal change that passes the failing case** and does not refactor unrelated code along the way ([`AGENTS.md`](../../AGENTS.md) §8: no changes unrelated to the task).
+- During refactoring, Golden files and cases **must not change**. A changed Golden means changed behavior, which is not refactoring, and [`change-control.md`](change-control.md) decides whether an ADR is needed.
 - Run the relevant tests after each step; only run the full Debug/Release ctest once everything is done.
 
 ## 6. Legitimate Sources of Expected Values
@@ -69,15 +52,11 @@ of "already verified". Therefore:
 From most to least trustworthy:
 
 1. Encoding tables in the Intel SDM (derived by hand, with the table number and page cited in a comment).
-2. Measured output from NASM and iced-x86 (when the two disagree, follow the SDM and record the
-   difference).
+2. Measured output from NASM and iced-x86 (when the two disagree, follow the SDM and record the difference).
 3. Already-committed Golden files (valid only for **unchanged** behavior).
-4. The implementation's own output — **never usable as an expected value**
-   ([`../testing.md`](../testing.md) §7).
+4. The implementation's own output — **never usable as an expected value** ([`../testing.md`](../testing.md) §7).
 
-The tools and versions used for external cross-checks must be recorded in the test comments or
-[`development-log.md`](../development-log.md); otherwise nobody can tell six months later whether the
-Golden still holds.
+The tools and versions used for external cross-checks must be recorded in the test comments or [`development-log.md`](../development-log.md); otherwise nobody can tell six months later whether the Golden still holds.
 
 ## 7. Common Deviations
 
@@ -113,6 +92,4 @@ When behavior is added or changed, each of the following dimensions needs at lea
 | Interaction | Combinations such as decorator × width × prefix; nesting of macros and conditionals |
 | Regression | Existing behavior unchanged (covered by existing cases, which must not be loosened because of a new change) |
 
-Assembler-specific dimensions ([`../testing.md`](../testing.md) §7): token recognition, parsing,
-expression evaluation, symbol definition and reference, macro expansion, instruction encoding, output
-format, error positions.
+Assembler-specific dimensions ([`../testing.md`](../testing.md) §7): token recognition, parsing, expression evaluation, symbol definition and reference, macro expansion, instruction encoding, output format, error positions.

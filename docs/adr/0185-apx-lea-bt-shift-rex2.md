@@ -1,45 +1,34 @@
 ---
 title: "APX batch twelve: REX2 expansion for `lea` and the `shld`/`shrd`/`bt` families"
 adr_id: ADR-0185
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0185 APX batch twelve: REX2 expansion for `lea` and the `shld`/`shrd`/`bt` families
 
-- **Status**: Accepted (2026-12-02 the user asked to "continue
-  development"; the scope follows items 1–2 under "Next steps" in
-  [`development-status.md`](../development-status.md) = D1–D5 of this ADR and TC-247)
+- **Status**: Accepted (2026-12-02 the user asked to "continue development"; the scope follows items 1–2 under "Next steps" in [`development-status.md`](../development-status.md) = D1–D5 of this ADR and TC-247)
 - **Date**: 2026-12-02
-- **Affected scope (after confirmation)**: `tools/insns.dat`, `src/lang_insn_tables.h`
-  (regenerated), `tests/`, `docs/`; the assembler and disassembler are **not** changed
-- **Related**: ADR-0184 D6 (gap list), ADR-0183 D5, ADR-0182 D2/D3
-  (the M0=1 0F map), ADR-0177 D2/D4 (`R2OK` and matching filter),
-  ADR-0002 (row order), ADR-0032 D2 (`[reg*s]` address compression)
+- **Affected scope (after confirmation)**: `tools/insns.dat`, `src/lang_insn_tables.h` (regenerated), `tests/`, `docs/`; the assembler and disassembler are **not** changed
+- **Related**: ADR-0184 D6 (gap list), ADR-0183 D5, ADR-0182 D2/D3 (the M0=1 0F map), ADR-0177 D2/D4 (`R2OK` and matching filter), ADR-0002 (row order), ADR-0032 D2 (`[reg*s]` address compression)
 
 ## 1. Background and problem
 
-ADR-0184 D6 left the EGPR forms of `lea`, `shld`/`shrd` and
-`bt`/`bts`/`btr`/`btc` open. Their operand shapes differ from the
-already opened `mov`/arith/unary/shift families, and the current behaviour is:
+ADR-0184 D6 left the EGPR forms of `lea`, `shld`/`shrd` and `bt`/`bts`/`btr`/`btc` open. Their operand shapes differ from the already opened `mov`/arith/unary/shift families, and the current behaviour is:
 
-- `{rex2} lea rax, [rbx]` reports `AS267` (`lea` has no `R2OK`
-  form with the same operand count); `lea rax, [r16]` reports `AS264`;
-- `{rex2} bt rax, rax` reports `AS267`; `bt qword [r16], rax` reports `AS264`;
-  `bt qword [rax], r16` reports `AS269` (the register EGPR misses an `R2OK` row);
-- `{rex2} shld rax, rbx, cl` reports `AS267`;
-  `shld qword [r16], rax, cl` reports `AS264`;
+- `{rex2} lea rax, [rbx]` reports `AS267` (`lea` has no `R2OK` form with the same operand count); `lea rax, [r16]` reports `AS264`;
+- `{rex2} bt rax, rax` reports `AS267`; `bt qword [r16], rax` reports `AS264`; `bt qword [rax], r16` reports `AS269` (the register EGPR misses an `R2OK` row);
+- `{rex2} shld rax, rbx, cl` reports `AS267`; `shld qword [r16], rax, cl` reports `AS264`;
 - the disassembler can only fall back to `db` for bytes such as `D5 18 8D 00` and `D5 98 A3 00`.
 
 NASM 3.02 accepts all of them, and the bytes are exactly "the same legacy form with the REX2 prefix replaced".
 
 ## 2. Upstream basis and measured bytes (NASM 3.02, `-f bin`, `bits 64`)
 
-Probe `temp/egpr_probe_bt*.asm` (not committed). Payload bit order:
-`M0=0x80 | R4=0x40 | X4=0x20 | B4=0x10 | W=0x08 | R3=0x04 | X3=0x02 | B3=0x01`.
+Probe `temp/egpr_probe_bt*.asm` (not committed). Payload bit order: `M0=0x80 | R4=0x40 | X4=0x20 | B4=0x10 | W=0x08 | R3=0x04 | X3=0x02 | B3=0x01`.
 
 | Source | Bytes | Note |
 | --- | --- | --- |
@@ -84,42 +73,19 @@ Probe `temp/egpr_probe_bt*.asm` (not committed). Payload bit order:
 | `shrd qword [r16], rax, 3` | `D5 98 AC 00 03` | memory destination B4 |
 | `shrd rax, r16, 3` | `D5 C8 AC C0 03` | source R4 |
 
-Conclusion: all four families are existing `kind 4` (GPR) forms in map0
-or map1, and the existing contracts of `/s`, `/r`, `/4`–`/7`, `cl` and
-imm8 hold unchanged; EGPR only places the number's bit4 into payload R4/B4/X4.
+Conclusion: all four families are existing `kind 4` (GPR) forms in map0 or map1, and the existing contracts of `/s`, `/r`, `/4`–`/7`, `cl` and imm8 hold unchanged; EGPR only places the number's bit4 into payload R4/B4/X4.
 
 ## 3. Decisions
 
-**D1 — mark 13 rows `R2OK`.**
-`lea gprW,memg` (1 row), `bt`/`bts`/`btr`/`btc` 2 rows each
-(`0F A3/AB/B3/BB` and `0F BA/4..7+ib`, 8 rows in total) and `shld`/`shrd` 2
-rows each (`0F A5/AD` and `0F A4/AC+ib`, 4 rows in total). The `R2OK` form
-count goes 188 → **201**, the total form count stays 3853 and mnemonics stay 1713.
+**D1 — mark 13 rows `R2OK`.** `lea gprW,memg` (1 row), `bt`/`bts`/`btr`/`btc` 2 rows each (`0F A3/AB/B3/BB` and `0F BA/4..7+ib`, 8 rows in total) and `shld`/`shrd` 2 rows each (`0F A5/AD` and `0F A4/AC+ib`, 4 rows in total). The `R2OK` form count goes 188 → **201**, the total form count stays 3853 and mnemonics stay 1713.
 
-**D2 — zero encoder changes.**
-All four families are legacy GPR forms with `kind == 4` and go through the generic
-REX2 branch of `emit_gpr_form()`: `mem_egpr_reg()` already recognises an EGPR memory
-base/index (ADR-0184 D2), the payload emits R3/B3/R4/B4 from `code & 8` /
-`code & 16`, and the `/s`, `/r`, `/4`–`/7`, `imm8` and `cl` emission paths already exist.
-The matching-phase filter "a memory EGPR admits only kind 4 with `r2ok`" (ADR-0184 D3)
-holds for this batch too, and a register EGPR is admitted by the `r2ok` filter of ADR-0177 D4.
+**D2 — zero encoder changes.** All four families are legacy GPR forms with `kind == 4` and go through the generic REX2 branch of `emit_gpr_form()`: `mem_egpr_reg()` already recognises an EGPR memory base/index (ADR-0184 D2), the payload emits R3/B3/R4/B4 from `code & 8` / `code & 16`, and the `/s`, `/r`, `/4`–`/7`, `imm8` and `cl` emission paths already exist. The matching-phase filter "a memory EGPR admits only kind 4 with `r2ok`" (ADR-0184 D3) holds for this batch too, and a register EGPR is admitted by the `r2ok` filter of ADR-0177 D4.
 
-**D3 — zero disassembler changes.**
-`parse_rex2()`/`decode_modrm()` already decode M0=0/1 and B4/X4 (ADR-0182, ADR-0184);
-candidate filtering only requires `f->r2ok`. The `/4`–`/7` of the `bt` family and the
-`cl`/imm branches of `shld`/`shrd` are existing paths of `render_kind4()`, and the
-shared `memg` width of `lea` is unchanged (`lea rax, qword [rbx]` could already be re-encoded).
+**D3 — zero disassembler changes.** `parse_rex2()`/`decode_modrm()` already decode M0=0/1 and B4/X4 (ADR-0182, ADR-0184); candidate filtering only requires `f->r2ok`. The `/4`–`/7` of the `bt` family and the `cl`/imm branches of `shld`/`shrd` are existing paths of `render_kind4()`, and the shared `memg` width of `lea` is unchanged (`lea rax, qword [rbx]` could already be re-encoded).
 
-**D4 — semantics unchanged.**
-REX2 only replaces the prefix: `66` still precedes `D5`, W follows operand width (EGPR has only
-64-bit names, so a register EGPR is always W=1), the low 3 bits stay in ModRM/SIB, and `[reg*s]`
-compression plus the forced disp8 when the base's low 3 bits = 5 are reused as-is (ADR-0032 D2). The
-existing contract that the `cl` and immediate operands of `shld`/`shrd` do not enter ModRM is unchanged.
+**D4 — semantics unchanged.** REX2 only replaces the prefix: `66` still precedes `D5`, W follows operand width (EGPR has only 64-bit names, so a register EGPR is always W=1), the low 3 bits stay in ModRM/SIB, and `[reg*s]` compression plus the forced disp8 when the base's low 3 bits = 5 are reused as-is (ADR-0032 D2). The existing contract that the `cl` and immediate operands of `shld`/`shrd` do not enter ModRM is unchanged.
 
-**D5 — left open.**
-The segment registers of `push`/`pop`; the APX EVEX/NF shapes of the `bt`
-family; 32-bit EGPR addresses under `0x67` (the data table has no `r16d`-style
-name); and combining `{rex2}` with `{vex}`/`{evex}`. Each gets a separate ADR/TC.
+**D5 — left open.** The segment registers of `push`/`pop`; the APX EVEX/NF shapes of the `bt` family; 32-bit EGPR addresses under `0x67` (the data table has no `r16d`-style name); and combining `{rex2}` with `{vex}`/`{evex}`. Each gets a separate ADR/TC.
 
 ## 4. Rejected alternatives and reasons
 
@@ -135,17 +101,14 @@ name); and combining `{rex2}` with `{vex}`/`{evex}`. Each gets a separate ADR/TC
 
 **Positive**
 
-- `lea`, `bt`/`bts`/`btr`/`btc` and `shld`/`shrd` all accept `{rex2}`
-  and EGPR (register and memory base/index); NASM source assembles directly;
+- `lea`, `bt`/`bts`/`btr`/`btc` and `shld`/`shrd` all accept `{rex2}` and EGPR (register and memory base/index); NASM source assembles directly;
 - zero changes to the encoder and disassembler, so the risk surface is limited to data rows and tests;
 - the disassembler decodes these `D5` bytes into re-encodable text.
 
 **Negative**
 
-- The `R2OK` row-level rule is coarse: forms without EGPR such as
-  `{rex2} lea rax, [rbx]` are opened as well (consistent with NASM, but a wider acceptance surface);
-- with wider disassembler coverage, `D5 0F A3/A4/A5/AC/AD/BA` and `D5 8D` bytes previously emitted as `db`
-  become instruction text, so existing Golden files or tests that registered those `db` outputs must be updated;
+- The `R2OK` row-level rule is coarse: forms without EGPR such as `{rex2} lea rax, [rbx]` are opened as well (consistent with NASM, but a wider acceptance surface);
+- with wider disassembler coverage, `D5 0F A3/A4/A5/AC/AD/BA` and `D5 8D` bytes previously emitted as `db` become instruction text, so existing Golden files or tests that registered those `db` outputs must be updated;
 - the `bt` family still has no APX EVEX/NF shapes, so coverage falls short of the full APX manual.
 
 ## 6. Review triggers
@@ -159,9 +122,6 @@ name); and combining `{rex2}` with `{vex}`/`{evex}`. Each gets a separate ADR/TC
 ## 7. Basis
 
 - Gaps: ADR-0184 D6, ADR-0183 D5, ADR-0177 D8.
-- Mechanism: the GPR specification flags and `R2OK`
-  in `tools/insns.dat`; `mem_egpr_reg()` /
-  `emit_gpr_form()` in `src/lang_asm.c`; `parse_rex2()` /
-  `decode_modrm()` / `render_kind4()` in `src/lang_disasm.c`.
+- Mechanism: the GPR specification flags and `R2OK` in `tools/insns.dat`; `mem_egpr_reg()` / `emit_gpr_form()` in `src/lang_asm.c`; `parse_rex2()` / `decode_modrm()` / `render_kind4()` in `src/lang_disasm.c`.
 - Address compression: ADR-0032 D2; the M0=1 0F map: ADR-0182 D2/D3.
 - Evidence: NASM 3.02 `-f bin` measurements (`temp/egpr_probe_bt*.asm`, not committed).

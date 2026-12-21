@@ -1,53 +1,27 @@
 ---
 title: "Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)"
 doc_id: DESIGN-LINK
-version: 0.24
+version: 0.25
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-21
 category: design
 source_of_truth: true
 ---
 
 # Tatum Linker Design (tatum-link: PE32+/PE32, ELF64/ELF32, Mach-O 64/32, OMF/MZ)
 
-> This document records the implementation contract of [ADR-0219](adr/0219-linker-introduction.md) phase 1
-> (TC-308), [ADR-0220](adr/0220-elf64-linking.md) phase 2
-> (TC-309), [ADR-0221](adr/0221-macho64-linking.md) phase 3
-> (TC-310) and [ADR-0222](adr/0222-32bit-linking.md) phase 4
-> (TC-311): how `tatum-link` links COFF object files produced by `tatum -f win64/win32`
-> into PE32+/PE32, ELF ET_REL produced by `tatum -f elf64/elf32` into Linux x86-64/x86 ET_EXEC,
-> Mach-O MH_OBJECT produced by `tatum -f macho64/macho32` into
-> macOS MH_EXECUTE, and 16-bit OMF produced by `tatum -f omf` into
-> DOS MZ EXE or `.COM` ([ADR-0223](adr/0223-omf-dos-linking.md),
-> TC-312). The 16-bit phase is appended to this file batch by batch, with no separate design document of the same name.
+> This document records the implementation contract of [ADR-0219](adr/0219-linker-introduction.md) phase 1 (TC-308), [ADR-0220](adr/0220-elf64-linking.md) phase 2 (TC-309), [ADR-0221](adr/0221-macho64-linking.md) phase 3 (TC-310) and [ADR-0222](adr/0222-32bit-linking.md) phase 4 (TC-311): how `tatum-link` links COFF object files produced by `tatum -f win64/win32` into PE32+/PE32, ELF ET_REL produced by `tatum -f elf64/elf32` into Linux x86-64/x86 ET_EXEC, Mach-O MH_OBJECT produced by `tatum -f macho64/macho32` into macOS MH_EXECUTE, and 16-bit OMF produced by `tatum -f omf` into DOS MZ EXE or `.COM` ([ADR-0223](adr/0223-omf-dos-linking.md), TC-312). The 16-bit phase is appended to this file batch by batch, with no separate design document of the same name.
 
 ## 1. Scope
 
-- Inputs: COFF AMD64 (`0x8664`) or I386 (`0x014C`), ELF64/ELF32
-  little-endian x86 ET_REL, Mach-O 64/32 little-endian x86 MH_OBJECT, or 16/32-bit OMF
-  (32-bit in §17); these formats must not be mixed within one link (`LK013`), nor may
-  16/32/64-bit objects be mixed (`LK023`).
-- Outputs: PE32+/PE32 console or GUI programs, fixed-base ELF64/ELF32
-  ET_EXEC, fixed-base Mach-O 64/32 MH_EXECUTE, or DOS MZ EXE /
-  `.COM` (from 16-bit OMF input), PE32 (from 32-bit OMF input).
-- PE dynamic linking: resolve undefined symbol names against the export table of the DLL
-  named by `-l <dll>`, generate ILT/IAT and `FF 25` jump stubs; forwarded exports
-  (`DLL.Function`) are resolved by the system loader — the linker only checks that the forward string exists.
-- ELF dynamic linking: `-l <name>` names a shared library; undefined function symbols resolve to
-  `.plt` stubs + `.got.plt` slots + `R_X86_64_JUMP_SLOT` in `.rela.plt`,
-  bound eagerly; only functions are imported (data and TLS symbols report `LK017`).
-- Mach-O dynamic linking: `-l system` (or `System`/`libSystem`) resolves to
-  `/usr/lib/libSystem.B.dylib`; undefined functions get `FF 25 disp32` stubs in
-  `__stubs` and slots in `__got`, back-patched at load time by eager-bind
-  opcodes in `LC_DYLD_INFO_ONLY`; only functions are imported (data and TLS report `LK017`).
-- Both Mach-O forms write `LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION`
-  and an ad-hoc code signature (`LC_CODE_SIGNATURE`).
-- Not doing: archive libraries, debug info, exception/unwind tables, incremental linking, ASLR,
-  ordinal imports, delay loading, Mach-O lazy binding/`chained fixups`/arm64,
-  16-bit far commons; 32-bit OMF does not do 4 GByte segments, `LOC=11` 48-bit pointers,
-  `LOC=1/2` or DOS-extender output (§17). Archive-library **production** is handled by the
-  separate tool `tatum-ar` (ADR-0226/0227, §18); the linker only reads.
+- Inputs: COFF AMD64 (`0x8664`) or I386 (`0x014C`), ELF64/ELF32 little-endian x86 ET_REL, Mach-O 64/32 little-endian x86 MH_OBJECT, or 16/32-bit OMF (32-bit in §17); these formats must not be mixed within one link (`LK013`), nor may 16/32/64-bit objects be mixed (`LK023`).
+- Outputs: PE32+/PE32 console or GUI programs, fixed-base ELF64/ELF32 ET_EXEC, fixed-base Mach-O 64/32 MH_EXECUTE, or DOS MZ EXE / `.COM` (from 16-bit OMF input), PE32 (from 32-bit OMF input).
+- PE dynamic linking: resolve undefined symbol names against the export table of the DLL named by `-l <dll>`, generate ILT/IAT and `FF 25` jump stubs; forwarded exports (`DLL.Function`) are resolved by the system loader — the linker only checks that the forward string exists.
+- ELF dynamic linking: `-l <name>` names a shared library; undefined function symbols resolve to `.plt` stubs + `.got.plt` slots + `R_X86_64_JUMP_SLOT` in `.rela.plt`, bound eagerly; only functions are imported (data and TLS symbols report `LK017`).
+- Mach-O dynamic linking: `-l system` (or `System`/`libSystem`) resolves to `/usr/lib/libSystem.B.dylib`; undefined functions get `FF 25 disp32` stubs in `__stubs` and slots in `__got`, back-patched at load time by eager-bind opcodes in `LC_DYLD_INFO_ONLY`; only functions are imported (data and TLS report `LK017`).
+- Both Mach-O forms write `LC_LOAD_DYLINKER`, `LC_MAIN`, `LC_BUILD_VERSION` and an ad-hoc code signature (`LC_CODE_SIGNATURE`).
+- Not doing: archive libraries, debug info, exception/unwind tables, incremental linking, ASLR, ordinal imports, delay loading, Mach-O lazy binding/`chained fixups`/arm64, 16-bit far commons; 32-bit OMF does not do 4 GByte segments, `LOC=11` 48-bit pointers, `LOC=1/2` or DOS-extender output (§17). Archive-library **production** is handled by the separate tool `tatum-ar` (ADR-0226/0227, §18); the linker only reads.
 
 ## 2. Modules and data flow
 

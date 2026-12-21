@@ -56,9 +56,7 @@ ADR-0020 §1.1 的 **S4**：`0x67` 地址尺寸前缀 + 32 位寻址（`[eax]`�
 这三条都不属于「缺 32 位地址」，但它们就在这段要改的代码里，不修就会被 32 位寻址的用例放大。
 
 1. **`[rax+rsp]` 静默丢变址**：Tatum 给 `48 8B 04 20`——SIB 的 index 字段 = 4，而 4 在 SIB 里表示「无变址」，还原出来是 `[rax]`。NASM 给 `48 8B 04 04`（base=rsp、index=rax）。**同样的错码在 `[eax+esp]` 上会一模一样**（32 位地址 SIB 同一张表）。
-2. **`[rax+r12*2]` 被误拒**：Tatum 报 `rsp/r12 cannot be an indexregister`。
-   判据写的是 `(code & 7) == 4`，把 r12 与 rsp 混成一个。实际上 r12 作变址完全合法（`REX.X` 给出第 4 位，
-   NASM 给 `4a 8B 04 60`），只有 `code == 4`（esp/rsp）才是「无变址」。
+2. **`[rax+r12*2]` 被误拒**：Tatum 报 `rsp/r12 cannot be an indexregister`。判据写的是 `(code & 7) == 4`，把 r12 与 rsp 混成一个。实际上 r12 作变址完全合法（`REX.X` 给出第 4 位，NASM 给 `4a 8B 04 60`），只有 `code == 4`（esp/rsp）才是「无变址」。
 3. **手写编码路径丢段前缀**：`bits 16` / `cpu 386` / `sgdt fs:[bx]` 给 `0F 01 07`，NASM 给 `64 0F 01 07`。原因是 `emit_seg_prefix` 只在 `enc_insn_db`（数据表路径）里被调用，手写路径（`enc_desc_mem`/`enc_desc_rm`/`enc_moffs` 等）从不看 `op->seg`。**`0x67` 如果照同样方式插，会重演这个缺陷。**
 
 ## 2. 决定

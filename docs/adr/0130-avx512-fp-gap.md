@@ -1,10 +1,10 @@
 ---
 title: AVX-512 floating-point gap-fill (vinsert/vextract lane family, vfixupimmps/pd, scalar vrcp14/vrsqrt14)
 adr_id: ADR-0130
-version: 1.2
+version: 1.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -72,9 +72,7 @@ Four conventions that must be pinned down:
 
 1. **Lane width determines the tuple**: a 128-bit lane source (`xmm/m128`) is **`T16`** (`[rax+16]`→`01`, `[rax+64]`→`04`); a 256-bit lane source (`ymm/m256`) is **`T32`** (`[rax+32]`→`01`, `[rax+64]`→`02`). Using the wrong tuple shifts the whole scale by one tier; the byte count stays the same but the `disp8` value differs.
 2. **The W bit is split by element width**: `ps`/`f32x*`/`i32x*` are **W0**, `pd`/`f64x*`/`i64x*` are **W1**. Omitting `W` silently encodes `vinsertf32x*` into the other W1 form; the length is the same and hard to tell by eye.
-3. **`i64x2` has both L1 and L2 tiers, the other new forms only L2**: `vinserti64x2` and `vextracti64x2` each have a ymm (`L1`) and zmm (`L2`) carrier; `f32x4/
-   f32x8/f64x4/i32x4/i32x8/i64x4` insert/extract are EVEX.512-only, with no
-   128/256-bit forms (NASM also only accepts zmm). Unlike the existing `f64x2` (L1/L2).
+3. **`i64x2` has both L1 and L2 tiers, the other new forms only L2**: `vinserti64x2` and `vextracti64x2` each have a ymm (`L1`) and zmm (`L2`) carrier; `f32x4/ f32x8/f64x4/i32x4/i32x8/i64x4` insert/extract are EVEX.512-only, with no 128/256-bit forms (NASM also only accepts zmm). Unlike the existing `f64x2` (L1/L2).
 4. **Only packed `vfixupimm` has broadcast**: the `TFV` full-vector row's `[rax+64]`→`01`; `m32bcst` is `T4` (`{1to16}`'s `[rax+64]`→`10`), `m64bcst` is `T8` (`{1to8}`'s `[rax+64]`→`08`). Insert/extract and the scalar `vrcp14`/`vrsqrt14` have no broadcast; the scalar `disp8` compresses by element byte (ss→`T4`, sd→`T8`, consistent with the existing `vaddss/sd`), **no `T1` needed**.
 
 Judged as an **omission rather than intentional deviation**: all 20 mnemonics are independent instructions defined by the SDM, and NASM and iced-x86 agree byte-for-byte.

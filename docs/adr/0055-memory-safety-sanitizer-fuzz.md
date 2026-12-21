@@ -2,10 +2,10 @@
 title: "Memory safety validation: ASan build configuration and a mutation-fuzz smoke entry"
 doc_id: ADR-0055
 adr_id: ADR-0055
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -40,8 +40,7 @@ The blocker is now gone: P9–P15 are all closed and the defect ledger has no op
 
 **D5 The fuzz criterion is "three must-nots", not "must error".** Each round asserts only: (a) exit code ∈ {0, 1, 2} (the `keywords.md` §11 contract, i.e. neither a crash nor an assertion); (b) stderr contains neither `AddressSanitizer` nor `runtime error`; (c) `--timeout` (default 10s) is not exceeded. It does not compare diagnostic text and does not require bytes to be emitted — the purpose of fuzz is to find crashes, not semantic errors, which belong to golden and comparison tests. On failure the variant and stderr are written to `temp/fuzz-failures/` and the run exits 1.
 
-**D6 One script, two uses: a short CTest run + a long manual run on the ASan tree.** The CTest case `fuzz_smoke` is registered on the regular tree (default 120 rounds, about a dozen seconds), guarding "the regular build also does not crash or loop forever"; the ASan tree does not run the whole ctest suite (16 unit-test executables are an order of magnitude slower under ASan and low-yield), but runs `python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe
---iterations 2000` directly. Both paths share the same criterion code.
+**D6 One script, two uses: a short CTest run + a long manual run on the ASan tree.** The CTest case `fuzz_smoke` is registered on the regular tree (default 120 rounds, about a dozen seconds), guarding "the regular build also does not crash or loop forever"; the ASan tree does not run the whole ctest suite (16 unit-test executables are an order of magnitude slower under ASan and low-yield), but runs `python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe --iterations 2000` directly. Both paths share the same criterion code.
 
 **D7 UBSan is explicitly not done; the gap stays logged.** MSVC does not provide UBSan; impossible is impossible. T-01 in `security-privacy.md` §2 changes from "none" to "partially filled", and the **uncovered items** are written out: no UBSan, no libFuzzer-style structured mutation, no coverage feedback, no stress baseline (T-02 remains open). "ASan + mutation fuzz" must not be written as "memory safety validated".
 
@@ -50,9 +49,7 @@ The blocker is now gone: P9–P15 are all closed and the defect ledger has no op
 Terms:
 
 1. **Each round first rolls for an exit**; disasm takes about 1/3 (`--disasm-share` is adjustable; the gate uses the default). A disasm round is much cheaper (one linear scan, no macro expansion, no layout pass), so at the same round count 1/3 is enough to cover its branches; the three assembling combos keep their original density.
-2. **Disassembly input is arbitrary bytes**; the focus is not "legality" but **prefix density** (`66/67/
-   F2/F3/REX/C4/C5/62`): out-of-bounds and truncation hide most easily in these bytes, and purely random bytes mostly
-   become `UNKNOWN` at the first byte. Lengths must include **0**, and periodically point at **a nonexistent path** to hit the early return of the `read_all` failure.
+2. **Disassembly input is arbitrary bytes**; the focus is not "legality" but **prefix density** (`66/67/ F2/F3/REX/C4/C5/62`): out-of-bounds and truncation hide most easily in these bytes, and purely random bytes mostly become `UNKNOWN` at the first byte. Lengths must include **0**, and periodically point at **a nonexistent path** to hit the early return of the `read_all` failure.
 3. **The two exits share the same criterion code** (`check_result`). No second CTest case is registered — two copies of the criterion will eventually drift, and the ASan long run will automatically include disassembly.
 4. **The determinism stance becomes "same seed + same script version"**: adding an exit changes the PRNG consumption order, so old seeds yield new sequences on the new script. This is a tightening note on D6's "same seed must give the same sequence", not an overturn.
 5. **When adding an exit, sync the wording in `tests/test-cases.cmake`, `testing.md` and `security-privacy.md` §2** — the meaning of "zero findings" must match "which exits were fed", otherwise it manufactures false evidence in a report (the evidence-criterion hierarchy of ADR-0054 applies here too: a coverage claim is criterion as well).

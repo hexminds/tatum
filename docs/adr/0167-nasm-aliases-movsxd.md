@@ -1,10 +1,10 @@
 ---
 title: P20 Batch 44: NASM aliases and the movsxd r32 gap
 adr_id: ADR-0167
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -12,22 +12,12 @@ source_of_truth: false
 
 - **Status**: Accepted (2026-12-01 user selected "alias and small-gap batch" via option card)
 - **Date**: 2026-12-01
-- **Scope**: `src/lang_asm.c` (alias resolution and `lang_is_mnemonic`),
-  `tools/insns.dat` (1 line), `src/lang_insn_tables.h` (regenerated),
-  `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`,
-  `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/syntax-v0.1.md`,
-  `docs/design-insn-tables.md`, `docs/plan/roadmap.md`,
-  `docs/development-status.md`, `docs/development-log.md`,
-  `docs/comparison/nasm-insn-coverage-audit-2026-11.md`, `.ai/nasm-bugs.md`,
-  `.ai/sessions/`
-- **Related**: ADR-0115 (coverage audit), ADR-0001 (data-driven), ADR-0002 (first-match by line order),
-  ADR-0031 D4 (movsxd alias), ADR-0074 D3 (width declarations in the NASM dialect),
-  ADR-0118 / ADR-0121 (source-level alias precedents)
+- **Scope**: `src/lang_asm.c` (alias resolution and `lang_is_mnemonic`), `tools/insns.dat` (1 line), `src/lang_insn_tables.h` (regenerated), `tests/unit/test_lang_asm.c`, `tests/unit/test_lang_disasm.c`, `tests/compare_nasm/nasm_syntax_matrix.py`, `docs/syntax-v0.1.md`, `docs/design-insn-tables.md`, `docs/plan/roadmap.md`, `docs/development-status.md`, `docs/development-log.md`, `docs/comparison/nasm-insn-coverage-audit-2026-11.md`, `.ai/nasm-bugs.md`, `.ai/sessions/`
+- **Related**: ADR-0115 (coverage audit), ADR-0001 (data-driven), ADR-0002 (first-match by line order), ADR-0031 D4 (movsxd alias), ADR-0074 D3 (width declarations in the NASM dialect), ADR-0118 / ADR-0121 (source-level alias precedents)
 
 ## 1. Background and problem
 
-Of the 39 remaining P20 audit candidates, 7 are NASM **source-level aliases or small gaps**; all report
-`AS121` in this repo (or `AS105` for `movsxd`):
+Of the 39 remaining P20 audit candidates, 7 are NASM **source-level aliases or small gaps**; all report `AS121` in this repo (or `AS105` for `movsxd`):
 
 | Candidate | Nature |
 | --- | --- |
@@ -64,17 +54,11 @@ NASM 3.02 `-f bin`, `bits 64` measurement; each decoded back by `iced-x86` 1.22:
 
 Reading:
 
-- - `movsxb`/`movsxw`/`movzxb`/`movzxw` fix only the **source** width; otherwise they are fully isomorphic to `movsx`/`movzx`: a memory source needs
-  no explicit width word (the alias carries the width), while a register source must be a same-width GPR.
+- - `movsxb`/`movsxw`/`movzxb`/`movzxw` fix only the **source** width; otherwise they are fully isomorphic to `movsx`/`movzx`: a memory source needs no explicit width word (the alias carries the width), while a register source must be a same-width GPR.
 - - `salx` and `vbcstnebf16ps` are pure renames, with operand count and types, CPU gating and bytes identical to the base instructions.
-- - `movsxd eax, ebx` is the SDM's explicit `MOVSXD r32, r/m32` (`63 /r`, no `REX.W`, 64-bit mode
-  only); this repo previously had only the `gpr64` form, so the 32-bit destination was rejected with `AS105`.
-- - Counter-examples (not a basis for this batch): `bswap ax` is encoded by NASM as
-  `86 C4` (`xchg al, ah`); `jmpe ax` as `66 0F 00 F0`, which iced-x86 decodes
-  as `(bad)`. Both are NASM bugs, recorded in `.ai/nasm-bugs.md`, and this repo keeps rejecting them.
-- - `movsx ax, bx` / `movzx ax, bx` (`66 0F BF/B7`), though accepted by NASM
-  and iced, have no `MOVSX/MOVZX r16, r/m16` form in the Intel SDM; this repo uses
-  the SDM as the design standard and does not register that form (see §4).
+- - `movsxd eax, ebx` is the SDM's explicit `MOVSXD r32, r/m32` (`63 /r`, no `REX.W`, 64-bit mode only); this repo previously had only the `gpr64` form, so the 32-bit destination was rejected with `AS105`.
+- - Counter-examples (not a basis for this batch): `bswap ax` is encoded by NASM as `86 C4` (`xchg al, ah`); `jmpe ax` as `66 0F 00 F0`, which iced-x86 decodes as `(bad)`. Both are NASM bugs, recorded in `.ai/nasm-bugs.md`, and this repo keeps rejecting them.
+- - `movsx ax, bx` / `movzx ax, bx` (`66 0F BF/B7`), though accepted by NASM and iced, have no `MOVSX/MOVZX r16, r/m16` form in the Intel SDM; this repo uses the SDM as the design standard and does not register that form (see §4).
 
 ## 3. Decision
 

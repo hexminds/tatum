@@ -12,18 +12,12 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-03 用户确认按本方案实施）
 - **日期**：2026-12-03
-- **影响范围**：`tools/insns.dat`、`tools/cpus.dat`、`tools/xref_access.dat`、
-  `tools/gen_insn_tables.py`、`src/lang_insn_tables.h`（重新生成）、
-  `src/lang_asm.c`、`src/lang_disasm.c`、`tests/`、`docs/`
-- **相关**：ADR-0001（数据驱动）、ADR-0002（首匹配）、ADR-0003（生成物）、
-  ADR-0074（NASM 语法）、INV-01/03/04、FR-20（三层边界）、
-  FR-33（VEX 时代缺口）、FR-56（FMA3 全族）、TC-278（FMA 置换别名）、
-  `docs/design-insn-tables.md` §2、`docs/syntax-v0.1.md` §9
+- **影响范围**：`tools/insns.dat`、`tools/cpus.dat`、`tools/xref_access.dat`、`tools/gen_insn_tables.py`、`src/lang_insn_tables.h`（重新生成）、`src/lang_asm.c`、`src/lang_disasm.c`、`tests/`、`docs/`
+- **相关**：ADR-0001（数据驱动）、ADR-0002（首匹配）、ADR-0003（生成物）、ADR-0074（NASM 语法）、INV-01/03/04、FR-20（三层边界）、FR-33（VEX 时代缺口）、FR-56（FMA3 全族）、TC-278（FMA 置换别名）、`docs/design-insn-tables.md` §2、`docs/syntax-v0.1.md` §9
 
 ## 1. 背景与问题
 
-TC-278 把 FMA 的 `123/312/321` 置换名按纯改名收口后，
-普查里仍有 20 个助记符是 `reject`：
+TC-278 把 FMA 的 `123/312/321` 置换名按纯改名收口后，普查里仍有 20 个助记符是 `reject`：
 
 ```
 vfmaddps  vfmaddpd  vfmaddss  vfmaddsd

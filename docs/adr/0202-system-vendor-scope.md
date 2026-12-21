@@ -1,10 +1,10 @@
 ---
 title: Support scope for system, virtualisation and vendor extensions
 adr_id: ADR-0202
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -12,18 +12,12 @@ source_of_truth: false
 
 - **Status**: Accepted (2026-12-03 the user chose "start per the in-card recommendations")
 - **Date**: 2026-12-03
-- **Impact**: `tools/insns.dat`, `tools/cpus.dat`,
-  `tools/xref_access.dat`, tests, `docs/charter.md` §3,
-  `docs/syntax-v0.1.md` §9
-- **Related**: ADR-0074 §4.2 (unsupported NASM-dialect items), ADR-0126
-  (address-size prefixes), ADR-0201 (the previous census closure)
+- **Impact**: `tools/insns.dat`, `tools/cpus.dat`, `tools/xref_access.dat`, tests, `docs/charter.md` §3, `docs/syntax-v0.1.md` §9
+- **Related**: ADR-0074 §4.2 (unsupported NASM-dialect items), ADR-0126 (address-size prefixes), ADR-0201 (the previous census closure)
 
 ## 1. Background
 
-In the 2026-12 census about 64 rows across the system/virtualisation/SGX/SEV, RTM, MPX, Cyrix, PadLock
-and AMD LWP families were still `reject`. TC-273 unified the silent zero-byte case into
-`AS121`, but did not answer "which of these should be supported deliberately and which deliberately not". This ADR
-gives a per-family verdict, so that no scattered patches or "pending" leftovers remain.
+In the 2026-12 census about 64 rows across the system/virtualisation/SGX/SEV, RTM, MPX, Cyrix, PadLock and AMD LWP families were still `reject`. TC-273 unified the silent zero-byte case into `AS121`, but did not answer "which of these should be supported deliberately and which deliberately not". This ADR gives a per-family verdict, so that no scattered patches or "pending" leftovers remain.
 
 ## 2. Decision
 
@@ -45,14 +39,9 @@ All reuse the existing `FIXED` specification; `invpcid` reuses the existing `SSE
 
 Approach:
 
-- The `0F 01` group adds no new encoding kind; `skinit`/`invlpga` use `FIXED.m64` to restrict
-  them to long mode.
-- The `F3 0F01C1` variant of `vmgexit` gets no separate row: two equal-length encodings of one mnemonic
-  would make the first-match semantics depend on write order; only NASM's first form is accepted, and the other spelling
-  reports `AS121`.
-- The two `invpcid` rows `r32`/`r64` are gated naturally by operand width; no new
-  `SSE` mode flag is added. `r32` still encodes in 64-bit mode (NASM marks it `NOLONG`;
-  this is a deliberate relaxation, see D3).
+- The `0F 01` group adds no new encoding kind; `skinit`/`invlpga` use `FIXED.m64` to restrict them to long mode.
+- The `F3 0F01C1` variant of `vmgexit` gets no separate row: two equal-length encodings of one mnemonic would make the first-match semantics depend on write order; only NASM's first form is accepted, and the other spelling reports `AS121`.
+- The two `invpcid` rows `r32`/`r64` are gated naturally by operand width; no new `SSE` mode flag is added. `r32` still encodes in 64-bit mode (NASM marks it `NOLONG`; this is a deliberate relaxation, see D3).
 - Capability keys follow CPUID bits independently: `svm` does not reuse `vmx`; `sev`'s parent is `svm`.
 
 ### D2 Non-goals
@@ -73,19 +62,14 @@ Keep `AS121`, write no data rows; record in charter §3:
 
 ### D3 Compatibility and known relaxations
 
-- `invpcid eax,[rbx]` in 64-bit mode is accepted by tatum and rejected by NASM (`NOLONG`).
-  The SDM selects the register form by REX.W, so accepting `r32` is unambiguous; it is recorded as
-  a deliberate relaxation, and no `SSE` mode flag is added for it.
-- The nine new capability keys are appended only at the end of `[isa]` and leave the existing key order untouched; they are attached to no
-  model preset and are enabled explicitly by `cpu <key>`.
+- `invpcid eax,[rbx]` in 64-bit mode is accepted by tatum and rejected by NASM (`NOLONG`). The SDM selects the register form by REX.W, so accepting `r32` is unambiguous; it is recorded as a deliberate relaxation, and no `SSE` mode flag is added for it.
+- The nine new capability keys are appended only at the end of `[isa]` and leave the existing key order untouched; they are attached to no model preset and are enabled explicitly by `cpu <key>`.
 - `--show-config` holds no ISA keys, so the golden is expected to be unchanged.
 
 ### D4 Verification
 
-- The supported families are byte-identical to NASM under `bits 64` (`tc277-*` in
-  `nasm_syntax_matrix.py`).
-- The non-goal families are pinned by `gap:` labels on their representative spellings: MPX, RTM, Cyrix, PadLock,
-  LOADALL, LWP, the new Intel extensions.
+- The supported families are byte-identical to NASM under `bits 64` (`tc277-*` in `nasm_syntax_matrix.py`).
+- The non-goal families are pinned by `gap:` labels on their representative spellings: MPX, RTM, Cyrix, PadLock, LOADALL, LWP, the new Intel extensions.
 - `unit_tests.py` byte goldens and gating negatives; full Debug/Release CTest.
 
 ## 3. Alternatives
@@ -100,18 +84,12 @@ Keep `AS121`, write no data rows; record in charter §3:
 
 ## 4. Consequences
 
-**Positive**: 21 system/virtualisation mnemonics become usable; the non-goal families have explicit diagnostics and documentation;
-the mapping between capability keys and CPUID bits stays clear.
+**Positive**: 21 system/virtualisation mnemonics become usable; the non-goal families have explicit diagnostics and documentation; the mapping between capability keys and CPUID bits stays clear.
 
-**Negative**: `vmgexit` supports one encoding variant only; `invpcid r32` is a
-relaxation in 64-bit mode; supporting a non-goal family later needs a new card and a `gap:` label change.
+**Negative**: `vmgexit` supports one encoding variant only; `invpcid r32` is a relaxation in 64-bit mode; supporting a non-goal family later needs a new card and a `gap:` label change.
 
-**Review triggers**: (1) a real compilation need appears for FRED/UINTR or another new system;
-(2) ~~Key Locker wide forms need a width-type word~~ (erratum by ADR-0207: already implemented by TC-216 /
-ADR-0158); (3) `vmgexit` needs a second encoding.
+**Review triggers**: (1) a real compilation need appears for FRED/UINTR or another new system; (2) ~~Key Locker wide forms need a width-type word~~ (erratum by ADR-0207: already implemented by TC-216 / ADR-0158); (3) `vmgexit` needs a second encoding.
 
 ## 5. Acceptance
 
-The supported families are byte-identical to NASM; every non-goal family reports `AS121` and has a `gap:` case;
-the nine capability keys can be enabled and disabled on a `cpu` line; full Debug/Release CTest and documentation gates
-pass.
+The supported families are byte-identical to NASM; every non-goal family reports `AS121` and has a `gap:` case; the nine capability keys can be enabled and disabled on a `cpu` line; full Debug/Release CTest and documentation gates pass.

@@ -1,33 +1,23 @@
 ---
 title: "APX batch seventeen: conflict diagnostics for `{rex2}` against `{vex}`/`{evex}`/`{nf}` (closing a gap)"
 adr_id: ADR-0190
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0190 APX batch seventeen: conflict diagnostics for `{rex2}` against `{vex}`/`{evex}`/`{nf}` (closing a gap)
 
-- **Status**: Accepted (2026-12-02 the user asked to "go ahead"; scope =
-  D1–D4 of this ADR and TC-253; supersedes the "combining `{rex2}` with
-  `{vex}`/`{evex}`" gaps in ADR-0183 D5, ADR-0185 D5, ADR-0187 D4 and ADR-0188 D4)
+- **Status**: Accepted (2026-12-02 the user asked to "go ahead"; scope = D1–D4 of this ADR and TC-253; supersedes the "combining `{rex2}` with `{vex}`/`{evex}`" gaps in ADR-0183 D5, ADR-0185 D5, ADR-0187 D4 and ADR-0188 D4)
 - **Date**: 2026-12-02
-- **Impact (after confirmation)**: `src/lang_asm.c`, `src/diag_codes.def`
-  (`docs/diagnostics.md` regenerated), `tests/`, `docs/`; **unchanged**:
-  `tools/insns.dat`, `tools/regs.dat` and any generated table
-- **Related**: ADR-0177 D3 (`{rex2}` is mutually exclusive with
-  `{evex}`/`{nf}`), ADR-0143 (`{vex}`), ADR-0174 (`{evex}`/`{nf}`),
-  ADR-0183 D5, ADR-0185 D5, ADR-0187 D4, ADR-0188 D4, ADR-0115
-  (why acceptance-surface differences are recorded one by one)
+- **Impact (after confirmation)**: `src/lang_asm.c`, `src/diag_codes.def` (`docs/diagnostics.md` regenerated), `tests/`, `docs/`; **unchanged**: `tools/insns.dat`, `tools/regs.dat` and any generated table
+- **Related**: ADR-0177 D3 (`{rex2}` is mutually exclusive with `{evex}`/`{nf}`), ADR-0143 (`{vex}`), ADR-0174 (`{evex}`/`{nf}`), ADR-0183 D5, ADR-0185 D5, ADR-0187 D4, ADR-0188 D4, ADR-0115 (why acceptance-surface differences are recorded one by one)
 
 ## 1. Background and problem
 
-`{rex2}` and `{vex}`/`{evex}`/`{nf}` are all statement-level encoding-selection decorators and are semantically
-mutually exclusive: REX2 is the APX legacy-form prefix, VEX/EVEX is the other encoding prefix, and one instruction
-cannot take both paths. But the current implementation splits the conflict check across two places with an
-inconsistent order, so the same class of mistake lands on a different diagnostic depending on how it is spelled:
+`{rex2}` and `{vex}`/`{evex}`/`{nf}` are all statement-level encoding-selection decorators and are semantically mutually exclusive: REX2 is the APX legacy-form prefix, VEX/EVEX is the other encoding prefix, and one instruction cannot take both paths. But the current implementation splits the conflict check across two places with an inconsistent order, so the same class of mistake lands on a different diagnostic depending on how it is spelled:
 
 | Source (`bits 64`, `--syntax nasm`) | Before | Expected |
 | --- | --- | --- |
@@ -38,32 +28,22 @@ inconsistent order, so the same class of mistake lands on a different diagnostic
 | `{evex} {rex2} add rax, rbx` | `AS268` (text names only `{evex}`/`{nf}`) | `AS268` conflict |
 | `{rex2} {nf} add rax, rbx` | `AS268` | `AS268` conflict |
 
-`AS259` and `AS267` describe "this mnemonic has no such encoding form", which is unrelated
-to what the user actually got wrong (two prefixes that exclude each other); the missing
-`{vex}` also leaves the `AS268` text covering only half of the decorators. The gap lists in
-ADR-0183/0185/0187/0188 recorded this combination as "open another ADR/TC", and it was never closed.
+`AS259` and `AS267` describe "this mnemonic has no such encoding form", which is unrelated to what the user actually got wrong (two prefixes that exclude each other); the missing `{vex}` also leaves the `AS268` text covering only half of the decorators. The gap lists in ADR-0183/0185/0187/0188 recorded this combination as "open another ADR/TC", and it was never closed.
 
 ## 2. Evidence
 
-**NASM 3.02 (`-f bin`, `bits 64`)** reports `instruction has conflicting
-prefixes` for all six spellings above (there is a second error about the
-missing form, but the first one already classifies it as a conflict).
+**NASM 3.02 (`-f bin`, `bits 64`)** reports `instruction has conflicting prefixes` for all six spellings above (there is a second error about the missing form, but the first one already classifies it as a conflict).
 
-**This repo measured before the change** (`tatum --syntax nasm`, `bits 64`) is the
-table in §1: three `AS259`, one `AS267`, two `AS268` (whose text lacks `{vex}`).
+**This repo measured before the change** (`tatum --syntax nasm`, `bits 64`) is the table in §1: three `AS259`, one `AS267`, two `AS268` (whose text lacks `{vex}`).
 
 Two points follow from this:
 
-1. A conflict is a relation **between decorators** and does not depend on whether the mnemonic
-  has a given form — so the judgement must precede the form check for "has a VEX/REX2 form";
-2. `{vex}` can be written at the head of a statement but can also appear outside that head
-  channel (for example the `{rex2}` in `vaddps {rex2}` follows the mnemonic and is recorded
-  during operand parsing), so both flags are reliable only after operand parsing has finished.
+1. A conflict is a relation **between decorators** and does not depend on whether the mnemonic has a given form — so the judgement must precede the form check for "has a VEX/REX2 form";
+2. `{vex}` can be written at the head of a statement but can also appear outside that head channel (for example the `{rex2}` in `vaddps {rex2}` follows the mnemonic and is recorded during operand parsing), so both flags are reliable only after operand parsing has finished.
 
 ## 3. Decision
 
-**D1 — Move the conflict check after operand parsing and before instruction
-dispatch.** `encode_insn()` judges uniformly after `parse_operands()` returns:
+**D1 — Move the conflict check after operand parsing and before instruction dispatch.** `encode_insn()` judges uniformly after `parse_operands()` returns:
 
 ```
 if (enc_rex2 && (force_vex || enc_evex)) -> AS268, reject

@@ -1,29 +1,24 @@
 ---
 title: Document Versioning and the Commit Lock
 doc_id: PROC-DOCVER
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
 # Document Versioning and the Commit Lock
 
-> The authoritative conventions are in [`docs/index.md`](../index.md) §4 (frontmatter) and
-> [`../index.md`](../index.md) §1, §4. This file explains the **semantics** of the version, the bump
-> rules, and the "commit lock" enforced by `tests/doc_version.py`.
+> The authoritative conventions are in [`docs/index.md`](../index.md) §4 (frontmatter) and [`../index.md`](../index.md) §1, §4. This file explains the **semantics** of the version, the bump rules, and the "commit lock" enforced by `tests/doc_version.py`.
 
 ## 1. Version Semantics
 
-The frontmatter `version` is **the document's own content version** — not a software version, and not
-a substitute for a commit hash.
+The frontmatter `version` is **the document's own content version** — not a software version, and not a substitute for a commit hash.
 
 - Format `x.y`, two integers, starting at `0.1`.
 - Each **substantive change** increments `y` (`0.1` → `0.2`) and leaves `x` alone.
-- There is no `1.0` threshold: these documents evolve with the implementation, so `1.0` would only be a
-  one-off ceremony. When a document needs to say "this is frozen", use `status: Deprecated` and point
-  at its replacement.
+- There is no `1.0` threshold: these documents evolve with the implementation, so `1.0` would only be a one-off ceremony. When a document needs to say "this is frozen", use `status: Deprecated` and point at its replacement.
 
 ## 2. What Counts as a Substantive Change
 
@@ -40,14 +35,9 @@ a substitute for a commit hash.
 
 ## 3. Why There Is No Major/Minor Distinction
 
-This project does not distinguish "substantive/non-substantive", for one reason: **judging "is it
-substantive" is itself a source of disagreement**, and a gate must be machine-decidable. If
-"non-substantive changes need no bump" were allowed, any body change could call itself non-substantive,
-the version number would immediately lose its meaning as "the content changed", and the commit lock
-would be decoration.
+This project does not distinguish "substantive/non-substantive", for one reason: **judging "is it substantive" is itself a source of disagreement**, and a gate must be machine-decidable. If "non-substantive changes need no bump" were allowed, any body change could call itself non-substantive, the version number would immediately lose its meaning as "the content changed", and the commit lock would be decoration.
 
-The cost is that version numbers climb faster than the content. That is acceptable: readers only need
-to know "this document differs from the last one I saw"; the specifics are `git log -p`'s job.
+The cost is that version numbers climb faster than the content. That is acceptable: readers only need to know "this document differs from the last one I saw"; the specifics are `git log -p`'s job.
 
 ## 4. Exemptions
 
@@ -58,8 +48,7 @@ to know "this document differs from the last one I saw"; the specifics are `git 
 | [`docs/adr/0000-template.md`](../adr/0000-template.md) | Template whose `adr_id` is a placeholder |
 | `docs/superpowers/**` | Historical records of standalone plans, append-only, outside the controlled document set |
 
-If a generated artifact's content changes because cases were added or removed, its `version` comes from
-a generator constant; change the generator rather than the document ([`../index.md`](../index.md) §1.4).
+If a generated artifact's content changes because cases were added or removed, its `version` comes from a generator constant; change the generator rather than the document ([`../index.md`](../index.md) §1.4).
 
 ## 5. The Commit Lock (`tests/doc_version.py`)
 

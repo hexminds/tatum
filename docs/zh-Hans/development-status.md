@@ -11,53 +11,13 @@ source_of_truth: true
 
 # 当前开发状态
 
-> **快照日期：2026-12-17**。本文件是**当前状态快照**，
-> 只保留仍然有效的事实；每完成一个批次后整体重写。
-> 完整历史见 [`development-log.md`](./development-log.md)（append-only，
-> **禁止整读**，用 `grep -n '^## '` 定位）；
-> 文档定位见 [`context-map.md`](./context-map.md)；
-> 文档地图仅由 [`index.md`](./index.md) 维护。
+> **快照日期：2026-12-17**。本文件是**当前状态快照**，只保留仍然有效的事实；每完成一个批次后整体重写。完整历史见 [`development-log.md`](./development-log.md)（append-only，**禁止整读**，用 `grep -n '^## '` 定位）；文档定位见 [`context-map.md`](./context-map.md)；文档地图仅由 [`index.md`](./index.md) 维护。
 >
-> **会话启动阅读（P0）**：**先跑** `python tools/check_context_budget.py --boot`（估算加载
-> token；>20,000 时退出码 1，超限先把数字报给用户）
-> → 本文件全文 → `.ai/sessions/` 最新一份（先看
-> [`INDEX.md`](../.ai/sessions/INDEX.md)）
-> → 用 `context-map.md` 定位任务相关章节 → 只读 1–3 段。
-> 禁止整读 `development-log.md`、`adr/README.md`、`test-cases.md`、
-> `tools/insns.dat`、`src/lang_*tables.h` 与任何生成物（`adr/README.md` 只读 §3 主表定位，
-> 摘要进 `adr/digests/` 分卷）；单次 `Read` 不超过 150 行。
+> **会话启动阅读（P0）**：**先跑** `python tools/check_context_budget.py --boot`（估算加载token；>20,000 时退出码 1，超限先把数字报给用户）→ 本文件全文 → `.ai/sessions/` 最新一份（先看[`INDEX.md`](../.ai/sessions/INDEX.md)）→ 用 `context-map.md` 定位任务相关章节 → 只读 1–3 段。禁止整读 `development-log.md`、`adr/README.md`、`test-cases.md`、`tools/insns.dat`、`src/lang_*tables.h` 与任何生成物（`adr/README.md` 只读 §3 主表定位，摘要进 `adr/digests/` 分卷）；单次 `Read` 不超过 150 行。
 
 ## 当前阶段：P26-M1 已完成（`TC-382`）——裸机 ELF 内核链接（P25 已完成；P24 Windows 已完成，M7 暂缓）
 
-- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 /
-  elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、
-  P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、
-  P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、
-  链接器 `tatum-link` 首批 PE32+（TC-308 / ADR-0219）、
-  ELF64 静态/glibc 动态（TC-309 / ADR-0220）与 Mach-O 64 静态/libSystem
-  动态（TC-310 / ADR-0221）、32 位三格式 PE32/ELF32/Mach-O 32（TC-311 / ADR-0222）、
-  16 位 DOS OMF → MZ EXE/`.COM`（TC-312 / ADR-0223）
-  与 Microsoft Library 按需拉取（TC-318）、32 位 OMF writer（TC-319 / ADR-0224）、
-  P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、
-  NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、
-  标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh`
-  的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、
-  反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest`
-  的 map4 SCC 编码（TC-259）、`lang_asm.c` 等模块的按职责拆分与内存原语收口（TC-260～TC-272，
-  拆分清单见下表）、AMD FMA4 无数字名（TC-280）、宽数据伪指令与保留伪指令（TC-279）、
-  `dt/do` 的 80/128 位浮点初值（TC-281）、AVX-512 通用族（TC-275）、
-  FP16/AMX/`jmpabs`（TC-276）、系统/虚拟化范围决策（TC-277）、普查残余 VEX
-  blend/3DNow/x87/AVX512BMM（TC-282）、形式级审计与承接补齐（TC-283…TC-288）、
-  OMF 归档工具 `tatum-ar`（TC-321 / ADR-0226）与增量操作（TC-322 / ADR-0227）、
-  宪章能力表现状校准（TC-323 / ADR-0228）、OMF 远指针 `LOC=11`/`LOC=3`（TC-324 / ADR-0229）、
-  32 位段基址 `LOC=13`（TC-325 / ADR-0230）、MASM 完整化 B1/B2（TC-326/TC-327 / ADR-0231）
-  与 B3（TC-328）、B4 的嵌套 `DUP`（TC-329）、宽数据伪指令/浮点字面量（TC-330）、结构/类型（TC-331）、B5 过程模型（TC-364）、B6 段模型/目标文件输出（TC-365 / ADR-0236）、第四阶段 HLL/OPTION/SEH（TC-366 / ADR-0237）、
-  MASM CLI 与类型名数据伪指令（TC-367）、COFF64 `REL32_1..5` 与 `lea` RIP 相对寻址（TC-368），
-  以及 P23 `matum` 全链路自举护航（M1–M4：TC-369、TC-371、TC-372、TC-373）、
-  P25-M2 MASM x64 系统/内核审计（点名的指令与伪指令均已覆盖）及其发现的 `(type PTR [reg]).field` 缺口（TC-379 / ADR-0239），
-  P25-M3 链接器压测覆盖（TC-380：多函数 SEH `.pdata`、COFF 长符号名、静态库+导入库双库），
-  以及 P25-M1 下游回归与文档站同步（TC-381：`matum` 326/326、L1 固定点、无 SDK 链接、站点已部署）、
-  P26-M1 裸机/高半核 ELF 内核链接（TC-382 / ADR-0240：地址宽度溢出护栏与 `--lma-base` VMA/LMA 分离）。
+- **已完成**：P8 指令表基础设施、P9/P10 目标文件（elf64 / win64 / macho64 / elf32 / win32 / macho32）、P12 反汇编器（传统 / VEX / EVEX 三批）、P13 语言对齐决策批、P15 交互式前端 `tatum-dbg`、P18 执行与调试命令、P19 指令覆盖审计、P20 指令覆盖（含 AMX、Key Locker、SHA512/SM3/SM4、RAO-INT、未来 ISA）、链接器 `tatum-link` 首批 PE32+（TC-308 / ADR-0219）、ELF64 静态/glibc 动态（TC-309 / ADR-0220）与 Mach-O 64 静态/libSystem动态（TC-310 / ADR-0221）、32 位三格式 PE32/ELF32/Mach-O 32（TC-311 / ADR-0222）、16 位 DOS OMF → MZ EXE/`.COM`（TC-312 / ADR-0223）与 Microsoft Library 按需拉取（TC-318）、32 位 OMF writer（TC-319 / ADR-0224）、P21 APX 前十七批（TC-230…TC-237、TC-239…TC-251、TC-253）、NASM 方言 `vcmpeq_oq*` 的 k 目标形式（TC-254）、标量 `vgetexpss/sd` 的三操作数 NDS（TC-255）、标量 `vreduce*`/`vrndscale*` 的三操作数 NDS 与标量 `vgetmant*`/`vgetexpsh`的 `NOOPT`（TC-256）、VPCLMULQDQ 的 EVEX 128/256 位（TC-257）、反汇编对 EVEX 128/256 强制形式输出 `{evex}`（TC-258）、APX 条件族 `ccmp`/`ctest`的 map4 SCC 编码（TC-259）、`lang_asm.c` 等模块的按职责拆分与内存原语收口（TC-260～TC-272，拆分清单见下表）、AMD FMA4 无数字名（TC-280）、宽数据伪指令与保留伪指令（TC-279）、`dt/do` 的 80/128 位浮点初值（TC-281）、AVX-512 通用族（TC-275）、FP16/AMX/`jmpabs`（TC-276）、系统/虚拟化范围决策（TC-277）、普查残余 VEX blend/3DNow/x87/AVX512BMM（TC-282）、形式级审计与承接补齐（TC-283…TC-288）、OMF 归档工具 `tatum-ar`（TC-321 / ADR-0226）与增量操作（TC-322 / ADR-0227）、宪章能力表现状校准（TC-323 / ADR-0228）、OMF 远指针 `LOC=11`/`LOC=3`（TC-324 / ADR-0229）、32 位段基址 `LOC=13`（TC-325 / ADR-0230）、MASM 完整化 B1/B2（TC-326/TC-327 / ADR-0231）与 B3（TC-328）、B4 的嵌套 `DUP`（TC-329）、宽数据伪指令/浮点字面量（TC-330）、结构/类型（TC-331）、B5 过程模型（TC-364）、B6 段模型/目标文件输出（TC-365 / ADR-0236）、第四阶段 HLL/OPTION/SEH（TC-366 / ADR-0237）、MASM CLI 与类型名数据伪指令（TC-367）、COFF64 `REL32_1..5` 与 `lea` RIP 相对寻址（TC-368），以及 P23 `matum` 全链路自举护航（M1–M4：TC-369、TC-371、TC-372、TC-373）、P25-M2 MASM x64 系统/内核审计（点名的指令与伪指令均已覆盖）及其发现的 `(type PTR [reg]).field` 缺口（TC-379 / ADR-0239），P25-M3 链接器压测覆盖（TC-380：多函数 SEH `.pdata`、COFF 长符号名、静态库+导入库双库），以及 P25-M1 下游回归与文档站同步（TC-381：`matum` 326/326、L1 固定点、无 SDK 链接、站点已部署）、P26-M1 裸机/高半核 ELF 内核链接（TC-382 / ADR-0240：地址宽度溢出护栏与 `--lma-base` VMA/LMA 分离）。
 - **未开工**：P26-M2（轻量链接脚本/自定义节序，触发条件见 ADR-0240 §5）；`bt` 族的 EVEX/NF 形状经确认不存在（ADR-0189）。
 
 | 日期 | 卡片 | 内容 |
@@ -88,71 +48,22 @@ source_of_truth: true
 
 ## 现状要点（计划依据）
 
-- **指令数据**：`tools/insns.dat` 4949 行 / 4243 形式 / 1873 助记符；
-  `cpus.dat` 的 `[isa]` 115 个键，能力掩码 128 位（两字，
-  上限 128 键，只能在末尾追加）。
-  仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。
-  **统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，
-  两处登记会让手写实现被遮蔽（ADR-0026 §6）。
-- **仍由手写编码器处理**：`in`/`out`、
-  描述符指令（sgdt/sidt/lgdt/lidt/invlpg、
-  sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、
-  字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。
-  E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
-- **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，
-  8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，
-  重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。
-  两条**等价编码**刻意不做（`xchg` 寄存器定向、
-  `rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.7。
-- **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、
-  掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。
-  反汇编器与传统映射、VEX、EVEX 已收口，
-  残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
-- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）
-  与 preproc（NASM 与 MASM 方言）双前端；
-  诊断 **568 个码、1506/1506 调用点 100% 带码**，是硬门禁。
-- **产物**：`tatum`（批处理）、`tatum-dbg`（交互式前端：
-  `A/D/O/B/W/Q/?`、`R/T/G/E/P/F/C/M/U`）、`tatum-link`（链接）
-  与 `tatum-ar`（归档，`r` 创建/合并、`d` 删除、`t`/`x`）。
+- **指令数据**：`tools/insns.dat` 4949 行 / 4243 形式 / 1873 助记符；`cpus.dat` 的 `[isa]` 115 个键，能力掩码 128 位（两字，上限 128 键，只能在末尾追加）。仍无数据行 `feat` 的只有 `x87` 与 `avx512vl`。**统计缺口必须同时查数据表与手写分派表**：`insn_db_lookup()` 的表查发生在手写分派之前，两处登记会让手写实现被遮蔽（ADR-0026 §6）。
+- **仍由手写编码器处理**：`in`/`out`、描述符指令（sgdt/sidt/lgdt/lidt/invlpg、sldt/str/lldt/ltr/verr/verw、smsw/lmsw）、字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q）、80286 族剩余 13 条。E 批评估结论：三类都暂不迁移（`design-insn-tables.md` §5）。
+- **模式与门控**：`bits 16`/`bits 32`/`bits 64` 均已可用，8086 / 286 / 386 能力门控按助记符级收口；16/32 位边角无实质缺口，重定位在当前输出格式下不存在。移位计数 1 用 `D0`/`D1` 不是缺口。两条**等价编码**刻意不做（`xchg` 寄存器定向、`rep` 与 `0x66` 位次），见 `syntax-v0.1.md` §9.7。
+- **编码覆盖**：AVX-512 F/BW/DQ/CD/ER/PF 与 VL 门控、掩码/广播/舍入装饰符权限均已按 SDM 校验；VEX/EVEX/REX2/XOP 等 13 类编码规格。反汇编器与传统映射、VEX、EVEX 已收口，残余 **4** 条文本表达力边界全是 rip-rel（`design-disassembler.md` §8）。
+- **语言前端**：`lang` 前端（词法 / 语法 / 执行 / 汇编 / 反汇编）与 preproc（NASM 与 MASM 方言）双前端；诊断 **568 个码、1506/1506 调用点 100% 带码**，是硬门禁。
+- **产物**：`tatum`（批处理）、`tatum-dbg`（交互式前端：`A/D/O/B/W/Q/?`、`R/T/G/E/P/F/C/M/U`）、`tatum-link`（链接）与 `tatum-ar`（归档，`r` 创建/合并、`d` 删除、`t`/`x`）。
 
 ## 下一步（建议顺序）
 
-1. **形式级审计已正式收口（Accepted，2026-12-03）**：TC-283 起的形式级审计经 TC-284…
-   TC-288、TC-290、TC-291 分批补齐后，337 条候选中的真实缺口全部清零；
-   终测 same **10784** / reject **86** / diff 20 / nasm_fail 156。
-   剩余 86 条**全部**为 NASM 宽松别名（含 AMX 32 位 21 条 / BUG-054、
-   `pop cs`、r64/r8/r16 源宽度放宽），已逐族三方取证，
-   结论冻结在 `docs/comparison/insn-form-gap-audit-2026-12.md`
-   §1/§11（status: Accepted）与 ADR-0123/0204/0206。**无待办项，
-   不要再对这 86 条重复复审或补码**；AMX 32 位若要补码须先立 ADR 改判 §4.2。
-2. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、
-   `push`/`pop`（含 fs/gs 段寄存器）、`test`/`imul`/`mul`/`div`/`idiv`、
-   `mov cr/dr`、一元/移位八族、`push imm`，以及 `lea` 与 `shld`/`shrd`/`bt` 族的行已标 `R2OK`；
-   EGPR 内存基址/变址已放开（ADR-0184、ADR-0185、ADR-0186），
-   32 位 EGPR 地址已放开（ADR-0187），8/16 位 EGPR 名字已放开（ADR-0188），
-   `{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突已统一为 `AS268`（ADR-0190）。REX2 接受面已收口。
-2. **`bt` 族没有 EVEX/NF 形状**：APX 规范 Rev 7.0 §3.1.5 的提升清单不含该族；
-   ADR-0189 已关闭留白，`bt` 族仅 REX2（ADR-0185）。
-3. **P20 剩余候选 10 条已定性**：TC-252 逐条判为有意偏离或超范围，
-   登记在 ADR-0074 §4.2 并由矩阵 `tc252-*` 的 `gap:` 标签锁定；
-   今后若要补码须另开 ADR/TC 并定逐字节判据。
-4. **维护性**：指令集侧无已知等长缺口；反汇编残余 4 条表达力边界（全为 rip-rel）
-   不再作为待做项。`lang_asm.c`、`preproc.c`、
-   `lang_obj.c`、`lang_disasm.c`、
-   `lang_exec.c` 与 `cli.c` 已按职责拆分（TC-260～TC-265），
-   `config`/`theme` 的重复扫描器已合并（TC-266）；分配器、
-   UTF-8 编码器与两处大文件的本轮拆出已收口（TC-267～TC-270）。
-5. **16 位 DOS 链接（ADR-0219 D5 第 5 阶段）**：
-   `-f omf` 与 MZ EXE/`.COM` 链接批次 1–8 已收口（ADR-0223 D7–D14：
-   段基址与 MZ 重定位、`group`/`GRPDEF`、组重排、`COMDEF`、唯一组公共并入、`LIDATA`、
-   Microsoft Library 按需拉取）；32 位 OMF writer（ADR-0224）
-   与链接器读入 → PE32（ADR-0225）均已落地；归档由独立工具 `tatum-ar` 产出（ADR-0226）。
-6. **源码格式已进门禁**：`.clang-format` 与 `.clang-tidy` 已入库，
-   `tools/format.py` 是唯一入口（`--check`、`--check --staged`、`--tidy`），
-   提交钩子只查暂存的 C/H 文件，`ci.yml` 用钉版 clang-format 23.1.4 跑全量。
-   五个文件按设计排除：四个生成头（`diag_codes_table.h`、`lang_cpu_tables.h`、
-   `lang_insn_tables.h`、`lang_asm_reserved.h`）
-   与逐字内嵌 NASM `macros/*.mac` 的 `nasm_use_pkgs.h`。规则见 `c-coding-style.md` §5、§9。
+1. **形式级审计已正式收口（Accepted，2026-12-03）**：TC-283 起的形式级审计经 TC-284… TC-288、TC-290、TC-291 分批补齐后，337 条候选中的真实缺口全部清零；终测 same **10784** / reject **86** / diff 20 / nasm_fail 156。剩余 86 条**全部**为 NASM 宽松别名（含 AMX 32 位 21 条 / BUG-054、`pop cs`、r64/r8/r16 源宽度放宽），已逐族三方取证，结论冻结在 `docs/comparison/insn-form-gap-audit-2026-12.md` §1/§11（status: Accepted）与 ADR-0123/0204/0206。**无待办项，不要再对这 86 条重复复审或补码**；AMX 32 位若要补码须先立 ADR 改判 §4.2。
+2. **REX2 扩面**：`add`、七条 `arith`、`mov`、`jmp`/`call`、`push`/`pop`（含 fs/gs 段寄存器）、`test`/`imul`/`mul`/`div`/`idiv`、`mov cr/dr`、一元/移位八族、`push imm`，以及 `lea` 与 `shld`/`shrd`/`bt` 族的行已标 `R2OK`；EGPR 内存基址/变址已放开（ADR-0184、ADR-0185、ADR-0186），32 位 EGPR 地址已放开（ADR-0187），8/16 位 EGPR 名字已放开（ADR-0188），`{rex2}` 与 `{vex}`/`{evex}`/`{nf}` 的冲突已统一为 `AS268`（ADR-0190）。REX2 接受面已收口。
+2. **`bt` 族没有 EVEX/NF 形状**：APX 规范 Rev 7.0 §3.1.5 的提升清单不含该族；ADR-0189 已关闭留白，`bt` 族仅 REX2（ADR-0185）。
+3. **P20 剩余候选 10 条已定性**：TC-252 逐条判为有意偏离或超范围，登记在 ADR-0074 §4.2 并由矩阵 `tc252-*` 的 `gap:` 标签锁定；今后若要补码须另开 ADR/TC 并定逐字节判据。
+4. **维护性**：指令集侧无已知等长缺口；反汇编残余 4 条表达力边界（全为 rip-rel）不再作为待做项。`lang_asm.c`、`preproc.c`、`lang_obj.c`、`lang_disasm.c`、`lang_exec.c` 与 `cli.c` 已按职责拆分（TC-260～TC-265），`config`/`theme` 的重复扫描器已合并（TC-266）；分配器、UTF-8 编码器与两处大文件的本轮拆出已收口（TC-267～TC-270）。
+5. **16 位 DOS 链接（ADR-0219 D5 第 5 阶段）**：`-f omf` 与 MZ EXE/`.COM` 链接批次 1–8 已收口（ADR-0223 D7–D14：段基址与 MZ 重定位、`group`/`GRPDEF`、组重排、`COMDEF`、唯一组公共并入、`LIDATA`、Microsoft Library 按需拉取）；32 位 OMF writer（ADR-0224）与链接器读入 → PE32（ADR-0225）均已落地；归档由独立工具 `tatum-ar` 产出（ADR-0226）。
+6. **源码格式已进门禁**：`.clang-format` 与 `.clang-tidy` 已入库，`tools/format.py` 是唯一入口（`--check`、`--check --staged`、`--tidy`），提交钩子只查暂存的 C/H 文件，`ci.yml` 用钉版 clang-format 23.1.4 跑全量。五个文件按设计排除：四个生成头（`diag_codes_table.h`、`lang_cpu_tables.h`、`lang_insn_tables.h`、`lang_asm_reserved.h`）与逐字内嵌 NASM `macros/*.mac` 的 `nasm_use_pkgs.h`。规则见 `c-coding-style.md` §5、§9。
 
 ## 未完成事项与遗留问题（仅未收口项）
 

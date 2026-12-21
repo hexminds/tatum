@@ -1,44 +1,33 @@
 ---
 title: "APX batch nine: REX2 expansion for `test`/`imul`/`mul`/`div`/`idiv` and `mov cr/dr`"
 adr_id: ADR-0182
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0182 APX batch nine: the REX2 `M0=1` 0F map and same-family row expansion
 
-- **Status**: Accepted (2026-12-02 the user selected "all 20 rows of the family" and "register the
-  two-operand `imul` short selection as diff", then confirmed start; authorisation scope = D1–D7 of this ADR and TC-244)
+- **Status**: Accepted (2026-12-02 the user selected "all 20 rows of the family" and "register the two-operand `imul` short selection as diff", then confirmed start; authorisation scope = D1–D7 of this ADR and TC-244)
 - **Date**: 2026-12-02
-- **Affected scope (after confirmation)**: `tools/insns.dat`,
-  `tools/gen_insn_tables.py`, `src/lang_insn_tables.h` (regenerated), `src/lang_disasm.c`, `tests/`, `docs/`
-- **Related**: ADR-0180 D5 (gap list), ADR-0177 (`R2OK`, `{rex2}`, generic
-  REX2 decoding), ADR-0181 (REX2 for `push`/`pop`), ADR-0172 (EGPR and `AS264`),
-  ADR-0002/0003 (row order and generated artefacts), ADR-0054 (evidence hierarchy)
+- **Affected scope (after confirmation)**: `tools/insns.dat`, `tools/gen_insn_tables.py`, `src/lang_insn_tables.h` (regenerated), `src/lang_disasm.c`, `tests/`, `docs/`
+- **Related**: ADR-0180 D5 (gap list), ADR-0177 (`R2OK`, `{rex2}`, generic REX2 decoding), ADR-0181 (REX2 for `push`/`pop`), ADR-0172 (EGPR and `AS264`), ADR-0002/0003 (row order and generated artefacts), ADR-0054 (evidence hierarchy)
 
 ## 1. Background and problem
 
-Batch seven (ADR-0180 D5) left the REX2 of the `M0=1` 0F map together
-with `test`/`imul`/`mul`/`div`/`idiv` and `mov cr/dr` as gaps. Current state:
+Batch seven (ADR-0180 D5) left the REX2 of the `M0=1` 0F map together with `test`/`imul`/`mul`/`div`/`idiv` and `mov cr/dr` as gaps. Current state:
 
-- `{rex2} test rax, rbx`, `{rex2} imul rax, rbx`, `{rex2} mul rax` and the like
-  report `AS267`; `test rax, r16`, `imul rax, r16` and `mul r16` report `AS269`;
-- `{rex2} mov cr0, rax` reports `AS105` (`mov` already
-  has `r2ok` rows, but the `cr/dr` rows are unmarked);
-- the disassembler's `parse_rex2()` explicitly rejects
-  `payload & 0x80` (M0=1), so `D5 88 AF C3` (`{rex2} imul rax, rbx`)
-  and `D5 80 22 C0` (`{rex2} mov cr0, rax`) can only fall back to `db`.
+- `{rex2} test rax, rbx`, `{rex2} imul rax, rbx`, `{rex2} mul rax` and the like report `AS267`; `test rax, r16`, `imul rax, r16` and `mul r16` report `AS269`;
+- `{rex2} mov cr0, rax` reports `AS105` (`mov` already has `r2ok` rows, but the `cr/dr` rows are unmarked);
+- the disassembler's `parse_rex2()` explicitly rejects `payload & 0x80` (M0=1), so `D5 88 AF C3` (`{rex2} imul rax, rbx`) and `D5 80 22 C0` (`{rex2} mov cr0, rax`) can only fall back to `db`.
 
-This batch is the per-family expansion of item 1 under "Next steps" in
-`development-status.md`; it adds no encoding kind, no new forms and no new diagnostic code.
+This batch is the per-family expansion of item 1 under "Next steps" in `development-status.md`; it adds no encoding kind, no new forms and no new diagnostic code.
 
 ## 2. Upstream basis and measured bytes (NASM 3.02, `-f bin`, `bits 64`)
 
-Probe `temp/probe_rex2_0f*.asm`, output
-`temp/probe_rex2_0f*.{bin,lst}` (not committed).
+Probe `temp/probe_rex2_0f*.asm`, output `temp/probe_rex2_0f*.{bin,lst}` (not committed).
 
 | Source | Bytes | Note |
 | --- | --- | --- |
@@ -70,13 +59,9 @@ Probe `temp/probe_rex2_0f*.asm`, output
 
 This confirms:
 
-- With M0=1 the `D5 payload` is followed directly by the **0F-map opcode**, with
-  no `0F` byte; the payload W still follows operand width (`mov cr/dr` always W=0).
-- The immediate and single-operand forms of `test`/`imul` all live in map0;
-  only `imul gprW,gprmW` (`0F AF`) and `mov cr/dr` (`0F 20`–`23`) are M0=1.
-- Under REX2 NASM encodes `test rax, imm` / `test al, imm`
-  as `F7/0` / `F6/0` rather than the short accumulator
-  forms `A9` / `A8`; a non-REX2 `test rax, 1` is still `48 A9 …`.
+- With M0=1 the `D5 payload` is followed directly by the **0F-map opcode**, with no `0F` byte; the payload W still follows operand width (`mov cr/dr` always W=0).
+- The immediate and single-operand forms of `test`/`imul` all live in map0; only `imul gprW,gprmW` (`0F AF`) and `mov cr/dr` (`0F 20`–`23`) are M0=1.
+- Under REX2 NASM encodes `test rax, imm` / `test al, imm` as `F7/0` / `F6/0` rather than the short accumulator forms `A9` / `A8`; a non-REX2 `test rax, 1` is still `48 A9 …`.
 
 ## 3. Decisions
 
@@ -94,49 +79,19 @@ This confirms:
 | `idiv` | `gprm8` / `gprmW` | `F6/7`, `F7/7` |
 | `mov cr/dr` | four `gpr64` rows | `0F 20`–`23` |
 
-The `A8/f+ib` and `A9/f+iw/id` accumulator rows of `test` are **not marked**: under REX2
-`F6/0`/`F7/0` take them, matching NASM bytes; existing non-REX2 bytes are unchanged. The four
-`gpr32,cr/dr` rows of `mov` are `N64` (unreachable in 64-bit mode) and REX2 exists only in
-64-bit mode, so they are not marked. `mov gpr32,tr`/`tr,gpr32` and the r64 form of `tr` do not
-exist and are out of scope too. Form count, mnemonic count and capability-key count all stay unchanged.
+The `A8/f+ib` and `A9/f+iw/id` accumulator rows of `test` are **not marked**: under REX2 `F6/0`/`F7/0` take them, matching NASM bytes; existing non-REX2 bytes are unchanged. The four `gpr32,cr/dr` rows of `mov` are `N64` (unreachable in 64-bit mode) and REX2 exists only in 64-bit mode, so they are not marked. `mov gpr32,tr`/`tr,gpr32` and the r64 form of `tr` do not exist and are out of scope too. Form count, mnemonic count and capability-key count all stay unchanged.
 
-**D2 — zero encoder changes; the generator relaxes the map0 restriction on `R2OK`.**
-The generic REX2 branch of `emit_gpr_form()` already sets payload bit7 per `f->map != 0`
-and skips `0x0F` under `rex2`; `/o`, `/N`, `/r`, `/s`, the immediate shapes and the D64/W
-rules of `mov cr/dr` are all reused. The validation in `gen_insn_tables.py` that "`R2OK`
-allows only `NONE` (map0)" was a guard added in the ADR-0177 era because the disassembler
-did not implement M0=1; once D3 of this batch lands that premise disappears, so the
-validation is relaxed to allow both the `NONE` and `0F` maps. `src/lang_asm.c` is expected to
-change zero lines; if the red phase proves the encoder must change, stop and revise the plan first.
+**D2 — zero encoder changes; the generator relaxes the map0 restriction on `R2OK`.** The generic REX2 branch of `emit_gpr_form()` already sets payload bit7 per `f->map != 0` and skips `0x0F` under `rex2`; `/o`, `/N`, `/r`, `/s`, the immediate shapes and the D64/W rules of `mov cr/dr` are all reused. The validation in `gen_insn_tables.py` that "`R2OK` allows only `NONE` (map0)" was a guard added in the ADR-0177 era because the disassembler did not implement M0=1; once D3 of this batch lands that premise disappears, so the validation is relaxed to allow both the `NONE` and `0F` maps. `src/lang_asm.c` is expected to change zero lines; if the red phase proves the encoder must change, stop and revise the plan first.
 
-**D3 — the disassembler accepts M0=1.**
-`parse_rex2()` drops the "fail immediately on `payload & 0x80`" rule and instead
-sets `c->map = 1` with `c->opc = <the first byte after the payload>`; the remaining
-REX field synthesis, `ext4_r`/`ext4_x`, the `r2ok` gate and `{rex2}` rendering are
-unchanged. M0=1 never hits kind 12 (its shape validation requires a payload without
-bit7), so `D5 88/98/C8/D8 AF …` and `D5 80/90 20–23 …` decode into re-encodable text.
+**D3 — the disassembler accepts M0=1.** `parse_rex2()` drops the "fail immediately on `payload & 0x80`" rule and instead sets `c->map = 1` with `c->opc = <the first byte after the payload>`; the remaining REX field synthesis, `ext4_r`/`ext4_x`, the `r2ok` gate and `{rex2}` rendering are unchanged. M0=1 never hits kind 12 (its shape validation requires a payload without bit7), so `D5 88/98/C8/D8 AF …` and `D5 80/90 20–23 …` decode into re-encodable text.
 
-**D4 — the accumulator short forms of `test` do not take part in REX2 selection.**
-The `A8`/`A9` rows are not marked `R2OK`, so matching for `{rex2}` and EGPR
-skips them and falls to `F6/0`/`F7/0`; this matches NASM 3.02's REX2 bytes
-and keeps the existing bytes of `test rax, 1` (non-REX2, `48 A9 …`) unchanged.
+**D4 — the accumulator short forms of `test` do not take part in REX2 selection.** The `A8`/`A9` rows are not marked `R2OK`, so matching for `{rex2}` and EGPR skips them and falls to `F6/0`/`F7/0`; this matches NASM 3.02's REX2 bytes and keeps the existing bytes of `test rax, 1` (non-REX2, `48 A9 …`) unchanged.
 
-**D5 — `mov cr/dr` opens only the four `gpr64` rows, with W always 0.**
-`GPR.D64` makes payload W=0 and M0=1 supplies the 0F map; `cr`/`dr`
-numbers are always 0–7 so `R3`/`R4` never participate, while GPR-side
-bits 3/4 enter `B3`/`B4`. `mov cr0, r16` and `mov r16, cr0` therefore
-become available, and automatic EGPR selection follows the existing `R2OK` rules.
+**D5 — `mov cr/dr` opens only the four `gpr64` rows, with W always 0.** `GPR.D64` makes payload W=0 and M0=1 supplies the 0F map; `cr`/`dr` numbers are always 0–7 so `R3`/`R4` never participate, while GPR-side bits 3/4 enter `B3`/`B4`. `mov cr0, r16` and `mov r16, cr0` therefore become available, and automatic EGPR selection follows the existing `R2OK` rules.
 
-**D6 — no new diagnostics.**
-This batch accepts the families above from `AS267`/`AS269`; EGPR memory base such as
-`test r16, [rax]` still reports `AS264`; the immediate and segment-register forms of
-`push`/`pop`, and combining `{rex2}` with `{vex}`, stay open. The existing
-diagnostics for "no form for `{rex2}`", non-64-bit mode and high-byte registers are unchanged.
+**D6 — no new diagnostics.** This batch accepts the families above from `AS267`/`AS269`; EGPR memory base such as `test r16, [rax]` still reports `AS264`; the immediate and segment-register forms of `push`/`pop`, and combining `{rex2}` with `{vex}`, stay open. The existing diagnostics for "no form for `{rex2}`", non-64-bit mode and high-byte registers are unchanged.
 
-**D7 — the short-selection difference of two-operand `imul gprW,imm` is registered as a diff.**
-For `imul rax, 1` tatum emits `69/iz` (7 bytes) while NASM emits `6B/ibs` (4 bytes); the
-difference is unrelated to this batch's REX2 work and the user has confirmed it is not fixed
-here. The matrix registers `{rex2} imul rax, 1` as `diff` and `syntax-v0.1.md` §9.7 states it.
+**D7 — the short-selection difference of two-operand `imul gprW,imm` is registered as a diff.** For `imul rax, 1` tatum emits `69/iz` (7 bytes) while NASM emits `6B/ibs` (4 bytes); the difference is unrelated to this batch's REX2 work and the user has confirmed it is not fixed here. The matrix registers `{rex2} imul rax, 1` as `diff` and `syntax-v0.1.md` §9.7 states it.
 
 ## 4. Rejected alternatives and reasons
 
@@ -154,37 +109,26 @@ here. The matrix registers `{rex2} imul rax, 1` as `diff` and `syntax-v0.1.md` �
 
 **Positive**
 
-- The legacy forms of `test`/`imul`/`mul`/`div`/`idiv` and
-  `mov cr/dr` accept `{rex2}` and automatic EGPR selection, so
-  `imul rax, r16`, `mul r16` and `mov cr0, r16` no longer error.
+- The legacy forms of `test`/`imul`/`mul`/`div`/`idiv` and `mov cr/dr` accept `{rex2}` and automatic EGPR selection, so `imul rax, r16`, `mul r16` and `mov cr0, r16` no longer error.
 - The encoder changes zero lines; the change is concentrated in 20 data-row flag bits plus one M0 decision in the disassembler.
-- The disassembler decodes the 0F-map bytes of
-  `D5 <M0> …` into re-encodable text, matching NASM bytes.
+- The disassembler decodes the 0F-map bytes of `D5 <M0> …` into re-encodable text, matching NASM bytes.
 
 **Negative**
 
 - The number of `r2ok` forms of `InsnForm` rises from 110 to 130, widening the generated-table diff.
-- With M0=1 decoding open, any `D5 80–FF xx` enters the 0F bucket; the `r2ok` filter bounds
-  the impact surface, but fuzz and round-trip cases must still confirm nothing is misidentified.
-- The short-selection difference between the two-operand `imul` immediate and NASM
-  also exists under REX2 and must be registered in the matrix and in `syntax-v0.1.md` §9.7.
-- The `A8`/`A9` rows of `test` stay non-REX2, adding one more row-level exception to
-  "which rows may use REX2" that later expansions must remember not to mark casually.
+- With M0=1 decoding open, any `D5 80–FF xx` enters the 0F bucket; the `r2ok` filter bounds the impact surface, but fuzz and round-trip cases must still confirm nothing is misidentified.
+- The short-selection difference between the two-operand `imul` immediate and NASM also exists under REX2 and must be registered in the matrix and in `syntax-v0.1.md` §9.7.
+- The `A8`/`A9` rows of `test` stay non-REX2, adding one more row-level exception to "which rows may use REX2" that later expansions must remember not to mark casually.
 
 ## 6. Review triggers
 
-- A later SDM / NASM version changes the M0 semantics of REX2
-  or the form selection of `test` under REX2 (then change D3/D4).
-- The `6B` short selection of two-operand `imul` is
-  fixed separately (then flip D7's diff to `same`).
+- A later SDM / NASM version changes the M0 semantics of REX2 or the form selection of `test` under REX2 (then change D3/D4).
+- The `6B` short selection of two-operand `imul` is fixed separately (then flip D7's diff to `same`).
 - When EGPR memory base (`AS264`) is relaxed, the REX2 byte criterion for the memory forms of these families must be redefined.
 - The `gpr32` rows of `mov cr/dr`, or the `tr` family, gain a REX2 path in a future version.
 
 ## 7. Basis
 
-- Current state and gaps: ADR-0180 D5, ADR-0177 D6/D8,
-  item 1 under "Next steps" in `docs/development-status.md`.
-- Existing mechanism: `R2OK` in `tools/insns.dat`,
-  `emit_gpr_form()` in `src/lang_asm.c` (M0 and the `0x0F`
-  skip), `parse_rex2()` / `render_reg_apx()` in `src/lang_disasm.c`.
+- Current state and gaps: ADR-0180 D5, ADR-0177 D6/D8, item 1 under "Next steps" in `docs/development-status.md`.
+- Existing mechanism: `R2OK` in `tools/insns.dat`, `emit_gpr_form()` in `src/lang_asm.c` (M0 and the `0x0F` skip), `parse_rex2()` / `render_reg_apx()` in `src/lang_disasm.c`.
 - Evidence: NASM 3.02 `-f bin` measurements (`temp/probe_rex2_0f*.asm`, not committed).

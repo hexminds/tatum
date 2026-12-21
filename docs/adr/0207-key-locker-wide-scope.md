@@ -1,10 +1,10 @@
 ---
 title: "Erratum: the scope statement about Key Locker wide forms (implemented, no longer a non-goal)"
 adr_id: ADR-0207
-version: 0.3
+version: 0.4
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -12,28 +12,17 @@ source_of_truth: false
 
 - **Status**: Accepted (2026-12-10 the user chose "fix the documentation inconsistency")
 - **Date**: 2026-12-10
-- **Impact**: `docs/charter.md` §3, `docs/adr/0202-system-vendor-scope.md`
-  D2 and its review triggers, the 2026-12-03 record in `docs/design-insn-tables.md`,
-  the `docs/adr/README.md` index, `tests/compare_nasm/nasm_syntax_matrix.py`
-  (read-only re-check; the Key Locker cases are unchanged)
-- **Related**: ADR-0158 (Key Locker implementation), ADR-0202 (system/vendor extension scope),
-  TC-216, TC-277, TC-293
+- **Impact**: `docs/charter.md` §3, `docs/adr/0202-system-vendor-scope.md` D2 and its review triggers, the 2026-12-03 record in `docs/design-insn-tables.md`, the `docs/adr/README.md` index, `tests/compare_nasm/nasm_syntax_matrix.py` (read-only re-check; the Key Locker cases are unchanged)
+- **Related**: ADR-0158 (Key Locker implementation), ADR-0202 (system/vendor extension scope), TC-216, TC-277, TC-293
 
 ## 1. Background and problem
 
-ADR-0202 (2026-12-03) D2 listed "Key Locker wide forms" as a non-goal, with the reason
-"the narrow forms exist; the wide forms need a new width-type word". But ADR-0158 (2026-12-01, TC-216)
-had already supplied that dependency:
+ADR-0202 (2026-12-03) D2 listed "Key Locker wide forms" as a non-goal, with the reason "the narrow forms exist; the wide forms need a new width-type word". But ADR-0158 (2026-12-01, TC-216) had already supplied that dependency:
 
-- `tools/insns.dat` lines 3496–3499 hold `aesencwide128kl m384`,
-  `aesdecwide128kl m384`, `aesencwide256kl m512` and
-  `aesdecwide256kl m512`, with capability key `kl+aeskle+widekl`;
+- `tools/insns.dat` lines 3496–3499 hold `aesencwide128kl m384`, `aesdecwide128kl m384`, `aesencwide256kl m512` and `aesdecwide256kl m512`, with capability key `kl+aeskle+widekl`;
 - the narrow forms from line 3492 of `tools/insns.dat` use the same `m384`/`m512` type words;
-- `tools/cpus.dat` line 137 defines `widekl` and attaches it to the `tigerlake`/`alderlake`/
-  `raptorlake` model presets;
-- the syntax matrix cases `tc216-aesencwide128kl`, `tc216-aesdecwide128kl`,
-  `tc216-aesencwide256kl`, `tc216-aesdecwide256kl` and `tc216-bits32-wide`
-  are byte-identical to NASM 3.02.
+- `tools/cpus.dat` line 137 defines `widekl` and attaches it to the `tigerlake`/`alderlake`/ `raptorlake` model presets;
+- the syntax matrix cases `tc216-aesencwide128kl`, `tc216-aesdecwide128kl`, `tc216-aesencwide256kl`, `tc216-aesdecwide256kl` and `tc216-bits32-wide` are byte-identical to NASM 3.02.
 
 Measured (2026-12-10, NASM 3.02 and this repo's Release build):
 

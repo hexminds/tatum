@@ -1,10 +1,10 @@
 ---
 title: "Completing conditional and miscellaneous directives (`%ifdirective`/`%iffile`/`%note`/`%pragma`/`%line`)"
 adr_id: ADR-0078
-version: 0.6
+version: 0.7
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
@@ -53,8 +53,7 @@ Known differences from NASM 3.02 (an inevitable result of answering from Tatum's
 | `incbin`, `sectalign`, `default`, `common`, `absolute`, `static`, `segment`, `import` | 0 | 1 | not implemented in Tatum |
 | `%use` | 0 | 1 | Tatum does not implement `%use` (TC-117) |
 
-(`dt`/`do`/`dy`/`dz`/`rest`/`reso`/`resy`/`resz` were originally listed in this table's
-"Tatum 0 / NASM 1" row; removed from the difference table after ADR-0198 implemented them.)
+(`dt`/`do`/`dy`/`dz`/`rest`/`reso`/`resy`/`resz` were originally listed in this table's "Tatum 0 / NASM 1" row; removed from the difference table after ADR-0198 implemented them.)
 
 ### D3 `%iffile` searches only the given path, not the include paths
 

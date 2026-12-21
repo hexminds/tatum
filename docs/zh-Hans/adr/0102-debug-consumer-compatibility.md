@@ -30,9 +30,7 @@ ADR-0101 §4.1 已登记消费者端复审：Mach-O 通过，ELF 与 win 不通�
 
 `emit_aranges()` 对 `low_pc` 继续用 `put_patch_addr()`；对 `high_pc` 直接写 `text_size`，不挂重定位。判据与 NASM 3.02 一致：未链接对象里 `(low_pc,high_pc)` 不能同时为 0，否则 LLVM 把表首项当提前终止。`.debug_info` / `.debug_line` 的地址字段口径不变。
 
-表头之后一律补齐到 16 字节，使首项落在**单项大小（8 字节）的整数倍**上。32 位的表头同样是 12 字节，原先只给 64 位补对齐，导致 ELF32 的项从 offset 12 开始，
-LLVM 报 `address range table at offset 0x0 has lengththat is not a multiple of the tuple size`（虽仍能回落到
-`.debug_line` 给出行号，属「带告警可用」）。NASM 3.02 在 elf32/elf64 都在此补 4 个 0。
+表头之后一律补齐到 16 字节，使首项落在**单项大小（8 字节）的整数倍**上。32 位的表头同样是 12 字节，原先只给 64 位补对齐，导致 ELF32 的项从 offset 12 开始，LLVM 报 `address range table at offset 0x0 has lengththat is not a multiple of the tuple size`（虽仍能回落到`.debug_line` 给出行号，属「带告警可用」）。NASM 3.02 在 elf32/elf64 都在此补 4 个 0。
 
 ### D2 COFF：符号表不设空首项，`-g` 时补 `.file`
 
@@ -90,8 +88,7 @@ LLVM 报 `address range table at offset 0x0 has lengththat is not a multiple of 
 
 1. **ELF64**：`tatum -f elf64 -g` → `llvm-symbolizer --obj=… 0x0 0x1 0x2 0x5 0x6` 输出 `t.asm:5:0` ×3、`t.asm:6:0`、`??:0:0`，无提前终止告警。
 2. **ELF32**：同口径输出 `t32.asm:5:0` / `t32.asm:6:0`，无 `not a multiple of the tuple size` 告警（见 D1 补充的对齐修正）。
-3. **win64**：`link.exe -DEBUG -ENTRY:_start -SUBSYSTEM:CONSOLE` rc=0（无 `LNK1235` / `LNK4209`）；`llvm-symbolizer --obj=t64.exe
-   0x140001000…0x140001006` 输出 `t.asm:5:0` / `t.asm:6:0`。
+3. **win64**：`link.exe -DEBUG -ENTRY:_start -SUBSYSTEM:CONSOLE` rc=0（无 `LNK1235` / `LNK4209`）；`llvm-symbolizer --obj=t64.exe 0x140001000…0x140001006` 输出 `t.asm:5:0` / `t.asm:6:0`。
 4. **win32**：`dumpbin -SYMBOLS` 结构可解析（`.file` 首条、两节符号与 aux 长度正确）；`link.exe -MACHINE:X86 -ENTRY:start` rc=0，`llvm-symbolizer --obj=t32.exe 0x401000 0x401005` 输出 `t32.asm:5:0` / `t32.asm:6:0`。比 D5 要求的「至少 dumpbin」更进一步。
 5. **门禁**：Debug / Release CTest 各 280/280；`unit_tests.py` 397 条（原 384，新增 13 条消费者字段断言）；`test_lang_obj` 702 项（原 720，删掉空首符号的 18 项字节断言）；诊断调用点 803→805；无 `-g` 的 ELF/Mach-O 字节未变（golden 全绿）。
 

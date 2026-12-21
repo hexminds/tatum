@@ -1,38 +1,28 @@
 ---
 title: Intel XED as a Cross-Verification Source (2026-12)
 doc_id: COMPARE-INTELXED
-version: 0.4
+version: 0.5
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # Intel XED as a Cross-Verification Source
 
-> **This document is a comparison and evidence reference, not an authoritative source for behavior.** Where it conflicts with
-> [`../design-insn-tables.md`](../design-insn-tables.md) or
-> [`../syntax-v0.1.md`](../syntax-v0.1.md), those win;
-> landing decisions get their own ADR (ADR-0008).
+> **This document is a comparison and evidence reference, not an authoritative source for behavior.** Where it conflicts with [`../design-insn-tables.md`](../design-insn-tables.md) or [`../syntax-v0.1.md`](../syntax-v0.1.md), those win; landing decisions get their own ADR (ADR-0008).
 >
-> **The criteria are unchanged**: the three criteria (NASM syntax matrix, macro matrix, corpus) remain byte-for-byte identical
-> to NASM 3.02. XED **does not enter the criteria** and serves only as a third kind of corroboration — when NASM's behavior looks
-> suspicious, or when we need to tell "is this a NASM quirk or an x86 structural constraint", it is used to adjudicate semantics.
+> **The criteria are unchanged**: the three criteria (NASM syntax matrix, macro matrix, corpus) remain byte-for-byte identical to NASM 3.02. XED **does not enter the criteria** and serves only as a third kind of corroboration — when NASM's behavior looks suspicious, or when we need to tell "is this a NASM quirk or an x86 structural constraint", it is used to adjudicate semantics.
 
 ## 0. Conclusions
 
 XED's value to this project concentrates in three places, **none of which involves copying data or changing the architecture**:
 
-1. **Rule-shaped formulation of field reinterpretation**: APX redefines EVEX's b/aaa bits as ND/NF,
-   and XED writes the whole chain — "old semantics → new semantics → cleanup action → rejection condition" — using naming rules
-   (`EVAPX()`, `APX_EVEX_BYTE3_ENC()`) plus explicit `error` branches, which can be used directly as a check list.
-2. **Corner rules of encoding decisions**: ModRM/SIB padding displacement, mandatory SIB, and the REXB/REXB4 landing points for
-   r16–r31 are written by XED as "match condition → action" tables, well suited to reverse-checking case coverage.
-3. **Full attribute dump on failure**: XED tests print internal fields such as EASZ/EOSZ/MAP/
-   DISP_WIDTH/POS_* whenever a round trip disagrees, and this can be borrowed directly to improve this project's audit diagnostics.
+1. **Rule-shaped formulation of field reinterpretation**: APX redefines EVEX's b/aaa bits as ND/NF, and XED writes the whole chain — "old semantics → new semantics → cleanup action → rejection condition" — using naming rules (`EVAPX()`, `APX_EVEX_BYTE3_ENC()`) plus explicit `error` branches, which can be used directly as a check list.
+2. **Corner rules of encoding decisions**: ModRM/SIB padding displacement, mandatory SIB, and the REXB/REXB4 landing points for r16–r31 are written by XED as "match condition → action" tables, well suited to reverse-checking case coverage.
+3. **Full attribute dump on failure**: XED tests print internal fields such as EASZ/EOSZ/MAP/ DISP_WIDTH/POS_* whenever a round trip disagrees, and this can be borrowed directly to improve this project's audit diagnostics.
 
-Not borrowable: data sharding, the uISA intermediate layer, and the three-tier ICLASS/IFORM/DISASM naming
-(reasons in §4.3).
+Not borrowable: data sharding, the uISA intermediate layer, and the three-tier ICLASS/IFORM/DISASM naming (reasons in §4.3).
 
 ## 1. Source, Version and Read-Only Convention
 
@@ -44,8 +34,7 @@ Not borrowable: data sharding, the uISA intermediate layer, and the three-tier I
 | License | Apache-2.0 (this project is proprietary; see the red lines in §4.3) |
 | Upstream | <https://github.com/intelxed/xed> |
 
-Line numbers in the text are line numbers in that checkout. Upstream drifts; §5 gives content-based grep expressions,
-and those are authoritative when re-checking.
+Line numbers in the text are line numbers in that checkout. Upstream drifts; §5 gives content-based grep expressions, and those are authoritative when re-checking.
 
 ## 2. What It Can and Cannot Provide
 
@@ -75,9 +64,7 @@ and those are authoritative when re-checking.
 
 ### 3.2 Finding A: map4 Does Not Forbid Mask Decorators (Real Defect)
 
-APX's `aaa` low two bits must be 0, and only bit2 is NF; therefore `{k1}`–`{k7}`
-do not exist on APX instructions. XED writes this as a hard rejection inside `EVAPX()`
-(`MASK=0` / `MASK=4`, `error` otherwise).
+APX's `aaa` low two bits must be 0, and only bit2 is NF; therefore `{k1}`–`{k7}` do not exist on APX instructions. XED writes this as a hard rejection inside `EVAPX()` (`MASK=0` / `MASK=4`, `error` otherwise).
 
 This project's four map4 rows carry no `NM`, so:
 

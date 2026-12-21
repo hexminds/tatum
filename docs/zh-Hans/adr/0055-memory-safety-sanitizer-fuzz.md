@@ -40,8 +40,7 @@ source_of_truth: true
 
 **D5 fuzz 判据是「三条不许」，不是「必须报错」。**每轮只断言：(a) 退出码 ∈ {0, 1, 2}（即 `keywords.md` §11 的契约，既不是崩溃也不是断言）；(b) stderr 不含 `AddressSanitizer` / `runtime error` 字样；(c) 未超过 `--timeout`（默认 10s）。不比对诊断文本、不要求一定编出字节——fuzz 的目的是找崩溃，不是找语义错误，后者归 golden 与对拍。失败即把变体与 stderr 落到 `temp/fuzz-failures/` 并退出 1。
 
-**D6 同一支脚本两种用法：CTest 短跑 + ASan 树手动长跑。**CTest 用例 `fuzz_smoke` 注册在常规树上（默认 120 轮，约十几秒），守的是「普通构建也不崩、也不死循环」；ASan 树不跑全套 ctest（16 个单测可执行文件在
-ASan 下慢一个数量级且收益低），而是直接 `python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe--iterations 2000`。两条路径共用同一份判据代码。
+**D6 同一支脚本两种用法：CTest 短跑 + ASan 树手动长跑。**CTest 用例 `fuzz_smoke` 注册在常规树上（默认 120 轮，约十几秒），守的是「普通构建也不崩、也不死循环」；ASan 树不跑全套 ctest（16 个单测可执行文件在ASan 下慢一个数量级且收益低），而是直接 `python tests/fuzz/fuzz_smoke.py --tatum build-asan/bin/Debug/tatum.exe--iterations 2000`。两条路径共用同一份判据代码。
 
 **D7 UBSan 明确不做，缺口照旧登记。**MSVC 不提供 UBSan，做不了就是做不了。`security-privacy.md` §2 的 T-01 从「无」改为「部分补齐」，并写明**未覆盖项**：无 UBSan、无 libFuzzer 的结构化变异、无覆盖率反馈、无压力基线（T-02 仍开放）。不允许把「有 ASan + 变异 fuzz」写成「内存安全已验证」。
 
@@ -50,9 +49,7 @@ ASan 下慢一个数量级且收益低），而是直接 `python tests/fuzz/fuzz
 条款：
 
 1. **每轮先掷出口**，disasm 约占 1/3（`--disasm-share` 可调，门禁用默认值）。反汇编单轮便宜得多（一次线性扫描，无宏展开、无布局趟），同样轮数下 1/3 已够覆盖它的分支；汇编那三个 combo 要保持原有密度。
-2. **反汇编的输入造任意字节**，重点不是「合法」而是**前缀密度**（`66/67/F2/F3/REX/C4/C5/62`）：
-   越界与截断最容易藏在这些字节里，纯随机字节大多第一个字节就 `UNKNOWN`。
-   长度必须含 **0**，并周期性指向**不存在的路径**以打到 `read_all` 失败那条早退。
+2. **反汇编的输入造任意字节**，重点不是「合法」而是**前缀密度**（`66/67/F2/F3/REX/C4/C5/62`）：越界与截断最容易藏在这些字节里，纯随机字节大多第一个字节就 `UNKNOWN`。长度必须含 **0**，并周期性指向**不存在的路径**以打到 `read_all` 失败那条早退。
 3. **两条出口共用同一份判据代码**（`check_result`）。不新注册第二个 CTest 用例——判据复制两份迟早漂移，且 ASan 长跑会自动带上反汇编。
 4. **确定性口径改为「同一 seed + 同一版脚本」**：新增出口会换 PRNG 消费顺序，旧 seed 在新版脚本上得到新序列。这是 D6「同一 seed 必得同一序列」的收紧说明，不是推翻。
 5. **新增出口时同步 `tests/test-cases.cmake`、`testing.md` 与 `security-privacy.md` §2 的措辞**——「零发现」的含义必须与「喂了哪些出口」一致，否则就是在报告里制造假证据（ADR-0054 的取证判据层级同样适用于此：覆盖声明也是判据）。

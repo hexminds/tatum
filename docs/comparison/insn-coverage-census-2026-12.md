@@ -1,22 +1,18 @@
 ---
 title: Instruction Mnemonic Census (2026-12-02)
 doc_id: COMPARE-INSN-CENSUS
-version: 0.8
+version: 0.9
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # Instruction Mnemonic Census: NASM 3.02 / MASM 14.52 vs tatum
 
-> **This document is a read-only evidence snapshot, not an authoritative source for current behavior.** Behavior follows
-> [`../syntax-v0.1.md`](../syntax-v0.1.md), `design-*.md`, the code and
-> `tests/`; regression numbers are maintained only by [`../development-status.md`](../development-status.md).
-> This document answers "what the 2026-12-02 census measured".
+> **This document is a read-only evidence snapshot, not an authoritative source for current behavior.** Behavior follows [`../syntax-v0.1.md`](../syntax-v0.1.md), `design-*.md`, the code and `tests/`; regression numbers are maintained only by [`../development-status.md`](../development-status.md). This document answers "what the 2026-12-02 census measured".
 >
-> Evidence timestamp: 2026-12-02. Under test: `build/bin/Release/tatum.exe`.
-> Reproduction script: [`../../tools/probes/insn_census.py`](../../tools/probes/insn_census.py).
+> Evidence timestamp: 2026-12-02. Under test: `build/bin/Release/tatum.exe`. Reproduction script: [`../../tools/probes/insn_census.py`](../../tools/probes/insn_census.py).
 
 ## 1. Summary of Conclusions
 
@@ -31,11 +27,8 @@ source_of_truth: false
 
 - Candidate universe: NASM 3.02 source `x86/insns.dat`, **1996 mnemonics**.
 - tatum set: [`../../tools/insns.dat`](../../tools/insns.dat) after expanding `$group`, **1715 mnemonics**.
-- Templates: operand-less, GPR8/16/32/64, MMX, XMM/YMM/ZMM, K, BND, TMM,
-  segment/control/debug registers, explicit-width memory, immediates, `{k}`/`{z}`, broadcast,
-  `xmm0, k1`, `k1, xmm0, xmm1, 1`, `$`, and so on.
-- For each mnemonic take NASM's **first successful form** in `bits 16/32/64`, then run
-  `tatum --syntax nasm -f bin` and **compare output byte by byte**.
+- Templates: operand-less, GPR8/16/32/64, MMX, XMM/YMM/ZMM, K, BND, TMM, segment/control/debug registers, explicit-width memory, immediates, `{k}`/`{z}`, broadcast, `xmm0, k1`, `k1, xmm0, xmm1, 1`, `$`, and so on.
+- For each mnemonic take NASM's **first successful form** in `bits 16/32/64`, then run `tatum --syntax nasm -f bin` and **compare output byte by byte**.
 - Read-only probe: no changes to the instruction tables, tests or product code. The script does not enter CTest.
 
 ## 3. Ledger (2026-12-02)
@@ -49,8 +42,7 @@ source_of_truth: false
 | No template matched (`no_accept`) | 6 |
 | **NASM assembles, tatum does not (`diff` + `reject`)** | **363** |
 
-The 6 `no_accept` rows: `equ`, `incbin` (pseudo-instructions, supported by tatum through the preprocessor/data layer);
-`rsldt`/`rsts`/`svldt`/`svts` (marked `NEVER` by NASM itself, and the local NASM rejects them too).
+The 6 `no_accept` rows: `equ`, `incbin` (pseudo-instructions, supported by tatum through the preprocessor/data layer); `rsldt`/`rsts`/`svldt`/`svts` (marked `NEVER` by NASM itself, and the local NASM rejects them too).
 
 ## 4. Gap Classification (363 rows)
 
@@ -92,9 +84,7 @@ TC-273 turned the 77 silent-0-byte cases into `AS121`; TC-274 and TC-278 togethe
 
 ## 5. The Most Serious Class: Silent 0-Byte Output (77 rows)
 
-`--syntax nasm` treats an unrecognized **operand-less** mnemonic as a label: exit code 0, but no bytes
-emitted. The same source reports `AS121` normally on the `lang` front end. This means a source file
-"assembles successfully" while the instruction is dropped.
+`--syntax nasm` treats an unrecognized **operand-less** mnemonic as a label: exit code 0, but no bytes emitted. The same source reports `AS121` normally on the `lang` front end. This means a source file "assembles successfully" while the instruction is dropped.
 
 | Source | NASM bytes | tatum |
 | --- | --- | --- |
@@ -109,9 +99,7 @@ emitted. The same source reports `AS121` normally on the `lang` front end. This 
 | `xend` | `0F 01 D5` | empty |
 | `wbnoinvd` | `F3 0F 09` | empty |
 
-The 77 cluster in: x87 operand-less/287, system/virtualization/SGX/SEV/PadLock, RTM,
-Cyrix, VIA PadLock, the `loadall` family, `ud0/ud1`, and aliases (`brkpt`, `int01/03`,
-`nop2`). The full list is in the script's `diff` section.
+The 77 cluster in: x87 operand-less/287, system/virtualization/SGX/SEV/PadLock, RTM, Cyrix, VIA PadLock, the `loadall` family, `ud0/ud1`, and aliases (`brkpt`, `int01/03`, `nop2`). The full list is in the script's `diff` section.
 
 ## 6. Viewed by 16 / 32 / 64 Bits
 
@@ -121,33 +109,21 @@ Cyrix, VIA PadLock, the `loadall` family, `ud0/ud1`, and aliases (`brkpt`, `int0
 | 32-bit | Beyond the common gaps, mainly MPX, Cyrix EMMI, `salc`, `ud0/ud1` and system/VM instructions. **No gaps in address size or 32-bit encodings themselves.** |
 | 64-bit | Most gaps: several whole AVX-512 families, VEX-ified legacy SSE, APX `jmpabs`, RTM, SGX/SEV/SVM, system instructions. |
 
-Conclusion: **no gaps were found in the mode engine** — `bits`, `0x66/0x67`, REX2, EVEX and the like —
-what is missing is mnemonic/encoding-family coverage.
+Conclusion: **no gaps were found in the mode engine** — `bits`, `0x66/0x67`, REX2, EVEX and the like — what is missing is mnemonic/encoding-family coverage.
 
 ## 7. Sampled Cross-Check against MASM 14.52
 
 Testing the same statements with `ml64 14.52.37025`, those MASM **accepts** while tatum rejects include:
 
-`movntps/pd`, `vpcmpb`, `vpermb`, `vpermi2b`, `vpabsq`, `vptestmb`,
-`vblendmps`, `vshuff32x4`, `vpandnd`, `vpmovmskb`, `vphminposuw`,
-`vpextrb`, `serialize`, `wbnoinvd`, `xabort`, `xtest`, `vfcmaddcph`,
-`jmpabs`, `bndcl`, `lwpins`, `clzero`, `rdpru`, `encls`.
+`movntps/pd`, `vpcmpb`, `vpermb`, `vpermi2b`, `vpabsq`, `vptestmb`, `vblendmps`, `vshuff32x4`, `vpandnd`, `vpmovmskb`, `vphminposuw`, `vpextrb`, `serialize`, `wbnoinvd`, `xabort`, `xtest`, `vfcmaddcph`, `jmpabs`, `bndcl`, `lwpins`, `clzero`, `rdpru`, `encls`.
 
-So these are not "NASM dialect preferences" but feature gaps against both mainstream assemblers.
-MASM's unique surface is `PROC`/`STRUCT`/`INVOKE`/`ASSUME`/`TYPEDEF` and similar
-macros and pseudo-instructions, not instruction encodings; tatum positions itself as NASM dialect + its own `lang`,
-with no promise of MASM syntax.
+So these are not "NASM dialect preferences" but feature gaps against both mainstream assemblers. MASM's unique surface is `PROC`/`STRUCT`/`INVOKE`/`ASSUME`/`TYPEDEF` and similar macros and pseudo-instructions, not instruction encodings; tatum positions itself as NASM dialect + its own `lang`, with no promise of MASM syntax.
 
 ## 8. Relationship to the Existing Audits
 
-- The 10 candidates in [`nasm-insn-coverage-audit-2026-11.md`](./nasm-insn-coverage-audit-2026-11.md)
-  still stand; this report does not overturn it, it merely turns a batch of the 599 "undetermined"
-  rows into decidable items.
-- The "complete under the current three criteria" claim in
-  [`instruction-coverage-probe-2026-11.md`](./instruction-coverage-probe-2026-11.md)
-  still stands; this report states that conclusion's **criteria boundary** and it must not be extrapolated to "full NASM mnemonic coverage".
-- The numbers here and the regression numbers in `development-status.md` are different scopes and
-  must not overwrite each other.
+- The 10 candidates in [`nasm-insn-coverage-audit-2026-11.md`](./nasm-insn-coverage-audit-2026-11.md) still stand; this report does not overturn it, it merely turns a batch of the 599 "undetermined" rows into decidable items.
+- The "complete under the current three criteria" claim in [`instruction-coverage-probe-2026-11.md`](./instruction-coverage-probe-2026-11.md) still stands; this report states that conclusion's **criteria boundary** and it must not be extrapolated to "full NASM mnemonic coverage".
+- The numbers here and the regression numbers in `development-status.md` are different scopes and must not overwrite each other.
 
 ## 9. Reproduction
 

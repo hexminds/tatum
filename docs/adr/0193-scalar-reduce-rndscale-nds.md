@@ -1,32 +1,23 @@
 ---
 title: "Scalar `vreduce*`/`vrndscale*` become three-operand NDS, closing the omitted middle operand of scalar `vgetmant*`/`vgetexpsh`"
 adr_id: ADR-0193
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0193 Scalar `vreduce*`/`vrndscale*` become three-operand NDS, closing the omitted middle operand of scalar `vgetmant*`/`vgetexpsh`
 
-- **Status**: Accepted (2026-12-02 the user asked to "continue development"; scope = D1–D4 of this
-  ADR and TC-256; revises the sentence "`vreduce*`/`vrndscale*` are still two-operand" in ADR-0192
-  §5 negative, and the vvvv-reserved convention of ADR-0140 (TC-197) for `vreducesh`/`vrndscalesh`)
+- **Status**: Accepted (2026-12-02 the user asked to "continue development"; scope = D1–D4 of this ADR and TC-256; revises the sentence "`vreduce*`/`vrndscale*` are still two-operand" in ADR-0192 §5 negative, and the vvvv-reserved convention of ADR-0140 (TC-197) for `vreducesh`/`vrndscalesh`)
 - **Date**: 2026-12-02
-- **Impact (after confirmation)**: `tools/insns.dat`, `tools/xref_access.dat`,
-  `src/lang_insn_tables.h` (regenerated), `tests/`, `docs/`; the operand signature and encoding
-  of six existing data rows change (the old three-operand spelling no longer produces bytes),
-  and four scalar rows gain `NOOPT` (narrowing the NASM dialect's omitted-middle expansion)
-- **Related**: ADR-0192 (the three-operand fix for `vgetexpss/sd`; this batch
-  completes the same class), ADR-0140 (first registration of the FP16 reduce/scale
-  two-operand convention), ADR-0131 (first registration of scalar `vgetmant`),
-  ADR-0074 D3 (NASM may omit operands), ADR-0065 D2 (xref access classification)
+- **Impact (after confirmation)**: `tools/insns.dat`, `tools/xref_access.dat`, `src/lang_insn_tables.h` (regenerated), `tests/`, `docs/`; the operand signature and encoding of six existing data rows change (the old three-operand spelling no longer produces bytes), and four scalar rows gain `NOOPT` (narrowing the NASM dialect's omitted-middle expansion)
+- **Related**: ADR-0192 (the three-operand fix for `vgetexpss/sd`; this batch completes the same class), ADR-0140 (first registration of the FP16 reduce/scale two-operand convention), ADR-0131 (first registration of scalar `vgetmant`), ADR-0074 D3 (NASM may omit operands), ADR-0065 D2 (xref access classification)
 
 ## 1. Background and problem
 
-`vreducess/sd`, `vrndscaless/sd` and the FP16 `vreducesh`/`vrndscalesh` have been modelled
-as **three-operand** (destination, source, imm8) since registration, with EVEX.vvvv reserved:
+`vreducess/sd`, `vrndscaless/sd` and the FP16 `vreducesh`/`vrndscalesh` have been modelled as **three-operand** (destination, source, imm8) since registration, with EVEX.vvvv reserved:
 
 ```
 vreducess   xmm,xmm/m32,imm8  EVEX.LIG.66.0F3A:57/r+ib.T4

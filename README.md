@@ -7,41 +7,21 @@
 
 # Tatum
 
-[![License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](docs/development-status.md)
+[![License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE) [![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](docs/development-status.md)
 
-[![Build Status](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=build)](https://github.com/hexminds/tatum/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=tests)](https://github.com/hexminds/tatum/actions/workflows/ci.yml)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=build)](https://github.com/hexminds/tatum/actions/workflows/ci.yml) [![Tests](https://img.shields.io/github/actions/workflow/status/hexminds/tatum/ci.yml?label=tests)](https://github.com/hexminds/tatum/actions/workflows/ci.yml)
 
-![Language: C](https://img.shields.io/badge/language-C-orange.svg)
-![C Standard](https://img.shields.io/badge/C-C11-orange.svg)
-![Language: Python](https://img.shields.io/badge/language-Python-blue.svg)
-![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.23-blue.svg)
-![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
+![Language: C](https://img.shields.io/badge/language-C-orange.svg) ![C Standard](https://img.shields.io/badge/C-C11-orange.svg) ![Language: Python](https://img.shields.io/badge/language-Python-blue.svg) ![CMake](https://img.shields.io/badge/CMake-%E2%89%A53.23-blue.svg) ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)
 
-Tatum is an x86 assembler toolchain implemented in C11: `tatum` performs macro
-preprocessing, assembly, object-file generation and disassembly, `tatum-dbg`
-provides an interactive front end, `tatum-link` handles linking, and `tatum-ar`
-packs OMF object files into Microsoft Libraries. It has no third-party runtime
-dependencies and builds on Windows, Linux and macOS. The design goal is that
-the same source produces byte-identical output on every platform.
+Tatum is an x86 assembler toolchain implemented in C11: `tatum` performs macro preprocessing, assembly, object-file generation and disassembly, `tatum-dbg` provides an interactive front end, `tatum-link` handles linking, and `tatum-ar` packs OMF object files into Microsoft Libraries. It has no third-party runtime dependencies and builds on Windows, Linux and macOS. The design goal is that the same source produces byte-identical output on every platform.
 
-> Design stance: **clear syntax, explainable behavior, easy to extend**. We do
-> not aim for compatibility with existing assembler syntax, but offer an
-> optional NASM dialect (`--syntax nasm`) judged by byte-for-byte comparison.
+> Design stance: **clear syntax, explainable behavior, easy to extend**. We do not aim for compatibility with existing assembler syntax, but offer an optional NASM dialect (`--syntax nasm`) judged by byte-for-byte comparison.
 
 - Version: `0.1.0` (pre-1.0; command-line and object-file details may still change)
-- Status snapshot: 2026-12-11 — 1870 mnemonics / 4240 encoding forms, 8 output
-  formats, 565 coded diagnostics, 308 CTest cases. See
-  [`docs/development-status.md`](docs/development-status.md) for current progress.
+- Status snapshot: 2026-12-11 — 1870 mnemonics / 4240 encoding forms, 8 output formats, 565 coded diagnostics, 308 CTest cases. See [`docs/development-status.md`](docs/development-status.md) for current progress.
 - Documentation site: <https://tatum.hexminds.com>
-- Community: see [`COMMUNITY.md`](COMMUNITY.md). Initially only GitHub Discussions/
-  Issues are operated; external code contributions are not yet accepted, and
-  security issues go through private reporting.
-- Contributing: start with [`CONTRIBUTING.md`](CONTRIBUTING.md),
-  [`docs/onboarding/README.md`](docs/onboarding/README.md) and
-  [`docs/roles.md`](docs/roles.md). External developers should first confirm the
-  license and the boundaries of written authorization.
+- Community: see [`COMMUNITY.md`](COMMUNITY.md). Initially only GitHub Discussions/ Issues are operated; external code contributions are not yet accepted, and security issues go through private reporting.
+- Contributing: start with [`CONTRIBUTING.md`](CONTRIBUTING.md), [`docs/onboarding/README.md`](docs/onboarding/README.md) and [`docs/roles.md`](docs/roles.md). External developers should first confirm the license and the boundaries of written authorization.
 
 ## Capabilities
 
@@ -66,8 +46,7 @@ the same source produces byte-identical output on every platform.
 
 ## Quick start
 
-Requirements: a C compiler (MSVC 2019+ / GCC 9+ / Clang 10+), CMake ≥ 3.23,
-Python 3.9+ (generators and check scripts only, standard library only).
+Requirements: a C compiler (MSVC 2019+ / GCC 9+ / Clang 10+), CMake ≥ 3.23, Python 3.9+ (generators and check scripts only, standard library only).
 
 ```sh
 # Unified entry point: fixed parallelism, cleaned proxy and PYTHONPATH (recommended)

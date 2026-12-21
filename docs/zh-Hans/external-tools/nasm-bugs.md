@@ -10,36 +10,20 @@ source_of_truth: true
 
 # NASM 外部工具缺陷台账（NASM Bug Log）
 
-> 本文件只记录 NASM 等外部工具自身的缺陷（非本仓代码缺陷）。
-> 编号沿用 `.ai/bug-log.md` 的项目级 BUG-NNN 序列，
-> 保证历史引用不变；编号一经分配永不改号、永不复用。
+> 本文件只记录 NASM 等外部工具自身的缺陷（非本仓代码缺陷）。编号沿用 `.ai/bug-log.md` 的项目级 BUG-NNN 序列，保证历史引用不变；编号一经分配永不改号、永不复用。
 >
-> 条目格式与 `.ai/bug-log.md` 相同：
-> 现象 / 触发条件 / 根因 / 修复 / 验证 / 教训。本文件 append-only。
+> 条目格式与 `.ai/bug-log.md` 相同：现象 / 触发条件 / 根因 / 修复 / 验证 / 教训。本文件 append-only。
 
 ## BUG-015 NASM 3.02 的两个编码缺陷：`smsw` 漏发 `0x66`、描述符族 64 位形式丢 `REX.W`
 
 - **日期**：2026-11-18T07:10:30+08:00
-- **类别**：环境 / 外部工具（S-02 NASM 3.02，
-  `nasm -v` 报 `NASM version 3.02 compiled on Jun 28 2026`）
-  ——**不是本仓代码缺陷**。登记它的理由是：对拍基线自身不可靠，会让后续判定站错边。
+- **类别**：环境 / 外部工具（S-02 NASM 3.02，`nasm -v` 报 `NASM version 3.02 compiled on Jun 28 2026`）——**不是本仓代码缺陷**。登记它的理由是：对拍基线自身不可靠，会让后续判定站错边。
 - **现象**（除标注外均为 `bits 64`）：
-  1. `smsw ax` 编出 `0F 01 E0`。该串在 64 位下是 `smsw eax`（iced 解码可证），
-     即源码写 16 位、产物换成 32 位目的；`smsw ax`/`smsw eax`/`smsw rax`
-     三条**编出完全相同的三个字节**。
-     同一缺陷在 `bits 32` 下同样存在（`smsw ax` → `0F 01 E0`，即 `smsw eax`）。
-  2. `sldt rax` 编出 `0F 00 C0`（无 `REX.W`），
-     iced 解码为 `sldt eax`；
-     `smsw rax` 同理编出 `0F 01 E0`（`smsw eax`）。两条都是**静默降级**，不是报错。
-  3. 同族的 16 位形式反而是对的：`sldt ax` = `66 0F 00 C0`、
-     `str ax` = `66 0F 00 C8`（16/32/64 三种位宽都对）
-     ——说明缺陷是**局部**的，不是「整族都不发 `66`」。
-  4. 内存形式也正确：`smsw word [rax]` 与 `smsw [rax]` 都是 `0F 01 20`（SDM：
-     SMSW 的 m16 与操作数大小无关，永远不编 32/64 位宽度）。
-  5. 以上全部**无告警**，`-w+all` 也 exit 0；而 `lmsw rax`、
-     `smsw dword [rax]` 会报 error（`invalid combination of opcode and
-     operands` / `invalid operand sizes for instruction`），可见校验只在
-     部分路径上。
+  1. `smsw ax` 编出 `0F 01 E0`。该串在 64 位下是 `smsw eax`（iced 解码可证），即源码写 16 位、产物换成 32 位目的；`smsw ax`/`smsw eax`/`smsw rax`三条**编出完全相同的三个字节**。同一缺陷在 `bits 32` 下同样存在（`smsw ax` → `0F 01 E0`，即 `smsw eax`）。
+  2. `sldt rax` 编出 `0F 00 C0`（无 `REX.W`），iced 解码为 `sldt eax`；`smsw rax` 同理编出 `0F 01 E0`（`smsw eax`）。两条都是**静默降级**，不是报错。
+  3. 同族的 16 位形式反而是对的：`sldt ax` = `66 0F 00 C0`、`str ax` = `66 0F 00 C8`（16/32/64 三种位宽都对）——说明缺陷是**局部**的，不是「整族都不发 `66`」。
+  4. 内存形式也正确：`smsw word [rax]` 与 `smsw [rax]` 都是 `0F 01 20`（SDM：SMSW 的 m16 与操作数大小无关，永远不编 32/64 位宽度）。
+  5. 以上全部**无告警**，`-w+all` 也 exit 0；而 `lmsw rax`、`smsw dword [rax]` 会报 error（`invalid combination of opcode and operands` / `invalid operand sizes for instruction`），可见校验只在部分路径上。
 - **触发条件 / 复现**：
   ```
   printf 'bits 64\nsmsw ax\nsmsw eax\nsmsw rax\nsldt rax\n' > n.asm

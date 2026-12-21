@@ -11,43 +11,17 @@ source_of_truth: true
 
 # Tatum 链接器设计（tatum-link：PE32+/PE32、ELF64/ELF32、Mach-O 64/32、OMF/MZ）
 
-> 本文档记录 [ADR-0219](adr/0219-linker-introduction.md) 第 1 阶段（TC-308）、
-> [ADR-0220](adr/0220-elf64-linking.md) 第 2 阶段（TC-309）、
-> [ADR-0221](adr/0221-macho64-linking.md) 第 3 阶段（TC-310）
-> 与 [ADR-0222](adr/0222-32bit-linking.md) 第 4 阶段（TC-311）
-> 的实现契约：`tatum-link` 如何把 `tatum -f win64/win32` 产出的 COFF 目标文件链接为 PE32+/PE32、
-> 把 `tatum -f elf64/elf32` 产出的 ELF ET_REL 链接为 Linux x86-64/x86 ET_EXEC，
-> 以及把 `tatum -f macho64/macho32` 产出的 Mach-O MH_OBJECT
-> 链接为 macOS MH_EXECUTE，以及把 `tatum -f omf` 产出的 16 位
-> OMF 链接为 DOS MZ EXE 或 `.COM`（[ADR-0223](adr/0223-omf-dos-linking.md)，
-> TC-312）。16 位阶段在本文件按批次追加，不另立同名设计文档。
+> 本文档记录 [ADR-0219](adr/0219-linker-introduction.md) 第 1 阶段（TC-308）、[ADR-0220](adr/0220-elf64-linking.md) 第 2 阶段（TC-309）、[ADR-0221](adr/0221-macho64-linking.md) 第 3 阶段（TC-310）与 [ADR-0222](adr/0222-32bit-linking.md) 第 4 阶段（TC-311）的实现契约：`tatum-link` 如何把 `tatum -f win64/win32` 产出的 COFF 目标文件链接为 PE32+/PE32、把 `tatum -f elf64/elf32` 产出的 ELF ET_REL 链接为 Linux x86-64/x86 ET_EXEC，以及把 `tatum -f macho64/macho32` 产出的 Mach-O MH_OBJECT链接为 macOS MH_EXECUTE，以及把 `tatum -f omf` 产出的 16 位OMF 链接为 DOS MZ EXE 或 `.COM`（[ADR-0223](adr/0223-omf-dos-linking.md)，TC-312）。16 位阶段在本文件按批次追加，不另立同名设计文档。
 
 ## 1. 范围
 
-- 输入：COFF AMD64（`0x8664`）或 I386（`0x014C`）、
-  ELF64/ELF32 小端 x86 ET_REL、Mach-O 64/32 小端 x86 MH_OBJECT，
-  或 16/32 位 OMF（32 位见 §17）；同一链接内不得混用这些格式（`LK013`），
-  也不得混用 16/32/64 位（`LK023`）。
-- 输出：PE32+/PE32 控制台或窗口程序、固定基址的 ELF64/ELF32 ET_EXEC、
-  固定基址的 Mach-O 64/32 MH_EXECUTE，
-  或 DOS MZ EXE /`.COM`（16 位 OMF 输入）、PE32（32 位 OMF 输入）。
-- PE 动态链接：从未定义符号名解析到 `-l <dll>` 指定 DLL 的导出表，
-  生成 ILT/IAT 与 `FF 25` 跳转桩；
-  导出转发（`DLL.Function`）由系统加载器解析，链接器只校验转发字符串存在。
-- ELF 动态链接：`-l <name>` 指定共享库，
-  解析未定义函数符号为 `.plt` 桩 + `.got.plt` 槽 + `.rela.plt` 的 `R_X86_64_JUMP_SLOT`，
-  立即绑定；只导入函数（数据与 TLS 符号报 `LK017`）。
-- Mach-O 动态链接：`-l system`（或 `System`/`libSystem`）
-  解析到 `/usr/lib/libSystem.B.dylib`；
-  未定义函数生成 `__stubs` 的 `FF 25 disp32` 桩与 `__got` 槽，
-  由 `LC_DYLD_INFO_ONLY` 的立即绑定 opcodes 在加载时回填；只导入函数（数据与 TLS 报 `LK017`）。
-- Mach-O 两种形态都写 `LC_LOAD_DYLINKER`、`LC_MAIN`、
-  `LC_BUILD_VERSION` 与 ad-hoc 代码签名（`LC_CODE_SIGNATURE`）。
-- 不做：归档库、调试信息、异常/展开表、增量链接、ASLR、按序号导入、延迟加载、
-  Mach-O 惰性绑定/`chained fixups`/arm64、
-  16 位 far common；32 位 OMF 不做 4 GByte 段、
-  `LOC=11` 48 位指针、`LOC=1/2` 与 DOS 扩展器输出（§17）。
-  归档库的**产出**由独立工具 `tatum-ar` 负责（ADR-0226/0227，§18）；链接器只读取。
+- 输入：COFF AMD64（`0x8664`）或 I386（`0x014C`）、ELF64/ELF32 小端 x86 ET_REL、Mach-O 64/32 小端 x86 MH_OBJECT，或 16/32 位 OMF（32 位见 §17）；同一链接内不得混用这些格式（`LK013`），也不得混用 16/32/64 位（`LK023`）。
+- 输出：PE32+/PE32 控制台或窗口程序、固定基址的 ELF64/ELF32 ET_EXEC、固定基址的 Mach-O 64/32 MH_EXECUTE，或 DOS MZ EXE /`.COM`（16 位 OMF 输入）、PE32（32 位 OMF 输入）。
+- PE 动态链接：从未定义符号名解析到 `-l <dll>` 指定 DLL 的导出表，生成 ILT/IAT 与 `FF 25` 跳转桩；导出转发（`DLL.Function`）由系统加载器解析，链接器只校验转发字符串存在。
+- ELF 动态链接：`-l <name>` 指定共享库，解析未定义函数符号为 `.plt` 桩 + `.got.plt` 槽 + `.rela.plt` 的 `R_X86_64_JUMP_SLOT`，立即绑定；只导入函数（数据与 TLS 符号报 `LK017`）。
+- Mach-O 动态链接：`-l system`（或 `System`/`libSystem`）解析到 `/usr/lib/libSystem.B.dylib`；未定义函数生成 `__stubs` 的 `FF 25 disp32` 桩与 `__got` 槽，由 `LC_DYLD_INFO_ONLY` 的立即绑定 opcodes 在加载时回填；只导入函数（数据与 TLS 报 `LK017`）。
+- Mach-O 两种形态都写 `LC_LOAD_DYLINKER`、`LC_MAIN`、`LC_BUILD_VERSION` 与 ad-hoc 代码签名（`LC_CODE_SIGNATURE`）。
+- 不做：归档库、调试信息、异常/展开表、增量链接、ASLR、按序号导入、延迟加载、Mach-O 惰性绑定/`chained fixups`/arm64、16 位 far common；32 位 OMF 不做 4 GByte 段、`LOC=11` 48 位指针、`LOC=1/2` 与 DOS 扩展器输出（§17）。归档库的**产出**由独立工具 `tatum-ar` 负责（ADR-0226/0227，§18）；链接器只读取。
 
 ## 2. 模块与数据流
 

@@ -1,43 +1,29 @@
 ---
 title: APX PUSH2/POP2 family prerequisite plan and first batch of EVEX map4 gap-fill
 adr_id: ADR-0170
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0170 APX PUSH2/POP2 family prerequisite plan and first batch of EVEX map4 gap-fill
 
-- **Status** : Accepted (2026-12-02T00:27:19+08:00 the user chose the "APX push2 prerequisite plan"
-  via option cards; 2026-12-02T00:51:35+08:00 confirmed "start work on the plan"; 2026-12-02T01:04:33+08:00 the first
-  TC-230 implementation completed with full verification passing; this ADR sets the scope and
-  batches, and the first batch covers only the four EVEX map4 rows)
+- **Status** : Accepted (2026-12-02T00:27:19+08:00 the user chose the "APX push2 prerequisite plan" via option cards; 2026-12-02T00:51:35+08:00 confirmed "start work on the plan"; 2026-12-02T01:04:33+08:00 the first TC-230 implementation completed with full verification passing; this ADR sets the scope and batches, and the first batch covers only the four EVEX map4 rows)
 - **Date** : 2026-12-02
-- **Affected scope (after confirmation)** : `tools/cpus.dat` , `tools/insns.dat` , `tools/xref_access.dat`
-  , `tools/regs.dat` , the two generated tables, `tools/gen_insn_tables.py`
-  , `src/lang_asm.c` , `src/lang_disasm.c` , `tests/` , `docs/`
-- **Related** : ADR-0115 (audit D5: a candidate is not a
-  defect), ADR-0054 (evidence hierarchy), ADR-0003 (generated artefacts), ADR-0065 (xref), ADR-0133
-  (EVEX map5/6), ADR-0153 (new encoding kind), ADR-0143 (NASM explicit prefix)
+- **Affected scope (after confirmation)** : `tools/cpus.dat` , `tools/insns.dat` , `tools/xref_access.dat` , `tools/regs.dat` , the two generated tables, `tools/gen_insn_tables.py` , `src/lang_asm.c` , `src/lang_disasm.c` , `tests/` , `docs/`
+- **Related** : ADR-0115 (audit D5: a candidate is not a defect), ADR-0054 (evidence hierarchy), ADR-0003 (generated artefacts), ADR-0065 (xref), ADR-0133 (EVEX map5/6), ADR-0153 (new encoding kind), ADR-0143 (NASM explicit prefix)
 
 ## 1. Background and problem
 
-Of the 20 remaining audit candidates, 6 are APX stack operations: `push2` / `pop2` / `push2p` / `pop2p`
-  / `pushp` / `popp` . They are the only real instruction family still unimplemented; the other 14
-  are NASM default-width inferences or already-judged odd cases / intentional deviations (handled in other batches or registered).
+Of the 20 remaining audit candidates, 6 are APX stack operations: `push2` / `pop2` / `push2p` / `pop2p` / `pushp` / `popp` . They are the only real instruction family still unimplemented; the other 14 are NASM default-width inferences or already-judged odd cases / intentional deviations (handled in other batches or registered).
 
-Forensics on 2026-12-01 determined that these 6 are not a 'pure data row' gap-fill: they span two encodings
-  (EVEX map4 and REX2) and depend on APX EGPR R16–R31. The user had chosen the three future-ISA instructions
-  first; this round re-selected the APX family but asked for a prerequisite plan first, so this ADR
-  sets the boundary and batches, with the first batch covering only the lowest-risk four EVEX map4 rows.
+Forensics on 2026-12-01 determined that these 6 are not a 'pure data row' gap-fill: they span two encodings (EVEX map4 and REX2) and depend on APX EGPR R16–R31. The user had chosen the three future-ISA instructions first; this round re-selected the APX family but asked for a prerequisite plan first, so this ADR sets the boundary and batches, with the first batch covering only the lowest-risk four EVEX map4 rows.
 
 ## 2. Upstream basis and measured bytes
 
-Criterion: NASM 3.02 `-f bin` (`bits 64`) byte-for-byte measurement; evidence hierarchy
-  per ADR-0054, no hardware measurement, byte contract follows NASM. Probes
-  are in `temp/probe_apx*.py` , raw artefacts in `temp/probe-apx/` .
+Criterion: NASM 3.02 `-f bin` (`bits 64`) byte-for-byte measurement; evidence hierarchy per ADR-0054, no hardware measurement, byte contract follows NASM. Probes are in `temp/probe_apx*.py` , raw artefacts in `temp/probe-apx/` .
 
 | Source | NASM 3.02 bytes | Encoding |
 | --- | --- | --- |
@@ -50,30 +36,16 @@ Criterion: NASM 3.02 `-f bin` (`bits 64`) byte-for-byte measurement; evidence hi
 
 Cross-validation (changing only one operand):
 
-- `push2 rbx, rax` = `62 f4 64 18 ff f0` : P1 changes from `7c` to `64`
-  , showing **the first operand is in vvvv** (NDD) and the second in ModRM.rm; `push2 rax, rbx` has
-  P1=`7c` (vvvv reserved value `1111` → rax), ModRM=`f3` (`/6`, rm=rbx).
+- `push2 rbx, rax` = `62 f4 64 18 ff f0` : P1 changes from `7c` to `64` , showing **the first operand is in vvvv** (NDD) and the second in ModRM.rm; `push2 rax, rbx` has P1=`7c` (vvvv reserved value `1111` → rax), ModRM=`f3` (`/6`, rm=rbx).
 - `pop2 rbx, rax` = `62 f4 64 18 8f c0` : isomorphic, `/0` fixed group.
-- `push2p` / `pop2p` differ from `push2` / `pop2` only by setting P1's
-  W bit from 0 to 1 (`7c` → `fc` ); the map
-  is still 4 — **this family needs no map12** , correcting the earlier coarse "map4/map12" description.
-- `{evex} push2` bytes match the default; `{rex2} push2` is rejected by NASM.
-  `{rex2} pushp` bytes match the default; `{evex} pushp` is rejected. Explicit prefixes
-  are optional decoration and are not in the first batch.
-- EGPR examples: `push2 r16, r17` = `62 fc 7c 10 ff f1` , `pushp r16` =
-  `d5 18 50` , `popp r31` = `d5 19 5f` . The existing EVEX
-  prefix generator can already write P0 high bits and
-  P2.V' bit4; **what is missing is the r16–r31 names and gating in regs.dat** , not the EVEX fields themselves.
-- tatum current state: all six report `AS121` ; `r16` /`r17`/`r31` (including `r16d` /`r16w`)
-  are not accepted at the lexer level; `cpus.dat` has no `apx` key; the generator's
-  `MAP` and `ENC_EVEX_RE` have no `M4` ; the disassembler's `parse_evex()` explicitly rejects `mm == 4` .
+- `push2p` / `pop2p` differ from `push2` / `pop2` only by setting P1's W bit from 0 to 1 (`7c` → `fc` ); the map is still 4 — **this family needs no map12** , correcting the earlier coarse "map4/map12" description.
+- `{evex} push2` bytes match the default; `{rex2} push2` is rejected by NASM. `{rex2} pushp` bytes match the default; `{evex} pushp` is rejected. Explicit prefixes are optional decoration and are not in the first batch.
+- EGPR examples: `push2 r16, r17` = `62 fc 7c 10 ff f1` , `pushp r16` = `d5 18 50` , `popp r31` = `d5 19 5f` . The existing EVEX prefix generator can already write P0 high bits and P2.V' bit4; **what is missing is the r16–r31 names and gating in regs.dat** , not the EVEX fields themselves.
+- tatum current state: all six report `AS121` ; `r16` /`r17`/`r31` (including `r16d` /`r16w`) are not accepted at the lexer level; `cpus.dat` has no `apx` key; the generator's `MAP` and `ENC_EVEX_RE` have no `M4` ; the disassembler's `parse_evex()` explicitly rejects `mm == 4` .
 
 ## 3. Design decisions
 
-**D1 — Three batches, first batch only the four EVEX map4 rows.** TC-230 adds the traditional 64-bit GPR (R0–R15) forms of `push2` /
-  `pop2` / `push2p` / `pop2p` ; the REX2 path for `pushp` /
-  `popp` and EGPR R16–R31 each get separate ADRs/TCs. The first batch closes
-  4 audit candidates (20→16) without changing the `AS121` status of `pushp` /`popp`.
+**D1 — Three batches, first batch only the four EVEX map4 rows.** TC-230 adds the traditional 64-bit GPR (R0–R15) forms of `push2` / `pop2` / `push2p` / `pop2p` ; the REX2 path for `pushp` / `popp` and EGPR R16–R31 each get separate ADRs/TCs. The first batch closes 4 audit candidates (20→16) without changing the `AS121` status of `pushp` /`popp`.
 
 **D2 — Four data rows in the first batch, roles NDD + fixed group.** Append to `tools/insns.dat` :
 

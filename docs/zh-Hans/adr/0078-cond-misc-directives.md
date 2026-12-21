@@ -53,8 +53,7 @@ source_of_truth: true
 | `incbin`、`sectalign`、`default`、`common`、`absolute`、`static`、`segment`、`import` | 0 | 1 | Tatum 未实现 |
 | `%use` | 0 | 1 | Tatum 未实现 `%use`（TC-117） |
 
-（`dt`/`do`/`dy`/`dz`/`rest`/`reso`/`resy`/`resz`
-原列在本表的「Tatum 0 / NASM 1」行；ADR-0198 实现后已从差异表移除。）
+（`dt`/`do`/`dy`/`dz`/`rest`/`reso`/`resy`/`resz`原列在本表的「Tatum 0 / NASM 1」行；ADR-0198 实现后已从差异表移除。）
 
 ### D3 `%iffile` 只按给定路径找，不搜索 include 路径
 

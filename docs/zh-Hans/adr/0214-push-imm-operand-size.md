@@ -12,15 +12,8 @@ source_of_truth: true
 
 - **状态**：Accepted（2026-12-10 用户确认，开工 TC-302）
 - **日期**：2026-12-10
-- **影响范围**：`tools/insns.dat`（两条 `push imm` 行加 `STK`）、
-  `tools/gen_insn_tables.py`（`STK` 旗标）、`src/lang_insn_tables.h`（重生成）、
-  `src/lang_asm_encode.c`（`insn_imm_selectable()` 与 `emit_gpr_form()`）、
-  `src/diag_codes.def`（新增 `AS281`）
-  及生成的 `src/diag_codes_table.h` / `docs/diagnostics.md`、`tests/`、`docs/`
-- **相关**：ADR-0025 D2/D3（`iz` 与 `ibs` 的既有口径）、
-  ADR-0074 D3（`decl_w` 的语义）、ADR-0181 D6（本缺口的登记处）、
-  ADR-0213 §6（`0x66` 缺口修掉后把 `bits 16`
-  的 `push dword` 纳入矩阵）、INV-01/02/03/07
+- **影响范围**：`tools/insns.dat`（两条 `push imm` 行加 `STK`）、`tools/gen_insn_tables.py`（`STK` 旗标）、`src/lang_insn_tables.h`（重生成）、`src/lang_asm_encode.c`（`insn_imm_selectable()` 与 `emit_gpr_form()`）、`src/diag_codes.def`（新增 `AS281`）及生成的 `src/diag_codes_table.h` / `docs/diagnostics.md`、`tests/`、`docs/`
+- **相关**：ADR-0025 D2/D3（`iz` 与 `ibs` 的既有口径）、ADR-0074 D3（`decl_w` 的语义）、ADR-0181 D6（本缺口的登记处）、ADR-0213 §6（`0x66` 缺口修掉后把 `bits 16`的 `push dword` 纳入矩阵）、INV-01/02/03/07
 
 ## 1. 背景与问题
 

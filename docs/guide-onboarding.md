@@ -1,7 +1,7 @@
 ---
 title: Onboarding Guide
 doc_id: GUIDE-ONBOARDING
-version: 0.7
+version: 0.8
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -11,28 +11,19 @@ source_of_truth: false
 
 # Onboarding Guide
 
-> This is the entry page for onboarding material; detailed content is collected
-> under [`onboarding/`](./onboarding/README.md). This page only answers "what to
-> read first and how to proceed"; it does not duplicate the environment setup,
-> workflow, or day-by-day plan.
+> This is the entry page for onboarding material; detailed content is collected under [`onboarding/`](./onboarding/README.md). This page only answers "what to read first and how to proceed"; it does not duplicate the environment setup, workflow, or day-by-day plan.
 
 ## 1. Five minutes: what Tatum is
 
-Tatum is an x86 assembly toolchain implemented in C11: a single executable
-performs macro preprocessing, assembly, object-file generation and
-disassembly, with no third-party runtime dependencies. Windows, Linux and macOS
-build the same bytes from the same source.
+Tatum is an x86 assembly toolchain implemented in C11: a single executable performs macro preprocessing, assembly, object-file generation and disassembly, with no third-party runtime dependencies. Windows, Linux and macOS build the same bytes from the same source.
 
 Read these three places first, without expanding further:
 
-1. The "Capabilities" and "Known limitations" sections of
-   [`../README.md`](../README.md).
+1. The "Capabilities" and "Known limitations" sections of [`../README.md`](../README.md).
 2. [`charter.md`](./charter.md) §1–§3: scope, principles and non-goals.
 3. [`glossary.md`](./glossary.md): the single source for terminology.
 
-Tatum is **proprietary software**; external contributors should first read
-[`../CONTRIBUTING.md`](../CONTRIBUTING.md) and §0 of
-[`onboarding/README.md`](./onboarding/README.md) for the licensing boundary.
+Tatum is **proprietary software**; external contributors should first read [`../CONTRIBUTING.md`](../CONTRIBUTING.md) and §0 of [`onboarding/README.md`](./onboarding/README.md) for the licensing boundary.
 
 ## 2. Onboarding material
 

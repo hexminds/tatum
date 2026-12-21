@@ -1,43 +1,33 @@
 ---
 title: "APX batch ten: REX2 expansion for legacy unary and shift instructions"
 adr_id: ADR-0183
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0183 APX batch ten: REX2 expansion for legacy unary and shift instructions
 
-- **Status**: Accepted (2026-12-02 the user confirmed "confirm
-  start work"; authorisation scope = D1–D6 of this ADR and TC-245)
+- **Status**: Accepted (2026-12-02 the user confirmed "confirm start work"; authorisation scope = D1–D6 of this ADR and TC-245)
 - **Date**: 2026-12-02
-- **Affected scope (after confirmation)**: `tools/insns.dat`,
-  `src/lang_insn_tables.h` (regenerated), `tests/`, `docs/`;
-  no change expected to `src/lang_asm.c` / `src/lang_disasm.c`
-- **Related**: ADR-0182 D6 / ADR-0181 D6 / ADR-0180 D5 (gap
-  list), ADR-0177 (`R2OK` and generic REX2), ADR-0179
-  (same-family EVEX shapes), ADR-0172 (EGPR and `AS264`),
-  ADR-0002/0003 (row order and generated artefacts), ADR-0054 (evidence hierarchy)
+- **Affected scope (after confirmation)**: `tools/insns.dat`, `src/lang_insn_tables.h` (regenerated), `tests/`, `docs/`; no change expected to `src/lang_asm.c` / `src/lang_disasm.c`
+- **Related**: ADR-0182 D6 / ADR-0181 D6 / ADR-0180 D5 (gap list), ADR-0177 (`R2OK` and generic REX2), ADR-0179 (same-family EVEX shapes), ADR-0172 (EGPR and `AS264`), ADR-0002/0003 (row order and generated artefacts), ADR-0054 (evidence hierarchy)
 
 ## 1. Background and problem
 
-ADR-0179 added EVEX (APX integer promotion) shapes for `inc`/`dec`/`neg`/`not`
-and the eight shifts, but their legacy rows have never been marked `R2OK`. Therefore:
+ADR-0179 added EVEX (APX integer promotion) shapes for `inc`/`dec`/`neg`/`not` and the eight shifts, but their legacy rows have never been marked `R2OK`. Therefore:
 
 - `{rex2} inc rax` and `{rex2} shl rax, cl` report `AS267`;
 - `inc r16`, `shl r16, 2` and `not r16` report `AS269`;
 - the disassembler can only fall back to `db` for bytes such as `D5 08 FF C0`.
 
-NASM 3.02 accepts all of these shapes. This batch is the
-per-family expansion of item 1 under "Next steps" in
-`development-status.md`; it adds no encoding kind, no new forms and no new diagnostic code.
+NASM 3.02 accepts all of these shapes. This batch is the per-family expansion of item 1 under "Next steps" in `development-status.md`; it adds no encoding kind, no new forms and no new diagnostic code.
 
 ## 2. Upstream basis and measured bytes (NASM 3.02, `-f bin`, `bits 64`)
 
-Probe
-`temp/probe_unary_shift_rex2*.asm`, output `*.bin`/`*.lst` (not committed).
+Probe `temp/probe_unary_shift_rex2*.asm`, output `*.bin`/`*.lst` (not committed).
 
 | Source | Bytes | Note |
 | --- | --- | --- |
@@ -63,8 +53,7 @@ Probe
 | `{rex2} inc byte [rsp]` | `D5 00 FE 04 24` | SIB |
 | `{rex2} dec word [r12]` | `66 D5 01 FF 0C 24` | B3 |
 
-This confirms that these families, like `add`/`mov`, are "the same legacy form with only the
-prefix replaced": `0x66` still precedes `D5`, and `D0`/`D1` for implicit 1 are unchanged under REX2.
+This confirms that these families, like `add`/`mov`, are "the same legacy form with only the prefix replaced": `0x66` still precedes `D5`, and `D0`/`D1` for implicit 1 are unchanged under REX2.
 
 ## 3. Decisions
 
@@ -80,32 +69,15 @@ prefix replaced": `0x66` still precedes `D5`, and `D0`/`D1` for implicit 1 are u
 
 Form count, mnemonic count and capability-key count are all unchanged; the number of forms with `r2ok` set goes from 130 to 186.
 
-**D2 — zero encoder changes.**
-The generic REX2 branch of `emit_gpr_form()` already emits W by `width` and R3/R4/B3/B4 by
-`reg_field`/`rmop`; these three families all use map0 opcodes, their `/X` group numbers
-(`incdec` 0/1, shift 4–7, rotate 0–3) are below 8 and produce no extension bit, `n1` does not
-enter the immediate byte, and `ibu` takes the existing immediate path. `src/lang_asm.c` is
-expected to change zero lines; if the red phase proves a change is needed, stop and revise the plan first.
+**D2 — zero encoder changes.** The generic REX2 branch of `emit_gpr_form()` already emits W by `width` and R3/R4/B3/B4 by `reg_field`/`rmop`; these three families all use map0 opcodes, their `/X` group numbers (`incdec` 0/1, shift 4–7, rotate 0–3) are below 8 and produce no extension bit, `n1` does not enter the immediate byte, and `ibu` takes the existing immediate path. `src/lang_asm.c` is expected to change zero lines; if the red phase proves a change is needed, stop and revise the plan first.
 
-**D3 — zero disassembler changes.**
-These bytes are all map0 REX2 with `M0=0`, which the generic path of `parse_rex2()` already
-decodes; candidate filtering works through `r2ok` and rendering reuses `render_reg_apx()` with
-the `{rex2}` prefix. The implicit 1 and `cl` text of `D0`/`D1` come from the existing rendering path.
+**D3 — zero disassembler changes.** These bytes are all map0 REX2 with `M0=0`, which the generic path of `parse_rex2()` already decodes; candidate filtering works through `r2ok` and rendering reuses `render_reg_apx()` with the `{rex2}` prefix. The implicit 1 and `cl` text of `D0`/`D1` come from the existing rendering path.
 
-**D4 — the `40+r` short forms of `inc`/`dec` are not marked.**
-`$incdec gpr16` / `gpr32` are `N64` (`40` is a REX prefix in long
-mode) and unreachable in 64-bit mode, while REX2 exists only in
-64-bit mode; `inc ax` in long mode goes through `FF /0` (`66 D5 00 FF C0`).
+**D4 — the `40+r` short forms of `inc`/`dec` are not marked.** `$incdec gpr16` / `gpr32` are `N64` (`40` is a REX prefix in long mode) and unreachable in 64-bit mode, while REX2 exists only in 64-bit mode; `inc ax` in long mode goes through `FF /0` (`66 D5 00 FF C0`).
 
-**D5 — left open.**
-The 0F-map rows of `shld`/`shrd` (`0F A4/A5`) and `bt`/`bts`/`btr`/`btc`, the
-immediate and segment-register forms of `push`/`pop`, EGPR as memory
-base/index (`AS264`), and combining `{rex2}` with `{vex}`. Each gets a separate ADR/TC.
+**D5 — left open.** The 0F-map rows of `shld`/`shrd` (`0F A4/A5`) and `bt`/`bts`/`btr`/`btc`, the immediate and segment-register forms of `push`/`pop`, EGPR as memory base/index (`AS264`), and combining `{rex2}` with `{vex}`. Each gets a separate ADR/TC.
 
-**D6 — no new diagnostics.**
-`{rex2} inc ah` still reports `AS166`; `shift qword [r16], 1` still reports
-`AS264`; `{rex2}` under `bits 32` still reports `AS270`; `{rex2} {evex} shl` still
-reports `AS268`; and an explicit `{rex2}` under `cpu x86-64` still reports the capability gap.
+**D6 — no new diagnostics.** `{rex2} inc ah` still reports `AS166`; `shift qword [r16], 1` still reports `AS264`; `{rex2}` under `bits 32` still reports `AS270`; `{rex2} {evex} shl` still reports `AS268`; and an explicit `{rex2}` under `cpu x86-64` still reports the capability gap.
 
 ## 4. Rejected alternatives and reasons
 
@@ -122,33 +94,26 @@ reports `AS268`; and an explicit `{rex2}` under `cpu x86-64` still reports the c
 
 **Positive**
 
-- `inc`/`dec`/`neg`/`not` and the eight shifts (`cl`, implicit 1 and imm8 × 8/16/32/64-bit)
-  all accept `{rex2}` and automatic EGPR selection, so `inc r16` and `shl r16, 2` no longer error.
+- `inc`/`dec`/`neg`/`not` and the eight shifts (`cl`, implicit 1 and imm8 × 8/16/32/64-bit) all accept `{rex2}` and automatic EGPR selection, so `inc r16` and `shl r16, 2` no longer error.
 - The change is concentrated in 56 data-row flag bits, with zero changes to the encoder and disassembler.
 - The disassembler decodes these `D5` map0 bytes into re-encodable text, matching NASM bytes.
 
 **Negative**
 
 - The number of `r2ok` forms of `InsnForm` rises from 130 to 186, widening the generated-table diff.
-- The shift family now has a row-order dependency where "implicit 1 goes through `D0`/`D1`"; a later
-  row-order change would alter the selection result for `{rex2} shl rax, 1` (equivalent bytes but one byte longer).
+- The shift family now has a row-order dependency where "implicit 1 goes through `D0`/`D1`"; a later row-order change would alter the selection result for `{rex2} shl rax, 1` (equivalent bytes but one byte longer).
 - `sal` and `shl` share an encoding and are marked once each, so both templates must be updated together in later expansions.
 
 ## 6. Review triggers
 
-- A later SDM / NASM version changes the encoding of shift implicit
-  1 (the `D0`/`D1` vs `C0`/`C1` selection) or the W semantics of REX2.
+- A later SDM / NASM version changes the encoding of shift implicit 1 (the `D0`/`D1` vs `C0`/`C1` selection) or the W semantics of REX2.
 - `shld`/`shrd` or the `bt` family get their own batch (then update the gap list in D5).
 - When EGPR memory base (`AS264`) is relaxed, the REX2 byte criterion for the memory forms of these families must be redefined.
 - The `40+r` forms of `inc`/`dec` gain a new encoding path in long mode.
 
 ## 7. Basis
 
-- Current state and gaps: ADR-0182 D6, ADR-0181 D6, ADR-0180 D5,
-  ADR-0177 D6/D8, item 1 under "Next steps" in `docs/development-status.md`.
-- Existing mechanism: `R2OK` in `tools/insns.dat`,
-  `emit_gpr_form()` in `src/lang_asm.c`,
-  `parse_rex2()` / `render_reg_apx()` in `src/lang_disasm.c`.
+- Current state and gaps: ADR-0182 D6, ADR-0181 D6, ADR-0180 D5, ADR-0177 D6/D8, item 1 under "Next steps" in `docs/development-status.md`.
+- Existing mechanism: `R2OK` in `tools/insns.dat`, `emit_gpr_form()` in `src/lang_asm.c`, `parse_rex2()` / `render_reg_apx()` in `src/lang_disasm.c`.
 - Same-family EVEX shapes: ADR-0179 (TC-241).
-- Evidence: NASM 3.02 `-f bin` measurements
-  (`temp/probe_unary_shift_rex2*.asm`, not committed).
+- Evidence: NASM 3.02 `-f bin` measurements (`temp/probe_unary_shift_rex2*.asm`, not committed).

@@ -1,18 +1,16 @@
 ---
 title: Definition of Done (DoD)
 doc_id: PROC-DOD
-version: 0.9
+version: 0.10
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
 # Definition of Done (DoD)
 
-> This file is the **sole source** for completion criteria; [`AGENTS.md`](../../AGENTS.md) §2 keeps
-> only a quick reference. It breaks "all satisfied" into a checklist that can be ticked one item at a
-> time and pointed at a concrete command, and lists the most common forms of fake completion.
+> This file is the **sole source** for completion criteria; [`AGENTS.md`](../../AGENTS.md) §2 keeps only a quick reference. It breaks "all satisfied" into a checklist that can be ticked one item at a time and pointed at a concrete command, and lists the most common forms of fake completion.
 
 ## 1. Three DoD Levels
 
@@ -25,15 +23,12 @@ source_of_truth: true
 ## 2. Task-level Checklist
 
 - [ ] Change is complete and `git diff` contains no files unrelated to the task
-- [ ] The mandatory verification for the matching row of [`../testing.md`](../testing.md) §1.1 was run
-      (not just "ran ctest")
+- [ ] The mandatory verification for the matching row of [`../testing.md`](../testing.md) §1.1 was run (not just "ran ctest")
 - [ ] New or changed behavior has tests; bug fixes have a case that reproduces the original problem
 - [ ] No new compiler warnings (`grep -ci warning <build log>` matches the baseline)
 - [ ] Generated artifacts were regenerated when touched, and the matching `--check` was run
-- [ ] Documents are in sync: specification / design / [`development-status.md`](../development-status.md)
-      / [`development-log.md`](../development-log.md)
-- [ ] This round's new reusable practical pitfalls were synced to
-      [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md)(write "none" if there are none)
+- [ ] Documents are in sync: specification / design / [`development-status.md`](../development-status.md) / [`development-log.md`](../development-log.md)
+- [ ] This round's new reusable practical pitfalls were synced to [`.ai/handoff-practices.md`](../../.ai/handoff-practices.md)(write "none" if there are none)
 - [ ] Open items are written into the status "open items" table, not left only in the conversation
 
 ## 3. Batch-level Checklist (Before Committing)

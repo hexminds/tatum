@@ -23,8 +23,7 @@ source_of_truth: true
 
 ## 2. 实测事实（nasm 3.02）
 
-命令都在 `temp/tc115/` 下跑过；`nasm -v` = `NASM version 3.02 compiled on
-Jun 28 2026`。
+命令都在 `temp/tc115/` 下跑过；`nasm -v` = `NASM version 3.02 compiled on Jun 28 2026`。
 
 ### 2.1 值、类型与「能不能直接进 `db`」
 

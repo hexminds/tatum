@@ -1,10 +1,10 @@
 ---
 title: "tatum-ar quick append (`q`) and symbol-index rebuild (`s`) (L2)"
 adr_id: ADR-0254
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-21
 category: decision
 source_of_truth: true
 ---
@@ -13,33 +13,20 @@ source_of_truth: true
 
 - **Status**: Accepted (2026-12-20)
 - **Date**: 2026-12-20
-- **Scope**: `tatum-ar` gains two subcommands: `q` (quick append — append members, never
-  replace) and `s` (rebuild the symbol index in place, the `ranlib` operation). The third
-  deferred item from ADR-0227 §3, `u` (mtime-based update), stays declined and is not reopened.
+- **Scope**: `tatum-ar` gains two subcommands: `q` (quick append — append members, never replace) and `s` (rebuild the symbol index in place, the `ranlib` operation). The third deferred item from ADR-0227 §3, `u` (mtime-based update), stays declined and is not reopened.
 - **Related**: ADR-0226/0227 (`tatum-ar`), ADR-0238 (COFF archive), ADR-0248 (ELF64 archive).
 
 ## 1. Background and problem
 
-ADR-0226 (archive writer) and ADR-0227 (incremental operation) delivered `r` (create/merge),
-`d` (delete), `t` (list), and `x` (extract), and deferred three operations to a later batch:
-`u`, `q`, and `s`. ADR-0227 §3 already declined `u` on the grounds that archive timestamps are
-fixed at zero for byte reproducibility (INV-08), so an mtime-based update has nothing to compare.
-The two remaining items are `q` and `s`.
+ADR-0226 (archive writer) and ADR-0227 (incremental operation) delivered `r` (create/merge), `d` (delete), `t` (list), and `x` (extract), and deferred three operations to a later batch: `u`, `q`, and `s`. ADR-0227 §3 already declined `u` on the grounds that archive timestamps are fixed at zero for byte reproducibility (INV-08), so an mtime-based update has nothing to compare. The two remaining items are `q` and `s`.
 
-GNU `ar` gives `q` ("quick append") and `s` ("write an object-file index", the `ranlib`
-operation) distinct roles. In `tatum-ar` the symbol index is always rebuilt atomically on every
-write (ADR-0227 D5), so GNU `q`'s historical "append without updating the index" fast path is
-meaningless here. What remains useful is the *safety* distinction between `r` and `q`: `r`
-replaces a same-named member in place, while `q` refuses to overwrite an existing member. The
-`s` operation remains useful as a standalone repair/normalize step: re-derive the `/` symbol
-index and `//` long-name table from member content without adding or removing members.
+GNU `ar` gives `q` ("quick append") and `s` ("write an object-file index", the `ranlib` operation) distinct roles. In `tatum-ar` the symbol index is always rebuilt atomically on every write (ADR-0227 D5), so GNU `q`'s historical "append without updating the index" fast path is meaningless here. What remains useful is the *safety* distinction between `r` and `q`: `r` replaces a same-named member in place, while `q` refuses to overwrite an existing member. The `s` operation remains useful as a standalone repair/normalize step: re-derive the `/` symbol index and `//` long-name table from member content without adding or removing members.
 
 ## 2. Decision
 
 ### D1. Scope
 
-Add `q` and `s` to `tatum-ar`. Do not implement `u`; ADR-0227 §3's decline stands unchanged and
-is reaffirmed here rather than reopened.
+Add `q` and `s` to `tatum-ar`. Do not implement `u`; ADR-0227 §3's decline stands unchanged and is reaffirmed here rather than reopened.
 
 ### D2. CLI contract
 

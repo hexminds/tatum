@@ -12,22 +12,12 @@ source_of_truth: false
 
 - **状态**：Accepted（2026-12-10 用户要求收口 `[map]` 缺口）
 - **日期**：2026-12-10
-- **影响范围**：`src/lang_asm.c`（白名单与分派）、
-  `src/lang_asm_internal.h`（`Asm.map_*`）、
-  `src/lang_asm_output.c`（`render_map`）、
-  `src/lang_asm.h`（`LangAsmOptions` 的 `map` /`map_path_out` / `output_name`）、
-  `src/lang_run.c`（写出映射文件）、`src/lang_asm_directive.c`（`asm_map`）、
-  `docs/security-privacy.md`（源码可写文件）、
-  `tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、
-  `docs/adr/0074-nasm-syntax-mode.md` §4.2
-- **相关**：ADR-0074（NASM 方言）、ADR-0208（方括号伪指令）、
-  ADR-0210/0211（同批缺口）、TC-300（本卡）
+- **影响范围**：`src/lang_asm.c`（白名单与分派）、`src/lang_asm_internal.h`（`Asm.map_*`）、`src/lang_asm_output.c`（`render_map`）、`src/lang_asm.h`（`LangAsmOptions` 的 `map` /`map_path_out` / `output_name`）、`src/lang_run.c`（写出映射文件）、`src/lang_asm_directive.c`（`asm_map`）、`docs/security-privacy.md`（源码可写文件）、`tests/unit/test_lang_asm.c`、`tests/compare_nasm/nasm_syntax_matrix.py`、`docs/adr/0074-nasm-syntax-mode.md` §4.2
+- **相关**：ADR-0074（NASM 方言）、ADR-0208（方括号伪指令）、ADR-0210/0211（同批缺口）、TC-300（本卡）
 
 ## 1. 背景与问题
 
-`[map]` 让 NASM 在汇编时输出映射文件（段布局与符号地址）。
-tatum 没有映射产物，TC-294 起以 `AS277` 拒收并登记为缺口。
-NASM 3.02 实测（2026-12-10）：
+`[map]` 让 NASM 在汇编时输出映射文件（段布局与符号地址）。tatum 没有映射产物，TC-294 起以 `AS277` 拒收并登记为缺口。NASM 3.02 实测（2026-12-10）：
 
 | 写法 | NASM 行为 |
 | --- | --- |
@@ -39,9 +29,7 @@ NASM 3.02 实测（2026-12-10）：
 | `[map a b c]` | 接受，多余记号忽略 |
 | `[map "q.map"]` | 文件名按字面含引号，打不开则报错 |
 
-映射内容是 NASM 自己的文本格式：`- NASM Map file -`、源文件/输出文件、
-程序 origin、段摘要（Vstart/Start/Stop/Length/Class/Name），
-`all` 时再加每段详情与按段分组的符号（Real/Virtual/Name）。
+映射内容是 NASM 自己的文本格式：`- NASM Map file -`、源文件/输出文件、程序 origin、段摘要（Vstart/Start/Stop/Length/Class/Name），`all` 时再加每段详情与按段分组的符号（Real/Virtual/Name）。
 
 ## 2. 决策
 

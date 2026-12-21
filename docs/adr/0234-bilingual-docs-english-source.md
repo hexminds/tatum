@@ -1,39 +1,29 @@
 ---
 title: Bilingual documentation site with English as the source of truth
 adr_id: ADR-0234
-version: 0.2
+version: 0.3
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
 # ADR-0234 Bilingual documentation site with English as the source of truth
 
-- **Status**: Accepted (funnyddq explicitly approved on 2026-12-12: scaffold the
-  bilingual framework first; English at the root + Chinese under zh-Hans;
-  English becomes the source of truth)
+- **Status**: Accepted (funnyddq explicitly approved on 2026-12-12: scaffold the bilingual framework first; English at the root + Chinese under zh-Hans; English becomes the source of truth)
 - **Date**: 2026-12-12
-- **Scope**: `docs/zh-Hans/` (new), `README.md` / `README.zh-Hans.md`,
-  `website/.vitepress/config.mts`, `website/scripts/prepare-docs.mjs`,
-  `tests/check_docs.py`, `tests/doc_version.py`, `tools/docs/check_doc_links.py`, `AGENTS.md`
-- **Related**: ADR-0232 (documentation index architecture), ADR-0233 (number
-  removal); open-source preparation
+- **Scope**: `docs/zh-Hans/` (new), `README.md` / `README.zh-Hans.md`, `website/.vitepress/config.mts`, `website/scripts/prepare-docs.mjs`, `tests/check_docs.py`, `tests/doc_version.py`, `tools/docs/check_doc_links.py`, `AGENTS.md`
+- **Related**: ADR-0232 (documentation index architecture), ADR-0233 (number removal); open-source preparation
 
 ## 1. Context and problem
 
-The project is being prepared for open source. The documentation site must move
-from Chinese-only to bilingual, with English taking the source-of-truth role:
+The project is being prepared for open source. The documentation site must move from Chinese-only to bilingual, with English taking the source-of-truth role:
 
 1. Open-source readers default to English, so the site's root locale must be English.
-2. Chinese is the language of all existing docs and must be retained as a
-   secondary language — not discarded, and not maintained as a second source of truth.
-3. If both languages claim to be authoritative, conflicts have no tie-breaker and
-   the two will drift apart over time.
+2. Chinese is the language of all existing docs and must be retained as a secondary language — not discarded, and not maintained as a second source of truth.
+3. If both languages claim to be authoritative, conflicts have no tie-breaker and the two will drift apart over time.
 
-On 2026-12-12 funnyddq made three explicit decisions: **scaffold the bilingual
-framework first** (translate body text in later batches), **English at the root +
-Chinese under zh-Hans**, and **English becomes the source of truth**.
+On 2026-12-12 funnyddq made three explicit decisions: **scaffold the bilingual framework first** (translate body text in later batches), **English at the root + Chinese under zh-Hans**, and **English becomes the source of truth**.
 
 ## 2. Decisions
 
@@ -77,24 +67,16 @@ D7. **Default development language is English**: all newly written code and
 
 ## 3. Transition state and follow-up
 
-During the framework stage the translation body text is still the initial Chinese
-content, identical to the English source. As `docs/` root documents are translated
-to English in batches, the corresponding `docs/zh-Hans/` translations must be kept
-in sync; move one batch at a time rather than attempting a full migration at once.
-Translation integrity is guaranteed by mirror link checks and the site build.
+During the framework stage the translation body text is still the initial Chinese content, identical to the English source. As `docs/` root documents are translated to English in batches, the corresponding `docs/zh-Hans/` translations must be kept in sync; move one batch at a time rather than attempting a full migration at once. Translation integrity is guaranteed by mirror link checks and the site build.
 
 ## 4. Alternatives considered (rejected)
 
 - **A. Maintain both languages as sources**: no tie-breaker for conflicts — rejected.
-- **B. Keep Chinese as the source, English as reference**: contradicts the open-source
-  default readership and project direction — rejected.
-- **C. Root as a language picker, English under `en/`**: deviates from VitePress
-  conventions and complicates link rewriting — rejected.
+- **B. Keep Chinese as the source, English as reference**: contradicts the open-source default readership and project direction — rejected.
+- **C. Root as a language picker, English under `en/`**: deviates from VitePress conventions and complicates link rewriting — rejected.
 
 ## 5. Verification
 
-- `npm run docs:build`: 624 English pages, 310 Chinese pages, both `lang` values and
-  the language switcher render correctly;
+- `npm run docs:build`: 624 English pages, 310 Chinese pages, both `lang` values and the language switcher render correctly;
 - `check_doc_links.py --site --docs website/.docs`: 2829 relative links all pass;
-- `check_docs.py` / `doc_version.py` / `gen_test_docs.py` / `gen_diag_codes.py`
-  and the remaining gates are all green.
+- `check_docs.py` / `doc_version.py` / `gen_test_docs.py` / `gen_diag_codes.py` and the remaining gates are all green.

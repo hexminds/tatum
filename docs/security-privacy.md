@@ -1,10 +1,10 @@
 ---
 title: Tatum Security and Privacy Design
 doc_id: SEC
-version: 0.16
+version: 0.17
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-21
 category: overview
 source_of_truth: true
 ---
@@ -51,8 +51,7 @@ The assembler does not execute input; threats concentrate on **memory safety**, 
 | T-10 | Privacy leak | Any path | No network, no writes outside the user's directory, no telemetry | — |
 | T-11 | Source-specified write path | NASM-dialect `[map …]` directive (ADR-0212) | Written directly relative to the current working directory; open failure reported. Same as NASM | No atomic replacement/overwrite protection; path comes from the source file, so handling untrusted source needs outer isolation (see §4.2) |
 
-**Conclusion (no hedging)**: this project has **partial memory-safety verification only**. Since 2026-11-21 there are three: the ASan build with `-DTATUM_SANITIZE=address` (ADR-0055, confirmed compatible with the static CRT), deterministic mutation fuzz via the CTest case `fuzz_smoke` — **both exits fed** (assembly source mutation ~2/3, disassembly arbitrary bytes ~1/3, ADR-0055 D8 / TC-085), and since 2026-11-22 the **UBSan trap-mode build** (ADR-0067 / TC-099: clang-cl tree, `-fsanitize=undefined` / `-fsanitize-trap=undefined`, UB → `ud1`, zero runtime, zero triggers across all 262 cases).
-Since 2026-11-27 a **coverage-guided in-process fuzz** was added (ADR-0105 / TC-145: libFuzzer drives `tests/fuzz/fuzz_tatum.c`, 20k rounds at 465 exec/s, `cov 3452` / `ft 13280`, `fuzz_short` registered only in the `-DTATUM_FUZZ=ON` clang-cl tree). Since 2026-11-28 a **UBSan source-line-location mode** was added (ADR-0107 / TC-148: `-DTATUM_SANITIZE=undefined-report`, a custom handler prints `runtime error: <type> at <file>:<line>:<col>` without linking the locally unavailable official runtime; probe confirms correct line numbers, and that tree shows zero UB triggers across 282 functional/golden items). Since 2026-11-28 TC-149 restored the local `-DTATUM_FUZZ=ON` tree: `LLVMFuzzerCustomMutator` is confirmed to take over, `fuzz_short` 20k rounds green, and two runs with the same seed agree (ADR-0107 §8.2).
+**Conclusion (no hedging)**: this project has **partial memory-safety verification only**. Since 2026-11-21 there are three: the ASan build with `-DTATUM_SANITIZE=address` (ADR-0055, confirmed compatible with the static CRT), deterministic mutation fuzz via the CTest case `fuzz_smoke` — **both exits fed** (assembly source mutation ~2/3, disassembly arbitrary bytes ~1/3, ADR-0055 D8 / TC-085), and since 2026-11-22 the **UBSan trap-mode build** (ADR-0067 / TC-099: clang-cl tree, `-fsanitize=undefined` / `-fsanitize-trap=undefined`, UB → `ud1`, zero runtime, zero triggers across all 262 cases). Since 2026-11-27 a **coverage-guided in-process fuzz** was added (ADR-0105 / TC-145: libFuzzer drives `tests/fuzz/fuzz_tatum.c`, 20k rounds at 465 exec/s, `cov 3452` / `ft 13280`, `fuzz_short` registered only in the `-DTATUM_FUZZ=ON` clang-cl tree). Since 2026-11-28 a **UBSan source-line-location mode** was added (ADR-0107 / TC-148: `-DTATUM_SANITIZE=undefined-report`, a custom handler prints `runtime error: <type> at <file>:<line>:<col>` without linking the locally unavailable official runtime; probe confirms correct line numbers, and that tree shows zero UB triggers across 282 functional/golden items). Since 2026-11-28 TC-149 restored the local `-DTATUM_FUZZ=ON` tree: `LLVMFuzzerCustomMutator` is confirmed to take over, `fuzz_short` 20k rounds green, and two runs with the same seed agree (ADR-0107 §8.2).
 
 **Still absent**: fuzz input and ASan active together (the local LLVM 23 has only dynamic ASan, which mixed with the libFuzzer runtime of the bundled static CRT causes false crashes inside libFuzzer, so ADR-0105 §7.2 does coverage instrumentation only — grown corpus must be replayed in an ASan tree), **leak detection** (Windows ASan has no LSan). The T-02 stress baseline has been added (§2.1, TC-086), but it gives **numbers**, not a limit: memory still grows linearly with input size. Externally we may only say "crashes, out-of-bounds and common undefined behaviors have been covered with ASan + UBSan (trap/line-location) + mutation fuzz"; we must **not** claim "memory safety verified" or "no undefined behavior", nor write "fuzz found nothing" as "no leaks". This boundary is written in ADR-0055 §2 D7, ADR-0067 D6 and ADR-0107 §8; changing it requires a new ADR.
 
