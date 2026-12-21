@@ -27,17 +27,18 @@ Tatum 与 NASM 是**两种设计哲学**：
 
 Tatum 用 C11 写成，目标是把 x86/x86-64 源码稳定地汇编成 flat binary 或 ELF64 目标文件（`ET_REL`），并内置一整套宏预处理器。核心架构决策如下。
 
-### 2.1 双前端：一个可执行文件、两套独立语言管道
+### 2.1 三前端：一个可执行文件、两套独立语言管道外加一条串联管道
 
-这是最独特的决策之一（ADR-0006）：
+这是最独特的决策之一（ADR-0006），后经 ADR-0071（`asm` 串联）与 ADR-0072（默认改回 `lang`）扩展：
 
 ```
 tatum
- ├─ --frontend=preproc（默认）→ 旧 `%` 前缀宏预处理器（lexer/preproc/macro/expr）
- └─ --frontend=lang（新）     → lang_lexer→lang_parser→lang_exec→lang_ir→lang_asm→lang_obj
+ ├─ --frontend=preproc → 旧 `%` 前缀宏预处理器（lexer/preproc/macro/expr）
+ ├─ --frontend=lang（默认）→ lang_lexer→lang_parser→lang_exec→lang_ir→lang_asm→lang_obj
+ └─ --frontend=asm（别名 --assemble）→ 先 preproc 写入 tmpfile() 流，再交给 lang（内存串联，ADR-0071）
 ```
 
-两个前端共享 `opts`（GNU 风格参数解析）、`diag`（诊断）、`outfile`（原子写出）、`strutil`，词法/语法模块彼此独立。这样诊断格式、参数解析、安全写出逻辑只有一份实现，两个前端行为天然一致；代价是 CLI 选项要区分「共享」与「仅 lang 前端有效」（如 `--emit-asm`、`-f elf64`）。
+三个前端共享 `opts`（GNU 风格参数解析）、`diag`（诊断）、`outfile`（原子写出）、`strutil`，两套语言管道的词法/语法模块彼此独立；`asm` 不新增第三套词法，只是把两者串联。这样诊断格式、参数解析、安全写出逻辑只有一份实现，三个前端行为天然一致；代价是 CLI 选项要区分「共享」与「仅会汇编的前端有效」（如 `--emit-asm`、`-f elf64`，`lang` 与 `asm` 通用）。
 
 ### 2.2 全解析语句模型（区别于 NASM 的「行透传」）
 
@@ -131,4 +132,4 @@ tools/insns.dat → gen_insn_tables.py → src/lang_insn_tables.h → lang_asm.c
 - [`../syntax-v0.1.md`](../syntax-v0.1.md)（词法 DFA、语句模型、ELF64 重定位）
 - [`../design-insn-tables.md`](../design-insn-tables.md)（三层边界、编码规格分类）
 - [`../reference/sources.md`](../reference/sources.md)（NASM 作为对拍基线的定位）
-- ADR-0001（三层数据驱动）、ADR-0002（首匹配顺序）、ADR-0006（双前端）
+- ADR-0001（三层数据驱动）、ADR-0002（首匹配顺序）、ADR-0006（双前端）、ADR-0071（asm 串联管道）、ADR-0072（默认前端改回 lang）

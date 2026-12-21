@@ -153,21 +153,24 @@ preproc 前端的关键字是 \nolinkurl{keywords.md}。本手册与它们冲突
 
 \section{Tatum 是什么}
 
-Tatum 是一个单二进制的汇编工具，内含\textbf{两个互斥的前端}：
+Tatum 是一个单二进制的汇编工具，内含\textbf{三个前端取值、两条流水线}：
 
 \noindent
 \begin{tabularx}{\linewidth}{@{}llL@{}}
 \toprule
 前端 & 选项 & 输入语言与用途 \\
 \midrule
-preproc & \texttt{--frontend=preproc} & 以 \texttt{\%} 开头的 NASM 风格预处理器；\\
-        &                                & 宏预处理与文本生成，可作通用预处理器 \\
-lang    & 默认（\tc{--frontend=lang}） & 本手册描述的自有语言；\\
+lang    & 默认（\tc{--frontend=lang}） & 本手册描述的自有语言，输入\textbf{须已展开}；\\
         &                                & 汇编：宏、伪指令、指令编码、输出 \\
+asm     & \tc{-a} / \tc{--frontend=asm} & 两种都行：先展开 \texttt{\%} 宏，再汇编；\\
+        &                                & 一条命令跑完两段，日常用法 \\
+preproc & \tc{-E} / \texttt{--frontend=preproc} & 以 \texttt{\%} 开头的 NASM 风格预处理器；\\
+        &                                & 只出展开文本，或作通用预处理器 \\
 \bottomrule
 \end{tabularx}
 
-两者共用同一份二进制与同一套命令行框架，但\textbf{语法与语义完全独立}：
+三者共用同一份二进制与同一套命令行框架，\texttt{asm} 只是「先 preproc 再 lang」
+的串联、不引入第三套语法；但两套\textbf{语法与语义完全独立}：
 preproc 前端不认 \verb|#const|，lang 前端不认 \verb|%define|。选错前端的
 典型症状是把源码原样抄进输出文件——因为 preproc 前端只是文本处理器。
 
@@ -306,7 +309,7 @@ tatum [options] <input>
 \toprule
 选项 & 说明 & 缺省 \\
 \midrule
-\tc{--frontend <preproc|lang>} & 选择前端 & \tc{lang} \\
+\tc{--frontend <preproc|lang|asm>} & 选择前端 & \tc{lang} \\
 \tc{-I, --include <dir>} & 追加 \texttt{\%include} 搜索目录（可重复） & 无 \\
 \tc{-D, --define <name[=v]>} & 预定义宏（可重复，默认值 \tc{1}） & 无 \\
 \tc{-p, --prefix <char>} & preproc 前端的指令前缀字符（只对该前端生效） & \texttt{\%} \\

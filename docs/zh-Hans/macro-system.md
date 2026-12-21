@@ -13,7 +13,9 @@ source_of_truth: true
 
 ## 1. 范围
 
-本文档描述宏系统的数据结构与展开语义，作为实现与测试的依据。用户可见的语法、示例与限制见 [`docs/keywords.md`](keywords.md)；模块分层与整体数据流见 [`docs/high-level-design.md`](high-level-design.md)。
+本文档描述 `%` 前缀宏预处理器（`--frontend=preproc`）的数据结构与展开语义，作为实现与测试的依据。用户可见的语法、示例与限制见 [`docs/keywords.md`](keywords.md)；模块分层与整体数据流见 [`docs/high-level-design.md`](high-level-design.md)。
+
+`%` 指令宏系统（含 `%define`/`%idefine` 的 `MK_LAZY`）只在 `preproc`（`--frontend=preproc` / `-E`，只展开）与 `asm`（`--frontend=asm` / `--assemble`，按 ADR-0071 在内存中串联 preproc → lang）两个前端生效；`lang` 前端（`--frontend=lang`，CLI 默认）不运行预处理器，不认识 `%define`（报 AS165），改用其自身的 `#` 指令宏系统。
 
 本文档描述的行为与 `src/macro.c`、`src/preproc.c` 的实现一致。
 

@@ -1,7 +1,7 @@
 ---
 title: Tatum vs NASM Architecture Comparison Report
 doc_id: COMPARE-NASM
-version: 0.8
+version: 0.9
 status: Archived
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -27,17 +27,18 @@ In one sentence: NASM wins on **capability and compatibility**, Tatum wins on **
 
 Tatum is written in C11 and aims to assemble x86/x86-64 source reliably into flat binary or ELF64 object files (`ET_REL`), with a complete macro preprocessor built in. The core architectural decisions follow.
 
-### 2.1 Dual Front Ends: One Executable, Two Independent Language Pipelines
+### 2.1 Three Front Ends: One Executable, Two Language Pipelines and One Chained Pipeline
 
-This is one of the most distinctive decisions (ADR-0006):
+This is one of the most distinctive decisions (ADR-0006), later extended by ADR-0071 (`asm` composition) and ADR-0072 (default reassigned to `lang`):
 
 ```
 tatum
  ├─ --frontend=preproc → the legacy `%`-prefix macro preprocessor (lexer/preproc/macro/expr)
- └─ --frontend=lang (default) → lang_lexer→lang_parser→lang_exec→lang_ir→lang_asm→lang_obj
+ ├─ --frontend=lang (default) → lang_lexer→lang_parser→lang_exec→lang_ir→lang_asm→lang_obj
+ └─ --frontend=asm (alias --assemble) → preproc into a tmpfile() stream, then lang (in-memory, ADR-0071)
 ```
 
-The two front ends share `opts` (GNU-style argument parsing), `diag` (diagnostics), `outfile` (atomic writes) and `strutil`, while their lexer/parser modules are independent. This gives one implementation of diagnostic formatting, argument parsing and safe-write logic, so the two front ends behave identically by construction; the cost is that CLI options must distinguish "shared" from "lang front end only" (such as `--emit-asm`, `-f elf64`).
+The three front ends share `opts` (GNU-style argument parsing), `diag` (diagnostics), `outfile` (atomic writes) and `strutil`, while the two language pipelines keep their lexer/parser modules independent; `asm` adds no third lexer, only composing the two. This gives one implementation of diagnostic formatting, argument parsing and safe-write logic, so the three front ends behave identically by construction; the cost is that CLI options must distinguish "shared" from "assembling front ends only" (such as `--emit-asm`, `-f elf64`, shared by `lang` and `asm`).
 
 ### 2.2 Fully Parsed Statement Model (versus NASM's "Line Pass-Through")
 
@@ -131,4 +132,4 @@ The two are not on the same track: Tatum does not seek to replace NASM, but to p
 - [`../syntax-v0.1.md`](../syntax-v0.1.md) (lexer DFA, statement model, ELF64 relocations)
 - [`../design-insn-tables.md`](../design-insn-tables.md) (three-layer boundaries, encoding-spec classification)
 - [`../reference/sources.md`](../reference/sources.md) (NASM's role as cross-check baseline)
-- ADR-0001 (three-layer data-driven), ADR-0002 (first-match order), ADR-0006 (dual front ends)
+- ADR-0001 (three-layer data-driven), ADR-0002 (first-match order), ADR-0006 (dual front ends), ADR-0071 (asm composition pipeline), ADR-0072 (default front end reassigned to lang)

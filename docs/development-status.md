@@ -1,7 +1,7 @@
 ---
 title: Current Development Status
 doc_id: STATUS
-version: 2.294
+version: 2.295
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -45,7 +45,7 @@ source_of_truth: true
 - **Still handled by the hand-written encoder**: `in`/`out`, descriptor instructions (sgdt/sidt/lgdt/lidt/invlpg, sldt/str/lldt/ltr/verr/verw, smsw/lmsw), string instructions (movs/stos/lods/cmps/scas in b/w/d/q), and the remaining 13 members of the 80286 family. The E-batch assessment concluded that none of the three categories should migrate for now (`design-insn-tables.md` §5).
 - **Modes and gating**: `bits 16`/`bits 32`/`bits 64` are all usable, and 8086 / 286 / 386 capability gating is closed at mnemonic level; the 16/32-bit corners have no substantive gaps, and relocation does not exist under the current output formats. A shift count of 1 encoded as `D0`/`D1` is not a gap. Two **equivalent encodings** are deliberately not done (`xchg` register directions, `rep` with the `0x66` bit order), see `syntax-v0.1.md` §9.7.
 - **Encoding coverage**: AVX-512 F/BW/DQ/CD/ER/PF and VL gating, and mask/broadcast/rounding decorator permissions, are all verified against the SDM; 13 encoding specifications including VEX/EVEX/REX2/XOP. The disassembler has landed legacy mappings, VEX, and EVEX, with **4** residual text-expressiveness boundaries, all rip-rel (`design-disassembler.md` §8).
-- **Language front ends**: the `lang` front end (lexer / parser / executor / assembler / disassembler) and preproc (NASM and MASM dialects) form a dual front end; lang-only doc comments feed `--emit-doc` (ADR-0253). Diagnostics cover **596 codes with 1627/1627 call sites (100%) carrying a code**, a hard gate.
+- **Language front ends**: three frontend values on one binary — `lang` (default; lexer / parser / executor / assembler / disassembler), `preproc` (NASM and MASM dialects, `%` macros), and `asm` (`--assemble` / `--frontend=asm`, preproc chained into lang in memory); lang-only doc comments feed `--emit-doc` (ADR-0253). Diagnostics cover **596 codes with 1627/1627 call sites (100%) carrying a code**, a hard gate.
 - **Artifacts**: `tatum` (batch), `tatum-dbg` (interactive front end: `A/D/O/B/W/Q/?`, `R/T/G/E/P/F/C/M/U`), `tatum-link` (linking), and `tatum-ar` (archiving: `r` create/merge, `d` delete, `t`/`x`).
 
 ## Next Steps (recommended order)

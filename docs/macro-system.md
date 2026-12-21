@@ -1,7 +1,7 @@
 ---
 title: Macro System Specification
 doc_id: MACRO
-version: 0.26
+version: 0.27
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -15,7 +15,7 @@ source_of_truth: true
 
 This document describes the data structures and expansion semantics of the `%`-prefixed macro preprocessor (`--frontend=preproc`) as the basis for implementation and testing. User-visible syntax, examples, and restrictions are documented in [`docs/keywords.md`](keywords.md); module layering and overall data flow are documented in [`docs/high-level-design.md`](high-level-design.md).
 
-Sections 1–9 cover only that preprocessor macro system; its behavior matches the implementation in `src/macro.c` and `src/preproc.c`. The `lang` frontend (`--frontend=lang`, the CLI default since 2026-12-18, superseding ADR-0072) has its own `#`-directive macro system (`#const`, `#var`, `#expr`, `#macro`, `#for`, `#while`, `#repeat`); its normative rules are in [`docs/syntax-v0.1.md`](syntax-v0.1.md), and §10 below is the design record behind it.
+Sections 1–9 cover only that preprocessor macro system; its behavior matches the implementation in `src/macro.c` and `src/preproc.c`. The `%`-directive system — every `MK_*` kind in §2.1, including `MK_LAZY` from `%define`/`%idefine` — runs in the `preproc` frontend (`--frontend=preproc` / `-E`, expand only) and the `asm` frontend (`--frontend=asm` / `--assemble`, which chains `preproc` → `lang` in memory per ADR-0071). The `lang` frontend (`--frontend=lang`, the CLI default since 2026-12-18, superseding ADR-0072) does not run the preprocessor: it rejects `%` directives such as `%define` (`AS165`), and instead has its own `#`-directive macro system (`#const`, `#var`, `#expr`, `#macro`, `#for`, `#while`, `#repeat`); its normative rules are in [`docs/syntax-v0.1.md`](syntax-v0.1.md), and §10 below is the design record behind it.
 
 ## 2. Data Structures
 

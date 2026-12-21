@@ -163,24 +163,30 @@
             <li>未经验证，不得声称功能已实现或修改已完成。</li>
           </ol>
 
-          <h3 class="sub">两个前端，一条工具链</h3>
-          <div class="grid cols-2">
+          <h3 class="sub">三个前端，两条流水线</h3>
+          <div class="grid cols-3">
             <div class="card">
               <div class="ic">%</div>
-              <h5><code>%</code> 前缀宏预处理器（默认）</h5>
+              <h5><code>%</code> 前缀宏预处理器（<code>--frontend=preproc</code>）</h5>
               <p>行透传 + 字节恒等快速路径。只识别 <code>%</code> 指令与宏调用，其余行按输入原文输出，产出<strong>文本</strong>交给下游汇编器。</p>
             </div>
             <div class="card">
               <div class="ic">#</div>
-              <h5><code>#</code> 新语言前端（<code>--frontend=lang</code>）</h5>
+              <h5><code>#</code> 新语言前端（默认，<code>--frontend=lang</code>）</h5>
               <p>全解析语句模型：先词法、语法解析，再执行产出<strong>语句 IR</strong>，汇编为目标对象中间表示后按
                 <code>-f bin</code>（默认 flat binary）或 <code>-f elf64</code>（ELF64 目标文件）写出。
               </p>
             </div>
+            <div class="card">
+              <div class="ic">→</div>
+              <h5><code>asm</code> 串联流水线（<code>--frontend=asm</code>）</h5>
+              <p>先 <code>%</code> 宏替换、再交给 <code>#</code> 前端汇编，一条命令跑完两段；经内存流串联，不产生中间文件。</p>
+            </div>
           </div>
           <div class="note highlight">
             <strong>关键取舍（决策 1）</strong>：<code>%</code> 前端选择「行透传」保证字节恒等，代价是无法在解析层校验操作数；
-            新语言前端选择「全解析」，放弃字节恒等，换来结构化语句与早期校验。二者互相独立，按需选择。
+            新语言前端选择「全解析」，放弃字节恒等，换来结构化语句与早期校验。二者互相独立，按需选择；<code>asm</code>
+            只是把这两段串联起来，不引入第三种语义。
           </div>
         </section>
 
@@ -203,18 +209,21 @@
 
           <h3 class="sub">公共 API 与前端切换</h3>
           <p>
-            两个前端共用同一个入口与同一份配置结构，差异收敛到
+            三个前端共用同一个入口与同一份配置结构，差异收敛到
             <code>TatumOptions.frontend</code> 一个字段：
           </p>
-          <pre><span class="c">// 前端选择：默认 % 前缀预处理器</span>
+          <pre><span class="c">// 前端选择：默认 lang（新语言前端）</span>
 <span class="k">#define</span> TATUM_FRONTEND_PREPROC 0
-<span class="k">#define</span> TATUM_FRONTEND_LANG    1</pre>
+<span class="k">#define</span> TATUM_FRONTEND_LANG    1
+<span class="k">#define</span> TATUM_FRONTEND_ASM      2</pre>
           <p>分发出现在 <code>tatum_run_file</code> / <code>tatum_run_stream</code>：</p>
-          <pre><span class="k">int</span> rc = (opt &amp;&amp; opt-&gt;frontend == TATUM_FRONTEND_LANG)
-             ? lang_run_stream(in, input, output, opt)
-             : run_stream(in, input, output, opt);</pre>
+          <pre><span class="k">switch</span> (opt ? opt-&gt;frontend : TATUM_FRONTEND_PREPROC) {
+<span class="k">case</span> TATUM_FRONTEND_LANG:  rc = lang_run_stream(in, input, output, opt, <span class="k">NULL</span>); <span class="k">break</span>;
+<span class="k">case</span> TATUM_FRONTEND_ASM:    rc = run_pipeline(in, input, output, opt); <span class="k">break</span>;
+<span class="k">default</span>:                rc = run_stream(in, input, output, opt);     <span class="k">break</span>;
+}</pre>
           <p>
-            两个前端因此共享同一套诊断上下文、同一套原子输出与同一份
+            三个前端因此共享同一套诊断上下文、同一套原子输出与同一份
             <code>TatumOptions</code>，而不是各自维护独立的程序入口。
           </p>
 
@@ -248,7 +257,7 @@ lang_obj_write_elf64(...)  <span class="c">// 写出 ELF64 目标文件（-f elf
           </p>
 
           <h3 class="sub">共享基础设施</h3>
-          <p>两个前端不各自实现横切能力，而是复用四块基础设施：</p>
+          <p>三个前端不各自实现横切能力，而是复用四块基础设施：</p>
           <ul>
             <li><code>diag</code>：诊断上下文，线程局部绑定，<code>error</code>/<code>warning</code>/<code>note</code>
               三级，<code>note</code> 承载宏展开回溯链；</li>
@@ -1086,10 +1095,10 @@ nest 1   <span class="c">; → db 1 / db (1 + 1) / db ((1 + 1) + 1)</span></pre>
       --max-rep &lt;n&gt;          %rep 单次迭代上限（默认 1000000）
       --max-errors &lt;n&gt;     一次运行最多报多少条错误（默认 20，0 = 不限制）
       --show-config &lt;d|a&gt;    default / actual 输出 JSON 配置
-      --frontend &lt;p|l&gt;       preproc / lang 选择前端
-  <span class="o">-f</span>, --format &lt;bin|elf64&gt;   lang 前端输出格式（默认 bin）
-      --emit-asm             语句 IR 转储（仅 lang 前端）
-      --dump-tokens          词法记号流转储（仅 lang 前端，调试）
+      --frontend &lt;p|l|a&gt;     preproc / lang / asm 选择前端（默认 lang）
+  <span class="o">-f</span>, --format &lt;bin|elf64&gt;   lang / asm 前端输出格式（默认 bin）
+      --emit-asm             语句 IR 转储（仅会汇编的前端：lang / asm）
+      --dump-tokens          词法记号流转储（仅 lang / asm，调试）
   <span class="o">-M</span>, --dependencies       输出 Make 依赖规则
   <span class="o">-h</span>, --help    <span class="o">-V</span>, --version</pre>
 

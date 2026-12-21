@@ -50,8 +50,8 @@ DIAG_CODE(IO006, error, 无法打开输入文件)
 DIAG_CODE(IO007, error, 无法创建临时文件)
 
 /* ---------------- LX：词法与记号 ---------------- */
-DIAG_CODE(LX001, error, 字符串字面量在行末或输入结束前没有闭合（两个前端的词法共用）)
-DIAG_CODE(LX002, error, 块注释没有闭合（两个前端的词法共用）)
+DIAG_CODE(LX001, error, 字符串字面量在行末或输入结束前没有闭合（preproc 与 lang 两个词法器共用）)
+DIAG_CODE(LX002, error, 块注释没有闭合（preproc 与 lang 两个词法器共用）)
 DIAG_CODE(LX003, error, 数值字面量非法（进制前缀后无数字、出现非法数字字符或尾随标识符字符）)
 DIAG_CODE(LX004, error, 出现不能构成任何记号的字符)
 
