@@ -1,7 +1,7 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.122
+version: 1.123
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -1115,7 +1115,7 @@ dq 0x1234
 - `-Werror` / `-w+error`: promote all `warning`s to `error` (exit 1, no artifact); `-Wno-error` / `-w-error` cancels promotion (ADR-0100 / TC-137). `-Werror=<code-or-prefix>` / `-w+error=<code-or-prefix>` promotes only the specified spec, and `-Wno-error=<code-or-prefix>` / `-w-error=<code-or-prefix>` cancels it; an exact code overrides a two-digit prefix, and later same-level writes override earlier ones. `-Wno-<code-or-prefix>` / `-w-<code-or-prefix>` is an alias of `--suppress`, still using the three-source union. Only short-option spellings are supported (no long alias). Tatum has no warning disabled by default, so pure enable (`-WPP072`, `-w+PP072`) reports `tatum: error[CL023]: ...` and exits 2; unregistered specs and specs pointing only to errors/notes likewise report `CL023`. Unlike NASM's semantic classes (`user`, `pp-*`, …), specs use only the 11 two-digit prefixes or five-digit codes; promotion exists only in the CLI and public `TatumOptions` fields, with no config key, and does not apply to `--disasm` (combination reports `CL006`).
 - `--syntax <tatum|nasm|asm86|masm>`: assembly language **dialect**, default `tatum` (ADR-0074, ADR-0162, ADR-0217). Orthogonal to `--frontend`: `--syntax=nasm -E` still yields expanded text, and `--syntax=nasm` means "macro expansion + NASM-syntax assembly". Invalid values report `tatum: error[CL001]: invalid syntax '<value>' (expected 'tatum', 'nasm', 'asm86' or 'masm')`. See §9.5.3 and §9.5.4 for value differences.
 - `--emit-asm` remains a diagnostic dump: it emits normalized statement IR text and generates no binary.
-- `-l, --list <file>`: write the listing to `<file>`, with `-` meaning stdout. Content falls into two classes by frontend: assembling frontends (`lang`/`asm`) produce an **assembly listing** (§9.5.1), and `preproc` (the default) produces a **preprocessor listing** (§9.5.2). It is mutually exclusive with `--emit-asm` / `--dump-tokens` / `-M` (reporting `tatum: --list and --emit-asm are
+- `-l, --list <file>`: write the listing to `<file>`, with `-` meaning stdout. Content falls into two classes by frontend: assembling frontends (`lang`/`asm`) produce an **assembly listing** (§9.5.1), and `preproc` produces a **preprocessor listing** (§9.5.2). It is mutually exclusive with `--emit-asm` / `--dump-tokens` / `-M` (reporting `tatum: --list and --emit-asm are
   mutually exclusive` / `... --dump-tokens ...` / `... --dependencies ...`),
   the listing and `-o` may not point to the same file (`tatum: --list and --output must be different
   files`, also rejected when the target does not yet exist), and they may not both be stdout (`tatum: listing and output cannot both go to stdout`). The listing is written after the binary; if binary writing fails, no listing is written.

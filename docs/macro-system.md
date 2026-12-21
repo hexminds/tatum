@@ -1,10 +1,10 @@
 ---
 title: Macro System Specification
 doc_id: MACRO
-version: 0.24
+version: 0.26
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-21
 category: design
 source_of_truth: true
 ---
@@ -13,9 +13,9 @@ source_of_truth: true
 
 ## 1. Scope
 
-This document describes the data structures and expansion semantics of the macro system as the basis for implementation and testing. User-visible syntax, examples, and restrictions are documented in [`docs/keywords.md`](keywords.md); module layering and overall data flow are documented in [`docs/high-level-design.md`](high-level-design.md).
+This document describes the data structures and expansion semantics of the `%`-prefixed macro preprocessor (`--frontend=preproc`) as the basis for implementation and testing. User-visible syntax, examples, and restrictions are documented in [`docs/keywords.md`](keywords.md); module layering and overall data flow are documented in [`docs/high-level-design.md`](high-level-design.md).
 
-The behavior described here matches the implementation in `src/macro.c` and `src/preproc.c`.
+Sections 1–9 cover only that preprocessor macro system; its behavior matches the implementation in `src/macro.c` and `src/preproc.c`. The `lang` frontend (`--frontend=lang`, the CLI default since 2026-12-18, superseding ADR-0072) has its own `#`-directive macro system (`#const`, `#var`, `#expr`, `#macro`, `#for`, `#while`, `#repeat`); its normative rules are in [`docs/syntax-v0.1.md`](syntax-v0.1.md), and §10 below is the design record behind it.
 
 ## 2. Data Structures
 
@@ -596,9 +596,11 @@ All three are built-in defaults and can be overridden with config keys `max-dept
 - Macro bodies produced by `%deftok` do not recognize parameter references (the macro itself has no parameters).
 - String macro directives operate on bytes and are not encoding-aware.
 
-## 10. New-Language Design Record (`exp/modern-macro` draft)
+## 10. New-Language (`lang`) Design Record
 
-> This section is a design record. Sections 1–9 describe the current `%`-prefixed macro preprocessor; this section records the target language design on the `exp/modern-macro` branch. The lexer, parser, executor, assembler (including instruction encoding for a common x86-64 integer subset), and CLI integration have been implemented. Finalized rules are documented in [`docs/syntax-v0.1.md`](syntax-v0.1.md).
+> This section is a design record. Sections 1–9 describe the `%`-prefixed macro preprocessor (`--frontend=preproc`); this section records the decisions behind the `lang` frontend's macro language, made on the former `exp/modern-macro` branch before it was merged and became the default frontend (`--frontend=lang`). The lexer, parser, executor, assembler (including instruction encoding for a common x86-64 integer subset), and CLI integration have been implemented. Finalized rules are documented in [`docs/syntax-v0.1.md`](syntax-v0.1.md).
+>
+> Decisions left open below were later finalized by follow-up ADRs: ADR-0241 (`#include` / `#import`), ADR-0242 (macro expansion chain), ADR-0243 (operand parameter categories `reg` / `mem` / `imm`), ADR-0244 (identifier synthesis — explicitly not included), ADR-0250 / ADR-0255 / ADR-0256 (three-tier assembly-time introspection), and ADR-0253 (documentation comments). Those ADRs are normative in `syntax-v0.1.md`; this section is a historical snapshot of the design process.
 
 ### 10.1 Design Method
 

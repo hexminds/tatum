@@ -1,10 +1,10 @@
 ---
 title: Tatum vs NASM Architecture Comparison Report
 doc_id: COMPARE-NASM
-version: 0.7
+version: 0.8
 status: Archived
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -33,8 +33,8 @@ This is one of the most distinctive decisions (ADR-0006):
 
 ```
 tatum
- ├─ --frontend=preproc (default) → the legacy `%`-prefix macro preprocessor (lexer/preproc/macro/expr)
- └─ --frontend=lang (new)        → lang_lexer→lang_parser→lang_exec→lang_ir→lang_asm→lang_obj
+ ├─ --frontend=preproc → the legacy `%`-prefix macro preprocessor (lexer/preproc/macro/expr)
+ └─ --frontend=lang (default) → lang_lexer→lang_parser→lang_exec→lang_ir→lang_asm→lang_obj
 ```
 
 The two front ends share `opts` (GNU-style argument parsing), `diag` (diagnostics), `outfile` (atomic writes) and `strutil`, while their lexer/parser modules are independent. This gives one implementation of diagnostic formatting, argument parsing and safe-write logic, so the two front ends behave identically by construction; the cost is that CLI options must distinguish "shared" from "lang front end only" (such as `--emit-asm`, `-f elf64`).

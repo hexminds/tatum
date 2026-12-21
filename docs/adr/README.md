@@ -1,10 +1,10 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.226
+version: 1.227
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-21
 source_of_truth: false
 ---
 
@@ -118,7 +118,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0069](0069-quote-escape-semantics.md) | Align quoted-literal escape semantics with NASM (single/double quotes do not escape, … | Accepted | [Digest](digests/0051-0100.md#adr-0069) |
 | [ADR-0070](0070-preproc-listing.md) | The classic frontend (preproc) also supports -l and emits a preprocessor listing | Accepted | [Digest](digests/0051-0100.md#adr-0070) |
 | [ADR-0071](0071-assemble-pipeline.md) | The classic frontend does "macro expansion + assembly" in one command, -E emits only the expansion | Accepted | [Digest](digests/0051-0100.md#adr-0071) |
-| [ADR-0072](0072-default-frontend-assemble.md) | Default frontend switched to the assembly pipeline: one command produces the artifact | Accepted | [Digest](digests/0051-0100.md#adr-0072) |
+| [ADR-0072](0072-default-frontend-assemble.md) | Default frontend switched to the assembly pipeline: one command produces the artifact | Superseded | [Digest](digests/0051-0100.md#adr-0072) |
 | [ADR-0073](0073-times-directive.md) | Introducing times and the $$ section-start offset: layout computes repeat counts from the current position | Accepted | [Digest](digests/0051-0100.md#adr-0073) |
 | [ADR-0074](0074-nasm-syntax-mode.md) | Introducing --syntax=nasm: providing NASM-compatible syntax on top of the preprocessor | Accepted | [Digest](digests/0051-0100.md#adr-0074) |
 | [ADR-0075](0075-nasm-single-line-macros.md) | Single-line macros and expressions aligned with NASM (%[...], the %? family, %defalias, … | Accepted | [Digest](digests/0051-0100.md#adr-0075) |

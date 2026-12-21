@@ -1,33 +1,43 @@
 ---
-title: Assembly Language Syntax and Semantics Specification
+title: Macro Preprocessing Language Specification
 doc_id: LANGSPEC
-version: 0.7
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-21
 category: design
 source_of_truth: true
 ---
 
-# Assembly Language Syntax and Semantics Specification
+# Macro Preprocessing Language Specification
 
 ## 1. Document positioning and implementation status
 
-The repository currently implements a **macro preprocessing language** (the executable `tatum`), used to perform macro expansion, conditional assembly, file inclusion and text generation before assembly.
+This document specifies the **macro preprocessing language** exposed by the
+`%`-prefixed frontend (`--frontend=preproc`): macro expansion, conditional
+assembly, file inclusion and text generation before assembly. The same binary
+also ships the `lang` frontend (`--frontend=lang`, the CLI default since
+2026-12-18, superseding ADR-0072) and the combined `--frontend=asm`, which runs
+this preprocessing stage and the assembler in one command. Those two assembling
+frontends are **not** covered by this document.
 
-Implemented parts:
+Implemented in this frontend:
 
-- Lexing, expressions, the macro system, conditional directives, `%include`, `%depend`, the context stack and string directives of the preprocessing language; syntax and semantics are in [`docs/keywords.md`](keywords.md).
-- The macro system's data structures and expansion algorithm, in [`docs/macro-system.md`](macro-system.md).
-- The command-line interface and output-file safety behavior, in [`docs/keywords.md`](keywords.md) §7.
+- Lexing, expressions, the macro system, conditional directives, `%include`,
+  `%depend`, the context stack and string directives of the preprocessing
+  language; syntax and semantics are in [`docs/keywords.md`](keywords.md).
+- The macro system's data structures and expansion algorithm, in
+  [`docs/macro-system.md`](macro-system.md).
+- The command-line interface and output-file safety behavior, in
+  [`docs/keywords.md`](keywords.md) §7.
 
-Not yet implemented (therefore not specified in this document, and not to be considered supported):
+Specified in [`docs/syntax-v0.1.md`](syntax-v0.1.md) (the `lang` frontend's
+normative spec) rather than here:
 
 - Syntax and semantics of assembly instructions and pseudo-ops.
-- Assembly semantics of sections/segments, symbols, relocations, immediates and addressing modes.
+- Assembly semantics of sections/segments, symbols, relocations, immediates and
+  addressing modes.
 - Machine-code encoding and object-file (ELF/COFF/Mach-O, etc.) generation.
-
-Once the assembler is implemented, the items listed in this section should be added to this file as normative clauses.
 
 ## 2. Translation unit
 

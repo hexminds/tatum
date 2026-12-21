@@ -1,16 +1,17 @@
 ---
 title: "Default frontend switched to the assembly pipeline: one command produces the artifact"
 adr_id: ADR-0072
-version: 0.5
-status: Accepted
+version: 0.6
+status: Superseded
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 source_of_truth: true
 ---
 
 # ADR-0072 Default frontend switched to the assembly pipeline: one command produces the artifact
 
-- **Status**: Accepted (funnyddq 2026-11-22T20:50+08:00 chose: `tatum a.tasm` should "assemble to an artifact by default", deriving the name from the input when `-o` is absent. Supersedes ADR-0071 D2 "the default frontend stays `preproc`". A CLI contract change, L2 under `process/change-control.md` §5, requiring an ADR + task card TC-106)
+- **Status**: **Superseded** (2026-12-18; the default frontend was flipped from `asm` to `lang` by the direct CLI change `feat(cli): make lang the default frontend (was asm)`, commit `3eb3ac66`, so D1 "default = `asm`" and the derivation/migration clauses that depend on it no longer describe the default. The change was made without a new ADR; the current default contract is documented in [`keywords.md`](../keywords.md) §7 and [`syntax-v0.1.md`](../syntax-v0.1.md) §9.5.)
+- **Superseded by**: the 2026-12-18 direct change (default frontend = `lang`), see `keywords.md` §7 and `syntax-v0.1.md` §9.5
 - **Date**: 2026-11-22
 - **Impact**: `src/cli.c` (default value, `-M` normalization, product-name derivation, help text), `src/diag_codes.def` (new code `CL021`), `docs/diagnostics.md` (generated), `docs/keywords.md` §7, `docs/syntax-v0.1.md` §9.5, `docs/requirements.md` (FR-101), `docs/traceability.md`, `docs/guide-user-manual.md`, `tests/golden/run_case.cmake`, `tests/unit_tests.py`
 - **Related**: ADR-0071 (this supersedes its D2), ADR-0070 (the two listing kinds of `-l`), ADR-0071 D5 (`-E`), ADR-0039 (no cascade between layers), ADR-0006 (two frontends, one binary)

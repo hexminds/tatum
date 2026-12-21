@@ -1,10 +1,10 @@
 ---
 title: Test Strategy and Test Specification
 doc_id: TESTING
-version: 0.51
+version: 0.52
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-21
 category: quality
 source_of_truth: true
 ---
@@ -16,14 +16,20 @@ source_of_truth: true
 
 ## 1. Goals and scope
 
-Tests verify the behavior of the Tatum macro preprocessor in the following
-areas:
+Tests verify the behavior of the Tatum toolchain — the `%` macro preprocessor
+(`--frontend=preproc`), the `lang` assembler front end (`--frontend=lang`, the
+CLI default), the linker, the archiver, the disassembler and the interactive
+front end — in the following areas:
 
-- Lexical analysis and token classification.
+- Lexical analysis and token classification (both the `%` preprocessor and the
+  `lang` front end).
 - Expression evaluation and error detection.
-- Macro storage, single-line macro expansion and multi-line macro execution.
+- Macro storage, single-line macro expansion and multi-line macro execution,
+  including the `lang` front end's `#const` / `#expr` / `#macro` constructs.
 - Conditional directives, `%include`, `%depend`, the context stack and string
   macro directives.
+- Assembler behavior: instruction matching and encoding, sections and layout,
+  object-file output (bin/ELF/COFF/Mach-O), plus the linker and archiver.
 - Diagnostic content and source locations.
 - Command-line parsing, output-file safety and exit codes.
 
