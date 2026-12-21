@@ -1,5 +1,7 @@
 #include "lang_asm_internal.h"
 
+#include "outfile.h"
+
 /* lang_asm_eval.c: 表达式求值、符号引用收集、xref、重定位与宽度判据。 */
 
 const char *ref_access_text(RefAccess acc) {
@@ -359,6 +361,11 @@ static int intro_eval_ident(Asm *a, const LangExpr *e, int64_t *out) {
                         "'__CPU__' is string-valued and can only be compared inside '#assert'");
         return -1;
     }
+    if (strcmp(e->u.text, "__FORMAT__") == 0) {
+        diag_error_c_at("EX070", a->file, e->line, e->col,
+                        "'__FORMAT__' is string-valued and can only be compared inside '#assert'");
+        return -1;
+    }
     if (strcmp(e->u.text, "__SECTION_FLAGS__") == 0) {
         const Section *s = intro_section(a);
         if (s) {
@@ -393,6 +400,30 @@ static int intro_eval_ident(Asm *a, const LangExpr *e, int64_t *out) {
         bool bin_section_align = a->nasm && a->format == LANG_FMT_BIN;
         *out = bin_section_align ? (int64_t)attr_align
                                  : (int64_t)(attr_align > max_align ? attr_align : max_align);
+        return 1;
+    }
+    if (strcmp(e->u.text, "__SECTION_TYPE__") == 0) {
+        const Section *s = intro_section(a);
+        *out = s ? (int64_t)s->type : (int64_t)LANG_SEC_PROGBITS;
+        return 1;
+    }
+    if (strcmp(e->u.text, "__SECTION_BITS__") == 0) {
+        const Section *s = intro_section(a);
+        *out = s ? (int64_t)s->bits : (int64_t)a->bits;
+        return 1;
+    }
+    if (strcmp(e->u.text, "__ORG__") == 0) {
+        *out = (int64_t)a->org_base;
+        return 1;
+    }
+    if (strcmp(e->u.text, "__SECTION_SIZE__") == 0) {
+        if (!a->in_assert) {
+            diag_error_c_at("EX070", a->file, e->line, e->col,
+                            "'__SECTION_SIZE__' is only allowed inside '#assert'");
+            return -1;
+        }
+        const Section *s = intro_section(a);
+        *out = s ? (int64_t)s->size : 0;
         return 1;
     }
     return 0;
@@ -492,6 +523,30 @@ static int intro_eval_call(Asm *a, const LangExpr *e, int64_t *out) {
             *out = rec ? (int64_t)rec->vis : 0;
         } else {
             *out = rec ? (rec->global ? 1 : 0) : 0;
+        }
+        return 1;
+    }
+    if (strcmp(fn, "sym_offset") == 0 || strcmp(fn, "sym_common_size") == 0 ||
+        strcmp(fn, "sym_common_align") == 0 || strcmp(fn, "sym_private_extern") == 0) {
+        if (!a->in_assert) {
+            diag_error_c_at("EX070", a->file, e->line, e->col,
+                            "'%s' is only allowed inside '#assert'", fn);
+            return -1;
+        }
+        if (e->u.call.n_args != 1 || e->u.call.args[0]->kind != LANG_EXPR_IDENT) {
+            diag_error_c_at("EX024", a->file, e->line, e->col, "%s() expects one identifier", fn);
+            return -1;
+        }
+        const char *name = e->u.call.args[0]->u.text;
+        const LangObjSym *rec = intro_sym_rec(a, name);
+        if (strcmp(fn, "sym_offset") == 0) {
+            *out = rec ? (int64_t)rec->offset : 0;
+        } else if (strcmp(fn, "sym_common_size") == 0) {
+            *out = rec ? (int64_t)rec->common_size : 0;
+        } else if (strcmp(fn, "sym_common_align") == 0) {
+            *out = rec ? (int64_t)rec->common_align : 0;
+        } else {
+            *out = rec ? (rec->private_extern ? 1 : 0) : 0;
         }
         return 1;
     }
@@ -1657,6 +1712,14 @@ static int assert_string_value(Asm *a, const LangExpr *e, char **out) {
     }
     if (e->kind == LANG_EXPR_IDENT && strcmp(e->u.text, "__CPU__") == 0) {
         const char *name = a->cpu_name;
+        size_t len = strlen(name);
+        char *s = (char *)xmalloc(len + 1);
+        memcpy(s, name, len + 1);
+        *out = s;
+        return 1;
+    }
+    if (e->kind == LANG_EXPR_IDENT && strcmp(e->u.text, "__FORMAT__") == 0) {
+        const char *name = tatum_format_name(a->format);
         size_t len = strlen(name);
         char *s = (char *)xmalloc(len + 1);
         memcpy(s, name, len + 1);

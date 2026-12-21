@@ -1,7 +1,7 @@
 ---
 title: Tatum Language Syntax Specification v0.1
 doc_id: SYNTAX
-version: 1.121
+version: 1.122
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -350,9 +350,9 @@ declaration (`DC002`), `@return` on a non-`#expr` reports `DC003`, and an unboun
 - The reserved operand predicates `is_reg(operand)`, `is_mem(operand)`, and `is_imm(operand)` capture their raw operand token slice (up to the matching `)` at delimiter depth zero, balancing nested `()`/`[]`), substitute any parameter/`#const`/`#var` bindings from the current scope, then classify the result with the shared operand classifier. Each returns `1` when the operand matches its category and `0` otherwise. An empty argument or one with a top-level comma is an error (`EX067`).
 - **Tier A introspection builtins** (ADR-0250, `--frontend=lang`) are evaluated at expansion time with no assembler state and emit no bytes. `is_label(operand)` returns `1` for a single non-register identifier (existence is not checked). `op_size(operand)`, `reg_class(operand)`, and `reg_id(operand)` read the generated register table: width **in bits** (`rax`→64, `al`→8, `xmm0`→128; `0` for non-registers, table entries with zero width (mask and MMX), and x87 `st(i)`, which is parsed locally and is not in the generated table; divide by 8 for bytes), class (`1` GPR, `2` vector, `3` x87/MMX, `4` mask, `5` segment, `6` control/debug/test/tile, `0` non-register), and a stable id (`code` plus a class discriminator, `0` for non-registers). All four capture the raw operand slice like an operand predicate; empty arguments and top-level commas report `EX067`.
 - `is_mnemonic(operand)` and `is_segment_register(operand)` are Tier A name-shape predicates (ADR-0255) that capture one operand slice like the other query calls. `is_mnemonic` returns `1` when the operand is a single identifier naming an instruction mnemonic in the shared table (case-insensitive, no CPU-capability check, no diagnostic); `is_segment_register` returns `1` for a single identifier naming a segment register. A non-identifier operand yields `0`; empty arguments and top-level commas report `EX067`.
-- `__FILE__` and `__LINE__` are call-site builtins with the same semantics as the preprocessor macros: `__LINE__` yields the innermost expansion call-site line, `__FILE__` is a string constant. `__ARCH__` (`"x86"`), `__ENDIAN__` (`"little"`), and `__ABI__` (`"win64"`, `"sysv"`, or `"baremetal"` from the output format) are immutable string constants. String constants are valid only in `==`/`!=` comparisons; using one as an integer value reports `EX020`. `has_isa("name")` returns `1` when the ISA key exists in `tools/cpus.dat` and is contained in the output-format baseline; mid-file `cpu` directives do not affect it.
-- **Tier B assembly-time names** (`__BITS__`, `__SECTION__`, `__CPU__`, `__SECTION_FLAGS__`, `cpu_has("name")`) are evaluated where an assembler state exists: `__BITS__` is the current `bits` value (16/32/64), `cpu_has("name")` is `1` when the ISA key exists in `tools/cpus.dat` and is allowed by the current `cpu` directive (unrestricted when no `cpu` directive was given; an unknown key reports `EX028`), `__SECTION__` is the current section name (`".text"` before any section directive), `__CPU__` is the current `cpu` directive's name as a string (`"all"` when unrestricted), and `__SECTION_FLAGS__` is the current section's flag bits in the frontend's canonical ELF64 `SHF_*` vocabulary (`SHF_WRITE`=1, `SHF_ALLOC`=2, `SHF_EXECINSTR`=4), the same value in every output format (writers translate these bits on output; e.g. `.text`=6 = ALLOC|EXECINSTR, `.data`/`.bss`=3 = WRITE|ALLOC, `.rodata`=2 = ALLOC). Numeric Tier B names may appear in data and instruction operands and in `#assert`; `__SECTION__` and `__CPU__` are string-valued and may appear only in `#assert` `==`/`!=` comparisons (else `EX070`).
-- **Tier C layout-dependent names** (`sym_kind(name)`, `sym_type(name)`, `sym_bind(name)`, `sym_vis(name)`, `sym_global(name)`, `section_of(name)`, `__SECTION_ALIGN__`) are evaluated only after the final layout, inside `#assert`. `sym_kind` returns `0` Undefined, `1` Label, `2` Equ, `3` Extern; `section_of` returns the final section name as a string, or `""` for undefined, Equ and Extern symbols. `sym_type` returns the symbol's `LangSymType` (`0` NOTYPE, `1` OBJECT, `2` FUNC, `10` IFUNC), `sym_bind` the *derived* binding (`0` LOCAL, `1` GLOBAL, `2` WEAK), `sym_vis` the visibility (`0` DEFAULT, `1` INTERNAL, `2` HIDDEN, `3` PROTECTED), and `sym_global` `1` when the symbol is in the global/exported group. An undefined name or an `equ` constant returns `0` for all four metadata functions (no symbol record); an `extern` symbol has a record with `global` set, so `sym_global`/`sym_bind` are `1` and `sym_type`/`sym_vis` are `0` unless a `type`/visibility declaration overrides them. `__SECTION_ALIGN__` is the current section's final output alignment (the exact `sh_addralign` the object will carry: `attr_align` for NASM `-f bin`, otherwise `max(attr_align, max_align)`). Tier C names outside `#assert` report `EX070`. String values participate only in `==`/`!=` and must be compared with another string (else `EX070`).
+- `__FILE__` and `__LINE__` are call-site builtins with the same semantics as the preprocessor macros: `__LINE__` yields the innermost expansion call-site line, `__FILE__` is a string constant. `__ARCH__` (`"x86"`), `__ENDIAN__` (`"little"`), `__ABI__` (`"win64"`, `"sysv"`, or `"baremetal"` from the output format), and `__FORMAT__` (the active output format's `-f` name: `"bin"`, `"elf64"`, `"win64"`, `"macho64"`, `"elf32"`, `"win32"`, `"macho32"`, or `"omf"`) are immutable string constants. String constants are valid only in `==`/`!=` comparisons; using one as an integer value reports `EX020`. `has_isa("name")` returns `1` when the ISA key exists in `tools/cpus.dat` and is contained in the output-format baseline; mid-file `cpu` directives do not affect it.
+- **Tier B assembly-time names** (`__BITS__`, `__SECTION__`, `__CPU__`, `__SECTION_FLAGS__`, `__SECTION_TYPE__`, `__SECTION_BITS__`, `__ORG__`, `cpu_has("name")`) are evaluated where an assembler state exists: `__BITS__` is the current `bits` value (16/32/64), `cpu_has("name")` is `1` when the ISA key exists in `tools/cpus.dat` and is allowed by the current `cpu` directive (unrestricted when no `cpu` directive was given; an unknown key reports `EX028`), `__SECTION__` is the current section name (`".text"` before any section directive), `__CPU__` is the current `cpu` directive's name as a string (`"all"` when unrestricted), and `__SECTION_FLAGS__` is the current section's flag bits in the frontend's canonical ELF64 `SHF_*` vocabulary (`SHF_WRITE`=1, `SHF_ALLOC`=2, `SHF_EXECINSTR`=4), the same value in every output format (writers translate these bits on output; e.g. `.text`=6 = ALLOC|EXECINSTR, `.data`/`.bss`=3 = WRITE|ALLOC, `.rodata`=2 = ALLOC). `__SECTION_TYPE__` is the current section's type in the frontend vocabulary (`0` PROGBITS, `1` NOBITS), `__SECTION_BITS__` is the current section's per-section bits (`16` or `32`, fixed at section creation and distinct from the code-width `__BITS__`), and `__ORG__` is the current org base (the value most recently set by the `org` directive, default `0`). Numeric Tier B names may appear in data and instruction operands and in `#assert`; `__SECTION__` and `__CPU__` are string-valued and may appear only in `#assert` `==`/`!=` comparisons (else `EX070`).
+- **Tier C layout-dependent names** (`sym_kind(name)`, `sym_type(name)`, `sym_bind(name)`, `sym_vis(name)`, `sym_global(name)`, `section_of(name)`, `__SECTION_ALIGN__`, `__SECTION_SIZE__`, `sym_offset(name)`, `sym_common_size(name)`, `sym_common_align(name)`, `sym_private_extern(name)`) are evaluated only after the final layout, inside `#assert`. `sym_kind` returns `0` Undefined, `1` Label, `2` Equ, `3` Extern; `section_of` returns the final section name as a string, or `""` for undefined, Equ and Extern symbols. `sym_type` returns the symbol's `LangSymType` (`0` NOTYPE, `1` OBJECT, `2` FUNC, `10` IFUNC), `sym_bind` the *derived* binding (`0` LOCAL, `1` GLOBAL, `2` WEAK), `sym_vis` the visibility (`0` DEFAULT, `1` INTERNAL, `2` HIDDEN, `3` PROTECTED), and `sym_global` `1` when the symbol is in the global/exported group. An undefined name or an `equ` constant returns `0` for all four metadata functions (no symbol record); an `extern` symbol has a record with `global` set, so `sym_global`/`sym_bind` are `1` and `sym_type`/`sym_vis` are `0` unless a `type`/visibility declaration overrides them. `__SECTION_ALIGN__` is the current section's final output alignment (the exact `sh_addralign` the object will carry: `attr_align` for NASM `-f bin`, otherwise `max(attr_align, max_align)`). `__SECTION_SIZE__` is the current section's final size in bytes (the `size` the object writer emits; a NOBITS section's size includes the `resb`/`align` padding). `sym_offset` returns the symbol's final section-relative offset (`0` for undefined names, `equ` constants and extern symbols), `sym_common_size`/`sym_common_align` return the OMF `common` COMDEF size/alignment (`0` for non-common symbols), and `sym_private_extern` returns `1` when the symbol carries the Mach-O private-extern flag (`0` otherwise). Tier C names outside `#assert` report `EX070`. String values participate only in `==`/`!=` and must be compared with another string (else `EX070`).
 - Tier B/C names are not available in expansion-time expressions (`#if`, `#const`, `#var`, `#expr`, macro bodies); using one there reports `EX069` ("builtin requires assembly context").
 - `#expr` does not support variadics: definition or invocation is an error.
 
@@ -482,6 +482,19 @@ or `"baremetal"` derived from the output format.
 #endif
 ```
 
+`__FORMAT__` — the active output format's `-f` name as a string constant (`"bin"`, `"elf64"`,
+`"win64"`, `"macho64"`, `"elf32"`, `"win32"`, `"macho32"`, or `"omf"`), usable in `==`/`!=`
+string comparisons in `#if` and `#assert`.
+
+```text
+; 场景：按目标格式分派，bin 格式走裸机引导扇区路径，对象格式走标准段布局。
+#if __FORMAT__ == "bin"
+    ; 裸机平面输出
+#else
+    ; 对象文件输出
+#endif
+```
+
 `has_isa("name")` — `1` when the ISA key exists in `tools/cpus.dat` and is in the output-format
 baseline; mid-file `cpu` directives do not affect it.
 
@@ -569,6 +582,40 @@ section .data
 db (__SECTION_FLAGS__ & 0xFF)
 ```
 
+`__SECTION_TYPE__` — the current section's type in the frontend vocabulary: `0` PROGBITS,
+`1` NOBITS. Usable in assembly expressions and `#assert`.
+
+```text
+; 场景：断言当前节是可容纳数据的 PROGBITS，防止把数据写进 NOBITS 节。
+section .data
+#assert (__SECTION_TYPE__ == 0, ".data must be PROGBITS")
+
+; 场景：断言 .bss 是 NOBITS（只保留空间、不占文件内容）。
+section .bss
+#assert (__SECTION_TYPE__ == 1, ".bss must be NOBITS")
+```
+
+`__SECTION_BITS__` — the current section's per-section bits (`16` or `32`), fixed when the
+section is created and distinct from the code-width `__BITS__` (which a later `bits` directive
+can change). Usable in assembly expressions and `#assert`.
+
+```text
+; 场景：断言当前节确以 16 位宽度建立，与后续代码宽度无关。
+bits 16
+section .text
+#assert (__SECTION_BITS__ == 16, ".text was created under bits 16")
+```
+
+`__ORG__` — the current org base (the value most recently set by the `org` directive, default
+`0`), meaningful for flat output (`bin`/`omf`). Usable in assembly expressions and `#assert`.
+
+```text
+; 场景：断言引导扇区基址，保证标签地址落在预期段。
+bits 16
+org 0x7C00
+#assert (__ORG__ == 0x7C00, "boot sector must be org'd at 0x7C00")
+```
+
 **Tier C — layout-time.** Evaluated only after the final layout, inside `#assert`.
 
 `sym_kind(name)` — final symbol kind: `0` Undefined, `1` Label, `2` Equ, `3` Extern.
@@ -616,6 +663,48 @@ object will carry).
 ; 场景：断言当前节的最终对齐不低于 16，供后续 128 位访问使用。
 section .text
 #assert (__SECTION_ALIGN__ >= 16, ".text must be at least 16-byte aligned")
+```
+
+`__SECTION_SIZE__` — the current section's final size in bytes, matching the `size` the object
+writer emits (a NOBITS section's size includes its `resb`/`align` padding).
+
+```text
+; 场景：断言引导加载器首段不超过 510 字节，为分区表留出空间。
+section .text
+; ...
+#assert (__SECTION_SIZE__ <= 510, "boot code must fit in 510 bytes")
+```
+
+`sym_offset(name)` — the symbol's final section-relative offset (`0` for undefined names, `equ`
+constants and extern symbols).
+
+```text
+; 场景：断言入口标签落在节内前 64KB，供 16 位近跳转寻址。
+section .text
+entry:
+    nop
+#assert (sym_offset(entry) < 0x10000, "entry must be within the first 64K")
+```
+
+`sym_common_size(name)` / `sym_common_align(name)` — the symbol's OMF `common` COMDEF size and
+alignment (`0` for non-common symbols).
+
+```text
+; 场景：断言 16 位 OMF common 块的大小与对齐按声明落账。
+bits 16
+common buf 16:4
+#assert (sym_common_size(buf) == 16, "buf must be 16 bytes")
+#assert (sym_common_align(buf) == 4, "buf must be 4-byte aligned")
+```
+
+`sym_private_extern(name)` — `1` when the symbol carries the Mach-O private-extern flag, else `0`.
+
+```text
+; 场景：断言导出符号确实标记为 private_extern，避免泄漏到动态符号表。
+global _helper:private_extern
+_helper:
+    ret
+#assert (sym_private_extern(_helper) == 1, "_helper must stay private_extern")
 ```
 
 The `#assert` statement itself is the zero-byte gate for both Tier C names and layout invariants

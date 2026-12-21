@@ -1,7 +1,7 @@
 ---
 title: Tatum Macro Language Reference
 doc_id: KEYWORDS
-version: 0.36
+version: 0.37
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -112,7 +112,7 @@ Signed int64 arithmetic (computed internally as uint64, with wrapping and no und
 - `&&`, `||`, and `?:` **evaluate both sides** (matching NASM's simple evaluation semantics), so expressions must be pure (they are in this language and have no side effects).
 - `%` is both the modulo operator and the directive prefix: an isolated `%` in an expression is recognized as modulo.
 - A bare identifier in an expression must be a defined macro (expanded before evaluation); identifiers still present after expansion report "undefined identifier".
-- The lang frontend's introspection builtins are documented per tier with applications in [`syntax-v0.1.md`](syntax-v0.1.md) §4.2.2. Tier A (expansion-time, no assembler state): the operand predicates `is_reg`/`is_mem`/`is_imm` (ADR-0243) and `is_label`, plus `op_size` (returns bits), `reg_class`, `reg_id`, `defined`, `is_macro`, `has_isa`, `is_mnemonic`, `is_segment_register` (ADR-0255), and the string constants `__FILE__`, `__LINE__`, `__ARCH__`, `__ENDIAN__`, `__ABI__` (ADR-0250). Tier B names (`__BITS__`, `__SECTION__`, `cpu_has`, `__CPU__`, `__SECTION_FLAGS__`) evaluate in assembly expressions, and Tier C names (`sym_kind`, `sym_type`, `sym_bind`, `sym_vis`, `sym_global`, `section_of`, `__SECTION_ALIGN__`) only inside the zero-byte `#assert (cond, "message")` statement after the final layout. Using a Tier B/C name at expansion time reports `EX069`; Tier C or a string value outside `#assert` reports `EX070`; a failed assertion reports `EX071`.
+- The lang frontend's introspection builtins are documented per tier with applications in [`syntax-v0.1.md`](syntax-v0.1.md) §4.2.2. Tier A (expansion-time, no assembler state): the operand predicates `is_reg`/`is_mem`/`is_imm` (ADR-0243) and `is_label`, plus `op_size` (returns bits), `reg_class`, `reg_id`, `defined`, `is_macro`, `has_isa`, `is_mnemonic`, `is_segment_register` (ADR-0255), and the string constants `__FILE__`, `__LINE__`, `__ARCH__`, `__ENDIAN__`, `__ABI__` (ADR-0250), `__FORMAT__` (ADR-0256). Tier B names (`__BITS__`, `__SECTION__`, `cpu_has`, `__CPU__`, `__SECTION_FLAGS__`, `__SECTION_TYPE__`, `__SECTION_BITS__`, `__ORG__`) evaluate in assembly expressions, and Tier C names (`sym_kind`, `sym_type`, `sym_bind`, `sym_vis`, `sym_global`, `section_of`, `__SECTION_ALIGN__`, `__SECTION_SIZE__`, `sym_offset`, `sym_common_size`, `sym_common_align`, `sym_private_extern`) only inside the zero-byte `#assert (cond, "message")` statement after the final layout. Using a Tier B/C name at expansion time reports `EX069`; Tier C or a string value outside `#assert` reports `EX070`; a failed assertion reports `EX071`.
 - `reflect start, end` is a bare assembler directive in the default tatum dialect (not a `%` keyword; see ADR-0251 and [`syntax-v0.1.md`](syntax-v0.1.md) §9.3.1). It emits the `.tatum.symtab` / `.tatum.strtab` metadata sections for `-f bin`, `-f elf64` and `-f win64`; `%ifdirective`/`%isdirective()` do not list it (the preprocessor is shared across dialects and unchanged by ADR-0251).
 
 ## 3. Single-Line Macro Directives

@@ -24824,6 +24824,128 @@ static void run_tests(void) {
                           "'__CPU__' is string-valued and can only be compared inside '#assert'");
     }
 
+    /* ---------------- TC-408 / ADR-0256: format/org/section-size/symbol ---------------- */
+    {
+        LangAsmOptions aopt;
+        SBuf out;
+        bool ok;
+
+        /* __FORMAT__: Tier A string, defaults to "bin" and follows -f. */
+        asm_ok("bits 64\n#assert (__FORMAT__ == \"bin\", \"fmt\")\n", NULL, 0);
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_ELF64;
+        aopt.nasm = 1;
+        ok = asm_src_opt("bits 64\n#assert (__FORMAT__ == \"elf64\", \"fmt\")\n", &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+        aopt.format = LANG_FMT_MACHO64;
+        ok = asm_src_opt("bits 64\n#assert (__FORMAT__ == \"macho64\", \"fmt\")\n", &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+        aopt.format = LANG_FMT_OMF;
+        ok = asm_src_opt("bits 16\n#assert (__FORMAT__ == \"omf\", \"fmt\")\n", &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+        asm_fail_code_pos("db __FORMAT__\n", "EX070", 1, 4,
+                          "'__FORMAT__' is string-valued and can only be compared inside '#assert'");
+
+        /* __SECTION_TYPE__: Tier B, 0 = PROGBITS, 1 = NOBITS. */
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_ELF64;
+        aopt.nasm = 1;
+        ok = asm_src_opt("section .text\n#assert (__SECTION_TYPE__ == 0, \"text\")\n"
+                         "section .data\n#assert (__SECTION_TYPE__ == 0, \"data\")\n"
+                         "section .bss\n#assert (__SECTION_TYPE__ == 1, \"bss\")\n",
+                         &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+        ok = asm_src_opt("bits 64\n#assert (__SECTION_TYPE__ == 0, \"pre\")\n", &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+        /* Tier B numeric value in a data operand (default .text is PROGBITS). */
+        asm_ok("db __SECTION_TYPE__\n", (const unsigned char *)"\x00", 1);
+
+        /* __SECTION_BITS__: Tier B, fixed at section creation. */
+        asm_ok("section .text\n#assert (__SECTION_BITS__ == 64, \"s64\")\n", NULL, 0);
+        asm_ok("bits 16\nsection .text\n#assert (__SECTION_BITS__ == 16, \"s16\")\n", NULL, 0);
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_OMF;
+        aopt.nasm = 1;
+        ok = asm_src_opt("bits 32\nsection .text\n#assert (__SECTION_BITS__ == 32, \"s32\")\n",
+                         &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+
+        /* __ORG__: Tier B, defaults to 0 and follows `org`. */
+        asm_ok("bits 64\n#assert (__ORG__ == 0, \"org0\")\n", NULL, 0);
+        asm_ok("org 0x7C00\n#assert (__ORG__ == 0x7C00, \"org\")\n", NULL, 0);
+
+        /* __SECTION_SIZE__: Tier C, section size at the assertion site. */
+        memset(&aopt, 0, sizeof aopt);
+        aopt.format = LANG_FMT_ELF64;
+        aopt.nasm = 1;
+        ok = asm_src_opt("section .text\nnop\nnop\n"
+                         "#assert (__SECTION_SIZE__ == 2, \"size\")\n",
+                         &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+        ok = asm_src_opt("bits 64\n#assert (__SECTION_SIZE__ == 0, \"pre\")\n", &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+        asm_fail_code_pos("section .text\nnop\ndb __SECTION_SIZE__\n", "EX070", 3, 4,
+                          "'__SECTION_SIZE__' is only allowed inside '#assert'");
+
+        /* sym_offset: Tier C, section-relative label offset. */
+        ok = asm_src_opt("section .text\nstart:\n nop\n nop\nend:\n"
+                         "#assert (sym_offset(start) == 0, \"off0\")\n"
+                         "#assert (sym_offset(end) == 2, \"off2\")\n"
+                         "#assert (sym_offset(nope) == 0, \"undef off\")\n",
+                         &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+
+        /* sym_common_size / sym_common_align: OMF `common` (ADR-0223). */
+        aopt.format = LANG_FMT_OMF;
+        ok = asm_src_opt("bits 16\ncommon buf 16:4\n"
+                         "#assert (sym_common_size(buf) == 16, \"csize\")\n"
+                         "#assert (sym_common_align(buf) == 4, \"calign\")\n"
+                         "#assert (sym_offset(buf) == 0, \"coff\")\n"
+                         "#assert (sym_common_size(nope) == 0, \"undef size\")\n"
+                         "#assert (sym_common_align(nope) == 0, \"undef align\")\n",
+                         &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+
+        /* sym_private_extern: Mach-O `global name:private_extern` (ADR-0093). */
+        aopt.format = LANG_FMT_MACHO64;
+        ok = asm_src_opt("bits 64\nglobal _helper:private_extern\nsection .text\n"
+                         "_helper:\n nop\nplain:\n nop\n"
+                         "#assert (sym_private_extern(_helper) == 1, \"pext\")\n"
+                         "#assert (sym_private_extern(plain) == 0, \"plain\")\n"
+                         "#assert (sym_private_extern(nope) == 0, \"undef\")\n",
+                         &aopt, &out);
+        CHECK(ok);
+        sbuf_free(&out);
+
+        /* Wrong arity / argument type. */
+        asm_fail_msg("bits 64\nsection .text\nstart:\n nop\n"
+                     "#assert (sym_offset(start, 1) == 0, \"x\")\n",
+                     "sym_offset() expects one identifier");
+        asm_fail_msg("bits 64\nsection .text\nstart:\n nop\n"
+                     "#assert (sym_offset(\"s\") == 0, \"x\")\n",
+                     "sym_offset() expects one identifier");
+
+        /* Tier C names rejected outside #assert (EX070). */
+        asm_fail_code_pos("section .text\nstart:\n nop\ndb sym_offset(start)\n", "EX070", 4, 4,
+                          "'sym_offset' is only allowed inside '#assert'");
+        asm_fail_code_pos("section .text\nstart:\n nop\ndb sym_common_size(start)\n", "EX070", 4,
+                          4, "'sym_common_size' is only allowed inside '#assert'");
+        asm_fail_code_pos("section .text\nstart:\n nop\ndb sym_common_align(start)\n", "EX070", 4,
+                          4, "'sym_common_align' is only allowed inside '#assert'");
+        asm_fail_code_pos("section .text\nstart:\n nop\ndb sym_private_extern(start)\n", "EX070",
+                          4, 4, "'sym_private_extern' is only allowed inside '#assert'");
+    }
+
     /* ---------------- TC-402 / ADR-0251: reflect metadata ---------------- */
     {
         LangAsmOptions aopt;

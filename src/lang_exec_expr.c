@@ -2,6 +2,7 @@
 
 #include "lang_asm.h"
 #include "lang_cpu_tables.h"
+#include "outfile.h"
 
 /* lang_exec_expr.c: 表达式求值、特殊形式与 #expr 调用。 */
 
@@ -30,6 +31,10 @@ const char *introspect_string(const Exec *ex, const char *name) {
         }
         return "baremetal";
     }
+    if (strcmp(name, "__FORMAT__") == 0) {
+        int fmt = ex->opt ? ex->opt->format : TATUM_FORMAT_BIN;
+        return tatum_format_name(fmt);
+    }
     return NULL;
 }
 
@@ -39,7 +44,11 @@ bool introspect_assembly_context(const char *name) {
            strcmp(name, "section_of") == 0 || strcmp(name, "__CPU__") == 0 ||
            strcmp(name, "__SECTION_FLAGS__") == 0 || strcmp(name, "__SECTION_ALIGN__") == 0 ||
            strcmp(name, "sym_type") == 0 || strcmp(name, "sym_bind") == 0 ||
-           strcmp(name, "sym_vis") == 0 || strcmp(name, "sym_global") == 0;
+           strcmp(name, "sym_vis") == 0 || strcmp(name, "sym_global") == 0 ||
+           strcmp(name, "__SECTION_TYPE__") == 0 || strcmp(name, "__SECTION_BITS__") == 0 ||
+           strcmp(name, "__ORG__") == 0 || strcmp(name, "__SECTION_SIZE__") == 0 ||
+           strcmp(name, "sym_offset") == 0 || strcmp(name, "sym_common_size") == 0 ||
+           strcmp(name, "sym_common_align") == 0 || strcmp(name, "sym_private_extern") == 0;
 }
 
 /* A string-valued expression is either a string literal or an immutable
