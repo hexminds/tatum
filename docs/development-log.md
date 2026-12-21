@@ -1,10 +1,10 @@
 ---
 title: 开发编年
 doc_id: LOG
-version: 0.479
+version: 0.480
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 category: history
 source_of_truth: true
 ---
@@ -8471,3 +8471,20 @@ P20 补码第十二批。用户经选项卡片选定「vround + vcvt*2usi 合并
 - **Docs**: `.ai/bug-log.md` records BUG-059 (stale test contract) and BUG-060 (SDK include order);
   `.ai/handoff-practices.md` gains the ADR/stale-test pitfall; `development-status` 2.291 → 2.292,
   `development-log` 0.478 → 0.479, `test-cases.md` and AI indexes regenerated.
+
+## 2026-12-21 TC-408 close FR-104 and record remaining tatum-link boundary items as non-goals (ADR-0257)
+
+- **Scope**: documentation-only requirement close-out. No source, CLI, encoder, or emitted-byte
+  change; every edit stays inside the TC-408 whitelist.
+- **Change**: `requirements.md` FR-104 `In progress` → `Implemented`. `traceability.md` FR-104 row
+  replaces "remaining stages per ADR-0219 D5" with the four ADR-0257 non-goals (4 GByte segments,
+  group-base `LOC=13`, `LOC=5/6` loader resolution, LE/LX/PharLap output) and adds ADR-0257 to the
+  ADR column. `development-status.md` Open Items "16-bit OMF extensions" row drops the
+  already-resolved `u`/`q`/`s` and COFF/ELF members, keeping the four non-goals plus the FR-105
+  Mach-O archive-member item. `adr/README.md` registers ADR-0257. `ADR-0257` 0.1 → 0.2
+  (Proposed → Accepted).
+- **Verification**: `tools/docs/check_doc_links.py` green (1592 relative links, no broken targets);
+  `tools/gen_ai_index.py` rewrites only `.ai/task-cards/INDEX.md`.
+- **Docs**: `requirements.md` 0.10 → 0.11, `traceability.md` 0.81 → 0.82,
+  `development-status.md` 2.292 → 2.293, `development-log.md` 0.479 → 0.480,
+  `adr/README.md` 1.227 → 1.228.

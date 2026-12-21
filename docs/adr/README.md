@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records (ADR) Index and Rules
 doc_id: ADR-INDEX
-version: 1.227
+version: 1.228
 status: Accepted
 owner: funnyddq
 last_reviewed: 2026-12-21
@@ -303,6 +303,7 @@ Proposed ──▶ Accepted ──▶ Superseded (explicitly pointed to by a new
 | [ADR-0254](0254-ar-quick-append-and-reindex.md) | 	atum-ar quick append (q) and symbol-index rebuild (s) (L2) | Accepted | — |
 | [ADR-0255](0255-lang-introspection-symbol-meta-and-section-attrs.md) | Extend lang-frontend introspection: symbol metadata, mnemonic and segment-register queries, `__CPU__` and section attributes (L2) | Accepted | — |
 | [ADR-0256](0256-lang-introspection-format-org-section-size-symbol.md) | Complete the lang-frontend introspection surface: output format, org base, section type/bits/size, and remaining symbol metadata (L2) | Proposed | — |
+| [ADR-0257](0257-linker-scope-non-goals-fr104-closeout.md) | Declare the remaining tatum-link boundary items as non-goals and close FR-104 (L2) | Accepted | — |
 > 0001 ~ 0006 are **retrospective ADRs** written on 2026-11-15: they record decisions already in effect in the existing implementation, with sources cited in each file's "Basis" section. Retrospective ADRs change no behaviour and only consolidate rationale previously scattered across design and specification documents. Subsequent new decisions follow the `Proposed → Accepted` flow.
 
 ## 4. Authoring rules
