@@ -285,6 +285,26 @@ Proposed ──▶ Accepted ──▶ Superseded（由新 ADR 明确指向）
 | [ADR-0236](0236-masm-b6-segments-and-objects.md) | MASM B6：段模型、启动伪指令与目标文件输出（L3） | Accepted | [摘要](digests/0233-0282.md#adr-0236) |
 | [ADR-0237](0237-masm-hll-option-seh.md) | MASM 第四阶段：HLL 控制流、OPTION 开关与 ML64 SEH（L2） | Accepted | [摘要](digests/0233-0282.md#adr-0237) |
 | [ADR-0238](0238-coff-archive-and-import-lib.md) | COFF `.lib` 静态归档与导入库支持（L2） | Accepted | — |
+| [ADR-0239](0239-masm-typed-ptr-member.md) | 补全 MASM 类型化指针成员访问 `(type PTR mem).field`（L2） | Accepted | — |
+| [ADR-0240](0240-baremetal-elf-kernel-linking.md) | 裸机 ELF 内核链接：地址溢出护栏与 `--lma-base` VMA/LMA 分离（L2） | Accepted | — |
+| [ADR-0241](0241-lang-include-and-import.md) | Lang 前端多文件包含：`#include` 片段嵌入与 `#import` 编译期命名空间（L2） | Accepted | — |
+| [ADR-0242](0242-lang-macro-expansion-chain.md) | Lang `#macro` 展开链池与回溯传播到汇编诊断、列表与调试行表（L2） | Accepted | — |
+| [ADR-0243](0243-lang-operand-parameter-categories.md) | Lang 操作数语义参数类别与编译期谓词（L2） | Accepted | — |
+| [ADR-0244](0244-lang-ident-synthesis-not-included.md) | P27-M4：卫生标识符合成（`#ident(...)`）不纳入，设计冻结 | Accepted | — |
+| [ADR-0245](0245-linker-synthesized-boundary-symbols.md) | 在静态 ELF 与 PE 输出中合成链接器边界符号（L2） | Accepted | — |
+| [ADR-0246](0246-flat-binary-output-and-section-ordering.md) | tatum-link 平坦二进制输出与轻量节排序（L2） | Accepted | — |
+| [ADR-0247](0247-elf64-symtab-dwarf-passthrough.md) | tatum-link ELF64 `.symtab`/`.strtab` 生成与 DWARF `.debug_*` 透传（L2） | Accepted | — |
+| [ADR-0248](0248-elf64-static-archives.md) | tatum-ar 中的 ELF64 `.a` 静态归档与 tatum-link 中的按需拉取（L2） | Accepted | — |
+| [ADR-0249](0249-o64-prefix-statement.md) | 引入 `o64` 前缀语句并退役 `sysretq` 别名（L2） | Accepted | — |
+| [ADR-0250](0250-assembly-time-introspection.md) | 带三层求值纪律的汇编期内省原语（L2） | Accepted | — |
+| [ADR-0251](0251-runtime-introspection-metadata.md) | 可选的运行时内省元数据节（L2） | Accepted | — |
+| [ADR-0252](0252-utf8-cross-platform-support.md) | UTF-8 端到端跨平台支持：路径、命令行与控制台（L2） | Accepted | — |
+| [ADR-0253](0253-lang-doc-comments.md) | 为 lang 前端添加 Javadoc 风格文档注释（L2） | Accepted | — |
+| [ADR-0254](0254-ar-quick-append-and-reindex.md) | tatum-ar 快速追加（`q`）与符号索引重建（`s`）（L2） | Accepted | — |
+| [ADR-0255](0255-lang-introspection-symbol-meta-and-section-attrs.md) | 扩展 lang 前端内省：符号元数据、助记符与段寄存器查询、`__CPU__` 与节属性（L2） | Accepted | — |
+| [ADR-0256](0256-lang-introspection-format-org-section-size-symbol.md) | 补全 lang 前端内省面：输出格式、org 基址、节类型/位宽/大小与剩余符号元数据（L2） | Proposed | — |
+| [ADR-0257](0257-linker-scope-non-goals-fr104-closeout.md) | 宣告剩余 tatum-link 边界项为非目标并关闭 FR-104（L2） | Accepted | — |
+| [ADR-0258](0258-frontends-doc-split.md) | 把输出/CLI 与三前端契约从 syntax-v0.1 拆出到 design-frontends.md（L2） | Accepted | — |
 > 0001 ~ 0006 为 2026-11-15 **回溯型 ADR**：记录的是既有实现中已经生效的决策，出处见各文件「依据」节。回溯型 ADR 不改变任何行为，只把分散在设计与规范文档中的理由集中留痕。此后的新决策走 `Proposed → Accepted` 流程。
 
 ## 4. 编写规则
