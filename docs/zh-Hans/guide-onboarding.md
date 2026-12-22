@@ -1,10 +1,10 @@
 ---
 title: 新人上手
 doc_id: GUIDE-ONBOARDING
-version: 0.6
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-22
 category: guide
 source_of_truth: false
 ---
@@ -15,7 +15,7 @@ source_of_truth: false
 
 ## 1. 五分钟：项目是什么
 
-Tatum 是一个用 C11 实现的 x86 汇编工具链：一个可执行文件完成宏预处理、汇编、目标文件生成与反汇编，不引入第三方运行时依赖，Windows / Linux / macOS 构建同一份字节。
+Tatum 是一个用 C11 实现的 x86 汇编工具链：四个独立工具——`tatum`（宏预处理、汇编、目标文件生成与反汇编，含 `preproc`/`lang`/`asm` 三个前端）、`tatum-dbg`（交互式汇编）、`tatum-link`（链接器）与 `tatum-ar`（归档写入器）——每个只依赖 C 运行库，不引入第三方运行时依赖，Windows / Linux / macOS 构建同一份字节。
 
 先读三处，不要展开：
 

@@ -1,10 +1,10 @@
 ---
 title: 环境与首次构建
 doc_id: ONBOARDING-ENV
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-22
 source_of_truth: false
 ---
 
@@ -92,6 +92,8 @@ tools/build.sh
 build/bin/Debug/tatum        # Linux / macOS
 build/bin/Debug/tatum.exe    # Windows
 build/bin/Debug/tatum-dbg
+build/bin/Debug/tatum-link
+build/bin/Debug/tatum-ar
 ```
 
 只想编译某个测试目标（开发期更快）：

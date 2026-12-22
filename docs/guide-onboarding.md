@@ -1,10 +1,10 @@
 ---
 title: Onboarding Guide
 doc_id: GUIDE-ONBOARDING
-version: 0.8
+version: 0.9
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 category: guide
 source_of_truth: false
 ---
@@ -15,7 +15,7 @@ source_of_truth: false
 
 ## 1. Five minutes: what Tatum is
 
-Tatum is an x86 assembly toolchain implemented in C11: a single executable performs macro preprocessing, assembly, object-file generation and disassembly, with no third-party runtime dependencies. Windows, Linux and macOS build the same bytes from the same source.
+Tatum is an x86 assembly toolchain implemented in C11: **four standalone tools** — `tatum` (macro preprocessing, assembly, object-file generation and disassembly, with three front ends `preproc`/`lang`/`asm`), `tatum-dbg` (interactive assembly), `tatum-link` (linker) and `tatum-ar` (archive writer) — with no third-party runtime dependencies. Windows, Linux and macOS build the same bytes from the same source.
 
 Read these three places first, without expanding further:
 

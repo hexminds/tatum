@@ -1,10 +1,10 @@
 ---
 title: 代码地图
 doc_id: ONBOARDING-TOUR
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-22
 source_of_truth: false
 ---
 
@@ -15,24 +15,28 @@ source_of_truth: false
 ## 1. 仓库顶层
 
 ```text
-src/            C 源码：CLI、配置、预处理、词法、语法、执行、汇编、对象、反汇编
+src/            C 源码：CLI、配置、预处理、词法、语法、执行、汇编、对象、反汇编、链接器（link/）、归档器（ar/）
 tests/          C 单元测试、Python 黑盒、Golden、NASM/iced 对拍、fuzz、语料
 tools/          数据源、生成器、构建入口、基准、诊断、文档工具、取证
 docs/           规范、设计、ADR、计划、流程、状态（入口 index.md）
 website/        VitePress 文档中心
 .ai/            任务卡、交接记录、Bug 台账
 .githooks/      pre-commit 文档门禁
+include/        唯一公共头文件 tatum/tatum.h
 ```
 
-`include/` 当前没有公共头文件；头文件与实现同在 `src/`，模块边界靠 `src/*.h` 的契约与 `CMakeLists.txt` 的链接关系维持。
+`include/tatum/tatum.h` 是唯一的公共头文件（库入口 `tatum_run_file`/`tatum_run_stream`）；其余都在 `src/`，模块边界靠 `src/*.h` 的契约与 `CMakeLists.txt` 的链接关系维持。
 
 ## 2. 主流水线
 
 ```text
 源文件
   │
+  ├─ 前端分派（cli/main）：--frontend preproc | lang | asm（默认 lang）
+  │
   ├─ preproc（preproc.c / macro.c / expr.c / lexer.c）
   │    宏展开、%include、条件、%rep、上下文栈
+  │    （独立前端，或 asm 前端的前半段）
   │
   ├─ lang_lexer（lang_lexer.c）
   │    新语言记号流（换行敏感）
@@ -43,11 +47,19 @@ website/        VitePress 文档中心
   ├─ lang_exec（lang_exec.c / exec.c / lang_eval.c）
   │    离线执行引擎（16/32/64 寄存器、64 KiB 扁平内存）
   │
+  ├─ lang_ir（lang_ir.c）
+  │    语句 IR：带源位置的记号序列
+  │
   └─ lang_asm（lang_asm.c + lang_insn_tables.h + lang_cpu_tables.h）
        两趟汇编、模式匹配、编码、重定位
           │
           └─ lang_obj（lang_obj.c / dwarf.c / codeview.c）
                flat binary / ELF32 / ELF64 / COFF / Mach-O
+
+独立工具（各自链接 tatum_core + opts）：
+  tatum-dbg   dbg — 交互式汇编前端（ADR-0052）
+  tatum-link  link/ — link_coff|link_elf|link_macho|link_omf → link_merge → link_*_out
+  tatum-ar    ar/ — ar_omf|ar_coff|ar_elf → ar_lib
 ```
 
 反汇编是反方向，但和汇编共用同一份指令数据源：`lang_disasm.c` 使用 `INSN_FORMS` / `INSN_DEFS` 等表；判据是**往返**（反汇编文本能被 `lang_asm` 重新汇编成同样的字节）。
@@ -73,12 +85,13 @@ build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
 
 它经过：
 
-1. **preproc**：处理 `bits`/`global`/`section` 等元语句与宏；本行没有宏，原样进入语言前端。
+1. **front-end dispatch（前端分派）**：不带 `--frontend` 时用默认的 `lang` 前端，因此没有单独的 `%` 预处理趟；`bits`/`global`/`section` 是汇编指令，稍后由 `lang_asm` 处理。
 2. **lang_lexer**：把 `mov`、`eax`、`,`、`60` 变成带源位置的记号。
 3. **lang_parser / lang_ast**：识别为一条指令语句，操作数是寄存器与立即数。
-4. **lang_asm**：两趟汇编。第一趟确定标签/符号与指令长度；第二趟按 `lang_insn_tables.h` 的形式匹配 `mov r32, imm32`，选择 `B8+rd id` 编码，写出 `B8 3C 00 00 00`。
-5. **lang_obj**：按 `-f elf64` 写 ELF64 ET_REL 节、符号与重定位；`-l` 同时写清单。
-6. 清单里能看到：
+4. **lang_exec / lang_ir**：执行模块（本片段没有可展开的东西），渲染出 `lang_asm` 消费的语句 IR。
+5. **lang_asm**：两趟汇编。第一趟确定标签/符号与指令长度；第二趟按 `lang_insn_tables.h` 的形式匹配 `mov r32, imm32`，选择 `B8+rd id` 编码，写出 `B8 3C 00 00 00`。
+6. **lang_obj**：按 `-f elf64` 写 ELF64 ET_REL 节、符号与重定位；`-l` 同时写清单。
+7. 清单里能看到：
 
 ```text
     4  00000000                           _start:
@@ -86,7 +99,7 @@ build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
     6  00000005  C3                       ret
 ```
 
-读代码时按这条链找：`preproc.c` → `lang_lexer.c` → `lang_parser.c` → `lang_asm.c` → `lang_obj.c`。不要从 `main.c` 一路读到底。
+读代码时按这条链找：`lang_lexer.c` → `lang_parser.c` → `lang_exec.c` → `lang_ir.c` → `lang_asm.c` → `lang_obj.c`（`preproc.c` 路径只在 `preproc`/`asm` 前端下适用）。不要从 `main.c` 一路读到底。
 
 ## 4. 按改动类型找入口
 
@@ -98,6 +111,8 @@ build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
 | 语法/语句 | `syntax-v0.1.md` §5–§9、`high-level-design` | `src/lang_parser.c`、`src/lang_ast.c` | Golden、负例、全量 CTest |
 | 编码/重定位 | `design-insn-tables.md`、`design-object-files.md` | `src/lang_asm.c`、`src/lang_obj.c` | 逐字节对拍、对象结构检查 |
 | 目标文件格式 | `design-object-files.md` | `src/lang_obj.c`、`src/dwarf.c`、`src/codeview.c` | 对象测试、外部工具核对 |
+| 链接器（`tatum-link`） | `design-linker.md` | `src/link/link_main.c`、`src/link/link_*.c` | 链接器 Golden、全量 CTest |
+| 归档写入器（`tatum-ar`） | `design-linker.md` §18/§22 | `src/ar/ar_main.c`、`src/ar/ar_*.c` | 归档器 Golden、全量 CTest |
 | 反汇编 | `design-disassembler.md` | `src/lang_disasm.c` | 往返、`iced_check`、Golden |
 | 执行引擎 | `design-execution-engine.md` | `src/exec.c`、`src/lang_exec.c`、`src/lang_eval.c` | 单元测试、`tatum-dbg` 手工核对 |
 | 诊断 | `diagnostics.md`、`high-level-design` | `src/diag.c`、`src/diag_codes.def` | 重生成、Golden、stdout/stderr/rc |
@@ -139,6 +154,13 @@ build/bin/Debug/tatum --disasm --disasm-bits 64 code.bin
 
 # 交互式逐行汇编
 build/bin/Debug/tatum-dbg
+
+# 把 OMF 对象链接成 MZ EXE
+build/bin/Debug/tatum-link -o app.exe app.obj
+
+# 建一个 Microsoft Library 并用 -l 拉回
+build/bin/Debug/tatum-ar r app.lib app.obj lib.obj
+build/bin/Debug/tatum-link -e start -o app.exe -l app.lib app.obj
 ```
 
 `tatum-dbg` 的命令表、回显与回滚规则见 [`../reference/tatum-dbg.md`](../reference/tatum-dbg.md)。

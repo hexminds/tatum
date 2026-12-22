@@ -1,10 +1,10 @@
 ---
 title: Onboarding Index
 doc_id: ONBOARDING-INDEX
-version: 0.5
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 source_of_truth: false
 ---
 
@@ -24,7 +24,7 @@ Tatum is **proprietary software**, not an open-source project. The root [`LICENS
 
 ## 1. Five Minutes: What Tatum Is
 
-Tatum is an x86 assembly toolchain implemented in C11: **a single executable** performs macro preprocessing, assembly, object-file generation and disassembly; it depends only on the C runtime, introduces no third-party runtime, and produces identical bytes from the same sources on Windows, Linux and macOS.
+Tatum is an x86 assembly toolchain implemented in C11: **four standalone tools** — `tatum` (macro preprocessing, assembly, object-file generation and disassembly, with three front ends `preproc`/`lang`/`asm`), `tatum-dbg` (interactive assembly), `tatum-link` (linker) and `tatum-ar` (archive writer) — each depends only on the C runtime, introduces no third-party runtime, and produces identical bytes from the same sources on Windows, Linux and macOS.
 
 Read three places first, do not expand:
 

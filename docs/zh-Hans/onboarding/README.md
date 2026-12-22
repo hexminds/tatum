@@ -1,10 +1,10 @@
 ---
 title: 入门索引
 doc_id: ONBOARDING-INDEX
-version: 0.4
+version: 0.6
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-22
 source_of_truth: false
 ---
 
@@ -24,7 +24,7 @@ Tatum 是**专有软件**，不是开源项目。根目录 [`LICENSE`](../../LIC
 
 ## 1. 五分钟：Tatum 是什么
 
-Tatum 是一个用 C11 实现的 x86 汇编工具链：**一个可执行文件**完成宏预处理、汇编、目标文件生成与反汇编；只依赖 C 运行库，不引入第三方运行时；Windows / Linux / macOS 对同一份源码产出相同字节。
+Tatum 是一个用 C11 实现的 x86 汇编工具链：**四个独立工具**——`tatum`（宏预处理、汇编、目标文件生成与反汇编，含 `preproc`/`lang`/`asm` 三个前端）、`tatum-dbg`（交互式汇编）、`tatum-link`（链接器）与 `tatum-ar`（归档写入器）——每个只依赖 C 运行库，不引入第三方运行时；Windows / Linux / macOS 对同一份源码产出相同字节。
 
 先读三处，不要展开：
 

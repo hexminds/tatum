@@ -1,10 +1,10 @@
 ---
 title: Codebase Map
 doc_id: ONBOARDING-TOUR
-version: 0.4
+version: 0.5
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-22
 source_of_truth: false
 ---
 
@@ -15,24 +15,28 @@ source_of_truth: false
 ## 1. Repository Top Level
 
 ```text
-src/            C sources: CLI, config, preprocessing, lexer, parser, execution, assembly, objects, disassembly
+src/            C sources: CLI, config, preprocessing, lexer, parser, execution, assembly, objects, disassembly, linker (link/), archiver (ar/)
 tests/          C unit tests, Python black-box, Golden, NASM/iced differential, fuzz, corpus
 tools/          data sources, generators, build entry point, benchmarks, diagnostics, docs tools, forensics
 docs/            specifications, design, ADRs, plans, process, status (entry point: index.md)
 website/        VitePress documentation centre
 .ai/            task cards, handoff records, bug ledger
 .githooks/      pre-commit documentation gates
+include/        the single public header tatum/tatum.h
 ```
 
-`include/` currently holds no public headers; headers and implementations live together in `src/`, and module boundaries are maintained by the contracts in `src/*.h` and the link relationships in `CMakeLists.txt`.
+`include/tatum/tatum.h` is the single public header (the library entry points `tatum_run_file`/`tatum_run_stream`); everything else lives together in `src/`, and module boundaries are maintained by the contracts in `src/*.h` and the link relationships in `CMakeLists.txt`.
 
 ## 2. The Main Pipeline
 
 ```text
 source file
   │
+  ├─ front-end dispatch (cli/main): --frontend preproc | lang | asm (default lang)
+  │
   ├─ preproc (preproc.c / macro.c / expr.c / lexer.c)
   │    macro expansion, %include, conditionals, %rep, context stack
+  │    (own front end, or first half of the asm front end)
   │
   ├─ lang_lexer (lang_lexer.c)
   │    token stream of the new language (newline sensitive)
@@ -43,11 +47,19 @@ source file
   ├─ lang_exec (lang_exec.c / exec.c / lang_eval.c)
   │    offline execution engine (16/32/64 registers, 64 KiB flat memory)
   │
+  ├─ lang_ir (lang_ir.c)
+  │    statement IR: token sequence with source positions
+  │
   └─ lang_asm (lang_asm.c + lang_insn_tables.h + lang_cpu_tables.h)
        two-pass assembly, form matching, encoding, relocation
           │
           └─ lang_obj (lang_obj.c / dwarf.c / codeview.c)
                flat binary / ELF32 / ELF64 / COFF / Mach-O
+
+standalone tools (each links tatum_core + opts):
+  tatum-dbg   dbg — interactive assembly front end (ADR-0052)
+  tatum-link  link/ — link_coff|link_elf|link_macho|link_omf → link_merge → link_*_out
+  tatum-ar    ar/ — ar_omf|ar_coff|ar_elf → ar_lib
 ```
 
 Disassembly runs the other way but shares the same instruction data source with assembly: `lang_disasm.c` uses the `INSN_FORMS` / `INSN_DEFS` tables; the criterion is the **round trip** (disassembly text reassembles through `lang_asm` to the same bytes).
@@ -73,12 +85,13 @@ build/bin/Debug/tatum -f elf64 -g -l hello.lst -o hello.o hello.asm
 
 It goes through:
 
-1. **preproc**: handles metacommands such as `bits`/`global`/`section` and macros; this line has no macro and enters the language front end unchanged.
+1. **front-end dispatch**: with no `--frontend` the default `lang` front end is used, so there is no separate `%` preprocessing pass; `bits`/`global`/`section` are assembler directives handled later by `lang_asm`.
 2. **lang_lexer**: turns `mov`, `eax`, `,` and `60` into tokens carrying source positions.
 3. **lang_parser / lang_ast**: recognises one instruction statement whose operands are a register and an immediate.
-4. **lang_asm**: two passes. The first fixes labels/symbols and instruction lengths; the second matches the `mov r32, imm32` form in `lang_insn_tables.h`, selects the `B8+rd id` encoding and writes `B8 3C 00 00 00`.
-5. **lang_obj**: with `-f elf64` it writes the ELF64 ET_REL sections, symbols and relocations; `-l` also writes the listing.
-6. The listing shows it:
+4. **lang_exec / lang_ir**: executes the module (nothing to expand for this snippet) and renders the statement IR that `lang_asm` consumes.
+5. **lang_asm**: two passes. The first fixes labels/symbols and instruction lengths; the second matches the `mov r32, imm32` form in `lang_insn_tables.h`, selects the `B8+rd id` encoding and writes `B8 3C 00 00 00`.
+6. **lang_obj**: with `-f elf64` it writes the ELF64 ET_REL sections, symbols and relocations; `-l` also writes the listing.
+7. The listing shows it:
 
 ```text
     4  00000000                           _start:
@@ -86,7 +99,7 @@ It goes through:
     6  00000005  C3                       ret
 ```
 
-Follow this chain when reading code: `preproc.c` → `lang_lexer.c` → `lang_parser.c` → `lang_asm.c` → `lang_obj.c`. Do not read from `main.c` straight through.
+Follow this chain when reading code: `lang_lexer.c` → `lang_parser.c` → `lang_exec.c` → `lang_ir.c` → `lang_asm.c` → `lang_obj.c` (the `preproc.c` path only applies under the `preproc`/`asm` front ends). Do not read from `main.c` straight through.
 
 ## 4. Find the Entry Point by Change Type
 
@@ -98,6 +111,8 @@ Follow this chain when reading code: `preproc.c` → `lang_lexer.c` → `lang_pa
 | Syntax/statements | `syntax-v0.1.md` §5–§9, `high-level-design` | `src/lang_parser.c`, `src/lang_ast.c` | Golden, negative cases, full CTest |
 | Encoding/relocation | `design-insn-tables.md`, `design-object-files.md` | `src/lang_asm.c`, `src/lang_obj.c` | byte-for-byte differential, object-structure checks |
 | Object-file formats | `design-object-files.md` | `src/lang_obj.c`, `src/dwarf.c`, `src/codeview.c` | object tests, external-tool cross-checks |
+| Linker (`tatum-link`) | `design-linker.md` | `src/link/link_main.c`, `src/link/link_*.c` | linker Golden, full CTest |
+| Archive writer (`tatum-ar`) | `design-linker.md` §18/§22 | `src/ar/ar_main.c`, `src/ar/ar_*.c` | archiver Golden, full CTest |
 | Disassembly | `design-disassembler.md` | `src/lang_disasm.c` | round trip, `iced_check`, Golden |
 | Execution engine | `design-execution-engine.md` | `src/exec.c`, `src/lang_exec.c`, `src/lang_eval.c` | unit tests, manual check with `tatum-dbg` |
 | Diagnostics | `diagnostics.md`, `high-level-design` | `src/diag.c`, `src/diag_codes.def` | regenerate, Golden, stdout/stderr/rc |
@@ -139,6 +154,13 @@ build/bin/Debug/tatum --disasm --disasm-bits 64 code.bin
 
 # Interactive line-by-line assembly
 build/bin/Debug/tatum-dbg
+
+# Link OMF objects into an MZ EXE
+build/bin/Debug/tatum-link -o app.exe app.obj
+
+# Create a Microsoft Library and pull it back with -l
+build/bin/Debug/tatum-ar r app.lib app.obj lib.obj
+build/bin/Debug/tatum-link -e start -o app.exe -l app.lib app.obj
 ```
 
 The command table, echo and rollback rules for `tatum-dbg` are in [`../reference/tatum-dbg.md`](../reference/tatum-dbg.md).
