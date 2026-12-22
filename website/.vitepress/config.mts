@@ -16,7 +16,7 @@ type LocaleKey = 'root' | 'zh-Hans'
 /** 每种语言的界面文案。文档正文标题仍取自 frontmatter.title（逐批翻译中）。 */
 interface Strings {
   category: Record<string, string>
-  nav: { home: string; start: string; manual: string; adr: string; status: string; versionPrefix: string }
+  nav: { home: string; start: string; learn: string; manual: string; adr: string; status: string; versionPrefix: string }
   badges: { draft: string; deprecated: string; archived: string; nonAuthoritative: string }
   sidebar: {
     adrIndex: string
@@ -24,6 +24,7 @@ interface Strings {
     process: string
     reference: string
     comparison: string
+    learn: string
     archiveIndex: string
   }
   search: {
@@ -62,7 +63,7 @@ const EN: Strings = {
     history: 'History & Plans'
   },
   nav: {
-    home: 'Home', start: 'Get Started', manual: 'User Manual', adr: 'ADR',
+    home: 'Home', start: 'Get Started', learn: 'Learning Center', manual: 'User Manual', adr: 'ADR',
     status: 'Status', versionPrefix: 'Docs'
   },
   badges: {
@@ -70,7 +71,7 @@ const EN: Strings = {
     nonAuthoritative: 'Non-authoritative'
   },
   sidebar: {
-    adrIndex: 'ADR Index & Rules', plan: 'Plans', process: 'Processes',
+    adrIndex: 'ADR Index & Rules', plan: 'Plans', process: 'Processes', learn: 'Learning Center',
     reference: 'Reference', comparison: 'Comparison & Analysis (Archived)',
     archiveIndex: 'Archive Index'
   },
@@ -99,12 +100,12 @@ const ZH: Strings = {
     history: '编年与计划'
   },
   nav: {
-    home: '首页', start: '上手', manual: '手册', adr: 'ADR',
+    home: '首页', start: '上手', learn: '学习中心', manual: '手册', adr: 'ADR',
     status: '状态', versionPrefix: '文档'
   },
   badges: { draft: '草稿', deprecated: '废弃', archived: '归档', nonAuthoritative: '非权威' },
   sidebar: {
-    adrIndex: 'ADR 索引与规则', plan: '计划', process: '流程',
+    adrIndex: 'ADR 索引与规则', plan: '计划', process: '流程', learn: '学习中心',
     reference: '参考', comparison: '对比与分析报告（归档快照）',
     archiveIndex: '归档索引'
   },
@@ -208,6 +209,17 @@ function orderBy(names: string[], order: string[]): string[] {
     return ra !== rb ? ra - rb : a.localeCompare(b, 'en')
   })
 }
+
+/** learn/ 镜像是否存在于该语言（中文译文未完成时，该语言不展示学习中心入口）。 */
+function hasLearn(locale: LocaleKey): boolean {
+  return fs.existsSync(path.join(docsDir, PREFIX[locale], 'learn'))
+}
+
+/** learn/ 侧栏顺序与 docs/learn/README.md 的章节顺序一致。 */
+const LEARN_ORDER = [
+  'README.md', '01-foundations.md', '02-lang-macros.md',
+  '03-preproc-macros.md', '04-assembly.md', '05-toolchain.md'
+]
 
 const ADR_VOLUMES = [
   { from: 1, to: 50 },
@@ -319,6 +331,7 @@ function nav(locale: LocaleKey) {
   return [
     { text: s.nav.home, link: `/${p}` },
     { text: s.nav.start, link: `/${p}onboarding/` },
+    ...(hasLearn(locale) ? [{ text: s.nav.learn, link: `/${p}learn/` }] : []),
     { text: s.nav.manual, link: `/${p}guide-user-manual` },
     { text: s.nav.adr, link: `/${p}adr/` },
     { text: s.nav.status, link: `/${p}development-status` },
@@ -352,6 +365,9 @@ function sidebar(locale: LocaleKey) {
         ]
       }
     ],
+    ...(hasLearn(locale)
+      ? { [`/${p}learn/`]: [{ text: s.sidebar.learn, items: docItems(locale, 'learn', orderBy(allDocs(locale, 'learn'), LEARN_ORDER)) }] }
+      : {}),
     [`/${p}`]: rootSidebar(locale)
   }
 }
@@ -418,9 +434,11 @@ export default defineConfig({
     'adr/README.md': 'adr/index.md',
     'comparison/README.md': 'comparison/index.md',
     'onboarding/README.md': 'onboarding/index.md',
+    'learn/README.md': 'learn/index.md',
     'zh-Hans/adr/README.md': 'zh-Hans/adr/index.md',
     'zh-Hans/comparison/README.md': 'zh-Hans/comparison/index.md',
-    'zh-Hans/onboarding/README.md': 'zh-Hans/onboarding/index.md'
+    'zh-Hans/onboarding/README.md': 'zh-Hans/onboarding/index.md',
+    'zh-Hans/learn/README.md': 'zh-Hans/learn/index.md'
   },
   // 站外链接已由 scripts/prepare-docs.mjs 在镜像里改写为 GitHub 链接，
   // 其余相对链接交给 VitePress 做死链检查。
