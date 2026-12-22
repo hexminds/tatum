@@ -4,43 +4,60 @@ digraph layers {
   node [shape=box, style="rounded,filled", fillcolor="#fbf9f4", color="#2f4a3a",
         fontcolor="#1c1f1b", fontname="Microsoft YaHei", fontsize=12];
   edge [color="#2f4a3a", fontcolor="#5d6158", fontname="Microsoft YaHei", fontsize=10];
-  subgraph cluster_cli {
-    label="CLI 层";
+
+  subgraph cluster_tools {
+    label="可执行工具（各自链接 tatum_core 与 opts）";
     labelloc="t"; labeljust="l";
     fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=13;
-    cli [label="main · cli · opts · config\n参数解析 / 配置合并 / 选项校验"];
+    tatum      [label="tatum\nmain · cli · config\n前端 preproc|lang|asm（默认 lang）"];
+    tatum_dbg  [label="tatum-dbg\ndbg\n交互式汇编前端"];
+    tatum_link [label="tatum-link\nlink/*\n链接器 COFF/ELF/Mach-O/OMF"];
+    tatum_ar   [label="tatum-ar\nar/*\n归档器（→ .lib）"];
+    opts       [label="opts\nGNU 风格参数解析\n（编译进每个工具）"];
   }
+
   subgraph cluster_api {
     label="公共 API";
     labelloc="t"; labeljust="l";
     fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=13;
     api [label="include/tatum/tatum.h\ntatum_run_file / tatum_run_stream"];
   }
+
   subgraph cluster_core {
     label="核心库 tatum_core（静态库）";
     labelloc="t"; labeljust="l";
     fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=13;
-    subgraph cluster_shared {
-      label="共享基础设施";
-      labelloc="t"; labeljust="l";
-      fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=11;
-      shared [label="strutil · diag · outfile\n expr · lexer"];
-    }
     subgraph cluster_preproc {
-      label="% 宏预处理前端";
+      label="% 宏预处理器";
       labelloc="t"; labeljust="l";
       fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=11;
-      preproc [label="preproc · macro"];
+      preproc [label="preproc（+ preproc_*）\nlexer · macro · expr"];
     }
     subgraph cluster_lang {
       label="# 新语言前端";
       labelloc="t"; labeljust="l";
       fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=11;
-      lang [label="lang_lexer · lang_parser · lang_exec\nlang_asm · lang_obj"];
+      lang [label="lang_lexer → lang_parser → lang_exec\n→ lang_ir → lang_asm → lang_obj\nlang_symbol · lang_eval · lang_disasm · lang_doc"];
+    }
+    subgraph cluster_shared {
+      label="共享基础设施";
+      labelloc="t"; labeljust="l";
+      fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=11;
+      shared [label="lexer · macro · expr\ndiag · strutil · outfile · alloc\nquote · jsonc · lineedit · compat"];
     }
   }
-  cli -> api [style=invis];
-  api -> shared [style=invis];
-  api -> preproc [style=invis];
-  api -> lang [style=invis];
+
+  tatum -> opts;
+  tatum_dbg -> opts;
+  tatum_link -> opts;
+  tatum_ar -> opts;
+
+  tatum -> api;
+  tatum_dbg -> api;
+  tatum_link -> shared;
+  tatum_ar -> shared;
+
+  api -> preproc;
+  api -> lang;
+  api -> shared;
 }

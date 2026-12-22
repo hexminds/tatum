@@ -200,12 +200,14 @@
 
           <h3 class="sub">整体分层</h3>
           <p>
-            从构建产物看，代码划分为三层，边界清晰。<code>src/CMakeLists.txt</code> 把编译逻辑收敛为
-            <code>tatum_core</code> 静态库（17 个翻译单元），可执行文件 <code>tatum</code> 只包含
-            <code>main.c</code>、<code>cli.c</code>、<code>opts.c</code>、<code>config.c</code> 四个文件。
-            核心库不感知命令行，命令行不实现编译逻辑，二者仅通过公共 API 衔接。
+            从构建产物看，代码划分为四块：<code>tatum_core</code> 静态库（67 个翻译单元）与四个可执行工具
+            <code>tatum</code>、<code>tatum-dbg</code>、<code>tatum-link</code>、<code>tatum-ar</code>。
+            每个工具各自编译 <code>opts.c</code>（GNU 风格参数解析）并链接 <code>tatum_core</code>；
+            <code>tatum</code> / <code>tatum-dbg</code> 通过公共 API 进入前端，<code>tatum-link</code> /
+            <code>tatum-ar</code> 则直接复用核心库的共享基础设施。核心库不感知命令行，命令行不实现编译逻辑，
+            依赖方向严格单向。
           </p>
-          <img class="diagram" src="img/architecture-layers.svg" alt="三层架构：CLI 层 / 公共 API / 核心库 tatum_core" />
+          <img class="diagram" src="img/architecture-layers.svg" alt="分层架构：四个可执行工具（tatum / tatum-dbg / tatum-link / tatum-ar）/ 公共 API / 核心库 tatum_core" />
 
           <h3 class="sub">公共 API 与前端切换</h3>
           <p>
@@ -272,7 +274,7 @@ lang_obj_write_elf64(...)  <span class="c">// 写出 ELF64 目标文件（-f elf
           </p>
 
           <img class="diagram" src="img/architecture-deps.svg"
-            alt="模块依赖流：main→cli→opts，cli→preproc，preproc→diag/lexer/macro/expr/strutil" />
+            alt="模块依赖流：四个工具各自链接 tatum_core 与 opts；preproc 与 lang 管线单向依赖共享基础设施" />
 
           <h3 class="sub">核心模块职责</h3>
           <div class="tbl-wrap">
@@ -333,12 +335,15 @@ lang_obj_write_elf64(...)  <span class="c">// 写出 ELF64 目标文件（-f elf
           </div>
 
           <h3 class="sub">依赖方向</h3>
-          <pre><span class="c">// 严格单向，无循环依赖</span>
-cli        → opts、config、preproc
-preproc    → lexer、macro、expr、diag、strutil、outfile、lang_run
-lang_run   → lang_lexer、lang_parser、lang_exec、lang_ir、lang_asm、lang_obj、outfile、diag
-lang_asm   → lang_ir、lang_symbol、lang_eval、lang_parser、lang_cpu_tables、lang_obj、diag、strutil
-lang_exec  → lang_ast、lang_ir、lang_parser、lang_eval、lexer、diag、strutil</pre>
+          <pre><span class="c">// 严格单向，无循环依赖；四个工具各自链接 tatum_core 与 opts</span>
+tatum       → opts、config、preproc、lang_run
+tatum-dbg   → opts、lang_run（lang_run_image）
+tatum-link  → opts、tatum_core
+tatum-ar    → opts、tatum_core
+preproc     → lexer、macro、expr、diag、strutil、outfile、lang_run
+lang_run    → lang_lexer、lang_parser、lang_exec、lang_ir、lang_asm、lang_obj、outfile、diag
+lang_asm    → lang_ir、lang_symbol、lang_eval、lang_parser、lang_cpu_tables、lang_obj、diag、strutil
+lang_exec   → lang_ast、lang_ir、lang_parser、lang_eval、lexer、diag、strutil</pre>
 
           <h3 class="sub">数据驱动的指令与 CPU 能力</h3>
           <p>

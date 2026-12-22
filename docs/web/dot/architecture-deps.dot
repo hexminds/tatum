@@ -1,25 +1,40 @@
 digraph deps {
-  rankdir=LR;
+  rankdir=TB;
   bgcolor="transparent";
   node [shape=box, style="rounded,filled", fillcolor="#fbf9f4", color="#2f4a3a",
         fontcolor="#1c1f1b", fontname="Microsoft YaHei", fontsize=12];
   edge [color="#2f4a3a", fontcolor="#5d6158", fontname="Microsoft YaHei", fontsize=10];
 
-  main   [label="main"];
-  cli    [label="cli"];
-  opts   [label="opts\nGNU 风格参数解析"];
-  preproc [label="preproc\n（展开引擎）"];
-  diag   [label="diag\n诊断输出与计数"];
-  lexer  [label="lexer\n词法分析"];
-  macro  [label="macro\n宏存储"];
-  expr   [label="expr\n求值"];
-  strutil [label="strutil\n字符串"];
+  tatum      [label="tatum\nmain → cli"];
+  tatum_dbg  [label="tatum-dbg\ndbg"];
+  tatum_link [label="tatum-link\nlink/*"];
+  tatum_ar   [label="tatum-ar\nar/*"];
 
-  main -> cli -> opts;
-  cli -> preproc;
-  preproc -> diag;
-  preproc -> lexer;
-  preproc -> macro;
-  preproc -> expr;
-  preproc -> strutil;
+  opts [label="opts\nGNU 风格参数解析"];
+
+  subgraph cluster_core {
+    label="tatum_core（静态库，依赖方向严格单向）";
+    labelloc="t"; labeljust="l";
+    fontname="Microsoft YaHei"; fontcolor="#5d6158"; fontsize=13;
+    preproc   [label="preproc\n% 宏预处理器"];
+    lang_run  [label="lang_run\n# 前端入口"];
+    lang_pipe [label="lang_lexer → lang_parser → lang_exec\n→ lang_ir → lang_asm → lang_obj"];
+    shared    [label="lexer · macro · expr\ndiag · strutil · outfile · alloc"];
+  }
+
+  tatum -> opts;
+  tatum_dbg -> opts;
+  tatum_link -> opts;
+  tatum_ar -> opts;
+
+  tatum -> preproc;
+  tatum -> lang_run;
+  tatum_dbg -> lang_run;
+  tatum_link -> shared;
+  tatum_ar -> shared;
+
+  preproc -> shared;
+  preproc -> lang_run;
+  lang_run -> lang_pipe;
+  lang_pipe -> shared;
 }

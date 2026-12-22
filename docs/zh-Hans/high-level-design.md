@@ -1,34 +1,50 @@
 ---
 title: Tatum 架构说明
 doc_id: ARCH
-version: 0.40
+version: 0.47
 status: Accepted
 owner: funnyddq
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-22
 category: design
 source_of_truth: true
 ---
 
-# Tatum 架构说明（M6）
+# Tatum 架构说明
 
 ## 1. 模块划分
 
 ```
-┌─────────┐   ┌──────────────┐   ┌──────────┐
-│  main   │──▶│    cli       │──▶│   opts   │  GNU 风格参数解析
-└─────────┘   └──────┬───────┘   └──────────┘
-                     ▼
-            ┌─────────────────┐      ┌──────────┐
-            │  preproc        │─────▶│  diag    │  诊断输出与计数
-            │  （展开引擎）    │      └──────────┘
-            └──┬───┬───┬───┬──┘
-               │   │   │   │
-      ┌────────┘   │   │   └────────┐
-      ▼            ▼   ▼            ▼
-┌──────────┐ ┌────────┐ ┌───────┐ ┌─────────┐
-│  lexer   │ │ macro  │ │ expr  │ │ strutil │
-│ 词法分析  │ │ 宏存储  │ │ 求值  │ │ 字符串   │
-└──────────┘ └────────┘ └───────┘ └─────────┘
+                    ┌─────────┐
+                    │  main   │   tatum
+                    └────┬────┘
+                         ▼
+                  ┌─────────────┐   ┌─────────┐
+                  │     cli     │──▶│  opts   │  GNU 风格参数解析
+                  └──────┬──────┘   └─────────┘
+                         │           ┌─────────┐
+                         │           │ config  │  JSONC 配置
+                         │           └─────────┘
+             --frontend preproc|lang|asm（默认：lang）
+      ┌──────────────────┼────────────────────┐
+      ▼                  ▼                    ▼
+┌───────────────┐  ┌───────────────┐   ┌───────────────┐
+│    preproc    │  │      lang     │   │      asm      │
+│   % 展开器    │  │  （汇编器）    │   │ preproc → lang│
+└───────┬───────┘  └───────┬───────┘   └───────────────┘
+        │                  │
+        ▼                  ▼
+┌───────────────┐  ┌─────────────────────────────────────┐
+│    lexer      │  │ lang_lexer → lang_parser → lang_exec │
+│    macro      │  │   → lang_ir → lang_asm → lang_obj    │
+│    expr       │  │   （-d 时用 lang_disasm）             │
+│    strutil    │  └─────────────────────────────────────┘
+│    outfile    │
+└───────────────┘
+
+独立工具（各自链接 tatum_core + opts）：
+  tatum-dbg   dbg — 交互式汇编前端（ADR-0052）
+  tatum-link  link/ — link_coff|link_elf|link_macho|link_omf → link_merge → link_*_out
+  tatum-ar    ar/ — ar_omf|ar_coff|ar_elf → ar_lib
 ```
 
 - `include/tatum/tatum.h`：公共 API（库化预留）。提供 `tatum_run_file`（按路径）与 `tatum_run_stream`（按已打开流，供标准输入使用）两个入口；`TatumOptions.frontend` 选择 `%` 预处理器（`TATUM_FRONTEND_PREPROC`）、新语言前端（`TATUM_FRONTEND_LANG`，CLI 的默认值）或两段串联的流水线（`TATUM_FRONTEND_ASM`）。
@@ -46,9 +62,9 @@ source_of_truth: true
 - `lang_symbol`：新语言的汇编符号表（链式哈希，1024 桶，FNV-1a）。符号按完整名存储（局部标签为 `<归属基>.name`），表项记录段下标、org 基址与段内偏移；重复定义报错并附首次定义位置的 note。
 - `lang_asm`：新语言汇编器（[`docs/syntax-v0.1.md`](syntax-v0.1.md) 第 9 节）。两趟消费语句 IR：第一趟收集标签并累计语句大小（直接分支在 `auto` 模式下迭代松弛 rel8/rel32 直到稳定），第二趟求值操作数表达式并把节字节、符号与重定位收集进 `LangObj` 中间表示（flat binary/elf64 输出由 `lang_obj` 的 writer 完成；elf64 下表达式求值升级为 "常量 + 符号引用集"，符号引用按 9.4 规则生成重定位）。`omf` 输出接受 `bits 16` 与 `bits 32`（默认 `bits 16`，`bits 64` 报 `AS283`），16 位节只允许 16 位绝对、近分支与段基址（含 `group` 的组 frame）重定位，32 位节另允许 32 位绝对/自相对（`LOC=9`，ADR-0224），其余报 `AS020`。支持 `db`/`dw`/`dd`/ `dq`（`db` 接受双引号字节串，单引号为字符常量）、`float`/`double`（IEEE-754 位模式）、`resb`/`resw`/`resd`/`resq` 预留空间、`align` 对齐、`$` 当前位置、`org`、`section`（含 elf64 节属性 `(exec, write, alloc, progbits|nobits, align=N)`）、`global`/`extern`、`cpu` 能力设置、标签定义，以及 x86-64 常用整数子集指令（`mov`/`movabs`/`lea`/ALU/`test`/`inc`/`dec`/`neg`/`not`/`push`/ `pop`/`jmp`/`jcc`/`call`/`ret`/`nop`/`int`/`syscall`）与常用 SSE/SSE2 标量打包浮点、打包整数、SSE3/SSSE3/SSE4.1/SSE4.2 扩展指令、AVX/AVX2 的 VEX 浮点、转换、比较、洗牌、排列、掩码传送与打包整数子集、字符串指令（movs/stos/lods/cmps/ scas 的 b/w/d/q 形式及 `rep`/`repe`/`repne` 前缀）、`lock` 前缀与原子指令（xadd/cmpxchg/cmpxchg8b/cmpxchg16b）、系统信息指令（cpuid/rdtsc/rdtscp/rdpmc/xgetbv/xsetbv）、位计数与字节序指令（popcnt/lzcnt/tzcnt/crc32/movbe）、随机数（rdrand/rdseed）、端口 I/O（in/out）、系统寄存器与描述符指令（rdmsr/wrmsr、swapgs、sgdt/lgdt、sldt/lldt、smsw/lmsw、invlpg 等）及 x87 浮点指令，包括寄存器、xmm/ymm/x87 栈寄存器、立即数、`[base+index*scale+disp]` 与 `[rel expr]`/`[abs expr]` 操作数（elf64 下内存默认 RIP-relative）。通用寄存器整数指令（`mov`/`movabs`/`lea`/ALU/`test`/`inc`/`dec`/`neg`/`not`/ `movsx`/`movzx`/`imul`/`mul`/`div`/`idiv`/移位/`xchg`/`xadd`/ `cmpxchg`/`bswap`/`bt` 族/`bsf`/`bsr`/`push`/`pop`/`ret`/`nop`/ `int`）、直接与间接分支（`jmp`/`jcc`/`call`）、`cmovcc`/`setcc` 及固定字节指令均已迁移到统一模式引擎（`GPR.`、`BR.` 与 `FIXED.` 规格）；`in`/`out`、描述符指令与字符串指令（movs/stos/lods/cmps/scas 的 b/w/d/q 形式）仍由手写编码器处理。直接分支的短/近形式按 `branch_near` 布局松弛结果选择，间接分支只接受 64 位寄存器或内存。已迁移的 AVX/AVX2 与 SSE/SSE2/SSE3/SSSE3/SSE4.1/SSE4.2 的 xmm/ymm 形式由统一模式引擎编码：VEX 形式自动选择 2 字节或 3 字节前缀并校验 xmm/ymm 宽度一致，传统 SSE 形式按强制前缀与 0F/0F38/0F3A 转义发射（含 movd/movq、打包移位、pextr/pinsr、舍入、整数/浮点转换、movnti 与 clflush/prefetch 等）。x87 浮点指令的固定项、内存形式与栈寄存器形式同样由模式引擎编码（`X87.` 规格 + `st`/`st0` 操作数）。前缀在 `encode_insn` 中解析并校验组合合法性，其字节写在指令自身的 `66`/REX 之前。SSE/AVX/AVX2、原子、系统与扩展指令按 `cpu` 设置的型号或指令集能力检查扩展要求，未启用时报错。不支持的助记符报 `unsupported instruction`。
 - `lang_asm_*`：`lang_asm` 的内部职责划分（TC-260），共享模型与跨模块原型集中在 `src/lang_asm_internal.h`。`lang_asm.c` 保留入口、两趟循环、语句分派、`times`、分支松弛与 spans 导出；`lang_asm_parse.c` 负责寄存器/操作数/装饰符解析、表达式记号切分与字符字面量，`lang_asm_mem.c` 负责内存操作数与地址表达式解析（TC-269）；`lang_asm_eval.c` 负责表达式求值、xref、重定位与宽度判据；`lang_asm_encode.c` 是统一模式引擎（操作数匹配、形式选择与形式发射），`lang_asm_mem_encode.c` 负责内存寻址编码、RIP 位移回填与 `0x67` 地址前缀（TC-272）；`lang_asm_encode_legacy.c` 收手写编码（字符串、`in`/`out`、描述符与 VEX/EVEX 前缀）；`lang_asm_names.c` 维护名字表；`lang_asm_data.c`、`lang_asm_symbol.c`、`lang_asm_directive.c`、`lang_asm_output.c` 分别覆盖数据伪指令、符号与段、位宽/节指令、清单与对象收尾。依赖方向：`lang_asm.c` → 其余模块；`encode` → `eval`/`parse`/`names`/`legacy`；`output` → `symbol`/`eval`。
-- `lang_obj`：目标对象输出模块（[`docs/design-object-files.md`](design-object-files.md) 第 4/5/7/10 节）。定义 `LangObj` 中间表示——节数组（名称、字节、属性、重定位表）、符号表（名称、(节, 偏移) | UNDEF、绑定）与各节 SECTION 符号——及五个 writer：`lang_obj_write_bin`（节按首现顺序拼接，字节与 flat binary 现状一致）、`lang_obj_write_elf64`（ELF64 ET_REL：header、NULL 节 → 用户节按首现顺序 → `.rela.<name>` 紧随对应节 → `.symtab` → `.strtab` → `.shstrtab`；`LANG_R_X86_64_*` 数值与 System V ABI 一致）、`lang_obj_write_win64`（COFF AMD64：文件头 → 节头表 → 节数据 → 重定位 → 符号表（含节符号的 aux）→ 字符串表；加数折进字段、`PC32`/`PLT32` 映射到 `REL32`，8/16 位重定位无对应类型）与 `lang_obj_write_omf`（OMF 16/32 位：THEADR/LNAMES/SEGDEF/GRPDEF/PUBDEF/EXTDEF/COMDEF/LEDATA/LIDATA/FIXUPP/MODEND，变长索引，LEDATA 1 KiB 分块并对 ≥8 字节的重复串写 LIDATA；按节级 `bits` 选 `0x98/0x99`、`0x90/0x91`、`0xA0/0xA1`、`0xA2/0xA3`、`0x9D` 与 `0x8A/0x8B`，FIXUPP 写 16 位偏移、近分支、32 位绝对/自相对、段基址与组 frame，ADR-0224）。`lang_asm` 填充中间表示，`lang_run` 按格式选择 writer。内部按输出格式拆为 5 个编译单元（TC-262 / TC-312）：`lang_obj.c` 保留 IR 构造/释放与 flat binary 拼接；`lang_obj_elf.c`、`lang_obj_coff.c`、`lang_obj_macho.c`、`lang_obj_omf.c` 分别承载 ELF64/ELF32、COFF win64/win32、Mach-O 64/32 与 16/32 位 OMF 的 writer；跨 writer 共享的小端写出原语、对齐与分配器集中在 `src/lang_obj_internal.h`，writer 之间不互相调用。
-- `link`：链接器 `tatum-link`（[`docs/design-linker.md`](design-linker.md)，ADR-0219 / TC-308 / ADR-0220 / TC-309 / ADR-0221 / TC-310 / ADR-0222 / TC-311 / ADR-0223 / TC-312 / ADR-0224 / TC-319 / ADR-0225 / TC-320）。`link_coff.c` 读取 COFF AMD64/I386 节、符号与重定位；`link_merge.c` 合并节并解析全局/局部/弱符号；`link_import.c` 读取 DLL 导出表并生成导入描述符、ILT/IAT 与 `FF 25` 跳转桩（32/64 位槽宽与寻址）；`link_pe.c` 完成 PE32+/PE32 节布局、重定位应用与文件写出；`link_elf.c` 读取 ELF64/ELF32 ET_REL 节、符号与 RELA/REL；`link_elf_dyn.c` 读取 ELF64/ELF32 ET_DYN 导出表并生成 PLT 导入与动态节；`link_elf_out.c` 完成 ELF64/ELF32 ET_EXEC 布局、重定位、程序头/节头与文件写出；`link_macho.c` 读取 Mach-O 64/32 MH_OBJECT 节、符号与重定位；`link_macho_dyn.c` 读取 MH_DYLIB 导出并生成 `__stubs`/`__got` 导入；`link_macho_out.c` 完成 Mach-O 64/32 MH_EXECUTE 布局、立即绑定 opcodes 与 ad-hoc 签名；`link_omf.c` 读取 16/32 位 OMF 记录、合并同名段与 `GRPDEF` 组、展开 `LIDATA`、解析 `COMDEF` 公共符号并在布局前分配 `.common`（16 位）或 `.bss`（32 位）、把 FIXUPP 转成 16 位绝对/PC 相对/段基址重定位并按 frame 回填组基址，32 位模块另把 `LOC=9` 转成 `ADDR32`/`REL32` 并按类名映射 PE 固定节（ADR-0225）；`link_mz.c` 完成 MZ EXE 与 `.COM` 布局与写出；`link_lib.c` 读取 Microsoft Library 归档并按未定义符号拉取 16/32 位 OMF 成员；`link_sha256.c` 提供 CodeDirectory 使用的 C11 SHA-256；`link_main.c` 按输入魔数分派 COFF/ELF64/Mach-O/OMF（OMF 按 `SEGDEF` P 位分 16/32 位，32 位写 PE32，`-l` 以 `.dll` 后缀区分导入与静态库）、负责 CLI、库搜索与阶段编排。只依赖 C11 标准库，复用 `tatum_core` 与 `opts`；诊断前缀 `LK`，退出码 0/1/2，`tatum`/`tatum-dbg` 行为不变。
-- `ar`：归档工具 `tatum-ar`（[`docs/design-linker.md`](design-linker.md) §18，ADR-0226 / TC-321 / ADR-0227 / TC-322）。`ar_omf.c` 按 OMF 记录框架校验成员并收集 `PUBDEF`/`COMDEF` 符号；`ar_lib.c` 写出 Microsoft Library 的两个链接成员、长名表与成员头，并提供 `t`/`x` 的读取；`ar_main.c` 负责 `r`/`d`/`t`/`x` 子命令、合并与删除的成员编排、参数校验与退出码（`r` 合并、`d` 删除与临时文件原子替换见 ADR-0227）。只依赖 C11 标准库，复用 `tatum_core` 与 `opts`；诊断前缀 `AR001`–`AR008`，退出码 0/1/2。产物是 `tatum-link -l` 可直接消费的 `.lib`；`tatum`/`tatum-dbg`/`tatum-link` 行为不变。
+- `lang_obj`：目标对象输出模块（[`docs/design-object-files.md`](design-object-files.md) 第 4/5/7/10 节）。定义 `LangObj` 中间表示——节数组（名称、字节、属性、重定位表）、符号表（名称、(节, 偏移) | UNDEF、绑定）与各节 SECTION 符号——及五个 writer：`lang_obj_write_bin`（节按首现顺序拼接，字节与 flat binary 现状一致）、`lang_obj_write_elf64`（ELF64 ET_REL：header、NULL 节 → 用户节按首现顺序 → `.rela.<name>` 紧随对应节 → `.symtab` → `.strtab` → `.shstrtab`；`LANG_R_X86_64_*` 数值与 System V ABI 一致）、`lang_obj_write_win64`（COFF AMD64：文件头 → 节头表 → 节数据 → 重定位 → 符号表（含节符号的 aux）→ 字符串表；加数折进字段、`PC32`/`PLT32` 映射到 `REL32`，8/16 位重定位无对应类型）、`lang_obj_write_macho64`（Mach-O x86-64 MH_OBJECT）与 `lang_obj_write_omf`（OMF 16/32 位：THEADR/LNAMES/SEGDEF/GRPDEF/PUBDEF/EXTDEF/COMDEF/LEDATA/LIDATA/FIXUPP/MODEND，变长索引，LEDATA 1 KiB 分块并对 ≥8 字节的重复串写 LIDATA；按节级 `bits` 选 `0x98/0x99`、`0x90/0x91`、`0xA0/0xA1`、`0xA2/0xA3`、`0x9D` 与 `0x8A/0x8B`，FIXUPP 写 16 位偏移、近分支、32 位绝对/自相对、段基址与组 frame，ADR-0224）。`lang_asm` 填充中间表示，`lang_run` 按格式选择 writer。内部按输出格式拆为 5 个编译单元（TC-262 / TC-312）：`lang_obj.c` 保留 IR 构造/释放与 flat binary 拼接；`lang_obj_elf.c`、`lang_obj_coff.c`、`lang_obj_macho.c`、`lang_obj_omf.c` 分别承载 ELF64/ELF32、COFF win64/win32、Mach-O 64/32 与 16/32 位 OMF 的 writer；跨 writer 共享的小端写出原语、对齐与分配器集中在 `src/lang_obj_internal.h`，writer 之间不互相调用。
+- `link`：链接器 `tatum-link`（[`docs/design-linker.md`](design-linker.md)，ADR-0219 / TC-308 / ADR-0220 / TC-309 / ADR-0221 / TC-310 / ADR-0222 / TC-311 / ADR-0223 / TC-312 / ADR-0224 / TC-319 / ADR-0225 / TC-320 / ADR-0238 / ADR-0248）。`link_coff.c` 读取 COFF AMD64/I386 节、符号与重定位；`link_merge.c` 合并节并解析全局/局部/弱符号；`link_import.c` 读取 DLL 导出表并生成导入描述符、ILT/IAT 与 `FF 25` 跳转桩（32/64 位槽宽与寻址）；`link_pe.c` 完成 PE32+/PE32 节布局、重定位应用与文件写出；`link_elf.c` 读取 ELF64/ELF32 ET_REL 节、符号与 RELA/REL；`link_elf_dyn.c` 读取 ELF64/ELF32 ET_DYN 导出表并生成 PLT 导入与动态节；`link_elf_out.c` 完成 ELF64/ELF32 ET_EXEC 布局、重定位、程序头/节头与文件写出；`link_macho.c` 读取 Mach-O 64/32 MH_OBJECT 节、符号与重定位；`link_macho_dyn.c` 读取 MH_DYLIB 导出并生成 `__stubs`/`__got` 导入；`link_macho_out.c` 完成 Mach-O 64/32 MH_EXECUTE 布局、立即绑定 opcodes 与 ad-hoc 签名；`link_omf.c` 读取 16/32 位 OMF 记录、合并同名段与 `GRPDEF` 组、展开 `LIDATA`、解析 `COMDEF` 公共符号并在布局前分配 `.common`（16 位）或 `.bss`（32 位）、把 FIXUPP 转成 16 位绝对/PC 相对/段基址重定位并按 frame 回填组基址，32 位模块另把 `LOC=9` 转成 `ADDR32`/`REL32` 并按类名映射 PE 固定节（ADR-0225）；`link_mz.c` 完成 MZ EXE 与 `.COM` 布局与写出；`link_lib.c` 读取 Microsoft Library 与 GNU/SVR4 归档（长名表、GNU 风格尾部 `/` 成员名）并按未定义符号拉取 16/32 位 OMF、COFF（ADR-0238）与 ELF64 ET_REL（ADR-0248）成员；`link_sha256.c` 提供 CodeDirectory 使用的 C11 SHA-256；`link_main.c` 按输入魔数分派 COFF/ELF64/Mach-O/OMF（OMF 按 `SEGDEF` P 位分 16/32 位，32 位写 PE32，`-l` 以 `.dll` 后缀区分导入与静态库）、负责 CLI、库搜索与阶段编排。只依赖 C11 标准库，复用 `tatum_core` 与 `opts`；诊断前缀 `LK`，退出码 0/1/2，`tatum`/`tatum-dbg` 行为不变。
+- `ar`：归档工具 `tatum-ar`（[`docs/design-linker.md`](design-linker.md) §18 / §22，ADR-0226 / TC-321 / ADR-0227 / TC-322 / ADR-0238 / ADR-0248 / ADR-0254）。`ar_member_scan` 自动识别成员格式（OMF/COFF/ELF64）并分派到对应扫描器：`ar_omf.c` 按 OMF 记录框架校验成员并收集 `PUBDEF`/`COMDEF` 符号，`ar_coff.c` 校验 COFF win32/win64 目标并收集已定义外部符号，`ar_elf.c` 校验 ELF64 ET_REL 目标并收集已定义的全局/弱符号；`ar_lib.c` 以 Microsoft Library 双链接成员布局或 GNU/SVR4 布局（单个 `/` 符号索引 + `//` 长名表，ADR-0248 D2/D3）写出归档，并提供 `t`/`x` 的读取；`ar_main.c` 负责 `r`/`q`/`s`/`d`/`t`/`x` 子命令、合并与删除的成员编排、参数校验与退出码（`r` 合并、`q` 快速追加与 `s` 重建索引见 ADR-0254，`d` 删除与临时文件原子替换见 ADR-0227）。只依赖 C11 标准库，复用 `tatum_core` 与 `opts`；诊断前缀 `AR001`–`AR008`，退出码 0/1/2。产物是 `tatum-link -l` 可直接消费的 `.lib`；`tatum`/`tatum-dbg`/`tatum-link` 行为不变。
 - `lang_disasm`：反汇编器（[`docs/design-disassembler.md`](design-disassembler.md)）。方向与 `lang_asm` 相反，但**数据源同一份**：`INSN_FORMS` / `INSN_DEFS` / `INSN_OP_DESCS` 不另立解码表（ADR-0053 D1）。首次调用时按 `(class, map, opc)` 建候选索引——`class` 区分传统/VEX/EVEX/3DNow!，桶内保持表序即优先级；一个形式可占多个桶（`/o` 的低 3 位是寄存器号，分支短形式在 `opc2`），所以索引是「(形式, 桶) → 一条边」而不是链指针。命中后按 `kind` 分派渲染，三个**手写分派族**（字符串、`in`/`out`、`0F 00`/`0F 01` 描述符组）各有一份镜像表，改 `lang_asm_encode_legacy.c` 的手写路径必须同步改这里。输出判据是**往返**：文本必须能被 `lang_asm` 重新汇编出相同字节；源语言表达不了的编码（64 位 RIP 相对）标 `rip_rel`，认不出的字节退化成 `db 0xXX`。`lang_disasm_one` 永不失败。内部按职责拆为 3 个编译单元（TC-263）：`lang_disasm.c` 保留公共入口、输出缓冲与清单行；`lang_disasm_decode.c` 负责候选索引、前缀/ModRM/SIB 解码与宽度/立即数长度；`lang_disasm_render.c` 负责寄存器名、各 kind 渲染与 VEX/EVEX 装饰符。共享类型与跨模块原型集中在 `src/lang_disasm_internal.h`；`{evex}` 的判定（`evex_vex_shadow`）随入口留在 `lang_disasm.c`，因为 `INSN_FORMS` 在每个编译单元各有一份 `static` 副本，跨单元做指针减法会失配。
 - `lang_cpu_tables.h`：CPU 能力数据（64 位能力位掩码、通过 `parent` 链累积的指令集级别、CPU 型号与别名）与寄存器表（`RegDef`/`REGS[]`），由 `tools/gen_cpu_tables.py` 读取 `tools/cpus.dat` 的 `[isa]` 与 `[cpu]` 两表及 `tools/regs.dat` 生成，并纳入源码树。`[isa]` 的位序即声明顺序，扩展只允许追加到末尾；`[cpu]` 每行记录型号、别名、厂商、年份、最大位宽、数据总线、地址总线与指令集键列表。`lang_asm` 只保留 `cpu` 伪指令的解析、校验与诊断逻辑，指令的扩展要求在 `dispatch_insn` 入口按 `lang_insn_tables.h` 的模式数据检查；寄存器按声明顺序经 `reg_lookup` 线性查找（宽度 1/2/4/8 为通用寄存器，16/32 为向量寄存器）。新增或调整 CPU 型号与寄存器时只需修改 `tools/cpus.dat` 或 `tools/regs.dat` 并运行 `python tools/gen_cpu_tables.py`（或构建目标 `gen-cpu-tables`）；指令自身的扩展要求记在 `tools/insns.dat`。编译器 C 源码无需改动。数据表收录 8086 以来的完整型号，但当前输出只有 64 位，`max_bits` 小于 64 的型号在 `cpu` 伪指令处被拒绝。
 - `lang_insn_tables.h`：指令模式数据（操作数形式、VEX/SSE/FIXED/x87/ GPR/BR 编码规格、所需最低扩展），由 `tools/gen_insn_tables.py` 依据 `tools/insns.dat` 生成并纳入源码树。`lang_asm` 中的模式引擎按声明顺序匹配各形式并统一编码，CPU 能力要求随模式数据在 `dispatch_insn` 入口检查。新增或调整指令形式时只需修改 `tools/insns.dat` 并运行 `python tools/gen_insn_tables.py`，编译器 C 源码无需改动。DSL 语法规范见 `tools/insns.dat` 文件头注释：操作数类型词涵盖共享宽度族（`vx`、`vx/mvx`）、仅内存形式（`mvx`、`m8`/`m16`/`m32`/`m64`/`m128`、不限宽度的 `m`，以及要求显式宽度前缀的 `m16!`/`m32!`/`m64!`/`m80!` 与 APX 立即数用的 `r8/m8!`/`r16/m16!`/`r32/m32!`/`r64/m64!`（寄存器或内存，内存侧必须写宽度前缀））、定宽寄存器与内存（`xmm`、`ymm`、`xmm/m16` 至 `xmm/m128`、`ymm/m256`）、通用寄存器（`r8`、`r16`、`r32`、`r64` 及其组合形式）、GPR 形式词（`gpr8`/`gpr16`/`gpr32`/`gpr64`、`gprW`、`gprm8`/`gprmW`、仅内存的 `memg`、固定源宽度的 `rm8`/`rm16`/`rm32`、仅 64 位的 `rm64`、`cl`、`imm`）、x87 栈寄存器（`st`、`st0`）、固定累加器 `ax` 及 `imm8`；同一助记符可声明多条连续形式（如寄存器计数与立即数计数两种移位形式），匹配按声明顺序取第一条完全匹配者；编码规格分六类：`VEX.` 前缀形式支持 NDS/NDD 角色、`W` 与 `L0`/`L1` 标志，`SSE.` 传统前缀形式（`66`/`F3`/`F2` 强制前缀 + `0F`/`0F38`/`0F3A` 转义）支持 `W`（REX.W）；两类均支持组扩展 `/N`、存储布局 `/s`、无 ModRM 的 `/n`（零操作数形式，仅 VEX，须显式给出 `L0`/`L1`）与立即数后缀 `+ib`；`FIXED.` 发射固定字节序列（操作数为 `void` 或单个 `ax`）；`X87.` 支持 `D8`–`DF` 转义的内存形式（`/m`，组号作 ModRM.reg）与栈寄存器形式（`+st`，基字节加 `st(i)`），并可用 `WAIT` 发射前置 `9B`；`GPR.` 通用寄存器形式按宽度共享推导操作数宽度（宽度 2 发 `66`，宽度 8 发 REX.W，`D64` 表示默认 64 位且不发 REX.W），支持 `/r`、`/N`、`/s`、`/o`（操作码低 3 位编码寄存器）与 `/n`，立即数后缀包括 `ib`/`ibu`/`iw`/`id`/`is`/`iz`/`io`；`BR.` 直接分支形式（`jcc` 的近/短操作码为 `80+cc`/`70+cc`，`jmp` 为 `E9`/`EB`，`call` 仅有 `E8`）的操作数表恰为单个 `imm`，短形式在布局松弛不满足 rel8 时自动升级为近形式。操作数类型词的匹配与诊断语义由 `INSN_OP_DESCS` 描述符表驱动（生成器 `TYPE_WORDS` 词汇表，含宽度约束、共享宽度与诊断类别），新增类型词只需改词汇表；数据文件支持 `$group` 组宏（成员 × 模板展开，`{p}` 算术替换，见 `tools/insns.dat` 头部注释）。AVX-512 的 `EVEX.` 规格为第六类编码形式（kind=6）：支持 NDS/NDD 角色、L0/L1/L2（128/256/512 位）、NM（该形式不接受任何装饰符）、`{k1}..{k7}{z}` 掩码/零合并装饰符（只允许目标操作数，出现装饰符时强制 EVEX 编码）与 `T4`/`T8`/ `T16`/`T32`/`T64` disp8 压缩元组（disp8×N，按形式登记）；寄存器表含 zmm0..31 与 k0..7（掩码寄存器可作 ModRM.reg/rm 与 vvvv 源，不可作地址寄存器；掩码指令本身为 VEX 编码，掩码↔向量传送的 k 位于 EVEX 的 ModRM.rm/reg）。每形式登记自身所需最低扩展（`InsnForm.feat`），同一助记符的 VEX/EVEX 形式按宽度与装饰符自动选择、能力按形式独立检查。`INSN_DEFS` 按助记符（忽略大小写）排序，助记符查找为二分搜索；形式与助记符表以 C99 designated initializers 输出，字段增删不会静默错位。生成物与数据源的一致性、生成器对非法数据行（角色错误、未知类型词、同签名歧义/乱序形式等）的拒绝路径由 `tests/check_insn_tables.py`（CTest 用例 `insn_tables_gen`）校验。架构演进分析与改进计划见 [`docs/design-insn-tables.md`](design-insn-tables.md)。
@@ -59,8 +75,8 @@ source_of_truth: true
 - `preproc`：NASM 方言预处理器入口。`preproc.c` 保留 `PP` 生命周期、公共入口、流/文件驱动、输出行与 `%line` 标记、诊断绑定；内部再按 `preproc_*` 分工：`preproc_expand.c`（实参解析与展开引擎）、`preproc_cond.c`（条件指令与条件栈）、`preproc_macro.c`（多行宏、`%rep`、上下文栈）、`preproc_directive.c`（`%include`/`%depend`/`%pragma`/`%line`/`%note`/`%use`、别名与 MASM 改写）、`preproc_string.c`（字符串工具与 `%defstr`/`%deftok`/`%strcat`/`%strlen`/`%substr`）、`preproc_func.c`（预处理器函数族与分派，TC-270）、`preproc_source.c`（源读取）、`preproc_render.c`（记号渲染）、`preproc_stdmac.c`（标准宏与 `%use` 包）、`preproc_dep.c`（依赖收集与 `-M`）。共享内部类型与跨模块原型集中在 `src/preproc_internal.h`。
 - `opts`：独立的 GNU 风格命令行解析器。以 `OptSpec` 声明选项表，`opt_parser_init` 初始化后反复调用 `opt_next`，逐个产出 `OPT_OPTION`/`OPT_OPERAND`/`OPT_ERROR`/`OPT_END` 事件；不依赖系统 getopt，保持跨平台与零第三方依赖。
 - `config`：JSONC 配置文件解析（扁平对象，支持 `//`、块注释、尾逗号与 BOM；拒绝 `\u` 转义）。提供 `config_defaults`、`config_load_file`、`config_parse_text`、注释规则表解析（`comments` 数组与旧键 `comment`）、`comment-priority` 优先级键、`whitespace` 空白模式键、`empty-ws` 空宏空白处理键、`comment-nesting` 块注释嵌套开关、`max-depth`/`max-include`/`max-rep` 预处理器上限键（正整数），`config_comments_valid`（起始符重复、起始符与指令前缀冲突）校验，以及 `config_print`（把配置以 JSON 输出，格式可被 `config_parse_text` 重新读取），供 `cli` 与单元测试复用。底层扫描原语（跳过空白/行注释/块注释、`true`/`false` 关键字边界）抽到 `src/jsonc.c`，与 `theme.c` 的扁平主题解析共用（TC-266）；字符串解析因两者可接受语法不同（配置允许 `\"`/`\\`/`\/` 且超长截断，主题拒绝一切转义且超长报错）而各自保留。
-- `dbg`：交互式汇编前端（`tatum-dbg`，ADR-0052）。命令态解析单字母命令（`A`/`D`/`O`/`B`/`W`/`Q`/`?`，`U` 只给 P12「反汇编器未实现」的提示），`A` 模式把会话当作「`bits`/`org` 前导行 + 语句文本」，每提交一行就整段重汇编并只回显新增语句的地址与字节；出错的行从会话里撤回。诊断经自定义 sink 回折成 `<dbg>:<会话语句序号>:<列>`；提示符只在 stdin/stdout 都是终端时输出。
-- `cli`/`main`：命令行前端。`cli` 只负责用 `opts` 遍历参数、做业务分发（收集 `-I`/`-D`、选择输入与输出、校验并设置 `-p` 指令前缀与 `--comment`（改写首条行注释规则）、`--comment-priority`（冲突保留性优先级）、`--whitespace`（normalize/preserve 空白模式）与 `--empty-ws`（空宏后继空白 keep/drop）与 `--comment-nesting`（块注释嵌套开关）与 `--max-depth`/`--max-include`/`--max-rep`（预处理器上限）；`--max-errors <n>`（lang 前端的错误条数上限，`0` = 不限制；无配置键，`%` 前端的逐行循环不查上限）；按命令行 > 配置文件 > 内置的优先级合并配置），不实现解析细节；`--show-config default|actual` 用 `config_print` 输出内置默认配置或合并后的实际配置并直接退出，不需要输入文件；`-h/--help` 与 `-V/--version` 一经识别即输出并结束解析，空输出文件名按用法错误处理。`--frontend preproc|lang|asm` 选择前端，**默认 `lang`**（ADR-0072）：直接汇编已展开的输入；`asm` 先宏替换再汇编，一条命令出产物；不给 `-o` 时按输入名派生产物名（`.bin` / `.o` / `.obj`，落在当前目录），标准输入无法派生报 `CL021`。`-E/--preprocess` 是 `preproc` 的显式写法，也是取展开文本的唯一入口。`lang` 前端默认汇编为 flat binary，`--emit-asm` 改为输出规范化语句 IR 文本（诊断转储），只适用于会汇编的前端；`-M` 只属于预处理阶段（未点名前端时回落 `preproc`），与会汇编的前端互斥。`-l/--list <file>` 三个前端都接受，内容按实际前端分两类（汇编清单 / 预处理清单，ADR-0070），与 `--emit-asm`/ `--dump-tokens`/`-M` 互斥，且不得与 `-o` 同文件或同为标准输出（同文件判定用 `outfile_same_path`：目标尚未创建时按规范化名字比较，否则首次输出时清单会覆盖二进制）；违反这些约束按用法错误（退出码 2）拒绝。内部按阶段拆为 3 个编译单元（TC-265）：`cli.c` 只保留 `cli_main` 的编排（控制台编码、三阶段调用与资源释放）；`cli_args.c` 承载选项表、用法文本、参数解析与第一次用法校验；`cli_config.c` 承载主题/配色、配置文件加载与「命令行 > 文件 > 默认」合并及 `--show-config`；`cli_run.c` 承载反汇编执行、前端归一化、输出名派生、前端用法校验与运行分派。阶段间只通过 `cli_internal.h` 的 `CliArgs` 传状态，阶段函数返回 `-1` 表示继续。
+- `dbg`：交互式汇编前端（`tatum-dbg`，ADR-0052）。命令态解析单字母命令（`A`/`D`/`O`/`B`/`W`/`Q`/`?`，`U` 反汇编，`R`/`T`/`G`/`E`/`P`/`F`/`C`/`M` 执行），`A` 模式把会话当作「`bits`/`org` 前导行 + 语句文本」，每提交一行就整段重汇编并只回显新增语句的地址与字节；出错的行从会话里撤回。诊断经自定义 sink 回折成 `<dbg>:<会话语句序号>:<列>`；提示符只在 stdin/stdout 都是终端时输出。
+- `cli`/`main`：命令行前端。`cli` 只负责用 `opts` 遍历参数、做业务分发（收集 `-I`/`-D`、选择输入与输出、校验并设置 `-p` 指令前缀与 `--comment`（改写首条行注释规则）、`--comment-priority`（冲突保留性优先级）、`--whitespace`（normalize/preserve 空白模式）与 `--empty-ws`（空宏后继空白 keep/drop）与 `--comment-nesting`（块注释嵌套开关）与 `--max-depth`/`--max-include`/`--max-rep`（预处理器上限）；`--max-errors <n>`（lang 前端的错误条数上限，`0` = 不限制；无配置键，`%` 前端的逐行循环不查上限）；按命令行 > 配置文件 > 内置的优先级合并配置），不实现解析细节；`--show-config default|actual` 用 `config_print` 输出内置默认配置或合并后的实际配置并直接退出，不需要输入文件；`-h/--help` 与 `-V/--version` 一经识别即输出并结束解析，空输出文件名按用法错误处理。`--frontend preproc|lang|asm` 选择前端，**默认 `lang`**（2026-12-18 起由 `asm` 改为 `lang`，取代 ADR-0072 D1；下面的派生规则为 ADR-0072 D2）：直接汇编已展开的输入；`asm` 先宏替换再汇编，一条命令出产物；不给 `-o` 时按输入名派生产物名（`.bin` / `.o` / `.obj`，落在当前目录），标准输入无法派生报 `CL021`。`-E/--preprocess` 是 `preproc` 的显式写法，也是取展开文本的唯一入口。`lang` 前端默认汇编为 flat binary，`--emit-asm` 改为输出规范化语句 IR 文本（诊断转储），只适用于会汇编的前端；`-M` 只属于预处理阶段（未点名前端时回落 `preproc`），与会汇编的前端互斥。`-l/--list <file>` 三个前端都接受，内容按实际前端分两类（汇编清单 / 预处理清单，ADR-0070），与 `--emit-asm`/ `--dump-tokens`/`-M` 互斥，且不得与 `-o` 同文件或同为标准输出（同文件判定用 `outfile_same_path`：目标尚未创建时按规范化名字比较，否则首次输出时清单会覆盖二进制）；违反这些约束按用法错误（退出码 2）拒绝。内部按阶段拆为 3 个编译单元（TC-265）：`cli.c` 只保留 `cli_main` 的编排（控制台编码、三阶段调用与资源释放）；`cli_args.c` 承载选项表、用法文本、参数解析与第一次用法校验；`cli_config.c` 承载主题/配色、配置文件加载与「命令行 > 文件 > 默认」合并及 `--show-config`；`cli_run.c` 承载反汇编执行、前端归一化、输出名派生、前端用法校验与运行分派。阶段间只通过 `cli_internal.h` 的 `CliArgs` 传状态，阶段函数返回 `-1` 表示继续。
 
 依赖方向严格单向：cli → opts、config、preproc；preproc → {lexer, macro, expr, diag, strutil, outfile, lang_run}（内部再按 `preproc_*` 分工）；lang_run → {lang_lexer, lang_parser, lang_exec, lang_ir, lang_asm, lang_obj, outfile, diag}；lang_asm → {lang_ir, lang_symbol, lang_eval, lang_parser, lang_cpu_tables, lang_obj, diag, strutil}（内部再按 `lang_asm_*` 分工，依赖方向见 §1 的 `lang_asm_*` 条）；lang_exec → {lang_ast, lang_ir, lang_parser, lang_eval, lexer（记号/表达式工具）, diag, strutil}。`ar` 只依赖 {opts, diag, strutil, alloc}，不引用 `lang_*` 或 `link_*` 模块（归档格式独立实现，ADR-0226）。
 
@@ -80,6 +96,8 @@ source_of_truth: true
 | `TK_PARAM` | 宏体参数引用（预处理器生成，index 0=%0） |
 
 每个记号带 `line/col/sp_before/sp_count/ws`（前置空白标记、原始空白字符数与原始空白文本）与 `keep`（注释的保留性），供渲染与诊断；`sp_count` 与 `ws` 只在 `preserve` 渲染模式下使用。`TokVec` 的注释处理辅助函数把注释视为语义空白：`tv_strip_comments` 移除全部注释（移除后若与后继记号粘连则补一个前置空白），`tv_first_significant` 定位首个非注释记号，`tv_has_discarded_comment` 判断是否存在不可保留注释。
+
+lang 前端额外暴露 `LangDocVec` 旁路通道（ADR-0253 D2）：当 `LangLexOptions.docs` 非空时记录 `///` 与 `/** ... */` 片段，而可观测的 `LangTokVec` 流与所有输出字节保持不变。`src/lang_doc.c` 把这些片段与 `LangModule` 声明对齐，并为 `--emit-doc` 渲染 HTML、Markdown 或 JSON。
 
 词法核心是增量接口：`lex_text` 一次扫描整段文本；`lexer_feed` 以 `LexState{in_block, rule, depth, stack}` 跨段续接，块注释未闭合时返回 false 并保留部分 `TK_BCOMMENT`，下一次调用先把 `\n` 追加到该记号文本再继续寻找结束符。`depth` 与 `stack` 记录嵌套层与每层的规则下标（`block_nesting` 开启时使用，上限 `LEX_MAX_NEST`）。注释起始符按最长匹配消解；字符串内不开启注释；未闭合块注释在非 quiet 模式报告 `unterminated block comment`，`quiet` 供条件假分支使用（不产生诊断）。`lex_line`/`lex_line_quiet` 保留为单行规则的兼容包装。
 
@@ -259,3 +277,31 @@ pp_expand(tv, depth):
 - 上下文使用线程局部存储（MSVC `__declspec(thread)`，其他 `_Thread_local`），不同线程互不影响；未绑定时使用 stderr 回退。
 - 返回值：0 成功；1 出现诊断错误（含无法打开输入、输入输出同文件、语法/宏错误、输出写入失败）。
 - 内存分配失败为致命错误：`diag_oom()` 经当前上下文报告 `out of memory` 后以退出码 2 终止进程，不返回。
+
+## 9. 源输入模型：整文件流 vs. 分块流 vs. 面向行读取
+
+Tatum 的三个 `--frontend` 取值——加上独立的 `tatum-dbg` 交互前端——刻意使用不同的源读取模型，因为它们的语言模型有着根本差异：
+
+- **`lang` 前端（整文件连续字符流）**：`lang_run_stream()`（`src/lang_run.c`）经 `read_all()`（4 KiB `fread` 循环）把整个输入读进一个 NUL 结尾的堆上 `SBuf`，再把连续的 `const char *` 缓冲区交给 `lang_lex()`（`src/lang_lexer.c`）。词法器用单个指针 `lx.p` 推进，配以括号深度计数器 `lx.depth`（`()`/`[]` 抑制 `NEWLINE` 边界），产出完整 `LangTokVec`（文本在 `LangPool` 中驻留，ADR-0037），释放 `src`，并把 `LangTokVec` 的所有权移交给 `lang_parse()` 做零拷贝切片别名（ADR-0038）。
+- **`preproc` 前端（面向行语义，可选环形缓冲 I/O）**：`preproc`（`src/preproc_source.c`）按逻辑行处理（对齐 NASM 面向行的 `pp_getline()` 模型），默认用 `fgets`，或可选环形缓冲（`--read-buffer`，ADR-0096）批量 `fread` 并在不移动缓冲字节的情况下切出逻辑行。
+- **`asm` 前端（串联、内存内）**：`run_pipeline()`（`src/preproc.c`）把 `preproc` 的面向行阶段运行进一个 `tmpfile()` 流，再把该流交给 `lang_run_stream()`，因此 `asm` 无中间文件地结合两种读取模型（ADR-0071 D3）。
+- **`tatum-dbg` 交互前端**：通过在 REPL 外壳收集行并把组装好的会话缓冲区作为整缓冲区内存流交给 `lang_run_image()`，把交互与词法解耦（ADR-0052）。
+
+### 9.1 三方权衡矩阵
+
+「流读取」涵盖两种不同的设计——**整文件缓冲**与**增量分块流**——它们相对**面向行读取**（NASM）各有不同的权衡：
+
+| 维度 | 整文件流（`lang`） | 增量分块流 | 面向行读取（NASM / `preproc`） |
+| --- | --- | --- | --- |
+| 多行语法（`/* */`、`(\n)`、`{}` 块） | **原生**：换行是普通流记号；无需 `\` 续行 | **支持**，但需要跨块的词法状态与部分记号拼接 | **受限**：假设一行一条语句；多行结构需要 `\` 续行或带外状态（`LexState`） |
+| 词法吞吐与缓存局部性 | **最高**：线性批量 `fread`、以 `\0` 哨兵终结的裸 `*p++` 循环、无分块回绕检查 | **高**：批量系统调用，但每次推进都要检查缓冲边界/环形回绕 | **中等**：逐行缓冲拷贝；与 NASM 式多趟重展开结合时按趟数倍增 |
+| 大输入峰值内存 | **最高**：完整源码 + 完整 `LangTokVec` + AST + IR 同时驻留（实测约 19× 源码大小） | **最低**：`O(分块大小)` 内存，与文件大小无关 | **极低**：`O(行长 + 活动宏栈)`；处理百万行 `%rep` 不物化全文 |
+| 交互 / 管道响应性 | **低**：词法开始前必须到 EOF | **好**：按块推进 | **最佳**：每个换行发出一条语句 |
+| 源码诊断与未来片段渲染 | **最佳**：诊断完成前保留 `src`，能以近零成本支持 Clang/Rustc 式源码行摘录与多行 span | **更难**：被覆盖的块需要重新 seek 或单独行缓存 | **仅局部**：当前行很方便，但多行错误（未闭合的 `{` / `/*`）丢失起始行文本 |
+| 实现复杂度 | **最低**：干净映射到形式化单计数器 DFA（`tools/lexer-dfa.json`），零跨块边界情况 | **最高**：跨块多字节序列、长记号增长与环形回绕边界易出错 | **中等**：逐行简单，但为每个跨行结构累积特殊状态 |
+
+### 9.2 对 `lang` 的架构结论
+
+1. **为 `lang` 保留整文件流**：手写汇编文件通常从几 KB 到几 MB；整文件读取让 `lang_lexer` 保持形式可验证、快速、无跨块缺陷，同时支持完整的块/多行语法与未来的源码片段诊断。
+2. **不要为极端输入把 `lang` 退化为面向行或分块词法**：改为通过显式输入/展开上限（`docs/security-privacy.md` §2.1）与多文件模块化编译（`#include` / `#import`，ADR-0241；分离的 `.o`/`.obj` 链接）约束最坏情况内存。
+3. **保留交互解耦**：把 REPL/逐行 UX 留在外层外壳（`tatum-dbg`），而不是让核心 `lang` 词法器复杂化。
